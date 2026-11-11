@@ -3,7 +3,7 @@ module NuriCore
 using TOML
 
 export Case, l2_error, linf_error, observed_order, load_case,
-       register_solver!, run_case, available_solvers
+       register_solver!, run_case, available_solvers, result_summary
 
 """
     l2_error(numerical, exact, weights)
@@ -69,11 +69,25 @@ end
 const SOLVERS = Dict{String,Any}()
 
 """
-    register_solver!(name::String, f)
+    register_solver!(name::String, f; summary=nothing)
 
-Register the mapping `SOLVERS[name] = f`, where `f(case::Case)` returns a result.
+Register `SOLVERS[name] = (run=f, summary=summary)`, where `f(case::Case)`
+returns a result. The optional callback evaluates `summary(result)` to a string.
 """
-register_solver!(name::String, f) = (SOLVERS[name] = f; nothing)
+register_solver!(name::String, f; summary=nothing) =
+    (SOLVERS[name] = (run=f, summary=summary); nothing)
+
+"""
+    result_summary(case::Case, result) -> String
+
+Return `summary(result)` for the registered solver, or
+`repr(MIME"text/plain"(), result)` when no summary callback is registered.
+Physical result values use SI units.
+"""
+function result_summary(case::Case, result)
+    summary = SOLVERS[case.solver].summary
+    return isnothing(summary) ? repr(MIME"text/plain"(), result) : summary(result)
+end
 
 """
     available_solvers() -> Vector{String}
@@ -91,7 +105,7 @@ An unknown solver raises an error listing available solver names.
 function run_case(case::Case)
     haskey(SOLVERS, case.solver) || throw(ArgumentError(
         "unknown solver $(repr(case.solver)); available solvers: $(join(available_solvers(), ", "))"))
-    return SOLVERS[case.solver](case)
+    return SOLVERS[case.solver].run(case)
 end
 
 register_solver!("echo", case -> case.params)

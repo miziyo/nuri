@@ -10,13 +10,7 @@ function main(args)
         case = load_case(args[2])
         println("Case: ", case.name, " (", case.solver, ")")
         result = run_case(case)
-        if case.solver == "heat1d_steady"
-            println("Cells: ", length(result))
-            println("Minimum temperature [K]: ", minimum(result))
-            print("Maximum temperature [K]: ", maximum(result))
-        else
-            show(stdout, MIME"text/plain"(), result)
-        end
+        print(result_summary(case, result))
         println()
     else
         println(stderr, "Usage: nuri.jl version | solvers | run <case.toml>")

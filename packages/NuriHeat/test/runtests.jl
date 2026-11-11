@@ -35,3 +35,67 @@ using NuriCore
         @test occursin("Maximum temperature [K]:", text)
     end
 end
+
+@testset "Transient heat acceptance" begin
+    grid = UniformGrid1D(1., 10)
+    steady = SteadyHeat1D(grid, 1., x -> 0., 0., 0.)
+    for rho_c in (0., -1.)
+        @test_throws ArgumentError TransientHeat1D(steady, rho_c, x -> 0., 0.1, 20)
+    end
+    for t_end in (0., -1.)
+        @test_throws ArgumentError TransientHeat1D(steady, 1., x -> 0., t_end, 20)
+    end
+    for n_steps in (0, -1)
+        @test_throws ArgumentError TransientHeat1D(steady, 1., x -> 0., 0.1, n_steps)
+    end
+    exception = try
+        solve(TransientHeat1D(steady, 1., x -> sin(pi*x), 0.1, 10), ExplicitEuler())
+        nothing
+    catch error
+        error
+    end
+    @test exception isa ArgumentError
+    @test occursin("dt = 0.01", sprint(showerror, exception))
+    @test occursin("0.005", sprint(showerror, exception))
+    @test all(isfinite, solve(TransientHeat1D(steady, 1., x -> sin(pi*x), 0.1, 20), ExplicitEuler()))
+    @test theta.((ExplicitEuler(), ImplicitEuler(), CrankNicolson())) == (0., 1., 0.5)
+    lower, diag, upper, rhs = assemble(SteadyHeat1D(UniformGrid1D(1., 4), 1., x -> 0., 1., 2.))
+    @test diag == [12., 8., 8., 12.]
+    @test lower == upper == [-4., -4., -4.]
+    @test rhs == [8., 0., 0., 16.]
+    # One step verifies sampling at cell centers and the theta equation directly.
+    initial = cell_centers(grid).^2
+    lower, diag, upper, rhs = assemble(steady)
+    action = diag .* initial
+    action[2:end] .+= lower .* initial[1:end-1]
+    action[1:end-1] .+= upper .* initial[2:end]
+    @test solve(TransientHeat1D(steady, 1., x -> x^2, 0.001, 1), ExplicitEuler()) ≈ initial .- 0.001/grid.dx .* action
+    root = normpath(joinpath(@__DIR__, "..", "..", ".."))
+    path = joinpath(root, "examples", "heat1d_transient", "rod.toml")
+    case = load_case(path)
+    result = run_case(case)
+    @test length(result) == 50
+    @test result_summary(case, result) == "Cells: 50\nMinimum temperature [K]: $(minimum(result))\nMaximum temperature [K]: $(maximum(result))"
+    for scheme in ("explicit_euler", "implicit_euler", "crank_nicolson")
+        case.params["time"]["scheme"] = scheme
+        case.params["time"]["n_steps"] = 1000
+        @test all(isfinite, run_case(case))
+    end
+    case.params["time"]["scheme"] = "unknown"
+    exception = try
+        run_case(case)
+        nothing
+    catch error
+        error
+    end
+    @test exception isa ArgumentError
+    for scheme in ("explicit_euler", "implicit_euler", "crank_nicolson")
+        @test occursin(scheme, sprint(showerror, exception))
+    end
+    cli = joinpath(root, "bin", "nuri.jl")
+    @test !occursin("heat1d", read(cli, String))
+    output = IOBuffer()
+    process = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no $cli run $path`), stdout=output, stderr=output))
+    @test process.exitcode == 0
+    @test occursin("Cells: 50", String(take!(output)))
+end

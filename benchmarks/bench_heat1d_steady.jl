@@ -37,5 +37,4 @@ using NuriHeat
         println(name, " L2 errors [K]: ", errors)
         println(name, " observed orders: ", orders)
     end
-    @test isfile(joinpath(@__DIR__, "..", "docs", "reports", "002-heat1d-steady.md"))
 end

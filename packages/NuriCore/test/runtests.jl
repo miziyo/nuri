@@ -70,3 +70,14 @@ using NuriCore
         @test issorted(available_solvers())
     end
 end
+
+@testset "Solver summaries" begin
+    case = Case("sample", "echo", Dict{String,Any}("a" => 1))
+    result = run_case(case)
+    @test result_summary(case, result) == repr(MIME"text/plain"(), result)
+    register_solver!("summary_test", case -> [1., 2.]; summary=result -> "sum = $(sum(result))")
+    custom = Case("custom", "summary_test", Dict{String,Any}())
+    @test result_summary(custom, run_case(custom)) == "sum = 3.0"
+    register_solver!("summary_test", case -> 42)
+    @test result_summary(custom, run_case(custom)) == "42"
+end

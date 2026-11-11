@@ -1,0 +1,26 @@
+[case]
+name = "rod_transient"
+solver = "heat1d_transient"
+
+[grid]
+L = 1.0
+N = 50
+
+[material]
+k = 1.0
+rho_c = 1.0
+
+[source]
+q = 0.0
+
+[boundary]
+T_left = 300.0
+T_right = 400.0
+
+[initial]
+T = 300.0
+
+[time]
+t_end = 0.1
+n_steps = 100
+scheme = "crank_nicolson"
