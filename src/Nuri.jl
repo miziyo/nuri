@@ -1,0 +1,2 @@
+module Nuri
+end

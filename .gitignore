@@ -1,0 +1,11 @@
+# Julia generated caches and coverage output; retain Manifest.toml.
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+*.ji
+*.so
+*.dll
+*.dylib
+deps/deps.jl
+deps/build.log
+.DS_Store
