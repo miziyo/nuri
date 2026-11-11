@@ -1,0 +1,17 @@
+[case]
+name = "rod"
+solver = "heat1d_steady"
+
+[grid]
+L = 1.0
+N = 50
+
+[material]
+k = 1.0
+
+[source]
+q = 0.0
+
+[boundary]
+T_left = 300.0
+T_right = 400.0

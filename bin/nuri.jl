@@ -1,4 +1,5 @@
 using NuriCore
+using NuriHeat
 
 function main(args)
     if args == ["version"]
@@ -8,7 +9,14 @@ function main(args)
     elseif length(args) == 2 && args[1] == "run"
         case = load_case(args[2])
         println("Case: ", case.name, " (", case.solver, ")")
-        show(stdout, MIME"text/plain"(), run_case(case))
+        result = run_case(case)
+        if case.solver == "heat1d_steady"
+            println("Cells: ", length(result))
+            println("Minimum temperature [K]: ", minimum(result))
+            print("Maximum temperature [K]: ", maximum(result))
+        else
+            show(stdout, MIME"text/plain"(), result)
+        end
         println()
     else
         println(stderr, "Usage: nuri.jl version | solvers | run <case.toml>")
