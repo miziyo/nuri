@@ -1,3 +1,6 @@
+# 명령행 인자를 케이스 로딩과 등록된 솔버에 연결한다.
+# 버전, 솔버 목록, 실행 결과를 기존 형식으로 출력한다.
+
 using NuriCore
 using NuriHeat
 using NuriSystem
@@ -6,7 +9,9 @@ function main(args)
     if args == ["version"]
         println("Nuri ", Base.pkgversion(NuriCore))
     elseif args == ["solvers"]
-        foreach(println, available_solvers())
+        for name in available_solvers()
+            println(name)
+        end
     elseif length(args) == 2 && args[1] == "run"
         case = load_case(args[2])
         println("Case: ", case.name, " (", case.solver, ")")

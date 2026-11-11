@@ -1,8 +1,11 @@
+# 오차 노름, 케이스 로딩, 솔버 등록과 결과 요약을 검증한다.
+# 잘못된 입력의 예외와 등록한 콜백의 실행 결과를 확인한다.
+
 using Test
 using NuriCore
 
 @testset "NuriCore" begin
-    @testset "Error norms and convergence" begin
+    @testset "오차 노름과 관측 수렴 차수" begin
         @test l2_error([1.0, 3.0], [0.0, 1.0], [1.0, 3.0]) ≈ sqrt(13 / 4)
         @test linf_error([1.0, -3.0], [0.0, 1.0]) == 4.0
         @test l2_error([1.0], [1.0], [2.0]) == 0.0
@@ -16,7 +19,7 @@ using NuriCore
         @test_throws ArgumentError observed_order([0.1, 0.05], [0.01, -0.01])
     end
 
-    @testset "Case files and solver registry" begin
+    @testset "케이스 로딩과 솔버 등록" begin
         mktempdir() do directory
             path = joinpath(directory, "case.toml")
             write(path, """
@@ -38,17 +41,31 @@ using NuriCore
             @test run_case(case) === case.params
             @test "echo" in available_solvers()
             @test available_solvers() isa Vector{String}
-            for (text, missing) in (("[case]\nsolver = \"echo\"\n", "name"),
-                                    ("[case]\nname = \"sample\"\n", "solver"))
+            @testset "케이스 필수 키 검증 1" begin
+                text = "[case]\nsolver = \"echo\"\n"
+                missing_key = "name"
                 write(path, text)
                 exception = try
                     load_case(path)
                     nothing
-                catch error
-                    error
+                catch caught_exception
+                    caught_exception
                 end
                 @test exception isa ArgumentError
-                @test occursin(missing, sprint(showerror, exception))
+                @test occursin(missing_key, sprint(showerror, exception))
+            end
+            @testset "케이스 필수 키 검증 2" begin
+                text = "[case]\nname = \"sample\"\n"
+                missing_key = "solver"
+                write(path, text)
+                exception = try
+                    load_case(path)
+                    nothing
+                catch caught_exception
+                    caught_exception
+                end
+                @test exception isa ArgumentError
+                @test occursin(missing_key, sprint(showerror, exception))
             end
             write(path, "[case]\nname = 1\nsolver = \"echo\"\n")
             @test_throws ArgumentError load_case(path)
@@ -58,26 +75,38 @@ using NuriCore
             @test_throws ArgumentError load_case(path)
         end
         exception = try
-            run_case(Case("unknown", "not_registered", Dict{String,Any}()))
+            run_case(Case("unknown", "not_registered", Dict{String, Any}()))
             nothing
-        catch error
-            error
+        catch caught_exception
+            caught_exception
         end
         @test exception isa ArgumentError
         @test occursin("echo", sprint(showerror, exception))
         register_solver!("test_callback", case -> case.name)
-        @test run_case(Case("callback", "test_callback", Dict{String,Any}())) == "callback"
+        @test run_case(Case("callback", "test_callback", Dict{String, Any}())) == "callback"
         @test issorted(available_solvers())
     end
 end
 
-@testset "Solver summaries" begin
-    case = Case("sample", "echo", Dict{String,Any}("a" => 1))
+@testset "기본·사용자 정의 결과 요약" begin
+    case = Case("sample", "echo", Dict{String, Any}("a" => 1))
     result = run_case(case)
     @test result_summary(case, result) == repr(MIME"text/plain"(), result)
     register_solver!("summary_test", case -> [1., 2.]; summary=result -> "sum = $(sum(result))")
-    custom = Case("custom", "summary_test", Dict{String,Any}())
+    custom = Case("custom", "summary_test", Dict{String, Any}())
     @test result_summary(custom, run_case(custom)) == "sum = 3.0"
     register_solver!("summary_test", case -> 42)
     @test result_summary(custom, run_case(custom)) == "42"
+end
+
+@testset "미등록 솔버의 결과 요약 오류" begin
+    unknown_case = Case("unknown", "not_registered", Dict{String, Any}())
+    exception = try
+        result_summary(unknown_case, nothing)
+        nothing
+    catch caught_exception
+        caught_exception
+    end
+    expected_message = "unknown solver $(repr(unknown_case.solver)); available solvers: $(join(available_solvers(), ", "))"
+    @test exception isa ArgumentError && exception.msg == expected_message
 end

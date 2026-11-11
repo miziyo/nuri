@@ -1,0 +1,101 @@
+# 블록 생성자 등록과 TOML 시스템 케이스 실행을 연결한다.
+# 입출력은 각 함수에 명시한 SI 단위를 사용한다.
+
+import NuriCore
+
+# 등록 설정만 공유하며, 수치 상태는 시뮬레이션 내부에서 관리한다.
+const BLOCK_TYPES = Dict{String, Any}()
+"""
+케이스 파일에서 사용할 블록 생성자를 등록한다.
+
+수식: `BLOCK_TYPES[name](params) → Block; dx/dt = f, y = g.`
+
+인자와 단위: name은 문자열, constructor는 SI 단위의 사전 params를 받는 함수다.
+반환값: nothing을 반환하며 같은 이름의 기존 등록을 덮어쓴다.
+오류: 별도의 유효성 검사는 없다.
+"""
+function register_block_type!(name::String, constructor)
+    BLOCK_TYPES[name] = constructor
+    return nothing
+end
+
+function required(params, key)
+    if !(haskey(params, key))
+        throw(ArgumentError("block $(get(params,"name","?")) missing key $key"))
+    end
+    return params[key]
+end
+
+function endpoint(value)
+    parts = split(value, ':')
+    if !(length(parts) == 2)
+        throw(ArgumentError("invalid block port $value"))
+    end
+    port = tryparse(Int, parts[2])
+    if isnothing(port)
+        throw(ArgumentError("invalid block port $value"))
+    end
+    return (String(parts[1]), port)
+end
+
+function run_system_case(case::NuriCore.Case)
+    system = BlockSystem()
+    for params in get(case.params,"block", Any[])
+        name = required(params,"name")
+        kind = required(params,"type")
+        if !(haskey(BLOCK_TYPES, kind))
+            throw(ArgumentError("block $name unknown type $kind; available types: $(join(sort!(collect(keys(BLOCK_TYPES))), ", "))"))
+        end
+        add_block!(system, name, BLOCK_TYPES[kind](params))
+    end
+    for connection in get(case.params,"connection", Any[])
+        connect!(system, endpoint(connection["from"]), endpoint(connection["to"]))
+    end
+    simulation = case.params["simulation"]
+    methods = (euler=Euler(), heun=Heun(), rk4=RK4())
+    name = simulation["method"]
+    key = Symbol(name)
+    if !(haskey(methods, key))
+        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4"))
+    end
+    return simulate(system, methods[key]; t_end=simulation["t_end"], n_steps=simulation["n_steps"])
+end
+
+function system_summary(result)
+    lines = ["Blocks: $(length(result.names))", "Final time [s]: $(result.t[end])"]
+    for name in result.names
+        for port in axes(result.outputs[name], 1)
+            push!(lines,"$name:$port = $(result.outputs[name][port,end])")
+        end
+    end
+    return join(lines,"\n")
+end
+
+function constant_from_params(params)
+    return Constant(required(params, "value"))
+end
+
+function step_from_params(params)
+    return Step(required(params, "t_step"), required(params, "before"), required(params, "after"))
+end
+
+function gain_from_params(params)
+    return Gain(required(params, "k"))
+end
+
+function sum_from_params(params)
+    return Sum(required(params, "signs"))
+end
+
+function integrator_from_params(params)
+    return Integrator(required(params, "x0"))
+end
+
+function __init__()
+    register_block_type!("constant", constant_from_params)
+    register_block_type!("step", step_from_params)
+    register_block_type!("gain", gain_from_params)
+    register_block_type!("sum", sum_from_params)
+    register_block_type!("integrator", integrator_from_params)
+    NuriCore.register_solver!("system", run_system_case; summary=system_summary)
+end

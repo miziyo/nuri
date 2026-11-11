@@ -1,24 +1,27 @@
+# 삼중대각 풀이와 정상·비정상 열전도 API를 검증한다.
+# 입력 오류, 셀 중심 이산화, 시간 적분 및 CLI 연결을 확인한다.
+
 using Test
 using NuriHeat
 using NuriCore
 
 @testset "NuriHeat" begin
-    @testset "Thomas algorithm" begin
-        # Known solution [1, 2, 3, 4], absolute tolerance from task 002.
+    @testset "Thomas 풀이의 기준 해와 입력 보존" begin
+        # 기준 해는 [1, 2, 3, 4]이며 절대 허용 오차는 작업 002의 1e-12다.
         lower, diag, upper = [-1., -1., -1.], [4., 4., 4., 4.], [-1., -1., -1.]
         rhs = [2., 4., 6., 13.]
         @test solve_tridiagonal(lower, diag, upper, rhs) ≈ [1., 2., 3., 4.] atol=1e-12 rtol=0
         @test rhs == [2., 4., 6., 13.]
         @test diag == [4., 4., 4., 4.]
     end
-    @testset "Input validation" begin
+    @testset "격자와 열전도율 입력 오류" begin
         @test_throws ArgumentError UniformGrid1D(1., 1)
         @test_throws ArgumentError UniformGrid1D(0., 10)
         @test_throws ArgumentError UniformGrid1D(-1., 10)
         @test_throws ArgumentError SteadyHeat1D(UniformGrid1D(1., 10), 0., x -> 0., 300., 400.)
         @test_throws ArgumentError SteadyHeat1D(UniformGrid1D(1., 10), -1., x -> 0., 300., 400.)
     end
-    @testset "API and CLI" begin
+    @testset "정상 열전도 API와 CLI" begin
         root = normpath(joinpath(@__DIR__, "..", "..", ".."))
         case_path = joinpath(root, "examples", "heat1d_steady", "rod.toml")
         @test "heat1d_steady" in available_solvers()
@@ -36,7 +39,7 @@ using NuriCore
     end
 end
 
-@testset "Transient heat acceptance" begin
+@testset "비정상 열전도 입력·이산화·CLI" begin
     grid = UniformGrid1D(1., 10)
     steady = SteadyHeat1D(grid, 1., x -> 0., 0., 0.)
     for rho_c in (0., -1.)
@@ -51,8 +54,8 @@ end
     exception = try
         solve(TransientHeat1D(steady, 1., x -> sin(pi*x), 0.1, 10), ExplicitEuler())
         nothing
-    catch error
-        error
+    catch caught_exception
+        caught_exception
     end
     @test exception isa ArgumentError
     @test occursin("dt = 0.01", sprint(showerror, exception))
@@ -63,7 +66,7 @@ end
     @test diag == [12., 8., 8., 12.]
     @test lower == upper == [-4., -4., -4.]
     @test rhs == [8., 0., 0., 16.]
-    # One step verifies sampling at cell centers and the theta equation directly.
+    # 한 단계로 셀 중심의 초기값 표본과 θ 기법의 우변을 직접 검증한다.
     initial = cell_centers(grid).^2
     lower, diag, upper, rhs = assemble(steady)
     action = diag .* initial
@@ -85,8 +88,8 @@ end
     exception = try
         run_case(case)
         nothing
-    catch error
-        error
+    catch caught_exception
+        caught_exception
     end
     @test exception isa ArgumentError
     for scheme in ("explicit_euler", "implicit_euler", "crank_nicolson")
