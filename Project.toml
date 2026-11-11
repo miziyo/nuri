@@ -3,16 +3,18 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [workspace]
-projects = ["packages/NuriCore", "packages/NuriHeat"]
+projects = ["packages/NuriCore", "packages/NuriHeat", "packages/NuriSystem"]
 
 [deps]
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriHeat = "af55b426-3e19-4b4f-9135-10575c607090"
+NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
 NuriCore = {path = "packages/NuriCore"}
 NuriHeat = {path = "packages/NuriHeat"}
+NuriSystem = {path = "packages/NuriSystem"}
 
 [compat]
 julia = "1.12"

@@ -1,0 +1,46 @@
+[case]
+name = "lag"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 100
+method = "rk4"
+
+[[block]]
+name = "input"
+type = "step"
+t_step = 0.0
+before = 0.0
+after = 1.0
+
+[[block]]
+name = "error"
+type = "sum"
+signs = [1, -1]
+
+[[block]]
+name = "inv_tau"
+type = "gain"
+k = 2.0
+
+[[block]]
+name = "x"
+type = "integrator"
+x0 = 0.0
+
+[[connection]]
+from = "input:1"
+to = "error:1"
+
+[[connection]]
+from = "x:1"
+to = "error:2"
+
+[[connection]]
+from = "error:1"
+to = "inv_tau:1"
+
+[[connection]]
+from = "inv_tau:1"
+to = "x:1"

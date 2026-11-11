@@ -1,5 +1,6 @@
 using NuriCore
 using NuriHeat
+using NuriSystem
 
 function main(args)
     if args == ["version"]
