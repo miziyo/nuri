@@ -12,11 +12,29 @@
 ## 작업 절차
 
 1. `docs/tasks/NNN-이름.md` 하나만 읽고 그 범위만 구현한다.
-2. 브랜치 `task/NNN-이름`에서 작업한다. `main`에 직접 커밋하지 않는다.
+2. 검수 에이전트가 브랜치 `task/NNN-이름`을 미리 만들어 둔다. 그 브랜치에서 작업한다.
 3. 명세의 "합격 기준"을 모두 테스트로 만든다.
-4. 전체 테스트를 실행하고 통과를 확인한다.
+4. 아래 "샌드박스에서 Julia 실행" 방법으로 전체 테스트와 벤치마크를 실행하고 통과를 확인한다.
 5. `docs/reports/NNN-이름.md`에 보고서를 쓴다 (아래 형식).
-6. 커밋하고 멈춘다. 병합하지 않는다.
+6. 멈춘다. git 쓰기 명령(`switch`, `add`, `commit`, `merge`)을 실행하지 않는다. 검수 에이전트가 검수 후에 커밋한다.
+
+## 샌드박스에서 Julia 실행
+
+구현 에이전트의 샌드박스에서는 `julia`가 PATH에 없고 Pkg가 사용자 depot에 쓰지 못한다.
+Pkg 명령을 실행하지 않는다. `Manifest.toml`을 손으로 고치지 않는다. 아래 방법으로 실행한다 (PowerShell).
+
+```powershell
+$ws = "C:\Users\USER\Desktop\julia"
+$env:JULIA_DEPOT_PATH = "$ws\.codex-depot;"          # 끝의 ";"는 의도한 것이다
+$env:JULIA_LOAD_PATH = "$ws\packages\NuriCore;$ws\packages\NuriHeat;@stdlib"
+$julia = "C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe"
+& $julia --startup-file=no test\runtests.jl
+& $julia --startup-file=no benchmarks\run.jl
+```
+
+- 새 패키지를 만들면 그 경로를 `JULIA_LOAD_PATH`에 추가한다.
+- 새 패키지는 루트 `Project.toml`의 `[deps]`, `[sources]`, `[workspace]`에 손으로 추가한다. 검수 에이전트가 `Pkg.resolve()`를 실행한다.
+- Julia가 실행되지 않으면 다른 방법을 시도하지 않는다. 구현을 끝내고 보고서에 "테스트를 실행하지 못했다"고 적는다.
 
 ## 범위 규칙
 
@@ -44,7 +62,8 @@
 - 단위 테스트: 각 패키지의 `test/runtests.jl`.
 - 벤치마크: `benchmarks/` 폴더. 기준값, 출처, 허용 오차를 코드 주석에 적는다.
 - 수렴 검증은 격자 3개 이상으로 관측 차수를 계산한다.
-- 전체 실행 명령:
+- 벤치마크 파일은 수치 결과만 검사한다. 보고서 파일의 존재 같은 것은 검사하지 않는다.
+- 검수 에이전트가 쓰는 전체 실행 명령 (샌드박스 밖):
 
 ```
 julia --project=. -e "using Pkg; Pkg.test()"
