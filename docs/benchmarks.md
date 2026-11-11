@@ -1,0 +1,90 @@
+# 벤치마크 목록
+
+각 단계의 완료 조건이다. "기준값 확인" 열의 뜻:
+
+- **확인함:** 2026-11-11에 출처 사이트에서 직접 확인했다.
+- **명세 때 확인:** 작업 명세를 쓸 때 원 출처에서 기준값을 확인한다. 그 전에는 숫자를 쓰지 않는다.
+
+## 1단계 — 열전도
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 선형 온도 분포 (열원 없음) | 해석해 | 교과서 | 해석해 |
+| 균일 열원 포물선 분포 | 해석해 | 교과서 | 해석해 |
+| 제조해 `T = sin(πx/L)` | MMS | Salari & Knupp, SAND2000-1444 | 해석해 |
+| 반무한 고체 비정상 전도 (erf 해) | 해석해 | 교과서 | 해석해 |
+| NAFEMS T 계열 (열) | 표준 | NAFEMS, The Standard NAFEMS Benchmarks | 명세 때 확인 |
+
+## 2단계 — 0D·1D 시스템
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| Van der Pol, Robertson(Rober), HIRES | ODE (강성) | Test Set for IVP Solvers, Bari 대학 | 목록 확인함, 값은 명세 때 확인 |
+| Water tube system, Transistor amplifier | DAE | 같은 출처 | 목록 확인함, 값은 명세 때 확인 |
+| 열회로망 (RC 회로) | 해석해 | 교과서 | 해석해 |
+| Modelica 표준 라이브러리 Thermal·Fluid 예제 | 코드 간 비교 | modelica/ModelicaStandardLibrary, OpenModelica로 실행 | 명세 때 확인 |
+
+## 3단계 — 1D 배관
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 단일 배관 압력강하 (Darcy-Weisbach, Colebrook) | 해석해 | 교과서 | 해석해 |
+| EPANET Net1 (접합 9, 배관 12, 저수지 1, 탱크 1, 펌프 1) | 코드 간 비교 | OpenWaterAnalytics/EPANET `example-networks/` | 구성 확인함 |
+| EPANET Net2, Net3 | 코드 간 비교 | 같은 출처 | 구성 확인함 |
+| 저수조-배관-밸브 수격 (Joukowsky) | 해석해 | 교과서 | 해석해 |
+| 수격 실험 비교 | 실험 | 논문 (명세 때 선정) | 명세 때 확인 |
+
+## 4단계 — 2D 구조·열
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 패치 테스트 | 코드 검증 | 교과서 | 해석해 |
+| 2D 제조해 (열, 탄성) | MMS | SAND2000-1444 | 해석해 |
+| NAFEMS LE1 타원 막: 점 D의 σyy = 92.7 MPa | 표준 | NAFEMS | 확인함 (2차 출처) |
+| NAFEMS LE·FV 계열 | 표준 | NAFEMS | 명세 때 확인 |
+| CalculiX 같은 문제 | 코드 간 비교 | CalculiX | 명세 때 실행 |
+
+## 5단계 — 2D 유동
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| Taylor-Green 와류 | 해석해 | 교과서 | 해석해 |
+| 뚜껑 구동 공동 유동 (Re 100~1000) | 표준 | Ghia, Ghia & Shin (1982) | 명세 때 확인 |
+| DFG 원통 유동 2D-1 (Re 20), 2D-2 (Re 100), 2D-3 | 표준 | Featflow CFD Benchmarking Project (Schäfer & Turek 1996) | 목록 확인함, 값은 명세 때 확인 |
+| Blasius 평판, 후향 계단 | 표준 | NPARC Alliance V&V Archive (NASA Glenn) | 목록 확인함 |
+| Sod 충격파관, 경사 충격파, Prandtl-Meyer 팽창 (압축성, 선택) | 해석해 | NPARC Archive | 목록 확인함 |
+| OpenFOAM 같은 문제 | 코드 간 비교 | OpenFOAM | 명세 때 실행 |
+
+## 6단계 — 연성
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 0D-1D 연결 해석해 | 해석해 | 명세 때 설계 | 해석해 |
+| 자연대류 (가열 공동) | 표준 | MIT Benchmark 2001 (Featflow), de Vahl Davis (1983) | 목록 확인함, 값은 명세 때 확인 |
+| 유체-고체 열전달 (CHT) | 해석해 / 코드 간 비교 | 명세 때 선정 | 명세 때 확인 |
+| Turek-Hron FSI | 표준 | Featflow FSI Benchmark | 목록 확인함, 값은 명세 때 확인 |
+
+## 7단계 — 3D
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| DFG 3D 원통 유동 (Re 20, Re 100) | 표준 | Featflow | 목록 확인함 |
+| ONERA M6 날개 (압축성, 선택) | 실험 | NPARC Archive | 목록 확인함 |
+
+## 출처 주소
+
+- NAFEMS 벤치마크: https://www.nafems.org/publications/resource_center/p18/
+- NAFEMS 상용 코드 검증 매뉴얼 목록: https://www.nafems.org/publications/code-verification/
+- Test Set for IVP Solvers: https://archimede.uniba.it/~testset/testsetivpsolvers/
+- Featflow CFD Benchmarking: https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking.html
+- NPARC V&V Archive: https://www.grc.nasa.gov/www/wind/valid/archive.html
+- SU2 V&V (구성 참고): https://su2code.github.io/vandv/home/
+- ERCOFTAC KBwiki: https://www.kbwiki.ercoftac.org/
+- EPANET 예제 네트워크: https://github.com/OpenWaterAnalytics/EPANET (`example-networks/`)
+- Modelica 표준 라이브러리: https://github.com/modelica/ModelicaStandardLibrary
+- MMS 보고서: https://www.osti.gov/biblio/759450/
+
+## 미확인
+
+- NASA Turbulence Modeling Resource: 2026-11-11에 인증서 오류로 열지 못했다. 난류 모델 단계에서 다시 확인한다.
+- Ansys 검증 매뉴얼: 로그인이 필요하다.
