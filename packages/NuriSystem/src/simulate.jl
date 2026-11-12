@@ -2,13 +2,16 @@
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 """
+    SimulationResult(t, outputs, names)
+
 시각별 모든 블록의 출력 궤적을 보관한다.
 
-수식: `outputs[name][:,n] = y_name(t[n]).`
+    outputs[name][:,n] = y_name(t[n])
 
-인자와 단위: t는 시각 벡터 [s], outputs는 신호 SI 단위의 행렬 사전, names는 블록 이름 순서다.
-반환값: 시뮬레이션 결과 객체를 반환한다.
-오류: 생성자에는 별도의 유효성 검사가 없다.
+# 인자
+- `t`: 시각 벡터 [s].
+- `outputs`: 블록별 SI 단위의 출력 행렬을 담은 사전.
+- `names`: 블록 이름의 등록 순서.
 """
 struct SimulationResult
     t::Vector{Float64}
@@ -17,20 +20,26 @@ struct SimulationResult
 end
 
 """
-선택한 출력 포트의 전체 시간 궤적을 복사한다.
+    signal(result::SimulationResult, name, port=1)
 
-수식: `trajectory[n] = outputs[name][port,n].`
+선택한 출력 포트의 전체 시간 궤적을 복사하여 반환한다.
 
-인자와 단위: result는 SimulationResult, name은 블록 이름, port는 1부터 시작하며 기본값은 1이다.
-반환값: 해당 신호의 SI 단위를 사용하는 벡터를 반환한다.
-오류: 블록이 없거나 포트가 범위를 벗어나면 ArgumentError를 던진다.
+    trajectory[n] = result.outputs[name][port,n]
+
+# 인자
+- `result`: 출력 궤적을 보관한 시뮬레이션 결과.
+- `name`: 블록 이름.
+- `port`: 1부터 시작하는 정수 출력 포트. 기본값은 1이다.
+
+반환 벡터는 해당 신호의 SI 단위를 사용한다.
+블록이 없거나 포트가 범위를 벗어나면 `ArgumentError`를 던진다.
 """
 function signal(result::SimulationResult, name, port=1)
-    if !(haskey(result.outputs, name))
+    if !haskey(result.outputs, name)
         throw(ArgumentError("unknown block $name"))
     end
     y = result.outputs[name]
-    if !(1 <= port <= size(y, 1))
+    if isnan(port) || port < 1 || port > size(y, 1)
         throw(ArgumentError("invalid output port $name:$port"))
     end
     return vec(copy(y[port, :]))
@@ -66,6 +75,8 @@ function (context::SystemRHS)(state, t)
     ranges = context.ranges
     y = context.y
     u = context.u
+    # 미분식이 읽는 입력은 연결된 블록의 현재 출력이므로 출력을 먼저 구한다.
+    # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
     evaluate_outputs!(system, context.order, ranges, y, u, state, t)
     dx = zeros(length(state))
     for i in eachindex(system.blocks)
@@ -76,29 +87,39 @@ function (context::SystemRHS)(state, t)
 end
 
 """
+    simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
+
 블록 시스템을 0초부터 종료 시각까지 적분한다.
 
-수식: `dX/dt = F(X,t), dt = t_end/n_steps.`
+    dX/dt = F(X,t)
+    dt = t_end/n_steps
 
-인자와 단위: system은 BlockSystem, method는 ODEMethod, t_end는 유한한 양수 [s], n_steps는 양의 정수다.
-반환값: 초기 시각을 포함한 n_steps+1개 시점의 SimulationResult를 반환한다.
-오류: 잘못된 시간, 단계 수, 초기 상태 크기, 미연결 입력 또는 대수 루프에는 ArgumentError를 던진다.
+# 인자
+- `system`: 연결된 블록 시스템. 상태와 신호는 블록별 SI 단위를 쓴다.
+- `method`: 고정 간격 시간 적분법.
+- `t_end`: 유한한 양수 종료 시각 [s].
+- `n_steps`: 양의 정수 단계 수 [무차원].
+
+초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
+잘못된 시간, 단계 수, 초기 상태 크기, 미연결 입력 또는 대수 루프에는
+`ArgumentError`를 던진다.
 """
 function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
-    if !(isfinite(t_end) && t_end > 0)
+    if !isfinite(t_end) || t_end <= 0
         throw(ArgumentError("t_end must be positive and finite"))
     end
-    if !(n_steps isa Integer && n_steps >= 1)
+    if !isa(n_steps, Integer) || n_steps < 1
         throw(ArgumentError("n_steps must be a positive integer"))
     end
     order = execution_order(system)
-    # 블록별 상태를 하나의 X 벡터로 이어 붙이고 각 블록의 구간을 기록한다.
+    # 모든 블록의 상태를 하나로 이으면 중앙 적분기 하나가 전체 상태를 적분한다.
+    # 각 블록은 미분식만 제공하는 모델 교환 방식이며, 구간으로 자기 상태를 찾는다.
     ranges = UnitRange{Int}[]
     x = Float64[]
     for block in system.blocks
         start = length(x)+1
         state = initial_state(block)
-        if !(length(state) == n_states(block))
+        if length(state) != n_states(block)
             throw(ArgumentError("initial_state length must equal n_states"))
         end
         append!(x, state)

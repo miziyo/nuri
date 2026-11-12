@@ -18,6 +18,17 @@ import LinearAlgebra
         @test_throws ArgumentError observed_order([0.1, 0.05], [0.01])
         @test_throws ArgumentError observed_order([0.1, 0.05], [0.01, 0.0])
         @test_throws ArgumentError observed_order([0.1, 0.05], [0.01, -0.01])
+        @test_throws ArgumentError observed_order([0.1, 0.05], [0.01, NaN])
+        @testset "격자 간격의 유효 범위" begin
+            for spacing in (0.0, -0.05, Inf, -Inf, NaN)
+                @test_throws ArgumentError observed_order([0.1, spacing], [0.01, 0.0025])
+                @test_throws ArgumentError observed_order([spacing, 0.05], [0.01, 0.0025])
+            end
+            @test_throws ArgumentError observed_order([0.1, 0.1], [0.01, 0.0025])
+            @test_throws ArgumentError observed_order([0.1, 0.05, 0.05], [0.01, 0.0025, 0.000625])
+            # 비인접 간격의 중복은 허용하며 각 비율의 계산 순서를 보존한다.
+            @test observed_order([0.1, 0.05, 0.1], [0.01, 0.0025, 0.01]) == [2.0, 2.0]
+        end
     end
 
     @testset "케이스 로딩과 솔버 등록" begin

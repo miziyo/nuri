@@ -18,8 +18,13 @@ using NuriCore
         @test_throws ArgumentError UniformGrid1D(1., 1)
         @test_throws ArgumentError UniformGrid1D(0., 10)
         @test_throws ArgumentError UniformGrid1D(-1., 10)
+        @test_throws ArgumentError UniformGrid1D(NaN, 10)
         @test_throws ArgumentError SteadyHeat1D(UniformGrid1D(1., 10), 0., x -> 0., 300., 400.)
         @test_throws ArgumentError SteadyHeat1D(UniformGrid1D(1., 10), -1., x -> 0., 300., 400.)
+        @test_throws ArgumentError SteadyHeat1D(UniformGrid1D(1., 10), NaN, x -> 0., 300., 400.)
+        # 기존 양수 검사는 +Inf를 허용하므로 부정을 풀어도 같은 범위를 보존한다.
+        @test UniformGrid1D(Inf, 10).L == Inf
+        @test SteadyHeat1D(UniformGrid1D(1., 10), Inf, x -> 0., 300., 400.).k == Inf
     end
     @testset "정상 열전도 API와 CLI" begin
         root = normpath(joinpath(@__DIR__, "..", "..", ".."))
@@ -42,6 +47,10 @@ end
 @testset "비정상 열전도 입력·이산화·CLI" begin
     grid = UniformGrid1D(1., 10)
     steady = SteadyHeat1D(grid, 1., x -> 0., 0., 0.)
+    @test_throws ArgumentError TransientHeat1D(steady, NaN, x -> 0., 0.1, 20)
+    @test_throws ArgumentError TransientHeat1D(steady, 1., x -> 0., NaN, 20)
+    @test TransientHeat1D(steady, Inf, x -> 0., 0.1, 20).rho_c == Inf
+    @test TransientHeat1D(steady, 1., x -> 0., Inf, 20).t_end == Inf
     for rho_c in (0., -1.)
         @test_throws ArgumentError TransientHeat1D(steady, rho_c, x -> 0., 0.1, 20)
     end

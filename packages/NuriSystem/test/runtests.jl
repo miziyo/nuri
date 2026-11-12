@@ -68,12 +68,15 @@ end
         for signs in (Int[], [0], [2], [1, -2])
             @test_throws ArgumentError Sum(signs)
         end
+        @test_throws ArgumentError Sum([NaN])
     end
     @testset "포트 연결과 위상 실행 순서" begin
         sys = BlockSystem()
         add_block!(sys,"last", Gain(5))
         add_block!(sys,"middle", Gain(3))
         add_block!(sys,"source", Constant(2))
+        @test_throws ArgumentError connect!(sys, ("source", NaN), ("last", 1))
+        @test_throws ArgumentError connect!(sys, ("source", 1), ("last", NaN))
         @test occursin("source", argument_error_message(add_block!, sys, "source", Constant(1)))
         @testset "잘못된 연결 1" begin
             from = ("absent", 1)
@@ -119,29 +122,32 @@ end
         @test result.t == [0., 0.5, 1.]
         @test_throws ArgumentError signal(result,"absent")
         @test_throws ArgumentError signal(result,"last", 2)
+        @test_throws ArgumentError signal(result, "last", NaN)
+        @test_throws ArgumentError simulate(sys, Euler(); t_end=NaN, n_steps=1)
+        @test_throws ArgumentError simulate(sys, Euler(); t_end=1.0, n_steps=NaN)
         # 하나의 출력은 여러 입력에 연결할 수 있다.
         add_block!(sys,"branch", Gain(7))
         connect!(sys, ("source", 1), ("branch", 1))
         @test signal(simulate(sys, Euler();t_end=1, n_steps=1),"branch") == [14., 14.]
         @testset "잘못된 시간 입력 7" begin
             t = 0.
-            n = 1
-            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n)
+            n_steps = 1
+            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n_steps)
         end
         @testset "잘못된 시간 입력 8" begin
             t = -1.
-            n = 1
-            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n)
+            n_steps = 1
+            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n_steps)
         end
         @testset "잘못된 시간 입력 9" begin
             t = 1.
-            n = 0
-            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n)
+            n_steps = 0
+            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n_steps)
         end
         @testset "잘못된 시간 입력 10" begin
             t = 1.
-            n = -1
-            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n)
+            n_steps = -1
+            @test_throws ArgumentError simulate(sys, Euler();t_end=t, n_steps=n_steps)
         end
         unconnected_system = BlockSystem()
         add_block!(unconnected_system,"unwired", Gain(1))

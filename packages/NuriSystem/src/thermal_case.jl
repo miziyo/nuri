@@ -1,7 +1,7 @@
 # 부품별 필수 키를 연결 문맥과 함께 검사해 케이스 오류 위치를 알려 준다.
 
 function required_thermal(params, key, block_name, component_name)
-    if haskey(params, key) == false
+    if !haskey(params, key)
         throw(ArgumentError("block $block_name component $component_name missing key $key"))
     end
     return params[key]
@@ -40,10 +40,10 @@ function thermal_network_from_params(params)
         try
             component = thermal_component_from_params(component_params, block_name, component_name)
             nodes = required_thermal(component_params, "nodes", block_name, component_name)
-            if (nodes isa AbstractVector) == false
+            if !isa(nodes, AbstractVector)
                 throw(ArgumentError("nodes must be an array"))
             end
-            if all(node -> node isa String, nodes) == false
+            if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
             add_component!(network, component_name, component, nodes...)

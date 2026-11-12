@@ -9,11 +9,11 @@ const BLOCK_TYPES = Dict{String, Any}()
     register_block_type!(name::String, constructor)
 
 케이스 파일에서 사용할 블록 생성자를 등록한다.
+같은 이름의 기존 등록을 덮어쓰고 `nothing`을 반환한다.
 
-수식: `BLOCK_TYPES[name](params) → Block; dx/dt = f, y = g.`
-
-인자와 단위: name은 문자열, constructor는 SI 단위의 사전 params를 받는 함수다.
-반환값: nothing을 반환하며 같은 이름의 기존 등록을 덮어쓴다.
+# 인자
+- `name`: 케이스에서 참조할 블록 종류 이름.
+- `constructor`: SI 단위의 매개변수 사전을 받아 `Block`을 만드는 함수.
 """
 function register_block_type!(name::String, constructor)
     BLOCK_TYPES[name] = constructor
@@ -21,7 +21,7 @@ function register_block_type!(name::String, constructor)
 end
 
 function required(params, key)
-    if haskey(params, key) == false
+    if !haskey(params, key)
         block_name = get(params, "name", "?")
         throw(ArgumentError("block $block_name missing key $key"))
     end
@@ -45,7 +45,7 @@ function run_system_case(case::NuriCore.Case)
     for params in get(case.params, "block", Any[])
         name = required(params, "name")
         kind = required(params, "type")
-        if haskey(BLOCK_TYPES, kind) == false
+        if !haskey(BLOCK_TYPES, kind)
             throw(ArgumentError("block $name unknown type $kind; available types: $(join(sort!(collect(keys(BLOCK_TYPES))), ", "))"))
         end
         add_block!(system, name, BLOCK_TYPES[kind](params))
@@ -57,7 +57,7 @@ function run_system_case(case::NuriCore.Case)
     methods = (euler=Euler(), heun=Heun(), rk4=RK4())
     name = simulation["method"]
     key = Symbol(name)
-    if haskey(methods, key) == false
+    if !haskey(methods, key)
         throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4"))
     end
     return simulate(system, methods[key]; t_end=simulation["t_end"], n_steps=simulation["n_steps"])

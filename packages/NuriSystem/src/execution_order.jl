@@ -10,8 +10,9 @@ function visit_block!(system, i, order, active, done)
         throw(ArgumentError("algebraic loop: $(join(system.names[active[cycle:end]], ", "))"))
     end
     push!(active, i)
-    # y가 u에 직접 의존할 때만 상류 출력을 먼저 계산한다.
-    # 적분기는 현재 상태만 출력하므로 이 경계에서 피드백 의존성이 끊긴다.
+    # 현재 입력에 의존하는 출력은 상류 출력을 먼저 계산해야 한다.
+    # 적분기는 이미 주어진 현재 상태만 출력하므로 그 경계에서 순환 의존성이 끊긴다.
+    # 대수 루프는 서로의 현재 출력을 동시에 요구하므로 이 순차 평가로 풀 수 없다.
     if has_direct_feedthrough(system.blocks[i])
         for port in 1:n_inputs(system.blocks[i])
             visit_block!(system, system.connections[(i, port)][1], order, active, done)

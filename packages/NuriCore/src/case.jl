@@ -4,15 +4,15 @@
 using TOML
 
 """
-Case(name, solver, params)
+    Case(name, solver, params)
 
-케이스 이름, 솔버 이름과 나머지 입력값을 보관한다.
+케이스 이름, 솔버 이름과 입력 매개변수를 보관한다.
+물리 매개변수는 SI 단위를 사용하며, 실제 계산은 등록된 솔버가 담당한다.
 
-수식: `result = solver(case)의 입력을 나타낸다.`
-
-인자와 단위: name과 solver는 문자열, params는 SI 단위를 사용하는 매개변수 사전이다.
-반환값: 불변 메타데이터 객체를 반환한다.
-오류: 생성자에는 별도 유효성 검사가 없다.
+# 인자
+- `name`: 케이스 이름.
+- `solver`: 등록된 솔버 이름.
+- `params`: SI 단위의 입력값을 담은 사전.
 """
 struct Case
     name::String
@@ -21,27 +21,25 @@ struct Case
 end
 
 """
-load_case(path) -> Case
+    load_case(path) -> Case
 
-TOML 파일에서 케이스를 읽는다.
+TOML 파일에서 케이스를 읽고, `case.name`과 `case.solver`를 메타데이터로 분리한다.
+나머지 표와 키는 SI 단위의 솔버 입력으로 보존한다.
 
-수식: `params = TOML 데이터에서 case.name과 case.solver를 제외한 항목.`
-
-인자와 단위: path는 파일 경로이며 물리 매개변수는 SI 단위를 사용한다.
-반환값: Case 객체를 반환한다.
-오류: 필수 표나 문자열 키가 없으면 ArgumentError, 파일과 구문 문제는 TOML 읽기 오류를 던진다.
+`path`는 파일 경로다. 필수 표나 문자열 키가 없으면 `ArgumentError`를 던진다.
+파일 접근과 구문 오류는 TOML 읽기 오류로 전달한다.
 """
 function load_case(path)
     params = TOML.parsefile(path)
     metadata = get(params, "case", nothing)
-    if !(metadata isa AbstractDict)
+    if !isa(metadata, AbstractDict)
         throw(ArgumentError("missing required table [case] (case.name, case.solver)"))
     end
     for key in ("name", "solver")
-        if !(haskey(metadata, key))
+        if !haskey(metadata, key)
             throw(ArgumentError("missing required key case.$key"))
         end
-        if !(metadata[key] isa String)
+        if !isa(metadata[key], String)
             throw(ArgumentError("case.$key must be a string"))
         end
     end

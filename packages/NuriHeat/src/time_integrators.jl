@@ -2,58 +2,66 @@
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 """
-열전도 θ 시간 적분법의 공통 타입이다.
+    TimeIntegrator
 
-수식: `ρc ∂t T = ∂x(k ∂x T) + q.`
+열전도의 θ 시간 적분법을 나타내는 추상 타입이다.
 
-인자와 단위: 시간은 [s], 온도는 [K]를 사용한다.
-반환값: 구체적인 적분법의 상위 타입이며 직접 생성하지 않는다.
-오류: 추상 타입에는 생성자가 없다.
+    ρc ∂T/∂t = ∂/∂x(k ∂T/∂x) + q
+
+시간은 [s], 온도는 [K]를 사용한다.
 """
 abstract type TimeIntegrator end
 
 """
-전진 Euler 시간 적분법을 선택한다.
+    ExplicitEuler()
 
-수식: `θ = 0; T_new = T + dt F(T).`
+일차 정확도의 전진 Euler 시간 적분법을 선택한다.
 
-인자와 단위: 인자는 없으며 시간 간격은 풀이 함수에서 [s]로 지정한다.
-반환값: 일차 정확도 적분법 객체를 반환한다.
-오류: 생성자에는 별도의 오류 조건이 없다.
+    θ = 0
+    T_new = T + dt F(T)
+
+시간 간격 [s]는 풀이 함수에서 지정한다.
 """
 struct ExplicitEuler <: TimeIntegrator end
 
 """
-후진 Euler 시간 적분법을 선택한다.
+    ImplicitEuler()
 
-수식: `θ = 1; T_new = T + dt F(T_new).`
+일차 정확도의 후진 Euler 시간 적분법을 선택한다.
 
-인자와 단위: 인자는 없으며 시간 간격은 풀이 함수에서 [s]로 지정한다.
-반환값: 일차 정확도 적분법 객체를 반환한다.
-오류: 생성자에는 별도의 오류 조건이 없다.
+    θ = 1
+    T_new = T + dt F(T_new)
+
+시간 간격 [s]는 풀이 함수에서 지정한다.
 """
 struct ImplicitEuler <: TimeIntegrator end
 
 """
-Crank–Nicolson 시간 적분법을 선택한다.
+    CrankNicolson()
 
-수식: `θ = 1/2; T_new = T + dt (F(T) + F(T_new))/2.`
+이차 정확도의 Crank–Nicolson 시간 적분법을 선택한다.
 
-인자와 단위: 인자는 없으며 시간 간격은 풀이 함수에서 [s]로 지정한다.
-반환값: 이차 정확도 적분법 객체를 반환한다.
-오류: 생성자에는 별도의 오류 조건이 없다.
+    θ = 1/2
+    T_new = T + dt (F(T) + F(T_new))/2
+
+시간 간격 [s]는 풀이 함수에서 지정한다.
 """
 struct CrankNicolson <: TimeIntegrator end
 
 """
-시간 적분법의 무차원 θ 값을 반환한다.
+    theta(integrator::TimeIntegrator)
 
-수식: `(capacity_rate I + θ A) T_new = (capacity_rate I - (1-θ) A) T + rhs.`
+새 시각의 식에 주는 무차원 가중치 θ를 반환한다.
 
-인자와 단위: 인자는 ExplicitEuler, ImplicitEuler 또는 CrankNicolson 객체다.
-반환값: 각각 0.0, 1.0, 0.5를 반환한다.
-오류: 지원하지 않는 타입에는 대응하는 메서드가 없다.
+    (capacity_rate I + θ A) T_new = (capacity_rate I - (1-θ) A) T + rhs
+
+전진 Euler, 후진 Euler, Crank–Nicolson에 각각 0.0, 1.0, 0.5를 반환한다.
 """
-theta(::ExplicitEuler) = 0.0
+function theta(::ExplicitEuler)
+    # θ는 새 시각의 변화율에 주는 가중치이고 1-θ는 옛 시각의 가중치다.
+    # 양끝 중 하나만 쓰는 Euler 두 기법은 시간 일차 정확도다.
+    # θ=1/2는 시간 중심 평균이어서 매끄러운 해의 시간 오차가 이차다.
+    return 0.0
+end
 theta(::ImplicitEuler) = 1.0
 theta(::CrankNicolson) = 0.5

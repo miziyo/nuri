@@ -1,11 +1,18 @@
 # 작은 절점 방정식을 외부 선형대수 솔버 없이 풀기 위한 소거법이다.
 
 """
-    solve_dense(A::AbstractMatrix, b::AbstractVector) -> Vector{Float64}
+    solve_dense(matrix::AbstractMatrix, right_hand_side::AbstractVector) -> Vector{Float64}
 
-부분 피벗팅 Gauss 소거법으로 `A x = b`를 푼다. 계수와 우변의 단위는
-호출하는 물리식에 따르며, 입력을 복사하므로 원래 배열은 보존된다.
-정사각 행렬이 아니거나 크기가 다르거나 피벗이 0이면 `ArgumentError`를 던진다.
+부분 피벗팅 Gauss 소거법으로 밀집 연립방정식을 푼다.
+입력을 복사하므로 원래 배열은 보존된다.
+
+    matrix * x = right_hand_side
+
+# 인자
+- `matrix`: 정사각 계수 행렬. 단위는 호출하는 물리식에 따른다.
+- `right_hand_side`: 우변 벡터. 단위는 계수 단위와 해의 SI 단위의 곱이다.
+
+행렬이 정사각형이 아니거나 크기가 다르거나 피벗이 0이면 `ArgumentError`를 던진다.
 """
 function solve_dense(matrix::AbstractMatrix, right_hand_side::AbstractVector)
     N = size(matrix, 1)
@@ -18,8 +25,11 @@ function solve_dense(matrix::AbstractMatrix, right_hand_side::AbstractVector)
     coefficients = Matrix{Float64}(matrix)
     remaining_right_hand_side = Vector{Float64}(right_hand_side)
 
+    # 각 피벗마다 남은 행과 열을 모두 갱신한다.
+    # 갱신 수의 합이 Σ(N-column)²에 비례하므로 전체 계산량은 O(N³)이다.
     for pivot_column in 1:N
-        # 가장 큰 절댓값으로 나누면 소거 배수가 커지는 것을 억제할 수 있다.
+        # 피벗팅이 없으면 0으로 나누거나 작은 피벗 때문에 소거 배수가 커질 수 있다.
+        # 큰 배수는 반올림 오차를 증폭하므로 현재 열에서 절댓값이 가장 큰 행을 고른다.
         pivot_row = pivot_column
         pivot_magnitude = abs(coefficients[pivot_row, pivot_column])
         for row in (pivot_column + 1):N

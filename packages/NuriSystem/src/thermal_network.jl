@@ -20,7 +20,9 @@ end
     ThermalNetwork()
 
 열 부품을 이름 있는 절점에 연결하는 회로망을 만든다.
-절점 방정식은 `C dT/dt = q - G T`이며 온도 [K], 열유량 [W]를 사용한다.
+온도 [K], 열유량 [W]로 절점 열수지를 구성한다.
+
+    C dT/dt = q - G T
 """
 struct ThermalNetwork
     nodes::Vector{String}
@@ -30,10 +32,6 @@ end
 
 function ThermalNetwork()
     return ThermalNetwork(String[], ThermalConnection[], ThermalOutput[])
-end
-
-function is_temperature_source(component)
-    return component isa FixedTemperature || component isa ControlledTemperature
 end
 
 function thermal_connection_index(network, name)
@@ -47,8 +45,17 @@ end
 """
     add_component!(network, name, component, nodes...)
 
-부품을 추가하고 갱신한 `network`를 반환한다. 열저항은 두 절점 사이에
-`Q_ab = (T_a - T_b)/R` [W]를 전달하고, 나머지 부품은 한 절점에 연결된다.
+부품을 추가하고 갱신한 `network`를 반환한다.
+열저항은 두 절점 사이에 열유량 [W]를 전달하고, 나머지 부품은 한 절점에 연결된다.
+
+    Q_ab = (T_a - T_b)/R
+
+# 인자
+- `network`: 절점과 부품을 보관할 회로망.
+- `name`: 고유한 부품 이름.
+- `component`: SI 단위의 열 부품.
+- `nodes`: 연결할 절점 이름. 온도는 [K], 열유량은 [W]를 사용한다.
+
 새 이름은 절점을 만든다. 중복 부품, 같은 절점의 저항, 중복 열용량이나 온도원,
 열용량과 온도원의 동시 연결, 잘못된 절점 개수에는 `ArgumentError`를 던진다.
 """
@@ -59,28 +66,28 @@ function add_component!(network::ThermalNetwork, name::String, component::Therma
             throw(ArgumentError("duplicate component $name"))
         end
     end
-    expected_count = component isa ThermalResistor ? 2 : 1
+    expected_count = node_count(component)
     if length(nodes) != expected_count
         throw(ArgumentError("component $name needs $expected_count nodes"))
     end
-    if component isa ThermalResistor && nodes[1] == nodes[2]
+    if is_resistor(component) && nodes[1] == nodes[2]
         throw(ArgumentError("resistor $name has identical nodes $(nodes[1])"))
     end
-    if component isa ThermalCapacitor || is_temperature_source(component)
+    if is_capacitor(component) || is_temperature_source(component)
         # 오류가 나기 전에 회로를 바꾸지 않아 재시도할 때 절점 순서를 보존한다.
         for connection in network.connections
             if network.nodes[connection.nodes[1]] == nodes[1]
                 existing = connection.component
-                if component isa ThermalCapacitor && existing isa ThermalCapacitor
+                if is_capacitor(component) && is_capacitor(existing)
                     throw(ArgumentError("node $(nodes[1]) has two capacitors: $name"))
                 end
                 if is_temperature_source(component) && is_temperature_source(existing)
                     throw(ArgumentError("node $(nodes[1]) has two temperature sources: $name"))
                 end
-                if component isa ThermalCapacitor && is_temperature_source(existing)
+                if is_capacitor(component) && is_temperature_source(existing)
                     throw(ArgumentError("node $(nodes[1]) has a capacitor and a temperature source: $name"))
                 end
-                if is_temperature_source(component) && existing isa ThermalCapacitor
+                if is_temperature_source(component) && is_capacitor(existing)
                     throw(ArgumentError("node $(nodes[1]) has a capacitor and a temperature source: $name"))
                 end
             end
@@ -102,7 +109,11 @@ end
 """
     add_temperature_output!(network, node)
 
-절점 온도 `y = T_node` [K] 출력 포트를 추가하고 `network`를 반환한다.
+절점 온도 [K] 출력 포트를 추가하고 `network`를 반환한다.
+`node`는 이미 등록된 절점 이름이다.
+
+    y = T_node
+
 없는 절점 이름에는 `ArgumentError`를 던진다.
 """
 function add_temperature_output!(network::ThermalNetwork, node::String)
@@ -117,13 +128,17 @@ end
 """
     add_heat_flow_output!(network, name)
 
-열저항의 `y = (T_a - T_b)/R` [W] 출력 포트를 추가하고 `network`를 반환한다.
+열저항의 열유량 [W] 출력 포트를 추가하고 `network`를 반환한다.
+`name`은 등록된 열저항의 이름이다.
+
+    y = (T_a - T_b)/R
+
 첫째 절점에서 둘째 절점으로 흐르면 양수다. 이름이 없거나 열저항이 아니면
 `ArgumentError`를 던진다.
 """
 function add_heat_flow_output!(network::ThermalNetwork, name::String)
     index = thermal_connection_index(network, name)
-    if (network.connections[index].component isa ThermalResistor) == false
+    if !is_resistor(network.connections[index].component)
         throw(ArgumentError("heat flow output $name is not a resistor"))
     end
     push!(network.outputs, HeatFlowOutput(index))

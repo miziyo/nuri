@@ -62,3 +62,5 @@ end
     case_path = joinpath(ROOT, "examples", "system", "thermal_rc.toml")
     check_cli(cli, ["run", case_path], 0, "room:1 = ")
 end
+
+include("cleanup.jl")

@@ -145,6 +145,18 @@ end
 
 @testset "절점 분류와 대수 열수지" begin
     block = ThermalNetworkBlock(test_two_capacity_network())
+    # 첫 등장 절점 순서와 부품 추가 순서를 각각 보존해야 한다.
+    @test block.network.nodes == ["mid", "cold", "hot"]
+    @test block.state_nodes == [3, 2]
+    @test block.algebraic_nodes == [1]
+    @test isempty(block.fixed_nodes)
+    @test block.capacity_J_K == [2.0, 1.0]
+    @test block.conductance_ss_W_K == [4.0 0.0; 0.0 4.0]
+    @test block.conductance_sa_W_K == reshape([-4.0, -4.0], 2, 1)
+    @test block.conductance_sf_W_K == zeros(2, 0)
+    @test block.conductance_aa_W_K == reshape([8.0], 1, 1)
+    @test block.conductance_as_W_K == [-4.0 -4.0]
+    @test block.conductance_af_W_K == zeros(1, 0)
     @test n_states(block) == 2
     @test n_inputs(block) == 0
     @test n_outputs(block) == 5
@@ -197,6 +209,18 @@ end
     add_temperature_output!(network, "fixed")
     block = ThermalNetworkBlock(network)
     @test n_inputs(block) == 3
+    @test block.input_nodes == [1, 2, 3]
+    @test block.input_is_temperature == [false, true, false]
+    @test block.state_nodes == [1]
+    @test block.fixed_nodes == [2]
+    @test block.algebraic_nodes == [3]
+    @test block.heat_source_W == [5.0, 0.0, 0.0]
+    @test block.conductance_ss_W_K == reshape([1.0], 1, 1)
+    @test block.conductance_sa_W_K == reshape([-1.0], 1, 1)
+    @test block.conductance_sf_W_K == reshape([0.0], 1, 1)
+    @test block.conductance_aa_W_K == reshape([2.0], 1, 1)
+    @test block.conductance_as_W_K == reshape([-1.0], 1, 1)
+    @test block.conductance_af_W_K == reshape([-1.0], 1, 1)
     y = zeros(4)
     outputs!(y, block, [400.0], [10.0, 300.0, 20.0], 0.0)
     @test y == [40.0, 360.0, 400.0, 300.0]
@@ -205,11 +229,21 @@ end
     @test dx == [-12.5]
 end
 
+@testset "열원 합산의 부동소수점 순서" begin
+    network = ThermalNetwork()
+    add_component!(network, "mass", ThermalCapacitor(1.0, 300.0), "state")
+    add_component!(network, "large_source", HeatSource(1e16), "state")
+    add_component!(network, "large_sink", HeatSource(-1e16), "state")
+    add_component!(network, "small_source", HeatSource(1.0), "state")
+    # (1e16 - 1e16) + 1과 1e16 + (-1e16 + 1)은 같은 부동소수점 값이 아니다.
+    @test ThermalNetworkBlock(network).heat_source_W == [1.0]
+end
+
 @testset "직접 전달과 피드백 루프" begin
-    @test has_direct_feedthrough(ThermalNetworkBlock(test_rc_network())) == false
+    @test !has_direct_feedthrough(ThermalNetworkBlock(test_rc_network()))
     state_network = test_thermostat_network()
     state_block = ThermalNetworkBlock(state_network)
-    @test has_direct_feedthrough(state_block) == false
+    @test !has_direct_feedthrough(state_block)
     # 피드백 입력이 아직 계산되지 않아도 상태 온도는 출력할 수 있어야 한다.
     y = zeros(1)
     outputs!(y, state_block, [310.0], Float64[], 0.0)
@@ -325,4 +359,13 @@ end
         stdout=output, stderr=output))
     @test process.exitcode == 0
     @test occursin("room:1 = ", String(take!(output)))
+end
+
+# 검수 추가: 조립 메서드가 없는 새 부품 타입은 조용히 무시되지 않고 오류가 된다.
+struct ComponentWithoutAssembly <: NuriSystem.ThermalComponent end
+
+@testset "조립 메서드가 없는 부품의 오류" begin
+    network = ThermalNetwork()
+    add_component!(network, "unknown", ComponentWithoutAssembly(), "node")
+    @test_throws ArgumentError ThermalNetworkBlock(network)
 end

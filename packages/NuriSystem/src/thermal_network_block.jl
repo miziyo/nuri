@@ -5,8 +5,11 @@ import NuriCore
 """
     ThermalNetworkBlock(network)
 
-회로망을 복사하고 `G_aa T_a = q_a - G_as T_s - G_af T_f`와
-`C_s dT_s/dt = q_s - G_ss T_s - G_sa T_a - G_sf T_f`를 조립한다.
+회로망을 복사하고 대수 절점의 열수지와 상태 절점의 미분 방정식을 조립한다.
+
+    G_aa T_a = q_a - G_as T_s - G_af T_f
+    C_s dT_s/dt = q_s - G_ss T_s - G_sa T_a - G_sf T_f
+
 온도는 [K], 열용량은 [J/K], 컨덕턴스는 [W/K]다.
 빈 회로망이나 상태·고정 절점에 닿지 않는 대수 절점에는 `ArgumentError`를 던진다.
 """
@@ -29,24 +32,117 @@ struct ThermalNetworkBlock <: Block
     conductance_af_W_K::Matrix{Float64}
 end
 
+# 부품의 성질과 조립 메서드를 이 파일에 모아 새 부품을 메서드로 확장한다.
+node_count(::ThermalComponent) = 1
+node_count(::ThermalResistor) = 2
+
+is_resistor(::ThermalComponent) = false
+is_resistor(::ThermalResistor) = true
+
+is_capacitor(::ThermalComponent) = false
+is_capacitor(::ThermalCapacitor) = true
+
+is_temperature_source(::ThermalComponent) = false
+is_temperature_source(::FixedTemperature) = true
+is_temperature_source(::ControlledTemperature) = true
+
+# 생성자 안에서만 사용하는 조립 저장소다. 추가 순서가 상태와 포트 순서를 정한다.
+mutable struct ThermalAssembly
+    conductance_W_K::Matrix{Float64}
+    heat_source_W::Vector{Float64}
+    fixed_temperature_K::Vector{Float64}
+    adjacency::Vector{Vector{Int}}
+    state_nodes::Vector{Int}
+    fixed_nodes::Vector{Int}
+    input_nodes::Vector{Int}
+    input_is_temperature::BitVector
+    capacity_J_K::Vector{Float64}
+    initial_temperature_K::Vector{Float64}
+    algebraic_nodes::Vector{Int}
+end
+
+function add_to_assembly!(assembly, component::ThermalComponent, nodes)
+    # 조립 메서드가 없는 부품을 조용히 무시하면 틀린 회로를 풀게 된다.
+    # 새 부품 타입은 자기 add_to_assembly! 메서드를 반드시 정의해야 한다.
+    throw(ArgumentError("no assembly method for component type $(typeof(component))"))
+end
+
+function add_to_assembly!(assembly, component::ThermalResistor, nodes)
+    node = nodes[1]
+    other_node = nodes[2]
+    conductance = 1 / component.resistance_K_W
+    # Q_ab = (T_a - T_b)/R를 두 절점에서 같은 크기, 반대 부호로 센다.
+    # 온도는 연결 절점에 공통인 across 변수, 열유량은 절점에서 합산하는 through 변수다.
+    # 같은 컨덕턴스를 양쪽 비대각에 쓰므로 G는 대칭이다.
+    assembly.conductance_W_K[node, node] += conductance
+    assembly.conductance_W_K[other_node, other_node] += conductance
+    assembly.conductance_W_K[node, other_node] -= conductance
+    assembly.conductance_W_K[other_node, node] -= conductance
+    push!(assembly.adjacency[node], other_node)
+    push!(assembly.adjacency[other_node], node)
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::ThermalCapacitor, nodes)
+    # C dT/dt = ΣQ이므로 열용량 절점의 온도가 적분할 상태가 된다.
+    # T(0) = T0를 열용량 추가 순서대로 보관한다.
+    node = nodes[1]
+    push!(assembly.state_nodes, node)
+    push!(assembly.capacity_J_K, component.capacity_J_K)
+    push!(assembly.initial_temperature_K, component.initial_temperature_K)
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::HeatSource, nodes)
+    # q_node = ΣQ_source이므로 같은 절점의 일정 열원을 추가 순서대로 합한다.
+    assembly.heat_source_W[nodes[1]] += component.heat_flow_W
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::FixedTemperature, nodes)
+    # T_node = T_fixed인 절점은 미분하지 않고 경계 온도로 사용한다.
+    node = nodes[1]
+    push!(assembly.fixed_nodes, node)
+    assembly.fixed_temperature_K[node] = component.temperature_K
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::ControlledHeatSource, nodes)
+    # Q_node = u_port를 열수지에 더하도록 열유량 입력 포트를 등록한다.
+    push!(assembly.input_nodes, nodes[1])
+    push!(assembly.input_is_temperature, false)
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::ControlledTemperature, nodes)
+    # T_node = u_port이므로 고정 절점과 온도 입력 포트 양쪽에 등록한다.
+    node = nodes[1]
+    push!(assembly.fixed_nodes, node)
+    push!(assembly.input_nodes, node)
+    push!(assembly.input_is_temperature, true)
+    return nothing
+end
+
 function check_anchored_algebraic_nodes(network, adjacency, state_nodes, fixed_nodes, algebraic_nodes)
     # 열용량은 순간 온도를, 온도원은 경계 온도를 정하므로 둘 다 기준점이다.
+    # 어느 기준점에도 닿지 않는 연결 성분은 온도를 모두 같은 값만큼 옮겨도 열유량이 같다.
+    # 따라서 그 성분의 G_aa에는 상수 영공간이 있어 특이 행렬이 된다.
     reached = falses(length(network.nodes))
     pending = [state_nodes; fixed_nodes]
     for node in pending
         reached[node] = true
     end
-    while isempty(pending) == false
+    while !isempty(pending)
         node = pop!(pending)
         for neighbor in adjacency[node]
-            if reached[neighbor] == false
+            if !reached[neighbor]
                 reached[neighbor] = true
                 push!(pending, neighbor)
             end
         end
     end
     for node in algebraic_nodes
-        if reached[node] == false
+        if !reached[node]
             throw(ArgumentError("floating algebraic node $(network.nodes[node])"))
         end
     end
@@ -57,59 +153,26 @@ function ThermalNetworkBlock(network::ThermalNetwork)
         throw(ArgumentError("thermal network has no components"))
     end
     snapshot = deepcopy(network)
-    node_count = length(snapshot.nodes)
-    conductance_W_K = zeros(node_count, node_count)
-    heat_source_W = zeros(node_count)
-    fixed_temperature_K = zeros(node_count)
-    adjacency = [Int[] for node in 1:node_count]
-    state_nodes = Int[]
-    fixed_nodes = Int[]
-    input_nodes = Int[]
-    input_is_temperature = BitVector()
-    capacity_J_K = Float64[]
-    initial_temperature_K = Float64[]
-
+    total_nodes = length(snapshot.nodes)
+    assembly = ThermalAssembly(zeros(total_nodes, total_nodes), zeros(total_nodes),
+        zeros(total_nodes), [Int[] for node in 1:total_nodes], Int[], Int[], Int[],
+        BitVector(), Float64[], Float64[], Int[])
     for connection in snapshot.connections
-        component = connection.component
-        node = connection.nodes[1]
-        if component isa ThermalResistor
-            other_node = connection.nodes[2]
-            conductance = 1 / component.resistance_K_W
-            # 두 절점에서 같은 열유량을 반대 부호로 세어 에너지를 보존한다.
-            conductance_W_K[node, node] += conductance
-            conductance_W_K[other_node, other_node] += conductance
-            conductance_W_K[node, other_node] -= conductance
-            conductance_W_K[other_node, node] -= conductance
-            push!(adjacency[node], other_node)
-            push!(adjacency[other_node], node)
-        elseif component isa ThermalCapacitor
-            push!(state_nodes, node)
-            push!(capacity_J_K, component.capacity_J_K)
-            push!(initial_temperature_K, component.initial_temperature_K)
-        elseif component isa HeatSource
-            heat_source_W[node] += component.heat_flow_W
-        elseif component isa FixedTemperature
-            push!(fixed_nodes, node)
-            fixed_temperature_K[node] = component.temperature_K
-        elseif component isa ControlledHeatSource
-            push!(input_nodes, node)
-            push!(input_is_temperature, false)
-        elseif component isa ControlledTemperature
-            push!(fixed_nodes, node)
-            push!(input_nodes, node)
-            push!(input_is_temperature, true)
-        end
+        add_to_assembly!(assembly, connection.component, connection.nodes)
     end
-    algebraic_nodes = Int[]
-    for node in 1:node_count
+    state_nodes = assembly.state_nodes
+    fixed_nodes = assembly.fixed_nodes
+    algebraic_nodes = assembly.algebraic_nodes
+    for node in 1:total_nodes
         if node ∉ state_nodes && node ∉ fixed_nodes
             push!(algebraic_nodes, node)
         end
     end
-    check_anchored_algebraic_nodes(snapshot, adjacency, state_nodes, fixed_nodes, algebraic_nodes)
+    check_anchored_algebraic_nodes(snapshot, assembly.adjacency, state_nodes, fixed_nodes, algebraic_nodes)
+    conductance_W_K = assembly.conductance_W_K
     return ThermalNetworkBlock(snapshot, state_nodes, algebraic_nodes, fixed_nodes,
-        input_nodes, input_is_temperature, capacity_J_K, initial_temperature_K,
-        fixed_temperature_K, heat_source_W,
+        assembly.input_nodes, assembly.input_is_temperature, assembly.capacity_J_K,
+        assembly.initial_temperature_K, assembly.fixed_temperature_K, assembly.heat_source_W,
         conductance_W_K[state_nodes, state_nodes],
         conductance_W_K[state_nodes, algebraic_nodes],
         conductance_W_K[state_nodes, fixed_nodes],
@@ -121,7 +184,9 @@ end
 """
     n_states(block::ThermalNetworkBlock)
 
-`C_s dT_s/dt = ΣQ_s`를 적분할 상태 절점 수를 반환한다.
+열용량의 온도를 적분할 상태 절점 수 [무차원]를 반환한다.
+
+    C_s dT_s/dt = ΣQ_s
 """
 function n_states(block::ThermalNetworkBlock)
     return length(block.state_nodes)
@@ -130,7 +195,9 @@ end
 """
     initial_state(block::ThermalNetworkBlock)
 
-열용량 추가 순서의 `T_s(0) = T0` [K]를 새 벡터로 반환한다.
+열용량 추가 순서의 초기 온도 [K]를 새 벡터로 반환한다.
+
+    T_s(0) = T0
 """
 function initial_state(block::ThermalNetworkBlock)
     return copy(block.initial_temperature_K)
@@ -139,7 +206,10 @@ end
 """
     n_inputs(block::ThermalNetworkBlock)
 
-제어 열원 `Q = u` [W]와 제어 온도원 `T = u` [K]의 총 포트 수를 반환한다.
+제어 열원 [W]와 제어 온도원 [K]의 총 입력 포트 수 [무차원]를 반환한다.
+
+    Q = u_heat
+    T = u_temperature
 """
 function n_inputs(block::ThermalNetworkBlock)
     return length(block.input_nodes)
@@ -148,7 +218,10 @@ end
 """
     n_outputs(block::ThermalNetworkBlock)
 
-등록한 `y = T` [K] 및 `y = (T_a - T_b)/R` [W]의 총 포트 수를 반환한다.
+등록한 온도 [K] 및 열유량 [W]의 총 출력 포트 수 [무차원]를 반환한다.
+
+    y_temperature = T
+    y_heat = (T_a - T_b)/R
 """
 function n_outputs(block::ThermalNetworkBlock)
     return length(block.network.outputs)
@@ -157,22 +230,29 @@ end
 """
     has_direct_feedthrough(block::ThermalNetworkBlock)
 
-현재 출력 `y = g(x,u,t)`가 현재 입력에 직접 의존할 수 있는지 반환한다.
-입력이 없거나 모든 출력이 상태 온도 `y = x` [K]이면 `false`다.
+현재 출력이 현재 입력에 직접 의존할 수 있는지 반환한다.
+입력이 없거나 모든 출력이 상태 온도 [K]이면 `false`다.
+
+    y = g(x,u,t)
 """
 function has_direct_feedthrough(block::ThermalNetworkBlock)
     if n_inputs(block) == 0
         return false
     end
     for output in block.network.outputs
-        if output isa HeatFlowOutput
-            return true
-        end
-        if output.node ∉ block.state_nodes
+        if output_has_direct_feedthrough(output, block)
             return true
         end
     end
     return false
+end
+
+function output_has_direct_feedthrough(output::HeatFlowOutput, block)
+    return true
+end
+
+function output_has_direct_feedthrough(output::TemperatureOutput, block)
+    return output.node ∉ block.state_nodes
 end
 
 function thermal_values(block, x, u)
@@ -187,8 +267,9 @@ function thermal_values(block, x, u)
             heat_flow_W[node] += u[port]
         end
     end
-    if isempty(block.algebraic_nodes) == false
-        # 열용량이 없는 절점은 순간 열수지가 0이 되도록 온도를 정한다.
+    if !isempty(block.algebraic_nodes)
+        # 열용량이 없는 절점은 순간 열수지가 0이 되도록 온도를 먼저 정한다.
+        # 이 온도가 상태 절점에 흐르는 열유량을 정하므로 상태 미분보다 먼저 풀어야 한다.
         right_hand_side_W = heat_flow_W[block.algebraic_nodes]
         right_hand_side_W -= block.conductance_as_W_K * x
         right_hand_side_W -= block.conductance_af_W_K * temperature_K[block.fixed_nodes]
@@ -201,8 +282,17 @@ end
 """
     derivatives!(dx, block::ThermalNetworkBlock, x, u, t)
 
-대수 온도를 구한 뒤 `dT_s/dt = (q_s - G_ss T_s - G_sa T_a - G_sf T_f)/C_s`를
-`dx` [K/s]에 쓴다. `x`는 온도 [K], `u`는 부품별 [W] 또는 [K], `t`는 [s]다.
+대수 온도를 구한 뒤 상태의 온도 미분을 `dx` [K/s]에 쓴다.
+
+    dT_s/dt = (q_s - G_ss T_s - G_sa T_a - G_sf T_f)/C_s
+
+# 인자
+- `dx`: 온도 미분 저장소 [K/s].
+- `block`: 조립한 열회로망 블록.
+- `x`: 상태 온도 [K].
+- `u`: 부품별 열유량 [W] 또는 온도 [K] 입력.
+- `t`: 시각 [s].
+
 대수 방정식의 특이 행렬 오류는 `ArgumentError`로 전달한다.
 """
 function derivatives!(dx, block::ThermalNetworkBlock, x, u, t)
@@ -220,29 +310,49 @@ end
 """
     outputs!(y, block::ThermalNetworkBlock, x, u, t)
 
-등록 순서로 `y = T_node` [K] 또는 `y = (T_a - T_b)/R` [W]를 쓴다.
-`x`는 온도 [K], `u`는 부품별 [W] 또는 [K], `t`는 [s]다.
+등록 순서로 온도 [K] 또는 열유량 [W] 출력을 쓴다.
+
+    y_temperature = T_node
+    y_heat = (T_a - T_b)/R
+
+# 인자
+- `y`: 출력 종류별 [K] 또는 [W] 저장소.
+- `block`: 조립한 열회로망 블록.
+- `x`: 상태 온도 [K].
+- `u`: 부품별 열유량 [W] 또는 온도 [K] 입력.
+- `t`: 시각 [s].
+
 대수 방정식이 필요하면 먼저 풀며 특이 행렬은 `ArgumentError`를 발생시킨다.
 """
 function outputs!(y, block::ThermalNetworkBlock, x, u, t)
-    if has_direct_feedthrough(block) == false && n_inputs(block) > 0
+    if !has_direct_feedthrough(block) && n_inputs(block) > 0
         # 피드백의 현재 입력이 아직 없어도 상태 온도는 이미 정해져 있다.
         for (port, output) in enumerate(block.network.outputs)
-            state_index = findfirst(==(output.node), block.state_nodes)
-            y[port] = x[state_index]
+            y[port] = state_output_value(output, block, x)
         end
         return nothing
     end
     temperature_K, heat_flow_W = thermal_values(block, x, u)
     for (port, output) in enumerate(block.network.outputs)
-        if output isa TemperatureOutput
-            y[port] = temperature_K[output.node]
-        else
-            connection = block.network.connections[output.component]
-            first_temperature_K = temperature_K[connection.nodes[1]]
-            second_temperature_K = temperature_K[connection.nodes[2]]
-            y[port] = (first_temperature_K - second_temperature_K) / connection.component.resistance_K_W
-        end
+        y[port] = thermal_output_value(output, block, temperature_K)
     end
     return nothing
+end
+
+function state_output_value(output::TemperatureOutput, block, x)
+    state_index = findfirst(==(output.node), block.state_nodes)
+    return x[state_index]
+end
+
+function thermal_output_value(output::TemperatureOutput, block, temperature_K)
+    # y = T_node를 등록한 절점에서 읽는다.
+    return temperature_K[output.node]
+end
+
+function thermal_output_value(output::HeatFlowOutput, block, temperature_K)
+    # y = (T_a - T_b)/R은 등록한 저항의 첫째 절점에서 둘째 절점으로의 열유량이다.
+    connection = block.network.connections[output.component]
+    first_temperature_K = temperature_K[connection.nodes[1]]
+    second_temperature_K = temperature_K[connection.nodes[2]]
+    return (first_temperature_K - second_temperature_K) / connection.component.resistance_K_W
 end

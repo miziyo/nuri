@@ -2,13 +2,11 @@
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 """
-상수 신호 블록을 정의한다.
+    Constant(value)
 
-수식: `y = value.`
+일정한 신호를 출력한다. `value`는 출력 신호의 SI 단위를 사용한다.
 
-인자와 단위: value는 신호의 SI 단위를 사용하는 실수다.
-반환값: Constant 블록을 반환한다.
-오류: 필드 변환 오류 외 별도 검사는 없다.
+    y = value
 """
 struct Constant <: Block
     value::Float64
@@ -32,13 +30,15 @@ function outputs!(y, block::Constant, x, u, t)
 end
 
 """
-지정 시각에 값이 바뀌는 계단 신호를 정의한다.
+    Step(t_step, before, after)
 
-수식: `y = t < t_step ? before : after.`
+지정 시각에 출력값이 바뀌는 계단 신호를 정의한다.
 
-인자와 단위: t_step은 [s], before와 after는 신호의 같은 SI 단위를 쓴다.
-반환값: Step 블록을 반환한다.
-오류: 필드 변환 오류 외 별도 검사는 없다.
+    y = t < t_step ? before : after
+
+# 인자
+- `t_step`: 전환 시각 [s].
+- `before`, `after`: 전환 전후의 출력값. 같은 SI 단위를 사용한다.
 """
 struct Step <: Block
     t_step::Float64
@@ -64,13 +64,11 @@ function outputs!(y, block::Step, x, u, t)
 end
 
 """
-입력에 일정한 이득을 곱하는 블록을 정의한다.
+    Gain(k)
 
-수식: `y = k*u.`
+입력에 일정한 이득을 곱한다. `k`의 단위는 출력 단위/입력 단위다.
 
-인자와 단위: k의 단위는 출력 SI 단위 / 입력 SI 단위다.
-반환값: Gain 블록을 반환한다.
-오류: 필드 변환 오류 외 별도 검사는 없다.
+    y = k u
 """
 struct Gain <: Block
     k::Float64
@@ -98,13 +96,14 @@ function is_sum_sign(value)
 end
 
 """
-부호를 적용하여 여러 입력을 더하는 블록을 정의한다.
+    Sum(signs)
 
-수식: `y = sum(signs .* u).`
+부호를 적용하여 같은 SI 단위의 입력들을 더한다.
 
-인자와 단위: signs는 +1 또는 -1의 비어 있지 않은 벡터, 입력은 같은 SI 단위를 쓴다.
-반환값: Sum 블록을 반환한다.
-오류: 부호가 비어 있거나 ±1 이외의 값이 있으면 ArgumentError를 던진다.
+    y = sum(signs .* u)
+
+`signs`는 무차원 +1 또는 -1의 비어 있지 않은 벡터다.
+빈 벡터나 ±1 이외의 값에는 `ArgumentError`를 던진다.
 """
 struct Sum <: Block
     signs::Vector{Int}
@@ -112,7 +111,7 @@ struct Sum <: Block
         if isempty(signs)
             throw(ArgumentError("Sum signs must not be empty"))
         end
-        if !(all(is_sum_sign, signs))
+        if !all(is_sum_sign, signs)
             throw(ArgumentError("Sum signs must be +1 or -1"))
         end
         new(Int[signs...])
@@ -137,13 +136,14 @@ function outputs!(y, block::Sum, x, u, t)
 end
 
 """
-입력을 시간에 대해 적분하는 블록을 정의한다.
+    Integrator(x0)
 
-수식: `dx/dt = u, y = x, x(0) = x0.`
+입력을 시간에 대해 적분한다. 초기 상태 `x0`는 상태의 SI 단위,
+입력은 상태 단위/[s]를 사용한다.
 
-인자와 단위: x0는 상태의 SI 단위, u는 상태 단위 / [s]다.
-반환값: Integrator 블록을 반환한다.
-오류: 필드 변환 오류 외 별도 검사는 없다.
+    dx/dt = u
+    y = x
+    x(0) = x0
 """
 struct Integrator <: Block
     x0::Float64
