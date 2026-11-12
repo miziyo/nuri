@@ -1,0 +1,68 @@
+[case]
+name = "thermostat"
+solver = "system"
+
+[simulation]
+t_end = 0.5
+n_steps = 100
+method = "rk4"
+
+[[block]]
+name = "room"
+type = "thermal_network"
+temperature_outputs = ["room"]
+
+[[block.component]]
+name = "mass"
+type = "capacitor"
+nodes = ["room"]
+C = 1.0
+T0 = 300.0
+
+[[block.component]]
+name = "wall"
+type = "resistor"
+nodes = ["room", "ambient"]
+R = 0.5
+
+[[block.component]]
+name = "outside"
+type = "fixed_temperature"
+nodes = ["ambient"]
+T = 300.0
+
+[[block.component]]
+name = "heater"
+type = "controlled_heat_source"
+nodes = ["room"]
+
+[[block]]
+name = "setpoint"
+type = "constant"
+value = 350.0
+
+[[block]]
+name = "error"
+type = "sum"
+signs = [1, -1]
+
+[[block]]
+name = "controller"
+type = "gain"
+k = 8.0
+
+[[connection]]
+from = "setpoint:1"
+to = "error:1"
+
+[[connection]]
+from = "room:1"
+to = "error:2"
+
+[[connection]]
+from = "error:1"
+to = "controller:1"
+
+[[connection]]
+from = "controller:1"
+to = "room:1"

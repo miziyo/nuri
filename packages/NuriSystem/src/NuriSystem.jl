@@ -5,14 +5,21 @@ module NuriSystem
 export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrough,
        derivatives!, outputs!, Constant, Step, Gain, Sum, Integrator, BlockSystem,
        add_block!, connect!, ODEMethod, Euler, Heun, RK4, simulate, SimulationResult,
-       signal, register_block_type!
+       signal, register_block_type!, ThermalComponent, ThermalResistor,
+       ThermalCapacitor, HeatSource, ControlledHeatSource, FixedTemperature,
+       ControlledTemperature, ThermalNetwork, add_component!, add_temperature_output!,
+       add_heat_flow_output!, ThermalNetworkBlock
 
 include("block_interface.jl")
 include("signal_blocks.jl")
+include("thermal_components.jl")
+include("thermal_network.jl")
+include("thermal_network_block.jl")
 include("block_system.jl")
 include("execution_order.jl")
 include("ode_methods.jl")
 include("simulate.jl")
+include("thermal_case.jl")
 include("case_solver.jl")
 
 end

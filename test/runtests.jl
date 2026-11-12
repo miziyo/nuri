@@ -56,3 +56,9 @@ end
     @test process.exitcode == 0
     @test occursin("Observed orders:", String(take!(output)))
 end
+
+@testset "열회로망 RC 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    case_path = joinpath(ROOT, "examples", "system", "thermal_rc.toml")
+    check_cli(cli, ["run", case_path], 0, "room:1 = ")
+end

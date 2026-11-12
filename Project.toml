@@ -6,6 +6,7 @@ version = "0.1.0"
 projects = ["packages/NuriCore", "packages/NuriHeat", "packages/NuriSystem"]
 
 [deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriHeat = "af55b426-3e19-4b4f-9135-10575c607090"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"

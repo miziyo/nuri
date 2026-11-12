@@ -3,6 +3,7 @@
 
 using Test
 using NuriCore
+import LinearAlgebra
 
 @testset "NuriCore" begin
     @testset "오차 노름과 관측 수렴 차수" begin
@@ -86,6 +87,30 @@ using NuriCore
         @test run_case(Case("callback", "test_callback", Dict{String, Any}())) == "callback"
         @test issorted(available_solvers())
     end
+end
+
+@testset "부분 피벗팅 밀집 소거법" begin
+    # 해 [1, 2, 3]을 각 행에 대입하면 우변 [14, 14, 17]을 얻는다.
+    matrix = [1.0 2.0 3.0; 2.0 3.0 2.0; 3.0 1.0 4.0]
+    right_hand_side = [14.0, 14.0, 17.0]
+    original_matrix = copy(matrix)
+    original_right_hand_side = copy(right_hand_side)
+    @test maximum(abs.(solve_dense(matrix, right_hand_side) - [1.0, 2.0, 3.0])) < 1e-12
+    @test matrix == original_matrix
+    @test right_hand_side == original_right_hand_side
+    @test solve_dense(matrix, right_hand_side) isa Vector{Float64}
+    @test solve_dense([0 1; 2 3], [2, 8]) == [1.0, 2.0]
+    @test_throws ArgumentError solve_dense([1 2; 2 4], [3, 6])
+    @test_throws ArgumentError solve_dense(zeros(2, 2), zeros(2))
+    @test_throws ArgumentError solve_dense(zeros(2, 3), zeros(2))
+    @test_throws ArgumentError solve_dense(zeros(2, 2), zeros(3))
+    matrix = [0.0 2.0 -1.0 1.0 3.0;
+         4.0 1.0 2.0 -1.0 0.0;
+         1.0 -2.0 5.0 2.0 1.0;
+         2.0 0.0 1.0 6.0 -2.0;
+         -1.0 1.0 0.0 2.0 7.0]
+    right_hand_side = [1.0, -2.0, 3.0, 4.0, 5.0]
+    @test maximum(abs.(solve_dense(matrix, right_hand_side) - matrix \ right_hand_side)) < 1e-12
 end
 
 @testset "기본·사용자 정의 결과 요약" begin

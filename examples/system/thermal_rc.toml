@@ -1,0 +1,33 @@
+[case]
+name = "thermal_rc"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 100
+method = "rk4"
+
+[[block]]
+name = "room"
+type = "thermal_network"
+temperature_outputs = ["tank"]
+heat_flow_outputs = ["wall"]
+
+[[block.component]]
+name = "wall"
+type = "resistor"
+nodes = ["tank", "ambient"]
+R = 0.5
+
+[[block.component]]
+name = "mass"
+type = "capacitor"
+nodes = ["tank"]
+C = 1.0
+T0 = 400.0
+
+[[block.component]]
+name = "outside"
+type = "fixed_temperature"
+nodes = ["ambient"]
+T = 300.0

@@ -3,10 +3,11 @@
 module NuriCore
 
 export Case, l2_error, linf_error, observed_order, load_case,
-       register_solver!, run_case, available_solvers, result_summary
+       register_solver!, run_case, available_solvers, result_summary, solve_dense
 
 include("errors.jl")
 include("case.jl")
 include("registry.jl")
+include("dense_solve.jl")
 
 end

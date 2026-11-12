@@ -5,6 +5,8 @@ using Test
 using NuriSystem
 using NuriCore
 
+# 기존 신호 검증이 정의한 오류 도우미를 열회로망 검증에서도 공유한다.
+
 function check_signal_equation(block, x, u, t, expected, direct)
     y = zeros(1)
     outputs!(y, block, x, u, t)
@@ -269,3 +271,5 @@ end
         @test occursin("x:1", String(take!(output)))
     end
 end
+
+include("thermal_network.jl")
