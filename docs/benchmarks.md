@@ -22,6 +22,12 @@
 | Van der Pol, Robertson(Rober), HIRES | ODE (강성) | Test Set for IVP Solvers, Bari 대학 | 목록 확인함, 값은 명세 때 확인 |
 | Water tube system, Transistor amplifier | DAE | 같은 출처 | 목록 확인함, 값은 명세 때 확인 |
 | 열회로망 (RC 회로) | 해석해 | 교과서 | 해석해 |
+| 막대 + 집중 열용량 연동 해석 | 일체형 기준해 (행렬 지수) | 작업 007 | 해석해 |
+| 우주 공간 평판의 복사 평형 | 해석해 | 교과서 (Stefan-Boltzmann 법칙) | 해석해 |
+| 복사 차폐 N장: 열유량 1/(N+1) | 해석해 | Incropera 외, Fundamentals of Heat and Mass Transfer, 표면 사이 복사 교환 장 | 해석해 |
+| 전도 + 복사 혼합 회로 | 제조해 | 작업 008 | 해석해 |
+| 열용량의 복사 냉각 (Stefan 냉각) | 해석해 (변수 분리) | 교과서 | 해석해 |
+| 열용량 + 복사 표면 냉각 | 해석해 (변수 분리) | 작업 008 | 해석해 |
 | Modelica 표준 라이브러리 Thermal·Fluid 예제 | 코드 간 비교 | modelica/ModelicaStandardLibrary, OpenModelica로 실행 | 명세 때 확인 |
 
 ## 3단계 — 1D 배관
