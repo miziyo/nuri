@@ -6,7 +6,8 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        derivatives!, outputs!, Constant, Step, Gain, Sum, Integrator, BlockSystem,
        add_block!, connect!, ODEMethod, Euler, Heun, RK4, simulate, SimulationResult,
        signal, register_block_type!, ThermalComponent, ThermalResistor,
-       ThermalCapacitor, HeatSource, ControlledHeatSource, FixedTemperature,
+       ThermalCapacitor, ThermalRadiation, heat_flow, heat_flow_derivatives,
+       HeatSource, ControlledHeatSource, FixedTemperature,
        ControlledTemperature, ThermalNetwork, add_component!, add_temperature_output!,
        add_heat_flow_output!, ThermalNetworkBlock, CoSimulationBlock,
        initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!
@@ -17,6 +18,7 @@ include("signal_blocks.jl")
 include("thermal_components.jl")
 include("thermal_network.jl")
 include("thermal_network_block.jl")
+include("thermal_nonlinear.jl")
 include("block_system.jl")
 include("execution_order.jl")
 include("ode_methods.jl")

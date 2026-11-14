@@ -1,0 +1,54 @@
+[case]
+name = "radiation_shield"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 1
+method = "rk4"
+
+[[block]]
+name = "shield"
+type = "thermal_network"
+temperature_outputs = ["shield_1", "shield_2", "shield_3"]
+heat_flow_outputs = ["gap_1", "gap_2", "gap_3", "gap_4"]
+
+[[block.component]]
+name = "hot"
+type = "fixed_temperature"
+nodes = ["hot"]
+T = 600.0
+
+[[block.component]]
+name = "cold"
+type = "fixed_temperature"
+nodes = ["cold"]
+T = 300.0
+
+[[block.component]]
+name = "gap_1"
+type = "radiation"
+nodes = ["hot", "shield_1"]
+A = 1.0
+emissivity = 1.0
+
+[[block.component]]
+name = "gap_2"
+type = "radiation"
+nodes = ["shield_1", "shield_2"]
+A = 1.0
+emissivity = 1.0
+
+[[block.component]]
+name = "gap_3"
+type = "radiation"
+nodes = ["shield_2", "shield_3"]
+A = 1.0
+emissivity = 1.0
+
+[[block.component]]
+name = "gap_4"
+type = "radiation"
+nodes = ["shield_3", "cold"]
+A = 1.0
+emissivity = 1.0

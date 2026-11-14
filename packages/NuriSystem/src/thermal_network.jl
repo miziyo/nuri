@@ -6,6 +6,19 @@ struct ThermalConnection
     nodes::Vector{Int}
 end
 
+struct NonlinearThermalConnection
+    component::ThermalComponent
+    nodes::Vector{Int}
+end
+
+function identical_nodes_error(::ThermalResistor, name, node)
+    return ArgumentError("resistor $name has identical nodes $node")
+end
+
+function identical_nodes_error(::ThermalRadiation, name, node)
+    return ArgumentError("radiation $name has identical nodes $node")
+end
+
 abstract type ThermalOutput end
 
 struct TemperatureOutput <: ThermalOutput
@@ -46,9 +59,9 @@ end
     add_component!(network, name, component, nodes...)
 
 부품을 추가하고 갱신한 `network`를 반환한다.
-열저항은 두 절점 사이에 열유량 [W]를 전달하고, 나머지 부품은 한 절점에 연결된다.
+열저항과 복사 부품은 두 절점 사이에 열유량 [W]를 전달한다. 나머지 부품은 한 절점에 연결된다.
 
-    Q_ab = (T_a - T_b)/R
+    Q_ab = (T_a - T_b)/R 또는 ε σ A (T_a⁴ - T_b⁴)
 
 # 인자
 - `network`: 절점과 부품을 보관할 회로망.
@@ -56,7 +69,7 @@ end
 - `component`: SI 단위의 열 부품.
 - `nodes`: 연결할 절점 이름. 온도는 [K], 열유량은 [W]를 사용한다.
 
-새 이름은 절점을 만든다. 중복 부품, 같은 절점의 저항, 중복 열용량이나 온도원,
+새 이름은 절점을 만든다. 중복 부품, 두 절점 부품의 같은 절점, 중복 열용량이나 온도원,
 열용량과 온도원의 동시 연결, 잘못된 절점 개수에는 `ArgumentError`를 던진다.
 """
 function add_component!(network::ThermalNetwork, name::String, component::ThermalComponent,
@@ -70,8 +83,8 @@ function add_component!(network::ThermalNetwork, name::String, component::Therma
     if length(nodes) != expected_count
         throw(ArgumentError("component $name needs $expected_count nodes"))
     end
-    if is_resistor(component) && nodes[1] == nodes[2]
-        throw(ArgumentError("resistor $name has identical nodes $(nodes[1])"))
+    if expected_count == 2 && nodes[1] == nodes[2]
+        throw(identical_nodes_error(component, name, nodes[1]))
     end
     if is_capacitor(component) || is_temperature_source(component)
         # 오류가 나기 전에 회로를 바꾸지 않아 재시도할 때 절점 순서를 보존한다.
@@ -128,18 +141,18 @@ end
 """
     add_heat_flow_output!(network, name)
 
-열저항의 열유량 [W] 출력 포트를 추가하고 `network`를 반환한다.
-`name`은 등록된 열저항의 이름이다.
+두 절점 부품의 열유량 [W] 출력 포트를 추가하고 `network`를 반환한다.
+`name`은 등록된 열저항 또는 복사 부품의 이름이다.
 
-    y = (T_a - T_b)/R
+    y = Q_ab(T_a, T_b)
 
-첫째 절점에서 둘째 절점으로 흐르면 양수다. 이름이 없거나 열저항이 아니면
+첫째 절점에서 둘째 절점으로 흐르면 양수다. 이름이 없거나 두 절점 부품이 아니면
 `ArgumentError`를 던진다.
 """
 function add_heat_flow_output!(network::ThermalNetwork, name::String)
     index = thermal_connection_index(network, name)
-    if !is_resistor(network.connections[index].component)
-        throw(ArgumentError("heat flow output $name is not a resistor"))
+    if node_count(network.connections[index].component) != 2
+        throw(ArgumentError("heat flow output $name is not a two-node component"))
     end
     push!(network.outputs, HeatFlowOutput(index))
     return network

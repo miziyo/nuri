@@ -7,8 +7,8 @@ import NuriCore
 
 회로망을 복사하고 대수 절점의 열수지와 상태 절점의 미분 방정식을 조립한다.
 
-    G_aa T_a = q_a - G_as T_s - G_af T_f
-    C_s dT_s/dt = q_s - G_ss T_s - G_sa T_a - G_sf T_f
+    G_aa T_a + G_as T_s + G_af T_f - q_a + ΣQ_a,nonlinear = 0
+    C_s dT_s/dt = q_s - G_ss T_s - G_sa T_a - G_sf T_f - ΣQ_s,nonlinear
 
 온도는 [K], 열용량은 [J/K], 컨덕턴스는 [W/K]다.
 빈 회로망이나 상태·고정 절점에 닿지 않는 대수 절점에는 `ArgumentError`를 던진다.
@@ -30,14 +30,14 @@ struct ThermalNetworkBlock <: Block
     conductance_aa_W_K::Matrix{Float64}
     conductance_as_W_K::Matrix{Float64}
     conductance_af_W_K::Matrix{Float64}
+    nonlinear_components::Vector{NonlinearThermalConnection}
+    nonlinear_solver::NuriCore.NewtonSolver
 end
 
 # 부품의 성질과 조립 메서드를 이 파일에 모아 새 부품을 메서드로 확장한다.
 node_count(::ThermalComponent) = 1
 node_count(::ThermalResistor) = 2
-
-is_resistor(::ThermalComponent) = false
-is_resistor(::ThermalResistor) = true
+node_count(::ThermalRadiation) = 2
 
 is_capacitor(::ThermalComponent) = false
 is_capacitor(::ThermalCapacitor) = true
@@ -59,6 +59,7 @@ mutable struct ThermalAssembly
     capacity_J_K::Vector{Float64}
     initial_temperature_K::Vector{Float64}
     algebraic_nodes::Vector{Int}
+    nonlinear_components::Vector{NonlinearThermalConnection}
 end
 
 function add_to_assembly!(assembly, component::ThermalComponent, nodes)
@@ -90,6 +91,14 @@ function add_to_assembly!(assembly, component::ThermalCapacitor, nodes)
     push!(assembly.state_nodes, node)
     push!(assembly.capacity_J_K, component.capacity_J_K)
     push!(assembly.initial_temperature_K, component.initial_temperature_K)
+    return nothing
+end
+
+function add_to_assembly!(assembly, component::ThermalRadiation, nodes)
+    # 비선형 열유량은 G에 넣지 않고 매 잔차 평가에서 계산한다.
+    push!(assembly.nonlinear_components, NonlinearThermalConnection(component, copy(nodes)))
+    push!(assembly.adjacency[nodes[1]], nodes[2])
+    push!(assembly.adjacency[nodes[2]], nodes[1])
     return nothing
 end
 
@@ -125,8 +134,10 @@ end
 
 function check_anchored_algebraic_nodes(network, adjacency, state_nodes, fixed_nodes, algebraic_nodes)
     # 열용량은 순간 온도를, 온도원은 경계 온도를 정하므로 둘 다 기준점이다.
-    # 어느 기준점에도 닿지 않는 연결 성분은 온도를 모두 같은 값만큼 옮겨도 열유량이 같다.
-    # 따라서 그 성분의 G_aa에는 상수 영공간이 있어 특이 행렬이 된다.
+    # 기준점이 없는 연결 성분에서는 내부 열교환이 한 절점에서 나가고 다른 절점으로 들어와 상쇄된다.
+    # 그래서 성분의 잔차를 모두 더하면 온도와 무관한 열원의 합만 남는다.
+    # 이 합의 온도 미분은 0이므로 야코비안(선형이면 G_aa)의 그 성분 행을 모두 더하면 영벡터다.
+    # 행들이 일차 종속이므로 야코비안은 특이 행렬이고 온도가 하나로 정해지지 않는다.
     reached = falses(length(network.nodes))
     pending = [state_nodes; fixed_nodes]
     for node in pending
@@ -156,7 +167,7 @@ function ThermalNetworkBlock(network::ThermalNetwork)
     total_nodes = length(snapshot.nodes)
     assembly = ThermalAssembly(zeros(total_nodes, total_nodes), zeros(total_nodes),
         zeros(total_nodes), [Int[] for node in 1:total_nodes], Int[], Int[], Int[],
-        BitVector(), Float64[], Float64[], Int[])
+        BitVector(), Float64[], Float64[], Int[], NonlinearThermalConnection[])
     for connection in snapshot.connections
         add_to_assembly!(assembly, connection.component, connection.nodes)
     end
@@ -178,7 +189,8 @@ function ThermalNetworkBlock(network::ThermalNetwork)
         conductance_W_K[state_nodes, fixed_nodes],
         conductance_W_K[algebraic_nodes, algebraic_nodes],
         conductance_W_K[algebraic_nodes, state_nodes],
-        conductance_W_K[algebraic_nodes, fixed_nodes])
+        conductance_W_K[algebraic_nodes, fixed_nodes],
+        assembly.nonlinear_components, NuriCore.NewtonSolver())
 end
 
 """
@@ -221,7 +233,7 @@ end
 등록한 온도 [K] 및 열유량 [W]의 총 출력 포트 수 [무차원]를 반환한다.
 
     y_temperature = T
-    y_heat = (T_a - T_b)/R
+    y_heat = Q_ab(T_a, T_b)
 """
 function n_outputs(block::ThermalNetworkBlock)
     return length(block.network.outputs)
@@ -273,8 +285,13 @@ function thermal_values(block, x, u)
         right_hand_side_W = heat_flow_W[block.algebraic_nodes]
         right_hand_side_W -= block.conductance_as_W_K * x
         right_hand_side_W -= block.conductance_af_W_K * temperature_K[block.fixed_nodes]
-        temperature_K[block.algebraic_nodes] = NuriCore.solve_dense(
-            block.conductance_aa_W_K, right_hand_side_W)
+        if isempty(block.nonlinear_components)
+            temperature_K[block.algebraic_nodes] = NuriCore.solve_dense(
+                block.conductance_aa_W_K, right_hand_side_W)
+        else
+            temperature_K[block.algebraic_nodes] = solve_thermal_algebraic(
+                block, temperature_K, right_hand_side_W)
+        end
     end
     return temperature_K, heat_flow_W
 end
@@ -284,7 +301,7 @@ end
 
 대수 온도를 구한 뒤 상태의 온도 미분을 `dx` [K/s]에 쓴다.
 
-    dT_s/dt = (q_s - G_ss T_s - G_sa T_a - G_sf T_f)/C_s
+    dT_s/dt = (q_s - G_ss T_s - G_sa T_a - G_sf T_f - ΣQ_s,nonlinear)/C_s
 
 # 인자
 - `dx`: 온도 미분 저장소 [K/s].
@@ -301,6 +318,10 @@ function derivatives!(dx, block::ThermalNetworkBlock, x, u, t)
     net_heat_W -= block.conductance_ss_W_K * x
     net_heat_W -= block.conductance_sa_W_K * temperature_K[block.algebraic_nodes]
     net_heat_W -= block.conductance_sf_W_K * temperature_K[block.fixed_nodes]
+    if !isempty(block.nonlinear_components)
+        outflow_W = nonlinear_outflow_W(block, temperature_K)
+        net_heat_W -= outflow_W[block.state_nodes]
+    end
     for i in eachindex(dx)
         dx[i] = net_heat_W[i] / block.capacity_J_K[i]
     end
@@ -313,7 +334,7 @@ end
 등록 순서로 온도 [K] 또는 열유량 [W] 출력을 쓴다.
 
     y_temperature = T_node
-    y_heat = (T_a - T_b)/R
+    y_heat = Q_ab(T_a, T_b)
 
 # 인자
 - `y`: 출력 종류별 [K] 또는 [W] 저장소.
@@ -350,9 +371,9 @@ function thermal_output_value(output::TemperatureOutput, block, temperature_K)
 end
 
 function thermal_output_value(output::HeatFlowOutput, block, temperature_K)
-    # y = (T_a - T_b)/R은 등록한 저항의 첫째 절점에서 둘째 절점으로의 열유량이다.
+    # 첫째 절점에서 둘째 절점으로 나가는 열유량을 부품의 식으로 계산한다.
     connection = block.network.connections[output.component]
     first_temperature_K = temperature_K[connection.nodes[1]]
     second_temperature_K = temperature_K[connection.nodes[2]]
-    return (first_temperature_K - second_temperature_K) / connection.component.resistance_K_W
+    return heat_flow(connection.component, first_temperature_K, second_temperature_K)
 end
