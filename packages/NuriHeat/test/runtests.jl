@@ -44,6 +44,8 @@ using NuriCore
     end
 end
 
+include("rod_block.jl")
+
 @testset "비정상 열전도 입력·이산화·CLI" begin
     grid = UniformGrid1D(1., 10)
     steady = SteadyHeat1D(grid, 1., x -> 0., 0., 0.)

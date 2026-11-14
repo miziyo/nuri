@@ -2,6 +2,7 @@
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 import NuriCore
+import NuriSystem
 
 struct ConstantField{Value}
     value::Value
@@ -28,19 +29,23 @@ function run_transient_case(case::NuriCore.Case)
     params = case.params
     time = params["time"]
     scheme = time["scheme"]
-    integrator = if scheme == "explicit_euler"
-        ExplicitEuler()
-    elseif scheme == "implicit_euler"
-        ImplicitEuler()
-    elseif scheme == "crank_nicolson"
-        CrankNicolson()
-    else
-        throw(ArgumentError("unknown scheme $(repr(scheme)); available schemes: explicit_euler, implicit_euler, crank_nicolson"))
-    end
+    integrator = heat_integrator_from_scheme(scheme)
     initial_K = params["initial"]["T"]
     problem = TransientHeat1D(steady_from_case(case), params["material"]["rho_c"],
                               ConstantField(initial_K), time["t_end"], time["n_steps"])
     return solve(problem, integrator)
+end
+
+function heat_integrator_from_scheme(scheme)
+    if scheme == "explicit_euler"
+        return ExplicitEuler()
+    elseif scheme == "implicit_euler"
+        return ImplicitEuler()
+    elseif scheme == "crank_nicolson"
+        return CrankNicolson()
+    else
+        throw(ArgumentError("unknown scheme $(repr(scheme)); available schemes: explicit_euler, implicit_euler, crank_nicolson"))
+    end
 end
 
 function heat_summary(result)
@@ -50,4 +55,5 @@ end
 function __init__()
     NuriCore.register_solver!("heat1d_steady", run_heat_case; summary=heat_summary)
     NuriCore.register_solver!("heat1d_transient", run_transient_case; summary=heat_summary)
+    NuriSystem.register_block_type!("heat_rod", heat_rod_from_params)
 end

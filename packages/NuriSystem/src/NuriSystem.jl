@@ -8,9 +8,11 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        signal, register_block_type!, ThermalComponent, ThermalResistor,
        ThermalCapacitor, HeatSource, ControlledHeatSource, FixedTemperature,
        ControlledTemperature, ThermalNetwork, add_component!, add_temperature_output!,
-       add_heat_flow_output!, ThermalNetworkBlock
+       add_heat_flow_output!, ThermalNetworkBlock, CoSimulationBlock,
+       initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!
 
 include("block_interface.jl")
+include("cosimulation.jl")
 include("signal_blocks.jl")
 include("thermal_components.jl")
 include("thermal_network.jl")

@@ -4,6 +4,7 @@ module NuriHeat
 
 export UniformGrid1D, cell_centers, SteadyHeat1D, solve, solve_tridiagonal
 export assemble, TransientHeat1D, TimeIntegrator, ExplicitEuler, ImplicitEuler, CrankNicolson, theta
+export advance_heat, HeatRodBlock
 
 include("grid.jl")
 include("tridiagonal.jl")
@@ -11,5 +12,6 @@ include("steady.jl")
 include("time_integrators.jl")
 include("transient.jl")
 include("case_solvers.jl")
+include("rod_block.jl")
 
 end

@@ -279,3 +279,4 @@ end
 end
 
 include("thermal_network.jl")
+include("cosimulation.jl")
