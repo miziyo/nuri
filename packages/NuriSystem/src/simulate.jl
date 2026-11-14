@@ -19,6 +19,11 @@ struct SimulationResult
     names::Vector{String}
 end
 
+# 기록값과 블록 순서가 같으면 독립 실행으로 만든 결과도 같은 궤적이다.
+function Base.:(==)(left::SimulationResult, right::SimulationResult)
+    return left.t == right.t && left.outputs == right.outputs && left.names == right.names
+end
+
 """
     signal(result::SimulationResult, name, port=1)
 
@@ -52,13 +57,13 @@ function inputs!(system, y, u, i)
     end
 end
 
-function evaluate_outputs!(system, order, ranges, y, u, state, t)
+function evaluate_outputs!(system, order, ranges, y, u, state, t, internal_states)
     for i in order
         # 상태만으로 정해지는 출력은 입력을 읽지 않는다.
         if has_direct_feedthrough(system.blocks[i])
             inputs!(system, y, u, i)
         end
-        outputs!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t)
+        simulation_output!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t, internal_states[i])
     end
 end
 
@@ -68,6 +73,7 @@ struct SystemRHS
     ranges::Vector{UnitRange{Int}}
     y::Vector{Vector{Float64}}
     u::Vector{Vector{Float64}}
+    internal_states::Vector{Any}
 end
 
 function (context::SystemRHS)(state, t)
@@ -77,7 +83,7 @@ function (context::SystemRHS)(state, t)
     u = context.u
     # 미분식이 읽는 입력은 연결된 블록의 현재 출력이므로 출력을 먼저 구한다.
     # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
-    evaluate_outputs!(system, context.order, ranges, y, u, state, t)
+    evaluate_outputs!(system, context.order, ranges, y, u, state, t, context.internal_states)
     dx = zeros(length(state))
     for i in eachindex(system.blocks)
         inputs!(system, y, u, i)
@@ -101,6 +107,8 @@ end
 - `n_steps`: 양의 정수 단계 수 [무차원].
 
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
+연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
+연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
 잘못된 시간, 단계 수, 초기 상태 크기, 미연결 입력 또는 대수 루프에는
 `ArgumentError`를 던진다.
 """
@@ -112,8 +120,7 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
         throw(ArgumentError("n_steps must be a positive integer"))
     end
     order = execution_order(system)
-    # 모든 블록의 상태를 하나로 이으면 중앙 적분기 하나가 전체 상태를 적분한다.
-    # 각 블록은 미분식만 제공하는 모델 교환 방식이며, 구간으로 자기 상태를 찾는다.
+    # 모델 교환 상태만 중앙 적분기에 모은다. 연동 해석 블록의 구간은 비어 있다.
     ranges = UnitRange{Int}[]
     x = Float64[]
     for block in system.blocks
@@ -128,19 +135,29 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     # 포트별 출력과 입력 저장소는 이 시뮬레이션에서만 공유한다.
     y = [zeros(n_outputs(block)) for block in system.blocks]
     u = [zeros(n_inputs(block)) for block in system.blocks]
-    rhs = SystemRHS(system, order, ranges, y, u)
+    internal_states = Any[simulation_internal_state(block) for block in system.blocks]
+    rhs = SystemRHS(system, order, ranges, y, u, internal_states)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
     for n in eachindex(times)
-        evaluate_outputs!(system, order, ranges, y, u, x, times[n])
+        evaluate_outputs!(system, order, ranges, y, u, x, times[n], internal_states)
         for i in eachindex(system.blocks)
             recorded[system.names[i]][:, n] = y[i]
         end
         # 종료 시각은 기록만 하고 추가 시간 단계는 진행하지 않는다.
         if n <= n_steps
+            # Jacobi 연동: 모든 연동 입력을 현재 시각의 출력에서 복사한 뒤에만 전진한다.
+            # 중앙 적분 중에는 내부 상태를 바꾸지 않아 RK 중간 단계의 연동 출력도 고정된다.
+            held_inputs = Any[]
+            for i in eachindex(system.blocks)
+                push!(held_inputs, held_cosimulation_input(system.blocks[i], system, y, u, i))
+            end
             x = advance(method, rhs, x, times[n], dt)
+            for i in eachindex(system.blocks)
+                advance_internal_state!(internal_states[i], system.blocks[i], held_inputs[i], times[n], dt)
+            end
         end
     end
     return SimulationResult(times, recorded, copy(system.names))

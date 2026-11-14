@@ -63,7 +63,7 @@ uuid = "11c32240-d171-489d-b209-046746e512f6"
 version = "0.1.0"
 
 [[deps.NuriHeat]]
-deps = ["NuriCore"]
+deps = ["NuriCore", "NuriSystem"]
 path = "packages/NuriHeat"
 uuid = "af55b426-3e19-4b4f-9135-10575c607090"
 version = "0.1.0"

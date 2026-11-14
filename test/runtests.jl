@@ -64,3 +64,9 @@ end
 end
 
 include("cleanup.jl")
+
+@testset "막대와 탱크 연동 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    case_path = joinpath(ROOT, "examples", "system", "rod_tank.toml")
+    check_cli(cli, ["run", case_path], 0, "tank:1 = ")
+end

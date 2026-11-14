@@ -59,36 +59,52 @@ function solve(problem::TransientHeat1D, integrator::TimeIntegrator)
     steady = problem.steady
     grid = steady.grid
     dt_s = problem.t_end / problem.n_steps
+    temperature_K = Float64[problem.T0(x_m) for x_m in cell_centers(grid)]
+    for n in 1:problem.n_steps
+        temperature_K = advance_heat(steady, problem.rho_c, temperature_K, dt_s, integrator)
+    end
+    return temperature_K
+end
+
+"""
+    advance_heat(steady::SteadyHeat1D, rho_c, temperature_K, dt_s, integrator::TimeIntegrator)
+
+고정 경계 온도 steady.T_left, steady.T_right [K]로 θ 기법 한 단계를 계산한다.
+새 셀 온도 벡터 [K]를 반환하고 입력 temperature_K는 바꾸지 않는다.
+
+    (ρc dx/dt I + θ A) T_new = (ρc dx/dt I - (1-θ) A) T + source
+
+rho_c는 체적 열용량 [J/(m³ K)], dt_s는 시간 간격 [s]다.
+전진 Euler에서 dt_s > ρc dx²/(2k)이면 기존 안정 한계 오류를 전달한다.
+"""
+function advance_heat(steady::SteadyHeat1D, rho_c, temperature_K, dt_s, integrator::TimeIntegrator)
+    grid = steady.grid
     theta_value = theta(integrator)
     # 전진 Euler의 확산 안정 한계는 dt <= ρc dx²/(2k)이다.
     # 한계를 넘으면 고주파 오차가 감쇠하지 않고 진동하며 증폭될 수 있다.
-    limit_s = problem.rho_c * grid.dx^2 / (2steady.k)
+    limit_s = rho_c * grid.dx^2 / (2steady.k)
     if iszero(theta_value) && dt_s > limit_s
         throw(ArgumentError("dt = $dt_s s exceeds stability limit = $limit_s s"))
     end
     lower, diag, upper, source = assemble(steady)
-    capacity_rate = problem.rho_c * grid.dx / dt_s
+    capacity_rate = rho_c * grid.dx / dt_s
     # 열용량 항과 새 시각의 전도 항을 좌변에 모으면 (capacity_rate I + θ A)다.
     # θ가 0이 아니면 새 온도끼리 결합되므로 매 단계 연립방정식을 풀어야 한다.
     lhs_lower = theta_value .* lower
     lhs_diag = capacity_rate .+ theta_value .* diag
     lhs_upper = theta_value .* upper
-    temperature_K = Float64[problem.T0(x_m) for x_m in cell_centers(grid)]
-    rhs = similar(temperature_K)
-    for _ in 1:problem.n_steps
-        # 옛 시각의 열용량과 전도 기여, 일정한 열원을 우변에 모은다.
-        # rhs = capacity_rate T - (1-θ) A T + source이며 이웃 면의 기여를 더한다.
-        for i in 1:grid.N
-            action = diag[i] * temperature_K[i]
-            if i > 1
-                action += lower[i-1] * temperature_K[i-1]
-            end
-            if i < grid.N
-                action += upper[i] * temperature_K[i+1]
-            end
-            rhs[i] = capacity_rate * temperature_K[i] - (1-theta_value) * action + source[i]
+    rhs = Vector{Float64}(undef, grid.N)
+    # 옛 시각의 열용량과 전도 기여, 일정한 열원을 우변에 모은다.
+    # rhs = capacity_rate T - (1-θ) A T + source이며 이웃 면의 기여를 더한다.
+    for i in 1:grid.N
+        action = diag[i] * temperature_K[i]
+        if i > 1
+            action += lower[i-1] * temperature_K[i-1]
         end
-        temperature_K = solve_tridiagonal(lhs_lower, lhs_diag, lhs_upper, rhs)
+        if i < grid.N
+            action += upper[i] * temperature_K[i+1]
+        end
+        rhs[i] = capacity_rate * temperature_K[i] - (1-theta_value) * action + source[i]
     end
-    return temperature_K
+    return solve_tridiagonal(lhs_lower, lhs_diag, lhs_upper, rhs)
 end

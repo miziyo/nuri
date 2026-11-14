@@ -1,0 +1,55 @@
+[case]
+name = "rod_tank"
+solver = "system"
+
+[simulation]
+t_end = 1000.0
+n_steps = 40
+method = "rk4"
+
+[[block]]
+name = "rod"
+type = "heat_rod"
+L = 1.0
+N = 10
+k = 100.0
+rho_c = 1.0e5
+area = 0.01
+T0 = 300.0
+q = 0.0
+scheme = "crank_nicolson"
+substeps = 4
+
+[[block]]
+name = "left"
+type = "constant"
+value = 400.0
+
+[[block]]
+name = "tank"
+type = "thermal_network"
+temperature_outputs = ["tank"]
+
+[[block.component]]
+name = "mass"
+type = "capacitor"
+nodes = ["tank"]
+C = 2000.0
+T0 = 300.0
+
+[[block.component]]
+name = "heater"
+type = "controlled_heat_source"
+nodes = ["tank"]
+
+[[connection]]
+from = "left:1"
+to = "rod:1"
+
+[[connection]]
+from = "tank:1"
+to = "rod:2"
+
+[[connection]]
+from = "rod:2"
+to = "tank:1"
