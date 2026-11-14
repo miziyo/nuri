@@ -8,6 +8,13 @@
 
     state_next = Φ(state, u(t), H)
 
+`simulate`는 매크로 단계 [t_n, t_n + H]마다 명시적 Jacobi 연동을 다음 순서로 계산한다.
+
+1. 모든 블록의 출력을 계산하고 기록한다. 연동 해석 블록의 출력은 내부 상태에서 읽는다.
+2. 연동 해석 블록의 입력을 t_n의 값으로 복사한다.
+3. 중앙 적분기로 모델 교환 상태를 전진시킨다. 연동 해석 블록의 출력은 고정된다.
+4. 복사한 입력으로 연동 해석 블록의 내부 상태를 전진시킨다.
+
 시간 간격 H는 [s], 상태와 포트는 블록별 SI 단위를 쓴다.
 """
 abstract type CoSimulationBlock <: Block end
@@ -37,10 +44,7 @@ has_direct_feedthrough(::CoSimulationBlock) = false
 
     state(0) = state_initial
 
-명시적 Jacobi 연동은 1. 현재 출력을 기록하고, 2. 현재 입력을 복사하고,
-3. 연동 출력을 고정한 채 중앙 상태를 전진시키고, 4. 복사한 입력으로 내부 상태를
-전진시킨다. 이 함수는 1단계 전에 내부 상태를 초기화한다.
-상태와 포트는 블록별 SI 단위, 시각과 매크로 간격 H는 [s]다.
+`simulate`가 첫 출력을 기록하기 전에 한 번 호출한다.
 """
 function initial_cosimulation_state end
 
@@ -51,10 +55,7 @@ function initial_cosimulation_state end
 
     state_next = Φ(state, u(t), H)
 
-명시적 Jacobi 연동은 1. 현재 출력을 기록하고, 2. 현재 입력을 복사하고,
-3. 연동 출력을 고정한 채 중앙 상태를 전진시키고, 4. 복사한 입력으로 내부 상태를
-전진시킨다. 이 함수는 4단계를 담당하며 블록 자체는 바꾸지 않는다.
-상태와 포트는 블록별 SI 단위, t와 H는 [s]다.
+`CoSimulationBlock`의 연동 순서에서 4단계를 담당한다. t와 H의 단위는 [s]다.
 """
 function cosimulation_step! end
 
@@ -65,10 +66,8 @@ function cosimulation_step! end
 
     y = g(state)
 
-명시적 Jacobi 연동은 1. 현재 출력을 기록하고, 2. 현재 입력을 복사하고,
-3. 연동 출력을 고정한 채 중앙 상태를 전진시키고, 4. 복사한 입력으로 내부 상태를
-전진시킨다. 이 함수는 1단계와 3단계에서 같은 내부 상태의 출력을 제공한다.
-상태와 포트는 블록별 SI 단위, 매크로 간격 H는 [s]다.
+`CoSimulationBlock`의 연동 순서에서 1단계와 3단계에 쓰인다.
+3단계에서는 내부 상태가 바뀌지 않으므로 출력이 고정된다.
 """
 function cosimulation_outputs! end
 

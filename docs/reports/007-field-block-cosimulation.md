@@ -119,3 +119,5 @@ julia --project=. -e "using Pkg; Pkg.resolve()"
 - 벤치마크 3: 에너지 보존의 최대 상대 오차 5.95e-15.
 - 벤치마크 4: 정상 상태의 최대 오차 1.25e-12 K.
 - 독립 검사: 검수 에이전트가 명세 작성 전에 만든 시제품의 연동 오차와 5e-13 K 이내로 같다. 내부 적분법을 후진 Euler로 바꾼 경우도 시제품과 6e-14 K 이내로 같다. 중앙 적분기를 Euler로 바꿔도 결과가 같다 (매크로 단계 안에서 탱크 입력이 상수이기 때문이다).
+- 질문의 답: 검수 에이전트가 `Pkg.resolve()`를 실행했다. 위 "명세와 다른 점"의 미검증 항목은 모두 검증되었다.
+- 검수 에이전트가 고친 것: `cosimulation.jl`의 docstring 세 곳에 반복된 연동 순서 설명을 `CoSimulationBlock` 한 곳으로 모았다. `SimulationResult`에 `==`와 짝이 맞는 `Base.hash`를 추가했다. `AGENTS.md`의 샌드박스 `JULIA_LOAD_PATH`에 `packages\NuriSystem`을 추가했다.

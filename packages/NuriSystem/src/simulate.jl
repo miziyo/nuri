@@ -24,6 +24,11 @@ function Base.:(==)(left::SimulationResult, right::SimulationResult)
     return left.t == right.t && left.outputs == right.outputs && left.names == right.names
 end
 
+# Julia는 a == b이면 hash(a) == hash(b)를 요구한다. 같은 필드로 해시를 만든다.
+function Base.hash(result::SimulationResult, seed::UInt)
+    return hash(result.names, hash(result.outputs, hash(result.t, seed)))
+end
+
 """
     signal(result::SimulationResult, name, port=1)
 
