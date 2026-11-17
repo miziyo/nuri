@@ -31,6 +31,84 @@ struct ThermalResistor <: ThermalComponent
     end
 end
 
+# 출처: CODATA 2018, Stefan-Boltzmann 상수의 SI 값 [W/(m² K⁴)].
+const STEFAN_BOLTZMANN_W_M2_K4 = 5.670374419e-8
+
+"""
+    ThermalRadiation(area_m2, emissivity)
+
+두 절점 사이의 복사 열교환 부품이다. 첫째 절점에서 둘째 절점으로 흐르면 양수다.
+
+    Q_ab = ε σ A (T_a⁴ - T_b⁴)
+
+면적 `area_m2` [m²]는 유한한 양수, 유효 교환 계수 `emissivity`는 `0 < ε ≤ 1`이다.
+큰 공간 안의 작은 물체에서는 `ε`가 물체 표면의 방사율이다.
+마주 보는 무한 평행 평판에서는 `ε = 1 / (1/ε₁ + 1/ε₂ - 1)`이다.
+온도는 [K], 열유량은 [W]다. 유효 범위를 벗어나면 `ArgumentError`를 던진다.
+"""
+struct ThermalRadiation <: ThermalComponent
+    area_m2::Float64
+    emissivity::Float64
+
+    function ThermalRadiation(area_m2::Real, emissivity::Real)
+        area_m2 = Float64(area_m2)
+        emissivity = Float64(emissivity)
+        if !isfinite(area_m2) || area_m2 <= 0
+            throw(ArgumentError("A [m²] must be positive and finite"))
+        end
+        if !isfinite(emissivity) || emissivity <= 0 || emissivity > 1
+            throw(ArgumentError("emissivity must satisfy 0 < emissivity <= 1"))
+        end
+        return new(area_m2, emissivity)
+    end
+end
+
+"""
+    heat_flow(component::ThermalResistor, first_temperature_K, second_temperature_K)
+
+첫째 절점에서 둘째 절점으로의 열유량 [W]을 온도 [K]로 계산한다.
+
+    Q_ab = (T_a - T_b)/R
+"""
+function heat_flow(component::ThermalResistor, first_temperature_K, second_temperature_K)
+    return (first_temperature_K - second_temperature_K) / component.resistance_K_W
+end
+
+"""
+    heat_flow(component::ThermalRadiation, first_temperature_K, second_temperature_K)
+
+첫째 절점에서 둘째 절점으로의 복사 열유량 [W]을 온도 [K]로 계산한다.
+
+    Q_ab = ε σ A (T_a⁴ - T_b⁴)
+"""
+function heat_flow(component::ThermalRadiation, first_temperature_K, second_temperature_K)
+    coefficient_W_K4 = component.emissivity * STEFAN_BOLTZMANN_W_M2_K4 * component.area_m2
+    return coefficient_W_K4 * (first_temperature_K^4 - second_temperature_K^4)
+end
+
+"""
+    heat_flow_derivatives(component::ThermalResistor, first_temperature_K, second_temperature_K)
+
+`Q_ab = (T_a - T_b)/R`의 두 온도 [K]에 대한 미분 `(1/R, -1/R)` [W/K]을 반환한다.
+"""
+function heat_flow_derivatives(component::ThermalResistor, first_temperature_K, second_temperature_K)
+    conductance_W_K = 1 / component.resistance_K_W
+    return conductance_W_K, -conductance_W_K
+end
+
+"""
+    heat_flow_derivatives(component::ThermalRadiation, first_temperature_K, second_temperature_K)
+
+`Q_ab = ε σ A (T_a⁴ - T_b⁴)`의 두 온도 [K]에 대한 미분을 반환한다.
+
+    (∂Q_ab/∂T_a, ∂Q_ab/∂T_b) = (4 ε σ A T_a³, -4 ε σ A T_b³)  [W/K]
+"""
+function heat_flow_derivatives(component::ThermalRadiation, first_temperature_K, second_temperature_K)
+    derivative_coefficient_W_K4 = 4 * component.emissivity * STEFAN_BOLTZMANN_W_M2_K4 * component.area_m2
+    return derivative_coefficient_W_K4 * first_temperature_K^3,
+        -derivative_coefficient_W_K4 * second_temperature_K^3
+end
+
 """
     ThermalCapacitor(C, T0)
 

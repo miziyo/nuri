@@ -12,6 +12,10 @@ function thermal_component_from_params(params, block_name, component_name)
     if kind == "resistor"
         resistance_K_W = required_thermal(params, "R", block_name, component_name)
         return ThermalResistor(resistance_K_W)
+    elseif kind == "radiation"
+        area_m2 = required_thermal(params, "A", block_name, component_name)
+        emissivity = required_thermal(params, "emissivity", block_name, component_name)
+        return ThermalRadiation(area_m2, emissivity)
     elseif kind == "capacitor"
         capacity_J_K = required_thermal(params, "C", block_name, component_name)
         temperature_K = required_thermal(params, "T0", block_name, component_name)

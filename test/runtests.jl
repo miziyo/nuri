@@ -65,6 +65,12 @@ end
 
 include("cleanup.jl")
 
+@testset "복사 차폐 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    case_path = joinpath(ROOT, "examples", "system", "radiation_shield.toml")
+    check_cli(cli, ["run", case_path], 0, "shield:1 = ")
+end
+
 @testset "막대와 탱크 연동 명령행 실행" begin
     cli = joinpath(ROOT, "bin", "nuri.jl")
     case_path = joinpath(ROOT, "examples", "system", "rod_tank.toml")

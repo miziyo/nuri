@@ -5,6 +5,8 @@ using Test
 using NuriCore
 import LinearAlgebra
 
+include("nonlinear_solve.jl")
+
 @testset "NuriCore" begin
     @testset "오차 노름과 관측 수렴 차수" begin
         @test l2_error([1.0, 3.0], [0.0, 1.0], [1.0, 3.0]) ≈ sqrt(13 / 4)
