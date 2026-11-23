@@ -119,7 +119,7 @@ end
 
 # 인자
 - `system`: 연결된 블록 시스템. 상태와 신호는 블록별 SI 단위를 쓴다.
-- `method`: 고정 간격 시간 적분법.
+- `method`: 고정 단계 적분법 또는 기록 격자 사이에서 가변 간격을 쓰는 BDF.
 - `t_end`: 유한한 양수 종료 시각 [s].
 - `n_steps`: 양의 정수 단계 수 [무차원].
 
@@ -164,6 +164,7 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     internal_states = Any[simulation_internal_state(block) for block in system.blocks]
     rhs = SystemRHS(system, groups, ranges, y, u, internal_states)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
+    integrator = simulation_integrator(method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
@@ -175,16 +176,22 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
         # 종료 시각은 기록만 하고 추가 시간 단계는 진행하지 않는다.
         if n <= n_steps
             # Jacobi 연동: 모든 연동 입력을 현재 시각의 출력에서 복사한 뒤에만 전진한다.
-            # 중앙 적분 중에는 내부 상태를 바꾸지 않아 RK 중간 단계의 연동 출력도 고정된다.
+            # 중앙 적분 중에는 내부 상태를 바꾸지 않아 연동 출력이 고정된다.
             held_inputs = Any[]
             for i in eachindex(system.blocks)
                 push!(held_inputs, held_cosimulation_input(system.blocks[i], system, y, u, i))
             end
-            x = advance(method, rhs, x, times[n], dt)
+            x = advance_simulation!(integrator, rhs, x, times[n], dt, times[n + 1])
             for i in eachindex(system.blocks)
                 advance_internal_state!(internal_states[i], system.blocks[i], held_inputs[i], times[n], dt)
             end
         end
     end
     return SimulationResult(times, recorded, copy(system.names))
+end
+
+simulation_integrator(method::ODEMethod, rhs, x, times) = method
+
+function advance_simulation!(method::ODEMethod, rhs, x, t, dt, stop_s)
+    return advance(method, rhs, x, t, dt)
 end

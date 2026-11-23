@@ -1,16 +1,7 @@
 # 고정 시간 간격으로 상미분방정식의 다음 상태를 계산한다.
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
-"""
-    ODEMethod
-
-고정 시간 간격으로 상미분방정식을 적분하는 추상 타입이다.
-
-    dX/dt = F(X,t)
-
-시간 t와 간격 dt는 [s], 상태 X는 블록별 SI 단위를 사용한다.
-"""
-abstract type ODEMethod end
+using NuriODE: ODEMethod
 
 """
     Euler()

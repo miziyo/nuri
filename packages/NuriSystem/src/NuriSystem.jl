@@ -24,6 +24,7 @@ include("execution_order.jl")
 include("algebraic_loop.jl")
 include("ode_methods.jl")
 include("simulate.jl")
+include("simulate_bdf.jl")
 include("thermal_case.jl")
 include("case_solver.jl")
 
