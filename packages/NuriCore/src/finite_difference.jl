@@ -45,3 +45,92 @@ function finite_difference_jacobian(evaluate, jacobian, trial, x, residual_at_x;
     end
     return jacobian
 end
+
+struct ColoredDifferenceWork
+    groups::Vector{Vector{Int}}
+    trial::Vector{Float64}
+    steps::Vector{Float64}
+end
+
+function ColoredDifferenceWork(jacobian, colors)
+    if length(colors) != size(jacobian, 2)
+        throw(ArgumentError("colors length must match the number of columns"))
+    end
+    groups = Vector{Int}[]
+    group_indices = Dict{Int, Int}()
+    for column in axes(jacobian, 2)
+        color = colors[column]
+        if !isa(color, Integer) || color <= 0
+            throw(ArgumentError("colors must be positive integers"))
+        end
+        group = get(group_indices, color, 0)
+        if group == 0
+            push!(groups, Int[])
+            group = length(groups)
+            group_indices[color] = group
+        end
+        push!(groups[group], column)
+    end
+    # 각 행을 마지막으로 사용한 묶음 번호를 표시해 충돌을 검사한다.
+    last_used = zeros(Int, size(jacobian, 1))
+    for (group, columns) in enumerate(groups)
+        for column in columns
+            for index in nzrange(jacobian, column)
+                row = rowvals(jacobian)[index]
+                if last_used[row] == group
+                    throw(ArgumentError("columns of the same color must not share a row"))
+                end
+                last_used[row] = group
+            end
+        end
+    end
+    return ColoredDifferenceWork(groups, zeros(length(colors)), zeros(length(colors)))
+end
+
+"""
+    finite_difference_jacobian!(jacobian::SparseMatrixCSC, residual, x, residual_at_x, colors; floor=1.0)
+
+같은 색의 열을 동시에 교란한다. 구조의 (i,j)에서
+J[i,j] = (residual(x_교란)[i] − residual_at_x[i]) / hⱼ이고
+hⱼ = √eps(Float64) · max(|xⱼ|, floorⱼ)이다.
+`floor`는 스칼라 또는 상태 크기의 벡터다. 입력 상태와 희소 구조를
+보존한다. 같은 행을 공유하는 열의 색이 같으면 `ArgumentError`를 던진다.
+"""
+function finite_difference_jacobian!(jacobian::SparseMatrixCSC, residual, x, residual_at_x,
+        colors; floor=1.0)
+    work = ColoredDifferenceWork(jacobian, colors)
+    return colored_difference!(jacobian, residual, x, residual_at_x, work; floor)
+end
+
+# 색 검증과 작업 벡터 준비는 적분을 시작할 때 한 번 한다.
+function colored_difference!(jacobian, evaluate, x, residual_at_x, work; floor)
+    if size(jacobian) != (length(residual_at_x), length(x))
+        throw(ArgumentError("jacobian dimensions must match residual and x"))
+    end
+    if floor isa AbstractVector && length(floor) != length(x)
+        throw(ArgumentError("floor length must match x"))
+    end
+    trial = work.trial
+    copyto!(trial, x)
+    step_scale = sqrt(eps(Float64))
+    rows = rowvals(jacobian)
+    values = nonzeros(jacobian)
+    for columns in work.groups
+        for column in columns
+            original_value = trial[column]
+            step = step_scale * max(abs(original_value), perturbation_floor(floor, column))
+            work.steps[column] = step
+            trial[column] = original_value + step
+        end
+        perturbed_residual = evaluate(trial)
+        for column in columns
+            step = work.steps[column]
+            for index in nzrange(jacobian, column)
+                row = rows[index]
+                values[index] = (perturbed_residual[row] - residual_at_x[row]) / step
+            end
+            trial[column] = x[column]
+        end
+    end
+    return jacobian
+end

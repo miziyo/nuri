@@ -32,24 +32,26 @@ end
     end
 end
 
-function check_ivp_accuracy(entry, references)
+function check_ivp_accuracy(entry, references, variable_order)
     differences = Float64[]
+    variant = variable_order ? "variable" : "fixed"
     for grid_index in entry.grid
         rtol, atol = ivp_tolerances(entry, grid_index)
-        solution = solve_ode(entry.problem, BDF(; relative_tolerance=rtol, absolute_tolerance=atol))
+        method = BDF(; variable_order, relative_tolerance=rtol, absolute_tolerance=atol)
+        solution = solve_ode(entry.problem, method)
         scd, mescd = ivp_accuracy(solution, entry.exact, rtol, atol)
         matlab_scd = references[(entry.name, ivp_tolerance_key(rtol))]
         push!(differences, scd - matlab_scd)
         exponent = entry.exponent_offset + grid_index / 4
         if grid_index == 0 || exponent == 7 || exponent == 10
-            println("BDF ", uppercase(entry.name), " rtol=", rtol, " scd=", scd,
+            println("BDF ", variant, " ", uppercase(entry.name), " rtol=", rtol, " scd=", scd,
                 " mescd=", mescd, " statistics=", solution.statistics)
         end
     end
     # MATLAB R2026a ode15s NDF의 CSV와 비교한다. 평균 −0.1 및 최악 −2.0 이상이어야 한다.
     mean_difference = sum(differences) / length(differences)
     worst_difference = minimum(differences)
-    println("BDF ", uppercase(entry.name), " mean scd difference: ", mean_difference,
+    println("BDF ", variant, " ", uppercase(entry.name), " mean scd difference: ", mean_difference,
         " worst scd difference: ", worst_difference)
     @test mean_difference >= -0.1
     @test worst_difference >= -2.0
@@ -57,9 +59,11 @@ end
 
 @testset "BDF IVP Test Set" begin
     references = ode15s_ndf_accuracy()
-    for entry in ivp_testset_problems()
-        @testset "$(entry.name)" begin
-            check_ivp_accuracy(entry, references)
+    for variable_order in (true, false)
+        for entry in ivp_testset_problems()
+            @testset "$(entry.name) variable_order=$variable_order" begin
+                check_ivp_accuracy(entry, references, variable_order)
+            end
         end
     end
 end

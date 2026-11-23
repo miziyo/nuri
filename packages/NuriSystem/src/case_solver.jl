@@ -62,6 +62,7 @@ function simulation_method(simulation)
     name = simulation["method"]
     if name == "bdf"
         return BDF(; order=get(simulation, "order", 5),
+            variable_order=get(simulation, "variable_order", true),
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
             absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
     end
@@ -70,7 +71,7 @@ function simulation_method(simulation)
     if !haskey(methods, key)
         throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf"))
     end
-    for option in ("order", "relative_tolerance", "absolute_tolerance")
+    for option in ("order", "relative_tolerance", "absolute_tolerance", "variable_order")
         if haskey(simulation, option)
             throw(ArgumentError("simulation key $option is only for method bdf"))
         end

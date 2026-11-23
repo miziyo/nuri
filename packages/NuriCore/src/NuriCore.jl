@@ -5,13 +5,18 @@ module NuriCore
 export Case, l2_error, linf_error, observed_order, load_case,
        register_solver!, run_case, available_solvers, result_summary, solve_dense,
        NonlinearSolver, NewtonSolver, NonlinearSolution, ConvergenceError, solve_nonlinear,
-       finite_difference_jacobian, LUFactorization, lu_factorize, lu_solve
+       finite_difference_jacobian, finite_difference_jacobian!,
+       LUFactorization, lu_factorize, lu_solve,
+       BandedLUFactorization, banded_lu_factorize, banded_lu_solve,
+       reverse_cuthill_mckee, matrix_bandwidths, column_coloring
 
 include("errors.jl")
 include("case.jl")
 include("registry.jl")
 include("dense_solve.jl")
 include("lu_factorization.jl")
+include("sparsity_pattern.jl")
+include("banded_lu.jl")
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
 
