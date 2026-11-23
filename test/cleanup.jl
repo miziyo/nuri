@@ -2,6 +2,7 @@
 
 using NuriCore
 using NuriHeat
+using NuriODE
 using NuriSystem
 
 function cleanup_source_files()
@@ -40,10 +41,12 @@ end
             end
         end
     end
-    for package in (NuriCore, NuriHeat, NuriSystem)
+    for package in (NuriCore, NuriHeat, NuriODE, NuriSystem)
         for name in names(package)
             if name != nameof(package)
-                @test haskey(Base.Docs.meta(package), Base.Docs.Binding(package, name))
+                # 다시 export한 이름(예: NuriSystem의 ODEMethod)은 정의한 모듈에 문서가 있다.
+                binding = Base.Docs.Binding(package, name)
+                @test haskey(Base.Docs.meta(binding.mod), binding)
             end
         end
     end

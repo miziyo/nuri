@@ -4,9 +4,11 @@ version = "0.1.0"
 
 [deps]
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
+NuriODE = {path = "../NuriODE"}
 
 [compat]
 julia = "1.12"

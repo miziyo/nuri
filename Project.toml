@@ -3,18 +3,20 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [workspace]
-projects = ["packages/NuriCore", "packages/NuriHeat", "packages/NuriSystem"]
+projects = ["packages/NuriCore", "packages/NuriHeat", "packages/NuriODE", "packages/NuriSystem"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriHeat = "af55b426-3e19-4b4f-9135-10575c607090"
+NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
 NuriCore = {path = "packages/NuriCore"}
 NuriHeat = {path = "packages/NuriHeat"}
+NuriODE = {path = "packages/NuriODE"}
 NuriSystem = {path = "packages/NuriSystem"}
 
 [compat]
