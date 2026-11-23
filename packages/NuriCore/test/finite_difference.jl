@@ -30,3 +30,43 @@
     @test relative_quadratic_error < 1e-6
     @test x == original_x
 end
+
+@testset "전진 차분의 기본 하한과 성분별 하한" begin
+    x = [2.0, -1e-13, -0.5]
+    original_x = copy(x)
+    function residual_at_point(state)
+        return [state[1]^2 + state[2], state[2] - state[3]^2]
+    end
+    base = residual_at_point(x)
+    # 변경 전의 간격과 연산 순서로 얻은 결과를 원소의 비트까지 비교한다.
+    step_scale = sqrt(eps(Float64))
+    baseline = zeros(2, 3)
+    for column in eachindex(x)
+        trial = copy(x)
+        step = step_scale * max(abs(trial[column]), 1)
+        trial[column] += step
+        perturbed = residual_at_point(trial)
+        for row in eachindex(base)
+            baseline[row, column] = (perturbed[row] - base[row]) / step
+        end
+    end
+    default_jacobian = finite_difference_jacobian(residual_at_point, x, base)
+    @test default_jacobian == baseline
+    @test reinterpret(UInt64, vec(default_jacobian)) == reinterpret(UInt64, vec(baseline))
+
+    floor = [0.25, 1e-12, 0.75]
+    trials = Vector{Float64}[]
+    function record_trial(trial)
+        push!(trials, copy(trial))
+        return residual_at_point(trial)
+    end
+    finite_difference_jacobian(record_trial, x, base; floor)
+    @test length(trials) == length(x)
+    for column in eachindex(x)
+        expected_trial = copy(x)
+        expected_trial[column] += step_scale * max(abs(x[column]), floor[column])
+        @test trials[column] == expected_trial
+    end
+    @test x == original_x
+    @test_throws ArgumentError finite_difference_jacobian(residual_at_point, x, base; floor=[1.0])
+end

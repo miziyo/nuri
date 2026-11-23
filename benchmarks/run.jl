@@ -4,6 +4,8 @@
 using Test
 using NuriCore
 
+include("integrated_cubic_loop.jl")
+
 @testset "Nuri benchmarks" begin
     for (directory, _, files) in walkdir(@__DIR__)
         for file in sort(files)

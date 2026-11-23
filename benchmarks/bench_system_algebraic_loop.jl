@@ -57,22 +57,6 @@ function build_thermal_control_loop_system()
     return system
 end
 
-function build_integrated_cubic_loop_system()
-    system = BlockSystem()
-    add_block!(system, "x", Integrator(2.0))
-    add_block!(system, "y", Sum([1, -1]))
-    add_block!(system, "cube", Product(3))
-    add_block!(system, "negative", Gain(-1.0))
-    connect!(system, ("x", 1), ("y", 1))
-    for port in 1:3
-        connect!(system, ("y", 1), ("cube", port))
-    end
-    connect!(system, ("cube", 1), ("y", 2))
-    connect!(system, ("y", 1), ("negative", 1))
-    connect!(system, ("negative", 1), ("x", 1))
-    return system
-end
-
 @testset "대수 루프 해석해와 제조해" begin
     # y = 4(3 - y)의 해 y = 2.4와 e = 3/(1 + 4)를 쓴다. 절대 오차 한계는 1e-12다.
     result = simulate(build_linear_loop_system(), RK4(); t_end=1.0, n_steps=1)

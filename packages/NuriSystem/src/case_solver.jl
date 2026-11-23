@@ -54,13 +54,28 @@ function run_system_case(case::NuriCore.Case)
         connect!(system, endpoint(connection["from"]), endpoint(connection["to"]))
     end
     simulation = case.params["simulation"]
-    methods = (euler=Euler(), heun=Heun(), rk4=RK4())
+    method = simulation_method(simulation)
+    return simulate(system, method; t_end=simulation["t_end"], n_steps=simulation["n_steps"])
+end
+
+function simulation_method(simulation)
     name = simulation["method"]
-    key = Symbol(name)
-    if !haskey(methods, key)
-        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4"))
+    if name == "bdf"
+        return BDF(; order=get(simulation, "order", 5),
+            relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
+            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
     end
-    return simulate(system, methods[key]; t_end=simulation["t_end"], n_steps=simulation["n_steps"])
+    key = Symbol(name)
+    methods = (euler=Euler(), heun=Heun(), rk4=RK4())
+    if !haskey(methods, key)
+        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf"))
+    end
+    for option in ("order", "relative_tolerance", "absolute_tolerance")
+        if haskey(simulation, option)
+            throw(ArgumentError("simulation key $option is only for method bdf"))
+        end
+    end
+    return methods[key]
 end
 
 function system_summary(result)
