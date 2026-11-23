@@ -1,4 +1,4 @@
-# 상수, 계단, 이득, 합산, 적분 블록의 방정식을 정의한다.
+# 상수, 계단, 이득, 합산, 곱, 적분 블록의 방정식을 정의한다.
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 """
@@ -132,6 +132,48 @@ end
 
 function outputs!(y, block::Sum, x, u, t)
     y[1] = sum(block.signs .* u)
+    return nothing
+end
+
+"""
+    Product(n_inputs)
+
+현재 입력을 포트 번호 순서로 곱하는 무상태 블록이다.
+
+    y = u₁ · u₂ · … · uₙ
+
+출력의 단위는 각 입력의 SI 단위를 곱한 것이다.
+입력 수가 양의 정수가 아니면 `ArgumentError`를 던진다.
+"""
+struct Product <: Block
+    input_count::Int
+
+    function Product(input_count)
+        if !isa(input_count, Integer) || input_count isa Bool || input_count < 1
+            throw(ArgumentError("Product input count must be a positive integer"))
+        end
+        return new(input_count)
+    end
+end
+
+function n_inputs(block::Product)
+    return block.input_count
+end
+
+function n_outputs(::Product)
+    return 1
+end
+
+function has_direct_feedthrough(::Product)
+    return true
+end
+
+function outputs!(y, ::Product, x, u, t)
+    product = u[1]
+    for port in 2:length(u)
+        product *= u[port]
+    end
+    y[1] = product
     return nothing
 end
 

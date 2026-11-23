@@ -1,0 +1,39 @@
+[case]
+name = "algebraic_loop"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 1
+method = "rk4"
+
+[[block]]
+name = "c"
+type = "constant"
+value = 6.0
+
+[[block]]
+name = "x"
+type = "sum"
+signs = [1, -1]
+
+[[block]]
+name = "square"
+type = "product"
+inputs = 2
+
+[[connection]]
+from = "c:1"
+to = "x:1"
+
+[[connection]]
+from = "x:1"
+to = "square:1"
+
+[[connection]]
+from = "x:1"
+to = "square:2"
+
+[[connection]]
+from = "square:1"
+to = "x:2"

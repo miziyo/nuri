@@ -6,6 +6,7 @@ using NuriCore
 import LinearAlgebra
 
 include("nonlinear_solve.jl")
+include("finite_difference.jl")
 
 @testset "NuriCore" begin
     @testset "오차 노름과 관측 수렴 차수" begin
