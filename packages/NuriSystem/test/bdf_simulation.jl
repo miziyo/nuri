@@ -25,10 +25,10 @@ using NuriODE: BDF
     for key in ("order", "relative_tolerance", "absolute_tolerance", "variable_order")
         simulation = Dict("method" => "rk4", "t_end" => 1.0, "n_steps" => 100, key => 1)
         params["simulation"] = simulation
-        @test_throws ArgumentError("simulation key $key is only for method bdf") run_case(
+        @test_throws ArgumentError("simulation key $key is only for methods bdf and ndf") run_case(
             Case("invalid", "system", params))
     end
     params["simulation"]["method"] = "invalid"
-    @test_throws ArgumentError("unknown method invalid; available methods: euler, heun, rk4, bdf") run_case(
+    @test_throws ArgumentError("unknown method invalid; available methods: euler, heun, rk4, bdf, ndf") run_case(
         Case("invalid", "system", params))
 end

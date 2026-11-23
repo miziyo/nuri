@@ -62,7 +62,7 @@ Simulink + Simscape 방식이다. 최상위 개념은 **블록**이다. 블록�
 | 009 | 블록 사이의 대수 루프 처리 (Newton) | 대수 루프의 해석해 |
 | 010 | 고정 차수 BDF 강성 적분기 (가변 단계, 새 패키지 NuriODE), LU 분해 | IVP Test Set: VDPOL, ROBER, HIRES. MATLAB `ode15s`와 정확도 비교 |
 | 011 | 가변 차수 BDF, 큰 희소 문제 (RCM 재정렬, 띠 행렬 LU, 열 묶음 차분 야코비안) | MEDAKZO, 2D 열전도 100~10,000 미지수. 정확도 비교와 같은 정확도에서 `ode15s`보다 빠름 |
-| 012 | NDF (`ode15s`의 기본 공식) | IVP Test Set과 011 문제에서 `ode15s` NDF와 비교 |
+| 012 | NDF 공식 (선택 사항, 기본은 BDF 유지), 진동 강성 문제 BEAM | IVP Test Set(VDPOL, ROBER, HIRES, BEAM)과 011 문제에서 `ode15s`와 비교, 같은 정확도의 NDF/BDF 시간 비 |
 | 013 | 블록 시스템 경로의 속도 개선 (배열 재사용, 타입 안정성, 야코비안 구조 자동 추출) | 블록 모델의 시간 비교 |
 | 이후 | OpenModelica (DASSL) 비교 | Modelica 표준 라이브러리 Thermal 예제 |
 

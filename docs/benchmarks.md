@@ -21,6 +21,8 @@
 |---|---|---|---|
 | Van der Pol(VDPOL), Robertson(ROBER), HIRES | ODE (강성) | Test Set for IVP Solvers release 2.4, Bari 대학. `src/problems/*.f`의 식과 기준해, `report/prologue.pdf`의 scd 정의 | 확인함 (2026-11-23, 작업 010) |
 | 같은 3문제의 MATLAB `ode15s` 결과 (NDF, BDF) | 코드 간 비교 | MATLAB R2026a, `benchmarks/matlab/ode15s_ivp_testset.m` → `benchmarks/data/ode15s_ivp_testset.csv` | 실행함 (2026-11-23, AMD Ryzen 5 7600) |
+| BEAM (80개 미지수, 감쇠 없는 탄성 보, 진동 강성) | ODE (강성, 고유값이 허수축 근처) | Test Set for IVP Solvers release 2.4, `src/problems/beam.f`, `report/beam.pdf` | 확인함 (2026-11-24, 작업 012) |
+| BEAM의 MATLAB `ode15s` 결과 (NDF, BDF) | 코드 간 비교 | MATLAB R2026a, `benchmarks/matlab/ode15s_beam.m` → `benchmarks/data/ode15s_beam.csv` | 실행함 (2026-11-24, AMD Ryzen 5 7600) |
 | MEDAKZO (400개 미지수, 띠 구조) | ODE (강성, 큰 문제) | Test Set for IVP Solvers release 2.4, `src/problems/medakzo.f`, `report/medakzo.pdf` | 확인함 (2026-11-23, 작업 011) |
 | 2D 열전도 (단위 정사각형, 5점 차분, 100~10,000개 미지수) | 해석해 (이산 라플라시안의 고유벡터) | 작업 011 | 해석해 |
 | 위 두 문제의 MATLAB `ode15s` 결과 (JPattern 사용) | 코드 간 비교 | MATLAB R2026a, `benchmarks/matlab/ode15s_large_problems.m` → `benchmarks/data/ode15s_large_problems.csv` | 실행함 (2026-11-23, AMD Ryzen 5 7600) |
