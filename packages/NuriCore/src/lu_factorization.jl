@@ -67,9 +67,13 @@ function factorize_lu!(factorization::LUFactorization)
             coefficients[row, pivot_column] /= pivot
         end
         for column in (pivot_column + 1):N
-            for row in (pivot_column + 1):N
-                coefficients[row, column] -= coefficients[row, pivot_column] *
-                    coefficients[pivot_column, column]
+            upper_value = coefficients[pivot_column, column]
+            # 띠 LU와 같이 U의 원소가 0인 열은 갱신할 값이 없어 건너뛴다.
+            if upper_value == 0
+                continue
+            end
+            @inbounds @simd for row in (pivot_column + 1):N
+                coefficients[row, column] -= coefficients[row, pivot_column] * upper_value
             end
         end
     end
@@ -99,14 +103,14 @@ function lu_solve!(solution, factorization::LUFactorization, right_hand_side)
     N = length(permutation)
     for row in 1:N
         remaining_value = Float64(right_hand_side[permutation[row]])
-        for column in 1:(row - 1)
+        @inbounds for column in 1:(row - 1)
             remaining_value -= coefficients[row, column] * solution[column]
         end
         solution[row] = remaining_value
     end
     for row in N:-1:1
         remaining_value = solution[row]
-        for column in (row + 1):N
+        @inbounds for column in (row + 1):N
             remaining_value -= coefficients[row, column] * solution[column]
         end
         solution[row] = remaining_value / coefficients[row, row]

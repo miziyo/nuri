@@ -1,10 +1,12 @@
-# 준등간격 BDF를 목표 시각까지 진행한다.
+# 준등간격 BDF와 NDF를 목표 시각까지 진행한다.
 
-mutable struct BDFIntegrator{Problem, Work}
+mutable struct BDFIntegrator{Problem, Method, Work}
     problem::Problem
-    method::BDF
+    method::Method
     coefficients::Vector{Vector{Float64}}
     predictor_coefficients::Vector{Vector{Float64}}
+    kappa_gamma::Vector{Float64}
+    error_scales::Vector{Float64}
     history::Matrix{Float64}
     interpolated::Matrix{Float64}
     predictor::Vector{Float64}
@@ -21,7 +23,7 @@ mutable struct BDFIntegrator{Problem, Work}
     factored_order::Int
 end
 
-function BDFIntegrator(problem::ODEProblem, method::BDF, first_stop_s=last(problem.t_span))
+function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_s=last(problem.t_span))
     N = length(problem.x0)
     jacobian, linear_system = newton_storage(problem.jacobian_pattern, N, problem.jacobian!)
     work = BDFWork(N, jacobian, linear_system)
@@ -40,8 +42,12 @@ function initialize_bdf(problem, method, first_stop_s, work)
     end
     t = first(problem.t_span)
     evaluate_jacobian!(work, problem, problem.x0, t, method.absolute_tolerance)
-    return BDFIntegrator(problem, method, [bdf_coefficients(q) for q in 1:k],
-        [predictor_coefficients(q) for q in 1:k], history, similar(history), zeros(N),
+    coefficients = [bdf_coefficients(q) for q in 1:k]
+    kappa_gamma = [bdf_kappa(method, q) * coefficients[q][1] for q in 1:k]
+    error_scales = [bdf_error_scale(kappa_gamma[q], q) for q in 1:k]
+    return BDFIntegrator(problem, method, coefficients,
+        [predictor_coefficients(q) for q in 1:k], kappa_gamma, error_scales, history,
+        similar(history), zeros(N),
         work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0)
 end
 
@@ -111,9 +117,16 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         next_time_s = reaches_stop ? stop_s : t + step_s
 
         coefficients = integrator.coefficients[q]
-        leading = coefficients[1]
+        kappa_gamma = integrator.kappa_gamma[q]
+        leading = bdf_leading_coefficient(coefficients[1], kappa_gamma)
         predict_state!(integrator, q)
         known_history!(work.known, coefficients, integrator.history)
+        if kappa_gamma != 0
+            # −κ_q γ_q x는 대각 계수에 들어갔으므로 알려진 항에는 κ_q γ_q x_pred를 더한다.
+            for i in eachindex(work.known)
+                work.known[i] += kappa_gamma * integrator.predictor[i]
+            end
+        end
         matrix_ready = prepare_newton_matrix!(integrator, q, leading)
         set_error_weights!(integrator, integrator.predictor)
         copyto!(work.x, integrator.predictor)
@@ -132,12 +145,13 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         end
 
         # 예측값과 수정값의 차이는 (q+1)차 도함수에 비례한다.
-        # q+1로 나눈 추정량은 ode15s와 같은 규약으로 실제 국소 오차의 약 1.5~2.5배다.
+        # BDF의 q+1 나눗셈을 유지하고 NDF에는 오차 상수의 비를 곱한다.
         set_error_weights!(integrator, work.x)
         for i in eachindex(work.x)
             work.correction[i] = work.x[i] - integrator.predictor[i]
         end
         error_estimate = weighted_maximum(work.correction, work.weights) / (q + 1)
+        error_estimate *= integrator.error_scales[q]
         if error_estimate > 1
             integrator.failed_steps += 1
             reject_bdf_step!(integrator, q, error_estimate, failures_this_step)
@@ -157,14 +171,15 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
 end
 
 """
-    solve_ode(problem::ODEProblem, method::BDF) -> ODESolution
+    solve_ode(problem::ODEProblem, method::Union{BDF, NDF}) -> ODESolution
 
-초기값에서 a₀ x_next + Σ aⱼ x_history[j] = h f(x_next,t+h)를 풀어 전진한다.
+초기값에서 a₀ x_next + Σ aⱼ x_history[j] − κ_q γ_q (x_next − x_pred) = h f(x_next,t+h)를 푼다.
+κ_q는 방법과 차수가 정하며 BDF에서는 0이다.
 오차에 따라 간격 h [s]와 설정에 따라 차수 q를 바꾼다.
 초기값과 받아들인 모든 단계를 반환한다.
 마지막 시각은 문제의 종료 시각과 일치한다.
 """
-function solve_ode(problem::ODEProblem, method::BDF)
+function solve_ode(problem::ODEProblem, method::Union{BDF, NDF})
     integrator = BDFIntegrator(problem, method)
     return solve_bdf!(integrator, last(problem.t_span))
 end
