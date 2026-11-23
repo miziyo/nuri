@@ -153,12 +153,23 @@ end
         add_block!(unconnected_system,"unwired", Gain(1))
         msg = argument_error_message(simulate, unconnected_system, Euler(); t_end=1, n_steps=1)
         @test occursin("unwired", msg) && occursin("1", msg)
+        # 작업 009부터 대수 루프를 푼다. y = 2y의 유일한 해는 y = 0이다.
         loop = BlockSystem()
         add_block!(loop,"sum_loop", Sum([1]))
         add_block!(loop,"gain_loop", Gain(2))
         connect!(loop, ("sum_loop", 1), ("gain_loop", 1))
         connect!(loop, ("gain_loop", 1), ("sum_loop", 1))
-        msg = argument_error_message(simulate, loop, RK4(); t_end=1, n_steps=2)
+        loop_result = simulate(loop, RK4(); t_end=1, n_steps=2)
+        @test all(signal(loop_result, "sum_loop") .== 0)
+        @test all(signal(loop_result, "gain_loop") .== 0)
+        # y = y는 모든 값이 해이므로 야코비안이 특이 행렬이다. 오류 메시지에 루프 블록 이름이 있어야 한다.
+        singular_loop = BlockSystem()
+        add_block!(singular_loop,"sum_loop", Sum([1]))
+        add_block!(singular_loop,"gain_loop", Gain(1))
+        connect!(singular_loop, ("sum_loop", 1), ("gain_loop", 1))
+        connect!(singular_loop, ("gain_loop", 1), ("sum_loop", 1))
+        msg = argument_error_message(simulate, singular_loop, RK4(); t_end=1, n_steps=2)
+        @test occursin("algebraic loop", msg)
         @test occursin("sum_loop", msg) && occursin("gain_loop", msg)
     end
     @testset "계단 전환 시각과 적분 상태" begin
@@ -281,3 +292,4 @@ end
 include("thermal_network.jl")
 include("thermal_radiation.jl")
 include("cosimulation.jl")
+include("algebraic_loop.jl")

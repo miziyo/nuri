@@ -76,3 +76,9 @@ end
     case_path = joinpath(ROOT, "examples", "system", "rod_tank.toml")
     check_cli(cli, ["run", case_path], 0, "tank:1 = ")
 end
+
+@testset "대수 루프 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    case_path = joinpath(ROOT, "examples", "system", "algebraic_loop.toml")
+    check_cli(cli, ["run", case_path], 0, "x:1 = ")
+end

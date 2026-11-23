@@ -62,19 +62,31 @@ function inputs!(system, y, u, i)
     end
 end
 
-function evaluate_outputs!(system, order, ranges, y, u, state, t, internal_states)
-    for i in order
-        # 상태만으로 정해지는 출력은 입력을 읽지 않는다.
-        if has_direct_feedthrough(system.blocks[i])
-            inputs!(system, y, u, i)
-        end
-        simulation_output!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t, internal_states[i])
+function evaluate_outputs!(system, groups, ranges, y, u, state, t, internal_states)
+    for group in groups
+        evaluate_group!(system, group, ranges, y, u, state, t, internal_states)
     end
+end
+
+# 루프가 아닌 묶음은 블록 번호 하나다. 앞선 묶음의 출력만 읽어 바로 계산한다.
+function evaluate_group!(system, i::Int, ranges, y, u, state, t, internal_states)
+    # 상태만으로 정해지는 출력은 입력을 읽지 않는다.
+    if has_direct_feedthrough(system.blocks[i])
+        inputs!(system, y, u, i)
+    end
+    simulation_output!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t, internal_states[i])
+    return nothing
+end
+
+# 대수 루프 묶음은 찢기 변수에 대한 Newton 반복으로 출력을 정한다.
+function evaluate_group!(system, loop::AlgebraicLoop, ranges, y, u, state, t, internal_states)
+    solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_states)
+    return nothing
 end
 
 struct SystemRHS
     system::BlockSystem
-    order::Vector{Int}
+    groups::Vector{Union{Int, AlgebraicLoop}}
     ranges::Vector{UnitRange{Int}}
     y::Vector{Vector{Float64}}
     u::Vector{Vector{Float64}}
@@ -88,7 +100,7 @@ function (context::SystemRHS)(state, t)
     u = context.u
     # 미분식이 읽는 입력은 연결된 블록의 현재 출력이므로 출력을 먼저 구한다.
     # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
-    evaluate_outputs!(system, context.order, ranges, y, u, state, t, context.internal_states)
+    evaluate_outputs!(system, context.groups, ranges, y, u, state, t, context.internal_states)
     dx = zeros(length(state))
     for i in eachindex(system.blocks)
         inputs!(system, y, u, i)
@@ -114,8 +126,9 @@ end
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
 연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
 연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
-잘못된 시간, 단계 수, 초기 상태 크기, 미연결 입력 또는 대수 루프에는
-`ArgumentError`를 던진다.
+잘못된 시간, 단계 수, 초기 상태 크기 또는 미연결 입력에는 `ArgumentError`를 던진다.
+대수 루프를 풀다가 생긴 `ArgumentError`(예: 특이 야코비안)와 `ConvergenceError`는
+메시지 앞에 "algebraic loop 루프 블록 이름:"을 붙여 다시 던진다.
 """
 function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     if !isfinite(t_end) || t_end <= 0
@@ -124,7 +137,15 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     if !isa(n_steps, Integer) || n_steps < 1
         throw(ArgumentError("n_steps must be a positive integer"))
     end
-    order = execution_order(system)
+    # 단일 블록 번호와 루프의 포트 목록을 한 번 준비해 모든 시간 단계에서 사용한다.
+    groups = Union{Int, AlgebraicLoop}[]
+    for group in evaluation_groups(system)
+        if is_algebraic_loop(system, group)
+            push!(groups, AlgebraicLoop(system, group))
+        else
+            push!(groups, only(group))
+        end
+    end
     # 모델 교환 상태만 중앙 적분기에 모은다. 연동 해석 블록의 구간은 비어 있다.
     ranges = UnitRange{Int}[]
     x = Float64[]
@@ -141,13 +162,13 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     y = [zeros(n_outputs(block)) for block in system.blocks]
     u = [zeros(n_inputs(block)) for block in system.blocks]
     internal_states = Any[simulation_internal_state(block) for block in system.blocks]
-    rhs = SystemRHS(system, order, ranges, y, u, internal_states)
+    rhs = SystemRHS(system, groups, ranges, y, u, internal_states)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
     for n in eachindex(times)
-        evaluate_outputs!(system, order, ranges, y, u, x, times[n], internal_states)
+        evaluate_outputs!(system, groups, ranges, y, u, x, times[n], internal_states)
         for i in eachindex(system.blocks)
             recorded[system.names[i]][:, n] = y[i]
         end

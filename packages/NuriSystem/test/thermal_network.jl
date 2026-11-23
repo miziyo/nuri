@@ -258,9 +258,12 @@ end
     fixed_output_network = test_thermostat_network()
     add_temperature_output!(fixed_output_network, "ambient")
     @test has_direct_feedthrough(ThermalNetworkBlock(fixed_output_network))
+    # 작업 009부터 대수 루프를 푼다. 벽 열유량 Q_wall = 2(T - 300)을 되먹임하면
+    # dT/dt = 8(350 - Q_wall) - Q_wall = 2800 - 18(T - 300)이다.
     system = test_thermostat_system(; heat_flow_output=true)
-    message = argument_error_message(simulate, system, RK4(); t_end=0.5, n_steps=100)
-    @test occursin("algebraic loop", message)
+    result = simulate(system, RK4(); t_end=0.5, n_steps=100)
+    exact_wall_flow_W = (2800 / 9) * (1 - exp(-18 * 0.5))
+    @test abs(signal(result, "room")[end] - exact_wall_flow_W) < 1e-6
 end
 
 @testset "제어 온도원과 블록 독립성" begin

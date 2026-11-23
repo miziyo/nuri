@@ -89,6 +89,10 @@ function sum_from_params(params)
     return Sum(required(params, "signs"))
 end
 
+function product_from_params(params)
+    return Product(required(params, "inputs"))
+end
+
 function integrator_from_params(params)
     return Integrator(required(params, "x0"))
 end
@@ -98,6 +102,7 @@ function __init__()
     register_block_type!("step", step_from_params)
     register_block_type!("gain", gain_from_params)
     register_block_type!("sum", sum_from_params)
+    register_block_type!("product", product_from_params)
     register_block_type!("integrator", integrator_from_params)
     register_block_type!("thermal_network", thermal_network_from_params)
     NuriCore.register_solver!("system", run_system_case; summary=system_summary)
