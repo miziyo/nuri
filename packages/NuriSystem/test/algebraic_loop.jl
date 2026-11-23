@@ -128,7 +128,8 @@ end
     nonfinite = BlockSystem()
     add_block!(nonfinite, "gain", Gain(Inf))
     connect!(nonfinite, ("gain", 1), ("gain", 1))
-    @test_throws ArgumentError("initial residual is not finite") simulate(nonfinite, RK4(); t_end=1.0, n_steps=1)
+    nonfinite_error = ArgumentError("algebraic loop gain: initial residual is not finite")
+    @test_throws nonfinite_error simulate(nonfinite, RK4(); t_end=1.0, n_steps=1)
 
     probe = LoopInputProbe(Float64[])
     self_loop = BlockSystem()

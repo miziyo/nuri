@@ -126,9 +126,9 @@ end
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
 연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
 연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
-잘못된 시간, 단계 수, 초기 상태 크기, 미연결 입력 또는 특이 대수 루프에는
-`ArgumentError`를 던진다. 대수 루프의 Newton 반복이 수렴하지 않으면
-`ConvergenceError`를 던진다.
+잘못된 시간, 단계 수, 초기 상태 크기 또는 미연결 입력에는 `ArgumentError`를 던진다.
+대수 루프를 풀다가 생긴 `ArgumentError`(예: 특이 야코비안)와 `ConvergenceError`는
+메시지 앞에 "algebraic loop 루프 블록 이름:"을 붙여 다시 던진다.
 """
 function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     if !isfinite(t_end) || t_end <= 0

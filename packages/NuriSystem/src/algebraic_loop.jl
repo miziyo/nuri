@@ -76,13 +76,13 @@ function solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_st
     solution = try
         NuriCore.solve_nonlinear(NuriCore.NewtonSolver(), residual, jacobian, initial_values)
     catch exception
+        # 큰 시스템에서도 어느 루프가 실패했는지 알 수 있도록 루프 블록 이름을 붙인다.
+        names = join(system.names[loop.blocks], ", ")
         if exception isa NuriCore.ConvergenceError
-            names = join(system.names[loop.blocks], ", ")
             throw(NuriCore.ConvergenceError("algebraic loop $names: $(exception.msg)"))
         end
-        # 밀집 소거법은 피벗이 0일 때 이 메시지로 특이 행렬을 알린다.
-        if exception isa ArgumentError && startswith(exception.msg, "singular matrix at pivot column ")
-            names = join(system.names[loop.blocks], ", ")
+        # 특이 야코비안, 유한하지 않은 잔차, 루프 블록 안의 입력 오류가 여기에 해당한다.
+        if exception isa ArgumentError
             throw(ArgumentError("algebraic loop $names: $(exception.msg)"))
         end
         rethrow()
