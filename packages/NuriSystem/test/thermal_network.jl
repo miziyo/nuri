@@ -358,7 +358,7 @@ end
 
     cli = joinpath(root, "bin/nuri.jl")
     output = IOBuffer()
-    process = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no $cli run $thermostat_path`),
+    process = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no --project=$root $cli run $thermostat_path`),
         stdout=output, stderr=output))
     @test process.exitcode == 0
     @test occursin("room:1 = ", String(take!(output)))

@@ -138,3 +138,16 @@ end
         @test run_case(Case("default_source", "system", params)) == result
     end
 end
+
+# 막대 블록은 BDF 경로에서도 매크로 시각마다 연동한다. NuriHeat가 NuriSystem에 의존하므로 작업 011에서 이 테스트를 NuriSystem에서 옮겼다.
+@testset "BDF 매크로 시각의 연동 해석" begin
+    root = normpath(joinpath(@__DIR__, "..", "..", ".."))
+    case = load_case(joinpath(root, "examples", "system", "rod_tank.toml"))
+    case.params["simulation"]["method"] = "bdf"
+    result = run_case(case)
+    @test result.t == collect(range(0.0, 1000.0; length=41))
+    tank_temperature_K = signal(result, "tank")
+    @test tank_temperature_K[1] == 300.0
+    @test 300.0 < tank_temperature_K[end] < 400.0
+    @test result == run_case(case)
+end

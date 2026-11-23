@@ -89,5 +89,9 @@ MEDAKZO의 scd는 지정 성분의 절대 오차, 열전도의 scd는 모든 성
 - **직접 실행:** `Pkg.test()` 통과 (패키지 1,459개, 명령행 12개, 정리 규칙 681개). `benchmarks/run.jl` 107개 통과. `Test Summary`와 `BDF` 줄을 뺀 벤치마크 출력이 작업 전과 같다. CLI 출력은 `thermal_rc_bdf.toml`만 달라졌다 (가변 차수 기본값, 명세가 허용).
 - **속도 재측정:** 같은 컴퓨터에서 다른 작업 없이 `large_work_precision.jl`을 다시 실행했다. 시간 비 최댓값: MEDAKZO 0.281, 열전도 100: 0.181, 400: 0.157, 900: 0.223, 2,500: 0.312, 4,900: 0.473, 10,000: 0.624. 보고서의 값과 같고, 모든 값이 기준 1.0보다 작다.
 - **고친 것:** `packages/NuriCore/test/banded_lu.jl`이 `Random`을 쓰지만 테스트 의존성에 없어 `Pkg.test()`가 실패했다. 샌드박스의 `JULIA_LOAD_PATH`가 표준 라이브러리 전체를 포함해 구현 단계에서는 드러나지 않았다. 루트 `[deps]`와 `NuriCore`의 테스트 대상에 `Random`을 추가했다. `Pkg.add`가 넣은 표준 라이브러리 호환성 항목(`SparseArrays = "1.13.0"`)은 Julia 1.12 지원과 맞지 않아 지웠다.
-- **남긴 것:** `NuriODE`의 패키지 테스트가 루트의 `benchmarks/large_stiff_problems.jl`을 불러온다. 패키지만 따로 테스트할 수 없지만 지금의 작업공간 구조에서는 문제가 없다.
+- **패키지 단독 테스트:** 패키지마다 `Pkg.test()`를 따로 실행해 두 문제를 더 찾아 고쳤다.
+  - `NuriODE`의 테스트가 `benchmarks/large_stiff_problems.jl`을 불러오며 `Printf`를 쓴다. `NuriODE`의 테스트 대상에 `Printf`를 추가했다 (이번 작업에서 생긴 문제).
+  - `NuriSystem` 테스트는 단독 실행에서 실패했다 (작업 010부터 있던 문제). CLI를 테스트 환경에서 실행해 `NuriHeat`를 찾지 못했고, BDF 연동 테스트가 `NuriHeat`를 직접 불러왔다. CLI 호출에 `--project=$root`를 주었고, 막대 블록의 BDF 연동 테스트를 지우지 않고 `NuriHeat/test/rod_block.jl`로 옮겼다 (`NuriHeat`가 `NuriSystem`에 의존하기 때문이다).
+  - 이제 네 패키지의 단독 테스트와 전체 테스트가 모두 통과한다.
+- **구조가 가득 찬 경우:** VDPOL과 ROBER에 모든 원소가 있는 `jacobian_pattern`을 주면 밀집 LU 경로를 쓴다. 구조가 없을 때와 걸음 수와 끝 값이 비트 단위로 같았다.
 - **추세:** 열전도의 시간 비는 크기와 함께 커진다 (0.16 → 0.62). 2D 격자에서 띠 LU의 분해 비용은 O(N²)이고, ode15s의 일반 희소 LU는 이보다 느리게 커진다. 10,000개보다 훨씬 큰 2D·3D 문제에서는 일반 희소 LU가 필요할 수 있다.

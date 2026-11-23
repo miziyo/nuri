@@ -1,6 +1,5 @@
 # 가변 단계로 기록 격자에 맞춰 전진하고 케이스 경로와 일치하는지 확인한다.
 
-using NuriHeat
 using NuriODE: BDF
 
 @testset "BDF 블록 시스템과 케이스 설정" begin
@@ -32,16 +31,4 @@ using NuriODE: BDF
     params["simulation"]["method"] = "invalid"
     @test_throws ArgumentError("unknown method invalid; available methods: euler, heun, rk4, bdf") run_case(
         Case("invalid", "system", params))
-end
-
-@testset "BDF 매크로 시각의 연동 해석" begin
-    root = normpath(joinpath(@__DIR__, "..", "..", ".."))
-    case = load_case(joinpath(root, "examples", "system", "rod_tank.toml"))
-    case.params["simulation"]["method"] = "bdf"
-    result = run_case(case)
-    @test result.t == collect(range(0.0, 1000.0; length=41))
-    tank_temperature_K = signal(result, "tank")
-    @test tank_temperature_K[1] == 300.0
-    @test 300.0 < tank_temperature_K[end] < 400.0
-    @test result == run_case(case)
 end

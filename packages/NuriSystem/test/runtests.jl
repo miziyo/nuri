@@ -283,7 +283,7 @@ end
         @test signal(run_case(Case("custom","system", params)),"custom")[end] == 7
         output = IOBuffer()
         cli = joinpath(root,"bin/nuri.jl")
-        process = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no $cli run $path`), stdout=output, stderr=output))
+        process = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no --project=$root $cli run $path`), stdout=output, stderr=output))
         @test process.exitcode == 0
         @test occursin("x:1", String(take!(output)))
     end
