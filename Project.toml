@@ -12,6 +12,8 @@ NuriHeat = "af55b426-3e19-4b4f-9135-10575c607090"
 NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]

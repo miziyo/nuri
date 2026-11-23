@@ -8,6 +8,8 @@ import LinearAlgebra
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
 include("lu_factorization.jl")
+include("banded_lu.jl")
+include("sparsity_pattern.jl")
 
 @testset "NuriCore" begin
     @testset "오차 노름과 관측 수렴 차수" begin

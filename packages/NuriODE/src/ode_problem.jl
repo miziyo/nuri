@@ -1,5 +1,7 @@
 # 적분 문제, 방법 설정, 결과의 공개 타입을 정의한다.
 
+using SparseArrays: SparseMatrixCSC
+
 """
     ODEMethod
 
@@ -9,21 +11,25 @@
 abstract type ODEMethod end
 
 """
-    ODEProblem(rhs!, x0, t_span; jacobian! = nothing)
+    ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing)
 
 초기값 문제 dx/dt = f(x,t), x(t₀) = x0을 정의한다.
 `rhs!(dx, x, t)`는 f를 쓰고, 선택적인 `jacobian!(J, x, t)`는 ∂f/∂x를 쓴다.
 출력 배열의 크기는 상태 성분 수로 정하며 콜백은 입력 상태를 보존해야 한다.
 시간 구간 `(t₀, t_end)` [s]의 두 끝은 유한하고 t₀ < t_end여야 한다.
 상태의 각 성분은 해당 물리량의 SI 단위를 사용한다.
+`jacobian_pattern`은 ∂f/∂x의 N×N 희소 구조다. 저장된 0도 구조에 포함한다.
+구조를 주면 적분기가 대각을 추가한 뒤, 같은 행을 공유하지 않는 열을 함께
+차분한다. `jacobian!`을 함께 주면 콜백은 대각을 포함한 희소 구조를 보존한다.
 """
-struct ODEProblem{RHS, Jacobian}
+struct ODEProblem{RHS, Jacobian, Pattern}
     rhs!::RHS
     x0::Vector{Float64}
     t_span::Tuple{Float64, Float64}
     jacobian!::Jacobian
+    jacobian_pattern::Pattern
 
-    function ODEProblem(rhs!, x0, t_span; jacobian! = nothing)
+    function ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing)
         if length(t_span) != 2
             throw(ArgumentError("t_span must contain two times"))
         end
@@ -31,30 +37,42 @@ struct ODEProblem{RHS, Jacobian}
         if !isfinite(t_start_s) || !isfinite(t_end_s) || t_end_s <= t_start_s
             throw(ArgumentError("t_span must contain finite times with t_end > t0"))
         end
-        return new{typeof(rhs!), typeof(jacobian!)}(rhs!, Vector{Float64}(x0),
-            (t_start_s, t_end_s), jacobian!)
+        if !isnothing(jacobian_pattern)
+            N = length(x0)
+            if !isa(jacobian_pattern, SparseMatrixCSC) || size(jacobian_pattern) != (N, N)
+                throw(ArgumentError("jacobian_pattern must be an N×N sparse matrix"))
+            end
+        end
+        return new{typeof(rhs!), typeof(jacobian!), typeof(jacobian_pattern)}(
+            rhs!, Vector{Float64}(x0), (t_start_s, t_end_s), jacobian!, jacobian_pattern)
     end
 end
 
 """
-    BDF(; order=5, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
 
 가변 간격으로 a₀ x_next + Σ aⱼ x_history[j] = h f(x_next,t+h)를 푼다.
 `order`는 최고 차수이며 1~5의 정수다. 허용 오차는 유한한 양수 스칼라다.
 상대 허용 오차는 무차원이고 절대 허용 오차는 상태의 SI 단위를 따른다.
+`variable_order`가 참이면 q−1, q, q+1의 후진 차분 오차 추정으로 차수를 고른다.
+거짓이면 시작 이력이 충분해지는 대로 `order`까지 올라가 그 차수를 유지한다.
 """
 struct BDF <: ODEMethod
     order::Int
+    variable_order::Bool
     relative_tolerance::Float64
     absolute_tolerance::Float64
 
-    function BDF(; order=5, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    function BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
         if !isa(order, Integer) || order < 1 || order > 5
             throw(ArgumentError("order must be an integer from 1 to 5"))
         end
+        if !isa(variable_order, Bool)
+            throw(ArgumentError("variable_order must be true or false"))
+        end
         rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
         atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
-        return new(Int(order), rtol, atol)
+        return new(Int(order), variable_order, rtol, atol)
     end
 end
 

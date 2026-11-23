@@ -90,3 +90,5 @@ end
     diverging = ODEProblem(diverging_rhs!, [1.0], (0.0, 2.0))
     @test_throws ConvergenceError solve_ode(diverging, BDF())
 end
+
+include("sparse_bdf.jl")

@@ -1,8 +1,6 @@
 # BDF 잔차와 단순 Newton 반복에 필요한 배열을 재사용한다.
 
-import NuriCore
-
-mutable struct BDFWork
+mutable struct BDFWork{Jacobian, LinearSystem}
     rhs::Vector{Float64}
     base_rhs::Vector{Float64}
     trial::Vector{Float64}
@@ -11,8 +9,8 @@ mutable struct BDFWork
     residual::Vector{Float64}
     correction::Vector{Float64}
     x::Vector{Float64}
-    jacobian::Matrix{Float64}
-    factorization::NuriCore.LUFactorization
+    jacobian::Jacobian
+    linear_system::LinearSystem
     rhs_evaluations::Int
     jacobian_evaluations::Int
     lu_factorizations::Int
@@ -20,9 +18,12 @@ mutable struct BDFWork
 end
 
 function BDFWork(N)
-    factorization = NuriCore.LUFactorization(zeros(N, N), Vector{Int}(undef, N))
+    return BDFWork(N, zeros(N, N), dense_newton_system(N))
+end
+
+function BDFWork(N, jacobian, linear_system)
     return BDFWork(zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N),
-        zeros(N), zeros(N, N), factorization, 0, 0, 0, 0)
+        zeros(N), jacobian, linear_system, 0, 0, 0, 0)
 end
 
 function evaluate_rhs!(output, work, problem, x, t)
@@ -51,29 +52,41 @@ end
 
 function evaluate_jacobian!(work, problem, x, t, atol)
     work.jacobian_evaluations += 1
+    return evaluate_jacobian!(work.jacobian, work, problem, x, t, atol)
+end
+
+function evaluate_jacobian!(jacobian::Matrix, work, problem, x, t, atol)
     if isnothing(problem.jacobian!)
         evaluate_rhs!(work.base_rhs, work, problem, x, t)
         evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
-        NuriCore.finite_difference_jacobian(evaluate, work.jacobian, work.trial, x,
-            work.base_rhs; floor=atol)
+        NuriCore.finite_difference_jacobian(evaluate, jacobian, work.trial, x, work.base_rhs; floor=atol)
     else
-        evaluate_callback!(problem.jacobian!, work.jacobian, x, t, "jacobian!")
+        evaluate_callback!(problem.jacobian!, jacobian, x, t, "jacobian!")
+    end
+    return nothing
+end
+
+function evaluate_jacobian!(jacobian::ColoredJacobian, work, problem, x, t, atol)
+    matrix = jacobian.matrix
+    if isnothing(problem.jacobian!)
+        evaluate_rhs!(work.base_rhs, work, problem, x, t)
+        evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
+        NuriCore.colored_difference!(matrix, evaluate, x, work.base_rhs, jacobian.differences; floor=atol)
+    else
+        fill!(nonzeros(matrix), 0.0)
+        evaluate_callback!(problem.jacobian!, matrix, x, t, "jacobian!")
+        if matrix.colptr != jacobian.column_pointers || rowvals(matrix) != jacobian.rows
+            throw(ArgumentError("jacobian! must keep the jacobian_pattern structure"))
+        end
     end
     return nothing
 end
 
 function factor_newton_matrix!(work, leading, step_s)
-    matrix = work.factorization.coefficients
-    # M = a₀ I − h J를 LU 작업 행렬에 직접 조립한다.
-    for column in axes(matrix, 2)
-        for row in axes(matrix, 1)
-            matrix[row, column] = -step_s * work.jacobian[row, column]
-        end
-        matrix[column, column] += leading
-    end
+    assemble_newton_matrix!(work.linear_system, work.jacobian, leading, step_s)
     work.lu_factorizations += 1
     try
-        NuriCore.factorize_lu!(work.factorization)
+        factor_newton!(work.linear_system)
     catch exception
         # 이 분해에서 생기는 ArgumentError는 0인 피벗을 뜻한다.
         if exception isa ArgumentError
@@ -100,7 +113,7 @@ function newton_correction!(work, problem, t, step_s, leading)
         work.residual[i] = -(leading * work.x[i] + work.known[i] - step_s * work.rhs[i])
     end
     # M δ = −R의 해로 현재 상태를 수정한다. M의 LU는 반복 중 고정한다.
-    NuriCore.lu_solve!(work.correction, work.factorization, work.residual)
+    solve_newton!(work.correction, work.linear_system, work.residual)
     work.linear_solves += 1
     for i in eachindex(work.x)
         work.x[i] += work.correction[i]

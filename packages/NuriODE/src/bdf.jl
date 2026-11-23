@@ -1,6 +1,6 @@
-# 고정 최고 차수의 준등간격 BDF를 목표 시각까지 진행한다.
+# 준등간격 BDF를 목표 시각까지 진행한다.
 
-mutable struct BDFIntegrator{Problem}
+mutable struct BDFIntegrator{Problem, Work}
     problem::Problem
     method::BDF
     coefficients::Vector{Vector{Float64}}
@@ -8,8 +8,9 @@ mutable struct BDFIntegrator{Problem}
     history::Matrix{Float64}
     interpolated::Matrix{Float64}
     predictor::Vector{Float64}
-    work::BDFWork
+    work::Work
     history_count::Int
+    q::Int
     time_s::Float64
     step_s::Float64
     steps_at_size::Int
@@ -22,10 +23,16 @@ end
 
 function BDFIntegrator(problem::ODEProblem, method::BDF, first_stop_s=last(problem.t_span))
     N = length(problem.x0)
+    jacobian, linear_system = newton_storage(problem.jacobian_pattern, N, problem.jacobian!)
+    work = BDFWork(N, jacobian, linear_system)
+    return initialize_bdf(problem, method, first_stop_s, work)
+end
+
+function initialize_bdf(problem, method, first_stop_s, work)
+    N = length(problem.x0)
     k = method.order
-    work = BDFWork(N)
     step_s = starting_step!(work, problem, method, first_stop_s)
-    history = Matrix{Float64}(undef, N, k + 1)
+    history = Matrix{Float64}(undef, N, k + 2)
     # 첫 외삽에 필요한 과거 한 점은 초기 기울기를 뒤로 연장해 만든다.
     for i in eachindex(problem.x0)
         history[i, 1] = problem.x0[i]
@@ -35,13 +42,14 @@ function BDFIntegrator(problem::ODEProblem, method::BDF, first_stop_s=last(probl
     evaluate_jacobian!(work, problem, problem.x0, t, method.absolute_tolerance)
     return BDFIntegrator(problem, method, [bdf_coefficients(q) for q in 1:k],
         [predictor_coefficients(q) for q in 1:k], history, similar(history), zeros(N),
-        work, 2, t, step_s, 0, 0, 0, true, 0.0, 0)
+        work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0)
 end
 
-function change_step!(integrator, step_s, ratio)
-    if step_s != integrator.step_s
+function change_step!(integrator, step_s, ratio, q)
+    if step_s != integrator.step_s || q != integrator.q
         reinterpolate_history!(integrator.history, integrator.interpolated,
-            integrator.history_count, ratio)
+            integrator.history_count, ratio, q)
+        integrator.q = q
         integrator.step_s = step_s
         integrator.steps_at_size = 0
     end
@@ -85,21 +93,23 @@ end
 function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
     work = integrator.work
     t = integrator.time_s
+    failures_this_step = 0
     while true
+        order_limit = integrator.method.variable_order ? integrator.q : integrator.method.order
+        q = min(order_limit, integrator.history_count - 1)
+        integrator.q = q
         # 목표 바로 앞에 반올림 크기의 잔여 단계가 남지 않도록 끝 간격을 맞춘다.
         step_s = integrator.step_s
         reaches_stop = t + step_s >= stop_s - 1e-14 * abs(stop_s)
         if reaches_stop
             step_s = stop_s - t
-            change_step!(integrator, step_s, step_s / integrator.step_s)
+            change_step!(integrator, step_s, step_s / integrator.step_s, q)
         end
         if step_s < 16 * eps(max(abs(t), 1.0))
             throw(NuriCore.ConvergenceError("BDF step size too small at t = $t"))
         end
         next_time_s = reaches_stop ? stop_s : t + step_s
 
-        # 시작 이력이 쌓이는 동안에만 차수를 올리고 이후에는 최고 차수를 유지한다.
-        q = min(integrator.method.order, integrator.history_count - 1)
         coefficients = integrator.coefficients[q]
         leading = coefficients[1]
         predict_state!(integrator, q)
@@ -110,7 +120,7 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         if !matrix_ready || !simplified_newton!(work, integrator.problem, next_time_s, step_s, leading)
             if integrator.jacobian_fresh
                 integrator.failed_steps += 1
-                change_step!(integrator, step_s / 4, 0.25)
+                change_step!(integrator, step_s / 4, 0.25, q)
             else
                 copyto!(work.x, view(integrator.history, :, 1))
                 evaluate_jacobian!(work, integrator.problem, work.x, t,
@@ -130,8 +140,8 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         error_estimate = weighted_maximum(work.correction, work.weights) / (q + 1)
         if error_estimate > 1
             integrator.failed_steps += 1
-            ratio = max(0.1, 0.833 * error_estimate^(-1 / (q + 1)))
-            change_step!(integrator, step_s * ratio, ratio)
+            reject_bdf_step!(integrator, q, error_estimate, failures_this_step)
+            failures_this_step += 1
             continue
         end
 
@@ -141,12 +151,7 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         integrator.jacobian_fresh = false
         integrator.steps_at_size += 1
         integrator.steps += 1
-        if integrator.steps_at_size >= q + 1
-            ratio = error_estimate > 0 ? min(10.0, 1 / (1.2 * error_estimate^(1 / (q + 1)))) : 10.0
-            if ratio >= 1.2
-                change_step!(integrator, step_s * ratio, ratio)
-            end
-        end
+        grow_bdf_step!(integrator, q, error_estimate)
         return nothing
     end
 end
@@ -155,12 +160,17 @@ end
     solve_ode(problem::ODEProblem, method::BDF) -> ODESolution
 
 초기값에서 a₀ x_next + Σ aⱼ x_history[j] = h f(x_next,t+h)를 풀어 전진한다.
-오차에 따라 간격 h [s]를 바꾸고 초기값과 받아들인 모든 단계를 반환한다.
+오차에 따라 간격 h [s]와 설정에 따라 차수 q를 바꾼다.
+초기값과 받아들인 모든 단계를 반환한다.
 마지막 시각은 문제의 종료 시각과 일치한다.
 """
 function solve_ode(problem::ODEProblem, method::BDF)
     integrator = BDFIntegrator(problem, method)
-    stop_s = last(problem.t_span)
+    return solve_bdf!(integrator, last(problem.t_span))
+end
+
+function solve_bdf!(integrator::BDFIntegrator, stop_s)
+    problem = integrator.problem
     times = [integrator.time_s]
     # 상태는 연속 저장소에 모아 단계마다 별도의 벡터를 만들지 않는다.
     states = copy(problem.x0)

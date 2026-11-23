@@ -1,17 +1,24 @@
 # 최신 상태부터 보관한 과거 값을 필요한 간격으로 옮긴다.
 
 function reinterpolate_history!(history, interpolated, count, ratio)
-    # 간격을 바꿀 때만 재보간하므로 매 단계 같은 등간격 BDF 공식을 사용할 수 있다.
-    # 매 단계 가변 계수를 쓰면 간격 비가 큰 경우 다단계 공식의 안정성이 나빠질 수 있다.
-    # 새 마디 s = −(column−1)·ratio에서 모든 라그랑주 기저의 값을 구한다.
+    return reinterpolate_history!(history, interpolated, count, ratio, count - 1)
+end
+
+function reinterpolate_history!(history, interpolated, count, ratio, q)
+    # 재보간으로 새 등간격 이력을 만들면 매 단계 같은 BDF 계수를 쓸 수 있다.
+    # 가변 계수 공식은 서로 이웃한 두 간격의 비가 크면 불안정해질 수 있다.
+    # 더 오래된 점까지 쓰는 고차 외삽은 간격 비가 10에 이르면 크게 틀릴 수 있다.
+    # 검수 시제품의 MEDAKZO에서 이 때문에 수백 걸음이 거부되었다.
+    # 새 마디 s = −(column−1)·ratio에서 최근 q+1개 점의 라그랑주 기저를 구한다.
+    source_count = q + 1
     for column in 2:count
         target = -(column - 1) * ratio
         for i in axes(history, 1)
             interpolated[i, column] = 0.0
         end
-        for source in 1:count
+        for source in 1:source_count
             weight = 1.0
-            for other in 1:count
+            for other in 1:source_count
                 if other != source
                     weight *= (target + (other - 1)) / (other - source)
                 end

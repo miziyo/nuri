@@ -4,6 +4,7 @@ version = "0.1.0"
 
 [deps]
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
@@ -12,7 +13,8 @@ NuriCore = {path = "../NuriCore"}
 julia = "1.12"
 
 [extras]
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test"]
+test = ["Test", "Printf"]
