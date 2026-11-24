@@ -64,16 +64,42 @@ struct BDF <: ODEMethod
     absolute_tolerance::Float64
 
     function BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
-        if !isa(order, Integer) || order < 1 || order > 5
-            throw(ArgumentError("order must be an integer from 1 to 5"))
-        end
-        if !isa(variable_order, Bool)
-            throw(ArgumentError("variable_order must be true or false"))
-        end
-        rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
-        atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
-        return new(Int(order), variable_order, rtol, atol)
+        settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
+        return new(settings...)
     end
+end
+
+"""
+    NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+
+수치 미분 공식 Σₘ₌₁^q ∇ᵐ x_next/m − κ_q γ_q (x_next − x_pred) = h f(x_next,t+h)를 푼다.
+γ_q = Σⱼ₌₁^q 1/j이며, 1~5차의 κ_q는 차례로 −0.1850, −1/9, −0.0823, −0.0415, 0이다.
+국소 오차 추정에 C_q = κ_q γ_q + 1/(q+1)을 쓴다.
+BDF보다 오차 상수가 작아지지만 3·4차의 안정 각도는 86°·73°에서 80°·66°로 줄어든다.
+차수와 허용 오차의 설정은 BDF와 같다. 간격 h는 [s]다.
+"""
+struct NDF <: ODEMethod
+    order::Int
+    variable_order::Bool
+    relative_tolerance::Float64
+    absolute_tolerance::Float64
+
+    function NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+        settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
+        return new(settings...)
+    end
+end
+
+function bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
+    if !isa(order, Integer) || order < 1 || order > 5
+        throw(ArgumentError("order must be an integer from 1 to 5"))
+    end
+    if !isa(variable_order, Bool)
+        throw(ArgumentError("variable_order must be true or false"))
+    end
+    rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
+    atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
+    return Int(order), variable_order, rtol, atol
 end
 
 function bdf_tolerance(value, name)

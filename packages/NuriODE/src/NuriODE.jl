@@ -1,7 +1,7 @@
 # NuriODE의 공개 API와 주제별 구현 파일을 연결한다.
 module NuriODE
 
-export ODEMethod, ODEProblem, BDF, ODESolution, ODEStatistics, solve_ode
+export ODEMethod, ODEProblem, BDF, NDF, ODESolution, ODEStatistics, solve_ode
 
 include("ode_problem.jl")
 include("bdf_coefficients.jl")

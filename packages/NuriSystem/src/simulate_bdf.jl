@@ -1,9 +1,9 @@
-# 중앙 BDF 적분기는 매크로 구간 사이에 과거 상태와 분해를 이어서 쓴다.
+# 중앙 BDF·NDF 적분기는 매크로 구간 사이에 과거 상태와 분해를 이어서 쓴다.
 
 import NuriODE
-using NuriODE: BDF
+using NuriODE: BDF, NDF
 
-function simulation_integrator(method::BDF, rhs, x, times)
+function simulation_integrator(method::Union{BDF, NDF}, rhs, x, times)
     function rhs!(dx, state, t)
         copyto!(dx, rhs(state, t))
         return nothing

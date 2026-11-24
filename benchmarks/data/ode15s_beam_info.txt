@@ -1,0 +1,4 @@
+MATLAB version: 26.1.0.3203278 (R2026a)
+Computer: PCWIN64
+Date: 2026-11-24 00:14
+Timing: timeit median, one output requested; numerical dense Jacobian

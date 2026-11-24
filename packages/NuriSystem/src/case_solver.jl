@@ -60,8 +60,9 @@ end
 
 function simulation_method(simulation)
     name = simulation["method"]
-    if name == "bdf"
-        return BDF(; order=get(simulation, "order", 5),
+    if name == "bdf" || name == "ndf"
+        method = name == "bdf" ? BDF : NDF
+        return method(; order=get(simulation, "order", 5),
             variable_order=get(simulation, "variable_order", true),
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
             absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
@@ -69,11 +70,11 @@ function simulation_method(simulation)
     key = Symbol(name)
     methods = (euler=Euler(), heun=Heun(), rk4=RK4())
     if !haskey(methods, key)
-        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf"))
+        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf, ndf"))
     end
     for option in ("order", "relative_tolerance", "absolute_tolerance", "variable_order")
         if haskey(simulation, option)
-            throw(ArgumentError("simulation key $option is only for method bdf"))
+            throw(ArgumentError("simulation key $option is only for methods bdf and ndf"))
         end
     end
     return methods[key]

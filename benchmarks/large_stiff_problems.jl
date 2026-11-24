@@ -118,9 +118,9 @@ function large_stiff_benchmarks(; heat_last_grid_index=8)
         (heat2d_benchmark(n; last_grid_index=heat_last_grid_index) for n in grids)...)
 end
 
-function large_bdf_method(entry, grid_index)
+function large_bdf_method(method_type, entry, grid_index)
     rtol = 10.0^(-(4 + grid_index / entry.exponent_divisor))
-    return BDF(; relative_tolerance=rtol, absolute_tolerance=rtol)
+    return method_type(; relative_tolerance=rtol, absolute_tolerance=rtol)
 end
 
 function solve_large_benchmark(entry, method)
