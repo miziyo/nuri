@@ -55,58 +55,117 @@ function signal(result::SimulationResult, name, port=1)
     return vec(copy(y[port, :]))
 end
 
-function inputs!(system, y, u, i)
-    for port in eachindex(u[i])
-        source_index, source_port = system.connections[(i, port)]
-        u[i][port] = y[source_index][source_port]
+function inputs!(input_sources, y, u, block_index)
+    for (port, (source_index, source_port)) in enumerate(input_sources[block_index])
+        u[block_index][port] = y[source_index][source_port]
     end
 end
 
-function evaluate_outputs!(system, groups, ranges, y, u, state, t, internal_states)
+function evaluate_outputs!(context, groups, state, t)
     for group in groups
-        evaluate_group!(system, group, ranges, y, u, state, t, internal_states)
+        evaluate_group!(context, group, state, t)
     end
 end
 
 # 루프가 아닌 묶음은 블록 번호 하나다. 앞선 묶음의 출력만 읽어 바로 계산한다.
-function evaluate_group!(system, i::Int, ranges, y, u, state, t, internal_states)
+function evaluate_group!(context, i::Int, state, t)
+    block = context.system.blocks[i]
     # 상태만으로 정해지는 출력은 입력을 읽지 않는다.
-    if has_direct_feedthrough(system.blocks[i])
-        inputs!(system, y, u, i)
+    if has_direct_feedthrough(block)
+        inputs!(context.input_sources, context.y, context.u, i)
     end
-    simulation_output!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t, internal_states[i])
+    simulation_output!(context.y[i], block, view(state, context.ranges[i]), context.u[i], t,
+        context.internal_states[i], context.workspaces[i])
     return nothing
 end
 
 # 대수 루프 묶음은 찢기 변수에 대한 Newton 반복으로 출력을 정한다.
-function evaluate_group!(system, loop::AlgebraicLoop, ranges, y, u, state, t, internal_states)
-    solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_states)
+function evaluate_group!(context, loop::AlgebraicLoop, state, t)
+    solve_algebraic_loop!(context, loop, state, t)
     return nothing
 end
 
 struct SystemRHS
     system::BlockSystem
     groups::Vector{Union{Int, AlgebraicLoop}}
+    rhs_groups::Vector{Union{Int, AlgebraicLoop}}
     ranges::Vector{UnitRange{Int}}
+    input_sources::Vector{Vector{Tuple{Int, Int}}}
     y::Vector{Vector{Float64}}
     u::Vector{Vector{Float64}}
     internal_states::Vector{Any}
+    workspaces::Vector{Any}
 end
 
 function (context::SystemRHS)(state, t)
-    system = context.system
-    ranges = context.ranges
-    y = context.y
-    u = context.u
-    # 미분식이 읽는 입력은 연결된 블록의 현재 출력이므로 출력을 먼저 구한다.
-    # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
-    evaluate_outputs!(system, context.groups, ranges, y, u, state, t, context.internal_states)
     dx = zeros(length(state))
-    for i in eachindex(system.blocks)
-        inputs!(system, y, u, i)
-        derivatives!(view(dx, ranges[i]), system.blocks[i], view(state, ranges[i]), u[i], t)
-    end
+    context(dx, state, t)
     return dx
+end
+
+function (context::SystemRHS)(dx, state, t)
+    system = context.system
+    # 미분은 입력만 읽고, 각 입력은 연결된 출력만 읽으므로 그 출력의 묶음만 평가한다.
+    # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
+    evaluate_outputs!(context, context.rhs_groups, state, t)
+    fill!(dx, 0.0)
+    for i in eachindex(system.blocks)
+        state_range = context.ranges[i]
+        if isempty(state_range)
+            continue
+        end
+        inputs!(context.input_sources, context.y, context.u, i)
+        derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
+            context.u[i], t, context.workspaces[i])
+    end
+    return nothing
+end
+
+group_has_consumer(i::Int, has_consumer) = has_consumer[i]
+group_has_consumer(loop::AlgebraicLoop, has_consumer) = any(i -> has_consumer[i], loop.blocks)
+
+function prepare_simulation(system)
+    # 단일 블록 번호와 루프의 포트 목록을 한 번 준비해 모든 시간 단계에서 사용한다.
+    groups = Union{Int, AlgebraicLoop}[]
+    for group in evaluation_groups(system)
+        if is_algebraic_loop(system, group)
+            push!(groups, AlgebraicLoop(system, group))
+        else
+            push!(groups, only(group))
+        end
+    end
+    input_sources = Vector{Tuple{Int, Int}}[]
+    has_consumer = falses(length(system.blocks))
+    for (i, block) in enumerate(system.blocks)
+        sources = Tuple{Int, Int}[]
+        for port in 1:n_inputs(block)
+            source = system.connections[(i, port)]
+            push!(sources, source)
+            has_consumer[first(source)] = true
+        end
+        push!(input_sources, sources)
+    end
+    rhs_groups = filter(group -> group_has_consumer(group, has_consumer), groups)
+
+    # 모델 교환 상태만 중앙 적분기에 모은다. 연동 해석 블록의 구간은 비어 있다.
+    ranges = UnitRange{Int}[]
+    x = Float64[]
+    for block in system.blocks
+        start = length(x) + 1
+        state = initial_state(block)
+        if length(state) != n_states(block)
+            throw(ArgumentError("initial_state length must equal n_states"))
+        end
+        append!(x, state)
+        push!(ranges, start:length(x))
+    end
+    # 포트와 작업 공간은 이 시뮬레이션의 우변 계산과 출력 기록에서만 공유한다.
+    y = [zeros(n_outputs(block)) for block in system.blocks]
+    u = [zeros(n_inputs(block)) for block in system.blocks]
+    internal_states = Any[simulation_internal_state(block) for block in system.blocks]
+    workspaces = Any[simulation_workspace(block) for block in system.blocks]
+    rhs = SystemRHS(system, groups, rhs_groups, ranges, input_sources, y, u, internal_states, workspaces)
+    return rhs, x
 end
 
 """
@@ -124,6 +183,8 @@ end
 - `n_steps`: 양의 정수 단계 수 [무차원].
 
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
+BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구하며, 우변과 출력 기록은
+호출마다 새로 만든 블록별 작업 공간을 재사용한다.
 연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
 연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
 잘못된 시간, 단계 수, 초기 상태 크기 또는 미연결 입력에는 `ArgumentError`를 던진다.
@@ -137,41 +198,16 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     if !isa(n_steps, Integer) || n_steps < 1
         throw(ArgumentError("n_steps must be a positive integer"))
     end
-    # 단일 블록 번호와 루프의 포트 목록을 한 번 준비해 모든 시간 단계에서 사용한다.
-    groups = Union{Int, AlgebraicLoop}[]
-    for group in evaluation_groups(system)
-        if is_algebraic_loop(system, group)
-            push!(groups, AlgebraicLoop(system, group))
-        else
-            push!(groups, only(group))
-        end
-    end
-    # 모델 교환 상태만 중앙 적분기에 모은다. 연동 해석 블록의 구간은 비어 있다.
-    ranges = UnitRange{Int}[]
-    x = Float64[]
-    for block in system.blocks
-        start = length(x)+1
-        state = initial_state(block)
-        if length(state) != n_states(block)
-            throw(ArgumentError("initial_state length must equal n_states"))
-        end
-        append!(x, state)
-        push!(ranges, start:length(x))
-    end
-    # 포트별 출력과 입력 저장소는 이 시뮬레이션에서만 공유한다.
-    y = [zeros(n_outputs(block)) for block in system.blocks]
-    u = [zeros(n_inputs(block)) for block in system.blocks]
-    internal_states = Any[simulation_internal_state(block) for block in system.blocks]
-    rhs = SystemRHS(system, groups, ranges, y, u, internal_states)
+    rhs, x = prepare_simulation(system)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     integrator = simulation_integrator(method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
     for n in eachindex(times)
-        evaluate_outputs!(system, groups, ranges, y, u, x, times[n], internal_states)
+        evaluate_outputs!(rhs, rhs.groups, x, times[n])
         for i in eachindex(system.blocks)
-            recorded[system.names[i]][:, n] = y[i]
+            recorded[system.names[i]][:, n] = rhs.y[i]
         end
         # 종료 시각은 기록만 하고 추가 시간 단계는 진행하지 않는다.
         if n <= n_steps
@@ -179,11 +215,11 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
             # 중앙 적분 중에는 내부 상태를 바꾸지 않아 연동 출력이 고정된다.
             held_inputs = Any[]
             for i in eachindex(system.blocks)
-                push!(held_inputs, held_cosimulation_input(system.blocks[i], system, y, u, i))
+                push!(held_inputs, held_cosimulation_input(system.blocks[i], rhs, i))
             end
             x = advance_simulation!(integrator, rhs, x, times[n], dt, times[n + 1])
             for i in eachindex(system.blocks)
-                advance_internal_state!(internal_states[i], system.blocks[i], held_inputs[i], times[n], dt)
+                advance_internal_state!(rhs.internal_states[i], system.blocks[i], held_inputs[i], times[n], dt)
             end
         end
     end

@@ -10,20 +10,24 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        HeatSource, ControlledHeatSource, FixedTemperature,
        ControlledTemperature, ThermalNetwork, add_component!, add_temperature_output!,
        add_heat_flow_output!, ThermalNetworkBlock, CoSimulationBlock,
-       initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!
+       initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!,
+       derivative_dependencies, output_dependencies, simulation_workspace
 
 include("block_interface.jl")
 include("cosimulation.jl")
 include("signal_blocks.jl")
+include("block_dependencies.jl")
 include("thermal_components.jl")
 include("thermal_network.jl")
 include("thermal_network_block.jl")
 include("thermal_nonlinear.jl")
+include("thermal_dependencies.jl")
 include("block_system.jl")
 include("execution_order.jl")
 include("algebraic_loop.jl")
 include("ode_methods.jl")
 include("simulate.jl")
+include("system_jacobian_pattern.jl")
 include("simulate_bdf.jl")
 include("thermal_case.jl")
 include("case_solver.jl")

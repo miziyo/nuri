@@ -94,3 +94,13 @@ end
     case_path = joinpath(ROOT, "examples", "system", "algebraic_loop.toml")
     check_cli(cli, ["run", case_path], 0, "x:1 = ")
 end
+
+@testset "생성한 6×6 열 격자 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    generator = joinpath(ROOT, "examples", "system", "make_heat_grid_case.jl")
+    mktempdir() do directory
+        path = joinpath(directory, "grid.toml")
+        run(`$(Base.julia_cmd()) --startup-file=no --project=$ROOT $generator 6 $path`)
+        check_cli(cli, ["run", path], 0, "grid:36 = ")
+    end
+end
