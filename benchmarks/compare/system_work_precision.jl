@@ -31,7 +31,26 @@ function read_csv_rows(path)
     return rows
 end
 
-# 시간은 work_precision.jl의 규칙이다: 한 번 실행한 뒤 10번 재고 양 끝을 버린 8개의 중앙값 [s].
+# 한 번의 측정이 MINIMUM_SAMPLE_S보다 짧으면 같은 풀이를 여러 번 묶어 재고 횟수로 나눈다.
+# 수십~수백 µs 풀이는 한 번씩 재면 운영체제 잡음이 시간의 수십 %가 되기 때문이다
+# (docs/problems/013-block-speed.md 2.2). 묶음 시간도 work_precision.jl과 같은 규칙으로 고른다:
+# 한 번 실행한 뒤 묶음 10개를 재고 양 끝을 버린 8개의 중앙값 [s].
+const MINIMUM_SAMPLE_S = 0.02
+
+function measure_batched(solve)
+    result = solve()
+    single_s = @elapsed solve()
+    repeats = max(1, ceil(Int, MINIMUM_SAMPLE_S / single_s))
+    function solve_batch()
+        for repeat in 1:repeats
+            solve()
+        end
+        return nothing
+    end
+    batch_result, batch_s = measure_work_precision(solve_batch)
+    return result, batch_s / repeats
+end
+
 function measure_models(label, output_csv, max_grid_nodes)
     rows = Any[]
     open(output_csv, "w") do file
@@ -44,7 +63,7 @@ function measure_models(label, output_csv, max_grid_nodes)
             for tolerance in SYSTEM_SPEED_TOLERANCES
                 method = BDF(; relative_tolerance=tolerance, absolute_tolerance=tolerance)
                 solve = () -> simulate(system, method; t_end=model.t_end_s, n_steps=1)
-                result, run_s = measure_work_precision(solve)
+                result, run_s = measure_batched(solve)
                 scd = model.scd(result)
                 @printf(file, "%s,%d,%s,%.0e,%.6f,%.7f,%.4f\n", model.model, model.size, label, tolerance, build_s, run_s, scd)
                 @printf("%-10s %6d tol=%.0e build=%.4f s run=%.6f s scd=%.3f\n", model.model, model.size, tolerance, build_s, run_s, scd)
