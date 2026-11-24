@@ -204,4 +204,5 @@ heat_grid   10000      0        NaN        NaN
 - 검수 수정 2건: `SystemRHS`의 단일 열회로망 특수 경로를 지웠다 (일반 경로도 함수 안에서 0 byte). 쓰이지 않는 `ThermalNetwork(nodes, connections, outputs)` 생성자를 지웠다.
 - 루트 `Pkg.test()`, 패키지 4개의 단독 `Pkg.test()`, `benchmarks/run.jl`이 통과했다. 예제 10개의 CLI 출력이 main과 바이트 단위로 같다. 벤치마크 출력은 `Rod monolithic RK4` 한 줄만 다르다 (오차 차이 1.1e-13 K).
 - main 대비 시간 비 (main과 연달아 세 번 잼, 점마다 세 회차 중앙값의 비, 최댓값): 격자 900 0.034, 격자 400 0.086, 격자 100 0.42, 건물 100 0.40, 건물 50 0.69, 건물 20 0.80, 건물 10 0.92, TwoMasses 0.57. 한 회차만 보면 건물 10방의 최댓값이 0.98, 1.00, 1.16으로 흔들렸다 (`docs/problems/013-block-speed.md` 3.5).
+- `benchmarks/data/nuri_system_013.csv`는 검수 수정 뒤 코드의 두 번째 회차 측정으로 바꿨다. 위 "시간 비교 스크립트 전체 출력"은 검수 수정 전 코드의 측정이다.
 - Simulink 대비 같은 정확도의 시간 비 최댓값 (세 회차): 건물 0.040~0.084, 격자 100~900 0.012~0.016, 격자 2,500 0.001, TwoMasses 0.014.
