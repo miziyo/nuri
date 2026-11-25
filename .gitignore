@@ -9,3 +9,8 @@ deps/build.log
 
 # Sandbox-local Julia depot used by the implementation agent
 .codex-depot/
+
+# MATLAB/Simulink build caches and autosave files
+slprj/
+*.slxc
+*.asv

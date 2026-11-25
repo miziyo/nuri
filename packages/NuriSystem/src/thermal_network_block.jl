@@ -1,11 +1,13 @@
 # 대수 절점의 열수지를 먼저 풀어 중앙 적분기에 명시적 온도 미분을 제공한다.
 
 import NuriCore
+using SparseArrays: SparseMatrixCSC, sparse, rowvals, nonzeros, nzrange
 
 """
     ThermalNetworkBlock(network)
 
 회로망을 복사하고 대수 절점의 열수지와 상태 절점의 미분 방정식을 조립한다.
+컨덕턴스는 희소 행렬로 저장한다. 선형 회로망의 대수 행렬은 한 번 분해해 재사용한다.
 
     G_aa T_a + G_as T_s + G_af T_f - q_a + ΣQ_a,nonlinear = 0
     C_s dT_s/dt = q_s - G_ss T_s - G_sa T_a - G_sf T_f - ΣQ_s,nonlinear
@@ -20,16 +22,19 @@ struct ThermalNetworkBlock <: Block
     fixed_nodes::Vector{Int}
     input_nodes::Vector{Int}
     input_is_temperature::BitVector
+    state_index::Vector{Int}
+    adjacency::Vector{Vector{Int}}
     capacity_J_K::Vector{Float64}
     initial_temperature_K::Vector{Float64}
     fixed_temperature_K::Vector{Float64}
     heat_source_W::Vector{Float64}
-    conductance_ss_W_K::Matrix{Float64}
-    conductance_sa_W_K::Matrix{Float64}
-    conductance_sf_W_K::Matrix{Float64}
-    conductance_aa_W_K::Matrix{Float64}
-    conductance_as_W_K::Matrix{Float64}
-    conductance_af_W_K::Matrix{Float64}
+    conductance_ss_W_K::SparseMatrixCSC{Float64, Int}
+    conductance_sa_W_K::SparseMatrixCSC{Float64, Int}
+    conductance_sf_W_K::SparseMatrixCSC{Float64, Int}
+    conductance_aa_W_K::SparseMatrixCSC{Float64, Int}
+    conductance_as_W_K::SparseMatrixCSC{Float64, Int}
+    conductance_af_W_K::SparseMatrixCSC{Float64, Int}
+    algebraic_factorization::Union{Nothing, NuriCore.LUFactorization}
     nonlinear_components::Vector{NonlinearThermalConnection}
     nonlinear_solver::NuriCore.NewtonSolver
 end
@@ -47,8 +52,10 @@ is_temperature_source(::FixedTemperature) = true
 is_temperature_source(::ControlledTemperature) = true
 
 # 생성자 안에서만 사용하는 조립 저장소다. 추가 순서가 상태와 포트 순서를 정한다.
-mutable struct ThermalAssembly
-    conductance_W_K::Matrix{Float64}
+struct ThermalAssembly
+    conductance_rows::Vector{Int}
+    conductance_columns::Vector{Int}
+    conductance_values_W_K::Vector{Float64}
     heat_source_W::Vector{Float64}
     fixed_temperature_K::Vector{Float64}
     adjacency::Vector{Vector{Int}}
@@ -62,6 +69,13 @@ mutable struct ThermalAssembly
     nonlinear_components::Vector{NonlinearThermalConnection}
 end
 
+function add_conductance!(assembly, row, column, conductance_W_K)
+    push!(assembly.conductance_rows, row)
+    push!(assembly.conductance_columns, column)
+    push!(assembly.conductance_values_W_K, conductance_W_K)
+    return nothing
+end
+
 function add_to_assembly!(assembly, component::ThermalComponent, nodes)
     # 조립 메서드가 없는 부품을 조용히 무시하면 틀린 회로를 풀게 된다.
     # 새 부품 타입은 자기 add_to_assembly! 메서드를 반드시 정의해야 한다.
@@ -71,14 +85,14 @@ end
 function add_to_assembly!(assembly, component::ThermalResistor, nodes)
     node = nodes[1]
     other_node = nodes[2]
-    conductance = 1 / component.resistance_K_W
+    conductance_W_K = 1 / component.resistance_K_W
     # Q_ab = (T_a - T_b)/R를 두 절점에서 같은 크기, 반대 부호로 센다.
     # 온도는 연결 절점에 공통인 across 변수, 열유량은 절점에서 합산하는 through 변수다.
     # 같은 컨덕턴스를 양쪽 비대각에 쓰므로 G는 대칭이다.
-    assembly.conductance_W_K[node, node] += conductance
-    assembly.conductance_W_K[other_node, other_node] += conductance
-    assembly.conductance_W_K[node, other_node] -= conductance
-    assembly.conductance_W_K[other_node, node] -= conductance
+    add_conductance!(assembly, node, node, conductance_W_K)
+    add_conductance!(assembly, other_node, other_node, conductance_W_K)
+    add_conductance!(assembly, node, other_node, -conductance_W_K)
+    add_conductance!(assembly, other_node, node, -conductance_W_K)
     push!(assembly.adjacency[node], other_node)
     push!(assembly.adjacency[other_node], node)
     return nothing
@@ -165,7 +179,7 @@ function ThermalNetworkBlock(network::ThermalNetwork)
     end
     snapshot = deepcopy(network)
     total_nodes = length(snapshot.nodes)
-    assembly = ThermalAssembly(zeros(total_nodes, total_nodes), zeros(total_nodes),
+    assembly = ThermalAssembly(Int[], Int[], Float64[], zeros(total_nodes),
         zeros(total_nodes), [Int[] for node in 1:total_nodes], Int[], Int[], Int[],
         BitVector(), Float64[], Float64[], Int[], NonlinearThermalConnection[])
     for connection in snapshot.connections
@@ -174,23 +188,38 @@ function ThermalNetworkBlock(network::ThermalNetwork)
     state_nodes = assembly.state_nodes
     fixed_nodes = assembly.fixed_nodes
     algebraic_nodes = assembly.algebraic_nodes
+    state_index = zeros(Int, total_nodes)
+    for (index, node) in enumerate(state_nodes)
+        state_index[node] = index
+    end
+    is_fixed = falses(total_nodes)
+    is_fixed[fixed_nodes] .= true
     for node in 1:total_nodes
-        if node ∉ state_nodes && node ∉ fixed_nodes
+        if state_index[node] == 0 && !is_fixed[node]
             push!(algebraic_nodes, node)
         end
     end
     check_anchored_algebraic_nodes(snapshot, assembly.adjacency, state_nodes, fixed_nodes, algebraic_nodes)
-    conductance_W_K = assembly.conductance_W_K
+    # 같은 위치의 삼중항을 합해 각 절점의 컨덕턴스를 조립한다.
+    conductance_W_K = sparse(assembly.conductance_rows, assembly.conductance_columns,
+        assembly.conductance_values_W_K, total_nodes, total_nodes)
+    conductance_aa_W_K = conductance_W_K[algebraic_nodes, algebraic_nodes]
+    algebraic_factorization = nothing
+    if !isempty(algebraic_nodes) && isempty(assembly.nonlinear_components)
+        # G_aa는 시간에 따라 변하지 않으므로 분해는 한 번만 한다.
+        algebraic_factorization = NuriCore.lu_factorize(Matrix(conductance_aa_W_K))
+    end
     return ThermalNetworkBlock(snapshot, state_nodes, algebraic_nodes, fixed_nodes,
-        assembly.input_nodes, assembly.input_is_temperature, assembly.capacity_J_K,
+        assembly.input_nodes, assembly.input_is_temperature, state_index, assembly.adjacency,
+        assembly.capacity_J_K,
         assembly.initial_temperature_K, assembly.fixed_temperature_K, assembly.heat_source_W,
         conductance_W_K[state_nodes, state_nodes],
         conductance_W_K[state_nodes, algebraic_nodes],
         conductance_W_K[state_nodes, fixed_nodes],
-        conductance_W_K[algebraic_nodes, algebraic_nodes],
+        conductance_aa_W_K,
         conductance_W_K[algebraic_nodes, state_nodes],
         conductance_W_K[algebraic_nodes, fixed_nodes],
-        assembly.nonlinear_components, NuriCore.NewtonSolver())
+        algebraic_factorization, assembly.nonlinear_components, NuriCore.NewtonSolver())
 end
 
 """
@@ -264,13 +293,48 @@ function output_has_direct_feedthrough(output::HeatFlowOutput, block)
 end
 
 function output_has_direct_feedthrough(output::TemperatureOutput, block)
-    return output.node ∉ block.state_nodes
+    return block.state_index[output.node] == 0
 end
 
-function thermal_values(block, x, u)
-    temperature_K = copy(block.fixed_temperature_K)
-    heat_flow_W = copy(block.heat_source_W)
-    temperature_K[block.state_nodes] = x
+struct ThermalWorkspace
+    temperature_K::Vector{Float64}
+    heat_flow_W::Vector{Float64}
+    fixed_temperature_K::Vector{Float64}
+    algebraic_rhs_W::Vector{Float64}
+    algebraic_temperature_K::Vector{Float64}
+    net_heat_W::Vector{Float64}
+end
+
+function simulation_workspace(block::ThermalNetworkBlock)
+    node_count = length(block.network.nodes)
+    algebraic_count = length(block.algebraic_nodes)
+    return ThermalWorkspace(zeros(node_count), zeros(node_count),
+        zeros(length(block.fixed_nodes)), zeros(algebraic_count), zeros(algebraic_count),
+        zeros(n_states(block)))
+end
+
+function subtract_product!(result, matrix::SparseMatrixCSC, vector)
+    # CSC는 열마다 0이 아닌 값의 행 번호와 값을 연속해서 저장한다.
+    rows = rowvals(matrix)
+    values = nonzeros(matrix)
+    for column in axes(matrix, 2)
+        for index in nzrange(matrix, column)
+            row = rows[index]
+            result[row] -= values[index] * vector[column]
+        end
+    end
+    return nothing
+end
+
+function thermal_values!(workspace, block, x, u)
+    temperature_K = workspace.temperature_K
+    heat_flow_W = workspace.heat_flow_W
+    # 고정 온도와 열원을 복원한 뒤 상태와 입력을 반영한다.
+    copyto!(temperature_K, block.fixed_temperature_K)
+    copyto!(heat_flow_W, block.heat_source_W)
+    for (index, node) in enumerate(block.state_nodes)
+        temperature_K[node] = x[index]
+    end
     for port in eachindex(block.input_nodes)
         node = block.input_nodes[port]
         if block.input_is_temperature[port]
@@ -279,18 +343,30 @@ function thermal_values(block, x, u)
             heat_flow_W[node] += u[port]
         end
     end
+    for (index, node) in enumerate(block.fixed_nodes)
+        workspace.fixed_temperature_K[index] = temperature_K[node]
+    end
     if !isempty(block.algebraic_nodes)
         # 열용량이 없는 절점은 순간 열수지가 0이 되도록 온도를 먼저 정한다.
         # 이 온도가 상태 절점에 흐르는 열유량을 정하므로 상태 미분보다 먼저 풀어야 한다.
-        right_hand_side_W = heat_flow_W[block.algebraic_nodes]
-        right_hand_side_W -= block.conductance_as_W_K * x
-        right_hand_side_W -= block.conductance_af_W_K * temperature_K[block.fixed_nodes]
-        if isempty(block.nonlinear_components)
-            temperature_K[block.algebraic_nodes] = NuriCore.solve_dense(
-                block.conductance_aa_W_K, right_hand_side_W)
+        # b_a = q_a - G_as T_s - G_af T_f를 조립한다.
+        right_hand_side_W = workspace.algebraic_rhs_W
+        for (index, node) in enumerate(block.algebraic_nodes)
+            right_hand_side_W[index] = heat_flow_W[node]
+        end
+        subtract_product!(right_hand_side_W, block.conductance_as_W_K, x)
+        subtract_product!(right_hand_side_W, block.conductance_af_W_K, workspace.fixed_temperature_K)
+        # 선형 열수지 G_aa T_a = b_a는 저장된 분해로 푼다.
+        factorization = block.algebraic_factorization
+        algebraic_temperature_K = workspace.algebraic_temperature_K
+        if !isnothing(factorization)
+            NuriCore.lu_solve!(algebraic_temperature_K, factorization, right_hand_side_W)
         else
-            temperature_K[block.algebraic_nodes] = solve_thermal_algebraic(
-                block, temperature_K, right_hand_side_W)
+            copyto!(algebraic_temperature_K, solve_thermal_algebraic(
+                block, temperature_K, right_hand_side_W))
+        end
+        for (index, node) in enumerate(block.algebraic_nodes)
+            temperature_K[node] = algebraic_temperature_K[index]
         end
     end
     return temperature_K, heat_flow_W
@@ -300,6 +376,7 @@ end
     derivatives!(dx, block::ThermalNetworkBlock, x, u, t)
 
 대수 온도를 구한 뒤 상태의 온도 미분을 `dx` [K/s]에 쓴다.
+마지막 인자로 `simulation_workspace(block)`의 결과를 넘기면 온도와 열유량 배열을 재사용한다.
 
     dT_s/dt = (q_s - G_ss T_s - G_sa T_a - G_sf T_f - ΣQ_s,nonlinear)/C_s
 
@@ -313,15 +390,27 @@ end
 대수 방정식의 특이 행렬 오류는 `ArgumentError`로 전달한다.
 """
 function derivatives!(dx, block::ThermalNetworkBlock, x, u, t)
-    temperature_K, heat_flow_W = thermal_values(block, x, u)
-    net_heat_W = heat_flow_W[block.state_nodes]
-    net_heat_W -= block.conductance_ss_W_K * x
-    net_heat_W -= block.conductance_sa_W_K * temperature_K[block.algebraic_nodes]
-    net_heat_W -= block.conductance_sf_W_K * temperature_K[block.fixed_nodes]
+    return derivatives!(dx, block, x, u, t, simulation_workspace(block))
+end
+
+function derivatives!(dx, block::ThermalNetworkBlock, x, u, t, workspace::ThermalWorkspace)
+    temperature_K, heat_flow_W = thermal_values!(workspace, block, x, u)
+    # 상태 절점 열원 q_s에서 전도 유출량을 뺀다.
+    net_heat_W = workspace.net_heat_W
+    for (index, node) in enumerate(block.state_nodes)
+        net_heat_W[index] = heat_flow_W[node]
+    end
+    subtract_product!(net_heat_W, block.conductance_ss_W_K, x)
+    subtract_product!(net_heat_W, block.conductance_sa_W_K, workspace.algebraic_temperature_K)
+    subtract_product!(net_heat_W, block.conductance_sf_W_K, workspace.fixed_temperature_K)
+    # 복사 부품이 있으면 비선형 유출량도 뺀다.
     if !isempty(block.nonlinear_components)
         outflow_W = nonlinear_outflow_W(block, temperature_K)
-        net_heat_W -= outflow_W[block.state_nodes]
+        for (index, node) in enumerate(block.state_nodes)
+            net_heat_W[index] -= outflow_W[node]
+        end
     end
+    # 순열량을 열용량으로 나눠 온도 변화율을 구한다.
     for i in eachindex(dx)
         dx[i] = net_heat_W[i] / block.capacity_J_K[i]
     end
@@ -332,6 +421,7 @@ end
     outputs!(y, block::ThermalNetworkBlock, x, u, t)
 
 등록 순서로 온도 [K] 또는 열유량 [W] 출력을 쓴다.
+마지막 인자로 `simulation_workspace(block)`의 결과를 넘기면 온도와 열유량 배열을 재사용한다.
 
     y_temperature = T_node
     y_heat = Q_ab(T_a, T_b)
@@ -346,6 +436,10 @@ end
 대수 방정식이 필요하면 먼저 풀며 특이 행렬은 `ArgumentError`를 발생시킨다.
 """
 function outputs!(y, block::ThermalNetworkBlock, x, u, t)
+    return outputs!(y, block, x, u, t, simulation_workspace(block))
+end
+
+function outputs!(y, block::ThermalNetworkBlock, x, u, t, workspace::ThermalWorkspace)
     if !has_direct_feedthrough(block) && n_inputs(block) > 0
         # 피드백의 현재 입력이 아직 없어도 상태 온도는 이미 정해져 있다.
         for (port, output) in enumerate(block.network.outputs)
@@ -353,7 +447,7 @@ function outputs!(y, block::ThermalNetworkBlock, x, u, t)
         end
         return nothing
     end
-    temperature_K, heat_flow_W = thermal_values(block, x, u)
+    temperature_K, _ = thermal_values!(workspace, block, x, u)
     for (port, output) in enumerate(block.network.outputs)
         y[port] = thermal_output_value(output, block, temperature_K)
     end
@@ -361,8 +455,7 @@ function outputs!(y, block::ThermalNetworkBlock, x, u, t)
 end
 
 function state_output_value(output::TemperatureOutput, block, x)
-    state_index = findfirst(==(output.node), block.state_nodes)
-    return x[state_index]
+    return x[block.state_index[output.node]]
 end
 
 function thermal_output_value(output::TemperatureOutput, block, temperature_K)

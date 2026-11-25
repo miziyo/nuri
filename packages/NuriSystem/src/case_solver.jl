@@ -40,7 +40,7 @@ function endpoint(value)
     return (String(parts[1]), port)
 end
 
-function run_system_case(case::NuriCore.Case)
+function system_from_case(case::NuriCore.Case)
     system = BlockSystem()
     for params in get(case.params, "block", Any[])
         name = required(params, "name")
@@ -53,6 +53,11 @@ function run_system_case(case::NuriCore.Case)
     for connection in get(case.params, "connection", Any[])
         connect!(system, endpoint(connection["from"]), endpoint(connection["to"]))
     end
+    return system
+end
+
+function run_system_case(case::NuriCore.Case)
+    system = system_from_case(case)
     simulation = case.params["simulation"]
     method = simulation_method(simulation)
     return simulate(system, method; t_end=simulation["t_end"], n_steps=simulation["n_steps"])

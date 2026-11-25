@@ -1,0 +1,140 @@
+# 013 명세의 정확도, 야코비안 구조, 제자리 우변 할당량을 검증한다.
+
+using NuriHeat
+using NuriODE: BDF
+using Random: MersenneTwister, randn
+using SparseArrays: nnz
+
+include("system_speed_models.jl")
+include(joinpath(@__DIR__, "..", "packages", "NuriSystem", "test", "system_speed_fixtures.jl"))
+
+function system_speed_reference_scores(path)
+    scores = Dict{Tuple{String, Int, Int}, Float64}()
+    # 출처는 MATLAB R2026a, Simscape의 daessc와 ode15s 순수 실행 기록이다.
+    for line in Iterators.drop(eachline(path), 1)
+        fields = split(line, ',')
+        solver = fields[3]
+        if solver != "daessc" && solver != "ode15s"
+            continue
+        end
+        # 허용 오차는 10의 정수 거듭제곱이다. CSV와 계산의 반올림 차이는 지수로 피한다.
+        tolerance_exponent = round(Int, log10(parse(Float64, fields[4])))
+        key = (String(fields[1]), parse(Int, fields[2]), tolerance_exponent)
+        score = parse(Float64, fields[8])
+        # 같은 모델·크기·허용 오차에서 두 적분기 중 더 정확한 값을 쓴다.
+        scores[key] = max(get(scores, key, -Inf), score)
+    end
+    return scores
+end
+
+function benchmark_system_speed_accuracy()
+    scores = system_speed_reference_scores(joinpath(@__DIR__, "data", "simscape_013.csv"))
+    all_differences = Float64[]
+    for model in system_speed_models(; grid_sizes=(10, 20, 30, 50))
+        system = model.build()
+        differences = Float64[]
+        for tolerance in SYSTEM_SPEED_TOLERANCES
+            method = BDF(; relative_tolerance=tolerance, absolute_tolerance=tolerance)
+            result = simulate(system, method; t_end=model.t_end_s, n_steps=1)
+            tolerance_exponent = round(Int, log10(tolerance))
+            key = (model.model, model.size, tolerance_exponent)
+            push!(differences, model.scd(result) - scores[key])
+        end
+        append!(all_differences, differences)
+        mean_difference = sum(differences) / length(differences)
+        println("System speed 정확도 $(model.model) $(model.size) 평균: $mean_difference 최악: $(minimum(differences))")
+    end
+    mean_difference = sum(all_differences) / length(all_differences)
+    worst_difference = minimum(all_differences)
+    println("System speed 정확도 전체 $(length(all_differences))점 평균: $mean_difference 최악: $worst_difference")
+    # 013 기준은 54점의 평균 −0.1 이상, 최악 −2.0 이상이다.
+    @test length(all_differences) == 54
+    @test mean_difference >= -0.1
+    @test worst_difference >= -2.0
+end
+
+function system_speed_missing_columns(rhs, x, pattern, random)
+    missing_count = 0
+    base_rhs = similar(x)
+    trial_rhs = similar(x)
+    for sample in 1:3
+        # 고정 시드로 상태를 흔들어 한 점에서만 0인 편미분도 찾는다.
+        state = x .+ 0.37 .* randn(random, length(x))
+        rhs(base_rhs, state, 0.0)
+        scale = maximum(abs, base_rhs; init=0.0)
+        for column in eachindex(state)
+            original = state[column]
+            state_scale = max(1.0, abs(original))
+            step = sqrt(eps(Float64)) * state_scale
+            state[column] += step
+            rhs(trial_rhs, state, 0.0)
+            state[column] = original
+            # 013 기준의 상대 문턱값을 넘는 전진 차분 원소만 센다.
+            threshold = 1e-8 * scale / state_scale
+            for row in eachindex(state)
+                derivative = (trial_rhs[row] - base_rhs[row]) / step
+                if abs(derivative) > threshold && iszero(pattern[row, column])
+                    missing_count += 1
+                end
+            end
+        end
+    end
+    return missing_count
+end
+
+function check_system_speed_pattern(name, system, random)
+    rhs, x = NuriSystem.prepare_simulation(system)
+    pattern = NuriSystem.system_jacobian_pattern(system, rhs.groups, rhs.ranges, rhs.input_sources)
+    missing_count = system_speed_missing_columns(rhs, x, pattern, random)
+    println("System speed 구조 $name 저장 원소: $(nnz(pattern)) 누락: $missing_count")
+    @test missing_count == 0
+    return pattern
+end
+
+function benchmark_system_speed_pattern()
+    random = MersenneTwister(13)
+    examples = joinpath(@__DIR__, "..", "examples", "system")
+    for path in readdir(examples; join=true)
+        if endswith(path, ".toml")
+            case = load_case(path)
+            check_system_speed_pattern(case.name, NuriSystem.system_from_case(case), random)
+        end
+    end
+    check_system_speed_pattern("혼합 대수 루프", speed_mixed_thermal_system(), random)
+    building_pattern = check_system_speed_pattern("건물 10방", building_system(10), random)
+    grid_pattern = check_system_speed_pattern("격자 5×5", heat_grid_system(5), random)
+    # 삼중 대각과 경계에서 이웃이 줄어드는 5점 격자의 구조 원소 수다.
+    @test nnz(building_pattern) == 28
+    @test nnz(grid_pattern) == 105
+end
+
+function measure_system_speed_rhs_allocation(system)
+    rhs, x = NuriSystem.prepare_simulation(system)
+    dx = similar(x)
+    rhs(dx, x, 0.0)
+    rhs(dx, x, 0.0)
+    return @allocated rhs(dx, x, 0.0)
+end
+
+function benchmark_system_speed_allocation()
+    grid_bytes = measure_system_speed_rhs_allocation(heat_grid_system(50))
+    two_masses_bytes = measure_system_speed_rhs_allocation(two_masses_system())
+    println("System speed 할당 격자 2500절점: $grid_bytes byte")
+    println("System speed 할당 TwoMasses: $two_masses_bytes byte")
+    @test grid_bytes == 0
+    @test two_masses_bytes == 0
+    for room_count in (10, 100)
+        system = building_system(room_count)
+        bytes = measure_system_speed_rhs_allocation(system)
+        block_count = length(system.blocks)
+        limit = 128 * block_count
+        println("System speed 할당 건물 $(room_count)방: $bytes byte, 상한 $limit byte ($block_count 블록)")
+        @test bytes <= limit
+    end
+end
+
+@testset "블록 시스템 속도와 희소 구조" begin
+    benchmark_system_speed_accuracy()
+    benchmark_system_speed_pattern()
+    benchmark_system_speed_allocation()
+end

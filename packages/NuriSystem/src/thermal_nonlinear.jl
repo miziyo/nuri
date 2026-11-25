@@ -18,16 +18,20 @@ function thermal_algebraic_residual(block, known_temperature_K, right_hand_side_
                                     algebraic_temperature_K)
     temperature_K = copy(known_temperature_K)
     temperature_K[block.algebraic_nodes] = algebraic_temperature_K
-    residual_W = block.conductance_aa_W_K * algebraic_temperature_K - right_hand_side_W
+    # b_a - G_aa T_a의 부호를 뒤집고 비선형 유출량을 더한다.
+    residual_W = copy(right_hand_side_W)
+    subtract_product!(residual_W, block.conductance_aa_W_K, algebraic_temperature_K)
     outflow_W = nonlinear_outflow_W(block, temperature_K)
-    residual_W += outflow_W[block.algebraic_nodes]
+    for (index, node) in enumerate(block.algebraic_nodes)
+        residual_W[index] = outflow_W[node] - residual_W[index]
+    end
     return residual_W
 end
 
 function thermal_algebraic_jacobian(block, known_temperature_K, algebraic_temperature_K)
     temperature_K = copy(known_temperature_K)
     temperature_K[block.algebraic_nodes] = algebraic_temperature_K
-    jacobian_W_K = copy(block.conductance_aa_W_K)
+    jacobian_W_K = Matrix(block.conductance_aa_W_K)
     for connection in block.nonlinear_components
         first_node = connection.nodes[1]
         second_node = connection.nodes[2]

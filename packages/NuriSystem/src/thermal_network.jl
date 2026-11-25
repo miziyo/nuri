@@ -34,6 +34,7 @@ end
 
 열 부품을 이름 있는 절점에 연결하는 회로망을 만든다.
 온도 [K], 열유량 [W]로 절점 열수지를 구성한다.
+이름과 열용량·온도원 위치는 사전에 저장하고 번호는 추가 순서대로 정한다.
 
     C dT/dt = q - G T
 """
@@ -41,18 +42,38 @@ struct ThermalNetwork
     nodes::Vector{String}
     connections::Vector{ThermalConnection}
     outputs::Vector{ThermalOutput}
+    node_indices::Dict{String, Int}
+    component_indices::Dict{String, Int}
+    anchor_indices::Dict{Int, Int}
 end
 
 function ThermalNetwork()
-    return ThermalNetwork(String[], ThermalConnection[], ThermalOutput[])
+    return ThermalNetwork(String[], ThermalConnection[], ThermalOutput[],
+        Dict{String, Int}(), Dict{String, Int}(), Dict{Int, Int}())
 end
 
 function thermal_connection_index(network, name)
-    index = findfirst(connection -> connection.name == name, network.connections)
-    if isnothing(index)
+    index = get(network.component_indices, name, 0)
+    if index == 0
         throw(ArgumentError("unknown component $name"))
     end
     return index
+end
+
+function check_anchor(network, name, component, node)
+    node_index = get(network.node_indices, node, 0)
+    existing_index = get(network.anchor_indices, node_index, 0)
+    if existing_index == 0
+        return nothing
+    end
+    existing = network.connections[existing_index].component
+    if is_capacitor(component) && is_capacitor(existing)
+        throw(ArgumentError("node $node has two capacitors: $name"))
+    end
+    if is_temperature_source(component) && is_temperature_source(existing)
+        throw(ArgumentError("node $node has two temperature sources: $name"))
+    end
+    throw(ArgumentError("node $node has a capacitor and a temperature source: $name"))
 end
 
 """
@@ -74,10 +95,8 @@ end
 """
 function add_component!(network::ThermalNetwork, name::String, component::ThermalComponent,
                         nodes::String...)
-    for connection in network.connections
-        if connection.name == name
-            throw(ArgumentError("duplicate component $name"))
-        end
+    if haskey(network.component_indices, name)
+        throw(ArgumentError("duplicate component $name"))
     end
     expected_count = node_count(component)
     if length(nodes) != expected_count
@@ -86,36 +105,25 @@ function add_component!(network::ThermalNetwork, name::String, component::Therma
     if expected_count == 2 && nodes[1] == nodes[2]
         throw(identical_nodes_error(component, name, nodes[1]))
     end
-    if is_capacitor(component) || is_temperature_source(component)
-        # 오류가 나기 전에 회로를 바꾸지 않아 재시도할 때 절점 순서를 보존한다.
-        for connection in network.connections
-            if network.nodes[connection.nodes[1]] == nodes[1]
-                existing = connection.component
-                if is_capacitor(component) && is_capacitor(existing)
-                    throw(ArgumentError("node $(nodes[1]) has two capacitors: $name"))
-                end
-                if is_temperature_source(component) && is_temperature_source(existing)
-                    throw(ArgumentError("node $(nodes[1]) has two temperature sources: $name"))
-                end
-                if is_capacitor(component) && is_temperature_source(existing)
-                    throw(ArgumentError("node $(nodes[1]) has a capacitor and a temperature source: $name"))
-                end
-                if is_temperature_source(component) && is_capacitor(existing)
-                    throw(ArgumentError("node $(nodes[1]) has a capacitor and a temperature source: $name"))
-                end
-            end
-        end
+    # 검사에 통과한 뒤에만 절점과 부품 번호를 등록한다.
+    is_anchor = is_capacitor(component) || is_temperature_source(component)
+    if is_anchor
+        check_anchor(network, name, component, nodes[1])
     end
     node_indices = Int[]
     for node in nodes
-        index = findfirst(==(node), network.nodes)
-        if isnothing(index)
+        index = get!(network.node_indices, node) do
             push!(network.nodes, node)
-            index = length(network.nodes)
+            return length(network.nodes)
         end
         push!(node_indices, index)
     end
     push!(network.connections, ThermalConnection(name, component, node_indices))
+    component_index = length(network.connections)
+    network.component_indices[name] = component_index
+    if is_anchor
+        network.anchor_indices[node_indices[1]] = component_index
+    end
     return network
 end
 
@@ -130,8 +138,8 @@ end
 없는 절점 이름에는 `ArgumentError`를 던진다.
 """
 function add_temperature_output!(network::ThermalNetwork, node::String)
-    index = findfirst(==(node), network.nodes)
-    if isnothing(index)
+    index = get(network.node_indices, node, 0)
+    if index == 0
         throw(ArgumentError("unknown temperature output node $node"))
     end
     push!(network.outputs, TemperatureOutput(index))

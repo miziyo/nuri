@@ -75,21 +75,21 @@ function cosimulation_outputs! end
 simulation_internal_state(::Block) = nothing
 simulation_internal_state(block::CoSimulationBlock) = initial_cosimulation_state(block)
 
-function simulation_output!(y, block::Block, x, u, t, internal_state)
-    outputs!(y, block, x, u, t)
+function simulation_output!(y, block::Block, x, u, t, internal_state, workspace)
+    outputs!(y, block, x, u, t, workspace)
     return nothing
 end
 
-function simulation_output!(y, block::CoSimulationBlock, x, u, t, internal_state)
+function simulation_output!(y, block::CoSimulationBlock, x, u, t, internal_state, workspace)
     cosimulation_outputs!(y, block, internal_state)
     return nothing
 end
 
-held_cosimulation_input(::Block, system, y, u, i) = nothing
+held_cosimulation_input(::Block, context, i) = nothing
 
-function held_cosimulation_input(::CoSimulationBlock, system, y, u, i)
-    inputs!(system, y, u, i)
-    return copy(u[i])
+function held_cosimulation_input(::CoSimulationBlock, context, i)
+    inputs!(context.input_sources, context.y, context.u, i)
+    return copy(context.u[i])
 end
 
 function advance_internal_state!(internal_state, ::Block, held_input, t, dt)

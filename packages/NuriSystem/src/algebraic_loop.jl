@@ -26,30 +26,30 @@ function AlgebraicLoop(system::BlockSystem, group::Vector{Int})
     return AlgebraicLoop(group, tearing_inputs, external_inputs)
 end
 
-function evaluate_loop_outputs!(system, loop, ranges, y, u, state, t, internal_states, tearing_values)
+function evaluate_loop_outputs!(context, loop, state, t, tearing_values)
     # 외부 신호는 앞선 묶음의 출력에서, 내부 신호는 현재 미지수에서 읽는다.
-    for input in loop.external_inputs
-        i, port = input
-        source_index, source_port = system.connections[input]
-        u[i][port] = y[source_index][source_port]
+    for (i, port) in loop.external_inputs
+        source_index, source_port = context.input_sources[i][port]
+        context.u[i][port] = context.y[source_index][source_port]
     end
     for (index, (i, port)) in enumerate(loop.tearing_inputs)
-        u[i][port] = tearing_values[index]
+        context.u[i][port] = tearing_values[index]
     end
     for i in loop.blocks
-        simulation_output!(y[i], system.blocks[i], view(state, ranges[i]), u[i], t, internal_states[i])
+        simulation_output!(context.y[i], context.system.blocks[i], view(state, context.ranges[i]),
+            context.u[i], t, context.internal_states[i], context.workspaces[i])
     end
     return nothing
 end
 
-function solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_states)
+function solve_algebraic_loop!(context, loop, state, t)
     function loop_residual(tearing_values)
-        evaluate_loop_outputs!(system, loop, ranges, y, u, state, t, internal_states, tearing_values)
+        evaluate_loop_outputs!(context, loop, state, t, tearing_values)
         # 각 잔차는 그 입력에 가정한 값 z와 방금 계산한 원천 출력 s(z)의 차이다.
         residual_values = similar(tearing_values)
-        for (index, input) in enumerate(loop.tearing_inputs)
-            source_index, source_port = system.connections[input]
-            residual_values[index] = tearing_values[index] - y[source_index][source_port]
+        for (index, (i, port)) in enumerate(loop.tearing_inputs)
+            source_index, source_port = context.input_sources[i][port]
+            residual_values[index] = tearing_values[index] - context.y[source_index][source_port]
         end
         return residual_values
     end
@@ -77,7 +77,7 @@ function solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_st
         NuriCore.solve_nonlinear(NuriCore.NewtonSolver(), residual, jacobian, initial_values)
     catch exception
         # 큰 시스템에서도 어느 루프가 실패했는지 알 수 있도록 루프 블록 이름을 붙인다.
-        names = join(system.names[loop.blocks], ", ")
+        names = join(context.system.names[loop.blocks], ", ")
         if exception isa NuriCore.ConvergenceError
             throw(NuriCore.ConvergenceError("algebraic loop $names: $(exception.msg)"))
         end
@@ -89,6 +89,6 @@ function solve_algebraic_loop!(system, loop, ranges, y, u, state, t, internal_st
     end
 
     # 차분 시험점이 남긴 입출력을 수렴한 미지수에 해당하는 값으로 덮어쓴다.
-    evaluate_loop_outputs!(system, loop, ranges, y, u, state, t, internal_states, solution.x)
+    evaluate_loop_outputs!(context, loop, state, t, solution.x)
     return nothing
 end

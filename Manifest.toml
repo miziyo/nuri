@@ -75,7 +75,7 @@ uuid = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 version = "0.1.0"
 
 [[deps.NuriSystem]]
-deps = ["NuriCore", "NuriODE"]
+deps = ["NuriCore", "NuriODE", "SparseArrays"]
 path = "packages/NuriSystem"
 uuid = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 version = "0.1.0"

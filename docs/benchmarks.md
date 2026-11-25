@@ -26,6 +26,8 @@
 | MEDAKZO (400개 미지수, 띠 구조) | ODE (강성, 큰 문제) | Test Set for IVP Solvers release 2.4, `src/problems/medakzo.f`, `report/medakzo.pdf` | 확인함 (2026-11-23, 작업 011) |
 | 2D 열전도 (단위 정사각형, 5점 차분, 100~10,000개 미지수) | 해석해 (이산 라플라시안의 고유벡터) | 작업 011 | 해석해 |
 | 위 두 문제의 MATLAB `ode15s` 결과 (JPattern 사용) | 코드 간 비교 | MATLAB R2026a, `benchmarks/matlab/ode15s_large_problems.m` → `benchmarks/data/ode15s_large_problems.csv` | 실행함 (2026-11-23, AMD Ryzen 5 7600) |
+| 블록 시스템 속도 모델: 2D 열 격자(100~10,000 절점), 건물(방 10~100개, 비례 제어), TwoMasses | 해석해 (고유벡터, 행렬 지수) | 작업 013, `benchmarks/system_speed_models.jl`. TwoMasses는 Modelica.Thermal.HeatTransfer.Examples.TwoMasses의 값 | 해석해 |
+| 위 모델의 Simulink/Simscape 결과 (daessc, ode15s, 허용 오차 1e-3~1e-8) | 코드 간 비교 | MATLAB R2026a Simscape, `benchmarks/matlab/simscape_reference.m` → `benchmarks/data/simscape_013.csv`. 4,900 절점부터 메모리 부족 | 실행함 (2026-11-24, AMD Ryzen 5 7600) |
 | Water tube system, Transistor amplifier | DAE | 같은 출처 | 목록 확인함, 값은 명세 때 확인 |
 | 열회로망 (RC 회로) | 해석해 | 교과서 | 해석해 |
 | 막대 + 집중 열용량 연동 해석 | 일체형 기준해 (행렬 지수) | 작업 007 | 해석해 |
