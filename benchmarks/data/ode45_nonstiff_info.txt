@@ -1,0 +1,6 @@
+MATLAB version: 26.1.0.3203278 (R2026a)
+Computer: PCWIN64
+Date: 2026-11-25
+Script: benchmarks/matlab/ode45_nonstiff.m (ode45 defaults except RelTol = AbsTol = 10^-(4+m/4), m = 0:2:24)
+Timing: docs/timing-method.md step 1 (batched to >= 0.1 s, 7 batches, mean of the last 5, divided by batch size)
+Note: this file is one measurement. Pass/fail uses 10 alternating cycles (benchmarks/compare/alternating_timing.jl).
