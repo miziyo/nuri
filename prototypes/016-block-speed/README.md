@@ -10,6 +10,9 @@
 | `run_all.sh` | 모든 모델 × 세 방식 |
 | `setup_cost.jl`, `small_model_cost.jl`, `small_rhs_parts.jl` | 작은 모델에서 준비 비용과 호출 비용을 나눠 잰다 |
 | `debug_alloc.jl` | A2의 할당 원인 찾기 (문제 기록 1.2) |
+| `in_package_experiment.patch` | A2를 패키지 안에 넣은 시험 (`git apply`로 적용, `git apply -R`로 되돌림). 옛 경로 분기 제거, `Sum` 반복문, 미리 컴파일 작업 포함. 명세의 구조와는 다르다 (래퍼 타입과 `getproperty` 넘겨주기를 쓴다) |
+| `first_run_parts.jl`, `first_run_parts2.jl`, `grid_cost.jl` | 첫 실행 시간과 작은 모델 비용을 부분으로 나눠 잰다 (문제 기록 1.7, 1.8) |
+| `spec_checks.jl` | 명세 단위 테스트 1~6의 수치 확인 (패치 적용 상태에서) |
 | `results/sweep1.csv` | 첫 전체 측정 (A2는 `Sum` 수정 전) |
 | `results/events_system_grouped.csv` | A2 + `Sum` 반복문으로 `events_system_work_precision.jl` 한 회차 |
 

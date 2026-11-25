@@ -1,0 +1,264 @@
+diff --git a/packages/NuriSystem/src/NuriSystem.jl b/packages/NuriSystem/src/NuriSystem.jl
+index ac7df6b..182c23e 100644
+--- a/packages/NuriSystem/src/NuriSystem.jl
++++ b/packages/NuriSystem/src/NuriSystem.jl
+@@ -34,6 +34,7 @@ include("algebraic_loop.jl")
+ include("simulation_events.jl")
+ include("ode_methods.jl")
+ include("simulate.jl")
++include("zz_proto_grouped.jl")
+ include("system_jacobian_pattern.jl")
+ include("simulate_bdf.jl")
+ include("simulate_dopri5.jl")
+@@ -41,5 +42,6 @@ include("simulate_events.jl")
+ include("thermal_case.jl")
+ include("event_case.jl")
+ include("case_solver.jl")
++include("zz_proto_workload.jl")
+ 
+ end
+diff --git a/packages/NuriSystem/src/signal_blocks.jl b/packages/NuriSystem/src/signal_blocks.jl
+index 6de0c62..1369e4a 100644
+--- a/packages/NuriSystem/src/signal_blocks.jl
++++ b/packages/NuriSystem/src/signal_blocks.jl
+@@ -131,7 +131,11 @@ function has_direct_feedthrough(::Sum)
+ end
+ 
+ function outputs!(y, block::Sum, x, u, t)
+-    y[1] = sum(block.signs .* u)
++    total = 0.0
++    for i in eachindex(block.signs)
++        total += block.signs[i] * u[i]
++    end
++    y[1] = total
+     return nothing
+ end
+ 
+diff --git a/packages/NuriSystem/src/simulate.jl b/packages/NuriSystem/src/simulate.jl
+index 1ff2851..ea9a29b 100644
+--- a/packages/NuriSystem/src/simulate.jl
++++ b/packages/NuriSystem/src/simulate.jl
+@@ -212,7 +212,7 @@ function prepare_simulation(system)
+     internal_states = Any[simulation_internal_state(block) for block in system.blocks]
+     workspaces = Any[simulation_workspace(block) for block in system.blocks]
+     rhs = SystemRHS(system, groups, rhs_groups, ranges, input_sources, y, u, internal_states, workspaces)
+-    return rhs, x
++    return grouped_rhs(rhs), x
+ end
+ 
+ """
+diff --git a/packages/NuriSystem/src/zz_proto_grouped.jl b/packages/NuriSystem/src/zz_proto_grouped.jl
+new file mode 100644
+index 0000000..a3b7d78
+--- /dev/null
++++ b/packages/NuriSystem/src/zz_proto_grouped.jl
+@@ -0,0 +1,188 @@
++# ------------------------------------------------------------ 블록 커널
++struct BlockKernel{B, S, W}
++    index::Int
++    block::B
++    internal_state::S
++    workspace::W
++    state_range::UnitRange{Int}
++    direct_feedthrough::Bool
++end
++
++struct LoopKernel
++    loop::AlgebraicLoop
++end
++
++function kernel_output!(kernel::BlockKernel, base, state, t, dx)
++    i = kernel.index
++    if kernel.direct_feedthrough
++        inputs!(base.input_sources, base.y, base.u, i)
++    end
++    simulation_output!(base.y[i], kernel.block, view(state, kernel.state_range), base.u[i], t,
++        kernel.internal_state, kernel.workspace)
++    return nothing
++end
++
++function kernel_output!(kernel::LoopKernel, base, state, t, dx)
++    solve_algebraic_loop!(base, kernel.loop, state, t)
++    return nothing
++end
++
++function kernel_derivatives!(kernel::BlockKernel, base, state, t, dx)
++    i = kernel.index
++    inputs!(base.input_sources, base.y, base.u, i)
++    simulation_derivatives!(view(dx, kernel.state_range), kernel.block, view(state, kernel.state_range),
++        base.u[i], t, kernel.internal_state, kernel.workspace)
++    return nothing
++end
++
++function make_kernel(base, i)
++    block = base.system.blocks[i]
++    return BlockKernel(i, block, base.internal_states[i], base.workspaces[i], base.ranges[i],
++        has_direct_feedthrough(block))
++end
++
++make_group_kernel(base, i::Int) = make_kernel(base, i)
++make_group_kernel(base, loop::AlgebraicLoop) = LoopKernel(loop)
++
++# ------------------------------------------------------------ A2: 종류별 묶음
++struct GroupedRHS{Groups}
++    base::SystemRHS
++    groups::Groups                       # 튜플: 묶음마다 Vector{구체 커널 타입}
++    all_steps::Vector{Tuple{Int, Int}}   # 출력 평가 순서 (묶음 번호, 묶음 안 위치)
++    rhs_steps::Vector{Tuple{Int, Int}}
++    derivative_steps::Vector{Tuple{Int, Int}}
++end
++
++# 묶음 번호를 if 사슬로 골라 그 묶음의 커널을 실행한다. 사슬 길이는 블록 종류 수다.
++run_in_group!(operation, ::Tuple{}, group_number, position, base, state, t, dx) =
++    throw(ArgumentError("group number out of range"))
++@inline function run_in_group!(operation, groups::Tuple, group_number, position, base, state, t, dx)
++    if group_number == 1
++        operation(first(groups)[position], base, state, t, dx)
++        return nothing
++    end
++    run_in_group!(operation, Base.tail(groups), group_number - 1, position, base, state, t, dx)
++    return nothing
++end
++
++# operation을 부르지 않고 넘기기만 하면 Julia는 특수화하지 않는다. where F로 특수화를 강제한다.
++@noinline function run_steps!(operation::F, context::GroupedRHS, steps, state, t, dx) where {F}
++    base = getfield(context, :base)
++    groups = getfield(context, :groups)
++    for (group_number, position) in steps
++        run_in_group!(operation, groups, group_number, position, base, state, t, dx)
++    end
++    return nothing
++end
++
++function place_kernel!(kernel_types, members, kernel)
++    kernel_type = typeof(kernel)
++    group_number = findfirst(==(kernel_type), kernel_types)
++    if group_number === nothing
++        push!(kernel_types, kernel_type)
++        push!(members, Any[])
++        group_number = length(kernel_types)
++    end
++    push!(members[group_number], kernel)
++    return (group_number, length(members[group_number]))
++end
++
++# 블록마다 커널을 한 번 만들고 (묶음 번호, 위치)를 블록 번호로 기억한다. 루프도 한 번씩만 만든다.
++function grouped_rhs(base)
++    kernel_types = DataType[]
++    members = Vector{Any}[]
++    block_place = [place_kernel!(kernel_types, members, make_kernel(base, i)) for i in eachindex(base.system.blocks)]
++    loop_place = IdDict{AlgebraicLoop, Tuple{Int, Int}}()
++    for group in base.groups
++        if group isa AlgebraicLoop
++            loop_place[group] = place_kernel!(kernel_types, members, LoopKernel(group))
++        end
++    end
++    step_of(i::Int) = block_place[i]
++    step_of(loop::AlgebraicLoop) = loop_place[loop]
++    all_steps = Tuple{Int, Int}[step_of(group) for group in base.groups]
++    rhs_steps = Tuple{Int, Int}[step_of(group) for group in base.rhs_groups]
++    derivative_steps = Tuple{Int, Int}[block_place[i] for i in eachindex(base.system.blocks) if !isempty(base.ranges[i])]
++    groups = Tuple(collect(kernel_types[n], members[n]) for n in eachindex(kernel_types))
++    return GroupedRHS(base, groups, all_steps, rhs_steps, derivative_steps)
++end
++
++function evaluate_outputs!(context::GroupedRHS, groups, state, t)
++    base = getfield(context, :base)
++    if groups === base.rhs_groups
++        run_steps!(kernel_output!, context, getfield(context, :rhs_steps), state, t, nothing)
++    else
++        run_steps!(kernel_output!, context, getfield(context, :all_steps), state, t, nothing)
++    end
++    return nothing
++end
++
++function (context::GroupedRHS)(dx, state, t)
++    run_steps!(kernel_output!, context, getfield(context, :rhs_steps), state, t, nothing)
++    fill!(dx, 0.0)
++    run_steps!(kernel_derivatives!, context, getfield(context, :derivative_steps), state, t, dx)
++    return nothing
++end
++
++
++function Base.getproperty(context::GroupedRHS, name::Symbol)
++    return getproperty(getfield(context, :base), name)
++end
++function (context::GroupedRHS)(state, t)
++    dx = zeros(length(state))
++    context(dx, state, t)
++    return dx
++end
++
++# 시험: 적분기에는 모든 모델에서 같은 타입(ErasedRHS)을 보이고, 안쪽 평가기만 모델마다 컴파일한다.
++# 평가기 호출은 우변마다 동적 호출 한 번이다. t를 상자에 담지 않으려고 Ref로 넘긴다.
++struct ErasedRHS
++    base::SystemRHS
++    evaluator::Any
++    time_ref::Base.RefValue{Float64}
++end
++
++function Base.getproperty(context::ErasedRHS, name::Symbol)
++    return getproperty(getfield(context, :base), name)
++end
++
++function erased_rhs!(evaluator::GroupedRHS, dx, state, time_ref)
++    evaluator(dx, state, time_ref[])
++    return nothing
++end
++
++function erased_outputs!(evaluator::GroupedRHS, use_rhs_groups::Bool, state, time_ref)
++    if use_rhs_groups
++        run_steps!(kernel_output!, evaluator, getfield(evaluator, :rhs_steps), state, time_ref[], nothing)
++    else
++        run_steps!(kernel_output!, evaluator, getfield(evaluator, :all_steps), state, time_ref[], nothing)
++    end
++    return nothing
++end
++
++function (context::ErasedRHS)(dx, state, t)
++    getfield(context, :time_ref)[] = t
++    erased_rhs!(getfield(context, :evaluator), dx, state, getfield(context, :time_ref))
++    return nothing
++end
++
++function (context::ErasedRHS)(state, t)
++    dx = zeros(length(state))
++    context(dx, state, t)
++    return dx
++end
++
++function evaluate_outputs!(context::ErasedRHS, groups, state, t)
++    base = getfield(context, :base)
++    getfield(context, :time_ref)[] = t
++    if groups === base.rhs_groups
++        erased_outputs!(getfield(context, :evaluator), true, state, getfield(context, :time_ref))
++    elseif groups === base.groups
++        erased_outputs!(getfield(context, :evaluator), false, state, getfield(context, :time_ref))
++    else
++        evaluate_outputs!(base, groups, state, t)
++    end
++    return nothing
++end
++
++erased_rhs(base) = ErasedRHS(base, grouped_rhs(base), Ref(0.0))
+diff --git a/packages/NuriSystem/src/zz_proto_workload.jl b/packages/NuriSystem/src/zz_proto_workload.jl
+new file mode 100644
+index 0000000..c6e3ba9
+--- /dev/null
++++ b/packages/NuriSystem/src/zz_proto_workload.jl
+@@ -0,0 +1,15 @@
++# 시험: 패키지를 미리 컴파일할 때 작은 블록 시스템을 한 번 풀어 공통 준비 코드를 캐시에 넣는다.
++if ccall(:jl_generating_output, Cint, ()) == 1
++    let system = BlockSystem()
++        add_block!(system, "source", Constant(1.0))
++        add_block!(system, "gain", Gain(2.0))
++        add_block!(system, "state", Integrator(0.0))
++        add_block!(system, "sum", Sum([1, -1]))
++        connect!(system, ("source", 1), ("gain", 1))
++        connect!(system, ("gain", 1), ("sum", 1))
++        connect!(system, ("state", 1), ("sum", 2))
++        connect!(system, ("sum", 1), ("state", 1))
++        simulate(system, DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-6); t_end=1.0, n_steps=2)
++        simulate(system, NuriODE.BDF(; relative_tolerance=1e-6, absolute_tolerance=1e-6); t_end=1.0, n_steps=2)
++    end
++end

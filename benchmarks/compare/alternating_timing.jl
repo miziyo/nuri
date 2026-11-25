@@ -26,11 +26,11 @@ const MEASUREMENTS = Dict(
                  matlab_function="c21_events",
                  pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
                  report_only=Tuple{String, String, String}[]),
-    # 작업 015: NuriSystem 층 ↔ Simulink. 연속 접촉의 DOPRI5 ↔ ode45 쌍은 작업 016(블록 계산 속도)에서 판정한다.
+    # 작업 015: NuriSystem 층 ↔ Simulink. 연속 접촉의 DOPRI5 ↔ ode45 쌍은 015에서 보고만 했고 작업 016부터 판정한다.
     "events_system" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "events_system_work_precision.jl"),
                         matlab_function="c21_simulink",
                         pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
-                        report_only=[("contact", "dopri5", "ode45")]),
+                        report_only=Tuple{String, String, String}[]),
 )
 
 # 쌍마다 같은 정확도로 맞춘 점이 이만큼 있어야 판정한다. 적으면 불합격이다 (docs/timing-method.md).

@@ -123,13 +123,21 @@ function benchmark_system_speed_allocation()
     println("System speed 할당 TwoMasses: $two_masses_bytes byte")
     @test grid_bytes == 0
     @test two_masses_bytes == 0
+    # 작업 016: 블록 종류별 묶음으로 우변의 동적 호출을 없앤 뒤에는 블록이 많아도 할당이 0이다.
     for room_count in (10, 100)
         system = building_system(room_count)
         bytes = measure_system_speed_rhs_allocation(system)
         block_count = length(system.blocks)
-        limit = 128 * block_count
-        println("System speed 할당 건물 $(room_count)방: $bytes byte, 상한 $limit byte ($block_count 블록)")
-        @test bytes <= limit
+        println("System speed 할당 건물 $(room_count)방: $bytes byte ($block_count 블록)")
+        @test bytes == 0
+    end
+    # 상태 이벤트가 있는 C21 예제도 우변 할당이 0이다 (모드 블록과 Sum 포함).
+    examples = joinpath(@__DIR__, "..", "examples", "system")
+    for name in ("bouncing_ball", "bouncing_ball_contact")
+        system = NuriSystem.system_from_case(load_case(joinpath(examples, "$name.toml")))
+        bytes = measure_system_speed_rhs_allocation(system)
+        println("System speed 할당 $name: $bytes byte ($(length(system.blocks)) 블록)")
+        @test bytes == 0
     end
 end
 
