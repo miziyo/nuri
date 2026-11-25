@@ -73,9 +73,13 @@ function flight_ground_time(ball::Ball, x0, v0)
         phi = atanh(impact_ratio)
         return (rise_time + c / g * phi, -c * impact_ratio)
     end
-    phi0 = atanh(-v0 / c)
-    phi = acosh(cosh(phi0) * exp(beta * x0))
-    return (c / g * (phi - phi0), -c * tanh(phi))
+    # cosh φ = cosh φ₀ e^{βx₀}를 tanh² φ = 1 − e^{−2βx₀}(1 − tanh² φ₀)로 풀어 낮은 높이에서도 자릿수를 지킨다.
+    start_ratio = -v0 / c
+    decay = exp(-2 * beta * x0)
+    impact_ratio = sqrt(-expm1(-2 * beta * x0) + decay * start_ratio^2)
+    phi0 = atanh(start_ratio)
+    phi = atanh(impact_ratio)
+    return (c / g * (phi - phi0), -c * impact_ratio)
 end
 
 # ---------------------------------------------------------------- 순간 충돌 모델
