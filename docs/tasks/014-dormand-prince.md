@@ -7,7 +7,7 @@
 1. `NuriODE`에 비강성 가변 간격 방법 `DormandPrince`를 더한다. 알고리즘은 Hairer–Wanner의 **DOPRI5**(기본 설정)와 같다. MATLAB `ode45`와 같은 Dormand–Prince 5(4) 계열이다.
 2. **밀집 출력**(걸음 사이의 4차 보간)을 만든다. 작업 015의 이벤트 처리가 이것으로 전환 시각을 찾는다.
 3. 정해진 시각까지 전진하는 적분기 객체를 만들고, 블록 시스템(`simulate`)과 CLI(`method = "dopri5"`)에서 쓴다.
-4. 출판된 기준으로 검증한다: Pleiades의 출판 DOPRI5 통계와 **정확히 같은** 걸음 수, 케플러 궤도 5개와 Arenstorf 궤도의 정확한 해, MATLAB `ode45`와의 정확도·속도 비교.
+4. 출판된 기준으로 검증한다: Pleiades의 출판 DOPRI5 통계와 **정확히 같은** 걸음 수, DETEST D1~D5(케플러 궤도)와 Arenstorf 궤도의 정확한 해, MATLAB `ode45`와의 정확도·속도 비교.
 
 이 작업의 의도는 2026-11-25 사용자 인터뷰에서 정했다.
 - 순서: 014 Dormand–Prince → 015 튀는 공 → 016 다이오드 RLC → 017 진자 (ARGESIM C21). 출판된 Simulink 해답에서 세 사례 모두 `ode45`가 가장 정확했다. 그래서 같은 방법끼리 공정하게 비교하려고 이 풀이기를 먼저 만든다.
@@ -172,7 +172,7 @@ dense_output!(y, integrator, t) -> y
 
 | 이름 | 식과 초기값 | 구간 | 기준 | 정확도 |
 |---|---|---|---|---|
-| `kepler_e1` … `kepler_e9` (e = 0.1, 0.3, 0.5, 0.7, 0.9) | `x'' = −x/r³`, `y'' = −y/r³`, `r = sqrt(x² + y²)`. 상태 `(x, y, x', y')`. 초기값 `(1 − e, 0, 0, sqrt((1 + e)/(1 − e)))` | [0, 20] | 정확한 해: `E − e sin E = t`를 Newton으로 풀고 (`E₀ = t`, 50번 반복) `x = cos E − e`, `y = sqrt(1 − e²) sin E` | `scd = −log10(max(|x − x_ref|, |y − y_ref|))` |
+| `kepler_e1` … `kepler_e9` (DETEST D1~D5, e = 0.1, 0.3, 0.5, 0.7, 0.9; Hull, Enright, Fellen, Sedgwick, SIAM J. Numer. Anal. 9(4), 1972, 부록 I 문제군 D) | `x'' = −x/r³`, `y'' = −y/r³`, `r = sqrt(x² + y²)`. 상태 `(x, y, x', y')`. 초기값 `(1 − e, 0, 0, sqrt((1 + e)/(1 − e)))` | [0, 20] | 정확한 해 (DETEST 부록 I의 식): `E − e sin E = t`를 Newton으로 풀고 (`E₀ = t`, 50번 반복) `x = cos E − e`, `y = sqrt(1 − e²) sin E` | `scd = −log10(max(|x − x_ref|, |y − y_ref|))` |
 | `arenstorf` | Hairer–Nørsett–Wanner I, 2장 첫 절의 제한 삼체 문제 (원문을 직접 열지 못함; MATLAB `ode45`가 10⁻¹⁰에서 궤도를 약 5e-9 이내로 닫아 값을 확인함). `μ = 0.012277471`, `μ' = 1 − μ`, `D_1 = ((y_1 + μ)² + y_2²)^{3/2}`, `D_2 = ((y_1 − μ')² + y_2²)^{3/2}`. `y_1'' = y_1 + 2 y_2' − μ'(y_1 + μ)/D_1 − μ(y_1 − μ')/D_2`, `y_2'' = y_2 − 2 y_1' − μ' y_2/D_1 − μ y_2/D_2`. 초기값 `(0.994, 0, 0, −2.00158510637908252240537862224)` | [0, T], `T = 17.0652165601579625588917206249` | 주기 해: `y(T) = y(0)` | 위치 두 성분의 절대 오차 (케플러와 같은 식) |
 | `pleiades` | IVP Test Set release 2.4, `report/plei.pdf` 식 (II.6.1~3). 7개 별, `m_i = i`. 상태 `(x_1…x_7, y_1…y_7, x'_1…x'_7, y'_1…y'_7)` | [0, 3] | `plei.pdf` 표 II.6.2의 앞 14개 값 | `scd = −log10(max_{i ≤ 14} |y_i − yref_i| / |yref_i|)` (문서 규약) |
 
