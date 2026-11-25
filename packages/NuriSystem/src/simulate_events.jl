@@ -22,7 +22,7 @@ function system_event_layout(system)
 end
 
 function refresh_event_modes!(rhs, ranges, state, t)
-    evaluate_outputs!(rhs, rhs.groups, state, t)
+    evaluate_all_outputs!(rhs, state, t)
     for (i, _) in ranges
         inputs!(rhs.input_sources, rhs.y, rhs.u, i)
         refresh_mode!(rhs.internal_states[i], rhs.system.blocks[i], view(state, rhs.ranges[i]), rhs.u[i], t)
@@ -57,7 +57,7 @@ function simulate_events(system, method; t_end, n_steps)
 
     function guards!(g, state, t)
         # 기록만 하는 블록도 감시 함수와 사건 출력에 필요하다.
-        evaluate_outputs!(rhs, rhs.groups, state, t)
+        evaluate_all_outputs!(rhs, state, t)
         for (i, guard_range) in ranges
             inputs!(rhs.input_sources, rhs.y, rhs.u, i)
             event_values!(view(g, guard_range), system.blocks[i], view(state, rhs.ranges[i]),
@@ -67,7 +67,7 @@ function simulate_events(system, method; t_end, n_steps)
     end
 
     function affect!(state, t, indices)
-        evaluate_outputs!(rhs, rhs.groups, state, t)
+        evaluate_all_outputs!(rhs, state, t)
         # 동시 사건의 상태를 바꾸기 전에 모든 리셋 입력과 출력을 따로 보관한다.
         held_inputs = Vector{Float64}[]
         for index in indices
@@ -86,7 +86,7 @@ function simulate_events(system, method; t_end, n_steps)
     end
 
     function observe!(state, t, index)
-        evaluate_outputs!(rhs, rhs.groups, state, t)
+        evaluate_all_outputs!(rhs, state, t)
         block_number, local_index = entries[index]
         push!(event_log, SimulationEvent(t, system.names[block_number], local_index, false, copy_event_outputs(rhs)))
         return nothing
@@ -99,7 +99,7 @@ function simulate_events(system, method; t_end, n_steps)
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
     for n in eachindex(times)
         x = NuriODE.advance_events_to!(integrator, times[n])
-        evaluate_outputs!(rhs, rhs.groups, x, times[n])
+        evaluate_all_outputs!(rhs, x, times[n])
         for i in eachindex(system.blocks)
             recorded[system.names[i]][:, n] = rhs.y[i]
         end
