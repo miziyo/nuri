@@ -30,7 +30,7 @@
 | 위 모델의 Simulink/Simscape 결과 (daessc, ode15s, 허용 오차 1e-3~1e-8) | 코드 간 비교 | MATLAB R2026a Simscape, `benchmarks/matlab/simscape_reference.m` → `benchmarks/data/simscape_013.csv`. 4,900 절점부터 메모리 부족 | 실행함 (2026-11-24, AMD Ryzen 5 7600) |
 | Pleiades (28개 미지수, 7개 별, 비강성) | ODE (비강성) | Test Set for IVP Solvers release 2.4, `report/plei.pdf` 표 II.6.2(기준해), 표 II.6.3(DOPRI5 실행 통계) | 확인함 (2026-11-25, 작업 014). 검수 시제품이 DOPRI5 통계를 정확히 재현 |
 | 케플러 궤도 (이심률 0.1~0.9, t ∈ [0, 20]) | 해석해 (케플러 방정식) | 작업 014, `benchmarks/nonstiff_problems.jl`. DETEST D군과 같은 꼴이지만 원본을 확인하지 못해 정의를 명세에 직접 적음 | 해석해 |
-| Arenstorf 궤도 (제한 삼체 문제의 주기 해) | 해석해 (주기 T 뒤 초기값으로 돌아옴) | Hairer, Nørsett, Wanner, Solving ODEs I, 2nd ed., 1993, II.0 | 해석해 |
+| Arenstorf 궤도 (제한 삼체 문제의 주기 해) | 해석해 (주기 T 뒤 초기값으로 돌아옴) | Hairer, Nørsett, Wanner, Solving ODEs I, 2nd ed., 1993 (원문 직접 확인 못 함; MATLAB `ode45` 10⁻¹⁰에서 궤도가 약 5e-9 이내로 닫힘) | 해석해 |
 | 위 7개 문제의 MATLAB `ode45` 결과 (허용 오차 1e-4~1e-10) | 코드 간 비교 (같은 방법) | MATLAB R2026a, `benchmarks/matlab/ode45_nonstiff.m` → `benchmarks/data/ode45_nonstiff.csv`. 판정은 `benchmarks/compare/alternating_timing.jl` | 실행함 (2026-11-25, AMD Ryzen 5 7600) |
 | ARGESIM C21 상태 이벤트 (튀는 공, 다이오드 RLC, 진자) | 표준 (정의) + 해석해 + 코드 간 비교 | Körner, Breitenecker, SNE 26(2), 2016, DOI 10.11128/sne.26.bn21.10339. Simulink 해답: Heitmann, Junglas, Petrucha, SNE 31(1), 2021, DOI 10.11128/sne.31.bn21.10556. Modelica 해답: Disselkamp 외, SNE 28(2), 2018 | 정의와 Simulink 해답 확인함 (2026-11-25), Modelica 해답은 015 명세 때 확인 |
 | Water tube system, Transistor amplifier | DAE | 같은 출처 | 목록 확인함, 값은 명세 때 확인 |

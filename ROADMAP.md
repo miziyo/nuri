@@ -64,7 +64,7 @@ Simulink + Simscape 방식이다. 최상위 개념은 **블록**이다. 블록�
 | 011 | 가변 차수 BDF, 큰 희소 문제 (RCM 재정렬, 띠 행렬 LU, 열 묶음 차분 야코비안) | MEDAKZO, 2D 열전도 100~10,000 미지수. 정확도 비교와 같은 정확도에서 `ode15s`보다 빠름 |
 | 012 | NDF 공식 (선택 사항, 기본은 BDF 유지), 진동 강성 문제 BEAM | IVP Test Set(VDPOL, ROBER, HIRES, BEAM)과 011 문제에서 `ode15s`와 비교, 같은 정확도의 NDF/BDF 시간 비 |
 | 013 | 블록 시스템 경로의 속도 개선 (배열 재사용, 야코비안 구조 자동 추출, 희소 열회로망) | 열 격자 100~10,000 절점, 건물 10~100방(비례 제어), TwoMasses. Simulink/Simscape(daessc, ode15s)와 같은 허용 오차의 정확도, 같은 정확도의 속도. main 대비 속도 |
-| 014 | 비강성 가변 간격 풀이기 Dormand–Prince 5(4) (`ode45`와 같은 방법), 밀집 출력 | DETEST D1~D5(케플러 궤도, 정확한 해), Arenstorf 궤도(주기 해), Pleiades(IVP Test Set 기준값). 같은 방법인 MATLAB `ode45`와 정확도·속도 비교 (`docs/timing-method.md`) |
+| 014 | 비강성 가변 간격 풀이기 Dormand–Prince 5(4) (`ode45`와 같은 방법), 밀집 출력 | 케플러 궤도 5개(이심률 0.1~0.9, 정확한 해), Arenstorf 궤도(주기 해), Pleiades(IVP Test Set 기준값과 출판 DOPRI5 실행 통계). 같은 방법인 MATLAB `ode45`와 정확도·속도 비교 (`docs/timing-method.md`) |
 | 015 | 이벤트(영점 교차) 처리: 감시 함수, 전환 시각 찾기, 상태 재설정, 모드 전환, 풀이기 재시작. Switch 블록 | ARGESIM C21 튀는 공 (순간 충돌, 탄성 접촉): 정확한 충돌 시각, 출판된 Simulink·Modelica 해답. Simulink `ode45`·`ode15s`와 같은 방법끼리 비교 |
 | 016 | 스위칭 + 대수 방정식(다이오드), 고정 간격 실시간 이벤트 처리 | ARGESIM C21 다이오드 RLC 회로: 출판된 Simulink·Modelica 해답 |
 | 017 | 구조 변경 이벤트 (최대 상태 공간 방식) | ARGESIM C21 줄이 느슨해지는 진자: 출판된 Simulink·Modelica 해답 |

@@ -47,5 +47,5 @@ Nuri와 MATLAB/Simulink의 속도를 비교하는 규칙이다. 작업 014부터
 ## 5. 출처
 
 - Heitmann, Junglas, Petrucha, "Solving ARGESIM Benchmark C21 with Simulink", SNE 31(1), 2021, DOI 10.11128/sne.31.bn21.10556: 각 모델을 7번 실행하고 마지막 5번의 평균을 계산 시간으로 썼다. 이 규칙의 1단계가 이 방법이다.
-- Hull, Enright, Fellen, Sedgwick, "Comparing numerical methods for ordinary differential equations", SIAM J. Numer. Anal. 9(4), 1972 (DETEST): 풀이기의 비용을 우변 함수 호출 횟수로 비교했다. 이 규칙의 호출 횟수 보고가 이 방법이다.
+- Hull, Enright, Fellen, Sedgwick, "Comparing numerical methods for ordinary differential equations", SIAM J. Numer. Anal. 9, 1972, 603–637 (DETEST): 풀이기의 비용을 우변 함수 호출 횟수로 비교했다고 알려져 있다. 원문은 유료라서 직접 읽지 못했다 (2026-11-25). IVP Test Set의 문서(예: `plei.pdf` 표 II.6.3)도 풀이기마다 f 호출 수를 함께 싣는다. 이 규칙의 호출 횟수 보고가 이 방법이다.
 - 판정 규칙(번갈아 측정, 회차 안의 비, 중앙값)은 두 논문에 없다. 두 프로그램을 같은 기계에서 비교할 때 생기는 문제를 013에서 겪고 정했다.
