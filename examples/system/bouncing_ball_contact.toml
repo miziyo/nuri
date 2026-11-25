@@ -1,0 +1,232 @@
+# 공의 비행과 탄성·감쇠 접촉을 모드로 나누어 계산한다.
+
+[case]
+name = "bouncing_ball_contact"
+solver = "system"
+
+[simulation]
+t_end = 4.5
+n_steps = 45
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "v"
+type = "integrator"
+x0 = 0
+
+[[block]]
+name = "x"
+type = "integrator"
+x0 = 10
+
+[[block]]
+name = "w"
+type = "integrator"
+x0 = 0
+
+[[block]]
+name = "speed"
+type = "abs"
+
+[[block]]
+name = "v_speed"
+type = "product"
+inputs = 2
+
+[[block]]
+name = "drag"
+type = "gain"
+k = -0.002
+
+[[block]]
+name = "gravity"
+type = "constant"
+value = -9.81
+
+[[block]]
+name = "flight_acceleration"
+type = "sum"
+signs = [1,1]
+
+[[block]]
+name = "spring"
+type = "gain"
+k = -1000000
+
+[[block]]
+name = "damper"
+type = "gain"
+k = -500
+
+[[block]]
+name = "force"
+type = "sum"
+signs = [1,1]
+
+[[block]]
+name = "contact_acceleration"
+type = "sum"
+signs = [1,1]
+
+[[block]]
+name = "acceleration"
+type = "switch"
+threshold = 0.5
+
+[[block]]
+name = "minus_v"
+type = "gain"
+k = -1
+
+[[block]]
+name = "relax"
+type = "gain"
+k = -2000
+
+[[block]]
+name = "w_rate"
+type = "switch"
+threshold = 0.5
+
+[[block]]
+name = "y"
+type = "sum"
+signs = [1,1]
+
+[[block]]
+name = "guard"
+type = "switch"
+threshold = 0.5
+
+[[block]]
+name = "mode"
+type = "toggle"
+direction = "falling"
+initial = 0
+
+[[block]]
+name = "apex"
+type = "hit_crossing"
+direction = "either"
+
+[[connection]]
+from = "acceleration:1"
+to = "v:1"
+
+[[connection]]
+from = "v:1"
+to = "x:1"
+
+[[connection]]
+from = "w_rate:1"
+to = "w:1"
+
+[[connection]]
+from = "v:1"
+to = "speed:1"
+
+[[connection]]
+from = "v:1"
+to = "v_speed:1"
+
+[[connection]]
+from = "speed:1"
+to = "v_speed:2"
+
+[[connection]]
+from = "v_speed:1"
+to = "drag:1"
+
+[[connection]]
+from = "drag:1"
+to = "flight_acceleration:1"
+
+[[connection]]
+from = "gravity:1"
+to = "flight_acceleration:2"
+
+[[connection]]
+from = "x:1"
+to = "spring:1"
+
+[[connection]]
+from = "v:1"
+to = "damper:1"
+
+[[connection]]
+from = "spring:1"
+to = "force:1"
+
+[[connection]]
+from = "damper:1"
+to = "force:2"
+
+[[connection]]
+from = "force:1"
+to = "contact_acceleration:1"
+
+[[connection]]
+from = "gravity:1"
+to = "contact_acceleration:2"
+
+[[connection]]
+from = "contact_acceleration:1"
+to = "acceleration:1"
+
+[[connection]]
+from = "mode:1"
+to = "acceleration:2"
+
+[[connection]]
+from = "flight_acceleration:1"
+to = "acceleration:3"
+
+[[connection]]
+from = "v:1"
+to = "minus_v:1"
+
+[[connection]]
+from = "w:1"
+to = "relax:1"
+
+[[connection]]
+from = "minus_v:1"
+to = "w_rate:1"
+
+[[connection]]
+from = "mode:1"
+to = "w_rate:2"
+
+[[connection]]
+from = "relax:1"
+to = "w_rate:3"
+
+[[connection]]
+from = "x:1"
+to = "y:1"
+
+[[connection]]
+from = "w:1"
+to = "y:2"
+
+[[connection]]
+from = "force:1"
+to = "guard:1"
+
+[[connection]]
+from = "mode:1"
+to = "guard:2"
+
+[[connection]]
+from = "y:1"
+to = "guard:3"
+
+[[connection]]
+from = "guard:1"
+to = "mode:1"
+
+[[connection]]
+from = "v:1"
+to = "apex:1"

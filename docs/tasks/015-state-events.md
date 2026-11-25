@@ -143,7 +143,7 @@ refresh_mode!(mode, block, x, u, t)                      # 기본: 아무것도 
 | 블록 | 입력 / 출력 / 상태 | 식 | 이벤트 |
 |---|---|---|---|
 | `Abs()` | 1 / 1 / 0 | `y = |u₁|` | 없음 (Simulink Abs의 영점 교차는 쓰지 않는다) |
-| `Switch(threshold)` | 3 / 1 / 0 | `y = upper ? u₁ : u₃`, 모드 `upper`는 걸음 안에서 고정 | `g = u₂ − threshold`, 양쪽, 종료. `refresh_mode!`: `upper = u₂ > threshold` (Simulink "u2 > Threshold") |
+| `Switch(threshold)` | 3 / 1 / 0 | `y = upper ? u₁ : u₃`, 모드 `upper`는 걸음 안에서 고정 | `g = u₂ − threshold`, 양쪽, 종료. `refresh_mode!`: `upper = u₂ > threshold` (Simulink "u2 > Threshold"). **검수 수정 (문제 기록 1.19):** `apply_event!`는 `upper ← !upper`, `refresh_mode!`는 `u₂ > threshold`이면 위, `u₂ < threshold`이면 아래, 같으면 그대로 둔다 |
 | `Toggle(; direction = -1, initial = 0.0)` | 1 / 1 / 0 | `y = value` (직접 전달 없음) | `g = u₁`, 지정 방향, 종료. `apply_event!`: `value ← 1 − value` |
 | `HitCrossing(; direction = 0)` | 1 / 1 / 0 | `y = u₁` | `g = u₁`, 지정 방향, **비종료** (기록만) |
 | `LimitedSecondOrderIntegrator(x0, v0; lower_limit = 0.0, rest_speed = 0.0)` | 2 / 2 / 2 | 상태 `(x, v)`, `ẋ = v`, `v̇ = u₁` (가속도). 정지 모드에서는 `ẋ = v̇ = 0`. 출력 `(x, v)` (직접 전달 없음) | 1: 비정지 모드에서 `g = x − lower_limit`, 아래로, 종료 → `x ← lower_limit`, `v ← u₂`(사건 전 값). `u₂ < rest_speed`이면 `v ← 0`, 정지 모드. 정지 모드에서 g = 1. 2: 정지 모드에서 `g = u₁`, 위로, 종료 → 정지 모드를 끝낸다. 비정지 모드에서 g = −1 |

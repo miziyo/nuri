@@ -1,0 +1,85 @@
+# 공기 저항을 받는 공의 순간 충돌과 정지를 계산한다.
+
+[case]
+name = "bouncing_ball"
+solver = "system"
+
+[simulation]
+t_end = 30.0
+n_steps = 30
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-8
+
+[[block]]
+name = "ball"
+type = "limited_second_order_integrator"
+x0 = 10
+v0 = 0
+lower_limit = 0
+rest_speed = 1e-10
+
+[[block]]
+name = "speed"
+type = "abs"
+
+[[block]]
+name = "v_speed"
+type = "product"
+inputs = 2
+
+[[block]]
+name = "drag"
+type = "gain"
+k = -0.002
+
+[[block]]
+name = "gravity"
+type = "constant"
+value = -9.81
+
+[[block]]
+name = "acceleration"
+type = "sum"
+signs = [1,1]
+
+[[block]]
+name = "restitution"
+type = "gain"
+k = -0.9
+
+[[connection]]
+from = "ball:2"
+to = "speed:1"
+
+[[connection]]
+from = "ball:2"
+to = "v_speed:1"
+
+[[connection]]
+from = "speed:1"
+to = "v_speed:2"
+
+[[connection]]
+from = "v_speed:1"
+to = "drag:1"
+
+[[connection]]
+from = "drag:1"
+to = "acceleration:1"
+
+[[connection]]
+from = "gravity:1"
+to = "acceleration:2"
+
+[[connection]]
+from = "acceleration:1"
+to = "ball:1"
+
+[[connection]]
+from = "ball:2"
+to = "restitution:1"
+
+[[connection]]
+from = "restitution:1"
+to = "ball:2"

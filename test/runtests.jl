@@ -81,6 +81,13 @@ end
     check_cli(cli, ["run", case_path], 0, "room:1 = ")
 end
 
+@testset "C21 상태 이벤트 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    examples = joinpath(ROOT, "examples", "system")
+    check_cli(cli, ["run", joinpath(examples, "bouncing_ball.toml")], 0, "events = 243")
+    check_cli(cli, ["run", joinpath(examples, "bouncing_ball_contact.toml")], 0, "events = ")
+end
+
 include("cleanup.jl")
 
 @testset "복사 차폐 명령행 실행" begin

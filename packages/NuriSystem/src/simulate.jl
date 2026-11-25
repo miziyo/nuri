@@ -2,7 +2,7 @@
 # 입출력은 각 함수에 명시한 SI 단위를 사용한다.
 
 """
-    SimulationResult(t, outputs, names)
+    SimulationResult(t, outputs, names, events=SimulationEvent[])
 
 시각별 모든 블록의 출력 궤적을 보관한다.
 
@@ -12,21 +12,59 @@
 - `t`: 시각 벡터 [s].
 - `outputs`: 블록별 SI 단위의 출력 행렬을 담은 사전.
 - `names`: 블록 이름의 등록 순서.
+- `events`: 사건 시각과 사건 전 출력 기록.
 """
 struct SimulationResult
     t::Vector{Float64}
     outputs::Dict{String, Matrix{Float64}}
     names::Vector{String}
+    events::Vector{SimulationEvent}
+end
+
+function SimulationResult(t, outputs, names)
+    return SimulationResult(t, outputs, names, SimulationEvent[])
 end
 
 # 기록값과 블록 순서가 같으면 독립 실행으로 만든 결과도 같은 궤적이다.
 function Base.:(==)(left::SimulationResult, right::SimulationResult)
-    return left.t == right.t && left.outputs == right.outputs && left.names == right.names
+    return left.t == right.t && left.outputs == right.outputs &&
+        left.names == right.names && left.events == right.events
 end
 
 # Julia는 a == b이면 hash(a) == hash(b)를 요구한다. 같은 필드로 해시를 만든다.
 function Base.hash(result::SimulationResult, seed::UInt)
-    return hash(result.names, hash(result.outputs, hash(result.t, seed)))
+    return hash(result.events, hash(result.names, hash(result.outputs, hash(result.t, seed))))
+end
+
+"""
+    event_times(result::SimulationResult, block; index=1)
+
+블록의 감시 함수 gᵢ = 0에 대응하는 사건 시각 tᵢ [s]를 시간순으로 반환한다.
+"""
+function event_times(result::SimulationResult, block; index=1)
+    if !haskey(result.outputs, block)
+        throw(ArgumentError("unknown block $block"))
+    end
+    return Float64[event.time_s for event in result.events if event.block == block && event.index == index]
+end
+
+"""
+    event_signal(result::SimulationResult, block, name; index=1, port=1)
+
+블록의 감시 함수 gᵢ = 0이 교차한 시각마다 `name:port`의 사건 전 출력
+y(tᵢ⁻)를 반환한다. 값은 해당 신호의 SI 단위를 쓴다.
+"""
+function event_signal(result::SimulationResult, block, name; index=1, port=1)
+    if !haskey(result.outputs, block)
+        throw(ArgumentError("unknown block $block"))
+    end
+    if !haskey(result.outputs, name)
+        throw(ArgumentError("unknown block $name"))
+    end
+    if !isa(port, Integer) || port < 1 || port > size(result.outputs[name], 1)
+        throw(ArgumentError("invalid output port $name:$port"))
+    end
+    return Float64[event.outputs[name][port] for event in result.events if event.block == block && event.index == index]
 end
 
 """
@@ -115,8 +153,15 @@ function (context::SystemRHS)(dx, state, t)
             continue
         end
         inputs!(context.input_sources, context.y, context.u, i)
-        derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
-            context.u[i], t, context.workspaces[i])
+        internal_state = context.internal_states[i]
+        if isnothing(internal_state)
+            # 모드가 없는 블록에서는 기존 작업 공간 디스패치를 인라인할 수 있다.
+            simulation_derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
+                context.u[i], t, nothing, context.workspaces[i])
+        else
+            simulation_derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
+                context.u[i], t, internal_state, context.workspaces[i])
+        end
     end
     return nothing
 end
@@ -187,6 +232,7 @@ end
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
 BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구하며, 우변과 출력 기록은
 호출마다 새로 만든 블록별 작업 공간을 재사용한다.
+이벤트 블록이 있으면 가변 간격 풀이기로 gᵢ(x,u,t) = 0을 찾고 재설정 뒤 적분을 이어 간다.
 연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
 연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
 잘못된 시간, 단계 수, 초기 상태 크기 또는 미연결 입력에는 `ArgumentError`를 던진다.
@@ -199,6 +245,10 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     end
     if !isa(n_steps, Integer) || n_steps < 1
         throw(ArgumentError("n_steps must be a positive integer"))
+    end
+    if any(block -> n_events(block) > 0, system.blocks)
+        result, _ = simulate_events(system, method; t_end, n_steps)
+        return result
     end
     rhs, x = prepare_simulation(system)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
