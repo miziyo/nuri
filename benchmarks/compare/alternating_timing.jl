@@ -1,0 +1,180 @@
+# docs/timing-method.md의 번갈아 측정과 합격 판정을 실행한다.
+# 사용: julia --project=. benchmarks/compare/alternating_timing.jl <name> [cycles] [output_dir]
+#   name        측정 이름. 아래 MEASUREMENTS의 키 (예: nonstiff)
+#   cycles      회차 수 (기본 10). 한 회차는 Nuri 측정 한 번과 MATLAB 측정 한 번이다.
+#   output_dir  회차별 CSV를 쓸 폴더 (기본: 임시 폴더)
+# MATLAB 실행 파일은 환경 변수 MATLAB_EXE, PATH의 matlab, R2026a 기본 설치 경로 순서로 찾는다.
+# 두 측정의 CSV 형식: problem,solver,rtol,atol,scd,nsteps,nfailed,nfevals,time_s
+# 이 스크립트는 판정 결과를 출력만 한다. 불합격이어도 오류를 던지지 않는다.
+
+using Printf
+
+const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
+const MATLAB_FOLDER = joinpath(ROOT, "benchmarks", "matlab")
+
+# 측정 이름 → (Nuri 측정 스크립트, MATLAB 함수 이름). 두 프로그램 모두 첫 인자로 받은 CSV 경로에 쓴다.
+const MEASUREMENTS = Dict(
+    "nonstiff" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "nonstiff_work_precision.jl"),
+                   matlab_function="ode45_nonstiff"),
+)
+
+function matlab_executable()
+    if haskey(ENV, "MATLAB_EXE")
+        return ENV["MATLAB_EXE"]
+    end
+    found = Sys.which("matlab")
+    if !isnothing(found)
+        return found
+    end
+    return "C:/Program Files/MATLAB/R2026a/bin/matlab.exe"
+end
+
+function run_nuri(measurement, csv_path)
+    julia = Base.julia_cmd()
+    run(`$julia --project=$ROOT --startup-file=no $(measurement.nuri_script) $csv_path`)
+    return nothing
+end
+
+function run_matlab(measurement, csv_path)
+    # MATLAB 문자열 안에서는 경로의 역슬래시를 슬래시로 바꿔 이스케이프 문제를 피한다.
+    folder = replace(MATLAB_FOLDER, '\\' => '/')
+    target = replace(csv_path, '\\' => '/')
+    statement = "cd('$folder'); $(measurement.matlab_function)('$target');"
+    run(`$(matlab_executable()) -batch $statement`)
+    return nothing
+end
+
+function read_rows(path)
+    lines = readlines(path)
+    header = split(lines[1], ',')
+    rows = Dict{String, String}[]
+    for line in lines[2:end]
+        if isempty(strip(line))
+            continue
+        end
+        row = Dict{String, String}()
+        for (key, value) in zip(header, split(line, ','))
+            row[String(key)] = String(value)
+        end
+        push!(rows, row)
+    end
+    return rows
+end
+
+function problem_points(rows, problem, column)
+    points = Tuple{Float64, Float64}[]
+    for row in rows
+        if row["problem"] == problem
+            push!(points, (parse(Float64, row["scd"]), parse(Float64, row[column])))
+        end
+    end
+    return sort!(points; by=first)
+end
+
+# 정확도 scd에서의 값을 log(값)의 선형 보간으로 구한다. 관측 범위 밖이면 NaN이다.
+function value_at_accuracy(points, scd)
+    if isempty(points) || scd < first(points)[1] || scd > last(points)[1]
+        return NaN
+    end
+    right = searchsortedfirst(first.(points), scd)
+    if points[right][1] == scd
+        return points[right][2]
+    end
+    left = right - 1
+    fraction = (scd - points[left][1]) / (points[right][1] - points[left][1])
+    log_left = log(points[left][2])
+    log_right = log(points[right][2])
+    return exp(log_left + fraction * (log_right - log_left))
+end
+
+# 회차 하나의 점별 시간 비 (Nuri ÷ MATLAB). 점은 (문제, MATLAB 허용 오차)다.
+function cycle_ratios(nuri_rows, matlab_rows, column)
+    ratios = Dict{Tuple{String, String}, Float64}()
+    for row in matlab_rows
+        problem = row["problem"]
+        nuri_points = problem_points(nuri_rows, problem, column)
+        nuri_value = value_at_accuracy(nuri_points, parse(Float64, row["scd"]))
+        if isnan(nuri_value)
+            continue
+        end
+        ratios[(problem, row["rtol"])] = nuri_value / parse(Float64, row[column])
+    end
+    return ratios
+end
+
+function median_value(values)
+    sorted = sort(values)
+    count = length(sorted)
+    middle = (count + 1) ÷ 2
+    if iseven(count)
+        return (sorted[middle] + sorted[middle + 1]) / 2
+    end
+    return sorted[middle]
+end
+
+function judge(cycle_files)
+    time_ratios = Dict{Tuple{String, String}, Vector{Float64}}()
+    for (nuri_csv, matlab_csv) in cycle_files
+        nuri_rows = read_rows(nuri_csv)
+        matlab_rows = read_rows(matlab_csv)
+        for (point, ratio) in cycle_ratios(nuri_rows, matlab_rows, "time_s")
+            push!(get!(time_ratios, point, Float64[]), ratio)
+        end
+    end
+    # 호출 횟수는 잡음이 없으므로 첫 회차만 쓴다.
+    first_nuri, first_matlab = first(cycle_files)
+    call_ratios = cycle_ratios(read_rows(first_nuri), read_rows(first_matlab), "nfevals")
+
+    problems = sort(unique(first.(collect(keys(time_ratios)))))
+    println("같은 정확도의 시간 비 (Nuri ÷ MATLAB), 점마다 $(length(cycle_files))회차의 중앙값")
+    @printf("%-12s %6s %10s %10s %12s %12s\n", "problem", "points", "median", "maximum", "cycles>1", "calls ratio")
+    all_pass = true
+    for problem in problems
+        points = [point for point in keys(time_ratios) if point[1] == problem]
+        medians = [median_value(time_ratios[point]) for point in points]
+        over_one = sum(count(>(1.0), time_ratios[point]) for point in points)
+        cycle_total = sum(length(time_ratios[point]) for point in points)
+        calls = [call_ratios[point] for point in points if haskey(call_ratios, point)]
+        calls_text = isempty(calls) ? "-" : @sprintf("%.3f", median_value(calls))
+        @printf("%-12s %6d %10.4f %10.4f %7d/%-4d %12s\n", problem, length(points),
+            median_value(medians), maximum(medians), over_one, cycle_total, calls_text)
+        if maximum(medians) > 1.0
+            all_pass = false
+        end
+    end
+    verdict = all_pass ? "합격" : "불합격"
+    println("판정 (모든 점의 중앙값 ≤ 1.0): ", verdict)
+    return all_pass
+end
+
+function main(arguments)
+    name = arguments[1]
+    if !haskey(MEASUREMENTS, name)
+        throw(ArgumentError("unknown measurement $name; available: $(join(sort(collect(keys(MEASUREMENTS))), ", "))"))
+    end
+    measurement = MEASUREMENTS[name]
+    cycles = 10
+    if length(arguments) >= 2
+        cycles = parse(Int, arguments[2])
+    end
+    output_dir = mktempdir()
+    if length(arguments) >= 3
+        output_dir = arguments[3]
+        mkpath(output_dir)
+    end
+    cycle_files = Tuple{String, String}[]
+    for cycle in 1:cycles
+        nuri_csv = joinpath(output_dir, "$(name)_nuri_cycle$(cycle).csv")
+        matlab_csv = joinpath(output_dir, "$(name)_matlab_cycle$(cycle).csv")
+        println("회차 $cycle / $cycles: Nuri")
+        run_nuri(measurement, nuri_csv)
+        println("회차 $cycle / $cycles: MATLAB")
+        run_matlab(measurement, matlab_csv)
+        push!(cycle_files, (nuri_csv, matlab_csv))
+    end
+    println("회차별 CSV 폴더: ", output_dir)
+    judge(cycle_files)
+    return nothing
+end
+
+main(ARGS)

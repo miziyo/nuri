@@ -2,6 +2,7 @@
 module NuriODE
 
 export ODEMethod, ODEProblem, BDF, NDF, ODESolution, ODEStatistics, solve_ode
+export DormandPrince, DormandPrinceIntegrator, advance_dopri5_to!, dense_output!
 
 include("ode_problem.jl")
 include("bdf_coefficients.jl")
@@ -12,5 +13,9 @@ include("bdf_newton.jl")
 include("bdf_step_control.jl")
 include("bdf.jl")
 include("bdf_fixed_step.jl")
+include("dormand_prince_tableau.jl")
+include("dormand_prince_start.jl")
+include("dormand_prince.jl")
+include("dormand_prince_dense.jl")
 
 end
