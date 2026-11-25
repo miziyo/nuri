@@ -8,7 +8,7 @@
 # 3. 방향에 맞는 부호 변화가 있으면 걸음 안의 보간식에서 Illinois 법으로 근을 찾는다
 #    (구간 폭 ≤ 4 eps(t)). 사건 시각은 구간의 오른쪽 끝이다.
 # 4. 가장 이른 종료 사건 t*와 4 eps(t*) 안의 종료 사건을 함께 처리한다 (번호 순).
-#    t*보다 앞선 비종료 사건은 시각 순서로 관찰만 한다.
+#    t* + 4 eps(t*)까지의 비종료 사건은 시각 순서로 관찰만 한다 (종료 사건 처리 전).
 # 5. 종료 사건이면 보간 상태 x(t*)에 affect!를 적용하고 적분기를 새로 만든다 (시작 간격도 다시 계산).
 #
 # 보간: DOPRI5는 014 밀집 출력. BDF·NDF는 걸음 직후, 간격·차수를 바꾸기 전의 기록 q+1개를 지나는
@@ -222,7 +222,8 @@ function run_events(rhs!, x0, t0, stops, method; guards!, directions, terminal, 
                 end
             end
             # 종료 사건 앞의 비종료 사건을 시각 순서로 관찰한다.
-            observed = [i for i in 1:n_guards if !terminal[i] && event_times[i] < first_terminal]
+            observe_limit = first_terminal == Inf ? Inf : first_terminal + 4 * eps(first_terminal)
+            observed = [i for i in 1:n_guards if !terminal[i] && event_times[i] < Inf && event_times[i] <= observe_limit]
             sort!(observed; by=i -> event_times[i])
             for i in observed
                 observe!(interpolate!(buffer, integrator, event_times[i]), event_times[i], i)

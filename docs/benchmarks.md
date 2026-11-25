@@ -32,7 +32,7 @@
 | DETEST D1~D5 (케플러 궤도, 이심률 0.1~0.9, t ∈ [0, 20]) | 해석해 (케플러 방정식) | Hull, Enright, Fellen, Sedgwick, SIAM J. Numer. Anal. 9(4), 1972, 603–637, 부록 I 문제군 D | 확인함 (2026-11-25, 사용자가 원문 PDF 제공) |
 | Arenstorf 궤도 (제한 삼체 문제의 주기 해) | 해석해 (주기 T 뒤 초기값으로 돌아옴) | Hairer, Nørsett, Wanner, Solving ODEs I, 2nd ed., 1993 (원문 직접 확인 못 함; MATLAB `ode45` 10⁻¹⁰에서 궤도가 약 5e-9 이내로 닫힘) | 해석해 |
 | 위 7개 문제의 MATLAB `ode45` 결과 (허용 오차 1e-4~1e-10) | 코드 간 비교 (같은 방법) | MATLAB R2026a, `benchmarks/matlab/ode45_nonstiff.m` → `benchmarks/data/ode45_nonstiff.csv`. 판정은 `benchmarks/compare/alternating_timing.jl` | 실행함 (2026-11-25, AMD Ryzen 5 7600) |
-| ARGESIM C21 상태 이벤트 (튀는 공, 다이오드 RLC, 진자) | 표준 (정의) + 해석해 + 코드 간 비교 | Körner, Breitenecker, SNE 26(2), 2016, DOI 10.11128/sne.26.bn21.10339. Simulink 해답: Heitmann, Junglas, Petrucha, SNE 31(1), 2021, DOI 10.11128/sne.31.bn21.10556. Modelica 해답: Disselkamp, Junglas, Niehüser, Schönfelder, SNE 28(2), 2018, DOI 10.11128/sne.28.bn21.10411 | 세 편 모두 원문 확인함 (2026-11-25) |
+| ARGESIM C21 상태 이벤트 (튀는 공, 다이오드 RLC, 진자) | 표준 (정의) + 해석해 + 코드 간 비교 | Körner, Breitenecker, SNE 26(2), 2016, DOI 10.11128/sne.26.bn21.10339. Simulink 해답: Heitmann, Junglas, Petrucha, SNE 31(1), 2021, DOI 10.11128/sne.31.bn21.10556. Modelica 해답: Disselkamp, Junglas, Niehüser, Schönfelder, SNE 28(2), 2018, DOI 10.11128/sne.28.bn21.10411 | 세 편 모두 원문 확인함 (2026-11-25). 015(튀는 공): 자체 고정밀 기준해 `benchmarks/data/c21_*.csv` (검사 5개 통과), 출판 v0 = 4.39563은 재현되지 않음 (기준해 4.40523) |
 | Water tube system, Transistor amplifier | DAE | 같은 출처 | 목록 확인함, 값은 명세 때 확인 |
 | 열회로망 (RC 회로) | 해석해 | 교과서 | 해석해 |
 | 막대 + 집중 열용량 연동 해석 | 일체형 기준해 (행렬 지수) | 작업 007 | 해석해 |
