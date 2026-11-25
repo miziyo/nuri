@@ -48,10 +48,13 @@
 | 열 격자 100 절점 | 686 ns | 0 B | 326 µs (1.04) | 0.77 s |
 | 열 격자 10,000 절점 | 67~70 µs | 0 B | 163~175 ms (≈1.0) | 0.95 s |
 
-- 7개 모델 모두 출력과 사건 시각이 main과 비트 단위로 같았다.
+- 7개 모델 모두 출력과 사건 시각이 main과 비트 단위로 같았다. 이 시험 코드로 `benchmarks/run.jl`(432개 통과, 수치 줄 모두 같음), 예제 13개의 CLI 출력(모두 같음), NuriSystem 테스트(통과)도 확인했다.
+- 블록이 하나인 모델은 조금 느리다 (문제 기록 1.4, 1.8): TwoMasses 약 +2.5 µs (+17%), 열 격자 100 절점 약 +2~4% (+7~12 µs, 풀이마다 할당 +3.6 KB). 묶음 만들기와 우변 호출마다의 고정 비용이다.
 - 아래 단위 테스트 1~6의 수치는 이 시험 코드로 확인했다 (`prototypes/016-block-speed/spec_checks.jl`). 연동 해석 예제 `rod_tank`(NuriHeat 필요)에서도 커널이 같은 객체를 보았다.
 - `events_system_work_precision.jl` 한 회차 (Simulink 저장값과 비교): 연속 접촉 DOPRI5 ↔ `ode45` 중앙값 0.088 (015 검수 1.32), 나머지 쌍 0.04~0.06.
 - 패키지 미리 컴파일 시간: 약 1.6 s → 4.9 s (코드를 바꾼 뒤 한 번). 패키지 읽기 시간은 같다 (약 0.47 s).
+
+`in_package_experiment.patch`는 측정용 시험 코드다. 구조는 이 명세를 따른다: 래퍼 타입과 `getproperty` 넘겨주기(`GroupedRHS`), 버린 시험 `ErasedRHS`(문제 기록 1.7 참고)는 옮기지 않는다. 묶음과 평가 순서는 `SystemRHS`의 필드로 둔다.
 
 시제품에서 알게 된 함정 (구현에서 반드시 지킨다):
 1. **함수 인자의 특수화 (문제 기록 1.2):** 연산 함수(`kernel_output!` 등)를 인자로 받아 **부르지 않고 넘기기만 하는** 함수는 Julia가 그 함수에 맞춰 특수화하지 않는다. 그러면 안쪽이 다시 동적 호출이 된다. 그런 함수는 `operation::F ... where {F}`로 쓴다.
@@ -88,7 +91,7 @@ end
   3. 묶음마다 `Vector{구체 커널 타입}`을 만들고, 묶음들을 튜플로 모은다.
   4. 평가 순서 세 개를 `Vector{Tuple{Int, Int}}` (묶음 번호, 묶음 안 위치)로 만든다: `all_steps`는 `groups` 순서, `rhs_steps`는 `rhs_groups` 순서, `derivative_steps`는 상태가 있는 블록의 번호 순서. 빈 목록도 이 타입이어야 한다.
 - **묶음 고르기** `run_in_group!(operation, kernel_groups::Tuple, group_number, position, context, state, t, dx)`: 튜플의 첫 묶음이면 실행하고, 아니면 `Base.tail`로 재귀한다. `@inline`을 붙인다. 빈 튜플이면 `ArgumentError("kernel group number out of range")`.
-- **순서대로 실행** `run_steps!(operation::F, context, steps, state, t, dx) where {F}`: `steps`를 반복하며 `run_in_group!`을 부른다. 주석에 함정 1을 적는다.
+- **순서대로 실행** `run_steps!(operation::F, context, steps, state, t, dx) where {F}`: `steps`를 반복하며 `run_in_group!`을 부른다. 주석에 함정 1을 적는다. `@noinline`을 붙인다 (시제품의 측정 조건과 같게 한다).
 - 커널은 `internal_state`와 `workspace`를 **복사하지 않는다.** 이벤트의 `refresh_mode!`, `apply_event!`, 연동 해석의 `advance_internal_state!`는 `rhs.internal_states[i]` 객체를 제자리에서 바꾼다. 커널이 같은 객체를 보아야 한다.
 
 ### 2. `SystemRHS` (`simulate.jl`)
@@ -147,7 +150,7 @@ julia --project=. benchmarks/compare/block_speed.jl judge 결과.csv benchmarks/
 2. **평가 순서:** 같은 예제에서 `all_steps`가 가리키는 커널의 `index` 순서가 `rhs.groups`의 블록 번호 순서와 같다. `rhs_steps`도 `rhs.rhs_groups`와 같다. `derivative_steps`는 상태가 있는 블록의 번호를 오름차순으로 가리킨다.
 3. **대수 루프:** `examples/system/algebraic_loop.toml`의 `all_steps`에 `LoopKernel` 묶음이 있고, 그 묶음의 길이가 루프 수와 같다.
 4. **같은 객체:** 연속 접촉 예제와, 연동 해석 블록이 있는 시스템(`packages/NuriSystem/test/cosimulation.jl`의 `TestCoSimulationAccumulator`를 쓰는 시스템)에서 모든 블록 커널이 `kernel.internal_state === rhs.internal_states[kernel.index]`, `kernel.workspace === rhs.workspaces[kernel.index]`.
-5. **할당 0:** 아래 시스템에서 두 번째 우변 호출과 두 번째 `evaluate_all_outputs!` 호출의 할당이 0 B: 목표 4의 작은 시스템, 두 C21 예제, `thermostat.toml`, 건물 10방 (`speed_test_building(10)`).
+5. **할당 0:** 아래 시스템에서 두 번째 우변 호출과 두 번째 `evaluate_all_outputs!` 호출의 할당이 0 B: "구현할 것 4"의 미리 컴파일 작업과 같은 작은 시스템, 두 C21 예제, `thermostat.toml`, 건물 10방 (`speed_test_building(10)`).
 6. **`Sum`:** 부호와 입력 길이 n = 1, 2, …, 15에서 정해진 값(예: `u[i] = (-1)^i * 10.0^(i - 8) + 0.1 * i`, 부호는 i가 3의 배수이면 −1)으로 새 출력이 `sum(signs .* u)`와 `===`로 같다. n = 20에서는 왼쪽부터 더한 값(테스트 안의 반복문)과 `===`로 같다.
 7. **잘못된 묶음 번호:** `run_in_group!`에 묶음 수보다 큰 번호를 주면 `ArgumentError("kernel group number out of range")`.
 
