@@ -28,18 +28,26 @@ function system_jacobian_pattern(system, groups, ranges, input_sources)
         if isempty(ranges[i])
             continue
         end
+        # 함수 장벽: 의존 목록의 형이 정해진 내부 함수에서 행을 추가한다.
         state_rows, input_rows = derivative_dependencies(system.blocks[i])
-        for (local_row, row) in enumerate(ranges[i])
-            empty!(row_columns)
-            append_dependency_columns!(row_columns, seen, row, ranges[i],
-                state_rows[local_row], input_rows[local_row], input_sources[i], output_columns)
-            for column in row_columns
-                push!(rows, row)
-                push!(columns, column)
-            end
-        end
+        append_derivative_entries!(rows, columns, row_columns, seen, ranges[i],
+            state_rows, input_rows, input_sources[i], output_columns)
     end
     return sparse(rows, columns, ones(length(rows)), N, N)
+end
+
+function append_derivative_entries!(rows, columns, row_columns, seen, state_range,
+                                    state_rows, input_rows, input_sources, output_columns)
+    for (local_row, row) in enumerate(state_range)
+        empty!(row_columns)
+        append_dependency_columns!(row_columns, seen, row, state_range,
+            state_rows[local_row], input_rows[local_row], input_sources, output_columns)
+        for column in row_columns
+            push!(rows, row)
+            push!(columns, column)
+        end
+    end
+    return nothing
 end
 
 function append_column!(columns, seen, mark, column)
@@ -66,7 +74,15 @@ function append_dependency_columns!(columns, seen, mark, state_range,
 end
 
 function propagate_output_columns!(output_columns, seen, mark, system, i::Int, ranges, input_sources)
+    # system.blocks의 원소형은 추상형 Block이라 컴파일러가 의존 목록의 형을 모른다.
+    # 함수 장벽: 목록을 받은 뒤의 반복문은 형이 정해진 내부 함수에서 실행한다.
     state_rows, input_rows = output_dependencies(system.blocks[i])
+    return block_output_columns!(output_columns, seen, mark, i, state_rows, input_rows,
+        ranges, input_sources)::Int
+end
+
+function block_output_columns!(output_columns, seen, mark, i, state_rows, input_rows,
+                               ranges, input_sources)
     ports = Vector{Vector{Int}}(undef, length(state_rows))
     for port in eachindex(ports)
         state_columns = state_rows[port]

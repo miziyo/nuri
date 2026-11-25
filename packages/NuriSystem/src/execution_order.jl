@@ -19,8 +19,12 @@ function visit_block!(system, i, traversal)
 
     # 현재 입력을 읽는 블록만 연결된 원천 출력에 의존한다.
     block = system.blocks[i]
-    if has_direct_feedthrough(block)
-        for port in 1:n_inputs(block)
+    # system.blocks의 원소형은 추상형 Block이라 컴파일러가 반환형을 모른다.
+    # 지역 변수의 형을 정해 아래 반복문을 정적으로 컴파일한다.
+    is_direct::Bool = has_direct_feedthrough(block)
+    input_count::Int = n_inputs(block)
+    if is_direct
+        for port in 1:input_count
             source_index = system.connections[(i, port)][1]
             if traversal.visit_indices[source_index] == 0
                 # 아직 방문하지 않은 원천의 탐색이 끝나면 그 하위 경로의 최솟값을 전파한다.
@@ -62,7 +66,9 @@ end
 """
 function evaluation_groups(system)
     for (i, block) in enumerate(system.blocks)
-        for port in 1:n_inputs(block)
+        # 블록 함수의 반환형을 지역 변수에 정해 반복문을 정적으로 컴파일한다.
+        input_count::Int = n_inputs(block)
+        for port in 1:input_count
             if !haskey(system.connections, (i, port))
                 throw(ArgumentError("unconnected input $(system.names[i]):$port"))
             end
@@ -86,8 +92,11 @@ function is_algebraic_loop(system, group)
     end
     i = only(group)
     block = system.blocks[i]
-    if has_direct_feedthrough(block)
-        for port in 1:n_inputs(block)
+    # 블록 함수의 반환형을 지역 변수에 정해 반복문을 정적으로 컴파일한다.
+    is_direct::Bool = has_direct_feedthrough(block)
+    input_count::Int = n_inputs(block)
+    if is_direct
+        for port in 1:input_count
             if system.connections[(i, port)][1] == i
                 return true
             end

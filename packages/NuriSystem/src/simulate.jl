@@ -138,7 +138,9 @@ function prepare_simulation(system)
     has_consumer = falses(length(system.blocks))
     for (i, block) in enumerate(system.blocks)
         sources = Tuple{Int, Int}[]
-        for port in 1:n_inputs(block)
+        # 블록 함수의 반환형을 지역 변수에 정해 반복문을 정적으로 컴파일한다.
+        input_count::Int = n_inputs(block)
+        for port in 1:input_count
             source = system.connections[(i, port)]
             push!(sources, source)
             has_consumer[first(source)] = true
