@@ -1,0 +1,86 @@
+# 걸음 보간으로 감시 함수의 방향 교차를 찾는다.
+
+function evaluate_guards!(integrator, values, x, t)
+    integrator.problem.events.guards!(values, x, t)
+    integrator.guard_evaluations += 1
+    return nothing
+end
+
+function probe_guards!(integrator, values, t)
+    interpolate_event!(integrator.buffer, integrator.solver, t)
+    evaluate_guards!(integrator, values, integrator.buffer, t)
+    return nothing
+end
+
+function set_event_left!(integrator, left_s, right_s)
+    if !integrator.first_step
+        fill!(integrator.left_times, left_s)
+        return nothing
+    end
+
+    # 재시작에서 g = 0을 그대로 쓰면 첫 걸음 안의 짧은 왕복을 놓친다.
+    # 반올림보다 큰 δ로 출발 방향을 읽되 걸음 길이 h를 넘지 않는다.
+    step_s = right_s - left_s
+    delta_s = min(max(100 * eps(right_s), 1e-9 * step_s), step_s)
+    probe_s = min(left_s + delta_s, right_s)
+    probe_guards!(integrator, integrator.g_left, probe_s)
+    for i in eachindex(integrator.g_left)
+        guard_delta_s = delta_s
+        guard_time_s = probe_s
+        guard_value = integrator.g_left[i]
+        # 아직 0인 감시 함수의 왼쪽 표본만 더 오른쪽으로 옮긴다.
+        while guard_value == 0 && 10 * guard_delta_s < step_s
+            guard_delta_s *= 10
+            guard_time_s = left_s + guard_delta_s
+            probe_guards!(integrator, integrator.g_probe, guard_time_s)
+            guard_value = integrator.g_probe[i]
+        end
+        integrator.g_left[i] = guard_value
+        integrator.left_times[i] = guard_time_s
+    end
+    return nothing
+end
+
+function crosses_event(left_value, right_value, direction)
+    falling = direction <= 0 && left_value > 0 && right_value <= 0
+    rising = direction >= 0 && left_value < 0 && right_value >= 0
+    return falling || rising
+end
+
+function locate_event!(integrator, index, left_s, right_s)
+    probe_guards!(integrator, integrator.g_probe, left_s)
+    left_value = integrator.g_probe[index]
+    probe_guards!(integrator, integrator.g_probe, right_s)
+    right_value = integrator.g_probe[index]
+    updated_side = 0
+    for iteration in 1:200
+        if right_s - left_s <= 4 * eps(right_s)
+            break
+        end
+        # 할선으로 근을 추정한다. 구간을 줄이지 못하면 이분점을 쓴다.
+        t = right_s - right_value * (right_s - left_s) / (right_value - left_value)
+        if !isfinite(t) || t <= left_s || t >= right_s
+            t = (left_s + right_s) / 2
+        end
+        probe_guards!(integrator, integrator.g_probe, t)
+        value = integrator.g_probe[index]
+        # Illinois 법은 같은 끝점이 연속으로 남으면 그 함수값만 절반으로 줄인다.
+        if (value > 0) == (left_value > 0)
+            left_s = t
+            left_value = value
+            if updated_side == 1
+                right_value /= 2
+            end
+            updated_side = 1
+        else
+            right_s = t
+            right_value = value
+            if updated_side == -1
+                left_value /= 2
+            end
+            updated_side = -1
+        end
+    end
+    # 오른쪽 끝을 택하면 교차를 지난 쪽의 상태에서 모드를 갱신할 수 있다.
+    return right_s
+end

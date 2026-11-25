@@ -102,6 +102,9 @@ function system_summary(result)
             push!(lines, "$name:$port = $(result.outputs[name][port, end])")
         end
     end
+    if !isempty(result.events)
+        push!(lines, "events = $(length(result.events))")
+    end
     return join(lines, "\n")
 end
 
@@ -136,6 +139,11 @@ function __init__()
     register_block_type!("sum", sum_from_params)
     register_block_type!("product", product_from_params)
     register_block_type!("integrator", integrator_from_params)
+    register_block_type!("abs", abs_from_params)
+    register_block_type!("switch", switch_from_params)
+    register_block_type!("toggle", toggle_from_params)
+    register_block_type!("hit_crossing", hit_crossing_from_params)
+    register_block_type!("limited_second_order_integrator", limited_second_order_from_params)
     register_block_type!("thermal_network", thermal_network_from_params)
     NuriCore.register_solver!("system", run_system_case; summary=system_summary)
 end

@@ -21,6 +21,11 @@ mutable struct BDFIntegrator{Problem, Method, Work}
     jacobian_fresh::Bool
     factored_step_s::Float64
     factored_order::Int
+    last_history::Matrix{Float64}
+    last_order::Int
+    last_step_s::Float64
+    previous_time_s::Float64
+    last_time_s::Float64
 end
 
 function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_s=last(problem.t_span))
@@ -48,7 +53,8 @@ function initialize_bdf(problem, method, first_stop_s, work)
     return BDFIntegrator(problem, method, coefficients,
         [predictor_coefficients(q) for q in 1:k], kappa_gamma, error_scales, history,
         similar(history), zeros(N),
-        work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0)
+        work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0,
+        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t)
 end
 
 function change_step!(integrator, step_s, ratio, q)
@@ -162,6 +168,7 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         integrator.time_s = next_time_s
         integrator.history_count = min(integrator.history_count + 1, size(integrator.history, 2))
         push_history!(integrator.history, integrator.history_count, work.x)
+        save_bdf_interpolation!(integrator, q, step_s, t, next_time_s)
         integrator.jacobian_fresh = false
         integrator.steps_at_size += 1
         integrator.steps += 1
@@ -194,10 +201,13 @@ function solve_bdf!(integrator::BDFIntegrator, stop_s)
         push!(times, integrator.time_s)
         append!(states, integrator.work.x)
     end
+    return ODESolution(times, reshape(states, length(problem.x0), length(times)), bdf_statistics(integrator))
+end
+
+function bdf_statistics(integrator)
     work = integrator.work
-    statistics = ODEStatistics(integrator.steps, integrator.failed_steps, work.rhs_evaluations,
+    return ODEStatistics(integrator.steps, integrator.failed_steps, work.rhs_evaluations,
         work.jacobian_evaluations, work.lu_factorizations, work.linear_solves)
-    return ODESolution(times, reshape(states, length(problem.x0), length(times)), statistics)
 end
 
 # 매크로 시각마다 호출하되 적분기와 과거 값은 호출 사이에 유지한다.

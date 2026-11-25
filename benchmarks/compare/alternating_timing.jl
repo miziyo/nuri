@@ -1,6 +1,6 @@
 # docs/timing-method.md의 번갈아 측정과 합격 판정을 실행한다.
 # 사용: julia --project=. benchmarks/compare/alternating_timing.jl <name> [cycles] [output_dir]
-#   name        측정 이름. 아래 MEASUREMENTS의 키 (예: nonstiff)
+#   name        측정 이름. 아래 MEASUREMENTS의 키 (nonstiff, events, events_system)
 #   cycles      회차 수 (기본 10). 한 회차는 Nuri 측정 한 번과 MATLAB 측정 한 번이다.
 #   output_dir  회차별 CSV를 쓸 폴더 (기본: 임시 폴더)
 # MATLAB 실행 파일은 환경 변수 MATLAB_EXE, PATH의 matlab, R2026a 기본 설치 경로 순서로 찾는다.
@@ -12,11 +12,29 @@ using Printf
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const MATLAB_FOLDER = joinpath(ROOT, "benchmarks", "matlab")
 
-# 측정 이름 → (Nuri 측정 스크립트, MATLAB 함수 이름). 두 프로그램 모두 첫 인자로 받은 CSV 경로에 쓴다.
+# 측정 이름 → (Nuri 측정 스크립트, MATLAB 함수 이름, 비교 쌍, 보고만 할 쌍).
+# 두 프로그램 모두 첫 인자로 받은 CSV 경로에 쓴다.
+# pairs: (Nuri solver, MATLAB solver). 같은 방법끼리만 비교한다 (docs/timing-method.md).
+# report_only: (problem, Nuri solver, MATLAB solver). 시간 비를 출력하지만 판정에는 넣지 않는다.
 const MEASUREMENTS = Dict(
     "nonstiff" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "nonstiff_work_precision.jl"),
-                   matlab_function="ode45_nonstiff"),
+                   matlab_function="ode45_nonstiff",
+                   pairs=[("dopri5", "ode45")],
+                   report_only=Tuple{String, String, String}[]),
+    # 작업 015: NuriODE 층 ↔ MATLAB 풀이기 + Events.
+    "events" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "events_work_precision.jl"),
+                 matlab_function="c21_events",
+                 pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
+                 report_only=Tuple{String, String, String}[]),
+    # 작업 015: NuriSystem 층 ↔ Simulink. 연속 접촉의 DOPRI5 ↔ ode45 쌍은 작업 016(블록 계산 속도)에서 판정한다.
+    "events_system" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "events_system_work_precision.jl"),
+                        matlab_function="c21_simulink",
+                        pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
+                        report_only=[("contact", "dopri5", "ode45")]),
 )
+
+# 쌍마다 같은 정확도로 맞춘 점이 이만큼 있어야 판정한다. 적으면 불합격이다 (docs/timing-method.md).
+const MINIMUM_MATCHED_POINTS = 5
 
 function matlab_executable()
     if haskey(ENV, "MATLAB_EXE")
@@ -61,11 +79,15 @@ function read_rows(path)
     return rows
 end
 
-function problem_points(rows, problem, column)
+# 한 문제, 한 풀이기의 (scd, 값) 점. scd가 유한하지 않은 행(정확도 지표를 만들지 못한 실행)은 뺀다.
+function problem_points(rows, problem, solver, column)
     points = Tuple{Float64, Float64}[]
     for row in rows
-        if row["problem"] == problem
-            push!(points, (parse(Float64, row["scd"]), parse(Float64, row[column])))
+        if row["problem"] == problem && row["solver"] == solver
+            scd = parse(Float64, row["scd"])
+            if isfinite(scd)
+                push!(points, (scd, parse(Float64, row[column])))
+            end
         end
     end
     return sort!(points; by=first)
@@ -87,17 +109,26 @@ function value_at_accuracy(points, scd)
     return exp(log_left + fraction * (log_right - log_left))
 end
 
-# 회차 하나의 점별 시간 비 (Nuri ÷ MATLAB). 점은 (문제, MATLAB 허용 오차)다.
-function cycle_ratios(nuri_rows, matlab_rows, column)
-    ratios = Dict{Tuple{String, String}, Float64}()
-    for row in matlab_rows
-        problem = row["problem"]
-        nuri_points = problem_points(nuri_rows, problem, column)
-        nuri_value = value_at_accuracy(nuri_points, parse(Float64, row["scd"]))
-        if isnan(nuri_value)
-            continue
+# 회차 하나의 점별 비 (Nuri ÷ MATLAB). 점은 (문제, Nuri solver, MATLAB solver, MATLAB 허용 오차)다.
+function cycle_ratios(nuri_rows, matlab_rows, column, pairs)
+    ratios = Dict{NTuple{4, String}, Float64}()
+    for (nuri_solver, matlab_solver) in pairs
+        for row in matlab_rows
+            if row["solver"] != matlab_solver
+                continue
+            end
+            scd = parse(Float64, row["scd"])
+            if !isfinite(scd)
+                continue
+            end
+            problem = row["problem"]
+            nuri_points = problem_points(nuri_rows, problem, nuri_solver, column)
+            nuri_value = value_at_accuracy(nuri_points, scd)
+            if isnan(nuri_value)
+                continue
+            end
+            ratios[(problem, nuri_solver, matlab_solver, row["rtol"])] = nuri_value / parse(Float64, row[column])
         end
-        ratios[(problem, row["rtol"])] = nuri_value / parse(Float64, row[column])
     end
     return ratios
 end
@@ -112,38 +143,56 @@ function median_value(values)
     return sorted[middle]
 end
 
-function judge(cycle_files)
-    time_ratios = Dict{Tuple{String, String}, Vector{Float64}}()
+function judge(cycle_files, measurement)
+    time_ratios = Dict{NTuple{4, String}, Vector{Float64}}()
     for (nuri_csv, matlab_csv) in cycle_files
         nuri_rows = read_rows(nuri_csv)
         matlab_rows = read_rows(matlab_csv)
-        for (point, ratio) in cycle_ratios(nuri_rows, matlab_rows, "time_s")
+        for (point, ratio) in cycle_ratios(nuri_rows, matlab_rows, "time_s", measurement.pairs)
             push!(get!(time_ratios, point, Float64[]), ratio)
         end
     end
-    # 호출 횟수는 잡음이 없으므로 첫 회차만 쓴다.
+    # 호출 횟수는 잡음이 없으므로 첫 회차만 쓴다. 0(기록하지 않음)이면 표시하지 않는다.
     first_nuri, first_matlab = first(cycle_files)
-    call_ratios = cycle_ratios(read_rows(first_nuri), read_rows(first_matlab), "nfevals")
+    call_ratios = cycle_ratios(read_rows(first_nuri), read_rows(first_matlab), "nfevals", measurement.pairs)
 
-    problems = sort(unique(first.(collect(keys(time_ratios)))))
+    problems = sort(unique([row["problem"] for row in read_rows(first_matlab)]))
     println("같은 정확도의 시간 비 (Nuri ÷ MATLAB), 점마다 $(length(cycle_files))회차의 중앙값")
-    @printf("%-12s %6s %10s %10s %12s %12s\n", "problem", "points", "median", "maximum", "cycles>1", "calls ratio")
+    @printf("%-12s %-16s %6s %10s %10s %12s %12s
+", "problem", "pair", "points", "median", "maximum",
+        "cycles>1", "calls ratio")
     all_pass = true
     for problem in problems
-        points = [point for point in keys(time_ratios) if point[1] == problem]
-        medians = [median_value(time_ratios[point]) for point in points]
-        over_one = sum(count(>(1.0), time_ratios[point]) for point in points)
-        cycle_total = sum(length(time_ratios[point]) for point in points)
-        calls = [call_ratios[point] for point in points if haskey(call_ratios, point)]
-        calls_text = isempty(calls) ? "-" : @sprintf("%.3f", median_value(calls))
-        @printf("%-12s %6d %10.4f %10.4f %7d/%-4d %12s\n", problem, length(points),
-            median_value(medians), maximum(medians), over_one, cycle_total, calls_text)
-        if maximum(medians) > 1.0
-            all_pass = false
+        for (nuri_solver, matlab_solver) in measurement.pairs
+            pair = "$nuri_solver/$matlab_solver"
+            points = [point for point in keys(time_ratios)
+                if point[1] == problem && point[2] == nuri_solver && point[3] == matlab_solver]
+            report_only = (problem, nuri_solver, matlab_solver) in measurement.report_only
+            note = report_only ? " (보고만)" : ""
+            if length(points) < MINIMUM_MATCHED_POINTS
+                @printf("%-12s %-16s %6d  같은 정확도로 맞춘 점이 %d개보다 적다%s
+", problem, pair, length(points),
+                    MINIMUM_MATCHED_POINTS, note)
+                if !report_only
+                    all_pass = false
+                end
+                continue
+            end
+            medians = [median_value(time_ratios[point]) for point in points]
+            over_one = sum(count(>(1.0), time_ratios[point]) for point in points)
+            cycle_total = sum(length(time_ratios[point]) for point in points)
+            calls = [call_ratios[point] for point in points if haskey(call_ratios, point) && isfinite(call_ratios[point])]
+            calls_text = isempty(calls) ? "-" : @sprintf("%.3f", median_value(calls))
+            @printf("%-12s %-16s %6d %10.4f %10.4f %7d/%-4d %12s%s
+", problem, pair, length(points),
+                median_value(medians), maximum(medians), over_one, cycle_total, calls_text, note)
+            if maximum(medians) > 1.0 && !report_only
+                all_pass = false
+            end
         end
     end
     verdict = all_pass ? "합격" : "불합격"
-    println("판정 (모든 점의 중앙값 ≤ 1.0): ", verdict)
+    println("판정 (판정 쌍마다 맞춘 점 $(MINIMUM_MATCHED_POINTS)개 이상, 모든 점의 중앙값 ≤ 1.0): ", verdict)
     return all_pass
 end
 
@@ -173,7 +222,7 @@ function main(arguments)
         push!(cycle_files, (nuri_csv, matlab_csv))
     end
     println("회차별 CSV 폴더: ", output_dir)
-    judge(cycle_files)
+    judge(cycle_files, measurement)
     return nothing
 end
 

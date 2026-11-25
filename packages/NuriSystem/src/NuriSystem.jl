@@ -12,11 +12,17 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        add_heat_flow_output!, ThermalNetworkBlock, CoSimulationBlock,
        initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!,
        derivative_dependencies, output_dependencies, simulation_workspace
+export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator,
+       n_events, event_directions, event_terminal, event_values!, apply_event!,
+       refresh_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
 
 include("block_interface.jl")
 include("cosimulation.jl")
 include("signal_blocks.jl")
 include("block_dependencies.jl")
+include("block_events.jl")
+include("event_signal_blocks.jl")
+include("limited_second_order.jl")
 include("thermal_components.jl")
 include("thermal_network.jl")
 include("thermal_network_block.jl")
@@ -25,12 +31,15 @@ include("thermal_dependencies.jl")
 include("block_system.jl")
 include("execution_order.jl")
 include("algebraic_loop.jl")
+include("simulation_events.jl")
 include("ode_methods.jl")
 include("simulate.jl")
 include("system_jacobian_pattern.jl")
 include("simulate_bdf.jl")
 include("simulate_dopri5.jl")
+include("simulate_events.jl")
 include("thermal_case.jl")
+include("event_case.jl")
 include("case_solver.jl")
 
 end
