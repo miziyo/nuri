@@ -75,6 +75,12 @@ end
     check_cli(cli, ["run", case_path], 0, "room:1 = ")
 end
 
+@testset "DOPRI5 열회로망 RC 명령행 실행" begin
+    cli = joinpath(ROOT, "bin", "nuri.jl")
+    case_path = joinpath(ROOT, "examples", "system", "thermal_rc_dopri5.toml")
+    check_cli(cli, ["run", case_path], 0, "room:1 = ")
+end
+
 include("cleanup.jl")
 
 @testset "복사 차폐 명령행 실행" begin

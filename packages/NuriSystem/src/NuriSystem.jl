@@ -29,6 +29,7 @@ include("ode_methods.jl")
 include("simulate.jl")
 include("system_jacobian_pattern.jl")
 include("simulate_bdf.jl")
+include("simulate_dopri5.jl")
 include("thermal_case.jl")
 include("case_solver.jl")
 

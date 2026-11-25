@@ -74,12 +74,22 @@ function simulation_method(simulation)
     end
     key = Symbol(name)
     methods = (euler=Euler(), heun=Heun(), rk4=RK4())
-    if !haskey(methods, key)
-        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf, ndf"))
+    if name != "dopri5" && !haskey(methods, key)
+        throw(ArgumentError("unknown method $name; available methods: euler, heun, rk4, bdf, ndf, dopri5"))
     end
-    for option in ("order", "relative_tolerance", "absolute_tolerance", "variable_order")
+    for option in ("order", "variable_order")
         if haskey(simulation, option)
             throw(ArgumentError("simulation key $option is only for methods bdf and ndf"))
+        end
+    end
+    if name == "dopri5"
+        return DormandPrince(;
+            relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
+            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
+    end
+    for option in ("relative_tolerance", "absolute_tolerance")
+        if haskey(simulation, option)
+            throw(ArgumentError("simulation key $option is only for methods bdf, ndf and dopri5"))
         end
     end
     return methods[key]
