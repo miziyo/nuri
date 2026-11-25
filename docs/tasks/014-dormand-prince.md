@@ -20,7 +20,7 @@
 
 한 걸음 `x → x + h`에서 7개의 단계를 계산한다 (Dormand & Prince, J. Comput. Appl. Math. 6 (1980); Hairer, Nørsett, Wanner, *Solving Ordinary Differential Equations I*, 2nd ed., 1993, 2장).
 
-**출처에 대한 주의:** 검수 에이전트는 위 책과 DOPRI5 원본 코드(`dopri5.f`)를 이번에 직접 열지 못했다 (`docs/problems/014-dormand-prince.md` 1.3). 이 절의 계수, 걸음 조절, 시작 간격, 밀집 출력 식은 기억에서 옮겼다. 대신 이 식으로 만든 시제품이 IVP Test Set에 출판된 DOPRI5 실행 통계(Pleiades, 아래 표)를 **모든 숫자까지** 재현했다. 그래서 이 식을 DOPRI5와 같은 알고리즘으로 본다. 밀집 출력은 아래 시제품 검사(다항식 정확성, 차수)로 확인했다.
+**출처 확인:** 이 절의 계수(`CDOPRI`), 걸음 조절(`DOPCOR`), 시작 간격(`HINIT`), 밀집 출력(`CONTD5`)은 Hairer와 Wanner의 원본 코드 `dopri5.f`(1996-04-25 판, 2005-08-08 수정)와 한 줄씩 대조했다 (2026-11-25, 사용자가 원문을 제공). 또 이 식으로 만든 시제품이 IVP Test Set에 출판된 DOPRI5 실행 통계(Pleiades, 아래 표)를 **모든 숫자까지** 재현했다.
 
     k_1 = f(x, y)
     k_i = f(x + c_i h, y + h Σ_{j<i} a_ij k_j),   i = 2 … 6
@@ -60,7 +60,7 @@ PI 조절의 상수: `safe = 0.9`, `fac1 = 0.2`, `fac2 = 10`, `β = 0.04`, `expo
 - `facold`의 초기값은 `1e-4`다.
 - 받아들인 걸음 뒤의 제안은 `h_new = min(h_new, t_end − t_0)`로 제한한다 (DOPRI5의 기본 `HMAX`; `t_end`, `t_0`는 `ODEProblem`의 구간). 시제품에는 이 제한이 없었지만 Pleiades 통계가 출판값과 같았다. 이 문제들에서는 걸음이 구간 길이보다 훨씬 작기 때문이다.
 - **마지막 걸음:** `x + 1.01 h > x_end`이면 `h = x_end − x`로 맞춘다 (1% 이내의 짧은 잔여 걸음을 만들지 않는다).
-- **너무 작은 걸음:** `0.1 |h| ≤ |x| · eps(Float64)`이면 `NuriCore.ConvergenceError("DormandPrince step size too small at t = $t")`를 던진다.
+- **너무 작은 걸음:** `0.1 |h| ≤ |x| · 2.3e-16`이면 (`dopri5.f`의 기본 `UROUND`) `NuriCore.ConvergenceError("DormandPrince step size too small at t = $t")`를 던진다.
 
 ### 시작 간격 (DOPRI5의 HINIT)
 
@@ -84,7 +84,8 @@ PI 조절의 상수: `safe = 0.9`, `fac1 = 0.2`, `fac2 = 10`, `β = 0.04`, `expo
 
 - 시작에서 f를 2번 부른다 (`f_0`, HINIT의 `f_1`). 시도한 걸음마다 6번 부른다 (거부된 걸음 포함).
 - 그래서 `rhs_evaluations = 2 + 6 × (받아들인 걸음 + 거부된 걸음)`이다.
-- `ODEStatistics`: `steps` = 받아들인 걸음, `failed_steps` = 거부된 걸음, `rhs_evaluations` = 위 값, 나머지 셋(야코비안, LU, 선형 풀이)은 0이다.
+- `ODEStatistics`: `steps` = 받아들인 걸음 (`dopri5.f`의 `NACCPT`), `failed_steps` = 시도한 걸음 − 받아들인 걸음 (`NSTEP − NACCPT`), `rhs_evaluations` = 위 값 (`NFCN`), 나머지 셋(야코비안, LU, 선형 풀이)은 0이다.
+- 주의: `dopri5.f`의 `NREJCT`는 첫 걸음의 거부를 세지 않는다. `failed_steps`는 첫 걸음의 거부도 센다. 그래서 위 식 `rhs_evaluations = 2 + 6 (steps + failed_steps)`가 항상 성립한다.
 - 출판 통계의 "steps"는 시도한 걸음 수(받아들임 + 거부)이고 "accept"는 받아들인 걸음 수다. 예: Pleiades `rtol = 10⁻⁴`에서 steps 100, accept 74, #f 602 = 2 + 6 × 100.
 
 ### 밀집 출력 (DOPRI5의 CONTD5, Shampine의 연속 확장)
@@ -106,7 +107,7 @@ PI 조절의 상수: `safe = 0.9`, `fac1 = 0.2`, `fac2 = 10`, `β = 0.04`, `expo
 
 - θ = 0에서 `y`, θ = 1에서 `y_1`이다. 양 끝의 기울기는 `h k_1`, `h k_7`이다 (연속이고 미분도 연속).
 - 4차 보간이다. 해가 4차 이하 다항식이면 걸음 안의 모든 점에서 정확하다.
-- `r_5`는 받아들인 걸음에서만 계산한다 (f 호출이 늘지 않는다).
+- `r_5`는 받아들인 걸음에서만 쓴다 (f 호출이 늘지 않는다). `dopri5.f`는 `k_4` 저장소를 오차 벡터로 다시 쓰기 전에 `r_5`를 계산한다. 같은 방식으로 저장소를 재사용하면 `r_5`를 먼저 계산해야 한다.
 
 ### 검수 시제품
 
