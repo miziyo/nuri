@@ -1,8 +1,9 @@
 # 블록 시스템 경로(simulate, BDF)의 시간과 정확도를 재고 Simulink/Simscape와 이전 측정에 비교한다.
-# 사용: julia --project=. benchmarks/compare/system_work_precision.jl <label> <output.csv> [max_grid_nodes] [baseline.csv]
-#   label           CSV의 variant 열 값 (예: main, task013)
-#   max_grid_nodes  이 수보다 큰 열 격자는 재지 않는다 (기본 10000)
-#   baseline.csv    같은 허용 오차의 시간 비 (이번 측정 ÷ 기준 측정)를 출력할 이전 측정
+# 사용: julia --project=. benchmarks/compare/system_work_precision.jl <label> <output.csv> [max_grid_nodes] [baseline.csv] [minimum_sample_s]
+#   label             CSV의 variant 열 값 (예: main, task013)
+#   max_grid_nodes    이 수보다 큰 열 격자는 재지 않는다 (기본 10000)
+#   baseline.csv      같은 허용 오차의 시간 비 (이번 측정 ÷ 기준 측정)를 출력할 이전 측정. "-"이면 없음
+#   minimum_sample_s  한 번의 측정이 이보다 짧으면 같은 풀이를 묶어 잰다 [s] (기본 0.02)
 # 이 스크립트는 오류를 던지지 않는다. 기준을 넘어도 끝까지 실행하고 결과를 출력한다.
 
 using NuriSystem
@@ -31,16 +32,16 @@ function read_csv_rows(path)
     return rows
 end
 
-# 한 번의 측정이 MINIMUM_SAMPLE_S보다 짧으면 같은 풀이를 여러 번 묶어 재고 횟수로 나눈다.
+# 한 번의 측정이 minimum_sample_s보다 짧으면 같은 풀이를 여러 번 묶어 재고 횟수로 나눈다.
 # 수십~수백 µs 풀이는 한 번씩 재면 운영체제 잡음이 시간의 수십 %가 되기 때문이다
 # (docs/problems/013-block-speed.md 2.2). 묶음 시간도 work_precision.jl과 같은 규칙으로 고른다:
 # 한 번 실행한 뒤 묶음 10개를 재고 양 끝을 버린 8개의 중앙값 [s].
-const MINIMUM_SAMPLE_S = 0.02
+const DEFAULT_MINIMUM_SAMPLE_S = 0.02
 
-function measure_batched(solve)
+function measure_batched(solve, minimum_sample_s)
     result = solve()
     single_s = @elapsed solve()
-    repeats = max(1, ceil(Int, MINIMUM_SAMPLE_S / single_s))
+    repeats = max(1, ceil(Int, minimum_sample_s / single_s))
     function solve_batch()
         for repeat in 1:repeats
             solve()
@@ -51,7 +52,7 @@ function measure_batched(solve)
     return result, batch_s / repeats
 end
 
-function measure_models(label, output_csv, max_grid_nodes)
+function measure_models(label, output_csv, max_grid_nodes, minimum_sample_s)
     rows = Any[]
     open(output_csv, "w") do file
         println(file, "model,size,variant,tolerance,build_s,run_s,scd")
@@ -63,7 +64,7 @@ function measure_models(label, output_csv, max_grid_nodes)
             for tolerance in SYSTEM_SPEED_TOLERANCES
                 method = BDF(; relative_tolerance=tolerance, absolute_tolerance=tolerance)
                 solve = () -> simulate(system, method; t_end=model.t_end_s, n_steps=1)
-                result, run_s = measure_batched(solve)
+                result, run_s = measure_batched(solve, minimum_sample_s)
                 scd = model.scd(result)
                 @printf(file, "%s,%d,%s,%.0e,%.6f,%.7f,%.4f\n", model.model, model.size, label, tolerance, build_s, run_s, scd)
                 @printf("%-10s %6d tol=%.0e build=%.4f s run=%.6f s scd=%.3f\n", model.model, model.size, tolerance, build_s, run_s, scd)
@@ -211,12 +212,20 @@ function main(arguments)
     if length(arguments) >= 3
         max_grid_nodes = parse(Int, arguments[3])
     end
-    rows = measure_models(label, output_csv, max_grid_nodes)
+    minimum_sample_s = DEFAULT_MINIMUM_SAMPLE_S
+    if length(arguments) >= 5
+        minimum_sample_s = parse(Float64, arguments[5])
+    end
+    rows = measure_models(label, output_csv, max_grid_nodes, minimum_sample_s)
     simscape_rows = read_csv_rows(SIMSCAPE_CSV)
     print_accuracy_table(rows, simscape_rows)
     print_simulink_ratio_table(rows, simscape_rows)
+    baseline_csv = "-"
     if length(arguments) >= 4
-        print_baseline_ratio_table(rows, read_csv_rows(arguments[4]))
+        baseline_csv = arguments[4]
+    end
+    if baseline_csv != "-"
+        print_baseline_ratio_table(rows, read_csv_rows(baseline_csv))
     end
     return nothing
 end
