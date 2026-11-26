@@ -54,19 +54,27 @@ def rhs(form):
         return [(u0(t) - R1 * i - uD) / L, (i - jD) / C]
     return f_
 
-def kink(t, x):
+def make_kink(direction):
     # 차단형의 꺾이는 점: 다이오드가 꺼져 있을 때의 u_D = R2 i + uC가 0을 지나는 곳.
-    return R2 * x[0] + x[1]
-kink.terminal = True
-kink.direction = 0
+    # 구간을 시작하는 점에서도 이 값이 0(또는 0에 아주 가까움)이다. 방향을 정하지 않으면
+    # scipy가 시작점을 다시 사건으로 잡아 t0가 1e-16씩만 늘어난다 (문제 기록 1.14).
+    # 그래서 꺾이는 방향을 번갈아 감시한다.
+    def kink(t, x):
+        return R2 * x[0] + x[1]
+    kink.terminal = True
+    kink.direction = direction
+    return kink
 
 def solve(form, method, rtol, atol):
     t0, x0 = 0.0, np.array([0.0, 0.0])
     pieces, events = [], []
+    # t = 0에서 u0 = −sin(ωt)라 i가 음으로 가므로 R2 i + uC는 0에서 아래로 내려간다.
+    # 따라서 첫 사건은 위로 0을 지나는 곳이다.
+    direction = 1
     while t0 < T_END:
         options = dict(method=method, rtol=rtol, atol=atol, dense_output=True, first_step=1e-12)
         if form == "cutoff":
-            options["events"] = kink
+            options["events"] = make_kink(direction)
         s = solve_ivp(rhs(form), (t0, T_END), x0, **options)
         pieces.append((t0, s.t[-1], s.sol))
         if s.status != 1:
@@ -74,7 +82,7 @@ def solve(form, method, rtol, atol):
         t0 = s.t_events[0][0]
         x0 = s.y_events[0][0]
         events.append(t0)
-        t0 = t0 + 1e-16
+        direction = -direction
     return pieces, np.array(events)
 
 def sample(pieces, t):
