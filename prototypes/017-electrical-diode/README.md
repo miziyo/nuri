@@ -18,6 +18,9 @@
 | `network_core.jl` | 분야와 상관없는 흐름량·위치량 회로망 핵심. 부품은 포트와 식만 정의한다 |
 | `network_components.jl` | 핵심 위의 부품: 전기(저항, 커패시터, 인덕터, 전압원, 전류원, 구간 선형·지수 다이오드), 기계 직선, 열 |
 | `network_core_check.jl` | 핵심 확인: C21 세 기준해, 구간 선형 대 Simscape, 질량-스프링-댐퍼, 열 RC, 분야 검사, 고정 간격 차수 |
+| `network_probe.jl` | C21 밖 시험: 종속 상태, 순방향 시작, 동시 전환, 신호 입력·출력과 전류원, 반파 정류기 |
+| `reference_pwl.py` | 구간 선형 다이오드 C21 기준해 (DOP853 두 허용 오차 비교) |
+| `matlab/rectifier_simscape.m` | 반파 정류기의 Simscape 모델 (지수 다이오드) |
 | `matlab/c21_simscape_diode.m` | 같은 회로의 Simscape 모델 (구간 선형 또는 지수 다이오드) |
 | `results/` | 기준해 CSV (`bits512/`는 512비트 재계산) |
 
@@ -51,6 +54,7 @@
 
 **공통 회로망 핵심 (`network_core_check.jl`, 문제 기록 1.16, 1.17)**
 - C21 세 기준해: 옛 전기 전용 시제품과 같은 결과 (DOPRI5 1e-10에서 상대 약 5e-11).
-- 구간 선형 다이오드 (V_f 10 mV, R_on 5 Ω, G_off 1 µS) 대 Simscape 같은 블록 (허용 오차 1e-9): i 상대 3.3e-8, uC 2.6e-7에서 멈춤. Simscape 쪽 한계로 본다.
+- 구간 선형 다이오드 (V_f 10 mV, R_on 5 Ω, G_off 1 µS): 자체 기준해와 상대 5.7e-11. Simscape(1e-9)는 기준해와 i 3.3e-8, uC 2.6e-7 (Simscape 적분 오차, 1.17).
+- 시험 회로 (`network_probe.jl`, 1.18~1.22): 종속 상태 5가지는 분명한 오류, 순방향 시작 5.000 mA, 동시 전환 차이 2.8e-15, 센서·전류원 해석해 오차 1e-11 수준, 정류기 대 Simscape 1.2e-6 V.
 - 질량-스프링-댐퍼 해석해 오차 1.5e-11 m/s. 열 RC 해석해 오차 5.5e-8 K.
 - 고정 간격 되돌리기 차수 (이상 다이오드): Euler 0.94, Heun 2.13, RK4 4.12.

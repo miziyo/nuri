@@ -21,12 +21,12 @@ c21_source(t) = -sin(C21_OMEGA * t)
 function c21_network(diode)
     network = Network()
     nodes = [add_node!(network, Electrical, name) for name in ["source", "between R1 and L", "A", "between R2 and C"]]
-    add_component!(network, VoltageSource(c21_source), nodes[1], 0)
-    add_component!(network, Resistor(1e3), nodes[1], nodes[2])
-    add_component!(network, Inductor(25.3e-6), nodes[2], nodes[3])
-    add_component!(network, Resistor(20.0), nodes[3], nodes[4])
-    add_component!(network, Capacitor(100e-9), nodes[4], 0)
-    add_component!(network, diode, nodes[3], 0)
+    add_component!(network, "u0", VoltageSource(c21_source), nodes[1], 0)
+    add_component!(network, "R1", Resistor(1e3), nodes[1], nodes[2])
+    add_component!(network, "L", Inductor(25.3e-6), nodes[2], nodes[3])
+    add_component!(network, "R2", Resistor(20.0), nodes[3], nodes[4])
+    add_component!(network, "C", Capacitor(100e-9), nodes[4], 0)
+    add_component!(network, "D", diode, nodes[3], 0)
     return finalize!(network)
 end
 
@@ -71,18 +71,27 @@ report_c21("(1) Shockley 전체 곡선", ExponentialDiode(1e-8, 26e-3), read_row
 report_c21("(1) Shockley C21 차단형", ExponentialDiode(1e-8, 26e-3; reverse_cutoff=true), read_rows(joinpath(results, "c21_diode_shockley_cutoff_samples.csv")))
 
 pwl = PiecewiseLinearDiode(0.01, 5.0, 1e-6)
-simscape_tight = read_rows(joinpath(results, "simscape_pwl_tol1e-09.csv"))
-report_c21("(2) 구간 선형 대 Simscape (허용 오차 1e-9)", pwl, simscape_tight)
+pwl_reference = read_rows(joinpath(results, "c21_diode_pwl_samples.csv"))
+report_c21("(2) 구간 선형 대 자체 기준해 (reference_pwl.py)", pwl, pwl_reference)
+pwl_scale_i = maximum(abs(row[2]) for row in pwl_reference)
+pwl_scale_u = maximum(abs(row[3]) for row in pwl_reference)
+for file in ["simscape_pwl_tol1e-06.csv", "simscape_pwl_tol1e-09.csv"]
+    simscape = read_rows(joinpath(results, file))
+    error_i = maximum(abs(simscape[k][2] - pwl_reference[k][2]) for k in eachindex(simscape)) / pwl_scale_i
+    error_u = maximum(abs(simscape[k][3] - pwl_reference[k][3]) for k in eachindex(simscape)) / pwl_scale_u
+    @printf("  Simscape %s 대 자체 기준해: rel err i %.2e  uC %.2e
+", file, error_i, error_u)
+end
 
 # ------------------------------------------------------------ (3) 질량-스프링-댐퍼
 # m x'' + b x' + k x = F0, x(0) = x'(0) = 0. 부족 감쇠: ω_d = √(k/m − (b/2m)²)
 mass_kg, stiffness, damping, force_N = 2.0, 50.0, 3.0, 4.0
 mechanical = Network()
 body = add_node!(mechanical, Translational, "body")
-add_component!(mechanical, Mass(mass_kg, 0.0), body, 0)
-add_component!(mechanical, TranslationalSpring(stiffness, 0.0), body, 0)
-add_component!(mechanical, TranslationalDamper(damping), body, 0)
-add_component!(mechanical, ForceSource(t -> force_N), 0, body)
+add_component!(mechanical, "mass", Mass(mass_kg, 0.0), body)
+add_component!(mechanical, "spring", TranslationalSpring(stiffness, 0.0), body, 0)
+add_component!(mechanical, "damper", TranslationalDamper(damping), body, 0)
+add_component!(mechanical, "force", ForceSource(t -> force_N), 0, body)
 finalize!(mechanical)
 decay = damping / (2 * mass_kg)
 omega_d = sqrt(stiffness / mass_kg - decay^2)
@@ -105,9 +114,9 @@ capacity, resistance, start_K, ambient_K = 500.0, 0.2, 350.0, 290.0
 thermal = Network()
 block = add_node!(thermal, Thermal, "block")
 ambient = add_node!(thermal, Thermal, "ambient")
-add_component!(thermal, ThermalMass(capacity, start_K), block, 0)
-add_component!(thermal, ThermalResistance(resistance), block, ambient)
-add_component!(thermal, TemperatureSource(t -> ambient_K), ambient, 0)
+add_component!(thermal, "mass", ThermalMass(capacity, start_K), block)
+add_component!(thermal, "resistance", ThermalResistance(resistance), block, ambient)
+add_component!(thermal, "ambient", TemperatureSource(t -> ambient_K), ambient, 0)
 finalize!(thermal)
 problem, work = network_event_problem(thermal, (0.0, 500.0))
 integrator = EventIntegrator(problem, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-10))
@@ -123,7 +132,7 @@ end
 try
     wrong = Network()
     hot = add_node!(wrong, Thermal, "hot")
-    add_component!(wrong, Resistor(1.0), hot, 0)
+    add_component!(wrong, "R", Resistor(1.0), hot, 0)
     println("(5) 분야 검사: 오류가 나지 않음 (틀림)")
 catch err
     println("(5) 분야 검사: ", sprint(showerror, err))
