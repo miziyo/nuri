@@ -102,6 +102,7 @@ end
 
     y = sum(signs .* u)
 
+`u`의 각 항에 부호를 곱하고 입력 포트 번호 순서대로 더한다.
 `signs`는 무차원 +1 또는 -1의 비어 있지 않은 벡터다.
 빈 벡터나 ±1 이외의 값에는 `ArgumentError`를 던진다.
 """
@@ -131,7 +132,12 @@ function has_direct_feedthrough(::Sum)
 end
 
 function outputs!(y, block::Sum, x, u, t)
-    y[1] = sum(block.signs .* u)
+    # 부호가 적용된 항을 임시 배열에 담지 않고 왼쪽부터 누적한다.
+    total = 0.0
+    for i in eachindex(block.signs)
+        total += block.signs[i] * u[i]
+    end
+    y[1] = total
     return nothing
 end
 

@@ -99,31 +99,7 @@ function inputs!(input_sources, y, u, block_index)
     end
 end
 
-function evaluate_outputs!(context, groups, state, t)
-    for group in groups
-        evaluate_group!(context, group, state, t)
-    end
-end
-
-# 루프가 아닌 묶음은 블록 번호 하나다. 앞선 묶음의 출력만 읽어 바로 계산한다.
-function evaluate_group!(context, i::Int, state, t)
-    block = context.system.blocks[i]
-    # 상태만으로 정해지는 출력은 입력을 읽지 않는다.
-    if has_direct_feedthrough(block)
-        inputs!(context.input_sources, context.y, context.u, i)
-    end
-    simulation_output!(context.y[i], block, view(state, context.ranges[i]), context.u[i], t,
-        context.internal_states[i], context.workspaces[i])
-    return nothing
-end
-
-# 대수 루프 묶음은 찢기 변수에 대한 Newton 반복으로 출력을 정한다.
-function evaluate_group!(context, loop::AlgebraicLoop, state, t)
-    solve_algebraic_loop!(context, loop, state, t)
-    return nothing
-end
-
-struct SystemRHS
+struct SystemRHS{KernelGroups}
     system::BlockSystem
     groups::Vector{Union{Int, AlgebraicLoop}}
     rhs_groups::Vector{Union{Int, AlgebraicLoop}}
@@ -133,6 +109,16 @@ struct SystemRHS
     u::Vector{Vector{Float64}}
     internal_states::Vector{Any}
     workspaces::Vector{Any}
+    kernel_groups::KernelGroups
+    all_steps::Vector{Tuple{Int, Int}}
+    rhs_steps::Vector{Tuple{Int, Int}}
+    derivative_steps::Vector{Tuple{Int, Int}}
+end
+
+function evaluate_all_outputs!(context::SystemRHS, state, t)
+    # 기록과 이벤트 처리에는 소비자가 없는 포트의 출력도 필요하다.
+    run_steps!(kernel_output!, context, context.all_steps, state, t, nothing)
+    return nothing
 end
 
 function (context::SystemRHS)(state, t)
@@ -142,27 +128,12 @@ function (context::SystemRHS)(state, t)
 end
 
 function (context::SystemRHS)(dx, state, t)
-    system = context.system
     # 미분은 입력만 읽고, 각 입력은 연결된 출력만 읽으므로 그 출력의 묶음만 평가한다.
     # RK의 각 단계는 서로 다른 상태·시각을 쓰므로 단계마다 출력을 다시 평가한다.
-    evaluate_outputs!(context, context.rhs_groups, state, t)
+    run_steps!(kernel_output!, context, context.rhs_steps, state, t, nothing)
+    # 미분 저장소를 초기화하고 각 상태 구간의 우변을 블록 번호 순으로 채운다.
     fill!(dx, 0.0)
-    for i in eachindex(system.blocks)
-        state_range = context.ranges[i]
-        if isempty(state_range)
-            continue
-        end
-        inputs!(context.input_sources, context.y, context.u, i)
-        internal_state = context.internal_states[i]
-        if isnothing(internal_state)
-            # 모드가 없는 블록에서는 기존 작업 공간 디스패치를 인라인할 수 있다.
-            simulation_derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
-                context.u[i], t, nothing, context.workspaces[i])
-        else
-            simulation_derivatives!(view(dx, state_range), system.blocks[i], view(state, state_range),
-                context.u[i], t, internal_state, context.workspaces[i])
-        end
-    end
+    run_steps!(kernel_derivatives!, context, context.derivative_steps, state, t, dx)
     return nothing
 end
 
@@ -211,7 +182,11 @@ function prepare_simulation(system)
     u = [zeros(n_inputs(block)) for block in system.blocks]
     internal_states = Any[simulation_internal_state(block) for block in system.blocks]
     workspaces = Any[simulation_workspace(block) for block in system.blocks]
-    rhs = SystemRHS(system, groups, rhs_groups, ranges, input_sources, y, u, internal_states, workspaces)
+    # 커널 묶음과 평가 순서는 준비할 때 한 번 만들고 시간 단계마다 재사용한다.
+    kernel_groups, all_steps, rhs_steps, derivative_steps =
+        build_kernel_groups(system.blocks, groups, rhs_groups, ranges, internal_states, workspaces)
+    rhs = SystemRHS(system, groups, rhs_groups, ranges, input_sources, y, u, internal_states, workspaces,
+        kernel_groups, all_steps, rhs_steps, derivative_steps)
     return rhs, x
 end
 
@@ -230,8 +205,8 @@ end
 - `n_steps`: 양의 정수 단계 수 [무차원].
 
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
-BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구하며, 우변과 출력 기록은
-호출마다 새로 만든 블록별 작업 공간을 재사용한다.
+BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구한다.
+우변과 출력 기록은 시뮬레이션마다 준비한 타입별 커널 묶음과 블록별 작업 공간을 재사용한다.
 이벤트 블록이 있으면 가변 간격 풀이기로 gᵢ(x,u,t) = 0을 찾고 재설정 뒤 적분을 이어 간다.
 연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
 연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
@@ -257,7 +232,7 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
     for n in eachindex(times)
-        evaluate_outputs!(rhs, rhs.groups, x, times[n])
+        evaluate_all_outputs!(rhs, x, times[n])
         for i in eachindex(system.blocks)
             recorded[system.names[i]][:, n] = rhs.y[i]
         end
