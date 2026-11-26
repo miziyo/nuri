@@ -21,6 +21,9 @@
 | `network_probe.jl` | C21 밖 시험: 종속 상태, 순방향 시작, 동시 전환, 신호 입력·출력과 전류원, 반파 정류기 |
 | `reference_pwl.py` | 구간 선형 다이오드 C21 기준해 (DOP853 두 허용 오차 비교) |
 | `matlab/rectifier_simscape.m` | 반파 정류기의 Simscape 모델 (지수 다이오드) |
+| `reference_rectifier.py` | 반파 정류기의 자체 기준해 (DOP853와 Radau 비교, 1.26) |
+| `dense_output_check.jl` | 기록 시각에서 걸음을 자르는 방식과 밀집 출력 비교 (1.22, 1.24, 1.27) |
+| `pivot_probe.jl` | 종속 상태를 `NuriCore.lu_factorize`의 0 피벗으로 찾는지 확인 (1.25) |
 | `matlab/c21_simscape_diode.m` | 같은 회로의 Simscape 모델 (구간 선형 또는 지수 다이오드) |
 | `results/` | 기준해 CSV (`bits512/`는 512비트 재계산) |
 
@@ -58,3 +61,9 @@
 - 시험 회로 (`network_probe.jl`, 1.18~1.22): 종속 상태 5가지는 분명한 오류, 순방향 시작 5.000 mA, 동시 전환 차이 2.8e-15, 센서·전류원 해석해 오차 1e-11 수준, 정류기 대 Simscape 1.2e-6 V.
 - 질량-스프링-댐퍼 해석해 오차 1.5e-11 m/s. 열 RC 해석해 오차 5.5e-8 K.
 - 고정 간격 되돌리기 차수 (이상 다이오드): Euler 0.94, Heun 2.13, RK4 4.12.
+
+**밀집 출력과 명세 전 재측정 (문제 기록 1.23~1.27)**
+- 정류기 자체 기준해: DOP853와 Radau 차이 1.3e-12 V.
+- 밀집 출력: 정류기 걸음 DOPRI5 4000 → 256, BDF 18455 → 339. C21 BDF 걸음 1.9~6.8배 적음. 오차는 허용 오차 수준.
+- 지수 다이오드의 Newton 전압 제한을 SPICE `pnjlim` 원식으로 고쳤다. 그 전에는 밀집 출력에서 Shockley 전체가 Newton 실패로 멈췄다.
+- 종속 상태 다섯 경우를 `NuriCore.lu_factorize`도 모두 특이로 찾는다. 특이가 아닌 회로는 잘 분해된다.

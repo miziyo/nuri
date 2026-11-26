@@ -284,15 +284,23 @@ function newton_step_scale(c::ExponentialDiode, view, p, step)
     # Newton 법은 z ← z − step으로 고치므로 전압 변화는 −(step_a − step_b)다.
     change = -(node_value(step, view, 1) - node_value(step, view, 2))
     new_voltage = voltage + change
-    if change <= 0 || new_voltage <= critical_voltage
+    # SPICE pnjlim과 같은 조건: 새 전압이 임계 전압보다 크고 변화가 2 N U_T보다 클 때만 줄인다 (문제 기록 1.23).
+    if new_voltage <= critical_voltage || abs(change) <= 2 * scale
         return 1.0
     end
     if voltage / scale > EXPONENT_LIMIT
         # 이미 접선(선형) 구간이면 줄일 필요가 없다.
         return 1.0
     end
-    limited_change = scale * log1p(change / scale)
-    return limited_change / change
+    if voltage > 0
+        argument = 1 + change / scale
+        limited_voltage = argument > 0 ? voltage + scale * log(argument) : critical_voltage
+    else
+        # 지금 전압이 0 이하이면 지금 값과 상관없이 새 값을 로그로 줄인다.
+        # 지금 값에서 출발해 줄이면 깊은 역방향(예: −7e7 V)에서 한 번에 1 V도 못 움직인다.
+        limited_voltage = scale * log(new_voltage / scale)
+    end
+    return (limited_voltage - voltage) / change
 end
 
 # ============================================================ 기계 직선 (위치량 속도 [m/s], 흐름량 힘 [N])

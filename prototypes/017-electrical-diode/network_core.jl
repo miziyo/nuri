@@ -30,6 +30,7 @@
 #   newton_step_scale(c, view, p, step) Newton 걸음을 줄일 비율 (지수 다이오드의 전압 제한)
 
 using LinearAlgebra
+const NEWTON_FAILURES = Ref(0)   # 우변에서 Newton이 실패해 NaN을 돌려준 횟수 (문제 기록 1.23)
 using NuriODE: ODEProblem, StateEvents, EventProblem
 
 # ------------------------------------------------------------ 분야
@@ -412,9 +413,23 @@ end
 """
 function network_event_problem(network::Network, t_span; inputs=t -> Float64[])
     work = Workspace(network)
+    z_saved = zeros(length(work.z))
     function rhs!(dx, x, t)
         u = inputs(t)
-        solve_algebraic!(work, network, x, u, t)
+        copyto!(z_saved, work.z)
+        try
+            solve_algebraic!(work, network, x, u, t)
+        catch err
+            if err isa ErrorException && startswith(err.msg, "network Newton iteration did not converge")
+                # 시험 걸음의 중간 상태가 크게 벗어나 Newton이 실패했다. 우변을 NaN으로 돌려주면
+                # 적분기가 이 시험 걸음을 거부하고 간격을 줄인다 (문제 기록 1.23). 다음 풀이는 앞의 좋은 값에서 시작한다.
+                NEWTON_FAILURES[] += 1
+                copyto!(work.z, z_saved)
+                fill!(dx, NaN)
+                return nothing
+            end
+            rethrow()
+        end
         network_derivatives!(dx, work, network, x, u, t)
         return nothing
     end
