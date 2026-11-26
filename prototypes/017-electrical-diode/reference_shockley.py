@@ -8,7 +8,9 @@
 # 이상 다이오드에서 같은 방법이 닫힌 해와 맞는 정도(check_ideal.py: 상대 약 1e-10)로 보인다.
 # 차단형은 u_D = 0에서 우변의 기울기가 꺾이므로 그 점에서 적분을 나눈다.
 #
-# 사용: python reference_shockley.py 출력폴더
+# 사용: python -u reference_shockley.py 출력폴더 [형태...]   (형태: full, cutoff. 기본은 둘 다)
+# 둘째 방법: 전체 곡선은 Radau (rtol 1e-12), 차단형은 DOP853 (rtol 1e-11).
+#   차단형은 꺾이는 점마다 다시 시작하므로 Radau가 매우 느리다 (30분 넘게 걸려 멈춤, 문제 기록 1.14).
 import sys
 import os
 import numpy as np
@@ -92,14 +94,17 @@ def table(form, pieces, times):
 folder = sys.argv[1]
 os.makedirs(folder, exist_ok=True)
 times = np.linspace(0, T_END, 5001)
-for form in ["full", "cutoff"]:
+forms = sys.argv[2:] if len(sys.argv) > 2 else ["full", "cutoff"]
+second_method = {"full": ("Radau", 1e-12, 1e-15), "cutoff": ("DOP853", 1e-11, 1e-14)}
+for form in forms:
     pieces_a, events_a = solve(form, "DOP853", 1e-13, 1e-16)
-    pieces_b, events_b = solve(form, "Radau", 1e-12, 1e-15)
+    method_b, rtol_b, atol_b = second_method[form]
+    pieces_b, events_b = solve(form, method_b, rtol_b, atol_b)
     a = table(form, pieces_a, times)
     b = table(form, pieces_b, times)
     scale = np.abs(a[:, 1:]).max(axis=0)
     rel = (np.abs(a[:, 1:] - b[:, 1:]).max(axis=0) / scale)
-    print(f"{form:6s}: DOP853 vs Radau max rel diff (i, uC, jD, uD) = " + ", ".join(f"{r:.1e}" for r in rel)
+    print(f"{form:6s}: DOP853 vs {method_b} max rel diff (i, uC, jD, uD) = " + ", ".join(f"{r:.1e}" for r in rel)
           + f"; kinks {len(events_a)}/{len(events_b)}" + (f", max |Δt_kink| = {np.abs(events_a - events_b).max():.1e} s" if len(events_a) and len(events_a) == len(events_b) else ""))
     print(f"        max |i| {scale[0]:.4e} A, max |uC| {scale[1]:.4e} V, jD in [{a[:, 3].min():.4e}, {a[:, 3].max():.4e}] A, uD in [{a[:, 4].min():.4e}, {a[:, 4].max():.4e}] V")
     np.savetxt(os.path.join(folder, f"c21_diode_shockley_{form}_samples.csv"), a, delimiter=",",
