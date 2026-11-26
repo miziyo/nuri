@@ -1,4 +1,4 @@
-# Dormand–Prince 적분기를 기록 시각마다 전진시킨다.
+# Dormand–Prince 적분기를 준비하고 연동 구간 경계까지 전진시킨다.
 
 using NuriODE: DormandPrince
 

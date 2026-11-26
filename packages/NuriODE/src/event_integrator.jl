@@ -33,6 +33,10 @@ mutable struct EventIntegrator{Problem, Method, Solver}
     solver::Solver
     time_s::Float64
     state::Vector{Float64}
+    step_start_s::Float64
+    pending_terminal::Bool
+    pending_time_s::Float64
+    pending_limit_s::Float64
     first_step::Bool
     pending_restart::Bool
     g_left::Vector{Float64}
@@ -60,7 +64,8 @@ function EventIntegrator(problem::EventProblem, method, first_stop_s=last(proble
     state = copy(problem.problem.x0)
     count = length(problem.events.directions)
     finished = ODEStatistics(0, 0, 0, 0, 0, 0)
-    return EventIntegrator(problem, method, solver, start_s, state, true, false,
+    return EventIntegrator(problem, method, solver, start_s, state,
+        start_s, false, start_s, start_s, true, false,
         zeros(count), zeros(count), zeros(count), zeros(count), fill(Inf, count),
         similar(state), Int[], Int[], EventRecord[], finished, event_statistics(solver), 0, 0)
 end
@@ -151,13 +156,17 @@ function apply_terminal_events!(integrator, t, limit_s)
     return nothing
 end
 
-function advance_event_step!(integrator, stop_s)
+function find_event_step!(integrator, stop_s)
+    # 재설정한 상태와 모드에서 다음 걸음의 시작 간격을 고른다.
     if integrator.pending_restart
         restart_event_solver!(integrator, stop_s)
     end
     left_s = integrator.time_s
     event_step!(integrator.solver, stop_s)
     right_s = integrator.solver.time_s
+    integrator.step_start_s = left_s
+
+    # 받아들인 걸음의 양 끝에서 감시 함수의 교차를 찾는다.
     state = event_state(integrator.solver)
     evaluate_guards!(integrator, integrator.g_right, state, right_s)
     set_event_left!(integrator, left_s, right_s)
@@ -167,12 +176,37 @@ function advance_event_step!(integrator, stop_s)
     limit_s = isfinite(terminal_s) ? terminal_s + 4 * eps(terminal_s) : Inf
     record_observations!(integrator, limit_s)
     if isfinite(terminal_s)
-        apply_terminal_events!(integrator, terminal_s, limit_s)
+        # 사건 전 모드로 기록할 수 있도록 보간 상태에서 멈춘다.
+        before_event = similar(state)
+        interpolate_event!(before_event, integrator.solver, terminal_s)
+        integrator.state = before_event
+        integrator.time_s = terminal_s
+        integrator.pending_terminal = true
+        integrator.pending_time_s = terminal_s
+        integrator.pending_limit_s = limit_s
     else
+        # 종료 사건이 없으면 받아들인 걸음의 끝 상태와 감시 함수 값을 이어 쓴다.
         integrator.time_s = right_s
         integrator.state = state
         copyto!(integrator.g_left, integrator.g_right)
         integrator.first_step = false
+    end
+    return nothing
+end
+
+function apply_pending_events!(integrator)
+    # 재설정 뒤 보간 범위를 사건 시각 한 점으로 줄인다.
+    apply_terminal_events!(integrator, integrator.pending_time_s, integrator.pending_limit_s)
+    integrator.pending_terminal = false
+    integrator.step_start_s = integrator.time_s
+    return nothing
+end
+
+function advance_event_step!(integrator, stop_s)
+    # 목표 시각까지 전진하는 기존 경로는 같은 호출에서 사건도 처리한다.
+    find_event_step!(integrator, stop_s)
+    if integrator.pending_terminal
+        apply_pending_events!(integrator)
     end
     return nothing
 end
@@ -197,6 +231,10 @@ function advance_events_to!(integrator::EventIntegrator, stop_s)
     target_s = Float64(stop_s)
     if !isfinite(target_s) || target_s < integrator.time_s || target_s > last(integrator.problem.problem.t_span)
         throw(ArgumentError("stop_s must be in [current time, t_end]"))
+    end
+    # 한 걸음 API가 사건 전 상태에서 멈췄다면 다음 걸음 전에 재설정한다.
+    if integrator.pending_terminal
+        apply_pending_events!(integrator)
     end
     while integrator.time_s < target_s
         advance_event_step!(integrator, target_s)

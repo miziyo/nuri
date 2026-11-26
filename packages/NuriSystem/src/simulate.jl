@@ -190,6 +190,40 @@ function prepare_simulation(system)
     return rhs, x
 end
 
+function record_dense_sample!(recorded, rhs, state, t, record_index)
+    # 보간한 상태와 현재 모드에서 기록 시각의 모든 출력을 계산한다.
+    evaluate_all_outputs!(rhs, state, t)
+    for i in eachindex(rhs.system.blocks)
+        recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
+    end
+    return nothing
+end
+
+function record_dense_outputs!(recorded, rhs, integrator, initial_state, times)
+    record_dense_sample!(recorded, rhs, initial_state, first(times), 1)
+    state = similar(initial_state)
+    record_index = 2
+    # 기록 시각마다 걸음을 자르면 기록 수가 늘수록 적분 걸음도 늘어난다 (문제 기록 1.22).
+    # 풀이기의 간격을 유지하고 받아들인 걸음에 들어 있는 기록 시각을 모두 보간한다.
+    while record_index <= length(times)
+        NuriODE.advance_step!(integrator)
+        right_s = NuriODE.integrator_time(integrator)
+        while record_index <= length(times) && times[record_index] <= right_s
+            recording_time_s = times[record_index]
+            if integrator isa NuriODE.EventIntegrator && recording_time_s == right_s
+                # 같은 시각의 출력은 다음 호출에서 사건을 적용한 뒤에 기록한다.
+                if NuriODE.event_pending(integrator)
+                    break
+                end
+            end
+            NuriODE.interpolate_state!(state, integrator, recording_time_s)
+            record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            record_index += 1
+        end
+    end
+    return nothing
+end
+
 """
     simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
 
@@ -200,16 +234,18 @@ end
 
 # 인자
 - `system`: 연결된 블록 시스템. 상태와 신호는 블록별 SI 단위를 쓴다.
-- `method`: 고정 단계 적분법 또는 기록 격자 사이에서 가변 간격을 쓰는 BDF, NDF, DormandPrince.
+- `method`: 고정 단계 적분법 또는 가변 간격 적분법 BDF, NDF, DormandPrince.
 - `t_end`: 유한한 양수 종료 시각 [s].
 - `n_steps`: 양의 정수 단계 수 [무차원].
 
 초기 시각을 포함한 n_steps+1개 시점의 `SimulationResult`를 반환한다.
 BDF와 NDF는 블록 연결에서 ∂F/∂X의 희소 구조를 구한다.
 우변과 출력 기록은 시뮬레이션마다 준비한 타입별 커널 묶음과 블록별 작업 공간을 재사용한다.
+가변 간격 방법은 기록 시각에서 걸음을 자르지 않고 걸음 안의 상태를 보간해 기록한다.
 이벤트 블록이 있으면 가변 간격 풀이기로 gᵢ(x,u,t) = 0을 찾고 재설정 뒤 적분을 이어 간다.
-연동 해석은 매크로 간격 H = dt마다 출력을 기록하고 입력을 복사한 뒤,
-연동 출력을 고정하여 중앙 상태를 전진시키고 복사한 입력으로 내부 상태를 전진시킨다.
+연동 해석은 기록 시각인 매크로 구간 경계에서 걸음을 자른다. 매크로 간격 H = dt마다
+출력을 기록하고 입력을 복사한 뒤, 연동 출력을 고정하여 중앙 상태를 전진시키고
+복사한 입력으로 내부 상태를 전진시킨다.
 잘못된 시간, 단계 수, 초기 상태 크기 또는 미연결 입력에는 `ArgumentError`를 던진다.
 대수 루프를 풀다가 생긴 `ArgumentError`(예: 특이 야코비안)와 `ConvergenceError`는
 메시지 앞에 "algebraic loop 루프 블록 이름:"을 붙여 다시 던진다.
@@ -229,6 +265,10 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     integrator = simulation_integrator(method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))
+    if method isa Union{DormandPrince, BDF, NDF} && !any(block -> block isa CoSimulationBlock, system.blocks)
+        record_dense_outputs!(recorded, rhs, integrator, x, times)
+        return SimulationResult(times, recorded, copy(system.names))
+    end
     dt = Float64(t_end)/n_steps
     # 매 시각의 y = g(X,u,t)를 먼저 기록한 후 다음 상태를 적분한다.
     for n in eachindex(times)
