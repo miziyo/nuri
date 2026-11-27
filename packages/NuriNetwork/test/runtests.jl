@@ -5,6 +5,7 @@ using Test
 using LinearAlgebra
 using NuriCore: load_case, run_case, result_summary
 using NuriNetwork
+using NuriODE: DormandPrince
 using NuriSystem
 
 const REPO = normpath(joinpath(@__DIR__, "..", "..", ".."))
@@ -15,5 +16,6 @@ include("assembly.jl")
 include("circuits.jl")
 include("interface.jl")
 include("dependent_states.jl")
+include("mechanical.jl")
 
 end

@@ -1,6 +1,6 @@
-# TOML의 Simscape 매개변수 이름을 전기 부품 생성자의 키워드로 옮긴다.
+# TOML의 Simscape 매개변수 이름을 물리 부품 생성자의 키워드로 옮긴다.
 
-const ELECTRICAL_COMPONENT_TYPES = (
+const NETWORK_COMPONENT_TYPES = (
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
     inductor=(Inductor, (l=:inductance_H, r=:series_resistance_Ohm, g=:parallel_conductance_S, i_L=:initial_current_A)),
@@ -13,6 +13,22 @@ const ELECTRICAL_COMPONENT_TYPES = (
     voltage_sensor=(VoltageSensor, (;)),
     current_sensor=(CurrentSensor, (;)),
     diode=(nothing, (;)),
+    mass=(Mass, (mass=:mass_kg, v=:initial_velocity_m_s)),
+    inertia=(Inertia, (inertia=:inertia_kg_m2, w=:initial_velocity_rad_s)),
+    translational_spring=(TranslationalSpring, (spr_rate=:stiffness_N_m, x=:initial_deformation_m)),
+    rotational_spring=(RotationalSpring, (spr_rate=:stiffness_N_m_rad, phi=:initial_deformation_rad)),
+    translational_damper=(TranslationalDamper, (D=:damping_N_s_m,)),
+    rotational_damper=(RotationalDamper, (D=:damping_N_m_s_rad,)),
+    translational_inerter=(TranslationalInerter, (B=:inertance_kg, v=:initial_velocity_m_s)),
+    rotational_inerter=(RotationalInerter, (B=:inertance_kg_m2, w=:initial_velocity_rad_s)),
+    controlled_force_source=(ControlledForceSource, (;)),
+    controlled_torque_source=(ControlledTorqueSource, (;)),
+    controlled_velocity_source=(ControlledVelocitySource, (;)),
+    controlled_angular_velocity_source=(ControlledAngularVelocitySource, (;)),
+    translational_motion_sensor=(TranslationalMotionSensor, (offset=:initial_position_m,)),
+    rotational_motion_sensor=(RotationalMotionSensor, (offset=:initial_angle_rad,)),
+    force_sensor=(ForceSensor, (;)),
+    torque_sensor=(TorqueSensor, (;)),
 )
 
 const DIODE_MODELS = (
@@ -37,9 +53,9 @@ function validate_case_keys(params, allowed)
     return nothing
 end
 
-function electrical_component_from_params(params)
+function network_component_from_params(params)
     kind = NuriSystem.required(params, "type")
-    constructor, mapping = case_entry(ELECTRICAL_COMPONENT_TYPES, kind, "type")
+    constructor, mapping = case_entry(NETWORK_COMPONENT_TYPES, kind, "type")
     metadata = (:name, :type, :nodes)
     if kind == "diode"
         model = get(params, "model", "piecewise_linear")
@@ -57,7 +73,7 @@ function electrical_component_from_params(params)
     return constructor(; keywords...)
 end
 
-function electrical_network_from_params(params)
+function physical_network_from_params(params)
     validate_case_keys(params, (:name, :type, :component))
     block_name = NuriSystem.required(params, "name")
     network = PhysicalNetwork()
@@ -72,7 +88,7 @@ function electrical_network_from_params(params)
             if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
-            component = electrical_component_from_params(component_params)
+            component = network_component_from_params(component_params)
             add_component!(network, name, component, nodes...)
         catch error
             if error isa ArgumentError
@@ -85,5 +101,6 @@ function electrical_network_from_params(params)
 end
 
 function __init__()
-    NuriSystem.register_block_type!("electrical_network", electrical_network_from_params)
+    NuriSystem.register_block_type!("electrical_network", physical_network_from_params)
+    NuriSystem.register_block_type!("physical_network", physical_network_from_params)
 end

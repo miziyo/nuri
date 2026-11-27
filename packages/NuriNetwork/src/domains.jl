@@ -13,3 +13,17 @@ abstract type Domain end
 위치량 e = 전위 [V], 흐름량 q = 전류 [A]인 분야다.
 """
 struct Electrical <: Domain end
+
+"""
+    MechanicalTranslational
+
+위치량 e = 속도 [m/s], 흐름량 q = 힘 [N]인 직선 운동 분야다.
+"""
+struct MechanicalTranslational <: Domain end
+
+"""
+    MechanicalRotational
+
+위치량 e = 각속도 [rad/s], 흐름량 q = 토크 [N·m]인 회전 운동 분야다.
+"""
+struct MechanicalRotational <: Domain end
