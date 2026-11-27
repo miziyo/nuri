@@ -69,7 +69,7 @@ steps = Dict("euler" => [4e-4, 2e-4, 1e-4, 5e-5], "heun" => [8e-3, 4e-3, 2e-3, 1
 for (name, method) in (("euler", Euler()), ("heun", Heun()), ("rk4", RK4()))
     errors = Float64[]
     for h in steps[name]
-        t_end = ceil(reference[end]) + 1
+        t_end = 16.0
         result, stats = simulate_fixed_events_proto(linear_drag_system(), method; t_end, n_steps=round(Int, t_end / h))
         push!(errors, maximum(abs.(event_times(result, "ball")[1:BOUNCES] .- reference)))
     end
