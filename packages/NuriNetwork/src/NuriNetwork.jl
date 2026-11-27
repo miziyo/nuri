@@ -1,4 +1,27 @@
-# 분야와 상관없는 흐름량·위치량 회로망과 전기 부품 (작업 017b에서 구현한다).
+# 분야 공통 회로망과 전기 부품을 연결한다.
 module NuriNetwork
+
+include("domains.jl")
+include("component_interface.jl")
+include("local_view.jl")
+include("physical_network.jl")
+include("algebraic_solve.jl")
+include("mode_settling.jl")
+include("network_block.jl")
+include("electrical_passive.jl")
+include("electrical_sources.jl")
+include("electrical_sensors.jl")
+include("diodes.jl")
+include("network_case.jl")
+
+export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
+export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
+       is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,
+       initial_mode, next_mode, settled_mode, newton_step_scale
+export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
+       stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
+export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
+       DCCurrentSource, ACCurrentSource, ControlledCurrentSource, VoltageSensor, CurrentSensor,
+       PiecewiseLinearDiode, ideal_diode, ExponentialDiode
 
 end

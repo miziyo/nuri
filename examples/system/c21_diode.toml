@@ -1,0 +1,66 @@
+[case]
+name = "c21_diode"
+solver = "system"
+
+[simulation]
+t_end = 500e-6
+n_steps = 99
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "circuit"
+type = "electrical_network"
+
+[[block.component]]
+name = "u0"
+type = "ac_voltage_source"
+nodes = ["source", "ground"]
+amp = 1.0
+shift = 180.0
+frequency = 150e3
+
+[[block.component]]
+name = "R1"
+type = "resistor"
+nodes = ["source", "a"]
+R = 1e3
+
+[[block.component]]
+name = "L"
+type = "inductor"
+nodes = ["a", "b"]
+l = 25.3e-6
+r = 0.0
+g = 0.0
+
+[[block.component]]
+name = "iL"
+type = "current_sensor"
+nodes = ["b", "A"]
+
+[[block.component]]
+name = "R2"
+type = "resistor"
+nodes = ["A", "c"]
+R = 20.0
+
+[[block.component]]
+name = "C"
+type = "capacitor"
+nodes = ["c", "ground"]
+c = 100e-9
+r = 0.0
+g = 0.0
+
+[[block.component]]
+name = "uC"
+type = "voltage_sensor"
+nodes = ["c", "ground"]
+
+[[block.component]]
+name = "D"
+type = "diode"
+model = "ideal"
+nodes = ["A", "ground"]

@@ -3,6 +3,7 @@
 
 using NuriCore
 using NuriHeat
+using NuriNetwork
 using NuriSystem
 
 function main(args)

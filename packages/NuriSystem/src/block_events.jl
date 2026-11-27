@@ -47,6 +47,16 @@ function refresh_mode!(mode, ::Block, x, u, t)
 end
 
 """
+    start_mode!(mode, block::Block, x, u, t, x_probe, u_probe, t_probe)
+
+초기 모드 m = M(x,u,t)를 정한다. 시작점에서 g = 0일 때 탐침점의 상태와 입력을 쓸 수 있다.
+기본 메서드는 `refresh_mode!`를 부른다. t와 t_probe의 단위는 [s]다.
+"""
+function start_mode!(mode, block::Block, x, u, t, x_probe, u_probe, t_probe)
+    return refresh_mode!(mode, block, x, u, t)
+end
+
+"""
     simulation_derivatives!(dx, block::Block, x, u, t, internal_state, workspace)
 
 현재 모드를 고정한 상태에서 dx/dt = f(x,u,t)를 저장한다.

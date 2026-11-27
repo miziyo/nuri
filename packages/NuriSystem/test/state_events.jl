@@ -13,6 +13,17 @@ function test_event_output(block, x, u, mode)
     return y
 end
 
+@testset "기본 시작 모드는 현재 입력으로 갱신" begin
+    block = Switch(0.5)
+    started = NuriSystem.simulation_internal_state(block)
+    refreshed = NuriSystem.simulation_internal_state(block)
+    x = Float64[]
+    u = [2.0, 0.8, -3.0]
+    refresh_mode!(refreshed, block, x, u, 0.0)
+    start_mode!(started, block, x, u, 0.0, x, [2.0, 0.3, -3.0], 1e-9)
+    @test test_event_output(block, x, u, started) == test_event_output(block, x, u, refreshed) == [2.0]
+end
+
 @testset "새 블록의 식과 의존 구조" begin
     absolute = Abs()
     @test (n_inputs(absolute), n_outputs(absolute), n_states(absolute)) == (1, 1, 0)

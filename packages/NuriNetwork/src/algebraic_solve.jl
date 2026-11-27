@@ -1,0 +1,121 @@
+# 대수 방정식 F(z;x,u,t) = 0을 위한 작업 공간과 Newton 풀이를 정의한다.
+
+import NuriCore
+
+mutable struct NetworkWorkspace
+    modes::Vector{Int}
+    z::Vector{Float64}
+    residual::Vector{Float64}
+    jacobian::Matrix{Float64}
+    factorization::NuriCore.LUFactorization
+    step::Vector{Float64}
+    frozen::BitVector
+    guard_values::Vector{Float64}
+    cached::Bool
+    cache_time_s::Float64
+    cache_x::Vector{Float64}
+    cache_u::Vector{Float64}
+    cache_modes::Vector{Int}
+    factorized::Bool
+    factorized_modes::Vector{Int}
+    factorization_count::Int
+end
+
+function NetworkWorkspace(unknowns, initial_modes, state_count, input_count, guard_count)
+    factorization = NuriCore.LUFactorization(zeros(unknowns, unknowns), zeros(Int, unknowns))
+    return NetworkWorkspace(copy(initial_modes), zeros(unknowns), zeros(unknowns),
+        zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
+        zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count),
+        copy(initial_modes), false, copy(initial_modes), 0)
+end
+
+# 각 벡터의 원소 타입을 알고 순회하며, 원래 부품 번호로 모드를 찾는다.
+visit_groups!(callback, leading::Tuple, ::Tuple{}, p, modes) = nothing
+
+@inline function visit_groups!(callback::F, leading::Tuple, groups::Tuple, p, modes) where {F}
+    for entry in first(groups)
+        callback(leading..., entry.component, entry.view, p, modes[entry.index])
+    end
+    return visit_groups!(callback, leading, Base.tail(groups), p, modes)
+end
+
+group_step_scale(::Tuple{}, p, step) = 1.0
+
+@inline function group_step_scale(groups::Tuple, p, step)
+    scale = 1.0
+    for entry in first(groups)
+        scale = min(scale, newton_step_scale(entry.component, entry.view, p, step))
+    end
+    return min(scale, group_step_scale(Base.tail(groups), p, step))
+end
+
+@noinline function singular_network(block, modes, t)
+    labels = String[]
+    for i in eachindex(block.views)
+        if !isempty(block.views[i].guards)
+            push!(labels, "$(block.names[i])=$(modes[i])")
+        end
+    end
+    throw(ArgumentError("singular network equations at t = $t. Likely dependent states " *
+        "(loop of capacitors/voltage sources/ideal diodes that are on, or a node joined only by inductors/current sources). " *
+        "Modes: [$(join(labels, ", "))]"))
+end
+
+function factorize_network!(work, block, t)
+    work.factorized = false
+    if !all(isfinite, work.jacobian)
+        singular_network(block, work.modes, t)
+    end
+    copyto!(work.factorization.coefficients, work.jacobian)
+    try
+        NuriCore.factorize_lu!(work.factorization)
+    catch error
+        if error isa ArgumentError
+            singular_network(block, work.modes, t)
+        end
+        rethrow()
+    end
+    work.factorization_count += 1
+    if block.linear
+        copyto!(work.factorized_modes, work.modes)
+        work.factorized = true
+    end
+    return nothing
+end
+
+function solve_network!(work::NetworkWorkspace, block, x, u, t)
+    if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
+        return nothing
+    end
+    work.cached = false
+    p = NetworkPoint(work.z, x, u, t)
+    for iteration in 1:200
+        fill!(work.residual, 0.0)
+        fill!(work.jacobian, 0.0)
+        visit_groups!(evaluate!, (work.residual, work.jacobian), block.groups, p, work.modes)
+        # 선형 회로망의 J는 모드가 달라질 때만 다시 분해한다.
+        if !work.factorized || work.modes != work.factorized_modes
+            factorize_network!(work, block, t)
+        end
+        # J Δz = F를 풀어 현재 대수 해에서 보정량을 뺀다.
+        NuriCore.lu_solve!(work.step, work.factorization, work.residual)
+        if block.linear
+            work.z .-= work.step
+            break
+        end
+        scale = group_step_scale(block.groups, p, work.step)
+        work.z .-= scale .* work.step
+        if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+            break
+        end
+        if iteration == 200
+            throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))
+        end
+    end
+    work.cache_time_s = t
+    copyto!(work.cache_x, x)
+    copyto!(work.cache_u, u)
+    copyto!(work.cache_modes, work.modes)
+    work.cached = true
+    return nothing
+end

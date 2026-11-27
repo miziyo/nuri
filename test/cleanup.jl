@@ -2,6 +2,7 @@
 
 using NuriCore
 using NuriHeat
+using NuriNetwork
 using NuriODE
 using NuriSystem
 
@@ -41,7 +42,7 @@ end
             end
         end
     end
-    for package in (NuriCore, NuriHeat, NuriODE, NuriSystem)
+    for package in (NuriCore, NuriHeat, NuriNetwork, NuriODE, NuriSystem)
         for name in names(package)
             if name != nameof(package)
                 # 다시 export한 이름(예: NuriSystem의 ODEMethod)은 정의한 모듈에 문서가 있다.
