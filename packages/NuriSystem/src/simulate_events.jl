@@ -30,6 +30,34 @@ function refresh_event_modes!(rhs, ranges, state, t)
     return nothing
 end
 
+function start_event_modes!(rhs, ranges, state, t, t_end)
+    # 상류 블록의 초기 모드가 맞아야 탐침점의 입력도 올바르다.
+    refresh_event_modes!(rhs, ranges, state, t)
+    delta_s = 1e-9 * (t_end - t)
+    state_probe = copy(state)
+    dx = similar(state)
+    # 한 걸음은 1차 도함수가 0인 시작(인덕터 뒤 다이오드 전압 ∝ t²)을
+    # 0으로 본다. 현재 모드를 고정한 세 걸음은 3차 항까지 탐침한다.
+    for i in 0:2
+        rhs(dx, state_probe, t + i * delta_s)
+        state_probe .+= delta_s .* dx
+    end
+    t_probe = t + 3 * delta_s
+    evaluate_all_outputs!(rhs, state_probe, t_probe)
+    probe_inputs = Vector{Float64}[]
+    for i in eachindex(rhs.system.blocks)
+        inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        push!(probe_inputs, copy(rhs.u[i]))
+    end
+    evaluate_all_outputs!(rhs, state, t)
+    for (i, _) in ranges
+        inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        start_mode!(rhs.internal_states[i], rhs.system.blocks[i], view(state, rhs.ranges[i]),
+            rhs.u[i], t, view(state_probe, rhs.ranges[i]), probe_inputs[i], t_probe)
+    end
+    return nothing
+end
+
 function event_ode_problem(method::Union{BDF, NDF}, rhs, x, times)
     pattern = system_jacobian_pattern(rhs.system, rhs.groups, rhs.ranges, rhs.input_sources)
     return NuriODE.ODEProblem(rhs, x, (first(times), last(times)); jacobian_pattern=pattern)
@@ -92,7 +120,7 @@ function simulate_events(system, method; t_end, n_steps)
         return nothing
     end
 
-    refresh_event_modes!(rhs, ranges, x, first(times))
+    start_event_modes!(rhs, ranges, x, first(times), last(times))
     problem = event_ode_problem(method, rhs, x, times)
     events = NuriODE.StateEvents(guards!, directions; terminal, affect!, observe!)
     integrator = NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2])

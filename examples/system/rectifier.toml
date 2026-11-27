@@ -1,0 +1,50 @@
+[case]
+name = "rectifier"
+solver = "system"
+
+[simulation]
+t_end = 40e-3
+n_steps = 79
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "circuit"
+type = "electrical_network"
+
+[[block.component]]
+name = "u0"
+type = "ac_voltage_source"
+nodes = ["source", "ground"]
+amp = 5.0
+shift = 0.0
+frequency = 50.0
+
+[[block.component]]
+name = "D"
+type = "diode"
+model = "exponential"
+nodes = ["source", "out"]
+IS = 1e-12
+N = 1.8
+T = 298.15
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["out", "ground"]
+R = 1e3
+
+[[block.component]]
+name = "C"
+type = "capacitor"
+nodes = ["out", "ground"]
+c = 10e-6
+r = 0.0
+g = 0.0
+
+[[block.component]]
+name = "uC"
+type = "voltage_sensor"
+nodes = ["out", "ground"]

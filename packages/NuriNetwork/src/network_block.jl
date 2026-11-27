@@ -1,0 +1,117 @@
+# 회로망을 중앙 적분기가 호출하는 블록 하나로 만든다.
+
+struct ComponentEntry{C <: Component}
+    component::C
+    view::LocalView
+    index::Int
+end
+
+"""
+    NetworkBlock(network)
+
+회로망을 복사하고 F(z;x,u,t) = 0의 해로 dx/dt, 출력 y와 감시 함수 g를 계산하는 블록을 만든다.
+입력, 출력, 상태, 감시 함수의 번호는 부품 추가 순서를 따른다.
+"""
+struct NetworkBlock{G <: Tuple} <: NuriSystem.Block
+    groups::G
+    components::Vector{Component}
+    names::Vector{String}
+    views::Vector{LocalView}
+    initial::Vector{Float64}
+    directions::Vector{Int}
+    owners::Vector{Int}
+    initial_modes::Vector{Int}
+    unknowns::Int
+    input_count::Int
+    output_count::Int
+    linear::Bool
+end
+
+function NetworkBlock(network::PhysicalNetwork)
+    if isempty(network.components)
+        throw(ArgumentError("cannot build a network with no components"))
+    end
+    network_copy = deepcopy(network)
+    layout = network_layout(network_copy)
+    groups = group_components(network_copy.components, layout.views)
+    return NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
+        layout.initial, layout.directions, layout.owners, layout.modes,
+        layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components))
+end
+
+function group_components(components, views)
+    groups = Vector[]
+    group_numbers = Dict{DataType, Int}()
+    for (i, component) in enumerate(components)
+        number = get!(group_numbers, typeof(component)) do
+            push!(groups, ComponentEntry{typeof(component)}[])
+            return length(groups)
+        end
+        push!(groups[number], ComponentEntry(component, views[i], i))
+    end
+    return Tuple(groups)
+end
+
+NuriSystem.n_inputs(block::NetworkBlock) = block.input_count
+NuriSystem.n_outputs(block::NetworkBlock) = block.output_count
+NuriSystem.n_states(block::NetworkBlock) = length(block.initial)
+NuriSystem.initial_state(block::NetworkBlock) = copy(block.initial)
+NuriSystem.has_direct_feedthrough(block::NetworkBlock) = block.input_count > 0
+NuriSystem.n_events(block::NetworkBlock) = length(block.directions)
+NuriSystem.event_directions(block::NetworkBlock) = copy(block.directions)
+NuriSystem.event_terminal(block::NetworkBlock) = fill(true, length(block.directions))
+
+function NuriSystem.simulation_internal_state(block::NetworkBlock)
+    return NetworkWorkspace(block.unknowns, block.initial_modes, length(block.initial),
+        block.input_count, length(block.directions))
+end
+
+function NuriSystem.simulation_derivatives!(dx, block::NetworkBlock, x, u, t, work::NetworkWorkspace, workspace)
+    solve_network!(work, block, x, u, t)
+    visit_groups!(state_derivatives!, (dx,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    return nothing
+end
+
+function NuriSystem.simulation_output!(y, block::NetworkBlock, x, u, t, work::NetworkWorkspace, workspace)
+    solve_network!(work, block, x, u, t)
+    visit_groups!(component_outputs!, (y,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    return nothing
+end
+
+function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t, work::NetworkWorkspace)
+    solve_network!(work, block, x, u, t)
+    visit_groups!(guards!, (g,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    return nothing
+end
+
+function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index, work::NetworkWorkspace)
+    owner = block.owners[index]
+    local_guard = index - first(block.views[owner].guards) + 1
+    old_mode = work.modes[owner]
+    new_mode = next_mode(block.components[owner], old_mode, local_guard)
+    if new_mode != old_mode
+        work.modes[owner] = new_mode
+        work.frozen[owner] = true
+    end
+    return nothing
+end
+
+function NuriSystem.refresh_mode!(work::NetworkWorkspace, block::NetworkBlock, x, u, t)
+    return settle_network_modes!(work, block, x, u, t)
+end
+
+function NuriSystem.start_mode!(work::NetworkWorkspace, block::NetworkBlock, x, u, t, x_probe, u_probe, t_probe)
+    return settle_network_modes!(work, block, x, u, t, (x_probe, u_probe, t_probe))
+end
+
+function NuriSystem.derivatives!(dx, block::NetworkBlock, x, u, t)
+    work = NuriSystem.simulation_internal_state(block)
+    NuriSystem.refresh_mode!(work, block, x, u, t)
+    return NuriSystem.simulation_derivatives!(dx, block, x, u, t, work, nothing)
+end
+
+function NuriSystem.outputs!(y, block::NetworkBlock, x, u, t)
+    work = NuriSystem.simulation_internal_state(block)
+    NuriSystem.refresh_mode!(work, block, x, u, t)
+    return NuriSystem.simulation_output!(y, block, x, u, t, work, nothing)
+end

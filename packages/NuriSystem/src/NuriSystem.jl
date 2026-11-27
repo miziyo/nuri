@@ -14,7 +14,7 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        derivative_dependencies, output_dependencies, simulation_workspace
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
-       refresh_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
+       refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
 
 include("block_interface.jl")
 include("cosimulation.jl")

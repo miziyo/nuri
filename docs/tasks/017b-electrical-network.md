@@ -25,7 +25,7 @@
 - 식 F(z; x, u, t) = 0:
   - 절점 행: 그 절점에서 부품 쪽으로 나가는 흐름량의 합 = 0 (전기의 KCL).
   - 부품 행: 부품 내부 미지수 하나마다 식 하나.
-- Newton 법으로 F = 0을 푼다: J Δz = −F, z ← z − s Δz (s는 걸음 비율, 아래 지수 다이오드). 그다음 부품이 dx/dt와 출력 y를 계산한다.
+- Newton 법으로 F = 0을 푼다: J Δz = F, z ← z − s Δz (s는 걸음 비율, 아래 지수 다이오드). (처음 판의 `J Δz = −F`는 부호 오류였다. 구현 에이전트 질문 1, 2026-11-27.) 그다음 부품이 dx/dt와 출력 y를 계산한다.
 
 ### 시제품 확인 (2026-11-27, 검수 에이전트)
 
@@ -193,8 +193,9 @@ v = v_p − v_n, q는 2절의 흐름량이다. 위 표의 "i"는 + 포트로 들
   - v_new ≤ V_crit 이거나 |Δv| ≤ 2 N U_T 이면 s = 1.
   - v_old / (N U_T) > 80 (접선 구간)이면 s = 1.
   - v_old > 0이면 a = 1 + Δv / (N U_T). a > 0이면 v_lim = v_old + N U_T ln(a), 아니면 v_lim = V_crit.
-  - v_old ≤ 0이면 v_lim = N U_T ln(v_new / (N U_T)).
-  - s = (v_lim − v_old) / Δv.
+  - v_old ≤ 0이면: v_new ≤ 0이면 s = 1. 아니면 v_lim = N U_T ln(v_new / (N U_T)).
+  - s = (v_lim − v_old) / Δv. 이 s가 0 < s ≤ 1 밖이면 s = 1로 둔다 (제한하지 않는다).
+  - 이유: SPICE 원식은 전압이 내려가는 걸음(예: v_old = 0.8 V, Δv = −0.1 V, a < 0 → v_lim = V_crit)에서 s ≈ 4.25를 만든다. 내려가는 걸음은 지수가 작아지므로 제한할 필요가 없다. I_S가 아주 커서 V_crit < 0이면 v_new ≤ 0에서 로그 인수가 0 이하가 된다 (구현 에이전트 질문 2, 2026-11-27).
 
 ### 10. CLI (`network_case.jl`)
 
@@ -251,7 +252,7 @@ frequency = 150e3
    (가) 전압 센서 → `integrator(0)` → 제어 전압원: x = [v_C, w], dv_C/dt = (w − v_C)/τ, dw/dt = v_C, τ = 1 ms. 해석해 exp(A t)[1, 0].
    (나) 전류 센서 → `gain(−500)` → 제어 전압원 (대수 루프): v_C = exp(−t / (1.5 kΩ × 1 µF)).
    세 방법 1e-10, t_end 5 ms: v_C 오차 ≤ 1e-8 V.
-10. **Newton 제한:** `newton_step_scale`을 직접 부른다 (I_S 1e-8, N U_T = 26 mV): (가) v_old = 0.5, Δv = 2 → s = (26e-3 ln(1 + 2/26e-3)) / 2와 1e-14 이하. (나) v_old = −7.3e7, Δv = 7.3e7 + 0.7 → v_lim = 26e-3 ln(0.7/26e-3). (다) Δv = 0.04 (≤ 2 N U_T) → s = 1. (라) v_new ≤ V_crit → s = 1.
+10. **Newton 제한:** `newton_step_scale`을 직접 부른다 (I_S 1e-8, N U_T = 26 mV): (가) v_old = 0.5, Δv = 2 → s = (26e-3 ln(1 + 2/26e-3)) / 2와 1e-14 이하. (나) v_old = −7.3e7, Δv = 7.3e7 + 0.7 → v_lim = 26e-3 ln(0.7/26e-3). (다) Δv = 0.04 (≤ 2 N U_T) → s = 1. (라) v_new ≤ V_crit → s = 1. (마) v_old = 0.8, Δv = −0.1 → s = 1 (원식은 4.25). (바) I_S = 0.026 A (V_crit < 0), v_old = −1, Δv = 0.995 (v_new = −0.005) → s = 1.
 11. **CLI:** 예제 3개가 실행되고, 같은 회로를 API로 만든 결과와 기록이 `==`이다.
 12. **할당과 분해 재사용:** C21 구간 선형 블록에서 예비 실행 뒤 `simulation_derivatives!`, `simulation_output!`, `event_values!`의 `@allocated`가 0. E1 회로를 BDF 1e-8로 풀 때 LU 분해 횟수가 1 (블록 내부 상태에 분해 횟수 셈을 둔다). C21 이상 다이오드를 DOPRI5 1e-8로 풀 때 분해 횟수 ≤ 2 × 사건 수 + 4.
 

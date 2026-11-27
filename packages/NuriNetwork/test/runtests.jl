@@ -1,0 +1,18 @@
+# 분야 공통 조립, 전기 부품, 사건, CLI와 회로망 작업 공간을 검증한다.
+module NuriNetworkTests
+
+using Test
+using LinearAlgebra
+using NuriCore: load_case, run_case, result_summary
+using NuriNetwork
+using NuriSystem
+
+const REPO = normpath(joinpath(@__DIR__, "..", "..", ".."))
+include(joinpath(REPO, "benchmarks", "electrical_network_fixtures.jl"))
+using .ElectricalNetworkFixtures
+
+include("assembly.jl")
+include("circuits.jl")
+include("interface.jl")
+
+end

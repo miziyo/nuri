@@ -1,6 +1,7 @@
 # 013 명세의 정확도, 야코비안 구조, 제자리 우변 할당량을 검증한다.
 
 using NuriHeat
+using NuriNetwork
 using NuriODE: BDF
 using Random: MersenneTwister, randn
 using SparseArrays: nnz
@@ -82,22 +83,29 @@ function system_speed_missing_columns(rhs, x, pattern, random)
     return missing_count
 end
 
-function check_system_speed_pattern(name, system, random)
+function check_system_speed_pattern(name, system, random; prefix="System speed")
     rhs, x = NuriSystem.prepare_simulation(system)
     pattern = NuriSystem.system_jacobian_pattern(system, rhs.groups, rhs.ranges, rhs.input_sources)
     missing_count = system_speed_missing_columns(rhs, x, pattern, random)
-    println("System speed 구조 $name 저장 원소: $(nnz(pattern)) 누락: $missing_count")
+    println("$prefix 구조 $name 저장 원소: $(nnz(pattern)) 누락: $missing_count")
     @test missing_count == 0
     return pattern
 end
 
 function benchmark_system_speed_pattern()
     random = MersenneTwister(13)
+    electrical_random = MersenneTwister(13)
     examples = joinpath(@__DIR__, "..", "examples", "system")
     for path in readdir(examples; join=true)
         if endswith(path, ".toml")
             case = load_case(path)
-            check_system_speed_pattern(case.name, NuriSystem.system_from_case(case), random)
+            system = NuriSystem.system_from_case(case)
+            if any(block -> block isa NetworkBlock, system.blocks)
+                # 새 예제도 검사하되 기존 예제의 난수 순서와 출력 형식을 유지한다.
+                check_system_speed_pattern(case.name, system, electrical_random; prefix="ELECTRICAL")
+            else
+                check_system_speed_pattern(case.name, system, random)
+            end
         end
     end
     check_system_speed_pattern("혼합 대수 루프", speed_mixed_thermal_system(), random)

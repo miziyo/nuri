@@ -1,0 +1,59 @@
+[case]
+name = "rc_ramp"
+solver = "system"
+
+[simulation]
+t_end = 5e-3
+n_steps = 100
+method = "ndf"
+
+[[block]]
+name = "slope"
+type = "constant"
+value = 1000.0
+
+[[block]]
+name = "ramp"
+type = "integrator"
+x0 = 0.0
+
+[[block]]
+name = "circuit"
+type = "electrical_network"
+
+[[block.component]]
+name = "V"
+type = "controlled_voltage_source"
+nodes = ["source", "ground"]
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["source", "a"]
+R = 1e3
+
+[[block.component]]
+name = "iC"
+type = "current_sensor"
+nodes = ["a", "out"]
+
+[[block.component]]
+name = "C"
+type = "capacitor"
+nodes = ["out", "ground"]
+c = 1e-6
+r = 0.0
+g = 0.0
+
+[[block.component]]
+name = "uC"
+type = "voltage_sensor"
+nodes = ["out", "ground"]
+
+[[connection]]
+from = "slope:1"
+to = "ramp:1"
+
+[[connection]]
+from = "ramp:1"
+to = "circuit:1"
