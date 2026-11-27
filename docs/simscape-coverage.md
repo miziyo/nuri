@@ -6,7 +6,7 @@
 
 ## 목록
 
-`docs/simscape-inventory.csv`는 설치된 라이브러리에서 뽑은 블록 목록이다. MATLAB R2026a의 `find_system(..., 'BlockType', 'SimscapeBlock')`로 뽑았다. 열은 `library, section, group, block, path`다.
+`docs/simscape-inventory.csv`는 설치된 라이브러리에서 뽑은 블록 목록이다. MATLAB R2026a의 `find_system(..., 'BlockType', 'SimscapeBlock')`로 뽑았다. 열은 `library, section, group, block, path, benchmark`다. `benchmark`는 그 블록을 검증한 벤치마크 파일과 모델이다. 작업을 병합할 때마다 검수 에이전트가 채운다 (2026-11-28: 31개).
 
 | 라이브러리 | 이름 | 블록 수 |
 |---|---|---|
