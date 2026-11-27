@@ -2,7 +2,7 @@
 
 julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "23e781900bf1bb72c3cd2dd6e7de6926b0dbfe60"
+project_hash = "e3e7de59ff8228331dfb6c8a8294e6e7f51b84e6"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -51,7 +51,7 @@ uuid = "d6f4376e-aef5-505a-96c1-9c027394607a"
 version = "1.11.0"
 
 [[deps.Nuri]]
-deps = ["LinearAlgebra", "NuriCore", "NuriHeat", "NuriODE", "NuriSystem", "Printf", "Random", "SparseArrays", "Test"]
+deps = ["LinearAlgebra", "NuriCore", "NuriHeat", "NuriNetwork", "NuriODE", "NuriSystem", "Printf", "Random", "SparseArrays", "Test"]
 path = "."
 uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
@@ -66,6 +66,12 @@ version = "0.1.0"
 deps = ["NuriCore", "NuriSystem"]
 path = "packages/NuriHeat"
 uuid = "af55b426-3e19-4b4f-9135-10575c607090"
+version = "0.1.0"
+
+[[deps.NuriNetwork]]
+deps = ["NuriCore", "NuriSystem"]
+path = "packages/NuriNetwork"
+uuid = "1de34a24-f584-4080-a300-36c73388fcb3"
 version = "0.1.0"
 
 [[deps.NuriODE]]

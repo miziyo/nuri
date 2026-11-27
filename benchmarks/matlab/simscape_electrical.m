@@ -25,6 +25,10 @@ problems = {
     struct('name', 'c21_shockley', 'build', @() build_c21('exp'), 'reference', 'electrical_c21_shockley_full_reference.csv', 'columns', [2 3], 'stop_s', 500e-6)
     struct('name', 'rectifier', 'build', @build_rectifier, 'reference', 'electrical_rectifier_reference.csv', 'columns', 2, 'stop_s', 40e-3)
     };
+if strcmp(output_file, 'reference')
+    write_full_records(problems, data_folder);
+    return
+end
 record_count = 101;
 file_id = fopen(output_file, 'w');
 fprintf(file_id, 'problem,solver,rtol,atol,scd,nsteps,nfailed,nfevals,time_s\n');
@@ -68,6 +72,33 @@ for p = 1:numel(problems)
     close_system(model, 0);
 end
 fclose(file_id);
+end
+
+% simscape_electrical('reference'): 기준해와 같은 기록 시각(5001개, 4001개)의 Simscape 결과를 쓴다.
+% 파일: benchmarks/data/simscape_electrical_<문제>.csv. 열: t [s], 출력 (C21: 전류 [A], 전압 [V]; 정류기: 전압 [V]).
+% 풀이기: ode45, RelTol 1e-10, AbsTol 1e-13 (이 측정의 가장 정확한 쪽).
+function write_full_records(problems, data_folder)
+for p = 1:numel(problems)
+    problem = problems{p};
+    model = problem.build();
+    reference = readmatrix(fullfile(data_folder, problem.reference));
+    record_count = size(reference, 1);
+    set_param(model, 'StopTime', num2str(problem.stop_s, 17), 'Solver', 'ode45', 'RelTol', '1e-10', ...
+        'AbsTol', '1e-13', 'OutputOption', 'SpecifiedOutputTimes', ...
+        'OutputTimes', sprintf('linspace(0, %.17g, %d)', problem.stop_s, record_count));
+    out = sim(model);
+    data = [out.tout(:), out.yout];
+    file_id = fopen(fullfile(data_folder, ['simscape_electrical_' problem.name '.csv']), 'w');
+    if size(data, 2) == 3
+        fprintf(file_id, 't_s,current_A,voltage_V\n');
+        fprintf(file_id, '%.17e,%.17e,%.17e\n', data');
+    else
+        fprintf(file_id, 't_s,voltage_V\n');
+        fprintf(file_id, '%.17e,%.17e\n', data');
+    end
+    fclose(file_id);
+    close_system(model, 0);
+end
 end
 
 function [out, elapsed_s] = timed_sim(model, solver, rtol, atol)
