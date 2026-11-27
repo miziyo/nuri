@@ -29,6 +29,13 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_motion_sensor=(RotationalMotionSensor, (offset=:initial_angle_rad,)),
     force_sensor=(ForceSensor, (;)),
     torque_sensor=(TorqueSensor, (;)),
+    gear_box=(GearBox, (ratio=:ratio,)),
+    lever=(Lever, (arm_AC=:arm_AC_m, arm_BC=:arm_BC_m)),
+    wheel_and_axle=(WheelAndAxle, (R=:radius_m, or=:orientation)),
+    simple_gear=(SimpleGear, (ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc)),
+    rack_and_pinion=(RackAndPinion, (
+        param=:parameterization, radius=:radius_m, n_teeth=:teeth_count, x_tooth=:tooth_spacing_m,
+        rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m)),
 )
 
 const DIODE_MODELS = (
@@ -66,8 +73,23 @@ function network_component_from_params(params)
     keywords = Pair{Symbol, Any}[]
     for (key, keyword) in pairs(mapping)
         name = String(key)
-        if haskey(params, name)
-            push!(keywords, keyword => params[name])
+        if !haskey(params, name)
+            continue
+        end
+        value = params[name]
+        if keyword === :mu_visc
+            if !isa(value, AbstractVector) || length(value) != 2
+                throw(ArgumentError("mu_visc [N·m·s/rad] must be an array of two values [B, F]"))
+            end
+            push!(keywords, :base_viscous_N_m_s_rad => value[1])
+            push!(keywords, :follower_viscous_N_m_s_rad => value[2])
+        elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction)
+            if !isa(value, String)
+                throw(ArgumentError("$name must be a string"))
+            end
+            push!(keywords, keyword => Symbol(value))
+        else
+            push!(keywords, keyword => value)
         end
     end
     return constructor(; keywords...)

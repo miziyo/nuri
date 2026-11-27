@@ -83,8 +83,12 @@ function system_speed_missing_columns(rhs, x, pattern, random)
     return missing_count
 end
 
-function check_system_speed_pattern(name, system, random; prefix="System speed")
+function check_system_speed_pattern(name, system, random; prefix="System speed", initialize_rhs=false)
     rhs, x = NuriSystem.prepare_simulation(system)
+    if initialize_rhs
+        # 기구의 종속 상태 제약은 차분용 교란 전에 일관된 초기 상태에서 검사한다.
+        rhs(similar(x), x, 0.0)
+    end
     pattern = NuriSystem.system_jacobian_pattern(system, rhs.groups, rhs.ranges, rhs.input_sources)
     missing_count = system_speed_missing_columns(rhs, x, pattern, random)
     println("$prefix 구조 $name 저장 원소: $(nnz(pattern)) 누락: $missing_count")
@@ -101,7 +105,11 @@ function benchmark_system_speed_pattern()
         if endswith(path, ".toml")
             case = load_case(path)
             system = NuriSystem.system_from_case(case)
-            if any(block -> block isa NetworkBlock, system.blocks)
+            if case.name == "rack_and_pinion"
+                # 새 기구 예제에는 별도의 난수열을 써서 기존 절점별 표본을 유지한다.
+                check_system_speed_pattern(case.name, system, MersenneTwister(13);
+                    prefix="ELECTRICAL", initialize_rhs=true)
+            elseif any(block -> block isa NetworkBlock, system.blocks)
                 # 새 예제도 검사하되 기존 예제의 난수 순서와 출력 형식을 유지한다.
                 check_system_speed_pattern(case.name, system, electrical_random; prefix="ELECTRICAL")
             elseif any(block -> block isa RopePendulum, system.blocks)

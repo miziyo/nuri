@@ -1,0 +1,66 @@
+[case]
+name = "rack_and_pinion"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 100
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+
+[[block]]
+name = "value"
+type = "constant"
+value = 0.2
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensor"
+type = "translational_motion_sensor"
+nodes = ["out", "ground"]
+
+[[block.component]]
+name = "rack"
+type = "rack_and_pinion"
+nodes = ["j", "rr"]
+param = "radius"
+radius = 0.05
+rack_direction_sign = "positive"
+mu_visc_P = 0.001
+mu_visc_R = 0.5
+
+[[block.component]]
+name = "J"
+type = "inertia"
+nodes = ["j"]
+inertia = 0.001
+
+[[block.component]]
+name = "src"
+type = "controlled_torque_source"
+nodes = ["j", "ground"]
+
+[[block.component]]
+name = "fs"
+type = "force_sensor"
+nodes = ["rr", "out"]
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["out"]
+mass = 1.0
+
+[[block.component]]
+name = "k"
+type = "translational_spring"
+nodes = ["out", "ground"]
+spr_rate = 50.0
+
+[[connection]]
+from = "value:1"
+to = "net:1"
