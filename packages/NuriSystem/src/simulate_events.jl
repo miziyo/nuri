@@ -72,8 +72,11 @@ function copy_event_outputs(rhs)
 end
 
 function simulate_events(system, method; t_end, n_steps)
+    if method isa Union{Euler, Heun, RK4}
+        return simulate_fixed_events(system, method; t_end, n_steps)
+    end
     if !isa(method, Union{DormandPrince, BDF, NDF})
-        throw(ArgumentError("state events need method dopri5, bdf or ndf; fixed-step event handling is planned for task 017"))
+        throw(ArgumentError("state events need method dopri5, bdf, ndf, euler, heun or rk4"))
     end
     if any(block -> block isa CoSimulationBlock, system.blocks)
         throw(ArgumentError("state events cannot be combined with co-simulation blocks"))
