@@ -71,6 +71,14 @@ initial_states(::Component) = Float64[]
 function evaluate! end
 
 """
+    time_derivative!(dF, component, view, p, mode)
+
+점 p = (z,x,u,t)에서 부품 잔차의 시간 편미분 ∂F/∂t를 dF에 누적한다.
+시각 t [s]에 명시적으로 의존하지 않는 부품의 기본값은 0이다.
+"""
+time_derivative!(dF, ::Component, view, p, mode) = nothing
+
+"""
     state_derivatives!(dx, component, view, p, mode)
 
 점 p = (z,x,u,t)에서 부품의 미분식 dx/dt를 해당 상태 위치에 쓴다.

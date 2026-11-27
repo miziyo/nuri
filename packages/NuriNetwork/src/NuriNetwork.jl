@@ -5,6 +5,7 @@ include("domains.jl")
 include("component_interface.jl")
 include("local_view.jl")
 include("physical_network.jl")
+include("dependent_states.jl")
 include("algebraic_solve.jl")
 include("mode_settling.jl")
 include("network_block.jl")
@@ -17,7 +18,7 @@ include("network_case.jl")
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,
-       initial_mode, next_mode, settled_mode, newton_step_scale
+       initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,

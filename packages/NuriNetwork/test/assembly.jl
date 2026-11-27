@@ -61,7 +61,7 @@ function parallel_capacitors(resistance_Ohm)
     return network
 end
 
-@testset "4. 종속 상태에서 특이 오류" begin
+@testset "4. 종속 상태 처리 (019)" begin
     shared_capacitors = parallel_capacitors(0)
     parallel_voltage = PhysicalNetwork()
     add_component!(parallel_voltage, "V", DCVoltageSource(), "out", "ground")
@@ -84,18 +84,28 @@ end
     add_component!(parallel_diode, "C", Capacitor(; series_resistance_Ohm=0), "out", "ground")
 
     method = electrical_method(ELECTRICAL_METHODS[2][2], 1e-8)
-    for (label, network) in zip(("가", "나", "다", "라", "마"),
-            (shared_capacitors, parallel_voltage, series_inductors, series_current, parallel_diode))
+    run_circuit(network) = simulate(circuit_system(network), method; t_end=10e-3, n_steps=100)
+    @testset "가" begin
+        result = run_circuit(shared_capacitors)
+        @test abs(result.outputs["circuit"][1, end] - 1.0) <= 1e-6
+    end
+    for (label, network) in (("나", parallel_voltage), ("라", series_current))
         @testset "$label" begin
-            error = try
-                simulate(circuit_system(network), method; t_end=10e-3, n_steps=100)
+            caught = try
+                run_circuit(network)
+                nothing
             catch exception
                 exception
             end
-            @test error isa ArgumentError
-            @test occursin("singular network equations", sprint(showerror, error))
-            if label == "마"
-                @test occursin("Modes: [D=1]", sprint(showerror, error))
+            @test caught isa ArgumentError
+            @test occursin("inconsistent dependent states", sprint(showerror, caught))
+        end
+    end
+    for (label, network) in (("다", series_inductors), ("마", parallel_diode))
+        @testset "$label" begin
+            @test begin
+                run_circuit(network)
+                true
             end
         end
     end

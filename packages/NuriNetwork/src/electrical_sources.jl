@@ -45,6 +45,12 @@ component_internals(::ACVoltageSource) = 1
     return evaluate_across_source!(F, J, view, p, voltage_V)
 end
 
+@inline function time_derivative!(dF, component::ACVoltageSource, view, point, mode)
+    angle_rad = component.angular_frequency_rad_s * point.t + component.shift_rad
+    rate_V_s = -component.amplitude_V * component.angular_frequency_rad_s * cos(angle_rad)
+    return add_equation!(dF, view, 1, rate_V_s)
+end
+
 """
     ControlledVoltageSource()
 
@@ -101,6 +107,12 @@ port_domains(::ACCurrentSource) = (Electrical, Electrical)
 @inline function evaluate!(F, J, component::ACCurrentSource, view, p, mode)
     current_A = component.amplitude_A * sin(component.angular_frequency_rad_s * p.t + component.shift_rad)
     return evaluate_through_source!(F, view, -current_A)
+end
+
+@inline function time_derivative!(dF, component::ACCurrentSource, view, point, mode)
+    angle_rad = component.angular_frequency_rad_s * point.t + component.shift_rad
+    rate_A_s = -component.amplitude_A * component.angular_frequency_rad_s * cos(angle_rad)
+    return evaluate_through_source!(dF, view, rate_A_s)
 end
 
 """
