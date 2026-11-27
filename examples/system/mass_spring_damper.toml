@@ -1,0 +1,56 @@
+[case]
+name = "mass_spring_damper"
+solver = "system"
+
+[simulation]
+t_end = 1.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+
+[[block]]
+name = "force"
+type = "constant"
+value = 10.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensor"
+type = "translational_motion_sensor"
+nodes = ["m", "ground"]
+
+[[block.component]]
+name = "mass"
+type = "mass"
+nodes = ["m"]
+mass = 2.0
+
+[[block.component]]
+name = "fs"
+type = "force_sensor"
+nodes = ["m", "fc"]
+
+[[block.component]]
+name = "spring"
+type = "translational_spring"
+nodes = ["fc", "ground"]
+spr_rate = 800.0
+
+[[block.component]]
+name = "damper"
+type = "translational_damper"
+nodes = ["m", "ground"]
+D = 8.0
+
+[[block.component]]
+name = "source"
+type = "controlled_force_source"
+nodes = ["m", "ground"]
+
+[[connection]]
+from = "force:1"
+to = "net:1"

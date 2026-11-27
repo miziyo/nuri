@@ -1,4 +1,4 @@
-# 분야 공통 회로망과 전기 부품을 연결한다.
+# 분야 공통 회로망과 전기·기계 부품을 연결한다.
 module NuriNetwork
 
 include("domains.jl")
@@ -13,9 +13,13 @@ include("electrical_passive.jl")
 include("electrical_sources.jl")
 include("electrical_sensors.jl")
 include("diodes.jl")
+include("mechanical_translational.jl")
+include("mechanical_rotational.jl")
+include("mechanical_sources_sensors.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
+export MechanicalTranslational, MechanicalRotational
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
@@ -24,5 +28,9 @@ export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
        DCCurrentSource, ACCurrentSource, ControlledCurrentSource, VoltageSensor, CurrentSensor,
        PiecewiseLinearDiode, ideal_diode, ExponentialDiode
+export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper, RotationalDamper,
+       TranslationalInerter, RotationalInerter, ControlledForceSource, ControlledTorqueSource,
+       ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
+       RotationalMotionSensor, ForceSensor, TorqueSensor
 
 end
