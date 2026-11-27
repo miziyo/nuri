@@ -1,0 +1,16 @@
+# ARGESIM C21 줄 진자의 흔들림과 낙하를 계산한다.
+
+[case]
+name = "c21_pendulum"
+solver = "system"
+
+[simulation]
+t_end = 10.0
+n_steps = 1000
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+
+[[block]]
+name = "pendulum"
+type = "rope_pendulum"

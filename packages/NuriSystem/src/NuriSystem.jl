@@ -12,7 +12,7 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        add_heat_flow_output!, ThermalNetworkBlock, CoSimulationBlock,
        initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!,
        derivative_dependencies, output_dependencies, simulation_workspace
-export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator,
+export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
        refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
 
@@ -23,6 +23,7 @@ include("block_dependencies.jl")
 include("block_events.jl")
 include("event_signal_blocks.jl")
 include("limited_second_order.jl")
+include("rope_pendulum.jl")
 include("thermal_components.jl")
 include("thermal_network.jl")
 include("thermal_network_block.jl")
