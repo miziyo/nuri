@@ -14,5 +14,6 @@ using .ElectricalNetworkFixtures
 include("assembly.jl")
 include("circuits.jl")
 include("interface.jl")
+include("dependent_states.jl")
 
 end

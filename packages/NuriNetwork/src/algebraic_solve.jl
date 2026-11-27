@@ -19,6 +19,7 @@ mutable struct NetworkWorkspace
     factorized::Bool
     factorized_modes::Vector{Int}
     factorization_count::Int
+    reduction::Union{Nothing, DependentStateReduction}
 end
 
 function NetworkWorkspace(unknowns, initial_modes, state_count, input_count, guard_count)
@@ -26,7 +27,14 @@ function NetworkWorkspace(unknowns, initial_modes, state_count, input_count, gua
     return NetworkWorkspace(copy(initial_modes), zeros(unknowns), zeros(unknowns),
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count),
-        copy(initial_modes), false, copy(initial_modes), 0)
+        copy(initial_modes), false, copy(initial_modes), 0, nothing)
+end
+
+@inline function assemble_network!(residual, jacobian, block, point, modes)
+    fill!(residual, 0.0)
+    fill!(jacobian, 0.0)
+    visit_groups!(evaluate!, (residual, jacobian), block.groups, point, modes)
+    return nothing
 end
 
 # 각 벡터의 원소 타입을 알고 순회하며, 원래 부품 번호로 모드를 찾는다.
@@ -49,24 +57,23 @@ group_step_scale(::Tuple{}, p, step) = 1.0
     return min(scale, group_step_scale(Base.tail(groups), p, step))
 end
 
-@noinline function singular_network(block, modes, t)
+function network_mode_labels(block, modes)
     labels = String[]
     for i in eachindex(block.views)
         if !isempty(block.views[i].guards)
             push!(labels, "$(block.names[i])=$(modes[i])")
         end
     end
-    throw(ArgumentError("singular network equations at t = $t. Likely dependent states " *
-        "(loop of capacitors/voltage sources/ideal diodes that are on, or a node joined only by inductors/current sources). " *
-        "Modes: [$(join(labels, ", "))]"))
+    return "Modes: [$(join(labels, ", "))]"
 end
 
-function factorize_network!(work, block, t)
-    work.factorized = false
-    if !all(isfinite, work.jacobian)
-        singular_network(block, work.modes, t)
-    end
-    copyto!(work.factorization.coefficients, work.jacobian)
+@noinline function singular_network(block, modes, t)
+    throw(ArgumentError("singular network equations at t = $t. Likely dependent states " *
+        "(loop of capacitors/voltage sources/ideal diodes that are on, or a node joined only by inductors/current sources). " *
+        network_mode_labels(block, modes)))
+end
+
+function factorize_network_coefficients!(work, block, t)
     try
         NuriCore.factorize_lu!(work.factorization)
     catch error
@@ -75,11 +82,28 @@ function factorize_network!(work, block, t)
         end
         rethrow()
     end
-    work.factorization_count += 1
-    if block.linear
-        copyto!(work.factorized_modes, work.modes)
-        work.factorized = true
+    return nothing
+end
+
+function factorize_network!(work, block, point)
+    work.factorized = false
+    if !all(isfinite, work.jacobian)
+        singular_network(block, work.modes, point.t)
     end
+    # 선형 모드 준비가 실패하면 이전 LU도 덮어썼을 수 있으므로 다시 준비한다.
+    prepare_mode = block.linear || work.factorization_count == 0 || work.modes != work.factorized_modes
+    if prepare_mode
+        work.reduction = prepare_dependent_states(work, block, point)
+    end
+    if work.reduction === nothing
+        copyto!(work.factorization.coefficients, work.jacobian)
+        factorize_network_coefficients!(work, block, point.t)
+    end
+    if prepare_mode
+        copyto!(work.factorized_modes, work.modes)
+    end
+    work.factorization_count += 1
+    work.factorized = block.linear
     return nothing
 end
 
@@ -90,12 +114,19 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
     work.cached = false
     p = NetworkPoint(work.z, x, u, t)
     for iteration in 1:200
-        fill!(work.residual, 0.0)
-        fill!(work.jacobian, 0.0)
-        visit_groups!(evaluate!, (work.residual, work.jacobian), block.groups, p, work.modes)
         # 선형 회로망의 J는 모드가 달라질 때만 다시 분해한다.
-        if !work.factorized || work.modes != work.factorized_modes
-            factorize_network!(work, block, t)
+        needs_factorization = !work.factorized || work.modes != work.factorized_modes
+        reduction = work.reduction
+        if needs_factorization || reduction === nothing
+            assemble_network!(work.residual, work.jacobian, block, p, work.modes)
+        end
+        if needs_factorization
+            factorize_network!(work, block, p)
+            reduction = work.reduction
+        end
+        if reduction !== nothing
+            solve_dependent_states!(work, block, p, reduction)
+            break
         end
         # J Δz = F를 풀어 현재 대수 해에서 보정량을 뺀다.
         NuriCore.lu_solve!(work.step, work.factorization, work.residual)

@@ -8,6 +8,7 @@ import LinearAlgebra
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
 include("lu_factorization.jl")
+include("qr_column_pivoted.jl")
 include("banded_lu.jl")
 include("sparsity_pattern.jl")
 

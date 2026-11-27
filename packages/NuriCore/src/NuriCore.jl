@@ -8,13 +8,14 @@ export Case, l2_error, linf_error, observed_order, load_case,
        finite_difference_jacobian, finite_difference_jacobian!,
        LUFactorization, lu_factorize, lu_solve,
        BandedLUFactorization, banded_lu_factorize, banded_lu_solve,
-       reverse_cuthill_mckee, matrix_bandwidths, column_coloring
+       reverse_cuthill_mckee, matrix_bandwidths, column_coloring, null_space
 
 include("errors.jl")
 include("case.jl")
 include("registry.jl")
 include("dense_solve.jl")
 include("lu_factorization.jl")
+include("qr_column_pivoted.jl")
 include("sparsity_pattern.jl")
 include("banded_lu.jl")
 include("nonlinear_solve.jl")
