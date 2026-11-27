@@ -186,7 +186,7 @@ end
     @test_throws ArgumentError("terminal must have one entry per guard") StateEvents(nothing, [1]; terminal=Bool[])
     @test_throws ArgumentError("terminal events need affect!") StateEvents(nothing, [1])
     @test_throws ArgumentError("events need at least one guard") StateEvents(nothing, Int[])
-    @test_throws ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step event handling is planned for task 017") solve_events(problem, FixedEventTestMethod())
+    @test_throws ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step methods handle events in NuriSystem.simulate") solve_events(problem, FixedEventTestMethod())
 end
 
 @testset "기록 격자의 목표 시각" begin

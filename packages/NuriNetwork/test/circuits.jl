@@ -72,6 +72,14 @@ end
     end
 end
 
+@testset "017c 7. RK4 시작 탐침" begin
+    network = diode_chain(ControlledVoltageSource(), ideal_diode())
+    system = voltage_ramp_system(network, 1000.0)
+    result = simulate(system, RK4(); t_end=1e-3, n_steps=100)
+    @test maximum(abs, result.outputs["circuit"][1, :] - result.t) <= 1e-12
+    @test isempty(result.events)
+end
+
 function series_diode_system(double)
     network = PhysicalNetwork()
     add_component!(network, "V", ACVoltageSource(; amplitude_V=5, frequency_Hz=1e3), "source", "ground")

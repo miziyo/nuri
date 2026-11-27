@@ -205,7 +205,7 @@ end
 end
 
 @testset "지원하지 않는 이벤트 설정" begin
-    @test_throws ArgumentError("state events need method dopri5, bdf or ndf; fixed-step event handling is planned for task 017") simulate(event_switch_system(), RK4(); t_end=1.0, n_steps=10)
+    @test_throws ArgumentError("state events need method dopri5, bdf, ndf, euler, heun or rk4") simulate(event_switch_system(), UnsupportedEventMethod(); t_end=1.0, n_steps=10)
     system = build_test_cosimulation_accumulator()
     add_block!(system, "hit", HitCrossing())
     connect!(system, ("source", 1), ("hit", 1))

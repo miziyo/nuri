@@ -5,7 +5,7 @@ event_solver(problem, method::DormandPrince, first_stop_s) =
 event_solver(problem, method::Union{BDF, NDF}, first_stop_s) =
     BDFIntegrator(problem, method, first_stop_s)
 function event_solver(problem, method, first_stop_s)
-    throw(ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step event handling is planned for task 017"))
+    throw(ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step methods handle events in NuriSystem.simulate"))
 end
 
 event_step!(solver::DormandPrinceIntegrator, stop_s) = advance_dopri5_step!(solver, stop_s)
