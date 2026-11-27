@@ -74,7 +74,7 @@ RopePendulum(; mass_kg=1.5, damping_kg_s=0.9, length_m=1.0, gravity_m_s2=9.81,
 
 - 사건 적용: 1 → 위 F 전환, `falling = true`. 2 → 위 S 전환, `falling = false`. 3 → `kicked`가 아니고 |ψ| ≤ kick_amplitude_rad이면 `armed = true`. 4 → `armed`이고 `kicked`가 아니고 cos φ < 0이면 ω ← γ ω, `kicked = true` (그 밖에는 바꾸지 않는다).
 - `start_mode!`: F(x₀) < 0이면 낙하로 시작한다. F(x₀) = 0이면 탐침 상태의 F 부호를 쓴다. `refresh_mode!`는 기본(아무것도 하지 않음)을 쓴다 (사건이 정한 모드를 지킨다).
-- `derivative_dependencies`, `output_dependencies`: 시제품과 같다 (모드에 상관없는 합집합).
+- `derivative_dependencies`: 시제품과 같다 (모드에 상관없는 합집합: φ̇ ← [2], ω̇ ← [1, 2], ẋ ← [4], ẋ' ← [4], ẏ ← [6], ẏ' ← [6]). `output_dependencies`: 모든 출력이 상태 1~6에 의존한다 (두 모드의 합집합을 넘는 안전한 상한. 시제품 목록은 상태 2가 빠져 틀렸다, 문제 기록 018 1.4).
 - docstring에 지배방정식, 전환, 감시 함수, 출력 단위를 적는다. Euler(1차)는 F 직후 S를 잘못 낼 수 있다는 것을 한 줄로 적는다.
 
 ### 2. CLI 블록 종류 `rope_pendulum`

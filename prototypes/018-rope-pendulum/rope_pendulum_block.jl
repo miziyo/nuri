@@ -170,6 +170,6 @@ function start_mode!(mode, block::RopePendulum, x, u, t, x_probe, u_probe, t_pro
 end
 
 derivative_dependencies(::RopePendulum) = [[2], [1, 2], [4], [4], [6], [6]], [Int[], Int[], Int[], Int[], Int[], Int[]]
-output_dependencies(::RopePendulum) = [[1, 3, 4, 5, 6] for i in 1:8], [Int[] for i in 1:8]
+output_dependencies(::RopePendulum) = [collect(1:6) for i in 1:8], [Int[] for i in 1:8]
 
 end
