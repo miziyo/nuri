@@ -5,6 +5,7 @@ export ODEMethod, ODEProblem, BDF, NDF, ODESolution, ODEStatistics, solve_ode
 export DormandPrince, DormandPrinceIntegrator, advance_dopri5_to!, dense_output!
 export StateEvents, EventProblem, EventRecord, EventSolution, EventIntegrator,
        solve_events, advance_events_to!
+export advance_step!, integrator_time, interpolate_state!, event_pending
 
 include("ode_problem.jl")
 include("bdf_coefficients.jl")
@@ -23,5 +24,6 @@ include("dormand_prince_dense.jl")
 include("state_events.jl")
 include("event_location.jl")
 include("event_integrator.jl")
+include("stepping.jl")
 
 end

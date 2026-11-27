@@ -97,13 +97,7 @@ function simulate_events(system, method; t_end, n_steps)
     events = NuriODE.StateEvents(guards!, directions; terminal, affect!, observe!)
     integrator = NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2])
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
-    for n in eachindex(times)
-        x = NuriODE.advance_events_to!(integrator, times[n])
-        evaluate_all_outputs!(rhs, x, times[n])
-        for i in eachindex(system.blocks)
-            recorded[system.names[i]][:, n] = rhs.y[i]
-        end
-    end
+    record_dense_outputs!(recorded, rhs, integrator, x, times)
     # 거의 동시에 일어난 사건은 처리 순서와 기록 시각 순서가 다를 수 있다.
     sort!(event_log; by=event -> event.time_s)
     result = SimulationResult(times, recorded, copy(system.names), event_log)
