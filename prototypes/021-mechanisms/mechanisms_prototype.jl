@@ -41,6 +41,34 @@ function evaluate!(F, J, c::Coupler, view, p, mode)
     return nothing
 end
 
+# 패키지 포트 순서의 결합기 (바퀴-축 (A, P), Rack & Pinion (P, R)): e₂ = c e₁, 포트 2 흐름량 q + μ₂ e₂,
+# 포트 1 흐름량 −c q + μ₁ e₁. 내부 미지수 q는 포트 2(직선 쪽)의 흐름량이다.
+struct OutputCoupler{D1, D2} <: Component
+    factor::Float64
+    damping_1::Float64
+    damping_2::Float64
+end
+port_domains(::OutputCoupler{D1, D2}) where {D1, D2} = (D1, D2)
+component_internals(::OutputCoupler) = 1
+function evaluate!(F, J, c::OutputCoupler, view, p, mode)
+    q = internal(p, view, 1)
+    e1 = across(p, view, 1)
+    e2 = across(p, view, 2)
+    n1 = port_node(view, 1)
+    n2 = port_node(view, 2)
+    row = view.internals[1]
+    add_flow!(F, view, 1, -c.factor * q + c.damping_1 * e1)
+    add_flow!(F, view, 2, q + c.damping_2 * e2)
+    add_jacobian!(J, n1, row, -c.factor)
+    add_jacobian!(J, n2, row, 1.0)
+    add_jacobian!(J, n1, n1, c.damping_1)
+    add_jacobian!(J, n2, n2, c.damping_2)
+    add_equation!(F, view, 1, e2 - c.factor * e1)
+    add_jacobian!(J, row, n2, 1.0)
+    add_jacobian!(J, row, n1, -c.factor)
+    return nothing
+end
+
 # 지렛대: e_C = a e_A + b e_B, q_A = −a q_C, q_B = −b q_C. a = arm_BC/(arm_AC+arm_BC), b = arm_AC/(arm_AC+arm_BC).
 struct Lever <: Component
     a::Float64
@@ -99,7 +127,7 @@ function build(name)
         value = 1.0
     elseif name in ("W1", "W2")
         orientation = name == "W1" ? 1.0 : -1.0
-        add_component!(net, "wheel", Coupler{Tr, Rot}(orientation * 0.05, 0.0, 0.0), "wp", "j")
+        add_component!(net, "wheel", OutputCoupler{Rot, Tr}(orientation * 0.05, 0.0, 0.0), "j", "wp")
         add_component!(net, "J", Inertia(; inertia_kg_m2=0.001), "j")
         add_component!(net, "src", ControlledTorqueSource(), "j", "ground")
         add_component!(net, "fs", ForceSensor(), "wp", "out")
@@ -123,7 +151,7 @@ function build(name)
         r = name == "P1" ? 0.05 : 20 * 0.005 / (2pi)
         muP = name == "P1" ? 0.001 : 0.0
         muR = name == "P1" ? 0.5 : 0.0
-        add_component!(net, "rack", Coupler{Tr, Rot}(beta * r, muR, muP), "rr", "j")
+        add_component!(net, "rack", OutputCoupler{Rot, Tr}(beta * r, muP, muR), "j", "rr")
         add_component!(net, "J", Inertia(; inertia_kg_m2=0.001), "j")
         add_component!(net, "src", ControlledTorqueSource(), "j", "ground")
         add_component!(net, "fs", ForceSensor(), "rr", "out")

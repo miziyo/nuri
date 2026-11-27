@@ -37,7 +37,7 @@
 
 - CLI 값은 SI 단위다. Simscape 대화 상자의 기본 단위(Rack & Pinion의 radius, x_tooth는 mm)와 다르다. docstring과 CLI 오류 문장에 단위를 적는다.
 - `parameterization = :radius`이면 `teeth_count`, `tooth_spacing_m`을 쓰지 않는다 (기본값 그대로 두어도 된다). `:tooth`이면 `radius_m`을 쓰지 않는다.
-- 검사 (`ArgumentError`): `GearBox` ratio ≠ 0 (Simscape `assert(ratio~=0)`, 음수 허용); `SimpleGear` ratio > 0; arm_AC, arm_BC, R, radius, x_tooth > 0; n_teeth는 양의 정수; μ ≥ 0; 모든 값 유한; 기호와 문자열은 위 표의 값만.
+- 검사 (`ArgumentError`): `GearBox` ratio ≠ 0 (Simscape `assert(ratio~=0)`, 음수 허용); `SimpleGear` ratio > 0 (Simscape가 ratio = −2를 컴파일 오류로 거부한다); arm_AC, arm_BC, R, radius, x_tooth, n_teeth > 0 (Simscape는 n_teeth = 2.5를 받으므로 정수를 요구하지 않는다); μ ≥ 0; 모든 값 유한; 기호와 문자열은 위 표의 값만.
 
 ### 부호 확인 (`simscape_mechanisms.m`, `analytic_check.jl`, 2026-11-28)
 
@@ -70,7 +70,7 @@
 ## 단위 테스트 (`packages/NuriNetwork/test/mechanisms.jl`)
 
 1. 부품마다 `port_domains`, 내부 미지수 수, 상태·입력·출력 수(0). `Lever` 기본값에서 a = b = 0.5, arms 0.1/0.3에서 a = 0.75, b = 0.25. `RackAndPinion(; parameterization=:tooth)`의 반지름 = 20 · 0.005 / (2π).
-2. 검사 오류: `GearBox(; ratio=0)`, `SimpleGear(; ratio=-1)`, `Lever(; arm_AC_m=0)`, `WheelAndAxle(; radius_m=NaN)`, `WheelAndAxle(; orientation=:up)`, `SimpleGear(; output_direction=:left)`, `SimpleGear(; base_viscous_N_m_s_rad=-1)`, `RackAndPinion(; parameterization=:tooth, teeth_count=2.5)`, `RackAndPinion(; rack_viscous_N_s_m=Inf)`. CLI: `mu_visc = [0.1]` → 오류.
+2. 검사 오류: `GearBox(; ratio=0)`, `SimpleGear(; ratio=-1)`, `Lever(; arm_AC_m=0)`, `WheelAndAxle(; radius_m=NaN)`, `WheelAndAxle(; orientation=:up)`, `SimpleGear(; output_direction=:left)`, `SimpleGear(; base_viscous_N_m_s_rad=-1)`, `RackAndPinion(; parameterization=:tooth, teeth_count=0)`, `RackAndPinion(; rack_viscous_N_s_m=Inf)`. CLI: `mu_visc = [0.1]` → 오류.
 3. 정적 회로 (상태는 운동 센서뿐). 위치량 원천(값 1) − 흐름량 센서 − 기구 입력 포트, 기구 출력 포트 − 감쇠기 D = 2 − 기준, 출력 포트에 운동 센서. DOPRI5 rtol 1e-8, t_end 1, n_steps 1. 끝 기록의 [센서 흐름량, 출력 속도, 출력 위치]가 다음과 1e-12 (상대) 안에서 같다:
 
 | 기구 (입력 → 출력 포트) | 흐름량 센서 | 출력 속도 | 출력 위치 (t = 1) |
@@ -109,7 +109,7 @@ B1 한계 (`mechanisms_prototype.jl` 측정의 3배를 유효 숫자 1개로 올
 | P2 | 2e-6, 2e-8, 2e-10 | 1e-5, 3e-7, 5e-9 | 2e-5, 3e-7, 5e-9 |
 
 - 시제품의 rtol 1e-10 결과와 Simscape의 상대 차이는 최대 5.7e-9 (S2 NDF)이다.
-- 벤치마크 모델은 시제품의 `build()`와 같은 순서로 부품을 더한다 (운동 센서, 기구, 원천 쪽 물체, 원천, 흐름량 센서, 출력 쪽 물체). 순서가 같아야 BDF·NDF의 걸음이 측정과 같다. 시제품은 결합기의 포트를 (P, A), (R, P) 순서로 썼다. 패키지는 표의 포트 순서 (A, P), (P, R)을 쓴다. 이 차이로 미지수 순서가 바뀌어 B1 오차가 측정과 조금 다를 수 있다. 한계를 넘으면 한계를 바꾸지 말고 보고서에 적고 멈춘다.
+- 벤치마크 모델은 시제품의 `build()`와 같은 순서로 부품을 더한다 (운동 센서, 기구, 원천 쪽 물체, 원천, 흐름량 센서, 출력 쪽 물체). 순서가 같아야 BDF·NDF의 걸음이 측정과 같다. 시제품의 바퀴-축과 Rack & Pinion은 패키지와 같은 포트 순서 (A, P), (P, R)과 같은 내부 미지수(직선 쪽 흐름량)로 쟀다 (처음 순서 (P, A), (R, P)와 표가 같았다).
 
 ## 허용 의존성
 
@@ -120,7 +120,7 @@ B1 한계 (`mechanisms_prototype.jl` 측정의 3배를 유효 숫자 1개로 올
 1. 단위 테스트 1~5, 벤치마크 B1~B3 통과.
 2. 기존 벤치마크 줄과 CLI 예제 출력 불변 (새 예제의 구조 줄 하나는 예외).
 3. 루트 `Pkg.test()` 통과.
-4. `mechanical_work_precision.jl`이 CSV를 쓴다 (문제 5개 × 방법 3개 × rtol 19개 = 285줄). 속도 판정(번갈아 측정 10회차, 판정 쌍마다 맞춘 점 5개 이상, 모든 점의 시간 비 중앙값 ≤ 1.0)은 검수 에이전트가 한다.
+4. `mechanical_work_precision.jl`이 CSV를 쓴다 (문제 5개 × 방법 3개 × rtol 19개 = 285줄). 시제품 시험 실행(2026-11-28)에서 rtol 1e-13까지 모든 풀이가 끝났고, 시험 MATLAB CSV와 쌍마다 15개 점이 맞았다 (시간 비 중앙값 0.015~0.035). 속도 판정(번갈아 측정 10회차, 판정 쌍마다 맞춘 점 5개 이상, 모든 점의 시간 비 중앙값 ≤ 1.0)은 검수 에이전트가 한다.
 
 ## 기존 테스트 변경
 
