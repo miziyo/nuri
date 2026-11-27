@@ -95,6 +95,7 @@ end
 function benchmark_system_speed_pattern()
     random = MersenneTwister(13)
     electrical_random = MersenneTwister(13)
+    pendulum_random = MersenneTwister(13)
     examples = joinpath(@__DIR__, "..", "examples", "system")
     for path in readdir(examples; join=true)
         if endswith(path, ".toml")
@@ -103,6 +104,8 @@ function benchmark_system_speed_pattern()
             if any(block -> block isa NetworkBlock, system.blocks)
                 # 새 예제도 검사하되 기존 예제의 난수 순서와 출력 형식을 유지한다.
                 check_system_speed_pattern(case.name, system, electrical_random; prefix="ELECTRICAL")
+            elseif any(block -> block isa RopePendulum, system.blocks)
+                check_system_speed_pattern(case.name, system, pendulum_random)
             else
                 check_system_speed_pattern(case.name, system, random)
             end

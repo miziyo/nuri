@@ -144,6 +144,7 @@ function __init__()
     register_block_type!("toggle", toggle_from_params)
     register_block_type!("hit_crossing", hit_crossing_from_params)
     register_block_type!("limited_second_order_integrator", limited_second_order_from_params)
+    register_block_type!("rope_pendulum", rope_pendulum_from_params)
     register_block_type!("thermal_network", thermal_network_from_params)
     NuriCore.register_solver!("system", run_system_case; summary=system_summary)
 end

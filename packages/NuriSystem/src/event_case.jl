@@ -32,3 +32,22 @@ function limited_second_order_from_params(params)
     return LimitedSecondOrderIntegrator(required(params, "x0"), required(params, "v0");
         lower_limit=get(params, "lower_limit", 0.0), rest_speed=get(params, "rest_speed", 0.0))
 end
+
+function rope_pendulum_from_params(params)
+    # 생략한 키는 생성자의 기본값을 쓴다.
+    mapping = (mass=:mass_kg, damping=:damping_kg_s, length=:length_m, gravity=:gravity_m_s2,
+        angle0=:angle0_rad, rate0=:rate0_rad_s, kick_factor=:kick_factor,
+        kick_amplitude=:kick_amplitude_rad)
+    allowed = (:name, :type, keys(mapping)...)
+    keywords = Pair{Symbol, Any}[]
+    for name in sort!(collect(keys(params)))
+        key = Symbol(name)
+        if key ∉ allowed
+            throw(ArgumentError("unknown parameter $name; available: $(join(allowed, ", "))"))
+        end
+        if haskey(mapping, key)
+            push!(keywords, mapping[key] => params[name])
+        end
+    end
+    return RopePendulum(; keywords...)
+end

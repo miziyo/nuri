@@ -53,8 +53,8 @@
 | 기초 전기 블록 회로 E1~E7 (R, C·L의 r·g, 직류·교류·제어 원천, 센서) | 해석해 + 코드 간 비교 | 작업 017b. Simscape `benchmarks/matlab/simscape_components.m` → `simscape_components_E*.csv` (해석해와 3.5e-9 이하) | 실행함 (2026-11-27) |
 | 고정 간격 상태 이벤트의 관측 차수 (선형 저항 공, C21 튀는 공, C21 이상 다이오드, 접촉 공) | 해석해 + 기존 기준해 | 작업 017c. 선형 저항 공은 BigFloat 닫힌 해, 나머지는 015·017b 기준 (`c21_bounces_drag.csv`, `electrical_c21_ideal_reference.csv`, DOPRI5 1e-12) | 통과 (2026-11-27, 017c B1~B4) |
 | Simulink 고정 간격 풀이기(ode1, ode2, ode4)의 고정 간격 영점 교차 검출 | 코드 간 비교 (보고만) | 작업 017c 검수. `benchmarks/matlab/simulink_fixed_zero_crossing.m` → `simulink_fixed_zc_linear_drag.csv`, 비교 `benchmarks/compare/fixed_step_events_simulink.jl` (문제 기록 1.49) | 실행함 (2026-11-27, R2026a) |
-| ARGESIM C21 줄 진자 (기본 모의, 풀이기 의존성, 반동 γ) | 해석·수치 기준해 + 출판 해답 | 작업 018. 자체 BigFloat 기준해 `benchmarks/data/c21_pendulum_events.csv`, `c21_pendulum_kick.csv`. 정지 시각 Modelica 7.5962714 s (Simulink 7.5965376 s는 2.7e-4 s 틀림), γ −21.9911, −10.1501, −14.1982 | 기준해 확인 (2026-11-27) |
-| 위 진자의 MATLAB `ode45`, `ode15s` + Events | 코드 간 비교 (시간) | 작업 018. `benchmarks/matlab/c21_pendulum.m` | 한 회차 실행 (2026-11-27) |
+| ARGESIM C21 줄 진자 (기본 모의, 풀이기 의존성, 반동 γ) | 해석·수치 기준해 + 출판 해답 | 작업 018. 자체 BigFloat 기준해 `benchmarks/data/c21_pendulum_events.csv`, `c21_pendulum_kick.csv`. 정지 시각 Modelica 7.5962714 s (Simulink 7.5965376 s는 2.7e-4 s 틀림), γ −21.9911, −10.1501, −14.1982 | 통과 (2026-11-27, 018 B1~B4) |
+| 위 진자의 MATLAB `ode45`, `ode15s` + Events | 코드 간 비교 (시간) | 작업 018. `benchmarks/matlab/c21_pendulum.m` | 10회차 판정 합격, 시간 비 중앙 0.13 (2026-11-27) |
 
 ## 3단계 — 1D 배관
 
