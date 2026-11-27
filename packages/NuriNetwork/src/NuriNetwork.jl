@@ -16,6 +16,8 @@ include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
+include("mechanisms.jl")
+include("gears.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
@@ -32,5 +34,6 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
        TranslationalInerter, RotationalInerter, ControlledForceSource, ControlledTorqueSource,
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
        RotationalMotionSensor, ForceSensor, TorqueSensor
+export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 
 end

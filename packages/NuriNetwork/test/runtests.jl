@@ -17,5 +17,6 @@ include("circuits.jl")
 include("interface.jl")
 include("dependent_states.jl")
 include("mechanical.jl")
+include("mechanisms.jl")
 
 end
