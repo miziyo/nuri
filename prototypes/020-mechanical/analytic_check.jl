@@ -1,4 +1,4 @@
-# 시제품 020: Simscape 기계 모델 M1~M6, R1~R2 (benchmarks/matlab/simscape_mechanical.m)를 선형 ODE의 닫힌 해와 비교한다.
+# 시제품 020: Simscape 기계 모델 M1~M7, R1~R3 (benchmarks/matlab/simscape_mechanical.m)를 선형 ODE의 닫힌 해와 비교한다.
 # 닫힌 해: ż = A z + b (상수 입력) → [z(t); 1] = exp([A b; 0 0] t) [z₀; 1].
 # 사용: julia --project=. prototypes/020-mechanical/analytic_check.jl <Simscape CSV 폴더>
 using LinearAlgebra, Printf
@@ -25,6 +25,13 @@ models = Dict(
     "M6" => (second_order(1.5, 0.0, 100.0, 1.0)..., 2, 1, z -> 0.0),
     "R1" => (second_order(0.02, 0.01, 5.0, 0.1)..., 2, 1, z -> 5 * z[1]),
 )
+# M7, R3: 원천 위치 x_a = u t를 상태로 더한다 (z = [p, v, x_a]). 센서 = k (x_a − p).
+let m = 1.0, k = 200.0, d = 5.0, u = 0.5
+    models["M7"] = (Float64.([0 1 0; -k/m -d/m k/m; 0 0 0]), [0.0, d * u / m, u], zeros(3), 2, 1, z -> k * (z[3] - z[1]))
+end
+let J = 0.03, k = 1.0, d = 0.01, u = 2.0
+    models["R3"] = (Float64.([0 1 0; -k/J -d/J k/J; 0 0 0]), [0.0, 0.0, u], zeros(3), 2, 1, z -> k * (z[3] - z[1]))
+end
 let J1 = 0.01, J2 = 0.03, k = 2.0, d = 0.005, T = 0.05
     # z = [θ1, ω1, θ2, ω2]
     A = [0 1 0 0; -k/J1 -d/J1 k/J1 d/J1; 0 0 0 1; k/J2 d/J2 -k/J2 -d/J2]

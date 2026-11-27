@@ -31,13 +31,27 @@
 | `ForceSensor` / `TorqueSensor` | R, C | — | e_R = e_C. 출력 [흐름량] | — |
 
 - 질량·관성은 017b `Capacitor`의 r = 0, g = 0과 같은 식(위치량 저장형, 상태 = 위치량)이다. 스프링은 상태가 변형이라는 점만 `Inductor`와 다르다 (q = k x). 관성기는 두 포트 사이의 위치량 저장형이다. 힘 원천은 `ControlledCurrentSource`, 속도 원천은 `ControlledVoltageSource`, 운동 센서의 속도 출력은 `VoltageSensor`, 힘 센서는 `CurrentSensor`와 같은 식이다. 기존 도우미(`evaluate_across_store!` 등)를 쓴다.
-- 처음 값 키워드: 질량 `initial_velocity_m_s`, 관성 `initial_velocity_rad_s`, 스프링 `initial_deformation_m` / `initial_deformation_rad`, 관성기 `initial_velocity_m_s` / `initial_velocity_rad_s`, 운동 센서 `initial_position_m` / `initial_angle_rad`. 모두 기본 0.
+- 생성자 키워드와 CLI 키 (CLI 키 → 키워드, 기본값은 위 표. 처음 값은 모두 기본 0). 원천과 힘·토크 센서는 키워드가 없다.
+
+| 부품 | 키워드 | CLI 종류 | CLI 키 |
+|---|---|---|---|
+| `Mass` | `mass_kg`, `initial_velocity_m_s` | `mass` | `mass`, `v` |
+| `Inertia` | `inertia_kg_m2`, `initial_velocity_rad_s` | `inertia` | `inertia`, `w` |
+| `TranslationalSpring` | `stiffness_N_m`, `initial_deformation_m` | `translational_spring` | `spr_rate`, `x` |
+| `RotationalSpring` | `stiffness_N_m_rad`, `initial_deformation_rad` | `rotational_spring` | `spr_rate`, `phi` |
+| `TranslationalDamper` | `damping_N_s_m` | `translational_damper` | `D` |
+| `RotationalDamper` | `damping_N_m_s_rad` | `rotational_damper` | `D` |
+| `TranslationalInerter` | `inertance_kg`, `initial_velocity_m_s` | `translational_inerter` | `B`, `v` |
+| `RotationalInerter` | `inertance_kg_m2`, `initial_velocity_rad_s` | `rotational_inerter` | `B`, `w` |
+| `TranslationalMotionSensor` | `initial_position_m` | `translational_motion_sensor` | `offset` |
+| `RotationalMotionSensor` | `initial_angle_rad` | `rotational_motion_sensor` | `offset` |
+| `ControlledForceSource`, `ControlledTorqueSource`, `ControlledVelocitySource`, `ControlledAngularVelocitySource`, `ForceSensor`, `TorqueSensor` | 없음 | `controlled_force_source`, `controlled_torque_source`, `controlled_velocity_source`, `controlled_angular_velocity_source`, `force_sensor`, `torque_sensor` | 없음 |
 - 운동 센서는 Simscape 기본 설정과 같다: 측정 기준 difference (C 포트 있음), 속도·위치 출력 켬, 가속도 출력 끔, 각 감싸기(wrap_angle) 끔.
 - 검사 (`ArgumentError`): m, J, k, B > 0 (Simscape `assert`), D ≥ 0, 모든 값 유한.
 
 ### Simscape 모델과 닫힌 해 (`simscape_mechanical.m`, `analytic_check.jl`, 2026-11-27)
 
-| 모델 | 구성 (모두 0에서 시작, 힘·토크는 t = 0부터 일정) | 시간 | Simscape 대 닫힌 해 (상대) |
+| 모델 | 구성 (모두 0에서 시작, 원천 값은 t = 0부터 일정) | 시간 | Simscape 대 닫힌 해 (상대) |
 |---|---|---|---|
 | M1 | 힘 1 N → 질량 1 kg (MSL SignConvention: v(1) = 1, x(1) = 0.5) | 1 s | 4e-13 |
 | M2 | 힘 10 N → 질량 2 kg, 스프링 800 N/m (힘 센서와 직렬), 감쇠기 8 N·s/m | 1 s | 6e-9 |
@@ -45,8 +59,10 @@
 | M4 | 질량 1 kg과 3 kg이 같은 절점 (종속 상태 1개), 스프링 400 N/m, 감쇠기 4 N·s/m, 힘 2 N | 1 s | 2e-9 |
 | M5 | ground − 힘 센서 − 스프링 300 N/m − 절점 n (질량 없음) − 스프링 600 N/m − 질량 1 kg, 감쇠기 2 N·s/m, 힘 1 N (종속 상태 1개) | 1 s | 5e-9 |
 | M6 | 질량 1 kg, 관성기 0.5 kg (질량-ground), 스프링 100 N/m, 힘 1 N (종속 상태 1개: 질량과 관성기의 속도) | 1 s | 3e-9 |
+| M7 | 속도 원천 0.5 m/s (절점 a) − (스프링 200 N/m ‖ 감쇠기 5 N·s/m) − 질량 1 kg. 힘 센서는 a와 스프링 사이 | 1 s | 2e-9 |
 | R1 | 토크 0.1 N·m → 관성 0.02 kg·m², 회전 스프링 5 N·m/rad (토크 센서와 직렬), 회전 감쇠기 0.01 | 2 s | 3e-8 |
 | R2 | 토크 0.05 N·m → 관성 J1 0.01, J1 − (회전 스프링 2 ‖ 감쇠기 0.005) − J2 0.03. 센서는 J2, 토크 센서는 스프링과 직렬 | 2 s | 3e-8 |
+| R3 | 각속도 원천 2 rad/s (절점 a) − 회전 스프링 1 N·m/rad − 관성 0.01 kg·m². 관성-ground에 회전 관성기 0.02 kg·m²와 회전 감쇠기 0.01. 토크 센서는 a와 스프링 사이 (종속 상태 1개) | 2 s | 5e-9 |
 
 운동 센서는 질량(관성)과 ground 사이에 있다. CSV 열: t, 속도, 위치, 센서 흐름량 (없으면 0). 기록 101개. 파일 `benchmarks/data/simscape_mechanical_<이름>.csv`.
 
@@ -54,7 +70,7 @@
 
 1. `domains.jl`: `MechanicalTranslational`, `MechanicalRotational` (docstring에 위치량, 흐름량, 단위). 내보낸다.
 2. 새 파일 `mechanical_translational.jl`, `mechanical_rotational.jl`, `mechanical_sources_sensors.jl`: 위 표의 부품 16개. 키워드 생성자, docstring에 식·단위·기본값.
-3. CLI (`network_case.jl`): 부품 표에 기계 부품을 더한다. 키는 Simscape 매개변수 이름이다: `mass`, `inertia`, `spr_rate`, `D`, `B`, 처음 값 `v`, `w`, `x`, `phi`, 센서 `offset`. 부품 종류 이름: `mass`, `inertia`, `translational_spring`, `rotational_spring`, `translational_damper`, `rotational_damper`, `translational_inerter`, `rotational_inerter`, `controlled_force_source`, `controlled_torque_source`, `controlled_velocity_source`, `controlled_angular_velocity_source`, `translational_motion_sensor`, `rotational_motion_sensor`, `force_sensor`, `torque_sensor`. 블록 종류 `physical_network`를 더한다 (`electrical_network`와 같은 해석기). `electrical_network`는 그대로 둔다 (같은 부품 표를 쓴다).
+3. CLI (`network_case.jl`): 부품 표에 위 표의 기계 부품 16개를 더한다 (종류 이름과 키는 위 표). 블록 종류 `physical_network`를 더한다 (`electrical_network`와 같은 해석기). `electrical_network`는 그대로 둔다 (같은 부품 표를 쓴다).
 4. 예제 `examples/system/mass_spring_damper.toml`: 모델 M2 (상수 블록 10 → `controlled_force_source`), `physical_network`, method = "dopri5", rtol 1e-10, atol 1e-13, t_end = 1, n_steps = 100.
 
 ## 단위 테스트 (`packages/NuriNetwork/test/mechanical.jl`)
@@ -70,9 +86,9 @@
 
 | 검사 | 판정 |
 |---|---|
-| B1 닫힌 해 | M1~M6, R1, R2 × DOPRI5, BDF, NDF × rtol 1e-6, 1e-8, 1e-10 (atol 1e-3 rtol). 속도·위치·센서 출력의 상대 오차 (기록 101개의 최대 절대 오차 / 기준 최대 크기) ≤ 아래 표 |
+| B1 닫힌 해 | M1~M7, R1~R3 × DOPRI5, BDF, NDF × rtol 1e-6, 1e-8, 1e-10 (atol 1e-3 rtol). 속도·위치·센서 출력의 상대 오차 (기록 101개의 최대 절대 오차 / 기준 최대 크기) ≤ 아래 표 |
 | B2 Simscape | rtol 1e-10의 결과와 Simscape CSV의 상대 차이 ≤ 1e-7 (Simscape 자체 오차 3e-8 이하 + 여유) |
-| B3 종속 수 | M4, M5, M6에서 회로망 작업 공간의 종속 수 1. 나머지 0 (시제품 측정과 같다) |
+| B3 종속 수 | M4, M5, M6, R3에서 회로망 작업 공간의 종속 수 1. 나머지 0 (시제품 측정과 같다) |
 
 B1 한계 (`mechanical_prototype.jl` 측정의 3배를 유효 숫자 1개로 올림. 칸마다 rtol 1e-6, 1e-8, 1e-10):
 
@@ -84,11 +100,14 @@ B1 한계 (`mechanical_prototype.jl` 측정의 3배를 유효 숫자 1개로 올
 | M4 | 4e-6, 4e-8, 4e-10 | 5e-5, 1e-6, 3e-8 | 6e-5, 1e-6, 3e-8 |
 | M5 | 5e-6, 5e-8, 5e-10 | 7e-5, 2e-6, 3e-8 | 7e-5, 2e-6, 3e-8 |
 | M6 | 4e-6, 4e-8, 4e-10 | 6e-5, 2e-6, 3e-8 | 5e-5, 2e-6, 3e-8 |
+| M7 | 3e-6, 2e-8, 2e-10 | 2e-5, 5e-7, 2e-8 | 2e-5, 5e-7, 2e-8 |
 | R1 | 2e-5, 2e-7, 1e-9 | 3e-4, 5e-6, 8e-8 | 3e-4, 5e-6, 9e-8 |
 | R2 | 3e-5, 2e-7, 2e-9 | 2e-4, 5e-6, 1e-7 | 2e-4, 5e-6, 1e-7 |
+| R3 | 5e-6, 5e-8, 5e-10 | 8e-5, 2e-6, 3e-8 | 7e-5, 2e-6, 3e-8 |
 
 - M1의 DOPRI5는 해가 2차 다항식이라서 반올림 오차만 남는다 (측정 6.7e-16). 3배 대신 1e-12로 둔다.
-- 센서 출력은 힘·토크 센서가 있는 모델(M2, M5, R1, R2)만 비교한다.
+- 센서 출력은 힘·토크 센서가 있는 모델(M2, M5, M7, R1, R2, R3)만 비교한다.
+- 벤치마크 모델은 시제품의 `build()`와 같은 순서로 부품을 더한다 (운동 센서, 그다음 시제품 순서, 마지막에 원천). 순서가 같아야 BDF·NDF의 걸음이 측정과 같다.
 - 시제품의 rtol 1e-10 결과와 Simscape의 상대 차이는 최대 3.1e-8 (R1 DOPRI5)이다. B2 한계 1e-7 안이다.
 
 ## 허용 의존성

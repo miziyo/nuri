@@ -1,5 +1,5 @@
 function simscape_mechanical(output_folder)
-% 작업 020: 기계 직선·회전 블록마다 작은 모델 M1~M6, R1~R2를 Simscape로 풀어 CSV로 쓴다 (교차 확인용 기준).
+% 작업 020: 기계 직선·회전 블록마다 작은 모델 M1~M7, R1~R3를 Simscape로 풀어 CSV로 쓴다 (교차 확인용 기준).
 % 사용: simscape_mechanical()              -> benchmarks/data/simscape_mechanical_<이름>.csv
 %       simscape_mechanical(output_folder) -> 그 폴더에 같은 이름으로
 % 모델 (모두 0에서 시작, 힘·토크는 t = 0부터 일정):
@@ -12,13 +12,16 @@ function simscape_mechanical(output_folder)
 %   M6 질량 1 kg, 관성기(inerter) 0.5 kg가 질량-기준 사이, 스프링 100 N/m, 힘 1 N
 %   R1 토크 0.1 N*m -> 관성 0.02 kg*m^2, 회전 스프링 5 N*m/rad, 회전 감쇠기 0.01 N*m*s/rad. 토크 센서는 스프링과 직렬
 %   R2 토크 0.05 N*m -> 관성 J1 0.01, J1 - (회전 스프링 2 ‖ 회전 감쇠기 0.005) - J2 0.03 (J2는 자유). 센서는 J2, 토크 센서는 스프링과 직렬
+%   M7 속도 원천 0.5 m/s (절점 a) - (스프링 200 N/m ‖ 감쇠기 5 N*s/m) - 질량 1 kg. 힘 센서는 a와 스프링 사이 (스프링과 직렬)
+%   R3 각속도 원천 2 rad/s (절점 a) - 회전 스프링 1 N*m/rad - 관성 0.01 kg*m^2. 관성-기준 사이에 회전 관성기 0.02 kg*m^2와
+%      회전 감쇠기 0.01 N*m*s/rad. 토크 센서는 a와 스프링 사이 (종속 상태 1개: 관성과 관성기의 각속도)
 % 출력: 열 1 = t [s], 열 2 = 속도 [m/s 또는 rad/s], 열 3 = 위치 [m 또는 rad], 열 4 = 센서 힘·토크 (없으면 0). 기록 시각 101개.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13.
 
 if nargin < 1
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
-cases = {'M1', 1; 'M2', 1; 'M3', 0.2; 'M4', 1; 'M5', 1; 'M6', 1; 'R1', 2; 'R2', 2};
+cases = {'M1', 1; 'M2', 1; 'M3', 0.2; 'M4', 1; 'M5', 1; 'M6', 1; 'M7', 1; 'R1', 2; 'R2', 2; 'R3', 2};
 for k = 1:size(cases, 1)
     name = cases{k, 1};
     stop_s = cases{k, 2};
@@ -86,9 +89,17 @@ if ~isempty(c_port)
 end
 end
 
-% 힘·토크 원천: LConn(1) = R (미는 쪽), RConn(1) = 신호, RConn(2) = C.
-function add_source(model, rotational, value, r_port, c_port)
-if rotational
+% 힘·토크·속도 원천: LConn(1) = R (미는 쪽), RConn(1) = 신호, RConn(2) = C.
+% kind = 'flow' (힘·토크, 기본) 또는 'across' (속도·각속도).
+function add_source(model, rotational, value, r_port, c_port, kind)
+if nargin < 6
+    kind = 'flow';
+end
+if strcmp(kind, 'across') && rotational
+    path = sprintf('fl_lib/Mechanical/Mechanical Sources/Ideal Angular\nVelocity Source');
+elseif strcmp(kind, 'across')
+    path = sprintf('fl_lib/Mechanical/Mechanical Sources/Ideal Translational\nVelocity Source');
+elseif rotational
     path = 'fl_lib/Mechanical/Mechanical Sources/Ideal Torque Source';
 else
     path = 'fl_lib/Mechanical/Mechanical Sources/Ideal Force Source';
@@ -176,5 +187,21 @@ switch name
         add_element(model, [R 'Rotational Spring'], 'k', {'spr_rate', '2'}, fc, sensor);
         add_element(model, [R 'Rotational Damper'], 'd', {'D', '0.005'}, j1, sensor);
         add_source(model, true, 0.05, j1, ref);
+    case 'M7'
+        add_element(model, [T 'Mass'], 'm', {'mass', '1'}, sensor, []);
+        add_block([T 'Translational Damper'], [model '/d'], 'D', '5');
+        a = ports(model, 'd').LConn(1);
+        add_line(model, ports(model, 'd').RConn(1), sensor, 'autorouting', 'on');
+        [fr, fc] = add_flow_sensor(model, false);
+        add_line(model, fr, a, 'autorouting', 'on');
+        add_element(model, [T 'Translational Spring'], 'k', {'spr_rate', '200'}, fc, sensor);
+        add_source(model, false, 0.5, a, ref, 'across');
+    case 'R3'
+        add_element(model, [R 'Inertia'], 'J', {'inertia', '0.01'}, sensor, []);
+        add_element(model, [R 'Rotational Inerter'], 'b', {'B', '0.02'}, sensor, ref);
+        add_element(model, [R 'Rotational Damper'], 'd', {'D', '0.01'}, sensor, ref);
+        [fr, fc] = add_flow_sensor(model, true);
+        add_element(model, [R 'Rotational Spring'], 'k', {'spr_rate', '1'}, fc, sensor);
+        add_source(model, true, 2, fr, ref, 'across');
 end
 end

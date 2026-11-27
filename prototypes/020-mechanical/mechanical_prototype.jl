@@ -1,4 +1,4 @@
-# 시제품 020: 기계 직선·회전 부품을 017b 부품 인터페이스로 짧게 구현하고, 모델 M1~M6, R1, R2를
+# 시제품 020: 기계 직선·회전 부품을 017b 부품 인터페이스로 짧게 구현하고, 모델 M1~M7, R1~R3을
 # 닫힌 해(analytic_check.jl과 같은 행렬 지수)와 Simscape CSV에 비교한다. 명세 B1 한계(측정의 3배)를 정하는 데 쓴다.
 # 패키지 구현은 분야를 타입 매개변수로 두지 않고 부품을 분야마다 따로 정의한다 (명세). 이 시제품은 짧게 쓰려고 매개변수를 쓴다.
 # 사용 (저장소 최상위): julia --project=. prototypes/020-mechanical/mechanical_prototype.jl <Simscape CSV 폴더>
@@ -70,6 +70,13 @@ struct FlowSource{D} <: Component end
 port_domains(::FlowSource{D}) where {D} = (D, D)
 component_inputs(::FlowSource) = 1
 evaluate!(F, J, c::FlowSource, view, p, mode) = evaluate_through_source!(F, view, -input(p, view, 1))
+
+# 속도·각속도 원천: e_R − e_C = u.
+struct AcrossSource{D} <: Component end
+port_domains(::AcrossSource{D}) where {D} = (D, D)
+component_internals(::AcrossSource) = 1
+component_inputs(::AcrossSource) = 1
+evaluate!(F, J, c::AcrossSource, view, p, mode) = evaluate_across_source!(F, J, view, p, input(p, view, 1))
 
 # 운동 센서: q = 0, dp/dt = e_R − e_C, 출력 [속도, 위치].
 struct MotionSensor{D} <: Component end
@@ -154,9 +161,28 @@ function build(name)
         add_component!(net, "d", Damper{D}(0.005), "j1", "m")
         force = 0.05
         sensor = true
+    elseif name == "M7"
+        add_component!(net, "mass", Mass{D}(1.0, 0.0), "m")
+        add_component!(net, "d", Damper{D}(5.0), "a", "m")
+        add_component!(net, "fs", FlowSensor{D}(), "a", "fc")
+        add_component!(net, "k", Spring{D}(200.0, 0.0), "fc", "m")
+        force = 0.5
+        sensor = true
+    elseif name == "R3"
+        add_component!(net, "J", Mass{D}(0.01, 0.0), "m")
+        add_component!(net, "b", Inerter{D}(0.02), "m", "ground")
+        add_component!(net, "d", Damper{D}(0.01), "m", "ground")
+        add_component!(net, "fs", FlowSensor{D}(), "a", "fc")
+        add_component!(net, "k", Spring{D}(1.0, 0.0), "fc", "m")
+        force = 2.0
+        sensor = true
     end
-    source_node = name == "R2" ? "j1" : "m"
-    add_component!(net, "source", FlowSource{D}(), source_node, "ground")
+    if name == "M7" || name == "R3"
+        add_component!(net, "source", AcrossSource{D}(), "a", "ground")
+    else
+        source_node = name == "R2" ? "j1" : "m"
+        add_component!(net, "source", FlowSource{D}(), source_node, "ground")
+    end
     system = BlockSystem()
     add_block!(system, "force", Constant(force))
     add_block!(system, "net", NetworkBlock(net))
@@ -182,6 +208,15 @@ const MODELS = Dict(
     "M6" => (second_order(1.5, 0.0, 100.0, 1.0)..., 2, 1, z -> 0.0, 1.0),
     "R1" => (second_order(0.02, 0.01, 5.0, 0.1)..., 2, 1, z -> 5 * z[1], 2.0),
 )
+# 원천 위치 x_a = u t를 상태로 더한다: z = [p, v, x_a].
+let m = 1.0, k = 200.0, d = 5.0, u = 0.5
+    A = [0 1 0; -k/m -d/m k/m; 0 0 0]
+    MODELS["M7"] = (Float64.(A), [0.0, d * u / m, u], zeros(3), 2, 1, z -> k * (z[3] - z[1]), 1.0)
+end
+let J = 0.03, k = 1.0, d = 0.01, u = 2.0
+    A = [0 1 0; -k/J -d/J k/J; 0 0 0]
+    MODELS["R3"] = (Float64.(A), [0.0, 0.0, u], zeros(3), 2, 1, z -> k * (z[3] - z[1]), 2.0)
+end
 let J1 = 0.01, J2 = 0.03, k = 2.0, d = 0.005, T = 0.05
     A = [0 1 0 0; -k/J1 -d/J1 k/J1 d/J1; 0 0 0 1; k/J2 d/J2 -k/J2 -d/J2]
     MODELS["R2"] = (Float64.(A), [0.0, T / J1, 0.0, 0.0], zeros(4), 4, 3, z -> k * (z[1] - z[3]), 2.0)
@@ -202,7 +237,7 @@ function main(folder)
     methods = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
     tolerances = (1e-6, 1e-8, 1e-10)
     table = Dict{Tuple{String, String}, Vector{Float64}}()
-    for name in ("M1", "M2", "M3", "M4", "M5", "M6", "R1", "R2")
+    for name in ("M1", "M2", "M3", "M4", "M5", "M6", "M7", "R1", "R2", "R3")
         A, b, z0, iv, ip, sensor_of, t_end = MODELS[name]
         times = range(0.0, t_end; length=101)
         reference = zeros(3, 101)
@@ -229,7 +264,7 @@ function main(folder)
         end
     end
     println("\nB1 한계 (측정의 3배, 유효 숫자 1개로 올림):")
-    for name in ("M1", "M2", "M3", "M4", "M5", "M6", "R1", "R2")
+    for name in ("M1", "M2", "M3", "M4", "M5", "M6", "M7", "R1", "R2", "R3")
         cells = String[]
         for (label, _) in methods
             limits = [3 * e for e in table[(name, label)]]
