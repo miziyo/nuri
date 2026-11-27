@@ -51,6 +51,8 @@
 | 반파 정류기 (지수 다이오드, R‖C) | 수치 기준해 | 작업 017b, DOP853 대 Radau 1.3e-12 V (`electrical_rectifier_reference.csv`) | 확인함 (2026-11-27) |
 | 위 회로의 Simscape 결과 (구간 선형, 지수) | 코드 간 비교 | MATLAB R2026a Simscape, `benchmarks/matlab/simscape_electrical.m` → `simscape_electrical_*.csv`. 이상·차단형은 Simscape 대응 없음 | 실행함 (2026-11-27, AMD Ryzen 5 7600) |
 | 기초 전기 블록 회로 E1~E7 (R, C·L의 r·g, 직류·교류·제어 원천, 센서) | 해석해 + 코드 간 비교 | 작업 017b. Simscape `benchmarks/matlab/simscape_components.m` → `simscape_components_E*.csv` (해석해와 3.5e-9 이하) | 실행함 (2026-11-27) |
+| 고정 간격 상태 이벤트의 관측 차수 (선형 저항 공, C21 튀는 공, C21 이상 다이오드, 접촉 공) | 해석해 + 기존 기준해 | 작업 017c. 선형 저항 공은 BigFloat 닫힌 해, 나머지는 015·017b 기준 (`c21_bounces_drag.csv`, `electrical_c21_ideal_reference.csv`, DOPRI5 1e-12) | 시제품 측정 (2026-11-27) |
+| Simulink 고정 간격 풀이기(ode1, ode2, ode4)의 고정 간격 영점 교차 검출 | 코드 간 비교 (보고만) | 작업 017c 검수 때 MATLAB로 실행 | 예정 |
 
 ## 3단계 — 1D 배관
 
