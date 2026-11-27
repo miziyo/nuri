@@ -82,6 +82,13 @@ time_derivative!(dF, component, view, p, mode)   # 기본: 아무것도 하지 �
 5. 오류: (i) 병렬 커패시터 처음 전압 1 V와 0 V → "inconsistent dependent states". (ii) `ControlledVoltageSource`(입력) 양단의 r = 0 커패시터 → "driven by inputs". (iii) 지수 다이오드가 있는 회로의 병렬 커패시터 (r = 0) → "nonlinear networks are not supported".
 6. 모드 의존: 1 V − 1 Ω − 절점 a, a − C₁ (1 µF, r = 0) − 접지, a − 이상 다이오드 − b, b − C₂ (2 µF, r = 0) − 접지. 두 커패시터 0 V에서 시작하면 다이오드가 처음부터 켜진다 (017b 시작 탐침). v_a = v_b = 1 − e^{−t/(3 µs)}와 상대 1e-9 안 (DOPRI5 1e-10, 6 µs).
 
+7. **기존 테스트 변경 (017b `packages/NuriNetwork/test/assembly.jl`의 "4. 종속 상태에서 특이 오류").** 다섯 회로는 그대로 두고, 테스트 집합 이름을 "4. 종속 상태 처리 (019)"로 바꾸고 기대 결과를 아래로 바꾼다 (BDF 1e-8, t_end = 10 ms, 기존과 같다). 이 변경은 명세가 허락한 기존 테스트 변경이다.
+   - (가) 병렬 커패시터 r = 0: 오류 없이 풀린다. 전압 센서의 끝 값이 1 V와 1e-6 안.
+   - (나) 1 V 전압원에 바로 붙은 r = 0 커패시터 (처음 0 V): `ArgumentError`, 메시지에 "inconsistent dependent states".
+   - (다) 직렬 인덕터: 오류 없이 풀린다 (이 회로는 출력이 없으므로 예외가 없는 것만 확인한다).
+   - (라) 전류원과 병렬인 g = 0 인덕터 (처음 0 A, 전류원 1 mA): `ArgumentError`, "inconsistent dependent states".
+   - (마) 이상 다이오드와 병렬인 r = 0 커패시터: 오류 없이 풀린다 (다이오드 켜짐 모드에서 v_C = 0 제약, 처음 0 V이므로 일관).
+
 ## 벤치마크
 
 새 파일 `benchmarks/bench_dependent_states.jl`. 줄은 `DEPENDENT <회로> <방법> rtol=<값> relative=<오차> dependents=<r>` 형식이다. 기존 줄은 글자 하나도 바뀌지 않는다.
@@ -105,7 +112,7 @@ B1 한계 (상대 오차):
 
 ## 합격 기준
 
-1. 단위 테스트 1~6과 벤치마크 B1이 통과한다. B2 표를 보고서에 적는다.
+1. 단위 테스트 1~7과 벤치마크 B1이 통과한다. B2 표를 보고서에 적는다.
 2. `benchmarks/run.jl`의 기존 줄과 기존 CLI 예제 출력이 글자 하나도 바뀌지 않는다.
 3. 루트 `Pkg.test()`가 통과한다.
 4. 기존 회로망 시간 측정이 느려지지 않는다 (검수 에이전트: `alternating_timing.jl electrical 10` 합격, 우변 할당 0 B 유지).
