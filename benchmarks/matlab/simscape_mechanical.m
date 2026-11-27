@@ -1,4 +1,4 @@
-function simscape_mechanical(output_folder)
+function model = simscape_mechanical(output_folder, build_name)
 % 작업 020: 기계 직선·회전 블록마다 작은 모델 M1~M7, R1~R3를 Simscape로 풀어 CSV로 쓴다 (교차 확인용 기준).
 % 사용: simscape_mechanical()              -> benchmarks/data/simscape_mechanical_<이름>.csv
 %       simscape_mechanical(output_folder) -> 그 폴더에 같은 이름으로
@@ -17,8 +17,14 @@ function simscape_mechanical(output_folder)
 %      회전 감쇠기 0.01 N*m*s/rad. 토크 센서는 a와 스프링 사이 (종속 상태 1개: 관성과 관성기의 각속도)
 % 출력: 열 1 = t [s], 열 2 = 속도 [m/s 또는 rad/s], 열 3 = 위치 [m 또는 rad], 열 4 = 센서 힘·토크 (없으면 0). 기록 시각 101개.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13.
+% 모델만 만들기: model = simscape_mechanical([], 'M5') -> 풀지 않고 모델 이름을 돌려준다 (속도 비교용).
 
-if nargin < 1
+model = '';
+if nargin >= 2
+    model = build_case(build_name);
+    return
+end
+if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 cases = {'M1', 1; 'M2', 1; 'M3', 0.2; 'M4', 1; 'M5', 1; 'M6', 1; 'M7', 1; 'R1', 2; 'R2', 2; 'R3', 2};
