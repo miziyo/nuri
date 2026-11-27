@@ -5,6 +5,8 @@
 - **확인함:** 2026-11-11에 출처 사이트에서 직접 확인했다.
 - **명세 때 확인:** 작업 명세를 쓸 때 원 출처에서 기준값을 확인한다. 그 전에는 숫자를 쓰지 않는다.
 
+**수집 규칙 (2026-11-27 사용자 결정, `ROADMAP.md` "목표와 진행 방식"):** 단계나 묶음을 시작할 때 그 기능의 공개 검증 문제를 크기와 상관없이 모두 이 표에 더한다. 출처는 상용 검증 예제(Ansys Verification Manual 목표값, Simscape/Simulink 예제), 오픈소스 솔버의 튜토리얼과 검증 사례(BARAM/OpenFOAM, OpenModelica, CalculiX, EPANET — 직접 실행해 같은 입력으로 비교), 문헌 벤치마크다. 실행할 수 없는 상용 도구는 매뉴얼의 목표값과 비교한다.
+
 ## 1단계 — 열전도
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
@@ -45,6 +47,10 @@
 | 열회로망 + 제어기 대수 루프 | 제조해 | 작업 009 | 해석해 |
 | 상태가 있는 대수 루프 (`y + y³ = x`, `dx/dt = −y`) | 해석해 (변수 분리) | 작업 009 | 해석해 |
 | Modelica 표준 라이브러리 Thermal·Fluid 예제 | 코드 간 비교 | modelica/ModelicaStandardLibrary, OpenModelica로 실행 | 명세 때 확인 |
+| ARGESIM C21 다이오드 RLC 회로 (이상, 구간 선형, Shockley 전체, C21 차단형) | 해석·수치 기준해 | Körner, Breitenecker, SNE 26(2), 2016. 이상: BigFloat 닫힌 해, 나머지: DOP853 대 Radau (`benchmarks/data/electrical_c21_*`) | 확인함 (2026-11-26, 작업 017b) |
+| 반파 정류기 (지수 다이오드, R‖C) | 수치 기준해 | 작업 017b, DOP853 대 Radau 1.3e-12 V (`electrical_rectifier_reference.csv`) | 확인함 (2026-11-27) |
+| 위 회로의 Simscape 결과 (구간 선형, 지수) | 코드 간 비교 | MATLAB R2026a Simscape, `benchmarks/matlab/simscape_electrical.m` → `simscape_electrical_*.csv`. 이상·차단형은 Simscape 대응 없음 | 실행함 (2026-11-27, AMD Ryzen 5 7600) |
+| 기초 전기 블록 회로 E1~E7 (R, C·L의 r·g, 직류·교류·제어 원천, 센서) | 해석해 + 코드 간 비교 | 작업 017b. Simscape `benchmarks/matlab/simscape_components.m` → `simscape_components_E*.csv` (해석해와 3.5e-9 이하) | 실행함 (2026-11-27) |
 
 ## 3단계 — 1D 배관
 

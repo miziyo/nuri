@@ -1,5 +1,5 @@
 # 시제품 017b: Simscape(benchmarks/matlab/simscape_electrical.m)와 같은 문제·허용 오차·기록 시각으로
-# NetworkBlock(network_block.jl)을 NuriSystem.simulate로 풀고 시간을 잰다 (docs/timing-method.md 3절의 한 번 측정).
+# FastNetworkBlock(network_block_fast.jl)을 NuriSystem.simulate로 풀고 시간을 잰다 (docs/timing-method.md 3절의 한 번 측정).
 # 사용: julia --project=. prototypes/017-electrical-diode/electrical_work_precision_proto.jl 결과.csv
 # CSV: problem,solver,rtol,atol,scd,nsteps,nfailed,nfevals,time_s
 
@@ -7,7 +7,7 @@ using Printf
 import NuriSystem
 using NuriSystem: BlockSystem, add_block!, simulate
 using NuriODE: DormandPrince, BDF, NDF
-include(joinpath(@__DIR__, "network_block.jl"))
+include(joinpath(@__DIR__, "network_block_fast.jl"))
 
 const C21_OMEGA = 2pi * 0.15e6
 const THERMAL_VOLTAGE_25C = 1.380649e-23 * 298.15 / 1.602176634e-19
@@ -58,7 +58,7 @@ const METHODS = [("dopri5", (r, a) -> DormandPrince(; relative_tolerance=r, abso
 
 function solve_once(problem, method)
     system = BlockSystem()
-    add_block!(system, "net", NetworkBlock(problem.build()))
+    add_block!(system, "net", FastNetworkBlock(problem.build()))
     prepare_start_probe!(problem.t_end)
     return simulate(system, method; t_end=problem.t_end, n_steps=RECORD_COUNT - 1)
 end

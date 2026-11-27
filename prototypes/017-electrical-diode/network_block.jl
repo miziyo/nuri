@@ -269,6 +269,7 @@ function start_mode!(mode::NetworkMode, block::NetworkBlock, x, u, t, x_probe, u
     network = block.network
     g = mode.g
     g_probe = zeros(network.n_guards)
+    z_probe = zeros(length(mode.z))
     for round in 1:(2 * length(network.components) + 2)
         solve_mode!(mode, network, x, u, t)
         p = NetworkPoint(mode.z, x, u, t)
@@ -284,20 +285,28 @@ function start_mode!(mode::NetworkMode, block::NetworkBlock, x, u, t, x_probe, u
             view = network.views[index]
             directions = guard_directions(c)
             for (local_guard, guard) in enumerate(view.guards)
+                if g[guard] == 0 && !probed
+                    # 지금 모드 그대로 탐침 점에서 풀고 감시 함수와 z를 보관한다.
+                    solve_mode!(mode, network, x_probe, u_probe, t_probe)
+                    copyto!(z_probe, mode.z)
+                    p_saved = NetworkPoint(z_probe, x_probe, u_probe, t_probe)
+                    for (k, other) in enumerate(network.components)
+                        guards!(g_probe, other, network.views[k], p_saved, mode.modes[k])
+                    end
+                    solve_mode!(mode, network, x, u, t)
+                    probed = true
+                end
                 if directions[local_guard] == 0
-                    switch = settled_mode(c, view, p, mode.modes[index]) != mode.modes[index]
+                    # 양쪽 방향: 지금 값이 0이면 탐침 점의 값으로 모드를 정한다.
+                    if g[guard] == 0
+                        p_probe = NetworkPoint(z_probe, x_probe, u_probe, t_probe)
+                        switch = settled_mode(c, view, p_probe, mode.modes[index]) != mode.modes[index]
+                    else
+                        switch = settled_mode(c, view, p, mode.modes[index]) != mode.modes[index]
+                    end
                 elseif g[guard] > 0
                     switch = true
                 elseif g[guard] == 0
-                    if !probed
-                        solve_mode!(mode, network, x_probe, u_probe, t_probe)
-                        p_probe = NetworkPoint(mode.z, x_probe, u_probe, t_probe)
-                        for (k, other) in enumerate(network.components)
-                            guards!(g_probe, other, network.views[k], p_probe, mode.modes[k])
-                        end
-                        solve_mode!(mode, network, x, u, t)
-                        probed = true
-                    end
                     switch = g_probe[guard] > 0
                 else
                     switch = false
@@ -319,44 +328,14 @@ end
 
 # NuriSystem의 시작 모드 정리를 흉내 낸다 (017b에서 NuriSystem에 넣을 동작).
 # 시작(처음 호출)에서만: dx = f(x, t), x_probe = x + δ dx, 모든 출력을 (x_probe, t + δ)에서 계산해 u_probe를 얻는다.
-const START_PROBE_TIME_S = Ref(0.0)
+const START_PROBE_TIME_S = Ref(1e-9)
 const STARTED = Ref(false)
 const USE_START_PROBE = Ref(true)
 const START_PROBE_STEPS = Ref(3)
-function NuriSystem.refresh_event_modes!(rhs, ranges, state, t)
-    if !STARTED[] && USE_START_PROBE[]
-        STARTED[] = true
-        delta_s = START_PROBE_TIME_S[]
-        dx = zeros(length(state))
-        # 지금 모드 그대로 Euler 걸음을 START_PROBE_STEPS번 밟는다.
-        # 한 번이면 1차 도함수가 0인 시작(예: 인덕터 뒤의 다이오드 전압 ∝ t²)을 0으로 본다.
-        state_probe = copy(state)
-        for j in 0:(START_PROBE_STEPS[] - 1)
-            rhs(dx, state_probe, t + j * delta_s)
-            state_probe .+= delta_s .* dx
-        end
-        t_probe = t + START_PROBE_STEPS[] * delta_s
-        NuriSystem.evaluate_all_outputs!(rhs, state_probe, t_probe)
-        u_probe = Vector{Vector{Float64}}()
-        for i in eachindex(rhs.system.blocks)
-            NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
-            push!(u_probe, copy(rhs.u[i]))
-        end
-        NuriSystem.evaluate_all_outputs!(rhs, state, t)
-        for (i, _) in ranges
-            NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
-            block = rhs.system.blocks[i]
-            x_block = view(state, rhs.ranges[i])
-            if block isa NetworkBlock
-                start_mode!(rhs.internal_states[i], block, x_block, rhs.u[i], t,
-                    state_probe[rhs.ranges[i]], u_probe[i], t_probe)
-            else
-                NuriSystem.refresh_mode!(rhs.internal_states[i], block, x_block, rhs.u[i], t)
-            end
-        end
-        return nothing
-    end
-    STARTED[] = true
+# 기본 시작 모드 정리: 탐침 점을 쓰지 않는 블록은 refresh_mode!와 같다.
+start_mode!(mode, block, x, u, t, x_probe, u_probe, t_probe) = NuriSystem.refresh_mode!(mode, block, x, u, t)
+
+function standard_refresh!(rhs, ranges, state, t)
     NuriSystem.evaluate_all_outputs!(rhs, state, t)
     for (i, _) in ranges
         NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
@@ -365,9 +344,45 @@ function NuriSystem.refresh_event_modes!(rhs, ranges, state, t)
     return nothing
 end
 
+# 순서: (1) 지금과 같은 refresh, (2) 그 모드로 탐침 점, (3) 블록마다 start_mode!.
+# (1)을 먼저 해야 위쪽 Switch 같은 블록의 처음 모드가 맞은 뒤 탐침 입력을 계산한다.
+const SEEN_RHS = IdDict{Any, Bool}()
+function NuriSystem.refresh_event_modes!(rhs, ranges, state, t)
+    standard_refresh!(rhs, ranges, state, t)
+    # 시작은 이 우변 객체를 처음 본 호출이다 (시뮬레이션마다 새 우변을 만든다).
+    first_call = !haskey(SEEN_RHS, rhs)
+    SEEN_RHS[rhs] = true
+    if !first_call || !USE_START_PROBE[]
+        return nothing
+    end
+    delta_s = START_PROBE_TIME_S[]
+    dx = zeros(length(state))
+    # 지금 모드 그대로 Euler 걸음을 START_PROBE_STEPS번 밟는다.
+    # 한 번이면 1차 도함수가 0인 시작(예: 인덕터 뒤의 다이오드 전압 ∝ t²)을 0으로 본다.
+    state_probe = copy(state)
+    for j in 0:(START_PROBE_STEPS[] - 1)
+        rhs(dx, state_probe, t + j * delta_s)
+        state_probe .+= delta_s .* dx
+    end
+    t_probe = t + START_PROBE_STEPS[] * delta_s
+    NuriSystem.evaluate_all_outputs!(rhs, state_probe, t_probe)
+    u_probe = Vector{Vector{Float64}}()
+    for i in eachindex(rhs.system.blocks)
+        NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        push!(u_probe, copy(rhs.u[i]))
+    end
+    NuriSystem.evaluate_all_outputs!(rhs, state, t)
+    for (i, _) in ranges
+        NuriSystem.inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        start_mode!(rhs.internal_states[i], rhs.system.blocks[i], view(state, rhs.ranges[i]), rhs.u[i], t,
+            state_probe[rhs.ranges[i]], u_probe[i], t_probe)
+    end
+    return nothing
+end
+
 # 시뮬레이션 하나를 시작하기 전에 부른다. δ = 1e-9 (t_end − t₀) (시제품 network_core.jl과 같다).
+const START_PROBE_TIME_S_DEFAULT = 1e-9
 function prepare_start_probe!(t_end)
-    STARTED[] = false
     START_PROBE_TIME_S[] = 1e-9 * t_end
     return nothing
 end
