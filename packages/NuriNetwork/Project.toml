@@ -5,6 +5,7 @@ version = "0.1.0"
 [deps]
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
