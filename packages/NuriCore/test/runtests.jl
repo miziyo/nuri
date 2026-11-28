@@ -11,6 +11,7 @@ include("lu_factorization.jl")
 include("qr_column_pivoted.jl")
 include("banded_lu.jl")
 include("sparsity_pattern.jl")
+include("block_triangular.jl")
 
 @testset "NuriCore" begin
     @testset "오차 노름과 관측 수렴 차수" begin

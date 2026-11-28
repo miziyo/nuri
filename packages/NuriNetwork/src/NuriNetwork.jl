@@ -7,6 +7,9 @@ include("local_view.jl")
 include("physical_network.jl")
 include("dependent_states.jl")
 include("algebraic_solve.jl")
+include("jacobian_sinks.jl")
+include("sparse_algebraic_solve.jl")
+include("network_dependencies.jl")
 include("mode_settling.jl")
 include("network_block.jl")
 include("electrical_passive.jl")
@@ -21,6 +24,7 @@ include("gears.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
+export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,

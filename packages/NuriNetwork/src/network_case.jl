@@ -96,7 +96,11 @@ function network_component_from_params(params)
 end
 
 function physical_network_from_params(params)
-    validate_case_keys(params, (:name, :type, :component))
+    validate_case_keys(params, (:name, :type, :component, :linear_solver))
+    linear_solver = get(params, "linear_solver", "auto")
+    if !isa(linear_solver, String)
+        throw(ArgumentError("linear_solver must be a string"))
+    end
     block_name = NuriSystem.required(params, "name")
     network = PhysicalNetwork()
     for component_params in get(params, "component", [])
@@ -119,7 +123,7 @@ function physical_network_from_params(params)
             rethrow()
         end
     end
-    return NetworkBlock(network)
+    return NetworkBlock(network; linear_solver=Symbol(linear_solver))
 end
 
 function __init__()

@@ -9,6 +9,8 @@ export Case, l2_error, linf_error, observed_order, load_case,
        LUFactorization, lu_factorize, lu_solve,
        BandedLUFactorization, banded_lu_factorize, banded_lu_solve,
        reverse_cuthill_mckee, matrix_bandwidths, column_coloring, null_space
+export maximum_matching, block_triangular_form, BlockTriangularLU,
+       factorize_block_triangular!, block_triangular_solve!
 
 include("errors.jl")
 include("case.jl")
@@ -18,6 +20,7 @@ include("lu_factorization.jl")
 include("qr_column_pivoted.jl")
 include("sparsity_pattern.jl")
 include("banded_lu.jl")
+include("block_triangular.jl")
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
 

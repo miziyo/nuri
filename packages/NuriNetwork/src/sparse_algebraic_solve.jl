@@ -1,0 +1,200 @@
+# 고정 모드에서 희소 대수식 F(z;x,u,t) = 0을 풀고 종속 상태는 조밀 경로에 맡긴다.
+
+"""
+    NetworkLinearSolver
+
+대수 보정식 J Δz = F의 분해와 풀이 경로를 지정한다.
+"""
+abstract type NetworkLinearSolver end
+
+"""
+    DenseNetworkSolver
+
+J Δz = F를 조밀 LU로 풀고, 종속 상태는 미분한 제약으로 처리한다.
+"""
+struct DenseNetworkSolver <: NetworkLinearSolver end
+
+"""
+    SparseNetworkSolver
+
+J Δz = F를 블록 하삼각 순서로 풀고, 특이하면 조밀 경로를 사용한다.
+"""
+struct SparseNetworkSolver <: NetworkLinearSolver end
+
+const SPARSE_NETWORK_MINIMUM_UNKNOWNS = 100
+const DENSE_FALLBACK_MAXIMUM_UNKNOWNS = 2000
+
+function network_linear_solver(requested, unknowns)
+    if requested === :auto
+        return unknowns < SPARSE_NETWORK_MINIMUM_UNKNOWNS ? DenseNetworkSolver() : SparseNetworkSolver()
+    elseif requested === :dense
+        return DenseNetworkSolver()
+    elseif requested === :sparse
+        return SparseNetworkSolver()
+    end
+    throw(ArgumentError("unknown linear_solver $requested; expected auto, dense, or sparse"))
+end
+
+mutable struct SparseNetworkWorkspace
+    modes::Vector{Int}
+    z::Vector{Float64}
+    residual::Vector{Float64}
+    step::Vector{Float64}
+    frozen::BitVector
+    guard_values::Vector{Float64}
+    cached::Bool
+    cache_time_s::Float64
+    cache_x::Vector{Float64}
+    cache_u::Vector{Float64}
+    cache_modes::Vector{Int}
+    prepared_modes::Vector{Int}
+    writer::Union{Nothing, SparseJacobianWriter}
+    factorization::Union{Nothing, NuriCore.BlockTriangularLU}
+    factorized::Bool
+    dense::Union{Nothing, NetworkWorkspace}
+    using_dense::Bool
+    dense_entries::Int
+    dense_exits::Int
+    pattern_rebuilds::Int
+end
+
+function SparseNetworkWorkspace(block)
+    N = block.unknowns
+    modes = block.initial_modes
+    return SparseNetworkWorkspace(copy(modes), zeros(N), zeros(N), zeros(N),
+        falses(length(modes)), zeros(length(block.directions)),
+        false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0)
+end
+
+function symbolic_network_factorization(pattern)
+    try
+        return NuriCore.BlockTriangularLU(pattern)
+    catch error
+        if error isa ArgumentError && startswith(error.msg, "structurally singular matrix")
+            return nothing
+        end
+        rethrow()
+    end
+end
+
+function rebuild_sparse_network!(work, block, point)
+    previous = work.writer
+    matrix = record_network_pattern(block, work.modes, work.residual, previous.matrix, point)
+    writer = SparseJacobianWriter(matrix, false)
+    work.writer = writer
+    work.factorization = symbolic_network_factorization(matrix)
+    work.pattern_rebuilds += 1
+    assemble_network!(work.residual, writer, block, point, work.modes)
+    return writer
+end
+
+function prepare_sparse_mode!(work, block)
+    matrix = record_network_pattern(block, work.modes, work.residual)
+    work.writer = SparseJacobianWriter(matrix, false)
+    work.factorization = symbolic_network_factorization(matrix)
+    work.factorized = false
+    copyto!(work.prepared_modes, work.modes)
+    return nothing
+end
+
+@noinline function prepare_dense_fallback!(work, block, point, matrix)
+    N = block.unknowns
+    if N > DENSE_FALLBACK_MAXIMUM_UNKNOWNS
+        throw(ArgumentError("dependent states in large sparse networks are not supported " *
+            "($N unknowns > $DENSE_FALLBACK_MAXIMUM_UNKNOWNS): " * network_mode_labels(block, work.modes)))
+    end
+    dense = work.dense
+    if dense === nothing
+        dense = NetworkWorkspace(N, block.initial_modes, length(block.initial),
+            block.input_count, length(block.directions))
+        dense.z = work.z
+        dense.modes = work.modes
+        work.dense = dense
+    end
+
+    # 희소 경로가 조립한 같은 점의 J로 기존 종속 상태 처리를 시작한다.
+    dense.cached = false
+    dense.factorized = false
+    dense.factorization_count = 0
+    copyto!(dense.jacobian, matrix)
+    try
+        factorize_network!(dense, block, point)
+    catch
+        # 이전 모드의 조밀 풀이를 다음 요청에서 재사용하지 않는다.
+        work.writer = nothing
+        rethrow()
+    end
+    if !work.using_dense
+        work.dense_entries += 1
+        work.using_dense = true
+    end
+    return dense
+end
+
+function solve_sparse_step!(work, block, point)
+    writer = work.writer
+    assemble_network!(work.residual, writer, block, point, work.modes)
+    if writer.outside
+        writer = rebuild_sparse_network!(work, block, point)
+    end
+    factorization = work.factorization
+    if factorization === nothing || !NuriCore.factorize_block_triangular!(factorization, writer.matrix)
+        dense = prepare_dense_fallback!(work, block, point, writer.matrix)
+        solve_network!(dense, block, point.x, point.u, point.t)
+        return false
+    end
+    if work.using_dense
+        work.dense_exits += 1
+        work.using_dense = false
+    end
+    work.factorized = block.linear
+    NuriCore.block_triangular_solve!(work.step, factorization, work.residual)
+    return true
+end
+
+function solve_network!(work::SparseNetworkWorkspace, block, x, u, t)
+    if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
+        return nothing
+    end
+    work.cached = false
+    point = NetworkPoint(work.z, x, u, t)
+    if work.writer === nothing || work.modes != work.prepared_modes
+        prepare_sparse_mode!(work, block)
+    elseif work.using_dense
+        solve_network!(work.dense, block, x, u, t)
+        cache_sparse_solution!(work, point)
+        return nothing
+    end
+    for iteration in 1:200
+        if work.factorized
+            assemble_network!(work.residual, NoJacobian(), block, point, work.modes)
+            NuriCore.block_triangular_solve!(work.step, work.factorization, work.residual)
+        elseif !solve_sparse_step!(work, block, point)
+            break
+        end
+        if block.linear
+            work.z .-= work.step
+            break
+        end
+        scale = group_step_scale(block.groups, point, work.step)
+        work.z .-= scale .* work.step
+        if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+            break
+        end
+        if iteration == 200
+            throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))
+        end
+    end
+    cache_sparse_solution!(work, point)
+    return nothing
+end
+
+function cache_sparse_solution!(work, point)
+    work.cache_time_s = point.t
+    copyto!(work.cache_x, point.x)
+    copyto!(work.cache_u, point.u)
+    copyto!(work.cache_modes, work.modes)
+    work.cached = true
+    return nothing
+end

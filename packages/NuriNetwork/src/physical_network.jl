@@ -12,11 +12,16 @@ struct PhysicalNetwork
     nodes::Dict{String, Int}
     node_domains::Vector{Type{<:Domain}}
     names::Vector{String}
+    name_set::Set{String}
     components::Vector{Component}
     connections::Vector{Vector{Int}}
 end
 
-PhysicalNetwork() = PhysicalNetwork(Dict{String, Int}(), Type{<:Domain}[], String[], Component[], Vector{Int}[])
+PhysicalNetwork() = PhysicalNetwork(Dict{String, Int}(), Type{<:Domain}[], String[],
+    Set{String}(), Component[], Vector{Int}[])
+
+PhysicalNetwork(nodes, node_domains, names, components, connections) =
+    PhysicalNetwork(nodes, node_domains, names, Set{String}(names), components, connections)
 
 """
     add_component!(network::PhysicalNetwork, name, component, nodes...)
@@ -25,7 +30,7 @@ PhysicalNetwork() = PhysicalNetwork(Dict{String, Int}(), Type{<:Domain}[], Strin
 이름이 ground인 절점은 e = 0이다. 중복 부품 이름, 포트 수나 분야가 맞지 않으면 오류다.
 """
 function add_component!(network::PhysicalNetwork, name::AbstractString, component::Component, nodes::AbstractString...)
-    if name in network.names
+    if name in network.name_set
         throw(ArgumentError("duplicate component name: $name"))
     end
     domains = port_domains(component)
@@ -59,6 +64,7 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, componen
         end
     end
     push!(network.names, name)
+    push!(network.name_set, name)
     push!(network.components, component)
     push!(network.connections, connections)
     return length(network.components)

@@ -7,12 +7,13 @@ struct ComponentEntry{C <: Component}
 end
 
 """
-    NetworkBlock(network)
+    NetworkBlock(network; linear_solver=:auto)
 
 회로망을 복사하고 F(z;x,u,t) = 0의 해로 dx/dt, 출력 y와 감시 함수 g를 계산하는 블록을 만든다.
 입력, 출력, 상태, 감시 함수의 번호는 부품 추가 순서를 따른다.
+`:auto`는 대수 미지수 100개 이상이면 희소 LU를 고른다. `:dense`와 `:sparse`는 경로를 고정한다.
 """
-struct NetworkBlock{G <: Tuple} <: NuriSystem.Block
+struct NetworkBlock{G <: Tuple, S <: NetworkLinearSolver} <: NuriSystem.Block
     groups::G
     components::Vector{Component}
     names::Vector{String}
@@ -25,18 +26,29 @@ struct NetworkBlock{G <: Tuple} <: NuriSystem.Block
     input_count::Int
     output_count::Int
     linear::Bool
+    linear_solver::S
+    dependencies::Union{Nothing, NetworkDependencies}
 end
 
-function NetworkBlock(network::PhysicalNetwork)
+function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
     if isempty(network.components)
         throw(ArgumentError("cannot build a network with no components"))
     end
     network_copy = deepcopy(network)
     layout = network_layout(network_copy)
     groups = group_components(network_copy.components, layout.views)
-    return NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
+    solver = network_linear_solver(linear_solver, layout.internal_end)
+    block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
         layout.initial, layout.directions, layout.owners, layout.modes,
-        layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components))
+        layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
+        solver, nothing)
+    dependencies = network_dependencies(block, solver)
+    if dependencies === nothing
+        return block
+    end
+    return NetworkBlock(block.groups, block.components, block.names, block.views,
+        block.initial, block.directions, block.owners, block.initial_modes,
+        block.unknowns, block.input_count, block.output_count, block.linear, solver, dependencies)
 end
 
 function group_components(components, views)
@@ -61,30 +73,50 @@ NuriSystem.n_events(block::NetworkBlock) = length(block.directions)
 NuriSystem.event_directions(block::NetworkBlock) = copy(block.directions)
 NuriSystem.event_terminal(block::NetworkBlock) = fill(true, length(block.directions))
 
-function NuriSystem.simulation_internal_state(block::NetworkBlock)
+function NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, DenseNetworkSolver})
     return NetworkWorkspace(block.unknowns, block.initial_modes, length(block.initial),
         block.input_count, length(block.directions))
 end
 
-function NuriSystem.simulation_derivatives!(dx, block::NetworkBlock, x, u, t, work::NetworkWorkspace, workspace)
+NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkSolver}) = SparseNetworkWorkspace(block)
+
+function NuriSystem.derivative_dependencies(block::NetworkBlock)
+    if block.dependencies === nothing
+        return invoke(NuriSystem.derivative_dependencies, Tuple{NuriSystem.Block}, block)
+    end
+    return block.dependencies.derivatives
+end
+
+function NuriSystem.output_dependencies(block::NetworkBlock)
+    if block.dependencies === nothing
+        return invoke(NuriSystem.output_dependencies, Tuple{NuriSystem.Block}, block)
+    end
+    return block.dependencies.outputs
+end
+
+function NuriSystem.simulation_derivatives!(dx, block::NetworkBlock, x, u, t,
+        work::Union{NetworkWorkspace, SparseNetworkWorkspace}, workspace)
     solve_network!(work, block, x, u, t)
     visit_groups!(state_derivatives!, (dx,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
     return nothing
 end
 
-function NuriSystem.simulation_output!(y, block::NetworkBlock, x, u, t, work::NetworkWorkspace, workspace)
+function NuriSystem.simulation_output!(y, block::NetworkBlock, x, u, t,
+        work::Union{NetworkWorkspace, SparseNetworkWorkspace}, workspace)
     solve_network!(work, block, x, u, t)
     visit_groups!(component_outputs!, (y,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
     return nothing
 end
 
-function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t, work::NetworkWorkspace)
+function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t,
+        work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     solve_network!(work, block, x, u, t)
     visit_groups!(guards!, (g,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
     return nothing
 end
 
-function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index, work::NetworkWorkspace)
+function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+        work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     owner = block.owners[index]
     local_guard = index - first(block.views[owner].guards) + 1
     old_mode = work.modes[owner]
@@ -96,11 +128,12 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index, work::Netw
     return nothing
 end
 
-function NuriSystem.refresh_mode!(work::NetworkWorkspace, block::NetworkBlock, x, u, t)
+function NuriSystem.refresh_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t)
     return settle_network_modes!(work, block, x, u, t)
 end
 
-function NuriSystem.start_mode!(work::NetworkWorkspace, block::NetworkBlock, x, u, t, x_probe, u_probe, t_probe)
+function NuriSystem.start_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace},
+        block::NetworkBlock, x, u, t, x_probe, u_probe, t_probe)
     return settle_network_modes!(work, block, x, u, t, (x_probe, u_probe, t_probe))
 end
 
