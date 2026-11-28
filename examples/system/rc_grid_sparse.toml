@@ -1,0 +1,251 @@
+[case]
+name = "rc_grid_sparse"
+solver = "system"
+
+[simulation]
+t_end = 0.1
+n_steps = 1
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-8
+
+[[block]]
+name = "grid"
+type = "electrical_network"
+linear_solver = "sparse"
+
+[[block.component]]
+name = "ambient"
+type = "dc_voltage_source"
+nodes = ["amb", "ground"]
+v0 = 300.0
+
+[[block.component]]
+name = "C1_1"
+type = "capacitor"
+nodes = ["n1_1", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 350.0
+
+[[block.component]]
+name = "C2_1"
+type = "capacitor"
+nodes = ["n2_1", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 370.71067811865476
+
+[[block.component]]
+name = "C3_1"
+type = "capacitor"
+nodes = ["n3_1", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 350.0
+
+[[block.component]]
+name = "C1_2"
+type = "capacitor"
+nodes = ["n1_2", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 370.71067811865476
+
+[[block.component]]
+name = "C2_2"
+type = "capacitor"
+nodes = ["n2_2", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 400.0
+
+[[block.component]]
+name = "C3_2"
+type = "capacitor"
+nodes = ["n3_2", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 370.71067811865476
+
+[[block.component]]
+name = "C1_3"
+type = "capacitor"
+nodes = ["n1_3", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 350.0
+
+[[block.component]]
+name = "C2_3"
+type = "capacitor"
+nodes = ["n2_3", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 370.71067811865476
+
+[[block.component]]
+name = "C3_3"
+type = "capacitor"
+nodes = ["n3_3", "ground"]
+c = 1.0
+r = 0.0
+g = 0.0
+vc = 350.0
+
+[[block.component]]
+name = "Rx1_1"
+type = "resistor"
+nodes = ["n1_1", "n2_1"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry1_1"
+type = "resistor"
+nodes = ["n1_1", "n1_2"]
+R = 0.0625
+
+[[block.component]]
+name = "Bw1"
+type = "resistor"
+nodes = ["n1_1", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Bs1"
+type = "resistor"
+nodes = ["n1_1", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Rx2_1"
+type = "resistor"
+nodes = ["n2_1", "n3_1"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry2_1"
+type = "resistor"
+nodes = ["n2_1", "n2_2"]
+R = 0.0625
+
+[[block.component]]
+name = "Bs2"
+type = "resistor"
+nodes = ["n2_1", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry3_1"
+type = "resistor"
+nodes = ["n3_1", "n3_2"]
+R = 0.0625
+
+[[block.component]]
+name = "Be1"
+type = "resistor"
+nodes = ["n3_1", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Bs3"
+type = "resistor"
+nodes = ["n3_1", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Rx1_2"
+type = "resistor"
+nodes = ["n1_2", "n2_2"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry1_2"
+type = "resistor"
+nodes = ["n1_2", "n1_3"]
+R = 0.0625
+
+[[block.component]]
+name = "Bw2"
+type = "resistor"
+nodes = ["n1_2", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Rx2_2"
+type = "resistor"
+nodes = ["n2_2", "n3_2"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry2_2"
+type = "resistor"
+nodes = ["n2_2", "n2_3"]
+R = 0.0625
+
+[[block.component]]
+name = "Ry3_2"
+type = "resistor"
+nodes = ["n3_2", "n3_3"]
+R = 0.0625
+
+[[block.component]]
+name = "Be2"
+type = "resistor"
+nodes = ["n3_2", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Rx1_3"
+type = "resistor"
+nodes = ["n1_3", "n2_3"]
+R = 0.0625
+
+[[block.component]]
+name = "Bw3"
+type = "resistor"
+nodes = ["n1_3", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Bn1"
+type = "resistor"
+nodes = ["n1_3", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Rx2_3"
+type = "resistor"
+nodes = ["n2_3", "n3_3"]
+R = 0.0625
+
+[[block.component]]
+name = "Bn2"
+type = "resistor"
+nodes = ["n2_3", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Be3"
+type = "resistor"
+nodes = ["n3_3", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "Bn3"
+type = "resistor"
+nodes = ["n3_3", "amb"]
+R = 0.0625
+
+[[block.component]]
+name = "center"
+type = "voltage_sensor"
+nodes = ["n2_2", "ground"]

@@ -30,8 +30,11 @@ end
 
 # 호출자가 준비한 행렬을 분해 결과로 덮어쓴다.
 function factorize_lu!(factorization::LUFactorization)
-    coefficients = factorization.coefficients
-    permutation = factorization.permutation
+    try_factorize_lu!(factorization.coefficients, factorization.permutation, Val(true))
+    return factorization
+end
+
+function try_factorize_lu!(coefficients, permutation, ::Val{ThrowOnSingular}) where {ThrowOnSingular}
     N = length(permutation)
     for row in 1:N
         permutation[row] = row
@@ -48,7 +51,10 @@ function factorize_lu!(factorization::LUFactorization)
             end
         end
         if pivot_magnitude == 0
-            throw(ArgumentError("singular matrix at pivot column $pivot_column"))
+            if ThrowOnSingular
+                throw(ArgumentError("singular matrix at pivot column $pivot_column"))
+            end
+            return false
         end
         if pivot_row != pivot_column
             # 이미 계산한 L의 앞쪽 열도 해당 행과 함께 옮긴다.
@@ -77,7 +83,7 @@ function factorize_lu!(factorization::LUFactorization)
             end
         end
     end
-    return factorization
+    return true
 end
 
 """

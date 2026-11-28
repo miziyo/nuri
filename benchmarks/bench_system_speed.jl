@@ -105,8 +105,8 @@ function benchmark_system_speed_pattern()
         if endswith(path, ".toml")
             case = load_case(path)
             system = NuriSystem.system_from_case(case)
-            if case.name == "rack_and_pinion"
-                # 새 기구 예제에는 별도의 난수열을 써서 기존 절점별 표본을 유지한다.
+            if case.name in ("rack_and_pinion", "rc_grid_sparse")
+                # 새 예제에는 별도의 난수열을 써서 기존 절점별 표본을 유지한다.
                 check_system_speed_pattern(case.name, system, MersenneTwister(13);
                     prefix="ELECTRICAL", initialize_rhs=true)
             elseif any(block -> block isa NetworkBlock, system.blocks)

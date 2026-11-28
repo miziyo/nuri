@@ -18,5 +18,6 @@ include("interface.jl")
 include("dependent_states.jl")
 include("mechanical.jl")
 include("mechanisms.jl")
+include("sparse_network.jl")
 
 end

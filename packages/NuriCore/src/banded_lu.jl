@@ -80,6 +80,11 @@ end
 
 # 호출자가 채움 영역을 0으로 두고 조립한 저장소를 분해 결과로 덮어쓴다.
 function factorize_banded_lu!(factorization::BandedLUFactorization)
+    try_factorize_banded_lu!(factorization, Val(true))
+    return factorization
+end
+
+function try_factorize_banded_lu!(factorization, ::Val{ThrowOnSingular}) where {ThrowOnSingular}
     coefficients = factorization.coefficients
     pivots = factorization.pivots
     permutation = factorization.permutation
@@ -104,7 +109,10 @@ function factorize_banded_lu!(factorization::BandedLUFactorization)
             end
         end
         if pivot_magnitude == 0
-            throw(ArgumentError("singular matrix at pivot column $column"))
+            if ThrowOnSingular
+                throw(ArgumentError("singular matrix at pivot column $column"))
+            end
+            return false
         end
         pivot_row = column + pivot_offset
         pivots[column] = pivot_row
@@ -140,7 +148,7 @@ function factorize_banded_lu!(factorization::BandedLUFactorization)
         end
     end
     factorization.upper_fill = upper_fill
-    return factorization
+    return true
 end
 
 """
