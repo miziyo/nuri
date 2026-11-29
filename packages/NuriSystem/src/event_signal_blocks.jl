@@ -1,18 +1,58 @@
 # 절댓값과 상태 이벤트로 출력을 바꾸거나 기록하는 신호 블록을 정의한다.
 
 """
-    Abs()
+    Abs(; zero_crossing=false)
 
-입력과 같은 SI 단위로 y = |u₁|을 출력한다. 감시 함수는 없다.
+입력과 같은 SI 단위로 y = |u₁|을 출력한다. 감시를 켜면 걸음 안에서
+y = s u₁의 부호 s = ±1을 고정하고 g = u₁의 양방향 교차에서 뒤집는다.
 """
-struct Abs <: Block end
+struct Abs <: Block
+    zero_crossing::Bool
+
+    function Abs(; zero_crossing=false)
+        return new(zero_crossing)
+    end
+end
 
 n_inputs(::Abs) = 1
 n_outputs(::Abs) = 1
 has_direct_feedthrough(::Abs) = true
+n_events(block::Abs) = Int(block.zero_crossing)
+event_directions(block::Abs) = block.zero_crossing ? [0] : Int[]
+event_terminal(block::Abs) = fill(true, n_events(block))
+simulation_internal_state(block::Abs) = block.zero_crossing ? SignalMode(1) : nothing
 
 function outputs!(y, ::Abs, x, u, t)
     y[1] = abs(u[1])
+    return nothing
+end
+
+function simulation_output!(y, ::Abs, x, u, t, mode::SignalMode, workspace)
+    y[1] = mode.region * u[1]
+    return nothing
+end
+
+function event_values!(g, ::Abs, x, u, t, mode)
+    g[1] = u[1]
+    return nothing
+end
+
+function apply_event!(x, ::Abs, u, t, index, mode)
+    mode.region = -mode.region
+    return nothing
+end
+
+function refresh_mode!(mode, ::Abs, x, u, t)
+    if u[1] > 0
+        mode.region = 1
+    elseif u[1] < 0
+        mode.region = -1
+    end
+    return nothing
+end
+
+function start_mode!(mode, ::Abs, x, u, t, x_probe, u_probe, t_probe)
+    mode.region = u[1] < 0 ? -1 : 1
     return nothing
 end
 

@@ -1,0 +1,113 @@
+[case]
+name = "ps_pi_control"
+solver = "system"
+
+[simulation]
+t_end = 3.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "setpoint"
+type = "step"
+t_step = 0.05
+before = 0.0
+after = 5.0
+zero_crossing = true
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "Sensor"
+type = "voltage_sensor"
+nodes = ["c", "ground"]
+
+[[block.component]]
+name = "Source"
+type = "controlled_voltage_source"
+nodes = ["src", "ground"]
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["src", "c"]
+R = 1e3
+
+[[block.component]]
+name = "C"
+type = "capacitor"
+nodes = ["c", "ground"]
+c = 1e-3
+r = 0.0
+g = 0.0
+
+[[block]]
+name = "error"
+type = "sum"
+signs = [1, -1]
+
+[[block]]
+name = "kp"
+type = "gain"
+k = 4.0
+
+[[block]]
+name = "ki"
+type = "gain"
+k = 20.0
+
+[[block]]
+name = "z"
+type = "integrator"
+x0 = 0.0
+
+[[block]]
+name = "sum"
+type = "sum"
+signs = [1, 1]
+
+[[block]]
+name = "sat"
+type = "saturation"
+upper_limit = 12.0
+lower_limit = -12.0
+
+[[connection]]
+from = "setpoint:1"
+to = "error:1"
+
+[[connection]]
+from = "net:1"
+to = "error:2"
+
+[[connection]]
+from = "error:1"
+to = "kp:1"
+
+[[connection]]
+from = "error:1"
+to = "ki:1"
+
+[[connection]]
+from = "ki:1"
+to = "z:1"
+
+[[connection]]
+from = "kp:1"
+to = "sum:1"
+
+[[connection]]
+from = "z:1"
+to = "sum:2"
+
+[[connection]]
+from = "sum:1"
+to = "sat:1"
+
+[[connection]]
+from = "sat:1"
+to = "net:1"

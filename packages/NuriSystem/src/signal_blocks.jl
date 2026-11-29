@@ -30,11 +30,14 @@ function outputs!(y, block::Constant, x, u, t)
 end
 
 """
-    Step(t_step, before, after)
+    Step(t_step, before, after; zero_crossing=false)
 
 지정 시각에 출력값이 바뀌는 계단 신호를 정의한다.
 
     y = t < t_step ? before : after
+
+zero_crossing을 켜면 걸음 안에서 전(0)·후(1) 모드를 고정하고
+g = t − t_step의 상승 교차에서 모드 1로 전환한다.
 
 # 인자
 - `t_step`: 전환 시각 [s].
@@ -44,6 +47,13 @@ struct Step <: Block
     t_step::Float64
     before::Float64
     after::Float64
+    zero_crossing::Bool
+
+    function Step(t_step, before, after; zero_crossing=false)
+        return new(signal_parameter(t_step, "Step time"),
+            signal_parameter(before, "Step before"), signal_parameter(after, "Step after"),
+            zero_crossing)
+    end
 end
 
 function n_inputs(block::Step)

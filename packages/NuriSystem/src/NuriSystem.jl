@@ -15,12 +15,19 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
        refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
+export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminator,
+       LimitedIntegrator, TransferFunction, StateSpace, Sign, Max, Min, Saturation,
+       DeadZone, ThresholdSwitch, RoundingFunction
 
 include("block_interface.jl")
 include("cosimulation.jl")
 include("signal_blocks.jl")
 include("block_dependencies.jl")
 include("block_events.jl")
+include("signal_sources.jl")
+include("signal_functions.jl")
+include("signal_linear.jl")
+include("signal_nonlinear.jl")
 include("event_signal_blocks.jl")
 include("limited_second_order.jl")
 include("rope_pendulum.jl")
@@ -43,6 +50,7 @@ include("simulate_fixed_events.jl")
 include("simulate_events.jl")
 include("thermal_case.jl")
 include("event_case.jl")
+include("signal_case.jl")
 include("case_solver.jl")
 include("precompile_workload.jl")
 

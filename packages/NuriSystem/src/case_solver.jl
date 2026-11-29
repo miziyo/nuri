@@ -113,7 +113,8 @@ function constant_from_params(params)
 end
 
 function step_from_params(params)
-    return Step(required(params, "t_step"), required(params, "before"), required(params, "after"))
+    return Step(required(params, "t_step"), required(params, "before"), required(params, "after");
+        zero_crossing=get(params, "zero_crossing", false))
 end
 
 function gain_from_params(params)
@@ -129,7 +130,18 @@ function product_from_params(params)
 end
 
 function integrator_from_params(params)
-    return Integrator(required(params, "x0"))
+    saturation_spec = get(params, "saturation_spec", "None")
+    if saturation_spec == "None"
+        return Integrator(required(params, "x0"))
+    elseif saturation_spec == "Upper"
+        return LimitedIntegrator(; x0=get(params, "x0", 0), upper=required(params, "xu"))
+    elseif saturation_spec == "Lower"
+        return LimitedIntegrator(; x0=get(params, "x0", 0), lower=required(params, "xl"))
+    elseif saturation_spec == "Both"
+        return LimitedIntegrator(; x0=get(params, "x0", 0),
+            upper=required(params, "xu"), lower=required(params, "xl"))
+    end
+    throw(ArgumentError("invalid integrator saturation_spec: $saturation_spec"))
 end
 
 function __init__()
@@ -143,6 +155,25 @@ function __init__()
     register_block_type!("switch", switch_from_params)
     register_block_type!("toggle", toggle_from_params)
     register_block_type!("hit_crossing", hit_crossing_from_params)
+    register_block_type!("ramp", ramp_from_params)
+    register_block_type!("sine_wave", sine_wave_from_params)
+    register_block_type!("bias", params -> Bias(required(params, "bias")))
+    register_block_type!("divide", params -> Divide())
+    register_block_type!("math_function", math_function_from_params)
+    register_block_type!("signal_specification", params -> SignalSpecification())
+    register_block_type!("terminator", params -> Terminator())
+    register_block_type!("transfer_function", transfer_function_from_params)
+    register_block_type!("state_space", state_space_from_params)
+    register_block_type!("sign", params -> Sign())
+    register_block_type!("max", params -> Max(; zero_crossing=get(params, "ZeroCross", true)))
+    register_block_type!("min", params -> Min(; zero_crossing=get(params, "ZeroCross", true)))
+    register_block_type!("saturation", params -> bounded_signal_from_params(Saturation, params))
+    register_block_type!("dead_zone", params -> bounded_signal_from_params(DeadZone, params))
+    register_block_type!("ps_switch", threshold_switch_from_params)
+    register_block_type!("floor", params -> RoundingFunction(:floor))
+    register_block_type!("ceil", params -> RoundingFunction(:ceil))
+    register_block_type!("round", params -> RoundingFunction(:round))
+    register_block_type!("fix", params -> RoundingFunction(:fix))
     register_block_type!("limited_second_order_integrator", limited_second_order_from_params)
     register_block_type!("rope_pendulum", rope_pendulum_from_params)
     register_block_type!("thermal_network", thermal_network_from_params)
