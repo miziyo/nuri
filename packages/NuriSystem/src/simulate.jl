@@ -199,10 +199,59 @@ function record_dense_sample!(recorded, rhs, state, t, record_index)
     return nothing
 end
 
-function record_dense_outputs!(recorded, rhs, integrator, initial_state, times)
+function initialize_from_inputs!(rhs, state, t, event_ranges=())
+    blocks = rhs.system.blocks
+    if !any(initializes_from_inputs, blocks)
+        return nothing
+    end
+    # 두 번째 순회에서 뒤쪽 블록이 바꾼 초기 출력을 앞쪽 블록에도 반영한다.
+    for pass in 1:2
+        if !isempty(event_ranges)
+            # Switch 같은 사건 블록이 시작 입력에 해당하는 출력을 내도록 모드를 갱신한다.
+            refresh_event_modes!(rhs, event_ranges, state, t)
+        end
+        for (i, block) in enumerate(blocks)
+            if initializes_from_inputs(block)
+                evaluate_all_outputs!(rhs, state, t)
+                inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+                initialize_state!(view(state, rhs.ranges[i]), block, rhs.u[i], t)
+            end
+        end
+    end
+    return nothing
+end
+
+function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_sources)
+    # 근이 몇 ulp 뒤에 잡히거나 고정 격자에서 사건이 대기 중이어도 원천은
+    # 기록 시각의 구간을 쓴다. 적분과 사건 전 출력에 쓰는 모드는 복원한다.
+    previous_indices = nothing
+    try
+        for i in indexed_sources
+            mode = rhs.internal_states[i]
+            index = signal_index(rhs.system.blocks[i], t)
+            if index != mode.index
+                if isnothing(previous_indices)
+                    previous_indices = Tuple{Int, Int}[]
+                end
+                push!(previous_indices, (i, mode.index))
+                mode.index = index
+            end
+        end
+        record_dense_sample!(recorded, rhs, state, t, record_index)
+    finally
+        if !isnothing(previous_indices)
+            for (i, index) in previous_indices
+                rhs.internal_states[i].index = index
+            end
+        end
+    end
+    return nothing
+end
+
+function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, indexed_sources=())
     record_dense_sample!(recorded, rhs, initial_state, first(times), 1)
     if any(records_history, rhs.system.blocks)
-        return record_dense_history!(recorded, rhs, integrator, initial_state, times)
+        return record_dense_history!(recorded, rhs, integrator, initial_state, times, indexed_sources)
     end
     state = similar(initial_state)
     record_index = 2
@@ -220,7 +269,11 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times)
                 end
             end
             NuriODE.interpolate_state!(state, integrator, recording_time_s)
-            record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            if isempty(indexed_sources)
+                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            else
+                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources)
+            end
             record_index += 1
         end
     end
@@ -237,7 +290,7 @@ function record_history_sample!(rhs, indices, state, t, new_segment)
     return nothing
 end
 
-function record_dense_history!(recorded, rhs, integrator, initial_state, times)
+function record_dense_history!(recorded, rhs, integrator, initial_state, times, indexed_sources=())
     indices = findall(records_history, rhs.system.blocks)
     left_s = first(times)
     record_history_sample!(rhs, indices, initial_state, left_s, true)
@@ -267,7 +320,11 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times)
                 break
             end
             NuriODE.interpolate_state!(state, integrator, recording_time_s)
-            record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            if isempty(indexed_sources)
+                record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            else
+                record_indexed_sample!(recorded, rhs, state, recording_time_s, record_index, indexed_sources)
+            end
             record_index += 1
         end
     end
@@ -328,6 +385,7 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
     end
     method = history_simulation_method(system, method)
     rhs, x = prepare_simulation(system)
+    initialize_from_inputs!(rhs, x, 0.0)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     integrator = simulation_integrator(method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), n_steps+1) for (name, block) in zip(system.names, system.blocks))

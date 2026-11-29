@@ -18,7 +18,59 @@ end
 function transfer_function_from_params(params)
     return TransferFunction(; type=Symbol(get(params, "transfer_function_type", "lag")),
         T=get(params, "T", 1), T1=get(params, "T1", 2), T2=get(params, "T2", 1),
-        y0=get(params, "y0", 0), initial_input=get(params, "u0", 0))
+        y0=get(params, "y0", 0), initial_input=get(params, "u0", nothing),
+        reset=reset_from_params(params), initial_condition=initial_condition_from_params(params))
+end
+
+function signal_option_from_params(params, key, default, allowed)
+    value = get(params, key, default)
+    if value ∉ allowed
+        throw(ArgumentError("invalid $key: $value"))
+    end
+    return Symbol(lowercase(value))
+end
+
+function reset_from_params(params)
+    return signal_option_from_params(params, "reset_method", "None", ("None", "Rising", "Falling", "Either"))
+end
+
+function initial_condition_from_params(params)
+    return signal_option_from_params(params, "initial_condition_spec", "Internal", ("Internal", "External"))
+end
+
+function sample_time_from_params(params)
+    value = get(params, "sample_time", 1)
+    if value isa Real
+        return value, 0
+    elseif value isa AbstractVector && length(value) == 2
+        return value[1], value[2]
+    end
+    throw(ArgumentError("sample_time must be a number or an array [period, offset]"))
+end
+
+function counter_from_params(params)
+    sample_time_s, offset_s = sample_time_from_params(params)
+    return Counter(; sample_time_s, offset_s, initial_count=get(params, "init_val", 0),
+        reset_count=get(params, "reset_val", 0), maximum_count=get(params, "max_val", 2^31-1))
+end
+
+function random_number_from_params(params)
+    sample_time_s, offset_s = sample_time_from_params(params)
+    return RandomNumber(; sample_time_s, offset_s, mean=get(params, "mean", 0),
+        variance=get(params, "variance", 1), seed=get(params, "initial_seed", 0))
+end
+
+function uniform_random_number_from_params(params)
+    sample_time_s, offset_s = sample_time_from_params(params)
+    return UniformRandomNumber(; sample_time_s, offset_s, minimum=get(params, "minimum", 0),
+        maximum=get(params, "maximum", 1), seed=get(params, "initial_seed", 0))
+end
+
+function repeating_sequence_from_params(params)
+    signal_type = signal_option_from_params(params, "sig_type", "Discontinuous", ("Discontinuous", "Continuous"))
+    return RepeatingSequence(; signal_type, initial_output=get(params, "y_init", 0),
+        offset_s=get(params, "offset", 0), durations_s=get(params, "durations", [1, 1]),
+        start_values=get(params, "y_start", [0, 2]), end_values=get(params, "y_end", [1, 1]))
 end
 
 function signal_matrix_from_rows(rows, name)

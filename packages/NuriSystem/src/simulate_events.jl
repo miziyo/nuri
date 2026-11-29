@@ -30,6 +30,30 @@ function refresh_event_modes!(rhs, ranges, state, t)
     return nothing
 end
 
+function check_event_edges!(rhs, ranges, state, t, event_log)
+    system = rhs.system
+    for iteration in 1:100
+        evaluate_all_outputs!(rhs, state, t)
+        changed = false
+        for (i, _) in ranges
+            block = system.blocks[i]
+            inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+            if after_events!(view(state, rhs.ranges[i]), block, rhs.u[i], t, rhs.internal_states[i])
+                # 출력 저장소에는 이 블록의 동작 전 값이 남아 있다.
+                push!(event_log, SimulationEvent(t, system.names[i], edge_event_index(block),
+                    true, copy_event_outputs(rhs)))
+                changed = true
+                evaluate_all_outputs!(rhs, state, t)
+            end
+        end
+        if !changed
+            return nothing
+        end
+        refresh_event_modes!(rhs, ranges, state, t)
+    end
+    throw(NuriCore.ConvergenceError("edge events did not settle at t = $t"))
+end
+
 function start_event_modes!(rhs, ranges, state, t, t_end)
     # 상류 블록의 초기 모드가 맞아야 탐침점의 입력도 올바르다.
     refresh_event_modes!(rhs, ranges, state, t)
@@ -84,8 +108,10 @@ function simulate_events(system, method; t_end, n_steps)
     end
     rhs, x = prepare_simulation(system)
     entries, ranges, directions, terminal = system_event_layout(system)
+    initialize_from_inputs!(rhs, x, 0.0, ranges)
     times = collect(range(0.0, Float64(t_end); length=n_steps + 1))
     event_log = SimulationEvent[]
+    check_edges = any(checks_edges, system.blocks)
 
     function guards!(g, state, t)
         # 기록만 하는 블록도 감시 함수와 사건 출력에 필요하다.
@@ -114,6 +140,9 @@ function simulate_events(system, method; t_end, n_steps)
                 held_inputs[position], t, local_index, rhs.internal_states[block_number])
         end
         refresh_event_modes!(rhs, ranges, state, t)
+        if check_edges
+            check_event_edges!(rhs, ranges, state, t, event_log)
+        end
         return nothing
     end
 
@@ -129,7 +158,12 @@ function simulate_events(system, method; t_end, n_steps)
     events = NuriODE.StateEvents(guards!, directions; terminal, affect!, observe!)
     integrator = NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2])
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
-    record_dense_outputs!(recorded, rhs, integrator, x, times)
+    indexed_sources = findall(block -> block isa IndexedSignalSource, system.blocks)
+    if isempty(indexed_sources)
+        record_dense_outputs!(recorded, rhs, integrator, x, times)
+    else
+        record_dense_outputs!(recorded, rhs, integrator, x, times, indexed_sources)
+    end
     # 거의 동시에 일어난 사건은 처리 순서와 기록 시각 순서가 다를 수 있다.
     sort!(event_log; by=event -> event.time_s)
     result = SimulationResult(times, recorded, copy(system.names), event_log)

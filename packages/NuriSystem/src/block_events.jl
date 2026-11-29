@@ -57,6 +57,41 @@ function start_mode!(mode, block::Block, x, u, t, x_probe, u_probe, t_probe)
 end
 
 """
+    checks_edges(block::Block)
+
+다른 사건으로 입력이 u⁻에서 u⁺로 뛸 때 가장자리를 검사하는 블록인지 반환한다.
+기본값은 `false`다.
+"""
+checks_edges(::Block) = false
+
+"""
+    after_events!(x, block::Block, u, t, internal_state)
+
+사건 뒤 입력 u⁺에서 가장자리를 검사하고, 동작하면 x⁺ = R(x,u⁺,t) 또는 내부
+상태의 갱신을 적용하고 `true`를 반환한다. 기본값은 `false`다. t의 단위는 [s]다.
+"""
+after_events!(x, ::Block, u, t, internal_state) = false
+
+edge_event_index(::Block) = 1
+
+"""
+    initializes_from_inputs(block::Block)
+
+초기 상태 x(0) = I(u(0))를 입력으로 정하는 블록인지 반환한다. 기본값은 `false`다.
+"""
+initializes_from_inputs(::Block) = false
+
+"""
+    initialize_state!(x, block::Block, u, t)
+
+시작 입력으로 x(t) = I(u(t))를 정한다. 기본 메서드는 상태를 그대로 둔다.
+t는 [s], 상태와 입력은 블록별 SI 단위다.
+"""
+function initialize_state!(x, ::Block, u, t)
+    return nothing
+end
+
+"""
     simulation_derivatives!(dx, block::Block, x, u, t, internal_state, workspace)
 
 현재 모드를 고정한 상태에서 dx/dt = f(x,u,t)를 저장한다.

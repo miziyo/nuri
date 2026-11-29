@@ -133,17 +133,17 @@ end
 
 function integrator_from_params(params)
     saturation_spec = get(params, "saturation_spec", "None")
-    if saturation_spec == "None"
+    reset = reset_from_params(params)
+    initial_condition = initial_condition_from_params(params)
+    if saturation_spec == "None" && reset == :none && initial_condition == :internal
         return Integrator(required(params, "x0"))
-    elseif saturation_spec == "Upper"
-        return LimitedIntegrator(; x0=get(params, "x0", 0), upper=required(params, "xu"))
-    elseif saturation_spec == "Lower"
-        return LimitedIntegrator(; x0=get(params, "x0", 0), lower=required(params, "xl"))
-    elseif saturation_spec == "Both"
-        return LimitedIntegrator(; x0=get(params, "x0", 0),
-            upper=required(params, "xu"), lower=required(params, "xl"))
     end
-    throw(ArgumentError("invalid integrator saturation_spec: $saturation_spec"))
+    if saturation_spec ∉ ("None", "Upper", "Lower", "Both")
+        throw(ArgumentError("invalid integrator saturation_spec: $saturation_spec"))
+    end
+    upper = saturation_spec in ("Upper", "Both") ? required(params, "xu") : Inf
+    lower = saturation_spec in ("Lower", "Both") ? required(params, "xl") : -Inf
+    return LimitedIntegrator(; x0=get(params, "x0", 0), upper, lower, reset, initial_condition)
 end
 
 function __init__()
@@ -165,6 +165,11 @@ function __init__()
     register_block_type!("signal_specification", params -> SignalSpecification())
     register_block_type!("terminator", params -> Terminator())
     register_block_type!("transfer_function", transfer_function_from_params)
+    register_block_type!("counter", counter_from_params)
+    register_block_type!("random_number", random_number_from_params)
+    register_block_type!("uniform_random_number", uniform_random_number_from_params)
+    register_block_type!("repeating_sequence", repeating_sequence_from_params)
+    register_block_type!("sample_hold", params -> AsynchronousSampleHold(; initial_output=get(params, "Y0", 0)))
     register_block_type!("state_space", state_space_from_params)
     register_block_type!("sign", params -> Sign())
     register_block_type!("max", params -> Max(; zero_crossing=get(params, "ZeroCross", true)))
