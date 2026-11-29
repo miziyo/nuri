@@ -22,6 +22,7 @@ export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminat
 export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
        HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
 export Counter, RandomNumber, UniformRandomNumber, AsynchronousSampleHold, RepeatingSequence
+export Concatenate, DotProduct, SumOfElements, Selector, ThreeElementDemux, VectorNorm
 export SignalHistory, store_history!, lookup_history, prune_history!,
        records_history, record_history!, block_maximum_step_s, history_lookback_s
 
@@ -32,6 +33,7 @@ include("block_dependencies.jl")
 include("block_events.jl")
 include("signal_sources.jl")
 include("signal_functions.jl")
+include("signal_vectors.jl")
 include("signal_edges.jl")
 include("signal_linear.jl")
 include("signal_discrete.jl")

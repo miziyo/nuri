@@ -171,6 +171,15 @@ function __init__()
     register_block_type!("repeating_sequence", repeating_sequence_from_params)
     register_block_type!("sample_hold", params -> AsynchronousSampleHold(; initial_output=get(params, "Y0", 0)))
     register_block_type!("state_space", state_space_from_params)
+    register_block_type!("concatenate", params -> Concatenate(;
+        first_size=get(params, "first_size", (1, 1)), second_size=get(params, "second_size", (1, 1)),
+        columns=get(params, "catColumns", false)))
+    register_block_type!("dot_product", params -> DotProduct(; width=get(params, "width", 3)))
+    register_block_type!("sum_of_elements", params -> SumOfElements(;
+        size=get(params, "size", (3, 1)), all=get(params, "sumAll", false)))
+    register_block_type!("selector", params -> Selector(; width=get(params, "width", 1), indices=get(params, "ix", [1])))
+    register_block_type!("three_element_demux", params -> ThreeElementDemux())
+    register_block_type!("vector_norm", params -> VectorNorm(; width=get(params, "width", 3)))
     register_block_type!("sign", params -> Sign())
     register_block_type!("max", params -> Max(; zero_crossing=get(params, "ZeroCross", true)))
     register_block_type!("min", params -> Min(; zero_crossing=get(params, "ZeroCross", true)))

@@ -265,18 +265,20 @@ function derivatives!(dx, block::TransferFunction, x, u, t)
 end
 
 """
-    StateSpace(A, B, C, D; E=I, x0=zeros(size(A, 1)))
+    StateSpace(A, B, C, D; E=I, x0=nothing)
 
-단일 입출력에서 E dx/dt = A x + B u₁, y = C x + D u₁, x(0) = x0를 푼다.
+E dx/dt = A x + B u, y = C x + D u, x(0) = x0를 푼다. x0의 기본값은 영벡터다.
 시간은 [s], 상태와 신호는 성분별 SI 단위이며 계수의 단위는 각 식에 맞춘다.
-A와 E는 n×n 행렬, B와 C는 길이 n의 벡터, D는 스칼라다.
-생성할 때 E⁻¹A와 E⁻¹B를 구하고, D ≠ 0이면 직통을 사용한다.
+A와 E는 n×n, B는 n×m, C는 p×n, D는 p×m 행렬이다.
+B와 C는 입력 또는 출력이 하나일 때 길이 n의 벡터로 줄일 수 있다.
+D는 입력과 출력이 모두 하나일 때 스칼라로 줄일 수 있다.
+생성할 때 E⁻¹A와 E⁻¹B를 구하고, D에 0이 아닌 원소가 있으면 직통을 사용한다.
 """
 struct StateSpace <: Block
     Einv_A::Matrix{Float64}
-    Einv_B::Vector{Float64}
-    C::Vector{Float64}
-    D::Float64
+    Einv_B::Matrix{Float64}
+    C::Matrix{Float64}
+    D::Matrix{Float64}
     x0::Vector{Float64}
 
     function StateSpace(A, B, C, D; E=I, x0=nothing)
@@ -285,12 +287,32 @@ struct StateSpace <: Block
         end
         N = size(A, 1)
         coefficients = signal_parameter.(A, "StateSpace A")
-        input_coefficients = state_space_vector(B, N, "B")
-        output_coefficients = state_space_vector(C, N, "C")
-        direct_coefficient = signal_parameter(D, "StateSpace D")
+        if B isa AbstractVector
+            B = reshape(state_space_vector(B, N, "B"), N, 1)
+        end
+        if !isa(B, AbstractMatrix) || size(B, 1) != N || size(B, 2) == 0
+            throw(ArgumentError("StateSpace B must be a matrix with $N rows and at least one column"))
+        end
+        if C isa AbstractVector
+            C = reshape(state_space_vector(C, N, "C"), 1, N)
+        end
+        if !isa(C, AbstractMatrix) || size(C, 2) != N || size(C, 1) == 0
+            throw(ArgumentError("StateSpace C must be a matrix with $N columns and at least one row"))
+        end
+        input_count = size(B, 2)
+        output_count = size(C, 1)
+        if D isa Real && input_count == 1 && output_count == 1
+            D = fill(D, 1, 1)
+        end
+        if !isa(D, AbstractMatrix) || size(D) != (output_count, input_count)
+            throw(ArgumentError("StateSpace D must be a $output_count-by-$input_count matrix"))
+        end
+        input_coefficients = signal_parameter.(B, "StateSpace B")
+        output_coefficients = signal_parameter.(C, "StateSpace C")
+        direct_coefficients = signal_parameter.(D, "StateSpace D")
         initial = isnothing(x0) ? zeros(N) : state_space_vector(x0, N, "x0")
         if E === I
-            return new(coefficients, input_coefficients, output_coefficients, direct_coefficient, initial)
+            return new(coefficients, input_coefficients, output_coefficients, direct_coefficients, initial)
         end
         if E isa UniformScaling
             E = Matrix(E, N, N)
@@ -299,15 +321,17 @@ struct StateSpace <: Block
             throw(ArgumentError("StateSpace E must have the same size as A"))
         end
 
-        # E를 한 번 LU 분해하여 A의 각 열과 B를 별개의 우변으로 푼다.
+        # E를 한 번 LU 분해하여 A와 B의 각 열을 별개의 우변으로 푼다.
         factorization = lu_factorize(signal_parameter.(E, "StateSpace E"))
         Einv_A = Matrix{Float64}(undef, N, N)
-        Einv_B = Vector{Float64}(undef, N)
+        Einv_B = Matrix{Float64}(undef, N, input_count)
         for column in axes(Einv_A, 2)
             lu_solve!(view(Einv_A, :, column), factorization, view(coefficients, :, column))
         end
-        lu_solve!(Einv_B, factorization, input_coefficients)
-        return new(Einv_A, Einv_B, output_coefficients, direct_coefficient, initial)
+        for column in axes(Einv_B, 2)
+            lu_solve!(view(Einv_B, :, column), factorization, view(input_coefficients, :, column))
+        end
+        return new(Einv_A, Einv_B, output_coefficients, direct_coefficients, initial)
     end
 end
 
@@ -318,33 +342,44 @@ function state_space_vector(values, N, name)
     return signal_parameter.(values, "StateSpace $name")
 end
 
-n_inputs(::StateSpace) = 1
-n_outputs(::StateSpace) = 1
+n_inputs(block::StateSpace) = size(block.Einv_B, 2)
+n_outputs(block::StateSpace) = size(block.C, 1)
 n_states(block::StateSpace) = length(block.x0)
-has_direct_feedthrough(block::StateSpace) = block.D != 0
+has_direct_feedthrough(block::StateSpace) = any(!iszero, block.D)
 initial_state(block::StateSpace) = copy(block.x0)
 
 function outputs!(y, block::StateSpace, x, u, t)
-    # y = C x + D u₁에서 직접 전달이 있을 때만 입력을 읽는다.
-    output = 0.0
-    for i in eachindex(block.C)
-        output += block.C[i] * x[i]
+    direct = has_direct_feedthrough(block)
+    for row in axes(block.C, 1)
+        state_term = 0.0
+        for column in axes(block.C, 2)
+            state_term += block.C[row, column] * x[column]
+        end
+        if direct
+            # 첫 곱부터 누적해 단일 입력일 때 예전의 덧셈 순서를 유지한다.
+            input_term = block.D[row, 1] * u[1]
+            for column in 2:n_inputs(block)
+                input_term += block.D[row, column] * u[column]
+            end
+            state_term += input_term
+        end
+        y[row] = state_term
     end
-    if has_direct_feedthrough(block)
-        output += block.D * u[1]
-    end
-    y[1] = output
     return nothing
 end
 
 function derivatives!(dx, block::StateSpace, x, u, t)
-    # dx/dt = (E⁻¹A) x + (E⁻¹B) u₁.
+    # dx/dt = (E⁻¹A) x + (E⁻¹B) u의 두 항을 따로 더한다.
     for row in eachindex(dx)
         state_term = 0.0
         for column in eachindex(x)
             state_term += block.Einv_A[row, column] * x[column]
         end
-        dx[row] = state_term + block.Einv_B[row] * u[1]
+        input_term = block.Einv_B[row, 1] * u[1]
+        for column in 2:n_inputs(block)
+            input_term += block.Einv_B[row, column] * u[column]
+        end
+        dx[row] = state_term + input_term
     end
     return nothing
 end

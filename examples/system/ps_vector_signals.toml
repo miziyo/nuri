@@ -1,0 +1,302 @@
+# V1 벡터 신호 예제. 행렬은 열 우선 순서로 포트에 펼친다.
+[case]
+name = "ps_vector_signals"
+solver = "system"
+
+[simulation]
+t_end = 2.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "a"
+type = "sine_wave"
+amplitude = 1.0
+bias = 0.5
+frequency_SI = 1.0
+
+[[block]]
+name = "b"
+type = "sine_wave"
+amplitude = 0.7
+frequency_SI = 1.7
+phase = 0.3
+
+[[block]]
+name = "c"
+type = "sine_wave"
+amplitude = 0.4
+bias = -0.2
+frequency_SI = 0.6
+phase = 1.0
+
+[[block]]
+name = "w1"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "w2"
+type = "constant"
+value = -2.0
+
+[[block]]
+name = "w3"
+type = "constant"
+value = 0.5
+
+# 행 벡터 v = [a b c], w = [1 −2 0.5].
+[[block]]
+name = "bc"
+type = "concatenate"
+catColumns = true
+
+[[block]]
+name = "v"
+type = "concatenate"
+second_size = [1, 2]
+catColumns = true
+
+[[block]]
+name = "w23"
+type = "concatenate"
+catColumns = true
+
+[[block]]
+name = "w"
+type = "concatenate"
+second_size = [1, 2]
+catColumns = true
+
+[[block]]
+name = "demux"
+type = "three_element_demux"
+
+[[block]]
+name = "sel"
+type = "selector"
+width = 3
+ix = [3, 1]
+
+[[block]]
+name = "norm"
+type = "vector_norm"
+
+[[block]]
+name = "dot"
+type = "dot_product"
+
+[[block]]
+name = "sum"
+type = "sum_of_elements"
+size = [1, 3]
+
+# M = [c a; b c].
+[[block]]
+name = "M"
+type = "concatenate"
+first_size = [1, 2]
+second_size = [1, 2]
+
+[[block]]
+name = "colsum"
+type = "sum_of_elements"
+size = [2, 2]
+
+[[block]]
+name = "allsum"
+type = "sum_of_elements"
+size = [2, 2]
+sumAll = true
+
+# 상태 공간 입력 u = [a; b].
+[[block]]
+name = "ab"
+type = "concatenate"
+
+[[block]]
+name = "ss"
+type = "state_space"
+A = [[0.0, 1.0], [-4.0, -0.8]]
+B = [[0.0, 0.0], [1.0, 0.5]]
+C = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+D = [[0.0, 0.0], [0.0, 0.0], [0.2, 0.0]]
+x0 = [0.1, -0.2]
+
+[[connection]]
+from = "b:1"
+to = "bc:1"
+
+[[connection]]
+from = "c:1"
+to = "bc:2"
+
+[[connection]]
+from = "a:1"
+to = "v:1"
+
+[[connection]]
+from = "bc:1"
+to = "v:2"
+
+[[connection]]
+from = "bc:2"
+to = "v:3"
+
+[[connection]]
+from = "w2:1"
+to = "w23:1"
+
+[[connection]]
+from = "w3:1"
+to = "w23:2"
+
+[[connection]]
+from = "w1:1"
+to = "w:1"
+
+[[connection]]
+from = "w23:1"
+to = "w:2"
+
+[[connection]]
+from = "w23:2"
+to = "w:3"
+
+[[connection]]
+from = "v:1"
+to = "demux:1"
+
+[[connection]]
+from = "v:2"
+to = "demux:2"
+
+[[connection]]
+from = "v:3"
+to = "demux:3"
+
+[[connection]]
+from = "v:1"
+to = "sel:1"
+
+[[connection]]
+from = "v:2"
+to = "sel:2"
+
+[[connection]]
+from = "v:3"
+to = "sel:3"
+
+[[connection]]
+from = "v:1"
+to = "norm:1"
+
+[[connection]]
+from = "v:2"
+to = "norm:2"
+
+[[connection]]
+from = "v:3"
+to = "norm:3"
+
+[[connection]]
+from = "v:1"
+to = "dot:1"
+
+[[connection]]
+from = "v:2"
+to = "dot:2"
+
+[[connection]]
+from = "v:3"
+to = "dot:3"
+
+[[connection]]
+from = "w:1"
+to = "dot:4"
+
+[[connection]]
+from = "w:2"
+to = "dot:5"
+
+[[connection]]
+from = "w:3"
+to = "dot:6"
+
+[[connection]]
+from = "v:1"
+to = "sum:1"
+
+[[connection]]
+from = "v:2"
+to = "sum:2"
+
+[[connection]]
+from = "v:3"
+to = "sum:3"
+
+[[connection]]
+from = "sel:1"
+to = "M:1"
+
+[[connection]]
+from = "sel:2"
+to = "M:2"
+
+[[connection]]
+from = "bc:1"
+to = "M:3"
+
+[[connection]]
+from = "bc:2"
+to = "M:4"
+
+[[connection]]
+from = "M:1"
+to = "colsum:1"
+
+[[connection]]
+from = "M:2"
+to = "colsum:2"
+
+[[connection]]
+from = "M:3"
+to = "colsum:3"
+
+[[connection]]
+from = "M:4"
+to = "colsum:4"
+
+[[connection]]
+from = "M:1"
+to = "allsum:1"
+
+[[connection]]
+from = "M:2"
+to = "allsum:2"
+
+[[connection]]
+from = "M:3"
+to = "allsum:3"
+
+[[connection]]
+from = "M:4"
+to = "allsum:4"
+
+[[connection]]
+from = "a:1"
+to = "ab:1"
+
+[[connection]]
+from = "b:1"
+to = "ab:2"
+
+[[connection]]
+from = "ab:1"
+to = "ss:1"
+
+[[connection]]
+from = "ab:2"
+to = "ss:2"

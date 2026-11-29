@@ -87,11 +87,25 @@ function signal_matrix_from_rows(rows, name)
     return [rows[row][column] for row in eachindex(rows), column in 1:column_count]
 end
 
+function state_space_io_from_params(params, name)
+    value = required(params, name)
+    if value isa AbstractVector && any(row -> row isa AbstractVector, value)
+        return signal_matrix_from_rows(value, name)
+    end
+    if value isa Real && name != "D"
+        # 스칼라 B/C는 한 상태의 단일 입력/출력 벡터로 읽는다.
+        return [value]
+    end
+    return value
+end
+
 function state_space_from_params(params)
     A = signal_matrix_from_rows(required(params, "A"), "A")
     E = haskey(params, "E") ? signal_matrix_from_rows(params["E"], "E") : I
-    return StateSpace(A, required(params, "B"), required(params, "C"), required(params, "D");
-        E, x0=get(params, "x0", nothing))
+    B = state_space_io_from_params(params, "B")
+    C = state_space_io_from_params(params, "C")
+    D = state_space_io_from_params(params, "D")
+    return StateSpace(A, B, C, D; E, x0=get(params, "x0", nothing))
 end
 
 function bounded_signal_from_params(block_type, params)

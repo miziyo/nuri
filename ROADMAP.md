@@ -28,7 +28,7 @@
 |---|---|---|---|
 | 0 | 저장소 뼈대, 테스트·벤치마크 틀, 케이스 파일, CLI 뼈대 | 테스트 통과, CLI 실행 | 명세 001 |
 | 1 | FVM 기반: 막대 열전도 (정상 → 비정상) | 해석해·MMS 2차 수렴 | 명세 002 (정상) |
-| 2 | 0D·1D 시스템 해석: 블록 시스템 (아래 "시스템 구조"). 첫 물리 분야는 열회로망 | 아래 2단계 작업 표 | 004~027b 완료, 다음은 물리 신호의 나머지 (028: 벡터 신호) (기계 직선·회전, 자기, 열, 신호, 기어) (014~018: 2026-11-25 사용자 결정, 016 블록 계산 속도는 015에서 나눔). 2026-11-26 사용자 결정: Simscape 1D 블록 전체가 목표 (`docs/simscape-coverage.md`) |
+| 2 | 0D·1D 시스템 해석: 블록 시스템 (아래 "시스템 구조"). 첫 물리 분야는 열회로망 | 아래 2단계 작업 표 | 004~028 완료, 다음은 Slider-Crank와 Free End (029), 묶음 3 (마찰·멈춤 벽·클러치·브레이크) (기계 직선·회전, 자기, 열, 신호, 기어) (014~018: 2026-11-25 사용자 결정, 016 블록 계산 속도는 015에서 나눔). 2026-11-26 사용자 결정: Simscape 1D 블록 전체가 목표 (`docs/simscape-coverage.md`) |
 | 3 | 1D 배관 유동: 배관·펌프·밸브·탱크, 정상 네트워크 → 과도(수격) | EPANET Net1~3, Joukowsky 수격 | 2단계 Simscape 묶음 7(액체 유압)에 합침 (2026-11-26) |
 | 4 | 2D 격자, 2D 열전도, 2D 선형 탄성 FEM | MMS, 패치 테스트, NAFEMS LE1 | 예정 |
 | 5 | 2D 비압축성 유동 | Ghia 공동 유동, DFG 원통 2D-1~3 | 예정 |
@@ -87,6 +87,7 @@ Simulink + Simscape 방식이다. 최상위 개념은 **블록**이다. 블록�
 | 026 | Simscape Foundation 물리 신호 블록 중 스칼라 27개 (원천, 함수, 선형, 비선형, 끝점). 꺾이는 블록은 모드 고정과 감시 함수 | 닫힌 해·BigFloat 기준해와 같은 블록·같은 매개변수의 Simscape 모델 P1~P4. 같은 정확도에서 Simscape보다 빠름 (P2, P3, P4). **완료** (2026-11-30 병합, 문제 기록 026 1.1~1.8) |
 | 027a | Simscape Foundation 물리 신호의 지연과 주기 추정기 6개 (Constant/Variable Delay, Constant Offset, RMS, Harmonic 2개). 과거 신호 값 보관(걸음별 마디, 사건에서 구간 분리), 가변 간격 방법의 최대 걸음 | 닫힌 해·단계법 기준해와 같은 블록·같은 매개변수의 Simscape 모델 D1~D3. 같은 정확도에서 Simscape보다 빠름. **완료** (2026-11-30 병합, 문제 기록 027 1.1~1.12) |
 | 027b | Simscape Foundation 물리 신호의 이산·난수·반복 원천 5개 (Counter, Random Number, Uniform Random Number, Repeating Sequence, Asynchronous Sample & Hold)와 Integrator·Transfer Function의 재설정·외부 처음값. 사건 뒤 가장자리 검사 훅, 입력으로 처음 상태를 정하는 훅 | 닫힌 해 기준해와 같은 블록·같은 매개변수의 Simscape 모델 E1, E2 (난수는 Simscape와 비트 단위로 같음). 같은 정확도에서 Simscape보다 빠름. **완료** (2026-11-30 병합, 문제 기록 027 2.1~2.10) |
+| 028 | Simscape Foundation 물리 신호의 벡터 블록 6개 (Concatenate, Dot Product, Sum of Elements, Selector, Three-Element Demux, Vector Norm)와 State-Space 다입출력. 벡터·행렬 신호는 연속한 스칼라 포트 묶음 (열 우선) | 닫힌 해 기준해와 같은 블록·같은 매개변수의 Simscape 모델 V1. 같은 정확도에서 Simscape보다 빠름. **완료** (2026-11-30 병합, 문제 기록 028 1.1~1.6) |
 | 027~ | 물리 신호의 나머지 (027: 지연·주기·이산·난수·Repeating Sequence 11개, 028: 벡터 신호 6개, Lookup Table 6개는 묶음 4. 문제 기록 026 1.1), Slider-Crank (입력 구동 종속 상태 뒤, 문제 기록 025 1.1)와 묶음 3~8 (`docs/simscape-coverage.md`). 묶음이 크면 작업 여러 개로 나눈다 | 묶음마다 자체 기준해와 같은 블록·같은 매개변수의 Simscape 모델 |
 | 이후 | OpenModelica (DASSL) 비교 | Modelica 표준 라이브러리 Thermal 예제 |
 
