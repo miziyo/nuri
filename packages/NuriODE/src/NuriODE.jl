@@ -6,6 +6,7 @@ export DormandPrince, DormandPrinceIntegrator, advance_dopri5_to!, dense_output!
 export StateEvents, EventProblem, EventRecord, EventSolution, EventIntegrator,
        solve_events, advance_events_to!
 export advance_step!, integrator_time, interpolate_state!, event_pending
+export with_maximum_step
 
 include("ode_problem.jl")
 include("bdf_coefficients.jl")

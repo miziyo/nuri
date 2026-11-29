@@ -70,7 +70,8 @@ function simulation_method(simulation)
         return method(; order=get(simulation, "order", 5),
             variable_order=get(simulation, "variable_order", true),
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
-            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
+            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9),
+            maximum_step_s=get(simulation, "maximum_step", Inf))
     end
     key = Symbol(name)
     methods = (euler=Euler(), heun=Heun(), rk4=RK4())
@@ -85,9 +86,10 @@ function simulation_method(simulation)
     if name == "dopri5"
         return DormandPrince(;
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
-            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9))
+            absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9),
+            maximum_step_s=get(simulation, "maximum_step", Inf))
     end
-    for option in ("relative_tolerance", "absolute_tolerance")
+    for option in ("relative_tolerance", "absolute_tolerance", "maximum_step")
         if haskey(simulation, option)
             throw(ArgumentError("simulation key $option is only for methods bdf, ndf and dopri5"))
         end
@@ -175,6 +177,17 @@ function __init__()
     register_block_type!("round", params -> RoundingFunction(:round))
     register_block_type!("fix", params -> RoundingFunction(:fix))
     register_block_type!("limited_second_order_integrator", limited_second_order_from_params)
+    register_block_type!("constant_delay", params -> ConstantDelay(;
+        delay_s=get(params, "DelayTime", 1), input_history=get(params, "InputHistory", 0)))
+    register_block_type!("variable_delay", params -> VariableDelay(;
+        maximum_delay_s=get(params, "MaxDelayTime", 10)))
+    register_block_type!("constant_offset_estimator", params -> ConstantOffsetEstimator(;
+        f0_Hz=get(params, "f0", 60)))
+    register_block_type!("rms_estimator", params -> RMSEstimator(; f0_Hz=get(params, "f0", 60)))
+    register_block_type!("harmonic_amplitude_phase_estimator", params -> HarmonicAmplitudePhaseEstimator(;
+        f0_Hz=get(params, "f0", 60), harmonic=get(params, "n", 1), amplitude_minimum=get(params, "amplMin", 0.001)))
+    register_block_type!("harmonic_real_imaginary_estimator", params -> HarmonicRealImaginaryEstimator(;
+        f0_Hz=get(params, "f0", 60), harmonic=get(params, "n", 1)))
     register_block_type!("rope_pendulum", rope_pendulum_from_params)
     register_block_type!("thermal_network", thermal_network_from_params)
     NuriCore.register_solver!("system", run_system_case; summary=system_summary)

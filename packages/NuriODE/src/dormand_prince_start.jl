@@ -3,7 +3,7 @@
 function dopri5_starting_step!(k1, trial_rhs, trial_state, problem, method, first_stop_s)
     t = first(problem.t_span)
     y = problem.x0
-    maximum_step_s = first_stop_s - t
+    maximum_step_s = min(first_stop_s - t, method.maximum_step_s)
     rtol = method.relative_tolerance
     atol = method.absolute_tolerance
     problem.rhs!(k1, y, t)

@@ -1,0 +1,56 @@
+[case]
+name = "ps_delay_feedback"
+solver = "system"
+
+[simulation]
+t_end = 2.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "one"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "x"
+type = "integrator"
+x0 = 0.0
+
+[[block]]
+name = "y"
+type = "constant_delay"
+DelayTime = 0.21
+InputHistory = 0.5
+
+[[block]]
+name = "twice"
+type = "gain"
+k = 2.0
+
+[[block]]
+name = "err"
+type = "sum"
+signs = [1, -1]
+
+[[connection]]
+from = "x:1"
+to = "y:1"
+
+[[connection]]
+from = "y:1"
+to = "twice:1"
+
+[[connection]]
+from = "one:1"
+to = "err:1"
+
+[[connection]]
+from = "twice:1"
+to = "err:2"
+
+[[connection]]
+from = "err:1"
+to = "x:1"

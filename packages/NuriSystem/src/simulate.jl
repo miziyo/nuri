@@ -201,6 +201,9 @@ end
 
 function record_dense_outputs!(recorded, rhs, integrator, initial_state, times)
     record_dense_sample!(recorded, rhs, initial_state, first(times), 1)
+    if any(records_history, rhs.system.blocks)
+        return record_dense_history!(recorded, rhs, integrator, initial_state, times)
+    end
     state = similar(initial_state)
     record_index = 2
     # 기록 시각마다 걸음을 자르면 기록 수가 늘수록 적분 걸음도 늘어난다 (문제 기록 1.22).
@@ -222,6 +225,67 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times)
         end
     end
     return nothing
+end
+
+function record_history_sample!(rhs, indices, state, t, new_segment)
+    evaluate_all_outputs!(rhs, state, t)
+    for i in indices
+        inputs!(rhs.input_sources, rhs.y, rhs.u, i)
+        record_history!(rhs.internal_states[i], rhs.system.blocks[i], view(state, rhs.ranges[i]),
+            rhs.u[i], t, new_segment)
+    end
+    return nothing
+end
+
+function record_dense_history!(recorded, rhs, integrator, initial_state, times)
+    indices = findall(records_history, rhs.system.blocks)
+    left_s = first(times)
+    record_history_sample!(rhs, indices, initial_state, left_s, true)
+    state = similar(initial_state)
+    record_index = 2
+    while record_index <= length(times)
+        NuriODE.advance_step!(integrator)
+        right_s = NuriODE.integrator_time(integrator)
+        new_segment = right_s == left_s
+        if !new_segment
+            # 사건으로 끝난 걸음도 사건 전 상태로 마지막 마디를 기록한다.
+            for fraction in (0.25, 0.5, 0.75)
+                interior_s = left_s + fraction * (right_s - left_s)
+                NuriODE.interpolate_state!(state, integrator, interior_s)
+                record_history_sample!(rhs, indices, state, interior_s, false)
+            end
+        end
+        NuriODE.interpolate_state!(state, integrator, right_s)
+        record_history_sample!(rhs, indices, state, right_s, new_segment)
+        left_s = right_s
+
+        # 방금 채운 과거 값까지 이용하여 출력 시각의 지연과 이동 적분을 구한다.
+        while record_index <= length(times) && times[record_index] <= right_s
+            recording_time_s = times[record_index]
+            if integrator isa NuriODE.EventIntegrator && recording_time_s == right_s &&
+                    NuriODE.event_pending(integrator)
+                break
+            end
+            NuriODE.interpolate_state!(state, integrator, recording_time_s)
+            record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+            record_index += 1
+        end
+    end
+    return nothing
+end
+
+function history_simulation_method(system, method)
+    if any(records_history, system.blocks)
+        if !isa(method, Union{DormandPrince, BDF, NDF}) ||
+                any(block -> block isa CoSimulationBlock, system.blocks)
+            throw(ArgumentError("delay and periodic estimator blocks need DormandPrince, BDF or NDF without co-simulation"))
+        end
+    end
+    maximum_step_s = minimum(block_maximum_step_s, system.blocks; init=Inf)
+    if isfinite(maximum_step_s)
+        return NuriODE.with_maximum_step(method, maximum_step_s)
+    end
+    return method
 end
 
 """
@@ -262,6 +326,7 @@ function simulate(system::BlockSystem, method::ODEMethod; t_end, n_steps)
         result, _ = simulate_events(system, method; t_end, n_steps)
         return result
     end
+    method = history_simulation_method(system, method)
     rhs, x = prepare_simulation(system)
     times = collect(range(0., Float64(t_end), length=n_steps+1))
     integrator = simulation_integrator(method, rhs, x, times)

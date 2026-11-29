@@ -18,6 +18,10 @@ export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendu
 export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminator,
        LimitedIntegrator, TransferFunction, StateSpace, Sign, Max, Min, Saturation,
        DeadZone, ThresholdSwitch, RoundingFunction
+export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
+       HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
+export SignalHistory, store_history!, lookup_history, prune_history!,
+       records_history, record_history!, block_maximum_step_s, history_lookback_s
 
 include("block_interface.jl")
 include("cosimulation.jl")
@@ -28,6 +32,9 @@ include("signal_sources.jl")
 include("signal_functions.jl")
 include("signal_linear.jl")
 include("signal_nonlinear.jl")
+include("signal_history.jl")
+include("signal_delays.jl")
+include("signal_estimators.jl")
 include("event_signal_blocks.jl")
 include("limited_second_order.jl")
 include("rope_pendulum.jl")
