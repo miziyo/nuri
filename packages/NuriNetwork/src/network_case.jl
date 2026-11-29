@@ -36,6 +36,26 @@ const NETWORK_COMPONENT_TYPES = (
     rack_and_pinion=(RackAndPinion, (
         param=:parameterization, radius=:radius_m, n_teeth=:teeth_count, x_tooth=:tooth_spacing_m,
         rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m)),
+    thermal_mass=(ThermalMass, (mass=:mass_kg, sp_heat=:specific_heat_J_kg_K, T=:initial_temperature_K)),
+    thermal_resistance=(ThermalResistance, (resistance=:resistance_K_W,)),
+    conductive_heat_transfer=(ConductiveHeatTransfer, (
+        thermal_type=:conductivity_type, wall_geometry=:geometry, area=:area_m2, thickness=:thickness_m,
+        d_in=:inner_diameter_m, d_out=:outer_diameter_m, L=:length_m, th_cond=:conductivity_W_m_K,
+        th_cond_min=:minimum_conductivity_W_m_K, temp_TLU=:table_temperatures_K,
+        th_cond_TLU=:table_conductivities_W_m_K)),
+    convective_heat_transfer=(ConvectiveHeatTransfer, (
+        thermal_type=:coefficient_type, area=:area_m2, heat_tr_coeff=:coefficient_W_m2_K,
+        min_heat_tr_coeff=:minimum_coefficient_W_m2_K)),
+    radiative_heat_transfer=(RadiativeHeatTransfer, (area=:area_m2, rad_tr_coeff=:coefficient_W_m2_K4)),
+    variable_thermal_resistance=(VariableThermalResistance, (R_min=:minimum_resistance_K_W,)),
+    perfect_insulator=(PerfectInsulator, (;)),
+    infinite_thermal_resistance=(InfiniteThermalResistance, (;)),
+    heat_flow_rate_sensor=(HeatFlowRateSensor, (;)),
+    temperature_sensor=(TemperatureSensor, (;)),
+    heat_flow_rate_source=(HeatFlowRateSource, (heat_flow=:heat_flow_W,)),
+    controlled_heat_flow_rate_source=(ControlledHeatFlowRateSource, (;)),
+    temperature_source=(TemperatureSource, (temperature=:temperature_K,)),
+    controlled_temperature_source=(ControlledTemperatureSource, (;)),
 )
 
 const DIODE_MODELS = (
@@ -83,7 +103,8 @@ function network_component_from_params(params)
             end
             push!(keywords, :base_viscous_N_m_s_rad => value[1])
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
-        elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction)
+        elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
+                :conductivity_type, :geometry, :coefficient_type)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end

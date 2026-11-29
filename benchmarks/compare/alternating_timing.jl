@@ -1,6 +1,6 @@
 # docs/timing-method.md의 번갈아 측정과 합격 판정을 실행한다.
 # 사용: julia --project=. benchmarks/compare/alternating_timing.jl <name> [cycles] [output_dir]
-#   name        측정 이름. 아래 MEASUREMENTS의 키 (nonstiff, events, events_system, electrical, mechanical, pendulum)
+#   name        측정 이름. 아래 MEASUREMENTS의 키 (nonstiff, events, events_system, electrical, mechanical, thermal, pendulum)
 #   cycles      회차 수 (기본 10). 한 회차는 Nuri 측정 한 번과 MATLAB 측정 한 번이다.
 #   output_dir  회차별 CSV를 쓸 폴더 (기본: 임시 폴더)
 # MATLAB 실행 파일은 환경 변수 MATLAB_EXE, PATH의 matlab, R2026a 기본 설치 경로 순서로 찾는다.
@@ -39,6 +39,10 @@ const MEASUREMENTS = Dict(
                      matlab_function="simscape_mechanical_timing",
                      pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
                      report_only=Tuple{String, String, String}[]),
+    "thermal" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "thermal_work_precision.jl"),
+                  matlab_function="simscape_thermal_timing",
+                  pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
+                  report_only=Tuple{String, String, String}[]),
     "pendulum" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "pendulum_work_precision.jl"),
                    matlab_function="c21_pendulum",
                    pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],

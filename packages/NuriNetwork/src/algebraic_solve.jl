@@ -22,9 +22,10 @@ mutable struct NetworkWorkspace
     reduction::Union{Nothing, DependentStateReduction}
 end
 
-function NetworkWorkspace(unknowns, initial_modes, state_count, input_count, guard_count)
+function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, state_count, input_count, guard_count)
+    unknowns = length(initial_algebraic)
     factorization = NuriCore.LUFactorization(zeros(unknowns, unknowns), zeros(Int, unknowns))
-    return NetworkWorkspace(copy(initial_modes), zeros(unknowns), zeros(unknowns),
+    return NetworkWorkspace(copy(initial_modes), initial_algebraic, zeros(unknowns),
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count),
         copy(initial_modes), false, copy(initial_modes), 0, nothing)
