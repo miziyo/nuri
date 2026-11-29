@@ -92,7 +92,7 @@ library,section,group,block,path,benchmark
 "Simscape Foundation","Magnetic","Magnetic Elements","Magnetic Reference","fl_lib/Magnetic/Magnetic Elements/Magnetic Reference","bench_magnetic (024 K1~K4, 절점 ground)"
 "Simscape Foundation","Magnetic","Magnetic Elements","Permanent Magnet","fl_lib/Magnetic/Magnetic Elements/Permanent Magnet","bench_magnetic (024 K2 brAndMu, K3 brAndHc, K4 muAndHc)"
 "Simscape Foundation","Magnetic","Magnetic Elements","Reluctance","fl_lib/Magnetic/Magnetic Elements/Reluctance","bench_magnetic (024 K1)"
-"Simscape Foundation","Magnetic","Magnetic Elements","Reluctance Force Actuator","fl_lib/Magnetic/Magnetic Elements/Reluctance Force Actuator",""
+"Simscape Foundation","Magnetic","Magnetic Elements","Reluctance Force Actuator","fl_lib/Magnetic/Magnetic Elements/Reluctance Force Actuator","bench_reluctance_actuator (025 A1~A2)"
 "Simscape Foundation","Magnetic","Magnetic Elements","Variable Reluctance","fl_lib/Magnetic/Magnetic Elements/Variable Reluctance","bench_magnetic (024 K2)"
 "Simscape Foundation","Magnetic","Magnetic Sensors","Flux Sensor","fl_lib/Magnetic/Magnetic Sensors/Flux Sensor","bench_magnetic (024 K1~K4)"
 "Simscape Foundation","Magnetic","Magnetic Sensors","MMF Sensor","fl_lib/Magnetic/Magnetic Sensors/MMF Sensor","bench_magnetic (024 K1~K4)"

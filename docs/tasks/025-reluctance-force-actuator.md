@@ -61,7 +61,7 @@
    - 인터페이스: `port_domains` (N, S, R, C), `component_internals` 1 (φ), `component_states` 1 (x), `initial_states` [x0], `is_linear` false, `component_guards` 1, `guard_directions` (1,), `guards!`, `next_mode`, `initial_mode`, `evaluate!`, `state_derivatives!` (dx/dt = v_R − v_C). 출력 없음.
    - 검사 (`ArgumentError`, 영어 문장): 모든 값 유한, xmin > 0, x0 ≥ xmin, A > 0, μr > 0, K > 0, D > 0.
 2. CLI (`network_case.jl`): 부품 표에 더한다.
-3. 예제 `examples/system/solenoid_actuator.toml`: 모델 A2, 블록 종류 `physical_network`, `linear_solver = "sparse"`, method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 1e-2, n_steps = 100. `bench_system_speed.jl`의 예제 구조 검사에서는 `magnetic_coil`처럼 따로 `MersenneTwister(13)`을 쓴다. 022 단위 테스트 5가 이 예제도 `:dense`와 `:sparse`로 비교한다 (기존 테스트의 변경이 아니다).
+3. 예제 `examples/system/solenoid_actuator.toml`: 모델 **A1** (접촉 없음), 블록 종류 `physical_network`, `linear_solver = "sparse"`, method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 5e-3, n_steps = 100. A2가 아닌 이유: 기존 테스트 `packages/NuriSystem/test/system_speed.jl`의 "희소와 밀집 BDF 끝 값"이 모든 예제를 사건 처리 없이 `solve_ode`로 푼다. A2는 열린 모드로 남아 간격이 0을 지나 실패한다 (문제 기록 025 1.7). `bench_system_speed.jl`의 예제 구조 검사에서는 `magnetic_coil`처럼 따로 `MersenneTwister(13)`을 쓴다. 022 단위 테스트 5가 이 예제도 `:dense`와 `:sparse`로 비교한다 (기존 테스트의 변경이 아니다).
 4. 공용 파일 `benchmarks/actuator_fixtures.jl`: A1, A2를 만드는 함수 (패키지 부품, **`linear_solver=:sparse`**, 부품 추가 순서는 시제품 `build()`와 같다), 기준 CSV와 Simscape CSV 읽기, 상대 오차 함수 (시제품 `relative_error`와 같다).
 5. 속도 측정 `benchmarks/compare/actuator_work_precision.jl` (Nuri 쪽). `magnetic_work_precision.jl`과 같은 형식: 문제 A1, A2, 방법 dopri5·bdf·ndf, rtol = 10^(−(3 + m/4)), m = 4, 6, ..., 48, atol = 1e-3 rtol, scd = −log10(세 출력의 최대 상대 오차, 기준 = `actuator_reference_<이름>.csv`), CSV 열 `problem,solver,rtol,atol,scd,nsteps,nfailed,nfevals,time_s`. 풀이가 실패한 점(예: BDF의 "step size too small")은 scd와 시간을 NaN으로 쓰고 계속한다.
 6. `benchmarks/compare/alternating_timing.jl`의 `MEASUREMENTS`에 `"actuator"`를 더한다: Nuri 스크립트 위 5번, MATLAB 함수 `simscape_actuator_timing`, 쌍 dopri5/ode45, bdf/ode15s, ndf/ode15s, 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
@@ -83,7 +83,7 @@
    - 접촉 중 τ = t − t₁, 침투 y = e^{−ζωₙτ} sin(ω_d τ)/ω_d. 위치 = xmin − y − x0, 속도 = −dy/dt.
    - 떨어짐 t₂ = t₁ + π/ω_d = 1.315641941699828e-3 s. 그 뒤 속도 e^{−ζωₙπ/ω_d}로 등속.
    - 판정 (DOPRI5 rtol 1e-10, atol 1e-13, t_end = 2e-3, n_steps = 100): 사건 2개, 시각이 t₁, t₂와 각각 1e-12 s 안, 위치 오차 ≤ 1e-12 m (1 mm의 1e-9), 속도 오차 ≤ 1e-9 m/s. 시제품: 사건 시각 차이 4e-19 s와 4.6e-15 s, 위치 8.2e-14 m, 속도 1.2e-10 m/s.
-6. CLI 예제가 API로 만든 같은 시스템과 `==`로 같다 (024 테스트 7과 같은 형식).
+6. CLI 예제(A1)가 API로 만든 같은 시스템과 `==`로 같다 (024 테스트 7과 같은 형식).
 
 ## 벤치마크 (`benchmarks/bench_reluctance_actuator.jl`, 줄 `ACTUATOR <모델> <방법> rtol=<값> reference=<상대 오차> simscape=<상대 차이> event_s=<사건 시각 오차>`)
 

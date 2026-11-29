@@ -63,6 +63,9 @@ const NETWORK_COMPONENT_TYPES = (
         bR=:remanent_flux_density_T, hC=:coercivity_A_m)),
     variable_reluctance=(VariableReluctance, (Xmin=:minimum_length_m, CSA=:area_m2, mur=:relative_permeability)),
     electromagnetic_converter=(ElectromagneticConverter, (Nw=:turns, phi=:initial_flux_Wb)),
+    reluctance_force_actuator=(ReluctanceForceActuator, (
+        x0=:initial_gap_m, xmin=:minimum_gap_m, CSA=:area_m2, mur=:relative_permeability,
+        K_contact=:contact_stiffness_N_m, D_contact=:contact_damping_N_s_m)),
     mmf_source=(MMFSource, (mmf0=:mmf_A,)),
     controlled_mmf_source=(ControlledMMFSource, (;)),
     flux_source=(FluxSource, (PHI=:flux_Wb,)),
