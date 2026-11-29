@@ -19,5 +19,6 @@ include("dependent_states.jl")
 include("mechanical.jl")
 include("mechanisms.jl")
 include("sparse_network.jl")
+include("thermal.jl")
 
 end

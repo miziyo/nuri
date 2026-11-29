@@ -61,7 +61,7 @@ end
 function SparseNetworkWorkspace(block)
     N = block.unknowns
     modes = block.initial_modes
-    return SparseNetworkWorkspace(copy(modes), zeros(N), zeros(N), zeros(N),
+    return SparseNetworkWorkspace(copy(modes), copy(block.initial_algebraic), zeros(N), zeros(N),
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0)
@@ -106,9 +106,8 @@ end
     end
     dense = work.dense
     if dense === nothing
-        dense = NetworkWorkspace(N, block.initial_modes, length(block.initial),
+        dense = NetworkWorkspace(work.z, block.initial_modes, length(block.initial),
             block.input_count, length(block.directions))
-        dense.z = work.z
         dense.modes = work.modes
         work.dense = dense
     end

@@ -1,0 +1,56 @@
+[case]
+name = "thermal_mass_convection"
+solver = "system"
+
+[simulation]
+t_end = 300.0
+n_steps = 100
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-8
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "TempSensor"
+type = "temperature_sensor"
+nodes = ["m", "ground"]
+
+[[block.component]]
+name = "HeatFlowSensor"
+type = "heat_flow_rate_sensor"
+nodes = ["m", "c"]
+
+[[block.component]]
+name = "Aux"
+type = "temperature_sensor"
+nodes = ["m", "amb"]
+
+[[block.component]]
+name = "M"
+type = "thermal_mass"
+nodes = ["m"]
+mass = 2.0
+sp_heat = 500.0
+T = 400.0
+
+[[block.component]]
+name = "Amb"
+type = "temperature_source"
+nodes = ["amb"]
+temperature = 300.0
+
+[[block.component]]
+name = "Heater"
+type = "heat_flow_rate_source"
+nodes = ["ground", "m"]
+heat_flow = 500.0
+
+[[block.component]]
+name = "Conv"
+type = "convective_heat_transfer"
+nodes = ["c", "amb"]
+area = 0.5
+heat_tr_coeff = 20.0

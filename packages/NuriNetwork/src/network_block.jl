@@ -19,6 +19,7 @@ struct NetworkBlock{G <: Tuple, S <: NetworkLinearSolver} <: NuriSystem.Block
     names::Vector{String}
     views::Vector{LocalView}
     initial::Vector{Float64}
+    initial_algebraic::Vector{Float64}
     directions::Vector{Int}
     owners::Vector{Int}
     initial_modes::Vector{Int}
@@ -38,8 +39,13 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
     layout = network_layout(network_copy)
     groups = group_components(network_copy.components, layout.views)
     solver = network_linear_solver(linear_solver, layout.internal_end)
+    # 절점은 분야의 공칭값에서 시작하고 내부 미지수는 0에서 시작한다.
+    initial_algebraic = zeros(layout.internal_end)
+    for (i, domain) in enumerate(network_copy.node_domains)
+        initial_algebraic[i] = nominal_across(domain)
+    end
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
-        layout.initial, layout.directions, layout.owners, layout.modes,
+        layout.initial, initial_algebraic, layout.directions, layout.owners, layout.modes,
         layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
         solver, nothing)
     dependencies = network_dependencies(block, solver)
@@ -47,7 +53,7 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         return block
     end
     return NetworkBlock(block.groups, block.components, block.names, block.views,
-        block.initial, block.directions, block.owners, block.initial_modes,
+        block.initial, block.initial_algebraic, block.directions, block.owners, block.initial_modes,
         block.unknowns, block.input_count, block.output_count, block.linear, solver, dependencies)
 end
 
@@ -74,7 +80,7 @@ NuriSystem.event_directions(block::NetworkBlock) = copy(block.directions)
 NuriSystem.event_terminal(block::NetworkBlock) = fill(true, length(block.directions))
 
 function NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, DenseNetworkSolver})
-    return NetworkWorkspace(block.unknowns, block.initial_modes, length(block.initial),
+    return NetworkWorkspace(copy(block.initial_algebraic), block.initial_modes, length(block.initial),
         block.input_count, length(block.directions))
 end
 

@@ -27,3 +27,19 @@ struct MechanicalTranslational <: Domain end
 위치량 e = 각속도 [rad/s], 흐름량 q = 토크 [N·m]인 회전 운동 분야다.
 """
 struct MechanicalRotational <: Domain end
+
+"""
+    Thermal
+
+위치량 e = 온도 [K], 흐름량 q = 열유량 [W]인 분야다.
+"""
+struct Thermal <: Domain end
+
+"""
+    nominal_across(domain)
+
+F(z;x,u,t) = 0을 풀 때 절점 위치량 e의 시작값을 반환한다.
+열 분야는 293.15 K이고 기본값은 0이다.
+"""
+nominal_across(::Type{<:Domain}) = 0.0
+nominal_across(::Type{Thermal}) = 293.15
