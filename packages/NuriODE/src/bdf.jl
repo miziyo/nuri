@@ -58,6 +58,11 @@ function initialize_bdf(problem, method, first_stop_s, work)
 end
 
 function change_step!(integrator, step_s, ratio, q)
+    maximum_step_s = integrator.method.maximum_step_s
+    if step_s > maximum_step_s
+        ratio *= maximum_step_s / step_s
+        step_s = maximum_step_s
+    end
     if step_s != integrator.step_s || q != integrator.q
         reinterpolate_history!(integrator.history, integrator.interpolated,
             integrator.history_count, ratio, q)
@@ -114,7 +119,14 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         step_s = integrator.step_s
         reaches_stop = t + step_s >= stop_s - 1e-14 * abs(stop_s)
         if reaches_stop
-            step_s = stop_s - t
+            remaining_s = stop_s - t
+            if remaining_s > integrator.method.maximum_step_s
+                # 상한을 넘기는 대신 간격을 줄여 반올림 크기의 잔여 걸음을 피한다.
+                reaches_stop = false
+                step_s = min(step_s, remaining_s / 2)
+            else
+                step_s = remaining_s
+            end
             change_step!(integrator, step_s, step_s / integrator.step_s, q)
         end
         if step_s < 16 * eps(max(abs(t), 1.0))

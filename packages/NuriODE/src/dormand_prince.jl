@@ -1,21 +1,29 @@
 # Dormand–Prince 5(4)의 단계, 오차 판정, 적분 상태를 관리한다.
 
 """
-    DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
 
 초기값 문제 y′ = f(y,t)를 DOPRI5의 명시적 5(4)차 공식으로 푸는 방법이다.
 상대 허용 오차는 무차원이고 절대 허용 오차는 상태의 SI 단위를 따른다.
 두 허용 오차는 유한한 양수 스칼라여야 한다.
+`maximum_step_s`는 걸음 간격의 상한 [s]이며 양수 또는 Inf다.
 """
 struct DormandPrince <: ODEMethod
     relative_tolerance::Float64
     absolute_tolerance::Float64
+    maximum_step_s::Float64
 
-    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
         rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
         atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
-        return new(rtol, atol)
+        return new(rtol, atol, checked_maximum_step(maximum_step_s))
     end
+end
+
+function with_maximum_step(method::DormandPrince, maximum_step_s)
+    limit_s = checked_maximum_step(maximum_step_s)
+    return DormandPrince(; relative_tolerance=method.relative_tolerance,
+        absolute_tolerance=method.absolute_tolerance, maximum_step_s=min(method.maximum_step_s, limit_s))
 end
 
 struct DormandPrinceDenseOutput
@@ -30,7 +38,7 @@ end
     DormandPrinceIntegrator(problem, method, first_stop_s=last(problem.t_span))
 
 y′ = f(y,t)의 현재 상태, 단계 기울기, 마지막 걸음의 보간 계수를 보관한다.
-시작 간격 h [s]의 상한은 `first_stop_s - first(problem.t_span)`이다.
+시작 간격 h [s]는 첫 목표 시각까지의 거리와 방법의 걸음 상한을 넘지 않는다.
 `problem.jacobian!`과 `problem.jacobian_pattern`은 명시 방법에서 사용하지 않는다.
 """
 mutable struct DormandPrinceIntegrator{Problem}
@@ -79,8 +87,9 @@ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, fir
     if !isfinite(step_s)
         throw(NuriCore.ConvergenceError("DormandPrince could not determine a finite initial step at t = $start_s"))
     end
+    maximum_step_s = min(end_s - start_s, method.maximum_step_s)
     return DormandPrinceIntegrator(problem, method, state, stage_state, k1, k2, k3, k4, k5, k6, k7,
-        dense, start_s, start_s, 0.0, step_s, end_s - start_s, 1e-4, false, 0, 0)
+        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0)
 end
 
 function dopri5_trial!(integrator, step_s, next_time_s)
@@ -174,8 +183,16 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
         # 짧은 잔여 걸음이 남지 않도록 1% 안의 목표 시각에 바로 맞춘다.
         reaches_stop = t + 1.01 * step_s > stop_s
         if reaches_stop
-            step_s = stop_s - t
-            next_time_s = stop_s
+            remaining_s = stop_s - t
+            if remaining_s > integrator.method.maximum_step_s
+                # 상한을 넘는 종료 걸음은 나눠 반올림 크기의 잔여 간격을 피한다.
+                reaches_stop = false
+                step_s = min(step_s, remaining_s / 2)
+                next_time_s = t + step_s
+            else
+                step_s = remaining_s
+                next_time_s = stop_s
+            end
         end
         if 0.1 * abs(step_s) <= abs(t) * 2.3e-16
             throw(NuriCore.ConvergenceError("DormandPrince step size too small at t = $t"))
@@ -250,7 +267,7 @@ end
     advance_dopri5_to!(integrator, stop_s)
 
 y′ = f(y,t)를 목표 시각 `stop_s` [s]까지 적분하고 내부 상태 벡터를 반환한다.
-t + 1.01 h > stop_s이면 이번 간격을 h = stop_s − t로 맞춘다.
+t + 1.01 h > stop_s이면 h = stop_s − t로 맞춘다. 이 간격이 상한을 넘으면 나누어 걷는다.
 """
 function advance_dopri5_to!(integrator::DormandPrinceIntegrator, stop_s)
     target_s = Float64(stop_s)

@@ -49,45 +49,75 @@ struct ODEProblem{RHS, Jacobian, Pattern}
 end
 
 """
-    BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
 
 가변 간격으로 a₀ x_next + Σ aⱼ x_history[j] = h f(x_next,t+h)를 푼다.
 `order`는 최고 차수이며 1~5의 정수다. 허용 오차는 유한한 양수 스칼라다.
 상대 허용 오차는 무차원이고 절대 허용 오차는 상태의 SI 단위를 따른다.
 `variable_order`가 참이면 q−1, q, q+1의 후진 차분 오차 추정으로 차수를 고른다.
 거짓이면 시작 이력이 충분해지는 대로 `order`까지 올라가 그 차수를 유지한다.
+`maximum_step_s`는 걸음 간격 h의 상한 [s]이며 양수 또는 Inf다.
 """
 struct BDF <: ODEMethod
     order::Int
     variable_order::Bool
     relative_tolerance::Float64
     absolute_tolerance::Float64
+    maximum_step_s::Float64
 
-    function BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    function BDF(; order=5, variable_order=true, relative_tolerance=1e-6,
+            absolute_tolerance=1e-9, maximum_step_s=Inf)
         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
-        return new(settings...)
+        return new(settings..., checked_maximum_step(maximum_step_s))
     end
 end
 
 """
-    NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
 
 수치 미분 공식 Σₘ₌₁^q ∇ᵐ x_next/m − κ_q γ_q (x_next − x_pred) = h f(x_next,t+h)를 푼다.
 γ_q = Σⱼ₌₁^q 1/j이며, 1~5차의 κ_q는 차례로 −0.1850, −1/9, −0.0823, −0.0415, 0이다.
 국소 오차 추정에 C_q = κ_q γ_q + 1/(q+1)을 쓴다.
 BDF보다 오차 상수가 작아지지만 3·4차의 안정 각도는 86°·73°에서 80°·66°로 줄어든다.
 차수와 허용 오차의 설정은 BDF와 같다. 간격 h는 [s]다.
+`maximum_step_s`는 걸음 간격 h의 상한 [s]이며 양수 또는 Inf다.
 """
 struct NDF <: ODEMethod
     order::Int
     variable_order::Bool
     relative_tolerance::Float64
     absolute_tolerance::Float64
+    maximum_step_s::Float64
 
-    function NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9)
+    function NDF(; order=5, variable_order=true, relative_tolerance=1e-6,
+            absolute_tolerance=1e-9, maximum_step_s=Inf)
         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
-        return new(settings...)
+        return new(settings..., checked_maximum_step(maximum_step_s))
     end
+end
+
+function checked_maximum_step(value)
+    if !isa(value, Real)
+        throw(ArgumentError("maximum_step_s must be positive or Inf"))
+    end
+    step_s = Float64(value)
+    if isnan(step_s) || step_s <= 0
+        throw(ArgumentError("maximum_step_s must be positive or Inf"))
+    end
+    return step_s
+end
+
+"""
+    with_maximum_step(method, maximum_step_s)
+
+DormandPrince, BDF, NDF의 다른 설정을 유지하고 걸음 상한 [s]을
+hₘₐₓ = min(기존 상한, maximum_step_s)로 바꾼 방법을 반환한다.
+"""
+function with_maximum_step(method::Union{BDF, NDF}, maximum_step_s)
+    limit_s = checked_maximum_step(maximum_step_s)
+    return typeof(method)(; order=method.order, variable_order=method.variable_order,
+        relative_tolerance=method.relative_tolerance, absolute_tolerance=method.absolute_tolerance,
+        maximum_step_s=min(method.maximum_step_s, limit_s))
 end
 
 function bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)

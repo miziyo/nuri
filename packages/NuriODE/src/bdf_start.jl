@@ -10,7 +10,7 @@ end
 
 function starting_step!(work, problem, method, first_stop_s)
     t_start_s = first(problem.t_span)
-    duration_s = first_stop_s - t_start_s
+    duration_s = min(first_stop_s - t_start_s, method.maximum_step_s)
     x = problem.x0
     f_initial = work.base_rhs
     evaluate_rhs!(f_initial, work, problem, x, t_start_s)

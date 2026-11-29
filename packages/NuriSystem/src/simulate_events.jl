@@ -72,6 +72,7 @@ function copy_event_outputs(rhs)
 end
 
 function simulate_events(system, method; t_end, n_steps)
+    method = history_simulation_method(system, method)
     if method isa Union{Euler, Heun, RK4}
         return simulate_fixed_events(system, method; t_end, n_steps)
     end
