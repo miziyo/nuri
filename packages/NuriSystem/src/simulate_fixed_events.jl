@@ -24,6 +24,7 @@ mutable struct FixedStepEventWork{Method, RHS}
     indices::Vector{Int}
     observed::Vector{Int}
     event_log::Vector{SimulationEvent}
+    check_edges::Bool
     fresh::Bool
     step_calls::Int
     terminal_events::Int
@@ -172,6 +173,9 @@ function apply_fixed_terminal_events!(work, x, t, max_events)
             held_inputs[position], t, local_index, rhs.internal_states[block_number])
     end
     refresh_event_modes!(rhs, work.ranges, x, t)
+    if work.check_edges
+        check_event_edges!(rhs, work.ranges, x, t, work.event_log)
+    end
     empty!(work.indices)
     work.terminal_events += 1
     work.fresh = true
@@ -218,7 +222,8 @@ end
 고정 격자 tₙ = n t_end / n_steps [s]에서 dx/dt = F(x,t)를 적분한다.
 감시 함수 gᵢ(Φ(x,t,τ),t+τ) = 0의 근까지 같은 방법의 짧은 걸음을 쓴다.
 종료 사건에서 상태와 모드를 바꾼 뒤 격자로 돌아가며 관찰 사건은 기록만 한다.
-격자 출력은 같은 시각의 종료 사건을 적용하기 전에 기록한다.
+격자 출력은 같은 시각의 종료 사건을 적용하기 전에 기록하며,
+표본 원천과 반복 수열은 격자 시각에 시작한 구간의 값을 기록한다.
 결과와 걸음 호출 수, 종료 사건 시각 수, 관찰 사건 수, 감시 함수 호출 수를 반환한다.
 """
 function simulate_fixed_events(system, method::Union{Euler, Heun, RK4}; t_end, n_steps, max_events=100_000)
@@ -227,17 +232,23 @@ function simulate_fixed_events(system, method::Union{Euler, Heun, RK4}; t_end, n
     end
     rhs, x = prepare_simulation(system)
     entries, ranges, directions, terminal = system_event_layout(system)
+    initialize_from_inputs!(rhs, x, 0.0, ranges)
     times = collect(range(0.0, Float64(t_end); length=n_steps + 1))
     guard_count = length(directions)
     work = FixedStepEventWork(method, rhs, entries, ranges, directions, terminal,
         zeros(guard_count), zeros(guard_count), zeros(guard_count),
         zeros(guard_count), fill(Inf, guard_count), Int[], Int[], SimulationEvent[],
-        true, 0, 0, 0, 0)
+        any(checks_edges, system.blocks), true, 0, 0, 0, 0)
     start_event_modes!(rhs, ranges, x, first(times), last(times))
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
+    indexed_sources = findall(block -> block isa IndexedSignalSource, system.blocks)
     for n in eachindex(times)
         t = times[n]
-        record_dense_sample!(recorded, rhs, x, t, n)
+        if isempty(indexed_sources)
+            record_dense_sample!(recorded, rhs, x, t, n)
+        else
+            record_indexed_sample!(recorded, rhs, x, t, n, indexed_sources)
+        end
         if !isempty(work.indices)
             apply_fixed_terminal_events!(work, x, t, max_events)
         end

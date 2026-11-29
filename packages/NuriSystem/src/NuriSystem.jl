@@ -15,11 +15,13 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
        refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
+export checks_edges, after_events!, initializes_from_inputs, initialize_state!
 export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminator,
        LimitedIntegrator, TransferFunction, StateSpace, Sign, Max, Min, Saturation,
        DeadZone, ThresholdSwitch, RoundingFunction
 export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
        HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
+export Counter, RandomNumber, UniformRandomNumber, AsynchronousSampleHold, RepeatingSequence
 export SignalHistory, store_history!, lookup_history, prune_history!,
        records_history, record_history!, block_maximum_step_s, history_lookback_s
 
@@ -30,7 +32,10 @@ include("block_dependencies.jl")
 include("block_events.jl")
 include("signal_sources.jl")
 include("signal_functions.jl")
+include("signal_edges.jl")
 include("signal_linear.jl")
+include("signal_discrete.jl")
+include("signal_sequence.jl")
 include("signal_nonlinear.jl")
 include("signal_history.jl")
 include("signal_delays.jl")
