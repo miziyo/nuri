@@ -56,7 +56,22 @@ const NETWORK_COMPONENT_TYPES = (
     controlled_heat_flow_rate_source=(ControlledHeatFlowRateSource, (;)),
     temperature_source=(TemperatureSource, (temperature=:temperature_K,)),
     controlled_temperature_source=(ControlledTemperatureSource, (;)),
+    fundamental_reluctance=(FundamentalReluctance, (R=:reluctance_1_H,)),
+    reluctance=(Reluctance, (g=:gap_length_m, CSA=:area_m2, mur=:relative_permeability)),
+    permanent_magnet=(PermanentMagnet, (
+        a=:area_m2, l=:length_m, remanent_field_parameters=:parameterization, muR=:relative_permeability,
+        bR=:remanent_flux_density_T, hC=:coercivity_A_m)),
+    variable_reluctance=(VariableReluctance, (Xmin=:minimum_length_m, CSA=:area_m2, mur=:relative_permeability)),
+    electromagnetic_converter=(ElectromagneticConverter, (Nw=:turns, phi=:initial_flux_Wb)),
+    mmf_source=(MMFSource, (mmf0=:mmf_A,)),
+    controlled_mmf_source=(ControlledMMFSource, (;)),
+    flux_source=(FluxSource, (PHI=:flux_Wb,)),
+    controlled_flux_source=(ControlledFluxSource, (;)),
+    flux_sensor=(FluxSensor, (;)),
+    mmf_sensor=(MMFSensor, (;)),
 )
+
+const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
 const DIODE_MODELS = (
     piecewise_linear=(PiecewiseLinearDiode, (Vf=:forward_voltage_V, Ron=:on_resistance_Ohm, Goff=:off_conductance_S)),
@@ -103,6 +118,8 @@ function network_component_from_params(params)
             end
             push!(keywords, :base_viscous_N_m_s_rad => value[1])
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
+        elseif key === :remanent_field_parameters
+            push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type)
             if !isa(value, String)

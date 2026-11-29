@@ -36,6 +36,16 @@ struct MechanicalRotational <: Domain end
 struct Thermal <: Domain end
 
 """
+    Magnetic
+
+위치량 e = 기자력 [A], 흐름량 q = 자속 [Wb]인 분야다.
+"""
+struct Magnetic <: Domain end
+
+# 진공 투자율 μ₀ [Wb/(m·A)]이다.
+const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
+
+"""
     nominal_across(domain)
 
 F(z;x,u,t) = 0을 풀 때 절점 위치량 e의 시작값을 반환한다.
