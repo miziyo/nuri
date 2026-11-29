@@ -1,0 +1,83 @@
+[case]
+name = "solenoid_actuator"
+solver = "system"
+
+[simulation]
+t_end = 5e-3
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+linear_solver = "sparse"
+
+[[block.component]]
+name = "I"
+type = "current_sensor"
+nodes = ["e2", "e3"]
+
+[[block.component]]
+name = "Flux"
+type = "flux_sensor"
+nodes = ["m1", "m2"]
+
+[[block.component]]
+name = "Motion"
+type = "translational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "V"
+type = "dc_voltage_source"
+nodes = ["e1", "ground"]
+v0 = 12.0
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["e1", "e2"]
+R = 5.0
+
+[[block.component]]
+name = "Coil"
+type = "electromagnetic_converter"
+nodes = ["e3", "ground", "m1", "ground"]
+Nw = 200
+
+[[block.component]]
+name = "Act"
+type = "reluctance_force_actuator"
+nodes = ["m2", "m3", "a", "ground"]
+x0 = 2e-3
+xmin = 1e-7
+CSA = 1e-4
+mur = 1.0
+K_contact = 1e6
+D_contact = 500.0
+
+[[block.component]]
+name = "Core"
+type = "fundamental_reluctance"
+nodes = ["m3", "ground"]
+R = 1e5
+
+[[block.component]]
+name = "Mass"
+type = "mass"
+nodes = ["a"]
+mass = 0.01
+
+[[block.component]]
+name = "Spring"
+type = "translational_spring"
+nodes = ["a", "ground"]
+spr_rate = 5e4
+
+[[block.component]]
+name = "Damper"
+type = "translational_damper"
+nodes = ["a", "ground"]
+D = 50.0

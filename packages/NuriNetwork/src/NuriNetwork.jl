@@ -25,6 +25,7 @@ include("thermal_elements.jl")
 include("thermal_sources_sensors.jl")
 include("magnetic_elements.jl")
 include("magnetic_sources_sensors.jl")
+include("reluctance_force_actuator.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
@@ -48,5 +49,6 @@ export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTra
        HeatFlowRateSource, ControlledHeatFlowRateSource, TemperatureSource, ControlledTemperatureSource
 export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, ElectromagneticConverter,
        MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
+export ReluctanceForceActuator
 
 end
