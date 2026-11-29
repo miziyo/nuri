@@ -79,6 +79,10 @@ NuriSystem.n_events(block::NetworkBlock) = length(block.directions)
 NuriSystem.event_directions(block::NetworkBlock) = copy(block.directions)
 NuriSystem.event_terminal(block::NetworkBlock) = fill(true, length(block.directions))
 
+function NuriSystem.has_direct_feedthrough(block::NetworkBlock{<:Tuple, SparseNetworkSolver})
+    return block.input_count > 0 && any(!isempty, NuriSystem.output_dependencies(block)[2])
+end
+
 function NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, DenseNetworkSolver})
     return NetworkWorkspace(copy(block.initial_algebraic), block.initial_modes, length(block.initial),
         block.input_count, length(block.directions))
@@ -96,6 +100,16 @@ end
 function NuriSystem.output_dependencies(block::NetworkBlock)
     if block.dependencies === nothing
         return invoke(NuriSystem.output_dependencies, Tuple{NuriSystem.Block}, block)
+    end
+    return block.dependencies.outputs
+end
+
+function NuriSystem.output_dependencies(block::NetworkBlock{<:Tuple, SparseNetworkSolver})
+    if block.dependencies === nothing
+        # 의존 구조가 없으면 모든 입력과 상태에 의존한다고 본다.
+        # 기본 메서드는 직통 여부를 다시 묻기 때문에 여기서 직접 반환한다.
+        return NuriSystem.dense_dependency_rows(block.output_count, length(block.initial)),
+            NuriSystem.dense_dependency_rows(block.output_count, block.input_count)
     end
     return block.dependencies.outputs
 end

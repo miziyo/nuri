@@ -13,7 +13,7 @@ function direction_from_params(params, default)
 end
 
 function abs_from_params(params)
-    return Abs()
+    return Abs(; zero_crossing=get(params, "zero_crossing", false))
 end
 
 function switch_from_params(params)
