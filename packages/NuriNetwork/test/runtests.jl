@@ -20,5 +20,6 @@ include("mechanical.jl")
 include("mechanisms.jl")
 include("sparse_network.jl")
 include("thermal.jl")
+include("magnetic.jl")
 
 end

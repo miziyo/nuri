@@ -1,4 +1,4 @@
-# 분야 공통 회로망과 전기·기계·열 부품을 연결한다.
+# 분야 공통 회로망과 전기·기계·열·자기 부품을 연결한다.
 module NuriNetwork
 
 include("domains.jl")
@@ -23,11 +23,13 @@ include("mechanisms.jl")
 include("gears.jl")
 include("thermal_elements.jl")
 include("thermal_sources_sensors.jl")
+include("magnetic_elements.jl")
+include("magnetic_sources_sensors.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
-export MechanicalTranslational, MechanicalRotational, Thermal
+export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
@@ -44,5 +46,7 @@ export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,
        VariableThermalResistance, PerfectInsulator, InfiniteThermalResistance, HeatFlowRateSensor, TemperatureSensor,
        HeatFlowRateSource, ControlledHeatFlowRateSource, TemperatureSource, ControlledTemperatureSource
+export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, ElectromagneticConverter,
+       MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
 
 end

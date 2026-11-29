@@ -1,0 +1,62 @@
+[case]
+name = "magnetic_coil"
+solver = "system"
+
+[simulation]
+t_end = 5e-4
+n_steps = 100
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "I"
+type = "current_sensor"
+nodes = ["e2", "e3"]
+
+[[block.component]]
+name = "Flux"
+type = "flux_sensor"
+nodes = ["m1", "m2"]
+
+[[block.component]]
+name = "MMF"
+type = "mmf_sensor"
+nodes = ["m2", "m3"]
+
+[[block.component]]
+name = "V"
+type = "dc_voltage_source"
+nodes = ["e1", "ground"]
+v0 = 1.0
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["e1", "e2"]
+R = 10.0
+
+[[block.component]]
+name = "Coil"
+type = "electromagnetic_converter"
+nodes = ["e3", "ground", "m1", "ground"]
+Nw = 100.0
+phi = 0.0
+
+[[block.component]]
+name = "Gap"
+type = "reluctance"
+nodes = ["m2", "m3"]
+g = 1e-3
+CSA = 1e-4
+mur = 1.0
+
+[[block.component]]
+name = "Core"
+type = "fundamental_reluctance"
+nodes = ["m3", "ground"]
+R = 2e6
