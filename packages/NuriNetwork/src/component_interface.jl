@@ -57,6 +57,14 @@ component_guards(::Component) = 0
 is_linear(::Component) = true
 
 """
+    has_state_dependent_coefficients(component)
+
+상태 미분식 ẋ = D z + d에서 대수 미지수 z의 계수 D = ∂ẋ/∂z가
+상태 x에 따라 바뀌면 true다. 기본값은 false다.
+"""
+has_state_dependent_coefficients(::Component) = false
+
+"""
     initial_states(component)
 
 부품의 초기 상태 x(0)를 상태 순서로 반환한다.
