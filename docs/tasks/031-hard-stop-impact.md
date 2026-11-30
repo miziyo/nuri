@@ -146,7 +146,10 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): I1 3.5e-8/5.5e-8/1.6e-8, I2 7.0e-8
 
 ## 기존 테스트 변경
 
-없음.
+030의 `packages/NuriNetwork/test/friction_stop.jl` 단위 테스트 2 (102~105행)만 바꾼다 (문제 기록 031 1.7):
+- CLI `model = "modechart"`를 오류로 단언하는 검사를 뺀다 (031에서 받는 값이 되었다. 받는 검사는 031 단위 테스트 2·8이 한다).
+- `"rigid"`의 오류 검사는 남기고, 오류 문장의 받는 모델 목록을 `smooth, fullundamped, fulldamped, modechart`로 고친다.
+- API의 `model=:modechart` 오류 검사 (90행, 96행)는 그대로 둔다: Nuri 기호는 `:impact`이고 `:modechart`는 여전히 받지 않는다.
 
 ## 범위 밖
 
