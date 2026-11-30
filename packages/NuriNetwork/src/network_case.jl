@@ -36,6 +36,11 @@ const NETWORK_COMPONENT_TYPES = (
     rack_and_pinion=(RackAndPinion, (
         param=:parameterization, radius=:radius_m, n_teeth=:teeth_count, x_tooth=:tooth_spacing_m,
         rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m)),
+    slider_crank=(SliderCrank, (
+        crank=:crank_radius_m, rod=:rod_length_m, inertia=:crank_inertia_kg_m2, k=:slider_stiffness_N_m,
+        b=:slider_damping_N_s_m, theta=:initial_angle_rad, w=:initial_velocity_rad_s)),
+    rotational_free_end=(RotationalFreeEnd, (;)),
+    translational_free_end=(TranslationalFreeEnd, (;)),
     thermal_mass=(ThermalMass, (mass=:mass_kg, sp_heat=:specific_heat_J_kg_K, T=:initial_temperature_K)),
     thermal_resistance=(ThermalResistance, (resistance=:resistance_K_W,)),
     conductive_heat_transfer=(ConductiveHeatTransfer, (

@@ -20,6 +20,7 @@ mutable struct NetworkWorkspace
     factorized_modes::Vector{Int}
     factorization_count::Int
     reduction::Union{Nothing, DependentStateReduction}
+    reduction_x::Vector{Float64}
 end
 
 function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, state_count, input_count, guard_count)
@@ -28,7 +29,7 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
     return NetworkWorkspace(copy(initial_modes), initial_algebraic, zeros(unknowns),
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count),
-        copy(initial_modes), false, copy(initial_modes), 0, nothing)
+        copy(initial_modes), false, copy(initial_modes), 0, nothing, Float64[])
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)
@@ -115,7 +116,7 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
     work.cached = false
     p = NetworkPoint(work.z, x, u, t)
     for iteration in 1:200
-        # 선형 회로망의 J는 모드가 달라질 때만 다시 분해한다.
+        # 선형 회로망의 J는 모드가 바뀔 때 준비한다. 줄인 행렬은 상태에 따라 갱신할 수 있다.
         needs_factorization = !work.factorized || work.modes != work.factorized_modes
         reduction = work.reduction
         if needs_factorization || reduction === nothing

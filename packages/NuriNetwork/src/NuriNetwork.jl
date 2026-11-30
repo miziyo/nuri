@@ -21,6 +21,8 @@ include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
 include("mechanisms.jl")
 include("gears.jl")
+include("slider_crank.jl")
+include("free_ends.jl")
 include("thermal_elements.jl")
 include("thermal_sources_sensors.jl")
 include("magnetic_elements.jl")
@@ -32,7 +34,8 @@ export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, 
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
-       is_linear, initial_states, evaluate!, state_derivatives!, component_outputs!, guards!, guard_directions,
+       is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
+       component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
@@ -44,6 +47,7 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
        RotationalMotionSensor, ForceSensor, TorqueSensor
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
+export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,
        VariableThermalResistance, PerfectInsulator, InfiniteThermalResistance, HeatFlowRateSensor, TemperatureSensor,
        HeatFlowRateSource, ControlledHeatFlowRateSource, TemperatureSource, ControlledTemperatureSource

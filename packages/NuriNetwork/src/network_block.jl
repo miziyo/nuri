@@ -27,6 +27,7 @@ struct NetworkBlock{G <: Tuple, S <: NetworkLinearSolver} <: NuriSystem.Block
     input_count::Int
     output_count::Int
     linear::Bool
+    state_dependent_coefficients::Bool
     linear_solver::S
     dependencies::Union{Nothing, NetworkDependencies}
 end
@@ -47,14 +48,15 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
         layout.initial, initial_algebraic, layout.directions, layout.owners, layout.modes,
         layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
-        solver, nothing)
+        any(has_state_dependent_coefficients, network_copy.components), solver, nothing)
     dependencies = network_dependencies(block, solver)
     if dependencies === nothing
         return block
     end
     return NetworkBlock(block.groups, block.components, block.names, block.views,
         block.initial, block.initial_algebraic, block.directions, block.owners, block.initial_modes,
-        block.unknowns, block.input_count, block.output_count, block.linear, solver, dependencies)
+        block.unknowns, block.input_count, block.output_count, block.linear, block.state_dependent_coefficients,
+        solver, dependencies)
 end
 
 function group_components(components, views)

@@ -1,0 +1,86 @@
+[case]
+name = "slider_crank"
+solver = "system"
+
+[simulation]
+t_end = 2.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "tau"
+type = "sine_wave"
+amplitude = 0.1
+bias = 0.05
+frequency_SI = 1.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensR"
+type = "rotational_motion_sensor"
+nodes = ["c", "ground"]
+
+[[block.component]]
+name = "sensT"
+type = "translational_motion_sensor"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "sc"
+type = "slider_crank"
+nodes = ["c", "s"]
+crank = 0.1
+rod = 0.25
+inertia = 0.01
+k = 1e4
+b = 100.0
+theta = 1.5707963267948966
+w = 0.0
+
+[[block.component]]
+name = "tau"
+type = "controlled_torque_source"
+nodes = ["c", "ground"]
+
+[[block.component]]
+name = "dr"
+type = "rotational_damper"
+nodes = ["c", "ground"]
+D = 0.01
+
+[[block.component]]
+name = "J"
+type = "inertia"
+nodes = ["c"]
+inertia = 0.02
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["s"]
+mass = 0.3
+
+[[block.component]]
+name = "k"
+type = "translational_spring"
+nodes = ["s", "ground"]
+spr_rate = 200.0
+
+[[block.component]]
+name = "freeR"
+type = "rotational_free_end"
+nodes = ["c"]
+
+[[block.component]]
+name = "freeT"
+type = "translational_free_end"
+nodes = ["s"]
+
+[[connection]]
+from = "tau:1"
+to = "net:1"

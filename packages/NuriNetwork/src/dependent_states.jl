@@ -4,9 +4,11 @@ struct DependentStateReduction
     left_null::Matrix{Float64}
     keep_rows::Vector{Int}
     state_matrix::Matrix{Float64}
+    constraint_states::Matrix{Float64}
     derivative_matrix::Matrix{Float64}
     zero_z::Vector{Float64}
     offset_derivative::Vector{Float64}
+    derivative_sample::Vector{Float64}
     constraint_rate::Vector{Float64}
 end
 
@@ -100,28 +102,51 @@ function check_state_constraints(left_null, offset_residual, t)
     return nothing
 end
 
-function reduced_coefficients!(coefficients, jacobian, reduction)
-    keep_rows = reduction.keep_rows
-    left_null = reduction.left_null
-    state_matrix = reduction.state_matrix
-    derivative_matrix = reduction.derivative_matrix
-    for column in axes(jacobian, 2), row in eachindex(keep_rows)
-        coefficients[row, column] = jacobian[keep_rows[row], column]
-    end
-    # 먼저 Wᵀ B_x를 조립한 뒤 D를 곱해 제약의 대수 미지수 계수를 얻는다.
+function constraint_state_coefficients(left_null, state_matrix)
     constraint_states = zeros(size(left_null, 2), size(state_matrix, 2))
     for state_index in axes(state_matrix, 2), constraint in axes(left_null, 2)
         for row in axes(left_null, 1)
             constraint_states[constraint, state_index] += left_null[row, constraint] * state_matrix[row, state_index]
         end
     end
-    for column in axes(jacobian, 2), constraint in axes(left_null, 2)
+    return constraint_states
+end
+
+function reduced_coefficients!(coefficients, jacobian, reduction)
+    keep_rows = reduction.keep_rows
+    constraint_states = reduction.constraint_states
+    derivative_matrix = reduction.derivative_matrix
+    for column in axes(jacobian, 2), row in eachindex(keep_rows)
+        coefficients[row, column] = jacobian[keep_rows[row], column]
+    end
+    # 모드 준비에서 구한 Wᵀ B_x에 현재 D를 곱해 제약 행을 만든다.
+    for column in axes(jacobian, 2), constraint in axes(constraint_states, 1)
         value = 0.0
         for state_index in axes(derivative_matrix, 1)
             value += constraint_states[constraint, state_index] * derivative_matrix[state_index, column]
         end
         coefficients[length(keep_rows) + constraint, column] = value
     end
+    return nothing
+end
+
+"""
+    refresh_dependent_coefficients!(work, block, zero_point, reduction)
+
+숨은 제약 Wᵀ b(x) = 0이 x에 대해 일차라고 가정한다.
+모드 준비 때의 Wᵀ B_x에 현재 상태의 D = ∂ẋ/∂z를 곱해 제약 행을 다시 만들고 분해한다.
+일관성은 모드를 준비할 때 검사한다.
+"""
+function refresh_dependent_coefficients!(work, block, zero_point, reduction)
+    # 갱신 중 오류가 나면 다음 호출에서 모드를 다시 준비한다.
+    work.factorized = false
+    derivative_partial!(reduction.derivative_matrix, reduction.derivative_sample,
+        reduction.offset_derivative, block, work.modes, zero_point)
+    reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
+    factorize_network_coefficients!(work, block, zero_point.t)
+    copyto!(work.reduction_x, zero_point.x)
+    work.factorization_count += 1
+    work.factorized = true
     return nothing
 end
 
@@ -151,7 +176,8 @@ end
     offset_derivative = zeros(length(x))
     visit_groups!(state_derivatives!, (offset_derivative,), block.groups, zero_point, work.modes)
     derivative_matrix = zeros(length(x), N)
-    derivative_partial!(derivative_matrix, similar(offset_derivative), offset_derivative, block, work.modes, zero_point)
+    derivative_sample = similar(offset_derivative)
+    derivative_partial!(derivative_matrix, derivative_sample, offset_derivative, block, work.modes, zero_point)
     input_matrix = zeros(N, length(u))
     residual_partial!(input_matrix, sample, scratch_jacobian, offset_residual, block, work.modes, zero_point, u)
     check_input_constraints(left_null, input_matrix)
@@ -159,11 +185,15 @@ end
     # Wᵀ의 독립 열에 해당하는 J의 행을 지운다.
     pivots, _ = NuriCore.qr_column_pivoted!(Matrix(transpose(left_null)), 0.0)
     keep_rows = setdiff(1:N, pivots[1:constraint_count])
-    reduction = DependentStateReduction(left_null, keep_rows, state_matrix, derivative_matrix,
-        zero_z, offset_derivative, sample)
+    constraint_states = constraint_state_coefficients(left_null, state_matrix)
+    reduction = DependentStateReduction(left_null, keep_rows, state_matrix, constraint_states, derivative_matrix,
+        zero_z, offset_derivative, derivative_sample, sample)
     reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
     factorize_network_coefficients!(work, block, point.t)
     check_state_constraints(left_null, offset_residual, point.t)
+    if block.state_dependent_coefficients
+        work.reduction_x = x
+    end
     return reduction
 end
 
@@ -174,6 +204,9 @@ function solve_dependent_states!(work, block, point, reduction)
     offset = reduction.offset_derivative
     fill!(offset, 0.0)
     visit_groups!(state_derivatives!, (offset,), block.groups, zero_point, work.modes)
+    if block.state_dependent_coefficients && point.x != work.reduction_x
+        refresh_dependent_coefficients!(work, block, zero_point, reduction)
+    end
     rate = reduction.constraint_rate
     fill!(rate, 0.0)
     visit_groups!(time_derivative!, (rate,), block.groups, zero_point, work.modes)
