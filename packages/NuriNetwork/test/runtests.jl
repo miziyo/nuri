@@ -23,5 +23,6 @@ include("sparse_network.jl")
 include("thermal.jl")
 include("magnetic.jl")
 include("reluctance_actuator.jl")
+include("friction_stop.jl")
 
 end

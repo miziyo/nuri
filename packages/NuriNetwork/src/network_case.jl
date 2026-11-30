@@ -19,6 +19,21 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_spring=(RotationalSpring, (spr_rate=:stiffness_N_m_rad, phi=:initial_deformation_rad)),
     translational_damper=(TranslationalDamper, (D=:damping_N_s_m,)),
     rotational_damper=(RotationalDamper, (D=:damping_N_m_s_rad,)),
+    translational_friction=(TranslationalFriction, (
+        brkwy_frc=:breakaway_force_N, brkwy_vel=:breakaway_velocity_m_s, Col_frc=:coulomb_force_N,
+        visc_coef=:viscous_coefficient_N_s_m)),
+    rotational_friction=(RotationalFriction, (
+        brkwy_trq=:breakaway_torque_N_m, brkwy_vel=:breakaway_velocity_rad_s, Col_trq=:coulomb_torque_N_m,
+        visc_coef=:viscous_coefficient_N_m_s_rad)),
+    translational_hard_stop=(TranslationalHardStop, (
+        upper_bnd=:upper_bound_m, lower_bnd=:lower_bound_m, model=:model,
+        stiff_up=:upper_stiffness_N_m, stiff_low=:lower_stiffness_N_m,
+        D_up=:upper_damping_N_s_m, D_low=:lower_damping_N_s_m, transition=:transition_m, x=:initial_position_m)),
+    rotational_hard_stop=(RotationalHardStop, (
+        upper_bnd=:upper_bound_rad, lower_bnd=:lower_bound_rad, model=:model,
+        stiff_up=:upper_stiffness_N_m_rad, stiff_low=:lower_stiffness_N_m_rad,
+        D_up=:upper_damping_N_m_s_rad, D_low=:lower_damping_N_m_s_rad, transition=:transition_rad,
+        phi=:initial_angle_rad)),
     translational_inerter=(TranslationalInerter, (B=:inertance_kg, v=:initial_velocity_m_s)),
     rotational_inerter=(RotationalInerter, (B=:inertance_kg_m2, w=:initial_velocity_rad_s)),
     controlled_force_source=(ControlledForceSource, (;)),
@@ -81,6 +96,8 @@ const NETWORK_COMPONENT_TYPES = (
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
+const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped)
+
 const DIODE_MODELS = (
     piecewise_linear=(PiecewiseLinearDiode, (Vf=:forward_voltage_V, Ron=:on_resistance_Ohm, Goff=:off_conductance_S)),
     ideal=(ideal_diode, (;)),
@@ -128,6 +145,8 @@ function network_component_from_params(params)
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
         elseif key === :remanent_field_parameters
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
+        elseif key === :model
+            push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type)
             if !isa(value, String)
