@@ -22,6 +22,7 @@ end
 
 port_domains(::Inertia) = (MechanicalRotational,)
 component_states(::Inertia) = 1
+momentum_states(::Inertia) = (1,)
 component_internals(::Inertia) = 1
 initial_states(component::Inertia) = [component.initial_velocity_rad_s]
 
@@ -115,6 +116,7 @@ end
 
 port_domains(::RotationalInerter) = (MechanicalRotational, MechanicalRotational)
 component_states(::RotationalInerter) = 1
+momentum_states(::RotationalInerter) = (1,)
 component_internals(::RotationalInerter) = 1
 initial_states(component::RotationalInerter) = [component.initial_velocity_rad_s]
 

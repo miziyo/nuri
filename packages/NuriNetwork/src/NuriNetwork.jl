@@ -12,6 +12,7 @@ include("sparse_algebraic_solve.jl")
 include("network_dependencies.jl")
 include("mode_settling.jl")
 include("network_block.jl")
+include("impulse_reset.jl")
 include("electrical_passive.jl")
 include("electrical_sources.jl")
 include("electrical_sensors.jl")
@@ -39,6 +40,7 @@ export port_domains, component_states, component_internals, component_inputs, co
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
        component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
+export velocity_reset, reset_free_mode, reset_probe_mode, momentum_states
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,

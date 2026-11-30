@@ -28,12 +28,13 @@ const NETWORK_COMPONENT_TYPES = (
     translational_hard_stop=(TranslationalHardStop, (
         upper_bnd=:upper_bound_m, lower_bnd=:lower_bound_m, model=:model,
         stiff_up=:upper_stiffness_N_m, stiff_low=:lower_stiffness_N_m,
-        D_up=:upper_damping_N_s_m, D_low=:lower_damping_N_s_m, transition=:transition_m, x=:initial_position_m)),
+        D_up=:upper_damping_N_s_m, D_low=:lower_damping_N_s_m, transition=:transition_m, x=:initial_position_m,
+        coeff_rest=:restitution, v_tol=:velocity_tolerance_m_s, f_tol=:force_tolerance_N)),
     rotational_hard_stop=(RotationalHardStop, (
         upper_bnd=:upper_bound_rad, lower_bnd=:lower_bound_rad, model=:model,
         stiff_up=:upper_stiffness_N_m_rad, stiff_low=:lower_stiffness_N_m_rad,
         D_up=:upper_damping_N_m_s_rad, D_low=:lower_damping_N_m_s_rad, transition=:transition_rad,
-        phi=:initial_angle_rad)),
+        phi=:initial_angle_rad, coeff_rest=:restitution, w_tol=:velocity_tolerance_rad_s, trq_tol=:torque_tolerance_N_m)),
     translational_inerter=(TranslationalInerter, (B=:inertance_kg, v=:initial_velocity_m_s)),
     rotational_inerter=(RotationalInerter, (B=:inertance_kg_m2, w=:initial_velocity_rad_s)),
     controlled_force_source=(ControlledForceSource, (;)),
@@ -96,7 +97,7 @@ const NETWORK_COMPONENT_TYPES = (
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
-const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped)
+const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
 
 const DIODE_MODELS = (
     piecewise_linear=(PiecewiseLinearDiode, (Vf=:forward_voltage_V, Ron=:on_resistance_Ohm, Goff=:off_conductance_S)),

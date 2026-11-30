@@ -56,6 +56,7 @@ end
 
 port_domains(::SliderCrank) = (MechanicalRotational, MechanicalTranslational)
 component_states(::SliderCrank) = 4
+momentum_states(::SliderCrank) = (2,)
 component_internals(::SliderCrank) = 1
 has_state_dependent_coefficients(::SliderCrank) = true
 initial_states(crank::SliderCrank) = [crank.initial_angle_rad, crank.initial_velocity_rad_s, 0.0, 0.0]

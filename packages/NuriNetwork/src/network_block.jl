@@ -140,9 +140,17 @@ end
 function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     owner = block.owners[index]
-    local_guard = index - first(block.views[owner].guards) + 1
+    local_view = block.views[owner]
+    component = block.components[owner]
+    local_guard = index - first(local_view.guards) + 1
     old_mode = work.modes[owner]
-    new_mode = next_mode(block.components[owner], old_mode, local_guard)
+    solve_network!(work, block, x, u, t)
+    point = NetworkPoint(work.z, x, u, t)
+    request = velocity_reset(component, old_mode, local_guard, local_view, point)
+    if request !== nothing
+        return impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
+    end
+    new_mode = next_mode(component, old_mode, local_guard)
     if new_mode != old_mode
         work.modes[owner] = new_mode
         work.frozen[owner] = true
