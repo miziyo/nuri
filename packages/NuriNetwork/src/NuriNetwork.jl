@@ -19,6 +19,8 @@ include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
+include("friction.jl")
+include("hard_stops.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -46,6 +48,7 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
        TranslationalInerter, RotationalInerter, ControlledForceSource, ControlledTorqueSource,
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
        RotationalMotionSensor, ForceSensor, TorqueSensor
+export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,

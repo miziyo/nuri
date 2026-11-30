@@ -1,0 +1,60 @@
+[case]
+name = "hard_stop"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensor"
+type = "translational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["a"]
+mass = 1.0
+
+[[block.component]]
+name = "stop"
+type = "translational_hard_stop"
+nodes = ["a", "ground"]
+model = "fulldamped"
+upper_bnd = 0.1
+lower_bnd = -0.1
+stiff_up = 1e4
+stiff_low = 1e4
+D_up = 50.0
+D_low = 50.0
+transition = 0.0
+x = 0.0
+
+[[block.component]]
+name = "d"
+type = "translational_damper"
+nodes = ["a", "ground"]
+D = 1.0
+
+[[block.component]]
+name = "src"
+type = "controlled_force_source"
+nodes = ["a", "ground"]
+
+[[block]]
+name = "src"
+type = "sine_wave"
+amplitude = 15.0
+frequency_SI = 0.5
+
+[[connection]]
+from = "src:1"
+to = "net:1"
