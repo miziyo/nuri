@@ -99,10 +99,8 @@ end
         case = load_case(joinpath(REPO, "examples", "system", "hard_stop.toml"))
         network = only(filter(params -> params["type"] == "physical_network", case.params["block"]))
         stop = only(filter(params -> params["type"] == "translational_hard_stop", network["component"]))
-        for model in ("modechart", "rigid")
-            stop["model"] = model
-            @test_throws ArgumentError("block net component stop: unknown hard stop model $model; available: smooth, fullundamped, fulldamped") run_case(case)
-        end
+        stop["model"] = "rigid"
+        @test_throws ArgumentError("block net component stop: unknown hard stop model rigid; available: smooth, fullundamped, fulldamped, modechart") run_case(case)
     end
 
     @testset "3. 정적 마찰과 야코비안" begin

@@ -31,6 +31,7 @@ end
 
 port_domains(::Mass) = (MechanicalTranslational,)
 component_states(::Mass) = 1
+momentum_states(::Mass) = (1,)
 component_internals(::Mass) = 1
 initial_states(component::Mass) = [component.initial_velocity_m_s]
 
@@ -124,6 +125,7 @@ end
 
 port_domains(::TranslationalInerter) = (MechanicalTranslational, MechanicalTranslational)
 component_states(::TranslationalInerter) = 1
+momentum_states(::TranslationalInerter) = (1,)
 component_internals(::TranslationalInerter) = 1
 initial_states(component::TranslationalInerter) = [component.initial_velocity_m_s]
 

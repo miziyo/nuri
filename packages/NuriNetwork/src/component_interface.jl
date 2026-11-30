@@ -129,6 +129,37 @@ initial_mode(::Component) = 0
 next_mode(::Component, mode, guard) = mode
 
 """
+    velocity_reset(component, mode, guard, view, point)
+
+사건에서 (새 모드, 목표 상대 속도 v* [m/s 또는 rad/s], 맞춤 위치 [m 또는 rad] 또는 `nothing`)를
+반환한다. 상대 속도는 v = e_R − e_C이고, 충돌에서 v* = −e v⁻이다.
+기본값 `nothing`은 상태 되맞춤 없이 `next_mode`를 적용한다.
+"""
+velocity_reset(::Component, mode, guard, view, point) = nothing
+
+"""
+    reset_free_mode(component)
+
+되맞춤 계산에서 포트 흐름 q = 0인 자유 모드를 반환한다. 기본값은 0이다.
+"""
+reset_free_mode(::Component) = 0
+
+"""
+    reset_probe_mode(component)
+
+R에서 C로 단위 흐름을 주는 q = 1 시험 모드를 반환한다. 기본값은 2이다.
+"""
+reset_probe_mode(::Component) = 2
+
+"""
+    momentum_states(component)
+
+충격량으로 x⁺ = x⁻ + P S가 될 수 있는 부품 내부 상태 번호를 튜플로 반환한다.
+기본값은 빈 튜플이다.
+"""
+momentum_states(::Component) = ()
+
+"""
     settled_mode(component, view, p, mode)
 
 양쪽 방향 감시 함수 g의 현재 값에 맞는 모드 m을 점 p = (z,x,u,t)에서 계산한다.

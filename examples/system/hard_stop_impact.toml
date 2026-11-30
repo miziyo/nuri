@@ -1,0 +1,52 @@
+[case]
+name = "hard_stop_impact"
+solver = "system"
+
+[simulation]
+t_end = 6.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensA"
+type = "translational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["a"]
+mass = 1.0
+
+[[block.component]]
+name = "stop"
+type = "translational_hard_stop"
+nodes = ["a", "ground"]
+model = "modechart"
+upper_bnd = 0.1
+lower_bnd = -0.1
+coeff_rest = 0.7
+v_tol = 0.001
+f_tol = 0.001
+
+[[block.component]]
+name = "src"
+type = "controlled_force_source"
+nodes = ["a", "ground"]
+
+[[block]]
+name = "src"
+type = "sine_wave"
+amplitude = 2.0
+frequency_SI = 0.0625
+phase = 1.5707963267948966
+
+[[connection]]
+from = "src:1"
+to = "net:1"
