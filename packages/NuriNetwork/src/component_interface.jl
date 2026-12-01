@@ -160,6 +160,22 @@ reset_probe_mode(::Component) = 2
 momentum_states(::Component) = ()
 
 """
+    mode_after_reset(component, old_mode, new_mode, view, point)
+
+충격량 상태 되맞춤이 끝난 뒤, 되맞춘 점 point (새 모드 new_mode에서 다시 푼 해)를 보고
+부품에 실제로 적용할 모드를 반환한다. 기본값은 new_mode를 그대로 돌려준다.
+"""
+mode_after_reset(::Component, old_mode, new_mode, view, point) = new_mode
+
+"""
+    resolves_after_reset(component)
+
+충격량 되맞춤 뒤 새 모드로 회로망을 다시 풀어 `mode_after_reset`에 넘길지 반환한다.
+기본값은 false다 (되맞춤 뒤 모드를 바꾸지 않는 부품은 다시 풀 필요가 없다).
+"""
+resolves_after_reset(::Component) = false
+
+"""
     settled_mode(component, view, p, mode)
 
 양쪽 방향 감시 함수 g의 현재 값에 맞는 모드 m을 점 p = (z,x,u,t)에서 계산한다.

@@ -1,0 +1,542 @@
+# Simscape Driveline 마찰 클러치 다섯 블록 (Fundamental Friction Clutch와 네 감싸개)의 공유 모드,
+# 감시 함수, 되맞춤 규칙을 정의한다. 다섯 블록은 모두 회전 또는 직선 포트 두 개 사이에서
+# 전달 토크·힘 τ [N·m 또는 N] (기준 포트 B에 주는 값, 반대쪽 F에는 −τ)를 내부 미지수로 가지고,
+# 감싸개마다 다른 운동 마찰 한계 tK (쿨롱), 정지 위 한계 tP, 정지 아래 한계 tM [N·m 또는 N]만
+# 계산한다 (`torque_limits`). 포트 번호는 보통 (1, 2) = (B, F)이지만 UnidirectionalClutch의
+# `direction = :negative`는 이를 뒤집는다 (`clutch_base_port`, `clutch_follower_port`).
+#
+# 모드: 1 정방향 미끄럼 (τ = tK), −1 역방향 미끄럼 (τ = −tK, 한 방향 클러치는 쓰지 않는다),
+# 0 잠김 (e_B − e_F = 0), 2 자유 (τ = 0, 처음 정착 전과 되맞춤의 자유 모드),
+# 3 충격량 시험 (되맞춤 계산에서만, B → F 흐름 q = 1).
+const CLUTCH_FREE_MODE = 2
+const CLUTCH_PROBE_MODE = 3
+
+"""
+    FrictionClutch
+
+Simscape Driveline 마찰 클러치 다섯 블록의 공통 상위 타입이다. 기준 포트 B와 반대쪽 포트 F
+사이의 미끄럼은 S = e_F − e_B, 전달 토크·힘은 τ [N·m 또는 N] (B에 작용, F에는 −τ)다.
+B → F 흐름은 q = −τ + b (e_B − e_F)이며 점성 계수 b는 Loaded-Contact Friction만 0이 아니다.
+모드 1 (정방향 미끄럼)은 τ = tK, 모드 −1 (역방향)은 τ = −tK, 모드 0 (잠김)은 e_B = e_F를
+만족한다. tK (운동 마찰 한계), tP (정지 위 한계), tM (정지 아래 한계) [N·m 또는 N]는
+감싸개마다 다르게 계산한다 (`torque_limits`).
+"""
+abstract type FrictionClutch <: Component end
+
+"""
+    torque_limits(component::FrictionClutch, point, view)
+
+점 point = (z,x,u,t)에서 클러치의 운동 마찰 한계 tK, 정지 위 한계 tP, 정지 아래 한계 tM
+[N·m 또는 N]을 반환한다. 감싸개 블록마다 다르게 구현한다.
+"""
+function torque_limits end
+
+"""
+    clutch_viscous_coefficient(component::FrictionClutch)
+
+점성 계수 b [N·m·s/rad 또는 N·s/m]를 반환한다. 기본값은 0이다 (Loaded-Contact Friction만 재정의).
+"""
+clutch_viscous_coefficient(::FrictionClutch) = 0.0
+
+"""
+    clutch_unidirectional(component::FrictionClutch)
+
+한 방향 클러치(S ≥ 0만 허용, 역방향 모드를 쓰지 않음)인지 반환한다.
+기본값은 false다 (UnidirectionalClutch만 true).
+"""
+clutch_unidirectional(::FrictionClutch) = false
+
+"""
+    clutch_initial_locked(component::FrictionClutch)
+
+처음 잠긴 상태(`initial_state = :locked`)로 시작하는지 반환한다.
+"""
+function clutch_initial_locked end
+
+"""
+    clutch_base_port(component::FrictionClutch)
+
+기준 포트 B의 부품 포트 번호를 반환한다. 기본값은 1이다
+(UnidirectionalClutch의 `direction = :negative`만 2를 돌려준다).
+"""
+clutch_base_port(::FrictionClutch) = 1
+
+"""
+    clutch_follower_port(component::FrictionClutch)
+
+반대쪽 포트 F의 부품 포트 번호를 반환한다. 기본값은 2다.
+"""
+clutch_follower_port(::FrictionClutch) = 2
+
+component_internals(::FrictionClutch) = 1
+component_guards(::FrictionClutch) = 3
+guard_directions(::FrictionClutch) = (1, 1, 0)
+is_linear(::FrictionClutch) = true
+reset_free_mode(::FrictionClutch) = CLUTCH_FREE_MODE
+reset_probe_mode(::FrictionClutch) = CLUTCH_PROBE_MODE
+resolves_after_reset(::FrictionClutch) = true
+
+function initial_mode(component::FrictionClutch)
+    if clutch_initial_locked(component)
+        return 0
+    end
+    return CLUTCH_FREE_MODE
+end
+
+# 미끄럼 S = e_F − e_B [rad/s 또는 m/s]다.
+@inline function clutch_slip(component::FrictionClutch, point, view)
+    return across(point, view, clutch_follower_port(component)) - across(point, view, clutch_base_port(component))
+end
+
+@inline function evaluate!(residual, jacobian, component::FrictionClutch, view, point, mode)
+    base_port = clutch_base_port(component)
+    follower_port = clutch_follower_port(component)
+    torque = internal(point, view, 1)
+    row = view.internals[1]
+    viscous = clutch_viscous_coefficient(component)
+    relative_velocity = across(point, view, base_port) - across(point, view, follower_port)
+    # B → F 흐름 = −τ + 점성 b (e_B − e_F).
+    flow = -torque + viscous * relative_velocity
+    add_flow!(residual, view, base_port, flow)
+    add_flow!(residual, view, follower_port, -flow)
+    stamp_internal_flow!(jacobian, view, base_port, follower_port, 1, -1.0)
+    if viscous != 0.0
+        stamp_conductance!(jacobian, view, base_port, follower_port, viscous)
+    end
+    if mode == 0
+        add_equation!(residual, view, 1, across(point, view, base_port) - across(point, view, follower_port))
+        stamp_across_difference!(jacobian, view, 1, base_port, follower_port)
+        return nothing
+    end
+    kinetic, _, _ = torque_limits(component, point, view)
+    if mode == 1
+        target = kinetic
+    elseif mode == -1
+        target = -kinetic
+    elseif mode == CLUTCH_PROBE_MODE
+        target = -1.0
+    else
+        target = 0.0
+    end
+    add_equation!(residual, view, 1, torque - target)
+    add_jacobian!(jacobian, row, row, 1.0)
+    return nothing
+end
+
+@inline function guards!(guard_values, component::FrictionClutch, view, point, mode)
+    if mode == 1
+        values = (-clutch_slip(component, point, view), -1.0, -1.0)
+    elseif mode == -1
+        values = (clutch_slip(component, point, view), -1.0, -1.0)
+    elseif mode == 0
+        torque = internal(point, view, 1)
+        _, upper, lower = torque_limits(component, point, view)
+        if clutch_unidirectional(component)
+            lower_guard = -1.0
+        else
+            lower_guard = lower - torque
+        end
+        values = (torque - upper, lower_guard, -1.0)
+    elseif mode == CLUTCH_FREE_MODE
+        values = (-1.0, -1.0, 1.0)
+    else
+        values = (-1.0, -1.0, -1.0)
+    end
+    values = clutch_direction_guard(component, point, view, mode, values)
+    for k in 1:3
+        guard_values[view.guards[k]] = values[k]
+    end
+    return nothing
+end
+
+"""
+    clutch_direction_guard(component::FrictionClutch, point, view, mode, values)
+
+즉시 맞물림 Logic-Controlled Clutch에서 입력 E가 0.5를 지날 때의 불연속 한계 변화를
+적분기가 건너뛰지 않도록 방향 0 감시 함수를 E − 0.5로 바꾼다. 기본값은 그대로 돌려준다.
+"""
+clutch_direction_guard(::FrictionClutch, point, view, mode, values) = values
+
+function next_mode(::FrictionClutch, mode, guard)
+    if mode == 0 && guard == 1
+        return 1
+    elseif mode == 0 && guard == 2
+        return -1
+    elseif mode == 1 && guard == 1
+        return -1
+    elseif mode == -1 && guard == 1
+        return 1
+    end
+    return mode
+end
+
+function settled_mode(component::FrictionClutch, view, point, mode)
+    if mode != CLUTCH_FREE_MODE
+        return mode
+    end
+    slip = clutch_slip(component, point, view)
+    # 반올림 수준의 미끄럼은 0으로 본다 (기어 비 등으로 같은 속도가 1e-17만큼 다를 수 있다).
+    scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
+    if abs(slip) <= 1e-12 * scale
+        return 0
+    end
+    if slip > 0
+        return 1
+    end
+    if clutch_unidirectional(component)
+        throw(ArgumentError("unidirectional clutch cannot start with negative slip"))
+    end
+    return -1
+end
+
+function velocity_reset(::FrictionClutch, mode, guard, view, point)
+    if abs(mode) == 1 && guard == 1
+        return (0, 0.0, nothing)
+    end
+    return nothing
+end
+
+"""
+    mode_after_reset(component::FrictionClutch, old_mode, new_mode, view, point)
+
+되맞춤 뒤 잠긴 모드(point)에서 푼 전달 토크 τ로 잠김을 확정하거나 반대쪽 미끄럼으로 보낸다
+(배경 "되맞춤 뒤 모드 확정"): τ > tP면 1, 한 방향 클러치면 0, τ < tM이면 −1, tK ≤ 0이면
+−old_mode, 그 밖은 0.
+"""
+function mode_after_reset(component::FrictionClutch, old_mode, new_mode, view, point)
+    if new_mode != 0
+        return new_mode
+    end
+    torque = internal(point, view, 1)
+    kinetic, upper, lower = torque_limits(component, point, view)
+    if torque > upper
+        return 1
+    elseif clutch_unidirectional(component)
+        return 0
+    elseif torque < lower
+        return -1
+    elseif kinetic <= 0
+        return -old_mode
+    end
+    return 0
+end
+
+# Fundamental Friction Clutch만 출력 S, M을 가진다. 나머지 블록은 출력이 없다.
+component_outputs!(y, ::FrictionClutch, view, point, mode) = nothing
+
+function finite_clutch_parameter(value, name)
+    parameter = Float64(value)
+    if !isfinite(parameter)
+        throw(ArgumentError("$name must be finite"))
+    end
+    return parameter
+end
+
+function validate_clutch_initial_state(initial_state)
+    if initial_state !== :unlocked && initial_state !== :locked
+        throw(ArgumentError("initial_state must be :unlocked or :locked"))
+    end
+    return nothing
+end
+
+"""
+    FundamentalFrictionClutch(; unidirectional=false, initial_state=:unlocked)
+
+회전 포트 (B, F). 입력 순서는 tK, tP, tM [N·m] (운동 마찰 토크, 정지 위·아래 한계)이며
+감싸개 계산 없이 그대로 쓴다. 출력은 미끄럼 S = ω_F − ω_B [rad/s]와 방향 표시 M
+(+1 정방향, −1 역방향, 0 잠김 또는 처음 풀림) 순서다. `unidirectional`이 true면 S ≥ 0만
+허용하고 역방향 모드를 쓰지 않는다.
+"""
+struct FundamentalFrictionClutch <: FrictionClutch
+    unidirectional::Bool
+    initial_locked::Bool
+
+    function FundamentalFrictionClutch(; unidirectional=false, initial_state=:unlocked)
+        validate_clutch_initial_state(initial_state)
+        return new(unidirectional, initial_state == :locked)
+    end
+end
+
+port_domains(::FundamentalFrictionClutch) = (MechanicalRotational, MechanicalRotational)
+component_inputs(::FundamentalFrictionClutch) = 3
+component_outputs(::FundamentalFrictionClutch) = 2
+clutch_unidirectional(component::FundamentalFrictionClutch) = component.unidirectional
+clutch_initial_locked(component::FundamentalFrictionClutch) = component.initial_locked
+
+function torque_limits(::FundamentalFrictionClutch, point, view)
+    return input(point, view, 1), input(point, view, 2), input(point, view, 3)
+end
+
+@inline function component_outputs!(y, component::FundamentalFrictionClutch, view, point, mode)
+    y[view.outputs[1]] = clutch_slip(component, point, view)
+    if abs(mode) == 1
+        y[view.outputs[2]] = mode
+    else
+        y[view.outputs[2]] = 0.0
+    end
+    return nothing
+end
+
+"""
+    LogicControlledClutch(; kinetic_torque_N_m=10, static_torque_N_m=20, transition=:instant,
+                          time_constant_s=0.1, initial_state=:unlocked)
+
+회전 포트 (B, F). 입력은 맞물림 신호 E [무차원]이다. 맞물림 비율 f ∈ [0, 1]은
+`transition`에 따라 다르다: `:instant`는 f = [E ≥ 0.5] (입력이 0.5를 지날 때의 불연속
+한계 변화는 방향 0 감시 함수 E − 0.5로 잡는다), `:scaled`는 f = min(max(E, 0), 1),
+`:time_constant`는 상태 f를 df/dt = ([E ≥ 0.5] − f)/T [1/s]로 적분한다 (초기값은 처음
+잠김이면 1, 아니면 0). 한계는 tK = t_f f, tP = t_s f, tM = −t_s f [N·m]이며 t_f (운동 마찰
+토크)와 t_s (정지 토크)는 t_f ≥ 0, t_s ≥ t_f를 만족해야 한다. 시간 상수 T [s]는 양수다.
+"""
+struct LogicControlledClutch <: FrictionClutch
+    kinetic_torque_N_m::Float64
+    static_torque_N_m::Float64
+    transition::Symbol
+    time_constant_s::Float64
+    initial_locked::Bool
+
+    function LogicControlledClutch(; kinetic_torque_N_m=10, static_torque_N_m=20, transition=:instant,
+            time_constant_s=0.1, initial_state=:unlocked)
+        kinetic = finite_clutch_parameter(kinetic_torque_N_m, :kinetic_torque_N_m)
+        static_torque = finite_clutch_parameter(static_torque_N_m, :static_torque_N_m)
+        time_constant = finite_clutch_parameter(time_constant_s, :time_constant_s)
+        if kinetic < 0
+            throw(ArgumentError("kinetic_torque_N_m must be nonnegative"))
+        end
+        if static_torque < kinetic
+            throw(ArgumentError("static_torque_N_m must be at least kinetic_torque_N_m"))
+        end
+        if transition !== :instant && transition !== :time_constant && transition !== :scaled
+            throw(ArgumentError("transition must be :instant, :time_constant, or :scaled"))
+        end
+        if transition == :time_constant && time_constant <= 0
+            throw(ArgumentError("time_constant_s must be positive"))
+        end
+        validate_clutch_initial_state(initial_state)
+        return new(kinetic, static_torque, transition, time_constant, initial_state == :locked)
+    end
+end
+
+port_domains(::LogicControlledClutch) = (MechanicalRotational, MechanicalRotational)
+component_inputs(::LogicControlledClutch) = 1
+clutch_initial_locked(component::LogicControlledClutch) = component.initial_locked
+
+function component_states(component::LogicControlledClutch)
+    if component.transition == :time_constant
+        return 1
+    end
+    return 0
+end
+
+function initial_states(component::LogicControlledClutch)
+    if component.transition == :time_constant
+        return [component.initial_locked ? 1.0 : 0.0]
+    end
+    return Float64[]
+end
+
+@inline function clutch_engagement(component::LogicControlledClutch, point, view)
+    if component.transition == :instant
+        return Float64(input(point, view, 1) >= 0.5)
+    elseif component.transition == :scaled
+        return min(max(input(point, view, 1), 0.0), 1.0)
+    end
+    return state(point, view, 1)
+end
+
+function torque_limits(component::LogicControlledClutch, point, view)
+    engagement = clutch_engagement(component, point, view)
+    return component.kinetic_torque_N_m * engagement, component.static_torque_N_m * engagement,
+        -component.static_torque_N_m * engagement
+end
+
+@inline function state_derivatives!(dx, component::LogicControlledClutch, view, point, mode)
+    if component.transition == :time_constant
+        target = Float64(input(point, view, 1) >= 0.5)
+        dx[view.states[1]] = (target - state(point, view, 1)) / component.time_constant_s
+    end
+    return nothing
+end
+
+function clutch_direction_guard(component::LogicControlledClutch, point, view, mode, values)
+    if mode == CLUTCH_FREE_MODE || component.transition != :instant
+        return values
+    end
+    return (values[1], values[2], input(point, view, 1) - 0.5)
+end
+
+"""
+    UnidirectionalClutch(; direction=:positive, initial_state=:unlocked)
+
+회전 포트 (H, R). 입력이 없고 한계는 tK = tP = tM = 0이다 (운동 마찰 토크 조건 없이, 아래
+한계 없이 잠긴다). 한 방향 클러치로 S ≥ 0만 허용한다. `direction = :positive`는 B = H,
+F = R이고 `:negative`는 B = R, F = H다 (Simscape 소스와 같다).
+"""
+struct UnidirectionalClutch <: FrictionClutch
+    direction::Symbol
+    initial_locked::Bool
+
+    function UnidirectionalClutch(; direction=:positive, initial_state=:unlocked)
+        if direction !== :positive && direction !== :negative
+            throw(ArgumentError("direction must be :positive or :negative"))
+        end
+        validate_clutch_initial_state(initial_state)
+        return new(direction, initial_state == :locked)
+    end
+end
+
+port_domains(::UnidirectionalClutch) = (MechanicalRotational, MechanicalRotational)
+clutch_unidirectional(::UnidirectionalClutch) = true
+clutch_initial_locked(component::UnidirectionalClutch) = component.initial_locked
+
+function clutch_base_port(component::UnidirectionalClutch)
+    if component.direction == :positive
+        return 1
+    end
+    return 2
+end
+
+function clutch_follower_port(component::UnidirectionalClutch)
+    if component.direction == :positive
+        return 2
+    end
+    return 1
+end
+
+torque_limits(::UnidirectionalClutch, point, view) = (0.0, 0.0, 0.0)
+
+"""
+    LoadedContactRotationalFriction(; geometry=:radius, effective_radius_m=0.13,
+                                    outer_diameter_m=0.15, inner_diameter_m=0.1,
+                                    static_coefficient=0.35, kinetic_coefficient=0.3,
+                                    threshold_force_N=1, viscous_N_m_s_rad=0, initial_state=:unlocked)
+
+회전 포트 (B, F). 입력은 수직력 N [N]이다. s = (N − N_min) r [N ≥ N_min, 0 그 밖]이고
+r [m]은 `geometry = :radius`면 주어진 유효 반지름, `:annular`면
+r = (d_o³ − d_i³) / (3 (d_o² − d_i²)) (바깥·안 지름 d_o > d_i > 0)이다. 한계는
+tK = μ_k s, tP = μ_s s, tM = −μ_s s [N·m]이며 μ_k > 0, μ_s > μ_k, N_min ≥ 0이다.
+점성 계수 b [N·m·s/rad]는 0 이상이다.
+"""
+struct LoadedContactRotationalFriction <: FrictionClutch
+    effective_radius_m::Float64
+    static_coefficient::Float64
+    kinetic_coefficient::Float64
+    threshold_force_N::Float64
+    viscous_N_m_s_rad::Float64
+    initial_locked::Bool
+
+    function LoadedContactRotationalFriction(; geometry=:radius, effective_radius_m=0.13,
+            outer_diameter_m=0.15, inner_diameter_m=0.1, static_coefficient=0.35, kinetic_coefficient=0.3,
+            threshold_force_N=1, viscous_N_m_s_rad=0, initial_state=:unlocked)
+        if geometry !== :radius && geometry !== :annular
+            throw(ArgumentError("geometry must be :radius or :annular"))
+        end
+        static_mu = finite_clutch_parameter(static_coefficient, :static_coefficient)
+        kinetic_mu = finite_clutch_parameter(kinetic_coefficient, :kinetic_coefficient)
+        threshold = finite_clutch_parameter(threshold_force_N, :threshold_force_N)
+        viscous = finite_clutch_parameter(viscous_N_m_s_rad, :viscous_N_m_s_rad)
+        if kinetic_mu <= 0
+            throw(ArgumentError("kinetic_coefficient must be positive"))
+        end
+        if static_mu <= kinetic_mu
+            throw(ArgumentError("static_coefficient must exceed kinetic_coefficient"))
+        end
+        if threshold < 0
+            throw(ArgumentError("threshold_force_N must be nonnegative"))
+        end
+        if viscous < 0
+            throw(ArgumentError("viscous_N_m_s_rad must be nonnegative"))
+        end
+        if geometry == :radius
+            radius = finite_clutch_parameter(effective_radius_m, :effective_radius_m)
+            if radius <= 0
+                throw(ArgumentError("effective_radius_m must be positive"))
+            end
+        else
+            outer = finite_clutch_parameter(outer_diameter_m, :outer_diameter_m)
+            inner = finite_clutch_parameter(inner_diameter_m, :inner_diameter_m)
+            if inner <= 0
+                throw(ArgumentError("inner_diameter_m must be positive"))
+            end
+            if outer <= inner
+                throw(ArgumentError("outer_diameter_m must exceed inner_diameter_m"))
+            end
+            radius = (outer^3 - inner^3) / (3 * (outer^2 - inner^2))
+        end
+        validate_clutch_initial_state(initial_state)
+        return new(radius, static_mu, kinetic_mu, threshold, viscous, initial_state == :locked)
+    end
+end
+
+port_domains(::LoadedContactRotationalFriction) = (MechanicalRotational, MechanicalRotational)
+component_inputs(::LoadedContactRotationalFriction) = 1
+clutch_viscous_coefficient(component::LoadedContactRotationalFriction) = component.viscous_N_m_s_rad
+clutch_initial_locked(component::LoadedContactRotationalFriction) = component.initial_locked
+
+function torque_limits(component::LoadedContactRotationalFriction, point, view)
+    normal_force = input(point, view, 1)
+    if normal_force >= component.threshold_force_N
+        scale = (normal_force - component.threshold_force_N) * component.effective_radius_m
+    else
+        scale = 0.0
+    end
+    kinetic = component.kinetic_coefficient * scale
+    static_limit = component.static_coefficient * scale
+    return kinetic, static_limit, -static_limit
+end
+
+"""
+    LoadedContactTranslationalFriction(; static_coefficient=0.35, kinetic_coefficient=0.3,
+                                       threshold_force_N=1, viscous_N_s_m=0, initial_state=:unlocked)
+
+직선 포트 (B, F). 입력은 수직력 N [N]이다. s = (N − N_min) [N ≥ N_min, 0 그 밖]이고
+한계는 tK = μ_k s, tP = μ_s s, tM = −μ_s s [N]이며 μ_k > 0, μ_s > μ_k, N_min ≥ 0이다
+(Simscape의 바퀴·축 변환과 같은 식에서 반지름을 1 m로 둔 것과 같다). 점성 계수
+b [N·s/m]는 0 이상이다.
+"""
+struct LoadedContactTranslationalFriction <: FrictionClutch
+    static_coefficient::Float64
+    kinetic_coefficient::Float64
+    threshold_force_N::Float64
+    viscous_N_s_m::Float64
+    initial_locked::Bool
+
+    function LoadedContactTranslationalFriction(; static_coefficient=0.35, kinetic_coefficient=0.3,
+            threshold_force_N=1, viscous_N_s_m=0, initial_state=:unlocked)
+        static_mu = finite_clutch_parameter(static_coefficient, :static_coefficient)
+        kinetic_mu = finite_clutch_parameter(kinetic_coefficient, :kinetic_coefficient)
+        threshold = finite_clutch_parameter(threshold_force_N, :threshold_force_N)
+        viscous = finite_clutch_parameter(viscous_N_s_m, :viscous_N_s_m)
+        if kinetic_mu <= 0
+            throw(ArgumentError("kinetic_coefficient must be positive"))
+        end
+        if static_mu <= kinetic_mu
+            throw(ArgumentError("static_coefficient must exceed kinetic_coefficient"))
+        end
+        if threshold < 0
+            throw(ArgumentError("threshold_force_N must be nonnegative"))
+        end
+        if viscous < 0
+            throw(ArgumentError("viscous_N_s_m must be nonnegative"))
+        end
+        validate_clutch_initial_state(initial_state)
+        return new(static_mu, kinetic_mu, threshold, viscous, initial_state == :locked)
+    end
+end
+
+port_domains(::LoadedContactTranslationalFriction) = (MechanicalTranslational, MechanicalTranslational)
+component_inputs(::LoadedContactTranslationalFriction) = 1
+clutch_viscous_coefficient(component::LoadedContactTranslationalFriction) = component.viscous_N_s_m
+clutch_initial_locked(component::LoadedContactTranslationalFriction) = component.initial_locked
+
+function torque_limits(component::LoadedContactTranslationalFriction, point, view)
+    normal_force = input(point, view, 1)
+    if normal_force >= component.threshold_force_N
+        scale = normal_force - component.threshold_force_N
+    else
+        scale = 0.0
+    end
+    kinetic = component.kinetic_coefficient * scale
+    static_limit = component.static_coefficient * scale
+    return kinetic, static_limit, -static_limit
+end

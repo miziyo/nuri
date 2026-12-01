@@ -22,6 +22,7 @@ include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
 include("friction.jl")
 include("hard_stops.jl")
+include("friction_clutches.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -40,7 +41,7 @@ export port_domains, component_states, component_internals, component_inputs, co
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
        component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
-export velocity_reset, reset_free_mode, reset_probe_mode, momentum_states
+export velocity_reset, reset_free_mode, reset_probe_mode, momentum_states, mode_after_reset, resolves_after_reset
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
@@ -51,6 +52,8 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
        RotationalMotionSensor, ForceSensor, TorqueSensor
 export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
+export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
+       LoadedContactRotationalFriction, LoadedContactTranslationalFriction
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,

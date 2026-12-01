@@ -1,0 +1,80 @@
+[case]
+name = "clutch"
+solver = "system"
+
+[simulation]
+t_end = 8.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensB"
+type = "rotational_motion_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "sensF"
+type = "rotational_motion_sensor"
+nodes = ["f", "ground"]
+
+[[block.component]]
+name = "JB"
+type = "inertia"
+nodes = ["b"]
+inertia = 0.5
+
+[[block.component]]
+name = "JF"
+type = "inertia"
+nodes = ["f"]
+inertia = 1.0
+
+[[block.component]]
+name = "clutch"
+type = "logic_controlled_clutch"
+nodes = ["b", "f"]
+t_friction = 1.0
+t_locked = 1.5
+
+[[block.component]]
+name = "k"
+type = "rotational_spring"
+nodes = ["f", "ground"]
+spr_rate = 4.0
+
+[[block.component]]
+name = "d"
+type = "rotational_damper"
+nodes = ["f", "ground"]
+D = 1.0
+
+[[block.component]]
+name = "src"
+type = "controlled_torque_source"
+nodes = ["b", "ground"]
+
+[[block]]
+name = "E"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "tau"
+type = "sine_wave"
+amplitude = 2.5
+bias = 0.5
+frequency_SI = 0.5
+
+[[connection]]
+from = "E:1"
+to = "net:1"
+
+[[connection]]
+from = "tau:1"
+to = "net:2"
