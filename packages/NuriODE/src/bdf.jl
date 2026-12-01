@@ -26,6 +26,7 @@ mutable struct BDFIntegrator{Problem, Method, Work}
     last_step_s::Float64
     previous_time_s::Float64
     last_time_s::Float64
+    state_peak::Vector{Float64}
 end
 
 function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_s=last(problem.t_span))
@@ -54,7 +55,7 @@ function initialize_bdf(problem, method, first_stop_s, work)
         [predictor_coefficients(q) for q in 1:k], kappa_gamma, error_scales, history,
         similar(history), zeros(N),
         work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0,
-        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t)
+        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t, abs.(problem.x0))
 end
 
 function change_step!(integrator, step_s, ratio, q)
@@ -87,9 +88,10 @@ end
 
 function set_error_weights!(integrator, estimate)
     rtol = integrator.method.relative_tolerance
-    atol = integrator.method.absolute_tolerance
     for i in eachindex(estimate)
         state_scale = max(abs(integrator.history[i, 1]), abs(estimate[i]))
+        # 성분 i의 절대 허용치 atolᵢ는 자동 크기 조절을 켜면 지금까지 본 최대 크기를 따른다.
+        atol = component_absolute_tolerance(integrator.method, integrator.state_peak, i)
         integrator.work.weights[i] = max(atol, rtol * state_scale)
     end
     return nothing
@@ -180,6 +182,9 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         integrator.time_s = next_time_s
         integrator.history_count = min(integrator.history_count + 1, size(integrator.history, 2))
         push_history!(integrator.history, integrator.history_count, work.x)
+        if integrator.method.auto_scale_absolute_tolerance
+            update_state_peak!(integrator.state_peak, work.x)
+        end
         save_bdf_interpolation!(integrator, q, step_s, t, next_time_s)
         integrator.jacobian_fresh = false
         integrator.steps_at_size += 1

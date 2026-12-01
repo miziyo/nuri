@@ -1,6 +1,6 @@
 # 가변 단계로 기록 격자에 맞춰 전진하고 케이스 경로와 일치하는지 확인한다.
 
-using NuriODE: BDF, NDF
+using NuriODE: BDF, NDF, DormandPrince
 
 @testset "BDF 블록 시스템과 케이스 설정" begin
     root = normpath(joinpath(@__DIR__, "..", "..", ".."))
@@ -64,4 +64,21 @@ end
     delete!(simulation, "absolute_tolerance")
     @test_throws ArgumentError("simulation key variable_order is only for methods bdf and ndf") run_case(
         Case("invalid", "system", params))
+end
+
+@testset "자동 절대 허용치 케이스 설정" begin
+    for (name, method_type) in (("dopri5", DormandPrince), ("bdf", BDF), ("ndf", NDF))
+        simulation = Dict("method" => name, "t_end" => 1.0, "n_steps" => 100)
+        @test !NuriSystem.simulation_method(simulation).auto_scale_absolute_tolerance
+        simulation["auto_scale_absolute_tolerance"] = true
+        method = NuriSystem.simulation_method(simulation)
+        @test method isa method_type
+        @test method.auto_scale_absolute_tolerance
+        simulation["auto_scale_absolute_tolerance"] = "yes"
+        @test_throws ArgumentError("simulation key auto_scale_absolute_tolerance must be true or false") NuriSystem.simulation_method(
+            simulation)
+    end
+    simulation = Dict("method" => "euler", "t_end" => 1.0, "n_steps" => 100, "auto_scale_absolute_tolerance" => true)
+    @test_throws ArgumentError("simulation key auto_scale_absolute_tolerance is only for methods bdf, ndf and dopri5") NuriSystem.simulation_method(
+        simulation)
 end
