@@ -1,0 +1,171 @@
+diff --git a/packages/NuriODE/src/bdf.jl b/packages/NuriODE/src/bdf.jl
+index f31c78c..e00554a 100644
+--- a/packages/NuriODE/src/bdf.jl
++++ b/packages/NuriODE/src/bdf.jl
+@@ -26,6 +26,7 @@ mutable struct BDFIntegrator{Problem, Method, Work}
+     last_step_s::Float64
+     previous_time_s::Float64
+     last_time_s::Float64
++    state_peak::Vector{Float64}
+ end
+ 
+ function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_s=last(problem.t_span))
+@@ -54,7 +55,7 @@ function initialize_bdf(problem, method, first_stop_s, work)
+         [predictor_coefficients(q) for q in 1:k], kappa_gamma, error_scales, history,
+         similar(history), zeros(N),
+         work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0,
+-        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t)
++        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t, abs.(problem.x0))
+ end
+ 
+ function change_step!(integrator, step_s, ratio, q)
+@@ -90,7 +91,11 @@ function set_error_weights!(integrator, estimate)
+     atol = integrator.method.absolute_tolerance
+     for i in eachindex(estimate)
+         state_scale = max(abs(integrator.history[i, 1]), abs(estimate[i]))
+-        integrator.work.weights[i] = max(atol, rtol * state_scale)
++        absolute = atol
++        if integrator.method.auto_scale_absolute_tolerance
++            absolute = max(atol, rtol * integrator.state_peak[i])
++        end
++        integrator.work.weights[i] = max(absolute, rtol * state_scale)
+     end
+     return nothing
+ end
+@@ -180,6 +185,9 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
+         integrator.time_s = next_time_s
+         integrator.history_count = min(integrator.history_count + 1, size(integrator.history, 2))
+         push_history!(integrator.history, integrator.history_count, work.x)
++        for i in eachindex(integrator.state_peak)
++            integrator.state_peak[i] = max(integrator.state_peak[i], abs(work.x[i]))
++        end
+         save_bdf_interpolation!(integrator, q, step_s, t, next_time_s)
+         integrator.jacobian_fresh = false
+         integrator.steps_at_size += 1
+diff --git a/packages/NuriODE/src/dormand_prince.jl b/packages/NuriODE/src/dormand_prince.jl
+index ddb8374..04d2460 100644
+--- a/packages/NuriODE/src/dormand_prince.jl
++++ b/packages/NuriODE/src/dormand_prince.jl
+@@ -12,18 +12,21 @@ struct DormandPrince <: ODEMethod
+     relative_tolerance::Float64
+     absolute_tolerance::Float64
+     maximum_step_s::Float64
++    auto_scale_absolute_tolerance::Bool
+ 
+-    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
++    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf,
++            auto_scale_absolute_tolerance=false)
+         rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
+         atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
+-        return new(rtol, atol, checked_maximum_step(maximum_step_s))
++        return new(rtol, atol, checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
+     end
+ end
+ 
+ function with_maximum_step(method::DormandPrince, maximum_step_s)
+     limit_s = checked_maximum_step(maximum_step_s)
+     return DormandPrince(; relative_tolerance=method.relative_tolerance,
+-        absolute_tolerance=method.absolute_tolerance, maximum_step_s=min(method.maximum_step_s, limit_s))
++        absolute_tolerance=method.absolute_tolerance, maximum_step_s=min(method.maximum_step_s, limit_s),
++        auto_scale_absolute_tolerance=method.auto_scale_absolute_tolerance)
+ end
+ 
+ struct DormandPrinceDenseOutput
+@@ -63,6 +66,7 @@ mutable struct DormandPrinceIntegrator{Problem}
+     rejected::Bool
+     steps::Int
+     failed_steps::Int
++    state_peak::Vector{Float64}
+ end
+ 
+ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, first_stop_s=last(problem.t_span))
+@@ -89,7 +93,7 @@ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, fir
+     end
+     maximum_step_s = min(end_s - start_s, method.maximum_step_s)
+     return DormandPrinceIntegrator(problem, method, state, stage_state, k1, k2, k3, k4, k5, k6, k7,
+-        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0)
++        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0))
+ end
+ 
+ function dopri5_trial!(integrator, step_s, next_time_s)
+@@ -159,7 +163,11 @@ function dopri5_trial!(integrator, step_s, next_time_s)
+     for i in eachindex(y)
+         difference = step_s * (e1 * k1[i] + e3 * k3[i] + e4 * k4[i] +
+             e5 * k5[i] + e6 * k6[i] + e7 * k7[i])
+-        scale = atol + rtol * max(abs(y[i]), abs(stage_state[i]))
++        absolute = atol
++        if integrator.method.auto_scale_absolute_tolerance
++            absolute = max(atol, rtol * integrator.state_peak[i])
++        end
++        scale = absolute + rtol * max(abs(y[i]), abs(stage_state[i]))
+         squared_error += (difference / scale)^2
+     end
+     # 상태가 없는 블록 시스템에서는 오차를 추정할 성분이 없다.
+@@ -232,6 +240,9 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
+         set_dopri5_dense!(integrator.dense, integrator.state, integrator.stage_state, step_s,
+             integrator.k1, integrator.k3, integrator.k4, integrator.k5, integrator.k6, integrator.k7)
+         copyto!(integrator.state, integrator.stage_state)
++        for i in eachindex(integrator.state_peak)
++            integrator.state_peak[i] = max(integrator.state_peak[i], abs(integrator.state[i]))
++        end
+         copyto!(integrator.k1, integrator.k7)
+         integrator.previous_time_s = t
+         integrator.time_s = next_time_s
+diff --git a/packages/NuriODE/src/event_integrator.jl b/packages/NuriODE/src/event_integrator.jl
+index da82832..faf55ca 100644
+--- a/packages/NuriODE/src/event_integrator.jl
++++ b/packages/NuriODE/src/event_integrator.jl
+@@ -84,7 +84,9 @@ function restart_event_solver!(integrator, stop_s)
+     problem = ODEProblem(original.rhs!, integrator.state, (integrator.time_s, last(original.t_span));
+         jacobian! = original.jacobian!, jacobian_pattern=original.jacobian_pattern)
+     # 재설정 뒤의 우변과 기울기에서 시작 간격을 다시 구한다.
++    previous_peak = integrator.solver.state_peak
+     integrator.solver = event_solver(problem, integrator.method, stop_s)
++    integrator.solver.state_peak .= max.(integrator.solver.state_peak, previous_peak)
+     integrator.first_step = true
+     integrator.pending_restart = false
+     return nothing
+diff --git a/packages/NuriODE/src/ode_problem.jl b/packages/NuriODE/src/ode_problem.jl
+index 45dac3d..3e5af64 100644
+--- a/packages/NuriODE/src/ode_problem.jl
++++ b/packages/NuriODE/src/ode_problem.jl
+@@ -64,11 +64,12 @@ struct BDF <: ODEMethod
+     relative_tolerance::Float64
+     absolute_tolerance::Float64
+     maximum_step_s::Float64
++    auto_scale_absolute_tolerance::Bool
+ 
+     function BDF(; order=5, variable_order=true, relative_tolerance=1e-6,
+-            absolute_tolerance=1e-9, maximum_step_s=Inf)
++            absolute_tolerance=1e-9, maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
+         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
+-        return new(settings..., checked_maximum_step(maximum_step_s))
++        return new(settings..., checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
+     end
+ end
+ 
+@@ -88,11 +89,12 @@ struct NDF <: ODEMethod
+     relative_tolerance::Float64
+     absolute_tolerance::Float64
+     maximum_step_s::Float64
++    auto_scale_absolute_tolerance::Bool
+ 
+     function NDF(; order=5, variable_order=true, relative_tolerance=1e-6,
+-            absolute_tolerance=1e-9, maximum_step_s=Inf)
++            absolute_tolerance=1e-9, maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
+         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
+-        return new(settings..., checked_maximum_step(maximum_step_s))
++        return new(settings..., checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
+     end
+ end
+ 
+@@ -117,7 +119,8 @@ function with_maximum_step(method::Union{BDF, NDF}, maximum_step_s)
+     limit_s = checked_maximum_step(maximum_step_s)
+     return typeof(method)(; order=method.order, variable_order=method.variable_order,
+         relative_tolerance=method.relative_tolerance, absolute_tolerance=method.absolute_tolerance,
+-        maximum_step_s=min(method.maximum_step_s, limit_s))
++        maximum_step_s=min(method.maximum_step_s, limit_s),
++        auto_scale_absolute_tolerance=method.auto_scale_absolute_tolerance)
+ end
+ 
+ function bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)

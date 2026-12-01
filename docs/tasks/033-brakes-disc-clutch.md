@@ -1,12 +1,13 @@
 # 033 — Simscape Driveline Band Brake, Double-Shoe Brake, Disc Friction Clutch
 
-먼저 `AGENTS.md`, `ROADMAP.md`의 "2단계 작업" 표, `docs/simscape-coverage.md`(묶음 3), `docs/tasks/032-driveline-clutches.md`(마찰 클러치 핵심), `docs/tasks/030-friction-hard-stop.md`(매끄러운 마찰), `docs/problems/033-brakes-disc-clutch.md`를 읽는다. 참고: `benchmarks/matlab/simscape_brake.m`(Simscape 시험 모델 D1~D4), `benchmarks/matlab/simscape_brake_timing.m`(Simscape 속도 측정), `prototypes/033-brakes/brake_prototype.jl`(브레이크 부품 `DrumBrakeP`, 모델 `build()`), `prototypes/033-brakes/reference.jl`(BigFloat 기준해), `prototypes/033-brakes/nuri_wp.jl`(속도 시험). 시제품은 코드 규칙을 따르지 않는다 (`P`가 붙은 이름, 삼항 연산자, 디스크 클러치를 `LoadedContactRotationalFriction`과 `Gain`으로 흉내 냄). 동작은 이 명세의 글을 따른다. 이 명세에 쓰지 않은 017b~032의 규칙은 그대로 둔다.
+먼저 `AGENTS.md`, `ROADMAP.md`의 "2단계 작업" 표, `docs/simscape-coverage.md`(묶음 3), `docs/tasks/032-driveline-clutches.md`(마찰 클러치 핵심), `docs/tasks/030-friction-hard-stop.md`(매끄러운 마찰), `docs/problems/033-brakes-disc-clutch.md`를 읽는다. 참고: `benchmarks/matlab/simscape_brake.m`(Simscape 시험 모델 D1~D4), `benchmarks/matlab/simscape_brake_timing.m`(Simscape 속도 측정), `prototypes/033-brakes/brake_prototype.jl`(브레이크 부품 `DrumBrakeP`, 모델 `build()`), `prototypes/033-brakes/reference.jl`(BigFloat 기준해), `prototypes/033-brakes/nuri_wp.jl`(속도 시험), `prototypes/033-brakes/nuri_wp_auto.jl`(자동 절대 허용치 속도 시험), `prototypes/033-brakes/auto_scale_tolerance.patch`(NuriODE 자동 절대 허용치 시제품, 검수 에이전트의 실험 수정). 시제품은 코드 규칙을 따르지 않는다 (`P`가 붙은 이름, 삼항 연산자, 디스크 클러치를 `LoadedContactRotationalFriction`과 `Gain`으로 흉내 냄). 동작은 이 명세의 글을 따른다. 이 명세에 쓰지 않은 017b~032의 규칙은 그대로 둔다.
 
 ## 목표
 
 1. Band Brake와 Double-Shoe Brake를 한 포트 회로망 부품으로 더한다 (Simscape 소스 공개, 매끄러운 tanh 마찰, 잠김 없음).
 2. Disc Friction Clutch를 032 마찰 클러치 핵심의 여섯 번째 블록으로 더한다 (압력 입력).
 3. 시험 모델 D1~D4를 독립 기준해와 Simscape에 비교하고, 같은 정확도 속도를 Simscape와 비교한다.
+4. NuriODE의 DOPRI5, BDF, NDF에 자동 절대 허용치 선택 (Simulink AutoScaleAbsTol과 같은 뜻)을 더한다. 기본값은 꺼짐이다.
 
 ## 배경
 
@@ -50,6 +51,21 @@
 - 파일: `benchmarks/data/brake_reference_<D1~D4>.csv`, `benchmarks/data/simscape_brake_<D1~D4>.csv`.
 - 상대 오차: 출력마다 (기록 101개의 최대 절대 오차) / (기준 최대 크기)의 최대.
 
+
+### 자동 절대 허용치 (NuriODE, 문제 기록 1.6)
+
+- 새 키워드 `auto_scale_absolute_tolerance::Bool = false`를 `DormandPrince`, `BDF`, `NDF`에 더한다. 구조체 필드 이름도 같다. `with_maximum_step`은 이 값을 그대로 옮긴다 (복사하는 곳은 `dormand_prince.jl`과 `ode_problem.jl`의 두 곳뿐이다).
+- 켜면 성분 i의 절대 허용치가 걸음마다 바뀐다:
+  atolᵢ = max(atol, rtol · pᵢ),  pᵢ = max(|x₀ᵢ|, 지금까지 받아들인 걸음 끝의 |xᵢ|).
+  - DOPRI5 오차 척도: scᵢ = atolᵢ + rtol · max(|yᵢ|, |y_newᵢ|).
+  - BDF·NDF 오차 가중치: wᵢ = max(atolᵢ, rtol · max(|x_histᵢ|, |estimateᵢ|)).
+- 적분기의 필드 `state_peak::Vector{Float64}`가 pᵢ를 담는다. 시작에서 `abs.(x0)`로 두고, 걸음을 받아들일 때마다 새 상태로 갱신한다 (DOPRI5는 `integrator.state`, BDF·NDF는 `work.x`). 끄면 이 필드를 쓰지 않는다. 끈 결과는 지금 결과와 비트 단위로 같아야 한다.
+- 사건 재시작 (`restart_event_solver!`)은 새 적분기를 만든다. 새 적분기의 `state_peak`를 옛 값과 성분별 최댓값으로 이어 간다 (`max.(새, 옛)`). 그래야 "지금까지 본 최대"의 뜻이 사건 뒤에도 같다.
+- 시작 간격 계산 (`dormand_prince_start.jl`, `bdf_start.jl`)은 바꾸지 않는다. 시작 척도 atol + rtol |x₀|가 이미 max(atol, rtol |x₀|) 이상이기 때문이다.
+- 시제품 패치 `prototypes/033-brakes/auto_scale_tolerance.patch`가 이 동작이다. 검수 에이전트가 시험한 뒤 `src`를 되돌렸다. 구현은 코드 규칙 (docstring, 주석, 읽기 쉬운 코드)에 맞춰 새로 쓴다.
+- 시험 결과 (2026-12-01, D1~D4, 세 방법 모두 켬, 판정 대상 MATLAB CSV는 같다): 같은 정확도의 시간 비 최대 D1 dopri5/ode45 0.40 (끈 상태 1.37), 다른 쌍 0.24 이하. 사건 재시작에서 이어 가기와 새로 시작하기의 차이는 D3, D4에서 측정 잡음 안이었다 (D3 dopri5 최대 0.071과 0.058).
+- 같은 rtol에서 정확도는 떨어진다 (작은 성분의 허용치가 커지기 때문이다). 예: D1 DOPRI5 rtol 1e-6에서 유효 숫자 5.28 → 4.22, D2 DOPRI5 rtol 1e-10에서 10.42 → 9.62. 같은 정확도로 비교하면 빠르다.
+
 ## 구현할 것
 
 1. 새 파일 `packages/NuriNetwork/src/drum_brakes.jl`: `BandBrake`, `DoubleShoeBrake` (위 식, 검사, docstring에 식). 두 블록이 공유하는 함수로 토크와 Jacobian을 쓴다. 내보낸다.
@@ -62,6 +78,9 @@
 5. 공용 파일 `benchmarks/brake_fixtures.jl`: D1~D4 (패키지 부품, 부품 추가 순서와 이름은 시제품 `build`와 같다. D3, D4의 `Gain` 블록은 없다), 출력 행 선택, 기준·Simscape CSV 읽기, 상대 오차.
 6. 속도 측정 `benchmarks/compare/brake_work_precision.jl`: 문제 D1~D4, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 4 × 67 = 268줄.
 7. `alternating_timing.jl`의 `MEASUREMENTS`에 `"brake"`: MATLAB 함수 `simscape_brake_timing`, 쌍 셋, 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
+8. NuriODE 자동 절대 허용치 (위 "자동 절대 허용치"): `dormand_prince.jl`, `bdf.jl`, `ode_problem.jl`, `event_integrator.jl`. `DormandPrince`, `BDF`, `NDF` docstring의 첫 줄 서명에 새 키워드를 넣고 (지금 BDF·NDF 서명 줄에는 없다) atolᵢ 식을 적는다.
+9. CLI `[simulation]` 키 `auto_scale_absolute_tolerance` (TOML 논리값, 기본 false): `case_solver.jl`의 `simulation_method`가 dopri5, bdf, ndf에 넘긴다. 다른 방법에서는 기존 키와 같은 오류 `simulation key auto_scale_absolute_tolerance is only for methods bdf, ndf and dopri5`. 논리값이 아니면 `ArgumentError("simulation key auto_scale_absolute_tolerance must be true or false")`.
+10. `brake_work_precision.jl` (구현 6)은 세 방법 모두 `auto_scale_absolute_tolerance=true`로 잰다 (MATLAB 쪽 Simscape는 기본 AutoScaleAbsTol이 켜져 있다). 벤치마크 B1~B3와 단위 테스트 1~8은 끈 상태 (기본값)를 쓴다.
 
 ## 단위 테스트 (`packages/NuriNetwork/test/drum_brakes.jl`, `runtests.jl`에 더한다)
 
@@ -75,6 +94,14 @@
 6. 희소·조밀 (`linear_solver=:sparse`와 `:dense`): D3, D4는 출력 차이 ≤ 1e-12 · max(1, 최대 크기)와 사건 수 같음. D1, D2는 ≤ 1e-7 · max(1, 최대 크기) (문제 기록 1.4, 시제품 D1 4e-8 절대).
 7. CLI 예제 (D2)가 fixture D2 (BDF rtol 1e-8)와 `==`. 세 CLI 타입의 키가 API 부품과 같은 결과를 낸다 (D1, D2, D4).
 8. 회귀: 032 CLUTCH와 031 IMPACT 벤치마크 줄이 032 병합 출력과 같다.
+
+## 단위 테스트 (`packages/NuriODE/test/auto_scale_tolerance.jl`, NuriODE `runtests.jl`에 더한다)
+
+9. 자동 절대 허용치:
+   - 기본값: `DormandPrince()`, `BDF()`, `NDF()`의 `auto_scale_absolute_tolerance`는 false. 켠 방법에 `with_maximum_step(method, 0.05)`를 써도 true가 남는다.
+   - 감쇠 x′ = −x, x₀ = 1, t ∈ [0, 10], atol 1e-15. 세 방법과 rtol 1e-6, 1e-8, 1e-10마다: 켠 풀이의 걸음 수 < 끈 풀이의 걸음 수, 켠 풀이의 기록점 최대 절대 오차 |x − e⁻ᵗ| ≤ 10 rtol, 그 오차가 rtol을 줄일수록 줄어든다. 시제품 값 (걸음 수 끔/켬, 켬의 최대 절대 오차): DOPRI5 48/25 1.4e-7, 116/54 1.6e-9, 285/126 1.7e-11; BDF 118/75 3.0e-6, 218/132 3.6e-8, 443/249 8.2e-10; NDF 109/70 3.2e-6, 223/134 3.0e-8, 432/248 7.9e-10.
+   - 사건 재시작의 이어 가기: 상태 테스트의 톱니 문제 (x′ = 1, x₀ = 0, g = x − 0.3, 재설정 x = 0, t ∈ [0, 1])를 켠 방법으로 `EventIntegrator`를 만들어 `advance_events_to!(integrator, 0.35)`까지 진행한다. 세 방법 모두 `integrator.solver.state_peak[1] >= 0.3`이고 `abs(integrator.state[1] - 0.05) < 1e-12`다 (이어 가지 않으면 최대가 약 0.05다).
+   - CLI: dopri5, bdf, ndf 사례에서 키 true가 방법 필드 true가 된다. euler 사례에서는 위 오류 문장, 값 "yes"에서는 논리값 오류 문장.
 
 ## 벤치마크 (`benchmarks/bench_brake.jl`, `run.jl`이 자동으로 찾는다)
 
@@ -106,6 +133,21 @@ B1 한계 (시제품 측정의 3배를 유효 숫자 1개로 올림. 칸마다 r
 
 Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): D1 3.0e-9/1.4e-9/1.9e-9, D2 4.8e-9/4.2e-9/4.1e-9, D3 2.2e-9/1.9e-9/2.0e-9, D4 3.3e-9/2.4e-9/2.3e-9.
 
+## 시험 속도 판정 (검수 에이전트, 2026-12-01, 1회차)
+
+같은 정확도의 시간 비 (Nuri ÷ MATLAB, 점마다의 비). Nuri는 시제품 (`nuri_wp.jl`, `nuri_wp_auto.jl`), MATLAB은 `simscape_brake_timing.m`이다.
+
+| 모델 | 쌍 | 고정 atol 중앙/최대 | 자동 atol 중앙/최대 |
+|---|---|---|---|
+| D1 | dopri5/ode45 | 0.78 / 1.37 | 0.28 / 0.40 |
+| D1 | bdf/ode15s, ndf/ode15s | 0.033 / 0.080 | 0.022 / 0.039 |
+| D2 | dopri5/ode45 | 0.37 / 0.50 | 0.22 / 0.24 |
+| D2 | bdf/ode15s, ndf/ode15s | 0.092 / 0.156 | 0.062 / 0.089 |
+| D3 | 세 쌍 | 0.029~0.032 / 0.053 | 0.029~0.031 / 0.071 |
+| D4 | 세 쌍 | 0.019~0.033 / 0.062 | 0.019~0.033 / 0.062 |
+
+판정: 고정 atol은 불합격 (D1 dopri5/ode45 13점 중 2점이 1을 넘음), 자동 atol은 합격 (모든 쌍의 최대 0.40). 자동 atol 열의 D3, D4는 사건 재시작에서 최대 크기를 이어 간 결과다.
+
 ## 허용 의존성
 
 새 의존성 없음.
@@ -113,7 +155,7 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): D1 3.0e-9/1.4e-9/1.9e-9, D2 4.8e-9
 ## 합격 기준
 
 1. 단위 테스트 1~8, 벤치마크 B1~B3 통과.
-2. 기존 벤치마크 줄과 기존 CLI 예제 출력 불변 (새 예제의 구조 줄 하나는 예외. 실행 시간 값은 문자 비교에서 뺀다).
+2. 단위 테스트 9 통과. 기존 벤치마크 줄과 기존 CLI 예제 출력 불변 (자동 절대 허용치는 기본값이 꺼짐이므로 기존 결과가 비트 단위로 같아야 한다) (새 예제의 구조 줄 하나는 예외. 실행 시간 값은 문자 비교에서 뺀다).
 3. 루트 `Pkg.test()` 통과.
 4. `brake_work_precision.jl`이 CSV를 쓴다 (268줄). 시제품 시험 실행 결과는 아래 "시험 속도 판정"에 적는다. 속도 판정 (번갈아 측정 10회차)은 검수 에이전트가 한다.
 
@@ -126,6 +168,7 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): D1 3.0e-9/1.4e-9/1.9e-9, D2 4.8e-9
 - 열 포트 (온도 의존 μ 표), 고장 (faults), 디스크 클러치의 속도·온도 의존 마찰 표: 하지 않는다.
 - Cone Clutch (변속 연결), Disc Brake, Detent, Dog Clutch, Synchronizer: 다음 작업.
 - F = 0의 꺾임 감시 함수: 두지 않는다 (1.5).
+- 자동 절대 허용치를 기본값으로 켜기, 기존 작업 (023~032)의 속도 측정에 쓰기: 하지 않는다. 모든 벤치마크의 B1 값과 한계가 바뀌는 판정 기준 변경이라 사용자가 정한다.
 
 ## 결정 이유
 
@@ -136,3 +179,7 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): D1 3.0e-9/1.4e-9/1.9e-9, D2 4.8e-9
 | D3에 스프링 | Simscape가 스프링 없는 D3을 풀지 못한다 (원인 미상) | 1.2, 032 1.8 |
 | 브레이크의 희소·조밀 허용치 1e-7 | 비선형 Newton 반복이 풀이기마다 다른 점에서 멈춘다 | 1.4 |
 | B1 한계는 측정의 3배 | 023~032와 같은 규칙 | 032 B1 |
+| 자동 절대 허용치를 선택 항목으로 더한다 (판정 면제 대신) | 사용자 방침: 상용 도구보다 빠르고 정확한 도구를 만든다. 지는 쌍을 보고만 하지 않고 원인 (Nuri만 작은 고정 atol에 묶임)을 고친다 | 033 1.6, 025 1.3 (그때는 시험만 하고 쓰지 않았다) |
+| 기본값은 꺼짐 | 켜면 기존 B1 값이 모두 바뀐다. 기준 변경은 사용자가 정한다 | 032 1.11 (기존 결과 비트 불변을 지킨 `resolves_after_reset`) |
+| 사건 재시작에서 최대 크기를 이어 간다 | "지금까지 본 최대"의 뜻을 지킨다. 잠김이 속도를 0으로 되맞추면 새로 시작할 때 atol이 다시 작아진다. D3, D4 측정은 두 방식이 잡음 안에서 같다 | 033 시험 |
+| brake 속도 측정은 자동 허용치를 켠다 | MATLAB 쪽이 AutoScaleAbsTol 기본값 (켬)으로 잰다. 같은 허용치 정의끼리 비교한다 | 033 1.6 |
