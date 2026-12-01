@@ -78,7 +78,7 @@ end
         @test clutch isa FrictionClutch
         @test component_inputs(clutch) == 1
         @test component_outputs(clutch) == 0
-        @test component_guards(clutch) == 3
+        @test component_guards(clutch) == 4
         @test resolves_after_reset(clutch)
         @test initial_mode(clutch) == 2
         @test initial_mode(DiscFrictionClutch(; initial_state=:locked)) == 0
@@ -119,7 +119,7 @@ end
 
     @testset "4. D1~D4 기준해와 사건 수" begin
         # DOPRI5 rtol 1e-10의 B1 한계와 사건 수.
-        cases = (("D1", 2e-8, 0), ("D2", 2e-10, 0), ("D3", 8e-9, 3), ("D4", 2e-10, 2))
+        cases = (("D1", 2e-8, 0), ("D2", 2e-10, 0), ("D3", 8e-9, 5), ("D4", 2e-10, 2))
         for (name, reference_limit, expected_events) in cases
             result = simulate(build_brake_system(name), accurate_method; t_end=brake_end_s(name),
                 n_steps=BRAKE_STEPS)
@@ -134,8 +134,9 @@ end
         gain = simulate(gain_disc_d3_system(), accurate_method; t_end=brake_end_s("D3"), n_steps=BRAKE_STEPS)
         fixture_outputs = brake_outputs(fixture, "D3")
         gain_outputs = brake_outputs(gain, "D3")
-        # 한계값의 반올림 차이 (약 3e-16)가 사건 시각 차이 (약 1e-10 s)로 커진다. 측정 2.3e-11의 3배를 올린 값이다.
-        @test maximum(abs, fixture_outputs .- gain_outputs) <= 1e-10 * max(1.0, maximum(abs, gain_outputs))
+        # 두 모델의 문턱 사건 시각은 같지만, 재시작 뒤 반올림만 다른 상태에서 걸음 크기가 다르게 정해져
+        # 차이가 적분 오차 수준으로 커진다 (작업 035). 측정 최대 7.4e-9 (상대 7.2e-10)의 3배를 올린 값이다.
+        @test maximum(abs, fixture_outputs .- gain_outputs) <= 3e-9 * max(1.0, maximum(abs, gain_outputs))
         @test length(fixture.events) == length(gain.events)
 
         # 한 방향: 두 관성 시험에서 DiscFrictionClutch와 같은 한계를 입력으로 받는 FundamentalFrictionClutch가 같다.

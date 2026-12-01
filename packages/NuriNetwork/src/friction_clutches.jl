@@ -8,6 +8,12 @@
 # 모드: 1 정방향 미끄럼 (τ = tK), −1 역방향 미끄럼 (τ = −tK, 한 방향 클러치는 쓰지 않는다),
 # 0 잠김 (e_B − e_F = 0), 2 자유 (τ = 0, 처음 정착 전과 되맞춤의 자유 모드),
 # 3 충격량 시험 (되맞춤 계산에서만, B → F 흐름 q = 1).
+#
+# 감시 함수: 1 (미끄럼 0 지남, 또는 잠김에서 τ가 위 한계 tP를 넘음), 2 (잠김에서 τ가 아래 한계 tM
+# 아래로 내려감), 3 (방향 0, 처음 풀림의 정착 또는 Logic-Controlled Clutch의 E − 0.5).
+# 문턱 입력이 있는 세 블록 (Loaded-Contact 둘, Disc)은 네 번째 감시 함수를 더 가진다 (방향 +1):
+# 미끄럼 모드에서 문턱 여유 m = 입력 − 문턱이 0을 올라 지나는 순간이다. 마찰이 생기는 이 순간을
+# 사건으로 잡아야, 한계가 0인 동안 반올림으로 들어간 미끄럼 모드를 잠글 수 있다.
 const CLUTCH_FREE_MODE = 2
 const CLUTCH_PROBE_MODE = 3
 
@@ -68,9 +74,39 @@ clutch_base_port(::FrictionClutch) = 1
 """
 clutch_follower_port(::FrictionClutch) = 2
 
+"""
+    has_clutch_threshold(component::FrictionClutch)
+
+문턱 입력 (수직력 N_min [N] 또는 압력 p_min [Pa])이 있어 마찰 한계가 입력이 문턱을 넘을 때 0에서
+커지기 시작하는지 반환한다. true면 문턱 감시 함수 (네 번째)를 가진다. 기본값은 false다
+(Loaded-Contact Friction 둘과 Disc Friction Clutch만 true).
+"""
+has_clutch_threshold(::FrictionClutch) = false
+
+"""
+    clutch_threshold_margin(component::FrictionClutch, point, view)
+
+문턱 여유 m = (입력 − 문턱)을 반환한다. 하중 접촉은 m = N − N_min [N], 디스크는 m = P − p_min [Pa]다.
+m > 0이면 마찰 한계가 0보다 크다. `has_clutch_threshold`가 true인 블록만 정의한다.
+"""
+function clutch_threshold_margin end
+
 component_internals(::FrictionClutch) = 1
-component_guards(::FrictionClutch) = 3
-guard_directions(::FrictionClutch) = (1, 1, 0)
+
+function component_guards(component::FrictionClutch)
+    if has_clutch_threshold(component)
+        return 4
+    end
+    return 3
+end
+
+function guard_directions(component::FrictionClutch)
+    if has_clutch_threshold(component)
+        return (1, 1, 0, 1)
+    end
+    return (1, 1, 0)
+end
+
 is_linear(::FrictionClutch) = true
 reset_free_mode(::FrictionClutch) = CLUTCH_FREE_MODE
 reset_probe_mode(::FrictionClutch) = CLUTCH_PROBE_MODE
@@ -146,7 +182,42 @@ end
     for k in 1:3
         guard_values[view.guards[k]] = values[k]
     end
+    if has_clutch_threshold(component)
+        # 감시 함수 4: 미끄럼 모드에서는 문턱 여유 m, 그 밖의 모드에서는 −1 (사건 없음).
+        if abs(mode) == 1
+            guard_values[view.guards[4]] = clutch_threshold_margin(component, point, view)
+        else
+            guard_values[view.guards[4]] = -1.0
+        end
+    end
     return nothing
+end
+
+"""
+    next_mode(component::FrictionClutch, mode, guard, view, point)
+
+감시 함수 guard가 0을 지난 사건 점 point의 값을 보고 다음 모드를 반환한다.
+문턱 감시 함수 (guard = 4, 문턱 여유 m = 입력 − 문턱이 0을 올라 지남)는 미끄럼 모드 (±1)이고
+|S| ≤ 1e-12 · max(|e_B|, |e_F|, 1)이면 잠김 0으로 바꾸고, 그 밖은 모드를 그대로 둔다
+(S = e_F − e_B [rad/s 또는 m/s]). 한계가 0인 동안 반올림 (약 1e-16)으로 미끄럼 모드에 들어가면
+S는 0 그대로인데, 마찰이 생기면 모드 방향의 마찰이 S를 모드와 반대로 움직인다. 미끄럼 감시 함수
+(모드 1은 −S)가 정확히 0에서 출발해 사건 탐지가 0 지남을 놓치므로, 마찰이 생기는 순간에 잠가야 한다.
+다른 감시 함수는 점을 보지 않는 3인자 `next_mode`를 부른다.
+"""
+function next_mode(component::FrictionClutch, mode, guard, view, point)
+    if guard != 4
+        return next_mode(component, mode, guard)
+    end
+    if abs(mode) != 1
+        return mode
+    end
+    slip = clutch_slip(component, point, view)
+    # 반올림 수준의 미끄럼은 0으로 본다 (`settled_mode`와 같은 기준).
+    scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
+    if abs(slip) <= 1e-12 * scale
+        return 0
+    end
+    return mode
 end
 
 """
@@ -482,6 +553,13 @@ port_domains(::LoadedContactRotationalFriction) = (MechanicalRotational, Mechani
 component_inputs(::LoadedContactRotationalFriction) = 1
 clutch_viscous_coefficient(component::LoadedContactRotationalFriction) = component.viscous_N_m_s_rad
 clutch_initial_locked(component::LoadedContactRotationalFriction) = component.initial_locked
+has_clutch_threshold(::LoadedContactRotationalFriction) = true
+
+# m = N − N_min [N].
+function clutch_threshold_margin(component::LoadedContactRotationalFriction, point, view)
+    normal_force = input(point, view, 1)
+    return normal_force - component.threshold_force_N
+end
 
 function torque_limits(component::LoadedContactRotationalFriction, point, view)
     normal_force = input(point, view, 1)
@@ -538,6 +616,13 @@ port_domains(::LoadedContactTranslationalFriction) = (MechanicalTranslational, M
 component_inputs(::LoadedContactTranslationalFriction) = 1
 clutch_viscous_coefficient(component::LoadedContactTranslationalFriction) = component.viscous_N_s_m
 clutch_initial_locked(component::LoadedContactTranslationalFriction) = component.initial_locked
+has_clutch_threshold(::LoadedContactTranslationalFriction) = true
+
+# m = N − N_min [N].
+function clutch_threshold_margin(component::LoadedContactTranslationalFriction, point, view)
+    normal_force = input(point, view, 1)
+    return normal_force - component.threshold_force_N
+end
 
 function torque_limits(component::LoadedContactTranslationalFriction, point, view)
     normal_force = input(point, view, 1)
@@ -623,6 +708,13 @@ component_inputs(::DiscFrictionClutch) = 1
 clutch_viscous_coefficient(component::DiscFrictionClutch) = component.viscous_N_m_s_rad
 clutch_unidirectional(component::DiscFrictionClutch) = component.unidirectional
 clutch_initial_locked(component::DiscFrictionClutch) = component.initial_locked
+has_clutch_threshold(::DiscFrictionClutch) = true
+
+# m = P − p_min [Pa].
+function clutch_threshold_margin(component::DiscFrictionClutch, point, view)
+    pressure_Pa = input(point, view, 1)
+    return pressure_Pa - component.threshold_pressure_Pa
+end
 
 function torque_limits(component::DiscFrictionClutch, point, view)
     pressure_Pa = input(point, view, 1)

@@ -27,5 +27,6 @@ include("friction_stop.jl")
 include("hard_stop_impact.jl")
 include("friction_clutches.jl")
 include("drum_brakes.jl")
+include("clutch_threshold_guard.jl")
 
 end
