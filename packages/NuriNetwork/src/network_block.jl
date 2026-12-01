@@ -150,7 +150,7 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
     if request !== nothing
         return impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
     end
-    new_mode = next_mode(component, old_mode, local_guard)
+    new_mode = next_mode(component, old_mode, local_guard, local_view, point)
     if new_mode != old_mode
         work.modes[owner] = new_mode
         work.frozen[owner] = true

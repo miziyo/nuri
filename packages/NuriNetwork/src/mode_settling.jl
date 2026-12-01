@@ -45,12 +45,12 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z)
             if use_probe && probe_point === nothing
                 probe_point = solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
             end
+            point = use_probe ? probe_point : p
             if block.directions[guard] == 0
-                point = use_probe ? probe_point : p
                 candidate = settled_mode(component, view, point, mode)
             else
                 value = use_probe ? saved_guards[guard] : guard_value
-                candidate = value > 0 ? next_mode(component, mode, local_guard) : mode
+                candidate = value > 0 ? next_mode(component, mode, local_guard, view, point) : mode
             end
             if candidate != mode
                 work.modes[i] = candidate

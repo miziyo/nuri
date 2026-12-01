@@ -1,0 +1,97 @@
+[case]
+name = "cone_clutch"
+solver = "system"
+
+[simulation]
+t_end = 8.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensB"
+type = "rotational_motion_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "sensF"
+type = "rotational_motion_sensor"
+nodes = ["f", "ground"]
+
+[[block.component]]
+name = "JB"
+type = "inertia"
+nodes = ["b"]
+inertia = 0.3
+w = 10.0
+
+[[block.component]]
+name = "JF"
+type = "inertia"
+nodes = ["f"]
+inertia = 1.0
+
+[[block.component]]
+name = "sensS"
+type = "translational_motion_sensor"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "M"
+type = "mass"
+nodes = ["s"]
+mass = 0.5
+
+[[block.component]]
+name = "clutch"
+type = "cone_clutch"
+nodes = ["b", "f", "s"]
+shift_linkage = "conserving"
+
+[[block.component]]
+name = "push"
+type = "controlled_force_source"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "d"
+type = "rotational_damper"
+nodes = ["f", "ground"]
+D = 0.5
+
+[[block.component]]
+name = "k"
+type = "rotational_spring"
+nodes = ["f", "ground"]
+spr_rate = 2.0
+
+[[block.component]]
+name = "src"
+type = "controlled_torque_source"
+nodes = ["b", "ground"]
+
+[[block]]
+name = "Fs"
+type = "sine_wave"
+amplitude = 30.0
+bias = 5.0
+frequency_angular = 1.0
+
+[[block]]
+name = "tau"
+type = "sine_wave"
+amplitude = 0.6
+frequency_angular = 2.0
+
+[[connection]]
+from = "Fs:1"
+to = "net:1"
+
+[[connection]]
+from = "tau:1"
+to = "net:2"
