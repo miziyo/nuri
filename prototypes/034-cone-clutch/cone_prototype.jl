@@ -196,6 +196,15 @@ function next_mode(c::ConeLinkP, mode, guard, view, p)
             new_link = 1
         end
     end
+    # 마찰이 0에서 생기는 순간 (l = 2로 들어감) 미끄럼이 반올림 수준이면 잠근다.
+    # 미끄럼 감시 함수가 정확히 0에서 시작하면 0 지남을 놓쳐 마찰이 미끄럼을 키운다.
+    if new_link == 2 && link != 2 && abs(clutch) == 1
+        slip = across(p, view, 2) - across(p, view, 1)
+        scale = max(abs(across(p, view, 1)), abs(across(p, view, 2)), 1.0)
+        if abs(slip) <= 1e-12 * scale
+            clutch = 0
+        end
+    end
     return encode_mode(clutch, new_link)
 end
 
@@ -292,6 +301,25 @@ function build(name; linear_solver=:auto)
         add_block!(system, label, block)
         connect!(system, (label, 1), ("net", port))
     end
+    return system
+end
+
+# 단위 테스트 5의 모델: 관성 둘 (J 1, 1), 질량 0.5 (s), 힘 F_s 상수, 토크 0 (b). 출력 7행이 X다.
+function linkage_model(force; x0=0.0, locked=false, dir=1.0)
+    net = PhysicalNetwork()
+    add_component!(net, "sensB", RotationalMotionSensor(), "b", "ground")
+    add_component!(net, "sensF", RotationalMotionSensor(), "f", "ground")
+    add_component!(net, "JB", Inertia(; inertia_kg_m2=1.0), "b")
+    add_component!(net, "JF", Inertia(; inertia_kg_m2=1.0), "f")
+    add_component!(net, "sensS", TranslationalMotionSensor(), "s", "ground")
+    add_component!(net, "M", Mass(; mass_kg=0.5), "s")
+    add_component!(net, "clutch", ConeLinkP(DEFAULT_RADIUS, 0.35, 0.3, 1.0, locked, 0.003, 1e6, 1e3, 100.0, dir, true, x0), "b", "f", "s")
+    add_component!(net, "push", ControlledForceSource(), "s", "ground")
+    add_component!(net, "src", ControlledTorqueSource(), "b", "ground")
+    system = BlockSystem()
+    add_block!(system, "net", NetworkBlock(net))
+    add_block!(system, "Fs", Constant(force)); connect!(system, ("Fs", 1), ("net", 1))
+    add_block!(system, "tau", Constant(0.0)); connect!(system, ("tau", 1), ("net", 2))
     return system
 end
 
