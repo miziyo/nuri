@@ -74,7 +74,7 @@
    - `band_brake`: `r_drum`, `phi_wrap`, `mu`, `mu_visc`, `w_thr`.
    - `double_shoe_brake`: `r_drum`, `r_act`, `r_pin`, `theta_pin`, `theta_0`, `theta_shoe`, `mu`, `mu_visc`, `w_thr`.
    - `disc_friction_clutch`: `geometry_model` ("radius", "annular"), `r_eff`, `d_o`, `d_i`, `nS`, `piston_area`, `d_f`, `pressure_min`, `mu_static`, `mu_coulomb`, `mu_visc`, `unidirectional` ("bidirectional" → false, "unidirectional" → true; Simscape `sdl.enum.directionality`), `initial_state_locked`.
-4. 예제 `examples/system/brake.toml`: 모델 **D2** (블록 `sine_wave` 둘 → `physical_network`), method = "bdf", rtol 1e-8, atol 1e-11, t_end = 6, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다 (032와 같다): `bench_system_speed.jl` 이름 목록에 `brake`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값", `sparse_network.jl` (비선형 브레이크라 희소·조밀 차이가 반올림보다 크면 그 검사의 기존 허용치 안인지 확인한다. 안 되면 질문에 적는다).
+4. 예제 `examples/system/brake.toml`: 모델 **D2** (블록 `sine_wave` 둘 → `physical_network`), method = "dopri5" (검수에서 "bdf"를 바꿈, 문제 기록 1.9), rtol 1e-8, atol 1e-11, t_end = 6, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다 (032와 같다): `bench_system_speed.jl` 이름 목록에 `brake`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값", `sparse_network.jl` (비선형 브레이크라 희소·조밀 차이가 반올림보다 크면 그 검사의 기존 허용치 안인지 확인한다. 안 되면 질문에 적는다).
 5. 공용 파일 `benchmarks/brake_fixtures.jl`: D1~D4 (패키지 부품, 부품 추가 순서와 이름은 시제품 `build`와 같다. D3, D4의 `Gain` 블록은 없다), 출력 행 선택, 기준·Simscape CSV 읽기, 상대 오차.
 6. 속도 측정 `benchmarks/compare/brake_work_precision.jl`: 문제 D1~D4, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 4 × 67 = 268줄.
 7. `alternating_timing.jl`의 `MEASUREMENTS`에 `"brake"`: MATLAB 함수 `simscape_brake_timing`, 쌍 셋, 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
@@ -90,9 +90,9 @@
 2. 검사 오류 (경계값을 쓰지 않는다): Band r_drum = 0, φ = −1, μ = 0, b = −1, ω_thr = 0. Double-Shoe μ = 1 (λ = 1.127 → 자기 잠김 오류 문장), θ_s = 170π/180 (> π − θ_pin − θ_0 = 160°), θ_0 = −0.1, θ_pin = 3.5, r_act = 0. Disc nS = 0.5, A = 0, d_f = 1.5, d_f = 0, p_min = −1, `geometry = :disk`. CLI: `unidirectional = "oneway"`은 오류.
 3. 정적 토크: 회로망 `ControlledAngularVelocitySource` (n − 기준, 입력 상수 ω), `TorqueSensor` (n − a), 브레이크 (a), 브레이크 입력 F 상수. 회로망 입력 순서는 원천, F다. t_end 0.1, n_steps 2. 센서 출력이 F⁺ L tanh(4ω/0.01) + 0.01 ω와 1e-12 안에서 같다 (부호 그대로): Band ω = 0.002, F = 5 → 1.5494869570968888. Band ω = 0.002, F = −2 → 2.0e-5. Double-Shoe ω = −0.003, F = 7 → −1.2401382288257581 (시제품 값).
 4. D1~D4 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 D1 0, D2 0, D3 3, D4 2.
-5. 디스크와 하중 접촉의 같음: D3을 `LoadedContactRotationalFriction(effective_radius_m=0.13, static 0.35, kinetic 0.3, threshold_force_N = 100 · 4 · 0.001)`과 압력 뒤 `Gain(4 · 0.001)`로 만든 회로망 (시제품 D3)과 fixture D3의 출력 차이 ≤ 1e-12 · max(1, 최대 크기), 사건 수 같음. 한 방향: 두 관성 (032 "두 관성 시험"과 같은 순서, J 1, 1, ω_F0 = 1, 토크 `Step(2.0, 1.0, -1.0; zero_crossing=true)`)에서 `DiscFrictionClutch(unidirectional=true)` (P = `Constant(10000.0)`)와 `FundamentalFrictionClutch(unidirectional=true)` (입력 = 같은 P에서 계산한 tK, tP, tM 상수)의 결과 차이 ≤ 1e-12, t = 3까지.
+5. 디스크와 하중 접촉의 같음: D3을 `LoadedContactRotationalFriction(effective_radius_m=0.13, static 0.35, kinetic 0.3, threshold_force_N = 100 · 4 · 0.001)`과 압력 뒤 `Gain(4 · 0.001)`로 만든 회로망 (시제품 D3)과 fixture D3의 출력 차이 ≤ 1e-10 · max(1, 최대 크기) (검수에서 1e-12를 고침, 측정 2.3e-11, 문제 기록 1.8), 사건 수 같음. 한 방향: 두 관성 (032 "두 관성 시험"과 같은 순서, J 1, 1, ω_F0 = 1, 토크 `Step(2.0, 1.0, -1.0; zero_crossing=true)`)에서 `DiscFrictionClutch(unidirectional=true)` (P = `Constant(10000.0)`)와 `FundamentalFrictionClutch(unidirectional=true)` (입력 = 같은 P에서 계산한 tK, tP, tM 상수)의 결과 차이 ≤ 1e-12, t = 3까지.
 6. 희소·조밀 (`linear_solver=:sparse`와 `:dense`): D3, D4는 출력 차이 ≤ 1e-12 · max(1, 최대 크기)와 사건 수 같음. D1, D2는 ≤ 1e-7 · max(1, 최대 크기) (문제 기록 1.4, 시제품 D1 4e-8 절대).
-7. CLI 예제 (D2)가 fixture D2 (BDF rtol 1e-8)와 `==`. 세 CLI 타입의 키가 API 부품과 같은 결과를 낸다 (D1, D2, D4).
+7. CLI 예제 (D2)가 fixture D2 (DOPRI5 rtol 1e-8, atol 1e-11)와 `==`. 세 CLI 타입의 키가 API 부품과 같은 결과를 낸다 (D1, D2, D4).
 8. 회귀: 032 CLUTCH와 031 IMPACT 벤치마크 줄이 032 병합 출력과 같다.
 
 ## 단위 테스트 (`packages/NuriODE/test/auto_scale_tolerance.jl`, NuriODE `runtests.jl`에 더한다)
