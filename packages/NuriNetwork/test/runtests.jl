@@ -25,5 +25,6 @@ include("magnetic.jl")
 include("reluctance_actuator.jl")
 include("friction_stop.jl")
 include("hard_stop_impact.jl")
+include("friction_clutches.jl")
 
 end

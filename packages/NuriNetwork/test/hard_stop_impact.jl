@@ -110,14 +110,14 @@ end
         system = impact_test_system(network)
         add_block!(system, "one", Constant(1.0))
         connect!(system, ("one", 1), ("net", 1))
-        @test_throws ArgumentError("hard stop impact needs inertia at its ports") simulate(
+        @test_throws ArgumentError("impulse reset needs inertia at the component ports") simulate(
             system, DormandPrince(); t_end=1.0, n_steps=100)
 
         network = PhysicalNetwork()
         add_component!(network, "stop", stop, "a", "ground")
         add_component!(network, "d", TranslationalDamper(; damping_N_s_m=10.0), "a", "b")
         add_component!(network, "m", Mass(; mass_kg=1.0, initial_velocity_m_s=1.0), "b")
-        @test_throws ArgumentError("impact impulse would change non-inertial states") simulate(
+        @test_throws ArgumentError("impulse reset would change non-inertial states") simulate(
             impact_test_system(network), DormandPrince(); t_end=1.0, n_steps=100)
     end
 

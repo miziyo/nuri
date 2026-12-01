@@ -93,11 +93,27 @@ const NETWORK_COMPONENT_TYPES = (
     controlled_flux_source=(ControlledFluxSource, (;)),
     flux_sensor=(FluxSensor, (;)),
     mmf_sensor=(MMFSensor, (;)),
+    fundamental_friction_clutch=(FundamentalFrictionClutch, (
+        unidirectional=:unidirectional, initial_state_locked=:initial_state)),
+    logic_controlled_clutch=(LogicControlledClutch, (
+        t_friction=:kinetic_torque_N_m, t_locked=:static_torque_N_m, transition_model=:transition,
+        transition_time_constant=:time_constant_s, initial_state_locked=:initial_state)),
+    unidirectional_clutch=(UnidirectionalClutch, (
+        transmission_direction=:direction, initial_state_locked=:initial_state)),
+    loaded_contact_rotational_friction=(LoadedContactRotationalFriction, (
+        geometry_model=:geometry, r_eff=:effective_radius_m, d_o=:outer_diameter_m, d_i=:inner_diameter_m,
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
+        mu_visc=:viscous_N_m_s_rad, initial_state_locked=:initial_state)),
+    loaded_contact_translational_friction=(LoadedContactTranslationalFriction, (
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
+        mu_visc=:viscous_N_s_m, initial_state_locked=:initial_state)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
+
+const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
 
 const DIODE_MODELS = (
     piecewise_linear=(PiecewiseLinearDiode, (Vf=:forward_voltage_V, Ron=:on_resistance_Ohm, Goff=:off_conductance_S)),
@@ -148,8 +164,10 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
         elseif key === :model
             push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
+        elseif key === :transition_model
+            push!(keywords, keyword => case_entry(CLUTCH_TRANSITION_MODELS, value, "transition model"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
-                :conductivity_type, :geometry, :coefficient_type)
+                :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
