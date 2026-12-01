@@ -31,7 +31,7 @@
    - S에서 부품으로 흐르는 힘: f_S = F_back + F_stroke + b_l v_S [N].
    - 수직력: N = F_stroke dir = k (s − gap) + c v_s. 감쇠 때문에 음수일 수 있다 (그때 N < N_min이라 마찰이 없다).
    - 매개변수 (기본값): back_stop (true), gap (0.003 m), k (1e6 N/m), c (1e3 N·s/m), b_l (100 N·s/m), dir (`:positive`), 처음 위치 x₀ (0 m).
-   - 검사: gap > 0, k > 0, c > 0, b_l ≥ 0, 유한. 처음 풀림이면 x₀ dir ≤ gap, 처음 잠김이면 x₀ dir ≥ gap (Simscape assert). 어기면 `ArgumentError`.
+   - 검사 (conserving에서만. Simscape assert가 conserving 가지 안에 있다): gap > 0, k > 0, c > 0, b_l ≥ 0, 유한. 처음 풀림이면 x₀ dir ≤ gap, 처음 잠김이면 x₀ dir ≥ gap. 어기면 `ArgumentError`. PS에서는 연결 매개변수와 처음 위치를 검사하지 않는다 (K2는 PS, 처음 잠김, x₀ 기본값 0이다).
    - 접촉 힘은 경계에서 c v_S만큼 뛴다. 030 `TranslationalHardStop(model=:full_damped)`와 같은 법칙이지만 경계의 포함 규칙 (뒤 엄격, 링 포함)과 초기 모드가 다르다. 030 코드를 그대로 쓰지 않는다.
 
 ### conserving의 모드 (설계, 시제품 `ConeLinkP`)
@@ -45,6 +45,9 @@
   2. 연결 2: l = 0이면 −s (뒤 닿음, back_stop이 false면 −1), l = −1이면 −1, l = 1이면 N − N_min, l = 2이면 N_min − N.
   3~5. 클러치: 032 감시 함수 1~3과 같은 값 (한계는 지금 연결 모드로 계산).
   - 연결 감시 함수를 앞에 두는 이유: 모드 정착 (`settle_one_mode!`)은 앞 감시 함수부터 모드를 바꾼다. 클러치가 앞이면 처음 잠김 (K4)이 한계 0인 임시 연결 모드에서 풀린다 (시제품에서 실제로 생겼다).
+- 032 규칙을 다시 쓰는 방법 (재귀와 모드 해석 오류를 막는다):
+  - 클러치 전환은 032의 3인자 `next_mode`를 그대로 부른다. `ConeClutch{:conserving}`은 3인자를 정의하지 않으므로 보통 디스패치가 `FrictionClutch` 메서드로 간다 (`invoke`를 쓰지 않는다).
+  - `settled_mode`, `velocity_reset`, `mode_after_reset`은 같은 서명으로 재정의하므로 일반 메서드를 클러치 부분으로 부르면 재정의로 되돌아온다. 이 셋의 032 규칙은 `cone_clutch.jl` 안의 작은 도우미 함수로 옮겨 쓴다 (클러치 모드와 한계를 인자로 받는다). `friction_clutches.jl`은 바꾸지 않는다 (032, 033 벤치마크 줄 불변).
 - 전환 (`next_mode`의 5인자 형):
   - 연결 1: l = 0 → 점의 N = k (s − gap) + c v_s가 N_min 이상이면 2, 아니면 1. l = −1, 1, 2 → 0.
   - 연결 2: l = 0 → −1, l = 1 → 2, l = 2 → 1.
@@ -106,7 +109,11 @@
 풀이는 따로 적지 않으면 DOPRI5 rtol 1e-10, atol 1e-13이다.
 
 1. 인터페이스: `ConeClutch()`는 `ConeClutch{:ps}`, `FrictionClutch`, 포트 2개 (회전), 입력 1, 출력 0, 상태 0, 감시 함수 3, `clutch_viscous_coefficient` 0. 기본 r = 0.3046165085004616 (상대 1e-14). `ConeClutch(shift_linkage=:conserving)`은 포트 3개 (회전, 회전, 직선), 입력 0, 상태 1, 내부 미지수 1, 출력 1, 감시 함수 5, 방향 `(1, 1, 1, 1, 0)`, `is_linear` true, `resolves_after_reset` true. 인터페이스 기본값: 감시 함수가 없는 부품 (예: `Inertia()`)에서 5인자 `next_mode`가 3인자와 같고, 2인자 `reset_free_mode`, `reset_probe_mode`가 1인자와 같다.
-2. 검사 오류 (경계값을 쓰지 않는다): d_i = 0, d_o = 0.09 (< d_i), θ = 0, θ = 1.6 (> π/2), μ_k = 0, μ_s = 0.2 (< μ_k), N_min = −1, gap = 0, k = 0, c = 0, b_l = −1, `shift_linkage = :lever`, `direction = :up`, 처음 풀림이고 x₀ = 0.004, 처음 잠김이고 x₀ = 0.001 (dir 양수), 처음 잠김이고 x₀ = 0.004, dir 음수 (x₀ dir = −0.004 < gap). CLI: `shift_linkage = "lever"`, `mu_visc` 키는 오류.
+2. 검사 오류 (경계값을 쓰지 않는다):
+   - 두 연결 공통: d_i = 0, d_o = 0.09 (< d_i), θ = 0, θ = 1.6 (> π/2), μ_k = 0, μ_s = 0.2 (< μ_k), N_min = −1, `shift_linkage = :lever`, `initial_state = :open`.
+   - `shift_linkage = :conserving`에서만: gap = 0, k = 0, c = 0, b_l = −1, `direction = :up`, 처음 풀림이고 x₀ = 0.004, 처음 잠김이고 x₀ = 0.001 (dir 양수), 처음 잠김이고 x₀ = 0.004, dir 음수 (x₀ dir = −0.004 < gap).
+   - 오류가 아닌 경우: PS의 `ConeClutch(initial_state=:locked)` (x₀ 기본값 0), PS의 `ConeClutch(ring_hub_gap_m=0)` (PS는 연결 매개변수를 검사하지 않는다).
+   - CLI: `shift_linkage = "lever"`, `mu_visc` 키는 오류.
 3. PS와 하중 접촉의 같음: K1과 K2를 `LoadedContactRotationalFriction(effective_radius_m = 같은 식의 r, 같은 μ, threshold_force_N, initial_state)`로 바꾼 회로망의 출력과 사건 시각이 `==`.
 4. K1~K4 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 K1 3, K2 5, K3 11, K4 6.
 5. 연결의 처음 상태:
