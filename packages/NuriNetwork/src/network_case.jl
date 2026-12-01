@@ -107,6 +107,18 @@ const NETWORK_COMPONENT_TYPES = (
     loaded_contact_translational_friction=(LoadedContactTranslationalFriction, (
         mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
         mu_visc=:viscous_N_s_m, initial_state_locked=:initial_state)),
+    disc_friction_clutch=(DiscFrictionClutch, (
+        geometry_model=:geometry, r_eff=:effective_radius_m, d_o=:outer_diameter_m, d_i=:inner_diameter_m,
+        nS=:surface_count, piston_area=:piston_area_m2, d_f=:derating_factor, pressure_min=:threshold_pressure_Pa,
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, mu_visc=:viscous_N_m_s_rad,
+        unidirectional=:unidirectional, initial_state_locked=:initial_state)),
+    band_brake=(BandBrake, (
+        r_drum=:drum_radius_m, phi_wrap=:wrap_angle_rad, mu=:friction_coefficient, mu_visc=:viscous_N_m_s_rad,
+        w_thr=:threshold_velocity_rad_s)),
+    double_shoe_brake=(DoubleShoeBrake, (
+        r_drum=:drum_radius_m, r_act=:actuator_radius_m, r_pin=:pin_radius_m, theta_pin=:pin_angle_rad,
+        theta_0=:shoe_start_angle_rad, theta_shoe=:shoe_end_angle_rad, mu=:friction_coefficient,
+        mu_visc=:viscous_N_m_s_rad, w_thr=:threshold_velocity_rad_s)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
@@ -114,6 +126,9 @@ const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAnd
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
 
 const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
+
+# Simscape sdl.enum.directionality: 양방향이면 unidirectional = false, 한 방향이면 true.
+const CLUTCH_DIRECTIONALITIES = (bidirectional=false, unidirectional=true)
 
 const DIODE_MODELS = (
     piecewise_linear=(PiecewiseLinearDiode, (Vf=:forward_voltage_V, Ron=:on_resistance_Ohm, Goff=:off_conductance_S)),
@@ -166,6 +181,8 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
         elseif key === :transition_model
             push!(keywords, keyword => case_entry(CLUTCH_TRANSITION_MODELS, value, "transition model"))
+        elseif constructor === DiscFrictionClutch && keyword === :unidirectional
+            push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state)
             if !isa(value, String)

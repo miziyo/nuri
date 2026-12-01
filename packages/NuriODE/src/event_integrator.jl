@@ -84,7 +84,12 @@ function restart_event_solver!(integrator, stop_s)
     problem = ODEProblem(original.rhs!, integrator.state, (integrator.time_s, last(original.t_span));
         jacobian! = original.jacobian!, jacobian_pattern=original.jacobian_pattern)
     # 재설정 뒤의 우변과 기울기에서 시작 간격을 다시 구한다.
+    previous_peak = integrator.solver.state_peak
     integrator.solver = event_solver(problem, integrator.method, stop_s)
+    if integrator.method.auto_scale_absolute_tolerance
+        # "지금까지 본 최대"의 뜻이 사건 뒤에도 같도록 pᵢ = max(새 |xᵢ|, 옛 pᵢ)로 이어 간다.
+        integrator.solver.state_peak .= max.(integrator.solver.state_peak, previous_peak)
+    end
     integrator.first_step = true
     integrator.pending_restart = false
     return nothing

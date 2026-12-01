@@ -1,29 +1,37 @@
 # Dormand–Prince 5(4)의 단계, 오차 판정, 적분 상태를 관리한다.
 
 """
-    DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
+    DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf,
+                  auto_scale_absolute_tolerance=false)
 
 초기값 문제 y′ = f(y,t)를 DOPRI5의 명시적 5(4)차 공식으로 푸는 방법이다.
 상대 허용 오차는 무차원이고 절대 허용 오차는 상태의 SI 단위를 따른다.
 두 허용 오차는 유한한 양수 스칼라여야 한다.
 `maximum_step_s`는 걸음 간격의 상한 [s]이며 양수 또는 Inf다.
+`auto_scale_absolute_tolerance`가 참이면 성분 i의 절대 허용치를 걸음마다
+atolᵢ = max(atol, rtol pᵢ)로 바꾼다. pᵢ = max(|y₀ᵢ|, 지금까지 받아들인 걸음 끝의 |yᵢ|)이며
+Simulink의 AutoScaleAbsTol과 같은 뜻이다. 오차 척도는 scᵢ = atolᵢ + rtol max(|yᵢ|, |y₁ᵢ|)다.
+거짓(기본값)이면 atolᵢ = atol이다.
 """
 struct DormandPrince <: ODEMethod
     relative_tolerance::Float64
     absolute_tolerance::Float64
     maximum_step_s::Float64
+    auto_scale_absolute_tolerance::Bool
 
-    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
+    function DormandPrince(; relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf,
+            auto_scale_absolute_tolerance=false)
         rtol = bdf_tolerance(relative_tolerance, "relative_tolerance")
         atol = bdf_tolerance(absolute_tolerance, "absolute_tolerance")
-        return new(rtol, atol, checked_maximum_step(maximum_step_s))
+        return new(rtol, atol, checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
     end
 end
 
 function with_maximum_step(method::DormandPrince, maximum_step_s)
     limit_s = checked_maximum_step(maximum_step_s)
     return DormandPrince(; relative_tolerance=method.relative_tolerance,
-        absolute_tolerance=method.absolute_tolerance, maximum_step_s=min(method.maximum_step_s, limit_s))
+        absolute_tolerance=method.absolute_tolerance, maximum_step_s=min(method.maximum_step_s, limit_s),
+        auto_scale_absolute_tolerance=method.auto_scale_absolute_tolerance)
 end
 
 struct DormandPrinceDenseOutput
@@ -40,6 +48,8 @@ end
 y′ = f(y,t)의 현재 상태, 단계 기울기, 마지막 걸음의 보간 계수를 보관한다.
 시작 간격 h [s]는 첫 목표 시각까지의 거리와 방법의 걸음 상한을 넘지 않는다.
 `problem.jacobian!`과 `problem.jacobian_pattern`은 명시 방법에서 사용하지 않는다.
+`state_peak`는 pᵢ = max(|y₀ᵢ|, 받아들인 걸음 끝의 |yᵢ|)를 담으며
+`method.auto_scale_absolute_tolerance`가 참일 때만 갱신하고 읽는다.
 """
 mutable struct DormandPrinceIntegrator{Problem}
     problem::Problem
@@ -63,6 +73,7 @@ mutable struct DormandPrinceIntegrator{Problem}
     rejected::Bool
     steps::Int
     failed_steps::Int
+    state_peak::Vector{Float64}
 end
 
 function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, first_stop_s=last(problem.t_span))
@@ -89,7 +100,7 @@ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, fir
     end
     maximum_step_s = min(end_s - start_s, method.maximum_step_s)
     return DormandPrinceIntegrator(problem, method, state, stage_state, k1, k2, k3, k4, k5, k6, k7,
-        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0)
+        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0))
 end
 
 function dopri5_trial!(integrator, step_s, next_time_s)
@@ -154,11 +165,12 @@ function dopri5_trial!(integrator, step_s, next_time_s)
     # 5차 해와 4차 해의 차이를 성분별로 정규화하고 RMS 노름을 구한다.
     e1, _, e3, e4, e5, e6, e7 = DOPRI5_E
     rtol = integrator.method.relative_tolerance
-    atol = integrator.method.absolute_tolerance
     squared_error = 0.0
     for i in eachindex(y)
         difference = step_s * (e1 * k1[i] + e3 * k3[i] + e4 * k4[i] +
             e5 * k5[i] + e6 * k6[i] + e7 * k7[i])
+        # 성분 i의 절대 허용치 atolᵢ는 자동 크기 조절을 켜면 지금까지 본 최대 크기를 따른다.
+        atol = component_absolute_tolerance(integrator.method, integrator.state_peak, i)
         scale = atol + rtol * max(abs(y[i]), abs(stage_state[i]))
         squared_error += (difference / scale)^2
     end
@@ -232,6 +244,9 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
         set_dopri5_dense!(integrator.dense, integrator.state, integrator.stage_state, step_s,
             integrator.k1, integrator.k3, integrator.k4, integrator.k5, integrator.k6, integrator.k7)
         copyto!(integrator.state, integrator.stage_state)
+        if integrator.method.auto_scale_absolute_tolerance
+            update_state_peak!(integrator.state_peak, integrator.state)
+        end
         copyto!(integrator.k1, integrator.k7)
         integrator.previous_time_s = t
         integrator.time_s = next_time_s
@@ -286,7 +301,8 @@ end
 y′ = f(y,t)를 간격 h [s]로 적분한다. kᵢ = f(y + h Σⱼ aᵢⱼ kⱼ, t + cᵢ h)이며
 5차 해 y₁ = y + h Σᵢ bᵢ kᵢ로 전진한다.
 오차 벡터 δ = h Σᵢ eᵢ kᵢ는 5차 해와 4차 해의 차이이고,
-err = √(Σᵢ (δᵢ/(atol + rtol max(|yᵢ|, |y₁ᵢ|)))²/N)로 걸음을 검사한다.
+err = √(Σᵢ (δᵢ/(atolᵢ + rtol max(|yᵢ|, |y₁ᵢ|)))²/N)로 걸음을 검사한다.
+atolᵢ는 보통 atol이고, `auto_scale_absolute_tolerance`가 참이면 max(atol, rtol pᵢ)다.
 PI 조절의 다음 간격은 h / clamp(err^0.17/(0.9 facold^0.04), 0.1, 5)이다.
 밀집 출력은 θ = (t_query − t)/h에서
 r₁ + θ(r₂ + (1 − θ)(r₃ + θ(r₄ + (1 − θ)r₅)))로 계산한다.

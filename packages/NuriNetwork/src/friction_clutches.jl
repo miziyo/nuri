@@ -1,5 +1,5 @@
-# Simscape Driveline 마찰 클러치 다섯 블록 (Fundamental Friction Clutch와 네 감싸개)의 공유 모드,
-# 감시 함수, 되맞춤 규칙을 정의한다. 다섯 블록은 모두 회전 또는 직선 포트 두 개 사이에서
+# Simscape Driveline 마찰 클러치 여섯 블록 (Fundamental Friction Clutch와 다섯 감싸개)의 공유 모드,
+# 감시 함수, 되맞춤 규칙을 정의한다. 여섯 블록은 모두 회전 또는 직선 포트 두 개 사이에서
 # 전달 토크·힘 τ [N·m 또는 N] (기준 포트 B에 주는 값, 반대쪽 F에는 −τ)를 내부 미지수로 가지고,
 # 감싸개마다 다른 운동 마찰 한계 tK (쿨롱), 정지 위 한계 tP, 정지 아래 한계 tM [N·m 또는 N]만
 # 계산한다 (`torque_limits`). 포트 번호는 보통 (1, 2) = (B, F)이지만 UnidirectionalClutch의
@@ -14,7 +14,7 @@ const CLUTCH_PROBE_MODE = 3
 """
     FrictionClutch
 
-Simscape Driveline 마찰 클러치 다섯 블록의 공통 상위 타입이다. 기준 포트 B와 반대쪽 포트 F
+Simscape Driveline 마찰 클러치 여섯 블록의 공통 상위 타입이다. 기준 포트 B와 반대쪽 포트 F
 사이의 미끄럼은 S = e_F − e_B, 전달 토크·힘은 τ [N·m 또는 N] (B에 작용, F에는 −τ)다.
 B → F 흐름은 q = −τ + b (e_B − e_F)이며 점성 계수 b는 Loaded-Contact Friction만 0이 아니다.
 모드 1 (정방향 미끄럼)은 τ = tK, 모드 −1 (역방향)은 τ = −tK, 모드 0 (잠김)은 e_B = e_F를
@@ -406,6 +406,31 @@ end
 torque_limits(::UnidirectionalClutch, point, view) = (0.0, 0.0, 0.0)
 
 """
+    clutch_effective_radius(geometry, effective_radius_m, outer_diameter_m, inner_diameter_m)
+
+접촉면의 유효 반지름 r [m]을 반환한다. `geometry = :radius`면 주어진 유효 반지름이고,
+`:annular`면 바깥·안 지름 d_o > d_i > 0에서 r = (d_o³ − d_i³) / (3 (d_o² − d_i²))이다.
+"""
+function clutch_effective_radius(geometry, effective_radius_m, outer_diameter_m, inner_diameter_m)
+    if geometry == :radius
+        radius = finite_clutch_parameter(effective_radius_m, :effective_radius_m)
+        if radius <= 0
+            throw(ArgumentError("effective_radius_m must be positive"))
+        end
+        return radius
+    end
+    outer = finite_clutch_parameter(outer_diameter_m, :outer_diameter_m)
+    inner = finite_clutch_parameter(inner_diameter_m, :inner_diameter_m)
+    if inner <= 0
+        throw(ArgumentError("inner_diameter_m must be positive"))
+    end
+    if outer <= inner
+        throw(ArgumentError("outer_diameter_m must exceed inner_diameter_m"))
+    end
+    return (outer^3 - inner^3) / (3 * (outer^2 - inner^2))
+end
+
+"""
     LoadedContactRotationalFriction(; geometry=:radius, effective_radius_m=0.13,
                                     outer_diameter_m=0.15, inner_diameter_m=0.1,
                                     static_coefficient=0.35, kinetic_coefficient=0.3,
@@ -447,22 +472,7 @@ struct LoadedContactRotationalFriction <: FrictionClutch
         if viscous < 0
             throw(ArgumentError("viscous_N_m_s_rad must be nonnegative"))
         end
-        if geometry == :radius
-            radius = finite_clutch_parameter(effective_radius_m, :effective_radius_m)
-            if radius <= 0
-                throw(ArgumentError("effective_radius_m must be positive"))
-            end
-        else
-            outer = finite_clutch_parameter(outer_diameter_m, :outer_diameter_m)
-            inner = finite_clutch_parameter(inner_diameter_m, :inner_diameter_m)
-            if inner <= 0
-                throw(ArgumentError("inner_diameter_m must be positive"))
-            end
-            if outer <= inner
-                throw(ArgumentError("outer_diameter_m must exceed inner_diameter_m"))
-            end
-            radius = (outer^3 - inner^3) / (3 * (outer^2 - inner^2))
-        end
+        radius = clutch_effective_radius(geometry, effective_radius_m, outer_diameter_m, inner_diameter_m)
         validate_clutch_initial_state(initial_state)
         return new(radius, static_mu, kinetic_mu, threshold, viscous, initial_state == :locked)
     end
@@ -533,6 +543,93 @@ function torque_limits(component::LoadedContactTranslationalFriction, point, vie
     normal_force = input(point, view, 1)
     if normal_force >= component.threshold_force_N
         scale = normal_force - component.threshold_force_N
+    else
+        scale = 0.0
+    end
+    kinetic = component.kinetic_coefficient * scale
+    static_limit = component.static_coefficient * scale
+    return kinetic, static_limit, -static_limit
+end
+
+"""
+    DiscFrictionClutch(; geometry=:radius, effective_radius_m=0.13, outer_diameter_m=0.15,
+                       inner_diameter_m=0.1, surface_count=4, piston_area_m2=0.001, derating_factor=1,
+                       threshold_pressure_Pa=100, static_coefficient=0.35, kinetic_coefficient=0.3,
+                       viscous_N_m_s_rad=0, unidirectional=false, initial_state=:unlocked)
+
+회전 포트 (B, F). 입력은 작동 압력 P [Pa]다. s = (P − p_min) r nS A d_f [N·m] (P ≥ p_min, 0 그 밖)이고
+r [m]은 `geometry = :radius`면 주어진 유효 반지름, `:annular`면 (d_o³ − d_i³) / (3 (d_o² − d_i²))이다.
+nS는 마찰면 수, A [m²]는 피스톤 면적, d_f는 감쇠 계수 (derating factor), p_min [Pa]는 문턱 압력이다.
+한계는 tK = μ_k s, tP = μ_s s, tM = −μ_s s [N·m]이며 `LoadedContactRotationalFriction`과 같은 검사
+(기하, μ_k > 0, μ_s > μ_k, b ≥ 0)에 nS ≥ 1, A > 0, 0 < d_f ≤ 1, p_min ≥ 0을 더한다.
+`unidirectional`이 true면 S ≥ 0만 허용하고 역방향 모드와 아래 한계를 쓰지 않는다.
+"""
+struct DiscFrictionClutch <: FrictionClutch
+    effective_radius_m::Float64
+    surface_count::Float64
+    piston_area_m2::Float64
+    derating_factor::Float64
+    threshold_pressure_Pa::Float64
+    static_coefficient::Float64
+    kinetic_coefficient::Float64
+    viscous_N_m_s_rad::Float64
+    unidirectional::Bool
+    initial_locked::Bool
+
+    function DiscFrictionClutch(; geometry=:radius, effective_radius_m=0.13, outer_diameter_m=0.15,
+            inner_diameter_m=0.1, surface_count=4, piston_area_m2=0.001, derating_factor=1,
+            threshold_pressure_Pa=100, static_coefficient=0.35, kinetic_coefficient=0.3,
+            viscous_N_m_s_rad=0, unidirectional=false, initial_state=:unlocked)
+        if geometry !== :radius && geometry !== :annular
+            throw(ArgumentError("geometry must be :radius or :annular"))
+        end
+        static_mu = finite_clutch_parameter(static_coefficient, :static_coefficient)
+        kinetic_mu = finite_clutch_parameter(kinetic_coefficient, :kinetic_coefficient)
+        threshold = finite_clutch_parameter(threshold_pressure_Pa, :threshold_pressure_Pa)
+        viscous = finite_clutch_parameter(viscous_N_m_s_rad, :viscous_N_m_s_rad)
+        surfaces = finite_clutch_parameter(surface_count, :surface_count)
+        piston_area = finite_clutch_parameter(piston_area_m2, :piston_area_m2)
+        derating = finite_clutch_parameter(derating_factor, :derating_factor)
+        if kinetic_mu <= 0
+            throw(ArgumentError("kinetic_coefficient must be positive"))
+        end
+        if static_mu <= kinetic_mu
+            throw(ArgumentError("static_coefficient must exceed kinetic_coefficient"))
+        end
+        if threshold < 0
+            throw(ArgumentError("threshold_pressure_Pa must be nonnegative"))
+        end
+        if viscous < 0
+            throw(ArgumentError("viscous_N_m_s_rad must be nonnegative"))
+        end
+        if surfaces < 1
+            throw(ArgumentError("surface_count must be at least 1"))
+        end
+        if piston_area <= 0
+            throw(ArgumentError("piston_area_m2 must be positive"))
+        end
+        if derating <= 0 || derating > 1
+            throw(ArgumentError("derating_factor must be in (0, 1]"))
+        end
+        radius = clutch_effective_radius(geometry, effective_radius_m, outer_diameter_m, inner_diameter_m)
+        validate_clutch_initial_state(initial_state)
+        return new(radius, surfaces, piston_area, derating, threshold, static_mu, kinetic_mu, viscous,
+            unidirectional, initial_state == :locked)
+    end
+end
+
+port_domains(::DiscFrictionClutch) = (MechanicalRotational, MechanicalRotational)
+component_inputs(::DiscFrictionClutch) = 1
+clutch_viscous_coefficient(component::DiscFrictionClutch) = component.viscous_N_m_s_rad
+clutch_unidirectional(component::DiscFrictionClutch) = component.unidirectional
+clutch_initial_locked(component::DiscFrictionClutch) = component.initial_locked
+
+function torque_limits(component::DiscFrictionClutch, point, view)
+    pressure_Pa = input(point, view, 1)
+    # s = (P − p_min) r nS A d_f [N·m]: 압력 초과분 × 피스톤 힘 계수 × 유효 반지름.
+    if pressure_Pa >= component.threshold_pressure_Pa
+        scale = (pressure_Pa - component.threshold_pressure_Pa) * component.effective_radius_m *
+            component.surface_count * component.piston_area_m2 * component.derating_factor
     else
         scale = 0.0
     end

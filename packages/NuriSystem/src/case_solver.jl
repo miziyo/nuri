@@ -71,7 +71,8 @@ function simulation_method(simulation)
             variable_order=get(simulation, "variable_order", true),
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
             absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9),
-            maximum_step_s=get(simulation, "maximum_step", Inf))
+            maximum_step_s=get(simulation, "maximum_step", Inf),
+            auto_scale_absolute_tolerance=auto_scale_option(simulation))
     end
     key = Symbol(name)
     methods = (euler=Euler(), heun=Heun(), rk4=RK4())
@@ -87,14 +88,24 @@ function simulation_method(simulation)
         return DormandPrince(;
             relative_tolerance=get(simulation, "relative_tolerance", 1e-6),
             absolute_tolerance=get(simulation, "absolute_tolerance", 1e-9),
-            maximum_step_s=get(simulation, "maximum_step", Inf))
+            maximum_step_s=get(simulation, "maximum_step", Inf),
+            auto_scale_absolute_tolerance=auto_scale_option(simulation))
     end
-    for option in ("relative_tolerance", "absolute_tolerance", "maximum_step")
+    for option in ("relative_tolerance", "absolute_tolerance", "maximum_step", "auto_scale_absolute_tolerance")
         if haskey(simulation, option)
             throw(ArgumentError("simulation key $option is only for methods bdf, ndf and dopri5"))
         end
     end
     return methods[key]
+end
+
+# [simulation]의 auto_scale_absolute_tolerance (TOML 논리값, 기본 false)를 읽는다.
+function auto_scale_option(simulation)
+    value = get(simulation, "auto_scale_absolute_tolerance", false)
+    if !isa(value, Bool)
+        throw(ArgumentError("simulation key auto_scale_absolute_tolerance must be true or false"))
+    end
+    return value
 end
 
 function system_summary(result)

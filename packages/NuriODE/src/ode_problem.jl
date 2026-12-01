@@ -49,7 +49,8 @@ struct ODEProblem{RHS, Jacobian, Pattern}
 end
 
 """
-    BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
+    BDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9,
+        maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
 
 가변 간격으로 a₀ x_next + Σ aⱼ x_history[j] = h f(x_next,t+h)를 푼다.
 `order`는 최고 차수이며 1~5의 정수다. 허용 오차는 유한한 양수 스칼라다.
@@ -57,6 +58,10 @@ end
 `variable_order`가 참이면 q−1, q, q+1의 후진 차분 오차 추정으로 차수를 고른다.
 거짓이면 시작 이력이 충분해지는 대로 `order`까지 올라가 그 차수를 유지한다.
 `maximum_step_s`는 걸음 간격 h의 상한 [s]이며 양수 또는 Inf다.
+`auto_scale_absolute_tolerance`가 참이면 성분 i의 절대 허용치를 걸음마다
+atolᵢ = max(atol, rtol pᵢ)로 바꾼다. pᵢ = max(|x₀ᵢ|, 지금까지 받아들인 걸음 끝의 |xᵢ|)이며
+Simulink의 AutoScaleAbsTol과 같은 뜻이다. 오차 가중치는 wᵢ = max(atolᵢ, rtol max(|x_histᵢ|, |estimateᵢ|))다.
+거짓(기본값)이면 atolᵢ = atol이다.
 """
 struct BDF <: ODEMethod
     order::Int
@@ -64,16 +69,18 @@ struct BDF <: ODEMethod
     relative_tolerance::Float64
     absolute_tolerance::Float64
     maximum_step_s::Float64
+    auto_scale_absolute_tolerance::Bool
 
     function BDF(; order=5, variable_order=true, relative_tolerance=1e-6,
-            absolute_tolerance=1e-9, maximum_step_s=Inf)
+            absolute_tolerance=1e-9, maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
-        return new(settings..., checked_maximum_step(maximum_step_s))
+        return new(settings..., checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
     end
 end
 
 """
-    NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9, maximum_step_s=Inf)
+    NDF(; order=5, variable_order=true, relative_tolerance=1e-6, absolute_tolerance=1e-9,
+        maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
 
 수치 미분 공식 Σₘ₌₁^q ∇ᵐ x_next/m − κ_q γ_q (x_next − x_pred) = h f(x_next,t+h)를 푼다.
 γ_q = Σⱼ₌₁^q 1/j이며, 1~5차의 κ_q는 차례로 −0.1850, −1/9, −0.0823, −0.0415, 0이다.
@@ -81,6 +88,8 @@ end
 BDF보다 오차 상수가 작아지지만 3·4차의 안정 각도는 86°·73°에서 80°·66°로 줄어든다.
 차수와 허용 오차의 설정은 BDF와 같다. 간격 h는 [s]다.
 `maximum_step_s`는 걸음 간격 h의 상한 [s]이며 양수 또는 Inf다.
+`auto_scale_absolute_tolerance`가 참이면 BDF와 같이 atolᵢ = max(atol, rtol pᵢ),
+pᵢ = max(|x₀ᵢ|, 지금까지 받아들인 걸음 끝의 |xᵢ|)를 쓴다 (기본값 거짓이면 atolᵢ = atol).
 """
 struct NDF <: ODEMethod
     order::Int
@@ -88,11 +97,12 @@ struct NDF <: ODEMethod
     relative_tolerance::Float64
     absolute_tolerance::Float64
     maximum_step_s::Float64
+    auto_scale_absolute_tolerance::Bool
 
     function NDF(; order=5, variable_order=true, relative_tolerance=1e-6,
-            absolute_tolerance=1e-9, maximum_step_s=Inf)
+            absolute_tolerance=1e-9, maximum_step_s=Inf, auto_scale_absolute_tolerance=false)
         settings = bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)
-        return new(settings..., checked_maximum_step(maximum_step_s))
+        return new(settings..., checked_maximum_step(maximum_step_s), auto_scale_absolute_tolerance)
     end
 end
 
@@ -108,6 +118,36 @@ function checked_maximum_step(value)
 end
 
 """
+    component_absolute_tolerance(method, state_peak, i)
+
+성분 i의 절대 허용치 atolᵢ를 반환한다. `method.auto_scale_absolute_tolerance`가 참이면
+
+    atolᵢ = max(atol, rtol pᵢ)
+
+이고 pᵢ = `state_peak[i]`는 지금까지 본 |xᵢ|의 최댓값이다 (단위는 상태 xᵢ와 같다).
+거짓이면 `state_peak`를 읽지 않고 atolᵢ = atol이다.
+"""
+@inline function component_absolute_tolerance(method, state_peak, i)
+    atol = method.absolute_tolerance
+    if method.auto_scale_absolute_tolerance
+        return max(atol, method.relative_tolerance * state_peak[i])
+    end
+    return atol
+end
+
+"""
+    update_state_peak!(state_peak, state)
+
+받아들인 걸음 끝의 상태 x로 pᵢ ← max(pᵢ, |xᵢ|)를 갱신한다.
+"""
+function update_state_peak!(state_peak, state)
+    for i in eachindex(state_peak)
+        state_peak[i] = max(state_peak[i], abs(state[i]))
+    end
+    return nothing
+end
+
+"""
     with_maximum_step(method, maximum_step_s)
 
 DormandPrince, BDF, NDF의 다른 설정을 유지하고 걸음 상한 [s]을
@@ -117,7 +157,8 @@ function with_maximum_step(method::Union{BDF, NDF}, maximum_step_s)
     limit_s = checked_maximum_step(maximum_step_s)
     return typeof(method)(; order=method.order, variable_order=method.variable_order,
         relative_tolerance=method.relative_tolerance, absolute_tolerance=method.absolute_tolerance,
-        maximum_step_s=min(method.maximum_step_s, limit_s))
+        maximum_step_s=min(method.maximum_step_s, limit_s),
+        auto_scale_absolute_tolerance=method.auto_scale_absolute_tolerance)
 end
 
 function bdf_settings(order, variable_order, relative_tolerance, absolute_tolerance)

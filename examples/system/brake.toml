@@ -1,0 +1,75 @@
+[case]
+name = "brake"
+solver = "system"
+
+[simulation]
+t_end = 6.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensA"
+type = "rotational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "sensB"
+type = "rotational_motion_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "JA"
+type = "inertia"
+nodes = ["a"]
+inertia = 0.5
+w = 6.0
+
+[[block.component]]
+name = "JB"
+type = "inertia"
+nodes = ["b"]
+inertia = 0.3
+w = 6.0
+
+[[block.component]]
+name = "k"
+type = "rotational_spring"
+nodes = ["a", "b"]
+spr_rate = 3.0
+
+[[block.component]]
+name = "brake"
+type = "double_shoe_brake"
+nodes = ["b"]
+
+[[block.component]]
+name = "src"
+type = "controlled_torque_source"
+nodes = ["a", "ground"]
+
+[[block]]
+name = "F"
+type = "sine_wave"
+amplitude = 15.0
+bias = 20.0
+frequency_angular = 0.8
+
+[[block]]
+name = "tau"
+type = "sine_wave"
+amplitude = 0.5
+frequency_angular = 3.0
+
+[[connection]]
+from = "F:1"
+to = "net:1"
+
+[[connection]]
+from = "tau:1"
+to = "net:2"
