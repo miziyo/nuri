@@ -1,0 +1,86 @@
+diff --git a/packages/NuriNetwork/src/friction_clutches.jl b/packages/NuriNetwork/src/friction_clutches.jl
+index 432706d..965f49b 100644
+--- a/packages/NuriNetwork/src/friction_clutches.jl
++++ b/packages/NuriNetwork/src/friction_clutches.jl
+@@ -69,8 +69,21 @@ clutch_base_port(::FrictionClutch) = 1
+ clutch_follower_port(::FrictionClutch) = 2
+ 
+ component_internals(::FrictionClutch) = 1
+-component_guards(::FrictionClutch) = 3
+-guard_directions(::FrictionClutch) = (1, 1, 0)
++# 실험 (035): 문턱 입력이 있는 클러치는 미끄럼 모드에서 문턱 여유가 0을 올라 지나는 감시 함수 4를 가진다.
++clutch_threshold_margin(::FrictionClutch, point, view) = nothing
++has_clutch_threshold(::FrictionClutch) = false
++function component_guards(component::FrictionClutch)
++    if has_clutch_threshold(component)
++        return 4
++    end
++    return 3
++end
++function guard_directions(component::FrictionClutch)
++    if has_clutch_threshold(component)
++        return (1, 1, 0, 1)
++    end
++    return (1, 1, 0)
++end
+ is_linear(::FrictionClutch) = true
+ reset_free_mode(::FrictionClutch) = CLUTCH_FREE_MODE
+ reset_probe_mode(::FrictionClutch) = CLUTCH_PROBE_MODE
+@@ -146,9 +159,30 @@ end
+     for k in 1:3
+         guard_values[view.guards[k]] = values[k]
+     end
++    if has_clutch_threshold(component)
++        if abs(mode) == 1
++            guard_values[view.guards[4]] = clutch_threshold_margin(component, point, view)
++        else
++            guard_values[view.guards[4]] = -1.0
++        end
++    end
+     return nothing
+ end
+ 
++function next_mode(component::FrictionClutch, mode, guard, view, point)
++    if guard == 4
++        if abs(mode) == 1
++            slip = clutch_slip(component, point, view)
++            scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
++            if abs(slip) <= 1e-12 * scale
++                return 0
++            end
++        end
++        return mode
++    end
++    return next_mode(component, mode, guard)
++end
++
+ """
+     clutch_direction_guard(component::FrictionClutch, point, view, mode, values)
+ 
+@@ -482,6 +516,8 @@ port_domains(::LoadedContactRotationalFriction) = (MechanicalRotational, Mechani
+ component_inputs(::LoadedContactRotationalFriction) = 1
+ clutch_viscous_coefficient(component::LoadedContactRotationalFriction) = component.viscous_N_m_s_rad
+ clutch_initial_locked(component::LoadedContactRotationalFriction) = component.initial_locked
++has_clutch_threshold(::LoadedContactRotationalFriction) = true
++clutch_threshold_margin(component::LoadedContactRotationalFriction, point, view) = input(point, view, 1) - component.threshold_force_N
+ 
+ function torque_limits(component::LoadedContactRotationalFriction, point, view)
+     normal_force = input(point, view, 1)
+@@ -538,6 +574,8 @@ port_domains(::LoadedContactTranslationalFriction) = (MechanicalTranslational, M
+ component_inputs(::LoadedContactTranslationalFriction) = 1
+ clutch_viscous_coefficient(component::LoadedContactTranslationalFriction) = component.viscous_N_s_m
+ clutch_initial_locked(component::LoadedContactTranslationalFriction) = component.initial_locked
++has_clutch_threshold(::LoadedContactTranslationalFriction) = true
++clutch_threshold_margin(component::LoadedContactTranslationalFriction, point, view) = input(point, view, 1) - component.threshold_force_N
+ 
+ function torque_limits(component::LoadedContactTranslationalFriction, point, view)
+     normal_force = input(point, view, 1)
+@@ -623,6 +661,8 @@ component_inputs(::DiscFrictionClutch) = 1
+ clutch_viscous_coefficient(component::DiscFrictionClutch) = component.viscous_N_m_s_rad
+ clutch_unidirectional(component::DiscFrictionClutch) = component.unidirectional
+ clutch_initial_locked(component::DiscFrictionClutch) = component.initial_locked
++has_clutch_threshold(::DiscFrictionClutch) = true
++clutch_threshold_margin(component::DiscFrictionClutch, point, view) = input(point, view, 1) - component.threshold_pressure_Pa
+ 
+ function torque_limits(component::DiscFrictionClutch, point, view)
+     pressure_Pa = input(point, view, 1)
