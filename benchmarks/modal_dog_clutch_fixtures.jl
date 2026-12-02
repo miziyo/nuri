@@ -46,8 +46,8 @@ modal_probe_end_s(name) = getproperty(MODAL_PROBE_END_S, Symbol(name))
 MD3은 링이 앞 멈춤에 붙은 동안 상태가 거의 변하지 않아 DOPRI5 걸음이 커진다. 떠남 감시 함수 (g3)는 사인 힘
 (입력)에만 기대므로 한 걸음 (0.65 → 약 1.0 s)이 교차 두 번을 건너뛰어 걸음 양 끝이 모두 음수가 되고,
 rtol 1e-7~1e-9에서 0.75 s의 떠남을 놓친다. 그래서 MD3에만 `maximum_step_s` = t_end / 50 s를 준다
-(Simulink 기본 최대 걸음과 같고 032의 C6과 같다). 입력에만 기대는 감시 함수를 큰 걸음이 건너뛰는 일반 결함의
-고침은 다른 작업이다. MD1과 MD2는 풀이법을 그대로 돌려준다.
+(Simulink 기본 최대 걸음과 같고 032의 C6과 같다). 입력에만 기대는 감시 함수를 큰 걸음이 건너뛰는 일반 결함은
+작업 043이 고쳤다. 043 뒤에는 이 값이 사건이 있는 시스템의 기본값과 같다. MD1과 MD2는 풀이법을 그대로 돌려준다.
 """
 function modal_dog_clutch_method(name, method)
     if name == "MD3"

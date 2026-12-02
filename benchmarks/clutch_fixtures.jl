@@ -28,7 +28,8 @@ clutch_end_s(name) = getproperty(CLUTCH_END_S, Symbol(name))
     clutch_method(name, method)
 
 C6은 잠긴 동안 상태가 변하지 않아 입력에만 의존하는 풀림 감시 함수를 건너뛸 수 있으므로
-`maximum_step_s` = t_end / 50 s를 준다 (Simulink 기본 최대 걸음과 같다). 다른 모델은 그대로 돌려준다.
+`maximum_step_s` = t_end / 50 s를 준다 (Simulink 기본 최대 걸음과 같다). 043 뒤에는 사건이 있는 시스템의 기본값과 같다.
+다른 모델은 그대로 돌려준다.
 """
 function clutch_method(name, method)
     if name == "C6"
