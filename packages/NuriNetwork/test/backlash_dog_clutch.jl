@@ -361,8 +361,8 @@ end
         @test run_case(load_case(example_path)) == api_result
 
         # 알 수 없는 model은 오류이고, model이 없거나 twomode이면 Two-mode DogClutch다.
-        @test_throws ArgumentError("unknown Dog Clutch model dynamicmodal; available: twomode, backlash") NuriNetwork.network_component_from_params(
-            Dict("type" => "dog_clutch", "model" => "dynamicmodal"))
+        @test_throws ArgumentError("unknown Dog Clutch model clutch; available: twomode, backlash, dynamicmodal") NuriNetwork.network_component_from_params(
+            Dict("type" => "dog_clutch", "model" => "clutch"))
         @test NuriNetwork.network_component_from_params(Dict("type" => "dog_clutch")) == DogClutch()
         @test NuriNetwork.network_component_from_params(Dict("type" => "dog_clutch", "model" => "twomode")) ==
             DogClutch()

@@ -33,5 +33,6 @@ include("cone_clutch.jl")
 include("clutch_threshold_guard.jl")
 include("dog_clutch.jl")
 include("backlash_dog_clutch.jl")
+include("modal_dog_clutch.jl")
 
 end

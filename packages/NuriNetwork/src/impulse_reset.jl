@@ -14,13 +14,20 @@ function check_impulse_response(block, response)
 end
 
 function impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
-    new_mode, target_velocity, snapped_position = request
+    new_mode = request[1]
+    target_velocity = request[2]
+    snapped_position = request[3]
+    # 요청의 넷째 값이 되맞춤 경로다. 세 값이면 경로 1이다.
+    channel = 1
+    if length(request) >= 4
+        channel = request[4]
+    end
     old_mode = work.modes[owner]
-    free_mode = reset_free_mode(component, old_mode)
+    free_mode = reset_free_mode(component, old_mode, channel)
     reset_state = copy(x)
     if snapped_position !== nothing
         # 모서리를 조금 넘긴 사건 위치를 경계에 맞춘다.
-        reset_state[local_view.states[1]] = snapped_position
+        reset_state[local_view.states[reset_channel_state(component, channel)]] = snapped_position
     end
 
     final_mode = new_mode
@@ -28,10 +35,11 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
         work.modes[owner] = free_mode
         free_rates = zeros(length(reset_state))
         NuriSystem.simulation_derivatives!(free_rates, block, reset_state, u, t, work, nothing)
-        velocity_before = across_difference(NetworkPoint(work.z, reset_state, u, t), local_view)
+        velocity_before = reset_channel_velocity(component, channel, local_view,
+            NetworkPoint(work.z, reset_state, u, t))
 
         # 포트에 단위 흐름을 주었을 때의 변화 S = ẋ_probe − ẋ_free를 구한다.
-        work.modes[owner] = reset_probe_mode(component, old_mode)
+        work.modes[owner] = reset_probe_mode(component, old_mode, channel)
         probe_rates = zeros(length(reset_state))
         NuriSystem.simulation_derivatives!(probe_rates, block, reset_state, u, t, work, nothing)
         response = probe_rates .- free_rates
@@ -41,7 +49,8 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
         work.modes[owner] = free_mode
         shifted_state = reset_state .+ response
         solve_network!(work, block, shifted_state, u, t)
-        velocity_at_unit_impulse = across_difference(NetworkPoint(work.z, shifted_state, u, t), local_view)
+        velocity_at_unit_impulse = reset_channel_velocity(component, channel, local_view,
+            NetworkPoint(work.z, shifted_state, u, t))
         velocity_slope = velocity_at_unit_impulse - velocity_before
         if velocity_slope == 0
             throw(ArgumentError("impulse reset needs inertia at the component ports"))
