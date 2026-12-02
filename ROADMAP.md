@@ -28,7 +28,7 @@
 |---|---|---|---|
 | 0 | 저장소 뼈대, 테스트·벤치마크 틀, 케이스 파일, CLI 뼈대 | 테스트 통과, CLI 실행 | 명세 001 |
 | 1 | FVM 기반: 막대 열전도 (정상 → 비정상) | 해석해·MMS 2차 수렴 | 명세 002 (정상) |
-| 2 | 0D·1D 시스템 해석: 블록 시스템 (아래 "시스템 구조"). 첫 물리 분야는 열회로망 | 아래 2단계 작업 표 | 004~033 완료, 다음은 묶음 3의 Driveline 클러치·브레이크 나머지 (Cone Clutch 등) (기계 직선·회전, 자기, 열, 신호, 기어) (014~018: 2026-11-25 사용자 결정, 016 블록 계산 속도는 015에서 나눔). 2026-11-26 사용자 결정: Simscape 1D 블록 전체가 목표 (`docs/simscape-coverage.md`) |
+| 2 | 0D·1D 시스템 해석: 블록 시스템 (아래 "시스템 구조"). 첫 물리 분야는 열회로망 | 아래 2단계 작업 표 | 004~033, 035 완료, 034 Cone Clutch 검수 중 (035 위에 맞춤) (기계 직선·회전, 자기, 열, 신호, 기어) (014~018: 2026-11-25 사용자 결정, 016 블록 계산 속도는 015에서 나눔). 2026-11-26 사용자 결정: Simscape 1D 블록 전체가 목표 (`docs/simscape-coverage.md`) |
 | 3 | 1D 배관 유동: 배관·펌프·밸브·탱크, 정상 네트워크 → 과도(수격) | EPANET Net1~3, Joukowsky 수격 | 2단계 Simscape 묶음 7(액체 유압)에 합침 (2026-11-26) |
 | 4 | 2D 격자, 2D 열전도, 2D 선형 탄성 FEM | MMS, 패치 테스트, NAFEMS LE1 | 예정 |
 | 5 | 2D 비압축성 유동 | Ghia 공동 유동, DFG 원통 2D-1~3 | 예정 |
@@ -93,6 +93,7 @@ Simulink + Simscape 방식이다. 최상위 개념은 **블록**이다. 블록�
 | 031 | Simscape Foundation Hard Stop의 instantaneous impact (mode chart) 모델. 회로망의 충격량 상태 되맞춤: 부품이 사건 순간의 상대 속도를 요청하면 단위 충격량 시험 (S)으로 관성들에 나눈다 (기어, 두 질량, 접촉 모드의 종속 상태 포함) | BigFloat 기준해 (사건 이분법과 충격량 되맞춤)와 같은 블록·같은 매개변수의 Simscape 모델 I1~I4. 같은 정확도에서 Simscape보다 빠름. **완료** (2026-11-30 병합, 문제 기록 031 1.1~1.9) |
 | 032 | Simscape Driveline 마찰 클러치 다섯 블록 (Fundamental Friction Clutch, Logic-Controlled, Unidirectional, Loaded-Contact Rotational·Translational Friction). 암호화된 핵심의 동작을 검은 상자 시험 P1~P14로 정함. 잠김 진입은 031 되맞춤 (목표 0)과 되맞춤 뒤 모드 확정 | BigFloat 기준해 C1~C6와 같은 블록·같은 매개변수의 Simscape 모델 C1~C5 (C4는 회전 쌍둥이). 같은 정확도에서 Simscape보다 빠름. **완료** (2026-12-01 병합, 문제 기록 032 1.1~1.13) |
 | 033 | Simscape Driveline Band Brake, Double-Shoe Brake (매끄러운 tanh 마찰, 한 포트), Disc Friction Clutch (032 마찰 클러치 핵심에 압력 입력). NuriODE DOPRI5·BDF·NDF의 자동 절대 허용치 선택 (Simulink AutoScaleAbsTol과 같은 뜻, 기본값 꺼짐, 속도 측정에서 켬) | BigFloat 기준해 D1~D4와 같은 블록·같은 매개변수의 Simscape 모델 D1~D4. 같은 정확도에서 Simscape보다 빠름 (10회차 최대 0.39). **완료** (2026-12-01 병합, 문제 기록 033 1.1~1.10) |
+| 035 | 마찰 클러치 문턱 감시 함수: 문턱 입력이 있는 세 블록 (Loaded-Contact 둘, Disc)에서 마찰이 생기는 순간 (입력이 문턱을 올라 지남) 미끄럼이 반올림 수준이면 잠근다. 032·033에서 마찰이 에너지를 만들던 결함 (034 준비에서 발견, 미끄럼 최대 60 m/s)을 고침. 회로망 인터페이스 (점을 보는 `next_mode`, 모드를 받는 되맞춤 모드) | 재현 모델 세 개 (Simscape와 같이 두 축이 같이 돔, 최대 미끄럼 1.9e-10). 사건 수 C5 7, C6 6, D3 5 (사용자 승인). clutch·brake 10회차 속도 합격 (최대 0.39). **완료** (2026-12-02 병합, 문제 기록 035 1.1~1.4) |
 | 027~ | 물리 신호의 나머지 (027: 지연·주기·이산·난수·Repeating Sequence 11개, 028: 벡터 신호 6개, Lookup Table 6개는 묶음 4. 문제 기록 026 1.1), 묶음 3~8 (`docs/simscape-coverage.md`). 묶음이 크면 작업 여러 개로 나눈다 | 묶음마다 자체 기준해와 같은 블록·같은 매개변수의 Simscape 모델 |
 | 이후 | OpenModelica (DASSL) 비교 | Modelica 표준 라이브러리 Thermal 예제 |
 

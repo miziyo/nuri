@@ -36,10 +36,18 @@ end
             FundamentalFrictionClutch(), LogicControlledClutch(), UnidirectionalClutch(),
             LoadedContactRotationalFriction(), LoadedContactTranslationalFriction(),
         )
+        # 문턱 입력이 있는 두 하중 접촉 클러치는 문턱 감시 함수 4를 더 가진다 (작업 035).
+        for clutch in clutches
+            if clutch isa LoadedContactRotationalFriction || clutch isa LoadedContactTranslationalFriction
+                @test component_guards(clutch) == 4
+                @test guard_directions(clutch) == (1, 1, 0, 1)
+            else
+                @test component_guards(clutch) == 3
+                @test guard_directions(clutch) == (1, 1, 0)
+            end
+        end
         for clutch in clutches
             @test component_internals(clutch) == 1
-            @test component_guards(clutch) == 3
-            @test guard_directions(clutch) == (1, 1, 0)
             @test is_linear(clutch)
             @test initial_mode(clutch) == 2
             @test reset_free_mode(clutch) == 2
