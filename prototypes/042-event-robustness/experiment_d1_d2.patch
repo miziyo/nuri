@@ -1,0 +1,69 @@
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index f71356c..e9ce126 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -442,6 +442,14 @@ function next_mode(component::ConeClutch{:conserving}, mode, guard, view, point)
+     clutch_mode = clutch_mode_part(mode)
+     link_mode = link_mode_part(mode)
+     if guard >= 3
++        # EXPERIMENT 042: 반올림 미끄럼으로 방향을 뒤집지 않는다.
++        if guard == 3 && abs(clutch_mode) == 1
++            slip = clutch_slip(component, point, view)
++            scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
++            if abs(slip) <= 1e-12 * scale
++                return mode
++            end
++        end
+         new_clutch = next_mode(component, clutch_mode, guard - 2)
+         return cone_clutch_mode(new_clutch, link_mode)
+     end
+diff --git a/packages/NuriNetwork/src/friction_clutches.jl b/packages/NuriNetwork/src/friction_clutches.jl
+index 8d10859..384a6dc 100644
+--- a/packages/NuriNetwork/src/friction_clutches.jl
++++ b/packages/NuriNetwork/src/friction_clutches.jl
+@@ -205,18 +205,17 @@ S는 0 그대로인데, 마찰이 생기면 모드 방향의 마찰이 S를 모
+ 다른 감시 함수는 점을 보지 않는 3인자 `next_mode`를 부른다.
+ """
+ function next_mode(component::FrictionClutch, mode, guard, view, point)
++    # EXPERIMENT 042: 미끄럼 모드의 감시 1을 반올림 미끄럼에서 무시하고, 감시 4는 모드를 바꾸지 않는다 (잠김은 velocity_reset).
++    if abs(mode) == 1 && (guard == 1 || guard == 4)
++        slip = clutch_slip(component, point, view)
++        scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
++        if abs(slip) <= 1e-12 * scale
++            return mode
++        end
++    end
+     if guard != 4
+         return next_mode(component, mode, guard)
+     end
+-    if abs(mode) != 1
+-        return mode
+-    end
+-    slip = clutch_slip(component, point, view)
+-    # 반올림 수준의 미끄럼은 0으로 본다 (`settled_mode`와 같은 기준).
+-    scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
+-    if abs(slip) <= 1e-12 * scale
+-        return 0
+-    end
+     return mode
+ end
+ 
+@@ -260,10 +259,17 @@ function settled_mode(component::FrictionClutch, view, point, mode)
+     return -1
+ end
+ 
+-function velocity_reset(::FrictionClutch, mode, guard, view, point)
++function velocity_reset(component::FrictionClutch, mode, guard, view, point)
+     if abs(mode) == 1 && guard == 1
+         return (0, 0.0, nothing)
+     end
++    if abs(mode) == 1 && guard == 4
++        slip = clutch_slip(component, point, view)
++        scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
++        if abs(slip) <= 1e-12 * scale
++            return (0, 0.0, nothing)
++        end
++    end
+     return nothing
+ end
+ 
