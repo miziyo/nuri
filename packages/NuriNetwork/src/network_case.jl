@@ -140,7 +140,7 @@ const NETWORK_COMPONENT_TYPES = (
         interp_method=:interpolation, mu_visc=:viscous_N_s_m, friction_ratio=:friction_ratio,
         v_thr=:threshold_velocity_m_s)),
     dog_clutch=(DogClutch, (
-        model=:model, shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
+        shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
         ring_hub_gap=:ring_hub_gap_m, tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m)),
 )
 
@@ -148,10 +148,23 @@ const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAnd
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
 
-# Simscape Dog Clutch의 `model` (지금은 Two-mode만)과 `shift_linkage_twomode` (논리 신호 또는 PS 위치)다.
-const DOG_CLUTCH_MODELS = (twomode=:two_mode,)
-
+# Simscape Dog Clutch의 `shift_linkage_twomode` (Two-mode의 논리 신호 또는 PS 위치)다.
 const DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)
+
+# Simscape Dog Clutch의 `model`이 생성자와 키 표를 고른다 (다이오드의 `DIODE_MODELS`와 같은 방식).
+# twomode는 Two-mode, backlash는 Dynamic with backlash다. `model`을 적지 않으면 twomode다.
+const DOG_CLUTCH_COMPONENTS = (
+    twomode=(DogClutch, (
+        shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
+        ring_hub_gap=:ring_hub_gap_m, tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m)),
+    backlash=(BacklashDogClutch, (
+        shift_linkage=:shift_linkage, clutch_stiffness=:stiffness_N_m_rad, clutch_damping=:damping_N_m_s_rad,
+        clutch_backlash=:backlash_rad, n_teeth=:tooth_count, ring_hub_gap=:ring_hub_gap_m,
+        tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m, init_rel_angle=:initial_angle_rad,
+        radius=:mean_radius_m, fric_coeff=:tooth_friction_coefficient, transl_stiffness=:stop_stiffness_N_m,
+        transl_damping=:stop_damping_N_s_m, visc_fric_transl=:linkage_viscous_N_s_m, back_stop=:back_stop,
+        engagement_velocity=:engagement_speed_rad_s, direction=:direction, init_pos=:initial_position_m)),
+)
 
 const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
 
@@ -189,6 +202,11 @@ function network_component_from_params(params)
         constructor, mapping = case_entry(DIODE_MODELS, model, "diode model")
         metadata = (metadata..., :model)
     end
+    if kind == "dog_clutch"
+        model = get(params, "model", "twomode")
+        constructor, mapping = case_entry(DOG_CLUTCH_COMPONENTS, model, "Dog Clutch model")
+        metadata = (metadata..., :model)
+    end
     validate_case_keys(params, (metadata..., keys(mapping)...))
     keywords = Pair{Symbol, Any}[]
     for (key, keyword) in pairs(mapping)
@@ -205,8 +223,6 @@ function network_component_from_params(params)
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
         elseif key === :remanent_field_parameters
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
-        elseif constructor === DogClutch && key === :model
-            push!(keywords, keyword => case_entry(DOG_CLUTCH_MODELS, value, "Dog Clutch model"))
         elseif constructor === DogClutch && key === :shift_linkage_twomode
             push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
         elseif key === :model

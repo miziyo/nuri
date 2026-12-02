@@ -28,6 +28,7 @@ include("drum_brakes.jl")
 include("disc_brake.jl")
 include("detents.jl")
 include("dog_clutch.jl")
+include("backlash_dog_clutch.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -62,7 +63,7 @@ export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, Unidire
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake
 export RotationalDetent, TranslationalDetent
-export DogClutch
+export DogClutch, BacklashDogClutch
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,

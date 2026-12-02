@@ -1,8 +1,11 @@
 # Simscape Driveline Rotational Detent와 Translational Detent를 두 포트 회로망 부품으로 정의한다.
 # 소스가 암호화되어 있어 법칙은 검은 상자 시험으로 정했다 (작업 037, prototypes/037-detents/notes.md).
 # 노치 곡선 q_d(φ)는 "점마다 감은 표 하나"다. 노치 중심마다 표 점을 옮기고 (회전은 점마다 [−π, π)로 감고),
-# 위치 오름차순으로 정렬한 합친 표를 보간한다. 꺾이는 점은 합친 표의 위치 점이므로 구간 번호 하나를 모드로 쓰고
+# 위치 오름차순으로 정렬한 합친 표를 보간한다. 꺾이는 점은 합친 표의 위치 점이므로 구간 번호를 모드에 쓰고
 # 감시 함수 2개로 구간 경계를 찾는다 (표 구간 모드).
+# 회전 Detent의 모드에는 회전 수 n도 넣는다 (작업 039): 모드 = s + S n (s 구간 번호, S 구간 수, n 정수).
+# 구간 안의 위치 d = φ − 2π n은 모드 안에서 φ의 1차식이라 뛰지 않는다. φ를 round로 2π 안에 접으면
+# 구간 가운데에서 π 떨어진 곳에서 d가 뛰어, 큰 걸음이 그 뜀을 넘을 때 감시 함수가 거꾸로 불린다.
 
 # peak 방식 노치 하나의 표 점 비율이다. x_j = ξ_j W/2, y_j = η_j q_pk (13점, 보간은 언제나 linear).
 const DETENT_NOTCH_POSITION_RATIOS = [-1, -5 / 6, -2 / 3, -1 / 2, -1 / 3, -1 / 6, 0, 1 / 6, 1 / 3, 1 / 2, 2 / 3, 5 / 6, 1]
@@ -270,9 +273,14 @@ R에서 C로 전달하는 토크 [N·m]는 다음과 같다.
 그 결과 노치 사이는 이웃 노치의 끝 값을 보간으로 잇고, makima 기울기는 이웃 노치의 점에 영향을 받으며,
 w(φ) = ±π에서 토크가 불연속일 수 있다 (Simscape와 같다).
 
-꺾이는 점은 합친 표의 X이다. 모드는 구간 번호 s이고 (구간 경계 −π, ±π 안쪽의 서로 다른 X들, π),
-감시 함수 2개 g_1 = P_s − d, g_2 = d − P_{s+1}이 구간을 떠나는 때를 찾는다.
-d = φ − 2π round((φ − m_s)/(2π))는 구간 가운데 m_s를 기준으로 2π의 정수배를 뺀 위치다.
+꺾이는 점은 합친 표의 X이다. 구간 경계는 (−π, ±π 안쪽의 서로 다른 X들, π)이고 구간은 S개다.
+모드는 구간 번호 s (1..S)와 회전 수 n (정수, 음수 가능)을 묶은 정수 하나다.
+
+    mode = s + S n,   s = mod(mode − 1, S) + 1,   n = fld(mode − 1, S)
+
+감시 함수 2개 g_1 = P_s − d, g_2 = d − P_{s+1}이 구간을 떠나는 때를 찾는다. d = φ − 2π n은
+구간 안의 위치이고 모드 안에서 φ의 1차식이다. 감시 1이 s = 1에서 일어나면 (S, n − 1)로,
+감시 2가 s = S에서 일어나면 (1, n + 1)로 가고 그 밖은 s ∓ 1이다 (n은 그대로).
 Jacobian은 ∂τ/∂v = μ_v + r_f τ_pk (4/v_thr)(1 − tanh²(4v/v_thr))이다.
 
 모든 수는 유한해야 한다. `parameterization`은 `:torque` 또는 `:tlu`, `interpolation`은 `:linear` 또는 `:smooth`,
@@ -337,7 +345,7 @@ F_pk는 `:force` 방식에서 `peak_force_N`, `:tlu` 방식에서 max_j |F_j|이
 노치는 하나 (K = 1, 중심 0)이고 감지 않는다. 노치 곡선 F_d는 노치 하나의 표 (`:force`는 x_j = ξ_j W/2,
 y_j = η_j F_pk의 13점 linear, `:tlu`는 (`relative_positions_m`, `forces_N`)와 `interpolation`)의 보간이고,
 범위 밖은 끝 값이다. 꺾이는 점 (표의 위치 점)이 구간 경계이고, 구간은 (−∞, X들, +∞)이다.
-모드는 구간 번호이고 감시 함수 2개 g_1 = P_s − x, g_2 = x − P_{s+1}이 구간을 떠나는 때를 찾는다.
+모드는 구간 번호 s이고 (회전 수는 없다) 감시 함수 2개 g_1 = P_s − x, g_2 = x − P_{s+1}이 구간을 떠나는 때를 찾는다.
 Jacobian은 ∂F/∂v = μ_v + r_f F_pk (4/v_thr)(1 − tanh²(4v/v_thr))이다.
 
 `:geometry` 방식은 지원하지 않는다. 검사는 `RotationalDetent`와 같다 (노치 범위와 중심 간격의 검사는 없다).
@@ -408,15 +416,41 @@ guard_directions(::MechanicalDetent) = (1, 1)
         upper_basis * upper_value + upper_slope_basis * interval_width * table.slopes[interval + 1]
 end
 
-# 구간 s 안의 위치 d다. 회전은 d = φ − 2π round((φ − m_s)/(2π)), m_s = (P_s + P_{s+1})/2이고 직선은 d = φ이다.
-# 2π의 정수배만 뺀다. mod 식은 φ가 경계와 같을 때 반올림 오차로 이웃 구간이 서로 넘겨 모드가 정착하지 않는다.
-@inline function detent_segment_position(table::DetentTable, position, segment)
+# 모드에서 구간 번호 s를 꺼낸다. 회전은 mode = s + S n이라 s = mod(mode − 1, S) + 1이고, 직선은 mode = s이다.
+@inline function detent_mode_segment(table::DetentTable, mode)
+    if !table.wrapped
+        return mode
+    end
+    segment_count = length(table.boundaries) - 1
+    return mod(mode - 1, segment_count) + 1
+end
+
+# 모드에서 회전 수 n을 꺼낸다. 회전은 n = fld(mode − 1, S)이고, 직선은 0이다.
+@inline function detent_mode_turn(table::DetentTable, mode)
+    if !table.wrapped
+        return 0
+    end
+    segment_count = length(table.boundaries) - 1
+    return fld(mode - 1, segment_count)
+end
+
+# 구간 번호 s와 회전 수 n을 모드 하나로 묶는다. 회전은 mode = s + S n이고, 직선은 mode = s이다 (n은 쓰지 않는다).
+@inline function detent_segment_mode(table::DetentTable, segment, turn)
+    if !table.wrapped
+        return segment
+    end
+    segment_count = length(table.boundaries) - 1
+    return segment + segment_count * turn
+end
+
+# 모드의 구간 안 위치 d다. 회전은 d = φ − 2π n (n은 모드의 회전 수)이고 직선은 d = φ이다.
+# d는 모드 안에서 φ의 1차식이라 구간 가운데에서 반대쪽으로 뛰지 않는다.
+@inline function detent_segment_position(table::DetentTable, position, mode)
     if !table.wrapped
         return position
     end
-    segment_middle = (table.boundaries[segment] + table.boundaries[segment + 1]) / 2
-    turns = round((position - segment_middle) / (2pi))
-    return position - turns * 2pi
+    turn = detent_mode_turn(table, mode)
+    return position - 2pi * turn
 end
 
 # R에서 C로 전달하는 흐름 q = q_d(φ) + μ_v v + r_f q_pk tanh(4v/v_thr)를 조립한다.
@@ -425,8 +459,9 @@ end
 @inline function evaluate!(residual, jacobian, component::MechanicalDetent, view, point, mode)
     table = component.table
     relative_velocity = across_difference(point, view)
+    segment = detent_mode_segment(table, mode)
     segment_position = detent_segment_position(table, state(point, view, 1), mode)
-    notch_flow = detent_interval_value(table, segment_position, table.intervals[mode])
+    notch_flow = detent_interval_value(table, segment_position, table.intervals[segment])
     friction_factor = tanh(4 * relative_velocity / component.threshold_velocity)
     conductance = component.viscous +
         component.kinetic * (4 / component.threshold_velocity) * (1 - friction_factor^2)
@@ -442,9 +477,10 @@ end
 # 감시 함수 g_1 = P_s − d, g_2 = d − P_{s+1}. 무한 경계는 −1 상수다.
 @inline function guards!(guard_values, component::MechanicalDetent, view, point, mode)
     table = component.table
+    segment = detent_mode_segment(table, mode)
     segment_position = detent_segment_position(table, state(point, view, 1), mode)
-    lower_boundary = table.boundaries[mode]
-    upper_boundary = table.boundaries[mode + 1]
+    lower_boundary = table.boundaries[segment]
+    upper_boundary = table.boundaries[segment + 1]
     if isfinite(lower_boundary)
         guard_values[view.guards[1]] = lower_boundary - segment_position
     else
@@ -458,29 +494,42 @@ end
     return nothing
 end
 
-# 감시 1 (아래 경계를 지남)은 s − 1이고 s = 1이면 S다 (회전만. 직선 s = 1의 감시 1은 상수라 오지 않는다).
-# 감시 2 (위 경계를 지남)는 s + 1이고 s = S이면 1이다.
+# 감시 1 (아래 경계를 지남)은 s − 1이고 s = 1이면 (S, n − 1)이다 (회전만. 직선 s = 1의 감시 1은 상수라 오지 않는다).
+# 감시 2 (위 경계를 지남)는 s + 1이고 s = S이면 (1, n + 1)이다. 직선 모드는 구간 번호뿐이라 n을 쓰지 않는다.
 function next_mode(component::MechanicalDetent, mode, guard)
-    segment_count = length(component.table.boundaries) - 1
+    table = component.table
+    segment_count = length(table.boundaries) - 1
+    segment = detent_mode_segment(table, mode)
+    turn = detent_mode_turn(table, mode)
     if guard == 1
-        if mode == 1
-            return segment_count
+        if segment == 1
+            segment = segment_count
+            turn -= 1
+        else
+            segment -= 1
         end
-        return mode - 1
+    else
+        if segment == segment_count
+            segment = 1
+            turn += 1
+        else
+            segment += 1
+        end
     end
-    if mode == segment_count
-        return 1
-    end
-    return mode + 1
+    return detent_segment_mode(table, segment, turn)
 end
 
-# 처음 모드는 w(φ0)가 속한 구간이다. 경계 위에서 시작하면 시작 시 모드 정리가 맞춘다.
+# 처음 모드는 φ0가 속한 구간이다. 회전은 회전 수 n = fld(φ0 + π, 2π)를 빼고 (d = φ0 − 2π n ∈ [−π, π)) 구간을 찾아
+# mode = s + S n으로 묶는다. 경계 위에서 시작하면 시작 시 모드 정리가 맞춘다.
 function initial_mode(component::MechanicalDetent)
     table = component.table
+    segment_count = length(table.boundaries) - 1
+    turn = 0
     start_position = component.initial_position
     if table.wrapped
-        start_position = wrap_detent_angle(start_position)
+        turn = Int(fld(component.initial_position + pi, 2pi))
+        start_position = component.initial_position - 2pi * turn
     end
-    segment = searchsortedlast(table.boundaries, start_position)
-    return clamp(segment, 1, length(table.boundaries) - 1)
+    segment = clamp(searchsortedlast(table.boundaries, start_position), 1, segment_count)
+    return detent_segment_mode(table, segment, turn)
 end

@@ -90,15 +90,18 @@ detent_output_scale(outputs) = max(1.0, maximum(abs, outputs))
         @test initial_states(TranslationalDetent(; initial_position_m=-0.02)) == [-0.02]
 
         # 기본값은 노치 하나의 13점 표다. 구간은 14개이고 φ0 = 0은 중앙 표 점 (경계 8번)에서 시작한다.
+        # 회전 모드는 s + S n (S = 14)이라 감시 2가 s = 14에서 (1, n + 1) = 15로, 감시 1이 s = 1에서 (14, n − 1) = 0으로 간다.
+        # 직선 모드는 구간 번호뿐이다.
         for detent in (rotational, translational)
             @test length(detent.table.positions) == 13
             @test length(detent.table.boundaries) == 15
             @test initial_mode(detent) == 8
             @test next_mode(detent, 5, 1) == 4
             @test next_mode(detent, 5, 2) == 6
-            @test next_mode(detent, 14, 2) == 1
         end
-        @test next_mode(rotational, 1, 1) == 14
+        @test next_mode(rotational, 14, 2) == 15
+        @test next_mode(translational, 14, 2) == 1
+        @test next_mode(rotational, 1, 1) == 0
         @test initial_mode(TranslationalDetent(; initial_position_m=1.0)) == 14
         @test initial_mode(TranslationalDetent(; initial_position_m=-1.0)) == 1
         # 마찰 기준 q_pk: peak 방식은 peak, 표 방식은 max |값|이다.
