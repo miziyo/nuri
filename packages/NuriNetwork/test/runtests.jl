@@ -28,6 +28,7 @@ include("hard_stop_impact.jl")
 include("friction_clutches.jl")
 include("drum_brakes.jl")
 include("disc_brake.jl")
+include("detents.jl")
 include("cone_clutch.jl")
 include("clutch_threshold_guard.jl")
 

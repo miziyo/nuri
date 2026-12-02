@@ -128,6 +128,17 @@ const NETWORK_COMPONENT_TYPES = (
     disc_brake=(DiscBrake, (
         r_mean=:mean_radius_m, bore=:bore_diameter_m, n_pads=:pad_count, mu_static=:static_coefficient,
         mu_coulomb=:kinetic_coefficient, brkwy_vel=:breakaway_velocity_rad_s, visc_coef=:viscous_N_m_s_rad)),
+    rotational_detent=(RotationalDetent, (
+        parameterization=:parameterization, peak_torque=:peak_torque_N_m, width=:notch_width_rad,
+        rel_phi_vector=:relative_angles_rad, torque_vector=:torques_N_m, phi0=:initial_angle_rad,
+        interp_method=:interpolation, spacing_parameterization=:spacing, num_detents=:detent_count,
+        spacing_vector=:centers_rad, mu_visc=:viscous_N_m_s_rad, friction_ratio=:friction_ratio,
+        w_thr=:threshold_velocity_rad_s)),
+    translational_detent=(TranslationalDetent, (
+        parameterization=:parameterization, peak_force=:peak_force_N, width=:notch_width_m,
+        rel_x_vector=:relative_positions_m, force_vector=:forces_N, init_pos=:initial_position_m,
+        interp_method=:interpolation, mu_visc=:viscous_N_s_m, friction_ratio=:friction_ratio,
+        v_thr=:threshold_velocity_m_s)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
@@ -193,7 +204,8 @@ function network_component_from_params(params)
         elseif constructor === DiscFrictionClutch && keyword === :unidirectional
             push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
-                :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage)
+                :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
+                :interpolation, :spacing)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
