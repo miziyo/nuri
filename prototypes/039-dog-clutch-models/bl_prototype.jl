@@ -34,12 +34,13 @@ struct DogBacklashP <: Component
     engagement_speed::Float64
     direction::Float64
     init_position::Float64
+    stop_law::Symbol        # 멈춤 힘 법칙 비교용: :unclamped, :clamp (max(0, ·)), :compression (감쇠는 압축에서만)
 end
 DogBacklashP(; conserving=false, stiffness=1e7, damping=100.0, backlash=10 * pi / 180, teeth=6, gap=0.003, height=0.01,
         overlap=0.003, init_angle=0.0, radius=0.05, tooth_friction=0.05, stop_stiffness=1e6, stop_damping=1e3,
-        viscous=100.0, back_stop=true, engagement_speed=Inf, direction=1.0, init_position=0.0) =
+        viscous=100.0, back_stop=true, engagement_speed=Inf, direction=1.0, init_position=0.0, stop_law=:unclamped) =
     DogBacklashP(conserving, stiffness, damping, backlash, teeth, gap, height, overlap, init_angle, radius, tooth_friction,
-        stop_stiffness, stop_damping, viscous, back_stop, engagement_speed, direction, init_position)
+        stop_stiffness, stop_damping, viscous, back_stop, engagement_speed, direction, init_position, stop_law)
 
 port_domains(c::DogBacklashP) = c.conserving ? (MechanicalRotational, MechanicalRotational, MechanicalTranslational) :
     (MechanicalRotational, MechanicalRotational)
@@ -102,8 +103,20 @@ function evaluate!(F, J, c::DogBacklashP, view, point, mode)
         push!(depths, u - c.gap)
     end
     for depth in depths
-        force += c.stop_stiffness * depth + c.stop_damping * rate
-        conductance += c.stop_damping
+        # 깊이는 양 (앞, 막힘) 또는 음 (뒤)이다. 들어가는 방향의 속도는 depth와 같은 부호다.
+        spring_force = c.stop_stiffness * depth
+        damping_force = c.stop_damping * rate
+        if c.stop_law == :compression && rate * depth < 0
+            damping_force = 0.0
+        end
+        total = spring_force + damping_force
+        if c.stop_law == :clamp && total * depth < 0
+            continue
+        end
+        force += total
+        if damping_force != 0
+            conductance += c.stop_damping
+        end
     end
     add_flow!(F, view, 3, c.direction * force)
     node = port_node(view, 3)
@@ -126,17 +139,22 @@ end
 
 # 검은 상자 시험 모델: 각속도 원천 (ω, n − 기준) → 토크 센서 (n − h) → 클러치 (h − 기준[, s]).
 # PS: z 입력 (상수, 램프, 삼각형). conserving: 힘 원천 F (s − 기준), 직선 스프링 (선택), 직선 운동 센서.
-function probe_system(clutch; omega=0.0, z=nothing, force=0.0, spring=0.0)
+conserving_linkage(c::DogBacklashP) = c.conserving
+
+function probe_system(clutch; omega=0.0, z=nothing, force=0.0, spring=0.0, mass=0.0)
     net = PhysicalNetwork()
     add_component!(net, "src", ControlledAngularVelocitySource(), "n", "ground")
     add_component!(net, "ts", TorqueSensor(), "n", "h")
-    if clutch.conserving
+    if conserving_linkage(clutch)
         add_component!(net, "dog", clutch, "h", "ground", "s")
         add_component!(net, "fs", ControlledForceSource(), "s", "ground")
         if spring > 0
             add_component!(net, "ks", TranslationalSpring(; stiffness_N_m=spring), "s", "ground")
         end
         add_component!(net, "ms", TranslationalMotionSensor(), "s", "ground")
+        if mass > 0
+            add_component!(net, "m", Mass(; mass_kg=mass), "s")
+        end
     else
         add_component!(net, "dog", clutch, "h", "ground")
     end
@@ -144,7 +162,7 @@ function probe_system(clutch; omega=0.0, z=nothing, force=0.0, spring=0.0)
     add_block!(system, "net", NetworkBlock(net))
     add_block!(system, "w", Constant(omega))
     connect!(system, ("w", 1), ("net", 1))
-    if clutch.conserving
+    if conserving_linkage(clutch)
         add_block!(system, "f", Constant(force))
         connect!(system, ("f", 1), ("net", 2))
     else
