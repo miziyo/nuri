@@ -129,6 +129,15 @@ initial_mode(::Component) = 0
 next_mode(::Component, mode, guard) = mode
 
 """
+    next_mode(component, mode, guard, view, point)
+
+감시 함수 gₖ가 0을 통과한 사건 점 point = (z,x,u,t)의 값을 보고 모드 m⁺를 반환한다.
+전환 뒤 모드가 그 점의 값 (예: 접촉 힘 N = k (s − gap) + c v)에 달린 부품이 재정의한다.
+기본값은 점을 보지 않는 3인자 `next_mode(component, mode, guard)`를 부른다.
+"""
+next_mode(component::Component, mode, guard, view, point) = next_mode(component, mode, guard)
+
+"""
     velocity_reset(component, mode, guard, view, point)
 
 사건에서 (새 모드, 목표 상대 속도 v* [m/s 또는 rad/s], 맞춤 위치 [m 또는 rad] 또는 `nothing`)를
@@ -145,11 +154,27 @@ velocity_reset(::Component, mode, guard, view, point) = nothing
 reset_free_mode(::Component) = 0
 
 """
+    reset_free_mode(component, mode)
+
+현재 모드 mode에서 되맞춤을 시작할 때의 자유 모드를 반환한다. 모드가 여러 부분으로 묶인 부품은
+자유 모드에서도 모드의 다른 부분을 지키도록 재정의한다. 기본값은 1인자 `reset_free_mode(component)`를 부른다.
+"""
+reset_free_mode(component::Component, mode) = reset_free_mode(component)
+
+"""
     reset_probe_mode(component)
 
 R에서 C로 단위 흐름을 주는 q = 1 시험 모드를 반환한다. 기본값은 2이다.
 """
 reset_probe_mode(::Component) = 2
+
+"""
+    reset_probe_mode(component, mode)
+
+현재 모드 mode에서 되맞춤을 시작할 때의 q = 1 시험 모드를 반환한다. 기본값은 1인자
+`reset_probe_mode(component)`를 부른다.
+"""
+reset_probe_mode(component::Component, mode) = reset_probe_mode(component)
 
 """
     momentum_states(component)

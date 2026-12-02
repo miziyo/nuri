@@ -15,8 +15,8 @@ end
 
 function impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
     new_mode, target_velocity, snapped_position = request
-    free_mode = reset_free_mode(component)
     old_mode = work.modes[owner]
+    free_mode = reset_free_mode(component, old_mode)
     reset_state = copy(x)
     if snapped_position !== nothing
         # 모서리를 조금 넘긴 사건 위치를 경계에 맞춘다.
@@ -31,7 +31,7 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
         velocity_before = across_difference(NetworkPoint(work.z, reset_state, u, t), local_view)
 
         # 포트에 단위 흐름을 주었을 때의 변화 S = ẋ_probe − ẋ_free를 구한다.
-        work.modes[owner] = reset_probe_mode(component)
+        work.modes[owner] = reset_probe_mode(component, old_mode)
         probe_rates = zeros(length(reset_state))
         NuriSystem.simulation_derivatives!(probe_rates, block, reset_state, u, t, work, nothing)
         response = probe_rates .- free_rates
