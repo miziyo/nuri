@@ -175,10 +175,14 @@ end
                     candidate = settled_mode(component, view, point, mode)
                 else
                     value = use_probe ? saved_guards[guard] : guard_value
-                    if reset && value > 0 && resets_while_settling(component)
+                    if value > 0 && resets_while_settling(component)
                         solve_network!(work, block, p.x, p.u, p.t)
                         request = velocity_reset(component, mode, local_guard, view, NetworkPoint(work.z, p.x, p.u, p.t))
                         if request !== nothing
+                            if !reset
+                                # 되맞춤이 필요한 모드 바뀜은 되맞춤을 할 수 있는 정리 (시작, 사건 뒤)에서만 한다.
+                                continue
+                            end
                             impulse_reset!(p.x, block, p.u, p.t, work, i, component, view, request)
                             return true
                         end

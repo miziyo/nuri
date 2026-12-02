@@ -19,7 +19,7 @@
   - 논리 (`linkage = :logic`, Simscape "Logic-controlled"): S == 1 (정확히 1. 0.999, 1.001, 2, 0.5, −1은 결합하지 않음).
   - PS (`linkage = :position`, Simscape "Physical signal"): z ≥ gap + overlap.
   - 그리고 |Δω| ≤ w_thr, Δω = ω_H − ω_R.
-- 결합하면 운동량 보존 충격으로 Δω = 0으로 맞춘다 (032 `impulse_reset!`의 계산과 같다. 기어로 반사된 관성, 질량 없는 마디, 시작 시점도 같은 규칙으로 Simscape와 맞음).
+- 결합하면 운동량 보존 충격으로 Δω = 0으로 맞춘다 (032 `impulse_reset!`의 계산과 같다. 기어로 반사된 관성과 시작 시점도 같은 규칙으로 Simscape와 맞음).
 - 풂 조건: 논리 S == 0 (정확히 0. 0.5, 0.999, −1, 2는 풀지 않음). PS z < gap. 그 밖의 S 값에서는 지금 모드를 유지한다 (이력).
 - 시작: `initial_state_engaged`와 관계없이 시작 모드 = E (참이면 충격). Simscape의 `initial_state_engaged`는 Two-mode에서 결과에 영향이 없다 (시험 Q3, U1, U2). Nuri에는 이 매개변수를 두지 않는다.
 - 출력 X: 논리는 잠김 1, 풂 0. PS는 풂 min(max(z, 0), gap + overlap), 잠김 min(max(z, 0), gap + h) [m].
@@ -38,6 +38,7 @@
 - 현재 충격량 되맞춤은 부품 감시 함수 사건 (`apply_event!` → `velocity_reset` → `impulse_reset!`)에서만 불린다. 시작 (`start_mode!`)과 다른 블록 사건 뒤의 모드 정리 (`refresh_mode!` → `settle_network_modes!`)는 `next_mode`만 부른다. 그래서 논리 입력 계단이나 시작에서 결합하면 속도 차가 남는다.
 - 새 인터페이스 `resets_while_settling(component)`: 기본 false. `DogClutch`는 true.
 - `settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)`: `reset`이 참이고 부품이 `resets_while_settling`이면, 방향이 0이 아닌 감시 함수의 값이 양수일 때 먼저 그 점 (탐침점이 아닌 현재 점 p, 회로망을 다시 푼 해)에서 `velocity_reset`을 부른다. 요청이 있으면 `impulse_reset!(p.x, block, p.u, p.t, work, i, component, view, request)`로 상태 x를 고치고 다음 정리 회차로 간다 (모드 바뀜으로 센다). 요청이 없으면 지금처럼 `next_mode`를 쓴다.
+- `reset`이 거짓이고 부품이 `resets_while_settling`이면, 양수 감시 함수에 대해 `velocity_reset`이 요청을 돌려주는 모드 바뀜은 하지 않는다 (그 감시 함수를 건너뛴다). 되맞춤 없이 잠김으로 바꾸면 "inconsistent dependent states" 오류가 난다 (시제품에서 확인).
 - `NuriSystem.refresh_mode!`와 `NuriSystem.start_mode!`의 `NetworkBlock` 메서드는 `reset=true`로 부른다. `NuriSystem.derivatives!`와 `NuriSystem.outputs!`의 `NetworkBlock` 감싸개는 `settle_network_modes!`를 `reset=false`로 직접 부른다 (상태 x를 바꾸면 안 된다).
 - 기존 부품은 모두 `resets_while_settling` = false라서 기존 결과는 비트 단위로 같아야 한다 (합격 기준 2).
 - 시제품: `dog_prototype.jl`의 `@eval NuriNetwork begin ... end` 블록이 이 변경이다 (기존 함수 전체를 다시 정의한 것. 패키지에서는 기존 함수에 위 분기만 더한다).
@@ -64,6 +65,9 @@
    - `ring_hub_gap_m=0.003`, `tooth_height_m=0.01`, `engagement_overlap_m=0.003`
 2. 인터페이스 변경 (위 "모드 정리 되맞춤"): `component_interface.jl`에 `resets_while_settling` (docstring, 내보냄), `mode_settling.jl`의 `settle_network_modes!`와 `settle_one_mode!`에 `reset` 분기, `network_block.jl`의 네 메서드.
 3. CLI (`network_case.jl`) 타입 `dog_clutch`, 키 (Simscape 이름, 값은 SI): `model` ("twomode"만, 다른 값은 오류), `shift_linkage_twomode` ("logic" → `:logic`, "PS" → `:position`), `w_threshold`, `ring_hub_gap`, `tooth_height`, `engagement_overlap`.
+   - 주의: 지금 `network_component_from_params`는 키 `model`을 모두 Hard Stop 모델 표 (`HARD_STOP_MODELS`)로 보낸다. `dog_clutch`는 그 분기 앞에서 생성자로 골라 (`constructor === DogClutch && key === :model`, `DiscFrictionClutch`의 `unidirectional`과 같은 방식) 새 표 `DOG_CLUTCH_MODELS = (twomode=:two_mode,)`로 바꾼다. 알 수 없는 값은 기존 `case_entry` 오류 ("unknown Dog Clutch model ..."). 기존 Hard Stop 오류 문장 (`friction_stop.jl` 테스트)은 바뀌면 안 된다.
+   - `shift_linkage_twomode`도 새 표 `DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)`로 바꾼다 (`Symbol(value)`가 아니다).
+   - `w_threshold`는 Inf를 받으므로 유한 검사 도우미 (`finite_mechanical_parameter` 등)를 이 값에 쓰지 않는다 (NaN은 오류).
 4. 예제 `examples/system/dog_clutch.toml`: 모델 **G1** (블록 `step` 셋 → `sum` → `physical_network`, `constant` 둘), method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 5, n_steps = 100. 계단 블록은 영점 교차를 켠다 (기존 `step` 블록 키 `zero_crossing = true`). 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `dog_clutch`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값" (사건 없이 `solve_ode`로 풀므로 풂 모드에 머문다. 풂 모드는 선형이라 문제없다), `sparse_network.jl`.
 5. 공용 파일 `benchmarks/dog_clutch_fixtures.jl`: G1~G3 (패키지 부품, 부품 추가 순서와 이름은 시제품 `build_model`과 같다), 출력 행 [1, 3, 5], 기준·Simscape CSV 읽기, 상대 오차.
 6. 속도 측정 `benchmarks/compare/dog_clutch_work_precision.jl`: 문제 G1~G3, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 3 × 67 = 201줄. 자동 절대 허용치는 끈다 (기본값).
@@ -82,10 +86,13 @@
    - (d) S 값: J_H 1 (0.4), J_R 1 (0), S 계단 0.5 / 2 / −1 (1 s): 결합 안 함 (끝 0.4, 0). S 1 (1 s) 다음 2 s에 S를 0.5로 (계단 −0.5), R에 토크 0.1 (1.5 s): 끝 ω_H = ω_R (풀리지 않음). 같은 모델에서 2 s에 S를 0으로: 끝 ω_H ≠ ω_R (풂).
    - (e) 시작: J_H 1 (1), J_R 1 (0.8), S 계단 1 (0 s), 1 s: 첫 기록 (t = 0)과 끝에서 ω_H = ω_R = 0.9. 같은 모델에서 ω_H0 = 1.6 (차이 > w_thr)이면 첫 기록 1.6, 0.8 (결합 안 함).
    - (f) 기어: 관성 H 1 (0.4) — Dog Clutch (H − r) — Simple Gear 비 2 (r − j) — 관성 1 (j, 0), S 계단 1 (1 s), 2 s: 끝 ω_H = 0.32, ω_j = −0.16 (Simscape 시험 T3과 같음).
+   - (a2) (a)를 영점 교차 없는 계단 (`Step(1, 0, 1)`)으로 바꿔도 끝 값이 같다 (DOPRI5, BDF rtol 1e-8. 시제품 확인).
+   - (h) w_thr = Inf: J_H 1 (10), J_R 1 (0), S 계단 1 (1 s), 2 s: 끝 5, 5.
+   - (i) BDF, NDF (rtol 1e-8, atol 1e-11)로 (e)를 풀어도 첫 기록 0.9, 0.9 (1e-10).
    - (g) PS: `linkage=:position`, J_H 1 (0.4), J_R 1 (0), z = 0.01 t − 0.02 (t − 2)·[t > 2] (Ramp 둘의 차, 시제품 `ramp`), R에 토크 0.1 (2.5 s), 4 s: 결합 사건 t = 0.6 (z = 6 mm, 1e-9), 풂 사건 t = 3.7 (z = 3 mm, 1e-9), 끝 ω_H 0.26, ω_R 0.29 (1e-9).
 4. 출력 X: (b)의 결합 전후 X는 0, 1. (g)에서 t = 0.3 (z 3 mm, 풂) X = 0.003, t = 1.0 (z 10 mm, 잠김) X = 0.01, t = 1.9 (z 19 mm, 잠김) X = 0.013, 결합 전 z = 10 mm인 경우 (ω_H0 2, 결합 안 함) X = 0.006. 기록 시각을 n_steps로 맞춘다. 허용치 1e-12.
 5. G1~G3 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 G1 4, G2 4, G3 4 (계단 블록 사건 포함, 시제품과 같다).
-6. 상태 보존: (e)의 모델 (S 1, |Δω| < w_thr)에서 `NuriSystem.outputs!`와 `NuriSystem.derivatives!`를 시작 전 상태로 부르면 상태 x가 바뀌지 않는다 (감싸개는 되맞춤을 하지 않는다).
+6. 상태 보존: (e)의 모델 (S 1, |Δω| < w_thr) 회로망 블록에서 `NuriSystem.derivatives!`와 `NuriSystem.outputs!`를 처음 상태 (ω 1, 0.8)와 입력 [1]로 부르면 오류가 없고, 상태 x가 바뀌지 않고, 출력의 X는 0 (풂 모드에 머묾), 센서 각속도는 1과 0.8이다 (시제품 확인).
 7. 희소·조밀 (`linear_solver=:sparse`와 `:dense`, DOPRI5 rtol 1e-10): G1~G3 출력 차이 ≤ 1e-11 · max(1, 최대 크기), 사건 수 같음.
 8. CLI 예제 (G1)가 fixture G1 (DOPRI5 rtol 1e-8, atol 1e-11)과 `==`. CLI 키가 API 부품과 같은 결과를 낸다 (G3, 그리고 3 (b)의 논리 모델).
 
@@ -149,6 +156,7 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): G1 6.1e-11/1.8e-10/2.9e-10, G2 7.5
 - Dog Clutch의 Friction clutch approximation, Dynamic with backlash, Dynamic modal 모델 (Synchronizer가 쓰는 세 모델): 다음 작업.
 - 열 포트: 하지 않는다.
 - 속도 원천에 바로 이은 결합 (Simscape 시험 T2): Nuri의 기존 한계 "dependent states driven by inputs"로 풀리지 않는다. 테스트하지 않는다.
+- 클러치 포트가 질량 없는 마디인 결합 (Simscape 시험 T1, 스프링 — 클러치): Nuri에서 "inconsistent dependent states"로 풀리지 않는다 (시제품 확인). 테스트하지 않는다.
 
 ## 결정 이유
 
