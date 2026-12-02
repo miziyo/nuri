@@ -31,5 +31,6 @@ include("disc_brake.jl")
 include("detents.jl")
 include("cone_clutch.jl")
 include("clutch_threshold_guard.jl")
+include("dog_clutch.jl")
 
 end

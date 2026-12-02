@@ -10,7 +10,7 @@ function solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
     return probe_point
 end
 
-function settle_network_modes!(work, block, x, u, t, probe=nothing)
+function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
     p = NetworkPoint(work.z, x, u, t)
     saved_guards = probe === nothing ? nothing : similar(work.guard_values)
     saved_z = probe === nothing ? nothing : similar(work.z)
@@ -18,7 +18,7 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing)
         for round in 1:(2 * length(block.components) + 2)
             solve_network!(work, block, x, u, t)
             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
-            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z)
+            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)
             if !changed
                 return nothing
             end
@@ -29,7 +29,10 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing)
     end
 end
 
-function settle_one_mode!(work, block, p, probe, saved_guards, saved_z)
+# reset이 참이면 `resets_while_settling` 부품의 양수 감시 함수에서 `velocity_reset`을 먼저 부르고,
+# 요청이 있으면 현재 점 p에서 상태 x를 되맞춘다 (모드 바뀜으로 센다). reset이 거짓이면 상태를 바꿀 수 없으므로
+# 요청이 있는 모드 바뀜은 건너뛴다. `resets_while_settling`이 false인 부품은 `next_mode`만 부른다.
+function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=false)
     probe_point = nothing
     # 전환 가능 여부는 묶음 순서 대신 부품 추가 순서로 검사한다.
     for i in eachindex(block.components)
@@ -50,6 +53,19 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z)
                 candidate = settled_mode(component, view, point, mode)
             else
                 value = use_probe ? saved_guards[guard] : guard_value
+                if value > 0 && resets_while_settling(component)
+                    # 탐침점을 푼 뒤일 수 있으므로 현재 점 p에서 회로망을 다시 푼 해로 되맞춤 요청을 확인한다.
+                    solve_network!(work, block, p.x, p.u, p.t)
+                    current_point = NetworkPoint(work.z, p.x, p.u, p.t)
+                    request = velocity_reset(component, mode, local_guard, view, current_point)
+                    if request !== nothing
+                        if reset
+                            impulse_reset!(p.x, block, p.u, p.t, work, i, component, view, request)
+                            return true
+                        end
+                        continue
+                    end
+                end
                 candidate = value > 0 ? next_mode(component, mode, local_guard, view, point) : mode
             end
             if candidate != mode

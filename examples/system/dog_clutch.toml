@@ -1,0 +1,132 @@
+# 시험 모델 G1: 관성 H 0.5 (5 rad/s), 관성 R 1, Dog Clutch Two-mode (논리), 감쇠 0.2 (H), 0.1 (R), 토크 1 (H), 4 (R).
+# 신호 S는 계단 셋의 합이다: 0.52 s에 1 (속도 띠 진입으로 결합), 3.03 s에 0 (풂), 3.12 s에 1 (계단으로 결합, 충격).
+# 사건 없이 푸는 희소·조밀 BDF 검사 (system_speed.jl)에서는 풂 모드 (선형)에 머문다.
+[case]
+name = "dog_clutch"
+solver = "system"
+
+[simulation]
+t_end = 5.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensH"
+type = "rotational_motion_sensor"
+nodes = ["h", "ground"]
+
+[[block.component]]
+name = "sensR"
+type = "rotational_motion_sensor"
+nodes = ["r", "ground"]
+
+[[block.component]]
+name = "JH"
+type = "inertia"
+nodes = ["h"]
+inertia = 0.5
+w = 5.0
+
+[[block.component]]
+name = "JR"
+type = "inertia"
+nodes = ["r"]
+inertia = 1.0
+
+[[block.component]]
+name = "dog"
+type = "dog_clutch"
+nodes = ["h", "r"]
+model = "twomode"
+shift_linkage_twomode = "logic"
+
+[[block.component]]
+name = "dH"
+type = "rotational_damper"
+nodes = ["h", "ground"]
+D = 0.2
+
+[[block.component]]
+name = "dR"
+type = "rotational_damper"
+nodes = ["r", "ground"]
+D = 0.1
+
+[[block.component]]
+name = "srcH"
+type = "controlled_torque_source"
+nodes = ["h", "ground"]
+
+[[block.component]]
+name = "srcR"
+type = "controlled_torque_source"
+nodes = ["r", "ground"]
+
+[[block]]
+name = "S1"
+type = "step"
+t_step = 0.52
+before = 0.0
+after = 1.0
+zero_crossing = true
+
+[[block]]
+name = "S2"
+type = "step"
+t_step = 3.03
+before = 0.0
+after = -1.0
+zero_crossing = true
+
+[[block]]
+name = "S3"
+type = "step"
+t_step = 3.12
+before = 0.0
+after = 1.0
+zero_crossing = true
+
+[[block]]
+name = "Ssum"
+type = "sum"
+signs = [1, 1, 1]
+
+[[block]]
+name = "tauH"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "tauR"
+type = "constant"
+value = 4.0
+
+[[connection]]
+from = "S1:1"
+to = "Ssum:1"
+
+[[connection]]
+from = "S2:1"
+to = "Ssum:2"
+
+[[connection]]
+from = "S3:1"
+to = "Ssum:3"
+
+[[connection]]
+from = "Ssum:1"
+to = "net:1"
+
+[[connection]]
+from = "tauH:1"
+to = "net:2"
+
+[[connection]]
+from = "tauR:1"
+to = "net:3"

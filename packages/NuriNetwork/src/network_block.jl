@@ -159,22 +159,23 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
 end
 
 function NuriSystem.refresh_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t)
-    return settle_network_modes!(work, block, x, u, t)
+    return settle_network_modes!(work, block, x, u, t; reset=true)
 end
 
 function NuriSystem.start_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace},
         block::NetworkBlock, x, u, t, x_probe, u_probe, t_probe)
-    return settle_network_modes!(work, block, x, u, t, (x_probe, u_probe, t_probe))
+    return settle_network_modes!(work, block, x, u, t, (x_probe, u_probe, t_probe); reset=true)
 end
 
+# 도함수와 출력 계산은 상태 x를 바꾸면 안 되므로 충격량 되맞춤 없이 모드를 정리한다.
 function NuriSystem.derivatives!(dx, block::NetworkBlock, x, u, t)
     work = NuriSystem.simulation_internal_state(block)
-    NuriSystem.refresh_mode!(work, block, x, u, t)
+    settle_network_modes!(work, block, x, u, t; reset=false)
     return NuriSystem.simulation_derivatives!(dx, block, x, u, t, work, nothing)
 end
 
 function NuriSystem.outputs!(y, block::NetworkBlock, x, u, t)
     work = NuriSystem.simulation_internal_state(block)
-    NuriSystem.refresh_mode!(work, block, x, u, t)
+    settle_network_modes!(work, block, x, u, t; reset=false)
     return NuriSystem.simulation_output!(y, block, x, u, t, work, nothing)
 end
