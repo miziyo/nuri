@@ -33,3 +33,11 @@ engagement_block_stiffness 1e7 N/m, engagement_block_damping 300 N·s/m, init_po
 
 - 한 부품이 두 곳에서 속도를 되맞춘다: 회전 잠김 (포트 H − R, 각운동량)과 링 멈춤 (포트 S − 땅, 링 운동량). 지금 `impulse_reset!`은 포트 1 − 2의 상대 속도와 상태 1의 위치 맞춤만 다룬다.
 - 작업 040에 되맞춤 경로 (channel) 인터페이스가 필요하다: `velocity_reset`이 경로를 함께 돌려주고, 경로마다 상대 속도, 시험 모드, 맞출 상태를 부품이 정한다. 기본 경로 1은 지금과 같다 (기존 결과 불변).
+
+## 시제품 (`dm_prototype.jl`, 2026-12-03)
+
+- 되맞춤 경로 패치 (`@eval NuriNetwork`): request의 넷째 값이 경로. 경로마다 `reset_channel_velocity`, `reset_channel_state`, `reset_free_mode(c, mode, channel)`, `reset_probe_mode(c, mode, channel)`. 경로 1 기본값은 지금 동작.
+- 막힘에서는 링 점성 (50)이 없고 막힘 스프링·감쇠만 있다 (Q6 맞춤: 6 mm 뒤 가속도에서 감쇠 9.8 ≈ c_b 10). 처음 판은 50을 더해 Q6 X가 4.3e-3 틀렸다.
+- 멈춤 접촉 중 반올림으로 X가 −4e-19가 되면 떠난 직후 뒤 멈춤 감시 (−u)가 이미 양수라 다시 접촉했다 (N6, τ_H −1). 고침: 떠날 때 위치를 경계에 맞추고, 충돌은 멈춤 쪽으로 움직일 때만 받는다.
+- 접촉 반력 q의 감시 부호: 뒤 접촉 dir q − f_tol, 앞 접촉 −dir q − f_tol (S4, S5로 확인).
+- 결과 (사건 시각 기록 제외, DOPRI5와 BDF rtol 1e-10): 시험 17개 모두 X 5.5e-11, ω 2.8e-11, T 3.3e-16 이하.
