@@ -78,7 +78,7 @@
 
 | 모델 | 구성 (시제품 `build`와 같다. 부품 순서도 같다) | 시간 | 사건 | Simscape 대 기준해 |
 |---|---|---|---|---|
-| K1 | 관성 0.3 (b, 10 rad/s), 관성 1 (f), Cone Clutch (PS, 기본값), 감쇠 0.5와 비틀림 스프링 2 (f − 기준), 토크 0.6 sin 2t (b), N = 17 − 17 cos 1.5t | 6 s | 3 | 1.1e-9 |
+| K1 | 관성 0.3 (b, 10 rad/s), 관성 1 (f), Cone Clutch (PS, 기본값), 감쇠 0.5와 비틀림 스프링 2 (f − 기준), 토크 0.6 sin 2t (b), N = 17 − 17 cos 1.5t | 6 s | 3 (035 뒤 5) | 1.1e-9 |
 | K2 | 관성 0.2 (b), 관성 0.5 (f), Cone Clutch (PS, 0.2/0.12 m, 20°, μ_s 0.4, μ_k 0.3, N_min 5, 처음 잠김), 비틀림 스프링 5 (f − 기준), 토크 1 + 1.5 sin πt (b), N = 20 | 5 s | 5 | 6.0e-9 |
 | K3 | K1의 회전 쪽, Cone Clutch (conserving, 기본 연결, x₀ 0), 질량 0.5 (s), 힘 5 + 30 sin t (s) | 8 s | 11 | 9.3e-10 |
 | K4 | K2의 관성·스프링·토크, Cone Clutch (conserving, dir `:negative`, back_stop false, x₀ −0.00302 (예압 20 N), 처음 잠김, 기본 원뿔, μ_s 0.4, μ_k 0.3, N_min 2), 질량 0.5 (s), 힘 −14 − 16 cos 1.3t (s) | 6 s | 6 | 6.0e-9 |
@@ -115,7 +115,7 @@
    - 오류가 아닌 경우: PS의 `ConeClutch(initial_state=:locked)` (x₀ 기본값 0), PS의 `ConeClutch(ring_hub_gap_m=0)` (PS는 연결 매개변수를 검사하지 않는다).
    - CLI: `shift_linkage = "lever"`, `mu_visc` 키는 오류.
 3. PS와 하중 접촉의 같음: K1과 K2를 `LoadedContactRotationalFriction(effective_radius_m = 같은 식의 r, 같은 μ, threshold_force_N, initial_state)`로 바꾼 회로망의 출력과 사건 시각이 `==`.
-4. K1~K4 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 K1 3, K2 5, K3 11, K4 6.
+4. K1~K4 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 K1 5 (035 문턱 사건 2개 포함, 검수에서 3을 고침), K2 5, K3 11, K4 6.
 5. 연결의 처음 상태:
    - 뒤 멈춤 들어감: conserving 기본 연결, x₀ = 0, 처음 풀림, 회전 쪽은 관성 둘 (J 1, 1)만, 질량 0.5 (s), 힘 상수 −5 N (s). t = 1에서 X = −5e-6 (상대 1e-6). 시작에서 감시 함수 −s가 정확히 0이다. 모드 정착의 시험점 (probe)이 뒤 접촉으로 보내야 한다 (보내지 않으면 X가 −0.05 수준으로 흘러간다).
    - 앞으로 밀기: 같은 모델에 힘 +5 N. t = 0.01에서 X > 0이고 사건 0개 (아직 링에 닿지 않는다: 빈 구간 이동 3 mm에 약 0.03 s 이상).
@@ -134,7 +134,7 @@
 |---|---|
 | B1 기준해 | 4개 모델 × DOPRI5, BDF, NDF × rtol 1e-6, 1e-8, 1e-10 (atol 1e-3 rtol). 상대 오차 ≤ 아래 표 |
 | B2 Simscape | rtol 1e-10 결과와 Simscape CSV의 상대 차이 ≤ K1 7e-9, K2 2e-8, K3 1e-8, K4 2e-8 (시제품 최대의 3배) |
-| B3 사건 수 | rtol 1e-10의 세 방법 모두 K1 3, K2 5, K3 11, K4 6 |
+| B3 사건 수 | rtol 1e-10의 세 방법 모두 K1 5 (035 뒤, 검수에서 3을 고침), K2 5, K3 11, K4 6 |
 
 B1 한계 (시제품 측정의 3배를 유효 숫자 1개로 올림. 칸마다 rtol 1e-6, 1e-8, 1e-10. 3배가 올림 값에 1% 안으로 가까운 칸 셋은 한 단계 더 올렸다: K3 DOPRI5 1e-10, K4 DOPRI5 1e-8과 1e-10):
 

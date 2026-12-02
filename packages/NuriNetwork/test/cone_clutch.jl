@@ -50,7 +50,9 @@ end
         @test component_outputs(clutch) == 0
         @test component_states(clutch) == 0
         @test component_internals(clutch) == 1
-        @test component_guards(clutch) == 3
+        # PS는 문턱 입력 N_min이 있어 작업 035의 문턱 감시 함수 4를 가진다.
+        @test component_guards(clutch) == 4
+        @test guard_directions(clutch) == (1, 1, 0, 1)
         @test NuriNetwork.clutch_viscous_coefficient(clutch) == 0
         @test abs(clutch.effective_radius_m - 0.3046165085004616) <= 1e-14 * 0.3046165085004616
         @test initial_mode(clutch) == 2
@@ -183,7 +185,7 @@ end
 
     @testset "4. K1~K4 기준해와 사건 수" begin
         # DOPRI5 rtol 1e-10의 B1 한계와 사건 수.
-        cases = (("K1", 4e-9, 3), ("K2", 5e-10, 5), ("K3", 2e-11, 11), ("K4", 6e-12, 6))
+        cases = (("K1", 4e-9, 5), ("K2", 5e-10, 5), ("K3", 2e-11, 11), ("K4", 6e-12, 6))
         for (name, reference_limit, expected_events) in cases
             result = simulate(build_cone_system(name), accurate_method; t_end=cone_end_s(name), n_steps=CONE_STEPS)
             reference_error = cone_relative_error(cone_outputs(result, name), cone_reference(name))
@@ -486,6 +488,7 @@ end
         brake_result = simulate(build_brake_system("D3"), accurate_method; t_end=brake_end_s("D3"),
             n_steps=BRAKE_STEPS)
         @test brake_relative_error(brake_outputs(brake_result, "D3"), brake_reference("D3")) <= 8e-9
-        @test length(brake_result.events) == 3
+        # D3은 작업 035의 문턱 사건 2개를 포함한다.
+        @test length(brake_result.events) == 5
     end
 end

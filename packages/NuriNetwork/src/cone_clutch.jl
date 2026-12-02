@@ -167,6 +167,13 @@ clutch_initial_locked(component::ConeClutch) = component.initial_locked
 
 port_domains(::ConeClutch{:ps}) = (MechanicalRotational, MechanicalRotational)
 component_inputs(::ConeClutch{:ps}) = 1
+has_clutch_threshold(::ConeClutch{:ps}) = true
+
+# 문턱 여유 m = N − N_min [N] (작업 035의 문턱 감시 함수 4).
+function clutch_threshold_margin(component::ConeClutch{:ps}, point, view)
+    normal_force = input(point, view, 1)
+    return normal_force - component.threshold_force_N
+end
 
 function torque_limits(component::ConeClutch{:ps}, point, view)
     normal_force = input(point, view, 1)
