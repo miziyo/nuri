@@ -172,7 +172,7 @@ Simscape 검사 (시험 K6, P2~P11, Q1~Q14, E8~E9). 모든 값은 유한해야 �
    - Two-mode 키 표는 지금 `NETWORK_COMPONENT_TYPES.dog_clutch`에서 `model`을 뺀 것이다 (`shift_linkage_twomode`, `w_threshold`, `ring_hub_gap`, `tooth_height`, `engagement_overlap`). 지금의 `constructor === DogClutch && key === :model` 분기와 `DOG_CLUTCH_MODELS` 표는 없앤다. `DOG_CLUTCH_LINKAGES` 분기는 그대로 둔다. `NETWORK_COMPONENT_TYPES`의 `dog_clutch` 항목은 남겨 타입 이름 검사가 통과하게 한다 (생성자는 `DogClutch`, 키 표는 Two-mode 표).
    - Backlash 키 (Simscape 이름 → 키워드): `shift_linkage` → `shift_linkage` (문자열 "ps" 또는 "conserving", 기존 `Symbol(value)` 분기), `clutch_stiffness` → `stiffness_N_m_rad`, `clutch_damping` → `damping_N_m_s_rad`, `clutch_backlash` → `backlash_rad` [rad], `n_teeth` → `tooth_count`, `ring_hub_gap` → `ring_hub_gap_m`, `tooth_height` → `tooth_height_m`, `engagement_overlap` → `engagement_overlap_m`, `init_rel_angle` → `initial_angle_rad` [rad], `radius` → `mean_radius_m`, `fric_coeff` → `tooth_friction_coefficient`, `transl_stiffness` → `stop_stiffness_N_m`, `transl_damping` → `stop_damping_N_s_m`, `visc_fric_transl` → `linkage_viscous_N_s_m`, `back_stop` → `back_stop`, `engagement_velocity` → `engagement_speed_rad_s` (Inf 허용, TOML `inf`), `direction` → `direction` (문자열 "positive" 또는 "negative", 기존 `Symbol(value)` 분기), `init_pos` → `initial_position_m`.
    - conserving의 회로망 마디는 세 개다 (`nodes = ["h", "b", "s"]`). ConeClutch conserving과 같다.
-4. 예제 `examples/system/backlash_dog_clutch.toml`: 모델 **BK2** (아래 fixture와 같은 부품, 같은 순서, 같은 이름). 블록: `constant` (토크 2), `step` 둘 (0.1 s에 30, 3.0 s에 −60, `zero_crossing = true`) → `sum` → `physical_network`. method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 4, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `backlash_dog_clutch`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값" (사건 없이 `solve_ode`로 푼다. 검수 에이전트가 시제품 BK1~BK3으로 통과를 확인했다), `sparse_network.jl`.
+4. 예제 `examples/system/backlash_dog_clutch.toml`: 모델 **BK2** (아래 fixture와 같은 부품, 같은 순서, 같은 이름). 블록: `constant` (토크 2), `step` 둘 (0.1 s에 30, 3.0 s에 −60, `zero_crossing = true`) → `sum` → `physical_network`. method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 4, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `backlash_dog_clutch`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값" (사건 없이 `solve_ode`로 푼다. 검수 에이전트가 시제품 BK1~BK3으로 같은 검사 (`system_jacobian_pattern` 희소 패턴 대 밀집, `linear_solver` :auto와 :sparse)를 돌려 끝 값 차이 0을 확인했다), `sparse_network.jl`.
 5. 공용 파일 `benchmarks/backlash_dog_clutch_fixtures.jl`: 모듈 `BacklashDogClutchFixtures`. BK1~BK3 (`build_backlash_dog_clutch_system(name)`, 패키지 부품, 부품 추가 순서와 이름은 시제품 `build_bk_system`과 같다), 검은 상자 시험 9개 (`build_backlash_probe_system(name)`, 아래 B4 표), 출력 행 [1, 3, 5, 6], 기준·Simscape·시험 CSV 읽기, 상대 오차, 끝 시각, 사건 시각 빼기 도우미.
 6. 속도 측정 `benchmarks/compare/backlash_dog_clutch_work_precision.jl`: 문제 BK1~BK3, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 3 × 67 = 201줄. 자동 절대 허용치는 끈다 (기본값). `dog_clutch_work_precision.jl`과 같은 구조.
 7. `alternating_timing.jl`의 `MEASUREMENTS`에 `"backlash_dog_clutch"`: Nuri 스크립트 `backlash_dog_clutch_work_precision.jl`, MATLAB 함수 `simscape_backlash_dog_clutch_timing`, 쌍 셋 (dopri5/ode45, bdf/ode15s, ndf/ode15s), 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
@@ -215,7 +215,7 @@ Simscape 검사 (시험 K6, P2~P11, Q1~Q14, E8~E9). 모든 값은 유한해야 �
    - 관성 0.01 (ω0 5 또는 50) — `RotationalDetent(; viscous_N_m_s_rad=0, friction_ratio=0)` (a − 기준), 회전 운동 센서. 2 s, `n_steps` 20. DOPRI5와 BDF, rtol 1e-4와 1e-6 (atol 1e-3 rtol): 사건 수 = DOPRI5 rtol 1e-12 (atol 1e-15) 결과의 사건 수 (ω0 5: 21, ω0 50: 217), 기록의 각속도 차이 ≤ 1e-2.
    - 모드: `RotationalDetent(; initial_angle_rad=2π)`의 처음 모드 22, `initial_angle_rad=-2π`는 −6. 회전 Detent: `next_mode(d, 14, 2) == 15`, `next_mode(d, 1, 1) == 0`, `next_mode(d, 15, 1) == 14`, `next_mode(d, 0, 2) == 1`. 직선 Detent의 `next_mode`는 바뀌지 않는다 (`next_mode(t, 14, 2) == 1`, 무한 경계라 실제로 오지 않는다).
 9. BK1~BK3 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 BK1 20, BK2 26, BK3 157.
-10. 희소·조밀 (`linear_solver=:sparse`와 `:dense`, DOPRI5 rtol 1e-10): BK1~BK3 출력 차이 ≤ 1e-11 · max(1, 최대 크기), 사건 수 같음.
+10. 희소·조밀 (`linear_solver=:sparse`와 `:dense`, DOPRI5 rtol 1e-10): BK1~BK3 출력 차이 ≤ 1e-10 · max(1, 최대 크기), 사건 수 같음 (시제품: BK1 0, BK2 5.2e-13, BK3 2.4e-11).
 11. CLI: 예제 (BK2)가 fixture BK2 (DOPRI5 rtol 1e-8, atol 1e-11)와 `==`. CLI 키 (`model = "backlash"`)가 API 부품과 같은 결과를 낸다 (BK1과 BK3, 사례 글). `model = "dynamicmodal"`은 오류 ("unknown Dog Clutch model"). `model`이 없거나 "twomode"이면 `DogClutch`다 (038 예제가 그대로 돈다).
 
 ## 벤치마크 (`benchmarks/bench_backlash_dog_clutch.jl`, `run.jl`이 자동으로 찾는다)
@@ -261,7 +261,17 @@ B4 한계 (시제품 측정 최대의 3배를 유효 숫자 1개로 올림. 토�
 | R4 | 1e-12 | 4e-11 | 0 / 0, 3.4e-12 / 1.3e-11 | 0 |
 | G1 | DOPRI5 6e-6, BDF 2e-4 | 1e-15 | 1.9e-6 / 4.2e-5, 0 / 0 | 0 |
 
-TBD_TIMING
+## 시험 속도 판정 (검수 에이전트, 2026-12-02, 1회차)
+
+같은 정확도의 시간 비 (Nuri ÷ MATLAB, 점마다의 비, 중앙/최대). Nuri는 시제품 (`nuri_wp.jl`, 자동 절대 허용치 꺼짐), MATLAB은 `simscape_backlash_dog_clutch_timing.m`이다.
+
+| 모델 | dopri5/ode45 | bdf/ode15s | ndf/ode15s |
+|---|---|---|---|
+| BK1 | 0.062 / 0.10 | 0.097 / 0.14 | 0.099 / 0.13 |
+| BK2 | 0.45 / 0.52 | 0.35 / 0.53 | 0.35 / 0.54 |
+| BK3 | 0.47 / 0.56 | 0.51 / 0.55 | 0.52 / 0.55 |
+
+판정: 합격 (최대 0.56). BK2, BK3은 앞 작업보다 비가 크다 (이빨 축 마찰 tanh(4u′/1e-3)의 강성, 사건 26, 157개). 구현은 시제품보다 느려지면 안 된다 (모드 인코드·디코드에서 할당 금지, `evaluate!`에서 배열을 만들지 않는다).
 
 ## 허용 의존성
 
@@ -280,7 +290,7 @@ TBD_TIMING
 |---|---|---|---|
 | `packages/NuriNetwork/test/detents.jl` 97~99행 반복문 | 회전과 직선 모두 `next_mode(detent, 14, 2) == 1` | 회전은 `== 15`, 직선은 `== 1` (반복문을 나눈다. 5 → 4, 5 → 6은 둘 다 그대로) | 회전 모드에 회전 수를 넣었다 (Detent 고침) |
 | 같은 파일 101행 | `next_mode(rotational, 1, 1) == 14` | `== 0` | 같은 이유 (14 + 14 · (−1) = 0) |
-| `packages/NuriNetwork/test/dog_clutch.jl`의 CLI 오류 검사 | `model = "backlash"`는 오류 | `model = "dynamicmodal"`은 오류 | backlash가 이제 지원된다 |
+| `packages/NuriNetwork/test/dog_clutch.jl` 191행 CLI 오류 검사 | `model = "backlash"`는 오류 | `model = "dynamicmodal"`은 오류 | backlash가 이제 지원된다 |
 
 기준값과 허용 오차는 바꾸지 않는다. 그 밖의 `initial_mode` 검사 (8, 14, 1)는 φ0가 [−π, π)라 그대로다.
 
