@@ -55,3 +55,25 @@
 - 링 위치 z (상태, `init_pos`), z' = v_S. 점성 visc_fric_transl · v.
 - 멈춤 셋 (스프링 k_t, 감쇠 c_t = transl_damping): 뒤 (z < 0, back_stop일 때), 앞 (z > gap + h), 막힘 (z > gap, 풂 상태에서 이빨이 맞지 않거나 |Δω| > engagement_velocity일 때).
 - 결합 ⇔ z ≥ gap + overlap (풂은 확인할 것). 결합하면 토크 법칙은 PS와 같다.
+
+추가 (`cons_probe3.m`, `cons_probe4.m`):
+- X = init_pos + S 변위 (E1, E2: X는 10 mm, 센서 위치는 0에서 시작).
+- direction negative: 음의 방향으로 결합 (E3: F −50 → X = −13.05 mm, E3b: F 50 → X = +0.05 mm 뒤 멈춤). 결합 좌표 u = dir · X.
+- init_pos 8 mm (≥ gap + overlap)이면 시작부터 결합 (E4, 토크 16.77 = k (0.25 − δ/2) + c ω).
+- 음의 토크에서도 마찰 크기는 μ_K |T| / R_m (E5).
+- 풂 ⇔ u < gap + overlap (E6: 처음 각 20°로 결합 상태에서 −50 N으로 빼면 X = 5.979 mm에서 토크 0, E7 overlap 1 mm: 3.989 mm). 이력 없음.
+
+## 시제품 비교 (`bl_prototype.jl`, 감시 함수 없음)
+
+- PS (K1, K2, K4, K5, L1, L3, L8): 토크 차이 최대 1.0e-12 (토크 크기 17~44 N·m). X 차이 4e-18.
+- conserving (C1~C5, D1, D6, D7, E3~E6): DormandPrince (rtol 1e-10)로 X 차이 최대 1.6e-10, 토크 차이 7e-14.
+- D8 (반쯤 들어갔다 밀려남): DormandPrince는 t = 0.175 s (막힘 멈춤이 갑자기 켜지는 곳)에서 Newton 실패. BDF (rtol 1e-10)는 X 차이 3.9e-12 (D6 2.6e-12).
+  그러므로 멈춤 힘 = k_t · 깊이 + c_t · u' (밀려나는 동안에도 감쇠가 있다, 되튐 감쇠 있음)를 확인했다.
+
+## 추가 검은 상자 시험 (`bl_probe5.m`, `cons_probe5.m`, `cons_probe6.m`)
+
+- max_torque로 토크를 자르지 않는다 (P1: k 1e7에서 127336 N·m, P7: max_torque 10에서도 ±43.7).
+- 매개변수 검사 (PS와 conserving 공통): backlash > 0, backlash < 2π/N, stiffness > 0, damping > 0, overlap > 0, overlap < tooth_height. n_teeth 1 허용 (P6). PS는 radius 0 허용 (P8).
+- conserving 검사: radius > 0, fric_coeff > 0, transl_stiffness > 0, transl_damping > 0, visc_fric_transl ≥ 0, engagement_velocity > 0, ring_hub_gap > 0, tooth_height > 0, 0 ≤ dir · init_pos ≤ gap + h.
+  - visc 0이면 질량 없는 S 마디에서 초기 조건 풀이 실패 (Q6, 구조 문제).
+- direction negative: init_pos는 부호 있는 X0다 (E8: init_pos −8 mm → X −8 mm, 처음부터 결합, 토크 16.77 = E4와 같음). 8 mm는 "≥ 0" 오류.
