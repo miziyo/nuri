@@ -1,0 +1,133 @@
+# 시험 모델 BK2: 관성 H 0.05 (20 rad/s), 관성 R 0.1, Dog Clutch Dynamic with backlash (conserving 변속 연결, 링 질량 1 kg).
+# 클러치는 k 100 N·m/rad, c 1 N·m·s/rad, 맞물림 속도 6.5 rad/s이고 그 밖은 Simscape 기본값이다.
+# 토크 2 N·m (H)가 걸리고 변속 힘은 0.1 s에 +30 N, 3.0 s에 −60 N 계단이다 (합 30 N → −30 N).
+# 링은 속도 차 때문에 gap에서 막혔다가 (0.118 s), 느려진 뒤 (0.414 s) 이빨이 맞으면 결합하고 (0.570 s) 앞 멈춤에 닿는다.
+# 힘이 −30 N이 되면 풀리고 뒤 멈춤에 닿는다. 사건 없이 푸는 희소·조밀 BDF 검사 (system_speed.jl)에서는 풂 모드에 머문다.
+[case]
+name = "backlash_dog_clutch"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sh"
+type = "rotational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "sr"
+type = "rotational_motion_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "jh"
+type = "inertia"
+nodes = ["a"]
+inertia = 0.05
+w = 20.0
+
+[[block.component]]
+name = "jr"
+type = "inertia"
+nodes = ["b"]
+inertia = 0.1
+
+[[block.component]]
+name = "dh"
+type = "rotational_damper"
+nodes = ["a", "ground"]
+D = 0.05
+
+[[block.component]]
+name = "dr"
+type = "rotational_damper"
+nodes = ["b", "ground"]
+D = 0.1
+
+[[block.component]]
+name = "dc"
+type = "rotational_damper"
+nodes = ["a", "b"]
+D = 0.2
+
+[[block.component]]
+name = "th"
+type = "controlled_torque_source"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "ts"
+type = "torque_sensor"
+nodes = ["a", "h"]
+
+[[block.component]]
+name = "dog"
+type = "dog_clutch"
+nodes = ["h", "b", "s"]
+model = "backlash"
+shift_linkage = "conserving"
+clutch_stiffness = 100.0
+clutch_damping = 1.0
+engagement_velocity = 6.5
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["s"]
+mass = 1.0
+
+[[block.component]]
+name = "fs"
+type = "controlled_force_source"
+nodes = ["s", "ground"]
+
+[[block]]
+name = "tau"
+type = "constant"
+value = 2.0
+
+[[block]]
+name = "f1"
+type = "step"
+t_step = 0.1
+before = 0.0
+after = 30.0
+zero_crossing = true
+
+[[block]]
+name = "f2"
+type = "step"
+t_step = 3.0
+before = 0.0
+after = -60.0
+zero_crossing = true
+
+[[block]]
+name = "f"
+type = "sum"
+signs = [1, 1]
+
+[[connection]]
+from = "f1:1"
+to = "f:1"
+
+[[connection]]
+from = "f2:1"
+to = "f:2"
+
+[[connection]]
+from = "tau:1"
+to = "net:1"
+
+[[connection]]
+from = "f:1"
+to = "net:2"

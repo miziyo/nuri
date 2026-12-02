@@ -188,7 +188,7 @@ end
         @test DogClutch(; linkage=:position, engagement_threshold_rad_s=Inf) isa DogClutch
 
         @test_throws ArgumentError NuriNetwork.network_component_from_params(
-            Dict("type" => "dog_clutch", "model" => "backlash"))
+            Dict("type" => "dog_clutch", "model" => "dynamicmodal"))
         @test_throws ArgumentError NuriNetwork.network_component_from_params(
             Dict("type" => "dog_clutch", "shift_linkage_twomode" => "position"))
         @test_throws ArgumentError NuriNetwork.network_component_from_params(
