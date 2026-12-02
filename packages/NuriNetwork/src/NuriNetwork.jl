@@ -25,6 +25,7 @@ include("hard_stops.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
+include("disc_brake.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -56,7 +57,7 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
 export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
-export BandBrake, DoubleShoeBrake
+export BandBrake, DoubleShoeBrake, DiscBrake
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,
