@@ -41,3 +41,12 @@ engagement_block_stiffness 1e7 N/m, engagement_block_damping 300 N·s/m, init_po
 - 멈춤 접촉 중 반올림으로 X가 −4e-19가 되면 떠난 직후 뒤 멈춤 감시 (−u)가 이미 양수라 다시 접촉했다 (N6, τ_H −1). 고침: 떠날 때 위치를 경계에 맞추고, 충돌은 멈춤 쪽으로 움직일 때만 받는다.
 - 접촉 반력 q의 감시 부호: 뒤 접촉 dir q − f_tol, 앞 접촉 −dir q − f_tol (S4, S5로 확인).
 - 결과 (사건 시각 기록 제외, DOPRI5와 BDF rtol 1e-10): 시험 17개 모두 X 5.5e-11, ω 2.8e-11, T 3.3e-16 이하.
+
+## 시험 결과 더 (dm_probe4, MD 모델)
+
+- 방향 negative는 거울 (U1: X −13 mm). back_stop false이면 링이 0 아래로 자유롭게 간다 (U2).
+- 처음 결합에서 속도 차가 있으면 Simscape는 초기화 충돌 경고와 함께 두 속도의 평균을 준다 (U3, U4: 0.15). 물리 법칙이 아니라 초기화 결과다. Nuri는 038처럼 운동량 보존으로 한다. 시험 모델은 속도 차 없이 결합으로 시작한다 (MD2).
+- 검사 (C1~C16): w_threshold > 0 (Inf 허용), k_b > 0, c_b > 0, engaged_fric_transl ≥ 0, disengaged_fric_transl ≥ 0, v_tol ≥ 0 (0 허용), f_tol ≥ 0, 0 ≤ dir X0 ≤ gap + h, 0 < ov < h, gap > 0. shift_linkage는 Dynamic modal에서 무시된다 (PS로 두어도 conserving으로 돈다, C16).
+- 막힘에서 결합은 |Δω| ≤ w이고 u ≥ gap + ov일 때만 (MD3: Δω가 띠 안인데 u = 5.8 mm라 막힘에 남음). 처음 판은 u를 보지 않아 MD3이 0.31 s부터 틀렸다.
+- 막힘 모드에 속도 띠의 쪽 (Δω > w, 띠 안, Δω < −w)을 둔다. min(w ∓ Δω, u − gap − ov) 감시는 링이 6 mm 둘레에서 떨 때 빈 사건 9~11개를 냈다 (N1, N2, N4, S1).
+- MD1 (토크 0.5~2.5 s), MD2, MD3 (토크 0.04)의 Simscape 차이 (DOPRI5 rtol 1e-10, 출력별 상대): MD1 ω 2.7e-10, T 1.9e-15, X 2.2e-8; MD2 ω 9.9e-10, T 3.5e-10, X 1.3e-10; MD3 ω 1.5e-11, T 5.2e-16, X 1.6e-10.

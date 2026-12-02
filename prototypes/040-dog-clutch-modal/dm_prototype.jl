@@ -80,6 +80,9 @@ const RING_FRONT = 3
 const RING_BLOCKED = 4
 const RING_RESET_FREE = 5
 const RING_RESET_PROBE = 6
+const RING_BLOCKED_SLOW = 7      # 막힘이고 |Δω| ≤ w (u < gap + ov라 아직 결합 못 함)
+const RING_BLOCKED_NEGATIVE = 8  # 막힘이고 Δω < −w (RING_BLOCKED는 Δω > w)
+is_blocked(ring) = ring == RING_BLOCKED || ring == RING_BLOCKED_SLOW || ring == RING_BLOCKED_NEGATIVE
 
 modal_mode(rot, ring) = rot + 3 * (ring - 1)
 modal_parts(mode) = (mod(mode - 1, 3) + 1, div(mode - 1, 3) + 1)
@@ -160,12 +163,12 @@ function evaluate!(F, J, c::DogModalP, view, point, mode)
     u = coupling(c, view, point)
     rate = c.direction * across(point, view, 3)
     viscous = rot == ROT_LOCKED ? c.engaged_viscous : c.disengaged_viscous
-    if ring == RING_BLOCKED
+    if is_blocked(ring)
         viscous = 0.0   # 막힘에서는 링 점성이 없고 막힘 스프링·감쇠만 있다 (시험 Q6 맞춤)
     end
     force = viscous * rate
     slope = viscous
-    if ring == RING_BLOCKED
+    if is_blocked(ring)
         force += c.block_stiffness * (u - c.gap - c.overlap) + c.block_damping * rate
         slope += c.block_damping
     end
@@ -211,10 +214,19 @@ function guards!(g, c::DogModalP, view, point, mode)
     elseif ring == RING_FRONT
         g[view.guards[3]] = -c.direction * q * CONTACT_SIGN[] - c.force_tolerance
         g[view.guards[7]] = c.gap - u
-    elseif ring == RING_BLOCKED
+    elseif is_blocked(ring)
+        # 막힘에서 결합: |Δω| ≤ w이고 u ≥ gap + ov (둘 다). MD3: u = 5.8 mm에서 속도 차가 띠 안이어도 Simscape는 막힘에 남는다.
+        # 속도 띠의 쪽 (Δω > w, 띠 안, Δω < −w)을 모드에 두어 위치 감시는 띠 안에서만 쓴다 (빈 사건을 막는다).
         g[view.guards[4]] = c.gap - u
-        g[view.guards[5]] = c.threshold - slip
-        g[view.guards[6]] = c.threshold + slip
+        if ring == RING_BLOCKED
+            g[view.guards[5]] = c.threshold - slip
+        elseif ring == RING_BLOCKED_NEGATIVE
+            g[view.guards[6]] = c.threshold + slip
+        else
+            g[view.guards[1]] = u - c.gap - c.overlap
+            g[view.guards[5]] = slip - c.threshold
+            g[view.guards[6]] = -slip - c.threshold
+        end
     end
     return nothing
 end
@@ -225,7 +237,9 @@ function velocity_reset(c::DogModalP, mode, guard, view, point)
     engaged = rot == ROT_LOCKED
     if ring == RING_FREE && !engaged && guard == 1 && can_engage(c, view, point)
         return (modal_mode(ROT_LOCKED, RING_FREE), 0.0, nothing, 1)
-    elseif ring == RING_BLOCKED && (guard == 5 || guard == 6) && can_engage(c, view, point)
+    elseif (ring == RING_BLOCKED || ring == RING_BLOCKED_NEGATIVE) && (guard == 5 || guard == 6) && coupling(c, view, point) >= c.gap + c.overlap
+        return (modal_mode(ROT_LOCKED, RING_FREE), 0.0, nothing, 1)
+    elseif ring == RING_BLOCKED_SLOW && guard == 1
         return (modal_mode(ROT_LOCKED, RING_FREE), 0.0, nothing, 1)
     end
     # 링 멈춤 충돌은 멈춤 쪽으로 움직일 때만이다. 접촉 중 반올림으로 X가 경계를 1e-19만큼 넘으면 떠난 직후
@@ -245,10 +259,18 @@ end
 
 function next_mode(c::DogModalP, mode, guard, view, point)
     rot, ring = modal_parts(mode)
+    slip = across_difference(point, view)
     if ring == RING_FREE && rot != ROT_LOCKED && guard == 1
-        return modal_mode(rot, RING_BLOCKED)      # 결합 못 함 (속도 차 큼): 막힘
-    elseif ring == RING_BLOCKED && guard == 4
+        # 결합 못 함 (속도 차 큼): 막힘. 속도 띠의 쪽을 정한다.
+        return modal_mode(rot, slip > 0 ? RING_BLOCKED : RING_BLOCKED_NEGATIVE)
+    elseif is_blocked(ring) && guard == 4
         return modal_mode(rot, RING_FREE)         # gap 아래: 풂
+    elseif (ring == RING_BLOCKED || ring == RING_BLOCKED_NEGATIVE) && (guard == 5 || guard == 6)
+        return modal_mode(rot, RING_BLOCKED_SLOW) # 띠 안으로 (u < gap + ov라 결합 못 함)
+    elseif ring == RING_BLOCKED_SLOW && guard == 5
+        return modal_mode(rot, RING_BLOCKED)
+    elseif ring == RING_BLOCKED_SLOW && guard == 6
+        return modal_mode(rot, RING_BLOCKED_NEGATIVE)
     elseif guard == 7
         return modal_mode(ROT_FREE, RING_FREE)    # 결합에서 gap 아래: 풂
     end
