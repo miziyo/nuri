@@ -14,6 +14,11 @@ include(joinpath(@__DIR__, "dm_prototype.jl"))
 
 const MD_END = Dict("MD1" => 4.0, "MD2" => 2.0, "MD3" => 1.0)
 
+using NuriODE: with_maximum_step
+# MD3은 링이 앞 멈춤에 붙은 동안 상태가 거의 변하지 않아 걸음이 커지고, 사인 힘 (입력)에만 기대는 떠남 감시 함수의
+# 교차 두 번을 한 걸음에 건너뛴다 (DOPRI5 rtol 1e-7~1e-9). 032 C6처럼 maximum_step_s = t_end / 50 (Simulink 기본값)을 준다.
+md_method(name, method) = name == "MD3" ? with_maximum_step(method, MD_END[name] / 50) : method
+
 function md_clutch(name)
     if name == "MD2"
         return DogModalP(; direction=-1.0, init_position=-0.013)
