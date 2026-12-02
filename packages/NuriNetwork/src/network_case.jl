@@ -152,7 +152,8 @@ const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldampe
 const DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)
 
 # Simscape Dog Clutch의 `model`이 생성자와 키 표를 고른다 (다이오드의 `DIODE_MODELS`와 같은 방식).
-# twomode는 Two-mode, backlash는 Dynamic with backlash, dynamicmodal은 Dynamic modal이다. `model`을 적지 않으면 twomode다.
+# twomode는 Two-mode, backlash는 Dynamic with backlash, dynamicmodal은 Dynamic modal, clutch는 Friction clutch approximation이다.
+# `model`을 적지 않으면 twomode다.
 const DOG_CLUTCH_COMPONENTS = (
     twomode=(DogClutch, (
         shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
@@ -170,6 +171,12 @@ const DOG_CLUTCH_COMPONENTS = (
         disengaged_fric_transl=:disengaged_viscous_N_s_m, v_tol=:velocity_tolerance_m_s, f_tol=:force_tolerance_N,
         direction=:direction, engagement_block_stiffness=:block_stiffness_N_m,
         engagement_block_damping=:block_damping_N_s_m, init_pos=:initial_position_m)),
+    clutch=(FrictionDogClutch, (
+        shift_linkage=:shift_linkage, max_torque=:max_torque_N_m, radius=:mean_radius_m,
+        ring_hub_gap=:ring_hub_gap_m, tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m,
+        initial_state_engaged=:initial_engaged, back_stop=:back_stop, transl_stiffness=:stop_stiffness_N_m,
+        transl_damping=:stop_damping_N_s_m, visc_fric_transl=:linkage_viscous_N_s_m,
+        engagement_velocity=:engagement_speed_rad_s, direction=:direction, init_pos=:initial_position_m)),
 )
 
 const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
