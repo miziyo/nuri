@@ -1,0 +1,15 @@
+diff --git a/packages/NuriSystem/src/simulate_events.jl b/packages/NuriSystem/src/simulate_events.jl
+index 6b46d92..f02a392 100644
+--- a/packages/NuriSystem/src/simulate_events.jl
++++ b/packages/NuriSystem/src/simulate_events.jl
+@@ -97,6 +97,10 @@ end
+ 
+ function simulate_events(system, method; t_end, n_steps)
+     method = history_simulation_method(system, method)
++    # EXPERIMENT 043: 사건이 있는 시스템의 기본 최대 걸음 t_end/50 (Simulink 기본값).
++    if method isa Union{DormandPrince, BDF, NDF} && !isfinite(method.maximum_step_s)
++        method = NuriODE.with_maximum_step(method, Float64(t_end) / 50)
++    end
+     if method isa Union{Euler, Heun, RK4}
+         return simulate_fixed_events(system, method; t_end, n_steps)
+     end
