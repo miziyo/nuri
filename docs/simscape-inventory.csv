@@ -588,7 +588,7 @@ library,section,group,block,path,benchmark
 "Simscape Driveline","Brakes & Detents","Translational","Translational Detent","sdl_lib/Brakes & Detents/Translational/Translational Detent","bench_detent (037 N3; geometry parameterization not yet)"
 "Simscape Driveline","Clutches","","Cone Clutch","sdl_lib/Clutches/Cone Clutch","bench_cone (034 K1~K4, PS와 conserving 연결)"
 "Simscape Driveline","Clutches","","Disc Friction Clutch","sdl_lib/Clutches/Disc Friction Clutch","bench_brake (033 D3, D4)"
-"Simscape Driveline","Clutches","","Dog Clutch","sdl_lib/Clutches/Dog Clutch",""
+"Simscape Driveline","Clutches","","Dog Clutch","sdl_lib/Clutches/Dog Clutch","bench_dog_clutch (038 G1-G3; two-mode only, clutch/backlash/dynamicmodal not yet)"
 "Simscape Driveline","Clutches","","Double-Sided Synchronizer","sdl_lib/Clutches/Double-Sided Synchronizer",""
 "Simscape Driveline","Clutches","Fundamental Components","Fundamental Friction Clutch","sdl_lib/Clutches/Fundamental Components/Fundamental Friction Clutch","bench_clutch (032 core of C1-C6), friction_clutches.jl probes P10, P12"
 "Simscape Driveline","Clutches","","Logic-Controlled Clutch","sdl_lib/Clutches/Logic-Controlled Clutch","bench_clutch (032 C1 instant, C2 time constant)"
