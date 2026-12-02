@@ -201,6 +201,16 @@ mode_after_reset(::Component, old_mode, new_mode, view, point) = new_mode
 resolves_after_reset(::Component) = false
 
 """
+    resets_while_settling(component)
+
+시작과 사건 뒤의 모드 정리에서도 `velocity_reset`을 불러 충격량 되맞춤 (x⁺ = x⁻ + P S)을 할지 반환한다.
+true인 부품은 양수 감시 함수에서 `velocity_reset`이 요청을 돌려주면 모드 정리가 상태 x를 되맞춘다.
+상태를 바꾸면 안 되는 도함수·출력 계산의 모드 정리에서는 요청이 있는 모드 바뀜을 건너뛴다.
+기본값은 false다 (기존 부품의 모드 정리는 `next_mode`만 부른다).
+"""
+resets_while_settling(::Component) = false
+
+"""
     settled_mode(component, view, p, mode)
 
 양쪽 방향 감시 함수 g의 현재 값에 맞는 모드 m을 점 p = (z,x,u,t)에서 계산한다.

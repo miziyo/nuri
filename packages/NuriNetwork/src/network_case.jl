@@ -139,11 +139,19 @@ const NETWORK_COMPONENT_TYPES = (
         rel_x_vector=:relative_positions_m, force_vector=:forces_N, init_pos=:initial_position_m,
         interp_method=:interpolation, mu_visc=:viscous_N_s_m, friction_ratio=:friction_ratio,
         v_thr=:threshold_velocity_m_s)),
+    dog_clutch=(DogClutch, (
+        model=:model, shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
+        ring_hub_gap=:ring_hub_gap_m, tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
+
+# Simscape Dog Clutch의 `model` (지금은 Two-mode만)과 `shift_linkage_twomode` (논리 신호 또는 PS 위치)다.
+const DOG_CLUTCH_MODELS = (twomode=:two_mode,)
+
+const DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)
 
 const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
 
@@ -197,6 +205,10 @@ function network_component_from_params(params)
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
         elseif key === :remanent_field_parameters
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
+        elseif constructor === DogClutch && key === :model
+            push!(keywords, keyword => case_entry(DOG_CLUTCH_MODELS, value, "Dog Clutch model"))
+        elseif constructor === DogClutch && key === :shift_linkage_twomode
+            push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
         elseif key === :model
             push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
         elseif key === :transition_model
