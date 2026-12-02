@@ -1,24 +1,28 @@
 # 시제품 037: Simscape Driveline Rotational / Translational Detent (암호화 소스, 검은 상자 시험으로 정한 법칙, notes.md).
 # R에서 C로 전달하는 토크·힘 q = q_d(φ) + μ_visc v + r_f q_peak tanh(4 v/v_thr), φ = 상대 위치 (상태), v = e_R − e_C.
-# q_d: 노치마다 d = (감기) φ − 중심, 곡선 g(d)의 합. g는 조각 직선 (peak/width) 또는 표 (linear, makima, 범위 밖은 끝 값).
+# q_d: "점마다 감은 표 하나". 노치 중심 c_k마다 표 점 (x_j, y_j)를 옮겨 X = wrap(c_k + x_j), Y = y_j로 모은 뒤 X로 정렬한다.
+#      q_d(φ) = 표 보간 (linear 또는 makima), 입력 wrap(φ), 범위 밖은 끝 값. wrap(a) = mod(a + π, 2π) − π (회전만).
+#      peak/width 방식의 표 점: x = KNOT_X · W/2, y = KNOT_Y · q_peak (13점, linear).
 # 사용 (저장소 최상위): julia --project=. prototypes/037-detents/detent_prototype.jl [N1 N2 N3]
+#      환경 변수 DETENT_MODES = 1이면 표 구간 모드 판 (꺾임 감시 함수)을 쓴다.
 using NuriNetwork
 using NuriSystem
 using NuriODE: DormandPrince, BDF, NDF
 using Printf
 import NuriNetwork: port_domains, component_states, initial_states, evaluate!, state_derivatives!, is_linear
+import NuriNetwork: component_guards, guard_directions, initial_mode, next_mode, guards!
 using NuriNetwork: state, across_difference, evaluate_dissipator!
 
 const KNOT_X = [-1, -5 / 6, -2 / 3, -1 / 2, -1 / 3, -1 / 6, 0, 1 / 6, 1 / 3, 1 / 2, 2 / 3, 5 / 6, 1]
 const KNOT_Y = [0, -0.25, -0.75, -1, -0.75, -0.25, 0, 0.25, 0.75, 1, 0.75, 0.25, 0]
 
+wrap_angle(a) = mod(a + pi, 2pi) - pi
+
 struct DetentP <: Component
     rotational::Bool
-    xs::Vector{Float64}      # 곡선의 위치 점 [rad 또는 m] (peak/width는 KNOT_X · W/2)
-    ys::Vector{Float64}      # 곡선 값 [N·m 또는 N]
+    xs::Vector{Float64}      # 합친 표의 위치 점 (정렬, 회전은 감음) [rad 또는 m]
+    ys::Vector{Float64}      # 표 값 [N·m 또는 N]
     slopes::Vector{Float64}  # makima 기울기 (linear면 빈 벡터)
-    outside_zero::Bool       # peak/width는 범위 밖 0, 표는 끝 값
-    centers::Vector{Float64}
     wrap::Bool
     viscous::Float64
     kinetic::Float64         # r_f q_peak
@@ -42,14 +46,14 @@ function makima_slopes(x, y)
     return s
 end
 
-function profile_value(c::DetentP, d)
+# 표 구간 i (X_i ≤ d ≤ X_{i+1})의 보간 값. i = 0은 첫 점 아래, i = n은 끝 점 위 (끝 값).
+function interval_value(c::DetentP, d, i)
     xs = c.xs
-    if d <= xs[1]
-        return c.outside_zero ? 0.0 : c.ys[1]
-    elseif d >= xs[end]
-        return c.outside_zero ? 0.0 : c.ys[end]
+    if i <= 0
+        return c.ys[1]
+    elseif i >= length(xs)
+        return c.ys[end]
     end
-    i = searchsortedlast(xs, d)
     h = xs[i + 1] - xs[i]
     t = (d - xs[i]) / h
     if isempty(c.slopes)
@@ -59,27 +63,27 @@ function profile_value(c::DetentP, d)
     return h00 * c.ys[i] + h10 * h * c.slopes[i] + h01 * c.ys[i + 1] + h11 * h * c.slopes[i + 1]
 end
 
-function detent_force(c::DetentP, phi)
-    total = 0.0
-    for center in c.centers
-        d = phi - center
-        if c.wrap
-            d = mod(d + pi, 2pi) - pi
-        end
-        total += profile_value(c, d)
-    end
-    return total
-end
+profile_value(c::DetentP, d) = interval_value(c, d, searchsortedlast(c.xs, d))
+detent_force(c::DetentP, phi) = profile_value(c, c.wrap ? wrap_angle(phi) : phi)
 
 function DetentP(; rotational=true, parameterization=:peak, peak=0.25, width=5 * pi / 180, xs=Float64[], ys=Float64[],
         interp=:linear, centers=[0.0], wrap=true, viscous=0.1, ratio=0.01, threshold=10 * 2pi / 60, x0=0.0)
     if parameterization == :peak
-        px = KNOT_X .* (width / 2); py = KNOT_Y .* peak; slopes = Float64[]; zero_out = true; qpeak = peak
+        px = KNOT_X .* (width / 2); py = KNOT_Y .* peak; qpeak = peak; interp = :linear
     else
-        px = collect(Float64, xs); py = collect(Float64, ys); zero_out = false; qpeak = maximum(abs, py)
-        slopes = interp == :makima ? makima_slopes(px, py) : Float64[]
+        px = collect(Float64, xs); py = collect(Float64, ys); qpeak = maximum(abs, py)
     end
-    return DetentP(rotational, px, py, slopes, zero_out, collect(Float64, centers), rotational && wrap, viscous, ratio * qpeak, threshold, x0)
+    wrapped = rotational && wrap
+    X = Float64[]; Y = Float64[]
+    for center in centers
+        shifted = center .+ px
+        append!(X, wrapped ? wrap_angle.(shifted) : shifted)
+        append!(Y, py)
+    end
+    order = sortperm(X)
+    X = X[order]; Y = Y[order]
+    slopes = interp == :makima ? makima_slopes(X, Y) : Float64[]
+    return DetentP(rotational, X, Y, slopes, wrapped, viscous, ratio * qpeak, threshold, x0)
 end
 
 port_domains(c::DetentP) = c.rotational ? (MechanicalRotational, MechanicalRotational) : (MechanicalTranslational, MechanicalTranslational)
@@ -87,21 +91,93 @@ component_states(::DetentP) = 1
 initial_states(c::DetentP) = [c.x0]
 is_linear(::DetentP) = false
 
-function evaluate!(F, J, c::DetentP, view, p, mode)
+function detent_evaluate!(F, J, c::DetentP, view, p, detent_part)
     v = across_difference(p, view)
     factor = tanh(4 * v / c.threshold)
-    offset = detent_force(c, state(p, view, 1)) + c.kinetic * factor
+    offset = detent_part + c.kinetic * factor
     # q = offset(φ, v) + μ_visc v. 기울기 G = μ_visc + q_k (4/v_thr)(1 − tanh²). offset의 v 부분은 G v로 바꿔 쓴다.
     conductance = c.viscous + c.kinetic * (4 / c.threshold) * (1 - factor^2)
     return evaluate_dissipator!(F, J, view, p, conductance, offset + (c.viscous - conductance) * v)
 end
+
+evaluate!(F, J, c::DetentP, view, p, mode) = detent_evaluate!(F, J, c, view, p, detent_force(c, state(p, view, 1)))
 
 function state_derivatives!(dx, ::DetentP, view, p, mode)
     dx[view.states[1]] = across_difference(p, view)
     return nothing
 end
 
-# 환경 변수 DETENT_MODES = 1이면 구간 모드 판 (꺾임 감시 함수)을 쓴다.
+# ---------------------------------------------------------------------------------------------
+# 표 구간 모드 판. 꺾이는 점 = 합친 표의 X (회전은 ±π도 경계). 구간 s = 1..S, 경계 [P_s, P_{s+1}].
+# 모드 = s. 감시 함수 2개 (구간 아래 끝, 위 끝을 지남). 노치 수와 무관하다.
+# 회전은 구간 가운데를 기준으로 감는다: d = mod(φ − 가운데 + π, 2π) − π + 가운데. 구간 안에서 연속이다.
+struct DetentModeP <: Component
+    base::DetentP
+    bounds::Vector{Float64}   # P_1 < ... < P_{S+1}
+    intervals::Vector{Int}    # 구간 s의 표 구간 번호 i
+end
+
+function DetentModeP(base::DetentP)
+    inner = unique(base.wrap ? filter(x -> -pi < x < pi, base.xs) : base.xs)
+    bounds = base.wrap ? vcat(-pi, inner, pi) : vcat(-Inf, inner, Inf)
+    intervals = Int[]
+    for s in 1:(length(bounds) - 1)
+        lower = bounds[s]; upper = bounds[s + 1]
+        probe = isfinite(lower) ? (isfinite(upper) ? (lower + upper) / 2 : lower + 1.0) : upper - 1.0
+        push!(intervals, searchsortedlast(base.xs, probe))
+    end
+    return DetentModeP(base, bounds, intervals)
+end
+
+segment_count(c::DetentModeP) = length(c.bounds) - 1
+port_domains(c::DetentModeP) = port_domains(c.base)
+component_states(::DetentModeP) = 1
+initial_states(c::DetentModeP) = [c.base.x0]
+is_linear(::DetentModeP) = false
+component_guards(::DetentModeP) = 2
+guard_directions(::DetentModeP) = (1, 1)
+
+function segment_position(c::DetentModeP, phi, s)
+    if !c.base.wrap
+        return phi
+    end
+    middle = (c.bounds[s] + c.bounds[s + 1]) / 2
+    # 2π의 정수배만 뺀다 (mod 식은 φ = 경계에서 반올림 오차 ±2e-16을 만들어 이웃 구간이 서로 넘긴다).
+    turns = round((phi - middle) / (2pi))
+    return phi - turns * 2pi
+end
+
+function initial_mode(c::DetentModeP)
+    d = c.base.wrap ? wrap_angle(c.base.x0) : c.base.x0
+    return clamp(searchsortedlast(c.bounds, d), 1, segment_count(c))
+end
+
+function evaluate!(F, J, c::DetentModeP, view, p, mode)
+    d = segment_position(c, state(p, view, 1), mode)
+    return detent_evaluate!(F, J, c.base, view, p, interval_value(c.base, d, c.intervals[mode]))
+end
+
+function state_derivatives!(dx, ::DetentModeP, view, p, mode)
+    dx[view.states[1]] = across_difference(p, view)
+    return nothing
+end
+
+function guards!(g, c::DetentModeP, view, p, mode)
+    d = segment_position(c, state(p, view, 1), mode)
+    lower = c.bounds[mode]; upper = c.bounds[mode + 1]
+    g[view.guards[1]] = isfinite(lower) ? lower - d : -1.0
+    g[view.guards[2]] = isfinite(upper) ? d - upper : -1.0
+    return nothing
+end
+
+function next_mode(c::DetentModeP, mode, guard)
+    count = segment_count(c)
+    if guard == 1
+        return mode == 1 ? count : mode - 1
+    end
+    return mode == count ? 1 : mode + 1
+end
+
 add_detent!(net, detent, ports...) = add_component!(net, "detent", get(ENV, "DETENT_MODES", "0") == "1" ? DetentModeP(detent) : detent, ports...)
 
 const STOP_S = Dict("N1" => 5.0, "N2" => 5.0, "N3" => 5.0)
@@ -154,7 +230,7 @@ function main(names)
     for name in names
         fine = simulate(build(name), DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-15); t_end=STOP_S[name], n_steps=100)
         reference = model_outputs(fine, name)
-        @printf("%s: 출력 끝 %s\n", name, string(round.(reference[:, end]; sigdigits=6)))
+        @printf("%s: 사건 %d개, 출력 끝 %s\n", name, length(fine.events), string(round.(reference[:, end]; sigdigits=6)))
         for (label, kind) in (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
             for rtol in (1e-6, 1e-9)
                 result = nothing
@@ -166,113 +242,6 @@ function main(names)
             end
         end
     end
-end
-
-
-# ---------------------------------------------------------------------------------------------
-# 구간 모드 판 (꺾임 감시 함수). 노치 k마다 곡선 구간 s ∈ 0..n (n = 점 수, 0은 첫 점 아래, n은 끝 점 위)를 모드로 둔다.
-# 모드 = Σ s_k B^(k−1), B = n + 1. 감시 함수는 노치마다 둘 (구간 아래 끝, 위 끝을 지남).
-# 감기 (회전)는 구간 가운데를 기준으로 한다: d = mod(φ − 중심 − 가운데 + π, 2π) − π + 가운데. 구간 안에서 연속이다.
-import NuriNetwork: component_guards, guard_directions, initial_mode, next_mode, guards!
-
-struct DetentModeP <: Component
-    base::DetentP
-end
-segment_count(c::DetentModeP) = length(c.base.xs) + 1
-port_domains(c::DetentModeP) = port_domains(c.base)
-component_states(::DetentModeP) = 1
-initial_states(c::DetentModeP) = [c.base.x0]
-is_linear(::DetentModeP) = false
-component_guards(c::DetentModeP) = 2 * length(c.base.centers)
-guard_directions(c::DetentModeP) = Tuple(ones(Int, 2 * length(c.base.centers)))
-
-function segment_bounds(c::DetentModeP, s)
-    xs = c.base.xs; n = length(xs)
-    lower = s == 0 ? (c.base.wrap ? -pi : -Inf) : xs[s]
-    upper = s == n ? (c.base.wrap ? pi : Inf) : xs[s + 1]
-    return lower, upper
-end
-segment_of(c::DetentModeP, mode, k) = div(mode, segment_count(c)^(k - 1)) % segment_count(c)
-
-function segment_distance(c::DetentModeP, phi, k, s)
-    d = phi - c.base.centers[k]
-    if c.base.wrap
-        lower, upper = segment_bounds(c, s)
-        middle = (lower + upper) / 2
-        d = mod(d - middle + pi, 2pi) - pi + middle
-    end
-    return d
-end
-
-function segment_value(c::DetentModeP, d, s)
-    b = c.base; xs = b.xs; n = length(xs)
-    if s == 0
-        return b.outside_zero ? 0.0 : b.ys[1]
-    elseif s == n
-        return b.outside_zero ? 0.0 : b.ys[end]
-    end
-    h = xs[s + 1] - xs[s]; t = (d - xs[s]) / h
-    if isempty(b.slopes)
-        return b.ys[s] + t * (b.ys[s + 1] - b.ys[s])
-    end
-    h00 = 2t^3 - 3t^2 + 1; h10 = t^3 - 2t^2 + t; h01 = -2t^3 + 3t^2; h11 = t^3 - t^2
-    return h00 * b.ys[s] + h10 * h * b.slopes[s] + h01 * b.ys[s + 1] + h11 * h * b.slopes[s + 1]
-end
-
-function initial_mode(c::DetentModeP)
-    mode = 0
-    for k in eachindex(c.base.centers)
-        d = c.base.x0 - c.base.centers[k]
-        if c.base.wrap
-            d = mod(d + pi, 2pi) - pi
-        end
-        s = searchsortedlast(c.base.xs, d)
-        mode += s * segment_count(c)^(k - 1)
-    end
-    return mode
-end
-
-function evaluate!(F, J, c::DetentModeP, view, p, mode)
-    b = c.base
-    phi = state(p, view, 1)
-    total = 0.0
-    for k in eachindex(b.centers)
-        s = segment_of(c, mode, k)
-        total += segment_value(c, segment_distance(c, phi, k, s), s)
-    end
-    v = across_difference(p, view)
-    factor = tanh(4 * v / b.threshold)
-    conductance = b.viscous + b.kinetic * (4 / b.threshold) * (1 - factor^2)
-    return evaluate_dissipator!(F, J, view, p, conductance, total + b.kinetic * factor + (b.viscous - conductance) * v)
-end
-
-function state_derivatives!(dx, ::DetentModeP, view, p, mode)
-    dx[view.states[1]] = across_difference(p, view)
-    return nothing
-end
-
-function guards!(g, c::DetentModeP, view, p, mode)
-    phi = state(p, view, 1)
-    for k in eachindex(c.base.centers)
-        s = segment_of(c, mode, k)
-        lower, upper = segment_bounds(c, s)
-        d = segment_distance(c, phi, k, s)
-        g[view.guards[2k - 1]] = isfinite(lower) ? lower - d : -1.0
-        g[view.guards[2k]] = isfinite(upper) ? d - upper : -1.0
-    end
-    return nothing
-end
-
-function next_mode(c::DetentModeP, mode, guard)
-    k = div(guard + 1, 2)
-    s = segment_of(c, mode, k)
-    n = segment_count(c) - 1
-    if isodd(guard)
-        new_s = s == 0 ? n : s - 1
-    else
-        new_s = s == n ? 0 : s + 1
-    end
-    return mode + (new_s - s) * segment_count(c)^(k - 1)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
