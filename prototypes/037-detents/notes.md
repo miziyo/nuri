@@ -19,3 +19,18 @@
 4. 표 방식 (tlu): 표 [rel_phi_vector, torque_vector]의 보간, 범위 밖 0 (기본 표는 끝 값이 0이라 외삽 규칙은 아직 모름).
    - linear: 선형 보간. 시험 F: 2.2e-14.
    - smooth: modified Akima (makima). 시험 G: 3.2e-14 (pchip 0.027, akima 0.013은 아님).
+5. 표의 범위 밖 (시험 H, 끝 값 −0.3, 0.4): 끝 값을 유지한다 (nearest). 최대 차이 1.8e-14. 0으로 두거나 선형 외삽하면 0.4, 0.75만큼 다르다. 그래서 노치 중심에서 멀어도 끝 값의 토크가 남는다 (Simscape 그대로).
+6. 표 방식의 마찰 기준 T_peak = max |torque_vector| (시험 I: 0.4로 5.6e-16, 0.3이나 0.25는 1e-3 이상 다름).
+
+## Translational Detent (포트 R = LConn1, C = RConn1)
+
+- by peak force and notch width: 회전과 같은 조각 직선 곡선 (x = d/(W/2), 힘 [N], 위치 [m]). 시험 J (T 7 N, W 50 mm): 2.0e-13.
+- 마찰: μ_visc v + r_f F_peak tanh(4v/v_thr). 시험 K (v_thr 0.02 m/s): 5.3e-16.
+- 노치는 하나 (중심 0), 배치 매개변수와 감기가 없다.
+- by table lookup: 회전과 같을 것 (확인할 것). by geometry (공, 원뿔 노치, 네 영역): 아직 시험하지 않았다.
+
+## 범위 제안 (037)
+
+- Rotational Detent: 두 매개변수화 (peak/width, 표 linear·smooth), 두 배치 (regular, vector), 마찰.
+- Translational Detent: peak/width와 표. geometry 방식은 다음 작업 (검은 상자 시험이 더 필요하다).
+- 꺾임 (조각 직선 곡선, 선형 표)은 상태 φ의 함수다. 감시 함수를 둘지는 시제품의 정확도와 속도로 정한다 (025의 교훈: 꺾임 감시 함수가 속도와 정확도에 영향).
