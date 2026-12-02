@@ -1,7 +1,8 @@
 # 시제품 040: Dog Clutch "Dynamic modal" (conserving). 법칙은 notes.md.
 # 포트 H (1), R (2) 회전, S (3) 직선. 상태 X [m] 하나. 내부 미지수 τ (잠김 토크), q (링 멈춤 반력) 둘. 출력 X.
 # 모드 = rot + 3 (ring − 1). rot: 1 잠김 (Δω = 0), 2 풂 (τ = 0), 3 시험 (τ = −1).
-# ring: 1 자유, 2 뒤 접촉 (v_S = 0), 3 앞 접촉 (v_S = 0), 4 막힘 (스프링), 5 되맞춤 자유 (q = 0), 6 되맞춤 시험 (q = 1).
+# ring: 1 자유, 2 뒤 접촉 (v_S = 0), 3 앞 접촉 (v_S = 0), 4 막힘 (Δω > w), 5 막힘 (|Δω| ≤ w), 6 막힘 (Δω < −w),
+#       7 되맞춤 자유 (q = 0), 8 되맞춤 시험 (q = 1). (명세 040과 같은 번호)
 # 되맞춤 경로 (channel): 1 회전 잠김 (포트 1 − 2, 각운동량), 2 링 (포트 3 − 땅, 링 운동량, 상태 X 맞춤).
 using NuriNetwork
 using NuriSystem
@@ -78,10 +79,10 @@ const RING_FREE = 1
 const RING_BACK = 2
 const RING_FRONT = 3
 const RING_BLOCKED = 4
-const RING_RESET_FREE = 5
-const RING_RESET_PROBE = 6
-const RING_BLOCKED_SLOW = 7      # 막힘이고 |Δω| ≤ w (u < gap + ov라 아직 결합 못 함)
-const RING_BLOCKED_NEGATIVE = 8  # 막힘이고 Δω < −w (RING_BLOCKED는 Δω > w)
+const RING_BLOCKED_SLOW = 5      # 막힘이고 |Δω| ≤ w (u < gap + ov라 아직 결합 못 함)
+const RING_BLOCKED_NEGATIVE = 6  # 막힘이고 Δω < −w (RING_BLOCKED는 Δω > w)
+const RING_RESET_FREE = 7
+const RING_RESET_PROBE = 8
 is_blocked(ring) = ring == RING_BLOCKED || ring == RING_BLOCKED_SLOW || ring == RING_BLOCKED_NEGATIVE
 
 modal_mode(rot, ring) = rot + 3 * (ring - 1)
