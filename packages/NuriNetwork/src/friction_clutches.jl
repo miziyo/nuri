@@ -16,6 +16,8 @@
 # 사건으로 잡아야, 한계가 0인 동안 반올림으로 들어간 미끄럼 모드를 잠글 수 있다.
 const CLUTCH_FREE_MODE = 2
 const CLUTCH_PROBE_MODE = 3
+# 반올림 수준의 미끄럼 기준 비율: |S| ≤ 1e-12 max(|e_1|, |e_2|, 1) (`clutch_slip_is_rounding`).
+const CLUTCH_ROUNDING_SLIP_RATIO = 1e-12
 
 """
     FrictionClutch
@@ -194,30 +196,48 @@ end
 end
 
 """
+    clutch_slip_is_rounding(component::FrictionClutch, point, view)
+
+미끄럼 S = e_F − e_B [rad/s 또는 m/s]가 반올림 수준인지 반환한다:
+|S| ≤ 1e-12 · max(|e_1|, |e_2|, 1) (e_1, e_2는 포트 1, 2의 위치량 [rad/s 또는 m/s]).
+기어 비나 BDF/NDF 같은 적분 방법은 같은 속도를 1e-15 정도 다르게 만들 수 있어, 이 크기의 미끄럼은
+0으로 본다. `next_mode`, `settled_mode`, `velocity_reset`이 같은 기준을 쓴다.
+"""
+@inline function clutch_slip_is_rounding(component::FrictionClutch, point, view)
+    slip = clutch_slip(component, point, view)
+    position_scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
+    return abs(slip) <= CLUTCH_ROUNDING_SLIP_RATIO * position_scale
+end
+
+"""
     next_mode(component::FrictionClutch, mode, guard, view, point)
 
-감시 함수 guard가 0을 지난 사건 점 point의 값을 보고 다음 모드를 반환한다.
-문턱 감시 함수 (guard = 4, 문턱 여유 m = 입력 − 문턱이 0을 올라 지남)는 미끄럼 모드 (±1)이고
-|S| ≤ 1e-12 · max(|e_B|, |e_F|, 1)이면 잠김 0으로 바꾸고, 그 밖은 모드를 그대로 둔다
-(S = e_F − e_B [rad/s 또는 m/s]). 한계가 0인 동안 반올림 (약 1e-16)으로 미끄럼 모드에 들어가면
-S는 0 그대로인데, 마찰이 생기면 모드 방향의 마찰이 S를 모드와 반대로 움직인다. 미끄럼 감시 함수
-(모드 1은 −S)가 정확히 0에서 출발해 사건 탐지가 0 지남을 놓치므로, 마찰이 생기는 순간에 잠가야 한다.
-다른 감시 함수는 점을 보지 않는 3인자 `next_mode`를 부른다.
+감시 함수 guard가 0을 지난 점 point의 값을 보고 다음 모드를 반환한다 (S = e_F − e_B [rad/s 또는 m/s]).
+
+- 미끄럼 모드 (±1)에서 미끄럼 감시 함수 (guard = 1)나 문턱 감시 함수 (guard = 4)가 양수인데
+  |S|가 반올림 수준 (`clutch_slip_is_rounding`)이면 모드를 그대로 둔다. 반올림 값 S ≈ 1e-15는
+  부호에 방향 정보가 없다. 잠긴 동안 BDF/NDF가 쌓은 S ≈ 1e-15에서 모드 정리가 감시 1로 미끄럼
+  방향을 뒤집으면 클러치가 거꾸로 미끄러져 에너지가 생긴다 (결함 D2). S가 실제로 0을 지나는
+  사건에서는 `velocity_reset`이 `next_mode`보다 먼저 잠그므로 사건의 동작은 같다.
+- 문턱 감시 함수 (guard = 4, 문턱 여유 m = 입력 − 문턱이 0을 올라 지남)는 그 밖에도 모드를 바꾸지
+  않는다. 한계가 0인 동안 반올림으로 미끄럼 모드에 들어간 클러치는 마찰이 생기는 사건에서
+  `velocity_reset`이 잠근다. 모드 정리 (`resets_while_settling`이 false)에서 `next_mode`가 잠그면
+  잠긴 채 입력 계단으로 정지 한계를 넘을 때 잠김 → 미끄럼 (감시 2) → 잠김 (감시 4)이 끝없이
+  되풀이된다 (결함 D1).
+- 그 밖은 점을 보지 않는 3인자 `next_mode`를 부른다.
 """
 function next_mode(component::FrictionClutch, mode, guard, view, point)
-    if guard != 4
-        return next_mode(component, mode, guard)
+    if abs(mode) == 1
+        if guard == 1 || guard == 4
+            if clutch_slip_is_rounding(component, point, view)
+                return mode
+            end
+        end
     end
-    if abs(mode) != 1
+    if guard == 4
         return mode
     end
-    slip = clutch_slip(component, point, view)
-    # 반올림 수준의 미끄럼은 0으로 본다 (`settled_mode`와 같은 기준).
-    scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
-    if abs(slip) <= 1e-12 * scale
-        return 0
-    end
-    return mode
+    return next_mode(component, mode, guard)
 end
 
 """
@@ -247,8 +267,7 @@ function settled_mode(component::FrictionClutch, view, point, mode)
     end
     slip = clutch_slip(component, point, view)
     # 반올림 수준의 미끄럼은 0으로 본다 (기어 비 등으로 같은 속도가 1e-17만큼 다를 수 있다).
-    scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
-    if abs(slip) <= 1e-12 * scale
+    if clutch_slip_is_rounding(component, point, view)
         return 0
     end
     if slip > 0
@@ -260,9 +279,29 @@ function settled_mode(component::FrictionClutch, view, point, mode)
     return -1
 end
 
-function velocity_reset(::FrictionClutch, mode, guard, view, point)
-    if abs(mode) == 1 && guard == 1
-        return (0, 0.0, nothing)
+"""
+    velocity_reset(component::FrictionClutch, mode, guard, view, point)
+
+미끄럼 모드 (±1)의 사건에서 속도를 맞춰 잠그는 요청 `(0, 0.0, nothing)`을 반환한다. 요청은 두 경우다.
+
+- 미끄럼 감시 함수 (guard = 1)가 0을 지날 때: S = e_F − e_B = 0 (잠김).
+- 문턱 감시 함수 (guard = 4)가 0을 지나는 순간 (마찰이 생김)에 |S|가 반올림 수준
+  (`clutch_slip_is_rounding`)일 때: 한계가 0인 동안 반올림으로 들어간 미끄럼 모드는 S = 0 그대로라
+  마찰이 생길 때 미끄럼 감시 함수가 0 지남을 놓치므로 잠근다. 이 잠김은 사건에서만 필요하다.
+  모드 정리의 `next_mode`가 잠그면 잠김과 미끄럼이 끝없이 되풀이된다 (결함 D1).
+
+되맞춤 뒤 `mode_after_reset`이 잠긴 점의 토크 τ로 잠김과 미끄럼을 정한다. 그 밖은 `nothing`이다.
+"""
+function velocity_reset(component::FrictionClutch, mode, guard, view, point)
+    if abs(mode) == 1
+        if guard == 1
+            return (0, 0.0, nothing)
+        end
+        if guard == 4
+            if clutch_slip_is_rounding(component, point, view)
+                return (0, 0.0, nothing)
+            end
+        end
     end
     return nothing
 end

@@ -35,5 +35,6 @@ include("dog_clutch.jl")
 include("backlash_dog_clutch.jl")
 include("modal_dog_clutch.jl")
 include("friction_dog_clutch.jl")
+include("friction_clutch_settling.jl")
 
 end

@@ -437,11 +437,21 @@ end
 새 연결 모드가 2이고 옛 연결 모드가 2가 아니며 클러치가 ±1이고 |S| ≤ 1e-12 max(|ω_B|, |ω_F|, 1)이면
 클러치를 0 (잠김)으로 바꾼다: 한계가 0인 동안 반올림 토크로 풀린 클러치는 S = 0인 채 미끄럼 모드에 있어,
 마찰이 생길 때 미끄럼 감시 함수가 0 지남을 놓치기 때문이다.
+클러치 미끄럼 감시 함수 (guard = 3)가 양수인데 클러치 모드가 ±1이고 |S|가 반올림 수준
+(`clutch_slip_is_rounding`)이면 모드를 그대로 둔다: 반올림 미끄럼은 방향 정보가 없어 뒤집으면
+거꾸로 미끄러지고, 실제 0 지남은 `velocity_reset`이 먼저 잠근다 (`next_mode(::FrictionClutch, ...)`와 같다).
 """
 function next_mode(component::ConeClutch{:conserving}, mode, guard, view, point)
     clutch_mode = clutch_mode_part(mode)
     link_mode = link_mode_part(mode)
     if guard >= 3
+        if guard == 3
+            if abs(clutch_mode) == 1
+                if clutch_slip_is_rounding(component, point, view)
+                    return mode
+                end
+            end
+        end
         new_clutch = next_mode(component, clutch_mode, guard - 2)
         return cone_clutch_mode(new_clutch, link_mode)
     end

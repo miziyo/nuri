@@ -106,7 +106,10 @@ end
             NuriNetwork.cone_clutch_mode(1, 2)
         @test next_mode(linked, NuriNetwork.cone_clutch_mode(0, 2), 4, nothing, nothing) ==
             NuriNetwork.cone_clutch_mode(-1, 2)
-        @test next_mode(linked, NuriNetwork.cone_clutch_mode(1, 2), 3, nothing, nothing) ==
+        # 클러치 미끄럼 감시 함수 (3)는 점의 미끄럼을 본다: 포트 위치량 (ω_B, ω_F) = (1.0, 0.5)는 반올림 미끄럼이 아니다.
+        slip_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)
+        slip_point = NetworkPoint([1.0, 0.5, 0.0, 0.0], [0.0], Float64[], 0.0)
+        @test next_mode(linked, NuriNetwork.cone_clutch_mode(1, 2), 3, slip_view, slip_point) ==
             NuriNetwork.cone_clutch_mode(-1, 2)
 
         # 되맞춤: 잠김 사건에서 클러치는 0으로 가고, 자유·시험 모드는 연결 모드를 지킨다.
