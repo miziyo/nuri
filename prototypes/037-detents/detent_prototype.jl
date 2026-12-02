@@ -109,7 +109,7 @@ const STOP_S = Dict("N1" => 5.0, "N2" => 5.0, "N3" => 5.0)
 # N1: 관성 0.001 (R, 처음 3 rad/s), Rotational Detent (R − 기준; peak 0.05, W 20°, 노치 3개 같은 간격, μ_visc 0.0005,
 #     r_f 0.05, ω_thr 10 rpm, φ0 0), 5 s. 노치를 여러 번 지나며 감기다가 한 노치에 갇힌다.
 # N2: 관성 0.002 (R), Rotational Detent (표 [−5 −4 −3 −1 1 3 4 5]°, [0 0 −.25 −.1 .1 .25 0 0] N·m, makima,
-#     중심 [−40, 0, 30, 85]°, μ_visc 0.01, r_f 0.02, ω_thr 10 rpm, φ0 0), 토크 0.3 sin 2t (R), 5 s.
+#     중심 [−40, 0, 30, 85]°, μ_visc 0.01, r_f 0.02, ω_thr 10 rpm, φ0 0), 비틀림 스프링 0.3 (R − 기준), 토크 0.4 sin 2t (R), 5 s.
 # N3: 질량 0.2 (R), Translational Detent (R − 기준; peak 10 N, W 30 mm, μ_visc 0.1, r_f 0.01, v_thr 0.05, x0 −20 mm),
 #     직선 스프링 100 N/m (R − 기준), 힘 12 sin 2t (R), 5 s.
 function build(name; linear_solver=:auto)
@@ -126,8 +126,9 @@ function build(name; linear_solver=:auto)
         add_detent!(net, DetentP(; parameterization=:table, xs=[-5, -4, -3, -1, 1, 3, 4, 5] .* (pi / 180),
             ys=[0, 0, -0.25, -0.1, 0.1, 0.25, 0, 0], interp=:makima, centers=[-40, 0, 30, 85] .* (pi / 180),
             viscous=0.01, ratio=0.02), "r", "ground")
+        add_component!(net, "k", RotationalSpring(; stiffness_N_m_rad=0.3), "r", "ground")
         add_component!(net, "src", ControlledTorqueSource(), "r", "ground")
-        push!(sources, "tau" => SineWave(; amplitude=0.3, angular_frequency_rad_s=2.0))
+        push!(sources, "tau" => SineWave(; amplitude=0.4, angular_frequency_rad_s=2.0))
     else
         add_component!(net, "sens", TranslationalMotionSensor(), "r", "ground")
         add_component!(net, "M", Mass(; mass_kg=0.2), "r")
