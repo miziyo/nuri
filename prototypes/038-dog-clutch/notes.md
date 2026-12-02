@@ -65,3 +65,25 @@ PS 방식 (`shift_linkage_twomode = PS`, S = 변속 위치 z [m]):
 현재 충격량 되맞춤 (`velocity_reset` → `impulse_reset!`)은 `apply_event!` (부품 감시 함수 사건)에서만 불린다. 시작 (`start_mode!`)과 다른 블록의 사건 뒤 모드 정리 (`refresh_mode!` → `settle_network_modes!`)는 `next_mode`만 부른다. 그래서 입력 계단이나 시작에서 결합하면 속도 차가 남는다. 해결 후보:
 1. 모드 정리에서도 되맞춤을 부른다 (부품이 고르는 새 인터페이스, 기본 끔 → 기존 결과 불변).
 2. 입력 계단 시각에 부품 감시 함수가 같은 사건으로 잡히게 한다 (사건 동시 처리 순서에 기댐, 불안정).
+
+## 6차 시험 (`dog_probe6.m`): 결합 충격과 시작 규칙
+
+| 시험 | 연결 | 결과 |
+|---|---|---|
+| T1 | 관성 H — 스프링 100 — 클러치 H (질량 없는 마디) | 잠기는 순간 클러치 H 마디가 R 관성 속도 (0)로 뛴다 (스프링은 충격을 전하지 않음) |
+| T2 | 각속도 원천 (0.4) — H | R이 0.4로 뛴다 (무한 관성) |
+| T3 | R 쪽 Simple Gear 비 2 | 반사 관성 J/4로 운동량 보존: 0.4 / 1.25 = 0.32 (JR −0.16) |
+| T4 | 기어, 차이 1.0 | 결합 안 함 |
+| U1 | 처음 잠김, 차이 1 > 문턱, S 1 | 시작에서 풂 |
+| U2 | 처음 잠김, S 0.5 | 시작에서 풂 (유지 규칙은 시작에 적용되지 않음) |
+
+시작 규칙: initial_state_engaged와 관계없이 시작 상태 = 결합 조건 (S == 1 이고 |Δω| < w_thr)이고, 참이면 운동량 보존으로 맞춘다 (Q3, Q5, U1, U2). 충격 규칙은 Nuri `impulse_reset!` (032)의 계산과 같다 (강체로 이어진 관성으로 운동량 보존).
+
+Synchronizer가 쓰는 Dog Clutch 모델: `sdl.enum.synchronizer_dog_clutch_model` = clutch, backlash, dynamicmodal (Two-mode는 쓰지 않는다).
+
+## 시제품 (`dog_prototype.jl`, 2026-12-02)
+
+- `DogClutchP` (Two-mode, 논리·PS)와 모드 정리 패치 (부품이 고르면 시작과 사건 뒤 모드 정리에서 되맞춤을 부름, `derivatives!`/`outputs!` 감싸개는 되맞춤 없음).
+- 처음 감시 함수 w − |Δω|는 시험 A에서 결합을 놓쳤다: DOPRI5가 한 걸음에 Δω를 +10에서 −6으로 넘겨 걸음 양 끝이 모두 음수였다. 단조로운 두 함수 g1 = w − Δω, g2 = w + Δω로 나누고, 결합 여부는 사건에서 확인한다.
+- Simscape 대비 (DOPRI5 1e-10, 기록 4001개): A 8.1e-13, B 6.7e-16, E·F·Q3·Q5 0, Q6 1.2e-14, Q2 2.2e-13. P1, T3, Q2는 사건 시각과 같은 기록 한 점에서만 다르다 (Simscape는 사건 뒤, Nuri는 사건 앞 값을 기록). 벤치마크는 기록 시각이 사건 시각과 겹치지 않게 고른다.
+- T2 (속도 원천에 직접 결합)는 Nuri의 기존 한계 "dependent states driven by inputs"로 풀리지 않는다 (Dog Clutch와 무관).
