@@ -125,6 +125,9 @@ const NETWORK_COMPONENT_TYPES = (
         r_drum=:drum_radius_m, r_act=:actuator_radius_m, r_pin=:pin_radius_m, theta_pin=:pin_angle_rad,
         theta_0=:shoe_start_angle_rad, theta_shoe=:shoe_end_angle_rad, mu=:friction_coefficient,
         mu_visc=:viscous_N_m_s_rad, w_thr=:threshold_velocity_rad_s)),
+    disc_brake=(DiscBrake, (
+        r_mean=:mean_radius_m, bore=:bore_diameter_m, n_pads=:pad_count, mu_static=:static_coefficient,
+        mu_coulomb=:kinetic_coefficient, brkwy_vel=:breakaway_velocity_rad_s, visc_coef=:viscous_N_m_s_rad)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)

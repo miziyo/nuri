@@ -1,0 +1,82 @@
+[case]
+name = "disc_brake"
+solver = "system"
+
+[simulation]
+t_end = 6.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensA"
+type = "rotational_motion_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "sensB"
+type = "rotational_motion_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "JA"
+type = "inertia"
+nodes = ["a"]
+inertia = 0.5
+w = 6.0
+
+[[block.component]]
+name = "JB"
+type = "inertia"
+nodes = ["b"]
+inertia = 0.3
+w = 6.0
+
+[[block.component]]
+name = "k"
+type = "rotational_spring"
+nodes = ["a", "b"]
+spr_rate = 3.0
+
+[[block.component]]
+name = "brake"
+type = "disc_brake"
+nodes = ["b"]
+r_mean = 0.12
+bore = 0.015
+n_pads = 4
+mu_static = 0.5
+mu_coulomb = 0.4
+brkwy_vel = 0.25
+visc_coef = 0.3
+
+[[block.component]]
+name = "src"
+type = "controlled_torque_source"
+nodes = ["a", "ground"]
+
+[[block]]
+name = "P"
+type = "sine_wave"
+amplitude = 200000.0
+bias = 50000.0
+frequency_angular = 0.8
+
+[[block]]
+name = "tau"
+type = "sine_wave"
+amplitude = 0.5
+frequency_angular = 3.0
+
+[[connection]]
+from = "P:1"
+to = "net:1"
+
+[[connection]]
+from = "tau:1"
+to = "net:2"
