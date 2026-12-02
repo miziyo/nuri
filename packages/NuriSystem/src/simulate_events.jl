@@ -95,8 +95,49 @@ function copy_event_outputs(rhs)
     return Dict(name => copy(values) for (name, values) in zip(rhs.system.names, rhs.y))
 end
 
-function simulate_events(system, method; t_end, n_steps)
+"""
+    event_simulation_method(system, method, t_end)
+
+사건이 있는 시스템을 풀 적분법을 정한다. 걸음 상한 hₘₐₓ [s]의 규칙은 다음과 같다.
+
+    사용자가 hₘₐₓ를 주지 않은 DormandPrince, BDF, NDF: hₘₐₓ = min(블록 상한, t_end/50)
+    사용자가 hₘₐₓ를 준 DormandPrince, BDF, NDF:         hₘₐₓ = min(사용자 값, 블록 상한)
+    Euler, Heun, RK4:                                     바꾸지 않는다
+
+블록 상한은 `block_maximum_step_s`의 최솟값이다 (지연 τ, 추정기 길이 T 등. 없으면 Inf).
+이유 (결함 D4): 상태가 거의 변하지 않는 동안 오차 추정이 0에 가까워 걸음이 한없이 커진다.
+입력에만 기대는 감시 함수 g(t)가 한 걸음 안에서 0을 두 번 지나면 걸음 양 끝의 g가 같은
+부호라 사건을 놓친다. Simulink 가변 간격 풀이기의 기본 최대 걸음 (auto = (t_end − 0)/50)과
+같은 값 t_end/50 [s]으로 이를 막는다. 사용자가 최대 걸음을 주면 Simulink에서 MaxStep이
+auto를 대신하는 것처럼 t_end/50을 더하지 않는다.
+
+`t_end`는 종료 시각 [s]이다. 사건이 없는 시스템의 풀이 (`simulate`의 사건 없는 경로)는
+이 함수를 쓰지 않는다.
+"""
+function event_simulation_method(system, method, t_end)
+    # 사용자가 준 값은 history_simulation_method가 블록 상한과 합치기 전에 읽는다.
+    user_maximum_step_s = Inf
+    if method isa Union{DormandPrince, BDF, NDF}
+        user_maximum_step_s = method.maximum_step_s
+    end
     method = history_simulation_method(system, method)
+    # 고정 간격 적분법(Euler, Heun, RK4)은 걸음 상한이 없으므로 바꾸지 않는다.
+    variable_step = method isa Union{DormandPrince, BDF, NDF}
+    if !variable_step
+        return method
+    end
+    if isfinite(user_maximum_step_s)
+        return method
+    end
+    # 사용자 값이 없으면 지금까지의 상한 (블록 상한 또는 Inf)과 t_end/50 중 작은 값을 쓴다.
+    default_maximum_step_s = Float64(t_end) / 50
+    return NuriODE.with_maximum_step(method, default_maximum_step_s)
+end
+
+function simulate_events(system, method; t_end, n_steps)
+    # 사건이 있는 시스템의 기본 최대 걸음은 t_end/50이다 (Simulink 기본값, 결함 D4).
+    # 사용자가 최대 걸음을 주면 min(사용자 값, 블록 상한)을 그대로 쓴다.
+    method = event_simulation_method(system, method, t_end)
     if method isa Union{Euler, Heun, RK4}
         return simulate_fixed_events(system, method; t_end, n_steps)
     end

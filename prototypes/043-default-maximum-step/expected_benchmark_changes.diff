@@ -1,0 +1,380 @@
+1,9c1,9
+< BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-06 reference=2.560202986e-05 si events=20
+< BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-08 reference=2.641800057e-07 si events=20
+< BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-10 reference=1.633151248e-09 si events=20
+< BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-06 reference=3.822005622e-04 si events=20
+< BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-08 reference=7.005254257e-06 si events=20
+< BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-10 reference=7.077950973e-08 si events=20
+< BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-06 reference=1.289281145e-04 si events=20
+< BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-08 reference=4.231924818e-06 si events=20
+< BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-10 reference=3.725875972e-08 si events=20
+---
+> BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-06 reference=2.560203110e-05 si events=20
+> BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-08 reference=2.641895872e-07 si events=20
+> BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-10 reference=1.633178504e-09 si events=20
+> BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-06 reference=3.822005448e-04 si events=20
+> BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-08 reference=7.005275277e-06 si events=20
+> BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-10 reference=7.080755094e-08 si events=20
+> BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-06 reference=1.289281130e-04 si events=20
+> BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-08 reference=4.231742651e-06 si events=20
+> BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-10 reference=3.725825315e-08 si events=20
+28,33c28,33
+< BACKLASH_PROBE K1 DOPRI5 torque=1.563194019e-13 x=0.000000000e+00 skipped=0
+< BACKLASH_PROBE K1 BDF torque=1.634248292e-13 x=0.000000000e+00 skipped=0
+< BACKLASH_PROBE L3 DOPRI5 torque=2.557953849e-13 x=4.119968255e-18 skipped=3
+< BACKLASH_PROBE L3 BDF torque=2.486899575e-13 x=4.119968255e-18 skipped=3
+< BACKLASH_PROBE L8 DOPRI5 torque=1.032500474e-12 x=1.734723476e-18 skipped=1
+< BACKLASH_PROBE L8 BDF torque=1.032500474e-12 x=1.734723476e-18 skipped=1
+---
+> BACKLASH_PROBE K1 DOPRI5 torque=1.492139745e-13 x=0.000000000e+00 skipped=0
+> BACKLASH_PROBE K1 BDF torque=1.492139745e-13 x=0.000000000e+00 skipped=0
+> BACKLASH_PROBE L3 DOPRI5 torque=2.593480986e-13 x=4.119968255e-18 skipped=3
+> BACKLASH_PROBE L3 BDF torque=2.398081733e-13 x=4.119968255e-18 skipped=3
+> BACKLASH_PROBE L8 DOPRI5 torque=9.436826320e-13 x=1.734723476e-18 skipped=1
+> BACKLASH_PROBE L8 BDF torque=9.548334345e-13 x=1.734723476e-18 skipped=1
+38,39c38,39
+< BACKLASH_PROBE E6 DOPRI5 torque=4.263256415e-14 x=4.490215925e-12 skipped=0
+< BACKLASH_PROBE E6 BDF torque=4.618527782e-14 x=2.816253567e-11 skipped=0
+---
+> BACKLASH_PROBE E6 DOPRI5 torque=4.263256415e-14 x=4.490212455e-12 skipped=0
+> BACKLASH_PROBE E6 BDF torque=4.618527782e-14 x=2.816229715e-11 skipped=0
+44,45c44,45
+< BACKLASH_PROBE G1 DOPRI5 torque=1.894295926e-06 x=0.000000000e+00 skipped=0
+< BACKLASH_PROBE G1 BDF torque=4.168899941e-05 x=0.000000000e+00 skipped=0
+---
+> BACKLASH_PROBE G1 DOPRI5 torque=1.894294444e-06 x=0.000000000e+00 skipped=0
+> BACKLASH_PROBE G1 BDF torque=4.168876340e-05 x=0.000000000e+00 skipped=0
+64c64
+< BRAKE D3 DOPRI5 rtol=1e-06 reference=5.007577042e-06 si events=5
+---
+> BRAKE D3 DOPRI5 rtol=1e-06 reference=3.888619436e-06 si events=5
+91,92c91,92
+< CLUTCH C2 DOPRI5 rtol=1e-06 reference=2.648969481e-06 si events=5
+< CLUTCH C2 DOPRI5 rtol=1e-08 reference=5.741029676e-08 si events=5
+---
+> CLUTCH C2 DOPRI5 rtol=1e-06 reference=2.223064244e-08 si events=5
+> CLUTCH C2 DOPRI5 rtol=1e-08 reference=1.120494550e-08 si events=5
+100c100
+< CLUTCH C3 DOPRI5 rtol=1e-06 reference=1.971399947e-06 si events=7
+---
+> CLUTCH C3 DOPRI5 rtol=1e-06 reference=2.419292119e-06 si events=7
+136c136
+< CONE K1 DOPRI5 rtol=1e-06 reference=3.211000905e-06 si events=5
+---
+> CONE K1 DOPRI5 rtol=1e-06 reference=6.306730694e-06 si events=5
+254,258c254,258
+< DOG_CLUTCH G1 DOPRI5 rtol=1e-06 reference=1.823580949e-08 si events=4
+< DOG_CLUTCH G1 DOPRI5 rtol=1e-08 reference=1.036790880e-09 si events=4
+< DOG_CLUTCH G1 DOPRI5 rtol=1e-10 reference=8.926158602e-12 si events=4
+< DOG_CLUTCH G1 BDF rtol=1e-06 reference=1.548637954e-06 si events=4
+< DOG_CLUTCH G1 BDF rtol=1e-08 reference=3.642814283e-09 si events=4
+---
+> DOG_CLUTCH G1 DOPRI5 rtol=1e-06 reference=9.614194248e-12 si events=4
+> DOG_CLUTCH G1 DOPRI5 rtol=1e-08 reference=6.624410413e-12 si events=4
+> DOG_CLUTCH G1 DOPRI5 rtol=1e-10 reference=1.204744797e-12 si events=4
+> DOG_CLUTCH G1 BDF rtol=1e-06 reference=1.055872103e-06 si events=4
+> DOG_CLUTCH G1 BDF rtol=1e-08 reference=3.764805010e-09 si events=4
+260,261c260,261
+< DOG_CLUTCH G1 NDF rtol=1e-06 reference=1.732919624e-06 si events=4
+< DOG_CLUTCH G1 NDF rtol=1e-08 reference=9.946845272e-09 si events=4
+---
+> DOG_CLUTCH G1 NDF rtol=1e-06 reference=1.509466860e-06 si events=4
+> DOG_CLUTCH G1 NDF rtol=1e-08 reference=2.619796158e-09 si events=4
+263c263
+< DOG_CLUTCH G2 DOPRI5 rtol=1e-06 reference=2.401525171e-06 si events=4
+---
+> DOG_CLUTCH G2 DOPRI5 rtol=1e-06 reference=1.323236514e-07 si events=4
+272,273c272,273
+< DOG_CLUTCH G3 DOPRI5 rtol=1e-06 reference=1.105419805e-06 si events=4
+< DOG_CLUTCH G3 DOPRI5 rtol=1e-08 reference=7.218391106e-09 si events=4
+---
+> DOG_CLUTCH G3 DOPRI5 rtol=1e-06 reference=1.843949481e-08 si events=4
+> DOG_CLUTCH G3 DOPRI5 rtol=1e-08 reference=4.694082718e-09 si events=4
+378c378
+< EVENTS NuriSystem bounce_linear dopri5 rtol=0.001 atol=0.001 count=244 error_s=7.293721182577428e-12 limit_error_s=1.7702461718727136e-10 scd=11.137050842500505
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=0.001 atol=0.001 count=244 error_s=7.911893362688716e-12 limit_error_s=1.7640644500716007e-10 scd=11.101719574837059
+380c380
+< EVENTS NuriSystem bounce_drag dopri5 rtol=0.001 atol=0.001 count=243 error_s=0.018805360133431037 limit_error_s=0.020141206564481706 scd=1.7257183451735563
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=0.001 atol=0.001 count=243 error_s=0.0009068027452876493 limit_error_s=0.0012463703400023007 scd=3.042487173744602
+382c382
+< EVENTS NuriSystem bounce_linear dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=244 error_s=7.563727422166266e-12 limit_error_s=1.7765344750841905e-10 scd=11.121264130432774
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=244 error_s=8.309797294714372e-12 limit_error_s=1.7690737763587094e-10 scd=11.080409570061944
+384c384
+< EVENTS NuriSystem bounce_drag dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=243 error_s=0.007872914253255203 limit_error_s=0.008674809808599804 scd=2.103864478589849
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=243 error_s=0.0005513262291643173 limit_error_s=0.0007991171209837944 scd=3.258591345611865
+386c386
+< EVENTS NuriSystem bounce_linear dopri5 rtol=0.0001 atol=0.0001 count=244 error_s=8.427036846114788e-12 limit_error_s=1.7635670701565687e-10 scd=11.074325107178872
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=0.0001 atol=0.0001 count=244 error_s=7.286615755219827e-12 limit_error_s=1.7762857851266745e-10 scd=11.137474131502731
+388c388
+< EVENTS NuriSystem bounce_drag dopri5 rtol=0.0001 atol=0.0001 count=243 error_s=0.0033212504629389628 limit_error_s=0.003790984327437741 scd=2.4786983720466798
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=0.0001 atol=0.0001 count=243 error_s=0.00024782347335872146 limit_error_s=0.000408659419200319 scd=3.6058575604807195
+390c390
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=244 error_s=7.840839089112706e-12 limit_error_s=1.7618972947275324e-10 scd=11.105637458709442
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=244 error_s=8.146372465489549e-12 limit_error_s=1.758841960963764e-10 scd=11.089035737141158
+392c392
+< EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=243 error_s=0.0016049364962356094 limit_error_s=0.001902494164266244 scd=2.794542146985012
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=243 error_s=0.0001539913542849547 limit_error_s=0.00026820856858122966 scd=3.812503661577426
+394c394
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-5 atol=1.0e-5 count=244 error_s=7.613465413669473e-12 limit_error_s=1.7606893720767403e-10 scd=11.118417620829268
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-5 atol=1.0e-5 count=244 error_s=8.775202786637237e-12 limit_error_s=1.7477574942859064e-10 scd=11.05674283861143
+396c396
+< EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-5 atol=1.0e-5 count=243 error_s=0.001187032367063523 limit_error_s=0.0013852086947849784 scd=2.9255374388841315
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-5 atol=1.0e-5 count=243 error_s=0.00018520940425403865 limit_error_s=0.00028455478378219823 scd=3.732336965213788
+398c398
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=244 error_s=7.968736781549524e-12 limit_error_s=1.7550760844642355e-10 scd=11.09861051828813
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=244 error_s=7.428724302371847e-12 limit_error_s=1.7604762092560122e-10 scd=11.129085759053426
+400c400
+< EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=243 error_s=0.00034938517397620217 limit_error_s=0.000447085331558128 scd=3.4566955280792966
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=243 error_s=0.00026375311916382316 limit_error_s=0.00035864337097279986 scd=3.578802395665335
+402c402
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-6 atol=1.0e-6 count=244 error_s=8.267164730568766e-12 limit_error_s=1.7605117363928002e-10 scd=11.082643408584367
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-6 atol=1.0e-6 count=244 error_s=7.556621994808665e-12 limit_error_s=1.7676171637504012e-10 scd=11.121672301968369
+404c404
+< EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-6 atol=1.0e-6 count=243 error_s=0.00013132442817465062 limit_error_s=0.00017812050651144773 scd=3.881654481567188
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-6 atol=1.0e-6 count=243 error_s=0.00011431204387690741 limit_error_s=0.00016039875380613466 scd=3.941908010079562
+406c406
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=244 error_s=6.73949784868455e-12 limit_error_s=1.7702106447359256e-10 scd=11.171372460982434
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=244 error_s=7.627676268384675e-12 limit_error_s=1.7613288605389243e-10 scd=11.117607747434848
+408c408
+< EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=243 error_s=4.7277609485973926e-5 limit_error_s=7.071603455344189e-5 scd=4.325344490952882
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=243 error_s=4.746586582626833e-5 limit_error_s=7.091184962604302e-5 scd=4.3236185927397495
+410c410
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=244 error_s=7.918998790046317e-12 limit_error_s=1.7640289229348127e-10 scd=11.10132972339086
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=244 error_s=7.116085498637403e-12 limit_error_s=1.7720580558489019e-10 scd=11.14775884257752
+412c412
+< EVENTS NuriSystem bounce_drag dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=243 error_s=1.0819749324042505e-5 limit_error_s=1.900821120059959e-5 scd=4.965782801008213
+---
+> EVENTS NuriSystem bounce_drag dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=243 error_s=1.0685912780417084e-5 limit_error_s=1.8872585716422918e-5 scd=4.971188374897467
+414c414
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=244 error_s=7.535305712735862e-12 limit_error_s=1.759410395152372e-10 scd=11.122899123354536
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=244 error_s=8.910205906431656e-12 limit_error_s=1.744346889154258e-10 scd=11.050112259712419
+418c418
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-8 atol=1.0e-8 count=244 error_s=7.847944516470307e-12 limit_error_s=1.7627854731472326e-10 scd=11.105244075999662
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-8 atol=1.0e-8 count=244 error_s=6.924238959982176e-12 limit_error_s=1.7720225287121139e-10 scd=11.159627952753477
+422c422
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=244 error_s=7.609912699990673e-12 limit_error_s=1.7711698774292017e-10 scd=11.118620325375261
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=244 error_s=8.466116696581594e-12 limit_error_s=1.7639223415244487e-10 scd=11.072315749524641
+426c426
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-9 atol=1.0e-9 count=244 error_s=9.2228447101661e-12 limit_error_s=1.7418244624423096e-10 scd=11.035135103742766
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-9 atol=1.0e-9 count=244 error_s=7.709388682997087e-12 limit_error_s=1.7569590227139997e-10 scd=11.112980058022568
+430c430
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=244 error_s=7.222666909001418e-12 limit_error_s=1.7746160096976382e-10 scd=11.141302413233058
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=244 error_s=7.44293515708705e-12 limit_error_s=1.772413327216782e-10 scd=11.128255764568783
+434c434
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-10 atol=1.0e-10 count=244 error_s=8.466116696581594e-12 limit_error_s=1.752589184889075e-10 scd=11.072315749524641
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-10 atol=1.0e-10 count=244 error_s=7.414513447656645e-12 limit_error_s=1.7631052173783246e-10 scd=11.129917342805644
+439c439
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=244 error_s=7.545963853772264e-12 limit_error_s=1.7713119859763538e-10 scd=11.122285279461666
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=244 error_s=8.043343768804334e-12 limit_error_s=1.766338186826033e-10 scd=11.094563369354864
+443c443
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-11 atol=1.0e-11 count=244 error_s=8.316902722071973e-12 limit_error_s=1.7577761468601238e-10 scd=11.080038378174473
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-11 atol=1.0e-11 count=244 error_s=8.842704346534447e-12 limit_error_s=1.752518130615499e-10 scd=11.053414895262504
+447c447
+< EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=244 error_s=8.395062423005584e-12 limit_error_s=1.7645973571234208e-10 scd=11.075976070238728
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=244 error_s=9.475087381360936e-12 limit_error_s=1.7537971075398673e-10 scd=11.023416776181222
+451c451
+< EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=244 error_s=8.185452315956354e-12 limit_error_s=1.7544365960020514e-10 scd=11.086957317119923
+---
+> EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=244 error_s=8.078870905592339e-12 limit_error_s=1.7555024101056915e-10 scd=11.09264933151938
+455c455
+< EVENTS NuriSystem contact dopri5 rtol=1.0e-10 atol=1.0e-13 heights=37 depressions=37 error=2.511896849488403e-9 scd=8.5999981987795
+---
+> EVENTS NuriSystem contact dopri5 rtol=1.0e-10 atol=1.0e-13 heights=37 depressions=37 error=2.500064529050021e-9 scd=8.602048781628493
+457c457
+< EVENTS NuriSystem contact bdf rtol=1.0e-10 atol=1.0e-13 heights=27 depressions=27 error=1.0980510020458116e-7 scd=6.959377487397178
+---
+> EVENTS NuriSystem contact bdf rtol=1.0e-10 atol=1.0e-13 heights=28 depressions=26 error=1.0980510020458116e-7 scd=6.959377487397178
+531,532c531,532
+< FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-06 reference=3.339167858e-08 si events=11
+< FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-08 reference=1.090253050e-09 si events=11
+---
+> FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-06 reference=7.977728995e-10 si events=11
+> FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-08 reference=5.027371078e-10 si events=11
+534c534
+< FRICTION_DOG_CLUTCH FC1 BDF rtol=1e-06 reference=2.097538721e-06 si events=12
+---
+> FRICTION_DOG_CLUTCH FC1 BDF rtol=1e-06 reference=2.418852919e-06 si events=12
+537c537
+< FRICTION_DOG_CLUTCH FC1 NDF rtol=1e-06 reference=3.398051398e-06 si events=11
+---
+> FRICTION_DOG_CLUTCH FC1 NDF rtol=1e-06 reference=3.382416467e-06 si events=10
+543c543
+< FRICTION_DOG_CLUTCH FC2 BDF rtol=1e-06 reference=3.405462354e-05 si events=15
+---
+> FRICTION_DOG_CLUTCH FC2 BDF rtol=1e-06 reference=9.059687811e-06 si events=15
+546c546
+< FRICTION_DOG_CLUTCH FC2 NDF rtol=1e-06 reference=3.312867487e-05 si events=15
+---
+> FRICTION_DOG_CLUTCH FC2 NDF rtol=1e-06 reference=3.629894617e-05 si events=15
+549c549
+< FRICTION_DOG_CLUTCH FC3 DOPRI5 rtol=1e-06 reference=2.397902707e-06 si events=7
+---
+> FRICTION_DOG_CLUTCH FC3 DOPRI5 rtol=1e-06 reference=6.922491781e-08 si events=7
+558,561c558,561
+< FRICTION_PROBE G1 DOPRI5 torque=4.979483492e-11 x=0.000000000e+00 w=2.779998454e-13 skipped=0 events=1
+< FRICTION_PROBE G1 BDF torque=4.979483492e-11 x=0.000000000e+00 w=2.273736754e-13 skipped=0 events=1
+< FRICTION_PROBE G3 DOPRI5 torque=5.022116056e-11 x=0.000000000e+00 w=5.610587550e-09 skipped=0 events=1
+< FRICTION_PROBE G3 BDF torque=5.022116056e-11 x=0.000000000e+00 w=7.758984566e-10 skipped=0 events=1
+---
+> FRICTION_PROBE G1 DOPRI5 torque=4.979483492e-11 x=0.000000000e+00 w=2.788880238e-13 skipped=0 events=1
+> FRICTION_PROBE G1 BDF torque=4.979483492e-11 x=0.000000000e+00 w=2.455813330e-13 skipped=0 events=1
+> FRICTION_PROBE G3 DOPRI5 torque=5.022116056e-11 x=0.000000000e+00 w=5.610623077e-09 skipped=0 events=1
+> FRICTION_PROBE G3 BDF torque=5.022116056e-11 x=0.000000000e+00 w=7.757883225e-10 skipped=0 events=1
+563,565c563,565
+< FRICTION_PROBE G5 BDF torque=5.047695595e-11 x=1.734723476e-18 w=2.371569607e-11 skipped=2 events=4
+< FRICTION_PROBE G6 DOPRI5 torque=5.005773573e-11 x=8.673617380e-19 w=3.821284622e-09 skipped=0 events=2
+< FRICTION_PROBE G6 BDF torque=5.005773573e-11 x=8.673617380e-19 w=1.037935249e-08 skipped=0 events=2
+---
+> FRICTION_PROBE G5 BDF torque=5.047695595e-11 x=1.734723476e-18 w=1.710098729e-11 skipped=2 events=4
+> FRICTION_PROBE G6 DOPRI5 torque=5.005773573e-11 x=8.673617380e-19 w=3.821313044e-09 skipped=0 events=2
+> FRICTION_PROBE G6 BDF torque=5.005773573e-11 x=8.673617380e-19 w=1.037965092e-08 skipped=0 events=2
+573c573
+< FRICTION_PROBE H6 BDF torque=2.158939623e-07 x=4.535634889e-12 w=6.726796897e-10 skipped=1 events=9
+---
+> FRICTION_PROBE H6 BDF torque=2.158939623e-07 x=4.535797953e-12 w=6.726796897e-10 skipped=1 events=9
+577,578c577,578
+< FRICTION_PROBE B1 BDF torque=2.174301823e-07 x=1.551577443e-12 w=4.172088230e-10 skipped=1 events=5
+< FRICTION_PROBE B2 DOPRI5 torque=0.000000000e+00 x=1.020435039e-12 w=9.769962617e-14 skipped=1 events=2
+---
+> FRICTION_PROBE B1 BDF torque=2.175697045e-07 x=1.548738568e-12 w=4.178357660e-10 skipped=1 events=5
+> FRICTION_PROBE B2 DOPRI5 torque=0.000000000e+00 x=1.020437207e-12 w=1.012523398e-13 skipped=1 events=2
+598,608c598,608
+< FRICTION_STOP H1 DOPRI5 rtol=1e-06 reference=2.395485013e-05 si events=15
+< FRICTION_STOP H1 DOPRI5 rtol=1e-08 reference=2.712766106e-07 si events=15
+< FRICTION_STOP H1 DOPRI5 rtol=1e-10 reference=4.974212708e-09 si events=15
+< FRICTION_STOP H1 BDF rtol=1e-06 reference=8.633818852e-05 si events=15
+< FRICTION_STOP H1 BDF rtol=1e-08 reference=1.578233795e-06 si events=15
+< FRICTION_STOP H1 BDF rtol=1e-10 reference=5.196409872e-08 si events=15
+< FRICTION_STOP H1 NDF rtol=1e-06 reference=6.198810786e-05 si events=15
+< FRICTION_STOP H1 NDF rtol=1e-08 reference=2.413834201e-06 si events=15
+< FRICTION_STOP H1 NDF rtol=1e-10 reference=5.153877589e-08 si events=15
+< FRICTION_STOP H2 DOPRI5 rtol=1e-06 reference=5.730559964e-04 si events=43
+< FRICTION_STOP H2 DOPRI5 rtol=1e-08 reference=5.998504509e-06 si events=43
+---
+> FRICTION_STOP H1 DOPRI5 rtol=1e-06 reference=2.395485011e-05 si events=15
+> FRICTION_STOP H1 DOPRI5 rtol=1e-08 reference=2.712765718e-07 si events=15
+> FRICTION_STOP H1 DOPRI5 rtol=1e-10 reference=4.974546192e-09 si events=15
+> FRICTION_STOP H1 BDF rtol=1e-06 reference=8.633817422e-05 si events=15
+> FRICTION_STOP H1 BDF rtol=1e-08 reference=1.578231961e-06 si events=15
+> FRICTION_STOP H1 BDF rtol=1e-10 reference=5.195540123e-08 si events=15
+> FRICTION_STOP H1 NDF rtol=1e-06 reference=6.198810014e-05 si events=15
+> FRICTION_STOP H1 NDF rtol=1e-08 reference=2.413660336e-06 si events=15
+> FRICTION_STOP H1 NDF rtol=1e-10 reference=5.158294694e-08 si events=15
+> FRICTION_STOP H2 DOPRI5 rtol=1e-06 reference=5.695869536e-04 si events=43
+> FRICTION_STOP H2 DOPRI5 rtol=1e-08 reference=5.900889854e-06 si events=43
+646,647c646,647
+< IMPACT I1 DOPRI5 rtol=1e-06 reference=2.250784095e-07 si events=22
+< IMPACT I1 DOPRI5 rtol=1e-08 reference=4.449821067e-09 si events=22
+---
+> IMPACT I1 DOPRI5 rtol=1e-06 reference=2.183871358e-08 si events=22
+> IMPACT I1 DOPRI5 rtol=1e-08 reference=2.297037389e-09 si events=22
+673,675c673,675
+< IMPACT I4 DOPRI5 rtol=1e-06 reference=1.037050238e-06 si events=5
+< IMPACT I4 DOPRI5 rtol=1e-08 reference=2.326231612e-08 si events=5
+< IMPACT I4 DOPRI5 rtol=1e-10 reference=2.500243744e-10 si events=5
+---
+> IMPACT I4 DOPRI5 rtol=1e-06 reference=1.534918617e-06 si events=5
+> IMPACT I4 DOPRI5 rtol=1e-08 reference=2.326232323e-08 si events=5
+> IMPACT I4 DOPRI5 rtol=1e-10 reference=2.500312037e-10 si events=5
+880,881c880,881
+< MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-06 reference=6.742968565e-07 si events=12
+< MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-08 reference=6.300942612e-09 si events=12
+---
+> MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-06 reference=6.849701952e-07 si events=12
+> MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-08 reference=6.393871743e-09 si events=12
+883c883
+< MODAL_DOG_CLUTCH MD1 BDF rtol=1e-06 reference=2.542235467e-05 si events=12
+---
+> MODAL_DOG_CLUTCH MD1 BDF rtol=1e-06 reference=2.542236028e-05 si events=12
+886c886
+< MODAL_DOG_CLUTCH MD1 NDF rtol=1e-06 reference=1.916693081e-05 si events=12
+---
+> MODAL_DOG_CLUTCH MD1 NDF rtol=1e-06 reference=1.916693003e-05 si events=12
+889c889
+< MODAL_DOG_CLUTCH MD2 DOPRI5 rtol=1e-06 reference=1.969136872e-06 si events=7
+---
+> MODAL_DOG_CLUTCH MD2 DOPRI5 rtol=1e-06 reference=2.596847740e-07 si events=7
+909,910c909,910
+< MODAL_PROBE N6 DOPRI5 torque=3.330669074e-16 x=9.428976697e-13 w=4.956035582e-13 skipped=0 events=2
+< MODAL_PROBE N6 BDF torque=3.330669074e-16 x=4.198500922e-12 w=5.133671266e-13 skipped=0 events=2
+---
+> MODAL_PROBE N6 DOPRI5 torque=3.330669074e-16 x=9.428976697e-13 w=4.902744877e-13 skipped=0 events=2
+> MODAL_PROBE N6 BDF torque=3.330669074e-16 x=4.198500922e-12 w=5.080380561e-13 skipped=0 events=2
+918,919c918,919
+< MODAL_PROBE S2 BDF torque=0.000000000e+00 x=2.831686274e-12 w=5.049294316e-13 skipped=1 events=4
+< MODAL_PROBE S4 DOPRI5 torque=3.754227295e-17 x=1.630097966e-12 w=2.902304706e-17 skipped=1 events=3
+---
+> MODAL_PROBE S2 BDF torque=0.000000000e+00 x=2.831686274e-12 w=5.047073870e-13 skipped=1 events=4
+> MODAL_PROBE S4 DOPRI5 torque=3.754227295e-17 x=1.630101436e-12 w=2.902304706e-17 skipped=1 events=3
+921,922c921,922
+< MODAL_PROBE S6 DOPRI5 torque=6.331740687e-17 x=2.095469197e-12 w=7.271960811e-15 skipped=1 events=5
+< MODAL_PROBE S6 BDF torque=6.331740687e-17 x=2.847736803e-12 w=1.955519080e-12 skipped=1 events=5
+---
+> MODAL_PROBE S6 DOPRI5 torque=6.331740687e-17 x=2.095489689e-12 w=7.299716387e-15 skipped=1 events=5
+> MODAL_PROBE S6 BDF torque=6.331740687e-17 x=2.847736803e-12 w=1.955630102e-12 skipped=1 events=5
+1138c1138
+< SIGNAL P2 DOPRI5 rtol=1e-06 reference=1.083374119e-06 si events=7
+---
+> SIGNAL P2 DOPRI5 rtol=1e-06 reference=2.423786314e-07 si events=7
+1147,1148c1147,1148
+< SIGNAL P3 DOPRI5 rtol=1e-06 reference=5.464391350e-06 si events=82
+< SIGNAL P3 DOPRI5 rtol=1e-08 reference=5.690395935e-08 si events=82
+---
+> SIGNAL P3 DOPRI5 rtol=1e-06 reference=2.957837999e-07 si events=82
+> SIGNAL P3 DOPRI5 rtol=1e-08 reference=4.704402451e-08 si events=82
+1156,1159c1156,1159
+< SIGNAL P4 DOPRI5 rtol=1e-06 reference=3.530262194e-07 si events=2
+< SIGNAL P4 DOPRI5 rtol=1e-08 reference=4.199332659e-09 si events=2
+< SIGNAL P4 DOPRI5 rtol=1e-10 reference=4.593059266e-11 si events=2
+< SIGNAL P4 BDF rtol=1e-06 reference=4.783143750e-06 si events=2
+---
+> SIGNAL P4 DOPRI5 rtol=1e-06 reference=2.706439343e-07 si events=2
+> SIGNAL P4 DOPRI5 rtol=1e-08 reference=3.926652559e-09 si events=2
+> SIGNAL P4 DOPRI5 rtol=1e-10 reference=4.593044463e-11 si events=2
+> SIGNAL P4 BDF rtol=1e-06 reference=5.208820739e-06 si events=2
+1162c1162
+< SIGNAL P4 NDF rtol=1e-06 reference=4.927427689e-06 si events=2
+---
+> SIGNAL P4 NDF rtol=1e-06 reference=4.917342015e-06 si events=2
+1165,1166c1165,1166
+< ACTUATOR A1 DOPRI5 rtol=1e-06 reference=1.782686781e-07 si event_s=none
+< ACTUATOR A1 DOPRI5 rtol=1e-08 reference=1.598516136e-09 si event_s=none
+---
+> ACTUATOR A1 DOPRI5 rtol=1e-06 reference=2.777373492e-08 si event_s=none
+> ACTUATOR A1 DOPRI5 rtol=1e-08 reference=1.886335107e-09 si event_s=none
+1174,1175c1174,1175
+< ACTUATOR A2 DOPRI5 rtol=1e-06 reference=6.820805668e-07 si event_s=3.180151793e-10
+< ACTUATOR A2 DOPRI5 rtol=1e-08 reference=6.655121888e-09 si event_s=5.166426315e-12
+---
+> ACTUATOR A2 DOPRI5 rtol=1e-06 reference=1.474878768e-07 si event_s=1.075664818e-10
+> ACTUATOR A2 DOPRI5 rtol=1e-08 reference=6.842553711e-09 si event_s=5.220822906e-12
+1243c1243
+< DISCRETE E2 DOPRI5 rtol=1e-06 reference=6.766566701e-07 si events=35
+---
+> DISCRETE E2 DOPRI5 rtol=1e-06 reference=1.741293424e-07 si events=35
