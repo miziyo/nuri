@@ -29,6 +29,7 @@ include("disc_brake.jl")
 include("detents.jl")
 include("dog_clutch.jl")
 include("backlash_dog_clutch.jl")
+include("modal_dog_clutch.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -47,8 +48,8 @@ export port_domains, component_states, component_internals, component_inputs, co
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
        component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
-export velocity_reset, reset_free_mode, reset_probe_mode, momentum_states, mode_after_reset, resolves_after_reset,
-       resets_while_settling
+export velocity_reset, reset_free_mode, reset_probe_mode, reset_channel_velocity, reset_channel_state,
+       momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
@@ -63,7 +64,7 @@ export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, Unidire
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake
 export RotationalDetent, TranslationalDetent
-export DogClutch, BacklashDogClutch
+export DogClutch, BacklashDogClutch, ModalDogClutch
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,

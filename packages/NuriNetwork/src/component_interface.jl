@@ -140,11 +140,30 @@ next_mode(component::Component, mode, guard, view, point) = next_mode(component,
 """
     velocity_reset(component, mode, guard, view, point)
 
-사건에서 (새 모드, 목표 상대 속도 v* [m/s 또는 rad/s], 맞춤 위치 [m 또는 rad] 또는 `nothing`)를
-반환한다. 상대 속도는 v = e_R − e_C이고, 충돌에서 v* = −e v⁻이다.
+사건에서 (새 모드, 목표 상대 속도 v* [m/s 또는 rad/s], 맞춤 위치 [m 또는 rad] 또는 `nothing`)
+세 값, 또는 여기에 되맞춤 경로 (channel, 정수)를 더한 네 값을 반환한다. 상대 속도는 v = e_R − e_C이고,
+충돌에서 v* = −e v⁻이다. 넷째 값을 쓰지 않으면 경로는 1이다. 한 부품이 두 곳 (예: 회전 잠김과 링 멈춤)에서
+속도를 되맞출 때 경로로 어느 곳인지 알린다 (`reset_channel_velocity`, `reset_channel_state`,
+`reset_free_mode`, `reset_probe_mode`의 경로 판).
 기본값 `nothing`은 상태 되맞춤 없이 `next_mode`를 적용한다.
 """
 velocity_reset(::Component, mode, guard, view, point) = nothing
+
+"""
+    reset_channel_velocity(component, channel, view, point)
+
+되맞춤 경로 channel의 상대 속도 v [m/s 또는 rad/s]를 점 point = (z,x,u,t)에서 반환한다.
+기본값은 포트 1 − 2의 위치량 차 v = e₁ − e₂ (`across_difference`)다 (모든 경로).
+"""
+reset_channel_velocity(::Component, channel, view, point) = across_difference(point, view)
+
+"""
+    reset_channel_state(component, channel)
+
+되맞춤 경로 channel에서 맞춤 위치 (`velocity_reset`의 셋째 값)를 넣을 부품 상태 번호를 반환한다.
+기본값은 1이다.
+"""
+reset_channel_state(::Component, channel) = 1
 
 """
     reset_free_mode(component)
@@ -162,6 +181,14 @@ reset_free_mode(::Component) = 0
 reset_free_mode(component::Component, mode) = reset_free_mode(component)
 
 """
+    reset_free_mode(component, mode, channel)
+
+되맞춤 경로 channel에서 현재 모드 mode의 자유 모드를 반환한다. 한 부품이 경로마다 다른 포트를 자유롭게 둘 때
+재정의한다. 기본값은 경로를 보지 않는 2인자 `reset_free_mode(component, mode)`를 부른다.
+"""
+reset_free_mode(component::Component, mode, channel) = reset_free_mode(component, mode)
+
+"""
     reset_probe_mode(component)
 
 R에서 C로 단위 흐름을 주는 q = 1 시험 모드를 반환한다. 기본값은 2이다.
@@ -175,6 +202,14 @@ reset_probe_mode(::Component) = 2
 `reset_probe_mode(component)`를 부른다.
 """
 reset_probe_mode(component::Component, mode) = reset_probe_mode(component)
+
+"""
+    reset_probe_mode(component, mode, channel)
+
+되맞춤 경로 channel에서 현재 모드 mode의 q = 1 시험 모드를 반환한다. 기본값은 경로를 보지 않는 2인자
+`reset_probe_mode(component, mode)`를 부른다.
+"""
+reset_probe_mode(component::Component, mode, channel) = reset_probe_mode(component, mode)
 
 """
     momentum_states(component)
