@@ -32,3 +32,26 @@
 4. 겹침에 비례하지 않는다 (K4: z 6~13 mm에서 완전 결합 식과 비 1.0000).
 5. X = z (자르지 않음, L6 0.02, L7 −0.001).
 6. clutch_damping = 0은 오류 ("Torsional damping must be greater than zero").
+
+## Dynamic with backlash, conserving 방식 시험 (`cons_probe1.m`, `cons_probe2.m`)
+
+포트: LConn1 = S (직선 보존), LConn2 = H, RConn1 = X, RConn2 = R (컴파일로 확인). S 마디: 힘 원천, (직선 스프링), 운동 센서. 질량 없음.
+
+| 시험 | 조건 | 결과 |
+|---|---|---|
+| C1 | F 50 N, ω 0 | 앞 멈춤: z = gap + h + F/k_t = 13.05 mm (k_t = transl_stiffness 1e6) |
+| C2 | F −50 N | 뒤 멈춤: z = −0.05 mm |
+| C6 | F −50, back_stop 끔 | 점성만: v = F/visc_fric_transl = −0.5 m/s |
+| C3 | ω 0.1 > engagement_velocity 0.05 | gap에서 막힘: z = gap + F/k_t = 3.05 mm |
+| C4 | ω 0.02 < 0.05 | 들어감 (13.05 mm) |
+| C5, D2, D3, D5 | φ0 25°, 6°, 10°, −5.1° (F 5 N) | gap에서 막힘 (3.005 mm) |
+| D1, D4 | φ0 4°, −4.9° | 들어감: 이빨 맞음 ⇔ \|φ_w\| ≤ δ/2 |
+| D6, D8 | ω 0.5, 직선 스프링 1000 N/m, F 5 / 6.5 N | 반쯤 들어갔다가 (최대 4.13, 5.36 mm) φ_w가 δ/2를 넘는 순간 (t = 0.1745 s) gap으로 밀려남 |
+| D7 | 같은 조건 F 8 N | t = 0.14에 6 mm (gap + overlap)를 넘어 결합, 토크 전달 |
+
+축 방향 이빨 마찰 (D7, 결합 뒤): F − k_s z − c v = F_Z = μ_K (|T|/R_m) tanh(4 v / v_th), μ_K = fric_coeff 0.05, R_m = radius 50 mm, v_th = 1e-3 m/s (고정값, 매개변수 아님: t = 0.3, 0.42 s 값에서 1.0e-3). 처음 (v 큼)에는 F_Z = |T| (0.05/0.05).
+
+정리 (conserving):
+- 링 위치 z (상태, `init_pos`), z' = v_S. 점성 visc_fric_transl · v.
+- 멈춤 셋 (스프링 k_t, 감쇠 c_t = transl_damping): 뒤 (z < 0, back_stop일 때), 앞 (z > gap + h), 막힘 (z > gap, 풂 상태에서 이빨이 맞지 않거나 |Δω| > engagement_velocity일 때).
+- 결합 ⇔ z ≥ gap + overlap (풂은 확인할 것). 결합하면 토크 법칙은 PS와 같다.
