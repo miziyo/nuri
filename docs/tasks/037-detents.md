@@ -110,7 +110,7 @@
    - 회전: `parameterization` ("torque", "tlu"), `peak_torque`, `width`, `rel_phi_vector`, `torque_vector`, `phi0`, `interp_method` ("linear", "smooth"), `spacing_parameterization` ("regular", "vector"), `num_detents`, `spacing_vector`, `mu_visc`, `friction_ratio`, `w_thr`.
    - 직선: `parameterization` ("force", "tlu"), `peak_force`, `width`, `rel_x_vector`, `force_vector`, `init_pos`, `interp_method`, `mu_visc`, `friction_ratio`, `v_thr`.
    - 문자열 키는 Symbol로 바꾼다: Nuri 키워드 `:interpolation`, `:spacing`을 `network_component_from_params`의 문자열 → Symbol 키워드 목록 (`:orientation, :output_direction, :parameterization, ...`)에 더한다 (`:parameterization`은 이미 있다. 두 이름은 기존 부품에서 쓰지 않는다). 벡터 값은 TOML 배열이며 정수가 섞여도 받는다 (Float64로 바꾼다). 기존 `mu_visc` 특별 처리 (`keyword === :mu_visc`)는 Nuri 키워드 이름으로 고르므로 이 작업의 `mu_visc` 키에 걸리지 않게 한다.
-3. 예제 `examples/system/detent.toml`: 모델 **N2** (블록 `sine_wave` → `physical_network`), method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 5, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `detent`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값", `sparse_network.jl`.
+3. 예제 `examples/system/detent.toml`: 모델 **N3** (검수에서 N2 → N3으로 바꿈, 문제 기록 1.1) (블록 `sine_wave` → `physical_network`), method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 5, n_steps = 100. 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `detent`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값", `sparse_network.jl`.
 4. 공용 파일 `benchmarks/detent_fixtures.jl`: N1~N3 (패키지 부품, 부품 추가 순서와 이름은 시제품 `build`와 같다), 출력 행, 기준·Simscape CSV 읽기, 상대 오차.
 5. 속도 측정 `benchmarks/compare/detent_work_precision.jl`: 문제 N1~N3, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 3 × 67 = 201줄.
 6. `alternating_timing.jl`의 `MEASUREMENTS`에 `"detent"`: MATLAB 함수 `simscape_detent_timing`, 쌍 셋, 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
@@ -137,7 +137,7 @@
 5. N1~N3 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 N1 70, N2 94, N3 100.
 6. 모드: (a) N1의 φ0 = 0은 표 점 (구간 경계) 위다. 시작이 오류 없이 끝난다 (5와 같은 실행). (b) ±π를 지나는 회전: peak 0.02, W 20°, `:regular` K 2 (노치 하나가 ±π에 걸친다), μ_v 0.0001, r_f 0.01, 관성 0.001 (처음 5 rad/s), 4 s. 각이 803°까지 돈다. DOPRI5 rtol 1e-10과 rtol 1e-12 (atol 1e-15)의 출력 차이 ≤ 1e-8 · max(1, 최대 크기) (시제품 3.9e-9 절대, 최대 크기 14), 사건 수 같음 (시제품 58). (c) `TranslationalDetent`에서 x가 표 범위 밖 (무한 구간)으로 나갔다 돌아온다 (N3). (d) 거울: N1을 처음 속도 −3 rad/s로 바꾼 모델의 출력이 N1 출력의 부호를 바꾼 값과 1e-12 · max(1, 최대 크기) 안에서 같고 사건 70 (시제품 2.6e-14. φ0 = 0은 표 점이라 음의 방향 시작을 시험한다).
 7. 희소·조밀 (`linear_solver=:sparse`와 `:dense`, DOPRI5 rtol 1e-10): N1, N2는 출력 차이 ≤ 1e-12 · max(1, 최대 크기) (시제품 0), N3는 ≤ 1e-10 · max(1, 최대 크기) (시제품 4.4e-12 절대, 최대 크기 0.94). 사건 수가 같다.
-8. CLI 예제 (N2)가 fixture N2 (DOPRI5 rtol 1e-8, atol 1e-11)와 `==`. CLI 키가 API 부품과 같은 결과를 낸다 (N1~N3, 그리고 단위 테스트 3의 직선 표 하나).
+8. CLI 예제 (N3)가 fixture N3 (DOPRI5 rtol 1e-8, atol 1e-11)와 `==`, 케이스 글 N2도 fixture N2와 `==`. CLI 키가 API 부품과 같은 결과를 낸다 (N1~N3, 그리고 단위 테스트 3의 직선 표 하나).
 
 ## 벤치마크 (`benchmarks/bench_detent.jl`, `run.jl`이 자동으로 찾는다)
 
@@ -218,5 +218,5 @@ Simscape 차이 (rtol 1e-10, DOPRI5/BDF/NDF): N1 3.5e-9/2.4e-8/1.0e-8, N2 6.2e-9
 | 모드는 구간 번호 하나, 감시 함수 2개 | 노치마다 구간 번호를 곱하는 방식은 노치 17개 이상에서 Int64를 넘는다. 합친 표에서는 꺾이는 점이 정렬된 목록 하나다 | 시제품 1차 |
 | 구간 위치는 2π 정수배만 뺀다 | mod 식은 경계 위 시작에서 반올림 오차로 모드 정리가 끝나지 않는다 (시제품에서 재현) | 시제품 |
 | Simscape 검사와 같은 검사, 쓰지 않는 매개변수는 무시 | 같은 모델이 두 도구에서 같이 받아들여지거나 거부되어야 한다 (`detent_checks.m`, `detent_checks2.m`) | 036 |
-| 예제는 N2와 DOPRI5 | 희소·조밀 차이 0 (N3 BDF는 1.75e-7로 예제 검사 허용치가 걱정된다) | 036 (R2 예제) |
+| 예제는 N3와 DOPRI5 (검수에서 바꿈) | N2는 makima 3차식을 구간 밖으로 늘이면 커져서, 사건 없이 푸는 기존 희소·조밀 BDF 검사 (`system_speed.jl`)가 "step size too small"로 멈춘다. N3 (직선 꺾임)은 그 검사에서 차이 0 | 036 (R2 예제), 037 문제 1.1 |
 | B1 한계는 측정의 3배 | 023~036과 같은 규칙 | 036 B1 |
