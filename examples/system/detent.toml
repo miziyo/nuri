@@ -1,0 +1,59 @@
+# 시험 모델 N3: 질량 0.2, Translational Detent (peak 10 N, 폭 30 mm, x0 −20 mm), 직선 스프링 100 N/m, 힘 12 sin 2t.
+# 꺾임이 직선 (peak 방식)이라 사건 없이 푸는 희소·조밀 BDF 검사 (system_speed.jl)도 통과한다.
+[case]
+name = "detent"
+solver = "system"
+
+[simulation]
+t_end = 5.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sens"
+type = "translational_motion_sensor"
+nodes = ["r", "ground"]
+
+[[block.component]]
+name = "M"
+type = "mass"
+nodes = ["r"]
+mass = 0.2
+
+[[block.component]]
+name = "detent"
+type = "translational_detent"
+nodes = ["r", "ground"]
+peak_force = 10.0
+width = 0.03
+mu_visc = 0.1
+friction_ratio = 0.01
+v_thr = 0.05
+init_pos = -0.02
+
+[[block.component]]
+name = "k"
+type = "translational_spring"
+nodes = ["r", "ground"]
+spr_rate = 100.0
+
+[[block.component]]
+name = "src"
+type = "controlled_force_source"
+nodes = ["r", "ground"]
+
+[[block]]
+name = "F"
+type = "sine_wave"
+amplitude = 12.0
+frequency_angular = 2.0
+
+[[connection]]
+from = "F:1"
+to = "net:1"
