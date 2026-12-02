@@ -209,7 +209,7 @@ function classify_speed(law, omega)
 end
 
 # 새 구역·영역에서 따라가지 않는 값은 기본값으로, 새로 따라가는 값은 점의 값으로 정한다.
-function complete_mode(law, view, point, zone, region, speed, sign, tooth, old_zone, old_region)
+function complete_mode(law, view, point, zone, region, speed, sign, tooth, old_zone, old_region, guard)
     if tracks_region(law, zone)
         if !tracks_region(law, old_zone)
             region, tooth = classify_region(law, state(point, view, 1))
@@ -226,7 +226,9 @@ function complete_mode(law, view, point, zone, region, speed, sign, tooth, old_z
         speed = 1
     end
     if tracks_sign(law, zone, region)
-        if !tracks_sign(law, old_zone, old_region)
+        # 사건 뒤 회로망은 이 부품을 얼려 다시 정리하지 않는다 (apply_event!의 frozen). 그러므로 부호 사건 (감시 7)이 아니면
+        # 그 점의 T로 부호를 다시 정한다. 이음매를 넘으면 T가 뛰어 부호가 바뀔 수 있다 (BK3, t = 0.0704 s).
+        if guard != 7
             torque, _ = guarded_torque(law, view, point, zone, region, tooth)
             if torque == 0
                 # 데드존에서 면으로 들어가는 순간 T = c ω다 (토크가 0인 경계는 ω의 부호로 정한다).
@@ -270,7 +272,7 @@ function next_mode(c::DogBacklashG, mode, guard, view, point)
     else
         sign = sign == 1 ? 2 : 1
     end
-    return complete_mode(law, view, point, zone, region, speed, sign, tooth, old_zone, old_region)
+    return complete_mode(law, view, point, zone, region, speed, sign, tooth, old_zone, old_region, guard)
 end
 
 # 출력 격자가 사건 시각과 1e-9 s 안에서 겹치는 점은 뺀다 (Simscape는 사건 뒤 값, Nuri는 사건 전 값을 적는다).
