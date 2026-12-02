@@ -1,0 +1,101 @@
+diff --git a/packages/NuriNetwork/src/component_interface.jl b/packages/NuriNetwork/src/component_interface.jl
+index 0b5be4c..bd3946c 100644
+--- a/packages/NuriNetwork/src/component_interface.jl
++++ b/packages/NuriNetwork/src/component_interface.jl
+@@ -128,6 +128,13 @@ initial_mode(::Component) = 0
+ """
+ next_mode(::Component, mode, guard) = mode
+ 
++"""
++    next_mode(component, mode, guard, view, point)
++
++사건 점 point = (z,x,u,t)의 값을 보고 모드 m⁺를 정한다. 기본값은 3인자 `next_mode`를 부른다.
++"""
++next_mode(component::Component, mode, guard, view, point) = next_mode(component, mode, guard)
++
+ """
+     velocity_reset(component, mode, guard, view, point)
+ 
+@@ -144,6 +151,13 @@ velocity_reset(::Component, mode, guard, view, point) = nothing
+ """
+ reset_free_mode(::Component) = 0
+ 
++"""
++    reset_free_mode(component, mode)
++
++현재 모드 mode에서 되맞춤을 시작할 때의 자유 모드를 반환한다. 기본값은 1인자 함수를 부른다.
++"""
++reset_free_mode(component::Component, mode) = reset_free_mode(component)
++
+ """
+     reset_probe_mode(component)
+ 
+@@ -151,6 +165,13 @@ R에서 C로 단위 흐름을 주는 q = 1 시험 모드를 반환한다. 기본
+ """
+ reset_probe_mode(::Component) = 2
+ 
++"""
++    reset_probe_mode(component, mode)
++
++현재 모드 mode에서 되맞춤을 시작할 때의 시험 모드를 반환한다. 기본값은 1인자 함수를 부른다.
++"""
++reset_probe_mode(component::Component, mode) = reset_probe_mode(component)
++
+ """
+     momentum_states(component)
+ 
+diff --git a/packages/NuriNetwork/src/impulse_reset.jl b/packages/NuriNetwork/src/impulse_reset.jl
+index 2bb1c24..59ad573 100644
+--- a/packages/NuriNetwork/src/impulse_reset.jl
++++ b/packages/NuriNetwork/src/impulse_reset.jl
+@@ -15,8 +15,8 @@ end
+ 
+ function impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
+     new_mode, target_velocity, snapped_position = request
+-    free_mode = reset_free_mode(component)
+     old_mode = work.modes[owner]
++    free_mode = reset_free_mode(component, old_mode)
+     reset_state = copy(x)
+     if snapped_position !== nothing
+         # 모서리를 조금 넘긴 사건 위치를 경계에 맞춘다.
+@@ -31,7 +31,7 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
+         velocity_before = across_difference(NetworkPoint(work.z, reset_state, u, t), local_view)
+ 
+         # 포트에 단위 흐름을 주었을 때의 변화 S = ẋ_probe − ẋ_free를 구한다.
+-        work.modes[owner] = reset_probe_mode(component)
++        work.modes[owner] = reset_probe_mode(component, old_mode)
+         probe_rates = zeros(length(reset_state))
+         NuriSystem.simulation_derivatives!(probe_rates, block, reset_state, u, t, work, nothing)
+         response = probe_rates .- free_rates
+diff --git a/packages/NuriNetwork/src/mode_settling.jl b/packages/NuriNetwork/src/mode_settling.jl
+index 375e404..fff8a88 100644
+--- a/packages/NuriNetwork/src/mode_settling.jl
++++ b/packages/NuriNetwork/src/mode_settling.jl
+@@ -45,12 +45,12 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z)
+             if use_probe && probe_point === nothing
+                 probe_point = solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
+             end
++            point = use_probe ? probe_point : p
+             if block.directions[guard] == 0
+-                point = use_probe ? probe_point : p
+                 candidate = settled_mode(component, view, point, mode)
+             else
+                 value = use_probe ? saved_guards[guard] : guard_value
+-                candidate = value > 0 ? next_mode(component, mode, local_guard) : mode
++                candidate = value > 0 ? next_mode(component, mode, local_guard, view, point) : mode
+             end
+             if candidate != mode
+                 work.modes[i] = candidate
+diff --git a/packages/NuriNetwork/src/network_block.jl b/packages/NuriNetwork/src/network_block.jl
+index ca395ae..3a03ec3 100644
+--- a/packages/NuriNetwork/src/network_block.jl
++++ b/packages/NuriNetwork/src/network_block.jl
+@@ -150,7 +150,7 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+     if request !== nothing
+         return impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
+     end
+-    new_mode = next_mode(component, old_mode, local_guard)
++    new_mode = next_mode(component, old_mode, local_guard, local_view, point)
+     if new_mode != old_mode
+         work.modes[owner] = new_mode
+         work.frozen[owner] = true

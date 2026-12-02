@@ -23,6 +23,7 @@ include("mechanical_sources_sensors.jl")
 include("friction.jl")
 include("hard_stops.jl")
 include("friction_clutches.jl")
+include("cone_clutch.jl")
 include("drum_brakes.jl")
 include("mechanisms.jl")
 include("gears.jl")
@@ -54,7 +55,7 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
        RotationalMotionSensor, ForceSensor, TorqueSensor
 export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
-       LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch
+       LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd

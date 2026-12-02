@@ -586,7 +586,7 @@ library,section,group,block,path,benchmark
 "Simscape Driveline","Brakes & Detents","Rotational","Rotational Detent","sdl_lib/Brakes & Detents/Rotational/Rotational Detent",""
 "Simscape Driveline","Brakes & Detents","Translational","Loaded-Contact Translational Friction","sdl_lib/Brakes & Detents/Translational/Loaded-Contact Translational Friction","bench_clutch (032 C4; Simscape via rotational twin)"
 "Simscape Driveline","Brakes & Detents","Translational","Translational Detent","sdl_lib/Brakes & Detents/Translational/Translational Detent",""
-"Simscape Driveline","Clutches","","Cone Clutch","sdl_lib/Clutches/Cone Clutch",""
+"Simscape Driveline","Clutches","","Cone Clutch","sdl_lib/Clutches/Cone Clutch","bench_cone (034 K1~K4, PS와 conserving 연결)"
 "Simscape Driveline","Clutches","","Disc Friction Clutch","sdl_lib/Clutches/Disc Friction Clutch","bench_brake (033 D3, D4)"
 "Simscape Driveline","Clutches","","Dog Clutch","sdl_lib/Clutches/Dog Clutch",""
 "Simscape Driveline","Clutches","","Double-Sided Synchronizer","sdl_lib/Clutches/Double-Sided Synchronizer",""

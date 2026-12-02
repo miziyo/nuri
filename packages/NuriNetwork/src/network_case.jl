@@ -112,6 +112,12 @@ const NETWORK_COMPONENT_TYPES = (
         nS=:surface_count, piston_area=:piston_area_m2, d_f=:derating_factor, pressure_min=:threshold_pressure_Pa,
         mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, mu_visc=:viscous_N_m_s_rad,
         unidirectional=:unidirectional, initial_state_locked=:initial_state)),
+    cone_clutch=(ConeClutch, (
+        d_o=:outer_diameter_m, d_i=:inner_diameter_m, theta=:cone_half_angle_rad, shift_linkage=:shift_linkage,
+        back_stop=:back_stop, ring_hub_gap=:ring_hub_gap_m, transl_stiffness=:stop_stiffness_N_m,
+        transl_damping=:stop_damping_N_s_m, visc_fric_transl=:linkage_viscous_N_s_m, direction=:direction,
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
+        initial_state_locked=:initial_state, init_pos=:initial_position_m)),
     band_brake=(BandBrake, (
         r_drum=:drum_radius_m, phi_wrap=:wrap_angle_rad, mu=:friction_coefficient, mu_visc=:viscous_N_m_s_rad,
         w_thr=:threshold_velocity_rad_s)),
@@ -184,7 +190,7 @@ function network_component_from_params(params)
         elseif constructor === DiscFrictionClutch && keyword === :unidirectional
             push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
-                :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state)
+                :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
