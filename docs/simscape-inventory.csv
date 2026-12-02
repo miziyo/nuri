@@ -580,7 +580,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Utilities","","Fault","ee_lib/Utilities/Fault",""
 "Simscape Electrical","Utilities","","Fault (Three-Phase)","ee_lib/Utilities/Fault (Three-Phase)",""
 "Simscape Driveline","Brakes & Detents","Rotational","Band Brake","sdl_lib/Brakes & Detents/Rotational/Band Brake","bench_brake (033 D1)"
-"Simscape Driveline","Brakes & Detents","Rotational","Disc Brake","sdl_lib/Brakes & Detents/Rotational/Disc Brake",""
+"Simscape Driveline","Brakes & Detents","Rotational","Disc Brake","sdl_lib/Brakes & Detents/Rotational/Disc Brake","bench_disc_brake (036 R1, R2)"
 "Simscape Driveline","Brakes & Detents","Rotational","Double-Shoe Brake","sdl_lib/Brakes & Detents/Rotational/Double-Shoe Brake","bench_brake (033 D2)"
 "Simscape Driveline","Brakes & Detents","Rotational","Loaded-Contact Rotational Friction","sdl_lib/Brakes & Detents/Rotational/Loaded-Contact Rotational Friction","bench_clutch (032 C5 annular, C6 brake to reference: reference only)"
 "Simscape Driveline","Brakes & Detents","Rotational","Rotational Detent","sdl_lib/Brakes & Detents/Rotational/Rotational Detent",""
