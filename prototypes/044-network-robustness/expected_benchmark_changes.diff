@@ -1,0 +1,8 @@
+< DETENT N2 DOPRI5 rtol=1e-06 reference=1.816545393e-06 simscape=1.813934705e-06 events=94
+> DETENT N2 DOPRI5 rtol=1e-06 reference=1.816545418e-06 simscape=1.813934729e-06 events=94
+< DETENT N3 DOPRI5 rtol=1e-06 reference=4.004272060e-05 simscape=3.786873119e-05 events=100
+> DETENT N3 DOPRI5 rtol=1e-06 reference=4.148305631e-05 simscape=3.930906690e-05 events=100
+< DETENT N3 BDF rtol=1e-06 reference=5.614000971e-03 simscape=5.616174962e-03 events=100
+> DETENT N3 BDF rtol=1e-06 reference=5.614001595e-03 simscape=5.616175587e-03 events=100
+< DETENT N3 NDF rtol=1e-06 reference=2.415808311e-03 simscape=2.417982301e-03 events=100
+> DETENT N3 NDF rtol=1e-06 reference=2.415804703e-03 simscape=2.417978693e-03 events=100
