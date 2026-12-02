@@ -94,3 +94,8 @@ Simscape 오류 메시지의 내부 변수 이름: `D.friction_clutch.fundamenta
 | FC3 | 2.40e-6, 4.07e-8, 3.49e-10 | 9.15e-6, 1.99e-7, 4.27e-9 | 6.51e-6, 1.86e-7, 3.96e-9 | 7 |
 
 FC1의 사건 수는 rtol에 따라 10~12다 (λ → 0에서 반올림 토크의 잠김·풀림 사건). B3는 rtol 1e-10만 검사할 것.
+
+## 검사 (`fc_checks.m`, C1~C22)
+
+- 오류: max_torque ≤ 0, radius ≤ 0 (PS에서도), gap ≤ 0, h ≤ 0, ov ≤ 0, ov ≥ h, k_t ≤ 0, c_t ≤ 0, b < 0, ω_e ≤ 0, dir X0 < 0 (back_stop false여도), dir X0 > gap + h.
+- 통과: b = 0, X0 = gap + h, max_torque = inf (C20). Nuri는 max_torque를 유한으로 제한한다 (λ = 0에서 0 · Inf = NaN, 무한 한계는 강체 잠김과 같아 Two-mode로 쓸 수 있다).
