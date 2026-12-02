@@ -87,7 +87,7 @@
 | `packages/NuriNetwork/test/friction_clutches.jl` 41~42행 | 모든 클러치 감시 함수 3, (1, 1, 0) | 문턱이 있는 두 하중 접촉은 4, (1, 1, 0, 1) | 감시 함수 4 |
 | `packages/NuriNetwork/test/drum_brakes.jl` 81행 | 디스크 감시 함수 3 | 4 | 감시 함수 4 |
 | `packages/NuriNetwork/test/drum_brakes.jl` 128행 (단위 테스트 4) | D3 사건 3 | 5 | 문턱 사건 (사용자 승인) |
-| `packages/NuriNetwork/test/drum_brakes.jl` 138행 (단위 테스트 5) | 1e-10 · max(1, 최대 크기) | **3e-9 · max(1, 최대 크기) (사용자 결정 대기)** | 측정 7.4e-9 절대 = 상대 7.2e-10의 3배를 올림. 주석의 이유도 고친다 |
+| `packages/NuriNetwork/test/drum_brakes.jl` 138행 (단위 테스트 5) | 1e-10 · max(1, 최대 크기) | 3e-9 · max(1, 최대 크기) (사용자 승인 2026-12-02) | 측정 7.4e-9 절대 = 상대 7.2e-10의 3배를 올림. 주석의 이유도 고친다 |
 | `benchmarks/bench_clutch.jl` 사건 기대값 | C5 5, C6 4 | C5 7, C6 6 | 문턱 사건 (사용자 승인) |
 | `benchmarks/bench_brake.jl` 사건 기대값 | D3 3 | D3 5 | 문턱 사건 (사용자 승인) |
 
