@@ -1,4 +1,4 @@
-# 042 준비 메모 — Synchronizer, Double-Sided Synchronizer (Simscape Driveline)
+# 046 메모 (042에서 준비) — Synchronizer, Double-Sided Synchronizer (Simscape Driveline)
 
 출처: R2026a `sdl/+sdl/+clutches/synchronizer.ssc`, `double_sided_synchronizer.ssc` (암호화 아님, 2026-12-03 읽음).
 
@@ -69,3 +69,9 @@ Nuri 손 조립에서 막힌 곳과 시험 고침 (모두 작업 사본에만):
   NDF rtol 1e-8, 기록 3001개의 출력별 최대 상대 차이: SY1 [6.9e-9, 2.5e-8, 1.0e-7, 1.6e-7], SY2 [8.1e-9, 3.0e-8, 4.3e-6, 4.4e-6], SY3 [1.5e-8, 5.3e-8, 4.6e-8, 3.8e-8].
 - 중심 매듭 없는 `:tlu` 12점 detent (sy_nuri.jl `sy_detent`)로 다시 비교 (NDF rtol 1e-8): SY1 최대 1.6e-7, SY2 2.4e-6, SY3 5.4e-8,
   SY4 (넘침, 1000 N/s 아님: 계단 하중) 1.7e-7 (`:force` 13점이면 0.39, F1).
+- 처음 상태: SY5 (synchronizerIC locked = cone과 dog 잠김, dog X0 15 mm, cone X0 3.2 mm (cone 잠김은 X0 ≥ gap 3 mm가 Simscape 검사), ω 10/10, 0.5 s −780 N)
+  최대 상대 차이 3.2e-8 (시작부터 이중 잠김: 044 B). SY6 (coneLocked, dog X0 4.2 mm, cone X0 3.5 mm, 450 N + 램프) 1.1e-7.
+- Double-Sided (`ds_probe.m`, `ds_nuri.jl`): 포트 LConn = (S, R, HA), RConn = (X1, X2, HB). X1 = dog A X, X2 = cone A X.
+  JA 0.05 (20 rad/s), JB 0.05 (−10), JR 0.1, 감쇠 0.05/0.05/0.3, F = 램프 800 (0) − 램프 800 (0.9) − 계단 1500 (1.5) + 계단 780 (2.5).
+  DS1 clutch 최대 2.0e-7, DS2 backlash 2.3e-4 (ω_R), DS3 dynamicmodal 1.7e-7. (dynamicmodal은 engaged/disengaged 점성을 반으로 나누지 않는다. 다른 모델은 dog visc/2.)
+- 처음 상태 enum: synchronizerIC = unlocked 1, coneLocked 2, locked 3. doubleSynchronizerIC = lockedA 1, coneLockedA 2, unlocked 3, coneLockedB 4, lockedB 5.

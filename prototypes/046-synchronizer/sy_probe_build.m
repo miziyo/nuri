@@ -5,12 +5,26 @@ function sy_probe_build(name)
 %   SY1 (model clutch): F = 램프 800 N/s (0 s부터) + 램프 −800 N/s (0.9 s부터) + 계단 −1500 N (2.0 s). 3 s.
 %   SY2: SY1과 같고 model backlash.  SY3: SY1과 같고 model dynamicmodal.
 %   SY4 (넘침, clutch): F = 계단 0 s +300, 0.5 s +400, 2.0 s −1500 N. 3 s.
+%   SY5 (clutch, 처음 cone과 dog 잠김, dog X0 15 mm, cone X0 3.2 mm, ω_H0 = ω_R0 = 10): F = 계단 0.5 s −780 N.
+%   SY6 (clutch, 처음 cone 잠김, dog X0 4.2 mm, cone X0 3.5 mm, ω_H0 = ω_R0 = 10): F = 계단 0 s 450 N + 램프 800 N/s (0.5 s) + 램프 −800 N/s (0.8 s).
 params = {};
 switch name
     case 'SY2'
         params = {'model', 'sdl.enum.synchronizer_dog_clutch_model.backlash'};
     case 'SY3'
         params = {'model', 'sdl.enum.synchronizer_dog_clutch_model.dynamicmodal'};
+    case 'SY5'
+        params = {'initial_state_locked', 'sdl.enum.synchronizerIC.locked', 'dog_clutch_init_pos', '15', ...
+            'cone_clutch_init_pos', '3.2'};
+    case 'SY6'
+        params = {'initial_state_locked', 'sdl.enum.synchronizerIC.coneLocked', 'dog_clutch_init_pos', '4.2', ...
+            'cone_clutch_init_pos', '3.5'};
+end
+w_h = '20';
+w_r = '0';
+if strcmp(name, 'SY5') || strcmp(name, 'SY6')
+    w_h = '10';
+    w_r = '10';
 end
 model = 'sy_probe_model';
 if bdIsLoaded(model), close_system(model, 0); end
@@ -25,8 +39,8 @@ ref = ports(model, 'Ref').LConn(1);
 tref = ports(model, 'TRef').LConn(1);
 link(model, ports(model, 'Solver').RConn(1), ref);
 add_block('sdl_lib/Clutches/Synchronizer', [model '/Y'], params{:});
-add_block([R 'Inertia'], [model '/JH'], 'inertia', '0.05', 'w_specify', 'on', 'w_priority', 'High', 'w', '20');
-add_block([R 'Inertia'], [model '/JR'], 'inertia', '0.1', 'w_specify', 'on', 'w_priority', 'High', 'w', '0');
+add_block([R 'Inertia'], [model '/JH'], 'inertia', '0.05', 'w_specify', 'on', 'w_priority', 'High', 'w', w_h);
+add_block([R 'Inertia'], [model '/JR'], 'inertia', '0.1', 'w_specify', 'on', 'w_priority', 'High', 'w', w_r);
 h = ports(model, 'JH').LConn(1);
 r = ports(model, 'JR').LConn(1);
 link(model, h, ports(model, 'Y').RConn(3));
@@ -37,7 +51,22 @@ s = ports(model, 'Y').LConn(1);
 add_block([T 'Mass'], [model '/M'], 'mass', '1', 'v_specify', 'on', 'v_priority', 'High', 'v', '0');
 link(model, ports(model, 'M').LConn(1), s);
 add_block('simulink/Math Operations/Add', [model '/FSum'], 'Inputs', '+++');
-if strcmp(name, 'SY4')
+if strcmp(name, 'SY5')
+    % cone과 dog 잠김에서 시작, 0.5 s에 −780 N으로 뗀다.
+    items = [0.5 -780; 5 0; 6 0];
+    for m = 1:3
+        add_block('simulink/Sources/Step', [model '/F' num2str(m)], 'Time', num2str(items(m, 1), 17), 'Before', '0', 'After', num2str(items(m, 2), 17));
+        add_line(model, ['F' num2str(m) '/1'], ['FSum/' num2str(m)]);
+    end
+elseif strcmp(name, 'SY6')
+    % cone 잠김에서 시작, 450 N으로 누르고 0.5 s부터 램프 800 N/s로 detent를 넘긴다.
+    add_block('simulink/Sources/Step', [model '/F1'], 'Time', '0', 'Before', '0', 'After', '450');
+    add_block('simulink/Sources/Ramp', [model '/F2'], 'slope', '800', 'start', '0.5', 'InitialOutput', '0');
+    add_block('simulink/Sources/Ramp', [model '/F3'], 'slope', '-800', 'start', '0.8', 'InitialOutput', '0');
+    for m = 1:3
+        add_line(model, ['F' num2str(m) '/1'], ['FSum/' num2str(m)]);
+    end
+elseif strcmp(name, 'SY4')
     items = [0 300; 0.5 400; 2.0 -1500];
     for m = 1:3
         add_block('simulink/Sources/Step', [model '/F' num2str(m)], 'Time', num2str(items(m, 1), 17), 'Before', '0', 'After', num2str(items(m, 2), 17));

@@ -87,7 +87,7 @@ function r3_system(pair)
     return system
 end
 
-# R4 (참고만: 시작 추정에서는 main에서도 수렴한다. 순환 재현은 prototypes/045-synchronizer/sy_nuri.jl SY1, SY2): 질량 1 kg (50 m/s) − TranslationalDetent (peak 500 N, 폭 3 mm, μ_v 0.1, 마찰 5 N) − 마디 n − 감쇠 1e-6 N·s/m (n − 기준).
+# R4 (참고만: 시작 추정에서는 main에서도 수렴한다. 순환 재현은 prototypes/046-synchronizer/sy_nuri.jl SY1, SY2): 질량 1 kg (50 m/s) − TranslationalDetent (peak 500 N, 폭 3 mm, μ_v 0.1, 마찰 5 N) − 마디 n − 감쇠 1e-6 N·s/m (n − 기준).
 # 마디 n의 속도는 detent 식이 정하고, 시작 추정 (0)에서 tanh가 포화되어 걸음 제한 없이는 Newton이 ±50을 오간다.
 function r4_system()
     network = PhysicalNetwork()
