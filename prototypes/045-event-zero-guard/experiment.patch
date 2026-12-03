@@ -1,0 +1,25 @@
+diff --git a/packages/NuriNetwork/src/network_block.jl b/packages/NuriNetwork/src/network_block.jl
+index 6b4d604..3994c68 100644
+--- a/packages/NuriNetwork/src/network_block.jl
++++ b/packages/NuriNetwork/src/network_block.jl
+@@ -159,7 +159,19 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+ end
+ 
+ function NuriSystem.refresh_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t)
+-    return settle_network_modes!(work, block, x, u, t; reset=true)
++    settle_network_modes!(work, block, x, u, t; reset=true)
++    # EXPERIMENT D3: 사건 뒤 감시 함수가 정확히 0이면 국소 시험점 (입력 고정, 세 걸음)으로 방향을 정한다.
++    if !any(iszero, work.guard_values)
++        return nothing
++    end
++    delta_s = 1e-9 * max(1.0, abs(t))
++    x_probe = copy(x)
++    rates = similar(x)
++    for i in 0:2
++        NuriSystem.simulation_derivatives!(rates, block, x_probe, u, t + i * delta_s, work, nothing)
++        x_probe .+= delta_s .* rates
++    end
++    return settle_network_modes!(work, block, x, u, t, (x_probe, u, t + 3 * delta_s); reset=true)
+ end
+ 
+ function NuriSystem.start_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace},
