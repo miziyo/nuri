@@ -75,3 +75,21 @@ Nuri 손 조립에서 막힌 곳과 시험 고침 (모두 작업 사본에만):
   JA 0.05 (20 rad/s), JB 0.05 (−10), JR 0.1, 감쇠 0.05/0.05/0.3, F = 램프 800 (0) − 램프 800 (0.9) − 계단 1500 (1.5) + 계단 780 (2.5).
   DS1 clutch 최대 2.0e-7, DS2 backlash 2.3e-4 (ω_R), DS3 dynamicmodal 1.7e-7. (dynamicmodal은 engaged/disengaged 점성을 반으로 나누지 않는다. 다른 모델은 dog visc/2.)
 - 처음 상태 enum: synchronizerIC = unlocked 1, coneLocked 2, locked 3. doubleSynchronizerIC = lockedA 1, coneLockedA 2, unlocked 3, coneLockedB 4, lockedB 5.
+
+## 046 준비 (2026-12-03, 045 병합 뒤)
+
+- 기준해 `reference.jl` (손 조립, DOPRI5 rtol 1e-13)을 `benchmarks/data/synchronizer_reference_<이름>.csv`로 썼다. Double-Sided 손 조립의 부품 순서를
+  합성 부품 순서 (dog A, cone A, dog B, cone B, detent)로 바꿨다 (출력 7행 X1, 8행 X2).
+- Simscape CSV `benchmarks/matlab/simscape_synchronizer.m` (301개)가 이전 시험 기록 (3001개의 10개마다)과 ≤ 7e-7 (SY2) 안에서 같다.
+- `measure_reference.jl`: 9개 모델 × 3 방법 × rtol 1e-6, 1e-8, 1e-10. 표는 명세 B1. DS1 DOPRI5 rtol 1e-6만 2.6e-3.
+- `measure_b2_b4.jl`: rtol 1e-10 대 Simscape (B2) SY2 8.1e-7, 나머지 ≤ 3.6e-8. 처음 상태 시험 (B4) ≤ 1.4e-8.
+- 처음 상태 시험 (`init_probe.m`, `init_nuri.jl`):
+  | 이름 | 구성 | Simscape | Nuri 손 조립 차이 |
+  |---|---|---|---|
+  | SI1 | backlash, locked, dog 15 mm, cone 3.2 mm | 풀림 | 1.5e-8 (dog 잠김 표시 없이) |
+  | SI2 | dynamicmodal, locked, dog 15 mm (= gap + h, 앞 멈춤 경계) | 풀림 | 0.16 (X), 처음 1 ms부터. Modal dog 링이 앞 멈춤 경계에서 시작하는 경우. 범위 밖 |
+  | SI3, SI4 | dynamicmodal, locked와 coneLocked, dog 14 mm | 둘이 같음 | 6.5e-10 |
+  | DI1~DI4 | Double-Sided, dog X0 ±15, ±4.2 mm | 컴파일 오류 "Initial shift linkage position must be ≥ 0" (dog A, B가 같은 X0를 반대 방향으로 씀) | — |
+  | DZ1~DZ5 | Double-Sided, dog와 cone X0 0 | 컴파일 오류 (잠긴 cone은 |X0| ≥ gap) | — |
+  | DY1, DY2, DY4, DY5 | Double-Sided, dog X0 0, cone X0 ∓3.5 mm | 풀림. lockedA = coneLockedA, coneLockedB = lockedB | ≤ 4.3e-9 |
+- 045 띠 폭 비교 (문제 기록 045 2.1): 1e-13 gap은 SY4 BDF rtol 1e-6 "inconsistent dependent states", 1e-14 gap은 SY3, DS3 DOPRI5 1e-13이 깨진다. 1e-12 gap 유지.
