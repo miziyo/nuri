@@ -1,5 +1,5 @@
 # Dog Clutch Dynamic modal 시험 모델 MD1~MD3의 기준해 오차, Simscape 차이, 사건 수와
-# Simscape 검은 상자 시험 8개의 재현을 검증한다.
+# Simscape 검은 상자 시험 16개의 재현을 검증한다.
 
 using NuriODE: DormandPrince, BDF, NDF
 using NuriSystem: simulate
@@ -16,7 +16,7 @@ using .ModalDogClutchFixtures
     # MD3은 `modal_dog_clutch_method`로 최대 걸음 t_end / 50을 준다.
     cases = (
         ("MD1", ((3e-6, 2e-8, 6e-11), (8e-5, 6e-7, 4e-9), (6e-5, 9e-7, 2e-8)), 7e-8, 12),
-        ("MD2", ((6e-6, 1e-7, 6e-10), (2e-5, 5e-7, 1e-8), (2e-5, 5e-7, 1e-8)), 2e-8, 7),
+        ("MD2", ((6e-6, 1e-7, 6e-10), (2e-5, 5e-7, 1e-8), (2e-5, 5e-7, 1e-8)), 2e-8, 6),
         ("MD3", ((3e-8, 6e-10, 5e-12), (4e-6, 8e-8, 2e-9), (3e-6, 7e-8, 2e-9)), 3e-9, 6),
     )
     methods = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
@@ -47,7 +47,8 @@ using .ModalDogClutchFixtures
 end
 
 @testset "Driveline Dog Clutch Dynamic modal 검은 상자 시험" begin
-    # B4: Simscape 검은 상자 시험 8개 (rtol 1e-10, atol 1e-13, 기록 1001개). 사건 시각과 1e-9 s 안의 기록은 뺀다.
+    # B4: Simscape 검은 상자 시험 16개 (rtol 1e-10, atol 1e-13, 기록 1001개). 사건 시각과 1e-9 s 안의 기록은 뺀다.
+    # FA~FH의 기준 CSV는 prototypes/048-modal-front-start/front_reference.m에서 만들었다 (ode15s RelTol 1e-10, AbsTol 1e-12).
     # 한계는 시제품 측정 최대 (DOPRI5와 BDF)의 3배를 유효 숫자 1개로 올림 (토크는 1e-14, X와 ω는 1e-12보다 작게 하지 않는다).
     # 각 튜플은 (이름, 토크 한계 [N·m], X 한계 [m], ω 한계 [rad/s], 사건 수, 뺀 기록 수)다.
     cases = (
@@ -59,6 +60,14 @@ end
         ("S2", 1e-14, 9e-12, 2e-12, 4, 1),
         ("S4", 1e-14, 7e-12, 1e-12, 3, 1),
         ("S6", 1e-14, 9e-12, 6e-12, 5, 1),
+        ("FA", 1e-14, 7e-12, 1e-12, 2, 0),
+        ("FB", 1e-14, 4e-12, 1e-12, 0, 0),
+        ("FC", 1e-14, 1e-12, 1e-12, 0, 0),
+        ("FD", 1e-14, 1e-12, 1e-12, 0, 0),
+        ("FE", 1e-14, 5e-12, 1e-12, 0, 0),
+        ("FF", 1e-14, 5e-12, 1e-12, 0, 0),
+        ("FG", 1e-14, 5e-12, 1e-12, 0, 0),
+        ("FH", 1e-14, 2e-11, 1e-12, 2, 0),
     )
     methods = (("DOPRI5", DormandPrince), ("BDF", BDF))
     for (name, torque_limit, position_limit, velocity_limit, expected_events, expected_skipped) in cases

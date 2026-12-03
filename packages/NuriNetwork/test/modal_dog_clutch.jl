@@ -223,7 +223,8 @@ end
 
     @testset "5. 사건과 막힘" begin
         # B4 표의 사건 수다 (블록 사건 포함).
-        expected_events = (N3=2, N6=2, Q1=2, Q4=1, Q6=1, S2=4, S4=3, S6=5)
+        expected_events = (N3=2, N6=2, Q1=2, Q4=1, Q6=1, S2=4, S4=3, S6=5,
+            FA=2, FB=0, FC=0, FD=0, FE=0, FF=0, FG=0, FH=2)
         for name in MODAL_PROBE_NAMES
             result = simulate(build_modal_probe_system(name), accurate_method; t_end=modal_probe_end_s(name),
                 n_steps=MODAL_PROBE_STEPS)
@@ -245,7 +246,7 @@ end
 
     @testset "6. MD1~MD3 기준해와 사건 수" begin
         # DOPRI5 rtol 1e-10의 B1 한계.
-        cases = (("MD1", 6e-11, 12), ("MD2", 6e-10, 7), ("MD3", 5e-12, 6))
+        cases = (("MD1", 6e-11, 12), ("MD2", 6e-10, 6), ("MD3", 5e-12, 6))
         for (name, reference_limit, expected_event_count) in cases
             method = modal_dog_clutch_method(name, accurate_method)
             result = simulate(build_modal_dog_clutch_system(name), method; t_end=modal_dog_clutch_end_s(name),
@@ -599,5 +600,196 @@ end
         md3_api = simulate(build_modal_dog_clutch_system("MD3"), md3_method; t_end=1.0,
             n_steps=MODAL_DOG_CLUTCH_STEPS)
         @test run_case(modal_case_from_text(md3_text)) == md3_api
+    end
+
+    @testset "10. 앞 멈춤에서 시작" begin
+        front_m = 0.003 + 0.01
+        method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-15)
+
+        # 회로망 출력 순서는 X [m], ω_H [rad/s], θ_H [rad], ω_R [rad/s], θ_R [rad]다.
+        function solve_front(clutch; hub_velocity_rad_s=0.0, ring_velocity_m_s=0.0, force_N=0.0,
+                linear_solver=:auto, t_end=0.005)
+            network = PhysicalNetwork()
+            add_component!(network, "jh", Inertia(; inertia_kg_m2=0.01,
+                initial_velocity_rad_s=hub_velocity_rad_s), "h")
+            add_component!(network, "jr", Inertia(; inertia_kg_m2=0.02), "r")
+            add_component!(network, "dog", clutch, "h", "r", "s")
+            add_component!(network, "m", Mass(; mass_kg=0.5, initial_velocity_m_s=ring_velocity_m_s), "s")
+            add_component!(network, "fs", ControlledForceSource(), "s", "ground")
+            add_component!(network, "sh", RotationalMotionSensor(), "h", "ground")
+            add_component!(network, "sr", RotationalMotionSensor(), "r", "ground")
+            system = BlockSystem()
+            add_block!(system, "net", NetworkBlock(network; linear_solver))
+            add_block!(system, "f", Constant(force_N))
+            connect!(system, ("f", 1), ("net", 1))
+            return simulate(system, method; t_end, n_steps=100)
+        end
+
+        # 잠긴 자유 링의 운동 방정식 m v′ = F − b_e v를 적분한 위치 [m]다.
+        function front_solution_m(t, initial_position_m, initial_velocity_m_s, force_N)
+            mass_kg = 0.5
+            damping_N_s_m = 100.0
+            steady_velocity_m_s = force_N / damping_N_s_m
+            decay_time_s = mass_kg / damping_N_s_m
+            return initial_position_m + steady_velocity_m_s * t +
+                (initial_velocity_m_s - steady_velocity_m_s) * decay_time_s * (1 - exp(-t / decay_time_s))
+        end
+
+        ring_positions(result) = view(result.outputs["net"], 1, :)
+        clutch = ModalDogClutch(; initial_position_m=0.013)
+        released = solve_front(clutch; force_N=-50.0)
+
+        @testset "1. 떼는 속도" begin
+            expected_m = front_solution_m.(released.t, front_m, -0.1, -50.0)
+            @test maximum(abs, ring_positions(released) .- expected_m) <= 1e-12
+            zero_speed_m = front_solution_m(5e-5, front_m, 0.0, -50.0)
+            @test zero_speed_m - ring_positions(released)[2] > 4e-6
+        end
+
+        @testset "2. 접촉에 머묾" begin
+            result = solve_front(clutch; force_N=50.0, t_end=0.05)
+            @test all(==(0.013), ring_positions(result))
+            @test isempty(result.events)
+        end
+
+        @testset "3. 힘 허용치 문턱" begin
+            tight_contact = ModalDogClutch(; initial_position_m=0.013, force_tolerance_N=100.0)
+            result = solve_front(tight_contact; force_N=-50.0)
+            @test all(==(0.013), ring_positions(result))
+
+            released_contact = ModalDogClutch(; initial_position_m=0.013, force_tolerance_N=40.0)
+            result = solve_front(released_contact; force_N=-50.0)
+            expected_m = front_solution_m(0.005, front_m, -0.1, -50.0)
+            @test abs(ring_positions(result)[end] - expected_m) <= 1e-12
+        end
+
+        @testset "4. 속도 허용치 0" begin
+            zero_kick = ModalDogClutch(; initial_position_m=0.013, velocity_tolerance_m_s=0.0)
+            result = solve_front(zero_kick; force_N=-50.0)
+            expected_m = front_solution_m.(result.t, front_m, 0.0, -50.0)
+            @test maximum(abs, ring_positions(result) .- expected_m) <= 1e-12
+        end
+
+        @testset "5. 음의 결합 방향" begin
+            negative_clutch = ModalDogClutch(; direction=:negative, initial_position_m=-0.013)
+            result = solve_front(negative_clutch; force_N=50.0)
+            positive_m = front_solution_m.(result.t, front_m, -0.1, -50.0)
+            @test maximum(abs, ring_positions(result) .+ positive_m) <= 1e-12
+        end
+
+        @testset "6. 위치 허용 범위" begin
+            near_clutch = ModalDogClutch(; initial_position_m=prevfloat(front_m, 2))
+            result = solve_front(near_clutch; force_N=-50.0)
+            expected_m = front_solution_m(5e-5, front_m, -0.1, -50.0)
+            @test abs(ring_positions(result)[2] - expected_m) <= 1e-12
+
+            free_position_m = prevfloat(front_m, 3)
+            free_clutch = ModalDogClutch(; initial_position_m=free_position_m)
+            result = solve_front(free_clutch; force_N=-50.0)
+            free_m = front_solution_m.(result.t, free_position_m, 0.0, -50.0)
+            @test maximum(abs, ring_positions(result) .- free_m) <= 1e-12
+        end
+
+        @testset "7. 경계 안" begin
+            inside_position_m = 0.012999
+            inside_clutch = ModalDogClutch(; initial_position_m=inside_position_m)
+            result = solve_front(inside_clutch; force_N=-50.0)
+            expected_m = front_solution_m.(result.t, inside_position_m, 0.0, -50.0)
+            @test maximum(abs, ring_positions(result) .- expected_m) <= 1e-12
+        end
+
+        @testset "8. 시작 링 속도" begin
+            at_stop = ModalDogClutch(; initial_position_m=front_m)
+            approaching = solve_front(at_stop; ring_velocity_m_s=0.05)
+            @test all(<=(front_m + 1e-15), ring_positions(approaching))
+            leaving = solve_front(at_stop; ring_velocity_m_s=-0.05)
+            @test ring_positions(leaving)[end] < front_m - 1e-4
+        end
+
+        @testset "9. 시작 속도 차" begin
+            at_stop = ModalDogClutch(; initial_position_m=front_m)
+            result = solve_front(at_stop; hub_velocity_rad_s=0.3, force_N=50.0)
+            outputs = result.outputs["net"]
+            # 잠김 충격 전후 각운동량이 보존된다 (J_H ω_H0 = (J_H + J_R) ω).
+            locked_speed_rad_s = 0.01 * 0.3 / 0.03
+            @test maximum(abs, view(outputs, 2, :) .- locked_speed_rad_s) <= 1e-12
+            @test maximum(abs, view(outputs, 4, :) .- locked_speed_rad_s) <= 1e-12
+            @test all(==(front_m), ring_positions(result))
+        end
+
+        @testset "10. 희소와 조밀" begin
+            sparse = solve_front(clutch; force_N=-50.0, linear_solver=:sparse)
+            dense = solve_front(clutch; force_N=-50.0, linear_solver=:dense)
+            @test maximum(abs, ring_positions(sparse) .- ring_positions(dense)) <= 1e-12
+        end
+
+        @testset "11. CLI" begin
+            case_text = """
+            [case]
+            name = "modal_front_start"
+            solver = "system"
+
+            [simulation]
+            t_end = 0.005
+            n_steps = 100
+            method = "dopri5"
+            relative_tolerance = 1e-12
+            absolute_tolerance = 1e-15
+
+            [[block]]
+            name = "net"
+            type = "physical_network"
+
+            [[block.component]]
+            name = "jh"
+            type = "inertia"
+            nodes = ["h"]
+            inertia = 0.01
+
+            [[block.component]]
+            name = "jr"
+            type = "inertia"
+            nodes = ["r"]
+            inertia = 0.02
+
+            [[block.component]]
+            name = "dog"
+            type = "dog_clutch"
+            nodes = ["h", "r", "s"]
+            model = "dynamicmodal"
+            init_pos = 0.013
+
+            [[block.component]]
+            name = "m"
+            type = "mass"
+            nodes = ["s"]
+            mass = 0.5
+
+            [[block.component]]
+            name = "fs"
+            type = "controlled_force_source"
+            nodes = ["s", "ground"]
+
+            [[block.component]]
+            name = "sh"
+            type = "rotational_motion_sensor"
+            nodes = ["h", "ground"]
+
+            [[block.component]]
+            name = "sr"
+            type = "rotational_motion_sensor"
+            nodes = ["r", "ground"]
+
+            [[block]]
+            name = "f"
+            type = "constant"
+            value = -50.0
+
+            [[connection]]
+            from = "f:1"
+            to = "net:1"
+            """
+            @test run_case(modal_case_from_text(case_text)) == released
+        end
     end
 end
