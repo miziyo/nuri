@@ -5,6 +5,7 @@ include("domains.jl")
 include("component_interface.jl")
 include("local_view.jl")
 include("physical_network.jl")
+include("composite_component.jl")
 include("dependent_states.jl")
 include("algebraic_solve.jl")
 include("jacobian_sinks.jl")
@@ -31,6 +32,7 @@ include("dog_clutch.jl")
 include("backlash_dog_clutch.jl")
 include("modal_dog_clutch.jl")
 include("friction_dog_clutch.jl")
+include("synchronizer.jl")
 include("mechanisms.jl")
 include("gears.jl")
 include("slider_crank.jl")
@@ -66,6 +68,7 @@ export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, Unidire
 export BandBrake, DoubleShoeBrake, DiscBrake
 export RotationalDetent, TranslationalDetent
 export DogClutch, BacklashDogClutch, ModalDogClutch, FrictionDogClutch
+export CompositeComponent, composite_port_domains, composite_parts, Synchronizer, DoubleSidedSynchronizer
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,

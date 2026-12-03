@@ -38,5 +38,6 @@ include("friction_dog_clutch.jl")
 include("friction_clutch_settling.jl")
 include("network_robustness.jl")
 include("cone_band.jl")
+include("synchronizer.jl")
 
 end
