@@ -1,25 +1,125 @@
+diff --git a/packages/NuriNetwork/src/component_interface.jl b/packages/NuriNetwork/src/component_interface.jl
+index a77248f..147a942 100644
+--- a/packages/NuriNetwork/src/component_interface.jl
++++ b/packages/NuriNetwork/src/component_interface.jl
+@@ -244,6 +244,8 @@ true인 부품은 양수 감시 함수에서 `velocity_reset`이 요청을 돌
+ 기본값은 false다 (기존 부품의 모드 정리는 `next_mode`만 부른다).
+ """
+ resets_while_settling(::Component) = false
++# EXPERIMENT 045: 사건 뒤 정확히 0인 감시 함수 local_guard를 시험점 (t + δ)으로 판정할지.
++probes_zero_guard_after_events(::Component, local_guard) = false
+ 
+ """
+     settled_mode(component, view, p, mode)
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index b0f7dd3..b8bca4a 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -504,6 +504,9 @@ function velocity_reset(component::ConeClutch{:conserving}, mode, guard, view, p
+     return nothing
+ end
+ 
++# EXPERIMENT 045: 연결 감시 함수 (1, 2)는 사건 뒤 정확히 0이면 시험점으로 방향을 정한다 (간격 경계에 붙어 쉰 링).
++probes_zero_guard_after_events(::ConeClutch{:conserving}, local_guard) = local_guard <= 2
++
+ # 되맞춤의 자유·시험 모드는 연결 모드를 잃지 않게 지금 연결 모드와 묶는다.
+ function reset_free_mode(component::ConeClutch{:conserving}, mode)
+     return cone_clutch_mode(CLUTCH_FREE_MODE, link_mode_part(mode))
+diff --git a/packages/NuriNetwork/src/mode_settling.jl b/packages/NuriNetwork/src/mode_settling.jl
+index bef2e65..879b9d2 100644
+--- a/packages/NuriNetwork/src/mode_settling.jl
++++ b/packages/NuriNetwork/src/mode_settling.jl
+@@ -10,7 +10,7 @@ function solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
+     return probe_point
+ end
+ 
+-function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
++function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false, after_event=false)
+     p = NetworkPoint(work.z, x, u, t)
+     saved_guards = probe === nothing ? nothing : similar(work.guard_values)
+     saved_z = probe === nothing ? nothing : similar(work.z)
+@@ -18,7 +18,7 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
+         for round in 1:(2 * length(block.components) + 2)
+             solve_network!(work, block, x, u, t)
+             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
+-            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)
++            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset, after_event)
+             if !changed
+                 return nothing
+             end
+@@ -32,7 +32,7 @@ end
+ # reset이 참이면 `resets_while_settling` 부품의 양수 감시 함수에서 `velocity_reset`을 먼저 부르고,
+ # 요청이 있으면 현재 점 p에서 상태 x를 되맞춘다 (모드 바뀜으로 센다). reset이 거짓이면 상태를 바꿀 수 없으므로
+ # 요청이 있는 모드 바뀜은 건너뛴다. `resets_while_settling`이 false인 부품은 `next_mode`만 부른다.
+-function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=false)
++function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=false, after_event=false)
+     probe_point = nothing
+     # 전환 가능 여부는 묶음 순서 대신 부품 추가 순서로 검사한다.
+     for i in eachindex(block.components)
+@@ -45,6 +45,12 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
+         for (local_guard, guard) in enumerate(view.guards)
+             guard_value = work.guard_values[guard]
+             use_probe = guard_value == 0 && probe !== nothing
++            # EXPERIMENT 045: 사건 뒤 두 번째 정리는 시험점을 쓰겠다고 선언한 0 감시 함수만 본다 (다른 감시 함수는 첫 정리에서 끝났다).
++            if after_event
++                if !use_probe || !probes_zero_guard_after_events(component, local_guard)
++                    continue
++                end
++            end
+             if use_probe && probe_point === nothing
+                 probe_point = solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
+             end
 diff --git a/packages/NuriNetwork/src/network_block.jl b/packages/NuriNetwork/src/network_block.jl
-index 6b4d604..3994c68 100644
+index 6b4d604..d262b08 100644
 --- a/packages/NuriNetwork/src/network_block.jl
 +++ b/packages/NuriNetwork/src/network_block.jl
-@@ -159,7 +159,19 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+@@ -159,7 +159,48 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
  end
  
  function NuriSystem.refresh_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t)
 -    return settle_network_modes!(work, block, x, u, t; reset=true)
 +    settle_network_modes!(work, block, x, u, t; reset=true)
-+    # EXPERIMENT D3: 사건 뒤 감시 함수가 정확히 0이면 국소 시험점 (입력 고정, 세 걸음)으로 방향을 정한다.
-+    if !any(iszero, work.guard_values)
++    # EXPERIMENT 045: 시험점을 쓰겠다고 선언한 감시 함수가 정확히 0이면 국소 시험점 (입력 고정, 세 걸음)으로 다시 정리한다.
++    needs_probe = false
++    for (i, view) in enumerate(block.views)
++        for (local_guard, guard) in enumerate(view.guards)
++            if work.guard_values[guard] == 0 && probes_zero_guard_after_events(block.components[i], local_guard)
++                needs_probe = true
++            end
++        end
++    end
++    if !needs_probe
 +        return nothing
 +    end
-+    delta_s = 1e-9 * max(1.0, abs(t))
++    # 시험점의 상태 변화가 상태 값의 반올림보다 작으면 감시 함수가 그대로 0이므로, 0이 아닐 때까지 δ를 100배씩 늘린다.
 +    x_probe = copy(x)
 +    rates = similar(x)
-+    for i in 0:2
-+        NuriSystem.simulation_derivatives!(rates, block, x_probe, u, t + i * delta_s, work, nothing)
-+        x_probe .+= delta_s .* rates
++    probe_guards = similar(work.guard_values)
++    delta_s = 0.0
++    for scale in (1e-9, 1e-7, 1e-5, 1e-3)
++        delta_s = scale * max(1.0, abs(t))
++        copyto!(x_probe, x)
++        for i in 0:2
++            NuriSystem.simulation_derivatives!(rates, block, x_probe, u, t + i * delta_s, work, nothing)
++            x_probe .+= delta_s .* rates
++        end
++        solve_network!(work, block, x_probe, u, t + 3 * delta_s)
++        visit_groups!(guards!, (probe_guards,), block.groups, NetworkPoint(work.z, x_probe, u, t + 3 * delta_s), work.modes)
++        decided = false
++        for (i, view) in enumerate(block.views)
++            for (local_guard, guard) in enumerate(view.guards)
++                if work.guard_values[guard] == 0 && probe_guards[guard] != 0
++                    if probes_zero_guard_after_events(block.components[i], local_guard)
++                        decided = true
++                    end
++                end
++            end
++        end
++        if decided
++            break
++        end
 +    end
-+    return settle_network_modes!(work, block, x, u, t, (x_probe, u, t + 3 * delta_s); reset=true)
++    return settle_network_modes!(work, block, x, u, t, (x_probe, u, t + 3 * delta_s); reset=true, after_event=true)
  end
  
  function NuriSystem.start_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace},
