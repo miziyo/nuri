@@ -47,6 +47,12 @@ mutable struct SparseNetworkWorkspace
     cache_x::Vector{Float64}
     cache_u::Vector{Float64}
     cache_modes::Vector{Int}
+    saved_z::Vector{Float64}
+    saved_cached::Bool
+    saved_cache_time_s::Float64
+    saved_cache_x::Vector{Float64}
+    saved_cache_u::Vector{Float64}
+    saved_cache_modes::Vector{Int}
     prepared_modes::Vector{Int}
     writer::Union{Nothing, SparseJacobianWriter}
     factorization::Union{Nothing, NuriCore.BlockTriangularLU}
@@ -64,6 +70,7 @@ function SparseNetworkWorkspace(block)
     return SparseNetworkWorkspace(copy(modes), copy(block.initial_algebraic), zeros(N), zeros(N),
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
+        zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0)
 end
 

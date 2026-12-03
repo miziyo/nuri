@@ -16,6 +16,12 @@ mutable struct NetworkWorkspace
     cache_x::Vector{Float64}
     cache_u::Vector{Float64}
     cache_modes::Vector{Int}
+    saved_z::Vector{Float64}
+    saved_cached::Bool
+    saved_cache_time_s::Float64
+    saved_cache_x::Vector{Float64}
+    saved_cache_u::Vector{Float64}
+    saved_cache_modes::Vector{Int}
     factorized::Bool
     factorized_modes::Vector{Int}
     factorization_count::Int
@@ -28,8 +34,9 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
     factorization = NuriCore.LUFactorization(zeros(unknowns, unknowns), zeros(Int, unknowns))
     return NetworkWorkspace(copy(initial_modes), initial_algebraic, zeros(unknowns),
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
-        zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count),
-        copy(initial_modes), false, copy(initial_modes), 0, nothing, Float64[])
+        zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
+        zeros(unknowns), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
+        false, copy(initial_modes), 0, nothing, Float64[])
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)

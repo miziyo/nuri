@@ -19,7 +19,8 @@ end
 
 마지막으로 받아들인 걸음 안의 시각 t [s]에서 상태 y를 계산한다.
 s = (t − tₙ)/h, j = 0,…,q일 때 라그랑주 기저
-Lⱼ(s) = ∏ₘ≠ⱼ (s + m)/(m − j)로 y = Σⱼ Lⱼ(s) x(tₙ − jh)를 구한다.
+Lⱼ(s) = ∏ₘ≠ⱼ (s + m)/(m − j)로
+y = x(tₙ) + Σⱼ≥1 Lⱼ(s) (x(tₙ − jh) − x(tₙ))를 구한다.
 x와 y에는 성분별 SI 단위를 쓴다.
 """
 function bdf_interpolate!(y, integrator::BDFIntegrator, t)
@@ -32,8 +33,9 @@ function bdf_interpolate!(y, integrator::BDFIntegrator, t)
     # 마디의 간격을 1로 정규화하면 마디 좌표는 0, −1, …, −q다.
     relative_time = (t - integrator.last_time_s) / integrator.last_step_s
     count = integrator.last_order + 1
+    # 라그랑주 기저의 합이 1이라 최근 상태는 한 번만 더하고, 마디 사이 차이를 가중합한다.
     fill!(y, 0.0)
-    for source in 1:count
+    for source in 2:count
         # source번째 마디의 라그랑주 기저값을 곱으로 구한다.
         weight = 1.0
         for other in 1:count
@@ -41,10 +43,12 @@ function bdf_interpolate!(y, integrator::BDFIntegrator, t)
                 weight *= (relative_time + (other - 1)) / (other - source)
             end
         end
-        # 각 성분에 마디의 상태와 기저값의 곱을 더한다.
         for i in eachindex(y)
-            y[i] += weight * integrator.last_history[i, source]
+            y[i] += weight * (integrator.last_history[i, source] - integrator.last_history[i, 1])
         end
+    end
+    for i in eachindex(y)
+        y[i] += integrator.last_history[i, 1]
     end
     return y
 end

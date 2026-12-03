@@ -97,3 +97,24 @@ end
 - `t`: 시각 [s].
 """
 function outputs! end
+
+"""
+    save_recording_state!(internal_state)
+
+기록 시각의 출력 y = g(x,u,t)를 계산하기 전에 풀이기의 내부 상태를 저장한다.
+출력 기록은 이후 풀이 결과를 바꾸면 안 되므로, 출력 계산이 풀이기에 쓰는 내부 상태를
+바꾸는 블록은 이 메서드를 구현한다. 기본 메서드는 `nothing`을 반환한다.
+"""
+function save_recording_state!(internal_state)
+    return nothing
+end
+
+"""
+    restore_recording_state!(internal_state)
+
+기록 시각의 출력 y = g(x,u,t)를 복사한 뒤 저장한 내부 상태를 되돌린다.
+출력 기록은 이후 풀이 결과를 바꾸면 안 된다. 기본 메서드는 `nothing`을 반환한다.
+"""
+function restore_recording_state!(internal_state)
+    return nothing
+end

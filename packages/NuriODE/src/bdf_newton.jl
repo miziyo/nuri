@@ -6,6 +6,7 @@ mutable struct BDFWork{Jacobian, LinearSystem}
     trial::Vector{Float64}
     weights::Vector{Float64}
     known::Vector{Float64}
+    base::Vector{Float64}
     residual::Vector{Float64}
     correction::Vector{Float64}
     x::Vector{Float64}
@@ -23,7 +24,7 @@ end
 
 function BDFWork(N, jacobian, linear_system)
     return BDFWork(zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N),
-        zeros(N), jacobian, linear_system, 0, 0, 0, 0)
+        zeros(N), zeros(N), jacobian, linear_system, 0, 0, 0, 0)
 end
 
 function evaluate_rhs!(output, work, problem, x, t)
@@ -97,20 +98,40 @@ function factor_newton_matrix!(work, leading, step_s)
     return true
 end
 
-function known_history!(known, coefficients, history)
+"""
+    known_history!(work::BDFWork, coefficients, history)
+
+최근 상태 base = history[:, 1]과 알려진 항
+known = Σⱼ≥2 aⱼ₊₁ (history[:, j] − base)를 작업 공간에 쓴다.
+base와 known은 상태의 성분별 SI 단위를 쓴다.
+"""
+function known_history!(work::BDFWork, coefficients, history)
+    base = work.base
+    known = work.known
+    for i in eachindex(base)
+        base[i] = history[i, 1]
+    end
+    # 전체 BDF 계수의 합이 0이라 기준값을 빼도 잔차는 같다. 첫 이력 값의 차이는 0이다.
     fill!(known, 0.0)
-    for column in 1:(length(coefficients) - 1)
+    for column in 2:(length(coefficients) - 1)
         for i in eachindex(known)
-            known[i] += coefficients[column + 1] * history[i, column]
+            known[i] += coefficients[column + 1] * (history[i, column] - base[i])
         end
     end
     return nothing
 end
 
+"""
+    newton_correction!(work, problem, t, step_s, leading)
+
+시각 t [s]와 간격 h = step_s [s]에서 잔차 R = a (x − base) + known − h f(x,t)를 만든다.
+앞 계수 a = leading을 쓰는 선형 보정식 M δ = −R을 풀어 x에 δ를 더한다.
+"""
 function newton_correction!(work, problem, t, step_s, leading)
     evaluate_rhs!(work.rhs, work, problem, work.x, t)
+    # 현재 상태는 최근 상태에 가까워 x − base의 반올림이 작다.
     for i in eachindex(work.x)
-        work.residual[i] = -(leading * work.x[i] + work.known[i] - step_s * work.rhs[i])
+        work.residual[i] = -(leading * (work.x[i] - work.base[i]) + work.known[i] - step_s * work.rhs[i])
     end
     # M δ = −R의 해로 현재 상태를 수정한다. M의 LU는 반복 중 고정한다.
     solve_newton!(work.correction, work.linear_system, work.residual)

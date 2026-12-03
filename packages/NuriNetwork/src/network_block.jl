@@ -92,6 +92,54 @@ end
 
 NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkSolver}) = SparseNetworkWorkspace(block)
 
+# F(z;x,u,t) = 0의 Newton 시작값과 캐시를 미리 할당해 둔 배열에 보관한다.
+function save_network_recording_state!(work)
+    copyto!(work.saved_z, work.z)
+    work.saved_cached = work.cached
+    work.saved_cache_time_s = work.cache_time_s
+    copyto!(work.saved_cache_x, work.cache_x)
+    copyto!(work.saved_cache_u, work.cache_u)
+    copyto!(work.saved_cache_modes, work.cache_modes)
+    return nothing
+end
+
+function restore_network_recording_state!(work)
+    copyto!(work.z, work.saved_z)
+    work.cached = work.saved_cached
+    work.cache_time_s = work.saved_cache_time_s
+    copyto!(work.cache_x, work.saved_cache_x)
+    copyto!(work.cache_u, work.saved_cache_u)
+    copyto!(work.cache_modes, work.saved_cache_modes)
+    return nothing
+end
+
+function NuriSystem.save_recording_state!(work::NetworkWorkspace)
+    return save_network_recording_state!(work)
+end
+
+function NuriSystem.restore_recording_state!(work::NetworkWorkspace)
+    return restore_network_recording_state!(work)
+end
+
+function NuriSystem.save_recording_state!(work::SparseNetworkWorkspace)
+    save_network_recording_state!(work)
+    dense = work.dense
+    if dense !== nothing
+        NuriSystem.save_recording_state!(dense)
+    end
+    return nothing
+end
+
+function NuriSystem.restore_recording_state!(work::SparseNetworkWorkspace)
+    dense = work.dense
+    if dense !== nothing
+        NuriSystem.restore_recording_state!(dense)
+    end
+    # 조밀 경로와 공유하는 z는 바깥 작업 공간에 저장한 값으로 마무리한다.
+    restore_network_recording_state!(work)
+    return nothing
+end
+
 function NuriSystem.derivative_dependencies(block::NetworkBlock)
     if block.dependencies === nothing
         return invoke(NuriSystem.derivative_dependencies, Tuple{NuriSystem.Block}, block)
