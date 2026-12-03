@@ -1,0 +1,29 @@
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index b0f7dd3..6a484b7 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -412,6 +412,12 @@ function cone_next_link_mode(component::ConeClutch, link_mode, guard, point, vie
+             # 뒤에서 떨어짐 (−1), 링에서 떨어짐 (1, 2): 빈 구간으로 간다.
+             return 0
+         end
++        # EXPERIMENT 045b: 링 속도와 침투가 모두 반올림 수준이면 (간격 경계에 붙어 쉰 링) 닿지 않은 것으로 둔다.
++        entering_velocity = across(point, view, 3) * component.direction_sign
++        penetration = state(point, view, 1) * component.direction_sign - component.ring_hub_gap_m
++        if entering_velocity <= 1e-12 && penetration <= 1e-12 * component.ring_hub_gap_m
++            return 0
++        end
+         # 링에 닿는 순간의 수직력이 N_min 이상이면 마찰이 있는 2로 들어간다.
+         if cone_normal_force(component, point, view) >= component.threshold_force_N
+             return 2
+@@ -504,6 +510,11 @@ function velocity_reset(component::ConeClutch{:conserving}, mode, guard, view, p
+     return nothing
+ end
+ 
++# 연결 감시 함수 1 (gap − x)과 2 (x)는 간격 경계 (x = gap)와 뒤 멈춤 (x = 0)에 붙어 쉴 수 있는 위치다.
++# 사건 뒤에 정확히 0이면 시험점 (t + δ)으로 떠나는 방향을 정한다. 클러치 감시 함수 3~5 (미끄럼, 토크 한계)는
++# 잠김 토크 한계가 0 ± 반올림이 되는 일이 있어 시험점으로 정하면 잠김이 풀리므로 선언하지 않는다.
++probes_zero_guard_after_events(::ConeClutch{:conserving}, local_guard) = local_guard <= 2
++
+ # 되맞춤의 자유·시험 모드는 연결 모드를 잃지 않게 지금 연결 모드와 묶는다.
+ function reset_free_mode(component::ConeClutch{:conserving}, mode)
+     return cone_clutch_mode(CLUTCH_FREE_MODE, link_mode_part(mode))

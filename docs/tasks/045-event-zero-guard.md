@@ -1,36 +1,56 @@
-# 045 — 사건 뒤 정확히 0인 감시 함수의 방향 (경계에 붙어 쉰 상태가 사건 순간 떠나는 경우)
+# 045 — cone 위치 경계의 반올림 띠 (경계에 붙어 쉰 링이 사건 순간 떠나거나 닿는 경우)
 
-먼저 `AGENTS.md`, `docs/tasks/034-cone-clutch.md`(`ConeClutch{:conserving}`의 연결 모드와 감시 함수), `docs/tasks/042-friction-clutch-settling.md`(범위 밖의 D3), `docs/problems/044-network-robustness.md`(2.2)를 읽는다. 참고: `prototypes/045-event-zero-guard/notes.md`(결함 경위와 시험 고침의 변천), `prototypes/045-event-zero-guard/experiment.patch`(검수 에이전트의 시험 고침. 동작은 이 명세의 글을 따른다), `prototypes/045-event-zero-guard/repro.jl`(재현 모델), `packages/NuriNetwork/src/mode_settling.jl`(모드 정리, 시작 시험점), `packages/NuriSystem/src/simulate_events.jl`(`start_event_modes!`: 시작 시험점을 만드는 방법).
+먼저 `AGENTS.md`, `docs/tasks/034-cone-clutch.md`(`ConeClutch{:conserving}`의 연결 모드와 감시 함수), `docs/tasks/044-network-robustness.md`(E: 뒤 멈춤 반올림 진입), `docs/problems/044-network-robustness.md`(2.2)를 읽는다. 참고: `prototypes/045-event-zero-guard/notes.md`(결함 경위와 버린 설계 둘), `prototypes/045-event-zero-guard/experiment_band.patch`(검수 에이전트의 시험 고침. 동작은 이 명세의 글을 따른다), `prototypes/045-event-zero-guard/repro.jl`(재현 모델), `prototypes/045-event-zero-guard/expected_benchmark_changes.diff`(바뀌는 기존 벤치마크 줄).
 
 ## 목표
 
-부품 상태가 감시 함수 경계에 정확히 붙어 쉬다가 (감시 값 = 0) 사건 순간부터 경계를 떠나면, 지금은 그 떠남을 놓친다. 모드 정리는 0을 양수로 보지 않고, 적분기의 교차 판정 (왼쪽 < 0, 오른쪽 ≥ 0)도 0에서 양수로 가는 변화를 교차로 보지 않는다. 그러면 옛 모드의 식이 경계 밖으로 이어져 틀린 힘을 낸다. 시작 때는 시험점 (t + δ)으로 이 방향을 정한다 (`start_event_modes!`). 같은 판정을 사건 뒤에도 하되, 그 판정을 선언한 부품의 감시 함수에만 쓴다.
+`ConeClutch{:conserving}`의 링이 위치 경계 (간격 경계 x = gap, 뒤 멈춤 x = 0)에 붙어 쉬면 위치가 경계 ± 반올림 (0, ±4e-19, 1e-16 m)이다. 그때 사건이 오면 두 가지가 틀린다.
+
+1. 링이 경계를 떠나는데 감시 값이 0 (또는 반올림 음수)이라 떠남을 놓치고, 옛 접촉 식 k (x − gap)이 경계 밖으로 이어져 링을 붙든다.
+2. 링이 빈 구간인데 감시 값 x − gap이 반올림 양수라 모드 정리가 링 접촉으로 보낸다. 곧 링이 물러나면 1과 같이 붙든다. 반대로 접촉을 거절하면 감시 값이 양수로 남아, 나중에 링이 실제로 밀고 들어와도 교차가 없다.
+
+위치 감시 함수에 반올림 띠 ε = 1e-12 gap [m]을 둔다. 닿음은 띠 밖 (x > gap + ε, x < −ε)에서, 떠남은 반대쪽 띠 밖 (x < gap − ε, x > ε)에서 판정한다. 경계에 붙어 쉰 링의 반올림 위치는 띠 안이라 모든 연결 감시 값이 음수로 남고, 링이 실제로 움직이면 띠를 지날 때 보통의 교차로 잡힌다.
 
 ## 배경
 
-- 재현 (`repro.jl`): 질량 0.5 kg (s), `ConeClutch(; shift_linkage=:conserving, initial_position_m=0.003, linkage_viscous_N_s_m=0.0)` (B = b, F = f, S = s, 관성 1 kg·m² 둘), 힘 원천 (s) 입력 `Step(0.5, 0.0, -0.01; zero_crossing=true)`. 링은 간격 경계 (x = gap = 3 mm, 연결 모드 1, 감시 함수 1 = gap − x = 0)에 서 있다. 0.5 s부터 링은 접촉을 바로 떠나 자유 운동해야 한다: x(1) = 0.003 − ½ (0.01/0.5) 0.5² = 0.0005, v(1) = −0.01. 지금 (DOPRI5, BDF, NDF rtol 1e-8): 링이 연결 모드 1에 남아 스프링 k (x − gap)이 x = gap − 1e-8에 붙든다 (x(1) = 0.00299999).
-- Synchronizer 손 조립 (`prototypes/046-synchronizer/sy_nuri.jl`, dog dynamicmodal, SY3) BDF rtol 1e-6: cone이 detent를 넘은 뒤 간격 경계에 붙어 쉬다가 2.0 s 힘 계단 뒤 약 5 ms 동안 경계에 붙든다. Simscape와 X2 상대 차이 0.857 (다른 적분법은 1e-5 아래).
-- 시험 고침의 변천 (`notes.md`): (1) 042의 D3 고침 (재시작 점 값 < 0)은 값이 정확히 0이라 잡지 못한다. (2) 사건 뒤 모든 0 감시 함수에 시험점을 쓰면 cone 처음 잠김 테스트와 이상 다이오드 C21이 깨지고 기존 줄 65개가 바뀐다 (두 번째 정리에서 상관없는 감시 함수의 반올림 값이 모드를 바꾼다). (3) 선언한 감시 함수만 보는 지금 규칙: 기존 테스트와 벤치마크 2324줄이 문자까지 같다. (4) 재현 모델에서 δ = 1e-9 s의 위치 변화 (2e-20 m)가 0.003의 반올림 간격 (4.3e-19 m)보다 작아 판정이 안 된다. 감시 값이 그대로 0이면 δ를 100배씩 늘린다.
+- 재현 (`repro.jl`): 질량 0.5 kg (s), `ConeClutch(; shift_linkage=:conserving, initial_position_m=0.003, linkage_viscous_N_s_m=0.0)` (B = b, F = f, S = s, 관성 1 kg·m² 둘), 힘 원천 (s) 입력 `Step(0.5, 0.0, -0.01; zero_crossing=true)`. 링은 간격 경계에 서 있다 (연결 모드 1, 감시 1 = gap − x = 0). 맞는 해: 0.5 s부터 자유 운동, x(1) = 0.003 − ½ (0.01/0.5) 0.5² = 0.0005, v(1) = −0.01. 지금: 링이 x = gap − 1e-8에 붙든다 (DOPRI5, BDF, NDF rtol 1e-8).
+- Synchronizer 손 조립 (`prototypes/046-synchronizer/sy_nuri.jl`): SY3 (dog dynamicmodal) BDF rtol 1e-6에서 X2 Simscape 차이 0.857 (경우 1). SY3 DOPRI5 rtol 1e-13에서 0.857 (경우 2, 빈 구간의 x = gap + 1.07e-16이 링 접촉으로 감). SY2 (dog backlash) NDF rtol 1e-10과 DOPRI5 rtol 1e-13에서 0.537 (경우 2의 거절 쪽: x = gap + 2.3e-16에서 감시 값이 양수로 남아 1.135 s에 링을 3.05 mm까지 뚫음).
+- 띠를 두면 (`experiment_band.patch`) 9개 손 조립 모델 모두 DOPRI5 rtol 1e-12와 1e-13의 차이 ≤ 3.1e-8 (DS2 backlash), 나머지 ≤ 2e-11. Simscape 차이 ≤ 8.5e-8 (DS2 1.0e-5). 재현 모델 맞음.
+- 버린 설계 (`notes.md`): (a) 사건 뒤 정확히 0인 감시 함수의 방향을 시험점 (t + δ)으로 정하기: 경우 1은 고치지만 경우 2를 못 고치고, 띠가 있으면 결과가 같아 쓰이지 않는 코드가 된다 (구현 에이전트의 구현과 보고서는 `rejected_probe_implementation.patch`, `rejected_probe_report.md`로 보관). (b) 반올림 수준이면 링 접촉 진입을 거절: SY3는 고치지만 SY2를 깬다 (경우 2의 거절 쪽).
+- 044 E (뒤 멈춤 진입은 링 속도 < −1e-12 m/s일 때만)는 (b)와 같은 거절 모양이다. 띠가 있으면 E가 고친 경우 (시작 시험점의 위치 −6e-57)는 `next_mode`까지 오지 않는다 (감시 값 −(−6e-57) − ε < 0). E를 빼도 044 R4 (Synchronizer 손 조립 SY1~SY3)가 통과한다.
 
 ## 구현할 것
 
-1. `component_interface.jl`: 새 인터페이스 함수 `probes_zero_guard_after_events(component, local_guard)` (기본 `false`). docstring: 사건 뒤 정확히 0인 감시 함수 local_guard의 방향을 시험점으로 정할지. 경계에 붙어 쉴 수 있는 위치 감시 함수에만 true를 쓴다. `NuriNetwork.jl`의 export 목록 (다른 인터페이스 함수와 같은 줄)에 더한다.
-2. `cone_clutch.jl`: `probes_zero_guard_after_events(::ConeClutch{:conserving}, local_guard) = local_guard <= 2` (연결 감시 함수 1, 2). 이유를 주석에 쓴다.
-3. `mode_settling.jl`: `settle_network_modes!`와 `settle_one_mode!`에 키워드 (또는 인자) `after_event=false`를 더한다. `after_event`가 참이면 `settle_one_mode!`는 감시 값이 정확히 0이고 시험점이 있고 `probes_zero_guard_after_events`가 참인 감시 함수만 본다 (나머지는 건너뛴다). 거짓이면 지금과 같다.
-4. `network_block.jl` `NuriSystem.refresh_mode!(work, block::NetworkBlock, x, u, t)`:
-   1. 지금처럼 `settle_network_modes!(work, block, x, u, t; reset=true)`.
-   2. `work.guard_values` 중 정확히 0이고 그 부품이 선언한 감시 함수가 없으면 끝.
-   3. 있으면 국소 시험점을 만든다: 입력 u를 고정하고 오일러 세 걸음 (x₀ = x, x_{i+1} = x_i + δ ẋ(x_i, t + i δ), `NuriSystem.simulation_derivatives!`), t_probe = t + 3δ. δ = s max(1, |t|) [s], s는 1e-9부터. 시험점에서 회로망을 풀고 감시 함수를 계산해, 선언한 0 감시 함수 중 하나라도 0이 아니면 그 시험점을 쓴다. 모두 그대로 0이면 s를 1e-7, 1e-5, 1e-3으로 늘려 되풀이한다 (마지막 시험점을 그대로 쓴다).
-   4. `settle_network_modes!(work, block, x, u, t, (x_probe, u, t_probe); reset=true, after_event=true)`.
-   5. docstring 또는 주석에 규칙과 이유 (경계에 붙어 쉰 상태, 반올림보다 작은 시험점 변화)를 쓴다.
-5. `SparseNetworkWorkspace`에도 같은 메서드가 쓰인다 (지금 서명이 `Union{NetworkWorkspace, SparseNetworkWorkspace}`). 희소 경로에서 `solve_network!`, `guards!` 호출이 같은 이름으로 되는지 확인한다.
+1. `packages/NuriNetwork/src/cone_clutch.jl` `cone_link_guards`: ε = 1e-12 gap (`ring_hub_gap_m`)으로
 
-## 단위 테스트 (`packages/NuriNetwork/test/event_zero_guard.jl`, `runtests.jl`에 더한다)
+       l = 0:  g1 = x − gap − ε,   g2 = −x − ε (back_stop일 때, 아니면 −1)
+       l = −1: g1 = x − ε,          g2 = −1
+       l = 1:  g1 = gap − ε − x,    g2 = N − N_min
+       l = 2:  g1 = gap − ε − x,    g2 = N_min − N
 
-1. 재현 모델 (`repro.jl`의 `zero_guard_system`), DOPRI5, BDF, NDF × rtol 1e-8 (atol 1e-11), t_end 1, `n_steps` 10: cone X (출력 3행) 끝 값이 0.0005와 1e-8 안, 센서 속도 (출력 1행) 끝 값이 −0.01과 1e-8 안. 사건 1개.
-2. 0.5 s 계단을 +0.01 N (미는 쪽)으로 바꾸면 링은 링 접촉 쪽으로 간다: 끝 cone X > 0.003 (모드가 빈 구간으로 가지 않는다).
-3. 인터페이스: `probes_zero_guard_after_events(ConeClutch(; shift_linkage=:conserving), 1)`과 `2`는 true, `3`~`5`는 false. 다른 부품 (예: `Inertia()`, `FrictionDogClutch()`)의 기본값은 false.
-4. Synchronizer 손 조립 SY3 (044 테스트 `network_robustness.jl`의 R4 도우미를 다시 쓰거나 같은 모델을 옮긴다. dog dynamicmodal, 하중은 R4와 같다), BDF rtol 1e-6 (atol 1e-9), t_end 3, `n_steps` 3000: 2.004 s 기록 (2005번째)의 cone X (X2)가 Simscape 값 −3.68768e-6과 1e-6 안 (고치기 전 0.00299488). 끝 ω_H가 Simscape 0.0258236113과 상대 1e-4 안.
+   x는 dir · 위치다. 수직력 감시 함수는 바꾸지 않는다. 주석 (또는 docstring)에 띠의 뜻, ε의 크기 이유 (아래 결정 이유), 경계에 붙어 쉰 링의 경우를 쓴다.
+2. 같은 파일 `cone_next_link_mode`에서 044 E 규칙 (l = 0의 감시 2에서 링 속도 ≥ −1e-12면 0에 남음)을 뺀다. l = 0의 감시 2는 지금처럼 −1로 간다.
+3. `ConeClutch` docstring의 감시 함수 설명 (있으면)을 띠에 맞게 고친다.
+
+## 단위 테스트 (`packages/NuriNetwork/test/cone_band.jl`, `runtests.jl`에 더한다)
+
+1. 재현 모델 (`repro.jl`의 `zero_guard_system`), DOPRI5, BDF, NDF × rtol 1e-8 (atol 1e-11), t_end 1, `n_steps` 10: cone X (출력 3행) 끝 값이 0.0005와 1e-7 안, 센서 속도 (출력 1행) 끝 값이 −0.01과 1e-7 안. 사건 2개 (계단, 링이 띠를 지나 떠남).
+2. 같은 모델에서 0.5 s 계단을 +0.01 N (미는 쪽)으로 바꾸면 끝 cone X > 0.003.
+3. 불변식: `initial_mode`의 모드에서 위치 감시 함수가 모두 음수다 (l = 0: 감시 1, 2. l = −1: 감시 1. l = 1, 2: 감시 1. 수직력 감시 함수는 시작 모드 정리가 맡으므로 보지 않는다. 예: x₀ 0.0035이고 잠김이면 처음 l = 1이고 감시 2 = N − N_min = 499 > 0). 경우: (x₀ 0, back_stop), (x₀ 0.003), (x₀ 0.0035, `initial_state=:locked`), (x₀ −0.001, back_stop false), (x₀ −0.001, back_stop, 뒤 접촉), (direction `:negative`, x₀ −0.003). v_S = 0, 회전 속도 0인 점 (`LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)`, `NetworkPoint(zeros(4), [x₀], Float64[], 0.0)`. 회로망 해의 S 속도는 점의 z[3]).
+4. 반올림 위치: 연결 모드 0에서 x = 0.003 + 1e-16 → 감시 1 < 0. 연결 모드 1에서 x = 0.003 − 4e-19 → 감시 1 < 0. 연결 모드 0에서 x = −1e-60 → 감시 2 < 0.
+5. Synchronizer 손 조립 (044 테스트 `network_robustness.jl`의 R4 도우미를 다시 쓰거나 같은 모델을 옮긴다. 하중은 R4와 같다), t_end 3, `n_steps` 3000:
+   - SY3 (dynamicmodal) BDF rtol 1e-6 (atol 1e-9): 2.004 s 기록 (2005번째)의 X2 (cone X)가 Simscape −3.68768e-6과 1e-6 안 (고치기 전 0.00299488).
+   - SY3 DOPRI5 rtol 1e-13 (atol 1e-16): 같은 기록의 X2가 −3.68768e-6과 1e-7 안 (고치기 전 0.0029947).
+   - SY2 (backlash) NDF rtol 1e-10 (atol 1e-13): 1.135 s 기록 (1136번째)의 X2가 Simscape 0.0030015259와 1e-7 안 (고치기 전 0.0030509). 끝 ω_H가 Simscape 0.0144185845와 상대 1e-5 안.
+
+## 기존 테스트 변경
+
+| 파일 | 지금 | 바꿀 것 | 이유 |
+|---|---|---|---|
+| `packages/NuriNetwork/test/cone_clutch.jl` 204, 211행 | 주석 "x₀ = 0에서 시작 감시 함수 −s가 정확히 0이다. 모드 정착의 시험점이 뒤 접촉으로 보내야 한다", `@test guard_values[2] == 0.0` | 주석: "x₀ = 0에서 시작 감시 함수 −s − ε는 띠 폭만큼 음수다. 밀면 띠를 지날 때 뒤 접촉으로 간다". `@test guard_values[2] == -1e-12 * 0.003` | 띠 (구현 1). 같은 testset의 뒤 접촉 끝 위치 (−5e-6)와 사건 수 검사는 그대로 통과한다 (검수 확인) |
+| `packages/NuriNetwork/test/network_robustness.jl` testset "9. E: cone 뒤 멈춤 반올림 진입" | `next_mode` (위치 −1e-60, v_S 0) → 연결 0 | testset 이름을 "9. E (045에서 띠로 바꿈): 반올림 위치의 뒤 멈춤 감시 값"으로 바꾸고, 같은 점에서 `guards!`의 감시 2가 음수인지 검사한다. v_S = −0.1인 점의 `next_mode` → −1 검사는 그대로 둔다 | E 규칙을 뺐다 (구현 2). 반올림 위치는 띠로 감시 값이 음수라 `next_mode`까지 오지 않는다 |
+
+그 밖의 기존 테스트와 기준값, 허용 오차는 바꾸지 않는다. 검수 에이전트의 시험 고침으로 `Pkg.test()`는 이 두 검사만 실패했다.
 
 ## 허용 의존성
 
@@ -39,23 +59,20 @@
 ## 합격 기준
 
 1. 새 단위 테스트 통과, 루트 `Pkg.test()` 통과.
-2. 벤치마크 2324줄이 문자까지 불변 (실행 시간 값 제외). 기존 CLI 예제 출력 불변.
-
-## 기존 테스트 변경
-
-없음.
+2. 벤치마크 2324줄 통과. 기존 줄 중 바뀌는 줄은 `expected_benchmark_changes.diff`의 CONE K3, K4 18줄이고 (사건 수 같음, 한계 안), 그 값과 같아야 한다 (실행 시간 값 제외). 다른 줄이 바뀌면 보고서에 적는다.
+3. 기존 CLI 예제 출력 불변.
 
 ## 범위 밖
 
-- 0이 아닌 반올림 수준 값 (예: −4e-30)에서 시작하는 교차: 042의 D3 고침 (재시작 점 값)은 c21_cutoff를 깨서 버렸다. Synchronizer의 detent 중심 매듭은 046에서 표로 피한다.
-- 다른 부품의 선언 (hard stop, dog clutch 등): 필요한 결함이 나오면 그 작업에서 한다.
-- 시스템 블록 (`NuriSystem`의 신호 블록)의 사건 뒤 시험점: 하지 않는다.
+- 다른 부품의 위치 경계 (hard stop, dog clutch 연결, detent 매듭): 결함이 나오면 그 작업에서 한다. Synchronizer의 detent 중심 매듭은 046에서 표로 피한다.
+- 사건 뒤 시험점 (버린 설계 a).
 
 ## 결정 이유
 
 | 결정 | 이유 | 과거 사례 |
 |---|---|---|
-| 부품이 선언한 감시 함수에만 쓴다 | 모든 0 감시 함수에 쓰면 두 번째 정리가 상관없는 반올림 값으로 모드를 바꿔 기존 결과 65줄과 테스트 2곳이 깨졌다 | 042 D3 일반 고침 (c21_cutoff) |
-| 시험점은 시작과 같은 오일러 세 걸음 | 정지 상태에서 떠나면 1차 도함수 (속도)가 0이라 가속도까지 봐야 한다 | `start_event_modes!` |
-| δ를 0이 아닐 때까지 키운다 | 1e-9 s의 위치 변화가 상태 값의 반올림보다 작을 수 있다 (재현 2e-20 m < 4.3e-19 m) | `set_event_left!`의 0 감시 함수 처리 (δ를 10배씩) |
-| cone은 연결 감시 함수만 | 간격 경계 (x = gap)와 뒤 멈춤 (x = 0)에 붙어 쉴 수 있는 것은 위치다. 클러치 감시 함수 (미끄럼, 토크 한계)는 032~042의 규칙이 맡는다 | 034, 042 |
+| 위치 감시 함수에 반올림 띠 | 경계에 붙어 쉰 링에서 감시 값이 0 또는 반올림 양·음수라 떠남과 닿음을 모두 틀릴 수 있다. 띠 안이면 모든 연결 감시 값이 음수이고, 실제 움직임은 띠를 지날 때 보통의 교차로 잡힌다 | 041 반올림 미끄럼 규칙, 044 E |
+| ε = 1e-12 gap (3e-15 m) | 관찰한 가장 큰 잔차가 2.3e-16 m (8e-14 gap)이다. 띠 때문에 생기는 힘 오차 k ε = 3e-9 N은 N_min 1 N보다 아주 작다. 띠를 넘는 움직임은 실제 교차다 | — |
+| 시험점 설계 (a)를 버림 | 띠가 있으면 결과가 같아 쓰이지 않는 코드가 된다. 경우 2도 못 고친다 | — |
+| 거절 규칙 (b)와 044 E를 뺌 | 전환을 거절하면 감시 값이 양수로 남아 나중의 실제 교차를 놓친다 (SY2 0.537) | — |
+| CONE K3, K4 18줄이 바뀜 | 닿음과 떠남 사건이 ε/v (약 1e-14 s)만큼 옮겨진다. 사건 수는 같고 모두 한계 안 | — |
