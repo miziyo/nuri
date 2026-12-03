@@ -1,0 +1,16 @@
+diff --git a/packages/NuriNetwork/src/modal_dog_clutch.jl b/packages/NuriNetwork/src/modal_dog_clutch.jl
+index a15f707..69a91ad 100644
+--- a/packages/NuriNetwork/src/modal_dog_clutch.jl
++++ b/packages/NuriNetwork/src/modal_dog_clutch.jl
+@@ -459,6 +459,11 @@ function velocity_reset(component::ModalDogClutch, mode, guard, view, point)
+     # 결합: 각운동량 보존 충격 (경로 1).
+     if ring == MODAL_RING_FREE && rot != MODAL_ROT_LOCKED && guard == 1
+         if abs(across_difference(point, view)) <= component.engagement_threshold_rad_s
++            front_stop_position = component.ring_hub_gap_m + component.tooth_height_m
++            start_rate = component.direction_sign * across(point, view, 3)
++            if coupling >= front_stop_position - 2 * eps(front_stop_position) && start_rate == 0
++                return (modal_dog_mode(MODAL_ROT_LOCKED, MODAL_RING_FRONT), 0.0, nothing, MODAL_CHANNEL_ROTATION)
++            end
+             return (locked_mode, 0.0, nothing, MODAL_CHANNEL_ROTATION)
+         end
+     end
