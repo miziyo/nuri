@@ -359,14 +359,16 @@ end
         @test newton_step_scale(detent, detent_view, point, [-10.0, 0.0]) == 1.0
     end
 
-    @testset "9. E: cone 뒤 멈춤 반올림 진입" begin
+    @testset "9. E (045에서 띠로 바꿈): 반올림 위치의 뒤 멈춤 감시 값" begin
         linked = ConeClutch(; shift_linkage=:conserving)
         cone_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)
         empty_mode = NuriNetwork.cone_clutch_mode(2, 0)
-        # 위치 −1e-60 m (반올림 수준)이고 v_S = 0이면 빈 구간에 남는다.
+        # 위치 −1e-60 m (반올림 수준)이고 v_S = 0이면 띠 때문에 뒤 멈춤 감시 값 −s − ε이 음수다.
+        # 감시 값이 0을 지나지 않으므로 next_mode까지 오지 않고 빈 구간에 남는다.
         rounding_point = NetworkPoint([0.0, 0.0, 0.0, 0.0], [-1e-60], Float64[], 0.0)
-        rounding_mode = next_mode(linked, empty_mode, 2, cone_view, rounding_point)
-        @test NuriNetwork.link_mode_part(rounding_mode) == 0
+        guard_values = zeros(5)
+        guards!(guard_values, linked, cone_view, rounding_point, empty_mode)
+        @test guard_values[2] < 0
         # v_S = −0.1 m/s이면 뒤 접촉이다.
         moving_point = NetworkPoint([0.0, 0.0, -0.1, 0.0], [-1e-60], Float64[], 0.0)
         moving_mode = next_mode(linked, empty_mode, 2, cone_view, moving_point)
