@@ -10,16 +10,17 @@ if !@isdefined(sy_detent)
 end
 
 # Simscape: A는 direction −1, B는 +1, back_stop 없음, dog visc_fric_transl/2 (dynamicmodal의 engaged/disengaged는 그대로).
-function ds_dog(model, direction)
+function ds_dog(model, direction; initial_engaged=false, initial_position_m=0.0)
     common = (; shift_linkage=:conserving, ring_hub_gap_m=0.005, tooth_height_m=0.01, engagement_overlap_m=0.003,
-        back_stop=false, stop_stiffness_N_m=1e6, stop_damping_N_s_m=1e3, linkage_viscous_N_s_m=50.0, direction)
+        back_stop=false, stop_stiffness_N_m=1e6, stop_damping_N_s_m=1e3, linkage_viscous_N_s_m=50.0, direction,
+        initial_position_m)
     if model == "clutch"
-        return FrictionDogClutch(; common..., max_torque_N_m=1000.0, mean_radius_m=0.05)
+        return FrictionDogClutch(; common..., max_torque_N_m=1000.0, mean_radius_m=0.05, initial_engaged)
     elseif model == "backlash"
         return BacklashDogClutch(; common...)
     end
     return ModalDogClutch(; ring_hub_gap_m=0.005, tooth_height_m=0.01, engagement_overlap_m=0.003, back_stop=false,
-        engaged_viscous_N_s_m=100.0, direction)
+        engaged_viscous_N_s_m=100.0, direction, initial_position_m)
 end
 
 function ds_system(model)
@@ -33,10 +34,11 @@ function ds_system(model)
     add_component!(network, "da", RotationalDamper(; damping_N_m_s_rad=0.05), "ha", "ground")
     add_component!(network, "db", RotationalDamper(; damping_N_m_s_rad=0.05), "hb", "ground")
     add_component!(network, "dr", RotationalDamper(; damping_N_m_s_rad=0.3), "r", "ground")
+    # 부품 순서는 046 합성 부품과 같다: dog A, cone A, dog B, cone B, detent (출력 7행 X1, 8행 X2).
     add_component!(network, "dog_a", ds_dog(model, :negative), "ha", "r", "s")
-    add_component!(network, "dog_b", ds_dog(model, :positive), "hb", "r", "s")
     add_component!(network, "cone_a", ConeClutch(; shift_linkage=:conserving, ring_hub_gap_m=0.003, back_stop=false,
         linkage_viscous_N_s_m=0.0, direction=:negative), "r", "ha", "sc")
+    add_component!(network, "dog_b", ds_dog(model, :positive), "hb", "r", "s")
     add_component!(network, "cone_b", ConeClutch(; shift_linkage=:conserving, ring_hub_gap_m=0.003, back_stop=false,
         linkage_viscous_N_s_m=0.0, direction=:positive), "r", "hb", "sc")
     add_component!(network, "det", sy_detent(), "s", "sc")
@@ -69,8 +71,8 @@ if abspath(PROGRAM_FILE) == @__FILE__
             continue
         end
         y = result.outputs["net"]
-        # 출력 행: sa (ω, θ), sr (ω, θ), sb (ω, θ), dog_a X, dog_b X, cone_a X, cone_b X, ms (v, x)
-        nuri = hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[9, :], y[12, :])
+        # 출력 행: sa (ω, θ), sr (ω, θ), sb (ω, θ), dog_a X, cone_a X, dog_b X, cone_b X, ms (v, x)
+        nuri = hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[8, :], y[12, :])
         simscape = sy_read_csv(joinpath(folder, "ds_$name.csv"))[:, 2:7]
         differences = [maximum(abs.(nuri[:, i] .- simscape[:, i])) / maximum(abs.(simscape[:, i])) for i in 1:6]
         @printf("%s (%s): 끝 Nuri ω_HA %.9g ω_R %.9g ω_HB %.9g X1 %.6g X2 %.6g | 상대 차이 %s | 사건 %d\n", name, models[name],

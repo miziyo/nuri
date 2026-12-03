@@ -142,6 +142,48 @@ const NETWORK_COMPONENT_TYPES = (
     dog_clutch=(DogClutch, (
         shift_linkage_twomode=:linkage, w_threshold=:engagement_threshold_rad_s,
         ring_hub_gap=:ring_hub_gap_m, tooth_height=:tooth_height_m, engagement_overlap=:engagement_overlap_m)),
+    synchronizer=(Synchronizer, (
+        d_o=:outer_diameter_m, d_i=:inner_diameter_m, theta=:cone_half_angle_rad,
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
+        model=:dog_model, radius=:mean_radius_m, max_torque=:max_torque_N_m,
+        w_threshold=:engagement_threshold_rad_s, n_teeth=:tooth_count,
+        clutch_backlash=:backlash_rad, clutch_stiffness=:stiffness_N_m_rad, clutch_damping=:damping_N_m_s_rad,
+        fric_coeff=:tooth_friction_coefficient,
+        engaged_fric_transl=:engaged_viscous_N_s_m, disengaged_fric_transl=:disengaged_viscous_N_s_m,
+        v_tol=:velocity_tolerance_m_s, f_tol=:force_tolerance_N,
+        engagement_block_stiffness=:block_stiffness_N_m, engagement_block_damping=:block_damping_N_s_m,
+        peak_force=:peak_force_N, width=:notch_width_m, detent_visc_fric_transl=:detent_viscous_N_s_m,
+        friction_ratio=:friction_ratio, v_thr=:threshold_velocity_m_s,
+        engagement_speed=:engagement_speed_rad_s, dog_clutch_ring_hub_gap=:dog_ring_hub_gap_m,
+        engagement_overlap=:engagement_overlap_m, tooth_height=:tooth_height_m,
+        cone_clutch_ring_hub_gap=:cone_ring_hub_gap_m,
+        dog_clutch_transl_stiffness=:dog_stop_stiffness_N_m, cone_clutch_transl_stiffness=:cone_stop_stiffness_N_m,
+        dog_clutch_transl_damping=:dog_stop_damping_N_s_m, cone_clutch_transl_damping=:cone_stop_damping_N_s_m,
+        dog_clutch_visc_fric_transl=:dog_linkage_viscous_N_s_m,
+        initial_state_locked=:initial_state,
+        dog_clutch_init_pos=:dog_initial_position_m, cone_clutch_init_pos=:cone_initial_position_m,
+        direction=:direction, back_stop=:back_stop, init_rel_angle=:initial_angle_rad)),
+    double_sided_synchronizer=(DoubleSidedSynchronizer, (
+        d_o=:outer_diameter_m, d_i=:inner_diameter_m, theta=:cone_half_angle_rad,
+        mu_static=:static_coefficient, mu_coulomb=:kinetic_coefficient, force_min=:threshold_force_N,
+        model=:dog_model, radius=:mean_radius_m, max_torque=:max_torque_N_m,
+        w_threshold=:engagement_threshold_rad_s, n_teeth=:tooth_count,
+        clutch_backlash=:backlash_rad, clutch_stiffness=:stiffness_N_m_rad, clutch_damping=:damping_N_m_s_rad,
+        fric_coeff=:tooth_friction_coefficient,
+        engaged_fric_transl=:engaged_viscous_N_s_m, disengaged_fric_transl=:disengaged_viscous_N_s_m,
+        v_tol=:velocity_tolerance_m_s, f_tol=:force_tolerance_N,
+        engagement_block_stiffness=:block_stiffness_N_m, engagement_block_damping=:block_damping_N_s_m,
+        peak_force=:peak_force_N, width=:notch_width_m, detent_visc_fric_transl=:detent_viscous_N_s_m,
+        friction_ratio=:friction_ratio, v_thr=:threshold_velocity_m_s,
+        engagement_speed=:engagement_speed_rad_s, dog_clutch_ring_hub_gap=:dog_ring_hub_gap_m,
+        engagement_overlap=:engagement_overlap_m, tooth_height=:tooth_height_m,
+        cone_clutch_ring_hub_gap=:cone_ring_hub_gap_m,
+        dog_clutch_transl_stiffness=:dog_stop_stiffness_N_m, cone_clutch_transl_stiffness=:cone_stop_stiffness_N_m,
+        dog_clutch_transl_damping=:dog_stop_damping_N_s_m, cone_clutch_transl_damping=:cone_stop_damping_N_s_m,
+        dog_clutch_visc_fric_transl=:dog_linkage_viscous_N_s_m,
+        initial_state_locked=:initial_state,
+        dog_clutch_init_pos=:dog_initial_position_m, cone_clutch_init_pos=:cone_initial_position_m,
+        init_rel_angle_A=:initial_angle_a_rad, init_rel_angle_B=:initial_angle_b_rad)),
 )
 
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
@@ -180,6 +222,13 @@ const DOG_CLUTCH_COMPONENTS = (
 )
 
 const CLUTCH_TRANSITION_MODELS = (instant=:instant, timeConstant=:time_constant, scaled=:scaled)
+
+# Simscape Synchronizer의 `model` (dog 모델)과 `initial_state_locked` (synchronizerIC)를 생성자 키워드 값으로 옮긴다.
+# Double-Sided Synchronizer는 doubleSynchronizerIC의 다섯 값을 쓴다.
+const SYNCHRONIZER_DOG_MODELS = (clutch=:clutch, backlash=:backlash, dynamicmodal=:dynamicmodal)
+const SYNCHRONIZER_INITIAL_STATES = (unlocked=:unlocked, coneLocked=:cone_locked, locked=:locked)
+const DOUBLE_SYNCHRONIZER_INITIAL_STATES = (lockedA=:locked_a, coneLockedA=:cone_locked_a, unlocked=:unlocked,
+    coneLockedB=:cone_locked_b, lockedB=:locked_b)
 
 # Simscape sdl.enum.directionality: 양방향이면 unidirectional = false, 한 방향이면 true.
 const CLUTCH_DIRECTIONALITIES = (bidirectional=false, unidirectional=true)
@@ -238,6 +287,13 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
         elseif constructor === DogClutch && key === :shift_linkage_twomode
             push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
+        elseif constructor === Synchronizer && key === :initial_state_locked
+            push!(keywords, keyword => case_entry(SYNCHRONIZER_INITIAL_STATES, value, "Synchronizer initial state"))
+        elseif constructor === DoubleSidedSynchronizer && key === :initial_state_locked
+            push!(keywords, keyword => case_entry(DOUBLE_SYNCHRONIZER_INITIAL_STATES, value,
+                "Double-Sided Synchronizer initial state"))
+        elseif constructor in (Synchronizer, DoubleSidedSynchronizer) && key === :model
+            push!(keywords, keyword => case_entry(SYNCHRONIZER_DOG_MODELS, value, "Synchronizer model"))
         elseif key === :model
             push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
         elseif key === :transition_model

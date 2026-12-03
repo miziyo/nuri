@@ -1,0 +1,112 @@
+# 시험 모델 SY1: 관성 H 0.05 (20 rad/s), 관성 R 0.1, Synchronizer (dog 모델 clutch, 기본 매개변수), 슬리브 질량 1 kg.
+# Synchronizer는 합성 부품이다. 하위 부품 dog, cone, detent (이름 sync/dog, sync/cone, sync/detent)와 안쪽 마디 sync/sc로 펼쳐진다.
+# 감쇠 dh 0.05 (H − 기준)와 dr 0.3 (R − 기준)이 있다. 슬리브 힘은 램프 800 N/s (0 s)와 램프 −800 N/s (0.9 s),
+# 계단 −1500 N (2.0 s)의 합이다. cone이 먼저 동기화하고 detent를 넘어 dog가 물리고, 힘이 줄면 풀렸다가 −1500 N에 밀려 돌아온다.
+[case]
+name = "synchronizer"
+solver = "system"
+
+[simulation]
+t_end = 3.0
+n_steps = 100
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sh"
+type = "rotational_motion_sensor"
+nodes = ["h", "ground"]
+
+[[block.component]]
+name = "sr"
+type = "rotational_motion_sensor"
+nodes = ["r", "ground"]
+
+[[block.component]]
+name = "jh"
+type = "inertia"
+nodes = ["h"]
+inertia = 0.05
+w = 20.0
+
+[[block.component]]
+name = "jr"
+type = "inertia"
+nodes = ["r"]
+inertia = 0.1
+w = 0.0
+
+[[block.component]]
+name = "dh"
+type = "rotational_damper"
+nodes = ["h", "ground"]
+D = 0.05
+
+[[block.component]]
+name = "dr"
+type = "rotational_damper"
+nodes = ["r", "ground"]
+D = 0.3
+
+[[block.component]]
+name = "sync"
+type = "synchronizer"
+nodes = ["h", "r", "s"]
+model = "clutch"
+
+[[block.component]]
+name = "m"
+type = "mass"
+nodes = ["s"]
+mass = 1.0
+
+[[block.component]]
+name = "fs"
+type = "controlled_force_source"
+nodes = ["s", "ground"]
+
+[[block]]
+name = "f"
+type = "sum"
+signs = [1, 1, 1]
+
+[[block]]
+name = "f_1"
+type = "ramp"
+slope = 800.0
+start_time = 0.0
+
+[[block]]
+name = "f_2"
+type = "ramp"
+slope = -800.0
+start_time = 0.9
+
+[[block]]
+name = "f_3"
+type = "step"
+t_step = 2.0
+before = 0.0
+after = -1500.0
+zero_crossing = true
+
+[[connection]]
+from = "f_1:1"
+to = "f:1"
+
+[[connection]]
+from = "f_2:1"
+to = "f:2"
+
+[[connection]]
+from = "f_3:1"
+to = "f:3"
+
+[[connection]]
+from = "f:1"
+to = "net:1"

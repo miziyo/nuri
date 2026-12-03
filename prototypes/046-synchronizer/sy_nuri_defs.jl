@@ -9,6 +9,7 @@ function sy_detent(initial_position_m=0.0)
 end
 
 function sy_read_csv(path)
-    rows = [parse.(Float64, split(line, ',')) for line in eachline(path) if !isempty(strip(line))]
+    # 머리글 줄 (글자로 시작)과 빈 줄은 건너뛴다.
+    rows = [parse.(Float64, split(line, ',')) for line in eachline(path) if !isempty(strip(line)) && !isletter(first(strip(line)))]
     return reduce(vcat, permutedims.(rows))
 end

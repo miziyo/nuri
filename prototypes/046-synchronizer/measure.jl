@@ -18,7 +18,7 @@ for name in names
                 elapsed = @elapsed simulate(build(), method; t_end=3.0, n_steps=3000)
                 y = result.outputs["net"]
                 if double
-                    nuri = hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[9, :])
+                    nuri = hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[8, :])
                     simscape = sy_read_csv(joinpath(folder, "ds_$name.csv"))[:, 2:6]
                 else
                     nuri = hcat(y[1, :], y[3, :], y[5, :], y[6, :])

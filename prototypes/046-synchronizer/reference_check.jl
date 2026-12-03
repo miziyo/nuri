@@ -10,7 +10,7 @@ ds_models = Dict("DS1" => "clutch", "DS2" => "backlash", "DS3" => "dynamicmodal"
 function outputs_of(name, method)
     if startswith(name, "DS")
         y = simulate(ds_system(ds_models[name]), method; t_end=3.0, n_steps=3000).outputs["net"]
-        return hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[9, :])
+        return hcat(y[1, :], y[3, :], y[5, :], y[7, :], y[8, :])
     end
     y = simulate(sy_system(name, sy_models[name]), method; t_end=3.0, n_steps=3000).outputs["net"]
     return hcat(y[1, :], y[3, :], y[5, :], y[6, :])

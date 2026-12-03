@@ -15,7 +15,7 @@ function sy_dog(model; initial_engaged=false, initial_position_m=0.0)
         return BacklashDogClutch(; common...)
     end
     return ModalDogClutch(; ring_hub_gap_m=0.005, tooth_height_m=0.01, engagement_overlap_m=0.003, back_stop=true,
-        engaged_viscous_N_s_m=100.0)
+        engaged_viscous_N_s_m=100.0, initial_position_m)
 end
 
 if !@isdefined(sy_detent)
