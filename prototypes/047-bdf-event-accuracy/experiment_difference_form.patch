@@ -1,0 +1,152 @@
+diff --git a/packages/NuriODE/src/bdf.jl b/packages/NuriODE/src/bdf.jl
+index a3a9120..7bc0d95 100644
+--- a/packages/NuriODE/src/bdf.jl
++++ b/packages/NuriODE/src/bdf.jl
+@@ -77,12 +77,15 @@ end
+ function predict_state!(integrator, q)
+     predictor = integrator.predictor
+     fill!(predictor, 0.0)
+-    for column in 1:(q + 1)
++    for column in 2:(q + 1)
+         coefficient = integrator.predictor_coefficients[q][column]
+         for i in eachindex(predictor)
+-            predictor[i] += coefficient * integrator.history[i, column]
++            predictor[i] += coefficient * (integrator.history[i, column] - integrator.history[i, 1])
+         end
+     end
++    for i in eachindex(predictor)
++        predictor[i] += integrator.history[i, 1]
++    end
+     return nothing
+ end
+ 
+@@ -140,11 +143,11 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
+         kappa_gamma = integrator.kappa_gamma[q]
+         leading = bdf_leading_coefficient(coefficients[1], kappa_gamma)
+         predict_state!(integrator, q)
+-        known_history!(work.known, coefficients, integrator.history)
++        known_history!(work, coefficients, integrator.history)
+         if kappa_gamma != 0
+             # −κ_q γ_q x는 대각 계수에 들어갔으므로 알려진 항에는 κ_q γ_q x_pred를 더한다.
+             for i in eachindex(work.known)
+-                work.known[i] += kappa_gamma * integrator.predictor[i]
++                work.known[i] += kappa_gamma * (integrator.predictor[i] - work.base[i])
+             end
+         end
+         matrix_ready = prepare_newton_matrix!(integrator, q, leading)
+diff --git a/packages/NuriODE/src/bdf_dense.jl b/packages/NuriODE/src/bdf_dense.jl
+index c1a1fcf..a4318a0 100644
+--- a/packages/NuriODE/src/bdf_dense.jl
++++ b/packages/NuriODE/src/bdf_dense.jl
+@@ -33,7 +33,7 @@ function bdf_interpolate!(y, integrator::BDFIntegrator, t)
+     relative_time = (t - integrator.last_time_s) / integrator.last_step_s
+     count = integrator.last_order + 1
+     fill!(y, 0.0)
+-    for source in 1:count
++    for source in 2:count
+         # source번째 마디의 라그랑주 기저값을 곱으로 구한다.
+         weight = 1.0
+         for other in 1:count
+@@ -43,8 +43,11 @@ function bdf_interpolate!(y, integrator::BDFIntegrator, t)
+         end
+         # 각 성분에 마디의 상태와 기저값의 곱을 더한다.
+         for i in eachindex(y)
+-            y[i] += weight * integrator.last_history[i, source]
++            y[i] += weight * (integrator.last_history[i, source] - integrator.last_history[i, 1])
+         end
+     end
++    for i in eachindex(y)
++        y[i] += integrator.last_history[i, 1]
++    end
+     return y
+ end
+diff --git a/packages/NuriODE/src/bdf_fixed_step.jl b/packages/NuriODE/src/bdf_fixed_step.jl
+index 9651691..77ed8c4 100644
+--- a/packages/NuriODE/src/bdf_fixed_step.jl
++++ b/packages/NuriODE/src/bdf_fixed_step.jl
+@@ -41,7 +41,7 @@ function bdf_fixed_step(problem, order, step_s, starting_history)
+         if !factor_newton_matrix!(work, leading, step_s)
+             throw(NuriCore.ConvergenceError("singular fixed-step BDF Newton matrix at t = $t"))
+         end
+-        known_history!(work.known, coefficients, history)
++        known_history!(work, coefficients, history)
+         solve_fixed_newton!(work, problem, t, step_s, leading)
+         push_history!(history, order, work.x)
+     end
+diff --git a/packages/NuriODE/src/bdf_history.jl b/packages/NuriODE/src/bdf_history.jl
+index b07483e..8b7e877 100644
+--- a/packages/NuriODE/src/bdf_history.jl
++++ b/packages/NuriODE/src/bdf_history.jl
+@@ -16,7 +16,7 @@ function reinterpolate_history!(history, interpolated, count, ratio, q)
+         for i in axes(history, 1)
+             interpolated[i, column] = 0.0
+         end
+-        for source in 1:source_count
++        for source in 2:source_count
+             weight = 1.0
+             for other in 1:source_count
+                 if other != source
+@@ -24,9 +24,12 @@ function reinterpolate_history!(history, interpolated, count, ratio, q)
+                 end
+             end
+             for i in axes(history, 1)
+-                interpolated[i, column] += weight * history[i, source]
++                interpolated[i, column] += weight * (history[i, source] - history[i, 1])
+             end
+         end
++        for i in axes(history, 1)
++            interpolated[i, column] += history[i, 1]
++        end
+     end
+     # 마디 0의 값은 그대로 두고, 나머지는 모든 보간이 끝난 후 덮어쓴다.
+     for column in 2:count
+diff --git a/packages/NuriODE/src/bdf_newton.jl b/packages/NuriODE/src/bdf_newton.jl
+index cff578c..f58bff2 100644
+--- a/packages/NuriODE/src/bdf_newton.jl
++++ b/packages/NuriODE/src/bdf_newton.jl
+@@ -6,6 +6,7 @@ mutable struct BDFWork{Jacobian, LinearSystem}
+     trial::Vector{Float64}
+     weights::Vector{Float64}
+     known::Vector{Float64}
++    base::Vector{Float64}
+     residual::Vector{Float64}
+     correction::Vector{Float64}
+     x::Vector{Float64}
+@@ -22,7 +23,7 @@ function BDFWork(N)
+ end
+ 
+ function BDFWork(N, jacobian, linear_system)
+-    return BDFWork(zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N),
++    return BDFWork(zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N),
+         zeros(N), jacobian, linear_system, 0, 0, 0, 0)
+ end
+ 
+@@ -97,11 +98,16 @@ function factor_newton_matrix!(work, leading, step_s)
+     return true
+ end
+ 
+-function known_history!(known, coefficients, history)
++function known_history!(work::BDFWork, coefficients, history)
++    known = work.known
++    base = work.base
++    for i in eachindex(base)
++        base[i] = history[i, 1]
++    end
+     fill!(known, 0.0)
+-    for column in 1:(length(coefficients) - 1)
++    for column in 2:(length(coefficients) - 1)
+         for i in eachindex(known)
+-            known[i] += coefficients[column + 1] * history[i, column]
++            known[i] += coefficients[column + 1] * (history[i, column] - base[i])
+         end
+     end
+     return nothing
+@@ -110,7 +116,7 @@ end
+ function newton_correction!(work, problem, t, step_s, leading)
+     evaluate_rhs!(work.rhs, work, problem, work.x, t)
+     for i in eachindex(work.x)
+-        work.residual[i] = -(leading * work.x[i] + work.known[i] - step_s * work.rhs[i])
++        work.residual[i] = -(leading * (work.x[i] - work.base[i]) + work.known[i] - step_s * work.rhs[i])
+     end
+     # M δ = −R의 해로 현재 상태를 수정한다. M의 LU는 반복 중 고정한다.
+     solve_newton!(work.correction, work.linear_system, work.residual)
