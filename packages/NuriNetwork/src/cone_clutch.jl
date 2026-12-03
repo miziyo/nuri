@@ -55,7 +55,11 @@ end
 N은 감쇠 때문에 음수일 수 있고, 그때는 N < N_min이라 마찰이 없다. 매개변수는 `ring_hub_gap_m` = gap [m],
 `stop_stiffness_N_m` = k [N/m], `stop_damping_N_s_m` = c [N·s/m], `linkage_viscous_N_s_m` = b_l [N·s/m]이다.
 검사는 gap > 0, k > 0, c > 0, b_l ≥ 0, 모두 유한, 처음 풀림이면 x₀ dir ≤ gap, 처음 잠김이면 x₀ dir ≥ gap이다.
-접촉 힘은 경계에서 c v_S만큼 뛰므로 연결 모드와 감시 함수로 다룬다.
+접촉 힘은 경계에서 c v_S만큼 뛰므로 연결 모드와 감시 함수로 다룬다. 위치 감시 함수는 반올림 띠
+ε = 1e-12 gap [m]을 가진다: 닿음은 띠 밖 (s > gap + ε, s < −ε)에서, 떠남은 반대쪽 띠 밖
+(s < gap − ε, s > ε)에서 판정한다. 경계에 붙어 쉰 링의 반올림 위치 (경계 ± 1e-16 m)는 띠 안이라 감시 값이
+음수로 남고, 링이 실제로 움직이면 띠를 지날 때 보통의 교차로 잡힌다. 그 때문에 닿음과 떠남 사건은
+ε/v (v는 링 속도) 정도 늦게 잡힌다.
 """
 struct ConeClutch{L} <: FrictionClutch
     effective_radius_m::Float64
@@ -356,24 +360,42 @@ function component_outputs!(y, ::ConeClutch{:conserving}, view, point, mode)
 end
 
 # 연결 감시 함수 두 개. s = x dir [m], N = k (s − gap) + c v_s [N].
+#
+# 위치 감시 함수에는 반올림 띠 ε = 1e-12 gap [m]을 둔다. 링이 위치 경계 (간격 경계 s = gap, 뒤 멈춤 s = 0)에
+# 붙어 쉬면 위치가 경계 ± 반올림 (0, ±4e-19, 1e-16 m)이다. 띠가 없으면 그 위치의 감시 값이 0이거나
+# 반올림 양·음수라 사건 순간에 두 가지가 틀린다.
+#   1. 링이 경계를 떠나는데 감시 값이 0 (또는 반올림 음수)이라 떠남을 놓치고, 옛 접촉 식 k (s − gap)이
+#      경계 밖으로 이어져 링을 붙든다.
+#   2. 링이 빈 구간인데 감시 값 s − gap이 반올림 양수라 모드 정리가 링 접촉으로 보낸다. 반대로 접촉을
+#      거절하면 감시 값이 양수로 남아 나중에 링이 실제로 밀고 들어와도 교차가 없다.
+# 그래서 닿음은 띠 밖 (s > gap + ε, s < −ε)에서, 떠남은 반대쪽 띠 밖 (s < gap − ε, s > ε)에서 판정한다.
+#   l = 0:  g1 = s − gap − ε,  g2 = −s − ε (back_stop일 때, 아니면 −1)
+#   l = −1: g1 = s − ε,        g2 = −1
+#   l = 1:  g1 = gap − ε − s,  g2 = N − N_min
+#   l = 2:  g1 = gap − ε − s,  g2 = N_min − N
+# 경계에 붙어 쉰 링의 반올림 위치는 띠 안이라 위치 감시 값이 모두 음수로 남는다. 링이 실제로 움직이면
+# 띠를 지날 때 보통의 교차로 잡힌다. ε을 gap의 1e-12배 (gap 3 mm에서 3e-15 m)로 잡은 이유: 관찰한 가장 큰
+# 반올림 잔차가 2.3e-16 m (8e-14 gap)이라 그보다 크고, 띠 때문에 생기는 접촉 힘 오차 k ε = 3e-9 N은
+# N_min 1 N보다 아주 작다. 수직력 감시 함수 (g2, l = 1, 2)는 띠가 없다.
 function cone_link_guards(component::ConeClutch, point, view, link_mode)
     ring_position = state(point, view, 1) * component.direction_sign
     gap = component.ring_hub_gap_m
+    band = 1e-12 * gap
     if link_mode == 0
         if component.back_stop
-            back_guard = -ring_position
+            back_guard = -ring_position - band
         else
             back_guard = -1.0
         end
-        return ring_position - gap, back_guard
+        return ring_position - gap - band, back_guard
     elseif link_mode == -1
-        return ring_position, -1.0
+        return ring_position - band, -1.0
     end
     normal_force = cone_normal_force(component, point, view)
     if link_mode == 1
-        return gap - ring_position, normal_force - component.threshold_force_N
+        return gap - band - ring_position, normal_force - component.threshold_force_N
     end
-    return gap - ring_position, component.threshold_force_N - normal_force
+    return gap - band - ring_position, component.threshold_force_N - normal_force
 end
 
 # 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 지금 연결 모드로 계산한다.
@@ -419,13 +441,8 @@ function cone_next_link_mode(component::ConeClutch, link_mode, guard, point, vie
         return 1
     end
     if link_mode == 0
-        # 뒤 멈춤에 닿음: 링 속도 dir v_S가 −1e-12 m/s보다 작을 때만 뒤 접촉 (−1)으로 간다.
-        # 위치 0에서 시작하면 시작 시험점의 반올림 위치 (−6e-57 m 같은 값)가 감시 2를 넘은 것으로 보이는데,
-        # 그때 뒤 접촉으로 들어가면 위치 0에서 재시작해 떠나는 교차를 잃고 링이 앞으로 가는 동안 뒤 멈춤 힘이 남는다.
-        ring_velocity = across(point, view, 3) * component.direction_sign
-        if ring_velocity >= -1e-12
-            return 0
-        end
+        # 뒤 멈춤에 닿음. 위치 감시 함수의 반올림 띠 (cone_link_guards)가 반올림 위치의 진입을 막으므로
+        # 여기에 오면 링이 띠를 지나 실제로 뒤 멈춤으로 들어간 것이다.
         return -1
     elseif link_mode == 1
         return 2

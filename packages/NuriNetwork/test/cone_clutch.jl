@@ -92,7 +92,7 @@ end
         @test initial_mode(cone_clutch_component("K4")) == NuriNetwork.cone_clutch_mode(0, 1)
 
         # 전환: 연결 감시 함수 (1, 2)는 연결 모드만, 클러치 감시 함수 (3~5)는 클러치 모드만 바꾼다.
-        # 044: 빈 구간 (l = 0)에서 뒤 멈춤에 닿는 감시 함수 (2)는 링 속도 dir v_S가 음수일 때만 뒤 접촉 (−1)으로 간다.
+        # 045: 빈 구간 (l = 0)에서 뒤 멈춤에 닿는 감시 함수 (2)는 −s − ε (반올림 띠)이고, 이 감시 함수가 0을 지나면 뒤 접촉 (−1)으로 간다.
         # 점은 위치 −1e-6 m, v_S = −0.1 m/s이다.
         back_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)
         back_point = NetworkPoint([0.0, 0.0, -0.1, 0.0], [-1e-6], Float64[], 0.0)
@@ -202,13 +202,13 @@ end
     end
 
     @testset "5. 연결의 처음 상태" begin
-        # 뒤 멈춤 들어감: x₀ = 0에서 시작 감시 함수 −s가 정확히 0이다. 모드 정착의 시험점이 뒤 접촉으로 보내야 한다.
+        # 뒤 멈춤 들어감: x₀ = 0에서 시작 감시 함수 −s − ε는 띠 폭만큼 음수다. 밀면 띠를 지날 때 뒤 접촉으로 간다.
         linked = ConeClutch(; shift_linkage=:conserving)
         local_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)
         point = NetworkPoint(zeros(4), [0.0], Float64[], 0.0)
         guard_values = zeros(5)
         guards!(guard_values, linked, local_view, point, initial_mode(linked))
-        @test guard_values[2] == 0.0
+        @test guard_values[2] == -1e-12 * 0.003
 
         back_result = simulate(cone_linkage_system(-5.0), accurate_method; t_end=1.0, n_steps=10)
         back_position = back_result.outputs["net"][7, end]

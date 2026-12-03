@@ -1,0 +1,305 @@
+diff --git a/packages/NuriNetwork/src/NuriNetwork.jl b/packages/NuriNetwork/src/NuriNetwork.jl
+index 916595e..0763c1c 100644
+--- a/packages/NuriNetwork/src/NuriNetwork.jl
++++ b/packages/NuriNetwork/src/NuriNetwork.jl
+@@ -50,7 +50,8 @@ export port_domains, component_states, component_internals, component_inputs, co
+        component_outputs!, guards!, guard_directions,
+        initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
+ export velocity_reset, reset_free_mode, reset_probe_mode, reset_channel_velocity, reset_channel_state,
+-       momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling
++       momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling,
++       probes_zero_guard_after_events
+ export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
+        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
+ export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
+diff --git a/packages/NuriNetwork/src/component_interface.jl b/packages/NuriNetwork/src/component_interface.jl
+index a77248f..5c75a22 100644
+--- a/packages/NuriNetwork/src/component_interface.jl
++++ b/packages/NuriNetwork/src/component_interface.jl
+@@ -245,6 +245,18 @@ true인 부품은 양수 감시 함수에서 `velocity_reset`이 요청을 돌
+ """
+ resets_while_settling(::Component) = false
+ 
++"""
++    probes_zero_guard_after_events(component, local_guard)
++
++사건 뒤 감시 함수 g = local_guard (부품 안의 번호)의 값이 정확히 0일 때, 그 방향을 시험점 (t + δ)으로 정할지 반환한다.
++g = 0에서 g > 0으로 가는 변화는 모드 정리 (g > 0이면 `next_mode`)도 적분기의 교차 판정 (왼쪽 g < 0, 오른쪽 g ≥ 0)도
++교차로 보지 않으므로, 경계에 붙어 쉬던 상태가 사건 순간부터 경계를 떠나면 옛 모드의 식이 경계 밖으로 이어진다.
++true이면 `NetworkBlock`의 사건 뒤 모드 정리가 입력을 고정한 국소 시험점 (오일러 세 걸음)에서 g의 부호를 보고 모드를 정한다.
++경계에 붙어 쉴 수 있는 위치 감시 함수에만 true를 쓴다. 상관없는 감시 함수의 반올림 값이 모드를 바꾸기 때문이다.
++기본값은 false다.
++"""
++probes_zero_guard_after_events(::Component, local_guard) = false
++
+ """
+     settled_mode(component, view, p, mode)
+ 
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index b0f7dd3..27e2970 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -504,6 +504,11 @@ function velocity_reset(component::ConeClutch{:conserving}, mode, guard, view, p
+     return nothing
+ end
+ 
++# 연결 감시 함수 1 (gap − x)과 2 (x)는 간격 경계 (x = gap)와 뒤 멈춤 (x = 0)에 붙어 쉴 수 있는 위치다.
++# 사건 뒤에 정확히 0이면 시험점 (t + δ)으로 떠나는 방향을 정한다. 클러치 감시 함수 3~5 (미끄럼, 토크 한계)는
++# 잠김 토크 한계가 0 ± 반올림이 되는 일이 있어 시험점으로 정하면 잠김이 풀리므로 선언하지 않는다.
++probes_zero_guard_after_events(::ConeClutch{:conserving}, local_guard) = local_guard <= 2
++
+ # 되맞춤의 자유·시험 모드는 연결 모드를 잃지 않게 지금 연결 모드와 묶는다.
+ function reset_free_mode(component::ConeClutch{:conserving}, mode)
+     return cone_clutch_mode(CLUTCH_FREE_MODE, link_mode_part(mode))
+diff --git a/packages/NuriNetwork/src/mode_settling.jl b/packages/NuriNetwork/src/mode_settling.jl
+index bef2e65..15e18d2 100644
+--- a/packages/NuriNetwork/src/mode_settling.jl
++++ b/packages/NuriNetwork/src/mode_settling.jl
+@@ -10,7 +10,7 @@ function solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
+     return probe_point
+ end
+ 
+-function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
++function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false, after_event=false)
+     p = NetworkPoint(work.z, x, u, t)
+     saved_guards = probe === nothing ? nothing : similar(work.guard_values)
+     saved_z = probe === nothing ? nothing : similar(work.z)
+@@ -18,7 +18,7 @@ function settle_network_modes!(work, block, x, u, t, probe=nothing; reset=false)
+         for round in 1:(2 * length(block.components) + 2)
+             solve_network!(work, block, x, u, t)
+             visit_groups!(guards!, (work.guard_values,), block.groups, p, work.modes)
+-            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset)
++            changed = settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset, after_event)
+             if !changed
+                 return nothing
+             end
+@@ -32,7 +32,10 @@ end
+ # reset이 참이면 `resets_while_settling` 부품의 양수 감시 함수에서 `velocity_reset`을 먼저 부르고,
+ # 요청이 있으면 현재 점 p에서 상태 x를 되맞춘다 (모드 바뀜으로 센다). reset이 거짓이면 상태를 바꿀 수 없으므로
+ # 요청이 있는 모드 바뀜은 건너뛴다. `resets_while_settling`이 false인 부품은 `next_mode`만 부른다.
+-function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=false)
++# after_event가 참이면 사건 뒤 두 번째 정리다. 값이 정확히 0이고 시험점이 있고 부품이
++# `probes_zero_guard_after_events`로 선언한 감시 함수만 보고 나머지는 건너뛴다 (나머지는 첫 정리에서 끝났다).
++# 상관없는 감시 함수의 반올림 값이 두 번째 정리에서 모드를 바꾸는 일을 막는다.
++function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=false, after_event=false)
+     probe_point = nothing
+     # 전환 가능 여부는 묶음 순서 대신 부품 추가 순서로 검사한다.
+     for i in eachindex(block.components)
+@@ -45,6 +48,14 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
+         for (local_guard, guard) in enumerate(view.guards)
+             guard_value = work.guard_values[guard]
+             use_probe = guard_value == 0 && probe !== nothing
++            if after_event
++                if !use_probe
++                    continue
++                end
++                if !probes_zero_guard_after_events(component, local_guard)
++                    continue
++                end
++            end
+             if use_probe && probe_point === nothing
+                 probe_point = solve_mode_probe!(saved_guards, saved_z, work, block, p, probe)
+             end
+diff --git a/packages/NuriNetwork/src/network_block.jl b/packages/NuriNetwork/src/network_block.jl
+index 6b4d604..876affa 100644
+--- a/packages/NuriNetwork/src/network_block.jl
++++ b/packages/NuriNetwork/src/network_block.jl
+@@ -158,8 +158,93 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+     return nothing
+ end
+ 
++"""
++    refresh_mode!(work, block::NetworkBlock, x, u, t)
++
++사건 뒤 시각 t [s]에서 대수 해와 부품 모드를 맞춘다. 규칙은 다음과 같다.
++
++1. 지금 점에서 `settle_network_modes!`로 모드를 정리한다.
++2. 부품이 `probes_zero_guard_after_events`로 선언한 감시 함수 g 중 값이 정확히 0인 것이 없으면 끝낸다.
++3. 있으면 국소 시험점을 만든다. 입력 u를 고정하고 오일러 세 걸음
++
++       x₀ = x,  xᵢ₊₁ = xᵢ + δ ẋ(xᵢ, t + i δ)  (i = 0, 1, 2),  t_probe = t + 3 δ
++
++   으로 x_probe를 얻는다 (`start_event_modes!`의 시험점과 같은 방법). δ = s max(1, |t|) [s]이고
++   s는 1e-9에서 시작한다. 시험점에서 선언한 0 감시 함수 중 하나라도 0이 아니게 되면 그 시험점을 쓴다.
++   모두 그대로 0이면 s를 1e-7, 1e-5, 1e-3으로 늘려 되풀이한다 (마지막 시험점을 그대로 쓴다).
++4. 시험점을 넘겨 두 번째 정리를 한다. 선언한 0 감시 함수만 시험점으로 방향을 정한다.
++
++이유: 부품 상태가 감시 함수 경계에 정확히 붙어 쉬다가 (g = 0) 사건 순간부터 경계를 떠나면,
++g = 0에서 g > 0으로 가는 변화를 모드 정리도 적분기의 교차 판정도 놓친다. 시작 때는 시험점 (t + δ)이
++이 방향을 정한다. 시험점의 상태 변화가 상태 값의 반올림보다 작으면 g가 그대로 0이므로 δ를 키운다.
++선언하지 않은 감시 함수까지 시험점으로 보면 반올림 값 (예: 7e-16)이 모드를 바꾸므로 선언한 것만 본다.
++"""
+ function NuriSystem.refresh_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block::NetworkBlock, x, u, t)
+-    return settle_network_modes!(work, block, x, u, t; reset=true)
++    settle_network_modes!(work, block, x, u, t; reset=true)
++    if !has_declared_zero_guard(work, block)
++        return nothing
++    end
++    x_probe, t_probe = zero_guard_probe_point(work, block, x, u, t)
++    return settle_network_modes!(work, block, x, u, t, (x_probe, u, t_probe); reset=true, after_event=true)
++end
++
++# 정리된 모드의 감시 함수 중 부품이 선언했고 값이 정확히 0인 것이 있는지 반환한다.
++function has_declared_zero_guard(work, block)
++    for i in eachindex(block.components)
++        component = block.components[i]
++        for (local_guard, guard) in enumerate(block.views[i].guards)
++            if work.guard_values[guard] != 0
++                continue
++            end
++            if probes_zero_guard_after_events(component, local_guard)
++                return true
++            end
++        end
++    end
++    return false
++end
++
++# 현재 값이 0이던 선언된 감시 함수 중 시험점의 값 probe_guards가 0이 아닌 것이 있는지 반환한다.
++function declared_zero_guard_moved(work, block, probe_guards)
++    for i in eachindex(block.components)
++        component = block.components[i]
++        for (local_guard, guard) in enumerate(block.views[i].guards)
++            if work.guard_values[guard] != 0
++                continue
++            end
++            if probe_guards[guard] == 0
++                continue
++            end
++            if probes_zero_guard_after_events(component, local_guard)
++                return true
++            end
++        end
++    end
++    return false
++end
++
++# 입력 u를 고정한 오일러 세 걸음으로 시험점 (x_probe, t_probe)를 만든다. 규칙은 `refresh_mode!`의 docstring과 같다.
++function zero_guard_probe_point(work, block, x, u, t)
++    x_probe = copy(x)
++    rates = similar(x_probe)
++    probe_guards = zeros(length(work.guard_values))
++    t_probe = t
++    for scale in (1e-9, 1e-7, 1e-5, 1e-3)
++        # 시간 간격 δ [s]. 시각이 크면 t + δ의 반올림을 피하려고 |t|에 비례해 키운다.
++        delta_s = scale * max(1.0, abs(t))
++        copyto!(x_probe, x)
++        for i in 0:2
++            NuriSystem.simulation_derivatives!(rates, block, x_probe, u, t + i * delta_s, work, nothing)
++            x_probe .+= delta_s .* rates
++        end
++        t_probe = t + 3 * delta_s
++        solve_network!(work, block, x_probe, u, t_probe)
++        visit_groups!(guards!, (probe_guards,), block.groups, NetworkPoint(work.z, x_probe, u, t_probe), work.modes)
++        if declared_zero_guard_moved(work, block, probe_guards)
++            return x_probe, t_probe
++        end
++    end
++    return x_probe, t_probe
+ end
+ 
+ function NuriSystem.start_mode!(work::Union{NetworkWorkspace, SparseNetworkWorkspace},
+diff --git a/packages/NuriNetwork/test/event_zero_guard.jl b/packages/NuriNetwork/test/event_zero_guard.jl
+new file mode 100644
+index 0000000..bb8d92a
+--- /dev/null
++++ b/packages/NuriNetwork/test/event_zero_guard.jl
+@@ -0,0 +1,87 @@
++# 045 사건 뒤 정확히 0인 감시 함수의 방향을 검증한다. 간격 경계에 붙어 쉬던 cone 링이 사건 순간 접촉을 떠나는 경우다.
++# 재현 모델은 prototypes/045-event-zero-guard/repro.jl이고, Synchronizer 손 조립은 network_robustness.jl의 도우미를 쓴다.
++
++using NuriODE: BDF, NDF
++
++# 질량 0.5 kg (s, 처음 속도 0), ConeClutch conserving (B = b, F = f, S = s, 연결 점성 0, 처음 위치 0.003 m = 간격 경계),
++# 관성 1 kg·m² 둘 (b, f), 힘 원천 (s)이다. 링은 연결 모드 1 (링 접촉)에서 감시 함수 gap − x = 0으로 서 있다.
++# 입력은 0.5 s에 0에서 force_N [N]으로 가는 계단이다.
++# 출력 행: 1 = 센서 속도 v [m/s], 2 = 센서 위치 [m], 3 = cone X [m].
++function zero_guard_system(force_N)
++    network = PhysicalNetwork()
++    add_component!(network, "ms", TranslationalMotionSensor(), "s", "ground")
++    add_component!(network, "m", Mass(; mass_kg=0.5), "s")
++    add_component!(network, "jb", Inertia(; inertia_kg_m2=1.0), "b")
++    add_component!(network, "jf", Inertia(; inertia_kg_m2=1.0), "f")
++    add_component!(network, "cone", ConeClutch(; shift_linkage=:conserving, initial_position_m=0.003,
++        linkage_viscous_N_s_m=0.0), "b", "f", "s")
++    add_component!(network, "fs", ControlledForceSource(), "s", "ground")
++    system = BlockSystem()
++    add_block!(system, "net", NetworkBlock(network))
++    add_block!(system, "f", NuriSystem.Step(0.5, 0.0, force_N; zero_crossing=true))
++    connect!(system, ("f", 1), ("net", 1))
++    return system
++end
++
++@testset "045. 사건 뒤 정확히 0인 감시 함수의 방향" begin
++    @testset "1. 간격 경계에서 접촉을 떠나는 링" begin
++        solver_methods = [
++            ("DOPRI5", DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-11)),
++            ("BDF", BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11)),
++            ("NDF", NDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11))]
++        for (label, method) in solver_methods
++            @testset "$label" begin
++                result = simulate(zero_guard_system(-0.01), method; t_end=1.0, n_steps=10)
++                y = result.outputs["net"]
++                # 0.5 s부터 링은 접촉을 바로 떠나 자유 운동한다: x(1) = 0.003 − ½ (0.01 / 0.5) 0.5² = 0.0005, v(1) = −0.01.
++                @test abs(y[3, end] - 0.0005) <= 1e-8
++                @test abs(y[1, end] - (-0.01)) <= 1e-8
++                @test length(result.events) == 1
++            end
++        end
++    end
++
++    @testset "2. 링 접촉 쪽으로 미는 계단은 빈 구간으로 가지 않는다" begin
++        solver_methods = [
++            ("DOPRI5", DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-11)),
++            ("BDF", BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11)),
++            ("NDF", NDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11))]
++        for (label, method) in solver_methods
++            @testset "$label" begin
++                result = simulate(zero_guard_system(0.01), method; t_end=1.0, n_steps=10)
++                y = result.outputs["net"]
++                @test y[3, end] > 0.003
++            end
++        end
++    end
++
++    @testset "3. 인터페이스 함수" begin
++        cone = ConeClutch(; shift_linkage=:conserving)
++        # 연결 감시 함수 1, 2만 선언한다. 3~5는 클러치 감시 함수다.
++        @test probes_zero_guard_after_events(cone, 1)
++        @test probes_zero_guard_after_events(cone, 2)
++        for local_guard in 3:5
++            @test !probes_zero_guard_after_events(cone, local_guard)
++        end
++        # 선언하지 않은 부품의 기본값은 false다.
++        for local_guard in 1:3
++            @test !probes_zero_guard_after_events(Inertia(), local_guard)
++            @test !probes_zero_guard_after_events(FrictionDogClutch(), local_guard)
++        end
++    end
++
++    @testset "4. Synchronizer 손 조립 SY3 (dog dynamicmodal, BDF rtol 1e-6)" begin
++        method = BDF(; relative_tolerance=1e-6, absolute_tolerance=1e-9)
++        result = simulate(synchronizer_system("dynamicmodal"), method; t_end=3.0, n_steps=3000)
++        y = result.outputs["net"]
++        @test size(y, 2) == 3001
++        # 출력 행: 1 = ω_H, 3 = ω_R, 5 = dog X, 6 = cone X (X2) (부품 추가 순서, 센서는 두 행).
++        # 기록 2005번째는 t = 2.004 s다. cone이 간격 경계에 붙어 있던 구간 (2.0 s 힘 계단 뒤 약 5 ms) 안이다.
++        @test abs(result.t[2005] - 2.004) <= 1e-12
++        # Simscape 값 X2 = −3.68768e-6 m (고치기 전 0.00299488 m).
++        @test abs(y[6, 2005] - (-3.68768e-6)) <= 1e-6
++        # Simscape 끝 값 ω_H [rad/s].
++        expected_velocity_h = 0.0258236113
++        @test abs(y[1, end] - expected_velocity_h) <= 1e-4 * abs(expected_velocity_h)
++    end
++end
+diff --git a/packages/NuriNetwork/test/runtests.jl b/packages/NuriNetwork/test/runtests.jl
+index c0c83cb..7369070 100644
+--- a/packages/NuriNetwork/test/runtests.jl
++++ b/packages/NuriNetwork/test/runtests.jl
+@@ -37,5 +37,6 @@ include("modal_dog_clutch.jl")
+ include("friction_dog_clutch.jl")
+ include("friction_clutch_settling.jl")
+ include("network_robustness.jl")
++include("event_zero_guard.jl")
+ 
+ end

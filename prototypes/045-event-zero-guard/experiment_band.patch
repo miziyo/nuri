@@ -1,0 +1,48 @@
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index b0f7dd3..862781f 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -359,21 +359,24 @@ end
+ function cone_link_guards(component::ConeClutch, point, view, link_mode)
+     ring_position = state(point, view, 1) * component.direction_sign
+     gap = component.ring_hub_gap_m
++    # EXPERIMENT 045 (경계 띠): 위치 경계에 반올림 띠 ε = 1e-12 gap을 둔다. 닿음은 띠 밖 (x > gap + ε, x < −ε)에서,
++    # 떠남은 반대쪽 띠 밖 (x < gap − ε, x > ε)에서 판정한다. 경계에 붙어 쉰 링의 반올림 위치는 띠 안이라 감시 값이 음수로 남는다.
++    band = 1e-12 * gap
+     if link_mode == 0
+         if component.back_stop
+-            back_guard = -ring_position
++            back_guard = -ring_position - band
+         else
+             back_guard = -1.0
+         end
+-        return ring_position - gap, back_guard
++        return ring_position - gap - band, back_guard
+     elseif link_mode == -1
+-        return ring_position, -1.0
++        return ring_position - band, -1.0
+     end
+     normal_force = cone_normal_force(component, point, view)
+     if link_mode == 1
+-        return gap - ring_position, normal_force - component.threshold_force_N
++        return gap - band - ring_position, normal_force - component.threshold_force_N
+     end
+-    return gap - ring_position, component.threshold_force_N - normal_force
++    return gap - band - ring_position, component.threshold_force_N - normal_force
+ end
+ 
+ # 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 지금 연결 모드로 계산한다.
+@@ -419,13 +422,6 @@ function cone_next_link_mode(component::ConeClutch, link_mode, guard, point, vie
+         return 1
+     end
+     if link_mode == 0
+-        # 뒤 멈춤에 닿음: 링 속도 dir v_S가 −1e-12 m/s보다 작을 때만 뒤 접촉 (−1)으로 간다.
+-        # 위치 0에서 시작하면 시작 시험점의 반올림 위치 (−6e-57 m 같은 값)가 감시 2를 넘은 것으로 보이는데,
+-        # 그때 뒤 접촉으로 들어가면 위치 0에서 재시작해 떠나는 교차를 잃고 링이 앞으로 가는 동안 뒤 멈춤 힘이 남는다.
+-        ring_velocity = across(point, view, 3) * component.direction_sign
+-        if ring_velocity >= -1e-12
+-            return 0
+-        end
+         return -1
+     elseif link_mode == 1
+         return 2
