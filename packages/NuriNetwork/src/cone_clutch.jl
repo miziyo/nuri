@@ -375,8 +375,9 @@ end
 #   l = 2:  g1 = gap − ε − s,  g2 = N_min − N
 # 경계에 붙어 쉰 링의 반올림 위치는 띠 안이라 위치 감시 값이 모두 음수로 남는다. 링이 실제로 움직이면
 # 띠를 지날 때 보통의 교차로 잡힌다. ε을 gap의 1e-12배 (gap 3 mm에서 3e-15 m)로 잡은 이유: 관찰한 가장 큰
-# 반올림 잔차가 2.3e-16 m (8e-14 gap)이라 그보다 크고, 띠 때문에 생기는 접촉 힘 오차 k ε = 3e-9 N은
-# N_min 1 N보다 아주 작다. 수직력 감시 함수 (g2, l = 1, 2)는 띠가 없다.
+# 반올림 잔차는 2.3e-16 m (8e-14 gap)이지만, 띠를 1e-13 gap으로 좁히면 Synchronizer SY4 BDF rtol 1e-6이
+# 실패하고 1e-14 gap이면 SY3, DS3이 깨진다 (문제 기록 045 2.1, 2.2). 띠는 위치 정확도의 천장이 된다
+# (cone K3, K4 위치 오차 약 3e-14 m). 수직력 감시 함수 (g2, l = 1, 2)는 띠가 없다.
 function cone_link_guards(component::ConeClutch, point, view, link_mode)
     ring_position = state(point, view, 1) * component.direction_sign
     gap = component.ring_hub_gap_m
