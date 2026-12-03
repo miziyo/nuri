@@ -41,7 +41,7 @@ function bdf_fixed_step(problem, order, step_s, starting_history)
         if !factor_newton_matrix!(work, leading, step_s)
             throw(NuriCore.ConvergenceError("singular fixed-step BDF Newton matrix at t = $t"))
         end
-        known_history!(work.known, coefficients, history)
+        known_history!(work, coefficients, history)
         solve_fixed_newton!(work, problem, t, step_s, leading)
         push_history!(history, order, work.x)
     end

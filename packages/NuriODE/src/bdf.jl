@@ -74,14 +74,25 @@ function change_step!(integrator, step_s, ratio, q)
     return nothing
 end
 
+"""
+    predict_state!(integrator, q)
+
+차수 q의 외삽값 x_pred = xₙ + Σⱼ≥2 cⱼ (xⱼ − xₙ)을 예측 배열에 쓴다.
+xₙ은 최근 이력 값이며, 상태는 성분별 SI 단위를 쓴다.
+"""
 function predict_state!(integrator, q)
     predictor = integrator.predictor
+    history = integrator.history
+    # 예측 계수의 합은 1이다. 최근 값과의 차이만 가중합하면 큰 상태값에서 생기는 반올림을 줄인다.
     fill!(predictor, 0.0)
-    for column in 1:(q + 1)
+    for column in 2:(q + 1)
         coefficient = integrator.predictor_coefficients[q][column]
         for i in eachindex(predictor)
-            predictor[i] += coefficient * integrator.history[i, column]
+            predictor[i] += coefficient * (history[i, column] - history[i, 1])
         end
+    end
+    for i in eachindex(predictor)
+        predictor[i] += history[i, 1]
     end
     return nothing
 end
@@ -140,11 +151,12 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
         kappa_gamma = integrator.kappa_gamma[q]
         leading = bdf_leading_coefficient(coefficients[1], kappa_gamma)
         predict_state!(integrator, q)
-        known_history!(work.known, coefficients, integrator.history)
+        known_history!(work, coefficients, integrator.history)
         if kappa_gamma != 0
-            # −κ_q γ_q x는 대각 계수에 들어갔으므로 알려진 항에는 κ_q γ_q x_pred를 더한다.
+            # κ_q γ_q (x_pred − x)에서 기준값을 빼도 차이는 같다.
+            # −κ_q γ_q (x − base)는 앞 계수에 넣었으므로 예측값 쪽 차이만 더한다.
             for i in eachindex(work.known)
-                work.known[i] += kappa_gamma * integrator.predictor[i]
+                work.known[i] += kappa_gamma * (integrator.predictor[i] - work.base[i])
             end
         end
         matrix_ready = prepare_newton_matrix!(integrator, q, leading)

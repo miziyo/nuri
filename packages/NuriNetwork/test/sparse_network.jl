@@ -370,7 +370,7 @@ end
     sparse = run_case(case)
     only(case.params["block"])["linear_solver"] = "dense"
     dense = run_case(case)
-    @test maximum(abs, sparse.outputs["grid"] - dense.outputs["grid"]) <= 1e-10
+    @test maximum(abs, sparse.outputs["grid"] - dense.outputs["grid"]) <= 1e-11 * maximum(abs, dense.outputs["grid"])
     only(case.params["block"])["linear_solver"] = "fast"
     @test_throws ArgumentError run_case(case)
 end

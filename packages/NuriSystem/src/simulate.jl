@@ -191,10 +191,19 @@ function prepare_simulation(system)
 end
 
 function record_dense_sample!(recorded, rhs, state, t, record_index)
-    # 보간한 상태와 현재 모드에서 기록 시각의 모든 출력을 계산한다.
-    evaluate_all_outputs!(rhs, state, t)
-    for i in eachindex(rhs.system.blocks)
-        recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
+    # 보간 상태로 출력을 계산해도 다음 걸음의 풀이에 쓰는 내부 상태는 유지한다.
+    for internal_state in rhs.internal_states
+        save_recording_state!(internal_state)
+    end
+    try
+        evaluate_all_outputs!(rhs, state, t)
+        for i in eachindex(rhs.system.blocks)
+            recorded[rhs.system.names[i]][:, record_index] = rhs.y[i]
+        end
+    finally
+        for internal_state in rhs.internal_states
+            restore_recording_state!(internal_state)
+        end
     end
     return nothing
 end

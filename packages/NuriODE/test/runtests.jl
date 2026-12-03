@@ -93,6 +93,7 @@ end
 
 include("sparse_bdf.jl")
 include("ndf.jl")
+include("bdf_difference_form.jl")
 include("dormand_prince.jl")
 include("state_events.jl")
 include("stepping.jl")
