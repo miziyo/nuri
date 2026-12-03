@@ -112,6 +112,9 @@ rate ≠ 0이면 지금과 같다: rate > 0이면 규칙 5가 곧 충돌로 접�
 | `packages/NuriNetwork/test/modal_dog_clutch.jl` 248행 | MD2 사건 수 7 | 6 | MD2는 X0 = −13 mm (direction negative, 앞 멈춤)에서 시작한다. 지금은 링을 자유로 두어 t = 1.7e-10 s에 앞 멈춤 충돌 사건이 하나 생긴다. 고친 뒤에는 접촉에서 시작해 그 사건이 없다. 나머지 6개 사건 시각은 같다 (1e-15 s 안) |
 | `benchmarks/bench_modal_dog_clutch.jl` 19행 | MD2 사건 수 7 | 6 | 같은 이유 (DOPRI5, BDF, NDF 모두 6) |
 
+추가 (구현 에이전트 질문, 2026-12-04): `modal_dog_clutch.jl`의 testset "5. 사건과 막힘"은 `MODAL_PROBE_NAMES` 전체를 돌며 `expected_events`에서 사건 수를 찾는다.
+FA~FH를 `MODAL_PROBE_NAMES`에 더하므로 `expected_events`에 새 8개를 더한다: FA=2, FB=0, FC=0, FD=0, FE=0, FF=0, FG=0, FH=2 (B4 표와 같은 값, 같은 DOPRI5 rtol 1e-10, atol 1e-13). 기존 8개 값과 반복 대상은 바꾸지 않는다.
+
 나머지 기준값과 허용 오차는 바꾸지 않는다. 다른 테스트가 실패하면 구현을 고치고, 고칠 수 없으면 보고서의 "질문"에 적고 멈춘다.
 
 ## 단위 테스트 (`packages/NuriNetwork/test/modal_dog_clutch.jl`에 새 testset "10. 앞 멈춤에서 시작")
