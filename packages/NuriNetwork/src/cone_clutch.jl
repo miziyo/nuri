@@ -419,6 +419,13 @@ function cone_next_link_mode(component::ConeClutch, link_mode, guard, point, vie
         return 1
     end
     if link_mode == 0
+        # 뒤 멈춤에 닿음: 링 속도 dir v_S가 −1e-12 m/s보다 작을 때만 뒤 접촉 (−1)으로 간다.
+        # 위치 0에서 시작하면 시작 시험점의 반올림 위치 (−6e-57 m 같은 값)가 감시 2를 넘은 것으로 보이는데,
+        # 그때 뒤 접촉으로 들어가면 위치 0에서 재시작해 떠나는 교차를 잃고 링이 앞으로 가는 동안 뒤 멈춤 힘이 남는다.
+        ring_velocity = across(point, view, 3) * component.direction_sign
+        if ring_velocity >= -1e-12
+            return 0
+        end
         return -1
     elseif link_mode == 1
         return 2

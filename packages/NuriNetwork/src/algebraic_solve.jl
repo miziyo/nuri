@@ -127,7 +127,12 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
             reduction = work.reduction
         end
         if reduction !== nothing
-            solve_dependent_states!(work, block, p, reduction)
+            # 줄인 식은 선형 회로망이면 한 번에, 비선형 회로망이면 Newton 반복으로 푼다.
+            if block.linear
+                solve_dependent_states!(work, block, p, reduction)
+            else
+                solve_nonlinear_dependent_states!(work, block, p, reduction)
+            end
             break
         end
         # J Δz = F를 풀어 현재 대수 해에서 보정량을 뺀다.

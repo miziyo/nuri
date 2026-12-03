@@ -43,10 +43,12 @@ end
     @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown)") simulate(
         voltage_ramp_system(driven, 1.0), method; t_end, n_steps=100)
 
+    # 044: 비선형 회로망 (지수 다이오드가 있는 RC)의 종속 상태를 지원한다. 두 커패시터 전압은 같다.
     nonlinear, _, _ = dependent_case(Val(:rc))
     add_component!(nonlinear, "D", ExponentialDiode(), "out", "ground")
-    @test_throws ArgumentError("dependent states in nonlinear networks are not supported (t = 0.0): Modes: []") simulate(
-        circuit_system(nonlinear), method; t_end, n_steps=100)
+    nonlinear_system, _ = traced_network(nonlinear)
+    nonlinear_states = simulate(nonlinear_system, method; t_end, n_steps=100).outputs["circuit"]
+    @test maximum(abs.(nonlinear_states[1, :] - nonlinear_states[2, :])) <= 1e-12
 end
 
 function dependent_allocations(block, work)

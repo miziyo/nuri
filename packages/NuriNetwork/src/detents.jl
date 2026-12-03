@@ -469,6 +469,27 @@ end
     return evaluate_dissipator!(residual, jacobian, view, point, conductance, offset)
 end
 
+# tanh 마찰의 Newton 걸음 제한. a = 4 v/v_thr가 포화 구간 (|a| 큼)에 있으면 기울기가 점성 μ_v뿐이라 작아서,
+# 마디 속도를 이 식 하나가 정할 때 Newton이 0을 건너 반대쪽 포화 구간으로 뛰고 +v와 −v 사이를 오간다.
+# 0 쪽으로 가는 걸음 (a Δa < 0)은 |Δa| ≤ max(2, |a| − 1)로 줄인다. 한 걸음에 |a|를 1만 남기는 곳까지 가고,
+# |a| ≤ 3이면 한계가 2다. 0에서 멀어지는 걸음은 줄이지 않는다.
+# 수렴한 Newton에서는 걸음이 작아 비율이 1이라 결과를 바꾸지 않는다.
+@inline function newton_step_scale(component::MechanicalDetent, view, p, step)
+    old_velocity = across_difference(p, view)
+    # Newton은 보정량을 빼므로 두 포트 보정량 차에 음수를 붙인다.
+    change_velocity = -(node_value(step, view, 1) - node_value(step, view, 2))
+    old_argument = 4 * old_velocity / component.threshold_velocity
+    change_argument = 4 * change_velocity / component.threshold_velocity
+    if old_argument * change_argument >= 0
+        return 1.0
+    end
+    largest_change = max(2.0, abs(old_argument) - 1)
+    if abs(change_argument) <= largest_change
+        return 1.0
+    end
+    return largest_change / abs(change_argument)
+end
+
 @inline function state_derivatives!(dx, ::MechanicalDetent, view, point, mode)
     dx[view.states[1]] = across_difference(point, view)
     return nothing
