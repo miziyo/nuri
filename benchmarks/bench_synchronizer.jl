@@ -1,5 +1,5 @@
 # Synchronizer와 Double-Sided Synchronizer 시험 모델 SY1~SY6, DS1~DS3의 기준해 오차, Simscape 차이, 사건 수와
-# 처음 상태 시험 모델 SI1, SI3, SI4, DY1, DY2, DY4, DY5의 Simscape 재현을 검증한다.
+# 처음 상태 시험 모델 SI1~SI4, DY1, DY2, DY4, DY5의 Simscape 재현을 검증한다.
 
 using NuriODE: DormandPrince, BDF, NDF
 using NuriSystem: simulate
@@ -60,11 +60,12 @@ using .SynchronizerFixtures
 end
 
 @testset "Driveline Synchronizer 처음 상태 시험" begin
-    # B4: Simscape 처음 상태 시험 7개 (ode15s RelTol 1e-10, 기록 3001개)와 DOPRI5, BDF (rtol 1e-10, atol 1e-13)의 차이다.
+    # B4: Simscape 처음 상태 시험 8개 (ode15s RelTol 1e-10, 기록 3001개)와 DOPRI5, BDF (rtol 1e-10, atol 1e-13)의 차이다.
     # 한계는 손 조립 측정의 3배를 유효 숫자 1개로 올림, 사건 수는 (DOPRI5, BDF)다.
     # SI3 = SI4, DY1 = DY2, DY4 = DY5는 출력이 ==로 같다 (backlash와 dynamicmodal dog의 잠김 표시, 위치 0 dog의 잠김 표시는 효과가 없다).
     cases = (
         ("SI1", 5e-8, (43, 43)),
+        ("SI2", 2e-8, (16, 17)),
         ("SI3", 3e-9, (15, 15)),
         ("SI4", 3e-9, (15, 15)),
         ("DY1", 2e-8, (12, 12)),

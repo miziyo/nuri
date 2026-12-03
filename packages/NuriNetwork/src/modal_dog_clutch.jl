@@ -95,7 +95,8 @@ q [N] (링 멈춤 반력, 포트 S 흐름에 더한다)다.
 모드는 mode = rot + 3 (ring − 1) (1 ≤ mode ≤ 24)이고 rot은 1 잠김, 2 풂, 3 시험, ring은 1 자유, 2 뒤 접촉,
 3 앞 접촉, 4~6 막힘 (속도 띠 Δω > w, |Δω| ≤ w, Δω < −w), 7 되맞춤 자유, 8 되맞춤 시험이다. 감시 함수는
 7개이고 이 파일 머리 주석의 표에 있다. 처음 모드는 `back_stop`이고 dir X(0) ≤ 0이면 (풂, 뒤 접촉), 그 밖에는
-(풂, 자유)이며 시작 모드 정리가 나머지를 맞춘다 (예: X(0) = 13 mm이면 잠김 충격 뒤 앞 멈춤에 닿는다).
+(풂, 자유)이며 시작 모드 정리가 나머지를 맞춘다. 정지한 링이 앞 멈춤 (dir · X(0) = gap + h)에 있고
+속도 차가 |Δω| ≤ w이면 (잠김, 앞 접촉)에서 시작한다 (규칙 1).
 처음 결합에서 속도 차가 있으면 운동량 보존으로 Δω = 0을 맞춘다 (`DogClutch`와 같다).
 
 Jacobian: 회전 행은 잠김에서 ∂/∂ω_H = 1, ∂/∂ω_R = −1, 그 밖에서 ∂/∂τ = 1이고, 흐름은 H에 −τ, R에 +τ다.
@@ -439,7 +440,10 @@ end
 맞는 것을 쓰고 맞는 것이 없으면 `nothing`이다. rate = u′ = dir v_S [m/s]이고 목표 속도는 경로 1에서 Δω [rad/s],
 경로 2에서 v_S [m/s]다.
 
-1. ring 1, rot ≠ 1, 감시 1, |Δω| ≤ w: 잠김 충격 → (모드 (1, 1), 0, `nothing`, 1)
+1. ring 1, rot ≠ 1, 감시 1, |Δω| ≤ w: 잠김 충격 → (모드 (1, 1), 0, `nothing`, 1).
+   u ≥ (gap + h) − 2 · `eps(gap + h)`이고 rate == 0이면 모드는 (1, 3)이다. 실행 중 결합은
+   u = gap + ov < gap + h에서 일어난다. Simscape는 위치를 그대로 비교하므로 단위 환산과 덧셈의
+   반올림으로 같은 위치가 다르게 판정되지 않도록 2 ulp를 허용한다.
 2. ring 4 또는 6, 감시 5 또는 6, u ≥ gap + ov: 막힘에서 결합 → ((1, 1), 0, `nothing`, 1)
 3. ring 5, 감시 1: 막힘에서 결합 → ((1, 1), 0, `nothing`, 1)
 4. ring 1, rot ≠ 1, 감시 2, rate < 0: 뒤 멈춤에 닿음 → ((rot, 2), 0, 0, 2)
@@ -459,6 +463,14 @@ function velocity_reset(component::ModalDogClutch, mode, guard, view, point)
     # 결합: 각운동량 보존 충격 (경로 1).
     if ring == MODAL_RING_FREE && rot != MODAL_ROT_LOCKED && guard == 1
         if abs(across_difference(point, view)) <= component.engagement_threshold_rad_s
+            front_stop_m = component.ring_hub_gap_m + component.tooth_height_m
+            initial_rate_m_s = component.direction_sign * across(point, view, 3)
+            # Simscape 시험 FN, FP, FT에서는 정지한 링이 앞 접촉에서 시작하고 반력이 떠남을 정한다.
+            # 앞 접촉은 v_S = 0을 강제한다. 양의 rate는 규칙 5에서 충돌하고 음의 rate는 멈춤에서 멀어진다.
+            if coupling >= front_stop_m - 2 * eps(front_stop_m) && initial_rate_m_s == 0
+                front_contact_mode = modal_dog_mode(MODAL_ROT_LOCKED, MODAL_RING_FRONT)
+                return (front_contact_mode, 0.0, nothing, MODAL_CHANNEL_ROTATION)
+            end
             return (locked_mode, 0.0, nothing, MODAL_CHANNEL_ROTATION)
         end
     end

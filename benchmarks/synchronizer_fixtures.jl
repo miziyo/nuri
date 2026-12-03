@@ -1,6 +1,7 @@
 # 작업 046의 시험 모델을 만든다: Synchronizer SY1~SY6, Double-Sided Synchronizer DS1~DS3, 처음 상태 시험 모델
-# SI1, SI3, SI4 (Synchronizer)와 DY1, DY2, DY4, DY5 (Double-Sided). 부품 순서, 이름, 매개변수는
+# SI1~SI4 (Synchronizer)와 DY1, DY2, DY4, DY5 (Double-Sided). 부품 순서, 이름, 매개변수는
 # prototypes/046-synchronizer/sy_nuri.jl, ds_nuri.jl, init_nuri.jl의 손 조립 모델과 같다.
+# SI2의 Simscape 기준 CSV는 prototypes/046-synchronizer/init_probe.m의 SI2 결과다.
 # 합성 부품 `sync` 하나를 넣는 조립 (`assembly=:composite`)과, 같은 모델을 하위 부품과 안쪽 마디 "sync/sc"로
 # 손 조립한 것 (`assembly=:hand`)을 모두 만든다. 하위 부품 순서와 마디는 합성 부품과 같다.
 module SynchronizerFixtures
@@ -14,7 +15,7 @@ export SYNCHRONIZER_FIXTURE_MODELS, SYNCHRONIZER_INITIAL_STATE_MODELS, SYNCHRONI
        synchronizer_initial_state_simscape, synchronizer_relative_error
 
 const SYNCHRONIZER_FIXTURE_MODELS = ("SY1", "SY2", "SY3", "SY4", "SY5", "SY6", "DS1", "DS2", "DS3")
-const SYNCHRONIZER_INITIAL_STATE_MODELS = ("SI1", "SI3", "SI4", "DY1", "DY2", "DY4", "DY5")
+const SYNCHRONIZER_INITIAL_STATE_MODELS = ("SI1", "SI2", "SI3", "SI4", "DY1", "DY2", "DY4", "DY5")
 # 모든 시험 모델은 3 s까지 푼다. SY, DS는 기록 301개, 처음 상태 시험은 기록 3001개다.
 const SYNCHRONIZER_STEPS = 300
 const SYNCHRONIZER_INITIAL_STATE_STEPS = 3000
@@ -63,6 +64,8 @@ const SYNCHRONIZER_MODEL_CONFIGS = Dict(
     "DS2" => double_model(; dog_model=:backlash, load=DOUBLE_SYNCHRONIZER_LOAD),
     "DS3" => double_model(; dog_model=:dynamicmodal, load=DOUBLE_SYNCHRONIZER_LOAD),
     "SI1" => single_model(; dog_model=:backlash, load=SYNCHRONIZER_INITIAL_LOAD, initial_state=:locked,
+        dog_x=0.015, cone_x=0.0032, speeds=(10.0, 10.0)),
+    "SI2" => single_model(; dog_model=:dynamicmodal, load=SYNCHRONIZER_INITIAL_LOAD, initial_state=:locked,
         dog_x=0.015, cone_x=0.0032, speeds=(10.0, 10.0)),
     "SI3" => single_model(; dog_model=:dynamicmodal, load=SYNCHRONIZER_INITIAL_LOAD, initial_state=:locked,
         dog_x=0.014, cone_x=0.0032, speeds=(10.0, 10.0)),
@@ -281,9 +284,10 @@ end
 """
     build_initial_state_system(name; linear_solver=:auto)
 
-처음 상태 시험 모델 SI1, SI3, SI4 (Synchronizer)와 DY1, DY2, DY4, DY5 (Double-Sided)를 합성 부품으로 만든다.
+처음 상태 시험 모델 SI1~SI4 (Synchronizer)와 DY1, DY2, DY4, DY5 (Double-Sided)를 합성 부품으로 만든다.
 SI*는 ω_H0 = ω_R0 = 10 rad/s, cone 3.2 mm, F = 계단 -780 N (0.5 s)이고 SI1은 backlash dog 15 mm (locked),
-SI3은 dynamicmodal dog 14 mm (locked), SI4는 dynamicmodal dog 14 mm (cone_locked)다.
+SI2는 dynamicmodal dog 15 mm (locked), SI3은 dynamicmodal dog 14 mm (locked),
+SI4는 dynamicmodal dog 14 mm (cone_locked)다.
 DY*는 세 속도가 모두 10 rad/s, dog 처음 위치 0, F = 계단 +300 N (0.5 s)이고 직선 센서가 없다.
 DY1은 locked_a, DY2는 cone_locked_a (cone -3.5 mm), DY4는 cone_locked_b, DY5는 locked_b (cone +3.5 mm)다.
 """
@@ -297,7 +301,7 @@ end
 """
     synchronizer_outputs(result, name)
 
-시험 모델 name (SY, SI는 Synchronizer, DS, DY는 Double-Sided)의 출력을 고른다.
+시험 모델 name (SY와 SI1~SI4는 Synchronizer, DS와 DY는 Double-Sided)의 출력을 고른다.
 Synchronizer는 [ω_H, ω_R, X1, X2] 4행, Double-Sided는 [ω_HA, ω_R, ω_HB, X1, X2] 5행이다 (단위 rad/s와 m).
 """
 function synchronizer_outputs(result, name)
@@ -346,6 +350,7 @@ end
     synchronizer_initial_state_simscape(name)
 
 Simscape ode15s (RelTol 1e-10) 결과에서 처음 상태 시험 모델의 출력을 기록 3001개에 대해 읽는다 (시각 열은 뺀다).
+SI2는 `prototypes/046-synchronizer/init_probe.m`의 SI2 결과다.
 """
 function synchronizer_initial_state_simscape(name)
     table = read_synchronizer_csv(joinpath(SYNCHRONIZER_DATA, "synchronizer_init_$name.csv"))

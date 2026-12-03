@@ -1,5 +1,6 @@
 # 시제품 build_md_system, modal_probe와 같은 부품 순서와 이름으로 Dog Clutch의 Dynamic modal 시험 모델 MD1~MD3과
-# 검은 상자 시험 8개를 패키지 부품 `ModalDogClutch`로 만든다.
+# 검은 상자 시험 16개를 패키지 부품 `ModalDogClutch`로 만든다.
+# FA~FH의 Simscape 기준 CSV는 prototypes/048-modal-front-start/front_reference.m에서 만들었다.
 module ModalDogClutchFixtures
 
 using NuriNetwork
@@ -18,9 +19,11 @@ const MODAL_DOG_CLUTCH_END_S = (MD1=4.0, MD2=2.0, MD3=1.0)
 # 출력 [ω_H, ω_R, T, X]는 회로망 출력의 1, 3, 5, 6행이다
 # (센서 sh의 각속도, 센서 sr의 각속도, 토크 센서 ts, 클러치 X).
 const MODAL_DOG_CLUTCH_OUTPUT_ROWS = [1, 3, 5, 6]
-const MODAL_PROBE_NAMES = ("N3", "N6", "Q1", "Q4", "Q6", "S2", "S4", "S6")
+const MODAL_PROBE_NAMES = ("N3", "N6", "Q1", "Q4", "Q6", "S2", "S4", "S6",
+    "FA", "FB", "FC", "FD", "FE", "FF", "FG", "FH")
 const MODAL_PROBE_STEPS = 1000
-const MODAL_PROBE_END_S = (N3=0.3, N6=0.3, Q1=0.1, Q4=0.1, Q6=0.1, S2=0.5, S4=0.1, S6=0.2)
+const MODAL_PROBE_END_S = (N3=0.3, N6=0.3, Q1=0.1, Q4=0.1, Q6=0.1, S2=0.5, S4=0.1, S6=0.2,
+    FA=0.05, FB=0.05, FC=0.05, FD=0.01, FE=0.01, FF=0.01, FG=0.01, FH=0.05)
 # 검은 상자 시험의 출력 [T, X, ω_H, ω_R]는 회로망 출력의 1, 2, 3, 5행이다
 # (토크 센서 ts, 클러치 X, 센서 sh의 각속도, 센서 sr의 각속도).
 const MODAL_PROBE_OUTPUT_ROWS = [1, 2, 3, 5]
@@ -207,7 +210,7 @@ function modal_dog_clutch_relative_error(outputs, reference)
 end
 
 # ---------------------------------------------------------------------------------------------
-# 검은 상자 시험 8개
+# 검은 상자 시험 16개
 # ---------------------------------------------------------------------------------------------
 
 """
@@ -253,13 +256,17 @@ end
 """
     build_modal_probe_system(name; linear_solver=:auto)
 
-검은 상자 시험 N3, N6, Q1, Q4, Q6, S2, S4, S6의 모델을 만든다 (`modal_probe_system`). 기본값은 J_H 0.01,
+검은 상자 시험 N3, N6, Q1, Q4, Q6, S2, S4, S6, FA~FH의 모델을 만든다 (`modal_probe_system`). 기본값은 J_H 0.01,
 ω_H0 0, J_R 0.02, ω_R0 0, τ_H 0, 질량 0.5 kg, F1 0, F2 0, t2 1 s이고 클러치는 기본값이다.
 
 - N3: ω_H0 0.3, F1 50.   N6: ω_H0 1, τ_H −1, F1 50.   Q1: F1 50.
 - Q4: F1 −50, X(0) 5 mm.   Q6: ω_H0 1, F1 50, k_b 1e4, c_b 10.
 - S2: ω_H0 1, F1 50, F2 −150, t2 0.3, k_b 1e4.   S4: F1 −50, F2 100, t2 0.05.
 - S6: ω_H0 0.3, τ_H 0.01, F1 50, F2 −100, t2 0.1.
+- FA, FB, FC: X(0) 13 mm, F1은 각각 −50, −5, +50 N.
+- FD: X(0) 13 mm, F1 −50 N, f_tol 100 N.   FE: 방향 `:negative`, X(0) −13 mm, F1 +50 N.
+- FF: X(0) 15 mm, gap 5 mm, F1 −50 N.   FG: X(0) 13 mm, F1 −50 N, v_tol 0 m/s.
+- FH: X(0) 12.999 mm, F1 −50 N. FA~FH의 Simscape 기준은 `front_reference.m`에서 만들었다.
 """
 function build_modal_probe_system(name; linear_solver=:auto)
     if name == "N3"
@@ -284,6 +291,26 @@ function build_modal_probe_system(name; linear_solver=:auto)
     elseif name == "S6"
         return modal_probe_system(ModalDogClutch(); hub_velocity_rad_s=0.3, torque_N_m=0.01, first_force_N=50.0,
             second_force_N=-100.0, second_step_s=0.1, linear_solver)
+    elseif name == "FA"
+        return modal_probe_system(ModalDogClutch(; initial_position_m=0.013); first_force_N=-50.0, linear_solver)
+    elseif name == "FB"
+        return modal_probe_system(ModalDogClutch(; initial_position_m=0.013); first_force_N=-5.0, linear_solver)
+    elseif name == "FC"
+        return modal_probe_system(ModalDogClutch(; initial_position_m=0.013); first_force_N=50.0, linear_solver)
+    elseif name == "FD"
+        clutch = ModalDogClutch(; initial_position_m=0.013, force_tolerance_N=100.0)
+        return modal_probe_system(clutch; first_force_N=-50.0, linear_solver)
+    elseif name == "FE"
+        clutch = ModalDogClutch(; direction=:negative, initial_position_m=-0.013)
+        return modal_probe_system(clutch; first_force_N=50.0, linear_solver)
+    elseif name == "FF"
+        clutch = ModalDogClutch(; initial_position_m=0.015, ring_hub_gap_m=0.005)
+        return modal_probe_system(clutch; first_force_N=-50.0, linear_solver)
+    elseif name == "FG"
+        clutch = ModalDogClutch(; initial_position_m=0.013, velocity_tolerance_m_s=0.0)
+        return modal_probe_system(clutch; first_force_N=-50.0, linear_solver)
+    elseif name == "FH"
+        return modal_probe_system(ModalDogClutch(; initial_position_m=0.012999); first_force_N=-50.0, linear_solver)
     end
     throw(ArgumentError("unknown modal probe $name; available: $(join(MODAL_PROBE_NAMES, ", "))"))
 end
