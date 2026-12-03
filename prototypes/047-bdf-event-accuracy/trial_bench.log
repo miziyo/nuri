@@ -1,0 +1,1653 @@
+BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-06 reference=2.560202934e-05 simscape=2.560213783e-05 events=20
+BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-08 reference=2.641815107e-07 simscape=2.639176401e-07 events=20
+BACKLASH_DOG_CLUTCH BK1 DOPRI5 rtol=1e-10 reference=1.633321911e-09 simscape=8.911146554e-08 events=20
+BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-06 reference=3.822005471e-04 simscape=3.821512871e-04 events=20
+BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-08 reference=7.005258776e-06 simscape=6.955978777e-06 events=20
+BACKLASH_DOG_CLUTCH BK1 BDF rtol=1e-10 reference=7.078224739e-08 simscape=5.429355936e-08 events=20
+BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-06 reference=1.289281210e-04 simscape=1.288788475e-04 events=20
+BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-08 reference=4.231782550e-06 simscape=4.182502403e-06 events=20
+BACKLASH_DOG_CLUTCH BK1 NDF rtol=1e-10 reference=3.725942315e-08 simscape=5.342397622e-08 events=20
+BACKLASH_DOG_CLUTCH BK2 DOPRI5 rtol=1e-06 reference=1.524745018e-07 simscape=1.542947265e-07 events=26
+BACKLASH_DOG_CLUTCH BK2 DOPRI5 rtol=1e-08 reference=3.890067082e-09 simscape=1.003645651e-08 events=26
+BACKLASH_DOG_CLUTCH BK2 DOPRI5 rtol=1e-10 reference=4.112193359e-11 simscape=8.706098154e-09 events=26
+BACKLASH_DOG_CLUTCH BK2 BDF rtol=1e-06 reference=4.776069379e-05 simscape=4.776938925e-05 events=26
+BACKLASH_DOG_CLUTCH BK2 BDF rtol=1e-08 reference=2.892460528e-07 simscape=2.844087249e-07 events=26
+BACKLASH_DOG_CLUTCH BK2 BDF rtol=1e-10 reference=8.999431023e-09 simscape=5.034908084e-09 events=26
+BACKLASH_DOG_CLUTCH BK2 NDF rtol=1e-06 reference=2.984275555e-05 simscape=2.984459615e-05 events=26
+BACKLASH_DOG_CLUTCH BK2 NDF rtol=1e-08 reference=4.187248051e-07 simscape=4.138874770e-07 events=26
+BACKLASH_DOG_CLUTCH BK2 NDF rtol=1e-10 reference=8.270172065e-09 simscape=1.085615103e-08 events=26
+BACKLASH_DOG_CLUTCH BK3 DOPRI5 rtol=1e-06 reference=6.457003962e-07 simscape=6.452583962e-07 events=157
+BACKLASH_DOG_CLUTCH BK3 DOPRI5 rtol=1e-08 reference=8.951330271e-09 simscape=5.028723348e-08 events=157
+BACKLASH_DOG_CLUTCH BK3 DOPRI5 rtol=1e-10 reference=3.222068168e-10 simscape=5.510390157e-08 events=157
+BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-06 reference=3.529043262e-04 simscape=3.528495448e-04 events=157
+BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-08 reference=5.040708345e-06 simscape=4.985926655e-06 events=157
+BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-10 reference=4.149608488e-08 simscape=1.960116590e-08 events=157
+BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-06 reference=1.271626589e-04 simscape=1.271078773e-04 events=157
+BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-08 reference=4.081754970e-06 simscape=4.077524330e-06 events=157
+BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-10 reference=3.570682662e-08 simscape=2.142167801e-08 events=157
+BACKLASH_PROBE K1 DOPRI5 torque=1.492139745e-13 x=0.000000000e+00 skipped=0
+BACKLASH_PROBE K1 BDF torque=1.492139745e-13 x=0.000000000e+00 skipped=0
+BACKLASH_PROBE L3 DOPRI5 torque=2.593480986e-13 x=4.119968255e-18 skipped=3
+BACKLASH_PROBE L3 BDF torque=2.380318165e-13 x=4.119968255e-18 skipped=3
+BACKLASH_PROBE L8 DOPRI5 torque=9.436826320e-13 x=1.734723476e-18 skipped=1
+BACKLASH_PROBE L8 BDF torque=9.547848623e-13 x=1.734723476e-18 skipped=1
+BACKLASH_PROBE D7 DOPRI5 torque=5.329070518e-14 x=6.214742262e-12 skipped=0
+BACKLASH_PROBE D7 BDF torque=1.243449788e-13 x=8.224286703e-12 skipped=0
+BACKLASH_PROBE D8 DOPRI5 torque=0.000000000e+00 x=4.331420639e-12 skipped=0
+BACKLASH_PROBE D8 BDF torque=0.000000000e+00 x=4.200480241e-12 skipped=0
+BACKLASH_PROBE E6 DOPRI5 torque=4.263256415e-14 x=4.490212455e-12 skipped=0
+BACKLASH_PROBE E6 BDF torque=4.263256415e-14 x=2.816215533e-11 skipped=0
+BACKLASH_PROBE R2 DOPRI5 torque=0.000000000e+00 x=6.643482639e-12 skipped=0
+BACKLASH_PROBE R2 BDF torque=0.000000000e+00 x=1.578425932e-11 skipped=0
+BACKLASH_PROBE R4 DOPRI5 torque=0.000000000e+00 x=3.375322591e-12 skipped=0
+BACKLASH_PROBE R4 BDF torque=0.000000000e+00 x=1.316371664e-11 skipped=0
+BACKLASH_PROBE G1 DOPRI5 torque=1.894294206e-06 x=0.000000000e+00 skipped=0
+BACKLASH_PROBE G1 BDF torque=4.168912727e-05 x=0.000000000e+00 skipped=0
+BRAKE D1 DOPRI5 rtol=1e-06 reference=6.926297337e-06 simscape=6.925818495e-06 events=0
+BRAKE D1 DOPRI5 rtol=1e-08 reference=1.252753981e-07 simscape=1.247965533e-07 events=0
+BRAKE D1 DOPRI5 rtol=1e-10 reference=2.970734957e-09 simscape=3.403015361e-09 events=0
+BRAKE D1 BDF rtol=1e-06 reference=5.523949746e-06 simscape=5.523470904e-06 events=0
+BRAKE D1 BDF rtol=1e-08 reference=5.646067364e-08 simscape=5.597610730e-08 events=0
+BRAKE D1 BDF rtol=1e-10 reference=1.920821153e-09 simscape=1.433705536e-09 events=0
+BRAKE D1 NDF rtol=1e-06 reference=5.564372380e-06 simscape=5.564773149e-06 events=0
+BRAKE D1 NDF rtol=1e-08 reference=2.998649852e-08 simscape=3.036326463e-08 events=0
+BRAKE D1 NDF rtol=1e-10 reference=1.927367736e-09 simscape=1.440252120e-09 events=0
+BRAKE D2 DOPRI5 rtol=1e-06 reference=3.498479768e-07 simscape=3.478446041e-07 events=0
+BRAKE D2 DOPRI5 rtol=1e-08 reference=3.581020295e-09 simscape=4.555211662e-09 events=0
+BRAKE D2 DOPRI5 rtol=1e-10 reference=3.800500655e-11 simscape=4.838200840e-09 events=0
+BRAKE D2 BDF rtol=1e-06 reference=5.901232601e-06 simscape=5.896611511e-06 events=0
+BRAKE D2 BDF rtol=1e-08 reference=1.653437339e-07 simscape=1.615241037e-07 events=0
+BRAKE D2 BDF rtol=1e-10 reference=3.447789091e-09 simscape=4.167849579e-09 events=0
+BRAKE D2 NDF rtol=1e-06 reference=8.566111243e-06 simscape=8.564107870e-06 events=0
+BRAKE D2 NDF rtol=1e-08 reference=1.692742930e-07 simscape=1.678327512e-07 events=0
+BRAKE D2 NDF rtol=1e-10 reference=3.467409101e-09 simscape=4.113880556e-09 events=0
+BRAKE D3 DOPRI5 rtol=1e-06 reference=3.888621457e-06 simscape=3.889036162e-06 events=5
+BRAKE D3 DOPRI5 rtol=1e-08 reference=9.134692286e-08 simscape=9.176162652e-08 events=5
+BRAKE D3 DOPRI5 rtol=1e-10 reference=1.935581024e-09 simscape=1.557465379e-09 events=5
+BRAKE D3 BDF rtol=1e-06 reference=5.470440545e-06 simscape=5.470331080e-06 events=5
+BRAKE D3 BDF rtol=1e-08 reference=1.076095075e-07 simscape=1.071786810e-07 events=5
+BRAKE D3 BDF rtol=1e-10 reference=2.189704100e-09 simscape=1.943671814e-09 events=5
+BRAKE D3 NDF rtol=1e-06 reference=2.855685600e-06 simscape=2.855242102e-06 events=5
+BRAKE D3 NDF rtol=1e-08 reference=1.009394518e-07 simscape=1.005105606e-07 events=5
+BRAKE D3 NDF rtol=1e-10 reference=2.218206182e-09 simscape=1.959003303e-09 events=5
+BRAKE D4 DOPRI5 rtol=1e-06 reference=5.641128460e-07 simscape=5.607277825e-07 events=2
+BRAKE D4 DOPRI5 rtol=1e-08 reference=5.596577290e-09 simscape=2.355683399e-09 events=2
+BRAKE D4 DOPRI5 rtol=1e-10 reference=5.875193051e-11 simscape=3.330066864e-09 events=2
+BRAKE D4 BDF rtol=1e-06 reference=1.065094470e-05 simscape=1.064756868e-05 events=2
+BRAKE D4 BDF rtol=1e-08 reference=2.451337355e-07 simscape=2.418748155e-07 events=2
+BRAKE D4 BDF rtol=1e-10 reference=5.617381805e-09 simscape=2.358461180e-09 events=2
+BRAKE D4 NDF rtol=1e-06 reference=9.737613861e-06 simscape=9.734354962e-06 events=2
+BRAKE D4 NDF rtol=1e-08 reference=2.406374551e-07 simscape=2.373785350e-07 events=2
+BRAKE D4 NDF rtol=1e-10 reference=5.584721639e-09 simscape=2.325801014e-09 events=2
+CLUTCH C1 DOPRI5 rtol=1e-06 reference=5.258023784e-07 simscape=5.228868406e-07 events=8
+CLUTCH C1 DOPRI5 rtol=1e-08 reference=7.402945585e-09 simscape=7.030674564e-09 events=8
+CLUTCH C1 DOPRI5 rtol=1e-10 reference=5.199216432e-11 simscape=2.936458318e-09 events=8
+CLUTCH C1 BDF rtol=1e-06 reference=7.936084512e-06 simscape=7.933168970e-06 events=8
+CLUTCH C1 BDF rtol=1e-08 reference=1.786605124e-07 simscape=1.767218849e-07 events=8
+CLUTCH C1 BDF rtol=1e-10 reference=4.330644835e-09 simscape=2.760939885e-09 events=8
+CLUTCH C1 NDF rtol=1e-06 reference=7.641403878e-06 simscape=7.638488336e-06 events=8
+CLUTCH C1 NDF rtol=1e-08 reference=1.734321402e-07 simscape=1.714935127e-07 events=8
+CLUTCH C1 NDF rtol=1e-10 reference=4.227835654e-09 simscape=2.531251846e-09 events=8
+CLUTCH C2 DOPRI5 rtol=1e-06 reference=2.223064244e-08 simscape=2.210390271e-08 events=5
+CLUTCH C2 DOPRI5 rtol=1e-08 reference=1.120494542e-08 simscape=1.117841152e-08 events=5
+CLUTCH C2 DOPRI5 rtol=1e-10 reference=5.711892496e-10 simscape=6.982306681e-10 events=5
+CLUTCH C2 BDF rtol=1e-06 reference=4.761660151e-06 simscape=4.761535519e-06 events=5
+CLUTCH C2 BDF rtol=1e-08 reference=8.071370627e-08 simscape=8.058822220e-08 events=5
+CLUTCH C2 BDF rtol=1e-10 reference=1.833293618e-09 simscape=1.707809557e-09 events=5
+CLUTCH C2 NDF rtol=1e-06 reference=2.041723278e-06 simscape=2.041670459e-06 events=5
+CLUTCH C2 NDF rtol=1e-08 reference=4.472187201e-08 simscape=4.459890112e-08 events=5
+CLUTCH C2 NDF rtol=1e-10 reference=1.921471213e-09 simscape=1.795987151e-09 events=5
+CLUTCH C3 DOPRI5 rtol=1e-06 reference=2.419292119e-06 simscape=2.417719979e-06 events=7
+CLUTCH C3 DOPRI5 rtol=1e-08 reference=3.370886650e-08 simscape=3.344464923e-08 events=7
+CLUTCH C3 DOPRI5 rtol=1e-10 reference=4.489210053e-10 simscape=2.238755886e-09 events=7
+CLUTCH C3 BDF rtol=1e-06 reference=3.379923744e-06 simscape=3.379297415e-06 events=7
+CLUTCH C3 BDF rtol=1e-08 reference=2.635164094e-07 simscape=2.612401049e-07 events=7
+CLUTCH C3 BDF rtol=1e-10 reference=5.083131013e-09 simscape=3.875266484e-09 events=7
+CLUTCH C3 NDF rtol=1e-06 reference=7.477969001e-06 simscape=7.478863754e-06 events=7
+CLUTCH C3 NDF rtol=1e-08 reference=2.542891862e-07 simscape=2.520128817e-07 events=7
+CLUTCH C3 NDF rtol=1e-10 reference=5.809059044e-09 simscape=4.332194393e-09 events=7
+CLUTCH C4 DOPRI5 rtol=1e-06 reference=8.347003412e-07 simscape=8.257924419e-07 events=8
+CLUTCH C4 DOPRI5 rtol=1e-08 reference=8.669154885e-09 simscape=4.122474931e-09 events=8
+CLUTCH C4 DOPRI5 rtol=1e-10 reference=8.223575374e-11 simscape=9.584836705e-09 events=8
+CLUTCH C4 BDF rtol=1e-06 reference=1.492491351e-05 simscape=1.491525063e-05 events=8
+CLUTCH C4 BDF rtol=1e-08 reference=3.495067167e-07 simscape=3.411959569e-07 events=8
+CLUTCH C4 BDF rtol=1e-10 reference=8.560005577e-09 simscape=1.722587346e-09 events=8
+CLUTCH C4 NDF rtol=1e-06 reference=1.466822430e-05 simscape=1.465856142e-05 events=8
+CLUTCH C4 NDF rtol=1e-08 reference=3.201994612e-07 simscape=3.112915581e-07 events=8
+CLUTCH C4 NDF rtol=1e-10 reference=8.447714121e-09 simscape=1.645394685e-09 events=8
+CLUTCH C5 DOPRI5 rtol=1e-06 reference=1.971668271e-05 simscape=1.971642458e-05 events=7
+CLUTCH C5 DOPRI5 rtol=1e-08 reference=2.215576728e-07 simscape=2.212994593e-07 events=7
+CLUTCH C5 DOPRI5 rtol=1e-10 reference=5.053321177e-09 simscape=6.761291596e-09 events=7
+CLUTCH C5 BDF rtol=1e-06 reference=1.198876388e-05 simscape=1.198377280e-05 events=7
+CLUTCH C5 BDF rtol=1e-08 reference=2.430484917e-07 simscape=2.382261835e-07 events=7
+CLUTCH C5 BDF rtol=1e-10 reference=5.580200153e-09 simscape=1.822968463e-09 events=7
+CLUTCH C5 NDF rtol=1e-06 reference=8.689471854e-06 simscape=8.685482628e-06 events=7
+CLUTCH C5 NDF rtol=1e-08 reference=2.161628537e-07 simscape=2.111941207e-07 events=7
+CLUTCH C5 NDF rtol=1e-10 reference=5.135107305e-09 simscape=1.956030412e-09 events=7
+CLUTCH C6 DOPRI5 rtol=1e-06 reference=5.839077201e-06 simscape=none events=6
+CLUTCH C6 DOPRI5 rtol=1e-08 reference=2.481930541e-07 simscape=none events=6
+CLUTCH C6 DOPRI5 rtol=1e-10 reference=4.177074001e-09 simscape=none events=6
+CLUTCH C6 BDF rtol=1e-06 reference=3.920137162e-06 simscape=none events=6
+CLUTCH C6 BDF rtol=1e-08 reference=1.476119158e-07 simscape=none events=6
+CLUTCH C6 BDF rtol=1e-10 reference=3.387336487e-09 simscape=none events=6
+CLUTCH C6 NDF rtol=1e-06 reference=4.124559888e-06 simscape=none events=6
+CLUTCH C6 NDF rtol=1e-08 reference=1.550754555e-07 simscape=none events=6
+CLUTCH C6 NDF rtol=1e-10 reference=3.239675180e-09 simscape=none events=6
+CONE K1 DOPRI5 rtol=1e-06 reference=6.306732714e-06 simscape=6.306518432e-06 events=5
+CONE K1 DOPRI5 rtol=1e-08 reference=6.650874760e-08 simscape=6.601513018e-08 events=5
+CONE K1 DOPRI5 rtol=1e-10 reference=1.183895661e-09 simscape=1.780522889e-09 events=5
+CONE K1 BDF rtol=1e-06 reference=4.397015344e-06 simscape=4.397276445e-06 events=5
+CONE K1 BDF rtol=1e-08 reference=1.089519097e-07 simscape=1.085911917e-07 events=5
+CONE K1 BDF rtol=1e-10 reference=1.835064793e-09 simscape=1.791122302e-09 events=5
+CONE K1 NDF rtol=1e-06 reference=4.162916464e-06 simscape=4.162895750e-06 events=5
+CONE K1 NDF rtol=1e-08 reference=1.011723637e-07 simscape=1.008116456e-07 events=5
+CONE K1 NDF rtol=1e-10 reference=2.149322324e-09 simscape=2.091105882e-09 events=5
+CONE K2 DOPRI5 rtol=1e-06 reference=1.459509400e-06 simscape=1.454616140e-06 events=5
+CONE K2 DOPRI5 rtol=1e-08 reference=1.415512869e-08 simscape=9.662561312e-09 events=5
+CONE K2 DOPRI5 rtol=1e-10 reference=1.394560121e-10 simscape=5.849050673e-09 events=5
+CONE K2 BDF rtol=1e-06 reference=1.697335504e-05 simscape=1.696754090e-05 events=5
+CONE K2 BDF rtol=1e-08 reference=3.965617138e-07 simscape=3.905778994e-07 events=5
+CONE K2 BDF rtol=1e-10 reference=8.793993358e-09 simscape=2.930424230e-09 events=5
+CONE K2 NDF rtol=1e-06 reference=1.759442734e-05 simscape=1.758861321e-05 events=5
+CONE K2 NDF rtol=1e-08 reference=3.954120423e-07 simscape=3.894282279e-07 events=5
+CONE K2 NDF rtol=1e-10 reference=8.632373447e-09 simscape=2.891786719e-09 events=5
+CONE K3 DOPRI5 rtol=1e-06 reference=1.987286636e-08 simscape=1.978266271e-08 events=11
+CONE K3 DOPRI5 rtol=1e-08 reference=1.654778020e-10 simscape=9.250841727e-10 events=11
+CONE K3 DOPRI5 rtol=1e-10 reference=1.002414804e-11 simscape=9.250355206e-10 events=11
+CONE K3 BDF rtol=1e-06 reference=7.654408326e-06 simscape=7.653505813e-06 events=11
+CONE K3 BDF rtol=1e-08 reference=1.760764518e-07 simscape=1.751739321e-07 events=11
+CONE K3 BDF rtol=1e-10 reference=4.034962774e-09 simscape=3.200205287e-09 events=11
+CONE K3 NDF rtol=1e-06 reference=7.568318539e-06 simscape=7.567416026e-06 events=11
+CONE K3 NDF rtol=1e-08 reference=1.384220463e-07 simscape=1.375195266e-07 events=11
+CONE K3 NDF rtol=1e-10 reference=3.441282028e-09 simscape=2.656011536e-09 events=11
+CONE K4 DOPRI5 rtol=1e-06 reference=3.087306759e-08 simscape=3.113978750e-08 events=6
+CONE K4 DOPRI5 rtol=1e-08 reference=9.426496675e-11 simscape=5.954438402e-09 events=6
+CONE K4 DOPRI5 rtol=1e-10 reference=4.288539526e-12 simscape=5.953976951e-09 events=6
+CONE K4 BDF rtol=1e-06 reference=1.065492611e-05 simscape=1.065040828e-05 events=6
+CONE K4 BDF rtol=1e-08 reference=2.849069240e-07 simscape=2.789529685e-07 events=6
+CONE K4 BDF rtol=1e-10 reference=7.294850821e-09 simscape=2.380638591e-09 events=6
+CONE K4 NDF rtol=1e-06 reference=1.014142107e-05 simscape=1.013697583e-05 events=6
+CONE K4 NDF rtol=1e-08 reference=2.808198282e-07 simscape=2.748894189e-07 events=6
+CONE K4 NDF rtol=1e-10 reference=7.518467792e-09 simscape=2.432459930e-09 events=6
+Observed orders: [2.0, 2.0]
+DEPENDENT RC DOPRI5 rtol=1e-06 relative=7.309e-08 dependents=1
+DEPENDENT RC DOPRI5 rtol=1e-08 relative=9.202e-10 dependents=1
+DEPENDENT RC DOPRI5 rtol=1e-10 relative=9.588e-12 dependents=1
+DEPENDENT RC BDF rtol=1e-06 relative=9.736e-07 dependents=1
+DEPENDENT RC BDF rtol=1e-08 relative=2.720e-08 dependents=1
+DEPENDENT RC BDF rtol=1e-10 relative=6.764e-10 dependents=1
+DEPENDENT RC NDF rtol=1e-06 relative=9.293e-07 dependents=1
+DEPENDENT RC NDF rtol=1e-08 relative=2.525e-08 dependents=1
+DEPENDENT RC NDF rtol=1e-10 relative=6.863e-10 dependents=1
+DEPENDENT RL DOPRI5 rtol=1e-06 relative=7.309e-08 dependents=1
+DEPENDENT RL DOPRI5 rtol=1e-08 relative=9.202e-10 dependents=1
+DEPENDENT RL DOPRI5 rtol=1e-10 relative=9.587e-12 dependents=1
+DEPENDENT RL BDF rtol=1e-06 relative=9.736e-07 dependents=1
+DEPENDENT RL BDF rtol=1e-08 relative=2.720e-08 dependents=1
+DEPENDENT RL BDF rtol=1e-10 relative=6.750e-10 dependents=1
+DEPENDENT RL NDF rtol=1e-06 relative=9.293e-07 dependents=1
+DEPENDENT RL NDF rtol=1e-08 relative=2.525e-08 dependents=1
+DEPENDENT RL NDF rtol=1e-10 relative=6.863e-10 dependents=1
+DEPENDENT RLC DOPRI5 rtol=1e-06 relative=2.072e-07 dependents=2
+DEPENDENT RLC DOPRI5 rtol=1e-08 relative=2.695e-09 dependents=2
+DEPENDENT RLC DOPRI5 rtol=1e-10 relative=2.843e-11 dependents=2
+DEPENDENT RLC BDF rtol=1e-06 relative=1.435e-06 dependents=2
+DEPENDENT RLC BDF rtol=1e-08 relative=5.373e-08 dependents=2
+DEPENDENT RLC BDF rtol=1e-10 relative=1.352e-09 dependents=2
+DEPENDENT RLC NDF rtol=1e-06 relative=1.501e-06 dependents=2
+DEPENDENT RLC NDF rtol=1e-08 relative=4.734e-08 dependents=2
+DEPENDENT RLC NDF rtol=1e-10 relative=1.328e-09 dependents=2
+DEPENDENT AC DOPRI5 rtol=1e-06 relative=3.125e-07 dependents=1
+DEPENDENT AC DOPRI5 rtol=1e-08 relative=3.009e-09 dependents=1
+DEPENDENT AC DOPRI5 rtol=1e-10 relative=4.354e-11 dependents=1
+DEPENDENT AC BDF rtol=1e-06 relative=1.109e-05 dependents=1
+DEPENDENT AC BDF rtol=1e-08 relative=1.013e-07 dependents=1
+DEPENDENT AC BDF rtol=1e-10 relative=4.844e-09 dependents=1
+DEPENDENT AC NDF rtol=1e-06 relative=2.372e-06 dependents=1
+DEPENDENT AC NDF rtol=1e-08 relative=1.592e-07 dependents=1
+DEPENDENT AC NDF rtol=1e-10 relative=3.337e-09 dependents=1
+DETENT N1 DOPRI5 rtol=1e-06 reference=1.529990111e-06 simscape=1.529435714e-06 events=70
+DETENT N1 DOPRI5 rtol=1e-08 reference=1.688900407e-08 simscape=1.531499253e-08 events=70
+DETENT N1 DOPRI5 rtol=1e-10 reference=2.797880076e-10 simscape=3.488516589e-09 events=70
+DETENT N1 BDF rtol=1e-06 reference=1.842469905e-04 simscape=1.842435684e-04 events=70
+DETENT N1 BDF rtol=1e-08 reference=1.760556909e-06 simscape=1.758982898e-06 events=70
+DETENT N1 BDF rtol=1e-10 reference=2.578664334e-08 simscape=2.421263181e-08 events=70
+DETENT N1 NDF rtol=1e-06 reference=8.442116829e-05 simscape=8.441774620e-05 events=70
+DETENT N1 NDF rtol=1e-08 reference=8.961859343e-07 simscape=8.927638791e-07 events=70
+DETENT N1 NDF rtol=1e-10 reference=1.329840971e-08 simscape=1.062084600e-08 events=70
+DETENT N2 DOPRI5 rtol=1e-06 reference=1.816545390e-06 simscape=1.813934701e-06 events=94
+DETENT N2 DOPRI5 rtol=1e-08 reference=2.274342011e-08 simscape=2.311683001e-08 events=94
+DETENT N2 DOPRI5 rtol=1e-10 reference=1.824251314e-10 simscape=6.195194447e-09 events=94
+DETENT N2 BDF rtol=1e-06 reference=1.486417433e-05 simscape=1.486296335e-05 events=94
+DETENT N2 BDF rtol=1e-08 reference=4.098580907e-07 simscape=4.093515474e-07 events=94
+DETENT N2 BDF rtol=1e-10 reference=6.412878096e-09 simscape=5.906334874e-09 events=94
+DETENT N2 NDF rtol=1e-06 reference=7.483077354e-06 simscape=7.483699130e-06 events=94
+DETENT N2 NDF rtol=1e-08 reference=2.325072720e-07 simscape=2.320007287e-07 events=94
+DETENT N2 NDF rtol=1e-10 reference=4.029885006e-09 simscape=3.523341784e-09 events=94
+DETENT N3 DOPRI5 rtol=1e-06 reference=3.936868766e-05 simscape=3.719469825e-05 events=100
+DETENT N3 DOPRI5 rtol=1e-08 reference=7.562748092e-07 simscape=1.417714619e-06 events=100
+DETENT N3 DOPRI5 rtol=1e-10 reference=7.772807765e-09 simscape=2.166216621e-06 events=100
+DETENT N3 BDF rtol=1e-06 reference=5.614001474e-03 simscape=5.616175466e-03 events=100
+DETENT N3 BDF rtol=1e-08 reference=3.930072071e-05 simscape=4.147471015e-05 events=100
+DETENT N3 BDF rtol=1e-10 reference=2.622718045e-07 simscape=2.418043782e-06 events=100
+DETENT N3 NDF rtol=1e-06 reference=2.415803666e-03 simscape=2.417977657e-03 events=100
+DETENT N3 NDF rtol=1e-08 reference=9.481820866e-06 simscape=1.013141368e-05 events=100
+DETENT N3 NDF rtol=1e-10 reference=1.011950927e-07 simscape=2.090973939e-06 events=100
+DISC_BRAKE R1 DOPRI5 rtol=1e-06 reference=5.008109253e-05 simscape=5.008123325e-05 events=0
+DISC_BRAKE R1 DOPRI5 rtol=1e-08 reference=1.710268079e-07 simscape=1.706680317e-07 events=0
+DISC_BRAKE R1 DOPRI5 rtol=1e-10 reference=2.668584111e-10 simscape=5.159430638e-10 events=0
+DISC_BRAKE R1 BDF rtol=1e-06 reference=2.762870207e-06 simscape=2.762873911e-06 events=0
+DISC_BRAKE R1 BDF rtol=1e-08 reference=5.850316088e-08 simscape=5.822654258e-08 events=0
+DISC_BRAKE R1 BDF rtol=1e-10 reference=1.538505870e-09 simscape=1.261887571e-09 events=0
+DISC_BRAKE R1 NDF rtol=1e-06 reference=4.503631855e-06 simscape=4.503273600e-06 events=0
+DISC_BRAKE R1 NDF rtol=1e-08 reference=6.440764581e-08 simscape=6.413102751e-08 events=0
+DISC_BRAKE R1 NDF rtol=1e-10 reference=1.636371464e-09 simscape=1.359753164e-09 events=0
+DISC_BRAKE R2 DOPRI5 rtol=1e-06 reference=1.735266573e-06 simscape=1.740706320e-06 events=0
+DISC_BRAKE R2 DOPRI5 rtol=1e-08 reference=2.824709359e-08 simscape=3.307960816e-08 events=0
+DISC_BRAKE R2 DOPRI5 rtol=1e-10 reference=6.094554861e-10 simscape=5.530355476e-09 events=0
+DISC_BRAKE R2 BDF rtol=1e-06 reference=5.233708158e-06 simscape=5.232222147e-06 events=0
+DISC_BRAKE R2 BDF rtol=1e-08 reference=1.313321493e-07 simscape=1.298461383e-07 events=0
+DISC_BRAKE R2 BDF rtol=1e-10 reference=2.892442647e-09 simscape=5.797619306e-09 events=0
+DISC_BRAKE R2 NDF rtol=1e-06 reference=6.052156322e-06 simscape=6.050670311e-06 events=0
+DISC_BRAKE R2 NDF rtol=1e-08 reference=1.216042000e-07 simscape=1.201181890e-07 events=0
+DISC_BRAKE R2 NDF rtol=1e-10 reference=3.013763480e-09 simscape=5.828835486e-09 events=0
+DOG_CLUTCH G1 DOPRI5 rtol=1e-06 reference=9.614194248e-12 simscape=5.970495555e-11 events=4
+DOG_CLUTCH G1 DOPRI5 rtol=1e-08 reference=6.624410413e-12 simscape=6.162294523e-11 events=4
+DOG_CLUTCH G1 DOPRI5 rtol=1e-10 reference=1.204744797e-12 simscape=6.140071855e-11 events=4
+DOG_CLUTCH G1 BDF rtol=1e-06 reference=1.055872107e-06 simscape=1.055929060e-06 events=4
+DOG_CLUTCH G1 BDF rtol=1e-08 reference=3.764833109e-09 simscape=3.811884150e-09 events=4
+DOG_CLUTCH G1 BDF rtol=1e-10 reference=2.196344660e-10 simscape=1.817822291e-10 events=4
+DOG_CLUTCH G1 NDF rtol=1e-06 reference=1.509466450e-06 simscape=1.509522565e-06 events=4
+DOG_CLUTCH G1 NDF rtol=1e-08 reference=2.620075226e-09 simscape=2.665489112e-09 events=4
+DOG_CLUTCH G1 NDF rtol=1e-10 reference=2.941491279e-10 simscape=2.943328182e-10 events=4
+DOG_CLUTCH G2 DOPRI5 rtol=1e-06 reference=1.323236514e-07 simscape=1.321448531e-07 events=4
+DOG_CLUTCH G2 DOPRI5 rtol=1e-08 reference=3.238432320e-08 simscape=3.189295945e-08 events=4
+DOG_CLUTCH G2 DOPRI5 rtol=1e-10 reference=3.327876839e-10 simscape=7.548285440e-10 events=4
+DOG_CLUTCH G2 BDF rtol=1e-06 reference=1.007015897e-05 simscape=1.006951207e-05 events=4
+DOG_CLUTCH G2 BDF rtol=1e-08 reference=2.497396853e-07 simscape=2.491229457e-07 events=4
+DOG_CLUTCH G2 BDF rtol=1e-10 reference=6.761083500e-09 simscape=6.164862656e-09 events=4
+DOG_CLUTCH G2 NDF rtol=1e-06 reference=4.755537184e-06 simscape=4.754890275e-06 events=4
+DOG_CLUTCH G2 NDF rtol=1e-08 reference=1.972622771e-07 simscape=1.966455374e-07 events=4
+DOG_CLUTCH G2 NDF rtol=1e-10 reference=5.409078443e-09 simscape=4.801670548e-09 events=4
+DOG_CLUTCH G3 DOPRI5 rtol=1e-06 reference=1.843949481e-08 simscape=1.811307119e-08 events=4
+DOG_CLUTCH G3 DOPRI5 rtol=1e-08 reference=4.694083438e-09 simscape=5.024101677e-09 events=4
+DOG_CLUTCH G3 DOPRI5 rtol=1e-10 reference=2.600415392e-10 simscape=6.606370896e-10 events=4
+DOG_CLUTCH G3 BDF rtol=1e-06 reference=3.664199089e-06 simscape=3.664168676e-06 events=4
+DOG_CLUTCH G3 BDF rtol=1e-08 reference=8.790737078e-08 simscape=8.824610276e-08 events=4
+DOG_CLUTCH G3 BDF rtol=1e-10 reference=1.928731762e-09 simscape=2.280370225e-09 events=4
+DOG_CLUTCH G3 NDF rtol=1e-06 reference=3.210898825e-06 simscape=3.210925057e-06 events=4
+DOG_CLUTCH G3 NDF rtol=1e-08 reference=8.342092008e-08 simscape=8.375965207e-08 events=4
+DOG_CLUTCH G3 NDF rtol=1e-10 reference=1.821908558e-09 simscape=2.152432300e-09 events=4
+ELECTRICAL B1 c21_ideal dopri5 rtol=1e-06 relative=9.460094142e-07 events=150
+ELECTRICAL B1 c21_ideal dopri5 rtol=1e-08 relative=1.105112439e-08 events=150
+ELECTRICAL B1 c21_ideal dopri5 rtol=1e-10 relative=9.182905886e-11 events=150 event_error_s=9.042923745e-17
+ELECTRICAL B1 c21_ideal bdf rtol=1e-06 relative=5.568132850e-06 events=150
+ELECTRICAL B1 c21_ideal bdf rtol=1e-08 relative=9.738873115e-08 events=150
+ELECTRICAL B1 c21_ideal bdf rtol=1e-10 relative=2.578131572e-09 events=150 event_error_s=6.129428562e-15
+ELECTRICAL B1 c21_ideal ndf rtol=1e-06 relative=5.661802363e-06 events=150
+ELECTRICAL B1 c21_ideal ndf rtol=1e-08 relative=1.334408935e-07 events=150
+ELECTRICAL B1 c21_ideal ndf rtol=1e-10 relative=2.745957915e-09 events=150 event_error_s=6.538769092e-15
+ELECTRICAL B1 c21_pwl dopri5 rtol=1e-06 relative=9.831528394e-07 events=150
+ELECTRICAL B1 c21_pwl dopri5 rtol=1e-08 relative=6.480577651e-09 events=150
+ELECTRICAL B1 c21_pwl dopri5 rtol=1e-10 relative=5.515533904e-11 events=150 event_error_s=2.281703472e-16
+ELECTRICAL B2 c21_pwl dopri5 rtol=1e-10 relative=5.557217857e-11 events=150
+ELECTRICAL B1 c21_pwl bdf rtol=1e-06 relative=9.416023101e-06 events=150
+ELECTRICAL B1 c21_pwl bdf rtol=1e-08 relative=2.338468563e-07 events=150
+ELECTRICAL B1 c21_pwl bdf rtol=1e-10 relative=5.025673482e-09 events=150 event_error_s=1.002166015e-14
+ELECTRICAL B2 c21_pwl bdf rtol=1e-10 relative=5.025124041e-09 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-06 relative=9.231762395e-06 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-08 relative=2.470355333e-07 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-10 relative=5.292934864e-09 events=150 event_error_s=1.054202298e-14
+ELECTRICAL B2 c21_pwl ndf rtol=1e-10 relative=5.292938848e-09 events=150
+ELECTRICAL B1 c21_shockley dopri5 rtol=1e-06 relative=9.346139104e-07 events=0
+ELECTRICAL B1 c21_shockley dopri5 rtol=1e-08 relative=6.456217550e-09 events=0
+ELECTRICAL B1 c21_shockley dopri5 rtol=1e-10 relative=5.569372060e-11 events=0
+ELECTRICAL B2 c21_shockley dopri5 rtol=1e-10 relative=2.076399041e-10 events=0
+ELECTRICAL B1 c21_shockley bdf rtol=1e-06 relative=2.491950815e-05 events=0
+ELECTRICAL B1 c21_shockley bdf rtol=1e-08 relative=6.311060103e-07 events=0
+ELECTRICAL B1 c21_shockley bdf rtol=1e-10 relative=1.398665199e-08 events=0
+ELECTRICAL B2 c21_shockley bdf rtol=1e-10 relative=1.393929718e-08 events=0
+ELECTRICAL B1 c21_shockley ndf rtol=1e-06 relative=2.421089171e-05 events=0
+ELECTRICAL B1 c21_shockley ndf rtol=1e-08 relative=6.325495189e-07 events=0
+ELECTRICAL B1 c21_shockley ndf rtol=1e-10 relative=1.405072477e-08 events=0
+ELECTRICAL B2 c21_shockley ndf rtol=1e-10 relative=1.400336996e-08 events=0
+ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-06 relative=1.280373735e-06 events=149
+ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-08 relative=1.083804417e-08 events=149
+ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-10 relative=9.199541321e-11 events=149 event_error_s=1.242732859e-16
+ELECTRICAL B1 c21_cutoff bdf rtol=1e-06 relative=3.351014231e-05 events=149
+ELECTRICAL B1 c21_cutoff bdf rtol=1e-08 relative=6.373257140e-07 events=149
+ELECTRICAL B1 c21_cutoff bdf rtol=1e-10 relative=1.359617638e-08 events=149 event_error_s=1.285888171e-14
+ELECTRICAL B1 c21_cutoff ndf rtol=1e-06 relative=1.826382770e-05 events=149
+ELECTRICAL B1 c21_cutoff ndf rtol=1e-08 relative=6.466537790e-07 events=149
+ELECTRICAL B1 c21_cutoff ndf rtol=1e-10 relative=1.276452927e-08 events=149 event_error_s=1.220291229e-14
+ELECTRICAL B1 rectifier dopri5 rtol=1e-06 relative=1.726966838e-06 events=0
+ELECTRICAL B1 rectifier dopri5 rtol=1e-08 relative=6.462661922e-08 events=0
+ELECTRICAL B1 rectifier dopri5 rtol=1e-10 relative=5.867716081e-10 events=0
+ELECTRICAL B2 rectifier dopri5 rtol=1e-10 relative=3.008639039e-07 events=0
+ELECTRICAL B1 rectifier bdf rtol=1e-06 relative=3.777086989e-06 events=0
+ELECTRICAL B1 rectifier bdf rtol=1e-08 relative=5.168009674e-08 events=0
+ELECTRICAL B1 rectifier bdf rtol=1e-10 relative=1.280460786e-09 events=0
+ELECTRICAL B2 rectifier bdf rtol=1e-10 relative=3.008722986e-07 events=0
+ELECTRICAL B1 rectifier ndf rtol=1e-06 relative=7.318949730e-06 events=0
+ELECTRICAL B1 rectifier ndf rtol=1e-08 relative=1.219358513e-07 events=0
+ELECTRICAL B1 rectifier ndf rtol=1e-10 relative=1.145055423e-09 events=0
+ELECTRICAL B2 rectifier ndf rtol=1e-10 relative=3.008727997e-07 events=0
+ELECTRICAL B3 E1 dopri5 rtol=1e-06 relative=1.135449441e-07 events=0
+ELECTRICAL B3 E1 dopri5 rtol=1e-10 relative=1.428275962e-11 events=0 simscape=1.836979367e-10
+ELECTRICAL B3 E1 bdf rtol=1e-06 relative=1.045356533e-06 events=0
+ELECTRICAL B3 E1 bdf rtol=1e-10 relative=7.070436200e-10 events=0 simscape=8.397164905e-10
+ELECTRICAL B3 E1 ndf rtol=1e-06 relative=9.966611638e-07 events=0
+ELECTRICAL B3 E1 ndf rtol=1e-10 relative=7.005231080e-10 events=0 simscape=8.314167706e-10
+ELECTRICAL B3 E2 dopri5 rtol=1e-06 relative=1.097402569e-07 events=0
+ELECTRICAL B3 E2 dopri5 rtol=1e-10 relative=1.394700844e-11 events=0 simscape=2.379067979e-10
+ELECTRICAL B3 E2 bdf rtol=1e-06 relative=1.000305758e-06 events=0
+ELECTRICAL B3 E2 bdf rtol=1e-10 relative=6.748187191e-10 events=0 simscape=8.468521917e-10
+ELECTRICAL B3 E2 ndf rtol=1e-06 relative=9.907877201e-07 events=0
+ELECTRICAL B3 E2 ndf rtol=1e-10 relative=6.679277754e-10 events=0 simscape=8.472708344e-10
+ELECTRICAL B3 E3 dopri5 rtol=1e-06 relative=3.990770368e-07 events=0
+ELECTRICAL B3 E3 dopri5 rtol=1e-10 relative=3.736216750e-11 events=0 simscape=3.466260491e-09
+ELECTRICAL B3 E3 bdf rtol=1e-06 relative=6.365835154e-06 events=0
+ELECTRICAL B3 E3 bdf rtol=1e-10 relative=2.735371912e-09 events=0 simscape=8.404172882e-10
+ELECTRICAL B3 E3 ndf rtol=1e-06 relative=6.274973815e-06 events=0
+ELECTRICAL B3 E3 ndf rtol=1e-10 relative=2.743552165e-09 events=0 simscape=8.564936321e-10
+ELECTRICAL B3 E4 dopri5 rtol=1e-06 relative=1.098181217e-07 events=0
+ELECTRICAL B3 E4 dopri5 rtol=1e-10 relative=1.366551619e-11 events=0 simscape=2.447466319e-10
+ELECTRICAL B3 E4 bdf rtol=1e-06 relative=1.026046262e-06 events=0
+ELECTRICAL B3 E4 bdf rtol=1e-10 relative=6.951652886e-10 events=0 simscape=8.338177077e-10
+ELECTRICAL B3 E4 ndf rtol=1e-06 relative=1.056925464e-06 events=0
+ELECTRICAL B3 E4 ndf rtol=1e-10 relative=6.949320506e-10 events=0 simscape=8.362082176e-10
+ELECTRICAL B3 E5 dopri5 rtol=1e-06 relative=2.369746352e-06 events=0
+ELECTRICAL B3 E5 dopri5 rtol=1e-10 relative=4.230770665e-10 events=0 simscape=1.644092012e-09
+ELECTRICAL B3 E5 bdf rtol=1e-06 relative=6.324590243e-06 events=0
+ELECTRICAL B3 E5 bdf rtol=1e-10 relative=2.487954258e-09 events=0 simscape=1.494774213e-09
+ELECTRICAL B3 E5 ndf rtol=1e-06 relative=7.842657249e-06 events=0
+ELECTRICAL B3 E5 ndf rtol=1e-10 relative=2.771606644e-09 events=0 simscape=1.828245839e-09
+ELECTRICAL B3 E6 dopri5 rtol=1e-06 relative=3.452937218e-07 events=0
+ELECTRICAL B3 E6 dopri5 rtol=1e-10 relative=5.459029504e-11 events=0 simscape=1.482280955e-10
+ELECTRICAL B3 E6 bdf rtol=1e-06 relative=1.917332388e-06 events=0
+ELECTRICAL B3 E6 bdf rtol=1e-10 relative=1.367192203e-09 events=0 simscape=1.429812210e-09
+ELECTRICAL B3 E6 ndf rtol=1e-06 relative=1.809290559e-06 events=0
+ELECTRICAL B3 E6 ndf rtol=1e-10 relative=1.369633798e-09 events=0 simscape=1.442448074e-09
+ELECTRICAL B3 E7 dopri5 rtol=1e-06 relative=8.559759945e-08 events=0
+ELECTRICAL B3 E7 dopri5 rtol=1e-10 relative=1.353320011e-11 events=0 simscape=1.446482183e-11
+ELECTRICAL B3 E7 bdf rtol=1e-06 relative=4.753027343e-07 events=0
+ELECTRICAL B3 E7 bdf rtol=1e-10 relative=3.389261770e-10 events=0 simscape=3.394489660e-10
+ELECTRICAL B3 E7 ndf rtol=1e-06 relative=4.485193882e-07 events=0
+ELECTRICAL B3 E7 ndf rtol=1e-10 relative=3.395134758e-10 events=0 simscape=3.400109371e-10
+EVENTS NuriODE bounce_linear dopri5 rtol=0.001 atol=0.001 count=244 error_s=7.293721182577428e-12 limit_error_s=1.7702461718727136e-10 scd=11.137050842500505
+EVENTS NuriSystem bounce_linear dopri5 rtol=0.001 atol=0.001 count=244 error_s=7.911893362688716e-12 limit_error_s=1.7640644500716007e-10 scd=11.101719574837059
+EVENTS NuriODE bounce_drag dopri5 rtol=0.001 atol=0.001 count=243 error_s=0.018805360133431037 limit_error_s=0.020141206564481706 scd=1.7257183451735563
+EVENTS NuriSystem bounce_drag dopri5 rtol=0.001 atol=0.001 count=243 error_s=0.0009068027452876493 limit_error_s=0.0012463703400023007 scd=3.042487173744602
+EVENTS NuriODE bounce_linear dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=244 error_s=7.563727422166266e-12 limit_error_s=1.7765344750841905e-10 scd=11.121264130432774
+EVENTS NuriSystem bounce_linear dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=244 error_s=8.309797294714372e-12 limit_error_s=1.7690737763587094e-10 scd=11.080409570061944
+EVENTS NuriODE bounce_drag dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=243 error_s=0.00787291425306691 limit_error_s=0.00867480980829427 scd=2.1038644786002356
+EVENTS NuriSystem bounce_drag dopri5 rtol=0.00031622776601683794 atol=0.00031622776601683794 count=243 error_s=0.0005513262291643173 limit_error_s=0.0007991171209837944 scd=3.258591345611865
+EVENTS NuriODE bounce_linear dopri5 rtol=0.0001 atol=0.0001 count=244 error_s=8.427036846114788e-12 limit_error_s=1.7635670701565687e-10 scd=11.074325107178872
+EVENTS NuriSystem bounce_linear dopri5 rtol=0.0001 atol=0.0001 count=244 error_s=7.286615755219827e-12 limit_error_s=1.7762857851266745e-10 scd=11.137474131502731
+EVENTS NuriODE bounce_drag dopri5 rtol=0.0001 atol=0.0001 count=243 error_s=0.0033212504629389628 limit_error_s=0.003790984327437741 scd=2.4786983720466798
+EVENTS NuriSystem bounce_drag dopri5 rtol=0.0001 atol=0.0001 count=243 error_s=0.00024782347335872146 limit_error_s=0.000408659419200319 scd=3.6058575604807195
+EVENTS NuriODE bounce_linear dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=244 error_s=7.840839089112706e-12 limit_error_s=1.7618972947275324e-10 scd=11.105637458709442
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=244 error_s=8.146372465489549e-12 limit_error_s=1.758841960963764e-10 scd=11.089035737141158
+EVENTS NuriODE bounce_drag dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=243 error_s=0.0016049364962356094 limit_error_s=0.001902494164266244 scd=2.794542146985012
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683795e-5 atol=3.1622776601683795e-5 count=243 error_s=0.0001539913542849547 limit_error_s=0.00026820856858122966 scd=3.812503661577426
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-5 atol=1.0e-5 count=244 error_s=7.613465413669473e-12 limit_error_s=1.7606893720767403e-10 scd=11.118417620829268
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-5 atol=1.0e-5 count=244 error_s=8.775202786637237e-12 limit_error_s=1.7477574942859064e-10 scd=11.05674283861143
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-5 atol=1.0e-5 count=243 error_s=0.001187032367063523 limit_error_s=0.0013852086947849784 scd=2.9255374388841315
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-5 atol=1.0e-5 count=243 error_s=0.00018520940425403865 limit_error_s=0.00028455478378219823 scd=3.732336965213788
+EVENTS NuriODE bounce_linear dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=244 error_s=7.968736781549524e-12 limit_error_s=1.7550760844642355e-10 scd=11.09861051828813
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=244 error_s=7.428724302371847e-12 limit_error_s=1.7604762092560122e-10 scd=11.129085759053426
+EVENTS NuriODE bounce_drag dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=243 error_s=0.00034938517397620217 limit_error_s=0.000447085331558128 scd=3.4566955280792966
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-6 atol=3.162277660168379e-6 count=243 error_s=0.00026375311916382316 limit_error_s=0.00035864337097279986 scd=3.578802395665335
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-6 atol=1.0e-6 count=244 error_s=8.267164730568766e-12 limit_error_s=1.7605117363928002e-10 scd=11.082643408584367
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-6 atol=1.0e-6 count=244 error_s=7.556621994808665e-12 limit_error_s=1.7676171637504012e-10 scd=11.121672301968369
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-6 atol=1.0e-6 count=243 error_s=0.00013132442962771051 limit_error_s=0.00017812050944598923 scd=3.881654476761868
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-6 atol=1.0e-6 count=243 error_s=0.00011431204387690741 limit_error_s=0.00016039875380613466 scd=3.941908010079562
+EVENTS NuriODE bounce_linear dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=244 error_s=6.73949784868455e-12 limit_error_s=1.7702106447359256e-10 scd=11.171372460982434
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=244 error_s=7.627676268384675e-12 limit_error_s=1.7613288605389243e-10 scd=11.117607747434848
+EVENTS NuriODE bounce_drag dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=243 error_s=4.727760815015358e-5 limit_error_s=7.071603335262466e-5 scd=4.3253445032237945
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-7 atol=3.162277660168379e-7 count=243 error_s=4.746586582626833e-5 limit_error_s=7.091184962604302e-5 scd=4.3236185927397495
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=244 error_s=7.918998790046317e-12 limit_error_s=1.7640289229348127e-10 scd=11.10132972339086
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=244 error_s=7.116085498637403e-12 limit_error_s=1.7720580558489019e-10 scd=11.14775884257752
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=243 error_s=1.081975050709616e-5 limit_error_s=1.9008210781379375e-5 scd=4.965782753521562
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0000000000000001e-7 atol=1.0000000000000001e-7 count=243 error_s=1.0685912780417084e-5 limit_error_s=1.8872585716422918e-5 scd=4.971188374897467
+EVENTS NuriODE bounce_linear dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=244 error_s=7.535305712735862e-12 limit_error_s=1.759410395152372e-10 scd=11.122899123354536
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=244 error_s=8.910205906431656e-12 limit_error_s=1.744346889154258e-10 scd=11.050112259712419
+EVENTS NuriODE bounce_drag dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=243 error_s=2.6489721705047486e-6 limit_error_s=6.744885123310951e-6 scd=5.5769226042772155
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.162277660168379e-8 atol=3.162277660168379e-8 count=243 error_s=2.6489721705047486e-6 limit_error_s=6.744885123310951e-6 scd=5.5769226042772155
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-8 atol=1.0e-8 count=244 error_s=7.847944516470307e-12 limit_error_s=1.7627854731472326e-10 scd=11.105244075999662
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-8 atol=1.0e-8 count=244 error_s=6.924238959982176e-12 limit_error_s=1.7720225287121139e-10 scd=11.159627952753477
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-8 atol=1.0e-8 count=243 error_s=4.067369268057064e-7 limit_error_s=1.6347976092845329e-6 scd=6.39068639710625
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-8 atol=1.0e-8 count=243 error_s=4.067362411319664e-7 limit_error_s=1.634800053551544e-6 scd=6.3906871292369045
+EVENTS NuriODE bounce_linear dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=244 error_s=7.609912699990673e-12 limit_error_s=1.7711698774292017e-10 scd=11.118620325375261
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=244 error_s=8.466116696581594e-12 limit_error_s=1.7639223415244487e-10 scd=11.072315749524641
+EVENTS NuriODE bounce_drag dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=243 error_s=2.8208803115603587e-7 limit_error_s=7.078048191999642e-7 scd=6.54961534033581
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683795e-9 atol=3.1622776601683795e-9 count=243 error_s=2.8208803115603587e-7 limit_error_s=7.078048191999642e-7 scd=6.54961534033581
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-9 atol=1.0e-9 count=244 error_s=9.2228447101661e-12 limit_error_s=1.7418244624423096e-10 scd=11.035135103742766
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-9 atol=1.0e-9 count=244 error_s=7.709388682997087e-12 limit_error_s=1.7569590227139997e-10 scd=11.112980058022568
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-9 atol=1.0e-9 count=243 error_s=5.692483284747141e-8 limit_error_s=1.4986724750087888e-7 scd=7.244698235961434
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-9 atol=1.0e-9 count=243 error_s=5.692912807830908e-8 limit_error_s=1.4987251972797822e-7 scd=7.244665467754917
+EVENTS NuriODE bounce_linear dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=244 error_s=7.222666909001418e-12 limit_error_s=1.7746160096976382e-10 scd=11.141302413233058
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=244 error_s=7.44293515708705e-12 limit_error_s=1.772413327216782e-10 scd=11.128255764568783
+EVENTS NuriODE bounce_drag dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=243 error_s=2.4096170392340355e-8 limit_error_s=4.132699515935201e-8 scd=7.618051974422308
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683795e-10 atol=3.1622776601683795e-10 count=243 error_s=2.4100888396105802e-8 limit_error_s=4.1333347411409704e-8 scd=7.6179669483622545
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-10 atol=1.0e-10 count=244 error_s=8.466116696581594e-12 limit_error_s=1.752589184889075e-10 scd=11.072315749524641
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-10 atol=1.0e-10 count=244 error_s=7.414513447656645e-12 limit_error_s=1.7631052173783246e-10 scd=11.129917342805644
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-10 atol=1.0e-10 count=243 error_s=6.6656618002980395e-9 limit_error_s=2.6132873642836785e-9 scd=8.1761567251775
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-10 atol=1.0e-10 count=243 error_s=6.665615615020215e-9 limit_error_s=2.6130528851808776e-9 scd=8.17615973434319
+EVENTS NuriODE bounce_compensated dopri5 rtol=1.0e-10 atol=1.0e-10 count=244 error_s=1.6204943165121222e-8 limit_error_s=1.6204943165121222e-8 scd=7.790352487810884
+EVENTS NuriODE bounce_linear dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=244 error_s=7.545963853772264e-12 limit_error_s=1.7713119859763538e-10 scd=11.122285279461666
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=244 error_s=8.043343768804334e-12 limit_error_s=1.766338186826033e-10 scd=11.094563369354864
+EVENTS NuriODE bounce_drag dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=243 error_s=7.711022931289335e-10 limit_error_s=2.226236972546758e-9 scd=9.112888005354222
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683794e-11 atol=3.1622776601683794e-11 count=243 error_s=7.711022931289335e-10 limit_error_s=2.226236972546758e-9 scd=9.112888005354222
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0e-11 atol=1.0e-11 count=244 error_s=8.316902722071973e-12 limit_error_s=1.7577761468601238e-10 scd=11.080038378174473
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0e-11 atol=1.0e-11 count=244 error_s=8.842704346534447e-12 limit_error_s=1.752518130615499e-10 scd=11.053414895262504
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0e-11 atol=1.0e-11 count=243 error_s=1.6566659155614616e-10 limit_error_s=2.4876101178961108e-11 scd=9.780765062888294
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0e-11 atol=1.0e-11 count=243 error_s=2.2539481392414018e-10 limit_error_s=3.700506567838602e-11 scd=9.647056080792307
+EVENTS NuriODE bounce_linear dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=244 error_s=8.395062423005584e-12 limit_error_s=1.7645973571234208e-10 scd=11.075976070238728
+EVENTS NuriSystem bounce_linear dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=244 error_s=9.475087381360936e-12 limit_error_s=1.7537971075398673e-10 scd=11.023416776181222
+EVENTS NuriODE bounce_drag dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=243 error_s=1.206181821089558e-10 limit_error_s=1.9305446130601922e-11 scd=9.918587221263827
+EVENTS NuriSystem bounce_drag dopri5 rtol=3.1622776601683794e-12 atol=3.1622776601683794e-12 count=243 error_s=1.176445607597998e-10 limit_error_s=2.191313797084149e-11 scd=9.92942814742219
+EVENTS NuriODE bounce_linear dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=244 error_s=8.185452315956354e-12 limit_error_s=1.7544365960020514e-10 scd=11.086957317119923
+EVENTS NuriSystem bounce_linear dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=244 error_s=8.078870905592339e-12 limit_error_s=1.7555024101056915e-10 scd=11.09264933151938
+EVENTS NuriODE bounce_drag dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=243 error_s=2.0090595853616833e-11 limit_error_s=1.9126034089822497e-10 scd=10.697007182609623
+EVENTS NuriSystem bounce_drag dopri5 rtol=1.0000000000000002e-12 atol=1.0000000000000002e-12 count=243 error_s=2.376765451117535e-11 limit_error_s=1.9461410261101264e-10 scd=10.624013674103274
+EVENTS NuriODE contact dopri5 rtol=1.0e-10 atol=1.0e-13 heights=37 depressions=37 error=2.5133346901547387e-9 scd=8.599749674396351
+EVENTS NuriSystem contact dopri5 rtol=1.0e-10 atol=1.0e-13 heights=37 depressions=37 error=2.500064529050021e-9 scd=8.602048781628493
+EVENTS NuriODE contact bdf rtol=1.0e-10 atol=1.0e-13 heights=28 depressions=26 error=1.1081657836673372e-7 scd=6.955395263482988
+EVENTS NuriSystem contact bdf rtol=1.0e-10 atol=1.0e-13 heights=27 depressions=27 error=1.1156205327098234e-7 scd=6.952483501253859
+EVENTS NuriODE contact ndf rtol=1.0e-10 atol=1.0e-13 heights=30 depressions=30 error=9.364814566243962e-8 scd=7.028500817717929
+EVENTS NuriSystem contact ndf rtol=1.0e-10 atol=1.0e-13 heights=30 depressions=30 error=9.377537527505902e-8 scd=7.027911189192049
+FIXEDEVENTS B1 euler h=4.000000000e-04 error=2.121925605e-02 order=- events=14
+FIXEDEVENTS B1 euler h=2.000000000e-04 error=1.061084580e-02 order=0.9998 events=14
+FIXEDEVENTS B1 euler h=1.000000000e-04 error=5.305793154e-03 order=0.9999 events=14
+FIXEDEVENTS B1 euler h=5.000000000e-05 error=2.652978608e-03 order=1.0 events=14
+FIXEDEVENTS B1 heun h=8.000000000e-03 error=1.130066350e-04 order=- events=14
+FIXEDEVENTS B1 heun h=4.000000000e-03 error=2.827077887e-05 order=1.999 events=14
+FIXEDEVENTS B1 heun h=2.000000000e-03 error=7.069736931e-06 order=1.9996 events=14
+FIXEDEVENTS B1 heun h=1.000000000e-03 error=1.768023017e-06 order=1.9995 events=14
+FIXEDEVENTS B1 rk4 h=8.000000000e-02 error=3.483588884e-08 order=- events=14
+FIXEDEVENTS B1 rk4 h=4.000000000e-02 error=2.227903195e-09 order=3.9668 events=14
+FIXEDEVENTS B1 rk4 h=2.000000000e-02 error=1.404956151e-10 order=3.9871 events=14
+FIXEDEVENTS B1 rk4 h=1.000000000e-02 error=8.801848139e-12 order=3.9966 events=14
+FIXEDEVENTS B2 euler h=4.000000000e-04 error=2.517692291e-02 order=- events=14
+FIXEDEVENTS B2 euler h=2.000000000e-04 error=1.258941606e-02 order=0.9999 events=14
+FIXEDEVENTS B2 euler h=1.000000000e-04 error=6.294940912e-03 order=0.9999 events=14
+FIXEDEVENTS B2 euler h=5.000000000e-05 error=3.147521102e-03 order=1.0 events=14
+FIXEDEVENTS B2 heun h=8.000000000e-03 error=3.833212707e-05 order=- events=14
+FIXEDEVENTS B2 heun h=4.000000000e-03 error=9.601176540e-06 order=1.9973 events=14
+FIXEDEVENTS B2 heun h=2.000000000e-03 error=2.403048789e-06 order=1.9983 events=14
+FIXEDEVENTS B2 heun h=1.000000000e-03 error=6.010150706e-07 order=1.9994 events=14
+FIXEDEVENTS B2 rk4 h=2.000000000e-02 error=5.301661332e-09 order=- events=14
+FIXEDEVENTS B2 rk4 h=1.000000000e-02 error=8.188507650e-10 order=2.6948 events=14
+FIXEDEVENTS B2 rk4 h=5.000000000e-03 error=6.938805086e-11 order=3.5608 events=14
+FIXEDEVENTS B3-current euler h=2.000000000e-08 error=3.803582101e-04 order=- events=150
+FIXEDEVENTS B3-current euler h=1.000000000e-08 error=2.655570253e-04 order=0.5183 events=150
+FIXEDEVENTS B3-current euler h=5.000000000e-09 error=1.479450917e-04 order=0.844 events=150
+FIXEDEVENTS B3-current euler h=2.500000000e-09 error=7.727628173e-05 order=0.937 events=150
+FIXEDEVENTS B3-voltage euler h=2.000000000e-08 error=5.332559036e-03 order=- events=150
+FIXEDEVENTS B3-voltage euler h=1.000000000e-08 error=2.670142769e-03 order=0.9979 events=150
+FIXEDEVENTS B3-voltage euler h=5.000000000e-09 error=1.334696025e-03 order=1.0004 events=150
+FIXEDEVENTS B3-voltage euler h=2.500000000e-09 error=6.674322067e-04 order=0.9998 events=150
+FIXEDEVENTS B3-current heun h=2.000000000e-08 error=4.474931275e-04 order=- events=150
+FIXEDEVENTS B3-current heun h=1.000000000e-08 error=6.304942026e-05 order=2.8273 events=150
+FIXEDEVENTS B3-current heun h=5.000000000e-09 error=1.280050256e-05 order=2.3003 events=150
+FIXEDEVENTS B3-current heun h=2.500000000e-09 error=2.928154250e-06 order=2.1281 events=150
+FIXEDEVENTS B3-voltage heun h=2.000000000e-08 error=2.278251924e-05 order=- events=150
+FIXEDEVENTS B3-voltage heun h=1.000000000e-08 error=5.692683646e-06 order=2.0007 events=150
+FIXEDEVENTS B3-voltage heun h=5.000000000e-09 error=1.422652808e-06 order=2.0005 events=150
+FIXEDEVENTS B3-voltage heun h=2.500000000e-09 error=3.552722432e-07 order=2.0016 events=150
+FIXEDEVENTS B3-current rk4 h=2.000000000e-08 error=1.134113020e-05 order=- events=150
+FIXEDEVENTS B3-current rk4 h=1.000000000e-08 error=4.968896037e-07 order=4.5125 events=150
+FIXEDEVENTS B3-current rk4 h=5.000000000e-09 error=2.615363459e-08 order=4.2478 events=150
+FIXEDEVENTS B3-current rk4 h=2.500000000e-09 error=1.500816370e-09 order=4.1232 events=150
+FIXEDEVENTS B3-voltage rk4 h=2.000000000e-08 error=9.551362878e-08 order=- events=150
+FIXEDEVENTS B3-voltage rk4 h=1.000000000e-08 error=4.184744080e-09 order=4.5125 events=150
+FIXEDEVENTS B3-voltage rk4 h=5.000000000e-09 error=2.202627418e-10 order=4.2478 events=150
+FIXEDEVENTS B3-voltage rk4 h=2.500000000e-09 error=1.263969611e-11 order=4.1232 events=150
+FIXEDEVENTS B4-height euler h=1.000000000e-04 error=3.084657753e-01 order=- events=6
+FIXEDEVENTS B4-height euler h=5.000000000e-05 error=1.445448271e-01 order=1.0936 events=10
+FIXEDEVENTS B4-height euler h=2.500000000e-05 error=7.018412852e-02 order=1.0423 events=15
+FIXEDEVENTS B4-height euler h=1.250000000e-05 error=3.450445088e-02 order=1.0244 events=19
+FIXEDEVENTS B4-depth euler h=1.000000000e-04 error=6.908999368e-02 order=- events=6
+FIXEDEVENTS B4-depth euler h=5.000000000e-05 error=3.413317310e-02 order=1.0173 events=10
+FIXEDEVENTS B4-depth euler h=2.500000000e-05 error=1.712605085e-02 order=0.995 events=15
+FIXEDEVENTS B4-depth euler h=1.250000000e-05 error=8.531723002e-03 order=1.0053 events=19
+FIXEDEVENTS B4-height heun h=1.000000000e-04 error=3.920383840e-03 order=- events=19
+FIXEDEVENTS B4-height heun h=5.000000000e-05 error=1.052745527e-03 order=1.8968 events=19
+FIXEDEVENTS B4-height heun h=2.500000000e-05 error=2.729926248e-04 order=1.9472 events=19
+FIXEDEVENTS B4-height heun h=1.250000000e-05 error=6.941926498e-05 order=1.9755 events=19
+FIXEDEVENTS B4-depth heun h=1.000000000e-04 error=9.636398027e-04 order=- events=19
+FIXEDEVENTS B4-depth heun h=5.000000000e-05 error=2.616619954e-04 order=1.8808 events=19
+FIXEDEVENTS B4-depth heun h=2.500000000e-05 error=6.801103888e-05 order=1.9439 events=19
+FIXEDEVENTS B4-depth heun h=1.250000000e-05 error=1.735014924e-05 order=1.9708 events=19
+FIXEDEVENTS B4-height rk4 h=1.000000000e-04 error=3.743759812e-06 order=- events=19
+FIXEDEVENTS B4-height rk4 h=5.000000000e-05 error=2.391888516e-07 order=3.9683 events=19
+FIXEDEVENTS B4-height rk4 h=2.500000000e-05 error=1.522275001e-08 order=3.9738 events=19
+FIXEDEVENTS B4-height rk4 h=1.250000000e-05 error=9.586045565e-10 order=3.9891 events=19
+FIXEDEVENTS B4-depth rk4 h=1.000000000e-04 error=9.041024682e-07 order=- events=19
+FIXEDEVENTS B4-depth rk4 h=5.000000000e-05 error=5.928028417e-08 order=3.9309 events=19
+FIXEDEVENTS B4-depth rk4 h=2.500000000e-05 error=3.773945833e-09 order=3.9734 events=19
+FIXEDEVENTS B4-depth rk4 h=1.250000000e-05 error=2.399930433e-10 order=3.975 events=19
+FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-06 reference=7.977728995e-10 simscape=8.431129600e-10 events=11
+FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-08 reference=5.027368939e-10 simscape=5.022895163e-10 events=11
+FRICTION_DOG_CLUTCH FC1 DOPRI5 rtol=1e-10 reference=1.274827732e-11 simscape=1.497243767e-10 events=11
+FRICTION_DOG_CLUTCH FC1 BDF rtol=1e-06 reference=2.396328759e-06 simscape=2.396182704e-06 events=11
+FRICTION_DOG_CLUTCH FC1 BDF rtol=1e-08 reference=2.729032622e-08 simscape=2.739285632e-08 events=11
+FRICTION_DOG_CLUTCH FC1 BDF rtol=1e-10 reference=3.038238806e-10 simscape=3.478196082e-10 events=11
+FRICTION_DOG_CLUTCH FC1 NDF rtol=1e-06 reference=3.382416406e-06 simscape=3.382270351e-06 events=11
+FRICTION_DOG_CLUTCH FC1 NDF rtol=1e-08 reference=2.981561570e-08 simscape=2.974180607e-08 events=11
+FRICTION_DOG_CLUTCH FC1 NDF rtol=1e-10 reference=6.647871958e-10 simscape=6.853190758e-10 events=11
+FRICTION_DOG_CLUTCH FC2 DOPRI5 rtol=1e-06 reference=1.993949995e-06 simscape=1.994939518e-06 events=15
+FRICTION_DOG_CLUTCH FC2 DOPRI5 rtol=1e-08 reference=7.445132577e-09 simscape=2.649090606e-08 events=15
+FRICTION_DOG_CLUTCH FC2 DOPRI5 rtol=1e-10 reference=4.493715964e-11 simscape=2.663051339e-08 events=15
+FRICTION_DOG_CLUTCH FC2 BDF rtol=1e-06 reference=9.059023585e-06 simscape=9.085654747e-06 events=15
+FRICTION_DOG_CLUTCH FC2 BDF rtol=1e-08 reference=8.956685948e-07 simscape=9.222997563e-07 events=15
+FRICTION_DOG_CLUTCH FC2 BDF rtol=1e-10 reference=2.934404601e-08 simscape=5.597520759e-08 events=15
+FRICTION_DOG_CLUTCH FC2 NDF rtol=1e-06 reference=3.629692451e-05 simscape=3.627029335e-05 events=15
+FRICTION_DOG_CLUTCH FC2 NDF rtol=1e-08 reference=1.043176288e-06 simscape=1.069807449e-06 events=15
+FRICTION_DOG_CLUTCH FC2 NDF rtol=1e-10 reference=2.843613604e-08 simscape=5.506729762e-08 events=15
+FRICTION_DOG_CLUTCH FC3 DOPRI5 rtol=1e-06 reference=6.922491781e-08 simscape=7.014375441e-08 events=7
+FRICTION_DOG_CLUTCH FC3 DOPRI5 rtol=1e-08 reference=4.074142804e-08 simscape=3.984612081e-08 events=7
+FRICTION_DOG_CLUTCH FC3 DOPRI5 rtol=1e-10 reference=3.485114690e-10 simscape=1.221698297e-09 events=7
+FRICTION_DOG_CLUTCH FC3 BDF rtol=1e-06 reference=9.145236487e-06 simscape=9.145970994e-06 events=7
+FRICTION_DOG_CLUTCH FC3 BDF rtol=1e-08 reference=1.993476517e-07 simscape=1.999741128e-07 events=7
+FRICTION_DOG_CLUTCH FC3 BDF rtol=1e-10 reference=4.267853450e-09 simscape=4.894314787e-09 events=7
+FRICTION_DOG_CLUTCH FC3 NDF rtol=1e-06 reference=6.514135093e-06 simscape=6.514761547e-06 events=7
+FRICTION_DOG_CLUTCH FC3 NDF rtol=1e-08 reference=1.857674330e-07 simscape=1.863938941e-07 events=7
+FRICTION_DOG_CLUTCH FC3 NDF rtol=1e-10 reference=3.961097982e-09 simscape=4.587559319e-09 events=7
+FRICTION_PROBE G1 DOPRI5 torque=4.979483492e-11 x=0.000000000e+00 w=2.788880238e-13 skipped=0 events=1
+FRICTION_PROBE G1 BDF torque=4.979483492e-11 x=0.000000000e+00 w=2.495781359e-13 skipped=0 events=1
+FRICTION_PROBE G3 DOPRI5 torque=5.022116056e-11 x=0.000000000e+00 w=5.610623077e-09 skipped=0 events=1
+FRICTION_PROBE G3 BDF torque=5.022116056e-11 x=0.000000000e+00 w=7.759908272e-10 skipped=0 events=1
+FRICTION_PROBE G5 DOPRI5 torque=5.047695595e-11 x=1.734723476e-18 w=1.785771531e-11 skipped=2 events=4
+FRICTION_PROBE G5 BDF torque=5.047695595e-11 x=1.734723476e-18 w=1.709210551e-11 skipped=2 events=4
+FRICTION_PROBE G6 DOPRI5 torque=5.005773573e-11 x=8.673617380e-19 w=3.821313044e-09 skipped=0 events=2
+FRICTION_PROBE G6 BDF torque=5.005773573e-11 x=8.673617380e-19 w=1.037953012e-08 skipped=0 events=2
+FRICTION_PROBE H1 DOPRI5 torque=8.952232733e-09 x=5.898857791e-13 w=6.869349534e-11 skipped=0 events=4
+FRICTION_PROBE H1 BDF torque=2.158388241e-07 x=2.265166353e-12 w=6.785185747e-10 skipped=0 events=4
+FRICTION_PROBE H2 DOPRI5 torque=0.000000000e+00 x=5.103011655e-14 w=0.000000000e+00 skipped=0 events=0
+FRICTION_PROBE H2 BDF torque=0.000000000e+00 x=1.212846419e-13 w=1.249490621e-34 skipped=0 events=0
+FRICTION_PROBE H5 DOPRI5 torque=0.000000000e+00 x=2.369883803e-13 w=0.000000000e+00 skipped=0 events=1
+FRICTION_PROBE H5 BDF torque=0.000000000e+00 x=1.490781890e-12 w=2.499941371e-29 skipped=0 events=1
+FRICTION_PROBE H6 DOPRI5 torque=8.952232733e-09 x=1.522573734e-12 w=6.869349534e-11 skipped=1 events=9
+FRICTION_PROBE H6 BDF torque=2.158388241e-07 x=4.536253317e-12 w=6.785185747e-10 skipped=1 events=9
+FRICTION_PROBE H9 DOPRI5 torque=1.468143935e-07 x=1.235199443e-12 w=2.335625426e-08 skipped=0 events=4
+FRICTION_PROBE H9 BDF torque=3.885852813e-07 x=8.871493817e-12 w=1.003908956e-09 skipped=0 events=4
+FRICTION_PROBE B1 DOPRI5 torque=6.338744640e-09 x=9.026702996e-13 w=1.839917108e-11 skipped=1 events=5
+FRICTION_PROBE B1 BDF torque=2.200632458e-07 x=1.568361760e-12 w=4.271735465e-10 skipped=1 events=5
+FRICTION_PROBE B2 DOPRI5 torque=0.000000000e+00 x=1.020435906e-12 w=9.947598301e-14 skipped=1 events=2
+FRICTION_PROBE B2 BDF torque=0.000000000e+00 x=4.006479176e-12 w=1.190159082e-13 skipped=1 events=2
+FRICTION_STOP F1 DOPRI5 rtol=1e-06 reference=4.806513122e-07 simscape=4.805420224e-07 events=0
+FRICTION_STOP F1 DOPRI5 rtol=1e-08 reference=3.642047225e-09 simscape=3.608306661e-09 events=0
+FRICTION_STOP F1 DOPRI5 rtol=1e-10 reference=3.624097870e-11 simscape=7.728980278e-10 events=0
+FRICTION_STOP F1 BDF rtol=1e-06 reference=1.417104614e-06 simscape=1.416932111e-06 events=0
+FRICTION_STOP F1 BDF rtol=1e-08 reference=1.232480319e-08 simscape=1.229976462e-08 events=0
+FRICTION_STOP F1 BDF rtol=1e-10 reference=2.126476158e-10 simscape=7.294946222e-10 events=0
+FRICTION_STOP F1 NDF rtol=1e-06 reference=2.268668957e-06 simscape=2.267915146e-06 events=0
+FRICTION_STOP F1 NDF rtol=1e-08 reference=1.457868860e-08 simscape=1.507324568e-08 events=0
+FRICTION_STOP F1 NDF rtol=1e-10 reference=2.782808152e-10 simscape=7.163338685e-10 events=0
+FRICTION_STOP F2 DOPRI5 rtol=1e-06 reference=1.663539089e-06 simscape=1.664138820e-06 events=0
+FRICTION_STOP F2 DOPRI5 rtol=1e-08 reference=7.215511511e-08 simscape=7.244370931e-08 events=0
+FRICTION_STOP F2 DOPRI5 rtol=1e-10 reference=3.837181570e-10 simscape=1.469252590e-09 events=0
+FRICTION_STOP F2 BDF rtol=1e-06 reference=4.548146927e-06 simscape=4.546707090e-06 events=0
+FRICTION_STOP F2 BDF rtol=1e-08 reference=1.365580361e-07 simscape=1.353312684e-07 events=0
+FRICTION_STOP F2 BDF rtol=1e-10 reference=2.962879266e-09 simscape=1.736111509e-09 events=0
+FRICTION_STOP F2 NDF rtol=1e-06 reference=3.646130371e-06 simscape=3.644690533e-06 events=0
+FRICTION_STOP F2 NDF rtol=1e-08 reference=1.750113205e-07 simscape=1.737845528e-07 events=0
+FRICTION_STOP F2 NDF rtol=1e-10 reference=2.639480478e-09 simscape=1.601526623e-09 events=0
+FRICTION_STOP H1 DOPRI5 rtol=1e-06 reference=2.395485011e-05 simscape=2.386303157e-05 events=15
+FRICTION_STOP H1 DOPRI5 rtol=1e-08 reference=2.712765718e-07 simscape=3.630951195e-07 events=15
+FRICTION_STOP H1 DOPRI5 rtol=1e-10 reference=4.974546192e-09 simscape=9.679309396e-08 events=15
+FRICTION_STOP H1 BDF rtol=1e-06 reference=8.633818994e-05 simscape=8.624637139e-05 events=15
+FRICTION_STOP H1 BDF rtol=1e-08 reference=1.578252256e-06 simscape=1.486433708e-06 events=15
+FRICTION_STOP H1 BDF rtol=1e-10 reference=5.198777492e-08 simscape=3.983077285e-08 events=15
+FRICTION_STOP H1 NDF rtol=1e-06 reference=6.198811019e-05 simscape=6.189629164e-05 events=15
+FRICTION_STOP H1 NDF rtol=1e-08 reference=2.413709964e-06 simscape=2.321891416e-06 events=15
+FRICTION_STOP H1 NDF rtol=1e-10 reference=4.690225583e-08 simscape=4.491629194e-08 events=15
+FRICTION_STOP H2 DOPRI5 rtol=1e-06 reference=5.695870320e-04 simscape=5.655704885e-04 events=43
+FRICTION_STOP H2 DOPRI5 rtol=1e-08 reference=5.900889596e-06 simscape=1.884344768e-06 events=43
+FRICTION_STOP H2 DOPRI5 rtol=1e-10 reference=6.147716012e-08 simscape=3.955067681e-06 events=43
+FRICTION_STOP H2 BDF rtol=1e-06 reference=6.566120488e-03 simscape=6.562103959e-03 events=43
+FRICTION_STOP H2 BDF rtol=1e-08 reference=1.257484475e-04 simscape=1.217319029e-04 events=43
+FRICTION_STOP H2 BDF rtol=1e-10 reference=2.781417870e-06 simscape=1.235126965e-06 events=43
+FRICTION_STOP H2 NDF rtol=1e-06 reference=1.321755349e-03 simscape=1.317738807e-03 events=43
+FRICTION_STOP H2 NDF rtol=1e-08 reference=8.111294630e-05 simscape=7.709640165e-05 events=43
+FRICTION_STOP H2 NDF rtol=1e-10 reference=2.463555130e-06 simscape=1.552989706e-06 events=43
+FRICTION_STOP H3 DOPRI5 rtol=1e-06 reference=2.895186768e-06 simscape=2.890863173e-06 events=21
+FRICTION_STOP H3 DOPRI5 rtol=1e-08 reference=6.949433283e-08 simscape=6.517073878e-08 events=21
+FRICTION_STOP H3 DOPRI5 rtol=1e-10 reference=1.111439632e-09 simscape=4.470280741e-09 events=21
+FRICTION_STOP H3 BDF rtol=1e-06 reference=1.763101022e-05 simscape=1.762569857e-05 events=21
+FRICTION_STOP H3 BDF rtol=1e-08 reference=3.284887762e-07 simscape=3.241651821e-07 events=21
+FRICTION_STOP H3 BDF rtol=1e-10 reference=5.880519015e-09 simscape=5.519379414e-09 events=21
+FRICTION_STOP H3 NDF rtol=1e-06 reference=1.663709954e-05 simscape=1.663909150e-05 events=21
+FRICTION_STOP H3 NDF rtol=1e-08 reference=2.785048745e-07 simscape=2.757738126e-07 events=21
+FRICTION_STOP H3 NDF rtol=1e-10 reference=9.132073066e-09 simscape=5.243345384e-09 events=21
+Linear maximum error [K]: 5.684341886080802e-14
+Energy relative difference: 1.8189894035458565e-14
+Uniform source grids: [20, 40, 80, 160]
+Uniform source L2 errors [K]: [0.15624999999984368, 0.03906249999948414, 0.009765624997960033, 0.002441406248858158]
+Uniform source observed orders: [2.000000000017609, 2.000000000282316, 2.0000000003733778]
+MMS grids: [20, 40, 80, 160]
+MMS L2 errors [K]: [0.0014557255136760045, 0.0003635946449875222, 9.087763471985205e-5, 2.271809482230582e-5]
+MMS observed orders: [2.0013354950084463, 2.000333760419587, 2.0000834331017723]
+ExplicitEuler steps: [40, 80, 160, 320]
+ExplicitEuler Linf errors [K]: [0.004491373956699851, 0.002233995882792994, 0.001114102485727686, 0.0005563307519788618]
+ExplicitEuler observed orders: [1.0075303205155184, 1.0037445753932452, 1.0018671916317619]
+ImplicitEuler steps: [40, 80, 160, 320]
+ImplicitEuler Linf errors [K]: [0.004399563535827711, 0.002211046246062054, 0.0011083652620341167, 0.0005548964576455595]
+ImplicitEuler observed orders: [0.9926312057321359, 0.9962958005240868, 0.998142901999104]
+CrankNicolson steps: [40, 80, 160, 320]
+CrankNicolson Linf errors [K]: [1.8130259858195608e-5, 4.532342617102891e-6, 1.1330717596957918e-6, 2.832670716879093e-7]
+CrankNicolson observed orders: [2.0000707739278947, 2.000017691305501, 2.000004421967933]
+Space-time grids / steps: [20, 40, 80, 160]
+Space-time L2 errors [K]: [0.0004823467398500598, 0.00012052919232955376, 3.012869897661833e-5, 7.53194968232007e-6]
+Space-time observed orders: [2.000688003950335, 2.0001723307713366, 2.000043108458663]
+Steady-state maximum difference [K]: 2.8421709430404007e-13
+IMPACT I1 DOPRI5 rtol=1e-06 reference=2.183871358e-08 simscape=4.118310218e-08 events=22
+IMPACT I1 DOPRI5 rtol=1e-08 reference=2.297037389e-09 simscape=3.419038135e-08 events=22
+IMPACT I1 DOPRI5 rtol=1e-10 reference=1.830933241e-10 simscape=3.500156660e-08 events=22
+IMPACT I1 BDF rtol=1e-06 reference=1.373142831e-04 simscape=1.373491214e-04 events=22
+IMPACT I1 BDF rtol=1e-08 reference=1.568819542e-06 simscape=1.533981250e-06 events=22
+IMPACT I1 BDF rtol=1e-10 reference=1.965224763e-08 simscape=5.449053975e-08 events=22
+IMPACT I1 NDF rtol=1e-06 reference=7.603316656e-05 simscape=7.606800485e-05 events=22
+IMPACT I1 NDF rtol=1e-08 reference=1.737213895e-06 simscape=1.702375603e-06 events=22
+IMPACT I1 NDF rtol=1e-10 reference=1.927975639e-08 simscape=1.555853573e-08 events=22
+IMPACT I2 DOPRI5 rtol=1e-06 reference=2.899246665e-04 simscape=2.899072501e-04 events=7
+IMPACT I2 DOPRI5 rtol=1e-08 reference=3.902091461e-06 simscape=3.884675074e-06 events=7
+IMPACT I2 DOPRI5 rtol=1e-10 reference=3.022100788e-08 simscape=6.946014255e-08 events=7
+IMPACT I2 BDF rtol=1e-06 reference=1.535530476e-03 simscape=1.535513060e-03 events=7
+IMPACT I2 BDF rtol=1e-08 reference=3.422712424e-05 simscape=3.420970785e-05 events=7
+IMPACT I2 BDF rtol=1e-10 reference=6.247487620e-07 simscape=6.073323754e-07 events=7
+IMPACT I2 NDF rtol=1e-06 reference=1.282202583e-03 simscape=1.282185167e-03 events=7
+IMPACT I2 NDF rtol=1e-08 reference=3.378179185e-05 simscape=3.376437546e-05 events=7
+IMPACT I2 NDF rtol=1e-10 reference=6.324396345e-07 simscape=6.150232480e-07 events=7
+IMPACT I3 DOPRI5 rtol=1e-06 reference=2.659634888e-06 simscape=2.659764931e-06 events=7
+IMPACT I3 DOPRI5 rtol=1e-08 reference=6.656668161e-08 simscape=8.078029287e-08 events=7
+IMPACT I3 DOPRI5 rtol=1e-10 reference=1.044977993e-10 simscape=1.431810906e-08 events=7
+IMPACT I3 BDF rtol=1e-06 reference=3.919015186e-05 simscape=3.920436547e-05 events=7
+IMPACT I3 BDF rtol=1e-08 reference=1.226804639e-06 simscape=1.241018250e-06 events=7
+IMPACT I3 BDF rtol=1e-10 reference=1.619839485e-08 simscape=3.041200611e-08 events=7
+IMPACT I3 NDF rtol=1e-06 reference=4.930194627e-05 simscape=4.931615988e-05 events=7
+IMPACT I3 NDF rtol=1e-08 reference=9.205907785e-07 simscape=9.348043897e-07 events=7
+IMPACT I3 NDF rtol=1e-10 reference=1.452000895e-08 simscape=2.873362021e-08 events=7
+IMPACT I4 DOPRI5 rtol=1e-06 reference=1.534918617e-06 simscape=1.526023040e-06 events=5
+IMPACT I4 DOPRI5 rtol=1e-08 reference=2.326232323e-08 simscape=1.439643406e-08 events=5
+IMPACT I4 DOPRI5 rtol=1e-10 reference=2.500312037e-10 simscape=9.015272907e-09 events=5
+IMPACT I4 BDF rtol=1e-06 reference=2.775861358e-05 simscape=2.775001155e-05 events=5
+IMPACT I4 BDF rtol=1e-08 reference=2.660509788e-07 simscape=2.574486940e-07 events=5
+IMPACT I4 BDF rtol=1e-10 reference=2.093428814e-08 simscape=1.205786519e-08 events=5
+IMPACT I4 NDF rtol=1e-06 reference=7.286863613e-05 simscape=7.285937718e-05 events=5
+IMPACT I4 NDF rtol=1e-08 reference=9.617393375e-07 simscape=9.524797145e-07 events=5
+IMPACT I4 NDF rtol=1e-10 reference=2.009702345e-08 simscape=1.149473641e-08 events=5
+MAGNETIC K1 DOPRI5 rtol=1e-06 analytic=6.786819671e-05 simscape=6.786918861e-05
+MAGNETIC K1 DOPRI5 rtol=1e-08 analytic=1.043126183e-06 simscape=1.044451058e-06
+MAGNETIC K1 DOPRI5 rtol=1e-10 analytic=1.275809093e-08 simscape=1.796445451e-08
+MAGNETIC K1 BDF rtol=1e-06 analytic=1.533410027e-03 simscape=1.533398342e-03
+MAGNETIC K1 BDF rtol=1e-08 analytic=2.490997906e-05 simscape=2.490649812e-05
+MAGNETIC K1 BDF rtol=1e-10 analytic=4.439736379e-07 simscape=4.507261368e-07
+MAGNETIC K1 NDF rtol=1e-06 analytic=1.216795699e-03 simscape=1.216801812e-03
+MAGNETIC K1 NDF rtol=1e-08 analytic=1.750834847e-05 simscape=1.751929360e-05
+MAGNETIC K1 NDF rtol=1e-10 analytic=2.713774237e-07 simscape=2.781299227e-07
+MAGNETIC K2 DOPRI5 rtol=1e-06 analytic=4.758156067e-16 simscape=6.489364797e-15
+MAGNETIC K2 DOPRI5 rtol=1e-08 analytic=4.758156067e-16 simscape=6.489364797e-15
+MAGNETIC K2 DOPRI5 rtol=1e-10 analytic=4.758156067e-16 simscape=6.489364797e-15
+MAGNETIC K2 BDF rtol=1e-06 analytic=1.586052022e-16 simscape=6.609538219e-15
+MAGNETIC K2 BDF rtol=1e-08 analytic=1.586052022e-16 simscape=6.609538219e-15
+MAGNETIC K2 BDF rtol=1e-10 analytic=3.172104044e-16 simscape=6.609538219e-15
+MAGNETIC K2 NDF rtol=1e-06 analytic=3.172104044e-16 simscape=6.489364797e-15
+MAGNETIC K2 NDF rtol=1e-08 analytic=1.586052022e-16 simscape=6.609538219e-15
+MAGNETIC K2 NDF rtol=1e-10 analytic=3.172104044e-16 simscape=6.609538219e-15
+MAGNETIC K3 DOPRI5 rtol=1e-06 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 DOPRI5 rtol=1e-08 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 DOPRI5 rtol=1e-10 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 BDF rtol=1e-06 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 BDF rtol=1e-08 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 BDF rtol=1e-10 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 NDF rtol=1e-06 analytic=1.584247137e-16 simscape=4.779293038e-16
+MAGNETIC K3 NDF rtol=1e-08 analytic=3.168494274e-16 simscape=4.779293038e-16
+MAGNETIC K3 NDF rtol=1e-10 analytic=3.168494274e-16 simscape=4.779293038e-16
+MAGNETIC K4 DOPRI5 rtol=1e-06 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 DOPRI5 rtol=1e-08 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 DOPRI5 rtol=1e-10 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 BDF rtol=1e-06 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 BDF rtol=1e-08 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 BDF rtol=1e-10 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 NDF rtol=1e-06 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 NDF rtol=1e-08 analytic=3.143027391e-16 simscape=4.714541087e-16
+MAGNETIC K4 NDF rtol=1e-10 analytic=3.143027391e-16 simscape=4.714541087e-16
+MECHANICAL M1 DOPRI5 rtol=1e-06 analytic=6.661e-16 simscape=4.270e-13
+MECHANICAL M1 DOPRI5 rtol=1e-08 analytic=6.661e-16 simscape=4.270e-13
+MECHANICAL M1 DOPRI5 rtol=1e-10 analytic=6.661e-16 simscape=4.270e-13
+MECHANICAL M1 BDF rtol=1e-06 analytic=7.413e-09 simscape=7.413e-09
+MECHANICAL M1 BDF rtol=1e-08 analytic=7.456e-11 simscape=7.414e-11
+MECHANICAL M1 BDF rtol=1e-10 analytic=7.505e-13 simscape=3.263e-13
+MECHANICAL M1 NDF rtol=1e-06 analytic=3.512e-09 simscape=3.512e-09
+MECHANICAL M1 NDF rtol=1e-08 analytic=3.512e-11 simscape=3.470e-11
+MECHANICAL M1 NDF rtol=1e-10 analytic=3.502e-13 simscape=7.749e-14
+MECHANICAL M2 DOPRI5 rtol=1e-06 analytic=9.248e-07 simscape=9.193e-07
+MECHANICAL M2 DOPRI5 rtol=1e-08 analytic=9.200e-09 simscape=3.668e-09
+MECHANICAL M2 DOPRI5 rtol=1e-10 analytic=9.346e-11 simscape=6.063e-09
+MECHANICAL M2 BDF rtol=1e-06 analytic=1.004e-05 simscape=1.003e-05
+MECHANICAL M2 BDF rtol=1e-08 analytic=2.518e-07 simscape=2.457e-07
+MECHANICAL M2 BDF rtol=1e-10 analytic=5.854e-09 simscape=1.723e-09
+MECHANICAL M2 NDF rtol=1e-06 analytic=1.010e-05 simscape=1.009e-05
+MECHANICAL M2 NDF rtol=1e-08 analytic=2.512e-07 simscape=2.451e-07
+MECHANICAL M2 NDF rtol=1e-10 analytic=5.858e-09 simscape=1.723e-09
+MECHANICAL M3 DOPRI5 rtol=1e-06 analytic=1.059e-06 simscape=1.050e-06
+MECHANICAL M3 DOPRI5 rtol=1e-08 analytic=9.858e-09 simscape=2.348e-09
+MECHANICAL M3 DOPRI5 rtol=1e-10 analytic=9.708e-11 simscape=9.540e-09
+MECHANICAL M3 BDF rtol=1e-06 analytic=2.280e-05 simscape=2.279e-05
+MECHANICAL M3 BDF rtol=1e-08 analytic=4.140e-07 simscape=4.047e-07
+MECHANICAL M3 BDF rtol=1e-10 analytic=9.023e-09 simscape=1.960e-09
+MECHANICAL M3 NDF rtol=1e-06 analytic=2.283e-05 simscape=2.282e-05
+MECHANICAL M3 NDF rtol=1e-08 analytic=4.066e-07 simscape=3.973e-07
+MECHANICAL M3 NDF rtol=1e-10 analytic=9.036e-09 simscape=1.960e-09
+MECHANICAL M4 DOPRI5 rtol=1e-06 analytic=1.097e-06 simscape=1.095e-06
+MECHANICAL M4 DOPRI5 rtol=1e-08 analytic=1.041e-08 simscape=8.644e-09
+MECHANICAL M4 DOPRI5 rtol=1e-10 analytic=1.057e-10 simscape=1.773e-09
+MECHANICAL M4 BDF rtol=1e-06 analytic=1.519e-05 simscape=1.519e-05
+MECHANICAL M4 BDF rtol=1e-08 analytic=3.067e-07 simscape=3.051e-07
+MECHANICAL M4 BDF rtol=1e-10 analytic=6.799e-09 simscape=5.443e-09
+MECHANICAL M4 NDF rtol=1e-06 analytic=1.865e-05 simscape=1.864e-05
+MECHANICAL M4 NDF rtol=1e-08 analytic=3.093e-07 simscape=3.078e-07
+MECHANICAL M4 NDF rtol=1e-10 analytic=6.784e-09 simscape=5.425e-09
+MECHANICAL M5 DOPRI5 rtol=1e-06 analytic=1.420e-06 simscape=1.415e-06
+MECHANICAL M5 DOPRI5 rtol=1e-08 analytic=1.412e-08 simscape=9.390e-09
+MECHANICAL M5 DOPRI5 rtol=1e-10 analytic=1.391e-10 simscape=4.732e-09
+MECHANICAL M5 BDF rtol=1e-06 analytic=2.111e-05 simscape=2.110e-05
+MECHANICAL M5 BDF rtol=1e-08 analytic=3.430e-07 simscape=3.385e-07
+MECHANICAL M5 BDF rtol=1e-10 analytic=7.738e-09 simscape=5.210e-09
+MECHANICAL M5 NDF rtol=1e-06 analytic=2.134e-05 simscape=2.134e-05
+MECHANICAL M5 NDF rtol=1e-08 analytic=3.391e-07 simscape=3.347e-07
+MECHANICAL M5 NDF rtol=1e-10 analytic=7.754e-09 simscape=5.224e-09
+MECHANICAL M6 DOPRI5 rtol=1e-06 analytic=1.197e-06 simscape=1.193e-06
+MECHANICAL M6 DOPRI5 rtol=1e-08 analytic=1.181e-08 simscape=9.079e-09
+MECHANICAL M6 DOPRI5 rtol=1e-10 analytic=1.158e-10 simscape=3.032e-09
+MECHANICAL M6 BDF rtol=1e-06 analytic=1.830e-05 simscape=1.830e-05
+MECHANICAL M6 BDF rtol=1e-08 analytic=4.341e-07 simscape=4.313e-07
+MECHANICAL M6 BDF rtol=1e-10 analytic=9.590e-09 simscape=7.525e-09
+MECHANICAL M6 NDF rtol=1e-06 analytic=1.555e-05 simscape=1.555e-05
+MECHANICAL M6 NDF rtol=1e-08 analytic=4.401e-07 simscape=4.373e-07
+MECHANICAL M6 NDF rtol=1e-10 analytic=9.711e-09 simscape=7.639e-09
+MECHANICAL M7 DOPRI5 rtol=1e-06 analytic=6.893e-07 simscape=6.875e-07
+MECHANICAL M7 DOPRI5 rtol=1e-08 analytic=6.641e-09 simscape=4.617e-09
+MECHANICAL M7 DOPRI5 rtol=1e-10 analytic=6.590e-11 simscape=2.284e-09
+MECHANICAL M7 BDF rtol=1e-06 analytic=6.512e-06 simscape=6.509e-06
+MECHANICAL M7 BDF rtol=1e-08 analytic=1.532e-07 simscape=1.510e-07
+MECHANICAL M7 BDF rtol=1e-10 analytic=3.533e-09 simscape=1.766e-09
+MECHANICAL M7 NDF rtol=1e-06 analytic=6.488e-06 simscape=6.486e-06
+MECHANICAL M7 NDF rtol=1e-08 analytic=1.532e-07 simscape=1.510e-07
+MECHANICAL M7 NDF rtol=1e-10 analytic=3.536e-09 simscape=1.769e-09
+MECHANICAL R1 DOPRI5 rtol=1e-06 analytic=3.467e-06 simscape=3.439e-06
+MECHANICAL R1 DOPRI5 rtol=1e-08 analytic=3.337e-08 simscape=4.335e-09
+MECHANICAL R1 DOPRI5 rtol=1e-10 analytic=3.252e-10 simscape=3.111e-08
+MECHANICAL R1 BDF rtol=1e-06 analytic=6.817e-05 simscape=6.814e-05
+MECHANICAL R1 BDF rtol=1e-08 analytic=1.446e-06 simscape=1.414e-06
+MECHANICAL R1 BDF rtol=1e-10 analytic=2.562e-08 simscape=6.287e-09
+MECHANICAL R1 NDF rtol=1e-06 analytic=6.958e-05 simscape=6.955e-05
+MECHANICAL R1 NDF rtol=1e-08 analytic=1.388e-06 simscape=1.357e-06
+MECHANICAL R1 NDF rtol=1e-10 analytic=2.713e-08 simscape=4.621e-09
+MECHANICAL R2 DOPRI5 rtol=1e-06 analytic=6.917e-06 simscape=6.893e-06
+MECHANICAL R2 DOPRI5 rtol=1e-08 analytic=6.438e-08 simscape=3.750e-08
+MECHANICAL R2 DOPRI5 rtol=1e-10 analytic=6.457e-10 simscape=2.664e-08
+MECHANICAL R2 BDF rtol=1e-06 analytic=5.834e-05 simscape=5.832e-05
+MECHANICAL R2 BDF rtol=1e-08 analytic=1.360e-06 simscape=1.333e-06
+MECHANICAL R2 BDF rtol=1e-10 analytic=3.167e-08 simscape=5.095e-09
+MECHANICAL R2 NDF rtol=1e-06 analytic=5.762e-05 simscape=5.760e-05
+MECHANICAL R2 NDF rtol=1e-08 analytic=1.360e-06 simscape=1.332e-06
+MECHANICAL R2 NDF rtol=1e-10 analytic=3.164e-08 simscape=5.056e-09
+MECHANICAL R3 DOPRI5 rtol=1e-06 analytic=1.463e-06 simscape=1.458e-06
+MECHANICAL R3 DOPRI5 rtol=1e-08 analytic=1.425e-08 simscape=9.694e-09
+MECHANICAL R3 DOPRI5 rtol=1e-10 analytic=1.387e-10 simscape=5.204e-09
+MECHANICAL R3 BDF rtol=1e-06 analytic=2.344e-05 simscape=2.344e-05
+MECHANICAL R3 BDF rtol=1e-08 analytic=3.973e-07 simscape=3.929e-07
+MECHANICAL R3 BDF rtol=1e-10 analytic=8.864e-09 simscape=5.544e-09
+MECHANICAL R3 NDF rtol=1e-06 analytic=2.006e-05 simscape=2.006e-05
+MECHANICAL R3 NDF rtol=1e-08 analytic=3.978e-07 simscape=3.934e-07
+MECHANICAL R3 NDF rtol=1e-10 analytic=8.854e-09 simscape=5.531e-09
+MECHANISM G1 DOPRI5 rtol=1e-06 analytic=4.014e-07 simscape=4.013e-07
+MECHANISM G1 DOPRI5 rtol=1e-08 analytic=4.500e-09 simscape=4.589e-09
+MECHANISM G1 DOPRI5 rtol=1e-10 analytic=4.703e-11 simscape=3.542e-10
+MECHANISM G1 BDF rtol=1e-06 analytic=8.569e-06 simscape=8.569e-06
+MECHANISM G1 BDF rtol=1e-08 analytic=1.966e-07 simscape=1.967e-07
+MECHANISM G1 BDF rtol=1e-10 analytic=4.036e-09 simscape=4.125e-09
+MECHANISM G1 NDF rtol=1e-06 analytic=7.320e-06 simscape=7.320e-06
+MECHANISM G1 NDF rtol=1e-08 analytic=1.960e-07 simscape=1.961e-07
+MECHANISM G1 NDF rtol=1e-10 analytic=4.005e-09 simscape=4.094e-09
+MECHANISM L1 DOPRI5 rtol=1e-06 analytic=1.293e-08 simscape=1.292e-08
+MECHANISM L1 DOPRI5 rtol=1e-08 analytic=1.590e-10 simscape=1.553e-10
+MECHANISM L1 DOPRI5 rtol=1e-10 analytic=1.658e-12 simscape=1.171e-11
+MECHANISM L1 BDF rtol=1e-06 analytic=9.637e-08 simscape=9.636e-08
+MECHANISM L1 BDF rtol=1e-08 analytic=2.345e-09 simscape=2.342e-09
+MECHANISM L1 BDF rtol=1e-10 analytic=5.682e-11 simscape=5.316e-11
+MECHANISM L1 NDF rtol=1e-06 analytic=1.211e-07 simscape=1.211e-07
+MECHANISM L1 NDF rtol=1e-08 analytic=2.329e-09 simscape=2.325e-09
+MECHANISM L1 NDF rtol=1e-10 analytic=5.841e-11 simscape=5.476e-11
+MECHANISM W1 DOPRI5 rtol=1e-06 analytic=2.554e-07 simscape=2.549e-07
+MECHANISM W1 DOPRI5 rtol=1e-08 analytic=2.596e-09 simscape=2.201e-09
+MECHANISM W1 DOPRI5 rtol=1e-10 analytic=2.570e-11 simscape=4.771e-10
+MECHANISM W1 BDF rtol=1e-06 analytic=5.285e-06 simscape=5.285e-06
+MECHANISM W1 BDF rtol=1e-08 analytic=1.244e-07 simscape=1.239e-07
+MECHANISM W1 BDF rtol=1e-10 analytic=2.800e-09 simscape=2.336e-09
+MECHANISM W1 NDF rtol=1e-06 analytic=4.789e-06 simscape=4.789e-06
+MECHANISM W1 NDF rtol=1e-08 analytic=1.248e-07 simscape=1.243e-07
+MECHANISM W1 NDF rtol=1e-10 analytic=2.772e-09 simscape=2.308e-09
+MECHANISM W2 DOPRI5 rtol=1e-06 analytic=2.554e-07 simscape=2.549e-07
+MECHANISM W2 DOPRI5 rtol=1e-08 analytic=2.596e-09 simscape=2.201e-09
+MECHANISM W2 DOPRI5 rtol=1e-10 analytic=2.570e-11 simscape=4.771e-10
+MECHANISM W2 BDF rtol=1e-06 analytic=5.274e-06 simscape=5.274e-06
+MECHANISM W2 BDF rtol=1e-08 analytic=1.244e-07 simscape=1.239e-07
+MECHANISM W2 BDF rtol=1e-10 analytic=2.800e-09 simscape=2.336e-09
+MECHANISM W2 NDF rtol=1e-06 analytic=4.790e-06 simscape=4.790e-06
+MECHANISM W2 NDF rtol=1e-08 analytic=1.248e-07 simscape=1.243e-07
+MECHANISM W2 NDF rtol=1e-10 analytic=2.772e-09 simscape=2.308e-09
+MECHANISM S1 DOPRI5 rtol=1e-06 analytic=7.796e-07 simscape=7.783e-07
+MECHANISM S1 DOPRI5 rtol=1e-08 analytic=7.529e-09 simscape=6.526e-09
+MECHANISM S1 DOPRI5 rtol=1e-10 analytic=7.403e-11 simscape=1.719e-09
+MECHANISM S1 BDF rtol=1e-06 analytic=1.196e-05 simscape=1.196e-05
+MECHANISM S1 BDF rtol=1e-08 analytic=3.031e-07 simscape=3.022e-07
+MECHANISM S1 BDF rtol=1e-10 analytic=5.145e-09 simscape=4.522e-09
+MECHANISM S1 NDF rtol=1e-06 analytic=1.153e-05 simscape=1.153e-05
+MECHANISM S1 NDF rtol=1e-08 analytic=2.520e-07 simscape=2.511e-07
+MECHANISM S1 NDF rtol=1e-10 analytic=5.202e-09 simscape=4.582e-09
+MECHANISM S2 DOPRI5 rtol=1e-06 analytic=8.346e-07 simscape=8.333e-07
+MECHANISM S2 DOPRI5 rtol=1e-08 analytic=7.955e-09 simscape=6.608e-09
+MECHANISM S2 DOPRI5 rtol=1e-10 analytic=7.549e-11 simscape=1.275e-09
+MECHANISM S2 BDF rtol=1e-06 analytic=1.310e-05 simscape=1.309e-05
+MECHANISM S2 BDF rtol=1e-08 analytic=3.249e-07 simscape=3.236e-07
+MECHANISM S2 BDF rtol=1e-10 analytic=6.970e-09 simscape=5.632e-09
+MECHANISM S2 NDF rtol=1e-06 analytic=1.334e-05 simscape=1.334e-05
+MECHANISM S2 NDF rtol=1e-08 analytic=2.689e-07 simscape=2.675e-07
+MECHANISM S2 NDF rtol=1e-10 analytic=7.047e-09 simscape=5.706e-09
+MECHANISM P1 DOPRI5 rtol=1e-06 analytic=6.967e-07 simscape=6.954e-07
+MECHANISM P1 DOPRI5 rtol=1e-08 analytic=6.792e-09 simscape=5.858e-09
+MECHANISM P1 DOPRI5 rtol=1e-10 analytic=6.790e-11 simscape=1.876e-09
+MECHANISM P1 BDF rtol=1e-06 analytic=1.034e-05 simscape=1.033e-05
+MECHANISM P1 BDF rtol=1e-08 analytic=1.997e-07 simscape=1.991e-07
+MECHANISM P1 BDF rtol=1e-10 analytic=4.518e-09 simscape=4.353e-09
+MECHANISM P1 NDF rtol=1e-06 analytic=1.019e-05 simscape=1.018e-05
+MECHANISM P1 NDF rtol=1e-08 analytic=1.958e-07 simscape=1.951e-07
+MECHANISM P1 NDF rtol=1e-10 analytic=4.527e-09 simscape=4.362e-09
+MECHANISM P2 DOPRI5 rtol=1e-06 analytic=4.575e-07 simscape=4.573e-07
+MECHANISM P2 DOPRI5 rtol=1e-08 analytic=4.363e-09 simscape=4.228e-09
+MECHANISM P2 DOPRI5 rtol=1e-10 analytic=4.150e-11 simscape=1.285e-10
+MECHANISM P2 BDF rtol=1e-06 analytic=3.249e-06 simscape=3.249e-06
+MECHANISM P2 BDF rtol=1e-08 analytic=7.366e-08 simscape=7.353e-08
+MECHANISM P2 BDF rtol=1e-10 analytic=1.627e-09 simscape=1.495e-09
+MECHANISM P2 NDF rtol=1e-06 analytic=3.350e-06 simscape=3.349e-06
+MECHANISM P2 NDF rtol=1e-08 analytic=7.347e-08 simscape=7.334e-08
+MECHANISM P2 NDF rtol=1e-10 analytic=1.633e-09 simscape=1.496e-09
+MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-06 reference=6.849701975e-07 simscape=6.849259780e-07 events=12
+MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-08 reference=6.393872098e-09 simscape=2.240405604e-08 events=12
+MODAL_DOG_CLUTCH MD1 DOPRI5 rtol=1e-10 reference=1.942351584e-11 simscape=2.173295811e-08 events=12
+MODAL_DOG_CLUTCH MD1 BDF rtol=1e-06 reference=2.542236025e-05 simscape=2.540063481e-05 events=12
+MODAL_DOG_CLUTCH MD1 BDF rtol=1e-08 reference=1.934154080e-07 simscape=1.716899658e-07 events=12
+MODAL_DOG_CLUTCH MD1 BDF rtol=1e-10 reference=3.939746232e-09 simscape=1.778569599e-08 events=12
+MODAL_DOG_CLUTCH MD1 NDF rtol=1e-06 reference=1.930093922e-05 simscape=1.927921378e-05 events=12
+MODAL_DOG_CLUTCH MD1 NDF rtol=1e-08 reference=2.788866424e-07 simscape=3.006120846e-07 events=12
+MODAL_DOG_CLUTCH MD1 NDF rtol=1e-10 reference=4.377721476e-09 simscape=1.734772075e-08 events=12
+MODAL_DOG_CLUTCH MD2 DOPRI5 rtol=1e-06 reference=2.596847740e-07 simscape=2.589581591e-07 events=7
+MODAL_DOG_CLUTCH MD2 DOPRI5 rtol=1e-08 reference=3.026899797e-08 simscape=3.012183631e-08 events=7
+MODAL_DOG_CLUTCH MD2 DOPRI5 rtol=1e-10 reference=1.730783961e-10 simscape=9.880222973e-10 events=7
+MODAL_DOG_CLUTCH MD2 BDF rtol=1e-06 reference=4.743227607e-06 simscape=4.743559044e-06 events=7
+MODAL_DOG_CLUTCH MD2 BDF rtol=1e-08 reference=1.468536699e-07 simscape=1.471851075e-07 events=7
+MODAL_DOG_CLUTCH MD2 BDF rtol=1e-10 reference=3.185974515e-09 simscape=3.517412165e-09 events=7
+MODAL_DOG_CLUTCH MD2 NDF rtol=1e-06 reference=5.042207830e-06 simscape=5.042539266e-06 events=7
+MODAL_DOG_CLUTCH MD2 NDF rtol=1e-08 reference=1.367817294e-07 simscape=1.371131670e-07 events=7
+MODAL_DOG_CLUTCH MD2 NDF rtol=1e-10 reference=3.188514026e-09 simscape=3.519951676e-09 events=7
+MODAL_DOG_CLUTCH MD3 DOPRI5 rtol=1e-06 reference=9.860065252e-09 simscape=9.819057128e-09 events=6
+MODAL_DOG_CLUTCH MD3 DOPRI5 rtol=1e-08 reference=1.682834959e-10 simscape=1.995819527e-10 events=6
+MODAL_DOG_CLUTCH MD3 DOPRI5 rtol=1e-10 reference=1.522935330e-12 simscape=1.628556788e-10 events=6
+MODAL_DOG_CLUTCH MD3 BDF rtol=1e-06 reference=1.022924105e-06 simscape=1.022778990e-06 events=6
+MODAL_DOG_CLUTCH MD3 BDF rtol=1e-08 reference=2.584584534e-08 simscape=2.593069510e-08 events=6
+MODAL_DOG_CLUTCH MD3 BDF rtol=1e-10 reference=6.155875855e-10 simscape=7.004373571e-10 events=6
+MODAL_DOG_CLUTCH MD3 NDF rtol=1e-06 reference=6.779855255e-07 simscape=6.778305177e-07 events=6
+MODAL_DOG_CLUTCH MD3 NDF rtol=1e-08 reference=2.086701923e-08 simscape=2.095186900e-08 events=6
+MODAL_DOG_CLUTCH MD3 NDF rtol=1e-10 reference=6.334489890e-10 simscape=7.182987607e-10 events=6
+MODAL_PROBE N3 DOPRI5 torque=3.607021937e-17 x=3.716098609e-13 w=1.387778781e-17 skipped=0 events=2
+MODAL_PROBE N3 BDF torque=3.607021932e-17 x=2.780669792e-12 w=1.387778781e-17 skipped=0 events=2
+MODAL_PROBE N6 DOPRI5 torque=3.330669074e-16 x=9.428942002e-13 w=4.902744877e-13 skipped=0 events=2
+MODAL_PROBE N6 BDF torque=3.330669074e-16 x=4.197964892e-12 w=4.902744877e-13 skipped=0 events=2
+MODAL_PROBE Q1 DOPRI5 torque=3.754227295e-17 x=6.376843498e-13 w=2.902304706e-17 skipped=0 events=2
+MODAL_PROBE Q1 BDF torque=3.754227292e-17 x=2.836259005e-12 w=2.902304705e-17 skipped=0 events=2
+MODAL_PROBE Q4 DOPRI5 torque=0.000000000e+00 x=9.409140134e-14 w=0.000000000e+00 skipped=0 events=1
+MODAL_PROBE Q4 BDF torque=0.000000000e+00 x=2.457087803e-12 w=0.000000000e+00 skipped=0 events=1
+MODAL_PROBE Q6 DOPRI5 torque=0.000000000e+00 x=1.513653786e-12 w=0.000000000e+00 skipped=0 events=1
+MODAL_PROBE Q6 BDF torque=0.000000000e+00 x=5.501203139e-11 w=0.000000000e+00 skipped=0 events=1
+MODAL_PROBE S2 DOPRI5 torque=0.000000000e+00 x=1.573479140e-12 w=0.000000000e+00 skipped=1 events=4
+MODAL_PROBE S2 BDF torque=0.000000000e+00 x=2.831706224e-12 w=1.208628829e-32 skipped=1 events=4
+MODAL_PROBE S4 DOPRI5 torque=3.754227295e-17 x=1.630101436e-12 w=2.902304706e-17 skipped=1 events=3
+MODAL_PROBE S4 BDF torque=3.754227292e-17 x=2.114213318e-12 w=2.902304705e-17 skipped=1 events=3
+MODAL_PROBE S6 DOPRI5 torque=6.331740687e-17 x=2.095508012e-12 w=7.244205236e-15 skipped=1 events=5
+MODAL_PROBE S6 BDF torque=6.331740687e-17 x=2.847719456e-12 w=1.945610340e-12 skipped=1 events=5
+BDF Prothero–Robinson order 1 nonstiff: [0.9876671632895548, 0.993713045131213, 0.9968256331968941] stiff: [1.009977928481732, 1.0052429872343334, 1.002685353402384]
+BDF Prothero–Robinson order 2 nonstiff: [2.1105395410259207, 2.0622423231527676, 2.0329133039308975] stiff: [1.860830618314771, 1.9359963714826007, 1.9692574917561727]
+BDF Prothero–Robinson order 3 nonstiff: [2.9685531367573947, 2.986921757020953, 2.994088621514915] stiff: [3.0293149345123513, 3.017188047388258, 3.0092419463719833]
+BDF Prothero–Robinson order 4 nonstiff: [4.176179746050941, 4.115305917664462, 4.065699312553229] stiff: [3.6127305385680297, 3.842829819885759, 3.9284327340625915]
+BDF Prothero–Robinson order 5 nonstiff: [4.928480180759378, 4.973266017512084, 4.9886184999583065] stiff: [5.0403546828115084, 5.027208803531426, 5.021310506245412]
+BDF bdf variable VDPOL rtol=0.0001 scd=3.0592614290495432 mescd=3.3856094816407785 statistics=ODEStatistics(745, 131, 2146, 21, 211, 2081)
+BDF bdf variable VDPOL rtol=1.0000000000000001e-7 scd=6.024316380311859 mescd=6.350664432903095 statistics=ODEStatistics(1766, 150, 4347, 20, 259, 4285)
+BDF bdf variable VDPOL rtol=1.0e-10 scd=8.7476980395851 mescd=9.074046092176333 statistics=ODEStatistics(5316, 171, 12041, 18, 378, 11985)
+BDF bdf variable VDPOL mean scd difference: 0.11545772966447393 worst scd difference: -1.230238570950457
+BDF bdf variable ROBER rtol=0.0001 scd=1.0880911317907886 mescd=4.769421428666756 statistics=ODEStatistics(406, 12, 994, 12, 90, 944)
+BDF bdf variable ROBER rtol=1.0000000000000001e-7 scd=3.8853342140758587 mescd=7.566664510516545 statistics=ODEStatistics(948, 1, 2142, 9, 147, 2104)
+BDF bdf variable ROBER rtol=1.0e-10 scd=6.732201126849384 mescd=10.413531412167575 statistics=ODEStatistics(2588, 12, 5875, 8, 384, 5841)
+BDF bdf variable ROBER mean scd difference: 0.17230185888578137 worst scd difference: -1.662236454627457
+BDF bdf variable HIRES rtol=1.0e-5 scd=2.1704779807355092 mescd=4.378066337106395 statistics=ODEStatistics(144, 8, 479, 11, 41, 378)
+BDF bdf variable HIRES rtol=1.0000000000000001e-7 scd=4.245664132296659 mescd=6.453252488667545 statistics=ODEStatistics(259, 14, 678, 8, 57, 604)
+BDF bdf variable HIRES rtol=1.0e-10 scd=6.6719727625701655 mescd=8.879561118941051 statistics=ODEStatistics(666, 16, 1536, 10, 109, 1444)
+BDF bdf variable HIRES mean scd difference: -0.006350987620270796 worst scd difference: -0.7161358677033416
+BDF bdf variable BEAM rtol=0.0001 scd=2.9502950812008435 mescd=3.8015518421604586 statistics=ODEStatistics(43651, 1688, 90764, 1, 5184, 90681)
+BDF bdf variable BEAM rtol=1.0000000000000001e-7 scd=6.982295684724096 mescd=8.293178232690025 statistics=ODEStatistics(66861, 2871, 139547, 1, 8252, 139464)
+BDF bdf variable BEAM mean scd difference: 0.1151088879738593 worst scd difference: -0.9703357609103818
+BDF bdf fixed VDPOL rtol=0.0001 scd=3.4318120013456612 mescd=3.758160053936897 statistics=ODEStatistics(791, 90, 2048, 24, 192, 1974)
+BDF bdf fixed VDPOL rtol=1.0000000000000001e-7 scd=7.5635317476155 mescd=7.889879800206736 statistics=ODEStatistics(1922, 143, 4620, 20, 269, 4558)
+BDF bdf fixed VDPOL rtol=1.0e-10 scd=8.703763611320667 mescd=9.030111663911903 statistics=ODEStatistics(5551, 164, 12758, 17, 397, 12705)
+BDF bdf fixed VDPOL mean scd difference: 0.44839854982994587 worst scd difference: -0.8576879986543391
+BDF bdf fixed ROBER rtol=0.0001 scd=1.245778890341424 mescd=4.927109184242384 statistics=ODEStatistics(484, 0, 1084, 11, 84, 1038)
+BDF bdf fixed ROBER rtol=1.0000000000000001e-7 scd=4.207995080912431 mescd=7.88932537487768 statistics=ODEStatistics(985, 0, 2184, 9, 154, 2146)
+BDF bdf fixed ROBER rtol=1.0e-10 scd=6.774506714705321 mescd=10.455837095096111 statistics=ODEStatistics(2618, 2, 5916, 8, 381, 5882)
+BDF bdf fixed ROBER mean scd difference: 0.2829576007537128 worst scd difference: -1.597580186029563
+BDF bdf fixed HIRES rtol=1.0e-5 scd=3.2764082478811054 mescd=5.822799610564733 statistics=ODEStatistics(181, 2, 525, 11, 43, 424)
+BDF bdf fixed HIRES rtol=1.0000000000000001e-7 scd=4.226039452653121 mescd=6.433627809024007 statistics=ODEStatistics(293, 10, 761, 10, 62, 669)
+BDF bdf fixed HIRES rtol=1.0e-10 scd=6.688658525570212 mescd=8.896246881941098 statistics=ODEStatistics(716, 14, 1613, 9, 111, 1530)
+BDF bdf fixed HIRES mean scd difference: 0.18144648149325962 worst scd difference: -0.7357605473468789
+BDF bdf fixed BEAM rtol=0.0001 scd=5.213166186059332 mescd=6.475331619750716 statistics=ODEStatistics(45604, 3245, 97733, 1, 7802, 97650)
+BDF bdf fixed BEAM rtol=1.0000000000000001e-7 scd=8.309796230680194 mescd=9.685056465225355 statistics=ODEStatistics(45827, 3211, 98124, 1, 7772, 98041)
+BDF bdf fixed BEAM mean scd difference: 2.0554083980250364 worst scd difference: 0.5508941786561161
+BDF ndf variable VDPOL rtol=0.0001 scd=4.9969600993968815 mescd=5.323308151988116 statistics=ODEStatistics(713, 139, 2259, 28, 222, 2173)
+BDF ndf variable VDPOL rtol=1.0000000000000001e-7 scd=6.250226304347645 mescd=6.576574356938881 statistics=ODEStatistics(1751, 150, 4357, 20, 256, 4295)
+BDF ndf variable VDPOL rtol=1.0e-10 scd=8.706248444749512 mescd=9.032596497340748 statistics=ODEStatistics(5302, 168, 12259, 18, 377, 12203)
+BDF ndf variable VDPOL mean scd difference: 0.11917156433912167 worst scd difference: -0.29608412658682726
+BDF ndf variable ROBER rtol=0.0001 scd=0.3521692007136452 mescd=4.03349949110393 statistics=ODEStatistics(360, 3, 912, 12, 78, 862)
+BDF ndf variable ROBER rtol=1.0000000000000001e-7 scd=4.007885047779077 mescd=7.689215341561337 statistics=ODEStatistics(948, 3, 2175, 9, 151, 2137)
+BDF ndf variable ROBER rtol=1.0e-10 scd=6.273497816506719 mescd=9.954828112089848 statistics=ODEStatistics(2588, 5, 5879, 8, 378, 5845)
+BDF ndf variable ROBER mean scd difference: 0.026037217667159086 worst scd difference: -1.5959966507616805
+BDF ndf variable HIRES rtol=1.0e-5 scd=1.9615868390966216 mescd=4.169175195467507 statistics=ODEStatistics(138, 11, 429, 10, 42, 337)
+BDF ndf variable HIRES rtol=1.0000000000000001e-7 scd=5.091102920135687 mescd=7.637494282819314 statistics=ODEStatistics(262, 16, 685, 8, 58, 611)
+BDF ndf variable HIRES rtol=1.0e-10 scd=6.787811772349485 mescd=8.995400128720371 statistics=ODEStatistics(665, 14, 1559, 9, 106, 1476)
+BDF ndf variable HIRES mean scd difference: -0.01699270271029291 worst scd difference: -0.6266131609033785
+BDF ndf variable BEAM rtol=0.0001 scd=2.4289281040444366 mescd=3.3080127091908484 statistics=ODEStatistics(17982, 204, 36480, 1, 713, 36397)
+BDF ndf variable BEAM rtol=1.0000000000000001e-7 scd=6.690930061866954 mescd=7.518391203927954 statistics=ODEStatistics(77335, 1014, 156781, 1, 3754, 156698)
+BDF ndf variable BEAM mean scd difference: -0.16331133127802575 worst scd difference: -0.7264272349152057
+BDF Thermal RC maximum error [K]: 9.780656682778499e-6
+BDF Integrated cubic loop final error: 5.997329599605195e-8
+DOPRI5 kepler_e1 tol=1.000000e-04 scd=0.42307675 accepted=32 rejected=0 calls=194
+DOPRI5 kepler_e1 tol=3.162278e-05 scd=1.06572651 accepted=39 rejected=0 calls=236
+DOPRI5 kepler_e1 tol=1.000000e-05 scd=1.75906440 accepted=49 rejected=0 calls=296
+DOPRI5 kepler_e1 tol=3.162278e-06 scd=2.48071289 accepted=61 rejected=0 calls=368
+DOPRI5 kepler_e1 tol=1.000000e-06 scd=3.23178297 accepted=76 rejected=0 calls=458
+DOPRI5 kepler_e1 tol=3.162278e-07 scd=4.03243620 accepted=96 rejected=0 calls=578
+DOPRI5 kepler_e1 tol=1.000000e-07 scd=4.96015434 accepted=120 rejected=0 calls=722
+DOPRI5 kepler_e1 tol=3.162278e-08 scd=6.24078944 accepted=151 rejected=0 calls=908
+DOPRI5 kepler_e1 tol=1.000000e-08 scd=6.07595061 accepted=190 rejected=0 calls=1142
+DOPRI5 kepler_e1 tol=3.162278e-09 scd=6.37508180 accepted=239 rejected=0 calls=1436
+DOPRI5 kepler_e1 tol=1.000000e-09 scd=6.78072688 accepted=300 rejected=0 calls=1802
+DOPRI5 kepler_e1 tol=3.162278e-10 scd=7.22787792 accepted=378 rejected=0 calls=2270
+DOPRI5 kepler_e1 tol=1.000000e-10 scd=7.69579717 accepted=475 rejected=0 calls=2852
+DOPRI5 kepler_e3 tol=1.000000e-04 scd=0.82909291 accepted=39 rejected=9 calls=290
+DOPRI5 kepler_e3 tol=3.162278e-05 scd=1.29551280 accepted=46 rejected=9 calls=332
+DOPRI5 kepler_e3 tol=1.000000e-05 scd=1.85387617 accepted=56 rejected=10 calls=398
+DOPRI5 kepler_e3 tol=3.162278e-06 scd=2.44177316 accepted=68 rejected=9 calls=464
+DOPRI5 kepler_e3 tol=1.000000e-06 scd=3.06578680 accepted=84 rejected=9 calls=560
+DOPRI5 kepler_e3 tol=3.162278e-07 scd=3.65216065 accepted=103 rejected=3 calls=638
+DOPRI5 kepler_e3 tol=1.000000e-07 scd=4.38428043 accepted=129 rejected=0 calls=776
+DOPRI5 kepler_e3 tol=3.162278e-08 scd=5.32964946 accepted=161 rejected=0 calls=968
+DOPRI5 kepler_e3 tol=1.000000e-08 scd=6.38432660 accepted=203 rejected=0 calls=1220
+DOPRI5 kepler_e3 tol=3.162278e-09 scd=6.47655084 accepted=255 rejected=0 calls=1532
+DOPRI5 kepler_e3 tol=1.000000e-09 scd=6.79033404 accepted=320 rejected=0 calls=1922
+DOPRI5 kepler_e3 tol=3.162278e-10 scd=7.20942944 accepted=402 rejected=0 calls=2414
+DOPRI5 kepler_e3 tol=1.000000e-10 scd=7.66896504 accepted=506 rejected=0 calls=3038
+DOPRI5 kepler_e5 tol=1.000000e-04 scd=0.97303499 accepted=46 rejected=12 calls=350
+DOPRI5 kepler_e5 tol=3.162278e-05 scd=1.38585649 accepted=55 rejected=13 calls=410
+DOPRI5 kepler_e5 tol=1.000000e-05 scd=1.98191460 accepted=67 rejected=16 calls=500
+DOPRI5 kepler_e5 tol=3.162278e-06 scd=2.62857241 accepted=82 rejected=18 calls=602
+DOPRI5 kepler_e5 tol=1.000000e-06 scd=3.30216467 accepted=100 rejected=20 calls=722
+DOPRI5 kepler_e5 tol=3.162278e-07 scd=3.85023456 accepted=124 rejected=18 calls=854
+DOPRI5 kepler_e5 tol=1.000000e-07 scd=4.45223810 accepted=152 rejected=9 calls=968
+DOPRI5 kepler_e5 tol=3.162278e-08 scd=5.24963059 accepted=190 rejected=3 calls=1160
+DOPRI5 kepler_e5 tol=1.000000e-08 scd=6.35534081 accepted=238 rejected=0 calls=1430
+DOPRI5 kepler_e5 tol=3.162278e-09 scd=6.62236856 accepted=299 rejected=0 calls=1796
+DOPRI5 kepler_e5 tol=1.000000e-09 scd=6.88859590 accepted=376 rejected=0 calls=2258
+DOPRI5 kepler_e5 tol=3.162278e-10 scd=7.30148530 accepted=473 rejected=0 calls=2840
+DOPRI5 kepler_e5 tol=1.000000e-10 scd=7.76371842 accepted=595 rejected=0 calls=3572
+DOPRI5 kepler_e7 tol=1.000000e-04 scd=1.12269533 accepted=59 rejected=16 calls=452
+DOPRI5 kepler_e7 tol=3.162278e-05 scd=1.41234377 accepted=70 rejected=20 calls=542
+DOPRI5 kepler_e7 tol=1.000000e-05 scd=2.01365481 accepted=84 rejected=23 calls=644
+DOPRI5 kepler_e7 tol=3.162278e-06 scd=2.74965836 accepted=103 rejected=28 calls=788
+DOPRI5 kepler_e7 tol=1.000000e-06 scd=3.40581591 accepted=126 rejected=33 calls=956
+DOPRI5 kepler_e7 tol=3.162278e-07 scd=4.07581484 accepted=155 rejected=37 calls=1154
+DOPRI5 kepler_e7 tol=1.000000e-07 scd=4.71998457 accepted=192 rejected=33 calls=1352
+DOPRI5 kepler_e7 tol=3.162278e-08 scd=5.35538167 accepted=236 rejected=18 calls=1526
+DOPRI5 kepler_e7 tol=1.000000e-08 scd=6.40023793 accepted=294 rejected=6 calls=1802
+DOPRI5 kepler_e7 tol=3.162278e-09 scd=6.61437638 accepted=369 rejected=0 calls=2216
+DOPRI5 kepler_e7 tol=1.000000e-09 scd=6.88131411 accepted=464 rejected=0 calls=2786
+DOPRI5 kepler_e7 tol=3.162278e-10 scd=7.29859001 accepted=584 rejected=0 calls=3506
+DOPRI5 kepler_e7 tol=1.000000e-10 scd=7.76526110 accepted=734 rejected=0 calls=4406
+DOPRI5 kepler_e9 tol=1.000000e-04 scd=0.91668842 accepted=86 rejected=24 calls=662
+DOPRI5 kepler_e9 tol=3.162278e-05 scd=1.32146691 accepted=100 rejected=31 calls=788
+DOPRI5 kepler_e9 tol=1.000000e-05 scd=1.81017457 accepted=119 rejected=36 calls=932
+DOPRI5 kepler_e9 tol=3.162278e-06 scd=2.62309559 accepted=144 rejected=44 calls=1130
+DOPRI5 kepler_e9 tol=1.000000e-06 scd=3.37778658 accepted=177 rejected=53 calls=1382
+DOPRI5 kepler_e9 tol=3.162278e-07 scd=4.05110332 accepted=217 rejected=63 calls=1682
+DOPRI5 kepler_e9 tol=1.000000e-07 scd=4.65574175 accepted=267 rejected=69 calls=2018
+DOPRI5 kepler_e9 tol=3.162278e-08 scd=5.38787469 accepted=329 rejected=60 calls=2336
+DOPRI5 kepler_e9 tol=1.000000e-08 scd=6.43298988 accepted=405 rejected=25 calls=2582
+DOPRI5 kepler_e9 tol=3.162278e-09 scd=6.36609815 accepted=504 rejected=1 calls=3032
+DOPRI5 kepler_e9 tol=1.000000e-09 scd=6.64704720 accepted=635 rejected=1 calls=3818
+DOPRI5 kepler_e9 tol=3.162278e-10 scd=7.07075320 accepted=799 rejected=1 calls=4802
+DOPRI5 kepler_e9 tol=1.000000e-10 scd=7.54183647 accepted=1006 rejected=1 calls=6044
+DOPRI5 arenstorf tol=1.000000e-04 scd=2.58580507 accepted=64 rejected=18 calls=494
+DOPRI5 arenstorf tol=3.162278e-05 scd=2.90786693 accepted=78 rejected=24 calls=614
+DOPRI5 arenstorf tol=1.000000e-05 scd=3.15283627 accepted=93 rejected=28 calls=728
+DOPRI5 arenstorf tol=3.162278e-06 scd=3.26057010 accepted=113 rejected=27 calls=842
+DOPRI5 arenstorf tol=1.000000e-06 scd=3.60554639 accepted=139 rejected=25 calls=986
+DOPRI5 arenstorf tol=3.162278e-07 scd=4.23350853 accepted=173 rejected=23 calls=1178
+DOPRI5 arenstorf tol=1.000000e-07 scd=5.05006451 accepted=216 rejected=24 calls=1442
+DOPRI5 arenstorf tol=3.162278e-08 scd=6.45362454 accepted=270 rejected=25 calls=1772
+DOPRI5 arenstorf tol=1.000000e-08 scd=6.34886043 accepted=338 rejected=23 calls=2168
+DOPRI5 arenstorf tol=3.162278e-09 scd=6.57321933 accepted=422 rejected=13 calls=2612
+DOPRI5 arenstorf tol=1.000000e-09 scd=6.94787675 accepted=530 rejected=5 calls=3212
+DOPRI5 arenstorf tol=3.162278e-10 scd=7.37595230 accepted=667 rejected=2 calls=4016
+DOPRI5 arenstorf tol=1.000000e-10 scd=7.83024496 accepted=841 rejected=2 calls=5060
+DOPRI5 pleiades tol=1.000000e-04 scd=0.49617233 accepted=74 rejected=26 calls=602
+DOPRI5 pleiades tol=3.162278e-05 scd=1.04334771 accepted=88 rejected=30 calls=710
+DOPRI5 pleiades tol=1.000000e-05 scd=1.51077753 accepted=106 rejected=36 calls=854
+DOPRI5 pleiades tol=3.162278e-06 scd=1.87292409 accepted=130 rejected=44 calls=1046
+DOPRI5 pleiades tol=1.000000e-06 scd=2.39067371 accepted=160 rejected=48 calls=1250
+DOPRI5 pleiades tol=3.162278e-07 scd=2.96909508 accepted=197 rejected=52 calls=1496
+DOPRI5 pleiades tol=1.000000e-07 scd=3.49458359 accepted=244 rejected=51 calls=1772
+DOPRI5 pleiades tol=3.162278e-08 scd=4.20029775 accepted=303 rejected=46 calls=2096
+DOPRI5 pleiades tol=1.000000e-08 scd=4.95351130 accepted=377 rejected=33 calls=2462
+DOPRI5 pleiades tol=3.162278e-09 scd=5.66575859 accepted=471 rejected=14 calls=2912
+DOPRI5 pleiades tol=1.000000e-09 scd=6.35437178 accepted=592 rejected=2 calls=3566
+DOPRI5 pleiades tol=3.162278e-10 scd=7.12573540 accepted=746 rejected=0 calls=4478
+DOPRI5 pleiades tol=1.000000e-10 scd=7.83241681 accepted=940 rejected=0 calls=5642
+BDF large bdf medakzo 400 rtol=0.0001 scd=5.291717923117256 mescd=5.291873235354536 statistics=ODEStatistics(462, 4, 1020, 9, 93, 962)
+BDF large bdf medakzo 400 rtol=1.0e-6 scd=6.728749700464205 mescd=6.728905012701485 statistics=ODEStatistics(833, 8, 1761, 8, 140, 1709)
+BDF large bdf medakzo 400 rtol=1.0e-8 scd=8.478083861805153 mescd=8.478239174042432 statistics=ODEStatistics(1645, 10, 3403, 6, 251, 3363)
+BDF large bdf medakzo 400 mean scd difference: -0.0027990298597730025 worst scd difference: -0.8501659536327173
+BDF large ndf medakzo 400 rtol=0.0001 scd=5.167629098136067 mescd=5.167784410373347 statistics=ODEStatistics(430, 3, 1008, 8, 92, 956)
+BDF large ndf medakzo 400 rtol=1.0e-6 scd=6.999442347376276 mescd=6.999597659613556 statistics=ODEStatistics(833, 7, 1756, 8, 138, 1704)
+BDF large ndf medakzo 400 rtol=1.0e-8 scd=8.503372795445818 mescd=8.503528107683099 statistics=ODEStatistics(1641, 8, 3376, 6, 248, 3336)
+BDF large ndf medakzo 400 mean scd difference: -0.006529111740373395 worst scd difference: -0.6012211958173337
+BDF large medakzo 400 bandwidths=(2, 2) colors=5
+BDF large bdf heat2d 100 rtol=0.0001 scd=3.62076662780406 mescd=4.537220590058183 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 100 rtol=1.0e-6 scd=5.2317820897149305 mescd=6.1482360520000885 statistics=ODEStatistics(40, 1, 88, 1, 11, 78)
+BDF large bdf heat2d 100 rtol=1.0e-8 scd=6.597556757585295 mescd=7.514010720681536 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 100 mean scd difference: -0.21886683594620365 worst scd difference: -1.1250199316170226
+BDF large ndf heat2d 100 rtol=0.0001 scd=4.07291406094225 mescd=4.989368023195751 statistics=ODEStatistics(22, 0, 50, 1, 6, 40)
+BDF large ndf heat2d 100 rtol=1.0e-6 scd=5.25143481514848 mescd=6.167888777602307 statistics=ODEStatistics(36, 3, 84, 1, 11, 74)
+BDF large ndf heat2d 100 rtol=1.0e-8 scd=6.783788944064194 mescd=7.700242906475327 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 100 mean scd difference: 0.018973386046024537 worst scd difference: -0.5056752580342225
+BDF large heat2d 100 bandwidths=(10, 10) colors=7
+BDF large bdf heat2d 400 rtol=0.0001 scd=3.5739766881615798 mescd=4.488462315888285 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 400 rtol=1.0e-6 scd=5.232947396821 mescd=6.147433024841934 statistics=ODEStatistics(40, 1, 89, 1, 11, 79)
+BDF large bdf heat2d 400 rtol=1.0e-8 scd=6.6051407079053845 mescd=7.519626336040712 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 400 mean scd difference: -0.24213643211486946 worst scd difference: -1.1474257047546628
+BDF large ndf heat2d 400 rtol=0.0001 scd=4.092265994374659 mescd=5.006751622504318 statistics=ODEStatistics(22, 0, 50, 1, 6, 40)
+BDF large ndf heat2d 400 rtol=1.0e-6 scd=5.031668267718621 mescd=5.946153895479497 statistics=ODEStatistics(35, 3, 82, 1, 11, 72)
+BDF large ndf heat2d 400 rtol=1.0e-8 scd=6.773503256140022 mescd=7.687988883954986 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 400 mean scd difference: 0.02510927718696025 worst scd difference: -0.2947317322813783
+BDF large heat2d 400 bandwidths=(20, 20) colors=7
+BDF large bdf heat2d 900 rtol=0.0001 scd=3.5635057237356516 mescd=4.477594031303824 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 900 rtol=1.0e-6 scd=5.233289710257158 mescd=6.147378018040666 statistics=ODEStatistics(40, 1, 89, 1, 11, 79)
+BDF large bdf heat2d 900 rtol=1.0e-8 scd=6.606426321939682 mescd=7.520514630184482 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 900 mean scd difference: -0.24680251694119365 worst scd difference: -1.1542234921064232
+BDF large ndf heat2d 900 rtol=0.0001 scd=4.096200273086237 mescd=5.010288581737116 statistics=ODEStatistics(22, 0, 50, 1, 6, 40)
+BDF large ndf heat2d 900 rtol=1.0e-6 scd=5.023409744659093 mescd=5.9374980522959175 statistics=ODEStatistics(35, 3, 82, 1, 11, 72)
+BDF large ndf heat2d 900 rtol=1.0e-8 scd=6.770673682593065 mescd=7.6847619916377985 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 900 mean scd difference: 0.025881913022773775 worst scd difference: -0.3014902553409078
+BDF large heat2d 900 bandwidths=(30, 30) colors=7
+BDF large bdf heat2d 2500 rtol=0.0001 scd=3.5577906569320836 mescd=4.471667254881135 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 2500 rtol=1.0e-6 scd=5.233500724339221 mescd=6.147377323183338 statistics=ODEStatistics(40, 1, 89, 1, 11, 79)
+BDF large bdf heat2d 2500 rtol=1.0e-8 scd=6.607048488166701 mescd=7.52092508806639 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 2500 mean scd difference: -0.24945102579287715 worst scd difference: -1.158318178845363
+BDF large ndf heat2d 2500 rtol=0.0001 scd=4.098280610318141 mescd=5.012157208311515 statistics=ODEStatistics(22, 0, 51, 1, 6, 41)
+BDF large ndf heat2d 2500 rtol=1.0e-6 scd=5.017946093171841 mescd=5.931822691180764 statistics=ODEStatistics(35, 3, 82, 1, 11, 72)
+BDF large ndf heat2d 2500 rtol=1.0e-8 scd=6.768980757184531 mescd=7.682857356814538 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 2500 mean scd difference: 0.02627632053360587 worst scd difference: -0.3060539068281587
+BDF large heat2d 2500 bandwidths=(50, 50) colors=7
+BDF large bdf heat2d 4900 rtol=0.0001 scd=3.5561553200244878 mescd=4.469971965908758 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 4900 rtol=1.0e-6 scd=5.233564615053306 mescd=6.147381261229585 statistics=ODEStatistics(40, 1, 89, 1, 11, 79)
+BDF large bdf heat2d 4900 rtol=1.0e-8 scd=6.6072154612970335 mescd=7.52103211490442 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 4900 mean scd difference: -0.2502112714993512 worst scd difference: -1.1595085237048526
+BDF large ndf heat2d 4900 rtol=0.0001 scd=4.098866935218879 mescd=5.0126835811251045 statistics=ODEStatistics(22, 0, 51, 1, 6, 41)
+BDF large ndf heat2d 4900 rtol=1.0e-6 scd=5.016226576100687 mescd=5.930043222285262 statistics=ODEStatistics(35, 3, 82, 1, 11, 72)
+BDF large ndf heat2d 4900 rtol=1.0e-8 scd=6.768475338066914 mescd=7.682291994101608 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 4900 mean scd difference: 0.026397977583531834 worst scd difference: -0.30747342389931287
+BDF large heat2d 4900 bandwidths=(70, 70) colors=7
+BDF large bdf heat2d 10000 rtol=0.0001 scd=3.5552709214186913 mescd=4.469055258074903 statistics=ODEStatistics(23, 0, 53, 1, 7, 43)
+BDF large bdf heat2d 10000 rtol=1.0e-6 scd=5.233599843996166 mescd=6.147384182097561 statistics=ODEStatistics(40, 1, 89, 1, 11, 79)
+BDF large bdf heat2d 10000 rtol=1.0e-8 scd=6.60730366944923 mescd=7.521088009311988 statistics=ODEStatistics(63, 1, 135, 1, 14, 125)
+BDF large bdf heat2d 10000 mean scd difference: -0.2506259518607695 worst scd difference: -1.1602126059604227
+BDF large ndf heat2d 10000 rtol=0.0001 scd=4.099182340902621 mescd=5.012966677626529 statistics=ODEStatistics(22, 0, 51, 1, 6, 41)
+BDF large ndf heat2d 10000 rtol=1.0e-6 scd=5.0152644974398575 mescd=5.929048834475947 statistics=ODEStatistics(35, 3, 82, 1, 11, 72)
+BDF large ndf heat2d 10000 rtol=1.0e-8 scd=6.768200594048117 mescd=7.681984935744136 statistics=ODEStatistics(65, 2, 140, 1, 15, 130)
+BDF large ndf heat2d 10000 mean scd difference: 0.026461003201624242 worst scd difference: -0.3083355025601424
+BDF large heat2d 10000 bandwidths=(100, 100) colors=7
+SIGNAL P1 DOPRI5 rtol=1e-06 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 DOPRI5 rtol=1e-08 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 DOPRI5 rtol=1e-10 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 BDF rtol=1e-06 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 BDF rtol=1e-08 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 BDF rtol=1e-10 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 NDF rtol=1e-06 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 NDF rtol=1e-08 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P1 NDF rtol=1e-10 reference=9.237944542e-16 simscape=1.844040529e-16 events=2
+SIGNAL P2 DOPRI5 rtol=1e-06 reference=2.423786314e-07 simscape=2.416566915e-07 events=7
+SIGNAL P2 DOPRI5 rtol=1e-08 reference=2.125729953e-08 simscape=2.136404775e-08 events=7
+SIGNAL P2 DOPRI5 rtol=1e-10 reference=3.130470883e-10 simscape=9.133033219e-10 events=7
+SIGNAL P2 BDF rtol=1e-06 reference=4.761034874e-06 simscape=4.760537362e-06 events=7
+SIGNAL P2 BDF rtol=1e-08 reference=7.608903962e-08 simscape=7.556500089e-08 events=7
+SIGNAL P2 BDF rtol=1e-10 reference=1.640160820e-09 simscape=1.174333200e-09 events=7
+SIGNAL P2 NDF rtol=1e-06 reference=4.103640147e-06 simscape=4.103219789e-06 events=7
+SIGNAL P2 NDF rtol=1e-08 reference=1.005124060e-07 simscape=1.000920477e-07 events=7
+SIGNAL P2 NDF rtol=1e-10 reference=1.646193182e-09 simscape=1.225834850e-09 events=7
+SIGNAL P3 DOPRI5 rtol=1e-06 reference=2.957837999e-07 simscape=2.973907963e-07 events=82
+SIGNAL P3 DOPRI5 rtol=1e-08 reference=4.704402451e-08 simscape=4.689201320e-08 events=82
+SIGNAL P3 DOPRI5 rtol=1e-10 reference=8.455703260e-10 simscape=2.325443971e-09 events=82
+SIGNAL P3 BDF rtol=1e-06 reference=1.924613859e-05 simscape=1.924485030e-05 events=82
+SIGNAL P3 BDF rtol=1e-08 reference=1.048923329e-07 simscape=1.039992199e-07 events=82
+SIGNAL P3 BDF rtol=1e-10 reference=1.824702910e-09 simscape=3.048588043e-09 events=82
+SIGNAL P3 NDF rtol=1e-06 reference=1.946777100e-05 simscape=1.946679699e-05 events=82
+SIGNAL P3 NDF rtol=1e-08 reference=6.963427816e-08 simscape=6.969432429e-08 events=82
+SIGNAL P3 NDF rtol=1e-10 reference=1.453182972e-09 simscape=2.919445027e-09 events=82
+SIGNAL P4 DOPRI5 rtol=1e-06 reference=2.706439340e-07 simscape=2.689903380e-07 events=2
+SIGNAL P4 DOPRI5 rtol=1e-08 reference=3.926653003e-09 simscape=3.279683044e-09 events=2
+SIGNAL P4 DOPRI5 rtol=1e-10 reference=4.593088872e-11 simscape=1.845810763e-09 events=2
+SIGNAL P4 BDF rtol=1e-06 reference=5.208820690e-06 simscape=5.206928949e-06 events=2
+SIGNAL P4 BDF rtol=1e-08 reference=8.128834972e-08 simscape=8.110278749e-08 events=2
+SIGNAL P4 BDF rtol=1e-10 reference=1.857018631e-09 simscape=1.867080268e-09 events=2
+SIGNAL P4 NDF rtol=1e-06 reference=4.917341981e-06 simscape=4.916317661e-06 events=2
+SIGNAL P4 NDF rtol=1e-08 reference=7.144081645e-08 simscape=7.133034737e-08 events=2
+SIGNAL P4 NDF rtol=1e-10 reference=2.086716966e-09 simscape=2.351183988e-09 events=2
+ACTUATOR A1 DOPRI5 rtol=1e-06 reference=2.777373492e-08 simscape=2.765811880e-08 event_s=none
+ACTUATOR A1 DOPRI5 rtol=1e-08 reference=1.886335642e-09 simscape=1.711364606e-09 event_s=none
+ACTUATOR A1 DOPRI5 rtol=1e-10 reference=1.628328157e-11 simscape=1.973896181e-10 event_s=none
+ACTUATOR A1 BDF rtol=1e-06 reference=3.524330390e-06 simscape=3.524330368e-06 event_s=none
+ACTUATOR A1 BDF rtol=1e-08 reference=9.123419378e-08 simscape=9.123417176e-08 event_s=none
+ACTUATOR A1 BDF rtol=1e-10 reference=7.374648426e-09 simscape=7.374626411e-09 event_s=none
+ACTUATOR A1 NDF rtol=1e-06 reference=3.394887512e-06 simscape=3.394887490e-06 event_s=none
+ACTUATOR A1 NDF rtol=1e-08 reference=6.073403635e-08 simscape=6.073401434e-08 event_s=none
+ACTUATOR A1 NDF rtol=1e-10 reference=6.868053867e-09 simscape=6.868031853e-09 event_s=none
+ACTUATOR A2 DOPRI5 rtol=1e-06 reference=1.474878767e-07 simscape=1.474038470e-07 event_s=1.075664826e-10
+ACTUATOR A2 DOPRI5 rtol=1e-08 reference=6.842566479e-09 simscape=5.732544723e-09 event_s=5.220829845e-12
+ACTUATOR A2 DOPRI5 rtol=1e-10 reference=8.843375980e-11 simscape=1.039167209e-09 event_s=2.392096937e-14
+ACTUATOR A2 BDF rtol=1e-06 reference=2.030919620e-05 simscape=2.030808618e-05 event_s=1.122294971e-08
+ACTUATOR A2 BDF rtol=1e-08 reference=3.009298811e-07 simscape=2.998198594e-07 event_s=1.672000108e-10
+ACTUATOR A2 BDF rtol=1e-10 reference=7.322690147e-09 simscape=7.322485548e-09 event_s=3.209082305e-13
+ACTUATOR A2 NDF rtol=1e-06 reference=3.469247281e-05 simscape=3.469136279e-05 event_s=1.916689370e-08
+ACTUATOR A2 NDF rtol=1e-08 reference=4.818533076e-07 simscape=4.807432858e-07 event_s=2.665305763e-10
+ACTUATOR A2 NDF rtol=1e-10 reference=6.866679019e-09 simscape=6.866474420e-09 event_s=1.251620335e-13
+PENDULUM B1 dopri5 rtol=1e-06 F=1 S=1 apex=7 error=1.046061874e-05 stop=7.596261408816
+PENDULUM B1 dopri5 rtol=1e-08 F=1 S=1 apex=7 error=2.799761312e-08 stop=7.596271377874
+PENDULUM B1 dopri5 rtol=1e-10 F=1 S=1 apex=7 error=2.294191503e-10 stop=7.596271405776
+PENDULUM B1 bdf rtol=1e-06 F=1 S=1 apex=7 error=1.980166476e-05 stop=7.596282227532
+PENDULUM B1 bdf rtol=1e-08 F=1 S=1 apex=7 error=3.147416958e-07 stop=7.596271318891
+PENDULUM B1 bdf rtol=1e-10 F=1 S=1 apex=7 error=5.701897177e-09 stop=7.596271402142
+PENDULUM B1 ndf rtol=1e-06 F=1 S=1 apex=7 error=3.424456086e-05 stop=7.596305650432
+PENDULUM B1 ndf rtol=1e-08 F=1 S=1 apex=7 error=1.309906672e-07 stop=7.596271509294
+PENDULUM B1 ndf rtol=1e-10 F=1 S=1 apex=7 error=5.294275240e-09 stop=7.596271401600
+PENDULUM B2 stop=7.596271405776 modelica_error=5.776426448e-09 simulink_error=2.661942236e-04
+PENDULUM B2 case=i gamma=-21.991134443900 modelica_error=3.444390043e-05
+PENDULUM B2 case=ii gamma=-10.150122455841 modelica_error=2.245584082e-05
+PENDULUM B2 case=iii gamma=-14.198171195855 modelica_error=2.880414504e-05
+PENDULUM B3 case=i kicks=1 angle_error=4.718899049e-08 rate_error=4.583447577e-08
+PENDULUM B3 case=ii kicks=1 amplitude=3.141592519107 distance_error=1.344824412e-07
+PENDULUM B3 case=iii kicks=1 amplitude=3.141592475756 distance_error=1.778337833e-07
+PENDULUM B4 heun h=2.000000000e-03 error=3.143621410e-05 order=- F=1 S=1 apex=5
+PENDULUM B4 heun h=1.000000000e-03 error=7.890566643e-06 order=1.9942 F=1 S=1 apex=5
+PENDULUM B4 heun h=5.000000000e-04 error=1.976706383e-06 order=1.9970 F=1 S=1 apex=5
+PENDULUM B4 heun h=2.500000000e-04 error=4.946805632e-07 order=1.9985 F=1 S=1 apex=5
+PENDULUM B4 rk4 h=1.000000000e-02 error=7.086354881e-08 order=- F=1 S=1 apex=5
+PENDULUM B4 rk4 h=5.000000000e-03 error=4.560346767e-09 order=3.9578 F=1 S=1 apex=5
+PENDULUM B4 rk4 h=2.500000000e-03 error=2.891233919e-10 order=3.9794 F=1 S=1 apex=5
+PENDULUM B4 rk4 h=1.250000000e-03 error=1.815969597e-11 order=3.9929 F=1 S=1 apex=5
+DELAY D1 DOPRI5 rtol=1e-06 reference=1.477885302e-05 simscape=6.211338572e-04 events=6
+DELAY D1 DOPRI5 rtol=1e-08 reference=3.437964606e-07 simscape=6.211300524e-04 events=6
+DELAY D1 DOPRI5 rtol=1e-10 reference=4.788710262e-09 simscape=6.211299724e-04 events=6
+DELAY D1 BDF rtol=1e-06 reference=1.233380917e-05 simscape=6.211299695e-04 events=6
+DELAY D1 BDF rtol=1e-08 reference=1.725227280e-07 simscape=6.211299785e-04 events=6
+DELAY D1 BDF rtol=1e-10 reference=3.259463690e-09 simscape=6.211299786e-04 events=6
+DELAY D1 NDF rtol=1e-06 reference=1.329762088e-05 simscape=6.211299648e-04 events=6
+DELAY D1 NDF rtol=1e-08 reference=1.542382731e-07 simscape=6.211299789e-04 events=6
+DELAY D1 NDF rtol=1e-10 reference=3.056020912e-09 simscape=6.211299786e-04 events=6
+DELAY D2 DOPRI5 rtol=1e-06 reference=1.092144754e-06 simscape=9.031043285e-05 events=1
+DELAY D2 DOPRI5 rtol=1e-08 reference=3.306136461e-07 simscape=9.100947897e-05 events=1
+DELAY D2 DOPRI5 rtol=1e-10 reference=2.839079760e-09 simscape=9.124666319e-05 events=1
+DELAY D2 BDF rtol=1e-06 reference=3.297408535e-06 simscape=8.932284605e-05 events=1
+DELAY D2 BDF rtol=1e-08 reference=4.545765740e-08 simscape=9.123164496e-05 events=1
+DELAY D2 BDF rtol=1e-10 reference=1.156653776e-09 simscape=9.124764853e-05 events=1
+DELAY D2 NDF rtol=1e-06 reference=3.819164436e-06 simscape=9.034329664e-05 events=1
+DELAY D2 NDF rtol=1e-08 reference=6.639174099e-08 simscape=9.123756598e-05 events=1
+DELAY D2 NDF rtol=1e-10 reference=1.052302047e-09 simscape=9.124753053e-05 events=1
+DELAY D3 DOPRI5 rtol=1e-06 reference=5.716868722e-05 simscape=3.503091708e-03 events=9
+DELAY D3 DOPRI5 rtol=1e-08 reference=6.615233143e-07 simscape=3.493081762e-03 events=9
+DELAY D3 DOPRI5 rtol=1e-10 reference=7.418404779e-09 simscape=3.493394761e-03 events=9
+DELAY D3 BDF rtol=1e-06 reference=4.293535953e-05 simscape=3.456857887e-03 events=9
+DELAY D3 BDF rtol=1e-08 reference=7.086106283e-07 simscape=3.492878058e-03 events=9
+DELAY D3 BDF rtol=1e-10 reference=1.424858703e-08 simscape=3.493384883e-03 events=9
+DELAY D3 NDF rtol=1e-06 reference=4.585502542e-05 simscape=3.456622195e-03 events=9
+DELAY D3 NDF rtol=1e-08 reference=9.656369246e-07 simscape=3.492636765e-03 events=9
+DELAY D3 NDF rtol=1e-10 reference=1.512764480e-08 simscape=3.493383762e-03 events=9
+DISCRETE E1 DOPRI5 rtol=1e-06 reference=6.700261374e-08 simscape=6.738241076e-08 events=88
+DISCRETE E1 DOPRI5 rtol=1e-08 reference=1.661354974e-09 simscape=1.817555325e-09 events=88
+DISCRETE E1 DOPRI5 rtol=1e-10 reference=3.949217687e-11 simscape=8.838666321e-10 events=88
+DISCRETE E1 BDF rtol=1e-06 reference=3.341132444e-06 simscape=3.340839643e-06 events=88
+DISCRETE E1 BDF rtol=1e-08 reference=8.957496049e-08 simscape=8.927222385e-08 events=88
+DISCRETE E1 BDF rtol=1e-10 reference=8.129335300e-10 simscape=1.042547424e-09 events=88
+DISCRETE E1 NDF rtol=1e-06 reference=5.380752855e-06 simscape=5.381037839e-06 events=88
+DISCRETE E1 NDF rtol=1e-08 reference=7.626735309e-08 simscape=7.613653510e-08 events=88
+DISCRETE E1 NDF rtol=1e-10 reference=1.588960316e-09 simscape=1.595726376e-09 events=88
+DISCRETE E2 DOPRI5 rtol=1e-06 reference=1.741293424e-07 simscape=1.733630537e-07 events=35
+DISCRETE E2 DOPRI5 rtol=1e-08 reference=1.754846479e-08 simscape=1.554053108e-08 events=35
+DISCRETE E2 DOPRI5 rtol=1e-10 reference=2.365036200e-10 simscape=2.188831671e-09 events=35
+DISCRETE E2 BDF rtol=1e-06 reference=6.996422895e-06 simscape=6.995638685e-06 events=35
+DISCRETE E2 BDF rtol=1e-08 reference=9.060943573e-08 simscape=8.850278321e-08 events=35
+DISCRETE E2 BDF rtol=1e-10 reference=1.455765453e-09 simscape=9.506249990e-10 events=35
+DISCRETE E2 NDF rtol=1e-06 reference=3.667806796e-06 simscape=3.667061920e-06 events=35
+DISCRETE E2 NDF rtol=1e-08 reference=9.077790562e-08 simscape=8.908926083e-08 events=35
+DISCRETE E2 NDF rtol=1e-10 reference=9.791834641e-10 simscape=1.436344377e-09 events=35
+VECTOR V1 DOPRI5 rtol=1e-06 reference=5.125024572e-06 simscape=5.124416554e-06
+VECTOR V1 DOPRI5 rtol=1e-08 reference=7.519715590e-08 simscape=7.461790358e-08
+VECTOR V1 DOPRI5 rtol=1e-10 reference=1.289374935e-09 simscape=1.528268071e-09
+VECTOR V1 BDF rtol=1e-06 reference=4.990644489e-06 simscape=4.990299394e-06
+VECTOR V1 BDF rtol=1e-08 reference=1.160568964e-07 simscape=1.157118003e-07
+VECTOR V1 BDF rtol=1e-10 reference=2.902459917e-09 simscape=2.586915086e-09
+VECTOR V1 NDF rtol=1e-06 reference=5.560934721e-06 simscape=5.560589627e-06
+VECTOR V1 NDF rtol=1e-08 reference=1.309310100e-07 simscape=1.305859140e-07
+VECTOR V1 NDF rtol=1e-10 reference=2.691156330e-09 simscape=2.423832596e-09
+SLIDER SC1 dopri5 rtol=1e-06 reference=2.900965413e-06 simscape=2.901122799e-06 dependent=0
+SLIDER SC1 dopri5 rtol=1e-08 reference=3.253419480e-08 simscape=3.248995099e-08 dependent=0
+SLIDER SC1 dopri5 rtol=1e-10 reference=4.498565525e-10 simscape=1.028310144e-09 dependent=0
+SLIDER SC1 bdf rtol=1e-06 reference=2.691899657e-06 simscape=2.692928926e-06 dependent=0
+SLIDER SC1 bdf rtol=1e-08 reference=4.664381526e-08 simscape=4.748583599e-08 dependent=0
+SLIDER SC1 bdf rtol=1e-10 reference=1.140618063e-09 simscape=2.106892346e-09 dependent=0
+SLIDER SC1 ndf rtol=1e-06 reference=2.714970531e-06 simscape=2.715899990e-06 dependent=0
+SLIDER SC1 ndf rtol=1e-08 reference=4.219269432e-08 simscape=4.303471506e-08 dependent=0
+SLIDER SC1 ndf rtol=1e-10 reference=1.137163181e-09 simscape=2.099608721e-09 dependent=0
+SLIDER SC2 dopri5 rtol=1e-06 reference=9.103699506e-07 simscape=9.101037952e-07 dependent=1
+SLIDER SC2 dopri5 rtol=1e-08 reference=5.169056150e-09 simscape=5.769300831e-09 dependent=1
+SLIDER SC2 dopri5 rtol=1e-10 reference=5.393538095e-11 simscape=2.517201853e-09 dependent=1
+SLIDER SC2 bdf rtol=1e-06 reference=6.018005702e-06 simscape=6.017458953e-06 dependent=1
+SLIDER SC2 bdf rtol=1e-08 reference=1.091027739e-07 simscape=1.085407071e-07 dependent=1
+SLIDER SC2 bdf rtol=1e-10 reference=3.039617327e-09 simscape=3.065680606e-09 dependent=1
+SLIDER SC2 ndf rtol=1e-06 reference=5.039789754e-06 simscape=5.039586001e-06 dependent=1
+SLIDER SC2 ndf rtol=1e-08 reference=1.090998559e-07 simscape=1.085377891e-07 dependent=1
+SLIDER SC2 ndf rtol=1e-10 reference=3.037754037e-09 simscape=3.064316217e-09 dependent=1
+SPARSE_NETWORK B1 n=10 r=0 rtol=1e-04 scd=4.8084 heat_scd=4.8084 difference=6.327e-09
+SPARSE_NETWORK B1 n=10 r=0 rtol=1e-06 scd=4.7028 heat_scd=4.7028 difference=4.301e-08
+SPARSE_NETWORK B1 n=10 r=0 rtol=1e-08 scd=6.3786 heat_scd=6.3786 difference=9.771e-06
+SPARSE_NETWORK B1 n=30 r=0 rtol=1e-04 scd=4.6810 heat_scd=4.6810 difference=1.415e-09
+SPARSE_NETWORK B1 n=30 r=0 rtol=1e-06 scd=4.7119 heat_scd=4.7119 difference=5.879e-08
+SPARSE_NETWORK B1 n=30 r=0 rtol=1e-08 scd=6.3832 heat_scd=6.3831 difference=0.0001005
+SPARSE_NETWORK B1 n=50 r=0 rtol=1e-04 scd=4.6673 heat_scd=4.6673 difference=1.102e-09
+SPARSE_NETWORK B1 n=50 r=0 rtol=1e-06 scd=4.7128 heat_scd=4.7128 difference=4.876e-08
+SPARSE_NETWORK B1 n=50 r=0 rtol=1e-08 scd=6.3824 heat_scd=6.3827 difference=0.0002098
+SPARSE_NETWORK B1 n=100 r=0 rtol=1e-04 scd=4.6612 heat_scd=4.6612 difference=6.612e-08
+SPARSE_NETWORK B1 n=100 r=0 rtol=1e-06 scd=4.7133 heat_scd=4.7133 difference=9.596e-08
+SPARSE_NETWORK B1 n=100 r=0 rtol=1e-08 scd=6.3842 heat_scd=6.3843 difference=0.0001068
+SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-04 scd=5.0789 largest=200
+SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-06 scd=4.7005 largest=200
+SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-08 scd=6.3911 largest=200
+SPARSE_NETWORK B3 n=5 r=0 rtol=- entries=105
+SPARSE_NETWORK B4 n=100 r=0 rtol=- build_s=0.276143
+SYNCHRONIZER SY1 DOPRI5 rtol=1e-06 reference=1.835762197e-05 simscape=1.834854917e-05 events=47
+SYNCHRONIZER SY1 DOPRI5 rtol=1e-08 reference=2.629101561e-08 simscape=9.877584164e-09 events=47
+SYNCHRONIZER SY1 DOPRI5 rtol=1e-10 reference=1.022751642e-10 simscape=3.610662105e-08 events=47
+SYNCHRONIZER SY1 BDF rtol=1e-06 reference=1.181517786e-05 simscape=1.177900926e-05 events=47
+SYNCHRONIZER SY1 BDF rtol=1e-08 reference=2.205382206e-07 simscape=1.843696208e-07 events=47
+SYNCHRONIZER SY1 BDF rtol=1e-10 reference=3.412083879e-09 simscape=3.275651590e-08 events=47
+SYNCHRONIZER SY1 NDF rtol=1e-06 reference=8.643555289e-06 simscape=8.607386689e-06 events=47
+SYNCHRONIZER SY1 NDF rtol=1e-08 reference=1.222627135e-07 simscape=8.609411372e-08 events=47
+SYNCHRONIZER SY1 NDF rtol=1e-10 reference=2.890262165e-09 simscape=3.327833761e-08 events=47
+SYNCHRONIZER SY2 DOPRI5 rtol=1e-06 reference=2.149757047e-04 simscape=2.141800299e-04 events=61
+SYNCHRONIZER SY2 DOPRI5 rtol=1e-08 reference=3.816921593e-07 simscape=4.139831313e-07 events=74
+SYNCHRONIZER SY2 DOPRI5 rtol=1e-10 reference=4.828586754e-10 simscape=7.951924328e-07 events=55
+SYNCHRONIZER SY2 BDF rtol=1e-06 reference=8.797924971e-05 simscape=8.877492519e-05 events=57
+SYNCHRONIZER SY2 BDF rtol=1e-08 reference=2.979837540e-06 simscape=2.184162255e-06 events=57
+SYNCHRONIZER SY2 BDF rtol=1e-10 reference=2.682752587e-08 simscape=8.225028174e-07 events=55
+SYNCHRONIZER SY2 NDF rtol=1e-06 reference=5.125797636e-05 simscape=5.046230117e-05 events=57
+SYNCHRONIZER SY2 NDF rtol=1e-08 reference=2.924525316e-06 simscape=2.128850030e-06 events=55
+SYNCHRONIZER SY2 NDF rtol=1e-10 reference=4.314972254e-08 simscape=7.525255689e-07 events=55
+SYNCHRONIZER SY3 DOPRI5 rtol=1e-06 reference=1.569782192e-06 simscape=1.569782192e-06 events=29
+SYNCHRONIZER SY3 DOPRI5 rtol=1e-08 reference=2.030131808e-08 simscape=2.045112019e-08 events=29
+SYNCHRONIZER SY3 DOPRI5 rtol=1e-10 reference=1.568394849e-10 simscape=4.984883230e-10 events=29
+SYNCHRONIZER SY3 BDF rtol=1e-06 reference=1.652869398e-06 simscape=1.652719596e-06 events=32
+SYNCHRONIZER SY3 BDF rtol=1e-08 reference=2.303495084e-08 simscape=2.294756052e-08 events=32
+SYNCHRONIZER SY3 BDF rtol=1e-10 reference=2.314447843e-10 simscape=4.637757021e-10 events=30
+SYNCHRONIZER SY3 NDF rtol=1e-06 reference=1.237672892e-06 simscape=1.238020120e-06 events=31
+SYNCHRONIZER SY3 NDF rtol=1e-08 reference=1.951175697e-08 simscape=1.937960428e-08 events=32
+SYNCHRONIZER SY3 NDF rtol=1e-10 reference=6.180198423e-10 simscape=4.556373817e-10 events=45
+SYNCHRONIZER SY4 DOPRI5 rtol=1e-06 reference=2.241040085e-06 simscape=2.240065244e-06 events=44
+SYNCHRONIZER SY4 DOPRI5 rtol=1e-08 reference=1.285890251e-07 simscape=1.292844859e-07 events=44
+SYNCHRONIZER SY4 DOPRI5 rtol=1e-10 reference=2.397898957e-10 simscape=1.211375944e-09 events=44
+SYNCHRONIZER SY4 BDF rtol=1e-06 reference=7.855368195e-06 simscape=7.854749636e-06 events=45
+SYNCHRONIZER SY4 BDF rtol=1e-08 reference=1.061075616e-07 simscape=1.054890019e-07 events=45
+SYNCHRONIZER SY4 BDF rtol=1e-10 reference=9.429878872e-10 simscape=1.660944855e-09 events=45
+SYNCHRONIZER SY4 NDF rtol=1e-06 reference=4.211885431e-06 simscape=4.211266872e-06 events=44
+SYNCHRONIZER SY4 NDF rtol=1e-08 reference=9.327637605e-08 simscape=9.367417678e-08 events=44
+SYNCHRONIZER SY4 NDF rtol=1e-10 reference=1.009441006e-09 simscape=9.318394240e-10 events=44
+SYNCHRONIZER SY5 DOPRI5 rtol=1e-06 reference=1.078018051e-07 simscape=1.078038951e-07 events=30
+SYNCHRONIZER SY5 DOPRI5 rtol=1e-08 reference=7.237819668e-08 simscape=7.236142276e-08 events=30
+SYNCHRONIZER SY5 DOPRI5 rtol=1e-10 reference=2.475929994e-09 simscape=2.492703910e-09 events=30
+SYNCHRONIZER SY5 BDF rtol=1e-06 reference=1.039039119e-06 simscape=1.039037029e-06 events=30
+SYNCHRONIZER SY5 BDF rtol=1e-08 reference=2.023526331e-08 simscape=2.023317326e-08 events=30
+SYNCHRONIZER SY5 BDF rtol=1e-10 reference=2.497723806e-10 simscape=4.379763135e-10 events=30
+SYNCHRONIZER SY5 NDF rtol=1e-06 reference=1.090717185e-06 simscape=1.090937260e-06 events=31
+SYNCHRONIZER SY5 NDF rtol=1e-08 reference=1.377647524e-08 simscape=1.377438519e-08 events=30
+SYNCHRONIZER SY5 NDF rtol=1e-10 reference=2.686792122e-10 simscape=4.281963867e-10 events=31
+
+Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54
+  Expression: event_count == expected_events[method_index]
+   Evaluated: 31 == 30
+  Stacktrace:
+   [1] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54 [inlined]
+   [3] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:20
+SYNCHRONIZER SY6 DOPRI5 rtol=1e-06 reference=1.953158940e-05 simscape=1.952997658e-05 events=12
+SYNCHRONIZER SY6 DOPRI5 rtol=1e-08 reference=1.417255214e-08 simscape=1.755787926e-08 events=12
+SYNCHRONIZER SY6 DOPRI5 rtol=1e-10 reference=1.000486896e-10 simscape=5.802299365e-09 events=12
+SYNCHRONIZER SY6 BDF rtol=1e-06 reference=1.488172286e-05 simscape=1.487584487e-05 events=12
+SYNCHRONIZER SY6 BDF rtol=1e-08 reference=1.275282459e-07 simscape=1.216502617e-07 events=13
+SYNCHRONIZER SY6 BDF rtol=1e-10 reference=1.215132038e-09 simscape=4.662852198e-09 events=12
+SYNCHRONIZER SY6 NDF rtol=1e-06 reference=1.106670367e-05 simscape=1.106082569e-05 events=12
+SYNCHRONIZER SY6 NDF rtol=1e-08 reference=9.231638408e-08 simscape=9.121867188e-08 events=12
+SYNCHRONIZER SY6 NDF rtol=1e-10 reference=1.187944832e-09 simscape=4.816493310e-09 events=12
+SYNCHRONIZER DS1 DOPRI5 rtol=1e-06 reference=2.594567027e-03 simscape=2.594551540e-03 events=50
+SYNCHRONIZER DS1 DOPRI5 rtol=1e-08 reference=2.636124022e-07 simscape=2.733819141e-07 events=50
+SYNCHRONIZER DS1 DOPRI5 rtol=1e-10 reference=1.300628077e-09 simscape=3.451398545e-08 events=50
+SYNCHRONIZER DS1 BDF rtol=1e-06 reference=2.991388461e-05 simscape=2.989839657e-05 events=51
+SYNCHRONIZER DS1 BDF rtol=1e-08 reference=3.459323192e-07 simscape=3.308485983e-07 events=50
+SYNCHRONIZER DS1 BDF rtol=1e-10 reference=3.710616233e-09 simscape=3.118279584e-08 events=51
+
+Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54
+  Expression: event_count == expected_events[method_index]
+   Evaluated: 51 == 50
+  Stacktrace:
+   [1] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54 [inlined]
+   [3] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:20
+SYNCHRONIZER DS1 NDF rtol=1e-06 reference=2.578564273e-05 simscape=2.577015467e-05 events=50
+SYNCHRONIZER DS1 NDF rtol=1e-08 reference=2.139298135e-07 simscape=1.988377759e-07 events=50
+SYNCHRONIZER DS1 NDF rtol=1e-10 reference=1.074316495e-08 simscape=3.168966611e-08 events=50
+SYNCHRONIZER DS2 DOPRI5 rtol=1e-06 reference=4.435181032e-06 simscape=4.427485046e-06 events=73
+SYNCHRONIZER DS2 DOPRI5 rtol=1e-08 reference=9.128200062e-08 simscape=1.039205267e-07 events=67
+SYNCHRONIZER DS2 DOPRI5 rtol=1e-10 reference=2.163224928e-10 simscape=1.334783460e-08 events=63
+SYNCHRONIZER DS2 BDF rtol=1e-06 reference=6.670843897e-06 simscape=6.663147897e-06 events=65
+SYNCHRONIZER DS2 BDF rtol=1e-08 reference=2.546563670e-07 simscape=2.472670778e-07 events=63
+SYNCHRONIZER DS2 BDF rtol=1e-10 reference=4.363347429e-09 simscape=1.033736996e-08 events=63
+SYNCHRONIZER DS2 NDF rtol=1e-06 reference=8.162894569e-06 simscape=8.149331126e-06 events=65
+SYNCHRONIZER DS2 NDF rtol=1e-08 reference=1.414129324e-07 simscape=1.342114420e-07 events=63
+SYNCHRONIZER DS2 NDF rtol=1e-10 reference=2.627532530e-09 simscape=1.300778765e-08 events=63
+SYNCHRONIZER DS3 DOPRI5 rtol=1e-06 reference=6.685546008e-05 simscape=6.684926534e-05 events=49
+SYNCHRONIZER DS3 DOPRI5 rtol=1e-08 reference=2.254803501e-08 simscape=2.254803489e-08 events=49
+SYNCHRONIZER DS3 DOPRI5 rtol=1e-10 reference=2.466981480e-10 simscape=3.164291896e-08 events=51
+
+Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54
+  Expression: event_count == expected_events[method_index]
+   Evaluated: 51 == 50
+  Stacktrace:
+   [1] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:54 [inlined]
+   [3] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:20
+SYNCHRONIZER DS3 BDF rtol=1e-06 reference=1.052420401e-05 simscape=1.049231439e-05 events=50
+SYNCHRONIZER DS3 BDF rtol=1e-08 reference=2.006551178e-07 simscape=1.687655006e-07 events=50
+SYNCHRONIZER DS3 BDF rtol=1e-10 reference=3.136088033e-09 simscape=2.875352907e-08 events=50
+SYNCHRONIZER DS3 NDF rtol=1e-06 reference=8.412429582e-06 simscape=8.380539965e-06 events=50
+SYNCHRONIZER DS3 NDF rtol=1e-08 reference=1.126982373e-07 simscape=1.161854063e-07 events=50
+SYNCHRONIZER DS3 NDF rtol=1e-10 reference=2.705718982e-09 simscape=2.918389812e-08 events=50
+SYNCHRONIZER_INIT SI1 DOPRI5 simscape=1.416932593e-08 events=43
+SYNCHRONIZER_INIT SI1 BDF simscape=6.619749948e-09 events=43
+SYNCHRONIZER_INIT SI3 DOPRI5 simscape=6.598493248e-10 events=15
+SYNCHRONIZER_INIT SI3 BDF simscape=7.366609885e-10 events=15
+
+Driveline Synchronizer 처음 상태 시험: Test Failed at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:89
+  Expression: event_count == expected_events[method_index]
+   Evaluated: 15 == 16
+  Stacktrace:
+   [1] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansionERROR: LoadError: Some tests did not pass: 2483 passed, 5 failed, 0 errored, 0 broken.
+in expression starting at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\run.jl:9
+
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:89 [inlined]
+   [3] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:66
+SYNCHRONIZER_INIT SI4 DOPRI5 simscape=6.598493248e-10 events=15
+SYNCHRONIZER_INIT SI4 BDF simscape=7.366609885e-10 events=15
+
+Driveline Synchronizer 처음 상태 시험: Test Failed at C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:89
+  Expression: event_count == expected_events[method_index]
+   Evaluated: 15 == 16
+  Stacktrace:
+   [1] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] macro expansion
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:89 [inlined]
+   [3] macro expansion
+     @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] top-level scope
+     @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:66
+SYNCHRONIZER_INIT DY1 DOPRI5 simscape=3.625426720e-09 events=12
+SYNCHRONIZER_INIT DY1 BDF simscape=5.744888320e-09 events=12
+SYNCHRONIZER_INIT DY2 DOPRI5 simscape=3.625426720e-09 events=12
+SYNCHRONIZER_INIT DY2 BDF simscape=5.744888320e-09 events=12
+SYNCHRONIZER_INIT DY4 DOPRI5 simscape=3.925061665e-09 events=27
+SYNCHRONIZER_INIT DY4 BDF simscape=3.304200911e-09 events=27
+SYNCHRONIZER_INIT DY5 DOPRI5 simscape=3.925061665e-09 events=27
+SYNCHRONIZER_INIT DY5 BDF simscape=3.304200911e-09 events=27
+Algebraic loop linear gain reference: 2.4 numerical: 2.4 error: 0.0
+Algebraic loop linear sum reference: 0.6 numerical: 0.6000000000000001 error: 1.1102230246251565e-16
+Algebraic loop quadratic reference: 2.0 numerical: 2.0 error: 0.0
+Algebraic loop thermal plate reference [K]: 400.0 numerical [K]: 400.0 error [K]: 0.0
+Algebraic loop integrated cubic time [s]: 1.8181471805599454 steps: [5, 10, 20, 40]
+Algebraic loop integrated cubic x reference: 0.625 numerical: [0.6250134499695692, 0.625000787886461, 0.6250000475703822, 0.6250000029207573] errors: [1.3449969569201414e-5, 7.878864609622838e-7, 4.757038218894394e-8, 2.9207573026823752e-9] orders: [4.0934713545527455, 4.049852222554926, 4.025649227213827]
+Algebraic loop integrated cubic y reference: 0.5 numerical: [0.5000076856462657, 0.5000004502206611, 0.5000000271830749, 0.5000000016690042] errors: [7.68564626574264e-6, 4.5022066108568737e-7, 2.7183074902126236e-8, 1.6690041571010283e-9] orders: [4.093462407269291, 4.049851699458162, 4.02564920725318]
+Lag Euler steps: [20, 40, 80, 160] errors: [0.013758628646043491, 0.006823126671509416, 0.0033974778497098956, 0.0016952152945589605] orders: [1.0118317751664827, 1.0059688550262815, 1.0029956360350054]
+Lag Heun steps: [20, 40, 80, 160] errors: [0.0004871742654716238, 0.00011714380550742476, 2.8731838922713138e-5, 7.11531177832736e-6] orders: [2.0561572588413246, 2.0275584296993725, 2.0136514533984666]
+Lag RK4 steps: [20, 40, 80, 160] errors: [2.4518517793836736e-7, 1.4697591144141597e-8, 8.996432487862194e-10, 5.564493310572516e-11] orders: [4.060220137497033, 4.030082896439898, 4.015030787533469]
+Spring trajectory maximum error [m]: 7.255852030318977e-10
+Spring RK4 steps: [100, 200, 400, 800] errors [m]: [2.319154604579765e-6, 1.4956540594912582e-7, 9.48502520969896e-9, 5.969887362233806e-10] orders: [3.9547505716124, 3.978981104248712, 3.989875991508043]
+System speed 정확도 two_masses 2 평균: -0.020705329358845354 최악: -1.4751123353721267
+System speed 정확도 building 10 평균: 0.35711411803299953 최악: -0.1813013315618246
+System speed 정확도 building 20 평균: 0.4129763945029459 최악: -0.13320149530385184
+System speed 정확도 building 50 평균: 0.4002203601073833 최악: -0.11535775172677987
+System speed 정확도 building 100 평균: 0.38509762217387955 최악: -0.0755230920779244
+System speed 정확도 heat_grid 100 평균: 0.36689974834411904 최악: -0.7002339529853838
+System speed 정확도 heat_grid 400 평균: 0.3501655310808373 최악: -0.6748133719346958
+System speed 정확도 heat_grid 900 평균: 0.34853545274095854 최악: -0.6671085194452999
+System speed 정확도 heat_grid 2500 평균: -0.11762669424789311 최악: -1.097120929332719
+System speed 정확도 전체 54점 평균: 0.27585302259737604 최악: -1.4751123353721267
+System speed 구조 algebraic_loop 저장 원소: 0 누락: 0
+ELECTRICAL 구조 backlash_dog_clutch 저장 원소: 49 누락: 0
+System speed 구조 bouncing_ball 저장 원소: 2 누락: 0
+System speed 구조 bouncing_ball_contact 저장 원소: 5 누락: 0
+System speed 구조 bouncing_ball_rk4 저장 원소: 2 누락: 0
+ELECTRICAL 구조 brake 저장 원소: 25 누락: 0
+ELECTRICAL 구조 c21_diode 저장 원소: 4 누락: 0
+System speed 구조 c21_pendulum 저장 원소: 7 누락: 0
+ELECTRICAL 구조 clutch 저장 원소: 25 누락: 0
+ELECTRICAL 구조 cone_clutch 저장 원소: 64 누락: 0
+ELECTRICAL 구조 detent 저장 원소: 16 누락: 0
+ELECTRICAL 구조 disc_brake 저장 원소: 25 누락: 0
+ELECTRICAL 구조 dog_clutch 저장 원소: 16 누락: 0
+System speed 구조 lag 저장 원소: 1 누락: 0
+ELECTRICAL 구조 friction_dog_clutch 저장 원소: 36 누락: 0
+ELECTRICAL 구조 hard_stop 저장 원소: 9 누락: 0
+ELECTRICAL 구조 hard_stop_impact 저장 원소: 9 누락: 0
+ELECTRICAL 구조 magnetic_coil 저장 원소: 1 누락: 0
+ELECTRICAL 구조 mass_spring_damper 저장 원소: 9 누락: 0
+ELECTRICAL 구조 modal_dog_clutch 저장 원소: 36 누락: 0
+ELECTRICAL 구조 ps_delay_feedback 저장 원소: 0 누락: 0
+ELECTRICAL 구조 ps_pi_control 저장 원소: 4 누락: 0
+ELECTRICAL 구조 ps_vector_signals 저장 원소: 4 누락: 0
+ELECTRICAL 구조 rack_and_pinion 저장 원소: 16 누락: 0
+System speed 구조 radiation_shield 저장 원소: 0 누락: 0
+ELECTRICAL 구조 rc_grid_sparse 저장 원소: 33 누락: 0
+ELECTRICAL 구조 rc_ramp 저장 원소: 2 누락: 0
+ELECTRICAL 구조 rectifier 저장 원소: 1 누락: 0
+System speed 구조 rod_tank 저장 원소: 1 누락: 0
+ELECTRICAL 구조 slider_crank 저장 원소: 81 누락: 0
+ELECTRICAL 구조 solenoid_actuator 저장 원소: 25 누락: 0
+ELECTRICAL 구조 synchronizer 저장 원소: 64 누락: 0
+ELECTRICAL 구조 thermal_mass_convection 저장 원소: 1 누락: 0
+System speed 구조 thermal_rc 저장 원소: 1 누락: 0
+System speed 구조 thermal_rc_bdf 저장 원소: 1 누락: 0
+System speed 구조 thermal_rc_dopri5 저장 원소: 1 누락: 0
+System speed 구조 thermal_rc_ndf 저장 원소: 1 누락: 0
+System speed 구조 thermostat 저장 원소: 1 누락: 0
+System speed 구조 혼합 대수 루프 저장 원소: 13 누락: 0
+System speed 구조 건물 10방 저장 원소: 28 누락: 0
+System speed 구조 격자 5×5 저장 원소: 105 누락: 0
+System speed 할당 격자 2500절점: 0 byte
+System speed 할당 TwoMasses: 0 byte
+System speed 할당 건물 10방: 0 byte (31 블록)
+System speed 할당 건물 100방: 0 byte (301 블록)
+System speed 할당 bouncing_ball: 0 byte (7 블록)
+System speed 할당 bouncing_ball_contact: 0 byte (20 블록)
+THERMAL_BLOCK H1 DOPRI5 rtol=1e-06 analytic=3.550137093e-07 simscape=3.552828133e-07
+THERMAL_BLOCK H1 DOPRI5 rtol=1e-08 analytic=4.415496875e-09 simscape=5.343827070e-09
+THERMAL_BLOCK H1 DOPRI5 rtol=1e-10 analytic=4.913249541e-11 simscape=1.894338197e-09
+THERMAL_BLOCK H1 BDF rtol=1e-06 analytic=9.917678004e-06 simscape=9.915874765e-06
+THERMAL_BLOCK H1 BDF rtol=1e-08 analytic=8.916279262e-08 simscape=8.765436007e-08
+THERMAL_BLOCK H1 BDF rtol=1e-10 analytic=2.105190674e-09 simscape=2.399175969e-09
+THERMAL_BLOCK H1 NDF rtol=1e-06 analytic=7.346707326e-06 simscape=7.348215758e-06
+THERMAL_BLOCK H1 NDF rtol=1e-08 analytic=1.083997784e-07 simscape=1.093565345e-07
+THERMAL_BLOCK H1 NDF rtol=1e-10 analytic=2.058760856e-09 simscape=2.354629487e-09
+THERMAL_BLOCK H2 DOPRI5 rtol=1e-06 analytic=1.299065764e-06 simscape=1.300670472e-06
+THERMAL_BLOCK H2 DOPRI5 rtol=1e-08 analytic=1.585466634e-08 simscape=1.713344113e-08
+THERMAL_BLOCK H2 DOPRI5 rtol=1e-10 analytic=1.764965418e-10 simscape=6.232411124e-09
+THERMAL_BLOCK H2 BDF rtol=1e-06 analytic=4.252930775e-05 simscape=4.253358936e-05
+THERMAL_BLOCK H2 BDF rtol=1e-08 analytic=4.350605350e-07 simscape=4.365613672e-07
+THERMAL_BLOCK H2 BDF rtol=1e-10 analytic=5.957523172e-09 simscape=1.023912819e-08
+THERMAL_BLOCK H2 NDF rtol=1e-06 analytic=3.097446667e-05 simscape=3.096827086e-05
+THERMAL_BLOCK H2 NDF rtol=1e-08 analytic=2.178964181e-07 simscape=2.117006047e-07
+THERMAL_BLOCK H2 NDF rtol=1e-10 analytic=6.340573805e-09 simscape=7.311920854e-09
+THERMAL_BLOCK H3 DOPRI5 rtol=1e-06 analytic=8.048871501e-07 simscape=8.044768145e-07
+THERMAL_BLOCK H3 DOPRI5 rtol=1e-08 analytic=1.163938044e-08 simscape=1.133332803e-08
+THERMAL_BLOCK H3 DOPRI5 rtol=1e-10 analytic=1.267469140e-10 simscape=3.956716107e-09
+THERMAL_BLOCK H3 BDF rtol=1e-06 analytic=1.396797725e-05 simscape=1.396421403e-05
+THERMAL_BLOCK H3 BDF rtol=1e-08 analytic=1.471997313e-07 simscape=1.468769243e-07
+THERMAL_BLOCK H3 BDF rtol=1e-10 analytic=3.890463188e-09 simscape=4.508681943e-09
+THERMAL_BLOCK H3 NDF rtol=1e-06 analytic=1.306176403e-05 simscape=1.306517935e-05
+THERMAL_BLOCK H3 NDF rtol=1e-08 analytic=1.847607335e-07 simscape=1.870183258e-07
+THERMAL_BLOCK H3 NDF rtol=1e-10 analytic=3.926677656e-09 simscape=3.672874089e-09
+THERMAL_BLOCK H4 DOPRI5 rtol=1e-06 analytic=4.261217241e-07 simscape=4.262473552e-07
+THERMAL_BLOCK H4 DOPRI5 rtol=1e-08 analytic=1.134180275e-08 simscape=1.147482155e-08
+THERMAL_BLOCK H4 DOPRI5 rtol=1e-10 analytic=2.209239030e-10 simscape=3.475145149e-10
+THERMAL_BLOCK H4 BDF rtol=1e-06 analytic=1.354950305e-05 simscape=1.354956129e-05
+THERMAL_BLOCK H4 BDF rtol=1e-08 analytic=1.137711471e-07 simscape=1.138808123e-07
+THERMAL_BLOCK H4 BDF rtol=1e-10 analytic=1.828756887e-09 simscape=1.688144331e-09
+THERMAL_BLOCK H4 NDF rtol=1e-06 analytic=3.238146206e-06 simscape=3.238409882e-06
+THERMAL_BLOCK H4 NDF rtol=1e-08 analytic=8.372814811e-08 simscape=8.355484648e-08
+THERMAL_BLOCK H4 NDF rtol=1e-10 analytic=1.752708724e-09 simscape=1.636232128e-09
+THERMAL_BLOCK H5 DOPRI5 rtol=1e-06 analytic=1.683784668e-06 simscape=1.679706018e-06
+THERMAL_BLOCK H5 DOPRI5 rtol=1e-08 analytic=1.407888469e-08 simscape=1.301799167e-08
+THERMAL_BLOCK H5 DOPRI5 rtol=1e-10 analytic=1.877869441e-10 simscape=4.404916279e-09
+THERMAL_BLOCK H5 BDF rtol=1e-06 analytic=9.027919107e-06 simscape=9.027950255e-06
+THERMAL_BLOCK H5 BDF rtol=1e-08 analytic=1.783945748e-07 simscape=1.815387226e-07
+THERMAL_BLOCK H5 BDF rtol=1e-10 analytic=3.855074360e-09 simscape=7.872251590e-09
+THERMAL_BLOCK H5 NDF rtol=1e-06 analytic=1.824699894e-05 simscape=1.824703400e-05
+THERMAL_BLOCK H5 NDF rtol=1e-08 analytic=1.772964669e-07 simscape=1.772797086e-07
+THERMAL_BLOCK H5 NDF rtol=1e-10 analytic=2.182999473e-09 simscape=6.021435363e-09
+THERMAL_BLOCK H6 DOPRI5 rtol=1e-06 analytic=9.393741315e-07 simscape=9.394687848e-07
+THERMAL_BLOCK H6 DOPRI5 rtol=1e-08 analytic=4.155083298e-07 simscape=4.159506793e-07
+THERMAL_BLOCK H6 DOPRI5 rtol=1e-10 analytic=1.847136847e-09 simscape=1.979324755e-09
+THERMAL_BLOCK H6 BDF rtol=1e-06 analytic=4.331966275e-06 simscape=4.331591191e-06
+THERMAL_BLOCK H6 BDF rtol=1e-08 analytic=1.401187495e-08 simscape=1.407148337e-08
+THERMAL_BLOCK H6 BDF rtol=1e-10 analytic=4.517349814e-10 simscape=5.241587592e-10
+THERMAL_BLOCK H6 NDF rtol=1e-06 analytic=5.267838771e-06 simscape=5.267463687e-06
+THERMAL_BLOCK H6 NDF rtol=1e-08 analytic=2.529691385e-08 simscape=2.525262393e-08
+THERMAL_BLOCK H6 NDF rtol=1e-10 analytic=6.881433023e-10 simscape=7.593013152e-10
+Thermal RC Euler steps: [20, 40, 80, 160] errors [K]: [1.3758628646043007, 0.6823126671508817, 0.3397477849708821, 0.16952152945572152] orders: [1.011831775166559, 1.005968855026611, 1.0029956360360344]
+Thermal RC Heun steps: [20, 40, 80, 160] errors [K]: [0.04871742654722766, 0.011714380550756687, 0.002873183892461384, 0.0007115311777852185] orders: [2.0561572588415076, 2.0275584296056834, 2.0136514535902514]
+Thermal RC RK4 steps: [20, 40, 80, 160] errors [K]: [2.4518517818705732e-5, 1.4697591268486576e-6, 8.996443057185388e-8, 5.564459115703357e-9] orders: [4.06022012675482, 4.030081213717885, 4.015041348123522]
+Thermal two-capacity balance errors [J, K, W]: [4.547473508864641e-13, 0.0, 2.2737367544323206e-13]
+Thermal two-capacity RK4 steps: [40, 80, 160, 320] errors [K]: [1.3974879493616754e-6, 8.465241307931137e-8, 5.208619313634699e-9, 3.228137757105287e-10] orders: [4.045140838643955, 4.022578291098109, 4.012126947168702]
+Thermal resistor chain cells: 10 FVM maximum difference [K]: 0.0
+Thermal resistor chain cells: 40 FVM maximum difference [K]: 0.0
+Thermal thermostat RK4 steps: [40, 80, 160, 320] errors [K]: [3.043158983473404e-6, 1.8052321593131637e-7, 1.0992437182721915e-8, 6.78028300171718e-10] orders: [4.075313416505703, 4.037601191511407, 4.019021986780271]
+Rod solver macro steps: 10 substeps: 5 maximum error [K]: 0.0 orders: not applicable
+Rod monolithic RK4 steps: 1000 maximum error [K]: 1.7621459846850485e-12 orders: not applicable
+Rod tank RK4 macro steps: [20, 40, 80, 160] errors [K]: [0.4682829347688653, 0.23243700546413493, 0.11613455118293814, 0.05814116591443508] orders: [1.0105406907591534, 1.0010425211705505, 0.998165344694456]
+Rod tank energy macro steps: 80 maximum relative error: 5.9501164489322235e-15 orders: not applicable
+Rod tank steady macro steps: 1000 maximum error [K]: 1.2505552149377763e-12 orders: not applicable
+Radiation plate reference [K]: 385.32267756994935 numerical [K]: 385.32267756994935 error [K]: 0.0
+Radiation shields reference [K]: [561.2486080160912, 512.2429455522433, 442.8887585605784] numerical [K]: [561.2486080160912, 512.2429455522433, 442.8887585605784] errors [K]: [0.0, 0.0, 0.0]
+Radiation gaps reference [W]: 1722.3762297712499 numerical [W]: [1722.3762297712492, 1722.3762297712508, 1722.3762297712494, 1722.3762297712503] errors [W]: [6.821210263296962e-13, 9.094947017729282e-13, 4.547473508864641e-13, 4.547473508864641e-13] shielding relative error: 5.280464779136663e-16
+Conduction radiation reference [K]: [700.0, 400.0] numerical [K]: [700.0, 400.0] errors [K]: [0.0, 0.0]
+Stefan cooling time [s]: 43.97935153945773 steps: [10, 20, 40, 80] reference [K]: 500.0 numerical [K]: [499.9706734806677, 499.9992672807773, 499.9999797143721, 499.99999937758605] errors [K]: [0.029326519332300904, 0.0007327192226966872, 2.028562789746502e-5, 6.224139497135184e-7] orders: [5.322801577421674, 5.174730601066682, 5.026439753728796]
+Radiating body time [s]: 54.346739645956916 steps: [10, 20, 40, 80] reference [K]: 535.43984011875 numerical [K]: [535.4411153816872, 535.4399189170247, 535.439844984549, 535.4398404206365] errors [K]: [0.0012752629371561852, 7.87982746714988e-5, 4.865799041908758e-6, 3.018865299964091e-7] orders: [4.016486884805851, 4.0174153983431395, 4.0105984468502545]
+Radiating surface reference [K]: 500.0 numerical [K]: [500.0009935671967, 500.0000613923819, 500.0000037909841, 500.0000002352023] errors [K]: [0.000993567196701406, 6.139238189462048e-5, 3.790984123952512e-6, 2.3520232161899912e-7] orders: [4.0164859932278505, 4.0174153245904405, 4.010598208927646]
+Test Summary:                                                 | Pass  Fail  Total      Time
+Nuri benchmarks                                               | 2483     5   2488  15m47.2s
+  Driveline Dog Clutch Dynamic with backlash 기준해           |   45           45     24.6s
+  Driveline Dog Clutch Dynamic with backlash 검은 상자 시험   |   54           54     32.2s
+  Driveline 브레이크와 디스크 클러치 기준해                   |   60           60     27.8s
+  Driveline 클러치 기준해                                     |   87           87     54.7s
+  Driveline Cone Clutch 기준해                                |   60           60     39.0s
+  오차 차수 계산 기준 해                                      |    1            1      0.4s
+  019 종속 상태 B1                                            |   72           72     17.3s
+  Driveline Detent 기준해                                     |   45           45     21.2s
+  Driveline Disc Brake 기준해                                 |   30           30      8.8s
+  Driveline Dog Clutch 기준해                                 |   45           45     27.2s
+  전기 회로망 B1~B3                                           |  162          162   1m01.0s
+  C21 상태 이벤트                                             |  163          163     11.2s
+  B1 선형 저항 공                                             |   18           18      3.5s
+  B2 C21 튀는 공                                              |   17           17      2.7s
+  B3 C21 이상 다이오드                                        |   48           48     10.5s
+  B4 접촉 공                                                  |   32           32     11.9s
+  Driveline Dog Clutch Friction clutch approximation 기준해   |   45           45     28.6s
+  Driveline Dog Clutch Friction clutch approximation 검은 상자 시험 |  110          110     21.0s
+  마찰과 Hard Stop 기준해                                     |   75           75     29.6s
+  정상 열전도 공간 수렴                                       |    5            5      0.8s
+  비정상 열전도 시간·공간 수렴                                |    6            6      1.2s
+  Hard Stop 충돌 기준해                                       |   60           60     26.3s
+  자기 블록 닫힌 해와 Simscape                                |   48           48     21.1s
+  020 기계 회로망 B1~B3                                       |  140          140     46.8s
+  021 기구 회로망 B1~B3                                       |  112          112     36.4s
+  Driveline Dog Clutch Dynamic modal 기준해                   |   63           63     18.7s
+  Driveline Dog Clutch Dynamic modal 검은 상자 시험           |   80           80      8.8s
+  BDF Prothero–Robinson                                       |   10           10      0.2s
+  BDF IVP Test Set                                            |   24           24     53.2s
+  BDF 블록 시스템                                             |    2            2      4.9s
+  DOPRI5 출판 통계와 정확도                                   |  111          111      1.4s
+  BDF large 정확도와 구조                                     |   42           42     15.3s
+  026. 물리 신호 모델 P1~P4                                   |   52           52     26.4s
+  릴럭턴스 힘 구동기 솔레노이드                               |   39           39     18.4s
+  ARGESIM C21 줄 진자                                         |   57           57      6.7s
+  027a. 지연과 주기 추정기 모델 D1~D3                         |   39           39     30.1s
+  027b. 이산 원천과 가장자리 모델 E1, E2                      |   26           26      9.4s
+  028. 벡터 신호 모델 V1                                      |   12           12      3.5s
+  029. Slider-Crank 기준해와 Simscape                         |   42           42     11.1s
+  022 희소 회로망 B1~B4                                       |   19           19     10.6s
+  Driveline Synchronizer 기준해와 Simscape                    |  126     3    129   1m31.3s
+  Driveline Synchronizer 처음 상태 시험                       |   32     2     34      6.9s
+  대수 루프 해석해와 제조해                                   |    8            8      1.5s
+  블록 시스템 시간 수렴                                       |    6            6      1.5s
+  블록 시스템 속도와 희소 구조                                |   52           52     15.9s
+  열 블록 닫힌 해와 Simscape                                  |   72           72     29.0s
+  열회로망                                                    |   11           11      0.7s
+  막대 장 블록 연동 해석                                      |    6            6      1.6s
+  Stefan-Boltzmann 복사 열수지                                |   12           12      0.5s
+RNG of the outermost testset: Random.Xoshiro(0x4517a93d09bd33d4, 0x3eff079c3ca6e2ea, 0x163bfc1ceb7cba66, 0x6b7aaf8604900e67, 0x619b794c7911e561)
+bench exit 1

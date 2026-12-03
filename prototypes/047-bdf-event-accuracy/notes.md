@@ -103,3 +103,18 @@ SY2 사건 55개의 시각을 DOPRI5 rtol 1e-13과 비교했다 (사건 순서�
 ### 속도 (차이 형태, 지금 판정 규칙)
 
 SY2, DS2 시험 측정 (1회차): DS2 ndf/ode15s 최대 1.28 → 0.44, DS2 bdf 0.81 → 0.44, SY2 bdf 0.89 → 0.64. 판정 합격. 포락선 규칙은 필요 없다.
+
+## 두 고침을 함께 넣은 전체 시험 (2026-12-03)
+
+`experiment_difference_form.patch` + `experiment_record_restore.patch` (기록 계산 전후로 회로망 Newton 시작값 z와 캐시를 저장·복원).
+기록 개수 (11, 110, 1100)에 따른 BDF 끝 값 차이 0. 바뀌는 기존 결과:
+
+| 테스트 | 지금 | 시험 | 성격 |
+|---|---|---|---|
+| `sparse_network.jl` 373행 rc_grid 희소·조밀 차이 ≤ 1e-10 (절대) | 4.9e-11 | 4.7e-10 (값 315, 상대 1.5e-12) | BDF Newton은 수정량이 허용치 1%이면 멈추므로 두 선형 풀이의 차이는 rtol 1e-8에서 3e-8까지 가능하다. 지금 한계는 우연히 지켜졌다 |
+| `synchronizer.jl` 569행 사건 수 (DOPRI5 rtol 1e-10) | DS3 50 | 51 | 경계 사건 ±1 |
+| `synchronizer.jl` 583행 희소·조밀 사건 수 같음 | 같음 | 30 대 29, 52 대 51 | 경계 사건 ±1 |
+| `bench_synchronizer.jl` B3 | SY5 NDF 30, DS1 BDF 50, DS3 DOPRI5 50 | 31, 51, 51 | 경계 사건 ±1 |
+| `bench_synchronizer.jl` B4 | SI3, SI4 BDF 16 | 15 (DOPRI5와 같아짐) | 좋아짐 |
+
+출력 값 (B1, B2, B4 오차)은 모두 한계 안이다. 사건 수 변화 중 여럿은 좋아졌다: SY1 NDF rtol 1e-6 53 → 47, SY3 BDF rtol 1e-10 39 → 30 (DOPRI5 47, 29).
