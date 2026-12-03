@@ -1,7 +1,14 @@
 # 포트의 상대 속도를 목표에 맞추도록 충격량을 관성 상태에 나눈다.
 
-function check_impulse_response(block, response)
-    threshold = 1e-12 * maximum(abs, response; init=0.0)
+# 단위 충격량의 응답 S = ẋ_probe − ẋ_free가 관성이 아닌 상태를 바꾸지 않는지 검사한다.
+# 문턱은 1e-12 max(max|S|, max|ẋ_free|)다. 다른 잠긴 부품이 포트를 묶으면 S 자체가 반올림 수준이라
+# (최대 1.8e-15) 1e-12 max|S|로는 비관성 상태의 반올림 잡음 (1.7e-18)을 가려내지 못한다.
+# 상태 미분 크기 max|ẋ_free|를 함께 쓰면 잡음은 통과하고, 응답이 실제로 비관성 상태를 바꾸면
+# 그 크기가 응답 크기와 같은 차수라 계속 오류다.
+function check_impulse_response(block, response, free_rates)
+    response_scale = maximum(abs, response; init=0.0)
+    rate_scale = maximum(abs, free_rates; init=0.0)
+    threshold = 1e-12 * max(response_scale, rate_scale)
     for (component, local_view) in zip(block.components, block.views)
         allowed_states = momentum_states(component)
         for (local_index, state_index) in enumerate(local_view.states)
@@ -43,7 +50,7 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
         probe_rates = zeros(length(reset_state))
         NuriSystem.simulation_derivatives!(probe_rates, block, reset_state, u, t, work, nothing)
         response = probe_rates .- free_rates
-        check_impulse_response(block, response)
+        check_impulse_response(block, response, free_rates)
 
         # 자유 모드에서 v(x + S) − v(x)로 충격량에 대한 상대 속도의 기울기를 구한다.
         work.modes[owner] = free_mode
@@ -52,10 +59,19 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
         velocity_at_unit_impulse = reset_channel_velocity(component, channel, local_view,
             NetworkPoint(work.z, shifted_state, u, t))
         velocity_slope = velocity_at_unit_impulse - velocity_before
-        if velocity_slope == 0
-            throw(ArgumentError("impulse reset needs inertia at the component ports"))
+        velocity_gap = target_velocity - velocity_before
+        impulse = 0.0
+        slope_scale = max(1.0, abs(velocity_before), abs(velocity_at_unit_impulse))
+        if abs(velocity_slope) <= 1e-12 * slope_scale
+            # 다른 잠긴 부품이 포트를 이미 묶으면 충격량이 상대 속도를 바꾸지 못한다 (기울기 0).
+            # 상대 속도가 이미 목표이면 충격량 0으로 모드만 바꾸고, 아니면 관성이 없는 포트라 오류다.
+            if abs(velocity_gap) > 1e-9 * max(1.0, abs(target_velocity), abs(velocity_before))
+                throw(ArgumentError("impulse reset needs inertia at the component ports"))
+            end
+        else
+            # 충격량 j: v_before + j (v_unit − v_before) = 목표.
+            impulse = velocity_gap / velocity_slope
         end
-        impulse = (target_velocity - velocity_before) / velocity_slope
         reset_state .+= impulse .* response
 
         # 되맞춘 상태에서 새 모드로 회로망을 다시 풀어 mode_after_reset이 그 해를 볼 수 있게 한다.

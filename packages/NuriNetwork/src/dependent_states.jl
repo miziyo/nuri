@@ -1,7 +1,19 @@
 # 숨은 상태 제약 Wᵀ b = 0을 찾아 시간 미분한 식으로 대수 행을 바꾼다.
 
+"""
+    DependentStateReduction
+
+줄인 식에 필요한 값을 모드를 준비할 때 한 번 구해 보관한다.
+
+- `left_null`: 미분한 제약에 쓰는 상태 제약 조합 W_s (N × (k − m)). 겹친 제약이 없으면 W 전체다.
+- `full_left_null`: J의 왼쪽 영공간 바탕 W 전체 (N × k). 비선형 회로망에서 Wᵀ J(z) = 0 검사에 쓴다.
+- `identity_rows`: 겹친 제약 m개가 정하지 못하는 방향 V의 전치 Vᵀ (m × N). 행 Vᵀ z = 0을 더한다.
+- `keep_rows`: 지우지 않고 남기는 J의 행 번호 (N − k개).
+"""
 struct DependentStateReduction
     left_null::Matrix{Float64}
+    full_left_null::Matrix{Float64}
+    identity_rows::Matrix{Float64}
     keep_rows::Vector{Int}
     state_matrix::Matrix{Float64}
     constraint_states::Matrix{Float64}
@@ -10,6 +22,7 @@ struct DependentStateReduction
     offset_derivative::Vector{Float64}
     derivative_sample::Vector{Float64}
     constraint_rate::Vector{Float64}
+    newton_step::Vector{Float64}
 end
 
 function left_null_space(jacobian)
@@ -46,13 +59,15 @@ function left_null_space(jacobian)
     return left_null
 end
 
-function residual_partial!(matrix, sample, scratch_jacobian, offset_residual, block, modes, point, perturbed)
+function residual_partial!(matrix, sample, scratch_jacobian, offset_residual, block, modes, point, perturbed;
+        step=1.0)
     for column in axes(matrix, 2)
         original = perturbed[column]
-        perturbed[column] += 1.0
+        perturbed[column] += step
         assemble_network!(sample, scratch_jacobian, block, point, modes)
         for row in axes(matrix, 1)
-            matrix[row, column] = sample[row] - offset_residual[row]
+            # 섭동 크기로 나눠 편미분의 근삿값을 얻는다.
+            matrix[row, column] = (sample[row] - offset_residual[row]) / step
         end
         perturbed[column] = original
     end
@@ -127,6 +142,12 @@ function reduced_coefficients!(coefficients, jacobian, reduction)
         end
         coefficients[length(keep_rows) + constraint, column] = value
     end
+    # 겹친 제약의 행: Vᵀ z = 0. 정해지지 않는 방향의 성분을 0으로 둔다.
+    first_identity_row = length(keep_rows) + size(constraint_states, 1)
+    identity_rows = reduction.identity_rows
+    for column in axes(jacobian, 2), identity in axes(identity_rows, 1)
+        coefficients[first_identity_row + identity, column] = identity_rows[identity, column]
+    end
     return nothing
 end
 
@@ -150,15 +171,30 @@ function refresh_dependent_coefficients!(work, block, zero_point, reduction)
     return nothing
 end
 
+"""
+    prepare_dependent_states(work, block, point)
+
+J의 왼쪽 영공간 W (Wᵀ J = 0)를 찾아 숨은 제약을 시간 미분한 식으로 대수 행을 바꾼다.
+
+    F(z; x, u, t) = 0,   Wᵀ F = Wᵀ b(x, u, t) = 0   →   Wᵀ (B_x ẋ(z) + b_t) = 0
+
+W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개를 넣는다.
+
+비선형 회로망에서도 W 안의 제약 Wᵀ b가 상태에 대해 일차이면 준비할 수 있다. 일차성은 Wᵀ B_x를
+두 섭동 크기 (1과 1e-3)로 구해 비교한다. 다르면 `ArgumentError`다.
+
+겹친 제약: 병렬로 잠긴 클러치 둘은 같은 제약 ω_a − ω_b = 0을 두 번 준다. W의 어떤 조합 α는
+상태 계수가 0이라 (Cᵀ α = 0, C = Wᵀ B_x) Wᵀ F ≡ 0이고, 미분해도 새 식이 생기지 않는다. 이 조합이 m개이면
+미분한 제약은 W_s = W · null(αᵀ) (k − m개)만 쓰고, 줄인 행렬 [J_keep; W_sᵀ B_x D]의 오른쪽 영공간 V (N × m)가
+정하지 못하는 방향이다. 행 Vᵀ z = 0을 더해 그 방향의 성분을 0으로 둔다. 병렬 클러치 둘의 토크 차가 0이 되어
+토크를 똑같이 나눈다. Simscape도 같다. V에 절점 성분이 있으면 (땅에 연결되지 않은 섬)
+`singular_network` 오류다. 내부 미지수 (토크, 반력)만 정해지지 않을 때 허용한다.
+"""
 @noinline function prepare_dependent_states(work, block, point)
     left_null = left_null_space(work.jacobian)
     constraint_count = size(left_null, 2)
     if constraint_count == 0
         return nothing
-    end
-    if !block.linear
-        labels = network_mode_labels(block, work.modes)
-        throw(ArgumentError("dependent states in nonlinear networks are not supported (t = $(point.t)): $labels"))
     end
 
     N = length(work.z)
@@ -185,9 +221,27 @@ end
     # Wᵀ의 독립 열에 해당하는 J의 행을 지운다.
     pivots, _ = NuriCore.qr_column_pivoted!(Matrix(transpose(left_null)), 0.0)
     keep_rows = setdiff(1:N, pivots[1:constraint_count])
-    constraint_states = constraint_state_coefficients(left_null, state_matrix)
-    reduction = DependentStateReduction(left_null, keep_rows, state_matrix, constraint_states, derivative_matrix,
-        zero_z, offset_derivative, derivative_sample, sample)
+    all_constraint_states = constraint_state_coefficients(left_null, state_matrix)
+    if !block.linear
+        check_constraint_linearity(all_constraint_states, left_null, sample, scratch_jacobian,
+            offset_residual, block, work.modes, zero_point, x)
+    end
+
+    # 겹친 제약: 상태 계수가 0인 조합 α (Cᵀ α = 0)를 찾는다. 없으면 (m = 0) W 전체를 그대로 쓴다.
+    overlap_combinations = NuriCore.null_space(transpose(all_constraint_states))
+    overlap_count = size(overlap_combinations, 2)
+    state_left_null = left_null
+    if overlap_count > 0
+        # 미분한 제약에는 α와 직교하는 조합 W_s = W · null(αᵀ)만 쓴다.
+        state_combinations = NuriCore.null_space(transpose(overlap_combinations))
+        state_left_null = left_null * state_combinations
+    end
+    constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
+    reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
+        constraint_states, derivative_matrix, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
+    if overlap_count > 0
+        reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
+    end
     reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
     factorize_network_coefficients!(work, block, point.t)
     check_state_constraints(left_null, offset_residual, point.t)
@@ -228,6 +282,169 @@ function solve_dependent_states!(work, block, point, reduction)
         end
         rhs[length(keep_rows) + constraint] = -value
     end
+    # 겹친 제약의 행 Vᵀ z = 0의 오른쪽 변은 0이다.
+    first_overlap_row = length(keep_rows) + size(left_null, 2)
+    for overlap in axes(reduction.identity_rows, 1)
+        rhs[first_overlap_row + overlap] = 0.0
+    end
     NuriCore.lu_solve!(work.z, work.factorization, rhs)
     return nothing
+end
+
+# 겹친 제약 m개가 있으면 줄인 행렬 [J_keep; W_sᵀ B_x D] ((N − m) × N)의 오른쪽 영공간 V (N × m)를 구해
+# 행 Vᵀ z = 0을 더한 새 줄이기를 돌려준다.
+# 병렬로 잠긴 클러치 둘이면 V는 두 토크를 반대로 바꾸는 방향이고, Vᵀ z = 0은 토크를 똑같이 나눈다 (Simscape와 같다).
+function add_overlap_rows(reduction, work, block, point, overlap_count)
+    N = length(work.z)
+    partial = zeros(N - overlap_count, N)
+    keep_rows = reduction.keep_rows
+    for column in 1:N, row in eachindex(keep_rows)
+        partial[row, column] = work.jacobian[keep_rows[row], column]
+    end
+    constraint_states = reduction.constraint_states
+    derivative_matrix = reduction.derivative_matrix
+    for column in 1:N, constraint in axes(constraint_states, 1)
+        value = 0.0
+        for state_index in axes(derivative_matrix, 1)
+            value += constraint_states[constraint, state_index] * derivative_matrix[state_index, column]
+        end
+        partial[length(keep_rows) + constraint, column] = value
+    end
+    right_null = NuriCore.null_space(partial)
+    if size(right_null, 2) != overlap_count
+        singular_network(block, work.modes, point.t)
+    end
+
+    # 정해지지 않는 방향은 내부 미지수 (토크, 반력)만 가져야 한다.
+    # 절점 성분이 있으면 땅에 연결되지 않은 섬이라 전위가 정해지지 않는다.
+    node_count = 0
+    for view in block.views
+        node_count = max(node_count, maximum(view.nodes; init=0))
+    end
+    largest_component = maximum(abs, right_null; init=0.0)
+    for column in axes(right_null, 2), row in 1:node_count
+        if abs(right_null[row, column]) > 1e-9 * largest_component
+            singular_network(block, work.modes, point.t)
+        end
+    end
+    return DependentStateReduction(reduction.left_null, reduction.full_left_null, Matrix(transpose(right_null)),
+        keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.zero_z,
+        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step)
+end
+
+# 비선형 회로망: 숨은 제약 Wᵀ b(x)가 x에 대해 일차인지 확인한다.
+# Wᵀ B_x를 섭동 크기 1과 1e-3으로 구해 (둘 다 섭동 크기로 나눈 값) 최대 차이가 1e-6 max|Wᵀ B_x|를 넘으면 오류다.
+function check_constraint_linearity(constraint_states, left_null, sample, scratch_jacobian, offset_residual,
+        block, modes, zero_point, x)
+    small_matrix = zeros(length(offset_residual), length(x))
+    residual_partial!(small_matrix, sample, scratch_jacobian, offset_residual, block, modes, zero_point, x;
+        step=1e-3)
+    small_constraint_states = constraint_state_coefficients(left_null, small_matrix)
+    largest = maximum(abs, constraint_states; init=0.0)
+    for index in eachindex(constraint_states)
+        if abs(constraint_states[index] - small_constraint_states[index]) > 1e-6 * largest
+            labels = network_mode_labels(block, modes)
+            throw(ArgumentError("dependent states whose constraint is nonlinear in the states are not supported " *
+                "(t = $(zero_point.t)): $labels"))
+        end
+    end
+    return nothing
+end
+
+"""
+    check_structural_null(left_null, jacobian, block, modes, t)
+
+비선형 회로망에서 숨은 제약 Wᵀ F가 대수 미지수 z에 기대지 않는지 확인한다.
+
+    Wᵀ J(z) = 0   (열마다 |Σᵣ W_rc J_r,col| ≤ 1e-9 max|W_c| max|J_col|)
+
+W는 모드를 준비할 때 구한 왼쪽 영공간이고 J는 현재 z의 Jacobian이다. 어긋나면
+제약이 대수 미지수에 기대는 것이라 미분한 제약이 틀리므로 `ArgumentError`를 던진다.
+"""
+function check_structural_null(left_null, jacobian, block, modes, t)
+    for column in axes(jacobian, 2), constraint in axes(left_null, 2)
+        value = 0.0
+        largest_weight = 0.0
+        largest_entry = 0.0
+        for row in axes(left_null, 1)
+            value += left_null[row, constraint] * jacobian[row, column]
+            largest_weight = max(largest_weight, abs(left_null[row, constraint]))
+            largest_entry = max(largest_entry, abs(jacobian[row, column]))
+        end
+        if abs(value) > 1e-9 * largest_weight * largest_entry
+            labels = network_mode_labels(block, modes)
+            throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
+                "(t = $t): $labels"))
+        end
+    end
+    return nothing
+end
+
+"""
+    solve_nonlinear_dependent_states!(work, block, point, reduction)
+
+비선형 회로망에서 줄인 식
+
+    F_keep(z) = 0,   W_sᵀ (B_x ẋ(z) + b_t) = 0,   Vᵀ z = 0
+
+을 Newton 반복으로 푼다 (최대 200번). 마지막 식은 겹친 제약이 있을 때만 있다.
+Jacobian은 [J_keep(z); W_sᵀ B_x D; Vᵀ]이고 (D = ∂ẋ/∂z, 준비할 때의 값) 반복마다 다시 분해한다.
+반복마다 Wᵀ J(z) = 0을 확인한다 (`check_structural_null`).
+걸음 비율이 1이고 max|Δz| ≤ 1e-12 max(1, max|z|)이면 수렴이다. 200번 안에 수렴하지 않으면
+`ConvergenceError`를 던진다.
+"""
+function solve_nonlinear_dependent_states!(work, block, point, reduction)
+    zero_point = NetworkPoint(reduction.zero_z, point.x, point.u, point.t)
+    # 시간에 직접 달린 항 b_t를 대수 미지수 0에서 구한다.
+    time_rate = reduction.constraint_rate
+    fill!(time_rate, 0.0)
+    visit_groups!(time_derivative!, (time_rate,), block.groups, zero_point, work.modes)
+    left_null = reduction.left_null
+    keep_rows = reduction.keep_rows
+    constraint_states = reduction.constraint_states
+    identity_rows = reduction.identity_rows
+    state_rate = reduction.offset_derivative
+    step = reduction.newton_step
+    first_overlap_row = length(keep_rows) + size(left_null, 2)
+    for iteration in 1:200
+        assemble_network!(work.residual, work.jacobian, block, point, work.modes)
+        check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
+        # 현재 z에서 상태 미분 ẋ(z)를 구한다.
+        fill!(state_rate, 0.0)
+        visit_groups!(state_derivatives!, (state_rate,), block.groups, point, work.modes)
+
+        # 줄인 식의 잔차: 남긴 행의 F, 미분한 제약 Wᵀ_s (B_x ẋ + b_t), 겹친 제약 Vᵀ z.
+        residual = work.step
+        for row in eachindex(keep_rows)
+            residual[row] = work.residual[keep_rows[row]]
+        end
+        for constraint in axes(left_null, 2)
+            value = 0.0
+            for row in eachindex(time_rate)
+                value += left_null[row, constraint] * time_rate[row]
+            end
+            for state_index in eachindex(state_rate)
+                value += constraint_states[constraint, state_index] * state_rate[state_index]
+            end
+            residual[length(keep_rows) + constraint] = value
+        end
+        for overlap in axes(identity_rows, 1)
+            value = 0.0
+            for column in axes(identity_rows, 2)
+                value += identity_rows[overlap, column] * work.z[column]
+            end
+            residual[first_overlap_row + overlap] = value
+        end
+
+        # Jacobian [J_keep(z); W_sᵀ B_x D; Vᵀ]를 만들어 다시 분해하고 Δz를 구한다.
+        reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
+        factorize_network_coefficients!(work, block, point.t)
+        NuriCore.lu_solve!(step, work.factorization, residual)
+        scale = group_step_scale(block.groups, point, step)
+        work.z .-= scale .* step
+        if scale == 1.0 && maximum(abs, step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+            return nothing
+        end
+    end
+    throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $(point.t)"))
 end

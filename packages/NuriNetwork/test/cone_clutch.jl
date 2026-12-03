@@ -92,7 +92,11 @@ end
         @test initial_mode(cone_clutch_component("K4")) == NuriNetwork.cone_clutch_mode(0, 1)
 
         # 전환: 연결 감시 함수 (1, 2)는 연결 모드만, 클러치 감시 함수 (3~5)는 클러치 모드만 바꾼다.
-        @test next_mode(linked, NuriNetwork.cone_clutch_mode(2, 0), 2, nothing, nothing) ==
+        # 044: 빈 구간 (l = 0)에서 뒤 멈춤에 닿는 감시 함수 (2)는 링 속도 dir v_S가 음수일 때만 뒤 접촉 (−1)으로 간다.
+        # 점은 위치 −1e-6 m, v_S = −0.1 m/s이다.
+        back_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:5)
+        back_point = NetworkPoint([0.0, 0.0, -0.1, 0.0], [-1e-6], Float64[], 0.0)
+        @test next_mode(linked, NuriNetwork.cone_clutch_mode(2, 0), 2, back_view, back_point) ==
             NuriNetwork.cone_clutch_mode(2, -1)
         @test next_mode(linked, NuriNetwork.cone_clutch_mode(0, -1), 1, nothing, nothing) ==
             NuriNetwork.cone_clutch_mode(0, 0)

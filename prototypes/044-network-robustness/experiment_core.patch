@@ -1,0 +1,335 @@
+diff --git a/packages/NuriNetwork/src/algebraic_solve.jl b/packages/NuriNetwork/src/algebraic_solve.jl
+index 96fcc6d..757678a 100644
+--- a/packages/NuriNetwork/src/algebraic_solve.jl
++++ b/packages/NuriNetwork/src/algebraic_solve.jl
+@@ -127,7 +127,11 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
+             reduction = work.reduction
+         end
+         if reduction !== nothing
+-            solve_dependent_states!(work, block, p, reduction)
++            if block.linear
++                solve_dependent_states!(work, block, p, reduction)
++            else
++                solve_nonlinear_dependent_states!(work, block, p, reduction)
++            end
+             break
+         end
+         # J Δz = F를 풀어 현재 대수 해에서 보정량을 뺀다.
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index d25fc0e..68a5c08 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -419,6 +419,11 @@ function cone_next_link_mode(component::ConeClutch, link_mode, guard, point, vie
+         return 1
+     end
+     if link_mode == 0
++        # 뒤 멈춤에 닿음. 링 속도가 반올림 수준이면 (시작 시험점의 잡음 위치) 닿지 않은 것으로 둔다.
++        ring_velocity = across(point, view, 3) * component.direction_sign
++        if ring_velocity >= -1e-12
++            return 0
++        end
+         return -1
+     elseif link_mode == 1
+         return 2
+diff --git a/packages/NuriNetwork/src/dependent_states.jl b/packages/NuriNetwork/src/dependent_states.jl
+index 90ccb4e..ad0dbc4 100644
+--- a/packages/NuriNetwork/src/dependent_states.jl
++++ b/packages/NuriNetwork/src/dependent_states.jl
+@@ -1,7 +1,11 @@
+ # 숨은 상태 제약 Wᵀ b = 0을 찾아 시간 미분한 식으로 대수 행을 바꾼다.
+ 
+ struct DependentStateReduction
++    # left_null: 상태 제약 조합 W_s (N × (k − m)). full_left_null: J의 왼쪽 영공간 바탕 W 전체 (N × k).
++    # identity_rows: 겹친 제약 (Wᵀ F ≡ 0인 조합 m개)이 정하지 못하는 방향 V의 행 Vᵀ (m × N).
+     left_null::Matrix{Float64}
++    full_left_null::Matrix{Float64}
++    identity_rows::Matrix{Float64}
+     keep_rows::Vector{Int}
+     state_matrix::Matrix{Float64}
+     constraint_states::Matrix{Float64}
+@@ -10,6 +14,7 @@ struct DependentStateReduction
+     offset_derivative::Vector{Float64}
+     derivative_sample::Vector{Float64}
+     constraint_rate::Vector{Float64}
++    newton_step::Vector{Float64}
+ end
+ 
+ function left_null_space(jacobian)
+@@ -46,13 +51,14 @@ function left_null_space(jacobian)
+     return left_null
+ end
+ 
+-function residual_partial!(matrix, sample, scratch_jacobian, offset_residual, block, modes, point, perturbed)
++function residual_partial!(matrix, sample, scratch_jacobian, offset_residual, block, modes, point, perturbed;
++        step=1.0)
+     for column in axes(matrix, 2)
+         original = perturbed[column]
+-        perturbed[column] += 1.0
++        perturbed[column] += step
+         assemble_network!(sample, scratch_jacobian, block, point, modes)
+         for row in axes(matrix, 1)
+-            matrix[row, column] = sample[row] - offset_residual[row]
++            matrix[row, column] = (sample[row] - offset_residual[row]) / step
+         end
+         perturbed[column] = original
+     end
+@@ -127,6 +133,12 @@ function reduced_coefficients!(coefficients, jacobian, reduction)
+         end
+         coefficients[length(keep_rows) + constraint, column] = value
+     end
++    # 겹친 제약의 행: Vᵀ z = 0 (정해지지 않는 방향의 성분을 0으로 둔다).
++    first_identity_row = length(keep_rows) + size(constraint_states, 1)
++    identity_rows = reduction.identity_rows
++    for column in axes(jacobian, 2), identity in axes(identity_rows, 1)
++        coefficients[first_identity_row + identity, column] = identity_rows[identity, column]
++    end
+     return nothing
+ end
+ 
+@@ -156,10 +168,6 @@ end
+     if constraint_count == 0
+         return nothing
+     end
+-    if !block.linear
+-        labels = network_mode_labels(block, work.modes)
+-        throw(ArgumentError("dependent states in nonlinear networks are not supported (t = $(point.t)): $labels"))
+-    end
+ 
+     N = length(work.z)
+     zero_z = zeros(N)
+@@ -185,9 +193,25 @@ end
+     # Wᵀ의 독립 열에 해당하는 J의 행을 지운다.
+     pivots, _ = NuriCore.qr_column_pivoted!(Matrix(transpose(left_null)), 0.0)
+     keep_rows = setdiff(1:N, pivots[1:constraint_count])
+-    constraint_states = constraint_state_coefficients(left_null, state_matrix)
+-    reduction = DependentStateReduction(left_null, keep_rows, state_matrix, constraint_states, derivative_matrix,
+-        zero_z, offset_derivative, derivative_sample, sample)
++    all_constraint_states = constraint_state_coefficients(left_null, state_matrix)
++    if !block.linear
++        check_constraint_linearity(all_constraint_states, left_null, sample, scratch_jacobian, offset_residual,
++            block, work.modes, zero_point, x)
++    end
++    # 겹친 제약: 상태 계수가 0인 조합 α (αᵀ Wᵀ B_x = 0)는 Wᵀ F ≡ 0이라 미분해도 식이 생기지 않는다.
++    identity_combinations = NuriCore.null_space(transpose(all_constraint_states))
++    identity_count = size(identity_combinations, 2)
++    state_left_null = left_null
++    if identity_count > 0
++        state_combinations = NuriCore.null_space(transpose(identity_combinations))
++        state_left_null = left_null * state_combinations
++    end
++    constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
++    reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
++        constraint_states, derivative_matrix, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
++    if identity_count > 0
++        reduction = add_identity_rows(reduction, work, block, point, identity_count)
++    end
+     reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
+     factorize_network_coefficients!(work, block, point.t)
+     check_state_constraints(left_null, offset_residual, point.t)
+@@ -197,6 +221,45 @@ end
+     return reduction
+ end
+ 
++# 겹친 제약 m개가 있으면 줄인 행렬 [J_keep; W_sᵀ B_x D]의 오른쪽 영공간 V (N × m)를 구해 행 Vᵀ z = 0을 더한다.
++# 병렬로 잠긴 클러치 둘이면 V는 두 토크를 반대로 바꾸는 방향이고, Vᵀ z = 0은 토크를 똑같이 나눈다 (Simscape와 같다).
++function add_identity_rows(reduction, work, block, point, identity_count)
++    N = length(work.z)
++    partial_rows = N - identity_count
++    partial = zeros(partial_rows, N)
++    keep_rows = reduction.keep_rows
++    for column in 1:N, row in eachindex(keep_rows)
++        partial[row, column] = work.jacobian[keep_rows[row], column]
++    end
++    constraint_states = reduction.constraint_states
++    derivative_matrix = reduction.derivative_matrix
++    for column in 1:N, constraint in axes(constraint_states, 1)
++        value = 0.0
++        for state_index in axes(derivative_matrix, 1)
++            value += constraint_states[constraint, state_index] * derivative_matrix[state_index, column]
++        end
++        partial[length(keep_rows) + constraint, column] = value
++    end
++    right_null = NuriCore.null_space(partial)
++    if size(right_null, 2) != identity_count
++        singular_network(block, work.modes, point.t)
++    end
++    # 정해지지 않는 방향은 내부 미지수 (토크, 반력)만 가져야 한다. 절점 성분이 있으면 땅에 연결되지 않은 섬이다.
++    node_count = 0
++    for view in block.views
++        node_count = max(node_count, maximum(view.nodes; init=0))
++    end
++    largest_component = maximum(abs, right_null; init=0.0)
++    for column in axes(right_null, 2), row in 1:node_count
++        if abs(right_null[row, column]) > 1e-9 * largest_component
++            singular_network(block, work.modes, point.t)
++        end
++    end
++    return DependentStateReduction(reduction.left_null, reduction.full_left_null, Matrix(transpose(right_null)),
++        keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.zero_z,
++        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step)
++end
++
+ function solve_dependent_states!(work, block, point, reduction)
+     offset_residual = work.residual
+     zero_point = NetworkPoint(reduction.zero_z, point.x, point.u, point.t)
+@@ -228,6 +291,106 @@ function solve_dependent_states!(work, block, point, reduction)
+         end
+         rhs[length(keep_rows) + constraint] = -value
+     end
++    first_identity_row = length(keep_rows) + size(left_null, 2)
++    for identity in axes(reduction.identity_rows, 1)
++        rhs[first_identity_row + identity] = 0.0
++    end
+     NuriCore.lu_solve!(work.z, work.factorization, rhs)
+     return nothing
+ end
++
++# 비선형 회로망: 숨은 제약 Wᵀ b(x)가 x에 대해 일차인지 두 섭동 크기 (1, 1e-3)의 Wᵀ B_x로 확인한다.
++function check_constraint_linearity(constraint_states, left_null, sample, scratch_jacobian, offset_residual,
++        block, modes, zero_point, x)
++    small_matrix = zeros(length(offset_residual), length(x))
++    residual_partial!(small_matrix, sample, scratch_jacobian, offset_residual, block, modes, zero_point, x;
++        step=1e-3)
++    small_constraint_states = constraint_state_coefficients(left_null, small_matrix)
++    largest = maximum(abs, constraint_states; init=0.0)
++    for index in eachindex(constraint_states)
++        if abs(constraint_states[index] - small_constraint_states[index]) > 1e-6 * largest
++            labels = network_mode_labels(block, modes)
++            throw(ArgumentError("dependent states whose constraint is nonlinear in the states are not supported " *
++                "(t = $(zero_point.t)): $labels"))
++        end
++    end
++    return nothing
++end
++
++# 비선형 회로망: 제약 Wᵀ F가 z에 기대지 않는지 (Wᵀ J(z) = 0) 확인한다.
++function check_structural_null(left_null, jacobian, block, modes, t)
++    for column in axes(jacobian, 2), constraint in axes(left_null, 2)
++        value = 0.0
++        largest_weight = 0.0
++        largest_entry = 0.0
++        for row in axes(left_null, 1)
++            value += left_null[row, constraint] * jacobian[row, column]
++            largest_weight = max(largest_weight, abs(left_null[row, constraint]))
++            largest_entry = max(largest_entry, abs(jacobian[row, column]))
++        end
++        if abs(value) > 1e-9 * largest_weight * largest_entry
++            labels = network_mode_labels(block, modes)
++            throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported (t = $t): $labels"))
++        end
++    end
++    return nothing
++end
++
++"""
++    solve_nonlinear_dependent_states!(work, block, point, reduction)
++
++비선형 회로망에서 줄인 식
++
++    F_keep(z) = 0,   Wᵀ (B_x ẋ(z) + b_t) = 0
++
++을 Newton 반복으로 푼다. Jacobian은 [J_keep(z); Wᵀ B_x D]이다 (D = ∂ẋ/∂z).
++"""
++function solve_nonlinear_dependent_states!(work, block, point, reduction)
++    zero_point = NetworkPoint(reduction.zero_z, point.x, point.u, point.t)
++    rate = reduction.constraint_rate
++    fill!(rate, 0.0)
++    visit_groups!(time_derivative!, (rate,), block.groups, zero_point, work.modes)
++    left_null = reduction.left_null
++    keep_rows = reduction.keep_rows
++    constraint_states = reduction.constraint_states
++    state_rate = reduction.offset_derivative
++    step = reduction.newton_step
++    for iteration in 1:200
++        assemble_network!(work.residual, work.jacobian, block, point, work.modes)
++        check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
++        fill!(state_rate, 0.0)
++        visit_groups!(state_derivatives!, (state_rate,), block.groups, point, work.modes)
++        rhs = work.step
++        for row in eachindex(keep_rows)
++            rhs[row] = work.residual[keep_rows[row]]
++        end
++        for constraint in axes(left_null, 2)
++            value = 0.0
++            for row in eachindex(rate)
++                value += left_null[row, constraint] * rate[row]
++            end
++            for state_index in eachindex(state_rate)
++                value += constraint_states[constraint, state_index] * state_rate[state_index]
++            end
++            rhs[length(keep_rows) + constraint] = value
++        end
++        first_identity_row = length(keep_rows) + size(left_null, 2)
++        identity_rows = reduction.identity_rows
++        for identity in axes(identity_rows, 1)
++            value = 0.0
++            for column in axes(identity_rows, 2)
++                value += identity_rows[identity, column] * work.z[column]
++            end
++            rhs[first_identity_row + identity] = value
++        end
++        reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
++        factorize_network_coefficients!(work, block, point.t)
++        NuriCore.lu_solve!(step, work.factorization, rhs)
++        scale = group_step_scale(block.groups, point, step)
++        work.z .-= scale .* step
++        if scale == 1.0 && maximum(abs, step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
++            return nothing
++        end
++    end
++    throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $(point.t)"))
++end
+diff --git a/packages/NuriNetwork/src/detents.jl b/packages/NuriNetwork/src/detents.jl
+index 0f158b5..50f390a 100644
+--- a/packages/NuriNetwork/src/detents.jl
++++ b/packages/NuriNetwork/src/detents.jl
+@@ -469,6 +469,24 @@ end
+     return evaluate_dissipator!(residual, jacobian, view, point, conductance, offset)
+ end
+ 
++# tanh 마찰의 Newton 걸음 제한. 인자 a = 4v/v_thr가 포화 구간 (|a| 큼)에서 0을 건너 반대쪽 포화 구간으로 뛰면
++# 기울기 μ_v가 작아 Newton이 ±v 사이를 오간다. 0 쪽으로 가는 걸음은 |Δa| ≤ max(2, |a_old| − 1)로 줄인다.
++@inline function newton_step_scale(component::MechanicalDetent, view, p, step)
++    old_velocity = across_difference(p, view)
++    # Newton은 보정량을 빼므로 두 포트 보정량 차에 음수를 붙인다.
++    change_velocity = -(node_value(step, view, 1) - node_value(step, view, 2))
++    old_argument = 4 * old_velocity / component.threshold_velocity
++    change_argument = 4 * change_velocity / component.threshold_velocity
++    if old_argument * change_argument >= 0
++        return 1.0
++    end
++    largest_change = max(2.0, abs(old_argument) - 1)
++    if abs(change_argument) <= largest_change
++        return 1.0
++    end
++    return largest_change / abs(change_argument)
++end
++
+ @inline function state_derivatives!(dx, ::MechanicalDetent, view, point, mode)
+     dx[view.states[1]] = across_difference(point, view)
+     return nothing
+diff --git a/packages/NuriNetwork/src/impulse_reset.jl b/packages/NuriNetwork/src/impulse_reset.jl
+index ed01a3c..660a1d7 100644
+--- a/packages/NuriNetwork/src/impulse_reset.jl
++++ b/packages/NuriNetwork/src/impulse_reset.jl
+@@ -52,10 +52,17 @@ function impulse_reset!(x, block, u, t, work, owner, component, local_view, requ
+         velocity_at_unit_impulse = reset_channel_velocity(component, channel, local_view,
+             NetworkPoint(work.z, shifted_state, u, t))
+         velocity_slope = velocity_at_unit_impulse - velocity_before
+-        if velocity_slope == 0
+-            throw(ArgumentError("impulse reset needs inertia at the component ports"))
++        velocity_gap = target_velocity - velocity_before
++        impulse = 0.0
++        slope_scale = max(1.0, abs(velocity_before), abs(velocity_at_unit_impulse))
++        if abs(velocity_slope) <= 1e-12 * slope_scale
++            # 다른 잠긴 부품이 포트를 이미 묶었으면 충격량이 속도를 바꾸지 못한다. 이미 목표 속도이면 충격량 없이 모드만 바꾼다.
++            if abs(velocity_gap) > 1e-9 * max(1.0, abs(target_velocity), abs(velocity_before))
++                throw(ArgumentError("impulse reset needs inertia at the component ports"))
++            end
++        else
++            impulse = velocity_gap / velocity_slope
+         end
+-        impulse = (target_velocity - velocity_before) / velocity_slope
+         reset_state .+= impulse .* response
+ 
+         # 되맞춘 상태에서 새 모드로 회로망을 다시 풀어 mode_after_reset이 그 해를 볼 수 있게 한다.
