@@ -22,7 +22,7 @@ BACKLASH_DOG_CLUTCH BK3 DOPRI5 rtol=1e-10 reference=3.222068168e-10 simscape=5.5
 BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-06 reference=3.529043262e-04 simscape=3.528495448e-04 events=157
 BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-08 reference=5.040708345e-06 simscape=4.985926655e-06 events=157
 BACKLASH_DOG_CLUTCH BK3 BDF rtol=1e-10 reference=4.149608488e-08 simscape=1.960116590e-08 events=157
-BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-06 reference=1.271626589e-04 simscape=1.271078773e-04 events=157
+BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-06 reference=1.272217691e-04 simscape=1.271669875e-04 events=157
 BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-08 reference=4.081754970e-06 simscape=4.077524330e-06 events=157
 BACKLASH_DOG_CLUTCH BK3 NDF rtol=1e-10 reference=3.570682662e-08 simscape=2.142167801e-08 events=157
 BACKLASH_PROBE K1 DOPRI5 torque=1.492139745e-13 x=0.000000000e+00 skipped=0
@@ -31,7 +31,7 @@ BACKLASH_PROBE L3 DOPRI5 torque=2.593480986e-13 x=4.119968255e-18 skipped=3
 BACKLASH_PROBE L3 BDF torque=2.380318165e-13 x=4.119968255e-18 skipped=3
 BACKLASH_PROBE L8 DOPRI5 torque=9.436826320e-13 x=1.734723476e-18 skipped=1
 BACKLASH_PROBE L8 BDF torque=9.547848623e-13 x=1.734723476e-18 skipped=1
-BACKLASH_PROBE D7 DOPRI5 torque=5.329070518e-14 x=6.214742262e-12 skipped=0
+BACKLASH_PROBE D7 DOPRI5 torque=4.973799150e-14 x=6.214742262e-12 skipped=0
 BACKLASH_PROBE D7 BDF torque=1.243449788e-13 x=8.224286703e-12 skipped=0
 BACKLASH_PROBE D8 DOPRI5 torque=0.000000000e+00 x=4.331420639e-12 skipped=0
 BACKLASH_PROBE D8 BDF torque=0.000000000e+00 x=4.200480241e-12 skipped=0
@@ -80,7 +80,7 @@ BRAKE D4 NDF rtol=1e-06 reference=9.737613861e-06 simscape=9.734354962e-06 event
 BRAKE D4 NDF rtol=1e-08 reference=2.406374551e-07 simscape=2.373785350e-07 events=2
 BRAKE D4 NDF rtol=1e-10 reference=5.584721639e-09 simscape=2.325801014e-09 events=2
 CLUTCH C1 DOPRI5 rtol=1e-06 reference=5.258023784e-07 simscape=5.228868406e-07 events=8
-CLUTCH C1 DOPRI5 rtol=1e-08 reference=7.402945585e-09 simscape=7.030674564e-09 events=8
+CLUTCH C1 DOPRI5 rtol=1e-08 reference=7.402960627e-09 simscape=7.030674564e-09 events=8
 CLUTCH C1 DOPRI5 rtol=1e-10 reference=5.199216432e-11 simscape=2.936458318e-09 events=8
 CLUTCH C1 BDF rtol=1e-06 reference=7.936084512e-06 simscape=7.933168970e-06 events=8
 CLUTCH C1 BDF rtol=1e-08 reference=1.786605124e-07 simscape=1.767218849e-07 events=8
@@ -230,7 +230,7 @@ DETENT N3 DOPRI5 rtol=1e-10 reference=7.772807765e-09 simscape=2.166216621e-06 e
 DETENT N3 BDF rtol=1e-06 reference=5.614001474e-03 simscape=5.616175466e-03 events=100
 DETENT N3 BDF rtol=1e-08 reference=3.930072071e-05 simscape=4.147471015e-05 events=100
 DETENT N3 BDF rtol=1e-10 reference=2.622718045e-07 simscape=2.418043782e-06 events=100
-DETENT N3 NDF rtol=1e-06 reference=2.415803666e-03 simscape=2.417977657e-03 events=100
+DETENT N3 NDF rtol=1e-06 reference=2.415803574e-03 simscape=2.417977564e-03 events=100
 DETENT N3 NDF rtol=1e-08 reference=9.481820866e-06 simscape=1.013141368e-05 events=100
 DETENT N3 NDF rtol=1e-10 reference=1.011950927e-07 simscape=2.090973939e-06 events=100
 DISC_BRAKE R1 DOPRI5 rtol=1e-06 reference=5.008109253e-05 simscape=5.008123325e-05 events=0
@@ -279,9 +279,9 @@ DOG_CLUTCH G3 NDF rtol=1e-06 reference=3.210898825e-06 simscape=3.210925057e-06 
 DOG_CLUTCH G3 NDF rtol=1e-08 reference=8.342092008e-08 simscape=8.375965207e-08 events=4
 DOG_CLUTCH G3 NDF rtol=1e-10 reference=1.821908558e-09 simscape=2.152432300e-09 events=4
 ELECTRICAL B1 c21_ideal dopri5 rtol=1e-06 relative=9.460094142e-07 events=150
-ELECTRICAL B1 c21_ideal dopri5 rtol=1e-08 relative=1.105112439e-08 events=150
+ELECTRICAL B1 c21_ideal dopri5 rtol=1e-08 relative=1.105112460e-08 events=150
 ELECTRICAL B1 c21_ideal dopri5 rtol=1e-10 relative=9.182905886e-11 events=150 event_error_s=9.042923745e-17
-ELECTRICAL B1 c21_ideal bdf rtol=1e-06 relative=5.568132850e-06 events=150
+ELECTRICAL B1 c21_ideal bdf rtol=1e-06 relative=5.568132829e-06 events=150
 ELECTRICAL B1 c21_ideal bdf rtol=1e-08 relative=9.738873115e-08 events=150
 ELECTRICAL B1 c21_ideal bdf rtol=1e-10 relative=2.578131572e-09 events=150 event_error_s=6.129428562e-15
 ELECTRICAL B1 c21_ideal ndf rtol=1e-06 relative=5.661802363e-06 events=150
@@ -289,16 +289,16 @@ ELECTRICAL B1 c21_ideal ndf rtol=1e-08 relative=1.334408935e-07 events=150
 ELECTRICAL B1 c21_ideal ndf rtol=1e-10 relative=2.745957915e-09 events=150 event_error_s=6.538769092e-15
 ELECTRICAL B1 c21_pwl dopri5 rtol=1e-06 relative=9.831528394e-07 events=150
 ELECTRICAL B1 c21_pwl dopri5 rtol=1e-08 relative=6.480577651e-09 events=150
-ELECTRICAL B1 c21_pwl dopri5 rtol=1e-10 relative=5.515533904e-11 events=150 event_error_s=2.281703472e-16
-ELECTRICAL B2 c21_pwl dopri5 rtol=1e-10 relative=5.557217857e-11 events=150
-ELECTRICAL B1 c21_pwl bdf rtol=1e-06 relative=9.416023101e-06 events=150
-ELECTRICAL B1 c21_pwl bdf rtol=1e-08 relative=2.338468563e-07 events=150
+ELECTRICAL B1 c21_pwl dopri5 rtol=1e-10 relative=5.515555809e-11 events=150 event_error_s=2.282245573e-16
+ELECTRICAL B2 c21_pwl dopri5 rtol=1e-10 relative=5.557239762e-11 events=150
+ELECTRICAL B1 c21_pwl bdf rtol=1e-06 relative=9.416023029e-06 events=150
+ELECTRICAL B1 c21_pwl bdf rtol=1e-08 relative=2.338468103e-07 events=150
 ELECTRICAL B1 c21_pwl bdf rtol=1e-10 relative=5.025673482e-09 events=150 event_error_s=1.002166015e-14
 ELECTRICAL B2 c21_pwl bdf rtol=1e-10 relative=5.025124041e-09 events=150
-ELECTRICAL B1 c21_pwl ndf rtol=1e-06 relative=9.231762395e-06 events=150
-ELECTRICAL B1 c21_pwl ndf rtol=1e-08 relative=2.470355333e-07 events=150
-ELECTRICAL B1 c21_pwl ndf rtol=1e-10 relative=5.292934864e-09 events=150 event_error_s=1.054202298e-14
-ELECTRICAL B2 c21_pwl ndf rtol=1e-10 relative=5.292938848e-09 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-06 relative=9.231762275e-06 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-08 relative=2.470360511e-07 events=150
+ELECTRICAL B1 c21_pwl ndf rtol=1e-10 relative=5.292947155e-09 events=150 event_error_s=1.054299877e-14
+ELECTRICAL B2 c21_pwl ndf rtol=1e-10 relative=5.292887735e-09 events=150
 ELECTRICAL B1 c21_shockley dopri5 rtol=1e-06 relative=9.346139104e-07 events=0
 ELECTRICAL B1 c21_shockley dopri5 rtol=1e-08 relative=6.456217550e-09 events=0
 ELECTRICAL B1 c21_shockley dopri5 rtol=1e-10 relative=5.569372060e-11 events=0
@@ -314,11 +314,11 @@ ELECTRICAL B2 c21_shockley ndf rtol=1e-10 relative=1.400336996e-08 events=0
 ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-06 relative=1.280373735e-06 events=149
 ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-08 relative=1.083804417e-08 events=149
 ELECTRICAL B1 c21_cutoff dopri5 rtol=1e-10 relative=9.199541321e-11 events=149 event_error_s=1.242732859e-16
-ELECTRICAL B1 c21_cutoff bdf rtol=1e-06 relative=3.351014231e-05 events=149
-ELECTRICAL B1 c21_cutoff bdf rtol=1e-08 relative=6.373257140e-07 events=149
+ELECTRICAL B1 c21_cutoff bdf rtol=1e-06 relative=3.351014201e-05 events=149
+ELECTRICAL B1 c21_cutoff bdf rtol=1e-08 relative=6.373260413e-07 events=149
 ELECTRICAL B1 c21_cutoff bdf rtol=1e-10 relative=1.359617638e-08 events=149 event_error_s=1.285888171e-14
-ELECTRICAL B1 c21_cutoff ndf rtol=1e-06 relative=1.826382770e-05 events=149
-ELECTRICAL B1 c21_cutoff ndf rtol=1e-08 relative=6.466537790e-07 events=149
+ELECTRICAL B1 c21_cutoff ndf rtol=1e-06 relative=1.826382833e-05 events=149
+ELECTRICAL B1 c21_cutoff ndf rtol=1e-08 relative=6.466537971e-07 events=149
 ELECTRICAL B1 c21_cutoff ndf rtol=1e-10 relative=1.276452927e-08 events=149 event_error_s=1.220291229e-14
 ELECTRICAL B1 rectifier dopri5 rtol=1e-06 relative=1.726966838e-06 events=0
 ELECTRICAL B1 rectifier dopri5 rtol=1e-08 relative=6.462661922e-08 events=0
@@ -333,7 +333,7 @@ ELECTRICAL B1 rectifier ndf rtol=1e-08 relative=1.219358513e-07 events=0
 ELECTRICAL B1 rectifier ndf rtol=1e-10 relative=1.145055423e-09 events=0
 ELECTRICAL B2 rectifier ndf rtol=1e-10 relative=3.008727997e-07 events=0
 ELECTRICAL B3 E1 dopri5 rtol=1e-06 relative=1.135449441e-07 events=0
-ELECTRICAL B3 E1 dopri5 rtol=1e-10 relative=1.428275962e-11 events=0 simscape=1.836979367e-10
+ELECTRICAL B3 E1 dopri5 rtol=1e-10 relative=1.428270802e-11 events=0 simscape=1.836979367e-10
 ELECTRICAL B3 E1 bdf rtol=1e-06 relative=1.045356533e-06 events=0
 ELECTRICAL B3 E1 bdf rtol=1e-10 relative=7.070436200e-10 events=0 simscape=8.397164905e-10
 ELECTRICAL B3 E1 ndf rtol=1e-06 relative=9.966611638e-07 events=0
@@ -502,7 +502,7 @@ FIXEDEVENTS B3-current rk4 h=5.000000000e-09 error=2.615363459e-08 order=4.2478 
 FIXEDEVENTS B3-current rk4 h=2.500000000e-09 error=1.500816370e-09 order=4.1232 events=150
 FIXEDEVENTS B3-voltage rk4 h=2.000000000e-08 error=9.551362878e-08 order=- events=150
 FIXEDEVENTS B3-voltage rk4 h=1.000000000e-08 error=4.184744080e-09 order=4.5125 events=150
-FIXEDEVENTS B3-voltage rk4 h=5.000000000e-09 error=2.202627418e-10 order=4.2478 events=150
+FIXEDEVENTS B3-voltage rk4 h=5.000000000e-09 error=2.202627419e-10 order=4.2478 events=150
 FIXEDEVENTS B3-voltage rk4 h=2.500000000e-09 error=1.263969611e-11 order=4.1232 events=150
 FIXEDEVENTS B4-height euler h=1.000000000e-04 error=3.084657753e-01 order=- events=6
 FIXEDEVENTS B4-height euler h=5.000000000e-05 error=1.445448271e-01 order=1.0936 events=10
@@ -901,7 +901,7 @@ MODAL_DOG_CLUTCH MD3 DOPRI5 rtol=1e-10 reference=1.522935330e-12 simscape=1.6285
 MODAL_DOG_CLUTCH MD3 BDF rtol=1e-06 reference=1.022924105e-06 simscape=1.022778990e-06 events=6
 MODAL_DOG_CLUTCH MD3 BDF rtol=1e-08 reference=2.584584534e-08 simscape=2.593069510e-08 events=6
 MODAL_DOG_CLUTCH MD3 BDF rtol=1e-10 reference=6.155875855e-10 simscape=7.004373571e-10 events=6
-MODAL_DOG_CLUTCH MD3 NDF rtol=1e-06 reference=6.779855255e-07 simscape=6.778305177e-07 events=6
+MODAL_DOG_CLUTCH MD3 NDF rtol=1e-06 reference=6.779855322e-07 simscape=6.778305244e-07 events=6
 MODAL_DOG_CLUTCH MD3 NDF rtol=1e-08 reference=2.086701923e-08 simscape=2.095186900e-08 events=6
 MODAL_DOG_CLUTCH MD3 NDF rtol=1e-10 reference=6.334489890e-10 simscape=7.182987607e-10 events=6
 MODAL_PROBE N3 DOPRI5 torque=3.607021937e-17 x=3.716098609e-13 w=1.387778781e-17 skipped=0 events=2
@@ -1292,24 +1292,24 @@ SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-04 scd=5.0789 largest=200
 SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-06 scd=4.7005 largest=200
 SPARSE_NETWORK B2 n=10 r=1e-03 rtol=1e-08 scd=6.3911 largest=200
 SPARSE_NETWORK B3 n=5 r=0 rtol=- entries=105
-SPARSE_NETWORK B4 n=100 r=0 rtol=- build_s=0.276143
+SPARSE_NETWORK B4 n=100 r=0 rtol=- build_s=0.296634
 SYNCHRONIZER SY1 DOPRI5 rtol=1e-06 reference=1.835762197e-05 simscape=1.834854917e-05 events=47
 SYNCHRONIZER SY1 DOPRI5 rtol=1e-08 reference=2.629101561e-08 simscape=9.877584164e-09 events=47
 SYNCHRONIZER SY1 DOPRI5 rtol=1e-10 reference=1.022751642e-10 simscape=3.610662105e-08 events=47
 SYNCHRONIZER SY1 BDF rtol=1e-06 reference=1.181517786e-05 simscape=1.177900926e-05 events=47
 SYNCHRONIZER SY1 BDF rtol=1e-08 reference=2.205382206e-07 simscape=1.843696208e-07 events=47
 SYNCHRONIZER SY1 BDF rtol=1e-10 reference=3.412083879e-09 simscape=3.275651590e-08 events=47
-SYNCHRONIZER SY1 NDF rtol=1e-06 reference=8.643555289e-06 simscape=8.607386689e-06 events=47
+SYNCHRONIZER SY1 NDF rtol=1e-06 reference=8.643555869e-06 simscape=8.607387269e-06 events=48
 SYNCHRONIZER SY1 NDF rtol=1e-08 reference=1.222627135e-07 simscape=8.609411372e-08 events=47
 SYNCHRONIZER SY1 NDF rtol=1e-10 reference=2.890262165e-09 simscape=3.327833761e-08 events=47
 SYNCHRONIZER SY2 DOPRI5 rtol=1e-06 reference=2.149757047e-04 simscape=2.141800299e-04 events=61
 SYNCHRONIZER SY2 DOPRI5 rtol=1e-08 reference=3.816921593e-07 simscape=4.139831313e-07 events=74
 SYNCHRONIZER SY2 DOPRI5 rtol=1e-10 reference=4.828586754e-10 simscape=7.951924328e-07 events=55
-SYNCHRONIZER SY2 BDF rtol=1e-06 reference=8.797924971e-05 simscape=8.877492519e-05 events=57
+SYNCHRONIZER SY2 BDF rtol=1e-06 reference=8.797959057e-05 simscape=8.877526604e-05 events=57
 SYNCHRONIZER SY2 BDF rtol=1e-08 reference=2.979837540e-06 simscape=2.184162255e-06 events=57
 SYNCHRONIZER SY2 BDF rtol=1e-10 reference=2.682752587e-08 simscape=8.225028174e-07 events=55
 SYNCHRONIZER SY2 NDF rtol=1e-06 reference=5.125797636e-05 simscape=5.046230117e-05 events=57
-SYNCHRONIZER SY2 NDF rtol=1e-08 reference=2.924525316e-06 simscape=2.128850030e-06 events=55
+SYNCHRONIZER SY2 NDF rtol=1e-08 reference=2.924498434e-06 simscape=2.128823148e-06 events=55
 SYNCHRONIZER SY2 NDF rtol=1e-10 reference=4.314972254e-08 simscape=7.525255689e-07 events=55
 SYNCHRONIZER SY3 DOPRI5 rtol=1e-06 reference=1.569782192e-06 simscape=1.569782192e-06 events=29
 SYNCHRONIZER SY3 DOPRI5 rtol=1e-08 reference=2.030131808e-08 simscape=2.045112019e-08 events=29
@@ -1317,7 +1317,7 @@ SYNCHRONIZER SY3 DOPRI5 rtol=1e-10 reference=1.568394849e-10 simscape=4.98488323
 SYNCHRONIZER SY3 BDF rtol=1e-06 reference=1.652869398e-06 simscape=1.652719596e-06 events=32
 SYNCHRONIZER SY3 BDF rtol=1e-08 reference=2.303495084e-08 simscape=2.294756052e-08 events=32
 SYNCHRONIZER SY3 BDF rtol=1e-10 reference=2.314447843e-10 simscape=4.637757021e-10 events=30
-SYNCHRONIZER SY3 NDF rtol=1e-06 reference=1.237672892e-06 simscape=1.238020120e-06 events=31
+SYNCHRONIZER SY3 NDF rtol=1e-06 reference=1.237672894e-06 simscape=1.238020122e-06 events=31
 SYNCHRONIZER SY3 NDF rtol=1e-08 reference=1.951175697e-08 simscape=1.937960428e-08 events=32
 SYNCHRONIZER SY3 NDF rtol=1e-10 reference=6.180198423e-10 simscape=4.556373817e-10 events=45
 SYNCHRONIZER SY4 DOPRI5 rtol=1e-06 reference=2.241040085e-06 simscape=2.240065244e-06 events=44
@@ -1354,16 +1354,16 @@ Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppDa
 SYNCHRONIZER SY6 DOPRI5 rtol=1e-06 reference=1.953158940e-05 simscape=1.952997658e-05 events=12
 SYNCHRONIZER SY6 DOPRI5 rtol=1e-08 reference=1.417255214e-08 simscape=1.755787926e-08 events=12
 SYNCHRONIZER SY6 DOPRI5 rtol=1e-10 reference=1.000486896e-10 simscape=5.802299365e-09 events=12
-SYNCHRONIZER SY6 BDF rtol=1e-06 reference=1.488172286e-05 simscape=1.487584487e-05 events=12
-SYNCHRONIZER SY6 BDF rtol=1e-08 reference=1.275282459e-07 simscape=1.216502617e-07 events=13
+SYNCHRONIZER SY6 BDF rtol=1e-06 reference=1.492477772e-05 simscape=1.491889973e-05 events=12
+SYNCHRONIZER SY6 BDF rtol=1e-08 reference=1.293122266e-07 simscape=1.234342424e-07 events=13
 SYNCHRONIZER SY6 BDF rtol=1e-10 reference=1.215132038e-09 simscape=4.662852198e-09 events=12
-SYNCHRONIZER SY6 NDF rtol=1e-06 reference=1.106670367e-05 simscape=1.106082569e-05 events=12
-SYNCHRONIZER SY6 NDF rtol=1e-08 reference=9.231638408e-08 simscape=9.121867188e-08 events=12
+SYNCHRONIZER SY6 NDF rtol=1e-06 reference=1.112985335e-05 simscape=1.112397537e-05 events=13
+SYNCHRONIZER SY6 NDF rtol=1e-08 reference=9.231637416e-08 simscape=9.121867188e-08 events=12
 SYNCHRONIZER SY6 NDF rtol=1e-10 reference=1.187944832e-09 simscape=4.816493310e-09 events=12
 SYNCHRONIZER DS1 DOPRI5 rtol=1e-06 reference=2.594567027e-03 simscape=2.594551540e-03 events=50
 SYNCHRONIZER DS1 DOPRI5 rtol=1e-08 reference=2.636124022e-07 simscape=2.733819141e-07 events=50
 SYNCHRONIZER DS1 DOPRI5 rtol=1e-10 reference=1.300628077e-09 simscape=3.451398545e-08 events=50
-SYNCHRONIZER DS1 BDF rtol=1e-06 reference=2.991388461e-05 simscape=2.989839657e-05 events=51
+SYNCHRONIZER DS1 BDF rtol=1e-06 reference=2.991388168e-05 simscape=2.989839363e-05 events=51
 SYNCHRONIZER DS1 BDF rtol=1e-08 reference=3.459323192e-07 simscape=3.308485983e-07 events=50
 SYNCHRONIZER DS1 BDF rtol=1e-10 reference=3.710616233e-09 simscape=3.118279584e-08 events=51
 
@@ -1381,12 +1381,12 @@ Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppDa
      @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:20
 SYNCHRONIZER DS1 NDF rtol=1e-06 reference=2.578564273e-05 simscape=2.577015467e-05 events=50
 SYNCHRONIZER DS1 NDF rtol=1e-08 reference=2.139298135e-07 simscape=1.988377759e-07 events=50
-SYNCHRONIZER DS1 NDF rtol=1e-10 reference=1.074316495e-08 simscape=3.168966611e-08 events=50
+SYNCHRONIZER DS1 NDF rtol=1e-10 reference=1.074159269e-08 simscape=3.168966611e-08 events=50
 SYNCHRONIZER DS2 DOPRI5 rtol=1e-06 reference=4.435181032e-06 simscape=4.427485046e-06 events=73
 SYNCHRONIZER DS2 DOPRI5 rtol=1e-08 reference=9.128200062e-08 simscape=1.039205267e-07 events=67
 SYNCHRONIZER DS2 DOPRI5 rtol=1e-10 reference=2.163224928e-10 simscape=1.334783460e-08 events=63
-SYNCHRONIZER DS2 BDF rtol=1e-06 reference=6.670843897e-06 simscape=6.663147897e-06 events=65
-SYNCHRONIZER DS2 BDF rtol=1e-08 reference=2.546563670e-07 simscape=2.472670778e-07 events=63
+SYNCHRONIZER DS2 BDF rtol=1e-06 reference=6.670852530e-06 simscape=6.663156530e-06 events=65
+SYNCHRONIZER DS2 BDF rtol=1e-08 reference=2.546574239e-07 simscape=2.472680901e-07 events=63
 SYNCHRONIZER DS2 BDF rtol=1e-10 reference=4.363347429e-09 simscape=1.033736996e-08 events=63
 SYNCHRONIZER DS2 NDF rtol=1e-06 reference=8.162894569e-06 simscape=8.149331126e-06 events=65
 SYNCHRONIZER DS2 NDF rtol=1e-08 reference=1.414129324e-07 simscape=1.342114420e-07 events=63
@@ -1407,11 +1407,11 @@ Driveline Synchronizer 기준해와 Simscape: Test Failed at C:\Users\USER\AppDa
      @ C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
    [4] top-level scope
      @ C:\Users\USER\AppData\Local\Temp\claude\c713b8f8aa84a511\9c883674-9b66-4250-84c4-cc51c70b0b6f\scratchpad\wt047\benchmarks\bench_synchronizer.jl:20
-SYNCHRONIZER DS3 BDF rtol=1e-06 reference=1.052420401e-05 simscape=1.049231439e-05 events=50
-SYNCHRONIZER DS3 BDF rtol=1e-08 reference=2.006551178e-07 simscape=1.687655006e-07 events=50
+SYNCHRONIZER DS3 BDF rtol=1e-06 reference=1.052420038e-05 simscape=1.049231076e-05 events=50
+SYNCHRONIZER DS3 BDF rtol=1e-08 reference=2.006541987e-07 simscape=1.687645816e-07 events=50
 SYNCHRONIZER DS3 BDF rtol=1e-10 reference=3.136088033e-09 simscape=2.875352907e-08 events=50
 SYNCHRONIZER DS3 NDF rtol=1e-06 reference=8.412429582e-06 simscape=8.380539965e-06 events=50
-SYNCHRONIZER DS3 NDF rtol=1e-08 reference=1.126982373e-07 simscape=1.161854063e-07 events=50
+SYNCHRONIZER DS3 NDF rtol=1e-08 reference=1.126904171e-07 simscape=1.161937265e-07 events=50
 SYNCHRONIZER DS3 NDF rtol=1e-10 reference=2.705718982e-09 simscape=2.918389812e-08 events=50
 SYNCHRONIZER_INIT SI1 DOPRI5 simscape=1.416932593e-08 events=43
 SYNCHRONIZER_INIT SI1 BDF simscape=6.619749948e-09 events=43
@@ -1599,55 +1599,55 @@ Stefan cooling time [s]: 43.97935153945773 steps: [10, 20, 40, 80] reference [K]
 Radiating body time [s]: 54.346739645956916 steps: [10, 20, 40, 80] reference [K]: 535.43984011875 numerical [K]: [535.4411153816872, 535.4399189170247, 535.439844984549, 535.4398404206365] errors [K]: [0.0012752629371561852, 7.87982746714988e-5, 4.865799041908758e-6, 3.018865299964091e-7] orders: [4.016486884805851, 4.0174153983431395, 4.0105984468502545]
 Radiating surface reference [K]: 500.0 numerical [K]: [500.0009935671967, 500.0000613923819, 500.0000037909841, 500.0000002352023] errors [K]: [0.000993567196701406, 6.139238189462048e-5, 3.790984123952512e-6, 2.3520232161899912e-7] orders: [4.0164859932278505, 4.0174153245904405, 4.010598208927646]
 Test Summary:                                                 | Pass  Fail  Total      Time
-Nuri benchmarks                                               | 2483     5   2488  15m47.2s
-  Driveline Dog Clutch Dynamic with backlash 기준해           |   45           45     24.6s
-  Driveline Dog Clutch Dynamic with backlash 검은 상자 시험   |   54           54     32.2s
-  Driveline 브레이크와 디스크 클러치 기준해                   |   60           60     27.8s
-  Driveline 클러치 기준해                                     |   87           87     54.7s
-  Driveline Cone Clutch 기준해                                |   60           60     39.0s
+Nuri benchmarks                                               | 2483     5   2488  17m14.2s
+  Driveline Dog Clutch Dynamic with backlash 기준해           |   45           45     26.2s
+  Driveline Dog Clutch Dynamic with backlash 검은 상자 시험   |   54           54     35.3s
+  Driveline 브레이크와 디스크 클러치 기준해                   |   60           60     31.7s
+  Driveline 클러치 기준해                                     |   87           87   1m01.4s
+  Driveline Cone Clutch 기준해                                |   60           60     47.5s
   오차 차수 계산 기준 해                                      |    1            1      0.4s
-  019 종속 상태 B1                                            |   72           72     17.3s
-  Driveline Detent 기준해                                     |   45           45     21.2s
-  Driveline Disc Brake 기준해                                 |   30           30      8.8s
-  Driveline Dog Clutch 기준해                                 |   45           45     27.2s
-  전기 회로망 B1~B3                                           |  162          162   1m01.0s
-  C21 상태 이벤트                                             |  163          163     11.2s
-  B1 선형 저항 공                                             |   18           18      3.5s
-  B2 C21 튀는 공                                              |   17           17      2.7s
-  B3 C21 이상 다이오드                                        |   48           48     10.5s
-  B4 접촉 공                                                  |   32           32     11.9s
-  Driveline Dog Clutch Friction clutch approximation 기준해   |   45           45     28.6s
-  Driveline Dog Clutch Friction clutch approximation 검은 상자 시험 |  110          110     21.0s
-  마찰과 Hard Stop 기준해                                     |   75           75     29.6s
-  정상 열전도 공간 수렴                                       |    5            5      0.8s
-  비정상 열전도 시간·공간 수렴                                |    6            6      1.2s
-  Hard Stop 충돌 기준해                                       |   60           60     26.3s
-  자기 블록 닫힌 해와 Simscape                                |   48           48     21.1s
-  020 기계 회로망 B1~B3                                       |  140          140     46.8s
-  021 기구 회로망 B1~B3                                       |  112          112     36.4s
-  Driveline Dog Clutch Dynamic modal 기준해                   |   63           63     18.7s
-  Driveline Dog Clutch Dynamic modal 검은 상자 시험           |   80           80      8.8s
+  019 종속 상태 B1                                            |   72           72     19.1s
+  Driveline Detent 기준해                                     |   45           45     23.3s
+  Driveline Disc Brake 기준해                                 |   30           30      9.6s
+  Driveline Dog Clutch 기준해                                 |   45           45     30.0s
+  전기 회로망 B1~B3                                           |  162          162   1m07.2s
+  C21 상태 이벤트                                             |  163          163     12.6s
+  B1 선형 저항 공                                             |   18           18      3.7s
+  B2 C21 튀는 공                                              |   17           17      3.0s
+  B3 C21 이상 다이오드                                        |   48           48     11.0s
+  B4 접촉 공                                                  |   32           32     12.7s
+  Driveline Dog Clutch Friction clutch approximation 기준해   |   45           45     31.7s
+  Driveline Dog Clutch Friction clutch approximation 검은 상자 시험 |  110          110     23.3s
+  마찰과 Hard Stop 기준해                                     |   75           75     33.2s
+  정상 열전도 공간 수렴                                       |    5            5      1.0s
+  비정상 열전도 시간·공간 수렴                                |    6            6      1.3s
+  Hard Stop 충돌 기준해                                       |   60           60     29.2s
+  자기 블록 닫힌 해와 Simscape                                |   48           48     23.3s
+  020 기계 회로망 B1~B3                                       |  140          140     51.2s
+  021 기구 회로망 B1~B3                                       |  112          112     40.3s
+  Driveline Dog Clutch Dynamic modal 기준해                   |   63           63     20.4s
+  Driveline Dog Clutch Dynamic modal 검은 상자 시험           |   80           80      9.6s
   BDF Prothero–Robinson                                       |   10           10      0.2s
-  BDF IVP Test Set                                            |   24           24     53.2s
+  BDF IVP Test Set                                            |   24           24     54.5s
   BDF 블록 시스템                                             |    2            2      4.9s
-  DOPRI5 출판 통계와 정확도                                   |  111          111      1.4s
-  BDF large 정확도와 구조                                     |   42           42     15.3s
-  026. 물리 신호 모델 P1~P4                                   |   52           52     26.4s
-  릴럭턴스 힘 구동기 솔레노이드                               |   39           39     18.4s
-  ARGESIM C21 줄 진자                                         |   57           57      6.7s
-  027a. 지연과 주기 추정기 모델 D1~D3                         |   39           39     30.1s
-  027b. 이산 원천과 가장자리 모델 E1, E2                      |   26           26      9.4s
-  028. 벡터 신호 모델 V1                                      |   12           12      3.5s
-  029. Slider-Crank 기준해와 Simscape                         |   42           42     11.1s
-  022 희소 회로망 B1~B4                                       |   19           19     10.6s
-  Driveline Synchronizer 기준해와 Simscape                    |  126     3    129   1m31.3s
-  Driveline Synchronizer 처음 상태 시험                       |   32     2     34      6.9s
-  대수 루프 해석해와 제조해                                   |    8            8      1.5s
-  블록 시스템 시간 수렴                                       |    6            6      1.5s
-  블록 시스템 속도와 희소 구조                                |   52           52     15.9s
-  열 블록 닫힌 해와 Simscape                                  |   72           72     29.0s
-  열회로망                                                    |   11           11      0.7s
-  막대 장 블록 연동 해석                                      |    6            6      1.6s
-  Stefan-Boltzmann 복사 열수지                                |   12           12      0.5s
-RNG of the outermost testset: Random.Xoshiro(0x4517a93d09bd33d4, 0x3eff079c3ca6e2ea, 0x163bfc1ceb7cba66, 0x6b7aaf8604900e67, 0x619b794c7911e561)
+  DOPRI5 출판 통계와 정확도                                   |  111          111      1.7s
+  BDF large 정확도와 구조                                     |   42           42     15.8s
+  026. 물리 신호 모델 P1~P4                                   |   52           52     28.7s
+  릴럭턴스 힘 구동기 솔레노이드                               |   39           39     19.4s
+  ARGESIM C21 줄 진자                                         |   57           57      7.1s
+  027a. 지연과 주기 추정기 모델 D1~D3                         |   39           39     32.1s
+  027b. 이산 원천과 가장자리 모델 E1, E2                      |   26           26     10.4s
+  028. 벡터 신호 모델 V1                                      |   12           12      3.9s
+  029. Slider-Crank 기준해와 Simscape                         |   42           42     12.2s
+  022 희소 회로망 B1~B4                                       |   19           19     11.3s
+  Driveline Synchronizer 기준해와 Simscape                    |  126     3    129   1m34.1s
+  Driveline Synchronizer 처음 상태 시험                       |   32     2     34      7.3s
+  대수 루프 해석해와 제조해                                   |    8            8      1.7s
+  블록 시스템 시간 수렴                                       |    6            6      1.7s
+  블록 시스템 속도와 희소 구조                                |   52           52     17.2s
+  열 블록 닫힌 해와 Simscape                                  |   72           72     32.3s
+  열회로망                                                    |   11           11      0.8s
+  막대 장 블록 연동 해석                                      |    6            6      1.8s
+  Stefan-Boltzmann 복사 열수지                                |   12           12      0.6s
+RNG of the outermost testset: Random.Xoshiro(0x35f6cfeb128aadff, 0xf83bb868c6858a40, 0x2652ae9f99983725, 0xb2559ace4d96769a, 0xbe9e9de785319eae)
 bench exit 1
