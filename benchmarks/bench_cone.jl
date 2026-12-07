@@ -16,8 +16,8 @@ using .ConeFixtures
     cases = (
         ("K1", ((2e-5, 5e-7, 4e-9), (2e-5, 4e-7, 6e-9), (2e-5, 4e-7, 7e-9)), 7e-9, 5),
         ("K2", ((5e-6, 5e-8, 5e-10), (6e-5, 2e-6, 3e-8), (6e-5, 2e-6, 3e-8)), 2e-8, 5),
-        ("K3", ((6e-8, 5e-10, 2e-11), (3e-5, 6e-7, 2e-8), (3e-5, 5e-7, 2e-8)), 1e-8, 11),
-        ("K4", ((1e-7, 4e-10, 6e-12), (4e-5, 9e-7, 3e-8), (4e-5, 9e-7, 3e-8)), 2e-8, 6),
+        ("K3", ((6e-8, 5e-10, 2e-11), (3e-5, 6e-7, 2e-8), (3e-5, 5e-7, 2e-8)), 1e-8, 9),
+        ("K4", ((1e-7, 4e-10, 6e-12), (4e-5, 9e-7, 3e-8), (4e-5, 9e-7, 3e-8)), 2e-8, 5),
     )
     methods = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
     for (name, reference_limits, simscape_limit, expected_events) in cases

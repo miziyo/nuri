@@ -617,4 +617,48 @@ end
             n_steps=FRICTION_DOG_CLUTCH_STEPS)
         @test run_case(friction_dog_test_case_from_text(fc3_text)) == fc3_api
     end
+
+    @testset "10. 한계 0의 미끄럼" begin
+        clutch = FrictionDogClutch(; shift_linkage=:conserving)
+        local_view = LocalView([1, 2, 3], 4:4, 1:1, 1:0, 1:1, 1:7)
+        guard_values = zeros(7)
+        gap_m = clutch.ring_hub_gap_m
+        engagement_m = gap_m + clutch.engagement_overlap_m
+        front_m = gap_m + clutch.tooth_height_m
+        engaged_position_m = (engagement_m + front_m) / 2
+        partial_position_m = (gap_m + engagement_m) / 2
+
+        # S = −1 rad/s인 점에서 마찰이 생기기 전에는 미끄럼 감시를 끈다.
+        for (zone, position_m) in ((1, -gap_m / 2), (2, gap_m / 2), (3, partial_position_m))
+            point = NetworkPoint([2.0, 1.0, 0.0, 0.0], [position_m], Float64[], 0.0)
+            for clutch_mode in (1, -1)
+                mode = NuriNetwork.friction_dog_mode(clutch_mode, zone, 1)
+                guards!(guard_values, clutch, local_view, point, mode)
+                @test guard_values[5:7] == [-1.0, -1.0, -1.0]
+            end
+        end
+        engaged_point = NetworkPoint([2.0, 1.0, 0.0, 0.0], [engaged_position_m], Float64[], 0.0)
+        for (clutch_mode, expected_guard) in ((1, 1.0), (-1, -1.0))
+            mode = NuriNetwork.friction_dog_mode(clutch_mode, 4, 1)
+            guards!(guard_values, clutch, local_view, engaged_point, mode)
+            @test guard_values[5:7] == [expected_guard, -1.0, -1.0]
+        end
+
+        for (slip_rad_s, expected_clutch) in ((-1.0, -1), (1.0, 1), (-1e-12, 0))
+            # 감시 2로 결합 경계를 넘을 때 사건 점에서 c를 정한다.
+            algebraic = [2.0, 2.0 + slip_rad_s, 0.1, 0.0]
+            point = NetworkPoint(algebraic, [engagement_m], Float64[], 0.0)
+            partial_mode = NuriNetwork.friction_dog_mode(1, 3, 1)
+            @test next_mode(clutch, partial_mode, 2, local_view, point) ==
+                NuriNetwork.friction_dog_mode(expected_clutch, 4, 1)
+
+            # zone 맞춤은 경계에 닿거나 여러 경계를 지난 경우에도 같은 규칙을 쓴다.
+            @test NuriNetwork.friction_dog_sync_zone(clutch, local_view, point, partial_mode) ==
+                NuriNetwork.friction_dog_mode(expected_clutch, 4, 1)
+            front_point = NetworkPoint(algebraic, [front_m + gap_m / 2], Float64[], 0.0)
+            retracted_mode = NuriNetwork.friction_dog_mode(1, 2, 1)
+            @test NuriNetwork.friction_dog_sync_zone(clutch, local_view, front_point, retracted_mode) ==
+                NuriNetwork.friction_dog_mode(expected_clutch, 5, 1)
+        end
+    end
 end

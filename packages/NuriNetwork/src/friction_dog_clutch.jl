@@ -16,11 +16,12 @@
 #   speed (zone 3이고 conserving이고 ω_e가 유한일 때만 따라간다. 그 밖 1): 1 느림 (|Δω| ≤ ω_e),
 #        2 빠름 (Δω > ω_e), 3 빠름 (Δω < −ω_e). 막힘 = zone 3이고 speed ≠ 1.
 #
-# PS도 zone을 모드에 둔다. 한계의 꺾임 (u = gap + ov, gap + h)을 모드 경계로 두고, 마찰이 생기는 순간의 잠김 규칙을
-# zone 3 → 4 전환 한 번에만 쓰기 위해서다 (035의 네 번째 감시 함수를 쓰면 모드 정리가 끝없이 되풀이된다).
+# PS도 한계의 꺾임 (u = gap + ov, gap + h)을 zone 경계에 둔다. 마찰이 생기는 전환에서만 사건 점의
+# 미끄럼으로 잠김 또는 미끄럼 방향을 정한다 (035의 문턱 감시 함수를 쓰면 모드 정리가 끝없이 되풀이된다).
 #
 # 감시 함수 7개 (방향 1, 1, 1, 1, 1, 1, 0): 1 zone 아래 경계 − u, 2 u − zone 위 경계, 3, 4 속도 띠,
-# 5, 6, 7 클러치 (032 `guards!`의 1, 2, 3과 같은 값, 한계는 지금 모드의 zone으로 계산한다).
+# 5, 6, 7 클러치 (한계는 지금 모드의 zone으로 계산한다). zone 1~3의 미끄럼 모드에서는 5~7을 끈다.
+# 토크 ±tK = 0이라 방향은 결과에 영향이 없고, 반올림 미끄럼의 부호는 풀이 방법마다 다른 사건을 만든다.
 
 const FRICTION_DOG_ZONE_BACK = 1
 const FRICTION_DOG_ZONE_RETRACTED = 2
@@ -424,8 +425,11 @@ end
 # 감시 함수
 # ---------------------------------------------------------------------------------------------
 
-# 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 모드의 zone으로 계산한다.
+# 클러치 감시 함수 세 개. 마찰 한계가 0인 zone에서는 미끄럼 방향을 따라가지 않는다.
 function friction_dog_clutch_guards(component::FrictionDogClutch, view, point, clutch_mode, zone)
+    if zone <= FRICTION_DOG_ZONE_PARTIAL && abs(clutch_mode) == 1
+        return -1.0, -1.0, -1.0
+    end
     if clutch_mode == 1
         return -clutch_slip(component, point, view), -1.0, -1.0
     elseif clutch_mode == -1
@@ -450,8 +454,10 @@ end
 2. u − zone 위 경계
 3, 4. 속도 띠 (conserving의 zone 3이고 ω_e 유한일 때만): speed 1이면 Δω − ω_e와 −Δω − ω_e,
    speed 2이면 ω_e − Δω와 −1, speed 3이면 −1과 ω_e + Δω
-5, 6, 7. 클러치: c = 1이면 (−S, −1, −1), c = −1이면 (S, −1, −1), c = 0이면 (τ − tP, tM − τ, −1),
-   c = 2이면 (−1, −1, 1), c = 3이면 (−1, −1, −1)
+5, 6, 7. 클러치: zone 1~3이고 c = ±1이면 (−1, −1, −1)이다. 토크 ±tK = 0이라 방향이 결과에 영향이
+   없으며, 감시를 끄면 반올림 미끄럼의 부호 때문에 풀이 방법마다 다른 사건이 생기는 일을 막는다.
+   zone 4 이상에서는 c = 1이면 (−S, −1, −1), c = −1이면 (S, −1, −1)이다.
+   모든 zone에서 c = 0이면 (τ − tP, tM − τ, −1), c = 2이면 (−1, −1, 1), c = 3이면 (−1, −1, −1)이다.
 """
 function guards!(guard_values, component::FrictionDogClutch, view, point, mode)
     clutch_mode, zone, speed = friction_dog_mode_parts(mode)
@@ -492,6 +498,21 @@ end
 # 모드 전환
 # ---------------------------------------------------------------------------------------------
 
+# 한계가 0인 동안에는 미끄럼 방향을 따라가지 않으므로 옛 방향이 실제 미끄럼과 다를 수 있다.
+# zone 1~3에서 zone 4 이상으로 넘어갈 때 사건 점의 미끄럼으로 잠김이나 방향을 다시 정한다.
+function friction_dog_clutch_after_zone_change(component::FrictionDogClutch, view, point, clutch_mode, old_zone, new_zone)
+    if old_zone > FRICTION_DOG_ZONE_PARTIAL || new_zone < FRICTION_DOG_ZONE_ENGAGED || abs(clutch_mode) != 1
+        return clutch_mode
+    end
+    if friction_dog_small_slip(component, view, point)
+        return 0
+    end
+    if clutch_slip(component, point, view) > 0
+        return 1
+    end
+    return -1
+end
+
 # 사건 뒤 그 부품은 얼려 다시 정리하지 않고, 재시작의 왼쪽 감시 값은 t + δ에서 읽으므로 zone 경계를 같은 순간에 지나는
 # 교차는 사건이 되지 않는다. 그래서 사건 점의 u로 zone을 맞춘다. 반올림 거리 tol = 1e-12 (gap + h) 안에서는
 # u′ = dir v_S가 움직이는 쪽으로 넘긴다 (PS는 u′ = 0이므로 경계의 허용 거리 규칙을 쓰지 않는다).
@@ -521,7 +542,8 @@ function friction_dog_sync_zone(component::FrictionDogClutch, view, point, mode)
         return mode
     end
     slip = across(point, view, 1) - across(point, view, 2)
-    return friction_dog_mode(clutch_mode, zone, friction_dog_speed_of(component, zone, slip))
+    new_clutch = friction_dog_clutch_after_zone_change(component, view, point, clutch_mode, old_zone, zone)
+    return friction_dog_mode(new_clutch, zone, friction_dog_speed_of(component, zone, slip))
 end
 
 """
@@ -534,9 +556,11 @@ end
   3인자 `next_mode(component, c, guard − 4)`로 바꾸고 아래 zone 맞춤을 한다.
 - 감시 3: speed 1이면 2, 그 밖 1. 감시 4: speed 1이면 3, 그 밖 1. 그다음 zone 맞춤.
 - 감시 1: zone − 1. 감시 2: zone + 1. 새 zone의 speed는 그 점의 Δω로 정한다 (따라가지 않으면 1).
-  새 zone이 4이고 옛 zone이 3이고 c = ±1이고 |S| ≤ 1e-12 max(|ω_H|, |ω_R|, 1)이면 c = 0이다
-  (한계 0 동안 반올림으로 들어간 미끄럼을 마찰이 생기는 순간 잠근다).
 - zone 맞춤: 그 점의 u로 zone을 맞춘다 (`friction_dog_sync_zone`).
+
+감시 2와 zone 맞춤 모두에서 zone 1~3에서 zone 4 이상으로 옮길 때 c = ±1이면 사건 점의 S [rad/s]로
+다시 정한다. |S| ≤ 1e-12 max(|ω_H|, |ω_R|, 1)이면 0 (잠김), 그 밖에는 S > 0이면 1, S < 0이면 −1이다.
+한계가 0인 동안에는 미끄럼 토크가 0이라 방향을 따라가지 않는다.
 """
 function next_mode(component::FrictionDogClutch, mode, guard, view, point)
     clutch_mode, zone, speed = friction_dog_mode_parts(mode)
@@ -570,13 +594,8 @@ function next_mode(component::FrictionDogClutch, mode, guard, view, point)
     end
     slip = across(point, view, 1) - across(point, view, 2)
     new_speed = friction_dog_speed_of(component, new_zone, slip)
-    # 마찰이 생기는 순간 (zone 3 → 4): 한계 0 동안 반올림으로 들어간 미끄럼 모드를 잠근다 (035 규칙).
-    if new_zone == FRICTION_DOG_ZONE_ENGAGED && zone == FRICTION_DOG_ZONE_PARTIAL && abs(clutch_mode) == 1
-        if friction_dog_small_slip(component, view, point)
-            clutch_mode = 0
-        end
-    end
-    return friction_dog_mode(clutch_mode, new_zone, new_speed)
+    new_clutch = friction_dog_clutch_after_zone_change(component, view, point, clutch_mode, zone, new_zone)
+    return friction_dog_mode(new_clutch, new_zone, new_speed)
 end
 
 # 032 `settled_mode`의 규칙을 클러치 모드에 쓴다. 자유 모드 (2)만 미끄럼의 부호로 정한다.

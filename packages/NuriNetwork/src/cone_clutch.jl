@@ -8,6 +8,9 @@
 #   연결 모드 l로 나누고, 클러치 모드 c와 함께 정수 하나로 묶는다: mode = 10 (l + 1) + (c + 1).
 #   클러치 모드 c는 032와 같다 (1, −1 미끄럼, 0 잠김, 2 자유, 3 시험).
 #   연결 모드 l: −1 뒤 접촉, 0 빈 구간, 1 링 접촉이고 N < N_min, 2 링 접촉이고 N ≥ N_min.
+#   감시 함수 1, 2는 연결 모드, 3~5는 클러치 모드를 따라간다. l ≠ 2에서 미끄럼 중이면 3~5를 끈다.
+#   토크 ±tK = 0이라 방향은 결과에 영향이 없고, 반올림 미끄럼의 부호는 풀이 방법마다 다른 사건을 만든다.
+#   l = 2에 들어갈 때 사건 점의 미끄럼으로 잠김 또는 미끄럼 방향을 정한다.
 
 """
     cone_effective_radius(outer_diameter_m, inner_diameter_m, cone_half_angle_rad)
@@ -399,8 +402,13 @@ function cone_link_guards(component::ConeClutch, point, view, link_mode)
     return gap - band - ring_position, component.threshold_force_N - normal_force
 end
 
-# 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 지금 연결 모드로 계산한다.
+# 클러치 감시 함수 세 개. 한계는 지금 연결 모드로 계산한다.
+# l ≠ 2에서 미끄럼 토크 ±tK = 0이므로 방향이 결과에 영향이 없다.
+# 이때 미끄럼 감시를 끄면 반올림 미끄럼의 부호가 풀이 방법마다 다른 사건을 만드는 일을 막는다.
 function cone_clutch_guards(component::ConeClutch, point, view, clutch_mode, link_mode)
+    if link_mode != 2 && abs(clutch_mode) == 1
+        return -1.0, -1.0, -1.0
+    end
     if clutch_mode == 1
         return -clutch_slip(component, point, view), -1.0, -1.0
     elseif clutch_mode == -1
@@ -457,11 +465,11 @@ end
     next_mode(component::ConeClutch{:conserving}, mode, guard, view, point)
 
 묶인 모드 mode에서 감시 함수 guard가 0을 지난 뒤의 모드를 반환한다. 감시 함수 3~5는 클러치 부분에
-032 `next_mode` (감시 함수 번호 − 2)를 쓰고 연결 부분은 그대로 둔다. 감시 함수 1, 2는 연결 부분만
-바꾸며 링에 닿는 순간 (l = 0 → 1 또는 2)은 사건 점의 수직력 N = k (s − gap) + c v_s를 N_min과 비교한다.
-새 연결 모드가 2이고 옛 연결 모드가 2가 아니며 클러치가 ±1이고 |S| ≤ 1e-12 max(|ω_B|, |ω_F|, 1)이면
-클러치를 0 (잠김)으로 바꾼다: 한계가 0인 동안 반올림 토크로 풀린 클러치는 S = 0인 채 미끄럼 모드에 있어,
-마찰이 생길 때 미끄럼 감시 함수가 0 지남을 놓치기 때문이다.
+032 `next_mode` (감시 함수 번호 − 2)를 쓴다. 감시 함수 1, 2는 연결 모드를 바꾼다.
+링에 닿는 순간 (l = 0 → 1 또는 2)은 사건 점의 수직력 N = k (s − gap) + c v_s [N]를 N_min과 비교한다.
+마찰이 생기는 전환 (l = 0 또는 1 → 2)에서 클러치 모드가 ±1이면 S = ω_F − ω_B [rad/s]로 다시 정한다.
+|S| ≤ 1e-12 max(|ω_B|, |ω_F|, 1)이면 0 (잠김), 그 밖에는 S > 0이면 1, S < 0이면 −1이다.
+한계가 0인 동안에는 미끄럼 토크가 0이라 방향을 따라가지 않으므로 옛 방향이 실제 미끄럼과 다를 수 있다.
 클러치 미끄럼 감시 함수 (guard = 3)가 양수인데 클러치 모드가 ±1이고 |S|가 반올림 수준
 (`clutch_slip_is_rounding`)이면 모드를 그대로 둔다: 반올림 미끄럼은 방향 정보가 없어 뒤집으면
 거꾸로 미끄러지고, 실제 0 지남은 `velocity_reset`이 먼저 잠근다 (`next_mode(::FrictionClutch, ...)`와 같다).
@@ -482,10 +490,15 @@ function next_mode(component::ConeClutch{:conserving}, mode, guard, view, point)
     end
     new_link = cone_next_link_mode(component, link_mode, guard, point, view)
     if new_link == 2 && link_mode != 2 && abs(clutch_mode) == 1
+        # 마찰이 생기는 사건 점에서 미끄럼이 반올림 수준이면 잠그고, 그 밖에는 방향을 다시 정한다.
         slip = clutch_slip(component, point, view)
         scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
         if abs(slip) <= 1e-12 * scale
             clutch_mode = 0
+        elseif slip > 0
+            clutch_mode = 1
+        else
+            clutch_mode = -1
         end
     end
     return cone_clutch_mode(clutch_mode, new_link)

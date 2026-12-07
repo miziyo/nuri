@@ -557,8 +557,8 @@ end
     @testset "6. 기준해와 사건 수" begin
         # DOPRI5 rtol 1e-10: 손 조립 DOPRI5 rtol 1e-13 기준해의 상대 오차 한계 (명세 B1, rtol 1e-10 칸)와 사건 수다.
         cases = (
-            ("SY1", 4e-10, 47), ("SY2", 4e-9, 55), ("SY3", 5e-10, 29), ("SY4", 8e-10, 44), ("SY5", 8e-9, 30),
-            ("SY6", 3e-10, 12), ("DS1", 4e-9, 50), ("DS2", 7e-10, 63), ("DS3", 7e-10, 51),
+            ("SY1", 4e-10, 46), ("SY2", 4e-9, 53), ("SY3", 5e-10, 29), ("SY4", 8e-10, 44), ("SY5", 8e-9, 30),
+            ("SY6", 3e-10, 12), ("DS1", 4e-9, 49), ("DS2", 7e-10, 58), ("DS3", 7e-10, 50),
         )
         for (name, reference_limit, expected_events) in cases
             result = simulate(build_synchronizer_system(name), accurate_method; t_end=SYNCHRONIZER_END_S,
@@ -580,7 +580,7 @@ end
             dense_outputs = synchronizer_outputs(dense_result, name)
             scale = max(1.0, maximum(abs, dense_outputs))
             @test maximum(abs, sparse_outputs .- dense_outputs) <= 1e-10 * scale
-            @test abs(length(sparse_result.events) - length(dense_result.events)) <= 1
+            @test length(sparse_result.events) == length(dense_result.events)
         end
     end
 

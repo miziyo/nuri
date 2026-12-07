@@ -1,0 +1,76 @@
+diff --git a/packages/NuriNetwork/src/cone_clutch.jl b/packages/NuriNetwork/src/cone_clutch.jl
+index 9b6546a..eb68e89 100644
+--- a/packages/NuriNetwork/src/cone_clutch.jl
++++ b/packages/NuriNetwork/src/cone_clutch.jl
+@@ -378,10 +378,12 @@ end
+ # 반올림 잔차는 2.3e-16 m (8e-14 gap)이지만, 띠를 1e-13 gap으로 좁히면 Synchronizer SY4 BDF rtol 1e-6이
+ # 실패하고 1e-14 gap이면 SY3, DS3이 깨진다 (문제 기록 045 2.1, 2.2). 띠는 위치 정확도의 천장이 된다
+ # (cone K3, K4 위치 오차 약 3e-14 m). 수직력 감시 함수 (g2, l = 1, 2)는 띠가 없다.
++const CONE_BAND_FLOOR = Ref(0.0)
+ function cone_link_guards(component::ConeClutch, point, view, link_mode)
+     ring_position = state(point, view, 1) * component.direction_sign
+     gap = component.ring_hub_gap_m
+     band = 1e-12 * gap
++    leave_band = max(band, CONE_BAND_FLOOR[])
+     if link_mode == 0
+         if component.back_stop
+             back_guard = -ring_position - band
+@@ -390,17 +392,21 @@ function cone_link_guards(component::ConeClutch, point, view, link_mode)
+         end
+         return ring_position - gap - band, back_guard
+     elseif link_mode == -1
+-        return ring_position - band, -1.0
++        return ring_position - leave_band, -1.0
+     end
+     normal_force = cone_normal_force(component, point, view)
+     if link_mode == 1
+-        return gap - band - ring_position, normal_force - component.threshold_force_N
++        return gap - leave_band - ring_position, normal_force - component.threshold_force_N
+     end
+-    return gap - band - ring_position, component.threshold_force_N - normal_force
++    return gap - leave_band - ring_position, component.threshold_force_N - normal_force
+ end
+ 
+ # 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 지금 연결 모드로 계산한다.
++const CONE_FIX_B = Ref(true)
+ function cone_clutch_guards(component::ConeClutch, point, view, clutch_mode, link_mode)
++    if CONE_FIX_B[] && link_mode != 2 && abs(clutch_mode) == 1
++        return -1.0, -1.0, -1.0
++    end
+     if clutch_mode == 1
+         return -clutch_slip(component, point, view), -1.0, -1.0
+     elseif clutch_mode == -1
+@@ -486,6 +492,8 @@ function next_mode(component::ConeClutch{:conserving}, mode, guard, view, point)
+         scale = max(abs(across(point, view, 1)), abs(across(point, view, 2)), 1.0)
+         if abs(slip) <= 1e-12 * scale
+             clutch_mode = 0
++        elseif CONE_FIX_B[]
++            clutch_mode = slip > 0 ? 1 : -1
+         end
+     end
+     return cone_clutch_mode(clutch_mode, new_link)
+diff --git a/packages/NuriNetwork/src/friction_dog_clutch.jl b/packages/NuriNetwork/src/friction_dog_clutch.jl
+index 54505a2..7b3a697 100644
+--- a/packages/NuriNetwork/src/friction_dog_clutch.jl
++++ b/packages/NuriNetwork/src/friction_dog_clutch.jl
+@@ -425,7 +425,11 @@ end
+ # ---------------------------------------------------------------------------------------------
+ 
+ # 클러치 감시 함수 세 개. 032 `guards!`와 같은 값이며 한계는 모드의 zone으로 계산한다.
++const DOG_FIX_B = Ref(true)
+ function friction_dog_clutch_guards(component::FrictionDogClutch, view, point, clutch_mode, zone)
++    if DOG_FIX_B[] && zone <= FRICTION_DOG_ZONE_PARTIAL && abs(clutch_mode) == 1
++        return -1.0, -1.0, -1.0
++    end
+     if clutch_mode == 1
+         return -clutch_slip(component, point, view), -1.0, -1.0
+     elseif clutch_mode == -1
+@@ -574,6 +578,8 @@ function next_mode(component::FrictionDogClutch, mode, guard, view, point)
+     if new_zone == FRICTION_DOG_ZONE_ENGAGED && zone == FRICTION_DOG_ZONE_PARTIAL && abs(clutch_mode) == 1
+         if friction_dog_small_slip(component, view, point)
+             clutch_mode = 0
++        elseif DOG_FIX_B[]
++            clutch_mode = clutch_slip(component, point, view) > 0 ? 1 : -1
+         end
+     end
+     return friction_dog_mode(clutch_mode, new_zone, new_speed)
