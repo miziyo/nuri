@@ -1,0 +1,44 @@
+diff --git a/packages/NuriNetwork/src/mode_settling.jl b/packages/NuriNetwork/src/mode_settling.jl
+index bef2e65..68778fd 100644
+--- a/packages/NuriNetwork/src/mode_settling.jl
++++ b/packages/NuriNetwork/src/mode_settling.jl
+@@ -59,6 +59,9 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
+                     current_point = NetworkPoint(work.z, p.x, p.u, p.t)
+                     request = velocity_reset(component, mode, local_guard, view, current_point)
+                     if request !== nothing
++                        if isdefined(Main, :MODE_LOG)
++                            push!(Main.MODE_LOG, (p.t, i, local_guard, mode, request[1], reset))
++                        end
+                         if reset
+                             impulse_reset!(p.x, block, p.u, p.t, work, i, component, view, request)
+                             return true
+@@ -69,6 +72,9 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
+                 candidate = value > 0 ? next_mode(component, mode, local_guard, view, point) : mode
+             end
+             if candidate != mode
++                if isdefined(Main, :MODE_LOG)
++                    push!(Main.MODE_LOG, (p.t, i, local_guard, mode, candidate, reset))
++                end
+                 work.modes[i] = candidate
+                 return true
+             end
+diff --git a/packages/NuriNetwork/src/network_block.jl b/packages/NuriNetwork/src/network_block.jl
+index 0286b37..ba34a1a 100644
+--- a/packages/NuriNetwork/src/network_block.jl
++++ b/packages/NuriNetwork/src/network_block.jl
+@@ -196,9 +196,15 @@ function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,
+     point = NetworkPoint(work.z, x, u, t)
+     request = velocity_reset(component, old_mode, local_guard, local_view, point)
+     if request !== nothing
++        if isdefined(Main, :MODE_LOG)
++            push!(Main.MODE_LOG, (t, owner, local_guard, old_mode, request[1], :event_reset))
++        end
+         return impulse_reset!(x, block, u, t, work, owner, component, local_view, request)
+     end
+     new_mode = next_mode(component, old_mode, local_guard, local_view, point)
++    if isdefined(Main, :MODE_LOG)
++        push!(Main.MODE_LOG, (t, owner, local_guard, old_mode, new_mode, :event))
++    end
+     if new_mode != old_mode
+         work.modes[owner] = new_mode
+         work.frozen[owner] = true
