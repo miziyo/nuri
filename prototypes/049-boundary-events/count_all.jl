@@ -1,6 +1,6 @@
 # 049 시험: 9개 모델 × 3 방법의 사건 수 (rtol 1e-10, atol 1e-13). 인자: 띠 바닥 [m] (기본 0).
 using NuriNetwork, NuriSystem, NuriODE, Printf
-include(joinpath("C:/Users/USER/Desktop/julia/benchmarks", "synchronizer_fixtures.jl"))
+include(joinpath(@__DIR__, "..", "..", "benchmarks", "synchronizer_fixtures.jl"))
 using .SynchronizerFixtures
 NuriNetwork.CONE_BAND_FLOOR[] = length(ARGS) >= 1 ? parse(Float64, ARGS[1]) : 0.0
 NuriNetwork.CONE_FIX_B[] = get(ENV, "FIX_B", "0") == "1"

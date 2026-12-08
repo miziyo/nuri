@@ -1,7 +1,7 @@
 # 049 조사: 모드 전환 기록 (MODE_LOG). 실행: julia --project=<wt049> mode_log.jl SY3 NDF 2.0 2.6 [부품번호]
 const MODE_LOG = Any[]
 using NuriNetwork, NuriSystem, NuriODE, Printf
-include(joinpath("C:/Users/USER/Desktop/julia/benchmarks", "synchronizer_fixtures.jl"))
+include(joinpath(@__DIR__, "..", "..", "benchmarks", "synchronizer_fixtures.jl"))
 using .SynchronizerFixtures
 name, solver = ARGS[1], ARGS[2]
 t_start, t_stop = parse(Float64, ARGS[3]), parse(Float64, ARGS[4])

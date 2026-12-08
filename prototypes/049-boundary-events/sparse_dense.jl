@@ -1,5 +1,5 @@
 using NuriNetwork, NuriSystem, NuriODE, Printf
-include(joinpath("C:/Users/USER/Desktop/julia/benchmarks", "synchronizer_fixtures.jl"))
+include(joinpath(@__DIR__, "..", "..", "benchmarks", "synchronizer_fixtures.jl"))
 using .SynchronizerFixtures
 NuriNetwork.CONE_FIX_B[] = get(ENV, "FIX_B", "1") == "1"
 NuriNetwork.DOG_FIX_B[] = get(ENV, "FIX_B", "1") == "1"

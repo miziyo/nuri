@@ -24,10 +24,10 @@
 Pkg 명령을 실행하지 않는다. `Manifest.toml`을 손으로 고치지 않는다. 아래 방법으로 실행한다 (PowerShell).
 
 ```powershell
-$ws = "C:\Users\USER\Desktop\julia"
+$ws = (Get-Location).Path                             # 저장소 루트에서 실행한다
 $env:JULIA_DEPOT_PATH = "$ws\.codex-depot;"          # 끝의 ";"는 의도한 것이다
 $env:JULIA_LOAD_PATH = "$ws\packages\NuriCore;$ws\packages\NuriHeat;$ws\packages\NuriNetwork;$ws\packages\NuriODE;$ws\packages\NuriSystem;@stdlib"
-$julia = "C:\Users\USER\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe"
+$julia = "$env:USERPROFILE\.julia\juliaup\julia-1.13.3+0.x64.w64.mingw32\bin\julia.exe"
 & $julia --startup-file=no test\runtests.jl
 & $julia --startup-file=no benchmarks\run.jl
 ```
