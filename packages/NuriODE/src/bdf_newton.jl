@@ -51,28 +51,33 @@ function evaluate_callback!(callback, output, x, t, name)
     return nothing
 end
 
-function evaluate_jacobian!(work, problem, x, t, atol)
+# 차분 Jacobian 간격의 하한 [상태 단위]: 상태의 유의 문턱 atol/rtol이다 (MATLAB `odearguments`의 threshold).
+# 간격은 sqrt(eps) max(|x_j|, 하한)이다. 하한이 atol이면 0 근처 상태의 간격이 f의 반올림보다 작아진다.
+# 그러면 차분이 반올림 잡음이 되고, 상태 제약 방향 (Wᵀ f = 0)도 Jacobian에서 깨진다 (050 문제 기록).
+jacobian_floor(method) = method.absolute_tolerance / method.relative_tolerance
+
+function evaluate_jacobian!(work, problem, x, t, floor)
     work.jacobian_evaluations += 1
-    return evaluate_jacobian!(work.jacobian, work, problem, x, t, atol)
+    return evaluate_jacobian!(work.jacobian, work, problem, x, t, floor)
 end
 
-function evaluate_jacobian!(jacobian::Matrix, work, problem, x, t, atol)
+function evaluate_jacobian!(jacobian::Matrix, work, problem, x, t, floor)
     if isnothing(problem.jacobian!)
         evaluate_rhs!(work.base_rhs, work, problem, x, t)
         evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
-        NuriCore.finite_difference_jacobian(evaluate, jacobian, work.trial, x, work.base_rhs; floor=atol)
+        NuriCore.finite_difference_jacobian(evaluate, jacobian, work.trial, x, work.base_rhs; floor)
     else
         evaluate_callback!(problem.jacobian!, jacobian, x, t, "jacobian!")
     end
     return nothing
 end
 
-function evaluate_jacobian!(jacobian::ColoredJacobian, work, problem, x, t, atol)
+function evaluate_jacobian!(jacobian::ColoredJacobian, work, problem, x, t, floor)
     matrix = jacobian.matrix
     if isnothing(problem.jacobian!)
         evaluate_rhs!(work.base_rhs, work, problem, x, t)
         evaluate(trial) = evaluate_rhs!(work.rhs, work, problem, trial, t)
-        NuriCore.colored_difference!(matrix, evaluate, x, work.base_rhs, jacobian.differences; floor=atol)
+        NuriCore.colored_difference!(matrix, evaluate, x, work.base_rhs, jacobian.differences; floor)
     else
         fill!(nonzeros(matrix), 0.0)
         evaluate_callback!(problem.jacobian!, matrix, x, t, "jacobian!")

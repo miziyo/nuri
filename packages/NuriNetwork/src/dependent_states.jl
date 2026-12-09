@@ -9,6 +9,7 @@
 - `full_left_null`: J의 왼쪽 영공간 바탕 W 전체 (N × k). 비선형 회로망에서 Wᵀ J(z) = 0 검사에 쓴다.
 - `identity_rows`: 겹친 제약 m개가 정하지 못하는 방향 V의 전치 Vᵀ (m × N). 행 Vᵀ z = 0을 더한다.
 - `keep_rows`: 지우지 않고 남기는 J의 행 번호 (N − k개).
+- `constraint_rows`: 미분한 제약의 행 W_sᵀ B_x D ((k − m) × N). D가 바뀔 때만 다시 곱한다.
 """
 struct DependentStateReduction
     left_null::Matrix{Float64}
@@ -18,6 +19,7 @@ struct DependentStateReduction
     state_matrix::Matrix{Float64}
     constraint_states::Matrix{Float64}
     derivative_matrix::Matrix{Float64}
+    constraint_rows::Matrix{Float64}
     zero_z::Vector{Float64}
     offset_derivative::Vector{Float64}
     derivative_sample::Vector{Float64}
@@ -127,23 +129,33 @@ function constraint_state_coefficients(left_null, state_matrix)
     return constraint_states
 end
 
-function reduced_coefficients!(coefficients, jacobian, reduction)
-    keep_rows = reduction.keep_rows
+# 미분한 제약의 행 W_sᵀ B_x D를 다시 곱한다. 모드 준비와 D 갱신 때만 부른다.
+function update_constraint_rows!(reduction)
     constraint_states = reduction.constraint_states
     derivative_matrix = reduction.derivative_matrix
-    for column in axes(jacobian, 2), row in eachindex(keep_rows)
-        coefficients[row, column] = jacobian[keep_rows[row], column]
-    end
-    # 모드 준비에서 구한 Wᵀ B_x에 현재 D를 곱해 제약 행을 만든다.
-    for column in axes(jacobian, 2), constraint in axes(constraint_states, 1)
+    constraint_rows = reduction.constraint_rows
+    for column in axes(constraint_rows, 2), constraint in axes(constraint_states, 1)
         value = 0.0
         for state_index in axes(derivative_matrix, 1)
             value += constraint_states[constraint, state_index] * derivative_matrix[state_index, column]
         end
-        coefficients[length(keep_rows) + constraint, column] = value
+        constraint_rows[constraint, column] = value
+    end
+    return nothing
+end
+
+function reduced_coefficients!(coefficients, jacobian, reduction)
+    keep_rows = reduction.keep_rows
+    constraint_rows = reduction.constraint_rows
+    for column in axes(jacobian, 2), row in eachindex(keep_rows)
+        coefficients[row, column] = jacobian[keep_rows[row], column]
+    end
+    # 미리 곱해 둔 제약 행 W_sᵀ B_x D를 옮긴다.
+    for column in axes(jacobian, 2), constraint in axes(constraint_rows, 1)
+        coefficients[length(keep_rows) + constraint, column] = constraint_rows[constraint, column]
     end
     # 겹친 제약의 행: Vᵀ z = 0. 정해지지 않는 방향의 성분을 0으로 둔다.
-    first_identity_row = length(keep_rows) + size(constraint_states, 1)
+    first_identity_row = length(keep_rows) + size(constraint_rows, 1)
     identity_rows = reduction.identity_rows
     for column in axes(jacobian, 2), identity in axes(identity_rows, 1)
         coefficients[first_identity_row + identity, column] = identity_rows[identity, column]
@@ -163,6 +175,7 @@ function refresh_dependent_coefficients!(work, block, zero_point, reduction)
     work.factorized = false
     derivative_partial!(reduction.derivative_matrix, reduction.derivative_sample,
         reduction.offset_derivative, block, work.modes, zero_point)
+    update_constraint_rows!(reduction)
     reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
     factorize_network_coefficients!(work, block, zero_point.t)
     copyto!(work.reduction_x, zero_point.x)
@@ -237,8 +250,10 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
         state_left_null = left_null * state_combinations
     end
     constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
+    constraint_rows = zeros(size(constraint_states, 1), N)
     reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
-        constraint_states, derivative_matrix, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
+        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
+    update_constraint_rows!(reduction)
     if overlap_count > 0
         reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
     end
@@ -328,7 +343,7 @@ function add_overlap_rows(reduction, work, block, point, overlap_count)
         end
     end
     return DependentStateReduction(reduction.left_null, reduction.full_left_null, Matrix(transpose(right_null)),
-        keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.zero_z,
+        keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.constraint_rows, reduction.zero_z,
         reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step)
 end
 
@@ -362,19 +377,30 @@ W는 모드를 준비할 때 구한 왼쪽 영공간이고 J는 현재 z의 Jaco
 제약이 대수 미지수에 기대는 것이라 미분한 제약이 틀리므로 `ArgumentError`를 던진다.
 """
 function check_structural_null(left_null, jacobian, block, modes, t)
-    for column in axes(jacobian, 2), constraint in axes(left_null, 2)
-        value = 0.0
-        largest_weight = 0.0
-        largest_entry = 0.0
+    # 실험 2: 열별 최대 항을 한 번 구하고, W의 0이 아닌 항만 곱한다 (합의 순서가 같아 판정도 같다).
+    largest_entries = zeros(size(jacobian, 2))
+    for column in axes(jacobian, 2), row in axes(jacobian, 1)
+        largest_entries[column] = max(largest_entries[column], abs(jacobian[row, column]))
+    end
+    products = zeros(size(jacobian, 2))
+    for constraint in axes(left_null, 2)
+        weight = 0.0
+        fill!(products, 0.0)
         for row in axes(left_null, 1)
-            value += left_null[row, constraint] * jacobian[row, column]
-            largest_weight = max(largest_weight, abs(left_null[row, constraint]))
-            largest_entry = max(largest_entry, abs(jacobian[row, column]))
+            coefficient = left_null[row, constraint]
+            weight = max(weight, abs(coefficient))
+            if coefficient != 0.0
+                for column in axes(jacobian, 2)
+                    products[column] += coefficient * jacobian[row, column]
+                end
+            end
         end
-        if abs(value) > 1e-9 * largest_weight * largest_entry
-            labels = network_mode_labels(block, modes)
-            throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
-                "(t = $t): $labels"))
+        for column in axes(jacobian, 2)
+            if abs(products[column]) > 1e-9 * weight * largest_entries[column]
+                labels = network_mode_labels(block, modes)
+                throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
+                    "(t = $t): $labels"))
+            end
         end
     end
     return nothing
@@ -389,7 +415,7 @@ end
 
 을 Newton 반복으로 푼다 (최대 200번). 마지막 식은 겹친 제약이 있을 때만 있다.
 Jacobian은 [J_keep(z); W_sᵀ B_x D; Vᵀ]이고 (D = ∂ẋ/∂z, 준비할 때의 값) 반복마다 다시 분해한다.
-반복마다 Wᵀ J(z) = 0을 확인한다 (`check_structural_null`).
+풀이마다 첫 반복의 J(z)로 Wᵀ J(z) = 0을 확인한다 (`check_structural_null`).
 걸음 비율이 1이고 max|Δz| ≤ 1e-12 max(1, max|z|)이면 수렴이다. 200번 안에 수렴하지 않으면
 `ConvergenceError`를 던진다.
 """
@@ -408,7 +434,9 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
     first_overlap_row = length(keep_rows) + size(left_null, 2)
     for iteration in 1:200
         assemble_network!(work.residual, work.jacobian, block, point, work.modes)
-        check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
+        if iteration == 1
+            check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
+        end
         # 현재 z에서 상태 미분 ẋ(z)를 구한다.
         fill!(state_rate, 0.0)
         visit_groups!(state_derivatives!, (state_rate,), block.groups, point, work.modes)

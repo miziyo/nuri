@@ -1,5 +1,22 @@
 # TOML의 Simscape 매개변수 이름을 물리 부품 생성자의 키워드로 옮긴다.
 
+const PLANETARY_MESH_KEYS = (
+    ratio=:ratio, friction_model=:friction_model, efficiency=:efficiency, temperature_TLU=:temperature_table_K,
+    efficiency_TLU=:efficiency_table, pwr_thr=:power_threshold_W, mu_visc=:viscous_N_m_s_rad,
+    thermal_mass=:thermal_mass_J_K, temperature=:initial_temperature_K,
+)
+const PLANETARY_GEAR_KEYS = (
+    friction_model=:friction_model, efficiency=:efficiency, temperature_TLU=:temperature_table_K,
+    pwr_thr=:power_threshold_W, mu_visc=:viscous_N_m_s_rad, thermal_mass=:thermal_mass_J_K,
+    T_init=:initial_temperature_K, model_inertia=:inertia,
+)
+const PAIRED_PLANETARY_KEYS = (;
+    PLANETARY_GEAR_KEYS...,
+    efficiency_sp_TLU=:sun_planet_efficiency_table, efficiency_rp_TLU=:ring_planet_efficiency_table,
+    sun_inertia=:sun_inertia_kg_m2, ring_inertia=:ring_inertia_kg_m2, carrier_inertia=:carrier_inertia_kg_m2,
+    carrier_radius=:carrier_radius_m, planet_inertia=:planet_inertia_kg_m2, planet_mass=:planet_mass_kg,
+)
+
 const NETWORK_COMPONENT_TYPES = (
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
@@ -49,6 +66,30 @@ const NETWORK_COMPONENT_TYPES = (
     lever=(Lever, (arm_AC=:arm_AC_m, arm_BC=:arm_BC_m)),
     wheel_and_axle=(WheelAndAxle, (R=:radius_m, or=:orientation)),
     simple_gear=(SimpleGear, (ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc)),
+    sun_planet=(SunPlanet, PLANETARY_MESH_KEYS),
+    ring_planet=(RingPlanet, PLANETARY_MESH_KEYS),
+    planet_planet=(PlanetPlanet, PLANETARY_MESH_KEYS),
+    planetary_gear=(PlanetaryGear, (; rs_ratio=:ring_sun_ratio, PAIRED_PLANETARY_KEYS...)),
+    compound_planetary_gear=(CompoundPlanetaryGear, (;
+        rp_ratio=:ring_planet_ratio, ps_ratio=:planet_sun_ratio, PAIRED_PLANETARY_KEYS...)),
+    double_pinion_planetary_gear=(DoublePinionPlanetaryGear, (;
+        rs_ratio=:ring_sun_ratio, popi_ratio=:outer_inner_planet_ratio, PLANETARY_GEAR_KEYS...,
+        efficiency_sp_TLU=:sun_planet_efficiency_table, efficiency_rp_TLU=:ring_planet_efficiency_table,
+        efficiency_pp_TLU=:planet_planet_efficiency_table,
+        sun_inertia=:sun_inertia_kg_m2, sun_radius=:sun_radius_m, ring_inertia=:ring_inertia_kg_m2,
+        carrier_inertia=:carrier_inertia_kg_m2, inner_planet_inertia=:inner_planet_inertia_kg_m2,
+        inner_planet_mass=:inner_planet_mass_kg, inner_planet_radius=:inner_planet_radius_m,
+        outer_planet_inertia=:outer_planet_inertia_kg_m2, outer_planet_mass=:outer_planet_mass_kg,
+        outer_planet_radius=:outer_planet_radius_m)),
+    ravigneaux_gear=(RavigneauxGear, (;
+        rsl_ratio=:ring_large_sun_ratio, rss_ratio=:ring_small_sun_ratio, PLANETARY_GEAR_KEYS...,
+        efficiency_lsp_TLU=:large_sun_planet_efficiency_table, efficiency_ssp_TLU=:small_sun_planet_efficiency_table,
+        efficiency_rp_TLU=:ring_planet_efficiency_table, efficiency_pp_TLU=:planet_planet_efficiency_table,
+        small_sun_inertia=:small_sun_inertia_kg_m2, large_sun_inertia=:large_sun_inertia_kg_m2,
+        ring_inertia=:ring_inertia_kg_m2, carrier_inertia=:carrier_inertia_kg_m2,
+        inner_carrier_radius=:inner_carrier_radius_m, outer_carrier_radius=:outer_carrier_radius_m,
+        inner_planet_inertia=:inner_planet_inertia_kg_m2, inner_planet_mass=:inner_planet_mass_kg,
+        outer_planet_inertia=:outer_planet_inertia_kg_m2, outer_planet_mass=:outer_planet_mass_kg)),
     rack_and_pinion=(RackAndPinion, (
         param=:parameterization, radius=:radius_m, n_teeth=:teeth_count, x_tooth=:tooth_spacing_m,
         rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m)),
@@ -189,6 +230,7 @@ const NETWORK_COMPONENT_TYPES = (
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
+const GEAR_FRICTION_MODELS = (none=:none, constant=:constant, thermal=:temperature)
 
 # Simscape Dog Clutch의 `shift_linkage_twomode` (Two-mode의 논리 신호 또는 PS 위치)다.
 const DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)
@@ -285,6 +327,13 @@ function network_component_from_params(params)
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
         elseif key === :remanent_field_parameters
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
+        elseif key === :friction_model
+            push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))
+        elseif key === :model_inertia
+            if !isa(value, Bool)
+                throw(ArgumentError("model_inertia must be a boolean"))
+            end
+            push!(keywords, keyword => value)
         elseif constructor === DogClutch && key === :shift_linkage_twomode
             push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
         elseif constructor === Synchronizer && key === :initial_state_locked

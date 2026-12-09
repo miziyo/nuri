@@ -37,7 +37,7 @@ function bdf_fixed_step(problem, order, step_s, starting_history)
     for n in order:n_steps
         previous_time_s = t_start_s + (n - 1) * step_s
         t = n == n_steps ? t_end_s : t_start_s + n * step_s
-        evaluate_jacobian!(work, problem, work.x, previous_time_s, method.absolute_tolerance)
+        evaluate_jacobian!(work, problem, work.x, previous_time_s, jacobian_floor(method))
         if !factor_newton_matrix!(work, leading, step_s)
             throw(NuriCore.ConvergenceError("singular fixed-step BDF Newton matrix at t = $t"))
         end

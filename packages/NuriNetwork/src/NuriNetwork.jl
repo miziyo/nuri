@@ -38,6 +38,8 @@ include("gears.jl")
 include("slider_crank.jl")
 include("free_ends.jl")
 include("thermal_elements.jl")
+include("planetary_mesh.jl")
+include("planetary_gears.jl")
 include("thermal_sources_sensors.jl")
 include("magnetic_elements.jl")
 include("magnetic_sources_sensors.jl")
@@ -70,6 +72,8 @@ export RotationalDetent, TranslationalDetent
 export DogClutch, BacklashDogClutch, ModalDogClutch, FrictionDogClutch
 export CompositeComponent, composite_port_domains, composite_parts, Synchronizer, DoubleSidedSynchronizer
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
+export PlanetaryMesh, SunPlanet, RingPlanet, PlanetPlanet, PlanetaryGear, CompoundPlanetaryGear,
+       DoublePinionPlanetaryGear, RavigneauxGear
 export SliderCrank, RotationalFreeEnd, TranslationalFreeEnd
 export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTransfer, RadiativeHeatTransfer,
        VariableThermalResistance, PerfectInsulator, InfiniteThermalResistance, HeatFlowRateSensor, TemperatureSensor,

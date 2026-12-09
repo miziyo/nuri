@@ -47,7 +47,7 @@ function initialize_bdf(problem, method, first_stop_s, work)
         history[i, 2] = problem.x0[i] - step_s * work.base_rhs[i]
     end
     t = first(problem.t_span)
-    evaluate_jacobian!(work, problem, problem.x0, t, method.absolute_tolerance)
+    evaluate_jacobian!(work, problem, problem.x0, t, jacobian_floor(method))
     coefficients = [bdf_coefficients(q) for q in 1:k]
     kappa_gamma = [bdf_kappa(method, q) * coefficients[q][1] for q in 1:k]
     error_scales = [bdf_error_scale(kappa_gamma[q], q) for q in 1:k]
@@ -169,7 +169,7 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
             else
                 copyto!(work.x, view(integrator.history, :, 1))
                 evaluate_jacobian!(work, integrator.problem, work.x, t,
-                    integrator.method.absolute_tolerance)
+                    jacobian_floor(integrator.method))
                 integrator.jacobian_fresh = true
                 integrator.factored_order = 0
             end

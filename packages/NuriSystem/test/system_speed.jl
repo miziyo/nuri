@@ -50,14 +50,12 @@ function speed_check_dense_equivalence(system, t_end_s)
     t_span = (0.0, t_end_s)
     sparse_result = solve_ode(ODEProblem(rhs, x, t_span; jacobian_pattern=pattern), method)
     dense_result = solve_ode(ODEProblem(rhs, x, t_span), method)
-    # 각 성분의 끝 값에서 상대 차이를 비교하고, 양쪽이 0이면 차이를 0으로 센다.
+    # 각 성분의 끝 값에서 상대 차이를 비교한다. 차이가 1e-16 (atol 1e-8의 1e-8배) 이하이면 같다고 본다.
+    # 풀이가 0으로 다루는 반올림 찌꺼기 (예: synchronizer 예제의 2e-45 상태)를 상대 차이로 비교하지 않기 위해서다 (050).
     for (sparse_value, dense_value) in zip(sparse_result.x[:, end], dense_result.x[:, end])
         scale = max(abs(sparse_value), abs(dense_value))
-        if scale == 0.0
-            @test sparse_value == dense_value
-        else
-            @test abs(sparse_value - dense_value) / scale < 1e-8
-        end
+        difference = abs(sparse_value - dense_value)
+        @test difference <= 1e-16 || difference / scale < 1e-8
     end
 end
 
