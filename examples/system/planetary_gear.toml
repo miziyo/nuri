@@ -1,0 +1,124 @@
+# PG3: 해와 링을 토크로 구동하며 공통 열 포트 H에서 온도를 기록한다.
+# 각 맞물림의 효율은 H의 온도를 보간하고, H는 열저항을 거쳐 295 K 원천에 연결된다.
+[case]
+name = "planetary_gear"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 200
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "w_S"
+type = "rotational_motion_sensor"
+nodes = ["S", "ground"]
+
+[[block.component]]
+name = "w_C"
+type = "rotational_motion_sensor"
+nodes = ["C", "ground"]
+
+[[block.component]]
+name = "w_R"
+type = "rotational_motion_sensor"
+nodes = ["R", "ground"]
+
+[[block.component]]
+name = "pg"
+type = "planetary_gear"
+nodes = ["C", "R", "S", "H"]
+rs_ratio = 2.5
+friction_model = "thermal"
+temperature_TLU = [280, 300, 320, 340]
+efficiency_sp_TLU = [0.95, 0.9, 0.85, 0.8]
+efficiency_rp_TLU = [0.97, 0.94, 0.9, 0.85]
+pwr_thr = [0.5, 0.5]
+mu_visc = [0.01, 0.005]
+thermal_mass = 2
+T_init = 299
+
+[[block.component]]
+name = "j_S"
+type = "inertia"
+nodes = ["S"]
+inertia = 0.01
+
+[[block.component]]
+name = "tau_S"
+type = "controlled_torque_source"
+nodes = ["S", "ground"]
+
+[[block.component]]
+name = "j_C"
+type = "inertia"
+nodes = ["C"]
+inertia = 0.05
+
+[[block.component]]
+name = "b_C"
+type = "rotational_damper"
+nodes = ["C", "ground"]
+D = 0.5
+
+[[block.component]]
+name = "j_R"
+type = "inertia"
+nodes = ["R"]
+inertia = 0.02
+
+[[block.component]]
+name = "b_R"
+type = "rotational_damper"
+nodes = ["R", "ground"]
+D = 0.3
+
+[[block.component]]
+name = "tau_R"
+type = "controlled_torque_source"
+nodes = ["R", "ground"]
+
+[[block.component]]
+name = "rth"
+type = "thermal_resistance"
+nodes = ["H", "amb"]
+resistance = 2
+
+[[block.component]]
+name = "tamb"
+type = "temperature_source"
+nodes = ["amb"]
+temperature = 295
+
+[[block.component]]
+name = "t_H"
+type = "temperature_sensor"
+nodes = ["H", "ground"]
+
+[[block]]
+name = "sig_S"
+type = "sine_wave"
+amplitude = 5.0
+bias = 0.0
+frequency_angular = 3.0
+
+[[block]]
+name = "sig_R"
+type = "sine_wave"
+amplitude = 0.0
+bias = -1.0
+frequency_angular = 0.0
+
+[[connection]]
+from = "sig_S:1"
+to = "net:1"
+
+[[connection]]
+from = "sig_R:1"
+to = "net:2"

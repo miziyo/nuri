@@ -39,6 +39,7 @@ include("friction_clutch_settling.jl")
 include("network_robustness.jl")
 include("cone_band.jl")
 include("synchronizer.jl")
+include("planetary_gears.jl")
 include("recording.jl")
 
 end
