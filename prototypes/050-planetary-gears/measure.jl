@@ -12,7 +12,13 @@ for name in MODEL_NAMES
         simdiff = NaN
         events = -1
         for rtol in (1e-6, 1e-8, 1e-10)
-            cols, result = nuri_columns(name, M(; relative_tolerance=rtol, absolute_tolerance=1e-3 * rtol))
+            cols, result = try
+                nuri_columns(name, M(; relative_tolerance=rtol, absolute_tolerance=1e-3 * rtol))
+            catch err
+                println(name, " ", label, " rtol ", rtol, " ERROR ", first(sprint(showerror, err), 60))
+                push!(errs, NaN)
+                continue
+            end
             push!(errs, rel(ref, cols))
             if rtol == 1e-10
                 simdiff = rel(sim, cols)
