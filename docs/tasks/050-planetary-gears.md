@@ -92,7 +92,7 @@
 3. CLI (`network_case.jl`): 타입 `sun_planet`, `ring_planet`, `planet_planet`, `planetary_gear`, `compound_planetary_gear`, `double_pinion_planetary_gear`, `ravigneaux_gear`. 키는 Simscape 매개변수 이름이다 (아래 "Simscape 기본값" 표의 왼쪽 열). `friction_model` 값은 Simscape 열거형 이름 (검수 에이전트가 아래 표에 적음)을 `:none`, `:constant`, `:temperature`로 옮긴다 (`HARD_STOP_MODELS`와 같은 방식). 부품 블록의 처음 온도 키는 `temperature`, 합성 기어는 `T_init`다. `model_inertia`는 논리값이다.
 4. 예제 `examples/system/planetary_gear.toml`: 모델 **PG3** (블록 `sine_wave` 둘 → `physical_network`, 열 회로망 포함), method = "dopri5", rtol 1e-8, atol 1e-11, t_end = 4, n_steps = 200. 예제를 모두 도는 기존 검사 세 개를 확인한다: `bench_system_speed.jl` 이름 목록에 `planetary_gear`, `system_speed.jl`의 "희소와 밀집 BDF 끝 값", `sparse_network.jl`.
 5. 공용 파일 `benchmarks/planetary_fixtures.jl`: 모델 8개 (패키지 합성 부품을 쓴다. ST1은 `SunPlanet`, `PlanetPlanet`, `RingPlanet`과 관성 `Inertia` 둘), 출력 행 선택, 기준·Simscape CSV 읽기, 상대 오차. 회로망의 부품 추가 순서는 시제품 `nuri_system`과 같다 (운동 센서 → 기어 → 바깥 관성, 감쇠, 토크 원천 → 열저항, 온도 원천, 온도 센서). 시제품의 기어 안 관성 `gj_*`와 `heat*`는 합성 부품 안으로 들어간다.
-6. 속도 측정 `benchmarks/compare/planetary_work_precision.jl` (시제품 `nuri_wp.jl`과 같은 정의): 문제 8개, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 8 × 67 = 536줄.
+6. 속도 측정 `benchmarks/compare/planetary_work_precision.jl` (시제품 `nuri_wp.jl`과 같은 정의): 문제 8개, dopri5 m = 4, 6, ..., 48, bdf·ndf m = 4, 6, ..., 46. CSV 8 × 67 + 1 = 537줄 (머리줄 포함).
 7. `alternating_timing.jl`의 `MEASUREMENTS`에 `"planetary"`: MATLAB 함수 `simscape_planetary_timing`, 쌍 셋, 보고만 할 쌍 없음. 사용법 주석의 이름 목록도 고친다.
 
 ### Simscape 기본값 (R2026a `sdl_lib`, 검수 에이전트 확인)
@@ -175,7 +175,20 @@
    (시제품 회로망과 직접 풀이의 차이: 최대 2.2e-16.)
 5. 동력 보존: 4번 회로망에서 `friction_model=:none`, μ = 0이면 센서 토크 × 속도의 합 sL ω_L + sC ω_C + 1 · ω_F (ω_F는 F 마디 속도)가 1e-12 · max(1, 각 항 크기) 안이다. 세 kind 모두.
 6. Jacobian: kind 셋 × friction_model 셋 (`:temperature`는 표 [280, 300, 320], [0.95, 0.9, 0.85], 모드 1과 2), μ 0.01. 점마다 해석 Jacobian과 중앙 차분 (간격 1e-6)의 차이 ≤ 1e-6 · max(1, |원소|). 차분 도우미는 `backlash_dog_clutch.jl`의 `backlash_difference_jacobian`과 같은 방식으로 만든다. 점: 손실 쪽 동력이 양수인 점과 음수인 점, 4 t_L w/p_th가 0.3 근처인 점 (tanh가 휘는 곳).
-7. 표 구간 모드 (표 [280, 300, 320]): `settled_mode`가 T = 279, 280, 290, 300, 330에서 0, 1, 1, 2, 3이다. 모드 1, T = 300 + 1e-8이면 1을 유지한다 (tol). 감시 함수 g = T − T_k. `next_mode`가 위 규칙과 같다. 모드 1, T = 310 (구간 밖으로 늘림)에서 η = 0.95 − 0.0025 · 30 = 0.875.
+7. 표 구간 모드 (표 [280, 300, 320]): `settled_mode(mesh, view, point, 시작 모드)`가 아래 결과를 낸다. 경계에서 tol 안이면 시작 모드를 유지한다 (위 규칙. 사건 직후의 모드를 지키기 위해서다).
+
+   | 시작 모드 | T [K] | 결과 | 이유 |
+   |---|---|---|---|
+   | 3 | 279 | 0 | 범위 밖, `searchsortedlast` |
+   | 0 | 280 | 0 | 위 경계 280 + tol 안 |
+   | 1 | 280 | 1 | 아래 경계 280 − tol 안 |
+   | 0 | 290 | 1 | 범위 밖 |
+   | 0 | 300 | 2 | 범위 밖, `searchsortedlast` = 2 |
+   | 1 | 300 + 1e-8 | 1 | tol = 3e-7 안 |
+   | 1 | 301 | 2 | 범위 밖 |
+   | 0 | 330 | 3 | 범위 밖 |
+
+   감시 함수 g = T − T_k. `next_mode`가 위 규칙과 같다. 모드 1, T = 310 (구간 밖으로 늘림)에서 η = 0.95 − 0.0025 · 30 = 0.875.
 8. 손 조립과 같음: 모델 8개를 합성 부품과 손 조립 (`assembly=:hand`: `PlanetaryMesh`, `Inertia`, `ThermalMass`와 안쪽 마디를 같은 순서로 직접 더함)으로 DOPRI5 rtol 1e-8 (atol 1e-11)과 NDF rtol 1e-8로 풀면 시각, 출력, 사건 목록이 `==`로 같다.
 9. 모델 8개 (DOPRI5 rtol 1e-10): 기준해 상대 오차 ≤ B1 한계, 사건 수 = B3 값.
 10. 희소·조밀 (`linear_solver=:sparse`와 `:dense`, DOPRI5 rtol 1e-10): 8개 모델 출력 차이 ≤ 1e-10 · max(1, 최대 크기), 사건 수 같음.
@@ -268,7 +281,7 @@ B2 한계 (rtol 1e-10 측정 세 방법의 최대 × 3, 유효 숫자 1개로 �
 1. 단위 테스트 1~11, 벤치마크 B1~B3 통과.
 2. 기존 벤치마크 줄과 기존 CLI 예제 출력 불변 (새 예제의 구조 줄 하나는 예외. 실행 시간 값은 문자 비교에서 뺀다).
 3. 루트 `Pkg.test()` 통과.
-4. `planetary_work_precision.jl`이 CSV를 쓴다 (536줄). 속도 판정은 검수 에이전트가 한다.
+4. `planetary_work_precision.jl`이 CSV를 쓴다 (데이터 536줄 + 머리줄 1 = 537줄). 속도 판정은 검수 에이전트가 한다.
 
 ## 기존 테스트 변경
 
