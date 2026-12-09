@@ -14,7 +14,7 @@ struct Part
     mu::Float64
 end
 
-struct Thermal
+struct ThermalSpec
     mass::Float64        # 열 질량 합 [J/K]
     T0::Float64          # 처음 온도 [K]
     tlu::Vector{Float64} # 온도표 [K]
@@ -36,7 +36,7 @@ struct Model
     parts::Vector{Part}
     inertia::Dict{String, Float64}   # 기어 안의 관성 (관성 옵션), 마디 이름별
     ext::Vector{Ext}
-    thermal::Union{Nothing, Thermal}
+    thermal::Union{Nothing, ThermalSpec}
 end
 
 const TLU = [280.0, 300.0, 320.0, 340.0]
@@ -88,7 +88,7 @@ function build_model(name)
         return Model(name, planetary_parts(2.5, ([0.95, 0.9, 0.85, 0.8], [0.97, 0.94, 0.9, 0.85]), (0.5, 0.5), (0.01, 0.005)),
             Dict{String, Float64}(),
             ext([("S", 0.01, 0, 0, 5, 3), ("C", 0.05, 0.5, 0, 0, 0), ("R", 0.02, 0.3, -1, 0, 0)]),
-            Thermal(2.0, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
+            ThermalSpec(2.0, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
     elseif name == "CP1"
         return Model(name, compound_parts(1.5, 2.5, (0.92, 0.96), (0.5, 0.5), (0.01, 0.02)),
             planet_inertia(sun=0.002, ring=0.01, carrier=0.005, rc=0.04, Jp=2e-4, mp=0.3),
@@ -106,14 +106,14 @@ function build_model(name)
         return Model(name, ravigneaux_parts(2.2, 2.8, tables, (0.5, 0.5, 0.5, 0.5), (0.01, 0.005, 0.008, 0.003)),
             Dict{String, Float64}(),
             ext([("SL", 0.01, 0, 0, 5, 3), ("C", 0.05, 0.5, 0, 0, 0), ("SS", 0.01, 0, 1, 2.5, 2), ("R", 0.02, 0.3, -1, 0, 0)]),
-            Thermal(4.0, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
+            ThermalSpec(4.0, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
     elseif name == "ST1"
         parts = [Part(:SP, ("C", "Pi", "S"), 0.6, [0.95, 0.9, 0.85, 0.8], 0.5, 0.01),
                  Part(:PP, ("C", "Po", "Pi"), 1.3, [0.98, 0.95, 0.92, 0.9], 0.5, 0.02),
                  Part(:RP, ("C", "Po", "R"), 4.0, [0.97, 0.94, 0.9, 0.85], 0.5, 0.005)]
         return Model(name, parts, Dict("Pi" => 1e-4, "Po" => 2e-4),
             ext([("S", 0.01, 0, 0, 4, 3), ("C", 0.05, 0.5, 0, 0, 0), ("R", 0.02, 0.3, -1, 0, 0)]),
-            Thermal(4.5, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
+            ThermalSpec(4.5, 299.0, TLU, T_LINK.Rth, T_LINK.Tamb))
     end
     error("unknown model $name")
 end
