@@ -238,6 +238,30 @@ function cycle_ratios(nuri_rows, matlab_rows, column, pairs)
     return ratios
 end
 
+# 회차 하나의 우위 비 (Nuri ÷ MATLAB). 2026-12-12 사용자 결정 (050b 문제 0.12).
+# Nuri의 가장 나쁜 정확도가 MATLAB의 가장 좋은 정확도보다 높으면 같은 정확도로 맞출 점이 없다.
+# 이때 Nuri의 가장 느슨한 점 (rtol이 가장 큰 점)의 시간을 MATLAB의 가장 빠른 시간과 비교한다.
+# Nuri의 모든 점이 MATLAB의 모든 점보다 정확하므로, 이 비가 1.0 이하이면 Nuri가 더 정확하고 더 빠르다.
+# 우위 조건이 맞지 않으면 NaN이다.
+function cycle_dominance_ratio(nuri_rows, matlab_rows, problem, nuri_solver, matlab_solver)
+    nuri_finite = [row for row in nuri_rows
+        if row["problem"] == problem && row["solver"] == nuri_solver && isfinite(parse(Float64, row["scd"]))]
+    matlab_finite = [row for row in matlab_rows
+        if row["problem"] == problem && row["solver"] == matlab_solver && isfinite(parse(Float64, row["scd"]))]
+    if isempty(nuri_finite) || isempty(matlab_finite)
+        return NaN
+    end
+    nuri_worst_scd = minimum(parse(Float64, row["scd"]) for row in nuri_finite)
+    matlab_best_scd = maximum(parse(Float64, row["scd"]) for row in matlab_finite)
+    if nuri_worst_scd <= matlab_best_scd
+        return NaN
+    end
+    loosest_row = nuri_finite[argmax([parse(Float64, row["rtol"]) for row in nuri_finite])]
+    nuri_time_s = parse(Float64, loosest_row["time_s"])
+    matlab_fastest_s = minimum(parse(Float64, row["time_s"]) for row in matlab_finite)
+    return nuri_time_s / matlab_fastest_s
+end
+
 function median_value(values)
     sorted = sort(values)
     count = length(sorted)
@@ -250,11 +274,19 @@ end
 
 function judge(cycle_files, measurement)
     time_ratios = Dict{NTuple{4, String}, Vector{Float64}}()
+    dominance_ratios = Dict{NTuple{3, String}, Vector{Float64}}()
     for (nuri_csv, matlab_csv) in cycle_files
         nuri_rows = read_rows(nuri_csv)
         matlab_rows = read_rows(matlab_csv)
         for (point, ratio) in cycle_ratios(nuri_rows, matlab_rows, "time_s", measurement.pairs)
             push!(get!(time_ratios, point, Float64[]), ratio)
+        end
+        cycle_problems = unique([row["problem"] for row in matlab_rows])
+        for problem in cycle_problems
+            for (nuri_solver, matlab_solver) in measurement.pairs
+                ratio = cycle_dominance_ratio(nuri_rows, matlab_rows, problem, nuri_solver, matlab_solver)
+                push!(get!(dominance_ratios, (problem, nuri_solver, matlab_solver), Float64[]), ratio)
+            end
         end
     end
     # 호출 횟수는 잡음이 없으므로 첫 회차만 쓴다. 0(기록하지 않음)이면 표시하지 않는다.
@@ -263,8 +295,7 @@ function judge(cycle_files, measurement)
 
     problems = sort(unique([row["problem"] for row in read_rows(first_matlab)]))
     println("같은 정확도의 시간 비 (Nuri ÷ MATLAB), 점마다 $(length(cycle_files))회차의 중앙값")
-    @printf("%-12s %-16s %6s %10s %10s %12s %12s
-", "problem", "pair", "points", "median", "maximum",
+    @printf("%-12s %-16s %6s %10s %10s %12s %12s\n", "problem", "pair", "points", "median", "maximum",
         "cycles>1", "calls ratio")
     all_pass = true
     for problem in problems
@@ -274,9 +305,20 @@ function judge(cycle_files, measurement)
                 if point[1] == problem && point[2] == nuri_solver && point[3] == matlab_solver]
             report_only = (problem, nuri_solver, matlab_solver) in measurement.report_only
             note = report_only ? " (보고만)" : ""
+            dominance = get(dominance_ratios, (problem, nuri_solver, matlab_solver), Float64[])
+            dominance_every_cycle = length(dominance) == length(cycle_files) && all(isfinite, dominance)
+            if length(points) < MINIMUM_MATCHED_POINTS && dominance_every_cycle
+                # 모든 회차에서 Nuri의 가장 나쁜 정확도가 MATLAB의 가장 좋은 정확도보다 높다: 우위 판정.
+                over_one = count(>(1.0), dominance)
+                @printf("%-12s %-16s %6s %10.4f %10.4f %7d/%-4d %12s%s\n", problem, pair, "우위",
+                    median_value(dominance), maximum(dominance), over_one, length(dominance), "-", note)
+                if median_value(dominance) > 1.0 && !report_only
+                    all_pass = false
+                end
+                continue
+            end
             if length(points) < MINIMUM_MATCHED_POINTS
-                @printf("%-12s %-16s %6d  같은 정확도로 맞춘 점이 %d개보다 적다%s
-", problem, pair, length(points),
+                @printf("%-12s %-16s %6d  같은 정확도로 맞춘 점이 %d개보다 적다%s\n", problem, pair, length(points),
                     MINIMUM_MATCHED_POINTS, note)
                 if !report_only
                     all_pass = false
@@ -288,8 +330,7 @@ function judge(cycle_files, measurement)
             cycle_total = sum(length(time_ratios[point]) for point in points)
             calls = [call_ratios[point] for point in points if haskey(call_ratios, point) && isfinite(call_ratios[point])]
             calls_text = isempty(calls) ? "-" : @sprintf("%.3f", median_value(calls))
-            @printf("%-12s %-16s %6d %10.4f %10.4f %7d/%-4d %12s%s
-", problem, pair, length(points),
+            @printf("%-12s %-16s %6d %10.4f %10.4f %7d/%-4d %12s%s\n", problem, pair, length(points),
                 median_value(medians), maximum(medians), over_one, cycle_total, calls_text, note)
             if maximum(medians) > 1.0 && !report_only
                 all_pass = false
@@ -297,7 +338,7 @@ function judge(cycle_files, measurement)
         end
     end
     verdict = all_pass ? "합격" : "불합격"
-    println("판정 (판정 쌍마다 맞춘 점 $(MINIMUM_MATCHED_POINTS)개 이상, 모든 점의 중앙값 ≤ 1.0): ", verdict)
+    println("판정 (판정 쌍마다 맞춘 점 $(MINIMUM_MATCHED_POINTS)개 이상이고 모든 점의 중앙값 ≤ 1.0, 또는 우위 비의 중앙값 ≤ 1.0): ", verdict)
     return all_pass
 end
 
