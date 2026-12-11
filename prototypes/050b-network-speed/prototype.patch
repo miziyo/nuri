@@ -1,0 +1,382 @@
+diff --git a/packages/NuriCore/src/lu_factorization.jl b/packages/NuriCore/src/lu_factorization.jl
+index bf2284a..6a90045 100644
+--- a/packages/NuriCore/src/lu_factorization.jl
++++ b/packages/NuriCore/src/lu_factorization.jl
+@@ -35,6 +35,7 @@ function factorize_lu!(factorization::LUFactorization)
+ end
+ 
+ function try_factorize_lu!(coefficients, permutation, ::Val{ThrowOnSingular}) where {ThrowOnSingular}
++    @inbounds begin
+     N = length(permutation)
+     for row in 1:N
+         permutation[row] = row
+@@ -83,6 +84,7 @@ function try_factorize_lu!(coefficients, permutation, ::Val{ThrowOnSingular}) wh
+             end
+         end
+     end
++    end
+     return true
+ end
+ 
+diff --git a/packages/NuriNetwork/src/dependent_states.jl b/packages/NuriNetwork/src/dependent_states.jl
+index 3cec712..db3a549 100644
+--- a/packages/NuriNetwork/src/dependent_states.jl
++++ b/packages/NuriNetwork/src/dependent_states.jl
+@@ -25,6 +25,9 @@ struct DependentStateReduction
+     derivative_sample::Vector{Float64}
+     constraint_rate::Vector{Float64}
+     newton_step::Vector{Float64}
++    support_rows::Vector{Int}
++    checked_support_jacobian::Matrix{Float64}
++    skip_allowed::Base.RefValue{Bool}
+ end
+ 
+ function left_null_space(jacobian)
+@@ -252,7 +255,8 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
+     constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
+     constraint_rows = zeros(size(constraint_states, 1), N)
+     reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
+-        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
++        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N),
++        structural_support(left_null), zeros(length(structural_support(left_null)), N), Ref(false))
+     update_constraint_rows!(reduction)
+     if overlap_count > 0
+         reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
+@@ -344,7 +348,8 @@ function add_overlap_rows(reduction, work, block, point, overlap_count)
+     end
+     return DependentStateReduction(reduction.left_null, reduction.full_left_null, Matrix(transpose(right_null)),
+         keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.constraint_rows, reduction.zero_z,
+-        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step)
++        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step,
++        reduction.support_rows, reduction.checked_support_jacobian, reduction.skip_allowed)
+ end
+ 
+ # 비선형 회로망: 숨은 제약 Wᵀ b(x)가 x에 대해 일차인지 확인한다.
+@@ -376,6 +381,67 @@ end
+ W는 모드를 준비할 때 구한 왼쪽 영공간이고 J는 현재 z의 Jacobian이다. 어긋나면
+ 제약이 대수 미지수에 기대는 것이라 미분한 제약이 틀리므로 `ArgumentError`를 던진다.
+ """
++function structural_support(left_null)
++    weights = [maximum(abs, view(left_null, :, c); init=0.0) for c in axes(left_null, 2)]
++    return [row for row in axes(left_null, 1) if any(abs(left_null[row, c]) > 1e-12 * weights[c] for c in axes(left_null, 2))]
++end
++const SKIP_STATS = zeros(Int, 3)
++function structural_check_needed(reduction, jacobian)
++    if !reduction.skip_allowed[]
++        return true
++    end
++    rows = reduction.support_rows
++    stored = reduction.checked_support_jacobian
++    for column in axes(jacobian, 2)
++        for (k, row) in enumerate(rows)
++            if stored[k, column] != jacobian[row, column]
++                return true
++            end
++        end
++    end
++    return false
++end
++function structural_margin_holds(left_null, rows, jacobian)
++    n = size(jacobian, 1)
++    factor = 1e-9 - 2e-12 * n
++    if factor <= 0.0
++        return false
++    end
++    for constraint in axes(left_null, 2)
++        weight = maximum(abs, view(left_null, :, constraint); init=0.0)
++        for column in axes(jacobian, 2)
++            product = 0.0
++            largest = 0.0
++            for row in rows
++                product += left_null[row, constraint] * jacobian[row, column]
++                largest = max(largest, abs(jacobian[row, column]))
++            end
++            if abs(product) > factor * weight * largest
++                return false
++            end
++        end
++    end
++    return true
++end
++function check_structural_null_with_skip!(reduction, jacobian, block, modes, t)
++    if !structural_check_needed(reduction, jacobian)
++        SKIP_STATS[1] += 1
++        return nothing
++    end
++    SKIP_STATS[2] += 1
++    check_structural_null(reduction.full_left_null, jacobian, block, modes, t)
++    rows = reduction.support_rows
++    for column in axes(jacobian, 2)
++        for (k, row) in enumerate(rows)
++            reduction.checked_support_jacobian[k, column] = jacobian[row, column]
++        end
++    end
++    reduction.skip_allowed[] = structural_margin_holds(reduction.full_left_null, rows, jacobian)
++    if !reduction.skip_allowed[]
++        SKIP_STATS[3] += 1
++    end
++    return nothing
++end
+ function check_structural_null(left_null, jacobian, block, modes, t)
+     # 실험 2: 열별 최대 항을 한 번 구하고, W의 0이 아닌 항만 곱한다 (합의 순서가 같아 판정도 같다).
+     largest_entries = zeros(size(jacobian, 2))
+@@ -435,7 +501,7 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
+     for iteration in 1:200
+         assemble_network!(work.residual, work.jacobian, block, point, work.modes)
+         if iteration == 1
+-            check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
++            check_structural_null_with_skip!(reduction, work.jacobian, block, work.modes, point.t)
+         end
+         # 현재 z에서 상태 미분 ẋ(z)를 구한다.
+         fill!(state_rate, 0.0)
+@@ -470,7 +536,9 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
+         NuriCore.lu_solve!(step, work.factorization, residual)
+         scale = group_step_scale(block.groups, point, step)
+         work.z .-= scale .* step
+-        if scale == 1.0 && maximum(abs, step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
++        step_norm = maximum(abs, step; init=0.0)
++        limit = 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
++        if scale == 1.0 && step_norm <= limit
+             return nothing
+         end
+     end
+diff --git a/packages/NuriODE/src/NuriODE.jl b/packages/NuriODE/src/NuriODE.jl
+index bff2aae..db25fa1 100644
+--- a/packages/NuriODE/src/NuriODE.jl
++++ b/packages/NuriODE/src/NuriODE.jl
+@@ -22,6 +22,7 @@ include("dormand_prince_tableau.jl")
+ include("dormand_prince_start.jl")
+ include("dormand_prince.jl")
+ include("dormand_prince_dense.jl")
++include("dormand_prince_record.jl")
+ include("state_events.jl")
+ include("event_location.jl")
+ include("event_integrator.jl")
+diff --git a/packages/NuriODE/src/dormand_prince.jl b/packages/NuriODE/src/dormand_prince.jl
+index 2ee4528..b687b4d 100644
+--- a/packages/NuriODE/src/dormand_prince.jl
++++ b/packages/NuriODE/src/dormand_prince.jl
+@@ -51,6 +51,18 @@ y′ = f(y,t)의 현재 상태, 단계 기울기, 마지막 걸음의 보간 계
+ `state_peak`는 pᵢ = max(|y₀ᵢ|, 받아들인 걸음 끝의 |yᵢ|)를 담으며
+ `method.auto_scale_absolute_tolerance`가 참일 때만 갱신하고 읽는다.
+ """
++# 050b 시제품: 걸음마다 한 번 구하는 5차 기록 보간 자료.
++mutable struct DormandPrinceRecordSlopes
++    slope_one_third::Vector{Float64}
++    slope_two_thirds::Vector{Float64}
++    stage_state::Vector{Float64}
++    weights::Vector{Float64}
++    steps::Int
++    time_s::Float64
++    use_quintic::Bool
++    rhs_evaluations::Int
++end
++
+ mutable struct DormandPrinceIntegrator{Problem}
+     problem::Problem
+     method::DormandPrince
+@@ -74,6 +86,7 @@ mutable struct DormandPrinceIntegrator{Problem}
+     steps::Int
+     failed_steps::Int
+     state_peak::Vector{Float64}
++    record::DormandPrinceRecordSlopes
+ end
+ 
+ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, first_stop_s=last(problem.t_span))
+@@ -100,7 +113,8 @@ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, fir
+     end
+     maximum_step_s = min(end_s - start_s, method.maximum_step_s)
+     return DormandPrinceIntegrator(problem, method, state, stage_state, k1, k2, k3, k4, k5, k6, k7,
+-        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0))
++        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0),
++        DormandPrinceRecordSlopes(zeros(N), zeros(N), zeros(N), zeros(6), -1, NaN, false, 0))
+ end
+ 
+ function dopri5_trial!(integrator, step_s, next_time_s)
+@@ -274,7 +288,7 @@ end
+ 
+ function dopri5_statistics(integrator)
+     # HINIT은 두 번, 이후에는 거부 여부와 관계없이 시도마다 여섯 번 평가한다.
+-    rhs_evaluations = 2 + 6 * (integrator.steps + integrator.failed_steps)
++    rhs_evaluations = 2 + 6 * (integrator.steps + integrator.failed_steps) + integrator.record.rhs_evaluations
+     return ODEStatistics(integrator.steps, integrator.failed_steps, rhs_evaluations, 0, 0, 0)
+ end
+ 
+diff --git a/packages/NuriODE/src/dormand_prince_record.jl b/packages/NuriODE/src/dormand_prince_record.jl
+new file mode 100644
+index 0000000..2865088
+--- /dev/null
++++ b/packages/NuriODE/src/dormand_prince_record.jl
+@@ -0,0 +1,86 @@
++# 050b 시제품 (명세 모양): 기록용 5차 Hermite-Birkhoff 보간.
++
++const RECORD_STIFFNESS_LIMIT = 0.5
++
++const QUINTIC_RECORD_BASIS = let
++    A = zeros(6, 6)
++    A[1, 1] = 1.0
++    A[2, :] .= 1.0
++    for (r, s) in enumerate((0.0, 1 / 3, 2 / 3, 1.0))
++        for j in 2:6
++            A[2 + r, j] = (j - 1) * s^(j - 2)
++        end
++    end
++    inv(A)
++end
++
++function dopri5_stiffness_estimate(integrator::DormandPrinceIntegrator)
++    a61, a62, a63, a64, a65 = DOPRI5_A6
++    b1, _, b3, b4, b5, b6 = DOPRI5_B
++    dense = integrator.dense
++    h = integrator.last_step_s
++    numerator = 0.0
++    denominator = 0.0
++    for i in eachindex(integrator.state)
++        hk1 = dense.r2[i] + dense.r3[i]
++        difference = (b1 - a61) * hk1 + h * (-a62 * integrator.k2[i] + (b3 - a63) * integrator.k3[i] +
++            (b4 - a64) * integrator.k4[i] + (b5 - a65) * integrator.k5[i] + b6 * integrator.k6[i])
++        numerator += (integrator.k1[i] - integrator.k6[i])^2
++        denominator += difference^2
++    end
++    if denominator == 0.0
++        return 0.0
++    end
++    return h * sqrt(numerator / denominator)
++end
++
++function dopri5_record_interpolate!(y, integrator::DormandPrinceIntegrator, t)
++    record = integrator.record
++    previous_s = integrator.previous_time_s
++    step_s = integrator.last_step_s
++    if record.steps != integrator.steps || record.time_s != integrator.time_s
++        record.steps = integrator.steps
++        record.time_s = integrator.time_s
++        record.use_quintic = dopri5_stiffness_estimate(integrator) <= RECORD_STIFFNESS_LIMIT
++        if record.use_quintic
++            dense_output!(record.stage_state, integrator, previous_s + step_s / 3)
++            integrator.problem.rhs!(record.slope_one_third, record.stage_state, previous_s + step_s / 3)
++            dense_output!(record.stage_state, integrator, previous_s + 2 * step_s / 3)
++            integrator.problem.rhs!(record.slope_two_thirds, record.stage_state, previous_s + 2 * step_s / 3)
++            record.rhs_evaluations += 2
++        end
++    end
++    if !record.use_quintic
++        return dense_output!(y, integrator, t)
++    end
++    dense = integrator.dense
++    theta = (t - previous_s) / step_s
++    weights = record.weights
++    for m in 1:6
++        weight = 0.0
++        power = 1.0
++        for j in 1:6
++            weight += QUINTIC_RECORD_BASIS[j, m] * power
++            power *= theta
++        end
++        weights[m] = weight
++    end
++    slope1 = record.slope_one_third
++    slope2 = record.slope_two_thirds
++    for i in eachindex(y)
++        hf0 = dense.r3[i] + dense.r2[i]
++        hf1 = dense.r2[i] - dense.r3[i] - dense.r4[i]
++        y[i] = dense.r1[i] + (weights[2] * dense.r2[i] + weights[3] * hf0 +
++            weights[4] * step_s * slope1[i] + weights[5] * step_s * slope2[i] + weights[6] * hf1)
++    end
++    return y
++end
++
++function record_slopes_pending(integrator::DormandPrinceIntegrator)
++    if integrator.steps == 0
++        return false
++    end
++    record = integrator.record
++    return record.steps != integrator.steps || record.time_s != integrator.time_s
++end
++record_slopes_pending(integrator) = false
+diff --git a/packages/NuriODE/src/stepping.jl b/packages/NuriODE/src/stepping.jl
+index 1e7838f..cfdb6e1 100644
+--- a/packages/NuriODE/src/stepping.jl
++++ b/packages/NuriODE/src/stepping.jl
+@@ -110,3 +110,25 @@ gᵢ(x,t*) = 0인 종료 사건을 찾았고 x⁺ = R(x⁻,t*)를 아직 적용
+ function event_pending(integrator::EventIntegrator)
+     return integrator.pending_terminal
+ end
++
++# 050b 시제품 (명세 모양): 기록용 보간.
++function record_state!(y, integrator::DormandPrinceIntegrator, t)
++    right_s = integrator.time_s
++    check_interpolation_time(t, integrator.previous_time_s, right_s)
++    if t == right_s
++        return copyto!(y, integrator.state)
++    end
++    return dopri5_record_interpolate!(y, integrator, t)
++end
++record_state!(y, integrator::BDFIntegrator, t) = interpolate_state!(y, integrator, t)
++record_event_state!(y, solver::DormandPrinceIntegrator, t) = dopri5_record_interpolate!(y, solver, t)
++record_event_state!(y, solver::BDFIntegrator, t) = bdf_interpolate!(y, solver, t)
++function record_state!(y, integrator::EventIntegrator, t)
++    right_s = integrator.time_s
++    check_interpolation_time(t, integrator.step_start_s, right_s)
++    if t == right_s
++        return copyto!(y, integrator.state)
++    end
++    return record_event_state!(y, integrator.solver, t)
++end
++record_slopes_pending(integrator::EventIntegrator) = record_slopes_pending(integrator.solver)
+diff --git a/packages/NuriSystem/src/simulate.jl b/packages/NuriSystem/src/simulate.jl
+index c357425..e165c8c 100644
+--- a/packages/NuriSystem/src/simulate.jl
++++ b/packages/NuriSystem/src/simulate.jl
+@@ -277,7 +277,7 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times,
+                     break
+                 end
+             end
+-            NuriODE.interpolate_state!(state, integrator, recording_time_s)
++            interpolate_record_state!(state, integrator, recording_time_s, rhs)
+             if isempty(indexed_sources)
+                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+             else
+@@ -289,6 +289,24 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times,
+     return nothing
+ end
+ 
++# 050b 시제품: 기록 보간의 추가 우변 호출이 블록의 내부 상태(회로망 시작값)를 바꾸지 않게 한다.
++function interpolate_record_state!(state, integrator, t, rhs)
++    if !NuriODE.record_slopes_pending(integrator)
++        return NuriODE.record_state!(state, integrator, t)
++    end
++    for internal_state in rhs.internal_states
++        save_recording_state!(internal_state)
++    end
++    try
++        NuriODE.record_state!(state, integrator, t)
++    finally
++        for internal_state in rhs.internal_states
++            restore_recording_state!(internal_state)
++        end
++    end
++    return state
++end
++
+ function record_history_sample!(rhs, indices, state, t, new_segment)
+     evaluate_all_outputs!(rhs, state, t)
+     for i in indices
+@@ -313,7 +331,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times,
+             # 사건으로 끝난 걸음도 사건 전 상태로 마지막 마디를 기록한다.
+             for fraction in (0.25, 0.5, 0.75)
+                 interior_s = left_s + fraction * (right_s - left_s)
+-                NuriODE.interpolate_state!(state, integrator, interior_s)
++                interpolate_record_state!(state, integrator, interior_s, rhs)
+                 record_history_sample!(rhs, indices, state, interior_s, false)
+             end
+         end
+@@ -328,7 +346,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times,
+                     NuriODE.event_pending(integrator)
+                 break
+             end
+-            NuriODE.interpolate_state!(state, integrator, recording_time_s)
++            interpolate_record_state!(state, integrator, recording_time_s, rhs)
+             if isempty(indexed_sources)
+                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
+             else
