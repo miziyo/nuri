@@ -257,6 +257,23 @@ function record_indexed_sample!(recorded, rhs, state, t, record_index, indexed_s
     return nothing
 end
 
+function interpolate_record_state!(state, integrator, t, rhs)
+    if !NuriODE.record_slopes_pending(integrator)
+        return NuriODE.record_state!(state, integrator, t)
+    end
+    # 추가 우변 평가 전후로 회로망 Newton의 시작값 등 블록 내부 상태를 보존한다.
+    for internal_state in rhs.internal_states
+        save_recording_state!(internal_state)
+    end
+    try
+        return NuriODE.record_state!(state, integrator, t)
+    finally
+        for internal_state in rhs.internal_states
+            restore_recording_state!(internal_state)
+        end
+    end
+end
+
 function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, indexed_sources=())
     record_dense_sample!(recorded, rhs, initial_state, first(times), 1)
     if any(records_history, rhs.system.blocks)
@@ -277,7 +294,7 @@ function record_dense_outputs!(recorded, rhs, integrator, initial_state, times, 
                     break
                 end
             end
-            NuriODE.interpolate_state!(state, integrator, recording_time_s)
+            interpolate_record_state!(state, integrator, recording_time_s, rhs)
             if isempty(indexed_sources)
                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
             else
@@ -313,7 +330,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
             # 사건으로 끝난 걸음도 사건 전 상태로 마지막 마디를 기록한다.
             for fraction in (0.25, 0.5, 0.75)
                 interior_s = left_s + fraction * (right_s - left_s)
-                NuriODE.interpolate_state!(state, integrator, interior_s)
+                interpolate_record_state!(state, integrator, interior_s, rhs)
                 record_history_sample!(rhs, indices, state, interior_s, false)
             end
         end
@@ -328,7 +345,7 @@ function record_dense_history!(recorded, rhs, integrator, initial_state, times, 
                     NuriODE.event_pending(integrator)
                 break
             end
-            NuriODE.interpolate_state!(state, integrator, recording_time_s)
+            interpolate_record_state!(state, integrator, recording_time_s, rhs)
             if isempty(indexed_sources)
                 record_dense_sample!(recorded, rhs, state, recording_time_s, record_index)
             else

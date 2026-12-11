@@ -47,10 +47,12 @@ end
 @testset "밀집 기록 수와 우변 호출 수" begin
     dopri5 = DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-8)
     bdf = BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-8)
-    for method in (dopri5, bdf)
+    # DOPRI5 5차 기록 보간이 기록이 있는 걸음마다 우변을 2번 더 부른다 (050b, 사용자 결정 2026-12-11).
+    # 걸음 수가 기록 수와 무관함은 NuriODE의 record_state! 테스트가 확인한다.
+    for (method, limit) in ((dopri5, 1.4), (bdf, 1.2))
         sparse_result, sparse_calls = simulate_counting_decay(method, 10)
         dense_result, dense_calls = simulate_counting_decay(method, 10_000)
-        @test dense_calls <= 1.2 * sparse_calls
+        @test dense_calls <= limit * sparse_calls
         # x(0) = 1인 감쇠 해 exp(−t)와 모든 기록값을 비교한다.
         for result in (sparse_result, dense_result)
             @test maximum(abs, signal(result, "decay") - exp.(-result.t)) < 1e-6

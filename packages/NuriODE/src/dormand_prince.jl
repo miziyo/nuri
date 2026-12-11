@@ -43,6 +43,28 @@ struct DormandPrinceDenseOutput
 end
 
 """
+    DormandPrinceRecordSlopes(N)
+
+길이 N인 상태 y의 5차 기록 보간에 쓰는 f(y(θ), t) 두 개(θ = 1/3, 2/3)와
+작업 공간을 보관한다. 자료의 걸음 번호와 끝 시각 [s]은 처음에 −1과 NaN이며,
+5차 보간을 쓰지 않은 상태에서 우변 호출 수를 0으로 시작한다.
+"""
+mutable struct DormandPrinceRecordSlopes
+    slope_one_third::Vector{Float64}
+    slope_two_thirds::Vector{Float64}
+    stage_state::Vector{Float64}
+    weights::Vector{Float64}
+    steps::Int
+    time_s::Float64
+    use_quintic::Bool
+    rhs_evaluations::Int
+end
+
+function DormandPrinceRecordSlopes(N)
+    return DormandPrinceRecordSlopes(zeros(N), zeros(N), zeros(N), zeros(6), -1, NaN, false, 0)
+end
+
+"""
     DormandPrinceIntegrator(problem, method, first_stop_s=last(problem.t_span))
 
 y′ = f(y,t)의 현재 상태, 단계 기울기, 마지막 걸음의 보간 계수를 보관한다.
@@ -74,6 +96,7 @@ mutable struct DormandPrinceIntegrator{Problem}
     steps::Int
     failed_steps::Int
     state_peak::Vector{Float64}
+    record::DormandPrinceRecordSlopes
 end
 
 function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, first_stop_s=last(problem.t_span))
@@ -100,7 +123,8 @@ function DormandPrinceIntegrator(problem::ODEProblem, method::DormandPrince, fir
     end
     maximum_step_s = min(end_s - start_s, method.maximum_step_s)
     return DormandPrinceIntegrator(problem, method, state, stage_state, k1, k2, k3, k4, k5, k6, k7,
-        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0))
+        dense, start_s, start_s, 0.0, step_s, maximum_step_s, 1e-4, false, 0, 0, abs.(problem.x0),
+        DormandPrinceRecordSlopes(N))
 end
 
 function dopri5_trial!(integrator, step_s, next_time_s)
@@ -274,7 +298,7 @@ end
 
 function dopri5_statistics(integrator)
     # HINIT은 두 번, 이후에는 거부 여부와 관계없이 시도마다 여섯 번 평가한다.
-    rhs_evaluations = 2 + 6 * (integrator.steps + integrator.failed_steps)
+    rhs_evaluations = 2 + 6 * (integrator.steps + integrator.failed_steps) + integrator.record.rhs_evaluations
     return ODEStatistics(integrator.steps, integrator.failed_steps, rhs_evaluations, 0, 0, 0)
 end
 

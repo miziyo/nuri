@@ -1,6 +1,23 @@
 # 숨은 상태 제약 Wᵀ b = 0을 찾아 시간 미분한 식으로 대수 행을 바꾼다.
 
 """
+    StructuralCheckCache(left_null, N)
+
+Wᵀ J = 0 검사에서 W의 지지 행 S와 마지막 전체 검사의 J[S, :]를 보관한다.
+처음에는 N열의 저장 공간을 0으로 채우고 검사 건너뛰기를 허용하지 않는다.
+"""
+struct StructuralCheckCache
+    support_rows::Vector{Int}
+    checked_support_jacobian::Matrix{Float64}
+    skip_allowed::Base.RefValue{Bool}
+end
+
+function StructuralCheckCache(left_null, N)
+    support_rows = structural_support(left_null)
+    return StructuralCheckCache(support_rows, zeros(length(support_rows), N), Ref(false))
+end
+
+"""
     DependentStateReduction
 
 줄인 식에 필요한 값을 모드를 준비할 때 한 번 구해 보관한다.
@@ -10,6 +27,7 @@
 - `identity_rows`: 겹친 제약 m개가 정하지 못하는 방향 V의 전치 Vᵀ (m × N). 행 Vᵀ z = 0을 더한다.
 - `keep_rows`: 지우지 않고 남기는 J의 행 번호 (N − k개).
 - `constraint_rows`: 미분한 제약의 행 W_sᵀ B_x D ((k − m) × N). D가 바뀔 때만 다시 곱한다.
+- `structural_cache`: 비선형 회로망에서 Wᵀ J(z) = 0의 전체 검사 결과를 재사용하는 기억이다.
 """
 struct DependentStateReduction
     left_null::Matrix{Float64}
@@ -25,6 +43,7 @@ struct DependentStateReduction
     derivative_sample::Vector{Float64}
     constraint_rate::Vector{Float64}
     newton_step::Vector{Float64}
+    structural_cache::StructuralCheckCache
 end
 
 function left_null_space(jacobian)
@@ -252,7 +271,8 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
     constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
     constraint_rows = zeros(size(constraint_states, 1), N)
     reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
-        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N))
+        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N),
+        StructuralCheckCache(left_null, N))
     update_constraint_rows!(reduction)
     if overlap_count > 0
         reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
@@ -344,7 +364,8 @@ function add_overlap_rows(reduction, work, block, point, overlap_count)
     end
     return DependentStateReduction(reduction.left_null, reduction.full_left_null, Matrix(transpose(right_null)),
         keep_rows, reduction.state_matrix, constraint_states, derivative_matrix, reduction.constraint_rows, reduction.zero_z,
-        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step)
+        reduction.offset_derivative, reduction.derivative_sample, reduction.constraint_rate, reduction.newton_step,
+        reduction.structural_cache)
 end
 
 # 비선형 회로망: 숨은 제약 Wᵀ b(x)가 x에 대해 일차인지 확인한다.
@@ -367,6 +388,98 @@ function check_constraint_linearity(constraint_states, left_null, sample, scratc
 end
 
 """
+    structural_support(left_null) -> Vector{Int}
+
+어느 열 c에서 |W[r,c]| > 1e-12 maxᵣ′ |W[r′,c]|인 행 r을 오름차순으로 반환한다.
+모든 원소가 0인 열은 지지 행을 더하지 않는다.
+"""
+function structural_support(left_null)
+    supported_rows = falses(size(left_null, 1))
+    for constraint in axes(left_null, 2)
+        weight = maximum(abs, view(left_null, :, constraint); init=0.0)
+        threshold = 1e-12 * weight
+        for row in axes(left_null, 1)
+            if abs(left_null[row, constraint]) > threshold
+                supported_rows[row] = true
+            end
+        end
+    end
+    return findall(supported_rows)
+end
+
+"""
+    structural_check_needed(cache, jacobian) -> Bool
+
+지난 전체 검사가 여유 있게 통과했고 모든 지지 행에서 J[r,j] = J_checked[r,j]이면
+검사를 건너뛸 수 있으므로 `false`를 반환한다.
+"""
+function structural_check_needed(cache, jacobian)
+    if !cache.skip_allowed[]
+        return true
+    end
+    for column in axes(jacobian, 2)
+        for (support_index, row) in enumerate(cache.support_rows)
+            if cache.checked_support_jacobian[support_index, column] != jacobian[row, column]
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function structural_margin_holds(left_null, support_rows, jacobian)
+    row_count = size(jacobian, 1)
+    margin = 1e-9 - 2e-12 * row_count
+    if margin <= 0.0
+        return false
+    end
+    for constraint in axes(left_null, 2)
+        weight = maximum(abs, view(left_null, :, constraint); init=0.0)
+        for column in axes(jacobian, 2)
+            product = 0.0
+            largest = 0.0
+            for row in support_rows
+                product += left_null[row, constraint] * jacobian[row, column]
+                largest = max(largest, abs(jacobian[row, column]))
+            end
+            if abs(product) <= margin * weight * largest
+                continue
+            end
+            return false
+        end
+    end
+    return true
+end
+
+"""
+    check_structural_null_with_skip!(cache, left_null, jacobian, block, modes, t)
+
+시각 t [s]의 전체 검사에서 |P_cj| > 1e-9 w_c L_j이면 실패한다.
+여기서 P = Wᵀ J, w_c = maxᵣ |W[r,c]|, L_j = maxᵣ |J[r,j]|다.
+지지 행 S의 부분합 P^S와 열 최대 L^S가 |P^S_cj| ≤ (1e-9 − 2e-12 n) w_c L^S_j를
+만족하면 검사 결과를 재사용한다. n은 J의 행 수이며 여유 계수가 양수일 때만 허용한다.
+
+지지 밖에서는 |W[r,c]| ≤ 1e-12 w_c이므로 |P^N_cj| ≤ n · 1e-12 w_c L_j다.
+S의 J 값이 같으면 P^S와 L^S가 같고 L_j ≥ L^S_j다. 따라서
+|P_cj| ≤ (1e-9 − 2e-12 n + 1e-12 n) w_c L_j ≤ 1e-9 w_c L_j다.
+남은 1e-12 n의 여유가 부동소수점 반올림을 덮는다.
+"""
+function check_structural_null_with_skip!(cache, left_null, jacobian, block, modes, t)
+    if !structural_check_needed(cache, jacobian)
+        return nothing
+    end
+    cache.skip_allowed[] = false
+    check_structural_null(left_null, jacobian, block, modes, t)
+    for column in axes(jacobian, 2)
+        for (support_index, row) in enumerate(cache.support_rows)
+            cache.checked_support_jacobian[support_index, column] = jacobian[row, column]
+        end
+    end
+    cache.skip_allowed[] = structural_margin_holds(left_null, cache.support_rows, jacobian)
+    return nothing
+end
+
+"""
     check_structural_null(left_null, jacobian, block, modes, t)
 
 비선형 회로망에서 숨은 제약 Wᵀ F가 대수 미지수 z에 기대지 않는지 확인한다.
@@ -377,26 +490,21 @@ W는 모드를 준비할 때 구한 왼쪽 영공간이고 J는 현재 z의 Jaco
 제약이 대수 미지수에 기대는 것이라 미분한 제약이 틀리므로 `ArgumentError`를 던진다.
 """
 function check_structural_null(left_null, jacobian, block, modes, t)
-    # 실험 2: 열별 최대 항을 한 번 구하고, W의 0이 아닌 항만 곱한다 (합의 순서가 같아 판정도 같다).
-    largest_entries = zeros(size(jacobian, 2))
-    for column in axes(jacobian, 2), row in axes(jacobian, 1)
-        largest_entries[column] = max(largest_entries[column], abs(jacobian[row, column]))
-    end
-    products = zeros(size(jacobian, 2))
     for constraint in axes(left_null, 2)
-        weight = 0.0
-        fill!(products, 0.0)
-        for row in axes(left_null, 1)
-            coefficient = left_null[row, constraint]
-            weight = max(weight, abs(coefficient))
-            if coefficient != 0.0
-                for column in axes(jacobian, 2)
-                    products[column] += coefficient * jacobian[row, column]
+        weight = maximum(abs, view(left_null, :, constraint); init=0.0)
+        for column in axes(jacobian, 2)
+            # 열 하나씩 합산해 작업 벡터를 없애고, 곱은 기존과 같은 행 순서로 더한다.
+            product = 0.0
+            largest = 0.0
+            for row in axes(jacobian, 1)
+                value = jacobian[row, column]
+                largest = max(largest, abs(value))
+                coefficient = left_null[row, constraint]
+                if coefficient != 0.0
+                    product += coefficient * value
                 end
             end
-        end
-        for column in axes(jacobian, 2)
-            if abs(products[column]) > 1e-9 * weight * largest_entries[column]
+            if abs(product) > 1e-9 * weight * largest
                 labels = network_mode_labels(block, modes)
                 throw(ArgumentError("dependent states whose constraint depends on algebraic unknowns are not supported " *
                     "(t = $t): $labels"))
@@ -415,7 +523,7 @@ end
 
 을 Newton 반복으로 푼다 (최대 200번). 마지막 식은 겹친 제약이 있을 때만 있다.
 Jacobian은 [J_keep(z); W_sᵀ B_x D; Vᵀ]이고 (D = ∂ẋ/∂z, 준비할 때의 값) 반복마다 다시 분해한다.
-풀이마다 첫 반복의 J(z)로 Wᵀ J(z) = 0을 확인한다 (`check_structural_null`).
+첫 반복의 J(z)에 대해 Wᵀ J(z) = 0을 확인하며 지지 행이 같으면 여유 있는 검사 결과를 재사용한다.
 걸음 비율이 1이고 max|Δz| ≤ 1e-12 max(1, max|z|)이면 수렴이다. 200번 안에 수렴하지 않으면
 `ConvergenceError`를 던진다.
 """
@@ -435,7 +543,8 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
     for iteration in 1:200
         assemble_network!(work.residual, work.jacobian, block, point, work.modes)
         if iteration == 1
-            check_structural_null(reduction.full_left_null, work.jacobian, block, work.modes, point.t)
+            check_structural_null_with_skip!(reduction.structural_cache, reduction.full_left_null, work.jacobian,
+                block, work.modes, point.t)
         end
         # 현재 z에서 상태 미분 ẋ(z)를 구한다.
         fill!(state_rate, 0.0)

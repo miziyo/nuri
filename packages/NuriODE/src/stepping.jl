@@ -110,3 +110,29 @@ gᵢ(x,t*) = 0인 종료 사건을 찾았고 x⁺ = R(x⁻,t*)를 아직 적용�
 function event_pending(integrator::EventIntegrator)
     return integrator.pending_terminal
 end
+
+function record_state!(y, integrator::BDFIntegrator, t)
+    return interpolate_state!(y, integrator, t)
+end
+
+function record_state!(y, integrator::EventIntegrator, t)
+    right_s = integrator.time_s
+    check_interpolation_time(t, integrator.step_start_s, right_s)
+    if t == right_s
+        return copyto!(y, integrator.state)
+    end
+    # 사건 전 시각에는 재시작하기 전의 풀이기로 보간한다.
+    return record_event_state!(y, integrator.solver, t)
+end
+
+function record_event_state!(y, solver::DormandPrinceIntegrator, t)
+    return dopri5_record_interpolate!(y, solver, t)
+end
+
+function record_event_state!(y, solver::BDFIntegrator, t)
+    return bdf_interpolate!(y, solver, t)
+end
+
+function record_slopes_pending(integrator::EventIntegrator)
+    return record_slopes_pending(integrator.solver)
+end
