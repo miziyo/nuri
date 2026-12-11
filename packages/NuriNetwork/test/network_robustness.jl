@@ -343,6 +343,12 @@ end
         # Wᵀ J = [0, 0]이다.
         structural_jacobian = [1.0 1.0; 1.0 1.0]
         @test NuriNetwork.check_structural_null(left_null, structural_jacobian, block, work.modes, 0.0) === nothing
+
+        cache = NuriNetwork.StructuralCheckCache(left_null, 2)
+        @test_throws ArgumentError(
+            "dependent states whose constraint depends on algebraic unknowns are not supported (t = 0.0): Modes: []"
+        ) NuriNetwork.check_structural_null_with_skip!(cache, left_null, dependent_jacobian, block, work.modes, 0.0)
+        @test !cache.skip_allowed[]
     end
 
     @testset "8. D: detent Newton 걸음 제한" begin
@@ -393,4 +399,45 @@ end
             @test abs(y[1, end] - expected_velocity_ha) <= 1e-5 * abs(expected_velocity_ha)
         end
     end
+end
+
+function check_structural_skip_allocations(cache, left_null, jacobian, block, modes)
+    NuriNetwork.check_structural_null_with_skip!(cache, left_null, jacobian, block, modes, 0.0)
+    return @allocated NuriNetwork.check_structural_null_with_skip!(cache, left_null, jacobian, block, modes, 0.0)
+end
+
+@testset "지지 행과 구조 검사 재사용" begin
+    weights = [1.0 1e-13; 1e-17 0.5; 0.0 2e-13]
+    @test NuriNetwork.structural_support(weights) == [1, 2]
+    @test NuriNetwork.structural_support([1.0 0.0; 1e-17 0.0; 0.0 0.0]) == [1]
+
+    network = PhysicalNetwork()
+    add_component!(network, "V", DCVoltageSource(), "a", "ground")
+    add_component!(network, "R", Resistor(), "a", "ground")
+    block = NetworkBlock(network)
+    work = NuriSystem.simulation_internal_state(block)
+
+    left_null = reshape([1.0, -1.0, 1e-17] ./ sqrt(2.0), 3, 1)
+    jacobian = [1.0 2.0; 1.0 2.0; 5.0 7.0]
+    cache = NuriNetwork.StructuralCheckCache(left_null, 2)
+    @test NuriNetwork.structural_check_needed(cache, jacobian)
+    NuriNetwork.check_structural_null_with_skip!(cache, left_null, jacobian, block, work.modes, 0.0)
+    @test cache.skip_allowed[]
+    @test !NuriNetwork.structural_check_needed(cache, jacobian)
+    @test check_structural_skip_allocations(cache, left_null, jacobian, block, work.modes) == 0
+
+    changed_support = copy(jacobian)
+    changed_support[1, 1] = nextfloat(1.0)
+    @test NuriNetwork.structural_check_needed(cache, changed_support)
+    changed_outside = [1.0 2.0; 1.0 2.0; 50.0 70.0]
+    @test !NuriNetwork.structural_check_needed(cache, changed_outside)
+
+    # 전체 검사의 열 최대는 5지만 지지 행에서의 최대는 1이다.
+    # 0.997e-9의 차이는 기존 검사 한계 안이고 지지 행의 여유 계수 0.994e-9는 넘는다.
+    narrow_margin = [1.0 2.0; (1.0 - 0.997e-9) 2.0; 5.0 7.0]
+    @test NuriNetwork.check_structural_null_with_skip!(
+        cache, left_null, narrow_margin, block, work.modes, 0.0) === nothing
+    @test !cache.skip_allowed[]
+    @test NuriNetwork.structural_check_needed(cache, narrow_margin)
+    @test check_structural_skip_allocations(cache, left_null, narrow_margin, block, work.modes) == 0
 end

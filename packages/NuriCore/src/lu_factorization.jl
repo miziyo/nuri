@@ -36,50 +36,55 @@ end
 
 function try_factorize_lu!(coefficients, permutation, ::Val{ThrowOnSingular}) where {ThrowOnSingular}
     N = length(permutation)
-    for row in 1:N
-        permutation[row] = row
+    if size(coefficients) != (N, N)
+        throw(DimensionMismatch("coefficients must be N × N with N = length(permutation)"))
     end
-    for pivot_column in 1:N
-        # 소거 배수의 절댓값이 1을 넘지 않도록 현재 열의 최대 원소를 고른다.
-        pivot_row = pivot_column
-        pivot_magnitude = abs(coefficients[pivot_row, pivot_column])
-        for row in (pivot_column + 1):N
-            magnitude = abs(coefficients[row, pivot_column])
-            if magnitude > pivot_magnitude
-                pivot_row = row
-                pivot_magnitude = magnitude
-            end
+    @inbounds begin
+        for row in 1:N
+            permutation[row] = row
         end
-        if pivot_magnitude == 0
-            if ThrowOnSingular
-                throw(ArgumentError("singular matrix at pivot column $pivot_column"))
+        for pivot_column in 1:N
+            # 소거 배수의 절댓값이 1을 넘지 않도록 현재 열의 최대 원소를 고른다.
+            pivot_row = pivot_column
+            pivot_magnitude = abs(coefficients[pivot_row, pivot_column])
+            for row in (pivot_column + 1):N
+                magnitude = abs(coefficients[row, pivot_column])
+                if magnitude > pivot_magnitude
+                    pivot_row = row
+                    pivot_magnitude = magnitude
+                end
             end
-            return false
-        end
-        if pivot_row != pivot_column
-            # 이미 계산한 L의 앞쪽 열도 해당 행과 함께 옮긴다.
-            for column in 1:N
-                saved_coefficient = coefficients[pivot_column, column]
-                coefficients[pivot_column, column] = coefficients[pivot_row, column]
-                coefficients[pivot_row, column] = saved_coefficient
+            if pivot_magnitude == 0
+                if ThrowOnSingular
+                    throw(ArgumentError("singular matrix at pivot column $pivot_column"))
+                end
+                return false
             end
-            saved_row = permutation[pivot_column]
-            permutation[pivot_column] = permutation[pivot_row]
-            permutation[pivot_row] = saved_row
-        end
-        pivot = coefficients[pivot_column, pivot_column]
-        # 피벗 아래에는 L의 소거 배수를, 나머지 부분에는 갱신된 U 후보를 저장한다.
-        for row in (pivot_column + 1):N
-            coefficients[row, pivot_column] /= pivot
-        end
-        for column in (pivot_column + 1):N
-            upper_value = coefficients[pivot_column, column]
-            # 띠 LU와 같이 U의 원소가 0인 열은 갱신할 값이 없어 건너뛴다.
-            if upper_value == 0
-                continue
+            if pivot_row != pivot_column
+                # 이미 계산한 L의 앞쪽 열도 해당 행과 함께 옮긴다.
+                for column in 1:N
+                    saved_coefficient = coefficients[pivot_column, column]
+                    coefficients[pivot_column, column] = coefficients[pivot_row, column]
+                    coefficients[pivot_row, column] = saved_coefficient
+                end
+                saved_row = permutation[pivot_column]
+                permutation[pivot_column] = permutation[pivot_row]
+                permutation[pivot_row] = saved_row
             end
-            @inbounds @simd for row in (pivot_column + 1):N
-                coefficients[row, column] -= coefficients[row, pivot_column] * upper_value
+            pivot = coefficients[pivot_column, pivot_column]
+            # 피벗 아래에는 L의 소거 배수를, 나머지 부분에는 갱신된 U 후보를 저장한다.
+            for row in (pivot_column + 1):N
+                coefficients[row, pivot_column] /= pivot
+            end
+            for column in (pivot_column + 1):N
+                upper_value = coefficients[pivot_column, column]
+                # 띠 LU와 같이 U의 원소가 0인 열은 갱신할 값이 없어 건너뛴다.
+                if upper_value == 0
+                    continue
+                end
+                @inbounds @simd for row in (pivot_column + 1):N
+                    coefficients[row, column] -= coefficients[row, pivot_column] * upper_value
+                end
             end
         end
     end
