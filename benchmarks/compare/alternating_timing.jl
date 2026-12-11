@@ -136,6 +136,11 @@ const MEASUREMENTS = Dict(
                     matlab_function="simscape_planetary_timing",
                     pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
                     report_only=Tuple{String, String, String}[]),
+    # 작업 051 시험 측정용 (검수 에이전트). 구현 뒤에 benchmarks/compare/gears_work_precision.jl로 바꾼다.
+    "gears" => (nuri_script=joinpath(ROOT, "prototypes", "051-gears", "nuri_wp.jl"),
+                matlab_function="simscape_gears_timing",
+                pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
+                report_only=Tuple{String, String, String}[]),
 )
 
 # 쌍마다 같은 정확도로 맞춘 점이 이만큼 있어야 판정한다. 적으면 불합격이다 (docs/timing-method.md).

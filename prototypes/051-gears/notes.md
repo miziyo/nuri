@@ -45,7 +45,34 @@
 - Differential (`differential.ssc`): 왼쪽 Sun-Planet Bevel (assembly left, ratio 1, 마찰 모델, efficiency(1), 점성 2 μ(1), 열 질량 m/2, pwr_thr(1)), 오른쪽 Sun-Planet Bevel (assembly right, ratio 1, 마찰 없음), base Simple Gear (rotation_direction = −3 + 2 driveshaft_location: left(1) → −1 opposite, right(2) → +1 same, ratio cd_ratio, efficiency(2), 점성 [μ(2) 0], 열 질량 m/2, pwr_thr(2)/cd_ratio). 연결: base B = D, base F = 두 bevel C (= 운반대), 두 bevel P 공유, 왼쪽 S = S1, 오른쪽 S = S2, H 공유. 관성: S1, S2에 J_sun, 운반대에 J_C + m_P r_S², 유성 마디에 J_P.
 - Limited-Slip (`differential_limited_slip.ssc`): Differential (열 질량 m/2) + `rotational_friction` (S1 = B, S2 = F, N = preload · nS, 운동 마찰은 속도표). 051a로 미룬다.
 
-## 4. 남은 일
+## 4. 추가 시험 (2026-12-12)
 
-- 부하 의존 효율 (Simple Gear, Harmonic 링 고정), 온도·부하 2차원 표, Simple Gear with Variable Efficiency, Simple Gear 백래시, 고장: 051a 이후.
-- 시험 모델, 독립 기준해, Simscape 비교, Nuri 시제품, 속도 시험.
+- Sun-Planet Worm 왼나사 (SW3, R = 3): ω_S = −ω_W/R + ω_C (잔차 2.4e-15), 손실 식은 같다 (S, η_d = η_GW, 8.4e-15). 오른나사의 부호만 바뀐다: ω_S = σ ω_W/R + ω_C.
+- Sun-Planet Bevel은 ratio 1과 0.5를 받는다 (BVR1 ω_S = ω_P + ω_C, BVR0.5 ω_S = 0.5 ω_P + ω_C). Differential의 ratio 1 bevel과 같다.
+- Harmonic Drive 관성 옵션 시험 (HDI, HDRI, 속도 원천 + 관성)은 MATLAB에서 30분 넘게 끝나지 않았다. 토크 원천 비교 모델 HD3, HD4로 배정을 확인했다 (6절).
+
+## 5. 열 법칙 (16개 비교 모델에서 확인)
+
+- 열 포트 H로 가는 열: Q = (t_L − t_L,ideal) v_rel + Σ 점성 열. v_rel은 손실 식의 속도 (표의 ω_L)다.
+- 링 고정 부품과 운반대 기준 부품에서는 Q가 부품으로 들어온 동력 합과 같다.
+- 링 회전 Cycloidal에서는 다르다: 동력 합 = (t_B − r t_F)(ω_B − ω_R)이지만 Simscape는 (t_B − r t_F) ω_B를 쓴다. 동력 합으로 열을 계산하면 CD2 끝 온도가 381.0 K, Simscape는 394.4 K (차이 3.5 %). Q 식으로는 상대 차이 2.9e-10.
+- 링 회전 Cycloidal + 열 포트의 Simulink 포트 순서는 LConn (B, H, R), RConn (F)다 (열 포트가 끝이 아니다).
+
+## 6. 비교 모델 16개 (benchmarks/matlab/simscape_gears.m, models.jl)
+
+독립 기준해 (reference.jl, DOPRI5 rtol 1e-13, rtol 1e-12 해와 차이 최대 8.0e-13)와 Simscape (ode15s 1e-10)의 열별 최대 상대 차이는 모두 1.6e-9 이하다
+(SG1 6.4e-10, RP1 3.3e-10, RP2 1.5e-9, WG1 4.5e-10, WG2 3.6e-10, LS1 1.2e-10, CD1 1.3e-9, CD2 2.9e-10, HD1 3.9e-10, HD2 4.4e-10,
+HD3 3.1e-10, HD4 4.2e-10, BV1 6.6e-10, SW1 3.6e-10, DF1 3.7e-10, DF2 1.9e-10).
+
+- HD3, HD4: Harmonic 관성 옵션 배정 확인. B ← wave generator, F ← flexspline, C ← circular spline (링 회전). 속도 원천을 쓴 HDI 시험은 멈췄지만 토크 원천 모델은 1 s 안에 풀린다.
+- RP2: Rack & Pinion 이 수 매개변수 + 음의 방향 + 일정 효율. v_R = β r ω_P (β = −1), 같은 손실 식.
+
+### 효율 범위 (Simscape 컴파일 검사, valid051)
+
+- Worm, Sun-Planet Worm: 0 < η_WG ≤ 1, η_GW ≤ η_WG (η_GW = 0, −1, −1.5 허용), ratio ≥ 1, 각도 < 90°, 마찰 계수 > 0.
+- Simple Gear, Bevel: 0 < η ≤ 1. Cycloidal: 두 효율 > 0, n_ring > n_cycloid. Harmonic: n_circle > n_ellipse. Leadscrew: lead > 0, 표 효율 > 0.
+- 표: 효율 > 0, 온도 엄격히 증가. pwr_thr > 0, mu_visc ≥ 0.
+
+## 7. 남은 일
+
+- 부하 의존 효율 (Simple Gear, Harmonic 링 고정), 온도·부하 2차원 표, Simple Gear with Variable Efficiency, Simple Gear 백래시, Limited-Slip, 고장: 051a 이후.
