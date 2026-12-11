@@ -141,8 +141,8 @@ function build_model(name)
     elseif name == "HD1"
         # 링 고정: Simple Gear (g = 50, opposite). 관성은 바깥 관성에 합쳐 둔다 (Simscape 쪽 J = 0.0011, 0.5005).
         return Model(name, [simple_gear("B", "F"; g=50.0, s=-1.0, eta=0.85, pth=0.5, mu=(0.001, 0.01))],
-            Dict("B" => 1e-4, "F" => 5e-4),
-            ext([("B", 0.001, 0, 0, 0.2, 5), ("F", 0.5, 2.0, -5, 0, 0)]), nothing)
+            Dict{String, Float64}(),
+            ext([("B", 0.0011, 0, 0, 0.2, 5), ("F", 0.5005, 2.0, -5, 0, 0)]), nothing)
     elseif name == "HD2"
         rs = 50.0
         parts = [sun_planet("C", "P", "B"; g=(rs - 1) / 2, eta=[0.95, 0.9, 0.85, 0.8], pth=0.5, mu=0.001),
