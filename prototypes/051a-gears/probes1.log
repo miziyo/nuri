@@ -1,0 +1,14 @@
+LD1 nodes: B.w(0..-0.276267) F.w(-0..0.138133) damperB.w(0..-0.276267) damperF.w(-0..0.138133)
+LD1 done 2582 rows
+LD2 FAILED: 모델 gear_probe_model에 대한 Simscape 네트워크를 컴파일하는 중 오류가 발생했습니다.
+LD3 nodes: B.w(0.1..0.267649) F.w(-0.05..-0.133825) damperB.w(0.1..0.267649) damperF.w(-0.05..-0.133825)
+LD3 done 2650 rows
+LD4 nodes: B.w(0..-0.276267) F.w(-0..0.138133) damperB.w(0..-0.276267) damperF.w(-0..0.138133)
+LD4 done 2582 rows
+TL1 nodes: B.w(2..-13.136) F.w(-1..6.56802) damperB.w(2..-13.136) damperF.w(-1..6.56802)
+TL1 done 2570 rows
+TL2 nodes: B.w(-1.5..-8.20597) F.w(-0.5..-2.73532) damperB.w(-1.5..-8.20597) damperF.w(-0.5..-2.73532)
+TL2 done 3033 rows
+HL1 FAILED: 모델 gear_probe_model에 대한 Simscape 네트워크를 컴파일하는 중 오류가 발생했습니다.
+HT1 nodes: B.w(20..-207.041) F.w(-0.4..4.14081)
+HT1 done 2785 rows

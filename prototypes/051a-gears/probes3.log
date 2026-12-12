@@ -1,0 +1,76 @@
+TL3 nodes: B.w(3..-19.7041) F.w(-1.5..9.85204) damperB.w(3..-19.7041) damperF.w(-1.5..9.85204)
+TL3 done 2945 rows
+VE2 nodes: B.w(0.2..-2.07041) F.w(-0.1..1.0352) damperB.w(0.2..-2.07041) damperF.w(-0.1..1.0352)
+VE2 done 2586 rows
+HL2 nodes: B.w(0..-29.2139) F.w(-0..0.584279)
+HL2 done 2708 rows
+chk_ld_ok nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_ld_ok done 127 rows
+CHECK ld_ok: OK
+chk_ld_Tnoload0 nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_ld_Tnoload0 done 120 rows
+CHECK ld_Tnoload0: OK
+CHECK ld_Tnom0: ERROR ['gear_probe_model/G']: Input shaft torque at no load은(는) Nominal output torque보다 작아야 합니다.
+CHECK ld_eta0: ERROR ['gear_probe_model/G']: Efficiency at nominal output torque must be greater than zero.
+CHECK ld_eta1: ERROR ['gear_probe_model/G']: Efficiency at nominal output torque은(는) 1 - Ratio * Input shaft torque at no load / Nominal output torque보다 작아야 합니다.
+CHECK ld_eta_edge: ERROR ['gear_probe_model/G']: Efficiency at nominal output torque은(는) 1 - Ratio * Input shaft torque at no load / Nominal output torque보다 작아야 합니다.
+CHECK ld_wthr0: ERROR ['gear_probe_model/G']: Follower angular velocity threshold must be greater than zero.
+chk_tl_eff1 nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_tl_eff1 done 26 rows
+CHECK tl_eff1: OK
+CHECK tl_eff0: ERROR ['gear_probe_model/G']: Elements of Efficiency matrix must be greater than zero.
+chk_tl_load0 nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_tl_load0 done 111 rows
+CHECK tl_load0: OK
+chk_tl_loadneg nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_tl_loadneg done 112 rows
+CHECK tl_loadneg: OK
+CHECK tl_loaddec: ERROR ['gear_probe_model/G']: Load at base gear은(는) 순오름차순으로 정렬되어야 합니다.
+CHECK tl_size: ERROR ['gear_probe_model/G']: Size of Efficiency matrix must be equal to length of Temperature by length of Load at base gear.
+CHECK ve_min0: ERROR 점 입력은 적절한 물리 모델링 영역의 연결 규칙을 따르는 선 연결만 생성해야 함
+CHECK ve_min1: ERROR 점 입력은 적절한 물리 모델링 영역의 연결 규칙을 따르는 선 연결만 생성해야 함
+CHECK ve_pth0: ERROR 점 입력은 적절한 물리 모델링 영역의 연결 규칙을 따르는 선 연결만 생성해야 함
+CHECK hd_ld_rot: ERROR <a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/MotP2','gear_probe_model/SrcP2','gear_probe_model/MotP2','gear_probe_model/PSSWP2','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/SenP2','gear_probe_model/SenP2','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G','gear_probe_model/SrcP2','gear_probe_model/MotP2','gear_probe_model/G','gear_probe_model/G','gear_probe_model/G'}, {'','','','','','','C','F','C','R','C','R','C','R','C','P','R','C','P','R','R','C','C','R'}, true)">관련된 모든 컴포넌트와 노드 Across 변수</a>
+동적 변수 도함수를 포함하여 하나 이상의 변수에 대해 해를 구할 수 없음:
+다음의 시간 도함수 <a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/MotP2'}, {''})">'MotP2.phi'</a> (각도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.F.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/SenP2'}, {''})">'SenP2.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/SenP2'}, {''})">'SenP2.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.P.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.sun_planet.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.sun_planet.P.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/SrcP2'}, {''})">'SrcP2.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/SrcP2'}, {''})">'SrcP2.w'</a> (각속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/MotP2'}, {''})">'MotP2.W'</a> (W)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/MotP2'}, {''})">'MotP2.R.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/PSSWP2'}, {''})">'MotP2_W0'</a> (MotP2_W0)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.sun_planet.damper.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.sun_planet.damper.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.damper.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.damper.C.w'</a> (회전 속도)
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'G.gear.gear.ring_planet.damper.R.w'</a> (회전 속도)
+
+
+하나 이상의 컴포넌트에 대한 방정식이 종속형이거나 일치하지 않을 수 있습니다. 이로 인해 과도적 초기화에 문제가 발생할 수 있습니다. 관련된 컴포넌트 집합은 다음과 같습니다:
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G','gear_probe_model/SrcP2'}, {'',''}, true)">관련된 모든 컴포넌트</a>
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/G'}, {''})">'gear_probe_model/G'</a>
+방정식 위치:
+<a href="matlab:opentoline('C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+rotational\damper.ssc', 27)"> 'C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+rotational\damper.ssc'</a> (27번 라인)
+'C:\Program Files\MATLAB\R2026a\toolbox\physmod\sdl\library\sdl\+sdl\+gears\+planetary_subcomponents\ring_planet.sscp' (라인 번호 정보 없음)
+'C:\Program Files\MATLAB\R2026a\toolbox\physmod\sdl\library\sdl\+sdl\+gears\+planetary_subcomponents\sun_planet.sscp' (라인 번호 정보 없음)
+<a href="matlab:opentoline('C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+rotational\damper.ssc', 27)"> 'C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+rotational\damper.ssc'</a> (27번 라인)
+'C:\Program Files\MATLAB\R2026a\toolbox\physmod\sdl\library\sdl\+sdl\+gears\+planetary_subcomponents\ring_planet.sscp' (라인 번호 정보 없음)
+
+<a href="matlab:simscape.internal.highlightSLStudio({'gear_probe_model/SrcP2'}, {''})">'gear_probe_model/SrcP2'</a>
+방정식 위치:
+<a href="matlab:opentoline('C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+sources\torque.ssc', 35)"> 'C:\Program Files\MATLAB\R2026a\toolbox\physmod\simscape\library\m\+foundation\+mechanical\+sources\torque.ssc'</a> (35번 라인)
+
+
+
