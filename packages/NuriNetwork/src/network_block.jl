@@ -92,6 +92,20 @@ end
 
 NuriSystem.simulation_internal_state(block::NetworkBlock{<:Tuple, SparseNetworkSolver}) = SparseNetworkWorkspace(block)
 
+"""
+    state_constraint_rows(block::NetworkBlock, workspace::NetworkWorkspace)
+
+현재 작업 공간에서 C f(x,u,t) = 0의 계수 C = W_sᵀ ∂r/∂x를 그대로 반환한다.
+현재 모드에 종속 상태 줄이기가 없으면 `nothing`을 반환한다.
+"""
+function NuriSystem.state_constraint_rows(::NetworkBlock, workspace::NetworkWorkspace)
+    reduction = workspace.reduction
+    if reduction === nothing
+        return nothing
+    end
+    return reduction.constraint_states
+end
+
 # F(z;x,u,t) = 0의 Newton 시작값과 캐시를 미리 할당해 둔 배열에 보관한다.
 function save_network_recording_state!(work)
     copyto!(work.saved_z, work.z)

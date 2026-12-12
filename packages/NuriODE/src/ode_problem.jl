@@ -11,7 +11,8 @@ using SparseArrays: SparseMatrixCSC
 abstract type ODEMethod end
 
 """
-    ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing)
+    ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing,
+        state_constraints = nothing)
 
 초기값 문제 dx/dt = f(x,t), x(t₀) = x0을 정의한다.
 `rhs!(dx, x, t)`는 f를 쓰고, 선택적인 `jacobian!(J, x, t)`는 ∂f/∂x를 쓴다.
@@ -21,15 +22,22 @@ abstract type ODEMethod end
 `jacobian_pattern`은 ∂f/∂x의 N×N 희소 구조다. 저장된 0도 구조에 포함한다.
 구조를 주면 적분기가 대각을 추가한 뒤, 같은 행을 공유하지 않는 열을 함께
 차분한다. `jacobian!`을 함께 주면 콜백은 대각을 포함한 희소 구조를 보존한다.
+`state_constraints`는 `nothing` 또는 인수 없는 콜백이다. 콜백은 현재 모드의
+제약이 없으면 `nothing`, 있으면 C f(x,t) = 0을 만족하는 k×N `Matrix{Float64}`인 C를
+반환한다. 행렬 객체가 같으면 제약 계수도 같아야 한다.
+BDF·NDF는 Newton 행렬의 Jacobian을 J ← J − Cᵀ (C Cᵀ)⁻¹ C J로 투영한다.
+DOPRI5는 이 값을 쓰지 않는다.
 """
-struct ODEProblem{RHS, Jacobian, Pattern}
+struct ODEProblem{RHS, Jacobian, Pattern, Constraints}
     rhs!::RHS
     x0::Vector{Float64}
     t_span::Tuple{Float64, Float64}
     jacobian!::Jacobian
     jacobian_pattern::Pattern
+    state_constraints::Constraints
 
-    function ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing)
+    function ODEProblem(rhs!, x0, t_span; jacobian! = nothing, jacobian_pattern = nothing,
+            state_constraints = nothing)
         if length(t_span) != 2
             throw(ArgumentError("t_span must contain two times"))
         end
@@ -43,8 +51,8 @@ struct ODEProblem{RHS, Jacobian, Pattern}
                 throw(ArgumentError("jacobian_pattern must be an N×N sparse matrix"))
             end
         end
-        return new{typeof(rhs!), typeof(jacobian!), typeof(jacobian_pattern)}(
-            rhs!, Vector{Float64}(x0), (t_start_s, t_end_s), jacobian!, jacobian_pattern)
+        return new{typeof(rhs!), typeof(jacobian!), typeof(jacobian_pattern), typeof(state_constraints)}(
+            rhs!, Vector{Float64}(x0), (t_start_s, t_end_s), jacobian!, jacobian_pattern, state_constraints)
     end
 end
 

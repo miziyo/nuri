@@ -13,6 +13,7 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        initial_cosimulation_state, cosimulation_step!, cosimulation_outputs!,
        derivative_dependencies, output_dependencies, simulation_workspace,
        save_recording_state!, restore_recording_state!
+export state_constraint_rows
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
        refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
@@ -59,6 +60,7 @@ include("ode_methods.jl")
 include("simulate.jl")
 include("block_kernels.jl")
 include("system_jacobian_pattern.jl")
+include("system_state_constraints.jl")
 include("simulate_bdf.jl")
 include("simulate_dopri5.jl")
 include("simulate_fixed_events.jl")

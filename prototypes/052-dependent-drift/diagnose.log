@@ -1,0 +1,27 @@
+==== projection = false
+SL1 BDF rtol=3.2e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.82e-09 drift=5.79e-11 CJ=3.89e-06 lost=0.0e+00 colored
+SL1 NDF rtol=1.0e-04  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.82e-09 drift=5.96e-10 CJ=2.92e-06 lost=0.0e+00 colored
+SL1 NDF rtol=3.2e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.07e-09 drift=1.55e-10 CJ=4.99e-06 lost=0.0e+00 colored
+ST1 BDF rtol=1.0e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=2.00e-09 drift=8.57e-12 CJ=2.20e-05 lost=0.0e+00 colored
+VE2 NDF rtol=1.0e-04  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.02e-09 drift=2.39e-11 CJ=1.29e-05 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-06  ok                                                 err=4.629e-06 ev=7 maxcheck=2.36e-11 drift=1.52e-12 CJ=4.99e-06 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-08  ok                                                 err=7.810e-08 ev=7 maxcheck=5.12e-13 drift=1.80e-14 CJ=1.95e-06 lost=0.0e+00 colored
+VE1 BDF rtol=1.0e-04  ok                                                 err=2.225e-04 ev=5 maxcheck=9.80e-14 drift=8.51e-15 CJ=1.96e-05 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-04 err=9.696e-05 drift=3.31e-10 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 NDF rtol=1.0e-04 err=1.485e-04 drift=4.52e-09 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-06 err=2.824e-06 drift=5.78e-12 CJ=3.66e-06 lost=0.0e+00 colored
+==== projection = true
+SL1 BDF rtol=3.2e-05  ok                                                 err=7.396e-05 ev=7 maxcheck=1.44e-14 drift=1.48e-15 CJ=2.95e-06 lost=0.0e+00 colored
+SL1 NDF rtol=1.0e-04  ok                                                 err=2.999e-04 ev=7 maxcheck=3.69e-15 drift=3.98e-16 CJ=4.16e-06 lost=0.0e+00 colored
+SL1 NDF rtol=3.2e-05  ok                                                 err=8.009e-05 ev=7 maxcheck=2.05e-14 drift=2.12e-15 CJ=4.99e-06 lost=0.0e+00 colored
+ST1 BDF rtol=1.0e-05  ok                                                 err=5.306e-05 ev=17 maxcheck=2.70e-13 drift=1.41e-15 CJ=1.32e-05 lost=0.0e+00 colored
+VE2 NDF rtol=1.0e-04  ok                                                 err=1.810e-04 ev=2 maxcheck=4.39e-15 drift=1.73e-16 CJ=1.29e-05 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-06  ok                                                 err=4.629e-06 ev=7 maxcheck=1.48e-14 drift=8.22e-16 CJ=2.03e-06 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-08  ok                                                 err=7.810e-08 ev=7 maxcheck=8.32e-15 drift=6.65e-16 CJ=3.68e-06 lost=0.0e+00 colored
+VE1 BDF rtol=1.0e-04  ok                                                 err=2.225e-04 ev=5 maxcheck=1.14e-14 drift=9.94e-16 CJ=1.96e-05 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-04 err=6.820e-05 drift=4.60e-16 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 NDF rtol=1.0e-04 err=1.485e-04 drift=3.79e-15 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-06 err=2.823e-06 drift=3.64e-15 CJ=3.66e-06 lost=0.0e+00 colored
+EXP EXIT 0
+
+[exited with code 0]

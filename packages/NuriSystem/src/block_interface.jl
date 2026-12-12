@@ -51,6 +51,17 @@ function initial_state(::Block)
 end
 
 """
+    state_constraint_rows(block::Block, internal_state)
+
+현재 모드의 블록 상태 제약 C x + c₀ = 0에서 C f(x,u,t) = 0을 만족하는
+계수 행렬 C를 반환한다. C는 블록 상태 수만큼의 열을 가진 `Matrix{Float64}`다.
+제약이 없으면 기본값 `nothing`을 반환한다. 제약 계수가 바뀌면 새 행렬을 반환한다.
+"""
+function state_constraint_rows(::Block, internal_state)
+    return nothing
+end
+
+"""
     has_direct_feedthrough(block::Block)
 
 현재 입력이 현재 출력에 직접 영향을 주는지 반환한다.

@@ -43,5 +43,6 @@ include("planetary_gears.jl")
 include("gear_losses.jl")
 include("gear_load_efficiency.jl")
 include("recording.jl")
+include("dependent_state_drift.jl")
 
 end

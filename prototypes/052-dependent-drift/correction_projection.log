@@ -1,0 +1,15 @@
+==== projection = false
+SL1 BDF rtol=3.2e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=3.38e-09 drift=2.56e-12 CJ=1.58e-07 lost=0.0e+00 colored
+SL1 NDF rtol=1.0e-04  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.12e-09 drift=2.28e-12 CJ=7.49e-06 lost=0.0e+00 colored
+SL1 NDF rtol=3.2e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=2.39e-09 drift=1.22e-11 CJ=1.58e-07 lost=0.0e+00 colored
+ST1 BDF rtol=1.0e-05  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=2.44e-07 drift=1.49e-16 CJ=1.32e-05 lost=0.0e+00 colored
+VE2 NDF rtol=1.0e-04  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=3.49e-07 drift=6.35e-09 CJ=1.29e-05 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-06  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=5.22e-08 drift=0.00e+00 CJ=1.58e-07 lost=0.0e+00 colored
+SL1 BDF rtol=1.0e-08  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=3.24e-05 drift=0.00e+00 CJ=1.58e-07 lost=0.0e+00 colored
+VE1 BDF rtol=1.0e-04  ArgumentError: inconsistent dependent states at t  err=NaN ev=-1 maxcheck=1.42e-09 drift=0.00e+00 CJ=1.96e-05 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-04 err=2.874e-03 drift=2.57e-03 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 NDF rtol=1.0e-04 err=1.485e-04 drift=1.51e-06 CJ=3.66e-06 lost=0.0e+00 colored
+CD1 BDF rtol=1.0e-06 err=7.101e-01 drift=3.11e-01 CJ=3.66e-06 lost=0.0e+00 colored
+EXP EXIT 0
+
+[exited with code 0]
