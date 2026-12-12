@@ -84,7 +84,8 @@ end
 
 function event_ode_problem(method::Union{BDF, NDF}, rhs, x, times)
     pattern = system_jacobian_pattern(rhs.system, rhs.groups, rhs.ranges, rhs.input_sources)
-    return NuriODE.ODEProblem(rhs, x, (first(times), last(times)); jacobian_pattern=pattern)
+    return NuriODE.ODEProblem(rhs, x, (first(times), last(times));
+        jacobian_pattern=pattern, state_constraints=SystemStateConstraints(rhs))
 end
 
 function event_ode_problem(method::DormandPrince, rhs, x, times)

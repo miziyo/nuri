@@ -12,6 +12,7 @@ mutable struct BDFWork{Jacobian, LinearSystem}
     x::Vector{Float64}
     jacobian::Jacobian
     linear_system::LinearSystem
+    constraint_projection::Union{Nothing, StateConstraintProjection}
     rhs_evaluations::Int
     jacobian_evaluations::Int
     lu_factorizations::Int
@@ -24,7 +25,7 @@ end
 
 function BDFWork(N, jacobian, linear_system)
     return BDFWork(zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N), zeros(N),
-        zeros(N), zeros(N), jacobian, linear_system, 0, 0, 0, 0)
+        zeros(N), zeros(N), jacobian, linear_system, nothing, 0, 0, 0, 0)
 end
 
 function evaluate_rhs!(output, work, problem, x, t)
@@ -58,7 +59,8 @@ jacobian_floor(method) = method.absolute_tolerance / method.relative_tolerance
 
 function evaluate_jacobian!(work, problem, x, t, floor)
     work.jacobian_evaluations += 1
-    return evaluate_jacobian!(work.jacobian, work, problem, x, t, floor)
+    evaluate_jacobian!(work.jacobian, work, problem, x, t, floor)
+    return project_state_constraints!(work.jacobian, work, problem)
 end
 
 function evaluate_jacobian!(jacobian::Matrix, work, problem, x, t, floor)
