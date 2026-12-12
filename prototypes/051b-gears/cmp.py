@@ -1,7 +1,7 @@
 # 기준해와 Simscape CSV 비교: 열마다 max|차| / max|기준| (온도는 max|차| [K]).
 import csv, sys, os
 ref_dir, sim_dir = sys.argv[1], sys.argv[2]
-names = sys.argv[3:] or [f'BL{i}' for i in range(1, 10)]
+names = sys.argv[3:] or [f'BL{i}' for i in range(1, 11)]
 def load(p):
     rows = list(csv.reader(open(p)))
     return rows[0], [list(map(float, r)) for r in rows[1:]]

@@ -9,14 +9,16 @@ function model = simscape_gears_backlash(output_folder, build_name, only)
 %   Simple Gear 하나에 백래시를 켠다. 처음 백래시 위치는 0 (가운데)이다.
 %   BL1 일정 효율 + smooth, BL2 손실 없음 + fulldamped, BL3 온도 효율 + fullundamped (열 포트),
 %   BL4 일정 효율 + modechart, BL5 온도 효율 + modechart (열 포트, tau), BL6 부하 의존 + fulldamped,
-%   BL7 부하 의존 + smooth, BL8 부하 의존 + modechart, BL9 온도·부하 효율 + fulldamped (열 포트).
-%   BL7, BL8은 Simscape 결함 (prototypes/051b-gears/notes.md 4절, 5절) 때문에 독립 기준해로만 판정한다.
+%   BL7 부하 의존 + smooth, BL8 부하 의존 + modechart, BL9 온도·부하 효율 + fulldamped (열 포트),
+%   BL10 온도 효율 + smooth (열 포트).
+%   BL5 (열)과 BL8 (튐 충돌의 분기)은 Simscape 결함 (prototypes/051b-gears/notes.md 5, 10, 14절) 때문에
+%   독립 기준해로만 판정한다. 이 CSV는 결함 재현판 확인용이다.
 %   열 포트가 있는 모델은 H를 열저항 2 K/W로 295 K 온도 원천에 잇는다. 부품 열 질량 2 J/K, 처음 299 K.
 %   출력: 바깥 포트의 속도 (B, F), 열 포트 모델은 끝에 H의 온도 [K].
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. 4 s, 기록 시각 201개.
 
 model = '';
-names = {'BL1', 'BL2', 'BL3', 'BL4', 'BL5', 'BL6', 'BL7', 'BL8', 'BL9'};
+names = {'BL1', 'BL2', 'BL3', 'BL4', 'BL5', 'BL6', 'BL7', 'BL8', 'BL9', 'BL10'};
 if nargin >= 3
     names = only;
 elseif nargin >= 2
@@ -117,7 +119,7 @@ switch name
         params = {'ratio', '2', 'rotation_direction', opposite, 'friction_model', [gl 'loadDependent'], ...
             'T_noload', '0.05', 'T_nom', '5', 'efficiency_nom', '0.85', 'w_thr', '0.05', 'mu_visc', '[0.01 0.02]', ...
             'hardstop_model', [hs 'modechart'], 'backlash_distance', '0.5', 'backlash_distance_unit', 'mm', ...
-            'r_base', '0.05', 'coeff_rest', '0.6', 'v_tol', '1e-3', 'f_tol', '1e-3'};
+            'r_base', '0.05', 'coeff_rest', '0.55', 'v_tol', '1e-3', 'f_tol', '1e-3'};
         ext = {'B', 0.01, 0, 0, 1, 3; 'F', 0.05, 0.2, -0.3, 0.3, 2};
     case 'BL9'
         params = [{'ratio', '2', 'rotation_direction', opposite, 'friction_model', [gl 'temperatureLoad'], ...
@@ -125,6 +127,12 @@ switch name
             'mu_visc', '[0.01 0.02]', 'hardstop_model', [hs 'fulldamped'], 'backlash_distance', '0.5', ...
             'backlash_distance_unit', 'mm', 'r_base', '0.05', 'backlash_stiffness', '1e5', 'backlash_damping', '100'}, thermal_part];
         ext = {'B', 0.01, 0, 0, 3, 3; 'F', 0.05, 0.2, -1, 0.5, 2};
+    case 'BL10'
+        params = [{'ratio', '2', 'rotation_direction', same, 'friction_model', [gl 'temperature'], ...
+            'temperature_TLU', tlu, 'efficiency_TLU', '[0.95 0.9 0.85 0.8]', 'pwr_thr', '0.5', 'mu_visc', '[0.01 0.02]', ...
+            'hardstop_model', [hs 'smooth'], 'backlash_distance', '0.8', 'backlash_distance_unit', 'mm', 'r_base', '0.05', ...
+            'transition', '0.1', 'transition_unit', 'mm', 'backlash_stiffness', '1e5', 'backlash_damping', '100'}, thermal_part];
+        ext = {'B', 0.01, 0, 0, 2, 3; 'F', 0.05, 0.2, -0.4, 0.4, 2};
     otherwise
         error('unknown model %s', name);
 end

@@ -117,6 +117,30 @@ function stop_force(m, x, v, mode)
     return m.k * (x - lower(m)), 0.0
 end
 
+# Hard Stop의 열 [W] (Foundation hardstop.ssc의 powerExternalThermal과 같은 정의).
+#   힘이 미는 모드 (smooth ±1, ±3, full ±1): 감쇠 소산 c_eff v² (smooth 전이 구간 c_eff = 블렌드 · c).
+#   smooth의 잘린 모드 (±2, ±4, 접촉력 0): 탄성 에너지가 열로 나간다: −F_spring v, F_spring = 블렌드 · k (x − 경계).
+#   fullundamped 반발 (±2): 0. fulldamped: c v².
+function stop_heat(m, x, v, mode)
+    hs = mode.hs
+    if m.stop === :impact || hs == 0
+        return 0.0
+    end
+    bound = hs > 0 ? upper(m) : lower(m)
+    if m.stop === :smooth
+        depth = abs(x - bound) / m.delta
+        weight = abs(hs) <= 2 ? blend(depth) : 1.0
+        if isodd(abs(hs))
+            return weight * m.c * v^2
+        end
+        return -weight * m.k * (x - bound) * v
+    end
+    if m.stop === :full_undamped && abs(hs) == 2
+        return 0.0
+    end
+    return m.c * v^2
+end
+
 # 붙음 모드의 제약 힘: (τ_B' − r f − idle)/J_B = s g (τ_F' + s g λ(f))/J_F.
 function contact_force(m, X, t, mode)
     wB, wF, T = X[IB], X[IF], X[IT]
@@ -164,7 +188,7 @@ function rhs!(dX, X, t, m, mode)
     dX[IX] = (m.stop === :impact && mode.hs != 0) ? 0.0 : p.v
     dX[IE] = m.stop === :impact ? -X[IE] / m.tau : 0.0
     if thermal(m)
-        heat = (p.tB - p.λ) * sg * p.wF + m.muB * p.wB^2 + m.muF * p.wF^2 + p.damping * p.v^2
+        heat = (p.tB - p.λ) * sg * p.wF + m.muB * p.wB^2 + m.muF * p.wF^2 + stop_heat(m, p.x, p.v, mode)
         if m.stop === :impact
             heat += X[IE] / m.tau
         end
@@ -315,13 +339,22 @@ function settle(m, X, t, mode, rtol, atol)
 end
 
 # 충격량 P로 상대 속도를 v⁺로 맞춘다. 반환: 새 상태, P.
+# 검증용 재생 (BL8): 자유 상태에서 오는 충격량 (튐 충돌, 붙음 진입)의 κ를 Simscape 기록에서 순서대로 가져온다.
+# nothing이면 쓰지 않는다. 판정 기준해는 재생을 쓰지 않는다.
+const KAPPA_REPLAY = Ref{Union{Nothing, Vector{Float64}}}(nothing)
+const KAPPA_INDEX = Ref(0)
+const VTOL_MARGIN = Ref(Inf)
+
+# κ = dλ/dt_B는 충격량 직전 상태에서 선형화한다 (t_B = r f).
+#   붙음 상태에서 떨어질 때 (mode.hs ≠ 0, f = ∓f_tol): 그 상태의 모드 (사분면 포함) 그대로 미분한다 (BL4 1.02588, BL8 1/η_i).
+#   자유 상태에서 올 때 (f = 0): 일정·온도 효율은 c(0). 부하 의존·표는 토크 부호를 충격량 방향 (벽)으로 정한다:
+#   st = sign(−s · 벽), sw = sign(ω_B/(s g)). Simscape는 여기서 λ = 0 ± 반올림으로 비물리 분기 (a = −1)를 고른다 (notes.md 5절, 14절).
 function apply_impulse(m, X, t, mode, v_after, direction)
     p = point(m, X, t, mode)
     sg = m.s * m.g
-    # κ = dλ/dt_B (충돌 직전, t_B = r f). 부하 의존은 충격량 방향으로 토크 부호를 정한다.
     if m.loss === :none
         kappa = 1.0
-    elseif m.loss === :constant || m.loss === :temperature
+    elseif m.loss === :constant || m.loss === :temperature || mode.hs != 0
         h = 1e-7
         λp, _ = mesh_law(m, p.f + h, p.wB, p.wF, p.T, mode)
         λm, _ = mesh_law(m, p.f - h, p.wB, p.wF, p.T, mode)
@@ -331,6 +364,10 @@ function apply_impulse(m, X, t, mode, v_after, direction)
         trial.st = Int(sign(-m.s * direction))
         trial.sw = p.wB / (m.s * m.g) >= 0 ? 1 : -1
         kappa = 1 / quadrant_c(m, p.wF, p.T, p.tB, trial)
+    end
+    if KAPPA_REPLAY[] !== nothing && mode.hs == 0 && m.loss !== :none
+        KAPPA_INDEX[] += 1
+        kappa = KAPPA_REPLAY[][KAPPA_INDEX[]]
     end
     P = (p.v - v_after) / (m.r^2 * (1 / m.B.J + m.g^2 * kappa / m.F.J))
     Y = copy(X)
@@ -361,6 +398,8 @@ function impact_event(m, X, t, mode, crossing; simscape_defect=false)
         side = crossing == 1 ? 1 : -1
         Y[IX] = side > 0 ? upper(m) : lower(m)
         rebounds = m.e > 0 && side * p.v > m.vtol
+        # v_tol 여유: 튐/붙음 판정이 허용 오차에 흔들리지 않는지 본다 (|v⁻|/v_tol이 1에 가까우면 위험).
+        VTOL_MARGIN[] = min(VTOL_MARGIN[], abs(abs(p.v) / m.vtol - 1))
         v_after = rebounds ? -m.e * p.v : 0.0
         Y, P, kappa = apply_impulse(m, Y, t, mode, v_after, side)
         add_gear_impulse_heat!(Y, m, P, kappa, p.wF)

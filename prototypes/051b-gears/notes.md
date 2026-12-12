@@ -166,18 +166,48 @@ BL5 (온도 효율 + modechart + 열)에서 붙음 → 떨어짐 뒤 첫 튐 충
 
 - 감시 함수 부호는 1e-4 s마다 본다. 기록 간격 (0.02 s) 끝에서만 보면 경계를 두 번 지나는 짧은 이탈 (BL2 0.215 s, 1 ms 미만)을 놓친다.
 - smooth 전이 다항식은 [0, 1]로 자른다 (고정 모드로 경계 너머를 적분할 때 뒤집히지 않게).
-- 상대 오차 max|Δω|/max|ω| (기준해 rtol 1e-12, Simscape ode15s 1e-10/1e-12, 최대 걸음 1e-4):
+- Hard Stop 열은 Foundation `hardstop.ssc`의 powerExternalThermal과 같다 (15절).
+- Simscape 설정: 커밋된 빌더 그대로 (ode15s, RelTol 1e-10, AbsTol 1e-12, 최대 걸음 없음). 기준해: rtol 1e-12, atol 1e-14.
+- 상대 오차 max|Δω|/max|ω|, 온도는 max|ΔT| [K]:
 
 | 모델 | 손실 | Hard Stop | ω_B | ω_F | T [K] | 판정 |
 |---|---|---|---|---|---|---|
 | BL1 | 일정 | smooth | 2.0e-9 | 1.8e-9 | | Simscape |
 | BL2 | 없음 | fulldamped | 1.8e-9 | 2.6e-9 | | Simscape |
 | BL3 | 온도 | fullundamped | 8.3e-9 | 7.8e-9 | 1.6e-9 | Simscape |
-| BL4 | 일정 | modechart | 1.0e-9 | 8.4e-10 | | Simscape |
-| BL5 | 온도 | modechart, τ | 2.6e-4 | 2.6e-4 | 0.25 | 기준해 (10절 결함), 결함 재현판 1.0e-9 / 1.6e-8 K |
-| BL6 | 부하 의존 | fulldamped | 4.2e-10 | 9.2e-10 | | Simscape |
+| BL4 | 일정 | modechart | 1.3e-8 | 1.1e-8 | | Simscape |
+| BL5 | 온도 | modechart, τ | 2.6e-4 | 2.6e-4 | 0.25 | 기준해 (10절). 결함 재현판 1.0e-9, 1.6e-8 K |
+| BL6 | 부하 의존 | fulldamped | 8.2e-10 | 2.1e-9 | | Simscape |
 | BL7 | 부하 의존 | smooth | 5.7e-9 | 5.3e-9 | | Simscape |
-| BL8 | 부하 의존 | modechart | 1.2e-2 | 1.2e-2 | | 기준해 (5절 결함) |
-| BL9 | 온도·부하 | fulldamped | 1.5e-10 | 8.1e-11 | 4.4e-10 | Simscape |
+| BL8 | 부하 의존 | modechart | 9.7e-3 | 9.7e-3 | | 기준해 (14절). 재생판 3.4e-9 |
+| BL9 | 온도·부하 | fulldamped | 2.0e-9 | 2.0e-9 | 2.4e-9 | Simscape |
+| BL10 | 온도 | smooth | 5.0e-9 | 4.6e-9 | 3.6e-8 | Simscape |
 
+- 기준해 자체 수렴: rtol 1e-10 대 1e-12 최대 3.7e-11, 감시 간격 2.5e-5 대 1e-4 최대 6.5e-13 (10개 모델).
+- v_tol 여유 min | |v⁻|/v_tol − 1 |: BL4 0.071, BL5 0.068, BL8 0.130 (e 0.6이면 0.033이라 0.55로 바꿨다).
 - BL7 (smooth + loadDependent)은 4절의 "연속 영교차 1000번" 조합인데 이 모델에서는 Simscape가 끝까지 풀었다. 그래도 같은 위험이 있으니 Nuri는 f = 0 동안 토크 부호 감시를 끈다 (049와 같음).
+- 시험하지 않은 조합: temperatureLoad + modechart. 구성 요소는 BL8 (사분면 충돌), BL5 (충돌 열), BL9 (표)가 따로 덮는다.
+
+## 14. BL8: 부하 의존 + modechart의 충격량 비
+
+- Simscape 기록 (e 0.55): 튐 충돌 29번의 κ = 0.850575 = 2 − 1/η_i 전부. 사분면 식에서 a = sw tanh = −1 (속도 부호와 tanh 부호가 반대)인 비물리 분기다. 5절의 결함 (λ = 0 ± 반올림)과 같은 뿌리다.
+- 붙음 해제 3번의 κ = 1.149425 = 1/η_i. 해제 직전 붙음 상태 (f = ∓f_tol)의 실제 사분면과 맞는다. 그래서 해제는 12절 규칙 (직전 상태에서 선형화)을 그대로 따른다.
+  기준해가 해제에도 충격량 방향 규칙을 쓰면 η_o (0.8647)가 되어 틀린다 (고쳤다).
+- 재생판: 튐 충돌·붙음 진입의 κ만 Simscape 기록에서 순서대로 가져오면 Simscape와 3.4e-9로 맞는다. 그래서 분기 선택 말고는 기준해가 확인됐다.
+- Nuri와 판정 기준해: 자유 상태에서 오는 충격량은 충격량 방향으로 토크 부호를 정한다 (st = sign(−s · 벽), sw = sign(ω_B/(s g))).
+
+## 15. Hard Stop 열의 정의 (Foundation `hardstop.ssc`)
+
+- smooth: 전이 구간 powerExternalThermal = (f + blend k gap) v_rel, 그 뒤 (f + k gap) v_rel. f = blend · force · (force ≥ 0).
+  열로 쓰면: 힘이 미는 모드 c_eff v² (c_eff = blend c 또는 c), 힘이 0으로 잘린 모드 −F_spring v (탄성 에너지가 열로 나간다).
+  잘린 모드의 열을 0으로 두면 BL10 온도가 6.8e-6 K 틀리고, 넣으면 3.6e-8 K다.
+- fullundamped: 다가갈 때만 c v² (−damping v_rel² le(v_rel, 0)). fulldamped: c v².
+- modechart: 충돌 에너지만 (10절).
+
+## 16. "Simscape를 따름"과 "결함" 구분 규칙
+
+| 규칙 | 뜻 | 예 |
+|---|---|---|
+| Simscape를 따른다 | 물리 법칙과 모순되지 않는 모델 선택 (근사, 선형화 위치, 수치 정의) | 충격 열의 ω_F⁻ (9절), 해제 선형화 (12절), 잘린 모드 열 (15절), 사분면 부호 B 축 (11절) |
+| 결함으로 본다 | 일을 하지 않는 힘이 열이 되거나, 반올림 잡음이 분기를 고르는 것 | 붙음 접촉력 적분 열 (10절), λ = 0 ± 반올림 분기 (5, 14절) |
+| 결함 모델의 판정 | 독립 기준해 (물리판). 결함 재현판 또는 재생판이 Simscape와 1e-8 수준으로 맞아야 진단을 인정한다 | BL5d 1.0e-9, BL8r 3.4e-9 |

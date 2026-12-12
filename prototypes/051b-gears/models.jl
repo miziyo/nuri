@@ -55,7 +55,7 @@ const ETAS = [0.95, 0.9, 0.85, 0.8]
 const MATRIX = [0.85 0.8 0.75; 0.95 0.9 0.85; 0.9 0.82 0.7; 0.8 0.7 0.6]
 const LINK = ThermalSpec(2.0, 299.0, 2.0, 295.0)
 
-const MODEL_NAMES = ["BL1", "BL2", "BL3", "BL4", "BL5", "BL6", "BL7", "BL8", "BL9"]
+const MODEL_NAMES = ["BL1", "BL2", "BL3", "BL4", "BL5", "BL6", "BL7", "BL8", "BL9", "BL10"]
 
 function build_model(name)
     if name == "BL1"
@@ -87,12 +87,16 @@ function build_model(name)
             B=Ext(0.02, 0, 0, 1.5, 2.5), F=Ext(0.1, 0.1, 0, 2, 1.7))
     elseif name == "BL8"
         return BacklashModel(; name, g=2.0, s=-1.0, muB=0.01, muF=0.02, loss=:load, Ti=0.05, Tn=5.0, eta=0.85, wthr=0.05,
-            stop=:impact, d=0.5e-3, r=0.05, e=0.6,
+            stop=:impact, d=0.5e-3, r=0.05, e=0.55,
             B=Ext(0.01, 0, 0, 1, 3), F=Ext(0.05, 0.2, -0.3, 0.3, 2))
     elseif name == "BL9"
         return BacklashModel(; name, g=2.0, s=-1.0, muB=0.01, muF=0.02, loss=:table, temps=TLU, loads=[0.5, 2.0, 5.0],
             matrix=MATRIX, wthr=0.1, stop=:full_damped, d=0.5e-3, r=0.05, k=1e5, c=100.0, thermal=LINK,
             B=Ext(0.01, 0, 0, 3, 3), F=Ext(0.05, 0.2, -1, 0.5, 2))
+    elseif name == "BL10"
+        return BacklashModel(; name, g=2.0, s=1.0, muB=0.01, muF=0.02, loss=:temperature, temps=TLU, etas=ETAS, pth=0.5,
+            stop=:smooth, d=0.8e-3, r=0.05, k=1e5, c=100.0, delta=0.1e-3, thermal=LINK,
+            B=Ext(0.01, 0, 0, 2, 3), F=Ext(0.05, 0.2, -0.4, 0.4, 2))
     end
     error("unknown model $name")
 end
