@@ -36,6 +36,8 @@ include("synchronizer.jl")
 include("mechanisms.jl")
 include("gear_loss.jl")
 include("gears.jl")
+include("gear_load_loss.jl")
+include("variable_efficiency_gear.jl")
 include("gear_blocks.jl")
 include("slider_crank.jl")
 include("free_ends.jl")
@@ -75,6 +77,7 @@ export RotationalDetent, TranslationalDetent
 export DogClutch, BacklashDogClutch, ModalDogClutch, FrictionDogClutch
 export CompositeComponent, composite_port_domains, composite_parts, Synchronizer, DoubleSidedSynchronizer
 export GearBox, Lever, WheelAndAxle, SimpleGear, RackAndPinion
+export SimpleGearVariableEfficiency
 export WormGear, Leadscrew, CycloidalDrive, SunPlanetBevel, SunPlanetWormGear
 export ThermalGear, HarmonicDrive, Differential
 export PlanetaryMesh, SunPlanet, RingPlanet, PlanetPlanet, PlanetaryGear, CompoundPlanetaryGear,

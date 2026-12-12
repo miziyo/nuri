@@ -254,8 +254,8 @@ function test_gear_cases(method)
     invalid = (
         ("WG1", "worm_gear", (; friction_model="viscous"),
             "block net component gear: unknown gear friction model viscous; available: none, constant, thermal"),
-        ("SG1", "simple_gear", (; friction_model="loadDependent"),
-            "block net component gear: gear efficiency model loadDependent is not supported"),
+        ("SG1", "simple_gear", (; friction_model="viscous"),
+            "block net component gear: unknown gear efficiency model viscous; available: off, constant, loadDependent, temperature, temperatureLoad"),
         ("CD2", "cycloidal_drive", (; model_ring_rotation=1), "block net component gear: model_ring_rotation must be a boolean"),
     )
     for (name, kind, fields, message) in invalid

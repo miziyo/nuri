@@ -1,0 +1,96 @@
+# VE1의 두 축에 토크를 가하고 효율 신호가 두 자름 경계를 통과할 때의 각속도를 기록한다.
+[case]
+name = "variable_efficiency_gear"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 200
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "w_B"
+type = "rotational_motion_sensor"
+nodes = ["B", "ground"]
+
+[[block.component]]
+name = "w_F"
+type = "rotational_motion_sensor"
+nodes = ["F", "ground"]
+
+[[block.component]]
+name = "gear"
+type = "simple_gear_variable_efficiency"
+nodes = ["B", "F"]
+ratio = 2
+rotation_direction = "opposite"
+min_efficiency = 0.15
+pwr_thr = 0.5
+mu_visc = [0.01, 0.02]
+
+[[block.component]]
+name = "j_B"
+type = "inertia"
+nodes = ["B"]
+inertia = 0.01
+
+[[block.component]]
+name = "tau_B"
+type = "controlled_torque_source"
+nodes = ["B", "ground"]
+
+[[block.component]]
+name = "j_F"
+type = "inertia"
+nodes = ["F"]
+inertia = 0.05
+
+[[block.component]]
+name = "b_F"
+type = "rotational_damper"
+nodes = ["F", "ground"]
+D = 0.2
+
+[[block.component]]
+name = "tau_F"
+type = "controlled_torque_source"
+nodes = ["F", "ground"]
+
+[[block]]
+name = "eff"
+type = "sine_wave"
+amplitude = 0.5
+bias = 0.6
+frequency_angular = 2.0
+
+[[block]]
+name = "sig_B"
+type = "sine_wave"
+amplitude = 2.0
+bias = 0.0
+frequency_angular = 3.0
+
+[[block]]
+name = "sig_F"
+type = "sine_wave"
+amplitude = 0.3
+bias = -0.5
+frequency_angular = 2.0
+
+[[connection]]
+from = "eff:1"
+to = "net:1"
+
+[[connection]]
+from = "sig_B:1"
+to = "net:2"
+
+[[connection]]
+from = "sig_F:1"
+to = "net:3"

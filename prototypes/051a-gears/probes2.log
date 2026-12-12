@@ -1,0 +1,12 @@
+LD5 nodes: B.w(0..-0.276267) F.w(-0..0.138133) damperB.w(0..-0.276267) damperF.w(-0..0.138133)
+LD5 done 2641 rows
+LD6 nodes: B.w(0..-0.276267) F.w(0..-0.092089) damperB.w(0..-0.276267) damperF.w(0..-0.092089)
+LD6 done 2512 rows
+LD7 nodes: B.w(-0..-0.276267) F.w(0..0.552534) damperB.w(-0..-0.276267) damperF.w(0..0.552534)
+LD7 done 2678 rows
+LD2 FAILED: 모델 gear_probe_model에 대한 Simscape 네트워크를 컴파일하는 중 오류가 발생했습니다.
+  cause: ['gear_probe_model/G']: Efficiency at nominal output torque은(는) 1 - Ratio * Input shaft torque at no load / Nominal output torque보다 작아야 합니다.
+HL1 nodes: B.w(0..-29.2139) F.w(-0..0.584279)
+HL1 done 2742 rows
+VE1 nodes: B.w(0..-0.276267) F.w(-0..0.138133) damperB.w(0..-0.276267) damperF.w(-0..0.138133)
+VE1 done 2567 rows

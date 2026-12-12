@@ -1,0 +1,18 @@
+chk_ve_ok nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_ve_ok done 363 rows
+CHECK ve_ok: OK
+CHECK ve_min0: ERROR ['gear_probe_model/G']: Minimum efficiency must be greater than zero.
+chk_ve_min1 nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_ve_min1 done 26 rows
+CHECK ve_min1: OK
+chk_ve_min_gt1 nodes: B.w(0..0.00999983) F.w(-0..-0.00499992) damperB.w(0..0.00999983) damperF.w(-0..-0.00499992)
+chk_ve_min_gt1 done 193 rows
+CHECK ve_min_gt1: OK
+CHECK ve_pth0: ERROR ['gear_probe_model/G']: Follower power threshold must be greater than zero.
+CHECK ve_ratio0: ERROR ['gear_probe_model/G']: Follower (F) to base (B) teeth ratio (NF/NB) must be greater than zero.
+chk_hd_ld_rot nodes: B.w(0..0.00999983) C.w(0..0) F.w(0..-0.000199997)
+chk_hd_ld_rot done 26 rows
+CHECK hd_ld_rot: OK
+FAULT toolbox installed: 0
+FAULT license: 1
+FAULT addFault function: 0
