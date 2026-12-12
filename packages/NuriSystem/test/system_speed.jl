@@ -44,12 +44,15 @@ function speed_check_loop_pattern(system)
 end
 
 function speed_check_dense_equivalence(system, t_end_s)
-    rhs, x = NuriSystem.prepare_simulation(system)
-    pattern = speed_test_pattern(rhs)
+    # 풀이마다 새 우변을 준비한다. 우변은 회로망 Newton의 시작값, 모드, 종속 상태 선택을 풀이 사이에 이어 가지므로
+    # 같은 우변을 두 번 쓰면 둘째 풀이가 첫 풀이의 끝 상태에서 출발한다 (051 문제 기록. `simulate`는 매번 새로 준비한다).
+    sparse_rhs, x = NuriSystem.prepare_simulation(system)
+    dense_rhs, _ = NuriSystem.prepare_simulation(system)
+    pattern = speed_test_pattern(sparse_rhs)
     method = BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-8)
     t_span = (0.0, t_end_s)
-    sparse_result = solve_ode(ODEProblem(rhs, x, t_span; jacobian_pattern=pattern), method)
-    dense_result = solve_ode(ODEProblem(rhs, x, t_span), method)
+    sparse_result = solve_ode(ODEProblem(sparse_rhs, x, t_span; jacobian_pattern=pattern), method)
+    dense_result = solve_ode(ODEProblem(dense_rhs, x, t_span), method)
     # 각 성분의 끝 값에서 상대 차이를 비교한다. 차이가 1e-16 (atol 1e-8의 1e-8배) 이하이면 같다고 본다.
     # 풀이가 0으로 다루는 반올림 찌꺼기 (예: synchronizer 예제의 2e-45 상태)를 상대 차이로 비교하지 않기 위해서다 (050).
     for (sparse_value, dense_value) in zip(sparse_result.x[:, end], dense_result.x[:, end])

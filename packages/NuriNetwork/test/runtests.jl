@@ -40,6 +40,7 @@ include("network_robustness.jl")
 include("cone_band.jl")
 include("synchronizer.jl")
 include("planetary_gears.jl")
+include("gear_losses.jl")
 include("recording.jl")
 
 end

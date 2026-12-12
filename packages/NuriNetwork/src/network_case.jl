@@ -17,6 +17,18 @@ const PAIRED_PLANETARY_KEYS = (;
     carrier_radius=:carrier_radius_m, planet_inertia=:planet_inertia_kg_m2, planet_mass=:planet_mass_kg,
 )
 
+const GEAR_LOSS_KEYS = (
+    friction_model=:friction_model, pwr_thr=:power_threshold_W, temperature_TLU=:temperature_table_K,
+    thermal_mass=:thermal_mass_J_K, temperature=:initial_temperature_K,
+)
+const SYMMETRIC_GEAR_KEYS = (; GEAR_LOSS_KEYS..., efficiency=:efficiency, efficiency_TLU=:efficiency_table)
+const WORM_GEAR_KEYS = (;
+    GEAR_LOSS_KEYS..., ratio=:ratio, thread_type=:thread_direction, friction_parameterization=:parameterization,
+    pr_ang=:pressure_angle_deg, lead_ang=:lead_angle_deg, fr_coeff=:friction_coefficient,
+    eff_wg=:efficiency_wg, eff_gw=:efficiency_gw, efficiency_wg_TLU=:efficiency_wg_table,
+    efficiency_gw_TLU=:efficiency_gw_table, mu_visc=:directional_gear_viscous,
+)
+
 const NETWORK_COMPONENT_TYPES = (
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
@@ -65,7 +77,7 @@ const NETWORK_COMPONENT_TYPES = (
     gear_box=(GearBox, (ratio=:ratio,)),
     lever=(Lever, (arm_AC=:arm_AC_m, arm_BC=:arm_BC_m)),
     wheel_and_axle=(WheelAndAxle, (R=:radius_m, or=:orientation)),
-    simple_gear=(SimpleGear, (ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc)),
+    simple_gear=(SimpleGear, (; ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc, SYMMETRIC_GEAR_KEYS...)),
     sun_planet=(SunPlanet, PLANETARY_MESH_KEYS),
     ring_planet=(RingPlanet, PLANETARY_MESH_KEYS),
     planet_planet=(PlanetPlanet, PLANETARY_MESH_KEYS),
@@ -90,9 +102,35 @@ const NETWORK_COMPONENT_TYPES = (
         inner_carrier_radius=:inner_carrier_radius_m, outer_carrier_radius=:outer_carrier_radius_m,
         inner_planet_inertia=:inner_planet_inertia_kg_m2, inner_planet_mass=:inner_planet_mass_kg,
         outer_planet_inertia=:outer_planet_inertia_kg_m2, outer_planet_mass=:outer_planet_mass_kg)),
-    rack_and_pinion=(RackAndPinion, (
+    rack_and_pinion=(RackAndPinion, (;
         param=:parameterization, radius=:radius_m, n_teeth=:teeth_count, x_tooth=:tooth_spacing_m,
-        rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m)),
+        rack_direction_sign=:rack_direction, mu_visc_P=:pinion_viscous_N_m_s_rad, mu_visc_R=:rack_viscous_N_s_m,
+        SYMMETRIC_GEAR_KEYS...)),
+    worm_gear=(WormGear, WORM_GEAR_KEYS),
+    leadscrew=(Leadscrew, (;
+        GEAR_LOSS_KEYS..., Lead=:lead_m, helix_type=:thread_direction, friction_parameterization=:parameterization,
+        lambda=:lead_angle_deg, alpha=:thread_half_angle_deg, fr_coeff=:friction_coefficient,
+        eff_sn=:efficiency_sn, eff_ns=:efficiency_ns, efficiency_sn_TLU=:efficiency_sn_table,
+        efficiency_ns_TLU=:efficiency_ns_table, mu_visc=:screw_viscous_N_m_s_rad)),
+    cycloidal_drive=(CycloidalDrive, (;
+        GEAR_LOSS_KEYS..., model_ring_rotation=:ring_rotation, n_cycloid=:cycloid_teeth, n_ring=:ring_teeth,
+        eff_BF=:efficiency_bf, eff_FB=:efficiency_fb, efficiency_BF_TLU=:efficiency_bf_table,
+        efficiency_FB_TLU=:efficiency_fb_table)),
+    sun_planet_bevel=(SunPlanetBevel, (;
+        SYMMETRIC_GEAR_KEYS..., ratio=:ratio, assembly_orientation=:orientation, mu_visc=:viscous_N_m_s_rad)),
+    sun_planet_worm_gear=(SunPlanetWormGear, WORM_GEAR_KEYS),
+    harmonic_drive=(HarmonicDrive, (;
+        PLANETARY_GEAR_KEYS..., model_circular_spline_rotation=:ring_rotation, n_ellipse=:flexspline_teeth,
+        n_circle=:circular_spline_teeth, efficiency_TLU=:efficiency_table, friction_model_cs_rotate=:friction_model,
+        efficiency_wffr=:ring_rotation_efficiency, pwr_thr_wrfr=:ring_rotation_power_threshold_W,
+        efficiency_wf_TLU=:wave_flex_efficiency_table, efficiency_rf_TLU=:ring_flex_efficiency_table,
+        wave_generator_inertia=:wave_generator_inertia_kg_m2, flexspline_inertia=:flexspline_inertia_kg_m2,
+        ring_inertia=:circular_spline_inertia_kg_m2)),
+    differential=(Differential, (;
+        PLANETARY_GEAR_KEYS..., driveshaft_location=:driveshaft_location, cd_ratio=:carrier_ratio,
+        efficiency_ss_TLU=:sun_sun_efficiency_table, efficiency_cd_TLU=:carrier_drive_efficiency_table,
+        sun_inertia=:sun_inertia_kg_m2, sun_radius=:sun_radius_m, carrier_inertia=:carrier_inertia_kg_m2,
+        planet_inertia=:planet_inertia_kg_m2, planet_mass=:planet_mass_kg)),
     slider_crank=(SliderCrank, (
         crank=:crank_radius_m, rod=:rod_length_m, inertia=:crank_inertia_kg_m2, k=:slider_stiffness_N_m,
         b=:slider_damping_N_s_m, theta=:initial_angle_rad, w=:initial_velocity_rad_s)),
@@ -231,6 +269,7 @@ const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAnd
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
 const GEAR_FRICTION_MODELS = (none=:none, constant=:constant, thermal=:temperature)
+const GEAR_EFFICIENCY_MODELS = (off=:none, constant=:constant, temperature=:temperature)
 
 # Simscape Dog Clutch의 `shift_linkage_twomode` (Two-mode의 논리 신호 또는 PS 위치)다.
 const DOG_CLUTCH_LINKAGES = (logic=:logic, PS=:position)
@@ -312,6 +351,10 @@ function network_component_from_params(params)
         metadata = (metadata..., :model)
     end
     validate_case_keys(params, (metadata..., keys(mapping)...))
+    # Bool 검사는 아래 키 반복에서 한다. 여기서는 Bool true일 때만 링 회전 마찰 키를 고른다.
+    rotation_value = get(params, "model_circular_spline_rotation", false)
+    harmonic_rotation = constructor === HarmonicDrive && rotation_value isa Bool && rotation_value
+    loss_gear = constructor isa Type && constructor <: LossGear
     keywords = Pair{Symbol, Any}[]
     for (key, keyword) in pairs(mapping)
         name = String(key)
@@ -325,13 +368,42 @@ function network_component_from_params(params)
             end
             push!(keywords, :base_viscous_N_m_s_rad => value[1])
             push!(keywords, :follower_viscous_N_m_s_rad => value[2])
+        elseif keyword === :directional_gear_viscous
+            if !isa(value, AbstractVector) || length(value) != 2
+                throw(ArgumentError("mu_visc must be an array of two values"))
+            end
+            if constructor === WormGear
+                push!(keywords, :worm_viscous_N_m_s_rad => value[1])
+                push!(keywords, :gear_viscous_N_m_s_rad => value[2])
+            else
+                push!(keywords, :worm_carrier_viscous_N_m_s_rad => value[1])
+                push!(keywords, :sun_carrier_viscous_N_m_s_rad => value[2])
+            end
+        elseif key === :mu_visc && constructor in (HarmonicDrive, Differential)
+            if !isa(value, AbstractVector) || length(value) != 2
+                throw(ArgumentError("mu_visc must be an array of two values"))
+            end
+            push!(keywords, keyword => value)
+        elseif loss_gear && key in (:thermal_mass, :temperature)
+            # 열 질량은 온도 의존 모델에만 연결한다.
+            continue
         elseif key === :remanent_field_parameters
             push!(keywords, keyword => case_entry(REMANENT_FIELD_PARAMETERS, value, name))
-        elseif key === :friction_model
-            push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))
-        elseif key === :model_inertia
+        elseif keyword === :friction_model
+            if constructor === HarmonicDrive && harmonic_rotation != (key === :friction_model_cs_rotate)
+                continue
+            end
+            if constructor === SimpleGear || (constructor === HarmonicDrive && !harmonic_rotation)
+                if value in ("loadDependent", "temperatureLoad")
+                    throw(ArgumentError("gear efficiency model $value is not supported"))
+                end
+                push!(keywords, keyword => case_entry(GEAR_EFFICIENCY_MODELS, value, "gear efficiency model"))
+            else
+                push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))
+            end
+        elseif key in (:model_inertia, :model_ring_rotation, :model_circular_spline_rotation)
             if !isa(value, Bool)
-                throw(ArgumentError("model_inertia must be a boolean"))
+                throw(ArgumentError("$name must be a boolean"))
             end
             push!(keywords, keyword => value)
         elseif constructor === DogClutch && key === :shift_linkage_twomode
@@ -351,7 +423,7 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
-                :interpolation, :spacing)
+                :interpolation, :spacing, :thread_direction, :driveshaft_location)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
@@ -360,7 +432,12 @@ function network_component_from_params(params)
             push!(keywords, keyword => value)
         end
     end
-    return constructor(; keywords...)
+    component = constructor(; keywords...)
+    if loss_gear && gear_has_heat(component)
+        return ThermalGear(component; thermal_mass_J_K=get(params, "thermal_mass", 50),
+            initial_temperature_K=get(params, "temperature", 300))
+    end
+    return component
 end
 
 function physical_network_from_params(params)

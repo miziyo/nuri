@@ -1,0 +1,89 @@
+# WG1: 왼나사 웜 기어의 양쪽 축에 토크를 가하고 각속도를 기록한다.
+[case]
+name = "worm_gear"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 200
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "sig_W"
+type = "sine_wave"
+amplitude = 0.5
+bias = 0.0
+frequency_angular = 4.0
+
+[[block]]
+name = "sig_G"
+type = "sine_wave"
+amplitude = 0.0
+bias = -1.0
+frequency_angular = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "w_W"
+type = "rotational_motion_sensor"
+nodes = ["W", "ground"]
+
+[[block.component]]
+name = "w_G"
+type = "rotational_motion_sensor"
+nodes = ["G", "ground"]
+
+[[block.component]]
+name = "gear"
+type = "worm_gear"
+nodes = ["W", "G"]
+ratio = 10
+thread_type = "left"
+friction_model = "constant"
+friction_parameterization = "geometry"
+pr_ang = 17.5
+lead_ang = 20
+fr_coeff = 0.08
+pwr_thr = 0.5
+mu_visc = [0.01, 0.05]
+
+[[block.component]]
+name = "j_W"
+type = "inertia"
+nodes = ["W"]
+inertia = 0.002
+
+[[block.component]]
+name = "tau_W"
+type = "controlled_torque_source"
+nodes = ["W", "ground"]
+
+[[block.component]]
+name = "j_G"
+type = "inertia"
+nodes = ["G"]
+inertia = 0.1
+
+[[block.component]]
+name = "b_G"
+type = "rotational_damper"
+nodes = ["G", "ground"]
+D = 0.5
+
+[[block.component]]
+name = "tau_G"
+type = "controlled_torque_source"
+nodes = ["G", "ground"]
+
+[[connection]]
+from = "sig_W:1"
+to = "net:1"
+
+[[connection]]
+from = "sig_G:1"
+to = "net:2"
