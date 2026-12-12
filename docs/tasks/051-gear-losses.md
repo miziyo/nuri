@@ -215,7 +215,7 @@ th = tanh x, c = η_d (1 + th)/2 + (1 − th)/(2 η_r), c_x = (η_d − 1/η_r)(
   1. `left_bevel`: `SunPlanetBevel(; ratio=1, orientation=:left, friction_model, efficiency=η[1], power_threshold_W=p_th[1], viscous = 2 μ[1], 표 = 첫째 효율표)` (C, P, S1).
   2. `right_bevel`: `SunPlanetBevel(; ratio=1, orientation=:right)` (C, P, S2). 마찰 없음, 점성 0.
   3. `carrier_gear`: `SimpleGear(; ratio=cd, output_direction = (driveshaft_location == :left ? :opposite : :same), friction_model, efficiency=η[2], power_threshold_W = p_th[2]/cd, base_viscous = μ[2], follower_viscous = 0, 표 = 둘째 효율표)` (D, C).
-  4. 관성 옵션이 켜지면 `inertia_S1` (J_sun), `inertia_S2` (J_sun), `inertia_C` (J_C + m_P r_S²), `inertia_P` (J_P).
+  4. 관성 옵션이 켜지면 `inertia_C` (J_C + m_P r_S²), `inertia_P` (J_P), `inertia_S1` (J_sun), `inertia_S2` (J_sun), 이 순서 (시제품과 같다. 순서가 종속 상태 선택을 바꾸어 DF1 DOPRI5 rtol 1e-10 오차가 8.7e-11에서 6.6e-10으로 바뀐다. Codex 질문, 2026-12-12).
   5. `:temperature`이면 `thermal_mass`.
 - 마찰 모델은 `left_bevel`과 `carrier_gear`에 같이 쓴다. `:temperature`이면 두 부품 모두 H를 쓴다 (`right_bevel`은 H가 없다).
 - Simscape 소스는 열 질량을 부품마다 m/2로 둔다. 같은 H이므로 합 m 하나와 같다.
@@ -230,7 +230,7 @@ th = tanh x, c = η_d (1 + th)/2 + (1 − th)/(2 η_r), c_x = (η_d − 1/η_r)(
 
 풀이는 따로 적지 않으면 DOPRI5 rtol 1e-10, atol 1e-13이다.
 
-1. 합성 부품 펼침: 하위 이름과 순서가 위 "합성 블록"과 "구현할 것" 4와 같다. 예: `Differential(; inertia=true, friction_model=:temperature)`를 "df"로 더하면 "df/left_bevel", "df/right_bevel", "df/carrier_gear", "df/inertia_S1", "df/inertia_S2", "df/inertia_C", "df/inertia_P", "df/thermal_mass"이고 안쪽 마디는 "df/C", "df/P"다. `ThermalGear(WormGear(; friction_model=:temperature))`를 "wg"로 더하면 "wg/gear", "wg/thermal_mass". `HarmonicDrive` 링 고정·회전 각각. 바깥 포트 수: `:temperature`가 아니면 H가 없다.
+1. 합성 부품 펼침: 하위 이름과 순서가 위 "합성 블록"과 "구현할 것" 4와 같다. 예: `Differential(; inertia=true, friction_model=:temperature)`를 "df"로 더하면 "df/left_bevel", "df/right_bevel", "df/carrier_gear", "df/inertia_C", "df/inertia_P", "df/inertia_S1", "df/inertia_S2", "df/thermal_mass"이고 안쪽 마디는 "df/C", "df/P"다. `ThermalGear(WormGear(; friction_model=:temperature))`를 "wg"로 더하면 "wg/gear", "wg/thermal_mass". `HarmonicDrive` 링 고정·회전 각각. 바깥 포트 수: `:temperature`가 아니면 H가 없다.
 2. 원자성 (046, 050과 같은 방식): `Differential`에 마디 수가 틀림, 분야가 틀린 마디 (H 자리에 회전 마디), 이미 있는 이름 "df/right_bevel". 오류가 나고 회로망의 부품 수, 마디 수, 이름이 바뀌지 않는다.
 3. 검사 오류 (`ArgumentError`): 위 "검사"의 항목마다 하나씩. 최소한: `WormGear` ratio 0.5, efficiency_wg 0, efficiency_gw 1 (efficiency_wg 0.7), lead_angle_deg 90, friction_coefficient 0; `Leadscrew` lead_m −0.01; `CycloidalDrive` ring_teeth = cycloid_teeth, efficiency_fb 0; `SimpleGear` efficiency 0, 1.2, power_threshold_W 0; `SunPlanetBevel` ratio 0; `SunPlanetWormGear` ratio 0.5; 표의 효율 0, 온도표 [280, 300, 300]; `HarmonicDrive` circular 100 = flexspline 100, 링 회전 circular 210 (flexspline 100); `Differential` efficiency 길이 1; `ThermalGear(WormGear())` (`:none`). 오류가 아닌 것: `WormGear(; parameterization=:efficiencies, efficiency_wg=0.7, efficiency_gw=-1.5)`, `SimpleGear(; efficiency=1)`.
 4. 정적 흐름 (`static.jl`, 기대값은 BigFloat Newton 직접 풀이). 회로망: 블록 표의 전달 포트 j는 자유 마디이고 흐름 원천 (`ControlledTorqueSource` 또는 `ControlledForceSource`, 마디 − 기준, 입력 1)을 단다. 다른 포트 i마다 속도 원천 (`ControlledAngularVelocitySource` 또는 `ControlledVelocitySource`, n_i − 기준, 입력 = 아래 속도)과 센서 (`TorqueSensor` 또는 `ForceSensor`, n_i − 포트 i)를 둔다. 입력 순서: 속도 원천 (포트 순서) → 흐름 원천. `friction_model=:constant`. t = 0.1 s의 센서 출력 (포트 순서, j 제외)이 기대값과 1e-12 · max(1, |기대값|) 안이다.
