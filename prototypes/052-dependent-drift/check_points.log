@@ -1,0 +1,34 @@
+==== projection = false
+SL1 BDF rtol=3.162278e-05 FAILED ArgumentError: inconsistent dependent states at t = 3.474171
+SL1 NDF rtol=1.000000e-04 FAILED ArgumentError: inconsistent dependent states at t = 3.229185
+SL1 NDF rtol=3.162278e-05 FAILED ArgumentError: inconsistent dependent states at t = 2.220089
+ST1 BDF rtol=1.000000e-05 FAILED ArgumentError: inconsistent dependent states at t = 3.447057
+VE2 NDF rtol=1.000000e-04 FAILED ArgumentError: inconsistent dependent states at t = 2.624797
+SL1 BDF rtol=1.000000e-06 reference=4.629e-06 events=7
+SL1 BDF rtol=1.000000e-08 reference=7.810e-08 events=7
+VE1 BDF rtol=1.000000e-04 reference=2.225e-04 events=5
+CD1 BDF rtol=1e-04 violation=1.416e-10
+CD1 NDF rtol=1e-04 violation=4.873e-10
+CD1 BDF rtol=1e-06 violation=1.319e-12
+DS2 BDF rtol=1e-12 reference=1.063e-10 events=58
+DS2 NDF rtol=1e-12 reference=1.917e-10 events=58
+SY2 BDF rtol=1e-12 reference=1.251e-09 events=53
+SY2 NDF rtol=1e-12 reference=9.766e-10 events=53
+==== projection = true
+SL1 BDF rtol=3.162278e-05 reference=7.396e-05 events=7
+SL1 NDF rtol=1.000000e-04 reference=2.999e-04 events=7
+SL1 NDF rtol=3.162278e-05 reference=8.009e-05 events=7
+ST1 BDF rtol=1.000000e-05 reference=5.306e-05 events=17
+VE2 NDF rtol=1.000000e-04 reference=1.810e-04 events=2
+SL1 BDF rtol=1.000000e-06 reference=4.629e-06 events=7
+SL1 BDF rtol=1.000000e-08 reference=7.810e-08 events=7
+VE1 BDF rtol=1.000000e-04 reference=2.225e-04 events=5
+CD1 BDF rtol=1e-04 violation=2.033e-16
+CD1 NDF rtol=1e-04 violation=3.969e-16
+CD1 BDF rtol=1e-06 violation=4.269e-16
+DS2 BDF rtol=1e-12 reference=1.063e-10 events=58
+DS2 NDF rtol=1e-12 reference=1.917e-10 events=58
+SY2 BDF rtol=1e-12 reference=1.251e-09 events=53
+SY2 NDF rtol=1e-12 reference=9.766e-10 events=53
+PROTO052 projections=153 max_lost=0.000e+00
+EXIT 0
