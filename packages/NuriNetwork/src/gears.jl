@@ -1,27 +1,45 @@
 # 기어의 속도 제약, 점성 마찰과 효율 손실을 정의한다.
 
+struct GearLoadEfficiency
+    no_load_torque_N_m::Float64
+    nominal_output_torque_N_m::Float64
+    nominal_efficiency::Float64
+    speed_threshold_rad_s::Float64
+    load_table_N_m::Vector{Float64}
+    efficiency_matrix::Matrix{Float64}
+end
+
 """
     SimpleGear(; ratio=2, output_direction=:opposite, base_viscous_N_m_s_rad=0,
         follower_viscous_N_m_s_rad=0, friction_model=:none, efficiency=0.8,
-        power_threshold_W=0.001, temperature_table_K=[280, 300, 320], efficiency_table=[0.95, 0.9, 0.85])
+        power_threshold_W=0.001, temperature_table_K=[280, 300, 320], efficiency_table=[0.95, 0.9, 0.85],
+        no_load_torque_N_m=0.1, nominal_output_torque_N_m=5, nominal_efficiency=0.8,
+        speed_threshold_rad_s=0.01, load_table_N_m=[1, 5, 10], efficiency_matrix=default_load_efficiency_matrix())
 
 회전 포트 B, F의 각속도 [rad/s]는 `ω_B = s ratio · ω_F`를 만족한다.
 `s = −1`이면 `:opposite`(기본값), `s = +1`이면 `:same`이다. 기어비 [무차원]의 기본값은 2다.
 유입 토크 [N·m]는 `τ_B = q + μ_B ω_B`, `τ_F = −s ratio · q + μ_F ω_F`다.
 점성 마찰 계수 μ_B, μ_F [N·m·s/rad]의 기본값은 각각 0이다.
-손실 모델에서는 `q`를 `t_B`와 `λ`로 나누어 `t_B c(4t_B ω_B/p_th) = λ`를 푼다.
-`:temperature`이면 H의 온도 [K]로 효율을 정하고 `Q = (t_B − λ)ω_B + μ_B ω_B² + μ_F ω_F²` [W]를 내보낸다.
+`:constant`, `:temperature`에서는 `q`를 `t_B`와 `λ`로 나누어 `t_B c(4t_B ω_B/p_th) = λ`를 푼다.
+`:load_dependent`의 손실 식은 `t_B − c λ − s τ_i tanh(4ω_F/ω_th) = 0`이다.
+여기서 τ_i와 정격 출력 토크는 [N·m], 속도 문턱 ω_th는 [rad/s], 정격 효율은 무차원이다.
+`:temperature_load`에서는 τ_i = 0이며 H의 온도 [K]와 부호 있는 t_B [N·m]로 효율 행렬을 보간한다.
+두 온도 모델은 `Q = (t_B − λ)ω_B + μ_B ω_B² + μ_F ω_F²` [W]를 H로 내보낸다.
 """
 struct SimpleGear <: LossGear
     signed_ratio::Float64
     base_viscous_N_m_s_rad::Float64
     follower_viscous_N_m_s_rad::Float64
     loss::GearLoss
+    load_efficiency::GearLoadEfficiency
 
     function SimpleGear(; ratio=2, output_direction=:opposite,
                         base_viscous_N_m_s_rad=0, follower_viscous_N_m_s_rad=0,
                         friction_model=:none, efficiency=0.8, power_threshold_W=0.001,
-                        temperature_table_K=[280, 300, 320], efficiency_table=[0.95, 0.9, 0.85])
+                        temperature_table_K=[280, 300, 320], efficiency_table=[0.95, 0.9, 0.85],
+                        no_load_torque_N_m=0.1, nominal_output_torque_N_m=5, nominal_efficiency=0.8,
+                        speed_threshold_rad_s=0.01, load_table_N_m=[1, 5, 10],
+                        efficiency_matrix=default_load_efficiency_matrix())
         ratio = mechanism_parameter(ratio, "ratio [1]")
         base_viscous_N_m_s_rad = mechanism_parameter(base_viscous_N_m_s_rad, "mu_visc B [N·m·s/rad]")
         follower_viscous_N_m_s_rad = mechanism_parameter(follower_viscous_N_m_s_rad, "mu_visc F [N·m·s/rad]")
@@ -38,9 +56,17 @@ struct SimpleGear <: LossGear
             throw(ArgumentError("mu_visc F [N·m·s/rad] must be nonnegative"))
         end
         signed_ratio = output_direction === :opposite ? -ratio : ratio
-        loss = symmetric_gear_loss(friction_model, efficiency, power_threshold_W,
-            temperature_table_K, efficiency_table)
-        return new(signed_ratio, base_viscous_N_m_s_rad, follower_viscous_N_m_s_rad, loss)
+        if is_load_efficiency_model(friction_model)
+            loss = gear_loss_for_load_model(friction_model, efficiency, power_threshold_W,
+                temperature_table_K, efficiency_table)
+        else
+            loss = symmetric_gear_loss(friction_model, efficiency, power_threshold_W,
+                temperature_table_K, efficiency_table)
+        end
+        load_efficiency = checked_gear_load_efficiency(friction_model, ratio, no_load_torque_N_m,
+            nominal_output_torque_N_m, nominal_efficiency, speed_threshold_rad_s, load_table_N_m,
+            efficiency_matrix, length(loss.temperature_table_K))
+        return new(signed_ratio, base_viscous_N_m_s_rad, follower_viscous_N_m_s_rad, loss, load_efficiency)
     end
 end
 
@@ -51,10 +77,19 @@ function Base.:(==)(left::SimpleGear, right::SimpleGear)
     return left.signed_ratio == right.signed_ratio &&
         left.base_viscous_N_m_s_rad == right.base_viscous_N_m_s_rad &&
         left.follower_viscous_N_m_s_rad == right.follower_viscous_N_m_s_rad &&
-        left.loss == right.loss
+        left.loss == right.loss && left.load_efficiency == right.load_efficiency
 end
 
+"""
+    evaluate!(residual, jacobian, gear::SimpleGear, view, point, mode)
+
+`ω_B − s g ω_F = 0`과 맞물림 토크, 점성 흐름을 조립한다. 두 부하 효율 모델의
+손실 식은 `t_B − c λ − s τ_i tanh(4ω_F/ω_th) = 0`이며, 온도형은 τ_i = 0이다.
+"""
 function evaluate!(residual, jacobian, gear::SimpleGear, view, point, mode)
+    if is_load_efficiency_model(gear.loss.friction_model)
+        return evaluate_gear_load_loss!(residual, jacobian, gear, view, point, mode)
+    end
     if !is_linear(gear)
         return evaluate_simple_gear_loss!(residual, jacobian, gear, view, point, mode)
     end

@@ -41,6 +41,7 @@ include("cone_band.jl")
 include("synchronizer.jl")
 include("planetary_gears.jl")
 include("gear_losses.jl")
+include("gear_load_efficiency.jl")
 include("recording.jl")
 
 end

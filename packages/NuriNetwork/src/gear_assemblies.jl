@@ -3,7 +3,7 @@
 """
     ThermalGear(gear; thermal_mass_J_K=50, initial_temperature_K=300)
 
-온도 의존 기어의 포트를 그대로 내보내고, 마지막 포트 H에 열 질량을 단다.
+열 포트가 있는 기어의 포트를 그대로 내보내고, 마지막 포트 H에 열 질량을 단다.
 열용량 m [J/K]과 처음 온도 [K]를 지정하며 열 질량은 `m dT/dt = ΣQ` [W]를 따른다.
 """
 struct ThermalGear{G<:LossGear} <: CompositeComponent
@@ -68,7 +68,10 @@ struct HarmonicDrive <: PlanetaryGearAssembly
             wave_flex_efficiency_table=[0.95, 0.9, 0.85], ring_flex_efficiency_table=[0.95, 0.9, 0.85],
             temperature_table_K=[280, 300, 320], viscous_N_m_s_rad=[0, 0], thermal_mass_J_K=50,
             initial_temperature_K=300, inertia=false, wave_generator_inertia_kg_m2=0.001,
-            flexspline_inertia_kg_m2=0.0005, circular_spline_inertia_kg_m2=0.001)
+            flexspline_inertia_kg_m2=0.0005, circular_spline_inertia_kg_m2=0.001,
+            no_load_torque_N_m=0.1, nominal_output_torque_N_m=5, nominal_efficiency=0.95,
+            speed_threshold_rad_s=0.01, load_table_N_m=[1, 5, 10],
+            efficiency_matrix=default_load_efficiency_matrix())
         flex_count = positive_planetary_parameter(flexspline_teeth, "flexspline_teeth")
         circular_count = positive_planetary_parameter(circular_spline_teeth, "circular_spline_teeth")
         check_gear_flag(ring_rotation, "ring_rotation")
@@ -79,6 +82,10 @@ struct HarmonicDrive <: PlanetaryGearAssembly
         if ring_rotation && circular_count >= 2 * flex_count
             throw(ArgumentError("circular_spline_teeth must be less than twice flexspline_teeth for a rotating ring"))
         end
+        load_efficiency = is_load_efficiency_model(friction_model)
+        if ring_rotation && load_efficiency
+            throw(ArgumentError("load-dependent efficiency requires a fixed circular spline"))
+        end
         ratio = flex_count / (circular_count - flex_count)
         check_gear_pair(viscous_N_m_s_rad, "viscous_N_m_s_rad")
         check_gear_pair(ring_rotation_efficiency, "ring_rotation_efficiency")
@@ -87,17 +94,29 @@ struct HarmonicDrive <: PlanetaryGearAssembly
         # 두 배치의 키워드를 검사하고 실제 배치에 해당하는 부품을 연결한다.
         simple_gear = SimpleGear(; ratio, output_direction=:opposite, friction_model, efficiency, power_threshold_W,
             base_viscous_N_m_s_rad=viscous_N_m_s_rad[1], follower_viscous_N_m_s_rad=viscous_N_m_s_rad[2],
-            temperature_table_K, efficiency_table)
-        has_heat = friction_model === :temperature
+            temperature_table_K, efficiency_table, no_load_torque_N_m, nominal_output_torque_N_m,
+            nominal_efficiency, speed_threshold_rad_s, load_table_N_m, efficiency_matrix)
+        has_heat = gear_has_heat(simple_gear)
         heat_port = ring_rotation ? 4 : 3
         sun_ratio = ring_rotation ? (ratio - 1) / 2 : 1.0
         ring_ratio = ring_rotation ? 2 * ratio / (ratio - 1) : 2.0
-        sun_planet = PlanetaryMesh(; kind=:sun_planet, ratio=sun_ratio, friction_model,
+        mesh_model = friction_model
+        wave_table = wave_flex_efficiency_table
+        ring_table = ring_flex_efficiency_table
+        if load_efficiency
+            # 고정 링에서 회전 링 효율표는 원소만 검사한다.
+            foreach(planetary_efficiency_value, wave_table)
+            foreach(planetary_efficiency_value, ring_table)
+            mesh_model = :none
+            wave_table = ones(length(temperature_table_K))
+            ring_table = wave_table
+        end
+        sun_planet = PlanetaryMesh(; kind=:sun_planet, ratio=sun_ratio, friction_model=mesh_model,
             efficiency=ring_rotation_efficiency[1], power_threshold_W=ring_rotation_power_threshold_W[1],
-            viscous_N_m_s_rad=viscous_N_m_s_rad[1], temperature_table_K, efficiency_table=wave_flex_efficiency_table)
-        ring_planet = PlanetaryMesh(; kind=:ring_planet, ratio=ring_ratio, friction_model,
+            viscous_N_m_s_rad=viscous_N_m_s_rad[1], temperature_table_K, efficiency_table=wave_table)
+        ring_planet = PlanetaryMesh(; kind=:ring_planet, ratio=ring_ratio, friction_model=mesh_model,
             efficiency=ring_rotation_efficiency[2], power_threshold_W=ring_rotation_power_threshold_W[2],
-            viscous_N_m_s_rad=viscous_N_m_s_rad[2], temperature_table_K, efficiency_table=ring_flex_efficiency_table)
+            viscous_N_m_s_rad=viscous_N_m_s_rad[2], temperature_table_K, efficiency_table=ring_table)
         parts = PlanetaryGearPart[]
         if ring_rotation
             push_gear_part!(parts, "sun_planet", sun_planet, (3, "P", 1), has_heat, heat_port)
