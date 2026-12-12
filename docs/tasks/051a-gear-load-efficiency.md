@@ -24,7 +24,7 @@
 - σ_ω, σ_t는 모드가 정하는 ω_F, t_F의 부호다 (아래 "모드"). 모드가 맞으면 a = |th|다.
 - Simscape 식 (`notes.md` 1절)은 t_id = −s g t_B, t_id = c t_F − g τ_i th다. t_F = −s g λ를 넣으면 위 R이 된다.
 - 시험 잔차: 7개 시험 모델 (LD1~LD7) 최대 1.9e-8. Harmonic Drive 링 고정 (HL1, HL2)은 g = n_E/(n_C − n_E), `:opposite`인 Simple Gear와 같은 식이다.
-- c는 t_F = 0에서 값이 연속이고 기울기가 불연속이다. a = σ_ω th는 ω_F = 0에서 기울기가 불연속이다. 그래서 사분면이 모드다.
+- c 자체는 t_F = 0에서 두 분기의 값이 다르다. 그러나 λ = t_F/(−s g)가 0이므로 손실 식의 항 c λ는 연속이고 기울기만 불연속이다 (Codex 질문 3, 2026-12-12). a = σ_ω th는 ω_F = 0에서 기울기가 불연속이다. 그래서 사분면이 모드다. c는 두 분기식 그대로 쓴다 (시제품과 같다).
 
 ### 온도·부하 의존 효율 (`:temperature_load`, Simscape `temperatureLoad`, `notes.md` 2절)
 
@@ -144,12 +144,19 @@
 
 ## 검사 (`ArgumentError`, 모든 수는 유한, Simscape 시험 2026-12-12, `notes.md` 1~3절)
 
-`SimpleGear`, `HarmonicDrive` (새 키워드, **모든 friction_model에서** 늘 검사한다. 051 규칙):
+`SimpleGear`, `HarmonicDrive` (새 키워드의 값 검사는 **모든 friction_model에서** 늘 한다. 051 규칙):
 
 - τ_i ≥ 0, T_n > 0, τ_i < T_n, 0 < η < 1 (η_nom), ω_th > 0.
 - 부하표: 길이 2 이상, 엄격히 증가 (0과 음수 허용).
-- 효율 행렬: 크기 = (온도표 길이) × (부하표 길이), 원소 0 < η ≤ 1.
+- 효율 행렬: 원소 0 < η ≤ 1, 행과 열이 각각 2개 이상.
 - 결합 검사 (`:load_dependent`에서만): η < 1 − g τ_i / T_n. 오류 문장 "nominal_efficiency must be less than 1 - ratio * no_load_torque_N_m / nominal_output_torque_N_m". (Simscape 오류 문장과 같은 뜻. 이 조건이 η_i < 1과 손실 계수 k' > 0을 보장한다.)
+
+**표 길이를 맞추는 검사는 그 표를 쓰는 모델에서만 한다** (Codex 질문 1, 2, 2026-12-12):
+
+- 효율 행렬의 크기 = (온도표 길이) × (부하표 길이) 검사는 `:temperature_load`에서만 한다. 다른 모델에서 효율 행렬의 크기는 온도표와 부하표에 대지 않는다. 이유: 기존 호출 (051 HD2, DF2의 `carrier_gear`)은 온도점 4개와 기본 3×3 행렬로 `SimpleGear`를 만든다.
+- 1차원 효율표 (`SimpleGear`의 `efficiency_table`, `HarmonicDrive`의 `efficiency_table`, `wave_flex_efficiency_table`, `ring_flex_efficiency_table`)의 길이를 온도표와 맞추는 검사는 `:load_dependent`, `:temperature_load`에서는 하지 않는다. 원소 검사 (0 < η ≤ 1)는 한다. 이유: ST1, HT1은 온도점 4개를 쓰고, 쓰지 않는 1차원 표는 기본값 (길이 3)이다.
+- `:none`, `:constant`, `:temperature`의 기존 검사 (1차원 표 길이 맞춤 포함)와 오류 문장은 바꾸지 않는다.
+- 링 고정 `HarmonicDrive`가 두 새 모델일 때 쓰지 않는 링 회전 키워드 검사 (`PlanetaryMesh`의 효율, 문턱, 점성, 표 원소)는 하되, 링 회전 표와 온도표의 길이 맞춤은 하지 않는다. 구현 방법 (예: 검사 전용 호출에 표 길이에 맞는 온도표를 넘김)은 구현이 정한다. 단 `PlanetaryMesh`의 동작과 오류 문장은 바꾸지 않는다.
 
 `SimpleGearVariableEfficiency`:
 
@@ -192,7 +199,7 @@
    `HarmonicDrive`는 바깥 포트 (B, F)에 같은 회로망을 단다. `:temperature_load` 부품은 `SimpleGear`를 직접 쓴다 (H에 온도 원천).
 
 2. 합성 부품 펼침: `ThermalGear(SimpleGear(; friction_model=:temperature_load))`를 "sg"로 더하면 "sg/gear", "sg/thermal_mass". `ThermalGear(SimpleGearVariableEfficiency(; thermal_port=true))`도 같다. `HarmonicDrive(; friction_model=:temperature_load)`를 "hd"로 더하면 "hd/simple_gear", "hd/thermal_mass"이고 바깥 포트 3개. `:load_dependent`이면 포트 2개, `thermal_mass` 없음.
-3. 검사 오류 (`ArgumentError`): 위 "검사"의 항목마다 하나씩. 최소한: `SimpleGear` no_load_torque_N_m −0.1, nominal_output_torque_N_m 0, no_load_torque_N_m 5 (T_n 5), nominal_efficiency 1, speed_threshold_rad_s 0, load_table_N_m [1, 1], load_table_N_m [1] (행렬 열 1개로 맞춰도), efficiency_matrix 크기 2×3 (온도표 3개), 원소 0; `:load_dependent`, g 3, τ_i 0.5, T_n 5, η 0.75 (1 − 0.3 = 0.7 이상); `HarmonicDrive(; ring_rotation=true, friction_model=:load_dependent)`; `SimpleGearVariableEfficiency` minimum_efficiency 0, 1, power_threshold_W 0, ratio 0, thermal_port 1; `ThermalGear(SimpleGearVariableEfficiency())`. 오류가 아닌 것: `HarmonicDrive()` (기본값, `:none`), `SimpleGear(; friction_model=:constant, no_load_torque_N_m=0.5, nominal_efficiency=0.95)` (결합 검사는 `:load_dependent`에서만), `SimpleGear(; friction_model=:load_dependent, no_load_torque_N_m=0)`, `SimpleGear(; friction_model=:temperature_load, load_table_N_m=[-2, 0, 3])`.
+3. 검사 오류 (`ArgumentError`): 위 "검사"의 항목마다 하나씩. 최소한: `SimpleGear` no_load_torque_N_m −0.1, nominal_output_torque_N_m 0, no_load_torque_N_m 5 (T_n 5), nominal_efficiency 1, speed_threshold_rad_s 0, load_table_N_m [1, 1], load_table_N_m [1] (행렬 열 1개로 맞춰도), `:temperature_load`에서 efficiency_matrix 크기 2×3 (온도표 3개), 원소 0; `:load_dependent`, g 3, τ_i 0.5, T_n 5, η 0.75 (1 − 0.3 = 0.7 이상); `HarmonicDrive(; ring_rotation=true, friction_model=:load_dependent)`; `SimpleGearVariableEfficiency` minimum_efficiency 0, 1, power_threshold_W 0, ratio 0, thermal_port 1; `ThermalGear(SimpleGearVariableEfficiency())`. 오류가 아닌 것: `HarmonicDrive()` (기본값, `:none`), `SimpleGear(; friction_model=:constant, no_load_torque_N_m=0.5, nominal_efficiency=0.95)` (결합 검사는 `:load_dependent`에서만), `SimpleGear(; friction_model=:load_dependent, no_load_torque_N_m=0)`, `SimpleGear(; friction_model=:temperature_load, load_table_N_m=[-2, 0, 3])`, `SimpleGear(; friction_model=:temperature, temperature_table_K=[280, 300, 320, 340], efficiency_table=[0.95, 0.9, 0.85, 0.8])` (기본 3×3 행렬, 051 HD2·DF2와 같은 호출), `SimpleGear(; friction_model=:temperature_load, temperature_table_K=[280, 300, 320, 340], efficiency_matrix=4×3 행렬)` (기본 길이 3의 `efficiency_table`), `HarmonicDrive(; friction_model=:temperature_load, temperature_table_K=[280, 300, 320, 340], load_table_N_m=[0.02, 0.1, 0.2], efficiency_matrix=4×3 행렬)` (HT1, 링 회전 표는 기본값). 오류인 것: `SimpleGear(; friction_model=:temperature, temperature_table_K=[280, 300, 320, 340])` (기본 길이 3의 `efficiency_table`, 051과 같은 오류).
 4. Jacobian: 051 테스트 6과 같은 방식 (중앙 차분 간격 1e-6, 차이 ≤ 1e-6 · max(1, |원소|)). 점성은 0이 아닌 값.
    - `SimpleGear` `:load_dependent` (g 3, opposite, τ_i 0.05, T_n 5, η 0.85, ω_th 0.05): 네 사분면 모드 각각, |4 ω_F/ω_th| ≈ 0.5인 점과 ≈ 3인 점.
    - `SimpleGear` `:temperature_load` (기본 표): 모드 (i_T, i_L) = (1, 1), (2, 2), (0, 0), (3, 3)과 사분면 둘. 칸 안쪽 점.
