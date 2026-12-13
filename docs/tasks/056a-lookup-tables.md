@@ -50,7 +50,7 @@ Simscape Foundation의 PS Lookup Table (1D), (2D), (3D), (4D)를 하나의 신�
   - g_{2d−1} = u_d − x_d,k_d+1 (방향 +1, 상승). k_d = N_d이면 상수 −1.
   - g_{2d} = u_d − x_d,k_d (방향 −1, 하강). k_d = 0이면 상수 +1.
 - 사건 뒤 모드: g_{2d−1}이면 k_d + 1, g_{2d}이면 k_d − 1. `:error`에서 새 k_d가 0 또는 N_d이면 `ArgumentError`를 던진다.
-- `refresh_mode!`: u_d가 현재 칸의 닫힌 구간 [x_k, x_{k+1}] (k = 0의 아래, k = N의 위는 ±Inf) 밖이면 `locate`로 다시 찾는다. `start_mode!`: 모든 축을 `locate`로 찾는다. 두 함수 모두 `:error`에서 칸 0 또는 N이면 `ArgumentError`.
+- `refresh_mode!`: u_d가 현재 칸의 닫힌 구간 [x_k, x_{k+1}] (k = 0의 아래, k = N의 위는 ±Inf) 밖이면 `locate`로 다시 찾는다. `start_mode!`: 축마다 `locate`로 찾는다. 단, 입력이 정확히 격자점 x_k이면 탐침 입력 `u_probe` (시작 직후 시각의 입력, `start_event_modes!`가 준다)로 진행 방향의 칸을 고른다: `u_probe[d] < u[d]`이면 x_k의 왼쪽 칸 k − 1, `u_probe[d] > u[d]`이면 오른쪽 칸 k (k = N이면 칸 N), 같으면 `locate`를 따른다. 이렇게 해야 시작점의 감시 함수 값 0이 첫 걸음에서 바로 교차로 잡힌다 (Codex 1회차가 찾음: 반대 칸을 고르면 첫 교차를 놓친다). 두 함수 모두 `:error`에서 칸 0 또는 N이면 `ArgumentError`.
 - `outputs!` (모드 없는 평가)는 매번 `locate`로 칸을 찾는다. `:error`에서 범위 밖이면 `ArgumentError`.
 
 ## 구현할 것
@@ -107,7 +107,7 @@ Simscape Foundation의 PS Lookup Table (1D), (2D), (3D), (4D)를 하나의 신�
 4. 기준해: T1~T6 × DOPRI5, BDF, NDF (rtol 1e-10, atol 1e-13)의 상대 오차 ≤ 아래 B1의 rtol 1e-10 한계.
 5. 사건: T1~T6 × 세 방법 (rtol 1e-10)의 `result.events` 수가 위 꺾임 수와 같고, 정렬한 사건 시각이 해석 시각 (asin 해)과 1e-12 s 안이다. 시제품 최대 5.6e-16 s.
 6. `:error` 외삽: 격자 [1, 2, 3], 표 [0, 1, 0], 입력 `SineWave(; amplitude=1.5, bias=2, frequency_Hz=6/(2π))`이면 `simulate`가 `ArgumentError`를 던진다 (u가 t ≈ 0.1216 s에 3을 넘는다. Simscape도 그 시각에 assert로 멈춤). 진폭 0.9이면 끝까지 돈다. 처음 입력이 범위 밖 (bias 5, 진폭 0.5)이면 `ArgumentError`. 입력이 정확히 x_N = 3인 상수이면 오류가 아니고 y = 0이다.
-7. 칸 경계: `locate` 규칙대로 `start_mode!`가 u = x_k (k < N)에서 칸 k, u = x_N에서 칸 N − 1을 고른다 (축마다 검사). 처음 입력이 격자점 2.5인 T1 변형 (bias 2.5, 나머지는 T1과 같다)을 세 방법 (rtol 1e-10, atol 1e-13)으로 풀면 사건이 14개, 처음 y₁ = 1 (= f(2.5)), DOPRI5 rtol 1e-12, atol 1e-15 결과 대비 상대 오차 ≤ 1e-8이다. 시제품: 사건 14개, 오차 3.6e-10 (DOPRI5), 1.5e-9 (BDF), 7.4e-10 (NDF).
+7. 칸 경계: `start_mode!`에 `u_probe = u`를 주면 `locate` 규칙대로 u = x_k (k < N)에서 칸 k, u = x_N에서 칸 N − 1을 고른다 (축마다 검사). `u_probe`가 작으면 x_k에서 칸 k − 1 (x₁에서 칸 0), 크면 칸 k (x_N에서 칸 N)를 고른다. 격자 [1, 2, 3], 표 [0, 1, 0]에서 세 방법 (rtol 1e-10, atol 1e-13, t_end 0.1, n_steps 10): 입력 u = 3 + sin(t) (`SineWave(; amplitude=1, bias=3, angular_frequency_rad_s=1)`), `:error`이면 `ArgumentError`. 입력 u = 2 − sin(t) (`SineWave(; amplitude=-1, bias=2, angular_frequency_rad_s=1)`), `:linear`이면 사건 0개이고 끝 y = 1 − sin(0.1) = 0.9001665833531718 (차이 ≤ 1e-12). 처음 입력이 격자점 2.5인 T1 변형 (bias 2.5, 나머지는 T1과 같다)을 세 방법 (rtol 1e-10, atol 1e-13)으로 풀면 사건이 14개, 처음 y₁ = 1 (= f(2.5)), DOPRI5 rtol 1e-12, atol 1e-15 결과 대비 상대 오차 ≤ 1e-8이다. 시제품: 사건 14개, 오차 3.6e-10 (DOPRI5), 1.5e-9 (BDF), 7.4e-10 (NDF).
 8. 할당: T6 블록의 `simulation_output!`, `event_values!`, `apply_event!` (칸을 다시 되돌리는 두 번)이 한 번 부른 뒤 `@allocated == 0`.
 9. CLI: `examples/system/lookup_table_2d.toml`이 fixture T4 (BDF rtol 1e-8, atol 1e-11)와 `==`. T1, T2, T3, T5, T6을 사례 글로 만들어 API와 같은 결과 (BDF rtol 1e-8, `==`). 오류: `interp_method = "cubic"`, `extrap_method = "clip"`, 2D의 `interp_method = "smooth"`, `f`의 행 길이가 `x2`와 다름.
 
