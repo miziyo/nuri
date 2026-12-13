@@ -205,6 +205,10 @@ function __init__()
     register_block_type!("ps_lookup_table_2d", params -> lookup_table_from_params(params, ("x1", "x2")))
     register_block_type!("ps_lookup_table_3d", params -> lookup_table_from_params(params, ("x1", "x2", "x3")))
     register_block_type!("ps_lookup_table_4d", params -> lookup_table_from_params(params, ("x1", "x2", "x3", "x4")))
+    register_block_type!("ps_scattered_lookup_table_2d",
+        params -> scattered_lookup_table_from_params(params, ("x1", "x2")))
+    register_block_type!("ps_scattered_lookup_table_3d",
+        params -> scattered_lookup_table_from_params(params, ("x1", "x2", "x3")))
     register_block_type!("limited_second_order_integrator", limited_second_order_from_params)
     register_block_type!("constant_delay", params -> ConstantDelay(;
         delay_s=get(params, "DelayTime", 1), input_history=get(params, "InputHistory", 0)))
