@@ -1,6 +1,6 @@
 # docs/timing-method.md의 번갈아 측정과 합격 판정을 실행한다.
 # 사용: julia --project=. benchmarks/compare/alternating_timing.jl <name> [cycles] [output_dir]
-#   name        측정 이름. 아래 MEASUREMENTS의 키 (nonstiff, events, events_system, electrical, mechanical, thermal, magnetic, actuator, pendulum, signal, delay, discrete, vector, slider_crank, friction_stop, impact, clutch, brake, cone, disc_brake, detent, dog_clutch, backlash_dog_clutch, modal_dog_clutch, friction_dog_clutch, synchronizer, planetary, gears, gears_load, gears_backlash)
+#   name        측정 이름. 아래 MEASUREMENTS의 키 (nonstiff, events, events_system, electrical, mechanical, thermal, magnetic, electrical_twoports, actuator, pendulum, signal, delay, discrete, vector, slider_crank, friction_stop, impact, clutch, brake, cone, disc_brake, detent, dog_clutch, backlash_dog_clutch, modal_dog_clutch, friction_dog_clutch, synchronizer, planetary, gears, gears_load, gears_backlash)
 #   cycles      회차 수 (기본 10. 판정 규칙은 3회차, 시험 측정 최대 0.7 초과면 10회차: docs/timing-method.md). 한 회차는 Nuri 측정 한 번과 MATLAB 측정 한 번이다.
 #   output_dir  회차별 CSV를 쓸 폴더 (기본: 임시 폴더)
 # MATLAB 실행 파일은 환경 변수 MATLAB_EXE, PATH의 matlab, R2026a 기본 설치 경로 순서로 찾는다.
@@ -47,6 +47,10 @@ const MEASUREMENTS = Dict(
                    matlab_function="simscape_magnetic_timing",
                    pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
                    report_only=Tuple{String, String, String}[]),
+    "electrical_twoports" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "electrical_twoports_work_precision.jl"),
+                             matlab_function="simscape_electrical_twoports_timing",
+                             pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],
+                             report_only=Tuple{String, String, String}[]),
     "actuator" => (nuri_script=joinpath(ROOT, "benchmarks", "compare", "actuator_work_precision.jl"),
                    matlab_function="simscape_actuator_timing",
                    pairs=[("dopri5", "ode45"), ("bdf", "ode15s"), ("ndf", "ode15s")],

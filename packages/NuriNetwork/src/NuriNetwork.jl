@@ -17,6 +17,9 @@ include("impulse_reset.jl")
 include("electrical_passive.jl")
 include("electrical_sources.jl")
 include("electrical_sensors.jl")
+include("electrical_reference_elements.jl")
+include("electrical_twoports.jl")
+include("electrical_controlled_sources.jl")
 include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
@@ -66,6 +69,10 @@ export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,
        DCCurrentSource, ACCurrentSource, ControlledCurrentSource, VoltageSensor, CurrentSensor,
        PiecewiseLinearDiode, ideal_diode, ExponentialDiode
+export FloatingReference, InfiniteResistance, OpenCircuit, Gyrator, IdealTransformer, OpAmp,
+       RotationalElectromechanicalConverter, TranslationalElectromechanicalConverter,
+       VoltageControlledVoltageSource, VoltageControlledCurrentSource,
+       CurrentControlledVoltageSource, CurrentControlledCurrentSource
 export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper, RotationalDamper,
        TranslationalInerter, RotationalInerter, ControlledForceSource, ControlledTorqueSource,
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,
