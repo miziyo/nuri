@@ -117,3 +117,32 @@ function threshold_switch_from_params(params)
     return ThresholdSwitch(; threshold=get(params, "Threshold", 0.5),
         zero_crossing=get(params, "ZeroCross", true))
 end
+
+function lookup_table_from_params(params, grid_keys)
+    grids = map(key -> required(params, key), grid_keys)
+    if !all(grid -> grid isa AbstractVector, grids)
+        throw(ArgumentError("lookup table grids must be arrays"))
+    end
+    interpolation = signal_option_from_params(params, "interp_method", "linear", ("linear", "smooth"))
+    extrapolation = signal_option_from_params(params, "extrap_method", "linear", ("linear", "nearest", "error"))
+    values = Array{Float64}(undef, map(length, grids))
+    read_lookup_table_axis!(values, required(params, "f"), ())
+    return LookupTable(grids, values; interpolation, extrapolation)
+end
+
+# TOML에서 바깥 배열부터 각 축의 첨자 순서대로 읽는다.
+function read_lookup_table_axis!(values, entries, indices)
+    axis = length(indices) + 1
+    if !isa(entries, AbstractVector) || length(entries) != size(values, axis)
+        throw(ArgumentError("lookup table f must match the grid length on axis $axis"))
+    end
+    for (i, entry) in enumerate(entries)
+        entry_indices = (indices..., i)
+        if axis == ndims(values)
+            values[entry_indices...] = lookup_finite_value(entry)
+        else
+            read_lookup_table_axis!(values, entry, entry_indices)
+        end
+    end
+    return nothing
+end

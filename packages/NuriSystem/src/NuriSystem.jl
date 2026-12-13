@@ -21,6 +21,7 @@ export checks_edges, after_events!, initializes_from_inputs, initialize_state!
 export Ramp, SineWave, Bias, Divide, MathFunction, SignalSpecification, Terminator,
        LimitedIntegrator, TransferFunction, StateSpace, Sign, Max, Min, Saturation,
        DeadZone, ThresholdSwitch, RoundingFunction
+export LookupTable
 export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
        HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
 export Counter, RandomNumber, UniformRandomNumber, AsynchronousSampleHold, RepeatingSequence
@@ -41,6 +42,7 @@ include("signal_linear.jl")
 include("signal_discrete.jl")
 include("signal_sequence.jl")
 include("signal_nonlinear.jl")
+include("signal_lookup_tables.jl")
 include("signal_history.jl")
 include("signal_delays.jl")
 include("signal_estimators.jl")
