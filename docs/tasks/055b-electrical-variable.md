@@ -116,7 +116,7 @@ Simscape 쪽은 같은 회로다 (포트 배치는 `simscape_electrical_variable
    - Switch: 입력이 문턱과 같으면 `settled_mode` = 0, 문턱 + 1e-12이면 1.
    - Variable Resistor: R_min = 0이고 입력 R = 0으로 고정한 회로 (DC 1 V, 직렬 10 Ω, Variable Resistor, 접지)에서 전류가 0.1 A (차이 ≤ 1e-12), Variable Resistor 전압이 0 (|v| ≤ 1e-12). 입력 R = 5 (R_min 10)이면 전류 1/20 A.
    - Thermal Resistor: α = −0.01 1/K, T₀ 298.15, 처음 온도 400 K이면 R_dem < 0이라 `settled_mode` = 0이고, H에 `PerfectInsulator`를 달고 1 V를 걸면 전압 0 (|v| ≤ 1e-12)이며 직렬 10 Ω의 전류 0.1 A.
-8. Memristor 포화: DC 전류원 10 mA (a, ground)와 Memristor (기본값, initial_fraction 0.5) (a, ground)의 회로에서 (C3과 같은 방향: 전류가 절점 a에서 Memristor의 + 포트로 들어가 i > 0, ξ가 커진다) 5 s 동안 흘리면 (BDF rtol 1e-8) 끝 전압 v = 0.01 M(ξ)에서 얻은 ξ가 0.99 이상 1 + 1e-9 이하다 (창 함수 F_g가 ξ = 1에서 0이 된다).
+8. Memristor 포화: DC 전류원 10 mA (a, ground)와 Memristor (기본값, initial_fraction 0.5) (a, ground)의 회로에서 (C3과 같은 방향: 전류가 절점 a에서 Memristor의 + 포트로 들어가 i > 0, ξ가 커진다) 5 s 동안 흘리면 (BDF rtol 1e-8) 끝 전압 v = 0.01 M(ξ)에서 얻은 ξ가 0.99 이상 1 + 1e-9 이하다 (i > 0에서 창 함수 F_g의 영점은 ξ = 1 − ε₁² = 0.99999999다. 위 식 그대로 쓴다. ε₁ 때문에 F_g(1) ≈ −8e-8이라 ξ는 1을 넘지 않고 이 영점에 다가간다. 시제품: 5 s 뒤 ξ = 1 − 9.87e-9).
 9. 할당: 5개 부품의 `evaluate!`, `state_derivatives!`, `guards!`가 한 번 부른 뒤 `@allocated == 0`이다 (055a 테스트 7과 같은 방식).
 10. CLI: `examples/system/switched_rc.toml`이 fixture C1 (BDF rtol 1e-8, atol 1e-11)과 `==`. 위 키 표의 키마다 API 부품과 같은 결과 (C2~C5를 사례 글로 만들어 BDF rtol 1e-8로 비교. C5는 `thermalMassParameterization = "mass"`와 `mass`, `cp`로도 만든다). 오류: `switch`의 `G_open = 0`, `mutual_inductor`의 `k = 1`, `thermal_resistor`의 `thermalMassParameterization = "other"`.
 
