@@ -214,7 +214,8 @@ reset_probe_mode(component::Component, mode, channel) = reset_probe_mode(compone
 """
     momentum_states(component)
 
-충격량으로 x⁺ = x⁻ + P S가 될 수 있는 부품 내부 상태 번호를 튜플로 반환한다.
+관성의 속도, 열 질량의 온도처럼 충격량이 바로 바꾸는 상태의 번호를 튜플로 반환한다.
+되맞춤은 x⁺ = x⁻ + P S다.
 기본값은 빈 튜플이다.
 """
 momentum_states(::Component) = ()
