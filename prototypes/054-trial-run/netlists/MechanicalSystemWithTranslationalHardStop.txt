@@ -1,0 +1,176 @@
+# MechanicalSystemWithTranslationalHardStop
+solver ode15s, stop 40, reltol 1e-3, abstol 1e-3, maxstep 1
+
+## 블록
+### MechanicalSystemWithTranslationalHardStop/Damper M1
+library: fl_lib/Mechanical/Translational Elements/Translational Damper
+  D: 100 = 100 [s*N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n1
+  R1: n2
+### MechanicalSystemWithTranslationalHardStop/Damper M2
+library: fl_lib/Mechanical/Translational Elements/Translational Damper
+  D: 100 = 100 [s*N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n3
+  R1: n4
+### MechanicalSystemWithTranslationalHardStop/Displacement
+type: Scope
+### MechanicalSystemWithTranslationalHardStop/MTRef DM1
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n2
+### MechanicalSystemWithTranslationalHardStop/MTRef DM2
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n4
+### MechanicalSystemWithTranslationalHardStop/MTRef VS
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n5
+### MechanicalSystemWithTranslationalHardStop/Mass 1
+library: fl_lib/Mechanical/Translational Elements/Mass
+  mass: 1 = 1 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n1
+### MechanicalSystemWithTranslationalHardStop/Mass 2
+library: fl_lib/Mechanical/Translational Elements/Mass
+  mass: 1 = 1 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n3
+### MechanicalSystemWithTranslationalHardStop/Sensor M1/Ideal Translational Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  offset: 0 = 0 [m]
+  L1: n1
+  R1: n6
+  R2: n7
+  R3: n8
+### MechanicalSystemWithTranslationalHardStop/Sensor M1/MTRef
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n6
+### MechanicalSystemWithTranslationalHardStop/Sensor M1/PS Terminator
+library: fl_lib/Physical Signals/Sinks/PS Terminator
+  L1: n8
+### MechanicalSystemWithTranslationalHardStop/Sensor M1/PS Terminator1
+library: fl_lib/Physical Signals/Sinks/PS Terminator
+  L1: n7
+### MechanicalSystemWithTranslationalHardStop/Sensor M2/Ideal Translational Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  offset: 0 = 0 [m]
+  L1: n3
+  R1: n9
+  R2: n10
+  R3: n11
+### MechanicalSystemWithTranslationalHardStop/Sensor M2/MTRef
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n9
+### MechanicalSystemWithTranslationalHardStop/Sensor M2/PS-Simulink Converter
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: 1 = 1
+  AffineConversion: off
+  L1: n11
+### MechanicalSystemWithTranslationalHardStop/Sensor M2/P
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### MechanicalSystemWithTranslationalHardStop/Spring M1
+library: fl_lib/Mechanical/Translational Elements/Translational Spring
+  spr_rate: 1500 = 1500 [N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  x: 0 = 0 [m] (specify off, High)
+  L1: n12
+  R1: n1
+### MechanicalSystemWithTranslationalHardStop/Translational Hard Stop
+library: fl_lib/Mechanical/Translational Elements/Translational Hard Stop
+  upper_bnd: 0.1 = 0.10000000000000001 [m]
+  lower_bnd: -0.1 = -0.10000000000000001 [m]
+  model: 3 = 3 [1]
+  stiff_up: 1e+06 = 1000000 [N/m]
+  stiff_low: 1e+06 = 1000000 [N/m]
+  D_up: 350 = 350 [s*N/m]
+  D_low: 350 = 350 [s*N/m]
+  transition: 0.1 = 0.10000000000000001 [mm]
+  coeff_rest: 0.7 = 0.69999999999999996 [1]
+  v_tol: 0.001 = 0.001 [m/s]
+  f_tol: 0.001 = 0.001 [N]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  x: 0 = 0 [m] (specify on, High)
+  M: 0 = 0 [1] (specify off, None)
+  L1: n1
+  R1: n3
+### MechanicalSystemWithTranslationalHardStop/Velocity Input/Repeating Sequence
+library: simulink/Sources/Repeating Sequence
+  rep_seq_t: [0  0.1 0.2  2  2.2 6.1 6.3 11.1 11.3 17 17.2 24.1 24.5 32.1 32.7 36.85 37.35 40 50] = [0 0.10000000000000001 0.20000000000000001 2 2.2000000000000002 6.0999999999999996 6.2999999999999998 11.1 11.300000000000001 17 17.199999999999999 24.100000000000001 24.5 32.100000000000001 32.700000000000003 36.850000000000001 37.350000000000001 40 50]
+  rep_seq_y: [-0.01 -0.01 0.38 0.38 -0.41 -0.41 0.39 0.39 -0.41 -0.41 0.4 0.4 -0.41 -0.41 0.4 0.4 0 0 0.01] = [-0.01 -0.01 0.38 0.38 -0.40999999999999998 -0.40999999999999998 0.39000000000000001 0.39000000000000001 -0.40999999999999998 -0.40999999999999998 0.40000000000000002 0.40000000000000002 -0.40999999999999998 -0.40999999999999998 0.40000000000000002 0.40000000000000002 0 0 0.01]
+### MechanicalSystemWithTranslationalHardStop/Velocity Input/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n13
+### MechanicalSystemWithTranslationalHardStop/Velocity Input/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n13
+### MechanicalSystemWithTranslationalHardStop/Velocity Source
+library: fl_lib/Mechanical/Mechanical Sources/Ideal Translational Velocity Source
+  L1: n12
+  R1: n13
+  R2: n5
+
+## 신호
+MechanicalSystemWithTranslationalHardStop/Sensor M2/PS-Simulink Converter:1 -> MechanicalSystemWithTranslationalHardStop/Sensor M2/P:1
+MechanicalSystemWithTranslationalHardStop/Velocity Input/Repeating Sequence:1 -> MechanicalSystemWithTranslationalHardStop/Velocity Input/Simulink-PS Converter:1
+MechanicalSystemWithTranslationalHardStop/Sensor M2:1 -> MechanicalSystemWithTranslationalHardStop/Displacement:1

@@ -1,0 +1,305 @@
+# CascadedRCCircuitInSimulinkAndSimscape
+solver ode15s, stop .02, reltol 1e-3, abstol 1e-3, maxstep 1e-3
+
+## 블록
+### CascadedRCCircuitInSimulinkAndSimscape/C1
+library: fl_lib/Electrical/Electrical Elements/Capacitor
+  c: C = 0.0001 [F]
+  r: 1e-06 = 9.9999999999999995e-07 [Ohm]
+  g: 0 = 0 [1/Ohm]
+  i: 0 = 0 [A] (specify off, High)
+  v: 0 = 0 [V] (specify off, High)
+  vc: 0 = 0 [V] (specify on, High)
+  L1: n1
+  R1: n2
+### CascadedRCCircuitInSimulinkAndSimscape/C2
+library: fl_lib/Electrical/Electrical Elements/Capacitor
+  c: C = 0.0001 [F]
+  r: 1e-06 = 9.9999999999999995e-07 [Ohm]
+  g: 0 = 0 [1/Ohm]
+  i: 0 = 0 [A] (specify off, High)
+  v: 0 = 0 [V] (specify off, High)
+  vc: 0 = 0 [V] (specify on, High)
+  L1: n3
+  R1: n2
+### CascadedRCCircuitInSimulinkAndSimscape/Electrical Reference
+library: fl_lib/Electrical/Electrical Elements/Electrical Reference
+  L1: n2
+### CascadedRCCircuitInSimulinkAndSimscape/Gain1
+type: Gain
+  Gain: 2 = 2
+  Multiplication: Element-wise(K.*u)
+  ParamMin: [] = []
+  ParamMax: [] = []
+  ParamDataTypeStr: Inherit: Inherit via internal rule
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### CascadedRCCircuitInSimulinkAndSimscape/Mux
+type: Mux
+  Inputs: 2 = 2
+  DisplayOption: bar
+### CascadedRCCircuitInSimulinkAndSimscape/Output Voltage
+type: Scope
+### CascadedRCCircuitInSimulinkAndSimscape/R1
+library: fl_lib/Electrical/Electrical Elements/Resistor
+  R: R = 10 [Ohm]
+  i: 0 = 0 [A] (specify off, High)
+  v: 0 = 0 [V] (specify off, High)
+  L1: n4
+  R1: n1
+### CascadedRCCircuitInSimulinkAndSimscape/R2
+library: fl_lib/Electrical/Electrical Elements/Resistor
+  R: R = 10 [Ohm]
+  i: 0 = 0 [A] (specify off, High)
+  v: 0 = 0 [V] (specify off, High)
+  L1: n1
+  R1: n3
+### CascadedRCCircuitInSimulinkAndSimscape/Simscape/Electrical Reference1
+library: fl_lib/Electrical/Electrical Elements/Electrical Reference
+  L1: n5
+### CascadedRCCircuitInSimulinkAndSimscape/Simscape/PS-S
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: V
+  AffineConversion: off
+  L1: n6
+### CascadedRCCircuitInSimulinkAndSimscape/Simscape/Voltage Sensor
+library: fl_lib/Electrical/Electrical Sensors/Voltage Sensor
+  L1: n3
+  R1: n6
+  R2: n5
+### CascadedRCCircuitInSimulinkAndSimscape/Simscape/Out
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### CascadedRCCircuitInSimulinkAndSimscape/Simulink/In1
+type: Inport
+  Port: 1 = 1
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### CascadedRCCircuitInSimulinkAndSimscape/Simulink/Out
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### CascadedRCCircuitInSimulinkAndSimscape/Sum
+type: Sum
+  IconShape: round
+  Inputs: |+-
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  AccumDataTypeStr: Inherit: Inherit via internal rule
+  InputSameDT: off
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### CascadedRCCircuitInSimulinkAndSimscape/Sum1
+type: Sum
+  IconShape: round
+  Inputs: |+-
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  AccumDataTypeStr: Inherit: Inherit via internal rule
+  InputSameDT: off
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### CascadedRCCircuitInSimulinkAndSimscape/Sum2
+type: Sum
+  IconShape: round
+  Inputs: |++
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  AccumDataTypeStr: Inherit: Inherit via internal rule
+  InputSameDT: off
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2
+type: TransferFcn
+  Numerator: [1] = 1
+  Denominator: [R*C 0] = [0.001 0]
+  ParameterTunability: Auto
+  AbsoluteTolerance: auto
+  ContinuousStateAttributes: ''
+### CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3
+type: TransferFcn
+  Numerator: [1] = 1
+  Denominator: [R*C 0] = [0.001 0]
+  ParameterTunability: Auto
+  AbsoluteTolerance: auto
+  ContinuousStateAttributes: ''
+### CascadedRCCircuitInSimulinkAndSimscape/Voltage
+type: DiscretePulseGenerator
+  PulseType: Time based
+  TimeSource: Use simulation time
+  Amplitude: 5 = 5
+  Period: 1e-2 = 0.01
+  PulseWidth: 50 = 50
+  PhaseDelay: 1e-3 = 0.001
+  SampleTime: 1 = 1
+  VectorParams1D: on
+### CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/V
+type: Inport
+  Port: 1 = 1
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/Controlled  Voltage Source
+library: fl_lib/Electrical/Electrical Sources/Controlled Voltage Source
+  L1: n4
+  R1: n7
+  R2: n2
+### CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n7
+### CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n7
+
+## 신호
+CascadedRCCircuitInSimulinkAndSimscape/Simscape/PS-S:1 -> CascadedRCCircuitInSimulinkAndSimscape/Simscape/Out:1
+CascadedRCCircuitInSimulinkAndSimscape/Simulink/In1:1 -> CascadedRCCircuitInSimulinkAndSimscape/Simulink/Out:1
+CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/V:1 -> CascadedRCCircuitInSimulinkAndSimscape/Voltage Source/Simulink-PS Converter:1
+CascadedRCCircuitInSimulinkAndSimscape/Sum2:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum:1
+CascadedRCCircuitInSimulinkAndSimscape/Gain1:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum2:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum1:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum1:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum2:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Simulink:1
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Simulink:1
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum1:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum2:2
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum1:1
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2:1 -> CascadedRCCircuitInSimulinkAndSimscape/Gain1:1
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2:1 -> CascadedRCCircuitInSimulinkAndSimscape/Gain1:1
+CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum1:1
+CascadedRCCircuitInSimulinkAndSimscape/Sum:1 -> CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn2:1
+CascadedRCCircuitInSimulinkAndSimscape/Simulink:1 -> CascadedRCCircuitInSimulinkAndSimscape/Mux:2
+CascadedRCCircuitInSimulinkAndSimscape/Sum1:1 -> CascadedRCCircuitInSimulinkAndSimscape/Transfer Fcn3:1
+CascadedRCCircuitInSimulinkAndSimscape/Voltage:1 -> CascadedRCCircuitInSimulinkAndSimscape/Voltage Source:1
+CascadedRCCircuitInSimulinkAndSimscape/Voltage:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum2:1
+CascadedRCCircuitInSimulinkAndSimscape/Voltage:1 -> CascadedRCCircuitInSimulinkAndSimscape/Sum2:1
+CascadedRCCircuitInSimulinkAndSimscape/Voltage:1 -> CascadedRCCircuitInSimulinkAndSimscape/Voltage Source:1
+CascadedRCCircuitInSimulinkAndSimscape/Simscape:1 -> CascadedRCCircuitInSimulinkAndSimscape/Mux:1
+CascadedRCCircuitInSimulinkAndSimscape/Mux:1 -> CascadedRCCircuitInSimulinkAndSimscape/Output Voltage:1

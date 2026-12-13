@@ -1,0 +1,673 @@
+## MassSpringDamperWithControllerExample / MassSpringDamperWithController
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MassSpringDamperWithControllerExample
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol 1e-3, maxstep 0.1
+- 1 x BlockType:DiscretePulseGenerator
+- 1 x BlockType:Sum
+- 1 x fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+- 1 x fl_lib/Mechanical/Mechanical Sources/Ideal Force Source
+- 1 x fl_lib/Mechanical/Translational Elements/Mass
+- 2 x fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+- 1 x fl_lib/Mechanical/Translational Elements/Translational Damper
+- 1 x fl_lib/Mechanical/Translational Elements/Translational Spring
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 1 x nesl_utility/Simulink-PS Converter
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 1 x nesl_utility/Simulink-PS Converter/input0
+- 1 x nesl_utility/Simulink-PS Converter/input1
+- 1 x nesl_utility/Simulink-PS Converter/input2
+- 1 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+- 1 x slpidlib/PID Controller
+- 1 x slpidlib/PID Controller/Anti-windup
+- 1 x slpidlib/PID Controller/Anti-windup/Lower Limit
+- 1 x slpidlib/PID Controller/Anti-windup/Out1
+- 1 x slpidlib/PID Controller/Anti-windup/P
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/Out1
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/P
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/Signal Specification2
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/Terminator
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/Terminator1
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/Terminator2
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/postSat
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/preInt
+- 1 x slpidlib/PID Controller/Anti-windup/Passthrough/preSat
+- 1 x slpidlib/PID Controller/Anti-windup/Upper Limit
+- 1 x slpidlib/PID Controller/Anti-windup/postSat
+- 1 x slpidlib/PID Controller/Anti-windup/preInt
+- 1 x slpidlib/PID Controller/Anti-windup/preSat
+- 1 x slpidlib/PID Controller/D Gain
+- 1 x slpidlib/PID Controller/D Gain/D Gain
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/D Gain
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/Derivative Gain
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/Out1
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/Signal Specification
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/Terminator
+- 1 x slpidlib/PID Controller/D Gain/Internal Parameters/err
+- 1 x slpidlib/PID Controller/D Gain/Out1
+- 1 x slpidlib/PID Controller/D Gain/err
+- 1 x slpidlib/PID Controller/External Derivative
+- 1 x slpidlib/PID Controller/External Derivative/Error
+- 1 x slpidlib/PID Controller/External Derivative/Error/Out1
+- 1 x slpidlib/PID Controller/External Derivative/Error/Signal Specification
+- 1 x slpidlib/PID Controller/External Derivative/Error/Terminator
+- 1 x slpidlib/PID Controller/External Derivative/Error/err
+- 1 x slpidlib/PID Controller/External Derivative/Error/ydot
+- 1 x slpidlib/PID Controller/External Derivative/Out1
+- 1 x slpidlib/PID Controller/External Derivative/err
+- 1 x slpidlib/PID Controller/External Derivative/ydot
+- 1 x slpidlib/PID Controller/Filter
+- 1 x slpidlib/PID Controller/Filter ICs
+- 1 x slpidlib/PID Controller/Filter ICs/D0
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/D0
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/Ground
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/Out1
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/Signal Specification
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/Signal Specification1
+- 1 x slpidlib/PID Controller/Filter ICs/Internal IC - Filter/Terminator
+- 1 x slpidlib/PID Controller/Filter ICs/Out1
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/D0in
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Filter
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/N
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Nout
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Reset
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Signal Specification2
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/SumD
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Terminator
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Terminator1
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Terminator2
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Terminator3
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Ts
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/U
+- 1 x slpidlib/PID Controller/Filter/Cont. Filter/Y
+- 1 x slpidlib/PID Controller/Filter/D0in
+- 1 x slpidlib/PID Controller/Filter/N
+- 1 x slpidlib/PID Controller/Filter/Nout
+- 1 x slpidlib/PID Controller/Filter/Reset
+- 1 x slpidlib/PID Controller/Filter/Ts
+- 1 x slpidlib/PID Controller/Filter/U
+- 1 x slpidlib/PID Controller/Filter/Y
+- 1 x slpidlib/PID Controller/Ground_D
+- 1 x slpidlib/PID Controller/Ground_D0
+- 1 x slpidlib/PID Controller/Ground_I
+- 1 x slpidlib/PID Controller/Ground_I0
+- 1 x slpidlib/PID Controller/Ground_LowerLimit
+- 1 x slpidlib/PID Controller/Ground_N
+- 1 x slpidlib/PID Controller/Ground_P
+- 1 x slpidlib/PID Controller/Ground_Reset
+- 1 x slpidlib/PID Controller/Ground_TR
+- 1 x slpidlib/PID Controller/Ground_UpperLimit
+- 1 x slpidlib/PID Controller/Ground_extAW
+- 1 x slpidlib/PID Controller/Ground_extTs
+- 1 x slpidlib/PID Controller/Ground_ydot
+- 1 x slpidlib/PID Controller/I Gain
+- 1 x slpidlib/PID Controller/I Gain/I Gain
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/I Gain
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/Integral Gain
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/Out1
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/Signal Specification
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/Terminator
+- 1 x slpidlib/PID Controller/I Gain/Internal Parameters/err
+- 1 x slpidlib/PID Controller/I Gain/Out1
+- 1 x slpidlib/PID Controller/I Gain/err
+- 1 x slpidlib/PID Controller/Ideal P Gain
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled/In1
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled/P Gain
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled/Signal Specification1
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled/Terminator1
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Disabled/Terminator2
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/In1
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/Out1
+- 1 x slpidlib/PID Controller/Ideal P Gain Fdbk/P Gain
+- 1 x slpidlib/PID Controller/Ideal P Gain/In1
+- 1 x slpidlib/PID Controller/Ideal P Gain/Out1
+- 1 x slpidlib/PID Controller/Ideal P Gain/P Gain
+- 1 x slpidlib/PID Controller/Ideal P Gain/Passthrough
+- 1 x slpidlib/PID Controller/Ideal P Gain/Passthrough/In1
+- 1 x slpidlib/PID Controller/Ideal P Gain/Passthrough/Out1
+- 1 x slpidlib/PID Controller/Ideal P Gain/Passthrough/P Gain
+- 1 x slpidlib/PID Controller/Ideal P Gain/Passthrough/Terminator1
+- 1 x slpidlib/PID Controller/Integrator
+- 1 x slpidlib/PID Controller/Integrator ICs
+- 1 x slpidlib/PID Controller/Integrator ICs/I0
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/Ground
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/I0
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/Out1
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/Signal Specification
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/Signal Specification1
+- 1 x slpidlib/PID Controller/Integrator ICs/Internal IC/Terminator
+- 1 x slpidlib/PID Controller/Integrator ICs/Out1
+- 1 x slpidlib/PID Controller/Integrator/Continuous
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Ground
+- 1 x slpidlib/PID Controller/Integrator/Continuous/I0in
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Integrator
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Reset
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Signal Specification1
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Terminator
+- 1 x slpidlib/PID Controller/Integrator/Continuous/Terminator1
+- 1 x slpidlib/PID Controller/Integrator/Continuous/U
+- 1 x slpidlib/PID Controller/Integrator/Continuous/out
+- 1 x slpidlib/PID Controller/Integrator/Continuous/state
+- 1 x slpidlib/PID Controller/Integrator/I0in
+- 1 x slpidlib/PID Controller/Integrator/Reset
+- 1 x slpidlib/PID Controller/Integrator/U
+- 1 x slpidlib/PID Controller/Integrator/out
+- 1 x slpidlib/PID Controller/Integrator/state
+- 1 x slpidlib/PID Controller/N Copy
+- 1 x slpidlib/PID Controller/N Copy/Disabled
+- 1 x slpidlib/PID Controller/N Copy/Disabled/N Gain
+- 1 x slpidlib/PID Controller/N Copy/Disabled/Terminator
+- 1 x slpidlib/PID Controller/N Copy/N Gain
+- 1 x slpidlib/PID Controller/N Copy/Out1
+- 1 x slpidlib/PID Controller/N Gain
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/Filter Coefficient
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/N Gain
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/Out1
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/Signal Specification1
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/Terminator1
+- 1 x slpidlib/PID Controller/N Gain/Internal Parameters/U
+- 1 x slpidlib/PID Controller/N Gain/N Gain
+- 1 x slpidlib/PID Controller/N Gain/Out1
+- 1 x slpidlib/PID Controller/N Gain/U
+- 1 x slpidlib/PID Controller/P Copy
+- 1 x slpidlib/PID Controller/P Copy/Disabled
+- 1 x slpidlib/PID Controller/P Copy/Disabled/P Gain
+- 1 x slpidlib/PID Controller/P Copy/Disabled/Terminator3
+- 1 x slpidlib/PID Controller/P Copy/Out1
+- 1 x slpidlib/PID Controller/P Copy/P Gain
+- 1 x slpidlib/PID Controller/PID Compensator Formula
+- 1 x slpidlib/PID Controller/Parallel P Gain
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/Out1
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/P Gain
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/Proportional Gain
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/Signal Specification
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/Terminator
+- 1 x slpidlib/PID Controller/Parallel P Gain/Internal Parameters/err
+- 1 x slpidlib/PID Controller/Parallel P Gain/Out1
+- 1 x slpidlib/PID Controller/Parallel P Gain/P Gain
+- 1 x slpidlib/PID Controller/Parallel P Gain/err
+- 1 x slpidlib/PID Controller/Reset Signal
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Ground
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Out1
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Reset
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Signal Specification
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Signal Specification1
+- 1 x slpidlib/PID Controller/Reset Signal/Disabled/Terminator
+- 1 x slpidlib/PID Controller/Reset Signal/Out1
+- 1 x slpidlib/PID Controller/Reset Signal/Reset
+- 1 x slpidlib/PID Controller/Saturation
+- 1 x slpidlib/PID Controller/Saturation Fdbk
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Disabled
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Disabled/In1
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Disabled/Signal Specification1
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Disabled/Terminator1
+- 1 x slpidlib/PID Controller/Saturation Fdbk/In1
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Lower Limit
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Out1
+- 1 x slpidlib/PID Controller/Saturation Fdbk/Upper Limit
+- 1 x slpidlib/PID Controller/Saturation/In1
+- 1 x slpidlib/PID Controller/Saturation/Lower Limit
+- 1 x slpidlib/PID Controller/Saturation/Out1
+- 1 x slpidlib/PID Controller/Saturation/Passthrough
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/In1
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Lower Limit
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Out1
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Signal Specification
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Signal Specification1
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Terminator
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Terminator1
+- 1 x slpidlib/PID Controller/Saturation/Passthrough/Upper Limit
+- 1 x slpidlib/PID Controller/Saturation/Upper Limit
+- 1 x slpidlib/PID Controller/Sum
+- 1 x slpidlib/PID Controller/Sum Fdbk
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/Signal Specification1
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/Terminator1
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/Terminator2
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/Terminator3
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/fromD
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/fromP
+- 1 x slpidlib/PID Controller/Sum Fdbk/Disabled/fromState
+- 1 x slpidlib/PID Controller/Sum Fdbk/Out1
+- 1 x slpidlib/PID Controller/Sum Fdbk/fromD
+- 1 x slpidlib/PID Controller/Sum Fdbk/fromP
+- 1 x slpidlib/PID Controller/Sum Fdbk/fromState
+- 1 x slpidlib/PID Controller/Sum/D
+- 1 x slpidlib/PID Controller/Sum/I
+- 1 x slpidlib/PID Controller/Sum/Out1
+- 1 x slpidlib/PID Controller/Sum/P
+- 1 x slpidlib/PID Controller/Sum/Sum_PID
+- 1 x slpidlib/PID Controller/Sum/Sum_PID/D
+- 1 x slpidlib/PID Controller/Sum/Sum_PID/I
+- 1 x slpidlib/PID Controller/Sum/Sum_PID/Out1
+- 1 x slpidlib/PID Controller/Sum/Sum_PID/P
+- 1 x slpidlib/PID Controller/Sum/Sum_PID/Sum
+- 1 x slpidlib/PID Controller/Terminator_preInt
+- 1 x slpidlib/PID Controller/Tracking Mode
+- 1 x slpidlib/PID Controller/Tracking Mode Sum
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough/Signal Specification
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough/Terminator
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough/fromIgain
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough/fromTR
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/Passthrough/preInt
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/fromIgain
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/fromTR
+- 1 x slpidlib/PID Controller/Tracking Mode Sum/preInt
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled/Signal Specification1
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled/TR
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled/Terminator1
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled/Terminator3
+- 1 x slpidlib/PID Controller/Tracking Mode/Disabled/uout
+- 1 x slpidlib/PID Controller/Tracking Mode/Out1
+- 1 x slpidlib/PID Controller/Tracking Mode/TR
+- 1 x slpidlib/PID Controller/Tracking Mode/uout
+- 1 x slpidlib/PID Controller/Tsamp - Integral
+- 1 x slpidlib/PID Controller/Tsamp - Integral/Out1
+- 1 x slpidlib/PID Controller/Tsamp - Integral/Ts
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification/Out1
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification/Signal Specification
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification/Terminator
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification/Ts
+- 1 x slpidlib/PID Controller/Tsamp - Integral/TsSignalSpecification/U
+- 1 x slpidlib/PID Controller/Tsamp - Integral/U
+- 1 x slpidlib/PID Controller/Tsamp - Ngain
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Out1
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Passthrough
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Passthrough/Out1
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Passthrough/Terminator
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Passthrough/Ts
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Passthrough/U
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/Ts
+- 1 x slpidlib/PID Controller/Tsamp - Ngain/U
+- 1 x slpidlib/PID Controller/postSat Signal
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path/Out1
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path/Signal Specification1
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path/Terminator1
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path/feedback
+- 1 x slpidlib/PID Controller/postSat Signal/Forward_Path/forward
+- 1 x slpidlib/PID Controller/postSat Signal/Out1
+- 1 x slpidlib/PID Controller/postSat Signal/feedback
+- 1 x slpidlib/PID Controller/postSat Signal/forward
+- 1 x slpidlib/PID Controller/preInt Signal
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt/Out1
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt/Signal Specification1
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt/Terminator1
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt/extAW
+- 1 x slpidlib/PID Controller/preInt Signal/Internal PreInt/preInt
+- 1 x slpidlib/PID Controller/preInt Signal/Out1
+- 1 x slpidlib/PID Controller/preInt Signal/extAW
+- 1 x slpidlib/PID Controller/preInt Signal/preInt
+- 1 x slpidlib/PID Controller/preSat Signal
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path/Out1
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path/Signal Specification1
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path/Terminator1
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path/feedback
+- 1 x slpidlib/PID Controller/preSat Signal/Forward_Path/forward
+- 1 x slpidlib/PID Controller/preSat Signal/Out1
+- 1 x slpidlib/PID Controller/preSat Signal/feedback
+- 1 x slpidlib/PID Controller/preSat Signal/forward
+- 1 x slpidlib/PID Controller/u
+- 1 x slpidlib/PID Controller/y
+
+## MassSpringDamperWithControllerExample / sl_discontinuities
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MassSpringDamperWithControllerExample
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol auto, maxstep auto
+- 1 x BlockType:Backlash
+- 2 x BlockType:Constant
+- 3 x BlockType:DataTypeDuplicate
+- 1 x BlockType:DeadZone
+- 1 x BlockType:Delay
+- 2 x BlockType:Gain
+- 1 x BlockType:HitCross
+- 12 x BlockType:Inport
+- 6 x BlockType:Outport
+- 2 x BlockType:Product
+- 1 x BlockType:Quantizer
+- 1 x BlockType:RateLimiter
+- 4 x BlockType:RelationalOperator
+- 1 x BlockType:Relay
+- 1 x BlockType:SampleTimeMath
+- 1 x BlockType:Saturate
+- 1 x BlockType:Signum
+- 6 x BlockType:SubSystem
+- 4 x BlockType:Sum
+- 5 x BlockType:Switch
+- 2 x BlockType:VariablePulseGenerator
+- 1 x BlockType:ZeroOrderHold
+- 1 x sl_discontinuities/Saturation Dynamic
+- 1 x sl_discontinuities/Saturation Dynamic/Data Type Duplicate
+- 1 x sl_discontinuities/Saturation Dynamic/LowerRelop1
+- 1 x sl_discontinuities/Saturation Dynamic/Switch
+- 1 x sl_discontinuities/Saturation Dynamic/Switch2
+- 1 x sl_discontinuities/Saturation Dynamic/UpperRelop
+- 1 x sl_discontinuities/Saturation Dynamic/lo
+- 1 x sl_discontinuities/Saturation Dynamic/u
+- 1 x sl_discontinuities/Saturation Dynamic/up
+- 1 x sl_discontinuities/Saturation Dynamic/y
+- 2 x sl_signal_attributes/Data Type Propagation
+
+## MassSpringDamperWithControllerExample / sl_signal_attributes
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MassSpringDamperWithControllerExample
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol auto, maxstep auto
+- 1 x BlockType:BusToVector
+- 3 x BlockType:DataTypeConversion
+- 2 x BlockType:DataTypeDuplicate
+- 1 x BlockType:Gain
+- 1 x BlockType:InitialCondition
+- 3 x BlockType:Inport
+- 2 x BlockType:Outport
+- 1 x BlockType:Probe
+- 1 x BlockType:RateTransition
+- 1 x BlockType:S-Function
+- 1 x BlockType:SampleTimeMath
+- 1 x BlockType:SignalConversion
+- 1 x BlockType:SignalSpecification
+- 3 x BlockType:SubSystem
+- 1 x BlockType:UnitConversion
+- 1 x BlockType:Width
+- 1 x sl_signal_attributes/Data Type Propagation
+
+## MassSpringDamperWithControllerExample / slpidlib
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MassSpringDamperWithControllerExample
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol auto, maxstep auto
+- 2 x BlockType:DiscreteIntegrator
+- 10 x BlockType:Gain
+- 36 x BlockType:Ground
+- 243 x BlockType:Inport
+- 2 x BlockType:Integrator
+- 102 x BlockType:Outport
+- 52 x BlockType:SignalSpecification
+- 112 x BlockType:SubSystem
+- 7 x BlockType:Sum
+- 77 x BlockType:Terminator
+
+## MechanicalSystemWithTranslationalHardStopExample / MechanicalSystemWithTranslationalHardStop
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MechanicalSystemWithTranslationalHardStopExample
+solver ode15s, stop 40, reltol 1e-3, abstol 1e-3, maxstep 1
+- 1 x BlockType:Outport
+- 3 x BlockType:PMIOPort
+- 1 x BlockType:Scope
+- 3 x BlockType:SubSystem
+- 2 x fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+- 1 x fl_lib/Mechanical/Mechanical Sources/Ideal Translational Velocity Source
+- 2 x fl_lib/Mechanical/Translational Elements/Mass
+- 5 x fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+- 2 x fl_lib/Mechanical/Translational Elements/Translational Damper
+- 1 x fl_lib/Mechanical/Translational Elements/Translational Hard Stop
+- 1 x fl_lib/Mechanical/Translational Elements/Translational Spring
+- 2 x fl_lib/Physical Signals/Sinks/PS Terminator
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 1 x nesl_utility/Simulink-PS Converter
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 1 x nesl_utility/Simulink-PS Converter/input0
+- 1 x nesl_utility/Simulink-PS Converter/input1
+- 1 x nesl_utility/Simulink-PS Converter/input2
+- 1 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+- 1 x simulink/Sources/Repeating Sequence
+- 1 x simulink/Sources/Repeating Sequence/Clock
+- 1 x simulink/Sources/Repeating Sequence/Constant
+- 1 x simulink/Sources/Repeating Sequence/Look-Up Table1
+- 1 x simulink/Sources/Repeating Sequence/Math Function
+- 1 x simulink/Sources/Repeating Sequence/Out1
+- 1 x simulink/Sources/Repeating Sequence/Output
+- 1 x simulink/Sources/Repeating Sequence/Sum
+- 1 x simulink/Sources/Repeating Sequence/startTime
+
+## MechanicalRotationalSystemWithStickSlipMotionExample / MechanicalRotationalSystemWithStickSlipMotion
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MechanicalRotationalSystemWithStickSlipMotionExample
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol 1e-3, maxstep 0.2
+- 1 x BlockType:Outport
+- 3 x BlockType:PMIOPort
+- 2 x BlockType:Scope
+- 3 x BlockType:SubSystem
+- 2 x fl_lib/Mechanical/Mechanical Sensors/Ideal Rotational Motion Sensor
+- 1 x fl_lib/Mechanical/Mechanical Sources/Ideal Angular Velocity Source
+- 1 x fl_lib/Mechanical/Rotational Elements/Inertia
+- 4 x fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+- 1 x fl_lib/Mechanical/Rotational Elements/Rotational Damper
+- 1 x fl_lib/Mechanical/Rotational Elements/Rotational Friction
+- 1 x fl_lib/Mechanical/Rotational Elements/Rotational Spring
+- 3 x fl_lib/Physical Signals/Sinks/PS Terminator
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 1 x nesl_utility/Simulink-PS Converter
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 1 x nesl_utility/Simulink-PS Converter/input0
+- 1 x nesl_utility/Simulink-PS Converter/input1
+- 1 x nesl_utility/Simulink-PS Converter/input2
+- 1 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+- 1 x simulink/Sources/Repeating Sequence
+- 1 x simulink/Sources/Repeating Sequence/Clock
+- 1 x simulink/Sources/Repeating Sequence/Constant
+- 1 x simulink/Sources/Repeating Sequence/Look-Up Table1
+- 1 x simulink/Sources/Repeating Sequence/Math Function
+- 1 x simulink/Sources/Repeating Sequence/Out1
+- 1 x simulink/Sources/Repeating Sequence/Output
+- 1 x simulink/Sources/Repeating Sequence/Sum
+- 1 x simulink/Sources/Repeating Sequence/startTime
+
+## RCCircuitInSimulinkAndSimscapeExample / RCCircuitInSimulinkAndSimscape
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\RCCircuitInSimulinkAndSimscapeExample
+solver ode15s, stop .02, reltol 1e-3, abstol 1e-3, maxstep 1e-3
+- 1 x BlockType:DiscretePulseGenerator
+- 2 x BlockType:Inport
+- 1 x BlockType:Mux
+- 2 x BlockType:Outport
+- 3 x BlockType:PMIOPort
+- 1 x BlockType:Scope
+- 3 x BlockType:SubSystem
+- 1 x BlockType:Sum
+- 1 x BlockType:TransferFcn
+- 1 x fl_lib/Electrical/Electrical Elements/Capacitor
+- 2 x fl_lib/Electrical/Electrical Elements/Electrical Reference
+- 1 x fl_lib/Electrical/Electrical Elements/Resistor
+- 1 x fl_lib/Electrical/Electrical Sensors/Voltage Sensor
+- 1 x fl_lib/Electrical/Electrical Sources/Controlled Voltage Source
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 1 x nesl_utility/Simulink-PS Converter
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 1 x nesl_utility/Simulink-PS Converter/input0
+- 1 x nesl_utility/Simulink-PS Converter/input1
+- 1 x nesl_utility/Simulink-PS Converter/input2
+- 1 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+
+## CascadedRCCircuitInSimulinkAndSimscapeExample / CascadedRCCircuitInSimulinkAndSimscape
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\CascadedRCCircuitInSimulinkAndSimscapeExample
+solver ode15s, stop .02, reltol 1e-3, abstol 1e-3, maxstep 1e-3
+- 1 x BlockType:DiscretePulseGenerator
+- 1 x BlockType:Gain
+- 2 x BlockType:Inport
+- 1 x BlockType:Mux
+- 2 x BlockType:Outport
+- 3 x BlockType:PMIOPort
+- 1 x BlockType:Scope
+- 3 x BlockType:SubSystem
+- 3 x BlockType:Sum
+- 2 x BlockType:TransferFcn
+- 2 x fl_lib/Electrical/Electrical Elements/Capacitor
+- 2 x fl_lib/Electrical/Electrical Elements/Electrical Reference
+- 2 x fl_lib/Electrical/Electrical Elements/Resistor
+- 1 x fl_lib/Electrical/Electrical Sensors/Voltage Sensor
+- 1 x fl_lib/Electrical/Electrical Sources/Controlled Voltage Source
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 1 x nesl_utility/Simulink-PS Converter
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 1 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 1 x nesl_utility/Simulink-PS Converter/input0
+- 1 x nesl_utility/Simulink-PS Converter/input1
+- 1 x nesl_utility/Simulink-PS Converter/input2
+- 1 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+
+## MotorThermalCircuitExample / MotorThermalCircuit
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\MotorThermalCircuitExample
+solver VariableStepAuto, stop 1500, reltol 1e-3, abstol 1e-3, maxstep 10
+- 1 x BlockType:Demux
+- 4 x BlockType:From
+- 1 x BlockType:FromFile
+- 4 x BlockType:Goto
+- 3 x BlockType:PMIOPort
+- 1 x BlockType:Scope
+- 3 x BlockType:SubSystem
+- 7 x fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+- 4 x fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+- 7 x fl_lib/Thermal/Thermal Elements/Thermal Mass
+- 3 x fl_lib/Thermal/Thermal Elements/Thermal Reference
+- 1 x fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+- 3 x fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+- 1 x fl_lib/Thermal/Thermal Sources/Temperature Source
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 3 x nesl_utility/Simulink-PS Converter
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 3 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 3 x nesl_utility/Simulink-PS Converter/input0
+- 3 x nesl_utility/Simulink-PS Converter/input1
+- 3 x nesl_utility/Simulink-PS Converter/input2
+- 3 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+
+## HouseHeatingSystemExample / HouseHeatingSystem
+folder: %USERPROFILE%\Documents\MATLAB\Examples\R2026a\simscape\HouseHeatingSystemExample
+solver VariableStepAuto, stop 3600*50, reltol 1e-3, abstol 1e-3, maxstep 50
+- 1 x BlockType:BusCreator
+- 3 x BlockType:Constant
+- 1 x BlockType:Demux
+- 2 x BlockType:From
+- 2 x BlockType:Gain
+- 2 x BlockType:Goto
+- 5 x BlockType:Inport
+- 1 x BlockType:Integrator
+- 1 x BlockType:ManualSwitch
+- 6 x BlockType:Outport
+- 3 x BlockType:PMIOPort
+- 1 x BlockType:Product
+- 1 x BlockType:S-Function
+- 1 x BlockType:Scope
+- 1 x BlockType:Sin
+- 5 x BlockType:SubSystem
+- 1 x BlockType:Sum
+- 1 x BlockType:Terminator
+- 1 x BlockType:TransferFcn
+- 6 x fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+- 6 x fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+- 4 x fl_lib/Thermal/Thermal Elements/Thermal Mass
+- 3 x fl_lib/Thermal/Thermal Elements/Thermal Reference
+- 1 x fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+- 1 x fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+- 1 x fl_lib/Thermal/Thermal Sources/Controlled Temperature Source
+- 1 x nesl_utility/PS-Simulink Converter
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/Ground
+- 1 x nesl_utility/PS-Simulink Converter/EVAL_KEY/output
+- 1 x nesl_utility/PS-Simulink Converter/input
+- 1 x nesl_utility/PS-Simulink Converter/output
+- 2 x nesl_utility/Simulink-PS Converter
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator0
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator1
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/Terminator2
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input0
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input1
+- 2 x nesl_utility/Simulink-PS Converter/EVAL_KEY/input2
+- 2 x nesl_utility/Simulink-PS Converter/input0
+- 2 x nesl_utility/Simulink-PS Converter/input1
+- 2 x nesl_utility/Simulink-PS Converter/input2
+- 2 x nesl_utility/Simulink-PS Converter/output
+- 1 x nesl_utility/Solver Configuration
+- 1 x nesl_utility/Solver Configuration/EVAL_KEY
+- 1 x nesl_utility/Solver Configuration/port
+

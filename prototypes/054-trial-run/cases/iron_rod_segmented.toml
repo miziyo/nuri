@@ -1,0 +1,346 @@
+# 054 시운전: Simscape 예제 HeatConductionThroughIronRodSegmented (9구간)를 옮긴 케이스.
+# make_iron_rod_segmented.py가 만든다. 손으로 고치지 않는다.
+# 출력: 질량 1, 3, 5, 7, 9의 온도 [K], 밑면에서 들어가는 열 흐름 [W] 순서.
+[case]
+name = "iron_rod_segmented"
+solver = "system"
+
+[simulation]
+t_end = 2500.0
+n_steps = 250
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 100.0
+
+[[block]]
+name = "rod"
+type = "physical_network"
+
+[[block.component]]
+name = "Sensor1"
+type = "temperature_sensor"
+nodes = ["n4", "ground"]
+
+[[block.component]]
+name = "Sensor3"
+type = "temperature_sensor"
+nodes = ["n8", "ground"]
+
+[[block.component]]
+name = "Sensor5"
+type = "temperature_sensor"
+nodes = ["n12", "ground"]
+
+[[block.component]]
+name = "Sensor7"
+type = "temperature_sensor"
+nodes = ["n16", "ground"]
+
+[[block.component]]
+name = "Sensor9"
+type = "temperature_sensor"
+nodes = ["n20", "ground"]
+
+[[block.component]]
+name = "BaseHeatFlow"
+type = "heat_flow_rate_sensor"
+nodes = ["n2", "n3"]
+
+[[block.component]]
+name = "BaseTemperature"
+type = "temperature_source"
+nodes = ["n2"]
+temperature = 373.15
+
+[[block.component]]
+name = "AmbientTemperature"
+type = "temperature_source"
+nodes = ["n1"]
+temperature = 293.15
+
+[[block.component]]
+name = "Conduction_n3"
+type = "conductive_heat_transfer"
+nodes = ["n3", "n4"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n4"
+type = "conductive_heat_transfer"
+nodes = ["n4", "n5"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n5"
+type = "conductive_heat_transfer"
+nodes = ["n5", "n6"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n6"
+type = "conductive_heat_transfer"
+nodes = ["n6", "n7"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n7"
+type = "conductive_heat_transfer"
+nodes = ["n7", "n8"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n8"
+type = "conductive_heat_transfer"
+nodes = ["n8", "n9"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n9"
+type = "conductive_heat_transfer"
+nodes = ["n9", "n10"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n10"
+type = "conductive_heat_transfer"
+nodes = ["n10", "n11"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n11"
+type = "conductive_heat_transfer"
+nodes = ["n11", "n12"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n12"
+type = "conductive_heat_transfer"
+nodes = ["n12", "n13"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n13"
+type = "conductive_heat_transfer"
+nodes = ["n13", "n14"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n14"
+type = "conductive_heat_transfer"
+nodes = ["n14", "n15"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n15"
+type = "conductive_heat_transfer"
+nodes = ["n15", "n16"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n16"
+type = "conductive_heat_transfer"
+nodes = ["n16", "n17"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n17"
+type = "conductive_heat_transfer"
+nodes = ["n17", "n18"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n18"
+type = "conductive_heat_transfer"
+nodes = ["n18", "n19"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n19"
+type = "conductive_heat_transfer"
+nodes = ["n19", "n20"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "Conduction_n20"
+type = "conductive_heat_transfer"
+nodes = ["n20", "n21"]
+area = 0.0004908738521234052
+thickness = 0.011111111111111112
+th_cond = 80.2
+
+[[block.component]]
+name = "ThermalMass1"
+type = "thermal_mass"
+nodes = ["n4"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl1"
+type = "convective_heat_transfer"
+nodes = ["n4", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass2"
+type = "thermal_mass"
+nodes = ["n6"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl2"
+type = "convective_heat_transfer"
+nodes = ["n6", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass3"
+type = "thermal_mass"
+nodes = ["n8"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl3"
+type = "convective_heat_transfer"
+nodes = ["n8", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass4"
+type = "thermal_mass"
+nodes = ["n10"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl4"
+type = "convective_heat_transfer"
+nodes = ["n10", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass5"
+type = "thermal_mass"
+nodes = ["n12"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl5"
+type = "convective_heat_transfer"
+nodes = ["n12", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass6"
+type = "thermal_mass"
+nodes = ["n14"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl6"
+type = "convective_heat_transfer"
+nodes = ["n14", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass7"
+type = "thermal_mass"
+nodes = ["n16"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl7"
+type = "convective_heat_transfer"
+nodes = ["n16", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass8"
+type = "thermal_mass"
+nodes = ["n18"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl8"
+type = "convective_heat_transfer"
+nodes = ["n18", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ThermalMass9"
+type = "thermal_mass"
+nodes = ["n20"]
+mass = 0.08508480103472357
+sp_heat = 447.0
+T = 293.15
+
+[[block.component]]
+name = "ConvectionCyl9"
+type = "convective_heat_transfer"
+nodes = ["n20", "n1"]
+area = 0.0017453292519943296
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "ConvectionEnd"
+type = "convective_heat_transfer"
+nodes = ["n21", "n1"]
+area = 0.0004908738521234052
+heat_tr_coeff = 32.1

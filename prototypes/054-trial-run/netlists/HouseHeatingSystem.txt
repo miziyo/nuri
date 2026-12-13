@@ -1,0 +1,771 @@
+# HouseHeatingSystem
+solver VariableStepAuto, stop 3600*50, reltol 1e-3, abstol 1e-3, maxstep 50
+
+## 블록
+### HouseHeatingSystem/Bus Creator1
+type: BusCreator
+  Inputs: 2 = 2
+  DisplayOption: bar
+  OutDataTypeStr: Inherit: auto
+  NonVirtualBus: off
+  InheritFromInputs: on
+### HouseHeatingSystem/Daily Temp Variation
+type: Sin
+  SineType: Time based
+  TimeSource: Use simulation time
+  Amplitude: 8 = 8
+  Bias: 12 = 12
+  Frequency: 2*pi/(24*3600) = 7.2722052166430395e-05
+  Phase: 0 = 0
+  Samples: 10 = 10
+  Offset: 0 = 0
+  SampleTime: 0 = 0
+  VectorParams1D: on
+### HouseHeatingSystem/From
+type: From
+  GotoTag: Cost
+  IconDisplay: Tag
+### HouseHeatingSystem/From1
+type: From
+  GotoTag: Tatm
+  IconDisplay: Tag
+### HouseHeatingSystem/Goto
+type: Goto
+  GotoTag: Cost
+  IconDisplay: Tag
+  TagVisibility: local
+### HouseHeatingSystem/Goto1
+type: Goto
+  GotoTag: Tatm
+  IconDisplay: Tag
+  TagVisibility: local
+### HouseHeatingSystem/Heater/On//Off
+type: Inport
+  Port: 1 = 1
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### HouseHeatingSystem/Heater/Troom
+type: Inport
+  Port: 2 = 2
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### HouseHeatingSystem/Heater/Controlled Heat Flow Rate Source
+library: fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+  L1: n1
+  R1: n2
+  R2: n3
+### HouseHeatingSystem/Heater/Cost  Calculator
+type: Gain
+  Gain: cost = 2.4999999999999999e-08
+  Multiplication: Element-wise(K.*u)
+  ParamMin: [] = []
+  ParamMax: [] = []
+  ParamDataTypeStr: Inherit: Same as input
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Same as input
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: on
+  SampleTime: -1 = -1
+### HouseHeatingSystem/Heater/HeatGain
+type: Gain
+  Gain: HeaterAirFlow * c_air = 1005.4
+  Multiplication: Element-wise(K.*u)
+  ParamMin: [] = []
+  ParamMax: [] = []
+  ParamDataTypeStr: Inherit: Inherit via internal rule
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### HouseHeatingSystem/Heater/Heater Air Temperature
+type: Constant
+  Value: THeater = 50
+  VectorParams1D: on
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit from 'Constant value'
+  LockScale: off
+  SampleTime: inf = Inf
+### HouseHeatingSystem/Heater/Heater Switch
+type: Product
+  Inputs: 2 = 2
+  Multiplication: Element-wise(.*)
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  InputSameDT: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  LockScale: off
+  RndMeth: Zero
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### HouseHeatingSystem/Heater/Integrator
+type: Integrator
+  ExternalReset: none
+  InitialConditionSource: internal
+  InitialCondition: 0 = 0
+  LimitOutput: off
+  UpperSaturationLimit: inf = Inf
+  LowerSaturationLimit: -inf = -Inf
+  WrapState: off
+  WrappedStateUpperValue: pi = 3.1415926535897931
+  WrappedStateLowerValue: -pi = -3.1415926535897931
+  ShowSaturationPort: off
+  ShowStatePort: off
+  AbsoluteTolerance: auto
+  IgnoreLimit: off
+  ZeroCross: on
+  ContinuousStateAttributes: ''
+### HouseHeatingSystem/Heater/S2PS
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n2
+### HouseHeatingSystem/Heater/Sum2
+type: Sum
+  IconShape: round
+  Inputs: |-+
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  AccumDataTypeStr: Inherit: Inherit via internal rule
+  InputSameDT: off
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+### HouseHeatingSystem/Heater/Thermal Reference
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n3
+### HouseHeatingSystem/Heater/Transfer Fcn
+type: TransferFcn
+  Numerator: [1] = 1
+  Denominator: [0.5 1] = [0.5 1]
+  ParameterTunability: Auto
+  AbsoluteTolerance: auto
+  ContinuousStateAttributes: ''
+### HouseHeatingSystem/Heater/HeatCost
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### HouseHeatingSystem/Heater Switch/stroke2
+type: Constant
+  Value: 1 = 1
+  VectorParams1D: on
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit from 'Constant value'
+  LockScale: off
+  SampleTime: inf = Inf
+### HouseHeatingSystem/Heater Switch/stroke3
+type: Constant
+  Value: 0 = 0
+  VectorParams1D: on
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit from 'Constant value'
+  LockScale: off
+  SampleTime: inf = Inf
+### HouseHeatingSystem/Heater Switch/On
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### HouseHeatingSystem/Heater Switch/Off
+type: Outport
+  Port: 2 = 2
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### HouseHeatingSystem/Heating Results
+type: Scope
+### HouseHeatingSystem/House Thermal Network/Tatm
+type: Inport
+  Port: 1 = 1
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### HouseHeatingSystem/House Thermal Network/Air-Roof Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: roofArea = 601.08399675282431 [m^2]
+  heat_tr_coeff: h_A_R = 12 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n1
+  R1: n4
+### HouseHeatingSystem/House Thermal Network/Air-Wall Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: wallArea = 320 [m^2]
+  heat_tr_coeff: h_A_W = 24 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n1
+  R1: n5
+### HouseHeatingSystem/House Thermal Network/Air-Window Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: windowArea = 6 [m^2]
+  heat_tr_coeff: h_A_Wnd = 25 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n1
+  R1: n6
+### HouseHeatingSystem/House Thermal Network/Atm-Roof Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: roofArea = 601.08399675282431 [m^2]
+  heat_tr_coeff: h_R_Atm = 38 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n7
+  R1: n8
+### HouseHeatingSystem/House Thermal Network/Atm-Wall Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: wallArea = 320 [m^2]
+  heat_tr_coeff: h_W_Atm = 34 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n9
+  R1: n8
+### HouseHeatingSystem/House Thermal Network/Atm-Window Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: windowArea = 6 [m^2]
+  heat_tr_coeff: h_Wnd_Atm = 32 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n10
+  R1: n8
+### HouseHeatingSystem/House Thermal Network/Controlled Temperature Source
+library: fl_lib/Thermal/Thermal Sources/Controlled Temperature Source
+  L1: n8
+  R1: n11
+  R2: n12
+### HouseHeatingSystem/House Thermal Network/Half Roof-Air Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: roofArea = 601.08399675282431 [m^2]
+  thickness: LRoof/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kRoof = 0.037999999999999999 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n4
+  R1: n13
+### HouseHeatingSystem/House Thermal Network/Half Roof-Atm Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: roofArea = 601.08399675282431 [m^2]
+  thickness: LRoof/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kRoof = 0.037999999999999999 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n13
+  R1: n7
+### HouseHeatingSystem/House Thermal Network/Half Wall-Air Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: wallArea = 320 [m^2]
+  thickness: LWall/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kWall = 0.037999999999999999 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n5
+  R1: n14
+### HouseHeatingSystem/House Thermal Network/Half Wall-Atm Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: wallArea = 320 [m^2]
+  thickness: LWall/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kWall = 0.037999999999999999 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n14
+  R1: n9
+### HouseHeatingSystem/House Thermal Network/Half Window-Air Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: windowArea = 6 [m^2]
+  thickness: LWindow/2 = 0.0050000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kWindow = 0.78000000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n6
+  R1: n15
+### HouseHeatingSystem/House Thermal Network/Half Window-Atm Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: windowArea = 6 [m^2]
+  thickness: LWindow/2 = 0.0050000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: kWindow = 0.78000000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n15
+  R1: n10
+### HouseHeatingSystem/House Thermal Network/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: degC
+  AffineConversion: on
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n11
+### HouseHeatingSystem/House Thermal Network/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n11
+### HouseHeatingSystem/House Thermal Network/Temp. Sensor/PS2S
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n16
+### HouseHeatingSystem/House Thermal Network/Temp. Sensor/TRef
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n17
+### HouseHeatingSystem/House Thermal Network/Temp. Sensor/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  L1: n1
+  R1: n17
+  R2: n16
+### HouseHeatingSystem/House Thermal Network/Temp. Sensor/T
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### HouseHeatingSystem/House Thermal Network/Thermal Mass Air
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: M_air = 1496.0387502928907 [kg]
+  sp_heat: c_air = 1005.4 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: TinIC = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n1
+### HouseHeatingSystem/House Thermal Network/Thermal Mass Roof
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: roofMass = 3846.9375792180758 [kg]
+  sp_heat: c_roof = 835 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: TinIC = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n13
+### HouseHeatingSystem/House Thermal Network/Thermal Mass Wall
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: wallMass = 122880 [kg]
+  sp_heat: c_wall = 835 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: TinIC = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n14
+### HouseHeatingSystem/House Thermal Network/Thermal Mass Window
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: windowMass = 162 [kg]
+  sp_heat: c_window = 840 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: TinIC = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n15
+### HouseHeatingSystem/House Thermal Network/Thermal Reference
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n12
+### HouseHeatingSystem/House Thermal Network/Troom
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### HouseHeatingSystem/Manual Switch
+type: ManualSwitch
+  varsize: off
+  SampleTime: -1 = -1
+### HouseHeatingSystem/Thermostat/power
+type: Inport
+  Port: 1 = 1
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### HouseHeatingSystem/Thermostat/Troom
+type: Inport
+  Port: 2 = 2
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  LatchByDelayingOutsideSignal: off
+  LatchInputForFeedbackSignals: off
+  Interpolate: on
+  InputConnect: 
+  DataMode: inherit
+  MessageQueueUseDefaultAttributes: on
+  MessageQueueCapacity: 1 = 1
+  MessageQueueType: LIFO
+  MessageQueueOverwriting: on
+### HouseHeatingSystem/Thermostat/ Demux 
+type: Demux
+  Outputs: 1 = 1
+  DisplayOption: bar
+### HouseHeatingSystem/Thermostat/ SFunction 
+type: S-Function
+  FunctionName: sf_sfun
+  Parameters: max_temp,min_temp
+  SFunctionModules: ''
+### HouseHeatingSystem/Thermostat/ Terminator 
+type: Terminator
+### HouseHeatingSystem/Thermostat/heat
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+
+## 신호
+HouseHeatingSystem/Heater/Transfer Fcn:1 -> HouseHeatingSystem/Heater/Integrator:1
+HouseHeatingSystem/Heater/Transfer Fcn:1 -> HouseHeatingSystem/Heater/S2PS:1
+HouseHeatingSystem/Heater/Transfer Fcn:1 -> HouseHeatingSystem/Heater/S2PS:1
+HouseHeatingSystem/Heater/Transfer Fcn:1 -> HouseHeatingSystem/Heater/Integrator:1
+HouseHeatingSystem/Heater/Cost  Calculator:1 -> HouseHeatingSystem/Heater/HeatCost:1
+HouseHeatingSystem/Heater/Integrator:1 -> HouseHeatingSystem/Heater/Cost  Calculator:1
+HouseHeatingSystem/Heater/Heater Switch:1 -> HouseHeatingSystem/Heater/Transfer Fcn:1
+HouseHeatingSystem/Heater/HeatGain:1 -> HouseHeatingSystem/Heater/Heater Switch:2
+HouseHeatingSystem/Heater/On//Off:1 -> HouseHeatingSystem/Heater/Heater Switch:1
+HouseHeatingSystem/Heater/Sum2:1 -> HouseHeatingSystem/Heater/HeatGain:1
+HouseHeatingSystem/Heater/Troom:1 -> HouseHeatingSystem/Heater/Sum2:1
+HouseHeatingSystem/Heater/Heater Air Temperature:1 -> HouseHeatingSystem/Heater/Sum2:2
+HouseHeatingSystem/Heater Switch/stroke3:1 -> HouseHeatingSystem/Heater Switch/Off:1
+HouseHeatingSystem/Heater Switch/stroke2:1 -> HouseHeatingSystem/Heater Switch/On:1
+HouseHeatingSystem/House Thermal Network/Temp. Sensor/PS2S:1 -> HouseHeatingSystem/House Thermal Network/Temp. Sensor/T:1
+HouseHeatingSystem/House Thermal Network/Temp. Sensor:1 -> HouseHeatingSystem/House Thermal Network/Troom:1
+HouseHeatingSystem/House Thermal Network/Tatm:1 -> HouseHeatingSystem/House Thermal Network/Simulink-PS Converter:1
+HouseHeatingSystem/Thermostat/ SFunction :1 -> HouseHeatingSystem/Thermostat/ Demux :1
+HouseHeatingSystem/Thermostat/ Demux :1 -> HouseHeatingSystem/Thermostat/ Terminator :1
+HouseHeatingSystem/Thermostat/ SFunction :2 -> HouseHeatingSystem/Thermostat/heat:1
+HouseHeatingSystem/Thermostat/Troom:1 -> HouseHeatingSystem/Thermostat/ SFunction :2
+HouseHeatingSystem/Thermostat/power:1 -> HouseHeatingSystem/Thermostat/ SFunction :1
+HouseHeatingSystem/From1:1 -> HouseHeatingSystem/Bus Creator1:1
+HouseHeatingSystem/Heater:1 -> HouseHeatingSystem/Goto:1
+HouseHeatingSystem/Manual Switch:1 -> HouseHeatingSystem/Thermostat:1
+HouseHeatingSystem/Heater Switch:2 -> HouseHeatingSystem/Manual Switch:2
+HouseHeatingSystem/Heater Switch:1 -> HouseHeatingSystem/Manual Switch:1
+HouseHeatingSystem/From:1 -> HouseHeatingSystem/Heating Results:2
+HouseHeatingSystem/Bus Creator1:1 -> HouseHeatingSystem/Heating Results:1
+HouseHeatingSystem/Daily Temp Variation:1 -> HouseHeatingSystem/Goto1:1
+HouseHeatingSystem/Daily Temp Variation:1 -> HouseHeatingSystem/House Thermal Network:1
+HouseHeatingSystem/Daily Temp Variation:1 -> HouseHeatingSystem/House Thermal Network:1
+HouseHeatingSystem/Daily Temp Variation:1 -> HouseHeatingSystem/Goto1:1
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Bus Creator1:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Thermostat:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Heater:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Heater:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Thermostat:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Heater:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Thermostat:2
+HouseHeatingSystem/House Thermal Network:1 -> HouseHeatingSystem/Bus Creator1:2
+HouseHeatingSystem/Thermostat:1 -> HouseHeatingSystem/Heater:1

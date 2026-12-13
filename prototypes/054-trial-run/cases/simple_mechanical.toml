@@ -1,0 +1,121 @@
+# 054 시운전: Simscape 예제 SimpleMechanicalSystem을 옮긴 케이스.
+# 토크 입력 → 기어 A (5:1) → 바퀴 A (R = 0.05 m) → 레버 A 끝.
+# 기어 B (2:1)의 입력축은 스프링과 댐퍼로 땅에 묶이고, 출력축은 스프링을 거쳐 바퀴 B (R = 0.08 m) → 레버 B 끝.
+# 레버 C 끝에 질량 12 kg, 스프링 1e4 N/m, 댐퍼 64 N·s/m.
+# 마디 이름은 Simscape 넷리스트의 마디 번호를 쓴다 (n11 = 레버 C).
+# 출력 1: 레버 C의 속도 [m/s], 위치 [m]. 출력 2: 기어 B 출력 스프링의 상대 각속도 [rad/s], 비틀림 각 [rad].
+[case]
+name = "simple_mechanical"
+solver = "system"
+
+[simulation]
+t_end = 10.0
+n_steps = 1000
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 0.2
+
+# Simulink Repeating Sequence: 시각 [0 0.2 0.34 3 3.22 6 6.2 10], 값 [0 0 12 12 -12 -12 0 0] [N·m].
+[[block]]
+name = "force_input"
+type = "repeating_sequence"
+durations = [0.2, 0.14, 2.66, 0.22, 2.78, 0.2, 3.8]
+y_start = [0.0, 0.0, 12.0, 12.0, -12.0, -12.0, 0.0]
+y_end = [0.0, 12.0, 12.0, -12.0, -12.0, 0.0, 0.0]
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "LeverCSensor"
+type = "translational_motion_sensor"
+nodes = ["n11", "ground"]
+
+[[block.component]]
+name = "GearBOSensor"
+type = "rotational_motion_sensor"
+nodes = ["n5", "n6"]
+
+[[block.component]]
+name = "TorqueSource"
+type = "controlled_torque_source"
+nodes = ["n2", "ground"]
+
+[[block.component]]
+name = "GearBoxA"
+type = "gear_box"
+nodes = ["n2", "n3"]
+ratio = 5.0
+
+[[block.component]]
+name = "WheelAndAxleA"
+type = "wheel_and_axle"
+nodes = ["n3", "n9"]
+R = 0.05
+
+[[block.component]]
+name = "GearBoxB"
+type = "gear_box"
+nodes = ["n4", "n5"]
+ratio = 2.0
+
+[[block.component]]
+name = "GearBSSpring"
+type = "rotational_spring"
+nodes = ["ground", "n4"]
+spr_rate = 100.0
+
+[[block.component]]
+name = "GearBSDamper"
+type = "rotational_damper"
+nodes = ["n4", "ground"]
+D = 0.0006
+
+[[block.component]]
+name = "GearBOSpring"
+type = "rotational_spring"
+nodes = ["n5", "n6"]
+spr_rate = 100.0
+
+[[block.component]]
+name = "GearBODamper"
+type = "rotational_damper"
+nodes = ["n6", "ground"]
+D = 0.0004
+
+[[block.component]]
+name = "WheelAndAxleB"
+type = "wheel_and_axle"
+nodes = ["n6", "n10"]
+R = 0.08
+
+[[block.component]]
+name = "Lever"
+type = "lever"
+nodes = ["n9", "n10", "n11"]
+arm_AC = 0.1
+arm_BC = 0.1
+
+[[block.component]]
+name = "Mass"
+type = "mass"
+nodes = ["n11"]
+mass = 12.0
+
+[[block.component]]
+name = "LeverCSpring"
+type = "translational_spring"
+nodes = ["n11", "ground"]
+spr_rate = 10000.0
+
+[[block.component]]
+name = "LeverCDamper"
+type = "translational_damper"
+nodes = ["n11", "ground"]
+D = 64.0
+
+[[connection]]
+from = "force_input:1"
+to = "net:1"

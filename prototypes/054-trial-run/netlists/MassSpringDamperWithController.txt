@@ -1,0 +1,278 @@
+# MassSpringDamperWithController
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol 1e-3, maxstep 0.1
+
+## 블록
+### MassSpringDamperWithController/Damper
+library: fl_lib/Mechanical/Translational Elements/Translational Damper
+  D: b = 100 [N/(m/s)]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n1
+  R1: n2
+### MassSpringDamperWithController/Force Source
+library: fl_lib/Mechanical/Mechanical Sources/Ideal Force Source
+  L1: n1
+  R1: n3
+  R2: n4
+### MassSpringDamperWithController/MTR1
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n2
+### MassSpringDamperWithController/MTR2
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n4
+### MassSpringDamperWithController/Mass
+library: fl_lib/Mechanical/Translational Elements/Mass
+  mass: m = 3.6000000000000001 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  v: 10 = 10 [m/s] (specify on, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n1
+### MassSpringDamperWithController/Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  offset: 0 = 0 [m]
+  L1: n1
+  R1: n2
+  R2: n5
+  R3: n6
+### MassSpringDamperWithController/PID Controller
+library: slpidlib/PID Controller
+  Controller: PID
+  Form: Parallel
+  TimeDomain: Continuous-time
+  UseExternalTs: off
+  SampleTime: -1 = -1
+  IntegratorMethod: Forward Euler
+  FilterMethod: Forward Euler
+  ControllerParametersSource: internal
+  P: 700 = 700
+  I: 4000 = 4000
+  UseKiTs: off
+  D: 15 = 15
+  UseExternalDerivativeSource: off
+  N: 100 = 100
+  UseFilter: on
+  TunerSelectOption: Transfer Function Based (PID Tuner App)
+  ZeroCross: on
+  InitialConditionSource: internal
+  InitialConditionForIntegrator: 0 = 0
+  InitialConditionForFilter: 0 = 0
+  DifferentiatorICPrevScaledInput: 0 = 0
+  ExternalReset: none
+  IgnoreLimit: off
+  TrackingMode: off
+  Kt: 1 = 1
+  LimitOutput: off
+  SatLimitsSource: internal
+  UpperSaturationLimit: inf = Inf
+  LowerSaturationLimit: -inf = -Inf
+  LinearizeAsGain: on
+  AntiWindupMode: none
+  Kb: 1 = 1
+  LimitIntegrator: off
+  UpperIntegratorSaturationLimit: inf = Inf
+  LowerIntegratorSaturationLimit: -inf = -Inf
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  LockScale: off
+  PGainOutDataTypeStr: Inherit: Inherit via internal rule
+  PProdOutDataTypeStr: Inherit: Inherit via internal rule
+  POutMin: [] = []
+  POutMax: [] = []
+  IGainOutDataTypeStr: Inherit: Inherit via internal rule
+  IProdOutDataTypeStr: Inherit: Inherit via internal rule
+  IOutMin: [] = []
+  IOutMax: [] = []
+  DGainOutDataTypeStr: Inherit: Inherit via internal rule
+  DProdOutDataTypeStr: Inherit: Inherit via internal rule
+  DOutMin: [] = []
+  DOutMax: [] = []
+  NGainOutDataTypeStr: Inherit: Inherit via internal rule
+  NProdOutDataTypeStr: Inherit: Inherit via internal rule
+  NOutMin: [] = []
+  NOutMax: [] = []
+  SumOutDataTypeStr: Inherit: Inherit via internal rule
+  SumOutMin: [] = []
+  SumOutMax: [] = []
+  SaturationOutDataTypeStr: Inherit: Same as input
+  SaturationOutMin: [] = []
+  SaturationOutMax: [] = []
+  PParamDataTypeStr: Inherit: Inherit via internal rule
+  PParamMin: [] = []
+  PParamMax: [] = []
+  IParamDataTypeStr: Inherit: Inherit via internal rule
+  IParamMin: [] = []
+  IParamMax: [] = []
+  DParamDataTypeStr: Inherit: Inherit via internal rule
+  DParamMin: [] = []
+  DParamMax: [] = []
+  NParamDataTypeStr: Inherit: Inherit via internal rule
+  NParamMin: [] = []
+  NParamMax: [] = []
+  KbParamDataTypeStr: Inherit: Inherit via internal rule
+  KbParamMin: [] = []
+  KbParamMax: [] = []
+  KtParamDataTypeStr: Inherit: Inherit via internal rule
+  KtParamMin: [] = []
+  KtParamMax: [] = []
+  KbOutDataTypeStr: Inherit: Inherit via internal rule
+  KbOutMin: [] = []
+  KbOutMax: [] = []
+  KtOutDataTypeStr: Inherit: Inherit via internal rule
+  KtOutMin: [] = []
+  KtOutMax: [] = []
+  IntegratorOutDataTypeStr: Inherit: Inherit via internal rule
+  IntegratorOutMin: [] = []
+  IntegratorOutMax: [] = []
+  FilterOutDataTypeStr: Inherit: Inherit via internal rule
+  FilterOutMin: [] = []
+  FilterOutMax: [] = []
+  SumI1OutDataTypeStr: Inherit: Inherit via internal rule
+  SumI1OutMin: [] = []
+  SumI1OutMax: [] = []
+  SumI2OutDataTypeStr: Inherit: Inherit via internal rule
+  SumI2OutMin: [] = []
+  SumI2OutMax: [] = []
+  SumI3OutDataTypeStr: Inherit: Inherit via internal rule
+  SumI3OutMin: [] = []
+  SumI3OutMax: [] = []
+  SumI4OutDataTypeStr: Inherit: Inherit via internal rule
+  SumI4OutMin: [] = []
+  SumI4OutMax: [] = []
+  SumDOutDataTypeStr: Inherit: Inherit via internal rule
+  SumDOutMin: [] = []
+  SumDOutMax: [] = []
+  SumAccumDataTypeStr: Inherit: Inherit via internal rule
+  SumI1AccumDataTypeStr: Inherit: Inherit via internal rule
+  SumI2AccumDataTypeStr: Inherit: Inherit via internal rule
+  SumI3AccumDataTypeStr: Inherit: Inherit via internal rule
+  SumI4AccumDataTypeStr: Inherit: Inherit via internal rule
+  SumDAccumDataTypeStr: Inherit: Inherit via internal rule
+  DifferentiatorOutDataTypeStr: Inherit: Inherit via internal rule
+  DifferentiatorOutMin: [] = []
+  DifferentiatorOutMax: [] = []
+  FilterDiffNumProductOutputDataTypeStr: Inherit: Inherit via internal rule
+  FilterDiffDenProductOutputDataTypeStr: Inherit: Inherit via internal rule
+  FilterDiffNumAccumDataTypeStr: Inherit: Inherit via internal rule
+  FilterDiffDenAccumDataTypeStr: Inherit: Inherit via internal rule
+  FilterDiffOutCoefDataTypeStr: Inherit: Inherit via internal rule
+  FilterDiffOutCoefMin: [] = []
+  FilterDiffOutCoefMax: [] = []
+  ReciprocalOutDataTypeStr: Inherit: Inherit via internal rule
+  ReciprocalOutMin: [] = []
+  ReciprocalOutMax: [] = []
+  SumDenOutDataTypeStr: Inherit: Inherit via internal rule
+  SumDenOutMin: [] = []
+  SumDenOutMax: [] = []
+  SumNumOutDataTypeStr: Inherit: Inherit via internal rule
+  SumNumOutMin: [] = []
+  SumNumOutMax: [] = []
+  SumDenAccumDataTypeStr: Inherit: Inherit via internal rule
+  SumNumAccumDataTypeStr: Inherit: Inherit via internal rule
+  DivideOutDataTypeStr: Inherit: Inherit via internal rule
+  DivideOutMin: [] = []
+  DivideOutMax: [] = []
+  UdiffTsProdOutDataTypeStr: Inherit: Inherit via internal rule
+  UdiffTsProdOutMin: [] = []
+  UdiffTsProdOutMax: [] = []
+  NTsProdOutDataTypeStr: Inherit: Inherit via internal rule
+  NTsProdOutMin: [] = []
+  NTsProdOutMax: [] = []
+  UintegralTsProdOutDataTypeStr: Inherit: Inherit via internal rule
+  UintegralTsProdOutMin: [] = []
+  UintegralTsProdOutMax: [] = []
+  UngainTsProdOutDataTypeStr: Inherit: Inherit via internal rule
+  UngainTsProdOutMin: [] = []
+  UngainTsProdOutMax: [] = []
+  ClampingZeroOutDataTypeStr: Inherit: Inherit via back propagation
+  ClampingZeroOutMin: [] = []
+  ClampingZeroOutMax: [] = []
+  FilterDenConstantOutDataTypeStr: Inherit: Inherit via back propagation
+  FilterDenConstantOutMin: [] = []
+  FilterDenConstantOutMax: [] = []
+  PCopyOutDataTypeStr: Inherit: Inherit via back propagation
+  PCopyOutMin: [] = []
+  PCopyOutMax: [] = []
+  NCopyOutDataTypeStr: Inherit: Inherit via back propagation
+  NCopyOutMin: [] = []
+  NCopyOutMax: [] = []
+  IntegratorContinuousStateAttributes: ''
+  IntegratorStateIdentifier: 
+  IntegratorStateMustResolveToSignalObject: off
+  FilterContinuousStateAttributes: ''
+  FilterStateIdentifier: 
+  FilterStateMustResolveToSignalObject: off
+### MassSpringDamperWithController/PS-Simulink Converter
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: 1 = 1
+  AffineConversion: off
+  L1: n6
+### MassSpringDamperWithController/Position Command
+type: DiscretePulseGenerator
+  PulseType: Time based
+  TimeSource: Use simulation time
+  Amplitude: 0.5 = 0.5
+  Period: 5 = 5
+  PulseWidth: 50 = 50
+  PhaseDelay: 3 = 3
+  SampleTime: 1 = 1
+  VectorParams1D: on
+### MassSpringDamperWithController/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: provide
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: 0.001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n3
+### MassSpringDamperWithController/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n6
+### MassSpringDamperWithController/Spring
+library: fl_lib/Mechanical/Translational Elements/Translational Spring
+  spr_rate: k = 400 [N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  x: 0 = 0 [m] (specify on, High)
+  L1: n1
+  R1: n2
+### MassSpringDamperWithController/Sum
+type: Sum
+  IconShape: round
+  Inputs: |+-
+  CollapseMode: All dimensions
+  CollapseDim: 1 = 1
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: Inherit via internal rule
+  AccumDataTypeStr: Inherit: Inherit via internal rule
+  InputSameDT: off
+  LockScale: off
+  RndMeth: Floor
+  SaturateOnIntegerOverflow: off
+  SampleTime: -1 = -1
+
+## 신호
+MassSpringDamperWithController/PID Controller:1 -> MassSpringDamperWithController/Simulink-PS Converter:1
+MassSpringDamperWithController/Position Command:1 -> MassSpringDamperWithController/Sum:1
+MassSpringDamperWithController/PS-Simulink Converter:1 -> MassSpringDamperWithController/Sum:2
+MassSpringDamperWithController/Sum:1 -> MassSpringDamperWithController/PID Controller:1

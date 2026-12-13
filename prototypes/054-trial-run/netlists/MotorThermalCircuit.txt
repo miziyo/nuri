@@ -1,0 +1,402 @@
+# MotorThermalCircuit
+solver VariableStepAuto, stop 1500, reltol 1e-3, abstol 1e-3, maxstep 10
+
+## 블록
+### MotorThermalCircuit/Atmosphere Temperature
+library: fl_lib/Thermal/Thermal Sources/Temperature Source
+  temperature: 300 = 300 [K]
+  L1: n1
+### MotorThermalCircuit/Bearing PlateF Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 0.6 = 0.59999999999999998 [kg]
+  sp_heat: 447 = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n2
+### MotorThermalCircuit/Bearing PlateR Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 0.6 = 0.59999999999999998 [kg]
+  sp_heat: 447 = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n3
+### MotorThermalCircuit/BearingF-Atmosphere Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: 274.6 = 274.60000000000002 [cm^2]
+  heat_tr_coeff: 123.5 = 123.5 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n2
+  R1: n1
+### MotorThermalCircuit/BearingF-Case Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 145 = 145 [cm^2]
+  thickness: 18 = 18 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n2
+  R1: n4
+### MotorThermalCircuit/BearingR-Case Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 145 = 145 [cm^2]
+  thickness: 25 = 25 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n3
+  R1: n4
+### MotorThermalCircuit/BearingR-Flange Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 34.5 = 34.5 [cm^2]
+  thickness: 14 = 14 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n3
+  R1: n5
+### MotorThermalCircuit/Case-Atmosphere Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: 4240 = 4240 [cm^2]
+  heat_tr_coeff: 26.8 = 26.800000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+  R1: n1
+### MotorThermalCircuit/Demux
+type: Demux
+  Outputs: 3 = 3
+  DisplayOption: bar
+### MotorThermalCircuit/Flange Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 1.6 = 1.6000000000000001 [kg]
+  sp_heat: 447 = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n5
+### MotorThermalCircuit/Flange-Atmosphere Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: 324 = 324 [cm^2]
+  heat_tr_coeff: 123.4 = 123.40000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n5
+  R1: n1
+### MotorThermalCircuit/From
+type: From
+  GotoTag: T_Stator
+  IconDisplay: Tag
+### MotorThermalCircuit/Goto
+type: Goto
+  GotoTag: Q_Stator
+  IconDisplay: Tag
+  TagVisibility: global
+### MotorThermalCircuit/Goto1
+type: Goto
+  GotoTag: Q_Wind
+  IconDisplay: Tag
+  TagVisibility: global
+### MotorThermalCircuit/Goto2
+type: Goto
+  GotoTag: Q_Rotor
+  IconDisplay: Tag
+  TagVisibility: global
+### MotorThermalCircuit/Heat Generated by Power Losses
+type: FromFile
+  FileName: motor_losses.mat
+  OutDataTypeStr: Inherit: auto
+  SampleTime: 0 = 0
+  ExtrapolationBeforeFirstDataPoint: Linear extrapolation
+  InterpolationWithinTimeRange: Linear interpolation
+  ExtrapolationAfterLastDataPoint: Linear extrapolation
+  ZeroCross: off
+### MotorThermalCircuit/Heat Iron/From
+type: From
+  GotoTag: Q_Stator
+  IconDisplay: Tag
+### MotorThermalCircuit/Heat Iron/Goto
+type: Goto
+  GotoTag: T_Stator
+  IconDisplay: Tag
+  TagVisibility: global
+### MotorThermalCircuit/Heat Iron/PS-Simulink Converter
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: 1 = 1
+  AffineConversion: off
+  L1: n6
+### MotorThermalCircuit/Heat Iron/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: W
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n7
+### MotorThermalCircuit/Heat Iron/Stator Iron Power Losses
+library: fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+  L1: n8
+  R1: n7
+  R2: n9
+### MotorThermalCircuit/Heat Iron/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  L1: n8
+  R1: n9
+  R2: n6
+### MotorThermalCircuit/Heat Iron/Thermal Reference
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n9
+### MotorThermalCircuit/Heat Rotor/From2
+type: From
+  GotoTag: Q_Rotor
+  IconDisplay: Tag
+### MotorThermalCircuit/Heat Rotor/Rotor Power Losses
+library: fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+  L1: n10
+  R1: n11
+  R2: n12
+### MotorThermalCircuit/Heat Rotor/Simulink-PS Converter2
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: W
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n11
+### MotorThermalCircuit/Heat Rotor/Thermal Reference
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n12
+### MotorThermalCircuit/Heat Windings/From1
+type: From
+  GotoTag: Q_Wind
+  IconDisplay: Tag
+### MotorThermalCircuit/Heat Windings/Simulink-PS Converter1
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: W
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n13
+### MotorThermalCircuit/Heat Windings/Thermal Reference
+library: fl_lib/Thermal/Thermal Elements/Thermal Reference
+  L1: n14
+### MotorThermalCircuit/Heat Windings/Winding Power Losses
+library: fl_lib/Thermal/Thermal Sources/Controlled Heat Flow Rate Source
+  L1: n15
+  R1: n13
+  R2: n14
+### MotorThermalCircuit/Iron Stack-Case Conductance
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 4350 = 4350 [cm^2]
+  thickness: 26 = 26 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n8
+  R1: n4
+### MotorThermalCircuit/Motor Case Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 3.8 = 3.7999999999999998 [kg]
+  sp_heat: 903 = 903 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+### MotorThermalCircuit/Rotor Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 3.6 = 3.6000000000000001 [kg]
+  sp_heat: 447 = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n10
+### MotorThermalCircuit/Rotor-BearingF Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 26.4 = 26.399999999999999 [cm^2]
+  thickness: 2.5 = 2.5 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n10
+  R1: n2
+### MotorThermalCircuit/Rotor-BearingR Conduction
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 26.4 = 26.399999999999999 [cm^2]
+  thickness: 2.5 = 2.5 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 80.2 = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n10
+  R1: n3
+### MotorThermalCircuit/Rotor-Iron Convection
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: 1240 = 1240 [cm^2]
+  heat_tr_coeff: 156.8 = 156.80000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n10
+  R1: n4
+### MotorThermalCircuit/Scope
+type: Scope
+### MotorThermalCircuit/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n1
+### MotorThermalCircuit/Stator Iron Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 4.1 = 4.0999999999999996 [kg]
+  sp_heat: 447 = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n8
+### MotorThermalCircuit/Winding Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: 6.3 = 6.2999999999999998 [kg]
+  sp_heat: 385 = 385 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: 300 = 300 [K] (specify off, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n15
+### MotorThermalCircuit/Winding-Iron Conductance
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: 250 = 250 [cm^2]
+  thickness: 30 = 30 [cm]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: 360 = 360 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n15
+  R1: n8
+
+## 신호
+MotorThermalCircuit/Heat Iron/PS-Simulink Converter:1 -> MotorThermalCircuit/Heat Iron/Goto:1
+MotorThermalCircuit/Heat Iron/From:1 -> MotorThermalCircuit/Heat Iron/Simulink-PS Converter:1
+MotorThermalCircuit/Heat Rotor/From2:1 -> MotorThermalCircuit/Heat Rotor/Simulink-PS Converter2:1
+MotorThermalCircuit/Heat Windings/From1:1 -> MotorThermalCircuit/Heat Windings/Simulink-PS Converter1:1
+MotorThermalCircuit/From:1 -> MotorThermalCircuit/Scope:1
+MotorThermalCircuit/Demux:3 -> MotorThermalCircuit/Goto2:1
+MotorThermalCircuit/Demux:2 -> MotorThermalCircuit/Goto1:1
+MotorThermalCircuit/Demux:1 -> MotorThermalCircuit/Goto:1
+MotorThermalCircuit/Heat Generated by Power Losses:1 -> MotorThermalCircuit/Demux:1

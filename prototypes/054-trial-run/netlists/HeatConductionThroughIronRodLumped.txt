@@ -1,0 +1,200 @@
+# HeatConductionThroughIronRodLumped
+solver VariableStepAuto, stop 2500, reltol 1e-3, abstol 1e-3, maxstep 100
+
+## 블록
+### HeatConductionThroughIronRodLumped/Ambient Temperature
+library: fl_lib/Thermal/Thermal Sources/Temperature Source
+  temperature: T_air = 20 [degC]
+  L1: n1
+### HeatConductionThroughIronRodLumped/Base Heat Flow
+type: Scope
+### HeatConductionThroughIronRodLumped/Base Temperature
+library: fl_lib/Thermal/Thermal Sources/Temperature Source
+  temperature: T_base = 100 [degC]
+  L1: n2
+### HeatConductionThroughIronRodLumped/Rod/Conduction1A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n3
+  R1: n4
+### HeatConductionThroughIronRodLumped/Rod/Conduction1B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/2 = 0.10000000000000001 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/(m*K)]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+  R1: n5
+### HeatConductionThroughIronRodLumped/Rod/Convection Cyl
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl = 0.015707963267948967 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+  R1: n1
+### HeatConductionThroughIronRodLumped/Rod/Convection End
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A = 0.00049087385212340522 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n5
+  R1: n1
+### HeatConductionThroughIronRodLumped/Rod/Sensor/ 
+type: Goto
+  GotoTag: T_L
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodLumped/Rod/Sensor/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n6
+### HeatConductionThroughIronRodLumped/Rod/Sensor/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n4
+  R1: n6
+### HeatConductionThroughIronRodLumped/Rod/Thermal Mass
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m = 0.76576320931251218 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+### HeatConductionThroughIronRodLumped/Rod Temperature
+type: Scope
+### HeatConductionThroughIronRodLumped/Sensor/ 
+type: Goto
+  GotoTag: Q_B
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodLumped/Sensor/Heat Flow Rate Sensor
+library: fl_lib/Thermal/Thermal Sensors/Heat Flow Rate Sensor
+  L1: n2
+  R1: n7
+  R2: n3
+### HeatConductionThroughIronRodLumped/Sensor/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: W
+  AffineConversion: off
+  L1: n7
+### HeatConductionThroughIronRodLumped/Single Element Rod
+type: From
+  GotoTag: T_L
+  IconDisplay: Tag
+### HeatConductionThroughIronRodLumped/Single Element Rod1
+type: From
+  GotoTag: Q_B
+  IconDisplay: Tag
+### HeatConductionThroughIronRodLumped/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n2
+### HeatConductionThroughIronRodLumped/Output
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: on
+### HeatConductionThroughIronRodLumped/Output1
+type: Outport
+  Port: 2 = 2
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: on
+
+## 신호
+HeatConductionThroughIronRodLumped/Rod/Sensor/PSS:1 -> HeatConductionThroughIronRodLumped/Rod/Sensor/ :1
+HeatConductionThroughIronRodLumped/Sensor/PSS:1 -> HeatConductionThroughIronRodLumped/Sensor/ :1
+HeatConductionThroughIronRodLumped/Single Element Rod1:1 -> HeatConductionThroughIronRodLumped/Base Heat Flow:1
+HeatConductionThroughIronRodLumped/Single Element Rod1:1 -> HeatConductionThroughIronRodLumped/Output1:1
+HeatConductionThroughIronRodLumped/Single Element Rod1:1 -> HeatConductionThroughIronRodLumped/Output1:1
+HeatConductionThroughIronRodLumped/Single Element Rod1:1 -> HeatConductionThroughIronRodLumped/Base Heat Flow:1
+HeatConductionThroughIronRodLumped/Single Element Rod:1 -> HeatConductionThroughIronRodLumped/Rod Temperature:1
+HeatConductionThroughIronRodLumped/Single Element Rod:1 -> HeatConductionThroughIronRodLumped/Output:1
+HeatConductionThroughIronRodLumped/Single Element Rod:1 -> HeatConductionThroughIronRodLumped/Output:1
+HeatConductionThroughIronRodLumped/Single Element Rod:1 -> HeatConductionThroughIronRodLumped/Rod Temperature:1

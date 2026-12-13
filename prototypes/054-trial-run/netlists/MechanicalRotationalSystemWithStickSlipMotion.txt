@@ -1,0 +1,160 @@
+# MechanicalRotationalSystemWithStickSlipMotion
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol 1e-3, maxstep 0.2
+
+## 블록
+### MechanicalRotationalSystemWithStickSlipMotion/Angular Velocity Source
+library: fl_lib/Mechanical/Mechanical Sources/Ideal Angular Velocity Source
+  L1: n1
+  R1: n2
+  R2: n3
+### MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Repeating Sequence
+library: simulink/Sources/Repeating Sequence
+  rep_seq_t: [0 0.98 2 3 4.98 6 7 10] = [0 0.97999999999999998 2 3 4.9800000000000004 6 7 10]
+  rep_seq_y: [0 0 6 6 -6 -6 0 0] = [0 0 6 6 -6 -6 0 0]
+### MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n2
+### MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n2
+### MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Velocity
+type: Scope
+### MechanicalRotationalSystemWithStickSlipMotion/Inertia
+library: fl_lib/Mechanical/Rotational Elements/Inertia
+  inertia: 0.0001 = 0.0001 [kg*m^2]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  L1: n4
+### MechanicalRotationalSystemWithStickSlipMotion/Inertia Angle
+type: Scope
+### MechanicalRotationalSystemWithStickSlipMotion/MRRef Load
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n5
+### MechanicalRotationalSystemWithStickSlipMotion/MRRef Source
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n3
+### MechanicalRotationalSystemWithStickSlipMotion/Rotational Friction
+library: fl_lib/Mechanical/Rotational Elements/Rotational Friction
+  brkwy_trq: 25 = 25 [m*N]
+  brkwy_vel: 0.06035 = 0.060350000000000001 [rad/s]
+  Col_trq: 20 = 20 [m*N]
+  visc_coef: 0.001 = 0.001 [m*s*N/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  L1: n1
+  R1: n4
+### MechanicalRotationalSystemWithStickSlipMotion/Rotational Damper
+library: fl_lib/Mechanical/Rotational Elements/Rotational Damper
+  D: 0.01 = 0.01 [m*s*N/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  L1: n4
+  R1: n5
+### MechanicalRotationalSystemWithStickSlipMotion/Rotational Spring
+library: fl_lib/Mechanical/Rotational Elements/Rotational Spring
+  spr_rate: 6.5 = 6.5 [N*m/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  phi: 0 = 0 [rad] (specify off, High)
+  L1: n4
+  R1: n5
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/Ideal Rotational Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Rotational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  wrap_angle: simscape.enum.onoff.off = simscape.enum.onoff.off [1]
+  offset: 0 = 0 [rad]
+  L1: n4
+  R1: n6
+  R2: n7
+  R3: n8
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/MRRef
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n6
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/PS Terminator1
+library: fl_lib/Physical Signals/Sinks/PS Terminator
+  L1: n7
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/PS-Simulink Converter
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: 1 = 1
+  AffineConversion: off
+  L1: n8
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/Out1
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Source/Ideal Rotational Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Rotational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  wrap_angle: simscape.enum.onoff.off = simscape.enum.onoff.off [1]
+  offset: 0 = 0 [rad]
+  L1: n1
+  R1: n9
+  R2: n10
+  R3: n11
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Source/MRRef
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n9
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Source/PS Terminator1
+library: fl_lib/Physical Signals/Sinks/PS Terminator
+  L1: n10
+### MechanicalRotationalSystemWithStickSlipMotion/Sensor Source/PS Terminator2
+library: fl_lib/Physical Signals/Sinks/PS Terminator
+  L1: n11
+
+## 신호
+MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Repeating Sequence:1 -> MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Simulink-PS Converter:1
+MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Repeating Sequence:1 -> MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Velocity:1
+MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Repeating Sequence:1 -> MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Velocity:1
+MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Repeating Sequence:1 -> MechanicalRotationalSystemWithStickSlipMotion/Drive Signal/Simulink-PS Converter:1
+MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/PS-Simulink Converter:1 -> MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia/Out1:1
+MechanicalRotationalSystemWithStickSlipMotion/Sensor Inertia:1 -> MechanicalRotationalSystemWithStickSlipMotion/Inertia Angle:1

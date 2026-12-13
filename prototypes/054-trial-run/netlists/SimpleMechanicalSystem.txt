@@ -1,0 +1,201 @@
+# SimpleMechanicalSystem
+solver VariableStepAuto, stop 10.0, reltol 1e-3, abstol 1e-3, maxstep 0.2
+
+## 블록
+### SimpleMechanicalSystem/Force Input/Force
+type: Scope
+### SimpleMechanicalSystem/Force Input/Force Input
+library: simulink/Sources/Repeating Sequence
+  rep_seq_t: [0 0.2 0.34 3 3.22 6 6.2 10] = [0 0.20000000000000001 0.34000000000000002 3 3.2200000000000002 6 6.2000000000000002 10]
+  rep_seq_y: [0 0 12 12 -12 -12 0 0] = [0 0 12 12 -12 -12 0 0]
+### SimpleMechanicalSystem/Force Input/Simulink-PS Converter
+library: nesl_utility/Simulink-PS Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_input
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  NoiseDistribution: none
+  NoiseParameters: [] = []
+  Unit: 1 = 1
+  AffineConversion: off
+  FilteringAndDerivatives: zero
+  SimscapeFilterOrder: 1 = 1
+  InputFilterTimeConstant: .001 = 0.001
+  UdotUserProvided: 0 = 0
+  R1: n1
+### SimpleMechanicalSystem/Force Input/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n1
+### SimpleMechanicalSystem/Gear Box A
+library: fl_lib/Mechanical/Mechanisms/Gear Box
+  ratio: 5 = 5 [1]
+  t_in: 0 = 0 [N*m] (specify off, High)
+  t_out: 0 = 0 [N*m] (specify off, High)
+  L1: n2
+  R1: n3
+### SimpleMechanicalSystem/Gear Box B
+library: fl_lib/Mechanical/Mechanisms/Gear Box
+  ratio: 2 = 2 [1]
+  t_in: 0 = 0 [N*m] (specify off, High)
+  t_out: 0 = 0 [N*m] (specify off, High)
+  L1: n4
+  R1: n5
+### SimpleMechanicalSystem/GearBO Damper
+library: fl_lib/Mechanical/Rotational Elements/Rotational Damper
+  D: 0.0004 = 0.00040000000000000002 [m*s*N/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  L1: n6
+  R1: n7
+### SimpleMechanicalSystem/GearBO Spring
+library: fl_lib/Mechanical/Rotational Elements/Rotational Spring
+  spr_rate: 100 = 100 [N*m/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  phi: 0 = 0 [rad] (specify off, High)
+  L1: n5
+  R1: n6
+### SimpleMechanicalSystem/GearBS Damper
+library: fl_lib/Mechanical/Rotational Elements/Rotational Damper
+  D: 0.0006 = 0.00059999999999999995 [m*s*N/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  L1: n4
+  R1: n8
+### SimpleMechanicalSystem/GearBS Spring
+library: fl_lib/Mechanical/Rotational Elements/Rotational Spring
+  spr_rate: 100 = 100 [N*m/rad]
+  w: 0 = 0 [rad/s] (specify off, High)
+  t: 0 = 0 [N*m] (specify off, High)
+  phi: 0 = 0 [rad] (specify off, High)
+  L1: n8
+  R1: n4
+### SimpleMechanicalSystem/Lever
+library: fl_lib/Mechanical/Mechanisms/Lever
+  arm_AC: 0.1 = 0.10000000000000001 [m]
+  arm_BC: 0.1 = 0.10000000000000001 [m]
+  f_A: 0 = 0 [N] (specify off, High)
+  f_B: 0 = 0 [N] (specify off, High)
+  f_C: 0 = 0 [N] (specify off, High)
+  L1: n9
+  L2: n10
+  R1: n11
+### SimpleMechanicalSystem/Lever C Position
+type: Scope
+### SimpleMechanicalSystem/LeverC Damper
+library: fl_lib/Mechanical/Translational Elements/Translational Damper
+  D: 64 = 64 [s*N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n11
+  R1: n12
+### SimpleMechanicalSystem/LeverC Spring
+library: fl_lib/Mechanical/Translational Elements/Translational Spring
+  spr_rate: 10000 = 10000 [N/m]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  x: 0 = 0 [m] (specify off, High)
+  L1: n11
+  R1: n12
+### SimpleMechanicalSystem/MRRef GBA
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n13
+### SimpleMechanicalSystem/MRRef GBB
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n8
+### SimpleMechanicalSystem/MRRer GBO
+library: fl_lib/Mechanical/Rotational Elements/Mechanical Rotational Reference
+  L1: n7
+### SimpleMechanicalSystem/MTRef Load
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n12
+### SimpleMechanicalSystem/Mass
+library: fl_lib/Mechanical/Translational Elements/Mass
+  mass: 12 = 12 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  v: 0 = 0 [m/s] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n11
+### SimpleMechanicalSystem/Sensor/Ideal Translational Motion Sensor
+library: fl_lib/Mechanical/Mechanical Sensors/Ideal Translational Motion Sensor
+  reference: foundation.enum.MeasurementReference.difference = foundation.enum.MeasurementReference.difference [1]
+  acceleration_port: false = false [1]
+  velocity_port: true = true [1]
+  position_port: true = true [1]
+  offset: 0 = 0 [m]
+  L1: n11
+  R1: n14
+  R2: n15
+  R3: n16
+### SimpleMechanicalSystem/Sensor/MTR
+library: fl_lib/Mechanical/Translational Elements/Mechanical Translational Reference
+  L1: n14
+### SimpleMechanicalSystem/Sensor/PS-Simulink Converter
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: 1 = 1
+  AffineConversion: off
+  L1: n16
+### SimpleMechanicalSystem/Sensor/P
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: off
+### SimpleMechanicalSystem/Torque Source
+library: fl_lib/Mechanical/Mechanical Sources/Ideal Torque Source
+  L1: n2
+  R1: n1
+  R2: n13
+### SimpleMechanicalSystem/Wheel and Axle A
+library: fl_lib/Mechanical/Mechanisms/Wheel and Axle
+  R: 0.05 = 0.050000000000000003 [m]
+  or: 1 = 1 [1]
+  t: 0 = 0 [N*m] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n3
+  R1: n9
+### SimpleMechanicalSystem/Wheel and Axle B
+library: fl_lib/Mechanical/Mechanisms/Wheel and Axle
+  R: 0.08 = 0.080000000000000002 [m]
+  or: 1 = 1 [1]
+  t: 0 = 0 [N*m] (specify off, High)
+  f: 0 = 0 [N] (specify off, High)
+  L1: n6
+  R1: n10
+
+## 신호
+SimpleMechanicalSystem/Force Input/Force Input:1 -> SimpleMechanicalSystem/Force Input/Simulink-PS Converter:1
+SimpleMechanicalSystem/Force Input/Force Input:1 -> SimpleMechanicalSystem/Force Input/Force:1
+SimpleMechanicalSystem/Force Input/Force Input:1 -> SimpleMechanicalSystem/Force Input/Force:1
+SimpleMechanicalSystem/Force Input/Force Input:1 -> SimpleMechanicalSystem/Force Input/Simulink-PS Converter:1
+SimpleMechanicalSystem/Sensor/PS-Simulink Converter:1 -> SimpleMechanicalSystem/Sensor/P:1
+SimpleMechanicalSystem/Sensor:1 -> SimpleMechanicalSystem/Lever C Position:1

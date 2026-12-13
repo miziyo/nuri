@@ -1,0 +1,95 @@
+# 054 시운전: Simscape 예제 MassSpringDamperWithController를 옮긴 케이스.
+# 질량 3.6 kg (초기 속도 10 m/s), 스프링 400 N/m, 댐퍼 100 N·s/m, 이상 힘 원천.
+# 위치 명령 (Discrete Pulse Generator) − 측정 위치 → 연속 PID (병렬형, 필터 있음) → 힘.
+# 출력 1: 질량의 속도 [m/s], 위치 [m].
+[case]
+name = "msd_controller"
+solver = "system"
+
+[simulation]
+t_end = 10.0
+n_steps = 1000
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 0.1
+
+# Discrete Pulse Generator (시간 기반): 진폭 0.5 m, 주기 5 s, 폭 50 %, 지연 3 s.
+# 반복 수열로 같은 계단을 만든다: t < 3 s이면 0, 그 뒤 0.5 m 2.5 s, 0 m 2.5 s를 되풀이한다.
+[[block]]
+name = "position_command"
+type = "repeating_sequence"
+y_init = 0.0
+offset = 3.0
+durations = [2.5, 2.5]
+y_start = [0.5, 0.0]
+y_end = [0.5, 0.0]
+
+[[block]]
+name = "error"
+type = "sum"
+signs = [1, -1]
+
+# PID (병렬형): C(s) = P + I/s + D N s/(s + N), P = 700, I = 4000, D = 15, N = 100.
+# 상태 x₁ = ∫e dt, x₂ = N/(s + N) e.
+#   x₁' = e
+#   x₂' = −N x₂ + N e
+#   y = I x₁ − D N x₂ + (P + D N) e
+[[block]]
+name = "pid"
+type = "state_space"
+A = [[0.0, 0.0], [0.0, -100.0]]
+B = [[1.0], [100.0]]
+C = [[4000.0, -1500.0]]
+D = [[2200.0]]
+x0 = [0.0, 0.0]
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "MotionSensor"
+type = "translational_motion_sensor"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "ForceSource"
+type = "controlled_force_source"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "Mass"
+type = "mass"
+nodes = ["n1"]
+mass = 3.6
+v = 10.0
+
+[[block.component]]
+name = "Spring"
+type = "translational_spring"
+nodes = ["n1", "ground"]
+spr_rate = 400.0
+x = 0.0
+
+[[block.component]]
+name = "Damper"
+type = "translational_damper"
+nodes = ["n1", "ground"]
+D = 100.0
+
+[[connection]]
+from = "position_command:1"
+to = "error:1"
+
+[[connection]]
+from = "net:2"
+to = "error:2"
+
+[[connection]]
+from = "error:1"
+to = "pid:1"
+
+[[connection]]
+from = "pid:1"
+to = "net:1"

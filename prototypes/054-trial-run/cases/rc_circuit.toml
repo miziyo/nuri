@@ -1,0 +1,58 @@
+# 054 시운전: Simscape 예제 RCCircuitInSimulinkAndSimscape의 Simscape 쪽 회로를 옮긴 케이스.
+# 제어 전압 원천 → R1 (10 Ω) → C1 (1e-4 F, 직렬 저항 1e-6 Ω, 초기 전압 0 V) → 땅.
+# 원본의 Simulink 쪽 비교 회로 (전달 함수 1/(RC s)의 되먹임)는 옮기지 않는다.
+# 출력 1: C1 양단 전압 [V].
+[case]
+name = "rc_circuit"
+solver = "system"
+
+[simulation]
+t_end = 0.02
+n_steps = 2000
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 1e-3
+
+# Discrete Pulse Generator (시간 기반): 진폭 5 V, 주기 0.01 s, 폭 50 %, 지연 0.001 s.
+[[block]]
+name = "voltage"
+type = "repeating_sequence"
+y_init = 0.0
+offset = 0.001
+durations = [0.005, 0.005]
+y_start = [5.0, 0.0]
+y_end = [5.0, 0.0]
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "VoltageSensor"
+type = "voltage_sensor"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "Source"
+type = "controlled_voltage_source"
+nodes = ["n3", "ground"]
+
+[[block.component]]
+name = "R1"
+type = "resistor"
+nodes = ["n3", "n1"]
+R = 10.0
+
+[[block.component]]
+name = "C1"
+type = "capacitor"
+nodes = ["n1", "ground"]
+c = 1e-4
+r = 1e-6
+g = 0.0
+vc = 0.0
+
+[[connection]]
+from = "voltage:1"
+to = "net:1"

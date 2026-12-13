@@ -1,0 +1,757 @@
+# HeatConductionThroughIronRodSegmented
+solver VariableStepAuto, stop 2500, reltol 1e-3, abstol 1e-3, maxstep 100
+
+## 블록
+### HeatConductionThroughIronRodSegmented/Ambient Temperature
+library: fl_lib/Thermal/Thermal Sources/Temperature Source
+  temperature: T_air = 20 [degC]
+  L1: n1
+### HeatConductionThroughIronRodSegmented/Base Heat Flow
+type: Scope
+### HeatConductionThroughIronRodSegmented/Base Temperature
+library: fl_lib/Thermal/Thermal Sources/Temperature Source
+  temperature: T_base = 100 [degC]
+  L1: n2
+### HeatConductionThroughIronRodSegmented/Element   5 of 20
+type: From
+  GotoTag: T_2
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Element 10 of 20
+type: From
+  GotoTag: T_4
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Element 15 of 20
+type: From
+  GotoTag: T_6
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Element 20 of 1
+type: From
+  GotoTag: T_10
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Element 20 of 20
+type: From
+  GotoTag: T_8
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Mux
+type: Mux
+  Inputs: 5 = 5
+  DisplayOption: bar
+### HeatConductionThroughIronRodSegmented/Rod Element Temperatures
+type: Scope
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 1A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n3
+  R1: n4
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 1B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n4
+  R1: n5
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 2A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n5
+  R1: n6
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 2B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n6
+  R1: n7
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 3A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n7
+  R1: n8
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 3B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n8
+  R1: n9
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 4A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n9
+  R1: n10
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 4B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n10
+  R1: n11
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 5A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n11
+  R1: n12
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 5B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n12
+  R1: n13
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 6A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n13
+  R1: n14
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 6B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n14
+  R1: n15
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 7A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n15
+  R1: n16
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 7B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n16
+  R1: n17
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 8A
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n17
+  R1: n18
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 8B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n18
+  R1: n19
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 9
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n19
+  R1: n20
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Conduction 9B
+library: fl_lib/Thermal/Thermal Elements/Conductive Heat Transfer
+  thermal_type: foundation.enum.ConstantVariableTabulated.Constant = foundation.enum.ConstantVariableTabulated.Constant [1]
+  wall_geometry: foundation.enum.ConductionWallGeometry.Planar = foundation.enum.ConductionWallGeometry.Planar [1]
+  area: A = 0.00049087385212340522 [m^2]
+  thickness: L/(2*num_segments) = 0.011111111111111112 [m]
+  d_in: 0.05 = 0.050000000000000003 [m]
+  d_out: 0.1 = 0.10000000000000001 [m]
+  L: 1 = 1 [m]
+  th_cond_min: 10 = 10 [W/(K*m)]
+  th_cond: k = 80.200000000000003 [W/m/K]
+  th_cond_TLU: [413, 401, 392, 383, 371, 357, 342] = [413 401 392 383 371 357 342] [W/(K*m)]
+  temp_TLU: [200, 273, 400, 600, 800, 1000, 1200] = [200 273 400 600 800 1000 1200] [K]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n20
+  R1: n21
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 1
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n4
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 2
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n6
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 3
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n8
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 4
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n10
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 5
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n12
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 6
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n14
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 7
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n16
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 8
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n18
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection Cyl 9
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A_cyl/num_segments = 0.0017453292519943296 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/m^2/K]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, High)
+  Q: 0 = 0 [J/s] (specify off, High)
+  L1: n20
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Convection End
+library: fl_lib/Thermal/Thermal Elements/Convective Heat Transfer
+  thermal_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  area: A = 0.00049087385212340522 [m^2]
+  heat_tr_coeff: h = 32.100000000000001 [W/(m^2 * K)]
+  min_heat_tr_coeff: 1e-3 = 0.001 [W/(K*m^2)]
+  T: 0 = 0 [K] (specify off, None)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n21
+  R1: n1
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor1/Goto1
+type: Goto
+  GotoTag: T_2
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor1/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n22
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor1/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n4
+  R1: n22
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor2/Goto1
+type: Goto
+  GotoTag: T_4
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor2/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n23
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor2/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n8
+  R1: n23
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor3/Goto1
+type: Goto
+  GotoTag: T_6
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor3/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n24
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor3/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n12
+  R1: n24
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor4/Goto1
+type: Goto
+  GotoTag: T_8
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor4/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n25
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor4/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n16
+  R1: n25
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor5/Goto1
+type: Goto
+  GotoTag: T_10
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor5/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: degC
+  AffineConversion: on
+  L1: n26
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor5/Temperature Sensor
+library: fl_lib/Thermal/Thermal Sensors/Temperature Sensor
+  temperature_measure: foundation.enum.MeasurementReference.absolute = foundation.enum.MeasurementReference.absolute [1]
+  L1: n20
+  R1: n26
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 1
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n4
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 2
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n6
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 3
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n8
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 4
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n10
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 5
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n12
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 6
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n14
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 7
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n16
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 8
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n18
+### HeatConductionThroughIronRodSegmented/Segmented Rod/Thermal Mass 9
+library: fl_lib/Thermal/Thermal Elements/Thermal Mass
+  mass_type: foundation.enum.constant_variable.constant = foundation.enum.constant_variable.constant [1]
+  mass: m/num_segments = 0.085084801034723573 [kg]
+  sp_heat: c = 447 [J/kg/K]
+  mass_min: 1e-6 = 9.9999999999999995e-07 [kg]
+  num_ports: foundation.enum.numPorts2.one = foundation.enum.numPorts2.one [1]
+  m: 1 = 1 [kg] (specify off, High)
+  T: T_init = 20 [degC] (specify on, High)
+  Q: 0 = 0 [W] (specify off, None)
+  L1: n20
+### HeatConductionThroughIronRodSegmented/Sensor/ 
+type: Goto
+  GotoTag: Q_B
+  IconDisplay: Tag
+  TagVisibility: global
+### HeatConductionThroughIronRodSegmented/Sensor/Heat Flow Rate Sensor
+library: fl_lib/Thermal/Thermal Sensors/Heat Flow Rate Sensor
+  L1: n2
+  R1: n27
+  R2: n3
+### HeatConductionThroughIronRodSegmented/Sensor/PSS
+library: nesl_utility/PS-Simulink Converter
+  PhysicalDomain: network_engine_domain
+  SubClassName: ps_output
+  LeftPortType: input
+  RightPortType: output
+  PseudoPeriodic: off
+  Frequencies: [] = []
+  VectorFormat: 1-D array
+  Unit: W
+  AffineConversion: off
+  L1: n27
+### HeatConductionThroughIronRodSegmented/Single Element Rod1
+type: From
+  GotoTag: Q_B
+  IconDisplay: Tag
+### HeatConductionThroughIronRodSegmented/Solver Configuration
+library: nesl_utility/Solver Configuration
+  R1: n2
+### HeatConductionThroughIronRodSegmented/Output1
+type: Outport
+  Port: 1 = 1
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: on
+### HeatConductionThroughIronRodSegmented/Output2
+type: Outport
+  Port: 2 = 2
+  SignalName: 
+  StorageClass: Auto
+  IconDisplay: Port number
+  OutputFunctionCall: off
+  OutMin: [] = []
+  OutMax: [] = []
+  OutDataTypeStr: Inherit: auto
+  LockScale: off
+  BusOutputAsStruct: off
+  BusVirtuality: inherit
+  DataMode: inherit
+  Unit: inherit
+  PortDimensions: -1 = -1
+  VarSizeSig: Inherit
+  SampleTime: -1 = -1
+  SignalType: auto
+  EnsureOutportIsVirtual: off
+  OutputWhenDisabled: held
+  InitialOutput: [] = []
+  MustResolveToSignalObject: off
+  OutputWhenUnConnected: off
+  OutputWhenUnconnectedValue: 0 = 0
+  VectorParamsAs1DForOutWhenUnconnected: on
+
+## 신호
+HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor1/PSS:1 -> HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor1/Goto1:1
+HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor2/PSS:1 -> HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor2/Goto1:1
+HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor3/PSS:1 -> HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor3/Goto1:1
+HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor4/PSS:1 -> HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor4/Goto1:1
+HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor5/PSS:1 -> HeatConductionThroughIronRodSegmented/Segmented Rod/Sensor5/Goto1:1
+HeatConductionThroughIronRodSegmented/Sensor/PSS:1 -> HeatConductionThroughIronRodSegmented/Sensor/ :1
+HeatConductionThroughIronRodSegmented/Element 20 of 1:1 -> HeatConductionThroughIronRodSegmented/Mux:5
+HeatConductionThroughIronRodSegmented/Single Element Rod1:1 -> HeatConductionThroughIronRodSegmented/Base Heat Flow:1
+HeatConductionThroughIronRodSegmented/Single Element Rod1:1 -> HeatConductionThroughIronRodSegmented/Output2:1
+HeatConductionThroughIronRodSegmented/Single Element Rod1:1 -> HeatConductionThroughIronRodSegmented/Output2:1
+HeatConductionThroughIronRodSegmented/Single Element Rod1:1 -> HeatConductionThroughIronRodSegmented/Base Heat Flow:1
+HeatConductionThroughIronRodSegmented/Element 20 of 20:1 -> HeatConductionThroughIronRodSegmented/Mux:4
+HeatConductionThroughIronRodSegmented/Element 10 of 20:1 -> HeatConductionThroughIronRodSegmented/Mux:2
+HeatConductionThroughIronRodSegmented/Element   5 of 20:1 -> HeatConductionThroughIronRodSegmented/Mux:1
+HeatConductionThroughIronRodSegmented/Element 15 of 20:1 -> HeatConductionThroughIronRodSegmented/Mux:3
+HeatConductionThroughIronRodSegmented/Mux:1 -> HeatConductionThroughIronRodSegmented/Output1:1
+HeatConductionThroughIronRodSegmented/Mux:1 -> HeatConductionThroughIronRodSegmented/Rod Element Temperatures:1
+HeatConductionThroughIronRodSegmented/Mux:1 -> HeatConductionThroughIronRodSegmented/Rod Element Temperatures:1
+HeatConductionThroughIronRodSegmented/Mux:1 -> HeatConductionThroughIronRodSegmented/Output1:1

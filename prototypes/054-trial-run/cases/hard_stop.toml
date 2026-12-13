@@ -1,0 +1,91 @@
+# 054 시운전: Simscape 예제 MechanicalSystemWithTranslationalHardStop을 옮긴 케이스.
+# 속도 원천 → 스프링 (1500 N/m) → 질량 1 (1 kg, 댐퍼 100 N·s/m) → 하드 스톱 → 질량 2 (1 kg, 댐퍼 100 N·s/m).
+# 하드 스톱: 틈 ±0.1 m, 강성 1e6 N/m, 감쇠 350 N·s/m, model = fulldamped (Simscape 열거값 3).
+# 출력 1: 질량 1의 속도 [m/s], 위치 [m]. 출력 2: 질량 2의 속도 [m/s], 위치 [m].
+[case]
+name = "hard_stop"
+solver = "system"
+
+[simulation]
+t_end = 40.0
+n_steps = 4000
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 1.0
+
+# Simulink Repeating Sequence [m/s]:
+# 시각 [0 0.1 0.2 2 2.2 6.1 6.3 11.1 11.3 17 17.2 24.1 24.5 32.1 32.7 36.85 37.35 40 50]
+# 값 [-0.01 -0.01 0.38 0.38 -0.41 -0.41 0.39 0.39 -0.41 -0.41 0.4 0.4 -0.41 -0.41 0.4 0.4 0 0 0.01]
+[[block]]
+name = "velocity_input"
+type = "repeating_sequence"
+durations = [0.1, 0.1, 1.8, 0.2, 3.9, 0.2, 4.8, 0.2, 5.7, 0.2, 6.9, 0.4, 7.6, 0.6, 4.15, 0.5, 2.65, 10.0]
+y_start = [-0.01, -0.01, 0.38, 0.38, -0.41, -0.41, 0.39, 0.39, -0.41, -0.41, 0.4, 0.4, -0.41, -0.41, 0.4, 0.4, 0.0, 0.0]
+y_end = [-0.01, 0.38, 0.38, -0.41, -0.41, 0.39, 0.39, -0.41, -0.41, 0.4, 0.4, -0.41, -0.41, 0.4, 0.4, 0.0, 0.0, 0.01]
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "SensorM1"
+type = "translational_motion_sensor"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "SensorM2"
+type = "translational_motion_sensor"
+nodes = ["n3", "ground"]
+
+[[block.component]]
+name = "VelocitySource"
+type = "controlled_velocity_source"
+nodes = ["n12", "ground"]
+
+[[block.component]]
+name = "SpringM1"
+type = "translational_spring"
+nodes = ["n12", "n1"]
+spr_rate = 1500.0
+
+[[block.component]]
+name = "Mass1"
+type = "mass"
+nodes = ["n1"]
+mass = 1.0
+
+[[block.component]]
+name = "DamperM1"
+type = "translational_damper"
+nodes = ["n1", "ground"]
+D = 100.0
+
+[[block.component]]
+name = "HardStop"
+type = "translational_hard_stop"
+nodes = ["n1", "n3"]
+upper_bnd = 0.1
+lower_bnd = -0.1
+model = "fulldamped"
+stiff_up = 1e6
+stiff_low = 1e6
+D_up = 350.0
+D_low = 350.0
+x = 0.0
+
+[[block.component]]
+name = "Mass2"
+type = "mass"
+nodes = ["n3"]
+mass = 1.0
+
+[[block.component]]
+name = "DamperM2"
+type = "translational_damper"
+nodes = ["n3", "ground"]
+D = 100.0
+
+[[connection]]
+from = "velocity_input:1"
+to = "net:1"

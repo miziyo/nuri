@@ -1,0 +1,68 @@
+# 054 시운전: Simscape 예제 MechanicalRotationalSystemWithStickSlipMotion을 옮긴 케이스.
+# 각속도 원천 → 회전 마찰 → 관성 1e-4 kg·m² (스프링 6.5 N·m/rad, 댐퍼 0.01 N·m·s/rad로 땅에 묶임).
+# 마찰: 정지 마찰 25 N·m, 정지 마찰 속도 0.06035 rad/s, 쿨롱 마찰 20 N·m, 점성 0.001 N·m·s/rad.
+# 출력 1: 관성의 각속도 [rad/s], 각 [rad].
+[case]
+name = "stick_slip"
+solver = "system"
+
+[simulation]
+t_end = 10.0
+n_steps = 1000
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 0.2
+
+# Simulink Repeating Sequence [rad/s]: 시각 [0 0.98 2 3 4.98 6 7 10], 값 [0 0 6 6 -6 -6 0 0].
+[[block]]
+name = "drive_signal"
+type = "repeating_sequence"
+durations = [0.98, 1.02, 1.0, 1.98, 1.02, 1.0, 3.0]
+y_start = [0.0, 0.0, 6.0, 6.0, -6.0, -6.0, 0.0]
+y_end = [0.0, 6.0, 6.0, -6.0, -6.0, 0.0, 0.0]
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "SensorInertia"
+type = "rotational_motion_sensor"
+nodes = ["n4", "ground"]
+
+[[block.component]]
+name = "AngularVelocitySource"
+type = "controlled_angular_velocity_source"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "RotationalFriction"
+type = "rotational_friction"
+nodes = ["n1", "n4"]
+brkwy_trq = 25.0
+brkwy_vel = 0.06035
+Col_trq = 20.0
+visc_coef = 0.001
+
+[[block.component]]
+name = "Inertia"
+type = "inertia"
+nodes = ["n4"]
+inertia = 1e-4
+
+[[block.component]]
+name = "RotationalDamper"
+type = "rotational_damper"
+nodes = ["n4", "ground"]
+D = 0.01
+
+[[block.component]]
+name = "RotationalSpring"
+type = "rotational_spring"
+nodes = ["n4", "ground"]
+spr_rate = 6.5
+
+[[connection]]
+from = "drive_signal:1"
+to = "net:1"

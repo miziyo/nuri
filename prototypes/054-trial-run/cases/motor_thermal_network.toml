@@ -1,0 +1,205 @@
+# 054 시운전: MotorThermalCircuit의 열 회로망 부분. make_motor_thermal.m이 손실 입력 블록 뒤에 붙인다.
+# 입력 1: 고정자 철심 손실 [W], 입력 2: 권선 손실 [W], 입력 3: 회전자 손실 [W].
+# 마디 이름은 Simscape 넷리스트의 번호를 쓴다. n1 = 대기 (300 K).
+[[block]]
+name = "motor"
+type = "physical_network"
+
+[[block.component]]
+name = "WindingSensor"
+type = "temperature_sensor"
+nodes = ["n15", "ground"]
+
+[[block.component]]
+name = "StatorIronSensor"
+type = "temperature_sensor"
+nodes = ["n8", "ground"]
+
+[[block.component]]
+name = "RotorSensor"
+type = "temperature_sensor"
+nodes = ["n10", "ground"]
+
+[[block.component]]
+name = "CaseSensor"
+type = "temperature_sensor"
+nodes = ["n4", "ground"]
+
+[[block.component]]
+name = "FlangeSensor"
+type = "temperature_sensor"
+nodes = ["n5", "ground"]
+
+[[block.component]]
+name = "BearingPlateFSensor"
+type = "temperature_sensor"
+nodes = ["n2", "ground"]
+
+[[block.component]]
+name = "BearingPlateRSensor"
+type = "temperature_sensor"
+nodes = ["n3", "ground"]
+
+# Simscape Controlled Heat Flow Rate Source: 열은 A (기준)에서 B (질량)로 흐른다.
+[[block.component]]
+name = "StatorIronPowerLosses"
+type = "controlled_heat_flow_rate_source"
+nodes = ["ground", "n8"]
+
+[[block.component]]
+name = "WindingPowerLosses"
+type = "controlled_heat_flow_rate_source"
+nodes = ["ground", "n15"]
+
+[[block.component]]
+name = "RotorPowerLosses"
+type = "controlled_heat_flow_rate_source"
+nodes = ["ground", "n10"]
+
+[[block.component]]
+name = "AtmosphereTemperature"
+type = "temperature_source"
+nodes = ["n1"]
+temperature = 300.0
+
+[[block.component]]
+name = "WindingThermalMass"
+type = "thermal_mass"
+nodes = ["n15"]
+mass = 6.3
+sp_heat = 385.0
+T = 300.0
+
+[[block.component]]
+name = "StatorIronThermalMass"
+type = "thermal_mass"
+nodes = ["n8"]
+mass = 4.1
+sp_heat = 447.0
+T = 300.0
+
+[[block.component]]
+name = "RotorThermalMass"
+type = "thermal_mass"
+nodes = ["n10"]
+mass = 3.6
+sp_heat = 447.0
+T = 300.0
+
+[[block.component]]
+name = "MotorCaseThermalMass"
+type = "thermal_mass"
+nodes = ["n4"]
+mass = 3.8
+sp_heat = 903.0
+T = 300.0
+
+[[block.component]]
+name = "FlangeThermalMass"
+type = "thermal_mass"
+nodes = ["n5"]
+mass = 1.6
+sp_heat = 447.0
+T = 300.0
+
+[[block.component]]
+name = "BearingPlateFThermalMass"
+type = "thermal_mass"
+nodes = ["n2"]
+mass = 0.6
+sp_heat = 447.0
+T = 300.0
+
+[[block.component]]
+name = "BearingPlateRThermalMass"
+type = "thermal_mass"
+nodes = ["n3"]
+mass = 0.6
+sp_heat = 447.0
+T = 300.0
+
+# 전도: area [cm²] × 1e-4, thickness [cm] × 1e-2.
+[[block.component]]
+name = "WindingIronConductance"
+type = "conductive_heat_transfer"
+nodes = ["n15", "n8"]
+area = 0.025
+thickness = 0.3
+th_cond = 360.0
+
+[[block.component]]
+name = "IronStackCaseConductance"
+type = "conductive_heat_transfer"
+nodes = ["n8", "n4"]
+area = 0.435
+thickness = 0.26
+th_cond = 80.2
+
+[[block.component]]
+name = "RotorBearingFConduction"
+type = "conductive_heat_transfer"
+nodes = ["n10", "n2"]
+area = 0.00264
+thickness = 0.025
+th_cond = 80.2
+
+[[block.component]]
+name = "RotorBearingRConduction"
+type = "conductive_heat_transfer"
+nodes = ["n10", "n3"]
+area = 0.00264
+thickness = 0.025
+th_cond = 80.2
+
+[[block.component]]
+name = "BearingFCaseConduction"
+type = "conductive_heat_transfer"
+nodes = ["n2", "n4"]
+area = 0.0145
+thickness = 0.18
+th_cond = 80.2
+
+[[block.component]]
+name = "BearingRCaseConduction"
+type = "conductive_heat_transfer"
+nodes = ["n3", "n4"]
+area = 0.0145
+thickness = 0.25
+th_cond = 80.2
+
+[[block.component]]
+name = "BearingRFlangeConduction"
+type = "conductive_heat_transfer"
+nodes = ["n3", "n5"]
+area = 0.00345
+thickness = 0.14
+th_cond = 80.2
+
+# 대류: area [cm²] × 1e-4.
+[[block.component]]
+name = "RotorIronConvection"
+type = "convective_heat_transfer"
+nodes = ["n10", "n4"]
+area = 0.124
+heat_tr_coeff = 156.8
+
+[[block.component]]
+name = "CaseAtmosphereConvection"
+type = "convective_heat_transfer"
+nodes = ["n4", "n1"]
+area = 0.424
+heat_tr_coeff = 26.8
+
+[[block.component]]
+name = "BearingFAtmosphereConvection"
+type = "convective_heat_transfer"
+nodes = ["n2", "n1"]
+area = 0.02746
+heat_tr_coeff = 123.5
+
+[[block.component]]
+name = "FlangeAtmosphereConvection"
+type = "convective_heat_transfer"
+nodes = ["n5", "n1"]
+area = 0.0324
+heat_tr_coeff = 123.4

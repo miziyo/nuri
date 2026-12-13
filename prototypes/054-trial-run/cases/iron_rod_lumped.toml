@@ -1,0 +1,82 @@
+# 054 시운전: Simscape 예제 HeatConductionThroughIronRodLumped를 옮긴 케이스.
+# 막대: 철, 길이 L = 0.2 m, 지름 D = 0.025 m. 밑면 100 °C, 공기 20 °C.
+# 원본 °C 값은 K로 바꾼다 (T [K] = T [°C] + 273.15).
+# 출력 1: 막대 온도 [K]. 출력 2: 밑면에서 들어가는 열 흐름 [W].
+[case]
+name = "iron_rod_lumped"
+solver = "system"
+
+[simulation]
+t_end = 2500.0
+n_steps = 250
+method = "bdf"
+relative_tolerance = 1e-3
+absolute_tolerance = 1e-3
+maximum_step = 100.0
+
+[[block]]
+name = "rod"
+type = "physical_network"
+
+[[block.component]]
+name = "RodTemperature"
+type = "temperature_sensor"
+nodes = ["mass", "ground"]
+
+[[block.component]]
+name = "BaseHeatFlow"
+type = "heat_flow_rate_sensor"
+nodes = ["base", "base_out"]
+
+[[block.component]]
+name = "BaseTemperature"
+type = "temperature_source"
+nodes = ["base"]
+temperature = 373.15
+
+[[block.component]]
+name = "AmbientTemperature"
+type = "temperature_source"
+nodes = ["air"]
+temperature = 293.15
+
+# 막대 절반 길이의 전도: area = πD²/4, thickness = L/2.
+[[block.component]]
+name = "Conduction1A"
+type = "conductive_heat_transfer"
+nodes = ["base_out", "mass"]
+area = 4.9087385212340522e-4
+thickness = 0.1
+th_cond = 80.2
+
+[[block.component]]
+name = "ThermalMass"
+type = "thermal_mass"
+nodes = ["mass"]
+mass = 0.76576320931251218
+sp_heat = 447.0
+T = 293.15
+
+# 원통 옆면의 대류: area = πDL.
+[[block.component]]
+name = "ConvectionCyl"
+type = "convective_heat_transfer"
+nodes = ["mass", "air"]
+area = 0.015707963267948967
+heat_tr_coeff = 32.1
+
+[[block.component]]
+name = "Conduction1B"
+type = "conductive_heat_transfer"
+nodes = ["mass", "tip"]
+area = 4.9087385212340522e-4
+thickness = 0.1
+th_cond = 80.2
+
+# 끝면의 대류: area = πD²/4.
+[[block.component]]
+name = "ConvectionEnd"
+type = "convective_heat_transfer"
+nodes = ["tip", "air"]
+area = 4.9087385212340522e-4
+heat_tr_coeff = 32.1
