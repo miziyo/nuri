@@ -130,6 +130,15 @@ function lookup_table_from_params(params, grid_keys)
     return LookupTable(grids, values; interpolation, extrapolation)
 end
 
+function scattered_lookup_table_from_params(params, coordinate_keys)
+    if length(coordinate_keys) == 2 && haskey(params, "x3")
+        throw(ArgumentError("x3 is not allowed for a two-dimensional scattered lookup table"))
+    end
+    coordinates = map(key -> required(params, key), coordinate_keys)
+    extrapolation = signal_option_from_params(params, "extrap_method", "linear", ("linear", "nearest"))
+    return ScatteredLookupTable(coordinates, required(params, "f"); extrapolation)
+end
+
 # TOML에서 바깥 배열부터 각 축의 첨자 순서대로 읽는다.
 function read_lookup_table_axis!(values, entries, indices)
     axis = length(indices) + 1
