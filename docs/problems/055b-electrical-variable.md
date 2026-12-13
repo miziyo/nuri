@@ -17,7 +17,7 @@
 | 7 | 구현 (Codex 1회차) | Codex가 구현 전에 멈췄다 | 시험 8의 괄호 설명 "F_g가 ξ = 1에서 0"이 틀렸다. ε₁ 때문에 영점은 ξ = 1 − ε₁² = 0.99999999다 | 설명을 고쳤다. 식과 허용 범위는 원래 맞았다 | 해결 |
 | 8 | 구현 (Codex 2회차) | 기존 열 격자 벤치마크가 `UndefVarError: ThermalResistor`로 멈췄다 | 새 `NuriNetwork.ThermalResistor`가 기존 `NuriSystem.ThermalResistor`와 같은 이름이었다. `benchmarks/system_speed_models.jl`이 두 패키지를 함께 불러 모듈명 없이 쓴다 | 새 부품 이름을 `ElectricalThermalResistor`로 바꿨다 (`ElectricalSwitch`와 같은 규칙). CLI `type` "thermal_resistor"는 겹치지 않아 그대로 둔다 | 해결 |
 | 9 | 속도 측정 | C1, C2의 BDF·NDF 7점이 최소 걸음 오류로 끝났다 | rtol 3.16e-15와 1e-15는 반올림 한계 밖이다 | NaN으로 기록한다 | 받아들임 |
-| 10 | 속도 측정 | C3 BDF rtol 1e-15의 측정이 끝나지 않았다 | 풀이기가 오류 없이 아주 작은 걸음을 계속 받아들였다 (1,000만 걸음 뒤 t = 2.9e-6 s, 목표 2 s). 풀이기에 걸음 수 상한이 없다 | BDF·NDF의 rtol < 1e-14 두 점은 풀지 않고 NaN으로 기록한다 (검수 에이전트가 측정 스크립트를 고침). 055a에서도 이 두 점만 실패했고, 판정을 바꾸지 못한다 | 우회 |
+| 10 | 속도 측정 | C3 BDF rtol 1e-15의 측정이 끝나지 않았다 | 풀이기가 오류 없이 아주 작은 걸음을 계속 받아들였다 (1,000만 걸음 뒤 t = 2.9e-6 s, 목표 2 s). 풀이기에 걸음 수 상한이 없다 | BDF·NDF의 rtol < 1e-14 두 점은 풀지 않고 NaN으로 기록한다 (검수 에이전트가 측정 스크립트를 고침). 055a에서도 이 두 점만 실패했고, 판정을 바꾸지 못한다. 병합 뒤 한 번 끝까지 돌렸다: CSV 277줄, 종료 코드 0, NaN은 건너뛴 16점 (4 회로 × BDF·NDF × 2 rtol)뿐 | 우회 |
 
 ## 남은 일
 
