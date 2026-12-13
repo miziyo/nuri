@@ -99,6 +99,10 @@ function nearest_hull_vertex(block, u)
     return argmin(distances)
 end
 
+# 사건 직후의 입력은 경계 위에 있어 새 모드의 감시 값이 반올림으로 −1e-16쯤 된다.
+# 이 크기의 음수는 유효로 보아야 한다 (S5에서 단체 3 → 6 직후 다시 3으로 되돌아가 사건을 놓쳤다).
+const MODE_TOLERANCE = 1e-10
+
 function locate(block, u)
     best = 0
     best_min = -Inf
@@ -109,7 +113,8 @@ function locate(block, u)
             best = s
         end
     end
-    if best_min >= 0
+    # 자료점이나 면 위에서는 붙은 단체의 min λ가 모두 −1e-17쯤일 수 있다 (refresh_mode!와 같은 허용 오차).
+    if best_min >= -MODE_TOLERANCE
         return best
     end
     return -nearest_hull_vertex(block, u)
@@ -198,9 +203,6 @@ function apply_event!(x, block::ScatteredP, u, t, index, mode)
     return nothing
 end
 
-# 사건 직후의 입력은 경계 위에 있어 새 모드의 감시 값이 반올림으로 −1e-16쯤 된다.
-# 이 크기의 음수는 유효로 보아야 한다 (S5에서 단체 3 → 6 직후 다시 3으로 되돌아가 사건을 놓쳤다).
-const MODE_TOLERANCE = 1e-10
 
 function diameter(block)
     return maximum(norm(block.points[i, :] - block.points[j, :]) for i in axes(block.points, 1), j in axes(block.points, 1))
