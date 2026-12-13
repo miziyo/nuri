@@ -20,6 +20,9 @@ include("electrical_sensors.jl")
 include("electrical_reference_elements.jl")
 include("electrical_twoports.jl")
 include("electrical_controlled_sources.jl")
+include("electrical_switching.jl")
+include("electrical_nonlinear_elements.jl")
+include("electrical_mutual_inductor.jl")
 include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
@@ -73,6 +76,7 @@ export FloatingReference, InfiniteResistance, OpenCircuit, Gyrator, IdealTransfo
        RotationalElectromechanicalConverter, TranslationalElectromechanicalConverter,
        VoltageControlledVoltageSource, VoltageControlledCurrentSource,
        CurrentControlledVoltageSource, CurrentControlledCurrentSource
+export ElectricalSwitch, VariableResistor, Memristor, MutualInductor, ElectricalThermalResistor
 export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper, RotationalDamper,
        TranslationalInerter, RotationalInerter, ControlledForceSource, ControlledTorqueSource,
        ControlledVelocitySource, ControlledAngularVelocitySource, TranslationalMotionSensor,

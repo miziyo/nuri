@@ -1,0 +1,70 @@
+[case]
+name = "switched_rc"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 0.04
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "Vs"
+type = "dc_voltage_source"
+nodes = ["s", "ground"]
+v0 = 10
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["s", "a"]
+R = 100
+
+[[block.component]]
+name = "I"
+type = "current_sensor"
+nodes = ["a", "b"]
+
+[[block.component]]
+name = "SW"
+type = "switch"
+nodes = ["b", "c"]
+R_closed = 0.01
+G_open = 1e-8
+Threshold = 0.5
+
+[[block.component]]
+name = "C"
+type = "capacitor"
+nodes = ["c", "ground"]
+c = 10e-6
+r = 0
+g = 0
+vc = 0
+
+[[block.component]]
+name = "RL"
+type = "resistor"
+nodes = ["c", "ground"]
+R = 1000
+
+[[block.component]]
+name = "V"
+type = "voltage_sensor"
+nodes = ["c", "ground"]
+
+[[block]]
+name = "vT"
+type = "sine_wave"
+amplitude = 1
+bias = 0
+frequency_SI = 50
+
+[[connection]]
+from = "vT:1"
+to = "net:1"
