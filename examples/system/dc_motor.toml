@@ -1,0 +1,64 @@
+[case]
+name = "dc_motor"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 0.5
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "Vs"
+type = "dc_voltage_source"
+nodes = ["s", "ground"]
+v0 = 12.0
+
+[[block.component]]
+name = "R"
+type = "resistor"
+nodes = ["s", "a"]
+R = 2.0
+
+[[block.component]]
+name = "L"
+type = "inductor"
+nodes = ["a", "b"]
+l = 0.01
+r = 0.0
+g = 0.0
+i_L = 0.0
+
+[[block.component]]
+name = "I"
+type = "current_sensor"
+nodes = ["b", "c"]
+
+[[block.component]]
+name = "M"
+type = "rotational_electromechanical_converter"
+nodes = ["c", "ground", "w", "ground"]
+K = 0.05
+
+[[block.component]]
+name = "J"
+type = "inertia"
+nodes = ["w"]
+inertia = 1e-3
+w = 0.0
+
+[[block.component]]
+name = "B"
+type = "rotational_damper"
+nodes = ["w", "ground"]
+D = 1e-4
+
+[[block.component]]
+name = "S"
+type = "rotational_motion_sensor"
+nodes = ["w", "ground"]
