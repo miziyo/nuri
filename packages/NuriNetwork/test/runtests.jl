@@ -42,6 +42,7 @@ include("synchronizer.jl")
 include("planetary_gears.jl")
 include("gear_losses.jl")
 include("gear_load_efficiency.jl")
+include("gear_backlash.jl")
 include("recording.jl")
 include("dependent_state_drift.jl")
 

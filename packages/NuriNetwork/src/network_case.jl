@@ -82,7 +82,11 @@ const NETWORK_COMPONENT_TYPES = (
     lever=(Lever, (arm_AC=:arm_AC_m, arm_BC=:arm_BC_m)),
     wheel_and_axle=(WheelAndAxle, (R=:radius_m, or=:orientation)),
     simple_gear=(SimpleGear, (;
-        ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc, SYMMETRIC_GEAR_KEYS..., LOAD_GEAR_KEYS...)),
+        ratio=:ratio, rotation_direction=:output_direction, mu_visc=:mu_visc, SYMMETRIC_GEAR_KEYS..., LOAD_GEAR_KEYS...,
+        enable_backlash=:enable_backlash, hardstop_model=:hard_stop_model, backlash_distance=:backlash_m,
+        r_base=:base_radius_m, transition=:transition_m, backlash_stiffness=:stiffness_N_m,
+        backlash_damping=:damping_N_s_m, coeff_rest=:restitution, v_tol=:velocity_tolerance_m_s,
+        f_tol=:force_tolerance_N, tau=:thermal_time_constant_s, x_backlash=:initial_position_m)),
     simple_gear_variable_efficiency=(SimpleGearVariableEfficiency, (
         ratio=:ratio, rotation_direction=:output_direction, min_efficiency=:minimum_efficiency,
         pwr_thr=:power_threshold_W, mu_visc=:mu_visc, thermal_port=:thermal_port,
@@ -379,6 +383,21 @@ function network_component_from_params(params)
         metadata = (metadata..., :model)
     end
     validate_case_keys(params, (metadata..., keys(mapping)...))
+    if constructor === SimpleGear
+        enable_backlash = get(params, "enable_backlash", false)
+        if enable_backlash isa Bool
+            backlash_enabled = enable_backlash
+        elseif isequal(enable_backlash, "true")
+            backlash_enabled = true
+        elseif isequal(enable_backlash, "false")
+            backlash_enabled = false
+        else
+            throw(ArgumentError("enable_backlash must be true or false"))
+        end
+        if backlash_enabled
+            constructor = SimpleGearBacklash
+        end
+    end
     # Bool 검사는 아래 키 반복에서 한다. 여기서는 Bool true일 때만 링 회전 마찰 키를 고른다.
     rotation_value = get(params, "model_circular_spline_rotation", false)
     harmonic_rotation = constructor === HarmonicDrive && rotation_value isa Bool && rotation_value
@@ -390,6 +409,20 @@ function network_component_from_params(params)
             continue
         end
         value = params[name]
+        if constructor in (SimpleGear, SimpleGearBacklash)
+            if key === :enable_backlash
+                continue
+            elseif key in (:hardstop_model, :backlash_distance, :r_base, :transition, :backlash_stiffness,
+                    :backlash_damping, :coeff_rest, :v_tol, :f_tol, :tau, :x_backlash)
+                if constructor === SimpleGearBacklash
+                    if key === :hardstop_model
+                        value = case_entry(HARD_STOP_MODELS, value, "hard stop model")
+                    end
+                    push!(keywords, keyword => value)
+                end
+                continue
+            end
+        end
         if keyword === :mu_visc
             if !isa(value, AbstractVector) || length(value) != 2
                 throw(ArgumentError("mu_visc [N·m·s/rad] must be an array of two values [B, F]"))
@@ -425,7 +458,7 @@ function network_component_from_params(params)
             if constructor === HarmonicDrive && harmonic_rotation != (key === :friction_model_cs_rotate)
                 continue
             end
-            if constructor === SimpleGear || (constructor === HarmonicDrive && !harmonic_rotation)
+            if constructor in (SimpleGear, SimpleGearBacklash) || (constructor === HarmonicDrive && !harmonic_rotation)
                 push!(keywords, keyword => case_entry(GEAR_EFFICIENCY_MODELS, value, "gear efficiency model"))
             else
                 push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))

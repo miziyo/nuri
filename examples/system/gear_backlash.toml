@@ -1,0 +1,91 @@
+# BL4는 백래시 벽에서 튀거나 붙는 기어의 양쪽 축 각속도를 기록한다.
+[case]
+name = "gear_backlash"
+solver = "system"
+
+[simulation]
+t_end = 4.0
+n_steps = 200
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+
+[[block]]
+name = "sig_B"
+type = "sine_wave"
+amplitude = 1.0
+bias = 0.0
+frequency_angular = 3.0
+
+[[block]]
+name = "sig_F"
+type = "sine_wave"
+amplitude = 0.3
+bias = -0.3
+frequency_angular = 2.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "w_B"
+type = "rotational_motion_sensor"
+nodes = ["B", "ground"]
+
+[[block.component]]
+name = "w_F"
+type = "rotational_motion_sensor"
+nodes = ["F", "ground"]
+
+[[block.component]]
+name = "gear"
+type = "simple_gear"
+nodes = ["B", "F"]
+ratio = 2
+rotation_direction = "same"
+friction_model = "constant"
+efficiency = 0.8
+pwr_thr = 0.5
+mu_visc = [0.01, 0.02]
+enable_backlash = true
+hardstop_model = "modechart"
+backlash_distance = 0.0005
+r_base = 0.05
+coeff_rest = 0.6
+
+[[block.component]]
+name = "j_B"
+type = "inertia"
+nodes = ["B"]
+inertia = 0.01
+
+[[block.component]]
+name = "tau_B"
+type = "controlled_torque_source"
+nodes = ["B", "ground"]
+
+[[block.component]]
+name = "j_F"
+type = "inertia"
+nodes = ["F"]
+inertia = 0.05
+
+[[block.component]]
+name = "b_F"
+type = "rotational_damper"
+nodes = ["F", "ground"]
+D = 0.2
+
+[[block.component]]
+name = "tau_F"
+type = "controlled_torque_source"
+nodes = ["F", "ground"]
+
+[[connection]]
+from = "sig_B:1"
+to = "net:1"
+
+[[connection]]
+from = "sig_F:1"
+to = "net:2"

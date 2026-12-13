@@ -37,6 +37,7 @@ end
 port_domains(::ThermalMass) = (Thermal,)
 component_states(::ThermalMass) = 1
 component_internals(::ThermalMass) = 1
+momentum_states(::ThermalMass) = (1,)
 initial_states(component::ThermalMass) = [component.initial_temperature_K]
 
 @inline function evaluate!(residual, jacobian, ::ThermalMass, view, point, mode)
