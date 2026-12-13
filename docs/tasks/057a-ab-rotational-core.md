@@ -45,7 +45,8 @@ Simscape Foundation의 각도 기반 회전 (Rotational, AB) 블록 가운데 �
   4. 이미 값이 있는 절점에 닿으면 |s_b − s_a − d| ≤ 1e-12 · max(1, |s_a|, |s_b|)인지 검사한다. 아니면 `ArgumentError` (부품 이름을 넣는다).
   5. 각도를 상태로 가진 부품의 시작 상태는 포트 절점의 s로 계산한다 (예: 스프링의 θ_rel(0) = s_F − s_B).
   - 이 규칙은 Simscape에서 모든 각도를 World에서 닿는 High 목표로 고정한 모델과 같은 결과를 낸다 (시험 모델 A1~A3). 블록 순서를 거꾸로 하거나 스프링·감쇠기의 B/F를 뒤집어도 Simscape 결과가 비트 단위로 같았다.
-  - 확인한 Simscape 예: World–스프링–관성 (B = n1, F = n2)–간격 블록 (0.3, High)–n3에서 n1 = n2 = 0, n3 = 0.3. 위 규칙도 같다 (묶음 {n1, n2, n3}에 `ground`가 없고 n1이 가장 작은 번호).
+  - 확인한 Simscape 예: World–스프링 (목표 없음)–n1–관성 (B = n1, F = n2)–간격 블록 (n2 → n3, 0.3, High)–관성 (B = n3, F = n4)에서 n1 = n2 = 0, n3 = n4 = 0.3 (블록 순서를 바꿔도 같다). 위 규칙도 같다 (묶음 {n1, n2, n3, n4}에 `ground`가 없고 n1이 가장 작은 번호).
+  - `ground`가 없는 묶음에서 이 규칙이 Simscape와 늘 같지는 않다. 같은 사슬에서 n3도 다른 스프링으로 World에 묶으면 Simscape는 n1 = −0.3, n3 = 0을 골랐다 (`notes.md`). 그런 모델은 Simscape 비교에 쓰지 않는다.
 
 ## 구현할 것
 
@@ -91,7 +92,7 @@ Simscape Foundation의 각도 기반 회전 (Rotational, AB) 블록 가운데 �
    | `rotational_motion_sensor_ab` | `reference` ("difference" 또는 "absolute"), `velocity_port`, `angle_port`, `wrap_angle` (참·거짓), `wrap_value` → X |
    | `rotational_interface_ab` | `angle_based_port` ("Bab" → `:B`, "Fab" → `:F`) |
 
-   모르는 문자열은 `ArgumentError`. 기호 값을 받는 방법은 기존 CLI 등록의 방식을 따른다 (필요하면 변환 함수를 등록한다).
+   문자열 키는 기존 `HARD_STOP_MODELS`처럼 `network_case.jl`에 이름 표를 두고 `case_entry`로 바꾼다: `MOTION_SENSOR_REFERENCES = (difference=:difference, absolute=:absolute)`, `ROTATIONAL_INTERFACE_PORTS = (Bab=:B, Fab=:F)`. 모르는 문자열은 `case_entry`의 `ArgumentError`다. `velocity_port`, `angle_port`, `wrap_angle`은 기존 `model_inertia`처럼 Bool이 아니면 `ArgumentError`다. `theta_rel`이 없으면 키워드를 넘기지 않는다 (기본값 nothing).
 9. 예제 `examples/system/ab_rotational.toml`: 시험 모델 A1. 블록 "u1", "u2" (`sine_wave`, 아래 입력), "net" (`physical_network`, A1의 부품을 아래 순서로). method "bdf", rtol 1e-8, atol 1e-11, t_end 5, n_steps 200.
 10. `benchmarks/bench_system_speed.jl`의 별도 난수열 예제 이름 목록에 "ab_rotational"을 더한다 (056b의 "scattered_lookup_2d"와 같은 곳). 더하지 않으면 망 예제가 공유하는 난수열 순서가 바뀌어 기존 출력이 바뀐다.
 11. fixture `benchmarks/ab_rotational_fixtures.jl` (모듈 `ABRotationalFixtures`): 모델 A1~A3의 시스템, CSV 읽기, 상대 오차, 한계 표. 망 출력을 CSV 열 순서로 바꾸는 함수를 둔다.
@@ -166,7 +167,7 @@ CSV 열: w1, theta1_wrapped. 감싸기 4번. 기록 시각에서 θ는 감싸기
    - 변위 연결의 포트가 변위가 없는 영역이면 `ArgumentError` (시험용 부품으로 확인한다).
 3. 블록 순서: A1의 부품을 거꾸로 더한 망의 시작 출력이 원래와 1e-12 안이다 (Simscape에서 순서를 바꿔도 같음을 확인했다).
 4. 기준해: A1~A3 × DOPRI5, BDF, NDF (rtol 1e-10, atol 1e-13)의 상대 오차 ≤ 아래 B1의 rtol 1e-10 한계.
-5. Interface 방향: A2에서 Interface를 `:F` (포트 m1, n2)로 바꾼 결과가 `:B`의 결과와 상대 1e-12 안이다 (BDF rtol 1e-10).
+5. Interface 방향: A2에서 Interface를 `:F` (포트 m1, n2)로 바꾼 결과가 `:B`의 결과와 상대 1e-12 안이다 (DOPRI5, BDF, NDF, rtol 1e-10). 시제품에서 강체 연결 대역 (`TorqueSensor`)의 방향을 바꾼 차이는 세 방법 모두 0이었다.
 6. Motion Sensor 출력: `velocity`, `angle`의 네 조합 (참참, 참거짓, 거짓참, 거짓거짓)에서 출력 개수가 2, 1, 1, 0이다. A3 망에 `wrap_angle=false`인 절대 센서를 하나 더 두고 BDF rtol 1e-10으로 풀면, 그 θ 출력 θ_u를 mod(θ_u + π, 2π) − π로 감싼 값이 감싼 센서의 출력과 기록 시각마다 1e-12 안이다. θ_u의 마지막 값은 2π보다 크다 (감싸지 않음).
 7. CLI: `examples/system/ab_rotational.toml`이 fixture A1 (BDF rtol 1e-8, atol 1e-11)과 `==`. A2, A3을 사례 글로 만들어 API와 같은 결과 (BDF rtol 1e-8, `==`). 오류: `reference = "relative"`, `angle_based_port = "C"`.
 
@@ -193,12 +194,12 @@ B1 한계 (시제품 측정의 3배를 유효 숫자 1개로 올림, 1e-10보다
 
 B2 한계 (시제품 세 방법의 최댓값의 3배를 올림): A1 3e-8, A2 6e-9, A3 3e-8.
 
-시제품 측정 (`ab_prototype.jl`, 칸마다 rtol 1e-6, 1e-8, 1e-10, 그리고 rtol 1e-10의 Simscape 차이):
+시제품 측정 (`ab_prototype.jl`, 칸마다 rtol 1e-6, 1e-8, 1e-10, 그리고 rtol 1e-10의 Simscape 차이). 시제품은 명세처럼 절점을 따로 두고 강체 연결 (관성의 B–F, 간격 블록, Interface)을 기존 `TorqueSensor`로 대신 두었다. 아무것에도 잇지 않은 F 절점 (A1의 n6, A3의 n2)도 남겼다:
 
 | 모델 | DOPRI5 | BDF | NDF |
 |---|---|---|---|
 | A1 | 9.4e-7, 8.5e-9, 8.3e-11; 7.9e-9 | 6.5e-6, 1.7e-7, 3.8e-9; 6.0e-9 | 6.3e-6, 1.7e-7, 3.8e-9; 6.0e-9 |
-| A2 | 3.6e-7, 3.8e-9, 4.0e-11; 1.8e-9 | 3.4e-6, 7.5e-8, 1.8e-9; 5.1e-10 | 3.2e-6, 7.6e-8, 1.8e-9; 5.1e-10 |
+| A2 | 3.6e-7, 3.8e-9, 4.0e-11; 1.8e-9 | 3.4e-6, 7.6e-8, 1.8e-9; 5.1e-10 | 3.2e-6, 7.6e-8, 1.8e-9; 5.1e-10 |
 | A3 | 9.2e-7, 4.8e-9, 3.1e-11; 1.6e-10 | 1.8e-5, 4.1e-7, 8.3e-9; 8.4e-9 | 2.2e-5, 3.7e-7, 8.4e-9; 8.5e-9 |
 
 ## 범위 밖
@@ -206,6 +207,7 @@ B2 한계 (시제품 세 방법의 최댓값의 3배를 올림): A1 3e-8, A2 6e-
 - Simscape 변수 목표의 우선순위 풀이 (High, Low, None)와 목표가 모자랄 때 Simscape가 고르는 시작값 (ROADMAP 옵션 목록).
 - Motion Sensor의 가속도 출력 (ROADMAP 옵션 목록).
 - Rotational Friction, Inertia With Friction, Rotational Hard Stop (AB) (057c), Relative Angle Actuator (AB) (057d), PB 블록 (057b), 기구 (057e).
+- 값이 상수가 아닌 변위 연결. 057a의 연결은 (a, b, d)의 상수 d만 쓴다. 057d (각도 구동기: d = S(0), 입력에 따름)와 057e (Cam and Follower: x_F − x_B = L(θ_캠(0)), 다른 포트의 변위에 따름)에서 연결의 꼴을 넓힌다. 057a에서 미리 만들지 않는다.
 
 ## 허용 의존성
 
