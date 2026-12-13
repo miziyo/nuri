@@ -15,6 +15,7 @@ using .ElectricalNetworkFixtures
 include("assembly.jl")
 include("circuits.jl")
 include("electrical_twoports.jl")
+include("electrical_variable.jl")
 include("interface.jl")
 include("dependent_states.jl")
 include("mechanical.jl")

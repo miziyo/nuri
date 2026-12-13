@@ -21,9 +21,9 @@ Simscape Foundation 전기 블록 중 남은 다섯 개를 만든다. 이것으�
 | Variable Resistor | `VariableResistor` | `variable_resistor` |
 | Memristor | `Memristor` | `memristor` |
 | Mutual Inductor | `MutualInductor` | `mutual_inductor` |
-| Thermal Resistor | `ThermalResistor` | `thermal_resistor` |
+| Thermal Resistor | `ElectricalThermalResistor` | `thermal_resistor` |
 
-`NuriSystem`에 신호 블록 `Switch`가 이미 있어서 전기 부품 이름은 `ElectricalSwitch`다. CLI `type` "switch"는 회로망 부품 표 (`[[block.component]]`) 안의 이름이라 시스템 블록 표와 겹치지 않는다.
+`NuriSystem`에 신호 블록 `Switch`가 이미 있어서 전기 부품 이름은 `ElectricalSwitch`다. 같은 이유로 `NuriSystem`에 열 격자 부품 `ThermalResistor`가 이미 있어서 (두 패키지를 함께 쓰는 `benchmarks/system_speed_models.jl`이 모듈명 없이 쓴다) 전기 부품 이름은 `ElectricalThermalResistor`다. CLI `type` "switch"는 회로망 부품 표 (`[[block.component]]`) 안의 이름이라 시스템 블록 표와 겹치지 않는다.
 
 ## 배경: 부품 식
 
@@ -54,7 +54,7 @@ Simscape Foundation 전기 블록 중 남은 다섯 개를 만든다. 이것으�
    - v₁ = L₁ di₁/dt + M di₂/dt, v₂ = M di₁/dt + L₂ di₂/dt, M = k √(L₁ L₂).
    - 상태 미분은 2×2 연립식을 푼 값이다: D = L₁L₂ − M², di₁/dt = (L₂ v₁ − M v₂)/D, di₂/dt = (L₁ v₂ − M v₁)/D.
    - `Inductor`와 달리 병렬 컨덕턴스가 없다 (Simscape 원본에 없다). 완전 결합 (`perfectCoupling`)은 범위 밖이다 (옵션 목록 ④).
-5. **Thermal Resistor** `ThermalResistor(; nominal_resistance_Ohm=1, reference_temperature_K=298.15, temperature_coefficient_1_K=50e-6, parameterization=:time_constant, time_constant_s=10, dissipation_factor_W_K=1e-3, mass_kg=2.6316e-5, specific_heat_J_kg_K=380, initial_temperature_K=300)`, 포트 (+, −, H). H는 열 포트다.
+5. **Thermal Resistor** `ElectricalThermalResistor(; nominal_resistance_Ohm=1, reference_temperature_K=298.15, temperature_coefficient_1_K=50e-6, parameterization=:time_constant, time_constant_s=10, dissipation_factor_W_K=1e-3, mass_kg=2.6316e-5, specific_heat_J_kg_K=380, initial_temperature_K=300)`, 포트 (+, −, H). H는 열 포트다.
    - 열 용량 mc [J/K]: `parameterization` = `:time_constant`이면 mc = τ K_d, `:mass`이면 mc = m c_p. 쓰지 않는 쪽의 인수도 검사한다 (아래 검사).
    - 상태 T [K] (처음 값 initial_temperature_K). 내부 미지수 i (전류)와 Q (H에서 부품으로 들어오는 열유량 [W]).
    - R_dem = R₀ (1 + α (T − T₀)). 모드 1: R_dem > 0, R = R_dem. 모드 0: R = 0.
@@ -116,7 +116,7 @@ Simscape 쪽은 같은 회로다 (포트 배치는 `simscape_electrical_variable
    - Switch: 입력이 문턱과 같으면 `settled_mode` = 0, 문턱 + 1e-12이면 1.
    - Variable Resistor: R_min = 0이고 입력 R = 0으로 고정한 회로 (DC 1 V, 직렬 10 Ω, Variable Resistor, 접지)에서 전류가 0.1 A (차이 ≤ 1e-12), Variable Resistor 전압이 0 (|v| ≤ 1e-12). 입력 R = 5 (R_min 10)이면 전류 1/20 A.
    - Thermal Resistor: α = −0.01 1/K, T₀ 298.15, 처음 온도 400 K이면 R_dem < 0이라 `settled_mode` = 0이고, H에 `PerfectInsulator`를 달고 1 V를 걸면 전압 0 (|v| ≤ 1e-12)이며 직렬 10 Ω의 전류 0.1 A.
-8. Memristor 포화: DC 전류원 10 mA (a, ground)와 Memristor (기본값, initial_fraction 0.5) (a, ground)의 회로에서 (C3과 같은 방향: 전류가 절점 a에서 Memristor의 + 포트로 들어가 i > 0, ξ가 커진다) 5 s 동안 흘리면 (BDF rtol 1e-8) 끝 전압 v = 0.01 M(ξ)에서 얻은 ξ가 0.99 이상 1 + 1e-9 이하다 (창 함수 F_g가 ξ = 1에서 0이 된다).
+8. Memristor 포화: DC 전류원 10 mA (a, ground)와 Memristor (기본값, initial_fraction 0.5) (a, ground)의 회로에서 (C3과 같은 방향: 전류가 절점 a에서 Memristor의 + 포트로 들어가 i > 0, ξ가 커진다) 5 s 동안 흘리면 (BDF rtol 1e-8) 끝 전압 v = 0.01 M(ξ)에서 얻은 ξ가 0.99 이상 1 + 1e-9 이하다 (i > 0에서 창 함수 F_g의 영점은 ξ = 1 − ε₁² = 0.99999999다. 위 식 그대로 쓴다. ε₁ 때문에 F_g(1) ≈ −8e-8이라 ξ는 1을 넘지 않고 이 영점에 다가간다. 시제품: 5 s 뒤 ξ = 1 − 9.87e-9).
 9. 할당: 5개 부품의 `evaluate!`, `state_derivatives!`, `guards!`가 한 번 부른 뒤 `@allocated == 0`이다 (055a 테스트 7과 같은 방식).
 10. CLI: `examples/system/switched_rc.toml`이 fixture C1 (BDF rtol 1e-8, atol 1e-11)과 `==`. 위 키 표의 키마다 API 부품과 같은 결과 (C2~C5를 사례 글로 만들어 BDF rtol 1e-8로 비교. C5는 `thermalMassParameterization = "mass"`와 `mass`, `cp`로도 만든다). 오류: `switch`의 `G_open = 0`, `mutual_inductor`의 `k = 1`, `thermal_resistor`의 `thermalMassParameterization = "other"`.
 
@@ -200,4 +200,5 @@ Simscape와 기준해의 차이는 C1 7.7e-10, C2 5.9e-10, C3 7.8e-10, C4 7.3e-1
 | Memristor 기준해는 스칼라 식의 독립 적분 | 창 함수가 비선형이라 닫힌 해가 없다. 전류원 회로에서는 전류가 알려진 시간 함수라 ξ의 식 하나만 적분하면 된다. Nuri 조립과 독립이다 | 걸음 절반 비교 8e-12 |
 | C2 기준은 고정밀 구적 | ∫ dt/(a + b sin ωt)의 닫힌 꼴은 |b| > a에서 로그 꼴이라 구간 처리가 까다롭다. 매끄러운 구간마다 Gauss–Legendre로 기계 정밀도에 닿는다 | 시제품 DOPRI5 3e-10 |
 | 이름 `ElectricalSwitch` | `NuriSystem.Switch` (신호 블록)와 겹치지 않게 | `packages/NuriSystem/src/event_signal_blocks.jl` |
+| 이름 `ElectricalThermalResistor` | `NuriSystem.ThermalResistor` (열 격자 부품)와 겹치지 않게. 처음 명세는 `ThermalResistor`였고 Codex가 기존 벤치마크의 `UndefVarError`로 찾았다 | `packages/NuriSystem/src/thermal_components.jl`, 055b 첫 보고서 |
 | 속도는 보고만 | 2026-12-13 사용자 결정 | ROADMAP 개선 목록 |
