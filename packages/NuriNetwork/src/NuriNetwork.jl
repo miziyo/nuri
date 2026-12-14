@@ -41,6 +41,7 @@ include("friction_ab_pb.jl")
 include("hard_stops_ab_pb.jl")
 include("angle_length_actuators.jl")
 include("wheel_axle_ab_pb.jl")
+include("cam_follower_ab_pb.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -73,7 +74,7 @@ include("network_case.jl")
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
-export MechanicalRotationalAB, has_displacement, initial_displacement_links
+export MechanicalRotationalAB, has_displacement, initial_displacement_links, derived_displacement_links
 export MechanicalTranslationalPB, has_domain_parameters, default_domain_parameters, domain_parameter_source,
        with_domain_parameters
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
@@ -108,6 +109,7 @@ export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
        TranslationalFrictionPB, MassWithFrictionPB, MassWithLengthFrictionPB, TranslationalHardStopPB
 export RelativeAngleActuatorAB, LengthActuatorPB
 export WheelAndAxleABPB
+export CamAndFollowerABPB
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake

@@ -110,6 +110,7 @@ const NETWORK_COMPONENT_TYPES = (
     length_actuator_pb=(LengthActuatorPB,
         (filter_time_constant=:filter_time_constant_s, length=:initial_length_m)),
     wheel_and_axle_ab_pb=(WheelAndAxleABPB, (R=:radius_m, or=:orientation)),
+    cam_and_follower_ab_pb=(CamAndFollowerABPB, (theta_TLU=:angles_rad, length_TLU=:lengths_m, eccentricity=:eccentricity_m)),
     mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
         (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (

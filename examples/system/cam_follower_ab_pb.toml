@@ -1,0 +1,84 @@
+[case]
+name = "cam_follower_ab_pb"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 3.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 1.5
+bias = -2.0
+frequency_SI = 0.8
+phase = 0.3
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "velocity"
+type = "angular_velocity_actuator_ab"
+nodes = ["ground", "r1"]
+
+[[block.component]]
+name = "initial_angle"
+type = "initial_relative_angle_ab"
+nodes = ["ground", "r1"]
+theta_rel = 0.4
+
+[[block.component]]
+name = "cam"
+type = "cam_and_follower_ab_pb"
+nodes = ["r9", "r1", "ground", "t1"]
+theta_TLU = [0.0, 0.9, 1.5, 2.4, 3.0, 3.9, 4.6, 5.2, 5.9]
+length_TLU = [0.13, 0.12838677535690188, 0.10353331613062976, 0.06791654244540424, 0.06750607011999739, 0.08820746432774185, 0.09886432333295084, 0.10577723544815479, 0.12088910207454986]
+eccentricity = 0.01
+
+[[block.component]]
+name = "follower_position"
+type = "translational_motion_sensor_pb"
+nodes = ["t1"]
+reference = "absolute"
+velocity_port = false
+
+[[block.component]]
+name = "force"
+type = "force_sensor_pb"
+nodes = ["t1", "t2"]
+
+[[block.component]]
+name = "spring"
+type = "translational_spring_pb"
+nodes = ["ground", "t2"]
+stiffness = 50.0
+rest_length = 0.08
+
+[[block.component]]
+name = "damper"
+type = "translational_damper_pb"
+nodes = ["ground", "t2"]
+damping = 2.0
+
+[[block.component]]
+name = "follower_velocity"
+type = "translational_motion_sensor_pb"
+nodes = ["t1"]
+reference = "absolute"
+position_port = false
+
+[[block.component]]
+name = "axle_angle"
+type = "rotational_motion_sensor_ab"
+nodes = ["r1"]
+reference = "absolute"
+velocity_port = false
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

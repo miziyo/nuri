@@ -115,6 +115,15 @@ initial_states(::Component) = Float64[]
 initial_displacement_links(::Component) = ()
 
 """
+    derived_displacement_links(component, port_displacements)
+
+상수 연결을 먼저 푼 포트 변위 s로 계산하는 시작 변위 연결 (a, b, d)의 모음을 반환한다. s_b − s_a = d(s)다.
+예: 캠의 종동절 길이 x_F − x_B = L(θ_B). 기본값은 빈 튜플이다.
+이 연결은 상수 연결과 함께 한 번 더 풀린다. 그래서 d가 다른 연결의 결과를 바꾸는 포트에 의존하면 안 된다.
+"""
+derived_displacement_links(::Component, port_displacements) = ()
+
+"""
     initial_states(component, port_displacements)
 
 포트 순서로 주어진 시작 변위 s로 부품의 초기 상태 x(0)를 계산한다.
