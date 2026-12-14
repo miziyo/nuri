@@ -68,6 +68,15 @@ struct Thermal <: Domain end
 """
 struct Magnetic <: Domain end
 
+"""
+    IsothermalLiquid
+
+위치량 e = 절대 압력 p [Pa], 흐름량 q = 질량 유량 ṁ [kg/s]인 등온 액체 분야다.
+연결 묶음마다 액체 물성 (`IsothermalLiquidFluid`)을 공유한다. 압력은 절대값이므로
+기준 절점 (p = 0 Pa)에 잇지 않는다. 공칭 압력은 101325 Pa다.
+"""
+struct IsothermalLiquid <: Domain end
+
 # 진공 투자율 μ₀ [Wb/(m·A)]이다.
 const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
 
@@ -75,7 +84,8 @@ const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
     nominal_across(domain)
 
 F(z;x,u,t) = 0을 풀 때 절점 위치량 e의 시작값을 반환한다.
-열 분야는 293.15 K이고 기본값은 0이다.
+열 분야는 293.15 K, 등온 액체 분야는 101325 Pa이고 기본값은 0이다.
 """
 nominal_across(::Type{<:Domain}) = 0.0
 nominal_across(::Type{Thermal}) = 293.15
+nominal_across(::Type{IsothermalLiquid}) = 101325.0

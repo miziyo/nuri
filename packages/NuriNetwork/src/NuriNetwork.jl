@@ -42,6 +42,9 @@ include("hard_stops_ab_pb.jl")
 include("angle_length_actuators.jl")
 include("wheel_axle_ab_pb.jl")
 include("cam_follower_ab_pb.jl")
+include("isothermal_liquid_properties.jl")
+include("isothermal_liquid_elements.jl")
+include("isothermal_liquid_sources_sensors.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -110,6 +113,9 @@ export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
 export RelativeAngleActuatorAB, LengthActuatorPB
 export WheelAndAxleABPB
 export CamAndFollowerABPB
+export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, ReservoirIL, CapIL,
+    InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
+    PressureSourceIL, FlowRateSourceIL, PressureSensorIL, FlowRateSensorIL
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake
