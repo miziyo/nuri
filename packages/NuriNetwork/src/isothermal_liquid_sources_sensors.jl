@@ -170,3 +170,60 @@ end
     y[view.outputs[2]] = volumetric_flow_m3_s
     return nothing
 end
+
+"""
+    LiquidPropertiesSensorIL(; density=true, bulk_modulus=false, entrained_air=false,
+        dynamic_viscosity=false, kinematic_viscosity=false)
+
+포트 A의 압력 p_A에서 액체 물성을 잰다. 질량 유량은 0 kg/s다. 켠 출력만 이 순서로 낸다:
+밀도 ρ(p_A) [kg/m³], 등온 체적 탄성 계수 β(p_A) [Pa], 녹지 않은 공기 비 θ(p_A),
+점성 계수 μ = ν_atm ρ(p_A) [Pa·s], 동점성 계수 ν_atm [m²/s]. 검사: 출력이 하나 이상 켜져 있어야 한다.
+"""
+struct LiquidPropertiesSensorIL <: Component
+    measures::NTuple{5, Bool}
+    fluid::IsothermalLiquidFluid
+end
+
+function LiquidPropertiesSensorIL(; density=true, bulk_modulus=false, entrained_air=false,
+        dynamic_viscosity=false, kinematic_viscosity=false)
+    density = liquid_flag(density, :density)
+    bulk_modulus = liquid_flag(bulk_modulus, :bulk_modulus)
+    entrained_air = liquid_flag(entrained_air, :entrained_air)
+    dynamic_viscosity = liquid_flag(dynamic_viscosity, :dynamic_viscosity)
+    kinematic_viscosity = liquid_flag(kinematic_viscosity, :kinematic_viscosity)
+    measures = (density, bulk_modulus, entrained_air, dynamic_viscosity, kinematic_viscosity)
+    if !any(measures)
+        throw(ArgumentError("LiquidPropertiesSensorIL needs at least one measured property"))
+    end
+    return LiquidPropertiesSensorIL(measures, DEFAULT_ISOTHERMAL_LIQUID)
+end
+
+function with_domain_parameters(component::LiquidPropertiesSensorIL, port_parameters)
+    return LiquidPropertiesSensorIL(component.measures, port_parameters[1])
+end
+
+port_domains(::LiquidPropertiesSensorIL) = (IsothermalLiquid,)
+component_outputs(component::LiquidPropertiesSensorIL) = count(component.measures)
+evaluate!(residual, jacobian, ::LiquidPropertiesSensorIL, view, point, mode) = nothing
+
+@inline function component_outputs!(y, component::LiquidPropertiesSensorIL, view, point, mode)
+    fluid = component.fluid
+    pressure_Pa = across(point, view, 1)
+    density_kg_m3 = liquid_density(fluid, pressure_Pa)
+    air_ratio, _ = entrained_air_ratio(fluid, used_pressure(fluid, pressure_Pa))
+    values = (
+        density_kg_m3,
+        liquid_bulk_modulus(fluid, pressure_Pa),
+        air_ratio,
+        fluid.kinematic_viscosity_m2_s * density_kg_m3,
+        fluid.kinematic_viscosity_m2_s,
+    )
+    output = 0
+    for k in 1:5
+        if component.measures[k]
+            output += 1
+            y[view.outputs[output]] = values[k]
+        end
+    end
+    return nothing
+end

@@ -1,0 +1,120 @@
+[case]
+name = "pipe_il"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 2.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2.5e5
+bias = 1e5
+frequency_SI = 2.0
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 5e4
+bias = 1.5e5
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "isothermal_liquid_properties_il"
+nodes = ["n0"]
+rho_L_atm = 850.0
+bulk_modulus_model = "linear"
+beta_L_atm = 1.5e9
+beta_gain = 6.0
+nu_atm = 4e-5
+air_fraction = 0.01
+polytropic_index = 1.4
+rho_g_atm = 1.225
+air_dissolution_model = true
+p_crit = 2e6
+
+[[block.component]]
+name = "reservoir"
+type = "reservoir_il"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+
+[[block.component]]
+name = "pressure_source"
+type = "pressure_source_il"
+nodes = ["n0", "n1"]
+
+[[block.component]]
+name = "inertia_pipe"
+type = "pipe_il"
+nodes = ["n1", "n2"]
+length = 20.0
+area = 5e-5
+Dh = 0.008
+length_add = 0.0
+roughness = 15e-6
+inertia = true
+p0 = 2e5
+mdot0 = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_il"
+nodes = ["n2"]
+volume = 5e-4
+p_I = 2e5
+
+[[block.component]]
+name = "compressible_pipe"
+type = "pipe_il"
+nodes = ["n3", "n4"]
+length = 3.0
+area = 2e-5
+Dh = 0.005
+length_add = 0.2
+roughness = 15e-6
+p0 = 1.8e5
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_il"
+nodes = ["n4"]
+pressure_input = true
+
+[[block.component]]
+name = "properties_sensor"
+type = "liquid_properties_sensor_il"
+nodes = ["n1"]
+bulk_modulus_measure = true
+entrained_air_measure = true
+
+[[block.component]]
+name = "pressure_sensor"
+type = "pressure_sensor_il"
+nodes = ["n2"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_il"
+nodes = ["n2", "n3"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
