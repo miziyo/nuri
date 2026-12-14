@@ -75,7 +75,7 @@ A에서 B로 흐르는 유량 q, 압력차 Δp = p_A − p_B.
 - H2 관의 Reynolds 수는 34 ~ 5302로 층류, 천이, 난류를 모두 지난다.
 - 기준해: 망을 손으로 풀어 쓴 상태 방정식 (H1 상태 2개, H2 4개, H3 2개). ode89, RelTol 1e-13.
 - 기준해와 Simscape의 차이 (열마다 상대): H1 ≤ 3.5e-10, H2 ≤ 1.7e-9, H3 ≤ 4.5e-10. Simscape 블록 순서를 거꾸로 해도 차이 0, 경고 없음.
-- 한 번 확인 (저장소에 넣지 않음): H1 피스톤을 `or = 2`로 바꾸고 변위 입력의 부호를 바꾸면 Simscape 결과가 H1과 같다 (차이 0). H2 관을 비원형 (S 4e-5, D_h 7e-3, s 70)으로 바꾼 모델에서 Nuri와 Simscape의 차이는 2.4e-8이다. Nuri DOPRI5 (rtol 1e-12)와 BDF (rtol 1e-10)의 차이는 7e-9로, 차이의 대부분은 Simscape 적분 오차다.
+- 한 번 확인 (저장소에 넣지 않음): H1 피스톤을 `or = 2`로 바꾸고 변위 입력의 부호를 바꾸면 Simscape 결과가 H1과 같다 (차이 0). H2 관을 비원형 (S 4e-5, D_h 7e-3, s 70)으로 바꾼 모델에서 Nuri와 Simscape의 차이는 2.4e-8이다. Simscape를 RelTol 1e-11, AbsTol 1e-14로 다시 풀면 Nuri DOPRI5 (rtol 1e-12)와의 차이가 4.3e-9, Nuri BDF (rtol 1e-10)와의 차이가 2.7e-9로 줄어든다. 따라서 차이는 Simscape의 적분 오차다.
 
 ## 단위 테스트 (`packages/NuriNetwork/test/hydraulic.jl`)
 
