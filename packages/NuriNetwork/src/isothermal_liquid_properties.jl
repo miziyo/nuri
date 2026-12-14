@@ -199,6 +199,28 @@ function liquid_density_derivative(fluid::IsothermalLiquidFluid, pressure_Pa)
     return -mixture_mass * denominator_slope / denominator^2
 end
 
+"""
+    liquid_bulk_modulus(fluid, pressure_Pa)
+
+혼합물의 등온 체적 탄성 계수 β = ρ/(dρ/dp) [Pa]를 반환한다. p는 max(p, p_min)으로 쓴다.
+공기가 없으면 상수 모델은 β_L, 선형 모델은 β_L + K (p − p_atm)이다.
+공기가 있으면 ρ = M/S에서 β = −S/S′다. E는 지수 연장 없이 계산한다.
+"""
+function liquid_bulk_modulus(fluid::IsothermalLiquidFluid, pressure_Pa)
+    pressure_Pa = used_pressure(fluid, pressure_Pa)
+    compression, compression_slope = liquid_compression(fluid, pressure_Pa)
+    if fluid.air_fraction == 0
+        return compression / compression_slope
+    end
+    air_ratio = fluid.air_fraction / (1 - fluid.air_fraction)
+    ratio, ratio_slope = entrained_air_ratio(fluid, pressure_Pa)
+    expansion = air_ratio * (fluid.atmospheric_pressure_Pa / pressure_Pa)^(1 / fluid.polytropic_index)
+    denominator = expansion * ratio + 1 / compression
+    denominator_slope = expansion * (ratio_slope - ratio / (fluid.polytropic_index * pressure_Pa)) -
+        compression_slope / compression^2
+    return -denominator / denominator_slope
+end
+
 # 뉴턴 반복에 쓰는 dρ/dp. p < p_min에서는 ρ가 일정하므로 0이다.
 function liquid_density_slope(fluid::IsothermalLiquidFluid, pressure_Pa)
     if pressure_Pa < fluid.minimum_pressure_Pa

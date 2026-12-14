@@ -135,6 +135,13 @@ const NETWORK_COMPONENT_TYPES = (
         mass_flow=:mass_flow_kg_s, volumetric_flow=:volumetric_flow_m3_s)),
     pressure_sensor_il=(PressureSensorIL, (pressure_measure=:pressure_measure,)),
     flow_rate_sensor_il=(FlowRateSensorIL, (sensor_type=:sensor_type,)),
+    liquid_properties_sensor_il=(LiquidPropertiesSensorIL, (density_measure=:density,
+        bulk_modulus_measure=:bulk_modulus, entrained_air_measure=:entrained_air,
+        dynamic_viscosity_measure=:dynamic_viscosity, kinematic_viscosity_measure=:kinematic_viscosity)),
+    pipe_il=(PipeIL, (length=:length_m, area=:area_m2, Dh=:hydraulic_diameter_m, length_add=:added_length_m,
+        roughness=:roughness_m, Re_lam=:laminar_reynolds, Re_tur=:turbulent_reynolds, shape_factor=:shape_factor,
+        dynamic_compressibility=:dynamic_compressibility, inertia=:fluid_inertia, p0=:initial_pressure_Pa,
+        mdot0=:initial_mass_flow_kg_s)),
     mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
         (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (
