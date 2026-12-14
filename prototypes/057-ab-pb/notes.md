@@ -81,3 +81,38 @@ Mass (PB)의 포트 힘은 f = m dv/dt + m g sin β다. Mass With Length (PB)는
 결론: g, β는 PB 포트끼리 이어진 묶음에서 퍼진다. 같은 World 블록은 묶음을 잇는다. Interface는 퍼뜨리지 않는다. Nuri는 `ground`가 하나이므로 `ground`에 이어진 PB 묶음은 모두 하나다.
 
 057b 시험 모델 P1~P3: 기준해와 Simscape 차이 P1 1.3e-8, P2 5.5e-9, P3 2.5e-8. 블록 순서·방향을 바꿔도 Simscape 결과 차이 0. 시제품 `pb_prototype.jl` (기존 블록, 중력은 상수 힘 입력): rtol 1e-10에서 기준해와 1.9e-8 안, Simscape와 2.5e-8 안.
+
+## 057c 준비: AB/PB 마찰과 Hard Stop (2026-12-14)
+
+### Simscape 식 조사 (R2026a, 우리 기호로 적음)
+
+- 마찰 (AB, PB): 기존 속도 기반 마찰과 같은 매끄러운 Stribeck 식이다. 정지 힘과 쿨롱 힘이 계수 × 법선력 (AB는 × 유효 반경)으로 바뀐다. 계수와 법선력 0을 허용한다.
+- Inertia With Friction (AB), Mass With Friction (PB): 관성 (질량)에 마찰을 더하고, 마찰의 다른 쪽은 World다.
+- Mass With Friction의 법선력은 N_ext + m g |cos β|다. 057b의 g, β가 여기서 처음 법선력에 쓰인다.
+- Hard Stop (AB, PB): 정지면이 한쪽이다. 간격 g = x_F − x_B ≤ 0에서 접촉하고 f = −k g − b v_rel (밀어내는 힘). 네 모델은 기존 양쪽 Hard Stop의 아래쪽 경계와 같은 법칙이다. 간격 변수의 기본 목표는 High 0이다.
+- 기본값의 단위: PB 전이 폭은 0.1 mm (= 1e-4 m), AB 전이 폭 1e-3 rad, AB 허용 속도 0.1 rad/s, PB 1e-3 m/s.
+
+### 기본 g가 법선력에 쓰이는지 (Simscape 실험)
+
+m = 1, μ_C = 0.25, N_ext = 0, v(0) = 1인 Mass With Friction의 처음 0.001 s 감속도:
+
+| 경우 | Simscape dv/dt | 식 |
+|---|---|---|
+| Properties 없음 | −2.452500 | −0.25 × 9.81 |
+| g = 3.7, β = 0 | −0.925000 | −0.25 × 3.7 |
+| g = 9.81, β = 60° | −9.721959 | −0.25 × 9.81 cos 60° − 9.81 sin 60° |
+
+Properties가 없어도 기본 g = 9.81이 법선력에 들어간다.
+
+### 시험 모델: 030, 031의 물리를 AB/PB 블록으로
+
+- F1, F2, H1, H2, H3 (030)과 I1 (031)을 AB/PB 블록으로 다시 만들었다. 양쪽 경계 ±0.1은 한쪽 Hard Stop 둘과 Spacer 둘로 만든다.
+- 그래서 기존 기준해 (BigFloat RK4)를 그대로 쓴다. 새 기준해 파일이 없다.
+- Simscape AB/PB 모델과 기존 기준해의 차이 (v, x): F1 계열 8.2e-11, 4.2e-10. F2 1.0e-9, 4.1e-10. F2b 1.3e-9, 6.8e-10. H1 1.5e-8, 8.6e-8. H2 3.8e-6, 1.0e-6. H3 1.2e-8, 3.1e-9. I1 4.4e-8, 3.5e-9.
+- 기존 영역 Simscape 결과와의 차이는 2.8e-7 이하였다. 블록 순서를 거꾸로 해도 차이 0이었다.
+
+### 시제품 (`friction_stop_prototype.jl`)
+
+- 한쪽 Hard Stop을 기존 Hard Stop (아래 경계 0, 위 경계 1e3, 상태 = 간격)으로 흉내 냈다.
+- 사건 수가 030, 031과 같았다: H1 15, H2 43, H3 21, I1 22.
+- 오차는 030, 031의 한계 안이다 (명세의 표).
