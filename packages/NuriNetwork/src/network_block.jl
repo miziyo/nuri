@@ -37,6 +37,7 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         throw(ArgumentError("cannot build a network with no components"))
     end
     network_copy = deepcopy(network)
+    network_copy.components .= resolve_domain_parameters(network_copy)
     layout = network_layout(network_copy)
     groups = group_components(network_copy.components, layout.views)
     solver = network_linear_solver(linear_solver, layout.internal_end)

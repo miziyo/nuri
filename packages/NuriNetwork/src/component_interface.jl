@@ -15,6 +15,39 @@ abstract type Component end
 function port_domains end
 
 """
+    has_domain_parameters(domain::Type{<:Domain})
+
+분야의 연결 묶음이 매개변수를 공유하면 true를 반환한다. 기본값은 false다.
+위치 기반 병진 분야는 질량의 중력 항 m g sin β [N]에 쓰는 g와 β를 공유한다.
+"""
+has_domain_parameters(::Type{<:Domain}) = false
+has_domain_parameters(::Type{MechanicalTranslationalPB}) = true
+
+"""
+    default_domain_parameters(domain::Type{<:Domain})
+
+출처가 없는 연결 묶음의 매개변수를 반환한다. 위치 기반 병진 분야의 기본값은
+g = 9.81 m/s², β = 0 rad이고 중력 항은 m g sin β = 0 N이다.
+"""
+default_domain_parameters(::Type{MechanicalTranslationalPB}) = (gravity_m_s2=9.81, incline_rad=0.0)
+
+"""
+    domain_parameter_source(component)
+
+부품이 포트 1의 연결 묶음에 줄 매개변수를 반환한다. 출처가 아니면 nothing이다.
+한 묶음에는 출처가 하나까지 허용되며 위치 기반 병진 분야의 출처는 (g, β)를 정한다.
+"""
+domain_parameter_source(::Component) = nothing
+
+"""
+    with_domain_parameters(component, port_parameters)
+
+포트 순서대로 매개변수를 받아 계산에 쓸 부품을 반환한다. 매개변수가 없는 분야의 포트에는
+nothing이 전달된다. 기본값은 부품 그대로이며, 위치 기반 병진 질량은 m g sin β [N]를 저장한다.
+"""
+with_domain_parameters(component::Component, port_parameters) = component
+
+"""
     component_states(component)
 
 부품 미분식 dx/dt의 상태 x 개수를 반환한다.

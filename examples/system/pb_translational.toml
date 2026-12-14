@@ -1,0 +1,116 @@
+[case]
+name = "pb_translational"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 5.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2.0
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 1.0
+bias = 0.5
+frequency_SI = 0.3
+phase = 0.5
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "spring1"
+type = "translational_spring_pb"
+nodes = ["ground", "n1"]
+stiffness = 200.0
+rest_length = 0.05
+length = 0.12
+
+[[block.component]]
+name = "mass1"
+type = "mass_with_length_pb"
+nodes = ["n1", "n2"]
+mass = 0.5
+length = 0.2
+v = 0.0
+
+[[block.component]]
+name = "force"
+type = "force_sensor_pb"
+nodes = ["n2", "n3"]
+
+[[block.component]]
+name = "damper1"
+type = "translational_damper_pb"
+nodes = ["n3", "ground"]
+damping = 2.0
+length = -0.32
+
+[[block.component]]
+name = "external_force"
+type = "external_force_source_pb"
+nodes = ["n2"]
+
+[[block.component]]
+name = "spring2"
+type = "translational_spring_pb"
+nodes = ["n3", "n4"]
+stiffness = 100.0
+rest_length = 0.1
+length = 0.08
+
+[[block.component]]
+name = "mass2"
+type = "mass_pb"
+nodes = ["n4"]
+mass = 0.3
+v = 0.5
+
+[[block.component]]
+name = "damper2"
+type = "translational_damper_pb"
+nodes = ["n4", "ground"]
+damping = 1.5
+
+[[block.component]]
+name = "force_drive"
+type = "force_actuator_pb"
+nodes = ["n1", "n4"]
+
+[[block.component]]
+name = "properties"
+type = "mechanical_translational_properties_pb"
+nodes = ["n4"]
+gravity = 9.81
+beta = 0.5235987755982988
+
+[[block.component]]
+name = "absolute_motion"
+type = "translational_motion_sensor_pb"
+nodes = ["n4"]
+reference = "absolute"
+
+[[block.component]]
+name = "relative_motion"
+type = "translational_motion_sensor_pb"
+nodes = ["n1", "n4"]
+velocity_port = false
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
