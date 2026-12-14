@@ -142,6 +142,17 @@ const NETWORK_COMPONENT_TYPES = (
         roughness=:roughness_m, Re_lam=:laminar_reynolds, Re_tur=:turbulent_reynolds, shape_factor=:shape_factor,
         dynamic_compressibility=:dynamic_compressibility, inertia=:fluid_inertia, p0=:initial_pressure_Pa,
         mdot0=:initial_mass_flow_kg_s)),
+    translational_mechanical_converter_il=(TranslationalMechanicalConverterIL, (interface_area=:interface_area_m2,
+        dead_volume=:dead_volume_m3, mech_orientation=:orientation, displacement_spec=:displacement_spec,
+        x0=:initial_displacement_m, pressure_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
+        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, p_nominal=:nominal_pressure_Pa)),
+    rotational_mechanical_converter_il=(RotationalMechanicalConverterIL, (volume_displacement=:volume_displacement_m3_rad,
+        dead_volume=:dead_volume_m3, mech_orientation=:orientation, rotation_spec=:rotation_spec,
+        theta0=:initial_angle_rad, pressure_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
+        dynamic_compressibility=:dynamic_compressibility, p0=:initial_pressure_Pa, p_nominal=:nominal_pressure_Pa)),
+    translational_mechanical_converter_il_pb=(TranslationalMechanicalConverterILPB, (interface_area=:interface_area_m2,
+        dead_volume=:dead_volume_m3, pressure_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
+        dynamic_compressibility=:dynamic_compressibility, p_init=:initial_pressure_Pa, p_nominal=:nominal_pressure_Pa)),
     mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
         (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (
@@ -617,7 +628,8 @@ function network_component_from_params(params)
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
                 :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
-                :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type)
+                :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
+                :displacement_spec, :rotation_spec, :environment_spec)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end

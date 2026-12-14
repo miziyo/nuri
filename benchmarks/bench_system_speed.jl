@@ -107,7 +107,7 @@ function benchmark_system_speed_pattern()
             system = NuriSystem.system_from_case(case)
             if case.name in ("rack_and_pinion", "rc_grid_sparse", "thermal_mass_convection", "variable_efficiency_gear", "gear_backlash",
                     "magnetic_coil", "solenoid_actuator", "ps_pi_control", "ps_delay_feedback", "ps_vector_signals",
-                    "slider_crank", "hard_stop", "hard_stop_impact", "clutch", "brake", "cone_clutch", "disc_brake", "detent", "dog_clutch", "backlash_dog_clutch", "modal_dog_clutch", "friction_dog_clutch", "synchronizer", "planetary_gear", "worm_gear", "dc_motor", "switched_rc", "lookup_table_2d", "scattered_lookup_2d", "ab_rotational", "pb_translational", "ab_pb_friction_stop", "ab_pb_actuator", "wheel_axle_ab_pb", "cam_follower_ab_pb", "isothermal_liquid_basic", "pipe_il")
+                    "slider_crank", "hard_stop", "hard_stop_impact", "clutch", "brake", "cone_clutch", "disc_brake", "detent", "dog_clutch", "backlash_dog_clutch", "modal_dog_clutch", "friction_dog_clutch", "synchronizer", "planetary_gear", "worm_gear", "dc_motor", "switched_rc", "lookup_table_2d", "scattered_lookup_2d", "ab_rotational", "pb_translational", "ab_pb_friction_stop", "ab_pb_actuator", "wheel_axle_ab_pb", "cam_follower_ab_pb", "isothermal_liquid_basic", "pipe_il", "il_converters")
                 # 새 예제에는 별도의 난수열을 써서 기존 절점별 표본을 유지한다.
                 check_system_speed_pattern(case.name, system, MersenneTwister(13);
                     prefix="ELECTRICAL", initialize_rhs=true)
