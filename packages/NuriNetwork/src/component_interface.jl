@@ -173,6 +173,9 @@ guard_directions(::Component) = ()
 """
 initial_mode(::Component) = 0
 
+# 시작 모드가 변위에 의존하는 부품은 망에서 결정된 포트 변위를 받는다.
+initial_mode(component::Component, port_displacements) = initial_mode(component)
+
 """
     next_mode(component, mode, guard)
 
