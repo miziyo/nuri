@@ -46,6 +46,7 @@ include("isothermal_liquid_properties.jl")
 include("isothermal_liquid_elements.jl")
 include("isothermal_liquid_sources_sensors.jl")
 include("isothermal_liquid_pipe.jl")
+include("isothermal_liquid_converters.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -116,7 +117,8 @@ export WheelAndAxleABPB
 export CamAndFollowerABPB
 export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, ReservoirIL, CapIL,
     InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
-    PressureSourceIL, FlowRateSourceIL, PressureSensorIL, FlowRateSensorIL, LiquidPropertiesSensorIL, PipeIL
+    PressureSourceIL, FlowRateSourceIL, PressureSensorIL, FlowRateSensorIL, LiquidPropertiesSensorIL, PipeIL,
+    TranslationalMechanicalConverterIL, RotationalMechanicalConverterIL, TranslationalMechanicalConverterILPB
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake

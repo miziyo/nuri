@@ -1,0 +1,113 @@
+[case]
+name = "il_converters"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 1.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 1.5e5
+bias = 2e5
+frequency_SI = 3.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "reservoir"
+type = "reservoir_il"
+nodes = ["n0"]
+
+[[block.component]]
+name = "pressure_source"
+type = "pressure_source_il"
+nodes = ["n0", "n1"]
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_il"
+nodes = ["n1", "n2"]
+restriction_type = "fixed"
+restriction_area = 1e-6
+
+[[block.component]]
+name = "converter_a"
+type = "translational_mechanical_converter_il_pb"
+nodes = ["ground", "t1", "n2"]
+interface_area = 5e-4
+dead_volume = 1e-5
+
+[[block.component]]
+name = "spring"
+type = "translational_spring_pb"
+nodes = ["ground", "t1"]
+stiffness = 1e4
+rest_length = 0.05
+length = 0.02
+
+[[block.component]]
+name = "mass"
+type = "mass_pb"
+nodes = ["t1"]
+mass = 0.5
+
+[[block.component]]
+name = "damper"
+type = "translational_damper_pb"
+nodes = ["ground", "t1"]
+damping = 10.0
+
+[[block.component]]
+name = "converter_b"
+type = "translational_mechanical_converter_il_pb"
+nodes = ["t1", "ground", "n3"]
+interface_area = 2e-4
+dead_volume = 1e-5
+pressure_spec = "specified"
+environment_pressure = 3e5
+dynamic_compressibility = false
+p_nominal = 3e5
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_il"
+nodes = ["n3"]
+volume = 5e-5
+p_I = 3e5
+
+[[block.component]]
+name = "leakage"
+type = "laminar_leakage_il"
+nodes = ["n3", "n0"]
+diameter = 5e-4
+length = 0.2
+
+[[block.component]]
+name = "pressure_sensor_2"
+type = "pressure_sensor_il"
+nodes = ["n2"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "pressure_sensor_3"
+type = "pressure_sensor_il"
+nodes = ["n3"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "motion_sensor"
+type = "translational_motion_sensor_pb"
+nodes = ["t1"]
+reference = "absolute"
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
