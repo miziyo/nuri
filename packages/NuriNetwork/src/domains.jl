@@ -77,6 +77,14 @@ struct Magnetic <: Domain end
 """
 struct IsothermalLiquid <: Domain end
 
+"""
+    Hydraulic
+
+위치량 e = 계기 압력 p [Pa], 흐름량 q = 부피 유량 [m³/s]인 유압 분야다.
+연결 묶음마다 유압 유체 물성 (`HydraulicFluid`)을 공유한다. 기준 절점은 p = 0 (대기 압력)이다.
+"""
+struct Hydraulic <: Domain end
+
 # 진공 투자율 μ₀ [Wb/(m·A)]이다.
 const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
 

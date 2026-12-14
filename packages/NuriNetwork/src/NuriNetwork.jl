@@ -47,6 +47,10 @@ include("isothermal_liquid_elements.jl")
 include("isothermal_liquid_sources_sensors.jl")
 include("isothermal_liquid_pipe.jl")
 include("isothermal_liquid_converters.jl")
+include("hydraulic_properties.jl")
+include("hydraulic_elements.jl")
+include("hydraulic_chambers.jl")
+include("hydraulic_sources_sensors.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -119,6 +123,11 @@ export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, Re
     InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
     PressureSourceIL, FlowRateSourceIL, PressureSensorIL, FlowRateSensorIL, LiquidPropertiesSensorIL, PipeIL,
     TranslationalMechanicalConverterIL, RotationalMechanicalConverterIL, TranslationalMechanicalConverterILPB
+export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
+    LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
+    ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,
+    HydraulicFlowRateSource, HydraulicMassFlowRateSource, HydraulicPressureSensor, HydraulicFlowRateSensor,
+    InterfaceHIL
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake

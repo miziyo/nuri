@@ -1,0 +1,108 @@
+[case]
+name = "hydraulic"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 1.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 3e-4
+bias = 2e-4
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 1e-4
+bias = 2e-4
+frequency_SI = 2.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["n1"]
+density = 880.0
+viscosity_kin = 1.5e-5
+bulk = 1e9
+alpha = 0.008
+
+[[block.component]]
+name = "flow_source"
+type = "hydraulic_flow_rate_source"
+nodes = ["ground", "n1"]
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_hydraulic_chamber"
+nodes = ["n1"]
+ch_sp = "cylinder"
+d_in = 0.02
+length = 0.5
+wall_type = "compliant"
+pr_r_coef = 2e-11
+time_const = 0.02
+
+[[block.component]]
+name = "inertia"
+type = "fluid_inertia"
+nodes = ["n1", "n2"]
+area = 1e-4
+length = 2.0
+q = 2e-4
+
+[[block.component]]
+name = "flow_sensor"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["n2", "n4"]
+
+[[block.component]]
+name = "tube"
+type = "hydraulic_resistive_tube"
+nodes = ["n4", "n3"]
+d_in = 0.008
+length = 3.0
+length_ad = 0.5
+roughness = 2e-5
+
+[[block.component]]
+name = "variable_chamber"
+type = "variable_hydraulic_chamber"
+nodes = ["n3"]
+V_dead = 5e-5
+
+[[block.component]]
+name = "orifice"
+type = "constant_area_hydraulic_orifice"
+nodes = ["n3", "ground"]
+area = 2e-5
+lam_spec = "reynolds"
+
+[[block.component]]
+name = "pressure_sensor_1"
+type = "hydraulic_pressure_sensor"
+nodes = ["n1", "ground"]
+
+[[block.component]]
+name = "pressure_sensor_3"
+type = "hydraulic_pressure_sensor"
+nodes = ["n3", "ground"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
