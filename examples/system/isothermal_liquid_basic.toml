@@ -1,0 +1,142 @@
+[case]
+name = "isothermal_liquid_basic"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 3.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2e-5
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 1.5e-6
+bias = 2e-6
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "u3"
+type = "sine_wave"
+amplitude = 5e4
+bias = 1.5e5
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "isothermal_liquid_properties_il"
+nodes = ["n0"]
+rho_L_atm = 850.0
+bulk_modulus_model = "linear"
+beta_L_atm = 1.5e9
+beta_gain = 6.0
+nu_atm = 4e-5
+air_fraction = 0.01
+polytropic_index = 1.4
+rho_g_atm = 1.225
+air_dissolution_model = true
+p_crit = 2e6
+
+[[block.component]]
+name = "reservoir"
+type = "reservoir_il"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+
+[[block.component]]
+name = "volume_source"
+type = "flow_rate_source_il"
+nodes = ["n0", "n1"]
+flow_type = "volumetric"
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_il"
+nodes = ["n1", "n2"]
+sensor_type = "volumetric"
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_il"
+nodes = ["n2"]
+volume = 2e-4
+p_I = 3e5
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_il"
+nodes = ["n2", "n3"]
+min_area = 1e-6
+max_area = 3e-6
+area = 1e-5
+Cd = 0.7
+Re_c = 100.0
+pressure_recovery = true
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_il"
+nodes = ["n3"]
+pressure_input = true
+
+[[block.component]]
+name = "annular_leakage"
+type = "laminar_leakage_il"
+nodes = ["n2", "n0"]
+cross_section_geometry = "annular"
+inner_diameter = 1e-3
+outer_diameter = 1.2e-3
+length = 0.1
+
+[[block.component]]
+name = "custom_leakage"
+type = "laminar_leakage_il"
+nodes = ["n2", "n3"]
+cross_section_geometry = "custom"
+resistance = 5e9
+
+[[block.component]]
+name = "mass_source"
+type = "flow_rate_source_il"
+nodes = ["n3", "n2"]
+source_type = "constant"
+mass_flow = 2e-3
+
+[[block.component]]
+name = "gauge"
+type = "pressure_sensor_il"
+nodes = ["n2"]
+pressure_measure = "gauge"
+
+[[block.component]]
+name = "difference"
+type = "pressure_sensor_il"
+nodes = ["n2", "n3"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u3:1"
+to = "net:3"

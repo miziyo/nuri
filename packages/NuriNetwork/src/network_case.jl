@@ -111,6 +111,30 @@ const NETWORK_COMPONENT_TYPES = (
         (filter_time_constant=:filter_time_constant_s, length=:initial_length_m)),
     wheel_and_axle_ab_pb=(WheelAndAxleABPB, (R=:radius_m, or=:orientation)),
     cam_and_follower_ab_pb=(CamAndFollowerABPB, (theta_TLU=:angles_rad, length_TLU=:lengths_m, eccentricity=:eccentricity_m)),
+    isothermal_liquid_properties_il=(IsothermalLiquidPropertiesIL, (rho_L_atm=:density_kg_m3,
+        bulk_modulus_model=:bulk_modulus_model, beta_gain=:bulk_modulus_gain, beta_L_atm=:bulk_modulus_Pa,
+        nu_atm=:kinematic_viscosity_m2_s, air_fraction=:air_fraction, polytropic_index=:polytropic_index,
+        rho_g_atm=:air_density_kg_m3, air_dissolution_model=:air_dissolution, p_crit=:critical_pressure_Pa,
+        p_atm=:atmospheric_pressure_Pa, p_min=:minimum_pressure_Pa)),
+    reservoir_il=(ReservoirIL, (pressure_spec=:pressure_spec, reservoir_pressure=:reservoir_pressure_Pa,
+        pressure_input=:pressure_input)),
+    cap_il=(CapIL, (;)),
+    infinite_flow_resistance_il=(InfiniteFlowResistanceIL, (;)),
+    laminar_leakage_il=(LaminarLeakageIL, (cross_section_geometry=:cross_section_geometry, diameter=:diameter_m,
+        inner_diameter=:inner_diameter_m, outer_diameter=:outer_diameter_m, width=:width_m, height=:height_m,
+        major_axis=:major_axis_m, minor_axis=:minor_axis_m, side_length=:side_length_m, length=:length_m,
+        resistance=:resistance_Pa_s_m3)),
+    flow_resistance_il=(FlowResistanceIL, (delta_p_nominal=:nominal_pressure_drop_Pa,
+        mdot_nominal=:nominal_mass_flow_kg_s, laminar_fraction=:laminar_fraction)),
+    local_restriction_il=(LocalRestrictionIL, (restriction_type=:restriction_type,
+        restriction_area=:restriction_area_m2, min_area=:minimum_area_m2, max_area=:maximum_area_m2,
+        area=:port_area_m2, Cd=:discharge_coefficient, Re_c=:critical_reynolds, pressure_recovery=:pressure_recovery)),
+    constant_volume_chamber_il=(ConstantVolumeChamberIL, (volume=:volume_m3, p_I=:initial_pressure_Pa)),
+    pressure_source_il=(PressureSourceIL, (source_type=:source_type, pressure_differential=:pressure_differential_Pa)),
+    flow_rate_source_il=(FlowRateSourceIL, (source_type=:source_type, flow_type=:flow_type,
+        mass_flow=:mass_flow_kg_s, volumetric_flow=:volumetric_flow_m3_s)),
+    pressure_sensor_il=(PressureSensorIL, (pressure_measure=:pressure_measure,)),
+    flow_rate_sensor_il=(FlowRateSensorIL, (sensor_type=:sensor_type,)),
     mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
         (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (
@@ -585,7 +609,8 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
-                :interpolation, :spacing, :thread_direction, :driveshaft_location)
+                :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
+                :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
