@@ -22,6 +22,14 @@ struct Electrical <: Domain end
 struct MechanicalTranslational <: Domain end
 
 """
+    MechanicalTranslationalPB
+
+위치 x [m]의 시간 미분 dx/dt = v [m/s]를 위치량으로, 힘 F [N]을 흐름량으로 쓰는 병진 분야다.
+공칭 속도는 0 m/s다. ground에서는 x = v = 0이고 시작 변위는 s = x(0) [m]다.
+"""
+struct MechanicalTranslationalPB <: Domain end
+
+"""
     MechanicalRotational
 
 위치량 e = 각속도 [rad/s], 흐름량 q = 토크 [N·m]인 회전 운동 분야다.
@@ -40,10 +48,11 @@ struct MechanicalRotationalAB <: Domain end
     has_displacement(domain::Type{<:Domain})
 
 시작 변위 s를 두고 s_b − s_a = d 연결을 허용하는 분야이면 true를 반환한다.
-기본값은 false이며, 각도 기반 회전 분야에서는 s = θ(0) [rad]다.
+기본값은 false다. 각도 기반 회전 분야에서는 s = θ(0) [rad], 위치 기반 병진 분야에서는 s = x(0) [m]다.
 """
 has_displacement(::Type{<:Domain}) = false
 has_displacement(::Type{MechanicalRotationalAB}) = true
+has_displacement(::Type{MechanicalTranslationalPB}) = true
 
 """
     Thermal

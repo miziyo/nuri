@@ -90,6 +90,23 @@ const NETWORK_COMPONENT_TYPES = (
         velocity_port=:velocity, angle_port=:angle, wrap_angle=:wrap_angle, wrap_value=:wrap_lower_rad)),
     torque_sensor_ab=(TorqueSensorAB, (;)),
     rotational_interface_ab=(RotationalInterfaceAB, (angle_based_port=:angle_based_port,)),
+    mass_pb=(MassPB, (mass=:mass_kg, v=:initial_velocity_m_s)),
+    mass_with_length_pb=(MassWithLengthPB, (mass=:mass_kg, length=:length_m, v=:initial_velocity_m_s)),
+    translational_spring_pb=(TranslationalSpringPB,
+        (stiffness=:stiffness_N_m, rest_length=:rest_length_m, length=:initial_length_m)),
+    translational_damper_pb=(TranslationalDamperPB, (damping=:damping_N_s_m, length=:initial_length_m)),
+    translational_spacer_pb=(TranslationalSpacerPB, (length=:length_m,)),
+    initial_length_pb=(InitialLengthPB, (length=:length_m,)),
+    force_actuator_pb=(ForceActuatorPB, (;)),
+    external_force_source_pb=(ExternalForceSourcePB, (;)),
+    translational_velocity_actuator_pb=(TranslationalVelocityActuatorPB, (;)),
+    external_translational_velocity_source_pb=(ExternalTranslationalVelocitySourcePB, (;)),
+    translational_motion_sensor_pb=(TranslationalMotionSensorPB,
+        (reference=:reference, velocity_port=:velocity, position_port=:position)),
+    force_sensor_pb=(ForceSensorPB, (;)),
+    translational_interface_pb=(TranslationalInterfacePB, (position_based_port=:position_based_port,)),
+    mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
+        (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (
         brkwy_frc=:breakaway_force_N, brkwy_vel=:breakaway_velocity_m_s, Col_frc=:coulomb_force_N,
         visc_coef=:viscous_coefficient_N_s_m)),
@@ -321,6 +338,7 @@ const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAnd
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
 const MOTION_SENSOR_REFERENCES = (difference=:difference, absolute=:absolute)
 const ROTATIONAL_INTERFACE_PORTS = (Bab=:B, Fab=:F)
+const TRANSLATIONAL_INTERFACE_PORTS = (Bpb=:B, Fpb=:F)
 const GEAR_FRICTION_MODELS = (none=:none, constant=:constant, thermal=:temperature)
 const GEAR_EFFICIENCY_MODELS = (off=:none, constant=:constant, loadDependent=:load_dependent,
     temperature=:temperature, temperatureLoad=:temperature_load)
@@ -504,15 +522,17 @@ function network_component_from_params(params)
                 push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))
             end
         elseif key in (:model_inertia, :model_ring_rotation, :model_circular_spline_rotation,
-                :velocity_port, :angle_port, :wrap_angle)
+                :velocity_port, :angle_port, :position_port, :wrap_angle)
             if !isa(value, Bool)
                 throw(ArgumentError("$name must be a boolean"))
             end
             push!(keywords, keyword => value)
-        elseif constructor === RotationalMotionSensorAB && key === :reference
+        elseif constructor in (RotationalMotionSensorAB, TranslationalMotionSensorPB) && key === :reference
             push!(keywords, keyword => case_entry(MOTION_SENSOR_REFERENCES, value, "motion sensor reference"))
         elseif constructor === RotationalInterfaceAB && key === :angle_based_port
             push!(keywords, keyword => case_entry(ROTATIONAL_INTERFACE_PORTS, value, "angle-based port"))
+        elseif constructor === TranslationalInterfacePB && key === :position_based_port
+            push!(keywords, keyword => case_entry(TRANSLATIONAL_INTERFACE_PORTS, value, "position-based port"))
         elseif constructor === DogClutch && key === :shift_linkage_twomode
             push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
         elseif constructor === Synchronizer && key === :initial_state_locked

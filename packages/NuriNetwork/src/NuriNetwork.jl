@@ -6,6 +6,7 @@ include("component_interface.jl")
 include("local_view.jl")
 include("physical_network.jl")
 include("initial_displacements.jl")
+include("domain_parameters.jl")
 include("composite_component.jl")
 include("dependent_states.jl")
 include("algebraic_solve.jl")
@@ -31,6 +32,9 @@ include("mechanical_sources_sensors.jl")
 include("mechanical_rotational_ab.jl")
 include("mechanical_rotational_ab_sources_sensors.jl")
 include("rotational_interface_ab.jl")
+include("mechanical_translational_pb.jl")
+include("mechanical_translational_pb_sources_sensors.jl")
+include("translational_interface_pb.jl")
 include("friction.jl")
 include("hard_stops.jl")
 include("friction_clutches.jl")
@@ -66,6 +70,8 @@ export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, 
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
 export MechanicalRotationalAB, has_displacement, initial_displacement_links
+export MechanicalTranslationalPB, has_domain_parameters, default_domain_parameters, domain_parameter_source,
+       with_domain_parameters
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
        component_outputs!, guards!, guard_directions,
@@ -89,6 +95,10 @@ export Mass, Inertia, TranslationalSpring, RotationalSpring, TranslationalDamper
 export InertiaAB, RotationalSpringAB, RotationalDamperAB, RotationalInerterAB, RotationalSpacerAB,
        InitialRelativeAngleAB, TorqueActuatorAB, ExternalTorqueSourceAB, AngularVelocityActuatorAB,
        ExternalAngularVelocitySourceAB, RotationalMotionSensorAB, TorqueSensorAB, RotationalInterfaceAB
+export MassPB, MassWithLengthPB, TranslationalSpringPB, TranslationalDamperPB, TranslationalSpacerPB,
+       InitialLengthPB, ForceActuatorPB, ExternalForceSourcePB, TranslationalVelocityActuatorPB,
+       ExternalTranslationalVelocitySourcePB, TranslationalMotionSensorPB, ForceSensorPB,
+       TranslationalInterfacePB, MechanicalTranslationalPropertiesPB
 export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch

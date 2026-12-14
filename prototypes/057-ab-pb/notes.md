@@ -63,3 +63,21 @@ Simscape는 변수 목표 (High, Low, None)와 구조 분석으로 시작 각도
 | 057c | 마찰과 정지: Rotational Friction, Inertia With Friction, Rotational Hard Stop (AB), Translational Friction, Mass With Friction, Mass With Length & Friction, Translational Hard Stop (PB) | 7 |
 | 057d | 각도·길이 구동기: Relative Angle Actuator (AB), Length Actuator (PB) | 2 |
 | 057e | 기구: Cam and Follower (AB-PB), Wheel and Axle (AB-PB) | 2 |
+
+## PB 영역 매개변수 g, β의 전파 (057b 준비, 2026-12-14)
+
+Mass (PB)의 포트 힘은 f = m dv/dt + m g sin β다. Mass With Length (PB)는 Mass (B)와 Spacer (B→F, 길이 L)를 합친 블록이고, 질량 중심 비율은 에너지 기록에만 쓰인다. PB 스프링의 기본 정지 길이는 0.1 m이고 목표가 없다 (기본 모델의 시작 힘 100 N).
+
+| 실험 (질량 m = 2, β = 30°) | 질량의 중력 항 |
+|---|---|
+| Properties를 질량 절점에 | 9.81 |
+| Properties를 감쇠기 너머 절점에 | 9.81 |
+| Properties를 World로만 이어진 다른 가지에 | 9.81 |
+| Properties 없음 | 0 |
+| Properties 둘 (값이 달라도, 같아도) | 컴파일 오류: 한 절점 묶음에 전파 출처는 하나만 |
+| Properties를 Interface (PB-Translational) 너머에 (m = 3) | 0 |
+| World 블록 둘, 서로 이어지지 않음 | 다른 물리망 (각각 Solver Configuration 필요) |
+
+결론: g, β는 PB 포트끼리 이어진 묶음에서 퍼진다. 같은 World 블록은 묶음을 잇는다. Interface는 퍼뜨리지 않는다. Nuri는 `ground`가 하나이므로 `ground`에 이어진 PB 묶음은 모두 하나다.
+
+057b 시험 모델 P1~P3: 기준해와 Simscape 차이 P1 1.3e-8, P2 5.5e-9, P3 2.5e-8. 블록 순서·방향을 바꿔도 Simscape 결과 차이 0. 시제품 `pb_prototype.jl` (기존 블록, 중력은 상수 힘 입력): rtol 1e-10에서 기준해와 1.9e-8 안, Simscape와 2.5e-8 안.
