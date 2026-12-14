@@ -125,3 +125,12 @@ Properties가 없어도 기본 g = 9.81이 법선력에 들어간다.
 - 실험 중 한 구성 (미분 0 또는 1차 필터 + 스프링 + 관성으로 추정)에서 MATLAB 시뮬레이션이 끝나지 않아 프로세스를 사용자 허락을 받고 종료했다. 이후 실험은 `sim(..., 'TimeOut', 60)`으로 돌렸다.
 - Nuri 설계: 구동기 안에 2차 필터 상태 (f, f')를 두고 상대 속도를 f'으로 묶는다. `filter_actuator_probe.jl`에서 관성 직접 구동이 DOPRI5, BDF, NDF 모두 풀렸다 (ω(1) = 0.62824, 필터 지연 θ(1) = −1.26e-3 = −2τ·2π·0.1).
 - 시험 모델 R1, R2, L1, L2: 기준해 (행렬 지수)와 Simscape의 차이 열마다 1.4e-8 안. 블록 순서를 거꾸로 해도 Simscape 차이 0.
+
+## 057e Wheel and Axle (AB-PB)와 Cam and Follower (AB-PB) (2026-12-14)
+
+- Wheel and Axle (AB-PB): Br과 Fr은 같은 축, v_Rt = o R ω, τ = −o R q. 기존 속도 기반 Wheel and Axle과 식이 같다. 시작 식은 없다.
+- 시험 모델 W1 (감아올리기, 중력), W2 (음의 방향, Fr 구동, 스프링 둘): 기준해 (행렬 지수)와 Simscape의 차이 2.1e-8 안. 블록 순서를 거꾸로 해도 차이 0.
+- Cam and Follower (AB-PB) 블록 식: v_Ft − v_Bt = D(θ) ω, τ = −f (e + L tan α), tan α = (D − e)/L이라 τ = −f D. D는 길이 표의 가중 중심 차분 (양쪽에 3점 감아 붙임)을 smooth (makima) 보간한 값이고 길이 L의 보간을 미분한 값이 아니다. θ는 mod 2π로 감고 영점 교차를 두지 않는다. 시작 식은 x_Ft − x_Bt = L(θ).
+- 캠 일률 실험 (관성 J = 0.01, ω₀ = 10, Bt = World, Ft에 스프링 k = 50 또는 감쇠기 b = 1): 스프링이면 ½Jω² − ½k(x − x₀)²가 3.3e-9 J 안에서 일정하고 ½Jω² + ½k(x − x₀)²는 2.79 J 변한다. 감쇠기면 관성이 13 → 27 rad/s로 빨라진다. 같은 시험에서 Wheel and Axle은 ½Jω² + ½k(x − x₀)²를 1.6e-12 안에서 보존한다. 그래서 캠의 토크 부호만 일률 보존과 반대다.
+- Simscape 기록 주의: SimscapeLogLimitData 기본값은 마지막 5000점만 남긴다. 처음 실험에서 시작 시각이 0.53 s로 보였다.
+- Nuri 시험 부품 (`cam_dependent_state_probe.jl`): 종동절을 스프링으로 띄우면 풀리고, 종동절 질량을 직접 달면 종속 상태 오류가 난다 (가변 비율 제약).

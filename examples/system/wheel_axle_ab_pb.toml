@@ -1,0 +1,89 @@
+[case]
+name = "wheel_axle_ab_pb"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 3.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 0.5
+bias = 1.2
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "torque"
+type = "torque_actuator_ab"
+nodes = ["ground", "r1"]
+
+[[block.component]]
+name = "inertia"
+type = "inertia_ab"
+nodes = ["r1", "r9"]
+inertia = 0.02
+w = 0.0
+
+[[block.component]]
+name = "wheel"
+type = "wheel_and_axle_ab_pb"
+nodes = ["r1", "r2", "t1"]
+R = 0.05
+or = "positive"
+
+[[block.component]]
+name = "rotational_damper"
+type = "rotational_damper_ab"
+nodes = ["r2", "ground"]
+damping = 0.01
+
+[[block.component]]
+name = "motion"
+type = "rotational_motion_sensor_ab"
+nodes = ["r1"]
+reference = "absolute"
+
+[[block.component]]
+name = "force"
+type = "force_sensor_pb"
+nodes = ["t1", "t2"]
+
+[[block.component]]
+name = "mass"
+type = "mass_pb"
+nodes = ["t2"]
+mass = 2.0
+v = 0.0
+
+[[block.component]]
+name = "properties"
+type = "mechanical_translational_properties_pb"
+nodes = ["t2"]
+gravity = 9.81
+beta = 1.5707963267948966
+
+[[block.component]]
+name = "translational_damper"
+type = "translational_damper_pb"
+nodes = ["ground", "t2"]
+damping = 5.0
+
+[[block.component]]
+name = "load_motion"
+type = "translational_motion_sensor_pb"
+nodes = ["t2"]
+reference = "absolute"
+position_port = false
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

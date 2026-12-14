@@ -131,7 +131,7 @@ library,section,group,block,path,benchmark
 "Simscape Foundation","Mechanical","Translational Elements","Translational Hard Stop","fl_lib/Mechanical/Translational Elements/Translational Hard Stop","bench_friction_stop (030 H1 smooth, H3 full damped), bench_impact (031 I1, I2, I4 instantaneous impact)"
 "Simscape Foundation","Mechanical","Translational Elements","Translational Spring","fl_lib/Mechanical/Translational Elements/Translational Spring","bench_mechanical (020 M1~M7, R1~R3)"
 "Simscape Foundation","Mechanisms","","Cam and Follower (AB-PB)","fl_lib/Mechanisms/Cam and Follower (AB-PB)",""
-"Simscape Foundation","Mechanisms","","Wheel and Axle (AB-PB)","fl_lib/Mechanisms/Wheel and Axle (AB-PB)",""
+"Simscape Foundation","Mechanisms","","Wheel and Axle (AB-PB)","fl_lib/Mechanisms/Wheel and Axle (AB-PB)","bench_wheel_axle_ab_pb (057e W1, W2)"
 "Simscape Foundation","Moist Air","Elements","Absolute Reference (MA)","fl_lib/Moist Air/Elements/Absolute Reference (MA)",""
 "Simscape Foundation","Moist Air","Elements","Cap (MA)","fl_lib/Moist Air/Elements/Cap (MA)",""
 "Simscape Foundation","Moist Air","Elements","Constant Volume Chamber (MA)","fl_lib/Moist Air/Elements/Constant Volume Chamber (MA)",""

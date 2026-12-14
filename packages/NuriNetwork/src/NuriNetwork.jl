@@ -40,6 +40,7 @@ include("hard_stops.jl")
 include("friction_ab_pb.jl")
 include("hard_stops_ab_pb.jl")
 include("angle_length_actuators.jl")
+include("wheel_axle_ab_pb.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -106,6 +107,7 @@ export TranslationalFriction, RotationalFriction, TranslationalHardStop, Rotatio
 export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
        TranslationalFrictionPB, MassWithFrictionPB, MassWithLengthFrictionPB, TranslationalHardStopPB
 export RelativeAngleActuatorAB, LengthActuatorPB
+export WheelAndAxleABPB
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake
