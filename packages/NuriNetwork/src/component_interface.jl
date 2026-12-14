@@ -72,6 +72,25 @@ has_state_dependent_coefficients(::Component) = false
 initial_states(::Component) = Float64[]
 
 """
+    initial_displacement_links(component)
+
+시작 변위 연결 (a, b, d)의 모음을 반환한다. a와 b는 포트 번호이며 s_b − s_a = d다.
+기본값은 빈 튜플이다. 연결 양쪽은 시작 변위를 가지는 분야여야 한다.
+연결된 묶음마다 ground 또는 번호가 가장 작은 절점의 s = 0에서 너비 우선으로 값을 정한다.
+이미 값이 있는 절점의 차이가 |s_b − s_a − d| > 1e-12 · max(1, |s_a|, |s_b|)이면 오류다.
+"""
+initial_displacement_links(::Component) = ()
+
+"""
+    initial_states(component, port_displacements)
+
+포트 순서로 주어진 시작 변위 s로 부품의 초기 상태 x(0)를 계산한다.
+기준 절점과 변위 연결이 없는 절점 및 변위가 없는 분야의 포트에서는 s = 0이다.
+기본값은 initial_states(component)로 구한다.
+"""
+initial_states(component::Component, port_displacements) = initial_states(component)
+
+"""
     evaluate!(F, J, component, view, p, mode)
 
 점 p = (z,x,u,t)에서 부품의 잔차와 편미분 ∂F/∂z를 F와 J에 누적한다.

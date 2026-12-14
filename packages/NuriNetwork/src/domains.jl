@@ -29,6 +29,23 @@ struct MechanicalTranslational <: Domain end
 struct MechanicalRotational <: Domain end
 
 """
+    MechanicalRotationalAB
+
+각도 θ [rad]의 시간 미분 dθ/dt = ω [rad/s]를 위치량으로, 토크 τ [N·m]를 흐름량으로 쓰는 회전 분야다.
+절점의 공칭 각속도는 0 rad/s다.
+"""
+struct MechanicalRotationalAB <: Domain end
+
+"""
+    has_displacement(domain::Type{<:Domain})
+
+시작 변위 s를 두고 s_b − s_a = d 연결을 허용하는 분야이면 true를 반환한다.
+기본값은 false이며, 각도 기반 회전 분야에서는 s = θ(0) [rad]다.
+"""
+has_displacement(::Type{<:Domain}) = false
+has_displacement(::Type{MechanicalRotationalAB}) = true
+
+"""
     Thermal
 
 위치량 e = 온도 [K], 흐름량 q = 열유량 [W]인 분야다.

@@ -1,0 +1,114 @@
+[case]
+name = "ab_rotational"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 5.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 0.5
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 0.2
+bias = 0.05
+frequency_SI = 0.3
+phase = 0.5
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "spring1"
+type = "rotational_spring_ab"
+nodes = ["ground", "n1"]
+stiffness = 50.0
+theta_rel_unloaded = 0.1
+theta_rel = 0.25
+
+[[block.component]]
+name = "inertia1"
+type = "inertia_ab"
+nodes = ["n1", "n2"]
+inertia = 0.2
+w = 0.0
+
+[[block.component]]
+name = "spacer"
+type = "rotational_spacer_ab"
+nodes = ["n2", "n3"]
+theta_rel = 0.3
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor_ab"
+nodes = ["n3", "n4"]
+
+[[block.component]]
+name = "damper1"
+type = "rotational_damper_ab"
+nodes = ["n4", "ground"]
+damping = 0.4
+theta_rel = -0.55
+
+[[block.component]]
+name = "external_torque"
+type = "external_torque_source_ab"
+nodes = ["n3"]
+
+[[block.component]]
+name = "spring2"
+type = "rotational_spring_ab"
+nodes = ["n4", "n5"]
+stiffness = 20.0
+theta_rel_unloaded = -0.05
+theta_rel = 0.1
+
+[[block.component]]
+name = "inertia2"
+type = "inertia_ab"
+nodes = ["n5", "n6"]
+inertia = 0.1
+w = 1.0
+
+[[block.component]]
+name = "damper2"
+type = "rotational_damper_ab"
+nodes = ["n5", "ground"]
+damping = 0.3
+
+[[block.component]]
+name = "torque_drive"
+type = "torque_actuator_ab"
+nodes = ["n1", "n5"]
+
+[[block.component]]
+name = "absolute_motion"
+type = "rotational_motion_sensor_ab"
+nodes = ["n5"]
+reference = "absolute"
+
+[[block.component]]
+name = "relative_motion"
+type = "rotational_motion_sensor_ab"
+nodes = ["n1", "n5"]
+velocity_port = false
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"

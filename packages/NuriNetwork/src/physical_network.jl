@@ -71,6 +71,7 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, componen
 end
 
 function network_layout(network::PhysicalNetwork)
+    displacements = initial_node_displacements(network)
     views = LocalView[]
     initial = Float64[]
     directions = Int[]
@@ -87,8 +88,10 @@ function network_layout(network::PhysicalNetwork)
         inputs = (input_end + 1):(input_end + component_inputs(component))
         outputs = (output_end + 1):(output_end + component_outputs(component))
         guards = (guard_end + 1):(guard_end + component_guards(component))
-        push!(views, LocalView(network.connections[i], internals, states, inputs, outputs, guards))
-        append!(initial, initial_states(component))
+        nodes = network.connections[i]
+        push!(views, LocalView(nodes, internals, states, inputs, outputs, guards))
+        port_displacements = [displacements[node + 1] for node in nodes]
+        append!(initial, initial_states(component, port_displacements))
         append!(directions, guard_directions(component))
         append!(owners, fill(i, length(guards)))
         push!(modes, initial_mode(component))

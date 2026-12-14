@@ -1,0 +1,65 @@
+# 057 각도·위치 기반 기계 블록 (AB/PB) 준비 메모
+
+2026-12-14, Simscape R2026a에서 확인했다. Simscape 원문은 옮기지 않고 우리 기호로 적는다.
+
+## 영역
+
+- AB 절점: 각도 θ [rad], 각속도 ω [rad/s], 흐름량 토크 τ [N·m]. 모든 절점에서 dθ/dt = ω.
+- PB 절점: 위치 x [m], 속도 v [m/s], 흐름량 힘 F [N]. 모든 절점에서 dx/dt = v.
+  - PB 영역에는 매개변수 g (기본 9.81 m/s²)와 경사각 β (기본 0)가 있다.
+    Mechanical Translational Properties (PB) 블록이 연결된 망의 g, β를 바꾼다.
+  - Mass (PB)의 포트 힘: F = m·dv/dt + m·g·sin β. 기본 β = 0이면 중력 항이 0이다.
+- AB–기존 회전 Interface: ω가 같고 토크가 그대로 지난다. 각도는 넘기지 않는다.
+- World (AB/PB): θ = 0 (x = 0), ω = 0인 기준 절점. Nuri의 `ground`와 같다.
+
+## 블록별 법칙 (요약)
+
+- Inertia (AB): 포트 B와 F가 강체로 묶임 (ω_B = ω_F, θ_B = θ_F). τ = J dω/dt.
+- Spring (AB): τ = −k (θ_rel − θ_u). θ_rel = θ_F − θ_B. 무부하 각 θ_u는 dθ_u/dt = 0인 변수.
+- Spacer (AB): ω_rel = 0. 시작 θ_rel은 목표 값.
+- Initial Relative Angle (AB): τ = 0. 시작 θ_rel은 목표 값.
+- Relative Angle Actuator (AB): θ_rel = S(t). 각도에 직접 걸리는 대수 제약이다. 입력의 미분이 필요하다.
+- Motion Sensor (AB): ω = ω_rel, θ = θ_rel (선택: [X, X + 2π)로 감싸기), α = dω/dt (선택).
+- Friction (AB): 기존 마찰 법칙과 같은 꼴. 토크 값 대신 법선력 N, 반경 r, 계수 μ_b, μ_C를 받는다 (τ_b = r μ_b N, τ_C = r μ_C N). N은 상수 또는 입력 (음수는 0).
+- Hard Stop (AB): θ_rel = 0에 한쪽 정지면. θ_rel > 0이면 τ = 0. 모델 4개 (smooth, full stiffness undamped/damped rebound, mode chart).
+- Spring (PB): F = −k (L − L_rest). 기본 L_rest = 0.1 m. 절점 기본 위치가 0이면 기본 모델의 시작 힘은 100 N이다 (Simscape에서 확인).
+- Mass With Length (PB): 질량 (B 쪽)과 길이 L의 간격 블록 (B→F).
+
+## 초기화 (중요)
+
+Simscape는 변수 목표 (High, Low, None)와 구조 분석으로 시작 각도를 정한다. 규칙이 하나로 정리되지 않았다.
+
+| 실험 (World = 0) | 결과 |
+|---|---|
+| World–스프링–관성 n1–간격 블록 (0.3, High)–관성 n2 | n1 = 0, n2 = 0.3 |
+| 같은 모델에서 n2도 스프링으로 World에 묶음 | n1 = −0.3, n2 = 0 (간격 블록의 B 쪽이 움직임) |
+| 간격 블록 방향을 뒤집음 | 다시 B 쪽이 움직임 |
+| 간격 블록 목표 꺼짐 (기본값), 값 0.3 | n1 = n2 = 0 (값을 무시) |
+| World–스프링 (변형 0.1, High)–관성 | 절점이 0.1로 움직임. 무부하 각은 0 |
+| World→n1 스프링 둘 (변형 0.1, 0.3, High) | 절점은 0. 두 무부하 각이 −0.1, −0.3 |
+| 스프링 목표가 None이고 무부하 각 0.4 | 무부하 각 0.4 유지, 시작 토크 4 N·m |
+| PB 기본값 World–스프링–질량 | x = 0, 길이 0.1 유지, 시작 힘 100 N |
+
+결론 (조언자 검토, 2026-12-14): 정해지지 않은 경우는 풀이기의 동률 처리다. 세 번째 검은 상자를 쫓지 않는다.
+
+- Nuri는 명시적 초기값을 쓴다. 절점 시작 각도 (위치)는 기본 0이다.
+- 시작 각도 차이를 정하는 블록 (간격 블록, Initial Relative Angle/Length, 시작 θ_rel을 준 스프링)이 "각도 간선"을 만든다. `ground`는 0이다.
+- 간선으로 이어진 묶음마다 `ground`에서 (없으면 번호가 가장 작은 절점을 0으로 두고) 각도를 퍼뜨린다. 고리가 모순이면 오류다.
+- Simscape의 변수 우선순위 풀이는 옵션 목록에 넣는다.
+- Simscape와 비교하는 시험 모델은 모든 절점 각도와 무부하 각을 World에서 닿는 High 목표로 고정한다. 블록 순서를 바꾸고 B/F 방향을 하나 뒤집어도 시작값이 같은지 확인한다.
+
+## Nuri 구현 방향
+
+- 새 영역 타입 두 개 (`MechanicalRotationalAB`, `MechanicalTranslationalPB`). 위치량과 흐름량은 기존 회전·병진과 같다 (ω와 τ, v와 F). 영역 타입이 달라서 Interface 없이 직접 연결하면 오류가 난다.
+- 각도가 필요한 블록은 자체 상태 θ_rel을 가진다 (기존 `RotationalSpring`, `RotationalMotionSensor`와 같은 방식). 시작값은 위 절점 시작 각도에서 계산한다. 망 수준의 절점 상태는 만들지 않는다.
+- 각도 구동기와 길이 구동기는 입력의 미분이 필요하다. Nuri에는 아직 입력 미분 기능이 없다. 별도 작업으로 나눈다.
+
+## 작업 나누기 (40개)
+
+| 작업 | 블록 | 수 |
+|---|---|---|
+| 057a | AB 선형 핵심: Inertia, Spring, Damper, Inerter, World, Spacer, Initial Relative Angle, Torque Actuator, External Torque Source, Angular Velocity Actuator, External Angular Velocity Source, Rotational Motion Sensor, Torque Sensor, Interface (AB-Rotational) | 14 |
+| 057b | PB 선형 핵심: Mass, Mass With Length, Spring, Damper, World, Spacer, Initial Length, Force Actuator, External Force Source, Translational Velocity Actuator, External Translational Velocity Source, Translational Motion Sensor, Force Sensor, Interface (PB-Translational), Mechanical Translational Properties | 15 |
+| 057c | 마찰과 정지: Rotational Friction, Inertia With Friction, Rotational Hard Stop (AB), Translational Friction, Mass With Friction, Mass With Length & Friction, Translational Hard Stop (PB) | 7 |
+| 057d | 각도·길이 구동기: Relative Angle Actuator (AB), Length Actuator (PB) | 2 |
+| 057e | 기구: Cam and Follower (AB-PB), Wheel and Axle (AB-PB) | 2 |
