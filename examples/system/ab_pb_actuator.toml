@@ -1,0 +1,67 @@
+[case]
+name = "ab_pb_actuator"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 2.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 0.1
+bias = 0.05
+frequency_SI = 2.0
+phase = 0.3
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "actuator"
+type = "relative_angle_actuator_ab"
+nodes = ["ground", "n1"]
+filter_time_constant = 0.001
+theta_rel = 0.07955202066613395
+
+[[block.component]]
+name = "damper"
+type = "rotational_damper_ab"
+nodes = ["n1", "n2"]
+damping = 0.05
+
+[[block.component]]
+name = "inertia"
+type = "inertia_ab"
+nodes = ["n2", "n3"]
+inertia = 0.01
+w = 0.0
+
+[[block.component]]
+name = "spring"
+type = "rotational_spring_ab"
+nodes = ["ground", "n2"]
+stiffness = 0.5
+theta_rel_unloaded = 0.0
+theta_rel = 0.0
+
+[[block.component]]
+name = "motion2"
+type = "rotational_motion_sensor_ab"
+nodes = ["n2"]
+reference = "absolute"
+
+[[block.component]]
+name = "motion1"
+type = "rotational_motion_sensor_ab"
+nodes = ["n1"]
+reference = "absolute"
+velocity_port = false
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

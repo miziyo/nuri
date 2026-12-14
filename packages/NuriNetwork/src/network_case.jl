@@ -105,6 +105,10 @@ const NETWORK_COMPONENT_TYPES = (
         (reference=:reference, velocity_port=:velocity, position_port=:position)),
     force_sensor_pb=(ForceSensorPB, (;)),
     translational_interface_pb=(TranslationalInterfacePB, (position_based_port=:position_based_port,)),
+    relative_angle_actuator_ab=(RelativeAngleActuatorAB,
+        (filter_time_constant=:filter_time_constant_s, theta_rel=:initial_angle_rad)),
+    length_actuator_pb=(LengthActuatorPB,
+        (filter_time_constant=:filter_time_constant_s, length=:initial_length_m)),
     mechanical_translational_properties_pb=(MechanicalTranslationalPropertiesPB,
         (gravity=:gravity_m_s2, beta=:incline_rad)),
     translational_friction=(TranslationalFriction, (
