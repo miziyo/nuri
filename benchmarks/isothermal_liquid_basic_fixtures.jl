@@ -33,7 +33,7 @@ const ISOTHERMAL_LIQUID_BASIC_REFERENCE_LIMITS = (
     I2=((3e-4, 5e-6, 2e-8), (2e-5, 3e-7, 7e-9), (2e-5, 3e-7, 7e-9)),
 )
 # rtol 1e-10에서 simscape_isothermal_liquid_basic.m의 ode15s 결과와 비교하는 한계다.
-const ISOTHERMAL_LIQUID_BASIC_SIMSCAPE_LIMITS = (I1=1.0, I2=1.0)
+const ISOTHERMAL_LIQUID_BASIC_SIMSCAPE_LIMITS = (I1=9e-9, I2=2e-8)
 
 function isothermal_liquid_network_i1()
     network = PhysicalNetwork()

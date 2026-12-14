@@ -54,15 +54,15 @@ switch name
         properties = {'rho_L_atm', num(f.rho_L_atm), 'bulk_modulus_model', 'foundation.enum.bulk_modulus_model.linear', ...
             'beta_L_atm', num(f.beta_L_atm), 'beta_L_atm_unit', 'Pa', 'beta_gain', num(f.beta_gain), 'nu_atm', num(f.nu_atm), ...
             'air_fraction', num(f.air_fraction), 'polytropic_index', num(f.polytropic_index), 'rho_g_atm', num(f.rho_g_atm), ...
-            'air_dissolution_model', 'on', 'p_crit', num(f.p_crit), 'p_crit_unit', 'Pa', 'p_atm', num(f.p_atm), 'p_atm_unit', 'Pa'};
+            'air_dissolution_model', 'true', 'p_crit', num(f.p_crit), 'p_crit_unit', 'Pa', 'p_atm', num(f.p_atm), 'p_atm_unit', 'Pa'};
         model.blocks = {
             struct('lib', 'Utilities/Isothermal Liquid Properties (IL)', 'params', {properties}, 'ports', {{'n0'}}, 'input', 0, 'outputs', [])
             struct('lib', [E 'Reservoir (IL)'], 'params', {{'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(p.p_res), 'reservoir_pressure_unit', 'Pa'}}, 'ports', {{'n0'}}, 'input', 0, 'outputs', [])
             struct('lib', [S 'Flow Rate Source (IL)'], 'params', {{'flow_type', 'foundation.enum.mass_volumetric_flow.volumetric'}}, 'ports', {{'n0', 'n1'}}, 'input', 1, 'outputs', [])
             struct('lib', [N 'Flow Rate Sensor (IL)'], 'params', {{'sensor_type', 'foundation.enum.mass_volumetric_sensor.volumetric'}}, 'ports', {{'n1', 'n2'}}, 'input', 0, 'outputs', 1)
             struct('lib', [E 'Constant Volume Chamber (IL)'], 'params', {[{'volume', num(p.V)}, high('p_I', p.p0, 'Pa')]}, 'ports', {{'n2'}}, 'input', 0, 'outputs', [])
-            struct('lib', [E 'Local Restriction (IL)'], 'params', {{'min_area', num(p.min_area), 'max_area', num(p.max_area), 'area', num(p.port_area), 'Cd', num(p.Cd), 'Re_c', num(p.Re_c), 'pressure_recovery', 'on'}}, 'ports', {{'n2', 'n3'}}, 'input', 2, 'outputs', [])
-            struct('lib', [E 'Reservoir (IL)'], 'params', {{'pressure_input', 'on'}}, 'ports', {{'n3'}}, 'input', 3, 'outputs', [])
+            struct('lib', [E 'Local Restriction (IL)'], 'params', {{'min_area', num(p.min_area), 'max_area', num(p.max_area), 'area', num(p.port_area), 'Cd', num(p.Cd), 'Re_c', num(p.Re_c), 'pressure_recovery', 'true'}}, 'ports', {{'n2', 'n3'}}, 'input', 2, 'outputs', [])
+            struct('lib', [E 'Reservoir (IL)'], 'params', {{'pressure_input', 'true'}}, 'ports', {{'n3'}}, 'input', 3, 'outputs', [])
             struct('lib', [E 'Laminar Leakage (IL)'], 'params', {{'cross_section_geometry', 'foundation.enum.cross_section_geometry.annular', 'inner_diameter', num(p.d_in), 'outer_diameter', num(p.d_out), 'length', num(p.L)}}, 'ports', {{'n2', 'n0'}}, 'input', 0, 'outputs', [])
             struct('lib', [E 'Laminar Leakage (IL)'], 'params', {{'cross_section_geometry', 'foundation.enum.cross_section_geometry.custom', 'resistance', num(p.R), 'resistance_unit', 'Pa/(m^3/s)'}}, 'ports', {{'n2', 'n3'}}, 'input', 0, 'outputs', [])
             struct('lib', [S 'Flow Rate Source (IL)'], 'params', {{'source_type', 'foundation.enum.constant_controlled.constant', 'mass_flow', num(p.mdot)}}, 'ports', {{'n3', 'n2'}}, 'input', 0, 'outputs', [])
