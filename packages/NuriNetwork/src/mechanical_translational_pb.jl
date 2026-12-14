@@ -124,9 +124,7 @@ function with_domain_parameters(component::MassWithLengthPB, port_parameters)
     return MassWithLengthPB(component.mass_kg, component.length_m, component.initial_velocity_m_s, gravity_force_N)
 end
 
-@inline function evaluate!(residual, jacobian, component::MassWithLengthPB, view, point, mode)
-    evaluate_pb_mass!(residual, jacobian, component, view, point)
-
+@inline function evaluate_pb_mass_length_link!(residual, jacobian, view, point)
     # 강체 연결의 힘을 양쪽 절점에 넣고 속도 차를 0으로 둔다.
     link_force_N = internal(point, view, 2)
     evaluate_through_source!(residual, view, link_force_N)
@@ -134,6 +132,11 @@ end
     add_equation!(residual, view, 2, across_difference(point, view))
     stamp_across_difference!(jacobian, view, 2, 1, 2)
     return nothing
+end
+
+@inline function evaluate!(residual, jacobian, component::MassWithLengthPB, view, point, mode)
+    evaluate_pb_mass!(residual, jacobian, component, view, point)
+    return evaluate_pb_mass_length_link!(residual, jacobian, view, point)
 end
 
 @inline function state_derivatives!(dx, component::Union{MassPB, MassWithLengthPB}, view, point, mode)

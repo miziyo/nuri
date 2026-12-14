@@ -37,6 +37,8 @@ include("mechanical_translational_pb_sources_sensors.jl")
 include("translational_interface_pb.jl")
 include("friction.jl")
 include("hard_stops.jl")
+include("friction_ab_pb.jl")
+include("hard_stops_ab_pb.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -100,6 +102,8 @@ export MassPB, MassWithLengthPB, TranslationalSpringPB, TranslationalDamperPB, T
        ExternalTranslationalVelocitySourcePB, TranslationalMotionSensorPB, ForceSensorPB,
        TranslationalInterfacePB, MechanicalTranslationalPropertiesPB
 export TranslationalFriction, RotationalFriction, TranslationalHardStop, RotationalHardStop
+export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
+       TranslationalFrictionPB, MassWithFrictionPB, MassWithLengthFrictionPB, TranslationalHardStopPB
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
 export BandBrake, DoubleShoeBrake, DiscBrake

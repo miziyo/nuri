@@ -78,21 +78,26 @@ port_domains(::TranslationalFriction) = (MechanicalTranslational, MechanicalTran
 port_domains(::RotationalFriction) = (MechanicalRotational, MechanicalRotational)
 is_linear(::MechanicalFriction) = false
 
-@inline function evaluate!(residual, jacobian, component::MechanicalFriction, view, point, mode)
+@inline function stribeck_flow_and_slope(relative_velocity, breakaway, breakaway_velocity, coulomb, viscous)
     # v, v_s, v_C의 단위는 직선에서 m/s, 회전에서 rad/s다.
-    relative_velocity = across_difference(point, view)
-    stribeck_scale = sqrt(2 * exp(1)) * (component.breakaway - component.coulomb)
-    stribeck_velocity = sqrt(2) * component.breakaway_velocity
-    coulomb_velocity = component.breakaway_velocity / 10
+    stribeck_scale = sqrt(2 * exp(1)) * (breakaway - coulomb)
+    stribeck_velocity = sqrt(2) * breakaway_velocity
+    coulomb_velocity = breakaway_velocity / 10
     ratio = relative_velocity / stribeck_velocity
     gaussian = exp(-ratio^2)
     coulomb_factor = tanh(relative_velocity / coulomb_velocity)
 
     # 흐름량은 직선에서 힘 [N], 회전에서 토크 [N·m]다.
-    flow = component.viscous * relative_velocity + stribeck_scale * ratio * gaussian +
-        component.coulomb * coulomb_factor
-    slope = component.viscous + (stribeck_scale / stribeck_velocity) * (1 - 2 * ratio^2) * gaussian +
-        (component.coulomb / coulomb_velocity) * (1 - coulomb_factor^2)
+    flow = viscous * relative_velocity + stribeck_scale * ratio * gaussian + coulomb * coulomb_factor
+    slope = viscous + (stribeck_scale / stribeck_velocity) * (1 - 2 * ratio^2) * gaussian +
+        (coulomb / coulomb_velocity) * (1 - coulomb_factor^2)
+    return flow, slope
+end
+
+@inline function evaluate!(residual, jacobian, component::MechanicalFriction, view, point, mode)
+    relative_velocity = across_difference(point, view)
+    flow, slope = stribeck_flow_and_slope(relative_velocity, component.breakaway,
+        component.breakaway_velocity, component.coulomb, component.viscous)
     evaluate_through_source!(residual, view, flow)
     stamp_conductance!(jacobian, view, 1, 2, slope)
     return nothing

@@ -113,6 +113,34 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_friction=(RotationalFriction, (
         brkwy_trq=:breakaway_torque_N_m, brkwy_vel=:breakaway_velocity_rad_s, Col_trq=:coulomb_torque_N_m,
         visc_coef=:viscous_coefficient_N_m_s_rad)),
+    rotational_friction_ab=(RotationalFrictionAB, (
+        normal_force=:normal_force_N, radius=:radius_m, breakaway_coefficient=:breakaway_coefficient,
+        breakaway_velocity=:breakaway_velocity_rad_s, coulomb_coefficient=:coulomb_coefficient,
+        viscous_coefficient=:viscous_coefficient_N_m_s_rad)),
+    inertia_with_friction_ab=(InertiaWithFrictionAB, (
+        inertia=:inertia_kg_m2, w=:initial_velocity_rad_s, normal_force=:normal_force_N, radius=:radius_m,
+        breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_rad_s,
+        coulomb_coefficient=:coulomb_coefficient, viscous_coefficient=:viscous_coefficient_N_m_s_rad)),
+    translational_friction_pb=(TranslationalFrictionPB, (
+        normal_force=:normal_force_N, breakaway_coefficient=:breakaway_coefficient,
+        breakaway_velocity=:breakaway_velocity_m_s, coulomb_coefficient=:coulomb_coefficient,
+        viscous_coefficient=:viscous_coefficient_N_s_m)),
+    mass_with_friction_pb=(MassWithFrictionPB, (
+        mass=:mass_kg, v=:initial_velocity_m_s, normal_force=:external_normal_force_N,
+        breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_m_s,
+        coulomb_coefficient=:coulomb_coefficient, viscous_coefficient=:viscous_coefficient_N_s_m)),
+    mass_with_length_friction_pb=(MassWithLengthFrictionPB, (
+        mass=:mass_kg, length=:length_m, v=:initial_velocity_m_s, normal_force=:external_normal_force_N,
+        breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_m_s,
+        coulomb_coefficient=:coulomb_coefficient, viscous_coefficient=:viscous_coefficient_N_s_m)),
+    rotational_hard_stop_ab=(RotationalHardStopAB, (
+        model=:model, stiffness=:stiffness_N_m_rad, damping=:damping_N_m_s_rad, transition=:transition_rad,
+        theta_rel=:initial_angle_rad, restitution=:restitution, velocity_tolerance=:velocity_tolerance_rad_s,
+        torque_tolerance=:torque_tolerance_N_m)),
+    translational_hard_stop_pb=(TranslationalHardStopPB, (
+        model=:model, stiffness=:stiffness_N_m, damping=:damping_N_s_m, transition=:transition_m,
+        length=:initial_length_m, restitution=:restitution, velocity_tolerance=:velocity_tolerance_m_s,
+        force_tolerance=:force_tolerance_N)),
     translational_hard_stop=(TranslationalHardStop, (
         upper_bnd=:upper_bound_m, lower_bnd=:lower_bound_m, model=:model,
         stiff_up=:upper_stiffness_N_m, stiff_low=:lower_stiffness_N_m,
@@ -542,7 +570,8 @@ function network_component_from_params(params)
                 "Double-Sided Synchronizer initial state"))
         elseif constructor in (Synchronizer, DoubleSidedSynchronizer) && key === :model
             push!(keywords, keyword => case_entry(SYNCHRONIZER_DOG_MODELS, value, "Synchronizer model"))
-        elseif key === :model
+        elseif key === :model && constructor in (TranslationalHardStop, RotationalHardStop,
+                TranslationalHardStopPB, RotationalHardStopAB)
             push!(keywords, keyword => case_entry(HARD_STOP_MODELS, value, "hard stop model"))
         elseif key === :transition_model
             push!(keywords, keyword => case_entry(CLUTCH_TRANSITION_MODELS, value, "transition model"))

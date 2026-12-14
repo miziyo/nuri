@@ -1,0 +1,77 @@
+[case]
+name = "ab_pb_friction_stop"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 4.0
+n_steps = 100
+
+[[block]]
+name = "src"
+type = "sine_wave"
+amplitude = 15.0
+frequency_SI = 0.5
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "sensor"
+type = "translational_motion_sensor_pb"
+nodes = ["n1"]
+reference = "absolute"
+
+[[block.component]]
+name = "mass"
+type = "mass_pb"
+nodes = ["n1"]
+mass = 1.0
+
+[[block.component]]
+name = "upper_spacer"
+type = "translational_spacer_pb"
+nodes = ["ground", "w_up"]
+length = 0.1
+
+[[block.component]]
+name = "upper_stop"
+type = "translational_hard_stop_pb"
+nodes = ["n1", "w_up"]
+model = "fulldamped"
+stiffness = 1e4
+damping = 50.0
+length = 0.1
+
+[[block.component]]
+name = "lower_spacer"
+type = "translational_spacer_pb"
+nodes = ["w_lo", "ground"]
+length = 0.1
+
+[[block.component]]
+name = "lower_stop"
+type = "translational_hard_stop_pb"
+nodes = ["w_lo", "n1"]
+model = "fulldamped"
+stiffness = 1e4
+damping = 50.0
+length = 0.1
+
+[[block.component]]
+name = "damper"
+type = "translational_damper_pb"
+nodes = ["ground", "n1"]
+damping = 1.0
+
+[[block.component]]
+name = "force"
+type = "external_force_source_pb"
+nodes = ["n1"]
+
+[[connection]]
+from = "src:1"
+to = "net:1"

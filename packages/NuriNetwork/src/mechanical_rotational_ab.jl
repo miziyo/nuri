@@ -50,7 +50,7 @@ component_internals(::InertiaAB) = 2
 initial_states(component::InertiaAB) = [component.initial_velocity_rad_s]
 initial_displacement_links(::InertiaAB) = ((1, 2, 0.0),)
 
-@inline function evaluate!(residual, jacobian, ::InertiaAB, view, point, mode)
+@inline function evaluate_ab_inertia!(residual, jacobian, view, point)
     # B의 토크 보존식에서 관성으로 들어가는 토크를 센다.
     inertia_torque_N_m = internal(point, view, 1)
     base_node = port_node(view, 1)
@@ -66,6 +66,10 @@ initial_displacement_links(::InertiaAB) = ((1, 2, 0.0),)
     add_equation!(residual, view, 2, across_difference(point, view))
     stamp_across_difference!(jacobian, view, 2, 1, 2)
     return nothing
+end
+
+@inline function evaluate!(residual, jacobian, ::InertiaAB, view, point, mode)
+    return evaluate_ab_inertia!(residual, jacobian, view, point)
 end
 
 @inline function state_derivatives!(dx, component::InertiaAB, view, point, mode)
