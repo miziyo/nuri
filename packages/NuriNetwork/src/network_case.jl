@@ -74,6 +74,22 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_spring=(RotationalSpring, (spr_rate=:stiffness_N_m_rad, phi=:initial_deformation_rad)),
     translational_damper=(TranslationalDamper, (D=:damping_N_s_m,)),
     rotational_damper=(RotationalDamper, (D=:damping_N_m_s_rad,)),
+    inertia_ab=(InertiaAB, (inertia=:inertia_kg_m2, w=:initial_velocity_rad_s)),
+    rotational_spring_ab=(RotationalSpringAB, (stiffness=:stiffness_N_m_rad,
+        theta_rel_unloaded=:unloaded_relative_angle_rad, theta_rel=:initial_relative_angle_rad)),
+    rotational_damper_ab=(RotationalDamperAB, (damping=:damping_N_m_s_rad, theta_rel=:initial_relative_angle_rad)),
+    rotational_inerter_ab=(RotationalInerterAB,
+        (inertance=:inertance_kg_m2, w_rel=:initial_relative_velocity_rad_s)),
+    rotational_spacer_ab=(RotationalSpacerAB, (theta_rel=:relative_angle_rad,)),
+    initial_relative_angle_ab=(InitialRelativeAngleAB, (theta_rel=:relative_angle_rad,)),
+    torque_actuator_ab=(TorqueActuatorAB, (;)),
+    external_torque_source_ab=(ExternalTorqueSourceAB, (;)),
+    angular_velocity_actuator_ab=(AngularVelocityActuatorAB, (;)),
+    external_angular_velocity_source_ab=(ExternalAngularVelocitySourceAB, (;)),
+    rotational_motion_sensor_ab=(RotationalMotionSensorAB, (reference=:reference,
+        velocity_port=:velocity, angle_port=:angle, wrap_angle=:wrap_angle, wrap_value=:wrap_lower_rad)),
+    torque_sensor_ab=(TorqueSensorAB, (;)),
+    rotational_interface_ab=(RotationalInterfaceAB, (angle_based_port=:angle_based_port,)),
     translational_friction=(TranslationalFriction, (
         brkwy_frc=:breakaway_force_N, brkwy_vel=:breakaway_velocity_m_s, Col_frc=:coulomb_force_N,
         visc_coef=:viscous_coefficient_N_s_m)),
@@ -303,6 +319,8 @@ const NETWORK_COMPONENT_TYPES = (
 const REMANENT_FIELD_PARAMETERS = (brAndMu=:br_and_mu, brAndHc=:br_and_hc, muAndHc=:mu_and_hc)
 
 const HARD_STOP_MODELS = (smooth=:smooth, fullundamped=:full_undamped, fulldamped=:full_damped, modechart=:impact)
+const MOTION_SENSOR_REFERENCES = (difference=:difference, absolute=:absolute)
+const ROTATIONAL_INTERFACE_PORTS = (Bab=:B, Fab=:F)
 const GEAR_FRICTION_MODELS = (none=:none, constant=:constant, thermal=:temperature)
 const GEAR_EFFICIENCY_MODELS = (off=:none, constant=:constant, loadDependent=:load_dependent,
     temperature=:temperature, temperatureLoad=:temperature_load)
@@ -485,11 +503,16 @@ function network_component_from_params(params)
             else
                 push!(keywords, keyword => case_entry(GEAR_FRICTION_MODELS, value, "gear friction model"))
             end
-        elseif key in (:model_inertia, :model_ring_rotation, :model_circular_spline_rotation)
+        elseif key in (:model_inertia, :model_ring_rotation, :model_circular_spline_rotation,
+                :velocity_port, :angle_port, :wrap_angle)
             if !isa(value, Bool)
                 throw(ArgumentError("$name must be a boolean"))
             end
             push!(keywords, keyword => value)
+        elseif constructor === RotationalMotionSensorAB && key === :reference
+            push!(keywords, keyword => case_entry(MOTION_SENSOR_REFERENCES, value, "motion sensor reference"))
+        elseif constructor === RotationalInterfaceAB && key === :angle_based_port
+            push!(keywords, keyword => case_entry(ROTATIONAL_INTERFACE_PORTS, value, "angle-based port"))
         elseif constructor === DogClutch && key === :shift_linkage_twomode
             push!(keywords, keyword => case_entry(DOG_CLUTCH_LINKAGES, value, "Dog Clutch linkage"))
         elseif constructor === Synchronizer && key === :initial_state_locked
