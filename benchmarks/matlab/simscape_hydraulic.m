@@ -1,7 +1,8 @@
-function model = simscape_hydraulic(output_folder, name, variant)
-% 작업 058c: 유압 시험 모델 H1, H2, H3을 Simscape로 풀어 CSV로 쓴다.
-% 사용: simscape_hydraulic()                    -> benchmarks/data/simscape_hydraulic_H1.csv, H2.csv, H3.csv
+function model = simscape_hydraulic(output_folder, name, variant, selection)
+% 작업 058d, 058f: 유압 시험 모델 H1~H5를 Simscape로 풀어 CSV로 쓴다.
+% 사용: simscape_hydraulic()                    -> benchmarks/data/simscape_hydraulic_H1.csv ~ H5.csv
 %       simscape_hydraulic(output_folder)       -> 그 폴더에 같은 이름으로
+%       simscape_hydraulic(output_folder, [], [], {'H4', 'H5'}) -> 고른 모델만
 %       model = simscape_hydraulic([], name, variant) -> 모델만 만든다.
 %         variant 'reversed'는 블록을 거꾸로 추가한다 (시작값이 순서와 무관한지 확인용).
 % 모델 정의는 hydraulic_models.m에 있다. 블록의 handles와 input_handle을 주면 그 핸들 번호를 쓴다. 입력은 PS Sine Wave다.
@@ -10,8 +11,11 @@ function model = simscape_hydraulic(output_folder, name, variant)
 %   순서가 틀리면 물리 포트와 신호 포트가 섞여 모델이 컴파일되지 않는다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s.
 
-names = {'H1', 'H2', 'H3'};
-if nargin < 3
+names = {'H1', 'H2', 'H3', 'H4', 'H5'};
+if nargin >= 4 && ~isempty(selection)
+    names = selection;
+end
+if nargin < 3 || isempty(variant)
     variant = 'normal';
 end
 if nargin >= 2 && ~isempty(name)

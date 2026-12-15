@@ -12,7 +12,7 @@ using .HydraulicFixtures
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
 
-@testset "058d. 유압 H1, H2, H3" begin
+@testset "058d, 058f. 유압 H1~H5" begin
     for name in HYDRAULIC_MODELS
         system = build_hydraulic_system(name)
         # B1은 손으로 푼 유압 상태 방정식의 ode89 독립 기준해 (hydraulic_reference.m, RelTol 1e-13), B2는 Simscape ode15s 기록 (rtol 1e-10, atol 1e-13).
