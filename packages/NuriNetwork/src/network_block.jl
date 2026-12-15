@@ -41,10 +41,13 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
     layout = network_layout(network_copy)
     groups = group_components(network_copy.components, layout.views)
     solver = network_linear_solver(linear_solver, layout.internal_end)
-    # 절점은 분야의 공칭값에서 시작하고 내부 미지수는 0에서 시작한다.
+    # 절점은 분야의 공칭값에서, 내부 미지수는 부품의 시작값 (기본 0)에서 시작한다.
     initial_algebraic = zeros(layout.internal_end)
     for (i, domain) in enumerate(network_copy.node_domains)
         initial_algebraic[i] = nominal_across(domain)
+    end
+    for (i, component) in enumerate(network_copy.components)
+        initial_algebraic[layout.views[i].internals] .= initial_internals(component)
     end
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
         layout.initial, initial_algebraic, layout.directions, layout.owners, layout.modes,

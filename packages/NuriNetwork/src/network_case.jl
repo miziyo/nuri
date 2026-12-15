@@ -153,6 +153,39 @@ const NETWORK_COMPONENT_TYPES = (
     translational_mechanical_converter_il_pb=(TranslationalMechanicalConverterILPB, (interface_area=:interface_area_m2,
         dead_volume=:dead_volume_m3, pressure_spec=:environment_spec, environment_pressure=:environment_pressure_Pa,
         dynamic_compressibility=:dynamic_compressibility, p_init=:initial_pressure_Pa, p_nominal=:nominal_pressure_Pa)),
+    thermal_liquid_settings_tl=(ThermalLiquidSettingsTL, (T_TLU=:temperatures_K, p_TLU=:pressures_Pa,
+        rho_TLU=:density_kg_m3, beta_TLU=:bulk_modulus_Pa, alpha_TLU=:expansion_1_K, u_TLU=:internal_energy_J_kg,
+        cp_TLU=:specific_heat_J_kgK, nu_TLU=:kinematic_viscosity_m2_s, k_TLU=:conductivity_W_mK,
+        T_atm=:atmospheric_temperature_K, p_atm=:atmospheric_pressure_Pa, T_min=:minimum_temperature_K,
+        T_max=:maximum_temperature_K, p_min=:minimum_pressure_Pa, p_max=:maximum_pressure_Pa,
+        air_fraction=:air_fraction, R_air=:air_gas_constant_J_kgK, air_dissolution_model=:air_dissolution,
+        p_crit=:critical_pressure_Pa)),
+    reservoir_tl=(ReservoirTL, (pressure_spec=:pressure_spec, reservoir_pressure=:reservoir_pressure_Pa,
+        pressure_input=:pressure_input, reservoir_temperature=:reservoir_temperature_K,
+        temperature_input=:temperature_input, area=:area_m2)),
+    cap_tl=(CapTL, (;)),
+    infinite_flow_resistance_tl=(InfiniteFlowResistanceTL, (;)),
+    flow_resistance_tl=(FlowResistanceTL, (delta_p_nominal=:nominal_pressure_drop_Pa,
+        mdot_nominal=:nominal_mass_flow_kg_s, area=:area_m2, laminar_fraction=:laminar_fraction)),
+    local_restriction_tl=(LocalRestrictionTL, (restriction_type=:restriction_type,
+        restriction_area=:restriction_area_m2, min_area=:minimum_area_m2, max_area=:maximum_area_m2,
+        area=:area_m2, Cd=:discharge_coefficient, Re_c=:critical_reynolds, pressure_recovery=:pressure_recovery)),
+    constant_volume_chamber_tl=(ConstantVolumeChamberTL, (volume=:volume_m3, num_ports=:port_count,
+        area_A=:area_A_m2, area_B=:area_B_m2, area_C=:area_C_m2, area_D=:area_D_m2, p_I=:initial_pressure_Pa,
+        T_I=:initial_temperature_K)),
+    pressure_source_tl=(PressureSourceTL, (source_type=:source_type, pressure_differential=:pressure_differential_Pa,
+        power_spec=:power_spec, area=:area_m2)),
+    flow_rate_source_tl=(FlowRateSourceTL, (source_type=:source_type, flow_type=:flow_type,
+        mass_flow=:mass_flow_kg_s, volumetric_flow=:volumetric_flow_m3_s, power_spec=:power_spec, area=:area_m2)),
+    flow_rate_sensor_tl=(FlowRateSensorTL, (mass_flow_measure=:mass_flow, volumetric_flow_measure=:volumetric_flow,
+        energy_flow_measure=:energy_flow)),
+    pressure_temperature_sensor_tl=(PressureTemperatureSensorTL, (reference=:reference, pressure=:pressure,
+        pressure_spec=:pressure_spec, temperature=:temperature)),
+    thermodynamic_properties_sensor_tl=(ThermodynamicPropertiesSensorTL, (internal_energy=:internal_energy,
+        density=:density, specific_heat=:specific_heat)),
+    transport_properties_sensor_tl=(TransportPropertiesSensorTL, (dynamic_viscosity_measure=:dynamic_viscosity,
+        kinematic_viscosity_measure=:kinematic_viscosity, thermal_conductivity_measure=:thermal_conductivity,
+        prandtl_number_measure=:prandtl_number)),
     custom_hydraulic_fluid=(CustomHydraulicFluid, (density=:density_kg_m3, viscosity_kin=:kinematic_viscosity_m2_s,
         bulk=:bulk_modulus_Pa, alpha=:air_fraction)),
     constant_area_hydraulic_orifice=(ConstantAreaHydraulicOrifice, (area=:area_m2, C_d=:discharge_coefficient,
@@ -539,6 +572,24 @@ function case_gear_efficiency_matrix(rows)
     return matrix
 end
 
+# 행의 배열로 쓴 물성표 (행 = 온도, 열 = 압력)를 행렬로 바꾼다.
+function case_property_table(rows, name)
+    column_count = length(first(rows))
+    if any(row -> !isa(row, AbstractVector) || length(row) != column_count, rows)
+        throw(ArgumentError("$name must be an array of rows with equal lengths"))
+    end
+    matrix = Matrix{Float64}(undef, length(rows), column_count)
+    for (i, row) in enumerate(rows)
+        for (column, value) in enumerate(row)
+            if !isa(value, Real)
+                throw(ArgumentError("$name entries must be real numbers"))
+            end
+            matrix[i, column] = value
+        end
+    end
+    return matrix
+end
+
 function network_component_from_params(params)
     kind = NuriSystem.required(params, "type")
     constructor, mapping = case_entry(NETWORK_COMPONENT_TYPES, kind, "type")
@@ -619,6 +670,9 @@ function network_component_from_params(params)
         elseif loss_gear && key in (:thermal_mass, :temperature)
             # 열 질량은 열 포트가 있는 기어에만 연결한다.
             continue
+        elseif constructor === ThermalLiquidSettingsTL && value isa AbstractVector && !isempty(value) &&
+                first(value) isa AbstractVector
+            push!(keywords, keyword => case_property_table(value, name))
         elseif key === :efficiency_TLU2
             push!(keywords, keyword => case_gear_efficiency_matrix(value))
         elseif constructor === SimpleGearVariableEfficiency && key === :thermal_port
@@ -667,7 +721,7 @@ function network_component_from_params(params)
                 :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
                 :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
-                :wall_type, :cross_section)
+                :wall_type, :cross_section, :power_spec) || (constructor === PressureTemperatureSensorTL && key === :reference)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end

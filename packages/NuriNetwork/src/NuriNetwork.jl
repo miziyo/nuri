@@ -47,6 +47,11 @@ include("isothermal_liquid_elements.jl")
 include("isothermal_liquid_sources_sensors.jl")
 include("isothermal_liquid_pipe.jl")
 include("isothermal_liquid_converters.jl")
+include("thermal_liquid_properties.jl")
+include("thermal_liquid_water.jl")
+include("thermal_liquid_convection.jl")
+include("thermal_liquid_elements.jl")
+include("thermal_liquid_sources_sensors.jl")
 include("hydraulic_properties.jl")
 include("hydraulic_elements.jl")
 include("hydraulic_chambers.jl")
@@ -90,7 +95,7 @@ export MechanicalTranslationalPB, has_domain_parameters, default_domain_paramete
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
        component_outputs!, guards!, guard_directions,
-       initial_mode, next_mode, settled_mode, newton_step_scale, time_derivative!
+       initial_mode, next_mode, settled_mode, newton_step_scale, limit_newton_step!, time_derivative!
 export velocity_reset, reset_free_mode, reset_probe_mode, reset_channel_velocity, reset_channel_state,
        momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
@@ -124,6 +129,10 @@ export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, Re
     InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
     PressureSourceIL, FlowRateSourceIL, PressureSensorIL, FlowRateSensorIL, LiquidPropertiesSensorIL, PipeIL,
     TranslationalMechanicalConverterIL, RotationalMechanicalConverterIL, TranslationalMechanicalConverterILPB
+export ThermalLiquid, ThermalLiquidEnergy, THERMAL_LIQUID_ENERGY_SUFFIX, ThermalLiquidFluid, ThermalLiquidSettingsTL,
+    ReservoirTL, CapTL, InfiniteFlowResistanceTL, FlowResistanceTL, LocalRestrictionTL, ConstantVolumeChamberTL,
+    PressureSourceTL, FlowRateSourceTL, FlowRateSensorTL, PressureTemperatureSensorTL,
+    ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
     ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,

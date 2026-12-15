@@ -14,3 +14,6 @@ deps/build.log
 slprj/
 *.slxc
 *.asv
+
+# MathWorks 자료와 예제 (공개 저장소에 넣지 않는다)
+local/

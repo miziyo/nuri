@@ -87,7 +87,10 @@ function network_from_fixture(block)
     network = PhysicalNetwork()
     for i in eachindex(block.components)
         nodes = [node == 0 ? "ground" : "node$node" for node in block.views[i].nodes]
-        add_component!(network, block.names[i], block.components[i], nodes...)
+        # 열액체 동반 절점 (접미사 "#T")은 add_component!가 다시 만들므로 사용자 절점만 넘긴다.
+        suffixes = port_node_suffixes(block.components[i])
+        user_nodes = [nodes[k] for k in eachindex(nodes) if isempty(suffixes[k])]
+        add_component!(network, block.names[i], block.components[i], user_nodes...)
     end
     return network
 end

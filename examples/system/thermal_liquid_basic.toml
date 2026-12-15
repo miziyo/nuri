@@ -1,0 +1,157 @@
+[case]
+name = "thermal_liquid_basic"
+solver = "system"
+
+# 작업 059a의 시험 모델 T1 (benchmarks/thermal_liquid_basic_fixtures.jl과 같은 망).
+# 지정 저장조 → 제어 압력 원천 → 유량 센서 → 국부 조임 → 2포트 체적실 → 유동 저항 → 대기 저장조.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 2.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 1.5e5
+bias = 2e5
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "settings"
+type = "thermal_liquid_settings_tl"
+nodes = ["n0"]
+T_TLU = [250.0, 350.0, 450.0]
+p_TLU = [1e5, 1.5e6, 5e7]
+rho_TLU = [[905.0, 906.0, 930.0], [840.0, 841.5, 870.0], [775.0, 777.0, 810.0]]
+beta_TLU = [[1.8e9, 1.85e9, 2.6e9], [1.5e9, 1.55e9, 2.3e9], [1.2e9, 1.25e9, 2.0e9]]
+alpha_TLU = [[6.8e-4, 6.7e-4, 5.5e-4], [7.4e-4, 7.3e-4, 6.0e-4], [8.2e-4, 8.1e-4, 6.6e-4]]
+u_TLU = [[-90e3, -90.5e3, -100e3], [105e3, 104e3, 92e3], [310e3, 309e3, 296e3]]
+cp_TLU = [[1900.0, 1898.0, 1880.0], [2050.0, 2048.0, 2030.0], [2220.0, 2218.0, 2200.0]]
+nu_TLU = [[2e-4, 2.05e-4, 3e-4], [1.2e-5, 1.22e-5, 1.6e-5], [2.5e-6, 2.55e-6, 3.2e-6]]
+k_TLU = [[0.140, 0.141, 0.150], [0.132, 0.133, 0.142], [0.124, 0.125, 0.134]]
+T_atm = 293.15
+p_atm = 101325.0
+air_fraction = 0.01
+R_air = 287.0
+air_dissolution_model = true
+p_crit = 2e6
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 5e5
+reservoir_temperature = 330.0
+area = 1e-3
+
+[[block.component]]
+name = "pressure_source"
+type = "pressure_source_tl"
+nodes = ["n0", "n1"]
+area = 1e-3
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_tl"
+nodes = ["n1", "n2"]
+volumetric_flow_measure = true
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_tl"
+nodes = ["n2", "n3"]
+restriction_type = "fixed"
+restriction_area = 2e-5
+area = 1e-3
+Cd = 0.7
+Re_c = 100.0
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_tl"
+nodes = ["n3", "n4", "h"]
+volume = 5e-4
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+p_I = 3e5
+T_I = 300.0
+
+[[block.component]]
+name = "resistance"
+type = "flow_resistance_tl"
+nodes = ["n4", "n5"]
+delta_p_nominal = 2e5
+mdot_nominal = 0.2
+area = 1e-3
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_tl"
+nodes = ["n5"]
+area = 1e-3
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "hm"]
+resistance = 0.05
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 1.0
+sp_heat = 500.0
+T = 290.0
+
+[[block.component]]
+name = "cap"
+type = "cap_tl"
+nodes = ["n3"]
+
+[[block.component]]
+name = "infinite"
+type = "infinite_flow_resistance_tl"
+nodes = ["n4", "n0"]
+
+[[block.component]]
+name = "chamber_sensor"
+type = "pressure_temperature_sensor_tl"
+nodes = ["n3"]
+temperature = true
+
+[[block.component]]
+name = "absolute_difference"
+type = "pressure_temperature_sensor_tl"
+nodes = ["n4", "ground"]
+reference = "difference"
+temperature = true
+
+[[block.component]]
+name = "thermodynamic_sensor"
+type = "thermodynamic_properties_sensor_tl"
+nodes = ["n2"]
+internal_energy = true
+specific_heat = true
+
+[[block.component]]
+name = "transport_sensor"
+type = "transport_properties_sensor_tl"
+nodes = ["n2"]
+kinematic_viscosity_measure = true
+thermal_conductivity_measure = true
+prandtl_number_measure = true
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

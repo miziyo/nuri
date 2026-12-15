@@ -62,6 +62,8 @@ mutable struct SparseNetworkWorkspace
     dense_entries::Int
     dense_exits::Int
     pattern_rebuilds::Int
+    # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
+    z_start::Vector{Float64}
 end
 
 function SparseNetworkWorkspace(block)
@@ -71,7 +73,7 @@ function SparseNetworkWorkspace(block)
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
-        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0)
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N))
 end
 
 function symbolic_network_factorization(pattern)
@@ -164,6 +166,8 @@ function solve_network!(work::SparseNetworkWorkspace, block, x, u, t)
         return nothing
     end
     work.cached = false
+    # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
+    copyto!(work.z_start, work.z)
     point = NetworkPoint(work.z, x, u, t)
     if work.writer === nothing || work.modes != work.prepared_modes
         prepare_sparse_mode!(work, block)
@@ -183,12 +187,15 @@ function solve_network!(work::SparseNetworkWorkspace, block, x, u, t)
             work.z .-= work.step
             break
         end
+        # 부품이 정한 한도로 보정량 항목을 줄인 다음 걸음 비율을 정한다 (조밀 경로와 같다).
+        group_limit_step!(block.groups, point, work.step)
         scale = group_step_scale(block.groups, point, work.step)
         work.z .-= scale .* work.step
         if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
             break
         end
         if iteration == 200
+            copyto!(work.z, work.z_start)
             throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))
         end
     end
