@@ -2,7 +2,7 @@
 
 Codex 사용량 한도 (2026-12-19까지) 동안 사용자 결정 ("그냥 너가 직접해 이 동안", 2026-12-14)에 따라 검수 에이전트가 직접 구현한다. 명세는 결정 기록과 합격 기준으로 남긴다.
 
-유체 묶음 7의 네 번째 작업이다 (사용자 승인 2026-12-14, "예, 시작"). 유압 23개 중 Hydro-Mechanical Converter 2개는 자체 밀도 모델을 써서 058e로 나눈다.
+유체 묶음 7의 네 번째 작업이다 (사용자 승인 2026-12-14, "예, 시작"). 유압 23개 중 Hydro-Mechanical Converter 2개는 자체 밀도 모델을 써서 058f로 나눈다 (058e는 검출기 수정).
 
 참고:
 - `benchmarks/matlab/hydraulic_models.m` (시험 모델), `hydraulic_reference.m` (독립 기준해), `simscape_hydraulic.m` (Simscape 모델).
@@ -60,7 +60,7 @@ A에서 B로 흐르는 유량 q, 압력차 Δp = p_A − p_B.
 ## 범위 밖
 
 - Simscape 유체 블록의 실행 중 압력 검사 (`range_error`, p > −1 atm)와 블록 폐기 예정 경고. ROADMAP 옵션 목록 ⑬에 더한다.
-- Hydro-Mechanical Converter 2개: 058e.
+- Hydro-Mechanical Converter 2개: 058f.
 - Simscape 대화 상자의 시작값 기본은 "지정 안 함"이다. Nuri는 명시적 시작값 (기본 압력 0 Pa, 관성 유량 0 m³/s)을 쓰고, 시험 모델은 모든 시작값을 지정한다.
 
 ## 시험 모델 (`hydraulic_models.m`, fixture `benchmarks/hydraulic_fixtures.jl`)

@@ -131,7 +131,8 @@ Simulink + Simscape 방식이다. 최상위 개념은 **블록**이다. 블록�
 | 058b | 등온 액체: Pipe (IL) (Haaland 벽 마찰과 층류·난류 3차 이음, 압축성 있음·없음, 유체 관성), Liquid Properties Sensor (IL) (밀도, 등온 체적 탄성 계수, 녹지 않은 공기 비, 점성 계수). 관의 분할 (segment)은 Simscape 블록에 없어 범위에서 뺌 | 독립 기준해 (MATLAB ode89, 관 유량은 fzero로 역풀이)와 같은 블록의 Simscape 모델 (P1 역류와 세 마찰 구간, P2 관성 관과 공기 용해). 구현: 기준해와 rtol 1e-10에서 5.4e-9 안, Simscape와 5.4e-9 안. **완료** (2026-12-14, 문제 기록 058b) |
 | 058c | 등온 액체 기계 변환기 3개: Rotational Mechanical Converter (IL), Translational Mechanical Converter (IL), Translational Mechanical Converter (IL-PB) (압축성 있음·없음, 상태 변위와 입력 변위, 대기·지정 환경 압력) | 독립 기준해 (MATLAB ode89, 운동 방정식과 압력식)와 같은 블록의 Simscape 모델 (C1 병진, C2 회전 두 개와 입력 각도, C3 IL-PB 두 개). 구현: 기준해와 rtol 1e-10에서 9.3e-8 안, Simscape와 9.8e-8 안 (Simscape 속도 열의 오차 1.0e-7). **완료** (2026-12-15, 문제 기록 058c) |
 | 058d | 유압 (Hydraulic) 분야와 블록 21개: Custom Hydraulic Fluid, Hydraulic Reference, 조임 2개 (고정·가변 넓이), Linear Hydraulic Resistance, Fluid Inertia, Hydraulic Cap, Infinite Hydraulic Resistance, Hydraulic Resistive Tube, 체적실 3개 (고정·가변·피스톤), 원천 6개 (압력·유량·질량 유량, 제어·상수), 센서 2개, Interface (H-IL) | 독립 기준해 (MATLAB ode89, 손으로 푼 상태 방정식)와 같은 블록의 Simscape 모델 (H1 조임과 피스톤, H2 탄성 벽·관성·관·가변 체적, H3 상수 원천과 H-IL 연결). 구현: 기준해와 rtol 1e-10에서 1.8e-9 안, Simscape와 1.7e-9 안. **완료** (2026-12-15, 문제 기록 058d) |
-| 058e | Hydro-Mechanical Converter 2개 (병진, 회전; 압축성 있음·없음) | 독립 기준해와 같은 블록의 Simscape 모델 |
+| 058e | 종속 상태 검출의 척도 민감도 수정 (058d 검수에서 찾음, 개선 목록 ⑩, 사용자 결정 2026-12-15 "병합 후 먼저 수정") | 작은 전도도 옆 이상 센서 회로의 닫힌 식, 기존 종속 상태 테스트 |
+| 058f | Hydro-Mechanical Converter 2개 (병진, 회전; 압축성 있음·없음) | 독립 기준해와 같은 블록의 Simscape 모델 |
 | 027~ | 물리 신호의 나머지 (027: 지연·주기·이산·난수·Repeating Sequence 11개, 028: 벡터 신호 6개, Lookup Table 6개는 묶음 4. 문제 기록 026 1.1), 묶음 3~8 (`docs/simscape-coverage.md`). 묶음이 크면 작업 여러 개로 나눈다 | 묶음마다 자체 기준해와 같은 블록·같은 매개변수의 Simscape 모델 |
 | 이후 | OpenModelica (DASSL) 비교 | Modelica 표준 라이브러리 Thermal 예제 |
 
