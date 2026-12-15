@@ -51,6 +51,7 @@ include("hydraulic_properties.jl")
 include("hydraulic_elements.jl")
 include("hydraulic_chambers.jl")
 include("hydraulic_sources_sensors.jl")
+include("hydraulic_converters.jl")
 include("friction_clutches.jl")
 include("cone_clutch.jl")
 include("drum_brakes.jl")
@@ -127,6 +128,7 @@ export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOri
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
     ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,
     HydraulicFlowRateSource, HydraulicMassFlowRateSource, HydraulicPressureSensor, HydraulicFlowRateSensor,
+    TranslationalHydroMechanicalConverter, RotationalHydroMechanicalConverter,
     InterfaceHIL
 export FrictionClutch, FundamentalFrictionClutch, LogicControlledClutch, UnidirectionalClutch,
        LoadedContactRotationalFriction, LoadedContactTranslationalFriction, DiscFrictionClutch, ConeClutch
