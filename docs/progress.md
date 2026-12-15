@@ -5,7 +5,7 @@
 ## 지금 (2026-12-15)
 
 - 작업: 없음. 유체 묶음 7 (등온 액체, 유압)이 끝났다.
-- 단계: 묶음 8 (기체, 열유체, 습공기, 2상 유체 76개)의 범위를 사용자에게 묻는다. 답을 받기 전에는 시작하지 않는다.
+- 단계: 묶음 8 (기체, 열유체, 습공기, 2상 유체 76개) 시작 준비. 범위는 76개 전부다 (사용자 결정 2026-12-15 "남은 부분에 대해서 완성해야야지. 그리고 나서 3D가 되겠다만"). 다음 작업은 059a 명세 작성이다.
 - 직전 완료: 058f 유압-기계 변환기 2개 병합 (기준해와 rtol 1e-10에서 1.5e-9 안, Simscape와 2.7e-9 안).
 - 그 전: 058e 종속 상태 검출 수정 (큰 저항 옆 이상 센서 회로가 R = 1e20까지 돎), 058d 유압 분야와 블록 21개.
 - 구현 담당: 검수 에이전트 (Codex는 2026-12-19 13:00에 돌아온다).
@@ -29,8 +29,17 @@
    4. (완료) 058d 유압 분야와 21개 (저항, 관, 체적실, 원천, 센서, H-IL 연결).
    5. (완료) 058e 종속 상태 검출 수정 (058d 검수에서 찾은 결함).
    6. (완료) 058f 유압-기계 변환기 2개.
-2. 유체 묶음 8 (기체 18개, 열유체 17개, 습공기 22개, 2상 유체 19개). 시작 전에 사용자에게 범위를 묻는다.
-3. Foundation 완료. 그 뒤 Driveline, Electrical, Fluids, Battery 라이브러리.
+2. 유체 묶음 8 (기체 18개, 열유체 17개, 습공기 22개, 2상 유체 19개, 모두 76개). 사용자 결정 2026-12-15: 76개 전부. 순서는 의존 관계로 검수 에이전트가 정했다.
+   1. 059a 열액체 (TL) 분야와 기본 블록 14개: Thermal Liquid Settings, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction, Constant Volume Chamber, 원천 2개, 센서 4개. 이유: 등온 액체 (058a)에 에너지 (온도) 식만 더한다.
+   2. 059b Pipe (TL), 기계 변환기 2개 (TL).
+   3. 059c 기체 (G) 분야와 기본 블록 15개: Gas Properties, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction (막힘 흐름), Constant Volume Chamber, 원천 2개, 센서 5개 (Mach 포함). 이유: 059a의 에너지 식에 압축성 (이상·반완전 기체)을 더한다.
+   4. 059d Pipe (G), 기계 변환기 2개 (G).
+   5. 059e 습공기 (MA) 분야와 기본 블록 19개: Moist Air Properties, 기본 요소, Moisture Separator, 원천 4개 (수분, 미량 기체 포함), 센서 6개 (Measurement Selector 포함). 이유: 기체 (059c)에 수증기·미량 기체 질량 분율과 응결을 더한다.
+   6. 059f Pipe (MA), 기계 변환기 2개 (MA).
+   7. 059g 2상 유체 (2P) 분야와 기본 블록 16개: Two-Phase Fluid Properties (압력-내부 에너지 표), 기본 요소, 원천 2개, 센서 6개 (포화 물성, 건도 포함). 이유: 물성 표와 상변화가 가장 어렵다. 앞 세 분야의 구조를 다시 쓴다.
+   8. 059h Pipe (2P), 기계 변환기 2개 (2P).
+   - 작업이 커지면 더 나눈다. 각 작업은 기존 절차 (독립 기준해, 같은 블록의 Simscape 모델, 문제 기록, 보고서)를 따른다.
+3. Foundation 완료. 열린 질문: 사용자가 2026-12-15에 "그리고 나서 3D"라고 했다. 아래 Driveline 등 다른 라이브러리를 3D 뒤로 미루는지 묶음 8이 끝날 때 묻는다. 지금 계획은 그 뒤 Driveline, Electrical, Fluids, Battery 라이브러리.
 4. ROADMAP 4~8단계 (2D 유한요소, 2D 유동, 연성, 3D, CAD).
 
 ## 예상 (2026-12-14 기준, 지난 이틀의 속도로 셈)
