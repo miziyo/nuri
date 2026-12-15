@@ -46,16 +46,51 @@ struct DependentStateReduction
     structural_cache::StructuralCheckCache
 end
 
-function left_null_space(jacobian)
+# 가짜 영공간 벡터가 보이면 차례로 쓰는 QR 상대 허용 오차다 (첫 시도는 null_space 기본값 1e-10).
+const DEPENDENT_STATE_RETRY_TOLERANCES = (1e-12, 1e-14)
+
+"""
+    null_vectors_cancel(scaled, basis)
+
+영공간 바탕의 각 벡터 w가 척도를 맞춘 행렬 Ĵ의 모든 열 j에서 상쇄되는지 검사한다.
+
+    |Σᵢ wᵢ Ĵᵢⱼ| ≤ 1e-9 Σᵢ |wᵢ Ĵᵢⱼ| + 1e-15
+
+진짜 제약 (병렬 커패시터, 잠긴 클러치)은 크기가 비슷한 항들이 서로 지워진다. 허용 오차 때문에 생긴 가짜 벡터는
+작은 항 하나 (예: 큰 저항의 전도도 1/R)가 홀로 남아 이 검사를 통과하지 못한다. 이 판정은 행·열 척도와 관계없다.
+"""
+function null_vectors_cancel(scaled, basis)
+    for vector in axes(basis, 2), column in axes(scaled, 2)
+        total = 0.0
+        magnitude = 0.0
+        for row in axes(scaled, 1)
+            contribution = basis[row, vector] * scaled[row, column]
+            total += contribution
+            magnitude += abs(contribution)
+        end
+        if abs(total) > 1e-9 * magnitude + 1e-15
+            return false
+        end
+    end
+    return true
+end
+
+"""
+    maximum_scaled(jacobian) -> (scaled, row_divisors)
+
+행을 그 행의 최대 절댓값으로 나누고, 이어서 열을 그 열의 최대 절댓값으로 나눈 Ĵ와 행 제수를 돌려준다.
+0인 행과 열은 그대로 둔다.
+"""
+function maximum_scaled(jacobian)
     scaled = copy(jacobian)
-    row_scales = ones(size(scaled, 1))
+    row_divisors = ones(size(scaled, 1))
     for row in axes(scaled, 1)
         row_scale = 0.0
         for column in axes(scaled, 2)
             row_scale = max(row_scale, abs(scaled[row, column]))
         end
         if row_scale != 0.0
-            row_scales[row] = row_scale
+            row_divisors[row] = row_scale
             for column in axes(scaled, 2)
                 scaled[row, column] /= row_scale
             end
@@ -72,10 +107,66 @@ function left_null_space(jacobian)
             end
         end
     end
-    # Ĵ = R J C의 영공간 바탕 W₀를 원래 식의 바탕 W = R W₀로 되돌린다.
+    return scaled, row_divisors
+end
+
+"""
+    matching_scaled(jacobian) -> (scaled, row_divisors)
+
+최대곱 매칭 척도 (`NuriCore.matching_scaling`)로 Ĵ = diag(r) J diag(c)를 만든다.
+모든 항이 1 이하이고 매칭된 항은 1이다. 행 제수는 1/rᵢ다.
+"""
+function matching_scaled(jacobian)
+    row_scales, column_scales = NuriCore.matching_scaling(jacobian)
+    scaled = similar(jacobian)
+    for column in axes(jacobian, 2), row in axes(jacobian, 1)
+        scaled[row, column] = row_scales[row] * jacobian[row, column] * column_scales[column]
+    end
+    return scaled, 1 ./ row_scales
+end
+
+"""
+    structurally_nonsingular(jacobian)
+
+0이 아닌 항을 간선으로 본 이분 그래프에 완전 매칭이 있는지 검사한다 (`NuriCore.maximum_matching`).
+"""
+function structurally_nonsingular(jacobian)
+    column_match = NuriCore.maximum_matching(sparse(jacobian))
+    return all(>(0), column_match)
+end
+
+"""
+    left_null_space(jacobian)
+
+J의 왼쪽 영공간 바탕 W (Wᵀ J = 0)를 구한다. 척도를 맞춘 Ĵ = R J C에서 QR 열 피벗 (상대 허용 오차 1e-10)으로
+Ĵᵀ의 영공간 W₀를 구하고 W = R W₀로 되돌린다.
+
+1. 먼저 행·열 최대 절댓값 맞춤 (`maximum_scaled`)을 쓴다.
+2. 이 맞춤은 작은 항이 매칭에 꼭 필요할 때 그 항을 키우지 못한다. 예: 유량 센서 (계수 1)와 큰 저항 (전도도 1/R)이
+   같은 행·열에 있으면 1/R이 1e-10보다 작아져 가짜 벡터가 생긴다. 그래서 영공간이 비어 있지 않고 J가 구조적으로
+   정칙이면 최대곱 매칭 척도 (`matching_scaled`)로 다시 구한다. 이 척도에서 위 예의 조건수는 R과 관계없다.
+   구조적으로 정칙인 진짜 제약 (땅과 떨어진 병렬 커패시터)은 수치적으로 특이하므로 이 척도에서도 남는다.
+3. 그래도 통과하지 못하면 (구조적 특이와 작은 항이 함께 있을 때) 허용 오차를 1e-12, 1e-14로 낮춰 다시 구한다.
+   진짜 제약은 반올림 크기 (≈1e-16)의 피벗을 가지므로 남는다. 모두 실패하면 마지막 (1e-14) 바탕을 쓴다.
+"""
+function left_null_space(jacobian)
+    scaled, row_divisors = maximum_scaled(jacobian)
     left_null = NuriCore.null_space(transpose(scaled))
+    if size(left_null, 2) > 0
+        if structurally_nonsingular(jacobian)
+            scaled, row_divisors = matching_scaled(jacobian)
+            left_null = NuriCore.null_space(transpose(scaled))
+        end
+    end
+    for tolerance in DEPENDENT_STATE_RETRY_TOLERANCES
+        if null_vectors_cancel(scaled, left_null)
+            break
+        end
+        left_null = NuriCore.null_space(transpose(scaled); relative_tolerance=tolerance)
+    end
+    # Ĵ = R J C의 영공간 바탕 W₀를 원래 식의 바탕 W = R W₀로 되돌린다.
     for column in axes(left_null, 2), row in axes(left_null, 1)
-        left_null[row, column] /= row_scales[row]
+        left_null[row, column] /= row_divisors[row]
     end
     return left_null
 end
