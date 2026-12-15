@@ -27,6 +27,8 @@ mutable struct NetworkWorkspace
     factorization_count::Int
     reduction::Union{Nothing, DependentStateReduction}
     reduction_x::Vector{Float64}
+    # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
+    z_start::Vector{Float64}
 end
 
 function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, state_count, input_count, guard_count)
@@ -36,7 +38,7 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
         zeros(unknowns), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
-        false, copy(initial_modes), 0, nothing, Float64[])
+        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns))
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)
@@ -64,6 +66,15 @@ group_step_scale(::Tuple{}, p, step) = 1.0
         scale = min(scale, newton_step_scale(entry.component, entry.view, p, step))
     end
     return min(scale, group_step_scale(Base.tail(groups), p, step))
+end
+
+group_limit_step!(::Tuple{}, p, step) = nothing
+
+@inline function group_limit_step!(groups::Tuple, p, step)
+    for entry in first(groups)
+        limit_newton_step!(entry.component, entry.view, p, step)
+    end
+    return group_limit_step!(Base.tail(groups), p, step)
 end
 
 function network_mode_labels(block, modes)
@@ -121,6 +132,8 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
         return nothing
     end
     work.cached = false
+    # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
+    copyto!(work.z_start, work.z)
     p = NetworkPoint(work.z, x, u, t)
     for iteration in 1:200
         # 선형 회로망의 J는 모드가 바뀔 때 준비한다. 줄인 행렬은 상태에 따라 갱신할 수 있다.
@@ -148,12 +161,15 @@ function solve_network!(work::NetworkWorkspace, block, x, u, t)
             work.z .-= work.step
             break
         end
+        # 부품이 정한 한도로 보정량 항목을 줄인 다음 걸음 비율을 정한다.
+        group_limit_step!(block.groups, p, work.step)
         scale = group_step_scale(block.groups, p, work.step)
         work.z .-= scale .* work.step
         if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
             break
         end
         if iteration == 200
+            copyto!(work.z, work.z_start)
             throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))
         end
     end

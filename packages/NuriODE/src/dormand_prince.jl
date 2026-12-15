@@ -234,7 +234,17 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
             throw(NuriCore.ConvergenceError("DormandPrince step size too small at t = $t"))
         end
 
-        error_estimate = dopri5_trial!(integrator, step_s, next_time_s)
+        error_estimate = Inf
+        try
+            error_estimate = dopri5_trial!(integrator, step_s, next_time_s)
+        catch exception
+            # 시험 단계 상태에서 대수 풀이가 실패하면 (예: 물리 범위를 벗어난 단계 상태) 걸음을 거부한다.
+            # 받아들인 상태의 기울기 k₁은 이 시도와 따로 있으므로 그대로 다시 쓴다.
+            is_convergence_failure = exception isa NuriCore.ConvergenceError
+            if !is_convergence_failure
+                rethrow()
+            end
+        end
         # 유한한 오차를 구하지 못한 시험에는 거부 시 최대 축소율을 적용한다.
         if !isfinite(error_estimate)
             error_estimate = Inf

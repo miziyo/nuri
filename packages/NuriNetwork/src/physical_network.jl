@@ -29,14 +29,12 @@ PhysicalNetwork(nodes, node_domains, names, components, connections) =
 부품을 절점에 연결한다. 절점 위치량 e를 공유하고 각 포트 흐름량 q를 보존식에 더한다.
 이름이 ground인 절점은 e = 0이다. 중복 부품 이름, 포트 수나 분야가 맞지 않으면 오류다.
 """
-function add_component!(network::PhysicalNetwork, name::AbstractString, component::Component, nodes::AbstractString...)
+function add_component!(network::PhysicalNetwork, name::AbstractString, component::Component, given_nodes::AbstractString...)
     if name in network.name_set
         throw(ArgumentError("duplicate component name: $name"))
     end
     domains = port_domains(component)
-    if length(nodes) != length(domains)
-        throw(ArgumentError("$name ($(typeof(component))) needs $(length(domains)) nodes, got $(length(nodes))"))
-    end
+    nodes = expand_port_nodes(name, component, given_nodes)
     # 먼저 모두 검사해 오류가 난 부품의 절점이 남지 않게 한다.
     new_domains = Dict{String, Type{<:Domain}}()
     for (port, node) in enumerate(nodes)
@@ -68,6 +66,35 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, componen
     push!(network.components, component)
     push!(network.connections, connections)
     return length(network.components)
+end
+
+# 사용자 절점 이름을 포트마다의 절점 이름으로 늘린다. 꼬리가 있는 포트는 앞 절점의 짝 절점이다.
+function expand_port_nodes(name, component, given_nodes)
+    suffixes = port_node_suffixes(component)
+    user_ports = count(isempty, suffixes)
+    if length(given_nodes) != user_ports
+        throw(ArgumentError("$name ($(typeof(component))) needs $user_ports nodes, got $(length(given_nodes))"))
+    end
+    for node in given_nodes
+        if endswith(node, THERMAL_LIQUID_ENERGY_SUFFIX)
+            throw(ArgumentError("node name $node must not end with $THERMAL_LIQUID_ENERGY_SUFFIX"))
+        end
+    end
+    nodes = String[]
+    given = 0
+    for suffix in suffixes
+        if isempty(suffix)
+            given += 1
+            push!(nodes, String(given_nodes[given]))
+        elseif given == 0
+            throw(ArgumentError("$(typeof(component)) port suffix needs a preceding user port"))
+        elseif given_nodes[given] == "ground"
+            push!(nodes, "ground")
+        else
+            push!(nodes, given_nodes[given] * suffix)
+        end
+    end
+    return nodes
 end
 
 function network_layout(network::PhysicalNetwork)

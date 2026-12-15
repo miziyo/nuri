@@ -15,6 +15,15 @@ abstract type Component end
 function port_domains end
 
 """
+    port_node_suffixes(component)
+
+포트 순서로 절점 이름 꼬리를 반환한다. 꼬리가 빈 포트만 사용자가 절점 이름을 준다.
+꼬리가 있는 포트는 바로 앞의 사용자 절점 이름에 꼬리를 붙인 짝 절점을 쓴다 (ground는 ground).
+기본값은 모든 포트의 빈 꼬리다. 열액체 포트는 (질량 쪽 "", 에너지 쪽 `THERMAL_LIQUID_ENERGY_SUFFIX`)다.
+"""
+port_node_suffixes(component::Component) = ntuple(_ -> "", length(port_domains(component)))
+
+"""
     has_domain_parameters(domain::Type{<:Domain})
 
 분야의 연결 묶음이 매개변수를 공유하면 true를 반환한다. 기본값은 false다.
@@ -60,6 +69,14 @@ component_states(::Component) = 0
 부품 식 F = 0에 필요한 내부 대수 미지수 개수를 반환한다.
 """
 component_internals(::Component) = 0
+
+"""
+    initial_internals(component)
+
+F = 0을 처음 풀 때 내부 대수 미지수의 시작값을 반환한다. 기본값은 모두 0이다.
+열액체 부품은 풍상 온도 293.15 K처럼 물리적인 시작값을 준다.
+"""
+initial_internals(component::Component) = zeros(component_internals(component))
 
 """
     component_inputs(component)
@@ -323,3 +340,11 @@ settled_mode(::Component, view, p, mode) = mode
 Newton 갱신 z ← z − s Δz의 부품별 걸음 비율 0 < s ≤ 1을 반환한다.
 """
 newton_step_scale(::Component, view, p, step) = 1.0
+
+"""
+    limit_newton_step!(component, view, p, step)
+
+Newton 보정량 Δz (z ← z − s Δz)의 항목 가운데 부품의 포트 절점과 내부 미지수 항목을 제자리에서 줄인다.
+기본값은 아무것도 바꾸지 않는다. 열액체 부품은 온도와 내부 에너지 항목의 크기를 제한한다.
+"""
+limit_newton_step!(::Component, view, p, step) = nothing
