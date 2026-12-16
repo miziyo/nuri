@@ -11,15 +11,15 @@
 
 ## 2. 지금 상태
 
-- 마지막 병합: 059e1 습공기 분야와 기본 블록 10개 (main, 2026-12-17). 전체 테스트 108,519개, 벤치마크 4,127개 통과.
-- 블록 완료: Foundation 258 / 294 (87.8%), 전체 291 / 1,096 (26.6%).
+- 마지막 병합: 059e3b 체적실 S 포트, Moisture Source, Trace Gas Source (main, 2026-12-17). 전체 테스트 108,927개, 벤치마크 4,166개 통과.
+- 블록 완료: Foundation 270 / 294 (91.8%), 전체 303 / 1,096 (27.6%).
 - 유체 묶음 7 (등온 액체 17개, 유압 23개)이 끝났다.
-- 진행 중인 작업 브랜치: 없음. 059a, 059b (열액체 17개), 059c (기체 15개), 059d (기체 3개), 059e1 (습공기 10개), 059e2 (습공기 센서 4개), 059e3a (습공기 원천 2개와 분리기)가 병합됐다. 다음은 059e3b (체적실 S 포트, 습기 원천 모드, Moisture Source, Trace Gas Source).
+- 진행 중인 작업 브랜치: 없음. 059a, 059b (열액체 17개), 059c (기체 15개), 059d (기체 3개), 059e1 (습공기 10개), 059e2 (습공기 센서 4개), 059e3a (습공기 원천 2개와 분리기), 059e3b (체적실 S 포트, Moisture Source, Trace Gas Source)가 병합됐다. 다음은 059f (Pipe (MA), 기계 변환기 2개 (MA)).
 
 ## 3. 다음 할 일
 
 1. 유체 묶음 8 (기체 18개, 열유체 17개, 습공기 22개, 2상 유체 19개, 모두 76개)을 전부 구현한다 (사용자 결정 2026-12-15). 순서: 열액체 → 기체 → 습공기 → 2상 유체. 작업 나눔 059a~059h는 `docs/progress.md` "남은 순서"에 있다.
-2. 059a (열액체 분야와 기본 블록 14개)는 끝났다. 설계는 `docs/tasks/059a-thermal-liquid-basic.md`에 있다: 포트마다 동반 온도 절점 `이름#T`, IAPWS 기본 물 표 (사용자 결정 2026-12-15), 유량 법칙의 역함수 꼴, Newton 보정 한도 `limit_newton_step!`. 기체·습공기·2상 유체도 같은 절점 방식을 쓴다. 059b (Pipe (TL), 기계 변환기 2개)도 끝났다 (`docs/tasks/059b-pipe-tl-converters.md`). 059c (기체 분야와 기본 블록 15개, `docs/tasks/059c-gas-basic.md`)도 끝났다: 완전 기체만, 부품 야코비안은 자동 미분 수 `LocalDual`, 국부 조임의 Newton 걸음 비율. 반완전·실제 기체는 옵션 목록 ⑮. 059d (Pipe (G), 기계 변환기 2개 (G), `docs/tasks/059d-gas-pipe-converters.md`)도 끝났다: 포트마다 막힘 압력과 단열 온도, `LocalDual{8}`, 관 Newton 걸음 비율. 059e1 (습공기 분야와 기본 블록 10개, `docs/tasks/059e1-moist-air-basic.md`)도 끝났다: 동반 습도 절점 `이름#W`, 공개 물성식 표를 Simscape에도 넣어 비교, 수송 물성은 몰분율로 섞음, 시험 출력 시각을 흐름 뒤집힘에서 뗌. 059e2 (센서 3개와 Measurement Selector, `docs/tasks/059e2-moist-air-sensors.md`)도 끝났다: 습구 온도는 내부 미지수, 정적 기록 P2로 센서 출력 125개 확인. 059e3a (압력·유량 원천, 분리기, `docs/tasks/059e3a-moist-air-sources.md`)도 끝났다: 등엔트로피 일률은 ∫dh/T 표, 0 유량 근처가 굳지 않게 시험 모델의 층류 비 0.1, 기준해 뉴턴은 흐름 뒤집힘에서 감쇠 없는 예비 단계. 다음은 059e3b다 (체적실 S 포트 = 새 영역 T, x_w / Φ, ṁ_w. 부품 안의 포트를 `parameter_domain`으로 묶어 습공기 매개변수를 잇는다. Simscape 포트: 입력 모드 체적실의 S = R4, Moisture Source의 S = L1, 입력 R1 M, R2 T).
+2. 059a (열액체 분야와 기본 블록 14개)는 끝났다. 설계는 `docs/tasks/059a-thermal-liquid-basic.md`에 있다: 포트마다 동반 온도 절점 `이름#T`, IAPWS 기본 물 표 (사용자 결정 2026-12-15), 유량 법칙의 역함수 꼴, Newton 보정 한도 `limit_newton_step!`. 기체·습공기·2상 유체도 같은 절점 방식을 쓴다. 059b (Pipe (TL), 기계 변환기 2개)도 끝났다 (`docs/tasks/059b-pipe-tl-converters.md`). 059c (기체 분야와 기본 블록 15개, `docs/tasks/059c-gas-basic.md`)도 끝났다: 완전 기체만, 부품 야코비안은 자동 미분 수 `LocalDual`, 국부 조임의 Newton 걸음 비율. 반완전·실제 기체는 옵션 목록 ⑮. 059d (Pipe (G), 기계 변환기 2개 (G), `docs/tasks/059d-gas-pipe-converters.md`)도 끝났다: 포트마다 막힘 압력과 단열 온도, `LocalDual{8}`, 관 Newton 걸음 비율. 059e1 (습공기 분야와 기본 블록 10개, `docs/tasks/059e1-moist-air-basic.md`)도 끝났다: 동반 습도 절점 `이름#W`, 공개 물성식 표를 Simscape에도 넣어 비교, 수송 물성은 몰분율로 섞음, 시험 출력 시각을 흐름 뒤집힘에서 뗌. 059e2 (센서 3개와 Measurement Selector, `docs/tasks/059e2-moist-air-sensors.md`)도 끝났다: 습구 온도는 내부 미지수, 정적 기록 P2로 센서 출력 125개 확인. 059e3a (압력·유량 원천, 분리기, `docs/tasks/059e3a-moist-air-sources.md`)도 끝났다: 등엔트로피 일률은 ∫dh/T 표, 0 유량 근처가 굳지 않게 시험 모델의 층류 비 0.1, 기준해 뉴턴은 흐름 뒤집힘에서 감쇠 없는 예비 단계. 059e3b (`docs/tasks/059e3b-moist-air-moisture-sources.md`)도 끝났다: S 포트 = 새 영역 T, x_w / Φ, ṁ_w. 부품 안의 포트를 `parameter_domain`으로 묶어 습공기 매개변수를 잇는다. Simscape 포트: 입력 모드 체적실의 S = R4, Moisture Source의 S = L1, 입력 R1 M, R2 T. 다음은 059f다 (Pipe (MA)는 Pipe (G) 구조에 x_w 상태, 응결, 벽 응결 옵션, S 포트 모드를 더한다).
 3. 묶음 8과 Foundation이 끝나면 3D로 간다 (사용자 말 2026-12-15 "그리고 나서 3D가 되겠다만"). 그때 3D 범위와, Driveline·Electrical·Fluids·Battery 라이브러리를 3D 뒤로 미루는지 사용자에게 묻는다.
 4. 2026-12-19 13:00에 Codex (구현 에이전트)가 돌아온다. 그 뒤에는 Codex가 명세를 구현하고 검수 에이전트가 검수한다. 그 전까지는 검수 에이전트가 직접 구현한다 (사용자 결정 2026-12-14).
 
