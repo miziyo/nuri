@@ -1,0 +1,180 @@
+[case]
+name = "gas_basic"
+solver = "system"
+
+# 작업 059c의 시험 모델 G2 (benchmarks/gas_basic_fixtures.jl과 같은 망).
+# 헬륨과 비슷한 완전 기체. 지정 저장조 → 등엔트로피 압력 원천 → 고정 국부 조임 → 3포트 체적실
+# → 부피 유량 원천 (실제 조건) → 유량 센서 (표준 조건) → 고정 국부 조임 → 대기 저장조,
+# 체적실 C → 일정 질량 유량 원천 (일률 없음) → 대기 저장조.
+
+# 허용 오차가 rtol 1e-8이면 희소·조밀 경로의 반올림 차이가 걸음 조절로 자라서 4.5e-9 (최대 출력 기준)가 된다.
+# 예제 비교 시험 (sparse_network.jl)의 기준 1e-9를 넘으므로 1e-10을 쓴다 (문제 기록 059c 11).
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 2.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 1.5e5
+bias = 0.2e5
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 0.5e-3
+bias = 1e-3
+frequency_SI = 0.5
+phase = 1.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "gas_properties_g"
+nodes = ["n0"]
+R = 2077.0
+Z = 1.02
+T_ref = 300.0
+h_ref = 1.5e6
+cp_ref = 5193.0
+mu_ref = 2e-5
+k_ref = 0.15
+T_atm = 300.0
+p_atm = 1e5
+Mach_rev = 2e-3
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_g"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+reservoir_temperature = 320.0
+area_A = 1e-3
+
+[[block.component]]
+name = "pressure_source"
+type = "pressure_source_g"
+nodes = ["n0", "n1"]
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "inlet_restriction"
+type = "local_restriction_g"
+nodes = ["n1", "n2"]
+restriction_type = "fixed"
+restriction_area = 3e-5
+area = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_g"
+nodes = ["n2", "n3", "n6", "h"]
+volume = 2e-3
+num_ports = 3
+area_A = 1e-3
+area_B = 1e-3
+area_C = 1e-3
+p_I = 2e5
+T_I = 310.0
+
+[[block.component]]
+name = "flow_source"
+type = "flow_rate_source_g"
+nodes = ["n3", "n4"]
+flow_type = "volumetric"
+volumetric_flow_conditions = "actual"
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_g"
+nodes = ["n4", "n5"]
+volumetric_flow_measure = true
+volumetric_flow_conditions = "standard"
+
+[[block.component]]
+name = "outlet_restriction"
+type = "local_restriction_g"
+nodes = ["n5", "n8"]
+restriction_type = "fixed"
+restriction_area = 4e-5
+area = 1e-3
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_g"
+nodes = ["n8"]
+area_A = 1e-3
+
+[[block.component]]
+name = "mass_source"
+type = "flow_rate_source_g"
+nodes = ["n6", "n7"]
+source_type = "constant"
+mass_flow = 2e-4
+power_spec = "none"
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "drain"
+type = "reservoir_g"
+nodes = ["n7"]
+area_A = 1e-3
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "hm"]
+resistance = 2.0
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 0.2
+sp_heat = 500.0
+T = 320.0
+
+[[block.component]]
+name = "cap"
+type = "cap_g"
+nodes = ["n3"]
+
+[[block.component]]
+name = "infinite"
+type = "infinite_flow_resistance_g"
+nodes = ["n6", "n0"]
+
+[[block.component]]
+name = "difference_sensor"
+type = "pressure_temperature_sensor_g"
+nodes = ["n2", "n1"]
+reference = "difference"
+temperature = true
+
+[[block.component]]
+name = "chamber_sensor"
+type = "pressure_temperature_sensor_g"
+nodes = ["n2"]
+temperature = true
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
