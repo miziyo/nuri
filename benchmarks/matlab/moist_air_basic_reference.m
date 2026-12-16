@@ -14,7 +14,7 @@ if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 if nargin < 2 || isempty(names)
-    names = {'MA1', 'MA2', 'MA3', 'MA4'};
+    names = {'MA1', 'MA2', 'MA3', 'MA4', 'MA5'};
 end
 % rel_tol: ode89 상대 허용 오차. 기본값 1e-13이 기록용이고, 더 큰 값은 빠른 점검용이다.
 if nargin < 3 || isempty(rel_tol)
@@ -29,6 +29,8 @@ for k = 1:numel(names)
             [t, y] = solve_ma2(spec, rel_tol);
         case 'MA4'
             [t, y] = solve_ma4(spec, rel_tol);
+        case 'MA5'
+            [t, y] = solve_ma5(spec, rel_tol);
         case 'MA3'
             % 작업 059e2: MA2의 해와 체적실 출구 절점 n2의 상태에서 센서와 선택기 출력을 계산한다.
             [t, y, node] = solve_ma2(spec, rel_tol);
@@ -837,5 +839,90 @@ for i = 1:numel(t)
     m_f = z(39);
     rho6 = p.p_out / (gas_constant(P, z(15)) * z(14));
     y(i, :) = [out.C1.cond, out.C1.F, out.W, 0, out.C2.cond, out.C2.F, m_f, m_f / rho6, -z(41), z(42), p.p_out, z(14)];
+end
+end
+
+%% 059e3b 습기 원천
+
+function [vapor, energy] = moisture_inflow(P, M, T_moisture, T_chamber, from_liquid)
+% 습기 원천이 체적실에 주는 (ṁ_w, Φ). M > 0이면 더함 (습기 온도), 아니면 뺌 (체적실 온도).
+% 엔탈피는 수증기 h_w(T_S), 액체에서 증발이면 h_w(T_S) − h_vap(T_S)다.
+if M >= 0
+    T_S = T_moisture;
+else
+    T_S = T_chamber;
+end
+h = lookup_linear(P.T, P.h_w, T_S);
+if from_liquid
+    h = h - lookup_linear(P.T, P.h_vap, T_S);
+end
+vapor = M;
+energy = M * h;
+end
+
+function [t, y] = solve_ma5(spec, rel_tol)
+% 체적실 1 (상수 습기 원천, 대기 온도 T_atm = 305 K)과 체적실 2 (S 포트의 입력 습기 원천, 액체에서 증발).
+% 미량 기체 원천은 미량 기체 모델이 없으므로 식에 없다.
+p = spec.p;
+P = air_properties(struct('T_atm', p.T_atm));
+S = p.area_port;
+signal = @(k, t) spec.inputs(k, 1) * sin(2 * pi * spec.inputs(k, 3) * t + spec.inputs(k, 4)) + spec.inputs(k, 2);
+x_R = humidity_from_relative(P, p.p0, p.T0, p.RH0);
+x_init = humidity_from_relative(P, p.p_init, p.T_init, p.RH_init);
+T_min = 216.6;
+T_max = 623.15;
+h0 = enthalpy(P, 300, 0.01);
+% z = [T0 x0 | 저항 1: ṁ Φ ṁ_w ht x_I | T1 x1 | T2 x2 | 저항 2: ṁ Φ ṁ_w ht x_I | T3 x3] (18).
+z = [300; 0.009; 1e-3; 30; 1e-5; h0; 0.009; 300; 0.011; 300; 0.011; 1e-4; 3; 1e-6; h0; 0.011; 300; 0.011];
+typical = [1; 1e-3; 1e-4; 1; 1e-6; 1e4; 1e-3; 1; 1e-3; 1; 1e-3; 1e-4; 1; 1e-6; 1e4; 1e-3; 1; 1e-3];
+J = [];
+
+    function [F, out] = algebra(z, s, t)
+        T0 = z(1); x0 = z(2); r1 = z(3:7); T1 = z(8); x1 = z(9); T2 = z(10); x2 = z(11); r2 = z(12:16);
+        T3 = z(17); x3 = z(18);
+        pC1 = s(1); pC2 = s(4);
+        C1 = chamber(P, p.V, 1e-3, s(1), s(2), s(3));
+        C2 = chamber(P, p.V, 1e-3, s(4), s(5), s(6));
+        F_R = scale_convection(reservoir(P, S, p.p0, T0, x0, -r1(1), -r1(2), -r1(3), p.T0, x_R));
+        F_r1 = [resistance_quadratic(p.dp_r, p.mdot_r, p.p0, pC1, r1(1), p.lam) / 1e-4
+            scale_convection(two_port_convection(P, S, p.p0, T0, x0, pC1, T1, x1, r1(1), r1(2), r1(3), r1(4), r1(5)))];
+        F_c1 = [chamber_port(P, C1, S, pC1, T1, x1, s(2), r1(1), r1(2), r1(3))
+            chamber_port(P, C1, S, pC1, T2, x2, s(2), -r2(1), -r2(2), -r2(3))];
+        F_r2 = [resistance_quadratic(p.dp_r, p.mdot_r, pC1, pC2, r2(1), p.lam) / 1e-4
+            scale_convection(two_port_convection(P, S, pC1, T2, x2, pC2, T3, x3, r2(1), r2(2), r2(3), r2(4), r2(5)))];
+        F_c2 = chamber_port(P, C2, S, pC2, T3, x3, s(5), r2(1), r2(2), r2(3));
+        F = [F_R; F_r1; F_c1; F_r2; F_c2];
+        out.C1 = C1;
+        out.C2 = C2;
+        out.r1 = r1;
+        out.r2 = r2;
+    end
+
+    function ds = rhs(t, s)
+        [z, J] = newton(@(zz) algebra(zz, s, t), z, typical, J);
+        [~, out] = algebra(z, s, t);
+        % 체적실 1: 상수 원천 (수증기, 대기 온도).
+        [w1, E1] = moisture_inflow(P, p.M1, P.T_atm, s(2), false);
+        % 체적실 2: 입력 원천 M = u1, T = clamp(u2, T_min, T_max), 액체에서 증발.
+        T_moisture = min(max(signal(2, t), T_min), T_max);
+        [w2, E2] = moisture_inflow(P, signal(1, t), T_moisture, s(5), true);
+        d1 = chamber_rates(P, p.V, out.C1, s(1), s(2), s(3), out.r1(1) - out.r2(1) + w1, out.r1(2) - out.r2(2) + E1, ...
+            out.r1(3) - out.r2(3) + w1);
+        d2 = chamber_rates(P, p.V, out.C2, s(4), s(5), s(6), out.r2(1) + w2, out.r2(2) + E2, out.r2(3) + w2);
+        ds = [d1; d2];
+    end
+
+times = linspace(0, spec.t_end, spec.n_out);
+options = odeset('RelTol', rel_tol, 'AbsTol', [1e-6; 1e-11; 1e-16; 1e-6; 1e-11; 1e-16]);
+z_start = z;
+s0 = [p.p_init; p.T_init; x_init; p.p_init; p.T_init; x_init];
+[t, X] = ode89(@rhs, times, s0, options);
+z = z_start;
+J = [];
+y = zeros(numel(t), 20);
+for i = 1:numel(t)
+    [z, J] = continued_newton(@algebra, z, typical, J, t, X, i);
+    [~, out] = algebra(z, X(i, :)', t(i));
+    y(i, :) = [out.C1.cond, out.C1.F, out.C2.cond, out.C2.F];
 end
 end

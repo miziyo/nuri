@@ -271,7 +271,17 @@ const NETWORK_COMPONENT_TYPES = (
     constant_volume_chamber_ma=(ConstantVolumeChamberMA, (volume=:volume_m3, num_ports=:port_count,
         area_A=:area_A_m2, area_B=:area_B_m2, area_C=:area_C_m2, area_D=:area_D_m2, RH_ws=:saturation_humidity,
         time_constant_cond=:condensation_time_constant_s, p_init=:initial_pressure_Pa,
-        T_init=:initial_temperature_K, humidity_spec=:humidity_spec, humidity_init=:initial_humidity)),
+        T_init=:initial_temperature_K, humidity_spec=:humidity_spec, humidity_init=:initial_humidity,
+        moisture_trace_gas_source=:moisture_trace_gas_source, moisture_source_spec=:moisture_source_spec,
+        vapor_from_liquid=:vapor_from_liquid, moisture_mass_flow=:moisture_mass_flow_kg_s,
+        moisture_temperature_spec=:moisture_temperature_spec, moisture_temperature=:moisture_temperature_K,
+        trace_gas_mass_flow=:trace_gas_mass_flow_kg_s, trace_gas_temperature_spec=:trace_gas_temperature_spec,
+        trace_gas_temperature=:trace_gas_temperature_K)),
+    moisture_source_ma=(MoistureSourceMA, (source_type=:source_type, moisture_source_spec=:moisture_source_spec,
+        vapor_from_liquid=:vapor_from_liquid, moisture_mass_flow=:moisture_mass_flow_kg_s,
+        temperature_spec=:temperature_spec, moisture_temperature=:moisture_temperature_K)),
+    trace_gas_source_ma=(TraceGasSourceMA, (source_type=:source_type, trace_gas_mass_flow=:trace_gas_mass_flow_kg_s,
+        temperature_spec=:temperature_spec, trace_gas_temperature=:trace_gas_temperature_K)),
     pressure_temperature_sensor_ma=(PressureTemperatureSensorMA, (reference=:reference, pressure=:pressure,
         pressure_spec=:pressure_spec, temperature=:temperature)),
     flow_rate_sensor_ma=(FlowRateSensorMA, (mass_flow_measure=:mass_flow, volumetric_flow_measure=:volumetric_flow,
@@ -834,7 +844,8 @@ function network_component_from_params(params)
                 :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
-                :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis) ||
+                :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
+                :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec) ||
                 (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA) &&
                  key === :reference)
             if !isa(value, String)

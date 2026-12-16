@@ -33,6 +33,15 @@ has_domain_parameters(::Type{<:Domain}) = false
 has_domain_parameters(::Type{MechanicalTranslationalPB}) = true
 
 """
+    parameter_domain(domain::Type{<:Domain})
+
+영역 매개변수를 함께 쓰는 분야 무리를 반환한다. 한 부품 안에서 무리가 같은 포트는 한 연결 묶음으로 본다.
+기본값은 분야 자신이다. 습공기 원천 포트의 에너지 쪽 (`MoistAirSourceEnergy`)은 `MoistAir` 무리라서
+체적실의 S 포트가 체적실 습공기 포트의 물성을 받는다.
+"""
+parameter_domain(domain::Type{<:Domain}) = domain
+
+"""
     default_domain_parameters(domain::Type{<:Domain})
 
 출처가 없는 연결 묶음의 매개변수를 반환한다. 위치 기반 병진 분야의 기본값은
