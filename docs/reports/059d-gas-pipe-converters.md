@@ -8,7 +8,7 @@ Codex 사용량 한도 동안 검수 에이전트가 직접 구현했다 (사용
 - `packages/NuriNetwork/src/gas_converters.jl`: `TranslationalMechanicalConverterG`, `RotationalMechanicalConverterG` (공통 타입 `MechanicalConverterG{D}`). 변위 상태 또는 입력, 대기·지정 환경 압력, 포트 A 대류 면적.
 - `packages/NuriNetwork/src/NuriNetwork.jl`: 두 파일 include와 export.
 - `packages/NuriNetwork/src/network_case.jl`: 사례 파일 타입 `pipe_g`, `translational_mechanical_converter_g`, `rotational_mechanical_converter_g` (Simscape 매개변수 이름).
-- `packages/NuriNetwork/test/gas_pipe.jl`: 7묶음 42개.
+- `packages/NuriNetwork/test/gas_pipe.jl`: 7묶음 43개.
 - `examples/system/gas_pipe.toml`: GC1 사례 파일 (rtol 1e-10, atol 1e-13).
 - `benchmarks/gas_pipe_fixtures.jl`, `bench_gas_pipe.jl`: 시험 모델 GP1, GC1.
 - `benchmarks/matlab/gas_pipe_models.m`, `simscape_gas_pipe.m`, `gas_pipe_reference.m`: Simscape 모델과 ode89 독립 기준해.
@@ -17,7 +17,7 @@ Codex 사용량 한도 동안 검수 에이전트가 직접 구현했다 (사용
 ## 테스트 결과
 
 - 전체 실행: `julia --project=. -e "using Pkg; Pkg.test()"` TEST EXIT 0 (108,423개, 56분). `julia --project=. benchmarks/run.jl` BENCH EXIT 0 (4,102개, 25분). 059c 벤치마크 출력과 비교해 바뀐 줄 0, 새 줄 19 (GP1, GC1 18줄과 구조 검사 1줄).
-- 단위 테스트 `gas_pipe.jl` 7묶음 42개. 정리 규칙 4,038개 통과.
+- 단위 테스트 `gas_pipe.jl` 7묶음 43개. 정리 규칙 4,038개 통과.
 - 독립 기준해와의 상대 오차 (rtol 1e-6 / 1e-8 / 1e-10):
 
 | 모델 | DOPRI5 | BDF | NDF |

@@ -15,7 +15,7 @@
 ## 검수 수치
 
 - 전체 실행: `Pkg.test()` TEST EXIT 0 (108,423개, 56분). `benchmarks/run.jl` BENCH EXIT 0 (4,102개, 25분). 059c 벤치마크 출력과 비교해 바뀐 줄 0, 새 줄 19.
-- 단위 테스트 `gas_pipe.jl` 42개 통과. 정리 규칙 4,038개 통과.
+- 단위 테스트 `gas_pipe.jl` 43개 통과. 정리 규칙 4,038개 통과.
 - Simscape 기록과 독립 기준해의 차이: GP1 2.9e-9, GC1 8.2e-9.
 - rtol 1e-10에서 기준해와의 최대 차이: GP1 1.9e-9 (BDF), GC1 4.3e-9 (DOPRI5). rtol 1e-12 (DOPRI5)에서 GP1 6.6e-11, GC1 2.5e-11.
 - Simscape와 (rtol 1e-10): GP1 3.9e-9, GC1 9.4e-9.

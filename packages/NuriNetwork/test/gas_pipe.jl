@@ -75,6 +75,8 @@ end
         reverse_ports = [2.5e5, 300.0, 3e5, 305.0, 310.0]
         reverse_unchoked = unchoked[[7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 13]]
         @test isempty(gas_component_mismatches(pipe, reverse_ports, reverse_unchoked; states))
+        reverse_choked = choked[[7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 13]]
+        @test isempty(gas_component_mismatches(pipe, [1e5, 300.0, 3e5, 305.0, 310.0], reverse_choked; states))
         # 관성: 첫 미지수는 관성 압력 I_X이고 ṁ_X는 상태다.
         inertia_pipe = PipeG(; length_m=0.5, area_m2=1e-4, hydraulic_diameter_m=0.0113, fluid_inertia=true)
         inertia_internals = copy(unchoked)
