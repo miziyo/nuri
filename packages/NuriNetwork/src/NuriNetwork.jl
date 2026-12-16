@@ -52,6 +52,8 @@ include("thermal_liquid_water.jl")
 include("thermal_liquid_convection.jl")
 include("thermal_liquid_elements.jl")
 include("thermal_liquid_sources_sensors.jl")
+include("thermal_liquid_pipe.jl")
+include("thermal_liquid_converters.jl")
 include("hydraulic_properties.jl")
 include("hydraulic_elements.jl")
 include("hydraulic_chambers.jl")
@@ -132,7 +134,8 @@ export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, Re
 export ThermalLiquid, ThermalLiquidEnergy, THERMAL_LIQUID_ENERGY_SUFFIX, ThermalLiquidFluid, ThermalLiquidSettingsTL,
     ReservoirTL, CapTL, InfiniteFlowResistanceTL, FlowResistanceTL, LocalRestrictionTL, ConstantVolumeChamberTL,
     PressureSourceTL, FlowRateSourceTL, FlowRateSensorTL, PressureTemperatureSensorTL,
-    ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals
+    ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals,
+    PipeTL, TranslationalMechanicalConverterTL, RotationalMechanicalConverterTL
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
     ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,

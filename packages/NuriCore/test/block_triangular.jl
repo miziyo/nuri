@@ -93,4 +93,13 @@ end
     factorization = BlockTriangularLU(scalar)
     @test !factorize_block_triangular!(factorization, scalar)
     @test_throws ArgumentError factorize_block_triangular!(factorization, sparse(zeros(1, 1)))
+
+    # 059b: 피벗은 블록 전체가 아니라 그 열의 최대값과 비교한다. 열 크기가 1e14 다른 정칙 행렬
+    # (det = 99)은 분해되어야 한다. 예전 기준 (1e-12 · 1e8 = 1e-4 > U₂₂ = 9.9e-7)은 특이로 판정했다.
+    scaled = sparse([1e8 1.0; 1.0 1e-6])
+    factorization = BlockTriangularLU(scaled)
+    @test factorize_block_triangular!(factorization, scaled)
+    solution = zeros(2)
+    block_triangular_solve!(solution, factorization, [1e8 + 1.0, 1.0 + 1e-6])
+    @test solution ≈ [1.0, 1.0] rtol = 1e-12
 end
