@@ -336,6 +336,47 @@ switch name
         model.output_widths = struct('F1', 9, 'F2', 9);
         model.output_names = {'W1', 'F1', 'W_s', 'D_s', 'W2', 'F2', 'mdot', 'qdot', 'phi', 'mdot_w', 'p6', 'T6'};
         model.output_units = {'kg/s', '1', 'kg/s', 'kg/s', 'kg/s', '1', 'kg/s', 'm^3/s', 'W', 'kg/s', 'Pa', 'K'};
+    case 'MA5'
+        % 작업 059e3b (동적): 물성 블록의 T_atm = 305 K (기본값이 아님, S 포트의 매개변수 연결 시험).
+        % 저장조 n0 (1e5 Pa, 300 K, RH 0.4) → 유동 저항 (1e4 Pa, 0.01 kg/s, 층류 비 0.1) → n1 → 체적실 1 (A n1, B n2, 0.1 m³,
+        % 상수 습기 원천: 수증기 1e-4 kg/s, 대기 온도) → n2 → 유동 저항 → n3 → 체적실 2 (A n3, 0.1 m³, 입력 습기 원천 S 포트 s).
+        % s에 Moisture Source (입력 M = u1, T = u2, 액체에서 증발)와 Trace Gas Source (입력 u1, u2, 효과 없음).
+        % M은 양과 음을 오간다 (더함과 뺌). 체적실의 열 포트는 비운다 (단열).
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [2e-4 0 0.5 0.3; 10 320 0.25 0];
+        p = struct('area_port', 1e-3, 'p0', 1e5, 'T0', 300, 'RH0', 0.4, 'dp_r', 1e4, 'mdot_r', 0.01, 'V', 0.1, ...
+            'lam', 0.1, 'p_init', 1e5, 'T_init', 300, 'RH_init', 0.5, 'M1', 1e-4, 'T_atm', 305);
+        model.p = p;
+        sources = [E(1:end - 9) 'Sources/Moisture & Trace Gas Sources/'];
+        reservoir = [{'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(p.p0), ...
+            'reservoir_pressure_unit', 'Pa', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+            'reservoir_temperature', num(p.T0), 'reservoir_temperature_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num(p.RH0)}, area('area_A', p.area_port)];
+        resistance = [{'delta_p_nominal', num(p.dp_r), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_r), 'mdot_nominal_unit', 'kg/s', 'laminar_fraction', num(p.lam)}, area('area', p.area_port)];
+        initial = [{'volume', num(p.V), 'volume_unit', 'm^3'}, high('p_init', p.p_init, 'Pa'), high('T_init', p.T_init, 'K'), high('RH_init', p.RH_init, '1')];
+        chamber_1 = [{'num_ports', 'foundation.enum.num_ports.two', ...
+            'moisture_trace_gas_source', 'foundation.enum.moisture_trace_gas_source.constant', ...
+            'moisture_source_spec', 'foundation.enum.MoistureSourceSpec.WaterVapor', 'vapor_from_liquid', 'false', ...
+            'moisture_mass_flow', num(p.M1), 'moisture_mass_flow_unit', 'kg/s', ...
+            'moisture_temperature_spec', 'foundation.enum.temperature_spec.atmospheric'}, ...
+            area('area_A', p.area_port), area('area_B', p.area_port), initial];
+        chamber_2 = [{'num_ports', 'foundation.enum.num_ports.one', ...
+            'moisture_trace_gas_source', 'foundation.enum.moisture_trace_gas_source.controlled'}, area('area_A', p.area_port), initial];
+        model.blocks = {
+            item([U 'Moist Air Properties (MA)'], properties_params(struct('T_atm', p.T_atm)), {'n0'}, {'R1'})
+            item([E 'Reservoir (MA)'], reservoir, {'n0'}, {'L1'})
+            item([E 'Flow Resistance (MA)'], resistance, {'n0', 'n1'}, {'L1', 'R1'})
+            with_outputs(item([E 'Constant Volume Chamber (MA)'], chamber_1, {'n1', 'n2'}, {'L1', 'L2'}), [1 2], {'R1', 'R2'})
+            item([E 'Flow Resistance (MA)'], resistance, {'n2', 'n3'}, {'L1', 'R1'})
+            with_outputs(item([E 'Constant Volume Chamber (MA)'], chamber_2, {'n3', 's'}, {'L1', 'R4'}), [3 4], {'R1', 'R2'})
+            with_input(item([sources 'Moisture Source (MA)'], {'source_type', 'foundation.enum.constant_controlled.controlled', ...
+                'moisture_source_spec', 'foundation.enum.MoistureSourceSpec.WaterVapor', 'vapor_from_liquid', 'true'}, {'s'}, {'L1'}), [1 2], {'R1', 'R2'})
+            with_input(item([sources 'Trace Gas Source (MA)'], {'source_type', 'foundation.enum.constant_controlled.controlled'}, {'s'}, {'L1'}), [1 2], {'R1', 'R2'})
+            };
+        model.output_widths = struct('F1', 9, 'F2', 9);
+        model.output_names = {'W1', 'F1', 'W2', 'F2'};
+        model.output_units = {'kg/s', '1', 'kg/s', '1'};
     otherwise
         error('unknown model %s', name);
 end

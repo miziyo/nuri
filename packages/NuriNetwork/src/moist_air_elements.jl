@@ -446,21 +446,29 @@ end
 """
     ConstantVolumeChamberMA(; volume_m3=1e-3, port_count=1, area_A_m2=0.01, area_B_m2=0.01, area_C_m2=0.01,
         area_D_m2=0.01, saturation_humidity=1, condensation_time_constant_s=1e-3, initial_pressure_Pa=101325,
-        initial_temperature_K=293.15, humidity_spec=:relative_humidity, initial_humidity=0.5)
+        initial_temperature_K=293.15, humidity_spec=:relative_humidity, initial_humidity=0.5,
+        moisture_trace_gas_source=:none, moisture_source_spec=:water_vapor, vapor_from_liquid=false,
+        moisture_mass_flow_kg_s=0, moisture_temperature_spec=:atmospheric, moisture_temperature_K=293.15,
+        trace_gas_mass_flow_kg_s=0, trace_gas_temperature_spec=:atmospheric, trace_gas_temperature_K=293.15)
 
 포트 1~4개와 열 포트 H가 있는 일정 부피 V의 습공기 체적실이다. 상태는 p, T, x_w다.
 R = R(x_w), ρ = p/(R T), c_p = c_p(T, x_w), u_a = h_a − R_a T, u_w = h_w − R_w T, h_d = h_w − h_w_vap일 때
 - 포화: p_ws_ratio = p/p_ws(T), x_ws = R_a/(R_a + R_w (p_ws_ratio/RH_ws − 1)) (p_ws_ratio ≥ RH_ws), 아니면 1,
 - 응결: ṁ_cond = blend(0, x_w − x_ws, 0, 0.01 x_ws, x_w − x_ws) ρ V/τ_cond,
-- 합: ṁ_tot = Σṁ − ṁ_cond, ṁ_w,tot = Σṁ_w − ṁ_cond, Φ_tot = ΣΦ + Q_H − ṁ_cond h_d,
+- 합: ṁ_tot = Σṁ + ṁ_w,S − ṁ_cond, ṁ_w,tot = Σṁ_w + ṁ_w,S − ṁ_cond, Φ_tot = ΣΦ + Q_H + Φ_S − ṁ_cond h_d,
 - 질량: (ṗ − Ṫ p/T) V/(R T) − R_a/R ṁ_tot + (R_a − R_w)/R ṁ_w,tot = 0,
 - 에너지: Ṫ (c_p/R − 1) p V/T + u_a ṁ_tot + (u_w − u_a) ṁ_w,tot = Φ_tot,
 - 수증기: ẋ_w ρ V + x_w ṁ_tot = ṁ_w,tot.
 포트마다 p_port = p, 포트 대류 (ht_I = h + (R T/p)|R T/p|(ṁ/S)²/2, x_w,I = clamp(x_w, 0, 1)). 열 포트 T_H = T.
+습기 원천 (`moisture_trace_gas_source`, `ChamberMoistureSource`의 매개변수):
+- `:none`: ṁ_w,S = Φ_S = 0.
+- `:constant`: (ṁ_w,S, Φ_S) = `chamber_constant_moisture_inflow` (체적실 안의 상수 원천, T_atm은 물성의 값).
+- `:controlled`: 열 포트 뒤에 S 포트 (절점 `s`, `s#W`)를 더한다. T_S = T, x_w,S = x_w이고
+  ṁ_w,S, Φ_S는 S 포트에서 들어오는 내부 미지수다.
 출력: (1) W = ṁ_cond [kg/s], (2~10) F = [p, T, RH, x_w, y_w, HR, 0, 0, 0] (y_w = x_w R_w/R, RH = y_w p_ws_ratio,
 HR = (1 − x_ag)/x_ag, x_ag = `dry_air_mass_fraction`(x_w)).
 시작 비습도는 `moist_air_specific_humidity`(p₀, T₀, 지정, 값; RH_ws)다.
-내부 미지수: 포트마다 (ṁ, Φ, ṁ_w), 마지막에 Q_H.
+내부 미지수: 포트마다 (ṁ, Φ, ṁ_w), 다음에 Q_H, `:controlled`이면 Φ_S, ṁ_w,S.
 검사: V, 면적, RH_ws, τ_cond, 시작 압력과 온도 > 0, 포트 수 1~4.
 """
 struct ConstantVolumeChamberMA <: Component
@@ -472,12 +480,16 @@ struct ConstantVolumeChamberMA <: Component
     initial_temperature_K::Float64
     humidity_spec::Symbol
     initial_humidity::Float64
+    moisture_source::ChamberMoistureSource
     air::MoistAirProperties
 end
 
 function ConstantVolumeChamberMA(; volume_m3=1e-3, port_count=1, area_A_m2=0.01, area_B_m2=0.01, area_C_m2=0.01,
         area_D_m2=0.01, saturation_humidity=1, condensation_time_constant_s=1e-3, initial_pressure_Pa=101325,
-        initial_temperature_K=293.15, humidity_spec=:relative_humidity, initial_humidity=0.5)
+        initial_temperature_K=293.15, humidity_spec=:relative_humidity, initial_humidity=0.5,
+        moisture_trace_gas_source=:none, moisture_source_spec=:water_vapor, vapor_from_liquid=false,
+        moisture_mass_flow_kg_s=0, moisture_temperature_spec=:atmospheric, moisture_temperature_K=293.15,
+        trace_gas_mass_flow_kg_s=0, trace_gas_temperature_spec=:atmospheric, trace_gas_temperature_K=293.15)
     volume_m3 = positive_liquid_parameter(volume_m3, :volume_m3)
     if !isa(port_count, Integer) || port_count < 1 || port_count > 4
         throw(ArgumentError("port_count must be 1, 2, 3 or 4"))
@@ -496,30 +508,49 @@ function ConstantVolumeChamberMA(; volume_m3=1e-3, port_count=1, area_A_m2=0.01,
     initial_temperature_K = positive_liquid_parameter(initial_temperature_K, :initial_temperature_K)
     humidity_spec = liquid_choice(humidity_spec, :humidity_spec, MOIST_AIR_HUMIDITY_SPECS)
     initial_humidity = moist_air_humidity_value(initial_humidity, humidity_spec)
+    moisture_source = ChamberMoistureSource(; mode=moisture_trace_gas_source, moisture_source_spec, vapor_from_liquid,
+        moisture_mass_flow_kg_s, moisture_temperature_spec, moisture_temperature_K, trace_gas_mass_flow_kg_s,
+        trace_gas_temperature_spec, trace_gas_temperature_K)
     return ConstantVolumeChamberMA(volume_m3, areas, saturation_humidity, condensation_time_constant_s,
-        initial_pressure_Pa, initial_temperature_K, humidity_spec, initial_humidity, DEFAULT_MOIST_AIR)
+        initial_pressure_Pa, initial_temperature_K, humidity_spec, initial_humidity, moisture_source,
+        DEFAULT_MOIST_AIR)
 end
 
 function with_domain_parameters(component::ConstantVolumeChamberMA, port_parameters)
     return ConstantVolumeChamberMA(component.volume_m3, component.areas_m2, component.saturation_humidity,
         component.condensation_time_constant_s, component.initial_pressure_Pa, component.initial_temperature_K,
-        component.humidity_spec, component.initial_humidity, port_parameters[1])
+        component.humidity_spec, component.initial_humidity, component.moisture_source, port_parameters[1])
 end
 
 chamber_port_count(component::ConstantVolumeChamberMA) = length(component.areas_m2)
 
+# `:controlled` 습기 원천이면 열 포트 뒤에 S 포트가 있다.
+chamber_has_source_port(component::ConstantVolumeChamberMA) = component.moisture_source.mode === :controlled
+
 function port_domains(component::ConstantVolumeChamberMA)
     ports = ntuple(i -> MOIST_AIR_PORT[mod1(i, 3)], 3 * chamber_port_count(component))
+    if chamber_has_source_port(component)
+        return (ports..., Thermal, MOIST_AIR_SOURCE_PORT...)
+    end
     return (ports..., Thermal)
 end
 
 function port_node_suffixes(component::ConstantVolumeChamberMA)
     suffixes = ntuple(i -> MOIST_AIR_PORT_SUFFIXES[mod1(i, 3)], 3 * chamber_port_count(component))
+    if chamber_has_source_port(component)
+        return (suffixes..., "", MOIST_AIR_SOURCE_PORT_SUFFIXES...)
+    end
     return (suffixes..., "")
 end
 
 component_states(::ConstantVolumeChamberMA) = 3
-component_internals(component::ConstantVolumeChamberMA) = 3 * chamber_port_count(component) + 1
+
+function component_internals(component::ConstantVolumeChamberMA)
+    if chamber_has_source_port(component)
+        return 3 * chamber_port_count(component) + 3
+    end
+    return 3 * chamber_port_count(component) + 1
+end
 component_outputs(::ConstantVolumeChamberMA) = 10
 has_state_dependent_coefficients(::ConstantVolumeChamberMA) = true
 is_linear(::ConstantVolumeChamberMA) = false
@@ -531,7 +562,7 @@ function initial_states(component::ConstantVolumeChamberMA)
     return [component.initial_pressure_Pa, component.initial_temperature_K, humidity]
 end
 
-initial_internals(component::ConstantVolumeChamberMA) = zeros(3 * chamber_port_count(component) + 1)
+initial_internals(component::ConstantVolumeChamberMA) = zeros(component_internals(component))
 
 function limit_newton_step!(component::ConstantVolumeChamberMA, view, p, step)
     clip_moist_air_port_steps!(step, view, chamber_port_count(component))
@@ -578,11 +609,27 @@ end
     end
     # 열 포트: T_H = T, 들어오는 열유량 Q.
     heat_port = 3 * chamber_port_count(component) + 1
-    heat_column = internals[end]
+    heat_column = internals[3 * chamber_port_count(component) + 1]
     add_flow!(residual, view, heat_port, point.z[heat_column])
     add_jacobian!(jacobian, port_node(view, heat_port), heat_column, 1.0)
     residual[heat_column] += across(point, view, heat_port) - chamber_temperature_K
     add_jacobian!(jacobian, heat_column, port_node(view, heat_port), 1.0)
+    if !chamber_has_source_port(component)
+        return nothing
+    end
+    # S 포트: T_S = T, x_w,S = x_w. 들어오는 Φ_S, ṁ_w,S가 내부 미지수다.
+    source_energy_port = heat_port + 1
+    source_water_port = heat_port + 2
+    source_energy_column = internals[3 * chamber_port_count(component) + 2]
+    source_vapor_column = internals[3 * chamber_port_count(component) + 3]
+    add_flow!(residual, view, source_energy_port, point.z[source_energy_column])
+    add_flow!(residual, view, source_water_port, point.z[source_vapor_column])
+    add_jacobian!(jacobian, port_node(view, source_energy_port), source_energy_column, 1.0)
+    add_jacobian!(jacobian, port_node(view, source_water_port), source_vapor_column, 1.0)
+    residual[source_energy_column] += across(point, view, source_energy_port) - chamber_temperature_K
+    add_jacobian!(jacobian, source_energy_column, port_node(view, source_energy_port), 1.0)
+    residual[source_vapor_column] += across(point, view, source_water_port) - chamber_humidity
+    add_jacobian!(jacobian, source_vapor_column, port_node(view, source_water_port), 1.0)
     return nothing
 end
 
@@ -656,14 +703,25 @@ function moist_air_chamber_rates(component::ConstantVolumeChamberMA, p, T, x_w, 
 end
 
 @inline function state_derivatives!(dx, component::ConstantVolumeChamberMA, view, point, mode)
+    port_count = chamber_port_count(component)
     mass_inflow = 0.0
-    energy_inflow = point.z[view.internals[end]]
+    energy_inflow = point.z[view.internals[3 * port_count + 1]]
     vapor_inflow = 0.0
-    for k in 1:chamber_port_count(component)
+    for k in 1:port_count
         mass_inflow += point.z[view.internals[3 * k - 2]]
         energy_inflow += point.z[view.internals[3 * k - 1]]
         vapor_inflow += point.z[view.internals[3 * k]]
     end
+    # 습기 원천: 더한 수증기는 질량과 수증기에 함께 들어간다.
+    source_vapor, source_energy = chamber_constant_moisture_inflow(component.moisture_source, component.air,
+        state(point, view, 2))
+    if chamber_has_source_port(component)
+        source_energy = point.z[view.internals[3 * port_count + 2]]
+        source_vapor = point.z[view.internals[3 * port_count + 3]]
+    end
+    mass_inflow += source_vapor
+    energy_inflow += source_energy
+    vapor_inflow += source_vapor
     pressure_rate, temperature_rate, humidity_rate = moist_air_chamber_rates(component, state(point, view, 1),
         state(point, view, 2), state(point, view, 3), mass_inflow, energy_inflow, vapor_inflow)
     dx[view.states[1]] = pressure_rate

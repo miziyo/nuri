@@ -11,8 +11,8 @@ end
 """
     resolve_domain_parameters(network::PhysicalNetwork)
 
-매개변수를 공유하는 분야의 포트만 모은다. 같은 분야의 같은 절점이나 같은 부품을 지나는
-포트를 한 묶음으로 본다. ground도 같은 분야의 한 절점이다. 출처가 둘 이상인 묶음은
+매개변수를 공유하는 분야의 포트만 모은다. 같은 분야의 같은 절점이나, 같은 부품에서 같은 무리
+(`parameter_domain`)인 포트를 한 묶음으로 본다. ground도 같은 분야의 한 절점이다. 출처가 둘 이상인 묶음은
 오류이고 출처가 없는 묶음은 분야의 기본값을 쓴다. 위치 기반 병진 분야에서 질량은
 결정된 g와 β로 m g sin β [N]를 계산한다. 원본 망을 바꾸지 않고 새 부품 목록을 반환한다.
 """
@@ -33,7 +33,8 @@ function resolve_domain_parameters(network::PhysicalNetwork)
                 push!(parents, index)
                 return index
             end
-            component_root = get!(component_roots, domain, node_index)
+            # 부품 안에서는 같은 무리 (`parameter_domain`)의 포트를 한 묶음으로 잇는다.
+            component_root = get!(component_roots, parameter_domain(domain), node_index)
             parents[domain_parameter_root!(parents, node_index)] = domain_parameter_root!(parents, component_root)
         end
     end

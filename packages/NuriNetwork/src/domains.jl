@@ -153,6 +153,24 @@ struct MoistAirEnergy <: Domain end
 struct MoistAirWater <: Domain end
 
 """
+    MoistAirSourceEnergy
+
+습공기 습기·미량 기체 원천 포트 (S)의 에너지 쪽이다. 위치량 e = 온도 T [K], 흐름량 q = 에너지 유량 Φ [W]다.
+S 포트는 압력 절점이 없다. 사용자 절점 `s`가 이 쪽이고 수증기 쪽은 짝 절점 `s#W` (`MoistAirSourceWater`)다.
+물성 (`MoistAirProperties`)은 S 포트를 가진 체적실의 습공기 연결 묶음에서 온다 (`parameter_domain`).
+공칭 온도는 293.15 K다.
+"""
+struct MoistAirSourceEnergy <: Domain end
+
+"""
+    MoistAirSourceWater
+
+습공기 원천 포트 (S)의 수증기 쪽이다. 위치량 e = 비습도 x_w [-], 흐름량 q = 수증기 질량 유량 ṁ_w [kg/s]다.
+공칭 비습도는 0.005다.
+"""
+struct MoistAirSourceWater <: Domain end
+
+"""
     MOIST_AIR_WATER_SUFFIX
 
 습공기 포트의 수증기 짝 절점 이름에 붙이는 꼬리 "#W"다. 사용자 절점 `n1`의 짝 절점은 `n1#W`다.
@@ -179,3 +197,5 @@ nominal_across(::Type{GasEnergy}) = 293.15
 nominal_across(::Type{MoistAir}) = 101325.0
 nominal_across(::Type{MoistAirEnergy}) = 293.15
 nominal_across(::Type{MoistAirWater}) = 0.005
+nominal_across(::Type{MoistAirSourceEnergy}) = 293.15
+nominal_across(::Type{MoistAirSourceWater}) = 0.005

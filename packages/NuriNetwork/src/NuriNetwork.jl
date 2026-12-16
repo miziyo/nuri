@@ -64,6 +64,7 @@ include("gas_converters.jl")
 include("moist_air_tables.jl")
 include("moist_air_properties.jl")
 include("moist_air_convection.jl")
+include("moist_air_moisture_sources.jl")
 include("moist_air_elements.jl")
 include("moist_air_sensors.jl")
 include("moist_air_sources.jl")
@@ -153,11 +154,12 @@ export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, Rese
     InfiniteFlowResistanceG, FlowResistanceG, LocalRestrictionG, ConstantVolumeChamberG, PressureSourceG,
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,
     TransportPropertiesSensorG, PipeG, TranslationalMechanicalConverterG, RotationalMechanicalConverterG
+export MoistAirSourceEnergy, MoistAirSourceWater, parameter_domain
 export MoistAir, MoistAirEnergy, MoistAirWater, MOIST_AIR_WATER_SUFFIX, MoistAirProperties, MoistAirPropertiesMA,
     DEFAULT_MOIST_AIR, moist_air_raw_tables, moist_air_default_temperatures, ReservoirMA, CapMA,
     InfiniteFlowResistanceMA, FlowResistanceMA, LocalRestrictionMA, ConstantVolumeChamberMA,
     PressureTemperatureSensorMA, FlowRateSensorMA, MoistureTraceGasSensorMA, ThermodynamicPropertiesSensorMA,
-    PressureSourceMA, FlowRateSourceMA, MoistureSeparatorMA,
+    PressureSourceMA, FlowRateSourceMA, MoistureSeparatorMA, MoistureSourceMA, TraceGasSourceMA, ChamberMoistureSource,
     TransportPropertiesSensorMA
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,

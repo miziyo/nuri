@@ -10,7 +10,8 @@ export MOIST_AIR_BASIC_MODELS, MOIST_AIR_BASIC_STEPS, MOIST_AIR_BASIC_INPUTS, MO
     MOIST_AIR_SENSORS_REFERENCE_LIMITS, MOIST_AIR_SENSORS_SIMSCAPE_LIMIT, moist_air_network_ma3,
     build_moist_air_sensors_system, moist_air_sensors_outputs, MOIST_AIR_SOURCES_INPUTS,
     MOIST_AIR_SOURCES_REFERENCE_LIMITS, MOIST_AIR_SOURCES_SIMSCAPE_LIMIT, moist_air_network_ma4,
-    build_moist_air_sources_system
+    build_moist_air_sources_system, MOIST_AIR_MOISTURE_INPUTS, MOIST_AIR_MOISTURE_REFERENCE_LIMITS,
+    MOIST_AIR_MOISTURE_SIMSCAPE_LIMIT, moist_air_network_ma5, build_moist_air_moisture_system
 
 const MOIST_AIR_BASIC_MODELS = ("MA1", "MA2")
 const MOIST_AIR_BASIC_STEPS = 200
@@ -303,6 +304,75 @@ function build_moist_air_sources_system(; linear_solver=:dense)
     for k in eachindex(MOIST_AIR_SOURCES_INPUTS)
         connect!(system, ("u$k", 1), ("net", k))
     end
+    return system
+end
+
+
+# 작업 059e3b MA5 (체적실 습기 원천). 입력 (A, b, ν [Hz], φ [rad]): 습기 원천의 M [kg/s], 습기 온도 T [K].
+const MOIST_AIR_MOISTURE_INPUTS = ((2e-4, 0.0, 0.5, 0.3), (10.0, 320.0, 0.25, 0.0))
+# 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
+# 독립 기준해는 moist_air_basic_reference.m의 MA5 해 (ode89, RelTol 1e-13)다. 기준해와 Simscape 기록은 서로 1.8e-10 안에서 같다.
+# 한계는 검수 에이전트 측정값 (2026-12-17)의 4배를 유효 숫자 1개로 올린 값이다.
+# DOPRI5의 최대 오차는 습기 원천 M이 0을 지나는 시각 (약 0.90 s, 엔탈피 온도가 바뀌는 꺾임) 근처의 체적실 2 상대 습도다.
+# rtol을 줄이면 함께 준다 (rtol 1e-11에서 8.6e-9, 1e-12에서 7.1e-10).
+const MOIST_AIR_MOISTURE_REFERENCE_LIMITS = (
+    # DOPRI5 측정: 1.288e-5, 1.160e-6, 1.458e-7.
+    (6e-5, 5e-6, 6e-7),
+    # BDF 측정: 2.301e-5, 4.338e-7, 1.023e-8.
+    (1e-4, 2e-6, 5e-8),
+    # NDF 측정: 4.031e-5, 3.412e-7, 7.766e-9.
+    (2e-4, 2e-6, 4e-8),
+)
+# Simscape 기록 (ode15s, RelTol 1e-10)과의 오차, rtol 1e-10. 측정: DOPRI5 1.457e-7, BDF 1.031e-8, NDF 7.938e-9.
+const MOIST_AIR_MOISTURE_SIMSCAPE_LIMIT = 6e-7
+
+"""
+    moist_air_network_ma5()
+
+작업 059e3b MA5: 물성의 T_atm = 305 K. 저장조 n0 (1e5 Pa, 300 K, RH 0.4) → 유동 저항 (1e4 Pa, 0.01 kg/s, 층류 비 0.1)
+→ n1 → 체적실 1 (A n1, B n2, 0.1 m³, 상수 습기 원천: 수증기 1e-4 kg/s, 대기 온도) → n2 → 유동 저항 → n3
+→ 체적실 2 (A n3, 0.1 m³, 입력 습기 원천 S 포트 s). s에 Moisture Source (입력, 액체에서 증발)와 Trace Gas Source (입력).
+망 입력: (1) M, (2) T (습기 원천), (3) M, (4) T (미량 기체 원천). 출력 20개: 체적실 1 (W, F 9개), 체적실 2 (W, F 9개).
+"""
+function moist_air_network_ma5()
+    area_m2 = 1e-3
+    reservoir = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=1e5, temperature_spec=:specified,
+        reservoir_temperature_K=300.0, humidity_spec=:relative_humidity, humidity_value=0.4, area_m2)
+    resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=1e4, nominal_mass_flow_kg_s=0.01, area_m2,
+        laminar_fraction=0.1)
+    initial = (volume_m3=0.1, initial_pressure_Pa=1e5, initial_temperature_K=300.0, humidity_spec=:relative_humidity,
+        initial_humidity=0.5)
+    chamber_1 = ConstantVolumeChamberMA(; port_count=2, area_A_m2=area_m2, area_B_m2=area_m2, initial...,
+        moisture_trace_gas_source=:constant, moisture_mass_flow_kg_s=1e-4, moisture_temperature_spec=:atmospheric)
+    chamber_2 = ConstantVolumeChamberMA(; port_count=1, area_A_m2=area_m2, initial...,
+        moisture_trace_gas_source=:controlled)
+    network = PhysicalNetwork()
+    add_component!(network, "properties", MoistAirPropertiesMA(; atmospheric_temperature_K=305.0), "n0")
+    add_component!(network, "inlet", reservoir, "n0")
+    add_component!(network, "resistance_1", resistance, "n0", "n1")
+    add_component!(network, "chamber_1", chamber_1, "n1", "n2", "h1")
+    add_component!(network, "resistance_2", resistance, "n2", "n3")
+    add_component!(network, "chamber_2", chamber_2, "n3", "h2", "s")
+    add_component!(network, "moisture_source", MoistureSourceMA(; vapor_from_liquid=true), "s")
+    add_component!(network, "trace_gas_source", TraceGasSourceMA(), "s")
+    return network
+end
+
+"""
+    build_moist_air_moisture_system(; linear_solver=:dense)
+
+MA5 시스템: 입력 사인파 둘 (M, T)과 망 블록 "net". 미량 기체 원천도 같은 두 입력을 받는다.
+"""
+function build_moist_air_moisture_system(; linear_solver=:dense)
+    system = BlockSystem()
+    for (k, (amplitude, bias, frequency_Hz, phase_rad)) in enumerate(MOIST_AIR_MOISTURE_INPUTS)
+        add_block!(system, "u$k", SineWave(; amplitude, bias, frequency_Hz, phase_rad))
+    end
+    add_block!(system, "net", NetworkBlock(moist_air_network_ma5(); linear_solver))
+    connect!(system, ("u1", 1), ("net", 1))
+    connect!(system, ("u2", 1), ("net", 2))
+    connect!(system, ("u1", 1), ("net", 3))
+    connect!(system, ("u2", 1), ("net", 4))
     return system
 end
 

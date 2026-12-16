@@ -1,0 +1,127 @@
+[case]
+name = "moist_air_moisture_sources"
+solver = "system"
+
+# 작업 059e3b의 시험 모델 MA5 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 물성의 T_atm = 305 K. 저장조 → 유동 저항 → 체적실 1 (상수 습기 원천, 대기 온도) → 유동 저항 → 체적실 2 (입력 습기 원천 S 포트).
+# S 포트 s에 Moisture Source (입력 M, T, 액체에서 증발)와 Trace Gas Source (미량 기체 모델이 없어 효과 없음)를 잇는다.
+# 망 입력: (1) M, (2) T (습기 원천), (3) M, (4) T (미량 기체 원천).
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2e-4
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.3
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 10.0
+bias = 320.0
+frequency_SI = 0.25
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+T_atm = 305.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 1e5
+temperature_spec = "specified"
+reservoir_temperature = 300.0
+humidity_spec = "relative_humidity"
+humidity = 0.4
+area_A = 1e-3
+
+[[block.component]]
+name = "resistance_1"
+type = "flow_resistance_ma"
+nodes = ["n0", "n1"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.01
+area = 1e-3
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "chamber_1"
+type = "constant_volume_chamber_ma"
+nodes = ["n1", "n2", "h1"]
+volume = 0.1
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+p_init = 1e5
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.5
+moisture_trace_gas_source = "constant"
+moisture_mass_flow = 1e-4
+moisture_temperature_spec = "atmospheric"
+
+[[block.component]]
+name = "resistance_2"
+type = "flow_resistance_ma"
+nodes = ["n2", "n3"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.01
+area = 1e-3
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "chamber_2"
+type = "constant_volume_chamber_ma"
+nodes = ["n3", "h2", "s"]
+volume = 0.1
+num_ports = 1
+area_A = 1e-3
+p_init = 1e5
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.5
+moisture_trace_gas_source = "controlled"
+
+[[block.component]]
+name = "moisture_source"
+type = "moisture_source_ma"
+nodes = ["s"]
+vapor_from_liquid = true
+
+[[block.component]]
+name = "trace_gas_source"
+type = "trace_gas_source_ma"
+nodes = ["s"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u1:1"
+to = "net:3"
+
+[[connection]]
+from = "u2:1"
+to = "net:4"

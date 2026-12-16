@@ -269,6 +269,9 @@ const DEFAULT_MOIST_AIR = MoistAirProperties()
 
 has_domain_parameters(::Type{MoistAir}) = true
 default_domain_parameters(::Type{MoistAir}) = DEFAULT_MOIST_AIR
+has_domain_parameters(::Type{MoistAirSourceEnergy}) = true
+default_domain_parameters(::Type{MoistAirSourceEnergy}) = DEFAULT_MOIST_AIR
+parameter_domain(::Type{MoistAirSourceEnergy}) = MoistAir
 
 """
     moist_air_fraction(x_w)
