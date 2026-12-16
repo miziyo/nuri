@@ -1,0 +1,159 @@
+[case]
+name = "gas_pipe"
+solver = "system"
+
+# 작업 059d의 시험 모델 GC1 (benchmarks/gas_pipe_fixtures.jl과 같은 망).
+# 입력 압력 저장조 → 국부 조임 → 병진 변환기 (질량-스프링-감쇠기, 벽 → 열 저항 → 열 질량)
+# → 국부 조임 → 회전 변환기 (음 방향, 각도 입력, 지정 환경 압력, 단열, 관성-감쇠기 축).
+# 기체 물성 블록이 없으면 기본 공기 (완전 기체)를 쓴다.
+
+[simulation]
+method = "bdf"
+# 희소·조밀 풀이 비교 (sparse_network.jl)가 허용 오차 안에 들도록 rtol 1e-10을 쓴다 (059c 문제 11과 같은 이유).
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 2.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2e5
+bias = 3e5
+frequency_SI = 2.0
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 0.2
+bias = -0.3
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_g"
+nodes = ["n0"]
+pressure_input = true
+reservoir_temperature = 330.0
+area_A = 1e-4
+
+[[block.component]]
+name = "restriction_1"
+type = "local_restriction_g"
+nodes = ["n0", "n1"]
+restriction_type = "fixed"
+restriction_area = 5e-6
+area = 1e-4
+
+[[block.component]]
+name = "translational"
+type = "translational_mechanical_converter_g"
+nodes = ["n1", "m1", "ground", "h1"]
+interface_area = 1e-3
+dead_volume = 2e-5
+area_A = 1e-4
+length_init = 0.01
+p_I = 2e5
+T_I = 300.0
+
+[[block.component]]
+name = "mass"
+type = "mass"
+nodes = ["m1"]
+mass = 1.0
+
+[[block.component]]
+name = "spring"
+type = "translational_spring"
+nodes = ["m1", "ground"]
+spr_rate = 2e4
+
+[[block.component]]
+name = "damper"
+type = "translational_damper"
+nodes = ["m1", "ground"]
+D = 20.0
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h1", "hm"]
+resistance = 2.0
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 0.2
+sp_heat = 500.0
+T = 300.0
+
+[[block.component]]
+name = "restriction_2"
+type = "local_restriction_g"
+nodes = ["n1", "n2"]
+restriction_type = "fixed"
+restriction_area = 2e-6
+area = 1e-4
+
+[[block.component]]
+name = "rotational"
+type = "rotational_mechanical_converter_g"
+nodes = ["n2", "sh", "ground", "h2"]
+volume_displacement = 2e-5
+dead_volume = 5e-5
+area_A = 1e-4
+mech_orientation = "negative"
+rotation_spec = "input_signal"
+environment_spec = "specified"
+environment_pressure = 1.5e5
+p_I = 2e5
+T_I = 310.0
+
+[[block.component]]
+name = "inertia"
+type = "inertia"
+nodes = ["sh"]
+inertia = 1e-3
+
+[[block.component]]
+name = "rotational_damper"
+type = "rotational_damper"
+nodes = ["sh", "ground"]
+D = 0.02
+
+[[block.component]]
+name = "sensor_1"
+type = "pressure_temperature_sensor_g"
+nodes = ["n1"]
+temperature = true
+
+[[block.component]]
+name = "motion_sensor"
+type = "translational_motion_sensor"
+nodes = ["m1", "ground"]
+
+[[block.component]]
+name = "sensor_2"
+type = "pressure_temperature_sensor_g"
+nodes = ["n2"]
+temperature = true
+
+[[block.component]]
+name = "rotation_sensor"
+type = "rotational_motion_sensor"
+nodes = ["sh", "ground"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
