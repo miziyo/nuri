@@ -4,21 +4,21 @@
 
 ## 지금 (2026-12-16)
 
-- 작업: 059c 기체 (G) 분야와 기본 블록 15개 명세 작성.
-- 단계: 유체 묶음 8 (76개) 진행 중. 059a, 059b로 17개를 끝냈다.
-- 직전 완료: 059b Pipe (TL), 기계 변환기 2개 (TL) 병합 (기준해와 rtol 1e-10에서 1.6e-8 안, rtol 1e-13에서 1.6e-11로 수렴). 희소 LU 피벗 검사를 열 기준으로 보강했다.
-- 그 전: 059a 열액체 분야와 기본 블록 14개, 058f 유압-기계 변환기 2개.
+- 작업: 059d Pipe (G), 기계 변환기 2개 (G) 명세 작성.
+- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059c로 32개를 끝냈다.
+- 직전 완료: 059c 기체 분야와 기본 블록 15개 (완전 기체) 병합. 기준해와 rtol 1e-10에서 G1 5.0e-8, G2 2.7e-7 안 (rtol 1e-12에서 1.5e-10, 5.8e-10으로 수렴). 기체 부품 야코비안은 새 자동 미분 수 `LocalDual`로 계산한다. 반완전·실제 기체는 옵션 목록 ⑮.
+- 그 전: 059b Pipe (TL), 기계 변환기 2개 (TL), 059a 열액체 분야와 기본 블록 14개.
 - 구현 담당: 검수 에이전트 (Codex는 2026-12-19 13:00에 돌아온다).
 
 ## 블록 완료 수 (재고표 `docs/simscape-inventory.csv` 기준)
 
 | 라이브러리 | 완료 / 전체 | 비율 |
 |---|---|---|
-| Simscape Foundation | 233 / 294 | 79.3% |
+| Simscape Foundation | 248 / 294 | 84.4% |
 | Simscape Driveline | 32 / 196 | 16.3% |
 | Simscape Electrical | 1 / 286 | 0.3% |
 | Simscape Fluids, Fluids (Hydraulics), Battery | 0 / 320 | 0% |
-| 합계 | 266 / 1,096 | 24.3% |
+| 합계 | 281 / 1,096 | 25.6% |
 
 ## 남은 순서
 
@@ -32,7 +32,7 @@
 2. 유체 묶음 8 (기체 18개, 열유체 17개, 습공기 22개, 2상 유체 19개, 모두 76개). 사용자 결정 2026-12-15: 76개 전부. 순서는 의존 관계로 검수 에이전트가 정했다.
    1. (완료) 059a 열액체 (TL) 분야와 기본 블록 14개: Thermal Liquid Settings, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction, Constant Volume Chamber, 원천 2개, 센서 4개. 이유: 등온 액체 (058a)에 에너지 (온도) 식만 더한다.
    2. (완료) 059b Pipe (TL), 기계 변환기 2개 (TL). 압축성 없는 모드는 옵션 목록 ⑭.
-   3. 059c 기체 (G) 분야와 기본 블록 15개: Gas Properties, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction (막힘 흐름), Constant Volume Chamber, 원천 2개, 센서 5개 (Mach 포함). 이유: 059a의 에너지 식에 압축성 (이상·반완전 기체)을 더한다.
+   3. (완료) 059c 기체 (G) 분야와 기본 블록 15개: Gas Properties, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction (막힘 흐름), Constant Volume Chamber, 원천 2개, 센서 5개 (Mach 포함). 이유: 059a의 에너지 식에 압축성 (완전 기체)을 더한다. 반완전·실제 기체는 옵션 목록 ⑮.
    4. 059d Pipe (G), 기계 변환기 2개 (G).
    5. 059e 습공기 (MA) 분야와 기본 블록 19개: Moist Air Properties, 기본 요소, Moisture Separator, 원천 4개 (수분, 미량 기체 포함), 센서 6개 (Measurement Selector 포함). 이유: 기체 (059c)에 수증기·미량 기체 질량 분율과 응결을 더한다.
    6. 059f Pipe (MA), 기계 변환기 2개 (MA).
