@@ -4,9 +4,10 @@
 
 ## 지금 (2026-12-17)
 
-- 작업: 059e3 습공기 원천 4개 (압력, 유량, 수분, 미량 기체), Moisture Separator, 체적실 습기 원천 포트 준비.
-- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059e2로 49개를 끝냈다.
-- 직전 완료: 059e2 습공기 센서 3개와 Measurement Selector 병합. Simscape 정적 기록 P2 (센서 출력 125개)와 1e-12 안. MA3 기준해와 rtol 1e-10에서 1.9e-7 안, Simscape와 1.9e-7. 미량 기체·물방울 출력은 0 (옵션 목록 ⑯).
+- 작업: 059e3b 체적실 S 포트 (새 영역), 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source.
+- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059e3a로 52개를 끝냈다.
+- 직전 완료: 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator 병합. Simscape 정적 기록 P3 (갈래 10개, 출력 104개)와 8.4e-15 안. MA4 기준해와 rtol 1e-10에서 5.2e-7 안 (가장 큰 오차는 분리기 W, rtol과 함께 줄어듦), Simscape와 5.2e-7. Simscape 기록은 기준해와 1.6e-9 다르다.
+- 그 전: 059e2 습공기 센서 3개와 Measurement Selector 병합. MA3 기준해와 rtol 1e-10에서 1.9e-7 안.
 - 그 전: 059e1 습공기 분야와 기본 블록 10개 병합. 기준해와 rtol 1e-10에서 MA1 3.2e-8, MA2 1.9e-7 안.
 - 더 전: 059d Pipe (G)와 기계 변환기 2개 (G) 병합. 기준해와 rtol 1e-10에서 GP1 1.9e-9, GC1 4.3e-9 안 (rtol 1e-12에서 6.6e-11, 2.5e-11로 수렴). Simscape와 GP1 3.9e-9, GC1 9.4e-9. 압축성 없는 모드는 옵션 목록 ⑮.
 - 더 전: 059c 기체 분야와 기본 블록 15개 (완전 기체) 병합. 기준해와 rtol 1e-10에서 G1 5.0e-8, G2 2.7e-7 안 (rtol 1e-12에서 1.5e-10, 5.8e-10으로 수렴). 기체 부품 야코비안은 새 자동 미분 수 `LocalDual`로 계산한다. 반완전·실제 기체는 옵션 목록 ⑮.
@@ -39,7 +40,8 @@
    4. (완료) 059d Pipe (G), 기계 변환기 2개 (G). 압축성 없는 모드는 옵션 목록 ⑮.
    5. (완료) 059e1 습공기 (MA) 분야와 기본 블록 10개: Moist Air Properties, Absolute Reference, Reservoir, Cap, Infinite Flow Resistance, Flow Resistance, Local Restriction, Constant Volume Chamber (응결), 센서 2개 (압력·온도, 유량). 미량 기체, 물방울은 옵션 목록 ⑯.
    5b. (완료) 059e2 습공기 센서 3개 (수분·미량 기체, 열역학 물성, 수송 물성)와 Measurement Selector.
-   5c. 059e3 습공기 원천 4개 (압력, 유량, 수분, 미량 기체), Moisture Separator, 체적실의 습기 원천 포트 (상수·입력). 이유: Moisture Source와 Trace Gas Source는 체적실의 습기 원천 포트에만 이어진다 (새 영역). 미량 기체 모델이 없으므로 Trace Gas Source는 효과가 없다 (ssc 식 그대로).
+   5c. (완료) 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator.
+   5d. 059e3b 체적실 S 포트 (새 영역 T, x_w / Φ, ṁ_w, 습공기 매개변수 연결), 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source. 미량 기체 모델이 없으므로 Trace Gas Source는 효과가 없다 (ssc 식 그대로). 059e3을 나눈 이유: S 포트 영역과 매개변수 연결이 크다 (문제 기록 059e3a).
    6. 059f Pipe (MA), 기계 변환기 2개 (MA).
    7. 059g 2상 유체 (2P) 분야와 기본 블록 16개: Two-Phase Fluid Properties (압력-내부 에너지 표), 기본 요소, 원천 2개, 센서 6개 (포화 물성, 건도 포함). 이유: 물성 표와 상변화가 가장 어렵다. 앞 세 분야의 구조를 다시 쓴다.
    8. 059h Pipe (2P), 기계 변환기 2개 (2P).
