@@ -1,0 +1,110 @@
+[case]
+name = "moist_air_basic"
+solver = "system"
+
+# 작업 059e1의 시험 모델 MA2 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 지정 저장조 (1.3e5 Pa, 300 K, 습구 온도 297 K) → 고정 국부 조임 → 2포트 체적실 (열 저항으로 입력 온도 원천)
+# → 유량 센서 (표준 조건) → 유동 저항 → 저장조 (295 K, 수증기 몰분율 0.015).
+# 온도 원천이 체적실을 식혀 응결이 시작하고, 다시 데워 응결이 멈춘다.
+# 물성 블록은 대기압 (0.95e5 Pa)과 수증기 확산 계수 (30 mm²/s)를 바꾼다. 물성 표는 기본값 (공개 물성식)이다.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 20.0
+bias = 295.0
+frequency_SI = 0.25
+phase = 3.141592653589793
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+p_atm = 0.95e5
+D_w = 30e-6
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 1.3e5
+temperature_spec = "specified"
+reservoir_temperature = 300.0
+humidity_spec = "wet_bulb_temperature"
+humidity = 297.0
+area_A = 1e-3
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_ma"
+nodes = ["n0", "n1"]
+restriction_type = "fixed"
+restriction_area = 2e-5
+area = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_ma"
+nodes = ["n1", "n2", "h"]
+volume = 1e-3
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+time_constant_cond = 0.05
+p_init = 1.1e5
+T_init = 298.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.8
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_ma"
+nodes = ["n2", "n3"]
+volumetric_flow_measure = true
+vapor_flow_measure = true
+volumetric_flow_conditions = "standard"
+
+[[block.component]]
+name = "resistance"
+type = "flow_resistance_ma"
+nodes = ["n3", "n4"]
+delta_p_nominal = 2e4
+mdot_nominal = 0.01
+area = 1e-3
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_ma"
+nodes = ["n4"]
+temperature_spec = "specified"
+reservoir_temperature = 295.0
+humidity_spec = "mole_fraction"
+humidity = 0.015
+area_A = 1e-3
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "s"]
+resistance = 0.2
+
+[[block.component]]
+name = "source"
+type = "controlled_temperature_source"
+nodes = ["ground", "s"]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
