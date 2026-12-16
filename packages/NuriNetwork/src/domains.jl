@@ -103,10 +103,27 @@ struct ThermalLiquid <: Domain end
 struct ThermalLiquidEnergy <: Domain end
 
 """
+    Gas
+
+기체 분야의 질량 쪽이다. 위치량 e = 절대 압력 p [Pa], 흐름량 q = 질량 유량 ṁ [kg/s]다.
+기체 포트 하나는 이 분야의 절점과 에너지 쪽 (`GasEnergy`)의 짝 절점을 함께 쓴다.
+연결 묶음마다 기체 물성 (`GasProperties`)을 공유한다. 공칭 압력은 101325 Pa다.
+"""
+struct Gas <: Domain end
+
+"""
+    GasEnergy
+
+기체 분야의 에너지 쪽이다. 위치량 e = 온도 T [K], 흐름량 q = 에너지 유량 Φ [W]다.
+절점 이름은 질량 쪽 절점 이름에 `THERMAL_LIQUID_ENERGY_SUFFIX` ("#T")를 붙인 것이다. 공칭 온도는 293.15 K다.
+"""
+struct GasEnergy <: Domain end
+
+"""
     THERMAL_LIQUID_ENERGY_SUFFIX
 
 열액체 포트의 에너지 짝 절점 이름에 붙이는 꼬리 "#T"다. 사용자 절점 `n1`의 짝 절점은 `n1#T`이고
-위치량은 온도 T [K], 흐름량은 에너지 유량 Φ [W]다. 사용자 절점 이름은 이 꼬리로 끝날 수 없다.
+위치량은 온도 T [K], 흐름량은 에너지 유량 Φ [W]다. 기체 포트도 같은 꼬리를 쓴다. 사용자 절점 이름은 이 꼬리로 끝날 수 없다.
 """
 const THERMAL_LIQUID_ENERGY_SUFFIX = "#T"
 
@@ -117,10 +134,12 @@ const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
     nominal_across(domain)
 
 F(z;x,u,t) = 0을 풀 때 절점 위치량 e의 시작값을 반환한다.
-열 분야와 열액체 에너지 쪽은 293.15 K, 등온 액체와 열액체 질량 쪽은 101325 Pa이고 기본값은 0이다.
+열 분야와 열액체·기체 에너지 쪽은 293.15 K, 등온 액체와 열액체·기체 질량 쪽은 101325 Pa이고 기본값은 0이다.
 """
 nominal_across(::Type{<:Domain}) = 0.0
 nominal_across(::Type{Thermal}) = 293.15
 nominal_across(::Type{IsothermalLiquid}) = 101325.0
 nominal_across(::Type{ThermalLiquid}) = 101325.0
 nominal_across(::Type{ThermalLiquidEnergy}) = 293.15
+nominal_across(::Type{Gas}) = 101325.0
+nominal_across(::Type{GasEnergy}) = 293.15
