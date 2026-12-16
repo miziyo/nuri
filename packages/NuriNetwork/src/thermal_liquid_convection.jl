@@ -9,6 +9,18 @@
 """
 port_conductance(fluid::ThermalLiquidFluid, area_m2) = fluid.conduction_ratio_kg_ms * area_m2 / sqrt(4 * area_m2 / π)
 
+"""
+    port_conductance(fluid, area_m2, length_scale_m)
+
+길이 척도 L_s를 받는 포트 대류의 열전도 계수 G = k_cv S/L [kg/s]다. L = min(L_s, 5√(4S/π))이다
+(최대 종횡비 5). 관은 L_s = L_pipe/2를 쓴다.
+"""
+function port_conductance(fluid::ThermalLiquidFluid, area_m2, length_scale_m)
+    maximum_length_m = 5 * sqrt(4 * area_m2 / π)
+    conduction_length_m = length_scale_m < maximum_length_m ? length_scale_m : maximum_length_m
+    return fluid.conduction_ratio_kg_ms * area_m2 / conduction_length_m
+end
+
 # 포트 대류 식이 쓰는 열 위치. 0인 열은 상수이거나 상태라서 ∂F/∂z에 들어가지 않는다.
 struct ConvectionColumns
     flow::Int

@@ -170,6 +170,8 @@ struct CoupledBlockLU
     target_positions::Vector{Int}
     rhs::Vector{Float64}
     solution::Vector{Float64}
+    # 피벗 검사에 쓰는 열마다의 최대 |a_ij| (분해할 때마다 다시 채운다).
+    column_scale::Vector{Float64}
 end
 
 """
@@ -276,14 +278,16 @@ function coupled_storage(pattern, columns, rows, factorization, diagonal_row)
         end
     end
     return CoupledBlockLU(columns, rows, factorization, diagonal_row, source_positions,
-        target_positions, zeros(length(rows)), zeros(length(rows)))
+        target_positions, zeros(length(rows)), zeros(length(rows)), zeros(length(rows)))
 end
 
 """
     factorize_block_triangular!(factorization, matrix; pivot_tolerance=1e-12) -> Bool
 
 같은 CSC 구조에서 값을 모아 각 대각 블록을 분해한다.
-피벗이 0이거나 |U_kk| ≤ pivot_tolerance · max|A_bb|이면 false를 반환한다.
+피벗이 0이거나 |U_kk| ≤ pivot_tolerance · max_i |(A_bb)_ik|이면 false를 반환한다.
+기준은 피벗이 있는 열 k의 최대값이다. 행 교환 LU에서 U_kk는 열 k의 크기에 비례하므로,
+값이 작은 열 (예: 정지 유체에서 전도 계수만 남은 열)이 블록 전체 최대값 때문에 특이로 판정되지 않는다.
 """
 function factorize_block_triangular!(factorization::BlockTriangularLU, matrix::SparseMatrixCSC;
         pivot_tolerance=1e-12)
@@ -317,14 +321,19 @@ function factorize_coupled_block!(block, values, pivot_tolerance)
     factorization = block.factorization
     coefficients = factorization.coefficients
     fill!(coefficients, 0.0)
-    largest = 0.0
+    column_scale = block.column_scale
+    fill!(column_scale, 0.0)
+    height = size(coefficients, 1)
     @inbounds for i in eachindex(block.source_positions)
         value = values[block.source_positions[i]]
         if !isfinite(value)
             return false
         end
-        coefficients[block.target_positions[i]] = value
-        largest = max(largest, abs(value))
+        target = block.target_positions[i]
+        coefficients[target] = value
+        # 저장 위치 (열 우선)에서 블록 안 열 번호를 구한다. 띠 저장도 열은 그대로다.
+        local_column = div(target - 1, height) + 1
+        column_scale[local_column] = max(column_scale[local_column], abs(value))
     end
     if factorization isa LUFactorization
         if !try_factorize_lu!(coefficients, factorization.permutation, Val(false))
@@ -333,11 +342,10 @@ function factorize_coupled_block!(block, values, pivot_tolerance)
     elseif !try_factorize_banded_lu!(factorization, Val(false))
         return false
     end
-    threshold = pivot_tolerance * largest
     for i in eachindex(block.rows)
         row = block.diagonal_row == 0 ? i : block.diagonal_row
         pivot = coefficients[row, i]
-        if !isfinite(pivot) || abs(pivot) <= threshold
+        if !isfinite(pivot) || abs(pivot) <= pivot_tolerance * column_scale[i]
             return false
         end
     end
