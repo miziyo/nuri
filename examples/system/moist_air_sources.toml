@@ -1,0 +1,147 @@
+[case]
+name = "moist_air_sources"
+solver = "system"
+
+# 작업 059e3a의 시험 모델 MA4 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 저장조 → 압력 원천 (입력 1, 등엔트로피) → 유동 저항 → 체적실 1 → 수분 분리기 (응결) → 체적실 2
+# → 유량 원천 (실제 조건 부피 유량, 입력 2, 등엔트로피) → 유량 센서 → 저장조. 부피 유량이 뒤집혀 모든 흐름이 양방향이다.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2e3
+bias = 5e3
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 2e-3
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.3
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 1e5
+temperature_spec = "specified"
+reservoir_temperature = 300.0
+humidity_spec = "relative_humidity"
+humidity = 0.6
+area_A = 1e-3
+
+[[block.component]]
+name = "pressure_source"
+type = "pressure_source_ma"
+nodes = ["n0", "n1"]
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "resistance"
+type = "flow_resistance_ma"
+nodes = ["n1", "n2"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.01
+area = 1e-3
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "chamber_1"
+type = "constant_volume_chamber_ma"
+nodes = ["n2", "n3", "h1"]
+volume = 0.1
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+p_init = 1.05e5
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.5
+
+[[block.component]]
+name = "separator"
+type = "moisture_separator_ma"
+nodes = ["n3", "n4"]
+fraction_vapor_removed = 0.5
+vapor_condensed = true
+delta_p_nominal = 1e4
+mdot_nominal = 0.01
+area = 1e-3
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "chamber_2"
+type = "constant_volume_chamber_ma"
+nodes = ["n4", "n5", "h2"]
+volume = 0.1
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+p_init = 1.05e5
+T_init = 305.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.4
+
+[[block.component]]
+name = "flow_source"
+type = "flow_rate_source_ma"
+nodes = ["n5", "n6"]
+flow_type = "volumetric"
+volumetric_flow_conditions = "actual"
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_ma"
+nodes = ["n6", "n7"]
+volumetric_flow_measure = true
+energy_flow_measure = true
+vapor_flow_measure = true
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_ma"
+nodes = ["n7"]
+pressure_spec = "specified"
+reservoir_pressure = 1e5
+temperature_spec = "specified"
+reservoir_temperature = 310.0
+humidity_spec = "relative_humidity"
+humidity = 0.3
+area_A = 1e-3
+
+[[block.component]]
+name = "node_sensor"
+type = "pressure_temperature_sensor_ma"
+nodes = ["n6"]
+temperature = true
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"

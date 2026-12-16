@@ -97,6 +97,11 @@ function Base.exp(x::LocalDual)
 end
 
 Base.log(x::LocalDual) = chain(x, log(x.value), 1 / x.value)
+
+function Base.tanh(x::LocalDual)
+    value = tanh(x.value)
+    return chain(x, value, 1 - value^2)
+end
 Base.abs(x::LocalDual) = x.value < 0 ? -x : x
 
 # 비교는 값만 본다 (갈래를 고를 때 쓴다).
