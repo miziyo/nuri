@@ -8,7 +8,9 @@ export MOIST_AIR_BASIC_MODELS, MOIST_AIR_BASIC_STEPS, MOIST_AIR_BASIC_INPUTS, MO
     MOIST_AIR_BASIC_REFERENCE_LIMITS, MOIST_AIR_BASIC_SIMSCAPE_LIMITS, build_moist_air_basic_network,
     build_moist_air_basic_system, moist_air_basic_record, moist_air_basic_relative_error,
     MOIST_AIR_SENSORS_REFERENCE_LIMITS, MOIST_AIR_SENSORS_SIMSCAPE_LIMIT, moist_air_network_ma3,
-    build_moist_air_sensors_system, moist_air_sensors_outputs
+    build_moist_air_sensors_system, moist_air_sensors_outputs, MOIST_AIR_SOURCES_INPUTS,
+    MOIST_AIR_SOURCES_REFERENCE_LIMITS, MOIST_AIR_SOURCES_SIMSCAPE_LIMIT, moist_air_network_ma4,
+    build_moist_air_sources_system
 
 const MOIST_AIR_BASIC_MODELS = ("MA1", "MA2")
 const MOIST_AIR_BASIC_STEPS = 200
@@ -229,6 +231,79 @@ function moist_air_basic_relative_error(outputs, reference)
         worst = max(worst, maximum(abs, outputs[row, :] .- reference[row, :]) / scale)
     end
     return worst
+end
+
+# 작업 059e3a MA4 (압력·유량 원천, 수분 분리기, 체적실 둘). 입력 (A, b, ν [Hz], φ [rad]):
+# 압력 원천의 압력 차 [Pa], 유량 원천의 실제 조건 부피 유량 [m³/s].
+const MOIST_AIR_SOURCES_INPUTS = ((2e3, 5e3, 0.5, 0.0), (2e-3, 0.0, 0.5, 0.3))
+# 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
+# 독립 기준해는 moist_air_basic_reference.m의 MA4 해 (ode89, RelTol 1e-13)다. 기준해와 Simscape 기록은 서로 1.6e-9 안에서 같다.
+# 한계는 검수 에이전트 측정값 (2026-12-17)의 4배를 유효 숫자 1개로 올린 값이다.
+# 최대 오차는 모두 분리기 W에서 난다. W는 두 체적실 압력 차 (약 100 Pa)의 함수라서 압력 오차가 크게 불어난다.
+# rtol을 줄이면 함께 준다 (BDF rtol 1e-12에서 4.0e-9).
+const MOIST_AIR_SOURCES_REFERENCE_LIMITS = (
+    # DOPRI5 측정: 4.498e-3, 1.771e-5, 5.206e-7.
+    (2e-2, 8e-5, 3e-6),
+    # BDF 측정: 6.283e-4, 1.028e-5, 1.847e-7.
+    (3e-3, 5e-5, 8e-7),
+    # NDF 측정: 1.451e-3, 8.372e-6, 1.132e-7.
+    (6e-3, 4e-5, 5e-7),
+)
+# Simscape 기록 (ode15s, RelTol 1e-10)과의 오차, rtol 1e-10. 측정: DOPRI5 5.214e-7, BDF 1.853e-7, NDF 1.128e-7.
+const MOIST_AIR_SOURCES_SIMSCAPE_LIMIT = 3e-6
+
+"""
+    moist_air_network_ma4()
+
+작업 059e3a MA4: 저장조 n0 (1e5 Pa, 300 K, RH 0.6) → 압력 원천 (입력 1, 등엔트로피) → n1 → 유동 저항
+(1e4 Pa, 0.01 kg/s, 층류 비 0.1) → n2 → 체적실 1 (A n2, B n3, 0.1 m³) → 수분 분리기 (제거 비 0.5, 응결,
+1e4 Pa, 0.01 kg/s, 층류 비 0.1) → n4 → 체적실 2 (A n4, B n5) → 유량 원천 (실제 조건 부피 유량, 입력 2, 등엔트로피)
+→ n6 → 유량 센서 → n7 → 저장조 (1e5 Pa, 310 K, RH 0.3). n6에 압력·온도 센서. 포트 면적은 모두 1e-3 m²다.
+출력 28개: 체적실 1 (W, F 9개), 분리기 (W, D), 체적실 2 (W, F 9개), 유량 센서 (ṁ, V̇ 실제, Φ, ṁ_w), n6 (p, T).
+"""
+function moist_air_network_ma4()
+    area_m2 = 1e-3
+    reservoir(p, T, RH) = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=p, temperature_spec=:specified,
+        reservoir_temperature_K=T, humidity_spec=:relative_humidity, humidity_value=RH, area_m2)
+    chamber(p, T, RH) = ConstantVolumeChamberMA(; volume_m3=0.1, port_count=2, area_A_m2=area_m2, area_B_m2=area_m2,
+        initial_pressure_Pa=p, initial_temperature_K=T, humidity_spec=:relative_humidity, initial_humidity=RH)
+    network = PhysicalNetwork()
+    add_component!(network, "properties", MoistAirPropertiesMA(), "n0")
+    add_component!(network, "inlet", reservoir(1e5, 300.0, 0.6), "n0")
+    add_component!(network, "pressure_source", PressureSourceMA(; area_A_m2=area_m2, area_B_m2=area_m2), "n0", "n1")
+    resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=1e4, nominal_mass_flow_kg_s=0.01, area_m2,
+        laminar_fraction=0.1)
+    add_component!(network, "resistance", resistance, "n1", "n2")
+    add_component!(network, "chamber_1", chamber(1.05e5, 300.0, 0.5), "n2", "n3", "h1")
+    separator = MoistureSeparatorMA(; fraction_vapor_removed=0.5, vapor_condensed=true, nominal_pressure_drop_Pa=1e4,
+        nominal_mass_flow_kg_s=0.01, area_m2, laminar_fraction=0.1)
+    add_component!(network, "separator", separator, "n3", "n4")
+    add_component!(network, "chamber_2", chamber(1.05e5, 305.0, 0.4), "n4", "n5", "h2")
+    flow_source = FlowRateSourceMA(; flow_type=:volumetric, volumetric_flow_conditions=:actual, area_A_m2=area_m2,
+        area_B_m2=area_m2)
+    add_component!(network, "flow_source", flow_source, "n5", "n6")
+    sensor = FlowRateSensorMA(; volumetric_flow=true, energy_flow=true, vapor_flow=true)
+    add_component!(network, "flow_sensor", sensor, "n6", "n7")
+    add_component!(network, "outlet", reservoir(1e5, 310.0, 0.3), "n7")
+    add_component!(network, "node_sensor", PressureTemperatureSensorMA(; temperature=true), "n6")
+    return network
+end
+
+"""
+    build_moist_air_sources_system(; linear_solver=:dense)
+
+MA4 시스템: 입력 사인파 둘 (압력 차, 부피 유량)과 망 블록 "net".
+"""
+function build_moist_air_sources_system(; linear_solver=:dense)
+    system = BlockSystem()
+    for (k, (amplitude, bias, frequency_Hz, phase_rad)) in enumerate(MOIST_AIR_SOURCES_INPUTS)
+        add_block!(system, "u$k", SineWave(; amplitude, bias, frequency_Hz, phase_rad))
+    end
+    add_block!(system, "net", NetworkBlock(moist_air_network_ma4(); linear_solver))
+    for k in eachindex(MOIST_AIR_SOURCES_INPUTS)
+        connect!(system, ("u$k", 1), ("net", k))
+    end
+    return system
 end
 
 end

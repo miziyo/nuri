@@ -219,6 +219,123 @@ switch name
             'P_a', 'T_a', 'W_a', 'G_a', 'D_a', 'P_b', 'T_b', 'W_b', 'G_b', 'D_b'}];
         model.output_units = [model.output_units, {'K', '1', 'J/kg', 'kg/m^3', 'J/(kg*K)', 'J/(kg*K)', 'Pa*s', 'm^2/s', 'W/(m*K)', '1', ...
             'Pa', 'K', '1', '1', '1', 'Pa', 'K', '1', '1', '1'}];
+    case 'P3'
+        % 작업 059e3a 원천과 분리기 확인 (정적): 갈래 10개. 갈래 k: 저장조 a_k → 유량 센서 1 → 장치 → 유량 센서 2
+        % → 유동 저항 (1e4 Pa, 0.05 kg/s) → 저장조 b_k. 장치 출구 절점 (센서 2 쪽)에 압력·온도 센서.
+        % 갈래의 첫 절점을 무한 저항으로 이어 물성 블록 하나를 같이 쓴다. 출력: 센서 1 (ṁ, V̇ 실제, Φ, ṁ_w),
+        % 분리기 (W, D), 센서 2 (ṁ, V̇, Φ, ṁ_w), 절점 (p, T). 장치 면적은 1e-3 m².
+        % 갈래 7의 부피 유량은 0.005 m³/s다 (0.01이면 Simscape의 시작 풀이가 수렴하지 않는다).
+        model.t_end = 0.01;
+        model.n_out = 2;
+        model.inputs = zeros(0, 4);
+        ps = [E(1:end - 9) 'Sources/'];
+        const = {'source_type', 'foundation.enum.constant_controlled.constant'};
+        none = {'power_spec', 'foundation.enum.power_spec.none'};
+        vol = {'flow_type', 'foundation.enum.mass_volumetric_flow.volumetric'};
+        actual = {'volumetric_flow_conditions', 'foundation.enum.volumetric_flow_conditions.actual'};
+        areas = [area('area_A', 1e-3), area('area_B', 1e-3)];
+        dp = @(value) {'pressure_differential', num(value), 'pressure_differential_unit', 'Pa'};
+        mf = @(value) {'mass_flow', num(value), 'mass_flow_unit', 'kg/s'};
+        vf = @(value) {'volumetric_flow', num(value), 'volumetric_flow_unit', 'm^3/s'};
+        sep = @(condensed, rho) [{'vapor_condensed', condensed, 'delta_p_nominal', '10000', 'delta_p_nominal_unit', 'Pa', ...
+            'mdot_nominal', '0.05', 'mdot_nominal_unit', 'kg/s', 'rho_nominal', num(rho), 'rho_nominal_unit', 'kg/m^3'}, area('area', 1e-3)];
+        % 열: 장치 라이브러리, 매개변수, 분리기 여부, [p_a T_a RH_a p_b T_b RH_b].
+        forward = [1.2e5 300 0.5 1.0e5 320 0.3];
+        devices = {
+            [ps 'Pressure Source (MA)'], [const, dp(2e4), areas], false, forward
+            [ps 'Pressure Source (MA)'], [const, dp(-3e4), areas], false, forward
+            [ps 'Pressure Source (MA)'], [const, dp(1e4), none, areas], false, forward
+            [ps 'Flow Rate Source (MA)'], [const, mf(0.02), areas], false, forward
+            [ps 'Flow Rate Source (MA)'], [const, mf(-0.02), areas], false, forward
+            [ps 'Flow Rate Source (MA)'], [const, vol, vf(0.01), none, areas], false, forward
+            [ps 'Flow Rate Source (MA)'], [const, vol, actual, vf(0.005), none, areas], false, forward
+            [ps 'Flow Rate Source (MA)'], [const, vol, actual, vf(-0.01), areas], false, forward
+            [E 'Moisture Separator (MA)'], sep('false', 0), true, forward
+            [E 'Moisture Separator (MA)'], sep('true', 1.2), true, [0.95e5 290 0.7 1.2e5 330 0.4]};
+        model.probe_cases = devices;
+        reservoir = @(c) {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(c(1)), ...
+            'reservoir_pressure_unit', 'Pa', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+            'reservoir_temperature', num(c(2)), 'reservoir_temperature_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num(c(3))};
+        sensor = {'volumetric_flow_measure', 'true', 'volumetric_flow_conditions', 'foundation.enum.volumetric_flow_conditions.actual', ...
+            'energy_flow_measure', 'true', 'vapor_flow_measure', 'true'};
+        blocks = {item([U 'Moist Air Properties (MA)'], properties_params(struct()), {'a1'}, {'R1'})};
+        names = {};
+        units = {};
+        flow_units = {'kg/s', 'm^3/s', 'W', 'kg/s'};
+        out = 0;
+        for k = 1:size(devices, 1)
+            c = devices{k, 4};
+            a = sprintf('a%d', k); n1 = sprintf('m%d', k); n2 = sprintf('o%d', k); n3 = sprintf('q%d', k); b = sprintf('b%d', k);
+            blocks{end + 1} = item([E 'Reservoir (MA)'], reservoir(c(1:3)), {a}, {'L1'}); %#ok<AGROW>
+            blocks{end + 1} = with_outputs(item([N 'Flow Rate Sensor (MA)'], sensor, {a, n1}, {'L1', 'R1'}), out + (1:4), {'R2', 'R3', 'R4', 'L2'}); %#ok<AGROW>
+            names = [names, arrayfun(@(j) sprintf('k%d_in%d', k, j), 1:4, 'UniformOutput', false)]; %#ok<AGROW>
+            units = [units, flow_units]; %#ok<AGROW>
+            out = out + 4;
+            device = item(devices{k, 1}, devices{k, 2}, {n1, n2}, {'L1', 'R1'});
+            if devices{k, 3}
+                device = with_outputs(device, out + (1:2), {'L2', 'L3'});
+                names = [names, {sprintf('k%d_W', k), sprintf('k%d_D', k)}]; %#ok<AGROW>
+                units = [units, {'kg/s', 'kg/s'}]; %#ok<AGROW>
+                out = out + 2;
+            end
+            blocks{end + 1} = device; %#ok<AGROW>
+            blocks{end + 1} = with_outputs(item([N 'Flow Rate Sensor (MA)'], sensor, {n2, n3}, {'L1', 'R1'}), out + (1:4), {'R2', 'R3', 'R4', 'L2'}); %#ok<AGROW>
+            names = [names, arrayfun(@(j) sprintf('k%d_out%d', k, j), 1:4, 'UniformOutput', false)]; %#ok<AGROW>
+            units = [units, flow_units]; %#ok<AGROW>
+            out = out + 4;
+            blocks{end + 1} = item([E 'Flow Resistance (MA)'], [{'delta_p_nominal', '10000', 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', '0.05', 'mdot_nominal_unit', 'kg/s'}, area('area', 1e-3)], {n3, b}, {'L1', 'R1'}); %#ok<AGROW>
+            blocks{end + 1} = item([E 'Reservoir (MA)'], reservoir(c(4:6)), {b}, {'L1'}); %#ok<AGROW>
+            blocks{end + 1} = with_outputs(item([N 'Pressure & Temperature Sensor (MA)'], {'temperature', 'true'}, {n2}, {'L1'}), out + (1:2), {'R1', 'R2'}); %#ok<AGROW>
+            names = [names, {sprintf('k%d_p', k), sprintf('k%d_T', k)}]; %#ok<AGROW>
+            units = [units, {'Pa', 'K'}]; %#ok<AGROW>
+            out = out + 2;
+            if k > 1
+                blocks{end + 1} = item([E 'Infinite Flow Resistance (MA)'], {}, {sprintf('a%d', k - 1), a}, {'L1', 'R1'}); %#ok<AGROW>
+            end
+        end
+        model.blocks = blocks';
+        model.output_names = names;
+        model.output_units = units;
+    case 'MA4'
+        % 작업 059e3a (동적): 저장조 n0 (1e5 Pa, 300 K, RH 0.6) → 압력 원천 (입력 u1, 등엔트로피) → n1
+        % → 유동 저항 (1e4 Pa, 0.01 kg/s, 층류 비 0.1) → n2 → 체적실 1 (A n2, B n3, 0.1 m³) → 수분 분리기 (제거 비 0.5, 응결,
+        % 1e4 Pa, 0.01 kg/s, 층류 비 0.1) → n4 → 체적실 2 (A n4, B n5) → 유량 원천 (부피, 실제 조건, 입력 u2, 등엔트로피) → n6
+        % → 유량 센서 (ṁ, V̇ 실제, Φ, ṁ_w) → n7 → 저장조 (1e5 Pa, 310 K, RH 0.3). n6에 압력·온도 센서.
+        % 체적실의 열 포트는 비운다 (단열). 부피 유량이 뒤집혀 원천, 분리기, 저항의 흐름이 모두 양방향이다.
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [2e3 5e3 0.5 0; 2e-3 0 0.5 0.3];
+        % 층류 비 0.1과 부피 0.1 m³: 0 유량 근처의 체적실·저항 시간 상수가 0.1 s 정도다 (층류 비 1e-3이면
+        % 1e-5 s로 굳어 ode89 기준해가 풀리지 않는다).
+        p = struct('area_port', 1e-3, 'p0', 1e5, 'T0', 300, 'RH0', 0.6, 'dp_r', 1e4, 'mdot_r', 0.01, 'V', 0.1, ...
+            'lam', 0.1, 'p1_0', 1.05e5, 'T1_0', 300, 'RH1_0', 0.5, 'p2_0', 1.05e5, 'T2_0', 305, 'RH2_0', 0.4, 'f_w', 0.5, ...
+            'dp_s', 1e4, 'mdot_s', 0.01, 'p_out', 1e5, 'T_out', 310, 'RH_out', 0.3);
+        model.p = p;
+        ps = [E(1:end - 9) 'Sources/'];
+        areas = [area('area_A', p.area_port), area('area_B', p.area_port)];
+        chamber = @(nodes, p0, T0, RH0) item([E 'Constant Volume Chamber (MA)'], [{'num_ports', 'foundation.enum.num_ports.two', 'volume', num(p.V), 'volume_unit', 'm^3'}, ...
+            area('area_A', p.area_port), area('area_B', p.area_port), high('p_init', p0, 'Pa'), high('T_init', T0, 'K'), high('RH_init', RH0, '1')], nodes, {'L1', 'L2'});
+        reservoir = @(pr, Tr, RHr) [{'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(pr), ...
+            'reservoir_pressure_unit', 'Pa', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+            'reservoir_temperature', num(Tr), 'reservoir_temperature_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num(RHr)}, area('area_A', p.area_port)];
+        model.blocks = {
+            item([U 'Moist Air Properties (MA)'], properties_params(struct()), {'n0'}, {'R1'})
+            item([E 'Reservoir (MA)'], reservoir(p.p0, p.T0, p.RH0), {'n0'}, {'L1'})
+            with_input(item([ps 'Pressure Source (MA)'], areas, {'n0', 'n1'}, {'L1', 'R1'}), 1, 'L2')
+            item([E 'Flow Resistance (MA)'], [{'delta_p_nominal', num(p.dp_r), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_r), 'mdot_nominal_unit', 'kg/s', 'laminar_fraction', num(p.lam)}, area('area', p.area_port)], {'n1', 'n2'}, {'L1', 'R1'})
+            with_outputs(chamber({'n2', 'n3'}, p.p1_0, p.T1_0, p.RH1_0), [1 2], {'R1', 'R2'})
+            with_outputs(item([E 'Moisture Separator (MA)'], [{'fraction_vapor_removed', num(p.f_w), 'vapor_condensed', 'true', 'delta_p_nominal', num(p.dp_s), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_s), 'mdot_nominal_unit', 'kg/s', 'laminar_fraction', num(p.lam)}, area('area', p.area_port)], {'n3', 'n4'}, {'L1', 'R1'}), [3 4], {'L2', 'L3'})
+            with_outputs(chamber({'n4', 'n5'}, p.p2_0, p.T2_0, p.RH2_0), [5 6], {'R1', 'R2'})
+            with_input(item([ps 'Flow Rate Source (MA)'], [{'flow_type', 'foundation.enum.mass_volumetric_flow.volumetric', 'volumetric_flow_conditions', 'foundation.enum.volumetric_flow_conditions.actual'}, areas], {'n5', 'n6'}, {'L1', 'R1'}), 2, 'L2')
+            with_outputs(item([N 'Flow Rate Sensor (MA)'], {'volumetric_flow_measure', 'true', 'volumetric_flow_conditions', 'foundation.enum.volumetric_flow_conditions.actual', 'energy_flow_measure', 'true', 'vapor_flow_measure', 'true'}, {'n6', 'n7'}, {'L1', 'R1'}), [7 8 9 10], {'R2', 'R3', 'R4', 'L2'})
+            item([E 'Reservoir (MA)'], reservoir(p.p_out, p.T_out, p.RH_out), {'n7'}, {'L1'})
+            with_outputs(item([N 'Pressure & Temperature Sensor (MA)'], {'temperature', 'true'}, {'n6'}, {'L1'}), [11 12], {'R1', 'R2'})
+            };
+        model.output_widths = struct('F1', 9, 'F2', 9);
+        model.output_names = {'W1', 'F1', 'W_s', 'D_s', 'W2', 'F2', 'mdot', 'qdot', 'phi', 'mdot_w', 'p6', 'T6'};
+        model.output_units = {'kg/s', '1', 'kg/s', 'kg/s', 'kg/s', '1', 'kg/s', 'm^3/s', 'W', 'kg/s', 'Pa', 'K'};
     otherwise
         error('unknown model %s', name);
 end

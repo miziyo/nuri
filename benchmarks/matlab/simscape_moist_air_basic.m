@@ -23,7 +23,14 @@ end
 for k = 1:numel(names)
     spec = moist_air_basic_models(names{k});
     model = build_model(names{k}, 'normal');
-    out = sim(model, 'TimeOut', 120);
+    timeout = 120;
+    if isfield(spec, 'timeout')
+        timeout = spec.timeout;
+    end
+    out = sim(model, 'TimeOut', timeout);
+    if out.tout(end) < spec.t_end
+        error('%s stopped at t = %g s (time out)', names{k}, out.tout(end));
+    end
     data = [out.tout(:), out.yout];
     file_id = fopen(fullfile(output_folder, ['simscape_moist_air_basic_' names{k} '.csv']), 'w');
     fprintf(file_id, '%s\n', strjoin([{'t_s'}, expanded_names(spec)], ','));

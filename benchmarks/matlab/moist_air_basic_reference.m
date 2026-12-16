@@ -14,7 +14,7 @@ if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 if nargin < 2 || isempty(names)
-    names = {'MA1', 'MA2', 'MA3'};
+    names = {'MA1', 'MA2', 'MA3', 'MA4'};
 end
 % rel_tol: ode89 상대 허용 오차. 기본값 1e-13이 기록용이고, 더 큰 값은 빠른 점검용이다.
 if nargin < 3 || isempty(rel_tol)
@@ -27,6 +27,8 @@ for k = 1:numel(names)
             [t, y] = solve_ma1(spec, rel_tol);
         case 'MA2'
             [t, y] = solve_ma2(spec, rel_tol);
+        case 'MA4'
+            [t, y] = solve_ma4(spec, rel_tol);
         case 'MA3'
             % 작업 059e2: MA2의 해와 체적실 출구 절점 n2의 상태에서 센서와 선택기 출력을 계산한다.
             [t, y, node] = solve_ma2(spec, rel_tol);
@@ -197,11 +199,14 @@ F = [convection(P, S, pA, TA, xA, mdot, Phi, mdot_w, ht_I, x_I)
     convection(P, S, pB, TB, xB, -mdot, -Phi, -mdot_w, ht_I, x_I)];
 end
 
-function F = resistance_quadratic(dp_nom, mdot_nom, pA, pB, mdot)
+function F = resistance_quadratic(dp_nom, mdot_nom, pA, pB, mdot, lam)
 % K₂ 꼴: p_A − p_B = K₂ ṁ √(ṁ² + ṁ_lam²). ṁ²에 대한 2차식의 근으로 ṁ을 구해 잔차 [kg/s]를 만든다
-% (앞쪽 꼴은 ṁ = 0 근처에서 기울기가 작아 뉴턴이 크게 넘어간다).
+% (앞쪽 꼴은 ṁ = 0 근처에서 기울기가 작아 뉴턴이 크게 넘어간다). lam: 층류 비 (기본 1e-3).
+if nargin < 6
+    lam = 1e-3;
+end
 K = dp_nom / mdot_nom^2;
-m_lam = 1e-3 * mdot_nom;
+m_lam = lam * mdot_nom;
 F = mdot - flow_from_drop(pA - pB, K, 1, m_lam^2);
 end
 
@@ -373,6 +378,21 @@ for iteration = 1:100
     z = candidate;
     F = F_candidate;
     J = jacobian(residual, z, typical);
+end
+% 반올림 수준의 잔차에서 걸음 크기 조건만 못 맞춘 경우 (0에 가까운 미지수의 상대 걸음)는 수렴으로 본다.
+if norm(F) < 1e-9
+    return
+end
+% 유량 부호가 바뀌는 해 근처에서는 위쪽 상태가 바뀌어 잔차 노름이 꺾인다. 노름이 줄 때만 받는 걸음은 그 꺾임에서
+% 멈춘다. 매번 새 야코비안으로 감쇠 없는 뉴턴을 몇 번 더 한다 (잔차가 잠시 커져도 받는다).
+for iteration = 1:30
+    J = jacobian(residual, z, typical);
+    step = scaled_solve(J, F, max(typical, abs(z)));
+    z = z - step;
+    F = residual(z);
+    if all(isfinite(F)) && max(abs(step) ./ max(typical, abs(z))) < 1e-11 && norm(F) < 1e-9
+        return
+    end
 end
 error('moist_air_basic_reference:newton', 'Newton did not converge (|F| = %g)', norm(F));
 end
@@ -636,4 +656,186 @@ dh_a = lookup_linear(P.T, P.h_a, T) - lookup_linear(P.T, P.h_a, Tw);
 dh_w = lookup_linear(P.T, P.h_w, T) - lookup_linear(P.T, P.h_w, Tw);
 x = (y_ws * P.R_a * h_vap - (1 - y_ws) * P.R_w * dh_a) / ...
     ((P.R_w + y_ws * (P.R_a - P.R_w)) * h_vap - (1 - y_ws) * P.R_w * (dh_a - dh_w));
+end
+
+%% 작업 059e3a: 압력·유량 원천과 수분 분리기
+
+function [int_a, int_w] = entropy_integral_tables(P)
+% ∫dh/T 표: 칸마다 Δh ln(T₂/T₁)/(T₂ − T₁)의 누적 (시작값 0. 차이만 쓴다).
+raw = readmatrix(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'moist_air_tables.csv'));
+weights = log(P.T(2:end) ./ P.T(1:end - 1)) ./ diff(P.T);
+int_a = [0; cumsum(diff(raw(:, 4)) .* weights)];
+int_w = [0; cumsum(diff(raw(:, 5)) .* weights)];
+end
+
+function F = source_equations(P, SA, SB, pA, TA, xA, pB, TB, xB, mdot, PhiA, PhiB, mdot_w, ht_I, x_I, T_out, T_in)
+% 원천의 공통 식 (원천 식 하나 제외): [균형; A 대류 2; B 대류 2; 나가는 온도 2; 등엔트로피 2].
+% T_out = [T_out,A; T_out,B], T_in = [T_in,A; T_in,B] (빈 배열이면 그 식이 없다).
+% 일률: ṁ ≥ 0이면 ṁ (ht_I − ht_in,A), 아니면 −ṁ (ht_I − ht_in,B). ht_in,A = h(T_in,A) + (R T_in,A/p_A)|·|(ṁ/S_A)²/2.
+% 등엔트로피: ∫dh/T(T_out,B) − R ln p_B = ∫dh/T(T_in,A) − R ln p_A, B→A도 같은 꼴. 모두 x_I로 섞는다.
+F_conv = [convection(P, SA, pA, TA, xA, mdot, PhiA, mdot_w, ht_I, x_I)
+    convection(P, SB, pB, TB, xB, -mdot, PhiB, -mdot_w, ht_I, x_I)];
+F_out = [];
+if ~isempty(T_out)
+    F_out = [inner_total_enthalpy(P, pA, T_out(1), x_I, mdot, SA) - ht_I
+        inner_total_enthalpy(P, pB, T_out(2), x_I, mdot, SB) - ht_I] / 1e3;
+end
+power = 0;
+F_isen = [];
+if ~isempty(T_in)
+    int_a = P.int_a;
+    int_w = P.int_w;
+    xf = fraction(x_I);
+    I = @(T) (1 - xf) * lookup_linear(P.T, int_a, T) + xf * lookup_linear(P.T, int_w, T);
+    R = gas_constant(P, x_I);
+    F_isen = [I(T_out(2)) - R * log(pB) - I(T_in(1)) + R * log(pA)
+        I(T_out(1)) - R * log(pA) - I(T_in(2)) + R * log(pB)];
+    if mdot >= 0
+        power = mdot * (ht_I - inner_total_enthalpy(P, pA, T_in(1), x_I, mdot, SA));
+    else
+        power = -mdot * (ht_I - inner_total_enthalpy(P, pB, T_in(2), x_I, mdot, SB));
+    end
+end
+F = [(PhiA + PhiB + power) / 1e2; scale_convection(F_conv); F_out; F_isen];
+end
+
+function [W, Phi_W] = separator_removal(P, f, condensed, m_lam, TA, xA, TB, xB, mA, mB)
+% 분리기의 제거 유량: ṁ_avg = (ṁ_A − ṁ_B)/2, 전환 tanh(3 ṁ_avg/ṁ_lam). 들어오는 쪽 절점의 x와 T를 쓴다.
+m_avg = (mA - mB) / 2;
+transition = tanh(3 * m_avg / m_lam);
+if m_avg > 0
+    W = f * mA * transition * xA;
+    T = TA;
+elseif m_avg < 0
+    W = -f * mB * transition * xB;
+    T = TB;
+else
+    W = 0;
+    Phi_W = 0;
+    return
+end
+h_w = lookup_linear(P.T, P.h_w, T);
+if condensed
+    h_w = h_w - lookup_linear(P.T, P.h_vap, T);
+end
+Phi_W = W * h_w;
+end
+
+function [t, y] = solve_ma4(spec, rel_tol)
+P = air_properties(struct());
+% ∫dh/T 표는 한 번만 만든다 (원천의 등엔트로피 식).
+[P.int_a, P.int_w] = entropy_integral_tables(P);
+p = spec.p;
+S = p.area_port;
+signal = @(k, t) spec.inputs(k, 1) * sin(2 * pi * spec.inputs(k, 3) * t + spec.inputs(k, 4)) + spec.inputs(k, 2);
+x_R1 = humidity_from_relative(P, p.p0, p.T0, p.RH0);
+x_R2 = humidity_from_relative(P, p.p_out, p.T_out, p.RH_out);
+m_lam_s = p.lam * p.mdot_s;
+h0 = enthalpy(P, 300, 0.01);
+% z = [T0 x0 p1 T1 x1 T2 x2 T3 x3 T4 x4 T5 x5 T6 x6 (15)
+%      | 압력 원천: ṁ Φ_A Φ_B ṁ_w ht x_I T_oA T_oB T_iA T_iB (16~25)
+%      | 저항: ṁ Φ ṁ_w ht x_I (26~30)
+%      | 분리기: ṁ_A ṁ_B Φ_A Φ_B ṁ_wA ṁ_wB ht x_I (31~38)
+%      | 유량 원천: ṁ Φ_A Φ_B ṁ_w ht x_I T_oA T_oB T_iA T_iB (39~48)].
+z = [300; 0.013; 1.05e5; 300; 0.013; 300; 0.013; 300; 0.011; 305; 0.011; 305; 0.011; 310; 0.008; ...
+    1e-3; 30; -30; 1e-5; h0; 0.013; 300; 300; 300; 300; ...
+    1e-3; 30; 1e-5; h0; 0.013; ...
+    1e-3; -1e-3; 30; -30; 1e-5; -1e-5; h0; 0.012; ...
+    1e-3; 30; -30; 1e-5; h0; 0.011; 305; 305; 305; 305];
+typical = [1; 1e-3; 1e4; 1; 1e-3; 1; 1e-3; 1; 1e-3; 1; 1e-3; 1; 1e-3; 1; 1e-3; ...
+    1e-4; 1; 1; 1e-6; 1e4; 1e-3; 1; 1; 1; 1; ...
+    1e-4; 1; 1e-6; 1e4; 1e-3; ...
+    1e-4; 1e-4; 1; 1; 1e-6; 1e-6; 1e4; 1e-3; ...
+    1e-4; 1; 1; 1e-6; 1e4; 1e-3; 1; 1; 1; 1];
+J = [];
+
+    function [F, out] = algebra(z, s, t)
+        T0 = z(1); x0 = z(2); p1 = z(3); T1 = z(4); x1 = z(5); T2 = z(6); x2 = z(7); T3 = z(8); x3 = z(9);
+        T4 = z(10); x4 = z(11); T5 = z(12); x5 = z(13); T6 = z(14); x6 = z(15);
+        ps = z(16:25); r = z(26:30); sp = z(31:38); fs = z(39:48);
+        C1 = chamber(P, p.V, 1e-3, s(1), s(2), s(3));
+        C2 = chamber(P, p.V, 1e-3, s(4), s(5), s(6));
+        pC1 = s(1); pC2 = s(4);
+        % 저장조 1 (n0): 압력 원천 A가 가져가는 유량의 반대.
+        F_R1 = scale_convection(reservoir(P, S, p.p0, T0, x0, -ps(1), -ps(2), -ps(4), p.T0, x_R1));
+        % 압력 원천: p1 − p0 = u1.
+        F_ps = [(p1 - p.p0 - signal(1, t)) / 1e3
+            source_equations(P, S, S, p.p0, T0, x0, p1, T1, x1, ps(1), ps(2), ps(3), ps(4), ps(5), ps(6), ps(7:8), ps(9:10))];
+        % n1의 보존: 원천 B로 (−ṁ, Φ_B, −ṁ_w), 저항 A로 (ṁ_r, Φ_r, ṁ_w,r).
+        F_n1 = [(r(1) - ps(1)) / 1e-4; (ps(3) + r(2)) / 1e2; (r(3) - ps(4)) / 1e-6];
+        F_r = [resistance_quadratic(p.dp_r, p.mdot_r, p1, pC1, r(1), p.lam) / 1e-4
+            scale_convection(two_port_convection(P, S, p1, T1, x1, pC1, T2, x2, r(1), r(2), r(3), r(4), r(5)))];
+        F_c1 = [chamber_port(P, C1, S, pC1, T2, x2, s(2), r(1), r(2), r(3))
+            chamber_port(P, C1, S, pC1, T3, x3, s(2), -sp(1), -sp(3), -sp(5))];
+        % 분리기: 질량이 보존되지 않는다.
+        [W, Phi_W] = separator_removal(P, p.f_w, true, m_lam_s, T3, x3, T4, x4, sp(1), sp(2));
+        F_s = [resistance_quadratic(p.dp_s, p.mdot_s, pC1, pC2, sp(1), p.lam) / 1e-4
+            (sp(1) + sp(2) - W) / 1e-4
+            (sp(5) + sp(6) - W) / 1e-6
+            (sp(3) + sp(4) - Phi_W) / 1e2
+            scale_convection(convection(P, S, pC1, T3, x3, sp(1), sp(3), sp(5), sp(7), sp(8)))
+            scale_convection(convection(P, S, pC2, T4, x4, sp(2), sp(4), sp(6), sp(7), sp(8)))];
+        F_c2 = [chamber_port(P, C2, S, pC2, T4, x4, s(5), -sp(2), -sp(4), -sp(6))
+            chamber_port(P, C2, S, pC2, T5, x5, s(5), -fs(1), -fs(2), -fs(4))];
+        % 유량 원천: 실제 조건 부피 유량 V. 밀도는 나가는 쪽 (V ≥ 0이면 B)의 p/(R(x_I) T_out).
+        V = signal(2, t);
+        R_I = gas_constant(P, fs(6));
+        if V >= 0
+            rho_out = p.p_out / (R_I * fs(8));
+        else
+            rho_out = pC2 / (R_I * fs(7));
+        end
+        F_fs = [(fs(1) - V * rho_out) / 1e-4
+            source_equations(P, S, S, pC2, T5, x5, p.p_out, T6, x6, fs(1), fs(2), fs(3), fs(4), fs(5), fs(6), fs(7:8), fs(9:10))];
+        % 저장조 2 (n6 = n7, 유량 센서가 같은 상태로 잇는다): 원천 B가 내보내는 유량.
+        F_R2 = scale_convection(reservoir(P, S, p.p_out, T6, x6, fs(1), -fs(3), fs(4), p.T_out, x_R2));
+        F = [F_R1; F_ps; F_n1; F_r; F_c1; F_s; F_c2; F_fs; F_R2];
+        out.C1 = C1;
+        out.C2 = C2;
+        out.W = W;
+        out.in1 = [r(1) - sp(1); r(2) - sp(3); r(3) - sp(5)];
+        out.in2 = [-sp(2) - fs(1); -sp(4) - fs(2); -sp(6) - fs(4)];
+    end
+
+    function ds = rhs(t, s)
+        % 뉴턴이 실패하면 새 야코비안으로 다시 풀고, 그래도 안 되면 마지막으로 푼 시각과 상태에서 선형으로 이어 푼다.
+        try
+            [z, J] = newton(@(zz) algebra(zz, s, t), z, typical, J);
+        catch
+            try
+                [z, J] = newton(@(zz) algebra(zz, s, t), z, typical, []);
+            catch
+                for k = 1:32
+                    w = k / 32;
+                    [z, J] = newton(@(zz) algebra(zz, (1 - w) * s_solved + w * s, (1 - w) * t_solved + w * t), ...
+                        z, typical, []);
+                end
+            end
+        end
+        t_solved = t;
+        s_solved = s;
+        [~, out] = algebra(z, s, t);
+        d1 = chamber_rates(P, p.V, out.C1, s(1), s(2), s(3), out.in1(1), out.in1(2), out.in1(3));
+        d2 = chamber_rates(P, p.V, out.C2, s(4), s(5), s(6), out.in2(1), out.in2(2), out.in2(3));
+        ds = [d1; d2];
+    end
+
+x1_0 = humidity_from_relative(P, p.p1_0, p.T1_0, p.RH1_0);
+x2_0 = humidity_from_relative(P, p.p2_0, p.T2_0, p.RH2_0);
+t_solved = 0;
+s_solved = [p.p1_0; p.T1_0; x1_0; p.p2_0; p.T2_0; x2_0];
+times = linspace(0, spec.t_end, spec.n_out);
+options = odeset('RelTol', rel_tol, 'AbsTol', [1e-6; 1e-11; 1e-16; 1e-6; 1e-11; 1e-16]);
+z_start = z;
+[t, X] = ode89(@rhs, times, [p.p1_0; p.T1_0; x1_0; p.p2_0; p.T2_0; x2_0], options);
+z = z_start;
+J = [];
+y = zeros(numel(t), 28);
+for i = 1:numel(t)
+    [z, J] = continued_newton(@algebra, z, typical, J, t, X, i);
+    [~, out] = algebra(z, X(i, :)', t(i));
+    m_f = z(39);
+    rho6 = p.p_out / (gas_constant(P, z(15)) * z(14));
+    y(i, :) = [out.C1.cond, out.C1.F, out.W, 0, out.C2.cond, out.C2.F, m_f, m_f / rho6, -z(41), z(42), p.p_out, z(14)];
+end
 end
