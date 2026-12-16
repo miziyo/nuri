@@ -79,6 +79,9 @@ function expand_port_nodes(name, component, given_nodes)
         if endswith(node, THERMAL_LIQUID_ENERGY_SUFFIX)
             throw(ArgumentError("node name $node must not end with $THERMAL_LIQUID_ENERGY_SUFFIX"))
         end
+        if endswith(node, MOIST_AIR_WATER_SUFFIX)
+            throw(ArgumentError("node name $node must not end with $MOIST_AIR_WATER_SUFFIX"))
+        end
     end
     nodes = String[]
     given = 0

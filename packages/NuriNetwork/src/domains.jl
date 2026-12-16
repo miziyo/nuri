@@ -127,6 +127,39 @@ struct GasEnergy <: Domain end
 """
 const THERMAL_LIQUID_ENERGY_SUFFIX = "#T"
 
+"""
+    MoistAir
+
+습공기 분야의 질량 쪽이다. 위치량 e = 절대 압력 p [Pa], 흐름량 q = 질량 유량 ṁ [kg/s]다.
+습공기 포트 하나는 이 절점, 에너지 쪽 (`MoistAirEnergy`, 꼬리 "#T")의 짝 절점,
+수증기 쪽 (`MoistAirWater`, 꼬리 "#W")의 짝 절점을 함께 쓴다.
+연결 묶음마다 습공기 물성 (`MoistAirProperties`)을 공유한다. 공칭 압력은 101325 Pa다.
+"""
+struct MoistAir <: Domain end
+
+"""
+    MoistAirEnergy
+
+습공기 분야의 에너지 쪽이다. 위치량 e = 온도 T [K], 흐름량 q = 에너지 유량 Φ [W]다. 공칭 온도는 293.15 K다.
+"""
+struct MoistAirEnergy <: Domain end
+
+"""
+    MoistAirWater
+
+습공기 분야의 수증기 쪽이다. 위치량 e = 비습도 x_w [-] (수증기 질량 분율), 흐름량 q = 수증기 질량 유량 ṁ_w [kg/s]다.
+공칭 비습도는 0.005다.
+"""
+struct MoistAirWater <: Domain end
+
+"""
+    MOIST_AIR_WATER_SUFFIX
+
+습공기 포트의 수증기 짝 절점 이름에 붙이는 꼬리 "#W"다. 사용자 절점 `n1`의 짝 절점은 `n1#W`다.
+사용자 절점 이름은 이 꼬리로 끝날 수 없다.
+"""
+const MOIST_AIR_WATER_SUFFIX = "#W"
+
 # 진공 투자율 μ₀ [Wb/(m·A)]이다.
 const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
 
@@ -143,3 +176,6 @@ nominal_across(::Type{ThermalLiquid}) = 101325.0
 nominal_across(::Type{ThermalLiquidEnergy}) = 293.15
 nominal_across(::Type{Gas}) = 101325.0
 nominal_across(::Type{GasEnergy}) = 293.15
+nominal_across(::Type{MoistAir}) = 101325.0
+nominal_across(::Type{MoistAirEnergy}) = 293.15
+nominal_across(::Type{MoistAirWater}) = 0.005

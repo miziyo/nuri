@@ -1,0 +1,175 @@
+# 습공기 기본 망 시험 모델의 시스템과 비교 기준을 제공한다.
+module MoistAirBasicFixtures
+
+using NuriNetwork
+using NuriSystem: BlockSystem, SineWave, add_block!, connect!
+
+export MOIST_AIR_BASIC_MODELS, MOIST_AIR_BASIC_STEPS, MOIST_AIR_BASIC_INPUTS, MOIST_AIR_BASIC_END_S,
+    MOIST_AIR_BASIC_REFERENCE_LIMITS, MOIST_AIR_BASIC_SIMSCAPE_LIMITS, build_moist_air_basic_network,
+    build_moist_air_basic_system, moist_air_basic_record, moist_air_basic_relative_error
+
+const MOIST_AIR_BASIC_MODELS = ("MA1", "MA2")
+const MOIST_AIR_BASIC_STEPS = 200
+const MOIST_AIR_BASIC_END_S = (MA1=4.0, MA2=4.0)
+
+# 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
+# MA1: 저장조 압력 [Pa], 저장조 온도 [K], 저장조 상대 습도 [-], 조임 면적 [m²].
+# MA2: 온도 원천 [K].
+const MOIST_AIR_BASIC_INPUTS = (
+    # MA1 압력의 위상 0.2 rad: 조임 흐름이 뒤집히는 시각이 출력 시각에서 떨어진다 (출력 시각의 |ṁ| ≥ 1.4e-4 kg/s).
+    MA1=((0.4e5, 1.2e5, 0.5, 0.2), (10.0, 320.0, 0.25, 0.0), (0.05, 0.15, 0.5, 1.0), (0.5e-5, 1e-5, 1.0, 0.0)),
+    MA2=((20.0, 295.0, 0.25, π),),
+)
+
+# 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
+# 독립 기준해는 moist_air_basic_reference.m의 ode89 해다 (RelTol 1e-13).
+# 한계는 검수 에이전트 측정값 (2026-12-16)의 4배를 유효 숫자 1개로 올린 값이다.
+const MOIST_AIR_BASIC_REFERENCE_LIMITS = (
+    # MA1 측정 (DOPRI5 / BDF / NDF, rtol 1e-6, 1e-8, 1e-10):
+    # 4.40e-3, 7.60e-6, 3.23e-8 / 5.90e-5, 1.31e-6, 2.92e-8 / 5.91e-5, 1.96e-6, 2.63e-8.
+    # 기준해와 Simscape 기록의 차이는 2.4e-8 (출력 dT21)이다.
+    MA1=((2e-2, 4e-5, 2e-7), (3e-4, 6e-6, 2e-7), (3e-4, 8e-6, 2e-7)),
+    # MA2 측정: 8.52e-4, 8.49e-6, 1.89e-7 / 6.11e-5, 1.61e-6, 3.32e-8 / 2.70e-4, 2.11e-6, 8.07e-8.
+    # 기준해와 Simscape 기록의 차이는 1.6e-8이다.
+    MA2=((4e-3, 4e-5, 8e-7), (3e-4, 7e-6, 2e-7), (2e-3, 9e-6, 4e-7)),
+)
+# rtol 1e-10에서 simscape_moist_air_basic.m의 ode15s 결과 (RelTol 1e-10, AbsTol 1e-13)와 비교하는 한계다.
+# MA1: 측정 최대 4.99e-8 (DOPRI5)의 4배를 올림했다. MA2: 측정 최대 1.87e-7 (DOPRI5)의 4배를 올림했다.
+const MOIST_AIR_BASIC_SIMSCAPE_LIMITS = (MA1=2e-7, MA2=8e-7)
+
+# 머리 줄 하나가 있는 쉼표 구분 CSV의 숫자를 행렬 (행 = 파일 행)로 읽는다.
+function read_csv_numbers(path)
+    rows = readlines(path)[2:end]
+    values = [parse.(Float64, split(row, ',')) for row in rows if !isempty(row)]
+    return permutedims(reduce(hcat, values))
+end
+
+# MA1: 흐름 뒤집힘, 포화 없음. 입력 저장조 → 유량 센서 → 가변 국부 조임 → 3포트 체적실 (열 저항, 열 질량)
+# → 유동 저항 (K₂) → 대기 저장조 (x_w 지정). 체적실 C → 유동 저항 (K₁) → 저장조 (HR 지정). 막음, 무한 저항.
+function moist_air_network_ma1()
+    network = PhysicalNetwork()
+    add_component!(network, "properties", MoistAirPropertiesMA(), "n0")
+    inlet = ReservoirMA(; pressure_input=true, temperature_input=true, humidity_input=true, area_m2=1e-3)
+    add_component!(network, "inlet", inlet, "n0")
+    flow_sensor = FlowRateSensorMA(; volumetric_flow=true, energy_flow=true, vapor_flow=true)
+    add_component!(network, "flow_sensor", flow_sensor, "n0", "n1")
+    restriction = LocalRestrictionMA(; maximum_area_m2=2e-5, area_m2=1e-3)
+    add_component!(network, "restriction", restriction, "n1", "n2")
+    chamber = ConstantVolumeChamberMA(; volume_m3=2e-3, port_count=3, area_A_m2=1e-3, area_B_m2=1e-3,
+        area_C_m2=1e-3, initial_pressure_Pa=1e5, initial_temperature_K=315, initial_humidity=0.2)
+    add_component!(network, "chamber", chamber, "n2", "n3", "n6", "h")
+    outlet_resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=2e4, nominal_mass_flow_kg_s=0.01, area_m2=1e-3)
+    add_component!(network, "outlet_resistance", outlet_resistance, "n3", "n4")
+    outlet = ReservoirMA(; humidity_spec=:specific_humidity, humidity_value=0.005, area_m2=1e-3)
+    add_component!(network, "outlet", outlet, "n4")
+    side_resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=3e4, nominal_mass_flow_kg_s=0.005,
+        nominal_density_kg_m3=1.2, area_m2=1e-3)
+    add_component!(network, "side_resistance", side_resistance, "n6", "n7")
+    side = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=1.1e5, temperature_spec=:specified,
+        reservoir_temperature_K=310, humidity_spec=:humidity_ratio, humidity_value=0.004, area_m2=1e-3)
+    add_component!(network, "side", side, "n7")
+    add_component!(network, "cap", CapMA(), "n6")
+    add_component!(network, "infinite", InfiniteFlowResistanceMA(), "n7", "n0")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.5), "h", "hm")
+    thermal_mass = ThermalMass(; mass_kg=0.5, specific_heat_J_kg_K=500, initial_temperature_K=315)
+    add_component!(network, "thermal_mass", thermal_mass, "hm")
+    add_component!(network, "chamber_sensor", PressureTemperatureSensorMA(; temperature=true), "n2")
+    difference = PressureTemperatureSensorMA(; reference=:difference, temperature=true)
+    add_component!(network, "difference_sensor", difference, "n2", "n1")
+    add_component!(network, "gauge_sensor", PressureTemperatureSensorMA(; pressure_spec=:gauge), "n3")
+    return network
+end
+
+# MA2: 응결. 지정 저장조 (습구 온도 지정) → 고정 국부 조임 → 2포트 체적실 (열 저항으로 입력 온도 원천)
+# → 유량 센서 (표준 조건) → 유동 저항 → 저장조 (몰분율 지정). 물성 블록은 p_atm과 D_w를 바꾼다.
+function moist_air_network_ma2()
+    network = PhysicalNetwork()
+    properties = MoistAirPropertiesMA(; atmospheric_pressure_Pa=0.95e5, vapor_diffusivity_m2_s=30e-6)
+    add_component!(network, "properties", properties, "n0")
+    inlet = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=1.3e5, temperature_spec=:specified,
+        reservoir_temperature_K=300, humidity_spec=:wet_bulb_temperature, humidity_value=297, area_m2=1e-3)
+    add_component!(network, "inlet", inlet, "n0")
+    restriction = LocalRestrictionMA(; restriction_type=:fixed, restriction_area_m2=2e-5, area_m2=1e-3)
+    add_component!(network, "restriction", restriction, "n0", "n1")
+    chamber = ConstantVolumeChamberMA(; volume_m3=1e-3, port_count=2, area_A_m2=1e-3, area_B_m2=1e-3,
+        condensation_time_constant_s=0.05, initial_pressure_Pa=1.1e5, initial_temperature_K=298,
+        initial_humidity=0.8)
+    add_component!(network, "chamber", chamber, "n1", "n2", "h")
+    flow_sensor = FlowRateSensorMA(; volumetric_flow=true, vapor_flow=true, volumetric_flow_conditions=:standard)
+    add_component!(network, "flow_sensor", flow_sensor, "n2", "n3")
+    resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=2e4, nominal_mass_flow_kg_s=0.01, area_m2=1e-3)
+    add_component!(network, "resistance", resistance, "n3", "n4")
+    outlet = ReservoirMA(; temperature_spec=:specified, reservoir_temperature_K=295,
+        humidity_spec=:mole_fraction, humidity_value=0.015, area_m2=1e-3)
+    add_component!(network, "outlet", outlet, "n4")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.2), "h", "s")
+    add_component!(network, "source", ControlledTemperatureSource(), "ground", "s")
+    return network
+end
+
+"""
+    build_moist_air_basic_network(name)
+
+시험 모델 name ("MA1", "MA2")의 물리 망을 만든다. 출력 순서는 Simscape 기록의 열 순서와 같다.
+"""
+function build_moist_air_basic_network(name)
+    if name == "MA1"
+        return moist_air_network_ma1()
+    end
+    if name == "MA2"
+        return moist_air_network_ma2()
+    end
+    throw(ArgumentError("unknown moist air model $name"))
+end
+
+"""
+    build_moist_air_basic_system(name; linear_solver=:dense)
+
+입력 사인파 블록과 망 블록 "net"을 이은 시스템을 만든다.
+"""
+function build_moist_air_basic_system(name; linear_solver=:dense)
+    system = BlockSystem()
+    inputs = getproperty(MOIST_AIR_BASIC_INPUTS, Symbol(name))
+    # 사례 파일과 같은 블록 순서 (입력 원천 먼저, 망 나중)로 만든다.
+    for (k, (amplitude, bias, frequency_Hz, phase_rad)) in enumerate(inputs)
+        add_block!(system, "u$k", SineWave(; amplitude, bias, frequency_Hz, phase_rad))
+    end
+    add_block!(system, "net", NetworkBlock(build_moist_air_basic_network(name); linear_solver))
+    for k in eachindex(inputs)
+        connect!(system, ("u$k", 1), ("net", k))
+    end
+    return system
+end
+
+"""
+    moist_air_basic_record(name; simscape=true)
+
+기록 CSV (benchmarks/data)의 시각과 출력 (행 = 출력, 열 = 시각)을 읽는다.
+`simscape = true`이면 Simscape 기록, false이면 독립 기준해 기록이다.
+"""
+function moist_air_basic_record(name; simscape=true)
+    prefix = simscape ? "simscape_moist_air_basic_" : "reference_moist_air_basic_"
+    data = read_csv_numbers(joinpath(@__DIR__, "data", prefix * name * ".csv"))
+    return (t=data[:, 1], outputs=permutedims(data[:, 2:end]))
+end
+
+"""
+    moist_air_basic_relative_error(outputs, reference)
+
+출력마다 max|y − y_ref|/max|y_ref|를 구하고 그 최댓값을 반환한다.
+기준이 늘 0인 출력 (체적실 F의 미량 기체와 물방울 자리, MA1의 응결 유량)은 절대 오차 max|y|를 쓴다.
+"""
+function moist_air_basic_relative_error(outputs, reference)
+    worst = 0.0
+    for row in axes(reference, 1)
+        scale = maximum(abs, reference[row, :])
+        if scale == 0
+            worst = max(worst, maximum(abs, outputs[row, :]))
+            continue
+        end
+        worst = max(worst, maximum(abs, outputs[row, :] .- reference[row, :]) / scale)
+    end
+    return worst
+end
+
+end

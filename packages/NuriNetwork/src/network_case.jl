@@ -248,6 +248,36 @@ const NETWORK_COMPONENT_TYPES = (
         mech_orientation=:orientation, rotation_spec=:rotation_spec, theta_init=:initial_angle_rad,
         environment_spec=:environment_spec, environment_pressure=:environment_pressure_Pa, p_I=:initial_pressure_Pa,
         T_I=:initial_temperature_K)),
+    moist_air_properties_ma=(MoistAirPropertiesMA, (T_TLU=:temperatures_K, p_ws_TLU=:saturation_pressure_Pa,
+        h_w_vap_TLU=:phase_change_enthalpy_J_kg, h_a_TLU=:air_enthalpy_J_kg, h_w_TLU=:vapor_enthalpy_J_kg,
+        mu_a_TLU=:air_viscosity_Pa_s, mu_w_TLU=:vapor_viscosity_Pa_s, k_a_TLU=:air_conductivity_W_mK,
+        k_w_TLU=:vapor_conductivity_W_mK, R_a=:dry_air_gas_constant_J_kgK, R_w=:vapor_gas_constant_J_kgK,
+        D_w=:vapor_diffusivity_m2_s, p_min=:minimum_pressure_Pa, p_max=:maximum_pressure_Pa,
+        T_min=:minimum_temperature_K, T_max=:maximum_temperature_K, p_atm=:atmospheric_pressure_Pa,
+        T_atm=:atmospheric_temperature_K)),
+    reservoir_ma=(ReservoirMA, (pressure_spec=:pressure_spec, reservoir_pressure=:reservoir_pressure_Pa,
+        pressure_input=:pressure_input, temperature_spec=:temperature_spec,
+        reservoir_temperature=:reservoir_temperature_K, temperature_input=:temperature_input,
+        humidity_spec=:humidity_spec, humidity=:humidity_value, humidity_input=:humidity_input,
+        RH_ws=:saturation_humidity, area_A=:area_m2)),
+    cap_ma=(CapMA, (;)),
+    infinite_flow_resistance_ma=(InfiniteFlowResistanceMA, (;)),
+    flow_resistance_ma=(FlowResistanceMA, (delta_p_nominal=:nominal_pressure_drop_Pa,
+        mdot_nominal=:nominal_mass_flow_kg_s, rho_nominal=:nominal_density_kg_m3, area=:area_m2,
+        laminar_fraction=:laminar_fraction)),
+    local_restriction_ma=(LocalRestrictionMA, (restriction_type=:restriction_type,
+        restriction_area=:restriction_area_m2, min_area=:minimum_area_m2, max_area=:maximum_area_m2,
+        area=:area_m2, Cd=:discharge_coefficient, B_lam=:laminar_pressure_ratio)),
+    constant_volume_chamber_ma=(ConstantVolumeChamberMA, (volume=:volume_m3, num_ports=:port_count,
+        area_A=:area_A_m2, area_B=:area_B_m2, area_C=:area_C_m2, area_D=:area_D_m2, RH_ws=:saturation_humidity,
+        time_constant_cond=:condensation_time_constant_s, p_init=:initial_pressure_Pa,
+        T_init=:initial_temperature_K, humidity_spec=:humidity_spec, humidity_init=:initial_humidity)),
+    pressure_temperature_sensor_ma=(PressureTemperatureSensorMA, (reference=:reference, pressure=:pressure,
+        pressure_spec=:pressure_spec, temperature=:temperature)),
+    flow_rate_sensor_ma=(FlowRateSensorMA, (mass_flow_measure=:mass_flow, volumetric_flow_measure=:volumetric_flow,
+        energy_flow_measure=:energy_flow, vapor_flow_measure=:vapor_flow,
+        volumetric_flow_conditions=:volumetric_flow_conditions, p_std=:standard_pressure_Pa,
+        T_std=:standard_temperature_K, RH_std=:standard_relative_humidity)),
     custom_hydraulic_fluid=(CustomHydraulicFluid, (density=:density_kg_m3, viscosity_kin=:kinematic_viscosity_m2_s,
         bulk=:bulk_modulus_Pa, alpha=:air_fraction)),
     constant_area_hydraulic_orifice=(ConstantAreaHydraulicOrifice, (area=:area_m2, C_d=:discharge_coefficient,
@@ -783,8 +813,10 @@ function network_component_from_params(params)
                 :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
                 :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
-                :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions) ||
-                (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG) && key === :reference)
+                :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
+                :humidity_spec) ||
+                (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA) &&
+                 key === :reference)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
             end
