@@ -135,6 +135,90 @@ switch name
         model.blocks = blocks';
         model.output_names = arrayfun(@(k) sprintf('x%d', k), 1:size(cases, 1), 'UniformOutput', false);
         model.output_units = repmat({'1'}, 1, size(cases, 1));
+    case 'P2'
+        % 작업 059e2 센서 확인: 유량 0인 저장조 5개 (무한 저항으로 이어 물성 블록 하나를 같이 씀).
+        % 저장조마다 열역학 센서 4개 (h, ρ, c_p, s. 기준: 표·혼합, 기준 온도 증기·혼합, 기준 온도 액체·혼합, 표·건공기),
+        % 수송 센서 1개 (μ, ν, k, Pr), 습도 센서 5개 (RH, x_w, y_w, HR, T_w). 저장조 하나에 출력 25개.
+        model.t_end = 0.01;
+        model.n_out = 2;
+        model.inputs = zeros(0, 4);
+        cases = {1.2e5, 305, 'RelativeHumidity', 0.6
+            0.9e5, 263.15, 'RelativeHumidity', 0.8
+            1e5, 300, 'SpecificHumidity', 0
+            2e5, 400, 'RelativeHumidity', 0.3
+            101325, 350, 'MoleFraction', 0.2};
+        model.probe_cases = cases;
+        value_name = struct('RelativeHumidity', 'reservoir_RH', 'MoleFraction', 'reservoir_y_w', ...
+            'SpecificHumidity', 'reservoir_x_w');
+        thermo = {'PropertyTables', 'mixture'; 'ReferenceTemperatureVapor', 'mixture'; ...
+            'ReferenceTemperatureLiquid', 'mixture'; 'PropertyTables', 'dry_air_trace_gas'};
+        humidity = {'RelativeHumidity', 'SpecificHumidity', 'MoleFraction', 'HumidityRatio', 'WetBulbTemperature'};
+        humidity_units = {'1', '1', '1', '1', 'K'};
+        blocks = {item([U 'Moist Air Properties (MA)'], properties_params(struct()), {'n1'}, {'R1'})};
+        names = {};
+        units = {};
+        out = 0;
+        for k = 1:size(cases, 1)
+            node = sprintf('n%d', k);
+            spec_name = cases{k, 3};
+            params = {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(cases{k, 1}), ...
+                'reservoir_pressure_unit', 'Pa', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+                'reservoir_temperature', num(cases{k, 2}), 'reservoir_temperature_unit', 'K', ...
+                'humidity_spec', ['foundation.enum.HumiditySpec.' spec_name], value_name.(spec_name), num(cases{k, 4})};
+            blocks{end + 1} = item([E 'Reservoir (MA)'], params, {node}, {'L1'}); %#ok<AGROW>
+            if k > 1
+                blocks{end + 1} = item([E 'Infinite Flow Resistance (MA)'], {}, {sprintf('n%d', k - 1), node}, {'L1', 'R1'}); %#ok<AGROW>
+            end
+            for j = 1:size(thermo, 1)
+                blocks{end + 1} = with_outputs(item([N 'Thermodynamic Properties Sensor (MA)'], ...
+                    {'enthalpy', 'true', 'density', 'true', 'specific_heat', 'true', 'entropy', 'true', ...
+                    'enthalpy_reference', ['foundation.enum.EnthalpyReference.' thermo{j, 1}], ...
+                    'measurement_mass_spec', ['foundation.enum.measurement_mass_spec.' thermo{j, 2}]}, {node}, {'L1'}), ...
+                    out + (1:4), {'R1', 'R2', 'R3', 'R4'}); %#ok<AGROW>
+                names = [names, arrayfun(@(q) sprintf('c%d_th%d_%s', k, j, q{1}), {'h', 'rho', 'cp', 's'}, 'UniformOutput', false)]; %#ok<AGROW>
+                units = [units, {'J/kg', 'kg/m^3', 'J/(kg*K)', 'J/(kg*K)'}]; %#ok<AGROW>
+                out = out + 4;
+            end
+            blocks{end + 1} = with_outputs(item([N 'Transport Properties Sensor (MA)'], ...
+                {'dynamic_viscosity_measure', 'true', 'kinematic_viscosity_measure', 'true', ...
+                'thermal_conductivity_measure', 'true', 'prandtl_number_measure', 'true'}, {node}, {'L1'}), ...
+                out + (1:4), {'R1', 'R2', 'R3', 'R4'}); %#ok<AGROW>
+            names = [names, arrayfun(@(q) sprintf('c%d_%s', k, q{1}), {'mu', 'nu', 'k', 'Pr'}, 'UniformOutput', false)]; %#ok<AGROW>
+            units = [units, {'Pa*s', 'm^2/s', 'W/(m*K)', '1'}]; %#ok<AGROW>
+            out = out + 4;
+            for j = 1:numel(humidity)
+                blocks{end + 1} = with_outputs(item([N 'Moisture & Trace Gas Sensor (MA)'], ...
+                    {'humidity_spec', ['foundation.enum.HumiditySpec.' humidity{j}]}, {node}, {'L1'}), out + 1, {'R1'}); %#ok<AGROW>
+                names{end + 1} = sprintf('c%d_%s', k, humidity{j}); %#ok<AGROW>
+                units{end + 1} = humidity_units{j}; %#ok<AGROW>
+                out = out + 1;
+            end
+        end
+        model.blocks = blocks';
+        model.output_names = names;
+        model.output_units = units;
+    case 'MA3'
+        % 작업 059e2: MA2 망에 센서와 Measurement Selector를 더한다. 출력 1~5는 MA2와 같다.
+        % 체적실 출구 절점 n2: 습구 온도 (6), 상대 습도 (7), h·ρ·c_p·s (8~11, 기준 온도 액체, 혼합), μ·ν·k·Pr (12~15).
+        % 체적실 F → 선택기 1 (상대 습도, 질량 분율: P, T, W, G, D = 16~20), 선택기 2 (습도비, 몰분율: 21~25).
+        model = moist_air_basic_models('MA2');
+        model.name = name;
+        sensors = {
+            with_outputs(item([N 'Moisture & Trace Gas Sensor (MA)'], {'humidity_spec', 'foundation.enum.HumiditySpec.WetBulbTemperature'}, {'n2'}, {'L1'}), 6, {'R1'})
+            with_outputs(item([N 'Moisture & Trace Gas Sensor (MA)'], {}, {'n2'}, {'L1'}), 7, {'R1'})
+            with_outputs(item([N 'Thermodynamic Properties Sensor (MA)'], {'enthalpy', 'true', 'density', 'true', 'specific_heat', 'true', 'entropy', 'true', 'enthalpy_reference', 'foundation.enum.EnthalpyReference.ReferenceTemperatureLiquid'}, {'n2'}, {'L1'}), 8:11, {'R1', 'R2', 'R3', 'R4'})
+            with_outputs(item([N 'Transport Properties Sensor (MA)'], {'kinematic_viscosity_measure', 'true', 'thermal_conductivity_measure', 'true', 'prandtl_number_measure', 'true'}, {'n2'}, {'L1'}), 12:15, {'R1', 'R2', 'R3', 'R4'})
+            with_outputs(item([N 'Measurement Selector (MA)'], {}, {'F_signal'}, {'L1'}), 16:20, {'R1', 'R2', 'R3', 'R4', 'R5'})
+            with_outputs(item([N 'Measurement Selector (MA)'], {'moisture_spec', 'foundation.enum.moisture_spec.humidity_ratio', 'trace_gas_spec', 'foundation.enum.trace_gas_spec.mole_fraction'}, {'F_signal'}, {'L1'}), 21:25, {'R1', 'R2', 'R3', 'R4', 'R5'})
+            };
+        % 체적실 F 신호를 선택기와 잇는다 (F_signal 마디).
+        model.blocks{4}.ports{end + 1} = 'F_signal';
+        model.blocks{4}.handles{end + 1} = 'R2';
+        model.blocks = [model.blocks; sensors];
+        model.output_names = [model.output_names, {'Tw2', 'RH2', 'h2', 'rho2', 'cp2', 's2', 'mu2', 'nu2', 'k2', 'Pr2', ...
+            'P_a', 'T_a', 'W_a', 'G_a', 'D_a', 'P_b', 'T_b', 'W_b', 'G_b', 'D_b'}];
+        model.output_units = [model.output_units, {'K', '1', 'J/kg', 'kg/m^3', 'J/(kg*K)', 'J/(kg*K)', 'Pa*s', 'm^2/s', 'W/(m*K)', '1', ...
+            'Pa', 'K', '1', '1', '1', 'Pa', 'K', '1', '1', '1'}];
     otherwise
         error('unknown model %s', name);
 end

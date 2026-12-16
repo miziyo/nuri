@@ -189,6 +189,34 @@ function outputs!(y, block::Selector, x, u, t)
     return nothing
 end
 
+# Measurement Selector (MA)의 습도 지정과 F의 성분 번호.
+const MEASUREMENT_SELECTOR_MOISTURE_INDICES = (relative_humidity=3, specific_humidity=4, mole_fraction=5,
+    humidity_ratio=6)
+const MEASUREMENT_SELECTOR_TRACE_GAS_INDICES = (mass_fraction=7, mole_fraction=8)
+
+"""
+    MeasurementSelectorMA(; moisture_spec=:relative_humidity, trace_gas_spec=:mass_fraction)
+
+습공기 체적실 출력 F = [p, T, RH, x_w, y_w, HR, x_g, y_g, r_d] (9개 입력)에서 P = F₁ [Pa], T = F₂ [K],
+W (습도), G (미량 기체), D = F₉를 고른다 (Simscape Measurement Selector (MA)).
+W는 `moisture_spec`이 `:relative_humidity`이면 F₃, `:specific_humidity`이면 F₄, `:mole_fraction`이면 F₅,
+`:humidity_ratio`이면 F₆이다. G는 `trace_gas_spec`이 `:mass_fraction`이면 F₇, `:mole_fraction`이면 F₈이다.
+`Selector(width=9, indices=[1, 2, W, G, 9])`를 돌려준다.
+"""
+function MeasurementSelectorMA(; moisture_spec=:relative_humidity, trace_gas_spec=:mass_fraction)
+    moisture_spec = Symbol(moisture_spec)
+    trace_gas_spec = Symbol(trace_gas_spec)
+    if !haskey(MEASUREMENT_SELECTOR_MOISTURE_INDICES, moisture_spec)
+        throw(ArgumentError("moisture_spec must be relative_humidity, specific_humidity, mole_fraction or humidity_ratio"))
+    end
+    if !haskey(MEASUREMENT_SELECTOR_TRACE_GAS_INDICES, trace_gas_spec)
+        throw(ArgumentError("trace_gas_spec must be mass_fraction or mole_fraction"))
+    end
+    moisture_index = MEASUREMENT_SELECTOR_MOISTURE_INDICES[moisture_spec]
+    trace_gas_index = MEASUREMENT_SELECTOR_TRACE_GAS_INDICES[trace_gas_spec]
+    return Selector(; width=9, indices=[1, 2, moisture_index, trace_gas_index, 9])
+end
+
 """
     ThreeElementDemux()
 

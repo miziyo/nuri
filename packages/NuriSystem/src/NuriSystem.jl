@@ -26,7 +26,7 @@ export ScatteredLookupTable
 export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
        HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
 export Counter, RandomNumber, UniformRandomNumber, AsynchronousSampleHold, RepeatingSequence
-export Concatenate, DotProduct, SumOfElements, Selector, ThreeElementDemux, VectorNorm
+export Concatenate, DotProduct, SumOfElements, Selector, ThreeElementDemux, VectorNorm, MeasurementSelectorMA
 export SignalHistory, store_history!, lookup_history, prune_history!,
        records_history, record_history!, block_maximum_step_s, history_lookback_s
 

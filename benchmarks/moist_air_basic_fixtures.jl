@@ -2,11 +2,13 @@
 module MoistAirBasicFixtures
 
 using NuriNetwork
-using NuriSystem: BlockSystem, SineWave, add_block!, connect!
+using NuriSystem: BlockSystem, SineWave, MeasurementSelectorMA, add_block!, connect!
 
 export MOIST_AIR_BASIC_MODELS, MOIST_AIR_BASIC_STEPS, MOIST_AIR_BASIC_INPUTS, MOIST_AIR_BASIC_END_S,
     MOIST_AIR_BASIC_REFERENCE_LIMITS, MOIST_AIR_BASIC_SIMSCAPE_LIMITS, build_moist_air_basic_network,
-    build_moist_air_basic_system, moist_air_basic_record, moist_air_basic_relative_error
+    build_moist_air_basic_system, moist_air_basic_record, moist_air_basic_relative_error,
+    MOIST_AIR_SENSORS_REFERENCE_LIMITS, MOIST_AIR_SENSORS_SIMSCAPE_LIMIT, moist_air_network_ma3,
+    build_moist_air_sensors_system, moist_air_sensors_outputs
 
 const MOIST_AIR_BASIC_MODELS = ("MA1", "MA2")
 const MOIST_AIR_BASIC_STEPS = 200
@@ -152,6 +154,63 @@ function moist_air_basic_record(name; simscape=true)
     data = read_csv_numbers(joinpath(@__DIR__, "data", prefix * name * ".csv"))
     return (t=data[:, 1], outputs=permutedims(data[:, 2:end]))
 end
+
+# 작업 059e2 MA3 (MA2 + 센서 + Measurement Selector 둘)의 한계. 열은 DOPRI5, BDF, NDF 순이고
+# 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol). 측정값의 4배를 유효 숫자 1개로 올린 값이다.
+# 측정 (DOPRI5 / BDF / NDF, rtol 1e-6, 1e-8, 1e-10): 8.52e-4, 8.49e-6, 1.89e-7 / 6.11e-5, 1.61e-6, 3.32e-8 /
+# 2.70e-4, 2.11e-6, 8.07e-8. MA2와 같다: 가장 큰 오차는 응결 유량 W다. 기준해와 Simscape 기록의 차이는 1.2e-8이다.
+const MOIST_AIR_SENSORS_REFERENCE_LIMITS = ((4e-3, 4e-5, 8e-7), (3e-4, 7e-6, 2e-7), (2e-3, 9e-6, 4e-7))
+# rtol 1e-10에서 Simscape ode15s 결과 (RelTol 1e-10, AbsTol 1e-13)와의 한계: 측정 최대 1.92e-7 (DOPRI5)의 4배를 올림했다.
+const MOIST_AIR_SENSORS_SIMSCAPE_LIMIT = 8e-7
+
+"""
+    moist_air_network_ma3()
+
+작업 059e2 MA3: MA2 망 뒤에 체적실 출구 절점 n2의 센서를 더한다. 출력 1~15:
+MA2 출력 (W, F 9개, ṁ, V̇_std, ṁ_w), 습구 온도, 상대 습도, h·ρ·c_p·s (기준 온도 액체, 혼합), μ·ν·k·Pr.
+"""
+function moist_air_network_ma3()
+    network = moist_air_network_ma2()
+    add_component!(network, "wet_bulb_sensor", MoistureTraceGasSensorMA(; humidity_spec=:wet_bulb_temperature), "n2")
+    add_component!(network, "humidity_sensor", MoistureTraceGasSensorMA(), "n2")
+    thermodynamic_sensor = ThermodynamicPropertiesSensorMA(; enthalpy=true, density=true, specific_heat=true,
+        entropy=true, enthalpy_reference=:reference_temperature_liquid)
+    add_component!(network, "thermodynamic_sensor", thermodynamic_sensor, "n2")
+    transport_sensor = TransportPropertiesSensorMA(; kinematic_viscosity=true, thermal_conductivity=true,
+        prandtl_number=true)
+    add_component!(network, "transport_sensor", transport_sensor, "n2")
+    return network
+end
+
+"""
+    build_moist_air_sensors_system(; linear_solver=:dense)
+
+MA3 시스템: 입력 원천, 망, 체적실 F (망 출력 2~10)를 받는 Measurement Selector 둘
+(`selector_a`: 상대 습도·질량 분율, `selector_b`: 습도비·몰분율).
+"""
+function build_moist_air_sensors_system(; linear_solver=:dense)
+    system = BlockSystem()
+    for (k, (amplitude, bias, frequency_Hz, phase_rad)) in enumerate(MOIST_AIR_BASIC_INPUTS.MA2)
+        add_block!(system, "u$k", SineWave(; amplitude, bias, frequency_Hz, phase_rad))
+    end
+    add_block!(system, "net", NetworkBlock(moist_air_network_ma3(); linear_solver))
+    add_block!(system, "selector_a", MeasurementSelectorMA())
+    add_block!(system, "selector_b", MeasurementSelectorMA(; moisture_spec=:humidity_ratio, trace_gas_spec=:mole_fraction))
+    connect!(system, ("u1", 1), ("net", 1))
+    for k in 1:9
+        connect!(system, ("net", k + 1), ("selector_a", k))
+        connect!(system, ("net", k + 1), ("selector_b", k))
+    end
+    return system
+end
+
+"""
+    moist_air_sensors_outputs(result)
+
+MA3 기록과 같은 순서의 출력 행렬: 망 출력 15개, 선택기 a 5개, 선택기 b 5개.
+"""
+moist_air_sensors_outputs(result) =
+    vcat(result.outputs["net"], result.outputs["selector_a"], result.outputs["selector_b"])
 
 """
     moist_air_basic_relative_error(outputs, reference)

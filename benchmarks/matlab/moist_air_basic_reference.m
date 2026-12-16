@@ -14,7 +14,7 @@ if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 if nargin < 2 || isempty(names)
-    names = {'MA1', 'MA2'};
+    names = {'MA1', 'MA2', 'MA3'};
 end
 % rel_tol: ode89 상대 허용 오차. 기본값 1e-13이 기록용이고, 더 큰 값은 빠른 점검용이다.
 if nargin < 3 || isempty(rel_tol)
@@ -27,6 +27,10 @@ for k = 1:numel(names)
             [t, y] = solve_ma1(spec, rel_tol);
         case 'MA2'
             [t, y] = solve_ma2(spec, rel_tol);
+        case 'MA3'
+            % 작업 059e2: MA2의 해와 체적실 출구 절점 n2의 상태에서 센서와 선택기 출력을 계산한다.
+            [t, y, node] = solve_ma2(spec, rel_tol);
+            y = [y, ma3_sensors(node, y(:, 2:10))];
     end
     file_id = fopen(fullfile(output_folder, ['reference_moist_air_basic_' names{k} '.csv']), 'w');
     fprintf(file_id, '%s\n', strjoin([{'t_s'}, expanded_names(spec)], ','));
@@ -501,7 +505,7 @@ end
 
 %% MA2
 
-function [t, y] = solve_ma2(spec, rel_tol)
+function [t, y, node] = solve_ma2(spec, rel_tol)
 P = air_properties(struct('p_atm', 0.95e5, 'D_w', 30e-6));
 p = spec.p;
 S = p.area_port;
@@ -557,10 +561,79 @@ z_start = z;
 z = z_start;
 J = [];
 y = zeros(numel(t), 13);
+% node: 체적실 출구 절점 n2의 [p, T, x_w] (센서 출력용).
+node = zeros(numel(t), 3);
 for i = 1:numel(t)
     [z, J] = continued_newton(@algebra, z, typical, J, t, X, i);
     [~, out] = algebra(z, X(i, :)', t(i));
     m_b = z(18);
     y(i, :) = [out.C.cond, out.C.F, m_b, m_b / rho_std, z(20)];
+    node(i, :) = [X(i, 1), z(5), z(6)];
 end
+end
+
+%% 작업 059e2: 센서와 선택기
+
+function y = ma3_sensors(node, F)
+% MA3 출력 6~25: 습구 온도, 상대 습도, h·ρ·c_p·s (기준 온도 액체, 혼합), μ·ν·k·Pr, 선택기 둘.
+% 식은 Simscape 습공기 센서 블록 설명의 꼴로 손으로 세웠다. 물성은 MA2와 같다 (p_atm 0.95e5 Pa).
+P = air_properties(struct('p_atm', 0.95e5, 'D_w', 30e-6));
+raw = readmatrix(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'moist_air_tables.csv'));
+h_a_raw = raw(:, 4);
+h_w_raw = raw(:, 5);
+% ∫dh/T 표: 칸마다 Δh ln(T₂/T₁)/(T₂ − T₁)의 누적.
+weights = log(P.T(2:end) ./ P.T(1:end - 1)) ./ diff(P.T);
+int_a = [0; cumsum(diff(h_a_raw) .* weights)];
+int_w = [0; cumsum(diff(h_w_raw) .* weights)];
+mu_a = raw(:, 6);
+mu_w = raw(:, 7);
+k_a = raw(:, 8);
+k_w = raw(:, 9);
+Pr_a = P.cp_a .* mu_a ./ k_a;
+Pr_w = P.cp_w .* mu_w ./ k_w;
+h_vap_ref = lookup_linear(P.T, P.h_vap, 273.15);
+y = zeros(size(node, 1), 20);
+for i = 1:size(node, 1)
+    p = node(i, 1);
+    T = node(i, 2);
+    x = node(i, 3);
+    xf = fraction(x);
+    R = gas_constant(P, x);
+    y_w = x * P.R_w / R;
+    % 습구 온도: x = f(T_w)를 fzero로 푼다.
+    Tw = fzero(@(Tw) wet_bulb_humidity(P, p, T, Tw) - x, T, optimset('TolX', 1e-14));
+    RH = vapor_pressure_ratio(P, p, T) * y_w;
+    h = (1 - xf) * lookup_linear(P.T, P.h_a, T) + xf * (lookup_linear(P.T, P.h_w, T) + h_vap_ref);
+    rho = p / (R * T);
+    cp = specific_heat(P, T, x);
+    integral = (1 - xf) * lookup_linear(P.T, int_a, T) + xf * lookup_linear(P.T, int_w, T);
+    integral_atm = (1 - xf) * lookup_linear(P.T, int_a, P.T_atm) + xf * lookup_linear(P.T, int_w, P.T_atm);
+    y_a = 1 - y_w;
+    s_mix = -((1 - x) * P.R_a * safe_log(y_a) + x * P.R_w * safe_log(y_w));
+    s = integral - integral_atm - R * log(p / P.p_atm) + s_mix;
+    mix = @(ta, tw) (1 - y_w) * lookup_nearest(P.T, ta, T) + y_w * lookup_nearest(P.T, tw, T);
+    mu = mix(mu_a, mu_w);
+    y(i, :) = [Tw, RH, h, rho, cp, s, mu, mu / rho, mix(k_a, k_w), mix(Pr_a, Pr_w), ...
+        F(i, 1), F(i, 2), F(i, 3), F(i, 7), F(i, 9), F(i, 1), F(i, 2), F(i, 6), F(i, 8), F(i, 9)];
+end
+end
+
+function value = safe_log(y)
+% 몰분율이 0 이하이면 로그 항은 0이다.
+if y > 0
+    value = log(y);
+else
+    value = 0;
+end
+end
+
+function x = wet_bulb_humidity(P, p, T, Tw)
+% 단열 포화 식 (미량 기체 없음, RH_ws = 1). p_ws만 T_min..T_max로 자른 T_w로 조회한다.
+Tw_lim = min(max(Tw, 216.6), 623.15);
+y_ws = 1 / vapor_pressure_ratio(P, p, Tw_lim);
+h_vap = lookup_linear(P.T, P.h_vap, Tw);
+dh_a = lookup_linear(P.T, P.h_a, T) - lookup_linear(P.T, P.h_a, Tw);
+dh_w = lookup_linear(P.T, P.h_w, T) - lookup_linear(P.T, P.h_w, Tw);
+x = (y_ws * P.R_a * h_vap - (1 - y_ws) * P.R_w * dh_a) / ...
+    ((P.R_w + y_ws * (P.R_a - P.R_w)) * h_vap - (1 - y_ws) * P.R_w * (dh_a - dh_w));
 end
