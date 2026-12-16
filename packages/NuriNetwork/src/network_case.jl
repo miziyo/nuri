@@ -278,6 +278,15 @@ const NETWORK_COMPONENT_TYPES = (
         energy_flow_measure=:energy_flow, vapor_flow_measure=:vapor_flow,
         volumetric_flow_conditions=:volumetric_flow_conditions, p_std=:standard_pressure_Pa,
         T_std=:standard_temperature_K, RH_std=:standard_relative_humidity)),
+    moisture_trace_gas_sensor_ma=(MoistureTraceGasSensorMA, (humidity_on=:humidity, humidity_spec=:humidity_spec,
+        RH_ws=:saturation_humidity, trace_gas_on=:trace_gas, trace_gas_spec=:trace_gas_spec,
+        water_droplets_on=:water_droplets)),
+    thermodynamic_properties_sensor_ma=(ThermodynamicPropertiesSensorMA, (enthalpy=:enthalpy, density=:density,
+        specific_heat=:specific_heat, entropy=:entropy, enthalpy_reference=:enthalpy_reference,
+        measurement_mass_spec=:measurement_basis)),
+    transport_properties_sensor_ma=(TransportPropertiesSensorMA, (dynamic_viscosity_measure=:dynamic_viscosity,
+        kinematic_viscosity_measure=:kinematic_viscosity, thermal_conductivity_measure=:thermal_conductivity,
+        prandtl_number_measure=:prandtl_number)),
     custom_hydraulic_fluid=(CustomHydraulicFluid, (density=:density_kg_m3, viscosity_kin=:kinematic_viscosity_m2_s,
         bulk=:bulk_modulus_Pa, alpha=:air_fraction)),
     constant_area_hydraulic_orifice=(ConstantAreaHydraulicOrifice, (area=:area_m2, C_d=:discharge_coefficient,
@@ -814,7 +823,7 @@ function network_component_from_params(params)
                 :cross_section_geometry, :restriction_type, :source_type, :flow_type, :pressure_measure, :sensor_type,
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
-                :humidity_spec) ||
+                :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis) ||
                 (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA) &&
                  key === :reference)
             if !isa(value, String)

@@ -1,0 +1,220 @@
+[case]
+name = "moist_air_sensors"
+solver = "system"
+
+# 작업 059e2의 시험 모델 MA3 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 059e1 MA2 망 (examples/system/moist_air_basic.toml)에 체적실 출구 절점 n2의 센서 넷 (습구 온도, 상대 습도,
+# 열역학 물성 h·ρ·c_p·s, 수송 물성 μ·ν·k·Pr)을 더한다. 체적실 출력 F (망 출력 2~10)는 Measurement Selector 둘로 고른다.
+# 응결 구간에서 n2가 과포화 (상대 습도 최대 1.07)라서 습구 온도가 건구 온도보다 높다.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 20.0
+bias = 295.0
+frequency_SI = 0.25
+phase = 3.141592653589793
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+p_atm = 0.95e5
+D_w = 30e-6
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 1.3e5
+temperature_spec = "specified"
+reservoir_temperature = 300.0
+humidity_spec = "wet_bulb_temperature"
+humidity = 297.0
+area_A = 1e-3
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_ma"
+nodes = ["n0", "n1"]
+restriction_type = "fixed"
+restriction_area = 2e-5
+area = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_ma"
+nodes = ["n1", "n2", "h"]
+volume = 1e-3
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+time_constant_cond = 0.05
+p_init = 1.1e5
+T_init = 298.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.8
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_ma"
+nodes = ["n2", "n3"]
+volumetric_flow_measure = true
+vapor_flow_measure = true
+volumetric_flow_conditions = "standard"
+
+[[block.component]]
+name = "resistance"
+type = "flow_resistance_ma"
+nodes = ["n3", "n4"]
+delta_p_nominal = 2e4
+mdot_nominal = 0.01
+area = 1e-3
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_ma"
+nodes = ["n4"]
+temperature_spec = "specified"
+reservoir_temperature = 295.0
+humidity_spec = "mole_fraction"
+humidity = 0.015
+area_A = 1e-3
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "s"]
+resistance = 0.2
+
+[[block.component]]
+name = "source"
+type = "controlled_temperature_source"
+nodes = ["ground", "s"]
+
+[[block.component]]
+name = "wet_bulb_sensor"
+type = "moisture_trace_gas_sensor_ma"
+nodes = ["n2"]
+humidity_spec = "wet_bulb_temperature"
+
+[[block.component]]
+name = "humidity_sensor"
+type = "moisture_trace_gas_sensor_ma"
+nodes = ["n2"]
+
+[[block.component]]
+name = "thermodynamic_sensor"
+type = "thermodynamic_properties_sensor_ma"
+nodes = ["n2"]
+enthalpy = true
+density = true
+specific_heat = true
+entropy = true
+enthalpy_reference = "reference_temperature_liquid"
+
+[[block.component]]
+name = "transport_sensor"
+type = "transport_properties_sensor_ma"
+nodes = ["n2"]
+kinematic_viscosity_measure = true
+thermal_conductivity_measure = true
+prandtl_number_measure = true
+
+[[block]]
+name = "selector_a"
+type = "measurement_selector_ma"
+
+[[block]]
+name = "selector_b"
+type = "measurement_selector_ma"
+moisture_spec = "humidity_ratio"
+trace_gas_spec = "mole_fraction"
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "net:2"
+to = "selector_a:1"
+
+[[connection]]
+from = "net:2"
+to = "selector_b:1"
+
+[[connection]]
+from = "net:3"
+to = "selector_a:2"
+
+[[connection]]
+from = "net:3"
+to = "selector_b:2"
+
+[[connection]]
+from = "net:4"
+to = "selector_a:3"
+
+[[connection]]
+from = "net:4"
+to = "selector_b:3"
+
+[[connection]]
+from = "net:5"
+to = "selector_a:4"
+
+[[connection]]
+from = "net:5"
+to = "selector_b:4"
+
+[[connection]]
+from = "net:6"
+to = "selector_a:5"
+
+[[connection]]
+from = "net:6"
+to = "selector_b:5"
+
+[[connection]]
+from = "net:7"
+to = "selector_a:6"
+
+[[connection]]
+from = "net:7"
+to = "selector_b:6"
+
+[[connection]]
+from = "net:8"
+to = "selector_a:7"
+
+[[connection]]
+from = "net:8"
+to = "selector_b:7"
+
+[[connection]]
+from = "net:9"
+to = "selector_a:8"
+
+[[connection]]
+from = "net:9"
+to = "selector_b:8"
+
+[[connection]]
+from = "net:10"
+to = "selector_a:9"
+
+[[connection]]
+from = "net:10"
+to = "selector_b:9"

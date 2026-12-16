@@ -155,7 +155,8 @@ export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, Rese
 export MoistAir, MoistAirEnergy, MoistAirWater, MOIST_AIR_WATER_SUFFIX, MoistAirProperties, MoistAirPropertiesMA,
     DEFAULT_MOIST_AIR, moist_air_raw_tables, moist_air_default_temperatures, ReservoirMA, CapMA,
     InfiniteFlowResistanceMA, FlowResistanceMA, LocalRestrictionMA, ConstantVolumeChamberMA,
-    PressureTemperatureSensorMA, FlowRateSensorMA
+    PressureTemperatureSensorMA, FlowRateSensorMA, MoistureTraceGasSensorMA, ThermodynamicPropertiesSensorMA,
+    TransportPropertiesSensorMA
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
     ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,

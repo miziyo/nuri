@@ -189,6 +189,9 @@ function __init__()
     register_block_type!("sum_of_elements", params -> SumOfElements(;
         size=get(params, "size", (3, 1)), all=get(params, "sumAll", false)))
     register_block_type!("selector", params -> Selector(; width=get(params, "width", 1), indices=get(params, "ix", [1])))
+    register_block_type!("measurement_selector_ma", params -> MeasurementSelectorMA(;
+        moisture_spec=get(params, "moisture_spec", "relative_humidity"),
+        trace_gas_spec=get(params, "trace_gas_spec", "mass_fraction")))
     register_block_type!("three_element_demux", params -> ThreeElementDemux())
     register_block_type!("vector_norm", params -> VectorNorm(; width=get(params, "width", 3)))
     register_block_type!("sign", params -> Sign())
