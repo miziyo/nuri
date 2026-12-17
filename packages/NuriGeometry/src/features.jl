@@ -283,8 +283,9 @@ const DEFEATURING_MODES = ("off", "suggest", "auto")
 
 자동 defeaturing이 함정 벤치마크 (작지만 중요한 특징을 지우지 않음, 추정 영향이 실제 영향과 맞음)를
 통과했는지 표시한다. 영향 추정은 해석 작업에서 만든다. 통과 전에는 `false`로 두고 추천만 한다.
+작업 102 (NuriHeat3D)의 `benchmarks/bench_heat3d_defeaturing.jl`을 통과하여 켰다.
 """
-const AUTO_DEFEATURING_VALIDATED = false
+const AUTO_DEFEATURING_VALIDATED = true
 
 """
     FeatureImpact(estimate, reliable)

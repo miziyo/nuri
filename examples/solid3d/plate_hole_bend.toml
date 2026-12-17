@@ -1,0 +1,45 @@
+# 103 예제: 구멍이 있는 판을 한쪽 끝에 고정하고 다른 끝을 아래로 누른다.
+# 요소 크기와 큰 변형 여부는 "auto": 툴이 고른 값과 이유를 출력한다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_bend.toml
+[case]
+name = "plate_hole_bend"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.5, 0.1, 0.01]
+size = [1.0, 0.2, 0.02]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.4, 0.1, 0.01]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 0.1
+operation = "difference"
+
+[material]
+youngs_modulus = 70e9   # 알루미늄 (Pa)
+poisson_ratio = 0.33
+density = 2700.0
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, -100.0]   # 전체 힘 (N). 400 N이면 문턱 1%에 걸린다.
+
+[body]
+gravity = [0.0, 0.0, -9.81]
+
+[analysis]
+geometric_nonlinearity = "auto"   # "auto", "off" (선형), "on" (큰 변형)
+nonlinearity_tolerance = 0.01
+buckling_check = "auto"           # 좌굴 하중 계수를 구해 λ < 10이면 경고
+
+[output]
+vtk = "plate_hole_bend.vtk"

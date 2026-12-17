@@ -2,10 +2,13 @@
 # 버전, 솔버 목록, 실행 결과를 기존 형식으로 출력한다.
 
 using NuriCore
+using NuriFlow3D
 using NuriGrid3D
 using NuriHeat
+using NuriHeat3D
 using NuriMultibody
 using NuriNetwork
+using NuriSolid3D
 using NuriSystem
 
 function main(args)

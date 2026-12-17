@@ -1,0 +1,13 @@
+SetFactory("OpenCASCADE");
+Box(1) = {-0.05, -0.03, -0.005, 0.1, 0.06, 0.01};
+Cylinder(2) = {-0.02, 0.005, -0.01, 0, 0, 0.02, 0.008};
+BooleanDifference(3) = { Volume{1}; Delete; }{ Volume{2}; Delete; };
+Point(100) = {0.03, 0.0, 0.0, 1.0};
+Point(101) = {0.0, 0.02, 0.0, 1.0};
+Point(102) = {0.04, -0.02, 0.004, 1.0};
+Point(103) = {-0.02, -0.02, -0.004, 1.0};
+Point{100,101,102,103} In Volume{3};
+Mesh.CharacteristicLengthMax = 0.0012;
+Mesh.ElementOrder = 2;
+Mesh.SecondOrderLinear = 0;
+Physical Volume("solid") = {3};

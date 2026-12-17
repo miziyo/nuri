@@ -17,7 +17,10 @@ end
     for package in sort(readdir(joinpath(ROOT, "packages")))
         tests = joinpath(ROOT, "packages", package, "test", "runtests.jl")
         if isfile(tests)
-            include(tests)
+            # 패키지마다 따로 모듈에서 돌려, 다른 패키지가 내보낸 같은 이름 (Sphere, cell_center 등)과 부딪히지 않게 한다.
+            sandbox = Module(Symbol(package, "Tests"))
+            Core.eval(sandbox, :(include(path) = Base.include($sandbox, path)))
+            Base.include(sandbox, tests)
         end
     end
 end

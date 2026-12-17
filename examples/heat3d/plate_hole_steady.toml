@@ -1,0 +1,65 @@
+# 3D 열전도 예제: 구멍 (400 K) 뚫린 알루미늄 판, 위아래 면 대류 (h = 200 W/m²K, 300 K), 옆면 단열.
+# CalculiX 기준값: benchmarks/calculix/heat3d_plate_hole/ (측정점 온도 366.35, 381.55, 363.89, 384.61 K).
+# 실행: julia --project=. bin/nuri.jl run examples/heat3d/plate_hole_steady.toml
+[case]
+name = "plate_hole_steady"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.0, 0.0, 0.0]
+size = [0.1, 0.06, 0.01]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [-0.02, 0.005, 0.0]
+axis = [0.0, 0.0, 1.0]
+radius = 0.008
+length = 0.02
+operation = "difference"
+
+[material]
+conductivity = 200.0
+
+[[boundary]]
+kind = "temperature"
+temperature = 400.0
+region = { type = "cylinder", center = [-0.02, 0.005, 0.0], axis = [0.0, 0.0, 1.0], radius = 0.0081, length = 0.02 }
+
+[[boundary]]
+kind = "convection"
+h = 200.0
+ambient = 300.0
+region = { type = "box", center = [0.0, 0.0, 0.005], size = [1.0, 1.0, 1e-9] }
+
+[[boundary]]
+kind = "convection"
+h = 200.0
+ambient = 300.0
+region = { type = "box", center = [0.0, 0.0, -0.005], size = [1.0, 1.0, 1e-9] }
+
+[mesh]
+root_cells = "auto"
+surface_level = "auto"
+interior_level = "auto"
+max_level = "auto"
+goal_refinement = "auto"
+
+[defeaturing]
+mode = "off"
+
+[[probe]]
+name = "A"
+point = [0.03, 0.0, 0.0]
+
+[[probe]]
+name = "B"
+point = [0.0, 0.02, 0.0]
+
+[[probe]]
+name = "C"
+point = [0.04, -0.02, 0.004]
+
+[[probe]]
+name = "D"
+point = [-0.02, -0.02, -0.004]

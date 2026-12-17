@@ -157,9 +157,9 @@ using NuriCore
         @test !protrusion.protected
         @test_throws ArgumentError defeature(protected_scan, [cavity.id])
 
-        # 정책: auto는 함정 벤치마크 통과 전에는 추천만 한다.
+        # 정책: auto는 함정 벤치마크 통과 전 (validated = false)에는 추천만 한다.
         log = DecisionLog()
-        removed = plan_defeaturing!(log, protected_scan, "auto")
+        removed = NuriGeometry.decide_defeaturing!(log, protected_scan, "auto", Dict{Int, FeatureImpact}(), 0.01, false)
         @test isempty(removed)
         modes = Dict(decision.name => decision for decision in log)
         @test modes["defeaturing.mode"].value == "suggest"
@@ -172,7 +172,7 @@ using NuriCore
         # 영향 추정이 있어도 함정 벤치마크 통과 전에는 추천만. 추정 영향은 기록된다.
         impacts = Dict(protrusion.id => FeatureImpact(0.001, true), cavity.id => FeatureImpact(0.5, true))
         impact_log = DecisionLog()
-        @test isempty(plan_defeaturing!(impact_log, protected_scan, "auto"; impacts=impacts))
+        @test isempty(NuriGeometry.decide_defeaturing!(impact_log, protected_scan, "auto", impacts, 0.01, false))
         impact_decisions = Dict(decision.name => decision for decision in impact_log)
         @test occursin("함정 벤치마크", impact_decisions["defeaturing.mode"].reason)
         @test impact_decisions["feature.$(protrusion.id)"].estimate == 0.001
@@ -188,6 +188,9 @@ using NuriCore
         for (case_impacts, expected) in cases
             @test NuriGeometry.decide_defeaturing!(DecisionLog(), free_scan, "auto", case_impacts, 0.01, true) == expected
         end
+        # 공개 경로: 작업 102의 함정 벤치마크를 통과하여 깃발이 켜져 있다.
+        @test AUTO_DEFEATURING_VALIDATED
+        @test plan_defeaturing!(DecisionLog(), protected_scan, "auto"; impacts=impacts) == [protrusion.id]
         validated_log = DecisionLog()
         @test !isempty(NuriGeometry.decide_defeaturing!(validated_log, protected_scan, "auto", impacts, 0.01, true))
         validated_decisions = Dict(decision.name => decision for decision in validated_log)
