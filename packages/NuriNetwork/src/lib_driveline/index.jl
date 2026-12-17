@@ -10,3 +10,14 @@ export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
 export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
        NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
        VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper
+
+include("sinusoidal_sources.jl")
+include("noise_sources.jl")
+include("power_sensors.jl")
+
+export SinusoidalWave, SinusoidalFlowSource, SinusoidalAcrossSource
+export SinusoidalTorqueSource, SinusoidalForceSource, SinusoidalRotationalVelocitySource,
+       SinusoidalTranslationalVelocitySource
+export NoiseSequence, noise_value, noise_at_time, NoiseFlowSource, NoiseAcrossSource
+export TorqueNoiseSource, ForceNoiseSource, RotationalVelocityNoiseSource, TranslationalVelocityNoiseSource
+export PowerSensor, RotationalPowerSensor, TranslationalPowerSensor

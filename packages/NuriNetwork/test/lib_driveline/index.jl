@@ -2,3 +2,4 @@
 # 이 작업 폴더의 스레드만 이 파일을 고친다. include만 쓴다.
 
 include("springs_dampers.jl")
+include("sources_sensors.jl")
