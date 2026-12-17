@@ -493,6 +493,10 @@ const NETWORK_COMPONENT_TYPES = (
     controlled_angular_velocity_source=(ControlledAngularVelocitySource, (;)),
     translational_motion_sensor=(TranslationalMotionSensor, (offset=:initial_position_m,)),
     rotational_motion_sensor=(RotationalMotionSensor, (offset=:initial_angle_rad,)),
+    rotational_multibody_interface=(RotationalMultibodyInterface, (
+        velocity_filter=:velocity_filter_s, initial_velocity=:initial_velocity_rad_s)),
+    translational_multibody_interface=(TranslationalMultibodyInterface, (
+        velocity_filter=:velocity_filter_s, initial_velocity=:initial_velocity_m_s)),
     force_sensor=(ForceSensor, (;)),
     torque_sensor=(TorqueSensor, (;)),
     gear_box=(GearBox, (ratio=:ratio,)),

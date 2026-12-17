@@ -1,0 +1,184 @@
+# 작업 060b의 시험 모델 MI1 (benchmarks/multibody_interface_fixtures.jl과 같은 모델).
+# 3D 기구: World x축을 따라 가는 수레 (4 kg)와 수레에 매단 막대 (2 kg). 중력은 −y다.
+# 1D 회로망: 관절마다 인터페이스 — 스프링·감쇠기 — 질량 (관성) — 사인파 힘 (토크) 원천.
+# 관절의 속도 신호가 인터페이스로 가고, 인터페이스의 힘·토크 신호가 관절로 돌아온다.
+# 기구 출력: 1 x [m], 2 q [rad], 3 v [m/s], 4 w [rad/s], 5 구속 잔차.
+# 실행: julia --project=. bin/nuri.jl run examples/multibody/cart_pendulum_interface.toml
+
+[case]
+name = "cart_pendulum_interface"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "force"
+type = "sine_wave"
+amplitude = 20.0
+bias = 0.0
+frequency_angular = 5.0
+phase = 0.0
+
+[[block]]
+name = "torque"
+type = "sine_wave"
+amplitude = 6.0
+bias = 0.0
+frequency_angular = 3.0
+phase = 0.5
+
+[[block]]
+name = "mechanism"
+type = "multibody"
+gravity = [0.0, -9.80665, 0.0]
+
+[[block.element]]
+type = "rigid_transform"
+name = "rail"
+base = "world"
+rotation_axis = [0.0, 1.0, 0.0]
+rotation_angle = 1.5707963267948966
+
+[[block.element]]
+type = "prismatic"
+name = "slide"
+base = "rail"
+position0 = 0.1
+velocity0 = 0.4
+force_input = true
+
+[[block.element]]
+type = "rigid_transform"
+name = "cart_frame"
+base = "slide"
+rotation_axis = [0.0, 1.0, 0.0]
+rotation_angle = -1.5707963267948966
+
+[[block.element]]
+type = "solid"
+name = "cart"
+frame = "cart_frame"
+shape = "brick"
+dimensions = [0.4, 0.2, 0.2]
+mass = 4.0
+
+[[block.element]]
+type = "revolute"
+name = "pin"
+base = "cart_frame"
+angle0 = -0.8
+rate0 = 1.5
+torque_input = true
+
+[[block.element]]
+type = "rigid_transform"
+name = "center"
+base = "pin"
+translation = [0.5, 0.0, 0.0]
+
+[[block.element]]
+type = "solid"
+name = "rod"
+frame = "center"
+shape = "brick"
+dimensions = [1.0, 0.1, 0.05]
+mass = 2.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "joint_v"
+type = "translational_multibody_interface"
+nodes = ["rt", "ground"]
+
+[[block.component]]
+name = "joint_w"
+type = "rotational_multibody_interface"
+nodes = ["rr", "ground"]
+
+[[block.component]]
+name = "kt"
+type = "translational_spring"
+nodes = ["m", "rt"]
+spr_rate = 300.0
+
+[[block.component]]
+name = "dt"
+type = "translational_damper"
+nodes = ["m", "rt"]
+D = 5.0
+
+[[block.component]]
+name = "kr"
+type = "rotational_spring"
+nodes = ["j", "rr"]
+spr_rate = 40.0
+
+[[block.component]]
+name = "dr"
+type = "rotational_damper"
+nodes = ["j", "rr"]
+D = 0.5
+
+[[block.component]]
+name = "mass"
+type = "mass"
+nodes = ["m"]
+mass = 1.5
+
+[[block.component]]
+name = "inertia"
+type = "inertia"
+nodes = ["j"]
+inertia = 0.3
+
+[[block.component]]
+name = "force"
+type = "controlled_force_source"
+nodes = ["m", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "controlled_torque_source"
+nodes = ["j", "ground"]
+
+[[block.component]]
+name = "mass_motion"
+type = "translational_motion_sensor"
+nodes = ["m", "ground"]
+
+[[block.component]]
+name = "inertia_motion"
+type = "rotational_motion_sensor"
+nodes = ["j", "ground"]
+
+[[connection]]
+from = "mechanism:3"
+to = "net:1"
+
+[[connection]]
+from = "mechanism:4"
+to = "net:2"
+
+[[connection]]
+from = "force:1"
+to = "net:3"
+
+[[connection]]
+from = "torque:1"
+to = "net:4"
+
+[[connection]]
+from = "net:1"
+to = "mechanism:1"
+
+[[connection]]
+from = "net:2"
+to = "mechanism:2"

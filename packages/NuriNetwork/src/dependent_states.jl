@@ -199,7 +199,15 @@ function derivative_partial!(matrix, sample, offset, block, modes, point)
     return nothing
 end
 
-function check_input_constraints(left_null, input_matrix)
+function input_constraint_message(block)
+    message = "dependent states driven by inputs are not supported (input derivatives are unknown)"
+    if any(component -> component isa MultibodyInterface, block.components)
+        return message * "; set velocity_filter_s on the multibody interface (for example 1e-3 s)"
+    end
+    return message
+end
+
+function check_input_constraints(left_null, input_matrix, block)
     tolerance = 1e-12 * max(1.0, maximum(abs, left_null; init=0.0) * maximum(abs, input_matrix; init=0.0))
     for column in axes(input_matrix, 2), constraint in axes(left_null, 2)
         value = 0.0
@@ -207,7 +215,7 @@ function check_input_constraints(left_null, input_matrix)
             value += left_null[row, constraint] * input_matrix[row, column]
         end
         if abs(value) > tolerance
-            throw(ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown)"))
+            throw(ArgumentError(input_constraint_message(block)))
         end
     end
     return nothing
@@ -339,7 +347,7 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
     derivative_partial!(derivative_matrix, derivative_sample, offset_derivative, block, work.modes, zero_point)
     input_matrix = zeros(N, length(u))
     residual_partial!(input_matrix, sample, scratch_jacobian, offset_residual, block, work.modes, zero_point, u)
-    check_input_constraints(left_null, input_matrix)
+    check_input_constraints(left_null, input_matrix, block)
 
     # Wᵀ의 독립 열에 해당하는 J의 행을 지운다.
     pivots, _ = NuriCore.qr_column_pivoted!(Matrix(transpose(left_null)), 0.0)
