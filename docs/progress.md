@@ -26,10 +26,10 @@
 | 라이브러리 | 완료 / 전체 | 비율 |
 |---|---|---|
 | Simscape Foundation | 294 / 294 | 100% |
-| Simscape Driveline | 32 / 196 | 16.3% |
+| Simscape Driveline | 61 / 196 | 31.1% |
 | Simscape Electrical | 1 / 286 | 0.3% |
 | Simscape Fluids, Fluids (Hydraulics), Battery | 10 / 320 | 3.1% |
-| 합계 | 337 / 1,096 | 30.7% |
+| 합계 | 366 / 1,096 | 33.4% |
 
 ## 남은 순서
 
