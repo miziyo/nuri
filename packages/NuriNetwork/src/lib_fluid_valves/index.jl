@@ -11,6 +11,8 @@ include("domain_orifices.jl")
 include("spool_valves.jl")
 include("directional_valves.jl")
 include("domain_spool_valves.jl")
+include("valve_geometries.jl")
+include("flow_control_valves.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -26,3 +28,7 @@ export DomainSpoolValve, TwoWayDirectionalValveG, ThreeWayDirectionalValveG, Fou
        TwoWayDirectionalValveTL, ThreeWayDirectionalValveTL, FourWayTwoPositionValveTL, FourWayThreePositionValveTL,
        TwoWayDirectionalValveMA, ThreeWayDirectionalValveMA, FourWayTwoPositionValveMA, FourWayThreePositionValveMA,
        FourWayTwoPositionValve2P, FourWayThreePositionValve2P
+export ValveGeometry, GateGeometry, NeedleGeometry, StemPoppetGeometry, SharpBallPoppetGeometry,
+       ConicalBallPoppetGeometry, RotaryBallGeometry, GeometryValve
+export BallValveIL, GateValveIL, NeedleValveIL, PoppetValveIL, BallValveH, GateValveH, NeedleValveH, PoppetValveH,
+       BallValveG, BallValveMA, GateValveG, GateValveTL, GateValveMA, PoppetValveG, PoppetValveTL, PoppetValveMA
