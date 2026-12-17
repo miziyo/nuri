@@ -1,0 +1,145 @@
+[case]
+name = "two_phase_sources"
+solver = "system"
+
+# 작업 059g3의 시험 모델 TP4 (benchmarks/two_phase_basic_fixtures.jl과 같은 망). 끓이개.
+# 액체 저장조 (1e5 Pa, 300 K) → 압력 원천 (입력 Δp 2e5–3e5 Pa, 등엔트로피 일률) → 유동 저항 → 2포트 체적실
+# (5e-3 m³, 3e5 Pa, 건도 0.3, 열 저항으로 입력 온도 원천 440–500 K) → 부피 유량 원천 (입력 1e-3–3e-3 m³/s, 등엔트로피)
+# → 유량 센서 → 대기 저장조 (300 K). 출력: ṁ, Φ, 체적실 쪽 절점 (p, T, u), 펌프 출구 절점 (p, T, u).
+# 물성 블록은 기본 물 표 (IAPWS-IF97로 만든 표)를 쓴다.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 5e4
+bias = 2.5e5
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 30.0
+bias = 470.0
+frequency_SI = 0.25
+phase = 0.0
+
+[[block]]
+name = "u3"
+type = "sine_wave"
+amplitude = 1e-3
+bias = 2e-3
+frequency_SI = 0.5
+phase = 0.5
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "two_phase_fluid_properties_2p"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_2p"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 1e5
+energy_spec = "temperature"
+reservoir_temperature = 300.0
+area_A = 1e-3
+
+[[block.component]]
+name = "pump"
+type = "pressure_source_2p"
+nodes = ["n0", "n1"]
+area_A = 1e-3
+area_B = 0.002
+
+[[block.component]]
+name = "resistance"
+type = "flow_resistance_2p"
+nodes = ["n1", "n2"]
+delta_p_nominal = 1e5
+mdot_nominal = 0.005
+area = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_2p"
+nodes = ["n2", "n3", "h"]
+volume = 5e-3
+num_ports = 2
+area_A = 1e-3
+area_B = 1e-3
+energy_spec = "quality"
+p_init = 3e5
+x_init = 0.3
+time_constant = 0.1
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "s"]
+resistance = 0.01
+
+[[block.component]]
+name = "temperature_source"
+type = "controlled_temperature_source"
+nodes = ["ground", "s"]
+
+[[block.component]]
+name = "flow_source"
+type = "flow_rate_source_2p"
+nodes = ["n3", "n4"]
+flow_type = "volumetric"
+area_A = 1e-3
+area_B = 1e-3
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_2p"
+nodes = ["n4", "n5"]
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_2p"
+nodes = ["n5"]
+energy_spec = "temperature"
+reservoir_temperature = 300.0
+area_A = 1e-3
+
+[[block.component]]
+name = "sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n3"]
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "pump_sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n1"]
+temperature = true
+internal_energy = true
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u3:1"
+to = "net:3"

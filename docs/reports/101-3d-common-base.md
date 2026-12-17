@@ -23,7 +23,7 @@
 
 명령 (클라우드, conda-forge julia 1.13.4): 각 패키지 `test/runtests.jl`과 벤치마크 파일을 `julia --project=.`로 실행.
 
-- NuriGeometry 80개, NuriGrid3D 10,751개, NuriCore 자동 설정 11개 통과.
+- NuriGeometry 93개, NuriGrid3D 10,751개, NuriCore 자동 설정 11개 통과.
 - G1 STL 상자 거리 최대 오차 5.6e-17 m.
 - G2 구 부피 상대 오차: 단계 2 3.3e-4, 3 5.0e-5, 4 3.8e-5, 5 8.8e-6 (고립 조각 0). 부분 칸 표본 (8³) 때문에 차수가 고르지 않아 관측 차수는 판정에 쓰지 않는다.
 - G3 판 + 구멍: 형상 기준 3,141칸, 균일 최대 단계 227,645칸 (비 0.014).
@@ -32,7 +32,7 @@
 
 ## 명세와 다른 점
 
-없음.
+- 열전도 작업 102의 요청으로 `plan_defeaturing!`에 `impacts` (특징 번호 → `FeatureImpact(추정 영향, 신뢰)`)와 `impact_threshold` (기본 1%)를 더했다. 영향 추정이 없으면 깃발과 상관없이 `"auto"`를 추천으로 낮춘다.
 
 ## 겪은 문제
 

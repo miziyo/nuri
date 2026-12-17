@@ -1,0 +1,111 @@
+# 4절 링크 (Grashof 크랭크-로커): 바닥 4 m, 크랭크 1 m, 커플러 3 m, 로커 3.5 m.
+# 크랭크 각은 우선순위 높음, 커플러·로커 각은 처음 추정이다. 고리는 C 핀에서 자른다.
+# 실행: julia --project=. bin/nuri.jl run examples/multibody/four_bar.toml
+
+[case]
+name = "four_bar"
+solver = "multibody"
+
+[mechanism]
+gravity = [0.0, -9.80665, 0.0]
+
+[simulation]
+t_end = 5.0
+n_steps = 250
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+
+[export]
+motion_csv = "four_bar_motion.csv"
+
+[[element]]
+type = "revolute"
+name = "A"
+base = "world"
+angle0 = 1.0471975511965976
+rate0 = 2.0
+
+[[element]]
+type = "rigid_transform"
+name = "crank_center"
+base = "A"
+translation = [0.5, 0.0, 0.0]
+
+[[element]]
+type = "solid"
+name = "crank"
+frame = "crank_center"
+shape = "brick"
+dimensions = [1.0, 0.1, 0.05]
+
+[[element]]
+type = "rigid_transform"
+name = "crank_end"
+base = "A"
+translation = [1.0, 0.0, 0.0]
+
+[[element]]
+type = "revolute"
+name = "B"
+base = "crank_end"
+angle0 = -0.9
+priority = "low"
+
+[[element]]
+type = "rigid_transform"
+name = "coupler_center"
+base = "B"
+translation = [1.5, 0.0, 0.0]
+
+[[element]]
+type = "solid"
+name = "coupler"
+frame = "coupler_center"
+shape = "brick"
+dimensions = [3.0, 0.1, 0.05]
+color = [0.9, 0.5, 0.2]
+
+[[element]]
+type = "rigid_transform"
+name = "coupler_end"
+base = "B"
+translation = [3.0, 0.0, 0.0]
+
+[[element]]
+type = "rigid_transform"
+name = "rocker_pivot"
+base = "world"
+translation = [4.0, 0.0, 0.0]
+
+[[element]]
+type = "revolute"
+name = "D"
+base = "rocker_pivot"
+angle0 = 1.8
+priority = "low"
+
+[[element]]
+type = "rigid_transform"
+name = "rocker_center"
+base = "D"
+translation = [1.75, 0.0, 0.0]
+
+[[element]]
+type = "solid"
+name = "rocker"
+frame = "rocker_center"
+shape = "brick"
+dimensions = [3.5, 0.1, 0.05]
+color = [0.3, 0.7, 0.4]
+
+[[element]]
+type = "rigid_transform"
+name = "rocker_end"
+base = "D"
+translation = [3.5, 0.0, 0.0]
+
+[[element]]
+type = "revolute"
+name = "C"
+base = "coupler_end"
+follower = "rocker_end"

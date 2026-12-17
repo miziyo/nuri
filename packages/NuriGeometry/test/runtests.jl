@@ -165,6 +165,36 @@ using NuriCore
         @test modes["defeaturing.mode"].value == "suggest"
         @test modes["feature.$(cavity.id)"].value == "keep"
         @test modes["feature.$(protrusion.id)"].mode == :suggest
+        # 영향 추정 없이 auto: 깃발과 상관없이 추천만 (이유는 영향 추정 없음)
+        no_impact_log = DecisionLog()
+        @test isempty(plan_defeaturing!(no_impact_log, protected_scan, "auto"))
+        @test occursin("영향 추정이 없어", no_impact_log.decisions[1].reason)
+        # 영향 추정이 있어도 함정 벤치마크 통과 전에는 추천만. 추정 영향은 기록된다.
+        impacts = Dict(protrusion.id => FeatureImpact(0.001, true), cavity.id => FeatureImpact(0.5, true))
+        impact_log = DecisionLog()
+        @test isempty(plan_defeaturing!(impact_log, protected_scan, "auto"; impacts=impacts))
+        impact_decisions = Dict(decision.name => decision for decision in impact_log)
+        @test occursin("함정 벤치마크", impact_decisions["defeaturing.mode"].reason)
+        @test impact_decisions["feature.$(protrusion.id)"].estimate == 0.001
+        # 검증된 뒤의 auto (내부 경로로 시험): 보호 특징은 남기고, 작은 영향만 지우고, 큰 영향·불신·추정 없음은 남김
+        free_scan = detect_features(part; feature_radius_m=0.05, spacing_m=0.0125)
+        free_cavity = only(filter(feature -> feature.kind == :cavity, free_scan.features))
+        free_protrusion = only(filter(feature -> feature.kind == :protrusion, free_scan.features))
+        cases = (
+            (Dict(free_protrusion.id => FeatureImpact(0.001, true), free_cavity.id => FeatureImpact(0.5, true)), [free_protrusion.id]),
+            (Dict(free_protrusion.id => FeatureImpact(0.001, false)), Int[]),
+            (Dict{Int, FeatureImpact}(), Int[]),
+        )
+        for (case_impacts, expected) in cases
+            @test NuriGeometry.decide_defeaturing!(DecisionLog(), free_scan, "auto", case_impacts, 0.01, true) == expected
+        end
+        validated_log = DecisionLog()
+        @test !isempty(NuriGeometry.decide_defeaturing!(validated_log, protected_scan, "auto", impacts, 0.01, true))
+        validated_decisions = Dict(decision.name => decision for decision in validated_log)
+        @test validated_decisions["feature.$(cavity.id)"].value == "keep"
+        @test validated_decisions["feature.$(protrusion.id)"].value == "remove"
+        @test_throws ArgumentError FeatureImpact(-0.1, true)
+        @test_throws ArgumentError plan_defeaturing!(DecisionLog(), protected_scan, "suggest"; impact_threshold=0.0)
         @test isempty(plan_defeaturing!(DecisionLog(), protected_scan, "off"))
         @test_throws ArgumentError plan_defeaturing!(DecisionLog(), protected_scan, "maybe")
         @test_throws ArgumentError detect_features(part; feature_radius_m=0.05, spacing_m=0.1)

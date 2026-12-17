@@ -16,7 +16,7 @@ struct TriangleMesh <: Shape
         end
         for triangle in triangles
             for vertex_index in triangle
-                if !(1 <= vertex_index <= length(vertices))
+                if vertex_index < 1 || vertex_index > length(vertices)
                     throw(ArgumentError("triangle vertex index $(vertex_index) is out of range 1:$(length(vertices))"))
                 end
             end
@@ -40,7 +40,7 @@ ASCII 또는 이진 STL 파일을 읽는다. 좌표에 `scale`을 곱해 m로 �
 같은 좌표의 꼭짓점은 하나로 합친다.
 """
 function read_stl(path::AbstractString; scale::Real=1.0)
-    if !(scale > 0)
+    if isnan(scale) || scale <= 0
         throw(ArgumentError("STL scale must be positive, got $(scale)"))
     end
     bytes = read(path)

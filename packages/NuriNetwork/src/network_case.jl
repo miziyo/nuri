@@ -370,6 +370,19 @@ const NETWORK_COMPONENT_TYPES = (
         energy_flow_measure=:energy_flow)),
     pressure_internal_energy_sensor_2p=(PressureInternalEnergySensor2P, (reference=:reference, pressure=:pressure,
         pressure_spec=:pressure_spec, temperature=:temperature, internal_energy=:internal_energy)),
+    saturation_properties_sensor_2p=(SaturationPropertiesSensor2P, (temperature_measure=:temperature_measure,
+        pressure_measure=:pressure_measure, energy_measure=:energy_measure, density_measure=:density_measure)),
+    thermodynamic_properties_sensor_2p=(ThermodynamicPropertiesSensor2P, (temperature=:temperature,
+        enthalpy=:enthalpy, density=:density, specific_volume=:specific_volume, entropy=:entropy)),
+    transport_properties_sensor_2p=(TransportPropertiesSensor2P, (dynamic_viscosity_measure=:dynamic_viscosity_measure,
+        kinematic_viscosity_measure=:kinematic_viscosity_measure,
+        thermal_conductivity_measure=:thermal_conductivity_measure, prandtl_number_measure=:prandtl_number_measure)),
+    vapor_quality_sensor_2p=(VaporQualitySensor2P, (vapor_fraction_spec=:vapor_fraction_spec,)),
+    pressure_source_2p=(PressureSource2P, (source_type=:source_type, pressure_differential=:pressure_differential_Pa,
+        power_spec=:power_spec, area_A=:area_A_m2, area_B=:area_B_m2)),
+    flow_rate_source_2p=(FlowRateSource2P, (source_type=:source_type, flow_type=:flow_type,
+        mass_flow=:mass_flow_kg_s, volumetric_flow=:volumetric_flow_m3_s, power_spec=:power_spec, area_A=:area_A_m2,
+        area_B=:area_B_m2)),
     custom_hydraulic_fluid=(CustomHydraulicFluid, (density=:density_kg_m3, viscosity_kin=:kinematic_viscosity_m2_s,
         bulk=:bulk_modulus_Pa, alpha=:air_fraction)),
     constant_area_hydraulic_orifice=(ConstantAreaHydraulicOrifice, (area=:area_m2, C_d=:discharge_coefficient,
@@ -901,6 +914,9 @@ function network_component_from_params(params)
             push!(keywords, keyword => case_entry(CLUTCH_TRANSITION_MODELS, value, "transition model"))
         elseif constructor === DiscFrictionClutch && keyword === :unidirectional
             push!(keywords, keyword => case_entry(CLUTCH_DIRECTIONALITIES, value, "directionality"))
+        elseif constructor === SaturationPropertiesSensor2P && keyword in (:temperature_measure, :pressure_measure)
+            # 포화 센서의 온도·압력 측정은 논리값이다 (다른 블록의 pressure_measure는 선택 문자열이다).
+            push!(keywords, keyword => value)
         elseif keyword in (:orientation, :output_direction, :parameterization, :rack_direction,
                 :conductivity_type, :geometry, :coefficient_type, :direction, :initial_state, :shift_linkage,
                 :interpolation, :spacing, :thread_direction, :driveshaft_location, :bulk_modulus_model, :pressure_spec,
@@ -908,7 +924,9 @@ function network_component_from_params(params)
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
                 :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
-                :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec, :energy_spec) ||
+                :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec, :energy_spec,
+                :density_measure, :vapor_fraction_spec) ||
+                (constructor === SaturationPropertiesSensor2P && key === :energy_measure) ||
                 (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA,
                     PressureInternalEnergySensor2P) &&
                  key === :reference)

@@ -29,7 +29,7 @@ mutable struct Octree
 end
 
 function Octree(origin, root_size_m::Real, root_dims)
-    if !(root_size_m > 0)
+    if isnan(root_size_m) || root_size_m <= 0
         throw(ArgumentError("root cell size must be positive, got $(root_size_m)"))
     end
     if !all(root_dims .>= 1)
@@ -196,7 +196,7 @@ function balance!(tree::Octree)
     while changed
         changed = false
         for key in leaf_keys(tree)
-            if !(key in tree.leaves)
+            if key ∉ tree.leaves
                 continue
             end
             for axis in 1:3

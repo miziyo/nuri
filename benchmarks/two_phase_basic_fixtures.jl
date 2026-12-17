@@ -7,17 +7,24 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 export TWO_PHASE_BASIC_MODELS, TWO_PHASE_BASIC_STEPS, TWO_PHASE_BASIC_END_S, TWO_PHASE_BASIC_INPUTS,
     TWO_PHASE_BASIC_REFERENCE_LIMITS, TWO_PHASE_BASIC_SIMSCAPE_LIMITS, TWO_PHASE_P1_RESERVOIRS, TWO_PHASE_P1_CHAMBERS,
     build_two_phase_basic_network, build_two_phase_basic_system, two_phase_network_p1, two_phase_basic_record,
+    TWO_PHASE_P2_RESERVOIRS, two_phase_network_p2, add_two_phase_property_sensors!, TWO_PHASE_SENSORS_REFERENCE_LIMITS,
+    TWO_PHASE_SENSORS_SIMSCAPE_LIMIT, TWO_PHASE_SOURCES_REFERENCE_LIMITS, TWO_PHASE_SOURCES_SIMSCAPE_LIMITS,
+    TWO_PHASE_P3_BRANCHES, two_phase_network_p3,
     two_phase_basic_relative_error
 
 const TWO_PHASE_BASIC_MODELS = ("TP1", "TP2")
 const TWO_PHASE_BASIC_STEPS = 200
-const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0)
+const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0, TP3=4.0, TP4=4.0, TP5=4.0)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
-# TP1: 조임 면적 [m²]. TP2: 온도 원천 [K].
+# TP1: 조임 면적 [m²]. TP2: 온도 원천 [K]. TP4: 압력 차 [Pa], 온도 원천 [K], 부피 유량 [m³/s].
+# TP5: 온도 원천 [K], 질량 유량 [kg/s].
 const TWO_PHASE_BASIC_INPUTS = (
     TP1=((1.5e-7, 3e-7, 0.5, 0.3),),
     TP2=((40.0, 340.0, 0.25, 0.0),),
+    TP3=((40.0, 340.0, 0.25, 0.0),),
+    TP4=((5e4, 2.5e5, 0.5, 0.0), (30.0, 470.0, 0.25, 0.0), (1e-3, 2e-3, 0.5, 0.5)),
+    TP5=((30.0, 395.0, 0.25, 0.0), (0.003, 0.001, 0.5, 0.3)),
 )
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
@@ -35,6 +42,28 @@ const TWO_PHASE_BASIC_REFERENCE_LIMITS = (
 # rtol 1e-10에서 simscape_two_phase_basic.m의 ode15s 결과 (RelTol 1e-10, AbsTol 1e-13)와 비교하는 한계다.
 # TP1: 측정 최대 2.73e-8 (DOPRI5)의 4배를 올림했다. TP2: 측정 최대 6.60e-8 (DOPRI5)의 4배를 올림했다.
 const TWO_PHASE_BASIC_SIMSCAPE_LIMITS = (TP1=2e-7, TP2=3e-7)
+
+# 작업 059g2 TP3 (TP2 + 절점 n2의 물성 센서)의 한계. 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10이다.
+# 기준은 two_phase_basic_reference.m의 TP2 해 (ode89, RelTol 1e-13)의 절점 값에서 따로 계산한 센서 값이다.
+# 측정 (2026-12-17, DOPRI5 / BDF / NDF): 2.48e-5, 2.88e-6, 6.58e-8 / 9.13e-6, 2.37e-7, 4.80e-9 / 9.95e-6, 2.38e-7, 4.91e-9.
+# 한계는 측정값의 4배를 유효 숫자 1개로 올린 값이다. 기준해와 Simscape 기록의 차이는 9.8e-10이다.
+const TWO_PHASE_SENSORS_REFERENCE_LIMITS = ((1e-4, 2e-5, 3e-7), (4e-5, 1e-6, 2e-8), (4e-5, 1e-6, 2e-8))
+# rtol 1e-10에서 Simscape 기록 (ode15s, RelTol 1e-10)과 비교하는 한계다. 측정 최대 6.60e-8 (DOPRI5)의 4배를 올림했다.
+const TWO_PHASE_SENSORS_SIMSCAPE_LIMIT = 3e-7
+
+# 작업 059g3 TP4, TP5 (원천)의 한계. 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10이다.
+# 기준은 two_phase_basic_reference.m의 ode89 해 (RelTol 1e-13)다. 기준해와 Simscape 기록의 차이: TP4 7.0e-10, TP5 5.1e-10.
+# 한계는 측정값의 4배를 유효 숫자 1개로 올린 값이다.
+const TWO_PHASE_SOURCES_REFERENCE_LIMITS = (
+    # TP4 측정 (2026-12-17, DOPRI5 / BDF / NDF): 1.68e-4, 2.55e-6, 1.60e-8 / 1.24e-4, 1.82e-6, 5.38e-8 /
+    # 9.23e-5, 2.60e-6, 5.06e-8.
+    TP4=((7e-4, 2e-5, 7e-8), (5e-4, 8e-6, 3e-7), (4e-4, 2e-5, 3e-7)),
+    # TP5 측정: 6.05e-5, 2.27e-6, 1.57e-8 / 3.65e-6, 6.00e-8, 2.28e-9 / 4.58e-6, 7.86e-8, 2.32e-9.
+    TP5=((3e-4, 1e-5, 7e-8), (2e-5, 3e-7, 1e-8), (2e-5, 4e-7, 1e-8)),
+)
+# rtol 1e-10에서 Simscape 기록 (ode15s, RelTol 1e-10)과 비교하는 한계다.
+# TP4: 측정 최대 5.39e-8 (BDF)의 4배를 올림했다. TP5: 측정 최대 1.58e-8 (DOPRI5)의 4배를 올림했다.
+const TWO_PHASE_SOURCES_SIMSCAPE_LIMITS = (TP4=3e-7, TP5=7e-8)
 
 # 머리 줄 하나가 있는 쉼표 구분 CSV의 숫자를 행렬 (행 = 파일 행)로 읽는다.
 function read_csv_numbers(path)
@@ -106,10 +135,151 @@ function two_phase_network_tp2()
     return network
 end
 
+# TP4 (059g3 끓이개): 액체 저장조 (1e5 Pa, 300 K) → 압력 원천 (입력 Δp, 등엔트로피, S_B 2e-3 m²) → 유동 저항 (K₂)
+# → 2포트 체적실 (5e-3 m³, 3e5 Pa, 건도 0.3, 열 저항과 온도 원천) → 부피 유량 원천 (입력 V, 등엔트로피) → 유량 센서
+# → 대기 저장조 (300 K). 출력: ṁ, Φ, 절점 n3 (p, T, u), 펌프 출구 절점 n1 (p, T, u).
+function two_phase_network_tp4()
+    network = PhysicalNetwork()
+    add_component!(network, "properties", TwoPhaseFluidProperties2P(), "n0")
+    inlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=1e5, energy_spec=:temperature,
+        reservoir_temperature_K=300.0, area_m2=1e-3)
+    add_component!(network, "inlet", inlet, "n0")
+    add_component!(network, "pump", PressureSource2P(; area_A_m2=1e-3, area_B_m2=2e-3), "n0", "n1")
+    resistance = FlowResistance2P(; nominal_pressure_drop_Pa=1e5, nominal_mass_flow_kg_s=0.005, area_m2=1e-3)
+    add_component!(network, "resistance", resistance, "n1", "n2")
+    chamber = ConstantVolumeChamber2P(; volume_m3=5e-3, port_count=2, area_A_m2=1e-3, area_B_m2=1e-3,
+        energy_spec=:quality, initial_pressure_Pa=3e5, initial_quality=0.3, time_constant_s=0.1)
+    add_component!(network, "chamber", chamber, "n2", "n3", "h")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.01), "h", "s")
+    add_component!(network, "temperature_source", ControlledTemperatureSource(), "ground", "s")
+    flow_source = FlowRateSource2P(; flow_type=:volumetric, area_A_m2=1e-3, area_B_m2=1e-3)
+    add_component!(network, "flow_source", flow_source, "n3", "n4")
+    add_component!(network, "flow_sensor", FlowRateSensor2P(), "n4", "n5")
+    outlet = Reservoir2P(; energy_spec=:temperature, reservoir_temperature_K=300.0, area_m2=1e-3)
+    add_component!(network, "outlet", outlet, "n5")
+    sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "sensor", sensor, "n3")
+    pump_sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "pump_sensor", pump_sensor, "n1")
+    return network
+end
+
+# TP5 (059g3 응축과 흐름 뒤집힘): 증기 저장조 (2e5 Pa, 과열 20 K) → 압력 원천 (상수 5e4 Pa, 일률 없음) → 유동 저항 (K₂)
+# → 3포트 체적실 (2e-3 m³, 2.5e5 Pa, 420 K, 열 저항과 온도 원천).
+# B → 질량 유량 원천 (입력 ṁ, 등엔트로피, S_B 5e-4 m², 흐름이 뒤집힘) → 유량 센서 → 저장조 (2e5 Pa, 건도 0.5).
+# C → 부피 유량 원천 (A n5, B n6, 상수 −2e-4 m³/s, 일률 없음) → 저장조 (1.5e5 Pa, 350 K). 체적실 유체를 뺀다.
+# 출력: ṁ, Φ, 절점 n3 (p, T, u), 절점 n6 (p, T, u).
+function two_phase_network_tp5()
+    network = PhysicalNetwork()
+    add_component!(network, "properties", TwoPhaseFluidProperties2P(), "n0")
+    inlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, energy_spec=:superheating,
+        reservoir_superheating_K=20.0, area_m2=1e-3)
+    add_component!(network, "inlet", inlet, "n0")
+    pressure_source = PressureSource2P(; source_type=:constant, pressure_differential_Pa=5e4, power_spec=:none,
+        area_A_m2=1e-3, area_B_m2=1e-3)
+    add_component!(network, "pressure_source", pressure_source, "n0", "n1")
+    resistance = FlowResistance2P(; nominal_pressure_drop_Pa=5e4, nominal_mass_flow_kg_s=0.003, area_m2=1e-3)
+    add_component!(network, "resistance", resistance, "n1", "n2")
+    chamber = ConstantVolumeChamber2P(; volume_m3=2e-3, port_count=3, area_A_m2=1e-3, area_B_m2=1e-3, area_C_m2=1e-3,
+        energy_spec=:temperature, initial_pressure_Pa=2.5e5, initial_temperature_K=420.0, time_constant_s=0.1)
+    add_component!(network, "chamber", chamber, "n2", "n3", "n6", "h")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.02), "h", "s")
+    add_component!(network, "temperature_source", ControlledTemperatureSource(), "ground", "s")
+    flow_source = FlowRateSource2P(; area_A_m2=1e-3, area_B_m2=5e-4)
+    add_component!(network, "flow_source", flow_source, "n3", "n4")
+    add_component!(network, "flow_sensor", FlowRateSensor2P(), "n4", "n7")
+    outlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, energy_spec=:quality,
+        reservoir_quality=0.5, area_m2=1e-3)
+    add_component!(network, "outlet", outlet, "n7")
+    vent = FlowRateSource2P(; source_type=:constant, flow_type=:volumetric, volumetric_flow_m3_s=-2e-4,
+        power_spec=:none, area_A_m2=1e-3, area_B_m2=1e-3)
+    add_component!(network, "vent", vent, "n5", "n6")
+    vent_outlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=1.5e5, energy_spec=:temperature,
+        reservoir_temperature_K=350.0, area_m2=1e-3)
+    add_component!(network, "vent_outlet", vent_outlet, "n5")
+    sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "sensor", sensor, "n3")
+    vent_sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "vent_sensor", vent_sensor, "n6")
+    return network
+end
+
+# P3 가지 (059g3 정적 확인): (저장조 a, 원천, 저항 (Δp_nom [Pa], ṁ_nom [kg/s]) 또는 nothing, 저장조 b).
+# 저장조는 (압력 [Pa], 에너지 지정, 생성자 키워드, 값)이다. two_phase_basic_models.m의 P3와 같은 순서다.
+const TWO_PHASE_P3_BRANCHES = (
+    ((1e5, :temperature, :reservoir_temperature_K, 300.0),
+        PressureSource2P(; source_type=:constant, pressure_differential_Pa=2e5, area_A_m2=1e-3, area_B_m2=2e-3),
+        (1e5, 0.005), (2e5, :temperature, :reservoir_temperature_K, 300.0)),
+    ((2e5, :quality, :reservoir_quality, 0.5),
+        PressureSource2P(; source_type=:constant, pressure_differential_Pa=5e4, area_A_m2=1e-3, area_B_m2=1e-3),
+        (1e5, 0.005), (4e5, :temperature, :reservoir_temperature_K, 350.0)),
+    ((1.5e5, :superheating, :reservoir_superheating_K, 30.0),
+        PressureSource2P(; source_type=:constant, pressure_differential_Pa=1e5, power_spec=:none, area_A_m2=1e-3,
+            area_B_m2=1e-3),
+        (5e4, 0.003), (2e5, :superheating, :reservoir_superheating_K, 10.0)),
+    ((2e5, :superheating, :reservoir_superheating_K, 20.0),
+        FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=0.01, area_A_m2=1e-3, area_B_m2=5e-4),
+        nothing, (5e5, :superheating, :reservoir_superheating_K, 10.0)),
+    ((3e5, :quality, :reservoir_quality, 0.3),
+        FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=-0.005, area_A_m2=1e-3, area_B_m2=1e-3),
+        nothing, (1e5, :quality, :reservoir_quality, 0.8)),
+    ((1e5, :temperature, :reservoir_temperature_K, 300.0),
+        FlowRateSource2P(; source_type=:constant, flow_type=:volumetric, volumetric_flow_m3_s=1e-5, area_A_m2=1e-3,
+            area_B_m2=1e-3),
+        nothing, (3e5, :temperature, :reservoir_temperature_K, 320.0)),
+    ((2e5, :quality, :reservoir_quality, 0.4),
+        FlowRateSource2P(; source_type=:constant, flow_type=:volumetric, volumetric_flow_m3_s=-2e-3, area_A_m2=1e-3,
+            area_B_m2=1e-3),
+        nothing, (1.5e5, :quality, :reservoir_quality, 0.6)),
+    ((3e5, :quality, :reservoir_quality, 0.7),
+        FlowRateSource2P(; source_type=:constant, flow_type=:volumetric, volumetric_flow_m3_s=2e-3, power_spec=:none,
+            area_A_m2=1e-3, area_B_m2=1e-3),
+        nothing, (2e5, :quality, :reservoir_quality, 0.2)),
+    ((1e5, :temperature, :reservoir_temperature_K, 350.0),
+        FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=0.02, power_spec=:none, area_A_m2=1e-3,
+            area_B_m2=1e-3),
+        nothing, (4e5, :temperature, :reservoir_temperature_K, 300.0)),
+)
+
+# 지정 압력 저장조 하나를 만든다. reservoir = (압력 [Pa], 에너지 지정, 생성자 키워드, 값).
+function specified_two_phase_reservoir(reservoir)
+    pressure, spec, keyword, value = reservoir
+    return Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure, energy_spec=spec, area_m2=1e-3,
+        (keyword => value,)...)
+end
+
+"""
+    two_phase_network_p3()
+
+P3 (059g3 정적 확인): 원천 가지 9개. 가지 k는 저장조 a_k → 유량 센서 (ṁ, Φ) → 원천 → (압력 원천이면 유동 저항 →) 저장조다.
+가지끼리는 무한 저항으로 이어 물성 블록 하나를 같이 쓴다. 출력은 가지마다 (ṁ, Φ)다.
+"""
+function two_phase_network_p3()
+    network = PhysicalNetwork()
+    add_component!(network, "properties", TwoPhaseFluidProperties2P(), "a1")
+    for (k, (reservoir_a, source, resistance, reservoir_b)) in enumerate(TWO_PHASE_P3_BRANCHES)
+        add_component!(network, "reservoir_a$k", specified_two_phase_reservoir(reservoir_a), "a$k")
+        add_component!(network, "flow_sensor_$k", FlowRateSensor2P(), "a$k", "s$k")
+        add_component!(network, "source_$k", source, "s$k", "b$k")
+        if resistance === nothing
+            add_component!(network, "reservoir_b$k", specified_two_phase_reservoir(reservoir_b), "b$k")
+        else
+            nominal_pressure_drop_Pa, nominal_mass_flow_kg_s = resistance
+            flow_resistance = FlowResistance2P(; nominal_pressure_drop_Pa, nominal_mass_flow_kg_s, area_m2=1e-3)
+            add_component!(network, "resistance_$k", flow_resistance, "b$k", "c$k")
+            add_component!(network, "reservoir_b$k", specified_two_phase_reservoir(reservoir_b), "c$k")
+        end
+        if k > 1
+            add_component!(network, "branch_link_$k", InfiniteFlowResistance2P(), "a$(k - 1)", "a$k")
+        end
+    end
+    return network
+end
+
 """
     build_two_phase_basic_network(name)
 
-시험 모델 name ("TP1", "TP2")의 물리 망을 만든다. 출력 순서는 Simscape 기록의 열 순서와 같다.
+시험 모델 name ("TP1"~"TP5")의 물리 망을 만든다. 출력 순서는 Simscape 기록의 열 순서와 같다.
 """
 function build_two_phase_basic_network(name)
     if name == "TP1"
@@ -117,6 +287,17 @@ function build_two_phase_basic_network(name)
     end
     if name == "TP2"
         return two_phase_network_tp2()
+    end
+    if name == "TP3"
+        network = two_phase_network_tp2()
+        add_two_phase_property_sensors!(network, "n2", "")
+        return network
+    end
+    if name == "TP4"
+        return two_phase_network_tp4()
+    end
+    if name == "TP5"
+        return two_phase_network_tp5()
     end
     throw(ArgumentError("unknown two-phase model $name"))
 end
@@ -198,6 +379,66 @@ function two_phase_network_p1()
             previous = "c$(k - 1)"
         end
         add_component!(network, "chamber_link_$k", InfiniteFlowResistance2P(), previous, node)
+    end
+    return network
+end
+
+"""
+    add_two_phase_property_sensors!(network, node, suffix)
+
+절점 node에 059g2 물성 센서 묶음 (출력 23개)을 붙인다. 출력 순서는 two_phase_basic_models.m의
+property_sensor_blocks와 같다: 포화 (T_l, T_v, p_l, p_v, h_l, h_v, ρ_l, ρ_v), 포화 (u_l, u_v, v_l, v_v),
+열역학 (T, h, ρ, v, s), 수송 (μ, ν, k, Pr), 건도, 기공률.
+"""
+function add_two_phase_property_sensors!(network, node, suffix)
+    saturation_a = SaturationPropertiesSensor2P(; pressure_measure=true, energy_measure=:enthalpy,
+        density_measure=:density)
+    add_component!(network, "saturation_sensor_a" * suffix, saturation_a, node)
+    saturation_b = SaturationPropertiesSensor2P(; temperature_measure=false, energy_measure=:internal_energy,
+        density_measure=:specific_volume)
+    add_component!(network, "saturation_sensor_b" * suffix, saturation_b, node)
+    thermodynamic = ThermodynamicPropertiesSensor2P(; temperature=true, enthalpy=true, density=true,
+        specific_volume=true, entropy=true)
+    add_component!(network, "thermodynamic_sensor" * suffix, thermodynamic, node)
+    transport = TransportPropertiesSensor2P(; kinematic_viscosity_measure=true, thermal_conductivity_measure=true,
+        prandtl_number_measure=true)
+    add_component!(network, "transport_sensor" * suffix, transport, node)
+    add_component!(network, "quality_sensor" * suffix, VaporQualitySensor2P(), node)
+    add_component!(network, "void_fraction_sensor" * suffix, VaporQualitySensor2P(; vapor_fraction_spec=:void_fraction),
+        node)
+    return network
+end
+
+# P2 저장조: (압력 [Pa] (NaN = 대기), 에너지 지정, 생성자 키워드, 값). two_phase_basic_models.m의 P2와 같은 순서다.
+const TWO_PHASE_P2_RESERVOIRS = (
+    (2e6, :temperature, :reservoir_temperature_K, 480.0),
+    (5e5, :quality, :reservoir_quality, 0.3),
+    (3e5, :void_fraction, :reservoir_void_fraction, 0.9),
+    (1e6, :quality, :reservoir_quality, 0.05),
+    (1.5e5, :superheating, :reservoir_superheating_K, 30.0),
+    (NaN, :temperature, :reservoir_temperature_K, 300.0),
+)
+
+"""
+    two_phase_network_p2()
+
+P2 (059g2 정적 확인): 유량이 0인 저장조 6개를 무한 저항으로 잇고 저장조마다 물성 센서 묶음 (출력 23개)을 붙인다.
+"""
+function two_phase_network_p2()
+    network = PhysicalNetwork()
+    for (k, (pressure, spec, keyword, value)) in enumerate(TWO_PHASE_P2_RESERVOIRS)
+        node = "r$k"
+        if isnan(pressure)
+            reservoir = Reservoir2P(; energy_spec=spec, area_m2=1e-3, (keyword => value,)...)
+        else
+            reservoir = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure, energy_spec=spec,
+                area_m2=1e-3, (keyword => value,)...)
+        end
+        add_component!(network, "reservoir_$k", reservoir, node)
+        add_two_phase_property_sensors!(network, node, "_$k")
+        if k > 1
+            add_component!(network, "reservoir_link_$k", InfiniteFlowResistance2P(), "r$(k - 1)", node)
+        end
     end
     return network
 end

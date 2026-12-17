@@ -79,10 +79,10 @@ function detect_features(shape::Shape; feature_radius_m::Real, spacing_m::Real=f
                          protection_margin_m::Real=feature_radius_m, max_points::Integer=8_000_000)
     r = Float64(feature_radius_m)
     h = Float64(spacing_m)
-    if !(r > 0)
+    if isnan(r) || r <= 0
         throw(ArgumentError("feature radius must be positive, got $(r)"))
     end
-    if !(h > 0 && h <= r)
+    if isnan(h) || h <= 0 || h > r
         throw(ArgumentError("sample spacing must be in (0, feature radius], got $(h)"))
     end
     if protection_margin_m < 0
@@ -213,7 +213,7 @@ end
 function defeature(scan::FeatureScan, feature_ids)
     selected = Set{Int}()
     for feature_id in feature_ids
-        if !(1 <= feature_id <= length(scan.features))
+        if feature_id < 1 || feature_id > length(scan.features)
             throw(ArgumentError("unknown feature id $(feature_id)"))
         end
         feature = scan.features[feature_id]
@@ -273,8 +273,8 @@ defeaturing 동작 방식. 케이스 파일 `defeaturing.mode`의 값이다.
 
 - `"off"`: 찾지도 지우지도 않는다.
 - `"suggest"`: 찾아서 지울 후보를 추천만 한다 (형상은 그대로).
-- `"auto"`: 찾아서 보호되지 않은 특징을 지운다. 단, 함정 벤치마크를 통과하기 전에는
-  `"suggest"`로 낮춘다 (`AUTO_DEFEATURING_VALIDATED`).
+- `"auto"`: 찾아서, 보호되지 않고 추정 영향이 문턱보다 작은 특징만 지운다.
+  영향 추정이 없거나 함정 벤치마크를 통과하기 전 (`AUTO_DEFEATURING_VALIDATED = false`)에는 `"suggest"`로 낮춘다.
 """
 const DEFEATURING_MODES = ("off", "suggest", "auto")
 
@@ -287,20 +287,55 @@ const DEFEATURING_MODES = ("off", "suggest", "auto")
 const AUTO_DEFEATURING_VALIDATED = false
 
 """
-    plan_defeaturing!(log, scan, mode) -> Vector{Int}
+    FeatureImpact(estimate, reliable)
+
+특징 하나를 지웠을 때의 추정 영향. `estimate`는 목표값의 상대 변화 |Q(원래) − Q(지움)| / |Q(원래)| (무차원),
+`reliable`은 추정을 믿을 수 있는지 (예: 추정의 보증 조건을 만족하는지)다. 해석 작업이 쌍대 해로 계산한다.
+"""
+struct FeatureImpact
+    estimate::Float64
+    reliable::Bool
+    function FeatureImpact(estimate::Real, reliable::Bool)
+        if isnan(estimate) || estimate < 0
+            throw(ArgumentError("feature impact estimate must be nonnegative, got $(estimate)"))
+        end
+        return new(Float64(estimate), reliable)
+    end
+end
+
+"""
+    plan_defeaturing!(log, scan, mode; impacts=nothing, impact_threshold=0.01) -> Vector{Int}
 
 특징마다 판단을 `log`에 기록하고, 실제로 지울 특징 번호를 반환한다.
+원칙: 크기로 지우지 않고 영향으로 지운다. 모르면 지우지 않는다.
 
-- 보호된 특징: `:user`가 아니라 `:auto` 기록으로 "남김"과 보호 이유를 적는다.
-- 보호되지 않은 특징: `"suggest"`이면 `:suggest`로 "지울 후보", `"auto"`이면 `:auto`로 "지움".
-- 추정 영향은 아직 없다 (해석 작업에서 쌍대 해로 계산한다).
+- `impacts`: 특징 번호 → `FeatureImpact`. 없으면 (`nothing`) 영향을 모르는 것이다.
+- `"auto"`는 `impacts`가 있고 `AUTO_DEFEATURING_VALIDATED`가 참일 때만 지운다. 아니면 `"suggest"`로 낮추고 이유를 기록한다.
+- 보호된 특징: 언제나 남긴다 (보호 이유 기록).
+- `"auto"`에서 보호되지 않은 특징: 추정 영향이 있고, 믿을 수 있고, `impact_threshold`보다 작을 때만 지운다.
+  하나라도 아니면 남기고 그 이유를 기록한다.
+- `"suggest"`: 보호되지 않은 특징을 지울 후보로 추천한다. 추정 영향이 있으면 함께 기록한다.
 """
-function plan_defeaturing!(log::NuriCore.DecisionLog, scan::FeatureScan, mode::AbstractString)
-    if !(mode in DEFEATURING_MODES)
+function plan_defeaturing!(log::NuriCore.DecisionLog, scan::FeatureScan, mode::AbstractString;
+                           impacts::Union{Nothing, AbstractDict{Int, FeatureImpact}}=nothing,
+                           impact_threshold::Real=0.01)
+    return decide_defeaturing!(log, scan, mode, impacts, impact_threshold, AUTO_DEFEATURING_VALIDATED)
+end
+
+# 판단 본체. `validated`는 시험에서만 바꾼다 (공개 경로는 언제나 AUTO_DEFEATURING_VALIDATED).
+function decide_defeaturing!(log, scan, mode, impacts, impact_threshold, validated::Bool)
+    if mode ∉ DEFEATURING_MODES
         throw(ArgumentError("defeaturing mode must be one of $(DEFEATURING_MODES), got $(repr(mode))"))
     end
+    if isnan(impact_threshold) || impact_threshold <= 0
+        throw(ArgumentError("impact threshold must be positive, got $(impact_threshold)"))
+    end
     applied_mode = mode
-    if mode == "auto" && !AUTO_DEFEATURING_VALIDATED
+    if mode == "auto" && impacts === nothing
+        applied_mode = "suggest"
+        push!(log, NuriCore.SettingDecision("defeaturing.mode", "suggest", :auto,
+            "영향 추정이 없어 자동으로 지우지 않고 추천만 합니다"))
+    elseif mode == "auto" && !validated
         applied_mode = "suggest"
         push!(log, NuriCore.SettingDecision("defeaturing.mode", "suggest", :auto,
             "자동 지우기는 함정 벤치마크를 통과하기 전이라 추천만 합니다"))
@@ -312,12 +347,22 @@ function plan_defeaturing!(log::NuriCore.DecisionLog, scan::FeatureScan, mode::A
     for feature in scan.features
         name = "feature.$(feature.id)"
         description = feature_description(feature)
+        impact = impacts === nothing ? nothing : get(impacts, feature.id, nothing)
+        estimate = impact === nothing ? nothing : impact.estimate
         if feature.protected
-            push!(log, NuriCore.SettingDecision(name, "keep", :auto, "$(description); 남김: $(feature.protection_reason)"))
+            push!(log, NuriCore.SettingDecision(name, "keep", :auto, "$(description); 남김: $(feature.protection_reason)"; estimate=estimate))
         elseif applied_mode == "suggest"
-            push!(log, NuriCore.SettingDecision(name, "remove", :suggest, "$(description); 지울 후보 (영향 추정 전)"))
+            note = impact === nothing ? "지울 후보 (영향 추정 전)" : "지울 후보"
+            push!(log, NuriCore.SettingDecision(name, "remove", :suggest, "$(description); $(note)"; estimate=estimate))
+        elseif impact === nothing
+            push!(log, NuriCore.SettingDecision(name, "keep", :auto, "$(description); 남김: 영향 추정 없음"))
+        elseif !impact.reliable
+            push!(log, NuriCore.SettingDecision(name, "keep", :auto, "$(description); 남김: 영향 추정을 믿을 수 없음"; estimate=estimate))
+        elseif impact.estimate >= impact_threshold
+            percent = round(100 * impact_threshold; sigdigits=2)
+            push!(log, NuriCore.SettingDecision(name, "keep", :auto, "$(description); 남김: 추정 영향이 문턱 $(percent)% 이상"; estimate=estimate))
         else
-            push!(log, NuriCore.SettingDecision(name, "remove", :auto, "$(description); 지움"))
+            push!(log, NuriCore.SettingDecision(name, "remove", :auto, "$(description); 지움"; estimate=estimate))
             push!(removed, feature.id)
         end
     end
