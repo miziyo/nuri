@@ -1,0 +1,27 @@
+# NuriGeometry의 공개 API와 주제별 구현 파일을 연결한다.
+# 구현은 아래 include 순서대로 정의된다.
+module NuriGeometry
+
+import NuriCore
+
+export Point3, point3, BoundingBox, box_extent, expand_box
+export Shape, signed_distance, bounding_box, is_inside
+export Sphere, Box, Cylinder, Translated, ShapeUnion, ShapeIntersection, ShapeDifference
+export TriangleMesh, read_stl, write_stl, winding_number, box_triangle_mesh
+export SampleGrid, grid_point, sample_signed_distance, distance_to_set, SampledShape, shape_from_mask
+export FeatureRecord, ProtectedRegion, FeatureScan, detect_features, defeature
+export DEFEATURING_MODES, AUTO_DEFEATURING_VALIDATED, plan_defeaturing!
+export shape_from_table, surface_patch_count, patch_curvature
+
+include("vec3.jl")
+include("shapes.jl")
+include("csg.jl")
+include("stl.jl")
+include("sample_grid.jl")
+include("distance_transform.jl")
+include("sampled_sdf.jl")
+include("surface_patches.jl")
+include("features.jl")
+include("shape_table.jl")
+
+end

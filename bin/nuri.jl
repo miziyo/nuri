@@ -2,6 +2,7 @@
 # 버전, 솔버 목록, 실행 결과를 기존 형식으로 출력한다.
 
 using NuriCore
+using NuriGrid3D
 using NuriHeat
 using NuriNetwork
 using NuriSystem

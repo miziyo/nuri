@@ -1,0 +1,45 @@
+# 3D 공통 기반 예제: 구멍 두 개가 있는 판의 자동 격자와 defeaturing 추천.
+# 실행: julia --project=. bin/nuri.jl run examples/grid3d_plate_hole.toml
+[case]
+name = "plate_with_holes"
+solver = "grid3d_prepare"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.0, 0.0, 0.0]
+size = [1.0, 1.0, 0.2]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.3, 0.0, 0.0]
+axis = [0.0, 0.0, 1.0]
+radius = 0.02
+length = 1.0
+operation = "difference"
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [-0.2, 0.0, 0.0]
+axis = [0.0, 0.0, 1.0]
+radius = 0.15
+length = 1.0
+operation = "difference"
+
+# 하중 면: 이 근처 특징은 지우지 않는다.
+[[protect]]
+name = "load face"
+type = "box"
+center = [0.5, 0.0, 0.0]
+size = [0.01, 1.0, 0.2]
+
+[grid]
+root_cells = "auto"
+surface_level = "auto"
+max_level = "auto"
+
+[defeaturing]
+mode = "suggest"
+feature_radius = "auto"
+
+[output]
+vtk = "plate_with_holes.vtk"
