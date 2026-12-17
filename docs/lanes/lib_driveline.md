@@ -1,0 +1,50 @@
+# 작업 폴더 lib_driveline
+
+범위: Simscape Driveline. 작업 번호 200–299. 규칙은 [README.md](README.md)에 있다.
+
+## 진행
+
+| 항목 | 값 |
+|---|---|
+| 전체 블록 | 164 |
+| 끝난 블록 | 0 |
+| Simscape 비교 대기 | 없음 |
+
+## 제안 작업 순서 (같은 식 블록을 묶는다)
+
+- 200 스프링·감쇠기 10개 (선형·비선형·가변, 회전·병진): 같은 힘 식에 특성 함수만 다르다.
+- 201 원천 9개 (사인, 잡음)와 일률 센서 2개, 관성·하중 3개 (가변 관성, 가변 질량, 불균형 하중).
+- 202 연결·구동 14개 (벨트, 체인, 케이블, 로프 드럼, 유연 축, 유니버설 조인트, 토크 컨버터 등).
+- 203 타이어·차량 9개 (Magic Formula 공통식 먼저).
+- 204 엔진·모터 13개 (Generic Engine, 프로펠러, 피스톤 엔진 부품).
+- 205 기어 2개 (Limited-Slip Differential, Transmission).
+- 206~ 변속기 7종 (102줄). 이미 있는 클러치·유성 기어·관성 블록을 짜 맞춘 예제 모델의 하위 블록이다. 변속기 하나를 작업 하나로 한다.
+
+작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
+
+## 묶음 (라이브러리, 절, 그룹별 블록 수)
+
+| 라이브러리 | 절 | 그룹 | 블록 |
+|---|---|---|---|
+| Simscape Driveline | Couplings & Drives | - | 14 |
+| Simscape Driveline | Couplings & Drives | Springs & Dampers | 10 |
+| Simscape Driveline | Engines & Motors | - | 8 |
+| Simscape Driveline | Engines & Motors | Engine Subcomponents | 5 |
+| Simscape Driveline | Gears | - | 2 |
+| Simscape Driveline | Inertias & Loads | - | 3 |
+| Simscape Driveline | Sensors | - | 2 |
+| Simscape Driveline | Sources | - | 9 |
+| Simscape Driveline | Tires & Vehicles | - | 7 |
+| Simscape Driveline | Tires & Vehicles | Tire Subcomponents | 2 |
+| Simscape Driveline | Transmissions | 10-Speed | 14 |
+| Simscape Driveline | Transmissions | 4-Speed CR-CR | 13 |
+| Simscape Driveline | Transmissions | 4-Speed Ravigneaux | 12 |
+| Simscape Driveline | Transmissions | 6-Speed Lepelletier | 16 |
+| Simscape Driveline | Transmissions | 7-Speed Lepelletier | 18 |
+| Simscape Driveline | Transmissions | 8-Speed | 12 |
+| Simscape Driveline | Transmissions | 9-Speed | 17 |
+
+## 끝난 작업
+
+| 작업 | 블록 수 | 병합 | Simscape 비교 |
+|---|---|---|---|
