@@ -7,18 +7,19 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 89 |
+| 끝난 블록 | 101 |
 | Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 400 개구 면적 공통 식과 오리피스 (IL 4개, H Orifices 9개). 끝.
 - 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 끝.
-- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 406으로.
+- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 408로.
 - 403 방향 제어 밸브 (G 3, TL 4, MA 4, 2P 2). 끝.
 - 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet) 16개. 끝.
 - 405 압력 제어 밸브 (Relief, Check, Reducing, Compensator) 22개. 끝.
-- 406 3방향 감압, 카운터밸런스, 파일럿 체크, 셔틀, 압력 보상 유량 밸브, 유량 분배 밸브, 온도 제어, 팽창 밸브. Cartridge Valve Insert 2개, Hydraulically Operated Remote Control Valve 포함.
+- 406 파일럿 체크, 카운터밸런스, 3방향 감압, 셔틀 12개. 끝.
+- 408 압력 보상 유량 밸브, 유량 분배 밸브, 온도 제어, 팽창 밸브, Cartridge Valve Insert 2개, Hydraulically Operated Remote Control Valve.
 - 407 밸브 작동기와 밸브 힘 (Fluids 2개, Hydraulics 11개, IL 4개).
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
@@ -67,3 +68,4 @@
 | 403 분야별 방향 밸브 | 13 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
 | 404 유량 제어 밸브 | 16 | PR 대기 | F1 (IL), F2 (H) 손으로 쓴 식 기준해 |
 | 405 압력 제어 밸브 | 22 | PR 대기 | P1 (IL), P2 (H) 손으로 쓴 식 기준해 |
+| 406 경로 압력 밸브 | 12 | PR 대기 | C1 (IL), C2 (H) 손으로 쓴 식 기준해 |
