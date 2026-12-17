@@ -1,0 +1,191 @@
+[case]
+name = "two_phase_converters"
+solver = "system"
+
+# 작업 059h의 시험 모델 TP7 (benchmarks/two_phase_basic_fixtures.jl과 같은 망). 기계 변환기 둘.
+# 저장조 (2e5 Pa, 건도 0.5) → 압력 원천 (입력 Δp ±5e4 Pa, 일률 없음) → 유량 센서 → 유동 저항 → 병진 변환기 (질량-스프링-감쇠기,
+# 벽 → 열 저항 → 열 질량 400 K) → 유동 저항 → 회전 변환기 (음 방향, 각도 입력 sin(πt/2) − 1, theta_init은 t = 0의 입력값 −1,
+# 지정 환경 압력 1.5e5 Pa, 관성-감쇠기 축) → 유동 저항 → 배출 저장조 (1e5 Pa, 건도 0.5). 출력: ṁ, Φ, 병진 변환기 절점 (p, T, u), 회전 변환기 절점 (p, T, u).
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-15
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 5e4
+bias = 0.0
+frequency_SI = 0.5
+phase = 0.3
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 1.0
+bias = -1.0
+frequency_SI = 0.25
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "two_phase_fluid_properties_2p"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_2p"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 200000.0
+energy_spec = "quality"
+reservoir_quality = 0.5
+area_A = 0.0001
+
+[[block.component]]
+name = "source"
+type = "pressure_source_2p"
+nodes = ["n0", "n1"]
+power_spec = "none"
+area_A = 0.0001
+area_B = 0.0001
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_2p"
+nodes = ["n1", "n5"]
+
+[[block.component]]
+name = "resistance_1"
+type = "flow_resistance_2p"
+nodes = ["n5", "n2"]
+delta_p_nominal = 20000.0
+mdot_nominal = 0.002
+area = 0.0001
+
+[[block.component]]
+name = "translational"
+type = "translational_mechanical_converter_2p"
+nodes = ["n2", "m1", "ground", "h1"]
+interface_area = 0.001
+dead_volume = 0.0002
+area_A = 0.0001
+length_init = 0.01
+energy_spec = "quality"
+p_init = 200000.0
+x_init = 0.5
+
+[[block.component]]
+name = "mass"
+type = "mass"
+nodes = ["m1"]
+mass = 1.0
+
+[[block.component]]
+name = "spring"
+type = "translational_spring"
+nodes = ["m1", "ground"]
+spr_rate = 20000.0
+
+[[block.component]]
+name = "damper"
+type = "translational_damper"
+nodes = ["m1", "ground"]
+D = 20.0
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h1", "hm"]
+resistance = 2.0
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 0.2
+sp_heat = 500.0
+T = 400.0
+
+[[block.component]]
+name = "resistance_2"
+type = "flow_resistance_2p"
+nodes = ["n2", "n3"]
+delta_p_nominal = 20000.0
+mdot_nominal = 0.002
+area = 0.0001
+
+[[block.component]]
+name = "rotational"
+type = "rotational_mechanical_converter_2p"
+nodes = ["n3", "sh", "ground", "h2"]
+volume_displacement = 2e-05
+dead_volume = 5e-05
+area_A = 0.0001
+mech_orientation = "negative"
+rotation_spec = "input_signal"
+theta_init = -1.0
+environment_spec = "specified"
+environment_pressure = 150000.0
+energy_spec = "quality"
+p_init = 200000.0
+x_init = 0.4
+
+[[block.component]]
+name = "resistance_3"
+type = "flow_resistance_2p"
+nodes = ["n3", "n6"]
+delta_p_nominal = 20000.0
+mdot_nominal = 0.002
+area = 0.0001
+
+[[block.component]]
+name = "vent"
+type = "reservoir_2p"
+nodes = ["n6"]
+pressure_spec = "specified"
+reservoir_pressure = 100000.0
+energy_spec = "quality"
+reservoir_quality = 0.5
+area_A = 0.0001
+
+[[block.component]]
+name = "inertia"
+type = "inertia"
+nodes = ["sh"]
+inertia = 0.001
+
+[[block.component]]
+name = "rotational_damper"
+type = "rotational_damper"
+nodes = ["sh", "ground"]
+D = 0.02
+
+[[block.component]]
+name = "sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n2"]
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "rotational_sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n3"]
+temperature = true
+internal_energy = true
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"

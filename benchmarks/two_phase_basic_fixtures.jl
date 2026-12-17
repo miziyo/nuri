@@ -9,22 +9,24 @@ export TWO_PHASE_BASIC_MODELS, TWO_PHASE_BASIC_STEPS, TWO_PHASE_BASIC_END_S, TWO
     build_two_phase_basic_network, build_two_phase_basic_system, two_phase_network_p1, two_phase_basic_record,
     TWO_PHASE_P2_RESERVOIRS, two_phase_network_p2, add_two_phase_property_sensors!, TWO_PHASE_SENSORS_REFERENCE_LIMITS,
     TWO_PHASE_SENSORS_SIMSCAPE_LIMIT, TWO_PHASE_SOURCES_REFERENCE_LIMITS, TWO_PHASE_SOURCES_SIMSCAPE_LIMITS,
-    TWO_PHASE_P3_BRANCHES, two_phase_network_p3,
+    TWO_PHASE_P3_BRANCHES, two_phase_network_p3, TWO_PHASE_PIPE_REFERENCE_LIMITS, TWO_PHASE_PIPE_SIMSCAPE_LIMITS,
     two_phase_basic_relative_error
 
 const TWO_PHASE_BASIC_MODELS = ("TP1", "TP2")
 const TWO_PHASE_BASIC_STEPS = 200
-const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0, TP3=4.0, TP4=4.0, TP5=4.0)
+const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0, TP3=4.0, TP4=4.0, TP5=4.0, TP6=4.0, TP7=4.0)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # TP1: 조임 면적 [m²]. TP2: 온도 원천 [K]. TP4: 압력 차 [Pa], 온도 원천 [K], 부피 유량 [m³/s].
-# TP5: 온도 원천 [K], 질량 유량 [kg/s].
+# TP5: 온도 원천 [K], 질량 유량 [kg/s]. TP6: 압력 차 [Pa], 온도 원천 [K]. TP7: 압력 차 [Pa], 각도 [rad].
 const TWO_PHASE_BASIC_INPUTS = (
     TP1=((1.5e-7, 3e-7, 0.5, 0.3),),
     TP2=((40.0, 340.0, 0.25, 0.0),),
     TP3=((40.0, 340.0, 0.25, 0.0),),
     TP4=((5e4, 2.5e5, 0.5, 0.0), (30.0, 470.0, 0.25, 0.0), (1e-3, 2e-3, 0.5, 0.5)),
     TP5=((30.0, 395.0, 0.25, 0.0), (0.003, 0.001, 0.5, 0.3)),
+    TP6=((3e4, 1e4, 0.5, 0.0), (20.0, 420.0, 0.25, 0.0)),
+    TP7=((5e4, 0.0, 0.5, 0.3), (1.0, -1.0, 0.25, 0.0)),
 )
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
@@ -64,6 +66,20 @@ const TWO_PHASE_SOURCES_REFERENCE_LIMITS = (
 # rtol 1e-10에서 Simscape 기록 (ode15s, RelTol 1e-10)과 비교하는 한계다.
 # TP4: 측정 최대 5.39e-8 (BDF)의 4배를 올림했다. TP5: 측정 최대 1.58e-8 (DOPRI5)의 4배를 올림했다.
 const TWO_PHASE_SOURCES_SIMSCAPE_LIMITS = (TP4=3e-7, TP5=7e-8)
+
+# 작업 059h TP6, TP7 (관과 기계 변환기)의 한계. 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10이다.
+# 기준은 two_phase_basic_reference.m의 ode89 해 (RelTol 1e-13)다. 기준해와 Simscape 기록의 차이: TP6 1.6e-8, TP7 6.5e-8.
+# 한계는 측정값의 4배를 유효 숫자 하나로 올림했다.
+const TWO_PHASE_PIPE_REFERENCE_LIMITS = (
+    # TP6 측정 (2026-12-17, DOPRI5 / BDF / NDF): 1.74e-4, 1.17e-6, 6.19e-8 / 1.69e-5, 9.48e-7, 1.96e-8 /
+    # 3.92e-5, 1.17e-6, 1.93e-8.
+    TP6=((7e-4, 5e-6, 3e-7), (7e-5, 4e-6, 8e-8), (2e-4, 5e-6, 8e-8)),
+    # TP7 측정: 6.79e-5, 3.34e-7, 1.12e-7 / 8.88e-5, 2.27e-6, 5.61e-8 / 9.44e-5, 2.81e-6, 5.66e-8.
+    TP7=((3e-4, 2e-6, 5e-7), (4e-4, 1e-5, 3e-7), (4e-4, 2e-5, 3e-7)),
+)
+# rtol 1e-10에서 Simscape 기록과의 차이 한계. TP6: 측정 최대 6.16e-8 (DOPRI5)의 4배를 올림했다.
+# TP7: 측정 최대 6.53e-8 (DOPRI5)의 4배를 올림했다.
+const TWO_PHASE_PIPE_SIMSCAPE_LIMITS = (TP6=3e-7, TP7=3e-7)
 
 # 머리 줄 하나가 있는 쉼표 구분 CSV의 숫자를 행렬 (행 = 파일 행)로 읽는다.
 function read_csv_numbers(path)
@@ -276,10 +292,87 @@ function two_phase_network_p3()
     return network
 end
 
+# TP6 (059h 관 둘): 저장조 (2e5 Pa, 건도 0.6) → 압력 원천 (입력 Δp, 일률 없음) → 유량 센서 → 관 1 (3 m, 벽 → 열 저항
+# → 온도 원천) → 관 2 (2 m, 관성, 열 포트 비움) → 저장조 (2e5 Pa, 건도 0.3). 흐름이 뒤집힌다.
+# 출력: ṁ, Φ, 절점 n3 (관 사이) (p, T, u), 절점 n2 (관 1 입구) (p, T, u).
+function two_phase_network_tp6()
+    area_m2 = 3e-4
+    network = PhysicalNetwork()
+    add_component!(network, "properties", TwoPhaseFluidProperties2P(), "n0")
+    inlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, energy_spec=:quality,
+        reservoir_quality=0.6, area_m2)
+    add_component!(network, "inlet", inlet, "n0")
+    source = PressureSource2P(; power_spec=:none, area_A_m2=area_m2, area_B_m2=area_m2)
+    add_component!(network, "source", source, "n0", "n1")
+    add_component!(network, "flow_sensor", FlowRateSensor2P(), "n1", "n2")
+    pipe_1 = Pipe2P(; length_m=3.0, area_m2, hydraulic_diameter_m=0.0195, energy_spec=:quality,
+        initial_pressure_Pa=2e5, initial_quality=0.5)
+    add_component!(network, "pipe_1", pipe_1, "n2", "n3", "h1")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.002), "h1", "s")
+    add_component!(network, "temperature_source", ControlledTemperatureSource(), "ground", "s")
+    pipe_2 = Pipe2P(; length_m=2.0, area_m2, hydraulic_diameter_m=0.0195, fluid_inertia=true, energy_spec=:quality,
+        initial_pressure_Pa=2e5, initial_quality=0.5)
+    add_component!(network, "pipe_2", pipe_2, "n3", "n4", "h2")
+    outlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, energy_spec=:quality,
+        reservoir_quality=0.3, area_m2)
+    add_component!(network, "outlet", outlet, "n4")
+    sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "sensor", sensor, "n3")
+    inlet_sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "inlet_sensor", inlet_sensor, "n2")
+    return network
+end
+
+# TP7 (059h 변환기 둘): 저장조 (2e5 Pa, 건도 0.5) → 압력 원천 (입력 Δp, 일률 없음) → 유량 센서 → 유동 저항
+# → 병진 변환기 n2 (질량-스프링-감쇠기, 벽 → 열 저항 → 열 질량 400 K) → 유동 저항 → 회전 변환기 n3 (음 방향,
+# 각도 입력 sin(πt/2) − 1, θ₀ = −1, 지정 환경 압력 1.5e5 Pa, 열 포트 비움, 관성-감쇠기 축) → 유동 저항
+# → 배출 저장조 (1e5 Pa, 건도 0.5).
+# 출력: ṁ, Φ, 절점 n2 (p, T, u), 절점 n3 (p, T, u).
+function two_phase_network_tp7()
+    area_m2 = 1e-4
+    network = PhysicalNetwork()
+    add_component!(network, "properties", TwoPhaseFluidProperties2P(), "n0")
+    inlet = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, energy_spec=:quality,
+        reservoir_quality=0.5, area_m2)
+    add_component!(network, "inlet", inlet, "n0")
+    source = PressureSource2P(; power_spec=:none, area_A_m2=area_m2, area_B_m2=area_m2)
+    add_component!(network, "source", source, "n0", "n1")
+    add_component!(network, "flow_sensor", FlowRateSensor2P(), "n1", "n5")
+    resistance = FlowResistance2P(; nominal_pressure_drop_Pa=2e4, nominal_mass_flow_kg_s=2e-3, area_m2)
+    add_component!(network, "resistance_1", resistance, "n5", "n2")
+    translational = TranslationalMechanicalConverter2P(; interface_area_m2=1e-3, dead_volume_m3=2e-4,
+        area_A_m2=area_m2, initial_displacement_m=0.01, energy_spec=:quality, initial_pressure_Pa=2e5,
+        initial_quality=0.5)
+    add_component!(network, "translational", translational, "n2", "m1", "ground", "h1")
+    add_component!(network, "mass", Mass(; mass_kg=1), "m1")
+    add_component!(network, "spring", TranslationalSpring(; stiffness_N_m=2e4), "m1", "ground")
+    add_component!(network, "damper", TranslationalDamper(; damping_N_s_m=20), "m1", "ground")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=2), "h1", "hm")
+    thermal_mass = ThermalMass(; mass_kg=0.2, specific_heat_J_kg_K=500, initial_temperature_K=400)
+    add_component!(network, "thermal_mass", thermal_mass, "hm")
+    add_component!(network, "resistance_2", resistance, "n2", "n3")
+    rotational = RotationalMechanicalConverter2P(; volume_displacement_m3_rad=2e-5, dead_volume_m3=5e-5,
+        area_A_m2=area_m2, orientation=:negative, rotation_spec=:input_signal, initial_angle_rad=-1.0,
+        environment_spec=:specified, environment_pressure_Pa=1.5e5, energy_spec=:quality, initial_pressure_Pa=2e5,
+        initial_quality=0.4)
+    add_component!(network, "rotational", rotational, "n3", "sh", "ground", "h2")
+    add_component!(network, "resistance_3", resistance, "n3", "n6")
+    vent = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=1e5, energy_spec=:quality, reservoir_quality=0.5,
+        area_m2)
+    add_component!(network, "vent", vent, "n6")
+    add_component!(network, "inertia", Inertia(; inertia_kg_m2=1e-3), "sh")
+    add_component!(network, "rotational_damper", RotationalDamper(; damping_N_m_s_rad=0.02), "sh", "ground")
+    sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "sensor", sensor, "n2")
+    rotational_sensor = PressureInternalEnergySensor2P(; temperature=true, internal_energy=true)
+    add_component!(network, "rotational_sensor", rotational_sensor, "n3")
+    return network
+end
+
 """
     build_two_phase_basic_network(name)
 
-시험 모델 name ("TP1"~"TP5")의 물리 망을 만든다. 출력 순서는 Simscape 기록의 열 순서와 같다.
+시험 모델 name ("TP1"~"TP7")의 물리 망을 만든다. 출력 순서는 Simscape 기록의 열 순서와 같다.
 """
 function build_two_phase_basic_network(name)
     if name == "TP1"
@@ -298,6 +391,12 @@ function build_two_phase_basic_network(name)
     end
     if name == "TP5"
         return two_phase_network_tp5()
+    end
+    if name == "TP6"
+        return two_phase_network_tp6()
+    end
+    if name == "TP7"
+        return two_phase_network_tp7()
     end
     throw(ArgumentError("unknown two-phase model $name"))
 end
