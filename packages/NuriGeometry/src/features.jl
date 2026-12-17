@@ -79,10 +79,10 @@ function detect_features(shape::Shape; feature_radius_m::Real, spacing_m::Real=f
                          protection_margin_m::Real=feature_radius_m, max_points::Integer=8_000_000)
     r = Float64(feature_radius_m)
     h = Float64(spacing_m)
-    if !(r > 0)
+    if isnan(r) || r <= 0
         throw(ArgumentError("feature radius must be positive, got $(r)"))
     end
-    if !(h > 0 && h <= r)
+    if isnan(h) || h <= 0 || h > r
         throw(ArgumentError("sample spacing must be in (0, feature radius], got $(h)"))
     end
     if protection_margin_m < 0
@@ -213,7 +213,7 @@ end
 function defeature(scan::FeatureScan, feature_ids)
     selected = Set{Int}()
     for feature_id in feature_ids
-        if !(1 <= feature_id <= length(scan.features))
+        if feature_id < 1 || feature_id > length(scan.features)
             throw(ArgumentError("unknown feature id $(feature_id)"))
         end
         feature = scan.features[feature_id]
@@ -296,7 +296,7 @@ struct FeatureImpact
     estimate::Float64
     reliable::Bool
     function FeatureImpact(estimate::Real, reliable::Bool)
-        if !(estimate >= 0)
+        if isnan(estimate) || estimate < 0
             throw(ArgumentError("feature impact estimate must be nonnegative, got $(estimate)"))
         end
         return new(Float64(estimate), reliable)
@@ -324,10 +324,10 @@ end
 
 # 판단 본체. `validated`는 시험에서만 바꾼다 (공개 경로는 언제나 AUTO_DEFEATURING_VALIDATED).
 function decide_defeaturing!(log, scan, mode, impacts, impact_threshold, validated::Bool)
-    if !(mode in DEFEATURING_MODES)
+    if mode ∉ DEFEATURING_MODES
         throw(ArgumentError("defeaturing mode must be one of $(DEFEATURING_MODES), got $(repr(mode))"))
     end
-    if !(impact_threshold > 0)
+    if isnan(impact_threshold) || impact_threshold <= 0
         throw(ArgumentError("impact threshold must be positive, got $(impact_threshold)"))
     end
     applied_mode = mode
