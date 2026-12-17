@@ -74,4 +74,10 @@ include("gear_backlash.jl")
 include("recording.jl")
 include("dependent_state_drift.jl")
 
+# 라이브러리 작업 폴더의 시험 (docs/lanes/README.md).
+include("lib_driveline/index.jl")
+include("lib_electrical/index.jl")
+include("lib_fluid_valves/index.jl")
+include("lib_fluid_systems/index.jl")
+
 end
