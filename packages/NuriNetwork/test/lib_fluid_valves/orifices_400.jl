@@ -97,6 +97,13 @@ end
     @test_throws ArgumentError OrificeIL(; smoothing_factor=2)
     @test_throws ArgumentError OrificeIL(; opening_orientation=:up)
     @test_throws ArgumentError OrificeIL(; orifice_type=:constant, area_m2=1e-3, port_area_m2=1e-4)
+    # 열림 면적이 포트 면적 이상이면 √(1 − r²)가 정의되지 않아 만들 때 거부한다.
+    @test_throws ArgumentError OrificeIL(; parameterization=:area_table, area_table_m2=[1e-10, 2e-4], port_area_m2=1e-4)
+    @test_throws ArgumentError OrificeIL(; parameterization=:area_table, extrapolation=:linear, port_area_m2=1e-2)
+    @test_throws ArgumentError SpoolOrificeIL(; hole_diameter_m=1e-2, hole_count=4, port_area_m2=1e-4)
+    @test_throws ArgumentError SpoolOrificeIL(; geometry=:rectangular_slot, port_area_m2=5e-5)
+    @test_throws ArgumentError VariableOverlappingOrificeIL(; port_area_m2=1e-5)
+    @test SpoolOrificeIL(; port_area_m2=1e-3) isa SpoolOrificeIL
     @test_throws ArgumentError OrificeIL(; parameterization=:area_table, opening_table_m=[0, 0], area_table_m2=[1e-9, 1e-6])
     @test_throws ArgumentError OrificeIL(; parameterization=:flow_table, flow_table_m3_s=zeros(3, 3))
 end

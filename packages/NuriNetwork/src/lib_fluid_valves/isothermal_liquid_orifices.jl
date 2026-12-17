@@ -2,6 +2,18 @@
 # Annular Leakage (IL). 압력-유량 식은 `liquid_orifice_mass_flow`이고, 블록마다 면적 식만 다르다.
 
 """
+    check_below_port_area(largest_area_m2, port_area_m2, name)
+
+가장 큰 열림 면적이 포트 면적보다 작은지 검사한다. r = S/A_port ≥ 1이면 유량 식의 √(1 − r²)가 정의되지 않는다.
+"""
+function check_below_port_area(largest_area_m2, port_area_m2, name)
+    if largest_area_m2 >= port_area_m2
+        throw(ArgumentError("$name must be less than port_area_m2"))
+    end
+    return nothing
+end
+
+"""
     OrificeIL(; orifice_type=:variable, parameterization=:linear, area_m2=1e-5, discharge_coefficient=0.64,
         critical_reynolds=150, port_area_m2=Inf, pressure_recovery=false, closed_position_m=0,
         opening_orientation=:positive, travel_m=5e-3, maximum_area_m2=1e-5, leakage_area_m2=1e-10,
@@ -16,7 +28,8 @@ A와 B 사이 오리피스. 질량 유량은 `liquid_orifice_mass_flow`다.
   - `:area_table`: S = T(h) (표 보간, 결과는 S_leak 이상으로 자른다).
   - `:flow_table`: 부피 유량 표 q = T(h, Δp)에서 ṁ = ρ̄ q다.
 
-검사: C_d, Re_c, A_port, Δh, S_max > 0, 0 < S_leak < S_max, 0 ≤ f ≤ 1, 표 격자점 증가.
+검사: C_d, Re_c, A_port, Δh, S_max > 0, 0 < S_leak < S_max, 0 ≤ f ≤ 1, 표 격자점 증가, 가장 큰 면적 < A_port
+(면적 표의 선형 외삽은 A_port = Inf일 때만).
 """
 struct OrificeIL <: Component
     variable_area::Bool
@@ -125,6 +138,11 @@ function OrificeIL(; orifice_type=:variable, parameterization=:linear, area_m2=1
                 throw(ArgumentError("area_table_m2 must be positive"))
             end
         end
+        # 선형 외삽은 면적 상한이 없어 포트 면적과 함께 쓸 수 없다.
+        if extrapolation === :linear && !isinf(port_area_m2)
+            throw(ArgumentError("area table with linear extrapolation needs port_area_m2 = Inf"))
+        end
+        check_below_port_area(maximum(area_values_m2), port_area_m2, "area_table_m2")
     end
     if orifice_type === :variable && parameterization === :flow_table
         opening_m, drops_Pa, flows_m3_s = flow_table_parameters(opening_table_m, pressure_drop_table_Pa,
@@ -244,6 +262,12 @@ function SpoolOrificeIL(; geometry=:round_holes, hole_diameter_m=5e-3, hole_coun
     smoothing_factor = smoothing_parameter(smoothing_factor)
     discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery =
         liquid_orifice_settings(discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery)
+    # 다 열린 면적: 둥근 구멍 n π d²/4, 사각 슬롯 w h_max (+ 누설).
+    open_area_m2 = slot_width_m * maximum_opening_m
+    if geometry === :round_holes
+        open_area_m2 = hole_count * π * hole_diameter_m^2 / 4
+    end
+    check_below_port_area(open_area_m2 + leakage_area_m2, port_area_m2, "spool orifice area")
     return SpoolOrificeIL(geometry === :round_holes, hole_diameter_m, hole_count, slot_width_m, maximum_opening_m,
         closed_position_m, orientation, leakage_area_m2, smoothing_factor, discharge_coefficient,
         critical_reynolds, port_area_m2, pressure_recovery, DEFAULT_ISOTHERMAL_LIQUID)
@@ -318,6 +342,9 @@ function VariableOverlappingOrificeIL(; sleeve_hole_diameter_m=5e-3, spool_hole_
     smoothing_factor = smoothing_parameter(smoothing_factor)
     discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery =
         liquid_orifice_settings(discharge_coefficient, critical_reynolds, port_area_m2, pressure_recovery)
+    # 다 겹친 면적: n π min(d₁, d₂)²/4 (+ 누설).
+    overlap_area_m2 = hole_count * π * min(sleeve_hole_diameter_m, spool_hole_diameter_m)^2 / 4
+    check_below_port_area(overlap_area_m2 + leakage_area_m2, port_area_m2, "overlapping orifice area")
     return VariableOverlappingOrificeIL(sleeve_hole_diameter_m, spool_hole_diameter_m, hole_count,
         closed_position_m, orientation, leakage_area_m2, smoothing_factor, discharge_coefficient,
         critical_reynolds, port_area_m2, pressure_recovery, DEFAULT_ISOTHERMAL_LIQUID)
