@@ -4,9 +4,10 @@
 
 ## 지금 (2026-12-17)
 
-- 작업: 059f Pipe (MA), 기계 변환기 2개 (MA).
-- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059e3b로 54개를 끝냈다.
-- 직전 완료: 059e3b 체적실 S 포트, 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source 병합. MA5 기준해와 rtol 1e-10에서 BDF 1.0e-8, NDF 7.8e-9, DOPRI5 1.5e-7 (M = 0 꺾임, rtol과 함께 줄어듦). Simscape 기록은 기준해와 1.8e-10 다르다.
+- 작업: 059g 2상 유체 (2P) 분야와 기본 블록 (준비).
+- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059f로 57개를 끝냈다. 습공기 22개를 모두 끝냈다.
+- 직전 완료: 059f Pipe (MA), Translational·Rotational Mechanical Converter (MA) 병합. 기준해와 rtol 1e-10에서 BDF 1.7e-7 (MA6 관 둘), 1.3e-7 (MA7 변환기 둘). 가장 큰 오차는 응결 유량 W (τ = 1 ms로 x_w 오차가 커짐), 다른 출력은 1e-7 아래. Simscape 기록은 기준해와 6.2e-8, 6.3e-9 다르다.
+- 그 전: 059e3b 체적실 S 포트, 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source 병합. MA5 기준해와 rtol 1e-10에서 BDF 1.0e-8, NDF 7.8e-9, DOPRI5 1.5e-7 (M = 0 꺾임, rtol과 함께 줄어듦). Simscape 기록은 기준해와 1.8e-10 다르다.
 - 그 전: 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator 병합. Simscape 정적 기록 P3 (갈래 10개, 출력 104개)와 8.4e-15 안. MA4 기준해와 rtol 1e-10에서 5.2e-7 안 (가장 큰 오차는 분리기 W, rtol과 함께 줄어듦), Simscape와 5.2e-7. Simscape 기록은 기준해와 1.6e-9 다르다.
 - 그 전: 059e2 습공기 센서 3개와 Measurement Selector 병합. MA3 기준해와 rtol 1e-10에서 1.9e-7 안.
 - 그 전: 059e1 습공기 분야와 기본 블록 10개 병합. 기준해와 rtol 1e-10에서 MA1 3.2e-8, MA2 1.9e-7 안.
@@ -19,11 +20,11 @@
 
 | 라이브러리 | 완료 / 전체 | 비율 |
 |---|---|---|
-| Simscape Foundation | 270 / 294 | 91.8% |
+| Simscape Foundation | 273 / 294 | 92.9% |
 | Simscape Driveline | 32 / 196 | 16.3% |
 | Simscape Electrical | 1 / 286 | 0.3% |
 | Simscape Fluids, Fluids (Hydraulics), Battery | 0 / 320 | 0% |
-| 합계 | 303 / 1,096 | 27.6% |
+| 합계 | 306 / 1,096 | 27.9% |
 
 ## 남은 순서
 
@@ -43,7 +44,7 @@
    5b. (완료) 059e2 습공기 센서 3개 (수분·미량 기체, 열역학 물성, 수송 물성)와 Measurement Selector.
    5c. (완료) 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator.
    5d. (완료) 059e3b 체적실 S 포트 (새 영역 T, x_w / Φ, ṁ_w, 습공기 매개변수 연결), 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source. 미량 기체 모델이 없으므로 Trace Gas Source는 효과가 없다 (ssc 식 그대로). 059e3을 나눈 이유: S 포트 영역과 매개변수 연결이 크다 (문제 기록 059e3a).
-   6. 059f Pipe (MA), 기계 변환기 2개 (MA).
+   6. (완료) 059f Pipe (MA), 기계 변환기 2개 (MA). 각도 입력 변환기의 dV/dt는 입력 미분이 아니라 축 각속도다 (Simscape 식).
    7. 059g 2상 유체 (2P) 분야와 기본 블록 16개: Two-Phase Fluid Properties (압력-내부 에너지 표), 기본 요소, 원천 2개, 센서 6개 (포화 물성, 건도 포함). 이유: 물성 표와 상변화가 가장 어렵다. 앞 세 분야의 구조를 다시 쓴다.
    8. 059h Pipe (2P), 기계 변환기 2개 (2P).
    - 작업이 커지면 더 나눈다. 각 작업은 기존 절차 (독립 기준해, 같은 블록의 Simscape 모델, 문제 기록, 보고서)를 따른다.
