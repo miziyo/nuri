@@ -212,9 +212,7 @@ function correct_outflow_mass!(u, grid::StaggeredGrid, boundaries::DomainBoundar
     for axis in 1:3
         for side in (:lower, :upper)
             condition = side == :lower ? boundaries.lower[axis] : boundaries.upper[axis]
-            if !(condition isa OutflowBC)
-                continue
-            end
+            condition isa OutflowBC || continue
             sign = side == :lower ? -1.0 : 1.0
             face_index = boundary_face_index(grid, axis, side)
             for cell in boundary_face_cells(grid, axis, face_index)

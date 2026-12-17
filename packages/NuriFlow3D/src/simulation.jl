@@ -53,9 +53,7 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
-    if !(0 < cfl <= 1)
-        throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
-    end
+    0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
     if reference_velocity <= 0
         throw(ArgumentError("reference_velocity must be positive, got $(reference_velocity)"))
     end

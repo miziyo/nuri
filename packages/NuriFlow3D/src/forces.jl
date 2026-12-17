@@ -75,9 +75,8 @@ function control_volume_force(simulation, lower, upper)
     lower_index = [round(Int, (lower[a] - grid.origin[a]) / h) for a in 1:3]
     upper_index = [round(Int, (upper[a] - grid.origin[a]) / h) for a in 1:3]
     for a in 1:3
-        if !(0 <= lower_index[a] < upper_index[a] <= grid.dims[a])
+        0 <= lower_index[a] < upper_index[a] <= grid.dims[a] ||
             throw(ArgumentError("control volume must lie inside the domain, axis $(a)"))
-        end
     end
     force = zeros(3)
     for axis in 1:3
