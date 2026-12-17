@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 3D 뚜껑 공동 (정육면체 1 m, 뚜껑 z = 1에서 u = 1 m/s)을 OpenFOAM icoFoam (비정상 PISO, 층류)으로
 # 정상 상태까지 푼다.
-# 쓰임: cavity3d.sh <칸 수 N> <동점성 계수 nu> <작업 폴더> <끝 시각 s> [프로세스 수, 기본 1]
+# 쓰임: cavity3d.sh <칸 수 N> <동점성 계수 nu> <작업 폴더> <끝 시각 s>
+# conda-forge OpenFOAM은 MPI 없이 (dummy Pstream) 빌드되어 한 프로세스로만 돈다.
 # 주의: simpleFoam (SIMPLEC, bounded Gauss linear)으로 푼 첫 시도는 y 대칭이 깨진 해 (뚜껑 아래 칸 속도가
 #       대칭 위치끼리 3% 다름)를 냈다. icoFoam 해는 대칭이고 Nuri와 0.1% 안에서 맞는다 (2026-12-17, 32³).
 # 결과: <작업 폴더>/<마지막 시각>/C, U (칸 중심 좌표와 속도, ASCII). 비교 스크립트가 읽는다.
@@ -11,7 +12,6 @@ N=$1
 NU=$2
 CASE=$3
 END_TIME=$4
-PROCS=${5:-1}
 DT=$(python3 -c "print(0.32 / $N)")
 mkdir -p "$CASE/system" "$CASE/constant" "$CASE/0"
 HEADER() { printf 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class %s;\n    object %s;\n}\n' "$1" "$2"; }
@@ -91,16 +91,8 @@ boundaryField
 EOT
 } > "$CASE/0/p"
 
-{ HEADER dictionary decomposeParDict; echo "numberOfSubdomains $PROCS;"; echo "method scotch;"; } > "$CASE/system/decomposeParDict"
-
 cd "$CASE"
 blockMesh > log.blockMesh 2>&1
-if [ "$PROCS" -gt 1 ]; then
-    decomposePar > log.decomposePar 2>&1
-    mpirun --oversubscribe -np "$PROCS" icoFoam -parallel > log.icoFoam 2>&1
-    reconstructPar -latestTime > log.reconstructPar 2>&1
-else
-    icoFoam > log.icoFoam 2>&1
-fi
+icoFoam > log.icoFoam 2>&1
 postProcess -func writeCellCentres -latestTime > log.cellCentres 2>&1
 tail -3 log.icoFoam | head -1

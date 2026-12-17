@@ -21,14 +21,15 @@ end
 """
     smoothing_kernel_first(r) -> Float64
 
-1차 적분 커널 (무차원) κ₁(r) = (1 − r²)/4 − (r sin(π r) + 1 + cos(π r)) / (2π²).
+1차 적분 커널 (무차원) κ₁(r) = (1 − r²)/4 − (r sin(π r) + (1 + cos(π r))/π) / (2π).
 μ₁ = ε κ₁(d/ε)이다. 경계 근처 속도의 법선 미분을 보정해 경계 조건 오차를 2차로 줄인다.
+유도: 커널 φ(t) = (1 + cos πt)/2의 유체 쪽 1차 모멘트 κ₁(r) = ∫_{−r}^{1} t φ(t) dt.
 """
 function smoothing_kernel_first(r::Real)
     if abs(r) >= 1
         return 0.0
     end
-    return 0.25 * (1 - r^2) - (r * sin(pi * r) + 1 + cos(pi * r)) / (2 * pi^2)
+    return 0.25 * (1 - r^2) - (r * sin(pi * r) + (1 + cos(pi * r)) / pi) / (2 * pi)
 end
 
 """

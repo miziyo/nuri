@@ -11,6 +11,7 @@ module Flow3DDfgBenchmark
 using NuriCore
 using NuriFlow3D
 using Printf
+using Serialization
 using Test
 using TOML
 
@@ -31,6 +32,13 @@ results = []
         drag = report["force_coefficient_x"]
         lift = report["force_coefficient_y"]
         pressure_difference = report["delta_p_Pa"]
+        # 검사 체적 힘 (관로 벽 면을 포함하는 상자: 벽 응력은 상자 면 적분에 들어가므로 몸의 힘만 남는다)
+        box_force = control_volume_force(result.simulation, (0.3, 0.0, 0.0), (0.8, HEIGHT, HEIGHT))
+        box_drag = box_force[1] / (0.5 * 0.2^2 * 0.1 * HEIGHT)
+        box_lift = box_force[2] / (0.5 * 0.2^2 * 0.1 * HEIGHT)
+        @printf("FLOW3D dfg3d1z H/h=%d control_volume cD=%.4f cL=%.5f\n", cells, box_drag, box_lift)
+        # 후처리를 다시 할 수 있게 속도·압력을 남긴다 (저장소 밖 임시 폴더).
+        serialize(joinpath(tempdir(), "nuri_dfg3d1z_h$(cells).jls"), (result.simulation.grid, result.simulation.u, result.simulation.pressure))
         @printf("FLOW3D dfg3d1z H/h=%d D/h=%.1f cells=%d steady=%s t=%.2f steps=%d cD=%.4f cL=%.5f dp=%.5f wall=%.0fs\n",
             cells, 0.1 / result.simulation.grid.h, prod(result.simulation.grid.dims), result.run_status.steady,
             result.run_status.time, result.run_status.steps, drag, lift, pressure_difference, elapsed)

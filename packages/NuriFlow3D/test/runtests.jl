@@ -12,6 +12,13 @@ using NuriFlow3D
         @test smoothing_kernel_zero(-3.0) == 0.0
         @test abs(smoothing_kernel_first(1.0)) < 1e-15
         @test abs(smoothing_kernel_first(-1.0)) < 1e-15
+        # κ₁(r) = ∫_{−r}^{1} t (1 + cos πt)/2 dt (중점 규칙으로 확인)
+        for r in (-0.6, 0.0, 0.3, 0.8)
+            n = 20000
+            width = (1 + r) / n
+            numeric = sum((-r + (q - 0.5) * width) * (1 + cos(pi * (-r + (q - 0.5) * width))) / 2 for q in 1:n) * width
+            @test abs(smoothing_kernel_first(r) - numeric) < 1e-8
+        end
         # μ₀의 기울기 dμ₀/dr = (1 + cos π r)/2 ≥ 0 (단조)
         values = [smoothing_kernel_zero(r) for r in -1:0.1:1]
         @test all(diff(values) .>= 0)

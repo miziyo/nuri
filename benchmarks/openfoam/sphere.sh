@@ -44,7 +44,7 @@ castellatedMeshControls
 }
 snapControls { nSmoothPatch 3; tolerance 2.0; nSolveIter 50; nRelaxIter 5; nFeatureSnapIter 10; }
 addLayersControls { relativeSizes true; layers {}; expansionRatio 1; finalLayerThickness 0.3; minThickness 0.1; nGrow 0; featureAngle 60; nRelaxIter 3; nSmoothSurfaceNormals 1; nSmoothNormals 3; nSmoothThickness 10; maxFaceThicknessRatio 0.5; maxThicknessToMedialRatio 0.3; minMedialAxisAngle 90; nBufferCellsNoExtrude 0; nLayerIter 50; }
-meshQualityControls { #includeEtc "caseDicts/mesh/generation/meshQualityDict" }
+meshQualityControls { #includeEtc "caseDicts/meshQualityDict" nSmoothScale 4; errorReduction 0.75; }
 mergeTolerance 1e-6;
 EOT
 } > "$CASE/system/snappyHexMeshDict"
@@ -104,15 +104,13 @@ solvers
 }
 SIMPLE
 {
-    consistent yes;
     nNonOrthogonalCorrectors 1;
     residualControl { p 1e-6; U 1e-7; }
 }
-relaxationFactors { equations { U 0.9; } fields { p 1; } }
+relaxationFactors { equations { U 0.7; } fields { p 0.3; } }
 EOT
 } > "$CASE/system/fvSolution"
 
-{ HEADER dictionary decomposeParDict; echo "numberOfSubdomains 4;"; echo "method scotch;"; } > "$CASE/system/decomposeParDict"
 { HEADER dictionary transportProperties; echo "transportModel Newtonian;"; echo "nu $NU;"; } > "$CASE/constant/transportProperties"
 { HEADER dictionary momentumTransport; echo "simulationType laminar;"; } > "$CASE/constant/momentumTransport"
 { HEADER dictionary turbulenceProperties; echo "simulationType laminar;"; } > "$CASE/constant/turbulenceProperties"
