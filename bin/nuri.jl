@@ -4,6 +4,7 @@
 using NuriCore
 using NuriGrid3D
 using NuriHeat
+using NuriHeat3D
 using NuriNetwork
 using NuriSystem
 
