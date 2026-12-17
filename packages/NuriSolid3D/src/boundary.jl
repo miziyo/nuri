@@ -15,7 +15,7 @@ struct FaceSelector
 end
 
 function FaceSelector(axis::Integer, value_m::Real; region=nothing)
-    if !(1 <= axis <= 3)
+    if axis < 1 || axis > 3
         throw(ArgumentError("face axis must be 1, 2 or 3, got $(axis)"))
     end
     return FaceSelector(Int(axis), Float64(value_m), region)

@@ -32,7 +32,7 @@ const GEOMETRIC_NONLINEARITY_VALUES = ("auto", "off", "on")
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
                       solver::AbstractLinearSolver=SkylineLDLT(),
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
-    if !(geometric_nonlinearity in GEOMETRIC_NONLINEARITY_VALUES)
+    if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))
     end
     linear_solution, _ = solve_linear(problem; solver=solver)

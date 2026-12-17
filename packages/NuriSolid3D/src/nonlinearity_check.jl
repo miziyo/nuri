@@ -82,10 +82,12 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
         tangent_lost_stability = negative_pivot_count(factorization) > 0
         correction = solve_factored(factorization, -residual)
     catch exception
-        if !(exception isa ArgumentError)
+        # 특이 행렬은 factorize_stiffness가 ArgumentError로 알린다. 그 밖의 오류는 다시 던진다.
+        if exception isa ArgumentError
+            tangent_lost_stability = true
+        else
             rethrow()
         end
-        tangent_lost_stability = true
     end
 
     max_linear = 0.0

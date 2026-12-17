@@ -23,7 +23,7 @@ function LinearElastic(youngs_modulus_pa::Real, poisson_ratio::Real; density_kg_
     if youngs_modulus_pa <= 0
         throw(ArgumentError("Young's modulus must be positive, got $(youngs_modulus_pa)"))
     end
-    if !(-1 < poisson_ratio < 0.5)
+    if isnan(poisson_ratio) || poisson_ratio <= -1 || poisson_ratio >= 0.5
         throw(ArgumentError("Poisson ratio must be in (-1, 0.5), got $(poisson_ratio)"))
     end
     if density_kg_m3 < 0
