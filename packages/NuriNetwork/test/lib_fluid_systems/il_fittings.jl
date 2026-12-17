@@ -99,6 +99,29 @@ end
         wide = AreaChangeIL(; loss_spec=:gradual, area_a_m2=1e-4, area_b_m2=2e-4, cone_angle_deg=90)
         @test wide.contraction_loss ≈ 0.5 * sqrt(sin(π / 4)) * 0.5 rtol = 1e-14
         @test wide.expansion_loss ≈ 0.25 rtol = 1e-14
+        # 양의 Re만 있는 국부 저항 표는 K(−Re) = K(Re)로 잇고, 0은 한 번만 쓴다. K_cr = K(Re_cr)이다.
+        mirrored = LocalResistanceIL(; loss_spec=:tabulated, reynolds_table=(10, 200), loss_table=(3, 1),
+            critical_reynolds=105)
+        @test mirrored.reynolds_table == [-200, -10, 10, 200]
+        @test mirrored.loss_table == [1, 3, 3, 1]
+        @test mirrored.critical_loss_coefficient ≈ 2 rtol = 1e-15
+        from_zero = LocalResistanceIL(; loss_spec=:tabulated, reynolds_table=(0, 10, 200), loss_table=(4, 3, 1))
+        @test from_zero.reynolds_table == [-200, -10, 0, 10, 200]
+        @test from_zero.loss_table == [1, 3, 4, 3, 1]
+        # 단면 변화 표: |Re| < Re₁에서 두 방향의 첫 값을 직선으로 잇는다 (Re = Re₁/2이면 3:1 가중 평균).
+        # S_R = π/4 · 10⁻⁴ (D_h = 1 cm), μ = 0.01이면 ṁ = Re μ S_R/D_h.
+        small = π / 4 * 1e-4
+        flow(reynolds) = reynolds * 0.01 * small / 0.01
+        tables = (reynolds_table=(10, 100), contraction_loss_table=(5, 2), expansion_loss_table=(3, 1))
+        contraction = AreaChangeIL(; loss_spec=:tabulated, area_a_m2=2small, area_b_m2=small, tables...)
+        expansion = AreaChangeIL(; loss_spec=:tabulated, area_a_m2=small, area_b_m2=2small, tables...)
+        for (reynolds, contraction_value, expansion_value) in ((200, 2, 1), (10, 5, 3), (5, 4.5, 3.5), (0, 4, 4),
+                (-5, 3.5, 4.5), (-10, 3, 5), (-55, 2, 3.5))
+            @test NuriNetwork.area_change_loss(contraction, flow(reynolds), 0.01, 1.0) ≈ contraction_value rtol = 1e-13
+            @test NuriNetwork.area_change_loss(expansion, flow(reynolds), 0.01, 1.0) ≈ expansion_value rtol = 1e-13
+        end
+        @test_throws ArgumentError AreaChangeIL(; reynolds_table=(0, 10), contraction_loss_table=(1, 1),
+            expansion_loss_table=(1, 1))
     end
 
     @testset "3. 해석 야코비안" begin

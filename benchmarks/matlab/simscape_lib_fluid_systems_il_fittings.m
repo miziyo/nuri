@@ -18,6 +18,9 @@ end
 for k = 1:numel(names)
     [model, output_names] = build_model(names{k});
     out = sim(model, 'TimeOut', 300);
+    if numel(out.tout) ~= 101
+        error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
+    end
     data = [out.tout(:), out.yout];
     file_id = fopen(fullfile(output_folder, ['simscape_lib_fluid_systems_il_fittings_' names{k} '.csv']), 'w');
     fprintf(file_id, '%s\n', strjoin([{'t_s'}, output_names], ','));
@@ -47,7 +50,8 @@ switch name
             {[F 'Local Resistance (IL)'], {'resistance_loss_spec', '1', 'loss_coeff_AB', num(2.5), 'loss_coeff_BA', num(1.2), ...
                 'flow_area', num(2e-4), 'Re_c', num(150)}, {'n1', 'n2'}, 0, []}
             {[F 'Elbow (IL)'], {'elbow_type', '1', 'diameter_elbow', num(0.016), 'angle_elbow', num(60), 'Re_c', num(150)}, {'n2', 'n3'}, 0, []}
-            {[F 'Area Change (IL)'], {'loss_coeff_spec', '1', 'area_A', num(2e-4), 'area_B', num(5e-4), 'Re_c', num(150)}, {'n3', 'n4'}, 0, []}
+            % Simscape는 S_A > S_B만 받는다. 확대 (n3 2e-4 -> n4 5e-4)는 A를 n4에 잇는다.
+            {[F 'Area Change (IL)'], {'loss_coeff_spec', '1', 'area_A', num(5e-4), 'area_B', num(2e-4), 'Re_c', num(150)}, {'n4', 'n3'}, 0, []}
             {[F 'Pipe Bend (IL)'], {'diameter_bend', num(0.025), 'bend_radius', num(0.05), 'angle_bend', num(135), ...
                 'elevation_gain', num(0.4), 'g', num(9.81), 'roughness', num(2e-5), 'dynamic_compressibility', 'false'}, {'n4', 'n5'}, 0, []}
             {[F 'Area Change (IL)'], {'loss_coeff_spec', '2', 'area_A', num(5e-4), 'area_B', num(1.5e-4), 'cone_angle', num(30), ...
@@ -110,7 +114,12 @@ for k = 1:numel(blocks)
     ports = get_param(block, 'PortHandles');
     handles = [ports.LConn ports.RConn];
     if numel(item{3}) == 2
-        conserving = [ports.LConn(1) ports.RConn(1)];
+        if isempty(ports.RConn)
+            % Elbow (IL), Pipe Bend (IL)는 A와 B가 모두 왼쪽이다.
+            conserving = ports.LConn(1:2);
+        else
+            conserving = [ports.LConn(1) ports.RConn(1)];
+        end
     else
         conserving = handles(1);
     end

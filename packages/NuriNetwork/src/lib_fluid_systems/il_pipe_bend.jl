@@ -107,6 +107,14 @@ end
 port_domains(::PipeBendIL) = (IsothermalLiquid, IsothermalLiquid)
 component_states(component::PipeBendIL) = component.dynamic_compressibility ? 1 : 0
 component_internals(component::PipeBendIL) = component.dynamic_compressibility ? 2 : 1
+
+# 압축성이 없으면 ṁ이 암시 꼴 미지수라서 첫 Newton 걸음을 자른다. 층류가 끝나는 Re = 2000의 유량을 ṁ_c로 쓴다.
+function limit_newton_step!(component::PipeBendIL, view, p, step)
+    if !component.dynamic_compressibility
+        limit_liquid_implicit_flow_step!(step, view, p, component.fluid, component.area_m2, component.diameter_m, 2000)
+    end
+    return nothing
+end
 is_linear(::PipeBendIL) = false
 has_state_dependent_coefficients(component::PipeBendIL) = component.dynamic_compressibility
 

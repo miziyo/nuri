@@ -19,13 +19,16 @@
 식은 각 타입의 docstring에 있다. 요점:
 
 - 이음의 질량 유량: ṁ = S √(2ρ̄/K) Δp/(Δp² + Δp_cr²)^(1/4), Δp_cr = ρ̄/2 · K (ν Re_cr/D)², ρ̄ = (ρ(p_A) + ρ(p_B))/2.
-- Local Resistance: K_AB, K_BA를 tanh(3Δp/Δp_cr)로 잇는다. 표 모드는 K(Re)와 ṁ √(ṁ² + ṁ_cr²) 꼴이다.
+- Local Resistance: K_AB, K_BA를 tanh(3Δp/Δp_cr)로 잇는다. 표 모드는 같은 식에 K(Re)를 쓴다 (2026-12-18에 Simscape와 대조해 고침).
 - Elbow: K = 30 f_T C_angle (부드러움) 또는 f_T × Crane 꺾임 표. f_T는 Crane 지름 표, C_angle = 0.0148θ − 3.9716·10⁻⁵θ² (Keller).
 - Area Change: p_A − p_B = ṁ²/(2ρ̄)(1/S_B² − 1/S_A²) + K/(2ρ̄S_R²) ṁ √(ṁ² + ṁ_th²). K_c, K_e는 급격, 점진 (원뿔 각), 표 (Re) 세 모드다.
 - Pipe Bend: K = C_angle f_T (Crane r/d 표). 절반마다 층류 (Re ≤ 2000) ν·64/(2d²S)·(L/2)·ṁ, 난류 (Re ≥ 4000) (f_D L/(2d) + K/2)·ṁ|ṁ|/(2ρS²), 그 사이 3차 이음. 높이 차 ρgΔz, 선택적 압축성.
 - 표 조회는 선형 보간, 표 밖은 끝값 (nearest)이다. 편미분은 이중수 (`LocalDual`)로 계산한다.
 
-## 확인 대기 (.ssc로 대조)
+## 확인 결과 (2026-12-18, .ssc와 Simscape 기록으로 대조)
+
+표 국부 저항은 달라서 고쳤다: S √(2ρ̄/K(Re)) Δp/(Δp² + Δp_cr²)^(1/4), Δp_cr에 K(Re_cr). 나머지 세 항목은 Simscape와 같다.
+표 단면 변화는 |Re| < Re₁에서 두 표의 첫 값을 직선으로 잇는다 (tanh 이음이 아니다). 아래 표는 처음 추정한 식이다.
 
 | 항목 | 지금 쓰는 식 | 이유 |
 |---|---|---|

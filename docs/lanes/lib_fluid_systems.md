@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 172 |
 | 끝난 블록 | 10 |
-| Simscape 비교 대기 | 500 (F1, F2), 500b (T1), 500c (G1, M1) |
+| Simscape 비교 대기 | 없음 (500, 500b, 500c는 2026-12-18 통과) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -77,6 +77,6 @@
 
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
-| 500 IL 이음 (Local Resistance, Elbow, Area Change, Pipe Bend) | 4 | 대기 | 큐 등록, CSV 대기 |
-| 500b TL 이음 (Local Resistance, Elbow, Area Change) | 3 | 대기 | 큐 등록, CSV 대기 |
-| 500c G·MA 이음 (Elbow (G), Elbow (MA), Local Resistance (MA)) | 3 | 대기 | 큐 등록, CSV 대기 |
+| 500 IL 이음 (Local Resistance, Elbow, Area Change, Pipe Bend) | 4 | 병합 | F1 2.3e-12, F2 5.6e-8 |
+| 500b TL 이음 (Local Resistance, Elbow, Area Change) | 3 | 병합 | T1 5.7e-11 |
+| 500c G·MA 이음 (Elbow (G), Elbow (MA), Local Resistance (MA)) | 3 | 병합 | G1 8.2e-12, M1 5.0e-12 |

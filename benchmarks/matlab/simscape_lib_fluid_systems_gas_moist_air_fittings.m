@@ -20,6 +20,9 @@ end
 for k = 1:numel(names)
     [model, output_names] = build_model(names{k});
     out = sim(model, 'TimeOut', 300);
+    if numel(out.tout) ~= 101
+        error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
+    end
     data = [out.tout(:), out.yout];
     file_id = fopen(fullfile(output_folder, ['simscape_lib_fluid_systems_gas_moist_air_fittings_' names{k} '.csv']), 'w');
     fprintf(file_id, '%s\n', strjoin([{'t_s'}, output_names], ','));
@@ -34,6 +37,7 @@ num = @(value) num2str(value, 17);
 vec = @(values) ['[' strjoin(arrayfun(@(v) num2str(v, 17), values, 'UniformOutput', false), ' ') ']'];
 S = num(pi * 0.02^2 / 4);
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 핸들, 입력 핸들 (없으면 ''), 출력 번호, 출력 핸들, 출력 단위}
+% Elbow는 A와 B가 모두 왼쪽 포트 (L1, L2)다.
 switch name
     case 'G1'
         F = 'SimscapeFluids_lib/Gas/Pipes & Fittings/';
@@ -43,8 +47,8 @@ switch name
             {[E 'Reservoir (G)'], {'pressure_input', 'true', 'reservoir_temperature', num(320), 'reservoir_temperature_unit', 'K', ...
                 'area_A', S, 'area_A_unit', 'm^2'}, {'n0'}, {'L1'}, 'R1', [], {}, {}}
             {[N 'Flow Rate Sensor (G)'], {}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
-            {[F 'Elbow (G)'], {'elbow_type', '1', 'diameter_elbow', num(0.02), 'angle_elbow', num(90)}, {'n1', 'n2'}, {'L1', 'R1'}, '', [], {}, {}}
-            {[F 'Elbow (G)'], {'elbow_type', '2', 'diameter_elbow', num(0.02), 'angle_elbow', num(45)}, {'n2', 'n3'}, {'L1', 'R1'}, '', [], {}, {}}
+            {[F 'Elbow (G)'], {'elbow_type', '1', 'diameter_elbow', num(0.02), 'angle_elbow', num(90)}, {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
+            {[F 'Elbow (G)'], {'elbow_type', '2', 'diameter_elbow', num(0.02), 'angle_elbow', num(45)}, {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
             {[E 'Reservoir (G)'], {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(1.2e5), ...
                 'reservoir_pressure_unit', 'Pa', 'reservoir_temperature', num(320), 'reservoir_temperature_unit', 'K', ...
                 'area_A', S, 'area_A_unit', 'm^2'}, {'n3'}, {'L1'}, '', [], {}, {}}
@@ -66,7 +70,7 @@ switch name
             {[N 'Flow Rate Sensor (MA)'], {'energy_flow_measure', 'true'}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
             {[F 'Local Resistance (MA)'], {'resistance_loss_spec', '1', 'loss_coeff_AB', num(2), 'loss_coeff_BA', num(1.2), ...
                 'flow_area', S}, {'n1', 'n2'}, {'L1', 'R1'}, '', [], {}, {}}
-            {[F 'Elbow (MA)'], {'elbow_type', '1', 'diameter_elbow', num(0.02), 'angle_elbow', num(60)}, {'n2', 'n3'}, {'L1', 'R1'}, '', [], {}, {}}
+            {[F 'Elbow (MA)'], {'elbow_type', '1', 'diameter_elbow', num(0.02), 'angle_elbow', num(60)}, {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
             {[F 'Local Resistance (MA)'], {'resistance_loss_spec', '2', 'flow_area', S, ...
                 'Re_TLU', vec([-2e4 -5e3 -1e3 -100 100 1e3 5e3 2e4]), 'loss_coeff_TLU', vec([0.9 1.0 1.2 1.5 1.6 1.3 1.1 1.0])}, ...
                 {'n3', 'n4'}, {'L1', 'R1'}, '', [], {}, {}}

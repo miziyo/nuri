@@ -60,6 +60,33 @@ function check_fitting_table(grid, values, grid_name, values_name)
 end
 
 """
+    mirror_fitting_table(grid, values)
+
+Re 격자가 한쪽 (Re ≥ 0)만 있으면 음의 Re 쪽에 같은 값을 거울로 붙인다: K(−Re) = K(Re).
+격자가 0에서 시작하면 0은 한 번만 쓴다. 격자에 음수가 있으면 그대로 돌려준다.
+"""
+function mirror_fitting_table(grid, values)
+    if grid[1] < 0
+        return collect(grid), collect(values)
+    end
+    first_mirrored = grid[1] == 0 ? 2 : 1
+    mirrored = length(grid):-1:first_mirrored
+    negative_grid = [-grid[i] for i in mirrored]
+    negative_values = [values[i] for i in mirrored]
+    return vcat(negative_grid, collect(grid)), vcat(negative_values, collect(values))
+end
+
+"""
+    signed_fitting_table(grid, forward_values, reverse_values)
+
+흐름 방향마다 값이 다른 표를 부호 있는 Re의 표 하나로 만든다. grid는 모두 양수다.
+Re ≥ Re₁에서 정방향 값, Re ≤ −Re₁에서 역방향 값이고 |Re| < Re₁에서는 두 첫 값을 직선으로 잇는다.
+"""
+function signed_fitting_table(grid, forward_values, reverse_values)
+    return vcat(-reverse(collect(grid)), collect(grid)), vcat(reverse(collect(reverse_values)), collect(forward_values))
+end
+
+"""
     crane_friction_factor(diameter_m)
 
 지름 d [m]의 완전 난류 마찰 계수 f_T다. d를 mm로 바꾸어 Crane 표에서 선형 보간하고 표 밖은 끝값을 쓴다.
@@ -96,6 +123,18 @@ end
 function fitting_mass_flow(pressure_difference_Pa, mean_density_kg_m3, area_m2, loss_coefficient, critical_Pa)
     squared_sum = pressure_difference_Pa^2 + critical_Pa^2
     return area_m2 * sqrt(2 * mean_density_kg_m3 / loss_coefficient) * pressure_difference_Pa / squared_sum^(1 / 4)
+end
+
+"""
+    tabulated_fitting_residual(mass_flow, pressure_difference_Pa, mean_density_kg_m3, area_m2, loss, critical_Pa)
+
+손실 계수 K(Re)가 ṁ에 따라 바뀌는 이음의 유량 식 잔차 ṁ √K − S √(2ρ̄) Δp/(Δp² + Δp_cr²)^(1/4)다.
+`fitting_mass_flow`에 √K를 곱한 같은 식이다. K(Re) Re²이 Re에 따라 늘면 ṁ에 대한 편미분이 항상 양수다.
+ṁ − ṁ(Δp, K(ṁ)) 꼴은 Newton 시도점에서 이 편미분이 0이 될 수 있다.
+"""
+function tabulated_fitting_residual(mass_flow, pressure_difference_Pa, mean_density_kg_m3, area_m2, loss, critical_Pa)
+    return mass_flow * sqrt(loss) -
+        fitting_mass_flow(pressure_difference_Pa, mean_density_kg_m3, area_m2, 1, critical_Pa)
 end
 
 """
