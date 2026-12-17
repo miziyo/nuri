@@ -174,20 +174,59 @@ end
     end
 
     @testset "7. 사례 파일과 API의 일치" begin
-        for (file, name) in (("two_phase_pipe.toml", "TP6"), ("two_phase_converters.toml", "TP7"))
-            example_path = joinpath(REPO, "examples", "system", file)
-            expected = simulate_two_phase(build_two_phase_basic_system(name), BDF, 4.0)
-            @test run_case(load_case(example_path)) == expected
+        # 관 예제는 관성이 꺼져 있다. 사례 파일에서 관성을 켜면 TP6과 같은 망이다.
+        function run_example(file, replacement)
+            text = read(joinpath(REPO, "examples", "system", file), String)
+            return mktempdir() do directory
+                case_path = joinpath(directory, file)
+                write(case_path, replace(text, replacement))
+                return run_case(load_case(case_path))
+            end
         end
+        expected = simulate_two_phase(build_two_phase_basic_system("TP6"), BDF, 4.0; rtol=1e-12, atol=1e-15)
+        @test run_example("two_phase_pipe.toml", "inertia = false" => "inertia = true") == expected
+        expected = simulate_two_phase(build_two_phase_basic_system("TP7"), BDF, 4.0; rtol=1e-12, atol=1e-15)
+        @test run_case(load_case(joinpath(REPO, "examples", "system", "two_phase_converters.toml"))) == expected
         mktempdir() do directory
             text = read(joinpath(REPO, "examples", "system", "two_phase_pipe.toml"), String)
             case_path = joinpath(directory, "two_phase_pipe.toml")
-            write(case_path, replace(text, "inertia = true" => "inertia = 1"))
+            write(case_path, replace(text, "inertia = false" => "inertia = 1"))
             @test_throws ArgumentError run_case(load_case(case_path))
             text = read(joinpath(REPO, "examples", "system", "two_phase_converters.toml"), String)
             case_path = joinpath(directory, "two_phase_converters.toml")
             write(case_path, replace(text, "mech_orientation = \"negative\"" => "mech_orientation = \"up\""))
             @test_throws ArgumentError run_case(load_case(case_path))
+        end
+    end
+
+    @testset "8. 관성이 있는 관의 우변 구조" begin
+        # bench_system_speed.jl의 구조 검사는 예제의 상태를 ±0.37쯤 흔든다. 관성이 있으면 질량 유량이 상태라서
+        # 임계 유량 (TP6에서 약 0.11 kg/s)을 넘어 해가 없는 점이 나온다. 그래서 TP6은 해가 있는 폭으로 여기서 검사한다.
+        rhs, start = NuriSystem.prepare_simulation(build_two_phase_basic_system("TP6"))
+        rhs(similar(start), start, 0.0)
+        system = build_two_phase_basic_system("TP6")
+        pattern = NuriSystem.system_jacobian_pattern(system, rhs.groups, rhs.ranges, rhs.input_sources)
+        base_rate = similar(start)
+        trial_rate = similar(start)
+        for (flow_a, flow_b) in ((0.02, -0.015), (-0.03, 0.025), (0.05, -0.05))
+            point = copy(start)
+            point[1] += 500.0
+            point[7] = flow_a
+            point[8] = flow_b
+            rhs(base_rate, point, 0.0)
+            scale = maximum(abs, base_rate)
+            for column in eachindex(point)
+                original = point[column]
+                state_scale = max(1.0, abs(original))
+                step = sqrt(eps(Float64)) * state_scale
+                point[column] += step
+                rhs(trial_rate, point, 0.0)
+                point[column] = original
+                threshold = 1e-8 * scale / state_scale
+                missing_rows = [row for row in eachindex(point)
+                    if abs(trial_rate[row] - base_rate[row]) / step > threshold && iszero(pattern[row, column])]
+                @test isempty(missing_rows)
+            end
         end
     end
 end

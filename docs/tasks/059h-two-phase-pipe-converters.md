@@ -50,6 +50,8 @@
 ## 사례 파일
 
 - `pipe_2p`, `translational_mechanical_converter_2p`, `rotational_mechanical_converter_2p` (Simscape 매개변수 이름).
+- 예제 `two_phase_pipe.toml`은 TP6에서 관 2의 관성만 끈 망이다. 이유: 예제 구조 검사가 상태 (관성이 있으면 질량 유량)를 임계 유량 너머로 흔든다 (문제 기록 059h 5번).
+- 예제 둘의 허용 오차는 rtol 1e-12, atol 1e-15다. 이유: 희소·조밀 경로 비교의 한계 1e-9 (문제 기록 059h 6번).
 
 ## 범위 밖
 
@@ -77,6 +79,7 @@
 5. 야코비안 (관 관성 있음·없음, 병진 변환기, 각도 입력 회전 변환기).
 6. TP6, TP7 독립 기준해 (풀이기 3개, rtol 1e-10 한계).
 7. 사례 파일과 API의 일치 (`examples/system/two_phase_pipe.toml`, `two_phase_converters.toml`)와 잘못된 매개변수.
+8. 관성이 있는 TP6 우변의 구조 검사 (해가 있는 유량 폭 ±0.05 kg/s).
 
 ## 허용 의존성
 

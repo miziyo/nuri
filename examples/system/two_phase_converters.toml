@@ -9,8 +9,8 @@ solver = "system"
 
 [simulation]
 method = "bdf"
-relative_tolerance = 1e-10
-absolute_tolerance = 1e-13
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-15
 t_end = 4.0
 n_steps = 200
 

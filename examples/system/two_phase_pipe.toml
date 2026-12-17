@@ -2,15 +2,15 @@
 name = "two_phase_pipe"
 solver = "system"
 
-# 작업 059h의 시험 모델 TP6 (benchmarks/two_phase_basic_fixtures.jl과 같은 망). 관 둘.
+# 작업 059h의 시험 모델 TP6 (benchmarks/two_phase_basic_fixtures.jl)에서 관 2의 관성만 끈 망. 관 둘.
 # 저장조 (2e5 Pa, 건도 0.6) → 압력 원천 (입력 Δp −2e4–4e4 Pa, 일률 없음) → 유량 센서 → 관 1 (3 m, 벽 → 열 저항 → 입력 온도 원천
-# 400–440 K) → 관 2 (2 m, 관성, 열 포트 비움) → 저장조 (2e5 Pa, 건도 0.3). 흐름이 뒤집힌다.
+# 400–440 K) → 관 2 (2 m, 열 포트 비움) → 저장조 (2e5 Pa, 건도 0.3). 흐름이 뒤집힌다.
 # 출력: ṁ, Φ, 관 사이 절점 (p, T, u), 관 1 입구 절점 (p, T, u). 물성 블록은 기본 물 표를 쓴다.
 
 [simulation]
 method = "bdf"
-relative_tolerance = 1e-10
-absolute_tolerance = 1e-13
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-15
 t_end = 4.0
 n_steps = 200
 
@@ -91,7 +91,7 @@ nodes = ["n3", "n4", "h2"]
 length = 2.0
 area = 0.0003
 Dh = 0.0195
-inertia = true
+inertia = false
 energy_spec = "quality"
 p_init = 200000.0
 x_init = 0.5
