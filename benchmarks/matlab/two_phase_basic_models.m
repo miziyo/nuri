@@ -328,6 +328,88 @@ switch name
             };
         model.output_names = {'mdot', 'phi', 'p3', 'T3', 'u3', 'p6', 'T6', 'u6'};
         model.output_units = {'kg/s', 'W', 'Pa', 'K', 'J/kg', 'Pa', 'K', 'J/kg'};
+    case 'TP6'
+        % 059h 관 둘. 저장조 n0 (지정 2e5 Pa, 건도 0.6) → 압력 원천 (입력 u1 Δp, 일률 없음) → n1 → 유량 센서 (ṁ, Φ) → n2
+        % → Pipe 1 (3 m, 벽 h1 → 열 저항 → 온도 원천 s (입력 u2)) → n3 → Pipe 2 (2 m, 관성, 열 포트 비움) → n4
+        % → 저장조 (지정 2e5 Pa, 건도 0.3). 흐름이 뒤집힌다. 관 포트: L1 A, L2 H, R1 B. 센서: n3, n2 압력·온도·내부 에너지.
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [3e4 1e4 0.5 0; 20 420 0.25 0];
+        model.input_units = {'Pa', ''};
+        p = struct('area_port', 3e-4, 'p0', 2e5, 'x0', 0.6, 'L1', 3, 'L2', 2, 'Dh', 0.0195, 'p_init', 2e5, 'x_init', 0.5, ...
+            'R_th', 0.002, 'p_out', 2e5, 'x_out', 0.3);
+        model.p = p;
+        TR = 'Thermal/Thermal Elements/Thermal Reference';
+        S = 'Two-Phase Fluid/Sources/';
+        pipe = @(len, extra) [{'length', num(len), 'length_unit', 'm', 'Dh', num(p.Dh), 'Dh_unit', 'm', 'p_init', num(p.p_init), 'p_init_unit', 'Pa', 'x_init', num(p.x_init)}, area('area', p.area_port), chamber_energy('quality'), extra];
+        model.blocks = {
+            item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'n0'}, {'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p0), reservoir_energy('Quality'), {'reservoir_quality', num(p.x0)}, area('area_A', p.area_port)], {'n0'}, {'L1'})
+            with_input(item([S 'Pressure Source (2P)'], [{'pressure_differential_unit', 'Pa', 'power_spec', 'foundation.enum.power_spec.none'}, area('area_A', p.area_port), area('area_B', p.area_port)], {'n0', 'n1'}, {'L1', 'R1'}), 1, {'L2'})
+            with_outputs(item([N 'Flow Rate Sensor (2P)'], {}, {'n1', 'n2'}, {'L1', 'R1'}), [1 2], {'R2', 'R3'})
+            item([E 'Pipe (2P)'], pipe(p.L1, {}), {'n2', 'h1', 'n3'}, {'L1', 'L2', 'R1'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h1', 's'}, {'L1', 'R1'})
+            with_input(item([TS 'Controlled Temperature Source'], {}, {'s', 'g'}, {'L1', 'R2'}), 2, {'R1'})
+            item(TR, {}, {'g'}, {'L1'})
+            item([E 'Pipe (2P)'], pipe(p.L2, {'inertia', 'true', 'mdot_init', '0', 'mdot_init_unit', 'kg/s'}), {'n3', 'n4'}, {'L1', 'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p_out), reservoir_energy('Quality'), {'reservoir_quality', num(p.x_out)}, area('area_A', p.area_port)], {'n4'}, {'L1'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n3'}, {'L1'}), [3 4 5], {'R1', 'R2', 'R3'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n2'}, {'L1'}), [6 7 8], {'R1', 'R2', 'R3'})
+            };
+        model.output_names = {'mdot', 'phi', 'p3', 'T3', 'u3', 'p2', 'T2', 'u2'};
+        model.output_units = {'kg/s', 'W', 'Pa', 'K', 'J/kg', 'Pa', 'K', 'J/kg'};
+    case 'TP7'
+        % 059h 기계 변환기 둘. 저장조 n0 (지정 2e5 Pa, 건도 0.5) → 압력 원천 (입력 u1 Δp, 일률 없음) → n1 → 유량 센서 → n5
+        % → 유동 저항 → n2 = 병진 변환기 (질량-스프링-감쇠기, 벽 → 열 저항 → 열 질량 400 K) → 유동 저항 → n3 = 회전 변환기
+        % (음 방향, 각도 입력 u2 = sin(πt/2) − 1, 지정 환경 압력 1.5e5 Pa, 열 포트 비움, 관성-감쇠기 축) → 유동 저항 → n6
+        % → 저장조 (지정 1e5 Pa, 건도 0.5). 배출구가 있어 유동 저항의 흐름이 한 방향이다 (막다른 절점에서 흐름이 뒤집히면
+        % 절점 u가 수 ms 안에 바뀌어 출력이 압력 오차에 매우 민감해진다).
+        % 포트: 병진 L1 A, L2 C, L3 H, R1 R. 회전 (각도 입력) L1 A, L2 q, L3 R, R1 H, R2 C. 센서: n2, n3.
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [5e4 0 0.5 0.3; 1 -1 0.25 0];
+        model.input_units = {'Pa', ''};
+        p = struct('area_port', 1e-4, 'p0', 2e5, 'x0', 0.5, 'dp_r', 2e4, 'mdot_r', 2e-3, ...
+            'S', 1e-3, 'V1', 2e-4, 'xd0', 0.01, 'p10', 2e5, 'x10', 0.5, 'm', 1, 'k', 2e4, 'c', 20, ...
+            'R_th', 2, 'm_th', 0.2, 'c_th', 500, 'Tm0', 400, ...
+            'D', 2e-5, 'V2', 5e-5, 'p_env', 1.5e5, 'p20', 2e5, 'x20', 0.4, 'J', 1e-3, 'cr', 0.02, 'p_vent', 1e5, 'x_vent', 0.5);
+        model.p = p;
+        ME = 'Mechanical/';
+        S = 'Two-Phase Fluid/Sources/';
+        high_mech = @(variable, value, unit) {[variable '_specify'], 'on', [variable '_priority'], 'High', variable, num2str(value, 17), [variable '_unit'], unit};
+        resistance = [{'delta_p_nominal', num(p.dp_r), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_r), 'mdot_nominal_unit', 'kg/s'}, area('area', p.area_port)];
+        translational = [{'length_init', num(p.xd0), 'length_init_unit', 'm', 'dead_volume', num(p.V1), 'dead_volume_unit', 'm^3', ...
+            'p_init', num(p.p10), 'p_init_unit', 'Pa', 'x_init', num(p.x10)}, chamber_energy('quality'), area('interface_area', p.S), area('area_A', p.area_port)];
+        rotational = [{'mech_orientation', 'foundation.enum.MechOrientationRotational.Negative', ...
+            'rotation_spec', 'foundation.enum.RotationSpec.InputSignal', 'volume_displacement', num(p.D), 'volume_displacement_unit', 'm^3/rad', ...
+            'dead_volume', num(p.V2), 'dead_volume_unit', 'm^3', 'pressure_spec', 'foundation.enum.pressure_spec.specified', ...
+            'environment_pressure', num(p.p_env), 'environment_pressure_unit', 'Pa', 'p_init', num(p.p20), 'p_init_unit', 'Pa', 'x_init', num(p.x20)}, ...
+            chamber_energy('quality'), area('area_A', p.area_port)];
+        model.blocks = {
+            item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'n0'}, {'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p0), reservoir_energy('Quality'), {'reservoir_quality', num(p.x0)}, area('area_A', p.area_port)], {'n0'}, {'L1'})
+            with_input(item([S 'Pressure Source (2P)'], [{'pressure_differential_unit', 'Pa', 'power_spec', 'foundation.enum.power_spec.none'}, area('area_A', p.area_port), area('area_B', p.area_port)], {'n0', 'n1'}, {'L1', 'R1'}), 1, {'L2'})
+            with_outputs(item([N 'Flow Rate Sensor (2P)'], {}, {'n1', 'n5'}, {'L1', 'R1'}), [1 2], {'R2', 'R3'})
+            item([E 'Flow Resistance (2P)'], resistance, {'n5', 'n2'}, {'L1', 'R1'})
+            item([E 'Translational Mechanical Converter (2P)'], translational, {'n2', 'gt', 'h1', 'm1'}, {'L1', 'L2', 'L3', 'R1'})
+            item([ME 'Translational Elements/Mass'], [{'mass', num(p.m)}, high_mech('v', 0, 'm/s')], {'m1'}, {'L1'})
+            item([ME 'Translational Elements/Translational Spring'], [{'spr_rate', num(p.k)}, high_mech('x', 0, 'm')], {'m1', 'gt'}, {'L1', 'R1'})
+            item([ME 'Translational Elements/Translational Damper'], {'D', num(p.c)}, {'m1', 'gt'}, {'L1', 'R1'})
+            item([ME 'Translational Elements/Mechanical Translational Reference'], {}, {'gt'}, {'L1'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h1', 'hm'}, {'L1', 'R1'})
+            item([H 'Thermal Mass'], [{'mass', num(p.m_th), 'sp_heat', num(p.c_th)}, high_thermal('T', p.Tm0, 'K')], {'hm'}, {'L1'})
+            item([E 'Flow Resistance (2P)'], resistance, {'n2', 'n3'}, {'L1', 'R1'})
+            with_input(item([E 'Rotational Mechanical Converter (2P)'], rotational, {'n3', 'sh', 'gr'}, {'L1', 'L3', 'R2'}), 2, {'L2'})
+            item([E 'Flow Resistance (2P)'], resistance, {'n3', 'n6'}, {'L1', 'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p_vent), reservoir_energy('Quality'), {'reservoir_quality', num(p.x_vent)}, area('area_A', p.area_port)], {'n6'}, {'L1'})
+            item([ME 'Rotational Elements/Inertia'], [{'inertia', num(p.J)}, high_mech('w', 0, 'rad/s')], {'sh'}, {'L1'})
+            item([ME 'Rotational Elements/Rotational Damper'], {'D', num(p.cr)}, {'sh', 'gr'}, {'L1', 'R1'})
+            item([ME 'Rotational Elements/Mechanical Rotational Reference'], {}, {'gr'}, {'L1'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n2'}, {'L1'}), [3 4 5], {'R1', 'R2', 'R3'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n3'}, {'L1'}), [6 7 8], {'R1', 'R2', 'R3'})
+            };
+        model.output_names = {'mdot', 'phi', 'p2', 'T2', 'u2', 'p3', 'T3', 'u3'};
+        model.output_units = {'kg/s', 'W', 'Pa', 'K', 'J/kg', 'Pa', 'K', 'J/kg'};
     otherwise
         error('unknown two-phase model %s', name);
 end

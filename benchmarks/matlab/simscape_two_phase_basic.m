@@ -16,7 +16,7 @@ if nargin >= 2 && ischar(names)
     return
 end
 if nargin < 2 || isempty(names)
-    names = {'P1', 'P2', 'P3', 'TP1', 'TP2', 'TP3', 'TP4', 'TP5'};
+    names = {'P1', 'P2', 'P3', 'TP1', 'TP2', 'TP3', 'TP4', 'TP5', 'TP6', 'TP7'};
 end
 if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
