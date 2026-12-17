@@ -1,8 +1,8 @@
 # This file is machine-generated - editing it directly is not advised
 
-julia_version = "1.13.4"
+julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "172271a2cc86db1ae0bdc9312e56b0767f327000"
+project_hash = "37584ceab22fbeaf0ceec6781ae8a29b8e541624"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -125,7 +125,7 @@ version = "0.1.0"
 [[deps.OpenBLAS_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl"]
 uuid = "4536629a-c528-5b80-bd46-f80d51c5b363"
-version = "0.3.30+1"
+version = "0.3.30+0"
 
 [[deps.Printf]]
 deps = ["Unicode"]
