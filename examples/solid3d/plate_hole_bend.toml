@@ -39,6 +39,7 @@ gravity = [0.0, 0.0, -9.81]
 [analysis]
 geometric_nonlinearity = "auto"   # "auto", "off" (선형), "on" (큰 변형)
 nonlinearity_tolerance = 0.01
+buckling_check = "auto"           # 좌굴 하중 계수를 구해 λ < 10이면 경고
 
 [output]
 vtk = "plate_hole_bend.vtk"

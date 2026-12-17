@@ -1,4 +1,4 @@
-# 103 구조 해석의 CalculiX 기준값을 만든다 (bench_solid3d.jl의 S4~S6 상수).
+# 103·105 구조 해석의 CalculiX 기준값을 만든다 (bench_solid3d.jl의 S4~S6, bench_solid3d_buckling.jl의 B3 상수).
 # 직육면체 보를 20절점 육면체 (C3D20) 구조 격자로 나누고, 같은 하중을 절점 힘으로 넣어 ccx로 푼다.
 # 실행: julia benchmarks/calculix/solid3d_beams.jl [ccx 경로]   (기본: PATH의 ccx)
 # 결과: 경우마다 점 (L, b/2, t/2) 또는 (L/2, b/2, t/2)의 변위를 출력한다.
@@ -25,7 +25,12 @@ struct BeamCase
     total_force_n::NTuple{3, Float64}
     nlgeom::Bool
     probe::NTuple{3, Float64}
+    buckle::Bool
 end
+
+BeamCase(name, length_m, width_m, thickness_m, elements, youngs_modulus_pa, poisson_ratio, clamped_ends, load_face,
+         total_force_n, nlgeom, probe) = BeamCase(name, length_m, width_m, thickness_m, elements, youngs_modulus_pa,
+         poisson_ratio, clamped_ends, load_face, total_force_n, nlgeom, probe, false)
 
 # 절점 번호: 격자 (gx, gy, gz), gᵢ = 0..2nᵢ (반 간격). 20절점 요소에 쓰이는 절점만 만든다.
 function write_input(path, case::BeamCase)
@@ -107,7 +112,11 @@ function write_input(path, case::BeamCase)
         println(io, "*SOLID SECTION, ELSET=EALL, MATERIAL=STEEL")
         println(io, "*BOUNDARY")
         println(io, "FIXED, 1, 3")
-        if case.nlgeom
+        if case.buckle
+            println(io, "*STEP")
+            println(io, "*BUCKLE")
+            println(io, "2")
+        elseif case.nlgeom
             println(io, "*STEP, NLGEOM, INC=200")
             println(io, "*STATIC")
             println(io, "0.05, 1.0, 1e-6, 0.1")
@@ -128,6 +137,19 @@ function write_input(path, case::BeamCase)
         println(io, "U")
         println(io, "*END STEP")
     end
+end
+
+# .dat 파일의 "BUCKLING FACTOR OUTPUT" 아래 첫 모드의 계수를 읽는다.
+function read_buckling_factor(dat_path)
+    lines = readlines(dat_path)
+    start = findfirst(line -> occursin("B U C K L I N G", line), lines)
+    for line in lines[(start + 1):end]
+        fields = split(strip(line))
+        if length(fields) == 2 && tryparse(Int, fields[1]) == 1
+            return parse(Float64, fields[2])
+        end
+    end
+    throw(ErrorException("buckling factor not found in $(dat_path)"))
 end
 
 function read_probe_displacement(dat_path)
@@ -152,6 +174,9 @@ const CASES = [
     # S6: 양끝 고정 보, 윗면 고른 하중 (선형 처짐 = 두께의 절반). 응력 강화 (막 효과).
     BeamCase("clamped_membrane", 1.0, 0.05, 0.05, (40, 2, 2), 1e9, 0.3, [:x_min, :x_max], :z_max,
              (0.0, 0.0, -0.5 * 0.05 * 384 * 1e9 * 0.05^4 / 12), true, (0.5, 0.025, 0.025)),
+    # 작업 105 B3: 고정-자유 기둥 (단면 0.05 × 0.03, 약축 = 두께), 축 압축 = Euler 하중의 절반. 좌굴 하중 계수.
+    BeamCase("column_buckling", 1.0, 0.05, 0.03, (40, 4, 2), 1e9, 0.3, [:x_min], :x_max,
+             (-0.5 * pi^2 * 1e9 * 0.05 * 0.03^3 / 12 / 4, 0.0, 0.0), false, (1.0, 0.025, 0.015), true),
 ]
 
 function main(args)
@@ -161,8 +186,12 @@ function main(args)
             stem = joinpath(directory, case.name)
             write_input(stem * ".inp", case)
             run(pipeline(Cmd(`$ccx -i $(case.name)`; dir=directory); stdout=devnull, stderr=devnull))
-            u = read_probe_displacement(stem * ".dat")
-            @printf("%-18s u = (%.6e, %.6e, %.6e) m\n", case.name, u[1], u[2], u[3])
+            if case.buckle
+                @printf("%-18s buckling factor = %.6e\n", case.name, read_buckling_factor(stem * ".dat"))
+            else
+                u = read_probe_displacement(stem * ".dat")
+                @printf("%-18s u = (%.6e, %.6e, %.6e) m\n", case.name, u[1], u[2], u[3])
+            end
         end
     end
 end
