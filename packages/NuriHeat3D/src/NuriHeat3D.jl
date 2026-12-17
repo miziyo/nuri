@@ -14,7 +14,7 @@ import NuriGrid3D
 
 export IncompleteCholesky, incomplete_cholesky, solve_spd, LinearSolveStats
 export ImplicitRegion, is_true_boundary
-export ElementQuadrature, element_quadrature, volume_measure, surface_measure
+export volume_measure, surface_measure
 export q1_shape_values, q1_shape_gradients, Q1Space, free_count, node_count, element_count
 export locate_element, evaluate_field, expand_solution
 export BoundarySelector, AllBoundary, RegionSelector, PredicateSelector

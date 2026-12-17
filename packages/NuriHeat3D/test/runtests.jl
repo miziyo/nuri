@@ -28,7 +28,7 @@ using Test
         for i in -4:3
             for j in -3:2
                 for k in -2:1
-                    quadrature = element_quadrature(region, (i * h, j * h, k * h), h)
+                    quadrature = NuriHeat3D.element_quadrature(region, (i * h, j * h, k * h), h)
                     volume += volume_measure(quadrature)
                     area += surface_measure(quadrature)
                 end
@@ -37,7 +37,7 @@ using Test
         @test volume ≈ 0.3 * 0.2 * 0.1 rtol = 1e-12
         @test area ≈ 2 * (0.3 * 0.2 + 0.3 * 0.1 + 0.2 * 0.1) rtol = 1e-12
         # 형상 밖 칸은 빈 적분.
-        @test volume_measure(element_quadrature(region, (1.0, 1.0, 1.0), h)) == 0.0
+        @test volume_measure(NuriHeat3D.element_quadrature(region, (1.0, 1.0, 1.0), h)) == 0.0
     end
 
     @testset "Q1 형상 함수" begin
