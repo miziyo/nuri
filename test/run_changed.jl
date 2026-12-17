@@ -48,10 +48,12 @@ end
 """
     lane_of(path)
 
-경로 안의 라이브러리 작업 폴더 이름 (`lib_` 로 시작)을 돌려준다. 없으면 `nothing`.
+경로의 폴더 부분에 있는 라이브러리 작업 폴더 이름 (`lib_` 로 시작)을 돌려준다. 없으면 `nothing`.
+파일 이름 자체 (`docs/lanes/lib_driveline.md`, `queue/lib_shared.txt`)는 작업 폴더로 세지 않는다.
 """
 function lane_of(path::AbstractString)
-    for part in splitpath(path)
+    folders = splitpath(path)[1:end-1]
+    for part in folders
         if startswith(part, "lib_")
             return part
         end
