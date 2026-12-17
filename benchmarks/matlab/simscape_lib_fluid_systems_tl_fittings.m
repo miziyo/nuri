@@ -6,7 +6,7 @@ function model = simscape_lib_fluid_systems_tl_fittings(output_folder, build_onl
 % (benchmarks/data/thermal_liquid_water_iapws.csv, Nuri water_thermal_liquid()와 같은 값)를 Thermal Liquid Settings (TL)로 준다.
 % 선택 매개변수 (열거형)는 숫자로 준다: Local Resistance (TL) 손실 1 일정, 2 표; Elbow (TL) 1 부드럽게 굽음, 2 꺾임;
 %   Area Change (TL) 1 급격, 2 점진, 3 표. 숫자가 거부되면 실패 파일에 남으므로 열거형 이름으로 고친다.
-% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
+% 풀이기: Simscape 국소 풀이기, 걸음 0.01 s, ResidualTolerance 1e-12. 출력 시각은 linspace(0, 1, 101).
 % 출력: mdot [kg/s], Phi [W], p2 [Pa], T2 [K], p4, T4, p6, T6.
 
 if nargin < 1 || isempty(output_folder)
@@ -17,6 +17,9 @@ if nargin >= 2 && build_only
     return
 end
 out = sim(model, 'TimeOut', 300);
+if numel(out.tout) ~= 101
+    error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
+end
 data = [out.tout(:), out.yout];
 file_id = fopen(fullfile(output_folder, 'simscape_lib_fluid_systems_tl_fittings_T1.csv'), 'w');
 fprintf(file_id, '%s\n', strjoin([{'t_s'}, output_names], ','));
@@ -33,17 +36,19 @@ N = 'fl_lib/Thermal Liquid/Sensors/';
 U = 'fl_lib/Thermal Liquid/Utilities/';
 re = {'Re_c', num(150)};
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 핸들, 입력 핸들 (없으면 ''), 출력 번호, 출력 핸들, 출력 단위}
+% Elbow는 A와 B가 모두 왼쪽 포트 (L1, L2)다.
 blocks = {
     {[U 'Thermal Liquid Settings (TL)'], water_settings(), {'n0'}, {'R1'}, '', [], {}, {}}
     {[E 'Reservoir (TL)'], {'pressure_input', 'true', 'reservoir_temperature', num(330), 'area', num(2e-4)}, {'n0'}, {'L1'}, 'R1', [], {}, {}}
     {[N 'Flow Rate Sensor (TL)'], {'energy_flow_measure', 'true'}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
     {[F 'Local Resistance (TL)'], [{'resistance_loss_spec', '1', 'loss_coeff_AB', num(2.5), 'loss_coeff_BA', num(1.2), ...
         'flow_area', num(2e-4)}, re], {'n1', 'n2'}, {'L1', 'R1'}, '', [], {}, {}}
-    {[F 'Elbow (TL)'], [{'elbow_type', '1', 'diameter_elbow', num(0.016), 'angle_elbow', num(60)}, re], {'n2', 'n3'}, {'L1', 'R1'}, '', [], {}, {}}
-    {[F 'Area Change (TL)'], [{'loss_coeff_spec', '1', 'area_A', num(2e-4), 'area_B', num(5e-4)}, re], {'n3', 'n4'}, {'L1', 'R1'}, '', [], {}, {}}
-    {[F 'Area Change (TL)'], [{'loss_coeff_spec', '2', 'area_A', num(5e-4), 'area_B', num(1.5e-4), 'cone_angle', num(60), ...
+    {[F 'Elbow (TL)'], [{'elbow_type', '1', 'diameter_elbow', num(0.016), 'angle_elbow', num(60)}, re], {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
+    % Simscape는 S_A > S_B만 받는다. 확대 (n3 2e-4 -> n4 5e-4)는 A를 n4에 잇는다.
+    {[F 'Area Change (TL)'], [{'loss_spec', '1', 'area_A', num(5e-4), 'area_B', num(2e-4)}, re], {'n4', 'n3'}, {'L1', 'R1'}, '', [], {}, {}}
+    {[F 'Area Change (TL)'], [{'loss_spec', '2', 'area_A', num(5e-4), 'area_B', num(1.5e-4), 'cone_angle', num(60), ...
         'k_expansion', num(1.1), 'k_contraction', num(0.9)}, re], {'n4', 'n5'}, {'L1', 'R1'}, '', [], {}, {}}
-    {[F 'Elbow (TL)'], [{'elbow_type', '2', 'diameter_elbow', num(0.014), 'angle_elbow', num(40)}, re], {'n5', 'n6'}, {'L1', 'R1'}, '', [], {}, {}}
+    {[F 'Elbow (TL)'], [{'elbow_type', '2', 'diameter_elbow', num(0.014), 'angle_elbow', num(40)}, re], {'n5', 'n6'}, {'L1', 'L2'}, '', [], {}, {}}
     {[F 'Local Resistance (TL)'], [{'resistance_loss_spec', '2', 'flow_area', num(1.5e-4)}, re], {'n6', 'n7'}, {'L1', 'R1'}, '', [], {}, {}}
     {[E 'Reservoir (TL)'], {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(2e5), ...
         'reservoir_pressure_unit', 'Pa', 'reservoir_temperature', num(300), 'area', num(1.5e-4)}, {'n7'}, {'L1'}, '', [], {}, {}}
@@ -62,7 +67,10 @@ load_system('fl_lib');
 load_system('SimscapeFluids_lib');
 load_system('nesl_utility');
 nodes = containers.Map('KeyType', 'char', 'ValueType', 'double');
-add_block('nesl_utility/Solver Configuration', [model '/Solver']);
+% T1에는 미분 상태가 없다. 흐름이 뒤집힐 때 온도가 330 K와 300 K 사이에서 뛰어 가변 걸음 풀이기가 멈춘다.
+% 그래서 국소 풀이기 (걸음 0.01 s)로 출력 시각마다 대수식을 푼다. 대수식이라 시간 적분 오차는 없다.
+add_block('nesl_utility/Solver Configuration', [model '/Solver'], 'UseLocalSolver', 'on', ...
+    'LocalSolverSampleTime', '0.01', 'ResidualTolerance', '1e-12');
 solver = get_param([model '/Solver'], 'PortHandles');
 add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(2.5e5), 'bias', num(3e5), ...
     'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');

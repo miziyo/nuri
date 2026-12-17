@@ -204,7 +204,7 @@ function elbow_flow(parameters, pressure_a_Pa, pressure_b_Pa)
     return reference_orifice_flow(pressure_a_Pa - pressure_b_Pa, density, area_m2, loss, critical_Pa)
 end
 
-# 표 손실 계수 국부 저항의 잔차 p_A − p_B − K(Re)/(2ρ̄S²) ṁ √(ṁ² + ṁ_cr²).
+# 표 손실 계수 국부 저항의 잔차 S √(2ρ̄/K(Re)) Δp/(Δp² + Δp_cr²)^(1/4) − ṁ. Δp_cr에는 K(Re_cr)을 쓴다.
 function tabulated_resistance_residual(parameters, pressure_a_Pa, pressure_b_Pa, mass_flow_kg_s)
     density = (reference_liquid_density(pressure_a_Pa) + reference_liquid_density(pressure_b_Pa)) / 2
     area_m2 = parameters.area_m2
@@ -212,9 +212,9 @@ function tabulated_resistance_residual(parameters, pressure_a_Pa, pressure_b_Pa,
     viscosity = VISCOSITY_M2_S * density
     reynolds = mass_flow_kg_s * diameter_m / (area_m2 * viscosity)
     loss = reference_lookup(DEFAULT_RESISTANCE_RE, DEFAULT_RESISTANCE_K, reynolds)
-    critical_flow = parameters.critical_reynolds * viscosity * area_m2 / diameter_m
-    drop = loss / (2 * density * area_m2^2) * mass_flow_kg_s * sqrt(mass_flow_kg_s^2 + critical_flow^2)
-    return pressure_a_Pa - pressure_b_Pa - drop
+    critical_loss = reference_lookup(DEFAULT_RESISTANCE_RE, DEFAULT_RESISTANCE_K, parameters.critical_reynolds)
+    critical_Pa = density / 2 * critical_loss * (VISCOSITY_M2_S * parameters.critical_reynolds / diameter_m)^2
+    return reference_orifice_flow(pressure_a_Pa - pressure_b_Pa, density, area_m2, loss, critical_Pa) - mass_flow_kg_s
 end
 
 # 단면 변화의 손실 계수 (축소 K_c, 확대 K_e).
@@ -254,7 +254,14 @@ function area_change_residual(parameters, pressure_a_Pa, pressure_b_Pa, mass_flo
     else
         forward, reverse = expansion, contraction
     end
-    loss = reverse + (forward - reverse) / 2 * (tanh(3 * mass_flow_kg_s / threshold) + 1)
+    if parameters.loss_spec === :tabulated
+        # |Re| < Re₁에서는 두 방향 표의 첫 값을 직선으로 잇는다. 첫 Re에서 조회한 값이 표의 첫 값이다.
+        first_reynolds = DEFAULT_AREA_RE[1]
+        signed_fraction = clamp(sign(mass_flow_kg_s) * reynolds_size / first_reynolds, -1, 1)
+        loss = reverse + (forward - reverse) / 2 * (signed_fraction + 1)
+    else
+        loss = reverse + (forward - reverse) / 2 * (tanh(3 * mass_flow_kg_s / threshold) + 1)
+    end
     recovery = mass_flow_kg_s^2 / (2 * density) * (1 / parameters.area_b_m2^2 - 1 / parameters.area_a_m2^2)
     drop = loss / (2 * density * small^2) * mass_flow_kg_s * sqrt(mass_flow_kg_s^2 + threshold^2)
     return pressure_a_Pa - pressure_b_Pa - recovery - drop

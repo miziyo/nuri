@@ -23,6 +23,30 @@ end
     return nothing
 end
 
+# Newton 걸음 뒤의 |ṁ|이 flow_limit를 넘으면 걸음을 줄여 |ṁ| = flow_limit로 만든다.
+@inline function limit_flow_magnitude!(step, index, flow, flow_limit)
+    new_flow = flow - step[index]
+    if abs(new_flow) > flow_limit
+        step[index] = flow - sign(new_flow) * flow_limit
+    end
+    return nothing
+end
+
+# 암시 꼴 (Δp − Δp(ṁ))은 ṁ = 0 근처 기울기가 작아 첫 Newton 걸음이 아주 크다.
+# 새 |ṁ|을 max(2|ṁ|, S √(2 ρ |Δp|), ṁ_c)로 자른다. Δp는 걸음 전후 중 큰 값, ṁ_c = Re_c ν ρ S/D다.
+function limit_liquid_implicit_flow_step!(step, view, p, fluid, area_m2, diameter_m, critical_reynolds)
+    index = view.internals[1]
+    old_drop = across(p, view, 1) - across(p, view, 2)
+    new_drop = old_drop - (node_value(step, view, 1) - node_value(step, view, 2))
+    drop = max(abs(old_drop), abs(new_drop))
+    density = fluid.density_kg_m3
+    critical_flow = critical_reynolds * fluid.kinematic_viscosity_m2_s * density * area_m2 / diameter_m
+    flow = internal(p, view, 1)
+    flow_limit = max(2 * abs(flow), area_m2 * sqrt(2 * density * drop), critical_flow)
+    limit_flow_magnitude!(step, index, flow, flow_limit)
+    return nothing
+end
+
 """
     LocalResistanceIL(; loss_spec=:constant, forward_loss_coefficient=1, reverse_loss_coefficient=1,
         reynolds_table=(-500, -200, -100, -50, -40, -30, -20, -10, 10, 20, 30, 40, 50, 100, 200, 500, 1000, 2000),
@@ -34,14 +58,15 @@ end
 - `:constant`: K = K_BA + (K_AB − K_BA)/2 · (tanh(3Δp/Δp_cr) + 1),
   Δp_cr = ρ̄/2 · K_cr (ν Re_cr/D_h)², K_cr = (K_AB + K_BA)/2,
   ṁ = S √(2ρ̄/K) Δp/(Δp² + Δp_cr²)^(1/4).
-- `:tabulated`: K = K(Re) (선형 보간, 표 밖은 끝값), Re = ṁ D_h/(S ν ρ̄)는 흐름 방향의 부호를 가진다.
-  ṁ (내부 미지수)에 대해 Δp = K(Re)/(2ρ̄S²) · ṁ √(ṁ² + ṁ_cr²), ṁ_cr = Re_cr ν ρ̄ S/D_h다.
+- `:tabulated`: 같은 ṁ 식에 K = K(Re) (선형 보간, 표 밖은 끝값)와 K_cr = K(Re_cr)을 쓴다.
+  Re = ṁ D_h/(S ν ρ̄)는 흐름 방향의 부호를 가지므로 ṁ이 내부 미지수다. 표가 Re ≥ 0만 있으면 K(−Re) = K(Re)로 잇는다.
 검사: S, K_AB, K_BA, Re_cr > 0; 표는 순증가 Re, 양의 K.
 """
 struct LocalResistanceIL <: Component
     tabulated::Bool
     forward_loss_coefficient::Float64
     reverse_loss_coefficient::Float64
+    critical_loss_coefficient::Float64
     reynolds_table::Vector{Float64}
     loss_table::Vector{Float64}
     area_m2::Float64
@@ -64,20 +89,35 @@ function LocalResistanceIL(; loss_spec=:constant, forward_loss_coefficient=1, re
     area_m2 = positive_liquid_parameter(area_m2, :area_m2)
     critical_reynolds = positive_liquid_parameter(critical_reynolds, :critical_reynolds)
     hydraulic_diameter_m = sqrt(4 * area_m2 / π)
+    reynolds_table, loss_table = mirror_fitting_table(reynolds_table, loss_table)
+    # 층류 전이 압력을 정하는 손실 계수 K_cr.
+    if loss_spec === :tabulated
+        critical_loss_coefficient = fitting_table_lookup(reynolds_table, loss_table, critical_reynolds)
+    else
+        critical_loss_coefficient = (forward_loss_coefficient + reverse_loss_coefficient) / 2
+    end
     return LocalResistanceIL(loss_spec === :tabulated, forward_loss_coefficient, reverse_loss_coefficient,
-        collect(reynolds_table), collect(loss_table), area_m2, hydraulic_diameter_m, critical_reynolds,
+        critical_loss_coefficient, reynolds_table, loss_table, area_m2, hydraulic_diameter_m, critical_reynolds,
         DEFAULT_ISOTHERMAL_LIQUID)
 end
 
 function with_domain_parameters(component::LocalResistanceIL, port_parameters)
     return LocalResistanceIL(component.tabulated, component.forward_loss_coefficient,
-        component.reverse_loss_coefficient, component.reynolds_table, component.loss_table, component.area_m2,
-        component.hydraulic_diameter_m, component.critical_reynolds, port_parameters[1])
+        component.reverse_loss_coefficient, component.critical_loss_coefficient, component.reynolds_table,
+        component.loss_table, component.area_m2, component.hydraulic_diameter_m, component.critical_reynolds, port_parameters[1])
 end
 
 port_domains(::LocalResistanceIL) = (IsothermalLiquid, IsothermalLiquid)
 component_internals(component::LocalResistanceIL) = component.tabulated ? 1 : 0
 is_linear(::LocalResistanceIL) = false
+
+function limit_newton_step!(component::LocalResistanceIL, view, p, step)
+    if component.tabulated
+        limit_liquid_implicit_flow_step!(step, view, p, component.fluid, component.area_m2,
+            component.hydraulic_diameter_m, component.critical_reynolds)
+    end
+    return nothing
+end
 
 @inline function evaluate!(residual, jacobian, component::LocalResistanceIL, view, point, mode)
     if component.tabulated
@@ -86,11 +126,9 @@ is_linear(::LocalResistanceIL) = false
     fluid = component.fluid
     pressure_a, pressure_b, mean_density = liquid_port_duals(fluid, view, point)
     difference = pressure_a - pressure_b
-    # 층류 전이 압력은 두 방향 손실 계수의 평균으로 정한다.
     forward = component.forward_loss_coefficient
     reverse = component.reverse_loss_coefficient
-    critical_loss = (forward + reverse) / 2
-    critical_pressure = fitting_critical_pressure(mean_density, critical_loss, fluid.kinematic_viscosity_m2_s,
+    critical_pressure = fitting_critical_pressure(mean_density, component.critical_loss_coefficient, fluid.kinematic_viscosity_m2_s,
         component.critical_reynolds, component.hydraulic_diameter_m)
     # 흐름 방향에 따라 K_AB와 K_BA를 tanh로 잇는다.
     loss = reverse + (forward - reverse) / 2 * (tanh(3 * difference / critical_pressure) + 1)
@@ -109,10 +147,10 @@ end
     dynamic_viscosity = fluid.kinematic_viscosity_m2_s * mean_density
     reynolds = mass_flow * diameter_m / (area_m2 * dynamic_viscosity)
     loss = fitting_table_lookup(component.reynolds_table, component.loss_table, reynolds)
-    # 층류 쪽 문턱 유량 ṁ_cr = Re_cr μ S/D_h.
-    critical_flow = component.critical_reynolds * dynamic_viscosity * area_m2 / diameter_m
-    drop = loss / (2 * mean_density * area_m2^2) * mass_flow * sqrt(mass_flow^2 + critical_flow^2)
-    equation = pressure_a - pressure_b - drop
+    critical_pressure = fitting_critical_pressure(mean_density, component.critical_loss_coefficient,
+        fluid.kinematic_viscosity_m2_s, component.critical_reynolds, diameter_m)
+    equation = tabulated_fitting_residual(mass_flow, pressure_a - pressure_b, mean_density, area_m2, loss,
+        critical_pressure)
     return stamp_liquid_internal_flow!(residual, jacobian, view, mass_flow.value, equation)
 end
 
@@ -175,14 +213,15 @@ end
 
     p_A − p_B = ṁ²/(2ρ̄) (1/S_B² − 1/S_A²) + K/(2ρ̄ S_R²) · ṁ √(ṁ² + ṁ_th²),  ṁ_th = Re_cr ν ρ̄ S_R/D_h
 
-첫 항은 Bernoulli 압력 회복이다. 손실 계수는 흐름 방향으로 잇는다:
-K = K_BA + (K_AB − K_BA)/2 · (tanh(3ṁ/ṁ_th) + 1). A→B가 축소 (S_A > S_B)이면 K_AB = K_c, K_BA = K_e, 아니면 반대다.
+첫 항은 Bernoulli 압력 회복이다. A→B가 축소 (S_A > S_B)이면 K_AB = K_c, K_BA = K_e, 아니면 반대다.
+`:sudden`과 `:gradual`은 손실 계수를 흐름 방향으로 잇는다: K = K_BA + (K_AB − K_BA)/2 · (tanh(3ṁ/ṁ_th) + 1).
 
 - `:sudden`: K_c = C_c/2 · (1 − R), K_e = C_e (1 − R)².
 - `:gradual` (원뿔 각 θ): θ ≤ 45°이면 K_c = 0.8 C_c sin(θ/2)(1 − R), K_e = 2.6 C_e sin(θ/2)(1 − R)²,
   θ > 45°이면 K_c = C_c/2 · √(sin(θ/2)) (1 − R), K_e = C_e (1 − R)².
-- `:tabulated`: K_c = K_c(|Re|), K_e = K_e(|Re|) (선형 보간, 표 밖은 끝값), Re = ṁ D_h/(S_R ν ρ̄).
-검사: S_A, S_B, C_c, C_e, Re_cr > 0, S_A ≠ S_B, 0 < θ ≤ 180; 표는 순증가 Re, 양의 K.
+- `:tabulated`: K = K(Re) (선형 보간, 표 밖은 끝값), Re = ṁ D_h/(S_R ν ρ̄)는 부호를 가진다.
+  Re ≥ Re₁에서 K_AB 표, Re ≤ −Re₁에서 K_BA 표, |Re| < Re₁ (Re₁은 표의 첫 Re)에서는 두 표의 첫 값을 직선으로 잇는다.
+검사: S_A, S_B, C_c, C_e, Re_cr > 0, S_A ≠ S_B, 0 < θ ≤ 180; 표는 순증가하는 양의 Re, 양의 K.
 """
 struct AreaChangeIL <: Component
     tabulated::Bool
@@ -191,9 +230,8 @@ struct AreaChangeIL <: Component
     area_b_m2::Float64
     contraction_loss::Float64
     expansion_loss::Float64
-    reynolds_table::Vector{Float64}
-    contraction_loss_table::Vector{Float64}
-    expansion_loss_table::Vector{Float64}
+    signed_reynolds_table::Vector{Float64}
+    signed_loss_table::Vector{Float64}
     critical_reynolds::Float64
     fluid::IsothermalLiquidFluid
 end
@@ -216,6 +254,9 @@ function AreaChangeIL(; loss_spec=:sudden, area_a_m2=0.02, area_b_m2=0.01, cone_
         :reynolds_table, :contraction_loss_table)
     _, expansion_loss_table = check_fitting_table(reynolds_table, expansion_loss_table, :reynolds_table,
         :expansion_loss_table)
+    if reynolds_table[1] <= 0
+        throw(ArgumentError("reynolds_table must be positive"))
+    end
     if any(coefficient -> coefficient <= 0, contraction_loss_table)
         throw(ArgumentError("contraction_loss_table must be positive"))
     end
@@ -239,21 +280,58 @@ function AreaChangeIL(; loss_spec=:sudden, area_a_m2=0.02, area_b_m2=0.01, cone_
         contraction_loss = contraction_correction / 2 * (1 - ratio)
         expansion_loss = expansion_correction * (1 - ratio)^2
     end
-    return AreaChangeIL(loss_spec === :tabulated, area_a_m2 > area_b_m2, area_a_m2, area_b_m2, contraction_loss,
-        expansion_loss, collect(reynolds_table), collect(contraction_loss_table), collect(expansion_loss_table),
-        critical_reynolds, DEFAULT_ISOTHERMAL_LIQUID)
+    contraction_from_a = area_a_m2 > area_b_m2
+    if contraction_from_a
+        signed_reynolds_table, signed_loss_table = signed_fitting_table(reynolds_table, contraction_loss_table,
+            expansion_loss_table)
+    else
+        signed_reynolds_table, signed_loss_table = signed_fitting_table(reynolds_table, expansion_loss_table,
+            contraction_loss_table)
+    end
+    return AreaChangeIL(loss_spec === :tabulated, contraction_from_a, area_a_m2, area_b_m2, contraction_loss,
+        expansion_loss, signed_reynolds_table, signed_loss_table, critical_reynolds, DEFAULT_ISOTHERMAL_LIQUID)
 end
 
 function with_domain_parameters(component::AreaChangeIL, port_parameters)
     return AreaChangeIL(component.tabulated, component.contraction_from_a, component.area_a_m2, component.area_b_m2,
-        component.contraction_loss, component.expansion_loss, component.reynolds_table,
-        component.contraction_loss_table, component.expansion_loss_table, component.critical_reynolds,
+        component.contraction_loss, component.expansion_loss, component.signed_reynolds_table,
+        component.signed_loss_table, component.critical_reynolds,
         port_parameters[1])
 end
 
 port_domains(::AreaChangeIL) = (IsothermalLiquid, IsothermalLiquid)
 component_internals(::AreaChangeIL) = 1
+
+"""
+    area_change_loss(law, mass_flow, dynamic_viscosity, threshold_flow)
+
+단면 변화의 손실 계수 K다. 표 모드는 부호 있는 Re = ṁ D_h/(S_R μ)의 표, 나머지는 tanh(3ṁ/ṁ_th) 이음이다.
+등온 액체와 열액체가 함께 쓴다. 인자는 이중수다.
+"""
+function area_change_loss(law::AreaChangeIL, mass_flow, dynamic_viscosity, threshold_flow)
+    if law.tabulated
+        small_area_m2 = min(law.area_a_m2, law.area_b_m2)
+        diameter_m = sqrt(4 * small_area_m2 / π)
+        reynolds = mass_flow * diameter_m / (small_area_m2 * dynamic_viscosity)
+        return fitting_table_lookup(law.signed_reynolds_table, law.signed_loss_table, reynolds)
+    end
+    if law.contraction_from_a
+        forward_loss = law.contraction_loss
+        reverse_loss = law.expansion_loss
+    else
+        forward_loss = law.expansion_loss
+        reverse_loss = law.contraction_loss
+    end
+    return reverse_loss + (forward_loss - reverse_loss) / 2 * (tanh(3 * mass_flow / threshold_flow) + 1)
+end
 is_linear(::AreaChangeIL) = false
+
+function limit_newton_step!(component::AreaChangeIL, view, p, step)
+    small_area_m2 = min(component.area_a_m2, component.area_b_m2)
+    limit_liquid_implicit_flow_step!(step, view, p, component.fluid, small_area_m2, sqrt(4 * small_area_m2 / π),
+        component.critical_reynolds)
+    return nothing
+end
 
 @inline function evaluate!(residual, jacobian, component::AreaChangeIL, view, point, mode)
     fluid = component.fluid
@@ -266,22 +344,7 @@ is_linear(::AreaChangeIL) = false
     # 흐름 방향을 가르는 문턱 유량 ṁ_th = Re_cr μ S_R/D_h.
     threshold_flow = component.critical_reynolds * dynamic_viscosity * small_area_m2 / diameter_m
 
-    if component.tabulated
-        reynolds_size = abs(mass_flow) * diameter_m / (small_area_m2 * dynamic_viscosity)
-        contraction_loss = fitting_table_lookup(component.reynolds_table, component.contraction_loss_table, reynolds_size)
-        expansion_loss = fitting_table_lookup(component.reynolds_table, component.expansion_loss_table, reynolds_size)
-    else
-        contraction_loss = component.contraction_loss
-        expansion_loss = component.expansion_loss
-    end
-    if component.contraction_from_a
-        forward_loss = contraction_loss
-        reverse_loss = expansion_loss
-    else
-        forward_loss = expansion_loss
-        reverse_loss = contraction_loss
-    end
-    loss = reverse_loss + (forward_loss - reverse_loss) / 2 * (tanh(3 * mass_flow / threshold_flow) + 1)
+    loss = area_change_loss(component, mass_flow, dynamic_viscosity, threshold_flow)
 
     # Bernoulli 압력 회복 ṁ²/(2ρ̄) (1/S_B² − 1/S_A²)와 손실.
     recovery = mass_flow^2 / (2 * mean_density) * (1 / component.area_b_m2^2 - 1 / component.area_a_m2^2)

@@ -28,8 +28,8 @@
 | Simscape Foundation | 294 / 294 | 100% |
 | Simscape Driveline | 32 / 196 | 16.3% |
 | Simscape Electrical | 1 / 286 | 0.3% |
-| Simscape Fluids, Fluids (Hydraulics), Battery | 0 / 320 | 0% |
-| 합계 | 327 / 1,096 | 29.8% |
+| Simscape Fluids, Fluids (Hydraulics), Battery | 10 / 320 | 3.1% |
+| 합계 | 337 / 1,096 | 30.7% |
 
 ## 남은 순서
 
