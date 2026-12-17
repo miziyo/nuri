@@ -1,2 +1,5 @@
 # 작업 폴더 lib_driveline (Simscape Driveline)의 시험 파일을 연결한다.
 # 이 작업 폴더의 스레드만 이 파일을 고친다. include만 쓴다.
+
+include("springs_dampers.jl")
+include("sources_sensors.jl")

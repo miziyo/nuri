@@ -1,2 +1,23 @@
 # 작업 폴더 lib_driveline (Simscape Driveline)의 블록 파일을 연결한다.
 # 이 작업 폴더의 스레드만 이 파일을 고친다. include와 export만 쓴다.
+
+include("tabulated_curve.jl")
+include("springs_dampers.jl")
+include("torsional_spring_damper.jl")
+
+export TabulatedCurve, curve_value, curve_value_slope
+export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
+export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
+       NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
+       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper
+
+include("sinusoidal_sources.jl")
+include("noise_sources.jl")
+include("power_sensors.jl")
+
+export SinusoidalWave, SinusoidalFlowSource, SinusoidalAcrossSource
+export SinusoidalTorqueSource, SinusoidalForceSource, SinusoidalRotationalVelocitySource,
+       SinusoidalTranslationalVelocitySource
+export NoiseSequence, noise_value, noise_at_time, NoiseFlowSource, NoiseAcrossSource
+export TorqueNoiseSource, ForceNoiseSource, RotationalVelocityNoiseSource, TranslationalVelocityNoiseSource
+export PowerSensor, RotationalPowerSensor, TranslationalPowerSensor
