@@ -4,9 +4,10 @@
 
 ## 지금 (2026-12-18)
 
-- 작업: 유체 묶음 8 (76개)이 끝났다. Simscape Foundation은 294개 중 292개를 끝냈다. 남은 2개는 Multibody Interface (병진, 회전)다.
-- 다음: 3D (사용자 말 2026-12-15 "그리고 나서 3D"). 3D 기반 (101), 기구 동역학 (060), 열전도 (102), 구조 (103), 유동 (104), 좌굴 (105)은 다른 스레드에서 이미 병합됐다.
-- 직전 완료: 059h Pipe (2P), 병진·회전 기계 변환기 (2P) 병합. 기준해와 rtol 1e-10에서 TP6 BDF 2.0e-8, TP7 BDF 5.6e-8. Simscape와 rtol 1e-10에서 6.6e-8 안.
+- 작업: Simscape Foundation 294개를 모두 끝냈다 (060b Multibody Interface 2개가 마지막). 남은 1D 블록 769개는 라이브러리 작업 폴더 4개가 나눠 만든다 (`docs/lanes/`).
+- 3D: 기반 (101), 기구 동역학 (060), 열전도 (102), 구조 (103), 유동 (104), 좌굴 (105)이 병합됐다.
+- 직전 완료: 060b Rotational·Translational Multibody Interface 병합. 기준해와 rtol 1e-10에서 MI1 5.0e-9, MI2 1.7e-8 안. Simscape와 1.6e-8 안.
+- 그 전: 059h Pipe (2P), 병진·회전 기계 변환기 (2P) 병합. 기준해와 rtol 1e-10에서 TP6 BDF 2.0e-8, TP7 BDF 5.6e-8. Simscape와 rtol 1e-10에서 6.6e-8 안.
 - 그 전: 059g3 2상 유체 Pressure Source, Flow Rate Source 병합. 정적 기록 P3 (원천 가지 9개)는 Simscape와 6e-16. 기준해와 rtol 1e-10에서 TP4 BDF 5.4e-8, TP5 BDF 2.3e-9.
 - 그 전: 059g2 2상 유체 물성 센서 4개 (포화, 열역학, 수송, 건도) 병합. 정적 기록 P2 (출력 138개)는 Simscape와 4e-15. TP3 기준해와 rtol 1e-10에서 BDF 4.8e-9, NDF 4.9e-9, DOPRI5 6.6e-8.
 - 그 전: 059g1 2상 유체 분야 (IAPWS-IF97 물 표, 밀도 미분표)와 블록 10개 병합. 기준해와 rtol 1e-10에서 BDF 1.9e-9 (TP1 끓음), 3.3e-9 (TP2 응축). 정적 망 P1은 Simscape와 6e-13. Simscape 기록은 기준해와 1.1e-9, 7.6e-10 다르다.
@@ -24,11 +25,11 @@
 
 | 라이브러리 | 완료 / 전체 | 비율 |
 |---|---|---|
-| Simscape Foundation | 292 / 294 | 99.3% |
+| Simscape Foundation | 294 / 294 | 100% |
 | Simscape Driveline | 32 / 196 | 16.3% |
 | Simscape Electrical | 1 / 286 | 0.3% |
 | Simscape Fluids, Fluids (Hydraulics), Battery | 0 / 320 | 0% |
-| 합계 | 325 / 1,096 | 29.7% |
+| 합계 | 327 / 1,096 | 29.8% |
 
 ## 남은 순서
 
@@ -63,8 +64,8 @@
 | 범위 | 남은 블록 | 예상 |
 |---|---|---|
 | 묶음 8 (기체, 열유체, 습공기, 2상) | 0 | 2026-12-18에 끝남 |
-| Foundation 전체 | 2 (Multibody 인터페이스) | 3D 기구 동역학과 함께 정함 |
-| Simscape 1D 전체 | 771 | 여러 달 |
+| Foundation 전체 | 0 | 2026-12-18에 끝남 |
+| Simscape 1D 전체 | 769 | 여러 달 |
 | ROADMAP 4~8단계 | — | 지금은 정하지 못함 |
 
 예상은 수치 문제 (새 풀이 기능이 필요한 블록)가 나오면 늘어난다. 작업마다 이 표를 다시 계산한다.
@@ -73,6 +74,7 @@
 
 | 작업 | 내용 | 병합 |
 |---|---|---|
+| 060b | Multibody Interface 2개 (3D 관절과 1D 회로망의 연결). Simscape Foundation 완료 | 2026-12-18 |
 | 059h | Pipe (2P), 기계 변환기 2개 (2P). 유체 묶음 8 완료 | 2026-12-18 |
 | 059b | Pipe (TL), 기계 변환기 2개 (TL). 희소 LU 피벗 검사를 열 최대값 기준으로 보강 | 2026-12-16 |
 | 059a | 열액체 분야와 기본 블록 14개 (동반 온도 절점, IAPWS 물 표, 포트 대류) | 2026-12-16 |
