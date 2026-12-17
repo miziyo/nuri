@@ -25,7 +25,7 @@ end
 const DECISION_MODES = (:user, :auto, :suggest)
 
 function SettingDecision(name, value, mode, reason; estimate=nothing)
-    if !(mode in DECISION_MODES)
+    if mode ∉ DECISION_MODES
         throw(ArgumentError("decision mode must be one of $(DECISION_MODES), got $(repr(mode))"))
     end
     return SettingDecision(String(name), value, mode, String(reason), estimate)

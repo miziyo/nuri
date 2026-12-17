@@ -11,7 +11,7 @@ struct SampleGrid
     spacing_m::Float64
     dims::NTuple{3, Int}
     function SampleGrid(lo, spacing_m::Real, dims)
-        if !(spacing_m > 0)
+        if isnan(spacing_m) || spacing_m <= 0
             throw(ArgumentError("sample spacing must be positive, got $(spacing_m)"))
         end
         if !all(dims .>= 2)

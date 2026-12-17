@@ -164,7 +164,7 @@ using NuriCore
             summary = result_summary(case, case_result)
             @test occursin("Cells:", summary)
             @test occursin("[user] grid.max_level = 3", summary)
-            @test occursin("함정 벤치마크를 통과하기 전이라 추천만", summary)
+            @test occursin("영향 추정이 없어 자동으로 지우지 않고 추천만", summary)
             @test occursin("load face", summary)
             @test isfile(vtk_path)
             vtk_text = read(vtk_path, String)

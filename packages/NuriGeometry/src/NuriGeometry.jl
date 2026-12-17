@@ -10,7 +10,7 @@ export Sphere, Box, Cylinder, Translated, ShapeUnion, ShapeIntersection, ShapeDi
 export TriangleMesh, read_stl, write_stl, winding_number, box_triangle_mesh
 export SampleGrid, grid_point, sample_signed_distance, distance_to_set, SampledShape, shape_from_mask
 export FeatureRecord, ProtectedRegion, FeatureScan, detect_features, defeature
-export DEFEATURING_MODES, AUTO_DEFEATURING_VALIDATED, plan_defeaturing!
+export DEFEATURING_MODES, AUTO_DEFEATURING_VALIDATED, FeatureImpact, plan_defeaturing!
 export shape_from_table, surface_patch_count, patch_curvature
 
 include("vec3.jl")

@@ -5,6 +5,7 @@ function model = simscape_two_phase_basic(output_folder, names, variant)
 %       model = simscape_two_phase_basic([], name, variant) -> 모델만 만든다 (variant 'reversed'는 블록을 거꾸로 추가).
 % 모델 정의는 two_phase_basic_models.m에 있다. 보존 포트와 신호 포트는 항목의 핸들 이름 (L1 = LConn(1))으로 잇는다.
 % 출력은 SI 단위로 바꾼다 (PS-Simulink Converter의 Unit). 벡터 출력은 없다.
+% 모델의 input_units (선택)는 입력 신호 원천의 단위다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol은 모델의 abs_tol, MaxStep 0.01 s.
 
 if nargin < 3
@@ -15,7 +16,7 @@ if nargin >= 2 && ischar(names)
     return
 end
 if nargin < 2 || isempty(names)
-    names = {'P1', 'TP1', 'TP2'};
+    names = {'P1', 'P2', 'P3', 'TP1', 'TP2', 'TP3', 'TP4', 'TP5'};
 end
 if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
@@ -57,6 +58,10 @@ for k = 1:size(spec.inputs, 1)
     add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', source, ...
         'amplitude', num2str(spec.inputs(k, 1), 17), 'bias', num2str(spec.inputs(k, 2), 17), ...
         'frequency_SI', num2str(spec.inputs(k, 3), 17), 'frequency_SI_unit', 'Hz', 'phase', num2str(spec.inputs(k, 4), 17));
+    % 단위 없는 신호는 받는 입력의 기본 단위로 읽힌다 (압력 원천 (2P)은 MPa). 단위가 정해진 입력은 진폭과 편차에 단위를 붙인다.
+    if isfield(spec, 'input_units') && ~isempty(spec.input_units{k})
+        set_param(source, 'amplitude_unit', spec.input_units{k}, 'bias_unit', spec.input_units{k});
+    end
 end
 % 출력 포트를 번호 순서로 먼저 만든다 (블록 순서를 바꿔도 출력 번호가 같다).
 for k = 1:numel(spec.output_names)
