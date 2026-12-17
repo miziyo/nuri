@@ -1,0 +1,28 @@
+# 103 예제: 가는 외팔보 끝을 크게 누른다 (PL²/EI = 2). 자동 판단이 큰 변형 해석을 켠다.
+# 기준: elastica 끝 처짐 0.4935 L, 끝 수평 이동 0.1606 L (Mattiasson 1981). CalculiX 2.24: 0.4929 L, 0.1603 L.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/large_deflection_cantilever.toml
+[case]
+name = "large_deflection_cantilever"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.5, 0.025, 0.025]
+size = [1.0, 0.05, 0.05]
+
+[material]
+youngs_modulus = 1e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.025   # 사용자가 직접 정한 값
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, -1041.6666666666667]   # P = 2 EI / L² (N)
+
+[analysis]
+geometric_nonlinearity = "auto"

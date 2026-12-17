@@ -1,0 +1,253 @@
+# 평면 면 위의 경계 조건이다: 고정 (벌칙법), 면 힘 (전체 힘, 표면력, 압력), 그리고 체적력 (중력).
+# 배경 격자는 형상 면에 맞지 않으므로, 면 적분점은 평면 위에서 형상 거리로 찾는다.
+
+"""
+    FaceSelector(axis, value_m; region=nothing)
+
+평면 x_axis = value 위에 있는 형상의 경계면을 고른다. `axis` ∈ 1:3.
+`region`(BoundingBox)이 있으면 그 상자 안의 점만 쓴다.
+평면 위 점 p가 경계면이려면 p − δeₐ와 p + δeₐ 가운데 하나만 형상 안이어야 한다 (δ = 10⁻⁶ h).
+"""
+struct FaceSelector
+    axis::Int
+    value_m::Float64
+    region::Union{Nothing, BoundingBox}
+end
+
+function FaceSelector(axis::Integer, value_m::Real; region=nothing)
+    if !(1 <= axis <= 3)
+        throw(ArgumentError("face axis must be 1, 2 or 3, got $(axis)"))
+    end
+    return FaceSelector(Int(axis), Float64(value_m), region)
+end
+
+"""
+    bounding_face(shape, name) -> FaceSelector
+
+경계 상자의 면 이름 (`"x_min"`, `"x_max"`, `"y_min"`, `"y_max"`, `"z_min"`, `"z_max"`)으로 평면을 고른다.
+"""
+function bounding_face(shape::Shape, name::AbstractString)
+    names = ("x_min", "x_max", "y_min", "y_max", "z_min", "z_max")
+    position = findfirst(==(name), names)
+    if position === nothing
+        throw(ArgumentError("face must be one of $(names), got $(repr(name))"))
+    end
+    axis = (position + 1) ÷ 2
+    box = bounding_box(shape)
+    value = isodd(position) ? box.lo[axis] : box.hi[axis]
+    return FaceSelector(axis, value)
+end
+
+"""
+    FaceQuadrature
+
+면 적분점. `element_positions`는 `mesh.active_elements`에서의 위치, `weights_m2`는 면적 가중치,
+`normals`는 바깥 법선, `shape_values`는 점마다 N (27).
+"""
+struct FaceQuadrature
+    element_positions::Vector{Int}
+    weights_m2::Vector{Float64}
+    normals::Vector{Point3}
+    shape_values::Vector{Vector{Float64}}
+end
+
+face_area(face::FaceQuadrature) = sum(face.weights_m2; init=0.0)
+
+function inside_region(region, point)
+    if region === nothing
+        return true
+    end
+    for axis in 1:3
+        if point[axis] < region.lo[axis] || point[axis] > region.hi[axis]
+            return false
+        end
+    end
+    return true
+end
+
+# 평면 위 점 p의 경계면 판정: +1 (형상이 + 쪽), −1 (형상이 − 쪽), 0 (경계면 아님).
+function face_side(mesh::SolidMesh, axis::Integer, point, nudge_m)
+    minus_point = (point[1] - (axis == 1 ? nudge_m : 0.0), point[2] - (axis == 2 ? nudge_m : 0.0), point[3] - (axis == 3 ? nudge_m : 0.0))
+    plus_point = (point[1] + (axis == 1 ? nudge_m : 0.0), point[2] + (axis == 2 ? nudge_m : 0.0), point[3] + (axis == 3 ? nudge_m : 0.0))
+    inside_minus = signed_distance(mesh.shape, minus_point) <= 0
+    inside_plus = signed_distance(mesh.shape, plus_point) <= 0
+    if inside_minus == inside_plus
+        return 0
+    end
+    return inside_plus ? 1 : -1
+end
+
+# 요소 단면의 기준 좌표 (u, v) ∈ [−1, 1]²와 법선 방향 기준 좌표로 3차원 기준 좌표를 만든다.
+function face_reference(axis, tangent_axes, normal_reference, u, v)
+    reference = [0.0, 0.0, 0.0]
+    reference[axis] = normal_reference
+    reference[tangent_axes[1]] = u
+    reference[tangent_axes[2]] = v
+    return (reference[1], reference[2], reference[3])
+end
+
+# 단면의 작은 사각형 [u₀, u₀ + span] × [v₀, v₀ + span]을 재귀로 나눠 경계면 점 (u, v, 넓이 가중치, 형상 쪽)을 모은다.
+# 네 꼭짓점과 중심의 판정이 같으면 2×2 가우스, 가장 깊은 단계에서는 중점 하나, 그 밖에는 4개로 나눈다.
+function collect_face_points!(points, context, u0, v0, span, depth)
+    mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth = context
+    h = mesh.element_size_m
+    side_at(u, v) = face_side(mesh, axis, reference_to_physical(mesh, element, face_reference(axis, tangent_axes, normal_reference, u, v)), nudge_m)
+    sides = (side_at(u0, v0), side_at(u0 + span, v0), side_at(u0, v0 + span), side_at(u0 + span, v0 + span),
+             side_at(u0 + span / 2, v0 + span / 2))
+    if all(==(sides[1]), sides)
+        if sides[1] == 0
+            return points
+        end
+        gauss_points, gauss_weights = gauss_legendre(2)
+        for j in 1:2
+            for i in 1:2
+                u = u0 + span * (gauss_points[i] + 1) / 2
+                v = v0 + span * (gauss_points[j] + 1) / 2
+                push!(points, (u, v, gauss_weights[i] * gauss_weights[j] * (span / 2)^2 * (h / 2)^2, sides[1]))
+            end
+        end
+        return points
+    end
+    if depth == max_depth
+        if sides[5] != 0
+            push!(points, (u0 + span / 2, v0 + span / 2, span^2 * (h / 2)^2, sides[5]))
+        end
+        return points
+    end
+    half_span = span / 2
+    for dv in 0:1
+        for du in 0:1
+            collect_face_points!(points, context, u0 + du * half_span, v0 + dv * half_span, half_span, depth + 1)
+        end
+    end
+    return points
+end
+
+"""
+    face_quadrature(mesh, selector; subdivisions=8, max_depth=6) -> FaceQuadrature
+
+평면과 만나는 요소마다 요소 단면 [−1, 1]²를 `subdivisions`² 사각형으로 나누고, 경계면의 가장자리를 지나는
+사각형은 `max_depth`번 더 4개로 나눈다 (가장자리 위치 오차 ≤ h / (subdivisions 2^max_depth)).
+평면 위 점 p는 p ± δeₐ 가운데 하나만 형상 안일 때 경계면이다. 형상 쪽 방향 s = ±1이면 바깥 법선 n = −s eₐ다.
+평면이 요소 경계에 놓이면 형상 쪽 요소 하나만 센다.
+
+모은 점은 형상 쪽 방향마다 5×5 가우스 위치로 맞춘다 (모멘트 맞춤, `fitted_quadrature`와 같은 방법):
+w_q = Σ_f w_f ℓ_i(u_f) ℓ_j(v_f). 벌칙 항 N_a N_b (성분마다 4차)를 잘게 나눈 적분과 같게 적분한다.
+"""
+function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::Integer=8, max_depth::Integer=6)
+    axis = selector.axis
+    tangent_axes = axis == 1 ? (2, 3) : (axis == 2 ? (1, 3) : (1, 2))
+    h = mesh.element_size_m
+    tolerance_m = 1e-9 * h
+    nudge_m = 1e-6 * h
+    span = 2 / subdivisions
+    fitting_count = length(FITTING_NODES)
+    result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[])
+    for (position, element) in enumerate(mesh.active_elements)
+        lower = element_lower_corner(mesh, element)[axis]
+        upper = lower + h
+        if selector.value_m < lower - tolerance_m || selector.value_m > upper + tolerance_m
+            continue
+        end
+        on_lower_face = abs(selector.value_m - lower) <= tolerance_m
+        on_upper_face = abs(selector.value_m - upper) <= tolerance_m
+        normal_reference = clamp(2 * (selector.value_m - lower) / h - 1, -1.0, 1.0)
+        context = (mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth)
+        points = Tuple{Float64, Float64, Float64, Int}[]
+        for sub_v in 0:(subdivisions - 1)
+            for sub_u in 0:(subdivisions - 1)
+                collect_face_points!(points, context, -1 + span * sub_u, -1 + span * sub_v, span, 0)
+            end
+        end
+        for body_side in (-1, 1)
+            # 요소 경계의 평면: 형상이 이 요소 쪽에 있을 때만 센다.
+            if on_lower_face && body_side < 0
+                continue
+            end
+            if on_upper_face && body_side > 0
+                continue
+            end
+            fitted_weights = zeros(fitting_count, fitting_count)
+            found = false
+            for (u, v, weight, side) in points
+                if side != body_side
+                    continue
+                end
+                if !inside_region(selector.region, reference_to_physical(mesh, element, face_reference(axis, tangent_axes, normal_reference, u, v)))
+                    continue
+                end
+                found = true
+                basis_u = lagrange_basis_values(FITTING_NODES, u)
+                basis_v = lagrange_basis_values(FITTING_NODES, v)
+                for j in 1:fitting_count
+                    for i in 1:fitting_count
+                        fitted_weights[i, j] += weight * basis_u[i] * basis_v[j]
+                    end
+                end
+            end
+            if !found
+                continue
+            end
+            normal = (axis == 1 ? -body_side : 0, axis == 2 ? -body_side : 0, axis == 3 ? -body_side : 0)
+            for j in 1:fitting_count
+                for i in 1:fitting_count
+                    reference = face_reference(axis, tangent_axes, normal_reference, FITTING_NODES[i], FITTING_NODES[j])
+                    values, _ = q2_shape(reference[1], reference[2], reference[3], h)
+                    push!(result.element_positions, position)
+                    push!(result.weights_m2, fitted_weights[i, j])
+                    push!(result.normals, (Float64(normal[1]), Float64(normal[2]), Float64(normal[3])))
+                    push!(result.shape_values, values)
+                end
+            end
+        end
+    end
+    if isempty(result.weights_m2)
+        throw(ArgumentError("face selector (axis $(axis), value $(selector.value_m) m) does not touch the shape boundary"))
+    end
+    return result
+end
+
+"""
+    FixedSupport(face, components, displacement_m)
+
+면 위 변위 성분 `components` (1:3의 부분집합)를 `displacement_m`으로 고정한다. 벌칙법으로 넣는다:
+
+    Π_pen = (β/2) ∫_Γ Σ_{i ∈ components} (uᵢ − gᵢ)² dA,   β = (벌칙 계수) E / h.
+"""
+struct FixedSupport
+    face::FaceQuadrature
+    components::Vector{Int}
+    displacement_m::Point3
+end
+
+"""
+    SurfaceLoad(face, traction_pa)
+
+면에 일정한 표면력 t (Pa)를 준다. 방향은 변형 전 상태로 고정한다 (보존 하중, dead load).
+`surface_load_from_force`와 `surface_load_from_pressure`로 전체 힘과 압력을 표면력으로 바꾼다.
+"""
+struct SurfaceLoad
+    face::FaceQuadrature
+    traction_pa::Point3
+end
+
+"""
+    surface_load_from_force(face, force_n) -> SurfaceLoad
+
+전체 힘 F를 면에 고르게 나눈다: t = F / A.
+"""
+function surface_load_from_force(face::FaceQuadrature, force_n)
+    area_m2 = face_area(face)
+    force = point3(force_n)
+    return SurfaceLoad(face, (force[1] / area_m2, force[2] / area_m2, force[3] / area_m2))
+end
+
+"""
+    surface_load_from_pressure(face, pressure_pa) -> SurfaceLoad
+
+면을 미는 압력 p > 0: t = −p n. 평면 면이므로 n은 일정하다 (첫 적분점의 법선).
+"""
+function surface_load_from_pressure(face::FaceQuadrature, pressure_pa::Real)
+    normal = face.normals[1]
+    return SurfaceLoad(face, (-pressure_pa * normal[1], -pressure_pa * normal[2], -pressure_pa * normal[3]))
+end

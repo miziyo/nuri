@@ -1,0 +1,68 @@
+# 등방 선형 탄성 재료와 St. Venant–Kirchhoff 응력이다.
+# 작은 변형에서는 Hooke 법칙, 큰 변형에서는 같은 상수로 Green–Lagrange 변형률과 2차 Piola–Kirchhoff 응력을 잇는다.
+
+"""
+    LinearElastic(youngs_modulus_pa, poisson_ratio; density_kg_m3=0.0)
+
+등방 선형 탄성 재료. Lamé 상수는
+
+    λ = E ν / ((1 + ν)(1 − 2ν)),   μ = E / (2(1 + ν))
+
+이다. 큰 변형 해석에서는 같은 상수로 St. Venant–Kirchhoff 모델 S = λ tr(E) I + 2 μ E를 쓴다
+(회전은 크고 변형률은 작은 경우에 맞는다).
+"""
+struct LinearElastic
+    youngs_modulus_pa::Float64
+    poisson_ratio::Float64
+    density_kg_m3::Float64
+    lame_lambda_pa::Float64
+    shear_modulus_pa::Float64
+end
+
+function LinearElastic(youngs_modulus_pa::Real, poisson_ratio::Real; density_kg_m3::Real=0.0)
+    if youngs_modulus_pa <= 0
+        throw(ArgumentError("Young's modulus must be positive, got $(youngs_modulus_pa)"))
+    end
+    if !(-1 < poisson_ratio < 0.5)
+        throw(ArgumentError("Poisson ratio must be in (-1, 0.5), got $(poisson_ratio)"))
+    end
+    if density_kg_m3 < 0
+        throw(ArgumentError("density must be nonnegative, got $(density_kg_m3)"))
+    end
+    E = Float64(youngs_modulus_pa)
+    nu = Float64(poisson_ratio)
+    lame_lambda = E * nu / ((1 + nu) * (1 - 2 * nu))
+    shear_modulus = E / (2 * (1 + nu))
+    return LinearElastic(E, nu, Float64(density_kg_m3), lame_lambda, shear_modulus)
+end
+
+"""
+    second_piola_stress(material, strain) -> Matrix{Float64}
+
+S = λ tr(E) I + 2 μ E (Pa). `strain`은 3×3 대칭 변형률 (선형 해석에서는 ε, 큰 변형에서는 Green–Lagrange E).
+"""
+function second_piola_stress(material::LinearElastic, strain::AbstractMatrix)
+    trace_strain = strain[1, 1] + strain[2, 2] + strain[3, 3]
+    stress = 2 * material.shear_modulus_pa .* strain
+    for i in 1:3
+        stress[i, i] += material.lame_lambda_pa * trace_strain
+    end
+    return stress
+end
+
+"""
+    von_mises_stress(stress) -> Float64
+
+σ_vm = √(3/2 s:s), s = σ − (tr σ / 3) I (Pa).
+"""
+function von_mises_stress(stress::AbstractMatrix)
+    mean_stress = (stress[1, 1] + stress[2, 2] + stress[3, 3]) / 3
+    sum_squares = 0.0
+    for j in 1:3
+        for i in 1:3
+            deviator = stress[i, j] - (i == j ? mean_stress : 0.0)
+            sum_squares += deviator^2
+        end
+    end
+    return sqrt(1.5 * sum_squares)
+end
