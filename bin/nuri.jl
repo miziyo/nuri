@@ -3,6 +3,7 @@
 
 using NuriCore
 using NuriHeat
+using NuriMultibody
 using NuriNetwork
 using NuriSystem
 
