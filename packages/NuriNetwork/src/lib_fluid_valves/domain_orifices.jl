@@ -116,7 +116,7 @@ function opening_area(rule::ValveOpeningArea, position_m)
 end
 
 """
-    DomainOrifice{R}
+    DomainOrifice(rule, restriction)
 
 분야 R (국부 조임 타입)의 오리피스. `rule` (`ValveOpeningArea`)이 정한 면적으로 국부 조임 `restriction`을 평가한다.
 입력은 가변이면 조절 부재 위치 u [m] 하나다.

@@ -7,17 +7,17 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 18 |
-| Simscape 비교 대기 | 400 (V1, V2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
+| 끝난 블록 | 38 |
+| Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 400 개구 면적 공통 식과 오리피스 (IL 4개, H Orifices 9개). 끝.
 - 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 끝.
-- 402 방향 제어 밸브 (IL)와 Hydraulics 방향 밸브 20개 (같은 개구 표).
+- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 405로.
 - 403 방향 제어 밸브 (TL, G, MA, 2P). 402의 개구 식에 분야만 바꾼다.
 - 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet, 압력 보상), 모든 분야.
-- 405 압력 제어 밸브 (Relief, Reducing, Compensator, Counterbalance), 모든 분야.
+- 405 압력 제어 밸브 (Relief, Reducing, Compensator, Counterbalance), 모든 분야. Cartridge Valve Insert 2개, Hydraulically Operated Remote Control Valve 포함.
 - 406 체크 밸브, 파일럿 체크, 셔틀, 온도 제어, 팽창 밸브.
 - 407 밸브 작동기와 밸브 힘 (Fluids 2개, Hydraulics 11개, IL 4개).
 
@@ -63,3 +63,4 @@
 |---|---|---|---|
 | 400 오리피스 | 13 | PR 대기 | 대기 (CSV 없음) |
 | 401 분야별 오리피스 | 5 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
+| 402 방향 밸브 | 20 | PR 대기 | 대기 (CSV 없음) |

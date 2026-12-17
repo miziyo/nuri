@@ -1,6 +1,6 @@
 # 작업 400: 등온 액체 (IL) 오리피스 4개와 유압 (H) 오리피스 9개의 면적 식, 유량 식, 야코비안, 매개변수 검사.
 
-include("valve_test_helpers.jl")
+include(joinpath(@__DIR__, "valve_test_helpers.jl"))
 
 # 시험용 IL 유량 식 (블록 코드와 따로 쓴다): ṁ = C_d S √(2ρ̄/(λ(1−r²))) Δp/(Δp² + Δp_c²)^(1/4).
 function expected_il_orifice_flow(area_m2, pressure_a_Pa, pressure_b_Pa; discharge=0.64, reynolds=150,

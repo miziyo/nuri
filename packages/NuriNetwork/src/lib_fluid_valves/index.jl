@@ -8,9 +8,16 @@ include("liquid_orifice_flow.jl")
 include("isothermal_liquid_orifices.jl")
 include("hydraulic_orifices.jl")
 include("domain_orifices.jl")
+include("spool_valves.jl")
+include("directional_valves.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
        JournalBearingPressureFedH, OrificeVariableAreaRoundHolesH, OrificeVariableAreaSlotH,
        VariableOrificeBetweenRoundHolesH
 export ValveOpeningArea, DomainOrifice, OrificeG, OrificeTL, OrificeMA, Orifice2P, FlowCoefficientValveTL
+export ValvePath, PathArea, SpoolValveIL, SpoolValveH
+export TwoWayDirectionalValveIL, ThreeWayDirectionalValveIL, FourWayTwoPositionValveIL, FourWayThreePositionValveIL,
+       MWayNPositionValveIL, SolenoidValveIL
+export TwoWayDirectionalValveH, ThreeWayDirectionalValveH, FourWayDirectionalValveH, FourWayDirectionalValveVariantH,
+       FourWayIdealValveH, SixWayDirectionalValveAH
