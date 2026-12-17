@@ -1,6 +1,7 @@
 # 작업 폴더 lib_driveline (Simscape Driveline)의 블록 파일을 연결한다.
 # 이 작업 폴더의 스레드만 이 파일을 고친다. include와 export만 쓴다.
 
+include("parameter_checks.jl")
 include("tabulated_curve.jl")
 include("springs_dampers.jl")
 include("torsional_spring_damper.jl")
@@ -35,3 +36,11 @@ include("air_spring.jl")
 include("shock_absorber.jl")
 
 export Cable, RopeDrum, cable_tension, AirSpring, air_spring_force, ShockAbsorber
+
+include("vehicle_body.jl")
+include("tires.jl")
+
+export checked_positive_parameter, checked_nonnegative_parameter
+export VehicleBody, vehicle_drag_force
+export MagicFormulaCoefficients, magic_formula, tire_slip, TireRoadInteractionMagicFormula, TireMagicFormula,
+       TireSimple
