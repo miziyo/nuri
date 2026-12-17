@@ -16,7 +16,7 @@ if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 if nargin < 2 || isempty(names)
-    names = {'TP1', 'TP2'};
+    names = {'TP1', 'TP2', 'TP3'};
 end
 % rel_tol: ode89 상대 허용 오차. 기본값 1e-13이 기록용이고, 더 큰 값은 빠른 점검용이다.
 if nargin < 3 || isempty(rel_tol)
@@ -30,6 +30,14 @@ for k = 1:numel(names)
             [t, y] = solve_tp1(spec, fluid, rel_tol);
         case 'TP2'
             [t, y] = solve_tp2(spec, fluid, rel_tol);
+        case 'TP3'
+            % 059g2: TP2 해의 절점 n2 값 (출력 4 = p₂, 6 = u₂)에서 물성 센서 값을 따로 계산한다.
+            [t, y] = solve_tp2(two_phase_basic_models('TP2'), fluid, rel_tol);
+            sensors = zeros(numel(t), 23);
+            for row = 1:numel(t)
+                sensors(row, :) = property_sensors(fluid, y(row, 4), y(row, 6));
+            end
+            y = [y, sensors];
     end
     file_id = fopen(fullfile(output_folder, ['reference_two_phase_basic_' names{k} '.csv']), 'w');
     fprintf(file_id, '%s\n', strjoin([{'t_s'}, spec.output_names], ','));
@@ -71,6 +79,20 @@ fluid.v = griddedInterpolant({unorm, fluid.p}, [v_liq; v_vap], 'linear', 'linear
 fluid.v_nearest = griddedInterpolant({unorm, fluid.p}, [v_liq; v_vap], 'linear', 'nearest');
 fluid.T = griddedInterpolant({unorm, fluid.p}, [T_liq; T_vap], 'linear', 'linear');
 fluid.T_nearest = griddedInterpolant({unorm, fluid.p}, [T_liq; T_vap], 'linear', 'nearest');
+% 059g2 센서용: 엔트로피 (선형 외삽), 수송 물성 (끝값 외삽), 포화 행의 온도 (포화 압력을 거꾸로 읽는다).
+s_liq = reshape(liquid(:, 7), liquid_rows, columns);
+s_vap = reshape(vapor(:, 7), vapor_rows, columns);
+fluid.s = griddedInterpolant({unorm, fluid.p}, [s_liq; s_vap], 'linear', 'linear');
+transport_columns = [9 10 11];
+transport_names = {'nu', 'k', 'Pr'};
+for j = 1:3
+    liquid_table = reshape(liquid(:, transport_columns(j)), liquid_rows, columns);
+    vapor_table = reshape(vapor(:, transport_columns(j)), vapor_rows, columns);
+    fluid.(transport_names{j}) = griddedInterpolant({unorm, fluid.p}, [liquid_table; vapor_table], 'linear', 'nearest');
+end
+fluid.T_sat_liq_row = T_liq(end, :)';
+fluid.T_sat_vap_row = T_vap(1, :)';
+fluid.p_crit = 22.064e6;
 unorm_mix = (0:49)' / 49;
 [du_liq, du_vap, du_mix, dp_liq, dp_vap, dp_mix] = simscape.library.two_phase_fluid.densityDerivatives( ...
     fluid.unorm_liq, fluid.unorm_vap, unorm_mix, fluid.p / 1e6, 22.064, v_liq, v_vap, ...
@@ -82,6 +104,40 @@ fluid.du_mix = griddedInterpolant({unorm_mix, fluid.p}, du_mix / 1e3, 'linear', 
 fluid.dp_liq = griddedInterpolant({fluid.unorm_liq, fluid.p}, dp_liq / 1e6, 'linear', 'linear');
 fluid.dp_vap = griddedInterpolant({fluid.unorm_vap, fluid.p}, dp_vap / 1e6, 'linear', 'linear');
 fluid.dp_mix = griddedInterpolant({unorm_mix, fluid.p}, dp_mix / 1e6, 'linear', 'linear');
+end
+
+function values = property_sensors(fluid, p, u)
+% 059g2 물성 센서 묶음의 출력 23개 (two_phase_basic_models.m의 property_sensor_blocks 순서).
+% Simscape 센서 설명의 식: 포화 T_sat = T(ũ = 0 또는 1, p), 포화 압력은 T(ũ, p)를 포화 행 T_sat(p_j)에서 거꾸로 읽음,
+% h = u + p v, ρ = 1/v, μ = ν/v, 건도 clamp(ũ, 0, 1), 기공률 v_v ũ/(v_l + (v_v − v_l) ũ).
+unorm = normalized_energy(fluid, u, p);
+T_l = fluid.T(0, p);
+T_v = fluid.T(1, p);
+T = fluid.T(unorm, p);
+p_l = interp1(fluid.T_sat_liq_row, fluid.p, T, 'linear', 'extrap');
+p_v = interp1(fluid.T_sat_vap_row, fluid.p, T, 'linear', 'extrap');
+v_l = fluid.v(0, p);
+v_v = fluid.v(1, p);
+[u_l, u_v] = saturation_energies(fluid, p);
+h_l = u_l + p * v_l;
+h_v = u_v + p * v_v;
+v = fluid.v(unorm, p);
+nu = fluid.nu(unorm, p);
+if p >= fluid.p_crit
+    quality = -1;
+    void_fraction = -1;
+else
+    quality = min(max(unorm, 0), 1);
+    if unorm <= 0
+        void_fraction = 0;
+    elseif unorm >= 1
+        void_fraction = 1;
+    else
+        void_fraction = v_v * unorm / (v_l + (v_v - v_l) * unorm);
+    end
+end
+values = [T_l, T_v, p_l, p_v, h_l, h_v, 1 / v_l, 1 / v_v, u_l, u_v, v_l, v_v, ...
+    T, u + p * v, 1 / v, v, fluid.s(unorm, p), nu / v, nu, fluid.k(unorm, p), fluid.Pr(unorm, p), quality, void_fraction];
 end
 
 function [u_liq, u_vap] = saturation_energies(fluid, p)

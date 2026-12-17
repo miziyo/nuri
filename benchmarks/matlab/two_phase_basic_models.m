@@ -153,6 +153,55 @@ switch name
             };
         model.output_names = {'mdot', 'qdot', 'phi', 'p2', 'T2', 'u2', 'p1g'};
         model.output_units = {'kg/s', 'm^3/s', 'W', 'Pa', 'K', 'J/kg', 'Pa'};
+    case 'P2'
+        % 059g2 물성 센서 확인 (정적): 유량이 0인 저장조 6개 (무한 저항으로 이어 물성 블록 하나를 같이 씀)마다
+        % 물성 센서 묶음 (property_sensor_blocks, 출력 23개)을 붙인다. 저장조 열: 압력 [Pa] (NaN = 대기), 지정, 값.
+        model.t_end = 0.1;
+        model.n_out = 3;
+        model.inputs = zeros(0, 4);
+        reservoirs = {
+            2e6, 'Temperature', 'reservoir_temperature', 480, 'K'
+            5e5, 'Quality', 'reservoir_quality', 0.3, '1'
+            3e5, 'VoidFraction', 'reservoir_void_fraction', 0.9, '1'
+            1e6, 'Quality', 'reservoir_quality', 0.05, '1'
+            1.5e5, 'Superheating', 'reservoir_superheating', 30, 'K'
+            NaN, 'Temperature', 'reservoir_temperature', 300, 'K'
+            };
+        model.reservoirs = reservoirs;
+        blocks = {item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'r1'}, {'R1'})};
+        names = {};
+        units = {};
+        output = 0;
+        for k = 1:size(reservoirs, 1)
+            node = sprintf('r%d', k);
+            if isnan(reservoirs{k, 1})
+                pressure = {};
+            else
+                pressure = specified_pressure(reservoirs{k, 1});
+            end
+            energy = [reservoir_energy(reservoirs{k, 2}), {reservoirs{k, 3}, num(reservoirs{k, 4}), [reservoirs{k, 3} '_unit'], reservoirs{k, 5}}];
+            blocks{end + 1, 1} = item([E 'Reservoir (2P)'], [pressure, energy, area('area_A', 1e-3)], {node}, {'L1'}); %#ok<AGROW>
+            [sensor_blocks, sensor_names, sensor_units] = property_sensor_blocks(node, output, sprintf('_r%d', k));
+            blocks = [blocks; sensor_blocks]; %#ok<AGROW>
+            names = [names, sensor_names]; %#ok<AGROW>
+            units = [units, sensor_units]; %#ok<AGROW>
+            output = output + numel(sensor_names);
+            if k > 1
+                blocks{end + 1, 1} = item([E 'Infinite Flow Resistance (2P)'], {}, {sprintf('r%d', k - 1), node}, {'L1', 'R1'}); %#ok<AGROW>
+            end
+        end
+        model.blocks = blocks;
+        model.output_names = names;
+        model.output_units = units;
+    case 'TP3'
+        % 059g2: TP2 망 (응축, 절점 n2의 ũ가 1.04에서 0.28까지)에 n2의 물성 센서 묶음을 더한다. 출력 1~7은 TP2와 같고
+        % 8~30은 property_sensor_blocks의 순서다.
+        model = two_phase_basic_models('TP2');
+        model.name = name;
+        [sensor_blocks, sensor_names, sensor_units] = property_sensor_blocks('n2', numel(model.output_names), '');
+        model.blocks = [model.blocks; sensor_blocks];
+        model.output_names = [model.output_names, sensor_names];
+        model.output_units = [model.output_units, sensor_units];
     otherwise
         error('unknown two-phase model %s', name);
 end
@@ -181,6 +230,36 @@ params = {'u_min', '0', 'u_min_unit', 'J/kg', 'u_max', '3600000', 'u_max_unit', 
     'Pr_liq', table(liquid, liquid_rows, 11), 'Pr_vap', table(vapor, vapor_rows, 11), ...
     'u_sat_liq', mat2str(first_column(:, 12)', 17), 'u_sat_liq_unit', 'J/kg', ...
     'u_sat_vap', mat2str(first_column(:, 13)', 17), 'u_sat_vap_unit', 'J/kg'};
+end
+
+function [blocks, names, units] = property_sensor_blocks(node, offset, suffix)
+% 절점 node에 붙이는 059g2 물성 센서 묶음 (출력 23개, 번호는 offset 다음부터).
+% Simscape 포트: A = L1. 포화 센서는 오른쪽 R (T_l, T_v, p_l, p_v), 위쪽 L2, L3 (u 또는 h), 아래쪽 R 뒤쪽 (v 또는 ρ).
+% 열역학 센서 R (T, h, ρ, v, s), 수송 센서 R (μ, ν, k, Pr), 건도 센서 R1. 켠 포트만 차례로 붙는다.
+N = 'Two-Phase Fluid/Sensors/';
+o = offset;
+saturation_a = {'temperature_measure', 'true', 'pressure_measure', 'true', ...
+    'energy_measure', 'foundation.enum.EnergyMeasurement.SaturatedEnthalpy', ...
+    'density_measure', 'foundation.enum.DensityMeasurement.SaturatedDensity'};
+saturation_b = {'temperature_measure', 'false', 'pressure_measure', 'false', ...
+    'energy_measure', 'foundation.enum.EnergyMeasurement.SaturatedInternalEnergy', ...
+    'density_measure', 'foundation.enum.DensityMeasurement.SaturatedSpecificVolume'};
+thermodynamic = {'temperature', 'true', 'enthalpy', 'true', 'density', 'true', 'specific_volume', 'true', 'entropy', 'true'};
+transport = {'dynamic_viscosity_measure', 'true', 'kinematic_viscosity_measure', 'true', ...
+    'thermal_conductivity_measure', 'true', 'prandtl_number_measure', 'true'};
+blocks = {
+    with_outputs(item([N 'Saturation Properties Sensor (2P)'], saturation_a, {node}, {'L1'}), o + (1:8), {'R1', 'R2', 'R3', 'R4', 'L2', 'L3', 'R5', 'R6'})
+    with_outputs(item([N 'Saturation Properties Sensor (2P)'], saturation_b, {node}, {'L1'}), o + (9:12), {'L2', 'L3', 'R1', 'R2'})
+    with_outputs(item([N 'Thermodynamic Properties Sensor (2P)'], thermodynamic, {node}, {'L1'}), o + (13:17), {'R1', 'R2', 'R3', 'R4', 'R5'})
+    with_outputs(item([N 'Transport Properties Sensor (2P)'], transport, {node}, {'L1'}), o + (18:21), {'R1', 'R2', 'R3', 'R4'})
+    with_outputs(item([N 'Vapor Quality Sensor (2P)'], {}, {node}, {'L1'}), o + 22, {'R1'})
+    with_outputs(item([N 'Vapor Quality Sensor (2P)'], {'vapor_fraction_spec', 'foundation.enum.vapor_fraction_spec.void_fraction'}, {node}, {'L1'}), o + 23, {'R1'})
+    };
+base = {'Tsl', 'Tsv', 'psl', 'psv', 'hsl', 'hsv', 'rhosl', 'rhosv', 'usl', 'usv', 'vsl', 'vsv', ...
+    'T', 'h', 'rho', 'v', 's', 'mu', 'nu', 'k', 'Pr', 'x', 'alpha'};
+names = strcat(base, suffix);
+units = {'K', 'K', 'Pa', 'Pa', 'J/kg', 'J/kg', 'kg/m^3', 'kg/m^3', 'J/kg', 'J/kg', 'm^3/kg', 'm^3/kg', ...
+    'K', 'J/kg', 'kg/m^3', 'm^3/kg', 'J/(kg*K)', 'Pa*s', 'm^2/s', 'W/(m*K)', '1', '1', '1'};
 end
 
 function entry = item(lib, params, ports, handles)
