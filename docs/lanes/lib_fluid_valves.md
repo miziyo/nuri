@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 132 |
 | 끝난 블록 | 119 |
-| Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
+| Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 매개변수 이름표는 PC 폴더 `local/ssc/lib_fluid_valves_block_parameters.csv`에 있다 (2026-12-18, 132블록) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 

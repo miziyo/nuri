@@ -1,17 +1,22 @@
 function lib_fluid_valves_block_parameters(output_file)
 % 작업 폴더 lib_fluid_valves: 배정된 밸브·오리피스 블록의 대화 상자 매개변수 이름, 기본값, 단위를 CSV로 쓴다.
 % 클라우드 스레드가 Simscape 비교 스크립트의 add_block 매개변수 이름을 정확히 쓰려고 쓴다.
-% 사용: lib_fluid_valves_block_parameters()  -> benchmarks/data/lib_fluid_valves_block_parameters.csv
-% 블록 목록은 docs/lanes/blocks.csv의 lane = lib_fluid_valves 줄이다. 라이브러리는 fluids (Simscape Fluids)와
+% 사용: lib_fluid_valves_block_parameters()  -> local/ssc/lib_fluid_valves_block_parameters.csv
+% 블록 목록은 docs/lanes/blocks.csv의 lane = lib_fluid_valves 줄이다. 라이브러리는 SimscapeFluids_lib (Simscape Fluids)와
 % sh_lib (Fluids (Hydraulics))에서 찾는다. 한 블록 이름이 여러 곳에 있으면 모두 적는다.
 % 열: block, library_path, component_path, parameter, value, unit, prompt.
 
 here = fileparts(mfilename('fullpath'));
 if nargin < 1 || isempty(output_file)
-    output_file = fullfile(here, '..', 'data', 'lib_fluid_valves_block_parameters.csv');
+    % MathWorks 대화 상자 문구가 들어 있어 커밋하지 않는 local/에 쓴다.
+    output_folder = fullfile(here, '..', '..', 'local', 'ssc');
+    if ~isfolder(output_folder)
+        mkdir(output_folder);
+    end
+    output_file = fullfile(output_folder, 'lib_fluid_valves_block_parameters.csv');
 end
 names = lane_block_names(fullfile(here, '..', '..', 'docs', 'lanes', 'blocks.csv'));
-libraries = {'fluids', 'sh_lib'};
+libraries = {'SimscapeFluids_lib', 'sh_lib'};
 paths = {};
 for k = 1:numel(libraries)
     try

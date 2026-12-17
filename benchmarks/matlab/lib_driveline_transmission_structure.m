@@ -16,6 +16,8 @@ if ~isfolder(output_folder)
 end
 load_system('sdl_lib');
 transmissions = find_system('sdl_lib/Transmissions', 'SearchDepth', 1, 'BlockType', 'SubSystem');
+% find_system은 'sdl_lib/Transmissions' 자신도 돌려준다. 변속기 7종만 남긴다.
+transmissions = transmissions(~strcmp(transmissions, 'sdl_lib/Transmissions'));
 block_file = fopen(fullfile(output_folder, 'blocks.csv'), 'w');
 parameter_file = fopen(fullfile(output_folder, 'parameters.csv'), 'w');
 connection_file = fopen(fullfile(output_folder, 'connections.csv'), 'w');
@@ -65,8 +67,11 @@ for k = 1:numel(transmissions)
     % 물리 연결: 연결선마다 이어진 블록과 포트를 적는다.
     lines = find_system(transmission, 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'FindAll', 'on', 'Type', 'line');
     for n = 1:numel(lines)
-        handles = [get_param(lines(n), 'SrcPortHandle'), get_param(lines(n), 'DstPortHandle')];
-        for h = handles(handles > 0)
+        % 갈라지는 선은 DstPortHandle이 열 벡터다. 두 값을 한 열로 모은다.
+        source_handles = get_param(lines(n), 'SrcPortHandle');
+        destination_handles = get_param(lines(n), 'DstPortHandle');
+        handles = [source_handles(:); destination_handles(:)];
+        for h = handles(handles > 0)'
             parent = get_param(h, 'Parent');
             port = sprintf('%s%d', get_param(h, 'PortType'), get_param(h, 'PortNumber'));
             fprintf(connection_file, '"%s",%d,"%s","%s"\n', clean(transmission), n, clean(parent), port);

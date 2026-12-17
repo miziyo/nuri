@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 164 |
 | 끝난 블록 | 33 |
-| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3). 먼저 PC에서 `lib_driveline_block_parameters()`로 매개변수 이름표가 필요하다 |
+| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결 1,293줄) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
