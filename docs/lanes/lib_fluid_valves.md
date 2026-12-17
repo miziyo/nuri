@@ -7,13 +7,13 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 13 |
+| 끝난 블록 | 18 |
 | Simscape 비교 대기 | 400 (V1, V2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 400 개구 면적 공통 식과 오리피스 (IL 4개, H Orifices 9개). 끝.
-- 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 분야별 국부 조임 식을 다시 쓴다.
+- 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 끝.
 - 402 방향 제어 밸브 (IL)와 Hydraulics 방향 밸브 20개 (같은 개구 표).
 - 403 방향 제어 밸브 (TL, G, MA, 2P). 402의 개구 식에 분야만 바꾼다.
 - 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet, 압력 보상), 모든 분야.
@@ -62,3 +62,4 @@
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
 | 400 오리피스 | 13 | PR 대기 | 대기 (CSV 없음) |
+| 401 분야별 오리피스 | 5 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
