@@ -5,16 +5,19 @@ version = "0.1.0"
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
+NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
+NuriODE = {path = "../NuriODE"}
+NuriSystem = {path = "../NuriSystem"}
 
 [compat]
 julia = "1.12"
 
 [extras]
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
-NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 
 [targets]
-test = ["Test", "NuriODE"]
+test = ["Test"]

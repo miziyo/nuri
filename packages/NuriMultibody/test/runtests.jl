@@ -5,6 +5,8 @@ using Test
 using LinearAlgebra
 using NuriMultibody
 using NuriODE: ODEProblem, DormandPrince, solve_ode
+using NuriCore: load_case, run_case, result_summary
+import NuriSystem
 
 include(joinpath(@__DIR__, "fixtures.jl"))
 
@@ -246,6 +248,56 @@ end
         solution = simulate_model(model, assemble!(model), t_end_s; inputs=[torque_N_m])
         @test joint_velocity(model, solution.x[:, end], "motor")[1] ≈ torque_N_m * t_end_s / 0.25 rtol=1e-12
         @test joint_position(model, solution.x[:, end], "motor")[1] ≈ torque_N_m * t_end_s^2 / (2 * 0.25) rtol=1e-10
+    end
+
+    @testset "자세 사원수 변환" begin
+        for (axis, angle_rad) in [([1.0, 0.0, 0.0], 0.3), ([0.0, 1.0, 1.0], 3.0), ([1.0, -2.0, 0.5], π),
+                ([0.0, 0.0, 1.0], -2.5)]
+            quaternion = quaternion_from_axis_angle(axis, angle_rad)
+            recovered = rotation_quaternion(quaternion_rotation(quaternion))
+            @test minimum([norm(recovered - quaternion), norm(recovered + quaternion)]) <= 1e-14
+        end
+    end
+
+    @testset "신호 블록: 토크 입력과 센서 출력" begin
+        mechanism = Mechanism(; gravity_m_s2=zeros(3))
+        motor = revolute!(mechanism, world_frame(mechanism); name="motor", torque_input=true)
+        add_solid!(mechanism, motor, custom_solid(; mass_kg=2.0, moments_kg_m2=[0.1, 0.1, 0.25]))
+        block = MultibodyMechanism(mechanism)
+        @test output_names(block) == ["motor.q", "motor.w", "constraint_residual"]
+        system = NuriSystem.BlockSystem()
+        NuriSystem.add_block!(system, "torque", NuriSystem.Constant(0.5))
+        NuriSystem.add_block!(system, "motor", block)
+        NuriSystem.connect!(system, ("torque", 1), ("motor", 1))
+        result = NuriSystem.simulate(system, TIGHT_METHOD; t_end=2.0, n_steps=20)
+        @test last(NuriSystem.signal(result, "motor", 2)) ≈ 0.5 * 2.0 / 0.25 rtol=1e-12
+        @test last(NuriSystem.signal(result, "motor", 1)) ≈ 0.5 * 2.0^2 / (2 * 0.25) rtol=1e-10
+    end
+
+    @testset "사례 파일과 viewer 내보내기" begin
+        mktempdir() do directory
+            case = load_case(joinpath(@__DIR__, "..", "..", "..", "examples", "multibody", "four_bar.toml"))
+            motion_path = joinpath(directory, "four_bar_motion.csv")
+            case.params["export"]["motion_csv"] = motion_path
+            result = run_case(case)
+            # 같은 기구를 Julia API로 풀어 마지막 상태를 비교한다.
+            model = four_bar()
+            solution = simulate_model(model, assemble!(model), 5.0)
+            @test maximum(abs.(result.states[:, end] - solution.x[:, end])) <= 1e-7
+            @test maximum(result.residuals) <= 1e-8
+            lines = readlines(motion_path)
+            @test first(lines) == "t,body,x,y,z,qw,qx,qy,qz"
+            @test length(lines) == 1 + 251 * 3
+            shapes = read(joinpath(directory, "four_bar_motion.shapes.json"), String)
+            @test count("\"body\"", shapes) == 3
+            summary = result_summary(case, result)
+            @test occursin("Loop constraint rows: 2", summary)
+        end
+        @test_throws ArgumentError mechanism_from_elements([Dict("type" => "hinge", "name" => "x")])
+        @test_throws ArgumentError mechanism_from_elements([Dict("type" => "revolute", "name" => "x",
+            "base" => "world", "angle" => 1.0)])
+        @test_throws ArgumentError mechanism_from_elements([Dict("type" => "revolute", "name" => "x",
+            "base" => "nowhere")])
     end
 
     @testset "입력 오류" begin
