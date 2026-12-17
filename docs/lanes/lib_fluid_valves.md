@@ -14,12 +14,11 @@
 
 - 400 개구 면적 공통 식과 오리피스 (IL 4개, H Orifices 9개). 끝.
 - 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 끝.
-- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 405로.
+- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 406으로.
 - 403 방향 제어 밸브 (G 3, TL 4, MA 4, 2P 2). 끝.
 - 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet) 16개. 끝.
 - 405 압력 제어 밸브 (Relief, Check, Reducing, Compensator) 22개. 끝.
 - 406 3방향 감압, 카운터밸런스, 파일럿 체크, 셔틀, 압력 보상 유량 밸브, 유량 분배 밸브, 온도 제어, 팽창 밸브. Cartridge Valve Insert 2개, Hydraulically Operated Remote Control Valve 포함.
-- 406 체크 밸브, 파일럿 체크, 셔틀, 온도 제어, 팽창 밸브.
 - 407 밸브 작동기와 밸브 힘 (Fluids 2개, Hydraulics 11개, IL 4개).
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
