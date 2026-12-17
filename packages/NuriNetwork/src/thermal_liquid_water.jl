@@ -29,9 +29,9 @@ const IF97_REGION1_N = (
     if97_region1(temperature_K, pressure_Pa)
 
 IAPWS-IF97 영역 1 (액체)의 물성을 NamedTuple로 반환한다. π = p/16.53 MPa, τ = 1386 K/T일 때
-v = π γ_π RT/p, u = RT(τγ_τ − πγ_π), c_p = −R τ² γ_ττ,
+v = π γ_π RT/p, u = RT(τγ_τ − πγ_π), s = R(τγ_τ − γ), c_p = −R τ² γ_ττ,
 c_v = R(−τ² γ_ττ + (γ_π − τγ_πτ)²/γ_ππ), α_v = (1 − τγ_πτ/γ_π)/T, κ_T = −π γ_ππ/(p γ_π)다.
-필드: density_kg_m3, internal_energy_J_kg, specific_heat_J_kgK, isochoric_heat_J_kgK, expansion_1_K,
+필드: density_kg_m3, internal_energy_J_kg, entropy_J_kgK, specific_heat_J_kgK, isochoric_heat_J_kgK, expansion_1_K,
 compressibility_1_Pa. 포화압력 아래 (준안정 액체)에서도 같은 식을 연장해 계산한다.
 """
 function if97_region1(temperature_K, pressure_Pa)
@@ -39,6 +39,7 @@ function if97_region1(temperature_K, pressure_Pa)
     tau = IF97_REGION1_TEMPERATURE_K / temperature_K
     pressure_term = 7.1 - pi_reduced
     temperature_term = tau - 1.222
+    gamma = 0.0
     gamma_pi = 0.0
     gamma_pipi = 0.0
     gamma_tau = 0.0
@@ -56,6 +57,7 @@ function if97_region1(temperature_K, pressure_Pa)
         temperature_power_0 = temperature_term^temperature_power
         temperature_power_1 = temperature_term^(temperature_power - 1)
         temperature_power_2 = temperature_term^(temperature_power - 2)
+        gamma += coefficient * pressure_power_0 * temperature_power_0
         gamma_pi -= coefficient * pressure_power * pressure_power_1 * temperature_power_0
         gamma_pipi += coefficient * pressure_power * (pressure_power - 1) * pressure_power_2 * temperature_power_0
         gamma_tau += coefficient * pressure_power_0 * temperature_power * temperature_power_1
@@ -65,11 +67,12 @@ function if97_region1(temperature_K, pressure_Pa)
     gas_constant = IF97_GAS_CONSTANT_J_KGK
     specific_volume_m3_kg = pi_reduced * gamma_pi * gas_constant * temperature_K / pressure_Pa
     internal_energy_J_kg = gas_constant * temperature_K * (tau * gamma_tau - pi_reduced * gamma_pi)
+    entropy_J_kgK = gas_constant * (tau * gamma_tau - gamma)
     specific_heat_J_kgK = -gas_constant * tau^2 * gamma_tautau
     isochoric_heat_J_kgK = gas_constant * (-tau^2 * gamma_tautau + (gamma_pi - tau * gamma_pitau)^2 / gamma_pipi)
     expansion_1_K = (1 - tau * gamma_pitau / gamma_pi) / temperature_K
     compressibility_1_Pa = -pi_reduced * gamma_pipi / (pressure_Pa * gamma_pi)
-    return (density_kg_m3=1 / specific_volume_m3_kg, internal_energy_J_kg, specific_heat_J_kgK,
+    return (density_kg_m3=1 / specific_volume_m3_kg, internal_energy_J_kg, entropy_J_kgK, specific_heat_J_kgK,
         isochoric_heat_J_kgK, expansion_1_K, compressibility_1_Pa)
 end
 
@@ -154,6 +157,17 @@ IAPWS 2011 열전도도 λ [W/(m·K)] = λ*(λ̄₀ λ̄₁ + λ̄₂)의 산업
 """
 function water_conductivity(temperature_K, pressure_Pa)
     state = if97_region1(temperature_K, pressure_Pa)
+    return water_conductivity_from_state(temperature_K, state)
+end
+
+"""
+    water_conductivity_from_state(temperature_K, state)
+
+`water_conductivity`와 같은 IAPWS 2011 열전도도식 [W/(m·K)]이다. 물성은 IF97 영역 함수가 돌려준
+`state` (필드 density_kg_m3, specific_heat_J_kgK, isochoric_heat_J_kgK, compressibility_1_Pa)에서 얻는다.
+액체 (영역 1)와 증기 (영역 2)에 같이 쓴다.
+"""
+function water_conductivity_from_state(temperature_K, state)
     density_kg_m3 = state.density_kg_m3
     T_reduced = temperature_K / WATER_CRITICAL_TEMPERATURE_K
     rho_reduced = density_kg_m3 / WATER_CRITICAL_DENSITY_KG_M3

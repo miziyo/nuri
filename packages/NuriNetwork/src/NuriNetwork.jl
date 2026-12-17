@@ -70,6 +70,11 @@ include("moist_air_converters.jl")
 include("moist_air_elements.jl")
 include("moist_air_sensors.jl")
 include("moist_air_sources.jl")
+include("two_phase_water.jl")
+include("two_phase_density_derivatives.jl")
+include("two_phase_properties.jl")
+include("two_phase_elements.jl")
+include("two_phase_sensors.jl")
 include("hydraulic_properties.jl")
 include("hydraulic_elements.jl")
 include("hydraulic_chambers.jl")
@@ -157,6 +162,10 @@ export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, Rese
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,
     TransportPropertiesSensorG, PipeG, TranslationalMechanicalConverterG, RotationalMechanicalConverterG
 export MoistAirSourceEnergy, MoistAirSourceWater, parameter_domain
+export TwoPhase, TwoPhaseEnergy, TWO_PHASE_ENERGY_SUFFIX, TwoPhaseFluid, DEFAULT_TWO_PHASE_FLUID,
+    water_two_phase_raw_tables, two_phase_density_derivatives, TwoPhaseFluidProperties2P, Reservoir2P, Cap2P,
+    InfiniteFlowResistance2P, FlowResistance2P, LocalRestriction2P, ConstantVolumeChamber2P, FlowRateSensor2P,
+    PressureInternalEnergySensor2P
 export MoistAir, MoistAirEnergy, MoistAirWater, MOIST_AIR_WATER_SUFFIX, MoistAirProperties, MoistAirPropertiesMA,
     DEFAULT_MOIST_AIR, moist_air_raw_tables, moist_air_default_temperatures, ReservoirMA, CapMA,
     InfiniteFlowResistanceMA, FlowResistanceMA, LocalRestrictionMA, ConstantVolumeChamberMA,

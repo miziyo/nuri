@@ -178,6 +178,31 @@ struct MoistAirSourceWater <: Domain end
 """
 const MOIST_AIR_WATER_SUFFIX = "#W"
 
+"""
+    TwoPhase
+
+2상 유체 분야의 질량 쪽이다. 위치량 e = 절대 압력 p [Pa], 흐름량 q = 질량 유량 ṁ [kg/s]다.
+2상 유체 포트 하나는 이 절점과 에너지 쪽 (`TwoPhaseEnergy`, 꼬리 "#U")의 짝 절점을 함께 쓴다.
+연결 묶음마다 2상 유체 물성 (`TwoPhaseFluid`)을 공유한다. 공칭 압력은 101325 Pa다.
+"""
+struct TwoPhase <: Domain end
+
+"""
+    TwoPhaseEnergy
+
+2상 유체 분야의 에너지 쪽이다. 위치량 e = 비내부 에너지 u [J/kg], 흐름량 q = 에너지 유량 Φ [W]다.
+공칭 내부 에너지는 1.5e6 J/kg이다 (Simscape 분야의 기본값).
+"""
+struct TwoPhaseEnergy <: Domain end
+
+"""
+    TWO_PHASE_ENERGY_SUFFIX
+
+2상 유체 포트의 에너지 짝 절점 이름에 붙이는 꼬리 "#U"다. 사용자 절점 `n1`의 짝 절점은 `n1#U`다.
+사용자 절점 이름은 이 꼬리로 끝날 수 없다.
+"""
+const TWO_PHASE_ENERGY_SUFFIX = "#U"
+
 # 진공 투자율 μ₀ [Wb/(m·A)]이다.
 const MAGNETIC_CONSTANT_WB_M_A = 4π * 1e-7
 
@@ -198,4 +223,6 @@ nominal_across(::Type{MoistAir}) = 101325.0
 nominal_across(::Type{MoistAirEnergy}) = 293.15
 nominal_across(::Type{MoistAirWater}) = 0.005
 nominal_across(::Type{MoistAirSourceEnergy}) = 293.15
+nominal_across(::Type{TwoPhase}) = 101325.0
+nominal_across(::Type{TwoPhaseEnergy}) = 1.5e6
 nominal_across(::Type{MoistAirSourceWater}) = 0.005
