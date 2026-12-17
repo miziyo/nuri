@@ -11,6 +11,7 @@ export Case, l2_error, linf_error, observed_order, load_case,
        reverse_cuthill_mckee, matrix_bandwidths, column_coloring, null_space
 export maximum_matching, block_triangular_form, BlockTriangularLU,
        factorize_block_triangular!, block_triangular_solve!
+export SettingDecision, DecisionLog, is_auto_value, decide_setting!, decision_report
 
 include("errors.jl")
 include("case.jl")
@@ -24,5 +25,6 @@ include("banded_lu.jl")
 include("block_triangular.jl")
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
+include("auto_settings.jl")
 
 end
