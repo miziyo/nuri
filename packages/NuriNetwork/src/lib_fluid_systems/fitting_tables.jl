@@ -74,6 +74,15 @@ crane_friction_factor(diameter_m) = fitting_table_lookup(CRANE_FRICTION_DIAMETER
 """
 keller_angle_correction(angle_deg) = 0.0148 * angle_deg - 3.9716e-5 * angle_deg^2
 
+# 엘보 손실 계수 K: `:smooth`는 30 f_T C_angle, `:miter`는 f_T × Crane 꺾임 표 (θ).
+function elbow_loss_coefficient(elbow_type, diameter_m, angle_deg)
+    friction_factor = crane_friction_factor(diameter_m)
+    if elbow_type === :smooth
+        return 30 * friction_factor * keller_angle_correction(angle_deg)
+    end
+    return friction_factor * fitting_table_lookup(CRANE_MITER_ANGLES_DEG, CRANE_MITER_LOSS_RATIOS, angle_deg)
+end
+
 """
     fitting_mass_flow(pressure_difference_Pa, mean_density_kg_m3, area_m2, loss_coefficient, critical_Pa)
 

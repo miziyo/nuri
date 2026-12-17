@@ -140,12 +140,7 @@ function ElbowIL(; elbow_type=:smooth, diameter_m=0.01, angle_deg=90, critical_r
     diameter_m = positive_liquid_parameter(diameter_m, :diameter_m)
     angle_deg = check_liquid_angle(angle_deg, :angle_deg, 90)
     critical_reynolds = positive_liquid_parameter(critical_reynolds, :critical_reynolds)
-    friction_factor = crane_friction_factor(diameter_m)
-    if elbow_type === :smooth
-        loss_coefficient = 30 * friction_factor * keller_angle_correction(angle_deg)
-    else
-        loss_coefficient = friction_factor * fitting_table_lookup(CRANE_MITER_ANGLES_DEG, CRANE_MITER_LOSS_RATIOS, angle_deg)
-    end
+    loss_coefficient = elbow_loss_coefficient(elbow_type, diameter_m, angle_deg)
     area_m2 = π * diameter_m^2 / 4
     return ElbowIL(area_m2, diameter_m, loss_coefficient, critical_reynolds, DEFAULT_ISOTHERMAL_LIQUID)
 end
