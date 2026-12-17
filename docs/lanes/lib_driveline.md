@@ -49,5 +49,5 @@
 
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
-| 200 스프링·감쇠기 | 11 (Rotational/Translational Damper는 Foundation 부품과 같은 식) | 이 PR | 대기 |
-| 201 원천·일률 센서 | 10 | 이 PR | 대기 (사인 원천만) |
+| 200 스프링·감쇠기 | 11 (Rotational/Translational Damper는 Foundation 부품과 같은 식) | #11 | 대기 |
+| 201 원천·일률 센서 | 10 | #11 | 대기 (사인 원천만) |
