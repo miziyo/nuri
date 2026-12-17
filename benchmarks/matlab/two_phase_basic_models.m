@@ -1,0 +1,203 @@
+function model = two_phase_basic_models(name)
+% 작업 059g1: 2상 유체 기본 망 시험 모델의 매개변수와 Simscape 블록 목록.
+% 블록 항목의 꼴은 moist_air_basic_models.m과 같다 (lib, params, ports, handles, input, outputs).
+% 출력 번호는 Nuri 망의 출력 순서 (부품을 더한 순서)와 같다.
+% 입력 신호 k: inputs(k, :) = [A b f φ] -> u(t) = A sin(2π f t + φ) + b. PS Sine Wave로 넣는다.
+% 모든 모델에 Two-Phase Fluid Properties (2P) 블록을 둔다. 표 원자료는 benchmarks/data/two_phase_water_tables.csv
+% (Nuri가 IAPWS-IF97로 만든 물 표)다. 체적실 시작값은 매개변수다. 열 질량의 시작값은 High 목표로 둔다. 모든 매개변수를 SI 단위로 적는다.
+% 2상 유체 블록 포트: 저장조 L1 A. 체적실 L1 A, L2 H, R1 B (3포트: R2 C). 국부 조임 L1 A, L2 AR, R1 B.
+% 유동 저항 L1 A, R1 B. 유량 센서 L1 A, R1 B, 출력 R2 M, R3 V, R4 Φ (켠 것만 차례로).
+% 압력·온도·내부 에너지 센서 L1 A (차이: R1 B), 켠 출력이 R에 차례로 붙는다. 물성 블록 R1 A.
+
+E = 'Two-Phase Fluid/Elements/';
+N = 'Two-Phase Fluid/Sensors/';
+U = 'Two-Phase Fluid/Utilities/';
+H = 'Thermal/Thermal Elements/';
+TS = 'Thermal/Thermal Sources/';
+num = @(value) num2str(value, 17);
+high_thermal = @(variable, value, unit) {[variable '_specify'], 'on', [variable '_priority'], 'High', variable, num2str(value, 17), [variable '_unit'], unit};
+area = @(name, value) {name, num(value), [name '_unit'], 'm^2'};
+reservoir_energy = @(spec) {'energy_spec', ['foundation.enum.ReservoirEnergySpec2P.' spec]};
+specified_pressure = @(value) {'pressure_spec', 'foundation.enum.ReservoirPressureSpec2P.Specified', 'pressure_atmospheric', 'false', 'reservoir_pressure', num(value), 'reservoir_pressure_unit', 'Pa'};
+chamber_energy = @(spec) {'energy_spec', ['foundation.enum.energy_spec.' spec]};
+model.name = name;
+model.n_out = 201;
+model.abs_tol = '1e-13';
+model.output_widths = struct();
+switch name
+    case 'P1'
+        % 에너지 지정 확인 (정적): 유량이 0인 저장조 10개와 막은 체적실 5개 (무한 저항으로 이어 물성 블록 하나를
+        % 같이 씀)의 온도와 내부 에너지를 센서로 잰다. 저장조 열: 압력 [Pa] (NaN = 대기), 지정, 값.
+        model.t_end = 0.1;
+        model.n_out = 3;
+        model.inputs = zeros(0, 4);
+        reservoirs = {
+            1e5, 'Temperature', 'reservoir_temperature', 300, 'K'
+            2e5, 'Temperature', 'reservoir_temperature', 450, 'K'
+            5e5, 'Quality', 'reservoir_quality', 0.3, '1'
+            3e5, 'VoidFraction', 'reservoir_void_fraction', 0.9, '1'
+            1e6, 'Enthalpy', 'reservoir_enthalpy', 1.2e6, 'J/kg'
+            1e5, 'Enthalpy', 'reservoir_enthalpy', 3.0e6, 'J/kg'
+            2e5, 'InternalEnergy', 'reservoir_internal_energy', 5e5, 'J/kg'
+            4e5, 'Subcooling', 'reservoir_subcooling', 15, 'K'
+            1.5e5, 'Superheating', 'reservoir_superheating', 30, 'K'
+            NaN, 'Temperature', 'reservoir_temperature', 373, 'K'
+            };
+        chambers = {
+            1e5, 'temperature', 'T_init', 350, 'K'
+            3e5, 'quality', 'x_init', 0.6, '1'
+            1e5, 'void_fraction', 'alpha_init', 0.2, '1'
+            2e5, 'enthalpy', 'h_init', 2.9e6, 'J/kg'
+            1e6, 'internal_energy', 'u_init', 1e6, 'J/kg'
+            };
+        model.reservoirs = reservoirs;
+        model.chambers = chambers;
+        blocks = {item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'r1'}, {'R1'})};
+        names = {};
+        units = {};
+        output = 0;
+        sensor = {'pressure', 'false', 'temperature', 'true', 'internal_energy', 'true'};
+        for k = 1:size(reservoirs, 1)
+            node = sprintf('r%d', k);
+            if isnan(reservoirs{k, 1})
+                pressure = {};
+            else
+                pressure = specified_pressure(reservoirs{k, 1});
+            end
+            energy = [reservoir_energy(reservoirs{k, 2}), {reservoirs{k, 3}, num(reservoirs{k, 4}), [reservoirs{k, 3} '_unit'], reservoirs{k, 5}}];
+            blocks{end + 1, 1} = item([E 'Reservoir (2P)'], [pressure, energy, area('area_A', 1e-3)], {node}, {'L1'}); %#ok<AGROW>
+            blocks{end + 1, 1} = with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], sensor, {node}, {'L1'}), [output + 1, output + 2], {'R1', 'R2'}); %#ok<AGROW>
+            output = output + 2;
+            names = [names, {sprintf('T_r%d', k), sprintf('u_r%d', k)}]; %#ok<AGROW>
+            units = [units, {'K', 'J/kg'}]; %#ok<AGROW>
+            if k > 1
+                blocks{end + 1, 1} = item([E 'Infinite Flow Resistance (2P)'], {}, {sprintf('r%d', k - 1), node}, {'L1', 'R1'}); %#ok<AGROW>
+            end
+        end
+        for k = 1:size(chambers, 1)
+            node = sprintf('c%d', k);
+            energy = [chamber_energy(chambers{k, 2}), {chambers{k, 3}, num(chambers{k, 4}), [chambers{k, 3} '_unit'], chambers{k, 5}}];
+            blocks{end + 1, 1} = item([E 'Constant Volume Chamber (2P)'], [{'volume', '0.001', 'volume_unit', 'm^3', 'p_init', num(chambers{k, 1}), 'p_init_unit', 'Pa'}, energy, area('area_A', 1e-3)], {node, sprintf('h%d', k)}, {'L1', 'L2'}); %#ok<AGROW>
+            blocks{end + 1, 1} = item([E 'Cap (2P)'], {}, {node}, {'L1'}); %#ok<AGROW>
+            blocks{end + 1, 1} = with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], sensor, {node}, {'L1'}), [output + 1, output + 2], {'R1', 'R2'}); %#ok<AGROW>
+            output = output + 2;
+            names = [names, {sprintf('T_c%d', k), sprintf('u_c%d', k)}]; %#ok<AGROW>
+            units = [units, {'K', 'J/kg'}]; %#ok<AGROW>
+            if k == 1
+                previous = sprintf('r%d', size(reservoirs, 1));
+            else
+                previous = sprintf('c%d', k - 1);
+            end
+            blocks{end + 1, 1} = item([E 'Infinite Flow Resistance (2P)'], {}, {previous, node}, {'L1', 'R1'}); %#ok<AGROW>
+        end
+        model.blocks = blocks;
+        model.output_names = names;
+        model.output_units = units;
+    case 'TP1'
+        % 끓음 (flash). 저장조 n0 (지정 2 MPa, 480 K 과냉 액체) → 가변 국부 조임 (면적 u1) → 2포트 체적실
+        % (A n1, B n2, 열 h, 시작 1.3e5 Pa, 건도 0.2) → 유동 저항 (K₂) → n3 → 유량 센서 (ṁ, V̇, Φ) → n4 → 저장조 (대기, 293.15 K).
+        % 체적실은 건도 0.17~0.2의 혼합물에 머문다 (포화 액체 근처에서는 ode89 기준해가 매우 느려진다).
+        % h → 열 저항 → 열 질량 hm. n2에 막음, n4–n0에 무한 저항.
+        % 센서: n1 압력·온도·내부 에너지, n0–n2 차이 (압력, 온도, 내부 에너지), n0 게이지 압력.
+        model.t_end = 4;
+        model.inputs = [1.5e-7 3e-7 0.5 0.3];
+        p = struct('area_port', 1e-3, 'S_max', 1e-6, 'p0', 2e6, 'T0', 480, 'V', 1e-3, 'pc0', 1.3e5, 'xc0', 0.2, ...
+            'tau', 0.1, 'dp', 5e4, 'mdot', 0.01, 'R_th', 0.5, 'm_th', 0.5, 'c_th', 500, 'Tm0', 390);
+        model.p = p;
+        model.blocks = {
+            item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'n0'}, {'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p0), reservoir_energy('Temperature'), {'reservoir_temperature', num(p.T0), 'reservoir_temperature_unit', 'K'}, area('area_A', p.area_port)], {'n0'}, {'L1'})
+            with_input(item([E 'Local Restriction (2P)'], [area('max_area', p.S_max), area('area', p.area_port)], {'n0', 'n1'}, {'L1', 'R1'}), 1, {'L2'})
+            item([E 'Constant Volume Chamber (2P)'], [{'num_ports', 'foundation.enum.num_ports.two', 'volume', num(p.V), 'volume_unit', 'm^3', 'time_constant', num(p.tau), 'time_constant_unit', 's'}, area('area_A', p.area_port), area('area_B', p.area_port), {'p_init', num(p.pc0), 'p_init_unit', 'Pa', 'x_init', num(p.xc0)}, chamber_energy('quality')], {'n1', 'n2', 'h'}, {'L1', 'R1', 'L2'})
+            item([E 'Flow Resistance (2P)'], [{'delta_p_nominal', num(p.dp), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot), 'mdot_nominal_unit', 'kg/s'}, area('area', p.area_port)], {'n2', 'n3'}, {'L1', 'R1'})
+            with_outputs(item([N 'Flow Rate Sensor (2P)'], {'volumetric_flow_measure', 'true'}, {'n3', 'n4'}, {'L1', 'R1'}), [1 2 3], {'R2', 'R3', 'R4'})
+            item([E 'Reservoir (2P)'], area('area_A', p.area_port), {'n4'}, {'L1'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h', 'hm'}, {'L1', 'R1'})
+            item([H 'Thermal Mass'], [{'mass', num(p.m_th), 'sp_heat', num(p.c_th)}, high_thermal('T', p.Tm0, 'K')], {'hm'}, {'L1'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n1'}, {'L1'}), [4 5 6], {'R1', 'R2', 'R3'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'reference', 'foundation.enum.MeasurementReference.difference', 'temperature', 'true', 'internal_energy', 'true'}, {'n0', 'n2'}, {'L1', 'R1'}), [7 8 9], {'R2', 'R3', 'R4'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'pressure_spec', 'foundation.enum.PressureMeasementSpec.Gauge'}, {'n0'}, {'L1'}), 10, {'R1'})
+            item([E 'Cap (2P)'], {}, {'n2'}, {'L1'})
+            item([E 'Infinite Flow Resistance (2P)'], {}, {'n4', 'n0'}, {'L1', 'R1'})
+            };
+        model.output_names = {'mdot', 'qdot', 'phi', 'p1', 'T1', 'u1', 'dp02', 'dT02', 'du02', 'p0g'};
+        model.output_units = {'kg/s', 'm^3/s', 'W', 'Pa', 'K', 'J/kg', 'Pa', 'K', 'J/kg', 'Pa'};
+    case 'TP2'
+        % 응축. 저장조 n0 (지정 3e5 Pa, 과열 20 K 증기) → 고정 국부 조임 (2e-5 m²) → 3포트 체적실
+        % (A n1, B n2, C n5, 열 h, 시작 2.5e5 Pa, 425 K 증기, τ 0.05 s). h → 열 저항 → 온도 원천 s (입력 u1) → 기준.
+        % B: n2 → 유동 저항 (v_nom > 0) → n3 → 유량 센서 (ṁ, V̇, Φ) → n4 → 저장조 (대기, 엔탈피 2.0e6 J/kg).
+        % C: n5 → 유동 저항 (K₂) → n6 → 저장조 (지정 1.5e5 Pa, 기공률 0.95).
+        % 센서: n2 압력·온도·내부 에너지 (체적실 B 포트, 나가는 흐름의 상태), n1 게이지 압력.
+        model.t_end = 4;
+        model.inputs = [40 340 0.25 0];
+        p = struct('area_port', 1e-3, 'p0', 3e5, 'SH0', 20, 'S_R', 2e-5, 'V', 2e-3, 'pc0', 2.5e5, 'Tc0', 425, ...
+            'tau', 0.05, 'R_th', 0.005, 'dp_B', 2e4, 'mdot_B', 0.005, 'v_B', 0.7, 'h_out', 2.0e6, ...
+            'dp_C', 5e4, 'mdot_C', 0.002, 'p_C', 1.5e5, 'alpha_C', 0.95);
+        model.p = p;
+        TR = 'Thermal/Thermal Elements/Thermal Reference';
+        model.blocks = {
+            item([U 'Two-Phase Fluid Properties (2P)'], properties_params(), {'n0'}, {'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p0), reservoir_energy('Superheating'), {'reservoir_superheating', num(p.SH0), 'reservoir_superheating_unit', 'K'}, area('area_A', p.area_port)], {'n0'}, {'L1'})
+            item([E 'Local Restriction (2P)'], [{'restriction_type', 'foundation.enum.restriction_type.fixed'}, area('restriction_area', p.S_R), area('area', p.area_port)], {'n0', 'n1'}, {'L1', 'R1'})
+            item([E 'Constant Volume Chamber (2P)'], [{'num_ports', 'foundation.enum.num_ports.three', 'volume', num(p.V), 'volume_unit', 'm^3', 'time_constant', num(p.tau), 'time_constant_unit', 's'}, area('area_A', p.area_port), area('area_B', p.area_port), area('area_C', p.area_port), {'p_init', num(p.pc0), 'p_init_unit', 'Pa', 'T_init', num(p.Tc0), 'T_init_unit', 'K'}, chamber_energy('temperature')], {'n1', 'n2', 'n5', 'h'}, {'L1', 'R1', 'R2', 'L2'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h', 's'}, {'L1', 'R1'})
+            with_input(item([TS 'Controlled Temperature Source'], {}, {'s', 'g'}, {'L1', 'R2'}), 1, {'R1'})
+            item(TR, {}, {'g'}, {'L1'})
+            item([E 'Flow Resistance (2P)'], [{'delta_p_nominal', num(p.dp_B), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_B), 'mdot_nominal_unit', 'kg/s', 'v_nominal', num(p.v_B), 'v_nominal_unit', 'm^3/kg'}, area('area', p.area_port)], {'n2', 'n3'}, {'L1', 'R1'})
+            with_outputs(item([N 'Flow Rate Sensor (2P)'], {'volumetric_flow_measure', 'true'}, {'n3', 'n4'}, {'L1', 'R1'}), [1 2 3], {'R2', 'R3', 'R4'})
+            item([E 'Reservoir (2P)'], [reservoir_energy('Enthalpy'), {'reservoir_enthalpy', num(p.h_out), 'reservoir_enthalpy_unit', 'J/kg'}, area('area_A', p.area_port)], {'n4'}, {'L1'})
+            item([E 'Flow Resistance (2P)'], [{'delta_p_nominal', num(p.dp_C), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_C), 'mdot_nominal_unit', 'kg/s'}, area('area', p.area_port)], {'n5', 'n6'}, {'L1', 'R1'})
+            item([E 'Reservoir (2P)'], [specified_pressure(p.p_C), reservoir_energy('VoidFraction'), {'reservoir_void_fraction', num(p.alpha_C)}, area('area_A', p.area_port)], {'n6'}, {'L1'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, {'n2'}, {'L1'}), [4 5 6], {'R1', 'R2', 'R3'})
+            with_outputs(item([N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'pressure_spec', 'foundation.enum.PressureMeasementSpec.Gauge'}, {'n1'}, {'L1'}), 7, {'R1'})
+            };
+        model.output_names = {'mdot', 'qdot', 'phi', 'p2', 'T2', 'u2', 'p1g'};
+        model.output_units = {'kg/s', 'm^3/s', 'W', 'Pa', 'K', 'J/kg', 'Pa'};
+    otherwise
+        error('unknown two-phase model %s', name);
+end
+end
+
+function params = properties_params()
+% Two-Phase Fluid Properties (2P) 블록의 매개변수: 물 표 (CSV)와 스칼라 (u_min 0, u_max 3.6 MJ/kg,
+% p_crit 22.064 MPa, p_atm 101325 Pa, q_rev 0.01 Pa). 표의 압력 격자가 임계압력 아래이므로 임계 영역 자름은 쓰지 않는다.
+data = readmatrix(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'two_phase_water_tables.csv'));
+liquid = data(data(:, 1) == 1, :);
+vapor = data(data(:, 1) == 2, :);
+liquid_rows = max(liquid(:, 2));
+vapor_rows = max(vapor(:, 2));
+columns = max(liquid(:, 3));
+table = @(rows, count, k) mat2str(reshape(rows(:, k), count, columns), 17);
+first_column = liquid(liquid(:, 2) == 1, :);
+params = {'u_min', '0', 'u_min_unit', 'J/kg', 'u_max', '3600000', 'u_max_unit', 'J/kg', ...
+    'p_TLU', mat2str(first_column(:, 5)', 17), 'p_TLU_unit', 'Pa', ...
+    'p_crit', '22064000', 'p_crit_unit', 'Pa', 'p_atm', '101325', 'p_atm_unit', 'Pa', 'q_rev', '0.01', 'q_rev_unit', 'Pa', ...
+    'unorm_liq', mat2str(liquid(1:liquid_rows, 4), 17), 'unorm_vap', mat2str(vapor(1:vapor_rows, 4), 17), ...
+    'v_liq', table(liquid, liquid_rows, 6), 'v_liq_unit', 'm^3/kg', 'v_vap', table(vapor, vapor_rows, 6), 'v_vap_unit', 'm^3/kg', ...
+    's_liq', table(liquid, liquid_rows, 7), 's_liq_unit', 'J/(kg*K)', 's_vap', table(vapor, vapor_rows, 7), 's_vap_unit', 'J/(kg*K)', ...
+    'T_liq', table(liquid, liquid_rows, 8), 'T_liq_unit', 'K', 'T_vap', table(vapor, vapor_rows, 8), 'T_vap_unit', 'K', ...
+    'nu_liq', table(liquid, liquid_rows, 9), 'nu_liq_unit', 'm^2/s', 'nu_vap', table(vapor, vapor_rows, 9), 'nu_vap_unit', 'm^2/s', ...
+    'k_liq', table(liquid, liquid_rows, 10), 'k_liq_unit', 'W/(m*K)', 'k_vap', table(vapor, vapor_rows, 10), 'k_vap_unit', 'W/(m*K)', ...
+    'Pr_liq', table(liquid, liquid_rows, 11), 'Pr_vap', table(vapor, vapor_rows, 11), ...
+    'u_sat_liq', mat2str(first_column(:, 12)', 17), 'u_sat_liq_unit', 'J/kg', ...
+    'u_sat_vap', mat2str(first_column(:, 13)', 17), 'u_sat_vap_unit', 'J/kg'};
+end
+
+function entry = item(lib, params, ports, handles)
+entry = struct('lib', lib, 'params', {params}, 'ports', {ports}, 'handles', {handles}, ...
+    'input', 0, 'input_handle', '', 'outputs', [], 'output_handles', {{}});
+end
+
+function entry = with_input(entry, indices, handles)
+% indices: 입력 신호 번호 (여러 개 가능), handles: 같은 순서의 입력 핸들 이름 (문자열 또는 셀 배열).
+entry.input = indices;
+if ischar(handles)
+    handles = {handles};
+end
+entry.input_handle = handles;
+end
+
+function entry = with_outputs(entry, indices, handles)
+entry.outputs = indices;
+entry.output_handles = handles;
+end

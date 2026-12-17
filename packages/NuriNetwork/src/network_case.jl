@@ -340,6 +340,36 @@ const NETWORK_COMPONENT_TYPES = (
         vapor_condensed=:vapor_condensed, fraction_droplets_removed=:fraction_droplets_removed,
         delta_p_nominal=:nominal_pressure_drop_Pa, mdot_nominal=:nominal_mass_flow_kg_s,
         rho_nominal=:nominal_density_kg_m3, area=:area_m2, laminar_fraction=:laminar_fraction)),
+    two_phase_fluid_properties_2p=(TwoPhaseFluidProperties2P, (u_min=:minimum_internal_energy_J_kg,
+        u_max=:maximum_internal_energy_J_kg, p_TLU=:pressures_Pa, p_crit=:critical_pressure_Pa,
+        p_atm=:atmospheric_pressure_Pa, q_rev=:reversal_pressure_Pa, unorm_liq=:unorm_liquid, v_liq=:specific_volume_liquid_m3_kg,
+        s_liq=:entropy_liquid_J_kgK, T_liq=:temperature_liquid_K, nu_liq=:kinematic_viscosity_liquid_m2_s,
+        k_liq=:conductivity_liquid_W_mK, Pr_liq=:prandtl_liquid, u_sat_liq=:saturated_liquid_energy_J_kg,
+        unorm_vap=:unorm_vapor, v_vap=:specific_volume_vapor_m3_kg, s_vap=:entropy_vapor_J_kgK,
+        T_vap=:temperature_vapor_K, nu_vap=:kinematic_viscosity_vapor_m2_s, k_vap=:conductivity_vapor_W_mK,
+        Pr_vap=:prandtl_vapor, u_sat_vap=:saturated_vapor_energy_J_kg)),
+    reservoir_2p=(Reservoir2P, (pressure_spec=:pressure_spec, reservoir_pressure=:reservoir_pressure_Pa,
+        energy_spec=:energy_spec, reservoir_temperature=:reservoir_temperature_K, reservoir_quality=:reservoir_quality,
+        reservoir_void_fraction=:reservoir_void_fraction, reservoir_enthalpy=:reservoir_enthalpy_J_kg,
+        reservoir_internal_energy=:reservoir_internal_energy_J_kg, reservoir_subcooling=:reservoir_subcooling_K,
+        reservoir_superheating=:reservoir_superheating_K, area_A=:area_m2)),
+    cap_2p=(Cap2P, (;)),
+    infinite_flow_resistance_2p=(InfiniteFlowResistance2P, (;)),
+    flow_resistance_2p=(FlowResistance2P, (delta_p_nominal=:nominal_pressure_drop_Pa,
+        mdot_nominal=:nominal_mass_flow_kg_s, v_nominal=:nominal_specific_volume_m3_kg, area=:area_m2,
+        laminar_fraction=:laminar_fraction)),
+    local_restriction_2p=(LocalRestriction2P, (restriction_type=:restriction_type,
+        restriction_area=:restriction_area_m2, min_area=:minimum_area_m2, max_area=:maximum_area_m2,
+        area=:area_m2, Cd=:discharge_coefficient, B_lam=:laminar_pressure_ratio)),
+    constant_volume_chamber_2p=(ConstantVolumeChamber2P, (volume=:volume_m3, num_ports=:port_count,
+        area_A=:area_A_m2, area_B=:area_B_m2, area_C=:area_C_m2, area_D=:area_D_m2, energy_spec=:energy_spec,
+        p_init=:initial_pressure_Pa, T_init=:initial_temperature_K, x_init=:initial_quality,
+        alpha_init=:initial_void_fraction, h_init=:initial_enthalpy_J_kg, u_init=:initial_internal_energy_J_kg,
+        time_constant=:time_constant_s)),
+    flow_rate_sensor_2p=(FlowRateSensor2P, (mass_flow_measure=:mass_flow, volumetric_flow_measure=:volumetric_flow,
+        energy_flow_measure=:energy_flow)),
+    pressure_internal_energy_sensor_2p=(PressureInternalEnergySensor2P, (reference=:reference, pressure=:pressure,
+        pressure_spec=:pressure_spec, temperature=:temperature, internal_energy=:internal_energy)),
     custom_hydraulic_fluid=(CustomHydraulicFluid, (density=:density_kg_m3, viscosity_kin=:kinematic_viscosity_m2_s,
         bulk=:bulk_modulus_Pa, alpha=:air_fraction)),
     constant_area_hydraulic_orifice=(ConstantAreaHydraulicOrifice, (area=:area_m2, C_d=:discharge_coefficient,
@@ -824,7 +854,8 @@ function network_component_from_params(params)
         elseif loss_gear && key in (:thermal_mass, :temperature)
             # 열 질량은 열 포트가 있는 기어에만 연결한다.
             continue
-        elseif constructor === ThermalLiquidSettingsTL && value isa AbstractVector && !isempty(value) &&
+        elseif constructor in (ThermalLiquidSettingsTL, TwoPhaseFluidProperties2P) && value isa AbstractVector &&
+                !isempty(value) &&
                 first(value) isa AbstractVector
             push!(keywords, keyword => case_property_table(value, name))
         elseif key === :efficiency_TLU2
@@ -877,8 +908,9 @@ function network_component_from_params(params)
                 :displacement_spec, :rotation_spec, :environment_spec, :laminar_spec, :chamber_specification,
                 :wall_type, :cross_section, :power_spec, :volumetric_flow_conditions, :temperature_spec,
                 :humidity_spec, :trace_gas_spec, :enthalpy_reference, :measurement_basis, :moisture_trace_gas_source,
-                :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec) ||
-                (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA) &&
+                :moisture_source_spec, :moisture_temperature_spec, :trace_gas_temperature_spec, :energy_spec) ||
+                (constructor in (PressureTemperatureSensorTL, PressureTemperatureSensorG, PressureTemperatureSensorMA,
+                    PressureInternalEnergySensor2P) &&
                  key === :reference)
             if !isa(value, String)
                 throw(ArgumentError("$name must be a string"))
