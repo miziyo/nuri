@@ -618,18 +618,9 @@ end
         return nothing
     end
     # S 포트: T_S = T, x_w,S = x_w. 들어오는 Φ_S, ṁ_w,S가 내부 미지수다.
-    source_energy_port = heat_port + 1
-    source_water_port = heat_port + 2
-    source_energy_column = internals[3 * chamber_port_count(component) + 2]
-    source_vapor_column = internals[3 * chamber_port_count(component) + 3]
-    add_flow!(residual, view, source_energy_port, point.z[source_energy_column])
-    add_flow!(residual, view, source_water_port, point.z[source_vapor_column])
-    add_jacobian!(jacobian, port_node(view, source_energy_port), source_energy_column, 1.0)
-    add_jacobian!(jacobian, port_node(view, source_water_port), source_vapor_column, 1.0)
-    residual[source_energy_column] += across(point, view, source_energy_port) - chamber_temperature_K
-    add_jacobian!(jacobian, source_energy_column, port_node(view, source_energy_port), 1.0)
-    residual[source_vapor_column] += across(point, view, source_water_port) - chamber_humidity
-    add_jacobian!(jacobian, source_vapor_column, port_node(view, source_water_port), 1.0)
+    stamp_moist_air_source_port!(residual, jacobian, view, point, heat_port + 1,
+        internals[3 * chamber_port_count(component) + 2], internals[3 * chamber_port_count(component) + 3],
+        chamber_temperature_K, chamber_humidity)
     return nothing
 end
 
@@ -653,53 +644,88 @@ function chamber_saturation_humidity(air::MoistAirProperties, p, T, saturation_h
 end
 
 """
-    chamber_condensation_rate(component, p, T, x_w)
+    moist_air_condensation_rate(air, volume_m3, saturation_humidity, time_constant_s, p, T, x_w)
 
-응결 유량 ṁ_cond = blend(0, x_w − x_ws, 0, 0.01 x_ws, x_w − x_ws) ρ V/τ_cond [kg/s]다.
+습공기 체적 V의 응결 유량 ṁ_cond = blend(0, x_w − x_ws, 0, 0.01 x_ws, x_w − x_ws) ρ V/τ_cond [kg/s]다.
+체적실, 관, 기계 변환기가 함께 쓴다.
 """
-function chamber_condensation_rate(component::ConstantVolumeChamberMA, p, T, x_w)
-    air = component.air
-    saturation = chamber_saturation_humidity(air, p, T, component.saturation_humidity)
+function moist_air_condensation_rate(air::MoistAirProperties, volume_m3, saturation_humidity, time_constant_s, p, T,
+        x_w)
+    saturation = chamber_saturation_humidity(air, p, T, saturation_humidity)
     excess = x_w - saturation
     blended_excess = smooth_blend(0.0, excess, 0.0, MOIST_AIR_CONDENSATION_WIDTH * saturation, excess)
     density = p / (moist_air_gas_constant(air, x_w) * T)
-    return blended_excess * density * component.volume_m3 / component.condensation_time_constant_s
+    return blended_excess * density * volume_m3 / time_constant_s
 end
 
 """
-    moist_air_chamber_rates(component, p, T, x_w, mass_inflow, energy_inflow, vapor_inflow)
+    chamber_condensation_rate(component, p, T, x_w)
 
-체적실의 (ṗ [Pa/s], Ṫ [K/s], ẋ_w [1/s])를 질량, 에너지, 수증기 식에서 차례로 푼다.
-ṁ, Φ, ṁ_w는 포트와 열 포트의 합 (응결 전)이다.
+체적실의 응결 유량 [kg/s] (`moist_air_condensation_rate`, V는 체적실 부피).
 """
-function moist_air_chamber_rates(component::ConstantVolumeChamberMA, p, T, x_w, mass_inflow, energy_inflow,
-        vapor_inflow)
-    air = component.air
-    volume = component.volume_m3
+chamber_condensation_rate(component::ConstantVolumeChamberMA, p, T, x_w) =
+    moist_air_condensation_rate(component.air, component.volume_m3, component.saturation_humidity,
+        component.condensation_time_constant_s, p, T, x_w)
+
+"""
+    moist_air_volume_rates(air, volume_m3, p, T, x_w, total_mass, total_energy, total_vapor; volume_rate_m3_s=0)
+
+습공기 체적의 (ṗ [Pa/s], Ṫ [K/s], ẋ_w [1/s])를 질량, 에너지, 수증기 식에서 차례로 푼다.
+ṁ_tot, Φ_tot, ṁ_w,tot는 응결을 뺀 합이고 dV/dt는 체적 변화율 [m³/s] (기계 변환기)다.
+- 질량: (ṗ − Ṫ p/T) V/(R T) − R_a/R ṁ_tot + (R_a − R_w)/R ṁ_w,tot + ρ dV/dt = 0,
+- 에너지: Ṫ (c_p/R − 1) p V/T + u_a ṁ_tot + (u_w − u_a) ṁ_w,tot = Φ_tot − p dV/dt,
+- 수증기: ẋ_w ρ V + x_w ṁ_tot = ṁ_w,tot.
+"""
+function moist_air_volume_rates(air::MoistAirProperties, volume_m3, p, T, x_w, total_mass, total_energy, total_vapor;
+        volume_rate_m3_s=0.0)
     R_a = air.dry_air_gas_constant_J_kgK
     R_w = air.vapor_gas_constant_J_kgK
     gas_constant = moist_air_gas_constant(air, x_w)
     density = p / (gas_constant * T)
     specific_heat = moist_air_specific_heat(air, T, x_w)
 
-    # 응결과 합.
-    condensation = chamber_condensation_rate(component, p, T, x_w)
-    condensed_enthalpy = condensed_water_enthalpy(air, T)
-    total_mass = mass_inflow - condensation
-    total_vapor = vapor_inflow - condensation
-    total_energy = energy_inflow - condensation * condensed_enthalpy
-
-    # 에너지 식: Ṫ (c_p/R − 1) p V/T = Φ_tot − u_a ṁ_tot − (u_w − u_a) ṁ_w,tot.
+    # 에너지 식: Ṫ (c_p/R − 1) p V/T = Φ_tot − p dV/dt − u_a ṁ_tot − (u_w − u_a) ṁ_w,tot.
     air_energy = dry_air_enthalpy(air, T) - R_a * T
     vapor_energy = water_vapor_enthalpy(air, T) - R_w * T
-    energy_balance = total_energy - air_energy * total_mass - (vapor_energy - air_energy) * total_vapor
-    temperature_rate = energy_balance * T / ((specific_heat / gas_constant - 1) * p * volume)
-    # 질량 식: (ṗ − Ṫ p/T) V/(R T) = R_a/R ṁ_tot − (R_a − R_w)/R ṁ_w,tot.
-    mass_balance = R_a / gas_constant * total_mass - (R_a - R_w) / gas_constant * total_vapor
-    pressure_rate = mass_balance * gas_constant * T / volume + temperature_rate * p / T
+    energy_balance = total_energy - p * volume_rate_m3_s - air_energy * total_mass -
+        (vapor_energy - air_energy) * total_vapor
+    temperature_rate = energy_balance * T / ((specific_heat / gas_constant - 1) * p * volume_m3)
+    # 질량 식: (ṗ − Ṫ p/T) V/(R T) = R_a/R ṁ_tot − (R_a − R_w)/R ṁ_w,tot − ρ dV/dt.
+    mass_balance = R_a / gas_constant * total_mass - (R_a - R_w) / gas_constant * total_vapor -
+        density * volume_rate_m3_s
+    pressure_rate = mass_balance * gas_constant * T / volume_m3 + temperature_rate * p / T
     # 수증기 식: ẋ_w ρ V = ṁ_w,tot − x_w ṁ_tot.
-    humidity_rate = (total_vapor - x_w * total_mass) / (density * volume)
+    humidity_rate = (total_vapor - x_w * total_mass) / (density * volume_m3)
     return pressure_rate, temperature_rate, humidity_rate
+end
+
+"""
+    moist_air_chamber_rates(component, p, T, x_w, mass_inflow, energy_inflow, vapor_inflow)
+
+체적실의 (ṗ, Ṫ, ẋ_w)다. ṁ, Φ, ṁ_w는 포트와 열 포트의 합 (응결 전)이고, 응결 ṁ_cond와
+응결수 엔탈피 ṁ_cond h_d를 뺀 뒤 `moist_air_volume_rates`로 푼다.
+"""
+function moist_air_chamber_rates(component::ConstantVolumeChamberMA, p, T, x_w, mass_inflow, energy_inflow,
+        vapor_inflow)
+    air = component.air
+    condensation = chamber_condensation_rate(component, p, T, x_w)
+    condensed_enthalpy = condensed_water_enthalpy(air, T)
+    return moist_air_volume_rates(air, component.volume_m3, p, T, x_w, mass_inflow - condensation,
+        energy_inflow - condensation * condensed_enthalpy, vapor_inflow - condensation)
+end
+
+"""
+    moist_air_volume_outputs(air, condensation_kg_s, p, T, x_w)
+
+습공기 체적 블록의 출력 10개: (1) W [kg/s], (2~10) F = [p, T, RH, x_w, y_w, HR, 0, 0, 0]
+(y_w = x_w R_w/R, RH = y_w p_ws_ratio, HR = (1 − x_ag)/x_ag, x_ag = `dry_air_mass_fraction`(x_w)).
+"""
+function moist_air_volume_outputs(air::MoistAirProperties, condensation_kg_s, p, T, x_w)
+    gas_constant = moist_air_gas_constant(air, x_w)
+    mole_fraction = x_w * air.vapor_gas_constant_J_kgK / gas_constant
+    dry_fraction = dry_air_mass_fraction(x_w)
+    return (condensation_kg_s, p, T, mole_fraction * saturation_pressure_ratio(air, p, T), x_w, mole_fraction,
+        (1 - dry_fraction) / dry_fraction, 0.0, 0.0, 0.0)
 end
 
 @inline function state_derivatives!(dx, component::ConstantVolumeChamberMA, view, point, mode)
@@ -713,12 +739,8 @@ end
         vapor_inflow += point.z[view.internals[3 * k]]
     end
     # 습기 원천: 더한 수증기는 질량과 수증기에 함께 들어간다.
-    source_vapor, source_energy = chamber_constant_moisture_inflow(component.moisture_source, component.air,
-        state(point, view, 2))
-    if chamber_has_source_port(component)
-        source_energy = point.z[view.internals[3 * port_count + 2]]
-        source_vapor = point.z[view.internals[3 * port_count + 3]]
-    end
+    source_vapor, source_energy = moist_air_source_inflow(component.moisture_source, component.air,
+        state(point, view, 2), point, view.internals[end - 1], view.internals[end])
     mass_inflow += source_vapor
     energy_inflow += source_energy
     vapor_inflow += source_vapor
@@ -731,16 +753,10 @@ end
 end
 
 @inline function component_outputs!(y, component::ConstantVolumeChamberMA, view, point, mode)
-    air = component.air
     p = state(point, view, 1)
     T = state(point, view, 2)
     x_w = state(point, view, 3)
-    gas_constant = moist_air_gas_constant(air, x_w)
-    mole_fraction = x_w * air.vapor_gas_constant_J_kgK / gas_constant
-    dry_fraction = dry_air_mass_fraction(x_w)
-    values = (chamber_condensation_rate(component, p, T, x_w), p, T,
-        mole_fraction * saturation_pressure_ratio(air, p, T), x_w, mole_fraction, (1 - dry_fraction) / dry_fraction,
-        0.0, 0.0, 0.0)
+    values = moist_air_volume_outputs(component.air, chamber_condensation_rate(component, p, T, x_w), p, T, x_w)
     for k in eachindex(values)
         y[view.outputs[k]] = values[k]
     end

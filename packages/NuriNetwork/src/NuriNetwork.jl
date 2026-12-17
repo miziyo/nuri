@@ -65,6 +65,8 @@ include("moist_air_tables.jl")
 include("moist_air_properties.jl")
 include("moist_air_convection.jl")
 include("moist_air_moisture_sources.jl")
+include("moist_air_pipe.jl")
+include("moist_air_converters.jl")
 include("moist_air_elements.jl")
 include("moist_air_sensors.jl")
 include("moist_air_sources.jl")
@@ -160,6 +162,7 @@ export MoistAir, MoistAirEnergy, MoistAirWater, MOIST_AIR_WATER_SUFFIX, MoistAir
     InfiniteFlowResistanceMA, FlowResistanceMA, LocalRestrictionMA, ConstantVolumeChamberMA,
     PressureTemperatureSensorMA, FlowRateSensorMA, MoistureTraceGasSensorMA, ThermodynamicPropertiesSensorMA,
     PressureSourceMA, FlowRateSourceMA, MoistureSeparatorMA, MoistureSourceMA, TraceGasSourceMA, ChamberMoistureSource,
+    PipeMA, TranslationalMechanicalConverterMA, RotationalMechanicalConverterMA, MechanicalConverterMA,
     TransportPropertiesSensorMA
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,

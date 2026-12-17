@@ -14,7 +14,7 @@ if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 if nargin < 2 || isempty(names)
-    names = {'MA1', 'MA2', 'MA3', 'MA4', 'MA5'};
+    names = {'MA1', 'MA2', 'MA3', 'MA4', 'MA5', 'MA6', 'MA7'};
 end
 % rel_tol: ode89 상대 허용 오차. 기본값 1e-13이 기록용이고, 더 큰 값은 빠른 점검용이다.
 if nargin < 3 || isempty(rel_tol)
@@ -31,6 +31,10 @@ for k = 1:numel(names)
             [t, y] = solve_ma4(spec, rel_tol);
         case 'MA5'
             [t, y] = solve_ma5(spec, rel_tol);
+        case 'MA6'
+            [t, y] = solve_ma6(spec, rel_tol);
+        case 'MA7'
+            [t, y] = solve_ma7(spec, rel_tol);
         case 'MA3'
             % 작업 059e2: MA2의 해와 체적실 출구 절점 n2의 상태에서 센서와 선택기 출력을 계산한다.
             [t, y, node] = solve_ma2(spec, rel_tol);
@@ -78,6 +82,13 @@ P.h_w = h_w_raw - lookup_linear(P.T, h_w_raw, 273.15);
 P.cp_a = slope_table(P.T, h_a_raw);
 P.cp_w = slope_table(P.T, h_w_raw);
 P.k_a = raw(:, 8);
+% 작업 059f: 수송 물성 표 (μ, k, Pr = c_p μ/k)와 0 °C의 증발 엔탈피 h_w_vap_ref (관의 벽 응결).
+P.mu_a = raw(:, 6);
+P.mu_w = raw(:, 7);
+P.k_w = raw(:, 9);
+P.Pr_a = P.cp_a .* P.mu_a ./ P.k_a;
+P.Pr_w = P.cp_w .* P.mu_w ./ P.k_w;
+P.h_vap_ref = lookup_linear(P.T, P.h_vap, 273.15);
 P.rho_a_atm = P.p_atm / (P.R_a * P.T_atm);
 P.cp_a_atm = lookup_nearest(P.T, P.cp_a, P.T_atm);
 P.k_a_atm = lookup_nearest(P.T, P.k_a, P.T_atm);
@@ -177,9 +188,12 @@ v = gas_constant(P, x) * T / p;
 ht = enthalpy(P, T, x) + v * abs(v) * (mdot / S)^2 / 2;
 end
 
-function F = convection(P, S, p, T, x, mdot, Phi, mdot_w, ht_I, x_I)
+function F = convection(P, S, p, T, x, mdot, Phi, mdot_w, ht_I, x_I, L)
 % 포트 대류 식 두 개 [에너지 W; 수증기 kg/s]. 절점 상태 (p, T, x), 포트로 들어가는 유량 (ṁ, Φ, ṁ_w).
-L = sqrt(4 * S / pi);
+% L: 길이 척도 (기본 √(4S/π), 관은 min(관 길이, 3√(4S/π))).
+if nargin < 11
+    L = sqrt(4 * S / pi);
+end
 G_th = P.k_a_atm / P.cp_a_atm * S / L;
 G_w = P.D_w * P.rho_a_atm * S / L;
 M_th = sqrt(mdot^2 + 4 * G_th^2);
@@ -916,6 +930,282 @@ times = linspace(0, spec.t_end, spec.n_out);
 options = odeset('RelTol', rel_tol, 'AbsTol', [1e-6; 1e-11; 1e-16; 1e-6; 1e-11; 1e-16]);
 z_start = z;
 s0 = [p.p_init; p.T_init; x_init; p.p_init; p.T_init; x_init];
+[t, X] = ode89(@rhs, times, s0, options);
+z = z_start;
+J = [];
+y = zeros(numel(t), 20);
+for i = 1:numel(t)
+    [z, J] = continued_newton(@algebra, z, typical, J, t, X, i);
+    [~, out] = algebra(z, X(i, :)', t(i));
+    y(i, :) = [out.C1.cond, out.C1.F, out.C2.cond, out.C2.F];
+end
+end
+
+%% 059f 관과 기계 변환기
+
+function G = pipe_geometry(L, S, Dh)
+% 관 매개변수 (Simscape Pipe (MA) 기본값: L_add 0.1 m, ε 15e-6 m, Re 2000/4000, f_s 64, Nu_lam 3.66).
+G = struct('L', L, 'S', S, 'Dh', Dh, 'L_add', 0.1, 'eps', 15e-6, 'Re_lam', 2000, 'Re_tur', 4000, ...
+    'f_s', 64, 'Nu_lam', 3.66, 'tau', 1e-3);
+G.V = S * L;
+G.S_H = 4 * S * L / Dh;
+G.L_conv = min(L, 3 * sqrt(4 * S / pi));
+end
+
+function [cp, mu, k, Pr] = pipe_properties(P, T, x)
+% c_p (질량분율 혼합)와 수송 물성 μ, k, Pr (몰분율 혼합, 끝값 외삽).
+cp = specific_heat(P, T, x);
+y = x * P.R_w / gas_constant(P, x);
+mix = @(ta, tw) (1 - y) * lookup_nearest(P.T, ta, T) + y * lookup_nearest(P.T, tw, T);
+mu = mix(P.mu_a, P.mu_w);
+k = mix(P.k_a, P.k_w);
+Pr = mix(P.Pr_a, P.Pr_w);
+end
+
+function dp = pipe_friction(G, mdot, rho, mu)
+% Simscape pipe_friction: 층류 f_s, 난류 Haaland, Re_lam~Re_tur blend. 유효 길이 (L + L_add)/2.
+Le = (G.L + G.L_add) / 2;
+Re = abs(mdot) * G.Dh / (G.S * mu);
+f = 1 / (-1.8 * log10(6.9 / max(Re, 1) + (G.eps / G.Dh / 3.7)^1.11))^2;
+lam = mdot * mu * G.f_s * Le / (2 * rho * G.Dh^2 * G.S);
+tur = mdot * abs(mdot) * f * Le / (2 * rho * G.Dh * G.S^2);
+dp = blend(lam, tur, G.Re_lam, G.Re_tur, Re);
+end
+
+function [Q, NTU] = pipe_convection(G, mdot, T_in, T_wall, cp, mu, k, Pr)
+% Simscape pipe_convection (ṁ ≥ 0): Gnielinski, NTU ≤ 30.
+Re = abs(mdot) * G.Dh / (G.S * mu);
+Re_l = max(Re, 1000);
+f = 1 / (-1.8 * log10(6.9 / Re_l + (G.eps / G.Dh / 3.7)^1.11))^2;
+den = max(1 + 12.7 * sqrt(f / 8) * (Pr^(2 / 3) - 1), 1e-6);
+Nu = blend(G.Nu_lam, f / 8 * (Re_l - 1000) * Pr / den, G.Re_lam, G.Re_tur, Re);
+hc = Nu * k / G.Dh;
+if hc * G.S_H <= abs(mdot) * cp * 30
+    NTU = hc * G.S_H / (abs(mdot) * cp);
+else
+    NTU = 30;
+end
+Q = mdot * cp * (T_wall - T_in) * (1 - exp(-NTU));
+end
+
+function x_ag = dry_fraction(x)
+% 건공기 분율의 보호 꼴 (x_ag_min = 0.01).
+x_ag = 1 - x;
+if x_ag < 0.01
+    x_ag = 0.01 * exp((max(x_ag, -0.1) - 0.01) / 0.01);
+end
+end
+
+function [Q, w_conv, Phi_conv] = pipe_heat(P, G, wall_cond, p_I, T_I, x_I, mA, mB, TA, xA, TB, xB, T_H)
+% 벽에서 관으로 들어가는 열 Q_H와 벽 응결 (ṁ_w,conv, Φ_d,conv). 정방향은 A 절점, 역방향은 B 절점 상태로 들어온다.
+[cp_I, mu_I, k_I, Pr_I] = pipe_properties(P, T_I, x_I);
+[cp_A, mu_A, k_A, Pr_A] = pipe_properties(P, TA, xA);
+[cp_B, mu_B, k_B, Pr_B] = pipe_properties(P, TB, xB);
+m_avg = (mA - mB) / 2;
+[Q_AB, NTU_AB] = pipe_convection(G, max(m_avg, 0), TA, T_H, (cp_A + cp_I) / 2, (mu_A + mu_I) / 2, (k_A + k_I) / 2, (Pr_A + Pr_I) / 2);
+[Q_BA, NTU_BA] = pipe_convection(G, -min(m_avg, 0), TB, T_H, (cp_B + cp_I) / 2, (mu_B + mu_I) / 2, (k_B + k_I) / 2, (Pr_B + Pr_I) / 2);
+Q_cond = k_I * G.S_H / G.Dh * (T_H - T_I);
+if ~wall_cond
+    Q = Q_AB + Q_BA + Q_cond;
+    w_conv = 0;
+    Phi_conv = 0;
+    return
+end
+ratio = vapor_pressure_ratio(P, p_I, T_H);
+if ratio >= 1
+    x_ws = P.R_a / (P.R_a + P.R_w * (ratio - 1));
+else
+    x_ws = 1;
+end
+HR_s = (1 - dry_fraction(x_ws)) / dry_fraction(x_ws);
+hbar = @(T, HR) lookup_linear(P.T, P.h_a, T) + HR * (lookup_linear(P.T, P.h_w, T) + P.h_vap_ref);
+Q_comb = 0;
+w_conv = 0;
+inlets = {mA, TA, xA, NTU_AB; mB, TB, xB, NTU_BA};
+for j = 1:2
+    [m, T_in, x_in, NTU] = inlets{j, :};
+    HR_in = (1 - dry_fraction(x_in)) / dry_fraction(x_in);
+    HR_wall = min(HR_in, HR_s);
+    m_ag = max(dry_fraction(x_in) * m, 0);
+    Q_comb = Q_comb + m_ag * (hbar(T_H, HR_wall) - hbar(T_in, HR_in)) * (1 - exp(-NTU));
+    w_conv = w_conv + m_ag * (HR_in - HR_wall) * (1 - exp(-NTU));
+end
+h_d_wall = lookup_linear(P.T, P.h_w, T_H) - lookup_linear(P.T, P.h_vap, T_H);
+Q = Q_comb + w_conv * (h_d_wall + P.h_vap_ref) + Q_cond;
+Phi_conv = w_conv * h_d_wall;
+end
+
+function F = pipe_port(P, G, s, pn, Tn, xn, u)
+% 관 포트 하나의 식 6개. s = 관 상태 [p_I T_I x_I], 절점 (pn, Tn, xn), u = [ṁ Φ ṁ_w p_X p_ch T_XI] (들어가는 쪽이 양).
+p_I = s(1); T_I = s(2); x_I = s(3);
+m = u(1); pX = u(4); pch = u(5); TXI = u(6);
+R = gas_constant(P, x_I);
+rho = p_I / (R * T_I);
+[~, mu] = pipe_properties(P, T_I, x_I);
+cp_X = specific_heat(P, TXI, x_I);
+gamma = cp_X / (cp_X - R);
+m_ch = -sqrt(max(0, gamma * pch^2 / R / TXI)) * G.S;
+dv = max((T_I / p_I - TXI / pX) * R * m / G.S, 0);
+Dp_ch = pch - p_I;
+Dp = blend(pn - p_I, Dp_ch, 0.99 * abs(Dp_ch), abs(Dp_ch), -(pn - p_I));
+ht_I = inner_total_enthalpy(P, p_I, T_I, x_I, m, G.S);
+F = [(pX - p_I - dv * m / G.S - pipe_friction(G, m, rho, mu)) / 1e2
+    scale_convection(convection(P, G.S, pn, Tn, xn, m, u(2), u(3), ht_I, fraction(x_I), G.L_conv))
+    (pX - p_I - Dp) / 1e2
+    (Dp_ch - dv * min(m, 0) / G.S - pipe_friction(G, m_ch, rho, mu)) / 1e2
+    (enthalpy(P, TXI, x_I) + (R * TXI / pX)^2 * (m / G.S)^2 / 2 - ht_I) / 1e3];
+end
+
+function [ds, out] = pipe_rates(P, G, wall_cond, s, uA, uB, Q, nodeA, nodeB, T_H, source)
+% 관의 (ṗ, Ṫ, ẋ_w)와 출력 [W, F]. source = [ṁ_w,S, Φ_S].
+C = chamber(P, G.V, G.tau, s(1), s(2), s(3));
+[~, w_conv, Phi_conv] = pipe_heat(P, G, wall_cond, s(1), s(2), s(3), uA(1), uB(1), nodeA(1), nodeA(2), nodeB(1), nodeB(2), T_H);
+ds = chamber_rates(P, G.V, C, s(1), s(2), s(3), uA(1) + uB(1) + source(1) - w_conv, ...
+    uA(2) + uB(2) + Q + source(2) - Phi_conv, uA(3) + uB(3) + source(1) - w_conv);
+out = [C.cond + w_conv, C.F];
+end
+
+function [t, y] = solve_ma6(spec, rel_tol)
+% 관 둘 (MA6). z = [T0 x0 | A1 6 | p1 T1 x1 | B1 6 | A2 6 | B2 6 | T2 x2 | T_h1 T_h2] (33).
+p = spec.p;
+P = air_properties(struct());
+S = p.area_port;
+G1 = pipe_geometry(p.L1, S, p.Dh);
+G2 = pipe_geometry(p.L2, S, p.Dh);
+signal = @(k, t) spec.inputs(k, 1) * sin(2 * pi * spec.inputs(k, 3) * t + spec.inputs(k, 4)) + spec.inputs(k, 2);
+x_out = humidity_from_relative(P, P.p_atm, P.T_atm, 0.5);
+x_init = humidity_from_relative(P, p.p_init, p.T_init, p.RH_init);
+[w2, E2] = moisture_inflow(P, p.M2, P.T_atm, 0, false);
+port0 = [0; 0; 0; 101325; 5e4; 300];
+z = [300; 0.013; port0; 101325; 300; 0.013; port0; port0; port0; 300; 0.013; 290; 300];
+port_typ = [1e-4; 1; 1e-6; 1e4; 1e4; 1];
+typical = [1; 1e-3; port_typ; 1e4; 1; 1e-3; port_typ; port_typ; port_typ; 1; 1e-3; 1; 1];
+J = [];
+
+    function [F, out] = algebra(z, s, t)
+        T0 = z(1); x0 = z(2); uA1 = z(3:8); p1 = z(9); T1 = z(10); x1 = z(11);
+        uB1 = z(12:17); uA2 = z(18:23); uB2 = z(24:29); T2 = z(30); x2 = z(31); Th1 = z(32); Th2 = z(33);
+        p0 = signal(1, t);
+        s1 = s(1:3); s2 = s(4:6); Tm = s(7);
+        [Q1] = pipe_heat(P, G1, true, s1(1), s1(2), s1(3), uA1(1), uB1(1), T0, x0, T1, x1, Th1);
+        % 저장조의 비습도는 지금 압력에서 상대 습도로 계산한다.
+        x_in = humidity_from_relative(P, p0, p.T0, p.RH0);
+        [Q2] = pipe_heat(P, G2, false, s2(1), s2(2), s2(3), uA2(1), uB2(1), T1, x1, T2, x2, Th2);
+        F = [scale_convection(reservoir(P, S, p0, T0, x0, -uA1(1), -uA1(2), -uA1(3), p.T0, x_in))
+            pipe_port(P, G1, s1, p0, T0, x0, uA1)
+            (uB1(1) + uA2(1)) / 1e-4
+            (uB1(2) + uA2(2)) / 1e2
+            (uB1(3) + uA2(3)) / 1e-6
+            pipe_port(P, G1, s1, p1, T1, x1, uB1)
+            pipe_port(P, G2, s2, p1, T1, x1, uA2)
+            pipe_port(P, G2, s2, P.p_atm, T2, x2, uB2)
+            scale_convection(reservoir(P, S, P.p_atm, T2, x2, -uB2(1), -uB2(2), -uB2(3), P.T_atm, x_out))
+            ((Tm - Th1) / p.R_th - Q1)
+            Q2];
+        % 뉴턴 시험점에서 비습도 미지수가 음이 되면 Pr^(2/3) 등이 복소수가 된다. 그 시험점은 버린다 (NaN).
+        if ~isreal(F)
+            F = nan(size(F));
+        end
+        out.Q1 = (Tm - Th1) / p.R_th;
+        out.uA1 = uA1; out.uB1 = uB1; out.uA2 = uA2; out.uB2 = uB2;
+        out.n0 = [T0 x0]; out.n1 = [T1 x1]; out.n2 = [T2 x2]; out.Th = [Th1 Th2];
+    end
+
+    function [ds, y_out] = rates(t, s, z)
+        [~, out] = algebra(z, s, t);
+        [d1, o1] = pipe_rates(P, G1, true, s(1:3), out.uA1, out.uB1, out.Q1, out.n0, out.n1, out.Th(1), [0 0]);
+        [d2, o2] = pipe_rates(P, G2, false, s(4:6), out.uA2, out.uB2, 0, out.n1, out.n2, out.Th(2), [w2 E2]);
+        ds = [d1; d2; -out.Q1 / (p.m_th * p.c_th)];
+        y_out = [o1, o2];
+    end
+
+    function ds = rhs(t, s)
+        [z, J] = newton(@(zz) algebra(zz, s, t), z, typical, J);
+        ds = rates(t, s, z);
+    end
+
+times = linspace(0, spec.t_end, spec.n_out);
+% 시작 걸음을 작게 준다: 시작 압력이 입구와 달라 처음 몇 ms가 빠르다. 큰 첫 걸음의 시험 상태는 대수 해가 없다.
+options = odeset('RelTol', rel_tol, 'AbsTol', [1e-6; 1e-11; 1e-16; 1e-6; 1e-11; 1e-16; 1e-11], 'InitialStep', 1e-6);
+z_start = z;
+s0 = [p.p_init; p.T_init; x_init; p.p_init; p.T_init; x_init; p.Tm0];
+[t, X] = ode89(@rhs, times, s0, options);
+z = z_start;
+J = [];
+y = zeros(numel(t), 20);
+for i = 1:numel(t)
+    [z, J] = continued_newton(@algebra, z, typical, J, t, X, i);
+    [~, y(i, :)] = rates(t(i), X(i, :)', z);
+end
+end
+
+function dx = volume_rates(P, V, C, p, T, x, mdot, Phi, mdot_w, dV)
+% 체적이 바뀌는 습공기 체적 (기계 변환기): 질량 식에 ρ dV/dt, 에너지 식에 p dV/dt (Simscape 식 그대로).
+m_tot = mdot - C.cond;
+w_tot = mdot_w - C.cond;
+E_tot = Phi - C.cond * C.h_d;
+dT = (E_tot - p * dV - C.u_a * m_tot - (C.u_w - C.u_a) * w_tot) / ((C.cp / C.R - 1) * p / T * V);
+dp = ((P.R_a / C.R * m_tot - (P.R_a - P.R_w) / C.R * w_tot - C.rho * dV) * C.R * T / V) + dT * p / T;
+dxw = (w_tot - x * m_tot) / (C.rho * V);
+dx = [dp; dT; dxw];
+end
+
+function [t, y] = solve_ma7(spec, rel_tol)
+% 기계 변환기 둘 (MA7). 상태 [p1 T1 x1 d v | p2 T2 x2 | T_m | ω]. z = [T0 x0 | 저항 1 5 | T1 x1 | 저항 2 5 | T2 x2] (16).
+% 회전 변환기 (음 방향, 각도 입력): 체적은 입력 각도로 V = V_dead − D θ(t)이지만, 체적 변화율은 축의 각속도로
+% dV/dt = −D ω다 (Simscape 식 그대로). 축: J dω/dt = D (p_env − p_2) − c_r ω (작업 059c GC1과 같음).
+p = spec.p;
+P = air_properties(struct());
+S = p.area_port;
+signal = @(k, t) spec.inputs(k, 1) * sin(2 * pi * spec.inputs(k, 3) * t + spec.inputs(k, 4)) + spec.inputs(k, 2);
+% 각도 입력의 시간 미분.
+x1_init = humidity_from_relative(P, p.p10, p.T10, p.RH10);
+x2_init = humidity_from_relative(P, p.p20, p.T20, p.RH20);
+[w2, E2] = moisture_inflow(P, p.M2, P.T_atm, 0, false);
+h0 = enthalpy(P, 300, 0.01);
+z = [310; 0.01; 1e-4; 30; 1e-6; h0; 0.01; 300; 0.01; 1e-4; 3; 1e-6; h0; 0.01; 310; 0.01];
+typical = [1; 1e-3; 1e-5; 1; 1e-7; 1e4; 1e-3; 1; 1e-3; 1e-5; 1; 1e-7; 1e4; 1e-3; 1; 1e-3];
+J = [];
+volume_2 = @(t) p.V2 - p.D * signal(4, t);
+
+    function [F, out] = algebra(z, s, t)
+        T0 = z(1); x0 = z(2); r1 = z(3:7); T1 = z(8); x1 = z(9); r2 = z(10:14); T2 = z(15); x2 = z(16);
+        p0 = signal(1, t);
+        x_R = humidity_from_relative(P, p0, p.T0, p.RH0);
+        V1 = p.V1 + p.S * s(4);
+        C1 = chamber(P, V1, 1e-3, s(1), s(2), s(3));
+        C2 = chamber(P, volume_2(t), 1e-3, s(6), s(7), s(8));
+        F = [scale_convection(reservoir(P, S, p0, T0, x0, -r1(1), -r1(2), -r1(3), p.T0, x_R))
+            resistance_quadratic(p.dp_r, p.mdot_r, p0, s(1), r1(1), p.lam) / 1e-4
+            scale_convection(two_port_convection(P, S, p0, T0, x0, s(1), T1, x1, r1(1), r1(2), r1(3), r1(4), r1(5)))
+            chamber_port(P, C1, S, s(1), T1, x1, s(2), r1(1) - r2(1), r1(2) - r2(2), r1(3) - r2(3))
+            resistance_quadratic(p.dp_r, p.mdot_r, s(1), s(6), r2(1), p.lam) / 1e-4
+            scale_convection(two_port_convection(P, S, s(1), T1, x1, s(6), T2, x2, r2(1), r2(2), r2(3), r2(4), r2(5)))
+            chamber_port(P, C2, S, s(6), T2, x2, s(7), r2(1), r2(2), r2(3))];
+        out.C1 = C1; out.C2 = C2; out.V1 = V1; out.r1 = r1; out.r2 = r2;
+    end
+
+    function ds = rhs(t, s)
+        [z, J] = newton(@(zz) algebra(zz, s, t), z, typical, J);
+        [~, out] = algebra(z, s, t);
+        % 병진: 접면 속도 v, 체적 변화 S v, 질량 m dv/dt = S (p_I − p_atm) − k (d − d0) − c v.
+        [w1, E1] = moisture_inflow(P, signal(2, t), min(max(signal(3, t), 216.6), 623.15), s(2), false);
+        Q = (s(9) - s(2)) / p.R_th;
+        d1 = volume_rates(P, out.V1, out.C1, s(1), s(2), s(3), out.r1(1) - out.r2(1) + w1, ...
+            out.r1(2) - out.r2(2) + Q + E1, out.r1(3) - out.r2(3) + w1, p.S * s(5));
+        dv = (p.S * (s(1) - P.p_atm) - p.k * (s(4) - p.x0) - p.c * s(5)) / p.m;
+        % 회전: V = V2 − D θ(t), dV/dt = −D ω.
+        w = s(10);
+        d2 = volume_rates(P, volume_2(t), out.C2, s(6), s(7), s(8), out.r2(1) + w2, out.r2(2) + E2, out.r2(3) + w2, ...
+            -p.D * w);
+        dw = (p.D * (p.p_env - s(6)) - p.cr * w) / p.J;
+        ds = [d1(1); d1(2); d1(3); s(5); dv; d2; -Q / (p.m_th * p.c_th); dw];
+    end
+
+times = linspace(0, spec.t_end, spec.n_out);
+options = odeset('RelTol', rel_tol, 'AbsTol', [1e-6; 1e-11; 1e-16; 1e-14; 1e-12; 1e-6; 1e-11; 1e-16; 1e-11; 1e-12]);
+z_start = z;
+s0 = [p.p10; p.T10; x1_init; p.x0; 0; p.p20; p.T20; x2_init; p.Tm0; 0];
 [t, X] = ode89(@rhs, times, s0, options);
 z = z_start;
 J = [];

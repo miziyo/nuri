@@ -377,6 +377,94 @@ switch name
         model.output_widths = struct('F1', 9, 'F2', 9);
         model.output_names = {'W1', 'F1', 'W2', 'F2'};
         model.output_units = {'kg/s', '1', 'kg/s', '1'};
+    case 'MA6'
+        % 작업 059f (동적): 관 둘. 입력 압력 저장조 n0 (305 K, RH 0.8) → Pipe 1 (5 m, 벽 응결, 벽 → 열 저항 → 열 질량 285 K)
+        % → n1 → Pipe 2 (2 m, 상수 습기 원천 2e-5 kg/s, 대기 온도, 열 포트는 비움) → n2 → 대기 저장조.
+        % 입력 압력이 대기압 위아래를 오가서 흐름이 뒤집힌다. 관 포트: Pipe L1 A, L2 H, R1 B, R2 W, R3 F (S는 L3).
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [2e4 101325 0.25 0.3];
+        p = struct('area_port', 1e-3, 'T0', 305, 'RH0', 0.8, 'L1', 5, 'L2', 2, 'Dh', 0.0357, 'p_init', 101325, ...
+            'T_init', 300, 'RH_init', 0.6, 'R_th', 0.05, 'm_th', 2, 'c_th', 500, 'Tm0', 285, 'M2', 2e-5);
+        model.p = p;
+        initial = [high('p_init', p.p_init, 'Pa'), high('T_init', p.T_init, 'K'), high('RH_init', p.RH_init, '1')];
+        pipe = @(len, extra) [{'length', num(len), 'length_unit', 'm', 'Dh', num(p.Dh), 'Dh_unit', 'm'}, area('area', p.area_port), extra, initial];
+        pipe_1 = pipe(p.L1, {'wall_condensation', 'true'});
+        pipe_2 = pipe(p.L2, {'moisture_trace_gas_source', 'foundation.enum.moisture_trace_gas_source.constant', ...
+            'moisture_source_spec', 'foundation.enum.MoistureSourceSpec.WaterVapor', 'vapor_from_liquid', 'false', ...
+            'moisture_mass_flow', num(p.M2), 'moisture_mass_flow_unit', 'kg/s', ...
+            'moisture_temperature_spec', 'foundation.enum.temperature_spec.atmospheric'});
+        inlet = [{'pressure_input', 'true', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+            'reservoir_temperature', num(p.T0), 'reservoir_temperature_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num(p.RH0)}, area('area_A', p.area_port)];
+        outlet = [{'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', '0.5'}, area('area_A', p.area_port)];
+        model.blocks = {
+            item([U 'Moist Air Properties (MA)'], properties_params(struct()), {'n0'}, {'R1'})
+            with_input(item([E 'Reservoir (MA)'], inlet, {'n0'}, {'L1'}), 1, {'R1'})
+            with_outputs(item([E 'Pipe (MA)'], pipe_1, {'n0', 'h1', 'n1'}, {'L1', 'L2', 'R1'}), [1 2], {'R2', 'R3'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h1', 'hm'}, {'L1', 'R1'})
+            item([H 'Thermal Mass'], [{'mass', num(p.m_th), 'sp_heat', num(p.c_th)}, high_thermal('T', p.Tm0, 'K')], {'hm'}, {'L1'})
+            with_outputs(item([E 'Pipe (MA)'], pipe_2, {'n1', 'n2'}, {'L1', 'R1'}), [3 4], {'R2', 'R3'})
+            item([E 'Reservoir (MA)'], outlet, {'n2'}, {'L1'})
+            };
+        model.output_widths = struct('F1', 9, 'F2', 9);
+        model.output_names = {'W1', 'F1', 'W2', 'F2'};
+        model.output_units = {'kg/s', '1', 'kg/s', '1'};
+    case 'MA7'
+        % 작업 059f (동적): 기계 변환기 둘. 입력 압력 저장조 n0 (310 K, RH 0.5) → 유동 저항 → n1 = 병진 변환기
+        % (질량-스프링-감쇠기, 벽 → 열 저항 → 열 질량, 입력 습기 원천 S 포트) → 유동 저항 → n2 = 회전 변환기
+        % (음 방향, 각도 입력, 지정 환경 압력 1.5e5 Pa, 상수 습기 원천 5e-7 kg/s, 단열, 관성-감쇠기 축).
+        % S 포트 s에 Moisture Source (입력 M = u2, T = u3). 포트: 병진 L1 A, L2 C, L3 H, L4 S, R1 R, R2 W, R3 F.
+        % 회전 (각도 입력) L1 A, L2 q, L3 C, L4 R, R1 W, R2 F, R3 H.
+        model.t_end = 4;
+        model.timeout = 7200;
+        model.inputs = [3e4 1.2e5 0.5 0.3; 1e-6 1e-6 0.5 0; 0 330 0.5 0; 1 -1 0.25 0];
+        p = struct('area_port', 1e-4, 'T0', 310, 'RH0', 0.5, 'dp_r', 1e4, 'mdot_r', 1e-3, 'lam', 0.1, ...
+            'S', 1e-3, 'V1', 2e-5, 'x0', 0.01, 'p10', 1.2e5, 'T10', 300, 'RH10', 0.5, 'm', 1, 'k', 2e4, 'c', 20, ...
+            'R_th', 2, 'm_th', 0.2, 'c_th', 500, 'Tm0', 300, ...
+            'D', 2e-5, 'V2', 5e-5, 'p_env', 1.5e5, 'p20', 1.2e5, 'T20', 310, 'RH20', 0.4, 'M2', 5e-7, 'J', 1e-3, 'cr', 0.02);
+        model.p = p;
+        ME = 'Mechanical/';
+        high_mech = @(variable, value, unit) {[variable '_specify'], 'on', [variable '_priority'], 'High', variable, num2str(value, 17), [variable '_unit'], unit};
+        sources = [E(1:end - 9) 'Sources/Moisture & Trace Gas Sources/'];
+        inlet = [{'pressure_input', 'true', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+            'reservoir_temperature', num(p.T0), 'reservoir_temperature_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num(p.RH0)}, area('area_A', p.area_port)];
+        resistance = [{'delta_p_nominal', num(p.dp_r), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(p.mdot_r), 'mdot_nominal_unit', 'kg/s', 'laminar_fraction', num(p.lam)}, area('area', p.area_port)];
+        translational = [{'length_init', num(p.x0), 'length_init_unit', 'm', 'dead_volume', num(p.V1), 'dead_volume_unit', 'm^3', ...
+            'moisture_trace_gas_source', 'foundation.enum.moisture_trace_gas_source.controlled'}, ...
+            area('interface_area', p.S), area('area_A', p.area_port), high('p_init', p.p10, 'Pa'), high('T_init', p.T10, 'K'), high('RH_init', p.RH10, '1')];
+        rotational = [{'mech_orientation', 'foundation.enum.MechOrientationRotational.Negative', ...
+            'rotation_spec', 'foundation.enum.RotationSpec.InputSignal', 'volume_displacement', num(p.D), 'volume_displacement_unit', 'm^3/rad', ...
+            'dead_volume', num(p.V2), 'dead_volume_unit', 'm^3', 'pressure_spec', 'foundation.enum.pressure_spec.specified', ...
+            'environment_pressure', num(p.p_env), 'environment_pressure_unit', 'Pa', ...
+            'moisture_trace_gas_source', 'foundation.enum.moisture_trace_gas_source.constant', ...
+            'moisture_source_spec', 'foundation.enum.MoistureSourceSpec.WaterVapor', 'vapor_from_liquid', 'false', ...
+            'moisture_mass_flow', num(p.M2), 'moisture_mass_flow_unit', 'kg/s', ...
+            'moisture_temperature_spec', 'foundation.enum.temperature_spec.atmospheric'}, ...
+            area('area_A', p.area_port), high('p_init', p.p20, 'Pa'), high('T_init', p.T20, 'K'), high('RH_init', p.RH20, '1')];
+        model.blocks = {
+            item([U 'Moist Air Properties (MA)'], properties_params(struct()), {'n0'}, {'R1'})
+            with_input(item([E 'Reservoir (MA)'], inlet, {'n0'}, {'L1'}), 1, {'R1'})
+            item([E 'Flow Resistance (MA)'], resistance, {'n0', 'n1'}, {'L1', 'R1'})
+            with_outputs(item([E 'Translational Mechanical Converter (MA)'], translational, {'n1', 'gt', 'h1', 's', 'm1'}, {'L1', 'L2', 'L3', 'L4', 'R1'}), [1 2], {'R2', 'R3'})
+            with_input(item([sources 'Moisture Source (MA)'], {'source_type', 'foundation.enum.constant_controlled.controlled', ...
+                'moisture_source_spec', 'foundation.enum.MoistureSourceSpec.WaterVapor', 'vapor_from_liquid', 'false'}, {'s'}, {'L1'}), [2 3], {'R1', 'R2'})
+            item([ME 'Translational Elements/Mass'], [{'mass', num(p.m)}, high_mech('v', 0, 'm/s')], {'m1'}, {'L1'})
+            item([ME 'Translational Elements/Translational Spring'], [{'spr_rate', num(p.k)}, high_mech('x', 0, 'm')], {'m1', 'gt'}, {'L1', 'R1'})
+            item([ME 'Translational Elements/Translational Damper'], {'D', num(p.c)}, {'m1', 'gt'}, {'L1', 'R1'})
+            item([ME 'Translational Elements/Mechanical Translational Reference'], {}, {'gt'}, {'L1'})
+            item([H 'Thermal Resistance'], {'resistance', num(p.R_th)}, {'h1', 'hm'}, {'L1', 'R1'})
+            item([H 'Thermal Mass'], [{'mass', num(p.m_th), 'sp_heat', num(p.c_th)}, high_thermal('T', p.Tm0, 'K')], {'hm'}, {'L1'})
+            item([E 'Flow Resistance (MA)'], resistance, {'n1', 'n2'}, {'L1', 'R1'})
+            with_outputs(with_input(item([E 'Rotational Mechanical Converter (MA)'], rotational, {'n2', 'gr', 'sh'}, {'L1', 'L3', 'L4'}), 4, {'L2'}), [3 4], {'R1', 'R2'})
+            item([ME 'Rotational Elements/Inertia'], [{'inertia', num(p.J)}, high_mech('w', 0, 'rad/s')], {'sh'}, {'L1'})
+            item([ME 'Rotational Elements/Rotational Damper'], {'D', num(p.cr)}, {'sh', 'gr'}, {'L1', 'R1'})
+            item([ME 'Rotational Elements/Mechanical Rotational Reference'], {}, {'gr'}, {'L1'})
+            };
+        model.output_widths = struct('F1', 9, 'F2', 9);
+        model.output_names = {'W1', 'F1', 'W2', 'F2'};
+        model.output_units = {'kg/s', '1', 'kg/s', '1'};
     otherwise
         error('unknown model %s', name);
 end
