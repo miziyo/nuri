@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 113 |
+| 끝난 블록 | 119 |
 | Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -19,7 +19,7 @@
 - 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet) 16개. 끝.
 - 405 압력 제어 밸브 (Relief, Check, Reducing, Compensator) 22개. 끝.
 - 406 파일럿 체크, 카운터밸런스, 3방향 감압, 셔틀 12개. 끝.
-- 408 압력 보상 유량 밸브 4개 끝. 남은 것: 유량 분배 밸브, 온도 제어, 팽창 밸브, Cartridge Valve Insert 2개, Hydraulically Operated Remote Control Valve.
+- 408 압력 보상 유량 밸브 4개, 온도 제어 3개 (G, TL, MA), Cartridge Valve Insert 3개 (IL, H, H 원뿔) 끝. 남은 것: Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P), Hydraulically Operated Remote Control Valve (H)는 .ssc 뒤.
 - 407 밸브 작동기와 힘 8개 끝. 남은 9개 (2/3-Position, Valve Actuator, Proportional and Servo-Valve Actuator, Servo Cylinder, Valve Hydraulic Force, Spool Orifice Hydraulic Force, Double-Acting Servo Valve Actuator (IL), Multiposition)는 .ssc 뒤.
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
@@ -71,3 +71,5 @@
 | 406 경로 압력 밸브 | 12 | PR 대기 | C1 (IL), C2 (H) 손으로 쓴 식 기준해 |
 | 407 밸브 작동기와 힘 (1차분) | 8 | PR 대기 | 해석해 (1차 지연) |
 | 408 압력 보상 유량 밸브 (1차분) | 4 | PR 대기 | 손으로 쓴 식 (단위 시험) |
+| 408 온도 제어 밸브 | 3 | PR 대기 | 국부 조임과 동치 시험 |
+| 408 카트리지 밸브 삽입체 | 3 | PR 대기 | 손으로 쓴 식 (단위 시험) |
