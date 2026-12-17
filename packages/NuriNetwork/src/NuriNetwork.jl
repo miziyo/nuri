@@ -206,4 +206,10 @@ export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, E
        MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
 export ReluctanceForceActuator
 
+# 라이브러리 작업 폴더 (docs/lanes/README.md). 각 폴더는 자기 index.jl만 고친다.
+include("lib_driveline/index.jl")
+include("lib_electrical/index.jl")
+include("lib_fluid_valves/index.jl")
+include("lib_fluid_systems/index.jl")
+
 end

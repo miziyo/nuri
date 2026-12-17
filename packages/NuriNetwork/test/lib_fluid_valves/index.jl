@@ -1,0 +1,2 @@
+# 작업 폴더 lib_fluid_valves (Simscape Fluids, Fluids (Hydraulics)의 밸브·오리피스·밸브 작동기)의 시험 파일을 연결한다.
+# 이 작업 폴더의 스레드만 이 파일을 고친다. include만 쓴다.
