@@ -3,7 +3,7 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [workspace]
-projects = ["packages/NuriCore", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriSystem"]
+projects = ["packages/NuriCore", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriSolid3D", "packages/NuriSystem"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
@@ -15,6 +15,7 @@ NuriHeat = "af55b426-3e19-4b4f-9135-10575c607090"
 NuriMultibody = "6b8b97e5-2f25-4e84-b0a3-c8bb86b6cf6d"
 NuriNetwork = "1de34a24-f584-4080-a300-36c73388fcb3"
 NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
+NuriSolid3D = "6387428b-3c18-421b-ad66-70bb2f4b4659"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
@@ -30,6 +31,7 @@ NuriHeat = {path = "packages/NuriHeat"}
 NuriMultibody = {path = "packages/NuriMultibody"}
 NuriNetwork = {path = "packages/NuriNetwork"}
 NuriODE = {path = "packages/NuriODE"}
+NuriSolid3D = {path = "packages/NuriSolid3D"}
 NuriSystem = {path = "packages/NuriSystem"}
 
 [compat]

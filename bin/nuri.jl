@@ -7,6 +7,7 @@ using NuriGrid3D
 using NuriHeat
 using NuriMultibody
 using NuriNetwork
+using NuriSolid3D
 using NuriSystem
 
 function main(args)
