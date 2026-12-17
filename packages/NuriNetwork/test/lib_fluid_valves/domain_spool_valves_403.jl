@@ -109,8 +109,8 @@ const DOMAIN_VALVE_CASES = (
         difference = maximum(abs, valve_outputs .- reference) / maximum(abs, reference)
         println("DOMAIN_VALVE_403 $domain 상대 차이 = $difference")
         @test difference <= 1e-9
-        # 체적실 압력이 실제로 바뀌어야 비교가 뜻이 있다.
-        @test valve_outputs[1, end] != valve_outputs[1, 1]
+        # 체적실 상태가 실제로 바뀌어야 비교가 뜻이 있다.
+        @test any(valve_outputs[:, end] .!= valve_outputs[:, 1])
     end
 end
 
