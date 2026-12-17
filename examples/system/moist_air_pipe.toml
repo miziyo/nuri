@@ -1,0 +1,96 @@
+[case]
+name = "moist_air_pipe"
+solver = "system"
+
+# 작업 059f의 시험 모델 MA6 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 입력 압력 저장조 → Pipe 1 (벽 응결, 벽 → 열 저항 → 열 질량) → Pipe 2 (상수 습기 원천, 열 포트는 비움) → 대기 저장조.
+# 망 입력: (1) 입구 저장조 압력 [Pa]. 입력 압력이 대기압 위아래를 오가서 흐름이 뒤집힌다.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 2e4
+bias = 101325.0
+frequency_SI = 0.25
+phase = 0.3
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_input = true
+temperature_spec = "specified"
+reservoir_temperature = 305.0
+humidity_spec = "relative_humidity"
+humidity = 0.8
+area_A = 1e-3
+
+[[block.component]]
+name = "pipe_1"
+type = "pipe_ma"
+nodes = ["n0", "n1", "h1"]
+length = 5.0
+area = 1e-3
+Dh = 0.0357
+wall_condensation = true
+p_init = 101325.0
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.6
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h1", "hm"]
+resistance = 0.05
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 2.0
+sp_heat = 500.0
+T = 285.0
+
+[[block.component]]
+name = "pipe_2"
+type = "pipe_ma"
+nodes = ["n1", "n2", "h2"]
+length = 2.0
+area = 1e-3
+Dh = 0.0357
+p_init = 101325.0
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.6
+moisture_trace_gas_source = "constant"
+moisture_mass_flow = 2e-5
+moisture_temperature_spec = "atmospheric"
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_ma"
+nodes = ["n2"]
+humidity_spec = "relative_humidity"
+humidity = 0.5
+area_A = 1e-3
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

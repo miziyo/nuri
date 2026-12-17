@@ -94,6 +94,40 @@ function chamber_constant_moisture_inflow(source::ChamberMoistureSource, air::Mo
 end
 
 """
+    stamp_moist_air_source_port!(residual, jacobian, view, point, energy_port, energy_column, vapor_column, T, x_w)
+
+습공기 체적 블록 (체적실, 관, 기계 변환기)의 S 포트 식이다. S 포트 (절점 `s`, `s#W`)에서 들어오는
+Φ_S, ṁ_w,S가 내부 미지수 (energy_column, vapor_column)이고, 식은 T_S = T, x_w,S = x_w (체적 상태)다.
+"""
+function stamp_moist_air_source_port!(residual, jacobian, view, point, energy_port, energy_column, vapor_column, T,
+        x_w)
+    water_port = energy_port + 1
+    add_flow!(residual, view, energy_port, point.z[energy_column])
+    add_flow!(residual, view, water_port, point.z[vapor_column])
+    add_jacobian!(jacobian, port_node(view, energy_port), energy_column, 1.0)
+    add_jacobian!(jacobian, port_node(view, water_port), vapor_column, 1.0)
+    residual[energy_column] += across(point, view, energy_port) - T
+    add_jacobian!(jacobian, energy_column, port_node(view, energy_port), 1.0)
+    residual[vapor_column] += across(point, view, water_port) - x_w
+    add_jacobian!(jacobian, vapor_column, port_node(view, water_port), 1.0)
+    return nothing
+end
+
+"""
+    moist_air_source_inflow(source, air, T, point, energy_column, vapor_column) -> (ṁ_w,S [kg/s], Φ_S [W])
+
+습공기 체적이 습기 원천에서 받는 유량이다. `:controlled`이면 S 포트의 내부 미지수 값,
+다른 모드는 `chamber_constant_moisture_inflow`다 (T는 체적 온도).
+"""
+function moist_air_source_inflow(source::ChamberMoistureSource, air::MoistAirProperties, T, point, energy_column,
+        vapor_column)
+    if source.mode === :controlled
+        return point.z[vapor_column], point.z[energy_column]
+    end
+    return chamber_constant_moisture_inflow(source, air, T)
+end
+
+"""
     MoistureSourceMA(; source_type=:controlled, moisture_source_spec=:water_vapor, vapor_from_liquid=false,
         moisture_mass_flow_kg_s=0, temperature_spec=:atmospheric, moisture_temperature_K=293.15)
 

@@ -11,7 +11,9 @@ export MOIST_AIR_BASIC_MODELS, MOIST_AIR_BASIC_STEPS, MOIST_AIR_BASIC_INPUTS, MO
     build_moist_air_sensors_system, moist_air_sensors_outputs, MOIST_AIR_SOURCES_INPUTS,
     MOIST_AIR_SOURCES_REFERENCE_LIMITS, MOIST_AIR_SOURCES_SIMSCAPE_LIMIT, moist_air_network_ma4,
     build_moist_air_sources_system, MOIST_AIR_MOISTURE_INPUTS, MOIST_AIR_MOISTURE_REFERENCE_LIMITS,
-    MOIST_AIR_MOISTURE_SIMSCAPE_LIMIT, moist_air_network_ma5, build_moist_air_moisture_system
+    MOIST_AIR_MOISTURE_SIMSCAPE_LIMIT, moist_air_network_ma5, build_moist_air_moisture_system,
+    MOIST_AIR_PIPE_INPUTS, MOIST_AIR_CONVERTER_INPUTS, MOIST_AIR_PIPE_REFERENCE_LIMITS,
+    MOIST_AIR_PIPE_SIMSCAPE_LIMITS, moist_air_network_ma6, moist_air_network_ma7, build_moist_air_pipe_system
 
 const MOIST_AIR_BASIC_MODELS = ("MA1", "MA2")
 const MOIST_AIR_BASIC_STEPS = 200
@@ -373,6 +375,125 @@ function build_moist_air_moisture_system(; linear_solver=:dense)
     connect!(system, ("u2", 1), ("net", 2))
     connect!(system, ("u1", 1), ("net", 3))
     connect!(system, ("u2", 1), ("net", 4))
+    return system
+end
+
+
+# 작업 059f MA6 (관 둘)과 MA7 (기계 변환기 둘). 입력 (A, b, ν [Hz], φ [rad]).
+# MA6: (1) 입구 저장조 압력 [Pa]. MA7: (1) 입구 압력 [Pa], (2) 습기 원천 M [kg/s], (3) 습기 온도 T [K], (4) 회전 각도 [rad].
+const MOIST_AIR_PIPE_INPUTS = ((2e4, 101325.0, 0.25, 0.3),)
+const MOIST_AIR_CONVERTER_INPUTS = ((3e4, 1.2e5, 0.5, 0.3), (1e-6, 1e-6, 0.5, 0.0), (0.0, 330.0, 0.5, 0.0),
+    (1.0, -1.0, 0.25, 0.0))
+# 한계: 측정값의 4배를 유효 숫자 1개로 올린 값. 이름 → 풀이기 (DOPRI5, BDF, NDF)마다 rtol 1e-6, 1e-8, 1e-10의 한계.
+# 가장 큰 오차는 응결 유량 W (MA6 관 2, MA7 병진 변환기)다. W = (x_w − x_ws) ρ V/τ (τ = 1 ms)라서 x_w 오차가 1/τ배로 커진다.
+# 다른 출력은 rtol 1e-10에서 1e-7 아래다.
+# 측정 (2026-12-17): MA6 DOPRI5 8.6e-3, 5.7e-5, 8.5e-7; BDF 2.4e-4, 1.6e-5, 1.7e-7; NDF 1.8e-3, 1.7e-5, 1.6e-7.
+# MA7 DOPRI5 2.7e-3, 2.7e-5, 4.1e-7; BDF 4.4e-5, 4.1e-6, 1.3e-7; NDF 7.1e-5, 2.8e-6, 6.9e-8.
+const MOIST_AIR_PIPE_REFERENCE_LIMITS = Dict(
+    "MA6" => ((4e-2, 3e-4, 4e-6), (1e-3, 7e-5, 7e-7), (8e-3, 7e-5, 7e-7)),
+    "MA7" => ((2e-2, 2e-4, 2e-6), (2e-4, 2e-5, 6e-7), (3e-4, 2e-5, 3e-7)),
+)
+# Simscape 기록 (rtol 1e-10, 세 풀이기 중 가장 큰 차이)의 한계. 측정: MA6 8.5e-7 (DOPRI5), MA7 4.0e-7 (DOPRI5).
+const MOIST_AIR_PIPE_SIMSCAPE_LIMITS = Dict("MA6" => 4e-6, "MA7" => 2e-6)
+
+"""
+    moist_air_network_ma6()
+
+작업 059f MA6: 입력 압력 저장조 n0 (305 K, RH 0.8, 1e-3 m²) → Pipe 1 (5 m, 1e-3 m², D_h 0.0357 m, 벽 응결,
+벽 h1 → 열 저항 0.05 K/W → 열 질량 2 kg·500 J/(kg·K), 285 K) → n1 → Pipe 2 (2 m, 상수 습기 원천 2e-5 kg/s, 대기 온도,
+열 포트 h2는 비움) → n2 → 대기 저장조 (RH 0.5). 관의 시작 상태: 101325 Pa, 300 K, RH 0.6.
+출력 20개: Pipe 1 (W, F 9개), Pipe 2 (W, F 9개).
+"""
+function moist_air_network_ma6()
+    area_m2 = 1e-3
+    initial = (initial_pressure_Pa=101325, initial_temperature_K=300.0, humidity_spec=:relative_humidity,
+        initial_humidity=0.6)
+    network = PhysicalNetwork()
+    add_component!(network, "properties", MoistAirPropertiesMA(), "n0")
+    inlet = ReservoirMA(; pressure_input=true, temperature_spec=:specified, reservoir_temperature_K=305.0,
+        humidity_spec=:relative_humidity, humidity_value=0.8, area_m2)
+    add_component!(network, "inlet", inlet, "n0")
+    pipe_1 = PipeMA(; length_m=5, area_m2, hydraulic_diameter_m=0.0357, wall_condensation=true, initial...)
+    add_component!(network, "pipe_1", pipe_1, "n0", "n1", "h1")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=0.05), "h1", "hm")
+    thermal_mass = ThermalMass(; mass_kg=2, specific_heat_J_kg_K=500, initial_temperature_K=285)
+    add_component!(network, "thermal_mass", thermal_mass, "hm")
+    pipe_2 = PipeMA(; length_m=2, area_m2, hydraulic_diameter_m=0.0357, moisture_trace_gas_source=:constant,
+        moisture_mass_flow_kg_s=2e-5, moisture_temperature_spec=:atmospheric, initial...)
+    add_component!(network, "pipe_2", pipe_2, "n1", "n2", "h2")
+    outlet = ReservoirMA(; humidity_spec=:relative_humidity, humidity_value=0.5, area_m2)
+    add_component!(network, "outlet", outlet, "n2")
+    return network
+end
+
+"""
+    moist_air_network_ma7()
+
+작업 059f MA7: 입력 압력 저장조 n0 (310 K, RH 0.5, 1e-4 m²) → 유동 저항 (1e4 Pa, 1e-3 kg/s, 층류 비 0.1) → n1
+= 병진 변환기 (접면 1e-3 m², V_dead 2e-5 m³, x0 0.01 m, 1.2e5 Pa, 300 K, RH 0.5, 입력 습기 원천 S 포트 s;
+R = m1: 질량 1 kg, 스프링 2e4 N/m, 감쇠기 20 N·s/m; 벽 h1 → 열 저항 2 K/W → 열 질량 0.2 kg·500, 300 K)
+→ 유동 저항 → n2 = 회전 변환기 (음 방향, 각도 입력, D 2e-5 m³/rad, V_dead 5e-5 m³, 지정 환경 압력 1.5e5 Pa,
+1.2e5 Pa, 310 K, RH 0.4, 상수 습기 원천 5e-7 kg/s, 대기 온도, 단열; 축: 관성 1e-3, 감쇠기 0.02).
+s에 Moisture Source (입력 M, T, 수증기). 출력 20개: 병진 변환기 (W, F), 회전 변환기 (W, F).
+"""
+function moist_air_network_ma7()
+    area_m2 = 1e-4
+    network = PhysicalNetwork()
+    add_component!(network, "properties", MoistAirPropertiesMA(), "n0")
+    inlet = ReservoirMA(; pressure_input=true, temperature_spec=:specified, reservoir_temperature_K=310.0,
+        humidity_spec=:relative_humidity, humidity_value=0.5, area_m2)
+    add_component!(network, "inlet", inlet, "n0")
+    resistance = FlowResistanceMA(; nominal_pressure_drop_Pa=1e4, nominal_mass_flow_kg_s=1e-3, area_m2,
+        laminar_fraction=0.1)
+    add_component!(network, "resistance_1", resistance, "n0", "n1")
+    translational = TranslationalMechanicalConverterMA(; interface_area_m2=1e-3, dead_volume_m3=2e-5,
+        area_A_m2=area_m2, initial_displacement_m=0.01, initial_pressure_Pa=1.2e5, initial_temperature_K=300,
+        humidity_spec=:relative_humidity, initial_humidity=0.5, moisture_trace_gas_source=:controlled)
+    add_component!(network, "translational", translational, "n1", "m1", "ground", "h1", "s")
+    add_component!(network, "moisture_source", MoistureSourceMA(), "s")
+    add_component!(network, "mass", Mass(; mass_kg=1), "m1")
+    add_component!(network, "spring", TranslationalSpring(; stiffness_N_m=2e4), "m1", "ground")
+    add_component!(network, "damper", TranslationalDamper(; damping_N_s_m=20), "m1", "ground")
+    add_component!(network, "thermal_resistance", ThermalResistance(; resistance_K_W=2), "h1", "hm")
+    thermal_mass = ThermalMass(; mass_kg=0.2, specific_heat_J_kg_K=500, initial_temperature_K=300)
+    add_component!(network, "thermal_mass", thermal_mass, "hm")
+    add_component!(network, "resistance_2", resistance, "n1", "n2")
+    rotational = RotationalMechanicalConverterMA(; volume_displacement_m3_rad=2e-5, dead_volume_m3=5e-5,
+        area_A_m2=area_m2, orientation=:negative, rotation_spec=:input_signal, environment_spec=:specified,
+        environment_pressure_Pa=1.5e5, initial_pressure_Pa=1.2e5, initial_temperature_K=310,
+        humidity_spec=:relative_humidity, initial_humidity=0.4, moisture_trace_gas_source=:constant,
+        moisture_mass_flow_kg_s=5e-7, moisture_temperature_spec=:atmospheric)
+    add_component!(network, "rotational", rotational, "n2", "sh", "ground", "h2")
+    add_component!(network, "inertia", Inertia(; inertia_kg_m2=1e-3), "sh")
+    add_component!(network, "rotational_damper", RotationalDamper(; damping_N_m_s_rad=0.02), "sh", "ground")
+    return network
+end
+
+"""
+    build_moist_air_pipe_system(name; linear_solver=:dense)
+
+MA6 또는 MA7 시스템: 입력 사인파 (`MOIST_AIR_PIPE_INPUTS` 또는 `MOIST_AIR_CONVERTER_INPUTS`)와 망 블록 "net".
+입력 k는 망 입력 k에 잇는다.
+"""
+function build_moist_air_pipe_system(name; linear_solver=:dense)
+    if name == "MA6"
+        inputs = MOIST_AIR_PIPE_INPUTS
+        network = moist_air_network_ma6()
+    elseif name == "MA7"
+        inputs = MOIST_AIR_CONVERTER_INPUTS
+        network = moist_air_network_ma7()
+    else
+        throw(ArgumentError("unknown moist air pipe model $name"))
+    end
+    # 블록 순서는 사례 파일과 같다 (입력 사인파, 다음에 망).
+    system = BlockSystem()
+    for (k, (amplitude, bias, frequency_Hz, phase_rad)) in enumerate(inputs)
+        add_block!(system, "u$k", SineWave(; amplitude, bias, frequency_Hz, phase_rad))
+    end
+    add_block!(system, "net", NetworkBlock(network; linear_solver))
+    for k in eachindex(inputs)
+        connect!(system, ("u$k", 1), ("net", k))
+    end
     return system
 end
 

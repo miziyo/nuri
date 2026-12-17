@@ -31,22 +31,21 @@ end
 
 """
     moist_air_port_convection(air, area_m2, p, T, x_w, mass_flow, energy_flow, vapor_flow, inner_total_enthalpy,
-        inner_humidity) -> (energy_residual, vapor_residual)
+        inner_humidity; length_scale_m=√(4S/π)) -> (energy_residual, vapor_residual)
 
 포트 하나의 대류 식 두 개의 잔차를 반환한다 (Simscape `port_convection`과 같은 식).
-L = √(4S/π), G_th = k_a,atm/c_p,a,atm · S/L, G_w = D_w ρ_a,atm S/L, M_th = √(ṁ² + 4G_th²), M_w = √(ṁ² + 4G_w²),
+L = `length_scale_m` (기본 √(4S/π), 관은 min(관 길이, 3√(4S/π))), G_th = k_a,atm/c_p,a,atm · S/L, G_w = D_w ρ_a,atm S/L, M_th = √(ṁ² + 4G_th²), M_w = √(ṁ² + 4G_w²),
 ht_in = h(T, x_w) + (R T/p)|R T/p|(ṁ/S)²/2 (절점 상태)일 때
 - 에너지 식 [W]: Φ − (M_th + ṁ)/2 · ht_in + (M_th − ṁ)/2 · ht_I = 0,
 - 수증기 식 [kg/s]: ṁ_w − (M_w + ṁ)/2 · x_w + (M_w − ṁ)/2 · x_w,I = 0다.
 ṁ = 0에서는 Φ = G_th (ht_in − ht_I), ṁ_w = G_w (x_w − x_w,I)로 열전도와 확산처럼 남는다. 인수는 실수 또는 이중수다.
 """
 @inline function moist_air_port_convection(air, area_m2, p, T, x_w, mass_flow, energy_flow, vapor_flow,
-        inner_total_enthalpy, inner_humidity)
+        inner_total_enthalpy, inner_humidity; length_scale_m=sqrt(4 * area_m2 / π))
     # 들어오는 습공기의 전엔탈피 (절점 상태).
     inflow_total_enthalpy = moist_air_inner_total_enthalpy(air, p, T, x_w, mass_flow, area_m2)
 
     # 열전도와 확산의 컨덕턴스 [kg/s].
-    length_scale_m = sqrt(4 * area_m2 / π)
     thermal_conductance = air.atmospheric_air_conductivity_W_mK / air.atmospheric_air_specific_heat_J_kgK *
         area_m2 / length_scale_m
     diffusion_conductance = air.vapor_diffusivity_m2_s * air.atmospheric_air_density_kg_m3 * area_m2 / length_scale_m

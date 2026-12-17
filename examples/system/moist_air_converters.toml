@@ -1,0 +1,183 @@
+[case]
+name = "moist_air_converters"
+solver = "system"
+
+# 작업 059f의 시험 모델 MA7 (benchmarks/moist_air_basic_fixtures.jl과 같은 망).
+# 입력 압력 저장조 → 유동 저항 → 병진 변환기 (질량-스프링-감쇠기, 벽 → 열 저항 → 열 질량, 입력 습기 원천 S 포트)
+# → 유동 저항 → 회전 변환기 (음 방향, 각도 입력, 지정 환경 압력, 상수 습기 원천, 단열, 관성-감쇠기 축).
+# 망 입력: (1) 입구 압력 [Pa], (2) 습기 원천 M [kg/s], (3) 습기 온도 [K], (4) 회전 각도 [rad].
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 3e4
+bias = 1.2e5
+frequency_SI = 0.5
+phase = 0.3
+
+[[block]]
+name = "u2"
+type = "sine_wave"
+amplitude = 1e-6
+bias = 1e-6
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u3"
+type = "sine_wave"
+amplitude = 0.0
+bias = 330.0
+frequency_SI = 0.5
+phase = 0.0
+
+[[block]]
+name = "u4"
+type = "sine_wave"
+amplitude = 1.0
+bias = -1.0
+frequency_SI = 0.25
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "moist_air_properties_ma"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_ma"
+nodes = ["n0"]
+pressure_input = true
+temperature_spec = "specified"
+reservoir_temperature = 310.0
+humidity_spec = "relative_humidity"
+humidity = 0.5
+area_A = 1e-4
+
+[[block.component]]
+name = "resistance_1"
+type = "flow_resistance_ma"
+nodes = ["n0", "n1"]
+delta_p_nominal = 1e4
+mdot_nominal = 1e-3
+area = 1e-4
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "translational"
+type = "translational_mechanical_converter_ma"
+nodes = ["n1", "m1", "ground", "h1", "s"]
+interface_area = 1e-3
+dead_volume = 2e-5
+area_A = 1e-4
+length_init = 0.01
+p_init = 1.2e5
+T_init = 300.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.5
+moisture_trace_gas_source = "controlled"
+
+[[block.component]]
+name = "moisture_source"
+type = "moisture_source_ma"
+nodes = ["s"]
+
+[[block.component]]
+name = "mass"
+type = "mass"
+nodes = ["m1"]
+mass = 1.0
+
+[[block.component]]
+name = "spring"
+type = "translational_spring"
+nodes = ["m1", "ground"]
+spr_rate = 2e4
+
+[[block.component]]
+name = "damper"
+type = "translational_damper"
+nodes = ["m1", "ground"]
+D = 20.0
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h1", "hm"]
+resistance = 2.0
+
+[[block.component]]
+name = "thermal_mass"
+type = "thermal_mass"
+nodes = ["hm"]
+mass = 0.2
+sp_heat = 500.0
+T = 300.0
+
+[[block.component]]
+name = "resistance_2"
+type = "flow_resistance_ma"
+nodes = ["n1", "n2"]
+delta_p_nominal = 1e4
+mdot_nominal = 1e-3
+area = 1e-4
+laminar_fraction = 0.1
+
+[[block.component]]
+name = "rotational"
+type = "rotational_mechanical_converter_ma"
+nodes = ["n2", "sh", "ground", "h2"]
+volume_displacement = 2e-5
+dead_volume = 5e-5
+area_A = 1e-4
+mech_orientation = "negative"
+rotation_spec = "input_signal"
+environment_spec = "specified"
+environment_pressure = 1.5e5
+p_init = 1.2e5
+T_init = 310.0
+humidity_spec = "relative_humidity"
+humidity_init = 0.4
+moisture_trace_gas_source = "constant"
+moisture_mass_flow = 5e-7
+moisture_temperature_spec = "atmospheric"
+
+[[block.component]]
+name = "inertia"
+type = "inertia"
+nodes = ["sh"]
+inertia = 1e-3
+
+[[block.component]]
+name = "rotational_damper"
+type = "rotational_damper"
+nodes = ["sh", "ground"]
+D = 0.02
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u3:1"
+to = "net:3"
+
+[[connection]]
+from = "u4:1"
+to = "net:4"
