@@ -35,13 +35,14 @@ function run_sphere(cells_per_diameter)
     elapsed = @elapsed result = run_flow3d(params; monitor=monitor)
     report = Dict(result.report)
     shape = Sphere((0.0, 0.0, 0.0), 0.5)
-    box_force = control_volume_force(result.simulation, (-1.5, -1.5, -1.5), (3.0, 1.5, 1.5))
-    box_drag = box_force[1] / (0.5 * pi / 4)
-    @printf("FLOW3D sphere D/h=%d steady=%s t=%.1f steps=%d Cd_surface=%.4f Cd_control_volume=%.4f wall=%.0fs\n",
+    # 보고값은 검사 체적 힘 (기본). 표면 적분은 비교용으로 출력만 한다.
+    pressure_part, viscous_part, _ = surface_force(result.simulation, shape)
+    surface_drag = (pressure_part[1] + viscous_part[1]) / (0.5 * pi / 4)
+    @printf("FLOW3D sphere D/h=%d steady=%s t=%.1f steps=%d Cd_control_volume=%.4f Cd_surface=%.4f wall=%.0fs\n",
         cells_per_diameter, result.run_status.steady, result.run_status.time, result.run_status.steps,
-        report["force_coefficient_x"], box_drag, elapsed)
+        report["force_coefficient_x"], surface_drag, elapsed)
     flush(stdout)
-    return (report["force_coefficient_x"], box_drag, result.run_status.steady)
+    return (report["force_coefficient_x"], surface_drag, result.run_status.steady)
 end
 
 resolutions = isempty(ARGS) ? [8, 12] : parse.(Int, ARGS)
@@ -49,11 +50,11 @@ reference = parse(Float64, split(readlines(joinpath(DATA, "openfoam_sphere_re100
 @testset "104. 구 항력 (Re = 100)" begin
     drags = Float64[]
     for cells in resolutions
-        surface_drag, box_drag, steady = run_sphere(cells)
+        drag, surface_drag, steady = run_sphere(cells)
         @test steady
-        push!(drags, surface_drag)
+        push!(drags, drag)
         @printf("FLOW3D sphere D/h=%d relative_to_openfoam=%.4f relative_to_literature=%.4f\n",
-            cells, (surface_drag - reference) / reference, (surface_drag - LITERATURE_DRAG) / LITERATURE_DRAG)
+            cells, (drag - reference) / reference, (drag - LITERATURE_DRAG) / LITERATURE_DRAG)
     end
     @test abs(drags[end] - reference) / reference <= TOLERANCE
 end

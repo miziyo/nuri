@@ -155,7 +155,8 @@ end
 한 시간 간격 전진 (Heun 예측-보정, 단계마다 BDIM과 투영):
 
 1. 예측: u* = u⁰ + dt r(u⁰), 경계 조건, BDIM, 투영 (φ₁ ≈ dt p)
-2. 보정: u = (u⁰ + u* + dt r(u*)) / 2, 경계 조건, BDIM, 투영 (φ₂ ≈ dt p / 2)
+2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2, 투영 (φ₂ ≈ dt p / 2). B는 경계 조건 + BDIM
+   (WaterLily.jl과 같은 순서: 이미 BDIM을 거친 u*에 μ₀를 다시 곱하지 않는다)
 3. 압력 p = 2 φ₂ / dt
 
 r(u)는 대류·확산 항 (`momentum_rhs!`)이다. 정상 상태에서 해는 dt와 무관하다.
@@ -173,10 +174,15 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     simulation.potential_predictor .= simulation.pressure .* dt
     project!(simulation, simulation.potential_predictor)
 
-    # 2. 보정
-    momentum_rhs!(simulation.rhs_predicted, simulation.u, grid, simulation.nu, simulation.scheme)
-    @. simulation.u = 0.5 * (simulation.u_start + simulation.u + dt * simulation.rhs_predicted)
-    finish_stage!(simulation, next_time)
+    # 2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2. B는 경계 조건 + BDIM이다.
+    #    u*는 이미 BDIM을 거쳤으므로 평균 전에 다시 BDIM을 걸지 않는다 (전이층에서 μ₀를 두 번 곱하지 않게).
+    corrected = simulation.rhs_predicted
+    momentum_rhs!(corrected, simulation.u, grid, simulation.nu, simulation.scheme)
+    @. corrected = simulation.u_start + dt * corrected
+    apply_velocity_bc!(corrected, grid, simulation.boundaries, next_time)
+    apply_bdim!(corrected, corrected, simulation.body, grid, simulation.scratch)
+    @. simulation.u = 0.5 * (simulation.u + corrected)
+    apply_velocity_bc!(simulation.u, grid, simulation.boundaries, next_time)
     simulation.potential_corrector .= simulation.pressure .* (dt / 2)
     project!(simulation, simulation.potential_corrector)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt

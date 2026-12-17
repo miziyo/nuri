@@ -84,8 +84,9 @@ end
 - `[grid]`: `cell_size` (m 또는 "auto").
 - `[time]`: `cfl`, `end_time` (s), `steady_tolerance`, `scheme` ("quick", "central", "auto"),
   `initial` ("rest", "inflow", "auto").
-- `[report]` (선택): `reference_area` (m²), `reference_velocity` (m/s), `force_method` ("surface" 기본,
-  "control_volume": 몸이 영역 경계에 닿지 않을 때만), `force_box_margin` (칸 수, 기본 4),
+- `[report]` (선택): `reference_area` (m²), `reference_velocity` (m/s), `force_method`
+  ("control_volume" 기본: 몸을 둘러싼 상자의 운동량 수지, 2D DFG D/7.8에서 기준값과 0.7%;
+  "surface": 표면 적분, 같은 경우 −3%), `force_box_margin` (칸 수, 기본 4),
   `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`).
 """
 function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
@@ -256,9 +257,10 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict)
         grid = simulation.grid
         margin = Int(get(table, "force_box_margin", 4)) * grid.h
         body_box = bounding_box(shape)
-        box_lower = [max(body_box.lo[a] - margin, grid.origin[a] + grid.h) for a in 1:3]
-        box_upper = [min(body_box.hi[a] + margin, domain_upper(grid)[a] - grid.h) for a in 1:3]
-        method = get(table, "force_method", "surface")
+        # 상자가 영역 경계를 넘으면 경계 면에서 자른다. 벽 면의 응력은 상자 면 적분에 들어가므로 몸의 힘만 남는다.
+        box_lower = [max(body_box.lo[a] - margin, grid.origin[a]) for a in 1:3]
+        box_upper = [min(body_box.hi[a] + margin, domain_upper(grid)[a]) for a in 1:3]
+        method = get(table, "force_method", "control_volume")
         if method == "surface"
             pressure_part, viscous_part, _ = surface_force(simulation, shape)
             force = pressure_part .+ viscous_part

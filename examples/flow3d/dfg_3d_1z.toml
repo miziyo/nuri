@@ -43,7 +43,7 @@ initial = "auto"
 # c = 2F / (ρ Ū² D H), Ū = 4 U_m / 9 = 0.2 m/s, D H = 0.1 × 0.41 m²
 reference_velocity = 0.2
 reference_area = 0.041
-force_method = "surface"
+force_method = "control_volume"
 
 [[report.pressure_differences]]
 name = "delta_p_Pa"

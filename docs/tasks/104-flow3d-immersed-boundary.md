@@ -14,9 +14,9 @@
 2. 영역 경계 조건: `VelocityBC` (벽, 움직이는 벽, 유입; 상수 또는 함수), `SlipBC`, `OutflowBC` (∂u/∂n = 0 + 유출 면 질량 보정). 압력 보정은 모든 경계에서 Neumann.
 3. 대류·확산: 보존형 유한 체적. `QuickScheme` (기본), `CentralScheme`.
 4. 압력: ∇·(μ₀∇φ) = ∇·u*를 다중격자 전처리 켤레 기울기법으로 푼다. 거친 층 계수는 전도도 병렬 합, 짝수 방향만 묶는다 (얇은 영역).
-5. 시간 전진: Heun 예측-보정, 단계마다 경계 조건 → BDIM → 투영. 시간 간격 dt = CFL / (Σ max|u_d|/h + 6ν/h²).
+5. 시간 전진: Heun 예측-보정, 단계마다 경계 조건 → BDIM → 투영. 보정 단계는 u = ½(u* + B(u⁰ + dt·r(u*)))로, BDIM을 한 번만 건다 (WaterLily 순서). 시간 간격 dt = CFL / (Σ max|u_d|/h + 6ν/h²).
 6. 몰입 경계: BDIM (Weymouth·Yue 2011, 2차 보정 Maertens·Weymouth 2015). 커널 반폭 ε = h. 정지한 몸.
-7. 결과: 점 보간 (속도, 압력), 몸 표면 힘 (부드러운 델타 + 유체 쪽 외삽), 검사 체적 힘, 표면 압력, VTK.
+7. 결과: 점 보간 (속도, 압력), 몸 표면 힘 (부드러운 델타 + 유체 쪽 외삽), 검사 체적 힘 (기본, 상자는 영역 벽까지 늘 수 있음), 표면 압력, VTK. `report.force_method = "surface"`로 표면 적분을 고를 수 있다.
 8. 케이스 솔버 `flow3d`: 자동 설정 `grid.cell_size` (몸의 가장 얇은 변에 칸 16개, 없으면 영역 짧은 변에 32개), 칸 수 8의 배수 맞춤 (`grid.dims`, 옮긴 끝 기록), `time.scheme` (칸 Péclet 수 > 2이면 QUICK), `time.cfl` (0.5), `time.end_time`, `time.steady_tolerance`, `time.initial` (유입 속도로 시작). 보고값: 힘, 힘 계수, 탐침, 압력 차이.
 
 ## 합격 기준

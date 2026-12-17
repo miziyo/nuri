@@ -3,12 +3,14 @@
 # 쓰임: julia -t 4 --project=. benchmarks/long_flow3d_dfg.jl [H/h ...]   (기본 32 48 64)
 #
 # 케이스: examples/flow3d/dfg_3d_1z.toml (칸 크기만 바꿈). 격자 차례 풀기: 앞 격자의 해를 보간해 시작한다.
+# 힘: 검사 체적 운동량 수지 (상자가 관로 벽 면을 포함한다). 표면 적분 값은 비교용으로 출력만 한다.
 # 기준 구간 (Schäfer·Turek 1996 표 7): c_D ∈ [6.05, 6.25], c_L ∈ [0.008, 0.010], Δp ∈ [0.165, 0.175] Pa.
 # 가장 정확한 값 (Bayraktar·Mierka·Turek 2012): c_D = 6.18533, c_L = 0.009401, Δp = 0.17121 Pa.
 # 판정: 가장 가는 격자의 c_D, Δp가 기준 구간 안. c_L은 BDIM 표면 적분의 잡음 수준이라 부호와 크기 (|c_L| < 0.05)만 본다.
 module Flow3DDfgBenchmark
 
 using NuriCore
+using NuriGeometry
 using NuriFlow3D
 using Printf
 using Serialization
@@ -32,11 +34,11 @@ results = []
         drag = report["force_coefficient_x"]
         lift = report["force_coefficient_y"]
         pressure_difference = report["delta_p_Pa"]
-        # 검사 체적 힘 (관로 벽 면을 포함하는 상자: 벽 응력은 상자 면 적분에 들어가므로 몸의 힘만 남는다)
-        box_force = control_volume_force(result.simulation, (0.3, 0.0, 0.0), (0.8, HEIGHT, HEIGHT))
-        box_drag = box_force[1] / (0.5 * 0.2^2 * 0.1 * HEIGHT)
-        box_lift = box_force[2] / (0.5 * 0.2^2 * 0.1 * HEIGHT)
-        @printf("FLOW3D dfg3d1z H/h=%d control_volume cD=%.4f cL=%.5f\n", cells, box_drag, box_lift)
+        # 비교용 표면 적분 힘
+        shape = NuriGeometry.shape_from_table(params["geometry"])
+        pressure_part, viscous_part, _ = surface_force(result.simulation, shape)
+        dynamic = 0.5 * 0.2^2 * 0.1 * HEIGHT
+        @printf("FLOW3D dfg3d1z H/h=%d surface cD=%.4f cL=%.5f\n", cells, (pressure_part[1] + viscous_part[1]) / dynamic, (pressure_part[2] + viscous_part[2]) / dynamic)
         # 후처리를 다시 할 수 있게 속도·압력을 남긴다 (저장소 밖 임시 폴더).
         serialize(joinpath(tempdir(), "nuri_dfg3d1z_h$(cells).jls"), (result.simulation.grid, result.simulation.u, result.simulation.pressure))
         @printf("FLOW3D dfg3d1z H/h=%d D/h=%.1f cells=%d steady=%s t=%.2f steps=%d cD=%.4f cL=%.5f dp=%.5f wall=%.0fs\n",
