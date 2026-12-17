@@ -1,0 +1,134 @@
+# 작업 402: 방향 제어 밸브 (IL 6개, Hydraulics 14개)의 경로 열림, 경로 유량, 질량 보존, 야코비안, 매개변수 검사.
+
+# 시험용 경로 면적 (IL, 매끈하게 하기 끔): S = S_leak + clamp(h/h_max, 0, 1) (S_max − S_leak).
+expected_il_path_area(opening, travel, largest, leakage) = leakage + min(max(opening / travel, 0.0), 1.0) * (largest - leakage)
+
+@testset "402. 방향 밸브 (IL)" begin
+    pressures = [5e6, 2e6, 1.5e6, 101325.0]
+    travel = 4e-3
+    largest = 1e-5
+    leakage = 1e-10
+    valve = FourWayThreePositionValveIL(; offset_PA_m=-5e-4, offset_PB_m=-5e-4, offset_AT_m=1e-3, offset_BT_m=0,
+        maximum_opening_m=travel, maximum_area_m2=largest, leakage_area_m2=leakage, smoothing_factor=0)
+    position = 2e-3
+    residual, _ = valve_residual(valve, pressures; inputs=[position])
+    area_pa = expected_il_path_area(-5e-4 + position, travel, largest, leakage)
+    area_pb = expected_il_path_area(-5e-4 - position, travel, largest, leakage)
+    area_at = expected_il_path_area(1e-3 - position, travel, largest, leakage)
+    area_bt = expected_il_path_area(position, travel, largest, leakage)
+    flow_pa = expected_il_orifice_flow(area_pa, pressures[1], pressures[2])
+    flow_pb = expected_il_orifice_flow(area_pb, pressures[1], pressures[3])
+    flow_at = expected_il_orifice_flow(area_at, pressures[2], pressures[4])
+    flow_bt = expected_il_orifice_flow(area_bt, pressures[3], pressures[4])
+    @test residual[1] ≈ flow_pa + flow_pb rtol = 1e-12
+    @test residual[2] ≈ -flow_pa + flow_at rtol = 1e-12
+    @test residual[3] ≈ -flow_pb + flow_bt rtol = 1e-12
+    @test residual[4] ≈ -flow_at - flow_bt rtol = 1e-12
+    @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
+    check_valve_jacobian(valve, pressures; inputs=[position])
+
+    # 2위치: u = 0에서 P→B, A→T가 완전히 열리고 P→A, B→T는 누설 면적이다.
+    two_position = FourWayTwoPositionValveIL(; maximum_opening_m=travel, maximum_area_m2=largest, smoothing_factor=0)
+    residual, _ = valve_residual(two_position, pressures; inputs=[0.0])
+    flow_pb = expected_il_orifice_flow(largest, pressures[1], pressures[3])
+    flow_pa = expected_il_orifice_flow(leakage, pressures[1], pressures[2])
+    @test residual[1] ≈ flow_pa + flow_pb rtol = 1e-12
+
+    two_way = TwoWayDirectionalValveIL(; spool_offset_m=1e-3, maximum_opening_m=travel, maximum_area_m2=largest,
+        smoothing_factor=0)
+    residual, _ = valve_residual(two_way, pressures[1:2]; inputs=[1e-3])
+    @test residual[1] ≈ expected_il_orifice_flow(expected_il_path_area(2e-3, travel, largest, leakage), pressures[1],
+        pressures[2]) rtol = 1e-12
+
+    three_way = ThreeWayDirectionalValveIL(; maximum_opening_m=travel, maximum_area_m2=largest, smoothing_factor=0)
+    residual, _ = valve_residual(three_way, pressures[[1, 2, 4]]; inputs=[-1e-3])
+    flow_pa = expected_il_orifice_flow(leakage, pressures[1], pressures[2])
+    flow_at = expected_il_orifice_flow(expected_il_path_area(1e-3, travel, largest, leakage), pressures[2], pressures[4])
+    @test residual[2] ≈ -flow_pa + flow_at rtol = 1e-12
+    check_valve_jacobian(three_way, pressures[[1, 2, 4]]; inputs=[-1e-3])
+
+    general = MWayNPositionValveIL(; paths=[(1, 3, 0.0, 1.0), (2, 3, 1e-3, -1.0)], port_count=3, smoothing_factor=0,
+        maximum_opening_m=travel, maximum_area_m2=largest)
+    residual, _ = valve_residual(general, pressures[1:3]; inputs=[1e-3])
+    flow_13 = expected_il_orifice_flow(expected_il_path_area(1e-3, travel, largest, leakage), pressures[1], pressures[3])
+    flow_23 = expected_il_orifice_flow(leakage, pressures[2], pressures[3])
+    @test residual[3] ≈ -flow_13 - flow_23 rtol = 1e-12
+
+    solenoid = SolenoidValveIL(; opening_time_constant_s=0.05, closing_time_constant_s=0.2, maximum_area_m2=largest)
+    @test initial_states(solenoid) == [0.0]
+    residual, _ = valve_residual(solenoid, pressures[1:2]; states=[0.25], inputs=[1.0])
+    @test residual[1] ≈ expected_il_orifice_flow(leakage + 0.25 * (largest - leakage), pressures[1], pressures[2]) rtol = 1e-12
+    view = valve_local_view(solenoid)
+    dx = zeros(1)
+    state_derivatives!(dx, solenoid, view, NetworkPoint(pressures[1:2], [0.25], [1.0], 0.0), 0)
+    @test dx[1] ≈ 0.75 / 0.05
+    state_derivatives!(dx, solenoid, view, NetworkPoint(pressures[1:2], [0.25], [0.0], 0.0), 0)
+    @test dx[1] ≈ -0.25 / 0.2
+    normally_open = SolenoidValveIL(; normally_open=true, opening_time_constant_s=0.05)
+    state_derivatives!(dx, normally_open, view, NetworkPoint(pressures[1:2], [0.25], [0.0], 0.0), 0)
+    @test dx[1] ≈ 0.75 / 0.05
+
+    @test_throws ArgumentError MWayNPositionValveIL(; paths=[(1, 1, 0.0, 1.0)], port_count=2)
+    @test_throws ArgumentError MWayNPositionValveIL(; paths=[(1, 3, 0.0, 1.0)], port_count=2)
+    @test_throws ArgumentError MWayNPositionValveIL(; paths=[(1, 2, 0.0, 2.0)], port_count=2)
+    @test_throws ArgumentError FourWayThreePositionValveIL(; parameterization=:other)
+    @test_throws ArgumentError FourWayThreePositionValveIL(; maximum_area_m2=1e-3, port_area_m2=1e-4)
+    @test_throws ArgumentError SolenoidValveIL(; initial_opening=2)
+    @test_throws ArgumentError SolenoidValveIL(; closing_time_constant_s=0)
+end
+
+@testset "402. 방향 밸브 (H)" begin
+    pressures = [1e7, 4e6, 3e6, 0.0]
+    stroke = 5e-4
+    largest = 5e-5
+    leakage = 1e-12
+    expected_area(opening) = leakage + largest * min(max(opening, 0.0), stroke) / stroke
+    valve = FourWayDirectionalValveH(; initial_opening_PA_m=1e-4, initial_opening_BT_m=-1e-4)
+    position = 2e-4
+    residual, _ = valve_residual(valve, pressures; inputs=[position])
+    flow_pa = expected_h_orifice_flow(expected_area(3e-4), pressures[1] - pressures[2])
+    flow_pb = expected_h_orifice_flow(expected_area(-2e-4), pressures[1] - pressures[3])
+    flow_at = expected_h_orifice_flow(expected_area(-2e-4), pressures[2] - pressures[4])
+    flow_bt = expected_h_orifice_flow(expected_area(1e-4), pressures[3] - pressures[4])
+    @test residual[1] ≈ flow_pa + flow_pb rtol = 1e-12
+    @test residual[3] ≈ -flow_pb + flow_bt rtol = 1e-12
+    @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
+    check_valve_jacobian(valve, pressures; inputs=[position])
+
+    # 4방향 D (가운데 모두 열림): u = 0에서 네 경로 면적이 S_leak + S_max/2다.
+    variant = FourWayDirectionalValveVariantH(; variant=:D)
+    residual, _ = valve_residual(variant, pressures; inputs=[0.0])
+    half = expected_area(stroke / 2)
+    @test residual[1] ≈ expected_h_orifice_flow(half, pressures[1] - pressures[2]) +
+        expected_h_orifice_flow(half, pressures[1] - pressures[3]) rtol = 1e-12
+    closed = FourWayDirectionalValveVariantH(; variant=:A)
+    residual, _ = valve_residual(closed, pressures; inputs=[0.0])
+    @test residual[1] ≈ expected_h_orifice_flow(leakage, pressures[1] - pressures[2]) +
+        expected_h_orifice_flow(leakage, pressures[1] - pressures[3]) rtol = 1e-12
+    for name in (:B, :C, :E, :F, :G, :H, :K)
+        @test length(FourWayDirectionalValveVariantH(; variant=name).paths) == 4
+    end
+
+    ideal = FourWayIdealValveH()
+    residual, _ = valve_residual(ideal, pressures; inputs=[stroke])
+    @test residual[2] ≈ -expected_h_orifice_flow(largest + leakage, pressures[1] - pressures[2]) +
+        expected_h_orifice_flow(leakage, pressures[2] - pressures[4]) rtol = 1e-12
+
+    two_way = TwoWayDirectionalValveH(; opening_orientation=:negative)
+    residual, _ = valve_residual(two_way, pressures[1:2]; inputs=[-1e-4])
+    @test residual[1] ≈ expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]) rtol = 1e-12
+    three_way = ThreeWayDirectionalValveH()
+    residual, _ = valve_residual(three_way, pressures[[1, 2, 4]]; inputs=[1e-4])
+    @test residual[1] ≈ expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]) rtol = 1e-12
+
+    six_way = SixWayDirectionalValveAH(; initial_opening_bypass_m=3e-4)
+    six_pressures = [1e7, 4e6, 3e6, 0.0, 2e6, 1e6]
+    residual, _ = valve_residual(six_way, six_pressures; inputs=[-1e-4])
+    @test residual[5] ≈ expected_h_orifice_flow(expected_area(2e-4), 1e6) rtol = 1e-12
+    @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
+    check_valve_jacobian(six_way, six_pressures; inputs=[-1e-4])
+
+    @test_throws ArgumentError FourWayDirectionalValveVariantH(; variant=:Z)
+    @test_throws ArgumentError TwoWayDirectionalValveH(; parameterization=:linear)
+    @test_throws ArgumentError SpoolValveH(ValvePath[], 2)
+end
