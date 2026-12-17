@@ -13,6 +13,8 @@ include("directional_valves.jl")
 include("domain_spool_valves.jl")
 include("valve_geometries.jl")
 include("flow_control_valves.jl")
+include("pressure_control_valves.jl")
+include("pressure_control_blocks.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -32,3 +34,10 @@ export ValveGeometry, GateGeometry, NeedleGeometry, StemPoppetGeometry, SharpBal
        ConicalBallPoppetGeometry, RotaryBallGeometry, GeometryValve
 export BallValveIL, GateValveIL, NeedleValveIL, PoppetValveIL, BallValveH, GateValveH, NeedleValveH, PoppetValveH,
        BallValveG, BallValveMA, GateValveG, GateValveTL, GateValveMA, PoppetValveG, PoppetValveTL, PoppetValveMA
+export PressureOpeningArea, PressureControlledValve
+export PressureReliefValveIL, CheckValveIL, PressureReducingValveIL, PressureCompensatorValveIL,
+       PressureReliefValveH, CheckValveH, PressureReducingValveH, PressureCompensatorH,
+       PressureReliefValveG, CheckValveG, PressureReducingValveG,
+       PressureReliefValveTL, CheckValveTL, PressureReducingValveTL, PressureCompensatorValveTL,
+       PressureReliefValveMA, CheckValveMA, PressureReducingValveMA, PressureCompensatorValveMA,
+       PressureReliefValve2P, CheckValve2P, PressureReducingValve2P
