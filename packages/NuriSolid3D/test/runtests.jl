@@ -7,6 +7,11 @@ using NuriCore
 using NuriGeometry
 using NuriSolid3D
 
+# 이름이 같은 판단 가운데 마지막 것.
+function last_decision(result, name)
+    return last(filter(decision -> decision.name == name, result.decisions.decisions))
+end
+
 @testset "NuriSolid3D" begin
     @testset "Q2 형상 함수" begin
         values, gradients = q2_shape(0.3, -0.7, 0.45, 0.2)
@@ -121,15 +126,15 @@ using NuriSolid3D
         small = solve_static(cantilever(0.001))
         @test !small.solution.nonlinear
         @test !small.assessment.needed
-        @test small.decisions.decisions[end].mode == :auto
-        @test small.decisions.decisions[end].value == "off"
-        @test small.decisions.decisions[end].estimate ≈ small.assessment.estimate
+        @test last_decision(small, "analysis.geometric_nonlinearity").mode == :auto
+        @test last_decision(small, "analysis.geometric_nonlinearity").value == "off"
+        @test last_decision(small, "analysis.geometric_nonlinearity").estimate ≈ small.assessment.estimate
 
         large = solve_static(cantilever(0.2))
         @test large.solution.nonlinear
         @test large.assessment.needed
-        @test large.decisions.decisions[end].value == "on"
-        @test occursin("큰 변형 해석을 켬", large.decisions.decisions[end].reason)
+        @test last_decision(large, "analysis.geometric_nonlinearity").value == "on"
+        @test occursin("큰 변형 해석을 켬", last_decision(large, "analysis.geometric_nonlinearity").reason)
         # 큰 변형은 끝 처짐을 줄인다 (끝이 안으로 당겨지며 회전).
         linear_tip = displacement_at(large.linear_solution, (1.0, 0.025, 0.025))[3]
         nonlinear_tip = displacement_at(large.solution, (1.0, 0.025, 0.025))[3]
@@ -139,10 +144,49 @@ using NuriSolid3D
         user_off = solve_static(cantilever(0.2); geometric_nonlinearity="off")
         @test !user_off.solution.nonlinear
         @test user_off.decisions.decisions[1].mode == :user
-        @test user_off.decisions.decisions[end].mode == :suggest
+        @test user_off.decisions.decisions[1].name == "analysis.geometric_nonlinearity"
+        @test last_decision(user_off, "analysis.geometric_nonlinearity").mode == :suggest
         @test_throws ArgumentError solve_static(cantilever(0.2); geometric_nonlinearity="maybe")
         @test_throws ArgumentError SolidProblem(mesh, LinearElastic(E, 0.3))
         @test_throws ArgumentError LinearElastic(E, 0.5)
+    end
+
+    # 고정-자유 기둥 (단면 0.05 × 0.05, L = 1): Euler 하중 P_cr = π²EI/(4L²). 하중 P = P_cr/2이면 λ₁ ≈ 2.
+    @testset "선형 좌굴 하중 계수" begin
+        column = Box((0.025, 0.025, 0.5), (0.05, 0.05, 1.0))
+        mesh = solid_mesh(column, 0.025)
+        E = 1e9
+        critical_force_n = pi^2 * E * 0.05^4 / 12 / 4
+        support = FixedSupport(face_quadrature(mesh, bounding_face(column, "z_min")), [1, 2, 3], (0.0, 0.0, 0.0))
+        top = face_quadrature(mesh, bounding_face(column, "z_max"))
+        compressed = SolidProblem(mesh, LinearElastic(E, 0.3); supports=[support],
+                                  loads=[surface_load_from_force(top, (0.0, 0.0, -0.5 * critical_force_n))])
+        linear_solution, _ = solve_linear(compressed)
+        geometric = geometric_stiffness(compressed, linear_solution.u)
+        @test maximum(abs, geometric - transpose(geometric)) <= 1e-9 * maximum(abs, geometric)
+        buckling = linear_buckling(linear_solution; mode_count=2)
+        @test buckling.load_factors[1] ≈ 2.0 rtol = 5e-3
+        @test buckling.load_factors[2] ≈ 2.0 rtol = 5e-3   # 정사각 단면: 두 방향 모드가 같다
+        warning, reason = buckling_reason(buckling)
+        @test warning
+        @test occursin("2.0배", reason)
+        # 인장이면 좌굴하지 않는다.
+        stretched = SolidProblem(mesh, LinearElastic(E, 0.3); supports=[support],
+                                 loads=[surface_load_from_force(top, (0.0, 0.0, 0.5 * critical_force_n))])
+        tension_buckling = linear_buckling(solve_linear(stretched)[1])
+        @test isempty(tension_buckling.load_factors)
+        @test !buckling_reason(tension_buckling)[1]
+        # solve_static 기록과 끄기.
+        result = solve_static(compressed)
+        @test last_decision(result, "analysis.buckling_check").mode == :auto
+        factor_decision = last_decision(result, "analysis.buckling_load_factor")
+        @test factor_decision.value ≈ 2.0 rtol = 5e-3
+        @test startswith(factor_decision.reason, "경고")
+        skipped = solve_static(compressed; buckling_check="off")
+        @test skipped.buckling === nothing
+        @test isempty(filter(decision -> decision.name == "analysis.buckling_load_factor", skipped.decisions.decisions))
+        @test_throws ArgumentError solve_static(compressed; buckling_check="maybe")
+        @test_throws ArgumentError linear_buckling(linear_solution; mode_count=20)
     end
 
     @testset "케이스 파일" begin
@@ -182,6 +226,7 @@ using NuriSolid3D
             summary = result_summary(case, result)
             @test occursin("[auto] mesh.element_size", summary)
             @test occursin("[auto] analysis.geometric_nonlinearity = \"on\"", summary)
+            @test occursin("analysis.buckling_load_factor", summary)
             @test isfile(vtk_path)
             @test occursin("VECTORS displacement double", read(vtk_path, String))
         end

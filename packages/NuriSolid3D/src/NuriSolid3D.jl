@@ -19,6 +19,7 @@ export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pre
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
 export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
+export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
 export automatic_element_size, solid_problem_from_params, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
@@ -32,6 +33,7 @@ include("boundary.jl")
 include("mechanics.jl")
 include("static_solve.jl")
 include("nonlinearity_check.jl")
+include("buckling.jl")
 include("static_analysis.jl")
 include("case_solver.jl")
 include("vtk.jl")

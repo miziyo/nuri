@@ -107,14 +107,16 @@ end
     run_solid3d_static_case(case) -> StaticResult
 
 `solid_problem_from_params`의 표에 더해 `[analysis]`의 `geometric_nonlinearity` (`"auto"`, `"off"`, `"on"`,
-기본 `"auto"`)와 `nonlinearity_tolerance` (기본 0.01), `[output]`의 `vtk` (선택)를 읽는다.
+기본 `"auto"`), `nonlinearity_tolerance` (기본 0.01), `buckling_check` (`"auto"`, `"off"`, `"on"`, 기본 `"auto"`),
+`[output]`의 `vtk` (선택)를 읽는다.
 """
 function run_solid3d_static_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
     problem = solid_problem_from_params(case.params; log=log)
     analysis = get(case.params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
-                          tolerance=get(analysis, "nonlinearity_tolerance", 0.01), log=log)
+                          tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
+                          buckling_check=get(analysis, "buckling_check", "auto"), log=log)
     output = get(case.params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
