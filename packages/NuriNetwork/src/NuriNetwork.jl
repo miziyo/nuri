@@ -29,6 +29,7 @@ include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
+include("multibody_interfaces.jl")
 include("mechanical_rotational_ab.jl")
 include("mechanical_rotational_ab_sources_sensors.jl")
 include("rotational_interface_ab.jl")
@@ -151,6 +152,7 @@ export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
        TranslationalFrictionPB, MassWithFrictionPB, MassWithLengthFrictionPB, TranslationalHardStopPB
 export RelativeAngleActuatorAB, LengthActuatorPB
 export WheelAndAxleABPB
+export RotationalMultibodyInterface, TranslationalMultibodyInterface
 export CamAndFollowerABPB
 export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, ReservoirIL, CapIL,
     InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
