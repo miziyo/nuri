@@ -4,9 +4,10 @@
 
 ## 지금 (2026-12-17)
 
-- 작업: 059g3 2상 유체 원천 2개 (Pressure Source, Flow Rate Source). Simscape 기록과 독립 기준해를 만들었고 코드를 넣는 중이다.
-- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059g2로 71개를 끝냈다. 습공기 22개를 모두 끝냈다. 2상 유체는 16개 중 14개를 끝냈다.
-- 직전 완료: 059g2 2상 유체 물성 센서 4개 (포화, 열역학, 수송, 건도) 병합. 정적 기록 P2 (출력 138개)는 Simscape와 4e-15. TP3 기준해와 rtol 1e-10에서 BDF 4.8e-9, NDF 4.9e-9, DOPRI5 6.6e-8.
+- 작업: 059h Pipe (2P), 기계 변환기 2개 (2P). 묶음 8의 마지막 작업이다. 코드, 단위 시험, Simscape 기록, 독립 기준해를 만들었고 저장소에 넣는 중이다.
+- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059g3로 73개를 끝냈다. 2상 유체 기본 블록 16개를 모두 끝냈다.
+- 직전 완료: 059g3 2상 유체 Pressure Source, Flow Rate Source 병합. 정적 기록 P3 (원천 가지 9개)는 Simscape와 6e-16. 기준해와 rtol 1e-10에서 TP4 BDF 5.4e-8, TP5 BDF 2.3e-9.
+- 그 전: 059g2 2상 유체 물성 센서 4개 (포화, 열역학, 수송, 건도) 병합. 정적 기록 P2 (출력 138개)는 Simscape와 4e-15. TP3 기준해와 rtol 1e-10에서 BDF 4.8e-9, NDF 4.9e-9, DOPRI5 6.6e-8.
 - 그 전: 059g1 2상 유체 분야 (IAPWS-IF97 물 표, 밀도 미분표)와 블록 10개 병합. 기준해와 rtol 1e-10에서 BDF 1.9e-9 (TP1 끓음), 3.3e-9 (TP2 응축). 정적 망 P1은 Simscape와 6e-13. Simscape 기록은 기준해와 1.1e-9, 7.6e-10 다르다.
 - 그 전: 059e3b 체적실 S 포트, 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source 병합. MA5 기준해와 rtol 1e-10에서 BDF 1.0e-8, NDF 7.8e-9, DOPRI5 1.5e-7 (M = 0 꺾임, rtol과 함께 줄어듦). Simscape 기록은 기준해와 1.8e-10 다르다.
 - 그 전: 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator 병합. Simscape 정적 기록 P3 (갈래 10개, 출력 104개)와 8.4e-15 안. MA4 기준해와 rtol 1e-10에서 5.2e-7 안 (가장 큰 오차는 분리기 W, rtol과 함께 줄어듦), Simscape와 5.2e-7. Simscape 기록은 기준해와 1.6e-9 다르다.
@@ -21,11 +22,11 @@
 
 | 라이브러리 | 완료 / 전체 | 비율 |
 |---|---|---|
-| Simscape Foundation | 273 / 294 | 92.9% |
+| Simscape Foundation | 279 / 294 | 94.9% |
 | Simscape Driveline | 32 / 196 | 16.3% |
 | Simscape Electrical | 1 / 286 | 0.3% |
 | Simscape Fluids, Fluids (Hydraulics), Battery | 0 / 320 | 0% |
-| 합계 | 306 / 1,096 | 27.9% |
+| 합계 | 312 / 1,096 | 28.5% |
 
 ## 남은 순서
 
@@ -46,7 +47,7 @@
    5c. (완료) 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator.
    5d. (완료) 059e3b 체적실 S 포트 (새 영역 T, x_w / Φ, ṁ_w, 습공기 매개변수 연결), 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source. 미량 기체 모델이 없으므로 Trace Gas Source는 효과가 없다 (ssc 식 그대로). 059e3을 나눈 이유: S 포트 영역과 매개변수 연결이 크다 (문제 기록 059e3a).
    6. (완료) 059f Pipe (MA), 기계 변환기 2개 (MA). 각도 입력 변환기의 dV/dt는 입력 미분이 아니라 축 각속도다 (Simscape 식).
-   7. 059g 2상 유체 (2P) 분야와 기본 블록 16개 (059g1 완료 10개, g2 물성 센서 4개, g3 원천 2개 남음): Two-Phase Fluid Properties (압력-내부 에너지 표), 기본 요소, 원천 2개, 센서 6개 (포화 물성, 건도 포함). 이유: 물성 표와 상변화가 가장 어렵다. 앞 세 분야의 구조를 다시 쓴다.
+   7. (완료) 059g 2상 유체 (2P) 분야와 기본 블록 16개 (059g1 10개, g2 물성 센서 4개, g3 원천 2개): Two-Phase Fluid Properties (압력-내부 에너지 표), 기본 요소, 원천 2개, 센서 6개 (포화 물성, 건도 포함). 이유: 물성 표와 상변화가 가장 어렵다. 앞 세 분야의 구조를 다시 쓴다.
    8. 059h Pipe (2P), 기계 변환기 2개 (2P).
    - 작업이 커지면 더 나눈다. 각 작업은 기존 절차 (독립 기준해, 같은 블록의 Simscape 모델, 문제 기록, 보고서)를 따른다.
 3. Foundation 완료. 열린 질문: 사용자가 2026-12-15에 "그리고 나서 3D"라고 했다. 아래 Driveline 등 다른 라이브러리를 3D 뒤로 미루는지 묶음 8이 끝날 때 묻는다. 지금 계획은 그 뒤 Driveline, Electrical, Fluids, Battery 라이브러리.
