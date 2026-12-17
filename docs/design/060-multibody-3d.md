@@ -121,8 +121,8 @@ M(q) v̇ + c(q, v) = τ
 | T1 | 토크 없는 강체 (질량 중심에 Spherical, 중력 0) | Spherical, Solid | 축대칭 물체: 닫힌 해 (세차 각속도). 비대칭: 에너지와 |L| 보존 | 해석해 1e-8, 보존량 1e-9 |
 | T2 | 단진자 | Revolute, Solid, Rigid Transform | 정확한 주기 4√(L/g) K(sin(θ0/2)) (AGM으로 계산), 작은 각 해 | 주기 1e-8 상대 |
 | T3 | 구면 진자 | Spherical | 원뿔 진자 정상해 ω² = g/(L cos θ), 에너지·수직 각운동량 보존 | 1e-8 |
-| T4 | 이중 진자 (3D, 축이 다른 두 Revolute) | Revolute ×2 | Simscape (PC), 에너지 보존 | Simscape 1e-6, 에너지 1e-8 |
-| T5 | 4절 링크 (Grashof 크랭크-로커) | Revolute ×4, 닫힌 고리 | 구속 잔차, 에너지 보존, Simscape (PC) | 잔차 1e-8 m, Simscape 1e-6 |
+| T4 | 이중 진자 (3D, 축이 다른 두 Revolute) | Revolute ×2 | Simscape (PC), 에너지 보존 | Simscape 상대 1e-6 (열 최대 크기로 나눔), 에너지 1e-8 |
+| T5 | 4절 링크 (Grashof 크랭크-로커) | Revolute ×4, 닫힌 고리 | 구속 잔차, 에너지 보존, Simscape (PC) | 잔차 1e-8 m, Simscape 상대 1e-6 |
 | T6 | 3D 슬라이더-크랭크 (질량 없는 막대, 슬라이더 질량 m) | Revolute, Spherical, Prismatic, 닫힌 고리 | 1자유도 축약 방정식 (J + m r(θ)²) ω̇ + m r r′ ω² = τ의 고정밀 해. 기존 1D Slider-Crank (029)와 운동학 비 r(θ) 일치 | 1e-8 |
 | T7 | 관절 구동·센서 | Revolute 구동 | 일정 토크 입력의 회전체: ω = τ t / J | 1e-12 |
 
