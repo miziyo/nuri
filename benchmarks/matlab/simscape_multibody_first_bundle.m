@@ -18,7 +18,8 @@ for index = 1:numel(cases)
     name = cases{index};
     [model, header] = build_case(name);
     set_param(model, 'StopTime', '5', 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol', '1e-12', ...
-        'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 'linspace(0, 5, 501)');
+        'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 'linspace(0, 5, 501)', ...
+        'SaveOutput', 'on', 'SaveFormat', 'Array', 'ReturnWorkspaceOutputs', 'on');
     out = sim(model);
     data = [out.tout(:), out.yout];
     file_id = fopen(fullfile(output_folder, ['simscape_multibody_' name '.csv']), 'w');
@@ -93,7 +94,7 @@ add_block('sm_lib/Utilities/Mechanism Configuration', [model '/Mechanism Configu
     'GravityVector', mat2str(gravity));
 add_block('nesl_utility/Solver Configuration', [model '/Solver Configuration']);
 world = ports(model, 'World').RConn(1);
-link(model, ports(model, 'Mechanism Configuration').LConn(1), world);
+link(model, ports(model, 'Mechanism Configuration').RConn(1), world);
 link(model, ports(model, 'Solver Configuration').RConn(1), world);
 end
 
@@ -142,7 +143,7 @@ function add_link(model, name, frame, length_m)
 % 프레임의 +x 방향 막대: 중심까지 length_m/2 이동한 뒤 Brick Solid (밀도 1000 kg/m^3).
 center = add_transform(model, [name '_center'], frame, [length_m / 2 0 0], [0 0 1], 0);
 add_block('sm_lib/Body Elements/Brick Solid', [model '/' name], ...
-    'BrickDimensions', mat2str([length_m 0.1 0.05]), 'InertiaType', 'Calculate from Geometry', ...
+    'BrickDimensions', mat2str([length_m 0.1 0.05]), 'InertiaType', 'CalculateFromGeometry', ...
     'BasedOnType', 'Density', 'Density', '1000');
 % Brick Solid의 프레임 포트 R의 위치 (LConn 또는 RConn)는 PC에서 확인한다.
 solid_ports = ports(model, name);
