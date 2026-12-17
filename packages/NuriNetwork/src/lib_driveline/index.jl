@@ -21,3 +21,11 @@ export SinusoidalTorqueSource, SinusoidalForceSource, SinusoidalRotationalVeloci
 export NoiseSequence, noise_value, noise_at_time, NoiseFlowSource, NoiseAcrossSource
 export TorqueNoiseSource, ForceNoiseSource, RotationalVelocityNoiseSource, TranslationalVelocityNoiseSource
 export PowerSensor, RotationalPowerSensor, TranslationalPowerSensor
+
+include("ratio_couplings.jl")
+include("torque_converter.jl")
+include("flexible_shaft.jl")
+
+export VariableRatioTransmission, UniversalJoint, universal_joint_ratio
+export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques
+export FlexibleShaft

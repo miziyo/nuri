@@ -3,3 +3,4 @@
 
 include("springs_dampers.jl")
 include("sources_sensors.jl")
+include("couplings.jl")
