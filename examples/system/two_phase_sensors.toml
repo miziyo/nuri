@@ -1,0 +1,180 @@
+[case]
+name = "two_phase_sensors"
+solver = "system"
+
+# 작업 059g2의 시험 모델 TP3 (benchmarks/two_phase_basic_fixtures.jl과 같은 망): 059g1 TP2에 절점 n2의 물성 센서를 더한다.
+# 과열 증기 저장조 (3e5 Pa, 과열 20 K) → 고정 국부 조임 → 3포트 체적실 (2.5e5 Pa, 425 K 증기, 열 저항으로 입력 온도 원천)
+# B → 유동 저항 (공칭 비체적 0.7 m³/kg) → 유량 센서 → 대기 저장조 (엔탈피 2.0e6 J/kg).
+# C → 유동 저항 → 저장조 (1.5e5 Pa, 기공률 0.95). 온도 원천 (300–380 K)이 체적실 증기를 응축시킨다.
+# 물성 블록은 기본 물 표 (IAPWS-IF97로 만든 표)를 쓴다.
+# 센서 출력 8~30: 포화 (T, p, h, ρ 각 둘), 포화 (u, v 각 둘), 열역학 (T, h, ρ, v, s), 수송 (μ, ν, k, Pr), 건도, 기공률.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 4.0
+n_steps = 200
+
+[[block]]
+name = "u1"
+type = "sine_wave"
+amplitude = 40.0
+bias = 340.0
+frequency_SI = 0.25
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "two_phase_fluid_properties_2p"
+nodes = ["n0"]
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_2p"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 3e5
+energy_spec = "superheating"
+reservoir_superheating = 20.0
+area_A = 1e-3
+
+[[block.component]]
+name = "restriction"
+type = "local_restriction_2p"
+nodes = ["n0", "n1"]
+restriction_type = "fixed"
+restriction_area = 2e-5
+area = 1e-3
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_chamber_2p"
+nodes = ["n1", "n2", "n5", "h"]
+volume = 2e-3
+num_ports = 3
+area_A = 1e-3
+area_B = 1e-3
+area_C = 1e-3
+energy_spec = "temperature"
+p_init = 2.5e5
+T_init = 425.0
+time_constant = 0.05
+
+[[block.component]]
+name = "thermal_resistance"
+type = "thermal_resistance"
+nodes = ["h", "s"]
+resistance = 0.005
+
+[[block.component]]
+name = "temperature_source"
+type = "controlled_temperature_source"
+nodes = ["ground", "s"]
+
+[[block.component]]
+name = "resistance_b"
+type = "flow_resistance_2p"
+nodes = ["n2", "n3"]
+delta_p_nominal = 2e4
+mdot_nominal = 0.005
+v_nominal = 0.7
+area = 1e-3
+
+[[block.component]]
+name = "flow_sensor"
+type = "flow_rate_sensor_2p"
+nodes = ["n3", "n4"]
+volumetric_flow_measure = true
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_2p"
+nodes = ["n4"]
+energy_spec = "enthalpy"
+reservoir_enthalpy = 2.0e6
+area_A = 1e-3
+
+[[block.component]]
+name = "resistance_c"
+type = "flow_resistance_2p"
+nodes = ["n5", "n6"]
+delta_p_nominal = 5e4
+mdot_nominal = 0.002
+area = 1e-3
+
+[[block.component]]
+name = "outlet_c"
+type = "reservoir_2p"
+nodes = ["n6"]
+pressure_spec = "specified"
+reservoir_pressure = 1.5e5
+energy_spec = "void_fraction"
+reservoir_void_fraction = 0.95
+area_A = 1e-3
+
+[[block.component]]
+name = "sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n2"]
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "gauge_sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["n1"]
+pressure_spec = "gauge"
+
+[[block.component]]
+name = "saturation_sensor_a"
+type = "saturation_properties_sensor_2p"
+nodes = ["n2"]
+pressure_measure = true
+energy_measure = "enthalpy"
+density_measure = "density"
+
+[[block.component]]
+name = "saturation_sensor_b"
+type = "saturation_properties_sensor_2p"
+nodes = ["n2"]
+temperature_measure = false
+energy_measure = "internal_energy"
+density_measure = "specific_volume"
+
+[[block.component]]
+name = "thermodynamic_sensor"
+type = "thermodynamic_properties_sensor_2p"
+nodes = ["n2"]
+temperature = true
+enthalpy = true
+density = true
+specific_volume = true
+entropy = true
+
+[[block.component]]
+name = "transport_sensor"
+type = "transport_properties_sensor_2p"
+nodes = ["n2"]
+kinematic_viscosity_measure = true
+thermal_conductivity_measure = true
+prandtl_number_measure = true
+
+[[block.component]]
+name = "quality_sensor"
+type = "vapor_quality_sensor_2p"
+nodes = ["n2"]
+
+[[block.component]]
+name = "void_fraction_sensor"
+type = "vapor_quality_sensor_2p"
+nodes = ["n2"]
+vapor_fraction_spec = "void_fraction"
+
+[[connection]]
+from = "u1:1"
+to = "net:1"

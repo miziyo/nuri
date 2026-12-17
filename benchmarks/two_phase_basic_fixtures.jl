@@ -7,17 +7,20 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 export TWO_PHASE_BASIC_MODELS, TWO_PHASE_BASIC_STEPS, TWO_PHASE_BASIC_END_S, TWO_PHASE_BASIC_INPUTS,
     TWO_PHASE_BASIC_REFERENCE_LIMITS, TWO_PHASE_BASIC_SIMSCAPE_LIMITS, TWO_PHASE_P1_RESERVOIRS, TWO_PHASE_P1_CHAMBERS,
     build_two_phase_basic_network, build_two_phase_basic_system, two_phase_network_p1, two_phase_basic_record,
+    TWO_PHASE_P2_RESERVOIRS, two_phase_network_p2, add_two_phase_property_sensors!, TWO_PHASE_SENSORS_REFERENCE_LIMITS,
+    TWO_PHASE_SENSORS_SIMSCAPE_LIMIT,
     two_phase_basic_relative_error
 
 const TWO_PHASE_BASIC_MODELS = ("TP1", "TP2")
 const TWO_PHASE_BASIC_STEPS = 200
-const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0)
+const TWO_PHASE_BASIC_END_S = (TP1=4.0, TP2=4.0, TP3=4.0)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # TP1: 조임 면적 [m²]. TP2: 온도 원천 [K].
 const TWO_PHASE_BASIC_INPUTS = (
     TP1=((1.5e-7, 3e-7, 0.5, 0.3),),
     TP2=((40.0, 340.0, 0.25, 0.0),),
+    TP3=((40.0, 340.0, 0.25, 0.0),),
 )
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다 (atol = 1e-3 rtol).
@@ -35,6 +38,14 @@ const TWO_PHASE_BASIC_REFERENCE_LIMITS = (
 # rtol 1e-10에서 simscape_two_phase_basic.m의 ode15s 결과 (RelTol 1e-10, AbsTol 1e-13)와 비교하는 한계다.
 # TP1: 측정 최대 2.73e-8 (DOPRI5)의 4배를 올림했다. TP2: 측정 최대 6.60e-8 (DOPRI5)의 4배를 올림했다.
 const TWO_PHASE_BASIC_SIMSCAPE_LIMITS = (TP1=2e-7, TP2=3e-7)
+
+# 작업 059g2 TP3 (TP2 + 절점 n2의 물성 센서)의 한계. 열은 DOPRI5, BDF, NDF 순이고 각 열은 rtol 1e-6, 1e-8, 1e-10이다.
+# 기준은 two_phase_basic_reference.m의 TP2 해 (ode89, RelTol 1e-13)의 절점 값에서 따로 계산한 센서 값이다.
+# 측정 (2026-12-17, DOPRI5 / BDF / NDF): 2.48e-5, 2.88e-6, 6.58e-8 / 9.13e-6, 2.37e-7, 4.80e-9 / 9.95e-6, 2.38e-7, 4.91e-9.
+# 한계는 측정값의 4배를 유효 숫자 1개로 올린 값이다. 기준해와 Simscape 기록의 차이는 9.8e-10이다.
+const TWO_PHASE_SENSORS_REFERENCE_LIMITS = ((1e-4, 2e-5, 3e-7), (4e-5, 1e-6, 2e-8), (4e-5, 1e-6, 2e-8))
+# rtol 1e-10에서 Simscape 기록 (ode15s, RelTol 1e-10)과 비교하는 한계다. 측정 최대 6.60e-8 (DOPRI5)의 4배를 올림했다.
+const TWO_PHASE_SENSORS_SIMSCAPE_LIMIT = 3e-7
 
 # 머리 줄 하나가 있는 쉼표 구분 CSV의 숫자를 행렬 (행 = 파일 행)로 읽는다.
 function read_csv_numbers(path)
@@ -118,6 +129,11 @@ function build_two_phase_basic_network(name)
     if name == "TP2"
         return two_phase_network_tp2()
     end
+    if name == "TP3"
+        network = two_phase_network_tp2()
+        add_two_phase_property_sensors!(network, "n2", "")
+        return network
+    end
     throw(ArgumentError("unknown two-phase model $name"))
 end
 
@@ -198,6 +214,66 @@ function two_phase_network_p1()
             previous = "c$(k - 1)"
         end
         add_component!(network, "chamber_link_$k", InfiniteFlowResistance2P(), previous, node)
+    end
+    return network
+end
+
+"""
+    add_two_phase_property_sensors!(network, node, suffix)
+
+절점 node에 059g2 물성 센서 묶음 (출력 23개)을 붙인다. 출력 순서는 two_phase_basic_models.m의
+property_sensor_blocks와 같다: 포화 (T_l, T_v, p_l, p_v, h_l, h_v, ρ_l, ρ_v), 포화 (u_l, u_v, v_l, v_v),
+열역학 (T, h, ρ, v, s), 수송 (μ, ν, k, Pr), 건도, 기공률.
+"""
+function add_two_phase_property_sensors!(network, node, suffix)
+    saturation_a = SaturationPropertiesSensor2P(; pressure_measure=true, energy_measure=:enthalpy,
+        density_measure=:density)
+    add_component!(network, "saturation_sensor_a" * suffix, saturation_a, node)
+    saturation_b = SaturationPropertiesSensor2P(; temperature_measure=false, energy_measure=:internal_energy,
+        density_measure=:specific_volume)
+    add_component!(network, "saturation_sensor_b" * suffix, saturation_b, node)
+    thermodynamic = ThermodynamicPropertiesSensor2P(; temperature=true, enthalpy=true, density=true,
+        specific_volume=true, entropy=true)
+    add_component!(network, "thermodynamic_sensor" * suffix, thermodynamic, node)
+    transport = TransportPropertiesSensor2P(; kinematic_viscosity_measure=true, thermal_conductivity_measure=true,
+        prandtl_number_measure=true)
+    add_component!(network, "transport_sensor" * suffix, transport, node)
+    add_component!(network, "quality_sensor" * suffix, VaporQualitySensor2P(), node)
+    add_component!(network, "void_fraction_sensor" * suffix, VaporQualitySensor2P(; vapor_fraction_spec=:void_fraction),
+        node)
+    return network
+end
+
+# P2 저장조: (압력 [Pa] (NaN = 대기), 에너지 지정, 생성자 키워드, 값). two_phase_basic_models.m의 P2와 같은 순서다.
+const TWO_PHASE_P2_RESERVOIRS = (
+    (2e6, :temperature, :reservoir_temperature_K, 480.0),
+    (5e5, :quality, :reservoir_quality, 0.3),
+    (3e5, :void_fraction, :reservoir_void_fraction, 0.9),
+    (1e6, :quality, :reservoir_quality, 0.05),
+    (1.5e5, :superheating, :reservoir_superheating_K, 30.0),
+    (NaN, :temperature, :reservoir_temperature_K, 300.0),
+)
+
+"""
+    two_phase_network_p2()
+
+P2 (059g2 정적 확인): 유량이 0인 저장조 6개를 무한 저항으로 잇고 저장조마다 물성 센서 묶음 (출력 23개)을 붙인다.
+"""
+function two_phase_network_p2()
+    network = PhysicalNetwork()
+    for (k, (pressure, spec, keyword, value)) in enumerate(TWO_PHASE_P2_RESERVOIRS)
+        node = "r$k"
+        if isnan(pressure)
+            reservoir = Reservoir2P(; energy_spec=spec, area_m2=1e-3, (keyword => value,)...)
+        else
+            reservoir = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure, energy_spec=spec,
+                area_m2=1e-3, (keyword => value,)...)
+        end
+        add_component!(network, "reservoir_$k", reservoir, node)
+        add_two_phase_property_sensors!(network, node, "_$k")
+        if k > 1
+            add_component!(network, "reservoir_link_$k", InfiniteFlowResistance2P(), "r$(k - 1)", node)
+        end
     end
     return network
 end
