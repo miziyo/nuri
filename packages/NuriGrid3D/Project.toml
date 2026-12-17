@@ -1,0 +1,20 @@
+name = "NuriGrid3D"
+uuid = "ad5b72ad-8c89-4c7a-8b41-90f9ed7089c4"
+version = "0.1.0"
+
+[deps]
+NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
+
+[sources]
+NuriCore = {path = "../NuriCore"}
+NuriGeometry = {path = "../NuriGeometry"}
+
+[compat]
+julia = "1.12"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
