@@ -7,13 +7,14 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 4 |
-| Simscape 비교 대기 | 500 (F1, F2) |
+| 끝난 블록 | 7 |
+| Simscape 비교 대기 | 500 (F1, F2), 500b (T1) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 500 IL 이음 4개 (Local Resistance, Elbow, Area Change, Pipe Bend). 문서 식으로 구현.
-- 500b TL·MA·G 이음 (같은 손실 식에 에너지 식).
+- 500b TL 이음 3개 (Local Resistance, Elbow, Area Change). Pipe Bend (TL)은 열 저장이 있어 관 작업 501로 옮긴다.
+- 500c MA·G 이음 (Local Resistance, Elbow, Pipe Bend (MA), Elbow, Pipe Bend (G)).
 - 500j 접합부 (T/Y/Cross, IL·TL·MA)와 Hydraulics 이음 6개: `.ssc`를 받은 뒤.
 - 501 관 (Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록).
 - 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야.
@@ -77,3 +78,4 @@
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
 | 500 IL 이음 (Local Resistance, Elbow, Area Change, Pipe Bend) | 4 | 대기 | 큐 등록, CSV 대기 |
+| 500b TL 이음 (Local Resistance, Elbow, Area Change) | 3 | 대기 | 큐 등록, CSV 대기 |

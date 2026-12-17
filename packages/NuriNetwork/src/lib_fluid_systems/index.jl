@@ -4,5 +4,7 @@
 include("fitting_tables.jl")
 include("il_fittings.jl")
 include("il_pipe_bend.jl")
+include("tl_fittings.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
+export LocalResistanceTL, ElbowTL, AreaChangeTL
