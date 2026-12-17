@@ -1,0 +1,51 @@
+# DFG 3D-1Z (Schäfer·Turek 1996): 사각 관로 안 원기둥, Re = 20, 정상 흐름.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/dfg_3d_1z.toml
+# 기준 구간: c_D 6.05–6.25, c_L 0.008–0.010, Δp 0.165–0.175 Pa.
+[case]
+name = "dfg_3d_1z"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.0e-3   # m²/s
+density = 1.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.5, 0.41, 0.41]
+
+# 원기둥: 축 z, 중심 (0.5, 0.2), 지름 0.1 m. 관로 벽을 뚫고 나가도록 길게 둔다.
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.5, 0.2, 0.205]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 0.6
+
+[boundary]
+x_min = { type = "inflow_parabolic", peak_velocity = 0.45 }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "wall"
+z_max = "wall"
+
+[grid]
+cell_size = "auto"
+
+[time]
+scheme = "auto"
+cfl = "auto"
+end_time = 30.0
+steady_tolerance = 1.0e-4
+initial = "auto"
+
+[report]
+# c = 2F / (ρ Ū² D H), Ū = 4 U_m / 9 = 0.2 m/s, D H = 0.1 × 0.41 m²
+reference_velocity = 0.2
+reference_area = 0.041
+force_method = "surface"
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.45, 0.2, 0.205]
+second = [0.55, 0.2, 0.205]
