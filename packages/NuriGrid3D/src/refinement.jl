@@ -25,7 +25,7 @@ struct GeometricRefinement{S <: Shape}
         if max_level < surface_level
             throw(ArgumentError("max_level $(max_level) must be >= surface_level $(surface_level)"))
         end
-        if !(curvature_tolerance > 0)
+        if isnan(curvature_tolerance) || curvature_tolerance <= 0
             throw(ArgumentError("curvature_tolerance must be positive, got $(curvature_tolerance)"))
         end
         return new{S}(shape, Int(surface_level), Int(max_level), Float64(curvature_tolerance))

@@ -43,7 +43,7 @@ function prepare_grid3d(shape::Shape; grid::AbstractDict=Dict{String, Any}(),
     extent = box_extent(body_box)
     longest_m = maximum(extent)
     thinnest_m = minimum(extent)
-    if !(thinnest_m > 0)
+    if isnan(thinnest_m) || thinnest_m <= 0
         throw(ArgumentError("shape bounding box must have positive size, got $(extent)"))
     end
 

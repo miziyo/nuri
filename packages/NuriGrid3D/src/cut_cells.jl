@@ -66,7 +66,7 @@ function cut_cell_grid(shape::Shape, tree::Octree; samples_per_axis::Integer=8, 
     if samples_per_axis < 1
         throw(ArgumentError("samples_per_axis must be positive, got $(samples_per_axis)"))
     end
-    if !(0 <= aggregation_threshold < 1)
+    if isnan(aggregation_threshold) || aggregation_threshold < 0 || aggregation_threshold >= 1
         throw(ArgumentError("aggregation_threshold must be in [0, 1), got $(aggregation_threshold)"))
     end
     cells = leaf_keys(tree)

@@ -192,7 +192,7 @@ using NuriCore
         @test AUTO_DEFEATURING_VALIDATED
         @test plan_defeaturing!(DecisionLog(), protected_scan, "auto"; impacts=impacts) == [protrusion.id]
         validated_log = DecisionLog()
-        @test isempty(NuriGeometry.decide_defeaturing!(validated_log, protected_scan, "auto", impacts, 0.01, true)) == false
+        @test !isempty(NuriGeometry.decide_defeaturing!(validated_log, protected_scan, "auto", impacts, 0.01, true))
         validated_decisions = Dict(decision.name => decision for decision in validated_log)
         @test validated_decisions["feature.$(cavity.id)"].value == "keep"
         @test validated_decisions["feature.$(protrusion.id)"].value == "remove"
