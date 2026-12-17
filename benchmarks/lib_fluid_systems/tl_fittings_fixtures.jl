@@ -167,8 +167,9 @@ function tabulated_residual(pa, pb, flow, rho, nu)
     diameter = sqrt(4 * area / π)
     reynolds = flow * diameter / (area * nu * rho)
     loss = lookup(DEFAULT_RE, DEFAULT_K, reynolds)
-    critical = T1_TABULATED.critical_reynolds * nu * rho * area / diameter
-    return pa - pb - loss / (2 * rho * area^2) * flow * sqrt(flow^2 + critical^2)
+    critical_loss = lookup(DEFAULT_RE, DEFAULT_K, T1_TABULATED.critical_reynolds)
+    critical = rho / 2 * critical_loss * (nu * T1_TABULATED.critical_reynolds / diameter)^2
+    return orifice(pa - pb, rho, area, loss, critical) - flow
 end
 
 const ELEMENTS = (

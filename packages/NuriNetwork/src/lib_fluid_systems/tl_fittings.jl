@@ -86,7 +86,7 @@ end
 
 - `:constant`: ṁ = S √(2ρ̄/K) Δp/(Δp² + Δp_cr²)^(1/4), K = K_BA + (K_AB − K_BA)/2 · (tanh(3Δp/Δp_cr) + 1),
   Δp_cr = ρ̄/2 · (K_AB + K_BA)/2 · (ν̄ Re_cr/D_h)², D_h = √(4S/π).
-- `:tabulated`: Δp = K(Re)/(2ρ̄S²) · ṁ √(ṁ² + ṁ_cr²), Re = ṁ D_h/(S ν̄ ρ̄), ṁ_cr = Re_cr ν̄ ρ̄ S/D_h.
+- `:tabulated`: 같은 ṁ 식에 K = K(Re)와 Δp_cr의 손실 계수 K(Re_cr)을 쓴다. Re = ṁ D_h/(S ν̄ ρ̄).
 단열이다: Φ_A + Φ_B = 0. 포트 대류 면적은 S다. 검사는 `LocalResistanceIL`과 같다.
 """
 struct LocalResistanceTL <: Component
@@ -139,22 +139,15 @@ component_internals(::TLFitting) = 6
 is_linear(::TLFitting) = false
 function limit_newton_step!(component::TLFitting, view, p, step)
     limit_two_port_steady_step!(step, component.fluid, view)
-    if tl_fitting_implicit(component.law)
+    if component isa AreaChangeTL
         limit_implicit_flow_step!(step, component, view, p)
     end
     return nothing
 end
 
 # 암시 꼴 법칙 (Δp − Δp(ṁ))은 ṁ = 0 근처 기울기가 작아 첫 Newton 걸음이 아주 크다.
-tl_fitting_implicit(law::LocalResistanceIL) = law.tabulated
-tl_fitting_implicit(::ElbowIL) = false
-tl_fitting_implicit(::AreaChangeIL) = true
-
-tl_fitting_small_area(law::LocalResistanceIL) = law.area_m2
-tl_fitting_small_area(law::AreaChangeIL) = min(law.area_a_m2, law.area_b_m2)
-
 # 새 |ṁ|을 max(2|ṁ|, S √(2 ρ |Δp|), ṁ_c)로 자른다. Δp는 걸음 전후 중 큰 값, ṁ_c는 임계 Re 유량이다.
-function limit_implicit_flow_step!(step, component::TLFitting, view, p)
+function limit_implicit_flow_step!(step, component::AreaChangeTL, view, p)
     fluid = component.fluid
     law = component.law
     index = view.internals[1]
@@ -166,15 +159,12 @@ function limit_implicit_flow_step!(step, component::TLFitting, view, p)
     used_temperature = clamp(internal(p, view, 5), fluid.minimum_temperature_K, fluid.maximum_temperature_K)
     density = tl_density(fluid, used_temperature, used_pressure).value
     viscosity = tl_kinematic_viscosity(fluid, used_temperature, used_pressure).value
-    area_m2 = tl_fitting_small_area(law)
+    area_m2 = min(law.area_a_m2, law.area_b_m2)
     diameter_m = sqrt(4 * area_m2 / π)
     critical_flow = law.critical_reynolds * viscosity * density * area_m2 / diameter_m
     flow = internal(p, view, 1)
     flow_limit = max(2 * abs(flow), area_m2 * sqrt(2 * density * drop), critical_flow)
-    new_flow = flow - step[index]
-    if abs(new_flow) > flow_limit
-        step[index] = flow - sign(new_flow) * flow_limit
-    end
+    limit_flow_magnitude!(step, index, flow, flow_limit)
     return nothing
 end
 initial_internals(component::TLFitting) = two_port_steady_start(component.fluid)
@@ -198,24 +188,22 @@ end
 """
     tl_fitting_flow_law(law, pressure_a, pressure_b, mass_flow, mean_density, mean_viscosity)
 
-열액체 이음의 유량 법칙 잔차 (식 1)다. 명시 꼴 (일정 계수 국부 저항, 엘보)은 ṁ − ṁ(Δp) [kg/s],
-암시 꼴 (표 국부 저항, 단면 변화)은 Δp − Δp(ṁ) [Pa]다. 인자는 이중수다.
+열액체 이음의 유량 법칙 잔차 (식 1)다. 국부 저항과 엘보는 ṁ − ṁ(Δp) [kg/s],
+암시 꼴인 단면 변화는 Δp − Δp(ṁ) [Pa]다. 인자는 이중수다.
 """
 function tl_fitting_flow_law(law::LocalResistanceIL, pressure_a, pressure_b, mass_flow, mean_density, mean_viscosity)
     area_m2 = law.area_m2
     diameter_m = law.hydraulic_diameter_m
+    difference = pressure_a - pressure_b
+    critical_pressure = fitting_critical_pressure(mean_density, law.critical_loss_coefficient, mean_viscosity,
+        law.critical_reynolds, diameter_m)
     if law.tabulated
-        dynamic_viscosity = mean_viscosity * mean_density
-        reynolds = mass_flow * diameter_m / (area_m2 * dynamic_viscosity)
+        reynolds = mass_flow * diameter_m / (area_m2 * mean_viscosity * mean_density)
         loss = fitting_table_lookup(law.reynolds_table, law.loss_table, reynolds)
-        critical_flow = law.critical_reynolds * dynamic_viscosity * area_m2 / diameter_m
-        drop = loss / (2 * mean_density * area_m2^2) * mass_flow * sqrt(mass_flow^2 + critical_flow^2)
-        return pressure_a - pressure_b - drop
+        return tabulated_fitting_residual(mass_flow, difference, mean_density, area_m2, loss, critical_pressure)
     end
     forward = law.forward_loss_coefficient
     reverse = law.reverse_loss_coefficient
-    difference = pressure_a - pressure_b
-    critical_pressure = mean_density / 2 * (forward + reverse) / 2 * (mean_viscosity * law.critical_reynolds / diameter_m)^2
     loss = reverse + (forward - reverse) / 2 * (tanh(3 * difference / critical_pressure) + 1)
     return mass_flow - fitting_mass_flow(difference, mean_density, area_m2, loss, critical_pressure)
 end
@@ -231,22 +219,7 @@ function tl_fitting_flow_law(law::AreaChangeIL, pressure_a, pressure_b, mass_flo
     diameter_m = sqrt(4 * small_area_m2 / π)
     dynamic_viscosity = mean_viscosity * mean_density
     threshold_flow = law.critical_reynolds * dynamic_viscosity * small_area_m2 / diameter_m
-    if law.tabulated
-        reynolds_size = abs(mass_flow) * diameter_m / (small_area_m2 * dynamic_viscosity)
-        contraction_loss = fitting_table_lookup(law.reynolds_table, law.contraction_loss_table, reynolds_size)
-        expansion_loss = fitting_table_lookup(law.reynolds_table, law.expansion_loss_table, reynolds_size)
-    else
-        contraction_loss = law.contraction_loss
-        expansion_loss = law.expansion_loss
-    end
-    if law.contraction_from_a
-        forward_loss = contraction_loss
-        reverse_loss = expansion_loss
-    else
-        forward_loss = expansion_loss
-        reverse_loss = contraction_loss
-    end
-    loss = reverse_loss + (forward_loss - reverse_loss) / 2 * (tanh(3 * mass_flow / threshold_flow) + 1)
+    loss = area_change_loss(law, mass_flow, dynamic_viscosity, threshold_flow)
     recovery = mass_flow^2 / (2 * mean_density) * (1 / law.area_b_m2^2 - 1 / law.area_a_m2^2)
     loss_drop = loss / (2 * mean_density * small_area_m2^2) * mass_flow * sqrt(mass_flow^2 + threshold_flow^2)
     return pressure_a - pressure_b - recovery - loss_drop
