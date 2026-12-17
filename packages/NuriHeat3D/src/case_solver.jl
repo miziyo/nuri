@@ -245,10 +245,11 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
             goal === nothing ? (false, "목표 ([goal])가 없어 처음 격자로 풂") :
                                (true, "목표 '$(goal.name)'가 있어 목표 기준으로 세분화함")
         end
-        if refine == true && goal === nothing
+        refine_enabled = refine isa Bool && refine
+        if refine_enabled && goal === nothing
             throw(ArgumentError("goal_refinement needs a [goal] table"))
         end
-        if refine == true
+        if refine_enabled
             tolerance = Float64(get(mesh_params, "goal_tolerance", 0.01))
             adaptive = solve_goal_adaptive(problem, goal, tree; tolerance=tolerance, max_level=settings.max_level, log=log)
             space = adaptive.solution.operator.space

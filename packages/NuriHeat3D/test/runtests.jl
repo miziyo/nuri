@@ -166,7 +166,7 @@ using Test
         @test result.probe_values_K[1] ≈ 310.0 rtol = 1e-7
         decisions = Dict(decision.name => decision for decision in result.decisions)
         @test decisions["mesh.root_cells"].mode == :auto
-        @test decisions["mesh.goal_refinement"].value == false
+        @test !decisions["mesh.goal_refinement"].value
         @test occursin("Probe middle", heat3d_summary(result))
         params["probe"] = Any[Dict{String, Any}("name" => "outside", "point" => [1.0, 0.0, 0.0])]
         @test_throws ArgumentError run_heat3d_case(params)

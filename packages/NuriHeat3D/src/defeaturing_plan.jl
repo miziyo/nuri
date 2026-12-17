@@ -38,7 +38,7 @@ end
 function plan_defeaturing_by_impact!(log::NuriCore.DecisionLog, problem::HeatProblem3D, goal::RegionAverageTemperature,
                                      scan::FeatureScan; mesh, tolerance::Real=0.01, mode::AbstractString="auto",
                                      max_iterations::Integer=4)
-    if !(mode in DEFEATURING_MODES)
+    if mode ∉ DEFEATURING_MODES
         throw(ArgumentError("defeaturing mode must be one of $(DEFEATURING_MODES), got $(repr(mode))"))
     end
     if tolerance <= 0
@@ -78,7 +78,7 @@ function plan_defeaturing_by_impact!(log::NuriCore.DecisionLog, problem::HeatPro
             break
         end
         for feature_id in candidates
-            if !(feature_id in accepted)
+            if feature_id ∉ accepted
                 restored_bounds[feature_id] = cumulative[feature_id]
             end
         end

@@ -251,7 +251,8 @@ end
 열원이나 경계 값 가운데 함수 (시간에 따라 바뀔 수 있음)가 있으면 참. 거짓이면 하중을 한 번만 조립한다.
 """
 function load_depends_on_time(problem::HeatProblem3D)
-    if !(problem.source_W_m3 isa Real)
+    source_is_constant = problem.source_W_m3 isa Real
+    if !source_is_constant
         return true
     end
     for condition in problem.boundary_conditions
