@@ -4,9 +4,10 @@
 
 ## 지금 (2026-12-17)
 
-- 작업: 059g2 2상 유체 물성 센서 4개 (준비).
-- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059g1로 67개를 끝냈다. 습공기 22개를 모두 끝냈다. 2상 유체는 16개 중 10개를 끝냈다.
-- 직전 완료: 059g1 2상 유체 분야 (IAPWS-IF97 물 표, 밀도 미분표)와 블록 10개 병합. 기준해와 rtol 1e-10에서 BDF 1.9e-9 (TP1 끓음), 3.3e-9 (TP2 응축). 정적 망 P1은 Simscape와 6e-13. Simscape 기록은 기준해와 1.1e-9, 7.6e-10 다르다.
+- 작업: 059g3 2상 유체 원천 2개 (Pressure Source, Flow Rate Source). Simscape 기록과 독립 기준해를 만들었고 코드를 넣는 중이다.
+- 단계: 유체 묶음 8 (76개) 진행 중. 059a~059g2로 71개를 끝냈다. 습공기 22개를 모두 끝냈다. 2상 유체는 16개 중 14개를 끝냈다.
+- 직전 완료: 059g2 2상 유체 물성 센서 4개 (포화, 열역학, 수송, 건도) 병합. 정적 기록 P2 (출력 138개)는 Simscape와 4e-15. TP3 기준해와 rtol 1e-10에서 BDF 4.8e-9, NDF 4.9e-9, DOPRI5 6.6e-8.
+- 그 전: 059g1 2상 유체 분야 (IAPWS-IF97 물 표, 밀도 미분표)와 블록 10개 병합. 기준해와 rtol 1e-10에서 BDF 1.9e-9 (TP1 끓음), 3.3e-9 (TP2 응축). 정적 망 P1은 Simscape와 6e-13. Simscape 기록은 기준해와 1.1e-9, 7.6e-10 다르다.
 - 그 전: 059e3b 체적실 S 포트, 체적실 습기 원천 모드 (없음, 상수, 입력), Moisture Source, Trace Gas Source 병합. MA5 기준해와 rtol 1e-10에서 BDF 1.0e-8, NDF 7.8e-9, DOPRI5 1.5e-7 (M = 0 꺾임, rtol과 함께 줄어듦). Simscape 기록은 기준해와 1.8e-10 다르다.
 - 그 전: 059e3a 습공기 Pressure Source, Flow Rate Source, Moisture Separator 병합. Simscape 정적 기록 P3 (갈래 10개, 출력 104개)와 8.4e-15 안. MA4 기준해와 rtol 1e-10에서 5.2e-7 안 (가장 큰 오차는 분리기 W, rtol과 함께 줄어듦), Simscape와 5.2e-7. Simscape 기록은 기준해와 1.6e-9 다르다.
 - 그 전: 059e2 습공기 센서 3개와 Measurement Selector 병합. MA3 기준해와 rtol 1e-10에서 1.9e-7 안.
