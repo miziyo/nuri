@@ -7,18 +7,20 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 0 |
-| Simscape 비교 대기 | 없음 |
+| 끝난 블록 | 119 |
+| Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 먼저 PC 큐 `lib_fluid_valves_block_parameters()`로 매개변수 이름을 받는다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
-- 400 개구 면적 공통 식과 오리피스 (Orifice, Annular Leakage, Spool Orifice, Variable Overlapping, H Orifices 9개). 분야별 국부 조임 (Local Restriction) 블록을 다시 쓴다.
-- 401 방향 제어 밸브 (IL)와 Hydraulics 방향 밸브 20개 (같은 개구 표).
-- 402 방향 제어 밸브 (TL, G, MA, 2P). 401의 개구 식에 분야만 바꾼다.
-- 403 유량 제어 밸브 (Ball, Gate, Needle, Poppet, 압력 보상), 모든 분야.
-- 404 압력 제어 밸브 (Relief, Reducing, Compensator, Counterbalance), 모든 분야.
-- 405 체크 밸브, 파일럿 체크, 셔틀, 온도 제어, 팽창 밸브.
-- 406 밸브 작동기와 밸브 힘 (Fluids 2개, Hydraulics 11개, IL 4개).
+- 400 개구 면적 공통 식과 오리피스 (IL 4개, H Orifices 9개). 끝.
+- 401 분야별 Orifice (G, TL, MA, 2P)와 Flow Coefficient Parameterized Valve (TL). 끝.
+- 402 방향 제어 밸브 IL 6개 (2W, 3W, 4W2P, 4W3P, MwNp, Solenoid)와 Hydraulics 14개. 끝. Cartridge 2개와 Remote Control Valve는 408로.
+- 403 방향 제어 밸브 (G 3, TL 4, MA 4, 2P 2). 끝.
+- 404 유량 제어 밸브 (Ball, Gate, Needle, Poppet) 16개. 끝.
+- 405 압력 제어 밸브 (Relief, Check, Reducing, Compensator) 22개. 끝.
+- 406 파일럿 체크, 카운터밸런스, 3방향 감압, 셔틀 12개. 끝.
+- 408 압력 보상 유량 밸브 4개, 온도 제어 3개 (G, TL, MA), Cartridge Valve Insert 3개 (IL, H, H 원뿔) 끝. 남은 것: Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P), Hydraulically Operated Remote Control Valve (H)는 .ssc 뒤.
+- 407 밸브 작동기와 힘 8개 끝. 남은 9개 (2/3-Position, Valve Actuator, Proportional and Servo-Valve Actuator, Servo Cylinder, Valve Hydraulic Force, Spool Orifice Hydraulic Force, Double-Acting Servo Valve Actuator (IL), Multiposition)는 .ssc 뒤.
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
 
@@ -26,6 +28,7 @@
 
 | 라이브러리 | 절 | 그룹 | 블록 |
 |---|---|---|---|
+| 400 오리피스 | 13 | (이 PR) | 대기 |
 | Simscape Fluids (Hydraulics) | Orifices | - | 9 |
 | Simscape Fluids (Hydraulics) | Valves | Directional Valves | 20 |
 | Simscape Fluids (Hydraulics) | Valves | Flow Control Valves | 9 |
@@ -59,3 +62,14 @@
 
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
+| 400 오리피스 | 13 | PR 대기 | 대기 (CSV 없음) |
+| 401 분야별 오리피스 | 5 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
+| 402 방향 밸브 | 20 | PR 대기 | 대기 (CSV 없음) |
+| 403 분야별 방향 밸브 | 13 | PR 대기 | 국부 조임과 동치 시험으로 대신함 |
+| 404 유량 제어 밸브 | 16 | PR 대기 | F1 (IL), F2 (H) 손으로 쓴 식 기준해 |
+| 405 압력 제어 밸브 | 22 | PR 대기 | P1 (IL), P2 (H) 손으로 쓴 식 기준해 |
+| 406 경로 압력 밸브 | 12 | PR 대기 | C1 (IL), C2 (H) 손으로 쓴 식 기준해 |
+| 407 밸브 작동기와 힘 (1차분) | 8 | PR 대기 | 해석해 (1차 지연) |
+| 408 압력 보상 유량 밸브 (1차분) | 4 | PR 대기 | 손으로 쓴 식 (단위 시험) |
+| 408 온도 제어 밸브 | 3 | PR 대기 | 국부 조임과 동치 시험 |
+| 408 카트리지 밸브 삽입체 | 3 | PR 대기 | 손으로 쓴 식 (단위 시험) |
