@@ -1,0 +1,41 @@
+# 작업 202b: Driveline 케이블, 로프 드럼, 공기 스프링, 충격 흡수기의 포트, 모드, 힘 식을 검증한다.
+
+@testset "202b Driveline 케이블·로프 드럼·공기 스프링·충격 흡수기" begin
+    @testset "1. 포트와 상태" begin
+        translational = (MechanicalTranslational, MechanicalTranslational)
+        @test port_domains(Cable()) == translational
+        @test component_guards(Cable()) == 1
+        @test initial_mode(Cable(; initial_elongation_m=0.01)) == 1
+        @test initial_mode(Cable(; initial_elongation_m=-0.01)) == 0
+        @test port_domains(RopeDrum()) == (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
+        @test component_states(RopeDrum()) == 2
+        @test initial_mode(RopeDrum(; initial_elongation_A_m=0.1)) == 1
+        @test initial_mode(RopeDrum(; initial_elongation_B_m=0.1)) == 2
+        @test next_mode(RopeDrum(), 3, 1) == 2
+        @test next_mode(RopeDrum(), 0, 2) == 2
+        @test port_domains(AirSpring()) == translational
+        @test composite_port_domains(ShockAbsorber()) == translational
+        @test length(composite_parts(ShockAbsorber())) == 3
+    end
+
+    @testset "2. 장력과 공기 스프링 힘" begin
+        # 팽팽: T = k x + c ẋ. 미는 쪽 (k x + c ẋ < 0)과 느슨은 0.
+        @test cable_tension(100.0, 2.0, 0.1, 1.0, true) == (12.0, 2.0)
+        @test cable_tension(100.0, 2.0, 0.1, -10.0, true) == (0.0, 0.0)
+        @test cable_tension(100.0, 2.0, 0.1, 1.0, false) == (0.0, 0.0)
+        spring = AirSpring(; piston_area_m2=0.01, initial_length_m=0.2, initial_pressure_Pa=2e5,
+            atmospheric_pressure_Pa=1e5, polytropic_index=1.0)
+        # 등온 (n = 1): 반만 누르면 압력 두 배, F = (4e5 − 1e5) 0.01 = 3000 N.
+        @test air_spring_force(spring, 0.1) ≈ 3000.0
+        @test air_spring_force(spring, 0.0) ≈ 1000.0
+    end
+
+    @testset "3. 매개변수 검사" begin
+        @test_throws ArgumentError Cable(; stiffness_N_m=0)
+        @test_throws ArgumentError Cable(; damping_N_s_m=-1)
+        @test_throws ArgumentError RopeDrum(; radius_m=0)
+        @test_throws ArgumentError AirSpring(; polytropic_index=0.5)
+        @test_throws ArgumentError AirSpring(; initial_compression_m=0.3)
+        @test_throws ArgumentError ShockAbsorber(; damping_N_s_m=-1)
+    end
+end

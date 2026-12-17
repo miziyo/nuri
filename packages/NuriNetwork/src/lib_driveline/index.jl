@@ -29,3 +29,9 @@ include("flexible_shaft.jl")
 export VariableRatioTransmission, UniversalJoint, universal_joint_ratio
 export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques
 export FlexibleShaft
+
+include("cable_rope.jl")
+include("air_spring.jl")
+include("shock_absorber.jl")
+
+export Cable, RopeDrum, cable_tension, AirSpring, air_spring_force, ShockAbsorber
