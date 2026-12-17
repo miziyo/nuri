@@ -17,6 +17,7 @@ include("pressure_control_valves.jl")
 include("pressure_control_blocks.jl")
 include("pressure_path_valves.jl")
 include("pressure_path_blocks.jl")
+include("valve_actuators.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -47,3 +48,6 @@ export PressureControl, PressurePath, PressurePathValve
 export PilotOperatedCheckValveIL, CounterbalanceValveIL, PressureReducingThreeWayValveIL, ShuttleValveIL,
        PilotOperatedCheckValveH, CounterbalanceValveH, PressureReducingThreeWayValveH, ShuttleValveH,
        PilotOperatedCheckValveG, PilotOperatedCheckValveTL, PilotOperatedCheckValveMA, CounterbalanceValveTL
+export SpoolOrificeFlowForceIL, ProportionalValveActuator, PressureForceActuator, PilotValveActuatorIL,
+       CartridgeValveActuatorIL, HydraulicSingleActingValveActuator, HydraulicDoubleActingValveActuator,
+       HydraulicCartridgeValveActuator, HydraulicFourPortCartridgeValveActuator
