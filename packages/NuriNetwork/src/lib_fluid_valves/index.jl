@@ -10,6 +10,7 @@ include("hydraulic_orifices.jl")
 include("domain_orifices.jl")
 include("spool_valves.jl")
 include("directional_valves.jl")
+include("domain_spool_valves.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -21,3 +22,7 @@ export TwoWayDirectionalValveIL, ThreeWayDirectionalValveIL, FourWayTwoPositionV
        MWayNPositionValveIL, SolenoidValveIL
 export TwoWayDirectionalValveH, ThreeWayDirectionalValveH, FourWayDirectionalValveH, FourWayDirectionalValveVariantH,
        FourWayIdealValveH, SixWayDirectionalValveAH
+export DomainSpoolValve, TwoWayDirectionalValveG, ThreeWayDirectionalValveG, FourWayThreePositionValveG,
+       TwoWayDirectionalValveTL, ThreeWayDirectionalValveTL, FourWayTwoPositionValveTL, FourWayThreePositionValveTL,
+       TwoWayDirectionalValveMA, ThreeWayDirectionalValveMA, FourWayTwoPositionValveMA, FourWayThreePositionValveMA,
+       FourWayTwoPositionValve2P, FourWayThreePositionValve2P
