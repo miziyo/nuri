@@ -44,3 +44,11 @@ export checked_positive_parameter, checked_nonnegative_parameter
 export VehicleBody, vehicle_drag_force
 export MagicFormulaCoefficients, magic_formula, tire_slip, TireRoadInteractionMagicFormula, TireMagicFormula,
        TireSimple
+
+include("generic_engine.jl")
+include("propellers.jl")
+include("wind_turbine.jl")
+
+export GenericEngine, engine_maximum_torque
+export Propeller, AerodynamicPropeller, MarinePropeller, propeller_loads
+export WindTurbine, wind_turbine_torque
