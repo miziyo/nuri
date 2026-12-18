@@ -286,3 +286,9 @@ include("case_registry_320d.jl")
 
 export FuelCellEquivalentCircuit, fuel_cell_lambda_from_humidity, fuel_cell_conductivity_S_m,
     fuel_cell_overpotential_V, fuel_cell_membrane_resistance_Ohm, fuel_cell_diffusion_m2_s, fuel_cell_drag_coefficient
+
+# 작업 320e: 냉각판 (Edge Cooling, Parallel Channels, U-shaped Channels).
+include("cooling_plates.jl")
+include("case_registry_320e.jl")
+
+export BatteryCoolingPlate, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
