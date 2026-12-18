@@ -11,6 +11,10 @@
 # - M3: PMSM, 델타 권선, L_s 2.5 mH, L_m −0.3 mH, M_s 0.5 mH, ψm 0.08 Wb. 0.2 s.
 # - M4: Synchronous Reluctance Machine 기본 인덕턴스 (L_d 3.1 mH, L_q 4 mH, L_0 0.5 mH), N 2, R_s 0.7 Ω,
 #       Y 권선 + 영상 포함, 처음 회전자각 0.5 rad. 0.2 s.
+# - B1 (310e): BLDC 최대 자속 0.1 Wb, θ_F π/6, N 2, L_d = L_q 2 mH, Y 권선 + 영상 포함. 0.2 s.
+# - B2 (310e): BLDC ∂ψ/∂θ 표 (비대칭), q축 정의, 델타 권선, L_d 2 mH, L_q 3 mH. 0.2 s.
+# - B3 (310e): BLDC 최대 역기전력 20 V (측정 속도 100 rad/s), θ_F π/4, Y 권선 + 영상 제외. 0.2 s.
+# BLDC 기준해의 사다리꼴은 블록의 표와 따로 조각 함수로 쓴다.
 module ElectricalSynchronousMachinesFixtures
 
 using LinearAlgebra
@@ -20,7 +24,7 @@ using NuriSystem
 
 export MACHINE_CASE_NAMES, MACHINE_CASES, machine_case_system, machine_reference_outputs, machine_relative_error
 
-const MACHINE_CASE_NAMES = ("M1", "M2", "M3", "M4")
+const MACHINE_CASE_NAMES = ("M1", "M2", "M3", "M4", "B1", "B2", "B3")
 const MACHINE_CASES = Dict(name => (stop_s=0.2, steps=400) for name in MACHINE_CASE_NAMES)
 
 const SUPPLY_PEAK_V = sqrt(2) * 100 / sqrt(3)
@@ -29,8 +33,23 @@ const LINE_RESISTANCE_OHM = 1.0
 const LOAD_DAMPING = 1e-3
 
 # 경우별 기계 매개변수. winding은 :wye_zero, :wye, :delta.
+const B2_ANGLES_DEG = [0.0, 30.0, 60.0, 100.0, 150.0, 180.0]
+const B2_SLOPES = [0.0, -0.2, -0.25, 0.1, 0.3, 0.0]
+
 function machine_parameters(name)
-    common = (N=2, Rs=0.5, J=0.01, B=1e-3, offset=0.0, angle0=0.3)
+    common = (N=2, Rs=0.5, J=0.01, B=1e-3, offset=0.0, angle0=0.3, profile=:sine)
+    if name == "B1"
+        # h = 2 ψ_max/(θ_F + θ_W), θ_W = (π/N − θ_F)/2.
+        flat = pi / 6
+        return merge(common, (winding=:wye_zero, Ld=2e-3, Lq=2e-3, L0=1e-3, flux=0.0, profile=:trapezoid,
+            flat=flat, height=0.2 / (flat + (pi / 2 - flat) / 2)))
+    elseif name == "B2"
+        return merge(common, (winding=:delta, Ld=2e-3, Lq=3e-3, L0=1e-3, flux=0.0, profile=:table,
+            offset=-pi / 2))
+    elseif name == "B3"
+        return merge(common, (winding=:wye, Ld=2e-3, Lq=2e-3, L0=1e-3, flux=0.0, profile=:trapezoid,
+            flat=pi / 4, height=0.2))
+    end
     if name == "M1"
         return merge(common, (winding=:wye_zero, Ld=2e-3, Lq=3e-3, L0=1e-3, flux=0.1))
     elseif name == "M2"
@@ -47,7 +66,21 @@ end
 function machine_component(name)
     p = machine_parameters(name)
     speed = 2pi * SUPPLY_HZ / p.N
-    if name == "M1"
+    if name == "B1"
+        return BLDC(; flux_linkage_Wb=0.1, flat_angle_rad=pi / 6, pole_pairs=p.N, d_inductance_H=p.Ld,
+            q_inductance_H=p.Lq, zero_inductance_H=p.L0, resistance_Ohm=p.Rs, inertia_kg_m2=p.J,
+            damping_N_m_s_rad=p.B, initial_speed_rad_s=speed, initial_angle_rad=p.angle0)
+    elseif name == "B2"
+        return BLDC(; emf_profile=:slope_table, slope_table_Wb_rad=B2_SLOPES, table_angles_deg=B2_ANGLES_DEG,
+            pole_pairs=p.N, rotor_angle=:q_axis, winding=:delta, d_inductance_H=p.Ld, q_inductance_H=p.Lq,
+            zero_inductance_H=p.L0, resistance_Ohm=p.Rs, inertia_kg_m2=p.J, damping_N_m_s_rad=p.B,
+            initial_speed_rad_s=speed, initial_angle_rad=p.angle0)
+    elseif name == "B3"
+        return BLDC(; emf_profile=:max_emf, max_emf_V=20, measurement_speed_rad_s=100, flat_angle_rad=pi / 4,
+            pole_pairs=p.N, zero_sequence=:exclude, d_inductance_H=p.Ld, q_inductance_H=p.Lq,
+            zero_inductance_H=p.L0, resistance_Ohm=p.Rs, inertia_kg_m2=p.J, damping_N_m_s_rad=p.B,
+            initial_speed_rad_s=speed, initial_angle_rad=p.angle0)
+    elseif name == "M1"
         return PMSM(; pole_pairs=p.N, flux_linkage_Wb=p.flux, d_inductance_H=p.Ld, q_inductance_H=p.Lq,
             zero_inductance_H=p.L0, resistance_Ohm=p.Rs, inertia_kg_m2=p.J, damping_N_m_s_rad=p.B,
             initial_speed_rad_s=speed, initial_angle_rad=p.angle0)
@@ -127,9 +160,39 @@ function inductance_matrices(p, electrical)
     return L, dL
 end
 
-# 영구 자석 자속의 θ_e 미분: ψ_k = ψm cos(θ_e + θ_k).
+# BLDC 한 상의 ∂ψ/∂θ_r (기계각 x, 주기 2π/N). 사다리꼴: 0 → −h → +h → 0.
+function bldc_slope(p, x)
+    period = 2pi / p.N
+    x = mod(x, period)
+    if p.profile == :table
+        angles = deg2rad.(B2_ANGLES_DEG)
+        for k in 1:(length(angles) - 1)
+            if x <= angles[k + 1]
+                return B2_SLOPES[k] + (B2_SLOPES[k + 1] - B2_SLOPES[k]) * (x - angles[k]) / (angles[k + 1] - angles[k])
+            end
+        end
+        return B2_SLOPES[end]
+    end
+    ramp = (period / 2 - p.flat) / 2
+    if x < ramp
+        return -p.height * x / ramp
+    elseif x < ramp + p.flat
+        return -p.height
+    elseif x < 3ramp + p.flat
+        return -p.height + 2p.height * (x - ramp - p.flat) / (2ramp)
+    elseif x < period - ramp
+        return p.height
+    end
+    return p.height * (period - x) / ramp
+end
+
+# 영구 자석 자속의 θ_e 미분 (사인: ψ_k = ψm cos(θ_e + θ_k)). BLDC는 θ_r 미분을 N으로 나눈다.
 function magnet_flux_slope(p, electrical)
-    return -p.flux .* [sin(electrical), sin(electrical - 2pi / 3), sin(electrical + 2pi / 3)]
+    if p.profile == :sine
+        return -p.flux .* [sin(electrical), sin(electrical - 2pi / 3), sin(electrical + 2pi / 3)]
+    end
+    return [bldc_slope(p, electrical / p.N), bldc_slope(p, (electrical - 2pi / 3) / p.N),
+        bldc_slope(p, (electrical + 2pi / 3) / p.N)] ./ p.N
 end
 
 function machine_reference_model(name)

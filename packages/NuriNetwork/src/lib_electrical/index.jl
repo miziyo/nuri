@@ -193,7 +193,7 @@ export AverageValueDCDCConverter, dcdc_voltage_ratio, AverageValueRectifier, Ave
 include("synchronous_machines_pm.jl")
 include("case_registry_310b.jl")
 
-export PMSM, SynchronousReluctanceMachine, synchronous_machine_dq_inductances
+export PMSM, SynchronousReluctanceMachine, synchronous_machine_dq_inductances, BLDC, bldc_trapezoid_table
 
 # 작업 310c: Induction Machine Squirrel Cage, Induction Machine Wound Rotor.
 include("induction_machines.jl")

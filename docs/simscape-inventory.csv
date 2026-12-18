@@ -364,7 +364,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Stack","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Stack",""
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Solenoid","ee_lib/Electromechanical/Mechatronic Actuators/Solenoid",""
 "Simscape Electrical","Electromechanical","","Motor & Drive (System Level)","ee_lib/Electromechanical/Motor & Drive (System Level)",""
-"Simscape Electrical","Electromechanical","Permanent Magnet","BLDC","ee_lib/Electromechanical/Permanent Magnet/BLDC",""
+"Simscape Electrical","Electromechanical","Permanent Magnet","BLDC","ee_lib/Electromechanical/Permanent Magnet/BLDC","lib_electrical/bench_synchronous_machines (310e B1~B3)"
 "Simscape Electrical","Electromechanical","Permanent Magnet","FEM-Parameterized PMSM","ee_lib/Electromechanical/Permanent Magnet/FEM-Parameterized PMSM",""
 "Simscape Electrical","Electromechanical","Permanent Magnet","Hybrid Excitation PMSM","ee_lib/Electromechanical/Permanent Magnet/Hybrid Excitation PMSM",""
 "Simscape Electrical","Electromechanical","Permanent Magnet","PMLSM","ee_lib/Electromechanical/Permanent Magnet/PMLSM",""
