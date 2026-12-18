@@ -7,14 +7,14 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
         falling = DFlipFlop()
         rising = DFlipFlop(; edge=:rising)
         # (D, Clk): 하강 가장자리에서만 Q = D.
-        @test sequential_next_q(falling, (true, true), (true, false), false) == true
-        @test sequential_next_q(falling, (true, false), (true, true), false) == false
-        @test sequential_next_q(rising, (true, false), (true, true), false) == true
-        @test sequential_next_q(rising, (false, true), (true, true), false) == false
-        @test sequential_next_q(falling, nothing, (true, false), false) == false
+        @test sequential_next_q(falling, (true, true), (true, false), false)
+        @test !(sequential_next_q(falling, (true, false), (true, true), false))
+        @test sequential_next_q(rising, (true, false), (true, true), false)
+        @test !(sequential_next_q(rising, (false, true), (true, true), false))
+        @test !(sequential_next_q(falling, nothing, (true, false), false))
         latch = DLatch()
-        @test sequential_next_q(latch, nothing, (true, true), false) == true
-        @test sequential_next_q(latch, (true, true), (false, false), true) == true
+        @test sequential_next_q(latch, nothing, (true, true), false)
+        @test sequential_next_q(latch, (true, true), (false, false), true)
         sr = SRLatch()
         @test [sequential_next_q(sr, nothing, bits, true) for bits in ((false, false), (false, true), (true, false),
             (true, true))] == [true, false, true, false]

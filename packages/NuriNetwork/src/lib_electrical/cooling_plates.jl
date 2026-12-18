@@ -250,7 +250,12 @@ function cooling_element_node(name, plate::BatteryCoolingPlate, sheet, j, merged
     return "$name/s$sheet/e$j"
 end
 
-# 관 목록: (부품 이름, A 마디, B 마디, 붙는 판 요소 또는 0, PipeTL).
+"""
+    cooling_pipe_layout(name, plate, fluid_in, fluid_out)
+
+냉각판의 관 목록을 돌려준다. 항목은 (부품 이름, A 마디, B 마디, 벽 H가 붙는 판 요소 j 또는 0 (단열), `PipeTL`)이다.
+요소 번호는 j = i_x + (i_y − 1) n_x이고 연결은 `BatteryCoolingPlate` 문서의 표와 같다.
+"""
 function cooling_pipe_layout(name, plate::BatteryCoolingPlate, fluid_in, fluid_out)
     pipes = Tuple{String, String, String, Int, PipeTL}[]
     if plate.kind == :edge

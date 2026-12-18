@@ -31,7 +31,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "battery_hil_fixtures.jl"
         @test component.soc_port
         passive = Dict{String, Any}("name" => "b", "type" => "battery_passive_interface", "nodes" => ["p", "n"],
             "current_port" => false)
-        @test NuriNetwork.network_component_from_params(passive).current_port == false
+        @test !(NuriNetwork.network_component_from_params(passive).current_port)
         balancing = Dict{String, Any}("name" => "c", "type" => "battery_passive_balancing_interface",
             "nodes" => ["p1", "p2", "n1", "n2"], "balancingCircuitCount" => 2)
         @test NuriNetwork.network_component_from_params(balancing).circuit_count == 2

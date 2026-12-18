@@ -46,6 +46,12 @@ struct SineWaveform <: Waveform
     end
 end
 
+"""
+    waveform_value(waveform, time_s)
+
+파형의 시각 t [s] 값 u(t)다. SIN 파형은 u = u₀ + A e^{−θ (t − t_d)} sin(ω (t − t_d) + φ) (t < t_d이면 t = t_d로 둔다)이고,
+다른 파형은 각 타입 정의의 식을 따른다.
+"""
 function waveform_value(waveform::SineWaveform, time_s)
     elapsed_s = max(time_s - waveform.delay_s, 0.0)
     envelope = exp(-waveform.damping_1_s * elapsed_s)
@@ -53,6 +59,12 @@ function waveform_value(waveform::SineWaveform, time_s)
     return waveform.offset + waveform.amplitude * envelope * sin(angle_rad)
 end
 
+"""
+    waveform_rate(waveform, time_s)
+
+파형의 시간 미분 du/dt [1/s]다. SIN 파형은 t < t_d이면 0, 아니면
+du/dt = A e^{−θ τ} (ω cos(ω τ + φ) − θ sin(ω τ + φ)), τ = t − t_d다.
+"""
 function waveform_rate(waveform::SineWaveform, time_s)
     if time_s < waveform.delay_s
         return 0.0

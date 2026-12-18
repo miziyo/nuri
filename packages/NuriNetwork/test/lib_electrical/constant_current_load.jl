@@ -8,7 +8,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "constant_current_load_fi
         # G = √3 I / max(V, V_min): 평형 400 V면 상 실효 전류 = 400/√3 G = I.
         @test constant_current_load_conductance(load, 400.0) * 400 / sqrt(3) ≈ 5
         @test constant_current_load_conductance(load, 20.0) ≈ sqrt(3) * 5 / 50
-        @test load.has_fault == false
+        @test !(load.has_fault)
         @test component_guards(load) == 0
         faulted = ConstantCurrentLoadThreePhase(; fault_time_s=0.1)
         @test component_guards(faulted) == 1
