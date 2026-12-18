@@ -52,3 +52,9 @@ include("wind_turbine.jl")
 export GenericEngine, engine_maximum_torque
 export Propeller, AerodynamicPropeller, MarinePropeller, propeller_loads
 export WindTurbine, wind_turbine_torque
+
+include("transmissions.jl")
+
+export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
+export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
+       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission

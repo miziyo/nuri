@@ -1,0 +1,174 @@
+# 작업 205: Driveline 변속기의 정상 상태 기어비를 Willis 식 기준해와 비교한다 (T1~T6).
+# 기준해: 유성 기어 Willis 식 ω_S − ω_C = −r (ω_R − ω_C)와 잠긴 클러치의 ω_B = ω_F를
+# 마디 연결표 (PC MATLAB에서 뽑은 Simscape 변속기 연결망)로 따로 세워 푼다. 입력 ω = 1일 때
+# 출력 각속도의 역수가 기어비다. 모의는 입력 토크 1 N·m, 입력 관성 0.1, 출력 관성 1 kg·m²,
+# 두 축 감쇠 0.05 N·m·s/rad로 20 s를 돌리고 끝 시각의 ω_B/ω_F를 쓴다 (모든 클러치가 잠긴 뒤).
+module DrivelineTransmissionsBenchmark
+
+using LinearAlgebra
+using NuriNetwork
+using NuriODE: DormandPrince, BDF
+using NuriSystem
+using Printf
+using Test
+
+# 잠긴 클러치는 정확한 구속식이라 기어비 오차는 반올림 수준이다 (관측 최대 7.5e-13, T2 DOPRI5).
+const RATIO_LIMIT = 1e-10
+const STOP_S = 20.0
+const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
+
+# 연결표: 마디 이름, 유성 기어 (운반대, 링, 해, 링–해 비), 클러치 (기준, 반대, "case"는 케이스),
+# 클러치 표 (행 = 최고단 … 1단, 후진, 중립). Ravigneaux 기어는 (SL, C, SS, R, r_sl, r_ss)로 적는다.
+const TEN_SPEED = (
+    planetary=(("pg1c", "pg1r", "s12", 92 / 44), ("in", "pg2r", "s12", 89 / 51), ("pg3c", "pg3r", "pg2r", 101 / 63),
+        ("out", "pg1c", "pg3r", 85 / 23)),
+    ravigneaux=(),
+    clutches=(("case", "pg1r"), ("case", "s12"), ("pg2r", "shaft"), ("pg3c", "shaft"), ("in", "pg3r"),
+        ("pg1c", "shaft")),
+    table=([0, 1, 1, 1, 0, 1], [0, 1, 1, 0, 1, 1], [0, 1, 0, 1, 1, 1], [0, 0, 1, 1, 1, 1], [1, 0, 0, 1, 1, 1],
+        [1, 0, 1, 0, 1, 1], [1, 0, 1, 1, 0, 1], [1, 0, 1, 1, 1, 0], [1, 1, 1, 1, 0, 0], [1, 1, 0, 1, 1, 0],
+        [1, 1, 0, 1, 0, 1], [1, 1, 0, 1, 0, 0]),
+    top=10)
+const CRCR = (
+    planetary=(("inc", "out", "ins", 2.0), ("out", "inc", "outs", 2.0)),
+    ravigneaux=(),
+    clutches=(("in", "outs"), ("in", "inc"), ("case", "ins"), ("case", "inc"), ("in", "ins")),
+    table=([0, 1, 1, 0, 0], [1, 1, 0, 0, 0], [1, 0, 1, 0, 0], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 0]),
+    top=4)
+const RAVIGNEAUX_FOUR = (
+    planetary=(),
+    ravigneaux=(("sl", "c", "ss", "out", 2.0, 3.0),),
+    clutches=(("in", "c"), ("in", "ss"), ("in", "sl"), ("case", "c"), ("case", "sl")),
+    table=([1, 0, 0, 0, 1], [1, 1, 0, 0, 0], [0, 1, 0, 0, 1], [0, 1, 0, 1, 0], [0, 0, 1, 1, 0], [0, 0, 0, 1, 0]),
+    top=4)
+const LEPELLETIER_SIX = (
+    planetary=(("pc", "in", "case", 1.991),),
+    ravigneaux=(("sl", "c", "ss", "out", 2.236, 2.742),),
+    clutches=(("pc", "sl"), ("in", "c"), ("pc", "ss"), ("case", "c"), ("case", "sl")),
+    table=([0, 1, 0, 0, 1], [1, 1, 0, 0, 0], [0, 1, 1, 0, 0], [1, 0, 1, 0, 0], [0, 0, 1, 0, 1], [0, 0, 1, 1, 0],
+        [1, 0, 0, 1, 0], [0, 0, 0, 1, 0]),
+    top=6)
+const LEPELLETIER_SEVEN = (
+    planetary=(("pc", "in", "ps", 1.6),),
+    ravigneaux=(("sl", "c", "ss", "out", 2.35, 2.65),),
+    clutches=(("pc", "sl"), ("in", "c"), ("pc", "ss"), ("case", "c"), ("case", "sl"), ("case", "ps")),
+    table=([0, 1, 0, 0, 1, 1], [1, 1, 0, 0, 0, 1], [1, 1, 1, 0, 0, 0], [0, 1, 1, 0, 0, 1], [1, 0, 1, 0, 0, 1],
+        [0, 0, 1, 0, 1, 1], [0, 0, 1, 1, 0, 1], [1, 0, 0, 1, 0, 1], [0, 0, 0, 1, 0, 1]),
+    top=7)
+const EIGHT_SPEED = (
+    planetary=(("out", "r1", "s1r2", 77 / 39), ("in", "s1r2", "s23", 78 / 42), ("c3", "r3", "s23", 77 / 39),
+        ("out", "c3", "s4", 103 / 29)),
+    ravigneaux=(),
+    clutches=(("case", "s23"), ("case", "r3"), ("s4", "in"), ("s4", "r1"), ("s4", "s1r2")),
+    table=([1, 0, 0, 1, 1], [1, 0, 1, 1, 0], [0, 0, 1, 1, 1], [0, 1, 1, 1, 0], [0, 1, 0, 1, 1], [0, 1, 1, 0, 1],
+        [1, 1, 0, 0, 1], [1, 1, 1, 0, 0], [1, 1, 0, 1, 0], [1, 1, 0, 0, 0]),
+    top=8)
+
+# (이름, 생성 함수, 연결표, 시험 기어). CR-CR은 2~4단에서 회로망이 특이해져 1단과 후진만 쓴다
+# (docs/reports/205-driveline-transmissions.md의 겪은 문제).
+const CASES = (
+    ("T1 10-Speed", TenSpeedTransmission, TEN_SPEED, (1, 6, 10, -1)),
+    ("T2 4-Speed CR-CR", FourSpeedCRCRTransmission, CRCR, (1, -1)),
+    ("T3 4-Speed Ravigneaux", FourSpeedRavigneauxTransmission, RAVIGNEAUX_FOUR, (1, 4, -1)),
+    ("T4 6-Speed Lepelletier", SixSpeedLepelletierTransmission, LEPELLETIER_SIX, (1, 6, -1)),
+    ("T5 7-Speed Lepelletier", SevenSpeedLepelletierTransmission, LEPELLETIER_SEVEN, (1, 7, -1)),
+    ("T6 8-Speed", EightSpeedTransmission, EIGHT_SPEED, (1, 8, -1)),
+)
+
+# Willis 식과 잠김 구속식으로 입력 ω = 1일 때의 출력 ω를 풀어 기어비 ω_in/ω_out을 돌려준다.
+function willis_ratio(layout, gear)
+    names = String["in", "out"]
+    function node_index(name)
+        index = findfirst(==(name), names)
+        if index === nothing
+            push!(names, name)
+            index = length(names)
+        end
+        return index
+    end
+    rows = Vector{Pair{Int, Float64}}[]
+    for (carrier, ring, sun, ratio) in layout.planetary
+        # ω_S − ω_C + r (ω_R − ω_C) = 0. 케이스에 묶인 마디는 0이라 식에서 뺀다.
+        terms = Pair{Int, Float64}[]
+        for (name, coefficient) in ((sun, 1.0), (carrier, -1.0 - ratio), (ring, ratio))
+            if name != "case"
+                push!(terms, node_index(name) => coefficient)
+            end
+        end
+        push!(rows, terms)
+    end
+    for (large_sun, carrier, small_sun, ring, large_ratio, small_ratio) in layout.ravigneaux
+        # 큰 해 (단일 유성): ω_SL − ω_C = −r_sl (ω_R − ω_C). 작은 해 (이중 유성): ω_SS − ω_C = r_ss (ω_R − ω_C).
+        push!(rows, [node_index(large_sun) => 1.0, node_index(carrier) => -1.0 - large_ratio,
+            node_index(ring) => large_ratio])
+        push!(rows, [node_index(small_sun) => 1.0, node_index(carrier) => -1.0 + small_ratio,
+            node_index(ring) => -small_ratio])
+    end
+    row = layout.table[transmission_schedule_row(gear, layout.top)]
+    for (k, (base, follower)) in enumerate(layout.clutches)
+        if row[k] == 1
+            terms = Pair{Int, Float64}[]
+            if base != "case"
+                push!(terms, node_index(base) => 1.0)
+            end
+            push!(terms, node_index(follower) => -1.0)
+            push!(rows, terms)
+        end
+    end
+    matrix = zeros(length(rows) + 1, length(names))
+    for (i, terms) in enumerate(rows)
+        for (column, value) in terms
+            matrix[i, column] += value
+        end
+    end
+    matrix[end, 1] = 1.0
+    right_side = zeros(length(rows) + 1)
+    right_side[end] = 1.0
+    speeds = matrix \ right_side
+    return 1 / speeds[2]
+end
+
+function transmission_system(transmission, gear)
+    network = PhysicalNetwork()
+    add_component!(network, "source", ControlledTorqueSource(), "b", "ground")
+    add_component!(network, "input_inertia", Inertia(; inertia_kg_m2=0.1), "b")
+    add_component!(network, "input_loss", RotationalDamper(; damping_N_m_s_rad=0.05), "b", "ground")
+    add_component!(network, "transmission", transmission, "b", "f")
+    add_component!(network, "output_inertia", Inertia(; inertia_kg_m2=1.0), "f")
+    add_component!(network, "output_loss", RotationalDamper(; damping_N_m_s_rad=0.05), "f", "ground")
+    add_component!(network, "output_sensor", RotationalMotionSensor(), "f", "ground")
+    add_component!(network, "input_sensor", RotationalMotionSensor(), "b", "ground")
+    system = BlockSystem()
+    add_block!(system, "net", NetworkBlock(network))
+    add_block!(system, "torque", Constant(1.0))
+    connect!(system, ("torque", 1), ("net", 1))
+    add_block!(system, "gear", Step(0.1, 0.0, gear; zero_crossing=true))
+    for k in 1:transmission_clutch_count(transmission)
+        connect!(system, ("gear", 1), ("net", 1 + k))
+    end
+    return system
+end
+
+@testset "205 Driveline 변속기 기어비 T1~T6" begin
+    for (name, constructor, layout, gears) in CASES
+        @testset "$name" begin
+            for gear in gears
+                expected = willis_ratio(layout, gear)
+                system = transmission_system(constructor(), gear)
+                for (label, method_type) in METHODS
+                    method = method_type(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
+                    result = simulate(system, method; t_end=STOP_S, n_steps=20)
+                    outputs = result.outputs["net"]
+                    # 센서 출력 행: 1 = 출력 축 ω, 3 = 입력 축 ω [rad/s].
+                    ratio = outputs[3, end] / outputs[1, end]
+                    ratio_error = abs(ratio - expected) / abs(expected)
+                    @printf("DRIVELINE_TRANSMISSIONS %s gear %d %s ratio=%.6f expected=%.6f error=%.3e\n",
+                        name, gear, label, ratio, expected, ratio_error)
+                    @test ratio_error <= RATIO_LIMIT
+                end
+            end
+        end
+    end
+end
+
+end
