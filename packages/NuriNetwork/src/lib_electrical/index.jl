@@ -140,3 +140,9 @@ export ElectricalReference, OpenCircuitThreePhase, GroundedNeutral, FloatingNeut
        PhaseSplitter, PhasePermute
 export ThreePhaseVoltageSource, ThreePhaseCurrentSource, ControlledThreePhaseSource, three_phase_source_impedance
 export RLCBranch, RLCThreePhase, ThreePhaseLoad, three_phase_load_branch
+
+# 작업 305a: Finite-Gain Op-Amp, Band-Limited Op-Amp, Multiplier, Comparator.
+include("integrated_circuits.jl")
+include("case_registry_305a.jl")
+
+export FiniteGainOpAmp, BandLimitedOpAmp, EEMultiplier, EEComparator, multiplier_demand_V
