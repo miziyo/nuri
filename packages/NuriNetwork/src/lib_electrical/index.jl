@@ -12,3 +12,16 @@ include("case_registry_300.jl")
 export VariableCapacitor, VariableInductor, Potentiometer, potentiometer_resistances
 export ConstantCurrentLoad, ConstantPowerLoad, Varistor, load_current
 export IncandescentLamp, lamp_resistance_Ohm
+
+# 작업 301: 파형 원천과 공급 레일.
+include("waveforms.jl")
+include("waveform_sources.jl")
+include("case_registry_301.jl")
+
+export Waveform, ConstantWaveform, SineWaveform, PulseWaveform, PiecewiseLinearWaveform, ExponentialWaveform,
+       SFFMWaveform, SumWaveform, waveform_value, waveform_rate
+export WaveformVoltageSource, WaveformCurrentSource, SupplyRail, PositiveSupplyRail, NegativeSupplyRail
+export ElectricalVoltageSource, ElectricalCurrentSource, PulseVoltageSource, PulseCurrentSource,
+       PiecewiseLinearVoltageSource, PiecewiseLinearCurrentSource, SineVoltageSource, SineCurrentSource,
+       ExponentialVoltageSource, ExponentialCurrentSource, SFFMVoltageSource, SFFMCurrentSource,
+       SpiceDCVoltageSource, SpiceDCCurrentSource
