@@ -29,14 +29,14 @@ function il_pipe_jacobian_mismatches(component, z, x)
     return findall(abs.(jacobian - difference_jacobian) .> allowed)
 end
 
-# 3 bar에서 2 bar로 흐르는 관 하나의 마지막 시각 유량. inputs는 관의 신호 입력 상수 (EL, G 순서)다.
-function il_pipe_steady_flow(pipe; t_end=20.0, inputs=())
+# 입구 inlet_Pa에서 출구 outlet_Pa로 (기본 3 bar → 2 bar) 흐르는 관 하나의 마지막 시각 유량. inputs는 관의 신호 입력 상수 (EL, G 순서)다.
+function il_pipe_steady_flow(pipe; t_end=20.0, inputs=(), inlet_Pa=3e5, outlet_Pa=2e5)
     network = PhysicalNetwork()
     add_component!(network, "properties", IsothermalLiquidPropertiesIL(; ILPipesFixtures.IL_PIPES_FLUID...), "n0")
-    add_component!(network, "inlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=3e5), "n0")
+    add_component!(network, "inlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_Pa), "n0")
     add_component!(network, "sensor", FlowRateSensorIL(), "n0", "n1")
     add_component!(network, "pipe", pipe, "n1", "n2")
-    add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=2e5), "n2")
+    add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_Pa), "n2")
     system = BlockSystem()
     for (k, value) in enumerate(inputs)
         add_block!(system, "c$k", NuriSystem.Constant(value))
@@ -143,6 +143,27 @@ end
         # EL, G 입력이 상수이면 상수 높이와 같다.
         inputs_pipe = FluidsPipeIL(; base..., elevation_gain_m=0, elevation_input=true, gravity_input=true)
         @test il_pipe_steady_flow(inputs_pipe; inputs=(2.0, 9.81)) ≈ rigid rtol = 1e-12
+    end
+
+    @testset "3b. 국부 손실: Simscape 정상 유량 42개" begin
+        # benchmarks/matlab/simscape_lib_fluid_systems_il_pipe_loss_probe.m의 기록. 관 하나 (압축성 없음)를 압력 차 dp로 민다.
+        # 단면 1: 직사각형 12 × 8 mm 표 마찰, 2: 원 d 10 mm Haaland, 3: 원 d 10 mm 표 마찰. 표 마찰은 손실 계수를 쓰지 않는다.
+        path = joinpath(REPO, "benchmarks", "data", "simscape_lib_fluid_systems_il_pipe_loss_probe.csv")
+        for line in readlines(path)[2:end]
+            fields = parse.(Float64, split(line, ','))
+            geometry, coefficient, pressure_drop, simscape_flow = fields
+            common = (; segments=1, length_m=3, elevation_gain_m=0.0, dynamic_compressibility=false,
+                local_resistance=:loss_coefficient, loss_coefficient=coefficient, initial_pressure_Pa=2e5)
+            if geometry == 1
+                pipe = FluidsPipeIL(; common..., geometry=:rectangular, width_m=0.012, height_m=0.008, friction=:tabulated)
+            elseif geometry == 2
+                pipe = FluidsPipeIL(; common..., geometry=:circular, diameter_m=0.01, friction=:haaland, roughness_m=2e-5)
+            else
+                pipe = FluidsPipeIL(; common..., geometry=:circular, diameter_m=0.01, friction=:tabulated)
+            end
+            flow = il_pipe_steady_flow(pipe; t_end=0.1, inlet_Pa=2e5 + pressure_drop, outlet_Pa=2e5)
+            @test flow ≈ simscape_flow rtol = 1e-11
+        end
     end
 
     @testset "4. 시험 모델 P1, P2 = 독립 기준해" begin

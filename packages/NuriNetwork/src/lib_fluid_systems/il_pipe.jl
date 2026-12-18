@@ -71,7 +71,7 @@ Simscape Fluids Pipe (IL)이다. 단면은 `fluids_pipe_cross_section` (S, D_h),
 - Haaland: 층류 ν λ L_h q/(2 D_h² S) (λ는 `fluids_pipe_shape_factor`), 난류 (f L_h/D_h + C_h) q|q|/(2ρS²), f = Haaland, Re_lam~Re_tur는 3차 이음.
   국부 저항이 등가 길이이면 L_h = (L + L_add)/(2N), C_h = 0, 손실 계수이면 L_h = L/(2N), C_h = C_loss/(2N).
 - 공칭: δ = K_p/(2N) q √(q² + ṁ_th²), K_p = Σ Δp_N ṁ_N²/Σ ṁ_N⁴ (최소 제곱).
-- 표: Haaland와 같되 난류 f는 표 f(Re)의 선형 보간 (끝값 연장)이다.
+- 표: Haaland와 같되 난류 f는 표 f(Re)의 선형 보간 (끝값 연장)이고, 국부 저항이 없다 (L_h = L/(2N), C_h = 0).
 검사: L, S, D_h, ε, λ, Re_lam > 0, Re_tur > Re_lam, L_add, C_loss ≥ 0, N ≥ 1, 표는 Re 증가, 관성은 압축성이 있을 때만.
 `initial_pressure_Pa`는 스칼라 또는 길이 N 벡터다.
 
@@ -159,7 +159,11 @@ function FluidsPipeIL(; segments=1, length_m=5, geometry=:circular, diameter_m=0
     if added_length_m < 0 || loss_coefficient < 0
         throw(ArgumentError("added_length_m and loss_coefficient must be nonnegative"))
     end
-    if local_resistance === :equivalent_length
+    # 표 마찰 방식은 국부 저항 (추가 길이, 손실 계수)을 쓰지 않는다 (Simscape는 두 매개변수를 숨기고 무시한다).
+    if friction === :tabulated
+        half_length_m = length_m / (2 * segments)
+        half_loss_coefficient = 0.0
+    elseif local_resistance === :equivalent_length
         half_length_m = (length_m + added_length_m) / (2 * segments)
         half_loss_coefficient = 0.0
     else

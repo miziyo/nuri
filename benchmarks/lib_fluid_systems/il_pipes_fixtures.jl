@@ -21,7 +21,7 @@ const GRAVITY_M_S2 = 9.81
 const OUTLET_PA = 2e5
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-const IL_PIPES_REFERENCE_LIMITS = (P1=((4e-5, 2e-7, 2e-9), (6e-5, 8e-8, 3e-9), (8e-6, 1e-7, 4e-9)),
+const IL_PIPES_REFERENCE_LIMITS = (P1=((2e-5, 2e-7, 2e-9), (7e-6, 2e-7, 3e-9), (2e-5, 1e-7, 4e-9)),
     P2=((4e-5, 5e-7, 4e-9), (5e-5, 3e-7, 4e-9), (4e-5, 4e-7, 9e-9)))
 
 # 관 1: Haaland, 등가 길이, 원 (d 10 mm), 3분할, 높이 +1.5 m.
@@ -149,7 +149,10 @@ function pipe_data(p)
             height=GRAVITY_M_S2 * p.elevation_gain_m / (2 * segments), friction=:nominal, nominal=nominal,
             roughness=0.0)
     end
-    if p.local_resistance === :equivalent_length
+    # 표 마찰은 국부 저항을 쓰지 않는다 (Simscape 손실 계수 시험, 2026-12-18).
+    if p.friction === :tabulated
+        half_length, half_loss = p.length_m / (2 * segments), 0.0
+    elseif p.local_resistance === :equivalent_length
         half_length, half_loss = (p.length_m + p.added_length_m) / (2 * segments), 0.0
     else
         half_length, half_loss = p.length_m / (2 * segments), p.loss_coefficient / (2 * segments)
