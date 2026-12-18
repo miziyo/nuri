@@ -181,27 +181,38 @@ ShuttleValveIL(; keywords...) = shuttle_valve(:IL; keywords...)
 # ---------------------------------------------------------------- 유압 (H): 계기압, p_atm = 0
 
 """
-    PilotOperatedCheckValveH(; leakage_area_m2=1e-12, keywords...)
+    PilotOperatedCheckValveH(; pilot_pressure_spec=:gauge, cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5,
+        leakage_area_m2=1e-12, keywords...)
 
 파일럿 체크 밸브 (H), 포트 (A, B, X). 키워드는 `pilot_check_valve`와 H 유량 키워드다.
+기본값은 Simscape 블록 매개변수표를 따른다 (파일럿 압력 = p_X).
 """
-PilotOperatedCheckValveH(; leakage_area_m2=1e-12, keywords...) =
-    pilot_check_valve(:H; leakage_area_m2, atmospheric_pressure_Pa=0, keywords...)
+PilotOperatedCheckValveH(; pilot_pressure_spec=:gauge, cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5,
+    leakage_area_m2=1e-12, keywords...) = pilot_check_valve(:H; pilot_pressure_spec, cracking_pressure_Pa,
+    maximum_opening_pressure_Pa, leakage_area_m2, atmospheric_pressure_Pa=0, keywords...)
 
 """
-    CounterbalanceValveH(; leakage_area_m2=1e-12, keywords...)
+    CounterbalanceValveH(; set_pressure_Pa=5e6, maximum_opening_pressure_Pa=5.5e6, maximum_area_m2=8e-5,
+        leakage_area_m2=1e-9, check_cracking_pressure_Pa=3e4, check_maximum_opening_pressure_Pa=1.2e5, keywords...)
 
 카운터밸런스 밸브 (H), 포트 (L, B, P). 키워드는 `counterbalance_valve`와 H 유량 키워드다.
+기본값은 Simscape 블록 매개변수표를 따른다 (스프링 1e8 Pa/m × 최대 열림 5 mm = 범위 0.5 MPa). 시간 상수 0.06 s는 아직 없다.
 """
-CounterbalanceValveH(; leakage_area_m2=1e-12, keywords...) = counterbalance_valve(:H; leakage_area_m2, keywords...)
+CounterbalanceValveH(; set_pressure_Pa=5e6, maximum_opening_pressure_Pa=5.5e6, maximum_area_m2=8e-5,
+    leakage_area_m2=1e-9, check_cracking_pressure_Pa=3e4, check_maximum_opening_pressure_Pa=1.2e5, keywords...) =
+    counterbalance_valve(:H; set_pressure_Pa, maximum_opening_pressure_Pa, maximum_area_m2, leakage_area_m2,
+        check_cracking_pressure_Pa, check_maximum_opening_pressure_Pa, keywords...)
 
 """
-    PressureReducingThreeWayValveH(; leakage_area_m2=1e-12, keywords...)
+    PressureReducingThreeWayValveH(; transition_range_Pa=2e5, leakage_area_m2=1e-9, discharge_coefficient=0.6,
+        keywords...)
 
 3방향 감압 밸브 (H), 포트 (P, A, T). 키워드는 `reducing_three_way_valve`와 H 유량 키워드다.
+기본값은 Simscape 블록 매개변수표를 따른다.
 """
-PressureReducingThreeWayValveH(; leakage_area_m2=1e-12, keywords...) =
-    reducing_three_way_valve(:H; leakage_area_m2, keywords...)
+PressureReducingThreeWayValveH(; transition_range_Pa=2e5, leakage_area_m2=1e-9, discharge_coefficient=0.6,
+    keywords...) =
+    reducing_three_way_valve(:H; transition_range_Pa, leakage_area_m2, discharge_coefficient, keywords...)
 
 """
     ShuttleValveH(; leakage_area_m2=1e-12, keywords...)

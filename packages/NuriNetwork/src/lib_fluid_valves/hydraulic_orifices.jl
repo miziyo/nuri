@@ -1,42 +1,50 @@
 # 유압 (Simscape Fluids (Hydraulics)) 오리피스 블록 9개를 정의한다.
 # 압력은 계기 압력 p [Pa], 유량은 A에서 B로 흐르는 부피 유량 q [m³/s]다.
-# 난류-층류 전이 식은 `hydraulic_reynolds_orifice_flow` (임계 레이놀즈 수 Re_cr)다.
+# 난류-층류 전이 식은 `hydraulic_orifice_flow`다 (기본: 압력비 B_lam, 또는 임계 레이놀즈 수 Re_cr).
 # 가변 오리피스의 열림 h = x₀ + o x다. x [m]는 입력 (조절 부재 변위), x₀는 시작 열림, o = ±1은 열림 방향이다.
 
 """
-    hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
 
-유압 오리피스의 C_d와 Re_cr를 검사한다 (둘 다 > 0).
+유압 오리피스의 C_d (> 0)와 층류 전이 설정을 검사한다 (`orifice_laminar_parameters`).
 """
-function hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+function hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     discharge_coefficient = positive_valve_parameter(discharge_coefficient, :discharge_coefficient)
-    critical_reynolds = positive_valve_parameter(critical_reynolds, :critical_reynolds)
-    return discharge_coefficient, critical_reynolds
+    laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        orifice_laminar_parameters(laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    return discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds
 end
 
 # 면적 S로 유압 오리피스 유량을 더한다.
 @inline function evaluate_hydraulic_area!(residual, jacobian, component, view, point, area_m2)
-    flow_m3_s, slope_a, slope_b = hydraulic_reynolds_orifice_flow(component.fluid, area_m2,
-        component.discharge_coefficient, component.critical_reynolds, across(point, view, 1), across(point, view, 2))
+    flow_m3_s, slope_a, slope_b = hydraulic_orifice_flow(component.fluid, area_m2,
+        component.discharge_coefficient, component.laminar_spec,
+        component.laminar_pressure_ratio, component.critical_reynolds, across(point, view, 1), across(point, view, 2))
     return evaluate_liquid_flow!(residual, jacobian, view, flow_m3_s, slope_a, slope_b)
 end
 
 """
-    FixedOrificeH(; area_m2=1e-4, discharge_coefficient=0.7, critical_reynolds=12)
+    FixedOrificeH(; area_m2=1e-4, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 면적 S [m²]가 일정한 유압 오리피스: q = C_d S √(2/ρ) Δp/(Δp² + p_cr²)^(1/4). 검사: S, C_d, Re_cr > 0.
 """
 struct FixedOrificeH <: Component
     area_m2::Float64
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
 
-function FixedOrificeH(; area_m2=1e-4, discharge_coefficient=0.7, critical_reynolds=12)
+function FixedOrificeH(; area_m2=1e-4, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     area_m2 = positive_valve_parameter(area_m2, :area_m2)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
-    return FixedOrificeH(area_m2, discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    return FixedOrificeH(area_m2, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds,
+        DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::FixedOrificeH, port_parameters) = replace_valve_fluid(component, port_parameters[1])
@@ -51,7 +59,8 @@ end
     VariableOrificeH(; parameterization=:maximum_area, maximum_area_m2=5e-5, maximum_opening_m=5e-4,
         leakage_area_m2=1e-12, initial_opening_m=0, opening_orientation=:positive, opening_table_m=[0, 5e-4],
         area_table_m2=[1e-12, 5e-5], pressure_drop_table_Pa=[-1e6, 1e6], flow_table_m3_s=[0 0; -1e-4 1e-4],
-        extrapolation=:linear, discharge_coefficient=0.7, critical_reynolds=12)
+        extrapolation=:linear, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 입력 x [m]로 열리는 유압 오리피스. 열림 h = x₀ + o x다.
 
@@ -74,6 +83,8 @@ struct VariableOrificeH <: Component
     flow_table_m3_s::Matrix{Float64}
     extrapolation::Symbol
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
@@ -81,7 +92,8 @@ end
 function VariableOrificeH(; parameterization=:maximum_area, maximum_area_m2=5e-5, maximum_opening_m=5e-4,
         leakage_area_m2=1e-12, initial_opening_m=0, opening_orientation=:positive, opening_table_m=[0, 5e-4],
         area_table_m2=[1e-12, 5e-5], pressure_drop_table_Pa=[-1e6, 1e6], flow_table_m3_s=[0 0; -1e-4 1e-4],
-        extrapolation=:linear, discharge_coefficient=0.7, critical_reynolds=12)
+        extrapolation=:linear, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     parameterization = liquid_choice(parameterization, :parameterization, (:maximum_area, :area_table, :flow_table))
     maximum_area_m2 = positive_valve_parameter(maximum_area_m2, :maximum_area_m2)
     maximum_opening_m = positive_valve_parameter(maximum_opening_m, :maximum_opening_m)
@@ -89,7 +101,8 @@ function VariableOrificeH(; parameterization=:maximum_area, maximum_area_m2=5e-5
     initial_opening_m = valve_parameter(initial_opening_m, :initial_opening_m)
     orientation = orientation_sign(opening_orientation)
     extrapolation = table_extrapolation(extrapolation)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     opening_m = Float64[0.0, 1.0]
     area_values_m2 = Float64[leakage_area_m2, leakage_area_m2]
     drops_Pa = Float64[-1.0, 1.0]
@@ -103,7 +116,7 @@ function VariableOrificeH(; parameterization=:maximum_area, maximum_area_m2=5e-5
     end
     return VariableOrificeH(parameterization, maximum_area_m2, maximum_opening_m, leakage_area_m2, initial_opening_m,
         orientation, opening_m, area_values_m2, drops_Pa, flows_m3_s, extrapolation, discharge_coefficient,
-        critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+        laminar_spec, laminar_pressure_ratio, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::VariableOrificeH, port_parameters) =
@@ -167,7 +180,8 @@ is_linear(::FixedOrificeEmpiricalH) = false
 end
 
 """
-    FixedOrificeWithFluidInertiaH(; area_m2=1e-4, discharge_coefficient=0.7, critical_reynolds=12,
+    FixedOrificeWithFluidInertiaH(; area_m2=1e-4, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12,
         length_m=0.01, initial_flow_rate_m3_s=0)
 
 유체 관성이 있는 고정 오리피스. 유량 q (상태)에 대해
@@ -184,20 +198,24 @@ w = p_o²로 두면 w² = a (w + p_cr²), a = (q/K)⁴이므로
 struct FixedOrificeWithFluidInertiaH <: Component
     area_m2::Float64
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     length_m::Float64
     initial_flow_rate_m3_s::Float64
     fluid::HydraulicFluid
 end
 
-function FixedOrificeWithFluidInertiaH(; area_m2=1e-4, discharge_coefficient=0.7, critical_reynolds=12,
+function FixedOrificeWithFluidInertiaH(; area_m2=1e-4, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12,
         length_m=0.01, initial_flow_rate_m3_s=0)
     area_m2 = positive_valve_parameter(area_m2, :area_m2)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     length_m = positive_valve_parameter(length_m, :length_m)
     initial_flow_rate_m3_s = valve_parameter(initial_flow_rate_m3_s, :initial_flow_rate_m3_s)
-    return FixedOrificeWithFluidInertiaH(area_m2, discharge_coefficient, critical_reynolds, length_m,
-        initial_flow_rate_m3_s, DEFAULT_HYDRAULIC_FLUID)
+    return FixedOrificeWithFluidInertiaH(area_m2, discharge_coefficient, laminar_spec, laminar_pressure_ratio,
+        critical_reynolds, length_m, initial_flow_rate_m3_s, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::FixedOrificeWithFluidInertiaH, port_parameters) =
@@ -207,15 +225,21 @@ component_states(::FixedOrificeWithFluidInertiaH) = 1
 initial_states(component::FixedOrificeWithFluidInertiaH) = [component.initial_flow_rate_m3_s]
 
 """
-    inverse_orifice_drop(fluid, area_m2, discharge_coefficient, critical_reynolds, flow_m3_s)
+    inverse_orifice_drop(component::FixedOrificeWithFluidInertiaH, pressure_a_Pa, pressure_b_Pa, flow_m3_s)
 
 유압 오리피스 식을 거꾸로 풀어 유량 q [m³/s]를 내는 압력 강하 p_o [Pa]를 반환한다.
+전이 압력 p_cr는 `hydraulic_orifice_flow`와 같다 (압력비 방식이면 두 포트 압력으로 정한다).
 """
-function inverse_orifice_drop(fluid, area_m2, discharge_coefficient, critical_reynolds, flow_m3_s)
-    gain = discharge_coefficient * area_m2 * sqrt(2 / fluid.density_kg_m3)
-    hydraulic_diameter_m = sqrt(4 * area_m2 / π)
-    velocity_scale = critical_reynolds * fluid.kinematic_viscosity_m2_s / (discharge_coefficient * hydraulic_diameter_m)
-    critical_Pa = fluid.density_kg_m3 / 2 * velocity_scale^2
+function inverse_orifice_drop(component::FixedOrificeWithFluidInertiaH, pressure_a_Pa, pressure_b_Pa, flow_m3_s)
+    fluid = component.fluid
+    gain = component.discharge_coefficient * component.area_m2 * sqrt(2 / fluid.density_kg_m3)
+    if component.laminar_spec === :pressure_ratio
+        mean_absolute_Pa = (pressure_a_Pa + pressure_b_Pa + 2 * HYDRAULIC_ATMOSPHERIC_PRESSURE_PA) / 2
+        critical_Pa = mean_absolute_Pa * (1 - component.laminar_pressure_ratio)
+    else
+        velocity_scale = component.critical_reynolds * fluid.kinematic_viscosity_m2_s / component.discharge_coefficient
+        critical_Pa = π / 4 * velocity_scale^2 * fluid.density_kg_m3 / (2 * component.area_m2)
+    end
     # a = (q/K)⁴, w = p_o²는 w² − a w − a p_cr² = 0의 양의 근이다.
     scaled = (flow_m3_s / gain)^4
     squared_drop = (scaled + sqrt(scaled^2 + 4 * scaled * critical_Pa^2)) / 2
@@ -229,8 +253,8 @@ end
 
 @inline function state_derivatives!(dx, component::FixedOrificeWithFluidInertiaH, view, point, mode)
     inertance = component.fluid.density_kg_m3 * component.length_m / component.area_m2
-    orifice_drop_Pa = inverse_orifice_drop(component.fluid, component.area_m2, component.discharge_coefficient,
-        component.critical_reynolds, state(point, view, 1))
+    orifice_drop_Pa = inverse_orifice_drop(component, across(point, view, 1), across(point, view, 2),
+        state(point, view, 1))
     dx[view.states[1]] = (across_difference(point, view) - orifice_drop_Pa) / inertance
     return nothing
 end
@@ -332,7 +356,8 @@ end
 
 """
     OrificeVariableAreaRoundHolesH(; hole_diameter_m=5e-3, hole_count=6, leakage_area_m2=1e-12,
-        initial_opening_m=0, opening_orientation=:positive, discharge_coefficient=0.6, critical_reynolds=12)
+        initial_opening_m=0, opening_orientation=:positive, discharge_coefficient=0.6, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 스풀이 지름 d인 둥근 구멍 n개를 h = x₀ + o x만큼 여는 오리피스: S = n S_hole(h) + S_leak (`round_hole_area`).
 """
@@ -343,20 +368,24 @@ struct OrificeVariableAreaRoundHolesH <: Component
     initial_opening_m::Float64
     orientation::Float64
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
 
 function OrificeVariableAreaRoundHolesH(; hole_diameter_m=5e-3, hole_count=6, leakage_area_m2=1e-12,
-        initial_opening_m=0, opening_orientation=:positive, discharge_coefficient=0.6, critical_reynolds=12)
+        initial_opening_m=0, opening_orientation=:positive, discharge_coefficient=0.6, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     hole_diameter_m = positive_valve_parameter(hole_diameter_m, :hole_diameter_m)
     hole_count = hole_count_parameter(hole_count)
     leakage_area_m2 = positive_valve_parameter(leakage_area_m2, :leakage_area_m2)
     initial_opening_m = valve_parameter(initial_opening_m, :initial_opening_m)
     orientation = orientation_sign(opening_orientation)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return OrificeVariableAreaRoundHolesH(hole_diameter_m, hole_count, leakage_area_m2, initial_opening_m, orientation,
-        discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+        discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::OrificeVariableAreaRoundHolesH, port_parameters) =
@@ -373,7 +402,8 @@ end
 
 """
     OrificeVariableAreaSlotH(; slot_width_m=1e-2, leakage_area_m2=1e-12, initial_opening_m=0,
-        opening_orientation=:positive, discharge_coefficient=0.7, critical_reynolds=12)
+        opening_orientation=:positive, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 폭 b인 직사각형 슬롯: h = x₀ + o x > 0이면 S = b h + S_leak, 아니면 S_leak다.
 """
@@ -383,19 +413,23 @@ struct OrificeVariableAreaSlotH <: Component
     initial_opening_m::Float64
     orientation::Float64
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
 
 function OrificeVariableAreaSlotH(; slot_width_m=1e-2, leakage_area_m2=1e-12, initial_opening_m=0,
-        opening_orientation=:positive, discharge_coefficient=0.7, critical_reynolds=12)
+        opening_orientation=:positive, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     slot_width_m = positive_valve_parameter(slot_width_m, :slot_width_m)
     leakage_area_m2 = positive_valve_parameter(leakage_area_m2, :leakage_area_m2)
     initial_opening_m = valve_parameter(initial_opening_m, :initial_opening_m)
     orientation = orientation_sign(opening_orientation)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return OrificeVariableAreaSlotH(slot_width_m, leakage_area_m2, initial_opening_m, orientation,
-        discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+        discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::OrificeVariableAreaSlotH, port_parameters) =
@@ -412,7 +446,8 @@ end
 
 """
     VariableOrificeBetweenRoundHolesH(; hole_diameter_m=5e-3, leakage_area_m2=1e-12, initial_opening_m=0,
-        opening_orientation=:positive, discharge_coefficient=0.6, critical_reynolds=12)
+        opening_orientation=:positive, discharge_coefficient=0.6, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 지름 d가 같은 두 둥근 구멍 (슬리브와 케이스)의 겹침 오리피스. 겹침 h = x₀ + o x에서 중심 거리 c = d − h이고
 
@@ -426,19 +461,23 @@ struct VariableOrificeBetweenRoundHolesH <: Component
     initial_opening_m::Float64
     orientation::Float64
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
 
 function VariableOrificeBetweenRoundHolesH(; hole_diameter_m=5e-3, leakage_area_m2=1e-12, initial_opening_m=0,
-        opening_orientation=:positive, discharge_coefficient=0.6, critical_reynolds=12)
+        opening_orientation=:positive, discharge_coefficient=0.6, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     hole_diameter_m = positive_valve_parameter(hole_diameter_m, :hole_diameter_m)
     leakage_area_m2 = positive_valve_parameter(leakage_area_m2, :leakage_area_m2)
     initial_opening_m = valve_parameter(initial_opening_m, :initial_opening_m)
     orientation = orientation_sign(opening_orientation)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return VariableOrificeBetweenRoundHolesH(hole_diameter_m, leakage_area_m2, initial_opening_m, orientation,
-        discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+        discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::VariableOrificeBetweenRoundHolesH, port_parameters) =

@@ -86,10 +86,10 @@ end
     valve = FourWayDirectionalValveH(; initial_opening_PA_m=1e-4, initial_opening_BT_m=-1e-4)
     position = 2e-4
     residual, _ = valve_residual(valve, pressures; inputs=[position])
-    flow_pa = expected_h_orifice_flow(expected_area(3e-4), pressures[1] - pressures[2])
-    flow_pb = expected_h_orifice_flow(expected_area(-2e-4), pressures[1] - pressures[3])
-    flow_at = expected_h_orifice_flow(expected_area(-2e-4), pressures[2] - pressures[4])
-    flow_bt = expected_h_orifice_flow(expected_area(1e-4), pressures[3] - pressures[4])
+    flow_pa = expected_h_orifice_flow(expected_area(3e-4), pressures[1] - pressures[2]; low_Pa=pressures[2])
+    flow_pb = expected_h_orifice_flow(expected_area(-2e-4), pressures[1] - pressures[3]; low_Pa=pressures[3])
+    flow_at = expected_h_orifice_flow(expected_area(-2e-4), pressures[2] - pressures[4]; low_Pa=pressures[4])
+    flow_bt = expected_h_orifice_flow(expected_area(1e-4), pressures[3] - pressures[4]; low_Pa=pressures[4])
     @test residual[1] ≈ flow_pa + flow_pb rtol = 1e-12
     @test residual[3] ≈ -flow_pb + flow_bt rtol = 1e-12
     @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
@@ -99,32 +99,34 @@ end
     variant = FourWayDirectionalValveVariantH(; variant=:D)
     residual, _ = valve_residual(variant, pressures; inputs=[0.0])
     half = expected_area(stroke / 2)
-    @test residual[1] ≈ expected_h_orifice_flow(half, pressures[1] - pressures[2]) +
-        expected_h_orifice_flow(half, pressures[1] - pressures[3]) rtol = 1e-12
+    @test residual[1] ≈ expected_h_orifice_flow(half, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
+        expected_h_orifice_flow(half, pressures[1] - pressures[3]; low_Pa=pressures[3]) rtol = 1e-12
     closed = FourWayDirectionalValveVariantH(; variant=:A)
     residual, _ = valve_residual(closed, pressures; inputs=[0.0])
-    @test residual[1] ≈ expected_h_orifice_flow(leakage, pressures[1] - pressures[2]) +
-        expected_h_orifice_flow(leakage, pressures[1] - pressures[3]) rtol = 1e-12
+    @test residual[1] ≈ expected_h_orifice_flow(leakage, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
+        expected_h_orifice_flow(leakage, pressures[1] - pressures[3]; low_Pa=pressures[3]) rtol = 1e-12
     for name in (:B, :C, :E, :F, :G, :H, :K)
         @test length(FourWayDirectionalValveVariantH(; variant=name).paths) == 4
     end
 
     ideal = FourWayIdealValveH()
     residual, _ = valve_residual(ideal, pressures; inputs=[stroke])
-    @test residual[2] ≈ -expected_h_orifice_flow(largest + leakage, pressures[1] - pressures[2]) +
-        expected_h_orifice_flow(leakage, pressures[2] - pressures[4]) rtol = 1e-12
+    @test residual[2] ≈ -expected_h_orifice_flow(largest + leakage, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
+        expected_h_orifice_flow(leakage, pressures[2] - pressures[4]; low_Pa=pressures[4]) rtol = 1e-12
 
     two_way = TwoWayDirectionalValveH(; opening_orientation=:negative)
     residual, _ = valve_residual(two_way, pressures[1:2]; inputs=[-1e-4])
-    @test residual[1] ≈ expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]) rtol = 1e-12
+    expected = expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]; low_Pa=pressures[2])
+    @test residual[1] ≈ expected rtol = 1e-12
     three_way = ThreeWayDirectionalValveH()
     residual, _ = valve_residual(three_way, pressures[[1, 2, 4]]; inputs=[1e-4])
-    @test residual[1] ≈ expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]) rtol = 1e-12
+    expected = expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]; low_Pa=pressures[2])
+    @test residual[1] ≈ expected rtol = 1e-12
 
     six_way = SixWayDirectionalValveAH(; initial_opening_bypass_m=3e-4)
     six_pressures = [1e7, 4e6, 3e6, 0.0, 2e6, 1e6]
     residual, _ = valve_residual(six_way, six_pressures; inputs=[-1e-4])
-    @test residual[5] ≈ expected_h_orifice_flow(expected_area(2e-4), 1e6) rtol = 1e-12
+    @test residual[5] ≈ expected_h_orifice_flow(expected_area(2e-4), 1e6; low_Pa=1e6) rtol = 1e-12
     @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
     check_valve_jacobian(six_way, six_pressures; inputs=[-1e-4])
 

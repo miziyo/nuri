@@ -90,27 +90,35 @@ function CartridgeValveInsertIL(; discharge_coefficient=0.64, critical_reynolds=
 end
 
 """
-    CartridgeValveInsertH(; seat=:linear, stroke_m=5e-3, maximum_area_m2=1e-4, poppet_area_A_m2=1e-4,
-        pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
-        critical_reynolds=12, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+    CartridgeValveInsertH(; seat=:linear, stroke_m=5e-3, maximum_area_m2=0.5e-4, poppet_area_A_m2=2e-4,
+        pilot_area_ratio=0.66, preload_N=26, stiffness_N_m=14e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0.01,
+        opening_dynamics=true, time_constant_s=0.01)
 
-카트리지 밸브 삽입체 (H). 임의 자리 (선형 면적)다. IL 식과 H 유량 식을 가정했다 (.ssc 확인 대기).
+카트리지 밸브 삽입체 (H). 임의 자리 (선형 면적)다. 기본값은 Simscape 블록 매개변수표를 따른다.
+힘 평형 식은 IL 식을 가정했다. 열림 지연 (τ)은 면적에 건다.
 """
-function CartridgeValveInsertH(; seat=:linear, leakage_area_m2=1e-12, discharge_coefficient=0.7, critical_reynolds=12,
-        kwargs...)
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
-    return cartridge_valve_insert(flow; seat, leakage_area_m2, kwargs...)
+function CartridgeValveInsertH(; seat=:linear, maximum_area_m2=0.5e-4, poppet_area_A_m2=2e-4, pilot_area_ratio=0.66,
+        preload_N=26, stiffness_N_m=14e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12, opening_dynamics=true,
+        time_constant_s=0.01, kwargs...)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    return cartridge_valve_insert(flow; seat, maximum_area_m2, poppet_area_A_m2, pilot_area_ratio, preload_N,
+        stiffness_N_m, leakage_area_m2, opening_dynamics, time_constant_s, kwargs...)
 end
 
 """
-    CartridgeValveInsertConicalH(; poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3, poppet_area_A_m2=1e-4,
-        pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
-        critical_reynolds=12, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+    CartridgeValveInsertConicalH(; poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3, poppet_area_A_m2=2e-4,
+        pilot_area_ratio=0.66, preload_N=26, stiffness_N_m=14e3, leakage_area_m2=1e-12, discharge_coefficient=0.7,
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0.01,
+        opening_dynamics=true, time_constant_s=0.01)
 
 원뿔 자리 카트리지 밸브 삽입체 (Cartridge Valve Insert with Conical Seat (H)). IL 원뿔 자리 식을 가정했다.
 """
-function CartridgeValveInsertConicalH(; leakage_area_m2=1e-12, discharge_coefficient=0.7, critical_reynolds=12,
-        kwargs...)
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
-    return cartridge_valve_insert(flow; seat=:conical, leakage_area_m2, kwargs...)
+function CartridgeValveInsertConicalH(; poppet_area_A_m2=2e-4, pilot_area_ratio=0.66, preload_N=26,
+        stiffness_N_m=14e3, leakage_area_m2=1e-12, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12, opening_dynamics=true, time_constant_s=0.01, kwargs...)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    return cartridge_valve_insert(flow; seat=:conical, poppet_area_A_m2, pilot_area_ratio, preload_N, stiffness_N_m,
+        leakage_area_m2, opening_dynamics, time_constant_s, kwargs...)
 end

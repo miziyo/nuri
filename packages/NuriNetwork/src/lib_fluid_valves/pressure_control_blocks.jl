@@ -2,7 +2,7 @@
 # 분야 kind는 :IL, :H 또는 국부 조임 타입 (LocalRestrictionG, LocalRestrictionTL, LocalRestrictionMA, LocalRestriction2P)이다.
 # 유량 키워드 (flow...)는 분야의 유량 설정으로 그대로 넘긴다:
 # - IL: discharge_coefficient=0.64, critical_reynolds=150, port_area_m2=Inf, pressure_recovery=false.
-# - H: discharge_coefficient=0.7, critical_reynolds=12.
+# - H: discharge_coefficient=0.7, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12.
 # - G, MA, 2P: port_area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999.
 # - TL: port_area_m2=0.01, discharge_coefficient=0.64, critical_reynolds=150, pressure_recovery=true.
 
@@ -173,13 +173,13 @@ PressureCompensatorValveIL(; keywords...) = compensator_valve(:IL; keywords...)
 # ---------------------------------------------------------------- 유압 (H). 압력은 계기압이므로 p_atm = 0이다.
 
 """
-    PressureReliefValveH(; set_pressure_Pa=6e6, pressure_range_Pa=5e5, maximum_area_m2=5e-5,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, critical_reynolds=12)
+    PressureReliefValveH(; set_pressure_Pa=5e6, pressure_range_Pa=5e5, maximum_area_m2=1e-4,
+        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
-릴리프 밸브 (H). 제어 압력 p_A − p_B, 면적은 `relief_valve`, 유량은 `hydraulic_reynolds_orifice_flow`다.
-기본값은 확인 대기 (PC 큐 매개변수 CSV).
+릴리프 밸브 (H). 제어 압력 p_A − p_B, 면적은 `relief_valve`, 유량은 `hydraulic_valve_flow_at`이다.
+기본값은 Simscape 블록 매개변수표를 따른다.
 """
-function PressureReliefValveH(; set_pressure_Pa=6e6, pressure_range_Pa=5e5, maximum_area_m2=5e-5,
+function PressureReliefValveH(; set_pressure_Pa=5e6, pressure_range_Pa=5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return relief_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
         atmospheric_pressure_Pa=0, keywords...)
@@ -187,7 +187,7 @@ end
 
 """
     CheckValveH(; cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5, maximum_area_m2=1e-4,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, critical_reynolds=12)
+        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
 체크 밸브 (H). 제어 압력 p_A − p_B, 면적은 `check_valve`다.
 """
@@ -198,25 +198,25 @@ function CheckValveH(; cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2
 end
 
 """
-    PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=5e5, maximum_area_m2=5e-5,
-        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, critical_reynolds=12)
+    PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
+        leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7, laminar_spec=:pressure_ratio, ...)
 
 감압 밸브 (H). 제어 압력 p_B (계기압), 면적은 `reducing_valve`다.
 """
-function PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=5e5, maximum_area_m2=5e-5,
+function PressureReducingValveH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return reducing_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
         atmospheric_pressure_Pa=0, keywords...)
 end
 
 """
-    PressureCompensatorH(; valve_specification=:normally_open, set_pressure_Pa=1e6, pressure_range_Pa=5e5,
-        maximum_area_m2=5e-5, leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7,
-        critical_reynolds=12)
+    PressureCompensatorH(; valve_specification=:normally_open, set_pressure_Pa=3e6, pressure_range_Pa=1.5e5,
+        maximum_area_m2=1e-4, leakage_area_m2=1e-12, smoothing_factor=0.01, discharge_coefficient=0.7,
+        laminar_spec=:pressure_ratio, ...)
 
 압력 보상기 (H), 포트 (A, B, X, Y). 제어 압력 p_X − p_Y, 면적은 `compensator_valve`다.
 """
-function PressureCompensatorH(; set_pressure_Pa=1e6, pressure_range_Pa=5e5, maximum_area_m2=5e-5,
+function PressureCompensatorH(; set_pressure_Pa=3e6, pressure_range_Pa=1.5e5, maximum_area_m2=1e-4,
         leakage_area_m2=1e-12, keywords...)
     return compensator_valve(:H; set_pressure_Pa, pressure_range_Pa, maximum_area_m2, leakage_area_m2,
         atmospheric_pressure_Pa=0, keywords...)

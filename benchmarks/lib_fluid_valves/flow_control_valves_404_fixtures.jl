@@ -49,6 +49,8 @@ const F2_NEEDLE = (orifice_diameter_m=2e-3, cone_angle_deg=90, leakage_area_m2=1
 const F2_BALL = (seat=:conical, ball_diameter_m=4e-3, orifice_diameter_m=2.5e-3, cone_angle_deg=90,
     leakage_area_m2=1e-12)
 const F2_SMOOTHING = 0.01
+# 기준해는 C_d 0.7, 임계 레이놀즈 수 12의 층류 전이로 쓴다 (Simscape 기본은 C_d 0.65, 압력비 방식).
+const F2_FLOW = (discharge_coefficient=0.7, laminar_spec=:reynolds, critical_reynolds=12)
 
 function network_f1()
     network = PhysicalNetwork()
@@ -67,11 +69,13 @@ end
 function network_f2()
     network = PhysicalNetwork()
     add_component!(network, "source", HydraulicPressureSource(), "ground", "n1")
-    add_component!(network, "poppet", PoppetValveH(; F2_POPPET..., smoothing_factor=F2_SMOOTHING), "n1", "n2")
+    poppet = PoppetValveH(; F2_POPPET..., F2_FLOW..., smoothing_factor=F2_SMOOTHING)
+    add_component!(network, "poppet", poppet, "n1", "n2")
     add_component!(network, "chamber", ConstantVolumeHydraulicChamber(; volume_m3=F2_VOLUME_M3), "n2")
-    add_component!(network, "gate", GateValveH(; F2_GATE..., smoothing_factor=F2_SMOOTHING), "n2", "ground")
-    add_component!(network, "needle", NeedleValveH(; F2_NEEDLE..., smoothing_factor=F2_SMOOTHING), "n2", "ground")
-    add_component!(network, "ball", BallValveH(; F2_BALL..., smoothing_factor=F2_SMOOTHING), "n2", "ground")
+    add_component!(network, "gate", GateValveH(; F2_GATE..., F2_FLOW..., smoothing_factor=F2_SMOOTHING), "n2", "ground")
+    needle = NeedleValveH(; F2_NEEDLE..., F2_FLOW..., smoothing_factor=F2_SMOOTHING)
+    add_component!(network, "needle", needle, "n2", "ground")
+    add_component!(network, "ball", BallValveH(; F2_BALL..., F2_FLOW..., smoothing_factor=F2_SMOOTHING), "n2", "ground")
     add_component!(network, "pressure", HydraulicPressureSensor(), "n2", "ground")
     return network
 end
