@@ -32,3 +32,13 @@ include("case_registry_301b.jl")
 
 export PolynomialControlledSource, spice_polynomial_exponents, polynomial_output
 export PVCVS, PVCVS2, PVCCS, PVCCS2, PCCVS, PCCVS2, PCCCS, PCCCS2
+
+# 작업 302: 스위치, 차단기, 퓨즈, 계전기, SPICE 제어 스위치.
+include("switches.jl")
+include("relays.jl")
+include("case_registry_302.jl")
+
+export GangedSwitch, SPDTSwitch, DPSTSwitch, DPDTSwitch, ThreePhaseSPSTSwitch, ThreePhaseSPDTSwitch, CircuitBreaker,
+       SPMTSwitch, Fuse
+export Relay, SPSTRelay, SPDTRelay, SpiceControlledSwitch, VoltageControlledSwitch, CurrentControlledSwitch,
+       SpiceResistor
