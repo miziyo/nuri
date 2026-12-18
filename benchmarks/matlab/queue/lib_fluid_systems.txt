@@ -2,3 +2,4 @@
 simscape_lib_fluid_systems_il_fittings()
 simscape_lib_fluid_systems_tl_fittings()
 simscape_lib_fluid_systems_gas_moist_air_fittings()
+simscape_lib_fluid_systems_pipe_bends()
