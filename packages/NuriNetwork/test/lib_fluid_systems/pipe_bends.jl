@@ -1,14 +1,14 @@
-# 작업 501 굽은 관 (Pipe Bend (TL), Pipe Bend (G))의 매개변수, 야코비안, 압축성 두 방식의 정상 상태를 검증한다.
+# 작업 501 굽은 관 (Pipe Bend (TL), (G), (MA))의 매개변수, 야코비안, 압축성 두 방식의 정상 상태를 검증한다.
 
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "pipe_bends_fixtures.jl"))
 using .PipeBendsFixtures
 
 # 굽은 관 하나의 해석 야코비안과 중심 차분 야코비안을 비교해 어긋난 항목을 반환한다.
-# 국소 미지수 z = (p_A, T_A, p_B, T_B, 내부 미지수 6개), 상태 x = (p, T_I)다.
-function pipe_bend_jacobian_mismatches(component, properties, z, x)
-    component = NuriNetwork.with_domain_parameters(component, (properties, properties))
+# 국소 미지수 z = (포트 절점 값 node_count개, 내부 미지수 6개), 상태 x = (p, T_I) 또는 (p, T_I, x_w,I)다.
+function pipe_bend_jacobian_mismatches(component, properties, z, x; node_count=4)
+    component = NuriNetwork.with_domain_parameters(component, ntuple(_ -> properties, node_count))
     N = length(z)
-    view = NuriNetwork.LocalView(collect(1:4), 5:N, 1:2, 1:0, 1:0, 1:0)
+    view = NuriNetwork.LocalView(collect(1:node_count), (node_count + 1):N, 1:length(x), 1:0, 1:0, 1:0)
     evaluate_at(values, residual, jacobian) = NuriNetwork.evaluate!(residual, jacobian, component, view,
         NuriNetwork.NetworkPoint(values, x, Float64[], 0.0), nothing)
     residual = zeros(N)
@@ -59,7 +59,7 @@ function pipe_bend_steady(bend, domain)
     return result.outputs["net"][:, end]
 end
 
-@testset "501. 굽은 관 (TL, G)" begin
+@testset "501. 굽은 관 (TL, G, MA)" begin
     fixtures = PipeBendsFixtures
     liquid = NuriNetwork.DEFAULT_THERMAL_LIQUID
     gas = NuriNetwork.DEFAULT_GAS
@@ -75,6 +75,10 @@ end
         @test NuriNetwork.component_states(bend) == 2
         @test NuriNetwork.initial_states(bend) == [2.5e5, 300.0]
         @test NuriNetwork.initial_states(PipeBendG(; fixtures.B2_BEND1...)) == [1.2e5, 300.0]
+        @test_throws ArgumentError PipeBendMA(; angle_deg=0)
+        @test_throws ArgumentError PipeBendMA(; condensation_time_constant_s=0)
+        @test_throws ArgumentError PipeBendMA(; humidity_spec=:unknown)
+        @test NuriNetwork.initial_states(PipeBendMA(; fixtures.B3_BEND1...)) == [1.2e5, 300.0, 0.005]
     end
 
     @testset "2. 해석 야코비안 = 중심 차분" begin
@@ -89,6 +93,14 @@ end
             bend = PipeBendG(; fixtures.B2_BEND1..., dynamic_compressibility=compressible)
             z = [1.3e5, 331.3, 1.2e5, 302.7, flow, 2.1e3, 321.7, -flow * 0.98, -2.0e3, 306.1]
             @test isempty(pipe_bend_jacobian_mismatches(bend, gas, z, x))
+        end
+        air = NuriNetwork.DEFAULT_MOIST_AIR
+        bend = PipeBendMA(; fixtures.B3_BEND1...)
+        x = [1.25e5, 318.0, 0.007]
+        # 작은 유량은 3e-5다. 열전도 컨덕턴스 (약 7e-8 kg/s)가 차분 걸음 1e-7보다 작아서 1e-6에서는 차분이 부정확하다.
+        for flow in (0.006, -0.004, 3e-5)
+            z = [1.3e5, 331.3, 0.01, 1.2e5, 302.7, 0.006, flow, 2.1e3, 0.01 * flow, -flow * 0.98, -2.0e3, -0.007 * flow]
+            @test isempty(pipe_bend_jacobian_mismatches(bend, air, z, x; node_count=6))
         end
     end
 

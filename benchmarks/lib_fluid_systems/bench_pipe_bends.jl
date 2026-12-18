@@ -1,4 +1,4 @@
-# 작업 501 굽은 관 시험 모델 B1 (TL), B2 (G)를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 501 굽은 관 시험 모델 B1 (TL), B2 (G), B3 (MA)를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
 module PipeBendsBenchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -14,7 +14,7 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생긴 뒤 측정값으로 정한다.
 const PIPE_BENDS_SIMSCAPE_LIMIT = 1e-6
 
-@testset "501. 굽은 관 B1, B2" begin
+@testset "501. 굽은 관 B1, B2, B3" begin
     for name in PIPE_BENDS_MODELS
         system = build_pipe_bends_system(name)
         reference = pipe_bends_reference(name)
