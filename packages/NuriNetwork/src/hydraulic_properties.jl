@@ -4,9 +4,10 @@
 const HYDRAULIC_ATMOSPHERIC_PRESSURE_PA = 101325.0
 
 """
-    HydraulicFluid(; density_kg_m3=850, kinematic_viscosity_m2_s=18e-6, bulk_modulus_Pa=0.8e9, air_fraction=0.005)
+    HydraulicFluid(; density_kg_m3=961.8732, kinematic_viscosity_m2_s=7.128305e-6, bulk_modulus_Pa=0.8e9,
+        air_fraction=0.005)
 
-유압 유체의 물성이다. 밀도 ρ [kg/m³]와 동점성 계수 ν [m²/s]는 압력에 무관하다.
+유압 유체의 물성이다. 기본 밀도와 동점성 계수는 Simscape 유압 기본 유체 (Skydrol LD-4, 60 °C) 값이다. 밀도 ρ [kg/m³]와 동점성 계수 ν [m²/s]는 압력에 무관하다.
 β [Pa]는 공기가 없을 때의 체적 탄성 계수, α는 갇힌 공기의 상대 양이다.
 검사: ρ, ν, β > 0, 0 ≤ α < 1.
 """
@@ -17,7 +18,8 @@ struct HydraulicFluid
     air_fraction::Float64
 end
 
-function HydraulicFluid(; density_kg_m3=850, kinematic_viscosity_m2_s=18e-6, bulk_modulus_Pa=0.8e9, air_fraction=0.005)
+function HydraulicFluid(; density_kg_m3=961.8732, kinematic_viscosity_m2_s=7.128305e-6, bulk_modulus_Pa=0.8e9,
+        air_fraction=0.005)
     density_kg_m3 = positive_liquid_parameter(density_kg_m3, :density_kg_m3)
     kinematic_viscosity_m2_s = positive_liquid_parameter(kinematic_viscosity_m2_s, :kinematic_viscosity_m2_s)
     bulk_modulus_Pa = positive_liquid_parameter(bulk_modulus_Pa, :bulk_modulus_Pa)
@@ -38,7 +40,7 @@ default_domain_parameters(::Type{Hydraulic}) = DEFAULT_HYDRAULIC_FLUID
         air_fraction=0.005)
 
 포트 하나 (유량 0)로 연결 묶음의 유압 유체 물성 (`HydraulicFluid`)을 정한다.
-묶음에 이 블록이 없으면 기본 물성을 쓴다.
+기본값은 Simscape Custom Hydraulic Fluid 블록 기본값이다. 묶음에 이 블록이 없으면 `HydraulicFluid()`를 쓴다.
 """
 struct CustomHydraulicFluid <: Component
     fluid::HydraulicFluid
