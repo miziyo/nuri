@@ -1,0 +1,54 @@
+# 작업 폴더 lib_driveline (Simscape Driveline)의 블록 파일을 연결한다.
+# 이 작업 폴더의 스레드만 이 파일을 고친다. include와 export만 쓴다.
+
+include("parameter_checks.jl")
+include("tabulated_curve.jl")
+include("springs_dampers.jl")
+include("torsional_spring_damper.jl")
+
+export TabulatedCurve, curve_value, curve_value_slope
+export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
+export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
+       NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
+       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper
+
+include("sinusoidal_sources.jl")
+include("noise_sources.jl")
+include("power_sensors.jl")
+
+export SinusoidalWave, SinusoidalFlowSource, SinusoidalAcrossSource
+export SinusoidalTorqueSource, SinusoidalForceSource, SinusoidalRotationalVelocitySource,
+       SinusoidalTranslationalVelocitySource
+export NoiseSequence, noise_value, noise_at_time, NoiseFlowSource, NoiseAcrossSource
+export TorqueNoiseSource, ForceNoiseSource, RotationalVelocityNoiseSource, TranslationalVelocityNoiseSource
+export PowerSensor, RotationalPowerSensor, TranslationalPowerSensor
+
+include("ratio_couplings.jl")
+include("torque_converter.jl")
+include("flexible_shaft.jl")
+
+export VariableRatioTransmission, UniversalJoint, universal_joint_ratio
+export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques
+export FlexibleShaft
+
+include("cable_rope.jl")
+include("air_spring.jl")
+include("shock_absorber.jl")
+
+export Cable, RopeDrum, cable_tension, AirSpring, air_spring_force, ShockAbsorber
+
+include("vehicle_body.jl")
+include("tires.jl")
+
+export checked_positive_parameter, checked_nonnegative_parameter
+export VehicleBody, vehicle_drag_force
+export MagicFormulaCoefficients, magic_formula, tire_slip, TireRoadInteractionMagicFormula, TireMagicFormula,
+       TireSimple
+
+include("generic_engine.jl")
+include("propellers.jl")
+include("wind_turbine.jl")
+
+export GenericEngine, engine_maximum_torque
+export Propeller, AerodynamicPropeller, MarinePropeller, propeller_loads
+export WindTurbine, wind_turbine_torque

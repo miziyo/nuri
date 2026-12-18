@@ -1,0 +1,2 @@
+% lib_shared: 모든 작업 폴더가 함께 쓰는 PC 작업.
+export_ssc_sources()

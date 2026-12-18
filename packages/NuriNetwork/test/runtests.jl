@@ -20,6 +20,7 @@ include("interface.jl")
 include("dependent_states.jl")
 include("dependent_state_scaling.jl")
 include("mechanical.jl")
+include("multibody_interfaces.jl")
 include("ab_rotational.jl")
 include("pb_translational.jl")
 include("ab_pb_friction_stop.jl")
@@ -73,5 +74,11 @@ include("gear_backlash.jl")
 include("recording.jl")
 include("dependent_state_drift.jl")
 include("lane_registry.jl")
+
+# 라이브러리 작업 폴더의 시험 (docs/lanes/README.md).
+include("lib_driveline/index.jl")
+include("lib_electrical/index.jl")
+include("lib_fluid_valves/index.jl")
+include("lib_fluid_systems/index.jl")
 
 end

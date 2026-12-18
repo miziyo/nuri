@@ -29,6 +29,7 @@ include("diodes.jl")
 include("mechanical_translational.jl")
 include("mechanical_rotational.jl")
 include("mechanical_sources_sensors.jl")
+include("multibody_interfaces.jl")
 include("mechanical_rotational_ab.jl")
 include("mechanical_rotational_ab_sources_sensors.jl")
 include("rotational_interface_ab.jl")
@@ -151,6 +152,7 @@ export RotationalFrictionAB, InertiaWithFrictionAB, RotationalHardStopAB,
        TranslationalFrictionPB, MassWithFrictionPB, MassWithLengthFrictionPB, TranslationalHardStopPB
 export RelativeAngleActuatorAB, LengthActuatorPB
 export WheelAndAxleABPB
+export RotationalMultibodyInterface, TranslationalMultibodyInterface
 export CamAndFollowerABPB
 export IsothermalLiquid, IsothermalLiquidFluid, IsothermalLiquidPropertiesIL, ReservoirIL, CapIL,
     InfiniteFlowResistanceIL, LaminarLeakageIL, FlowResistanceIL, LocalRestrictionIL, ConstantVolumeChamberIL,
@@ -206,5 +208,11 @@ export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, E
        MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
 export ReluctanceForceActuator
 export register_network_component!
+
+# 라이브러리 작업 폴더 (docs/lanes/README.md). 각 폴더는 자기 index.jl만 고친다.
+include("lib_driveline/index.jl")
+include("lib_electrical/index.jl")
+include("lib_fluid_valves/index.jl")
+include("lib_fluid_systems/index.jl")
 
 end
