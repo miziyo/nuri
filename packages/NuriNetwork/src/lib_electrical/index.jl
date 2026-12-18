@@ -267,3 +267,9 @@ include("case_registry_320a.jl")
 
 export BatteryEquivalentCircuit, BatteryTable, battery_lookup, battery_capacity_C, battery_resistance,
     battery_open_circuit_voltage, battery_heat_generation_W
+
+# 작업 320b: Battery Cyclers (Charger, Discharger, Cycler).
+include("battery_cyclers.jl")
+include("case_registry_320b.jl")
+
+export BatteryCharger, BatteryDischarger, BatteryCycler
