@@ -1,4 +1,4 @@
-# 208 Chain Drive, Belt Drive, Rod
+# 208 Chain Drive, Belt Drive, Rod, Battery
 
 `.ssc` (PC 원본, 저장소에 올리지 않음)를 따른다. 새 파일 `lib_driveline/chain_belt.jl`.
 
@@ -6,12 +6,14 @@
 - Chain Drive `:ideal` (s = +1, r_A 0.08, r_B 0.04, 축 점성 0.001), `:flexible` (늘음 x 상태, 처짐 0.05 m,
   k 1e5, c 5, 처짐 경계는 모드 사건).
 - Belt Drive 이상 벨트 (`:open` s = +1, `:crossed` s = −1, r_A 0.15, r_B 0.3, b_B 0.001, 관성 선택).
+- Battery (System-Level) `SystemLevelBattery`: v = V(q) + R₁ i, 무한 용량 (V₀ 12 V, R₁ 2 Ω) 또는
+  유한 용량 V = V₀ SOC / (1 − β (1 − SOC)) (`.sscp`라 문서 식, 새 파일 `battery.jl`).
 - Rod: 질량 n + 1개와 스프링 n k, 감쇠 c = 2ζ√(k m / 2) 사슬, 형상 매개변수화, 끝 점성 (`GroundViscous`).
 
 ## 미룸
 
-- 마찰 벨트 (평·V 벨트, 캡스턴 식), Belt Pulley 단독 블록 (보호 `.sscp`라 식 일부 미확인), 체인 끊어짐.
+- 마찰 벨트 (평·V 벨트, 캡스턴 식), Belt Pulley 단독 블록 (보호 `.sscp`라 식 일부 미확인), 체인 끊어짐, 전지 자가 방전·열 포트.
 
 ## 시험
 
-- 단위 `test/lib_driveline/drives.jl`, 벤치 K1~K4 (`bench_drives.jl`).
+- 단위 `test/lib_driveline/drives.jl`, 벤치 K1~K5 (`bench_drives.jl`).

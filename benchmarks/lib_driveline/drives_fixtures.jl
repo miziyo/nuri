@@ -1,4 +1,4 @@
-# 작업 208: Driveline 체인·벨트·막대 (Chain Drive, Belt Drive, Rod) 시험 모델 K1~K4와 기준해.
+# 작업 208: Driveline 체인·벨트·막대·전지 (Chain Drive, Belt Drive, Rod) 시험 모델 K1~K5와 기준해.
 #
 # 기준해는 블록 코드와 따로 손으로 세운 상태식을 DOPRI5 (rtol 1e-12, atol 1e-14)로 기록 시각 사이마다 푼다.
 module DrivelineDrivesFixtures
@@ -9,7 +9,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("K1", "K2", "K3", "K4")
+const CASE_NAMES = ("K1", "K2", "K3", "K4", "K5")
 
 const CASES = Dict(
     # K1 토크 2 N·m → J_A 0.01 — 이상 체인 (r_A 0.08, r_B 0.04, 축 점성 0.001) — J_B 0.02 + 감쇠 0.05.
@@ -22,6 +22,9 @@ const CASES = Dict(
     "K3" => (stop_s=2.0, outputs=4),
     # K4 힘 100 N → 막대 (k 1e4, m 2, ζ 0.05, 3마디) B 끝. F 끝은 자유. 출력 (v_F, x_F).
     "K4" => (stop_s=0.5, outputs=2),
+    # K5 유한 용량 전지 (V₀ 12, R₁ 2, 0.01 A·h, V₁ 11.5 @ 0.005 A·h, 처음 가득) → 부하 1 Ω.
+    #    출력 (부하 전압, 부하 전류).
+    "K5" => (stop_s=20.0, outputs=2),
 )
 
 const K4_STIFFNESS = 1e4
@@ -62,6 +65,13 @@ function case_system(name)
         add_block!(system, "force", Constant(100.0))
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("force", 1), ("net", 1))
+    elseif name == "K5"
+        add_component!(network, "voltage", VoltageSensor(), "p", "ground")
+        add_component!(network, "battery", SystemLevelBattery(; capacity=:finite, rated_capacity_Ah=0.01,
+            measured_charge_Ah=0.005, initial_charge_Ah=0.01), "p", "ground")
+        add_component!(network, "current", CurrentSensor(), "p", "q")
+        add_component!(network, "load", Resistor(; resistance_Ohm=1.0), "q", "ground")
+        add_block!(system, "net", NetworkBlock(network))
     else
         throw(ArgumentError("unknown case $name"))
     end
@@ -125,6 +135,15 @@ function case_equations(name)
             return nothing
         end
         return zeros(2 * (n + 1)), rhs_k4!, (x, t) -> [x[end], x[n + 1]]
+    elseif name == "K5"
+        # 상태 q [A·s]. 방전 전류 I = V(q) / (R₁ + R_L), dq/dt = −I.
+        capacity = 36.0
+        soc1 = 0.5
+        beta = (1 - 12 * soc1 / 11.5) / (1 - soc1)
+        voltage(q) = 12 * (q / capacity) / (1 - beta * (1 - q / capacity))
+        current(q) = voltage(q) / 3.0
+        rhs_k5!(dx, x, t) = (dx[1] = -current(x[1]); nothing)
+        return [36.0], rhs_k5!, (x, t) -> [current(x[1]) * 1.0, current(x[1])]
     end
     throw(ArgumentError("unknown case $name"))
 end
