@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 110 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 125 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -91,6 +91,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 302b Solar Cell, Battery (Sources) | 2 | 대기 | 대기 |
 | 304e NMOS·PMOS Capacitor | 2 | 대기 | 대기 |
 | 308a DC·Shunt·Universal·Compound Motor, Machine Inertia | 5 | 대기 | 대기 |
+| 306b 3상 원천 4, RLC (Three-Phase), Wye·Delta-Connected Load, 3상 연결 8 | 15 | 대기 | 대기 |
 
 ## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
 
@@ -99,6 +100,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - LED, Photodiode, Optocoupler: 접합 용량, 온도 의존성, 열 포트 (304 Diode 작업에서).
 - Gate Driver, Half-Bridge Driver: 고장 (State fault) 선택지.
 - 직류 브러시 전동기: 열 포트, 고장, 권선 계자 DC Motor의 stall·rated 매개변수화, Universal 교류 정격값, Compound 데이터시트, 인덕턴스 0.
+- 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Diode: 전하 동특성 (Lauritzen-Ma, 역회복), 표 I-V, 열 손실·열 포트, 고장.
 - MOS Capacitor: 표 (Cgb(T, Vgb)) 선택지, PMOS 식 확인.
 - Solar Cell: 열 포트. Battery: 온도 (T2), 노화 (fade), 달력 노화, 열 포트.

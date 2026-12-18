@@ -131,3 +131,12 @@ include("case_registry_308a.jl")
 
 export EEDCMotor, ShuntMotor, UniversalMotor, CompoundMotor, MachineInertia
 export dc_motor_stall_parameters, dc_motor_rated_parameters, shunt_motor_rated_parameters, universal_motor_parameters
+
+# 작업 306b: 3상 원천, RLC (Three-Phase), Wye·Delta-Connected Load, 3상 연결 블록.
+include("three_phase.jl")
+include("case_registry_306b.jl")
+
+export ElectricalReference, OpenCircuitThreePhase, GroundedNeutral, FloatingNeutral, NeutralPort, DeltaReference,
+       PhaseSplitter, PhasePermute
+export ThreePhaseVoltageSource, ThreePhaseCurrentSource, ControlledThreePhaseSource, three_phase_source_impedance
+export RLCBranch, RLCThreePhase, ThreePhaseLoad, three_phase_load_branch
