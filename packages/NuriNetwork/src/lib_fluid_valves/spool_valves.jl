@@ -163,24 +163,28 @@ end
 
 """
     SpoolValveH(paths, port_count; area=PathArea(; area_model=:clipped), discharge_coefficient=0.7,
-        critical_reynolds=12)
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12)
 
-유압 스풀 밸브. 입력 u [m]는 스풀 변위다. 경로마다 S = path_area(h)로 `hydraulic_reynolds_orifice_flow`를 더한다.
+유압 스풀 밸브. 입력 u [m]는 스풀 변위다. 경로마다 S = path_area(h)로 `hydraulic_orifice_flow`를 더한다.
 """
 struct SpoolValveH <: Component
     paths::Vector{ValvePath}
     port_count::Int
     area::PathArea
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
 
 function SpoolValveH(paths, port_count; area=PathArea(; area_model=:clipped), discharge_coefficient=0.7,
-        critical_reynolds=12)
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12)
     paths = checked_valve_paths(paths, port_count)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
-    return SpoolValveH(paths, port_count, area, discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+    discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
+        hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
+    return SpoolValveH(paths, port_count, area, discharge_coefficient, laminar_spec, laminar_pressure_ratio,
+        critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
 end
 
 with_domain_parameters(component::SpoolValveH, port_parameters) = replace_valve_fluid(component, port_parameters[1])
@@ -192,8 +196,9 @@ is_linear(::SpoolValveH) = false
     position_m = input(point, view, 1)
     for path in component.paths
         area_m2 = path_area(component.area, path_opening(path, position_m))
-        flow, slope_from, slope_to = hydraulic_reynolds_orifice_flow(component.fluid, area_m2,
-            component.discharge_coefficient, component.critical_reynolds, across(point, view, path.port_from),
+        flow, slope_from, slope_to = hydraulic_orifice_flow(component.fluid, area_m2,
+            component.discharge_coefficient, component.laminar_spec,
+            component.laminar_pressure_ratio, component.critical_reynolds, across(point, view, path.port_from),
             across(point, view, path.port_to))
         add_path_flow!(residual, jacobian, view, path.port_from, path.port_to, flow, slope_from, slope_to)
     end

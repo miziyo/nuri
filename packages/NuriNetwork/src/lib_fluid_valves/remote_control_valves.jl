@@ -4,8 +4,9 @@
 
 """
     HydraulicRemoteControlValveH(; valve_type=:normally_closed, maximum_area_m2=1e-4, cracking_pressure_Pa=0.3e5,
-        maximum_pressure_Pa=1.2e5, leakage_area_m2=1e-9, discharge_coefficient=0.7, critical_reynolds=12,
-        smoothing_factor=0, opening_dynamics=false, time_constant_s=0.1)
+        maximum_pressure_Pa=1.2e5, leakage_area_m2=1e-9, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0, opening_dynamics=false,
+        time_constant_s=0.1)
 
 포트 (A, B, X). 유량은 A → B이고 X로는 흐름이 없다. p = p_X (계기압), k = (S_max − S_leak)/(p_max − p_crack):
 
@@ -16,8 +17,9 @@
 검사: p_max > p_crack, 0 < S_leak < S_max.
 """
 function HydraulicRemoteControlValveH(; valve_type=:normally_closed, maximum_area_m2=1e-4, cracking_pressure_Pa=0.3e5,
-        maximum_pressure_Pa=1.2e5, leakage_area_m2=1e-9, discharge_coefficient=0.7, critical_reynolds=12,
-        smoothing_factor=0, opening_dynamics=false, time_constant_s=0.1)
+        maximum_pressure_Pa=1.2e5, leakage_area_m2=1e-9, discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12, smoothing_factor=0, opening_dynamics=false,
+        time_constant_s=0.1)
     valve_type = liquid_choice(valve_type, :valve_type, (:normally_closed, :normally_open))
     cracking_pressure_Pa = valve_parameter(cracking_pressure_Pa, :cracking_pressure_Pa)
     maximum_pressure_Pa = valve_parameter(maximum_pressure_Pa, :maximum_pressure_Pa)
@@ -27,7 +29,7 @@ function HydraulicRemoteControlValveH(; valve_type=:normally_closed, maximum_are
     rule = pressure_opening_rule(; normally_open=valve_type === :normally_open, maximum_area_m2, leakage_area_m2,
         range_Pa=maximum_pressure_Pa - cracking_pressure_Pa, smoothing_factor, pressure_table_Pa=[0, 1],
         area_table_m2=[1, 2])
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     opening_dynamics = liquid_flag(opening_dynamics, :opening_dynamics)
     time_constant_s = positive_valve_parameter(time_constant_s, :time_constant_s)
     # 제어 압력 p_c = p_X (유압 압력은 계기압이라 기준 0).

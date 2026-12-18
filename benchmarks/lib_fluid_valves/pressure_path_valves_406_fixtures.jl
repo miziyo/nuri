@@ -38,9 +38,10 @@ const C1_SMOOTHING = 0.01
 
 const C2_VOLUME_L_M3 = 2e-4
 const C2_VOLUME_B_M3 = 2e-4
-const C2_SHUTTLE = (maximum_area_m2=2e-5, leakage_area_m2=1e-12)
+const C2_SHUTTLE = (maximum_area_m2=2e-5, leakage_area_m2=1e-12, laminar_spec=:reynolds)
 const C2_COUNTERBALANCE = (set_pressure_Pa=1.2e7, maximum_opening_pressure_Pa=1.3e7, maximum_area_m2=1e-5,
-    leakage_area_m2=1e-12, check_maximum_area_m2=1e-5)
+    leakage_area_m2=1e-12, check_maximum_area_m2=1e-5, check_cracking_pressure_Pa=1e4,
+    check_maximum_opening_pressure_Pa=1e5, laminar_spec=:reynolds)
 const C2_ORIFICE_AREA_M2 = 2e-6
 const C2_SMOOTHING = 0.01
 
@@ -66,7 +67,8 @@ function network_c2()
     valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING)
     add_component!(network, "counterbalance", valve, "l", "b", "a1")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_B_M3), "b")
-    add_component!(network, "orifice", FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2), "b", "ground")
+    orifice = FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2, laminar_spec=:reynolds)
+    add_component!(network, "orifice", orifice, "b", "ground")
     add_component!(network, "pressure_l", HydraulicPressureSensor(), "l", "ground")
     add_component!(network, "pressure_b", HydraulicPressureSensor(), "b", "ground")
     return network

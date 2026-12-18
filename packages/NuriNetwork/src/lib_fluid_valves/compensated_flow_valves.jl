@@ -206,17 +206,21 @@ PressureCompensatedFlowControlValveIL(; keywords...) = compensated_flow_valve(:I
 PressureCompensatedThreeWayFlowControlValveIL(; keywords...) = compensated_flow_valve(:IL; three_way=true, keywords...)
 
 """
-    PressureCompensatedFlowControlValveH(; leakage_area_m2=1e-12, keywords...)
+    PressureCompensatedFlowControlValveH(; maximum_area_m2=5e-5, pressure_range_Pa=5e4, leakage_area_m2=1e-10,
+        keywords...)
 
-압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다 (.ssc 확인 대기).
+압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다. 기본값은 Simscape 블록 매개변수표를 따른다.
 """
-PressureCompensatedFlowControlValveH(; leakage_area_m2=1e-12, keywords...) =
-    compensated_flow_valve(:H; leakage_area_m2, keywords...)
+PressureCompensatedFlowControlValveH(; maximum_area_m2=5e-5, pressure_range_Pa=5e4, leakage_area_m2=1e-10,
+    keywords...) = compensated_flow_valve(:H; maximum_area_m2, pressure_range_Pa, leakage_area_m2, keywords...)
 
 """
-    PressureCompensatedThreeWayFlowControlValveH(; leakage_area_m2=1e-12, keywords...)
+    PressureCompensatedThreeWayFlowControlValveH(; maximum_area_m2=1e-4, pressure_range_Pa=5e4,
+        compensator_maximum_area_m2=1e-4, leakage_area_m2=1e-9, discharge_coefficient=0.6, keywords...)
 
-3방향 압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다 (.ssc 확인 대기).
+3방향 압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다. 기본값은 Simscape 블록 매개변수표를 따른다.
 """
-PressureCompensatedThreeWayFlowControlValveH(; leakage_area_m2=1e-12, keywords...) =
-    compensated_flow_valve(:H; three_way=true, leakage_area_m2, keywords...)
+PressureCompensatedThreeWayFlowControlValveH(; maximum_area_m2=1e-4, pressure_range_Pa=5e4,
+    compensator_maximum_area_m2=1e-4, leakage_area_m2=1e-9, discharge_coefficient=0.6, keywords...) =
+    compensated_flow_valve(:H; three_way=true, maximum_area_m2, pressure_range_Pa, compensator_maximum_area_m2,
+        leakage_area_m2, discharge_coefficient, keywords...)

@@ -19,11 +19,19 @@ function expected_il_orifice_flow(area_m2, pressure_a_Pa, pressure_b_Pa; dischar
     return discharge * area_m2 * sqrt(2 * density / (loss * (1 - ratio^2))) * drop_Pa / (drop_Pa^2 + critical_Pa^2)^(1 / 4)
 end
 
-# 시험용 H 유량 식: q = C_d S √(2/ρ) Δp/(Δp² + p_cr²)^(1/4), p_cr = ρ/2 (Re_cr ν/(C_d D_H))².
-function expected_h_orifice_flow(area_m2, drop_Pa; discharge=0.7, reynolds=12)
+# 시험용 H 유량 식: q = C_d S √(2/ρ) Δp/(Δp² + p_cr²)^(1/4).
+# 압력비 방식 (기본): p_cr = (p_A + p_B + 2 p_atm)/2 (1 − B_lam), p_B = low_Pa (게이지).
+# 레이놀즈 방식: p_cr = ρ/2 (Re_cr ν/(C_d D_H))².
+function expected_h_orifice_flow(area_m2, drop_Pa; discharge=0.7, reynolds=12, low_Pa=0.0,
+        laminar=:pressure_ratio, ratio=0.999)
     fluid = NuriNetwork.DEFAULT_HYDRAULIC_FLUID
-    hydraulic_diameter_m = sqrt(4 * area_m2 / π)
-    critical_Pa = fluid.density_kg_m3 / 2 * (reynolds * fluid.kinematic_viscosity_m2_s / (discharge * hydraulic_diameter_m))^2
+    if laminar === :pressure_ratio
+        critical_Pa = (low_Pa + drop_Pa / 2 + NuriNetwork.HYDRAULIC_ATMOSPHERIC_PRESSURE_PA) * (1 - ratio)
+    else
+        hydraulic_diameter_m = sqrt(4 * area_m2 / π)
+        critical_Pa = fluid.density_kg_m3 / 2 * (reynolds * fluid.kinematic_viscosity_m2_s /
+            (discharge * hydraulic_diameter_m))^2
+    end
     return discharge * area_m2 * sqrt(2 / fluid.density_kg_m3) * drop_Pa / (drop_Pa^2 + critical_Pa^2)^(1 / 4)
 end
 
@@ -155,6 +163,17 @@ end
     @test residual[1] ≈ expected_h_orifice_flow(3e-6, drop) rtol = 1e-12
     check_valve_jacobian(fixed, [drop, 1e5])
     check_valve_jacobian(fixed, [3.0, 0.0]; relative_step=1e-4)
+    # 층류 전이를 임계 레이놀즈 수로 정하는 방식.
+    reynolds_fixed = FixedOrificeH(; area_m2=3e-6, laminar_spec=:reynolds)
+    residual, _ = valve_residual(reynolds_fixed, [drop, 0.0])
+    @test residual[1] ≈ expected_h_orifice_flow(3e-6, drop; laminar=:reynolds) rtol = 1e-12
+    residual, _ = valve_residual(reynolds_fixed, [30.0, 0.0])
+    @test residual[1] ≈ expected_h_orifice_flow(3e-6, 30.0; laminar=:reynolds) rtol = 1e-12
+    check_valve_jacobian(reynolds_fixed, [3.0, 0.0]; relative_step=1e-4)
+    residual, _ = valve_residual(fixed, [2e5 + 40.0, 2e5])
+    @test residual[1] ≈ expected_h_orifice_flow(3e-6, 40.0; low_Pa=2e5) rtol = 1e-12
+    @test_throws ArgumentError FixedOrificeH(; laminar_pressure_ratio=1.0)
+    @test_throws ArgumentError FixedOrificeH(; laminar_spec=:other)
 
     variable = VariableOrificeH(; maximum_area_m2=5e-5, maximum_opening_m=5e-4, initial_opening_m=1e-4)
     residual, _ = valve_residual(variable, [drop, 0.0]; inputs=[1e-4])
@@ -182,18 +201,24 @@ end
     # 역함수 p_o(q)를 오리피스 식에 넣으면 q로 돌아온다.
     orifice_drop = 2e6
     flow = expected_h_orifice_flow(3e-6, orifice_drop)
-    inverse = NuriNetwork.inverse_orifice_drop(fluid, 3e-6, 0.7, 12.0, flow)
+    inverse = NuriNetwork.inverse_orifice_drop(inertia, orifice_drop, 0.0, flow)
     @test inverse ≈ orifice_drop rtol = 1e-12
-    @test NuriNetwork.inverse_orifice_drop(fluid, 3e-6, 0.7, 12.0, -flow) ≈ -orifice_drop rtol = 1e-12
+    @test NuriNetwork.inverse_orifice_drop(inertia, orifice_drop, 0.0, -flow) ≈ -orifice_drop rtol = 1e-12
     small_flow = expected_h_orifice_flow(3e-6, 0.5)
-    @test NuriNetwork.inverse_orifice_drop(fluid, 3e-6, 0.7, 12.0, small_flow) ≈ 0.5 rtol = 1e-10
+    @test NuriNetwork.inverse_orifice_drop(inertia, 0.5, 0.0, small_flow) ≈ 0.5 rtol = 1e-10
+    reynolds_inertia = FixedOrificeWithFluidInertiaH(; area_m2=3e-6, length_m=0.02, laminar_spec=:reynolds)
+    small_flow = expected_h_orifice_flow(3e-6, 0.5; laminar=:reynolds)
+    @test NuriNetwork.inverse_orifice_drop(reynolds_inertia, 0.5, 0.0, small_flow) ≈ 0.5 rtol = 1e-10
     residual, _ = valve_residual(inertia, [drop, 0.0]; states=[flow])
     @test residual[1] ≈ flow rtol = 1e-14
     view = valve_local_view(inertia)
     point = NetworkPoint([drop, 0.0], [flow], Float64[], 0.0)
     dx = zeros(1)
     state_derivatives!(dx, inertia, view, point, initial_mode(inertia))
-    @test dx[1] ≈ (drop - orifice_drop) * 3e-6 / (fluid.density_kg_m3 * 0.02) rtol = 1e-10
+    # 상태 시험 점의 포트 압력은 (drop, 0)이므로 p_cr도 그 압력으로 정한다.
+    flow_at_drop = NuriNetwork.inverse_orifice_drop(inertia, drop, 0.0, flow)
+    @test dx[1] ≈ (drop - flow_at_drop) * 3e-6 / (fluid.density_kg_m3 * 0.02) rtol = 1e-10
+    @test flow_at_drop ≈ orifice_drop rtol = 1e-5
 
     annular = AnnularOrificeH(; radius_m=1e-2, clearance_m=2e-5, length_m=0.015, eccentricity_ratio=0.4)
     residual, _ = valve_residual(annular, [drop, 0.0])

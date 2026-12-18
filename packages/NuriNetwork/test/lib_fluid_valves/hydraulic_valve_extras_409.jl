@@ -58,7 +58,7 @@ end
         value = single_output(force, [1e6, 1e6, flow], [opening])
         area = opening > 0 ? 0.01 * sqrt(opening^2 + 1e-10) : 0.01 * 1e-5
         angle = 0.3663 + 0.8373 * (1 - exp(-max(opening, 0.0) / (1.848 * 1e-5)))
-        @test value ≈ density * flow^2 / area * cos(angle) rtol = 1e-12
+        @test value ≈ -density * flow^2 / area * cos(angle) rtol = 1e-12
     end
     holes = SpoolOrificeHydraulicForceH(; geometry=:round_holes)
     @test NuriNetwork.spool_hydraulic_force_area(holes, -1.0) ≈ 4 * 0.005 * 1e-5

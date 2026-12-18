@@ -83,7 +83,7 @@ end
     for (valve, geometry, position) in h_cases
         area = NuriNetwork.geometry_area(geometry, position) + 1e-12
         residual, _ = valve_residual(valve, [5e6, 1e5]; inputs=[position])
-        @test residual[1] ≈ expected_h_orifice_flow(area, 5e6 - 1e5) rtol = 1e-10
+        @test residual[1] ≈ expected_h_orifice_flow(area, 5e6 - 1e5; low_Pa=1e5, discharge=0.65) rtol = 1e-10
         check_valve_jacobian(valve, [5e6, 1e5]; inputs=[position])
     end
     # 유압 시작 열림 x₀: 입력 0에서 열림 h = x₀.

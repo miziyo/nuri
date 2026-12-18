@@ -91,15 +91,15 @@ end
         hole_diameter_m=0.005, hole_count=4, initial_opening_m=0, opening_orientation=:positive)
 
 날카로운 스풀 모서리 오리피스의 정상 축 방향 유동력 (H). 오리피스와 직렬로 잇는다. 포트 A, B 사이에서
-p_A = p_B를 두고 흐르는 부피 유량 q (내부 미지수)를 잰다. 입력 S [m], 출력 F [N] (양은 닫는 쪽).
+p_A = p_B를 두고 흐르는 부피 유량 q (내부 미지수)를 잰다. 입력 S [m], 출력 F [N]. ε = 1이면 F < 0 (닫는 쪽)이다.
 
-    F = ε ρ q²/A cos θ,  θ = 0.3663 + 0.8373 (1 − exp(−x/(1.848 δ))),  x = x₀ + ε S
+    F = −ε ρ q²/A cos θ,  θ = 0.3663 + 0.8373 (1 − exp(−x/(1.848 δ))),  x = x₀ + ε S
 
 - 사각 슬롯: A = w √(x² + δ²) (x > 0), A = w δ (x ≤ 0).
 - 둥근 구멍: A = A_min + Z d²/8 (α − sin α), α = 2 acos(1 − 2x/d) (0 ≤ x ≤ d), A_min = Z d δ,
   x < 0이면 A_min, x > d이면 A_min + Z π d²/4.
 
-분류각 식의 x/(1.848 δ)와 둥근 구멍의 Z는 문서 글이 흐려 IL 식과 같다고 가정했다 (MATLAB 확인 대기).
+부호, 분류각 식의 δ, 둥근 구멍의 Z는 Simscape R2026a 수치와 맞춰 확인했다 (6자리 일치).
 """
 struct SpoolOrificeHydraulicForceH <: Component
     round_holes::Bool
@@ -169,6 +169,6 @@ end
     area_m2 = spool_hydraulic_force_area(component, opening_m)
     jet_angle = spool_jet_angle(max(opening_m, 0.0), component.radial_clearance_m)
     density = component.fluid.density_kg_m3
-    y[view.outputs[1]] = component.orientation * density * flow_m3_s^2 / area_m2 * cos(jet_angle)
+    y[view.outputs[1]] = -component.orientation * density * flow_m3_s^2 / area_m2 * cos(jet_angle)
     return nothing
 end
