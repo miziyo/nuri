@@ -42,3 +42,10 @@ export GangedSwitch, SPDTSwitch, DPSTSwitch, DPDTSwitch, ThreePhaseSPSTSwitch, T
        SPMTSwitch, Fuse
 export Relay, SPSTRelay, SPDTRelay, SpiceControlledSwitch, VoltageControlledSwitch, CurrentControlledSwitch,
        SpiceResistor
+
+# 작업 303a: 측정 센서.
+include("measurement_sensors.jl")
+include("case_registry_303a.jl")
+
+export ThreePhaseCurrentSensor, ThreePhaseCurrentVoltageSensor, LineVoltageSensor, PhaseVoltageSensor,
+       ElectricalPowerSensor, ThreePhasePowerSensor
