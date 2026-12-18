@@ -124,3 +124,10 @@ include("mos_capacitors.jl")
 include("case_registry_304e.jl")
 
 export MOSCapacitor, NMOSCapacitor, PMOSCapacitor, mos_gate_charge_C
+
+# 작업 308a: DC Motor, Shunt Motor, Universal Motor, Compound Motor, Machine Inertia.
+include("brushed_motors.jl")
+include("case_registry_308a.jl")
+
+export EEDCMotor, ShuntMotor, UniversalMotor, CompoundMotor, MachineInertia
+export dc_motor_stall_parameters, dc_motor_rated_parameters, shunt_motor_rated_parameters, universal_motor_parameters
