@@ -112,3 +112,9 @@ include("case_registry_306a.jl")
 
 export EEMutualInductor, ThreeWindingMutualInductor
 export EEThermalResistor, CauerThermalModel, FosterThermalModel, Heatsink, heatsink_heat_flow_W
+
+# 작업 302b: Solar Cell, Battery (Sources).
+include("energy_sources.jl")
+include("case_registry_302b.jl")
+
+export SolarCell, EEBattery, solar_cell_current_A, battery_open_circuit_voltage_V
