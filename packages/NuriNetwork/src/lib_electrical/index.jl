@@ -176,3 +176,9 @@ include("transformers_lines.jl")
 include("case_registry_309a.jl")
 
 export ElectricalShort, IdealMultiWindingTransformer, CenterTappedTransformer, TransmissionLine
+
+# 작업 309b: Coupled Lines (Pair), Coupled Lines (Three-Phase).
+include("coupled_lines.jl")
+include("case_registry_309b.jl")
+
+export CoupledLines, CoupledLinesPair, CoupledLinesThreePhase
