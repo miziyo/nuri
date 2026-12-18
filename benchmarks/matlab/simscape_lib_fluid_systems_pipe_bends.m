@@ -94,8 +94,8 @@ switch name
         S = num(pi * 0.01^2 / 4);
         reference_model = moist_air_basic_models('P0');
         humidity = {'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'reservoir_x_w', num(0.01)};
-        initial = @(p0, T0, x0) {'p0', num(p0), 'p0_unit', 'Pa', 'T0', num(T0), 'T0_unit', 'K', ...
-            'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'x_w0', num(x0), 'x_g0', '0'};
+        initial = @(p0, T0, x0) {'p_init', num(p0), 'p_init_unit', 'Pa', 'T_init', num(T0), 'T_init_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'x_w_init', num(x0)};
         blocks = {
             {[U 'Moist Air Properties (MA)'], reference_model.blocks{1}.params, {'n0'}, {'R1'}, '', [], {}, {}}
             {[E 'Reservoir (MA)'], [{'pressure_input', 'true', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...

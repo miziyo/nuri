@@ -27,9 +27,11 @@ const PIPE_BENDS_REFERENCE_LIMITS = (
 const B1_INLET_K = 330.0
 const B1_OUTLET = (pressure_Pa=1.5e5, temperature_K=300.0)
 const B1_BEND1 = (diameter_m=0.01, bend_radius_m=0.5, angle_deg=180, elevation_gain_m=0.3, roughness_m=15e-6,
-    dynamic_compressibility=false, initial_temperature_K=300.0, nominal_pressure_Pa=2.5e5, nominal_temperature_K=300.0)
+    dynamic_compressibility=false, initial_pressure_Pa=266658.2142218343, initial_temperature_K=300.0,
+    nominal_pressure_Pa=2.5e5, nominal_temperature_K=300.0)
 const B1_BEND2 = (diameter_m=0.008, bend_radius_m=0.3, angle_deg=90, elevation_gain_m=-0.2, roughness_m=2e-5,
-    dynamic_compressibility=false, initial_temperature_K=310.0, nominal_pressure_Pa=2e5, nominal_temperature_K=310.0)
+    dynamic_compressibility=false, initial_pressure_Pa=191658.21422183432, initial_temperature_K=310.0,
+    nominal_pressure_Pa=2e5, nominal_temperature_K=310.0)
 const B1_PORT_AREA = π * 0.01^2 / 4
 
 # B2 (기체, 공기): 굽은 관 1은 압축성 있음 (상태 p_I, T_I), 굽은 관 2는 없음 (상태 p_c, T_I). 모든 포트 면적이 같다.
@@ -466,7 +468,7 @@ B1, B2, B3의 독립 기준해다. 상태 (B1, B2 4개, B3 6개)를 NuriODE DOPR
 function pipe_bends_reference(name)
     times_s = collect(range(0.0, PIPE_BENDS_END_S; length=PIPE_BENDS_STEPS + 1))
     if name == "B1"
-        x0 = [B1_BEND1.nominal_pressure_Pa, B1_BEND1.initial_temperature_K, B1_BEND2.nominal_pressure_Pa,
+        x0 = [B1_BEND1.initial_pressure_Pa, B1_BEND1.initial_temperature_K, B1_BEND2.initial_pressure_Pa,
             B1_BEND2.initial_temperature_K]
         rhs!, outputs = b1_rhs!, b1_outputs
     elseif name == "B2"

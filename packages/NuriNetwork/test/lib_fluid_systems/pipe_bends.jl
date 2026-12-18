@@ -73,7 +73,7 @@ end
         @test_throws ArgumentError PipeBendG(; initial_pressure_Pa=0)
         bend = PipeBendTL(; fixtures.B1_BEND1...)
         @test NuriNetwork.component_states(bend) == 2
-        @test NuriNetwork.initial_states(bend) == [2.5e5, 300.0]
+        @test NuriNetwork.initial_states(bend) == [266658.2142218343, 300.0]
         @test NuriNetwork.initial_states(PipeBendG(; fixtures.B2_BEND1...)) == [1.2e5, 300.0]
         @test_throws ArgumentError PipeBendMA(; angle_deg=0)
         @test_throws ArgumentError PipeBendMA(; condensation_time_constant_s=0)

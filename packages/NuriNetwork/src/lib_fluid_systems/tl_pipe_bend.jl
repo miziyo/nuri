@@ -17,7 +17,8 @@
 - 압축성 없음: 물성과 u_I는 (T_I, (p_A + p_B)/2)에서 읽는다. ṁ_A + ṁ_B = 0,
   p_A − p_B = 2 Δp(ṁ_A) + ρ_I g Δz. 에너지 식의 압력 상태 p_c는 ṗ_c = β α Ṫ_I (부피 일정)를 따르고
   (ṗ_c ∂U/∂p + Ṫ_I ∂U/∂T) ρ_nom/ρ_c = Φ_A + Φ_B − ṁ_avg g Δz다 (∂U, ρ_c는 (T_I, p_c), ρ_nom = ρ(T_nom, p_nom)).
-  Simscape는 p_c(0) = (p_A + p_B)/2 (시작 식)이다. Nuri는 p_c(0) = p_nom이다.
+  Simscape는 p_c(0) = (p_A + p_B)/2 (시작 식)이다. Nuri는 p_c(0) = `initial_pressure_Pa`이므로
+  Simscape와 맞추려면 시작 시각의 (p_A + p_B)/2를 준다 (B1에서 p_nom으로 두면 1.7e-4 차이).
 각 포트의 대류는 u_I와 길이 척도 L/2를 쓴다.
 내부 미지수: [ṁ_A, Φ_A, T_cA, ṁ_B, Φ_B, T_cB]. 상태: 압축성 있음 [p_I, T_I], 없음 [p_c, T_I].
 검사: `PipeBendIL`과 같고 시작·공칭 압력과 온도 > 0.
@@ -59,8 +60,7 @@ has_state_dependent_coefficients(::PipeBendTL) = true
 is_linear(::PipeBendTL) = false
 
 function initial_states(component::PipeBendTL)
-    pressure_Pa = component.dynamic_compressibility ? component.initial_pressure_Pa : component.nominal_pressure_Pa
-    return [pressure_Pa, component.initial_temperature_K]
+    return [component.initial_pressure_Pa, component.initial_temperature_K]
 end
 
 function initial_internals(component::PipeBendTL)

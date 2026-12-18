@@ -22,7 +22,7 @@ const OUTLET_PA = 2e5
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 const IL_PIPES_REFERENCE_LIMITS = (P1=((2e-5, 2e-7, 2e-9), (5e-6, 9e-8, 3e-9), (2e-5, 9e-8, 3e-9)),
-    P2=((3e-5, 5e-7, 4e-8), (2e-5, 5e-7, 4e-9), (5e-5, 4e-7, 7e-9)))
+    P2=((5e-5, 7e-7, 2e-8), (3e-5, 2e-7, 7e-9), (3e-5, 6e-7, 9e-9)))
 
 # 관 1: Haaland, 등가 길이, 원 (d 10 mm), 3분할, 높이 +1.5 m.
 const P1_PIPE1 = (segments=3, length_m=5, geometry=:circular, diameter_m=0.01, elevation_gain_m=1.5, friction=:haaland,
@@ -42,7 +42,7 @@ const P2_PIPE1 = (segments=2, length_m=4, geometry=:circular, diameter_m=0.01, e
 # P2 관 2: 면적 표 벽, 1분할, 높이는 EL 입력 (0.5 sin 2πt [m]).
 const P2_PIPE2 = (segments=1, length_m=3, geometry=:circular, diameter_m=0.012, friction=:haaland, roughness_m=2e-5,
     initial_pressure_Pa=2.2e5, wall=:area_table, gauge_pressure_table_Pa=[0, 2e5, 5e5],
-    area_gain_table_m2=[0, 4e-6, 1.5e-5], wall_time_constant_s=0.01, elevation_input=true)
+    area_gain_table_m2=[1e-6, 4e-6, 1.5e-5], wall_time_constant_s=0.01, elevation_input=true)
 const P2_ELEVATION = (0.5, 0.0, 1.0)
 
 """
@@ -267,7 +267,7 @@ end
 
 # 면적 표: S_static = S_N + ΔS(p_g), 선형 보간과 선형 연장.
 function w2_static_area(gauge)
-    table, values = (0.0, 2e5, 5e5), (0.0, 4e-6, 1.5e-5)
+    table, values = (0.0, 2e5, 5e5), (1e-6, 4e-6, 1.5e-5)
     k = gauge < table[2] ? 1 : 2
     return W2_NOMINAL_AREA + values[k] + (values[k + 1] - values[k]) * (gauge - table[k]) / (table[k + 1] - table[k])
 end
