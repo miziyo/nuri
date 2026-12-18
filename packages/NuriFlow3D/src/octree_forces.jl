@@ -88,6 +88,8 @@ function octree_flux_force(simulation::OctreeFlowSimulation, inside)
     force = zeros(3)
     pressure_force = zeros(3)
     nu = simulation.nu
+    # 점성 응력 ν(∂u_d/∂x_n + ∂u_n/∂x_d)의 둘째 항에 쓸 칸 기울기 (Green–Gauss).
+    gradient = cell_gradients!(simulation.gradient, simulation, simulation.u)
     for f in 1:face_count(mesh)
         lower_cell = mesh.face_lower[f]
         upper_cell = mesh.face_upper[f]
@@ -106,7 +108,9 @@ function octree_flux_force(simulation::OctreeFlowSimulation, inside)
             for d in 1:3
                 value = weight * simulation.u[lower_cell, d] + (1 - weight) * simulation.u[upper_cell, d]
                 normal_derivative = outward * (simulation.u[upper_cell, d] - simulation.u[lower_cell, d]) / mesh.face_distance[f]
-                momentum = outward_flux * value - nu * area * normal_derivative
+                # 전치 항 ∂u_n/∂x_d n_n: 두 칸 기울기의 보간
+                transpose_derivative = outward * (weight * gradient[lower_cell, axis, d] + (1 - weight) * gradient[upper_cell, axis, d])
+                momentum = outward_flux * value - nu * area * (normal_derivative + transpose_derivative)
                 if d == axis
                     pressure_force[d] -= outward * pressure * area
                 end

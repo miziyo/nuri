@@ -178,6 +178,11 @@ import NuriGrid3D
         center_now = (0.5, 0.5, 0.5) .+ body_displacement(motion, t)
         @test abs(signed_distance(moving, center_now)) - 0.2 < 1e-12
         @test_throws ArgumentError RigidMotion(; center=(0.0, 0.0, 0.0), amplitude=(1.0, 0.0, 0.0))
+        # 표본 64개가 진동 주기와 맞물려 모두 sin = 0에 떨어져도 휩쓴 상자는 진동 끝점을 덮는다.
+        aliased = RigidMotion(; center=(0.5, 0.5, 0.5), amplitude=(0.0, 0.1, 0.0), frequency_hz=32.0)
+        swept = NuriFlow3D.swept_bounding_box(sphere, aliased, 0.0, 1.0; samples=64)
+        @test swept.hi[2] >= 0.5 + 0.2 + 0.1 - 1e-12
+        @test swept.lo[2] <= 0.5 - 0.2 - 0.1 + 1e-12
     end
 
     @testset "몸과 함께 흐르는 균일 흐름: 흐름이 바뀌지 않고 힘 ≈ 0" begin
@@ -330,5 +335,12 @@ import NuriGrid3D
         # 몸 근처만 가는 칸: 같은 h의 균일 격자 (40 × 20 × 20 = 16 000칸)보다 적다.
         @test report["cells"] < 16000
         @test occursin("octree", NuriFlow3D.flow3d_summary(result))
+        # 옥트리는 검사 체적 힘만, VTK 출력은 아직 없다: 조용히 무시하지 않고 오류를 낸다.
+        surface_params = deepcopy(params)
+        surface_params["report"]["force_method"] = "surface"
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(surface_params)
+        vtk_params = deepcopy(params)
+        vtk_params["output"] = Dict{String, Any}("vtk" => "flow.vtk")
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(vtk_params)
     end
 end

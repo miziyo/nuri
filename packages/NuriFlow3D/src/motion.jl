@@ -158,10 +158,10 @@ function swept_bounding_box(shape::Shape, motion::RigidMotion, start_time::Real,
             hi[a] = max(hi[a], box.hi[a])
         end
     end
-    # 진동 끝점 (sin = ±1)을 놓치지 않게 진폭을 더한다.
+    # 표본이 진동 끝점 (sin = ±1)을 모두 놓쳐도 덮이도록 진폭 전체를 더한다.
     for a in 1:3
-        lo[a] -= abs(motion.amplitude[a]) * 0.05
-        hi[a] += abs(motion.amplitude[a]) * 0.05
+        lo[a] -= abs(motion.amplitude[a])
+        hi[a] += abs(motion.amplitude[a])
     end
     return BoundingBox(Tuple(lo), Tuple(hi))
 end

@@ -135,6 +135,14 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     simulation = OctreeFlowSimulation(mesh, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
                                       cfl=Float64(cfl), reference_velocity=reference_velocity, initial_velocity=initial_velocity)
     report_table = get(params, "report", Dict{String, Any}())
+    force_method = get(report_table, "force_method", "control_volume")
+    if force_method != "control_volume"
+        throw(ArgumentError("octree grid supports only report.force_method = \"control_volume\" (got $(repr(force_method)))"))
+    end
+    output_table = get(params, "output", Dict{String, Any}())
+    if haskey(output_table, "vtk")
+        throw(ArgumentError("output.vtk is not supported on the octree grid yet; use output.history or grid.type = \"uniform\""))
+    end
     recorder = nothing
     if mode == "steady"
         status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance),
