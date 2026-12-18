@@ -86,3 +86,7 @@ export GroundViscous, IdealWrapLink, FlexibleChain, chain_spring_force, ChainDri
 include("battery.jl")
 
 export SystemLevelBattery, battery_voltage
+
+include("motor_drive.jl")
+
+export MotorDrive, motor_torque_limit

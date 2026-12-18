@@ -1,6 +1,6 @@
 # 작업 208: Driveline 체인·벨트·막대의 포트, 부품 목록, 식 조각, 매개변수 검사를 시험한다.
 
-@testset "208 Driveline 체인·벨트·막대·전지" begin
+@testset "208 Driveline 체인·벨트·막대·전지·전동기" begin
     rotational = (MechanicalRotational, MechanicalRotational)
     @testset "1. 포트와 부품" begin
         @test ChainDrive() isa IdealWrapLink
@@ -34,6 +34,12 @@
         @test battery.shape_factor ≈ (1 - 12 * 0.5 / 11.5) / 0.5
         @test battery_voltage(battery, 3600 * 25) ≈ 11.5
         @test battery_voltage(battery, 3600 * 50) ≈ 12
+        motor = MotorDrive()
+        @test port_domains(motor) == (Electrical, Electrical, MechanicalRotational, MechanicalRotational)
+        @test motor_torque_limit(motor, 100.0) == 400
+        @test motor_torque_limit(motor, 1000.0) ≈ 200
+        @test motor.loss_coefficient == 0
+        @test MotorDrive(; efficiency=0.5).loss_coefficient ≈ 3750 * pi / 30 / 100
     end
 
     @testset "3. 매개변수 검사" begin
@@ -42,6 +48,7 @@
         @test_throws ArgumentError IdealWrapLink(; radius_a_m=0.1, radius_b_m=0.1, direction=2)
         @test_throws ArgumentError Rod(; segments=0)
         @test_throws ArgumentError SystemLevelBattery(; capacity=:large)
+        @test_throws ArgumentError MotorDrive(; efficiency=1.2)
         @test_throws ArgumentError SystemLevelBattery(; measured_voltage_V=13)
         @test_throws ArgumentError Rod(; parameterization=:geometry, hollow=true, inner_diameter_m=0.1)
     end

@@ -1,4 +1,4 @@
-# 208 Chain Drive, Belt Drive, Rod, Battery
+# 208 Chain Drive, Belt Drive, Rod, Battery, Motor & Drive
 
 `.ssc` (PC 원본, 저장소에 올리지 않음)를 따른다. 새 파일 `lib_driveline/chain_belt.jl`.
 
@@ -8,6 +8,8 @@
 - Belt Drive 이상 벨트 (`:open` s = +1, `:crossed` s = −1, r_A 0.15, r_B 0.3, b_B 0.001, 관성 선택).
 - Battery (System-Level) `SystemLevelBattery`: v = V(q) + R₁ i, 무한 용량 (V₀ 12 V, R₁ 2 Ω) 또는
   유한 용량 V = V₀ SOC / (1 − β (1 − SOC)) (`.sscp`라 문서 식, 새 파일 `battery.jl`).
+- Motor & Drive (System Level) `MotorDrive`: 토크 τ가 상태, dτ/dt = (sat(τ_ref) − τ) / T_c,
+  한계 min(τ_max, P_max / |ω|), P_elec = ω τ + k τ², i = P_elec / v (`.sscp`라 문서 식, 1차 지연 꼴은 추정).
 - Rod: 질량 n + 1개와 스프링 n k, 감쇠 c = 2ζ√(k m / 2) 사슬, 형상 매개변수화, 끝 점성 (`GroundViscous`).
 
 ## 미룸
@@ -16,4 +18,4 @@
 
 ## 시험
 
-- 단위 `test/lib_driveline/drives.jl`, 벤치 K1~K5 (`bench_drives.jl`).
+- 단위 `test/lib_driveline/drives.jl`, 벤치 K1~K6 (`bench_drives.jl`).
