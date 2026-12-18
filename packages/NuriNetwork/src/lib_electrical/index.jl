@@ -25,3 +25,10 @@ export ElectricalVoltageSource, ElectricalCurrentSource, PulseVoltageSource, Pul
        PiecewiseLinearVoltageSource, PiecewiseLinearCurrentSource, SineVoltageSource, SineCurrentSource,
        ExponentialVoltageSource, ExponentialCurrentSource, SFFMVoltageSource, SFFMCurrentSource,
        SpiceDCVoltageSource, SpiceDCCurrentSource
+
+# 작업 301b: SPICE 다항식 제어 원천.
+include("polynomial_sources.jl")
+include("case_registry_301b.jl")
+
+export PolynomialControlledSource, spice_polynomial_exponents, polynomial_output
+export PVCVS, PVCVS2, PVCCS, PVCCS2, PCCVS, PCCVS2, PCCCS, PCCCS2

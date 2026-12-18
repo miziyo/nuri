@@ -3,3 +3,4 @@
 
 include("passives.jl")
 include("sources.jl")
+include("polynomial_sources.jl")
