@@ -200,3 +200,9 @@ include("induction_machines.jl")
 include("case_registry_310c.jl")
 
 export InductionMachineSquirrelCage, InductionMachineWoundRotor, induction_machine_axis_inductance
+
+# 작업 310d: Stepper Motor, Unipolar Stepper Motor.
+include("stepper_motors.jl")
+include("case_registry_310d.jl")
+
+export StepperMotor, UnipolarStepperMotor
