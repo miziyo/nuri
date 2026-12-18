@@ -288,22 +288,35 @@ function combiner_velocities(component::FlowDividerCombinerH, position_A_m, posi
         coupling_damping += component.gap_stop_damping_N_s_m
     end
     # 피스톤 행정 끝의 점성 침투 (A: 0 위, B: 0 아래 또는 S 위).
+    # 정지 감쇠는 피스톤이 더 깊이 들어가는 방향으로 움직일 때만 건다. 방향은 정지 감쇠 없이 푼 결합 속도로 정한다.
+    free_A, free_B, _ = combiner_damping_solve(component.damping_A_N_s_m, component.damping_B_N_s_m,
+        coupling_damping, force_A, force_B)
     damping_A = component.damping_A_N_s_m
     damping_B = component.damping_B_N_s_m
     stroke_m = component.stroke_m
-    if position_A_m > 0 && force_A > 0
+    if position_A_m > 0 && free_A > 0
         damping_A += component.stop_coefficient * position_A_m
     end
-    if position_A_m < -stroke_m && force_A < 0
+    if position_A_m < -stroke_m && free_A < 0
         damping_A += component.stop_coefficient * (-stroke_m - position_A_m)
     end
-    if position_B_m < 0 && force_B < 0
+    if position_B_m < 0 && free_B < 0
         damping_B += component.stop_coefficient * (-position_B_m)
     end
-    if position_B_m > stroke_m && force_B > 0
+    if position_B_m > stroke_m && free_B > 0
         damping_B += component.stop_coefficient * (position_B_m - stroke_m)
     end
-    # (b_A + b_c) v_A − b_c v_B = F_A,  −b_c v_A + (b_B + b_c) v_B = F_B.
+    velocity_A, velocity_B, inverse = combiner_damping_solve(damping_A, damping_B, coupling_damping, force_A, force_B)
+    return velocity_A, velocity_B, inverse
+end
+
+"""
+    combiner_damping_solve(damping_A, damping_B, coupling_damping, force_A, force_B)
+
+감쇠 연립식 (b_A + b_c) v_A − b_c v_B = F_A, −b_c v_A + (b_B + b_c) v_B = F_B의 해 (v_A, v_B)와
+역행렬 (네 성분)이다.
+"""
+function combiner_damping_solve(damping_A, damping_B, coupling_damping, force_A, force_B)
     m11 = damping_A + coupling_damping
     m22 = damping_B + coupling_damping
     m12 = -coupling_damping
