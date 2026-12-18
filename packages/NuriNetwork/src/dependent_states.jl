@@ -321,6 +321,32 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
 토크를 똑같이 나눈다. Simscape도 같다. V에 절점 성분이 있으면 (땅에 연결되지 않은 섬)
 `singular_network` 오류다. 내부 미지수 (토크, 반력)만 정해지지 않을 때 허용한다.
 """
+# 겹친 제약을 찾는 상대 허용 오차. 첫 값으로 줄인 식이 특이할 때만 다음 값을 쓴다.
+const OVERLAP_RETRY_TOLERANCES = (1e-10, 1e-8, 1e-6)
+
+# 허용 오차 tolerance로 겹친 조합 α (Cᵀ α = 0)를 찾고 줄인 식의 자료를 만든다.
+function overlap_reduction(work, block, point, left_null, keep_rows, all_constraint_states, state_matrix,
+        derivative_matrix, zero_z, offset_derivative, derivative_sample, sample, N, tolerance)
+    overlap_combinations = NuriCore.null_space(transpose(all_constraint_states); relative_tolerance=tolerance)
+    overlap_count = size(overlap_combinations, 2)
+    state_left_null = left_null
+    if overlap_count > 0
+        # 미분한 제약에는 α와 직교하는 조합 W_s = W · null(αᵀ)만 쓴다.
+        state_combinations = NuriCore.null_space(transpose(overlap_combinations))
+        state_left_null = left_null * state_combinations
+    end
+    constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
+    constraint_rows = zeros(size(constraint_states, 1), N)
+    reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
+        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N),
+        StructuralCheckCache(left_null, N))
+    update_constraint_rows!(reduction)
+    if overlap_count > 0
+        reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
+    end
+    return reduction
+end
+
 @noinline function prepare_dependent_states(work, block, point)
     left_null = left_null_space(work.jacobian)
     constraint_count = size(left_null, 2)
@@ -359,25 +385,23 @@ W의 독립 열에 해당하는 J의 행 k개를 지우고 미분한 제약 k개
     end
 
     # 겹친 제약: 상태 계수가 0인 조합 α (Cᵀ α = 0)를 찾는다. 없으면 (m = 0) W 전체를 그대로 쓴다.
-    overlap_combinations = NuriCore.null_space(transpose(all_constraint_states))
-    overlap_count = size(overlap_combinations, 2)
-    state_left_null = left_null
-    if overlap_count > 0
-        # 미분한 제약에는 α와 직교하는 조합 W_s = W · null(αᵀ)만 쓴다.
-        state_combinations = NuriCore.null_space(transpose(overlap_combinations))
-        state_left_null = left_null * state_combinations
+    # 줄인 식이 특이하면 더 느슨한 허용 오차로 α를 다시 찾는다. W는 수치 영공간이라 C에 반올림보다 큰
+    # 오차 (예: 클러치 셋이 잠긴 변속기에서 상대 7e-10)가 남아 겹친 조합을 놓칠 수 있다.
+    reduction = nothing
+    for (attempt, tolerance) in enumerate(OVERLAP_RETRY_TOLERANCES)
+        reduction = overlap_reduction(work, block, point, left_null, keep_rows, all_constraint_states, state_matrix,
+            derivative_matrix, zero_z, offset_derivative, derivative_sample, sample, N, tolerance)
+        reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
+        try
+            factorize_network_coefficients!(work, block, point.t)
+            break
+        catch error
+            if error isa ArgumentError && attempt < length(OVERLAP_RETRY_TOLERANCES)
+                continue
+            end
+            rethrow()
+        end
     end
-    constraint_states = constraint_state_coefficients(state_left_null, state_matrix)
-    constraint_rows = zeros(size(constraint_states, 1), N)
-    reduction = DependentStateReduction(state_left_null, left_null, zeros(0, N), keep_rows, state_matrix,
-        constraint_states, derivative_matrix, constraint_rows, zero_z, offset_derivative, derivative_sample, sample, zeros(N),
-        StructuralCheckCache(left_null, N))
-    update_constraint_rows!(reduction)
-    if overlap_count > 0
-        reduction = add_overlap_rows(reduction, work, block, point, overlap_count)
-    end
-    reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
-    factorize_network_coefficients!(work, block, point.t)
     check_state_constraints(left_null, offset_residual, point.t)
     if block.state_dependent_coefficients
         work.reduction_x = x

@@ -64,11 +64,11 @@ const EIGHT_SPEED = (
         [1, 1, 0, 0, 1], [1, 1, 1, 0, 0], [1, 1, 0, 1, 0], [1, 1, 0, 0, 0]),
     top=8)
 
-# (이름, 생성 함수, 연결표, 시험 기어). CR-CR은 2~4단에서 회로망이 특이해져 1단과 후진만 쓴다
-# (docs/reports/205-driveline-transmissions.md의 겪은 문제).
+# (이름, 생성 함수, 연결표, 시험 기어). CR-CR은 중립에서 바로 넣으면 브레이크 D가 풀리는 동안
+# 클러치 셋이 함께 잠기는 2~4단도 시험한다 (docs/reports/206c-network-tieup.md).
 const CASES = (
     ("T1 10-Speed", TenSpeedTransmission, TEN_SPEED, (1, 6, 10, -1)),
-    ("T2 4-Speed CR-CR", FourSpeedCRCRTransmission, CRCR, (1, -1)),
+    ("T2 4-Speed CR-CR", FourSpeedCRCRTransmission, CRCR, (1, 2, 3, 4, -1)),
     ("T3 4-Speed Ravigneaux", FourSpeedRavigneauxTransmission, RAVIGNEAUX_FOUR, (1, 4, -1)),
     ("T4 6-Speed Lepelletier", SixSpeedLepelletierTransmission, LEPELLETIER_SIX, (1, 6, -1)),
     ("T5 7-Speed Lepelletier", SevenSpeedLepelletierTransmission, LEPELLETIER_SEVEN, (1, 7, -1)),
