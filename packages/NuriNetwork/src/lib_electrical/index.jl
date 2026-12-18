@@ -63,3 +63,9 @@ include("case_registry_303b.jl")
 
 export ThermalResistiveSensor, Thermistor, PTCThermistor, Thermocouple, PeltierDevice, StrainGauge,
        sensor_resistance_Ohm, thermocouple_voltage_V
+
+# 작업 303c: 광전 소자와 Pressure Transducer.
+include("optoelectronics.jl")
+include("case_registry_303c.jl")
+
+export JunctionDiode, LightEmittingDiode, Photodiode, PressureTransducer, junction_current_A, transducer_voltage_V
