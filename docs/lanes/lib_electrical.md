@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 83 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 87 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -84,9 +84,11 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 303c LED, Photodiode, Pressure Transducer | 3 | 대기 | 대기 |
 | 303d 회전 위치 센서 | 4 | 대기 | 대기 |
 | 303e 신호형 센서 (PS Sensor, Gyro, Accelerometer, Proximity) | 4 | 대기 | 대기 |
+| 304b Gate Driver, Half-Bridge Driver, Current Limiter, Optocoupler | 4 | 대기 | 대기 |
 
 ## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
 
 - Accelerometer: 동특성 없음 (회로망이 속도의 시간 미분을 주지 않음, 공통 코드 필요), PWM 출력.
 - Power Sensor: 주기 평균 선택지.
-- LED, Photodiode: 접합 용량, 온도 의존성, 열 포트 (304 Diode 작업에서).
+- LED, Photodiode, Optocoupler: 접합 용량, 온도 의존성, 열 포트 (304 Diode 작업에서).
+- Gate Driver, Half-Bridge Driver: 고장 (State fault) 선택지.

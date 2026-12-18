@@ -83,3 +83,9 @@ include("case_registry_303e.jl")
 
 export PSSensor, RateVoltageSensor, Gyro, Accelerometer, ProximitySensor, ps_sensor_output, rate_sensor_voltage_V,
        sensing_distance_m
+
+# 작업 304b: 게이트 구동기, Current Limiter, Optocoupler.
+include("drivers_limiters.jl")
+include("case_registry_304b.jl")
+
+export GateDriver, HalfBridgeDriver, CurrentLimiter, Optocoupler, driver_demand, limiter_current_A
