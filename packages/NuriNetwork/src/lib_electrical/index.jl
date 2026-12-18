@@ -236,3 +236,9 @@ include("table_battery.jl")
 include("case_registry_310j.jl")
 
 export TableBattery, table_battery_value, table_battery_series_resistance_Ohm
+
+# 작업 310k: Circuit Breaker (with arc).
+include("arc_breaker.jl")
+include("case_registry_310k.jl")
+
+export ArcCircuitBreaker, arc_log_conductance_rate

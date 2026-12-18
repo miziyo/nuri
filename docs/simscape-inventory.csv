@@ -565,7 +565,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Sources","","Voltage Source","ee_lib/Sources/Voltage Source","lib_electrical/bench_sources (301 W1)"
 "Simscape Electrical","Switches & Breakers","","Circuit Breaker","ee_lib/Switches & Breakers/Circuit Breaker","lib_electrical/bench_switches (302 X1)"
 "Simscape Electrical","Switches & Breakers","","Circuit Breaker (Three-Phase)","ee_lib/Switches & Breakers/Circuit Breaker (Three-Phase)","lib_electrical/bench_switches (302 X1)"
-"Simscape Electrical","Switches & Breakers","","Circuit Breaker (with arc)","ee_lib/Switches & Breakers/Circuit Breaker (with arc)",""
+"Simscape Electrical","Switches & Breakers","","Circuit Breaker (with arc)","ee_lib/Switches & Breakers/Circuit Breaker (with arc)","lib_electrical/bench_arc_breaker (310k A1~A2)"
 "Simscape Electrical","Switches & Breakers","","DPDT Switch","ee_lib/Switches & Breakers/DPDT Switch","lib_electrical/bench_switches (302 X1)"
 "Simscape Electrical","Switches & Breakers","","DPST Switch","ee_lib/Switches & Breakers/DPST Switch","lib_electrical/bench_switches (302 X1)"
 "Simscape Electrical","Switches & Breakers","","Fuse","ee_lib/Switches & Breakers/Fuse","lib_electrical/bench_switches (302 X2)"
