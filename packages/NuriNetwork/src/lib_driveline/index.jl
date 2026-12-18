@@ -78,3 +78,7 @@ export TireSlipOutput, TireFrictionParameterized
 include("three_axle_vehicle.jl")
 
 export ThreeAxleVehicleBody, three_axle_forces
+
+include("chain_belt.jl")
+
+export GroundViscous, IdealWrapLink, FlexibleChain, chain_spring_force, ChainDrive, BeltDrive, Rod

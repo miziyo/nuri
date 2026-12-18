@@ -1,0 +1,40 @@
+# 작업 208: Driveline 체인·벨트·막대의 포트, 부품 목록, 식 조각, 매개변수 검사를 시험한다.
+
+@testset "208 Driveline 체인·벨트·막대" begin
+    rotational = (MechanicalRotational, MechanicalRotational)
+    @testset "1. 포트와 부품" begin
+        @test ChainDrive() isa IdealWrapLink
+        @test ChainDrive(; model=:flexible) isa FlexibleChain
+        @test port_domains(ChainDrive()) == rotational
+        @test component_states(ChainDrive(; model=:flexible)) == 1
+        @test component_guards(ChainDrive(; model=:flexible)) == 2
+        @test composite_port_domains(BeltDrive()) == rotational
+        @test [part[1] for part in composite_parts(BeltDrive(; inertia=true))] == ["belt", "inertia_a", "inertia_b"]
+        rod = Rod(; segments=3)
+        names = [part[1] for part in composite_parts(rod)]
+        @test count(name -> startswith(name, "mass"), names) == 4
+        @test count(name -> startswith(name, "spring"), names) == 3
+        @test "end_damper1" in [part[1] for part in composite_parts(Rod(; end_damping_N_s_m=[1, 0]))]
+    end
+
+    @testset "2. 식 조각" begin
+        chain = FlexibleChain()
+        @test chain_spring_force(chain, 0.03, 1) ≈ -1e5 * 0.005
+        @test chain_spring_force(chain, -0.03, -1) ≈ 1e5 * 0.005
+        @test chain_spring_force(chain, 0.01, 0) == 0.0
+        @test initial_mode(FlexibleChain(; initial_extension_m=0.03)) == 1
+        @test next_mode(chain, 0, 2) == -1
+        @test next_mode(chain, 1, 1) == 0
+        geometry = Rod(; parameterization=:geometry)
+        spring = composite_parts(geometry)[3][2]
+        @test spring.stiffness_N_m ≈ 200e9 * pi / 4 * 0.075^2
+    end
+
+    @testset "3. 매개변수 검사" begin
+        @test_throws ArgumentError ChainDrive(; model=:breakable)
+        @test_throws ArgumentError BeltDrive(; drive_type=:twisted)
+        @test_throws ArgumentError IdealWrapLink(; radius_a_m=0.1, radius_b_m=0.1, direction=2)
+        @test_throws ArgumentError Rod(; segments=0)
+        @test_throws ArgumentError Rod(; parameterization=:geometry, hollow=true, inner_diameter_m=0.1)
+    end
+end
