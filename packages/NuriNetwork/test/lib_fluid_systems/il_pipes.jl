@@ -82,7 +82,9 @@ end
         @test_throws ArgumentError FluidsPipeIL(; stress_table_Pa=[3e8, 2e8], strain_table=[0.004, 0.02])
         @test_throws ArgumentError FluidsPipeIL(; gauge_pressure_table_Pa=[1e5], area_gain_table_m2=[1e-5])
         flexible = FluidsPipeIL(; segments=2, wall=:diameter, fluid_inertia=true, initial_pressure_Pa=2e5)
-        @test NuriNetwork.initial_states(flexible) == [2e5, 2e5, 0.1, 0.1, 0.0, 0.0, 0.0]
+        # 벽 지름은 시작 압력의 정적값에서 시작한다: D = D_N + K_D (p₀ − p_atm).
+        initial_diameter = 0.1 + 1e-12 * (2e5 - 101325)
+        @test NuriNetwork.initial_states(flexible) ≈ [2e5, 2e5, initial_diameter, initial_diameter, 0.0, 0.0, 0.0]
         @test NuriNetwork.component_inputs(FluidsPipeIL(; elevation_input=true, gravity_input=true)) == 2
     end
 
@@ -129,12 +131,14 @@ end
         @test three ≈ rigid rtol = 1e-4
         # 관성이 있으면 분할 사이 진동이 천천히 줄어 20 s에 1e-9 정도 남는다.
         @test il_pipe_steady_flow(FluidsPipeIL(; base..., segments=3, fluid_inertia=true)) ≈ three rtol = 1e-8
-        # 유연 벽은 정상 상태에서 흐름을 바꾸지 않는다 (마찰은 공칭 단면).
+        # 유연 벽은 게이지 압력이 양수이면 단면을 넓힌다. 마찰은 변형된 단면을 쓰므로 정상 유량이 조금 늘어난다.
         two = il_pipe_steady_flow(FluidsPipeIL(; base..., segments=2))
         for wall in (:area, :area_table, :diameter, :linear_elastic, :multilinear_elastic)
             pipe = FluidsPipeIL(; base..., segments=2, wall, wall_thickness_m=5e-4, youngs_modulus_Pa=1e9,
                 area_gain_m2_Pa=1e-11, diameter_gain_m_Pa=1e-9)
-            @test il_pipe_steady_flow(pipe) ≈ two rtol = 1e-9
+            flexible_flow = il_pipe_steady_flow(pipe)
+            @test flexible_flow > two
+            @test flexible_flow < 1.05 * two
         end
         # EL, G 입력이 상수이면 상수 높이와 같다.
         inputs_pipe = FluidsPipeIL(; base..., elevation_gain_m=0, elevation_input=true, gravity_input=true)

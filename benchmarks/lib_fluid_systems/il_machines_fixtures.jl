@@ -163,9 +163,9 @@ function linear(grid, values, x)
     return values[k] + (values[k + 1] - values[k]) * (x - grid[k]) / (grid[k + 1] - grid[k])
 end
 
-function lookup(table, pressure, speed; odd_pressure=false)
+function lookup(table, pressure, speed; odd_pressure=false, odd_speed=false)
     pressures, table_p = mirrored(TABLE_PRESSURES, table, 1, odd_pressure)
-    speeds, full = mirrored(TABLE_SPEEDS, table_p, 2, false)
+    speeds, full = mirrored(TABLE_SPEEDS, table_p, 2, odd_speed)
     row_values = [linear(speeds, full[i, :], speed) for i in eachindex(pressures)]
     return linear(pressures, row_values, pressure)
 end
@@ -187,7 +187,8 @@ function machine_flows(variant, is_pump, p_a, p_b, ω)
         τ_fr = (variant.no_load_torque_N_m + k * abs(Δp)) * tanh(4ω / (5e-5 * NOMINAL_SPEED))
     elseif model === :tabulated_loss
         m_leak = ρ * lookup(VOLUMETRIC_LOSS, Δp, ω; odd_pressure=true)
-        τ_fr = lookup(MECHANICAL_LOSS, Δp, ω) * tanh(4ω / SPEED_THRESHOLD)
+        # 마찰 손실 표는 ω에 홀함수로 펼친다 (Simscape 대조, 2026-12-18).
+        τ_fr = lookup(MECHANICAL_LOSS, Δp, ω; odd_speed=true) * tanh(4ω / SPEED_THRESHOLD)
     elseif model === :input_loss
         m_leak = ρ * LOSS_INPUTS[1] * tanh(4Δp / PRESSURE_THRESHOLD)
         τ_fr = LOSS_INPUTS[2] * tanh(4ω / SPEED_THRESHOLD)

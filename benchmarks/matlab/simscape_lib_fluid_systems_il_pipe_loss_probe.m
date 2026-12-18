@@ -1,16 +1,17 @@
 function simscape_lib_fluid_systems_il_pipe_loss_probe(output_folder)
 % 작업 501h (lib_fluid_systems): Pipe (IL)의 손실 계수 (local_pressure_loss_spec 2)가 유량에 주는 영향을 잰다.
 % 관 하나 (압축성 없음, 높이 0)를 두 저장조 사이에 두고 정상 질량 유량을 기록한다.
-% 경우: 단면 (직사각형 12 × 8 mm 표 마찰, 원 d 10 mm Haaland) × 손실 계수 (0, 1.5) × 압력 차 5개.
+% 경우: 단면 (1 직사각형 12 × 8 mm 표 마찰, 2 원 d 10 mm Haaland, 3 원 d 10 mm 표 마찰) × 손실 계수 (0, 1.5) × 압력 차 7개.
+% 결과 (2026-12-18, 5개 압력 차): Haaland는 천이 구간에서 C를 쓴다. 표 마찰은 Re 2460에서 C를 쓰지 않는다.
 % 출력: benchmarks/data/simscape_lib_fluid_systems_il_pipe_loss_probe.csv (geometry, C, dp_Pa, mdot_kg_s).
 if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
 num = @(value) num2str(value, 17);
 coefficients = [0 1.5];
-pressure_drops = [2e3 5e3 1e4 3e4 1e5];
+pressure_drops = [2e3 5e3 1e4 3e4 1e5 3e5 1e6];
 rows = zeros(0, 4);
-for geometry = 1:2
+for geometry = 1:3
     for C = coefficients
         for dp = pressure_drops
             model = 'lib_fluid_systems_il_pipe_loss_probe';
@@ -36,9 +37,12 @@ for geometry = 1:2
             if geometry == 1
                 shape = {'cross_section_geometry', '3', 'pipe_width', num(0.012), 'pipe_width_unit', 'm', ...
                     'pipe_height', num(0.008), 'pipe_height_unit', 'm', 'pressure_loss_spec', '3'};
-            else
+            elseif geometry == 2
                 shape = {'cross_section_geometry', '1', 'pipe_diameter', num(0.01), 'pipe_diameter_unit', 'm', ...
                     'pressure_loss_spec', '2', 'roughness_spec', '5', 'roughness', num(2e-5), 'roughness_unit', 'm'};
+            else
+                shape = {'cross_section_geometry', '1', 'pipe_diameter', num(0.01), 'pipe_diameter_unit', 'm', ...
+                    'pressure_loss_spec', '3'};
             end
             params = [common, shape];
             for k = 1:2:numel(params)
@@ -56,7 +60,7 @@ for geometry = 1:2
             yo = get_param([model '/y1'], 'PortHandles');
             add_line(model, hi.LConn(1), fl.LConn(1), 'autorouting', 'on');
             add_line(model, hi.LConn(1), s.RConn(1), 'autorouting', 'on');
-            add_line(model, hi.LConn(1), pr.LConn(1), 'autorouting', 'on');
+            add_line(model, hi.LConn(1), pr.RConn(1), 'autorouting', 'on');  % 유체 물성 블록의 포트는 RConn1이다.
             add_line(model, fl.RConn(1), pp.LConn(1), 'autorouting', 'on');
             add_line(model, pp.RConn(1), lo.LConn(1), 'autorouting', 'on');
             sensor = setdiff([fl.LConn fl.RConn], [fl.LConn(1) fl.RConn(1)], 'stable');

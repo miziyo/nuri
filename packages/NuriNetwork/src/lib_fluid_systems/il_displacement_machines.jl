@@ -174,7 +174,20 @@ end
     return pressure_difference < 0 ? -value : value
 end
 
-# 효율과 마찰 손실 표는 Δp와 각속도 모두에 짝함수로 펼친다.
+# 마찰 손실 표는 Δp에 짝함수로, 각속도에 홀함수로 펼친다 (Simscape 대조로 확인).
+# |ω| < ω_1이면 −ω_1과 ω_1 사이의 직선이다.
+@inline function displacement_friction_lookup(losses, pressure_difference, speed)
+    speeds = losses.speed_table_rad_s
+    magnitude = abs(speed)
+    value = displacement_table_lookup(losses.pressure_table_Pa, speeds, losses.mechanical_table,
+        abs(pressure_difference), magnitude)
+    if magnitude < speeds[1]
+        return value * speed / speeds[1]
+    end
+    return speed < 0 ? -value : value
+end
+
+# 효율 표는 Δp와 각속도 모두에 짝함수로 펼친다.
 @inline function displacement_even_lookup(losses, table, pressure_difference, speed)
     return displacement_table_lookup(losses.pressure_table_Pa, losses.speed_table_rad_s, table,
         abs(pressure_difference), abs(speed))
@@ -201,7 +214,7 @@ end
 - 효율 (표 또는 입력): α = tanh(4Δp/Δp_th) tanh(4ω/ω_th), a = (1 + α)/2, b = (1 − α)/2, e = 1 − η_v, f = 1 − η_m.
   펌프: ṁ_leak = a e ṁ_i − b e ṁ, τ_fr = a f τ − b f τ_i를 풀면 ṁ_leak = e α ṁ_i/(1 − e b), τ_fr = f α τ_i/(1 − f a).
   모터: ṁ_leak = a e ṁ − b e ṁ_i, τ_fr = a f τ_i − b f τ를 풀면 ṁ_leak = e α ṁ_i/(1 − e a), τ_fr = f α τ_i/(1 − f b).
-- 손실 표: ṁ_leak = ρ̄ q(Δp, ω), τ_fr = τ_loss(Δp, ω) tanh(4ω/ω_th).
+- 손실 표: ṁ_leak = ρ̄ q(Δp, ω), τ_fr = τ_loss(Δp, ω) tanh(4ω/ω_th). q는 Δp에 홀함수, τ_loss는 ω에 홀함수로 펼친다.
 - 입력 손실: ṁ_leak = ρ̄ q_LV tanh(4Δp/Δp_th), τ_fr = τ_LM tanh(4ω/ω_th).
 """
 @inline function displacement_machine_flows(losses::DisplacementMachineLosses, is_pump, displacement_m3_rad, density,
@@ -215,7 +228,7 @@ end
             tanh(speed / losses.friction_speed_scale_rad_s)
     elseif model === :tabulated_loss
         leakage = density * displacement_leakage_lookup(losses, pressure_difference, speed)
-        friction = displacement_even_lookup(losses, losses.mechanical_table, pressure_difference, speed) *
+        friction = displacement_friction_lookup(losses, pressure_difference, speed) *
             tanh(4 * speed / losses.speed_threshold_rad_s)
     elseif model === :input_loss
         leakage = density * u1 * tanh(4 * pressure_difference / losses.pressure_threshold_Pa)
@@ -251,7 +264,7 @@ end
 end
 
 """
-    FixedDisplacementMachineIL{P}
+    FixedDisplacementMachineIL
 
 `FixedDisplacementPumpIL` (P = true)와 `FixedDisplacementMotorIL` (P = false)의 공통 타입이다.
 """

@@ -109,8 +109,11 @@ machine_inputs(variant) = collect(Float64, ILMachinesFixtures.input_values(varia
         @test NuriNetwork.displacement_leakage_lookup(losses, 0.0, 10.0) == 0
         # 표 밖은 끝값이다.
         @test NuriNetwork.displacement_leakage_lookup(losses, 9e6, 900.0) == 3e-5
-        @test NuriNetwork.displacement_even_lookup(losses, losses.mechanical_table, -1.25e6, 75.0) ≈
-            (0.12 + 0.15 + 0.32 + 0.35) / 4 rtol = 1e-14
+        # 마찰 손실은 Δp에 짝함수, ω에 홀함수다. 표 첫 각속도보다 작으면 0을 지나는 직선이다.
+        @test NuriNetwork.displacement_friction_lookup(losses, -1.25e6, -75.0) ≈
+            -(0.12 + 0.15 + 0.32 + 0.35) / 4 rtol = 1e-14
+        @test NuriNetwork.displacement_friction_lookup(losses, 5e5, 5.0) ≈ 0.05 rtol = 1e-14
+        @test NuriNetwork.displacement_friction_lookup(losses, 5e5, 0.0) == 0
     end
 
     @testset "5. 야코비안" begin

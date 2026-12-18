@@ -11,8 +11,8 @@ using .ILMachinesFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생긴 뒤 측정값으로 정한다.
-const IL_MACHINES_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). 측정 최대 (M2 DOPRI5 9.4e-9)의 4배를 올림했다. M1은 1.2e-12다.
+const IL_MACHINES_SIMSCAPE_LIMIT = 4e-8
 
 @testset "503. 고정 용량 펌프·모터 (IL) M1, M2" begin
     for name in IL_MACHINES_MODELS
