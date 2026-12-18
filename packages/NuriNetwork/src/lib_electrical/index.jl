@@ -242,3 +242,9 @@ include("arc_breaker.jl")
 include("case_registry_310k.jl")
 
 export ArcCircuitBreaker, arc_log_conductance_rate
+
+# 작업 310l: Fault, Fault (Three-Phase).
+include("faults.jl")
+include("case_registry_310l.jl")
+
+export Fault, FaultThreePhase, FaultTrigger, fault_trigger_mode, fault_three_phase_conductances
