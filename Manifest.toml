@@ -2,7 +2,7 @@
 
 julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "37584ceab22fbeaf0ceec6781ae8a29b8e541624"
+project_hash = "172271a2cc86db1ae0bdc9312e56b0767f327000"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -63,7 +63,7 @@ uuid = "11c32240-d171-489d-b209-046746e512f6"
 version = "0.1.0"
 
 [[deps.NuriFlow3D]]
-deps = ["NuriCore", "NuriGeometry", "Printf"]
+deps = ["LinearAlgebra", "NuriCore", "NuriGeometry", "NuriGrid3D", "Printf", "SparseArrays"]
 path = "packages/NuriFlow3D"
 uuid = "5d1f6c2e-8a43-4b7e-9c1d-3f0a6e2b9d47"
 version = "0.1.0"

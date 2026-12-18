@@ -3,6 +3,7 @@ using Test
 using NuriCore
 using NuriGeometry
 using NuriFlow3D
+import NuriGrid3D
 
 @testset "NuriFlow3D" begin
     @testset "BDIM 커널" begin
@@ -256,5 +257,78 @@ using NuriFlow3D
         # 2D 포물선: 한 축만
         flat = ParabolicChannelProfile(1, (0.0, 0.0, 0.0), (2.0, 1.0, 1.0), 1.5, NuriFlow3D.SteadyFactor(), [2])
         @test abs(flat((0.0, 0.5, 0.1), 0.0)[1] - 1.5) < 1e-12
+    end
+
+    @testset "옥트리 격자: 칸과 면" begin
+        tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (4, 4, 4))
+        refine_near_body(tree, Sphere((0.5, 0.5, 0.5), 0.2); max_level=2, band_cells=1)
+        mesh = OctreeFlowMesh(tree)
+        @test abs(sum(mesh.volumes) - 1.0) < 1e-12
+        @test minimum(mesh.sizes) ≈ 0.0625
+        # 칸마다 각 축 양쪽 면 넓이의 합 = h² (굵은 칸 쪽 면은 가는 칸 면 4개)
+        largest_gap = 0.0
+        for c in 1:cell_count(mesh)
+            covered = zeros(3, 2)
+            for (f, side) in mesh.cell_faces[c]
+                covered[mesh.face_axis[f], side < 0 ? 1 : 2] += mesh.face_area[f]
+            end
+            largest_gap = max(largest_gap, maximum(abs.(covered .- mesh.sizes[c]^2)))
+        end
+        @test largest_gap < 1e-12
+        @test locate_cell(mesh, (0.5, 0.5, 0.5)) == locate_cell(mesh, mesh.centers[locate_cell(mesh, (0.5, 0.5, 0.5))])
+    end
+
+    @testset "옥트리 압력 풀이기: 제조해 수렴" begin
+        errors = Float64[]
+        for base in (8, 16, 32)
+            tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 1.0 / base, (base, base, base))
+            refine_near_body(tree, Sphere((0.5, 0.5, 0.5), 0.2); max_level=1, band_cells=1)
+            mesh = OctreeFlowMesh(tree)
+            poisson = OctreePoisson(mesh, ones(face_count(mesh)))
+            exact = [cos(pi * x[1]) * cos(pi * x[2]) * cos(pi * x[3]) for x in mesh.centers]
+            source = [-3 * pi^2 * exact[c] * mesh.volumes[c] for c in 1:cell_count(mesh)]
+            solution = zeros(cell_count(mesh))
+            iterations, residual = solve_octree_poisson!(poisson, solution, source; tolerance=1e-12 * minimum(mesh.volumes))
+            @test residual <= 1e-12 * minimum(mesh.volumes)
+            @test iterations < 150
+            shift = sum(solution .- exact) / length(exact)
+            push!(errors, maximum(abs.(solution .- shift .- exact)))
+        end
+        # 굵은·가는 칸 경계의 단순 플럭스 (중심 거리 0.75 h_c)는 그 면에서 1차라 전체 차수는 1과 2 사이다.
+        orders = log2.(errors[1:end-1] ./ errors[2:end])
+        @test all(orders .> 1.2)
+    end
+
+    @testset "옥트리 유동: 자유 흐름 보존, 몸 주위 정상 흐름 케이스" begin
+        tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (8, 4, 4))
+        refine_box!(tree, (0.5, 0.25, 0.25), (1.0, 0.75, 0.75); level=1)
+        mesh = OctreeFlowMesh(tree)
+        inflow = VelocityBC((1.0, 0.0, 0.0))
+        channel = DomainBoundaries((inflow, SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
+        simulation = OctreeFlowSimulation(mesh, channel; nu=0.01, initial_velocity=(1.0, 0.0, 0.0))
+        for n in 1:10
+            step!(simulation)
+        end
+        @test maximum(abs.(simulation.u[:, 1] .- 1.0)) < 1e-10
+        @test maximum(abs, simulation.u[:, 2]) < 1e-10
+        params = Dict{String, Any}(
+            "fluid" => Dict{String, Any}("viscosity" => 0.05),
+            "domain" => Dict{String, Any}("lower" => [0.0, 0.0, 0.0], "upper" => [2.0, 1.0, 1.0]),
+            "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "sphere", "center" => [0.6, 0.5, 0.5], "radius" => 0.2)]),
+            "boundary" => Dict{String, Any}(
+                "x_min" => Dict{String, Any}("type" => "inflow", "velocity" => [1.0, 0.0, 0.0]),
+                "x_max" => "outflow", "y_min" => "slip", "y_max" => "slip", "z_min" => "slip", "z_max" => "slip"),
+            "grid" => Dict{String, Any}("type" => "octree", "cell_size" => 0.05, "levels" => 2),
+            "time" => Dict{String, Any}("end_time" => 0.3),
+            "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => pi * 0.2^2,
+                "pressure_differences" => Any[Dict{String, Any}("name" => "front_back", "first" => [0.4, 0.5, 0.5], "second" => [0.8, 0.5, 0.5])]),
+        )
+        result = NuriFlow3D.run_flow3d(params)
+        report = Dict(result.report)
+        @test report["force_coefficient_x"] > 0
+        @test report["front_back"] > 0
+        # 몸 근처만 가는 칸: 같은 h의 균일 격자 (40 × 20 × 20 = 16 000칸)보다 적다.
+        @test report["cells"] < 16000
+        @test occursin("octree", NuriFlow3D.flow3d_summary(result))
     end
 end

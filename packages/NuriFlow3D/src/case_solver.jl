@@ -88,11 +88,11 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::FlowSimulation
+    simulation::Union{FlowSimulation, OctreeFlowSimulation}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
-    history::Union{Nothing, TransientForceRecorder}
+    history::Any
 end
 
 # 경계 표 하나를 조건으로 바꾼다. 유입 속도의 최댓값 (m/s)도 돌려준다.
@@ -132,7 +132,7 @@ end
 - `[motion]` (선택): 몸의 정해진 운동 (`RigidMotion`). `center` (기본: 몸 상자 중심), `velocity`, `amplitude`,
   `frequency_hz`, `angular_velocity`.
 - `[geometry]` (선택): 몸 (`NuriGeometry.shape_from_table`).
-- `[grid]`: `cell_size` (m 또는 "auto").
+- `[grid]`: `type` ("uniform" 기본, "octree": `run_flow3d_octree`), `cell_size` (m 또는 "auto").
 - `[time]`: `mode` ("steady": 정상까지, "transient": `end_time`까지 힘을 기록, "auto": 정상),
   `cfl`, `end_time` (s), `steady_tolerance`, `scheme` ("quick", "central", "auto"),
   `initial` ("rest", "inflow", "auto"), `statistics_start` (s, 비정상 통계를 낼 시작 시각, 기본 0).
@@ -151,6 +151,15 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     fluid = get(params, "fluid", Dict{String, Any}())
     if !haskey(fluid, "viscosity")
         throw(ArgumentError("flow3d needs [fluid] viscosity (kinematic, m^2/s)"))
+    end
+    grid_type = get(get(params, "grid", Dict{String, Any}()), "type", "uniform")
+    if grid_type == "octree"
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is only available for grid.type = \"uniform\""))
+        end
+        return run_flow3d_octree(params; base_directory=base_directory, log=log, monitor=monitor)
+    elseif grid_type != "uniform"
+        throw(ArgumentError("unknown grid.type $(repr(grid_type)); available: uniform, octree"))
     end
     nu = Float64(fluid["viscosity"])
     density = Float64(get(fluid, "density", 1.0))
@@ -348,7 +357,7 @@ end
 비정상 힘 기록을 CSV로 쓴다: `time_s, force_x_N, force_y_N, force_z_N` (검사 체적, tⁿ⁺¹ᐟ²).
 기준 면적과 속도가 있으면 계수 `c_x, c_y, c_z`도 쓴다.
 """
-function write_force_history(path::AbstractString, recorder::TransientForceRecorder, simulation::FlowSimulation, table::AbstractDict)
+function write_force_history(path::AbstractString, recorder, simulation, table::AbstractDict)
     dynamic = dynamic_force_scale(simulation, table)
     open(path, "w") do io
         if dynamic === nothing
@@ -369,7 +378,7 @@ function write_force_history(path::AbstractString, recorder::TransientForceRecor
 end
 
 # ½ ρ U² A (N). 기준값이 없으면 nothing.
-function dynamic_force_scale(simulation::FlowSimulation, table::AbstractDict)
+function dynamic_force_scale(simulation, table::AbstractDict)
     if haskey(table, "reference_area") && haskey(table, "reference_velocity")
         return 0.5 * simulation.density * Float64(table["reference_velocity"])^2 * Float64(table["reference_area"])
     end
@@ -450,28 +459,7 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
         push_force_report!(report, force, dynamic)
     end
     if recorder !== nothing && !isempty(recorder.times)
-        # 비정상: 마지막 힘과 statistics_start 뒤의 최댓값·최솟값·평균, 양력 방향 진동수.
-        times = method == "surface" ? recorder.surface_times : recorder.times
-        forces = method == "surface" ? recorder.surface_forces : recorder.forces
-        push_force_report!(report, forces[end], dynamic)
-        # 통계 시작 시각이 끝보다 늦으면 전체 기록을 쓴다.
-        window_start = statistics_start < times[end] ? statistics_start : -Inf
-        scale = dynamic === nothing ? 1.0 : dynamic
-        for d in 1:3
-            values = [force[d] / scale for force in forces]
-            statistics = oscillation_statistics(times, values; start_time=window_start)
-            name = dynamic === nothing ? "force_$(AXIS_NAMES[d])_N" : "force_coefficient_$(AXIS_NAMES[d])"
-            push!(report, "$(name)_max" => statistics.maximum)
-            push!(report, "$(name)_min" => statistics.minimum)
-            push!(report, "$(name)_mean" => statistics.mean)
-            if d == 2
-                push!(report, "frequency_y_hz" => statistics.frequency_hz)
-                if haskey(table, "reference_length") && haskey(table, "reference_velocity")
-                    strouhal = statistics.frequency_hz * Float64(table["reference_length"]) / Float64(table["reference_velocity"])
-                    push!(report, "strouhal_y" => strouhal)
-                end
-            end
-        end
+        push_transient_report!(report, recorder, table, dynamic, method, statistics_start)
     end
     current_shape = shape
     if shape !== nothing && simulation.motion !== nothing
@@ -494,6 +482,32 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
         second_pressure = surface_or_field_pressure(simulation, shape, second)
         difference = simulation.density * (first_pressure - second_pressure)
         push!(report, String(pair["name"]) => difference)
+    end
+    return report
+end
+
+# 비정상: 마지막 힘과 statistics_start 뒤의 최댓값·최솟값·평균, 양력 방향 (y) 진동수와 Strouhal 수.
+function push_transient_report!(report, recorder, table::AbstractDict, dynamic, method, statistics_start::Float64)
+    times = method == "surface" ? recorder.surface_times : recorder.times
+    forces = method == "surface" ? recorder.surface_forces : recorder.forces
+    push_force_report!(report, forces[end], dynamic)
+    # 통계 시작 시각이 끝보다 늦으면 전체 기록을 쓴다.
+    window_start = statistics_start < times[end] ? statistics_start : -Inf
+    scale = dynamic === nothing ? 1.0 : dynamic
+    for d in 1:3
+        values = [force[d] / scale for force in forces]
+        statistics = oscillation_statistics(times, values; start_time=window_start)
+        name = dynamic === nothing ? "force_$(AXIS_NAMES[d])_N" : "force_coefficient_$(AXIS_NAMES[d])"
+        push!(report, "$(name)_max" => statistics.maximum)
+        push!(report, "$(name)_min" => statistics.minimum)
+        push!(report, "$(name)_mean" => statistics.mean)
+        if d == 2
+            push!(report, "frequency_y_hz" => statistics.frequency_hz)
+            if haskey(table, "reference_length") && haskey(table, "reference_velocity")
+                strouhal = statistics.frequency_hz * Float64(table["reference_length"]) / Float64(table["reference_velocity"])
+                push!(report, "strouhal_y" => strouhal)
+            end
+        end
     end
     return report
 end
@@ -531,8 +545,11 @@ run_flow3d_case(case::NuriCore.Case) = run_flow3d(case.params)
 """
 function flow3d_summary(result::FlowCaseResult)
     simulation = result.simulation
+    grid_line = simulation isa OctreeFlowSimulation ?
+        "Grid: octree, $(cell_count(simulation.mesh)) cells, h = $(round(minimum(simulation.mesh.sizes); sigdigits=4)) … $(round(maximum(simulation.mesh.sizes); sigdigits=4)) m" :
+        "Grid: $(simulation.grid.dims) cells, h = $(round(simulation.grid.h; sigdigits=4)) m"
     lines = String[
-        "Grid: $(simulation.grid.dims) cells, h = $(round(simulation.grid.h; sigdigits=4)) m",
+        grid_line,
         isnan(result.run_status.residual) ?
             "Transient: t = $(round(result.run_status.time; sigdigits=5)) s after $(result.run_status.steps) steps" :
             "Steady: $(result.run_status.steady) at t = $(round(result.run_status.time; sigdigits=5)) s after $(result.run_status.steps) steps (residual $(round(result.run_status.residual; sigdigits=3)))",
