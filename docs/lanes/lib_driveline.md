@@ -60,4 +60,4 @@
 | 205 변속기 6종 (10단, 4단 CR-CR, 4단 Ravigneaux, 6단, 7단, 8단) | 85 | #23 | 대기 (CR-CR 2~4단은 206c에서 고침) |
 | 206 `.ssc` 맞추기 1차 (Torsional Spring-Damper, Shock Absorber, Universal Joint, Rope Drum) | 0 (기존 4개 고침) | #24 | 대기 |
 | 206b `.ssc` 맞추기 2차 (Tire 3종, Vehicle Body 피치) | 0 (기존 4개 고침) | #26 | 대기 |
-| 206c 공통 풀이기: 변속 중 클러치 동시 잠김 (NuriODE 사건 위치, NuriNetwork 겹친 구속) | 0 (CR-CR 2~4단 고침) | 206c PR | 대기 |
+| 206c 공통 풀이기: 변속 중 클러치 동시 잠김 (NuriODE 사건 위치, NuriNetwork 겹친 구속) | 0 (CR-CR 2~4단 고침) | #42 | 대기 |
