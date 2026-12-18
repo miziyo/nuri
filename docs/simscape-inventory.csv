@@ -418,7 +418,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Integrated Circuits","","Voltage-Controlled Oscillator","ee_lib/Integrated Circuits/Voltage-Controlled Oscillator","lib_electrical/bench_signal_ics (305d V1~V3)"
 "Simscape Electrical","Passive","","Capacitor","ee_lib/Passive/Capacitor","Foundation Capacitor와 같은 식: bench_electrical_network (017b)"
 "Simscape Electrical","Passive","","Constant Current Load","ee_lib/Passive/Constant Current Load","lib_electrical/bench_passives (300 P4)"
-"Simscape Electrical","Passive","","Constant Current Load (Three-Phase)","ee_lib/Passive/Constant Current Load (Three-Phase)",""
+"Simscape Electrical","Passive","","Constant Current Load (Three-Phase)","ee_lib/Passive/Constant Current Load (Three-Phase)","lib_electrical/bench_constant_current_load (310n C1~C3)"
 "Simscape Electrical","Passive","","Constant Power Load","ee_lib/Passive/Constant Power Load","lib_electrical/bench_passives (300 P5)"
 "Simscape Electrical","Passive","","Constant Power Load (Three-Phase)","ee_lib/Passive/Constant Power Load (Three-Phase)",""
 "Simscape Electrical","Passive","","Crystal","ee_lib/Passive/Crystal","lib_electrical/bench_special_passives (307a X1, X2)"

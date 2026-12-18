@@ -254,3 +254,9 @@ include("switched_reluctance.jl")
 include("case_registry_310m.jl")
 
 export SwitchedReluctanceMachine, srm_shape, srm_current, srm_phase_torque
+
+# 작업 310n: Constant Current Load (Three-Phase).
+include("constant_current_load.jl")
+include("case_registry_310n.jl")
+
+export ConstantCurrentLoadThreePhase, constant_current_load_conductance
