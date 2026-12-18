@@ -146,3 +146,9 @@ include("integrated_circuits.jl")
 include("case_registry_305a.jl")
 
 export FiniteGainOpAmp, BandLimitedOpAmp, EEMultiplier, EEComparator, multiplier_demand_V
+
+# 작업 305b: CMOS NOT, Buffer, AND, NAND, OR, NOR, XOR, Schmitt Trigger.
+include("logic_gates.jl")
+include("case_registry_305b.jl")
+
+export CMOSLogicGate, SchmittTrigger, LogicOutputStage, logic_output
