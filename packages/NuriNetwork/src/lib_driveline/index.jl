@@ -6,7 +6,7 @@ include("tabulated_curve.jl")
 include("springs_dampers.jl")
 include("torsional_spring_damper.jl")
 
-export TabulatedCurve, curve_value, curve_value_slope
+export TabulatedCurve, SmoothCurve, PolynomialCurve, curve_value, curve_value_slope, nonlinear_characteristic
 export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
 export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
        NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
@@ -60,3 +60,37 @@ include("transmissions.jl")
 export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
 export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
        SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
+
+include("limited_slip_differential.jl")
+
+export SlipSpeedFriction, LimitedSlipDifferential
+
+include("variable_loads.jl")
+
+export VariableStorage, VariableInertia, VariableMass, UnbalancedLoad, unbalanced_inertia
+export RollingResistance, rolling_resistance_force, RoadProfile, road_incline
+export LongitudinalVehicle, longitudinal_resistance
+
+include("tire_friction.jl")
+
+export TireSlipOutput, TireFrictionParameterized
+
+include("three_axle_vehicle.jl")
+
+export ThreeAxleVehicleBody, three_axle_forces
+
+include("chain_belt.jl")
+
+export GroundViscous, IdealWrapLink, FlexibleChain, chain_spring_force, ChainDrive, BeltDrive, Rod
+
+include("battery.jl")
+
+export SystemLevelBattery, battery_voltage
+
+include("motor_drive.jl")
+
+export MotorDrive, motor_torque_limit
+
+include("crankshaft.jl")
+
+export Crankshaft, crank_torque

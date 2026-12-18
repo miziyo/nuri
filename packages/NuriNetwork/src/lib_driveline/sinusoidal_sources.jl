@@ -1,4 +1,6 @@
 # Driveline의 사인 원천 4종 (토크, 힘, 각속도, 속도)을 조립한다.
+# `.ssc`와 부호가 같다: 위치량 원천은 ω_F − ω_B = u, 흐름량 원천은 F에서 B로 흐르는 토크가 −u다.
+# 위상 단위는 `.ssc`의 deg 대신 rad다.
 
 """
     SinusoidalWave(amplitude, bias, frequency_Hz, phase_rad)
@@ -48,7 +50,7 @@ end
 """
     SinusoidalTorqueSource(; amplitude_N_m=1, bias_N_m=0, frequency_Hz=1, phase_rad=0)
 
-Simscape Driveline Sinusoidal Torque Source. 포트 (R, C) 사이에 τ(t) = τ_b + τ_a sin(2π f t + φ) [N·m]를
+Simscape Driveline Sinusoidal Torque Source. 포트 (R, C)는 `.ssc`의 (F, B)다. 포트 사이에 τ(t) = τ_b + τ_a sin(2π f t + φ) [N·m]를
 가한다. 양의 τ는 R 쪽을 양의 방향으로 돌린다.
 """
 function SinusoidalTorqueSource(; amplitude_N_m=1, bias_N_m=0, frequency_Hz=1, phase_rad=0)
@@ -59,7 +61,7 @@ end
 """
     SinusoidalForceSource(; amplitude_N=1, bias_N=0, frequency_Hz=1, phase_rad=0)
 
-Simscape Driveline Sinusoidal Force Source. 포트 (R, C) 사이에 F(t) = F_b + F_a sin(2π f t + φ) [N]를 가한다.
+Simscape Driveline Sinusoidal Force Source. 포트 (R, C)는 `.ssc`의 (F, B)다. 포트 사이에 F(t) = F_b + F_a sin(2π f t + φ) [N]를 가한다.
 양의 F는 R 쪽을 양의 방향으로 민다.
 """
 function SinusoidalForceSource(; amplitude_N=1, bias_N=0, frequency_Hz=1, phase_rad=0)
@@ -86,7 +88,8 @@ end
 """
     SinusoidalRotationalVelocitySource(; amplitude_rad_s=1, bias_rad_s=0, frequency_Hz=1, phase_rad=0)
 
-Simscape Driveline Sinusoidal Rotational Velocity Source. ω_R − ω_C = ω_b + ω_a sin(2π f t + φ) [rad/s]다.
+Simscape Driveline Sinusoidal Rotational Velocity Source. 포트 (R, C)는 `.ssc`의 (F, B)다.
+ω_R − ω_C = ω_b + ω_a sin(2π f t + φ) [rad/s]다.
 """
 function SinusoidalRotationalVelocitySource(; amplitude_rad_s=1, bias_rad_s=0, frequency_Hz=1, phase_rad=0)
     wave = SinusoidalWave(amplitude_rad_s, bias_rad_s, frequency_Hz, phase_rad)
@@ -96,7 +99,8 @@ end
 """
     SinusoidalTranslationalVelocitySource(; amplitude_m_s=1, bias_m_s=0, frequency_Hz=1, phase_rad=0)
 
-Simscape Driveline Sinusoidal Translational Velocity Source. v_R − v_C = v_b + v_a sin(2π f t + φ) [m/s]다.
+Simscape Driveline Sinusoidal Translational Velocity Source. 포트 (R, C)는 `.ssc`의 (F, B)다.
+v_R − v_C = v_b + v_a sin(2π f t + φ) [m/s]다.
 """
 function SinusoidalTranslationalVelocitySource(; amplitude_m_s=1, bias_m_s=0, frequency_Hz=1, phase_rad=0)
     wave = SinusoidalWave(amplitude_m_s, bias_m_s, frequency_Hz, phase_rad)

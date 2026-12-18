@@ -39,28 +39,37 @@ function checked_compliance(stiffness_N_m_rad, damping_N_m_s_rad)
 end
 
 """
-    VariableRatioTransmission(; minimum_ratio=1e-3, stiffness_N_m_rad=1e5, damping_N_m_s_rad=100,
+    VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
                               initial_deflection_rad=0)
 
-Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은 기어비 r = ω_B / ω_F [무차원]다.
-|r|이 minimum_ratio보다 작으면 r = sign(u₁) r_min (u₁ = 0이면 r_min)으로 자른다.
-연결부 유연성으로 dδ/dt = ω_B − r ω_F, τ = k δ + c (ω_B − r ω_F), q_B = τ, q_F = −r τ [N·m]다.
+Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은 기어비 g = ω_B / ω_F [무차원]다.
+연결부 유연성 (`.ssc` 기본 k 5e5, c 5e3)으로 미끄럼 w = ω_B − g ω_F를 적분한다.
+|g|이 문턱 g_th보다 작으면 연결을 끊는 가중 α로 g = 0 근처를 부드럽게 넘긴다 (`.ssc`와 같다):
+
+    u = min(|g| / g_th, 1),  α = 3u² − 2u³
+    dδ/dt = α w − (k / c) δ (1 − α)
+    τ = α (k δ + c w),  q_B = τ,  q_F = −g τ [N·m]
+
+α = 0이면 토크가 없고 δ는 시간 상수 c / k로 0에 돌아간다. `.ssc`의 상태 φ는 −δ다.
 """
 struct VariableRatioTransmission <: Component
-    minimum_ratio::Float64
+    ratio_threshold::Float64
     stiffness_N_m_rad::Float64
     damping_N_m_s_rad::Float64
     initial_deflection_rad::Float64
 
-    function VariableRatioTransmission(; minimum_ratio=1e-3, stiffness_N_m_rad=1e5, damping_N_m_s_rad=100,
+    function VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
                                        initial_deflection_rad=0)
-        minimum_ratio = finite_mechanical_parameter(minimum_ratio, :minimum_ratio)
-        if minimum_ratio <= 0
-            throw(ArgumentError("minimum_ratio must be positive"))
+        ratio_threshold = finite_mechanical_parameter(ratio_threshold, :ratio_threshold)
+        if ratio_threshold <= 0
+            throw(ArgumentError("ratio_threshold must be positive"))
         end
         stiffness_N_m_rad, damping_N_m_s_rad = checked_compliance(stiffness_N_m_rad, damping_N_m_s_rad)
+        if damping_N_m_s_rad <= 0
+            throw(ArgumentError("damping_N_m_s_rad must be positive"))
+        end
         initial_deflection_rad = finite_mechanical_parameter(initial_deflection_rad, :initial_deflection_rad)
-        return new(minimum_ratio, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
+        return new(ratio_threshold, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
     end
 end
 
@@ -68,31 +77,33 @@ port_domains(::VariableRatioTransmission) = (MechanicalRotational, MechanicalRot
 component_states(::VariableRatioTransmission) = 1
 component_inputs(::VariableRatioTransmission) = 1
 is_linear(::VariableRatioTransmission) = false
-# 상태 미분 dδ/dt의 ∂/∂ω_F = −r이 입력에 따라 바뀐다.
+# 상태 미분 dδ/dt의 ∂/∂ω_F = −α g가 입력에 따라 바뀐다.
 has_state_dependent_coefficients(::VariableRatioTransmission) = true
 initial_states(component::VariableRatioTransmission) = [component.initial_deflection_rad]
 
-# 입력 기어비를 |r| ≥ r_min으로 자른다.
-@inline function transmission_ratio(component::VariableRatioTransmission, point, view)
-    requested_ratio = input(point, view, 1)
-    if abs(requested_ratio) >= component.minimum_ratio
-        return requested_ratio
-    end
-    if requested_ratio < 0
-        return -component.minimum_ratio
-    end
-    return component.minimum_ratio
+"""
+    transmission_engagement(component, ratio)
+
+기어비 g의 연결 가중 α = 3u² − 2u³ (u = min(|g| / g_th, 1))를 반환한다.
+"""
+@inline function transmission_engagement(component::VariableRatioTransmission, ratio)
+    fraction = min(abs(ratio) / component.ratio_threshold, 1.0)
+    return fraction^2 * (3 - 2 * fraction)
 end
 
 @inline function evaluate!(residual, jacobian, component::VariableRatioTransmission, view, point, mode)
-    ratio = transmission_ratio(component, point, view)
-    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio, component.stiffness_N_m_rad,
-        component.damping_N_m_s_rad, state(point, view, 1))
+    ratio = input(point, view, 1)
+    engagement = transmission_engagement(component, ratio)
+    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio,
+        engagement * component.stiffness_N_m_rad, engagement * component.damping_N_m_s_rad, state(point, view, 1))
 end
 
 @inline function state_derivatives!(dx, component::VariableRatioTransmission, view, point, mode)
-    ratio = transmission_ratio(component, point, view)
-    dx[view.states[1]] = across(point, view, 1) - ratio * across(point, view, 2)
+    ratio = input(point, view, 1)
+    engagement = transmission_engagement(component, ratio)
+    slip_rad_s = across(point, view, 1) - ratio * across(point, view, 2)
+    relaxation_per_s = component.stiffness_N_m_rad / component.damping_N_m_s_rad
+    dx[view.states[1]] = engagement * slip_rad_s - relaxation_per_s * state(point, view, 1) * (1 - engagement)
     return nothing
 end
 

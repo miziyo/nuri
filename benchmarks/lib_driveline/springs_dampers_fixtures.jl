@@ -15,10 +15,16 @@ using NuriSystem
 
 export CASE_NAMES, build_case, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10")
+const CASE_NAMES = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11", "S12")
 
 # 모델 매개변수. kind는 :rotational 또는 :translational이다.
 const CASES = Dict(
+    # S11 비선형 회전 스프링 다항식 (twoSided 기본 계수) + 감쇠기 0.002, 관성 0.01, ω₀ = 5 rad/s.
+    "S11" => (kind=:rotational, inertia=0.01, initial_velocity=5.0, force=0.0, stop_s=1.0,
+        extra_stiffness=0.0, extra_damping=0.002),
+    # S12 비선형 병진 감쇠기 다항식 (대칭 기본 계수) + 스프링 100, 질량 2, 힘 10 N.
+    "S12" => (kind=:translational, inertia=2.0, initial_velocity=0.0, force=10.0, stop_s=2.0,
+        extra_stiffness=100.0, extra_damping=0.0),
     # S1 비선형 회전 스프링 (굳어지는 표) + 선형 감쇠기 0.002, 관성 0.01, ω₀ = 5 rad/s.
     "S1" => (kind=:rotational, inertia=0.01, initial_velocity=5.0, force=0.0, stop_s=1.0,
         extra_stiffness=0.0, extra_damping=0.002),
@@ -61,6 +67,7 @@ const S3_TORQUE_N_M = [-1.0, -0.3, 0.0, 0.3, 1.0]
 const S4_VELOCITY_M_S = [-2.0, 0.0, 1.0, 2.0]
 const S4_FORCE_N = [-20.0, 0.0, 5.0, 20.0]
 const TORSION_STIFFNESS_N_M_RAD = 100.0
+const S11_COMPRESSION = [10.0, -0.1, 1.0, 0.0, 0.0]
 const TORSION_DAMPING_N_M_S_RAD = 0.05
 const S10_COULOMB_TORQUE_N_M = 0.3
 const S10_STATIC_RATIO = 1.1
@@ -83,14 +90,18 @@ end
 
 function test_component(name)
     if name == "S1"
-        return NonlinearRotationalSpring(; deformation_rad=S1_ANGLE_RAD, torque_N_m=S1_TORQUE_N_M)
+        return NonlinearRotationalSpring(; parameterization=:table, deformation_rad=S1_ANGLE_RAD, torque_N_m=S1_TORQUE_N_M)
+    elseif name == "S11"
+        return NonlinearRotationalSpring(; compression_coefficients=S11_COMPRESSION)
+    elseif name == "S12"
+        return NonlinearTranslationalDamper()
     elseif name == "S2"
-        return NonlinearTranslationalSpring(; deformation_m=S2_DEFORMATION_M, force_N=S2_FORCE_N,
+        return NonlinearTranslationalSpring(; parameterization=:table, deformation_m=S2_DEFORMATION_M, force_N=S2_FORCE_N,
             extrapolation=:nearest)
     elseif name == "S3"
-        return NonlinearRotationalDamper(; velocity_rad_s=S3_VELOCITY_RAD_S, torque_N_m=S3_TORQUE_N_M)
+        return NonlinearRotationalDamper(; parameterization=:table, velocity_rad_s=S3_VELOCITY_RAD_S, torque_N_m=S3_TORQUE_N_M)
     elseif name == "S4"
-        return NonlinearTranslationalDamper(; velocity_m_s=S4_VELOCITY_M_S, force_N=S4_FORCE_N)
+        return NonlinearTranslationalDamper(; parameterization=:table, velocity_m_s=S4_VELOCITY_M_S, force_N=S4_FORCE_N)
     elseif name == "S5"
         return VariableRotationalSpring(; minimum_stiffness_N_m_rad=2.0)
     elseif name == "S6"
@@ -191,8 +202,20 @@ function piecewise_linear(breakpoints, values, x; nearest=false)
     return values[i] + slope * (x - breakpoints[i])
 end
 
+# 다항식 특성을 블록 코드 없이 다시 쓴다: x ≥ 0이면 Σ pᵢ xⁱ, x < 0이면 −Σ nᵢ |x|ⁱ.
+function reference_polynomial(positive, negative, x)
+    if x >= 0
+        return sum(positive[i] * x^i for i in eachindex(positive))
+    end
+    return -sum(negative[i] * (-x)^i for i in eachindex(negative))
+end
+
 function reference_test_flow(name, x, v, t)
-    if name == "S1"
+    if name == "S11"
+        return reference_polynomial([1.0, 0.0, 0.1, 0.0, 0.01], S11_COMPRESSION, x)
+    elseif name == "S12"
+        return reference_polynomial([10.0, 0.0, 1.0, 0.0, 0.1], [10.0, 0.0, 1.0, 0.0, 0.1], v)
+    elseif name == "S1"
         return piecewise_linear(S1_ANGLE_RAD, S1_TORQUE_N_M, x)
     elseif name == "S2"
         return piecewise_linear(S2_DEFORMATION_M, S2_FORCE_N, x; nearest=true)

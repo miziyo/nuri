@@ -49,8 +49,17 @@
         @test torque_converter_torques(converter, 0.0, 3.0)[1] == 0.0
     end
 
+    @testset "3b. 가변비 변속 연결 가중" begin
+        transmission = VariableRatioTransmission()
+        @test NuriNetwork.transmission_engagement(transmission, 0.0) == 0.0
+        @test NuriNetwork.transmission_engagement(transmission, 0.005) ≈ 0.5
+        @test NuriNetwork.transmission_engagement(transmission, -0.02) == 1.0
+        @test NuriNetwork.transmission_engagement(transmission, 0.01) == 1.0
+    end
+
     @testset "4. 매개변수 검사" begin
-        @test_throws ArgumentError VariableRatioTransmission(; minimum_ratio=0)
+        @test_throws ArgumentError VariableRatioTransmission(; ratio_threshold=0)
+        @test_throws ArgumentError VariableRatioTransmission(; damping_N_m_s_rad=0)
         @test_throws ArgumentError VariableRatioTransmission(; stiffness_N_m_rad=0)
         @test_throws ArgumentError UniversalJoint(; maximum_bend_angle_rad=pi / 2)
         @test_throws ArgumentError UniversalJoint(; damping_N_m_s_rad=-1)
@@ -59,5 +68,18 @@
         @test_throws ArgumentError FlexibleShaft(; segments=0)
         @test_throws ArgumentError FlexibleShaft(; segments=2.5)
         @test_throws ArgumentError FlexibleShaft(; inertia_kg_m2=0)
+    end
+    @testset "5. 미끄럼 제한 차동" begin
+        differential = LimitedSlipDifferential()
+        @test composite_port_domains(differential) == (MechanicalRotational, MechanicalRotational, MechanicalRotational)
+        @test [part[1] for part in composite_parts(differential)][end] == "clutch"
+        clutch = composite_parts(differential)[end][2]
+        @test clutch isa SlipSpeedFriction
+        @test clutch.torque_scale_N_m ≈ 156
+        @test NuriNetwork.slip_kinetic_coefficient(clutch, 50.0)[1] ≈ 0.26
+        @test NuriNetwork.slip_kinetic_coefficient(clutch, 50.0)[2] ≈ -0.0008
+        @test_throws ArgumentError SlipSpeedFriction(; kinetic_coefficients=[0.4, 0.3, 0.2])
+        @test_throws ArgumentError LimitedSlipDifferential(; friction_model=:temperature)
+        @test_throws ArgumentError LimitedSlipDifferential(; preload_force_N=0)
     end
 end

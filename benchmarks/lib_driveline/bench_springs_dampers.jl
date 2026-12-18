@@ -1,4 +1,4 @@
-# 작업 200: Driveline 스프링·감쇠기 모델 S1~S10을 기준해와 Simscape 기록에 비교한다.
+# 작업 200: Driveline 스프링·감쇠기 모델 S1~S12을 기준해와 Simscape 기록에 비교한다.
 module DrivelineSpringsDampersBenchmark
 
 using NuriODE: DormandPrince, BDF
@@ -28,7 +28,7 @@ function simscape_outputs(name, times_s)
     return records[2:3, :]
 end
 
-@testset "200 Driveline 스프링·감쇠기 S1~S10" begin
+@testset "200 Driveline 스프링·감쇠기 S1~S12" begin
     for name in CASE_NAMES
         @testset "$name" begin
             stop_s = CASES[name].stop_s
