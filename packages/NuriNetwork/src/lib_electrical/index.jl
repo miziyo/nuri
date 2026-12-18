@@ -89,3 +89,9 @@ include("drivers_limiters.jl")
 include("case_registry_304b.jl")
 
 export GateDriver, HalfBridgeDriver, CurrentLimiter, Optocoupler, driver_demand, limiter_current_A
+
+# 작업 304c: Electrical Diode, SPICE Diode.
+include("diodes.jl")
+include("case_registry_304c.jl")
+
+export EEDiode, SpiceDiode, ee_diode_current_A, spice_diode_current_A, spice_diode_capacitance_F
