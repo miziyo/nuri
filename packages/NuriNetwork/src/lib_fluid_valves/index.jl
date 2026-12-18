@@ -21,6 +21,8 @@ include("valve_actuators.jl")
 include("compensated_flow_valves.jl")
 include("temperature_control_valves.jl")
 include("cartridge_valve_inserts.jl")
+include("remote_control_valves.jl")
+include("valve_forces.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -58,3 +60,4 @@ export CompensatedFlowValve, PressureCompensatedFlowControlValveIL, PressureComp
        PressureCompensatedFlowControlValveH, PressureCompensatedThreeWayFlowControlValveH
 export TemperatureControlledValve, TemperatureControlValveG, TemperatureControlValveTL, TemperatureControlValveMA
 export CartridgeValveInsertIL, CartridgeValveInsertH, CartridgeValveInsertConicalH
+export HydraulicRemoteControlValveH, ValveHydraulicForceH, SpoolOrificeHydraulicForceH
