@@ -76,3 +76,10 @@ include("case_registry_303d.jl")
 
 export Resolver, IncrementalShaftEncoder, MagneticAngleSensor, HallEffectRotaryEncoder, InductiveRotorPositionSensor,
        encoder_signals, magnetic_sensor_voltages
+
+# 작업 303e: 신호형 센서.
+include("signal_sensors.jl")
+include("case_registry_303e.jl")
+
+export PSSensor, RateVoltageSensor, Gyro, Accelerometer, ProximitySensor, ps_sensor_output, rate_sensor_voltage_V,
+       sensing_distance_m
