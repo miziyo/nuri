@@ -1,5 +1,5 @@
 # 작업 207b: Driveline 하중·차량 블록 (가변 관성·질량, 불균형 하중, 구름 저항, 도로 형상, 종방향 차량)
-# 시험 모델 L1~L7과 기준해.
+# 시험 모델 L1~L8과 기준해.
 #
 # 기준해는 블록 코드와 따로 손으로 세운 상태식을 DOPRI5 (rtol 1e-12, atol 1e-14)로 기록 시각 사이마다 푼다.
 # L6 (도로 형상)은 위치가 닫힌 꼴이라 높이 표의 makima 보간을 따로 계산한다.
@@ -11,7 +11,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("L1", "L2", "L3", "L4", "L5", "L6", "L7")
+const CASE_NAMES = ("L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8")
 
 const CASES = Dict(
     # L1 토크 1 N·m → 가변 관성 I = 1 + 0.5 sin 2t. 출력 (ω, θ).
@@ -28,6 +28,9 @@ const CASES = Dict(
     "L6" => (stop_s=3.0, outputs=1),
     # L7 토크 200 N·m → 종방향 차량 (ω₀ 10, 제동 100 N, 경사 5 %, 바람 2 m/s). 출력 (V, ω, θ).
     "L7" => (stop_s=3.0, outputs=3),
+    # L8 토크 400 N·m → 마찰 타이어 (r 0.3, 관성 1, N 1000) → 질량 100 kg. 처음부터 미끄러진다.
+    #    출력 (ω_A, θ_A, v, x, 상대 미끄럼).
+    "L8" => (stop_s=1.0, outputs=5),
 )
 
 const L3_LOAD = (inertia_kg_m2=0.5, mass_kg=10.0, axis_offset_m=0.05, inline_radius_m=0.3,
@@ -103,6 +106,17 @@ function case_system(name)
         connect!(system, ("grade", 1), ("net", 2))
         connect!(system, ("wind", 1), ("net", 3))
         connect!(system, ("torque", 1), ("net", 4))
+    elseif name == "L8"
+        add_component!(network, "sensor_a", RotationalMotionSensor(), "a", "ground")
+        add_component!(network, "sensor_h", TranslationalMotionSensor(), "h", "ground")
+        add_component!(network, "tire", TireFrictionParameterized(; inertia=true), "a", "h")
+        add_component!(network, "torque", ControlledTorqueSource(), "a", "ground")
+        add_component!(network, "mass", Mass(; mass_kg=100.0), "h")
+        add_block!(system, "normal", Constant(1000.0))
+        add_block!(system, "torque", Constant(400.0))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("normal", 1), ("net", 1))
+        connect!(system, ("torque", 1), ("net", 2))
     else
         throw(ArgumentError("unknown case $name"))
     end
@@ -204,6 +218,20 @@ end
 기록 시각마다 기준해 출력을 행렬로 반환한다.
 """
 function reference_outputs(name, times_s)
+    if name == "L8"
+        # 운동 마찰 토크 μ_k (N − N_min) r가 일정하다: 두 쪽 모두 등가속도.
+        friction = 0.7 * (1000.0 - 10.0) * 0.3
+        axle_acceleration = 400.0 - friction
+        hub_acceleration = friction / 0.3 / 100.0
+        outputs = zeros(5, length(times_s))
+        for (k, t) in enumerate(times_s)
+            speed = axle_acceleration * t
+            velocity = hub_acceleration * t
+            slip = 0.3 * (speed - velocity / 0.3) / sqrt(velocity^2 + 1e-6)
+            outputs[:, k] = [speed, axle_acceleration * t^2 / 2, velocity, hub_acceleration * t^2 / 2, slip]
+        end
+        return outputs
+    end
     if name == "L6"
         outputs = zeros(1, length(times_s))
         for (k, t) in enumerate(times_s)

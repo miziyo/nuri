@@ -1,4 +1,4 @@
-# 작업 207b: Driveline 하중·차량 블록 모델 L1~L7을 기준해와 Simscape 기록에 비교한다.
+# 작업 207b: Driveline 하중·차량 블록 모델 L1~L8을 기준해와 Simscape 기록에 비교한다.
 module DrivelineLoadsBenchmark
 
 using NuriODE: DormandPrince, BDF
@@ -28,7 +28,7 @@ function simscape_outputs(name, times_s)
     return records[2:end, :]
 end
 
-@testset "207b Driveline 하중·차량 L1~L7" begin
+@testset "207b Driveline 하중·차량 L1~L8" begin
     for name in CASE_NAMES
         @testset "$name" begin
             stop_s = CASES[name].stop_s

@@ -70,3 +70,7 @@ include("variable_loads.jl")
 export VariableStorage, VariableInertia, VariableMass, UnbalancedLoad, unbalanced_inertia
 export RollingResistance, rolling_resistance_force, RoadProfile, road_incline
 export LongitudinalVehicle, longitudinal_resistance
+
+include("tire_friction.jl")
+
+export TireSlipOutput, TireFrictionParameterized

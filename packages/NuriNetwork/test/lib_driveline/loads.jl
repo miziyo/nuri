@@ -11,6 +11,10 @@
         @test component_outputs(RoadProfile()) == 1
         @test component_inputs(LongitudinalVehicle()) == 3
         @test component_outputs(LongitudinalVehicle()) == 1
+        tire = TireFrictionParameterized()
+        @test composite_port_domains(tire) == (MechanicalRotational, MechanicalTranslational)
+        @test [part[1] for part in composite_parts(tire)] == ["friction", "wheel_axle", "slip"]
+        @test [part[1] for part in composite_parts(TireFrictionParameterized(; inertia=true))][1] == "inertia"
     end
 
     @testset "2. 식 조각" begin
@@ -49,5 +53,7 @@
         @test_throws ArgumentError RollingResistance(; velocity_coefficients=[1.0, 2.0])
         @test_throws ArgumentError SmoothCurve([0.0, 1.0], [0.0, 1.0])
         @test_throws ArgumentError LongitudinalVehicle(; wheel_radius_m=0)
+        @test_throws ArgumentError TireSlipOutput(; slip_output=:percent)
+        @test_throws ArgumentError TireFrictionParameterized(; kinetic_coefficient=1.0)
     end
 end
