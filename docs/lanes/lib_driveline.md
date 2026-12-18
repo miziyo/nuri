@@ -7,8 +7,9 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 164 |
-| 끝난 블록 | 37 |
-| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결 1,293줄) |
+| 끝난 블록 | 122 (변속기 6종의 하위 블록 85줄 포함) |
+| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
+| 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 남음: Tire (Magic Formula) 기본 매개변수화 peak와 미끄럼 smoothSat, Tire (Simple) 유연성·관성 옵션, Vehicle Body 피치, 비선형 스프링 다항식, Air Spring 표, Torque Converter 용량 계수, Variable Ratio Transmission 기본값, 사인 원천 포트 순서 확인 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -19,7 +20,8 @@
 - 203 타이어·차량 9개 (Magic Formula 공통식 먼저).
 - 204 엔진·모터 13개 (Generic Engine, 프로펠러, 피스톤 엔진 부품).
 - 205 기어 2개 (Limited-Slip Differential, Transmission).
-- 206~ 변속기 7종 (102줄). 이미 있는 클러치·유성 기어·관성 블록을 짜 맞춘 예제 모델의 하위 블록이다. 변속기 하나를 작업 하나로 한다.
+- 205 변속기 6종 (85줄, 9-Speed 제외). 클러치·유성 기어·관성을 짜 맞춘 합성 부품. 9-Speed (도그 클러치)는 뒤로.
+- 206 `.ssc`와 다른 기존 블록 고치기 (1차 4개 끝, 2차 타이어·차체 등). 207 Limited-Slip Differential, Transmission (기어).
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
 
@@ -55,3 +57,5 @@
 | 202b 케이블, 로프 드럼, 공기 스프링, 충격 흡수기 | 4 | #15 | 대기 |
 | 203 차체, Magic Formula 타이어 2종, 단순 타이어 | 4 | #16 | 대기 |
 | 204 일반 엔진, 공기·선박 프로펠러, 풍력 터빈 | 4 | #17 | 대기 |
+| 205 변속기 6종 (10단, 4단 CR-CR, 4단 Ravigneaux, 6단, 7단, 8단) | 85 | #23 | 대기 (CR-CR 2~4단 특이 회로망) |
+| 206 `.ssc` 맞추기 1차 (Torsional Spring-Damper, Shock Absorber, Universal Joint, Rope Drum) | 0 (기존 4개 고침) | #24 | 대기 |

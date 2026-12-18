@@ -16,8 +16,8 @@ const CASE_NAMES = ("R1", "R2", "R3", "R4")
 const CASES = Dict(
     # R1 질량 1 kg (v₀ = 1 m/s) — 케이블 (k 1e4, c 0, 처음 늘어남 −0.05 m) — 기준. 출력 (v, x).
     "R1" => (stop_s=0.5, outputs=2),
-    # R2 드럼 관성 0.02 (ω₀ = 5 rad/s), 반지름 0.1 m, 로프 k 2e4, c 0. A 끝 질량 2 kg, B 끝 질량 1 kg.
-    #    처음 늘어남 A 0.01 m, B 0.02 m (둘 다 팽팽).
+    # R2 강체 로프 드럼 (반지름 0.1 m, 반대 감김, 드럼 감쇠 0.01, 드럼 관성 0.02, ω₀ = 5 rad/s).
+    #    A 끝 질량 2 kg (v₀ = 0.5) + 스프링 100 N/m, B 끝 질량 1 kg (v₀ = −0.5).
     #    출력 (ω, θ, v_A, x_A, v_B, x_B).
     "R2" => (stop_s=0.5, outputs=6),
     # R3 질량 10 kg (v₀ = 0.5 m/s) — 공기 스프링 (A 0.01, L₀ 0.2, p₀ 3e5, n 1.4) — 기준. 출력 (v, x).
@@ -42,12 +42,11 @@ function case_system(name)
         add_component!(network, "sensor_s", RotationalMotionSensor(), "s", "ground")
         add_component!(network, "sensor_a", TranslationalMotionSensor(), "a", "ground")
         add_component!(network, "sensor_b", TranslationalMotionSensor(), "b", "ground")
-        add_component!(network, "drum", Inertia(; inertia_kg_m2=0.02, initial_velocity_rad_s=5.0), "s")
-        add_component!(network, "rope", RopeDrum(; radius_m=0.1, stiffness_N_m=2e4, damping_N_s_m=0.0,
-            initial_elongation_A_m=0.01, initial_elongation_B_m=0.02),
-            "s", "a", "b")
-        add_component!(network, "mass_a", Mass(; mass_kg=2.0), "a")
-        add_component!(network, "mass_b", Mass(; mass_kg=1.0), "b")
+        add_component!(network, "rope", RopeDrum(; radius_m=0.1, damping_N_m_s_rad=0.01, inertia=true,
+            inertia_kg_m2=0.02, initial_velocity_rad_s=5.0), "s", "a", "b")
+        add_component!(network, "mass_a", Mass(; mass_kg=2.0, initial_velocity_m_s=0.5), "a")
+        add_component!(network, "spring_a", TranslationalSpring(; stiffness_N_m=100.0), "a", "ground")
+        add_component!(network, "mass_b", Mass(; mass_kg=1.0, initial_velocity_m_s=-0.5), "b")
     elseif name == "R3"
         add_component!(network, "sensor", TranslationalMotionSensor(), "a", "ground")
         add_component!(network, "mass", Mass(; mass_kg=10.0, initial_velocity_m_s=0.5), "a")
@@ -56,7 +55,7 @@ function case_system(name)
         add_component!(network, "sensor", TranslationalMotionSensor(), "a", "ground")
         add_component!(network, "mass", Mass(; mass_kg=1.0, initial_velocity_m_s=3.0), "a")
         add_component!(network, "absorber", ShockAbsorber(; stiffness_N_m=1e3, damping_N_s_m=10.0,
-            upper_bound_m=0.05, lower_bound_m=-0.05, stop_stiffness_N_m=1e6, stop_damping_N_s_m=1e3), "a", "ground")
+            hard_stop=true, stop_model=:full_damped, upper_bound_m=0.05, lower_bound_m=-0.05, stop_stiffness_N_m=1e6, stop_damping_N_s_m=1e3), "a", "ground")
     else
         throw(ArgumentError("unknown case $name"))
     end
@@ -80,22 +79,15 @@ function case_equations(name)
         end
         return [1.0, 0.0, -0.05], rhs_r1!, x -> [x[1], x[2]]
     elseif name == "R2"
-        # 상태 (ω, θ, v_A, x_A, v_B, x_B, δ_A, δ_B). ẋ_A = v_A + r ω, ẋ_B = v_B − r ω.
+        # 자유도 하나 θ: x_A = r θ, x_B = −r θ. (J + r² (m_A + m_B)) ω' = −b ω − r k x_A.
         function rhs_r2!(dx, x, t)
             radius = 0.1
-            tension_a = 2e4 * max(x[7], 0.0)
-            tension_b = 2e4 * max(x[8], 0.0)
-            dx[1] = -radius * (tension_a - tension_b) / 0.02
+            effective_inertia = 0.02 + radius^2 * (2.0 + 1.0)
+            dx[1] = (-0.01 * x[1] - radius * 100.0 * radius * x[2]) / effective_inertia
             dx[2] = x[1]
-            dx[3] = -tension_a / 2.0
-            dx[4] = x[3]
-            dx[5] = -tension_b / 1.0
-            dx[6] = x[5]
-            dx[7] = x[3] + radius * x[1]
-            dx[8] = x[5] - radius * x[1]
             return nothing
         end
-        return [5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.02], rhs_r2!, x -> x[1:6]
+        return [5.0, 0.0], rhs_r2!, x -> [x[1], x[2], 0.1 * x[1], 0.1 * x[2], -0.1 * x[1], -0.1 * x[2]]
     elseif name == "R3"
         function rhs_r3!(dx, x, t)
             dx[1] = -air_force(x[2]) / 10.0

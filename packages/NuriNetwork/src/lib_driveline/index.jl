@@ -10,7 +10,8 @@ export TabulatedCurve, curve_value, curve_value_slope
 export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
 export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
        NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
-       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper
+       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper, ShockAbsorber,
+       ConstantFriction, SpringFrictionStop
 
 include("sinusoidal_sources.jl")
 include("noise_sources.jl")
@@ -33,9 +34,8 @@ export FlexibleShaft
 
 include("cable_rope.jl")
 include("air_spring.jl")
-include("shock_absorber.jl")
 
-export Cable, RopeDrum, cable_tension, AirSpring, air_spring_force, ShockAbsorber
+export Cable, RopeDrum, RopeDrumConstraint, cable_tension, AirSpring, air_spring_force
 
 include("vehicle_body.jl")
 include("tires.jl")
@@ -52,3 +52,9 @@ include("wind_turbine.jl")
 export GenericEngine, engine_maximum_torque
 export Propeller, AerodynamicPropeller, MarinePropeller, propeller_loads
 export WindTurbine, wind_turbine_torque
+
+include("transmissions.jl")
+
+export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
+export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
+       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
