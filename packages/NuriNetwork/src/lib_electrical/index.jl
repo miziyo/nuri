@@ -248,3 +248,9 @@ include("faults.jl")
 include("case_registry_310l.jl")
 
 export Fault, FaultThreePhase, FaultTrigger, fault_trigger_mode, fault_three_phase_conductances
+
+# 작업 310m: Switched Reluctance Machine, Switched Reluctance Machine (Multi-Phase).
+include("switched_reluctance.jl")
+include("case_registry_310m.jl")
+
+export SwitchedReluctanceMachine, srm_shape, srm_current, srm_phase_torque
