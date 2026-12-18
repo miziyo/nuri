@@ -7,40 +7,57 @@
 """
     TabulatedSpring
 
-표 함수 q = f(δ)로 흐름량을 주는 스프링이다. D는 `MechanicalRotational` 또는 `MechanicalTranslational`이다.
+특성 함수 q = f(δ)로 흐름량을 주는 스프링이다 (표 `TabulatedCurve` 또는 다항식 `PolynomialCurve`).
+D는 `MechanicalRotational` 또는 `MechanicalTranslational`이다.
 변형 δ를 상태로 두고 dδ/dt = e₁ − e₂다. 생성자는 `NonlinearRotationalSpring`, `NonlinearTranslationalSpring`이다.
 """
-struct TabulatedSpring{D<:Domain} <: Component
-    curve::TabulatedCurve
+struct TabulatedSpring{D<:Domain, C} <: Component
+    curve::C
     initial_deformation::Float64
 end
 
+# 표 기본값의 변형·속도 점 (원점은 생성자가 넣는다).
+const NONLINEAR_DEFAULT_BREAKPOINTS = [-1.0, -0.5, -0.3, -0.1, 0.1, 0.3, 0.5, 1.0]
+const NONLINEAR_DEFAULT_VALUES = [-10.0, -4.0, -2.0, -0.5, 0.5, 2.0, 4.0, 10.0]
+
 """
-    NonlinearRotationalSpring(; deformation_rad=[-1, 0, 1], torque_N_m=[-10, 0, 10],
+    NonlinearRotationalSpring(; parameterization=:polynomial, coefficients=[1, 0, 0.1, 0, 0.01],
+                              compression_coefficients=nothing, deformation_rad, torque_N_m,
                               extrapolation=:linear, initial_deformation_rad=0)
 
 Simscape Driveline Nonlinear Rotational Spring. 비틀림 각 φ [rad]를 상태로 저장하고
-dφ/dt = ω_B − ω_F [rad/s], 토크 τ = f(φ) [N·m]이다. f는 표 (φᵢ, τᵢ)의 구간 선형 함수다.
+dφ/dt = ω_B − ω_F [rad/s], 토크 τ = f(φ) [N·m]이다.
+`:polynomial` (기본): f(φ) = Σ cᵢ φⁱ (φ ≥ 0), 압축 쪽 (φ < 0)은 −Σ c′ᵢ |φ|ⁱ. c′를 주지 않으면 c′ = c (대칭).
+`:table`: 표 (φᵢ, τᵢ)의 구간 선형 함수 (기본 표 φ = [−1, −0.5, −0.3, −0.1, 0.1, 0.3, 0.5, 1],
+τ = [−10, −4, −2, −0.5, 0.5, 2, 4, 10], 원점 추가).
 """
-function NonlinearRotationalSpring(; deformation_rad=[-1.0, 0.0, 1.0], torque_N_m=[-10.0, 0.0, 10.0],
-                                   extrapolation=:linear, initial_deformation_rad=0)
-    curve = TabulatedCurve(deformation_rad, torque_N_m; extrapolation=extrapolation)
+function NonlinearRotationalSpring(; parameterization=:polynomial, coefficients=[1.0, 0.0, 0.1, 0.0, 0.01],
+                                   compression_coefficients=nothing, deformation_rad=NONLINEAR_DEFAULT_BREAKPOINTS,
+                                   torque_N_m=NONLINEAR_DEFAULT_VALUES, extrapolation=:linear,
+                                   initial_deformation_rad=0)
+    curve = nonlinear_characteristic(parameterization, coefficients, compression_coefficients, deformation_rad,
+        torque_N_m, extrapolation)
     initial_deformation_rad = finite_mechanical_parameter(initial_deformation_rad, :initial_deformation_rad)
-    return TabulatedSpring{MechanicalRotational}(curve, initial_deformation_rad)
+    return TabulatedSpring{MechanicalRotational, typeof(curve)}(curve, initial_deformation_rad)
 end
 
 """
-    NonlinearTranslationalSpring(; deformation_m=[-0.1, 0, 0.1], force_N=[-100, 0, 100],
-                                 extrapolation=:linear, initial_deformation_m=0)
+    NonlinearTranslationalSpring(; parameterization=:polynomial, coefficients=[100, 0, 10, 0, 1],
+                                 compression_coefficients=nothing, deformation_m, force_N, extrapolation=:linear,
+                                 initial_deformation_m=0)
 
 Simscape Driveline Nonlinear Translational Spring. 변형 x [m]를 상태로 저장하고
-dx/dt = v_R − v_C [m/s], 힘 F = f(x) [N]이다. f는 표 (xᵢ, Fᵢ)의 구간 선형 함수다.
+dx/dt = v_R − v_C [m/s], 힘 F = f(x) [N]이다. 식은 `NonlinearRotationalSpring`과 같다
+(표 기본값은 x = [−1, …, 1] m, F = 100 × [−10, …, 10] N).
 """
-function NonlinearTranslationalSpring(; deformation_m=[-0.1, 0.0, 0.1], force_N=[-100.0, 0.0, 100.0],
-                                      extrapolation=:linear, initial_deformation_m=0)
-    curve = TabulatedCurve(deformation_m, force_N; extrapolation=extrapolation)
+function NonlinearTranslationalSpring(; parameterization=:polynomial, coefficients=[100.0, 0.0, 10.0, 0.0, 1.0],
+                                      compression_coefficients=nothing, deformation_m=NONLINEAR_DEFAULT_BREAKPOINTS,
+                                      force_N=100 .* NONLINEAR_DEFAULT_VALUES, extrapolation=:linear,
+                                      initial_deformation_m=0)
+    curve = nonlinear_characteristic(parameterization, coefficients, compression_coefficients, deformation_m,
+        force_N, extrapolation)
     initial_deformation_m = finite_mechanical_parameter(initial_deformation_m, :initial_deformation_m)
-    return TabulatedSpring{MechanicalTranslational}(curve, initial_deformation_m)
+    return TabulatedSpring{MechanicalTranslational, typeof(curve)}(curve, initial_deformation_m)
 end
 
 port_domains(::TabulatedSpring{D}) where {D} = (D, D)
@@ -61,35 +78,42 @@ end
 """
     TabulatedDamper
 
-표 함수 q = f(w)로 흐름량을 주는 감쇠기다. w = e₁ − e₂는 상대 속도다.
+특성 함수 q = f(w)로 흐름량을 주는 감쇠기다 (표 또는 다항식). w = e₁ − e₂는 상대 속도다.
 생성자는 `NonlinearRotationalDamper`, `NonlinearTranslationalDamper`이다.
 """
-struct TabulatedDamper{D<:Domain} <: Component
-    curve::TabulatedCurve
+struct TabulatedDamper{D<:Domain, C} <: Component
+    curve::C
 end
 
 """
-    NonlinearRotationalDamper(; velocity_rad_s=[-1, 0, 1], torque_N_m=[-1, 0, 1], extrapolation=:linear)
+    NonlinearRotationalDamper(; parameterization=:polynomial, coefficients=[1e-4, 0, 1e-5, 0, 1e-6],
+                              negative_coefficients=nothing, velocity_rad_s, torque_N_m, extrapolation=:linear)
 
 Simscape Driveline Nonlinear Rotational Damper. 토크 τ = f(ω) [N·m], ω = ω_B − ω_F [rad/s]다.
-f는 표 (ωᵢ, τᵢ)의 구간 선형 함수다.
+`:polynomial` (기본): f(ω) = Σ cᵢ ωⁱ (ω ≥ 0), −Σ c′ᵢ |ω|ⁱ (ω < 0, 주지 않으면 c′ = c).
+`:table`: 기본 표 ω = [−1, …, 1], τ = 1e-5 × [−10, …, 10] (원점 추가).
 """
-function NonlinearRotationalDamper(; velocity_rad_s=[-1.0, 0.0, 1.0], torque_N_m=[-1.0, 0.0, 1.0],
-                                   extrapolation=:linear)
-    curve = TabulatedCurve(velocity_rad_s, torque_N_m; extrapolation=extrapolation)
-    return TabulatedDamper{MechanicalRotational}(curve)
+function NonlinearRotationalDamper(; parameterization=:polynomial, coefficients=[1e-4, 0.0, 1e-5, 0.0, 1e-6],
+                                   negative_coefficients=nothing, velocity_rad_s=NONLINEAR_DEFAULT_BREAKPOINTS,
+                                   torque_N_m=1e-5 .* NONLINEAR_DEFAULT_VALUES, extrapolation=:linear)
+    curve = nonlinear_characteristic(parameterization, coefficients, negative_coefficients, velocity_rad_s,
+        torque_N_m, extrapolation)
+    return TabulatedDamper{MechanicalRotational, typeof(curve)}(curve)
 end
 
 """
-    NonlinearTranslationalDamper(; velocity_m_s=[-1, 0, 1], force_N=[-100, 0, 100], extrapolation=:linear)
+    NonlinearTranslationalDamper(; parameterization=:polynomial, coefficients=[10, 0, 1, 0, 0.1],
+                                 negative_coefficients=nothing, velocity_m_s, force_N, extrapolation=:linear)
 
 Simscape Driveline Nonlinear Translational Damper. 힘 F = f(v) [N], v = v_R − v_C [m/s]다.
-f는 표 (vᵢ, Fᵢ)의 구간 선형 함수다.
+식은 `NonlinearRotationalDamper`와 같다 (표 기본값 F = 10 × [−10, …, 10] N).
 """
-function NonlinearTranslationalDamper(; velocity_m_s=[-1.0, 0.0, 1.0], force_N=[-100.0, 0.0, 100.0],
-                                      extrapolation=:linear)
-    curve = TabulatedCurve(velocity_m_s, force_N; extrapolation=extrapolation)
-    return TabulatedDamper{MechanicalTranslational}(curve)
+function NonlinearTranslationalDamper(; parameterization=:polynomial, coefficients=[10.0, 0.0, 1.0, 0.0, 0.1],
+                                      negative_coefficients=nothing, velocity_m_s=NONLINEAR_DEFAULT_BREAKPOINTS,
+                                      force_N=10 .* NONLINEAR_DEFAULT_VALUES, extrapolation=:linear)
+    curve = nonlinear_characteristic(parameterization, coefficients, negative_coefficients, velocity_m_s, force_N,
+        extrapolation)
+    return TabulatedDamper{MechanicalTranslational, typeof(curve)}(curve)
 end
 
 port_domains(::TabulatedDamper{D}) where {D} = (D, D)

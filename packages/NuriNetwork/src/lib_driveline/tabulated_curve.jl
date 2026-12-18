@@ -84,3 +84,93 @@ end
 표 함수의 값 f(x)를 반환한다.
 """
 @inline curve_value(curve::TabulatedCurve, x) = curve_value_slope(curve, x)[1]
+
+"""
+    PolynomialCurve(positive_coefficients, negative_coefficients)
+
+상수항 없는 5차 이하 다항식 특성이다 (`.ssc` 비선형 스프링·감쇠기의 polynomial 매개변수화).
+계수 cᵢ는 xⁱ에 곱한다 (i = 1, 2, …).
+
+    x ≥ 0:  f(x) = Σ pᵢ xⁱ
+    x < 0:  f(x) = −Σ nᵢ |x|ⁱ
+
+대칭 (symmetric)이면 n = p라서 f는 홀함수 f(x) = sign(x) Σ cᵢ |x|ⁱ다.
+"""
+struct PolynomialCurve
+    positive_coefficients::Vector{Float64}
+    negative_coefficients::Vector{Float64}
+
+    function PolynomialCurve(positive_coefficients, negative_coefficients)
+        positive = checked_polynomial_coefficients(positive_coefficients)
+        negative = checked_polynomial_coefficients(negative_coefficients)
+        return new(positive, negative)
+    end
+end
+
+function checked_polynomial_coefficients(coefficients)
+    values = Float64.(collect(coefficients))
+    if isempty(values)
+        throw(ArgumentError("polynomial coefficients must not be empty"))
+    end
+    for value in values
+        if !isfinite(value)
+            throw(ArgumentError("polynomial coefficients must be finite"))
+        end
+    end
+    return values
+end
+
+# Σ cᵢ yⁱ과 기울기 Σ i cᵢ yⁱ⁻¹ (y ≥ 0).
+@inline function polynomial_value_slope(coefficients, y)
+    value = 0.0
+    slope = 0.0
+    power = 1.0
+    for (i, coefficient) in enumerate(coefficients)
+        # 이때 power = yⁱ⁻¹이다.
+        slope += i * coefficient * power
+        power *= y
+        value += coefficient * power
+    end
+    return value, slope
+end
+
+@inline function curve_value_slope(curve::PolynomialCurve, x)
+    if x >= 0
+        return polynomial_value_slope(curve.positive_coefficients, x)
+    end
+    # f(x) = −g(−x)이면 f′(x) = g′(−x)다.
+    value, slope = polynomial_value_slope(curve.negative_coefficients, -x)
+    return -value, slope
+end
+
+@inline curve_value(curve::PolynomialCurve, x) = curve_value_slope(curve, x)[1]
+
+"""
+    nonlinear_characteristic(parameterization, coefficients, negative_coefficients, breakpoints, values,
+                             extrapolation)
+
+`:polynomial`이면 `PolynomialCurve` (negative_coefficients가 `nothing`이면 대칭), `:table`이면
+`TabulatedCurve`를 만든다. 표에 원점이 없으면 (0, 0)을 넣는다 (`.ssc`와 같다).
+"""
+function nonlinear_characteristic(parameterization, coefficients, negative_coefficients, breakpoints, values,
+                                  extrapolation)
+    if parameterization === :polynomial
+        if negative_coefficients === nothing
+            return PolynomialCurve(coefficients, coefficients)
+        end
+        return PolynomialCurve(coefficients, negative_coefficients)
+    elseif parameterization === :table
+        x = Float64.(collect(breakpoints))
+        y = Float64.(collect(values))
+        if length(x) == length(y)
+            has_origin = 0.0 in x
+            if !has_origin
+                position = searchsortedfirst(x, 0.0)
+                insert!(x, position, 0.0)
+                insert!(y, position, 0.0)
+            end
+        end
+        return TabulatedCurve(x, y; extrapolation=extrapolation)
+    end
+    throw(ArgumentError("parameterization must be :polynomial or :table"))
+end

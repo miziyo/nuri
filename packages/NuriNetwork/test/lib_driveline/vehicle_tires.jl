@@ -5,7 +5,7 @@
         body = VehicleBody()
         @test port_domains(body) == (MechanicalTranslational,)
         @test component_inputs(body) == 2
-        @test component_outputs(body) == 2
+        @test component_outputs(body) == 3
         @test initial_states(VehicleBody(; initial_velocity_m_s=5.0)) == [5.0]
         @test component_states(VehicleBody(; pitch=true)) == 3
         @test initial_states(VehicleBody(; initial_velocity_m_s=5.0, pitch=true)) == [5.0, 0.0, 0.0]
@@ -16,7 +16,7 @@
         @test component_inputs(tread) == 1
         @test component_outputs(tread) == 1
         @test composite_port_domains(TireMagicFormula()) == wheel_ports
-        @test [part[1] for part in composite_parts(TireMagicFormula(; compliance=true))] ==
+        @test [part[1] for part in composite_parts(TireMagicFormula(; compliance=true, inertia=true))] ==
             ["inertia", "rolling_radius", "spring", "damper", "road"]
         @test composite_port_domains(TireSimple()) == wheel_ports
         @test length(composite_parts(TireSimple())) == 1

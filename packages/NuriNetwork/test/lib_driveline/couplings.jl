@@ -49,8 +49,17 @@
         @test torque_converter_torques(converter, 0.0, 3.0)[1] == 0.0
     end
 
+    @testset "3b. 가변비 변속 연결 가중" begin
+        transmission = VariableRatioTransmission()
+        @test NuriNetwork.transmission_engagement(transmission, 0.0) == 0.0
+        @test NuriNetwork.transmission_engagement(transmission, 0.005) ≈ 0.5
+        @test NuriNetwork.transmission_engagement(transmission, -0.02) == 1.0
+        @test NuriNetwork.transmission_engagement(transmission, 0.01) == 1.0
+    end
+
     @testset "4. 매개변수 검사" begin
-        @test_throws ArgumentError VariableRatioTransmission(; minimum_ratio=0)
+        @test_throws ArgumentError VariableRatioTransmission(; ratio_threshold=0)
+        @test_throws ArgumentError VariableRatioTransmission(; damping_N_m_s_rad=0)
         @test_throws ArgumentError VariableRatioTransmission(; stiffness_N_m_rad=0)
         @test_throws ArgumentError UniversalJoint(; maximum_bend_angle_rad=pi / 2)
         @test_throws ArgumentError UniversalJoint(; damping_N_m_s_rad=-1)

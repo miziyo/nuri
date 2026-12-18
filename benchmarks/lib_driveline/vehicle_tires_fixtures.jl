@@ -25,18 +25,18 @@ const COMPLIANCE_C = 1000.0
 const ROLLING_COEFFICIENT = 0.015
 
 const CASES = Dict(
-    # V1 차체만 (V₀ = 30 m/s), 바람 −5 m/s, 경사 0.05 rad. 출력 (V, x, N_F, N_R).
-    "V1" => (stop_s=10.0, outputs=4, wind=-5.0, incline=0.05),
+    # V1 차체만 (V₀ = 30 m/s), 바람 −5 m/s, 경사 0.05 rad. 출력 (V, x, 차체 출력 V, N_R, N_F).
+    "V1" => (stop_s=10.0, outputs=5, wind=-5.0, incline=0.05),
     # V2 축 토크 300 N·m → Magic Formula 타이어 (peak 기본값, r 0.3, J 1, N = m g) → 차체 (V₀ = 10 m/s, Ω₀ = V₀/r).
-    #    출력 (Ω, 축 각, V, x, N_F, N_R, 미끄럼 S).
-    "V2" => (stop_s=5.0, outputs=7, wind=0.0, incline=0.0),
-    # V3 축 토크 300 N·m → 관성 1 + 단순 타이어 (r 0.3) → 차체 (V₀ = 10 m/s, Ω₀ = V₀/r). 출력은 V2와 같다.
-    "V3" => (stop_s=5.0, outputs=6, wind=0.0, incline=0.0),
+    #    출력 (Ω, 축 각, V, x, 차체 출력 V, N_R, N_F, 미끄럼 S).
+    "V2" => (stop_s=5.0, outputs=8, wind=0.0, incline=0.0),
+    # V3 축 토크 300 N·m → 관성 1 + 단순 타이어 (r 0.3) → 차체 (V₀ = 10 m/s, Ω₀ = V₀/r). 출력 (Ω, 축 각, V, x, 차체 출력 V, N_R, N_F).
+    "V3" => (stop_s=5.0, outputs=7, wind=0.0, incline=0.0),
     # V4 V2와 같고 타이어는 일정 계수 (B 10, C 1.9, D 1, E 0.97), 세로 유연부 (k 1e5, c 1000),
-    #    구름 저항 0.015 (v_th 1e-3). 출력 (Ω, 축 각, V, x, N_F, N_R, 미끄럼 S).
-    "V4" => (stop_s=5.0, outputs=7, wind=0.0, incline=0.0),
+    #    구름 저항 0.015 (v_th 1e-3). 출력 (Ω, 축 각, V, x, 차체 출력 V, N_R, N_F, 미끄럼 S).
+    "V4" => (stop_s=5.0, outputs=8, wind=0.0, incline=0.0),
     # V5 V3과 같고 차체 피치 모델 (J 4000, 앞·뒤 k 1e4, c 1e4). 출력은 V3과 같다.
-    "V5" => (stop_s=5.0, outputs=6, wind=0.0, incline=0.0),
+    "V5" => (stop_s=5.0, outputs=7, wind=0.0, incline=0.0),
 )
 
 function body_component(initial_velocity_m_s; pitch=false)
@@ -63,10 +63,10 @@ function case_system(name)
         add_component!(network, "body", body_component(10.0; pitch=name == "V5"), "h")
         add_component!(network, "torque", ControlledTorqueSource(), "a", "ground")
         if name == "V2"
-            add_component!(network, "tire", TireMagicFormula(; radius_m=RADIUS_M, inertia_kg_m2=TIRE_INERTIA_KG_M2,
+            add_component!(network, "tire", TireMagicFormula(; radius_m=RADIUS_M, inertia=true, inertia_kg_m2=TIRE_INERTIA_KG_M2,
                 initial_velocity_rad_s=initial_axle_rad_s), "a", "h")
         elseif name == "V4"
-            add_component!(network, "tire", TireMagicFormula(; radius_m=RADIUS_M, inertia_kg_m2=TIRE_INERTIA_KG_M2,
+            add_component!(network, "tire", TireMagicFormula(; radius_m=RADIUS_M, inertia=true, inertia_kg_m2=TIRE_INERTIA_KG_M2,
                 initial_velocity_rad_s=initial_axle_rad_s, coefficients=MagicFormulaCoefficients(),
                 compliance=true, stiffness_N_m=COMPLIANCE_K, damping_N_s_m=COMPLIANCE_C,
                 rolling_resistance=ROLLING_COEFFICIENT), "a", "h")
@@ -136,13 +136,19 @@ end
 
 traction_force(axle_rad_s, hub_m_s) = peak_force(MASS_KG * GRAVITY_M_S2, reference_slip(RADIUS_M * axle_rad_s, hub_m_s))
 
-# 축당 바퀴 하나의 수직 하중 (N_F, N_R). 견인력의 합 q가 앞에서 뒤로 h q / (a + b)를 옮긴다.
+# 축당 바퀴 하나의 수직 하중 (차체 출력 V, N_R, N_F). 견인력의 합 q가 앞에서 뒤로 h q / (a + b)를 옮긴다.
 function normal_loads(case, traction_N)
     weight_N = MASS_KG * GRAVITY_M_S2 * cos(case.incline)
     wheelbase_m = FRONT_M + REAR_M
     front_N = (REAR_M * weight_N - HEIGHT_M * traction_N) / (2 * wheelbase_m)
     rear_N = (FRONT_M * weight_N + HEIGHT_M * traction_N) / (2 * wheelbase_m)
     return front_N, rear_N
+end
+
+# 차체 출력 (V, N_R, N_F) (`.ssc` 포트 순서와 같다).
+function body_outputs(case, velocity_m_s, traction_N)
+    front_N, rear_N = normal_loads(case, traction_N)
+    return [velocity_m_s, rear_N, front_N]
 end
 
 function case_equations(name)
@@ -154,7 +160,7 @@ function case_equations(name)
             dx[2] = x[1]
             return nothing
         end
-        output_v1(x) = vcat(x[1], x[2], collect(normal_loads(case, 0.0)))
+        output_v1(x) = vcat(x[1], x[2], body_outputs(case, x[1], 0.0))
         return [30.0, 0.0], rhs_v1!, output_v1
     elseif name == "V2"
         # 상태 (Ω, θ, V, x). J Ω' = τ − r F_x, m V' = F_x − F_d.
@@ -166,7 +172,7 @@ function case_equations(name)
             dx[4] = x[3]
             return nothing
         end
-        output_v2(x) = vcat(x[1:4], collect(normal_loads(case, traction_force(x[1], x[3]))),
+        output_v2(x) = vcat(x[1:4], body_outputs(case, x[3], traction_force(x[1], x[3])),
             reference_slip(RADIUS_M * x[1], x[3]))
         return [10.0 / RADIUS_M, 0.0, 10.0, 0.0], rhs_v2!, output_v2
     elseif name == "V4"
@@ -203,7 +209,7 @@ function case_equations(name)
             tread = tread_speed(x)
             traction = constant_force(normal_N, reference_slip(tread, x[3]))
             resistance = ROLLING_COEFFICIENT * normal_N * tanh(4 * x[3] / 1e-3)
-            return vcat(x[1:4], collect(normal_loads(case, traction - resistance)), reference_slip(tread, x[3]))
+            return vcat(x[1:4], body_outputs(case, x[3], traction - resistance), reference_slip(tread, x[3]))
         end
         return [10.0 / RADIUS_M, 0.0, 10.0, 0.0, 0.0], rhs_v4!, output_v4
     end
@@ -221,7 +227,7 @@ function case_equations(name)
     function output_v3(x)
         velocity = x[2]
         traction = MASS_KG * acceleration(velocity) + drag_force(velocity, 0.0)
-        return vcat(velocity / RADIUS_M, x[1] / RADIUS_M, velocity, x[1], collect(normal_loads(case, traction)))
+        return vcat(velocity / RADIUS_M, x[1] / RADIUS_M, velocity, x[1], body_outputs(case, velocity, traction))
     end
     # 상태 (x, V).
     return [0.0, 10.0], rhs_v3!, output_v3
@@ -246,7 +252,7 @@ function pitch_equations(case)
         velocity = x[2]
         front, rear = suspension(x[3], x[4])
         front_N, rear_N = normal_loads(case, traction(velocity))
-        return [velocity / RADIUS_M, x[1] / RADIUS_M, velocity, x[1], front_N + front / 2, rear_N + rear / 2]
+        return [velocity / RADIUS_M, x[1] / RADIUS_M, velocity, x[1], velocity, rear_N + rear / 2, front_N + front / 2]
     end
     # 상태 (x, V, θ, θ').
     return [0.0, 10.0, 0.0, 0.0], rhs_v5!, output_v5

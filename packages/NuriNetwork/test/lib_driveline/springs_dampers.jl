@@ -17,6 +17,20 @@
         @test_throws ArgumentError TabulatedCurve([0.0, 1.0], [1.0])
         @test_throws ArgumentError TabulatedCurve([0.0, NaN], [1.0, 2.0])
         @test_throws ArgumentError TabulatedCurve([0.0, 1.0], [1.0, 2.0]; extrapolation=:clip)
+        # 다항식: x ≥ 0은 Σ pᵢ xⁱ, x < 0은 −Σ nᵢ |x|ⁱ. 회전 스프링 기본 압축 계수로 f(−1) = −(10 − 0.1 + 1).
+        twosided = PolynomialCurve([1.0, 0.0, 0.1, 0.0, 0.01], [10.0, -0.1, 1.0, 0.0, 0.0])
+        @test curve_value(twosided, 1.0) ≈ 1.11
+        @test curve_value(twosided, -1.0) ≈ -10.9
+        @test curve_value_slope(twosided, 2.0)[2] ≈ 1 + 3 * 0.1 * 4 + 5 * 0.01 * 16
+        @test curve_value_slope(twosided, -2.0)[2] ≈ 10 - 2 * 0.1 * 2 + 3 * 4
+        symmetric = nonlinear_characteristic(:polynomial, [2.0, 0.0, 1.0], nothing, [], [], :linear)
+        @test curve_value(symmetric, -0.5) ≈ -curve_value(symmetric, 0.5)
+        # 표에 원점이 없으면 (0, 0)을 넣는다.
+        table = nonlinear_characteristic(:table, nothing, nothing, [-1.0, 1.0], [-2.0, 4.0], :linear)
+        @test curve_value(table, 0.0) == 0.0
+        @test curve_value(table, 0.5) ≈ 2.0
+        @test_throws ArgumentError nonlinear_characteristic(:spline, [1.0], nothing, [], [], :linear)
+        @test_throws ArgumentError PolynomialCurve([1.0, NaN], [1.0])
     end
 
     @testset "2. 포트, 상태, 입력" begin
@@ -63,8 +77,8 @@
     end
 
     @testset "4. 매개변수 검사" begin
-        @test_throws ArgumentError NonlinearRotationalSpring(; deformation_rad=[0.0, 1.0], torque_N_m=[0.0])
-        @test_throws ArgumentError NonlinearTranslationalDamper(; velocity_m_s=[1.0, 0.0], force_N=[0.0, 1.0])
+        @test_throws ArgumentError NonlinearRotationalSpring(; parameterization=:table, deformation_rad=[0.0, 1.0], torque_N_m=[0.0])
+        @test_throws ArgumentError NonlinearTranslationalDamper(; parameterization=:table, velocity_m_s=[1.0, 0.0], force_N=[0.0, 1.0])
         @test_throws ArgumentError VariableRotationalSpring(; minimum_stiffness_N_m_rad=-1)
         @test_throws ArgumentError VariableTranslationalSpring(; initial_deformation_m=Inf)
         @test_throws ArgumentError VariableRotationalDamper(; minimum_damping_N_m_s_rad=-1)

@@ -6,7 +6,7 @@ include("tabulated_curve.jl")
 include("springs_dampers.jl")
 include("torsional_spring_damper.jl")
 
-export TabulatedCurve, curve_value, curve_value_slope
+export TabulatedCurve, PolynomialCurve, curve_value, curve_value_slope, nonlinear_characteristic
 export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
 export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
        NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,

@@ -17,7 +17,7 @@ Simscape Driveline Vehicle Body. 포트는 H (차체의 세로 병진)다. 입�
     N_F = (b m g cos β − h (F_d + m g sin β + m dV/dt)) / ((a + b) n)
     N_R = (a m g cos β + h (F_d + m g sin β + m dV/dt)) / ((a + b) n)
 
-이다 (n은 축당 바퀴 수). 출력은 (N_F, N_R)이다.
+이다 (n은 축당 바퀴 수). 출력은 (V, N_R, N_F)이다 (`.ssc` 포트 순서).
 
 `pitch=true`이면 (`.ssc`의 피치 모델, 하드 스톱 없음) 상태에 피치각 θ와 피치 각속도 θ'을 더하고
 현가 힘 F_sF = −k_F a θ − c_F a θ', F_sR = k_R b θ + c_R b θ'를 축 하중에 더한다:
@@ -80,7 +80,7 @@ component_states(body::VehicleBody) = body.pitch ? 3 : 1
 momentum_states(::VehicleBody) = (1,)
 component_internals(::VehicleBody) = 1
 component_inputs(::VehicleBody) = 2
-component_outputs(::VehicleBody) = 2
+component_outputs(::VehicleBody) = 3
 function initial_states(body::VehicleBody)
     if body.pitch
         return [body.initial_velocity_m_s, 0.0, 0.0]
@@ -149,7 +149,8 @@ end
     pitch_transfer_N = body.cg_height_m * traction_N
     wheels = body.wheels_per_axle
     front_N, rear_N = suspension_forces(body, view, point)
-    y[view.outputs[1]] = ((body.rear_distance_m * weight_N - pitch_transfer_N) / wheelbase_m + front_N) / wheels
+    y[view.outputs[1]] = state(point, view, 1)
     y[view.outputs[2]] = ((body.front_distance_m * weight_N + pitch_transfer_N) / wheelbase_m + rear_N) / wheels
+    y[view.outputs[3]] = ((body.rear_distance_m * weight_N - pitch_transfer_N) / wheelbase_m + front_N) / wheels
     return nothing
 end

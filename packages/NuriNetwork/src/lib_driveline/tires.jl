@@ -343,19 +343,19 @@ composite_port_domains(::TireRoadInteractionMagicFormula) = (MechanicalRotationa
 
 """
     TireMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), compliance=false, stiffness_N_m=1e6,
-                     damping_N_s_m=1000, inertia=true, inertia_kg_m2=1, initial_velocity_rad_s=0,
+                     damping_N_s_m=1000, inertia=false, inertia_kg_m2=1, initial_velocity_rad_s=0,
                      rolling_resistance=0, resistance_velocity_m_s=1e-3, low_speed_m_s=1, transition_m_s=0.1,
                      slip_min=-1.5, slip_max=1.5)
 
 Simscape Driveline Tire (Magic Formula). 포트 (A, H), 입력 u₁ = 수직 하중 N [N], 출력 y₁ = 미끄럼 S다.
 축 — 굴림 반지름 — (선택) 세로 유연부 스프링 k + 감쇠기 c — 트레드 — Magic Formula — 허브의 순서이고,
-선택 관성 J를 축에 단다. 구름 저항 계수 c_R > 0이면 허브에 c_R N tanh(4 V_H / v_th)를 더한다.
+선택 관성 J (기본 끔)를 축에 단다. 구름 저항 계수 c_R > 0이면 허브에 c_R N tanh(4 V_H / v_th)를 더한다.
 """
 struct TireMagicFormula <: CompositeComponent
     parts::Vector{Tuple{String, Component, Tuple}}
 
     function TireMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), compliance=false, stiffness_N_m=1e6,
-                              damping_N_s_m=1000, inertia=true, inertia_kg_m2=1, initial_velocity_rad_s=0,
+                              damping_N_s_m=1000, inertia=false, inertia_kg_m2=1, initial_velocity_rad_s=0,
                               rolling_resistance=0, resistance_velocity_m_s=1e-3, low_speed_m_s=1,
                               transition_m_s=0.1, slip_min=-1.5, slip_max=1.5)
         tread = MagicFormulaTread(; coefficients=coefficients, low_speed_m_s=low_speed_m_s,
