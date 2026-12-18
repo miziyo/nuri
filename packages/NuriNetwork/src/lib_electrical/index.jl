@@ -104,3 +104,11 @@ export BipolarJunction, BipolarTransistor, NPNBipolarTransistor, PNPBipolarTrans
 export CapacitorTriangle, JFETChannel, JFET, NChannelJFET, PChannelJFET, FieldEffectTransistor
 export MOSFETChannel, MOSFET, NChannelMOSFET, PChannelMOSFET
 export bipolar_currents_A, jfet_channel_current_A, mosfet_channel_current_A
+
+# 작업 306a: Mutual Inductor, Three-Winding Mutual Inductor, Thermal Resistor, Cauer·Foster Thermal Model, Heatsink.
+include("coupled_inductors.jl")
+include("thermal_models.jl")
+include("case_registry_306a.jl")
+
+export EEMutualInductor, ThreeWindingMutualInductor
+export EEThermalResistor, CauerThermalModel, FosterThermalModel, Heatsink, heatsink_heat_flow_W

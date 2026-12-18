@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 95 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 101 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -87,6 +87,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 304b Gate Driver, Half-Bridge Driver, Current Limiter, Optocoupler | 4 | 대기 | 대기 |
 | 304c Diode, SPICE Diode | 2 | 대기 | 대기 |
 | 304d NPN·PNP Bipolar Transistor, N·P-Channel JFET, N·P-Channel MOSFET | 6 | 대기 | 대기 |
+| 306a Mutual Inductor, Three-Winding Mutual Inductor, Thermal Resistor, Cauer·Foster Thermal Model, Heatsink | 6 | 대기 | 대기 |
 
 ## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
 
@@ -95,4 +96,5 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - LED, Photodiode, Optocoupler: 접합 용량, 온도 의존성, 열 포트 (304 Diode 작업에서).
 - Gate Driver, Half-Bridge Driver: 고장 (State fault) 선택지.
 - Diode: 전하 동특성 (Lauritzen-Ma, 역회복), 표 I-V, 열 손실·열 포트, 고장.
+- 결합 인덕터·열 모델: 공차·동작 한계·고장, Foster 정상 상태 시작 (Simscape 기본값 On), Cauer의 Foster 계수 변환, Heatsink 표 보간 규칙 확인.
 - 트랜지스터: BJT 전송 시간 (TF, TR), 두 번째 측정 온도 데이터시트 방식, MOSFET 표면 전위 모델·4단자·몸체 다이오드·표 용량, 열 포트, 고장.
