@@ -54,18 +54,24 @@ for n = 1:numel(blocks)
     end
 end
 labels = 1:numel(handles);
-lines = find_system(transmission, 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'FindAll', 'on', 'Type', 'line');
-for n = 1:numel(lines)
-    ends = [get_param(lines(n), 'SrcPortHandle'); get_param(lines(n), 'DstPortHandle')];
-    root = lines(n);
-    while get_param(root, 'LineParent') > 0
-        root = get_param(root, 'LineParent');
+% 물리 선의 SrcPortHandle/DstPortHandle은 끝점 하나만 담을 때가 있다.
+% 그래서 포트마다 그 포트의 선 나무 전체 (부모, 가지)를 모으고, 같은 나무의 포트를 한 연결망으로 묶는다.
+trees = cell(1, numel(handles));
+for n = 1:numel(handles)
+    line = get_param(handles(n), 'Line');
+    if line > 0
+        trees{n} = line_tree(line);
     end
-    ends = [ends(:); tree_ports(root)];
-    members = find(ismember(handles, ends(ends > 0)));
-    if numel(members) > 1
-        target = min(labels(members));
-        labels(ismember(labels, labels(members))) = target;
+end
+for n = 1:numel(handles)
+    if isempty(trees{n})
+        continue
+    end
+    for j = n + 1:numel(handles)
+        if ~isempty(trees{j}) && any(ismember(trees{n}, trees{j}))
+            merged = labels([n j]);
+            labels(ismember(labels, merged)) = min(merged);
+        end
     end
 end
 % 하위 시스템 경계의 연결 포트 (PMIOPort) 안팎도 같은 마디다.
@@ -108,13 +114,21 @@ for n = 1:numel(unique_labels)
 end
 end
 
-function ports = tree_ports(line)
-% 선과 그 가지의 모든 끝점 포트를 모은다.
-ports = [get_param(line, 'SrcPortHandle'); get_param(line, 'DstPortHandle')];
-ports = ports(:);
-children = get_param(line, 'LineChildren');
-for n = 1:numel(children)
-    ports = [ports; tree_ports(children(n))]; %#ok<AGROW>
+function members = line_tree(line)
+% 선에서 시작해 부모와 가지를 모두 따라가 선 나무의 선 목록을 돌려준다.
+% 물리 선의 LineChildren에는 자기 자신이나 부모가 들어 있을 수 있어 방문 목록으로 무한 반복을 막는다.
+members = [];
+stack = line;
+while ~isempty(stack)
+    current = stack(end);
+    stack(end) = [];
+    if current <= 0 || any(members == current)
+        continue
+    end
+    members(end + 1) = current; %#ok<AGROW>
+    parent = get_param(current, 'LineParent');
+    children = get_param(current, 'LineChildren');
+    stack = [stack; parent(:); children(:)]; %#ok<AGROW>
 end
 end
 
