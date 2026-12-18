@@ -224,3 +224,9 @@ include("magnetic_winding.jl")
 include("case_registry_310h.jl")
 
 export Winding
+
+# 작업 310i: Nonlinear Reluctance, Eddy Current.
+include("magnetic_elements_ee.jl")
+include("case_registry_310i.jl")
+
+export NonlinearReluctance, nonlinear_reluctance_flux, EddyCurrent
