@@ -29,14 +29,14 @@ function il_pipe_jacobian_mismatches(component, z, x)
     return findall(abs.(jacobian - difference_jacobian) .> allowed)
 end
 
-# 3 bar에서 2 bar로 흐르는 관 하나의 마지막 시각 유량. inputs는 관의 신호 입력 상수 (EL, G 순서)다.
-function il_pipe_steady_flow(pipe; t_end=20.0, inputs=())
+# 입구 inlet_Pa에서 출구 outlet_Pa로 (기본 3 bar → 2 bar) 흐르는 관 하나의 마지막 시각 유량. inputs는 관의 신호 입력 상수 (EL, G 순서)다.
+function il_pipe_steady_flow(pipe; t_end=20.0, inputs=(), inlet_Pa=3e5, outlet_Pa=2e5)
     network = PhysicalNetwork()
     add_component!(network, "properties", IsothermalLiquidPropertiesIL(; ILPipesFixtures.IL_PIPES_FLUID...), "n0")
-    add_component!(network, "inlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=3e5), "n0")
+    add_component!(network, "inlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=inlet_Pa), "n0")
     add_component!(network, "sensor", FlowRateSensorIL(), "n0", "n1")
     add_component!(network, "pipe", pipe, "n1", "n2")
-    add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=2e5), "n2")
+    add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=outlet_Pa), "n2")
     system = BlockSystem()
     for (k, value) in enumerate(inputs)
         add_block!(system, "c$k", NuriSystem.Constant(value))
@@ -82,7 +82,9 @@ end
         @test_throws ArgumentError FluidsPipeIL(; stress_table_Pa=[3e8, 2e8], strain_table=[0.004, 0.02])
         @test_throws ArgumentError FluidsPipeIL(; gauge_pressure_table_Pa=[1e5], area_gain_table_m2=[1e-5])
         flexible = FluidsPipeIL(; segments=2, wall=:diameter, fluid_inertia=true, initial_pressure_Pa=2e5)
-        @test NuriNetwork.initial_states(flexible) == [2e5, 2e5, 0.1, 0.1, 0.0, 0.0, 0.0]
+        # 벽 지름은 시작 압력의 정적값에서 시작한다: D = D_N + K_D (p₀ − p_atm).
+        initial_diameter = 0.1 + 1e-12 * (2e5 - 101325)
+        @test NuriNetwork.initial_states(flexible) ≈ [2e5, 2e5, initial_diameter, initial_diameter, 0.0, 0.0, 0.0]
         @test NuriNetwork.component_inputs(FluidsPipeIL(; elevation_input=true, gravity_input=true)) == 2
     end
 
@@ -129,16 +131,39 @@ end
         @test three ≈ rigid rtol = 1e-4
         # 관성이 있으면 분할 사이 진동이 천천히 줄어 20 s에 1e-9 정도 남는다.
         @test il_pipe_steady_flow(FluidsPipeIL(; base..., segments=3, fluid_inertia=true)) ≈ three rtol = 1e-8
-        # 유연 벽은 정상 상태에서 흐름을 바꾸지 않는다 (마찰은 공칭 단면).
+        # 유연 벽은 게이지 압력이 양수이면 단면을 넓힌다. 마찰은 변형된 단면을 쓰므로 정상 유량이 조금 늘어난다.
         two = il_pipe_steady_flow(FluidsPipeIL(; base..., segments=2))
         for wall in (:area, :area_table, :diameter, :linear_elastic, :multilinear_elastic)
             pipe = FluidsPipeIL(; base..., segments=2, wall, wall_thickness_m=5e-4, youngs_modulus_Pa=1e9,
                 area_gain_m2_Pa=1e-11, diameter_gain_m_Pa=1e-9)
-            @test il_pipe_steady_flow(pipe) ≈ two rtol = 1e-9
+            flexible_flow = il_pipe_steady_flow(pipe)
+            @test flexible_flow > two
+            @test flexible_flow < 1.05 * two
         end
         # EL, G 입력이 상수이면 상수 높이와 같다.
         inputs_pipe = FluidsPipeIL(; base..., elevation_gain_m=0, elevation_input=true, gravity_input=true)
         @test il_pipe_steady_flow(inputs_pipe; inputs=(2.0, 9.81)) ≈ rigid rtol = 1e-12
+    end
+
+    @testset "3b. 국부 손실: Simscape 정상 유량 42개" begin
+        # benchmarks/matlab/simscape_lib_fluid_systems_il_pipe_loss_probe.m의 기록. 관 하나 (압축성 없음)를 압력 차 dp로 민다.
+        # 단면 1: 직사각형 12 × 8 mm 표 마찰, 2: 원 d 10 mm Haaland, 3: 원 d 10 mm 표 마찰. 표 마찰은 손실 계수를 쓰지 않는다.
+        path = joinpath(REPO, "benchmarks", "data", "simscape_lib_fluid_systems_il_pipe_loss_probe.csv")
+        for line in readlines(path)[2:end]
+            fields = parse.(Float64, split(line, ','))
+            geometry, coefficient, pressure_drop, simscape_flow = fields
+            common = (; segments=1, length_m=3, elevation_gain_m=0.0, dynamic_compressibility=false,
+                local_resistance=:loss_coefficient, loss_coefficient=coefficient, initial_pressure_Pa=2e5)
+            if geometry == 1
+                pipe = FluidsPipeIL(; common..., geometry=:rectangular, width_m=0.012, height_m=0.008, friction=:tabulated)
+            elseif geometry == 2
+                pipe = FluidsPipeIL(; common..., geometry=:circular, diameter_m=0.01, friction=:haaland, roughness_m=2e-5)
+            else
+                pipe = FluidsPipeIL(; common..., geometry=:circular, diameter_m=0.01, friction=:tabulated)
+            end
+            flow = il_pipe_steady_flow(pipe; t_end=0.1, inlet_Pa=2e5 + pressure_drop, outlet_Pa=2e5)
+            @test flow ≈ simscape_flow rtol = 1e-11
+        end
     end
 
     @testset "4. 시험 모델 P1, P2 = 독립 기준해" begin

@@ -10,6 +10,7 @@ include("tl_pipe_bend.jl")
 include("gas_pipe_bend.jl")
 include("ma_pipe_bend.jl")
 include("il_pipe.jl")
+include("il_displacement_machines.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -17,3 +18,4 @@ export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL
+export FixedDisplacementPumpIL, FixedDisplacementMotorIL

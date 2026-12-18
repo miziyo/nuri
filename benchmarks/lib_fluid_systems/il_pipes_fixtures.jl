@@ -21,8 +21,8 @@ const GRAVITY_M_S2 = 9.81
 const OUTLET_PA = 2e5
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-const IL_PIPES_REFERENCE_LIMITS = (P1=((3e-5, 2e-7, 1e-9), (6e-6, 2e-7, 3e-9), (8e-5, 2e-7, 3e-9)),
-    P2=((4e-5, 4e-6, 5e-9), (3e-5, 5e-7, 2e-8), (4e-5, 5e-7, 2e-8)))
+const IL_PIPES_REFERENCE_LIMITS = (P1=((2e-5, 2e-7, 2e-9), (7e-6, 2e-7, 3e-9), (2e-5, 1e-7, 4e-9)),
+    P2=((4e-5, 5e-7, 4e-9), (5e-5, 3e-7, 4e-9), (4e-5, 4e-7, 9e-9)))
 
 # 관 1: Haaland, 등가 길이, 원 (d 10 mm), 3분할, 높이 +1.5 m.
 const P1_PIPE1 = (segments=3, length_m=5, geometry=:circular, diameter_m=0.01, elevation_gain_m=1.5, friction=:haaland,
@@ -149,13 +149,25 @@ function pipe_data(p)
             height=GRAVITY_M_S2 * p.elevation_gain_m / (2 * segments), friction=:nominal, nominal=nominal,
             roughness=0.0)
     end
-    if p.local_resistance === :equivalent_length
+    # 표 마찰은 국부 저항을 쓰지 않는다 (Simscape 손실 계수 시험, 2026-12-18).
+    if p.friction === :tabulated
+        half_length, half_loss = p.length_m / (2 * segments), 0.0
+    elseif p.local_resistance === :equivalent_length
         half_length, half_loss = (p.length_m + p.added_length_m) / (2 * segments), 0.0
     else
         half_length, half_loss = p.length_m / (2 * segments), p.loss_coefficient / (2 * segments)
     end
     roughness = (get(p, :roughness_m, 1.52e-6) / diameter / 3.7)^1.11
-    return (area=area, diameter=diameter, N=segments, half_length=half_length, half_loss=half_loss,
+    # 층류 계수: 원 64. 직사각형은 Simscape 측정 (α 0.5 → 62.20, α 1 → 56.92 사이 직선)이다.
+    shape = 64.0
+    if p.geometry === :rectangular
+        ratio = min(p.width_m, p.height_m) / max(p.width_m, p.height_m)
+        if ratio < 0.5
+            throw(ArgumentError("기준해의 직사각형 층류 계수는 α ≥ 0.5만 쓴다"))
+        end
+        shape = 62.2 + (56.92 - 62.2) * (ratio - 0.5) / 0.5
+    end
+    return (area=area, diameter=diameter, N=segments, half_length=half_length, half_loss=half_loss, shape=shape,
         height=GRAVITY_M_S2 * p.elevation_gain_m / (2 * segments), friction=p.friction, nominal=0.0,
         roughness=roughness, volume=area * p.length_m / segments)
 end
@@ -169,7 +181,7 @@ function half_loss(d, q, rho)
     if d.friction === :nominal
         return d.nominal * q * sqrt(q^2 + 1e-12)
     end
-    laminar = NU * 64 * d.half_length / (2 * d.diameter^2 * d.area) * q
+    laminar = NU * d.shape * d.half_length / (2 * d.diameter^2 * d.area) * q
     reynolds = abs(q) * d.diameter / (d.area * NU * rho)
     reynolds <= 2000 && return laminar
     f = d.friction === :haaland ? 1 / (-1.8 * log10(6.9 / reynolds + d.roughness))^2 : table_friction(reynolds)
@@ -181,14 +193,15 @@ function half_loss(d, q, rho)
 end
 
 # 분할 경계 유량: 왼쪽 압력 − 오른쪽 압력 = 손실 + 높이 (왼쪽 분할의 반, 오른쪽 분할의 반, 없는 쪽은 뺀다).
-function boundary_flow(d, left, right, left_inside::Bool, right_inside::Bool)
+# d_right는 오른쪽 분할의 자료다 (유연 벽은 분할마다 단면이 다르다).
+function boundary_flow(d, left, right, left_inside::Bool, right_inside::Bool; d_right=d)
     function residual(q)
         value = left - right
         if left_inside
             value -= half_loss(d, q, density(left)) + density(left) * d.height
         end
         if right_inside
-            value -= half_loss(d, q, density(right)) + density(right) * d.height
+            value -= half_loss(d_right, q, density(right)) + density(right) * d_right.height
         end
         return value
     end
@@ -253,8 +266,9 @@ const W1_NOMINAL_VOLUME = π * 0.01^2 / 4 * 4 / 2
 const W2_NOMINAL_AREA = π * 0.012^2 / 4
 
 # 다선형 탄성: ε = (σ_h − ν σ_h/2)/E + (3/2)(1/E_s − 1/E) σ_h/2, σ_h = p_g D/(2t), σ_v = √(3/4) σ_h, E_s = σ_v/ε_tot(σ_v).
-function w1_static_diameter(gauge)
-    E, nu, t, D = 1e9, 0.3, 1e-4, 0.01
+# D는 현재 지름이다 (Simscape 기록: 정적 지름 0.01034385801 m at p_g 198675 Pa와 3e-10까지 맞음).
+function w1_static_diameter(gauge, D)
+    E, nu, t = 1e9, 0.3, 1e-4
     hoop = gauge * D / (2t)
     strain = (hoop - nu * hoop / 2) / E
     von_mises = abs(sqrt(3 / 4) * hoop)
@@ -262,7 +276,24 @@ function w1_static_diameter(gauge)
     if total > 0
         strain += 3 / 2 * (total / von_mises - 1 / E) * hoop / 2
     end
-    return D * (1 + strain)
+    return 0.01 * (1 + strain)
+end
+
+# 정적 지름의 고정점 D = D_static(p_g, D).
+function w1_initial_diameter(gauge)
+    D = 0.01
+    for _ in 1:1000
+        D = w1_static_diameter(gauge, D)
+    end
+    return D
+end
+
+# 늘어난 단면의 분할 자료: 관 1은 지름 D (S = πD²/4), 관 2는 면적 S (D_h = D_N √(S/S_N)).
+# 상대 거칠기도 현재 지름을 쓴다.
+w1_segment(D) = merge(W1, (area=π * D^2 / 4, diameter=D, roughness=(2e-5 / D / 3.7)^1.11))
+function w2_segment(S)
+    D = 0.012 * sqrt(S / W2_NOMINAL_AREA)
+    return merge(W2, (area=S, diameter=D, roughness=(2e-5 / D / 3.7)^1.11))
 end
 
 # 면적 표: S_static = S_N + ΔS(p_g), 선형 보간과 선형 연장.
@@ -273,8 +304,8 @@ function w2_static_area(gauge)
 end
 
 # 관 2의 경계 유량 (높이 g EL/2를 반 분할마다).
-function w2_flow(left, right, left_inside, right_inside, elevation)
-    d = merge(W2, (height=GRAVITY_M_S2 * elevation / 2,))
+function w2_flow(left, right, left_inside, right_inside, elevation, area)
+    d = merge(w2_segment(area), (height=GRAVITY_M_S2 * elevation / 2,))
     return boundary_flow(d, left, right, left_inside, right_inside)
 end
 
@@ -284,19 +315,19 @@ function p2_solve(x, t)
     inlet = amplitude * sin(2π * frequency * t) + bias
     elevation = P2_ELEVATION[1] * sin(2π * P2_ELEVATION[3] * t) + P2_ELEVATION[2]
     q1 = zeros(3)
-    q1[1] = boundary_flow(W1, inlet, x[1], false, true)
-    q1[2] = boundary_flow(W1, x[1], x[2], true, true)
-    out1(pn) = boundary_flow(W1, x[2], pn, true, false)
-    p_n2 = bisect(pn -> out1(pn) - w2_flow(pn, x[5], false, true, elevation), 0.0, 2e6)
+    q1[1] = boundary_flow(w1_segment(x[3]), inlet, x[1], false, true)
+    q1[2] = boundary_flow(w1_segment(x[3]), x[1], x[2], true, true; d_right=w1_segment(x[4]))
+    out1(pn) = boundary_flow(w1_segment(x[4]), x[2], pn, true, false)
+    p_n2 = bisect(pn -> out1(pn) - w2_flow(pn, x[5], false, true, elevation, x[6]), 0.0, 2e6)
     q1[3] = out1(p_n2)
-    q2 = (q1[3], w2_flow(x[5], OUTLET_PA, true, false, elevation))
+    q2 = (q1[3], w2_flow(x[5], OUTLET_PA, true, false, elevation, x[6]))
     return (q1=q1, q2=q2, p_n2=p_n2)
 end
 
 function p2_rhs!(dx, x, t)
     s = p2_solve(x, t)
     for i in 1:2
-        diameter_rate = (w1_static_diameter(x[i] - ATMOSPHERIC_PA) - x[2 + i]) / 0.02
+        diameter_rate = (w1_static_diameter(x[i] - ATMOSPHERIC_PA, x[2 + i]) - x[2 + i]) / 0.02
         ratio = x[2 + i] / 0.01
         volume = W1_NOMINAL_VOLUME * ratio^2
         volume_rate = W1_NOMINAL_VOLUME * 2 * ratio * diameter_rate / 0.01
@@ -323,7 +354,7 @@ P1, P2의 독립 기준해다. 상태 (P1 분할 압력 5개, P2 압력과 벽 �
 function il_pipes_reference(name="P1")
     times_s = collect(range(0.0, IL_PIPES_END_S; length=IL_PIPES_STEPS + 1))
     if name == "P2"
-        x0 = [P2_PIPE1.initial_pressure_Pa; 0.01; 0.01; P2_PIPE2.initial_pressure_Pa; W2_NOMINAL_AREA]
+        x0 = [P2_PIPE1.initial_pressure_Pa; w1_initial_diameter.(P2_PIPE1.initial_pressure_Pa .- ATMOSPHERIC_PA); P2_PIPE2.initial_pressure_Pa; w2_static_area(P2_PIPE2.initial_pressure_Pa - ATMOSPHERIC_PA)]
         f!, outputs = p2_rhs!, p2_outputs
     else
         x0 = [P1_PIPE1.initial_pressure_Pa; fill(P1_PIPE2.initial_pressure_Pa, 2)]
