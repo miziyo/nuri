@@ -2,6 +2,8 @@
 
 무료 오픈소스 AI-Native 통합 CAD·CAE·CFD 플랫폼. 핵심은 순수 Julia로 구현한다.
 
+계획표 (끝난 일과 다음 순서, 2026-12-18): [`docs/plan.md`](docs/plan.md).
+
 ## 설계 원칙
 
 1. **모듈형:** 저장소 하나에 Julia 패키지 여러 개(`packages/`). 필요한 패키지만 설치한다.
