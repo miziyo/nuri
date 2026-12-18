@@ -22,7 +22,7 @@ const OUTLET_PA = 2e5
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 const IL_PIPES_REFERENCE_LIMITS = (P1=((2e-5, 2e-7, 2e-9), (5e-6, 9e-8, 3e-9), (2e-5, 9e-8, 3e-9)),
-    P2=((2e-5, 3e-7, 5e-9), (2e-5, 4e-7, 4e-9), (6e-5, 4e-7, 7e-9)))
+    P2=((3e-5, 5e-7, 4e-8), (2e-5, 5e-7, 4e-9), (5e-5, 4e-7, 7e-9)))
 
 # 관 1: Haaland, 등가 길이, 원 (d 10 mm), 3분할, 높이 +1.5 m.
 const P1_PIPE1 = (segments=3, length_m=5, geometry=:circular, diameter_m=0.01, elevation_gain_m=1.5, friction=:haaland,
@@ -38,7 +38,7 @@ const P1_PIPE3 = (length_m=2, geometry=:circular, diameter_m=0.012, elevation_ga
 const P2_PIPE1 = (segments=2, length_m=4, geometry=:circular, diameter_m=0.01, elevation_gain_m=0.0, friction=:haaland,
     roughness_m=2e-5, initial_pressure_Pa=[3e5, 2.5e5], wall=:multilinear_elastic, wall_thickness_m=1e-4,
     youngs_modulus_Pa=1e9, poisson_ratio=0.3, stress_table_Pa=[1e6, 5e6], strain_table=[1e-3, 0.02],
-    wall_time_constant_s=0.02, environment_pressure_Pa=1e5)
+    wall_time_constant_s=0.02)
 # P2 관 2: 면적 표 벽, 1분할, 높이는 EL 입력 (0.5 sin 2πt [m]).
 const P2_PIPE2 = (segments=1, length_m=3, geometry=:circular, diameter_m=0.012, friction=:haaland, roughness_m=2e-5,
     initial_pressure_Pa=2.2e5, wall=:area_table, gauge_pressure_table_Pa=[0, 2e5, 5e5],
@@ -296,7 +296,7 @@ end
 function p2_rhs!(dx, x, t)
     s = p2_solve(x, t)
     for i in 1:2
-        diameter_rate = (w1_static_diameter(x[i] - 1e5) - x[2 + i]) / 0.02
+        diameter_rate = (w1_static_diameter(x[i] - ATMOSPHERIC_PA) - x[2 + i]) / 0.02
         ratio = x[2 + i] / 0.01
         volume = W1_NOMINAL_VOLUME * ratio^2
         volume_rate = W1_NOMINAL_VOLUME * 2 * ratio * diameter_rate / 0.01

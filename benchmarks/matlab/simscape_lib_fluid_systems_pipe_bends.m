@@ -51,10 +51,12 @@ switch name
             {[N 'Flow Rate Sensor (TL)'], {'energy_flow_measure', 'true'}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
             {[F 'Pipe Bend (TL)'], {'diameter_bend', num(0.01), 'bend_radius', num(0.5), 'angle_bend', num(180), ...
                 'elevation_gain', num(0.3), 'g', num(9.81), 'roughness', num(15e-6), 'dynamic_compressibility', 'false', ...
-                'T0', num(300), 'T0_unit', 'K'}, {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
+                'T0', num(300), 'T0_unit', 'K', 'p_nominal', num(2.5e5), 'p_nominal_unit', 'Pa', ...
+                'T_nominal', num(300), 'T_nominal_unit', 'K'}, {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
             {[F 'Pipe Bend (TL)'], {'diameter_bend', num(0.008), 'bend_radius', num(0.3), 'angle_bend', num(90), ...
                 'elevation_gain', num(-0.2), 'g', num(9.81), 'roughness', num(2e-5), 'dynamic_compressibility', 'false', ...
-                'T0', num(310), 'T0_unit', 'K'}, {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
+                'T0', num(310), 'T0_unit', 'K', 'p_nominal', num(2e5), 'p_nominal_unit', 'Pa', ...
+                'T_nominal', num(310), 'T_nominal_unit', 'K'}, {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
             {[N 'Flow Rate Sensor (TL)'], {'energy_flow_measure', 'false'}, {'n3', 'n4'}, {'L1', 'R1'}, '', 3, {'R2'}, {'kg/s'}}
             {[E 'Reservoir (TL)'], {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(1.5e5), ...
                 'reservoir_pressure_unit', 'Pa', 'reservoir_temperature', num(300), 'area', S}, {'n4'}, {'L1'}, '', [], {}, {}}
@@ -71,10 +73,11 @@ switch name
                 'area_A', S, 'area_A_unit', 'm^2'}, {'n0'}, {'L1'}, 'R1', [], {}, {}}
             {[N 'Flow Rate Sensor (G)'], {}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
             {[F 'Pipe Bend (G)'], {'diameter_bend', num(0.01), 'bend_radius', num(0.5), 'angle_bend', num(180), ...
-                'roughness', num(15e-6), 'dynamic_compressibility', 'true', 'p0', num(1.2e5), 'p0_unit', 'Pa', ...
-                'T0', num(300), 'T0_unit', 'K'}, {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
+                'roughness', num(15e-6), 'dynamic_compressibility', 'true', 'p_init', num(1.2e5), 'p_init_unit', 'Pa', ...
+                'T_init', num(300), 'T_init_unit', 'K'}, {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
             {[F 'Pipe Bend (G)'], {'diameter_bend', num(0.01), 'bend_radius', num(0.2), 'angle_bend', num(90), ...
-                'roughness', num(15e-6), 'dynamic_compressibility', 'false', 'T0', num(310), 'T0_unit', 'K'}, ...
+                'roughness', num(15e-6), 'dynamic_compressibility', 'false', 'T_init', num(310), 'T_init_unit', 'K', ...
+                'p_nominal', num(1.15e5), 'p_nominal_unit', 'Pa', 'T_nominal', num(310), 'T_nominal_unit', 'K'}, ...
                 {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
             {[N 'Flow Rate Sensor (G)'], {}, {'n3', 'n4'}, {'L1', 'R1'}, '', 3, {'R2'}, {'kg/s'}}
             {[E 'Reservoir (G)'], {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(1.1e5), ...
@@ -135,7 +138,8 @@ end
 for k = 1:numel(blocks)
     item = blocks{k};
     block = sprintf('%s/b%d', model, k);
-    add_block(item{1}, block, item{2}{:});
+    add_block(item{1}, block);
+    set_parameters(block, item{2});
     ports = get_param(block, 'PortHandles');
     for j = 1:numel(item{3})
         nodes = connect_node(model, nodes, item{3}{j}, handle_of(ports, item{4}{j}));
@@ -198,4 +202,17 @@ c = get_param(converter, 'PortHandles');
 o = get_param(outport, 'PortHandles');
 add_line(model, handle, c.LConn(1), 'autorouting', 'on');
 add_line(model, c.Outport(1), o.Inport(1), 'autorouting', 'on');
+end
+
+function set_parameters(block, params)
+% 매개변수를 하나씩 준다. 실패하면 블록의 대화 상자 매개변수 이름을 오류 문구에 넣는다.
+for k = 1:2:numel(params)
+    try
+        set_param(block, params{k}, params{k + 1});
+    catch failure
+        names = fieldnames(get_param(block, 'DialogParameters'));
+        error('%s: %s = %s 실패 (%s). 매개변수 이름: %s', get_param(block, 'ReferenceBlock'), params{k}, ...
+            params{k + 1}, failure.message, strjoin(names', ', '));
+    end
+end
 end
