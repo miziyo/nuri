@@ -67,6 +67,8 @@ end
         @test all(section(:rectangular; width_m=0.02, height_m=0.01) .≈ (2e-4, 0.04 / 3))
         # 원과 같은 타원은 원과 같다. 정삼각형 (60°)은 D_h = l/√3.
         @test all(section(:elliptical; major_axis_m=0.02, minor_axis_m=0.02) .≈ (π * 1e-4, 0.02))
+        # a = 3, b = 1 (x = 1/2): D_h = 2·3·(64 − 4)/(4·(64 − 3/16)).
+        @test all(section(:elliptical; major_axis_m=3, minor_axis_m=1) .≈ (3π / 4, 360 / (4 * (64 - 3 / 16))))
         @test all(section(:triangular; side_length_m=0.03, vertex_angle_deg=60) .≈ (0.03^2 * sqrt(3) / 4, 0.03 / sqrt(3)))
         pipe = FluidsPipeIL(; segments=3, fluid_inertia=true, initial_pressure_Pa=[3e5, 2e5, 1e5], initial_mass_flow_kg_s=0.2)
         @test NuriNetwork.initial_states(pipe) == [3e5, 2e5, 1e5, 0.2, 0.2, 0.2, 0.2]

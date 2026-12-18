@@ -14,7 +14,7 @@ const FLUIDS_PIPE_WALLS = (:rigid, :area, :area_table, :diameter, :linear_elasti
 
 단면적 S [m²]와 수력 직경 D_h [m]다.
 - 원: S = π d²/4, D_h = d. 고리: S = π (d_o² − d_i²)/4, D_h = d_o − d_i. 직사각형: S = w h, D_h = 2 w h/(w + h).
-- 타원 (지름 a, b): S = π a b/4, D_h = 4S/P, P = π (3(A + B) − √((3A + B)(A + 3B))), A = a/2, B = b/2 (Ramanujan 둘레).
+- 타원 (축 길이 a, b): S = π a b/4, D_h = 2ab(64 − 16x²)/((a + b)(64 − 3x⁴)), x = (a − b)/(a + b) (Pipe (TL) 문서의 식).
 - 이등변 삼각형 (빗변 l, 꼭지각 θ): S = l² sin θ/2, D_h = l sin θ/(1 + sin(θ/2)). 사용자: 주어진 S, D_h.
 """
 function fluids_pipe_cross_section(geometry; diameter_m=0.1, inner_diameter_m=0.05, outer_diameter_m=0.1, width_m=0.1,
@@ -35,11 +35,10 @@ function fluids_pipe_cross_section(geometry; diameter_m=0.1, inner_diameter_m=0.
         h = positive_liquid_parameter(height_m, :height_m)
         return w * h, 2 * w * h / (w + h)
     elseif geometry === :elliptical
-        a = positive_liquid_parameter(major_axis_m, :major_axis_m) / 2
-        b = positive_liquid_parameter(minor_axis_m, :minor_axis_m) / 2
-        area = π * a * b
-        perimeter = π * (3 * (a + b) - sqrt((3a + b) * (a + 3b)))
-        return area, 4 * area / perimeter
+        a = positive_liquid_parameter(major_axis_m, :major_axis_m)
+        b = positive_liquid_parameter(minor_axis_m, :minor_axis_m)
+        x = (a - b) / (a + b)
+        return π * a * b / 4, 2 * a * b * (64 - 16 * x^2) / ((a + b) * (64 - 3 * x^4))
     elseif geometry === :triangular
         l = positive_liquid_parameter(side_length_m, :side_length_m)
         angle = positive_liquid_parameter(vertex_angle_deg, :vertex_angle_deg)
