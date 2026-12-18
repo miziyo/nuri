@@ -68,7 +68,7 @@ Simscape Fluids Pipe (IL)이다. 단면은 `fluids_pipe_cross_section` (S, D_h),
 관성이 있으면 q_k가 상태이고 (L_k/S) q̇_k = (경계 식의 좌변 − 우변), L_k = L/(2N) (양 끝), L/N (안쪽)이다.
 압축성이 없으면 분할이 없고 q_A = −q_B = q, p_A − p_B = 2N δ(q, ρ̄) + ρ̄ g Δz, ρ̄ = ρ((p_A + p_B)/2)다.
 반 분할 손실 δ (ν는 유체 동점성 계수, Re = |q| D_h/(S ν ρ)):
-- Haaland: 층류 ν λ L_h q/(2 D_h² S), 난류 (f L_h/(2 D_h) + C_h) q|q|/(2ρS²), f = Haaland, Re_lam~Re_tur는 3차 이음.
+- Haaland: 층류 ν λ L_h q/(2 D_h² S), 난류 (f L_h/D_h + C_h) q|q|/(2ρS²), f = Haaland, Re_lam~Re_tur는 3차 이음.
   국부 저항이 등가 길이이면 L_h = (L + L_add)/(2N), C_h = 0, 손실 계수이면 L_h = L/(2N), C_h = C_loss/(2N).
 - 공칭: δ = K_p/(2N) q √(q² + ṁ_th²), K_p = Σ Δp_N ṁ_N²/Σ ṁ_N⁴ (최소 제곱).
 - 표: Haaland와 같되 난류 f는 표 f(Re)의 선형 보간 (끝값 연장)이다.
@@ -369,7 +369,7 @@ end
     else
         friction_factor = fluids_pipe_table_friction(component, reynolds)
     end
-    turbulent = (friction_factor * component.half_length_m / (2 * diameter) + component.half_loss_coefficient) *
+    turbulent = (friction_factor * component.half_length_m / diameter + component.half_loss_coefficient) *
         mass_flow * abs(mass_flow) / (2 * density * area^2)
     if reynolds >= component.turbulent_reynolds
         return turbulent
