@@ -26,6 +26,8 @@ include("valve_forces.jl")
 include("servo_valve_actuators.jl")
 include("position_valve_actuators.jl")
 include("servo_cylinders.jl")
+include("flow_dividers.jl")
+include("thermostatic_expansion_valves.jl")
 
 export OrificeIL, SpoolOrificeIL, VariableOverlappingOrificeIL, AnnularLeakageIL
 export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWithFluidInertiaH, AnnularOrificeH,
@@ -67,3 +69,5 @@ export HydraulicRemoteControlValveH, ValveHydraulicForceH, SpoolOrificeHydraulic
 export ValveActuatorH, ProportionalServoValveActuatorH, PositionValveActuator, TwoPositionValveActuator,
        ThreePositionValveActuator, MultipositionValveActuator
 export ServoCylinder, DoubleActingServoCylinderH, DoubleActingServoValveActuatorIL
+export FlowDividerH, FlowDividerCombinerH
+export ThermostaticExpansionValve2P

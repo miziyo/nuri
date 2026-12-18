@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 132 |
-| 끝난 블록 | 129 |
+| 끝난 블록 | 132 |
 | Simscape 비교 대기 | 400 (V1, V2), 402 (D1, D2). 매개변수 이름표는 PC 폴더 `local/ssc/lib_fluid_valves_block_parameters.csv`에 있다 (2026-12-18, 132블록) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -22,7 +22,7 @@
 - 408 압력 보상 유량 밸브 4개, 온도 제어 3개 (G, TL, MA), Cartridge Valve Insert 3개 (IL, H, H 원뿔) 끝. 남은 것: Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P), Hydraulically Operated Remote Control Valve (H)는 .ssc 뒤 (원격 제어 밸브는 409에서 끝).
 - 407 밸브 작동기와 힘 8개 끝.
 - 409 원격 제어 밸브, 힘 블록 2개, 작동기 5개, 서보 실린더 2개 (10개) 끝. H 밸브 기본값을 Simscape 매개변수표와 압력비 층류 전이로 맞춤. Simscape R2026a 수치로 대조.
-- 410 남은 3개: Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P).
+- 410 Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P) 끝. 132개 모두 끝.
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
 
@@ -75,4 +75,5 @@
 | 408 압력 보상 유량 밸브 (1차분) | 4 | PR 대기 | 손으로 쓴 식 (단위 시험) |
 | 408 온도 제어 밸브 | 3 | PR 대기 | 국부 조임과 동치 시험 |
 | 408 카트리지 밸브 삽입체 | 3 | PR 대기 | 손으로 쓴 식 (단위 시험) |
-| 409 원격 제어 밸브, 힘, 작동기, 서보 실린더 | 10 | PR 대기 | Simscape R2026a 수치 (PC) |
+| 409 원격 제어 밸브, 힘, 작동기, 서보 실린더 | 10 | PR #27 병합 | Simscape R2026a 수치 (PC) |
+| 410 분배 밸브, 온도식 팽창 밸브 | 3 | PR #30 | Simscape R2026a 수치 (PC) |
