@@ -158,3 +158,9 @@ include("sequential_logic.jl")
 include("case_registry_305c.jl")
 
 export DFlipFlop, DLatch, SRLatch, sequential_next_q
+
+# 작업 305d: OTA, Voltage-Controlled Oscillator, Controlled PWM Voltage.
+include("signal_ics.jl")
+include("case_registry_305d.jl")
+
+export OTA, VoltageControlledOscillator, ControlledPWMVoltage, vco_frequency_deviation_Hz, pwm_duty_cycle
