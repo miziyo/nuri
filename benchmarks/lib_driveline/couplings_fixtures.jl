@@ -16,7 +16,7 @@ const CASES = Dict(
     # C1 토크 1 N·m → J_B 0.01 — 가변비 변속 (r = 2 + 0.5 sin t, k 1e3, c 1) — J_F 0.05 + 감쇠 0.02.
     #    출력: (ω_B, θ_B, ω_F, θ_F).
     "C1" => (stop_s=2.0, outputs=4),
-    # C2 각속도 원천 10 rad/s → 유니버설 조인트 (β 0.4 rad, k 1e3, c 1) — J_F 0.01 + 감쇠 0.001.
+    # C2 각속도 원천 10 rad/s → 유니버설 조인트 (입력 A 0.4 rad, k 1e3, c 1) — J_F 0.01 + 감쇠 0.001.
     #    출력: (ω_F, θ_F).
     "C2" => (stop_s=2.0, outputs=2),
     # C3 각속도 원천 ω_I = 100 rad/s → 토크 센서 → 토크 컨버터 — 터빈 J_T 0.5 + 부하 감쇠 0.05.
@@ -63,13 +63,14 @@ function case_system(name)
         connect!(system, ("torque", 1), ("net", 2))
     elseif name == "C2"
         add_component!(network, "sensor_f", RotationalMotionSensor(), "f", "ground")
-        add_component!(network, "joint", UniversalJoint(; bend_angle_rad=C2_BEND_RAD, stiffness_N_m_rad=1e3,
-            damping_N_m_s_rad=1.0), "b", "f")
+        add_component!(network, "joint", UniversalJoint(; stiffness_N_m_rad=1e3, damping_N_m_s_rad=1.0), "b", "f")
         add_component!(network, "source", SinusoidalRotationalVelocitySource(; amplitude_rad_s=0.0,
             bias_rad_s=C2_SPEED_RAD_S), "b", "ground")
         add_component!(network, "inertia_f", Inertia(; inertia_kg_m2=0.01), "f")
         add_component!(network, "damper_f", RotationalDamper(; damping_N_m_s_rad=0.001), "f", "ground")
+        add_block!(system, "bend", Constant(C2_BEND_RAD))
         add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("bend", 1), ("net", 1))
     elseif name == "C3"
         add_component!(network, "sensor_t", RotationalMotionSensor(), "t", "ground")
         add_component!(network, "torque_sensor", TorqueSensor(), "s", "i")
@@ -127,14 +128,14 @@ function case_equations(name)
         end
         return zeros(5), rhs_c1!, (x, t) -> [x[1], x[4], x[2], x[5]]
     elseif name == "C2"
-        # 상태 (θ_B, δ, ω_F, θ_F). r = (1 − sin²β cos²θ_B) / cos β.
+        # 상태 (θ_B, δ, ω_F, θ_F). r = ω_F / ω_B = cos A / (1 − sin²A cos²θ_B).
         function rhs_c2!(dx, x, t)
-            ratio = (1 - sin(C2_BEND_RAD)^2 * cos(x[1])^2) / cos(C2_BEND_RAD)
-            slip = C2_SPEED_RAD_S - ratio * x[3]
+            ratio = cos(C2_BEND_RAD) / (1 - sin(C2_BEND_RAD)^2 * cos(x[1])^2)
+            slip = x[3] - ratio * C2_SPEED_RAD_S
             torque = 1e3 * x[2] + 1.0 * slip
             dx[1] = C2_SPEED_RAD_S
             dx[2] = slip
-            dx[3] = (ratio * torque - 0.001 * x[3]) / 0.01
+            dx[3] = (-torque - 0.001 * x[3]) / 0.01
             dx[4] = x[3]
             return nothing
         end
