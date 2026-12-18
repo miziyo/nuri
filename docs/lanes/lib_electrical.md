@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 146 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 148 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -97,6 +97,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 305c D Flip-Flop, D Latch, S-R Latch | 3 | 대기 | 대기 |
 | 305d OTA, Voltage-Controlled Oscillator, Controlled PWM Voltage | 3 | 대기 | 대기 |
 | 307a Crystal, Supercapacitor, Diffusion Resistor | 3 | 대기 | 대기 |
+| 309a Center-Tapped Transformer, Transmission Line (집중 정수) | 2 | 대기 | 대기 |
 
 ## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
 
@@ -107,6 +108,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 직류 브러시 전동기: 열 포트, 고장, 권선 계자 DC Motor의 stall·rated 매개변수화, Universal 교류 정격값, Compound 데이터시트, 인덕턴스 0.
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
+- Transmission Line: 지연 기반 (무손실·손실), 분포 정수 모델.
 - Diffusion Resistor: 열 포트, 무작위 공차, 동작 한계, 고장, 열 잡음.
 - Controlled PWM Voltage: Discrete-time 사건 방식. VCO 위상식 가정 (Simscape 비교로 확인).
 - CMOS 논리·Schmitt Trigger·순차 논리: Quadratic 출력 모델. D Flip-Flop Invalid 포트 (설정·유지 시간).

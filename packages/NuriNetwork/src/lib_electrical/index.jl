@@ -170,3 +170,9 @@ include("special_passives.jl")
 include("case_registry_307a.jl")
 
 export Crystal, crystal_motional_inductance_H, Supercapacitor, DiffusionResistor, diffusion_resistance_Ohm
+
+# 작업 309a: Center-Tapped Transformer, Transmission Line (집중 정수).
+include("transformers_lines.jl")
+include("case_registry_309a.jl")
+
+export ElectricalShort, IdealMultiWindingTransformer, CenterTappedTransformer, TransmissionLine
