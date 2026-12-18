@@ -7,15 +7,15 @@
         @test component_guards(Cable()) == 1
         @test initial_mode(Cable(; initial_elongation_m=0.01)) == 1
         @test initial_mode(Cable(; initial_elongation_m=-0.01)) == 0
-        @test port_domains(RopeDrum()) == (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
-        @test component_states(RopeDrum()) == 2
-        @test initial_mode(RopeDrum(; initial_elongation_A_m=0.1)) == 1
-        @test initial_mode(RopeDrum(; initial_elongation_B_m=0.1)) == 2
-        @test next_mode(RopeDrum(), 3, 1) == 2
-        @test next_mode(RopeDrum(), 0, 2) == 2
+        @test composite_port_domains(RopeDrum()) == (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
+        @test length(composite_parts(RopeDrum())) == 1
+        @test length(composite_parts(RopeDrum(; inertia=true))) == 2
+        @test component_internals(composite_parts(RopeDrum())[1][2]) == 2
         @test port_domains(AirSpring()) == translational
         @test composite_port_domains(ShockAbsorber()) == translational
-        @test length(composite_parts(ShockAbsorber())) == 3
+        @test length(composite_parts(ShockAbsorber())) == 2
+        @test length(composite_parts(ShockAbsorber(; hard_stop=true))) == 3
+        @test composite_parts(ShockAbsorber(; coulomb_force_N=5))[2][1] == "friction"
     end
 
     @testset "2. 장력과 공기 스프링 힘" begin
@@ -34,6 +34,7 @@
         @test_throws ArgumentError Cable(; stiffness_N_m=0)
         @test_throws ArgumentError Cable(; damping_N_s_m=-1)
         @test_throws ArgumentError RopeDrum(; radius_m=0)
+        @test_throws ArgumentError RopeDrum(; windup=:left)
         @test_throws ArgumentError AirSpring(; polytropic_index=0.5)
         @test_throws ArgumentError AirSpring(; initial_compression_m=0.3)
         @test_throws ArgumentError ShockAbsorber(; damping_N_s_m=-1)

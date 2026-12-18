@@ -3,7 +3,7 @@
 module PressurePathValves406Fixtures
 
 using NuriNetwork
-using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, DEFAULT_HYDRAULIC_FLUID, liquid_density, liquid_density_derivative,
+using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, liquid_density, liquid_density_derivative,
     hydraulic_bulk_modulus
 using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
@@ -38,10 +38,14 @@ const C1_SMOOTHING = 0.01
 
 const C2_VOLUME_L_M3 = 2e-4
 const C2_VOLUME_B_M3 = 2e-4
-const C2_SHUTTLE = (maximum_area_m2=2e-5, leakage_area_m2=1e-12)
+const C2_SHUTTLE = (maximum_area_m2=2e-5, leakage_area_m2=1e-12, laminar_spec=:reynolds)
 const C2_COUNTERBALANCE = (set_pressure_Pa=1.2e7, maximum_opening_pressure_Pa=1.3e7, maximum_area_m2=1e-5,
-    leakage_area_m2=1e-12, check_maximum_area_m2=1e-5)
+    leakage_area_m2=1e-12, check_maximum_area_m2=1e-5, check_cracking_pressure_Pa=1e4,
+    check_maximum_opening_pressure_Pa=1e5, laminar_spec=:reynolds)
 const C2_ORIFICE_AREA_M2 = 2e-6
+# C2 유체: 기준 오차 한도를 정할 때 쓴 옛 기본 유체 (850 kg/m³, 18e-6 m²/s)로 고정한다.
+const C2_FLUID_PARAMETERS = (density_kg_m3=850, kinematic_viscosity_m2_s=18e-6)
+const C2_FLUID = HydraulicFluid(; C2_FLUID_PARAMETERS...)
 const C2_SMOOTHING = 0.01
 
 function network_c1()
@@ -63,10 +67,12 @@ function network_c2()
     add_component!(network, "source_a1", HydraulicPressureSource(), "ground", "a1")
     add_component!(network, "shuttle", ShuttleValveH(; C2_SHUTTLE..., smoothing_factor=C2_SMOOTHING), "a", "a1", "l")
     add_component!(network, "chamber_l", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_L_M3), "l")
+    add_component!(network, "fluid", CustomHydraulicFluid(; C2_FLUID_PARAMETERS...), "l")
     valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING)
     add_component!(network, "counterbalance", valve, "l", "b", "a1")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_B_M3), "b")
-    add_component!(network, "orifice", FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2), "b", "ground")
+    orifice = FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2, laminar_spec=:reynolds)
+    add_component!(network, "orifice", orifice, "b", "ground")
     add_component!(network, "pressure_l", HydraulicPressureSensor(), "l", "ground")
     add_component!(network, "pressure_b", HydraulicPressureSensor(), "b", "ground")
     return network
@@ -120,7 +126,7 @@ function reference_il_flow(area_m2, pressure_a_Pa, pressure_b_Pa)
 end
 
 function reference_h_flow(area_m2, drop_Pa)
-    fluid = DEFAULT_HYDRAULIC_FLUID
+    fluid = C2_FLUID
     diameter_m = sqrt(4 * area_m2 / π)
     critical_Pa = fluid.density_kg_m3 / 2 * (12 * fluid.kinematic_viscosity_m2_s / (0.7 * diameter_m))^2
     return 0.7 * area_m2 * sqrt(2 / fluid.density_kg_m3) * drop_Pa / (drop_Pa^2 + critical_Pa^2)^(1 / 4)
@@ -169,7 +175,7 @@ function c2_derivative!(dx, x, t)
         parameters.leakage_area_m2, C2_SMOOTHING)
     valve_flow = reference_h_flow(relief_area, pressure_l - pressure_b) - reference_h_flow(check_area, pressure_b - pressure_l)
     outflow = reference_h_flow(C2_ORIFICE_AREA_M2, pressure_b)
-    fluid = DEFAULT_HYDRAULIC_FLUID
+    fluid = C2_FLUID
     dx[1] = hydraulic_bulk_modulus(fluid, pressure_l, 1.4) / C2_VOLUME_L_M3 * (shuttle_flow - valve_flow)
     dx[2] = hydraulic_bulk_modulus(fluid, pressure_b, 1.4) / C2_VOLUME_B_M3 * (valve_flow - outflow)
     return nothing

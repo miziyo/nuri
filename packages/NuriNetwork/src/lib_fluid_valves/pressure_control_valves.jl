@@ -250,8 +250,7 @@ function liquid_valve_flow_at(flow::LiquidOrificeFlow, area_m2, pressure_a_Pa, p
 end
 
 function liquid_valve_flow_at(flow::HydraulicOrificeFlow, area_m2, pressure_a_Pa, pressure_b_Pa)
-    return hydraulic_reynolds_orifice_flow(flow.fluid, area_m2, flow.discharge_coefficient, flow.critical_reynolds,
-        pressure_a_Pa, pressure_b_Pa)
+    return hydraulic_valve_flow_at(flow, area_m2, pressure_a_Pa, pressure_b_Pa)
 end
 
 # 면적 미분의 중앙 차분 상대 간격이다.

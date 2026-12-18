@@ -17,12 +17,19 @@ struct LiquidOrificeFlow
 end
 
 """
-    HydraulicOrificeFlow(discharge_coefficient, critical_reynolds, fluid)
+    HydraulicOrificeFlow(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds, fluid)
 
-유압 (H) 밸브의 압력-유량 식 설정이다 (`hydraulic_reynolds_orifice_flow`).
+유압 (H) 밸브의 압력-유량 식 설정이다 (`hydraulic_orifice_flow`).
+
+    q = C_d S √(2/ρ) Δp/(Δp² + p_cr²)^(1/4)
+
+층류 전이 압력 p_cr는 `:pressure_ratio` (Simscape 기본)이면 (p_A + p_B + 2 p_atm)/2 (1 − B_lam),
+`:reynolds`이면 ρ/2 (Re_cr ν/(C_d D_H))²다.
 """
 struct HydraulicOrificeFlow
     discharge_coefficient::Float64
+    laminar_spec::Symbol
+    laminar_pressure_ratio::Float64
     critical_reynolds::Float64
     fluid::HydraulicFluid
 end
@@ -75,13 +82,28 @@ function liquid_valve_flow(; discharge_coefficient=0.64, critical_reynolds=150, 
 end
 
 """
-    hydraulic_valve_flow(; discharge_coefficient=0.7, critical_reynolds=12)
+    hydraulic_valve_flow(; discharge_coefficient=0.7, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999,
+        critical_reynolds=12)
 
-유압 밸브 유량 설정을 검사해 만든다.
+유압 밸브 유량 설정을 검사해 만든다. 검사: C_d > 0, `:pressure_ratio`이면 0 < B_lam < 1, `:reynolds`이면 Re_cr > 0.
 """
-function hydraulic_valve_flow(; discharge_coefficient=0.7, critical_reynolds=12)
-    discharge_coefficient, critical_reynolds = hydraulic_orifice_settings(discharge_coefficient, critical_reynolds)
-    return HydraulicOrificeFlow(discharge_coefficient, critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+function hydraulic_valve_flow(; discharge_coefficient=0.7, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999,
+        critical_reynolds=12)
+    discharge_coefficient = positive_valve_parameter(discharge_coefficient, :discharge_coefficient)
+    laminar_spec, laminar_pressure_ratio, critical_reynolds = orifice_laminar_parameters(laminar_spec,
+        laminar_pressure_ratio, critical_reynolds)
+    return HydraulicOrificeFlow(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds,
+        DEFAULT_HYDRAULIC_FLUID)
+end
+
+"""
+    hydraulic_valve_flow_at(flow, area_m2, pressure_a_Pa, pressure_b_Pa)
+
+유압 유량 설정으로 면적 S에서 부피 유량 q와 (∂q/∂p_A, ∂q/∂p_B)를 반환한다.
+"""
+function hydraulic_valve_flow_at(flow::HydraulicOrificeFlow, area_m2, pressure_a_Pa, pressure_b_Pa)
+    return hydraulic_orifice_flow(flow.fluid, area_m2, flow.discharge_coefficient, flow.laminar_spec,
+        flow.laminar_pressure_ratio, flow.critical_reynolds, pressure_a_Pa, pressure_b_Pa)
 end
 
 """
@@ -156,8 +178,7 @@ end
 @inline function evaluate!(residual, jacobian, component::GeometryValve{HydraulicOrificeFlow}, view, point, mode)
     flow = component.flow
     area_m2 = geometry_valve_area(component, view, point)
-    flow_m3_s, slope_a, slope_b = hydraulic_reynolds_orifice_flow(flow.fluid, area_m2, flow.discharge_coefficient,
-        flow.critical_reynolds, across(point, view, 1), across(point, view, 2))
+    flow_m3_s, slope_a, slope_b = hydraulic_valve_flow_at(flow, area_m2, across(point, view, 1), across(point, view, 2))
     return evaluate_liquid_flow!(residual, jacobian, view, flow_m3_s, slope_a, slope_b)
 end
 
@@ -256,61 +277,66 @@ end
 
 """
     BallValveH(; seat=:sharp_edged, ball_diameter_m=0.01, orifice_diameter_m=5e-3, cone_angle_deg=120,
-        initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.7, critical_reynolds=12,
-        smoothing_factor=0.01)
+        initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
 
 공 포핏 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 공 포핏 기하, 유량은
-`hydraulic_reynolds_orifice_flow`다. 기하 식은 Ball Valve (IL)의 포핏 식을 가정했다 (.ssc 확인 대기).
+`hydraulic_valve_flow_at`이다. 기하 식은 Ball Valve (IL)의 포핏 식을 가정했다 (.ssc 확인 대기).
 """
 function BallValveH(; seat=:sharp_edged, ball_diameter_m=0.01, orifice_diameter_m=5e-3, cone_angle_deg=120,
-        initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.7, critical_reynolds=12,
-        smoothing_factor=0.01)
+        initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
     seat = liquid_choice(seat, :seat, (:sharp_edged, :conical))
     geometry = ball_poppet_geometry(seat, ball_diameter_m, orifice_diameter_m, cone_angle_parameter(cone_angle_deg))
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
     return geometry_valve(geometry, flow; closed_position, leakage_area_m2, smoothing_factor)
 end
 
 """
-    GateValveH(; orifice_diameter_m=5e-3, initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.7,
-        critical_reynolds=12, smoothing_factor=0.01)
+    GateValveH(; orifice_diameter_m=5e-3, initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65,
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
 
 게이트 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `GateGeometry`다.
 """
 function GateValveH(; orifice_diameter_m=5e-3, initial_opening_m=0, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12, smoothing_factor=0.01)
+        discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
+        smoothing_factor=0.01)
     geometry = gate_geometry(orifice_diameter_m)
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
     return geometry_valve(geometry, flow; closed_position, leakage_area_m2, smoothing_factor)
 end
 
 """
     NeedleValveH(; orifice_diameter_m=5e-3, cone_angle_deg=90, initial_opening_m=0, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12, smoothing_factor=0.01)
+        discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
+        smoothing_factor=0.01)
 
 니들 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `NeedleGeometry`다.
 """
 function NeedleValveH(; orifice_diameter_m=5e-3, cone_angle_deg=90, initial_opening_m=0, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12, smoothing_factor=0.01)
+        discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
+        smoothing_factor=0.01)
     geometry = needle_geometry(orifice_diameter_m, cone_angle_deg)
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
     return geometry_valve(geometry, flow; closed_position, leakage_area_m2, smoothing_factor)
 end
 
 """
     PoppetValveH(; stem_diameter_m=0.01, cone_angle_deg=120, initial_opening_m=0, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12, smoothing_factor=0.01)
+        discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
+        smoothing_factor=0.01)
 
 원통 줄기 포핏 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `StemPoppetGeometry`다.
 """
 function PoppetValveH(; stem_diameter_m=0.01, cone_angle_deg=120, initial_opening_m=0, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12, smoothing_factor=0.01)
+        discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
+        smoothing_factor=0.01)
     geometry = StemPoppetGeometry(positive_valve_parameter(stem_diameter_m, :stem_diameter_m),
         cone_angle_parameter(cone_angle_deg))
-    flow = hydraulic_valve_flow(; discharge_coefficient, critical_reynolds)
+    flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
     return geometry_valve(geometry, flow; closed_position, leakage_area_m2, smoothing_factor)
 end

@@ -4,3 +4,7 @@
 include("il_fittings.jl")
 include("tl_fittings.jl")
 include("gas_moist_air_fittings.jl")
+include("pipe_bends.jl")
+include("il_pipes.jl")
+include("il_machines.jl")
+include("tl_pipes.jl")

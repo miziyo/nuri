@@ -75,7 +75,7 @@ end
     reference, _ = valve_residual(reducing, [high, pressure_b])
     @test residual ≈ reference
     # 유압: 계기압, p_atm = 0.
-    relief_h = PressureReliefValveH(; smoothing_factor=0)
+    relief_h = PressureReliefValveH(; set_pressure_Pa=6e6, maximum_area_m2=5e-5, smoothing_factor=0)
     area = expected_pressure_area(6.2e6, 6e6, 5e5, 5e-5, 1e-12)
     residual, _ = valve_residual(relief_h, [6.2e6, 0.0])
     @test residual[1] ≈ expected_h_orifice_flow(area, 6.2e6) rtol = 1e-10

@@ -6,11 +6,12 @@ include("tabulated_curve.jl")
 include("springs_dampers.jl")
 include("torsional_spring_damper.jl")
 
-export TabulatedCurve, curve_value, curve_value_slope
+export TabulatedCurve, SmoothCurve, PolynomialCurve, curve_value, curve_value_slope, nonlinear_characteristic
 export TabulatedSpring, TabulatedDamper, VariableSpring, VariableDamper
 export NonlinearRotationalSpring, NonlinearTranslationalSpring, NonlinearRotationalDamper,
        NonlinearTranslationalDamper, VariableRotationalSpring, VariableTranslationalSpring,
-       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper
+       VariableRotationalDamper, VariableTranslationalDamper, TorsionalSpringDamper, ShockAbsorber,
+       ConstantFriction, SpringFrictionStop
 
 include("sinusoidal_sources.jl")
 include("noise_sources.jl")
@@ -33,16 +34,17 @@ export FlexibleShaft
 
 include("cable_rope.jl")
 include("air_spring.jl")
-include("shock_absorber.jl")
 
-export Cable, RopeDrum, cable_tension, AirSpring, air_spring_force, ShockAbsorber
+export Cable, RopeDrum, RopeDrumConstraint, cable_tension, AirSpring, air_spring_force
 
 include("vehicle_body.jl")
 include("tires.jl")
 
 export checked_positive_parameter, checked_nonnegative_parameter
 export VehicleBody, vehicle_drag_force
-export MagicFormulaCoefficients, magic_formula, tire_slip, TireRoadInteractionMagicFormula, TireMagicFormula,
+export MagicFormulaCoefficients, MagicFormulaPeak, MagicFormulaPacejka, magic_formula, magic_curve,
+       magic_formula_force, smooth_saturation, tire_slip, MagicFormulaTread, WheelAxle,
+       TireRoadInteractionMagicFormula, TireMagicFormula,
        TireSimple
 
 include("generic_engine.jl")
@@ -52,3 +54,43 @@ include("wind_turbine.jl")
 export GenericEngine, engine_maximum_torque
 export Propeller, AerodynamicPropeller, MarinePropeller, propeller_loads
 export WindTurbine, wind_turbine_torque
+
+include("transmissions.jl")
+
+export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
+export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
+       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
+
+include("limited_slip_differential.jl")
+
+export SlipSpeedFriction, LimitedSlipDifferential
+
+include("variable_loads.jl")
+
+export VariableStorage, VariableInertia, VariableMass, UnbalancedLoad, unbalanced_inertia
+export RollingResistance, rolling_resistance_force, RoadProfile, road_incline
+export LongitudinalVehicle, longitudinal_resistance
+
+include("tire_friction.jl")
+
+export TireSlipOutput, TireFrictionParameterized
+
+include("three_axle_vehicle.jl")
+
+export ThreeAxleVehicleBody, three_axle_forces
+
+include("chain_belt.jl")
+
+export GroundViscous, IdealWrapLink, FlexibleChain, chain_spring_force, ChainDrive, BeltDrive, Rod
+
+include("battery.jl")
+
+export SystemLevelBattery, battery_voltage
+
+include("motor_drive.jl")
+
+export MotorDrive, motor_torque_limit
+
+include("crankshaft.jl")
+
+export Crankshaft, crank_torque

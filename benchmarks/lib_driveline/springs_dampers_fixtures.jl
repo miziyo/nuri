@@ -5,7 +5,8 @@
 # 기준해는 블록 코드와 따로 손으로 세운 식이다.
 # - S1~S8: m dv/dt = u(t) − q_test(x, v, t) − q_extra(x, v), dx/dt = v를 DOPRI5 (rtol 1e-12, atol 1e-14)로
 #   기록 시각 사이마다 나눠 푼다.
-# - S9, S10 (Torsional Spring-Damper): 구간마다 닫힌 해 (자유 운동은 등속, 접촉은 감쇠 진동)를 잇는다.
+# - S9, S10 (Torsional Spring-Damper): S9 스프링 + 감쇠기는 감쇠 진동 닫힌 해, S10 스프링 + 쿨롱 마찰은
+#   속도 부호 구간마다 조화 운동을 잇고 고착을 확인한다.
 module DrivelineSpringsDampersFixtures
 
 using NuriNetwork
@@ -14,10 +15,16 @@ using NuriSystem
 
 export CASE_NAMES, build_case, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10")
+const CASE_NAMES = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11", "S12")
 
 # 모델 매개변수. kind는 :rotational 또는 :translational이다.
 const CASES = Dict(
+    # S11 비선형 회전 스프링 다항식 (twoSided 기본 계수) + 감쇠기 0.002, 관성 0.01, ω₀ = 5 rad/s.
+    "S11" => (kind=:rotational, inertia=0.01, initial_velocity=5.0, force=0.0, stop_s=1.0,
+        extra_stiffness=0.0, extra_damping=0.002),
+    # S12 비선형 병진 감쇠기 다항식 (대칭 기본 계수) + 스프링 100, 질량 2, 힘 10 N.
+    "S12" => (kind=:translational, inertia=2.0, initial_velocity=0.0, force=10.0, stop_s=2.0,
+        extra_stiffness=100.0, extra_damping=0.0),
     # S1 비선형 회전 스프링 (굳어지는 표) + 선형 감쇠기 0.002, 관성 0.01, ω₀ = 5 rad/s.
     "S1" => (kind=:rotational, inertia=0.01, initial_velocity=5.0, force=0.0, stop_s=1.0,
         extra_stiffness=0.0, extra_damping=0.002),
@@ -42,10 +49,10 @@ const CASES = Dict(
     # S8 가변 병진 감쇠기 D = 2 + 3 sin(5 t), D_min = 0.5 + 스프링 100, 질량 1, v₀ = 1 m/s.
     "S8" => (kind=:translational, inertia=1.0, initial_velocity=1.0, force=0.0, stop_s=2.0,
         extra_stiffness=100.0, extra_damping=0.0),
-    # S9 비틀림 스프링-감쇠기 k = 100, c = 0.05, 백래시 0.1 rad, 관성 0.01, ω₀ = 2 rad/s.
+    # S9 비틀림 스프링-감쇠기 k = 100, c = 0.05 (스프링 + 감쇠기), 관성 0.01, ω₀ = 2 rad/s.
     "S9" => (kind=:rotational, inertia=0.01, initial_velocity=2.0, force=0.0, stop_s=0.5,
         extra_stiffness=0.0, extra_damping=0.0),
-    # S10 S9와 같고 백래시 0.
+    # S10 스프링 k = 100 + 쿨롱 마찰 T_c = 0.3, r = 1.1 (감쇠 0), 관성 0.01, ω₀ = 2 rad/s.
     "S10" => (kind=:rotational, inertia=0.01, initial_velocity=2.0, force=0.0, stop_s=0.5,
         extra_stiffness=0.0, extra_damping=0.0),
 )
@@ -60,8 +67,10 @@ const S3_TORQUE_N_M = [-1.0, -0.3, 0.0, 0.3, 1.0]
 const S4_VELOCITY_M_S = [-2.0, 0.0, 1.0, 2.0]
 const S4_FORCE_N = [-20.0, 0.0, 5.0, 20.0]
 const TORSION_STIFFNESS_N_M_RAD = 100.0
+const S11_COMPRESSION = [10.0, -0.1, 1.0, 0.0, 0.0]
 const TORSION_DAMPING_N_M_S_RAD = 0.05
-const S9_BACKLASH_RAD = 0.1
+const S10_COULOMB_TORQUE_N_M = 0.3
+const S10_STATIC_RATIO = 1.1
 
 case_input(name, t) = case_input_signal(name)[2](t)
 
@@ -81,14 +90,18 @@ end
 
 function test_component(name)
     if name == "S1"
-        return NonlinearRotationalSpring(; deformation_rad=S1_ANGLE_RAD, torque_N_m=S1_TORQUE_N_M)
+        return NonlinearRotationalSpring(; parameterization=:table, deformation_rad=S1_ANGLE_RAD, torque_N_m=S1_TORQUE_N_M)
+    elseif name == "S11"
+        return NonlinearRotationalSpring(; compression_coefficients=S11_COMPRESSION)
+    elseif name == "S12"
+        return NonlinearTranslationalDamper()
     elseif name == "S2"
-        return NonlinearTranslationalSpring(; deformation_m=S2_DEFORMATION_M, force_N=S2_FORCE_N,
+        return NonlinearTranslationalSpring(; parameterization=:table, deformation_m=S2_DEFORMATION_M, force_N=S2_FORCE_N,
             extrapolation=:nearest)
     elseif name == "S3"
-        return NonlinearRotationalDamper(; velocity_rad_s=S3_VELOCITY_RAD_S, torque_N_m=S3_TORQUE_N_M)
+        return NonlinearRotationalDamper(; parameterization=:table, velocity_rad_s=S3_VELOCITY_RAD_S, torque_N_m=S3_TORQUE_N_M)
     elseif name == "S4"
-        return NonlinearTranslationalDamper(; velocity_m_s=S4_VELOCITY_M_S, force_N=S4_FORCE_N)
+        return NonlinearTranslationalDamper(; parameterization=:table, velocity_m_s=S4_VELOCITY_M_S, force_N=S4_FORCE_N)
     elseif name == "S5"
         return VariableRotationalSpring(; minimum_stiffness_N_m_rad=2.0)
     elseif name == "S6"
@@ -99,10 +112,10 @@ function test_component(name)
         return VariableTranslationalDamper(; minimum_damping_N_s_m=0.5)
     elseif name == "S9"
         return TorsionalSpringDamper(; stiffness_N_m_rad=TORSION_STIFFNESS_N_M_RAD,
-            damping_N_m_s_rad=TORSION_DAMPING_N_M_S_RAD, backlash_rad=S9_BACKLASH_RAD)
-    elseif name == "S10"
-        return TorsionalSpringDamper(; stiffness_N_m_rad=TORSION_STIFFNESS_N_M_RAD,
             damping_N_m_s_rad=TORSION_DAMPING_N_M_S_RAD)
+    elseif name == "S10"
+        return TorsionalSpringDamper(; stiffness_N_m_rad=TORSION_STIFFNESS_N_M_RAD, damping_N_m_s_rad=0,
+            coulomb_torque_N_m=S10_COULOMB_TORQUE_N_M, static_kinetic_ratio=S10_STATIC_RATIO)
     end
     throw(ArgumentError("unknown case $name"))
 end
@@ -189,8 +202,20 @@ function piecewise_linear(breakpoints, values, x; nearest=false)
     return values[i] + slope * (x - breakpoints[i])
 end
 
+# 다항식 특성을 블록 코드 없이 다시 쓴다: x ≥ 0이면 Σ pᵢ xⁱ, x < 0이면 −Σ nᵢ |x|ⁱ.
+function reference_polynomial(positive, negative, x)
+    if x >= 0
+        return sum(positive[i] * x^i for i in eachindex(positive))
+    end
+    return -sum(negative[i] * (-x)^i for i in eachindex(negative))
+end
+
 function reference_test_flow(name, x, v, t)
-    if name == "S1"
+    if name == "S11"
+        return reference_polynomial([1.0, 0.0, 0.1, 0.0, 0.01], S11_COMPRESSION, x)
+    elseif name == "S12"
+        return reference_polynomial([10.0, 0.0, 1.0, 0.0, 0.1], [10.0, 0.0, 1.0, 0.0, 0.1], v)
+    elseif name == "S1"
         return piecewise_linear(S1_ANGLE_RAD, S1_TORQUE_N_M, x)
     elseif name == "S2"
         return piecewise_linear(S2_DEFORMATION_M, S2_FORCE_N, x; nearest=true)
@@ -250,47 +275,59 @@ function contact_motion(initial_velocity, elapsed_s)
     return deflection, velocity
 end
 
-# 접촉 구간의 길이는 ψ가 다시 0이 되는 반주기 π/ω_d다.
-function contact_duration_s()
-    inertia = CASES["S9"].inertia
-    natural_rad_s = sqrt(TORSION_STIFFNESS_N_M_RAD / inertia)
-    decay_1_s = TORSION_DAMPING_N_M_S_RAD / (2 * inertia)
-    return pi / sqrt(natural_rad_s^2 - decay_1_s^2)
-end
-
-function torsion_reference(name, times_s)
-    case = CASES[name]
-    half_backlash_rad = name == "S9" ? S9_BACKLASH_RAD / 2 : 0.0
+# S9: 감쇠 진동 닫힌 해를 전 구간에 쓴다.
+function damped_reference(times_s)
     outputs = zeros(2, length(times_s))
     for (k, t) in enumerate(times_s)
-        # 구간을 처음부터 따라간다: 자유 운동 → 접촉 반주기 → 자유 운동 → …
-        segment_start_s = 0.0
-        position = 0.0
-        velocity = case.initial_velocity
-        while true
-            if velocity > 0
-                contact_position = half_backlash_rad
-            else
-                contact_position = -half_backlash_rad
-            end
-            free_duration_s = (contact_position - position) / velocity
-            if t <= segment_start_s + free_duration_s
-                outputs[1, k] = velocity
-                outputs[2, k] = position + velocity * (t - segment_start_s)
-                break
-            end
-            segment_start_s += free_duration_s
-            position = contact_position
-            duration_s = contact_duration_s()
-            if t <= segment_start_s + duration_s
-                deflection, contact_velocity = contact_motion(velocity, t - segment_start_s)
-                outputs[1, k] = contact_velocity
-                outputs[2, k] = position + deflection
-                break
-            end
-            _, velocity = contact_motion(velocity, duration_s)
-            segment_start_s += duration_s
+        deflection, velocity = contact_motion(CASES["S9"].initial_velocity, t)
+        outputs[1, k] = velocity
+        outputs[2, k] = deflection
+    end
+    return outputs
+end
+
+# S10: J ψ'' + k ψ + T_c sign(ψ') = 0. 속도 부호가 같은 구간마다 중심 c = −T_c sign(ψ')/k인 조화 운동이다.
+# 속도가 0이 될 때 |k ψ| ≤ r T_c이면 그 뒤 멈춘다 (고착).
+function coulomb_reference(times_s)
+    case = CASES["S10"]
+    stiffness = TORSION_STIFFNESS_N_M_RAD
+    natural_rad_s = sqrt(stiffness / case.inertia)
+    offset = S10_COULOMB_TORQUE_N_M / stiffness
+    static_limit = S10_STATIC_RATIO * S10_COULOMB_TORQUE_N_M
+    # 구간 (시작 시각, 시작 위치, 시작 속도, 중심, 길이)을 고착까지 만든다.
+    segments = Tuple{Float64, Float64, Float64, Float64, Float64}[]
+    start_s = 0.0
+    position = 0.0
+    velocity = case.initial_velocity
+    while true
+        direction = velocity != 0 ? sign(velocity) : -sign(position)
+        center = -direction * offset
+        a = position - center
+        b = velocity / natural_rad_s
+        phase = mod(atan(b, a), pi)
+        duration_s = (phase > 0 ? phase : pi) / natural_rad_s
+        push!(segments, (start_s, position, velocity, center, duration_s))
+        start_s += duration_s
+        position = center + a * cos(phase > 0 ? phase : pi) + b * sin(phase > 0 ? phase : pi)
+        velocity = 0.0
+        if abs(stiffness * position) <= static_limit
+            push!(segments, (start_s, position, 0.0, position, Inf))
+            break
         end
+    end
+    outputs = zeros(2, length(times_s))
+    for (k, t) in enumerate(times_s)
+        index = findlast(segment -> segment[1] <= t, segments)
+        segment_start_s, x0, v0, center, _ = segments[index]
+        tau = (t - segment_start_s) * natural_rad_s
+        if v0 == 0 && x0 == center
+            outputs[:, k] = [0.0, x0]
+            continue
+        end
+        a = x0 - center
+        b = v0 / natural_rad_s
+        outputs[1, k] = natural_rad_s * (-a * sin(tau) + b * cos(tau))
+        outputs[2, k] = center + a * cos(tau) + b * sin(tau)
     end
     return outputs
 end
@@ -301,8 +338,10 @@ end
 기록 시각마다 기준해 (속도, 위치)를 2 × n 행렬로 반환한다.
 """
 function reference_outputs(name, times_s)
-    if name == "S9" || name == "S10"
-        return torsion_reference(name, times_s)
+    if name == "S9"
+        return damped_reference(times_s)
+    elseif name == "S10"
+        return coulomb_reference(times_s)
     end
     return ode_reference(name, times_s)
 end

@@ -1,4 +1,4 @@
-# 작업 202: Driveline 연결 블록 모델 C1~C4를 기준해와 Simscape 기록에 비교한다.
+# 작업 202: Driveline 연결 블록 모델 C1~C5를 기준해와 Simscape 기록에 비교한다.
 module DrivelineCouplingsBenchmark
 
 using NuriODE: DormandPrince, BDF
@@ -28,7 +28,7 @@ function simscape_outputs(name, times_s)
     return records[2:end, :]
 end
 
-@testset "202 Driveline 연결 C1~C4" begin
+@testset "202 Driveline 연결 C1~C5" begin
     for name in CASE_NAMES
         @testset "$name" begin
             stop_s = CASES[name].stop_s

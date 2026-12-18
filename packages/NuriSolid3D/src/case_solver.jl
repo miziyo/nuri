@@ -48,43 +48,49 @@ function face_selector_from_table(shape::Shape, entry::AbstractDict)
 end
 
 """
-    solid_problem_from_params(params; log=DecisionLog()) -> SolidProblem
+    solid_problem_from_params(params; log=DecisionLog(), shape=nothing, origin=nothing) -> SolidProblem
 
 케이스 표:
-- `[geometry]`: `NuriGeometry.shape_from_table`.
+- `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상).
 - `[material]`: `youngs_modulus` (Pa), `poisson_ratio`, `density` (kg/m³, 선택).
 - `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 3).
 - `[[fixed]]`: `face` 또는 `axis`·`value`, `components` (기본 `["x", "y", "z"]`), `displacement` (m, 기본 0).
 - `[[load]]`: `face` 또는 `axis`·`value`, 그리고 `force` (N, 전체 힘) · `traction` (Pa) · `pressure` (Pa) 가운데 하나.
 - `[body]`: `gravity` (m/s²).
 - `[analysis]`: `penalty_factor` (기본 1e4).
+
+면 이름 (`face`)과 자동 요소 크기는 언제나 케이스의 원래 형상으로 정한다 (지운 형상도 같은 면과 격자를 쓰도록).
+`origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점).
 """
-function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog())
+function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
+                                   shape::Union{Nothing, Shape}=nothing, origin=nothing)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
     if !haskey(params, "material")
         throw(ArgumentError("solid3d_static needs a [material] table"))
     end
-    shape = shape_from_table(params["geometry"])
+    case_shape = shape_from_table(params["geometry"])
+    solved_shape = shape === nothing ? case_shape : shape
     material_table = params["material"]
     material = LinearElastic(material_table["youngs_modulus"], material_table["poisson_ratio"];
                              density_kg_m3=get(material_table, "density", 0.0))
     mesh_table = get(params, "mesh", Dict{String, Any}())
     element_size = NuriCore.decide_setting!(log, mesh_table, "element_size"; name="mesh.element_size") do
-        automatic_element_size(shape)
+        automatic_element_size(case_shape)
     end
-    mesh = solid_mesh(shape, element_size)
+    mesh_origin = origin === nothing ? bounding_box(case_shape).lo : point3(origin)
+    mesh = solid_mesh(solved_shape, element_size; origin=mesh_origin)
 
     supports = FixedSupport[]
     for entry in get(params, "fixed", Any[])
-        face = face_quadrature(mesh, face_selector_from_table(shape, entry))
+        face = face_quadrature(mesh, face_selector_from_table(case_shape, entry))
         components = [axis_number(name) for name in get(entry, "components", ["x", "y", "z"])]
         push!(supports, FixedSupport(face, components, point3(get(entry, "displacement", [0.0, 0.0, 0.0]))))
     end
     loads = SurfaceLoad[]
     for entry in get(params, "load", Any[])
-        face = face_quadrature(mesh, face_selector_from_table(shape, entry))
+        face = face_quadrature(mesh, face_selector_from_table(case_shape, entry))
         if haskey(entry, "force")
             push!(loads, surface_load_from_force(face, entry["force"]))
         elseif haskey(entry, "traction")
@@ -104,15 +110,109 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
 end
 
 """
+    solid_goal_from_table(table) -> SolidGoal
+
+`[goal]` 표: `type` (`"displacement"` 또는 `"stress_pnorm"`), `region` (기본 도형 표), `name` (선택).
+- `"displacement"`: `direction` (단위 방향, 예 `[0, 0, 1]`) → `RegionAverageDisplacement`.
+- `"stress_pnorm"`: `exponent` (기본 8) → `RegionStressPNorm`.
+"""
+function solid_goal_from_table(table::AbstractDict)
+    if !haskey(table, "region")
+        throw(ArgumentError("[goal] needs a region table"))
+    end
+    region = NuriGeometry.primitive_from_table(table["region"])
+    goal_type = get(table, "type", "displacement")
+    name = get(table, "name", "goal")
+    if goal_type == "displacement"
+        if !haskey(table, "direction")
+            throw(ArgumentError("displacement goal needs direction"))
+        end
+        return RegionAverageDisplacement(region, table["direction"]; name=name)
+    elseif goal_type == "stress_pnorm"
+        return RegionStressPNorm(region; exponent=get(table, "exponent", 8), name=name)
+    end
+    throw(ArgumentError("goal type must be \"displacement\" or \"stress_pnorm\", got $(repr(goal_type))"))
+end
+
+# 고정·하중 평면 근처를 보호 영역으로 만든다: 평면 위 얇은 판 (경계 상자 크기, `region`이 있으면 그 상자).
+function face_protection(shape::Shape, selector::FaceSelector, name::AbstractString)
+    box = selector.region === nothing ? expand_box(bounding_box(shape), 1e-3) : selector.region
+    lo = collect(box.lo)
+    hi = collect(box.hi)
+    lo[selector.axis] = selector.value_m
+    hi[selector.axis] = selector.value_m
+    center = ((lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, (lo[3] + hi[3]) / 2)
+    size = (max(hi[1] - lo[1], 1e-12), max(hi[2] - lo[2], 1e-12), max(hi[3] - lo[3], 1e-12))
+    return ProtectedRegion(name, Box(center, size))
+end
+
+"""
+    solid_defeaturing!(log, params) -> Union{Nothing, SolidDefeaturingPlan}
+
+`[defeaturing]` (`mode` 기본 `"suggest"`, `feature_radius`, `tolerance` 기본 0.01)과 `[goal]`을 읽어
+`plan_solid_defeaturing!`로 영향 기준 판단을 한다. 목표가 없으면 영향을 잴 수 없으므로 찾기만 하고 지우지 않는다.
+보호: 고정·하중 면, 목표 영역, `[[protect]]` (기본 도형 표, `name`).
+특징 반지름 자동값은 요소 크기 h의 1.2배다 (h보다 가는 특징은 격자가 나타내지 못함).
+"""
+function solid_defeaturing!(log::NuriCore.DecisionLog, params::AbstractDict)
+    if !haskey(params, "defeaturing")
+        return nothing
+    end
+    defeaturing = params["defeaturing"]
+    mode = get(defeaturing, "mode", "suggest")
+    if mode == "off"
+        push!(log, NuriCore.SettingDecision("defeaturing.mode", "off", :user, "사용자가 defeaturing을 끔"))
+        return nothing
+    end
+    shape = shape_from_table(params["geometry"])
+    scratch = NuriCore.DecisionLog()
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    element_size = NuriCore.decide_setting!(scratch, copy(mesh_table), "element_size"; name="mesh.element_size") do
+        automatic_element_size(shape)
+    end
+    radius = NuriCore.decide_setting!(log, defeaturing, "feature_radius"; name="defeaturing.feature_radius") do
+        (1.2 * element_size, "요소 크기 h = $(round(element_size; sigdigits=4)) m의 1.2배보다 가는 특징을 찾음")
+    end
+    protected = ProtectedRegion[]
+    for (key, label) in (("fixed", "고정 면"), ("load", "하중 면"))
+        for entry in get(params, key, Any[])
+            push!(protected, face_protection(shape, face_selector_from_table(shape, entry), label))
+        end
+    end
+    for entry in get(params, "protect", Any[])
+        name = get(entry, "name", "protect $(length(protected) + 1)")
+        push!(protected, ProtectedRegion(name, NuriGeometry.primitive_from_table(entry)))
+    end
+    goal = nothing
+    if haskey(params, "goal")
+        goal = solid_goal_from_table(params["goal"])
+        # 목표 영역은 언제나 보호한다 (목표를 잰 곳의 특징을 지우면 목표가 바뀐다).
+        push!(protected, ProtectedRegion("goal '$(goal.name)'", goal.region))
+    end
+    scan = detect_features(shape; feature_radius_m=radius, protected=protected)
+    if goal === nothing
+        push!(log, NuriCore.SettingDecision("defeaturing.mode", "off", :auto,
+            "목표 ([goal])가 없어 특징 영향을 잴 수 없음: 특징 $(length(scan.features))개를 찾았지만 지우지 않음"))
+        return nothing
+    end
+    tolerance = Float64(get(defeaturing, "tolerance", 0.01))
+    problem_for = candidate -> solid_problem_from_params(params; shape=candidate)
+    return plan_solid_defeaturing!(log, problem_for, goal, scan; tolerance=tolerance, mode=mode)
+end
+
+"""
     run_solid3d_static_case(case) -> StaticResult
 
 `solid_problem_from_params`의 표에 더해 `[analysis]`의 `geometric_nonlinearity` (`"auto"`, `"off"`, `"on"`,
 기본 `"auto"`), `nonlinearity_tolerance` (기본 0.01), `buckling_check` (`"auto"`, `"off"`, `"on"`, 기본 `"auto"`),
-`[output]`의 `vtk` (선택)를 읽는다.
+`[goal]`과 `[defeaturing]` (`solid_defeaturing!`), `[output]`의 `vtk` (선택)를 읽는다.
+defeaturing이 특징을 지웠으면 지운 형상으로 푼다.
 """
 function run_solid3d_static_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
-    problem = solid_problem_from_params(case.params; log=log)
+    plan = solid_defeaturing!(log, case.params)
+    shape = plan !== nothing && plan.applied ? plan.shape : nothing
+    problem = solid_problem_from_params(case.params; log=log, shape=shape)
     analysis = get(case.params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
@@ -121,7 +221,8 @@ function run_solid3d_static_case(case::NuriCore.Case)
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
     end
-    return result
+    return StaticResult(result.solution, result.linear_solution, result.assessment, result.buckling, result.decisions,
+                        plan)
 end
 
 """
@@ -140,10 +241,19 @@ function solid3d_summary(result::StaticResult)
             (solution.nonlinear ? " ($(solution.load_steps) load steps, $(solution.newton_iterations) Newton iterations)" : ""),
         "Max displacement: $(round(displacement_m; sigdigits=6)) m",
         "Max von Mises stress: $(round(max_von_mises(solution); sigdigits=6)) Pa",
+        defeaturing_summary(result.defeaturing),
         "Decisions:",
         NuriCore.decision_report(result.decisions),
     ]
     return join(lines, "\n")
+end
+
+defeaturing_summary(plan::Nothing) = "Defeaturing: none"
+
+function defeaturing_summary(plan::SolidDefeaturingPlan)
+    action = plan.applied ? "removed" : "suggested"
+    return "Defeaturing: $(action) $(plan.removed), kept $(plan.kept), cumulative bound " *
+           "$(solid_percent_text(plan.total_relative_bound))"
 end
 
 function __init__()

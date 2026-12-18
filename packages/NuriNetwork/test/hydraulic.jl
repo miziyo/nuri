@@ -5,6 +5,10 @@ using NuriODE: BDF, NDF
 include(joinpath(REPO, "benchmarks", "hydraulic_fixtures.jl"))
 using .HydraulicFixtures
 
+# 기본 유압 유체 (CustomHydraulicFluid가 없는 망)의 밀도 ρ [kg/m³]와 동점성 계수 ν [m²/s].
+const DEFAULT_H_DENSITY = NuriNetwork.DEFAULT_HYDRAULIC_FLUID.density_kg_m3
+const DEFAULT_H_VISCOSITY = NuriNetwork.DEFAULT_HYDRAULIC_FLUID.kinematic_viscosity_m2_s
+
 function simulate_hydraulic(system, method_type, t_end; rtol=1e-10, atol=1e-13, n_steps=HYDRAULIC_STEPS)
     method = method_type(; relative_tolerance=rtol, absolute_tolerance=atol)
     return simulate(system, method; t_end, n_steps)
@@ -575,7 +579,7 @@ end
         critical_Pa = (drop_Pa + 2 * 101325) / 2 * (1 - 0.999)
         expected_flow = expected_orifice_flow(HydraulicFluid(), 1e-5, drop_Pa, critical_Pa)
         @test outputs[1] ≈ expected_flow rtol = 1e-12
-        @test outputs[2] ≈ 850 * expected_flow rtol = 1e-12
+        @test outputs[2] ≈ DEFAULT_H_DENSITY * expected_flow rtol = 1e-12
 
         # Reynolds 방식과 사용자 유체: p_cr = π/4 (Re_cr ν / C_d)² ρ / (2 S). 작은 Δp에서 층류에 가깝다.
         custom = CustomHydraulicFluid(; density_kg_m3=900, kinematic_viscosity_m2_s=4e-5)
@@ -599,7 +603,7 @@ end
         drop_Pa = 1e3
         outputs = hydraulic_outputs(network, drop_Pa).outputs["net"][:, end]
         area_m2 = π * 0.01^2 / 4
-        laminar_flow = drop_Pa * 2 * 0.01^2 * area_m2 / (64 * 18e-6 * 6 * 850)
+        laminar_flow = drop_Pa * 2 * 0.01^2 * area_m2 / (64 * DEFAULT_H_VISCOSITY * 6 * DEFAULT_H_DENSITY)
         @test outputs[1] ≈ laminar_flow rtol = 1e-12
         # 같은 관에 반대 압력을 주면 유량의 부호만 바뀐다.
         reverse = hydraulic_outputs(network, -drop_Pa).outputs["net"][:, end]
@@ -612,9 +616,9 @@ end
         add_component!(network, "resistance", LinearHydraulicResistance(; resistance_Pa_s_m3=1e9), "n2", "ground")
         add_component!(network, "pressure_sensor", HydraulicPressureSensor(), "n1", "ground")
         outputs = hydraulic_outputs(network, 0.02).outputs["net"][:, end]
-        @test outputs[1] ≈ 0.02 / 850 rtol = 1e-13
+        @test outputs[1] ≈ 0.02 / DEFAULT_H_DENSITY rtol = 1e-13
         @test outputs[2] ≈ 0.02 rtol = 1e-13
-        @test outputs[3] ≈ 1e9 * 0.02 / 850 rtol = 1e-13
+        @test outputs[3] ≈ 1e9 * 0.02 / DEFAULT_H_DENSITY rtol = 1e-13
 
         # H-IL 연결: p_IL = p_H + p_atm. IL 층류 누설 ṁ = π d⁴ Δp / (128 ν_IL L)이 ρ_H q_H와 같다.
         network = PhysicalNetwork()
@@ -628,7 +632,7 @@ end
         liquid = IsothermalLiquidFluid()
         leakage_kg_s = π * 1e-3^4 * 4e5 / (128 * liquid.kinematic_viscosity_m2_s * 0.5)
         @test outputs[2] ≈ leakage_kg_s rtol = 1e-12
-        @test outputs[1] ≈ leakage_kg_s / 850 rtol = 1e-12
+        @test outputs[1] ≈ leakage_kg_s / DEFAULT_H_DENSITY rtol = 1e-12
         @test outputs[3] ≈ 4e5 + 101325 rtol = 1e-14
     end
 
@@ -654,7 +658,7 @@ end
         # 유체 관성에 일정 압력차: q(t) = q₀ + Δp S t / (ρ L).
         network = hydraulic_element_network(FluidInertia(; area_m2=1e-4, length_m=2, initial_flow_rate_m3_s=1e-4))
         result = hydraulic_outputs(network, 1e5; t_end=0.1, n_steps=10)
-        @test result.outputs["net"][1, :] ≈ 1e-4 .+ 1e5 * 1e-4 .* result.t ./ (850 * 2) rtol = 1e-10
+        @test result.outputs["net"][1, :] ≈ 1e-4 .+ 1e5 * 1e-4 .* result.t ./ (DEFAULT_H_DENSITY * 2) rtol = 1e-10
 
         # 무한 저항: 압력차가 있어도 유량이 0이다.
         network = hydraulic_element_network(InfiniteHydraulicResistance())
@@ -679,7 +683,7 @@ end
         tube = HydraulicResistiveTube(; cross_section=:noncircular, area_m2=4e-5, hydraulic_diameter_m=7e-3, shape_factor=70)
         network = hydraulic_element_network(tube)
         outputs = hydraulic_outputs(network, 1e3).outputs["net"][:, end]
-        @test outputs[1] ≈ 1e3 * 2 * 7e-3^2 * 4e-5 / (70 * 18e-6 * 6 * 850) rtol = 1e-12
+        @test outputs[1] ≈ 1e3 * 2 * 7e-3^2 * 4e-5 / (70 * DEFAULT_H_VISCOSITY * 6 * DEFAULT_H_DENSITY) rtol = 1e-12
 
         # 공기 없는 유체에 일정 유량 q를 넣으면 p(t) = β q t / V다. 체적은 입력으로 정한다.
         # 입력이 없는 체적실이면 commanded = nothing이고, 유량 원천이 입력 u = 1e-6을 받는다.

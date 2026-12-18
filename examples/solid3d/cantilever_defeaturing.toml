@@ -1,0 +1,55 @@
+# 103 예제: 영향 기준 defeaturing. 외팔보 끝 근처의 옆 탭과 가로 구멍을 끝 처짐 목표로 판단한다.
+# 특징을 지운 형상의 해와 쌍대 해로 영향을 추정하고, 누적 상한이 문턱보다 작은 특징만 지운다.
+# 결과: 탭은 상한 0.11%라 지우고, 구멍은 상한 1.9% (실제 0.09%, 보수적)라 남긴다.
+# 고정·하중 면과 목표 영역 근처의 특징은 보호 규칙으로 남긴다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/cantilever_defeaturing.toml
+[case]
+name = "cantilever_defeaturing"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.1, 0.025, 0.025]
+size = [0.2, 0.05, 0.05]
+
+[[geometry.shapes]]
+type = "box"            # 옆 탭 (얇은 돌출)
+center = [0.15, 0.0575, 0.025]
+size = [0.006, 0.015, 0.006]
+
+[[geometry.shapes]]
+type = "cylinder"       # 가로 구멍
+center = [0.16, 0.025, 0.025]
+axis = [0.0, 1.0, 0.0]
+radius = 0.004
+length = 0.1
+operation = "difference"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0125
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, -1000.0]   # 전체 힘 (N)
+
+[goal]
+type = "displacement"          # "displacement" (영역 평균 변위) 또는 "stress_pnorm" (von Mises p-노름)
+direction = [0.0, 0.0, 1.0]
+name = "tip deflection"
+region = { type = "box", center = [0.195, 0.025, 0.025], size = [0.01, 0.05, 0.05] }
+
+[defeaturing]
+mode = "auto"                  # "off", "suggest" (추천만), "auto" (영향이 작은 특징만 지움)
+feature_radius = 0.008         # 이보다 가는 특징을 찾는다 (m). "auto"면 요소 크기의 1.2배
+tolerance = 0.01               # 지운 특징 모두의 누적 영향 상한 문턱 (1%)
+
+[analysis]
+geometric_nonlinearity = "auto"
+buckling_check = "off"

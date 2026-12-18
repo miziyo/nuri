@@ -1,15 +1,52 @@
 # Driveline 타이어: Magic Formula 노면 상호작용, Magic Formula 타이어, 단순 (미끄럼 없는) 타이어.
 #
-# 포트는 (A 축 회전, H 허브 병진)이다. 타이어 반지름 r [m], 축 각속도 Ω [rad/s], 허브 속도 V [m/s]다.
-# 노면 견인력 F_x [N]가 허브를 앞으로 민다: q_H = −F_x, q_A = r F_x (축은 반작용 토크를 받는다).
-# 일률 r F_x Ω − F_x V = F_x V_sx (V_sx = r Ω − V)는 미끄럼으로 사라진다.
+# 구성은 `.ssc`와 같다 (작업 206):
+#   축 A (회전) — 굴림 반지름 (V_P = R Ω) — [선택 유연부: 스프링 + 감쇠기] — 트레드 T — Magic Formula — 허브 H
+# 트레드 속도 V_T, 허브 속도 V_H로 미끄럼 S를 정하고 견인력 F_x [N]가 허브를 앞으로 민다:
+# q_T = F_x, q_H = −F_x (+ 선택 구름 저항). 일률 F_x (V_T − V_H)는 미끄럼으로 사라진다.
+
+"""
+    smooth_saturation(x, lower, upper, width)
+
+`.ssc`의 smoothSat: x를 [lower, upper]로 자르되 경계 양쪽 폭 width 안은 2차식으로 잇는다.
+값과 기울기 d/dx를 반환한다.
+"""
+@inline function smooth_saturation(x, lower, upper, width)
+    half = width / 2
+    if x <= lower - half
+        return lower, 0.0
+    elseif x < lower + half
+        value = (x * (width - 2 * lower) + x^2) / (2 * width) + (width + 2 * lower)^2 / (8 * width)
+        return value, (width - 2 * lower + 2 * x) / (2 * width)
+    elseif x <= upper - half
+        return x, 1.0
+    elseif x < upper + half
+        value = (x * (width + 2 * upper) - x^2) / (2 * width) - (width - 2 * upper)^2 / (8 * width)
+        return value, (width + 2 * upper - 2 * x) / (2 * width)
+    end
+    return upper, 0.0
+end
+
+"""
+    magic_curve(stiffness, shape, peak, curvature, slip)
+
+D sin(C atan(B κ − E (B κ − atan(B κ))))와 κ 기울기를 반환한다 (B 강성, C 형상, D 최댓값, E 곡률).
+"""
+@inline function magic_curve(stiffness, shape, peak, curvature, slip)
+    scaled = stiffness * slip
+    # φ = B κ − E (B κ − atan(B κ)), dφ/dκ = B − E (B − B / (1 + (B κ)²)).
+    phase = scaled - curvature * (scaled - atan(scaled))
+    phase_slope = stiffness - curvature * (stiffness - stiffness / (1 + scaled^2))
+    angle = shape * atan(phase)
+    value = peak * sin(angle)
+    slope = peak * cos(angle) * shape / (1 + phase^2) * phase_slope
+    return value, slope
+end
 
 """
     MagicFormulaCoefficients(; stiffness_factor=10, shape_factor=1.9, peak_factor=1, curvature_factor=0.97)
 
-Pacejka Magic Formula 계수 (B 강성, C 형상, D 최댓값, E 곡률)다. 정규화 견인력은
-f(κ) = D sin(C atan(B κ − E (B κ − atan(B κ))))이고 F_x = N f(κ)이다.
-기본값 (B, C, D, E) = (10, 1.9, 1, 0.97)은 마른 아스팔트의 대표값이다.
+일정한 Magic Formula 계수 (B, C, D, E)다 (`.ssc`의 constant 매개변수화). F_x = F_z D sin(C atan(B S − E (B S − atan(B S))))다.
 """
 struct MagicFormulaCoefficients
     stiffness_factor::Float64
@@ -29,129 +66,226 @@ end
 """
     magic_formula(coefficients, slip)
 
-정규화 견인력 f(κ)와 기울기 df/dκ를 반환한다.
+정규화 견인력 f(S) = F_x / F_z와 기울기 df/dS를 반환한다 (일정 계수).
 """
 @inline function magic_formula(coefficients::MagicFormulaCoefficients, slip)
-    stiffness = coefficients.stiffness_factor
-    shape = coefficients.shape_factor
-    peak = coefficients.peak_factor
-    curvature = coefficients.curvature_factor
-    scaled = stiffness * slip
-    # φ = B κ − E (B κ − atan(B κ)), dφ/dκ = B − E (B − B / (1 + (B κ)²)).
-    phase = scaled - curvature * (scaled - atan(scaled))
-    phase_slope = stiffness - curvature * (stiffness - stiffness / (1 + scaled^2))
-    # f = D sin(C atan φ), df/dκ = D cos(C atan φ) C / (1 + φ²) dφ/dκ.
-    angle = shape * atan(phase)
-    value = peak * sin(angle)
-    slope = peak * cos(angle) * shape / (1 + phase^2) * phase_slope
-    return value, slope
+    return magic_curve(coefficients.stiffness_factor, coefficients.shape_factor, coefficients.peak_factor,
+        coefficients.curvature_factor, slip)
 end
 
 """
-    TireRoadInteractionMagicFormula(; radius_m=0.3, coefficients=MagicFormulaCoefficients(),
-                                    velocity_threshold_m_s=0.1)
+    MagicFormulaPeak(; normal_force_N=3000, peak_force_N=3500, peak_slip_percent=10)
 
-Simscape Driveline Tire-Road Interaction (Magic Formula). 포트 (A, H), 입력 u₁ = 수직 하중 N [N].
-미끄럼 κ = (r Ω − V) / max(|V|, V_th)로 F_x = max(N, 0) f(κ)다. V_th [m/s]는 정지 근처의 0 나눗셈을 막는다.
+`.ssc`의 기본 매개변수화 (peak)다. 기준 타이어 (F_z0 3139.2 N, F_x0 3381.3 N, κ₀ 10.93 %)의 경험식
+계수 a₁…a₈을 정격 하중 F_z1, 최대 견인력 F_x1, 그때 미끄럼 κ₁ [%]로 비례시킨다.
 """
-struct TireRoadInteractionMagicFormula <: Component
-    radius_m::Float64
-    coefficients::MagicFormulaCoefficients
-    velocity_threshold_m_s::Float64
+struct MagicFormulaPeak
+    load_scale::Float64
+    force_scale::Float64
+    slip_scale::Float64
 
-    function TireRoadInteractionMagicFormula(; radius_m=0.3, coefficients=MagicFormulaCoefficients(),
-                                             velocity_threshold_m_s=0.1)
-        radius_m = checked_positive_parameter(radius_m, :radius_m)
-        velocity_threshold_m_s = checked_positive_parameter(velocity_threshold_m_s, :velocity_threshold_m_s)
-        return new(radius_m, coefficients, velocity_threshold_m_s)
+    function MagicFormulaPeak(; normal_force_N=3000, peak_force_N=3500, peak_slip_percent=10)
+        normal_force_N = checked_positive_parameter(normal_force_N, :normal_force_N)
+        peak_force_N = checked_positive_parameter(peak_force_N, :peak_force_N)
+        peak_slip_percent = checked_positive_parameter(peak_slip_percent, :peak_slip_percent)
+        return new(normal_force_N / 3139.2, peak_force_N / 3381.3, peak_slip_percent / 10.93)
     end
 end
 
-port_domains(::TireRoadInteractionMagicFormula) = (MechanicalRotational, MechanicalTranslational)
-component_inputs(::TireRoadInteractionMagicFormula) = 1
-is_linear(::TireRoadInteractionMagicFormula) = false
-
 """
-    tire_slip(radius_m, threshold_m_s, axle_rad_s, hub_m_s)
+    MagicFormulaPacejka(; nominal_load_N=4000, p_Cx1=1.685, p_Dx1=1.21, p_Dx2=-0.037, p_Ex1=0.344, p_Ex2=0.095,
+                        p_Ex3=-0.02, p_Ex4=0, p_Kx1=21.51, p_Kx2=-0.163, p_Kx3=0.245, p_Hx1=-0.002, p_Hx2=0.002,
+                        p_Vx1=0, p_Vx2=0)
 
-미끄럼 κ와 편미분 (∂κ/∂Ω, ∂κ/∂V)을 반환한다. κ = (r Ω − V) / max(|V|, V_th).
+`.ssc`의 하중 의존 (Pacejka 2002) 매개변수화다. 배율 λ는 모두 1이다. dF_z = (F_z − F_z0)/F_z0로
+
+    S_Hx = p_Hx1 + p_Hx2 dF_z,  κ_x = S + S_Hx,  C = p_Cx1,  D = (p_Dx1 + p_Dx2 dF_z) F_z
+    E = (p_Ex1 + p_Ex2 dF_z + p_Ex3 dF_z²)(1 − sign(κ_x) p_Ex4),  K = F_z (p_Kx1 + p_Kx2 dF_z) exp(p_Kx3 dF_z)
+    B = K / max(C D, 1e-8),  S_Vx = F_z (p_Vx1 + p_Vx2 dF_z),  F_x = D sin(C atan(B κ_x − E (B κ_x − atan(B κ_x)))) + S_Vx
 """
-@inline function tire_slip(radius_m, threshold_m_s, axle_rad_s, hub_m_s)
-    slip_velocity_m_s = radius_m * axle_rad_s - hub_m_s
-    if abs(hub_m_s) > threshold_m_s
-        denominator_m_s = abs(hub_m_s)
-        # ∂|V|/∂V = sign(V).
-        denominator_slope = sign(hub_m_s)
-    else
-        denominator_m_s = threshold_m_s
-        denominator_slope = 0.0
+struct MagicFormulaPacejka
+    nominal_load_N::Float64
+    p_Cx1::Float64
+    p_Dx1::Float64
+    p_Dx2::Float64
+    p_Ex1::Float64
+    p_Ex2::Float64
+    p_Ex3::Float64
+    p_Ex4::Float64
+    p_Kx1::Float64
+    p_Kx2::Float64
+    p_Kx3::Float64
+    p_Hx1::Float64
+    p_Hx2::Float64
+    p_Vx1::Float64
+    p_Vx2::Float64
+
+    function MagicFormulaPacejka(; nominal_load_N=4000, p_Cx1=1.685, p_Dx1=1.21, p_Dx2=-0.037, p_Ex1=0.344,
+                                 p_Ex2=0.095, p_Ex3=-0.02, p_Ex4=0, p_Kx1=21.51, p_Kx2=-0.163, p_Kx3=0.245,
+                                 p_Hx1=-0.002, p_Hx2=0.002, p_Vx1=0, p_Vx2=0)
+        nominal_load_N = checked_positive_parameter(nominal_load_N, :nominal_load_N)
+        p_Cx1 = finite_mechanical_parameter(p_Cx1, :p_Cx1)
+        p_Dx1 = finite_mechanical_parameter(p_Dx1, :p_Dx1)
+        p_Dx2 = finite_mechanical_parameter(p_Dx2, :p_Dx2)
+        p_Ex1 = finite_mechanical_parameter(p_Ex1, :p_Ex1)
+        p_Ex2 = finite_mechanical_parameter(p_Ex2, :p_Ex2)
+        p_Ex3 = finite_mechanical_parameter(p_Ex3, :p_Ex3)
+        p_Ex4 = finite_mechanical_parameter(p_Ex4, :p_Ex4)
+        p_Kx1 = finite_mechanical_parameter(p_Kx1, :p_Kx1)
+        p_Kx2 = finite_mechanical_parameter(p_Kx2, :p_Kx2)
+        p_Kx3 = finite_mechanical_parameter(p_Kx3, :p_Kx3)
+        p_Hx1 = finite_mechanical_parameter(p_Hx1, :p_Hx1)
+        p_Hx2 = finite_mechanical_parameter(p_Hx2, :p_Hx2)
+        p_Vx1 = finite_mechanical_parameter(p_Vx1, :p_Vx1)
+        p_Vx2 = finite_mechanical_parameter(p_Vx2, :p_Vx2)
+        return new(nominal_load_N, p_Cx1, p_Dx1, p_Dx2, p_Ex1, p_Ex2, p_Ex3, p_Ex4,
+            p_Kx1, p_Kx2, p_Kx3, p_Hx1, p_Hx2, p_Vx1, p_Vx2)
     end
-    slip = slip_velocity_m_s / denominator_m_s
-    slip_by_axle = radius_m / denominator_m_s
-    slip_by_hub = -1 / denominator_m_s - slip_velocity_m_s * denominator_slope / denominator_m_s^2
-    return slip, slip_by_axle, slip_by_hub
 end
 
-@inline function evaluate!(residual, jacobian, tire::TireRoadInteractionMagicFormula, view, point, mode)
-    radius_m = tire.radius_m
-    normal_force_N = max(input(point, view, 1), 0.0)
-    slip, slip_by_axle, slip_by_hub = tire_slip(radius_m, tire.velocity_threshold_m_s,
-        across(point, view, 1), across(point, view, 2))
-    normalized, normalized_slope = magic_formula(tire.coefficients, slip)
-    traction_N = normal_force_N * normalized
-    traction_by_axle = normal_force_N * normalized_slope * slip_by_axle
-    traction_by_hub = normal_force_N * normalized_slope * slip_by_hub
-    add_flow!(residual, view, 1, radius_m * traction_N)
-    add_flow!(residual, view, 2, -traction_N)
-    axle_node = port_node(view, 1)
+"""
+    magic_formula_force(parameters, normal_force_N, slip)
+
+견인력 F_x [N]와 ∂F_x/∂S를 반환한다. F_z = max(N, 0)이다.
+"""
+@inline function magic_formula_force(coefficients::MagicFormulaCoefficients, normal_force_N, slip)
+    load_N = max(normal_force_N, 0.0)
+    value, slope = magic_formula(coefficients, slip)
+    return load_N * value, load_N * slope
+end
+
+@inline function magic_formula_force(peak::MagicFormulaPeak, normal_force_N, slip)
+    load_N = max(normal_force_N, 0.0) / peak.load_scale
+    # 경험식 계수 (κ는 % 단위).
+    peak_factor = -21.3 * load_N / 1e6 + 1144 / 1000
+    shape = 1.65
+    stiffness = (49.6 * load_N / 1e6 + 226 / 1000) / (shape * peak_factor * exp(0.069 * load_N / 1000))
+    curvature = -0.006 * (load_N / 1000)^2 + 0.056 * load_N / 1000 + 0.486
+    slip_percent_per_slip = 100 / peak.slip_scale
+    value, slope = magic_curve(stiffness, shape, peak_factor, curvature, slip_percent_per_slip * slip)
+    force_factor = peak.force_scale * load_N
+    return force_factor * value, force_factor * slope * slip_percent_per_slip
+end
+
+@inline function magic_formula_force(pacejka::MagicFormulaPacejka, normal_force_N, slip)
+    load_N = max(normal_force_N, 0.0)
+    load_change = (load_N - pacejka.nominal_load_N) / pacejka.nominal_load_N
+    shifted = slip + pacejka.p_Hx1 + pacejka.p_Hx2 * load_change
+    shape = pacejka.p_Cx1
+    peak_N = (pacejka.p_Dx1 + pacejka.p_Dx2 * load_change) * load_N
+    curvature = (pacejka.p_Ex1 + pacejka.p_Ex2 * load_change + pacejka.p_Ex3 * load_change^2) *
+        (1 - sign(shifted) * pacejka.p_Ex4)
+    slip_stiffness = load_N * (pacejka.p_Kx1 + pacejka.p_Kx2 * load_change) * exp(pacejka.p_Kx3 * load_change)
+    stiffness = slip_stiffness / max(shape * peak_N, 1e-8)
+    value, slope = magic_curve(stiffness, shape, peak_N, curvature, shifted)
+    vertical_shift_N = load_N * (pacejka.p_Vx1 + pacejka.p_Vx2 * load_change)
+    return value + vertical_shift_N, slope
+end
+
+"""
+    tire_slip(tread_m_s, hub_m_s; low_speed_m_s=1, transition_m_s=0.1, slip_min=-1.5, slip_max=1.5)
+
+`.ssc`의 미끄럼 S와 편미분 (∂S/∂V_T, ∂S/∂V_H)을 반환한다.
+
+    |V_x| = smoothSat(|V_H|, V_low, 1e8, w),  S = smoothSat((V_T − V_H) / |V_x|, S_min, S_max, w)
+"""
+@inline function tire_slip(tread_m_s, hub_m_s; low_speed_m_s=1.0, transition_m_s=0.1, slip_min=-1.5,
+                           slip_max=1.5)
+    speed_m_s, speed_slope = smooth_saturation(abs(hub_m_s), low_speed_m_s, 1e8, transition_m_s)
+    speed_by_hub = speed_slope * sign(hub_m_s)
+    raw = (tread_m_s - hub_m_s) / speed_m_s
+    raw_by_tread = 1 / speed_m_s
+    raw_by_hub = -1 / speed_m_s - raw / speed_m_s * speed_by_hub
+    slip, slip_slope = smooth_saturation(raw, slip_min, slip_max, transition_m_s)
+    return slip, slip_slope * raw_by_tread, slip_slope * raw_by_hub
+end
+
+"""
+    MagicFormulaTread(; coefficients=MagicFormulaPeak(), low_speed_m_s=1, transition_m_s=0.1, slip_min=-1.5,
+                      slip_max=1.5, rolling_resistance=0, resistance_velocity_m_s=1e-3)
+
+트레드 T와 허브 H (둘 다 병진) 사이의 Magic Formula 힘이다. 입력 u₁ = 수직 하중 N [N], 출력 y₁ = 미끄럼 S다.
+q_T = F_x, q_H = −F_x + f_R이다. 구름 저항 계수 c_R > 0이면 f_R = c_R max(N, 0) tanh(4 V_H / v_th)
+(`.ssc`의 constant 구름 저항, N < 1e-4이면 0)다.
+"""
+struct MagicFormulaTread{P} <: Component
+    coefficients::P
+    low_speed_m_s::Float64
+    transition_m_s::Float64
+    slip_min::Float64
+    slip_max::Float64
+    rolling_resistance::Float64
+    resistance_velocity_m_s::Float64
+
+    function MagicFormulaTread(; coefficients=MagicFormulaPeak(), low_speed_m_s=1, transition_m_s=0.1,
+                               slip_min=-1.5, slip_max=1.5, rolling_resistance=0, resistance_velocity_m_s=1e-3)
+        low_speed_m_s = checked_positive_parameter(low_speed_m_s, :low_speed_m_s)
+        transition_m_s = checked_positive_parameter(transition_m_s, :transition_m_s)
+        slip_min = finite_mechanical_parameter(slip_min, :slip_min)
+        slip_max = finite_mechanical_parameter(slip_max, :slip_max)
+        if slip_min >= slip_max
+            throw(ArgumentError("slip_min must be less than slip_max"))
+        end
+        rolling_resistance = checked_nonnegative_parameter(rolling_resistance, :rolling_resistance)
+        resistance_velocity_m_s = checked_positive_parameter(resistance_velocity_m_s, :resistance_velocity_m_s)
+        return new{typeof(coefficients)}(coefficients, low_speed_m_s, transition_m_s, slip_min, slip_max,
+            rolling_resistance, resistance_velocity_m_s)
+    end
+end
+
+port_domains(::MagicFormulaTread) = (MechanicalTranslational, MechanicalTranslational)
+component_inputs(::MagicFormulaTread) = 1
+component_outputs(::MagicFormulaTread) = 1
+is_linear(::MagicFormulaTread) = false
+
+@inline function tread_slip(tread::MagicFormulaTread, view, point)
+    return tire_slip(across(point, view, 1), across(point, view, 2); low_speed_m_s=tread.low_speed_m_s,
+        transition_m_s=tread.transition_m_s, slip_min=tread.slip_min, slip_max=tread.slip_max)
+end
+
+@inline function evaluate!(residual, jacobian, tread::MagicFormulaTread, view, point, mode)
+    normal_force_N = input(point, view, 1)
+    slip, slip_by_tread, slip_by_hub = tread_slip(tread, view, point)
+    traction_N, traction_slope = magic_formula_force(tread.coefficients, normal_force_N, slip)
+    tread_node = port_node(view, 1)
     hub_node = port_node(view, 2)
-    add_jacobian!(jacobian, axle_node, axle_node, radius_m * traction_by_axle)
-    add_jacobian!(jacobian, axle_node, hub_node, radius_m * traction_by_hub)
-    add_jacobian!(jacobian, hub_node, axle_node, -traction_by_axle)
-    add_jacobian!(jacobian, hub_node, hub_node, -traction_by_hub)
+    add_flow!(residual, view, 1, traction_N)
+    add_flow!(residual, view, 2, -traction_N)
+    add_jacobian!(jacobian, tread_node, tread_node, traction_slope * slip_by_tread)
+    add_jacobian!(jacobian, tread_node, hub_node, traction_slope * slip_by_hub)
+    add_jacobian!(jacobian, hub_node, tread_node, -traction_slope * slip_by_tread)
+    add_jacobian!(jacobian, hub_node, hub_node, -traction_slope * slip_by_hub)
+    if tread.rolling_resistance > 0 && normal_force_N >= 1e-4
+        scale_N = tread.rolling_resistance * normal_force_N
+        argument = 4 * across(point, view, 2) / tread.resistance_velocity_m_s
+        add_flow!(residual, view, 2, scale_N * tanh(argument))
+        add_jacobian!(jacobian, hub_node, hub_node, scale_N * (1 - tanh(argument)^2) * 4 / tread.resistance_velocity_m_s)
+    end
+    return nothing
+end
+
+@inline function component_outputs!(y, tread::MagicFormulaTread, view, point, mode)
+    y[view.outputs[1]] = tread_slip(tread, view, point)[1]
     return nothing
 end
 
 """
-    TireMagicFormula(; radius_m=0.3, inertia_kg_m2=1, coefficients=MagicFormulaCoefficients(),
-                     velocity_threshold_m_s=0.1, initial_velocity_rad_s=0)
+    WheelAxle(; radius_m=0.3)
 
-Simscape Driveline Tire (Magic Formula)의 합성 부품이다. 포트 (A, H), 입력 u₁ = 수직 하중 N [N].
-축 A에 타이어 관성 J [kg·m²]를 달고 `TireRoadInteractionMagicFormula`로 노면 힘을 계산한다.
+굴림 반지름 R의 바퀴와 축이다. 포트 (A 회전, P 병진)이고 V_P = R Ω_A를 구속한다 (`.ssc`의 t + R f = 0).
+내부 미지수 F [N]로 q_A = R F, q_P = −F다 (일률 손실 없음).
 """
-struct TireMagicFormula <: CompositeComponent
-    parts::Vector{Tuple{String, Component, Tuple}}
-
-    function TireMagicFormula(; radius_m=0.3, inertia_kg_m2=1, coefficients=MagicFormulaCoefficients(),
-                              velocity_threshold_m_s=0.1, initial_velocity_rad_s=0)
-        inertia = Inertia(; inertia_kg_m2=inertia_kg_m2, initial_velocity_rad_s=initial_velocity_rad_s)
-        interaction = TireRoadInteractionMagicFormula(; radius_m=radius_m, coefficients=coefficients,
-            velocity_threshold_m_s=velocity_threshold_m_s)
-        parts = Tuple{String, Component, Tuple}[("inertia", inertia, (1,)), ("road", interaction, (1, 2))]
-        return new(parts)
-    end
-end
-
-composite_parts(tire::TireMagicFormula) = tire.parts
-composite_port_domains(::TireMagicFormula) = (MechanicalRotational, MechanicalTranslational)
-
-"""
-    TireSimple(; radius_m=0.3)
-
-Simscape Driveline Tire (Simple)의 미끄럼 없는 굴림이다. 포트 (A, H)이고 V_H = r Ω_A를 구속한다.
-내부 미지수 F [N]는 허브를 미는 견인력이며 q_H = −F, q_A = r F다 (일률 손실 없음).
-"""
-struct TireSimple <: Component
+struct WheelAxle <: Component
     radius_m::Float64
 
-    TireSimple(; radius_m=0.3) = new(checked_positive_parameter(radius_m, :radius_m))
+    WheelAxle(; radius_m=0.3) = new(checked_positive_parameter(radius_m, :radius_m))
 end
 
-port_domains(::TireSimple) = (MechanicalRotational, MechanicalTranslational)
-component_internals(::TireSimple) = 1
+port_domains(::WheelAxle) = (MechanicalRotational, MechanicalTranslational)
+component_internals(::WheelAxle) = 1
 
-@inline function evaluate!(residual, jacobian, tire::TireSimple, view, point, mode)
-    radius_m = tire.radius_m
+@inline function evaluate!(residual, jacobian, wheel::WheelAxle, view, point, mode)
+    radius_m = wheel.radius_m
     traction_N = internal(point, view, 1)
     axle_node = port_node(view, 1)
     hub_node = port_node(view, 2)
@@ -160,9 +294,110 @@ component_internals(::TireSimple) = 1
     add_flow!(residual, view, 2, -traction_N)
     add_jacobian!(jacobian, axle_node, row, radius_m)
     add_jacobian!(jacobian, hub_node, row, -1.0)
-    # 구속식 V_H − r Ω_A = 0.
+    # 구속식 V_P − R Ω_A = 0.
     add_equation!(residual, view, 1, across(point, view, 2) - radius_m * across(point, view, 1))
     add_jacobian!(jacobian, row, hub_node, 1.0)
     add_jacobian!(jacobian, row, axle_node, -radius_m)
     return nothing
 end
+
+# 타이어 합성의 공통 부분: 굴림 반지름, 선택 유연부, 트레드 힘, 선택 관성.
+function magic_tire_parts(radius_m, tread, compliance, stiffness_N_m, damping_N_s_m, inertia, inertia_kg_m2,
+                          initial_velocity_rad_s)
+    parts = Tuple{String, Component, Tuple}[]
+    if inertia
+        push!(parts, ("inertia", Inertia(; inertia_kg_m2=inertia_kg_m2, initial_velocity_rad_s=initial_velocity_rad_s),
+            (1,)))
+    end
+    if compliance
+        push!(parts, ("rolling_radius", WheelAxle(; radius_m=radius_m), (1, "contact")))
+        push!(parts, ("spring", TranslationalSpring(; stiffness_N_m=stiffness_N_m), ("contact", "tread")))
+        push!(parts, ("damper", TranslationalDamper(; damping_N_s_m=damping_N_s_m), ("contact", "tread")))
+    else
+        push!(parts, ("rolling_radius", WheelAxle(; radius_m=radius_m), (1, "tread")))
+    end
+    push!(parts, ("road", tread, ("tread", 2)))
+    return parts
+end
+
+"""
+    TireRoadInteractionMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), low_speed_m_s=1,
+                                    transition_m_s=0.1, slip_min=-1.5, slip_max=1.5)
+
+Simscape Driveline Tire-Road Interaction (Magic Formula). 포트 (A 축, H 허브), 입력 u₁ = 수직 하중 N [N],
+출력 y₁ = 미끄럼 S다. 굴림 반지름 R로 트레드 속도 V_T = R Ω이고 `MagicFormulaTread`가 힘을 낸다.
+"""
+struct TireRoadInteractionMagicFormula <: CompositeComponent
+    parts::Vector{Tuple{String, Component, Tuple}}
+
+    function TireRoadInteractionMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), low_speed_m_s=1,
+                                             transition_m_s=0.1, slip_min=-1.5, slip_max=1.5)
+        tread = MagicFormulaTread(; coefficients=coefficients, low_speed_m_s=low_speed_m_s,
+            transition_m_s=transition_m_s, slip_min=slip_min, slip_max=slip_max)
+        return new(magic_tire_parts(radius_m, tread, false, 1.0, 0.0, false, 1.0, 0.0))
+    end
+end
+
+composite_parts(tire::TireRoadInteractionMagicFormula) = tire.parts
+composite_port_domains(::TireRoadInteractionMagicFormula) = (MechanicalRotational, MechanicalTranslational)
+
+"""
+    TireMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), compliance=false, stiffness_N_m=1e6,
+                     damping_N_s_m=1000, inertia=false, inertia_kg_m2=1, initial_velocity_rad_s=0,
+                     rolling_resistance=0, resistance_velocity_m_s=1e-3, low_speed_m_s=1, transition_m_s=0.1,
+                     slip_min=-1.5, slip_max=1.5)
+
+Simscape Driveline Tire (Magic Formula). 포트 (A, H), 입력 u₁ = 수직 하중 N [N], 출력 y₁ = 미끄럼 S다.
+축 — 굴림 반지름 — (선택) 세로 유연부 스프링 k + 감쇠기 c — 트레드 — Magic Formula — 허브의 순서이고,
+선택 관성 J (기본 끔)를 축에 단다. 구름 저항 계수 c_R > 0이면 허브에 c_R N tanh(4 V_H / v_th)를 더한다.
+"""
+struct TireMagicFormula <: CompositeComponent
+    parts::Vector{Tuple{String, Component, Tuple}}
+
+    function TireMagicFormula(; radius_m=0.3, coefficients=MagicFormulaPeak(), compliance=false, stiffness_N_m=1e6,
+                              damping_N_s_m=1000, inertia=false, inertia_kg_m2=1, initial_velocity_rad_s=0,
+                              rolling_resistance=0, resistance_velocity_m_s=1e-3, low_speed_m_s=1,
+                              transition_m_s=0.1, slip_min=-1.5, slip_max=1.5)
+        tread = MagicFormulaTread(; coefficients=coefficients, low_speed_m_s=low_speed_m_s,
+            transition_m_s=transition_m_s, slip_min=slip_min, slip_max=slip_max,
+            rolling_resistance=rolling_resistance, resistance_velocity_m_s=resistance_velocity_m_s)
+        return new(magic_tire_parts(radius_m, tread, compliance, stiffness_N_m, damping_N_s_m, inertia,
+            inertia_kg_m2, initial_velocity_rad_s))
+    end
+end
+
+composite_parts(tire::TireMagicFormula) = tire.parts
+composite_port_domains(::TireMagicFormula) = (MechanicalRotational, MechanicalTranslational)
+
+"""
+    TireSimple(; radius_m=0.3, compliance=false, stiffness_N_m=1e6, damping_N_s_m=1000, inertia=false,
+               inertia_kg_m2=1, initial_velocity_rad_s=0)
+
+Simscape Driveline Tire (Simple)의 미끄럼 없는 굴림이다. 포트 (A, H)이고 바퀴 축과 허브는 V_H = r Ω를 지킨다.
+유연부를 켜면 A와 바퀴 축 사이에 회전 스프링 k r²와 감쇠기 c r²를 둔다 (`.ssc`와 같다).
+관성을 켜면 바퀴 축 (유연부가 없으면 A)에 J를 단다.
+"""
+struct TireSimple <: CompositeComponent
+    parts::Vector{Tuple{String, Component, Tuple}}
+
+    function TireSimple(; radius_m=0.3, compliance=false, stiffness_N_m=1e6, damping_N_s_m=1000, inertia=false,
+                        inertia_kg_m2=1, initial_velocity_rad_s=0)
+        wheel = WheelAxle(; radius_m=radius_m)
+        radius_m = wheel.radius_m
+        parts = Tuple{String, Component, Tuple}[]
+        axle = compliance ? "wheel" : 1
+        if compliance
+            push!(parts, ("spring", RotationalSpring(; stiffness_N_m_rad=stiffness_N_m * radius_m^2), (1, "wheel")))
+            push!(parts, ("damper", RotationalDamper(; damping_N_m_s_rad=damping_N_s_m * radius_m^2), (1, "wheel")))
+        end
+        if inertia
+            push!(parts, ("inertia", Inertia(; inertia_kg_m2=inertia_kg_m2,
+                initial_velocity_rad_s=initial_velocity_rad_s), (axle,)))
+        end
+        push!(parts, ("wheel_axle", wheel, (axle, 2)))
+        return new(parts)
+    end
+end
+
+composite_parts(tire::TireSimple) = tire.parts
+composite_port_domains(::TireSimple) = (MechanicalRotational, MechanicalTranslational)

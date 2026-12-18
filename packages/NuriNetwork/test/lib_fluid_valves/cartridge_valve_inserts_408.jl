@@ -25,12 +25,19 @@
     # 파일럿 압력이 높으면 닫힌다 (누설).
     residual, _ = valve_residual(valve, [pressure_a, pressure_b, 3e6])
     @test residual[1] ≈ expected_il_orifice_flow(1e-10, pressure_a, pressure_b) rtol = 1e-10
-    for candidate in (valve, conical, CartridgeValveInsertIL(), CartridgeValveInsertH(), CartridgeValveInsertConicalH())
+    static_h = (CartridgeValveInsertH(; opening_dynamics=false), CartridgeValveInsertConicalH(; opening_dynamics=false))
+    for candidate in (valve, conical, CartridgeValveInsertIL(), static_h...)
         check_valve_jacobian(candidate, [pressure_a, pressure_b, pressure_x]; rtol=1e-5)
     end
-    hydraulic = CartridgeValveInsertH(; smoothing_factor=0)
+    # H: IL과 같은 면적·스프링으로 두면 같은 F̂를 쓴다.
+    hydraulic = CartridgeValveInsertH(; maximum_area_m2=1e-4, poppet_area_A_m2=1e-4, pilot_area_ratio=0.5,
+        preload_N=25, stiffness_N_m=15e3, opening_dynamics=false, smoothing_factor=0)
     residual, _ = valve_residual(hydraulic, [pressure_a, pressure_b, pressure_x])
-    @test residual[1] ≈ expected_h_orifice_flow(1e-12 + force_fraction * (1e-4 - 1e-12), pressure_a - pressure_b) rtol = 1e-8
+    expected = expected_h_orifice_flow(1e-12 + force_fraction * (1e-4 - 1e-12), pressure_a - pressure_b;
+        low_Pa=pressure_b)
+    @test residual[1] ≈ expected rtol = 1e-8
+    # H 기본값 (Simscape 매개변수표): 열림 지연이 켜져 있고 시작 면적은 누설 면적이다.
+    @test initial_states(CartridgeValveInsertH()) == [1e-12]
     dynamic = CartridgeValveInsertIL(; seat=:linear, opening_dynamics=true)
     @test initial_states(dynamic) == [1e-10]
     @test_throws ArgumentError CartridgeValveInsertIL(; pilot_area_ratio=1)

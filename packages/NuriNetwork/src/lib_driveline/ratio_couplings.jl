@@ -39,28 +39,37 @@ function checked_compliance(stiffness_N_m_rad, damping_N_m_s_rad)
 end
 
 """
-    VariableRatioTransmission(; minimum_ratio=1e-3, stiffness_N_m_rad=1e5, damping_N_m_s_rad=100,
+    VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
                               initial_deflection_rad=0)
 
-Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은 기어비 r = ω_B / ω_F [무차원]다.
-|r|이 minimum_ratio보다 작으면 r = sign(u₁) r_min (u₁ = 0이면 r_min)으로 자른다.
-연결부 유연성으로 dδ/dt = ω_B − r ω_F, τ = k δ + c (ω_B − r ω_F), q_B = τ, q_F = −r τ [N·m]다.
+Simscape Driveline Variable Ratio Transmission. 포트는 (B, F), 입력 u₁은 기어비 g = ω_B / ω_F [무차원]다.
+연결부 유연성 (`.ssc` 기본 k 5e5, c 5e3)으로 미끄럼 w = ω_B − g ω_F를 적분한다.
+|g|이 문턱 g_th보다 작으면 연결을 끊는 가중 α로 g = 0 근처를 부드럽게 넘긴다 (`.ssc`와 같다):
+
+    u = min(|g| / g_th, 1),  α = 3u² − 2u³
+    dδ/dt = α w − (k / c) δ (1 − α)
+    τ = α (k δ + c w),  q_B = τ,  q_F = −g τ [N·m]
+
+α = 0이면 토크가 없고 δ는 시간 상수 c / k로 0에 돌아간다. `.ssc`의 상태 φ는 −δ다.
 """
 struct VariableRatioTransmission <: Component
-    minimum_ratio::Float64
+    ratio_threshold::Float64
     stiffness_N_m_rad::Float64
     damping_N_m_s_rad::Float64
     initial_deflection_rad::Float64
 
-    function VariableRatioTransmission(; minimum_ratio=1e-3, stiffness_N_m_rad=1e5, damping_N_m_s_rad=100,
+    function VariableRatioTransmission(; ratio_threshold=0.01, stiffness_N_m_rad=5e5, damping_N_m_s_rad=5e3,
                                        initial_deflection_rad=0)
-        minimum_ratio = finite_mechanical_parameter(minimum_ratio, :minimum_ratio)
-        if minimum_ratio <= 0
-            throw(ArgumentError("minimum_ratio must be positive"))
+        ratio_threshold = finite_mechanical_parameter(ratio_threshold, :ratio_threshold)
+        if ratio_threshold <= 0
+            throw(ArgumentError("ratio_threshold must be positive"))
         end
         stiffness_N_m_rad, damping_N_m_s_rad = checked_compliance(stiffness_N_m_rad, damping_N_m_s_rad)
+        if damping_N_m_s_rad <= 0
+            throw(ArgumentError("damping_N_m_s_rad must be positive"))
+        end
         initial_deflection_rad = finite_mechanical_parameter(initial_deflection_rad, :initial_deflection_rad)
-        return new(minimum_ratio, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
+        return new(ratio_threshold, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
     end
 end
 
@@ -68,92 +77,121 @@ port_domains(::VariableRatioTransmission) = (MechanicalRotational, MechanicalRot
 component_states(::VariableRatioTransmission) = 1
 component_inputs(::VariableRatioTransmission) = 1
 is_linear(::VariableRatioTransmission) = false
-# 상태 미분 dδ/dt의 ∂/∂ω_F = −r이 입력에 따라 바뀐다.
+# 상태 미분 dδ/dt의 ∂/∂ω_F = −α g가 입력에 따라 바뀐다.
 has_state_dependent_coefficients(::VariableRatioTransmission) = true
 initial_states(component::VariableRatioTransmission) = [component.initial_deflection_rad]
 
-# 입력 기어비를 |r| ≥ r_min으로 자른다.
-@inline function transmission_ratio(component::VariableRatioTransmission, point, view)
-    requested_ratio = input(point, view, 1)
-    if abs(requested_ratio) >= component.minimum_ratio
-        return requested_ratio
-    end
-    if requested_ratio < 0
-        return -component.minimum_ratio
-    end
-    return component.minimum_ratio
+"""
+    transmission_engagement(component, ratio)
+
+기어비 g의 연결 가중 α = 3u² − 2u³ (u = min(|g| / g_th, 1))를 반환한다.
+"""
+@inline function transmission_engagement(component::VariableRatioTransmission, ratio)
+    fraction = min(abs(ratio) / component.ratio_threshold, 1.0)
+    return fraction^2 * (3 - 2 * fraction)
 end
 
 @inline function evaluate!(residual, jacobian, component::VariableRatioTransmission, view, point, mode)
-    ratio = transmission_ratio(component, point, view)
-    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio, component.stiffness_N_m_rad,
-        component.damping_N_m_s_rad, state(point, view, 1))
+    ratio = input(point, view, 1)
+    engagement = transmission_engagement(component, ratio)
+    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio,
+        engagement * component.stiffness_N_m_rad, engagement * component.damping_N_m_s_rad, state(point, view, 1))
 end
 
 @inline function state_derivatives!(dx, component::VariableRatioTransmission, view, point, mode)
-    ratio = transmission_ratio(component, point, view)
-    dx[view.states[1]] = across(point, view, 1) - ratio * across(point, view, 2)
+    ratio = input(point, view, 1)
+    engagement = transmission_engagement(component, ratio)
+    slip_rad_s = across(point, view, 1) - ratio * across(point, view, 2)
+    relaxation_per_s = component.stiffness_N_m_rad / component.damping_N_m_s_rad
+    dx[view.states[1]] = engagement * slip_rad_s - relaxation_per_s * state(point, view, 1) * (1 - engagement)
     return nothing
 end
 
 """
-    UniversalJoint(; bend_angle_rad=0.3, initial_angle_rad=0, stiffness_N_m_rad=1e5, damping_N_m_s_rad=100,
-                   initial_deflection_rad=0)
+    UniversalJoint(; maximum_bend_angle_rad=π/4, initial_angle_rad=0, stiffness_N_m_rad=1e6,
+                   damping_N_m_s_rad=1e3, initial_torque_N_m=0)
 
-Simscape Driveline Universal Joint (카르단 조인트). 포트는 (B, F)다. 굽힘각 β [rad] (0 ≤ β < π/2)와
-B축 회전각 θ_B [rad]로 속도비는
+Simscape Driveline Universal Joint (카르단 조인트). 포트는 (B, F), 입력 u₁은 굽힘각 A [rad]다.
+A는 ±A_max로 자른다 (0 < A_max < π/2). B축 회전각 θ_B로 속도비는
 
-    ω_F / ω_B = cos β / (1 − sin²β cos²θ_B),  즉 r = ω_B / ω_F = (1 − sin²β cos²θ_B) / cos β
+    r = ω_F / ω_B = cos A / (1 − sin²A cos²θ_B)
 
-이다. 상태는 θ_B (dθ_B/dt = ω_B)와 연결부 변형 δ다. 토크는 `VariableRatioTransmission`과 같은 유연 연결 식이다.
+이다 (`.ssc`와 같다). `.ssc`의 기본값은 강체 연결이지만 이 구속은 상태 θ_B에 비선형이라 회로망 풀이기가
+다루지 못한다. 그래서 `.ssc`의 유연성 선택지 (k 1e6, b 1e3)를 항상 쓴다:
+
+    dθ_B/dt = ω_B,  dδ/dt = ω_F − r ω_B,  τ = k δ + b (ω_F − r ω_B)
+    F로 들어가는 토크 q_F = τ,  B로 들어가는 토크 q_B = −r τ
+
+상태는 (θ_B, δ)이고 처음 δ = τ₀ / k다.
 """
 struct UniversalJoint <: Component
-    bend_angle_rad::Float64
+    maximum_bend_angle_rad::Float64
     initial_angle_rad::Float64
     stiffness_N_m_rad::Float64
     damping_N_m_s_rad::Float64
-    initial_deflection_rad::Float64
+    initial_torque_N_m::Float64
 
-    function UniversalJoint(; bend_angle_rad=0.3, initial_angle_rad=0, stiffness_N_m_rad=1e5,
-                            damping_N_m_s_rad=100, initial_deflection_rad=0)
-        bend_angle_rad = finite_mechanical_parameter(bend_angle_rad, :bend_angle_rad)
-        if bend_angle_rad < 0 || bend_angle_rad >= pi / 2
-            throw(ArgumentError("bend_angle_rad must be in [0, π/2)"))
+    function UniversalJoint(; maximum_bend_angle_rad=pi / 4, initial_angle_rad=0, stiffness_N_m_rad=1e6,
+                            damping_N_m_s_rad=1e3, initial_torque_N_m=0)
+        maximum_bend_angle_rad = finite_mechanical_parameter(maximum_bend_angle_rad, :maximum_bend_angle_rad)
+        if maximum_bend_angle_rad <= 0 || maximum_bend_angle_rad >= pi / 2
+            throw(ArgumentError("maximum_bend_angle_rad must be in (0, π/2)"))
         end
         initial_angle_rad = finite_mechanical_parameter(initial_angle_rad, :initial_angle_rad)
         stiffness_N_m_rad, damping_N_m_s_rad = checked_compliance(stiffness_N_m_rad, damping_N_m_s_rad)
-        initial_deflection_rad = finite_mechanical_parameter(initial_deflection_rad, :initial_deflection_rad)
-        return new(bend_angle_rad, initial_angle_rad, stiffness_N_m_rad, damping_N_m_s_rad, initial_deflection_rad)
+        initial_torque_N_m = finite_mechanical_parameter(initial_torque_N_m, :initial_torque_N_m)
+        return new(maximum_bend_angle_rad, initial_angle_rad, stiffness_N_m_rad, damping_N_m_s_rad,
+            initial_torque_N_m)
     end
 end
 
 port_domains(::UniversalJoint) = (MechanicalRotational, MechanicalRotational)
 component_states(::UniversalJoint) = 2
+component_inputs(::UniversalJoint) = 1
 is_linear(::UniversalJoint) = false
 has_state_dependent_coefficients(::UniversalJoint) = true
-initial_states(component::UniversalJoint) = [component.initial_angle_rad, component.initial_deflection_rad]
+function initial_states(component::UniversalJoint)
+    return [component.initial_angle_rad, component.initial_torque_N_m / component.stiffness_N_m_rad]
+end
 
 """
     universal_joint_ratio(bend_angle_rad, base_angle_rad)
 
-카르단 조인트의 속도비 r = ω_B / ω_F = (1 − sin²β cos²θ_B) / cos β를 반환한다.
+카르단 조인트의 속도비 r = ω_F / ω_B = cos A / (1 − sin²A cos²θ_B)를 반환한다.
 """
 @inline function universal_joint_ratio(bend_angle_rad, base_angle_rad)
     sine_bend = sin(bend_angle_rad)
     cosine_base = cos(base_angle_rad)
-    return (1 - sine_bend^2 * cosine_base^2) / cos(bend_angle_rad)
+    return cos(bend_angle_rad) / (1 - sine_bend^2 * cosine_base^2)
+end
+
+@inline function universal_joint_ratio(component::UniversalJoint, view, point)
+    limit = component.maximum_bend_angle_rad
+    bend_angle_rad = clamp(input(point, view, 1), -limit, limit)
+    return universal_joint_ratio(bend_angle_rad, state(point, view, 1))
 end
 
 @inline function evaluate!(residual, jacobian, component::UniversalJoint, view, point, mode)
-    ratio = universal_joint_ratio(component.bend_angle_rad, state(point, view, 1))
-    return evaluate_ratio_coupling!(residual, jacobian, view, point, ratio, component.stiffness_N_m_rad,
-        component.damping_N_m_s_rad, state(point, view, 2))
+    ratio = universal_joint_ratio(component, view, point)
+    base_node = port_node(view, 1)
+    follower_node = port_node(view, 2)
+    damping = component.damping_N_m_s_rad
+    slip_rad_s = across(point, view, 2) - ratio * across(point, view, 1)
+    torque_N_m = component.stiffness_N_m_rad * state(point, view, 2) + damping * slip_rad_s
+    add_flow!(residual, view, 2, torque_N_m)
+    add_flow!(residual, view, 1, -ratio * torque_N_m)
+    # ∂τ/∂ω_F = b, ∂τ/∂ω_B = −b r.
+    add_jacobian!(jacobian, follower_node, follower_node, damping)
+    add_jacobian!(jacobian, follower_node, base_node, -damping * ratio)
+    add_jacobian!(jacobian, base_node, follower_node, -ratio * damping)
+    add_jacobian!(jacobian, base_node, base_node, ratio^2 * damping)
+    return nothing
 end
 
 @inline function state_derivatives!(dx, component::UniversalJoint, view, point, mode)
-    ratio = universal_joint_ratio(component.bend_angle_rad, state(point, view, 1))
+    ratio = universal_joint_ratio(component, view, point)
     base_velocity_rad_s = across(point, view, 1)
     dx[view.states[1]] = base_velocity_rad_s
-    dx[view.states[2]] = base_velocity_rad_s - ratio * across(point, view, 2)
+    dx[view.states[2]] = across(point, view, 2) - ratio * base_velocity_rad_s
     return nothing
 end
