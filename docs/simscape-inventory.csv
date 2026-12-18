@@ -436,7 +436,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","Lines","Transmission Line (Three-Phase)","ee_lib/Passive/Lines/Transmission Line (Three-Phase)",""
 "Simscape Electrical","Passive","Lines","Transmission Line","ee_lib/Passive/Lines/Transmission Line","lib_electrical/bench_transformers_lines (309a L1, L2)"
 "Simscape Electrical","Passive","","Magnetic Core","ee_lib/Passive/Magnetic Core",""
-"Simscape Electrical","Passive","","Nonlinear Inductor","ee_lib/Passive/Nonlinear Inductor",""
+"Simscape Electrical","Passive","","Nonlinear Inductor","ee_lib/Passive/Nonlinear Inductor","lib_electrical/bench_nonlinear_inductor (310g N1~N4)"
 "Simscape Electrical","Passive","","Nonlinear Reluctance","ee_lib/Passive/Nonlinear Reluctance",""
 "Simscape Electrical","Passive","","Passive Harmonic Filter (Three-Phase)","ee_lib/Passive/Passive Harmonic Filter (Three-Phase)",""
 "Simscape Electrical","Passive","","Potentiometer","ee_lib/Passive/Potentiometer","lib_electrical/bench_passives (300 P3)"

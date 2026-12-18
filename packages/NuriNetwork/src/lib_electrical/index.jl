@@ -212,3 +212,9 @@ include("variable_loads.jl")
 include("case_registry_310f.jl")
 
 export VariableLoadThreePhase, variable_load_conductance, VariableLoadLaggingThreePhase, variable_load_lagging_rl
+
+# 작업 310g: Nonlinear Inductor.
+include("nonlinear_inductor.jl")
+include("case_registry_310g.jl")
+
+export NonlinearInductor, nonlinear_inductor_current
