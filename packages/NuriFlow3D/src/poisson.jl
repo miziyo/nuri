@@ -54,15 +54,7 @@ f_d는 d 방향 묶음 수다. 등방 묶음 (f = 2)이면 가는 면 4개의 �
 """
 function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}; minimum_cells::Integer=2, smoothing::Integer=2)
     finest = PoissonLevel(grid.dims)
-    finest.face_coefficient .= fluid_fraction
-    # 영역 경계 면 (번호 2와 N+2)과 유령 면은 0: 경계에서 ∂φ/∂n = 0.
-    for d in 1:3
-        selector = Any[Colon(), Colon(), Colon()]
-        for index in (1, 2, grid.dims[d] + 2)
-            selector[d] = index:index
-            view(finest.face_coefficient, selector..., d) .= 0.0
-        end
-    end
+    set_finest_coefficients!(finest, fluid_fraction)
     levels = [finest]
     while true
         current = levels[end].dims
@@ -85,6 +77,36 @@ function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}
     end
     size3 = size(finest.solution)
     return MultigridPoisson(levels, zeros(size3), zeros(size3), zeros(size3), smoothing, smoothing)
+end
+
+# 가는 층 면 계수 L = μ₀. 영역 경계 면 (번호 2와 N+2)과 유령 면은 0: 경계에서 ∂φ/∂n = 0.
+function set_finest_coefficients!(finest::PoissonLevel, fluid_fraction::Array{Float64, 4})
+    finest.face_coefficient .= fluid_fraction
+    for d in 1:3
+        selector = Any[Colon(), Colon(), Colon()]
+        for index in (1, 2, finest.dims[d] + 2)
+            selector[d] = index:index
+            view(finest.face_coefficient, selector..., d) .= 0.0
+        end
+    end
+    return finest
+end
+
+"""
+    update_coefficients!(poisson, fluid_fraction) -> poisson
+
+몸이 움직여 μ₀가 바뀌었을 때 모든 층의 면 계수와 대각 역수를 다시 만든다 (층 구조는 그대로).
+"""
+function update_coefficients!(poisson::MultigridPoisson, fluid_fraction::Array{Float64, 4})
+    levels = poisson.levels
+    set_finest_coefficients!(levels[1], fluid_fraction)
+    for n in 2:length(levels)
+        restrict_coefficients!(levels[n], levels[n - 1])
+    end
+    for level in levels
+        update_inverse_diagonal!(level)
+    end
+    return poisson
 end
 
 # 거친 칸 Ic의 첫 자식 칸 번호 (가는 층): 묶는 방향은 2 Ic − 2, 아니면 Ic.

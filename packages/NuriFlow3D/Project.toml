@@ -5,11 +5,15 @@ version = "0.1.0"
 [deps]
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
+NuriGrid3D = "ad5b72ad-8c89-4c7a-8b41-90f9ed7089c4"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
 NuriGeometry = {path = "../NuriGeometry"}
+NuriGrid3D = {path = "../NuriGrid3D"}
 
 [compat]
 julia = "1.12"

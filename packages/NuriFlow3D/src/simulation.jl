@@ -11,6 +11,8 @@
 - `u`: 속도 (m/s), `pressure`: 운동학 압력 p/ρ (m²/s²)
 - `time` (s), `steps`, `cfl`: 시간 간격 계수, `reference_velocity` (m/s): 시간 간격 하한 계산용
 - `poisson_tolerance`: 압력 방정식 잔차 한계 (h·|∇·u| 단위, m/s)
+- `shape`: 몸 (처음 위치), `motion`: 몸의 정해진 운동 (`RigidMotion`, 정지한 몸은 `nothing`),
+  `body_region`: 움직이는 몸의 계수를 마지막으로 잰 칸 범위
 """
 mutable struct FlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
@@ -36,6 +38,9 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     poisson_tolerance::Float64
     last_dt::Float64
     last_poisson_iterations::Int
+    shape::Union{Nothing, Shape}
+    motion::Union{Nothing, RigidMotion}
+    body_region::CartesianIndices{3, NTuple{3, UnitRange{Int}}}
 end
 
 """
@@ -44,12 +49,13 @@ end
 
 해석 상태를 만든다. `initial_velocity`는 상수 튜플이거나 함수 `x -> (u₁, u₂, u₃)`이다.
 `shape`가 있으면 BDIM 계수를 재고 압력 방정식 계수 L = μ₀를 쓴다.
+`motion` (`RigidMotion`)이 있으면 몸이 정해진 운동을 한다: 단계마다 몸 근처 계수와 몸 속도 V를 다시 잰다.
 `poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다.
 """
 function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::Real, density::Real=1.0,
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
-                        poisson_tolerance=nothing, epsilon_m=nothing)
+                        poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing)
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
@@ -57,7 +63,17 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     if reference_velocity <= 0
         throw(ArgumentError("reference_velocity must be positive, got $(reference_velocity)"))
     end
-    body = shape === nothing ? empty_body(grid) : measure_body(grid, shape; epsilon_m=(epsilon_m === nothing ? grid.h : epsilon_m))
+    if motion !== nothing && shape === nothing
+        throw(ArgumentError("a body motion needs a shape"))
+    end
+    epsilon = epsilon_m === nothing ? grid.h : epsilon_m
+    body_now = motion === nothing ? shape : MovingShape(shape, motion, 0.0)
+    body = shape === nothing ? empty_body(grid) : measure_body(grid, body_now; epsilon_m=epsilon)
+    region = CartesianIndices((1:0, 1:0, 1:0))
+    if motion !== nothing
+        # 처음 위치의 몸 속도 V(x, 0)를 채운다 (μ₀, μ₁은 같은 값으로 다시 잰다).
+        region = update_moving_body!(body, grid, body_now, region)
+    end
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
     tolerance = poisson_tolerance === nothing ? 1e-6 * reference_velocity : Float64(poisson_tolerance)
@@ -65,7 +81,8 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     simulation = FlowSimulation(grid, boundaries, Float64(nu), Float64(density), body, scheme,
         u, similar(u), similar(u), similar(u), similar(u),
         scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid),
-        poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0)
+        poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0,
+        shape, motion, region)
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
@@ -152,6 +169,7 @@ end
 
 한 시간 간격 전진 (Heun 예측-보정, 단계마다 BDIM과 투영):
 
+0. 움직이는 몸이면 몸을 tⁿ⁺¹ 위치로 옮긴다 (`move_body!`)
 1. 예측: u* = u⁰ + dt r(u⁰), 경계 조건, BDIM, 투영 (φ₁ ≈ dt p)
 2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2, 투영 (φ₂ ≈ dt p / 2). B는 경계 조건 + BDIM
    (WaterLily.jl과 같은 순서: 이미 BDIM을 거친 u*에 μ₀를 다시 곱하지 않는다)
@@ -164,6 +182,9 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     next_time = simulation.time + dt
     simulation.last_poisson_iterations = 0
     simulation.u_start .= simulation.u
+    if simulation.motion !== nothing
+        move_body!(simulation, next_time)
+    end
 
     # 1. 예측
     momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, simulation.nu, simulation.scheme)
@@ -189,6 +210,19 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     simulation.time = next_time
     simulation.steps += 1
     simulation.last_dt = dt
+    return simulation
+end
+
+"""
+    move_body!(simulation, t) -> simulation
+
+움직이는 몸을 시각 t의 위치로 옮긴다: 몸 근처 BDIM 계수와 몸 속도 V를 다시 재고 압력 방정식 계수를 새 μ₀로 바꾼다.
+한 단계의 예측과 보정은 모두 새 시각 t = tⁿ + dt의 몸을 쓴다 (WaterLily.jl과 같은 순서).
+"""
+function move_body!(simulation::FlowSimulation, t::Real)
+    moving = MovingShape(simulation.shape, simulation.motion, Float64(t))
+    simulation.body_region = update_moving_body!(simulation.body, simulation.grid, moving, simulation.body_region)
+    update_coefficients!(simulation.poisson, simulation.body.fluid_fraction)
     return simulation
 end
 

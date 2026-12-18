@@ -3,6 +3,7 @@ using Test
 using NuriCore
 using NuriGeometry
 using NuriFlow3D
+import NuriGrid3D
 
 @testset "NuriFlow3D" begin
     @testset "BDIM 커널" begin
@@ -147,5 +148,199 @@ using NuriFlow3D
         # 표면 적분의 겉넓이 = 4πR² (델타 함수 적분 점검, 3% 안)
         _, _, area = surface_force(result.simulation, Sphere((0.6, 0.5, 0.5), 0.2))
         @test abs(area - 4 * pi * 0.2^2) / (4 * pi * 0.2^2) < 0.03
+    end
+
+    @testset "정해진 강체 운동: 운동학" begin
+        motion = RigidMotion(; center=(0.5, 0.5, 0.5), velocity=(0.1, 0.0, 0.0), amplitude=(0.0, 0.02, 0.0),
+                             frequency_hz=2.0, angular_velocity=(0.0, 0.0, 3.0))
+        t = 0.37
+        # 몸 좌표 ↔ 공간 좌표: 몸 위 점 X를 시간에 따라 따라가면 속도가 V(x, t)와 같다 (중심 차분).
+        body_point = (0.7, 0.45, 0.52)
+        function spatial_point(time)
+            # X = c₀ + Rᵀ (x − c₀ − s)를 x에 대해 푼다: 뉴턴 반복 대신 회전을 직접 적용한다.
+            displacement = body_displacement(motion, time)
+            relative = ntuple(a -> body_point[a] - motion.center[a], 3)
+            rotated = NuriFlow3D.rotate_about(relative, (0.0, 0.0, 1.0), 3.0 * time)
+            return ntuple(a -> motion.center[a] + displacement[a] + rotated[a], 3)
+        end
+        x = spatial_point(t)
+        back = body_frame_point(motion, x, t)
+        @test maximum(abs.(back .- body_point)) < 1e-12
+        step = 1e-6
+        numeric = (spatial_point(t + step) .- spatial_point(t - step)) ./ (2 * step)
+        @test maximum(abs.(numeric .- body_point_velocity(motion, x, t))) < 1e-7
+        # s̈ = −(2πf)² A sin(2πft)
+        numeric_acceleration = (body_translation_velocity(motion, t + step) .- body_translation_velocity(motion, t - step)) ./ (2 * step)
+        @test maximum(abs.(numeric_acceleration .- body_acceleration(motion, t))) < 1e-5
+        # 움직이는 구의 부호 거리
+        sphere = Sphere((0.5, 0.5, 0.5), 0.2)
+        moving = MovingShape(sphere, motion, t)
+        center_now = (0.5, 0.5, 0.5) .+ body_displacement(motion, t)
+        @test abs(signed_distance(moving, center_now)) - 0.2 < 1e-12
+        @test_throws ArgumentError RigidMotion(; center=(0.0, 0.0, 0.0), amplitude=(1.0, 0.0, 0.0))
+        # 표본 64개가 진동 주기와 맞물려 모두 sin = 0에 떨어져도 휩쓴 상자는 진동 끝점을 덮는다.
+        aliased = RigidMotion(; center=(0.5, 0.5, 0.5), amplitude=(0.0, 0.1, 0.0), frequency_hz=32.0)
+        swept = NuriFlow3D.swept_bounding_box(sphere, aliased, 0.0, 1.0; samples=64)
+        @test swept.hi[2] >= 0.5 + 0.2 + 0.1 - 1e-12
+        @test swept.lo[2] <= 0.5 - 0.2 - 0.1 + 1e-12
+    end
+
+    @testset "몸과 함께 흐르는 균일 흐름: 흐름이 바뀌지 않고 힘 ≈ 0" begin
+        # 유입 U와 같은 속도로 몸이 움직이면 (갈릴레이 변환) 균일 흐름 u = U가 해다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 0.0625, (32, 16, 16))
+        sphere = Sphere((0.6, 0.5, 0.5), 0.15)
+        inflow = VelocityBC((1.0, 0.0, 0.0))
+        channel = DomainBoundaries((inflow, SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
+        motion = RigidMotion(; center=(0.6, 0.5, 0.5), velocity=(1.0, 0.0, 0.0))
+        simulation = FlowSimulation(grid, channel; nu=0.01, shape=sphere, motion=motion, initial_velocity=(1.0, 0.0, 0.0))
+        recorder = TransientForceRecorder(simulation, (0.25, 0.125, 0.125), (1.75, 0.875, 0.875))
+        run_transient!(simulation; end_time=0.3, recorder=recorder)
+        @test maximum(abs.(view(simulation.u, 2:33, 2:17, 2:17, 1) .- 1.0)) < 1e-6
+        @test maximum(abs, view(simulation.u, :, :, :, 2)) < 1e-6
+        @test maximum(abs(force[1]) for force in recorder.forces) < 1e-4
+        # 몸이 옮겨 간 자리: 계수가 새 위치를 따른다.
+        center_now = (0.9, 0.5, 0.5)
+        cell = CartesianIndex(round(Int, 0.9 / 0.0625) + 2, 10, 10)
+        @test simulation.body.fluid_fraction[cell, 1] < 0.01
+    end
+
+    @testset "제자리 회전하는 구: 몸 안 속도는 강체 회전, 모멘트는 회전을 막는 방향" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 0.0625, (16, 16, 16))
+        sphere = Sphere((0.5, 0.5, 0.5), 0.2)
+        boundaries = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(), SlipBC()))
+        motion = RigidMotion(; center=(0.5, 0.5, 0.5), angular_velocity=(0.0, 0.0, 2.0))
+        simulation = FlowSimulation(grid, boundaries; nu=0.1, shape=sphere, motion=motion, reference_velocity=0.4)
+        for n in 1:20
+            step!(simulation)
+        end
+        # 중심에서 x로 0.1 떨어진 점의 속도 ≈ Ω × r = (0, 0.2, 0)
+        inside = velocity_at(simulation, (0.6, 0.5, 0.5))
+        @test abs(inside[2] - 0.2) < 0.01
+        moment = surface_moment(simulation, MovingShape(sphere, motion, simulation.time), (0.5, 0.5, 0.5))
+        @test moment[3] < 0
+        @test abs(moment[1]) < 0.05 * abs(moment[3])
+        @test max_divergence(simulation) < 1e-4
+    end
+
+    @testset "진동 통계: 최댓값, 최솟값, 진동수" begin
+        times = collect(0:0.001:3)
+        values = [0.5 + 2 * sin(2 * pi * 1.7 * t) for t in times]
+        statistics = oscillation_statistics(times, values; start_time=0.5)
+        @test abs(statistics.maximum - 2.5) < 1e-3
+        @test abs(statistics.minimum + 1.5) < 1e-3
+        @test abs(statistics.frequency_hz - 1.7) < 1e-3
+    end
+
+    @testset "비정상 케이스: 사인 유입, 힘 기록과 CSV" begin
+        directory = mktempdir()
+        params = Dict{String, Any}(
+            "fluid" => Dict{String, Any}("viscosity" => 0.01),
+            "domain" => Dict{String, Any}("lower" => [0.0, 0.0, 0.0], "upper" => [2.0, 1.0, 1.0]),
+            "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "sphere", "center" => [0.6, 0.5, 0.5], "radius" => 0.2)]),
+            "boundary" => Dict{String, Any}(
+                "x_min" => Dict{String, Any}("type" => "inflow_parabolic", "peak_velocity" => 1.0,
+                    "time_profile" => Dict{String, Any}("type" => "sine", "frequency_hz" => 1.0)),
+                "x_max" => "outflow"),
+            "grid" => Dict{String, Any}("cell_size" => 0.125),
+            "time" => Dict{String, Any}("mode" => "transient", "end_time" => 0.1, "initial" => "rest"),
+            "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => pi * 0.2^2, "reference_length" => 0.4),
+            "output" => Dict{String, Any}("history" => "history.csv"),
+        )
+        result = NuriFlow3D.run_flow3d(params; base_directory=directory)
+        report = Dict(result.report)
+        @test haskey(report, "force_coefficient_x_max")
+        @test haskey(report, "strouhal_y")
+        @test report["force_coefficient_x_max"] > 0
+        @test length(result.history.times) == result.run_status.steps
+        lines = readlines(joinpath(directory, "history.csv"))
+        @test startswith(lines[1], "time_s,force_x_N")
+        @test length(lines) == result.run_status.steps + 1
+        # 사인 유입: t = 1/4 주기 앞에서는 유입이 시간에 비례해 커진다.
+        profile = ParabolicChannelProfile(1, (0.0, 0.0, 0.0), (2.0, 1.0, 1.0), 1.0, NuriFlow3D.SineFactor(1.0))
+        @test abs(profile((0.0, 0.5, 0.5), 0.25)[1] - 1.0) < 1e-12
+        @test abs(profile((0.0, 0.5, 0.5), 0.0)[1]) < 1e-12
+        # 2D 포물선: 한 축만
+        flat = ParabolicChannelProfile(1, (0.0, 0.0, 0.0), (2.0, 1.0, 1.0), 1.5, NuriFlow3D.SteadyFactor(), [2])
+        @test abs(flat((0.0, 0.5, 0.1), 0.0)[1] - 1.5) < 1e-12
+    end
+
+    @testset "옥트리 격자: 칸과 면" begin
+        tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (4, 4, 4))
+        refine_near_body(tree, Sphere((0.5, 0.5, 0.5), 0.2); max_level=2, band_cells=1)
+        mesh = OctreeFlowMesh(tree)
+        @test abs(sum(mesh.volumes) - 1.0) < 1e-12
+        @test minimum(mesh.sizes) ≈ 0.0625
+        # 칸마다 각 축 양쪽 면 넓이의 합 = h² (굵은 칸 쪽 면은 가는 칸 면 4개)
+        largest_gap = 0.0
+        for c in 1:cell_count(mesh)
+            covered = zeros(3, 2)
+            for (f, side) in mesh.cell_faces[c]
+                covered[mesh.face_axis[f], side < 0 ? 1 : 2] += mesh.face_area[f]
+            end
+            largest_gap = max(largest_gap, maximum(abs.(covered .- mesh.sizes[c]^2)))
+        end
+        @test largest_gap < 1e-12
+        @test locate_cell(mesh, (0.5, 0.5, 0.5)) == locate_cell(mesh, mesh.centers[locate_cell(mesh, (0.5, 0.5, 0.5))])
+    end
+
+    @testset "옥트리 압력 풀이기: 제조해 수렴" begin
+        errors = Float64[]
+        for base in (8, 16, 32)
+            tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 1.0 / base, (base, base, base))
+            refine_near_body(tree, Sphere((0.5, 0.5, 0.5), 0.2); max_level=1, band_cells=1)
+            mesh = OctreeFlowMesh(tree)
+            poisson = OctreePoisson(mesh, ones(face_count(mesh)))
+            exact = [cos(pi * x[1]) * cos(pi * x[2]) * cos(pi * x[3]) for x in mesh.centers]
+            source = [-3 * pi^2 * exact[c] * mesh.volumes[c] for c in 1:cell_count(mesh)]
+            solution = zeros(cell_count(mesh))
+            iterations, residual = solve_octree_poisson!(poisson, solution, source; tolerance=1e-12 * minimum(mesh.volumes))
+            @test residual <= 1e-12 * minimum(mesh.volumes)
+            @test iterations < 150
+            shift = sum(solution .- exact) / length(exact)
+            push!(errors, maximum(abs.(solution .- shift .- exact)))
+        end
+        # 굵은·가는 칸 경계의 단순 플럭스 (중심 거리 0.75 h_c)는 그 면에서 1차라 전체 차수는 1과 2 사이다.
+        orders = log2.(errors[1:end-1] ./ errors[2:end])
+        @test all(orders .> 1.2)
+    end
+
+    @testset "옥트리 유동: 자유 흐름 보존, 몸 주위 정상 흐름 케이스" begin
+        tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (8, 4, 4))
+        refine_box!(tree, (0.5, 0.25, 0.25), (1.0, 0.75, 0.75); level=1)
+        mesh = OctreeFlowMesh(tree)
+        inflow = VelocityBC((1.0, 0.0, 0.0))
+        channel = DomainBoundaries((inflow, SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
+        simulation = OctreeFlowSimulation(mesh, channel; nu=0.01, initial_velocity=(1.0, 0.0, 0.0))
+        for n in 1:10
+            step!(simulation)
+        end
+        @test maximum(abs.(simulation.u[:, 1] .- 1.0)) < 1e-10
+        @test maximum(abs, simulation.u[:, 2]) < 1e-10
+        params = Dict{String, Any}(
+            "fluid" => Dict{String, Any}("viscosity" => 0.05),
+            "domain" => Dict{String, Any}("lower" => [0.0, 0.0, 0.0], "upper" => [2.0, 1.0, 1.0]),
+            "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "sphere", "center" => [0.6, 0.5, 0.5], "radius" => 0.2)]),
+            "boundary" => Dict{String, Any}(
+                "x_min" => Dict{String, Any}("type" => "inflow", "velocity" => [1.0, 0.0, 0.0]),
+                "x_max" => "outflow", "y_min" => "slip", "y_max" => "slip", "z_min" => "slip", "z_max" => "slip"),
+            "grid" => Dict{String, Any}("type" => "octree", "cell_size" => 0.05, "levels" => 2),
+            "time" => Dict{String, Any}("end_time" => 0.3),
+            "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => pi * 0.2^2,
+                "pressure_differences" => Any[Dict{String, Any}("name" => "front_back", "first" => [0.4, 0.5, 0.5], "second" => [0.8, 0.5, 0.5])]),
+        )
+        result = NuriFlow3D.run_flow3d(params)
+        report = Dict(result.report)
+        @test report["force_coefficient_x"] > 0
+        @test report["front_back"] > 0
+        # 몸 근처만 가는 칸: 같은 h의 균일 격자 (40 × 20 × 20 = 16 000칸)보다 적다.
+        @test report["cells"] < 16000
+        @test occursin("octree", NuriFlow3D.flow3d_summary(result))
+        # 옥트리는 검사 체적 힘만, VTK 출력은 아직 없다: 조용히 무시하지 않고 오류를 낸다.
+        surface_params = deepcopy(params)
+        surface_params["report"]["force_method"] = "surface"
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(surface_params)
+        vtk_params = deepcopy(params)
+        vtk_params["output"] = Dict{String, Any}("vtk" => "flow.vtk")
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(vtk_params)
     end
 end

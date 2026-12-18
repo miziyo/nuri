@@ -1,0 +1,47 @@
+# 정지 유체 속에서 작은 진폭으로 진동하는 구 (비정상 Stokes 흐름, Landau·Lifshitz 유체역학 §24).
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/oscillating_sphere.toml
+# 구 반지름 R = 0.5 m, 변위 s = A sin(ω t), ω = 2π rad/s, A = 0.025 m (A/R = 0.05, 선형 범위).
+# ν = ω δ² / 2, δ = R/2 (점성 침투 깊이) → ν = 0.19635 m²/s.
+# 해석해 (몸이 받는 힘, U = ṡ):
+#   F = −6π μ R (1 + R/δ) U − (3π R² ρ δ + (2/3) π ρ R³) dU/dt
+[case]
+name = "oscillating_sphere"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.19634954084936207   # m²/s
+density = 1.0                     # kg/m³
+
+[domain]
+lower = [-3.0, -3.0, -3.0]
+upper = [3.0, 3.0, 3.0]
+
+[[geometry.shapes]]
+type = "sphere"
+center = [0.0, 0.0, 0.0]
+radius = 0.5
+
+[motion]
+amplitude = [0.025, 0.0, 0.0]   # m
+frequency_hz = 1.0
+
+[boundary]
+x_min = "slip"
+x_max = "slip"
+y_min = "slip"
+y_max = "slip"
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.0625   # D/16
+
+[time]
+mode = "transient"
+scheme = "central"
+cfl = "auto"
+end_time = 2.0
+initial = "rest"
+
+[report]
+force_method = "control_volume"

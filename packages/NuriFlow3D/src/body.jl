@@ -39,7 +39,7 @@ BDIM 계수 (각 속도 면).
 
 - `fluid_fraction` μ₀ (무차원, 몸 안 0, 유체 1). 압력 방정식의 면 계수로도 쓴다.
 - `first_moment` μ₁ n (m): 성분 d, 방향 e의 값 `first_moment[I, d, e]`.
-- `body_velocity` V (m/s): 몸의 속도. 지금은 정지한 몸만 다룬다 (V = 0).
+- `body_velocity` V (m/s): 몸의 속도. 정지한 몸은 0, 움직이는 몸은 `update_moving_body!`가 몸 근처에 채운다.
 - `has_body`: 몸이 없으면 BDIM 단계를 건너뛴다.
 """
 struct BodyCoefficients
@@ -81,23 +81,75 @@ function measure_body(grid::StaggeredGrid, shape::Shape; epsilon_m::Real=grid.h)
     all_cells = CartesianIndices(array_size(grid))
     threaded_slabs(all_cells) do cell
         for d in 1:3
-            position = face_center(grid, cell, d)
-            distance = signed_distance(shape, position)
-            if distance >= epsilon
-                continue
-            end
-            fraction[cell, d] = smoothing_kernel_zero(distance / epsilon)
-            if distance <= -epsilon
-                continue
-            end
-            normal = distance_gradient(shape, position, epsilon / 4)
-            first = epsilon * smoothing_kernel_first(distance / epsilon)
-            for e in 1:3
-                moment[cell, d, e] = first * normal[e]
-            end
+            measure_face!(fraction, moment, cell, d, shape, face_center(grid, cell, d), epsilon)
         end
     end
     return BodyCoefficients(fraction, moment, vector_field(grid), true, epsilon)
+end
+
+# 면 하나 (칸 cell, 성분 d, 위치 position)의 μ₀와 μ₁ n을 잰다. 유체 쪽 먼 면 (d ≥ ε)은 그대로 둔다.
+function measure_face!(fraction, moment, cell, d::Integer, shape::Shape, position, epsilon::Float64)
+    distance = signed_distance(shape, position)
+    if distance >= epsilon
+        return nothing
+    end
+    fraction[cell, d] = smoothing_kernel_zero(distance / epsilon)
+    if distance <= -epsilon
+        return nothing
+    end
+    normal = distance_gradient(shape, position, epsilon / 4)
+    first = epsilon * smoothing_kernel_first(distance / epsilon)
+    for e in 1:3
+        moment[cell, d, e] = first * normal[e]
+    end
+    return nothing
+end
+
+"""
+    body_region(grid, shape, margin_m) -> CartesianIndices
+
+몸의 상자를 `margin_m` (m)만큼 넓힌 영역을 덮는 칸 번호 범위 (유령 칸 포함 배열 번호).
+"""
+function body_region(grid::StaggeredGrid, shape::Shape, margin_m::Real)
+    box = bounding_box(shape)
+    ranges = ntuple(3) do a
+        first_index = floor(Int, (box.lo[a] - margin_m - grid.origin[a]) / grid.h) + 1
+        last_index = ceil(Int, (box.hi[a] + margin_m - grid.origin[a]) / grid.h) + 2
+        clamp(first_index, 1, grid.dims[a] + 2):clamp(last_index, 1, grid.dims[a] + 2)
+    end
+    return CartesianIndices(ranges)
+end
+
+"""
+    update_moving_body!(body, grid, moving, previous_region) -> region
+
+움직이는 몸 (`MovingShape`, 시각 t)의 BDIM 계수를 다시 잰다.
+
+1. 지난 영역 `previous_region`을 유체로 되돌린다: μ₀ = 1, μ₁ = 0, V = 0.
+2. 새 영역 (몸 상자 + ε + 2h)의 면마다 μ₀, μ₁ n과 몸 속도 V(x, t) = ṡ + Ω × (x − c₀ − s)를 잰다.
+
+몸 근처만 다시 재므로 한 단계 비용이 영역 전체 측정보다 훨씬 작다. 새 영역을 돌려준다.
+"""
+function update_moving_body!(body::BodyCoefficients, grid::StaggeredGrid, moving::MovingShape, previous_region)
+    for cell in previous_region
+        for d in 1:3
+            body.fluid_fraction[cell, d] = 1.0
+            body.body_velocity[cell, d] = 0.0
+            for e in 1:3
+                body.first_moment[cell, d, e] = 0.0
+            end
+        end
+    end
+    epsilon = body.epsilon_m
+    region = body_region(grid, moving, epsilon + 2 * grid.h)
+    threaded_slabs(region) do cell
+        for d in 1:3
+            position = face_center(grid, cell, d)
+            body.body_velocity[cell, d] = body_point_velocity(moving.motion, position, moving.time)[d]
+            measure_face!(body.fluid_fraction, body.first_moment, cell, d, moving, position, epsilon)
+        end
+    end
+    return region
 end
 
 # 부호 거리의 단위 기울기 (바깥 법선).
