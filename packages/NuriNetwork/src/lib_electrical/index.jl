@@ -118,3 +118,9 @@ include("energy_sources.jl")
 include("case_registry_302b.jl")
 
 export SolarCell, EEBattery, solar_cell_current_A, battery_open_circuit_voltage_V
+
+# 작업 304e: NMOS Capacitor, PMOS Capacitor.
+include("mos_capacitors.jl")
+include("case_registry_304e.jl")
+
+export MOSCapacitor, NMOSCapacitor, PMOSCapacitor, mos_gate_charge_C

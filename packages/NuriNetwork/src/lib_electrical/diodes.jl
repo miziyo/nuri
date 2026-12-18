@@ -310,6 +310,7 @@ end
 port_domains(::SpiceDiode) = (Electrical, Electrical)
 component_internals(::SpiceDiode) = 1
 component_states(component::SpiceDiode) = component.capacitance ? 1 : 0
+has_state_dependent_coefficients(component::SpiceDiode) = component.capacitance
 initial_states(component::SpiceDiode) = component.capacitance ? [component.initial_voltage_V] : Float64[]
 is_linear(::SpiceDiode) = false
 
