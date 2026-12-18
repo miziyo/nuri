@@ -152,3 +152,9 @@ include("logic_gates.jl")
 include("case_registry_305b.jl")
 
 export CMOSLogicGate, SchmittTrigger, LogicOutputStage, logic_output
+
+# 작업 305c: D Flip-Flop, D Latch, S-R Latch.
+include("sequential_logic.jl")
+include("case_registry_305c.jl")
+
+export DFlipFlop, DLatch, SRLatch, sequential_next_q

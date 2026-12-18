@@ -71,21 +71,29 @@ function ee_check_input_levels(low_input_V, high_input_V)
     return low_V, high_V
 end
 
-# 상태 순서: 입력 용량 전압 (C_in > 0이면 입력마다), 출력 용량 전압 (C_out > 0이면).
-ee_logic_state_count(stage::LogicOutputStage, inputs) =
-    (stage.input_capacitance_F > 0 ? inputs : 0) + (stage.output_capacitance_F > 0 ? 1 : 0)
-ee_logic_internal_count(stage::LogicOutputStage, inputs) = ee_logic_state_count(stage, inputs)
+# 상태 순서: 입력 용량 전압 (C_in > 0이면 입력마다), 출력 용량 전압 (C_out > 0이면 출력마다).
+ee_logic_state_count(stage::LogicOutputStage, inputs, outputs=1) =
+    (stage.input_capacitance_F > 0 ? inputs : 0) + (stage.output_capacitance_F > 0 ? outputs : 0)
+ee_logic_internal_count(stage::LogicOutputStage, inputs, outputs=1) = ee_logic_state_count(stage, inputs, outputs)
 
-function ee_logic_initial_states(stage::LogicOutputStage, inputs)
+# 출력 j의 상태·내부 미지수 번호.
+ee_logic_output_slot(stage::LogicOutputStage, inputs, j) = (stage.input_capacitance_F > 0 ? inputs : 0) + j
+
+# initial_highs는 출력마다 처음 수준 (true = HIGH)이다.
+function ee_logic_initial_states(stage::LogicOutputStage, inputs, initial_highs::Tuple)
     states = Float64[]
     if stage.input_capacitance_F > 0
         append!(states, zeros(inputs))
     end
     if stage.output_capacitance_F > 0
-        push!(states, stage.initial_high ? stage.high_output_V : stage.low_output_V)
+        for high in initial_highs
+            push!(states, high ? stage.high_output_V : stage.low_output_V)
+        end
     end
     return states
 end
+
+ee_logic_initial_states(stage::LogicOutputStage, inputs) = ee_logic_initial_states(stage, inputs, (stage.initial_high,))
 
 # 입력 k의 전압 (용량이 있으면 상태, 없으면 포트 전압).
 @inline function ee_logic_input_V(stage::LogicOutputStage, view, point, k)
@@ -95,9 +103,10 @@ end
     return across(point, view, k)
 end
 
-# 입력 용량 (포트 전압 = 상태, 내부 미지수 = 들어가는 전류)과 출력 단을 조립한다. output_port는 J 포트.
-@inline function ee_stamp_logic!(residual, jacobian, stage::LogicOutputStage, view, point, inputs, output_port,
-        output_high)
+# 입력 용량 (포트 전압 = 상태, 내부 미지수 = 들어가는 전류)과 출력 단들을 조립한다. output_ports는 출력 포트,
+# output_highs는 출력마다 원천 수준 (true = V_OH)이다.
+@inline function ee_stamp_logic!(residual, jacobian, stage::LogicOutputStage, view, point, inputs,
+        output_ports::Tuple, output_highs::Tuple)
     if stage.input_capacitance_F > 0
         for k in 1:inputs
             current_A = internal(point, view, k)
@@ -107,41 +116,51 @@ end
             add_jacobian!(jacobian, view.internals[k], port_node(view, k), 1.0)
         end
     end
-    source_V = output_high ? stage.high_output_V : stage.low_output_V
-    if stage.output_capacitance_F > 0
-        # J 포트 전압 = 출력 용량 상태, 내부 미지수 = J로 들어가는 전류.
-        k = stage.input_capacitance_F > 0 ? inputs + 1 : 1
-        state_index = k
-        current_A = internal(point, view, k)
-        add_flow!(residual, view, output_port, current_A)
-        add_jacobian!(jacobian, port_node(view, output_port), view.internals[k], 1.0)
-        add_equation!(residual, view, k, across(point, view, output_port) - state(point, view, state_index))
-        add_jacobian!(jacobian, view.internals[k], port_node(view, output_port), 1.0)
-    else
-        # J로 들어가는 전류 = (v_J − V)/R_out.
-        conductance_S = 1 / stage.output_resistance_Ohm
-        add_flow!(residual, view, output_port, conductance_S * (across(point, view, output_port) - source_V))
-        add_jacobian!(jacobian, port_node(view, output_port), port_node(view, output_port), conductance_S)
+    for j in eachindex(output_ports)
+        output_port = output_ports[j]
+        source_V = output_highs[j] ? stage.high_output_V : stage.low_output_V
+        if stage.output_capacitance_F > 0
+            # 출력 포트 전압 = 출력 용량 상태, 내부 미지수 = 출력 포트로 들어가는 전류.
+            k = ee_logic_output_slot(stage, inputs, j)
+            current_A = internal(point, view, k)
+            add_flow!(residual, view, output_port, current_A)
+            add_jacobian!(jacobian, port_node(view, output_port), view.internals[k], 1.0)
+            add_equation!(residual, view, k, across(point, view, output_port) - state(point, view, k))
+            add_jacobian!(jacobian, view.internals[k], port_node(view, output_port), 1.0)
+        else
+            # 출력 포트로 들어가는 전류 = (v − V)/R_out.
+            conductance_S = 1 / stage.output_resistance_Ohm
+            add_flow!(residual, view, output_port, conductance_S * (across(point, view, output_port) - source_V))
+            add_jacobian!(jacobian, port_node(view, output_port), port_node(view, output_port), conductance_S)
+        end
     end
     return nothing
 end
 
-@inline function ee_logic_derivatives!(dx, stage::LogicOutputStage, view, point, inputs, output_high)
+@inline ee_stamp_logic!(residual, jacobian, stage::LogicOutputStage, view, point, inputs, output_port::Integer,
+    output_high::Bool) = ee_stamp_logic!(residual, jacobian, stage, view, point, inputs, (output_port,), (output_high,))
+
+@inline function ee_logic_derivatives!(dx, stage::LogicOutputStage, view, point, inputs, output_highs::Tuple)
     if stage.input_capacitance_F > 0
         for k in 1:inputs
             dx[view.states[k]] = internal(point, view, k) / stage.input_capacitance_F
         end
     end
     if stage.output_capacitance_F > 0
-        k = stage.input_capacitance_F > 0 ? inputs + 1 : 1
-        source_V = output_high ? stage.high_output_V : stage.low_output_V
-        output_V = state(point, view, k)
-        # C_out dv/dt = (V − v)/R_out + i_J.
-        dx[view.states[k]] = ((source_V - output_V) / stage.output_resistance_Ohm + internal(point, view, k)) /
-            stage.output_capacitance_F
+        for j in eachindex(output_highs)
+            k = ee_logic_output_slot(stage, inputs, j)
+            source_V = output_highs[j] ? stage.high_output_V : stage.low_output_V
+            output_V = state(point, view, k)
+            # C_out dv/dt = (V − v)/R_out + i_out.
+            dx[view.states[k]] = ((source_V - output_V) / stage.output_resistance_Ohm + internal(point, view, k)) /
+                stage.output_capacitance_F
+        end
     end
     return nothing
 end
+
+@inline ee_logic_derivatives!(dx, stage::LogicOutputStage, view, point, inputs, output_high::Bool) =
+    ee_logic_derivatives!(dx, stage, view, point, inputs, (output_high,))
 
 """
     CMOSLogicGate(; logic=:not, low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0,
