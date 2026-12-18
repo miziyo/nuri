@@ -164,3 +164,9 @@ include("signal_ics.jl")
 include("case_registry_305d.jl")
 
 export OTA, VoltageControlledOscillator, ControlledPWMVoltage, vco_frequency_deviation_Hz, pwm_duty_cycle
+
+# 작업 307a: Crystal, Supercapacitor, Diffusion Resistor.
+include("special_passives.jl")
+include("case_registry_307a.jl")
+
+export Crystal, crystal_motional_inductance_H, Supercapacitor, DiffusionResistor, diffusion_resistance_Ohm
