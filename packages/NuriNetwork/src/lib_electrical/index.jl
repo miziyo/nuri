@@ -49,3 +49,10 @@ include("case_registry_303a.jl")
 
 export ThreePhaseCurrentSensor, ThreePhaseCurrentVoltageSensor, LineVoltageSensor, PhaseVoltageSensor,
        ElectricalPowerSensor, ThreePhasePowerSensor
+
+# 작업 304a: 이상 스위칭 반도체.
+include("switching_devices.jl")
+include("case_registry_304a.jl")
+
+export SwitchingDevice, DeviceWithDiode, HalfBridge, IdealSemiconductorSwitch, IdealMOSFET, IdealIGBT, GTO,
+       PiecewiseLinearThyristor
