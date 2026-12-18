@@ -6,17 +6,17 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "battery_equivalent_circu
     @testset "1. 표 조회" begin
         socs = [0.0, 0.5, 1.0]
         temperatures = [273.0, 323.0]
-        table = BatteryTable([1.0 3.0; 2.0 4.0; 3.0 5.0], socs, temperatures, nothing, :test)
+        table = battery_table([1.0 3.0; 2.0 4.0; 3.0 5.0], socs, temperatures, nothing, :test)
         # 이중 선형: SOC 0.25, T 298 → 행 보간 1.5, 3.5 → 열 중간 2.5.
         @test battery_lookup(table, 0.25, 298.0, 0.0, :nearest) ≈ 2.5
         # nearest는 끝 값, linear는 끝 구간 직선.
         @test battery_lookup(table, 1.2, 273.0, 0.0, :nearest) ≈ 3.0
         @test battery_lookup(table, 1.2, 273.0, 0.0, :linear) ≈ 3.4
         # 바닥은 표 최솟값 × 1e−5.
-        floor_table = BatteryTable([1.0, 0.5, 0.1], socs, nothing, nothing, :test)
+        floor_table = battery_table([1.0, 0.5, 0.1], socs, nothing, nothing, :test)
         @test battery_lookup(floor_table, 1.5, 0.0, 0.0, :linear) ≈ 1e-6
-        @test_throws ArgumentError BatteryTable([1.0, 2.0], socs, nothing, nothing, :test)
-        @test_throws ArgumentError BatteryTable([1.0, -2.0, 1.0], socs, nothing, nothing, :test)
+        @test_throws ArgumentError battery_table([1.0, 2.0], socs, nothing, nothing, :test)
+        @test_throws ArgumentError battery_table([1.0, -2.0, 1.0], socs, nothing, nothing, :test)
     end
 
     @testset "2. 식과 검사" begin

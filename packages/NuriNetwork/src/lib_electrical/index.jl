@@ -265,7 +265,7 @@ export ConstantCurrentLoadThreePhase, constant_current_load_conductance
 include("battery_equivalent_circuit.jl")
 include("case_registry_320a.jl")
 
-export BatteryEquivalentCircuit, BatteryTable, battery_lookup, battery_capacity_C, battery_resistance,
+export BatteryEquivalentCircuit, BatteryTable, battery_table, battery_lookup, battery_capacity_C, battery_resistance,
     battery_open_circuit_voltage, battery_heat_generation_W
 
 # 작업 320b: Battery Cyclers (Charger, Discharger, Cycler).
@@ -273,3 +273,9 @@ include("battery_cyclers.jl")
 include("case_registry_320b.jl")
 
 export BatteryCharger, BatteryDischarger, BatteryCycler
+
+# 작업 320c: Battery HIL (Active Interface, Passive Interface, Passive Balancing Interface).
+include("battery_hil.jl")
+include("case_registry_320c.jl")
+
+export BatteryHILInterface, BatteryActiveInterface, BatteryPassiveInterface, BatteryPassiveBalancingInterface

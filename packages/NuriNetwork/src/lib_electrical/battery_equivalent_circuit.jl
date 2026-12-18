@@ -97,12 +97,12 @@ function battery_array(table)
 end
 
 """
-    BatteryTable(values, soc_points, temperature_points, current_points, name; positive=true)
+    battery_table(values, soc_points, temperature_points, current_points, name; positive=true)
 
 `values` 차원은 SOC (벡터), SOC × T 또는 SOC × I (행렬), SOC × T × I다. `temperature_points`나
 `current_points`가 `nothing`이면 그 축이 없다.
 """
-function BatteryTable(values, soc_points, temperature_points, current_points, name; positive=true)
+function battery_table(values, soc_points, temperature_points, current_points, name; positive=true)
     data = battery_array(values)
     temperature_axis = temperature_points === nothing ? BATTERY_DUMMY_TEMPERATURES_K : temperature_points
     current_axis = current_points === nothing ? BATTERY_DUMMY_CURRENTS_A : current_points
@@ -215,7 +215,7 @@ end
 
 # 표 하나를 만든다: 열 모델에 따라 온도 축을 쓰고, current_axis가 있으면 전류 축을 쓴다.
 function battery_model_table(values, soc_points, temperature_points, current_points, name; positive=true)
-    return BatteryTable(values, soc_points, temperature_points, current_points, name; positive)
+    return battery_table(values, soc_points, temperature_points, current_points, name; positive)
 end
 
 # RC 쌍 표 목록 (길이 rc_pairs). 값이 하나만 오면 모든 쌍에 같은 표를 쓴다.
