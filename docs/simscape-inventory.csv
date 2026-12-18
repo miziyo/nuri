@@ -467,7 +467,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","","Variable Gap Capacitor","ee_lib/Passive/Variable Gap Capacitor",""
 "Simscape Electrical","Passive","","Variable Inductor","ee_lib/Passive/Variable Inductor","lib_electrical/bench_passives (300 P2)"
 "Simscape Electrical","Passive","","Varistor","ee_lib/Passive/Varistor","lib_electrical/bench_passives (300 P6, P7)"
-"Simscape Electrical","Passive","","Winding","ee_lib/Passive/Winding",""
+"Simscape Electrical","Passive","","Winding","ee_lib/Passive/Winding","lib_electrical/bench_winding (310h W1, W2)"
 "Simscape Electrical","Semiconductors & Converters","Converters","AC-DC Converter (Three-Phase)","ee_lib/Semiconductors & Converters/Converters/AC-DC Converter (Three-Phase)",""
 "Simscape Electrical","Semiconductors & Converters","Converters","Average-Value Chopper","ee_lib/Semiconductors & Converters/Converters/Average-Value Chopper",""
 "Simscape Electrical","Semiconductors & Converters","Converters","Average-Value Inverter (Three-Phase)","ee_lib/Semiconductors & Converters/Converters/Average-Value Inverter (Three-Phase)","lib_electrical/bench_average_converters (310a I1, I2)"

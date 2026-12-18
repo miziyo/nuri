@@ -218,3 +218,9 @@ include("nonlinear_inductor.jl")
 include("case_registry_310g.jl")
 
 export NonlinearInductor, nonlinear_inductor_current
+
+# 작업 310h: Winding.
+include("magnetic_winding.jl")
+include("case_registry_310h.jl")
+
+export Winding
