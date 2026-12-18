@@ -8,9 +8,10 @@ include("tl_fittings.jl")
 include("gas_moist_air_fittings.jl")
 include("tl_pipe_bend.jl")
 include("gas_pipe_bend.jl")
+include("ma_pipe_bend.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
 export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
-export PipeBendG
+export PipeBendG, PipeBendMA

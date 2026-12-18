@@ -1015,7 +1015,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Moist Air","Pipes & Fittings","Cross-Junction (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Cross-Junction (MA)",""
 "Simscape Fluids","Moist Air","Pipes & Fittings","Elbow (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Elbow (MA)","bench_gas_moist_air_fittings (500c M1)"
 "Simscape Fluids","Moist Air","Pipes & Fittings","Local Resistance (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Local Resistance (MA)","bench_gas_moist_air_fittings (500c M1)"
-"Simscape Fluids","Moist Air","Pipes & Fittings","Pipe Bend (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Pipe Bend (MA)",""
+"Simscape Fluids","Moist Air","Pipes & Fittings","Pipe Bend (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Pipe Bend (MA)","bench_pipe_bends (501b B3)"
 "Simscape Fluids","Moist Air","Pipes & Fittings","T-Junction (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/T-Junction (MA)",""
 "Simscape Fluids","Moist Air","Pipes & Fittings","Y-Junction (MA)","SimscapeFluids_lib/Moist Air/Pipes & Fittings/Y-Junction (MA)",""
 "Simscape Fluids","Moist Air","Turbomachinery","Compressor (MA)","SimscapeFluids_lib/Moist Air/Turbomachinery/Compressor (MA)",""

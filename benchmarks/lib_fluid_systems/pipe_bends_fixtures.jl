@@ -1,4 +1,4 @@
-# 작업 501 굽은 관 (Pipe Bend (TL), Pipe Bend (G))의 시험 모델 B1, B2와 독립 기준해다.
+# 작업 501 굽은 관 (Pipe Bend (TL), (G), (MA))의 시험 모델 B1, B2, B3과 독립 기준해다.
 # 기준해는 블록 코드를 쓰지 않고 Simscape 원본 식 (pipe_bend.ssc, port_convection.ssc)을 이 파일에서 다시 세운다.
 # 대수 미지수 (유량, 가운데 압력, 절점 온도)는 이분법으로, 상태는 NuriODE DOPRI5 (rtol 1e-12)로 푼다.
 # 물성 (표, 완전 기체)은 NuriNetwork의 조회 함수로 읽는다. 마찰 식은 `pipe_bend_half_loss`를 따로 다시 쓴다.
@@ -11,16 +11,17 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 export PIPE_BENDS_MODELS, PIPE_BENDS_STEPS, PIPE_BENDS_END_S, PIPE_BENDS_REFERENCE_LIMITS, build_pipe_bends_system,
     pipe_bends_reference, pipe_bends_simscape, pipe_bends_relative_error
 
-const PIPE_BENDS_MODELS = ("B1", "B2")
+const PIPE_BENDS_MODELS = ("B1", "B2", "B3")
 const PIPE_BENDS_STEPS = 100
 const PIPE_BENDS_END_S = 1.0
 # 입구 압력 u(t) = A sin(2πνt) + b. 출구보다 늘 높다 (역류 없음).
-const PIPE_BENDS_INPUTS = (B1=(1e5, 3e5, 1.0), B2=(1.5e4, 1.35e5, 1.0))
+const PIPE_BENDS_INPUTS = (B1=(1e5, 3e5, 1.0), B2=(1.5e4, 1.35e5, 1.0), B3=(1.5e4, 1.35e5, 1.0))
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 const PIPE_BENDS_REFERENCE_LIMITS = (
     B1=((6e-7, 5e-8, 8e-10), (7e-7, 2e-8, 5e-10), (2e-6, 3e-8, 4e-10)),
-    B2=((3e-5, 2e-7, 2e-9), (2e-5, 5e-7, 2e-8), (4e-5, 6e-7, 2e-8)))
+    B2=((3e-5, 2e-7, 2e-9), (2e-5, 5e-7, 2e-8), (4e-5, 6e-7, 2e-8)),
+    B3=((1e-4, 1e-6, 8e-9), (4e-5, 3e-7, 7e-9), (4e-5, 4e-7, 7e-9)))
 
 # B1 (열액체, 물): 굽은 관 두 개 모두 압축성 없음 (상태 p_c, T_I).
 const B1_INLET_K = 330.0
@@ -41,6 +42,14 @@ const B2_BEND1 = (diameter_m=B2_DIAMETER, bend_radius_m=0.5, angle_deg=180, roug
 const B2_BEND2 = (diameter_m=B2_DIAMETER, bend_radius_m=0.2, angle_deg=90, roughness_m=15e-6,
     dynamic_compressibility=false, initial_temperature_K=310.0, nominal_pressure_Pa=1.15e5, nominal_temperature_K=310.0)
 
+# B3 (습공기): 굽은 관 두 개 (늘 압축성, 상태 p, T, x_w). 비습도 0.01은 포화보다 낮아 응결이 없다.
+const B3_INLET = (temperature_K=330.0, humidity=0.01)
+const B3_OUTLET = (pressure_Pa=1.1e5, temperature_K=300.0, humidity=0.01)
+const B3_BEND1 = (diameter_m=B2_DIAMETER, bend_radius_m=0.5, angle_deg=180, roughness_m=15e-6, initial_pressure_Pa=1.2e5,
+    initial_temperature_K=300.0, humidity_spec=:specific_humidity, initial_humidity=0.005)
+const B3_BEND2 = (diameter_m=B2_DIAMETER, bend_radius_m=0.2, angle_deg=90, roughness_m=15e-6, initial_pressure_Pa=1.15e5,
+    initial_temperature_K=310.0, humidity_spec=:specific_humidity, initial_humidity=0.008)
+
 """
     build_pipe_bends_network(name)
 
@@ -49,6 +58,7 @@ B1: 사인 압력 입구 (330 K, 2~4 bar) → 유량 센서 → 굽은 관 1 (d 
 출력: 입구 ṁ, Φ, 출구 ṁ, n2의 p, T.
 B2: 사인 압력 입구 (330 K, 1.2~1.5 bar) → 유량 센서 → 굽은 관 1 (압축성, r 0.5 m, 180°) → n2
 → 굽은 관 2 (압축성 없음, r 0.2 m, 90°) → 유량 센서 → 출구 (1.1 bar, 300 K). 지름은 모두 10 mm. 출력은 B1과 같다.
+B3: B2와 같은 배치의 습공기 (비습도 0.01, 입구 330 K, 출구 300 K). 굽은 관은 `PipeBendMA` (늘 압축성)다.
 """
 function build_pipe_bends_network(name)
     network = PhysicalNetwork()
@@ -74,6 +84,19 @@ function build_pipe_bends_network(name)
             reservoir_pressure_Pa=B2_OUTLET.pressure_Pa, reservoir_temperature_K=B2_OUTLET.temperature_K,
             area_m2=B2_AREA), "n4")
         add_component!(network, "sensor_n2", PressureTemperatureSensorG(; temperature=true), "n2")
+    elseif name == "B3"
+        add_component!(network, "inlet", ReservoirMA(; pressure_input=true, temperature_spec=:specified,
+            reservoir_temperature_K=B3_INLET.temperature_K, humidity_spec=:specific_humidity,
+            humidity_value=B3_INLET.humidity, area_m2=B2_AREA), "n0")
+        add_component!(network, "sensor_in", FlowRateSensorMA(; energy_flow=true), "n0", "n1")
+        add_component!(network, "bend1", PipeBendMA(; B3_BEND1...), "n1", "n2")
+        add_component!(network, "bend2", PipeBendMA(; B3_BEND2...), "n2", "n3")
+        add_component!(network, "sensor_out", FlowRateSensorMA(), "n3", "n4")
+        add_component!(network, "outlet", ReservoirMA(; pressure_spec=:specified,
+            reservoir_pressure_Pa=B3_OUTLET.pressure_Pa, temperature_spec=:specified,
+            reservoir_temperature_K=B3_OUTLET.temperature_K, humidity_spec=:specific_humidity,
+            humidity_value=B3_OUTLET.humidity, area_m2=B2_AREA), "n4")
+        add_component!(network, "sensor_n2", PressureTemperatureSensorMA(; temperature=true), "n2")
     else
         throw(ArgumentError("unknown pipe bend model $name"))
     end
@@ -331,10 +354,114 @@ function b2_outputs(x, t)
     return [s.flow_a1, s.phi_in, s.flow2, s.p_mid, s.T_mid]
 end
 
+# ---------------------------------------------------------------------------
+# B3: 습공기 (건공기 + 수증기, 응결 없음)
+# ---------------------------------------------------------------------------
+
+const AIR = NuriNetwork.DEFAULT_MOIST_AIR
+const B3_G1 = bend_geometry(B3_BEND1)
+const B3_G2 = bend_geometry(B3_BEND2)
+ma_R(x) = (1 - x) * AIR.dry_air_gas_constant_J_kgK + x * AIR.vapor_gas_constant_J_kgK
+ma_h(T, x) = (1 - x) * NuriNetwork.dry_air_enthalpy(AIR, T) + x * NuriNetwork.water_vapor_enthalpy(AIR, T)
+ma_cp(T, x) = NuriNetwork.moist_air_specific_heat(AIR, T, x)
+ma_mu(T, x) = NuriNetwork.moist_air_transport_mixture(AIR, AIR.air_viscosity_Pa_s, AIR.vapor_viscosity_Pa_s, T, x)
+# 전엔탈피 ht = h + (R T/p)²(ṁ/S)²/2.
+ma_ht(p, T, x, flow) = ma_h(T, x) + (ma_R(x) * T / p)^2 * (flow / B2_AREA)^2 / 2
+# 포트 대류의 열전도·확산 컨덕턴스: G_th = k_atm/c_p,atm S/L, G_w = D_w ρ_atm S/L.
+# 저장조는 L = √(4S/π), 굽은 관은 L = min(L_bend/2, 3√(4S/π)).
+ma_conductances(length_scale) = (AIR.atmospheric_air_conductivity_W_mK / AIR.atmospheric_air_specific_heat_J_kgK,
+    AIR.vapor_diffusivity_m2_s * AIR.atmospheric_air_density_kg_m3) .* (B2_AREA / length_scale)
+const B3_RESERVOIR_G = ma_conductances(sqrt(4 * B2_AREA / π))
+const B3_BEND1_G = ma_conductances(min(B3_G1.length / 2, 3 * sqrt(4 * B2_AREA / π)))
+const B3_BEND2_G = ma_conductances(min(B3_G2.length / 2, 3 * sqrt(4 * B2_AREA / π)))
+
+# 부품 하나의 포트 쪽 (부품으로 들어가는 ṁ, 부품 안 ht_I(ṁ), x_I, 컨덕턴스).
+struct MASide
+    flow::Float64
+    inner_ht::Float64
+    inner_x::Float64
+    conductances::Tuple{Float64, Float64}
+end
+
+ma_vapor(side, x_n) = (sqrt(side.flow^2 + 4 * side.conductances[2]^2) + side.flow) / 2 * x_n -
+    (sqrt(side.flow^2 + 4 * side.conductances[2]^2) - side.flow) / 2 * side.inner_x
+ma_energy(side, p, T_n, x_n) = (sqrt(side.flow^2 + 4 * side.conductances[1]^2) + side.flow) / 2 *
+    ma_ht(p, T_n, x_n, side.flow) - (sqrt(side.flow^2 + 4 * side.conductances[1]^2) - side.flow) / 2 * side.inner_ht
+
+# 절점 두 쪽의 수증기 합 (x_n에 선형)과 에너지 합이 0인 (T_n, x_n).
+function ma_node_state(p, side1, side2)
+    slope = ma_vapor(side1, 1.0) - ma_vapor(side1, 0.0) + ma_vapor(side2, 1.0) - ma_vapor(side2, 0.0)
+    x_n = -(ma_vapor(side1, 0.0) + ma_vapor(side2, 0.0)) / slope
+    T_n = bisect(T -> ma_energy(side1, p, T, x_n) + ma_energy(side2, p, T, x_n), 200.0, 450.0)
+    return T_n, x_n
+end
+
+# 굽은 관 포트 유량: p_node − p_I = Δp(ṁ; ρ_I, ν_I) (ν_I는 half_loss 안에서 μ/ρ).
+ma_bend_flow(g, p_node, p, T, x) = bisect(m -> p_node - p - half_loss(g, m, p / (ma_R(x) * T), ma_mu(T, x)), -1.0, 1.0)
+ma_bend_side(g, G, p, T, x, flow) = MASide(flow, ma_ht(p, T, x, flow), x, G)
+
+# 상태 x = [p1, T1, x1, p2, T2, x2].
+function b3_solve(state, t)
+    amplitude, bias, frequency = PIPE_BENDS_INPUTS.B3
+    inlet_Pa = amplitude * sin(2π * frequency * t) + bias
+    p1, T1, x1, p2, T2, x2 = state
+    p_out = B3_OUTLET.pressure_Pa
+    flow_a1 = ma_bend_flow(B3_G1, inlet_Pa, p1, T1, x1)
+    # 가운데 절점: ṁ_B1(p_m) + ṁ_A2(p_m) = 0.
+    p_mid = bisect(pm -> ma_bend_flow(B3_G1, pm, p1, T1, x1) + ma_bend_flow(B3_G2, pm, p2, T2, x2),
+        min(p1, p2), max(p1, p2))
+    flow_b1 = ma_bend_flow(B3_G1, p_mid, p1, T1, x1)
+    flow_a2 = -flow_b1
+    flow_b2 = ma_bend_flow(B3_G2, p_out, p2, T2, x2)
+    # 저장조 쪽: 저장조로 들어가는 ṁ, 저장조 상태의 ht_I.
+    reservoir_side(p, T, x, flow) = MASide(flow, ma_ht(p, T, x, flow), x, B3_RESERVOIR_G)
+    a1 = ma_bend_side(B3_G1, B3_BEND1_G, p1, T1, x1, flow_a1)
+    b1 = ma_bend_side(B3_G1, B3_BEND1_G, p1, T1, x1, flow_b1)
+    a2 = ma_bend_side(B3_G2, B3_BEND2_G, p2, T2, x2, flow_a2)
+    b2 = ma_bend_side(B3_G2, B3_BEND2_G, p2, T2, x2, flow_b2)
+    T_in, x_in = ma_node_state(inlet_Pa, reservoir_side(inlet_Pa, B3_INLET.temperature_K, B3_INLET.humidity, -flow_a1), a1)
+    T_mid, x_mid = ma_node_state(p_mid, b1, a2)
+    T_out, x_out = ma_node_state(p_out,
+        reservoir_side(p_out, B3_OUTLET.temperature_K, B3_OUTLET.humidity, -flow_b2), b2)
+    energy = (ma_energy(a1, inlet_Pa, T_in, x_in), ma_energy(b1, p_mid, T_mid, x_mid),
+        ma_energy(a2, p_mid, T_mid, x_mid), ma_energy(b2, p_out, T_out, x_out))
+    vapor = (ma_vapor(a1, x_in), ma_vapor(b1, x_mid), ma_vapor(a2, x_mid), ma_vapor(b2, x_out))
+    return (flows=(flow_a1, flow_b1, flow_a2, flow_b2), energy=energy, vapor=vapor, p_mid=p_mid, T_mid=T_mid)
+end
+
+# 습공기 체적 (Simscape Constant Volume Chamber (MA)의 식, 응결 없음):
+# 질량 (ṗ − Ṫ p/T) V/(R T) = R_a/R ṁ − (R_a − R_w)/R ṁ_w, 에너지 Ṫ (c_p/R − 1) p V/T = Φ − u_a ṁ − (u_w − u_a) ṁ_w,
+# 수증기 ẋ ρ V = ṁ_w − x ṁ.
+function ma_volume_rates(g, p, T, x, mass, energy, vapor)
+    R_a, R_w = AIR.dry_air_gas_constant_J_kgK, AIR.vapor_gas_constant_J_kgK
+    R = ma_R(x)
+    volume = g.area * g.length
+    u_a = NuriNetwork.dry_air_enthalpy(AIR, T) - R_a * T
+    u_w = NuriNetwork.water_vapor_enthalpy(AIR, T) - R_w * T
+    temperature_rate = (energy - u_a * mass - (u_w - u_a) * vapor) * T / ((ma_cp(T, x) / R - 1) * p * volume)
+    pressure_rate = (R_a / R * mass - (R_a - R_w) / R * vapor) * R * T / volume + temperature_rate * p / T
+    humidity_rate = (vapor - x * mass) / (p / (R * T) * volume)
+    return pressure_rate, temperature_rate, humidity_rate
+end
+
+function b3_rhs!(dx, x, t)
+    s = b3_solve(x, t)
+    dx[1:3] .= ma_volume_rates(B3_G1, x[1], x[2], x[3], s.flows[1] + s.flows[2], s.energy[1] + s.energy[2],
+        s.vapor[1] + s.vapor[2])
+    dx[4:6] .= ma_volume_rates(B3_G2, x[4], x[5], x[6], s.flows[3] + s.flows[4], s.energy[3] + s.energy[4],
+        s.vapor[3] + s.vapor[4])
+    return nothing
+end
+
+function b3_outputs(x, t)
+    s = b3_solve(x, t)
+    return [s.flows[1], s.energy[1], -s.flows[4], s.p_mid, s.T_mid]
+end
+
 """
     pipe_bends_reference(name)
 
-B1, B2의 독립 기준해다. 상태 4개를 NuriODE DOPRI5 (rtol 1e-12)로 적분하고 시각마다 대수 미지수를 이분법으로 푼다.
+B1, B2, B3의 독립 기준해다. 상태 (B1, B2 4개, B3 6개)를 NuriODE DOPRI5 (rtol 1e-12)로 적분하고 시각마다 대수 미지수를 이분법으로 푼다.
 """
 function pipe_bends_reference(name)
     times_s = collect(range(0.0, PIPE_BENDS_END_S; length=PIPE_BENDS_STEPS + 1))
@@ -346,6 +473,10 @@ function pipe_bends_reference(name)
         x0 = [B2_BEND1.initial_pressure_Pa, B2_BEND1.initial_temperature_K, B2_BEND2.nominal_pressure_Pa,
             B2_BEND2.initial_temperature_K]
         rhs!, outputs = b2_rhs!, b2_outputs
+    elseif name == "B3"
+        x0 = [B3_BEND1.initial_pressure_Pa, B3_BEND1.initial_temperature_K, B3_BEND1.initial_humidity,
+            B3_BEND2.initial_pressure_Pa, B3_BEND2.initial_temperature_K, B3_BEND2.initial_humidity]
+        rhs!, outputs = b3_rhs!, b3_outputs
     else
         throw(ArgumentError("unknown pipe bend model $name"))
     end

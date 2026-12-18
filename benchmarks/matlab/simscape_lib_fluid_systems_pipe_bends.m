@@ -1,15 +1,17 @@
 function model = simscape_lib_fluid_systems_pipe_bends(output_folder, name)
-% 작업 501 (lib_fluid_systems): 굽은 관 시험 모델 B1 (TL), B2 (G)를 Simscape로 풀어 CSV로 쓴다.
-% 사용: simscape_lib_fluid_systems_pipe_bends()  -> benchmarks/data/simscape_lib_fluid_systems_pipe_bends_B1.csv, B2.csv
+% 작업 501 (lib_fluid_systems): 굽은 관 시험 모델 B1 (TL), B2 (G), B3 (MA)를 Simscape로 풀어 CSV로 쓴다.
+% 사용: simscape_lib_fluid_systems_pipe_bends()  -> benchmarks/data/simscape_lib_fluid_systems_pipe_bends_B1.csv, B2.csv, B3.csv
 %       model = simscape_lib_fluid_systems_pipe_bends([], name) -> 모델만 만든다.
-% 모델은 benchmarks/lib_fluid_systems/pipe_bends_fixtures.jl의 B1, B2와 같다.
+% 모델은 benchmarks/lib_fluid_systems/pipe_bends_fixtures.jl의 B1, B2, B3과 같다.
 % B1 물성은 기본 물 표 (thermal_liquid_water_iapws.csv)를 Thermal Liquid Settings (TL)로 준다. B2는 기본 공기다.
+% B3의 습공기 물성은 moist_air_basic_models('P0')의 Moist Air Properties (MA) 매개변수를 쓴다.
+% B3 시작 습도 이름 (humidity_spec, x_w0)은 추정이다. 미량 기체는 0으로 둔다 (Nuri에 없음).
 % 매개변수 이름은 Pipe Bend (IL)과 같다고 보고 T0, p0을 더한다. 이름이 거부되면 실패 파일에 남으므로 고친다.
 % 알려진 차이: 압축성 없는 굽은 관의 에너지 압력 상태 시작값이 Simscape는 (p_A + p_B)/2, Nuri는 p_nom이다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: mdot_in [kg/s], Phi_in [W], mdot_out [kg/s], p2 [Pa], T2 [K].
 
-names = {'B1', 'B2'};
+names = {'B1', 'B2', 'B3'};
 if nargin >= 2 && ~isempty(name)
     model = build_model(name);
     return
@@ -79,6 +81,34 @@ switch name
                 'reservoir_pressure_unit', 'Pa', 'reservoir_temperature', num(300), 'reservoir_temperature_unit', 'K', ...
                 'area_A', S, 'area_A_unit', 'm^2'}, {'n4'}, {'L1'}, '', [], {}, {}}
             {[N 'Pressure & Temperature Sensor (G)'], {'temperature', 'true'}, {'n2'}, {'L1'}, '', [4 5], {'R1', 'R2'}, {'Pa', 'K'}}
+            };
+        input = {num(1.5e4), num(1.35e5)};
+    case 'B3'
+        F = 'SimscapeFluids_lib/Moist Air/Pipes & Fittings/';
+        E = 'fl_lib/Moist Air/Elements/';
+        N = 'fl_lib/Moist Air/Sensors/';
+        U = 'fl_lib/Moist Air/Utilities/';
+        S = num(pi * 0.01^2 / 4);
+        reference_model = moist_air_basic_models('P0');
+        humidity = {'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'reservoir_x_w', num(0.01)};
+        initial = @(p0, T0, x0) {'p0', num(p0), 'p0_unit', 'Pa', 'T0', num(T0), 'T0_unit', 'K', ...
+            'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'x_w0', num(x0), 'x_g0', '0'};
+        blocks = {
+            {[U 'Moist Air Properties (MA)'], reference_model.blocks{1}.params, {'n0'}, {'R1'}, '', [], {}, {}}
+            {[E 'Reservoir (MA)'], [{'pressure_input', 'true', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+                'reservoir_temperature', num(330), 'reservoir_temperature_unit', 'K', 'area_A', S, 'area_A_unit', 'm^2'}, humidity], ...
+                {'n0'}, {'L1'}, 'R1', [], {}, {}}
+            {[N 'Flow Rate Sensor (MA)'], {'energy_flow_measure', 'true'}, {'n0', 'n1'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
+            {[F 'Pipe Bend (MA)'], [{'diameter_bend', num(0.01), 'bend_radius', num(0.5), 'angle_bend', num(180), ...
+                'roughness', num(15e-6)}, initial(1.2e5, 300, 0.005)], {'n1', 'n2'}, {'L1', 'L2'}, '', [], {}, {}}
+            {[F 'Pipe Bend (MA)'], [{'diameter_bend', num(0.01), 'bend_radius', num(0.2), 'angle_bend', num(90), ...
+                'roughness', num(15e-6)}, initial(1.15e5, 310, 0.008)], {'n2', 'n3'}, {'L1', 'L2'}, '', [], {}, {}}
+            {[N 'Flow Rate Sensor (MA)'], {}, {'n3', 'n4'}, {'L1', 'R1'}, '', 3, {'R2'}, {'kg/s'}}
+            {[E 'Reservoir (MA)'], [{'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(1.1e5), ...
+                'reservoir_pressure_unit', 'Pa', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
+                'reservoir_temperature', num(300), 'reservoir_temperature_unit', 'K', 'area_A', S, 'area_A_unit', 'm^2'}, humidity], ...
+                {'n4'}, {'L1'}, '', [], {}, {}}
+            {[N 'Pressure & Temperature Sensor (MA)'], {'temperature', 'true'}, {'n2'}, {'L1'}, '', [4 5], {'R1', 'R2'}, {'Pa', 'K'}}
             };
         input = {num(1.5e4), num(1.35e5)};
     otherwise

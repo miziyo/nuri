@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 12 |
-| Simscape 비교 대기 | 501 (Pipe Bend TL, G). 500, 500b, 500c는 2026-12-18 통과 |
+| 끝난 블록 | 13 |
+| Simscape 비교 대기 | 501 (Pipe Bend TL, G), 501b (Pipe Bend MA). 500, 500b, 500c는 2026-12-18 통과 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -17,7 +17,8 @@
 - 500c G·MA 이음 3개 (Elbow (G), Elbow (MA), Local Resistance (MA)). Pipe Bend (G), (MA)는 내부 체적과 열 저장이 있어 관 작업 501로 옮긴다.
 - 500j 접합부 (T/Y/Cross, IL·TL·MA)와 Hydraulics 이음 6개: `.ssc`를 받은 뒤.
 - 501 굽은 관 (Pipe Bend TL, G). 끝남.
-- 501b Pipe Bend (MA), 501c~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
+- 501b Pipe Bend (MA). 끝남 (미량 기체·물방울 없음).
+- 501c~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
 - 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야.
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판).
 - 504 탱크·축압기.
