@@ -249,6 +249,24 @@ function element_quadrature(mesh::SolidMesh, element::Integer; subdivision_depth
 end
 
 """
+    physical_quadrature(mesh, element; subdivision_depth=3) -> ElementQuadrature
+
+형상 안 부분만 적분하는 규칙 (목표값, 특징 영향 같은 부분 영역 적분용). 경계 요소는 잘게 나눈 점을 그대로 쓴다
+(모멘트 맞춤을 하지 않으므로 점마다 가중치가 그 점 둘레 부피다). 형상 밖 점은 가중치 0, `is_physical = false`다:
+
+    ∫_{Ω ∩ K} f dV ≈ Σ_q w_q f(x_q) [x_q ∈ Ω].
+
+맞춘 규칙 (`element_quadrature`)의 가중치는 요소 전체에 맞춘 값이라 점을 골라 버리면 부분 영역 적분이 틀린다.
+"""
+function physical_quadrature(mesh::SolidMesh, element::Integer; subdivision_depth::Integer=3)
+    rule = ElementQuadrature()
+    if mesh.state[element] == :inside
+        return add_gauss_box!(rule, mesh, element, (-1.0, -1.0, -1.0), 2.0, 3, true, 0.0)
+    end
+    return add_subcell!(rule, mesh, element, (-1.0, -1.0, -1.0), 2.0, 0, subdivision_depth, 0.0)
+end
+
+"""
     mesh_quadrature(mesh; subdivision_depth=3, fictitious_weight=1e-6) -> Vector{ElementQuadrature}
 
 `mesh.active_elements` 순서의 적분점. 안 요소는 모두 같은 규칙 하나를 함께 쓴다.

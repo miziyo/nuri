@@ -189,6 +189,105 @@ end
         @test_throws ArgumentError linear_buckling(linear_solution; mode_count=20)
     end
 
+    # 외팔보 0.2 × 0.05 × 0.05 m (끝 하중), 끝 근처의 옆 탭 (돌기)과 가로 구멍 (구멍).
+    defeaturing_beam = ShapeDifference(ShapeUnion(Box((0.1, 0.025, 0.025), (0.2, 0.05, 0.05)),
+                                                  Box((0.15, 0.0575, 0.025), (0.006, 0.015, 0.006))),
+                                       Cylinder((0.16, 0.025, 0.025), (0.0, 1.0, 0.0), 0.004, 0.1))
+    beam_origin = bounding_box(defeaturing_beam).lo
+    function beam_problem_for(shape)
+        mesh = solid_mesh(shape, 0.0125; origin=beam_origin)
+        support = FixedSupport(face_quadrature(mesh, FaceSelector(1, 0.0)), [1, 2, 3], (0.0, 0.0, 0.0))
+        load = surface_load_from_force(face_quadrature(mesh, FaceSelector(1, 0.2)), (0.0, 0.0, -1000.0))
+        return SolidProblem(mesh, LinearElastic(200e9, 0.3); supports=[support], loads=[load])
+    end
+    tip_goal = RegionAverageDisplacement(Box((0.195, 0.025, 0.025), (0.01, 0.05, 0.05)), (0.0, 0.0, 2.0); name="tip")
+
+    @testset "목표값과 쌍대 해" begin
+        problem = beam_problem_for(defeaturing_beam)
+        solution, factorization = solve_linear(problem)
+        evaluation = evaluate_solid_goal(tip_goal, solution, factorization)
+        @test tip_goal.direction == (0.0, 0.0, 1.0)
+        @test evaluation.value < 0
+        @test evaluation.value ≈ displacement_at(solution, (0.2, 0.025, 0.025))[3] rtol = 0.05
+        # 쌍대 항등식: Q = jᵀu = zᵀ K u = zᵀ f.
+        @test dot(evaluation.dual, problem.external_force .+ problem.penalty_force) ≈ evaluation.value rtol = 1e-8
+        # p-노름 응력의 미분: 중심 차분과 비교한다.
+        stress_goal = RegionStressPNorm(Box((0.05, 0.025, 0.0025), (0.02, 0.05, 0.005)))
+        value, load = NuriSolid3D.goal_value_and_load(stress_goal, solution)
+        @test 0 < value <= max_von_mises(solution)
+        perturbation = [1e-11 * sin(17.0 * index) for index in eachindex(solution.u)]
+        plus = NuriSolid3D.SolidSolution(problem, solution.u .+ perturbation, false, 1, 1)
+        minus = NuriSolid3D.SolidSolution(problem, solution.u .- perturbation, false, 1, 1)
+        difference = (NuriSolid3D.goal_value_and_load(stress_goal, plus)[1] -
+                      NuriSolid3D.goal_value_and_load(stress_goal, minus)[1]) / 2
+        @test difference ≈ dot(load, perturbation) rtol = 1e-4
+        @test_throws ArgumentError RegionAverageDisplacement(Box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)), (0.0, 0.0, 0.0))
+        @test_throws ArgumentError RegionStressPNorm(Box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)); exponent=0.5)
+        @test_throws ArgumentError evaluate_solid_goal(
+            RegionAverageDisplacement(Box((5.0, 5.0, 5.0), (0.1, 0.1, 0.1)), (1.0, 0.0, 0.0)), solution, factorization)
+    end
+
+    @testset "특징 영향 추정" begin
+        scan = detect_features(defeaturing_beam; feature_radius_m=0.008)
+        @test sort([feature.kind for feature in scan.features]) == [:cavity, :protrusion]
+        _, full_evaluation = let problem = beam_problem_for(defeaturing_beam)
+            solution, factorization = solve_linear(problem)
+            solution, evaluate_solid_goal(tip_goal, solution, factorization)
+        end
+        for feature in scan.features
+            problem0 = beam_problem_for(defeature(scan, [feature.id]))
+            solution0, factorization0 = solve_linear(problem0)
+            evaluation0 = evaluate_solid_goal(tip_goal, solution0, factorization0)
+            impact = solid_feature_impact(problem0, defeaturing_beam, solution0, evaluation0, scan, feature)
+            actual = full_evaluation.value - evaluation0.value
+            # 끝 근처 작은 특징: 실제 영향 < 0.1%, 추정은 같은 부호, 실제 ≤ 상한.
+            @test impact.reliable
+            @test impact.kind == feature.kind
+            @test abs(actual) / abs(evaluation0.value) < 1e-3
+            @test abs(actual) <= impact.bound
+            @test 0.3 <= impact.estimate / actual <= 3.0
+        end
+        # 판단: 추천 모드는 형상을 그대로 두고, 자동 모드는 영향이 작은 두 특징을 지운다.
+        log = NuriCore.DecisionLog()
+        suggestion = plan_solid_defeaturing!(log, beam_problem_for, tip_goal, scan; tolerance=0.05, mode="suggest")
+        @test !suggestion.applied
+        @test suggestion.removed == [1, 2]
+        @test suggestion.shape === defeaturing_beam
+        @test any(decision -> decision.name == "feature.1.impact", log.decisions)
+        log = NuriCore.DecisionLog()
+        automatic = plan_solid_defeaturing!(log, beam_problem_for, tip_goal, scan; tolerance=0.05, mode="auto")
+        @test automatic.applied
+        @test automatic.removed == [1, 2]
+        @test automatic.total_relative_bound < 0.05
+        # 문턱이 아주 작으면 지우지 않는다. 보호된 특징은 언제나 남긴다.
+        log = NuriCore.DecisionLog()
+        strict = plan_solid_defeaturing!(log, beam_problem_for, tip_goal, scan; tolerance=1e-6, mode="auto")
+        @test isempty(strict.removed)
+        protected_scan = detect_features(defeaturing_beam; feature_radius_m=0.008,
+                                         protected=[ProtectedRegion("tab", Box((0.15, 0.06, 0.025), (0.01, 0.01, 0.01)))],
+                                         protection_margin_m=0.001)
+        log = NuriCore.DecisionLog()
+        guarded = plan_solid_defeaturing!(log, beam_problem_for, tip_goal, protected_scan; tolerance=0.05, mode="auto")
+        protected_ids = [feature.id for feature in protected_scan.features if feature.protected]
+        @test length(protected_ids) == 1
+        @test protected_ids[1] in guarded.kept
+        @test_throws ArgumentError plan_solid_defeaturing!(log, beam_problem_for, tip_goal, scan; mode="maybe")
+        # 하중 면에 닿는 특징은 자유면 가정이 틀리므로 믿을 수 없음: 구멍이 나오는 옆면 (y = 0.05)에 압력을 준다.
+        hole_feature = only(filter(feature -> feature.kind == :cavity, scan.features))
+        side_problem = let mesh = solid_mesh(defeature(scan, [hole_feature.id]), 0.0125; origin=beam_origin)
+            support = FixedSupport(face_quadrature(mesh, FaceSelector(1, 0.0)), [1, 2, 3], (0.0, 0.0, 0.0))
+            side = FaceSelector(2, 0.05; region=BoundingBox((0.14, 0.04, 0.0), (0.18, 0.06, 0.05)))
+            load = surface_load_from_pressure(face_quadrature(mesh, side), 1e5)
+            SolidProblem(mesh, LinearElastic(200e9, 0.3); supports=[support], loads=[load])
+        end
+        side_solution, side_factorization = solve_linear(side_problem)
+        side_evaluation = evaluate_solid_goal(tip_goal, side_solution, side_factorization)
+        side_impact = solid_feature_impact(side_problem, defeaturing_beam, side_solution, side_evaluation, scan,
+                                           hole_feature)
+        @test !side_impact.reliable
+        @test occursin("고정·하중 면", side_impact.reason)
+    end
+
     @testset "케이스 파일" begin
         mktempdir() do directory
             vtk_path = joinpath(directory, "beam.vtk")
@@ -229,6 +328,63 @@ end
             @test occursin("analysis.buckling_load_factor", summary)
             @test isfile(vtk_path)
             @test occursin("VECTORS displacement double", read(vtk_path, String))
+            @test result.defeaturing === nothing
+
+            # 목표와 defeaturing: 끝 근처 탭과 구멍을 영향 기준으로 지운다 (고정·하중 면과 목표 영역은 보호).
+            defeaturing_path = joinpath(directory, "defeaturing.toml")
+            write(defeaturing_path, """
+                [case]
+                name = "defeaturing"
+                solver = "solid3d_static"
+                [[geometry.shapes]]
+                type = "box"
+                center = [0.1, 0.025, 0.025]
+                size = [0.2, 0.05, 0.05]
+                [[geometry.shapes]]
+                type = "box"
+                center = [0.15, 0.0575, 0.025]
+                size = [0.006, 0.015, 0.006]
+                [[geometry.shapes]]
+                type = "cylinder"
+                center = [0.16, 0.025, 0.025]
+                axis = [0.0, 1.0, 0.0]
+                radius = 0.004
+                length = 0.1
+                operation = "difference"
+                [material]
+                youngs_modulus = 200e9
+                poisson_ratio = 0.3
+                [mesh]
+                element_size = 0.0125
+                [[fixed]]
+                face = "x_min"
+                [[load]]
+                face = "x_max"
+                force = [0.0, 0.0, -1000.0]
+                [goal]
+                type = "displacement"
+                direction = [0.0, 0.0, 1.0]
+                name = "tip"
+                region = { type = "box", center = [0.195, 0.025, 0.025], size = [0.01, 0.05, 0.05] }
+                [defeaturing]
+                mode = "auto"
+                feature_radius = 0.008
+                tolerance = 0.05
+                [analysis]
+                geometric_nonlinearity = "off"
+                buckling_check = "off"
+                """)
+            case = load_case(defeaturing_path)
+            result = run_case(case)
+            @test result.defeaturing isa SolidDefeaturingPlan
+            @test result.defeaturing.applied
+            @test result.defeaturing.removed == [1, 2]
+            @test result.solution.problem.mesh.shape === result.defeaturing.shape
+            summary = result_summary(case, result)
+            @test occursin("Defeaturing: removed [1, 2]", summary)
+            @test occursin("feature.1.impact", summary)
+            @test_throws ArgumentError solid_goal_from_table(Dict("type" => "torque", "region" => Dict("type" => "box",
+                "center" => [0.0, 0.0, 0.0], "size" => [1.0, 1.0, 1.0])))
         end
     end
 end
