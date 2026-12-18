@@ -1,2 +1,294 @@
 # 작업 폴더 lib_electrical (Simscape Electrical, Simscape Battery)의 블록 파일을 연결한다.
 # 이 작업 폴더의 스레드만 이 파일을 고친다. include와 export만 쓴다.
+
+include("parameter_checks.jl")
+
+# 작업 300: 수동 소자 기본.
+include("variable_passives.jl")
+include("nonlinear_loads.jl")
+include("incandescent_lamp.jl")
+include("case_registry_300.jl")
+
+export VariableCapacitor, VariableInductor, Potentiometer, potentiometer_resistances
+export ConstantCurrentLoad, ConstantPowerLoad, Varistor, load_current
+export IncandescentLamp, lamp_resistance_Ohm
+
+# 작업 301: 파형 원천과 공급 레일.
+include("waveforms.jl")
+include("waveform_sources.jl")
+include("case_registry_301.jl")
+
+export Waveform, ConstantWaveform, SineWaveform, PulseWaveform, PiecewiseLinearWaveform, ExponentialWaveform,
+       SFFMWaveform, SumWaveform, waveform_value, waveform_rate
+export WaveformVoltageSource, WaveformCurrentSource, SupplyRail, PositiveSupplyRail, NegativeSupplyRail
+export ElectricalVoltageSource, ElectricalCurrentSource, PulseVoltageSource, PulseCurrentSource,
+       PiecewiseLinearVoltageSource, PiecewiseLinearCurrentSource, SineVoltageSource, SineCurrentSource,
+       ExponentialVoltageSource, ExponentialCurrentSource, SFFMVoltageSource, SFFMCurrentSource,
+       SpiceDCVoltageSource, SpiceDCCurrentSource
+
+# 작업 301b: SPICE 다항식 제어 원천.
+include("polynomial_sources.jl")
+include("case_registry_301b.jl")
+
+export PolynomialControlledSource, spice_polynomial_exponents, polynomial_output
+export PVCVS, PVCVS2, PVCCS, PVCCS2, PCCVS, PCCVS2, PCCCS, PCCCS2
+
+# 작업 302: 스위치, 차단기, 퓨즈, 계전기, SPICE 제어 스위치.
+include("switches.jl")
+include("relays.jl")
+include("case_registry_302.jl")
+
+export GangedSwitch, SPDTSwitch, DPSTSwitch, DPDTSwitch, ThreePhaseSPSTSwitch, ThreePhaseSPDTSwitch, CircuitBreaker,
+       SPMTSwitch, Fuse
+export Relay, SPSTRelay, SPDTRelay, SpiceControlledSwitch, VoltageControlledSwitch, CurrentControlledSwitch,
+       SpiceResistor
+
+# 작업 303a: 측정 센서.
+include("measurement_sensors.jl")
+include("case_registry_303a.jl")
+
+export ThreePhaseCurrentSensor, ThreePhaseCurrentVoltageSensor, LineVoltageSensor, PhaseVoltageSensor,
+       ElectricalPowerSensor, ThreePhasePowerSensor
+
+# 작업 304a: 이상 스위칭 반도체.
+include("switching_devices.jl")
+include("case_registry_304a.jl")
+
+export SwitchingDevice, DeviceWithDiode, HalfBridge, IdealSemiconductorSwitch, IdealMOSFET, IdealIGBT, GTO,
+       PiecewiseLinearThyristor
+
+# 작업 303b: 전기-열 변환기와 Strain Gauge.
+include("electrothermal_transducers.jl")
+include("case_registry_303b.jl")
+
+export ThermalResistiveSensor, Thermistor, PTCThermistor, Thermocouple, PeltierDevice, StrainGauge,
+       sensor_resistance_Ohm, thermocouple_voltage_V
+
+# 작업 303c: 광전 소자와 Pressure Transducer.
+include("optoelectronics.jl")
+include("case_registry_303c.jl")
+
+export JunctionDiode, LightEmittingDiode, Photodiode, PressureTransducer, junction_current_A, transducer_voltage_V
+
+# 작업 303d: 회전 위치 센서.
+include("rotary_sensors.jl")
+include("case_registry_303d.jl")
+
+export Resolver, IncrementalShaftEncoder, MagneticAngleSensor, HallEffectRotaryEncoder, InductiveRotorPositionSensor,
+       encoder_signals, magnetic_sensor_voltages
+
+# 작업 303e: 신호형 센서.
+include("signal_sensors.jl")
+include("case_registry_303e.jl")
+
+export PSSensor, RateVoltageSensor, Gyro, Accelerometer, ProximitySensor, ps_sensor_output, rate_sensor_voltage_V,
+       sensing_distance_m
+
+# 작업 304b: 게이트 구동기, Current Limiter, Optocoupler.
+include("drivers_limiters.jl")
+include("case_registry_304b.jl")
+
+export GateDriver, HalfBridgeDriver, CurrentLimiter, Optocoupler, driver_demand, limiter_current_A
+
+# 작업 304c: Electrical Diode, SPICE Diode.
+include("diodes.jl")
+include("case_registry_304c.jl")
+
+export EEDiode, SpiceDiode, ee_diode_current_A, spice_diode_current_A, spice_diode_capacitance_F
+
+# 작업 304d: NPN·PNP Bipolar Transistor, N·P-Channel JFET, N·P-Channel MOSFET.
+include("transistors.jl")
+include("case_registry_304d.jl")
+
+export BipolarJunction, BipolarTransistor, NPNBipolarTransistor, PNPBipolarTransistor
+export CapacitorTriangle, JFETChannel, JFET, NChannelJFET, PChannelJFET, FieldEffectTransistor
+export MOSFETChannel, MOSFET, NChannelMOSFET, PChannelMOSFET
+export bipolar_currents_A, jfet_channel_current_A, mosfet_channel_current_A
+
+# 작업 306a: Mutual Inductor, Three-Winding Mutual Inductor, Thermal Resistor, Cauer·Foster Thermal Model, Heatsink.
+include("coupled_inductors.jl")
+include("thermal_models.jl")
+include("case_registry_306a.jl")
+
+export EEMutualInductor, ThreeWindingMutualInductor
+export EEThermalResistor, CauerThermalModel, FosterThermalModel, Heatsink, heatsink_heat_flow_W
+
+# 작업 302b: Solar Cell, Battery (Sources).
+include("energy_sources.jl")
+include("case_registry_302b.jl")
+
+export SolarCell, EEBattery, solar_cell_current_A, battery_open_circuit_voltage_V
+
+# 작업 304e: NMOS Capacitor, PMOS Capacitor.
+include("mos_capacitors.jl")
+include("case_registry_304e.jl")
+
+export MOSCapacitor, NMOSCapacitor, PMOSCapacitor, mos_gate_charge_C
+
+# 작업 308a: DC Motor, Shunt Motor, Universal Motor, Compound Motor, Machine Inertia.
+include("brushed_motors.jl")
+include("case_registry_308a.jl")
+
+export EEDCMotor, ShuntMotor, UniversalMotor, CompoundMotor, MachineInertia
+export dc_motor_stall_parameters, dc_motor_rated_parameters, shunt_motor_rated_parameters, universal_motor_parameters
+
+# 작업 306b: 3상 원천, RLC (Three-Phase), Wye·Delta-Connected Load, 3상 연결 블록.
+include("three_phase.jl")
+include("case_registry_306b.jl")
+
+export ElectricalReference, OpenCircuitThreePhase, GroundedNeutral, FloatingNeutral, NeutralPort, DeltaReference,
+       PhaseSplitter, PhasePermute
+export ThreePhaseVoltageSource, ThreePhaseCurrentSource, ControlledThreePhaseSource, three_phase_source_impedance
+export RLCBranch, RLCThreePhase, ThreePhaseLoad, three_phase_load_branch
+
+# 작업 305a: Finite-Gain Op-Amp, Band-Limited Op-Amp, Multiplier, Comparator.
+include("integrated_circuits.jl")
+include("case_registry_305a.jl")
+
+export FiniteGainOpAmp, BandLimitedOpAmp, EEMultiplier, EEComparator, multiplier_demand_V
+
+# 작업 305b: CMOS NOT, Buffer, AND, NAND, OR, NOR, XOR, Schmitt Trigger.
+include("logic_gates.jl")
+include("case_registry_305b.jl")
+
+export CMOSLogicGate, SchmittTrigger, LogicOutputStage, logic_output
+
+# 작업 305c: D Flip-Flop, D Latch, S-R Latch.
+include("sequential_logic.jl")
+include("case_registry_305c.jl")
+
+export DFlipFlop, DLatch, SRLatch, sequential_next_q
+
+# 작업 305d: OTA, Voltage-Controlled Oscillator, Controlled PWM Voltage.
+include("signal_ics.jl")
+include("case_registry_305d.jl")
+
+export OTA, VoltageControlledOscillator, ControlledPWMVoltage, vco_frequency_deviation_Hz, pwm_duty_cycle
+
+# 작업 307a: Crystal, Supercapacitor, Diffusion Resistor.
+include("special_passives.jl")
+include("case_registry_307a.jl")
+
+export Crystal, crystal_motional_inductance_H, Supercapacitor, DiffusionResistor, diffusion_resistance_Ohm
+
+# 작업 309a: Center-Tapped Transformer, Transmission Line (집중 정수).
+include("transformers_lines.jl")
+include("case_registry_309a.jl")
+
+export ElectricalShort, IdealMultiWindingTransformer, CenterTappedTransformer, TransmissionLine
+
+# 작업 309b: Coupled Lines (Pair), Coupled Lines (Three-Phase).
+include("coupled_lines.jl")
+include("case_registry_309b.jl")
+
+export CoupledLines, CoupledLinesPair, CoupledLinesThreePhase
+
+# 작업 310a: Average-Value DC-DC Converter, Average-Value Rectifier·Inverter (Three-Phase).
+include("average_converters.jl")
+include("case_registry_310a.jl")
+
+export AverageValueDCDCConverter, dcdc_voltage_ratio, AverageValueRectifier, AverageValueInverter
+
+# 작업 310b: PMSM, Synchronous Reluctance Machine.
+include("synchronous_machines_pm.jl")
+include("case_registry_310b.jl")
+
+export PMSM, SynchronousReluctanceMachine, synchronous_machine_dq_inductances, BLDC, bldc_trapezoid_table
+
+# 작업 310c: Induction Machine Squirrel Cage, Induction Machine Wound Rotor.
+include("induction_machines.jl")
+include("case_registry_310c.jl")
+
+export InductionMachineSquirrelCage, InductionMachineWoundRotor, induction_machine_axis_inductance
+
+# 작업 310d: Stepper Motor, Unipolar Stepper Motor.
+include("stepper_motors.jl")
+include("case_registry_310d.jl")
+
+export StepperMotor, UnipolarStepperMotor
+
+# 작업 310f: Wye·Delta-Connected Variable Load, Wye-Connected Variable Load (lagging).
+include("variable_loads.jl")
+include("case_registry_310f.jl")
+
+export VariableLoadThreePhase, variable_load_conductance, VariableLoadLaggingThreePhase, variable_load_lagging_rl
+
+# 작업 310g: Nonlinear Inductor.
+include("nonlinear_inductor.jl")
+include("case_registry_310g.jl")
+
+export NonlinearInductor, nonlinear_inductor_current
+
+# 작업 310h: Winding.
+include("magnetic_winding.jl")
+include("case_registry_310h.jl")
+
+export Winding
+
+# 작업 310i: Nonlinear Reluctance, Eddy Current.
+include("magnetic_elements_ee.jl")
+include("case_registry_310i.jl")
+
+export NonlinearReluctance, nonlinear_reluctance_flux, EddyCurrent
+
+# 작업 310j: Battery (Table-Based).
+include("table_battery.jl")
+include("case_registry_310j.jl")
+
+export TableBattery, table_battery_value, table_battery_series_resistance_Ohm
+
+# 작업 310k: Circuit Breaker (with arc).
+include("arc_breaker.jl")
+include("case_registry_310k.jl")
+
+export ArcCircuitBreaker, arc_log_conductance_rate
+
+# 작업 310l: Fault, Fault (Three-Phase).
+include("faults.jl")
+include("case_registry_310l.jl")
+
+export Fault, FaultThreePhase, FaultTrigger, fault_trigger_mode, fault_three_phase_conductances
+
+# 작업 310m: Switched Reluctance Machine, Switched Reluctance Machine (Multi-Phase).
+include("switched_reluctance.jl")
+include("case_registry_310m.jl")
+
+export SwitchedReluctanceMachine, srm_shape, srm_current, srm_phase_torque
+
+# 작업 310n: Constant Current Load (Three-Phase).
+include("constant_current_load.jl")
+include("case_registry_310n.jl")
+
+export ConstantCurrentLoadThreePhase, constant_current_load_conductance
+
+# 작업 320a: Battery Equivalent Circuit (Simscape Battery).
+include("battery_equivalent_circuit.jl")
+include("case_registry_320a.jl")
+
+export BatteryEquivalentCircuit, BatteryTable, battery_table, battery_lookup, battery_capacity_C, battery_resistance,
+    battery_open_circuit_voltage, battery_heat_generation_W
+
+# 작업 320b: Battery Cyclers (Charger, Discharger, Cycler).
+include("battery_cyclers.jl")
+include("case_registry_320b.jl")
+
+export BatteryCharger, BatteryDischarger, BatteryCycler
+
+# 작업 320c: Battery HIL (Active Interface, Passive Interface, Passive Balancing Interface).
+include("battery_hil.jl")
+include("case_registry_320c.jl")
+
+export BatteryHILInterface, BatteryActiveInterface, BatteryPassiveInterface, BatteryPassiveBalancingInterface
+
+# 작업 320d: Fuel Cell Equivalent Circuit (Simscape Battery).
+include("fuel_cell.jl")
+include("case_registry_320d.jl")
+
+export FuelCellEquivalentCircuit, fuel_cell_lambda_from_humidity, fuel_cell_conductivity_S_m,
+    fuel_cell_overpotential_V, fuel_cell_membrane_resistance_Ohm, fuel_cell_diffusion_m2_s, fuel_cell_drag_coefficient
+
+# 작업 320e: 냉각판 (Edge Cooling, Parallel Channels, U-shaped Channels).
+include("cooling_plates.jl")
+include("case_registry_320e.jl")
+
+export BatteryCoolingPlate, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout

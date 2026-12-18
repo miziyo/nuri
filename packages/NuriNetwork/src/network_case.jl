@@ -810,8 +810,60 @@ function case_property_table(rows, name)
     return matrix
 end
 
+"""
+    LANE_COMPONENT_TYPES
+
+라이브러리 작업 폴더 (`lib_*`)가 케이스 파일에 더하는 부품 표다. 키는 케이스 파일의 `type` 이름이다.
+값은 (생성자, Simscape 이름 => 키워드 이름 대응, 문자열을 Symbol로 바꿀 키워드 모음)이다.
+작업 폴더는 공통 표 `NETWORK_COMPONENT_TYPES`를 고치지 않고 `register_network_component!`로 등록한다.
+"""
+const LANE_COMPONENT_TYPES = Dict{String, Tuple{Any, NamedTuple, Tuple}}()
+
+"""
+    register_network_component!(kind, constructor, mapping; symbol_keywords=())
+
+케이스 파일 부품 `type = kind`를 등록한다. `mapping`은 (케이스 키 = 생성자 키워드) 대응이다.
+`symbol_keywords`에 든 키워드의 문자열 값은 Symbol로 바꿔 넘긴다. 같은 이름을 두 번 등록하거나
+공통 표에 있는 이름을 쓰면 오류다. 작업 폴더의 `index.jl`이 모듈을 읽을 때 부른다.
+"""
+function register_network_component!(kind::AbstractString, constructor, mapping::NamedTuple;
+        symbol_keywords=())
+    if hasproperty(NETWORK_COMPONENT_TYPES, Symbol(kind))
+        throw(ArgumentError("component type $kind is already in NETWORK_COMPONENT_TYPES"))
+    end
+    if haskey(LANE_COMPONENT_TYPES, kind)
+        throw(ArgumentError("component type $kind is already registered"))
+    end
+    LANE_COMPONENT_TYPES[String(kind)] = (constructor, mapping, Tuple(symbol_keywords))
+    return nothing
+end
+
+function lane_component_from_params(params, kind)
+    constructor, mapping, symbol_keywords = LANE_COMPONENT_TYPES[kind]
+    validate_case_keys(params, (:name, :type, :nodes, keys(mapping)...))
+    keywords = Pair{Symbol, Any}[]
+    for (key, keyword) in pairs(mapping)
+        name = String(key)
+        if !haskey(params, name)
+            continue
+        end
+        value = params[name]
+        if keyword in symbol_keywords
+            if !isa(value, String)
+                throw(ArgumentError("$name must be a string"))
+            end
+            value = Symbol(value)
+        end
+        push!(keywords, keyword => value)
+    end
+    return constructor(; keywords...)
+end
+
 function network_component_from_params(params)
     kind = NuriSystem.required(params, "type")
+    if kind isa String && !hasproperty(NETWORK_COMPONENT_TYPES, Symbol(kind)) && haskey(LANE_COMPONENT_TYPES, kind)
+        return lane_component_from_params(params, kind)
+    end
     constructor, mapping = case_entry(NETWORK_COMPONENT_TYPES, kind, "type")
     metadata = (:name, :type, :nodes)
     if kind == "diode"

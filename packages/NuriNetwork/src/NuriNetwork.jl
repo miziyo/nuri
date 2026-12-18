@@ -207,6 +207,7 @@ export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTra
 export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, ElectromagneticConverter,
        MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
 export ReluctanceForceActuator
+export register_network_component!
 
 # 라이브러리 작업 폴더 (docs/lanes/README.md). 각 폴더는 자기 index.jl만 고친다.
 include("lib_driveline/index.jl")

@@ -7,16 +7,18 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 0 |
-| Simscape 비교 대기 | 없음 |
+| 끝난 블록 | 176 (Electrical) + Battery 13 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 300 수동 소자 기본 (Capacitor, Inductor, 가변·비선형 소자, 부하). Foundation 전기 소자 식을 다시 쓴다.
-- 301 원천 (DC, 구간 선형, 펄스, 3상 원천)과 SPICE 원천 20개 (같은 파형 식을 묶는다).
-- 302 스위치·차단기·계전기 13개.
-- 303 센서·변환기 24개.
-- 304 반도체 기본 (다이오드, MOSFET, IGBT, BJT, JFET)과 SPICE 반도체 8개.
+- 301 파형 원천 20개 (Sources 8, SPICE 파형 원천 12). 301b SPICE 다항식 제어 원천 8개. 3상 원천은 306에서 한다.
+- 302 스위치·차단기·퓨즈·계전기 (Switches & Breakers 12, SPICE Passives 3) = 15개. Circuit Breaker (with arc)는 뒤로 미룸.
+- 303 센서·변환기 24개: 303a 측정 센서 8, 303b 전기-열 변환기 5 (Thermistor, PTC, Thermocouple, Peltier, Strain Gauge),
+  303c 광·압력 (LED, Photodiode, Pressure Transducer), 303d 회전 위치 센서 (Resolver, 엔코더 2, 유도형), 303e 나머지 (가속도계, 자이로, 근접, PS Sensor).
+- 304a 이상 스위칭 반도체 6개 (Ideal Semiconductor Switch, MOSFET·IGBT (Ideal, Switching), GTO, Thyristor (Piecewise Linear), Half-Bridge).
+- 304 나머지 반도체 (다이오드, MOSFET, IGBT, BJT, JFET 물리 모델)와 SPICE 반도체 8개.
 - 305 집적 회로와 논리 21개.
 - 306 변압기·선로 18개, 3상 연결 (Connectors & References 14개).
 - 307 변환기 27개 (평균값 모델 먼저).
@@ -63,7 +65,93 @@
 | Simscape Battery | HIL | - | 3 |
 | Simscape Battery | Thermal | - | 4 |
 
+## 식의 출처
+
+ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-12-18 PC 원격 세션 확인). 그래서 Electrical은
+문서 식과 SPICE 정의로 구현하고 Simscape 결과 CSV로 검증한다. batt_lib의 `.ssc`는 PC `local/ssc/battery`에 평문으로 있다.
+
 ## 끝난 작업
 
 | 작업 | 블록 수 | 병합 | Simscape 비교 |
 |---|---|---|---|
+| 300 수동 소자 기본 | 10 | PR #18 | 대기 |
+| 301 파형 원천 | 20 | PR #18 | 대기 |
+| 301b SPICE 다항식 제어 원천 | 8 | PR #18 | 대기 |
+| 302 스위치·차단기·퓨즈·계전기·SPICE 스위치 | 15 | PR #18 | 대기 |
+| 303a 측정 센서 | 8 | PR #18 | 대기 |
+| 304a 이상 스위칭 반도체 | 6 | 대기 | 대기 |
+| 303b 전기-열 변환기, Strain Gauge | 5 | 대기 | 대기 |
+| 303c LED, Photodiode, Pressure Transducer | 3 | 대기 | 대기 |
+| 303d 회전 위치 센서 | 4 | 대기 | 대기 |
+| 303e 신호형 센서 (PS Sensor, Gyro, Accelerometer, Proximity) | 4 | 대기 | 대기 |
+| 304b Gate Driver, Half-Bridge Driver, Current Limiter, Optocoupler | 4 | 대기 | 대기 |
+| 304c Diode, SPICE Diode | 2 | 대기 | 대기 |
+| 304d NPN·PNP Bipolar Transistor, N·P-Channel JFET, N·P-Channel MOSFET | 6 | 대기 | 대기 |
+| 306a Mutual Inductor, Three-Winding Mutual Inductor, Thermal Resistor, Cauer·Foster Thermal Model, Heatsink | 6 | 대기 | 대기 |
+| 302b Solar Cell, Battery (Sources) | 2 | 대기 | 대기 |
+| 304e NMOS·PMOS Capacitor | 2 | 대기 | 대기 |
+| 308a DC·Shunt·Universal·Compound Motor, Machine Inertia | 5 | 대기 | 대기 |
+| 306b 3상 원천 4, RLC (Three-Phase), Wye·Delta-Connected Load, 3상 연결 8 | 15 | 대기 | 대기 |
+| 305a Finite-Gain·Band-Limited Op-Amp, Multiplier, Comparator | 4 | 대기 | 대기 |
+| 305b CMOS NOT·Buffer·AND·NAND·OR·NOR·XOR, Schmitt Trigger | 8 | 대기 | 대기 |
+| 305c D Flip-Flop, D Latch, S-R Latch | 3 | 대기 | 대기 |
+| 305d OTA, Voltage-Controlled Oscillator, Controlled PWM Voltage | 3 | 대기 | 대기 |
+| 307a Crystal, Supercapacitor, Diffusion Resistor | 3 | 대기 | 대기 |
+| 309a Center-Tapped Transformer, Transmission Line (집중 정수) | 2 | 대기 | 대기 |
+| 309b Coupled Lines (Pair), Coupled Lines (Three-Phase) | 2 | 대기 | 대기 |
+| 310a Average-Value DC-DC Converter, Rectifier·Inverter (Three-Phase) | 3 | 대기 | 대기 |
+| 310b PMSM, Synchronous Reluctance Machine | 2 | 대기 | 대기 |
+| 310c Induction Machine Squirrel Cage, Wound Rotor | 2 | 대기 | 대기 |
+| 310d Stepper Motor, Unipolar Stepper Motor | 2 | 대기 | 대기 |
+| 310e BLDC | 1 | 대기 | 대기 |
+| 310f Wye·Delta-Connected Variable Load, Wye-Connected Variable Load (lagging) | 3 | 대기 | 대기 |
+| 310g Nonlinear Inductor | 1 | 대기 | 대기 |
+| 310h Winding | 1 | 대기 | 대기 |
+| 310i Nonlinear Reluctance, Eddy Current | 2 | 대기 | 대기 |
+| 310j Battery (Table-Based) (ee_lib Sources) | 1 | 대기 | 대기 |
+| 310k Circuit Breaker (with arc) | 1 | 대기 | 대기 |
+| 310l Fault, Fault (Three-Phase) | 2 | 대기 | 대기 |
+| 310m Switched Reluctance Machine, (Multi-Phase) | 2 | 대기 | 대기 |
+| 310n Constant Current Load (Three-Phase) | 1 | 대기 | 대기 |
+| 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
+| 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
+| 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
+| 320d Fuel Cell Equivalent Circuit | 1 | 대기 | 대기 |
+| 320e Edge Cooling, Parallel Channels, U-shaped Channels | 3 | 대기 | 대기 |
+| Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
+| Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
+
+## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
+
+- 냉각판 3종: 관 동적 압축성 끔 (Nuri PipeTL에 아직 없음), 두 면 판 온도 출력은 평균 대신 시트별. U자 채널 막힌 관은 원본 연결대로 (MATLAB 유량 0 확인 대기).
+- Fuel Cell Equivalent Circuit: 이상 다이오드 (I ≤ 0 차단), 단자 전압 범위 경고, 관측 변수 (손실 열, 경계 물 흐름, 평균 저항). I ≤ I₀은 Simscape 오류 대신 직선 연장.
+- Battery Equivalent Circuit: 높이 분포 열 모델, 사이클·달력 노화, 고장, 보외 Error, 전압 범위 경고.
+- Constant Current Load (Three-Phase): 행동 (전력) 고장, 조류 계산. 떠 있는 Y 중성점 기준 전류는 가정.
+- Switched Reluctance Machine: 기하·표 자속 방식, 철손 (자화 저항, 철손 표), 열 포트. 상 순서 (θ_k = θ − (k−1)θ_st)와 음 전류 홀함수 확장은 가정.
+- Fault: 행동 (전압·전류 범위와 실패 시간) 조건, 보고 Warn/Error. 3상은 합성 포트 대신 (a, b, c, g).
+- Circuit Breaker (with arc): 전기 제어 포트 선택지. 다시 닫을 때 g₀ 되돌림 여부 (문서에 없음, Simscape 비교로 확인).
+- Battery (Table-Based): 열 포트 (온도 상태), 노화 (fade), 달력 노화, 보외 Error, 단자 전압 범위 경고. 온도 표는 고정 모의 온도만.
+- Accelerometer: 동특성 없음 (회로망이 속도의 시간 미분을 주지 않음, 공통 코드 필요), PWM 출력.
+- Power Sensor: 주기 평균 선택지.
+- LED, Photodiode, Optocoupler: 접합 용량, 온도 의존성, 열 포트 (304 Diode 작업에서).
+- Gate Driver, Half-Bridge Driver: 고장 (State fault) 선택지.
+- 직류 브러시 전동기: 열 포트, 고장, 권선 계자 DC Motor의 stall·rated 매개변수화, Universal 교류 정격값, Compound 데이터시트, 인덕턴스 0.
+- 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
+- Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
+- Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- PMSM·Synchronous Reluctance Machine·BLDC: 표 Ld·Lq·PM, 철손, 열 포트, 개방 끝 권선, 델타 권선 배치 확인.
+- 유도 기계: per-unit 매개변수, 포화, 열 포트, pu 출력, 부하 조류 시작, 영상 자속 식 확인.
+- 스테핑 전동기: Averaged 방식, 열 포트, 단극 반 권선 결합.
+- Nonlinear Inductor: Jiles-Atherton 히스테리시스, Smooth 보간.
+- Winding: 권선 고장, 열 포트.
+- Nonlinear Reluctance·Eddy Current: 히스테리시스, Smooth 보간, 열 포트.
+- Coupled Lines (Three-Phase): 고장 (Faults).
+- Transmission Line: 지연 기반 (무손실·손실), 분포 정수 모델.
+- Diffusion Resistor: 열 포트, 무작위 공차, 동작 한계, 고장, 열 잡음.
+- Controlled PWM Voltage: Discrete-time 사건 방식. VCO 위상식 가정 (Simscape 비교로 확인).
+- CMOS 논리·Schmitt Trigger·순차 논리: Quadratic 출력 모델. D Flip-Flop Invalid 포트 (설정·유지 시간).
+- Diode: 전하 동특성 (Lauritzen-Ma, 역회복), 표 I-V, 열 손실·열 포트, 고장.
+- MOS Capacitor: 표 (Cgb(T, Vgb)) 선택지, PMOS 식 확인.
+- Solar Cell: 열 포트. Battery: 온도 (T2), 노화 (fade), 달력 노화, 열 포트.
+- 결합 인덕터·열 모델: 공차·동작 한계·고장, Foster 정상 상태 시작 (Simscape 기본값 On), Cauer의 Foster 계수 변환, Heatsink 표 보간 규칙 확인.
+- 트랜지스터: BJT 전송 시간 (TF, TR), 두 번째 측정 온도 데이터시트 방식, MOSFET 표면 전위 모델·4단자·몸체 다이오드·표 용량, 열 포트, 고장.

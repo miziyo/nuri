@@ -1,0 +1,59 @@
+[case]
+name = "lib_electrical_potentiometer_ramp"
+solver = "system"
+
+# 작업 300의 시험 모델 P3 (benchmarks/lib_electrical/passives_fixtures.jl과 같은 망).
+# 10 V 원천 → 퍼텐쇼미터 (1 kΩ), 와이퍼와 기준 사이 500 Ω 부하. 와이퍼 위치 x(t) = 1.2 t.
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "rate"
+type = "constant"
+value = 1.2
+
+[[block]]
+name = "ramp"
+type = "integrator"
+x0 = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "source"
+type = "dc_voltage_source"
+nodes = ["s", "ground"]
+v0 = 10.0
+
+[[block.component]]
+name = "pot"
+type = "potentiometer"
+nodes = ["s", "ground", "w"]
+R = 1000.0
+Rmin = 1.0
+
+[[block.component]]
+name = "load"
+type = "resistor"
+nodes = ["w", "ground"]
+R = 500.0
+
+[[block.component]]
+name = "sensor"
+type = "voltage_sensor"
+nodes = ["w", "ground"]
+
+[[connection]]
+from = "rate:1"
+to = "ramp:1"
+
+[[connection]]
+from = "ramp:1"
+to = "net:1"

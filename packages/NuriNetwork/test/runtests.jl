@@ -73,6 +73,7 @@ include("gear_load_efficiency.jl")
 include("gear_backlash.jl")
 include("recording.jl")
 include("dependent_state_drift.jl")
+include("lane_registry.jl")
 
 # 라이브러리 작업 폴더의 시험 (docs/lanes/README.md).
 include("lib_driveline/index.jl")
