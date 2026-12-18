@@ -72,5 +72,6 @@ include("gear_load_efficiency.jl")
 include("gear_backlash.jl")
 include("recording.jl")
 include("dependent_state_drift.jl")
+include("lane_registry.jl")
 
 end

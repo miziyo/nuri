@@ -205,5 +205,6 @@ export ThermalMass, ThermalResistance, ConductiveHeatTransfer, ConvectiveHeatTra
 export FundamentalReluctance, Reluctance, PermanentMagnet, VariableReluctance, ElectromagneticConverter,
        MMFSource, ControlledMMFSource, FluxSource, ControlledFluxSource, FluxSensor, MMFSensor
 export ReluctanceForceActuator
+export register_network_component!
 
 end
