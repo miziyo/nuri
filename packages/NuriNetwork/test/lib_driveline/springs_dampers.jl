@@ -32,8 +32,6 @@
             (VariableTranslationalSpring(), translational, 1, 1, 0, true),
             (VariableRotationalDamper(), rotational, 0, 1, 0, false),
             (VariableTranslationalDamper(), translational, 0, 1, 0, false),
-            (TorsionalSpringDamper(), rotational, 1, 0, 0, true),
-            (TorsionalSpringDamper(; backlash_rad=0.1), rotational, 1, 0, 2, true),
         )
         for (component, domains, states, inputs, guards, linear) in components
             @test port_domains(component) == domains
@@ -44,19 +42,24 @@
         end
         @test initial_states(NonlinearRotationalSpring(; initial_deformation_rad=0.2)) == [0.2]
         @test initial_states(VariableTranslationalSpring(; initial_deformation_m=-0.1)) == [-0.1]
-        @test initial_states(TorsionalSpringDamper(; initial_deflection_rad=0.3)) == [0.3]
     end
 
-    @testset "3. 백래시 모드" begin
-        component = TorsionalSpringDamper(; backlash_rad=0.2, initial_deflection_rad=0.05)
-        @test initial_mode(component) == 0
-        @test initial_mode(TorsionalSpringDamper(; backlash_rad=0.2, initial_deflection_rad=0.15)) == 1
-        @test initial_mode(TorsionalSpringDamper(; backlash_rad=0.2, initial_deflection_rad=-0.15)) == -1
-        @test initial_mode(TorsionalSpringDamper()) == 1
-        @test next_mode(component, 0, 1) == 1
-        @test next_mode(component, 1, 1) == 0
-        @test next_mode(component, 0, 2) == -1
-        @test next_mode(component, -1, 2) == 0
+    @testset "3. 비틀림 스프링-감쇠기 구성" begin
+        # 기본: 스프링 + 감쇠기. 쿨롱 토크 > 0이면 감쇠기 대신 마찰, 하드 스톱을 켜면 하나 더.
+        default_parts = composite_parts(TorsionalSpringDamper())
+        @test [part[1] for part in default_parts] == ["spring", "damper"]
+        rotational = (MechanicalRotational, MechanicalRotational)
+        @test composite_port_domains(TorsionalSpringDamper()) == rotational
+        friction_parts = composite_parts(TorsionalSpringDamper(; coulomb_torque_N_m=2, hard_stop=true))
+        @test [part[1] for part in friction_parts] == ["spring", "friction", "hard_stop"]
+        @test [part[1] for part in composite_parts(TorsionalSpringDamper(; stiffness_N_m_rad=0))] == ["damper"]
+        @test initial_states(default_parts[1][2]) == [0.0]
+        friction = ConstantFriction{MechanicalRotational}(; kinetic_limit=2.0, static_ratio=1.5, viscous=0.1)
+        @test port_domains(friction) == rotational
+        @test NuriNetwork.torque_limits(friction, nothing, nothing) == (2.0, 3.0, -3.0)
+        @test_throws ArgumentError TorsionalSpringDamper(; static_kinetic_ratio=1)
+        @test_throws ArgumentError TorsionalSpringDamper(; coulomb_torque_N_m=-1)
+        @test_throws ArgumentError ConstantFriction{MechanicalRotational}(; kinetic_limit=0)
     end
 
     @testset "4. 매개변수 검사" begin
@@ -66,9 +69,9 @@
         @test_throws ArgumentError VariableTranslationalSpring(; initial_deformation_m=Inf)
         @test_throws ArgumentError VariableRotationalDamper(; minimum_damping_N_m_s_rad=-1)
         @test_throws ArgumentError VariableTranslationalDamper(; minimum_damping_N_s_m=NaN)
-        @test_throws ArgumentError TorsionalSpringDamper(; stiffness_N_m_rad=0)
+        @test_throws ArgumentError TorsionalSpringDamper(; stiffness_N_m_rad=-1)
         @test_throws ArgumentError TorsionalSpringDamper(; damping_N_m_s_rad=-1)
-        @test_throws ArgumentError TorsionalSpringDamper(; backlash_rad=-0.1)
+        @test_throws ArgumentError TorsionalSpringDamper(; hard_stop=true, upper_bound_rad=-0.1, lower_bound_rad=0.1)
     end
 
     @testset "5. 일정한 입력의 가변 감쇠기는 선형 감쇠기와 같다" begin

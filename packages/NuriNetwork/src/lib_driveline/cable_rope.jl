@@ -1,4 +1,4 @@
-# Driveline의 장력만 전하는 케이블과 로프 드럼을 조립한다.
+# Driveline의 장력만 전하는 케이블과 강체 로프 드럼을 조립한다.
 #
 # 케이블 늘어남 x > 0 (팽팽)에서 장력 T = max(0, k x + c ẋ), x ≤ 0 (느슨)에서 T = 0이다.
 # 감시 함수 g = x의 양쪽 교차로 팽팽 (모드 1)과 느슨 (모드 0)을 바꾼다.
@@ -75,103 +75,86 @@ end
 end
 
 """
-    RopeDrum(; radius_m=0.1, stiffness_N_m=1e5, damping_N_s_m=100, initial_elongation_A_m=0,
-             initial_elongation_B_m=0)
+    RopeDrumConstraint(; radius_m=0.1, windup=:opposite, damping_N_m_s_rad=1e-3)
 
-Simscape Driveline Rope Drum. 포트는 (S 회전축, A 로프 끝, B 로프 끝)이다. 드럼 반지름 r [m]에
-로프 A와 B가 반대 방향으로 감긴다. A, B의 속도는 드럼에서 멀어지는 쪽이 양수다.
+Rope Drum의 강체 구속 부분이다. 포트는 (S 회전축, A 로프 끝, B 로프 끝)이다. s = +1 (`:opposite`) 또는
+s = −1 (`:same`)이다. 내부 미지수는 두 로프 힘 λ_A, λ_B [N]다.
 
-    dx_A/dt = v_A + r ω_S,  dx_B/dt = v_B − r ω_S
-    q_A = T_A,  q_B = T_B,  q_S = r (T_A − T_B)
+    v_A = r ω_S,  v_B = −s v_A
+    q_A = λ_A,  q_B = λ_B,  q_S = b ω_S − r λ_A + s r λ_B
 
-장력 T는 `Cable`과 같은 장력만 전하는 식이다. 감시 함수 g₁ = x_A, g₂ = x_B로 두 로프의 팽팽함을 따로 바꾼다.
-모드는 m = (A 팽팽) + 2 (B 팽팽)이다.
+일률 q_S ω_S + q_A v_A + q_B v_B = b ω_S²이다 (이상 전달은 손실이 없다).
 """
-struct RopeDrum <: Component
+struct RopeDrumConstraint <: Component
     radius_m::Float64
-    stiffness_N_m::Float64
-    damping_N_s_m::Float64
-    initial_elongation_A_m::Float64
-    initial_elongation_B_m::Float64
-
-    function RopeDrum(; radius_m=0.1, stiffness_N_m=1e5, damping_N_s_m=100, initial_elongation_A_m=0,
-                      initial_elongation_B_m=0)
-        radius_m = finite_mechanical_parameter(radius_m, :radius_m)
-        if radius_m <= 0
-            throw(ArgumentError("radius_m must be positive"))
-        end
-        cable = Cable(; stiffness_N_m=stiffness_N_m, damping_N_s_m=damping_N_s_m)
-        initial_elongation_A_m = finite_mechanical_parameter(initial_elongation_A_m, :initial_elongation_A_m)
-        initial_elongation_B_m = finite_mechanical_parameter(initial_elongation_B_m, :initial_elongation_B_m)
-        return new(radius_m, cable.stiffness_N_m, cable.damping_N_s_m, initial_elongation_A_m, initial_elongation_B_m)
-    end
+    windup_sign::Float64
+    damping_N_m_s_rad::Float64
 end
 
-port_domains(::RopeDrum) = (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
-component_states(::RopeDrum) = 2
-component_guards(::RopeDrum) = 2
-guard_directions(::RopeDrum) = (0, 0)
-is_linear(::RopeDrum) = false
-initial_states(component::RopeDrum) = [component.initial_elongation_A_m, component.initial_elongation_B_m]
+port_domains(::RopeDrumConstraint) = (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
+component_internals(::RopeDrumConstraint) = 2
 
-# 두 로프의 팽팽함을 모드 하나로 묶는다: m = a + 2 b.
-rope_drum_mode(taut_a, taut_b) = (taut_a ? 1 : 0) + (taut_b ? 2 : 0)
-
-function initial_mode(component::RopeDrum)
-    return rope_drum_mode(component.initial_elongation_A_m > 0, component.initial_elongation_B_m > 0)
-end
-
-function next_mode(::RopeDrum, mode, guard)
-    # 감시 함수 k의 비트를 뒤집는다.
-    if guard == 1
-        return xor(mode, 1)
-    end
-    return xor(mode, 2)
-end
-
-function settled_mode(::RopeDrum, view, point, mode)
-    return rope_drum_mode(state(point, view, 1) > 0, state(point, view, 2) > 0)
-end
-
-@inline function guards!(values, ::RopeDrum, view, point, mode)
-    values[view.guards[1]] = state(point, view, 1)
-    values[view.guards[2]] = state(point, view, 2)
-    return nothing
-end
-
-# 로프 늘어남 속도 (ẋ_A, ẋ_B).
-@inline function rope_rates(component::RopeDrum, view, point)
-    surface_m_s = component.radius_m * across(point, view, 1)
-    return across(point, view, 2) + surface_m_s, across(point, view, 3) - surface_m_s
-end
-
-@inline function evaluate!(residual, jacobian, component::RopeDrum, view, point, mode)
+@inline function evaluate!(residual, jacobian, component::RopeDrumConstraint, view, point, mode)
     radius_m = component.radius_m
-    rate_a, rate_b = rope_rates(component, view, point)
-    tension_a, slope_a = cable_tension(component.stiffness_N_m, component.damping_N_s_m,
-        state(point, view, 1), rate_a, (mode & 1) == 1)
-    tension_b, slope_b = cable_tension(component.stiffness_N_m, component.damping_N_s_m,
-        state(point, view, 2), rate_b, (mode & 2) == 2)
-    add_flow!(residual, view, 1, radius_m * (tension_a - tension_b))
-    add_flow!(residual, view, 2, tension_a)
-    add_flow!(residual, view, 3, tension_b)
+    windup_sign = component.windup_sign
+    damping = component.damping_N_m_s_rad
     shaft_node = port_node(view, 1)
     node_a = port_node(view, 2)
     node_b = port_node(view, 3)
-    # ∂T_A/∂ω_S = s_A r, ∂T_A/∂v_A = s_A. ∂T_B/∂ω_S = −s_B r, ∂T_B/∂v_B = s_B.
-    add_jacobian!(jacobian, shaft_node, shaft_node, radius_m^2 * (slope_a + slope_b))
-    add_jacobian!(jacobian, shaft_node, node_a, radius_m * slope_a)
-    add_jacobian!(jacobian, shaft_node, node_b, -radius_m * slope_b)
-    add_jacobian!(jacobian, node_a, shaft_node, slope_a * radius_m)
-    add_jacobian!(jacobian, node_a, node_a, slope_a)
-    add_jacobian!(jacobian, node_b, shaft_node, -slope_b * radius_m)
-    add_jacobian!(jacobian, node_b, node_b, slope_b)
+    row_a = view.internals[1]
+    row_b = view.internals[2]
+    force_a = internal(point, view, 1)
+    force_b = internal(point, view, 2)
+    shaft_rad_s = across(point, view, 1)
+    add_flow!(residual, view, 1, damping * shaft_rad_s - radius_m * force_a + windup_sign * radius_m * force_b)
+    add_flow!(residual, view, 2, force_a)
+    add_flow!(residual, view, 3, force_b)
+    add_jacobian!(jacobian, shaft_node, shaft_node, damping)
+    add_jacobian!(jacobian, shaft_node, row_a, -radius_m)
+    add_jacobian!(jacobian, shaft_node, row_b, windup_sign * radius_m)
+    add_jacobian!(jacobian, node_a, row_a, 1.0)
+    add_jacobian!(jacobian, node_b, row_b, 1.0)
+    # v_A − r ω = 0, v_B + s r ω = 0.
+    add_equation!(residual, view, 1, across(point, view, 2) - radius_m * shaft_rad_s)
+    add_jacobian!(jacobian, row_a, node_a, 1.0)
+    add_jacobian!(jacobian, row_a, shaft_node, -radius_m)
+    add_equation!(residual, view, 2, across(point, view, 3) + windup_sign * radius_m * shaft_rad_s)
+    add_jacobian!(jacobian, row_b, node_b, 1.0)
+    add_jacobian!(jacobian, row_b, shaft_node, windup_sign * radius_m)
     return nothing
 end
 
-@inline function state_derivatives!(dx, component::RopeDrum, view, point, mode)
-    rate_a, rate_b = rope_rates(component, view, point)
-    dx[view.states[1]] = rate_a
-    dx[view.states[2]] = rate_b
-    return nothing
+"""
+    RopeDrum(; radius_m=0.1, windup=:opposite, damping_N_m_s_rad=1e-3, inertia=false, inertia_kg_m2=0.01,
+             initial_velocity_rad_s=0)
+
+Simscape Driveline Rope Drum. 포트는 (S 회전축, A 로프 끝, B 로프 끝)이다. 로프는 늘어나지 않는다
+(`.ssc`와 같다). `windup=:opposite` (s = +1)이면 A와 B가 반대로 감긴다.
+
+    v_A = r ω_S,  v_B = −s v_A,  τ_S = b ω_S − r (f_A − s f_B)
+
+`inertia=true`이면 S에 드럼 관성 J (처음 각속도 ω₀)를 더한다. r > 0, b ≥ 0, J > 0이다.
+"""
+struct RopeDrum <: CompositeComponent
+    parts::Vector{Tuple{String, Component, Tuple}}
+
+    function RopeDrum(; radius_m=0.1, windup=:opposite, damping_N_m_s_rad=1e-3, inertia=false,
+                      inertia_kg_m2=0.01, initial_velocity_rad_s=0)
+        radius_m = checked_positive_parameter(radius_m, :radius_m)
+        if windup !== :opposite && windup !== :same
+            throw(ArgumentError("windup must be :opposite or :same"))
+        end
+        damping = checked_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad)
+        windup_sign = windup === :opposite ? 1.0 : -1.0
+        parts = Tuple{String, Component, Tuple}[
+            ("drum", RopeDrumConstraint(radius_m, windup_sign, damping), (1, 2, 3))]
+        if inertia
+            push!(parts, ("inertia", Inertia(; inertia_kg_m2=inertia_kg_m2,
+                initial_velocity_rad_s=initial_velocity_rad_s), (1,)))
+        end
+        return new(parts)
+    end
 end
+
+composite_parts(drum::RopeDrum) = drum.parts
+composite_port_domains(::RopeDrum) = (MechanicalRotational, MechanicalTranslational, MechanicalTranslational)
