@@ -68,7 +68,7 @@ Simscape Fluids Pipe (IL)이다. 단면은 `fluids_pipe_cross_section` (S, D_h),
 관성이 있으면 q_k가 상태이고 (L_k/S) q̇_k = (경계 식의 좌변 − 우변), L_k = L/(2N) (양 끝), L/N (안쪽)이다.
 압축성이 없으면 분할이 없고 q_A = −q_B = q, p_A − p_B = 2N δ(q, ρ̄) + ρ̄ g Δz, ρ̄ = ρ((p_A + p_B)/2)다.
 반 분할 손실 δ (ν는 유체 동점성 계수, Re = |q| D_h/(S ν ρ)):
-- Haaland: 층류 ν λ L_h q/(2 D_h² S), 난류 (f L_h/D_h + C_h) q|q|/(2ρS²), f = Haaland, Re_lam~Re_tur는 3차 이음.
+- Haaland: 층류 ν λ L_h q/(2 D_h² S) (λ는 `fluids_pipe_shape_factor`), 난류 (f L_h/D_h + C_h) q|q|/(2ρS²), f = Haaland, Re_lam~Re_tur는 3차 이음.
   국부 저항이 등가 길이이면 L_h = (L + L_add)/(2N), C_h = 0, 손실 계수이면 L_h = L/(2N), C_h = C_loss/(2N).
 - 공칭: δ = K_p/(2N) q √(q² + ṁ_th²), K_p = Σ Δp_N ṁ_N²/Σ ṁ_N⁴ (최소 제곱).
 - 표: Haaland와 같되 난류 f는 표 f(Re)의 선형 보간 (끝값 연장)이다.
@@ -81,11 +81,13 @@ Simscape Fluids Pipe (IL)이다. 단면은 `fluids_pipe_cross_section` (S, D_h),
 p_g = p_i − p_env (p_env는 대기압 또는 `environment_pressure_Pa`), 시간 상수 τ.
 - `:area`: Ṡ = (S_N + K_ps p_g − S)/τ. `:area_table`: Ṡ = (S_N + ΔS(p_g) − S)/τ, ΔS는 표의 선형 보간 (선형 연장).
 - `:diameter`: Ḋ = (D_N + K_pd p_g − D)/τ.
-- `:linear_elastic`: Ḋ = (D_N (1 + ε) − D)/τ, ε = (σ_h − ν σ_l)/E, σ_h = p_g D_N/(2t), σ_l = p_g D_N/(4t).
+- `:linear_elastic`: Ḋ = (D_N (1 + ε) − D)/τ, ε = (σ_h − ν σ_l)/E, σ_h = p_g D/(2t), σ_l = p_g D/(4t).
 - `:multilinear_elastic`: ε = (σ_h − ν σ_l)/E + (3/2)(1/E_s − 1/E) σ_h/2 (편차 응력 S_hh = σ_h/2),
-  σ_v = √(3/4) p_g D_N/(2t), E_s = σ_v/ε_tot(σ_v), ε_tot는 응력-변형 표 (첫 점 아래는 σ/E, 사이 선형, 끝 밖 선형 연장).
+  σ_v = √(3/4) σ_h, E_s = σ_v/ε_tot(σ_v), ε_tot는 응력-변형 표 (첫 점 아래는 σ/E, 사이 선형, 끝 밖 선형 연장).
 분할 체적 V_i = S_i L/N (면적 방식) 또는 S_N (D_i/D_N)² L/N (직경 방식)이고 질량 식은
-V_i ρ′(p_i) ṗ_i + ρ_i V̇_i = q_{i−1} − q_i다. 마찰과 관성은 공칭 단면 (S_N, D_N)을 쓴다. 벽 변수의 시작값은 공칭값이다.
+V_i ρ′(p_i) ṗ_i + ρ_i V̇_i = q_{i−1} − q_i다. 마찰은 분할의 현재 단면 (`fluids_pipe_segment_geometry`)을 쓰고
+관성은 공칭 단면을 쓴다. 탄성 벽의 고리 응력은 현재 지름 D로 σ_h = p_g D/(2t)다.
+벽 변수는 시작 압력의 정적 값에서 시작한다 (탄성 벽은 고정점).
 """
 struct FluidsPipeIL <: Component
     segments::Int
@@ -170,7 +172,8 @@ function FluidsPipeIL(; segments=1, length_m=5, geometry=:circular, diameter_m=0
     if turbulent_reynolds <= laminar_reynolds
         throw(ArgumentError("turbulent_reynolds must be greater than laminar_reynolds"))
     end
-    shape_factor = positive_liquid_parameter(shape_factor, :shape_factor)
+    shape_factor = fluids_pipe_shape_factor(geometry, positive_liquid_parameter(shape_factor, :shape_factor),
+        width_m, height_m)
     flows = Float64.(collect(nominal_mass_flow_kg_s))
     drops = Float64.(collect(nominal_pressure_drop_Pa))
     if isempty(flows) || length(flows) != length(drops) || any(<=(0), flows) || any(<=(0), drops)
@@ -297,8 +300,14 @@ function initial_states(component::FluidsPipeIL)
     if !component.dynamic_compressibility
         return Float64[]
     end
-    nominal_wall = fluids_pipe_diameter_wall(component) ? component.hydraulic_diameter_m : component.area_m2
-    states = [component.initial_pressures_Pa; fill(nominal_wall, fluids_pipe_wall_states(component))]
+    # 벽 변수는 시작 압력의 정적 값에서 시작한다 (Simscape P2 대조, 2026-12-18).
+    wall_states = Float64[]
+    if fluids_pipe_wall_states(component) > 0
+        environment_Pa = fluids_pipe_environment_Pa(component)
+        wall_states = [fluids_pipe_initial_wall(component, pressure - environment_Pa)
+            for pressure in component.initial_pressures_Pa]
+    end
+    states = [component.initial_pressures_Pa; wall_states]
     if component.fluid_inertia
         return [states; fill(component.initial_mass_flow_kg_s, component.segments + 1)]
     end
@@ -330,6 +339,33 @@ function limit_newton_step!(component::FluidsPipeIL, view, p, step)
     return nothing
 end
 
+# 직사각형 관 층류 계수 λ(α) 표 (α = 짧은 변/긴 변, Darcy f Re = 4 × Fanning f Re).
+# PC Simscape 측정 (2026-12-18): α 0.5 → 62.20, α 0.667 → 60.44 (0.5와 1 사이 선형 보간, α 1 → 56.92).
+# α < 0.5의 점은 표준 표 값이고 아직 재지 않았다.
+const RECTANGULAR_ASPECT_RATIOS = (0.0, 0.125, 0.25, 0.5, 1.0)
+const RECTANGULAR_SHAPE_FACTORS = (96.0, 82.32, 72.96, 62.2, 56.92)
+
+"""
+    fluids_pipe_shape_factor(geometry, shape_factor, width_m, height_m)
+
+층류 손실의 계수 λ다. 원은 64, 직사각형은 α = min(w, h)/max(w, h)의 표 λ(α)를 선형 보간한다.
+사용자 지정 단면은 `shape_factor`다. 환형, 타원, 삼각형은 아직 Simscape 값을 재지 않아 `shape_factor` (기본 64)를 쓴다.
+"""
+function fluids_pipe_shape_factor(geometry, shape_factor, width_m, height_m)
+    if geometry === :circular
+        return 64.0
+    elseif geometry === :rectangular
+        ratio = min(width_m, height_m) / max(width_m, height_m)
+        k = 1
+        while ratio > RECTANGULAR_ASPECT_RATIOS[k + 1]
+            k += 1
+        end
+        fraction = (ratio - RECTANGULAR_ASPECT_RATIOS[k]) / (RECTANGULAR_ASPECT_RATIOS[k + 1] - RECTANGULAR_ASPECT_RATIOS[k])
+        return RECTANGULAR_SHAPE_FACTORS[k] + (RECTANGULAR_SHAPE_FACTORS[k + 1] - RECTANGULAR_SHAPE_FACTORS[k]) * fraction
+    end
+    return shape_factor
+end
+
 # 표 마찰 계수 f(Re): 선형 보간, 끝값 연장. Re는 실수 또는 이중수다.
 @inline function fluids_pipe_table_friction(component::FluidsPipeIL, reynolds)
     table = component.reynolds_table
@@ -347,25 +383,29 @@ end
 end
 
 """
-    fluids_pipe_half_loss(component, mass_flow, density)
+    fluids_pipe_half_loss(component, mass_flow, density, area_m2=S_N, diameter_m=D_N)
 
-반 분할의 마찰 손실 δ(q, ρ) [Pa]다 (`FluidsPipeIL` 설명의 식). 인수는 실수 또는 이중수다.
+반 분할의 마찰 손실 δ(q, ρ) [Pa]다 (`FluidsPipeIL` 설명의 식). 단면 (S, D_h)은 그 분할의 현재 단면이다.
+인수는 실수 또는 이중수다.
 """
-@inline function fluids_pipe_half_loss(component::FluidsPipeIL, mass_flow, density)
+@inline function fluids_pipe_half_loss(component::FluidsPipeIL, mass_flow, density, area_m2=component.area_m2,
+        diameter_m=component.hydraulic_diameter_m)
     if component.friction === :nominal
         return component.half_nominal_coefficient * mass_flow *
             sqrt(mass_flow^2 + component.reversal_mass_flow_kg_s^2)
     end
     viscosity = component.fluid.kinematic_viscosity_m2_s
-    diameter = component.hydraulic_diameter_m
-    area = component.area_m2
+    diameter = diameter_m
+    area = area_m2
     laminar = viscosity * component.shape_factor * component.half_length_m / (2 * diameter^2 * area) * mass_flow
     reynolds = abs(mass_flow) * diameter / (area * viscosity * density)
     if reynolds <= component.laminar_reynolds
         return laminar
     end
     if component.friction === :haaland
-        friction_factor = 1 / (-1.8 * log(6.9 / reynolds + component.roughness_term) / log(10.0))^2
+        # 상대 거칠기 (ε/D_h/3.7)^1.11은 현재 수력 직경을 쓴다 (Simscape P2 대조).
+        roughness_term = component.roughness_term * (component.hydraulic_diameter_m / diameter)^1.11
+        friction_factor = 1 / (-1.8 * log(6.9 / reynolds + roughness_term) / log(10.0))^2
     else
         friction_factor = fluids_pipe_table_friction(component, reynolds)
     end
@@ -379,8 +419,21 @@ end
     return (1 - weight) * laminar + weight * turbulent
 end
 
+# 분할 i의 현재 단면 (S_i, D_h,i). 강체 벽은 공칭 단면이다. 직경 방식은 S = S_N (D/D_N)², 면적 방식은
+# D_h = D_N √(S/S_N)다 (Simscape P2 대조: 마찰은 늘어난 단면을 쓴다).
+@inline function fluids_pipe_segment_geometry(component::FluidsPipeIL, view, point, i)
+    if !fluids_pipe_flexible(component)
+        return component.area_m2, component.hydraulic_diameter_m
+    end
+    wall_value = state(point, view, component.segments + i)
+    if fluids_pipe_diameter_wall(component)
+        return component.area_m2 * (wall_value / component.hydraulic_diameter_m)^2, wall_value
+    end
+    return wall_value, component.hydraulic_diameter_m * sqrt(wall_value / component.area_m2)
+end
+
 # 경계 k (0~N)의 압력 차 잔차: 왼쪽 압력 − 오른쪽 압력 − 손실 − 높이 항. 왼쪽 (k = 0이면 p_A), 오른쪽 (k = N이면 p_B).
-@inline function fluids_pipe_boundary_equation(component::FluidsPipeIL, k, left, right, flow, gravity_height)
+@inline function fluids_pipe_boundary_equation(component::FluidsPipeIL, view, point, k, left, right, flow, gravity_height)
     fluid = component.fluid
     N = component.segments
     height = gravity_height / (2N)
@@ -388,12 +441,14 @@ end
     if k > 0
         # 왼쪽 분할 k의 오른쪽 반.
         density = liquid_density(fluid, left)
-        equation -= fluids_pipe_half_loss(component, flow, density) + density * height
+        area, diameter = fluids_pipe_segment_geometry(component, view, point, k)
+        equation -= fluids_pipe_half_loss(component, flow, density, area, diameter) + density * height
     end
     if k < N
         # 오른쪽 분할 k + 1의 왼쪽 반.
         density = liquid_density(fluid, right)
-        equation -= fluids_pipe_half_loss(component, flow, density) + density * height
+        area, diameter = fluids_pipe_segment_geometry(component, view, point, k + 1)
+        equation -= fluids_pipe_half_loss(component, flow, density, area, diameter) + density * height
     end
     return equation
 end
@@ -423,18 +478,18 @@ end
             add_jacobian!(jacobian, port_node(view, 1), column, 1.0)
             node, value = port_node(view, 1), across(point, view, 1)
             left, flow = seed_duals((value, flow_value))
-            equation = fluids_pipe_boundary_equation(component, k, left, state(point, view, 1), flow, gravity_height)
+            equation = fluids_pipe_boundary_equation(component, view, point, k, left, state(point, view, 1), flow, gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (node, column), (equation,))
         elseif k == N
             add_flow!(residual, view, 2, -flow_value)
             add_jacobian!(jacobian, port_node(view, 2), column, -1.0)
             node, value = port_node(view, 2), across(point, view, 2)
             right, flow = seed_duals((value, flow_value))
-            equation = fluids_pipe_boundary_equation(component, k, state(point, view, N), right, flow, gravity_height)
+            equation = fluids_pipe_boundary_equation(component, view, point, k, state(point, view, N), right, flow, gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (node, column), (equation,))
         else
             flow = seed_duals((flow_value,))[1]
-            equation = fluids_pipe_boundary_equation(component, k, state(point, view, k), state(point, view, k + 1), flow,
+            equation = fluids_pipe_boundary_equation(component, view, point, k, state(point, view, k), state(point, view, k + 1), flow,
                 gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (column,), (equation,))
         end
@@ -443,11 +498,11 @@ end
 end
 
 """
-    fluids_pipe_static_wall(component, gauge_Pa)
+    fluids_pipe_static_wall(component, gauge_Pa, diameter_m=D_N)
 
 벽 변수의 정적 값 (면적 방식은 S_static [m²], 직경 방식은 D_static [m])이다. 식은 `FluidsPipeIL` 설명에 있다.
 """
-function fluids_pipe_static_wall(component::FluidsPipeIL, gauge_Pa)
+function fluids_pipe_static_wall(component::FluidsPipeIL, gauge_Pa, diameter_m=component.hydraulic_diameter_m)
     wall = component.wall
     if wall === :area
         return component.area_m2 + component.area_gain_m2_Pa * gauge_Pa
@@ -459,9 +514,9 @@ function fluids_pipe_static_wall(component::FluidsPipeIL, gauge_Pa)
     elseif wall === :diameter
         return component.hydraulic_diameter_m + component.diameter_gain_m_Pa * gauge_Pa
     end
-    diameter = component.hydraulic_diameter_m
     E = component.youngs_modulus_Pa
-    hoop = gauge_Pa * diameter / (2 * component.wall_thickness_m)
+    # 고리 응력은 현재 지름으로 계산한다 (Simscape P2 대조: 정적 지름이 D = D_N (1 + ε(p_g D/(2t)))를 만족).
+    hoop = gauge_Pa * diameter_m / (2 * component.wall_thickness_m)
     strain = (hoop - component.poisson_ratio * hoop / 2) / E
     if wall === :multilinear_elastic
         von_mises = sqrt(3 / 4) * hoop
@@ -471,7 +526,23 @@ function fluids_pipe_static_wall(component::FluidsPipeIL, gauge_Pa)
             strain += 3 / 2 * (1 / secant - 1 / E) * hoop / 2
         end
     end
-    return diameter * (1 + strain)
+    return component.hydraulic_diameter_m * (1 + strain)
+end
+
+# 시작 압력의 정적 벽 변수. 탄성 벽은 D = D_static(p_g, D)를 고정점 반복으로 푼다.
+function fluids_pipe_initial_wall(component::FluidsPipeIL, gauge_Pa)
+    value = fluids_pipe_static_wall(component, gauge_Pa)
+    if component.wall === :linear_elastic || component.wall === :multilinear_elastic
+        for _ in 1:500
+            next_value = fluids_pipe_static_wall(component, gauge_Pa, value)
+            converged = abs(next_value - value) <= 1e-15 * abs(value)
+            value = next_value
+            if converged
+                break
+            end
+        end
+    end
+    return value
 end
 
 # 응력-변형 곡선의 전체 변형률 ε_tot(σ) (σ ≥ 0): 첫 점 아래는 σ/E, 표 사이 선형, 끝 밖 선형 연장.
@@ -504,8 +575,8 @@ end
         volume_rate = 0.0
         if flexible
             wall_value = state(point, view, N + i)
-            wall_rate = (fluids_pipe_static_wall(component, pressure - fluids_pipe_environment_Pa(component)) - wall_value) /
-                component.wall_time_constant_s
+            gauge = pressure - fluids_pipe_environment_Pa(component)
+            wall_rate = (fluids_pipe_static_wall(component, gauge, wall_value) - wall_value) / component.wall_time_constant_s
             dx[view.states[N + i]] = wall_rate
             if diameter_wall
                 ratio = wall_value / component.hydraulic_diameter_m
@@ -525,7 +596,7 @@ end
             left = k == 0 ? across(point, view, 1) : state(point, view, k)
             right = k == N ? across(point, view, 2) : state(point, view, k + 1)
             inertia_length = (k == 0 || k == N) ? component.length_m / (2N) : component.length_m / N
-            equation = fluids_pipe_boundary_equation(component, k, left, right, flow(k), gravity_height)
+            equation = fluids_pipe_boundary_equation(component, view, point, k, left, right, flow(k), gravity_height)
             dx[view.states[fluids_pipe_flow_state(component, k)]] = equation * component.area_m2 / inertia_length
         end
     end

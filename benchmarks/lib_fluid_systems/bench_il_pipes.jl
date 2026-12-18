@@ -11,8 +11,8 @@ using .ILPipesFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생긴 뒤 측정값으로 정한다.
-const IL_PIPES_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). P2 측정 1.6e-9의 4배.
+const IL_PIPES_SIMSCAPE_LIMIT = 7e-9
 
 @testset "501c. Fluids 관 (IL) P1, P2" begin
     for name in IL_PIPES_MODELS
