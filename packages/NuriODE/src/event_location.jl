@@ -20,11 +20,24 @@ function set_event_left!(integrator, left_s, right_s)
 
     # 재시작에서 g = 0을 그대로 쓰면 첫 걸음 안의 짧은 왕복을 놓친다.
     # 반올림보다 큰 δ로 출발 방향을 읽되 걸음 길이 h를 넘지 않는다.
+    # 단, 사건 뒤 재시작 (처음 시작이 아님)에서 방향이 있는 감시 함수가 재시작 점과 δ 사이에서
+    # 그 방향으로 교차하면 재시작 점의 값을 왼쪽 표본으로 써서 교차를 잡는다 (되맞춤이 다른 부품의
+    # 미끄럼을 반올림 크기로 만든 경우). 처음 시작과 방향 0 감시 함수에는 쓰지 않는다: 방금 사건을 낸
+    # 감시 함수의 반올림 잔차 (≈ 1e-15)가 가짜 사건이 된다.
     step_s = right_s - left_s
     delta_s = min(max(100 * eps(right_s), 1e-9 * step_s), step_s)
     probe_s = min(left_s + delta_s, right_s)
+    probe_guards!(integrator, integrator.g_probe, left_s)
+    restart_values = copy(integrator.g_probe)
     probe_guards!(integrator, integrator.g_left, probe_s)
     for i in eachindex(integrator.g_left)
+        restart_value = restart_values[i]
+        direction = integrator.problem.events.directions[i]
+        if integrator.restarts > 0 && direction != 0 && crosses_event(restart_value, integrator.g_left[i], direction)
+            integrator.g_left[i] = restart_value
+            integrator.left_times[i] = left_s
+            continue
+        end
         guard_delta_s = delta_s
         guard_time_s = probe_s
         guard_value = integrator.g_left[i]
