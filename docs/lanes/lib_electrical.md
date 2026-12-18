@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 167 |
+| 끝난 블록 | 169 |
 | Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -108,6 +108,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310g Nonlinear Inductor | 1 | 대기 | 대기 |
 | 310h Winding | 1 | 대기 | 대기 |
 | 310i Nonlinear Reluctance, Eddy Current | 2 | 대기 | 대기 |
+| Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
 ## 남은 선택지 (블록은 끝났지만 일부 선택지가 빠짐)
 
