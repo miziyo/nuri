@@ -56,7 +56,7 @@ for geometry = 1:2
             yo = get_param([model '/y1'], 'PortHandles');
             add_line(model, hi.LConn(1), fl.LConn(1), 'autorouting', 'on');
             add_line(model, hi.LConn(1), s.RConn(1), 'autorouting', 'on');
-            add_line(model, hi.LConn(1), pr.LConn(1), 'autorouting', 'on');
+            add_line(model, hi.LConn(1), pr.RConn(1), 'autorouting', 'on');  % 유체 물성 블록의 포트는 RConn1이다.
             add_line(model, fl.RConn(1), pp.LConn(1), 'autorouting', 'on');
             add_line(model, pp.RConn(1), lo.LConn(1), 'autorouting', 'on');
             sensor = setdiff([fl.LConn fl.RConn], [fl.LConn(1) fl.RConn(1)], 'stable');

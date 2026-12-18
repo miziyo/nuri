@@ -90,9 +90,12 @@ constants = {{}, {}, {}, {{num(0.9), '1'}, {num(0.85), '1'}}, {{num(2e-5), 'm^3/
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1 = LConn(1), R2 = RConn(2)), 입력 원천 이름, 출력 번호}
 % 보존 포트를 뺀 나머지 핸들을 [LConn RConn] 순으로 입력에, 그다음 출력에 쓴다.
 % 포트 (PC에서 확인, 2026-12-18): 펌프 LConn1 B, RConn1 R, RConn2 C, RConn3 A. 모터 LConn1 A, RConn1 R, RConn2 C, RConn3 B.
+% 입력 효율/손실 방식에서는 왼쪽 면의 입력이 LConn 앞에 온다: 펌프 LConn [EV EM B] 또는 [LV LM B],
+% 모터 LConn [EV EM A] 또는 [LV LM A] (포트 위치와 .ssc 선언 순서로 확인, 2026-12-18).
 % 각속도 원천 LConn1 R, RConn1 S, RConn2 C. 토크 센서 LConn1 R, RConn1 C, RConn2 T.
+% 유체 물성 블록 RConn1. 유량 센서 LConn1 A, RConn1 B, RConn2 M. 운동 센서 LConn1 R, RConn [C W A].
 blocks = {
-    {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'L1'}, {}, []}
+    {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'R1'}, {}, []}
     {[IL 'Elements/Reservoir (IL)'], base, {'n0'}, {'L1'}, {}, []}
     {[ME 'Rotational Elements/Mechanical Rotational Reference'], {}, {'gr'}, {'L1'}, {}, []}
     };
@@ -104,9 +107,13 @@ for k = 1:5
     inputs = arrayfun(@(n) sprintf('c%d_%d', k, n), 1:numel(constants{k}), 'UniformOutput', false);
     a = sprintf('a%d', k);
     r = sprintf('r%d', k);
+    top_port = 'L1';
+    if k >= 4
+        top_port = 'L3';
+    end
     if strcmp(name, 'M2')
         blocks{end + 1} = {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'hp', a}, {'L1', 'R1'}, {}, output + 1};
-        blocks{end + 1} = {[F 'Fixed-Displacement Motor (IL)'], variants{k}, {a, 'n0', r, 'gr'}, {'L1', 'R3', 'R1', 'R2'}, inputs, []};
+        blocks{end + 1} = {[F 'Fixed-Displacement Motor (IL)'], variants{k}, {a, 'n0', r, 'gr'}, {top_port, 'R3', 'R1', 'R2'}, inputs, []};
         blocks{end + 1} = {[ME 'Rotational Elements/Inertia'], {'inertia', num(1e-3), 'inertia_unit', 'kg*m^2'}, {r}, {'L1'}, {}, []};
         blocks{end + 1} = {[ME 'Rotational Elements/Rotational Damper'], {'D', num(0.05)}, {r, 'gr'}, {'L1', 'R1'}, {}, []};
         blocks{end + 1} = {[ME 'Mechanical Sensors/Ideal Rotational Motion Sensor'], {}, {r, 'gr'}, {'L1', 'R1'}, {}, ...
@@ -118,7 +125,7 @@ for k = 1:5
         blocks{end + 1} = {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'n0', a}, {'L1', 'R1'}, {}, output + 1};
         blocks{end + 1} = {[ME 'Mechanical Sources/Ideal Angular Velocity Source'], {}, {s, 'gr'}, {'L1', 'R2'}, {'u1'}, []};
         blocks{end + 1} = {[ME 'Mechanical Sensors/Ideal Torque Sensor'], {}, {s, r}, {'L1', 'R1'}, {}, output + 2};
-        blocks{end + 1} = {[F 'Fixed-Displacement Pump (IL)'], variants{k}, {a, b, r, 'gr'}, {'R3', 'L1', 'R1', 'R2'}, inputs, []};
+        blocks{end + 1} = {[F 'Fixed-Displacement Pump (IL)'], variants{k}, {a, b, r, 'gr'}, {'R3', top_port, 'R1', 'R2'}, inputs, []};
         blocks{end + 1} = {[IL 'Elements/Laminar Leakage (IL)'], {'diameter', num(3e-3), 'diameter_unit', 'm', ...
             'length', num(0.5), 'length_unit', 'm'}, {b, 'n0'}, {'L1', 'R1'}, {}, []};
         output = output + 2;
