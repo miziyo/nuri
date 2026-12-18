@@ -182,3 +182,9 @@ include("coupled_lines.jl")
 include("case_registry_309b.jl")
 
 export CoupledLines, CoupledLinesPair, CoupledLinesThreePhase
+
+# 작업 310a: Average-Value DC-DC Converter, Average-Value Rectifier·Inverter (Three-Phase).
+include("average_converters.jl")
+include("case_registry_310a.jl")
+
+export AverageValueDCDCConverter, dcdc_voltage_ratio, AverageValueRectifier, AverageValueInverter
