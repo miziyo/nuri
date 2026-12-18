@@ -188,3 +188,9 @@ include("average_converters.jl")
 include("case_registry_310a.jl")
 
 export AverageValueDCDCConverter, dcdc_voltage_ratio, AverageValueRectifier, AverageValueInverter
+
+# 작업 310b: PMSM, Synchronous Reluctance Machine.
+include("synchronous_machines_pm.jl")
+include("case_registry_310b.jl")
+
+export PMSM, SynchronousReluctanceMachine, synchronous_machine_dq_inductances
