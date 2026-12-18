@@ -218,18 +218,20 @@ end
 """
     TwoWayDirectionalValveH(; initial_opening_m=0, opening_orientation=:positive, maximum_opening_m=5e-4,
         maximum_area_m2=5e-5, leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
-        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, critical_reynolds=12)
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 유압 2방향 밸브, 포트 (A, B). 열림 h = x₀ + o u.
 """
 function TwoWayDirectionalValveH(; initial_opening_m=0, opening_orientation=:positive, maximum_opening_m=5e-4,
         maximum_area_m2=5e-5, leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
-        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, critical_reynolds=12)
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     area = hydraulic_path_area(; maximum_opening_m, maximum_area_m2, leakage_area_m2, parameterization,
         opening_table_m, area_table_m2)
     direction = orientation_sign(opening_orientation)
     path = ValvePath(1, 2, valve_parameter(initial_opening_m, :initial_opening_m), direction)
-    return SpoolValveH([path], 2; area, discharge_coefficient, critical_reynolds)
+    return SpoolValveH([path], 2; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
 end
 
 """
@@ -239,14 +241,15 @@ end
 """
 function ThreeWayDirectionalValveH(; initial_opening_PA_m=0, initial_opening_AT_m=0, maximum_opening_m=5e-4,
         maximum_area_m2=5e-5, leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
-        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, critical_reynolds=12)
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     area = hydraulic_path_area(; maximum_opening_m, maximum_area_m2, leakage_area_m2, parameterization,
         opening_table_m, area_table_m2)
     paths = [
         ValvePath(1, 2, valve_parameter(initial_opening_PA_m, :initial_opening_PA_m), 1.0),
         ValvePath(2, 3, valve_parameter(initial_opening_AT_m, :initial_opening_AT_m), -1.0),
     ]
-    return SpoolValveH(paths, 3; area, discharge_coefficient, critical_reynolds)
+    return SpoolValveH(paths, 3; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
 end
 
 """
@@ -258,14 +261,16 @@ end
 function FourWayDirectionalValveH(; initial_opening_PA_m=0, initial_opening_PB_m=0, initial_opening_AT_m=0,
         initial_opening_BT_m=0, maximum_opening_m=5e-4, maximum_area_m2=5e-5, leakage_area_m2=1e-12,
         parameterization=:maximum_area, opening_table_m=[0, 5e-4], area_table_m2=[1e-12, 5e-5],
-        discharge_coefficient=0.7, critical_reynolds=12)
+        discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     area = hydraulic_path_area(; maximum_opening_m, maximum_area_m2, leakage_area_m2, parameterization,
         opening_table_m, area_table_m2)
     offsets = (valve_parameter(initial_opening_PA_m, :initial_opening_PA_m),
         valve_parameter(initial_opening_PB_m, :initial_opening_PB_m),
         valve_parameter(initial_opening_AT_m, :initial_opening_AT_m),
         valve_parameter(initial_opening_BT_m, :initial_opening_BT_m))
-    return SpoolValveH(four_way_paths(offsets), 4; area, discharge_coefficient, critical_reynolds)
+    return SpoolValveH(four_way_paths(offsets), 4; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio,
+        critical_reynolds)
 end
 
 # 4-Way Directional Valve A~K의 가운데 위치 연결 (가정, Simscape 매개변수 CSV로 확인 대기).
@@ -306,14 +311,16 @@ end
 
 """
     FourWayIdealValveH(; maximum_opening_m=5e-4, maximum_area_m2=5e-5, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12)
+        discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
 
 유압 이상 4방향 밸브 (모든 x₀ = 0, 겹침 없음). `FourWayDirectionalValveH`의 특수한 경우다.
 """
 function FourWayIdealValveH(; maximum_opening_m=5e-4, maximum_area_m2=5e-5, leakage_area_m2=1e-12,
-        discharge_coefficient=0.7, critical_reynolds=12)
+        discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     return FourWayDirectionalValveH(; maximum_opening_m, maximum_area_m2, leakage_area_m2, discharge_coefficient,
-        critical_reynolds)
+        laminar_spec, laminar_pressure_ratio, critical_reynolds)
 end
 
 """
@@ -325,7 +332,8 @@ end
 function SixWayDirectionalValveAH(; initial_opening_PA_m=0, initial_opening_PB_m=0, initial_opening_AT_m=0,
         initial_opening_BT_m=0, initial_opening_bypass_m=5e-4, maximum_opening_m=5e-4, maximum_area_m2=5e-5,
         leakage_area_m2=1e-12, parameterization=:maximum_area, opening_table_m=[0, 5e-4],
-        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, critical_reynolds=12)
+        area_table_m2=[1e-12, 5e-5], discharge_coefficient=0.7, laminar_spec=:pressure_ratio,
+        laminar_pressure_ratio=0.999, critical_reynolds=12)
     area = hydraulic_path_area(; maximum_opening_m, maximum_area_m2, leakage_area_m2, parameterization,
         opening_table_m, area_table_m2)
     offsets = (valve_parameter(initial_opening_PA_m, :initial_opening_PA_m),
@@ -335,5 +343,5 @@ function SixWayDirectionalValveAH(; initial_opening_PA_m=0, initial_opening_PB_m
     paths = four_way_paths(offsets)
     bypass_m = valve_parameter(initial_opening_bypass_m, :initial_opening_bypass_m)
     push!(paths, ValvePath(5, 6, bypass_m, 1.0; symmetric=true))
-    return SpoolValveH(paths, 6; area, discharge_coefficient, critical_reynolds)
+    return SpoolValveH(paths, 6; area, discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
 end

@@ -56,8 +56,8 @@ end
 function network_d2()
     network = PhysicalNetwork()
     add_component!(network, "supply", HydraulicPressureSource(; source_type=:constant, pressure_Pa=D2_SUPPLY_PA), "ground", "p")
-    valve = FourWayDirectionalValveVariantH(; variant=:K, maximum_opening_m=D2_STROKE_M, maximum_area_m2=D2_MAXIMUM_AREA_M2,
-        leakage_area_m2=D2_LEAKAGE_AREA_M2)
+    valve = FourWayDirectionalValveVariantH(; laminar_spec=:reynolds, variant=:K, maximum_opening_m=D2_STROKE_M,
+        maximum_area_m2=D2_MAXIMUM_AREA_M2, leakage_area_m2=D2_LEAKAGE_AREA_M2)
     add_component!(network, "valve", valve, "p", "a", "b", "ground")
     add_component!(network, "chamber_a", ConstantVolumeHydraulicChamber(; volume_m3=D2_VOLUME_M3), "a")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=D2_VOLUME_M3), "b")

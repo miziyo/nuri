@@ -62,10 +62,13 @@ end
 function network_p2()
     network = PhysicalNetwork()
     add_component!(network, "source", HydraulicPressureSource(), "ground", "n1")
-    add_component!(network, "check", CheckValveH(; P2_CHECK..., smoothing_factor=P2_SMOOTHING), "n1", "n2")
+    check = CheckValveH(; P2_CHECK..., laminar_spec=:reynolds, smoothing_factor=P2_SMOOTHING)
+    add_component!(network, "check", check, "n1", "n2")
     add_component!(network, "chamber", ConstantVolumeHydraulicChamber(; volume_m3=P2_VOLUME_M3), "n2")
-    add_component!(network, "relief", PressureReliefValveH(; P2_RELIEF..., smoothing_factor=P2_SMOOTHING), "n2", "ground")
-    add_component!(network, "orifice", FixedOrificeH(; area_m2=P2_ORIFICE_AREA_M2), "n2", "ground")
+    relief = PressureReliefValveH(; P2_RELIEF..., laminar_spec=:reynolds, smoothing_factor=P2_SMOOTHING)
+    add_component!(network, "relief", relief, "n2", "ground")
+    orifice = FixedOrificeH(; area_m2=P2_ORIFICE_AREA_M2, laminar_spec=:reynolds)
+    add_component!(network, "orifice", orifice, "n2", "ground")
     add_component!(network, "pressure", HydraulicPressureSensor(), "n2", "ground")
     return network
 end
