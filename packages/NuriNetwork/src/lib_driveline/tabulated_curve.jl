@@ -86,6 +86,61 @@ end
 @inline curve_value(curve::TabulatedCurve, x) = curve_value_slope(curve, x)[1]
 
 """
+    SmoothCurve(breakpoints, values; extrapolation=:linear)
+
+MATLAB `makima` (Simscape의 smooth 보간)으로 잇는 3차 에르미트 표 함수다. 중단점 x₁ < … < xₙ (n ≥ 3)의
+기울기 dᵢ는 `makima_slopes`가 정한다. 구간 [xᵢ, xᵢ₊₁]에서 h = xᵢ₊₁ − xᵢ, t = (x − xᵢ) / h로
+
+    f = (2t³ − 3t² + 1) yᵢ + (t³ − 2t² + t) h dᵢ + (−2t³ + 3t²) yᵢ₊₁ + (t³ − t²) h dᵢ₊₁
+
+이다. 표 밖은 `:linear`면 끝점의 기울기 d₁, dₙ으로 늘이고, `:nearest`면 끝 값을 쓴다.
+"""
+struct SmoothCurve
+    breakpoints::Vector{Float64}
+    values::Vector{Float64}
+    slopes::Vector{Float64}
+    extrapolation::Symbol
+
+    function SmoothCurve(breakpoints, values; extrapolation=:linear)
+        table = TabulatedCurve(breakpoints, values; extrapolation)
+        if length(table.breakpoints) < 3
+            throw(ArgumentError("a smooth curve needs at least three breakpoints"))
+        end
+        slopes = makima_slopes(table.breakpoints, table.values)
+        return new(table.breakpoints, table.values, slopes, extrapolation)
+    end
+end
+
+@inline function curve_value_slope(curve::SmoothCurve, x)
+    breakpoints = curve.breakpoints
+    values = curve.values
+    slopes = curve.slopes
+    if x < breakpoints[1]
+        if curve.extrapolation == :nearest
+            return values[1], 0.0
+        end
+        return values[1] + slopes[1] * (x - breakpoints[1]), slopes[1]
+    end
+    if x > breakpoints[end]
+        if curve.extrapolation == :nearest
+            return values[end], 0.0
+        end
+        return values[end] + slopes[end] * (x - breakpoints[end]), slopes[end]
+    end
+    i = clamp(searchsortedlast(breakpoints, x), 1, length(breakpoints) - 1)
+    width = breakpoints[i + 1] - breakpoints[i]
+    t = (x - breakpoints[i]) / width
+    value = (2t^3 - 3t^2 + 1) * values[i] + (t^3 - 2t^2 + t) * width * slopes[i] +
+        (-2t^3 + 3t^2) * values[i + 1] + (t^3 - t^2) * width * slopes[i + 1]
+    # df/dx = (df/dt) / h.
+    rate = (6t^2 - 6t) * values[i] + (3t^2 - 4t + 1) * width * slopes[i] +
+        (-6t^2 + 6t) * values[i + 1] + (3t^2 - 2t) * width * slopes[i + 1]
+    return value, rate / width
+end
+
+@inline curve_value(curve::SmoothCurve, x) = curve_value_slope(curve, x)[1]
+
+"""
     PolynomialCurve(positive_coefficients, negative_coefficients)
 
 상수항 없는 5차 이하 다항식 특성이다 (`.ssc` 비선형 스프링·감쇠기의 polynomial 매개변수화).
