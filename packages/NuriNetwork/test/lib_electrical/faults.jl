@@ -30,7 +30,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "faults_fixtures.jl"))
         @test three.to_ground
         @test fault_three_phase_conductances(three, 1) ≈ [10, 1e-6, 10, 5]
         @test fault_three_phase_conductances(three, 0) ≈ [1e-6, 1e-6, 1e-6, 0]
-        @test FaultThreePhase(; failure_mode=:bc).to_ground == false
+        @test !(FaultThreePhase(; failure_mode=:bc).to_ground)
         @test FaultThreePhase().faulted_phases == (false, false, false)
         @test_throws ArgumentError FaultThreePhase(; failure_mode=:ad)
         @test_throws ArgumentError Fault(; faulted_resistance_Ohm=0)

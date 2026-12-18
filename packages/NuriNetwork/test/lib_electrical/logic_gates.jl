@@ -8,8 +8,8 @@
         @test [logic_output(:or, collect(bits)) for bits in cases] == [false, true, true, true]
         @test [logic_output(:nor, collect(bits)) for bits in cases] == [true, false, false, false]
         @test [logic_output(:xor, collect(bits)) for bits in cases] == [false, true, true, false]
-        @test logic_output(:not, [true]) == false
-        @test logic_output(:buffer, [true]) == true
+        @test !(logic_output(:not, [true]))
+        @test logic_output(:buffer, [true])
     end
 
     @testset "2. 모드와 구조" begin
