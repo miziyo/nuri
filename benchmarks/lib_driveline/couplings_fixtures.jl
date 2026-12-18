@@ -1,4 +1,4 @@
-# 작업 202: Driveline 연결 블록 (가변비 변속, 유니버설 조인트, 토크 컨버터, 유연 축) 시험 모델 C1~C4와 기준해.
+# 작업 202, 207: Driveline 연결 블록 (가변비 변속, 유니버설 조인트, 토크 컨버터, 유연 축, 미끄럼 제한 차동) 시험 모델 C1~C5와 기준해.
 #
 # 기준해는 블록 코드와 따로 손으로 세운 상태식을 DOPRI5 (rtol 1e-12, atol 1e-14)로 기록 시각 사이마다 푼다.
 # 출력은 모델마다 정한 운동 센서 값이다 (아래 CASES의 설명).
@@ -10,7 +10,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("C1", "C2", "C3", "C4")
+const CASE_NAMES = ("C1", "C2", "C3", "C4", "C5")
 
 const CASES = Dict(
     # C1 토크 1 N·m → J_B 0.01 — 가변비 변속 (r = 2 + 0.5 sin t, k 1e3, c 1) — J_F 0.05 + 감쇠 0.02.
@@ -24,6 +24,9 @@ const CASES = Dict(
     "C3" => (stop_s=3.0, outputs=3),
     # C4 토크 1 N·m → 유연 축 (J 0.02, k 200, c 0.05, N 3) — F 끝 J_F 0.01. 출력: (ω_F, θ_F).
     "C4" => (stop_s=1.0, outputs=2),
+    # C5 토크 50 N·m → J_D 0.01 — 미끄럼 제한 차동 (cd 4, 클러치 156 N·m 용량) — S1: J 0.5 + 감쇠 0.1,
+    #    S2: J 0.5 + 감쇠 5. 처음 잠겼다가 t ≈ 0.19 s에 풀려 미끄러진다. 출력: (ω_S1, θ_S1, ω_S2, θ_S2).
+    "C5" => (stop_s=1.0, outputs=4),
 )
 
 const C1_STIFFNESS = 1e3
@@ -35,6 +38,15 @@ const C3_SPEED_RATIO = [0.0, 0.5, 0.8, 0.9, 1.0, 1.1]
 const C3_TORQUE_RATIO = [2.2, 1.6, 1.1, 1.0, 1.0, 1.0]
 const C3_CAPACITY = [12.0, 12.5, 14.0, 17.0, 30.0, 30.0]
 const C4_SEGMENTS = 3
+
+const C5_DRIVE_TORQUE_N_M = 50.0
+const C5_DRIVE_INERTIA = 0.01
+const C5_WHEEL_INERTIA = 0.5
+const C5_DAMPING_S1 = 0.1
+const C5_DAMPING_S2 = 5.0
+# 클러치 용량 N r = 300 N × 4 × 0.13 m.
+const C5_CLUTCH_SCALE_N_M = 156.0
+const C5_STATIC_COEFFICIENT = 0.35
 
 c1_ratio(t) = 2.0 + 0.5 * sin(t)
 
@@ -88,6 +100,19 @@ function case_system(name)
             damping_N_m_s_rad=0.05, segments=C4_SEGMENTS), "b", "f")
         add_component!(network, "inertia_f", Inertia(; inertia_kg_m2=0.01), "f")
         add_block!(system, "torque", Constant(1.0))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("torque", 1), ("net", 1))
+    elseif name == "C5"
+        add_component!(network, "sensor_1", RotationalMotionSensor(), "s1", "ground")
+        add_component!(network, "sensor_2", RotationalMotionSensor(), "s2", "ground")
+        add_component!(network, "torque", ControlledTorqueSource(), "d", "ground")
+        add_component!(network, "differential", LimitedSlipDifferential(), "d", "s1", "s2")
+        add_component!(network, "inertia_d", Inertia(; inertia_kg_m2=C5_DRIVE_INERTIA), "d")
+        add_component!(network, "inertia_1", Inertia(; inertia_kg_m2=C5_WHEEL_INERTIA), "s1")
+        add_component!(network, "inertia_2", Inertia(; inertia_kg_m2=C5_WHEEL_INERTIA), "s2")
+        add_component!(network, "damper_1", RotationalDamper(; damping_N_m_s_rad=C5_DAMPING_S1), "s1", "ground")
+        add_component!(network, "damper_2", RotationalDamper(; damping_N_m_s_rad=C5_DAMPING_S2), "s2", "ground")
+        add_block!(system, "torque", Constant(C5_DRIVE_TORQUE_N_M))
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("torque", 1), ("net", 1))
     else
@@ -181,12 +206,68 @@ function case_equations(name)
     return zeros(2 * (segments + 1)), rhs_c4!, (x, t) -> [x[end], x[segments + 1]]
 end
 
+# C5 기준해. 일반 좌표 (ω₁, ω₂)이고 ω_D = 2 (ω₁ + ω₂)다. 질량 행렬 M = [J₁+4J_D 4J_D; 4J_D J₂+4J_D],
+# 일반 힘은 T_D가 각각 2 T_D, 클러치 토크 f가 S1에 +f, S2에 −f다.
+# 잠김 구간: ω₁ = ω₂ = ω, J_eq ω' = 4 T_D − (b₁ + b₂) ω (닫힌 해). 필요한 f = (J₁ + 8 J_D) ω' − 2 T_D + b₁ ω가
+# −μ_s N r 아래로 내려가는 시각 t_b에 풀린다. 그 뒤 f = −μ_k(ω₁ − ω₂) N r (S1이 빠르다).
+function c5_reference(times_s)
+    drive = C5_DRIVE_TORQUE_N_M
+    j_d = C5_DRIVE_INERTIA
+    j_w = C5_WHEEL_INERTIA
+    b1 = C5_DAMPING_S1
+    b2 = C5_DAMPING_S2
+    total_inertia = 2 * j_w + 16 * j_d
+    final_speed = 4 * drive / (b1 + b2)
+    time_constant = total_inertia / (b1 + b2)
+    locked_speed(t) = final_speed * (1 - exp(-t / time_constant))
+    locked_angle(t) = final_speed * (t - time_constant * (1 - exp(-t / time_constant)))
+    function required_torque(speed)
+        acceleration = (4 * drive - (b1 + b2) * speed) / total_inertia
+        return (j_w + 8 * j_d) * acceleration - 2 * drive + b1 * speed
+    end
+    limit = -C5_STATIC_COEFFICIENT * C5_CLUTCH_SCALE_N_M
+    # required_torque는 ω에 선형이고 감소한다. 풀리는 속도와 시각은 닫힌 꼴이다.
+    torque_at_zero = required_torque(0.0)
+    breakaway_speed = (limit - torque_at_zero) / (required_torque(1.0) - torque_at_zero)
+    breakaway_s = -time_constant * log(1 - breakaway_speed / final_speed)
+    mass = [j_w + 4 * j_d 4 * j_d; 4 * j_d j_w + 4 * j_d]
+    function rhs_c5!(dx, x, t)
+        slip_speed = x[1] - x[2]
+        coefficient = table_value([0.0, 100.0, 1000.0], [0.3, 0.22, 0.19], slip_speed)
+        clutch = -coefficient * C5_CLUTCH_SCALE_N_M
+        forces = [2 * drive - b1 * x[1] + clutch, 2 * drive - b2 * x[2] - clutch]
+        dx[1:2] = mass \ forces
+        dx[3] = x[1]
+        dx[4] = x[2]
+        return nothing
+    end
+    method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    outputs = zeros(4, length(times_s))
+    state = [locked_speed(breakaway_s), locked_speed(breakaway_s), locked_angle(breakaway_s),
+        locked_angle(breakaway_s)]
+    current_s = breakaway_s
+    for (k, t) in enumerate(times_s)
+        if t <= breakaway_s
+            outputs[:, k] = [locked_speed(t), locked_angle(t), locked_speed(t), locked_angle(t)]
+            continue
+        end
+        problem = ODEProblem(rhs_c5!, state, (current_s, t))
+        state = solve_ode(problem, method).x[:, end]
+        current_s = t
+        outputs[:, k] = [state[1], state[3], state[2], state[4]]
+    end
+    return outputs
+end
+
 """
     reference_outputs(name, times_s)
 
 기록 시각마다 기준해 출력을 행렬로 반환한다.
 """
 function reference_outputs(name, times_s)
+    if name == "C5"
+        return c5_reference(times_s)
+    end
     state, rhs!, output = case_equations(name)
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
     outputs = zeros(CASES[name].outputs, length(times_s))

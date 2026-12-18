@@ -69,4 +69,17 @@
         @test_throws ArgumentError FlexibleShaft(; segments=2.5)
         @test_throws ArgumentError FlexibleShaft(; inertia_kg_m2=0)
     end
+    @testset "5. 미끄럼 제한 차동" begin
+        differential = LimitedSlipDifferential()
+        @test composite_port_domains(differential) == (MechanicalRotational, MechanicalRotational, MechanicalRotational)
+        @test [part[1] for part in composite_parts(differential)][end] == "clutch"
+        clutch = composite_parts(differential)[end][2]
+        @test clutch isa SlipSpeedFriction
+        @test clutch.torque_scale_N_m ≈ 156
+        @test NuriNetwork.slip_kinetic_coefficient(clutch, 50.0)[1] ≈ 0.26
+        @test NuriNetwork.slip_kinetic_coefficient(clutch, 50.0)[2] ≈ -0.0008
+        @test_throws ArgumentError SlipSpeedFriction(; kinetic_coefficients=[0.4, 0.3, 0.2])
+        @test_throws ArgumentError LimitedSlipDifferential(; friction_model=:temperature)
+        @test_throws ArgumentError LimitedSlipDifferential(; preload_force_N=0)
+    end
 end

@@ -60,3 +60,7 @@ include("transmissions.jl")
 export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
 export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
        SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
+
+include("limited_slip_differential.jl")
+
+export SlipSpeedFriction, LimitedSlipDifferential
