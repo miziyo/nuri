@@ -194,3 +194,9 @@ include("synchronous_machines_pm.jl")
 include("case_registry_310b.jl")
 
 export PMSM, SynchronousReluctanceMachine, synchronous_machine_dq_inductances
+
+# 작업 310c: Induction Machine Squirrel Cage, Induction Machine Wound Rotor.
+include("induction_machines.jl")
+include("case_registry_310c.jl")
+
+export InductionMachineSquirrelCage, InductionMachineWoundRotor, induction_machine_axis_inductance
