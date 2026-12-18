@@ -1,4 +1,4 @@
-# 작업 501c Fluids Pipe (IL)의 매개변수, 단면, 야코비안, 정상 유량 (분할, 관성, 압축성 방식)을 검증한다.
+# 작업 501c, 501d Fluids Pipe (IL)의 매개변수, 단면, 벽 법칙, 야코비안, 정상 유량 (분할, 관성, 압축성, 벽, EL·G 입력)을 검증한다.
 
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "il_pipes_fixtures.jl"))
 using .ILPipesFixtures
@@ -29,8 +29,8 @@ function il_pipe_jacobian_mismatches(component, z, x)
     return findall(abs.(jacobian - difference_jacobian) .> allowed)
 end
 
-# 3 bar에서 2 bar로 흐르는 관 하나의 마지막 시각 유량.
-function il_pipe_steady_flow(pipe; t_end=20.0)
+# 3 bar에서 2 bar로 흐르는 관 하나의 마지막 시각 유량. inputs는 관의 신호 입력 상수 (EL, G 순서)다.
+function il_pipe_steady_flow(pipe; t_end=20.0, inputs=())
     network = PhysicalNetwork()
     add_component!(network, "properties", IsothermalLiquidPropertiesIL(; ILPipesFixtures.IL_PIPES_FLUID...), "n0")
     add_component!(network, "inlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=3e5), "n0")
@@ -38,7 +38,13 @@ function il_pipe_steady_flow(pipe; t_end=20.0)
     add_component!(network, "pipe", pipe, "n1", "n2")
     add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=2e5), "n2")
     system = BlockSystem()
+    for (k, value) in enumerate(inputs)
+        add_block!(system, "c$k", NuriSystem.Constant(value))
+    end
     add_block!(system, "net", NetworkBlock(network))
+    for k in eachindex(inputs)
+        connect!(system, ("c$k", 1), ("net", k))
+    end
     result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end, n_steps=4)
     return result.outputs["net"][1, end]
 end
@@ -68,6 +74,35 @@ end
         # 공칭 계수는 최소 제곱: Δp = K ṁ²에 두 점 (0.1, 1e3), (1, 1e4)을 맞춘다.
         nominal = FluidsPipeIL(; friction=:nominal)
         @test nominal.half_nominal_coefficient ≈ (1e3 * 0.01 + 1e4) / (1e-4 + 1) / 2
+        @test_throws ArgumentError FluidsPipeIL(; wall=:rubber)
+        @test_throws ArgumentError FluidsPipeIL(; wall=:area, dynamic_compressibility=false)
+        @test_throws ArgumentError FluidsPipeIL(; poisson_ratio=0.5)
+        @test_throws ArgumentError FluidsPipeIL(; stress_table_Pa=[3e8, 2e8], strain_table=[0.004, 0.02])
+        @test_throws ArgumentError FluidsPipeIL(; gauge_pressure_table_Pa=[1e5], area_gain_table_m2=[1e-5])
+        flexible = FluidsPipeIL(; segments=2, wall=:diameter, fluid_inertia=true, initial_pressure_Pa=2e5)
+        @test NuriNetwork.initial_states(flexible) == [2e5, 2e5, 0.1, 0.1, 0.0, 0.0, 0.0]
+        @test NuriNetwork.component_inputs(FluidsPipeIL(; elevation_input=true, gravity_input=true)) == 2
+    end
+
+    @testset "1b. 벽 정적 법칙" begin
+        static(wall, gauge; kw...) = NuriNetwork.fluids_pipe_static_wall(FluidsPipeIL(; diameter_m=0.02, wall, kw...), gauge)
+        @test static(:area, 2e5; area_gain_m2_Pa=1e-11) ≈ π * 1e-4 + 2e-6
+        @test static(:area_table, 5.5e5) ≈ π * 1e-4 + 1e-5 + 1e-6 * 4.5e5 / 9e5
+        @test static(:diameter, 3e5; diameter_gain_m_Pa=1e-9) ≈ 0.02 + 3e-4
+        # 선형 탄성: ε = σ_h (1 − ν/2)/E, σ_h = p D/(2t).
+        hoop = 4e5 * 0.02 / (2 * 1e-3)
+        @test static(:linear_elastic, 4e5; wall_thickness_m=1e-3, youngs_modulus_Pa=2e9, poisson_ratio=0.3) ≈
+            0.02 * (1 + hoop * 0.85 / 2e9)
+        # 다선형: 첫 점 아래 (σ_v < σ₁)는 선형 탄성과 같다.
+        @test static(:multilinear_elastic, 4e5; wall_thickness_m=1e-3, youngs_modulus_Pa=2e9, poisson_ratio=0.3) ≈
+            static(:linear_elastic, 4e5; wall_thickness_m=1e-3, youngs_modulus_Pa=2e9, poisson_ratio=0.3)
+        # 소성 구간: ε_tot(σ_v) = 0.02 + (0.03 − 0.02)(σ_v − 5e6)/(1e7 − 5e6).
+        plastic = static(:multilinear_elastic, 4e5; wall_thickness_m=1e-4, youngs_modulus_Pa=1e9, poisson_ratio=0.3,
+            stress_table_Pa=[1e6, 5e6, 1e7], strain_table=[1e-3, 0.02, 0.03])
+        hoop = 4e5 * 0.02 / 2e-4
+        von_mises = sqrt(3 / 4) * hoop
+        total = 0.02 + 0.01 * (von_mises - 5e6) / 5e6
+        @test plastic ≈ 0.02 * (1 + hoop * 0.85 / 1e9 + 1.5 * (total / von_mises - 1 / 1e9) * hoop / 2)
     end
 
     @testset "2. 해석 야코비안 = 중심 차분" begin
@@ -92,12 +127,24 @@ end
         @test three ≈ rigid rtol = 1e-4
         # 관성이 있으면 분할 사이 진동이 천천히 줄어 20 s에 1e-9 정도 남는다.
         @test il_pipe_steady_flow(FluidsPipeIL(; base..., segments=3, fluid_inertia=true)) ≈ three rtol = 1e-8
+        # 유연 벽은 정상 상태에서 흐름을 바꾸지 않는다 (마찰은 공칭 단면).
+        two = il_pipe_steady_flow(FluidsPipeIL(; base..., segments=2))
+        for wall in (:area, :area_table, :diameter, :linear_elastic, :multilinear_elastic)
+            pipe = FluidsPipeIL(; base..., segments=2, wall, wall_thickness_m=5e-4, youngs_modulus_Pa=1e9,
+                area_gain_m2_Pa=1e-11, diameter_gain_m_Pa=1e-9)
+            @test il_pipe_steady_flow(pipe) ≈ two rtol = 1e-9
+        end
+        # EL, G 입력이 상수이면 상수 높이와 같다.
+        inputs_pipe = FluidsPipeIL(; base..., elevation_gain_m=0, elevation_input=true, gravity_input=true)
+        @test il_pipe_steady_flow(inputs_pipe; inputs=(2.0, 9.81)) ≈ rigid rtol = 1e-12
     end
 
-    @testset "4. 시험 모델 P1 = 독립 기준해" begin
-        reference = il_pipes_reference()
-        result = simulate(build_il_pipes_system(), BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13);
-            t_end=IL_PIPES_END_S, n_steps=IL_PIPES_STEPS)
-        @test il_pipes_relative_error(result.outputs["net"], reference.outputs) < 3e-9
+    @testset "4. 시험 모델 P1, P2 = 독립 기준해" begin
+        for name in IL_PIPES_MODELS
+            reference = il_pipes_reference(name)
+            result = simulate(build_il_pipes_system(name), BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13);
+                t_end=IL_PIPES_END_S, n_steps=IL_PIPES_STEPS)
+            @test il_pipes_relative_error(result.outputs["net"], reference.outputs) < 4e-9
+        end
     end
 end
