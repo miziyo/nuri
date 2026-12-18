@@ -69,3 +69,10 @@ include("optoelectronics.jl")
 include("case_registry_303c.jl")
 
 export JunctionDiode, LightEmittingDiode, Photodiode, PressureTransducer, junction_current_A, transducer_voltage_V
+
+# 작업 303d: 회전 위치 센서.
+include("rotary_sensors.jl")
+include("case_registry_303d.jl")
+
+export Resolver, IncrementalShaftEncoder, MagneticAngleSensor, HallEffectRotaryEncoder, InductiveRotorPositionSensor,
+       encoder_signals, magnetic_sensor_voltages
