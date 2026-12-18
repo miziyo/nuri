@@ -1,4 +1,4 @@
-# 작업 208: Driveline 체인·벨트·막대·전지·전동기 (Chain Drive, Belt Drive, Rod) 시험 모델 K1~K6와 기준해.
+# 작업 208: Driveline 체인·벨트·막대·전지·전동기·크랭크 (Chain Drive, Belt Drive, Rod) 시험 모델 K1~K7와 기준해.
 #
 # 기준해는 블록 코드와 따로 손으로 세운 상태식을 DOPRI5 (rtol 1e-12, atol 1e-14)로 기록 시각 사이마다 푼다.
 module DrivelineDrivesFixtures
@@ -9,7 +9,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("K1", "K2", "K3", "K4", "K5", "K6")
+const CASE_NAMES = ("K1", "K2", "K3", "K4", "K5", "K6", "K7")
 
 const CASES = Dict(
     # K1 토크 2 N·m → J_A 0.01 — 이상 체인 (r_A 0.08, r_B 0.04, 축 점성 0.001) — J_B 0.02 + 감쇠 0.05.
@@ -28,6 +28,8 @@ const CASES = Dict(
     # K6 300 V 원천 → 전동기·구동기 (효율 0.9, 토크 요구 100 N·m) → J 0.05 + 감쇠 0.01. 0.25 s 뒤 일률 한계.
     #    출력 (ω, 전원 전류).
     "K6" => (stop_s=0.6, outputs=2),
+    # K7 4기통 크랭크축 (일률 250, 250, 250, 250 W) → J 0.1 (ω₀ 10) + 감쇠 0.01. 출력 (crkpos₁~₄ [°], ω).
+    "K7" => (stop_s=2.05, outputs=5),
 )
 
 const K4_STIFFNESS = 1e4
@@ -84,6 +86,17 @@ function case_system(name)
         add_block!(system, "request", Constant(100.0))
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("request", 1), ("net", 1))
+    elseif name == "K7"
+        add_component!(network, "crank", Crankshaft(; cylinders=4), "f")
+        add_component!(network, "inertia", Inertia(; inertia_kg_m2=0.1, initial_velocity_rad_s=10.0), "f")
+        add_component!(network, "load", RotationalDamper(; damping_N_m_s_rad=0.01), "f", "ground")
+        for k in 1:4
+            add_block!(system, "power$k", Constant(250.0))
+        end
+        add_block!(system, "net", NetworkBlock(network))
+        for k in 1:4
+            connect!(system, ("power$k", 1), ("net", k))
+        end
     else
         throw(ArgumentError("unknown case $name"))
     end
@@ -167,6 +180,11 @@ function case_equations(name)
         end
         supply_current(x) = (x[2] * x[1] + loss * x[1]^2) / 300
         return [0.0, 0.0], rhs_k6!, (x, t) -> [x[2], supply_current(x)]
+    elseif name == "K7"
+        # 상태 (ω, ca [°]). J ω' = P / ω − b ω.
+        rhs_k7!(dx, x, t) = (dx[1] = (1000.0 / x[1] - 0.01 * x[1]) / 0.1; dx[2] = x[1] * 180 / pi; nothing)
+        crank_outputs(x) = vcat([mod(x[2] + offset, 720.0) for offset in (0.0, 180.0, 540.0, 360.0)], x[1])
+        return [10.0, 0.0], rhs_k7!, (x, t) -> crank_outputs(x)
     end
     throw(ArgumentError("unknown case $name"))
 end

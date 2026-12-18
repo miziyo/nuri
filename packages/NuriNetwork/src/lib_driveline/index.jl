@@ -90,3 +90,7 @@ export SystemLevelBattery, battery_voltage
 include("motor_drive.jl")
 
 export MotorDrive, motor_torque_limit
+
+include("crankshaft.jl")
+
+export Crankshaft, crank_torque

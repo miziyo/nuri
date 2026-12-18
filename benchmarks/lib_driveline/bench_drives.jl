@@ -1,4 +1,4 @@
-# 작업 208: Driveline 체인·벨트·막대·전지·전동기 모델 K1~K6를 기준해와 Simscape 기록에 비교한다.
+# 작업 208: Driveline 체인·벨트·막대·전지·전동기·크랭크 모델 K1~K7를 기준해와 Simscape 기록에 비교한다.
 module DrivelineDrivesBenchmark
 
 using NuriODE: DormandPrince, BDF
@@ -28,7 +28,7 @@ function simscape_outputs(name, times_s)
     return records[2:end, :]
 end
 
-@testset "208 Driveline 체인·벨트·막대·전지·전동기 K1~K6" begin
+@testset "208 Driveline 체인·벨트·막대·전지·전동기·크랭크 K1~K7" begin
     for name in CASE_NAMES
         @testset "$name" begin
             stop_s = CASES[name].stop_s

@@ -1,6 +1,6 @@
 # 작업 208: Driveline 체인·벨트·막대의 포트, 부품 목록, 식 조각, 매개변수 검사를 시험한다.
 
-@testset "208 Driveline 체인·벨트·막대·전지·전동기" begin
+@testset "208 Driveline 체인·벨트·막대·전지·전동기·크랭크" begin
     rotational = (MechanicalRotational, MechanicalRotational)
     @testset "1. 포트와 부품" begin
         @test ChainDrive() isa IdealWrapLink
@@ -40,6 +40,13 @@
         @test motor_torque_limit(motor, 1000.0) ≈ 200
         @test motor.loss_coefficient == 0
         @test MotorDrive(; efficiency=0.5).loss_coefficient ≈ 3750 * pi / 30 / 100
+        crank = Crankshaft(; cylinders=3)
+        @test component_inputs(crank) == 3
+        @test component_outputs(crank) == 4
+        @test crank.offsets_deg == [0, 240, 480]
+        @test crank_torque(crank, 100.0, 10.0) == (10.0, -1.0)
+        @test crank_torque(crank, 100.0, 0.0)[1] ≈ 2000
+        @test crank_torque(crank, 100.0, 0.1)[1] ≈ crank_torque(crank, 100.0, 0.1 - 1e-12)[1] atol = 1e-6
     end
 
     @testset "3. 매개변수 검사" begin
@@ -49,6 +56,7 @@
         @test_throws ArgumentError Rod(; segments=0)
         @test_throws ArgumentError SystemLevelBattery(; capacity=:large)
         @test_throws ArgumentError MotorDrive(; efficiency=1.2)
+        @test_throws ArgumentError Crankshaft(; cylinders=6)
         @test_throws ArgumentError SystemLevelBattery(; measured_voltage_V=13)
         @test_throws ArgumentError Rod(; parameterization=:geometry, hollow=true, inner_diameter_m=0.1)
     end
