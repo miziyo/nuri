@@ -42,16 +42,29 @@ end
     FaceQuadrature
 
 면 적분점. `element_positions`는 `mesh.active_elements`에서의 위치, `weights_m2`는 면적 가중치,
-`normals`는 바깥 법선, `shape_values`는 점마다 N (27).
+`normals`는 바깥 법선, `shape_values`는 점마다 N (27), `selector`는 면을 고른 평면이다.
 """
 struct FaceQuadrature
     element_positions::Vector{Int}
     weights_m2::Vector{Float64}
     normals::Vector{Point3}
     shape_values::Vector{Vector{Float64}}
+    selector::FaceSelector
 end
 
 face_area(face::FaceQuadrature) = sum(face.weights_m2; init=0.0)
+
+"""
+    on_face(selector, point, tolerance_m) -> Bool
+
+점이 고른 평면에서 `tolerance_m` 안이고 (상자가 있으면) 상자 안이면 참.
+"""
+function on_face(selector::FaceSelector, point, tolerance_m::Real)
+    if abs(point[selector.axis] - selector.value_m) > tolerance_m
+        return false
+    end
+    return inside_region(selector.region, point)
+end
 
 function inside_region(region, point)
     if region === nothing
@@ -142,7 +155,7 @@ function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::
     nudge_m = 1e-6 * h
     span = 2 / subdivisions
     fitting_count = length(FITTING_NODES)
-    result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[])
+    result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
     for (position, element) in enumerate(mesh.active_elements)
         lower = element_lower_corner(mesh, element)[axis]
         upper = lower + h

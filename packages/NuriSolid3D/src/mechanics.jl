@@ -9,6 +9,7 @@
 - `element_dofs`: `mesh.active_elements` 순서로 요소마다 81 자유도.
 - `penalty_stiffness`, `penalty_force`: 고정 조건의 벌칙 항 K_pen u = f_pen.
 - `external_force`: 면 하중과 체적력의 등가 절점 힘 (N).
+- `boundary_faces`: 고정과 하중을 준 평면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
 """
 struct SolidProblem
     mesh::SolidMesh
@@ -18,6 +19,7 @@ struct SolidProblem
     penalty_stiffness::SparseMatrixCSC{Float64, Int}
     penalty_force::Vector{Float64}
     external_force::Vector{Float64}
+    boundary_faces::Vector{FaceSelector}
 end
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
@@ -111,7 +113,15 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
             end
         end
     end
-    return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force)
+    boundary_faces = FaceSelector[]
+    for support in supports
+        push!(boundary_faces, support.face.selector)
+    end
+    for load in loads
+        push!(boundary_faces, load.face.selector)
+    end
+    return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
+                        boundary_faces)
 end
 
 """

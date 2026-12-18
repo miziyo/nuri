@@ -6,7 +6,7 @@ import NuriCore
 using LinearAlgebra
 using SparseArrays
 using NuriGeometry
-import NuriGeometry: Point3, point3
+import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3
 using NuriGrid3D: Octree, cut_cell_grid
 
 export LinearElastic, second_piola_stress, von_mises_stress
@@ -21,8 +21,12 @@ export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
-export automatic_element_size, solid_problem_from_params, run_solid3d_static_case, solid3d_summary
+export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
+export SolidGoal, RegionAverageDisplacement, RegionStressPNorm, SolidGoalEvaluation, evaluate_solid_goal
+export FieldLocator, field_at
+export SolidFeatureImpact, solid_feature_impact, SOLID_AUTO_DEFEATURING_VALIDATED
+export SolidDefeaturingPlan, plan_solid_defeaturing!
 
 include("material.jl")
 include("q2_element.jl")
@@ -32,6 +36,10 @@ include("quadrature.jl")
 include("boundary.jl")
 include("mechanics.jl")
 include("static_solve.jl")
+include("goals.jl")
+include("field_evaluation.jl")
+include("defeaturing_impact.jl")
+include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")
 include("buckling.jl")
 include("static_analysis.jl")
