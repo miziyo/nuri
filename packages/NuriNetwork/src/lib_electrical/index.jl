@@ -279,3 +279,10 @@ include("battery_hil.jl")
 include("case_registry_320c.jl")
 
 export BatteryHILInterface, BatteryActiveInterface, BatteryPassiveInterface, BatteryPassiveBalancingInterface
+
+# 작업 320d: Fuel Cell Equivalent Circuit (Simscape Battery).
+include("fuel_cell.jl")
+include("case_registry_320d.jl")
+
+export FuelCellEquivalentCircuit, fuel_cell_lambda_from_humidity, fuel_cell_conductivity_S_m,
+    fuel_cell_overpotential_V, fuel_cell_membrane_resistance_Ohm, fuel_cell_diffusion_m2_s, fuel_cell_drag_coefficient
