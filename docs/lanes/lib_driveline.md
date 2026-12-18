@@ -58,4 +58,4 @@
 | 203 차체, Magic Formula 타이어 2종, 단순 타이어 | 4 | #16 | 대기 |
 | 204 일반 엔진, 공기·선박 프로펠러, 풍력 터빈 | 4 | #17 | 대기 |
 | 205 변속기 6종 (10단, 4단 CR-CR, 4단 Ravigneaux, 6단, 7단, 8단) | 85 | #23 | 대기 (CR-CR 2~4단 특이 회로망) |
-| 206 `.ssc` 맞추기 1차 (Torsional Spring-Damper, Shock Absorber, Universal Joint, Rope Drum) | 0 (기존 4개 고침) | PR_206 | 대기 |
+| 206 `.ssc` 맞추기 1차 (Torsional Spring-Damper, Shock Absorber, Universal Joint, Rope Drum) | 0 (기존 4개 고침) | #24 | 대기 |
