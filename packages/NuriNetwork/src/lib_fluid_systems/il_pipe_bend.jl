@@ -6,7 +6,7 @@ const PIPE_BEND_LAMINAR_REYNOLDS = 2000.0
 const PIPE_BEND_TURBULENT_REYNOLDS = 4000.0
 
 """
-    pipe_bend_half_loss(bend, mass_flow, density)
+    pipe_bend_half_loss(bend, mass_flow, density, viscosity_m2_s=bend.fluid.kinematic_viscosity_m2_s)
 
 굽은 관 절반 (포트에서 가운데 절점까지)의 압력 손실 [Pa]이다. ṁ은 포트에서 관으로 들어가는 방향이 양이다.
 L = r θ (θ [rad]), S = π d²/4, Re = |ṁ| d/(S ν ρ).
@@ -16,10 +16,9 @@ L = r θ (θ [rad]), S = π d²/4, Re = |ṁ| d/(S ν ρ).
   f_D = 1/(−1.8 log₁₀(6.9/Re + (ε/(3.7 d))^1.11))² (Haaland).
 - 그 사이: w = 3u² − 2u³, u = (Re − 2000)/2000로 (1 − w) Δp_lam + w Δp_tur.
 
-ṁ과 ρ는 이중수여도 된다.
+ṁ, ρ, ν는 이중수여도 된다. `bend`는 diameter_m, area_m2, length_m, roughness_term, loss_coefficient를 가진다.
 """
-function pipe_bend_half_loss(bend, mass_flow, density)
-    viscosity_m2_s = bend.fluid.kinematic_viscosity_m2_s
+function pipe_bend_half_loss(bend, mass_flow, density, viscosity_m2_s=bend.fluid.kinematic_viscosity_m2_s)
     diameter_m = bend.diameter_m
     area_m2 = bend.area_m2
     length_m = bend.length_m
