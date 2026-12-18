@@ -95,3 +95,12 @@ include("diodes.jl")
 include("case_registry_304c.jl")
 
 export EEDiode, SpiceDiode, ee_diode_current_A, spice_diode_current_A, spice_diode_capacitance_F
+
+# 작업 304d: NPN·PNP Bipolar Transistor, N·P-Channel JFET, N·P-Channel MOSFET.
+include("transistors.jl")
+include("case_registry_304d.jl")
+
+export BipolarJunction, BipolarTransistor, NPNBipolarTransistor, PNPBipolarTransistor
+export CapacitorTriangle, JFETChannel, JFET, NChannelJFET, PChannelJFET, FieldEffectTransistor
+export MOSFETChannel, MOSFET, NChannelMOSFET, PChannelMOSFET
+export bipolar_currents_A, jfet_channel_current_A, mosfet_channel_current_A
