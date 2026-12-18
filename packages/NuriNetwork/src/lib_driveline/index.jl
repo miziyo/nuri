@@ -42,7 +42,9 @@ include("tires.jl")
 
 export checked_positive_parameter, checked_nonnegative_parameter
 export VehicleBody, vehicle_drag_force
-export MagicFormulaCoefficients, magic_formula, tire_slip, TireRoadInteractionMagicFormula, TireMagicFormula,
+export MagicFormulaCoefficients, MagicFormulaPeak, MagicFormulaPacejka, magic_formula, magic_curve,
+       magic_formula_force, smooth_saturation, tire_slip, MagicFormulaTread, WheelAxle,
+       TireRoadInteractionMagicFormula, TireMagicFormula,
        TireSimple
 
 include("generic_engine.jl")
