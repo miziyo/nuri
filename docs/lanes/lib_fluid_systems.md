@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 172 |
 | 끝난 블록 | 14 |
-| Simscape 비교 대기 | 501 (Pipe Bend TL, G), 501b (Pipe Bend MA), 501c, 501d (Pipe (IL)). 500, 500b, 500c는 2026-12-18 통과 |
+| Simscape 비교 대기 | 501b (Pipe Bend MA), 501c, 501d (Pipe (IL), P1 차이 조사 중). 500, 500b, 500c, 501 (Pipe Bend TL, G)는 2026-12-18 통과 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
