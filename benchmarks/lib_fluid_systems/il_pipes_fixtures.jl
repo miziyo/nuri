@@ -1,4 +1,4 @@
-# 작업 501c Fluids Pipe (IL)의 시험 모델 P1과 독립 기준해다.
+# 작업 501c, 501d Fluids Pipe (IL)의 시험 모델 P1 (강체 벽), P2 (유연 벽, EL 입력)와 독립 기준해다.
 # 기준해는 블록 코드를 쓰지 않고 문서 식 (분할 경계 식, 분할 질량 식, 마찰 3방식)을 이 파일에서 다시 세운다.
 # 밀도 ρ(p) = ρ₀ exp((p − p_atm)/β) (공기 없음)도 따로 쓴다. 대수 미지수는 이분법, 상태는 NuriODE DOPRI5 (rtol 1e-12)로 푼다.
 module ILPipesFixtures
@@ -7,9 +7,10 @@ using NuriNetwork
 using NuriODE: DormandPrince, DormandPrinceIntegrator, ODEProblem, advance_dopri5_to!
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
-export IL_PIPES_STEPS, IL_PIPES_END_S, IL_PIPES_REFERENCE_LIMITS, IL_PIPES_FLUID, P1_PIPE1, P1_PIPE2, P1_PIPE3,
+export IL_PIPES_MODELS, IL_PIPES_STEPS, IL_PIPES_END_S, IL_PIPES_REFERENCE_LIMITS, IL_PIPES_FLUID, P1_PIPE1, P1_PIPE2, P1_PIPE3, P2_PIPE1, P2_PIPE2,
     build_il_pipes_network, build_il_pipes_system, il_pipes_reference, il_pipes_simscape, il_pipes_relative_error
 
+const IL_PIPES_MODELS = ("P1", "P2")
 const IL_PIPES_STEPS = 100
 const IL_PIPES_END_S = 1.0
 # 입구 압력 u(t) = A sin(2πνt) + b. 출구 2 bar보다 낮아지는 구간이 있어 역류를 지난다.
@@ -20,7 +21,8 @@ const GRAVITY_M_S2 = 9.81
 const OUTLET_PA = 2e5
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-const IL_PIPES_REFERENCE_LIMITS = ((2e-5, 2e-7, 2e-9), (5e-6, 9e-8, 3e-9), (2e-5, 9e-8, 3e-9))
+const IL_PIPES_REFERENCE_LIMITS = (P1=((2e-5, 2e-7, 2e-9), (5e-6, 9e-8, 3e-9), (2e-5, 9e-8, 3e-9)),
+    P2=((2e-5, 3e-7, 5e-9), (2e-5, 4e-7, 4e-9), (6e-5, 4e-7, 7e-9)))
 
 # 관 1: Haaland, 등가 길이, 원 (d 10 mm), 3분할, 높이 +1.5 m.
 const P1_PIPE1 = (segments=3, length_m=5, geometry=:circular, diameter_m=0.01, elevation_gain_m=1.5, friction=:haaland,
@@ -32,14 +34,38 @@ const P1_PIPE2 = (segments=2, length_m=3, geometry=:rectangular, width_m=0.012, 
 const P1_PIPE3 = (length_m=2, geometry=:circular, diameter_m=0.012, elevation_gain_m=0.5, friction=:nominal,
     nominal_mass_flow_kg_s=[0.1, 0.5], nominal_pressure_drop_Pa=[2e3, 4.5e4], dynamic_compressibility=false)
 
+# P2 관 1: 다선형 탄성 벽 (무른 재료, 얇은 벽), 2분할, Haaland, 원 10 mm.
+const P2_PIPE1 = (segments=2, length_m=4, geometry=:circular, diameter_m=0.01, elevation_gain_m=0.0, friction=:haaland,
+    roughness_m=2e-5, initial_pressure_Pa=[3e5, 2.5e5], wall=:multilinear_elastic, wall_thickness_m=1e-4,
+    youngs_modulus_Pa=1e9, poisson_ratio=0.3, stress_table_Pa=[1e6, 5e6], strain_table=[1e-3, 0.02],
+    wall_time_constant_s=0.02, environment_pressure_Pa=1e5)
+# P2 관 2: 면적 표 벽, 1분할, 높이는 EL 입력 (0.5 sin 2πt [m]).
+const P2_PIPE2 = (segments=1, length_m=3, geometry=:circular, diameter_m=0.012, friction=:haaland, roughness_m=2e-5,
+    initial_pressure_Pa=2.2e5, wall=:area_table, gauge_pressure_table_Pa=[0, 2e5, 5e5],
+    area_gain_table_m2=[0, 4e-6, 1.5e-5], wall_time_constant_s=0.01, elevation_input=true)
+const P2_ELEVATION = (0.5, 0.0, 1.0)
+
 """
-    build_il_pipes_network()
+    build_il_pipes_network(name="P1")
 
 P1: 사인 압력 입구 (1~7 bar) → 유량 센서 → 관 1 → n2 → 관 2 → n3 → 유량 센서 → 관 3 → 출구 (2 bar).
 출력: 입구 ṁ, n3 쪽 ṁ, n2의 p, n3의 p.
+P2: 사인 압력 입구 → 유량 센서 → 관 1 (다선형 탄성 벽) → n2 → 관 2 (면적 표 벽, EL 입력) → n3 → 유량 센서 → 출구 (2 bar).
+입력은 (입구 압력, 관 2의 EL)이다. 출력: 입구 ṁ, 출구 ṁ, n2의 p.
 """
-function build_il_pipes_network()
+function build_il_pipes_network(name="P1")
     network = PhysicalNetwork()
+    if name == "P2"
+        add_component!(network, "properties", IsothermalLiquidPropertiesIL(; IL_PIPES_FLUID...), "n0")
+        add_component!(network, "inlet", ReservoirIL(; pressure_input=true), "n0")
+        add_component!(network, "sensor_in", FlowRateSensorIL(), "n0", "n1")
+        add_component!(network, "pipe1", FluidsPipeIL(; P2_PIPE1...), "n1", "n2")
+        add_component!(network, "pipe2", FluidsPipeIL(; P2_PIPE2...), "n2", "n3")
+        add_component!(network, "sensor_out", FlowRateSensorIL(), "n3", "n4")
+        add_component!(network, "outlet", ReservoirIL(; pressure_spec=:specified, reservoir_pressure_Pa=OUTLET_PA), "n4")
+        add_component!(network, "sensor_p2", PressureSensorIL(; pressure_measure=:absolute), "n2")
+        return network
+    end
     add_component!(network, "properties", IsothermalLiquidPropertiesIL(; IL_PIPES_FLUID...), "n0")
     add_component!(network, "inlet", ReservoirIL(; pressure_input=true), "n0")
     add_component!(network, "sensor_in", FlowRateSensorIL(), "n0", "n1")
@@ -53,12 +79,17 @@ function build_il_pipes_network()
     return network
 end
 
-function build_il_pipes_system()
+function build_il_pipes_system(name="P1")
     amplitude, bias, frequency_Hz = IL_PIPES_INPUT
     system = BlockSystem()
     add_block!(system, "u1", SineWave(; amplitude, bias, frequency_Hz, phase_rad=0.0))
-    add_block!(system, "net", NetworkBlock(build_il_pipes_network()))
+    add_block!(system, "net", NetworkBlock(build_il_pipes_network(name)))
     connect!(system, ("u1", 1), ("net", 1))
+    if name == "P2"
+        amplitude, bias, frequency_Hz = P2_ELEVATION
+        add_block!(system, "u2", SineWave(; amplitude, bias, frequency_Hz, phase_rad=0.0))
+        connect!(system, ("u2", 1), ("net", 2))
+    end
     return system
 end
 
@@ -206,20 +237,99 @@ function rhs!(dx, x, t)
     return nothing
 end
 
-function outputs(x, t)
+function p1_outputs(x, t)
     s = solve(x, t)
     return [s.q1[1], s.q2[3], s.p_n2, s.p_n3]
 end
 
-"""
-    il_pipes_reference()
+# ---------------------------------------------------------------------------
+# P2: 유연 벽 (벽 법칙은 문서 식을 따로 쓴다)
+# ---------------------------------------------------------------------------
 
-P1의 독립 기준해다. 분할 압력 5개를 NuriODE DOPRI5 (rtol 1e-12)로 적분하고 시각마다 경계 유량과 절점 압력을 이분법으로 푼다.
+const W1 = merge(pipe_data(merge(P2_PIPE1, (local_resistance=:equivalent_length, added_length_m=1.0))), (volume=0.0,))
+const W2 = merge(pipe_data(merge(P2_PIPE2, (local_resistance=:equivalent_length, added_length_m=1.0, elevation_gain_m=0.0))),
+    (volume=0.0,))
+const W1_NOMINAL_VOLUME = π * 0.01^2 / 4 * 4 / 2
+const W2_NOMINAL_AREA = π * 0.012^2 / 4
+
+# 다선형 탄성: ε = (σ_h − ν σ_h/2)/E + (3/2)(1/E_s − 1/E) σ_h/2, σ_h = p_g D/(2t), σ_v = √(3/4) σ_h, E_s = σ_v/ε_tot(σ_v).
+function w1_static_diameter(gauge)
+    E, nu, t, D = 1e9, 0.3, 1e-4, 0.01
+    hoop = gauge * D / (2t)
+    strain = (hoop - nu * hoop / 2) / E
+    von_mises = abs(sqrt(3 / 4) * hoop)
+    total = von_mises <= 1e6 ? von_mises / E : 1e-3 + (0.02 - 1e-3) * (von_mises - 1e6) / (5e6 - 1e6)
+    if total > 0
+        strain += 3 / 2 * (total / von_mises - 1 / E) * hoop / 2
+    end
+    return D * (1 + strain)
+end
+
+# 면적 표: S_static = S_N + ΔS(p_g), 선형 보간과 선형 연장.
+function w2_static_area(gauge)
+    table, values = (0.0, 2e5, 5e5), (0.0, 4e-6, 1.5e-5)
+    k = gauge < table[2] ? 1 : 2
+    return W2_NOMINAL_AREA + values[k] + (values[k + 1] - values[k]) * (gauge - table[k]) / (table[k + 1] - table[k])
+end
+
+# 관 2의 경계 유량 (높이 g EL/2를 반 분할마다).
+function w2_flow(left, right, left_inside, right_inside, elevation)
+    d = merge(W2, (height=GRAVITY_M_S2 * elevation / 2,))
+    return boundary_flow(d, left, right, left_inside, right_inside)
+end
+
+# 상태 x = [관 1 p₁, p₂, D₁, D₂, 관 2 p, S].
+function p2_solve(x, t)
+    amplitude, bias, frequency = IL_PIPES_INPUT
+    inlet = amplitude * sin(2π * frequency * t) + bias
+    elevation = P2_ELEVATION[1] * sin(2π * P2_ELEVATION[3] * t) + P2_ELEVATION[2]
+    q1 = zeros(3)
+    q1[1] = boundary_flow(W1, inlet, x[1], false, true)
+    q1[2] = boundary_flow(W1, x[1], x[2], true, true)
+    out1(pn) = boundary_flow(W1, x[2], pn, true, false)
+    p_n2 = bisect(pn -> out1(pn) - w2_flow(pn, x[5], false, true, elevation), 0.0, 2e6)
+    q1[3] = out1(p_n2)
+    q2 = (q1[3], w2_flow(x[5], OUTLET_PA, true, false, elevation))
+    return (q1=q1, q2=q2, p_n2=p_n2)
+end
+
+function p2_rhs!(dx, x, t)
+    s = p2_solve(x, t)
+    for i in 1:2
+        diameter_rate = (w1_static_diameter(x[i] - 1e5) - x[2 + i]) / 0.02
+        ratio = x[2 + i] / 0.01
+        volume = W1_NOMINAL_VOLUME * ratio^2
+        volume_rate = W1_NOMINAL_VOLUME * 2 * ratio * diameter_rate / 0.01
+        dx[2 + i] = diameter_rate
+        dx[i] = (s.q1[i] - s.q1[i + 1] - density(x[i]) * volume_rate) / (volume * density_slope(x[i]))
+    end
+    area_rate = (w2_static_area(x[5] - ATMOSPHERIC_PA) - x[6]) / 0.01
+    dx[6] = area_rate
+    dx[5] = (s.q2[1] - s.q2[2] - density(x[5]) * area_rate * 3) / (x[6] * 3 * density_slope(x[5]))
+    return nothing
+end
+
+function p2_outputs(x, t)
+    s = p2_solve(x, t)
+    return [s.q1[1], s.q2[2], s.p_n2]
+end
+
 """
-function il_pipes_reference()
+    il_pipes_reference(name="P1")
+
+P1, P2의 독립 기준해다. 상태 (P1 분할 압력 5개, P2 압력과 벽 변수 6개)를 NuriODE DOPRI5 (rtol 1e-12)로 적분하고
+시각마다 경계 유량과 절점 압력을 이분법으로 푼다.
+"""
+function il_pipes_reference(name="P1")
     times_s = collect(range(0.0, IL_PIPES_END_S; length=IL_PIPES_STEPS + 1))
-    x0 = [P1_PIPE1.initial_pressure_Pa; fill(P1_PIPE2.initial_pressure_Pa, 2)]
-    problem = ODEProblem(rhs!, x0, (0.0, IL_PIPES_END_S))
+    if name == "P2"
+        x0 = [P2_PIPE1.initial_pressure_Pa; 0.01; 0.01; P2_PIPE2.initial_pressure_Pa; W2_NOMINAL_AREA]
+        f!, outputs = p2_rhs!, p2_outputs
+    else
+        x0 = [P1_PIPE1.initial_pressure_Pa; fill(P1_PIPE2.initial_pressure_Pa, 2)]
+        f!, outputs = rhs!, p1_outputs
+    end
+    problem = ODEProblem(f!, x0, (0.0, IL_PIPES_END_S))
     integrator = DormandPrinceIntegrator(problem, DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-6))
     columns = [outputs(x0, 0.0)]
     for t in times_s[2:end]
@@ -229,12 +339,12 @@ function il_pipes_reference()
 end
 
 """
-    il_pipes_simscape()
+    il_pipes_simscape(name="P1")
 
-Simscape 기록 `benchmarks/data/simscape_lib_fluid_systems_il_pipes_P1.csv`가 있으면 읽고, 없으면 nothing이다.
+Simscape 기록 `benchmarks/data/simscape_lib_fluid_systems_il_pipes_<name>.csv`가 있으면 읽고, 없으면 nothing이다.
 """
-function il_pipes_simscape()
-    path = joinpath(dirname(@__DIR__), "data", "simscape_lib_fluid_systems_il_pipes_P1.csv")
+function il_pipes_simscape(name="P1")
+    path = joinpath(dirname(@__DIR__), "data", "simscape_lib_fluid_systems_il_pipes_$name.csv")
     if !isfile(path)
         return nothing
     end

@@ -1,10 +1,12 @@
-# 등온 액체 관 (Simscape Fluids Pipe (IL)): 분할, 단면 모양, 높이 차, 마찰 3방식, 국부 저항, 유체 관성, 강체 벽.
-# 원본 .ssc는 암호화되어 있다. 식은 MathWorks 문서 (Pipe (IL))를 따른다. 문서에 없는 부분은 docs/tasks/501c-il-pipe.md에 적었다.
-# 유연 벽은 다음 단계 (501d)에서 한다.
+# 등온 액체 관 (Simscape Fluids Pipe (IL)): 분할, 단면 모양, 높이 차 (상수·신호), 중력 (상수·신호), 마찰 3방식,
+# 국부 저항, 유체 관성, 강체·유연 벽.
+# 원본 .ssc는 암호화되어 있다. 식은 MathWorks 문서 (Pipe (IL))를 따른다. 문서에 없는 부분은
+# docs/tasks/501c-il-pipe.md, docs/tasks/501d-il-pipe-wall.md에 적었다.
 
 const FLUIDS_PIPE_GEOMETRIES = (:circular, :annular, :rectangular, :elliptical, :triangular, :custom)
 const FLUIDS_PIPE_FRICTIONS = (:haaland, :nominal, :tabulated)
 const FLUIDS_PIPE_LOCAL_SPECS = (:equivalent_length, :loss_coefficient)
+const FLUIDS_PIPE_WALLS = (:rigid, :area, :area_table, :diameter, :linear_elastic, :multilinear_elastic)
 
 """
     fluids_pipe_cross_section(geometry; diameter_m, inner_diameter_m, outer_diameter_m, width_m, height_m,
@@ -73,6 +75,18 @@ Simscape Fluids Pipe (IL)이다. 단면은 `fluids_pipe_cross_section` (S, D_h),
 - 표: Haaland와 같되 난류 f는 표 f(Re)의 선형 보간 (끝값 연장)이다.
 검사: L, S, D_h, ε, λ, Re_lam > 0, Re_tur > Re_lam, L_add, C_loss ≥ 0, N ≥ 1, 표는 Re 증가, 관성은 압축성이 있을 때만.
 `initial_pressure_Pa`는 스칼라 또는 길이 N 벡터다.
+
+입력 (켜진 것만, 이 순서): EL [m] (`elevation_input`, Δz 대신), G [m/s²] (`gravity_input`, g 대신).
+
+유연 벽 (`wall` ≠ `:rigid`, 압축성 필요): 분할마다 벽 변수 w_i (단면적 S_i 또는 수력 직경 D_i)가 상태다.
+p_g = p_i − p_env (p_env는 대기압 또는 `environment_pressure_Pa`), 시간 상수 τ.
+- `:area`: Ṡ = (S_N + K_ps p_g − S)/τ. `:area_table`: Ṡ = (S_N + ΔS(p_g) − S)/τ, ΔS는 표의 선형 보간 (선형 연장).
+- `:diameter`: Ḋ = (D_N + K_pd p_g − D)/τ.
+- `:linear_elastic`: Ḋ = (D_N (1 + ε) − D)/τ, ε = (σ_h − ν σ_l)/E, σ_h = p_g D_N/(2t), σ_l = p_g D_N/(4t).
+- `:multilinear_elastic`: ε = (σ_h − ν σ_l)/E + (3/2)(1/E_s − 1/E) σ_h/2 (편차 응력 S_hh = σ_h/2),
+  σ_v = √(3/4) p_g D_N/(2t), E_s = σ_v/ε_tot(σ_v), ε_tot는 응력-변형 표 (첫 점 아래는 σ/E, 사이 선형, 끝 밖 선형 연장).
+분할 체적 V_i = S_i L/N (면적 방식) 또는 S_N (D_i/D_N)² L/N (직경 방식)이고 질량 식은
+V_i ρ′(p_i) ṗ_i + ρ_i V̇_i = q_{i−1} − q_i다. 마찰과 관성은 공칭 단면 (S_N, D_N)을 쓴다. 벽 변수의 시작값은 공칭값이다.
 """
 struct FluidsPipeIL <: Component
     segments::Int
@@ -96,6 +110,20 @@ struct FluidsPipeIL <: Component
     fluid_inertia::Bool
     initial_pressures_Pa::Vector{Float64}
     initial_mass_flow_kg_s::Float64
+    elevation_input::Bool
+    gravity_input::Bool
+    wall::Symbol
+    area_gain_m2_Pa::Float64
+    gauge_pressure_table_Pa::Vector{Float64}
+    area_gain_table_m2::Vector{Float64}
+    diameter_gain_m_Pa::Float64
+    wall_thickness_m::Float64
+    youngs_modulus_Pa::Float64
+    poisson_ratio::Float64
+    stress_table_Pa::Vector{Float64}
+    strain_table::Vector{Float64}
+    wall_time_constant_s::Float64
+    environment_pressure_Pa::Float64
     fluid::IsothermalLiquidFluid
 end
 
@@ -107,7 +135,11 @@ function FluidsPipeIL(; segments=1, length_m=5, geometry=:circular, diameter_m=0
         nominal_mass_flow_kg_s=[0.1, 1], nominal_pressure_drop_Pa=[1e3, 1e4], reversal_mass_flow_kg_s=1e-6,
         reynolds_table=[400, 1000, 1500, 3000, 4000, 6000, 10000, 20000, 40000, 60000, 100000, 1e8],
         friction_factor_table=[0.264, 0.112, 0.071, 0.0417, 0.0387, 0.0268, 0.025, 0.0232, 0.0226, 0.022, 0.0214, 0.0214],
-        dynamic_compressibility=true, fluid_inertia=false, initial_pressure_Pa=101325, initial_mass_flow_kg_s=0)
+        dynamic_compressibility=true, fluid_inertia=false, initial_pressure_Pa=101325, initial_mass_flow_kg_s=0,
+        elevation_input=false, gravity_input=false, wall=:rigid, area_gain_m2_Pa=1e-12, gauge_pressure_table_Pa=[1e5, 1e6],
+        area_gain_table_m2=[1e-5, 1.1e-5], diameter_gain_m_Pa=1e-12, wall_thickness_m=0.05, youngs_modulus_Pa=69e9,
+        poisson_ratio=0.33, stress_table_Pa=[276e6, 310e6], strain_table=[0.004, 0.02], wall_time_constant_s=0.01,
+        environment_pressure_Pa=nothing)
     valid_segments = segments isa Integer && segments >= 1
     valid_segments || throw(ArgumentError("segments must be a positive integer"))
     length_m = positive_liquid_parameter(length_m, :length_m)
@@ -165,10 +197,43 @@ function FluidsPipeIL(; segments=1, length_m=5, geometry=:circular, diameter_m=0
     end
     initial_mass_flow_kg_s = liquid_parameter(initial_mass_flow_kg_s, :initial_mass_flow_kg_s)
     roughness_term = (roughness_m / diameter / 3.7)^1.11
+    elevation_input = liquid_flag(elevation_input, :elevation_input)
+    gravity_input = liquid_flag(gravity_input, :gravity_input)
+    wall = liquid_choice(wall, :wall, FLUIDS_PIPE_WALLS)
+    if wall !== :rigid && !dynamic_compressibility
+        throw(ArgumentError("flexible wall needs dynamic_compressibility"))
+    end
+    area_gain_m2_Pa = liquid_parameter(area_gain_m2_Pa, :area_gain_m2_Pa)
+    diameter_gain_m_Pa = liquid_parameter(diameter_gain_m_Pa, :diameter_gain_m_Pa)
+    gauge_pressure_table_Pa = Float64.(collect(gauge_pressure_table_Pa))
+    area_gain_table_m2 = Float64.(collect(area_gain_table_m2))
+    if length(gauge_pressure_table_Pa) < 2 || length(gauge_pressure_table_Pa) != length(area_gain_table_m2) ||
+            any(diff(gauge_pressure_table_Pa) .<= 0)
+        throw(ArgumentError("gauge_pressure_table_Pa must increase and match area_gain_table_m2"))
+    end
+    wall_thickness_m = positive_liquid_parameter(wall_thickness_m, :wall_thickness_m)
+    youngs_modulus_Pa = positive_liquid_parameter(youngs_modulus_Pa, :youngs_modulus_Pa)
+    poisson_ratio = liquid_parameter(poisson_ratio, :poisson_ratio)
+    if poisson_ratio < 0 || poisson_ratio >= 0.5
+        throw(ArgumentError("poisson_ratio must be in [0, 0.5)"))
+    end
+    stress_table_Pa = Float64.(collect(stress_table_Pa))
+    strain_table = Float64.(collect(strain_table))
+    if isempty(stress_table_Pa) || length(stress_table_Pa) != length(strain_table) || any(diff(stress_table_Pa) .<= 0) ||
+            any(diff(strain_table) .<= 0) || stress_table_Pa[1] <= 0 || strain_table[1] <= 0
+        throw(ArgumentError("stress_table_Pa and strain_table must be positive, increasing and of equal length"))
+    end
+    wall_time_constant_s = positive_liquid_parameter(wall_time_constant_s, :wall_time_constant_s)
+    # nothing이면 망의 대기압을 쓴다 (with_domain_parameters에서 정함).
+    environment_pressure_Pa = isnothing(environment_pressure_Pa) ? NaN :
+        positive_liquid_parameter(environment_pressure_Pa, :environment_pressure_Pa)
     return FluidsPipeIL(Int(segments), length_m, area, diameter, elevation_gain_m, gravity_m_s2, friction,
         half_length_m, half_loss_coefficient, roughness_term, laminar_reynolds, turbulent_reynolds, shape_factor,
         nominal_coefficient / (2 * segments), reversal_mass_flow_kg_s, reynolds_table, friction_factor_table,
-        dynamic_compressibility, fluid_inertia, pressures, initial_mass_flow_kg_s, DEFAULT_ISOTHERMAL_LIQUID)
+        dynamic_compressibility, fluid_inertia, pressures, initial_mass_flow_kg_s, elevation_input, gravity_input, wall,
+        area_gain_m2_Pa, gauge_pressure_table_Pa, area_gain_table_m2, diameter_gain_m_Pa, wall_thickness_m,
+        youngs_modulus_Pa, poisson_ratio, stress_table_Pa, strain_table, wall_time_constant_s, environment_pressure_Pa,
+        DEFAULT_ISOTHERMAL_LIQUID)
 end
 
 function with_domain_parameters(component::FluidsPipeIL, port_parameters)
@@ -181,12 +246,42 @@ function with_domain_parameters(component::FluidsPipeIL, port_parameters)
 end
 
 port_domains(::FluidsPipeIL) = (IsothermalLiquid, IsothermalLiquid)
+component_inputs(component::FluidsPipeIL) = component.elevation_input + component.gravity_input
+
+# 벽이 유연하면 분할마다 벽 변수 상태가 하나 있다.
+fluids_pipe_flexible(component::FluidsPipeIL) = component.wall !== :rigid
+fluids_pipe_wall_states(component::FluidsPipeIL) = fluids_pipe_flexible(component) ? component.segments : 0
+# 직경 방식 (벽 변수가 D)인가.
+fluids_pipe_diameter_wall(component::FluidsPipeIL) = component.wall in (:diameter, :linear_elastic, :multilinear_elastic)
+# 관성의 경계 유량 q_k (k = 0~N) 상태 번호.
+fluids_pipe_flow_state(component::FluidsPipeIL, k) = component.segments + fluids_pipe_wall_states(component) + 1 + k
+
+# 벽 식의 주변 압력 p_env (지정 안 하면 유체 대기압).
+fluids_pipe_environment_Pa(component::FluidsPipeIL) = isnan(component.environment_pressure_Pa) ?
+    component.fluid.atmospheric_pressure_Pa : component.environment_pressure_Pa
+
+# g Δz [m²/s²]: 상수 또는 입력 (EL, G 순서).
+@inline function fluids_pipe_gravity_height(component::FluidsPipeIL, view, point)
+    k = 0
+    elevation = component.elevation_gain_m
+    if component.elevation_input
+        k += 1
+        elevation = input(point, view, k)
+    end
+    gravity = component.gravity_m_s2
+    if component.gravity_input
+        k += 1
+        gravity = input(point, view, k)
+    end
+    return gravity * elevation
+end
 
 function component_states(component::FluidsPipeIL)
     if !component.dynamic_compressibility
         return 0
     end
-    return component.fluid_inertia ? 2 * component.segments + 1 : component.segments
+    states = component.segments + fluids_pipe_wall_states(component)
+    return component.fluid_inertia ? states + component.segments + 1 : states
 end
 
 function component_internals(component::FluidsPipeIL)
@@ -203,10 +298,12 @@ function initial_states(component::FluidsPipeIL)
     if !component.dynamic_compressibility
         return Float64[]
     end
+    nominal_wall = fluids_pipe_diameter_wall(component) ? component.hydraulic_diameter_m : component.area_m2
+    states = [component.initial_pressures_Pa; fill(nominal_wall, fluids_pipe_wall_states(component))]
     if component.fluid_inertia
-        return [component.initial_pressures_Pa; fill(component.initial_mass_flow_kg_s, component.segments + 1)]
+        return [states; fill(component.initial_mass_flow_kg_s, component.segments + 1)]
     end
-    return copy(component.initial_pressures_Pa)
+    return states
 end
 
 initial_internals(component::FluidsPipeIL) = zeros(component_internals(component))
@@ -284,10 +381,10 @@ end
 end
 
 # 경계 k (0~N)의 압력 차 잔차: 왼쪽 압력 − 오른쪽 압력 − 손실 − 높이 항. 왼쪽 (k = 0이면 p_A), 오른쪽 (k = N이면 p_B).
-@inline function fluids_pipe_boundary_equation(component::FluidsPipeIL, k, left, right, flow)
+@inline function fluids_pipe_boundary_equation(component::FluidsPipeIL, k, left, right, flow, gravity_height)
     fluid = component.fluid
     N = component.segments
-    height = component.gravity_m_s2 * component.elevation_gain_m / (2N)
+    height = gravity_height / (2N)
     equation = left - right
     if k > 0
         # 왼쪽 분할 k의 오른쪽 반.
@@ -309,15 +406,16 @@ end
         pressure_a, pressure_b, flow = seed_duals((across(point, view, 1), across(point, view, 2), internal(point, view, 1)))
         density = liquid_density(component.fluid, (pressure_a + pressure_b) / 2)
         equation = pressure_a - pressure_b - 2N * fluids_pipe_half_loss(component, flow, density) -
-            density * component.gravity_m_s2 * component.elevation_gain_m
+            density * fluids_pipe_gravity_height(component, view, point)
         return stamp_liquid_internal_flow!(residual, jacobian, view, flow.value, equation)
     end
     if component.fluid_inertia
         # 경계 유량이 상태다: ṁ_A = q_0, ṁ_B = −q_N.
-        add_flow!(residual, view, 1, state(point, view, N + 1))
-        add_flow!(residual, view, 2, -state(point, view, 2N + 1))
+        add_flow!(residual, view, 1, state(point, view, fluids_pipe_flow_state(component, 0)))
+        add_flow!(residual, view, 2, -state(point, view, fluids_pipe_flow_state(component, N)))
         return nothing
     end
+    gravity_height = fluids_pipe_gravity_height(component, view, point)
     for k in 0:N
         column = view.internals[k + 1]
         flow_value = internal(point, view, k + 1)
@@ -326,22 +424,69 @@ end
             add_jacobian!(jacobian, port_node(view, 1), column, 1.0)
             node, value = port_node(view, 1), across(point, view, 1)
             left, flow = seed_duals((value, flow_value))
-            equation = fluids_pipe_boundary_equation(component, k, left, state(point, view, 1), flow)
+            equation = fluids_pipe_boundary_equation(component, k, left, state(point, view, 1), flow, gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (node, column), (equation,))
         elseif k == N
             add_flow!(residual, view, 2, -flow_value)
             add_jacobian!(jacobian, port_node(view, 2), column, -1.0)
             node, value = port_node(view, 2), across(point, view, 2)
             right, flow = seed_duals((value, flow_value))
-            equation = fluids_pipe_boundary_equation(component, k, state(point, view, N), right, flow)
+            equation = fluids_pipe_boundary_equation(component, k, state(point, view, N), right, flow, gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (node, column), (equation,))
         else
             flow = seed_duals((flow_value,))[1]
-            equation = fluids_pipe_boundary_equation(component, k, state(point, view, k), state(point, view, k + 1), flow)
+            equation = fluids_pipe_boundary_equation(component, k, state(point, view, k), state(point, view, k + 1), flow,
+                gravity_height)
             stamp_dual_rows!(residual, jacobian, (column,), (column,), (equation,))
         end
     end
     return nothing
+end
+
+"""
+    fluids_pipe_static_wall(component, gauge_Pa)
+
+벽 변수의 정적 값 (면적 방식은 S_static [m²], 직경 방식은 D_static [m])이다. 식은 `FluidsPipeIL` 설명에 있다.
+"""
+function fluids_pipe_static_wall(component::FluidsPipeIL, gauge_Pa)
+    wall = component.wall
+    if wall === :area
+        return component.area_m2 + component.area_gain_m2_Pa * gauge_Pa
+    elseif wall === :area_table
+        table = component.gauge_pressure_table_Pa
+        values = component.area_gain_table_m2
+        k = clamp(searchsortedlast(table, gauge_Pa), 1, length(table) - 1)
+        return component.area_m2 + values[k] + (values[k + 1] - values[k]) * (gauge_Pa - table[k]) / (table[k + 1] - table[k])
+    elseif wall === :diameter
+        return component.hydraulic_diameter_m + component.diameter_gain_m_Pa * gauge_Pa
+    end
+    diameter = component.hydraulic_diameter_m
+    E = component.youngs_modulus_Pa
+    hoop = gauge_Pa * diameter / (2 * component.wall_thickness_m)
+    strain = (hoop - component.poisson_ratio * hoop / 2) / E
+    if wall === :multilinear_elastic
+        von_mises = sqrt(3 / 4) * hoop
+        total = fluids_pipe_total_strain(component, abs(von_mises))
+        if total > 0
+            secant = abs(von_mises) / total
+            strain += 3 / 2 * (1 / secant - 1 / E) * hoop / 2
+        end
+    end
+    return diameter * (1 + strain)
+end
+
+# 응력-변형 곡선의 전체 변형률 ε_tot(σ) (σ ≥ 0): 첫 점 아래는 σ/E, 표 사이 선형, 끝 밖 선형 연장.
+function fluids_pipe_total_strain(component::FluidsPipeIL, stress)
+    stresses = component.stress_table_Pa
+    strains = component.strain_table
+    if stress <= stresses[1]
+        return stress / component.youngs_modulus_Pa
+    end
+    if length(stresses) == 1
+        return strains[1] + (stress - stresses[1]) / component.youngs_modulus_Pa
+    end
+    k = clamp(searchsortedlast(stresses, stress), 1, length(stresses) - 1)
+    return strains[k] + (strains[k + 1] - strains[k]) * (stress - stresses[k]) / (stresses[k + 1] - stresses[k])
 end
 
 @inline function state_derivatives!(dx, component::FluidsPipeIL, view, point, mode)
@@ -350,19 +495,39 @@ end
     end
     N = component.segments
     fluid = component.fluid
-    volume = component.area_m2 * component.length_m / N
-    flow(k) = component.fluid_inertia ? state(point, view, N + 1 + k) : internal(point, view, k + 1)
+    nominal_volume = component.area_m2 * component.length_m / N
+    flexible = fluids_pipe_flexible(component)
+    diameter_wall = fluids_pipe_diameter_wall(component)
+    flow(k) = component.fluid_inertia ? state(point, view, fluids_pipe_flow_state(component, k)) : internal(point, view, k + 1)
     for i in 1:N
-        capacity = volume * liquid_density_derivative(fluid, state(point, view, i))
-        dx[view.states[i]] = (flow(i - 1) - flow(i)) / capacity
+        pressure = state(point, view, i)
+        volume = nominal_volume
+        volume_rate = 0.0
+        if flexible
+            wall_value = state(point, view, N + i)
+            wall_rate = (fluids_pipe_static_wall(component, pressure - fluids_pipe_environment_Pa(component)) - wall_value) /
+                component.wall_time_constant_s
+            dx[view.states[N + i]] = wall_rate
+            if diameter_wall
+                ratio = wall_value / component.hydraulic_diameter_m
+                volume = nominal_volume * ratio^2
+                volume_rate = nominal_volume * 2 * ratio * wall_rate / component.hydraulic_diameter_m
+            else
+                volume = wall_value * component.length_m / N
+                volume_rate = wall_rate * component.length_m / N
+            end
+        end
+        capacity = volume * liquid_density_derivative(fluid, pressure)
+        dx[view.states[i]] = (flow(i - 1) - flow(i) - liquid_density(fluid, pressure) * volume_rate) / capacity
     end
     if component.fluid_inertia
+        gravity_height = fluids_pipe_gravity_height(component, view, point)
         for k in 0:N
             left = k == 0 ? across(point, view, 1) : state(point, view, k)
             right = k == N ? across(point, view, 2) : state(point, view, k + 1)
             inertia_length = (k == 0 || k == N) ? component.length_m / (2N) : component.length_m / N
-            equation = fluids_pipe_boundary_equation(component, k, left, right, flow(k))
-            dx[view.states[N + 1 + k]] = equation * component.area_m2 / inertia_length
+            equation = fluids_pipe_boundary_equation(component, k, left, right, flow(k), gravity_height)
+            dx[view.states[fluids_pipe_flow_state(component, k)]] = equation * component.area_m2 / inertia_length
         end
     end
     return nothing

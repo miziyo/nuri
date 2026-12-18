@@ -1,33 +1,38 @@
-function model = simscape_lib_fluid_systems_il_pipes(output_folder, build_only)
-% 작업 501c (lib_fluid_systems): Fluids Pipe (IL) 시험 모델 P1을 Simscape로 풀어 CSV로 쓴다.
-% 사용: simscape_lib_fluid_systems_il_pipes()          -> benchmarks/data/simscape_lib_fluid_systems_il_pipes_P1.csv
-%       model = simscape_lib_fluid_systems_il_pipes([], true) -> 모델만 만든다.
-% 모델은 benchmarks/lib_fluid_systems/il_pipes_fixtures.jl의 P1과 같다.
+function model = simscape_lib_fluid_systems_il_pipes(output_folder, name)
+% 작업 501c, 501d (lib_fluid_systems): Fluids Pipe (IL) 시험 모델 P1 (강체 벽), P2 (유연 벽, EL 입력)를 Simscape로 풀어 CSV로 쓴다.
+% 사용: simscape_lib_fluid_systems_il_pipes()          -> benchmarks/data/simscape_lib_fluid_systems_il_pipes_P1.csv, P2.csv
+%       model = simscape_lib_fluid_systems_il_pipes([], name) -> 모델만 만든다.
+% 모델은 benchmarks/lib_fluid_systems/il_pipes_fixtures.jl의 P1, P2와 같다.
 % Pipe (IL)은 암호화 파일이라 매개변수 이름은 추정이다. 이름이 틀리면 그 블록의 대화 상자 매개변수 이름 목록을
 % 오류 문구에 넣고 멈춘다 (실패 파일에 남는다). 그 목록으로 이름을 고친다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
-% 출력: mdot_in [kg/s], mdot_mid [kg/s], p2 [Pa], p3 [Pa].
+% 출력: P1 mdot_in [kg/s], mdot_mid [kg/s], p2 [Pa], p3 [Pa]; P2 mdot_in, mdot_out, p2.
 
+names = {'P1', 'P2'};
+headers = {{'t_s', 'mdot_in', 'mdot_mid', 'p2', 'p3'}, {'t_s', 'mdot_in', 'mdot_out', 'p2'}};
+if nargin >= 2 && ~isempty(name)
+    model = build_model(name);
+    return
+end
 if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
 end
-model = build_model();
-if nargin >= 2 && build_only
-    return
+for n = 1:numel(names)
+    model = build_model(names{n});
+    out = sim(model, 'TimeOut', 600);
+    if numel(out.tout) ~= 101
+        error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
+    end
+    data = [out.tout(:), out.yout];
+    file_id = fopen(fullfile(output_folder, ['simscape_lib_fluid_systems_il_pipes_' names{n} '.csv']), 'w');
+    fprintf(file_id, '%s\n', strjoin(headers{n}, ','));
+    fprintf(file_id, [strjoin(repmat({'%.17e'}, 1, size(data, 2)), ',') '\n'], data');
+    fclose(file_id);
+    close_system(model, 0);
 end
-out = sim(model, 'TimeOut', 600);
-if numel(out.tout) ~= 101
-    error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
-end
-data = [out.tout(:), out.yout];
-file_id = fopen(fullfile(output_folder, 'simscape_lib_fluid_systems_il_pipes_P1.csv'), 'w');
-fprintf(file_id, '%s\n', strjoin({'t_s', 'mdot_in', 'mdot_mid', 'p2', 'p3'}, ','));
-fprintf(file_id, [strjoin(repmat({'%.17e'}, 1, size(data, 2)), ',') '\n'], data');
-fclose(file_id);
-close_system(model, 0);
 end
 
-function model = build_model()
+function model = build_model(name)
 num = @(value) num2str(value, 17);
 vec = @(values) ['[' strjoin(arrayfun(@(v) num2str(v, 17), values, 'UniformOutput', false), ' ') ']'];
 F = 'SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/';
@@ -47,7 +52,33 @@ pipe2 = {'num_segments', '2', 'length', num(3), 'cross_section_geometry', '3', '
 pipe3 = {'num_segments', '1', 'length', num(2), 'cross_section_geometry', '1', 'diameter', num(0.012), ...
     'elevation_gain', num(0.5), 'friction_spec', '2', 'mdot_nominal', vec([0.1 0.5]), ...
     'p_nominal', vec([2e3 4.5e4]), 'p_nominal_unit', 'Pa', 'dynamic_compressibility', 'false'};
-% 항목: {라이브러리 경로, 매개변수, 절점, 입력 있음, 출력 번호}
+% P2 관 1: 다선형 탄성 벽 (E 1 GPa, 벽 0.1 mm, 응력 [1 5] MPa, 변형 [0.001 0.02]), 2분할, 주변 압력 1 bar.
+p2_pipe1 = {'num_segments', '2', 'length', num(4), 'cross_section_geometry', '1', 'diameter', num(0.01), ...
+    'elevation_gain', '0', 'friction_spec', '1', 'local_resistances_spec', '1', 'length_add', num(1), ...
+    'roughness_spec', '0', 'roughness', num(2e-5), 'dynamic_compressibility', 'true', 'inertia', 'false', ...
+    'wall_spec', '2', 'expansion_spec', '4', 'material_behavior', '2', 'thickness', num(1e-4), 'E', num(1e9), ...
+    'E_unit', 'Pa', 'nu', num(0.3), 'stress_vec', vec([1e6 5e6]), 'stress_vec_unit', 'Pa', 'strain_vec', vec([1e-3 0.02]), ...
+    'tau', num(0.02), 'p_env_spec', '2', 'p_env', num(1e5), 'p_env_unit', 'Pa', 'p0', vec([3e5 2.5e5]), 'p0_unit', 'Pa'};
+% P2 관 2: 면적 표 벽, 1분할, 높이는 EL 입력.
+p2_pipe2 = {'num_segments', '1', 'length', num(3), 'cross_section_geometry', '1', 'diameter', num(0.012), ...
+    'elevation_spec', '2', 'friction_spec', '1', 'local_resistances_spec', '1', 'length_add', num(1), ...
+    'roughness_spec', '0', 'roughness', num(2e-5), 'dynamic_compressibility', 'true', 'inertia', 'false', ...
+    'wall_spec', '2', 'expansion_spec', '2', 'p_static_vec', vec([0 2e5 5e5]), 'p_static_vec_unit', 'Pa', ...
+    'area_gain_vec', vec([0 4e-6 1.5e-5]), 'area_gain_vec_unit', 'm^2', 'tau', num(0.01), 'p0', num(2.2e5), 'p0_unit', 'Pa'};
+% 항목: {라이브러리 경로, 매개변수, 절점, 입력 번호 (0 없음), 출력 번호}
+if strcmp(name, 'P2')
+    blocks = {
+        {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, 0, []}
+        {[IL 'Elements/Reservoir (IL)'], {'pressure_input', 'true'}, {'n0'}, 1, []}
+        {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'n0', 'n1'}, 0, 1}
+        {[F 'Pipe (IL)'], p2_pipe1, {'n1', 'n2'}, 0, []}
+        {[F 'Pipe (IL)'], p2_pipe2, {'n2', 'n3'}, 2, []}
+        {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'n3', 'n4'}, 0, 2}
+        {[IL 'Elements/Reservoir (IL)'], {'pressure_spec', 'foundation.enum.pressure_spec.specified', ...
+            'reservoir_pressure', num(2e5), 'reservoir_pressure_unit', 'Pa'}, {'n4'}, 0, []}
+        {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'n2'}, 0, 3}
+        };
+else
 blocks = {
     {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, 0, []}
     {[IL 'Elements/Reservoir (IL)'], {'pressure_input', 'true'}, {'n0'}, 1, []}
@@ -61,8 +92,9 @@ blocks = {
     {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'n2'}, 0, 3}
     {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'n3'}, 0, 4}
     };
+end
 
-model = 'lib_fluid_systems_il_pipes_P1';
+model = ['lib_fluid_systems_il_pipes_' name];
 if bdIsLoaded(model)
     close_system(model, 0);
 end
@@ -75,6 +107,11 @@ add_block('nesl_utility/Solver Configuration', [model '/Solver']);
 solver = get_param([model '/Solver'], 'PortHandles');
 add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(3e5), 'bias', num(4e5), ...
     'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+if strcmp(name, 'P2')
+    % P2의 EL 입력: 0.5 sin(2πt) [m].
+    add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u2'], 'amplitude', num(0.5), 'bias', '0', ...
+        'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+end
 for k = 1:numel(blocks)
     item = blocks{k};
     block = sprintf('%s/b%d', model, k);
@@ -92,7 +129,7 @@ for k = 1:numel(blocks)
         nodes = connect_node(model, nodes, item{3}{j}, conserving(j));
     end
     if item{4} > 0
-        source = get_param([model '/u1'], 'PortHandles');
+        source = get_param(sprintf('%s/u%d', model, item{4}), 'PortHandles');
         add_line(model, source.RConn(1), signals(1), 'autorouting', 'on');
         signals = signals(2:end);
     end
