@@ -138,13 +138,14 @@ end
 
 box_shape(box::BoundingBox) = Box(scale3(add3(box.lo, box.hi), 0.5), sub3(box.hi, box.lo))
 
-# 형상 안 국부 적분점마다 visit(position, point, x, weight)를 부른다.
-function for_each_physical_point(visit, mesh::SolidMesh, rules)
-    for (position, rule) in enumerate(rules)
-        element = mesh.active_elements[position]
+# 형상 안 국부 적분점마다 visit(position, rule, point, x, weight)를 부른다.
+# 부분 영역 적분이므로 맞춘 규칙이 아니라 `physical_quadrature` (점마다 제 부피)를 쓴다.
+function for_each_physical_point(visit, mesh::SolidMesh)
+    for (position, element) in enumerate(mesh.active_elements)
+        rule = physical_quadrature(mesh, element)
         for point in eachindex(rule.weights_m3)
             if rule.is_physical[point]
-                visit(position, point, reference_to_physical(mesh, element, rule.reference_points[point]),
+                visit(position, rule, point, reference_to_physical(mesh, element, rule.reference_points[point]),
                       rule.weights_m3[point])
             end
         end
@@ -175,14 +176,13 @@ function cavity_impact(problem0::SolidProblem, original::Shape, solution, evalua
     region = expand_box(feature.box, 2 * spacing)
     feature_shape = ShapeIntersection(ShapeDifference(filled, original), box_shape(region))
     mesh = local_feature_mesh(feature_shape, region, cells_across)
-    rules = mesh_quadrature(mesh)
     locator = FieldLocator(problem0)
     step_m = problem0.mesh.element_size_m / 4
     material = problem0.material
     estimate = 0.0
     touches_face = false
     sums = TractionResidualSums()
-    for_each_physical_point(mesh, rules) do position, point, x, weight
+    for_each_physical_point(mesh) do position, rule, point, x, weight
         primal = field_at(locator, solution.u, x; step_m=step_m)
         dual = field_at(locator, evaluation.dual, x; step_m=step_m)
         if primal === nothing || dual === nothing
@@ -297,8 +297,8 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
     material = problem0.material
     estimate = 0.0
     touches_face = false
-    for_each_physical_point(mesh, rules) do position, point, x, weight
-        gradients = rules[position].shape_gradients[point]
+    for_each_physical_point(mesh) do position, rule, point, x, weight
+        gradients = rule.shape_gradients[point]
         primal_gradient = displacement_gradient(element_displacement_matrix(extended_primal, element_dofs[position]), gradients)
         dual_gradient = displacement_gradient(element_displacement_matrix(extended_dual, element_dofs[position]), gradients)
         estimate -= weight * sum(linear_stress(material, primal_gradient) .* strain_measure(dual_gradient, false))

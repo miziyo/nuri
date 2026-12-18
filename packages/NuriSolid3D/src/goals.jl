@@ -64,12 +64,19 @@ struct SolidGoalEvaluation
     dual::Vector{Float64}
 end
 
-# 목표 영역 안 (형상 안이고 영역 안)의 적분점을 차례로 넘긴다: visit(position, point, weight).
+# 목표 영역 안 (형상 안이고 영역 안)의 적분점을 차례로 넘긴다: visit(position, rule, point, weight).
+# 영역에 닿을 수 있는 요소만 `physical_quadrature` (형상 안 부분만, 점마다 제 부피)로 적분한다.
 function for_each_goal_point(visit, goal::SolidGoal, problem::SolidProblem)
     mesh = problem.mesh
+    h = mesh.element_size_m
+    half_diagonal_m = sqrt(3.0) / 2 * h
     total_volume = 0.0
-    for (position, rule) in enumerate(problem.rules)
-        element = mesh.active_elements[position]
+    for (position, element) in enumerate(mesh.active_elements)
+        center = reference_to_physical(mesh, element, (0.0, 0.0, 0.0))
+        if signed_distance(goal.region, center) > half_diagonal_m
+            continue
+        end
+        rule = physical_quadrature(mesh, element)
         for point in eachindex(rule.weights_m3)
             if !rule.is_physical[point]
                 continue
@@ -78,7 +85,7 @@ function for_each_goal_point(visit, goal::SolidGoal, problem::SolidProblem)
             if signed_distance(goal.region, x) > 0
                 continue
             end
-            visit(position, point, rule.weights_m3[point])
+            visit(position, rule, point, rule.weights_m3[point])
             total_volume += rule.weights_m3[point]
         end
     end
@@ -97,9 +104,9 @@ function goal_value_and_load(goal::RegionAverageDisplacement, solution::SolidSol
     problem = solution.problem
     load = zeros(dof_count(problem))
     value = 0.0
-    total_volume = for_each_goal_point(goal, problem) do position, point, weight
+    total_volume = for_each_goal_point(goal, problem) do position, rule, point, weight
         dofs = problem.element_dofs[position]
-        values = problem.rules[position].shape_values[point]
+        values = rule.shape_values[point]
         for a in 1:Q2_NODE_COUNT
             for i in 1:3
                 dof = dofs[3 * (a - 1) + i]
@@ -128,13 +135,13 @@ function goal_value_and_load(goal::RegionStressPNorm, solution::SolidSolution)
     shear_modulus = problem.material.shear_modulus_pa
     load = zeros(dof_count(problem))
     # 큰 수를 피하려고 응력을 기준 크기 s_ref (점들의 최대)로 나눠 쌓는다.
-    stresses = Tuple{Int, Int, Float64, Float64, Matrix{Float64}}[]
-    total_volume = for_each_goal_point(goal, problem) do position, point, weight
+    stresses = Tuple{Int, Matrix{Float64}, Float64, Float64, Matrix{Float64}}[]
+    total_volume = for_each_goal_point(goal, problem) do position, rule, point, weight
         element_displacement = element_displacement_matrix(solution.u, problem.element_dofs[position])
-        gradients = problem.rules[position].shape_gradients[point]
+        gradients = rule.shape_gradients[point]
         strain = strain_measure(displacement_gradient(element_displacement, gradients), false)
         stress = second_piola_stress(problem.material, strain)
-        push!(stresses, (position, point, weight, von_mises_stress(stress), stress))
+        push!(stresses, (position, gradients, weight, von_mises_stress(stress), stress))
     end
     reference_stress = maximum(entry[4] for entry in stresses)
     if reference_stress <= 0
@@ -145,12 +152,11 @@ function goal_value_and_load(goal::RegionStressPNorm, solution::SolidSolution)
         scaled_sum += weight * (stress_value / reference_stress)^p
     end
     value = reference_stress * (scaled_sum / total_volume)^(1 / p)
-    for (position, point, weight, stress_value, stress) in stresses
+    for (position, gradients, weight, stress_value, stress) in stresses
         if stress_value <= 0
             continue
         end
         dofs = problem.element_dofs[position]
-        gradients = problem.rules[position].shape_gradients[point]
         deviator = stress - (stress[1, 1] + stress[2, 2] + stress[3, 3]) / 3 * Matrix{Float64}(I, 3, 3)
         # Q^{1−p} s^{p−1} / V = (s/Q)^{p−1} / V
         factor = weight * (stress_value / value)^(p - 1) / total_volume * 3 * shear_modulus / stress_value
