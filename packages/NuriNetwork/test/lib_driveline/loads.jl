@@ -42,6 +42,12 @@
         value, slope = curve_value_slope(curve, 1.5)
         @test isapprox(slope, (curve_value(curve, 1.5 + 1e-7) - curve_value(curve, 1.5 - 1e-7)) / 2e-7;
             rtol=1e-6)
+        body = ThreeAxleVehicleBody(; cg_distance_m=2)
+        heave, _, pitch, _ = body.initial_state[2:5]
+        forces = three_axle_forces(body, heave, 0.0, pitch, 0.0)
+        @test sum(forces) ≈ 5000 * 9.81
+        @test isapprox(sum(body.arms_m .* forces), 0; atol=1e-6)
+        @test component_outputs(body) == 4
         vehicle = LongitudinalVehicle()
         @test longitudinal_resistance(vehicle, 0.0, 0.0, 0.0, 0.0) == 0.0
     end
@@ -54,6 +60,8 @@
         @test_throws ArgumentError SmoothCurve([0.0, 1.0], [0.0, 1.0])
         @test_throws ArgumentError LongitudinalVehicle(; wheel_radius_m=0)
         @test_throws ArgumentError TireSlipOutput(; slip_output=:percent)
+        @test_throws ArgumentError ThreeAxleVehicleBody(; middle_distance_m=2)
+        @test_throws ArgumentError ThreeAxleVehicleBody(; wheels_per_axle=(2, 4))
         @test_throws ArgumentError TireFrictionParameterized(; kinetic_coefficient=1.0)
     end
 end

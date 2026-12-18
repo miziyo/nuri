@@ -1,5 +1,5 @@
 # 작업 207b: Driveline 하중·차량 블록 (가변 관성·질량, 불균형 하중, 구름 저항, 도로 형상, 종방향 차량)
-# 시험 모델 L1~L8과 기준해.
+# 시험 모델 L1~L9과 기준해.
 #
 # 기준해는 블록 코드와 따로 손으로 세운 상태식을 DOPRI5 (rtol 1e-12, atol 1e-14)로 기록 시각 사이마다 푼다.
 # L6 (도로 형상)은 위치가 닫힌 꼴이라 높이 표의 makima 보간을 따로 계산한다.
@@ -11,7 +11,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8")
+const CASE_NAMES = ("L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9")
 
 const CASES = Dict(
     # L1 토크 1 N·m → 가변 관성 I = 1 + 0.5 sin 2t. 출력 (ω, θ).
@@ -31,6 +31,8 @@ const CASES = Dict(
     # L8 토크 400 N·m → 마찰 타이어 (r 0.3, 관성 1, N 1000) → 질량 100 kg. 처음부터 미끄러진다.
     #    출력 (ω_A, θ_A, v, x, 상대 미끄럼).
     "L8" => (stop_s=1.0, outputs=5),
+    # L9 힘 5000 N → 세 축 차체 (기본값, 경사 0.05 rad, 바람 3 m/s). 출력 (V, N_F, N_M, N_R).
+    "L9" => (stop_s=3.0, outputs=4),
 )
 
 const L3_LOAD = (inertia_kg_m2=0.5, mass_kg=10.0, axis_offset_m=0.05, inline_radius_m=0.3,
@@ -117,6 +119,16 @@ function case_system(name)
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("normal", 1), ("net", 1))
         connect!(system, ("torque", 1), ("net", 2))
+    elseif name == "L9"
+        add_component!(network, "body", ThreeAxleVehicleBody(), "h")
+        add_component!(network, "force", ControlledForceSource(), "h", "ground")
+        add_block!(system, "wind", Constant(3.0))
+        add_block!(system, "incline", Constant(0.05))
+        add_block!(system, "force", Constant(5000.0))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("wind", 1), ("net", 1))
+        connect!(system, ("incline", 1), ("net", 2))
+        connect!(system, ("force", 1), ("net", 3))
     else
         throw(ArgumentError("unknown case $name"))
     end
@@ -208,6 +220,29 @@ function case_equations(name)
             return nothing
         end
         return [10.0, 0.0], rhs_l7!, (x, t) -> [radius * x[1], x[1], x[2]]
+    elseif name == "L9"
+        # 상태 (V, z, ż, θ, θ'). 팔 길이 (3, −1, −2) m, 현가 k 1e5, c 1e4. 처음 평형은 β = 0에서 z = −m g / 3k, θ = 0
+        # (팔 길이 합이 0이라 피치가 없다).
+        mass = 5000.0
+        arms = (3.0, -1.0, -2.0)
+        wheels = (2, 4, 4)
+        k = 1e5
+        c = 1e4
+        weight = mass * 9.81
+        drag = 0.5 * 0.6 * 8.0 * 1.18
+        forces(x) = [-k * (x[2] + a * x[4]) - c * (x[3] + a * x[5]) for a in arms]
+        function rhs_l9!(dx, x, t)
+            f = forces(x)
+            air = x[1] + 3.0
+            dx[1] = (5000.0 - drag * air * abs(air) - weight * sin(0.05)) / mass
+            dx[2] = x[3]
+            dx[3] = (sum(f) - weight * cos(0.05)) / mass
+            dx[4] = x[5]
+            dx[5] = (1.5 * 5000.0 + sum(arms .* f)) / 15000.0
+            return nothing
+        end
+        initial = [0.0, -weight / (3k), 0.0, 0.0, 0.0]
+        return initial, rhs_l9!, (x, t) -> vcat(x[1], forces(x) ./ collect(wheels))
     end
     throw(ArgumentError("unknown case $name"))
 end
