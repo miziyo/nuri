@@ -544,7 +544,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Sensors & Transducers","","Thermocouple","ee_lib/Sensors & Transducers/Thermocouple","lib_electrical/bench_electrothermal_transducers (303b T1~T5)"
 "Simscape Electrical","Sensors & Transducers","","Voltage Sensor","ee_lib/Sensors & Transducers/Voltage Sensor","Foundation Voltage Sensor와 같은 식: bench_electrical_network (017b)"
 "Simscape Electrical","Sources","","Battery","ee_lib/Sources/Battery","lib_electrical/bench_energy_sources (302b B1, B2)"
-"Simscape Electrical","Sources","","Battery (Table-Based)","ee_lib/Sources/Battery (Table-Based)",""
+"Simscape Electrical","Sources","","Battery (Table-Based)","ee_lib/Sources/Battery (Table-Based)","lib_electrical/bench_table_battery (310j T1~T3)"
 "Simscape Electrical","Sources","","Controlled Current Source (Three-Phase)","ee_lib/Sources/Controlled Current Source (Three-Phase)","lib_electrical/bench_three_phase (306b T5)"
 "Simscape Electrical","Sources","","Controlled Voltage Source (Three-Phase)","ee_lib/Sources/Controlled Voltage Source (Three-Phase)","lib_electrical/bench_three_phase (306b T4)"
 "Simscape Electrical","Sources","","Current Source (Three-Phase)","ee_lib/Sources/Current Source (Three-Phase)","lib_electrical/bench_three_phase (306b T3)"

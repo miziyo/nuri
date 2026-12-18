@@ -230,3 +230,9 @@ include("magnetic_elements_ee.jl")
 include("case_registry_310i.jl")
 
 export NonlinearReluctance, nonlinear_reluctance_flux, EddyCurrent
+
+# 작업 310j: Battery (Table-Based).
+include("table_battery.jl")
+include("case_registry_310j.jl")
+
+export TableBattery, table_battery_value, table_battery_series_resistance_Ohm
