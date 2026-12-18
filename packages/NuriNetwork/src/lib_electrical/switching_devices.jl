@@ -26,8 +26,9 @@ struct SwitchingDevice <: Component
 
     function SwitchingDevice(; kind=:switch, on_resistance_Ohm=1e-3, off_conductance_S=1e-6, threshold_V=0.5,
                              forward_voltage_V=0, turn_off_threshold_V=0, holding_current_A=0)
-        kind in (:switch, :igbt, :gto, :thyristor) ||
+        if kind ∉ (:switch, :igbt, :gto, :thyristor)
             throw(ArgumentError("kind must be :switch, :igbt, :gto or :thyristor"))
+        end
         on_resistance_Ohm = positive_electrical_parameter(on_resistance_Ohm, :on_resistance_Ohm)
         off_conductance_S = ee_nonnegative_parameter(off_conductance_S, :off_conductance_S)
         threshold_V = finite_electrical_parameter(threshold_V, :threshold_V)

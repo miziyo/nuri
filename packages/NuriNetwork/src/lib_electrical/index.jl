@@ -56,3 +56,10 @@ include("case_registry_304a.jl")
 
 export SwitchingDevice, DeviceWithDiode, HalfBridge, IdealSemiconductorSwitch, IdealMOSFET, IdealIGBT, GTO,
        PiecewiseLinearThyristor
+
+# 작업 303b: 전기-열 변환기와 Strain Gauge.
+include("electrothermal_transducers.jl")
+include("case_registry_303b.jl")
+
+export ThermalResistiveSensor, Thermistor, PTCThermistor, Thermocouple, PeltierDevice, StrainGauge,
+       sensor_resistance_Ohm, thermocouple_voltage_V

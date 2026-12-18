@@ -7,15 +7,16 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 67 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 72 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
 - 300 수동 소자 기본 (Capacitor, Inductor, 가변·비선형 소자, 부하). Foundation 전기 소자 식을 다시 쓴다.
 - 301 파형 원천 20개 (Sources 8, SPICE 파형 원천 12). 301b SPICE 다항식 제어 원천 8개. 3상 원천은 306에서 한다.
 - 302 스위치·차단기·퓨즈·계전기 (Switches & Breakers 12, SPICE Passives 3) = 15개. Circuit Breaker (with arc)는 뒤로 미룸.
-- 303 센서·변환기 24개.
+- 303 센서·변환기 24개: 303a 측정 센서 8, 303b 전기-열 변환기 5 (Thermistor, PTC, Thermocouple, Peltier, Strain Gauge),
+  303c 광·압력 (LED, Photodiode, Pressure Transducer), 303d 기계 센서 (가속도계, 자이로, 엔코더, Resolver 등).
 - 304a 이상 스위칭 반도체 6개 (Ideal Semiconductor Switch, MOSFET·IGBT (Ideal, Switching), GTO, Thyristor (Piecewise Linear), Half-Bridge).
 - 304 나머지 반도체 (다이오드, MOSFET, IGBT, BJT, JFET 물리 모델)와 SPICE 반도체 8개.
 - 305 집적 회로와 논리 21개.
@@ -79,3 +80,4 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 302 스위치·차단기·퓨즈·계전기·SPICE 스위치 | 15 | PR #18 | 대기 |
 | 303a 측정 센서 | 8 | PR #18 | 대기 |
 | 304a 이상 스위칭 반도체 | 6 | 대기 | 대기 |
+| 303b 전기-열 변환기, Strain Gauge | 5 | 대기 | 대기 |
