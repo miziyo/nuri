@@ -1,4 +1,4 @@
-# 작업 203: Driveline 차체·타이어 모델 V1~V3을 기준해와 Simscape 기록에 비교한다.
+# 작업 203: Driveline 차체·타이어 모델 V1~V5을 기준해와 Simscape 기록에 비교한다.
 module DrivelineVehicleTiresBenchmark
 
 using NuriODE: DormandPrince, BDF
@@ -28,7 +28,7 @@ function simscape_outputs(name, times_s)
     return records[2:end, :]
 end
 
-@testset "203 Driveline 차체·타이어 V1~V3" begin
+@testset "203 Driveline 차체·타이어 V1~V5" begin
     for name in CASE_NAMES
         @testset "$name" begin
             stop_s = CASES[name].stop_s
