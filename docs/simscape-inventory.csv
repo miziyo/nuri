@@ -871,7 +871,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids (Hydraulics)","Valves","Valve Forces","Valve Hydraulic Force","sh_lib/Valves/Valve Forces/Valve Hydraulic Force",""
 "Simscape Battery","Cells","","Battery","batt_lib/Cells/Battery",""
 "Simscape Battery","Cells","","Battery (Table-Based)","batt_lib/Cells/Battery (Table-Based)",""
-"Simscape Battery","Cells","","Battery Equivalent Circuit","batt_lib/Cells/Battery Equivalent Circuit",""
+"Simscape Battery","Cells","","Battery Equivalent Circuit","batt_lib/Cells/Battery Equivalent Circuit","lib_electrical/bench_battery_equivalent_circuit (320a E1~E3)"
 "Simscape Battery","Cells","Electrochemical","Battery Single Particle","batt_lib/Cells/Electrochemical/Battery Single Particle",""
 "Simscape Battery","Cells","","Fuel Cell Equivalent Circuit","batt_lib/Cells/Fuel Cell Equivalent Circuit",""
 "Simscape Battery","Connectors","","Array of Electrical Nodes Connector","batt_lib/Connectors/Array of Electrical Nodes Connector",""

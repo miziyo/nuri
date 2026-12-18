@@ -260,3 +260,10 @@ include("constant_current_load.jl")
 include("case_registry_310n.jl")
 
 export ConstantCurrentLoadThreePhase, constant_current_load_conductance
+
+# 작업 320a: Battery Equivalent Circuit (Simscape Battery).
+include("battery_equivalent_circuit.jl")
+include("case_registry_320a.jl")
+
+export BatteryEquivalentCircuit, BatteryTable, battery_lookup, battery_capacity_C, battery_resistance,
+    battery_open_circuit_voltage, battery_heat_generation_W
