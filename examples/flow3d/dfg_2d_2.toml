@@ -1,0 +1,55 @@
+# DFG 2D-2 (Schäfer·Turek 1996): 관로 안 원기둥, Re = 100, 주기 와류 흘림.
+# 2D 문제를 z 방향 칸 몇 개와 미끄럼 벽 (z_min, z_max)으로 푼다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/dfg_2d_2.toml
+# 기준 구간: c_D,max 3.22–3.24, c_L,max 0.99–1.01, St 0.295–0.305.
+[case]
+name = "dfg_2d_2"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.0e-3   # m²/s
+density = 1.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.2, 0.41, 0.025625]   # z 두께는 칸 크기에 맞춘다
+
+# 원기둥: 축 z, 중심 (0.2, 0.2), 지름 0.1 m.
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.2, 0.2, 0.0128125]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 1.0
+
+[boundary]
+# u = 4 U_m y (H − y) / H², U_m = 1.5 m/s (평균 1 m/s)
+x_min = { type = "inflow_parabolic", peak_velocity = 1.5, profile_axes = [2] }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.0128125   # H/32 (D/h = 7.8)
+
+[time]
+mode = "transient"
+scheme = "auto"
+cfl = 0.5
+end_time = 12.0
+initial = "inflow"
+statistics_start = 8.0
+
+[report]
+# c = 2F / (ρ Ū² D L_z), Ū = 2 U_m / 3 = 1 m/s
+reference_velocity = 1.0
+reference_area = 0.0025625    # D × z 두께 (칸 크기에 따라 다시 맞춘다)
+reference_length = 0.1
+force_method = "control_volume"
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.15, 0.2, 0.0128125]
+second = [0.25, 0.2, 0.0128125]

@@ -67,18 +67,35 @@ end
 
 n은 상자의 바깥 법선이다. 상자 면은 가장 가까운 칸 면으로 맞춘다. 면은 h × h 조각의 중점 규칙으로 적분한다.
 비정상 흐름에서는 상자 안 운동량의 시간 변화 항이 빠지므로 시간 평균에만 쓴다.
+비정상 힘은 `TransientForceRecorder`가 시간 변화 항을 더해 계산한다.
 """
 function control_volume_force(simulation, lower, upper)
-    grid = simulation.grid
+    lower_index, upper_index = box_plane_indices(simulation.grid, lower, upper)
+    transport, pressure = control_volume_flux_force(simulation, lower_index, upper_index)
+    return ntuple(d -> transport[d] + pressure[d], 3)
+end
+
+# 상자 면을 가장 가까운 칸 면 번호 (0 … N)로 맞춘다.
+function box_plane_indices(grid::StaggeredGrid, lower, upper)
     h = grid.h
-    nu = simulation.nu
     lower_index = [round(Int, (lower[a] - grid.origin[a]) / h) for a in 1:3]
     upper_index = [round(Int, (upper[a] - grid.origin[a]) / h) for a in 1:3]
     for a in 1:3
-        0 <= lower_index[a] < upper_index[a] <= grid.dims[a] ||
+        if lower_index[a] < 0 || upper_index[a] <= lower_index[a] || upper_index[a] > grid.dims[a]
             throw(ArgumentError("control volume must lie inside the domain, axis $(a)"))
+        end
     end
+    return (lower_index, upper_index)
+end
+
+# 상자 면 적분 −ρ ∮ (u_d u_n + p n_d − ν (∂u_d/∂n + ∂u_n/∂x_d)) dA (N). 상자는 칸 면 번호로 준다.
+# 결과: (운동량 수송 + 점성 몫, 압력 몫). 비정상 기록에서 두 몫의 시간 위치가 다르므로 나눠 돌려준다.
+function control_volume_flux_force(simulation, lower_index, upper_index)
+    grid = simulation.grid
+    h = grid.h
+    nu = simulation.nu
     force = zeros(3)
+    pressure_force = zeros(3)
     for axis in 1:3
         others = [b for b in 1:3 if b != axis]
         for side in (-1, 1)
@@ -97,14 +114,18 @@ function control_volume_force(simulation, lower, upper)
                     for d in 1:3
                         stress = nu * (velocity_gradient(simulation, position, d, axis) +
                                        velocity_gradient(simulation, position, axis, d))
-                        flux = velocity[d] * normal_velocity + (d == axis ? side * pressure : 0.0) - side * stress
+                        flux = velocity[d] * normal_velocity - side * stress
                         force[d] -= flux * h^2
+                        if d == axis
+                            pressure_force[d] -= side * pressure * h^2
+                        end
                     end
                 end
             end
         end
     end
-    return (simulation.density * force[1], simulation.density * force[2], simulation.density * force[3])
+    rho = simulation.density
+    return ((rho * force[1], rho * force[2], rho * force[3]), (rho * pressure_force[1], rho * pressure_force[2], rho * pressure_force[3]))
 end
 
 # 몸 표면 점 x_s의 바깥 법선 n과, 유체 쪽 두 점 (거리 s₁ = 1.5 h, s₂ = 3 h).
@@ -130,16 +151,21 @@ function surface_pressure(simulation, shape::Shape, point)
     return (second * p_first - first * p_second) / (second - first)
 end
 
+# 몸 표면 점의 속도 (m/s): 정지한 몸은 0, 움직이는 몸은 강체 속도.
+surface_velocity(shape::Shape, point) = (0.0, 0.0, 0.0)
+surface_velocity(shape::MovingShape, point) = body_point_velocity(shape.motion, point, shape.time)
+
 offset_point(point, normal, distance) = (point[1] + distance * normal[1], point[2] + distance * normal[2], point[3] + distance * normal[3])
 
 """
     surface_force(simulation, shape) -> (pressure_force, viscous_force, area)
 
-몸 표면 적분으로 정지한 몸이 받는 힘 (N):
+몸 표면 적분으로 몸이 받는 힘 (N):
 
-    F = ∮ (−p n + μ ∂u/∂n) dA
+    F = ∮ (−p n + μ ∂w/∂n) dA,   w = u − V_s
 
-정지한 점착 벽에서 점성 응력 벡터는 τ·n = μ ∂u/∂n이다 (∂u_n/∂n = 0).
+점착 벽에서 점성 응력 벡터는 τ·n = μ ∂w/∂n이다 (∂w_n/∂n = 0). V_s는 표면 속도 (정지한 몸은 0,
+`MovingShape`는 강체 속도. 회전하는 몸에서는 강체 회전의 변형률이 0이라 이 식이 그대로 맞는다).
 표면 적분은 부드러운 델타 함수 δ_ε(d) = (1 + cos(π d/ε)) / (2ε) (|d| < ε, ε = h)로 칸 합으로 바꾼다:
 ∮ f dA ≈ Σ f(x_s) δ_ε(d) h³. f는 표면점 x_s에서 유체 쪽 두 점으로 외삽한다:
 p_s는 선형 외삽, ∂u/∂n은 u(0) = 0을 쓰는 2차 곡선 u(s) = a s + b s²의 기울기 a
@@ -148,18 +174,59 @@ p_s는 선형 외삽, ∂u/∂n은 u(0) = 0을 쓰는 2차 곡선 u(s) = a s + b
 `area`는 같은 방법으로 잰 겉넓이 Σ δ_ε h³ (적분 점검용, m²)다.
 """
 function surface_force(simulation, shape::Shape)
+    samples = surface_samples(simulation, shape)
+    mu = simulation.nu * simulation.density
+    pressure_force = zeros(3)
+    viscous_force = zeros(3)
+    for n in eachindex(samples.weights)
+        for d in 1:3
+            pressure_force[d] -= simulation.density * samples.pressures[n] * samples.normals[n][d] * samples.weights[n]
+            viscous_force[d] += mu * samples.slopes[n][d] * samples.weights[n]
+        end
+    end
+    return (Tuple(pressure_force), Tuple(viscous_force), samples.area)
+end
+
+"""
+    surface_moment(simulation, shape, reference_point) -> NTuple{3, Float64}
+
+몸 표면 적분으로 몸이 받는 모멘트 (N m), 기준점 x₀ (m) 둘레:
+
+    M = ∮ (x_s − x₀) × (−p n + μ ∂w/∂n) dA,   w = u − V_s
+
+표면점, 법선, 표면 압력, 법선 미분은 `surface_force`와 같은 방법으로 잰다.
+"""
+function surface_moment(simulation, shape::Shape, reference_point)
+    samples = surface_samples(simulation, shape)
+    mu = simulation.nu * simulation.density
+    moment = zeros(3)
+    for n in eachindex(samples.weights)
+        traction = ntuple(3) do d
+            -simulation.density * samples.pressures[n] * samples.normals[n][d] + mu * samples.slopes[n][d]
+        end
+        arm = ntuple(a -> samples.points[n][a] - reference_point[a], 3)
+        moment[1] += (arm[2] * traction[3] - arm[3] * traction[2]) * samples.weights[n]
+        moment[2] += (arm[3] * traction[1] - arm[1] * traction[3]) * samples.weights[n]
+        moment[3] += (arm[1] * traction[2] - arm[2] * traction[1]) * samples.weights[n]
+    end
+    return Tuple(moment)
+end
+
+# 표면 적분 표본: 띠 (|d| < ε = h) 칸마다 무게 δ_ε h³, 표면점, 법선, 표면 압력 (표면 평균을 뺀 값), 상대 속도의 법선 미분.
+function surface_samples(simulation, shape::Shape)
     grid = simulation.grid
     h = grid.h
     epsilon = h
-    mu = simulation.nu * simulation.density
     first = SURFACE_SAMPLE_FIRST * h
     second = SURFACE_SAMPLE_SECOND * h
-    # 1. 띠 (|d| < ε) 칸마다 무게, 법선, 표면 압력, 법선 미분을 모은다.
     weights = Float64[]
+    points = NTuple{3, Float64}[]
     normals = NTuple{3, Float64}[]
     pressures = Float64[]
     slopes = NTuple{3, Float64}[]
-    for cell in interior_cells(grid)
+    # 몸 상자 근처 칸만 본다.
+    nearby = intersect(interior_cells(grid), body_region(grid, shape, 2 * h))
+    for cell in nearby
         center = cell_center(grid, cell)
         distance = signed_distance(shape, center)
         if abs(distance) >= epsilon
@@ -174,23 +241,19 @@ function surface_force(simulation, shape::Shape)
         p_second = pressure_at(simulation, point_second)
         u_first = velocity_at(simulation, point_first)
         u_second = velocity_at(simulation, point_second)
-        slope = ntuple(d -> (second^2 * u_first[d] - first^2 * u_second[d]) / (first * second * (second - first)), 3)
+        # 몸 표면 속도 V_s를 뺀 상대 속도 w = u − V_s로 기울기를 잰다 (w(0) = 0).
+        wall = surface_velocity(shape, surface)
+        slope = ntuple(d -> (second^2 * (u_first[d] - wall[d]) - first^2 * (u_second[d] - wall[d])) / (first * second * (second - first)), 3)
         push!(weights, weight)
+        push!(points, surface)
         push!(normals, normal)
         push!(pressures, (second * p_first - first * p_second) / (second - first))
         push!(slopes, slope)
     end
-    # 2. 압력의 상수 기준을 뺀다. 닫힌 면에서 ∮ n dA = 0이라 참 힘은 상수 압력과 무관하지만,
-    #    이산 합 Σ w n은 정확히 0이 아니므로 p − p̄ (p̄ = Σ w p / Σ w)를 쓴다.
+    # 압력의 상수 기준을 뺀다. 닫힌 면에서 ∮ n dA = 0이라 참 힘은 상수 압력과 무관하지만,
+    # 이산 합 Σ w n은 정확히 0이 아니므로 p − p̄ (p̄ = Σ w p / Σ w)를 쓴다.
     area = sum(weights)
     mean_pressure = sum(weights .* pressures) / area
-    pressure_force = zeros(3)
-    viscous_force = zeros(3)
-    for n in eachindex(weights)
-        for d in 1:3
-            pressure_force[d] -= simulation.density * (pressures[n] - mean_pressure) * normals[n][d] * weights[n]
-            viscous_force[d] += mu * slopes[n][d] * weights[n]
-        end
-    end
-    return (Tuple(pressure_force), Tuple(viscous_force), area)
+    pressures .-= mean_pressure
+    return (weights=weights, points=points, normals=normals, pressures=pressures, slopes=slopes, area=area)
 end

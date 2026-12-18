@@ -1,0 +1,52 @@
+# DFG 3D-3Z (Schäfer·Turek 1996; 기준 해 Bayraktar·Mierka·Turek 2012): 사각 관로 안 원기둥,
+# 유입 U_m(t) = 2.25 sin(π t / 8) m/s, 0 ≤ t ≤ 8 s (Re 0 → 100 → 0).
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/dfg_3d_3z.toml
+# 기준 (FeatFlow 가장 가는 격자 3 145 728칸): c_D,max 3.2978, c_L,max 0.0028, c_L,min −0.0110.
+[case]
+name = "dfg_3d_3z"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.0e-3   # m²/s
+density = 1.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.5, 0.41, 0.41]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.5, 0.2, 0.205]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 0.6
+
+[boundary]
+x_min = { type = "inflow_parabolic", peak_velocity = 2.25, time_profile = { type = "sine", frequency_hz = 0.0625 } }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "wall"
+z_max = "wall"
+
+[grid]
+cell_size = 0.008541666666666666   # H/48
+
+[time]
+mode = "transient"
+scheme = "quick"
+cfl = 0.5
+end_time = 8.0
+initial = "rest"
+
+[report]
+# c = 2F / (ρ Ū² D H), Ū = 1 m/s (최대 유입일 때의 평균 속도), D H = 0.041 m²
+reference_velocity = 1.0
+reference_area = 0.041
+reference_length = 0.1
+force_method = "control_volume"
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.45, 0.2, 0.205]
+second = [0.55, 0.2, 0.205]
