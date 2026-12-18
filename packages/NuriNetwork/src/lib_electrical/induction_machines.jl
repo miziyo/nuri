@@ -155,6 +155,8 @@ function port_domains(component::EEInductionMachine)
 end
 component_states(component::EEInductionMachine) = length(component.initial_states)
 initial_states(component::EEInductionMachine) = copy(component.initial_states)
+# 회전자 식의 각속도 (포트 값) 계수가 회전자 자속 (상태)이고, 권선형은 Park 각이 상태다.
+has_state_dependent_coefficients(::EEInductionMachine) = true
 
 ee_induction_rotor_port(component::EEInductionMachine) = component.wound ? 13 : 7
 # 회전자 장 k의 d축 자속 상태 번호.

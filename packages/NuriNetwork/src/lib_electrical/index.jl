@@ -206,3 +206,9 @@ include("stepper_motors.jl")
 include("case_registry_310d.jl")
 
 export StepperMotor, UnipolarStepperMotor
+
+# 작업 310f: Wye·Delta-Connected Variable Load, Wye-Connected Variable Load (lagging).
+include("variable_loads.jl")
+include("case_registry_310f.jl")
+
+export VariableLoadThreePhase, variable_load_conductance, VariableLoadLaggingThreePhase, variable_load_lagging_rl

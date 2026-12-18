@@ -180,6 +180,8 @@ component_internals(::EESynchronousMachine) = 1
 ee_machine_speed_state(component::EESynchronousMachine) = component.zero_sequence ? 4 : 3
 momentum_states(component::EESynchronousMachine) = (ee_machine_speed_state(component),)
 initial_states(component::EESynchronousMachine) = copy(component.initial_states)
+# 상태 미분식의 포트 전압 계수가 회전자각 θ_r (상태)에 따라 바뀐다 (Park 변환).
+has_state_dependent_coefficients(::EESynchronousMachine) = true
 
 @inline function ee_machine_electrical_angle(component::EESynchronousMachine, view, point)
     angle_rad = state(point, view, component_states(component))
