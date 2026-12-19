@@ -4,6 +4,7 @@
 #           기준: OpenFOAM 같은 영역 C_D (benchmarks/data/flow3d/openfoam_sphere_re100.csv). 판정 3% 안.
 #   dfg:    DFG 3D-1Z (examples/flow3d/dfg_3d_1z_octree.toml, 원기둥 둘레 H/64). 판정 c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175].
 #   dfg3z:  DFG 3D-3Z (examples/flow3d/dfg_3d_3z_octree.toml). 기준 c_D,max 3.2978 (Bayraktar·Mierka·Turek 2012). 판정 3% 안.
+#           `dfg3z 128`: 원기둥 둘레 H/128 (단계 4). c_D,max는 t ≈ 4 s에 오므로 end_time 5 s까지만 푼다.
 module Flow3DOctreeBenchmark
 
 using NuriCore
@@ -57,12 +58,20 @@ elseif which == "dfg"
 else
     @testset "107. 옥트리 DFG 3D-3Z" begin
         params = TOML.parsefile(joinpath(ROOT, "examples", "flow3d", "dfg_3d_3z_octree.toml"))
-        history_path = joinpath(tempdir(), "nuri_dfg_3d3z_octree.csv")
+        resolution = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 64
+        if resolution == 128
+            params["grid"]["cell_size"] = 0.41 / 128
+            params["grid"]["levels"] = 4
+            params["time"]["end_time"] = 5.0
+        elseif resolution != 64
+            throw(ArgumentError("dfg3z resolution must be 64 or 128"))
+        end
+        history_path = joinpath(tempdir(), "nuri_dfg_3d3z_octree_h$(resolution).csv")
         params["output"] = Dict{String, Any}("history" => history_path)
         elapsed = @elapsed result = run_flow3d(params; monitor=monitor)
         report = Dict(result.report)
-        @printf("FLOW3D octree dfg3d3z cells=%d steps=%d cDmax=%.4f cLmax=%.5f cLmin=%.5f dp_end=%.4f history=%s wall=%.0fs\n",
-            Int(report["cells"]), result.run_status.steps, report["force_coefficient_x_max"],
+        @printf("FLOW3D octree dfg3d3z H/%d cells=%d steps=%d cDmax=%.4f cLmax=%.5f cLmin=%.5f dp_end=%.4f history=%s wall=%.0fs\n",
+            resolution, Int(report["cells"]), result.run_status.steps, report["force_coefficient_x_max"],
             report["force_coefficient_y_max"], report["force_coefficient_y_min"], report["delta_p_Pa"], history_path, elapsed)
         @test abs(report["force_coefficient_x_max"] / 3.2978 - 1) < 0.03
     end
