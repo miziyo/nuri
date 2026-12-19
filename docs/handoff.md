@@ -1,81 +1,171 @@
-# 인수인계 (2026-12-16)
+# 인수인계 (2026-12-19)
 
 이 문서는 다음 작업자 (사람 또는 에이전트)가 바로 이어서 일할 수 있게 지금 상태, 결정, 규칙, 다음 할 일을 모은다.
-자세한 진행은 `docs/progress.md`, 전체 계획은 `ROADMAP.md`, 구현 규칙은 `AGENTS.md`에 있다.
+사용자 요청 (2026-12-19): "이제 까지 한 거 handoff 해서 올려줄래? github에?"
+
+자세한 기록은 아래 문서에 있다.
+
+- 전체 단계와 결정: [`ROADMAP.md`](../ROADMAP.md)
+- 계획표 (끝난 일과 남은 일 한 장): [`plan.md`](plan.md)
+- 진행 기록: [`progress.md`](progress.md)
+- 1D 작업 폴더 규칙과 진행: [`lanes/README.md`](lanes/README.md), `lanes/lib_*.md`
+- 구현 규칙: [`AGENTS.md`](../AGENTS.md)
+- 작업별 문서: `docs/tasks|problems|reports/NNN-*.md`
 
 ## 1. 프로젝트
 
-- **Nuri** (임시 이름): 순수 Julia로 만드는 CAD/CAE 모노레포다. 패키지는 `packages/` 아래 NuriCore, NuriHeat, NuriNetwork, NuriODE, NuriSystem이다.
-- 지금 목표: Simscape 1D 블록 전체를 Simulink보다 빠르고 정확하게 구현한다. 지금은 **기능 먼저** 단계다 (속도 측정은 나중 개선 단계에서 한다).
-- 블록 재고표: `docs/simscape-inventory.csv` (블록마다 벤치마크 열을 채운다).
+- **Nuri** (임시 이름): 순수 Julia로 만드는 CAD/CAE/CFD 모노레포다. 저장소는 **공개**다.
+- 패키지 (`packages/`):
+  - 1D: NuriCore, NuriODE, NuriSystem, NuriNetwork (Simscape 블록), NuriHeat.
+  - 3D: NuriGeometry (SDF 형상), NuriGrid3D (옥트리, 잘린 칸), NuriHeat3D, NuriSolid3D, NuriFlow3D, NuriMultibody.
+- 1D 목표: Simscape 1D 블록 전체를 Simulink보다 빠르고 정확하게 구현한다. 지금은 **기능 먼저** 단계다. 속도는 블록을 모두 만든 뒤 개선 목록에서 한다.
+- 3D 목표 (2026-12-17 사용자 의도): 해석 지식이 없는 사람도 쓰는 툴. 설정마다 "자동" 체크가 있고, 켜면 툴이 값과 이유를 보여 준다. 격자는 사용자에게 숨긴다 (옥트리 배경 격자 + 몰입·잘린 경계).
+- 블록 재고표: `docs/simscape-inventory.csv` (블록마다 `benchmark` 열을 채운다).
 
-## 2. 지금 상태
+## 2. 지금 상태 (2026-12-19, main `0d00bc0`)
 
-- 마지막 병합: 060b Multibody Interface 2개 (main, 2026-12-18). 전체 시험과 벤치마크 4,420개 통과 (보고서 060b).
-- 블록 완료: Foundation 294 / 294 (100%), 전체 489 / 1,096 (44.6%, 2026-12-18 재고표 기준. 밸브 다수는 아직 손 식 기준해만 있고 Simscape 비교 대기). 남은 1D 블록 769개는 `docs/lanes/`의 작업 폴더 4개가 나눠 만든다.
-- 유체 묶음 7 (등온 액체 17개, 유압 23개)과 묶음 8 (기체, 열유체, 습공기, 2상 유체 76개)이 끝났다.
-- 진행 중인 작업 브랜치: 없음. 059a, 059b (열액체 17개), 059c (기체 15개), 059d (기체 3개), 059e1 (습공기 10개), 059e2 (습공기 센서 4개), 059e3a (습공기 원천 2개와 분리기), 059e3b (체적실 S 포트, Moisture Source, Trace Gas Source), 059f (Pipe (MA), 기계 변환기 2개 (MA)), 059g1 (2상 유체 분야와 블록 10개), 059g2 (2상 유체 물성 센서 4개), 059g3 (2상 유체 원천 2개)가 병합됐다. 059h (Pipe (2P), 기계 변환기 2개 (2P))도 병합됐다.
+### 1D 블록 (재고표 `benchmark` 열 기준)
+
+| 라이브러리 | 완료 / 전체 | 작업 폴더 | 남은 일 |
+|---|---|---|---|
+| Simscape Foundation | 294 / 294 | (끝남) | 없음 |
+| Simscape Driveline | 154 / 196 | `lib_driveline` (작업 200–299, 137 / 164) | Torque Converter, Air Spring 표, Transmission, Belt Pulley, Bearing, 엔진 부품 (Air Intake, Exhaust, Ignition, SI cylinder, Piston, Piston Engine, Spark Ignition Engine), 9단 변속기 (Dog Clutch), 잡음 원천, CLI 등록 |
+| Simscape Electrical | 177 / 286 | `lib_electrical` (300–399, 176 / 285) | 변환기, 전기 기계 일부, 나머지 반도체. Simscape 비교 대기 다수 |
+| Simscape Battery | 13 / 16 | `lib_electrical` | 남은 3개 |
+| Fluids 밸브·오리피스 (모든 분야) | 132 / 132 | `lib_fluid_valves` (400–499) | Simscape 비교 대기 400 (V1, V2), 402 (D1, D2) |
+| Fluids 나머지 | 17 / 172 | `lib_fluid_systems` (500–599, 16 / 172) | 접합부, 관 (501j~), 작동기, 펌프·모터, 탱크·축압기, 터보 기계, 열교환기, 저압 블록 |
+| **합계** | **787 / 1,096 (71.8%)** | | 남은 309개 |
+
+- 유체 묶음 7 (등온 액체, 유압)과 묶음 8 (기체, 열유체, 습공기, 2상 유체 76개)은 끝났다. 마지막 Foundation 작업은 060b Multibody Interface다.
+- 유압 공통 기본 유체는 Simscape 기본값 (Skydrol LD-4, 961.9 kg/m³)으로 바꿨다 (PR #41, 2026-12-18 사용자 결정).
+
+### 3D (모두 main에 병합)
+
+| 작업 | 내용 | 패키지 | 결과 |
+|---|---|---|---|
+| 101 | 공통 기반: 자동 설정 기록 (`"auto"`와 이유), SDF 형상·CSG·STL, 옥트리, 잘린 칸, 특징 찾기 | NuriCore, NuriGeometry, NuriGrid3D | |
+| 060, 060b | 3D 기구 동역학 (Featherstone 상대 좌표, 닫힌 고리) 첫 묶음과 1D 연결 | NuriMultibody | Simscape MB4 2.0e-8, MB5 5.7e-7 (열마다 상대 1e-6 한계) |
+| 102 | 3D 열전도 (잘린 칸 Q1, Nitsche), 영향 기준 defeaturing | NuriHeat3D | 함정 벤치마크 통과, 자동 지우기 켬 |
+| 103 | 구조 선형·큰 변형, 큰 변형 자동 판단 (문턱 1%) | NuriSolid3D | CalculiX 대조 |
+| 103b | 구조 영향 기준 defeaturing (쌍대 해) | NuriSolid3D | 함정 벤치마크 통과, 자동 지우기 켬 |
+| 105 | 선형 좌굴 하중 계수, 자동 좌굴 검사 (λ < 10 경고) | NuriSolid3D | |
+| 104 | 비압축성 유동 (균일 MAC 격자 + BDIM) | NuriFlow3D | 공동 OpenFOAM과 0.5%, 구 Re 100 C_D +2.6%, DFG 3D-1Z c_D −2.0% |
+| 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
+| 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46) |
+
+- defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
+- 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
+
+### 열린 PR과 남은 브랜치
+
+- 열린 PR: #2 결과 뷰어 V1·V2.
+- 병합 안 된 Simscape CSV 브랜치 (PR #33, #35, #37은 닫힘): 같은 CSV가 뒤 PR (#34, #36, #38)로 들어갔다. 지워도 되는지는 확인하지 않았다.
 
 ## 3. 다음 할 일
 
-1. (완료, 2026-12-18) 유체 묶음 8 (기체 18개, 열유체 17개, 습공기 22개, 2상 유체 19개, 모두 76개)을 전부 구현한다 (사용자 결정 2026-12-15). 순서: 열액체 → 기체 → 습공기 → 2상 유체. 작업 나눔 059a~059h는 `docs/progress.md` "남은 순서"에 있다.
-2. 059a (열액체 분야와 기본 블록 14개)는 끝났다. 설계는 `docs/tasks/059a-thermal-liquid-basic.md`에 있다: 포트마다 동반 온도 절점 `이름#T`, IAPWS 기본 물 표 (사용자 결정 2026-12-15), 유량 법칙의 역함수 꼴, Newton 보정 한도 `limit_newton_step!`. 기체·습공기·2상 유체도 같은 절점 방식을 쓴다. 059b (Pipe (TL), 기계 변환기 2개)도 끝났다 (`docs/tasks/059b-pipe-tl-converters.md`). 059c (기체 분야와 기본 블록 15개, `docs/tasks/059c-gas-basic.md`)도 끝났다: 완전 기체만, 부품 야코비안은 자동 미분 수 `LocalDual`, 국부 조임의 Newton 걸음 비율. 반완전·실제 기체는 옵션 목록 ⑮. 059d (Pipe (G), 기계 변환기 2개 (G), `docs/tasks/059d-gas-pipe-converters.md`)도 끝났다: 포트마다 막힘 압력과 단열 온도, `LocalDual{8}`, 관 Newton 걸음 비율. 059e1 (습공기 분야와 기본 블록 10개, `docs/tasks/059e1-moist-air-basic.md`)도 끝났다: 동반 습도 절점 `이름#W`, 공개 물성식 표를 Simscape에도 넣어 비교, 수송 물성은 몰분율로 섞음, 시험 출력 시각을 흐름 뒤집힘에서 뗌. 059e2 (센서 3개와 Measurement Selector, `docs/tasks/059e2-moist-air-sensors.md`)도 끝났다: 습구 온도는 내부 미지수, 정적 기록 P2로 센서 출력 125개 확인. 059e3a (압력·유량 원천, 분리기, `docs/tasks/059e3a-moist-air-sources.md`)도 끝났다: 등엔트로피 일률은 ∫dh/T 표, 0 유량 근처가 굳지 않게 시험 모델의 층류 비 0.1, 기준해 뉴턴은 흐름 뒤집힘에서 감쇠 없는 예비 단계. 059e3b (`docs/tasks/059e3b-moist-air-moisture-sources.md`)도 끝났다: S 포트 = 새 영역 T, x_w / Φ, ṁ_w. 부품 안의 포트를 `parameter_domain`으로 묶어 습공기 매개변수를 잇는다. Simscape 포트: 입력 모드 체적실의 S = R4, Moisture Source의 S = L1, 입력 R1 M, R2 T. 059f (`docs/tasks/059f-moist-air-pipe-converters.md`)도 끝났다: 체적실·관·변환기가 응결과 체적 식 함수를 함께 쓴다. Simscape 포트: 관 L1 A, L2 H, R1 B (S = L3은 미확인). 병진 변환기 L1 A, L2 C, L3 H, L4 S, R1 R. 각도 입력 회전 변환기 L1 A, L2 각도, L3 C, L4 R. 각도 입력이어도 dV/dt는 축 각속도다. 059g1 (`docs/tasks/059g1-two-phase-basic.md`)도 끝났다: 동반 에너지 절점 `이름#U` (u, Φ), IAPWS-IF97 물 표 (ũ 정규화 격자), Simscape `densityDerivatives`와 같은 밀도 미분표, 체적실은 ρ 상태와 시간 상수 보정. 시험 체적실은 포화 액체 (ũ ≈ 0) 근처를 피한다 (기준해가 매우 느려짐). 059g2 (`docs/tasks/059g2-two-phase-sensors.md`)도 끝났다: 센서 출력은 절점 (p, u)의 대수 함수, 포화 압력은 온도 표의 포화 행을 거꾸로 읽음, 정적 기록 P2. 059g3 (`docs/tasks/059g3-two-phase-sources.md`)도 끝났다: 부피 유량 식은 ṁ v_out − V = 0으로 쓴다, 작은 부피 유량에서 해가 둘이다, Simscape 압력 입력 기본 단위는 MPa. 059h (`docs/tasks/059h-two-phase-pipe-converters.md`)도 끝났다: 변위 입력 변환기는 시작 변위를 t = 0의 입력값으로 받는다 (시작 질량), 2상 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다, 마지막 체적실에는 배출구를 둔다.
-3. 묶음 8과 Foundation이 끝나면 3D로 간다 (사용자 말 2026-12-15 "그리고 나서 3D가 되겠다만"). 그때 3D 범위와, Driveline·Electrical·Fluids·Battery 라이브러리를 3D 뒤로 미루는지 사용자에게 묻는다.
-4. 2026-12-19 13:00에 Codex (구현 에이전트)가 돌아온다. 그 뒤에는 Codex가 명세를 구현하고 검수 에이전트가 검수한다. 그 전까지는 검수 에이전트가 직접 구현한다 (사용자 결정 2026-12-14).
+### 1D
+
+1. 남은 블록 309개를 작업 폴더 4개의 클라우드 스레드가 병렬로 만든다 (Fluids 나머지 155개가 가장 많다). 작업 폴더 스레드는 자기 `docs/lanes/lib_*.md`의 "제안 작업 순서"를 따른다.
+2. PC 큐의 Simscape 비교를 모두 통과시킨다 (`benchmarks/matlab/queue/<작업 폴더>.txt`).
+3. 옵션 목록 (표·열 마찰, 고장 등 선택 사양) → 개선 목록 (속도, Simscape보다 빠르게).
+4. OpenModelica (DASSL) 비교.
+
+### 3D (`plan.md` 4절)
+
+1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
+2. 자유 수면: 레벨셋 또는 SPH 타입 (ROADMAP 7단계).
+3. STEP CAD 가져오기 → SDF (ROADMAP 8단계 일부).
+4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
+5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
+
+### 열린 질문
+
+- 2026-12-15 "그 뒤 3D"가 Driveline 등 다른 라이브러리를 미룬다는 뜻인지 묻기로 했다. 지금은 1D 작업 폴더와 3D를 병렬로 진행하고 있어서 사실상 답이 됐다. 사용자에게 따로 확인하지는 않았다.
 
 ## 4. 사용자 결정 (유효)
 
 | 결정 | 날짜 | 내용 |
 |---|---|---|
-| 기본 형태 먼저 | 2026-12-13 | 블록의 기본 형태를 먼저 만든다. 선택 사양 (표 마찰, 열 마찰, 고장 등)은 ROADMAP 옵션 목록으로 미룬다. 작업이 커지면 나눈다. |
-| 기능 먼저 | 2026-12-14 | 056부터 시간 측정과 교대 실행을 하지 않는다. 정확도 검사만 한다. |
-| 직접 구현 | 2026-12-14 | Codex가 없는 동안 검수 에이전트가 구현, 검수, 문서를 모두 맡는다. |
-| 깨끗하면 병합 | 진행 중 | 검수가 깨끗하면 묻지 않고 병합하고 다음 작업을 시작한다. 기준 변경, 범위·묶음 변경, 문제가 있는 병합만 사용자에게 묻는다. |
-| 묻지 않고 진행 | 2026-12-18 | "일단 잘 되면 그 계속해서 묻지 않고 계속 진행한다", "문제여도 수정할 수 있다면 수정하고 진행한다 생각하셈". 고칠 수 있는 문제는 고치고 다시 검증해 병합한다. 합격 기준을 느슨하게 하는 것은 고침이 아니다. |
-| 블록 세부는 스스로 | 진행 중 | 블록별 세부 결정은 스스로 하고 이유를 문제 기록에 남긴다. 묶음 단위만 묻는다. |
-| 묶음 8 범위 | 2026-12-15 | 묶음 8은 남은 76개 전부. 순서는 의존 관계로 정한다 (열액체 → 기체 → 습공기 → 2상). 그 뒤 3D. |
-| 진행 기록 | 2026-12-14 | 단계가 바뀔 때마다, 병합할 때마다 `docs/progress.md`를 고치고 푸시한다. |
+| 기본 형태 먼저 | 2026-12-13 | 블록의 기본 형태를 먼저 만든다. 선택 사양은 ROADMAP 옵션 목록으로 미룬다. |
+| 기능 먼저 | 2026-12-14 | 시간 측정과 교대 실행을 하지 않는다. 정확도 검사만 한다. |
+| 묻지 않고 진행 | 2026-12-17, 12-18 | 시험을 통과하면 묻지 않고 병합·main 푸시·PC 실행·다음 작업까지 진행한다. 고칠 수 있는 문제는 고치고 다시 검증해 진행한다. 고칠 수 없을 때만 묻는다. 합격 기준을 느슨하게 하는 것은 고침이 아니다. |
+| 사용자에게 손일 넘기지 않기 | 2026-12-17 | PC MATLAB 실행 등은 Claude가 직접 처리한다. 사용자에게 스레드에 문구를 쓰라고 시키지 않는다. |
+| 큰 방향만 묻기 | 2026-12-17 | "크게 엇나가지 않으면 예". 세부 설계는 추천대로 진행하고, 큰 방향 변경만 묻는다. 블록별 세부 결정은 이유를 문제 기록에 남긴다. |
+| 구현 담당 | 2026-12-17 | Codex는 결제하지 않는다. Claude 스레드가 직접 구현한다 (`AGENTS.md`의 Codex 절차는 지금 쓰지 않는다). |
+| 1D 병렬 | 2026-12-17 | "일단 만들고 최적화". 작업 폴더 4개, 작업마다 바뀐 부분 시험만, 전체 시험은 하루 한 번, MATLAB은 PC 큐로 몰아서. |
+| 3D 해석 방식 | 2026-12-17 | 자동 배경 격자 + 몰입·잘린 경계. 비교 기준: 해석해·공개 벤치마크 → OpenFOAM·CalculiX (클라우드). Ansys는 PC 교차 확인용만. |
+| defeaturing | 2026-12-17, 12-18 | 영향 = 목표값 상대 변화, 쌍대 해로 추정. 함정 벤치마크를 통과해야 자동 지우기를 켠다. 유동은 추천만. |
+| 기구 동역학 | 2026-12-17 | Simscape Multibody 블록을 하나씩 따라 만든다. 비교 한계는 열마다 상대 1e-6. |
+| 유압 기본 유체 | 2026-12-18 | Simscape 기본값 Skydrol LD-4 (961.9 kg/m³). |
+| 계획표 백업 | 2026-12-18 | `docs/plan.md`를 GitHub에 둔다. 하루 한 번 progress.md와 함께 고친다. |
 
-## 5. 작업 절차 (검수와 병합)
+## 5. 작업 절차
 
-1. 명세 `docs/tasks/NNN-이름.md`를 쓰고 브랜치 `task/NNN-이름`을 만든다.
-2. 구현과 단위 테스트 (`packages/*/test/`)를 쓴다. 벤치마크는 `benchmarks/`에 독립 기준해 (MATLAB ode89, 손으로 푼 식)와 같은 블록의 Simscape 모델을 둔다. 한계는 측정값의 4배를 유효 숫자 1개로 올린 값이다.
-3. 전체 테스트 (약 58분)와 벤치마크 (약 27분)를 동시에 돌린다:
-   - `julia --project=. -e "using Pkg; Pkg.test()"`
-   - `julia --project=. benchmarks/run.jl`
-4. 벤치마크 출력을 이전 기록과 비교한다 (`build_s`, `Test Summary`, `Nuri benchmarks`, `EXIT` 줄은 뺀다). 기존 줄이 바뀌면 원인을 찾는다.
-5. 문제 기록 `docs/problems/NNN-이름.md` (표: 번호 | 단계 | 문제 | 원인 | 해결 방법 | 상태)와 보고서 `docs/reports/NNN-이름.md`를 쓴다.
-6. ROADMAP 행에 **완료**를 적고, 재고표의 벤치마크 열을 채운다.
-7. 공개 저장소 검사: 개인 이메일, 사용자 절대 경로, 비밀 값이 없어야 한다. 정리 규칙 테스트를 돌린다:
-   `julia --project=. -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")'`
-8. 파일을 이름으로 골라 커밋하고 `git merge --no-ff`로 main에 병합한 뒤 `docs/progress.md`를 고치고 푸시한다.
+### 1D 작업 폴더 (`docs/lanes/README.md`)
 
-## 6. 지켜야 할 규칙
+1. 같은 식 블록을 5~15개 묶어 작업 `NNN`을 정하고 명세 `docs/tasks/NNN-*.md`를 쓴다.
+2. 작업 폴더 안 파일만 고친다 (`packages/NuriNetwork/src|test/<작업 폴더>/`, `benchmarks/<작업 폴더>/` 등). 공통 코드를 고치면 그 패키지 전체 시험을 돌린다.
+3. 기준해: 해석해 또는 손으로 세운 식 (Julia, rtol 1e-12).
+4. 빠른 시험: `julia --project=. test/run_changed.jl` (`--plan`으로 목록만).
+5. Simscape 비교 식은 `benchmarks/matlab/queue/<작업 폴더>.txt`에 한 줄씩 넣는다. PC에서 `run_queue.m`을 한 번 돌리면 CSV가 생기고, 그 뒤 비교가 돈다.
+6. 문제 기록 `docs/problems/NNN-*.md`, 보고서 `docs/reports/NNN-*.md`, 재고표 `benchmark` 열, `docs/lanes/lib_*.md`를 고친다.
+7. 정리 규칙 시험을 돌린다: `julia --project=. -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")'`.
+8. PR을 만들고 시험이 통과하면 병합한다. `progress.md`, `handoff.md`, `README.md`, `ROADMAP.md`는 하루 한 번 모아서 고친다.
 
-- 저장소는 **공개**다. 개인 이메일, 사용자 절대 경로, API 키를 커밋하지 않는다. 커밋 이메일은 GitHub noreply 주소를 쓴다.
-- MathWorks 파일과 Simscape `.ssc` 본문을 저장소에 넣지 않는다. 식은 우리 기호로 다시 쓴다. MathWorks 예제 자료는 `local/`에만 둔다.
-- 코드 규칙은 `AGENTS.md`를 따른다 (한국어 주석과 문서, 영어 식별자, 공개 함수 docstring에 식, `if ... throw` 검사, BOM 없는 UTF-8).
-- 일부 파일은 CRLF 줄 끝을 쓴다 (`ROADMAP.md`, `docs/simscape-inventory.csv`, `docs/progress.md`, `NuriNetwork.jl`, `network_case.jl`, `runtests.jl` 등). 고칠 때 줄 끝을 유지한다.
-- MATLAB:
+### 전체 시험 (하루 한 번)
+
+- 예약 작업 "Nuri 매일 전체 시험"이 매일 02:43 (KST)에 새 스레드로 돈다.
+- `test/runtests.jl`을 한 번에 돌리면 2시간이 넘어 배경 명령 제한에 걸린다. 나눠서 동시에 돌린다: (1) NuriNetwork 밖 패키지 (NuriSystem은 `using NuriNetwork` 먼저), (2) NuriNetwork 공통 파일 2~3갈래, (3) 작업 폴더 4개, (4) 명령행·정리 규칙, (5) `benchmarks/run.jl`.
+- NuriHeat CLI 시험은 `JULIA_LOAD_PATH`에 `packages/*`를 넣어야 통과한다. 전체 시험 중에는 `bin/`, `Project.toml`을 바꾸지 않는다.
+
+### 3D 작업
+
+- 클라우드에서 구현과 시험을 한다. 비교 해는 클라우드의 OpenFOAM 2412, CalculiX 2.24 (conda-forge, micromamba)로 만든다.
+- 긴 실행은 같은 턴 안에서 지켜본다. 턴이 끝나면 컨테이너가 쉬다가 다시 시작되어 배경 julia가 죽는다.
+
+## 6. 환경
+
+- 클라우드: Julia는 julialang 주소가 막혀 있다. conda-forge micromamba로 설치한다 (`micromamba create -p /tmp/jl -c conda-forge julia`). main Manifest는 Julia 1.13.4. 의존성은 표준 라이브러리뿐이다.
+- PC: Julia와 MATLAB (Simscape)이 있다. Simscape 비교와 `.ssc` 원본 받기는 PC 원격 세션으로 한다. `.ssc`는 PC의 `local/ssc`에만 두고 커밋하지 않는다.
+- 보호 원본 (`.sscp`, 암호화): ee_lib (Electrical), Driveline의 Transmission, Torque Converter, Air Spring, Bearing, 잡음 원천, Belt Pulley, Piston, Motor & Drive, Battery, Dog Clutch, Fluids 관 다수. 문서 식으로 구현하고 Simscape 결과 CSV로 검증한다.
+- MATLAB 규칙:
   - `sim(model, 'TimeOut', 60~120)`을 쓴다.
   - Simscape 풀이기 설정에서 RelTol × 일관성 계수 ≥ 1e-14를 지킨다.
-  - MATLAB을 닫거나 강제로 끄면 그 세션이 임시 폴더에 남긴 Simulation Data Inspector `.dmr` 파일을 지운다 (2026-12-15 사용자 요청; 230 GB가 쌓인 적이 있다). 실행 중인 세션의 파일은 지우지 않는다.
-- 사용자에게 보이는 글은 한국어, 짧은 문장 (ASD-STE100 약 80%)으로 쓴다. 사용자는 휴대폰으로 읽는다. 질문은 선택지와 함께 글로 쓴다.
+  - MATLAB을 닫거나 끄면 그 세션이 임시 폴더에 남긴 `.dmr` 파일을 지운다 (2026-12-15 사용자 요청, 230 GB가 쌓인 적이 있다).
 
-## 7. 알려진 한계와 미룬 일
+## 7. 지켜야 할 규칙
 
-- ROADMAP **옵션 목록**: 미룬 선택 사양 (⑬ 유압 압력 범위 검사 경고 모드, 미지정 시작값 등).
-- ROADMAP **개선 목록**:
-  - ⑨ BDF 걸음 선택의 희소·밀집 민감도 (058c).
-  - ⑩ 종속 상태 검출: 058e에서 최대곱 매칭 척도로 고쳤다. 구조적으로 특이한 망 안의 작은 항은 허용 오차 사다리로 1/R ≳ 1e-14까지만 처리한다.
-- 고장 (Fault) 기능은 옵션 목록에 있다 (053).
+- 저장소는 **공개**다. 개인 이메일, 사용자 절대 경로, API 키를 커밋하지 않는다. 커밋 이메일은 GitHub noreply 주소를 쓴다.
+- MathWorks 파일과 Simscape `.ssc` 본문을 저장소에 넣지 않는다. 식은 우리 기호로 다시 쓴다.
+- 코드 규칙은 `AGENTS.md`를 따른다 (한국어 주석과 문서, 영어 식별자, 공개 함수 docstring에 식, `if ... throw` 검사, BOM 없는 UTF-8).
+- 정리 규칙 (`test/cleanup.jl`): 모든 `.jl`에서 `if !(`, `== false`, `== true` 금지. 첫 줄 `#`, docstring 첫 줄 서명 검사. docstring 첫 줄에 `Type{D}` 금지.
+- 일부 파일은 CRLF 줄 끝을 쓴다 (`ROADMAP.md`, `docs/simscape-inventory.csv`, `docs/progress.md`, `NuriNetwork.jl`, `network_case.jl`, `runtests.jl` 등). 고칠 때 줄 끝을 유지한다.
+- 사용자에게 보이는 글은 한국어, 짧은 문장 (ASD-STE100 약 80%)으로 쓴다. 사용자는 휴대폰으로 읽는다.
 
-## 8. 최근 작업 요약
+## 8. 알려진 한계와 주의점
 
-| 작업 | 내용 |
+- ROADMAP **옵션 목록**: 미룬 선택 사양 (⑬ 유압 압력 범위 검사 경고 모드, ⑭ TL 관 압축성 없는 모드, ⑮ 반완전·실제 기체, 고장 기능 등).
+- ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
+- 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
+- 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
+- 유동: 옥트리는 검사 체적 힘만 지원하고 VTK 출력은 오류를 낸다. BDIM κ1 식은 2π로 나누고, 압력 면 적분은 이번 단계 압력 하나를 쓴다 (평균하면 저항 +58%).
+- 루트 `test/runtests.jl`은 패키지 시험을 패키지마다 별도 모듈에서 돌린다 (이름 충돌 때문).
+
+## 9. 최근 작업 요약 (2026-12-17 ~ 12-19)
+
+| PR | 내용 |
 |---|---|
-| 058f | 유압-기계 변환기 2개 (병진, 회전; 압축성 있음·없음, 변위 계산·입력). 기준해와 1.5e-9, Simscape와 2.7e-9 안 |
-| 058e | 종속 상태 검출의 척도 수정 (NuriCore `matching_scaling`, MC64 방식). 센서 + 큰 저항 회로가 R = 1e20까지 돎 |
-| 058d | 유압 분야와 블록 21개 |
-| 058a~058c | 등온 액체 분야, Pipe (IL), 기계 변환기 3개 |
-| 057a~057f | AB 회전, PB 병진 블록과 마찰, 구동기, Wheel and Axle, Cam and Follower |
+| #46 | DFG 3D-3Z 옥트리 몸 근처 H/128: c_D,max +9.3% → +6.1% |
+| #47 | lib_electrical 정리 규칙 시험 실패 고침 |
+| #45 | 계획표 `docs/plan.md` |
+| #44 | Driveline 206d~208: LSD, 하중·차량, 체인·벨트·막대·전지·전동기·크랭크 15개 |
+| #43 | 106·107: 3D 유동 비정상 흐름, 움직이는 몸, 옥트리 격자 |
+| #42 | 206c 공통 풀이기: 변속 중 클러치 동시 잠김 (CR-CR 2~4단) |
+| #41 | 유압 기본 유체 Skydrol LD-4 |
+| #39, #40 | 103b 구조 영향 기준 defeaturing |
+| #38, #36, #34, #29, #28, #25 | Fluids Pipe (IL), Pipe (TL), 고정 용량 펌프·모터 (IL) |
+| #30, #27 | 밸브 409, 410 (작동기·서보 실린더, 유량 분배기, 팽창 밸브) |
+| #23, #24, #26 | Driveline 변속기 6종, 기존 블록 `.ssc` 맞추기 |
+| #21, #22, #32 | 굽은 관 Pipe Bend (TL, G, MA) |
+| #18 | 작업 폴더 부품 등록 함수, Electrical 176 + Battery 13 |
+| #3~#9 | 3D 기반, 기구 동역학, 열전도, 구조, 유동, 좌굴 |
