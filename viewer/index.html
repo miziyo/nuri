@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuri 결과 뷰어</title>
+<link rel="stylesheet" href="vendor/uPlot.min.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/uPlot.iife.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <h1>Nuri 결과 뷰어</h1>
+  <div class="pickers">
+    <label>묶음 <select id="family"></select></label>
+    <label>사례 <select id="case"></select></label>
+  </div>
+  <nav class="tabs">
+    <button id="tab-graph" class="active" type="button">그래프</button>
+    <button id="tab-scene" type="button">3D</button>
+  </nav>
+</header>
+<main>
+  <section id="graph-view">
+    <div id="columns" class="chips"></div>
+    <p id="summary" class="summary"></p>
+    <div id="plot-values"></div>
+    <div id="plot-diff"></div>
+    <div id="table-view"></div>
+  </section>
+  <section id="scene-view" hidden>
+    <p id="scene-note" class="summary"></p>
+    <div id="scene-canvas"></div>
+    <div class="player">
+      <button id="play" type="button">▶</button>
+      <input id="time" type="range" min="0" max="1000" value="0">
+      <span id="time-label">0.00 s</span>
+      <select id="speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+    </div>
+  </section>
+  <p id="status" class="status">불러오는 중…</p>
+</main>
+<footer>보기 전용. 데이터: <code>benchmarks/data</code>. 실선 = 기준해, 점선·반투명 = Simscape.</footer>
+</body>
+</html>
