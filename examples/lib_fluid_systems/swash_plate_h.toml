@@ -1,0 +1,84 @@
+[case]
+name = "swash_plate_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "velocity"
+type = "constant"
+value = 0.0015
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 5.3
+
+[[block]]
+name = "force"
+type = "constant"
+value = 150.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "actuator"
+type = "controlled_velocity_source"
+nodes = ["inlet", "ground"]
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["drive", "ground"]
+
+[[block.component]]
+name = "load"
+type = "controlled_force_source"
+nodes = ["p", "ground"]
+
+[[block.component]]
+name = "reaction"
+type = "force_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "shaft"
+type = "torque_sensor"
+nodes = ["drive", "s"]
+
+[[block.component]]
+name = "piston"
+type = "translational_motion_sensor"
+nodes = ["p", "ground"]
+
+[[block.component]]
+name = "plate"
+type = "swash_plate_h"
+nodes = ["a", "p", "s"]
+phase_angle = 0.4
+act_init_disp = 0.009
+
+[[block.component]]
+name = "angle"
+type = "angle_sensor_h"
+nodes = ["s"]
+phase_angle = 0.4
+
+[[connection]]
+from = "velocity:1"
+to = "net:1"
+
+[[connection]]
+from = "speed:1"
+to = "net:2"
+
+[[connection]]
+from = "force:1"
+to = "net:3"

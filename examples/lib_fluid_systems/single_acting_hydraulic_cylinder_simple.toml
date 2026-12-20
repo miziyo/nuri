@@ -1,0 +1,63 @@
+[case]
+name = "single_acting_hydraulic_cylinder_simple"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.07
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "supply"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "inlet"]
+source_type = "constant"
+commanded_pressure = 1e6
+
+[[block.component]]
+name = "meter_a"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "driver"
+type = "controlled_velocity_source"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "force"
+type = "force_sensor"
+nodes = ["s", "r"]
+
+[[block.component]]
+name = "cylinder"
+type = "single_acting_hydraulic_cylinder_simple"
+nodes = ["a", "r", "ground"]
+init_pos = 0.05
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

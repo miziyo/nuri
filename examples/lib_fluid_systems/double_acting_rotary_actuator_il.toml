@@ -1,0 +1,97 @@
+[case]
+name = "double_acting_rotary_actuator_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 2.0
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["supply"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_il"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "flow_a"
+type = "flow_rate_sensor_il"
+nodes = ["supply", "inlet_flow"]
+
+[[block.component]]
+name = "loss_a"
+type = "flow_resistance_il"
+nodes = ["inlet_flow", "a"]
+delta_p_nominal = 3e5
+mdot_nominal = 0.2
+laminar_fraction = 0.2
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "load"
+type = "torque_sensor"
+nodes = ["shaft", "rod"]
+
+[[block.component]]
+name = "actuator"
+type = "double_acting_rotary_actuator_il"
+nodes = ["a", "b", "rod", "ground"]
+theta0 = 0.2
+dynamic_compressibility = true
+volume_displacement_B = 7e-5
+dead_volume_A = 0.005
+dead_volume_B = 0.004
+p0_A = 3e6
+p0_B = 1.2e6
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_il"
+nodes = ["return"]
+pressure_spec = "specified"
+reservoir_pressure = 1.2e6
+
+[[block.component]]
+name = "flow_b"
+type = "flow_rate_sensor_il"
+nodes = ["return", "return_flow"]
+
+[[block.component]]
+name = "loss_b"
+type = "flow_resistance_il"
+nodes = ["return_flow", "b"]
+delta_p_nominal = 3e5
+mdot_nominal = 0.2
+laminar_fraction = 0.2
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

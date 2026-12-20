@@ -1,0 +1,55 @@
+[case]
+name = "cylinder_friction_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.2
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "pressure_a"
+type = "reservoir_il"
+nodes = ["a"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "pressure_b"
+type = "reservoir_il"
+nodes = ["b"]
+pressure_spec = "specified"
+reservoir_pressure = 2e6
+
+[[block.component]]
+name = "driver"
+type = "controlled_velocity_source"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "force"
+type = "force_sensor"
+nodes = ["s", "r"]
+
+[[block.component]]
+name = "friction"
+type = "cylinder_friction_il"
+nodes = ["a", "b", "r", "ground"]
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

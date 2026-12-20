@@ -1,0 +1,82 @@
+[case]
+name = "centrifugal_pump_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "constant"
+value = 0.4
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 185.3539665617978
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["supply"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_il"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "meter_a"
+type = "flow_rate_sensor_il"
+nodes = ["supply", "a"]
+
+[[block.component]]
+name = "source"
+type = "flow_rate_source_il"
+nodes = ["b", "supply"]
+
+[[block.component]]
+name = "pressure"
+type = "pressure_sensor_il"
+nodes = ["b"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["shaft", "rotor"]
+
+[[block.component]]
+name = "pump"
+type = "centrifugal_pump_il"
+nodes = ["a", "b", "rotor", "ground"]
+capacity_ref_nominal = 0.00075
+head_ref_nominal = 40.0
+power_ref_nominal = 850.0
+
+[[connection]]
+from = "flow:1"
+to = "net:1"
+
+[[connection]]
+from = "speed:1"
+to = "net:2"

@@ -1,0 +1,58 @@
+[case]
+name = "valve_plate_orifice_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "angle"
+type = "ramp"
+slope = 0.13
+start_time = 0.0
+initial_output = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "isothermal_liquid_properties_il"
+nodes = ["inlet"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "supply"
+type = "reservoir_il"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "sink"
+type = "reservoir_il"
+nodes = ["b"]
+pressure_spec = "specified"
+reservoir_pressure = 1e6
+
+[[block.component]]
+name = "meter"
+type = "flow_rate_sensor_il"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "plate"
+type = "valve_plate_orifice_il"
+nodes = ["a", "b"]
+
+[[connection]]
+from = "angle:1"
+to = "net:1"

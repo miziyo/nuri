@@ -1,0 +1,106 @@
+[case]
+name = "double_acting_actuator_h_g"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.02
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "supply"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "inlet"]
+source_type = "constant"
+commanded_pressure = 3e6
+
+[[block.component]]
+name = "flow_a"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "line_a"]
+
+[[block.component]]
+name = "loss_a"
+type = "linear_hydraulic_resistance"
+nodes = ["line_a", "a"]
+resistance = 2e9
+
+[[block.component]]
+name = "drive"
+type = "controlled_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "load"
+type = "force_sensor"
+nodes = ["shaft", "rod"]
+
+[[block.component]]
+name = "actuator"
+type = "double_acting_actuator_h_g"
+nodes = ["a", "b", "rod", "ground", "wall"]
+x0 = 0.02
+stiff_coeff = 1e8
+compressibility = true
+piston_area_B = 0.007
+dead_volume_A = 0.005
+dead_volume_B = 0.002
+p0_A = 3e6
+p0_B = 6e5
+T0_B = 300.0
+
+[[block.component]]
+name = "gas_supply"
+type = "reservoir_g"
+nodes = ["return"]
+pressure_spec = "specified"
+reservoir_pressure = 6e5
+reservoir_temperature = 300.0
+area_A = 1e-3
+
+[[block.component]]
+name = "flow_b"
+type = "flow_rate_sensor_g"
+nodes = ["return", "return_flow"]
+
+[[block.component]]
+name = "gas_loss"
+type = "flow_resistance_g"
+nodes = ["return_flow", "b"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.002
+area = 1e-3
+laminar_fraction = 0.2
+
+[[block.component]]
+name = "gas_state"
+type = "pressure_temperature_sensor_g"
+nodes = ["b"]
+temperature = true
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

@@ -1,0 +1,86 @@
+[case]
+name = "pressure_compensated_pump_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-15
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 120.0
+
+[[block]]
+name = "control"
+type = "sine_wave"
+amplitude = 500000.0
+bias = 10300000.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "isothermal_liquid_properties_il"
+nodes = ["inlet"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "supply"
+type = "reservoir_il"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "return"
+type = "reservoir_il"
+nodes = ["outlet"]
+pressure_spec = "specified"
+reservoir_pressure = 7e6
+
+[[block.component]]
+name = "flow"
+type = "flow_rate_sensor_il"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["shaft", "rotor"]
+
+[[block.component]]
+name = "pilot"
+type = "pressure_source_il"
+nodes = ["inlet", "x"]
+
+[[block.component]]
+name = "machine"
+type = "pressure_compensated_pump_il"
+nodes = ["a", "outlet", "rotor", "ground", "x", "inlet"]
+displacement_dynamics = true
+p_control = 10300000.0
+tau = 0.1
+
+[[connection]]
+from = "speed:1"
+to = "net:1"
+
+[[connection]]
+from = "control:1"
+to = "net:2"

@@ -1,0 +1,74 @@
+[case]
+name = "interface_2p_g"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "pressure"
+type = "sine_wave"
+amplitude = 12500.0
+bias = 200000.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_2p"
+nodes = ["source"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+reservoir_temperature = 450.0
+area_A = 0.001
+
+[[block.component]]
+name = "measure_left"
+type = "flow_rate_sensor_2p"
+nodes = ["source", "left"]
+
+[[block.component]]
+name = "interface"
+type = "interface_2p_g"
+nodes = ["left", "right"]
+area = 0.001
+
+[[block.component]]
+name = "state"
+type = "pressure_temperature_sensor_g"
+nodes = ["right"]
+temperature = true
+
+[[block.component]]
+name = "measure_right"
+type = "flow_rate_sensor_g"
+nodes = ["right", "out"]
+
+[[block.component]]
+name = "loss"
+type = "flow_resistance_g"
+nodes = ["out", "return"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.002
+laminar_fraction = 0.2
+area = 0.001
+
+[[block.component]]
+name = "sink"
+type = "reservoir_g"
+nodes = ["return"]
+pressure_input = true
+reservoir_temperature = 435.0
+area_A = 0.001
+
+[[connection]]
+from = "pressure:1"
+to = "net:1"

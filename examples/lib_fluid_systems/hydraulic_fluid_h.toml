@@ -1,0 +1,70 @@
+[case]
+name = "hydraulic_fluid_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-16
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "sine_wave"
+amplitude = 5e-7
+bias = 1e-6
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "hydraulic_fluid_h"
+nodes = ["inlet"]
+SelFluid = "skydrol_ld_4"
+SysTemp = 333.15
+TrapAir = 0.005
+ViscDerFactor = 1.0
+
+[[block.component]]
+name = "source"
+type = "hydraulic_flow_rate_source"
+nodes = ["ground", "inlet"]
+
+[[block.component]]
+name = "meter"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "pipe"
+type = "hydraulic_resistive_tube"
+nodes = ["a", "b"]
+d_in = 0.01
+length = 5.0
+length_ad = 1.0
+
+[[block.component]]
+name = "loss"
+type = "hydraulic_pressure_sensor"
+nodes = ["a", "b"]
+
+[[block.component]]
+name = "pressure"
+type = "hydraulic_pressure_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "chamber"
+type = "constant_volume_hydraulic_chamber"
+nodes = ["b"]
+ch_volume = 0.001
+pressure = 0.0
+
+[[connection]]
+from = "flow:1"
+to = "net:1"

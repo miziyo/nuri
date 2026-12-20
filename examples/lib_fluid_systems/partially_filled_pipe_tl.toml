@@ -1,0 +1,71 @@
+[case]
+name = "partially_filled_pipe_tl"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "submerged"
+type = "constant"
+value = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "reservoir_a"
+type = "reservoir_tl"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 300000.0
+reservoir_temperature = 293.15
+area = 0.00023
+
+[[block.component]]
+name = "meter_a"
+type = "flow_rate_sensor_tl"
+nodes = ["n0", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "reservoir_b"
+type = "reservoir_tl"
+nodes = ["n1"]
+pressure_spec = "specified"
+reservoir_pressure = 350000.0
+reservoir_temperature = 293.15
+area = 0.00023
+
+[[block.component]]
+name = "meter_b"
+type = "flow_rate_sensor_tl"
+nodes = ["n1", "b"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "pipe"
+type = "partially_filled_pipe_tl"
+nodes = ["a", "b"]
+length = 10.0
+area = 0.00023
+Dh = 0.014
+length_add = 3.0
+elevation_drop = 3.0
+level_init = 1.5
+# 시변 압력을 쓰면 시작 시점의 두 절대압 평균 [Pa]을 지정한다.
+# reference_pressure = 325000.0
+roughness = 2e-5
+shape_factor = 78.0
+Re_lam = 1600.0
+Re_tur = 3600.0
+T0 = 293.15
+
+[[connection]]
+from = "submerged:1"
+to = "net:1"

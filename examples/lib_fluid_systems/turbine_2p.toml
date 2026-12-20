@@ -1,0 +1,86 @@
+[case]
+name = "turbine_2p"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 1000.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "supply"
+type = "reservoir_2p"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 202650.0
+reservoir_temperature = 540.0
+area_A = 0.01
+
+[[block.component]]
+name = "sink"
+type = "reservoir_2p"
+nodes = ["outlet"]
+pressure_spec = "specified"
+reservoir_pressure = 101325.0
+reservoir_temperature = 460.0
+area_A = 0.01
+
+[[block.component]]
+name = "measure_a"
+type = "flow_rate_sensor_2p"
+nodes = ["inlet", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "measure_b"
+type = "flow_rate_sensor_2p"
+nodes = ["outlet", "b"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["shaft", "rotor"]
+
+[[block.component]]
+name = "temp_a"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["a"]
+pressure = false
+temperature = true
+internal_energy = false
+
+[[block.component]]
+name = "temp_b"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["b"]
+pressure = false
+temperature = true
+internal_energy = false
+
+[[block.component]]
+name = "machine"
+type = "turbine_2p"
+nodes = ["a", "b", "rotor", "ground"]
+area_A = 0.01
+area_B = 0.01
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

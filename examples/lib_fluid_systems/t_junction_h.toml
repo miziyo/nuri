@@ -1,0 +1,97 @@
+[case]
+name = "t_junction_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "drive_a"
+type = "sine_wave"
+amplitude = 30000.0
+bias = 2e6
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "drive_b"
+type = "sine_wave"
+amplitude = 19000.0
+bias = 2e6
+frequency_SI = 1.0
+phase = 3.141592653589793
+
+[[block]]
+name = "drive_branch"
+type = "sine_wave"
+amplitude = 8000.0
+bias = 2e6
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["in_a"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "source_a"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "in_a"]
+source_type = "controlled"
+
+[[block.component]]
+name = "meter_a"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["in_a", "a"]
+
+[[block.component]]
+name = "source_b"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "in_b"]
+source_type = "controlled"
+
+[[block.component]]
+name = "meter_b"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["in_b", "b"]
+
+[[block.component]]
+name = "source_branch"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "in_branch"]
+source_type = "controlled"
+
+[[block.component]]
+name = "meter_branch"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["in_branch", "branch"]
+
+[[block.component]]
+name = "tee"
+type = "t_junction_h"
+nodes = ["a", "b", "branch"]
+
+[[connection]]
+from = "drive_a:1"
+to = "net:1"
+
+[[connection]]
+from = "drive_b:1"
+to = "net:2"
+
+[[connection]]
+from = "drive_branch:1"
+to = "net:3"

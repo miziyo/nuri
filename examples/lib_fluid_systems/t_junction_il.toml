@@ -1,0 +1,66 @@
+[case]
+name = "t_junction_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["r_a"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "tank_a"
+type = "reservoir_il"
+nodes = ["r_a"]
+pressure_spec = "specified"
+reservoir_pressure = 422000.0
+
+[[block.component]]
+name = "meter_a"
+type = "flow_rate_sensor_il"
+nodes = ["r_a", "a"]
+
+[[block.component]]
+name = "tank_b"
+type = "reservoir_il"
+nodes = ["r_b"]
+pressure_spec = "specified"
+reservoir_pressure = 402860.0
+
+[[block.component]]
+name = "meter_b"
+type = "flow_rate_sensor_il"
+nodes = ["r_b", "b"]
+
+[[block.component]]
+name = "tank_c"
+type = "reservoir_il"
+nodes = ["r_c"]
+pressure_spec = "specified"
+reservoir_pressure = 400000.0
+
+[[block.component]]
+name = "meter_c"
+type = "flow_rate_sensor_il"
+nodes = ["r_c", "c"]
+
+[[block.component]]
+name = "junction"
+type = "t_junction_il"
+nodes = ["a", "b", "c"]
+area_main = 0.00033
+area_branch = 0.00016
+junction_spec = "crane"
+configuration = "diverging_from_a"

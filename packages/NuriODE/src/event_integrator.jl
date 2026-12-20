@@ -8,8 +8,9 @@ function event_solver(problem, method, first_stop_s)
     throw(ArgumentError("state events need method DormandPrince, BDF or NDF; fixed-step methods handle events in NuriSystem.simulate"))
 end
 
-event_step!(solver::DormandPrinceIntegrator, stop_s) = advance_dopri5_step!(solver, stop_s)
-event_step!(solver::BDFIntegrator, stop_s) = advance_bdf_step!(solver, stop_s)
+event_step!(solver::DormandPrinceIntegrator, stop_s, restarting=false) =
+    advance_dopri5_step!(solver, stop_s, restarting)
+event_step!(solver::BDFIntegrator, stop_s, restarting=false) = advance_bdf_step!(solver, stop_s, restarting)
 event_state(solver::DormandPrinceIntegrator) = solver.state
 event_state(solver::BDFIntegrator) = solver.work.x
 interpolate_event!(y, solver::DormandPrinceIntegrator, t) = dense_output!(y, solver, t)
@@ -164,11 +165,12 @@ end
 
 function find_event_step!(integrator, stop_s)
     # 재설정한 상태와 모드에서 다음 걸음의 시작 간격을 고른다.
-    if integrator.pending_restart
+    restarting = integrator.pending_restart
+    if restarting
         restart_event_solver!(integrator, stop_s)
     end
     left_s = integrator.time_s
-    event_step!(integrator.solver, stop_s)
+    event_step!(integrator.solver, stop_s, restarting)
     right_s = integrator.solver.time_s
     integrator.step_start_s = left_s
 

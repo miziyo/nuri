@@ -1,0 +1,55 @@
+[case]
+name = "constant_head_tank_lp"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-16
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "sine_wave"
+amplitude = 0.001
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "source"
+type = "hydraulic_flow_rate_source"
+nodes = ["ground", "inlet"]
+
+[[block.component]]
+name = "meter"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "pressure"
+type = "hydraulic_pressure_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "store"
+type = "constant_head_tank_lp"
+nodes = ["a"]
+
+[[connection]]
+from = "flow:1"
+to = "net:1"

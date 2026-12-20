@@ -1,0 +1,97 @@
+[case]
+name = "ejector_ma"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "supply"
+type = "reservoir_ma"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 600000.0
+reservoir_temperature = 340.0
+area_A = 0.01
+temperature_spec = "specified"
+humidity_spec = "specific_humidity"
+humidity = 0.004
+
+[[block.component]]
+name = "sink"
+type = "reservoir_ma"
+nodes = ["outlet"]
+pressure_spec = "specified"
+reservoir_pressure = 110000.0
+reservoir_temperature = 318.0
+area_A = 0.01
+temperature_spec = "specified"
+humidity_spec = "specific_humidity"
+humidity = 0.003
+
+[[block.component]]
+name = "secondary"
+type = "reservoir_ma"
+nodes = ["suction"]
+pressure_spec = "specified"
+reservoir_pressure = 100000.0
+reservoir_temperature = 310.0
+area_A = 0.01
+temperature_spec = "specified"
+humidity_spec = "specific_humidity"
+humidity = 0.011
+
+[[block.component]]
+name = "measure_a"
+type = "flow_rate_sensor_ma"
+nodes = ["inlet", "a"]
+energy_flow_measure = true
+vapor_flow_measure = true
+
+[[block.component]]
+name = "measure_b"
+type = "flow_rate_sensor_ma"
+nodes = ["outlet", "b"]
+energy_flow_measure = true
+vapor_flow_measure = true
+
+[[block.component]]
+name = "measure_s"
+type = "flow_rate_sensor_ma"
+nodes = ["suction", "s"]
+energy_flow_measure = true
+vapor_flow_measure = true
+
+[[block.component]]
+name = "temp_a"
+type = "pressure_temperature_sensor_ma"
+nodes = ["a"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "temp_b"
+type = "pressure_temperature_sensor_ma"
+nodes = ["b"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "temp_s"
+type = "pressure_temperature_sensor_ma"
+nodes = ["s"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "machine"
+type = "ejector_ma"
+nodes = ["a", "b", "s"]

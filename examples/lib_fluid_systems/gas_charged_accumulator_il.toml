@@ -1,0 +1,68 @@
+[case]
+name = "gas_charged_accumulator_il"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "sine_wave"
+amplitude = 0.064
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["supply"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_il"
+nodes = ["supply"]
+
+[[block.component]]
+name = "source"
+type = "flow_rate_source_il"
+nodes = ["supply", "out"]
+
+[[block.component]]
+name = "meter"
+type = "flow_rate_sensor_il"
+nodes = ["out", "chamber"]
+
+[[block.component]]
+name = "storage"
+type = "gas_charged_accumulator_il"
+nodes = ["chamber"]
+capacity = 0.008
+liquid_volume = 0.0025
+dynamic_compressibility = true
+stiff_coeff = 1e10
+dead_volume = 4e-5
+p_precharge = 1e6
+k_sh = 1.4
+
+[[block.component]]
+name = "pressure"
+type = "pressure_sensor_il"
+pressure_measure = "absolute"
+nodes = ["chamber"]
+
+[[connection]]
+from = "flow:1"
+to = "net:1"

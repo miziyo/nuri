@@ -1,0 +1,68 @@
+[case]
+name = "y_junction_tl"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "tank_a"
+type = "reservoir_tl"
+nodes = ["r_a"]
+pressure_spec = "specified"
+reservoir_pressure = 406820.0
+reservoir_temperature = 307.0
+area = 0.00033
+
+[[block.component]]
+name = "meter_a"
+type = "flow_rate_sensor_tl"
+nodes = ["r_a", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "tank_b"
+type = "reservoir_tl"
+nodes = ["r_b"]
+pressure_spec = "specified"
+reservoir_pressure = 422000.0
+reservoir_temperature = 307.0
+area = 0.00033
+
+[[block.component]]
+name = "meter_b"
+type = "flow_rate_sensor_tl"
+nodes = ["r_b", "b"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "tank_c"
+type = "reservoir_tl"
+nodes = ["r_c"]
+pressure_spec = "specified"
+reservoir_pressure = 400000.0
+reservoir_temperature = 307.0
+area = 0.00016
+
+[[block.component]]
+name = "meter_c"
+type = "flow_rate_sensor_tl"
+nodes = ["r_c", "c"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "junction"
+type = "y_junction_tl"
+nodes = ["a", "b", "c"]
+area_main = 0.00033
+area_branch = 0.00016
+junction_spec = "custom"
+configuration = "diverging_from_b"
+k_main_diverge = 0.65
+k_branch_diverge = 1.7

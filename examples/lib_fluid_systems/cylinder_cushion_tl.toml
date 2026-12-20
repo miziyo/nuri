@@ -1,0 +1,60 @@
+[case]
+name = "cylinder_cushion_tl"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.02
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 330.0
+area = 0.01
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_tl"
+nodes = ["b"]
+pressure_spec = "specified"
+reservoir_pressure = 3.2e6
+reservoir_temperature = 310.0
+area = 0.01
+
+[[block.component]]
+name = "sensor"
+type = "flow_rate_sensor_tl"
+nodes = ["supply", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "driver"
+type = "controlled_velocity_source"
+nodes = ["r", "ground"]
+
+[[block.component]]
+name = "cushion"
+type = "cylinder_cushion_tl"
+nodes = ["a", "b", "r", "ground"]
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

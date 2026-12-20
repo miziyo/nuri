@@ -1,0 +1,74 @@
+[case]
+name = "fixed_displacement_pump_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.0
+bias = 188.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 900.0
+viscosity_kin = 18e-6
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "high"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "inlet"]
+source_type = "constant"
+commanded_pressure = 1.01e7
+
+[[block.component]]
+name = "low"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "t"]
+source_type = "constant"
+commanded_pressure = 1e5
+
+[[block.component]]
+name = "meter"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "p"]
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["s", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["s", "r"]
+
+[[block.component]]
+name = "pressure"
+type = "hydraulic_pressure_sensor"
+nodes = ["p", "t"]
+
+[[block.component]]
+name = "machine"
+type = "fixed_displacement_pump_h"
+nodes = ["p", "t", "r"]
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

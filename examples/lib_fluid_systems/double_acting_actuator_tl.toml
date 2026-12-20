@@ -1,0 +1,97 @@
+[case]
+name = "double_acting_actuator_tl"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.02
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 330.0
+area = 0.01
+
+[[block.component]]
+name = "flow_a"
+type = "flow_rate_sensor_tl"
+nodes = ["supply", "inlet_flow"]
+
+[[block.component]]
+name = "loss_a"
+type = "flow_resistance_tl"
+nodes = ["inlet_flow", "a"]
+delta_p_nominal = 3e5
+mdot_nominal = 0.2
+laminar_fraction = 0.2
+area = 0.01
+
+[[block.component]]
+name = "drive"
+type = "controlled_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "load"
+type = "force_sensor"
+nodes = ["shaft", "rod"]
+
+[[block.component]]
+name = "actuator"
+type = "double_acting_actuator_tl"
+nodes = ["a", "b", "rod", "ground", "ha", "hb"]
+x0 = 0.02
+stiff_coeff = 1e8
+dynamic_compressibility = true
+piston_area_B = 0.007
+dead_volume_A = 0.005
+dead_volume_B = 0.004
+p0_A = 3e6
+T0_A = 330.0
+T0_B = 310.0
+p0_B = 1.2e6
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_tl"
+nodes = ["return"]
+pressure_spec = "specified"
+reservoir_pressure = 1.2e6
+reservoir_temperature = 310.0
+area = 0.01
+
+[[block.component]]
+name = "flow_b"
+type = "flow_rate_sensor_tl"
+nodes = ["return", "return_flow"]
+
+[[block.component]]
+name = "loss_b"
+type = "flow_resistance_tl"
+nodes = ["return_flow", "b"]
+delta_p_nominal = 3e5
+mdot_nominal = 0.2
+laminar_fraction = 0.2
+area = 0.01
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

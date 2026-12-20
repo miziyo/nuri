@@ -1,0 +1,58 @@
+[case]
+name = "local_resistance_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "drive"
+type = "sine_wave"
+amplitude = 35000.0
+bias = 1e6
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "supply"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "inlet"]
+source_type = "controlled"
+
+[[block.component]]
+name = "sink"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "b"]
+source_type = "constant"
+commanded_pressure = 1e6
+
+[[block.component]]
+name = "meter"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "fitting"
+type = "local_resistance_h"
+nodes = ["a", "b"]
+
+[[connection]]
+from = "drive:1"
+to = "net:1"

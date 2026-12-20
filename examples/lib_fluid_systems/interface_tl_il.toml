@@ -1,0 +1,82 @@
+[case]
+name = "interface_tl_il"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "pressure"
+type = "sine_wave"
+amplitude = 12500.0
+bias = 200000.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["right"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["source"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+reservoir_temperature = 330.0
+area = 0.001
+
+[[block.component]]
+name = "measure_left"
+type = "flow_rate_sensor_tl"
+nodes = ["source", "left"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "interface"
+type = "interface_tl_il"
+nodes = ["left", "right"]
+area_TL = 0.001
+T_interface = 310.0
+
+[[block.component]]
+name = "state"
+type = "pressure_temperature_sensor_tl"
+nodes = ["left"]
+temperature = true
+
+[[block.component]]
+name = "measure_right"
+type = "flow_rate_sensor_il"
+nodes = ["right", "out"]
+
+[[block.component]]
+name = "loss"
+type = "flow_resistance_il"
+nodes = ["out", "return"]
+delta_p_nominal = 1e4
+mdot_nominal = 0.2
+laminar_fraction = 0.2
+
+[[block.component]]
+name = "sink"
+type = "reservoir_il"
+nodes = ["return"]
+pressure_input = true
+
+[[connection]]
+from = "pressure:1"
+to = "net:1"

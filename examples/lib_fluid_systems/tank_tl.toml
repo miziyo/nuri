@@ -1,0 +1,72 @@
+[case]
+name = "tank_tl"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "sine_wave"
+amplitude = 0.32
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["supply"]
+area = 1e-4
+reservoir_temperature = 330.0
+
+[[block.component]]
+name = "source"
+type = "flow_rate_source_tl"
+nodes = ["supply", "out"]
+area = 1e-4
+
+[[block.component]]
+name = "meter"
+type = "flow_rate_sensor_tl"
+nodes = ["out", "chamber"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "storage"
+type = "tank_tl"
+nodes = ["chamber", "wall"]
+tank_area = 0.004
+level = 0.75
+inlet_heights = [0.1]
+inlet_areas = [1e-4]
+T_I = 310.0
+
+[[block.component]]
+name = "pressure"
+type = "pressure_temperature_sensor_tl"
+temperature = true
+nodes = ["chamber"]
+
+[[block.component]]
+name = "temperature"
+type = "temperature_sensor"
+nodes = ["wall", "ground"]
+
+[[block.component]]
+name = "heat"
+type = "heat_flow_rate_source"
+nodes = ["ground", "wall"]
+heat_flow = 0.0
+
+[[connection]]
+from = "flow:1"
+to = "net:1"

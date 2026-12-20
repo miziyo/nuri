@@ -1,0 +1,123 @@
+[case]
+name = "jet_pump_tl"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "drive"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "draw"
+type = "constant"
+value = 0.4
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "reservoir0"
+type = "reservoir_tl"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 314.0
+
+[[block.component]]
+name = "reservoir1"
+type = "reservoir_tl"
+nodes = ["n1"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 314.0
+
+[[block.component]]
+name = "reservoir2"
+type = "reservoir_tl"
+nodes = ["n2"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 314.0
+
+[[block.component]]
+name = "primary"
+type = "flow_rate_source_tl"
+nodes = ["n0", "up"]
+
+[[block.component]]
+name = "secondary"
+type = "flow_rate_source_tl"
+nodes = ["n1", "side"]
+
+[[block.component]]
+name = "p_a"
+type = "pressure_temperature_sensor_tl"
+nodes = ["a"]
+
+[[block.component]]
+name = "p_s"
+type = "pressure_temperature_sensor_tl"
+nodes = ["s"]
+
+[[block.component]]
+name = "meter_a"
+type = "flow_rate_sensor_tl"
+nodes = ["up", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "meter_s"
+type = "flow_rate_sensor_tl"
+nodes = ["side", "s"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "meter_b"
+type = "flow_rate_sensor_tl"
+nodes = ["n2", "b"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "T_a"
+type = "pressure_temperature_sensor_tl"
+nodes = ["a"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "T_s"
+type = "pressure_temperature_sensor_tl"
+nodes = ["s"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "T_b"
+type = "pressure_temperature_sensor_tl"
+nodes = ["b"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "pump"
+type = "jet_pump_tl"
+nodes = ["a", "s", "b"]
+nozzle_area = 1e-4
+area_ratio_nozzle_throat = 0.25
+area_ratio_diffuser = 0.25
+
+[[connection]]
+from = "drive:1"
+to = "net:1"
+
+[[connection]]
+from = "draw:1"
+to = "net:2"

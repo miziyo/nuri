@@ -1,0 +1,84 @@
+[case]
+name = "jet_pump_h"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-16
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "drive"
+type = "sine_wave"
+amplitude = 0.0
+bias = 500000.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "fluid"
+type = "custom_hydraulic_fluid"
+nodes = ["inlet"]
+density = 870.0
+viscosity_kin = 2e-5
+bulk = 1.5e9
+alpha = 0.0
+
+[[block.component]]
+name = "source"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "inlet"]
+
+[[block.component]]
+name = "meter"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "outlet"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "discharge"]
+source_type = "constant"
+commanded_pressure = 300000.0
+
+[[block.component]]
+name = "second"
+type = "hydraulic_flow_rate_sensor"
+nodes = ["discharge", "b"]
+
+[[block.component]]
+name = "pressure"
+type = "hydraulic_pressure_sensor"
+nodes = ["a", "ground"]
+
+[[block.component]]
+name = "supply"
+type = "hydraulic_pressure_sensor"
+nodes = ["b", "ground"]
+
+[[block.component]]
+name = "delivery"
+type = "hydraulic_pressure_source"
+nodes = ["ground", "p"]
+source_type = "constant"
+commanded_pressure = 300000.0
+
+[[block.component]]
+name = "backpressure"
+type = "hydraulic_pressure_sensor"
+nodes = ["p", "ground"]
+
+[[block.component]]
+name = "pump"
+type = "jet_pump_h"
+nodes = ["a", "b", "p"]
+
+[[connection]]
+from = "drive:1"
+to = "net:1"

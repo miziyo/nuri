@@ -120,10 +120,11 @@ function prepare_newton_matrix!(integrator, q, leading)
     return true
 end
 
-function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
+function advance_bdf_step!(integrator::BDFIntegrator, stop_s, restarting=false)
     work = integrator.work
     t = integrator.time_s
     failures_this_step = 0
+    failed_before = integrator.failed_steps
     while true
         order_limit = integrator.method.variable_order ? integrator.q : integrator.method.order
         q = min(order_limit, integrator.history_count - 1)
@@ -142,10 +143,13 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
             end
             change_step!(integrator, step_s, step_s / integrator.step_s, q)
         end
-        if step_s < 16 * eps(max(abs(t), 1.0))
+        # 재시작 직후의 짧은 잔여 구간도 실제로 푼다. 실패한 간격을 다시 늘리지는 않는다.
+        next_time_s = reaches_stop ? stop_s : t + step_s
+        tiny = step_s < 16 * eps(max(abs(t), 1.0))
+        final_restart = restarting && reaches_stop && integrator.failed_steps == failed_before
+        if next_time_s <= t || (tiny && !final_restart)
             throw(NuriCore.ConvergenceError("BDF step size too small at t = $t"))
         end
-        next_time_s = reaches_stop ? stop_s : t + step_s
 
         coefficients = integrator.coefficients[q]
         kappa_gamma = integrator.kappa_gamma[q]

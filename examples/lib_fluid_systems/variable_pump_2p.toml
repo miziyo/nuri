@@ -1,0 +1,93 @@
+[case]
+name = "variable_pump_2p"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 120.0
+
+[[block]]
+name = "displacement"
+type = "constant"
+# 22 cm³/rev를 m³/rad로 환산한다.
+value = 0.0000035014087480216976
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "supply"
+type = "reservoir_2p"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+reservoir_temperature = 295.0
+
+[[block.component]]
+name = "return"
+type = "reservoir_2p"
+nodes = ["outlet"]
+pressure_spec = "specified"
+reservoir_pressure = 7e6
+reservoir_temperature = 338.0
+
+[[block.component]]
+name = "flow_a"
+type = "flow_rate_sensor_2p"
+nodes = ["inlet", "a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "flow_b"
+type = "flow_rate_sensor_2p"
+nodes = ["outlet", "b"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["shaft", "rotor"]
+
+[[block.component]]
+name = "temp_a"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["a"]
+pressure = false
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "temp_b"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["b"]
+pressure = false
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "machine"
+type = "variable_displacement_pump_2p"
+nodes = ["a", "b", "rotor", "ground"]
+displacement_nominal = 4.77464829275686e-6
+
+[[connection]]
+from = "speed:1"
+to = "net:1"
+
+[[connection]]
+from = "displacement:1"
+to = "net:2"

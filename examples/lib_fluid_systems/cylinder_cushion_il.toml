@@ -1,0 +1,64 @@
+[case]
+name = "cylinder_cushion_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 0.02
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["supply"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_il"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_il"
+nodes = ["b"]
+pressure_spec = "specified"
+reservoir_pressure = 3.2e6
+
+[[block.component]]
+name = "sensor"
+type = "flow_rate_sensor_il"
+nodes = ["supply", "a"]
+
+[[block.component]]
+name = "driver"
+type = "controlled_velocity_source"
+nodes = ["r", "ground"]
+
+[[block.component]]
+name = "cushion"
+type = "cylinder_cushion_il"
+nodes = ["a", "b", "r", "ground"]
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

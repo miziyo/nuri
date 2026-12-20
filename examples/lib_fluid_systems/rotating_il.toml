@@ -1,0 +1,79 @@
+[case]
+name = "rotating_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-8
+absolute_tolerance = 1e-11
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "sine_wave"
+amplitude = 400.0
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["supply"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_il"
+nodes = ["supply"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "outlet"
+type = "reservoir_il"
+nodes = ["b"]
+pressure_spec = "specified"
+reservoir_pressure = 3.1e6
+
+[[block.component]]
+name = "flow"
+type = "flow_rate_sensor_il"
+nodes = ["supply", "a"]
+
+[[block.component]]
+name = "channel"
+type = "rotating_channel_il"
+nodes = ["a", "b"]
+r_B = 0.06
+channel_area = 1e-4
+
+[[block.component]]
+name = "piston"
+type = "rotating_cylinder_force_il"
+nodes = ["b", "rod", "ground"]
+r_outer = 0.1
+r_inner = 0.05
+r_fluid = 0.06
+mech_orientation = "positive"
+
+[[block.component]]
+name = "force"
+type = "force_sensor"
+nodes = ["rod", "ground"]
+
+[[connection]]
+from = "speed:1"
+to = "net:1"
+
+[[connection]]
+from = "speed:1"
+to = "net:2"

@@ -205,7 +205,7 @@ function dopri5_trial!(integrator, step_s, next_time_s)
     return sqrt(squared_error / length(y))
 end
 
-function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
+function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s, restarting=false)
     t = integrator.time_s
     safety = 0.9
     fac1 = 0.2
@@ -217,7 +217,7 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
         step_s = proposed_step_s
         next_time_s = t + step_s
         # 짧은 잔여 걸음이 남지 않도록 1% 안의 목표 시각에 바로 맞춘다.
-        reaches_stop = t + 1.01 * step_s > stop_s
+        reaches_stop = t + 1.01 * step_s > stop_s || (restarting && step_s == stop_s - t)
         if reaches_stop
             remaining_s = stop_s - t
             if remaining_s > integrator.method.maximum_step_s
@@ -230,7 +230,11 @@ function advance_dopri5_step!(integrator::DormandPrinceIntegrator, stop_s)
                 next_time_s = stop_s
             end
         end
-        if 0.1 * abs(step_s) <= abs(t) * 2.3e-16
+        # 사건 재시작 뒤에 몇 ulp만 남아도 목표에 정확히 닿는 마지막 시도는 오차를 검사한다.
+        # 거부 직후나 실제로 시각이 늘지 않는 경우에는 최소 간격 검사를 유지한다.
+        tiny = 0.1 * abs(step_s) <= abs(t) * 2.3e-16
+        final_restart = restarting && reaches_stop && !integrator.rejected
+        if next_time_s <= t || (tiny && !final_restart)
             throw(NuriCore.ConvergenceError("DormandPrince step size too small at t = $t"))
         end
 

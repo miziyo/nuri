@@ -1,0 +1,98 @@
+[case]
+name = "tank_g_tl"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-12
+absolute_tolerance = 1e-14
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "sine_wave"
+amplitude = 0.32
+bias = 0.0
+frequency_SI = 1.0
+phase = 0.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet"
+type = "reservoir_tl"
+nodes = ["supply"]
+area = 1e-4
+reservoir_temperature = 330.0
+
+[[block.component]]
+name = "source"
+type = "flow_rate_source_tl"
+nodes = ["supply", "out"]
+area = 1e-4
+
+[[block.component]]
+name = "meter"
+type = "flow_rate_sensor_tl"
+nodes = ["out", "chamber"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "storage"
+type = "tank_g_tl"
+nodes = ["g1", "g2", "gas_wall", "chamber", "wall"]
+volume_total = 0.009
+inlet_areas_A1B1 = [0.001, 0.001]
+p_gas = 250000.0
+T_gas = 300.0
+tank_area = 0.004
+level = 0.75
+inlet_heights = [0.1]
+inlet_areas = [1e-4]
+T_liquid = 310.0
+
+[[block.component]]
+name = "pressure"
+type = "pressure_temperature_sensor_tl"
+temperature = true
+nodes = ["chamber"]
+
+[[block.component]]
+name = "temperature"
+type = "temperature_sensor"
+nodes = ["wall", "ground"]
+
+[[block.component]]
+name = "heat"
+type = "heat_flow_rate_source"
+nodes = ["ground", "wall"]
+heat_flow = 0.0
+
+[[block.component]]
+name = "gas_sensor"
+type = "pressure_temperature_sensor_g"
+nodes = ["g1"]
+temperature = true
+
+[[block.component]]
+name = "gas_temperature"
+type = "temperature_sensor"
+nodes = ["gas_wall", "ground"]
+
+[[block.component]]
+name = "gas_heat"
+type = "heat_flow_rate_source"
+nodes = ["ground", "gas_wall"]
+heat_flow = 0.0
+
+[[block.component]]
+name = "cap"
+type = "cap_g"
+nodes = ["g2"]
+
+[[connection]]
+from = "flow:1"
+to = "net:1"

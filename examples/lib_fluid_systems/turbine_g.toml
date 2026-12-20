@@ -1,0 +1,82 @@
+[case]
+name = "turbine_g"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "speed"
+type = "constant"
+value = 1000.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "supply"
+type = "reservoir_g"
+nodes = ["inlet"]
+pressure_spec = "specified"
+reservoir_pressure = 202650.0
+reservoir_temperature = 540.0
+area_A = 1.0
+
+[[block.component]]
+name = "sink"
+type = "reservoir_g"
+nodes = ["outlet"]
+pressure_spec = "specified"
+reservoir_pressure = 101325.0
+reservoir_temperature = 460.0
+area_A = 1.0
+
+[[block.component]]
+name = "measure_a"
+type = "flow_rate_sensor_g"
+nodes = ["inlet", "a"]
+
+[[block.component]]
+name = "measure_b"
+type = "flow_rate_sensor_g"
+nodes = ["outlet", "b"]
+
+[[block.component]]
+name = "drive"
+type = "controlled_angular_velocity_source"
+nodes = ["shaft", "ground"]
+
+[[block.component]]
+name = "torque"
+type = "torque_sensor"
+nodes = ["shaft", "rotor"]
+
+[[block.component]]
+name = "temp_a"
+type = "pressure_temperature_sensor_g"
+nodes = ["a"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "temp_b"
+type = "pressure_temperature_sensor_g"
+nodes = ["b"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "machine"
+type = "turbine_g"
+nodes = ["a", "b", "rotor", "ground"]
+area_A = 1.0
+area_B = 1.0
+
+[[connection]]
+from = "speed:1"
+to = "net:1"

@@ -1,0 +1,83 @@
+[case]
+name = "jet_pump_il"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "drive"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "draw"
+type = "constant"
+value = 0.4
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "oil"
+type = "isothermal_liquid_properties_il"
+nodes = ["n0"]
+rho_L_atm = 870.0
+beta_L_atm = 1.5e9
+nu_atm = 2e-5
+air_fraction = 0.0
+
+[[block.component]]
+name = "reservoir0"
+type = "reservoir_il"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 3e6
+
+[[block.component]]
+name = "primary"
+type = "flow_rate_source_il"
+nodes = ["n0", "a"]
+
+[[block.component]]
+name = "secondary"
+type = "flow_rate_source_il"
+nodes = ["n0", "s"]
+
+[[block.component]]
+name = "p_a"
+type = "pressure_sensor_il"
+nodes = ["a"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "p_s"
+type = "pressure_sensor_il"
+nodes = ["s"]
+pressure_measure = "absolute"
+
+[[block.component]]
+name = "meter_b"
+type = "flow_rate_sensor_il"
+nodes = ["n0", "b"]
+
+[[block.component]]
+name = "pump"
+type = "jet_pump_il"
+nodes = ["a", "s", "b"]
+nozzle_area = 1e-4
+area_ratio_nozzle_throat = 0.25
+area_ratio_diffuser = 0.25
+
+[[connection]]
+from = "drive:1"
+to = "net:1"
+
+[[connection]]
+from = "draw:1"
+to = "net:2"
