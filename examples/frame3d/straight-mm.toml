@@ -1,0 +1,39 @@
+name = "straight-mm · 직선 관로 · 발열벽 냉각"
+units = "SI"
+
+[geometry]
+fluid = "straight-mm-fluid.stl"
+wall = "straight-mm-wall.stl"
+inlet = { at_m = [0.11684119995495652, -0.08258793483382428, 0.21963121708184527], normal = [-0.6277828004841348, -0.6732146319308543, -0.39073112848927377] }
+outlet = { at_m = [0.14195251197432193, -0.055659349556590104, 0.23526046222141622], normal = [0.6277828004841348, 0.6732146319308543, 0.39073112848927377] }
+contact = { at_m = [0.126621320190996, -0.08090878257457187, 0.23173616218121926], normal = [0.14825878415686541, -0.5962015279363887, 0.7890266605170219] }
+fixed = { at_m = [0.12810390803256466, -0.08687079785393577, 0.23962642878638948], normal = [0.14825878415686541, -0.5962015279363887, 0.7890266605170219] }
+fluid_probe_m = [0.1224372480189125, -0.07030267513209167, 0.22786265924752191]
+wall_probe_m = [0.12466112978126546, -0.0792456980511375, 0.23969805915527725]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 0.0001
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.8
+pressure_drop_Pa = 0.02  # 유량 또는 압력차 중 하나
+inlet_K = 293.15
+
+[wall]
+conductivity_W_mK = 4.0
+generation_W_m3 = 20000.0
+ambient_K = 293.15
+film_W_m2K = 60.0
+young_Pa = 7e10
+poisson = 0.30
+expansion_per_K = 2.3e-5
+reference_K = 293.15
+pressure_reference_Pa = 101325.0
+exterior_Pa = 101325.0
+
+[grid]
+temperature_goal_K = 0.05
+structure_levels = [8, 16, 24]  # 생략하면 자동 선택
+
+[frame]
+stl_unit = "mm"

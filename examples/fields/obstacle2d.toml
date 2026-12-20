@@ -1,0 +1,31 @@
+# 정지 원기둥이 있는 직사각 채널의 기동 구간. 유동의 두께는 힘 환산에만 쓰인다.
+[case]
+name = "channel_obstacle"
+solver = "flow2d"
+[domain]
+upper = [0.4,0.1]
+thickness = 0.01
+[[geometry.shapes]]
+type = "circle"
+center = [0.12,0.05]
+radius = 0.0125
+[fluid]
+viscosity = 0.001
+density = 1.0
+[grid]
+cell_size = 0.004166666666666667
+[boundary]
+x_min = {type="inflow_parabolic", peak_velocity=0.15}
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+[time]
+mode = "transient"
+end_time = 0.015
+initial = "rest"
+[report]
+reference_velocity = 0.1
+reference_length = 0.025
+[[report.probes]]
+name = "wake"
+point = [0.2,0.05]

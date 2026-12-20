@@ -1,0 +1,34 @@
+[case]
+name = "직사각 덕트"
+solver = "flow3d"
+
+[auto3d]
+units = "SI"
+stl_duct = true
+
+[geometry]
+stl = "straight-mm.stl"  # 고체가 아닌 유체 체적
+stl_scale = 0.001
+
+[fluid]
+density = 1000.0  # kg/m³
+viscosity = 0.0001  # 동점도 m²/s
+
+[flow]
+model = "stokes"
+pressure_drop_Pa = 0.02
+
+[[boundary]]
+kind = "inlet"
+surface = "x_min"
+
+[[boundary]]
+kind = "outlet"
+surface = "x_max"
+
+[[boundary]]
+kind = "no_slip"
+surface = "remaining"
+
+[probe]
+point = [0.015,0.015,0.010]  # m

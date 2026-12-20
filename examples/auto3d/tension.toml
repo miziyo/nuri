@@ -1,0 +1,18 @@
+# 횡변형이 없는 선형 탄성 시험 재료. 축력 4 kN.
+[case]
+name = "인장봉"
+solver = "solid3d_static"
+[auto3d]
+units = "SI"
+[[geometry.shapes]]
+type = "box"
+center = [0.1,0.01,0.01]
+size = [0.2,0.02,0.02]
+[material]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.0
+[[fixed]]
+face = "x_min"
+[[load]]
+face = "x_max"
+force = [4000.0,0.0,0.0]

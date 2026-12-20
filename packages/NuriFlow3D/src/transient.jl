@@ -140,6 +140,9 @@ end
 """
 function run_transient!(simulation::FlowSimulation; end_time::Real, recorder=nothing, monitor=nothing,
                         monitor_every::Integer=100)
+    if !isfinite(end_time) || end_time < 0 || monitor_every < 1
+        throw(ArgumentError("transient analysis needs a finite nonnegative end time and a positive monitor interval"))
+    end
     while simulation.time < end_time - 1e-12 * max(1.0, end_time)
         # 마지막 단계도 줄이지 않는다 (끝 시각을 dt 안에서 넘길 수 있다). BDIM 전이층 속도가 dt에 따라 달라져
         # 갑자기 줄인 단계는 검사 체적 운동량의 시간 미분에 튀는 값을 만든다.
@@ -155,6 +158,30 @@ function run_transient!(simulation::FlowSimulation; end_time::Real, recorder=not
     return (time=simulation.time, steps=simulation.steps)
 end
 
+# 적응 시간 간격은 허용하되 표본의 순서와 대응을 확인한다.
+function check_sample_times(times, values)
+    length(times) == length(values) || throw(ArgumentError("시각과 표본 개수가 다릅니다."))
+    for i in eachindex(times)
+        isfinite(times[i]) || throw(ArgumentError("표본 시각은 유한해야 합니다."))
+        if i != firstindex(times)
+            dt = times[i] - times[i-1]
+            isfinite(dt) && dt > 0 || throw(ArgumentError("표본 시각은 유한한 양의 간격으로 증가해야 합니다."))
+        end
+    end
+end
+
+# 명시한 통계 구간은 양 끝을 포함한다. 마지막 표본에서 통계를 시작할 수는 없다.
+function force_window_indices(times, forces, start, stop=Inf)
+    check_sample_times(times, forces)
+    isfinite(start) && 0 <= start < stop || throw(ArgumentError("힘 통계 구간을 확인하세요."))
+    all(f -> length(f) == 3 && all(isfinite, f), forces) || throw(ArgumentError("유효하지 않은 힘 표본입니다."))
+    indices = searchsortedfirst(times, start):searchsortedlast(times, stop)
+    if isempty(indices) || start >= times[last(indices)]
+        throw(ArgumentError("통계 시작 시각 이후 구간에 유효한 힘 표본이 없습니다."))
+    end
+    return indices
+end
+
 """
     oscillation_statistics(times, values; start_time=-Inf) -> NamedTuple
 
@@ -163,6 +190,8 @@ end
 f = (n − 1) / (t_n − t_1). 지나는 점이 두 개보다 적으면 NaN이다.
 """
 function oscillation_statistics(times::AbstractVector, values::AbstractVector; start_time::Real=-Inf)
+    check_sample_times(times, values)
+    all(isfinite, values) || throw(ArgumentError("표본 값은 유한해야 합니다."))
     selected = [n for n in eachindex(times) if times[n] >= start_time]
     if isempty(selected)
         throw(ArgumentError("no samples after start_time $(start_time)"))
@@ -184,4 +213,115 @@ function oscillation_statistics(times::AbstractVector, values::AbstractVector; s
         frequency = (length(crossings) - 1) / (crossings[end] - crossings[1])
     end
     return (maximum=maximum(window_values), minimum=minimum(window_values), mean=mean_value, frequency_hz=frequency)
+end
+
+# 균일 엇갈림 격자의 비정상 힘. 원래 보간 방식과 독립적으로 매 단계의 실제 운동량 식을 적분한다.
+"""
+    MACForceRecorder(simulation, lower, upper)
+
+정지한 몸을 두른 상자 [lower, upper] (m)에서 Heun 두 단계의 운동량 수지로 힘 (N)을 기록한다.
+속도 성분의 검사체적을 합하므로 면 위에서 차분한 항이 내부에서 상쇄된다.
+
+    F = ρ h³ Σ w [ (rⁿ+r*)/2 − (∇(φ₁/2+φ₂) + uⁿ⁺¹−uⁿ)/Δt ]
+
+상자 경계에 걸친 성분 면은 w=1/2, 안쪽 면은 w=1이다. 지정 경계의 수직 면은
+운동량 자유도가 아니므로 제외한다. 몸의 전이층 전체가 상자 안에 있어야 한다.
+영역을 관통하는 원기둥에서는 축의 수직 방향 두 성분을 해석한다.
+빈 유체는 수지의 영점 검사에 쓸 수 있다. 처음 생성할 때만 가속도 배열 하나를 추가한다.
+"""
+mutable struct MACForceRecorder{S<:FlowSimulation}
+    simulation::S
+    lower_index::Vector{Int}
+    upper_index::Vector{Int}
+    previous_step::Int
+    previous_time::Float64
+    times::Vector{Float64}
+    forces::Vector{NTuple{3,Float64}}
+end
+
+function MACForceRecorder(simulation::FlowSimulation, lower, upper)
+    if simulation.motion !== nothing
+        throw(ArgumentError("이산 운동량 수지 기록기는 정지한 몸만 지원합니다."))
+    end
+    grid = simulation.grid
+    first, last = box_plane_indices(grid,lower,upper)
+    check_mac_support(simulation,first,last)
+    if simulation.heun_rhs === nothing
+        simulation.heun_rhs = zeros(size(simulation.u))
+    end
+    return MACForceRecorder(simulation,first,last,simulation.steps,simulation.time,
+        Float64[],NTuple{3,Float64}[])
+end
+
+function check_mac_support(simulation,first,last)
+    grid = simulation.grid
+    for cell in interior_cells(grid)
+        for component in 1:3
+            if cell[component] == 2 || simulation.body.fluid_fraction[cell,component] == 1
+                continue
+            end
+            for axis in 1:3
+                coordinate = cell[axis]-2
+                if coordinate < first[axis] || coordinate >= last[axis]
+                    throw(ArgumentError("검사체적이 몸의 전이층 전체를 포함하지 않습니다."))
+                end
+                if component == axis && coordinate == first[axis]
+                    throw(ArgumentError("검사체적 경계가 전이층을 가릅니다. 여유 칸을 늘리세요."))
+                end
+            end
+        end
+    end
+end
+
+function mac_component_force(simulation,first,last,component)
+    grid = simulation.grid
+    h = grid.h
+    dt = simulation.last_dt
+    offset = unit_offset(component)
+    ranges = ntuple(3) do axis
+        if axis == component
+            max(first[axis]+2,3):min(last[axis]+2,grid.dims[axis]+1)
+        else
+            (first[axis]+2):(last[axis]+1)
+        end
+    end
+    # 전체 압력 차를 쓴다. 투영에서 μ₀가 곱해진 몫과의 차이가 차폐된 압력에 대한 반력이다.
+    predictor = simulation.potential_predictor
+    corrector = simulation.potential_corrector
+    mean_rhs = simulation.heun_rhs
+    impulse = 0.0
+    for cell in CartesianIndices(ranges)
+        weight = 1.0
+        if cell[component] == first[component]+2 || cell[component] == last[component]+2
+            weight = 0.5
+        end
+        other = cell-offset
+        pressure_drop = 0.5*(predictor[cell]-predictor[other]) + (corrector[cell]-corrector[other])
+        change = simulation.u[cell,component]-simulation.u_start[cell,component]
+        impulse += weight*(dt*mean_rhs[cell,component] - pressure_drop/h - change)
+    end
+    return simulation.density*h^3*impulse/dt
+end
+
+"""
+    record_force!(recorder::MACForceRecorder,simulation)
+
+한 단계가 끝날 때마다 F (N)를 계산해 tⁿ + Δt/2 (s)에 저장한다.
+하나의 유동장에서 서로 다른 상자를 동시에 비교할 수 있다.
+"""
+function record_force!(recorder::MACForceRecorder, simulation::FlowSimulation)
+    if simulation !== recorder.simulation || recorder.previous_step + 1 != simulation.steps
+        throw(ArgumentError("같은 유동장의 직전 단계부터 한 번씩 기록해야 합니다."))
+    end
+    force = ntuple(3) do component
+        mac_component_force(simulation,recorder.lower_index,recorder.upper_index,component)
+    end
+    if !all(isfinite,force)
+        throw(ErrorException("이산 운동량 수지에서 유한하지 않은 힘이 생겼습니다."))
+    end
+    push!(recorder.times,recorder.previous_time+simulation.last_dt/2)
+    push!(recorder.forces,force)
+    recorder.previous_step = simulation.steps
+    recorder.previous_time = simulation.time
+    return recorder
 end

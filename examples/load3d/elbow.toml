@@ -1,0 +1,30 @@
+[case]
+name = "elbow 관로 고체 하중"
+solver = "solid3d_static"
+
+[auto3d]
+units = "SI"
+wall_load = true
+
+[material]
+youngs_modulus = 7.0e10  # Pa
+poisson_ratio = 0.30
+expansion_per_K = 2.3e-5
+conductivity = 2.0  # 고체 열전도율 확인
+
+[thermal]
+reference_K = 293.15
+case_file = "../conjugate3d/elbow.toml"
+
+[pressure]
+source = "adjacent_cell"
+reference_Pa = 101325.0
+exterior_Pa = 101325.0
+exposed = "interface"
+ends = "open"
+
+[[fixed]]
+face = "z_max"
+
+[probe]
+point = [0.010,0.010,0.025]

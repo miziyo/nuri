@@ -105,12 +105,19 @@ function Q1Space(shape::Shape, tree::Octree; subdivisions::Integer=1, aggregatio
     quadratures = ElementQuadrature[]
     fractions = Float64[]
     element_leaf = Int[]
-    region = ImplicitRegion(shape)
+    region = shape isa ClosedSTL ? shape : ImplicitRegion(shape)
+    stl_points = 0
     partitions = ImplicitRegion[ImplicitRegion(partition) for partition in surface_partitions]
     for (leaf_number, key) in enumerate(leaves)
         h = cell_size(tree, key)
         corner = cell_lower_corner(tree, key)
         quadrature = element_quadrature(region, corner, h; subdivisions=subdivisions, partitions=partitions)
+        if shape isa ClosedSTL
+            stl_points += length(quadrature.volume_points) + length(quadrature.surface_points)
+            if stl_points > 1500000
+                throw(ArgumentError("STL 적분점 메모리 예산 150만 개 초과"))
+            end
+        end
         volume = volume_measure(quadrature)
         if volume <= 0
             continue

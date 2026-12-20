@@ -1,0 +1,24 @@
+# SI 단위. z_min은 반경 4차 유입, z_max는 자유 유출이다.
+[case]
+name = "원관 입구 발달"
+solver = "flow3d"
+[auto3d]
+units = "SI"
+[flow]
+mode = "steady"
+regime = "laminar"
+incompressible = true
+fully_developed = false
+[fluid]
+density = 1000.0
+viscosity = 0.0005
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.1,0.02,0.08]
+axis = [0,0,1]
+radius = 0.02
+length = 0.16
+[boundary]
+z_min = {type="inflow_quartic", peak_velocity=0.1}
+z_max = "outflow"
+outer = "wall"

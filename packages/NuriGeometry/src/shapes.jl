@@ -41,7 +41,7 @@ struct Sphere <: Shape
     center::Point3
     radius_m::Float64
     function Sphere(center, radius_m::Real)
-        if isnan(radius_m) || radius_m <= 0
+        if !isfinite(radius_m) || radius_m <= 0
             throw(ArgumentError("sphere radius must be positive, got $(radius_m)"))
         end
         return new(point3(center), Float64(radius_m))
@@ -103,13 +103,13 @@ struct Cylinder <: Shape
     function Cylinder(center, axis, radius_m::Real, length_m::Real)
         axis_point = point3(axis)
         axis_length = norm3(axis_point)
-        if isnan(axis_length) || axis_length <= 0
+        if !isfinite(axis_length) || axis_length <= 0
             throw(ArgumentError("cylinder axis must be nonzero"))
         end
-        if isnan(radius_m) || radius_m <= 0
+        if !isfinite(radius_m) || radius_m <= 0
             throw(ArgumentError("cylinder radius must be positive, got $(radius_m)"))
         end
-        if isnan(length_m) || length_m <= 0
+        if !isfinite(length_m) || length_m <= 0
             throw(ArgumentError("cylinder length must be positive, got $(length_m)"))
         end
         return new(point3(center), scale3(axis_point, 1 / axis_length), Float64(radius_m), 0.5 * Float64(length_m))

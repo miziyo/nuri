@@ -1,0 +1,65 @@
+# DFG 3D-3Z, SI. 먼저 julia --project=. bin/nuri.jl plan examples/flow3d/dfg_3d_3z_h80.toml
+# run은 전체 8초를 계산한다. 출력 CSV는 실행 디렉터리에 쓴다.
+[case]
+name = "dfg_3d_3z_h80"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.0e-3   # m²/s
+density = 1.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.5, 0.41, 0.41]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.5, 0.2, 0.205]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 0.6
+
+[boundary]
+x_min = { type = "inflow_parabolic", peak_velocity = 2.25, time_profile = { type = "sine", frequency_hz = 0.0625 } }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "wall"
+z_max = "wall"
+
+[grid]
+type = "octree"
+inflow_quadrature = "integrated"
+cell_size = 0.005124999999999999 # Float64(0.41) / 80 m
+levels = 3  # 뿌리 H/10, x=2.501 m
+band_cells = 4
+
+[[grid.refine_boxes]]
+lower = [0.35, 0.05, 0.0]
+upper = [1.0, 0.35, 0.41]
+cell_size = 0.010249999999999999 # 2h
+
+[time]
+mode = "transient"
+scheme = "quick"
+cfl = 0.5
+end_time = 8.0
+initial = "rest"
+statistics_start = 0.0
+
+[report]
+# c = 2F / (ρ Ū² D H), Ū = 1 m/s (최대 유입일 때의 평균 속도), D H = 0.041 m²
+reference_velocity = 1.0
+reference_area = 0.041
+reference_length = 0.1
+force_method = "heun_balance"
+force_box_margin = 4
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.45, 0.2, 0.205]
+second = [0.55, 0.2, 0.205]
+
+[output]
+history = "dfg_3d_3z_h80.csv"
+history_format = "coefficients"

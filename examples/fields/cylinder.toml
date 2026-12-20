@@ -1,0 +1,59 @@
+# H/16 원기둥 기동 예제. 0.1초 시점의 유동장을 확인한다. 최대 힘 시험은 8초까지 별도로 실행한다.
+[case]
+name = "dfg_3d_3z_octree"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.0e-3   # m²/s
+density = 1.0        # kg/m³
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.5, 0.41, 0.41]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.5, 0.2, 0.205]
+axis = [0.0, 0.0, 1.0]
+radius = 0.05
+length = 0.6
+
+[boundary]
+x_min = { type = "inflow_parabolic", peak_velocity = 2.25, time_profile = { type = "sine", frequency_hz = 0.0625 } }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "wall"
+z_max = "wall"
+
+[grid]
+type = "octree"
+cell_size = 0.025625
+wall_model = "linear_shear"
+levels = 1               # 뿌리 칸 H/8
+band_cells = 4
+
+[[grid.refine_boxes]]
+lower = [0.35, 0.05, 0.0]
+upper = [1.0, 0.35, 0.41]
+cell_size = 0.05125
+
+[time]
+mode = "transient"
+scheme = "quick"
+cfl = 0.5
+end_time = 0.1
+initial = "rest"
+
+[report]
+# c = 2F / (ρ Ū² D H), Ū = 1 m/s (최대 유입일 때의 평균 속도), D H = 0.041 m²
+reference_velocity = 1.0
+reference_area = 0.041
+reference_length = 0.1
+force_method = "control_volume"
+wall_reconstruction = "fluid_fit"
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.45, 0.2, 0.205]
+second = [0.55, 0.2, 0.205]

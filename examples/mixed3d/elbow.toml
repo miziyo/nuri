@@ -1,0 +1,46 @@
+[case]
+name = "L자 홈 냉각"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+mixed_stl = true
+goal_delta_K = 0.05
+
+[geometry]
+stl = "elbow-mm.stl"
+stl_scale = 0.001
+
+[material]
+conductivity = 10.0  # W/(m K)
+
+[source]
+volumetric = 200000.0  # W/m³
+
+[[boundary]]
+name = "고정판"
+surface = "x_min"
+kind = "temperature"
+temperature = 310.0
+
+[[boundary]]
+name = "히터"
+surface = "x_max"
+kind = "heat_flux"
+flux = 4000.0  # 부품으로 유입되는 W/m²
+
+[[boundary]]
+name = "냉각"
+at = [0.02,0.03,0.01]  # 홈의 수직면을 가리키는 점(m)
+kind = "convection"
+ambient = 290.0
+h = 250.0  # W/(m² K)
+
+[[boundary]]
+name = "단열"
+surface = "remaining"  # 앞서 지정하지 않은 모든 면
+kind = "insulated"
+
+[[probe]]
+name = "내부"
+point = [0.015,0.015,0.01]

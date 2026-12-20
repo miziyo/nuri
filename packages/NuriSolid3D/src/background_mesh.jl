@@ -119,7 +119,7 @@ end
 분류와 부피 비율은 `NuriGrid3D.cut_cell_grid` (단계 0 칸 = 요소)로 계산한다.
 """
 function solid_mesh(shape::Shape, element_size_m::Real; origin=nothing, samples_per_axis::Integer=8)
-    if element_size_m <= 0
+    if !isfinite(element_size_m) || element_size_m <= 0
         throw(ArgumentError("element size must be positive, got $(element_size_m)"))
     end
     h = Float64(element_size_m)

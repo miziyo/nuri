@@ -1,0 +1,39 @@
+# 100 mm 정육면체의 x 방향 정상 열전도. 양 끝 400, 300 K, 다른 면은 단열.
+[case]
+name = "slab"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.05, 0.05, 0.05]
+size = [0.1, 0.1, 0.1]
+
+[material]
+conductivity = 200.0
+
+[[boundary]]
+kind = "temperature"
+temperature = 400.0
+region = { type = "box", center = [0.0, 0.05, 0.05], size = [1e-8, 0.11, 0.11] }
+
+[[boundary]]
+kind = "temperature"
+temperature = 300.0
+region = { type = "box", center = [0.1, 0.05, 0.05], size = [1e-8, 0.11, 0.11] }
+
+[mesh]
+root_cells = 4
+surface_level = "auto"
+interior_level = "auto"
+max_level = "auto"
+
+[defeaturing]
+mode = "off"
+
+[[probe]]
+name = "중심"
+point = [0.05,0.05,0.05]
+
+[[probe]]
+name = "출구쪽"
+point = [0.075,0.025,0.0375]

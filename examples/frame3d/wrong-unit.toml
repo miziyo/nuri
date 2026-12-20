@@ -1,0 +1,41 @@
+name = "straight-axes · 직선 관로 · 발열벽 냉각"
+units = "SI"
+
+[geometry]
+fluid = "straight-axes-fluid.stl"
+wall = "straight-axes-wall.stl"
+inlet = "x_min"
+outlet = "x_max"
+contact = "z_max"   # 유체 쪽 전열면
+fixed = "z_max"     # 고체의 반대 면, 완전 고정 및 외부 대류
+fluid_probe_m = [0.1224372480189125, -0.07030267513209167, 0.22786265924752191]
+wall_probe_m = [0.12466112978126546, -0.0792456980511375, 0.23969805915527725]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 0.0001
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.8
+pressure_drop_Pa = 0.02  # 유량 또는 압력차 중 하나
+inlet_K = 293.15
+
+[wall]
+conductivity_W_mK = 4.0
+generation_W_m3 = 20000.0
+ambient_K = 293.15
+film_W_m2K = 60.0
+young_Pa = 7e10
+poisson = 0.30
+expansion_per_K = 2.3e-5
+reference_K = 293.15
+pressure_reference_Pa = 101325.0
+exterior_Pa = 101325.0
+
+[grid]
+temperature_goal_K = 0.05
+structure_levels = [8, 16, 24]  # 생략하면 자동 선택
+
+[frame]
+stl_unit = "inch"
+x_hint = [0.5808323071308221, 0.6982319479034533, 0.41845666193769165]
+z_hint = [0.14825878415686541, -0.5962015279363887, 0.7890266605170219]

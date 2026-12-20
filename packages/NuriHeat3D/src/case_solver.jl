@@ -65,11 +65,20 @@ function decide_heat3d_mesh!(log::NuriCore.DecisionLog, shape::Shape, params::Ab
     root_cells = NuriCore.decide_setting!(log, params, "root_cells"; name="mesh.root_cells") do
         (HEAT3D_ROOT_CELLS, "가장 긴 변 $(round(longest_m; sigdigits=4)) m를 뿌리 칸 $(HEAT3D_ROOT_CELLS)개로 나눔")
     end
+    if !isfinite(root_cells) || !isinteger(root_cells) || root_cells < 1
+        throw(ArgumentError("root_cells must be a positive integer"))
+    end
     root_size_m = longest_m / root_cells
     surface_level = NuriCore.decide_setting!(log, params, "surface_level"; name="mesh.surface_level") do
+        if !isfinite(thinnest_m) || thinnest_m <= 0
+            throw(ArgumentError("automatic refinement could not resolve an interior point, specify surface_level"))
+        end
         level = 0
         while root_size_m / 2^level > thinnest_m / HEAT3D_SURFACE_CELLS_ACROSS
             level += 1
+            if level >= 8 * sizeof(Int) - 1
+                throw(ArgumentError("surface_level exceeds the grid index range"))
+            end
         end
         h = root_size_m / 2^level
         (level, "몸 두께 $(round(thinnest_m; sigdigits=4)) m에 칸이 $(HEAT3D_SURFACE_CELLS_ACROSS)개 이상 (h = $(round(h; sigdigits=4)) m)")

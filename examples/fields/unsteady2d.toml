@@ -1,0 +1,44 @@
+# DFG 2D-2 기동 0.05 s만 쓰는 명령행 예제다. 주기 통계는 tests/dfg2d.jl에서 8–12 s에 구한다.
+[case]
+name = "dfg2d_heun_start"
+solver = "flow2d"
+
+[domain]
+upper = [2.2,0.41]
+thickness = 1.0
+
+[[geometry.shapes]]
+name = "rod"
+type = "circle"
+center = [0.2,0.2]
+radius = 0.05
+
+[fluid]
+viscosity = 0.001
+density = 1.0
+
+[grid]
+cell_size = 0.0128125
+
+[boundary]
+x_min = { type = "inflow_parabolic", peak_velocity = 1.5 }
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+
+[time]
+mode = "transient"
+scheme = "auto"
+cfl = 0.5
+end_time = 0.05
+initial = "inflow"
+
+[report]
+reference_velocity = 1.0
+reference_length = 0.1
+force_method = "heun_balance"
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.15,0.2]
+second = [0.25,0.2]

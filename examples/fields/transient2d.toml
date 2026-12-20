@@ -1,0 +1,26 @@
+[case]
+name = "insulated_generation"
+solver = "heat2d_transient"
+
+[domain]
+upper = [0.1, 0.05]
+thickness = 0.001
+
+[material]
+conductivity = 200.0
+density = 1000.0
+specific_heat = 1000.0
+
+[initial]
+temperature = 300.0
+
+[source]
+volumetric = 1.0e7
+
+[time]
+end_time = 1.0
+time_step = "auto"
+
+[[probe]]
+name = "중앙"
+point = [0.05,0.025]

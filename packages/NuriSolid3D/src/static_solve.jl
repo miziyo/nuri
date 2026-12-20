@@ -41,6 +41,12 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
                          initial_steps::Integer=1, max_iterations::Integer=20,
                          residual_tolerance::Real=1e-8, max_cuts::Integer=10)
     u = zeros(dof_count(problem))
+    if initial_steps <= 0 || max_iterations <= 0 || max_cuts < 0
+        throw(ArgumentError("initial_steps and max_iterations must be positive and max_cuts nonnegative"))
+    end
+    if !isfinite(residual_tolerance) || residual_tolerance <= 0
+        throw(ArgumentError("residual_tolerance must be positive and finite"))
+    end
     load_factor = 0.0
     step_size = 1.0 / initial_steps
     load_steps = 0

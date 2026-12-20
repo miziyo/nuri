@@ -40,6 +40,9 @@ struct Pose
         if length(translation_m) != 3
             throw(ArgumentError("translation must have 3 components"))
         end
+        if !all(isfinite, rotation) || !all(isfinite, translation_m)
+            throw(ArgumentError("pose coordinates must be finite"))
+        end
         return new(Matrix{Float64}(rotation), Vector{Float64}(translation_m))
     end
 end
@@ -86,6 +89,9 @@ z축 둘레로 각 θ [rad] 회전하는 행렬을 반환한다.
     R_z(θ) = [cos θ −sin θ 0; sin θ cos θ 0; 0 0 1]
 """
 function rotation_z(angle_rad::Real)
+    if !isfinite(angle_rad)
+        throw(ArgumentError("rotation angle must be finite"))
+    end
     cosine = cos(angle_rad)
     sine = sin(angle_rad)
     return [cosine -sine 0.0;
@@ -102,8 +108,11 @@ end
     R = 1 + sin θ ñ + (1 − cos θ) ñ²
 """
 function axis_angle_rotation(axis::AbstractVector, angle_rad::Real)
+    if !isfinite(angle_rad)
+        throw(ArgumentError("rotation angle must be finite"))
+    end
     axis_length = norm(axis)
-    if axis_length <= 0
+    if !isfinite(axis_length) || axis_length <= 0
         throw(ArgumentError("rotation axis must not be zero"))
     end
     unit_axis_skew = skew(axis / axis_length)
@@ -124,7 +133,7 @@ function quaternion_rotation(quaternion::AbstractVector)
         throw(ArgumentError("quaternion must have 4 components"))
     end
     quaternion_length = norm(quaternion)
-    if quaternion_length <= 0
+    if !isfinite(quaternion_length) || quaternion_length <= 0
         throw(ArgumentError("quaternion must not be zero"))
     end
     scalar = quaternion[1] / quaternion_length
@@ -142,8 +151,11 @@ end
     Q = [cos(θ/2), sin(θ/2) n]
 """
 function quaternion_from_axis_angle(axis::AbstractVector, angle_rad::Real)
+    if !isfinite(angle_rad)
+        throw(ArgumentError("rotation angle must be finite"))
+    end
     axis_length = norm(axis)
-    if axis_length <= 0
+    if !isfinite(axis_length) || axis_length <= 0
         throw(ArgumentError("rotation axis must not be zero"))
     end
     unit_axis = axis / axis_length

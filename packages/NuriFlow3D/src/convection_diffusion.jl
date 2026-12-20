@@ -78,3 +78,33 @@ function momentum_rhs!(rhs, u, grid::StaggeredGrid, nu::Real, scheme::Convection
     end
     return rhs
 end
+
+# 접선 속도의 점성 플럭스만 보정한다. 물리 경계에서의 대류 속도와 저장한 유령값은 유지한다.
+# 벽값 u_b, 두 안쪽 값 u₁, u₂를 지나는 이차식의 바깥 반 칸 값은
+# u_g² = 8u_b/3 − 2u₁ + u₂/3. 선형 반사값 u_g = 2u_b − u₁과의 차는 (u_g − 2u₁ + u₂)/3이다.
+function wall_diffusion!(rhs,u,grid,nu,boundaries)
+    scale = nu / (3 * grid.h^2)
+    for axis in 1:3
+        if grid.dims[axis] < 2
+            continue
+        end
+        for side in (:lower,:upper)
+            condition = side == :lower ? boundaries.lower[axis] : boundaries.upper[axis]
+            if !isa(condition,VelocityBC)
+                continue
+            end
+            adjacent = adjacent_cell_index(grid,axis,side)
+            outward = (side == :lower ? -1 : 1) * unit_offset(axis)
+            for cell in boundary_face_cells(grid,axis,adjacent)
+                for component in 1:3
+                    if component == axis || cell[component] == 2
+                        continue
+                    end
+                    curvature = u[cell+outward,component] - 2*u[cell,component] + u[cell-outward,component]
+                    rhs[cell,component] += scale*curvature
+                end
+            end
+        end
+    end
+    return rhs
+end

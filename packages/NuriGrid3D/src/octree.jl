@@ -29,10 +29,10 @@ mutable struct Octree
 end
 
 function Octree(origin, root_size_m::Real, root_dims)
-    if isnan(root_size_m) || root_size_m <= 0
+    if !isfinite(root_size_m) || root_size_m <= 0
         throw(ArgumentError("root cell size must be positive, got $(root_size_m)"))
     end
-    if !all(root_dims .>= 1)
+    if length(root_dims) != 3 || !all(value -> isinteger(value) && value >= 1, root_dims)
         throw(ArgumentError("root dims must be positive, got $(root_dims)"))
     end
     leaves = Set{OctreeKey}()

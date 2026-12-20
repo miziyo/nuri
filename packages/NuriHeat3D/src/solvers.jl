@@ -18,10 +18,11 @@ end
 정상 열전도 K T = F를 푼다 (−∇·(k∇T) = f와 경계 조건). K는 대칭 양의 정부호이므로 PCG로 푼다.
 """
 function solve_steady(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY,
-                      tolerance::Real=1e-10)
-    operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty)
+                      tolerance::Real=1e-10, max_iterations::Union{Nothing,Integer}=nothing)
+    operator = assemble_operator(problem, space; nitsche_penalty=nitsche_penalty, require_reference=true)
     load = assemble_load(operator, 0.0)
-    free_temperature, stats = solve_spd(operator.stiffness, load; tolerance=tolerance)
+    limit = isnothing(max_iterations) ? max(100,10*length(load)) : max_iterations
+    free_temperature, stats = solve_spd(operator.stiffness, load; tolerance=tolerance, max_iterations=limit)
     return HeatSolution(operator, free_temperature, expand_solution(space, free_temperature), stats)
 end
 
@@ -85,10 +86,13 @@ function solve_transient(problem::HeatProblem3D, space::Q1Space; end_time_s::Rea
     if problem.density_heat_capacity_J_m3K <= 0
         throw(ArgumentError("transient analysis needs density * heat capacity > 0"))
     end
-    if time_step_s <= 0
+    if save_every < 1
+        throw(ArgumentError("save_every must be a positive integer"))
+    end
+    if !isfinite(time_step_s) || time_step_s <= 0
         throw(ArgumentError("time step must be positive, got $(time_step_s)"))
     end
-    if end_time_s <= 0
+    if !isfinite(end_time_s) || end_time_s <= 0
         throw(ArgumentError("end time must be positive, got $(end_time_s)"))
     end
     step_count = round(Int, end_time_s / time_step_s)

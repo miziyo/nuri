@@ -1,0 +1,22 @@
+[case]
+name = "L자 굽힘"
+solver = "solid3d_static"
+
+[auto3d]
+units = "SI"
+stl_elasticity = true
+
+[geometry]
+stl = "elbow-mm.stl"
+stl_scale = 0.001  # STL 좌표 단위당 m
+
+[material]
+youngs_modulus = 2.0e11  # Pa
+poisson_ratio = 0.30
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+force = [0.0,-400.0,0.0]  # 선택면 전체에 분포시키는 합력 N

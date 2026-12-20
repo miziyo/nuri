@@ -1,0 +1,28 @@
+# 바깥 300 K, 내부 균일 발열. 입력 STL 한 좌표 단위는 1 mm다.
+[case]
+name = "elbow 발열 블록"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+surface_check = true
+goal_delta_K = 0.1
+
+[geometry]
+stl = "elbow-mm.stl"
+stl_scale = 0.001
+
+[material]
+conductivity = 10.0  # W/(m K)
+
+[source]
+volumetric = 600000.0  # W/m³
+
+[[boundary]]
+surface = "outer"
+kind = "temperature"
+temperature = 300.0
+
+[[probe]]
+name = "내부"
+point = [0.01, 0.01, 0.01]

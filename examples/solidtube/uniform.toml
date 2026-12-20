@@ -1,0 +1,56 @@
+# SI. 중심이 이동한 두꺼운 관의 1/4 대칭 모델. 압력은 압축이 양수다.
+[case]
+name = "등방 압축 대조"
+solver = "solid3d_static"
+[auto3d]
+units = "SI"
+pressure_tube = true
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+[analysis]
+geometric_nonlinearity = "off"
+[mesh]
+element_size = 0.01
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.1,0.02,-0.03]
+radius = 0.04
+axis = [0.0,0.0,1.0]
+length = 0.02
+[[geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.1,0.02,-0.03]
+radius = 0.02
+axis = [0.0,0.0,1.0]
+length = 0.03
+[[fixed]]
+face = "x_min"
+components = ["x"]
+[[fixed]]
+face = "y_min"
+components = ["y"]
+[[fixed]]
+face = "z_min"
+components = ["z"]
+[[load]]
+surface = "inner"
+pressure = 2e6
+[[load]]
+surface = "outer"
+pressure = 2e6
+[[load]]
+surface = "z_max"
+traction_z = -2e6
+# 높이는 아래 단면에서부터, 각도는 +x에서 +y 방향으로 잰다.
+[[probe]]
+name = "wall"
+radius = 0.03
+angle_deg = 32.0
+height = 0.0086
+[[probe]]
+name = "mirror"
+radius = 0.03
+angle_deg = 58.0
+height = 0.0086

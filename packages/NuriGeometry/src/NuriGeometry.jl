@@ -7,6 +7,7 @@ import NuriCore
 export Point3, point3, BoundingBox, box_extent, expand_box
 export Shape, signed_distance, bounding_box, is_inside
 export Sphere, Box, Cylinder, Translated, ShapeUnion, ShapeIntersection, ShapeDifference
+export ClosedSTL
 export TriangleMesh, read_stl, write_stl, winding_number, box_triangle_mesh
 export SampleGrid, grid_point, sample_signed_distance, distance_to_set, SampledShape, shape_from_mask
 export FeatureRecord, ProtectedRegion, FeatureScan, detect_features, defeature
@@ -17,6 +18,7 @@ include("vec3.jl")
 include("shapes.jl")
 include("csg.jl")
 include("stl.jl")
+include("closed_stl.jl")
 include("sample_grid.jl")
 include("distance_transform.jl")
 include("sampled_sdf.jl")

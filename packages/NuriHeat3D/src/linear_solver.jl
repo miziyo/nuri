@@ -143,12 +143,23 @@ function solve_spd(matrix::SparseMatrixCSC{Float64, Int}, rhs::Vector{Float64};
     if size(matrix, 1) != n || size(matrix, 2) != n || length(x0) != n
         throw(ArgumentError("matrix $(size(matrix)), right-hand side $(n) and initial guess $(length(x0)) sizes differ"))
     end
+    if !isfinite(tolerance) || tolerance <= 0 || max_iterations <= 0
+        throw(ArgumentError("PCG needs a positive finite tolerance and a positive iteration limit"))
+    end
+    if !all(isfinite, rhs) || !all(isfinite, x0) || !all(isfinite, matrix.nzval)
+        throw(ArgumentError("PCG needs finite data"))
+    end
     x = copy(x0)
     rhs_norm = norm(rhs)
     if rhs_norm == 0
         return zeros(n), LinearSolveStats(0, 0.0, preconditioner.shift)
     end
     residual = rhs - matrix * x
+    # 이미 수렴한 초기해에서 0 / 0인 첫 보폭을 계산하지 않는다.
+    relative = norm(residual) / rhs_norm
+    if relative <= tolerance
+        return x, LinearSolveStats(0, relative, preconditioner.shift)
+    end
     z = similar(residual)
     apply_preconditioner!(z, preconditioner, residual)
     direction = copy(z)
@@ -156,7 +167,11 @@ function solve_spd(matrix::SparseMatrixCSC{Float64, Int}, rhs::Vector{Float64};
     matrix_direction = similar(residual)
     for iteration in 1:max_iterations
         mul!(matrix_direction, matrix, direction)
-        alpha = rz / dot(direction, matrix_direction)
+        curvature = dot(direction, matrix_direction)
+        if !isfinite(curvature) || curvature <= 0 || !isfinite(rz) || rz <= 0
+            throw(ErrorException("PCG lost positive curvature at iteration $(iteration)"))
+        end
+        alpha = rz / curvature
         x .+= alpha .* direction
         residual .-= alpha .* matrix_direction
         relative = norm(residual) / rhs_norm

@@ -1,0 +1,37 @@
+name = "굽힘 관로 · 외부 가열"
+units = "SI"
+
+[geometry]
+fluid = "../duct3d/elbow-mm.stl"
+wall = "../conjugate3d/elbow-wall.stl"
+scale = 0.001  # STL 길이에 곱하여 m로 변환
+inlet = "x_max"
+outlet = "y_max"
+contact = "z_max"   # 유체 쪽 전열면
+fixed = "z_max"     # 고체의 반대 면, 완전 고정 및 외부 대류
+fluid_probe_m = [0.010, 0.010, 0.010]
+wall_probe_m = [0.010, 0.010, 0.025]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 0.0001
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.8
+flow_m3_s = 2e-8  # 유량 또는 압력차 중 하나
+inlet_K = 293.15
+
+[wall]
+conductivity_W_mK = 2.0
+generation_W_m3 = 0.0
+ambient_K = 313.15
+film_W_m2K = 50.0
+young_Pa = 7e10
+poisson = 0.30
+expansion_per_K = 2.3e-5
+reference_K = 293.15
+pressure_reference_Pa = 101325.0
+exterior_Pa = 101325.0
+
+[grid]
+temperature_goal_K = 0.05
+structure_levels = [8, 16, 24]  # 생략하면 자동 선택

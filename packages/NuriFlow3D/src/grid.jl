@@ -17,18 +17,19 @@ struct StaggeredGrid
     origin::NTuple{3, Float64}
     h::Float64
     dims::NTuple{3, Int}
-end
 
-function StaggeredGrid(origin, h::Real, dims)
-    if h <= 0
-        throw(ArgumentError("cell size h must be positive, got $(h)"))
+    function StaggeredGrid(origin, h::Real, dims)
+        if !isfinite(h) || h <= 0
+            throw(ArgumentError("cell size h must be finite and positive, got $(h)"))
+        end
+        if length(dims) != 3 || !all(value -> isinteger(value) && value >= 2, dims)
+            throw(ArgumentError("each grid dimension needs at least 2 cells, got $(dims)"))
+        end
+        if length(origin) != 3 || !all(isfinite, origin)
+            throw(ArgumentError("grid origin needs three finite coordinates"))
+        end
+        return new(ntuple(i -> Float64(origin[i]), 3), Float64(h), ntuple(i -> Int(dims[i]), 3))
     end
-    if any(dims .< 2)
-        throw(ArgumentError("each grid dimension needs at least 2 cells, got $(dims)"))
-    end
-    origin_tuple = (Float64(origin[1]), Float64(origin[2]), Float64(origin[3]))
-    dims_tuple = (Int(dims[1]), Int(dims[2]), Int(dims[3]))
-    return StaggeredGrid(origin_tuple, Float64(h), dims_tuple)
 end
 
 """

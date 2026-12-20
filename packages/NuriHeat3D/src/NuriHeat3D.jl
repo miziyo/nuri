@@ -35,6 +35,7 @@ export heat3d_problem_from_case, run_heat3d_case, heat3d_summary
 include("linear_solver.jl")
 include("implicit_region.jl")
 include("cut_quadrature.jl")
+include("stl_quadrature.jl")
 include("q1_space.jl")
 include("heat_problem.jl")
 include("assembly.jl")

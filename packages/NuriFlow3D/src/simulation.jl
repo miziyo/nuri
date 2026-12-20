@@ -41,6 +41,7 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     shape::Union{Nothing, Shape}
     motion::Union{Nothing, RigidMotion}
     body_region::CartesianIndices{3, NTuple{3, UnitRange{Int}}}
+    heun_rhs::Union{Nothing,Array{Float64,4}}  # 선택한 경우에만 두 단계의 평균 가속도 (m/s²)
 end
 
 """
@@ -56,17 +57,23 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
                         poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing)
-    if nu <= 0
+    if !isfinite(density) || density <= 0
+        throw(ArgumentError("density must be finite and positive"))
+    end
+    if !isfinite(nu) || nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
-    if reference_velocity <= 0
+    if !isfinite(reference_velocity) || reference_velocity <= 0
         throw(ArgumentError("reference_velocity must be positive, got $(reference_velocity)"))
     end
     if motion !== nothing && shape === nothing
         throw(ArgumentError("a body motion needs a shape"))
     end
     epsilon = epsilon_m === nothing ? grid.h : epsilon_m
+    if !isfinite(epsilon) || epsilon <= 0
+        throw(ArgumentError("BDIM half width must be finite and positive"))
+    end
     body_now = motion === nothing ? shape : MovingShape(shape, motion, 0.0)
     body = shape === nothing ? empty_body(grid) : measure_body(grid, body_now; epsilon_m=epsilon)
     region = CartesianIndices((1:0, 1:0, 1:0))
@@ -76,16 +83,23 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
     end
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
+    if !all(isfinite, u)
+        throw(ArgumentError("initial velocity must be finite"))
+    end
     tolerance = poisson_tolerance === nothing ? 1e-6 * reference_velocity : Float64(poisson_tolerance)
+    if !isfinite(tolerance) || tolerance <= 0
+        throw(ArgumentError("Poisson tolerance must be finite and positive"))
+    end
     poisson = MultigridPoisson(grid, body.fluid_fraction)
     simulation = FlowSimulation(grid, boundaries, Float64(nu), Float64(density), body, scheme,
         u, similar(u), similar(u), similar(u), similar(u),
         scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid),
         poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0,
-        shape, motion, region)
+        shape, motion, region, nothing)
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
+    refresh_tangential_ghosts!(simulation.u,grid,boundaries,0.0)
     return simulation
 end
 
@@ -108,11 +122,13 @@ end
 """
     stable_time_step(simulation) -> Float64
 
-명시적 2단 전진의 안정 한계를 합친 시간 간격 (s):
+명시적 2단 전진에 쓸 시간 간격 (s)을 계산한다. α = Σ_d max|u_d| / h, β = ν / h²로 둔다.
 
-    dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²)
+    dt = min(CFL / (α + 6β), 1 / (α + (6 + 2m/3)β))
 
-ν 항은 3D 확산의 안정 한계 ν dt / h² ≤ 1/6에서 온다. max|u_d|는 U_ref보다 작지 않게 한다.
+m은 한 속도 성분의 접선 방향 중 이차 점성 보정을 받는 최대 축 수다.
+각 속도 최댓값은 U_ref / √3 이상으로 두고, m = 0이면 첫 항만 사용한다.
+이 식은 벽 확산항의 제약을 고려한 간격 추정이며 이류와 투영을 포함한 안정성 증명은 아니다.
 """
 function stable_time_step(simulation::FlowSimulation)
     h = simulation.grid.h
@@ -121,7 +137,27 @@ function stable_time_step(simulation::FlowSimulation)
         largest = maximum(abs, view(simulation.u, :, :, :, d))
         speed_sum += max(largest, simulation.reference_velocity / sqrt(3.0))
     end
-    return simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
+    nominal = simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
+    # 내점의 1축 라플라시안 행 절댓값 합은 4다. 고정 속도 경계의 접선 성분은
+    # h²Δu₁ = 8u_b/3 − 4u₁ + 4u₂/3이므로 이 상한이 16/3으로 커진다.
+    # Heun법의 음의 실수축 한계 2를 써서 축마다 분모에 (16/3−4)/2 = 2/3을 더한다.
+    # m ≤ 2라서 CFL ≤ 9/11이면 항상 기존 간격을 쓸 수 있다.
+    if simulation.cfl <= 9/11
+        return nominal
+    end
+    boundaries = simulation.boundaries
+    axes_with_wall = 0
+    for axis in 1:3
+        if simulation.grid.dims[axis] < 2
+            continue
+        end
+        if isa(boundaries.lower[axis],VelocityBC) || isa(boundaries.upper[axis],VelocityBC)
+            axes_with_wall += 1
+        end
+    end
+    tangential_count = min(axes_with_wall,2)
+    diffusion_bound = (6 + 2*tangential_count/3) * simulation.nu / h^2
+    return min(nominal,inv(speed_sum / h + diffusion_bound))
 end
 
 """
@@ -153,6 +189,9 @@ function project!(simulation::FlowSimulation, potential)
     divergence_source!(source, simulation.u, grid)
     iterations, residual = solve_poisson!(simulation.poisson, potential, source;
                                           tolerance=simulation.poisson_tolerance * h)
+    if !isfinite(residual) || residual > simulation.poisson_tolerance * h
+        throw(ErrorException("pressure projection failed after $(iterations) iterations, residual $(residual)"))
+    end
     coefficient = simulation.poisson.levels[1].face_coefficient
     u = simulation.u
     threaded_slabs(interior_cells(grid)) do cell
@@ -180,6 +219,9 @@ r(u)는 대류·확산 항 (`momentum_rhs!`)이다. 정상 상태에서 해는 d
 function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation))
     grid = simulation.grid
     next_time = simulation.time + dt
+    if !isfinite(next_time) || next_time <= simulation.time
+        throw(ArgumentError("time step must advance the simulation by a finite positive interval"))
+    end
     simulation.last_poisson_iterations = 0
     simulation.u_start .= simulation.u
     if simulation.motion !== nothing
@@ -188,15 +230,27 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
 
     # 1. 예측
     momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, simulation.nu, simulation.scheme)
+    wall_diffusion!(simulation.rhs_start, simulation.u_start, grid, simulation.nu, simulation.boundaries)
     @. simulation.u = simulation.u_start + dt * simulation.rhs_start
     finish_stage!(simulation, next_time)
     simulation.potential_predictor .= simulation.pressure .* dt
     project!(simulation, simulation.potential_predictor)
+    refresh_tangential_ghosts!(simulation.u,grid,simulation.boundaries,next_time)
 
     # 2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2. B는 경계 조건 + BDIM이다.
     #    u*는 이미 BDIM을 거쳤으므로 평균 전에 다시 BDIM을 걸지 않는다 (전이층에서 μ₀를 두 번 곱하지 않게).
     corrected = simulation.rhs_predicted
     momentum_rhs!(corrected, simulation.u, grid, simulation.nu, simulation.scheme)
+    wall_diffusion!(corrected, simulation.u, grid, simulation.nu, simulation.boundaries)
+    mean_rhs = simulation.heun_rhs
+    if mean_rhs !== nothing
+        # 보정 단계의 운동량 우변이 덮어써지기 전에 두 값을 기록한다.
+        for cell in interior_cells(grid)
+            for component in 1:3
+                mean_rhs[cell,component] = 0.5*(simulation.rhs_start[cell,component] + corrected[cell,component])
+            end
+        end
+    end
     @. corrected = simulation.u_start + dt * corrected
     apply_velocity_bc!(corrected, grid, simulation.boundaries, next_time)
     apply_bdim!(corrected, corrected, simulation.body, grid, simulation.scratch)
@@ -204,6 +258,7 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, next_time)
     simulation.potential_corrector .= simulation.pressure .* (dt / 2)
     project!(simulation, simulation.potential_corrector)
+    refresh_tangential_ghosts!(simulation.u,grid,simulation.boundaries,next_time)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt
     fill_pressure_ghosts!(simulation.pressure, grid)
 
@@ -282,6 +337,12 @@ end
 """
 function run_until_steady!(simulation::FlowSimulation; end_time::Real, steady_tolerance::Real=1e-5,
                            length_scale::Real=1.0, check_every::Integer=20, monitor=nothing)
+    if !isfinite(end_time) || end_time < 0 || check_every < 1
+        throw(ArgumentError("steady analysis needs a finite nonnegative end time and a positive check interval"))
+    end
+    if !isfinite(steady_tolerance) || steady_tolerance <= 0 || !isfinite(length_scale) || length_scale <= 0
+        throw(ArgumentError("steady tolerance and length scale must be finite and positive"))
+    end
     residual = Inf
     snapshot = copy(simulation.u)
     snapshot_time = simulation.time

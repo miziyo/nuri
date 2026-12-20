@@ -128,6 +128,7 @@ end
 - 평면 원자: 꼭짓점 8개의 값이 모두 < 0이면 안, 모두 ≥ 0이면 밖, 아니면 걸침.
   최댓값이 정확히 0이고 0인 꼭짓점 4개가 한 면을 이루면 "안"으로 보되 그 면을 `touching_faces`에 적는다
   (칸 면과 겹치는 경계. 칸 경계가 형상 경계와 맞는 상자에서 흔하다).
+  반대로 최솟값이 0이고 네 꼭짓점이 닿으면 빼기 형상의 내벽을 보존하려고 걸침으로 남긴다.
 - 다른 원자: |∇ψ| ≤ 1이므로 ψ(중심) < −(√3/2) a이면 안, > (√3/2) a이면 밖, 아니면 걸침.
 - 논리식: 그리고는 하나라도 밖이면 밖, 모두 안이면 안. 또는는 하나라도 안이면 안, 모두 밖이면 밖. 나머지는 걸침.
 """
@@ -163,6 +164,12 @@ function atom_cube_status!(touching, atom::PlaneAtom, atom_id, cube_corner, cube
     end
     if largest < 0
         return :inside
+    end
+    # 평면의 바깥에서 한 면 전체가 닿는 경우에는 A ∖ B의 내벽일 수 있다.
+    # 밖으로 단순화하면 이 면이 사라진다. 논리식의 부정을 보존하고 잘라야
+    # 재료에서 구멍으로 향하는 법선과 주변 다른 평면으로 잘린 넓이를 함께 얻는다.
+    if smallest == 0 && length(zero_offsets) == 4
+        return :mixed
     end
     if smallest >= 0
         return :outside
@@ -327,6 +334,11 @@ function add_clipped_cube!(quadrature::ElementQuadrature, region::ImplicitRegion
     for tetrahedron in kept_tetrahedra
         add_tetrahedron!(quadrature, tetrahedron[1], tetrahedron[2], tetrahedron[3], tetrahedron[4], h)
     end
+    # 평면으로만 된 복합 형상에서는 차집합의 이른 조각이 뒤쪽 평면에 걸칠 수 있다.
+    # 참·거짓을 무게중심에서 검사하기 전에 삼각형을 가로지르는 평면으로 나눈다.
+    if has_disjunction(formula) && all(atom -> isa(atom,PlaneAtom),region.atoms)
+        triangles = split_planar_pieces(triangles,region,to_physical,snap_m)
+    end
     for triangle in triangles
         centroid = scale3(add3(add3(triangle.points[1], triangle.points[2]), triangle.points[3]), 1 / 3)
         if is_true_boundary(region, triangle.atom_id, to_physical(centroid))
@@ -401,6 +413,11 @@ end
 function clip_value(atom::ImplicitAtom, sense::Bool, point, to_physical, snap_m)
     value = atom_value(atom, to_physical(point))
     if abs(value) <= snap_m
+        # v=0도 v<0의 바깥이다. 평면에서는 꼭짓점을 양의 거리로 밀면
+        # 서로 맞닿아야 할 두 삼각형 사이에 얇은 쐐기와 반대 법선이 생긴다.
+        if isa(atom,PlaneAtom)
+            return 0.0
+        end
         return snap_m
     end
     return sense ? value : -value
@@ -431,6 +448,34 @@ function clip_by_atom(atom::ImplicitAtom, atom_id::Int, sense::Bool, tetrahedra,
         clip_triangle!(kept_triangles, points, values, triangle)
     end
     return kept_tetrahedra, kept_triangles
+end
+
+has_disjunction(::FormulaAtom) = false
+has_disjunction(::FormulaConstant) = false
+has_disjunction(::FormulaNot) = true
+has_disjunction(::FormulaOr) = true
+has_disjunction(formula::FormulaAnd) = any(has_disjunction,formula.parts)
+
+function split_planar_pieces(triangles,region,to_physical,snap_m)
+    for (atom_id,atom) in enumerate(region.atoms)
+        pieces = ClipTriangle[]
+        for triangle in triangles
+            if triangle.atom_id == atom_id
+                push!(pieces,triangle)
+                continue
+            end
+            points = collect(triangle.points)
+            values = [clip_value(atom,true,point,to_physical,snap_m) for point in points]
+            if minimum(values) < 0 && maximum(values) > 0
+                clip_triangle!(pieces,points,values,triangle)
+                clip_triangle!(pieces,points,-values,triangle)
+            else
+                push!(pieces,triangle)
+            end
+        end
+        triangles = pieces
+    end
+    return triangles
 end
 
 function clip_tetrahedron!(kept_tetrahedra, kept_triangles, points::Vector{Point3}, values::Vector{Float64},

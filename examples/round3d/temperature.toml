@@ -1,0 +1,31 @@
+name = "직관 · 외벽 고정 온도"
+model = "round_developed"
+units = "SI"
+
+[pipe]
+length_unit = "mm"     # 지름, 길이, 기점에만 적용
+inner_diameter = 10.0
+outer_diameter = 12.0
+length = 600.0
+start = [25.0, -40.0, 10.0]
+axis = [2.0, -1.0, 2.0]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 1e-6
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.5
+inlet_K = 293.15
+pressure_drop_Pa = 0.96
+outlet_pressure_Pa = 101325.0
+
+[wall]
+conductivity_W_mK = 8.0
+
+[external]
+kind = "temperature"
+temperature_K = 296.15
+
+[resolution]
+cost = "standard"
+temperature_goal_K = 0.1

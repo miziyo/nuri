@@ -1,0 +1,19 @@
+# 평행판 채널. z 방향은 미끄럼 대칭면.
+[case]
+name = "평행판 사이 유동"
+solver = "flow3d"
+[auto3d]
+units = "SI"
+[domain]
+lower = [0.0,0.0,0.0]
+upper = [0.2,0.1,0.1]
+[fluid]
+viscosity = 0.01
+density = 1000.0
+[boundary]
+x_min = {type="inflow_parabolic", peak_velocity=0.1, profile_axes=[2]}
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+z_min = "slip"
+z_max = "slip"

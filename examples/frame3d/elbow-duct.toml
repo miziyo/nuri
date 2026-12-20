@@ -1,0 +1,39 @@
+[case]
+name = "직각 굽힘 덕트"
+solver = "flow3d"
+
+[auto3d]
+units = "SI"
+stl_duct = true
+
+[geometry]
+stl = "elbow-axes-fluid.stl"  # 고체가 아닌 유체 체적
+stl_scale = 0.001
+
+[fluid]
+density = 1000.0  # kg/m³
+viscosity = 0.0001  # 동점도 m²/s
+
+[flow]
+model = "stokes"
+flow_m3_s = 2e-8
+
+[[boundary]]
+kind = "inlet"
+surface = "x_max"
+
+[[boundary]]
+kind = "outlet"
+surface = "y_max"
+
+[[boundary]]
+kind = "no_slip"
+surface = "remaining"
+
+[probe]
+point = [0.12311902795979787, -0.07585578851451574, 0.22353852836673802]
+
+[frame]
+stl_unit = "mm"
+x_hint = [0.5808323071308221, 0.6982319479034533, 0.41845666193769165]
+z_hint = [0.14825878415686541, -0.5962015279363887, 0.7890266605170219]

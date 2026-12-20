@@ -20,13 +20,13 @@ struct LinearElastic
 end
 
 function LinearElastic(youngs_modulus_pa::Real, poisson_ratio::Real; density_kg_m3::Real=0.0)
-    if youngs_modulus_pa <= 0
+    if !isfinite(youngs_modulus_pa) || youngs_modulus_pa <= 0
         throw(ArgumentError("Young's modulus must be positive, got $(youngs_modulus_pa)"))
     end
     if isnan(poisson_ratio) || poisson_ratio <= -1 || poisson_ratio >= 0.5
         throw(ArgumentError("Poisson ratio must be in (-1, 0.5), got $(poisson_ratio)"))
     end
-    if density_kg_m3 < 0
+    if !isfinite(density_kg_m3) || density_kg_m3 < 0
         throw(ArgumentError("density must be nonnegative, got $(density_kg_m3)"))
     end
     E = Float64(youngs_modulus_pa)

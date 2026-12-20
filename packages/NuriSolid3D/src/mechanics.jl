@@ -52,6 +52,17 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     if isempty(supports)
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))
     end
+    gravity = point3(gravity_m_s2)
+    if material.density_kg_m3 <= 0 && any(!iszero, gravity)
+        throw(ArgumentError("gravity requires a positive mass density"))
+    end
+    if !isfinite(penalty_factor) || penalty_factor <= 0
+        throw(ArgumentError("penalty factor must be finite and positive"))
+    end
+    if any(load -> !all(isfinite, load.traction_pa), loads)
+        throw(ArgumentError("traction must be finite"))
+    end
+    check_rigid_modes(mesh, supports)
     rules = mesh_quadrature(mesh; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight)
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     N = 3 * mesh.node_count
@@ -97,7 +108,6 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
             end
         end
     end
-    gravity = point3(gravity_m_s2)
     if material.density_kg_m3 > 0 && any(gravity .!= 0)
         for (position, rule) in enumerate(rules)
             dofs = element_dofs[position]
@@ -279,4 +289,103 @@ function assemble_system(problem::SolidProblem, u::AbstractVector, nonlinear::Bo
     stiffness = sparse(rows, columns, entries, N, N) + problem.penalty_stiffness
     internal_force .+= problem.penalty_stiffness * u .- problem.penalty_force
     return stiffness, internal_force
+end
+
+# 면을 공유하는 활성 요소의 연결 성분을 찾는다. 모서리나 점 접촉만으로는 강체 회전을 막지 못한다.
+function solid_components(mesh)
+    positions = zeros(Int, length(mesh.state))
+    for (position, element) in enumerate(mesh.active_elements)
+        positions[element] = position
+    end
+    strides = (1, mesh.dims[1], mesh.dims[1] * mesh.dims[2])
+    labels = zeros(Int, length(mesh.active_elements))
+    count = 0
+    pending = Int[]
+    for start in eachindex(labels)
+        if labels[start] != 0
+            continue
+        end
+        count += 1
+        labels[start] = count
+        push!(pending, start)
+        while !isempty(pending)
+            position = pop!(pending)
+            element = mesh.active_elements[position]
+            indices = element_indices(mesh, element)
+            for axis in 1:3
+                for sign in (-1, 1)
+                    neighbor_index = indices[axis] + sign
+                    if neighbor_index < 0 || neighbor_index >= mesh.dims[axis]
+                        continue
+                    end
+                    neighbor = positions[element + sign * strides[axis]]
+                    if neighbor != 0 && labels[neighbor] == 0
+                        labels[neighbor] = count
+                        push!(pending, neighbor)
+                    end
+                end
+            end
+        end
+    end
+    return labels, count
+end
+
+# 지지면에 강체 변위 u = b + ω × x를 대입한다. 6개 모드가 모두 구속된 경우에만
+# 성분별 ∫ Rᵀ R dA가 정칙이다. 좌표와 면적을 각각 대표 길이와 요소 크기로 무차원화한다.
+function check_rigid_modes(mesh, supports)
+    labels, count = solid_components(mesh)
+    gram = [zeros(6, 6) for component in 1:count]
+    for support in supports
+        if isempty(support.components) || !all(axis -> 1 <= axis <= 3, support.components) || !allunique(support.components)
+            throw(ArgumentError("support components must be a nonempty subset of 1, 2, 3"))
+        end
+        if !all(isfinite, support.displacement_m)
+            throw(ArgumentError("support displacement must be finite"))
+        end
+        face = support.face
+        # 잘린 면의 모멘트 맞춤 구적은 부호 있는 가중치를 갖는다. 면적은 합으로 검사한다.
+        area = face_area(face)
+        if !isfinite(area) || area <= 0
+            throw(ArgumentError("support needs a positive finite area"))
+        end
+        for point in eachindex(face.weights_m2)
+            position = face.element_positions[point]
+            weight = face.weights_m2[point] / mesh.element_size_m^2
+            if !isfinite(weight) || !checkbounds(Bool, labels, position)
+                throw(ArgumentError("invalid support integration point"))
+            end
+            cell = element_indices(mesh, mesh.active_elements[position])
+            shape = face.shape_values[point]
+            x, y, z = ntuple(3) do axis
+                offset = 0.0
+                for node in 1:Q2_NODE_COUNT
+                    local_index = ((node - 1) ÷ 3^(axis - 1)) % 3
+                    offset += 0.5 * local_index * shape[node]
+                end
+                (cell[axis] + offset - 0.5 * mesh.dims[axis]) / maximum(mesh.dims)
+            end
+            rows = ((1.0, 0.0, 0.0, 0.0, z, -y),
+                    (0.0, 1.0, 0.0, -z, 0.0, x),
+                    (0.0, 0.0, 1.0, y, -x, 0.0))
+            block = gram[labels[position]]
+            for axis in support.components
+                row = rows[axis]
+                for i in 1:6
+                    for j in 1:6
+                        block[i, j] += weight * row[i] * row[j]
+                    end
+                end
+            end
+        end
+    end
+    for (component, block) in enumerate(gram)
+        constrained = rank(block)
+        if constrained < 6
+            throw(ArgumentError("solid component $(component) has $(6 - constrained) unconstrained rigid modes"))
+        end
+        if !isposdef(Symmetric(block))
+            throw(ArgumentError("invalid rigid-mode energy on solid component $(component)"))
+        end
+    end
+    return nothing
 end

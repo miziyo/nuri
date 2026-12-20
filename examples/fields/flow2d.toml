@@ -1,0 +1,34 @@
+[case]
+name = "channel"
+solver = "flow2d"
+
+[domain]
+upper = [0.2,0.1]
+thickness = 0.01
+
+[grid]
+cell_size = "auto"
+
+[fluid]
+viscosity = 0.001
+density = 1.0
+
+[boundary]
+x_min = {type="inflow_parabolic", peak_velocity=0.15}
+x_max = "outflow"
+y_min = "wall"
+y_max = "wall"
+
+[time]
+mode = "transient"
+end_time = 0.1
+initial = "inflow"
+
+[[report.probes]]
+name = "center"
+point = [0.1,0.05]
+
+[[report.pressure_differences]]
+name = "delta_p_Pa"
+first = [0.05,0.05]
+second = [0.15,0.05]

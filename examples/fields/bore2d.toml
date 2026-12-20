@@ -1,0 +1,34 @@
+# 이름을 준 관통 구멍의 내벽은 400 K, 좌우 바깥 면은 대류, 양 단면은 단열이다.
+[case]
+name = "heated_bore"
+solver = "heat2d_steady"
+[domain]
+upper = [0.1,0.05]
+thickness = 0.005
+[[geometry.shapes]]
+name = "bore"
+type = "circle"
+center = [0.05,0.025]
+radius = 0.0125
+[material]
+conductivity = 200.0
+[[boundary]]
+hole = "bore"
+kind = "temperature"
+temperature = 400.0
+[[boundary]]
+face = "x_min"
+kind = "convection"
+h = 2500.0
+ambient = 300.0
+[[boundary]]
+face = "x_max"
+kind = "convection"
+h = 2500.0
+ambient = 300.0
+[[probe]]
+name = "왼쪽"
+point = [0.02,0.025]
+[[probe]]
+name = "오른쪽"
+point = [0.08,0.025]

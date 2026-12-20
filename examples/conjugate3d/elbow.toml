@@ -1,0 +1,67 @@
+[case]
+name = "굽힘 관로 외부 가열"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+conjugate = true
+goal_delta_K = 0.05
+
+[transport]
+flow_case = "../duct3d/elbow.toml"
+
+[fluid]
+density = 1000.0    # kg/m³
+viscosity = 0.0001  # 동점도 m²/s
+specific_heat = 2000.0  # J/(kg K)
+conductivity = 0.8  # W/(m K)
+
+[[boundary]]
+name = "공급"
+kind = "inlet"
+surface = "x_max"
+temperature = 293.15
+inflow = "feed"
+outflow = "zero_gradient"
+
+[[boundary]]
+name = "배출"
+kind = "outlet"
+surface = "y_max"
+outflow = "zero_gradient"
+backflow = "reject"
+
+[[boundary]]
+name = "전열면"
+surface = "z_max"
+kind = "interface"
+
+[[boundary]]
+name = "비접촉 유체 벽"
+surface = "remaining"
+kind = "insulated"
+
+[probe]
+point = [0.01,0.01,0.01]
+
+# 유체 STL과 입출구는 transport.flow_case에서 읽는다.
+[geometry]
+stl = "elbow-wall.stl"
+stl_scale = 0.001
+
+[solid]
+conductivity = 2.0  # W/(m K)
+generation = 0.0  # W/m³
+probe = [0.01,0.01,0.025]
+
+[[external]]
+name = "외부 열전달"
+surface = "z_max"
+kind = "convection"
+ambient = 313.15
+h = 50.0
+
+[[external]]
+name = "측면"
+surface = "remaining"
+kind = "insulated"

@@ -236,7 +236,7 @@ function defeature(scan::FeatureScan, feature_ids)
     end
     result = scan.shape
     if any(protrusion_mask)
-        region = grow_into(protrusion_mask, .!scan.inside)
+        region = grow_into(protrusion_mask, .!scan.inside; cover_cells=true)
         result = ShapeDifference(result, shape_from_mask(scan.grid, region))
     end
     if any(cavity_mask)
@@ -246,12 +246,15 @@ function defeature(scan::FeatureScan, feature_ids)
     return result
 end
 
-# mask에 6-이웃 가운데 allowed인 점을 한 겹 더한다.
-function grow_into(mask::BitArray{3}, allowed::BitArray{3})
+# 돌기를 뺄 때는 3선형 보간에 쓰이는 모든 인접 칸의 바깥 꼭짓점을 덮는다.
+# 면 이웃만 채우면 모서리와 꼭짓점 근처에서 보간된 절삭 경계가 안으로 들어와
+# 분리된 얇은 재료 조각을 남길 수 있다. 선택하지 않은 내부 표본은 확장하지 않는다.
+function grow_into(mask::BitArray{3}, allowed::BitArray{3}; cover_cells::Bool=false)
     grown = copy(mask)
     bounds = CartesianIndices(mask)
-    steps = (CartesianIndex(1, 0, 0), CartesianIndex(-1, 0, 0), CartesianIndex(0, 1, 0),
+    axial = (CartesianIndex(1, 0, 0), CartesianIndex(-1, 0, 0), CartesianIndex(0, 1, 0),
              CartesianIndex(0, -1, 0), CartesianIndex(0, 0, 1), CartesianIndex(0, 0, -1))
+    steps = cover_cells ? CartesianIndices((-1:1, -1:1, -1:1)) : axial
     for index in bounds
         if !mask[index]
             continue

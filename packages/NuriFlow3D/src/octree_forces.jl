@@ -26,8 +26,7 @@ function pressure_at(simulation::OctreeFlowSimulation, point)
         upper = mesh.face_upper[f]
         axis = mesh.face_axis[f]
         if lower != 0 && upper != 0
-            weight = face_interpolation_weight(mesh, f)
-            value = weight * simulation.pressure[lower] + (1 - weight) * simulation.pressure[upper]
+            value = octree_pressure_trace(mesh,simulation.poisson.transitions,simulation.pressure,f)
         else
             value = simulation.pressure[c]
         end
@@ -53,7 +52,7 @@ function single_cell_gradient(simulation::OctreeFlowSimulation, field, c::Intege
         else
             inside, condition, outward = boundary_face_info(simulation, f)
             inside_value = (field[inside, 1], field[inside, 2], field[inside, 3])
-            value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, simulation.time)
+            value, _, _ = octree_face_data(simulation,condition,inside_value,f,simulation.time)
             for d in 1:3
                 gradient[d, axis] += side * value[d] * mesh.face_area[f]
             end
@@ -103,7 +102,7 @@ function octree_flux_force(simulation::OctreeFlowSimulation, inside)
             end
             outward = lower_inside ? 1 : -1
             weight = face_interpolation_weight(mesh, f)
-            pressure = weight * simulation.pressure[lower_cell] + (1 - weight) * simulation.pressure[upper_cell]
+            pressure = octree_pressure_trace(mesh,simulation.poisson.transitions,simulation.pressure,f)
             outward_flux = outward * simulation.face_velocity[f] * area
             for d in 1:3
                 value = weight * simulation.u[lower_cell, d] + (1 - weight) * simulation.u[upper_cell, d]
@@ -122,10 +121,13 @@ function octree_flux_force(simulation::OctreeFlowSimulation, inside)
                 continue
             end
             inside_value = (simulation.u[cell, 1], simulation.u[cell, 2], simulation.u[cell, 3])
-            value, has_wall = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, simulation.time)
+            value, has_wall, variance = octree_face_data(simulation,condition,inside_value,f,simulation.time)
             outward_flux = outward * simulation.face_velocity[f] * area
             for d in 1:3
                 momentum = outward_flux * value[d]
+                if d == axis && variance != 0.0
+                    momentum += outward * area * variance
+                end
                 if has_wall
                     momentum -= nu * area * (value[d] - simulation.u[cell, d]) / mesh.face_distance[f]
                 end
@@ -196,6 +198,113 @@ function record_force!(recorder::OctreeForceRecorder, simulation::OctreeFlowSimu
     return recorder
 end
 
+# 물체가 계산 영역을 관통하면 양쪽 끝의 완전히 막힌 면은 유체 압력을 받지 않는다.
+# 축마다 막힌 면적이 닫히는 경우에만 제외한다. 한쪽 접촉처럼 압력 기준을
+# 따로 정해야 하는 경우에는 기존 수지를 유지한다. 옥트리 면적비는 4의 거듭제곱이다.
+function closed_dry_axes(simulation, inside)
+    mesh = simulation.mesh
+    unit_area = minimum(mesh.face_area)
+    balance = zeros(Int, 3)
+    for f in eachindex(mesh.face_boundary)
+        if mesh.face_boundary[f] != 0 && iszero(simulation.face_fraction[f])
+            lo, hi = mesh.face_lower[f], mesh.face_upper[f]
+            if inside[max(lo, hi)]
+                units = round(Int, mesh.face_area[f] / unit_area)
+                balance[mesh.face_axis[f]] += lo == 0 ? -units : units
+            end
+        end
+    end
+    return ntuple(d -> iszero(balance[d]), 3)
+end
+
+"""
+    HeunOctreeRecorder(simulation, lower, upper)
+
+정지한 몸의 한 단계 운동량 수지에서 힘을 계산한다. 매 단계 직후 한 번 기록한다.
+
+    F = ρ Σ V [½(rⁿ + r*) − (uⁿ⁺¹ − uⁿ)/dt] − ρ Σ A n (½φ₁ + φ₂)_f/dt
+
+r은 실제 대류·확산 우변이다. 칸 합에서 내부 면은 상쇄된다. 예측 투영의 절반과
+보정 투영 전체가 최종 속도에 남는다. 검사 체적은 몸과 전이층을 모두 감싸야 한다.
+양 끝의 완전 고체 면적이 일치하는 축에서는 그 면의 압력 하중을 제외한다.
+필드: `times`, `forces` (N).
+"""
+mutable struct HeunOctreeRecorder
+    inside::Vector{Bool}
+    times::Vector{Float64}
+    forces::Vector{NTuple{3, Float64}}
+    surface_times::Vector{Float64}
+    surface_forces::Vector{NTuple{3, Float64}}
+    previous_time::Float64
+    previous_step::Int
+    intervals::Vector{Float64}
+    iterations::Vector{Int}
+end
+
+function HeunOctreeRecorder(simulation::OctreeFlowSimulation, lower, upper)
+    inside = cells_in_box(simulation.mesh, lower, upper)
+    return HeunOctreeRecorder(inside, Float64[], NTuple{3, Float64}[], Float64[], NTuple{3, Float64}[],
+                               simulation.time, simulation.steps, Float64[], Int[])
+end
+
+# 예측과 보정에서 더한 운동학 압력 충격량의 합 (m²/s).
+function heun_impulse(simulation, cell)
+    return 0.5 * simulation.potential_predictor[cell] + simulation.potential_corrector[cell]
+end
+
+function record_force!(recorder::HeunOctreeRecorder, simulation::OctreeFlowSimulation)
+    if simulation.steps != recorder.previous_step + 1
+        throw(ArgumentError("record each octree step exactly once"))
+    end
+    mesh = simulation.mesh
+    dt = simulation.last_dt
+    inside = recorder.inside
+    dry_closed = closed_dry_axes(simulation, inside)
+    total = zeros(3)
+    for cell in eachindex(inside)
+        if !inside[cell]
+            continue
+        end
+        for axis in 1:3
+            change = (simulation.u[cell, axis] - simulation.u_start[cell, axis]) / dt
+            total[axis] += mesh.volumes[cell] * (simulation.heun_rhs[cell, axis] - change)
+        end
+    end
+    # 영역 벽에서는 압력의 법선 기울기가 0이므로 안쪽 값을 쓴다.
+    for face in 1:face_count(mesh)
+        lower = mesh.face_lower[face]
+        upper = mesh.face_upper[face]
+        lower_inside = lower != 0 && inside[lower]
+        upper_inside = upper != 0 && inside[upper]
+        if lower_inside == upper_inside
+            continue
+        end
+        if lower == 0 || upper == 0
+            if dry_closed[mesh.face_axis[face]] && iszero(simulation.face_fraction[face])
+                continue
+            end
+            impulse = heun_impulse(simulation, max(lower, upper))
+        elseif simulation.poisson.transitions!==nothing && haskey(simulation.poisson.transitions,face)
+            groups = simulation.poisson.transitions
+            impulse = 0.5*octree_pressure_trace(mesh,groups,simulation.potential_predictor,face) +
+                      octree_pressure_trace(mesh,groups,simulation.potential_corrector,face)
+        else
+            weight = face_interpolation_weight(mesh, face)
+            impulse = weight * heun_impulse(simulation, lower) + (1 - weight) * heun_impulse(simulation, upper)
+        end
+        outward = lower_inside ? 1 : -1
+        total[mesh.face_axis[face]] -= outward * mesh.face_area[face] * impulse / dt
+    end
+    force = ntuple(axis -> total[axis] * simulation.density, 3)
+    push!(recorder.times, recorder.previous_time + dt / 2)
+    push!(recorder.forces, force)
+    push!(recorder.intervals, dt)
+    push!(recorder.iterations, simulation.last_poisson_iterations)
+    recorder.previous_time = simulation.time
+    recorder.previous_step = simulation.steps
+    return recorder
+end
+
 """
     run_transient!(simulation::OctreeFlowSimulation; end_time, recorder=nothing, monitor=nothing, monitor_every=100)
 
@@ -203,6 +312,9 @@ end
 """
 function run_transient!(simulation::OctreeFlowSimulation; end_time::Real, recorder=nothing, monitor=nothing,
                         monitor_every::Integer=100)
+    if !isfinite(end_time) || end_time < 0 || monitor_every < 1
+        throw(ArgumentError("transient analysis needs a finite nonnegative end time and a positive monitor interval"))
+    end
     while simulation.time < end_time - 1e-12 * max(1.0, end_time)
         step!(simulation; dt=stable_time_step(simulation))
         if recorder !== nothing

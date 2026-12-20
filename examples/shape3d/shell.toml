@@ -1,0 +1,39 @@
+# SI 단위. 지름 80 mm, 중심은 원점에서 이동했다.
+[case]
+name = "shell"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+surface_check = true
+protected_surfaces = ["inner"]
+
+[material]
+conductivity = 10.0
+[source]
+volumetric = 600000.0
+
+[[geometry.shapes]]
+type = "sphere"
+center = [0.1,0.02,-0.03]
+radius = 0.04
+
+[[geometry.shapes]]
+type = "sphere"
+center = [0.1,0.02,-0.03]
+radius = 0.02
+operation = "difference"
+
+[[boundary]]
+kind = "temperature"
+surface = "outer"
+temperature = 300.0
+
+[[boundary]]
+kind = "temperature"
+surface = "inner"
+temperature = 340.0
+
+[[probe]]
+name = "target"
+point = [0.13,0.02,-0.03]

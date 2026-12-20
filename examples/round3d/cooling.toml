@@ -1,0 +1,32 @@
+name = "직관 · 역류 방향 대류 냉각"
+model = "round_developed"
+units = "SI"
+
+[pipe]
+length_unit = "mm"     # 지름, 길이, 기점에만 적용
+inner_diameter = 10.0
+outer_diameter = 12.0
+length = 600.0
+start = [25.0, -40.0, 10.0]
+axis = [2.0, -1.0, 2.0]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 1e-6
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.5
+inlet_K = 293.15
+flow_m3_s = -4.0e-7
+outlet_pressure_Pa = 101325.0
+
+[wall]
+conductivity_W_mK = 8.0
+
+[external]
+kind = "convection"
+ambient_K = 285.15
+film_W_m2K = 60.0
+
+[resolution]
+cost = "small"
+temperature_goal_K = 0.1

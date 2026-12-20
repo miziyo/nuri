@@ -222,3 +222,29 @@ function correct_outflow_mass!(u, grid::StaggeredGrid, boundaries::DomainBoundar
     end
     return u
 end
+
+# 투영 뒤의 접선 유령값을 고친다. 경계의 수직 속도를 바꾸면 방금 맞춘 면 유량 수지가 깨진다.
+# 속도 경계에서는 u_g=2u_b−u_c, 미끄럼과 유출에서는 u_g=u_c를 새 칸 속도에 맞춘다.
+function refresh_tangential_ghosts!(u, grid, boundaries, t)
+    for axis in 1:3
+        refresh_tangential_side!(u,grid,boundaries.lower[axis],axis,:lower,t)
+        refresh_tangential_side!(u,grid,boundaries.upper[axis],axis,:upper,t)
+    end
+    return u
+end
+
+function refresh_tangential_side!(u, grid, condition, axis, side, t)
+    ghost_index = ghost_cell_index(grid,axis,side)
+    inner_index = adjacent_cell_index(grid,axis,side)
+    coordinate = side == :lower ? grid.origin[axis] : domain_upper(grid)[axis]
+    for plane_cell in boundary_plane(grid,axis)
+        ghost = replace_index(plane_cell,axis,ghost_index)
+        inner = replace_index(plane_cell,axis,inner_index)
+        for component in 1:3
+            if component != axis
+                u[ghost,component] = tangential_ghost_value(u,grid,condition,inner,component,axis,coordinate,t)
+            end
+        end
+    end
+    return nothing
+end

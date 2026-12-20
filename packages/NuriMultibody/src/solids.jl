@@ -20,7 +20,7 @@ struct Brick <: SolidGeometry
         if length(dimensions_m) != 3
             throw(ArgumentError("brick dimensions must have 3 components"))
         end
-        if any(dimensions_m .<= 0)
+        if !all(isfinite, dimensions_m) || any(dimensions_m .<= 0)
             throw(ArgumentError("brick dimensions must be positive"))
         end
         return new(Vector{Float64}(dimensions_m))
@@ -37,10 +37,10 @@ struct Cylinder <: SolidGeometry
     length_m::Float64
 
     function Cylinder(radius_m::Real, length_m::Real)
-        if radius_m <= 0
+        if !isfinite(radius_m) || radius_m <= 0
             throw(ArgumentError("cylinder radius must be positive"))
         end
-        if length_m <= 0
+        if !isfinite(length_m) || length_m <= 0
             throw(ArgumentError("cylinder length must be positive"))
         end
         return new(Float64(radius_m), Float64(length_m))
@@ -56,7 +56,7 @@ struct Sphere <: SolidGeometry
     radius_m::Float64
 
     function Sphere(radius_m::Real)
-        if radius_m <= 0
+        if !isfinite(radius_m) || radius_m <= 0
             throw(ArgumentError("sphere radius must be positive"))
         end
         return new(Float64(radius_m))
@@ -130,17 +130,20 @@ end
 function Solid(geometry::SolidGeometry; density_kg_m3=1000.0, mass_kg=nothing, name="solid",
         color=[0.6, 0.6, 0.8])
     if mass_kg === nothing
-        if density_kg_m3 <= 0
+        if !isfinite(density_kg_m3) || density_kg_m3 <= 0
             throw(ArgumentError("density must be positive"))
         end
         solid_mass_kg = density_kg_m3 * volume_m3(geometry)
     else
-        if mass_kg <= 0
+        if !isfinite(mass_kg) || mass_kg <= 0
             throw(ArgumentError("mass must be positive"))
         end
         solid_mass_kg = Float64(mass_kg)
     end
     inertia_kg_m2 = solid_mass_kg * unit_mass_inertia_m2(geometry)
+    if !isfinite(solid_mass_kg) || !all(isfinite, inertia_kg_m2)
+        throw(ArgumentError("mass and inertia must be finite"))
+    end
     return Solid(String(name), geometry, solid_mass_kg, zeros(3), inertia_kg_m2, Vector{Float64}(color))
 end
 
@@ -156,8 +159,14 @@ end
 """
 function custom_solid(; mass_kg, center_of_mass_m=zeros(3), moments_kg_m2, products_kg_m2=zeros(3),
         name="solid", color=[0.6, 0.6, 0.8])
-    if mass_kg <= 0
+    if !isfinite(mass_kg) || mass_kg <= 0
         throw(ArgumentError("mass must be positive"))
+    end
+    if length(center_of_mass_m) != 3 || !all(isfinite, center_of_mass_m)
+        throw(ArgumentError("center of mass needs three finite coordinates"))
+    end
+    if !all(isfinite, moments_kg_m2) || !all(isfinite, products_kg_m2)
+        throw(ArgumentError("inertia components must be finite"))
     end
     if length(moments_kg_m2) != 3
         throw(ArgumentError("moments of inertia must have 3 components"))

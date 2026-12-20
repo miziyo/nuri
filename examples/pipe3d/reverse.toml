@@ -1,0 +1,38 @@
+# 관 입구부터 이미 발달한 유동이다. 압력은 축 방향 두 단면의 정압이다.
+[case]
+name = "역방향 환상관"
+solver = "flow3d"
+[auto3d]
+units = "SI"
+[flow]
+mode = "steady"
+regime = "laminar"
+incompressible = true
+fully_developed = true
+[fluid]
+density = 1000.0  # kg/m³
+viscosity = 1e-5  # 동점도 m²/s
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.1,0.02,-0.03]
+axis = [0,0,1]
+radius = 0.02
+length = 0.5
+[[geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.1,0.02,-0.03]
+axis = [0,0,1]
+radius = 0.01
+length = 0.6
+[boundary]
+z_min = {type="pressure", pressure=0.0}
+z_max = {type="pressure", pressure=60.0}
+outer = "wall"
+inner = "wall"
+[grid]
+radial_cells = 16
+azimuthal_cells = 64
+[linear]
+tolerance = 1e-10
+max_iterations = 200

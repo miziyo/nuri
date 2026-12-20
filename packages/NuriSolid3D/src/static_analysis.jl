@@ -38,7 +38,7 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    - `"on"`: 큰 변형으로 푼다.
 4. `buckling_check`가 `"auto"` 또는 `"on"`이면 선형 좌굴 하중 계수 λ₁을 구해 `analysis.buckling_load_factor`로 기록한다
    (`buckling_reason`: λ₁ < 10이면 경고). 큰 변형 판단은 완전한 형상의 평형만 보므로, 좌굴 하중 아래에서
-   가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
+   가까운 경우는 이 확인으로 잡는다. 양의 계수가 없으면 "not_applicable"로 기록한다. `"off"`이면 계산하지 않는다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
                       buckling_check="auto", solver::AbstractLinearSolver=SkylineLDLT(),
@@ -74,7 +74,7 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
     if check == "on"
         buckling = linear_buckling(linear_solution; solver=solver)
         warning, reason = buckling_reason(buckling)
-        factor = isempty(buckling.load_factors) ? Inf : buckling.load_factors[1]
+        factor = isempty(buckling.load_factors) ? "not_applicable" : buckling.load_factors[1]
         push!(log, NuriCore.SettingDecision("analysis.buckling_load_factor", factor, :auto,
                                             warning ? "경고: " * reason : reason))
     end

@@ -1,0 +1,36 @@
+# 외부 단열, 부피 발열량 10 MW/m³. 1초 후 310 K가 되어야 한다.
+[case]
+name = "insulated"
+solver = "heat3d_transient"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.05, 0.025, 0.025]
+size = [0.1, 0.05, 0.05]
+
+[material]
+conductivity = 200.0
+density = 1000.0
+specific_heat = 1000.0
+
+[source]
+volumetric = 1.0e7
+
+[time]
+initial_temperature = 300.0
+end_time = 1.0
+time_step = 0.05
+save_every = 4
+
+[mesh]
+root_cells = 4
+interior_level = 0
+surface_level = 0
+max_level = 0
+
+[defeaturing]
+mode = "off"
+
+[[probe]]
+name = "중심"
+point = [0.05,0.025,0.025]

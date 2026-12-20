@@ -108,11 +108,14 @@ end
 function HeatProblem3D(shape::Shape; conductivity_W_mK::Real, source_W_m3=0.0,
                        boundary_conditions=ThermalBoundaryCondition[],
                        density_heat_capacity_J_m3K::Real=0.0, initial_temperature_K=0.0)
-    if conductivity_W_mK <= 0
+    if !isfinite(conductivity_W_mK) || conductivity_W_mK <= 0
         throw(ArgumentError("conductivity must be positive, got $(conductivity_W_mK)"))
     end
-    if density_heat_capacity_J_m3K < 0
+    if !isfinite(density_heat_capacity_J_m3K) || density_heat_capacity_J_m3K < 0
         throw(ArgumentError("density * heat capacity must be nonnegative, got $(density_heat_capacity_J_m3K)"))
+    end
+    if initial_temperature_K isa Real && !isfinite(initial_temperature_K)
+        throw(ArgumentError("initial temperature must be finite"))
     end
     conditions = ThermalBoundaryCondition[condition for condition in boundary_conditions]
     return HeatProblem3D(shape, Float64(conductivity_W_mK), source_W_m3, conditions,

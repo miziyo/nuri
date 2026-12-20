@@ -28,6 +28,9 @@ end
 
 function Revolute(; name="revolute", angle0_rad=0.0, rate0_rad_s=0.0, priority=:high, torque_input=false)
     checked_priority(priority)
+    if !isfinite(angle0_rad) || !isfinite(rate0_rad_s)
+        throw(ArgumentError("joint initial conditions must be finite"))
+    end
     return Revolute(String(name), [Float64(angle0_rad)], [Float64(rate0_rad_s)], priority, torque_input)
 end
 
@@ -49,6 +52,9 @@ end
 
 function Prismatic(; name="prismatic", position0_m=0.0, velocity0_m_s=0.0, priority=:high, force_input=false)
     checked_priority(priority)
+    if !isfinite(position0_m) || !isfinite(velocity0_m_s)
+        throw(ArgumentError("joint initial conditions must be finite"))
+    end
     return Prismatic(String(name), [Float64(position0_m)], [Float64(velocity0_m_s)], priority, force_input)
 end
 
@@ -78,7 +84,10 @@ function Spherical(; name="spherical", quaternion0=[1.0, 0.0, 0.0, 0.0], rate0_r
         throw(ArgumentError("spherical joint rate must have 3 components"))
     end
     quaternion_length = norm(quaternion0)
-    if quaternion_length <= 0
+    if !all(isfinite, rate0_rad_s)
+        throw(ArgumentError("spherical joint rate must be finite"))
+    end
+    if !isfinite(quaternion_length) || quaternion_length <= 0
         throw(ArgumentError("spherical joint quaternion must not be zero"))
     end
     unit_quaternion = Vector{Float64}(quaternion0) / quaternion_length

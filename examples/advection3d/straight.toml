@@ -1,0 +1,41 @@
+[case]
+name = "직선 유체 가열"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+duct_energy = true
+goal_delta_K = 0.05
+
+[transport]
+flow_case = "../duct3d/straight.toml"
+
+[fluid]
+density = 1000.0    # kg/m³
+viscosity = 0.0001  # 동점도 m²/s
+specific_heat = 2000.0  # J/(kg K)
+conductivity = 0.8  # W/(m K)
+
+[[boundary]]
+name = "공급"
+kind = "inlet"
+surface = "x_min"
+temperature = 293.15
+inflow = "feed"
+outflow = "zero_gradient"
+
+[[boundary]]
+name = "배출"
+kind = "outlet"
+surface = "x_max"
+outflow = "zero_gradient"
+backflow = "reject"
+
+[[boundary]]
+name = "등열유속 벽"
+surface = "remaining"
+kind = "heat_flux"
+flux = 60.0  # W/m², 유체로 유입
+
+[probe]
+point = [0.015,0.015,0.01]

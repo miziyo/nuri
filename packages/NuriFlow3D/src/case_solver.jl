@@ -76,7 +76,11 @@ function time_factor_from_table(entry)
     if kind == "steady"
         return SteadyFactor()
     elseif kind == "sine"
-        return SineFactor(Float64(table["frequency_hz"]))
+        frequency_hz = Float64(get(table,"frequency_hz",NaN))
+        if !isfinite(frequency_hz) || frequency_hz <= 0
+            throw(ArgumentError("sine inflow needs a finite positive frequency_hz"))
+        end
+        return SineFactor(frequency_hz)
     end
     throw(ArgumentError("unknown inflow time_profile type $(repr(kind)); available: steady, sine"))
 end
@@ -95,11 +99,66 @@ struct FlowCaseResult
     history::Any
 end
 
+# 격자와 해석 경로를 고르기 전의 공통 검사다. NaN과 Inf가 자동 크기 선택에 들어가지 않게 한다.
+function checked_flow_domain(params)
+    domain = get(params,"domain",nothing)
+    if domain === nothing || !haskey(domain,"lower") || !haskey(domain,"upper")
+        throw(ArgumentError("flow3d needs a domain with lower and upper corners"))
+    end
+    lower = Float64.(domain["lower"])
+    upper = Float64.(domain["upper"])
+    if length(lower) != 3 || length(upper) != 3 || !all(isfinite,lower) || !all(isfinite,upper)
+        throw(ArgumentError("flow3d needs two finite three-dimensional corners"))
+    end
+    extent = upper .- lower
+    if !all(isfinite,extent) || any(extent .<= 0)
+        throw(ArgumentError("domain side lengths must be finite and positive"))
+    end
+    return lower,upper,extent
+end
+
+function check_flow_scales(params,nu,density)
+    if !isfinite(nu) || !isfinite(density) || nu <= 0 || density <= 0
+        throw(ArgumentError("viscosity and density must be positive and finite"))
+    end
+    table = get(params,"report",Dict{String,Any}())
+    for key in ("reference_velocity","reference_area","reference_length")
+        if haskey(table,key)
+            value = Float64(table[key])
+            if !isfinite(value) || value <= 0
+                throw(ArgumentError("$(key) must be positive and finite"))
+            end
+        end
+    end
+    if haskey(table,"force_box_margin")
+        margin = table["force_box_margin"]
+        if !isfinite(margin) || !isinteger(margin) || margin < 0
+            throw(ArgumentError("force_box_margin must be a nonnegative integer"))
+        end
+    end
+    return nothing
+end
+
+function varying_inflow(boundaries)
+    for condition in (boundaries.lower...,boundaries.upper...)
+        if condition isa VelocityBC
+            profile = condition.velocity
+            if profile isa ParabolicChannelProfile && profile.time_factor isa SineFactor
+                return true
+            end
+        end
+    end
+    return false
+end
+
 # 경계 표 하나를 조건으로 바꾼다. 유입 속도의 최댓값 (m/s)도 돌려준다.
 function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)
     kind = entry isa AbstractString ? entry : get(entry, "type", nothing)
     if kind == "wall"
         velocity = entry isa AbstractString ? (0.0, 0.0, 0.0) : Tuple(Float64.(get(entry, "velocity", [0.0, 0.0, 0.0])))
+        if length(velocity) != 3 || !all(isfinite,velocity)
+            throw(ArgumentError("specified velocity must have three finite components"))
+        end
         return (VelocityBC(velocity), maximum(abs, velocity))
     elseif kind == "slip"
         return (SlipBC(), 0.0)
@@ -107,12 +166,22 @@ function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)
         return (OutflowBC(), 0.0)
     elseif kind == "inflow"
         velocity = Tuple(Float64.(entry["velocity"]))
+        if length(velocity) != 3 || !all(isfinite,velocity)
+            throw(ArgumentError("specified velocity must have three finite components"))
+        end
         return (VelocityBC(velocity), maximum(abs, velocity))
     elseif kind == "inflow_parabolic"
         peak = Float64(entry["peak_velocity"])
+        if !isfinite(peak) || peak <= 0
+            throw(ArgumentError("peak_velocity must be positive and finite"))
+        end
+        directions = get(entry,"profile_axes",[a for a in 1:3 if a != axis])
+        if isempty(directions) || !all(i -> isa(i,Integer) && !isa(i,Bool) && 1 <= i <= 3 && i != axis,directions) || !allunique(directions)
+            throw(ArgumentError("profile_axes must contain distinct tangential axes"))
+        end
         profile = ParabolicChannelProfile(axis, Tuple(Float64.(lower)), Tuple(Float64.(upper)), side == :lower ? peak : -peak,
                                           time_factor_from_table(entry),
-                                          Int.(get(entry, "profile_axes", [a for a in 1:3 if a != axis])))
+                                          Int.(directions))
         return (VelocityBC(profile), abs(peak))
     end
     throw(ArgumentError("unknown boundary type $(repr(kind)) on $(side) $(AXIS_NAMES[axis]); available: wall, slip, inflow, inflow_parabolic, outflow"))
@@ -132,10 +201,14 @@ end
 - `[motion]` (선택): 몸의 정해진 운동 (`RigidMotion`). `center` (기본: 몸 상자 중심), `velocity`, `amplitude`,
   `frequency_hz`, `angular_velocity`.
 - `[geometry]` (선택): 몸 (`NuriGeometry.shape_from_table`).
-- `[grid]`: `type` ("uniform" 기본, "octree": `run_flow3d_octree`), `cell_size` (m 또는 "auto").
+- `[grid]`의 `type`은 "uniform" 또는 "octree"이고 `cell_size`는 m 또는 "auto"다.
+  `inflow_quadrature`가 "integrated"이면 포물선 유입의 유량과 운동량을 따로 적분한다. 기본은 "midpoint"다.
+- 옥트리의 비정상 물체 해석은 `report.force_method="heun_balance"`로 두 단계 수지를 선택한다.
 - `[time]`: `mode` ("steady": 정상까지, "transient": `end_time`까지 힘을 기록, "auto": 정상),
   `cfl`, `end_time` (s), `steady_tolerance`, `scheme` ("quick", "central", "auto"),
-  `initial` ("rest", "inflow", "auto"), `statistics_start` (s, 비정상 통계를 낼 시작 시각, 기본 0).
+  `initial` ("rest", "inflow", "auto"), `statistics_start` (s, 지정하면 시작부터 end_time까지 양 끝 포함, 생략하면 전체 기록).
+- 균일 격자에서 정지한 몸의 비정상 해석은 `report.force_method = "heun_balance"`로
+  매 단계의 두 운동량 우변과 두 압력 투영을 함께 적분할 수 있다.
 - `[report]` (선택): `reference_area` (m²), `reference_velocity` (m/s), `force_method`
   ("control_volume" 기본: 몸을 둘러싼 상자의 운동량 수지, 2D DFG D/7.8에서 기준값과 0.7%;
   "surface": 표면 적분, 같은 경우 −3%), `force_box_margin` (칸 수, 기본 4),
@@ -161,24 +234,31 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     elseif grid_type != "uniform"
         throw(ArgumentError("unknown grid.type $(repr(grid_type)); available: uniform, octree"))
     end
+    for option in ("pressure_scheme", "wall_model", "gradient_time")
+        if haskey(get(params, "grid", Dict()), option)
+            throw(ArgumentError("grid.$option requires an octree grid"))
+        end
+    end
+    if haskey(get(params, "report", Dict()), "wall_reconstruction")
+        throw(ArgumentError("report.wall_reconstruction requires an octree grid"))
+    end
+    haskey(get(params,"grid",Dict()),"inflow_quadrature") &&
+        throw(ArgumentError("grid.inflow_quadrature requires an octree grid"))
+    haskey(get(params,"output",Dict()),"history_format") &&
+        throw(ArgumentError("output.history_format requires an octree grid"))
     nu = Float64(fluid["viscosity"])
     density = Float64(get(fluid, "density", 1.0))
-    domain = get(params, "domain", nothing)
-    if domain === nothing
-        throw(ArgumentError("flow3d needs a [domain] table with lower and upper corners"))
-    end
-    lower = Float64.(domain["lower"])
-    upper = Float64.(domain["upper"])
-    extent = upper .- lower
-    if any(extent .<= 0)
-        throw(ArgumentError("domain upper must be larger than lower, got $(lower) .. $(upper)"))
-    end
+    check_flow_scales(params,nu,density)
+    lower,upper,extent = checked_flow_domain(params)
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
     motion = haskey(params, "motion") ? motion_from_table(params["motion"], shape) : nothing
 
     grid_table = get(params, "grid", Dict{String, Any}())
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
         automatic_cell_size(shape, extent)
+    end
+    if !isfinite(h_target) || h_target <= 0
+        throw(ArgumentError("grid.cell_size must be positive and finite"))
     end
     grid, adjusted_upper = fit_grid(lower, upper, Float64(h_target), log)
 
@@ -210,6 +290,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
 
     time_table = get(params, "time", Dict{String, Any}())
     mode = NuriCore.decide_setting!(log, time_table, "mode"; name="time.mode") do
+        if varying_inflow(boundaries)
+            return ("transient", "유입 속도가 시간에 따라 변하므로 시간 이력을 계산합니다.")
+        end
         if motion === nothing
             ("steady", "몸이 움직이지 않음: 정상 상태까지 풀고 그 해를 보고한다")
         else
@@ -243,6 +326,11 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         value = max(AUTO_FLOW_THROUGHS * longest / reference_velocity, min(viscous_time, 20 * longest / reference_velocity))
         (value, "영역 통과 시간 L/U = $(round(longest / reference_velocity; sigdigits=3)) s의 $(AUTO_FLOW_THROUGHS)배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
     end
+    statistics_start = checked_statistics_start(time_table, end_time)
+    if haskey(time_table, "statistics_start") && (mode != "transient" || shape === nothing)
+        throw(ArgumentError("time.statistics_start에는 물체가 있는 비정상 해석이 필요합니다."))
+    end
+    statistics_end = haskey(time_table, "statistics_start") ? Float64(end_time) : Inf
     steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
         (AUTO_STEADY_TOLERANCE, "무차원 시간 미분 max|∂u/∂t| L/U² 한계")
     end
@@ -276,6 +364,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
                                 cfl=Float64(cfl), reference_velocity=reference_velocity,
                                 initial_velocity=initial_velocity, motion=motion)
     report_table = get(params, "report", Dict{String, Any}())
+    method = get(report_table,"force_method","control_volume")
+    if method == "heun_balance" && (mode != "transient" || shape === nothing || motion !== nothing)
+        throw(ArgumentError("heun_balance는 정지한 몸이 있는 균일 격자 비정상 해석에만 씁니다."))
+    end
     recorder = nothing
     if mode == "steady"
         status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance),
@@ -287,15 +379,17 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     else
         if shape !== nothing
             box_lower, box_upper = force_box(simulation, shape, motion, report_table, Float64(end_time))
-            record_surface = get(report_table, "force_method", "control_volume") == "surface"
-            recorder = TransientForceRecorder(simulation, box_lower, box_upper; record_surface=record_surface)
+            if method == "heun_balance"
+                recorder = MACForceRecorder(simulation,box_lower,box_upper)
+            else
+                recorder = TransientForceRecorder(simulation,box_lower,box_upper; record_surface=method == "surface")
+            end
         end
         transient_monitor = monitor === nothing ? nothing : (current -> monitor(current, NaN))
         progress = run_transient!(simulation; end_time=Float64(end_time), recorder=recorder, monitor=transient_monitor)
         status = (steady=false, time=progress.time, steps=progress.steps, residual=NaN)
     end
-    statistics_start = Float64(get(time_table, "statistics_start", 0.0))
-    report = build_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start)
+    report = build_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start, statistics_end=statistics_end)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
@@ -435,13 +529,13 @@ function fit_grid(lower, upper, h_target::Float64, log::NuriCore.DecisionLog)
     return (StaggeredGrid(Tuple(lower), h, Tuple(dims)), adjusted_upper)
 end
 
-function build_report(simulation::FlowSimulation, shape, table::AbstractDict; recorder=nothing, statistics_start::Float64=0.0)
+function build_report(simulation::FlowSimulation, shape, table::AbstractDict; recorder=nothing, statistics_start::Float64=0.0, statistics_end::Float64=Inf)
     report = Pair{String, Float64}[]
     push!(report, "max_divergence_1_per_s" => max_divergence(simulation))
     dynamic = dynamic_force_scale(simulation, table)
     method = get(table, "force_method", "control_volume")
-    if method != "surface" && method != "control_volume"
-        throw(ArgumentError("unknown report.force_method $(repr(method)); available: surface, control_volume"))
+    if method ∉ ("surface","control_volume","heun_balance")
+        throw(ArgumentError("unknown report.force_method $(repr(method)); available: surface, control_volume, heun_balance"))
     end
     if shape !== nothing && recorder === nothing
         grid = simulation.grid
@@ -458,8 +552,8 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
         end
         push_force_report!(report, force, dynamic)
     end
-    if recorder !== nothing && !isempty(recorder.times)
-        push_transient_report!(report, recorder, table, dynamic, method, statistics_start)
+    if recorder !== nothing
+        push_transient_report!(report, recorder, table, dynamic, method, statistics_start, statistics_end)
     end
     current_shape = shape
     if shape !== nothing && simulation.motion !== nothing
@@ -486,17 +580,29 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
     return report
 end
 
+function checked_statistics_start(table, finish)
+    start = get(table, "statistics_start", 0.0)
+    if !(start isa Real) || start isa Bool || !isfinite(Float64(start)) || start < 0
+        throw(ArgumentError("time.statistics_start는 유한한 0초 이상의 수여야 합니다."))
+    end
+    if !(finish isa Real) || finish isa Bool || !isfinite(Float64(finish)) || finish <= 0
+        throw(ArgumentError("time.end_time은 유한한 양수여야 합니다."))
+    end
+    Float64(start) < Float64(finish) || throw(ArgumentError("time.statistics_start는 종료 시각보다 빨라야 합니다."))
+    return Float64(start)
+end
+
 # 비정상: 마지막 힘과 statistics_start 뒤의 최댓값·최솟값·평균, 양력 방향 (y) 진동수와 Strouhal 수.
-function push_transient_report!(report, recorder, table::AbstractDict, dynamic, method, statistics_start::Float64)
+function push_transient_report!(report, recorder, table::AbstractDict, dynamic, method, statistics_start::Float64, statistics_end::Float64=Inf)
     times = method == "surface" ? recorder.surface_times : recorder.times
     forces = method == "surface" ? recorder.surface_forces : recorder.forces
+    indices = force_window_indices(times, forces, statistics_start, statistics_end)
     push_force_report!(report, forces[end], dynamic)
-    # 통계 시작 시각이 끝보다 늦으면 전체 기록을 쓴다.
-    window_start = statistics_start < times[end] ? statistics_start : -Inf
+    window_times = view(times, indices)
     scale = dynamic === nothing ? 1.0 : dynamic
     for d in 1:3
-        values = [force[d] / scale for force in forces]
-        statistics = oscillation_statistics(times, values; start_time=window_start)
+        values = [forces[i][d] / scale for i in indices]
+        statistics = oscillation_statistics(window_times, values)
         name = dynamic === nothing ? "force_$(AXIS_NAMES[d])_N" : "force_coefficient_$(AXIS_NAMES[d])"
         push!(report, "$(name)_max" => statistics.maximum)
         push!(report, "$(name)_min" => statistics.minimum)
@@ -555,7 +661,11 @@ function flow3d_summary(result::FlowCaseResult)
             "Steady: $(result.run_status.steady) at t = $(round(result.run_status.time; sigdigits=5)) s after $(result.run_status.steps) steps (residual $(round(result.run_status.residual; sigdigits=3)))",
     ]
     for (name, value) in result.report
-        push!(lines, @sprintf("%s = %.6g", name, value))
+        if isnan(value) && name in ("frequency_y_hz","strouhal_y")
+            push!(lines, "$(name) = 산출 불가 (관측 구간에서 주기를 확인하지 못함)")
+        else
+            push!(lines, @sprintf("%s = %.6g", name, value))
+        end
     end
     push!(lines, "Decisions:")
     push!(lines, NuriCore.decision_report(result.decisions))

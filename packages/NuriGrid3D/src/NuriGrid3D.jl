@@ -4,7 +4,7 @@ module NuriGrid3D
 
 import NuriCore
 using NuriGeometry
-import NuriGeometry: Point3, add3, sub3, scale3, norm3
+import NuriGeometry: Point3, add3, sub3, scale3, norm3, dot3, cross3
 
 export OctreeKey, Octree, cell_size, cell_lower_corner, cell_center, leaf_keys, containing_leaf
 export face_neighbors, refine!, balance!
@@ -15,6 +15,7 @@ export write_vtk, PreparedGrid3D, prepare_grid3d, run_grid3d_prepare_case, grid3
 include("octree.jl")
 include("refinement.jl")
 include("cut_cells.jl")
+include("stl_cells.jl")
 include("vtk.jl")
 include("case_solver.jl")
 

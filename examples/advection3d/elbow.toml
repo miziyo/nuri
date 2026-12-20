@@ -1,0 +1,53 @@
+[case]
+name = "굽은 관로 혼합 열전달"
+solver = "heat3d_steady"
+
+[auto3d]
+units = "SI"
+duct_energy = true
+goal_delta_K = 0.05
+
+[transport]
+flow_case = "../duct3d/elbow.toml"
+
+[fluid]
+density = 1000.0    # kg/m³
+viscosity = 0.0001  # 동점도 m²/s
+specific_heat = 2000.0  # J/(kg K)
+conductivity = 0.8  # W/(m K)
+
+[[boundary]]
+name = "공급"
+kind = "inlet"
+surface = "x_max"
+temperature = 293.15
+inflow = "feed"
+outflow = "zero_gradient"
+
+[[boundary]]
+name = "배출"
+kind = "outlet"
+surface = "y_max"
+outflow = "zero_gradient"
+backflow = "reject"
+
+[[boundary]]
+name = "바닥"
+surface = "z_min"
+kind = "temperature"
+temperature = 305.15
+
+[[boundary]]
+name = "윗면"
+surface = "z_max"
+kind = "convection"
+h = 100.0
+ambient = 315.15
+
+[[boundary]]
+name = "나머지 벽"
+surface = "remaining"
+kind = "insulated"
+
+[probe]
+point = [0.01,0.01,0.01]

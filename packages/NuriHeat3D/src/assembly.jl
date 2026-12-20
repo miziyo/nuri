@@ -78,7 +78,12 @@ end
 K와 M을 조립한다. 대류 계수 h_c는 시각 0의 값을 쓴다 (시간에 따라 바뀌는 h_c는 지원하지 않는다).
 전체 절점 행렬 K_all을 만든 뒤 K = Cᵀ K_all C로 자유 절점 공간에 옮긴다.
 """
-function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
+function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY,
+                           require_reference::Bool=false)
+    if !isfinite(nitsche_penalty) || nitsche_penalty <= 0
+        throw(ArgumentError("Nitsche penalty must be positive and finite"))
+    end
+    referenced = falses(element_count(space))
     k = problem.conductivity_W_mK
     rho_c = problem.density_heat_capacity_J_m3K
     stiffness_rows = Int[]
@@ -115,14 +120,21 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
             end
             condition = problem.boundary_conditions[numbers[point_number]]
             x = add3(corner, scale3(xi, h))
-            add_boundary_matrix!(element_stiffness, condition, xi, x, h, quadrature.surface_weights[point_number],
-                                 quadrature.surface_normals[point_number], k, nitsche_penalty)
+            area = quadrature.surface_weights[point_number]
+            contributes = add_boundary_matrix!(element_stiffness, condition, xi, x, h, area,
+                                               quadrature.surface_normals[point_number], k, nitsche_penalty)
+            if contributes && area > 0
+                referenced[element_number] = true
+            end
         end
         nodes = view(space.element_nodes, :, element_number)
         scatter_matrix!(stiffness_rows, stiffness_columns, stiffness_values, nodes, element_stiffness)
         if rho_c > 0
             scatter_matrix!(mass_rows, mass_columns, mass_values, nodes, element_mass)
         end
+    end
+    if require_reference
+        check_steady_references(space, referenced)
     end
     total = node_count(space)
     constraint = space.constraint
@@ -134,17 +146,20 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
 end
 
 # 경계 조건별 요소 행렬 기여. 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
-add_boundary_matrix!(element_matrix, condition::HeatFluxBC, xi, x, h, weight, normal, k, penalty_factor) = nothing
+add_boundary_matrix!(element_matrix, condition::HeatFluxBC, xi, x, h, weight, normal, k, penalty_factor) = false
 
 function add_boundary_matrix!(element_matrix, condition::ConvectionBC, xi, x, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
+    if !isfinite(coefficient) || coefficient < 0
+        throw(ArgumentError("convection coefficient must be nonnegative and finite"))
+    end
     values = q1_shape_values(xi)
     for b in 1:8
         for a in 1:8
             element_matrix[a, b] += weight * coefficient * values[a] * values[b]
         end
     end
-    return nothing
+    return coefficient > 0
 end
 
 function add_boundary_matrix!(element_matrix, condition::TemperatureBC, xi, x, h, weight, normal, k, penalty_factor)
@@ -159,6 +174,45 @@ function add_boundary_matrix!(element_matrix, condition::TemperatureBC, xi, x, h
             symmetry = -k * normal_derivative_a * values[b]
             element_matrix[a, b] += weight * (consistency + symmetry + penalty * values[a] * values[b])
         end
+    end
+    return true
+end
+
+# 같은 요소에 영향을 주는 자유 절점을 묶는다. 걸린 절점은 제약 행렬로 추적한다.
+# 정상 문제에서 연결 성분마다 온도 또는 양의 대류 면이 하나 이상 있어야 상수 모드가 사라진다.
+function check_steady_references(space, referenced)
+    parents = collect(1:free_count(space))
+    function root(node)
+        while parents[node] != node
+            parents[node] = parents[parents[node]]
+            node = parents[node]
+        end
+        return node
+    end
+    masters = copy(transpose(space.constraint))
+    anchors = Int[]
+    for element in eachindex(referenced)
+        representative = 0
+        for node in view(space.element_nodes, :, element)
+            for position in nzrange(masters, node)
+                if iszero(masters.nzval[position])
+                    continue
+                end
+                parent = root(masters.rowval[position])
+                if representative == 0
+                    representative = parent
+                else
+                    parents[parent] = representative
+                end
+            end
+        end
+        if referenced[element] && representative != 0
+            push!(anchors, representative)
+        end
+    end
+    anchored = Set(root(node) for node in anchors)
+    if isempty(anchored) || any(node -> root(node) ∉ anchored, eachindex(parents))
+        throw(ArgumentError("each connected thermal component needs a temperature or positive convection boundary for steady analysis"))
     end
     return nothing
 end

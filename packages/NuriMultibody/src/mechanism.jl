@@ -41,8 +41,8 @@ mutable struct Mechanism
 end
 
 function Mechanism(; gravity_m_s2=[0.0, 0.0, -9.80665])
-    if length(gravity_m_s2) != 3
-        throw(ArgumentError("gravity must have 3 components"))
+    if length(gravity_m_s2) != 3 || !all(isfinite, gravity_m_s2)
+        throw(ArgumentError("gravity must have 3 finite components"))
     end
     return Mechanism(Vector{Float64}(gravity_m_s2), [0], [identity_pose()], ["world"], Int[],
         JointConnection[], FrameId[], Solid[])

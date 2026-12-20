@@ -251,6 +251,9 @@ end
 """
 function surface_load_from_force(face::FaceQuadrature, force_n)
     area_m2 = face_area(face)
+    if !isfinite(area_m2) || area_m2 <= 0
+        throw(ArgumentError("surface force needs a positive finite area"))
+    end
     force = point3(force_n)
     return SurfaceLoad(face, (force[1] / area_m2, force[2] / area_m2, force[3] / area_m2))
 end
@@ -261,6 +264,12 @@ end
 면을 미는 압력 p > 0: t = −p n. 평면 면이므로 n은 일정하다 (첫 적분점의 법선).
 """
 function surface_load_from_pressure(face::FaceQuadrature, pressure_pa::Real)
+    if !isfinite(pressure_pa) || isempty(face.normals)
+        throw(ArgumentError("a finite pressure and a nonempty face are required"))
+    end
     normal = face.normals[1]
+    if any(other -> norm3(sub3(other, normal)) > sqrt(eps(Float64)), face.normals)
+        throw(ArgumentError("a uniform pressure traction needs one planar face with a consistent normal"))
+    end
     return SurfaceLoad(face, (-pressure_pa * normal[1], -pressure_pa * normal[2], -pressure_pa * normal[3]))
 end

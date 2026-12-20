@@ -40,7 +40,7 @@ ASCII 또는 이진 STL 파일을 읽는다. 좌표에 `scale`을 곱해 m로 �
 같은 좌표의 꼭짓점은 하나로 합친다.
 """
 function read_stl(path::AbstractString; scale::Real=1.0)
-    if isnan(scale) || scale <= 0
+    if !isfinite(scale) || scale <= 0 || scale isa Bool
         throw(ArgumentError("STL scale must be positive, got $(scale)"))
     end
     bytes = read(path)
@@ -53,7 +53,8 @@ function read_stl(path::AbstractString; scale::Real=1.0)
     triangles = NTuple{3, Int}[]
     for first_corner in 1:3:length(corners)
         indices = ntuple(3) do offset
-            corner = scale3(corners[first_corner + offset - 1], scale)
+            corner = point3(scale3(corners[first_corner + offset - 1], scale))
+            corner = map(value -> iszero(value) ? 0.0 : value, corner)
             get!(index_of, corner) do
                 push!(vertices, corner)
                 length(vertices)

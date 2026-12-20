@@ -1,0 +1,26 @@
+[auto3d]
+surface_check = true
+units = "SI"
+
+[[boundary]]
+kind = "temperature"
+surface = "outer"
+temperature = 300.0
+
+[case]
+name = "slant"
+solver = "heat3d_steady"
+
+[geometry]
+stl = "slant.stl"
+stl_scale = 0.001
+
+[material]
+conductivity = 10.0
+
+[[probe]]
+name = "내부"
+point = [0.01, 0.02, 0.01]
+
+[source]
+volumetric = 600000.0

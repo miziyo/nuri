@@ -71,12 +71,26 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
     problem = linear_solution.problem
     N = dof_count(problem)
     subspace = min(subspace_size, N)
+    if mode_count < 1 || max_iterations < 1 || !isfinite(tolerance) || tolerance <= 0
+        throw(ArgumentError("좌굴 모드 수, 반복 한도와 유한한 허용오차는 양수여야 합니다."))
+    end
+    if !all(isfinite,linear_solution.u)
+        throw(ErrorException("선형 변위에 유한하지 않은 값이 있습니다."))
+    end
     if mode_count > subspace
         throw(ArgumentError("mode_count ($(mode_count)) must not exceed subspace_size ($(subspace))"))
     end
     stiffness, _ = assemble_system(problem, zeros(N), false)
     factorization = factorize_stiffness(solver, stiffness)
     negative_geometric = -geometric_stiffness(problem, linear_solution.u)
+
+    if !all(isfinite,nonzeros(negative_geometric))
+        throw(ErrorException("기하 강성에 유한하지 않은 값이 있습니다."))
+    end
+    # 무하중 등으로 기하 강성이 정확히 0이면 양의 μ가 없고 부분 공간도 만들 수 없다.
+    if all(iszero,nonzeros(negative_geometric))
+        return BucklingResult(Float64[], zeros(N,0), 0)
+    end
 
     # 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.
     vectors = zeros(N, subspace)
@@ -88,6 +102,7 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
     previous = fill(Inf, mode_count)
     ritz_values = Float64[]
     iterations = 0
+    finished = false
     while iterations < max_iterations
         iterations += 1
         projected = zeros(N, subspace)
@@ -96,12 +111,22 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
         end
         reduced_stiffness = Symmetric(transpose(projected) * (stiffness * projected))
         reduced_geometric = Symmetric(transpose(projected) * (negative_geometric * projected))
+        if !all(isfinite,reduced_geometric) || !all(isfinite,reduced_stiffness)
+            throw(ErrorException("좌굴 축소 행렬에 유한하지 않은 값이 있습니다."))
+        end
         decomposition = eigen(reduced_geometric, reduced_stiffness)
+        if !all(isfinite,decomposition.values) || !all(isfinite,decomposition.vectors)
+            throw(ErrorException("좌굴 고윳값 또는 고유벡터가 유한하지 않습니다."))
+        end
         order = sortperm(decomposition.values; rev=true)
         ritz_values = decomposition.values[order]
         vectors = projected * decomposition.vectors[:, order]
         for column in 1:subspace
-            vectors[:, column] ./= maximum(abs, vectors[:, column])
+            magnitude = maximum(abs, view(vectors,:,column))
+            if !isfinite(magnitude) || magnitude == 0
+                throw(ErrorException("좌굴 모드 벡터를 정규화할 수 없습니다."))
+            end
+            vectors[:, column] ./= magnitude
         end
         positive = [value for value in ritz_values if value > 0]
         if length(positive) >= mode_count
@@ -109,17 +134,32 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
             change = maximum(abs.(current .- previous) ./ current)
             previous = current
             if change < tolerance
+                finished = true
                 break
             end
         elseif all(<=(0), ritz_values) && iterations > 3
             # 양의 μ가 없음: 이 하중 방향으로는 좌굴하지 않는다 (예: 인장만 있음).
+            finished = true
             break
         end
+    end
+    if !finished
+        throw(NuriCore.ConvergenceError("좌굴 부분 공간 반복이 $(max_iterations)회 안에 수렴하지 않았습니다."))
     end
     positive_columns = [column for column in 1:subspace if ritz_values[column] > 0]
     kept = positive_columns[1:min(mode_count, length(positive_columns))]
     load_factors = [1 / ritz_values[column] for column in kept]
-    return BucklingResult(load_factors, vectors[:, kept], iterations)
+    result = BucklingResult(load_factors, vectors[:, kept], iterations)
+    check_buckling_values(result)
+    return result
+end
+
+# 빈 목록은 양의 계수를 찾지 못한 경우에만 쓴다. 나눗셈의 오버플로는 오류다.
+function check_buckling_values(result::BucklingResult)
+    if !all(isfinite,result.modes) || any(value -> !isfinite(value) || value <= 0,result.load_factors)
+        throw(ErrorException("좌굴 모드가 유한하지 않거나 하중 계수가 유한한 양수가 아닙니다."))
+    end
+    return nothing
 end
 
 # 좌굴 하중 계수가 이보다 작으면 경고한다 (EN 1993-1-1 5.2.1: α_cr ≥ 10이면 1차 (선형) 해석으로 충분).
@@ -129,11 +169,12 @@ const BUCKLING_WARNING_FACTOR = 10.0
     buckling_reason(result) -> (warning::Bool, reason::String)
 
 λ₁ ≤ 1: 주어진 하중에서 좌굴한다. 1 < λ₁ < 10: 결함 (초기 휨)이 있으면 변위가 선형 해의 약 1/(1 − 1/λ₁)배로
-커질 수 있다 (증폭 계수). λ₁ ≥ 10 또는 양의 λ가 없으면 좌굴 걱정이 없다.
+커질 수 있다 (증폭 계수). λ₁ ≥ 10 또는 양의 λ가 없으면 경고를 표시하지 않는다.
 """
 function buckling_reason(result::BucklingResult)
+    check_buckling_values(result)
     if isempty(result.load_factors)
-        return false, "이 하중 방향으로는 좌굴하지 않음 (압축이 좌굴을 부르지 않음)"
+        return false, "해당 없음 (이 하중 방향에서 양의 좌굴 하중 계수를 찾지 못함)"
     end
     factor = result.load_factors[1]
     factor_text = round(factor; sigdigits=3)

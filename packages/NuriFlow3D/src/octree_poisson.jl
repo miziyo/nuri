@@ -7,12 +7,20 @@
 # 영역 경계 면은 ∂φ/∂n = 0 (항 없음).
 
 """
-    assemble_octree_laplacian(mesh, face_fraction) -> SparseMatrixCSC
+    assemble_octree_laplacian(mesh, face_fraction; pressure_scheme=:two_point) -> SparseMatrixCSC
 
 옥트리 칸 사이 대칭 행렬 A: A[c, n] = w_f, A[c, c] = −Σ w_f, w_f = μ₀_f A_f / d_f.
+`:grouped` 실험에서는 개방 전환면의 네 가는 칸을 묶어 A = −4w bbᵀ 블록을 더한다. b는 굵은 칸 1, 가는 칸 각각 −1/4이다.
+`:paired`는 마주 보는 두 면씩 −2w bbᵀ를 더한다. 두 가는 칸 계수는 각각 −1/2이다.
+수정 면 질량의 역을 압력 차에 적용한 뒤 발산을 취한 식이다 (docs/reports/stable3d.md).
 `face_fraction`은 면마다 μ₀ (몸 안 0, 유체 1)다.
 """
-function assemble_octree_laplacian(mesh::OctreeFlowMesh, face_fraction::Vector{Float64})
+function assemble_octree_laplacian(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; pressure_scheme::Symbol=:two_point)
+    groups = transition_faces(mesh,face_fraction,pressure_scheme)
+    pressure_matrix(mesh,face_fraction,groups)
+end
+
+function pressure_matrix(mesh,face_fraction,groups)
     rows = Int[]
     columns = Int[]
     values = Float64[]
@@ -36,6 +44,18 @@ function assemble_octree_laplacian(mesh::OctreeFlowMesh, face_fraction::Vector{F
         push!(values, weight)
         diagonal[lower] -= weight
         diagonal[upper] -= weight
+        if groups!==nothing && haskey(groups,f)
+            # 가는 칸의 -w φᵢ를 -w Σφⱼ/k로 바꾼다. 굵은 칸 행은 그대로다.
+            # 이 묶음의 -A 에너지는 kw(φ굵음−가는칸평균)²이다. k는 4 또는 2다.
+            fine = mesh.sizes[lower]<mesh.sizes[upper] ? lower : upper
+            diagonal[fine] += weight
+            fine_cells = groups[f]
+            for neighbor in fine_cells
+                push!(rows,fine)
+                push!(columns,neighbor)
+                push!(values,-weight/length(fine_cells))
+            end
+        end
     end
     for c in 1:count
         push!(rows, c)
@@ -71,10 +91,12 @@ struct OctreePoisson
     coarsest_factor::Any
     active::BitVector
     smoothing::Int
+    scratch::NTuple{4,Vector{Float64}}
+    transitions::Union{Nothing,TransitionFaces,PairedFaces}
 end
 
 """
-    OctreePoisson(mesh, face_fraction; smoothing=2, coarsest_size=400) -> OctreePoisson
+    OctreePoisson(mesh, face_fraction; smoothing=2, coarsest_size=400, pressure_scheme=:two_point) -> OctreePoisson
 
 집합 다중격자 (aggregation multigrid)를 만든다. 묶음 규칙은 옥트리 구조를 따른다:
 지금 층에서 가장 깊은 단계 m의 칸을 부모 (단계 m − 1)끼리 묶고, 나머지 칸은 그대로 둔다.
@@ -83,8 +105,10 @@ end
 뿌리 단계 아래로는 뿌리 칸을 2 × 2 × 2씩 묶는다 (단계 −1, −2, …).
 칸 수가 `coarsest_size` 이하가 되거나 더 묶이지 않으면 멈추고, 가장 거친 층은 밀집 분해로 푼다.
 """
-function OctreePoisson(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; smoothing::Integer=2, coarsest_size::Integer=400)
-    matrix = assemble_octree_laplacian(mesh, face_fraction)
+function OctreePoisson(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; smoothing::Integer=2, coarsest_size::Integer=400,
+                       pressure_scheme::Symbol=:two_point)
+    groups = transition_faces(mesh,face_fraction,pressure_scheme)
+    matrix = pressure_matrix(mesh,face_fraction,groups)
     diagonal = Vector(diag(matrix))
     active = BitVector(abs.(diagonal) .> 1e-14)
     count = cell_count(mesh)
@@ -131,7 +155,7 @@ function OctreePoisson(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; smo
     if !issuccess(factor)
         factor = lu(dense)
     end
-    return OctreePoisson(levels, factor, active, Int(smoothing))
+    return OctreePoisson(levels, factor, active, Int(smoothing), ntuple(i -> zeros(length(active)),4),groups)
 end
 
 # 대칭 Gauss–Seidel 한 번 (앞으로 또는 뒤로). 행렬이 대칭이라 열 c를 행 c로 읽는다.
@@ -229,15 +253,16 @@ function solve_octree_poisson!(poisson::OctreePoisson, solution, source; toleran
     for c in eachindex(source)
         source[c] = active[c] ? source[c] - mean : 0.0
     end
-    residual = source .- matrix * solution
+    # PCG의 네 작업 배열을 같은 압력 연산자에서 반복 사용한다.
+    residual, preconditioned, direction, product = poisson.scratch
+    mul!(product, matrix, solution)
+    residual .= source .- product
     residual_norm = maximum(abs, residual)
     if residual_norm <= tolerance
         return (0, residual_norm)
     end
-    preconditioned = similar(residual)
     octree_precondition!(poisson, preconditioned, residual)
-    direction = copy(preconditioned)
-    product = similar(residual)
+    direction .= preconditioned
     rho = dot(residual, preconditioned)
     for iteration in 1:max_iterations
         mul!(product, matrix, direction)

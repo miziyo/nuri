@@ -1,0 +1,21 @@
+# STL 경로는 이 TOML 폴더 기준이며 좌표 단위는 mm다.
+[case]
+name = "stl"
+solver = "heat3d_steady"
+[auto3d]
+units = "SI"
+surface_check = true
+[geometry]
+stl = "cube-mm.stl"
+stl_scale = 0.001
+[material]
+conductivity = 10.0
+[source]
+volumetric = 600000.0
+[[boundary]]
+surface = "outer"
+kind = "temperature"
+temperature = 300.0
+[[probe]]
+name = "target"
+point = [0.0,0.0,0.0]
