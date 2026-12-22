@@ -1,5 +1,13 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 513a 냉동 사이클 압축기 과도응답
+
+[계산식과 제한](docs/reports/513a-refrigeration-cycle.md) · [실행 로그](docs/handoff/1d/compressor/final_verify.log) · [속도별 실측 비교](docs/handoff/1d/compressor/speed_check.jl)
+
+원래 ode15s의 5번 초기 미수렴은 계속 기록한다. 같은 허용오차의 ode23t로 다섯 회로와 세 시간 간격에서 1 ms를 완주했다. 1,515개 **측정 상태를 입력한** 순간 압축기 축동력은 최대 상대차 4.286×10⁻¹⁴ 미만이다. 단위 200건, 대조 245건, 별도 속도비 20건 통과. 응축·증발기의 순간 열량을 포함한 독립 폐회로 예측은 남았다.
+
+예제는 `julia --startup-file=no -O0 bin/nuri.jl run examples/lib_fluid_systems/refrigeration_cycle_compressor.toml`이다. R2026a 비교는 benchmarks/matlab에서 `simscape_lib_fluid_systems_refrigeration_cycle([],1:5,true)`로 재현한다. 별도 속도 시험은 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/compressor/speed_check.jl`로 실행한다.
+
 ## 510a 정체 기체·습공기 과도응답
 
 [저장 질량 및 전도항 수정](docs/reports/510a-phase-exchange.md) · [단위 318건 및 벤치마크 662건 통과](docs/handoff/1d/phase-gas.log). 1 ms 101시점에서 기체 5조건은 원본 기준 6.80×10⁻⁹ 미만, 습공기 5조건은 0.5·0.25 µs 세분본 기준 1.26×10⁻⁹ 미만이다. 습공기 원본 2·4번의 초과는 별도 추적한다. 정체점의 관측 근사이며 긴 구간과 관통 유량은 추가 검증이 필요하다. 재현은 루트에서 `julia --startup-file=no -O0 benchmarks/lib_fluid_systems/bench_phase_exchange.jl`로 한다. 다음 과제는 판형 증기·혼합물이다.

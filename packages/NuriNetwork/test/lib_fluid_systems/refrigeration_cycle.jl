@@ -44,3 +44,33 @@ using NuriNetwork: LocalView, NetworkPoint, port_domains, component_inputs, comp
         @test_throws ArgumentError SystemLevelRefrigerationCycle2P(; nominal..., options..., fluid)
     end
 end
+
+@testset "513a 신호로 구한 순간 압축기 상태" begin
+    nominal = (cooling_W=100, cooling_cop=3, condenser_Pa=2e5, evaporator_Pa=1e5)
+    cycle = SystemLevelRefrigerationCycle2P(; nominal..., compressor_signals=true)
+    @test component_inputs(cycle) == 4
+    @test component_outputs(cycle) == 8
+    suction = cycle.enthalpies_J_kg[1]
+    stage = NuriNetwork.cycle_compressor_point(cycle, 1e5, 2e5, suction)
+    @test stage.outlet_J_kg > suction
+    @test 0 < stage.volumetric_efficiency < 1
+    for speed in (0.0, 0.5, 1.0, 1.25)
+        result = NuriNetwork.cycle_compressor_point(cycle, 1e5, 2e5, suction, speed)
+        @test result.mass_flow_kg_s ≈ stage.mass_flow_kg_s * speed
+        @test result.shaft_W ≈ stage.shaft_W * speed
+        @test result.shaft_W * cycle.mechanical_efficiency ≈ result.mass_flow_kg_s * (result.outlet_J_kg - suction)
+        signals = [1e5, 2e5, suction, speed]
+        view = LocalView([1, 2], 1:0, 1:0, 1:4, 1:8, 1:0)
+        point = NetworkPoint([293.15, 420.0], Float64[], signals, 0.0)
+        outputs = zeros(8)
+        NuriNetwork.component_outputs!(outputs, cycle, view, point, nothing)
+        @test outputs[1:4] ≈ [cycle.condenser_W, cycle.evaporator_W, cycle.shaft_W, cycle.mass_flow_kg_s]
+        @test outputs[5:8] ≈ [result.shaft_W, result.mass_flow_kg_s, result.outlet_J_kg, result.volumetric_efficiency]
+    end
+    @test_throws ArgumentError NuriNetwork.cycle_compressor_point(cycle, 1e5, 2e5, suction, -1)
+    @test_throws ArgumentError NuriNetwork.cycle_compressor_point(cycle, 2e5, 1e5, suction)
+    @test_throws DomainError NuriNetwork.cycle_compressor_point(cycle, 1e5, 2e5, 500000)
+    @test_throws DomainError NuriNetwork.cycle_compressor_point(cycle, 1e5, 2e5, 5000000)
+    @test_throws ArgumentError SystemLevelRefrigerationCycle2P(; nominal..., compressor_signals=1)
+    @test_throws ArgumentError SystemLevelRefrigerationCycle2P(; nominal..., volumetric_efficiency=1.01)
+end

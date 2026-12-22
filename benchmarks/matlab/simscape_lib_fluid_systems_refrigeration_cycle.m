@@ -1,10 +1,13 @@
-function simscape_lib_fluid_systems_refrigeration_cycle(folder, cases)
+function simscape_lib_fluid_systems_refrigeration_cycle(folder, cases, transient)
 % 513a 정격 초기화의 열교환기 상태를 읽는다. 냉매는 공통 물 물성표를 사용한다.
-if nargin < 1
+if nargin < 1 || isempty(folder)
     folder=fullfile(fileparts(mfilename('fullpath')),'..','data');
 end
 if nargin < 2
     cases=1:5;
+end
+if nargin < 3
+    transient=false;
 end
 load_system('fl_lib');
 load_system('SimscapeFluids_lib');
@@ -16,11 +19,11 @@ ratings=[100 3 .95 200000 100000 5 10
          150 4 .92 250000 90000 6 12
          90 3.5 .97 180000 105000 4 8];
 for k=cases
-    run_cycle(folder,k,ratings(k,:));
+    run_cycle(folder,k,ratings(k,:),transient);
 end
 end
 
-function run_cycle(folder,k,rating)
+function run_cycle(folder,k,rating,transient)
 [~,tag]=fileparts(tempname);
 model=['nuri513a_' tag];
 new_system(model);
@@ -54,6 +57,10 @@ blocks{end+1}={lib,params,ports,selectors,{'drive'},1:numel(units)};
 nuri_lib_fluid_systems_wire(model,blocks);
 for i=1:numel(units)
     set_param(sprintf('%s/y%d_ps',model,i),'Unit',units{i});
+end
+if transient
+    transient_replay(folder,model,k)
+    return
 end
 % 정격 초기 상태만 읽는다. 과도 응답은 이 대조의 기준으로 삼지 않는다.
 set_param(model,'StopTime','0','OutputOption','RefineOutputTimes','Refine','1','MinStepSizeMsg','error');
@@ -91,4 +98,40 @@ times=node.series.time;
 assert(times(1)==0);
 data=node.series.values(unit);
 value=data(1);
+end
+
+function transient_replay(folder,model,k)
+% 건조 기체 회로에서 적분기만 바꾸고 기존 상대·절대 허용치와 101개 표본 시각은 유지한다.
+set_param(model,'StopTime','0.001','OutputOption','SpecifiedOutputTimes',...
+    'OutputTimes','linspace(0,0.001,101)','Solver','ode23t','MinStepSizeMsg','error',...
+    'SimscapeLogType','all','SimscapeLogName','simlog');
+steps=[1e-5 5e-6 2.5e-6];
+for level=1:numel(steps)
+    set_param(model,'MaxStep',sprintf('%.12g',steps(level)));
+    out=sim(model,'TimeOut',120);
+    t=out.tout(:);
+    assert(isequal(size(out.yout),[101 4]) && max(abs(t-linspace(0,0.001,101)'))<1e-13);
+    node=out.simlog.b6;
+    compressor=node.compressor;
+    times=compressor.mdot.series.time;
+    assert(isequal(t,times(:)));
+    data=[t,out.yout,compressor.mdot.series.values('kg/s'),...
+        compressor.h_in.series.values('J/kg'),compressor.h_out.series.values('J/kg'),...
+        compressor.p_in.series.values('Pa'),compressor.p_out.series.values('Pa'),compressor.eta_v.series.values];
+    assert(all(isfinite(data),'all'));
+    write_trace(folder,k,level,data)
+    fprintf('cycle %d level %d h=%.8g Qc=%.12g Qe=%.12g Pwr=%.12g\n',...
+        k,level,steps(level),data(end,2:4));
+end
+end
+
+function write_trace(folder,k,level,data)
+file=fullfile(folder,sprintf('simscape_lib_fluid_systems_refrigeration_trace_%02d_%d.csv',k,level));
+fid=fopen(file,'w');
+assert(fid>=0);
+closer=onCleanup(@() fclose(fid));
+fprintf(fid,['t_s,Qc_W,Qe_W,Pwr_W,W_kg_s,mdot_kg_s,h_in_J_kg,h_out_J_kg,' ...
+    'p_in_Pa,p_out_Pa,eta_v\n']);
+format=['%.17e' repmat(',%.17e',1,size(data,2)-1) '\n'];
+fprintf(fid,format,data');
 end

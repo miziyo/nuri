@@ -1,0 +1,76 @@
+[case]
+name = "refrigeration_cycle_compressor"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 0.001
+n_steps = 100
+
+[[block]]
+name = "inlet_pressure"
+type = "constant"
+value = 100000.0
+
+[[block]]
+name = "outlet_pressure"
+type = "constant"
+value = 200000.0
+
+[[block]]
+name = "inlet_enthalpy"
+type = "constant"
+value = 2695974.593480613
+
+[[block]]
+name = "speed_ratio"
+type = "constant"
+value = 1.0
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "condenser_sink"
+type = "temperature_source"
+nodes = ["sink"]
+temperature = 293.15
+
+[[block.component]]
+name = "evaporator_source"
+type = "temperature_source"
+nodes = ["source"]
+temperature = 420.0
+
+[[block.component]]
+name = "cycle"
+type = "system_level_refrigeration_cycle_2p"
+nodes = ["sink", "source"]
+Q_evap_nominal = 100.0
+COP_nominal = 3.0
+comp_eta_m = 0.95
+p_cond_nominal = 200000.0
+p_evap_nominal = 100000.0
+delta_T_sub_nominal = 5.0
+delta_T_sup_nominal = 10.0
+compressor_signals = true
+comp_eta_v_nominal = 0.95
+
+[[connection]]
+from = "inlet_pressure:1"
+to = "net:1"
+
+[[connection]]
+from = "outlet_pressure:1"
+to = "net:2"
+
+[[connection]]
+from = "inlet_enthalpy:1"
+to = "net:3"
+
+[[connection]]
+from = "speed_ratio:1"
+to = "net:4"

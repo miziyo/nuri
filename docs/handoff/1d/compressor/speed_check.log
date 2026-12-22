@@ -1,0 +1,6 @@
+S=0.0 power_W=0.0 measured_W=0.0
+S=0.5 power_W=12.919582522702036 measured_W=12.9195825227019
+S=1.0 power_W=25.839165045404073 measured_W=25.8391650454039
+S=1.25 power_W=32.298956306755095 measured_W=32.2989563067549
+Test Summary:  | Pass  Total  Time
+513a 5번 속도비 대조 |   20     20  0.0s
