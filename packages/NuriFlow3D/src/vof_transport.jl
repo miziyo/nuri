@@ -14,14 +14,15 @@ const SWEEP_ORDERS = ((1, 2, 3), (3, 2, 1), (2, 3, 1), (1, 3, 2), (3, 1, 2), (2,
 fill_scalar_ghosts!(field, grid::StaggeredGrid) = fill_pressure_ghosts!(field, grid)
 
 """
-    FreeSurfaceBoundaries(conditions, vertical, upward)
+    FreeSurfaceBoundaries(conditions, vertical, upward, time)
 
-경계 조건과 높이 방향. 높이 z = `upward` × x[`vertical`] (m)이고 `upward`는 1 또는 −1 (중력 반대쪽 부호)이다.
+경계 조건, 높이 방향, 시각 (s, 파도 경계의 수면에 쓴다). 높이 z = `upward` × x[`vertical`] (m)이고 `upward`는 1 또는 −1 (중력 반대쪽 부호)이다.
 """
 struct FreeSurfaceBoundaries
     conditions::DomainBoundaries
     vertical::Int
     upward::Float64
+    time::Float64
 end
 
 height_above(boundaries::FreeSurfaceBoundaries, position) = boundaries.upward * position[boundaries.vertical]
@@ -87,16 +88,18 @@ function sweep_fraction!(new_fraction, volume_flux, fraction, compression, u, gr
     return new_fraction
 end
 
-# 경계 면으로 들어오는 유체의 액체 비율. 유입 창은 모두 액체, 열린 경계는 바깥 수면 아래만 액체다.
-entering_liquid_share(condition::LiquidInflowBC, height::Float64, h::Float64) = 1.0
-entering_liquid_share(condition::OpenBC, height::Float64, h::Float64) = clamp((condition.liquid_level - height) / h + 0.5, 0.0, 1.0)
-entering_liquid_share(condition::BoundaryCondition, height::Float64, h::Float64) = 0.0
+# 경계 면으로 들어오는 유체의 액체 비율. 유입 창은 모두 액체, 열린 경계와 파도 경계는 바깥 수면 아래만 액체다.
+entering_liquid_share(condition::LiquidInflowBC, height::Float64, h::Float64, time::Float64) = 1.0
+entering_liquid_share(condition::OpenBC, height::Float64, h::Float64, time::Float64) = clamp((condition.liquid_level - height) / h + 0.5, 0.0, 1.0)
+entering_liquid_share(condition::WaveBC, height::Float64, h::Float64, time::Float64) =
+    clamp((surface_level(condition.wave, 0.0, time) - height) / h + 0.5, 0.0, 1.0)
+entering_liquid_share(condition::BoundaryCondition, height::Float64, h::Float64, time::Float64) = 0.0
 
 # 영역 밖에서 안으로 흐르는 경계 면의 액체 유량을 경계 조건 값으로 바꾼다. 나가는 면은 그대로 둔다.
 function set_entering_liquid!(volume_flux, u, grid::StaggeredGrid, boundaries::FreeSurfaceBoundaries, axis::Integer, scale::Float64)
     for side in (:lower, :upper)
         condition = side == :lower ? boundaries.conditions.lower[axis] : boundaries.conditions.upper[axis]
-        if condition isa SlipBC || condition isa VelocityBC
+        if condition isa SlipBC || condition isa VelocityBC || condition isa AbsorbingBC
             continue
         end
         inward = side == :lower ? 1.0 : -1.0
@@ -104,7 +107,7 @@ function set_entering_liquid!(volume_flux, u, grid::StaggeredGrid, boundaries::F
             courant = u[cell, axis] * scale
             if inward * courant > 0
                 height = height_above(boundaries, face_center(grid, cell, axis))
-                volume_flux[cell] = courant * entering_liquid_share(condition, height, grid.h)
+                volume_flux[cell] = courant * entering_liquid_share(condition, height, grid.h, boundaries.time)
             end
         end
     end
