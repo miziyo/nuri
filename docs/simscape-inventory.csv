@@ -551,7 +551,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Sources","","Current Source","ee_lib/Sources/Current Source","lib_electrical/bench_sources (301 W2)"
 "Simscape Electrical","Sources","","Electrolyzer","ee_lib/Sources/Electrolyzer",""
 "Simscape Electrical","Sources","","Fuel Cell","ee_lib/Sources/Fuel Cell",""
-"Simscape Electrical","Sources","","Load Flow Source","ee_lib/Sources/Load Flow Source",""
+"Simscape Electrical","Sources","","Load Flow Source","ee_lib/Sources/Load Flow Source","lib_electrical/bench_load_flow_source (310v W1·Z1)"
 "Simscape Electrical","Sources","","Negative Supply Rail","ee_lib/Sources/Negative Supply Rail","lib_electrical/bench_sources (301 W1)"
 "Simscape Electrical","Sources","","Piecewise Linear Current Source","ee_lib/Sources/Piecewise Linear Current Source","lib_electrical/bench_sources (301 W2)"
 "Simscape Electrical","Sources","","Piecewise Linear Voltage Source","ee_lib/Sources/Piecewise Linear Voltage Source","lib_electrical/bench_sources (301 W1)"
