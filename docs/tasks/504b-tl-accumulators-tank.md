@@ -16,11 +16,13 @@ Simscape Fluids `Gas-Charged Accumulator (TL)`, `Tank (TL)`을 만든다. 504 (I
 
 | 항목 | 추정 |
 |---|---|
-| 축압기 물성의 압력 | 감쇠를 뺀 정적 압력 p_G + K_s 항 |
-| 감쇠 항의 ρ | 같은 정적 압력과 T의 ρ |
+| 축압기 물성의 압력 | 감쇠를 뺀 정적 압력 p_G + K_s 항. Simscape 대조로 틀림: 전체 압력 p_L이다 |
+| 감쇠 항의 ρ | 같은 정적 압력과 T의 ρ. Simscape 대조로 틀림: ρ(T, p_L)이다 |
 | 탱크 동압 밀도 | ρ(T, P) (504 IL Simscape 대조와 같게) |
 | 빈 탱크 | 504와 같은 감시 함수 모드 |
-| Simscape 포트와 시작값 이름 | H, T 출력 위치와 변수 이름은 PC에서 확인 |
+| Simscape 포트와 시작값 이름 | 축압기 RConn [A H], 탱크 LConn [A B V L], RConn [H T]. 시작값 p_I, T_I, volume |
+| (Simscape 대조로 고침) 축압기 상태와 에너지 | 상태는 p_L (V는 p_L에서 역으로), 에너지 부피 항 ρ h V̇ (문서 그림은 ρ u V̇로 읽었다) |
+| (Simscape 대조로 고침) 탱크 에너지 | (M + ρ A 1 mm)(∂u/∂T)Ṫ = ΣΦ + Q − (h + gL)Σṁ. 기록에 맞춘 식이고 문서 식과 다르다 |
 
 ## 시험 모델
 

@@ -5,9 +5,8 @@ function model = simscape_lib_fluid_systems_tl_accumulators(output_folder, name)
 % 모델은 benchmarks/lib_fluid_systems/tl_accumulators_fixtures.jl의 C1과 같다. 물성은 기본 물 표를 Thermal Liquid Settings (TL)로 준다.
 % 매개변수 이름이 틀리면 그 블록의 대화 상자 매개변수 이름 목록을 오류 문구에 넣고 멈춘다.
 % 포트 수가 예상과 다르면 블록 경로와 LConn, RConn 수를 오류 문구에 넣고 멈춘다.
-% 주의 (PC에서 확인 필요): Tank (TL)과 Gas-Charged Accumulator (TL)의 열 포트 H와 출력 T의 위치, 시작값 변수 이름
-%   (축압기 압력·온도, 탱크 부피·온도), Convective Heat Transfer의 매개변수 이름은 추정이다.
-%   Tank (IL)은 LConn [A (B) V L (P)]였다 (504). 시작값은 원하는 변수만 High, 나머지는 None으로 둔다.
+% R2026a 블록에서 확인: Gas-Charged Accumulator (TL)은 RConn [A H], Tank (TL)은 LConn [A B V L], RConn [H T]다.
+%   시작값 변수는 축압기 p_I, T_I, 탱크 volume, T_I다. 원하는 변수만 High, 나머지는 None으로 둔다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: p_a [Pa], T_acc [K], V [m^3], L [m], T_tank [K], 출구 mdot [kg/s], p_t [Pa].
 
@@ -76,13 +75,13 @@ blocks = {
     {[U 'Thermal Liquid Settings (TL)'], water_settings(), {'n0'}, {'R1'}, {}, [], {}, {}}
     {[E 'Reservoir (TL)'], inlet, {'n0'}, {'L1'}, {}, [], {}, {}}
     {[S 'Flow Rate Source (TL)'], source, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
-    {[F 'Gas-Charged Accumulator (TL)'], accumulator, {'a', 'h1'}, {'L1', 'R1'}, {}, [], {}, accumulator_initial}
+    {[F 'Gas-Charged Accumulator (TL)'], accumulator, {'a', 'h1'}, {'R1', 'R2'}, {}, [], {}, accumulator_initial}
     {[N 'Pressure & Temperature Sensor (TL)'], {}, {'a'}, {'L1'}, {}, 1, {'Pa'}, {}}
     {[TH 'Thermal Elements/Thermal Reference'], {}, {'tg'}, {'L1'}, {}, [], {}, {}}
     {[TH 'Thermal Sensors/Temperature Sensor'], {}, {'h1', 'tg'}, {'L1', 'R1'}, {}, 2, {'K'}, {}}
     {[S 'Flow Rate Source (TL)'], source, {'n0', 's'}, {'L1', 'R1'}, {'u2'}, [], {}, {}}
     {[F 'Tank (TL)'], tank, {'s', 't', 'h2'}, {'L1', 'L2', 'R1'}, {}, [3, 4, 5], {'m^3', 'm', 'K'}, tank_initial}
-    {[N 'Flow Rate Sensor (TL)'], {}, {'t', 'l'}, {'L1', 'R1'}, {}, 6, {'kg/s'}, {}}
+    {[N 'Flow Rate Sensor (TL)'], {'energy_flow_measure', 'false'}, {'t', 'l'}, {'L1', 'R1'}, {}, 6, {'kg/s'}, {}}
     {[E 'Flow Resistance (TL)'], resistance, {'l', 'out'}, {'L1', 'R1'}, {}, [], {}, {}}
     {[E 'Reservoir (TL)'], outlet, {'out'}, {'L1'}, {}, [], {}, {}}
     {[N 'Pressure & Temperature Sensor (TL)'], {}, {'t'}, {'L1'}, {}, 7, {'Pa'}, {}}

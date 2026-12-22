@@ -35,8 +35,9 @@ const OUTLET_RESISTANCE = (nominal_pressure_drop_Pa=1e4, nominal_mass_flow_kg_s=
 const WALL = (area_m2=1.0, coefficient_W_m2_K=1000.0)
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-# 측정 최대의 4배를 유효숫자 한 자리로 올림했다. 가장 큰 오차는 위 멈춤에 닿은 뒤의 축압기 압력이다.
-const TL_ACCUMULATORS_REFERENCE_LIMITS = (C1=((8e-5, 4e-5, 7e-7), (5e-5, 8e-7, 4e-9), (9e-5, 2e-6, 2e-8)),)
+# 측정 최대 (2026-12-22, 상태 p_L로 바꾼 뒤)의 4배를 유효숫자 한 자리로 올림했다.
+# 가장 큰 오차는 위 멈춤에 닿은 뒤의 축압기 압력이다.
+const TL_ACCUMULATORS_REFERENCE_LIMITS = (C1=((3e-4, 6e-6, 2e-7), (2e-4, 2e-6, 4e-8), (2e-4, 3e-6, 3e-8)),)
 
 """
     build_tl_accumulators_network(name="C1")
@@ -124,29 +125,32 @@ function static_pressure(V)
     return p, slope
 end
 
-# 위 멈춤에서 채우는 흐름의 감쇠: p_d = (V − V_C) K_d ṁ/ρ, 유효 강성에 K_d ṁ/ρ를 더한다 (ṁ > 0만).
-function accumulator_pressure(V, T, flow)
+# 액체 압력 p_L = p_s(V) + p_d, 위 멈춤에서 채우는 흐름의 감쇠 p_d = (V − V_C) K_d ṁ/ρ (ṁ > 0만).
+# 상태는 p_L이다. V는 p_L = p_s(V) + p_d(V)를 이분법으로 풀고, S = dp_s/dV + K_d ṁ/ρ (멈춤 안)다.
+function accumulator_volume(p_L, flow, ρ)
     c = TL_ACCUMULATOR_PARAMETERS
-    p, slope = static_pressure(V)
-    ρ = density(T, p)
     liquid_capacity = c.capacity_m3 - c.dead_volume_m3
+    damping(V) = V >= liquid_capacity && flow > 0 ? (V - liquid_capacity) * c.damping_Pa_s_m6 * flow / ρ : 0.0
+    V = bisect(V -> first(static_pressure(V)) + damping(V) - p_L, -1e-4, c.capacity_m3 - 1e-9)
+    _, slope = static_pressure(V)
     if V >= liquid_capacity && flow > 0
-        return p + (V - liquid_capacity) * c.damping_Pa_s_m6 * flow / ρ, slope + c.damping_Pa_s_m6 * flow / ρ, p
+        slope += c.damping_Pa_s_m6 * flow / ρ
     end
-    return p, slope, p
+    return V, slope
 end
 
-function accumulator_rates(V, T, t)
+# 상태 (p_L, T). 물성은 (T, p_L)이다.
+function accumulator_rates(p, T, t)
     flow = sine(ACCUMULATOR_INFLOW, t)
-    _, stiffness, p = accumulator_pressure(V, T, flow)
     ρ = density(T, p)
+    V, S = accumulator_volume(p, flow, ρ)
     u = inner_energy(T, p)
     β = property(NuriNetwork.tl_bulk_modulus, T, p)
     α = property(NuriNetwork.tl_expansion, T, p)
     c_p = property(NuriNetwork.tl_specific_heat, T, p)
     h = u + p / ρ
-    # 질량: ρ V (S V̇/β − α Ṫ) + ρ V̇ = ṁ. 에너지: V (S V̇ (ρh/β − Tα) + Ṫ ρ (c_p − hα)) + ρ u V̇ = ṁ h_in.
-    matrix = [ρ * V * stiffness / β + ρ -ρ * V * α; V * stiffness * (ρ * h / β - T * α) + ρ * u ρ * V * (c_p - h * α)]
+    # 질량: ρ V (ṗ/β − α Ṫ) + ρ ṗ/S = ṁ. 에너지: V (ṗ (ρh/β − Tα) + Ṫ ρ (c_p − hα)) + ρ h ṗ/S = ṁ h_in.
+    matrix = [ρ * V / β + ρ / S -ρ * V * α; V * (ρ * h / β - T * α) + ρ * h / S ρ * V * (c_p - h * α)]
     return matrix \ [flow, flow * INLET_ENTHALPY]
 end
 
@@ -190,17 +194,20 @@ function tank_rates(M, T, t)
     ρ = density(T, P)
     u = inner_energy(T, P)
     h = u + P / ρ
-    c_p = property(NuriNetwork.tl_specific_heat, T, P)
+    u_T = NuriNetwork.tl_internal_energy(FLUID, T, P).slope_T
+    L = tank_level(M / ρ)
     # 나가는 포트의 에너지 유량: ṁ (u_I + p_B/ρ(T_c, p_B)), u(T_c, p_B) = u_I.
     T_c = upwind_temperature(u, p_B, T)
     outflow_energy = outflow * (u + p_B / density(T_c, p_B))
     heat = WALL.area_m2 * WALL.coefficient_W_m2_K * (AMBIENT_TEMPERATURE_K - T)
-    # Ṁ = Σ ṁ, M c_p Ṫ = Σ Φ − h Σ ṁ + Q.
-    temperature_rate = (inflow * INLET_ENTHALPY - outflow_energy - h * (inflow - outflow) + heat) / (M * c_p)
+    # Ṁ = Σ ṁ, (M + ρ A 1 mm) (∂u/∂T) Ṫ = Σ Φ + Q − (h + g L) Σ ṁ (Simscape 기록에 맞춘 식, PC 2026-12-22).
+    capacity = (M + ρ * TL_TANK_PARAMETERS.tank_area_m2 * 1e-3) * u_T
+    temperature_rate = (inflow * INLET_ENTHALPY - outflow_energy - (h + GRAVITY * L) * (inflow - outflow) + heat) /
+        capacity
     return inflow - outflow, temperature_rate, outflow, p_B
 end
 
-# 상태 x = [V_acc, T_acc, M_tank, T_tank]. 탱크 부피는 V = M/ρ(T, P)다.
+# 상태 x = [p_acc, T_acc, M_tank, T_tank]. 탱크 부피는 V = M/ρ(T, P)다.
 function c1_rhs!(dx, x, t)
     dx[1], dx[2] = accumulator_rates(x[1], x[2], t)
     dx[3], dx[4], _, _ = tank_rates(x[3], x[4], t)
@@ -208,7 +215,7 @@ function c1_rhs!(dx, x, t)
 end
 
 function c1_outputs(x, t)
-    p_a, _, _ = accumulator_pressure(x[1], x[2], sine(ACCUMULATOR_INFLOW, t))
+    p_a = x[1]
     _, _, outflow, p_t = tank_rates(x[3], x[4], t)
     V = x[3] / density(x[4], ATMOSPHERIC_PA)
     return [p_a, x[2], V, tank_level(V), x[4], outflow, p_t]
@@ -216,17 +223,16 @@ end
 
 function c1_start()
     c = TL_ACCUMULATOR_PARAMETERS
-    volume = bisect(V -> first(static_pressure(V)) - c.initial_pressure_Pa, -1e-4, c.capacity_m3 - c.dead_volume_m3)
     tank_temperature = TL_TANK_PARAMETERS.initial_temperature_K
     tank_mass = density(tank_temperature, ATMOSPHERIC_PA) * TL_TANK_PARAMETERS.initial_volume_m3
-    return [volume, c.initial_temperature_K, tank_mass, tank_temperature]
+    return [c.initial_pressure_Pa, c.initial_temperature_K, tank_mass, tank_temperature]
 end
 
 """
     tl_accumulators_reference(name="C1")
 
-상태 (V_acc, T_acc, M_tank, T_tank)를 NuriODE DOPRI5 (rtol 1e-12)로 적분한다. 축압기는 2 × 2 선형식으로
-(V̇, Ṫ)를 풀고, 탱크 출구 유량은 이분법으로 푼다.
+상태 (p_acc, T_acc, M_tank, T_tank)를 NuriODE DOPRI5 (rtol 1e-12)로 적분한다. 축압기는 부피를 이분법으로 구한 뒤 2 × 2 선형식으로
+(ṗ, Ṫ)를 풀고, 탱크 출구 유량은 이분법으로 푼다.
 """
 function tl_accumulators_reference(name="C1")
     times_s = collect(range(0.0, TL_ACCUMULATORS_END_S; length=TL_ACCUMULATORS_STEPS + 1))
