@@ -115,3 +115,5 @@ include("spark_ignition_engine.jl")
 
 export SICombustionCylinder, si_cylinder_volume, SparkIgnitionEngine, add_spark_ignition_engine!,
        connect_spark_ignition_engine!, network_signal_offsets
+
+include("case_registry.jl")
