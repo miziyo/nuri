@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 144 / 164. 마지막 병합: 210 토크 컨버터 두 모드·공기 스프링 표 모델 (PR #52). 211 Belt Pulley·Motor & Drive 포화 순서는 다음 PR.
+- 끝난 블록 144 / 164. 마지막 병합: 210 토크 컨버터 두 모드·공기 스프링 표 모델 (PR #52). 211 Belt Pulley·Motor & Drive 포화 순서는 PR #55.
 - 남은 블록 20개:
   1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
      630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
@@ -105,4 +105,4 @@
 | 208 Chain Drive, Belt Drive, Rod, Battery (System-Level), Motor & Drive (System Level), Crankshaft | 6 | #44 | 대기 |
 | 209 엔진 부품 (Air Intake, Exhaust Manifold Thermal, Ignition Trigger, Bearing, Piston, Piston Engine) | 6 | #50 | 대기 |
 | 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
-| 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #PR211 | 대기 |
+| 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
