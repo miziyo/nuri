@@ -109,3 +109,9 @@ export BeltPulley, belt_capstan_ratio
 include("gear_transmission.jl")
 
 export GearTransmission, selected_gear, gear_transmission_ratio
+
+include("si_combustion_cylinder.jl")
+include("spark_ignition_engine.jl")
+
+export SICombustionCylinder, si_cylinder_volume, SparkIgnitionEngine, add_spark_ignition_engine!,
+       connect_spark_ignition_engine!, network_signal_offsets
