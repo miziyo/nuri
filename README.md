@@ -9,6 +9,7 @@ julia --project=. benchmarks/run.jl
 julia --project=. bin/nuri.jl version
 julia --project=. bin/nuri.jl solvers
 julia --project=. bin/nuri.jl run case.toml
+julia --project=. bin/nuri.jl faces part.step   # STEP·STL 면 번호 보기 (경계 조건의 faces = [3])
 ```
 
 `case.toml` 예시:

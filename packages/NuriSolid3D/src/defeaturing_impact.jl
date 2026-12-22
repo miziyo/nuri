@@ -257,7 +257,7 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
     N = 3 * mesh.node_count
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     local_problem = SolidProblem(mesh, problem0.material, rules, element_dofs, spzeros(N, N), zeros(N), zeros(N),
-                                 FaceSelector[])
+                                 SurfaceSelector[])
     stiffness, _ = assemble_system(local_problem, zeros(N), false)
     locator = FieldLocator(problem0)
     step_m = problem0.mesh.element_size_m / 4

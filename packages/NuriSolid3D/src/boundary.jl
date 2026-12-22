@@ -1,5 +1,12 @@
-# 평면 면 위의 경계 조건이다: 고정 (벌칙법), 면 힘 (전체 힘, 표면력, 압력), 그리고 체적력 (중력).
+# 면 위의 경계 조건이다: 고정 (벌칙법), 면 힘 (전체 힘, 표면력, 압력), 그리고 체적력 (중력).
 # 배경 격자는 형상 면에 맞지 않으므로, 면 적분점은 평면 위에서 형상 거리로 찾는다.
+
+"""
+    SurfaceSelector
+
+경계 조건을 줄 면을 고르는 방법. `FaceSelector` (좌표축에 수직인 평면) 또는 `CadFaceSelector` (STEP·STL 면 번호).
+"""
+abstract type SurfaceSelector end
 
 """
     FaceSelector(axis, value_m; region=nothing)
@@ -8,7 +15,7 @@
 `region`(BoundingBox)이 있으면 그 상자 안의 점만 쓴다.
 평면 위 점 p가 경계면이려면 p − δeₐ와 p + δeₐ 가운데 하나만 형상 안이어야 한다 (δ = 10⁻⁶ h).
 """
-struct FaceSelector
+struct FaceSelector <: SurfaceSelector
     axis::Int
     value_m::Float64
     region::Union{Nothing, BoundingBox}
@@ -42,14 +49,14 @@ end
     FaceQuadrature
 
 면 적분점. `element_positions`는 `mesh.active_elements`에서의 위치, `weights_m2`는 면적 가중치,
-`normals`는 바깥 법선, `shape_values`는 점마다 N (27), `selector`는 면을 고른 평면이다.
+`normals`는 바깥 법선, `shape_values`는 점마다 N (27), `selector`는 면을 고른 방법이다.
 """
 struct FaceQuadrature
     element_positions::Vector{Int}
     weights_m2::Vector{Float64}
     normals::Vector{Point3}
     shape_values::Vector{Vector{Float64}}
-    selector::FaceSelector
+    selector::SurfaceSelector
 end
 
 face_area(face::FaceQuadrature) = sum(face.weights_m2; init=0.0)
@@ -236,13 +243,16 @@ end
 """
     SurfaceLoad(face, traction_pa)
 
-면에 일정한 표면력 t (Pa)를 준다. 방향은 변형 전 상태로 고정한다 (보존 하중, dead load).
+면에 표면력 t (Pa)를 준다. `traction_pa`는 벡터 하나 (면 전체에 일정) 또는 적분점마다의 벡터 목록이다.
+방향은 변형 전 상태로 고정한다 (보존 하중, dead load).
 `surface_load_from_force`와 `surface_load_from_pressure`로 전체 힘과 압력을 표면력으로 바꾼다.
 """
 struct SurfaceLoad
     face::FaceQuadrature
-    traction_pa::Point3
+    traction_pa::Vector{Point3}
 end
+
+SurfaceLoad(face::FaceQuadrature, traction_pa::Point3) = SurfaceLoad(face, fill(traction_pa, length(face.weights_m2)))
 
 """
     surface_load_from_force(face, force_n) -> SurfaceLoad
@@ -250,17 +260,14 @@ end
 전체 힘 F를 면에 고르게 나눈다: t = F / A.
 """
 function surface_load_from_force(face::FaceQuadrature, force_n)
-    area_m2 = face_area(face)
-    force = point3(force_n)
-    return SurfaceLoad(face, (force[1] / area_m2, force[2] / area_m2, force[3] / area_m2))
+    return SurfaceLoad(face, scale3(point3(force_n), 1 / face_area(face)))
 end
 
 """
     surface_load_from_pressure(face, pressure_pa) -> SurfaceLoad
 
-면을 미는 압력 p > 0: t = −p n. 평면 면이므로 n은 일정하다 (첫 적분점의 법선).
+면을 미는 압력 p > 0: t = −p n. n은 적분점마다의 바깥 법선이다.
 """
 function surface_load_from_pressure(face::FaceQuadrature, pressure_pa::Real)
-    normal = face.normals[1]
-    return SurfaceLoad(face, (-pressure_pa * normal[1], -pressure_pa * normal[2], -pressure_pa * normal[3]))
+    return SurfaceLoad(face, [scale3(normal, -Float64(pressure_pa)) for normal in face.normals])
 end

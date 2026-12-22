@@ -226,3 +226,4 @@ using NuriCore
 end
 
 include("step_test.jl")
+include("boundary_faces_test.jl")
