@@ -318,3 +318,9 @@ include("spice_mos.jl")
 include("case_registry_310r.jl")
 
 export SpiceMOSCapacitor, SpiceMOSCore, SpiceMOS, SpiceNMOS, SpicePMOS, spice_mos_channel_A
+
+# 작업 310s: Machine Mechanical Power.
+include("machine_mechanical_power.jl")
+include("case_registry_310s.jl")
+
+export MachineMechanicalPower, machine_mechanical_torque_N_m
