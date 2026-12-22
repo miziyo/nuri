@@ -3,6 +3,7 @@
 # 형상의 원자 (평면, 원기둥 옆면, 구 등)마다 꼭짓점 값의 1차 보간으로 사면체를 자른다 (`implicit_region.jl`).
 # 경계 면은 평면 조각 (삼각형)이 된다. 평면 경계와 뾰족한 모서리는 정확하고,
 # 곡면의 위치 오차는 O(h_sub²)이므로 1차 요소의 2차 정확도를 해치지 않는다.
+# 열전도 (NuriHeat3D)와 구조 해석 (NuriSolid3D)이 함께 쓴다.
 
 """
     ElementQuadrature
@@ -57,50 +58,55 @@ const TRIANGLE_RULE = (
 const KUHN_AXIS_ORDERS = ((1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1))
 
 """
-    element_quadrature(region, corner, h; subdivisions=1) -> ElementQuadrature
+    element_quadrature(region, corner, h; subdivisions=1, with_surface=true) -> ElementQuadrature
 
 칸 K (아래 모서리 `corner`, 변 `h`)와 형상 Ω의 적분점. `region`은 `ImplicitRegion` 또는 `Shape`다.
 
 1. `cube_status`로 칸이 전부 안, 전부 밖, 경계가 지남 가운데 무엇인지 판단한다.
    전부 안이면 2×2×2 가우스 점을 쓰고, 칸 면과 겹치는 평면 경계가 있으면 그 면에 2×2 가우스 점을 둔다.
-2. 경계가 지나면 칸을 n = 2^`subdivisions` 등분하고 작은 칸마다 같은 판단을 한다.
-3. 경계가 지나는 작은 칸은 쿤 사면체 6개로 나누고 `clip_by_formula`로 원자마다 자른다.
+2. 경계가 지나면 칸을 8개로 나누고 작은 칸마다 같은 판단을 한다. `subdivisions`번까지 되풀이한다.
+3. 끝까지 경계가 지나는 작은 칸은 쿤 사면체 6개로 나누고 `clip_by_formula`로 원자마다 자른다.
    마지막에 남은 경계 삼각형에서 진짜 경계인 부분 (`true_boundary_pieces`)만 경계 적분점으로 쓴다.
+
+`with_surface = false`이면 경계 적분점을 만들지 않는다 (부피만 필요할 때 빠르다).
 """
 function element_quadrature(region::ImplicitRegion, corner::Point3, h::Float64; subdivisions::Integer=1,
-                            partitions::Vector{<:ImplicitRegion}=ImplicitRegion[])
+                            partitions::Vector{<:ImplicitRegion}=ImplicitRegion[], with_surface::Bool=true)
     quadrature = ElementQuadrature()
-    status, _ = add_cube_if_resolved!(quadrature, localize_region(region, corner, h), partitions, corner, h, (0.0, 0.0, 0.0), 1.0)
+    settings = (region=region, partitions=partitions, corner=corner, h=h, with_surface=with_surface)
+    return add_divided_cube!(quadrature, settings, (0.0, 0.0, 0.0), 1.0, Int(subdivisions))
+end
+
+# 작은 칸을 `depth`번까지 나누며 적분점을 더한다.
+function add_divided_cube!(quadrature::ElementQuadrature, settings, sub_corner, sub_size::Float64, depth::Int)
+    corner, h = settings.corner, settings.h
+    local_region = localize_region(settings.region, add3(corner, scale3(sub_corner, h)), h * sub_size)
+    status, atom_status = add_cube_if_resolved!(quadrature, local_region, settings.partitions, corner, h, sub_corner, sub_size,
+                                                settings.with_surface)
     if status != :mixed
         return quadrature
     end
-    n = 2^subdivisions
-    sub_size = 1.0 / n
-    for c in 0:(n - 1)
-        for b in 0:(n - 1)
-            for a in 0:(n - 1)
-                sub_corner = (a * sub_size, b * sub_size, c * sub_size)
-                local_region = localize_region(region, add3(corner, scale3(sub_corner, h)), h * sub_size)
-                sub_status, atom_status = add_cube_if_resolved!(quadrature, local_region, partitions, corner, h,
-                                                                sub_corner, sub_size)
-                if sub_status == :mixed
-                    formula = simplify_formula(local_region.formula, atom_status)
-                    add_clipped_cube!(quadrature, local_region, formula, partitions, corner, h, sub_corner, sub_size)
-                end
-            end
-        end
+    if depth == 0
+        formula = simplify_formula(local_region.formula, atom_status)
+        return add_clipped_cube!(quadrature, local_region, formula, settings.partitions, corner, h, sub_corner, sub_size,
+                                 settings.with_surface)
+    end
+    half_size = sub_size / 2
+    for c in 0:1, b in 0:1, a in 0:1
+        child_corner = (sub_corner[1] + a * half_size, sub_corner[2] + b * half_size, sub_corner[3] + c * half_size)
+        add_divided_cube!(quadrature, settings, child_corner, half_size, depth - 1)
     end
     return quadrature
 end
 
 # 작은 칸 (기준 좌표 모서리 sub_corner, 변 sub_size)이 전부 안이면 적분점을 더하고 :inside,
 # 전부 밖이면 :outside, 경계가 지나면 아무것도 더하지 않고 :mixed를 반환한다.
-function add_cube_if_resolved!(quadrature, region, partitions, corner, h, sub_corner, sub_size)
+function add_cube_if_resolved!(quadrature, region, partitions, corner, h, sub_corner, sub_size, with_surface)
     cube_corner = add3(corner, scale3(sub_corner, h))
     status, touching_faces, atom_status = cube_status(region, cube_corner, h * sub_size)
     if status == :inside
         add_gauss_cube!(quadrature, sub_corner, sub_size, h)
-        for (atom_id, axis, side) in touching_faces
+        for (atom_id, axis, side) in (with_surface ? touching_faces : ())
             # 이 면에 바깥에서 닿은 다른 입체가 있을 수 있으므로 논리식을 줄이지 않는다.
             add_gauss_face!(quadrature, region, region.formula, partitions, atom_id, axis, side,
                             corner, sub_corner, sub_size, h)
@@ -325,7 +331,7 @@ end
 # 경계가 지날 수 있는 작은 칸을 쿤 사면체 6개로 나눠 형상 논리식으로 자른다.
 function add_clipped_cube!(quadrature::ElementQuadrature, region::ImplicitRegion, formula::ImplicitFormula, partitions,
                            corner::Point3, h::Float64,
-                           sub_corner, sub_size::Float64)
+                           sub_corner, sub_size::Float64, with_surface::Bool)
     tetrahedra = Tetrahedron[]
     for axis_order in KUHN_AXIS_ORDERS
         offset = [0, 0, 0]
@@ -346,6 +352,9 @@ function add_clipped_cube!(quadrature::ElementQuadrature, region::ImplicitRegion
                                                  to_physical, snap_m)
     for tetrahedron in kept_tetrahedra
         add_tetrahedron!(quadrature, tetrahedron[1], tetrahedron[2], tetrahedron[3], tetrahedron[4], h)
+    end
+    if !with_surface
+        return quadrature
     end
     for triangle in triangles
         # 줄인 논리식에는 이 칸에 바깥에서 닿은 입체가 없으므로 온전한 논리식을 쓴다.

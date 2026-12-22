@@ -141,8 +141,9 @@ box_shape(box::BoundingBox) = Box(scale3(add3(box.lo, box.hi), 0.5), sub3(box.hi
 # 형상 안 국부 적분점마다 visit(position, rule, point, x, weight)를 부른다.
 # 부분 영역 적분이므로 맞춘 규칙이 아니라 `physical_quadrature` (점마다 제 부피)를 쓴다.
 function for_each_physical_point(visit, mesh::SolidMesh)
+    region = shape_region(mesh)
     for (position, element) in enumerate(mesh.active_elements)
-        rule = physical_quadrature(mesh, element)
+        rule = physical_quadrature(mesh, element; region=region)
         for point in eachindex(rule.weights_m3)
             if rule.is_physical[point]
                 visit(position, rule, point, reference_to_physical(mesh, element, rule.reference_points[point]),
@@ -290,7 +291,7 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
         return 0.0, sums, false, constrained_count
     end
     free = findall(!, constrained)
-    factorization = factorize_stiffness(SkylineLDLT(), stiffness[free, free])
+    factorization = factorize_stiffness(MultifrontalLDLT(), stiffness[free, free])
     extended_primal = extend_into_feature(stiffness, constrained, primal_values, factorization)
     extended_dual = extend_into_feature(stiffness, constrained, dual_values, factorization)
     local_locator = FieldLocator(local_problem)

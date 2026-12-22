@@ -73,7 +73,7 @@ end
 케이스 표:
 - `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상).
 - `[material]`: `youngs_modulus` (Pa), `poisson_ratio`, `density` (kg/m³, 선택).
-- `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 3).
+- `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 2).
 - 면은 셋 가운데 하나로 고른다: `faces` (STEP·STL 면의 번호나 이름 목록, 굽은 면도 됨. 번호는 `nuri.jl faces <파일>`),
   `face` (경계 상자의 면 이름), `axis`·`value` (좌표축에 수직인 평면).
 - `[[fixed]]`: 면, `components` (기본 `["x", "y", "z"]`), `displacement` (m, 기본 0).
@@ -133,7 +133,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     return SolidProblem(mesh, material; supports=supports, loads=loads,
                         gravity_m_s2=point3(get(body, "gravity", [0.0, 0.0, 0.0])),
                         penalty_factor=get(analysis, "penalty_factor", 1e4),
-                        subdivision_depth=get(mesh_table, "subdivision_depth", 3))
+                        subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH))
 end
 
 """
@@ -264,20 +264,24 @@ end
 function solid3d_summary(result::StaticResult)
     solution = result.solution
     mesh = solution.problem.mesh
-    displacement_m, _ = max_displacement(solution)
+    displacement_m, displacement_point = max_displacement(solution)
+    stress_pa, stress_point = largest_von_mises(solution)
     cut_count = count(element -> mesh.state[element] == :cut, mesh.active_elements)
     lines = String[
         "Elements: $(length(mesh.active_elements)) (cut $(cut_count)), nodes: $(mesh.node_count), h = $(round(mesh.element_size_m; sigdigits=4)) m",
         "Analysis: $(solution.nonlinear ? "large deformation" : "linear")" *
             (solution.nonlinear ? " ($(solution.load_steps) load steps, $(solution.newton_iterations) Newton iterations)" : ""),
-        "Max displacement: $(round(displacement_m; sigdigits=6)) m",
-        "Max von Mises stress: $(round(max_von_mises(solution); sigdigits=6)) Pa",
+        "Max displacement: $(round(displacement_m; sigdigits=6)) m at $(point_text_m(displacement_point)) m",
+        "Max von Mises stress: $(round(stress_pa; sigdigits=6)) Pa at $(point_text_m(stress_point)) m",
         defeaturing_summary(result.defeaturing),
         "Decisions:",
         NuriCore.decision_report(result.decisions),
     ]
     return join(lines, "\n")
 end
+
+# 자리 (x, y, z). 반올림 오차로 남은 1 nm보다 작은 값은 0으로 보인다.
+point_text_m(point) = "(" * join([abs(x) < 1e-9 ? "0" : string(round(x; sigdigits=4)) for x in point], ", ") * ")"
 
 defeaturing_summary(plan::Nothing) = "Defeaturing: none"
 

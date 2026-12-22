@@ -15,11 +15,11 @@ struct SolidSolution
 end
 
 """
-    solve_linear(problem; solver=SkylineLDLT()) -> (solution, factorization)
+    solve_linear(problem; solver=MultifrontalLDLT()) -> (solution, factorization)
 
 작은 변형 평형식 K₀ u = f_ext + f_pen을 푼다. 분해는 자동 판단 (`assess_geometric_nonlinearity`)에서 다시 쓴다.
 """
-function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=SkylineLDLT())
+function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT())
     zero_displacement = zeros(dof_count(problem))
     stiffness, _ = assemble_system(problem, zero_displacement, false)
     factorization = factorize_stiffness(solver, stiffness)
@@ -28,7 +28,7 @@ function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=Skylin
 end
 
 """
-    solve_large_deformation(problem; solver=SkylineLDLT(), initial_steps=1, max_iterations=20,
+    solve_large_deformation(problem; solver=MultifrontalLDLT(), initial_steps=1, max_iterations=20,
                     residual_tolerance=1e-8, max_cuts=10) -> SolidSolution
 
 큰 변형 (기하 비선형) 평형 r(u, λ) = f_int(u) − λ f_ext = 0을 λ = 0 → 1로 증분하며 푼다.
@@ -37,7 +37,7 @@ end
 수렴: ‖r‖ ≤ tol (‖λ f_ext‖ + ‖f_pen‖). 반복이 `max_iterations`를 넘거나 발산하면
 증분을 반으로 줄여 다시 푼다 (최대 `max_cuts`번). 4번 안에 수렴하면 다음 증분을 1.5배로 늘린다.
 """
-function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSolver=SkylineLDLT(),
+function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT(),
                          initial_steps::Integer=1, max_iterations::Integer=20,
                          residual_tolerance::Real=1e-8, max_cuts::Integer=10)
     u = zeros(dof_count(problem))
@@ -166,28 +166,117 @@ function displacement_at(solution::SolidSolution, point)
 end
 
 """
+    cauchy_stress(material, H, nonlinear) -> Matrix
+
+변위 기울기 H에서 응력. 선형이면 σ = λ tr(ε) I + 2με, 큰 변형이면 σ = F S Fᵀ / det F (F = I + H).
+"""
+function cauchy_stress(material::LinearElastic, displacement_grad::AbstractMatrix, nonlinear::Bool)
+    stress = second_piola_stress(material, strain_measure(displacement_grad, nonlinear))
+    if !nonlinear
+        return stress
+    end
+    deformation_grad = Matrix{Float64}(I, 3, 3) + displacement_grad
+    return deformation_grad * stress * transpose(deformation_grad) / det(deformation_grad)
+end
+
+"""
     max_von_mises(solution) -> Float64
 
-형상 안 적분점의 최대 von Mises 응력 (Pa). 큰 변형이면 Cauchy 응력 σ = P Fᵀ / det F를 쓴다.
+형상 안의 최대 von Mises 응력 (Pa). 자리도 필요하면 `largest_von_mises`를 쓴다.
 """
-function max_von_mises(solution::SolidSolution)
+max_von_mises(solution::SolidSolution) = largest_von_mises(solution)[1]
+
+"""
+    largest_von_mises(solution) -> (stress_pa, point)
+
+최대 von Mises 응력과 그 자리. 적분점과 함께 형상 표면의 점 (`surface_reference_points`)과 요소 절점에서 잰다.
+구멍 가장자리처럼 응력이 표면에서 가장 큰 곳을 적분점만으로 재면 최대값이 작게 나온다.
+고정한 면의 모서리나 오목한 모서리에서는 이론 응력이 무한대라서, 요소를 줄일수록 값이 커진다.
+"""
+function largest_von_mises(solution::SolidSolution)
     problem = solution.problem
+    mesh = problem.mesh
     best = 0.0
-    identity3 = Matrix{Float64}(I, 3, 3)
-    for (position, rule) in enumerate(problem.rules)
+    best_point = mesh.origin
+    for (position, element) in enumerate(mesh.active_elements)
         element_displacement = element_displacement_matrix(solution.u, problem.element_dofs[position])
+        rule = problem.rules[position]
         for point in eachindex(rule.weights_m3)
             if !rule.is_physical[point]
                 continue
             end
-            displacement_grad = displacement_gradient(element_displacement, rule.shape_gradients[point])
-            stress = second_piola_stress(problem.material, strain_measure(displacement_grad, solution.nonlinear))
-            if solution.nonlinear
-                deformation_grad = identity3 + displacement_grad
-                stress = deformation_grad * stress * transpose(deformation_grad) / det(deformation_grad)
+            value = von_mises_stress(cauchy_stress(problem.material,
+                displacement_gradient(element_displacement, rule.shape_gradients[point]), solution.nonlinear))
+            if value > best
+                best, best_point = value, reference_to_physical(mesh, element, rule.reference_points[point])
             end
-            best = max(best, von_mises_stress(stress))
+        end
+        for reference in surface_reference_points(mesh, element)
+            _, gradients = q2_shape(reference[1], reference[2], reference[3], mesh.element_size_m)
+            value = von_mises_stress(cauchy_stress(problem.material,
+                displacement_gradient(element_displacement, gradients), solution.nonlinear))
+            if value > best
+                best, best_point = value, reference_to_physical(mesh, element, reference)
+            end
         end
     end
-    return best
+    return best, best_point
+end
+
+# 표면 점을 찾는 선: 요소마다 축 방향으로 SURFACE_LINE_COUNT² 개, 선마다 구간 SURFACE_SEGMENT_COUNT 개
+const SURFACE_LINE_COUNT = 5
+const SURFACE_SEGMENT_COUNT = 4
+
+"""
+    surface_reference_points(mesh, element) -> Vector{NTuple{3, Float64}}
+
+요소 안의 표면 점과 형상 안 절점의 기준 좌표. 표면 점은 좌표축에 나란한 선이 φ = 0을 지나는 자리다
+(구간마다 할선법). 표면이 요소 면에 놓이면 절점이 표면 점이 된다.
+"""
+function surface_reference_points(mesh::SolidMesh, element::Integer)
+    points = NTuple{3, Float64}[]
+    is_cut = mesh.state[element] != :inside
+    tolerance_m = 1e-6 * mesh.element_size_m
+    distance(reference) = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference))
+    for z in (-1.0, 0.0, 1.0), y in (-1.0, 0.0, 1.0), x in (-1.0, 0.0, 1.0)
+        if !is_cut || distance((x, y, z)) <= tolerance_m
+            push!(points, (x, y, z))
+        end
+    end
+    if !is_cut
+        return points
+    end
+    lines = range(-1.0, 1.0; length=SURFACE_LINE_COUNT)
+    steps = range(-1.0, 1.0; length=SURFACE_SEGMENT_COUNT + 1)
+    for axis in 1:3, second in lines, first in lines
+        along(t) = axis == 1 ? (t, first, second) : (axis == 2 ? (first, t, second) : (first, second, t))
+        lower_distance = distance(along(steps[1]))
+        for index in 2:length(steps)
+            upper_distance = distance(along(steps[index]))
+            if (lower_distance < 0) != (upper_distance < 0)
+                root = surface_crossing(t -> distance(along(t)), steps[index - 1], steps[index], lower_distance, upper_distance, tolerance_m)
+                push!(points, along(root))
+            end
+            lower_distance = upper_distance
+        end
+    end
+    return points
+end
+
+# 부호가 바뀌는 구간 [a, b]에서 φ = 0인 자리. 할선법에 이분법을 섞고 (Illinois), 형상 안쪽 끝을 돌려준다.
+function surface_crossing(distance, a, b, distance_a, distance_b, tolerance_m)
+    for _ in 1:40
+        middle = (a * distance_b - b * distance_a) / (distance_b - distance_a)
+        distance_middle = distance(middle)
+        if abs(distance_middle) <= tolerance_m
+            return middle
+        end
+        if (distance_middle < 0) == (distance_b < 0)
+            distance_a /= 2
+        else
+            a, distance_a = b, distance_b
+        end
+        b, distance_b = middle, distance_middle
+    end
+    return b
 end

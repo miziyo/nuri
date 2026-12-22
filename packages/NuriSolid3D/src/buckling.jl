@@ -53,7 +53,7 @@ end
 
 """
     linear_buckling(linear_solution; mode_count=1, subspace_size=12, tolerance=1e-8,
-                    max_iterations=200, solver=SkylineLDLT()) -> BucklingResult
+                    max_iterations=200, solver=MultifrontalLDLT()) -> BucklingResult
 
 좌굴 고윳값 문제 (K₀ + λ K_σ) φ = 0을 μ = 1/λ로 바꾼다:
 
@@ -67,7 +67,7 @@ K_σ는 부호가 정해지지 않으므로 음의 μ (하중 방향을 바꾸�
 """
 function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, subspace_size::Integer=12,
                          tolerance::Real=1e-8, max_iterations::Integer=200,
-                         solver::AbstractLinearSolver=SkylineLDLT())
+                         solver::AbstractLinearSolver=MultifrontalLDLT())
     problem = linear_solution.problem
     N = dof_count(problem)
     subspace = min(subspace_size, N)
