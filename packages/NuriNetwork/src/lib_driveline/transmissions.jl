@@ -186,7 +186,14 @@ end
 function scheduled_clutch_options(kind; time_constant_s, load_gain, surface_count=4, piston_area_m2=0.001,
         geometry=:radius, effective_radius_m=0.13, outer_diameter_m=0.15, inner_diameter_m=0.1,
         static_coefficient=0.35, kinetic_coefficient=0.3, threshold_pressure_Pa=100, threshold_force_N=1,
-        cone_half_angle_rad=12pi / 180)
+        cone_half_angle_rad=12pi / 180, dog_max_torque_N_m=1000, dog_gap_m=0.003, dog_overlap_m=0.003,
+        dog_tooth_height_m=0.01)
+    if kind == :dog
+        # Dog Clutch 마찰 근사 (PS 위치 연결): tK = T_max (x − gap − ov) / (h − ov), tP = 1.1 tK.
+        torque_factor = dog_max_torque_N_m / (dog_tooth_height_m - dog_overlap_m)
+        return (; load_gain, torque_per_load_m=torque_factor, threshold_load=dog_gap_m + dog_overlap_m,
+            static_coefficient=1.1, kinetic_coefficient=1.0, time_constant_s)
+    end
     if kind == :disc
         radius = clutch_effective_radius(geometry, effective_radius_m, outer_diameter_m, inner_diameter_m)
         torque_factor = radius * surface_count * piston_area_m2
@@ -198,7 +205,7 @@ function scheduled_clutch_options(kind; time_constant_s, load_gain, surface_coun
         torque_factor = cone_effective_radius(outer_diameter_m, inner_diameter_m, cone_half_angle_rad)
         threshold = threshold_force_N
     else
-        throw(ArgumentError("clutch kind must be :disc, :brake, or :cone"))
+        throw(ArgumentError("clutch kind must be :disc, :brake, :cone, or :dog"))
     end
     return (; load_gain, torque_per_load_m=torque_factor, threshold_load=threshold, static_coefficient,
         kinetic_coefficient, time_constant_s)
@@ -396,4 +403,40 @@ function EightSpeedTransmission(; time_constant_s=0.01, initial_gear=0)
     )
     inertias = (("sun1_ring2_inertia", "sun1_ring2", 0.01), ("pg4_sun_inertia", "pg4_sun", 0.01))
     return build_transmission(8, clutches, options, gears, inertias; initial_gear)
+end
+
+"""
+    NineSpeedTransmission(; time_constant_s=0.05, initial_gear=0)
+
+9단 변속기: 유성 기어 4개 (링–해 비 86/42, 133/91, 110/42, 110/42), 도그 클러치 A, F (마찰 근사, PS 위치 연결,
+위치 x = 0.01 y [m], 한계 tK = 1000 (x − 0.006)/0.007 N·m, tP = 1.1 tK), 원뿔 클러치 B, E (지름 0.15/0.1 m,
+반각 12°, 하중 이득 1e4, 1e5 N), 하중 접촉 브레이크 C, D (r = 130 mm, 하중 이득 1e5 N), 관성 0.01 kg·m² 두 개다.
+마찰 계수는 μ_s = 0.35, μ_k = 0.3이다. 도그 F의 링과 브레이크 C, D는 케이스에 묶인다.
+처음 상태는 도그 F와 브레이크 D가 잠김이다. 기어비는 1단 4.700, 2단 2.842, …, 9단 0.479, 후진 −3.805다
+(PC MATLAB 탐침 1단 4.7001, 2단 2.8419). 원본의 도그 클러치 위치 이득 0.01과 마찰 근사는 PC 탐침으로 확인했다.
+"""
+function NineSpeedTransmission(; time_constant_s=0.05, initial_gear=0)
+    # 행 순서: 9단, …, 1단, 후진, 중립. 열 순서: A B C D E F.
+    table = ([0, 1, 0, 1, 1, 0], [0, 0, 1, 1, 1, 0], [1, 0, 0, 1, 1, 0], [1, 0, 1, 0, 1, 0], [1, 1, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 1], [1, 1, 0, 0, 0, 1], [1, 0, 1, 0, 0, 1], [1, 0, 0, 1, 0, 1], [0, 1, 0, 1, 0, 1],
+        [0, 0, 0, 1, 0, 1])
+    names = ("DogClutchA", "ClutchB", "BrakeC", "BrakeD", "ClutchE", "DogClutchF")
+    # 마디: B 입력 (1), F 출력 (2). 도그 A는 입력 (링)과 n13 (허브), 도그 F는 케이스 (링)와 n17 (허브).
+    links = ((1, "n13"), (1, "n3"), (:ground, "n3"), (:ground, "n6"), (1, "n10"), (:ground, "n17"))
+    locked = (false, false, false, true, false, true)
+    clutches = [TransmissionClutchSpec(names[k], links[k][1], links[k][2], schedule_column(table, k), locked[k])
+        for k in 1:6]
+    dog = scheduled_clutch_options(:dog; time_constant_s, load_gain=0.01)
+    options = [dog, scheduled_clutch_options(:cone; time_constant_s, load_gain=1e4),
+        scheduled_clutch_options(:brake; time_constant_s, load_gain=1e5),
+        scheduled_clutch_options(:brake; time_constant_s, load_gain=1e5),
+        scheduled_clutch_options(:cone; time_constant_s, load_gain=1e5), dog]
+    gears = (
+        ("pg1", PlanetaryGear(; ring_sun_ratio=86 / 42), ("n18", "n13", "n3")),
+        ("pg2", PlanetaryGear(; ring_sun_ratio=133 / 91), ("n18", "n6", "n13")),
+        ("pg3", PlanetaryGear(; ring_sun_ratio=110 / 42), ("n10", "n18", "n17")),
+        ("pg4", PlanetaryGear(; ring_sun_ratio=110 / 42), (2, "n10", "n17")),
+    )
+    inertias = (("n13_inertia", "n13", 0.01), ("n17_inertia", "n17", 0.01))
+    return build_transmission(9, clutches, options, gears, inertias; initial_gear)
 end
