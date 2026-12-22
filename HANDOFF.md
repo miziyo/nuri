@@ -1,5 +1,23 @@
 # Nuri 3D 인수인계 · 2026-12-22
 
+## 2026-12-22 · 3D 최신 인계 — 출구 기울기와 열유량
+
+1. 이 브랜치의 직전 기준은 be5577d다. 클라우드 Linux의 세 격자 진단을 Windows 복원본에서도 재검증했다. 기존 온도장과 단일 격자 결과를 보존하고 별도 1차 Richardson 추정을 추가했다.
+2. [분석과 한계](docs/handoff/3d/gradient/HANDOFF.ko.md)에서 원형 유체의 외주 열입력 대비 오차는 +1.00759%에서 −0.04553%, 고전도 벽은 독립 유한체적 최세격자 대비 +0.45252%에서 +0.01391%가 됐다. 국소 최댓값의 정확도는 미확정이다.
+3. Linux 신규 173건과 독립 대조 111건, 유한체적 64건, 계면 99건, CSV 17건, Profile3D 220건, WallCHT3D 269건이 통과했다. Windows에서 신규 173건과 대조 111건 및 3가지 CLI 입력이 성공했다.
+4. 다음 작업은 직사각 벽의 비수축 원인과 원형 벽의 잔차를 분리하는 것이다. 격자 변화량이 줄지 않을 때 외삽값을 확정값으로 쓰지 않는다. 아래 과거 기록과 별도로 현재 소스는 이 브랜치 루트에 있다.
+
+저장소 루트에서 아래 명령을 실행한다. 패키지 경로는 AGENTS.md대로 설정한다. 결과 원본은 복사해 보존한다.
+
+```sh
+cp -R docs/handoff/3d/gradient/results gradient-run
+julia --startup-file=no -O0 docs/handoff/3d/gradient/test_gradient.jl gradient-run
+julia --startup-file=no -O0 docs/handoff/3d/gradient/verify_gradient.jl gradient-run
+julia --startup-file=no -O0 run.jl examples/wallcht3d/circle.toml docs/handoff/3d/gradient/conductive.toml wallcht
+```
+
+[1D 별도 인계](https://github.com/miziyo/nuri/blob/codex/backup-1d-155-20261222/HANDOFF.md). 두 백업은 main에 병합하지 않았다.
+
 ## 전단 회귀 재현
 
 원래의 [전단 회귀 92건](docs/handoff/3d/controls.jl)과 [형상 회귀 220건](docs/handoff/3d/regression.jl)은 각각 다른 시험이다. 950885a 계면 변경 후 Windows에서 `julia --startup-file=no -O0 docs/handoff/3d/controls.jl`로 [전단 회귀 92건](docs/handoff/3d/windows-shear.log)을 모두 통과했다. 솔버 변경은 없다. 아래 계면 열량 검증에 이어 고전도 벽과 원형 유체 오차를 다룬다.

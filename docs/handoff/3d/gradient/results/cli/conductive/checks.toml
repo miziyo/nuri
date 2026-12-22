@@ -1,0 +1,218 @@
+conductance_stable = true
+direct_stable = true
+local_certified = false
+relative_changes = [6.423591782804224e-5, 4.805287068719491e-6]
+source = "conductive.toml"
+state = "integrals_stable"
+thermal_stable = true
+
+[geometry]
+area_m2 = 9.599999999999998e-5
+axis = [0.6666666666666666, -0.33333333333333337, 0.6666666666666667]
+ex = [0.7071067811865475, -8.326672684688674e-17, -0.7071067811865474]
+ey = [0.2357022603955159, 0.9428090415820632, 0.23570226039551578]
+flow_direction = [0.6666666666666666, -0.33333333333333337, 0.6666666666666667]
+hydraulic_diameter_m = 0.0096
+length_m = 0.15999999999999998
+origin_m = [0.02, -0.03, 0.01]
+perimeter_m = 0.039999999999999994
+reflex_nodes = []
+
+[gradient_extrapolation.fluid]
+estimate_W_m = 17.495639298310188
+first_change_W_m = -0.24717471397529778
+last_change_W_m = -0.07515446092444478
+monotone_contracting = true
+
+[gradient_extrapolation.solid]
+estimate_W_m = 17.505218244432506
+first_change_W_m = -0.1692322557906536
+last_change_W_m = -0.07676869710633483
+monotone_contracting = true
+
+[input]
+model = "wallcht_stl"
+units = "SI"
+
+    [input.cad]
+    flow_direction = [2.0, -1.0, 2.0]
+    length_unit = "m"
+    stl = "../../../../examples/profile3d/rectangle.stl"
+
+    [input.external]
+    ambient_K = 310.0
+    film_W_m2K = 150.0
+
+    [input.fluid]
+    density_kg_m3 = 1000.0
+    pressure_drop_Pa = 0.16
+    viscosity_Pa_s = 0.001
+
+    [input.thermal]
+    capacity_J_kgK = 4200.0
+    conductivity_W_mK = 0.3
+    inlet_K = 300.0
+
+    [input.wall]
+    conductivity_W_mK = 1.2
+    thickness_m = 0.001
+
+[[levels]]
+Re = 30.066757580632476
+cells = 272
+conductance_m3_s_Pa = 1.8791723487895294e-6
+corner_first_abs_Pa = 0.0
+depth = 0
+direct_N = -1.5296597804490965e-5
+direct_relative = 0.00412774710345248
+dissipation_W = 4.81068121290116e-8
+energy_relative = 7.290538786521899e-15
+first_edge_m = 0.0
+flow_m3_s = 3.006675758063247e-7
+iterations = 37
+linear_relative = 5.189745022912447e-11
+nodes = 593
+peak_edge_abs_Pa = 0.003380701253339662
+power_W = 4.8106812129011954e-8
+pressure_drop_Pa = 0.16
+pressure_force_N = 1.5359999999999995e-5
+reaction_N = -1.535999999999795e-5
+reaction_relative = 1.332312239952077e-13
+wall_slip_m_s = 0.0
+
+    [levels.thermal]
+    Nu_out = 3.5490540625208986
+    Pe = 420.9346061288547
+    bulk_out_K = 303.09402808386136
+    enthalpy_change_W = 3.907150478495423
+    fluid_nodes = 161
+    gradient_fluid_W_m = 18.005667266417117
+    gradient_solid_W_m = 17.505083961127134
+    heat_input_W = 3.907150478492405
+    inlet_K = 300.0
+    interface_mean_out_K = 307.0696597567908
+    interface_to_fluid_W = 3.9071504784950477
+    iterations = 478
+    layers = 2
+    max_balance_relative = 1.0238883725070716e-12
+    max_contact_relative = 3.204280358883368e-11
+    max_linear_relative = 9.828202003143975e-12
+    outer_mean_out_K = 307.55039379516217
+    outer_perimeter_m = 0.047999999999999994
+    outlet_external_W_m = 17.63716467483255
+    outlet_interface_W_m = 17.637164674871176
+    projected_fluid_W_m = 17.893122934134375
+    projected_solid_W_m = 17.82798789443583
+    projection_relative = 1.0200575095590904e-13
+    solid_area_m2 = 4.400000000000001e-5
+    solid_elements = 192
+    solid_to_interface_W = 3.9071504784959816
+    steps = 24
+    thermal_nodes = 257
+    wall_drop_out_K = 0.4807340383713381
+[[levels]]
+Re = 30.068689079754805
+cells = 1088
+conductance_m3_s_Pa = 1.8792930674846751e-6
+corner_first_abs_Pa = 0.0
+depth = 0
+direct_N = -1.534130942428742e-5
+direct_relative = 0.0012168343562875233
+dissipation_W = 4.810990252760655e-8
+energy_relative = 2.338324490319972e-14
+first_edge_m = 0.0
+flow_m3_s = 3.00686890797548e-7
+iterations = 73
+linear_relative = 8.22149651121323e-11
+nodes = 2273
+peak_edge_abs_Pa = 0.0033879193127655106
+power_W = 4.810990252760768e-8
+pressure_drop_Pa = 0.16
+pressure_force_N = 1.5359999999999995e-5
+reaction_N = -1.5359999999993117e-5
+reaction_relative = 4.477804382620391e-13
+wall_slip_m_s = 0.0
+
+    [levels.thermal]
+    Nu_out = 3.509524690738571
+    Pe = 420.9616471165673
+    bulk_out_K = 303.07960487234385
+    enthalpy_change_W = 3.889186618590233
+    fluid_nodes = 593
+    gradient_fluid_W_m = 17.747708078579667
+    gradient_solid_W_m = 17.539711441974724
+    heat_input_W = 3.8891866185918835
+    inlet_K = 300.0
+    interface_mean_out_K = 307.0833288082485
+    interface_to_fluid_W = 3.8891866185924435
+    iterations = 1542
+    layers = 4
+    max_balance_relative = 3.3750286975729314e-12
+    max_contact_relative = 4.885693465072151e-11
+    max_linear_relative = 9.792645211646333e-12
+    outer_mean_out_K = 307.5605611097278
+    outer_perimeter_m = 0.047999999999999994
+    outlet_external_W_m = 17.56396000995993
+    outlet_interface_W_m = 17.563960009947806
+    projected_fluid_W_m = 17.645948220159077
+    projected_solid_W_m = 17.658755638645175
+    projection_relative = 9.878735081001115e-13
+    solid_area_m2 = 4.400000000000001e-5
+    solid_elements = 768
+    solid_to_interface_W = 3.8891866185868897
+    steps = 48
+    thermal_nodes = 977
+    wall_drop_out_K = 0.4772323014793187
+[[levels]]
+Re = 30.06883356913193
+cells = 4352
+conductance_m3_s_Pa = 1.8793020980707452e-6
+corner_first_abs_Pa = 0.0
+depth = 0
+direct_N = -1.5354398714876652e-5
+direct_relative = 0.0003646670002176523
+dissipation_W = 4.8110133710607814e-8
+energy_relative = 6.79486322044571e-14
+first_edge_m = 0.0
+flow_m3_s = 3.0068833569131925e-7
+iterations = 143
+linear_relative = 7.62582616349871e-11
+nodes = 8897
+peak_edge_abs_Pa = 0.00338966905241999
+power_W = 4.811013371061108e-8
+pressure_drop_Pa = 0.16
+pressure_force_N = 1.5359999999999995e-5
+reaction_N = -1.5359999999998535e-5
+reaction_relative = 9.507062506942801e-14
+wall_slip_m_s = 0.0
+
+    [levels.thermal]
+    Nu_out = 3.495828385830768
+    Pe = 420.963669967847
+    bulk_out_K = 303.078321967169
+    enthalpy_change_W = 3.8875851379263384
+    fluid_nodes = 2273
+    gradient_fluid_W_m = 17.620824408495103
+    gradient_solid_W_m = 17.53474606527104
+    heat_input_W = 3.8875851379239013
+    inlet_K = 300.0
+    interface_mean_out_K = 307.08960881844854
+    interface_to_fluid_W = 3.887585137919508
+    iterations = 5070
+    layers = 8
+    max_balance_relative = 2.935948779621483e-12
+    max_contact_relative = 4.870333397130645e-11
+    max_linear_relative = 9.943532583167612e-12
+    outer_mean_out_K = 307.56549124332315
+    outer_perimeter_m = 0.047999999999999994
+    outlet_external_W_m = 17.52846304807335
+    outlet_interface_W_m = 17.52846304801585
+    projected_fluid_W_m = 17.570793759234633
+    projected_solid_W_m = 17.58198694153884
+    projection_relative = 5.508895041512725e-13
+    solid_area_m2 = 4.400000000000001e-5
+    solid_elements = 3072
+    solid_to_interface_W = 3.8875851379168247
+    steps = 96
+    thermal_nodes = 3809
+    wall_drop_out_K = 0.4758824248746123

@@ -225,5 +225,9 @@ function solve_section3d(path,input,cht)
         "geometry"=>Dict("reflex_nodes"=>corners,"origin_m"=>g.origin,"axis"=>g.axis,"ex"=>g.ex,"ey"=>g.ey,
             "flow_direction"=>sign(f.value)*g.axis,"length_m"=>g.L,"perimeter_m"=>g.perimeter,
             "area_m2"=>g.area,"hydraulic_diameter_m"=>g.diameter))
+    if !isnothing(cht)
+        # 기존 수지와 격자 판정에는 외삽값을 사용하지 않는다.
+        checks["gradient_extrapolation"] = wall_gradient_estimates(levels)
+    end
     return (;checks,final,thermal,ok,g,f)
 end

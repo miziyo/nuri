@@ -1,0 +1,31 @@
+julia --startup-file=no docs/handoff/3d/test_wall.jl 
+circle state=integrals_stable  W=0.3015323867203144  Nu=4.678293609215569  delta K=0.09123765435543874
+circle R 0.04841279251044978 ref 0.04836229499327935 Nu 4.36142250359687 ref 4.363636363636363
+rectangle state=integrals_stable  W=0.38400000000000023  Nu=3.6776331194008365  delta K=0.13588003565115514
+FV (n = 2, N = 560, Nu = 3.304263934816602, R = 0.057633872689977404, error = 3.2363001167823313e-13, Q = 3.0168789631253884e-7)
+FV (n = 4, N = 2240, Nu = 3.2946283316010727, R = 0.05765211011027116, error = 9.08162434143378e-13, Q = 3.009384654091985e-7)
+FV (n = 8, N = 8960, Nu = 3.2922817500842965, R = 0.05765970166972592, error = 9.9253938401489e-14, Q = 3.007509639465284e-7)
+corner state=integrals_stable  W=0.447999999999999  Nu=3.208258906518128  delta K=0.18636153735246808
+L order Nu_out 1.7991572349416807
+L order Nu_developed 1.9402143865145403
+L order wall_resistance_mK_W 1.3950360272044244
+fixed cross-section L [3.2168123284313705, 3.21109857492707, 3.208258906518128, 3.2068434934422743]
+ambient state=integrals_stable  W=3.6625484675842257  Nu=3.447336184795183  delta K=0.8408700070384043
+conductive state=integrals_stable  W=3.8875851379239013  Nu=3.495828385830768  delta K=0.4758824248746123
+thick state=integrals_stable  W=3.581007146459902  Nu=3.4590697414348277  delta K=1.1826391409597932
+cooling state=integrals_stable  W=-3.6625484675842257  Nu=3.447336184795183  delta K=-0.8408700070384043
+reject missing wall ArgumentError: auto3d: 표가 필요합니다
+reject negative thickness ArgumentError: auto3d: thickness_m 양수가 필요합니다
+reject thin ArgumentError: auto3d: 벽 두께는 수력직경의 0.5~40%이며 좌표 정밀도 한계의 20배 이상이어야 합니다
+reject thick ArgumentError: auto3d: 벽 두께는 수력직경의 0.5~40%이며 좌표 정밀도 한계의 20배 이상이어야 합니다
+reject bad wall k ArgumentError: auto3d: conductivity_W_mK 양수가 필요합니다
+reject bad fluid k ArgumentError: auto3d: conductivity_W_mK 유한한 수가 필요합니다
+reject double drive ArgumentError: auto3d: 외벽의 비영 열유속만 지정하거나 외기 온도와 대류계수를 지정하세요
+reject equal ambient ArgumentError: auto3d: 외기 온도차와 대류계수 범위를 확인하세요
+reject zero flux ArgumentError: auto3d: 외벽의 비영 열유속만 지정하거나 외기 온도와 대류계수를 지정하세요
+reject low Pe ArgumentError: auto3d: 축 전도를 생략한 열 모델의 허용 범위는 100 ≤ Pe ≤ 100000입니다
+reject reverse without flag ArgumentError: auto3d: 양의 구동을 사용하세요. 기준축 반대 방향이면 입구를 바꾸거나 allow_reverse=true와 음수를 쓰세요
+reject units ArgumentError: auto3d: STL 단위 length_unit을 m 또는 mm로 명시하세요
+Test Summary: | Pass  Total   Time
+wallcht3d     |  269    269  36.4s
+exit=0 elapsed=42s

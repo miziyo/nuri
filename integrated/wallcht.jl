@@ -22,6 +22,14 @@ function wallcht_report(sol)
     end
     println(io,"출구 계면의 단위 길이당 열량률 [W/m]  약형 ",num(t["outlet_interface_W_m"]),"   유체 미분 ",num(t["gradient_fluid_W_m"]),"   고체 미분 ",num(t["gradient_solid_W_m"]))
     println(io,"출구 계면 L² 투영 [W/m]  유체 ",num(t["projected_fluid_W_m"]),"   고체 ",num(t["projected_solid_W_m"]))
+    estimates = info["gradient_extrapolation"]
+    for (side,label) in (("fluid","유체"),("solid","고체"))
+        item = estimates[side]
+        warning = item["monotone_contracting"] ? "" : "  주의 · 단조 수렴 미확인"
+        println(io,"출구 ",label," 기울기 적분의 단면·축 1차 외삽 추정 [W/m] ",
+                num(item["estimate_W_m"]),warning)
+    end
+    println(io,"외삽은 격자 간격이 0일 때의 참고값입니다. 최종 격자 열수지 판정에는 쓰지 않습니다.")
     println(io,"투영은 물질별 온도 기울기에서 독립적으로 구합니다. 국소 최대 열유속은 미인증입니다.")
     println(io,"정상 완전발달 속도, 열 입구 발달, 완전 열접촉, 일정 물성. 양쪽 축 전도·접촉저항·구조 제외.")
     println(io,"주의  계면 수지는 조립 잔차입니다. 직접 미분 열유속과 모서리의 국소 최대 온도·전단은 미인증입니다.")

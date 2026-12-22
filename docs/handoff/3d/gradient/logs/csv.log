@@ -1,0 +1,7 @@
+julia --startup-file=no docs/handoff/3d/interface/check_csv.jl results/nuri-vFZGkb 
+elements.csv residual=6.478404236215633e-14 direct_W_m=2.8150991761877315 projected_W_m=2.8120296270877896 max_export_delta_W_m2=3.0665034955745796e-9
+solid.csv residual=7.918036575845856e-14 direct_W_m=2.777742465176932 projected_W_m=2.7949356633801945 max_export_delta_W_m2=1.6563319604756543e-9
+stations=96 balance_relative=7.403855306620244e-12
+Test Summary:   | Pass  Total  Time
+L형 출구 CSV 독립 적분 |   17     17  5.8s
+exit=0 elapsed=8s

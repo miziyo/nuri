@@ -59,3 +59,26 @@ function wall_projected_gradient(points,cells,temp,edges,conductivity)
     end
     return (;flux,residual)
 end
+
+# 출구 둘레 적분의 1차 Richardson 외삽 [W/m].
+# 단면과 축 간격을 함께 반감할 때 Q(h)=Q₀+c h+o(h)라 두고 선도항을 제거한다.
+# 서로 다른 물질의 적분값이나 기준 열량률을 섞지 않는다.
+function wall_gradient_sequence(coarse,medium,fine)
+    first_change = medium-coarse
+    last_change = fine-medium
+    estimate = fine+last_change
+    contracting = abs(last_change)<abs(first_change) && sign(first_change)==sign(last_change)
+    consistent = sign(estimate)==sign(fine) && sign(fine)==sign(medium) && sign(medium)==sign(coarse)
+    return Dict{String,Any}(
+        "estimate_W_m"=>estimate,
+        "first_change_W_m"=>first_change,
+        "last_change_W_m"=>last_change,
+        "monotone_contracting"=>contracting && consistent)
+end
+
+function wall_gradient_estimates(levels)
+    fluid = [level["thermal"]["projected_fluid_W_m"] for level in levels]
+    solid = [level["thermal"]["projected_solid_W_m"] for level in levels]
+    return Dict("fluid"=>wall_gradient_sequence(fluid...),
+                "solid"=>wall_gradient_sequence(solid...))
+end

@@ -1,0 +1,11 @@
+PASS all prior keys and values identical ambient.toml
+PASS all prior keys and values identical circle.toml
+PASS all prior keys and values identical conductive.toml
+PASS all prior keys and values identical cooling.toml
+PASS all prior keys and values identical corner.toml
+PASS all prior keys and values identical rectangle.toml
+PASS all prior keys and values identical thick.toml
+CLI and API all three levels, estimates match circle
+CLI and API all three levels, estimates match conductive
+CLI and API all three levels, estimates match corner
+L all 10 CSV plus SVG unchanged
