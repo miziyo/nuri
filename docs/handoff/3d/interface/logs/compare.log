@@ -1,0 +1,3 @@
+julia --startup-file=no files/docs/handoff/3d/interface/compare.jl results/cases > results/comparison.csv
+exit=0
+25 results/comparison.csv

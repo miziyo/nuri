@@ -1,0 +1,7 @@
+integrated/wallcht.jl: OK
+solvers/fields/NuriFields.jl: OK
+solvers/fields/wallcht3d.jl: OK
+docs/handoff/3d/test_wall.jl: OK
+docs/handoff/3d/regression.jl: OK
+docs/handoff/3d/rect_reference.jl: OK
+PASS matching solvers, integrated and handoff test files

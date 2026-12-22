@@ -1,0 +1,15 @@
+PASS corner all prior TOML values identical on 3 grids
+PASS rectangle all prior TOML values identical on 3 grids
+PASS ellipse all prior TOML values identical on 3 grids
+PASS circle all prior TOML values identical on 3 grids
+PASS ambient all prior TOML values identical on 3 grids
+byte-identical elements.csv
+byte-identical gradients.csv
+byte-identical interface.csv
+byte-identical nodes.csv
+byte-identical outer.csv
+byte-identical solid.csv
+byte-identical stations.csv
+byte-identical thermal_nodes.csv
+byte-identical wall.csv
+byte-identical section.svg

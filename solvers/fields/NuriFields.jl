@@ -52,6 +52,7 @@ include("profile_flow.jl")
 include("shear3d.jl")
 include("graetz.jl")
 include("wall_section.jl")
+include("wall_projection.jl")
 include("wallcht3d.jl")
 export solve_wallcht3d
 export solve_shear3d

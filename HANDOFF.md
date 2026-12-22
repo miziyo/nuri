@@ -1,5 +1,24 @@
 # Nuri 3D 인수인계 · 2026-12-22
 
+## 최신 단계 · 계면 열량 독립 계산
+
+[구현과 수치 결과](docs/handoff/3d/interface/HANDOFF.ko.md) · [8조건 24행](docs/handoff/3d/interface/results/comparison.csv) · [Windows 재검증](docs/handoff/3d/interface/windows-test.log)
+
+기준 ef46d24에서 [기존 파일 여섯 개](docs/handoff/3d/interface/base.sha256)의 SHA-256을 확인했다. 물질별 L² 기울기 투영을 추가해 L형 최종 격자의 오차가 유체 +0.5393% → +0.4296%, 고체 −0.7949% → −0.1809%로 줄었다. 약형 열수지와 직접 미분 결과도 보존한다. 원형 유체 +1.008%, 고전도 벽 +0.305%와 일부 중간 격자는 더 확인해야 한다. 국소 최대값은 검증하지 않았다.
+
+저장소 루트에서 아래 명령을 실행한다. 마지막 두 검사는 보관한 결과를 사용한다.
+
+```sh
+julia --startup-file=no docs/handoff/3d/interface/test_interface.jl
+julia --startup-file=no run.jl wallcht
+julia --startup-file=no docs/handoff/3d/interface/check_csv.jl docs/handoff/3d/interface/results/corner
+julia --startup-file=no docs/handoff/3d/interface/compare.jl docs/handoff/3d/interface/results/cases
+```
+
+Linux에서 신규 99건, CSV 검산 17건, 기존 벽 269건, 형상 220건 통과. Windows에서 신규 99건과 L형 CLI 격자 검사 통과. 다음에는 원형과 고전도 벽에서 격자 오차의 원인을 분리한다.
+
+## 이전 기록 · WallCHT3D
+
 이 브랜치 `codex/backup-3d-wallcht-20261222`의 최신 커밋에서 시작한다. 1cf91cb의 Round3D 이후 Cylinder3D, TubeCAD3D, Profile3D, Shear3D, WallCHT3D를 포함한다. 누적 변경은 이미 적용되어 있다. [1D 기록](https://github.com/miziyo/nuri/blob/codex/backup-1d-155-20261222/HANDOFF.md)은 별도 브랜치다.
 
 ## 실행과 검증

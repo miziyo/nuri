@@ -21,6 +21,8 @@ function wallcht_report(sol)
         println(io,"별도 완전 열발달 Nu ",num(t["Nu_developed"]),"   벽 평균 열저항 ",num(t["wall_resistance_mK_W"])," m·K/W")
     end
     println(io,"출구 계면의 단위 길이당 열량률 [W/m]  약형 ",num(t["outlet_interface_W_m"]),"   유체 미분 ",num(t["gradient_fluid_W_m"]),"   고체 미분 ",num(t["gradient_solid_W_m"]))
+    println(io,"출구 계면 L² 투영 [W/m]  유체 ",num(t["projected_fluid_W_m"]),"   고체 ",num(t["projected_solid_W_m"]))
+    println(io,"투영은 물질별 온도 기울기에서 독립적으로 구합니다. 국소 최대 열유속은 미인증입니다.")
     println(io,"정상 완전발달 속도, 열 입구 발달, 완전 열접촉, 일정 물성. 양쪽 축 전도·접촉저항·구조 제외.")
     println(io,"주의  계면 수지는 조립 잔차입니다. 직접 미분 열유속과 모서리의 국소 최대 온도·전단은 미인증입니다.")
     return String(take!(io))
@@ -56,6 +58,12 @@ function wallcht_tables(dir,sol)
         println(io,"i,j,length_m,fluid_W_m2,solid_W_m2")
         for (k,(i,j)) in pairs(sol.final.mesh.wall)
             println(io,join((i,j,sol.final.lengths[k],t.trace.fromfluid[k],t.trace.fromsolid[k]),","))
+        end
+    end
+    open(joinpath(dir,"projected_gradients.csv"),"w") do io
+        println(io,"i,j,length_m,fluid_W_m2,solid_W_m2")
+        for (edge,(i,j)) in pairs(sol.final.mesh.wall)
+            println(io,join((i,j,sol.final.lengths[edge],t.projection.fromfluid[edge],t.projection.fromsolid[edge]),","))
         end
     end
     open(joinpath(dir,"outer.csv"),"w") do io

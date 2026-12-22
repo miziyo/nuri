@@ -122,6 +122,10 @@ function wall_temperature(sol,g,f,h,offset,layers,steps)
     end
     _,bulk,ti,te,nu,ext_rate,_,_,_,gain = last(history)
     trace = wall_traces(sol,sys,temp,h)
+    # 온도장만 이용한다. 계면 반력과 외벽 열량률은 투영식에 들어가지 않는다.
+    fluid_fit = wall_projected_gradient(strip.points,sol.mesh.cells,temp,sol.mesh.wall,h.k)
+    solid_fit = wall_projected_gradient(strip.points,strip.wallcells,temp,sol.mesh.wall,h.body.conductivity)
+    projection = (fromfluid=fluid_fit.flux,fromsolid=solid_fit.flux)
     row = Dict{String,Any}("steps"=>steps,"layers"=>layers,"solid_elements"=>length(strip.wallcells),
         "thermal_nodes"=>length(temp),"fluid_nodes"=>strip.nf,"Pe"=>pe,"inlet_K"=>h.tin,
         "outer_perimeter_m"=>offset.perimeter,"solid_area_m2"=>offset.area,"iterations"=>iterations,
@@ -130,6 +134,9 @@ function wall_temperature(sol,g,f,h,offset,layers,steps)
         "interface_to_fluid_W"=>tofluid,"enthalpy_change_W"=>gain,"max_balance_relative"=>worst_balance,
         "max_linear_relative"=>worst_linear,"max_contact_relative"=>worst_contact,
         "outlet_interface_W_m"=>sum(qf),"outlet_external_W_m"=>ext_rate,
+        "projected_fluid_W_m"=>dot(projection.fromfluid,sol.lengths),
+        "projected_solid_W_m"=>dot(projection.fromsolid,sol.lengths),
+        "projection_relative"=>max(fluid_fit.residual,solid_fit.residual),
         "gradient_fluid_W_m"=>dot(trace.fromfluid,sol.lengths),
         "gradient_solid_W_m"=>dot(trace.fromsolid,sol.lengths))
     if !isnothing(developed)
@@ -137,7 +144,7 @@ function wall_temperature(sol,g,f,h,offset,layers,steps)
         row["wall_resistance_mK_W"] = developed.resistance
         row["developed_relative"] = developed.rel
     end
-    return (;sys,row,history,developed,qf,qs,trace,temperature=temp.+h.tin)
+    return (;sys,row,history,developed,qf,qs,trace,temperature=temp.+h.tin,projection)
 end
 
 function wall_stable(levels)
