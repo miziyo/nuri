@@ -149,6 +149,16 @@ function displacement_at(solution::SolidSolution, point)
     inner = ntuple(axis -> clamp(x[axis], mesh.origin[axis], mesh.origin[axis] + (mesh.dims[axis] - 1e-9) * mesh.element_size_m), 3)
     element = element_containing(mesh, inner)
     position = findfirst(==(element), mesh.active_elements)
+    # 요소 경계에 놓인 표면 점은 형상 쪽의 이웃 요소에서 계산한다.
+    nudge_m = 1e-6 * smallest_element_size(mesh)
+    for k in (-1, 1), j in (-1, 1), i in (-1, 1)
+        if position !== nothing
+            break
+        end
+        element = element_containing(mesh, ntuple(axis -> clamp(inner[axis] + (i, j, k)[axis] * nudge_m, mesh.origin[axis],
+                                                                mesh.origin[axis] + (mesh.dims[axis] - 1e-9) * mesh.element_size_m), 3))
+        position = findfirst(==(element), mesh.active_elements)
+    end
     if position === nothing
         throw(ArgumentError("point $(x) is not in an element that overlaps the shape"))
     end
@@ -186,26 +196,28 @@ end
 max_von_mises(solution::SolidSolution) = largest_von_mises(solution)[1]
 
 """
-    largest_von_mises(solution) -> (stress_pa, point)
+    largest_von_mises(solution, exclusion=nothing) -> (stress_pa, point)
 
 최대 von Mises 응력과 그 자리. 적분점과 함께 형상 표면의 점 (`surface_reference_points`)과 요소 절점에서 잰다.
 구멍 가장자리처럼 응력이 표면에서 가장 큰 곳을 적분점만으로 재면 최대값이 작게 나온다.
 고정한 면의 모서리나 오목한 모서리에서는 이론 응력이 무한대라서, 요소를 줄일수록 값이 커진다.
+`exclusion` (`StressExclusion`)을 주면 그런 자리 둘레를 뺀 최대값이다.
 """
-function largest_von_mises(solution::SolidSolution)
-    return argmax(first, element_stress_peaks(solution))
+function largest_von_mises(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
+    return argmax(first, element_stress_peaks(solution, exclusion))
 end
 
 # 표면 점은 이 비율 × (적분점 최대 응력)보다 큰 응력이 있을 수 있는 요소에서만 찾는다. 형상 거리 계산이 오래 걸리기 때문이다.
 const SURFACE_SEARCH_FRACTION = 0.5
 
 """
-    element_stress_peaks(solution) -> Vector{Tuple{Float64, Point3}}
+    element_stress_peaks(solution, exclusion=nothing) -> Vector{Tuple{Float64, Point3}}
 
 `mesh.active_elements` 순서로 요소마다 최대 von Mises 응력 (Pa)과 그 자리. 재는 점은 `largest_von_mises`와 같다.
 요소의 27 절점 (형상 밖도 포함) 응력이 모두 작으면 그 요소에서는 적분점만 본다.
+`exclusion`을 주면 뺀 영역 밖의 점만 센다. 이때 나눌 요소가 될 수 없는 요소 (최대값의 `REFINED_STRESS_FRACTION`배보다 작음)는 0으로 둔다.
 """
-function element_stress_peaks(solution::SolidSolution)
+function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = solution.problem
     mesh = problem.mesh
     corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
@@ -214,6 +226,7 @@ function element_stress_peaks(solution::SolidSolution)
         displacement_gradient(displacements[position], gradients), solution.nonlinear))
     reference_stress(position, element, reference) =
         stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
+    corner_peak(position, element) = maximum(reference -> reference_stress(position, element, reference), corners)
 
     peaks = map(enumerate(mesh.active_elements)) do (position, element)
         rule = problem.rules[position]
@@ -227,15 +240,47 @@ function element_stress_peaks(solution::SolidSolution)
         end
         return best, reference_to_physical(mesh, element, best_reference)
     end
+    if exclusion !== nothing
+        bounds = [max(peaks[position][1], corner_peak(position, element)) for (position, element) in enumerate(mesh.active_elements)]
+        return peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
+    end
     threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
     for (position, element) in enumerate(mesh.active_elements)
-        if maximum(reference -> reference_stress(position, element, reference), corners) < threshold
+        if corner_peak(position, element) < threshold
             continue
         end
         for reference in surface_reference_points(mesh, element)
             value = reference_stress(position, element, reference)
             if value > peaks[position][1]
                 peaks[position] = (value, reference_to_physical(mesh, element, reference))
+            end
+        end
+    end
+    return peaks
+end
+
+# 뺀 영역 밖의 요소별 최대 응력. 뺀 영역 검사가 오래 걸리므로 응력이 큰 요소부터, 큰 점부터 본다.
+function peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
+    mesh = problem.mesh
+    peaks = [(0.0, reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) for element in mesh.active_elements]
+    largest = 0.0
+    for position in sortperm(bounds; rev=true)
+        if bounds[position] < REFINED_STRESS_FRACTION * largest
+            break
+        end
+        element = mesh.active_elements[position]
+        rule = problem.rules[position]
+        samples = [(stress_at(position, rule.shape_gradients[point]), rule.reference_points[point])
+                   for point in eachindex(rule.weights_m3) if rule.is_physical[point]]
+        for reference in surface_reference_points(mesh, element)
+            push!(samples, (reference_stress(position, element, reference), reference))
+        end
+        for (value, reference) in sort!(samples; by=first, rev=true)
+            point = reference_to_physical(mesh, element, reference)
+            if !is_excluded(exclusion, point)
+                peaks[position] = (value, point)
+                largest = max(largest, value)
+                break
             end
         end
     end
