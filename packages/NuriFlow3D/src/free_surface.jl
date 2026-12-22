@@ -1,0 +1,579 @@
+# 자유 수면 유동: 액체와 기체 두 유체의 비압축성 Navier–Stokes (한 유체 식).
+#   ∂(ρu)/∂t + ∇·(ρu u) = −∇p + ∇·(μ(∇u + ∇uᵀ)) + ρ g,   ∇·u = 0,   ∂f/∂t + ∇·(u f) = 0
+# f는 칸 안 액체의 부피 비율이다. 표면 장력은 넣지 않는다.
+
+const POISSON_RELATIVE_TOLERANCE = 1e-7
+const GRAVITY_WAVE_FACTOR = 0.5
+const VISCOUS_SAFETY = 0.5
+const RESOLVED_FULL = 0.99
+
+"""
+    FreeSurfaceSimulation
+
+자유 수면 유동 해석의 상태.
+
+- `grid`, `boundaries` (벽과 미끄럼 벽만), `fluids` (`FluidPair`), `gravity` g (m/s²)
+- `fraction`: 액체 부피 비율 f, `u`: 속도 (m/s), `pressure`: 압력 (Pa, 기준 칸에서 0)
+- `body`: 정지한 몸의 BDIM 계수, `shape`: 몸 (없으면 `nothing`)
+- `pressure_reference`: 압력을 0으로 두는 칸. 중력 반대쪽으로 가장 먼 기체 칸이다.
+- `viscous_rate`: 지난 단계의 점성 감쇠율 최댓값 (1/s). 시간 간격 한계에 쓴다.
+- `velocity_lead`: 속도가 수면보다 앞선 시간 (s, 약 Δt/2). `step!` 설명을 본다.
+"""
+mutable struct FreeSurfaceSimulation
+    grid::StaggeredGrid
+    boundaries::DomainBoundaries
+    fluids::FluidPair
+    gravity::NTuple{3, Float64}
+    body::BodyCoefficients
+    shape::Union{Nothing, Shape}
+    fraction::Array{Float64, 3}
+    fraction_work::Array{Float64, 3}
+    compression::Array{Float64, 3}
+    volume_flux::Array{Float64, 3}
+    viscosity::Array{Float64, 3}
+    u::Array{Float64, 4}
+    u_work::Array{Float64, 4}
+    transport_u::Array{Float64, 4}
+    scratch::Array{Float64, 4}
+    face_coefficient::Array{Float64, 4}
+    lower_share::Array{Float64, 4}
+    upper_share::Array{Float64, 4}
+    pressure::Array{Float64, 3}
+    potential::Array{Float64, 3}
+    divergence_source::Array{Float64, 3}
+    poisson::MultigridPoisson
+    pressure_reference::CartesianIndex{3}
+    reference_velocity::Float64
+    poisson_tolerance::Float64
+    cfl::Float64
+    viscous_rate::Float64
+    velocity_lead::Float64
+    time::Float64
+    steps::Int
+    last_dt::Float64
+    last_poisson_iterations::Int
+end
+
+"""
+    GroundedShape(shape, shifts)
+
+수조 벽에 놓인 몸을 벽 바깥으로 늘인 도형: 원래 도형과 벽 쪽으로 옮긴 복사본들의 합집합이다.
+
+    d(x) = min(d₀(x), min_i d₀(x − s_i))
+
+바닥에 놓인 상자의 부호 거리는 바닥면에서 0이다. 그대로 쓰면 BDIM이 몸과 바닥 사이에 물이 새는 얇은 층을 만든다.
+"""
+struct GroundedShape{S <: Shape} <: Shape
+    shape::S
+    shifts::Vector{NTuple{3, Float64}}
+end
+
+function NuriGeometry.signed_distance(grounded::GroundedShape, x)
+    distance = signed_distance(grounded.shape, x)
+    for shift in grounded.shifts
+        moved = (x[1] - shift[1], x[2] - shift[2], x[3] - shift[3])
+        distance = min(distance, signed_distance(grounded.shape, moved))
+    end
+    return distance
+end
+
+NuriGeometry.bounding_box(grounded::GroundedShape) = bounding_box(grounded.shape)
+
+"""
+    ground_shape(shape, grid) -> Shape
+
+몸의 상자가 영역 경계 면에 닿으면 (반 칸 안) 그 면 바깥으로 3칸 옮긴 복사본을 더한다. 닿은 면이 없으면 그대로 돌려준다.
+"""
+function ground_shape(shape::Shape, grid::StaggeredGrid)
+    box = bounding_box(shape)
+    upper = domain_upper(grid)
+    distance = 3 * grid.h
+    shifts = NTuple{3, Float64}[]
+    for axis in 1:3
+        if box.lo[axis] <= grid.origin[axis] + grid.h / 2
+            push!(shifts, ntuple(d -> d == axis ? -distance : 0.0, 3))
+        end
+        if box.hi[axis] >= upper[axis] - grid.h / 2
+            push!(shifts, ntuple(d -> d == axis ? distance : 0.0, 3))
+        end
+    end
+    return isempty(shifts) ? shape : GroundedShape(shape, shifts)
+end
+
+"""
+    measure_slip_body(grid, shape; epsilon_m=grid.h) -> BodyCoefficients
+
+자유 수면 유동에서 쓰는 몸 계수: 벽을 뚫는 속도만 막고 벽을 따라가는 속도는 그대로 둔다 (미끄럼 벽).
+속도 면마다 부호 거리 d (유체 쪽 양수)와 단위 법선 n을 재서
+
+    μ = n_d² κ₀(d/ε) + (1 − n_d²) H(d),   H(d) = 1 (d ≥ 0), 0 (d < 0),   μ₁ = 0
+
+를 `fluid_fraction`에 넣는다. n_d는 그 면이 맡은 속도 성분 방향의 법선 성분이다.
+
+`measure_body`의 점착 벽은 폭 h의 층에서 벽을 따라가는 속도를 단계마다 μ₀배로 줄인다. 물의 실제 경계층은
+√(ν t) ≈ 1 mm로 칸보다 훨씬 얇으므로 이 감속은 진짜 마찰이 아니다. 크기는 (1 − μ₀) u/Δt이고, 댐 붕괴에서는
+중력의 몇 배여서 장애물 앞면의 높이 방향 압력 분포가 틀렸다 (아래쪽은 높고 위쪽은 낮음).
+"""
+function measure_slip_body(grid::StaggeredGrid, shape::Shape; epsilon_m::Real=grid.h)
+    epsilon = Float64(epsilon_m)
+    if epsilon <= 0
+        throw(ArgumentError("body kernel half width must be positive, got $(epsilon)"))
+    end
+    fraction = ones((array_size(grid)..., 3))
+    moment = zeros((array_size(grid)..., 3, 3))
+    threaded_slabs(CartesianIndices(array_size(grid))) do cell
+        for d in 1:3
+            position = face_center(grid, cell, d)
+            distance = signed_distance(shape, position)
+            if distance >= epsilon
+                continue
+            end
+            normal_share = distance_gradient(shape, position, epsilon / 4)[d]^2
+            along_wall = distance >= 0 ? 1.0 : 0.0
+            fraction[cell, d] = normal_share * smoothing_kernel_zero(distance / epsilon) + (1 - normal_share) * along_wall
+        end
+    end
+    return BodyCoefficients(fraction, moment, vector_field(grid), true, epsilon)
+end
+
+"""
+    FreeSurfaceSimulation(grid, boundaries, liquid; fluids, gravity=(0, 0, -9.81), shape=nothing,
+                          cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing)
+
+처음 액체 영역 `liquid`에서 해석 상태를 만든다. `liquid`는 도형 (`Shape`, 안쪽이 액체)이거나
+칸마다의 부피 비율을 주는 함수 `(center, h) -> f`이다.
+`cfl` C는 Σ_d |u_d| Δt/h의 한계이고 0.5 이하여야 한다 (Weymouth·Yue 2010의 부피 비율 한계).
+벽에 닿은 몸은 벽 바깥으로 늘여서 잰다 (`ground_shape`). 몸의 벽은 미끄럼 벽이다 (`measure_slip_body`).
+기준 속도의 기본값은 √(|g| L), L은 중력 방향 영역 길이 (중력이 없으면 처음 속도)다.
+"""
+function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries, liquid; fluids::FluidPair,
+                               gravity=(0.0, 0.0, -9.81), shape=nothing, cfl::Real=0.4,
+                               initial_velocity=(0.0, 0.0, 0.0), reference_velocity=nothing)
+    check_fluids(fluids)
+    check_free_surface_boundaries(boundaries)
+    if cfl <= 0 || cfl > 0.5
+        throw(ArgumentError("cfl must be in (0, 0.5] for the volume fraction transport, got $(cfl)"))
+    end
+    gravity_vector = (Float64(gravity[1]), Float64(gravity[2]), Float64(gravity[3]))
+    body = shape === nothing ? empty_body(grid) : measure_slip_body(grid, ground_shape(shape, grid))
+    fraction = scalar_field(grid)
+    set_liquid_fraction!(fraction, grid, liquid)
+    u = vector_field(grid)
+    set_initial_velocity!(u, grid, initial_velocity)
+    speed = reference_velocity === nothing ? automatic_reference_velocity(grid, gravity_vector, u) : Float64(reference_velocity)
+    if speed <= 0
+        throw(ArgumentError("a free surface run needs gravity, an initial velocity or a positive reference_velocity"))
+    end
+    face_coefficient = ones((array_size(grid)..., 3))
+    simulation = FreeSurfaceSimulation(grid, boundaries, fluids, gravity_vector, body, shape,
+        fraction, similar(fraction), similar(fraction), scalar_field(grid), scalar_field(grid),
+        u, similar(u), similar(u), similar(u), face_coefficient,
+        vector_field(grid), vector_field(grid),
+        scalar_field(grid), scalar_field(grid), scalar_field(grid),
+        MultigridPoisson(grid, face_coefficient), CartesianIndex(2, 2, 2), speed,
+        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0)
+    simulation.pressure_reference = highest_gas_cell(simulation)
+    simulation.viscous_rate = viscous_rate(simulation)
+    apply_velocity_bc!(u, grid, boundaries, 0.0)
+    apply_bdim!(u, u, body, grid, simulation.scratch)
+    update_density_coefficients!(simulation)
+    project!(simulation, simulation.potential)
+    apply_velocity_bc!(u, grid, boundaries, 0.0)
+    simulation.potential .= 0.0
+    return simulation
+end
+
+function check_fluids(fluids::FluidPair)
+    if fluids.liquid_density <= 0 || fluids.gas_density <= 0
+        throw(ArgumentError("liquid and gas densities must be positive"))
+    end
+    if fluids.liquid_viscosity <= 0 || fluids.gas_viscosity <= 0
+        throw(ArgumentError("liquid and gas viscosities must be positive"))
+    end
+    if fluids.liquid_density < fluids.gas_density
+        throw(ArgumentError("liquid density $(fluids.liquid_density) must not be smaller than gas density $(fluids.gas_density)"))
+    end
+    return nothing
+end
+
+# 유입·유출 면은 그 면의 부피 비율 조건이 더 필요하다. 아직 만들지 않았으므로 조용히 풀지 않고 오류를 낸다.
+function check_free_surface_boundaries(boundaries::DomainBoundaries)
+    for condition in (boundaries.lower..., boundaries.upper...)
+        if condition isa SlipBC
+            continue
+        end
+        if condition isa VelocityBC && condition.velocity isa ConstantVelocity
+            continue
+        end
+        throw(ArgumentError("free surface flow supports only wall and slip boundaries (closed tank)"))
+    end
+    for axis in 1:3
+        for condition in (boundaries.lower[axis], boundaries.upper[axis])
+            if condition isa VelocityBC && condition.velocity.value[axis] != 0
+                throw(ArgumentError("free surface flow does not support flow through the boundary normal to axis $(axis)"))
+            end
+        end
+    end
+    return nothing
+end
+
+function automatic_reference_velocity(grid::StaggeredGrid, gravity, u)
+    longest = 0.0
+    for d in 1:3
+        longest += abs(gravity[d]) * grid.dims[d] * grid.h
+    end
+    return max(sqrt(longest), maximum(abs, u))
+end
+
+"""
+    set_liquid_fraction!(fraction, grid, liquid)
+
+처음 부피 비율을 채운다. 도형이면 칸 중심의 부호 거리 d (안쪽 음수)와 법선 n = ∇d로 칸 안 경계면을
+평면으로 보고 부피를 잰다: f = V(n, α), α = Σ n_i/2 − d/h. 평면 경계면 (정지 수면)에서 정확하다.
+"""
+function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid::Shape)
+    h = grid.h
+    threaded_slabs(interior_cells(grid)) do cell
+        center = cell_center(grid, cell)
+        distance = signed_distance(liquid, center)
+        if distance >= h * sqrt(3.0) / 2
+            fraction[cell] = 0.0
+        elseif distance <= -h * sqrt(3.0) / 2
+            fraction[cell] = 1.0
+        else
+            normal = distance_gradient(liquid, center, h / 100)
+            fraction[cell] = plane_volume(normal, (normal[1] + normal[2] + normal[3]) / 2 - distance / h)
+        end
+    end
+    return fill_scalar_ghosts!(fraction, grid)
+end
+
+function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid)
+    for cell in interior_cells(grid)
+        fraction[cell] = clamp(Float64(liquid(cell_center(grid, cell), grid.h)), 0.0, 1.0)
+    end
+    return fill_scalar_ghosts!(fraction, grid)
+end
+
+"""
+    liquid_below_level(gravity_axis, level) -> function
+
+수평 수면: 축 `gravity_axis` 좌표가 `level` (m)보다 낮은 부분이 액체다. 칸의 부피 비율은 정확하다:
+f = clamp((level − x_아래)/h, 0, 1).
+"""
+function liquid_below_level(gravity_axis::Integer, level::Real)
+    return (center, h) -> (level - (center[gravity_axis] - h / 2)) / h
+end
+
+# 칸의 유체 비율: 여섯 면 μ₀의 평균.
+function cell_fluid_fraction(body::BodyCoefficients, cell::CartesianIndex{3})
+    total = 0.0
+    for d in 1:3
+        total += body.fluid_fraction[cell, d] + body.fluid_fraction[cell + unit_offset(d), d]
+    end
+    return total / 6
+end
+
+# 중력 반대쪽으로 가장 먼, 몸 밖의 기체 칸. 기체가 없으면 가장 먼 칸.
+function highest_gas_cell(simulation::FreeSurfaceSimulation)
+    best = CartesianIndex(2, 2, 2)
+    best_score = -Inf
+    for cell in interior_cells(simulation.grid)
+        center = cell_center(simulation.grid, cell)
+        score = 0.0
+        for d in 1:3
+            score -= simulation.gravity[d] * center[d]
+        end
+        if simulation.fraction[cell] > 0.5 || cell_fluid_fraction(simulation.body, cell) < 1
+            score -= 1e6 * (1 + abs(score))
+        end
+        if score > best_score
+            best_score = score
+            best = cell
+        end
+    end
+    return best
+end
+
+"""
+    stable_time_step(simulation::FreeSurfaceSimulation) -> Float64
+
+네 한계 가운데 작은 값 (s):
+
+- 이송: C h / max_칸 Σ_d |u_d|
+- 중력파: ½ √(h/|g|). 칸 크기 파동의 진동수 √(π g/h)를 따라가는 한계다.
+- 점성: ½ / (면마다의 점성 감쇠율 최댓값)
+- 지난 간격의 1.5배 (처음 단계 뒤): 정지 상태에서 갑자기 빨라지는 흐름
+"""
+function stable_time_step(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    h = grid.h
+    fastest = largest_cell_speed(simulation.u, grid)
+    dt = simulation.cfl * h / max(fastest, 1e-3 * simulation.reference_velocity)
+    gravity_size = sqrt(simulation.gravity[1]^2 + simulation.gravity[2]^2 + simulation.gravity[3]^2)
+    if gravity_size > 0
+        dt = min(dt, GRAVITY_WAVE_FACTOR * sqrt(h / gravity_size))
+    end
+    if simulation.viscous_rate > 0
+        dt = min(dt, VISCOUS_SAFETY / simulation.viscous_rate)
+    end
+    if simulation.last_dt > 0
+        dt = min(dt, 1.5 * simulation.last_dt)
+    end
+    return dt
+end
+
+# max_칸 Σ_d max(|u_d 아래 면|, |u_d 위 면|).
+function largest_cell_speed(u, grid::StaggeredGrid)
+    slab_maximum = zeros(grid.dims[3] + 2)
+    threaded_slabs(interior_cells(grid)) do cell
+        total = 0.0
+        @inbounds for d in 1:3
+            total += max(abs(u[cell, d]), abs(u[cell + unit_offset(d), d]))
+        end
+        @inbounds slab_maximum[cell[3]] = max(slab_maximum[cell[3]], total)
+    end
+    return maximum(slab_maximum)
+end
+
+"""
+    step!(simulation::FreeSurfaceSimulation; dt=stable_time_step(simulation)) -> simulation
+
+한 시간 간격 전진:
+
+1. 수송: 방향마다 f와 운동량을 같은 유량으로 나른다 (`sweep_fraction!`, `sweep_momentum!`). 나르는 속도는 uⁿ이다.
+2. 힘: 새 밀도 ρⁿ⁺¹로 점성력과 중력 Δt g를 더한다.
+3. 경계 조건과 몸 (BDIM).
+4. 투영: ∇·((μ₀/ρ_s) ∇p) = ∇·u*/Δt, uⁿ⁺¹ = u* − Δt (μ₀/ρ_s) ∇p. ρ_s는 새 수면에서 잰다 (`update_density_coefficients!`).
+
+수면은 uⁿ으로 옮기고 속도는 새 수면의 압력으로 고친다. 중력파에 대해 심플렉틱 Euler 방법이라
+진폭이 저절로 커지지 않고 진동수 오차는 Δt²에 비례한다. 이 순서에서 속도는 수면보다 Δt/2 앞선 시각의 값이다.
+그래서 첫 단계 앞에 2~4를 Δt/2만큼 한 번 더 한다. 빼면 수면 운동이 Δt/2만큼 늦어진다.
+간격이 바뀌면 힘을 주는 시간을 조절해 앞선 시간을 Δt/2로 맞춘다 (`velocity_lead`).
+"""
+function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simulation))
+    next_time = simulation.time + dt
+    simulation.last_poisson_iterations = 0
+    if simulation.steps == 0
+        apply_forces_and_project!(simulation, dt / 2, simulation.time)
+        simulation.velocity_lead = dt / 2
+    end
+    transport!(simulation, Float64(dt), next_time)
+    # 수송 뒤 속도가 앞선 시간은 lead − Δt다. 다시 Δt/2 앞서게 만든다. 간격이 일정하면 kick = Δt이다.
+    kick = max(dt / 2, dt + dt / 2 - simulation.velocity_lead)
+    apply_forces_and_project!(simulation, kick, next_time)
+    simulation.velocity_lead += kick - dt
+    simulation.time = next_time
+    simulation.steps += 1
+    simulation.last_dt = dt
+    return simulation
+end
+
+# 힘 (점성, 중력), 경계 조건, 몸, 투영을 간격 dt 동안 한다. 밀도는 지금 부피 비율에서 만든다.
+function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float64, time::Float64)
+    grid = simulation.grid
+    add_body_forces!(simulation, dt)
+    apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
+    apply_bdim!(simulation.u, simulation.u, simulation.body, grid, simulation.scratch)
+    update_density_coefficients!(simulation)
+    # φ = Δt p/ρ_g. 지난 압력에서 시작한다.
+    to_potential = dt / simulation.fluids.gas_density
+    simulation.potential .= simulation.pressure .* to_potential
+    project!(simulation, simulation.potential)
+    apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
+    reference = simulation.potential[simulation.pressure_reference]
+    simulation.pressure .= (simulation.potential .- reference) ./ to_potential
+    fill_pressure_ghosts!(simulation.pressure, grid)
+    return simulation
+end
+
+function transport!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::Float64)
+    grid = simulation.grid
+    simulation.transport_u .= simulation.u
+    simulation.compression .= ifelse.(simulation.fraction .> 0.5, 1.0, 0.0)
+    order = SWEEP_ORDERS[simulation.steps % length(SWEEP_ORDERS) + 1]
+    for axis in order
+        sweep_fraction!(simulation.fraction_work, simulation.volume_flux, simulation.fraction, simulation.compression,
+                        simulation.transport_u, grid, axis, dt)
+        simulation.u_work .= simulation.u
+        sweep_momentum!(simulation.u_work, simulation.u, simulation.transport_u, simulation.volume_flux,
+                        simulation.fraction, simulation.fraction_work, simulation.fluids, grid, axis, dt)
+        simulation.fraction, simulation.fraction_work = simulation.fraction_work, simulation.fraction
+        simulation.u, simulation.u_work = simulation.u_work, simulation.u
+        apply_velocity_bc!(simulation.u, grid, simulation.boundaries, next_time)
+    end
+    return simulation
+end
+
+"""
+    segment_liquid_share(center_offset, slope) -> Float64
+
+칸 중심에서 한 면 중심까지의 반 칸 선분 (길이 1/2) 가운데 액체 쪽 (n·x ≤ α)의 비율.
+`center_offset` = α − Σ n_i/2 (중심이 액체면 양수), `slope` = 그 방향의 법선 성분 (선분을 따라가면 n·x가 slope/2만큼 는다).
+"""
+function segment_liquid_share(center_offset::Float64, slope::Float64)
+    end_offset = center_offset - slope / 2
+    if center_offset >= 0 && end_offset >= 0
+        return 1.0
+    elseif center_offset <= 0 && end_offset <= 0
+        return 0.0
+    elseif center_offset > 0
+        return center_offset / (center_offset - end_offset)
+    end
+    return end_offset / (end_offset - center_offset)
+end
+
+"""
+    is_resolved_interface(fraction, cell, normal) -> Bool
+
+경계면 칸이 격자로 풀린 수면의 일부인지 본다. 법선의 가장 큰 성분 방향으로 두 칸 안에
+액체 쪽에는 가득 찬 칸 (f ≥ 0.99)이, 기체 쪽에는 빈 칸 (f ≤ 0.01)이 있어야 한다.
+물보라 조각과 얇은 막은 아니다.
+"""
+function is_resolved_interface(fraction, cell::CartesianIndex{3}, normal::NTuple{3, Float64})
+    axis = argmax(abs.(normal))
+    toward_gas = normal[axis] > 0 ? 1 : -1
+    fullest = 0.0
+    emptiest = 1.0
+    for distance in 1:2
+        gas_index = clamp(cell[axis] + toward_gas * distance, 1, size(fraction, axis))
+        liquid_index = clamp(cell[axis] - toward_gas * distance, 1, size(fraction, axis))
+        emptiest = min(emptiest, fraction[replace_index(cell, axis, gas_index)])
+        fullest = max(fullest, fraction[replace_index(cell, axis, liquid_index)])
+    end
+    return fullest >= RESOLVED_FULL && emptiest <= 1 - RESOLVED_FULL
+end
+
+# 칸마다 중심에서 여섯 면까지 반 칸 선분의 액체 비율을 잰다 (칸 안 평면 경계면 사용).
+function update_segment_shares!(simulation::FreeSurfaceSimulation)
+    lower_share = simulation.lower_share
+    upper_share = simulation.upper_share
+    fraction = simulation.fraction
+    threaded_slabs(interior_cells(simulation.grid)) do cell
+        @inbounds value = clamp(fraction[cell], 0.0, 1.0)
+        normal = (0.0, 0.0, 0.0)
+        if value > PURE_CELL_TOLERANCE && value < 1 - PURE_CELL_TOLERANCE
+            normal = interface_normal(fraction, cell)
+            if normal != (0.0, 0.0, 0.0) && !is_resolved_interface(fraction, cell, normal)
+                normal = (0.0, 0.0, 0.0)
+            end
+        end
+        if normal == (0.0, 0.0, 0.0)
+            @inbounds for d in 1:3
+                lower_share[cell, d] = value
+                upper_share[cell, d] = value
+            end
+        else
+            center_offset = plane_offset(normal, value) - (normal[1] + normal[2] + normal[3]) / 2
+            @inbounds for d in 1:3
+                lower_share[cell, d] = segment_liquid_share(center_offset, -normal[d])
+                upper_share[cell, d] = segment_liquid_share(center_offset, normal[d])
+            end
+        end
+    end
+    return simulation
+end
+
+"""
+    update_density_coefficients!(simulation)
+
+압력 방정식의 면 계수 L = μ₀ ρ_g/ρ_s (기체 1, 액체 ρ_g/ρ_l)를 새 수면에서 만든다.
+
+ρ_s = θ ρ_l + (1 − θ) ρ_g이고 θ는 두 칸 중심을 잇는 선분 가운데 액체에 든 비율이다. 압력은 칸 중심 값이므로
+이 밀도를 써야 정지한 물의 압력 차 g ∫ρ dx가 정확하고, 얇게 젖은 칸 (f < 1/2, 중심은 기체)의 가벼운 유체가
+g 크기의 가짜 가속도를 받지 않는다. 칸 평균 밀도를 쓰면 작은 파도에서 물 속도의 20배인 가짜 속도가 생겼다.
+
+격자로 풀리지 않은 조각 (물보라, 얇은 막: `is_resolved_interface`가 거짓)에는 θ 대신 칸 평균 f를 쓴다.
+그러면 ρ_s가 운동량 검사 체적의 밀도와 같다. 조각에 θ를 쓰면 물이 든 칸이 기체처럼 가속되어
+운동량이 만들어지고, 댐 붕괴의 물보라에서 공기 속도가 90 m/s까지 커졌다.
+"""
+function update_density_coefficients!(simulation::FreeSurfaceSimulation)
+    fluids = simulation.fluids
+    update_segment_shares!(simulation)
+    threaded_slabs(interior_cells(simulation.grid)) do cell
+        @inbounds for d in 1:3
+            share = 0.5 * (simulation.upper_share[cell - unit_offset(d), d] + simulation.lower_share[cell, d])
+            density = mixture_density(fluids, share)
+            simulation.face_coefficient[cell, d] = simulation.body.fluid_fraction[cell, d] * fluids.gas_density / density
+        end
+    end
+    return update_coefficients!(simulation.poisson, simulation.face_coefficient)
+end
+
+# 칸 점성 μ (Pa·s): 1/μ = f/μ_l + (1 − f)/μ_g.
+function update_cell_viscosity!(simulation::FreeSurfaceSimulation)
+    fluids = simulation.fluids
+    threaded_slabs(CartesianIndices(array_size(simulation.grid))) do cell
+        @inbounds bounded = clamp(simulation.fraction[cell], 0.0, 1.0)
+        @inbounds simulation.viscosity[cell] = 1 / (bounded / fluids.liquid_viscosity + (1 - bounded) / fluids.gas_viscosity)
+    end
+    return simulation.viscosity
+end
+
+# 성분 d의 검사 체적에서 e 방향 아래 면의 점성: d = e이면 칸 값, 아니면 모서리에 닿은 네 칸의 조화 평균.
+function face_viscosity(viscosity, cell::CartesianIndex{3}, d::Integer, e::Integer)
+    if d == e
+        @inbounds return viscosity[cell - unit_offset(d)]
+    end
+    side = unit_offset(d)
+    below = unit_offset(e)
+    @inbounds inverse_sum = 1 / viscosity[cell] + 1 / viscosity[cell - side] +
+                            1 / viscosity[cell - below] + 1 / viscosity[cell - side - below]
+    return 4 / inverse_sum
+end
+
+"""
+    add_body_forces!(simulation, dt)
+
+점성력과 중력을 더한다: u ← u + Δt [ (1/ρ) Σ_e ∂/∂x_e (μ (∂u_d/∂x_e + ∂u_e/∂x_d)) + g_d ].
+"""
+function add_body_forces!(simulation::FreeSurfaceSimulation, dt::Float64)
+    grid = simulation.grid
+    h = grid.h
+    viscosity = update_cell_viscosity!(simulation)
+    u = simulation.u
+    new_u = simulation.u_work
+    new_u .= u
+    slab_rate = zeros(grid.dims[3] + 2)
+    for d in 1:3
+        threaded_slabs(free_faces(grid, d)) do cell
+            density = face_density(simulation.fluids, simulation.fraction, cell, d)
+            force = 0.0
+            rate = 0.0
+            for e in 1:3
+                lower = face_viscosity(viscosity, cell, d, e)
+                upper = face_viscosity(viscosity, cell + unit_offset(e), d, e)
+                force += upper * strain_rate(u, cell + unit_offset(e), d, e) - lower * strain_rate(u, cell, d, e)
+                rate += (d == e ? 2 : 1) * (lower + upper)
+            end
+            @inbounds new_u[cell, d] = u[cell, d] + dt * (force / (density * h^2) + simulation.gravity[d])
+            @inbounds slab_rate[cell[3]] = max(slab_rate[cell[3]], rate / (density * h^2))
+        end
+    end
+    simulation.u, simulation.u_work = new_u, u
+    simulation.viscous_rate = maximum(slab_rate)
+    return simulation
+end
+
+# h (∂u_d/∂x_e + ∂u_e/∂x_d), 성분 d 검사 체적의 e 방향 아래 면에서.
+function strain_rate(u, cell::CartesianIndex{3}, d::Integer, e::Integer)
+    @inbounds return (u[cell, d] - u[cell - unit_offset(e), d]) + (u[cell, e] - u[cell - unit_offset(d), e])
+end
+
+# 처음 상태의 점성 감쇠율 최댓값 (1/s).
+function viscous_rate(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    viscosity = update_cell_viscosity!(simulation)
+    largest = 0.0
+    for d in 1:3
+        for cell in free_faces(grid, d)
+            rate = 0.0
+            for e in 1:3
+                weight = d == e ? 2 : 1
+                rate += weight * (face_viscosity(viscosity, cell, d, e) + face_viscosity(viscosity, cell + unit_offset(e), d, e))
+            end
+            largest = max(largest, rate / (face_density(simulation.fluids, simulation.fraction, cell, d) * grid.h^2))
+        end
+    end
+    return largest
+end

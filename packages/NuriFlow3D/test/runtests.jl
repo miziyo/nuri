@@ -344,3 +344,5 @@ import NuriGrid3D
         @test_throws ArgumentError NuriFlow3D.run_flow3d(vtk_params)
     end
 end
+
+include("free_surface_tests.jl")
