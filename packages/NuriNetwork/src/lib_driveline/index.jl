@@ -94,3 +94,8 @@ export MotorDrive, motor_torque_limit
 include("crankshaft.jl")
 
 export Crankshaft, crank_torque
+
+include("engine_parts.jl")
+
+export ExhaustManifoldThermal, IgnitionTrigger, Bearing, bearing_friction, bearing_torque
+export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficients, throttle_mass_flow
