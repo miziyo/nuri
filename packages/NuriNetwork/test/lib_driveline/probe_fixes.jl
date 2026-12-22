@@ -31,3 +31,35 @@
     @test next_mode(converter, 2, 1) == 1
     @test_throws ArgumentError TwoModeTorqueConverter(; speed_band_rpm=0)
 end
+
+@testset "211 Belt Pulley, Motor & Drive 포화 순서" begin
+    pulley = BeltPulley()
+    @test port_domains(pulley) == (MechanicalRotational, MechanicalTranslational, MechanicalTranslational,
+        MechanicalTranslational)
+    @test component_internals(pulley) == 2
+    @test component_internals(BeltPulley(; friction=:continuous)) == 3
+    # 반대 방향 (β = −1), 큰 미끄럼: E = exp(μ θ) = e^(0.5 π) (탐침의 미끄럼 시작 비 4.8105).
+    ratio, _ = belt_capstan_ratio(BeltPulley(; friction=:continuous), 1.0, 100.0)
+    @test ratio ≈ exp(0.5 * pi)
+    @test exp(0.5 * pi) ≈ 4.8105 atol = 1e-4
+    # 미분을 중앙 차분과 비교한다.
+    friction_pulley = BeltPulley(; friction=:continuous, velocity_threshold_m_s=0.1)
+    _, slope = belt_capstan_ratio(friction_pulley, 0.01, 50.0)
+    step = 1e-7
+    difference = (belt_capstan_ratio(friction_pulley, 0.01 + step, 50.0)[1] -
+                  belt_capstan_ratio(friction_pulley, 0.01 - step, 50.0)[1]) / (2step)
+    @test slope ≈ difference rtol = 1e-6
+    @test_throws ArgumentError BeltPulley(; direction=:up)
+    @test_throws ArgumentError BeltPulley(; friction=:modal)
+    # 탐침: 1000 rpm에서 한계 400 N·m, 6000 rpm에서 318.31 N·m. 지연 상태 410.9는 400으로 자른다.
+    motor = MotorDrive()
+    rpm = pi / 30
+    @test motor_electric_torque(motor, 410.9, 1000rpm)[1] == 400
+    @test motor_electric_torque(motor, 500.0, 6000rpm)[1] ≈ 318.31 atol = 0.01
+    @test motor_electric_torque(motor, 100.0, 1000rpm) == (100.0, 0.0)
+    torque, slope = motor_electric_torque(motor, 500.0, 6000rpm)
+    step = 1e-4
+    difference = (motor_electric_torque(motor, 500.0, 6000rpm + step)[1] -
+                  motor_electric_torque(motor, 500.0, 6000rpm - step)[1]) / (2step)
+    @test slope ≈ difference rtol = 1e-6
+end

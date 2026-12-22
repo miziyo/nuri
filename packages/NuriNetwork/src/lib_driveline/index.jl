@@ -90,7 +90,7 @@ export SystemLevelBattery, battery_voltage
 
 include("motor_drive.jl")
 
-export MotorDrive, motor_torque_limit
+export MotorDrive, motor_torque_limit, motor_electric_torque
 
 include("crankshaft.jl")
 
@@ -100,3 +100,7 @@ include("engine_parts.jl")
 
 export ExhaustManifoldThermal, IgnitionTrigger, Bearing, bearing_friction, bearing_torque
 export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficients, throttle_mass_flow
+
+include("belt_pulley.jl")
+
+export BeltPulley, belt_capstan_ratio
