@@ -146,6 +146,16 @@
 | 구 Re 100: C_D 차이 ≤ 3% (`long_flow3d_sphere.jl`) | 코드 간 비교 + 문헌 | OpenFOAM 2412 snappyHexMesh 같은 영역 (`benchmarks/openfoam/sphere.sh`); Johnson·Patel (1999) C_D = 1.087 (출력만) | 2026-12-17 |
 | DFG 3D-1Z (Re 20): c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175] Pa (`long_flow3d_dfg.jl`) | 표준 | Schäfer·Turek (1996) 표 7; Bayraktar·Mierka·Turek (2012) c_D = 6.18533, Δp = 0.17121 | 2026-12-17 (Hron 강의 자료의 표 7 사본) |
 
+## 3D 내부 유동 (작업 115, 2026-12-22)
+
+`benchmarks/bench_flow3d_internal.jl`.
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| STEP 원형 관 (Re 5, 지름에 칸 8, 12.3, 16개): 압력 강하 3 % 안, 칸을 줄이면 오차 감소, 가장 가는 격자 1 % 안 (I1) | 해석해 | Hagen-Poiseuille, Δp = 32 μ U L/D² | 해석해 |
+| 기울어진 STEP 관 (Re 2): 압력 기울기 3 % 안 (I2) | 해석해 | I1과 같음 | 해석해 |
+| 갈라진 STEP 관 (Re 100, 두 출구 압력 같음): 압력 강하와 가지 유량 비율 3 % 안, 유량 합 1e-5 안 (I3) | 코드 간 비교 | OpenFOAM 2412 icoFoam (`benchmarks/openfoam/tee.sh`) | 2026-12-22 클라우드에서 계산 (칸 0.5 mm와 0.33 mm) |
+
 ## 3D 자유 수면 (작업 108, 2026-12-22)
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |

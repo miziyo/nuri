@@ -45,8 +45,8 @@ function tilted_pipe(catalog, cells)
 end
 
 # I3: 갈라진 관, Re 100, 두 출구의 압력이 같다. 기준: OpenFOAM icoFoam (`benchmarks/openfoam/tee.sh`, 칸 0.33 mm)
-const TEE_PRESSURE_DROP = NaN
-const TEE_BRANCH_SHARE = NaN
+const TEE_PRESSURE_DROP = 0.10933
+const TEE_BRANCH_SHARE = 0.26059
 
 function pipe_tee(catalog, cells)
     velocity = 100 * VISCOSITY / DIAMETER

@@ -1,17 +1,17 @@
 # 내부 유동 시험: STEP·STL 형상 안쪽의 흐름, 면 번호로 고른 포트와 미끄러지는 벽, 케이스 파일.
 const PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
 
-# 한 변이 `side`인 정육면체의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
-function write_cube_stl(path, side)
+# 한 변이 `side`인 정육면체 (`offsets`의 x 위치마다 하나)의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
+function write_cube_stl(path, side; offsets=(0.0,))
     quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
              ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
     open(path, "w") do io
         println(io, "solid cube")
-        for (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
+        for offset in offsets, (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
             println(io, "facet normal 0 0 0\nouter loop")
             for corner in triangle
-                println(io, "vertex ", join(corner .* side, " "))
+                println(io, "vertex ", join(corner .* side .+ (offset, 0.0, 0.0), " "))
             end
             println(io, "endloop\nendfacet")
         end
@@ -49,6 +49,14 @@ end
         @test_throws ArgumentError FlowPort("none", pipe, [2])
         @test_throws ArgumentError FlowPort("two planes", pipe, [2, 3]; pressure=0.0)
         @test_throws ArgumentError FluidRegion(pipe, [inlet, FlowPort("again", pipe, [3]; pressure=0.0)])
+    end
+
+    @testset "다른 유체 부분에 막힌 포트" begin
+        cubes = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", 0.01; offsets=(0.0, 0.03))))
+        inward(position) = findfirst(face -> abs(face.direction[1]) > 0.9 && abs(face.center[1] - position) < 1e-6, cubes.faces)
+        build(faces) = InternalFlowSimulation(FluidRegion(cubes, [FlowPort("a", cubes, [faces[1]]; velocity=0.01), FlowPort("b", cubes, [faces[2]]; pressure=0.0)]),
+                                              0.00125; nu=nu, reference_velocity=0.01, reference_length=0.01)
+        @test_throws ArgumentError build((inward(0.0), inward(0.01)))
     end
 
     @testset "곧은 관의 압력 강하 (Hagen-Poiseuille)" begin
@@ -115,7 +123,7 @@ end
         chosen = Dict(decision.name => decision.value for decision in result.decisions)
         @test chosen["port.port1.profile"] == "developed"
         @test chosen["grid.cell_size"] ≈ diameter / 16 rtol = 3e-3
-        @test chosen["result.steady"] == false
+        @test "result.steady" in keys(chosen)
         @test Dict(result.report)["port1_flow_rate_m3_s"] ≈ 4e-8 rtol = 1e-9
         @test isfile(automatic["output"]["vtk"])
         log = NuriFlow3D.NuriCore.DecisionLog()

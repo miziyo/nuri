@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 갈라진 관 (examples/step/pipe_tee.step과 같은 모양)의 정상 층류를 OpenFOAM icoFoam (15 s까지) + snappyHexMesh로 푼다.
-# simpleFoam은 쓰지 않는다: 같은 격자에서 곧은 관 부분의 압력 기울기가 해석해보다 25% 컸다 (원인 모름, icoFoam은 맞음).
+# simpleFoam은 쓰지 않는다: 같은 격자에서 곧은 관 부분의 압력 기울기가 해석해보다 25% 컸다 (원인 모름, icoFoam은 1.2% 안).
 # 주관: 지름 10 mm, 축 x, x = 0..60 mm. 가지: 지름 10 mm, 축 y, x = 30 mm, 끝 y = 30 mm.
 # 유입 x = 0: 발달한 포물선, 평균 속도 0.01 m/s (ν = 1e-6 m²/s, Re 100). 유출 두 곳: 압력 0.
 # 쓰임: tee.sh <STL 폴더> <작업 폴더> [칸 크기 mm, 기본 0.5]
@@ -74,8 +74,8 @@ startTime 0;
 stopAt endTime;
 endTime 15;
 deltaT $(awk -v h="$H" 'BEGIN { printf "%g", 15 / int(15 / (0.04 * h)) }');
-writeControl timeStep;
-writeInterval 100000;
+writeControl runTime;
+writeInterval 15;
 writeFormat ascii;
 writePrecision 10;
 timeFormat general;
