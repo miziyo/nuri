@@ -23,11 +23,11 @@
         @test cable_tension(100.0, 2.0, 0.1, 1.0, true) == (12.0, 2.0)
         @test cable_tension(100.0, 2.0, 0.1, -10.0, true) == (0.0, 0.0)
         @test cable_tension(100.0, 2.0, 0.1, 1.0, false) == (0.0, 0.0)
-        spring = AirSpring(; piston_area_m2=0.01, initial_length_m=0.2, initial_pressure_Pa=2e5,
-            atmospheric_pressure_Pa=1e5, polytropic_index=1.0)
-        # 등온 (n = 1): 반만 누르면 압력 두 배, F = (4e5 − 1e5) 0.01 = 3000 N.
-        @test air_spring_force(spring, 0.1) ≈ 3000.0
-        @test air_spring_force(spring, 0.0) ≈ 1000.0
+        spring = AirSpring()
+        # MATLAB 탐침 (2026-12-22): h = 10 cm, v = ±0.01 m/s에서 f = −1569.5, −1641.3 N. h = 11 cm는 표 값.
+        @test air_spring_force(spring, 0.1, 0.01) ≈ -1569.5 atol = 0.1
+        @test air_spring_force(spring, 0.1, -0.01) ≈ -1641.3 atol = 0.1
+        @test air_spring_force(spring, 0.11, 0.01) ≈ -1470.0 atol = 1e-9
     end
 
     @testset "3. 매개변수 검사" begin
@@ -35,8 +35,8 @@
         @test_throws ArgumentError Cable(; damping_N_s_m=-1)
         @test_throws ArgumentError RopeDrum(; radius_m=0)
         @test_throws ArgumentError RopeDrum(; windup=:left)
-        @test_throws ArgumentError AirSpring(; polytropic_index=0.5)
-        @test_throws ArgumentError AirSpring(; initial_compression_m=0.3)
+        @test_throws ArgumentError AirSpring(; damping_N_s_m=[-1, 0, 0, 0, 0, 0])
+        @test_throws ArgumentError AirSpring(; load_N=[1, 2])
         @test_throws ArgumentError ShockAbsorber(; damping_N_s_m=-1)
     end
 end
