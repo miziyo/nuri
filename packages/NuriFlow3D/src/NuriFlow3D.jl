@@ -24,6 +24,9 @@ export body_frame_point, swept_bounding_box, update_moving_body!, move_body!, up
 export TransientForceRecorder, record_force!, run_transient!, oscillation_statistics, box_momentum
 export run_flow3d_octree, OctreeForceRecorder, OctreeFlowMesh, cell_count, face_count, locate_cell, refine_near_body, refine_box!
 export assemble_octree_laplacian, OctreePoisson, solve_octree_poisson!, OctreeFlowSimulation
+export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, FreeSurfaceSimulation, liquid_below_level
+export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
+export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
 
 include("grid.jl")
@@ -35,6 +38,10 @@ include("poisson.jl")
 include("simulation.jl")
 include("forces.jl")
 include("transient.jl")
+include("vof_geometry.jl")
+include("vof_transport.jl")
+include("free_surface.jl")
+include("free_surface_results.jl")
 include("output.jl")
 include("octree_mesh.jl")
 include("octree_poisson.jl")
@@ -42,5 +49,6 @@ include("octree_flow.jl")
 include("octree_forces.jl")
 include("case_solver.jl")
 include("octree_case.jl")
+include("free_surface_case.jl")
 
 end

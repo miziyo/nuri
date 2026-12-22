@@ -1,0 +1,37 @@
+# 댐 붕괴와 상자 장애물 (MARIN 실험, Kleefsman 외 2005의 수조): 물 1.22 × 1 × 0.55 m가 무너져 상자에 부딪힌다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/dam_break_obstacle.toml
+# 칸 크기, 시간 간격, 물·공기 성질, 중력은 모두 툴이 고르고 이유를 적는다.
+[case]
+name = "dam_break_obstacle"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, -0.5, 0.0]
+upper = [3.22, 0.5, 1.0]
+
+[[free_surface.shapes]]
+type = "box"
+center = [2.61, 0.0, 0.275]
+size = [1.22, 1.0, 0.55]
+
+[[geometry.shapes]]
+type = "box"
+center = [0.75, 0.0, 0.08]
+size = [0.16, 0.4, 0.16]
+
+[time]
+end_time = 1.0
+
+[report]
+
+[[report.gauges]]
+name = "H2"
+point = [1.0, 0.0, 0.0]
+
+[[report.gauges]]
+name = "H4"
+point = [2.66, 0.0, 0.0]
+
+[[report.probes]]
+name = "P1"
+point = [0.843, -0.026, 0.025]

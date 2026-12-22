@@ -1,0 +1,193 @@
+# 자유 수면 (작업 108) 단위 시험: 칸 안 평면 기하, 수송 보존, 정지 수면, 자유 낙하, 부력, 출렁임 주기, 케이스 파일.
+
+const TEST_WATER_AIR = FluidPair(1000.0, 1.2, 1.0e-3, 1.8e-5)
+
+slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(), SlipBC()))
+
+@testset "자유 수면" begin
+    @testset "평면이 자른 부피와 역함수" begin
+        # 해석값: 축에 수직인 평면, 대각 평면, 모서리 사면체 (α³/6)
+        @test plane_volume((1.0, 0.0, 0.0), 0.3) ≈ 0.3
+        @test plane_volume((-1.0, 0.0, 0.0), -0.3) ≈ 0.7
+        @test plane_volume((1.0, 1.0, 0.0), 0.5) ≈ 0.125
+        @test plane_volume((1.0, 1.0, 1.0), 0.6) ≈ 0.6^3 / 6
+        @test plane_volume((1.0, 1.0, 1.0), 1.5) ≈ 0.5
+        worst = 0.0
+        components = (-1.0, -0.37, -1e-9, 0.0, 0.2, 0.45, 1.0)
+        for a in components, b in components, c in components
+            if abs(a) + abs(b) + abs(c) < 1e-6
+                continue
+            end
+            for volume in (0.0, 1e-9, 0.01, 0.2, 0.5, 0.73, 0.999, 1.0)
+                worst = max(worst, abs(plane_volume((a, b, c), plane_offset((a, b, c), volume)) - volume))
+            end
+        end
+        @test worst < 1e-9
+        # 판으로 나눈 부피의 합 = 전체
+        normal = (0.3, -0.5, 0.2)
+        alpha = plane_offset(normal, 0.4)
+        @test slab_volume(normal, alpha, 2, 0.0, 0.25) + slab_volume(normal, alpha, 2, 0.25, 0.75) ≈ 0.4
+    end
+
+    @testset "경계면 법선: 기울어진 평면" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
+        fraction = scalar_field(grid)
+        exact = (0.25, 0.1, 0.65)
+        for cell in CartesianIndices(array_size(grid))
+            corner = cell_center(grid, cell) .- grid.h / 2
+            fraction[cell] = plane_volume(exact, (0.5 - sum(exact .* corner)) / grid.h)
+        end
+        for cell in interior_cells(grid)
+            if 0.2 < fraction[cell] < 0.8 && all(2 .< Tuple(cell) .< 9)
+                @test maximum(abs.(interface_normal(fraction, cell) .- exact)) < 0.06
+            end
+        end
+    end
+
+    @testset "정지 수면은 움직이지 않고 압력은 ρ g d" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (8, 8, 16))
+        simulation = FreeSurfaceSimulation(grid, closed_box_boundaries(), liquid_below_level(3, 0.53); fluids=TEST_WATER_AIR)
+        volume = liquid_volume(simulation)
+        @test volume ≈ 0.25 * 0.53
+        for n in 1:40
+            step!(simulation)
+        end
+        @test maximum(abs, simulation.u) < 1e-5
+        @test liquid_volume(simulation) ≈ volume rtol = 1e-7
+        gas_part = 1.2 * 9.81 * (1 - 1 / 32 - 0.53)
+        @test simulation.pressure[4, 4, 2] ≈ 1000 * 9.81 * (0.53 - 1 / 32) + gas_part rtol = 1e-4
+        @test liquid_height(simulation, (0.2, 0.2, 0.0), 3) ≈ 0.53 rtol = 1e-6
+    end
+
+    @testset "균일 속도와 부피 보존: 밀도비 833 물방울" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (16, 16, 16))
+        simulation = FreeSurfaceSimulation(grid, slip_box(), Sphere((0.5, 0.5, 0.5), 0.22); fluids=TEST_WATER_AIR,
+                                           gravity=(0.0, 0.0, 0.0), reference_velocity=1.0)
+        velocity = (0.9, -0.5, 0.3)
+        volume = liquid_volume(simulation)
+        # 투영 없이 수송만 한다: 균일 속도는 밀도가 바뀌는 칸에서도 그대로여야 한다.
+        for d in 1:3
+            view(simulation.u, :, :, :, d) .= velocity[d]
+        end
+        old_u = copy(simulation.u)
+        old_fraction = copy(simulation.fraction)
+        new_fraction = similar(old_fraction)
+        flux = scalar_field(grid)
+        dt = 0.4 * grid.h / sum(abs.(velocity))
+        compression = ifelse.(old_fraction .> 0.5, 1.0, 0.0)
+        for axis in 1:3
+            NuriFlow3D.sweep_fraction!(new_fraction, flux, old_fraction, compression, old_u, grid, axis, dt)
+            new_u = copy(old_u)
+            NuriFlow3D.sweep_momentum!(new_u, old_u, old_u, flux, old_fraction, new_fraction, TEST_WATER_AIR, grid, axis, dt)
+            @test maximum(abs.(new_u .- old_u)) < 1e-13
+            old_fraction .= new_fraction
+        end
+        @test sum(view(new_fraction, 2:17, 2:17, 2:17)) * grid.h^3 ≈ volume rtol = 1e-12
+        @test all(-1e-12 .<= new_fraction .<= 1 + 1e-12)
+    end
+
+    @testset "자유 낙하하는 물방울" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (16, 16, 32))
+        simulation = FreeSurfaceSimulation(grid, slip_box(), Sphere((0.5, 0.5, 1.4), 0.2); fluids=TEST_WATER_AIR)
+        volume = liquid_volume(simulation)
+        momentum_height() = sum(simulation.fraction[cell] * cell_center(grid, cell)[3] for cell in interior_cells(grid)) * grid.h^3 / volume
+        start = momentum_height()
+        run_free_surface!(simulation; end_time=0.25)
+        # 공기 저항과 부가 질량은 1% 안이다. 나머지 차이는 격자 오차다 (h = 1/16에서 3%, 가는 격자에서 준다).
+        @test start - momentum_height() ≈ 0.5 * 9.81 * 0.25^2 rtol = 0.05
+        @test liquid_volume(simulation) ≈ volume rtol = 1e-8
+        @test all(-1e-6 .<= simulation.fraction .<= 1 + 1e-6)
+    end
+
+    @testset "잠긴 구의 부력 (BDIM 몸)" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 24, (24, 24, 24))
+        simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.8); fluids=TEST_WATER_AIR,
+                                           shape=Sphere((0.5, 0.5, 0.4), 0.2))
+        for n in 1:5
+            step!(simulation)
+        end
+        force = body_pressure_force(simulation)
+        @test maximum(abs, simulation.u) < 1e-5
+        @test abs(force[1]) < 1e-3
+        @test force[3] ≈ 1000 * 9.81 * 4 / 3 * pi * 0.2^3 rtol = 0.03
+    end
+
+    @testset "몸의 벽은 미끄럼 벽" begin
+        # 격자선에 맞춘 상자 (x = 0.25~0.75): 벽을 따라가는 속도는 줄지 않고 벽을 뚫는 속도만 막힌다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (16, 16, 16))
+        body = NuriFlow3D.measure_slip_body(grid, Box((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)))
+        fluid_cell = CartesianIndex(14, 9, 9)   # x 중심 0.75 + h/2: 벽에 붙은 유체 칸
+        solid_cell = CartesianIndex(13, 9, 9)
+        @test body.fluid_fraction[fluid_cell, 1] ≈ 0.5     # 벽 위의 법선 면
+        @test body.fluid_fraction[fluid_cell, 2] ≈ 1.0
+        @test body.fluid_fraction[fluid_cell, 3] ≈ 1.0
+        @test all(body.fluid_fraction[solid_cell, d] < 1e-12 for d in 2:3)
+        @test all(body.first_moment .== 0)
+    end
+
+    @testset "여러 스레드 층 나누기와 시간 간격 한계" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
+        simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR)
+        @test stable_time_step(simulation) ≈ 0.5 * sqrt(grid.h / 9.81)
+        sticky = FluidPair(1000.0, 1.2, 100.0, 1.8e-5)
+        viscous = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.5); fluids=sticky)
+        # 물 속 면: 감쇠율 = 2 (1 + 1 + 2) ν/h²
+        @test stable_time_step(viscous) <= 0.5 / (8 * 0.1 / grid.h^2) * (1 + 1e-9)
+    end
+
+    @testset "잘못된 입력" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
+        water = liquid_below_level(3, 0.5)
+        outflow = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, outflow, water; fluids=TEST_WATER_AIR)
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, slip_box(), water; fluids=TEST_WATER_AIR, cfl=0.8)
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, slip_box(), water; fluids=FluidPair(1.0, 2.0, 1.0, 1.0))
+        inlet = DomainBoundaries((VelocityBC((1.0, 0.0, 0.0)), SlipBC(), SlipBC()), (SlipBC(), SlipBC(), SlipBC()))
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, inlet, water; fluids=TEST_WATER_AIR)
+    end
+
+    @testset "케이스 파일: 자동 설정, 기록, 장면" begin
+        table(pairs...) = Dict{String, Any}(pairs...)
+        mktempdir() do folder
+            params = table(
+                "domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [0.8, 0.2, 0.4]),
+                "free_surface" => table("shapes" => Any[table("type" => "box", "center" => [0.1, 0.1, 0.1], "size" => [0.2, 0.4, 0.2])]),
+                "geometry" => table("shapes" => Any[table("type" => "box", "center" => [0.5, 0.1, 0.05], "size" => [0.1, 0.1, 0.1])]),
+                "grid" => table("cell_size" => 0.025),
+                "time" => table("end_time" => 0.3),
+                "report" => table("front_axis" => "x", "gauges" => Any[table("name" => "G", "point" => [0.1, 0.1, 0.0])],
+                                  "probes" => Any[table("name" => "P", "point" => [0.42, 0.1, 0.03])]),
+                "output" => table("vtk" => "dam.vtk", "vtk_interval" => 0.1, "history" => "dam.csv"))
+            result = NuriFlow3D.run_flow3d(params; base_directory=folder)
+            report = Dict(result.report)
+            @test abs(report["liquid_volume_relative_change"]) < 1e-6
+            @test report["front_m"] > 0.4
+            @test report["P_pressure_Pa_peak"] > 100
+            @test report["body_force_x_N_peak"] > 0
+            @test isfile(joinpath(folder, "dam.vtk"))
+            @test isfile(joinpath(folder, "dam_0003.vtk"))
+            @test occursin("SCALARS liquid_fraction", read(joinpath(folder, "dam.vtk"), String))
+            @test startswith(readline(joinpath(folder, "dam.csv")), "time_s,liquid_volume_m3")
+            names = [decision.name for decision in result.decisions]
+            @test "free_surface.surface_tension" in names
+            @test "fluid.density" in names
+            summary = NuriFlow3D.flow3d_summary(result)
+            @test occursin("Transient", summary)
+            # 자동 칸 크기: 물 깊이 0.2 m에 칸 16개보다 장애물 (0.1 m에 칸 8개)과 영역 (0.2 m에 칸 32개)이 가늘다.
+            h, reason = NuriFlow3D.automatic_free_surface_cell_size(nothing, [0.8, 0.2, 0.4], 0.05)
+            @test h ≈ 0.05 / 16
+            @test occursin("물 깊이", reason)
+        end
+        both = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
+                     "free_surface" => table("level" => 0.5, "shapes" => Any[]))
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(both)
+        moving = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
+                       "free_surface" => table("level" => 0.5), "motion" => table("velocity" => [1.0, 0.0, 0.0]))
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(moving)
+        # 작은 물방울 크기에서는 표면 장력 주의를 남긴다.
+        log = NuriFlow3D.NuriCore.DecisionLog()
+        bond = NuriFlow3D.record_surface_tension_decision!(log, TEST_WATER_AIR, 9.81, 0.005)
+        @test bond < 100
+        @test occursin("주의", first(log).reason)
+    end
+end
