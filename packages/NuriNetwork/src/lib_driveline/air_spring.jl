@@ -1,75 +1,62 @@
-# Driveline Air Spring: 갇힌 기체의 폴리트로프 압축으로 힘을 내는 병진 스프링이다.
+# Driveline Air Spring: 높이 표로 하중과 감쇠를 정하는 병진 공기 스프링이다.
+# 식은 Simscape 문서 식과 PC MATLAB 탐침 (2026-12-22, 높이 부호와 힘 방향)을 따른다.
 
 """
-    AirSpring(; piston_area_m2=0.01, initial_length_m=0.2, initial_pressure_Pa=3e5,
-              atmospheric_pressure_Pa=101325, polytropic_index=1.4, initial_compression_m=0)
+    AirSpring(; height_breakpoints_m=[0.05, 0.07, 0.11, 0.14, 0.17, 0.20],
+              load_N=[3000, 2000, 1500, 1200, 800, 100], damping_N_s_m=[10000, 6000, 3000, 1500, 1000, 1000],
+              initial_height_m=0.1)
 
-Simscape Driveline Air Spring. 포트는 (R, C)이고 압축량 x [m]는 dx/dt = v_R − v_C다.
-피스톤 넓이 A [m²], 처음 기둥 길이 L₀ [m]에서 기체 부피는 V = A (L₀ − x)이고, 폴리트로프 지수 n으로
+Simscape Driveline Air Spring (하중 매개변수화). 포트는 (R 바탕, C 따라감)이다. 높이 상태 h [m]는
 
-    p = p₀ (L₀ / (L₀ − x))ⁿ,  F = (p − p_atm) A
+    dh/dt = v_R − v_C,  h(0) = h₀
 
-를 R에서 C로 전한다 (압축을 막는 쪽). L₀ − x ≤ 0.01 L₀이면 그 부피에서 압력을 고정해 0 나눗셈을 피한다.
+이고, R에서 C로 흐르는 힘은
+
+    f = −F_load(h) + c(h) (v_R − v_C)
+
+이다. 하중 F_load는 R과 C를 밀어 벌리고 (압축 지지), 감쇠 c는 상대 속도에 저항한다. F_load(h)와 c(h)는
+매끄러운 보간 (`SmoothCurve`, 끝 밖은 선형 외삽)이다. 높이 부호와 힘 방향은 MATLAB 탐침으로 확인했다
+(R을 +0.01 m/s로 움직이면 h가 늘고, h = 10 cm, v = ±0.01 m/s에서 f = −1569.5, −1641.3 N).
+강성 매개변수화와 행정 끝 멈춤은 아직 없다.
 """
 struct AirSpring <: Component
-    piston_area_m2::Float64
-    initial_length_m::Float64
-    initial_pressure_Pa::Float64
-    atmospheric_pressure_Pa::Float64
-    polytropic_index::Float64
-    initial_compression_m::Float64
+    load_curve::SmoothCurve
+    damping_curve::SmoothCurve
+    initial_height_m::Float64
 
-    function AirSpring(; piston_area_m2=0.01, initial_length_m=0.2, initial_pressure_Pa=3e5,
-                       atmospheric_pressure_Pa=101325, polytropic_index=1.4, initial_compression_m=0)
-        piston_area_m2 = finite_mechanical_parameter(piston_area_m2, :piston_area_m2)
-        if piston_area_m2 <= 0
-            throw(ArgumentError("piston_area_m2 must be positive"))
+    function AirSpring(; height_breakpoints_m=[0.05, 0.07, 0.11, 0.14, 0.17, 0.20],
+                       load_N=[3000.0, 2000.0, 1500.0, 1200.0, 800.0, 100.0],
+                       damping_N_s_m=[10000.0, 6000.0, 3000.0, 1500.0, 1000.0, 1000.0], initial_height_m=0.1)
+        if any(value -> value < 0, damping_N_s_m)
+            throw(ArgumentError("damping_N_s_m must be nonnegative"))
         end
-        initial_length_m = finite_mechanical_parameter(initial_length_m, :initial_length_m)
-        if initial_length_m <= 0
-            throw(ArgumentError("initial_length_m must be positive"))
-        end
-        initial_pressure_Pa = finite_mechanical_parameter(initial_pressure_Pa, :initial_pressure_Pa)
-        if initial_pressure_Pa <= 0
-            throw(ArgumentError("initial_pressure_Pa must be positive"))
-        end
-        atmospheric_pressure_Pa = finite_mechanical_parameter(atmospheric_pressure_Pa, :atmospheric_pressure_Pa)
-        if atmospheric_pressure_Pa < 0
-            throw(ArgumentError("atmospheric_pressure_Pa must be nonnegative"))
-        end
-        polytropic_index = finite_mechanical_parameter(polytropic_index, :polytropic_index)
-        if polytropic_index < 1
-            throw(ArgumentError("polytropic_index must be at least 1"))
-        end
-        initial_compression_m = finite_mechanical_parameter(initial_compression_m, :initial_compression_m)
-        if initial_compression_m >= initial_length_m
-            throw(ArgumentError("initial_compression_m must be smaller than initial_length_m"))
-        end
-        return new(piston_area_m2, initial_length_m, initial_pressure_Pa, atmospheric_pressure_Pa,
-            polytropic_index, initial_compression_m)
+        load_curve = SmoothCurve(height_breakpoints_m, load_N)
+        damping_curve = SmoothCurve(height_breakpoints_m, damping_N_s_m)
+        return new(load_curve, damping_curve, finite_mechanical_parameter(initial_height_m, :initial_height_m))
     end
 end
 
 port_domains(::AirSpring) = (MechanicalTranslational, MechanicalTranslational)
 component_states(::AirSpring) = 1
-initial_states(component::AirSpring) = [component.initial_compression_m]
+is_linear(::AirSpring) = false
+initial_states(component::AirSpring) = [component.initial_height_m]
 
 """
-    air_spring_force(component, compression_m)
+    air_spring_force(component, height_m, velocity_m_s)
 
-압축량 x [m]에서 공기 스프링 힘 F = (p₀ (L₀/(L₀ − x))ⁿ − p_atm) A [N]를 반환한다.
+높이 h [m]와 상대 속도 v = v_R − v_C [m/s]에서 R → C 힘 f = −F_load(h) + c(h) v [N]를 반환한다.
 """
-function air_spring_force(component::AirSpring, compression_m)
-    length_m = component.initial_length_m
-    # 남은 기둥 길이를 처음 길이의 1%에서 자른다.
-    gas_length_m = max(length_m - compression_m, 0.01 * length_m)
-    pressure_Pa = component.initial_pressure_Pa * (length_m / gas_length_m)^component.polytropic_index
-    return (pressure_Pa - component.atmospheric_pressure_Pa) * component.piston_area_m2
+function air_spring_force(component::AirSpring, height_m, velocity_m_s)
+    load_N = curve_value(component.load_curve, height_m)
+    damping_N_s_m = curve_value(component.damping_curve, height_m)
+    return -load_N + damping_N_s_m * velocity_m_s
 end
 
 @inline function evaluate!(residual, jacobian, component::AirSpring, view, point, mode)
-    force_N = air_spring_force(component, state(point, view, 1))
-    return evaluate_dissipator!(residual, jacobian, view, point, 0.0, force_N)
+    height_m = state(point, view, 1)
+    load_N = curve_value(component.load_curve, height_m)
+    damping_N_s_m = curve_value(component.damping_curve, height_m)
+    return evaluate_dissipator!(residual, jacobian, view, point, damping_N_s_m, -load_N)
 end
 
 @inline function state_derivatives!(dx, ::AirSpring, view, point, mode)
