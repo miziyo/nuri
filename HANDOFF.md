@@ -1,5 +1,15 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 2026-12-22 최종 검증 · 다음 작업은 510a 판형 혼합물
+
+[로컬 전체 검사 로그](docs/handoff/1d/restored/full-local.log) · [GitHub 복원 검사](docs/handoff/1d/restored) · [3D 별도 인계](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)
+
+이 PC에서 최종 1D 소스를 고정한 사본으로 `test/runtests.jl`을 실행했다. Julia 1.13.3에서 종료 코드 0을 확인했다. 패키지 155,136건, 명령행 검사 32건, 문서·정리 검사 8,547건이 통과했다. 이 실행이 호출한 `benchmarks/run.jl`도 정상 종료했고 수렴 차수 출력 검사가 통과했다. 벤치마크의 내부 개별 건수는 상위 로그에 집계되지 않는다.
+
+다른 분야는 로컬과 백업 브랜치의 이력이 다르다. 1D 유체 관련 389개 파일은 줄바꿈을 제외하고 일치했다. GitHub 복원본의 유체 시험은 아래에 구분했다. 원본 Simscape의 알려진 미달과 측정 상태 입력에 의존하는 검증은 계속 남아 있다. 신규 11개를 포함해 전 운전 조건이 일치한다는 뜻으로 해석하면 안 된다.
+
+다음 AI는 아래 PowerShell 환경 설정 후 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/mixture/replay.jl`로 시작한다. 과도 모델을 수정한 뒤 유체 검사와 `julia --startup-file=no -O0 test/runtests.jl`을 다시 실행한다. 1D는 현재 브랜치에서, 3D는 위 링크의 60109a1에서 이어간다.
+
 ## 여기서 시작 · 1D 최신 상태
 
 유체 172개 전부에 비교 자료가 있다. 전체 목록은 942/1,096개다. 정격점과 초기값만 비교한 블록도 포함한다. 아래의 최초 백업 정보와 과거 보고서보다 이 요약과 각 후속 기록을 우선한다. [3D 인계](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)는 별도 브랜치다. 두 브랜치 모두 main에 병합하지 않았다.
