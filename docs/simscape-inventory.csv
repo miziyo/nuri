@@ -464,7 +464,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","Transformers","Two-Winding Transformer (Three-Phase)","ee_lib/Passive/Transformers/Two-Winding Transformer (Three-Phase)",""
 "Simscape Electrical","Passive","Transformers","Zigzag-Delta-Wye Transformer","ee_lib/Passive/Transformers/Zigzag-Delta-Wye Transformer",""
 "Simscape Electrical","Passive","","Variable Capacitor","ee_lib/Passive/Variable Capacitor","lib_electrical/bench_passives (300 P1)"
-"Simscape Electrical","Passive","","Variable Gap Capacitor","ee_lib/Passive/Variable Gap Capacitor",""
+"Simscape Electrical","Passive","","Variable Gap Capacitor","ee_lib/Passive/Variable Gap Capacitor","lib_electrical/bench_variable_gap_capacitor (310t V1·D1·I1)"
 "Simscape Electrical","Passive","","Variable Inductor","ee_lib/Passive/Variable Inductor","lib_electrical/bench_passives (300 P2)"
 "Simscape Electrical","Passive","","Varistor","ee_lib/Passive/Varistor","lib_electrical/bench_passives (300 P6, P7)"
 "Simscape Electrical","Passive","","Winding","ee_lib/Passive/Winding","lib_electrical/bench_winding (310h W1, W2)"

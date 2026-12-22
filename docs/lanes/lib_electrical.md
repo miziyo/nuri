@@ -4,12 +4,15 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-22, 310s (Machine Mechanical Power) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-22, 310t (Variable Gap Capacitor) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 189/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (99개).
-- 마지막 묶음 310s: `src/lib_electrical/machine_mechanical_power.jl` (`MachineMechanicalPower`, 입력 전력/속도 토크 +
+- Electrical 190/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (98개).
+- 마지막 묶음 310t: `src/lib_electrical/variable_gap_capacitor.jl` (상태 Q, x, 내부 미지수 전류, 힘은 상태의 함수로
+  R → C 흐름). 문서 주소는 uk.mathworks.com/help//simscape/ref/variablegapcapacitor.html만 열렸다. 변위·힘 부호는
+  가정 (보고서), Simscape 비교로 확인할 것.
+- 앞 묶음 310s: `src/lib_electrical/machine_mechanical_power.jl` (`MachineMechanicalPower`, 입력 전력/속도 토크 +
   관성·감쇠, `ee_stamp_rotor!` 사용). 기본 D_pu가 문서의 SI 기본값과 맞고, H는 반올림 차이 6e-4다.
 - 앞 묶음 310r: `src/lib_electrical/spice_mos.jl` (합성 `SpiceMOS` = rd, rs + 핵심 `SpiceMOSCore`). 채널 전류는
   `LocalDual` 이중수로 미분한다 (Level 3 식이 길어서). 용량 가지가 고리를 만들기 때문에 "용량으로 이어진 마디 묶음의
@@ -29,8 +32,7 @@
 
 ### 다음 작업 (추천 순서)
 1. 남은 것 중 문서 식이 분명한 것부터: Dynamic Load (DC 쪽은 문서 식 있음, AC는 한 주기 고조파 추정기),
-   Programmable Voltage Source, Simplified Generator, Variable Gap Capacitor (문서 주소 variablegapcapacitor.html은
-   WebFetch가 실패 → 검색으로 주소 찾기).
+   Programmable Voltage Source. Simplified Generator는 문서에 식이 없다 (전원 뒤 임피던스 + 처짐 제어라고만 씀).
    미룬 것: SPICE NIGBT (Hefner 모델, 문서에 정의 없는 기호 μn, μp, μc, Q, Cmin, Cbcj → Hefner & Diebolt, IEEE TPEL
    9(5), 1994 함께 봐야 함). N-Channel IGBT (데이터시트 값에서 Is, K를 푸는 식이 문서에서 깨져 읽힘). Gate Multiplexer
    5종 (벡터 전기 포트 G와 순서가 문서에 없음 → Converter (Three-Phase)와 함께). 310r Meyer·전하 보존 용량
@@ -58,8 +60,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 189 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 190 (Electrical) + Battery 13 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -169,6 +171,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310q SPICE NJFET, SPICE PJFET | 2 | 대기 | 대기 |
 | 310r SPICE NMOS, SPICE PMOS | 2 | 대기 | 대기 |
 | 310s Machine Mechanical Power | 1 | 대기 | 대기 |
+| 310t Variable Gap Capacitor | 1 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |

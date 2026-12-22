@@ -324,3 +324,9 @@ include("machine_mechanical_power.jl")
 include("case_registry_310s.jl")
 
 export MachineMechanicalPower, machine_mechanical_torque_N_m
+
+# 작업 310t: Variable Gap Capacitor.
+include("variable_gap_capacitor.jl")
+include("case_registry_310t.jl")
+
+export VariableGapCapacitor, variable_gap_capacitance_F, variable_gap_force_N
