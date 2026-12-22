@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 143 / 164. 마지막 병합: 209 엔진 부품 (PR #50). 210 (토크 컨버터 두 모드, 공기 스프링 표 모델)은 다음 PR.
+- 끝난 블록 143 / 164. 마지막 병합: 209 엔진 부품 (PR #50). 210 (토크 컨버터 두 모드, 공기 스프링 표 모델)은 PR #52.
 - 남은 블록 21개:
   1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
      630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
@@ -107,4 +107,4 @@
 | 207b 하중·차량 (Variable Inertia, Variable Mass, Unbalanced Load, Rolling Resistance, Road Profile, Longitudinal Vehicle, Tire (Friction Parameterized), Three-Axle Vehicle Body) | 8 | #44 | 대기 |
 | 208 Chain Drive, Belt Drive, Rod, Battery (System-Level), Motor & Drive (System Level), Crankshaft | 6 | #44 | 대기 |
 | 209 엔진 부품 (Air Intake, Exhaust Manifold Thermal, Ignition Trigger, Bearing, Piston, Piston Engine) | 6 | #50 | 대기 |
-| 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #PR210 | 대기 |
+| 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
