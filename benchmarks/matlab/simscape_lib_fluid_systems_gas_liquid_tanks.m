@@ -6,8 +6,8 @@ function model = simscape_lib_fluid_systems_gas_liquid_tanks(output_folder, name
 % 기체 물성은 Gas Properties (G)로 Nuri 기본 완전 기체 (R 287, c_p 1000, h_ref 420e3 at 293.15 K)와 Mach_rev 1e-9를 준다.
 % GL1 액체는 Isothermal Liquid Properties (IL) (870 kg/m^3, 1.5e9 Pa, 2e-5 m^2/s, 공기 0), GL2는 기본 물 표다.
 % 탱크 블록 경로는 SimscapeFluids_lib에서 이름으로 찾는다.
-% 추정 (PC에서 확인 필요): 탱크 포트 순서 (액체 LConn [A2 B2 V L], 기체·열 RConn [A1 B1 H1 (H2)]),
-%   매개변수 이름 (volume_total, area_A1B1, inlet_heights_A2B2, inlet_areas_A2B2), 시작값 변수 이름.
+% R2026a 블록에서 확인: 탱크 포트는 LConn [A1 B1 A2 B2 V L], RConn [H1 (H2)]다. 높이 검사 (level_check)는 없다.
+%   시작값 변수는 p_gas, T_gas, volume_liquid, T_liquid (G-TL)다.
 % 매개변수 이름이 틀리면 대화 상자 매개변수 이름 목록을, 포트 수가 다르면 LConn, RConn 수를 오류 문구에 넣고 멈춘다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: GL1 (V, L, p, T_G, 출구 mdot), GL2 (V, L, p, T_G, T_L, 출구 mdot).
@@ -65,11 +65,11 @@ gas_resistance = {'delta_p_nominal', num(1e5), 'delta_p_nominal_unit', 'Pa', 'md
 % 탱크: V_T 2e-2 m^3, 단면적 0.05 m^2, 기체 입구 면적 1e-3 m^2, 액체 입구 A2 (0.05 m), B2 (0 m), 면적 1e-3 m^2.
 % 시작: 액체 1e-2 m^3, 기체 2e5 Pa, 300 K, 액체 (GL2) 300 K.
 tank = {'num_inlet', '2', 'volume_total', num(2e-2), 'volume_total_unit', 'm^3', 'volume_spec', '1', ...
-    'tank_area', num(0.05), 'tank_area_unit', 'm^2', 'area_A1B1', vec([1e-3 1e-3]), 'area_A1B1_unit', 'm^2', ...
+    'tank_area', num(0.05), 'tank_area_unit', 'm^2', 'inlet_areas_A1B1', vec([1e-3 1e-3]), 'inlet_areas_A1B1_unit', 'm^2', ...
     'inlet_heights_A2B2', vec([0.05 0]), 'inlet_heights_A2B2_unit', 'm', 'inlet_areas_A2B2', vec([1e-3 1e-3]), ...
-    'inlet_areas_A2B2_unit', 'm^2', 'g', num(9.81), 'level_check', 'simscape.enum.assert.action.none'};
-initial = {{{'p_I', 'p_G_I', 'p_G', 'p'}, 2e5, 'Pa'}, {{'T_I', 'T_G_I', 'T_G', 'T'}, 300, 'K'}, ...
-    {{'volume', 'V_L_I', 'V_liquid', 'V_L'}, 1e-2, 'm^3'}};
+    'inlet_areas_A2B2_unit', 'm^2', 'g', num(9.81)};
+initial = {{{'p_gas'}, 2e5, 'Pa'}, {{'T_gas'}, 300, 'K'}, ...
+    {{'volume_liquid'}, 1e-2, 'm^3'}};
 gas_wall = {'area', num(0.5), 'area_unit', 'm^2', 'heat_tr_coeff', num(20), 'heat_tr_coeff_unit', 'W/(m^2*K)'};
 liquid_wall = {'area', num(0.5), 'area_unit', 'm^2', 'heat_tr_coeff', num(200), 'heat_tr_coeff_unit', 'W/(m^2*K)'};
 
@@ -83,12 +83,12 @@ blocks = {
     };
 if strcmp(name, 'GL1')
     tank_path = find_tank('Tank (G-IL)');
-    blocks{end + 1} = {tank_path, tank, {'la', 'lb', 'ga', 'gb', 'h1'}, {'L1', 'L2', 'R1', 'R2', 'R3'}, {}, [1, 2], ...
+    blocks{end + 1} = {tank_path, tank, {'ga', 'gb', 'la', 'lb', 'h1'}, {'L1', 'L2', 'L3', 'L4', 'R1'}, {}, [1, 2], ...
         {'m^3', 'm'}, initial};
 else
     tank_path = find_tank('Tank (G-TL)');
-    tl_initial = [initial, {{{'T_L_I', 'T_liquid', 'T_L'}, 300, 'K'}}];
-    blocks{end + 1} = {tank_path, tank, {'la', 'lb', 'ga', 'gb', 'h1', 'h2'}, {'L1', 'L2', 'R1', 'R2', 'R3', 'R4'}, {}, ...
+    tl_initial = [initial, {{{'T_liquid'}, 300, 'K'}}];
+    blocks{end + 1} = {tank_path, tank, {'ga', 'gb', 'la', 'lb', 'h1', 'h2'}, {'L1', 'L2', 'L3', 'L4', 'R1', 'R2'}, {}, ...
         [1, 2], {'m^3', 'm'}, tl_initial};
 end
 blocks = [blocks; {

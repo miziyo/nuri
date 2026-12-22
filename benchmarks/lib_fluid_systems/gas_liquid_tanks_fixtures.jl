@@ -182,7 +182,8 @@ end
 기체 질량·에너지 두 식에서 (ṗ, Ṫ_G)를 푼다. compliance는 −∂V_G/∂p (V_L ρ_L'/ρ_L 또는 V_L/β),
 liquid_rate (a, b)는 Ṫ_L = a + b ṗ이고 expansion_term은 V_L α (GL1은 0)이다.
 - 질량: (V_G ρ/p + ρ c) ṗ − V_G ρ/T Ṫ − ρ V_L α Ṫ_L = Σ ṁ_G + ρ Ṁ_L/ρ_L,
-- 에너지: (V_G (h/(R T) − 1) + ρ h c) ṗ + V_G ρ (c_p − h/T) Ṫ − ρ h V_L α Ṫ_L = Q + Σ Φ_G + ρ h Ṁ_L/ρ_L.
+- 에너지: (V_G (h/(R T) − 1) + ρ h c) ṗ + (V_G ρ (c_p − h/T) + C_0) Ṫ − ρ h V_L α Ṫ_L = Q + Σ Φ_G + ρ h Ṁ_L/ρ_L.
+C_0 = c_v ρ(p₀, T₀) A·1 mm는 Simscape 기록에 맞춘 항이다 (문서에 없음).
 """
 function gas_rates(p, T, V_L, compliance, expansion_term, gas_heat, liquid_inflow, liquid_density, liquid_rate)
     V_G = GAS_LIQUID_TANK_PARAMETERS.total_volume_m3 - V_L
@@ -191,11 +192,16 @@ function gas_rates(p, T, V_L, compliance, expansion_term, gas_heat, liquid_inflo
     mass_flow, energy_flow = gas_inflows(p, T)
     a, b = liquid_rate
     matrix = [V_G * ρ / p + ρ * compliance - ρ * expansion_term * b  -V_G * ρ / T;
-        V_G * (h / (GAS_R * T) - 1) + ρ * h * compliance - ρ * h * expansion_term * b  V_G * ρ * (GAS_CP - h / T)]
+        V_G * (h / (GAS_R * T) - 1) + ρ * h * compliance - ρ * h * expansion_term * b  V_G * ρ * (GAS_CP - h / T) + GAS_MINIMUM_LEVEL_CAPACITY]
     rhs = [mass_flow + ρ * liquid_inflow / liquid_density + ρ * expansion_term * a,
         gas_heat + energy_flow + ρ * h * liquid_inflow / liquid_density + ρ * h * expansion_term * a]
     return matrix \ rhs
 end
+
+# C_0 = c_v ρ(p₀, T₀) A·1 mm [J/K].
+const GAS_MINIMUM_LEVEL_CAPACITY = (GAS_CP - GAS_R) *
+    gas_density(GAS_LIQUID_TANK_PARAMETERS.initial_temperature_K, GAS_LIQUID_TANK_PARAMETERS.initial_pressure_Pa) *
+    GAS_LIQUID_TANK_PARAMETERS.tank_area_m2 * 1e-3
 
 gas_heat(T) = GAS_WALL.area_m2 * GAS_WALL.coefficient_W_m2_K * (AMBIENT_TEMPERATURE_K - T)
 tank_level(V) = V / GAS_LIQUID_TANK_PARAMETERS.tank_area_m2
@@ -286,10 +292,11 @@ function gl2_rates(x, t)
     T_c = upwind_temperature(u, p_B, T_L)
     outflow_energy = outflow * (u + p_B / tl_density(T_c, p_B))
     liquid_heat = LIQUID_WALL.area_m2 * LIQUID_WALL.coefficient_W_m2_K * (AMBIENT_TEMPERATURE_K - T_L)
-    # 액체 에너지: −T α V ṗ + c_p ρ V Ṫ_L = Q₂ + Σ Φ + Σ ṁ_i g (h_i − L) − h Σ ṁ.
+    # 액체 에너지: −T α V ṗ + c_p (M + ρ A·1 mm) Ṫ_L = Q₂ + Σ Φ + Σ ṁ_i g (h_i − L) − h Σ ṁ.
+    # ρ A·1 mm는 Simscape 기록에 맞춘 항이다 (문서는 c_p ρ V).
     gravity_work = inflow * GRAVITY * (heights[1] - level) - outflow * GRAVITY * (heights[2] - level)
     liquid_rhs = liquid_heat + inflow * LIQUID_INLET_ENTHALPY - outflow_energy + gravity_work - h_L * (inflow - outflow)
-    capacity = c_p * ρ_L * V_L
+    capacity = c_p * (M + ρ_L * GAS_LIQUID_TANK_PARAMETERS.tank_area_m2 * 1e-3)
     liquid_rate = (liquid_rhs / capacity, T_L * α * V_L / capacity)
     liquid_inflow = inflow - outflow
     pressure_rate, temperature_rate = gas_rates(p, T, V_L, V_L / β, V_L * α, gas_heat(T), liquid_inflow, ρ_L,
