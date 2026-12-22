@@ -11,9 +11,9 @@ function model = simscape_lib_fluid_systems_tl_pipe_options(output_folder, name)
 %   J3: 분할 2, 높이 +1 m, 표 마찰 (기본 표).
 %   Haaland·공칭의 국부 저항은 등가 길이 1 m (J2 빼고).
 % 출력: y1 = 질량 유량 [kg/s], y2 = 첫 분할과 둘째 분할 사이 경계의 압력 [Pa] (simlog에서 읽는다).
-%   Nuri는 관 안 마디 pipe/s1의 압력이다. simlog 변수 이름을 모르므로 관 블록의 simlog 목록을
-%   local/ssc/lib_fluid_systems_tl_pipe_options_simlog.txt에 쓴다 (커밋하지 않는다). 후보가 없으면 그 목록을 오류 문구에 넣는다.
-% 열거 이름 (PressureLossSpec.Nominal, Tabulated, LocalLossSpec.LossCoefficient), 높이·공칭 매개변수 이름은 추정이다.
+%   simlog의 segment(1).B.p (첫 분할의 포트 B 압력)다. Nuri의 관 안 마디 pipe/s1과 같은 자리다 (R2026a에서 확인).
+%   관 블록의 simlog 목록을 local/ssc/lib_fluid_systems_tl_pipe_options_simlog.txt에 쓴다 (커밋하지 않는다).
+% 열거 이름 (PressureLossSpec.Nominal, Tabulated, LocalLossSpec.LossCoefficient), 높이·공칭 매개변수 이름은 R2026a에서 확인했다.
 % 매개변수 이름이 틀리면 대화 상자 매개변수 이름 목록을 오류 문구에 넣고 멈춘다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 
@@ -145,24 +145,12 @@ if write_list
     fprintf(file_id, '%s', listing);
     fclose(file_id);
 end
-% 후보: 분할 경계 절점 배열의 첫 값. 이름은 추정이다.
-candidates = {{'p_boundary'}, {'p_B_vec'}, {'pipe_segment', 'B', 'p'}};
-for k = 1:numel(candidates)
-    node = pipe_log;
-    found = true;
-    for j = 1:numel(candidates{k})
-        if ~hasChild(node, candidates{k}{j})
-            found = false;
-            break
-        end
-        node = node.child(candidates{k}{j});
-    end
-    if found
-        series = node.series;
-        all_values = series.values('Pa');
-        values = interp1(series.time, all_values(:, 1), out.tout, 'linear');
-        return
-    end
+% 분할 배열 segment의 첫 원소에서 포트 B의 압력을 읽는다. 기록 시각은 출력 시각과 같다.
+if hasChild(pipe_log, 'segment')
+    first_segment = pipe_log.segment(1);
+    series = first_segment.B.p.series;
+    values = interp1(series.time, series.values('Pa'), out.tout, 'linear');
+    return
 end
 error('Pipe (TL) simlog에서 분할 경계 압력을 찾지 못했다. 목록:\n%s', listing);
 end
