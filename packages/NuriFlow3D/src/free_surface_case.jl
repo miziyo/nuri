@@ -15,20 +15,26 @@ const SMALL_BOND_NUMBER = 100.0
 """
     run_flow3d_free_surface(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
 
-닫힌 수조 안 물과 공기의 자유 수면 유동을 `end_time`까지 푼다. 표:
+물과 공기의 자유 수면 유동을 `end_time`까지 푼다. 표:
 
 - `[free_surface]`: 처음 물의 자리. `level` (m, 이 높이까지 물) 또는 `[[free_surface.shapes]]`
   (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
   `gas_density` (kg/m³), `gas_viscosity` (동점성 계수 m²/s). 기본 "auto" = 공기.
 - `[fluid]`: `density` (kg/m³), `viscosity` (동점성 계수 m²/s). 기본 "auto" = 물.
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
-- `[boundary]`: `"wall"` (기본) 또는 `"slip"`만 쓴다. 유입·유출은 아직 없다.
+- `[boundary]`: `x_min`, `x_max`, … 마다
+  - `"wall"` (기본), `"slip"`.
+  - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
+    `window = [[x, y, z], [x, y, z]]`를 주면 두 모서리로 정한 창으로 들어온다 (둘 중 하나).
+  - `"open"` 또는 `{type = "open", level = z}`: 열린 경계. `level`은 바깥 물의 높이다 (`OpenBC`).
+  유입이나 열린 경계가 있고 위쪽 면을 적지 않으면 위쪽 면을 열린 경계로 둔다 (공기가 드나들 길).
+  유입이 있으면 `[free_surface]`의 `level`과 `shapes`를 모두 빼서 빈 상태로 시작할 수 있다.
 - `[time]`: `end_time` (s), `cfl` (0.5 이하).
 - `[report]`: `front_axis` ("x", "y", "z": 물 앞끝을 기록), `[[report.gauges]]`과 `[[report.probes]]`
   (`name`, `point`: 수위계와 압력계).
 - `[output]`: `history` (CSV), `vtk` (마지막 장), `vtk_interval` (s: 장면을 `이름_0001.vtk` …로 저장).
 
-보고값: 물 부피와 부피의 상대 변화, 마지막 에너지, 수위와 압력의 마지막 값·최댓값과 그 시각, 몸 힘의 최댓값.
+보고값: 물 부피와 부피의 상대 변화 (유입·유출이 있으면 부피 수지 오차와 마지막 10% 시간의 평균 유량), 마지막 에너지, 수위와 압력의 마지막 값·최댓값과 그 시각, 몸 힘의 최댓값.
 """
 function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractString=".",
                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing)
@@ -49,14 +55,15 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         throw(ArgumentError("domain upper must be larger than lower, got $(lower) .. $(upper)"))
     end
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
-    liquid, depth = initial_liquid(surface_table, gravity, lower, upper, base_directory)
+    boundaries = free_surface_boundaries(get(params, "boundary", Dict{String, Any}()), lower, upper, gravity, log)
+    has_inflow = any(condition -> condition isa LiquidInflowBC, (boundaries.lower..., boundaries.upper...))
+    liquid, depth = initial_liquid(surface_table, gravity, lower, upper, base_directory, boundaries)
 
     grid_table = get(params, "grid", Dict{String, Any}())
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
         automatic_free_surface_cell_size(shape, extent, depth)
     end
     grid, _ = fit_grid(lower, upper, Float64(h_target), log)
-    boundaries = free_surface_boundaries(get(params, "boundary", Dict{String, Any}()), lower, upper)
 
     time_table = get(params, "time", Dict{String, Any}())
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
@@ -74,10 +81,10 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
             "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
     end
     simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl))
-    if liquid_volume(simulation) <= 0
+    if liquid_volume(simulation) <= 0 && !has_inflow
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))
     end
-    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape)
+    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)))
     output = get(params, "output", Dict{String, Any}())
     output_times, on_output = snapshot_plan(output, base_directory, Float64(end_time), monitor)
     run_free_surface!(simulation; end_time=Float64(end_time), recorder=recorder, output_times=output_times, on_output=on_output)
@@ -129,10 +136,16 @@ function free_surface_fluids(params::AbstractDict, surface_table::AbstractDict, 
 end
 
 # 처음 물 영역과 물 깊이 (중력 방향 길이, m).
-function initial_liquid(table::AbstractDict, gravity, lower, upper, base_directory)
+function initial_liquid(table::AbstractDict, gravity, lower, upper, base_directory, boundaries)
     vertical = argmax(abs.(gravity))
     has_level = haskey(table, "level")
     has_shapes = haskey(table, "shapes")
+    if !has_level && !has_shapes
+        inflow_depth = inflow_window_depth(boundaries, vertical, lower, upper)
+        if inflow_depth > 0
+            return ((center, size) -> 0.0, inflow_depth)
+        end
+    end
     if has_level == has_shapes
         throw(ArgumentError("[free_surface] needs exactly one of `level` or [[free_surface.shapes]]"))
     end
@@ -156,6 +169,21 @@ function initial_liquid(table::AbstractDict, gravity, lower, upper, base_directo
     return (region, depth)
 end
 
+# 유입 창의 높이 (m). 옆면 유입이면 중력 방향 길이, 위아래 면 유입이면 창의 짧은 변이다. 유입이 없으면 0.
+function inflow_window_depth(boundaries::DomainBoundaries, vertical::Integer, lower, upper)
+    depth = 0.0
+    for axis in 1:3
+        for condition in (boundaries.lower[axis], boundaries.upper[axis])
+            if condition isa LiquidInflowBC
+                spans = [min(condition.window_upper[d], upper[d]) - max(condition.window_lower[d], lower[d]) for d in 1:3]
+                size = axis == vertical ? minimum(spans[d] for d in 1:3 if d != axis) : spans[vertical]
+                depth = depth == 0.0 ? size : min(depth, size)
+            end
+        end
+    end
+    return depth
+end
+
 function automatic_free_surface_cell_size(shape, extent, depth::Float64)
     from_domain = minimum(extent) / AUTO_CELLS_ACROSS_DOMAIN
     from_depth = depth / AUTO_CELLS_IN_LIQUID_DEPTH
@@ -174,17 +202,60 @@ function automatic_free_surface_cell_size(shape, extent, depth::Float64)
     return (h, reason)
 end
 
-function free_surface_boundaries(table::AbstractDict, lower, upper)
+function free_surface_boundaries(table::AbstractDict, lower, upper, gravity, log)
+    vertical = argmax(abs.(gravity))
+    top_key = AXIS_NAMES[vertical] * (gravity[vertical] > 0 ? "_min" : "_max")
+    kinds = [entry isa AbstractString ? entry : get(entry, "type", nothing) for entry in values(table)]
+    if !haskey(table, top_key) && ("liquid_inflow" in kinds || "open" in kinds)
+        table = merge(table, Dict{String, Any}(top_key => "open"))
+        push!(log, NuriCore.SettingDecision("boundary.$(top_key)", "open", :auto, "물이 드나들 때 공기도 드나들 수 있게 위쪽 면을 연다"))
+    end
     lower_conditions = BoundaryCondition[]
     upper_conditions = BoundaryCondition[]
     for axis in 1:3
         for side in (:lower, :upper)
             key = AXIS_NAMES[axis] * (side == :lower ? "_min" : "_max")
-            condition, _ = boundary_from_table(get(table, key, "wall"), axis, side, lower, upper)
+            condition = free_surface_boundary(get(table, key, "wall"), key, axis, side, lower, upper, vertical)
             push!(side == :lower ? lower_conditions : upper_conditions, condition)
         end
     end
     return DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
+end
+
+# 경계 표 하나를 자유 수면 조건으로 바꾼다. 유입과 열린 경계가 아니면 `boundary_from_table`을 쓴다.
+function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, upper, vertical::Integer)
+    kind = entry isa AbstractString ? entry : get(entry, "type", nothing)
+    if kind == "open"
+        level = entry isa AbstractString ? -Inf : Float64(get(entry, "level", -Inf))
+        return OpenBC(level)
+    elseif kind != "liquid_inflow"
+        condition, _ = boundary_from_table(entry, axis, side, lower, upper)
+        return condition
+    end
+    if entry isa AbstractString || haskey(entry, "level") == haskey(entry, "window") || haskey(entry, "velocity") == haskey(entry, "flow_rate")
+        throw(ArgumentError("boundary.$(key) liquid_inflow needs exactly one of level/window and exactly one of velocity/flow_rate"))
+    end
+    first_corner = Float64.(lower)
+    second_corner = Float64.(upper)
+    if haskey(entry, "level")
+        if axis == vertical
+            throw(ArgumentError("boundary.$(key) is horizontal: use window instead of level"))
+        end
+        second_corner[vertical] = min(second_corner[vertical], Float64(entry["level"]))
+    else
+        corners = [Float64.(corner) for corner in entry["window"]]
+        first_corner = max.(first_corner, min.(corners[1], corners[2]))
+        second_corner = min.(second_corner, max.(corners[1], corners[2]))
+    end
+    area = prod(max(second_corner[d] - first_corner[d], 0.0) for d in 1:3 if d != axis)
+    if area <= 0
+        throw(ArgumentError("boundary.$(key) liquid_inflow opening has no area inside the domain"))
+    end
+    speed = haskey(entry, "velocity") ? Float64(entry["velocity"]) : Float64(entry["flow_rate"]) / area
+    if speed <= 0
+        throw(ArgumentError("boundary.$(key) liquid_inflow velocity or flow_rate must be positive"))
+    end
+    return LiquidInflowBC(speed, Tuple(first_corner), Tuple(second_corner))
 end
 
 """
@@ -211,7 +282,7 @@ function named_points(entries)
     return points
 end
 
-function recorder_from_table(table::AbstractDict, shape)
+function recorder_from_table(table::AbstractDict, shape, with_flow::Bool)
     front_axis = 0
     if haskey(table, "front_axis")
         position = findfirst(==(table["front_axis"]), AXIS_NAMES)
@@ -221,7 +292,7 @@ function recorder_from_table(table::AbstractDict, shape)
         front_axis = position
     end
     return FreeSurfaceRecorder(front_axis=front_axis, gauges=named_points(get(table, "gauges", Any[])),
-                               probes=named_points(get(table, "probes", Any[])), with_body=shape !== nothing)
+                               probes=named_points(get(table, "probes", Any[])), with_body=shape !== nothing, with_flow=with_flow)
 end
 
 # 장면을 저장할 시각과 저장 함수.
@@ -269,7 +340,20 @@ function free_surface_report(recorder::FreeSurfaceRecorder)
     volume = recorded_column(recorder, "liquid_volume_m3")
     report = Pair{String, Float64}[]
     push!(report, "liquid_volume_m3" => volume[end])
-    push!(report, "liquid_volume_relative_change" => volume[end] / volume[1] - 1)
+    if "entered_volume_m3" in recorder.names
+        entered = recorded_column(recorder, "entered_volume_m3")
+        left = recorded_column(recorder, "left_volume_m3")
+        scale = max(volume[1], volume[end], entered[end])
+        push!(report, "liquid_balance_error" => (volume[end] - volume[1] - entered[end] + left[end]) / scale)
+        start = searchsortedfirst(times, 0.9 * times[end])
+        if start < length(times)
+            duration = times[end] - times[start]
+            push!(report, "liquid_inflow_m3_s" => (entered[end] - entered[start]) / duration)
+            push!(report, "liquid_outflow_m3_s" => (left[end] - left[start]) / duration)
+        end
+    else
+        push!(report, "liquid_volume_relative_change" => volume[end] / volume[1] - 1)
+    end
     for name in recorder.names[3:end]
         values = recorded_column(recorder, name)
         push!(report, name => values[end])
