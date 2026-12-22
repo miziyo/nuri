@@ -22,4 +22,4 @@ export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
-export FixedDisplacementPumpTL, FixedDisplacementMotorTL
+export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
