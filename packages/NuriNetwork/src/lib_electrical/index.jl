@@ -299,3 +299,16 @@ include("case_registry_310o.jl")
 
 export EEMultiphasePMSM, PMSMFourPhase, PMSMFivePhase, PMSMSixPhase, PMLSM, PMSMDQ0, PMSMSinglePhase,
     multiphase_dq_inductances, multiphase_phase_currents
+
+# 작업 310p: SPICE NPN, SPICE PNP (Gummel-Poon).
+include("spice_bjt.jl")
+include("case_registry_310p.jl")
+
+export SpiceBipolarCore, SpiceBipolarTransistor, SpiceNPN, SpicePNP, spice_bjt_static, spice_bjt_base_resistance_Ohm,
+    spice_depletion_charge_C, spice_bjt_substrate_capacitance_F, spice_junction_potential_V
+
+# 작업 310q: SPICE NJFET, SPICE PJFET.
+include("spice_jfet.jl")
+include("case_registry_310q.jl")
+
+export SpiceJFETCore, SpiceJFET, SpiceNJFET, SpicePJFET, spice_jfet_channel_A

@@ -10,6 +10,7 @@ export Sphere, Box, Cylinder, Translated, ShapeUnion, ShapeIntersection, ShapeDi
 export TriangleMesh, read_stl, write_stl, winding_number, box_triangle_mesh
 export enclosed_volume, surface_area
 export read_step, read_step_model, step_shape, StepModel, StepSolid, PlacedSolid
+export SmoothPatch, PatchedSurface, patched_surface, patch_distance
 export SampleGrid, grid_point, sample_signed_distance, distance_to_set, SampledShape, shape_from_mask
 export FeatureRecord, ProtectedRegion, FeatureScan, detect_features, defeature
 export DEFEATURING_MODES, AUTO_DEFEATURING_VALIDATED, FeatureImpact, plan_defeaturing!
@@ -34,6 +35,7 @@ include("step/face_mesh.jl")
 include("step/step_reader.jl")
 include("step/step_solid.jl")
 include("step/step_model.jl")
+include("smooth_patches.jl")
 include("shape_table.jl")
 
 end

@@ -141,6 +141,27 @@ function limit_newton_step!(component::TLFitting, view, p, step)
     limit_two_port_steady_step!(step, component.fluid, view)
     if component isa AreaChangeTL
         limit_implicit_flow_step!(step, component, view, p)
+    else
+        limit_pressure_sign_flip_step!(step, view, p)
+    end
+    return nothing
+end
+
+# 명시 꼴 ṁ(Δp) ∝ sign(Δp) √|Δp| (Δp ≫ Δp_cr)는 유량이 정해지면 Newton이 Δp 부호를 번갈아 뒤집으며 돈다.
+# 걸음이 Δp의 부호를 바꾸고 |Δp| > 1 Pa이면 두 절점 압력 걸음을 같은 비율로 줄여 새 Δp = Δp/4로 둔다.
+@inline function limit_pressure_sign_flip_step!(step, view, p)
+    old_drop = across(p, view, 1) - across(p, view, 3)
+    drop_step = node_value(step, view, 1) - node_value(step, view, 3)
+    new_drop = old_drop - drop_step
+    if abs(old_drop) <= 1.0 || new_drop * old_drop >= 0
+        return nothing
+    end
+    ratio = (old_drop - old_drop / 4) / drop_step
+    for port in (1, 3)
+        node = port_node(view, port)
+        if node != 0
+            step[node] *= ratio
+        end
     end
     return nothing
 end

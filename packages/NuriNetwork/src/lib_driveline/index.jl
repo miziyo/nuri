@@ -60,7 +60,8 @@ include("transmissions.jl")
 
 export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
 export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
-       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
+       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission,
+       NineSpeedTransmission
 
 include("limited_slip_differential.jl")
 
@@ -104,3 +105,13 @@ export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficient
 include("belt_pulley.jl")
 
 export BeltPulley, belt_capstan_ratio
+
+include("gear_transmission.jl")
+
+export GearTransmission, selected_gear, gear_transmission_ratio
+
+include("si_combustion_cylinder.jl")
+include("spark_ignition_engine.jl")
+
+export SICombustionCylinder, si_cylinder_volume, SparkIgnitionEngine, add_spark_ignition_engine!,
+       connect_spark_ignition_engine!, network_signal_offsets

@@ -42,7 +42,7 @@ end
 """
     ShapeAtom(shape)
 
-나눌 수 없는 도형 (구, STL, 표본 도형) 전체를 원자 하나로 쓴다: ψ = φ_shape.
+나눌 수 없는 도형 (구, 표본 도형) 전체를 원자 하나로 쓴다: ψ = φ_shape.
 """
 struct ShapeAtom{S <: Shape} <: ImplicitAtom
     shape::S
@@ -78,6 +78,17 @@ struct FormulaNot <: ImplicitFormula
 end
 
 """
+    FormulaSplit(id, inside_part, outside_part)
+
+원자 하나로 공간을 나눈다: ψ_id ≤ 0이면 `inside_part`, 아니면 `outside_part`.
+"""
+struct FormulaSplit <: ImplicitFormula
+    id::Int
+    inside_part::ImplicitFormula
+    outside_part::ImplicitFormula
+end
+
+"""
     ImplicitRegion(shape)
 
 형상 Ω를 원자 ψ_1..ψ_m과 논리식으로 나타낸다. `shape`는 빠른 안·밖 판정용으로 같이 둔다.
@@ -85,7 +96,8 @@ end
 - 상자: 평면 6개의 그리고.
 - 원기둥: 옆면과 끝 평면 2개의 그리고.
 - 합집합 → 또는, 교집합 → 그리고, 차집합 A \\ B → A 그리고 (B 아니다), 이동 → 원자 이동.
-- 그 밖 (구, STL, 표본 도형): 원자 하나.
+- STL, STEP: `MeshAtom` 하나. 칸마다 `localize_region`이 매끄러운 조각들로 바꾼다 (`mesh_region.jl`).
+- 그 밖 (구, 표본 도형): 원자 하나.
 """
 struct ImplicitRegion{S <: Shape}
     shape::S
@@ -207,6 +219,17 @@ function simplify_formula(formula::Union{FormulaAnd, FormulaOr}, atom_status)
     return formula isa FormulaAnd ? FormulaAnd(parts) : FormulaOr(parts)
 end
 
+function simplify_formula(formula::FormulaSplit, atom_status)
+    status = atom_status[formula.id]
+    if status == :inside
+        return simplify_formula(formula.inside_part, atom_status)
+    elseif status == :outside
+        return simplify_formula(formula.outside_part, atom_status)
+    end
+    return FormulaSplit(formula.id, simplify_formula(formula.inside_part, atom_status),
+                        simplify_formula(formula.outside_part, atom_status))
+end
+
 """
     formula_holds(formula, atom_signs) -> Bool
 
@@ -216,22 +239,9 @@ formula_holds(formula::FormulaAtom, atom_signs) = atom_signs[formula.id]
 formula_holds(formula::FormulaConstant, atom_signs) = formula.value
 formula_holds(formula::FormulaAnd, atom_signs) = all(part -> formula_holds(part, atom_signs), formula.parts)
 formula_holds(formula::FormulaOr, atom_signs) = any(part -> formula_holds(part, atom_signs), formula.parts)
+formula_holds(formula::FormulaSplit, atom_signs) =
+    formula_holds(atom_signs[formula.id] ? formula.inside_part : formula.outside_part, atom_signs)
 formula_holds(formula::FormulaNot, atom_signs) = !formula_holds(formula.part, atom_signs)
-
-"""
-    is_true_boundary(region, atom_id, x) -> Bool
-
-원자 ψ_id의 0 등위면 위 점 x가 Ω의 경계인지: 다른 원자는 x에서의 부호로 두고,
-ψ_id만 안·밖으로 바꿔 논리식 값이 바뀌면 경계다. 합집합 이음매 같은 내부 면은 거짓이다.
-"""
-function is_true_boundary(region::ImplicitRegion, atom_id::Integer, x)
-    atom_signs = [atom_value(atom, x) <= 0 for atom in region.atoms]
-    atom_signs[atom_id] = true
-    inside_value = formula_holds(region.formula, atom_signs)
-    atom_signs[atom_id] = false
-    outside_value = formula_holds(region.formula, atom_signs)
-    return inside_value != outside_value
-end
 
 """
     BoxedSampledShape(shape)
