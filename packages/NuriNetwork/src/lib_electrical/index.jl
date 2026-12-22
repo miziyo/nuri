@@ -379,3 +379,9 @@ include("solenoid.jl")
 include("case_registry_311b.jl")
 
 export Solenoid, solenoid_inductance_constants, solenoid_plunger_force_N
+
+# 작업 311c: Busbar, Busbar (DC), Cable and Connectors.
+include("connectors.jl")
+include("case_registry_311c.jl")
+
+export BusbarThreePhase, BusbarDC, CableAndConnectors, awg_diameter_m, cable_conductor_values
