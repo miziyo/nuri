@@ -1,5 +1,15 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 온도별 초기 계측과 1D 복원 확인
+
+[온도별 계산](docs/handoff/1d/water/water_local.jl) · [결과 81건](docs/handoff/1d/water/water_local.log) · [복원 로그](docs/handoff/1d/restored/pc-verify.log)
+
+350 K에서 초기 질량 차이는 7.64%에서 0.03269%로 감소했다. 280·320 K에서는 0.02761%, 0.03103% 이하다. 3개 온도 모두 초기 건도 0.34와 0.36의 60 µs 계측으로 건도 0.35의 1 ms 시험을 예측했다. 두 적분 간격의 열량 최대 상대차는 1.549×10⁻⁹ 미만이다. **초기 질량은 아직 10⁻⁷ 미달이다.** 실험값이 없는 온도에 그대로 적용하지 않는다.
+
+저장소 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/water/water_local.jl`을 실행한다. MATLAB은 같은 경로의 `water_start(out,x,t)`를 x=0.34와 0.36 및 t=280, 320, 350 K에서 실행한다. 과거 고정 계수 시험은 아래에 보존했다.
+
+8c4089e 복원본 유체 관련 394개 파일이 PC와 일치했다. [유체 단위 33,380건](docs/handoff/1d/restored/pc-units.log) 통과. 신규 11개 단위 2,391건, 비교 1,926건 통과, 판형 2건과 냉동 4개 신호군 미달이다. 별도 507a 비교는 1,384건 통과와 기존 미달 4건이다. [압축기 대조](docs/handoff/1d/restored/pc-compare.log), [구역 분리](docs/handoff/1d/restored/pc-zones.log), [CLI](docs/handoff/1d/restored/pc-cli.log)도 실행했다. 아래 과거 전체 검사 수치는 현재 복원본과 구분한다.
+
 ## 510a 물 온도 교차 검증 · 저장 질량 주의
 
 [실행 로그](docs/handoff/1d/water/holdout2.log) · [추가 MATLAB 자료](docs/handoff/1d/water)

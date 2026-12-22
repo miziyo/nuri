@@ -1,0 +1,5 @@
+Case: plate_condenser_mixed (system)
+Blocks: 1
+Final time [s]: 0.001
+net:1 = 3224.103450737387
+net:2 = -3224.103450737387

@@ -1,0 +1,20 @@
+TL=280 K input=Dict("liquid_per_kg" => 61086.358422059566, "vapor" => 0.0, "liquid" => 0.0009399737306005924, "vapor_per_kg" => 0.0)
+TL=280 K initial_kg=0.08436760455178605 measured_kg=0.08434432511231532 mass_rel=0.0002760048105159285
+TL=280 K stride=10 heat_rel=1.4851670786564006e-9
+TL=280 K initial_kg=0.08436760455178605 measured_kg=0.08434432511231532 mass_rel=0.0002760048105159285
+TL=280 K stride=20 heat_rel=1.5481174396602351e-9
+TL=280 K reference_change=6.295036100383446e-11
+TL=320 K input=Dict("liquid_per_kg" => 44930.67482582708, "vapor" => 0.0, "liquid" => 0.0011398898394042907, "vapor_per_kg" => 0.0)
+TL=320 K initial_kg=0.09058362613732175 measured_kg=0.0905555289359883 mass_rel=0.000310275934154447
+TL=320 K stride=10 heat_rel=7.127605196084032e-10
+TL=320 K initial_kg=0.09058362613732175 measured_kg=0.0905555289359883 mass_rel=0.000310275934154447
+TL=320 K stride=20 heat_rel=6.375968687096135e-10
+TL=320 K reference_change=7.516365089878969e-11
+TL=350 K input=Dict("liquid_per_kg" => 39135.757878095785, "vapor" => 0.0, "liquid" => 0.0012487901083842391, "vapor_per_kg" => 0.0)
+TL=350 K initial_kg=0.09396967855051017 measured_kg=0.09393897406814748 mass_rel=0.00032685562799961154
+TL=350 K stride=10 heat_rel=8.154830354392297e-10
+TL=350 K initial_kg=0.09396967855051017 measured_kg=0.09393897406814748 mass_rel=0.00032685562799961154
+TL=350 K stride=20 heat_rel=8.17486484862011e-10
+TL=350 K reference_change=1.0412848950229132e-11
+Test Summary:         | Pass  Total   Time
+510a 건도 0.35의 물 온도 변경 |   81     81  12.0s
