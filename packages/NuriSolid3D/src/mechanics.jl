@@ -36,7 +36,7 @@ end
 
 """
     SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
-                 subdivision_depth=3, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
+                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
 
 적분점, 벌칙 항, 외력 벡터를 미리 만든다.
 
@@ -47,7 +47,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       loads::Vector{SurfaceLoad}=SurfaceLoad[],
                       gravity_m_s2=(0.0, 0.0, 0.0),
                       penalty_factor::Real=1e4,
-                      subdivision_depth::Integer=3,
+                      subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                       fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     if isempty(supports)
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))

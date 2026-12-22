@@ -1,0 +1,20 @@
+SetFactory("OpenCASCADE");
+Box(1) = {-0.05, -0.03, -0.005, 0.1, 0.06, 0.01};
+Cylinder(2) = {-0.02, 0.005, -0.01, 0, 0, 0.02, 0.008};
+BooleanDifference(3) = { Volume{1}; Delete; }{ Volume{2}; Delete; };
+hole() = Surface In BoundingBox{-0.029, -0.004, -0.006, -0.011, 0.014, 0.006};
+If (!Exists(h)) h = 0.001; EndIf
+Field[1] = Distance;
+Field[1].SurfacesList = {hole()};
+Field[1].Sampling = 100;
+Field[2] = Threshold;
+Field[2].InField = 1;
+Field[2].SizeMin = h / 2;
+Field[2].SizeMax = 3 * h;
+Field[2].DistMin = 0.001;
+Field[2].DistMax = 0.015;
+Background Field = 2;
+Mesh.MeshSizeExtendFromBoundary = 0;
+Mesh.ElementOrder = 2;
+Mesh.SecondOrderLinear = 0;
+Physical Volume("solid") = {3};

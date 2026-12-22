@@ -70,13 +70,14 @@ function for_each_goal_point(visit, goal::SolidGoal, problem::SolidProblem)
     mesh = problem.mesh
     h = mesh.element_size_m
     half_diagonal_m = sqrt(3.0) / 2 * h
+    region = shape_region(mesh)
     total_volume = 0.0
     for (position, element) in enumerate(mesh.active_elements)
         center = reference_to_physical(mesh, element, (0.0, 0.0, 0.0))
         if signed_distance(goal.region, center) > half_diagonal_m
             continue
         end
-        rule = physical_quadrature(mesh, element)
+        rule = physical_quadrature(mesh, element; region=region)
         for point in eachindex(rule.weights_m3)
             if !rule.is_physical[point]
                 continue

@@ -11,6 +11,9 @@ using NuriGeometry
 import NuriGeometry: Point3, add3, sub3, scale3, dot3, norm3, cross3
 using NuriGrid3D
 import NuriGrid3D
+# 잘린 칸의 적분은 NuriGrid3D에 있다 (구조 해석과 함께 쓴다).
+import NuriGrid3D: ImplicitRegion, ElementQuadrature, element_quadrature, volume_measure, surface_measure, cube_vertex_offset
+import NuriGrid3D: localize_region, accelerate_shape
 
 export IncompleteCholesky, incomplete_cholesky, solve_spd, LinearSolveStats
 export ImplicitRegion
@@ -33,9 +36,6 @@ export Heat3DCaseResult, Heat3DMeshSettings, decide_heat3d_mesh!, boundary_condi
 export heat3d_problem_from_case, run_heat3d_case, heat3d_summary
 
 include("linear_solver.jl")
-include("implicit_region.jl")
-include("mesh_region.jl")
-include("cut_quadrature.jl")
 include("q1_space.jl")
 include("heat_problem.jl")
 include("assembly.jl")

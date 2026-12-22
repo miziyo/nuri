@@ -169,12 +169,13 @@ const NEGLIGIBLE_VOLUME_FRACTION = 1e-4
 """
 function refine_thin_cuts!(states, fractions, shape::Shape, origin::Point3, h::Float64, dims)
     probe = SolidMesh(shape, origin, h, dims, fill(:cut, length(states)), fractions, Int[], Int[], 0)
+    region = shape_region(probe)
     half_diagonal_m = sqrt(3.0) / 2 * h
     for element in eachindex(states)
         if states[element] == :cut || abs(signed_distance(shape, reference_to_physical(probe, element, (0.0, 0.0, 0.0)))) > half_diagonal_m
             continue
         end
-        fraction = sum(physical_quadrature(probe, element).weights_m3; init=0.0) / h^3
+        fraction = sum(physical_quadrature(probe, element; region=region).weights_m3; init=0.0) / h^3
         if fraction > NEGLIGIBLE_VOLUME_FRACTION && fraction < 1 - NEGLIGIBLE_VOLUME_FRACTION
             states[element] = :cut
             fractions[element] = fraction
