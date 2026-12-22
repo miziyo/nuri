@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 19 |
-| Simscape 비교 대기 | 없음. 끝난 작업은 모두 Simscape 기록과 맞춘다 |
+| 끝난 블록 | 21 |
+| Simscape 비교 대기 | 503c (TL 고정 용량 펌프·모터, 스크립트 큐에 있음) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -21,7 +21,7 @@
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
 - 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야.
-- 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7).
+- 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 기준해 대조 끝 (Simscape 대기).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 남은 선택지는 501j.
 - 504 탱크·축압기.
@@ -90,19 +90,22 @@
 | 501i Pipe (TL) 1차 | 1 | 병합 | T1 4.9e-9, T3 1.1e-8 |
 | 503 고정 용량 펌프·모터 (IL) | 2 | 병합 | M1 1.2e-12, M2 9.4e-9 |
 | 503b 가변 용량 펌프·모터 (IL) | 2 | 병합 | V1 1.7e-11, V2 5.0e-7 |
+| 503c 고정 용량 펌프·모터 (TL) | 2 | 병합 | 대기 (H1, H2) |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-22, 503b 병합.
+마지막 갱신: 2026-12-22, 503c 병합 (Simscape 대기).
 
 다음 작업 순서:
 
-1. 503c TL 펌프·모터 (Fixed/Variable-Displacement Pump/Motor (TL), 4개). IL 식 (`il_displacement_machines.jl`, `il_variable_displacement_machines.jl`)에 열을 더한다.
-   틀은 `tl_fittings.jl`의 `evaluate_tl_fitting_ports!` (내부 ṁ, Φ_A, Φ_B, u_I, 포트 대류). 문서 식: 해석 누설 ṁ_leak = K ρ Δp / μ_avg,
-   K = D ω_nom μ_nom (1 − η_v,nom) / Δp_nom (μ_nom 기본 0.9 cP). 에너지 φ_A + φ_B + Δp ṁ / ρ = 0. 포트 면적 매개변수 (기본 0.01 m²).
-2. 504 탱크·축압기 (IL 4, TL 3).
-3. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
-4. 그 뒤 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록 (식이 그림이라 PC의 .ssc 확인 필요), 500j 접합부.
+1. 503c Simscape 대조: PC에서 `simscape_lib_fluid_systems_tl_machines()`를 돌려 H1, H2 CSV를 받는다.
+   TL 펌프·모터의 대화 상자 이름 (mu_nominal, area), 열거형, 포트 순서는 IL에서 추정했다. 틀리면 실패 문구의 이름으로 고친다.
+   CSV가 오면 `bench_tl_machines.jl`을 돌려 한계 (`TL_MACHINES_SIMSCAPE_LIMIT`)를 측정값의 4배로 정한다.
+2. 503d 가변 용량 펌프·모터 (TL) 2개: `il_variable_displacement_machines.jl`과 `tl_displacement_machines.jl`을 합친다.
+   해석 누설에 μ_nom/μ̄ 배율 (변수 이름 leakage_scale)을 같은 방식으로 넘긴다.
+3. 504 탱크·축압기 (IL 4, TL 3).
+4. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
+5. 그 뒤 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록 (식이 그림이라 PC의 .ssc 확인 필요), 500j 접합부.
 
 작업 방법:
 
