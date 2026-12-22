@@ -1,5 +1,42 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 초기 냉매 질량과 열량 · 세 건도 간격의 보간
+
+[재현 코드](docs/handoff/1d/water/midpoint.jl) · [222건 통과 로그](docs/handoff/1d/water/estimate-final.log) · [350 K 실행 예제](docs/handoff/1d/water/plate_350.toml) · [명령행 결과](docs/handoff/1d/water/water-cli.log)
+
+280·293.15·320·350 K, 101325 Pa에서 건도 0.35를 검증했다. 같은 온도의 건도 0.35±h, h=0.01, 0.005, 0.0025에서 R2026a의 60 µs 자료를 따로 계측했다. 초기 액체 비율과 질량 민감도 각각의 양쪽 평균을 A(h)로 놓는다. (64 A(h/4) − 20 A(h/2) + A(h))/45로 짝수 차수 오차의 처음 두 항을 제거했다. 초기 액체 비율의 대칭 평균에서 관측한 수렴 차수는 2.0011 부근이었다.
+
+계수를 고른 뒤 건도 0.35의 실측값과 비교했다. 4개 온도에서 초기 질량 최대 상대차 3.338×10⁻¹² 미만, 9개 세분 기준의 1 ms 열량 최대 상대차 1.135×10⁻⁹ 미만이다. 열량은 101시점에서 대조했다. 조밀·희소 풀이와 동봉한 TOML 4개도 대조했다. **이 초기화는 같은 온도에서 6개의 주변 건도를 계측해야 한다.** 임의의 냉매·압력·운전 시간이나 시간별 구역 질량 정확도에 대한 검증은 아니다. 이전의 고정 계수·두 점 예제와 원본 10 µs 미달을 유지했다.
+
+저장소 루트에서 다음을 실행한다. 293.15 K의 h=0.01 자료와 기준 시계열은 benchmarks/data에서, 나머지는 아래 코드와 같은 폴더에서 읽는다.
+
+```powershell
+julia --startup-file=no -O0 docs/handoff/1d/water/midpoint.jl
+julia --startup-file=no -O0 bin/nuri.jl run docs/handoff/1d/water/plate_350.toml
+```
+
+재계측할 경우 R2026a에서 아래 명령을 사용한다. 새 폴더를 사용해 기존 자료를 보존한다. 293.15 K의 h=0.01 및 검증 자료는 [기존 계측 안내](docs/reports/510a-mixed-storage.md)를 따른다.
+
+```matlab
+addpath('benchmarks/matlab','docs/handoff/1d/water')
+out = tempname;
+mkdir(out)
+for t = [280 320 350]
+    for x = [.34 .36]
+        water_start(out,x,t)
+    end
+    for x = [.345 .355 .3475 .3525]
+        water_midpoint(out,x,t)
+    end
+    for n = [10 20]
+        plate_temperature(out,t,n)
+    end
+end
+for x = [.345 .355 .3475 .3525]
+    nominal_start(out,x)
+end
+```
+
 ## 510a 온도별 초기 계측과 1D 복원 확인
 
 [온도별 계산](docs/handoff/1d/water/water_local.jl) · [결과 81건](docs/handoff/1d/water/water_local.log) · [복원 로그](docs/handoff/1d/restored/pc-verify.log)
