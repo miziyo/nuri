@@ -7,13 +7,15 @@
         specific_heat_ratio=1.4, area_m2=0.01, stiffness_Pa_m3=1e10, damping_Pa_s_m6=1e10,
         initial_liquid_volume_m3=0, initial_pressure_Pa=nothing, initial_temperature_K=293.15)
 
-Simscape Gas-Charged Accumulator (TL)이다. 상태는 액체 부피 V_L과 액체 온도 T다. V_G = V_T − V_L,
+Simscape Gas-Charged Accumulator (TL)이다. 상태는 액체 압력 p_L과 액체 온도 T다. V_G = V_T − V_L,
 V_C = V_T − V_dead, 기체는 폴리트로프: p_G = p_pr (V_T/V_G)^k, p_pr = 게이지 충전 압력 + 대기압.
 액체 압력 p_L = p_G + p_HS, 포트 압력 p_A = p_L. 멈춤 (ṁ⁺ = max(ṁ, 0), ṁ⁻ = min(ṁ, 0)):
 p_HS = (V_L − V_C)(K_s + K_d ṁ⁺/ρ) (V_L ≥ V_C), V_L (K_s − K_d ṁ⁻/ρ) (V_L ≤ 0), 그 밖에는 0.
-질량: ρ V_L (ṗ_L/β − α Ṫ) + ρ V̇_L = ṁ_A, ṗ_L = S V̇_L. S = k p_G/V_G에 멈춤 안에서는 K_s ± K_d ṁ/ρ를 더한다.
-에너지: d(ρ u V_L)/dt = Φ_A + Q_H, 곧 V_L (ṗ_L (ρh/β − Tα) + Ṫ ρ (c_p − hα)) + ρ u V̇_L = Φ_A + Q_H.
-물성 (ρ, u, β, α, c_p)은 (T, 정적 압력 p_G + K_s 멈춤 항)에서 계산한다 (감쇠 항은 물성에 넣지 않는다, 추정).
+액체 부피 V_L은 p_L = p_G(V_L) + p_HS(V_L, ṁ)을 V_L에 대해 푼 값이다. S = ∂p_L/∂V_L = k p_G/V_G (+ 멈춤 안의 K_s ± K_d ṁ/ρ),
+V̇_L = ṗ_L/S다. 물성 (ρ, u, β, α, c_p)은 (T, p_L)에서 계산한다.
+- 질량: ρ V_L (ṗ_L/β − α Ṫ) + ρ ṗ_L/S = ṁ_A,
+- 에너지: V_L (ṗ_L (ρh/β − Tα) + Ṫ ρ (c_p − hα)) + ρ h ṗ_L/S = Φ_A + Q_H (ρ h V̇_L은 기체를 미는 일 p V̇_L을 포함한다).
+Simscape 대조 (PC, 2026-12-22): 상태 p_L, 물성 압력 p_L, 부피 항 ρ h V̇_L이 맞다 (C1 압력 오차 2.4e-3 → 8e-10).
 포트 대류는 액체 내부 에너지 u를 쓴다. 열 포트 H의 온도는 T다.
 내부 미지수: (ṁ, Φ, 풍상 온도 T_c, Q). 검사: V_T > 0, 0 < V_dead < V_T, 게이지 압력 ≥ 0, k ≥ 1, 면적 > 0, K_s > 0, K_d ≥ 0.
 """
@@ -109,53 +111,64 @@ function tl_accumulator_static_pressure(component::GasChargedAccumulatorTL, liqu
     return pressure, slope
 end
 
-# 멈춤 감쇠 압력 p_d와 기울기 (∂p_d/∂ṁ, 유효 강성에 더할 ∂p_d/∂V_L).
-function tl_accumulator_damping(component::GasChargedAccumulatorTL, liquid_volume_m3, mass_flow_kg_s, density)
-    liquid_capacity = component.capacity_m3 - component.dead_volume_m3
-    coefficient = component.damping_Pa_s_m6 / density
-    if liquid_volume_m3 >= liquid_capacity && mass_flow_kg_s > 0
-        displacement = liquid_volume_m3 - liquid_capacity
-        return displacement * coefficient * mass_flow_kg_s, displacement * coefficient, coefficient * mass_flow_kg_s
+"""
+    tl_accumulator_liquid_volume(component, pressure_Pa, mass_flow_kg_s, density)
+
+액체 압력 p_L에서 액체 부피 V_L과 S = ∂p_L/∂V_L (ṁ 고정)을 반환한다.
+기체 구간 (0 < V_L < V_C)은 V_L = V_T (1 − (p_pr/p_L)^(1/k))로 바로 푼다.
+멈춤 안은 p_G(V_L) + V_HS c − p_L = 0 (c = K_s + K_d ṁ⁺/ρ 또는 K_s − K_d ṁ⁻/ρ, V_HS = V_L − V_C 또는 V_L)을
+Newton법으로 푼다. 이 함수는 볼록 증가라서 Newton 반복은 근의 오른쪽에서 단조롭게 수렴한다.
+"""
+function tl_accumulator_liquid_volume(component::GasChargedAccumulatorTL, pressure_Pa, mass_flow_kg_s, density)
+    total_volume = component.capacity_m3
+    ratio = component.specific_heat_ratio
+    precharge_Pa = component.precharge_gauge_Pa + component.fluid.atmospheric_pressure_Pa
+    liquid_capacity = total_volume - component.dead_volume_m3
+    gas_pressure_at_capacity = precharge_Pa * (total_volume / component.dead_volume_m3)^ratio
+    if pressure_Pa > precharge_Pa && pressure_Pa < gas_pressure_at_capacity
+        volume = total_volume * (1 - (precharge_Pa / pressure_Pa)^(1 / ratio))
+        return volume, ratio * pressure_Pa / (total_volume - volume)
     end
-    if liquid_volume_m3 <= 0 && mass_flow_kg_s < 0
-        return -liquid_volume_m3 * coefficient * mass_flow_kg_s, -liquid_volume_m3 * coefficient,
-            -coefficient * mass_flow_kg_s
+    # 멈춤 강성 c와 멈춤 변위의 기준 부피.
+    if pressure_Pa >= gas_pressure_at_capacity
+        stop_volume = liquid_capacity
+        coefficient = component.stiffness_Pa_m3 + component.damping_Pa_s_m6 * max(mass_flow_kg_s, 0.0) / density
+    else
+        stop_volume = 0.0
+        coefficient = component.stiffness_Pa_m3 - component.damping_Pa_s_m6 * min(mass_flow_kg_s, 0.0) / density
     end
-    return 0.0, 0.0, 0.0
+    volume = stop_volume
+    slope = 0.0
+    for _ in 1:100
+        gas_volume = max(total_volume - volume, 1e-12 * total_volume)
+        gas_pressure = precharge_Pa * (total_volume / gas_volume)^ratio
+        slope = ratio * gas_pressure / gas_volume + coefficient
+        mismatch = gas_pressure + coefficient * (volume - stop_volume) - pressure_Pa
+        step = mismatch / slope
+        volume -= step
+        if abs(step) <= 1e-15 * total_volume
+            break
+        end
+    end
+    gas_volume = max(total_volume - volume, 1e-12 * total_volume)
+    slope = ratio * precharge_Pa * (total_volume / gas_volume)^ratio / gas_volume + coefficient
+    return volume, slope
 end
 
 function initial_states(component::GasChargedAccumulatorTL)
     temperature_K = component.initial_temperature_K
     if isnothing(component.initial_pressure_Pa)
-        return [component.initial_liquid_volume_m3, temperature_K]
+        pressure_Pa, _ = tl_accumulator_static_pressure(component, component.initial_liquid_volume_m3)
+        return [pressure_Pa, temperature_K]
     end
-    target_Pa = component.initial_pressure_Pa
-    lower = -component.capacity_m3
-    upper = component.capacity_m3
-    while first(tl_accumulator_static_pressure(component, lower)) > target_Pa
-        lower *= 2
-    end
-    for _ in 1:200
-        middle = (lower + upper) / 2
-        if first(tl_accumulator_static_pressure(component, middle)) > target_Pa
-            upper = middle
-        else
-            lower = middle
-        end
-        if upper - lower <= 1e-16 * component.capacity_m3
-            break
-        end
-    end
-    return [(lower + upper) / 2, temperature_K]
+    return [component.initial_pressure_Pa, temperature_K]
 end
 
 @inline function evaluate!(residual, jacobian, component::GasChargedAccumulatorTL, view, point, mode)
     fluid = component.fluid
-    liquid_volume_m3 = state(point, view, 1)
+    pressure_Pa = state(point, view, 1)
     temperature_K = state(point, view, 2)
-    static_Pa, _ = tl_accumulator_static_pressure(component, liquid_volume_m3)
-    density = tl_density(fluid, temperature_K, static_Pa).value
-    inner_energy_J_kg = tl_internal_energy(fluid, temperature_K, static_Pa).value
+    inner_energy_J_kg = tl_internal_energy(fluid, temperature_K, pressure_Pa).value
     columns = view.internals
     flow_column = columns[1]
     energy_column = columns[2]
@@ -169,11 +182,9 @@ end
     add_jacobian!(jacobian, port_node(view, 1), flow_column, 1.0)
     add_jacobian!(jacobian, port_node(view, 2), energy_column, 1.0)
 
-    # 포트 압력 p_A = p_s + p_d(ṁ).
-    damping_Pa, damping_flow_slope, _ = tl_accumulator_damping(component, liquid_volume_m3, mass_flow_kg_s, density)
-    residual[flow_column] += across(point, view, 1) - static_Pa - damping_Pa
+    # 포트 압력 p_A = p_L.
+    residual[flow_column] += across(point, view, 1) - pressure_Pa
     add_jacobian!(jacobian, flow_column, port_node(view, 1), 1.0)
-    add_jacobian!(jacobian, flow_column, flow_column, -damping_flow_slope)
 
     convection = ConvectionColumns(flow_column, energy_column, temperature_column, 0)
     evaluate_port_convection!(residual, jacobian, fluid, port_conductance(fluid, component.area_m2), view, point,
@@ -190,34 +201,50 @@ end
 
 @inline function state_derivatives!(dx, component::GasChargedAccumulatorTL, view, point, mode)
     fluid = component.fluid
-    liquid_volume_m3 = state(point, view, 1)
+    pressure_Pa = state(point, view, 1)
     temperature_K = state(point, view, 2)
     mass_flow_kg_s = point.z[view.internals[1]]
     energy_inflow_W = point.z[view.internals[2]] + point.z[view.internals[4]]
-    static_Pa, static_slope = tl_accumulator_static_pressure(component, liquid_volume_m3)
-    density = tl_density(fluid, temperature_K, static_Pa).value
-    inner_energy = tl_internal_energy(fluid, temperature_K, static_Pa).value
-    bulk_modulus = tl_bulk_modulus(fluid, temperature_K, static_Pa).value
-    expansion = tl_expansion(fluid, temperature_K, static_Pa).value
-    specific_heat = tl_specific_heat(fluid, temperature_K, static_Pa).value
-    enthalpy = inner_energy + static_Pa / density
-    _, _, damping_stiffness = tl_accumulator_damping(component, liquid_volume_m3, mass_flow_kg_s, density)
-    stiffness = static_slope + damping_stiffness
-    # [ρV S/β + ρ, −ρVα; V S (ρh/β − Tα) + ρu, ρV (c_p − hα)] [V̇; Ṫ] = [ṁ; Φ + Q].
-    mass_V = density * liquid_volume_m3 * stiffness / bulk_modulus + density
+    density = tl_density(fluid, temperature_K, pressure_Pa).value
+    inner_energy = tl_internal_energy(fluid, temperature_K, pressure_Pa).value
+    bulk_modulus = tl_bulk_modulus(fluid, temperature_K, pressure_Pa).value
+    expansion = tl_expansion(fluid, temperature_K, pressure_Pa).value
+    specific_heat = tl_specific_heat(fluid, temperature_K, pressure_Pa).value
+    enthalpy = inner_energy + pressure_Pa / density
+    liquid_volume_m3, stiffness = tl_accumulator_liquid_volume(component, pressure_Pa, mass_flow_kg_s, density)
+    # [ρV/β + ρ/S, −ρVα; V (ρh/β − Tα) + ρh/S, ρV (c_p − hα)] [ṗ_L; Ṫ] = [ṁ; Φ + Q].
+    mass_p = density * liquid_volume_m3 / bulk_modulus + density / stiffness
     mass_T = -density * liquid_volume_m3 * expansion
-    energy_V = liquid_volume_m3 * stiffness * (density * enthalpy / bulk_modulus - temperature_K * expansion) +
-        density * inner_energy
+    energy_p = liquid_volume_m3 * (density * enthalpy / bulk_modulus - temperature_K * expansion) +
+        density * enthalpy / stiffness
     energy_T = density * liquid_volume_m3 * (specific_heat - enthalpy * expansion)
-    determinant = mass_V * energy_T - mass_T * energy_V
+    determinant = mass_p * energy_T - mass_T * energy_p
     dx[view.states[1]] = (energy_T * mass_flow_kg_s - mass_T * energy_inflow_W) / determinant
-    dx[view.states[2]] = (mass_V * energy_inflow_W - energy_V * mass_flow_kg_s) / determinant
+    dx[view.states[2]] = (mass_p * energy_inflow_W - energy_p * mass_flow_kg_s) / determinant
     return nothing
 end
 
 # ---------------------------------------------------------------------------
 # 탱크 (TL)
 # ---------------------------------------------------------------------------
+
+# Simscape Tank (TL)의 열용량에 더해지는 액체 높이 [m] (PC 기록 맞춤, 단면적을 바꿔도 같다).
+const TANK_MINIMUM_LEVEL_M = 1e-3
+
+"""
+    tank_volume_at_level(tank, level_m)
+
+높이 L [m]의 액체 부피 V. 단면적 일정이면 A_tank L, 표면 (L 표, V 표) 1차 보간 (끝 구간 직선 연장)이다.
+"""
+function tank_volume_at_level(tank::TankIL, level_m)
+    if tank.volume_spec === :constant_area
+        return tank.tank_area_m2 * level_m
+    end
+    levels = tank.level_table_m
+    volumes = tank.volume_table_m3
+    k = clamp(searchsortedlast(levels, level_m), 1, length(levels) - 1)
+    return volumes[k] + (volumes[k + 1] - volumes[k]) * (level_m - levels[k]) / (levels[k + 1] - levels[k])
+end
 
 """
     TankTL(; inlet_heights_m=[0.1], inlet_areas_m2=[0.01], pressure_spec=:atmospheric, tank_pressure_Pa=101325,
@@ -227,7 +254,9 @@ end
 Simscape Tank (TL)이다. 포트는 입구 N개 (각 질량·에너지 절점)와 열 포트 H다. 상태는 액체 질량 M과 온도 T다.
 탱크 압력 P는 `TankIL`과 같다 (대기압, 지정, 입력). 부피 V = M/ρ(T, P)에 대해
 - 질량: dM/dt = Σ ṁ_i. 빈 탱크 모드에서는 0이다 (`TankIL`과 같다),
-- 에너지: M c_p Ṫ = Σ Φ_i − h Σ ṁ_i + Q (문서 식 M(c_p − hα)Ṫ = ΣΦ − (Σṁ + MαṪ)h + Q를 정리), h = u + P/ρ다.
+- 에너지: (M + ρ V_min) (∂u/∂T)_p Ṫ = Σ Φ_i + Q − (h + g L) Σ ṁ_i, h = u + P/ρ, V_min은 높이 1 mm의 액체 부피다.
+  문서 식은 M(c_p − hα)Ṫ = ΣΦ − (Σṁ + MαṪ)h + Q이지만, Simscape 기록 (PC, 2026-12-22)은 위 식에 맞는다
+  (c_p 대신 u의 온도 기울기, 1 mm 액체, 위치 에너지 g L). 대기압·단면적 일정 탱크에서만 확인했다.
 포트 i 압력: p_i + p_dyn,i = P + ρ g max(L − h_i, 0), 나가는 흐름에서 p_dyn,i = ṁ_i²/(2 ρ(T, P) A_i²).
 시작 질량 M(0) = ρ(T₀, P₀) V(0), P₀는 `TankIL`과 같다.
 포트 대류는 탱크 내부 에너지 u(T, P)를 쓴다. 열 포트 H의 온도는 T다. 출력: (V [m³], L [m], T [K]).
@@ -379,11 +408,14 @@ end
         mass_inflow_kg_s += point.z[view.internals[3i - 2]]
         energy_inflow_W += point.z[view.internals[3i - 1]]
     end
+    tank = component.tank
     density = tl_density(fluid, temperature_K, pressure).value
-    inner_energy = tl_internal_energy(fluid, temperature_K, pressure).value
-    specific_heat = tl_specific_heat(fluid, temperature_K, pressure).value
-    enthalpy = inner_energy + pressure / density
-    dx[view.states[2]] = (energy_inflow_W - enthalpy * mass_inflow_kg_s) / (mass_kg * specific_heat)
+    inner_energy = tl_internal_energy(fluid, temperature_K, pressure)
+    enthalpy = inner_energy.value + pressure / density
+    level = tank_level(tank, mass_kg / density)
+    # (M + ρ V_min) (∂u/∂T) Ṫ = ΣΦ + Q − (h + g L) Σ ṁ.
+    heat_capacity = (mass_kg + density * tank_volume_at_level(tank, TANK_MINIMUM_LEVEL_M)) * inner_energy.slope_T
+    dx[view.states[2]] = (energy_inflow_W - (enthalpy + tank.gravity_m_s2 * level) * mass_inflow_kg_s) / heat_capacity
     # 빈 탱크 (모드 1)는 더 비지 않는다.
     if mode == 1
         mass_inflow_kg_s = 0.0
