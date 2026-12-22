@@ -6,9 +6,9 @@ function model = simscape_lib_fluid_systems_il_accumulators(output_folder, name)
 % 모델은 benchmarks/lib_fluid_systems/il_accumulators_fixtures.jl의 A1, T1과 같다.
 % 매개변수 이름이 틀리면 그 블록의 대화 상자 매개변수 이름 목록을 오류 문구에 넣고 멈춘다.
 % 포트 수가 예상과 다르면 블록 경로와 LConn, RConn 수를 오류 문구에 넣고 멈춘다.
-% 주의 (PC에서 확인 필요): Tank (IL)의 포트 순서, 열거형 숫자 (pressure_spec 1 대기압, 2 지정, 3 입력;
-%   volume_spec 1 단면적 일정, 2 표), 탱크 시작 부피 변수 이름은 추정이다. 시작 부피 변수는 후보 이름을 차례로
-%   시도하고, 모두 없으면 '_specify'로 끝나는 매개변수 이름 목록을 오류 문구에 넣는다.
+% R2026a 블록에서 확인: Tank (IL) 포트는 LConn [A (B) V L (P)], 열거형 숫자는 pressure_spec 1 대기압, 2 지정, 3 입력;
+%   volume_spec 1 단면적 일정, 2 표. 시작값 변수는 축압기 p_I, 탱크 volume이다. 두 블록 모두 다른 시작값 변수
+%   (liquid_volume, level)의 기본 우선순위가 High라서 None으로 내려야 원하는 시작값이 적용된다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: A1 축압기마다 mdot [kg/s], p_a [Pa]. T1 탱크마다 V [m^3], L [m], 출구 mdot [kg/s], p_t [Pa].
 
@@ -80,8 +80,10 @@ else
     % 탱크 1: 대기압, 단면적 1e-3 m^2, 입구 A (0.1 m, 1e-3 m^2, 유입 원천), B (0.05 m, 1e-3 m^2, 출구), V(0) 1e-3.
     % 탱크 2: 지정 2e5 Pa, 표 (L [0 0.8 2] m, V [0 6e-4 2e-3] m^3), 입구 A (0.1 m, 1e-3 m^2), V(0) 1.5e-3.
     % 탱크 3: 입력 압력 5e4 sin(2πt) + 1.5e5 [Pa], 단면적 2e-3 m^2, 입구 A (0 m, 5e-4 m^2), V(0) 1e-3.
+    % 탱크 3은 액체 높이가 입구 높이 0 아래로 내려간다. 명세 504처럼 높이 검사 (level_check)를 끈다. 식은 바뀌지 않는다.
     % 출구마다 유량 센서 → 층류 누설 (d 1.5e-2 m, L 0.5 m) → 저장조 (대기압, 2e5, 1.5e5 Pa).
     roots = {'n0', 't2', 't3'};
+    no_check = {'level_check', 'simscape.enum.assert.action.none'};
     leakage = {'diameter', num(1.5e-2), 'diameter_unit', 'm', 'length', num(0.5), 'length_unit', 'm'};
     blocks{end + 1} = {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'R1'}, {}, [], {}};
     blocks{end + 1} = {[IL 'Elements/Reservoir (IL)'], {}, {'n0'}, {'L1'}, {}, [], {}};
@@ -108,7 +110,7 @@ else
         if k > 1
             blocks{end + 1} = {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {t}, {'R1'}, {}, [], {}};
         end
-        blocks{end + 1} = {[F 'Tank (IL)'], tank{1}, tank{2}, tank{3}, tank{4}, [output + 1, output + 2], ...
+        blocks{end + 1} = {[F 'Tank (IL)'], [tank{1}, no_check], tank{2}, tank{3}, tank{4}, [output + 1, output + 2], ...
             {{'V_liquid', 'volume', 'V', 'liquid_volume', 'V_L'}, tank{5}, 'm^3'}};
         blocks{end + 1} = {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {t, l}, {'L1', 'R1'}, {}, output + 3, {}};
         blocks{end + 1} = {[IL 'Elements/Laminar Leakage (IL)'], leakage, {l, r}, {'L1', 'R1'}, {}, [], {}};
@@ -134,8 +136,9 @@ else
     % 유입 질량 유량 0.5 sin(2πt) + 1 [kg/s], 탱크 3 압력 5e4 sin(2πt) + 1.5e5 [Pa].
     add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(0.5), 'bias', num(1), ...
         'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+    % 탱크 입력 P는 단위 없는 신호를 MPa로 읽으므로 단위 Pa를 반드시 준다.
     add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u2'], 'amplitude', num(5e4), 'bias', num(1.5e5), ...
-        'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+        'amplitude_unit', 'Pa', 'bias_unit', 'Pa', 'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
 end
 for k = 1:numel(blocks)
     item = blocks{k};
@@ -155,6 +158,10 @@ for k = 1:numel(blocks)
     if numel(signals) ~= numel(item{5}) + numel(item{6})
         error('%s: 신호 포트가 %d개다. 입력 %d개, 출력 %d개를 예상했다 (LConn %d, RConn %d).', item{1}, numel(signals), ...
             numel(item{5}), numel(item{6}), numel(ports.LConn), numel(ports.RConn));
+    end
+    if ~isempty(item{5}) && endsWith(item{1}, 'Tank (IL)')
+        % 탱크의 입력 P는 출력 V, L 뒤에 온다. 입력을 앞으로 옮긴다.
+        signals = signals([end, 1:end - 1]);
     end
     for j = 1:numel(item{3})
         nodes = connect_node(model, nodes, item{3}{j}, conserving(j));
@@ -212,12 +219,16 @@ end
 end
 
 function set_initial(block, candidates, value, unit)
-% 시작값 변수 후보를 차례로 시도해 높은 우선순위로 정한다.
+% 시작값 변수 후보를 차례로 시도해 높은 우선순위로 정한다. 나머지 시작값 변수는 우선순위를 None으로 내린다.
 names = fieldnames(get_param(block, 'DialogParameters'));
 for k = 1:numel(candidates)
     if any(strcmp(names, [candidates{k} '_specify']))
         set_param(block, [candidates{k} '_specify'], 'on', [candidates{k} '_priority'], 'High', ...
             candidates{k}, num2str(value, 17), [candidates{k} '_unit'], unit);
+        others = erase(names(endsWith(names, '_priority')), '_priority');
+        for other = setdiff(others, candidates(k))'
+            set_param(block, [other{1} '_specify'], 'on', [other{1} '_priority'], 'None');
+        end
         return
     end
 end
