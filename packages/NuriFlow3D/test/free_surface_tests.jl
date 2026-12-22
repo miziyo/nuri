@@ -168,6 +168,54 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
                                                          gravity=(1.0, 0.0, -9.81))
     end
 
+    @testset "표면 장력: 구의 곡률" begin
+        errors = Float64[]
+        for cells in (10, 20, 40)
+            grid = StaggeredGrid((0.0, 0.0, 0.0), 0.5 / cells, (2 * cells, 2 * cells, 2 * cells))
+            fraction = scalar_field(grid)
+            NuriFlow3D.set_liquid_fraction!(fraction, grid, Sphere((0.513, 0.487, 0.504), 0.25); parts=4)
+            curvature = measure_curvature!(scalar_field(grid), fraction, grid)
+            relative = [abs(curvature[cell] / 8 - 1) for cell in interior_cells(grid) if !isnan(curvature[cell])]
+            push!(errors, sum(relative) / length(relative))
+        end
+        @test errors[2] < 0.05
+        @test errors[3] < errors[2] < errors[1]
+        # 수평 수면은 벽에서도 곡률이 0이다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
+        flat = scalar_field(grid)
+        NuriFlow3D.set_liquid_fraction!(flat, grid, liquid_below_level(3, 0.45))
+        level_curvature = measure_curvature!(scalar_field(grid), flat, grid)
+        @test all(value -> isnan(value) || abs(value) < 1e-9, level_curvature)
+    end
+
+    @testset "표면 장력: 정지한 물방울" begin
+        diameter = 4e-3
+        sigma = 0.072
+        grid = StaggeredGrid((0.0, 0.0, 0.0), diameter / 16, (32, 32, 32))
+        drop = Sphere((diameter, 1.01 * diameter, 0.99 * diameter), diameter / 2)
+        simulation = FreeSurfaceSimulation(grid, slip_box(), drop; fluids=TEST_WATER_AIR, gravity=(0.0, 0.0, 0.0), surface_tension=sigma)
+        start = liquid_volume(simulation)
+        speed_scale = sqrt(sigma / (1000.0 * diameter))
+        fastest = 0.0
+        for n in 1:100
+            step!(simulation)
+            fastest = max(fastest, maximum(abs, simulation.u))
+        end
+        inside = pressure_at(simulation, (diameter, diameter, diameter))
+        outside = pressure_at(simulation, (0.1, 0.1, 0.1) .* diameter)
+        @test inside - outside ≈ 4 * sigma / diameter rtol = 0.05
+        @test fastest <= 0.02 * speed_scale
+        @test liquid_volume(simulation) ≈ start rtol = 1e-6
+        # 중력이 있는 정지 수면은 표면 장력을 켜도 움직이지 않는다.
+        pool_grid = StaggeredGrid((0.0, 0.0, 0.0), 1e-3, (16, 16, 16))
+        pool = FreeSurfaceSimulation(pool_grid, slip_box(), liquid_below_level(3, 8.3e-3); fluids=TEST_WATER_AIR, surface_tension=sigma)
+        for n in 1:20
+            step!(pool)
+        end
+        @test maximum(abs, pool.u) < 1e-6
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, slip_box(), drop; fluids=TEST_WATER_AIR, surface_tension=-1.0)
+    end
+
     @testset "떠 있는 몸: 부피와 관성, 자세" begin
         ball = FloatingBody(Sphere((0.5, 0.5, 0.5), 0.125); density=100.0)
         @test ball.volume ≈ 4 / 3 * pi * 0.125^3 rtol = 1e-3
@@ -319,6 +367,20 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test "boundary.z_max" in [decision.name for decision in filled.decisions]
         fill_table["boundary"]["x_min"]["level"] = 0.3
         @test_throws ArgumentError NuriFlow3D.run_flow3d(fill_table)
+        # 물 도형마다 처음 속도: 겹치지 않는 바닥 물은 멈춰 있고 물방울만 떨어진다. 운동 에너지는 m v²/2다.
+        shapes = Any[table("type" => "box", "center" => [0.0, 0.0, 0.0], "size" => [2.0, 2.0, 0.4]),
+                     table("type" => "box", "center" => [0.5, 0.5, 0.6], "size" => [0.2, 0.2, 0.2], "velocity" => [0.0, 0.0, -2.0])]
+        velocity = NuriFlow3D.initial_liquid_velocity(table("shapes" => shapes), ".", 0.05)
+        @test velocity((0.5, 0.5, 0.6)) == (0.0, 0.0, -2.0)
+        @test velocity((0.5, 0.5, 0.1)) == (0.0, 0.0, 0.0)
+        @test velocity((0.5, 0.5, 0.72)) == (0.0, 0.0, -2.0)
+        @test velocity((0.5, 0.5, 0.8)) == (0.0, 0.0, 0.0)
+        falling = NuriFlow3D.run_flow3d(table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
+                                              "free_surface" => table("shapes" => shapes, "gravity" => [0.0, 0.0, -1e-6]),
+                                              "grid" => table("cell_size" => 0.05), "time" => table("end_time" => 0.01)))
+        @test Dict(falling.report)["kinetic_energy_J"] ≈ 0.5 * 1000 * 0.2^3 * 2.0^2 rtol = 0.05
+        shapes[2]["velocity"] = [0.0, -2.0]
+        @test_throws ArgumentError NuriFlow3D.initial_liquid_velocity(table("shapes" => shapes), ".", 0.05)
         both = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
                      "free_surface" => table("level" => 0.5, "shapes" => Any[]))
         @test_throws ArgumentError NuriFlow3D.run_flow3d(both)
@@ -341,10 +403,11 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test "time.stopped" in [decision.name for decision in sunk.decisions]
         float_table["floating"]["mass"] = 1.0
         @test_throws ArgumentError NuriFlow3D.run_flow3d(float_table)
-        # 작은 물방울 크기에서는 표면 장력 주의를 남긴다.
+        # 작은 크기에서는 표면 장력을 켜고, 큰 수조에서는 끈다. 사용자가 정한 값은 그대로 쓴다.
         log = NuriFlow3D.NuriCore.DecisionLog()
-        bond = NuriFlow3D.record_surface_tension_decision!(log, TEST_WATER_AIR, 9.81, 0.005)
-        @test bond < 100
-        @test occursin("주의", first(log).reason)
+        @test NuriFlow3D.decide_surface_tension!(log, table(), TEST_WATER_AIR, 9.81, 0.005) == 0.072
+        @test NuriFlow3D.decide_surface_tension!(log, table(), TEST_WATER_AIR, 9.81, 0.5) == 0.0
+        @test NuriFlow3D.decide_surface_tension!(log, table("surface_tension" => 0.03), TEST_WATER_AIR, 9.81, 0.5) == 0.03
+        @test occursin("Bond", first(log).reason)
     end
 end
