@@ -1,5 +1,5 @@
-# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과, 뜬 공의 감쇠를 선형 이론과 비교한다.
-# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir] [heave]
+# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과, 뜬 공의 감쇠와 표면 장력 진동을 선형 이론과 비교한다.
+# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir] [heave] [capillary] [waves]
 # 기준 자료: benchmarks/openfoam/dambreak3d.sh로 풀고 extract_dambreak.jl로 줄인 CSV (benchmarks/data/flow3d/).
 # 물 1000 kg/m³, 1e-6 m²/s, 공기 1.2 kg/m³, 1.5e-5 m²/s, 표면 장력 없음, 닫힌 수조.
 module LongFreeSurfaceBenchmark
@@ -251,6 +251,164 @@ function check_heave()
     end
 end
 
+# 약간 길쭉한 물방울 r = R (1 + ε P₂(cos θ)). 부호 거리는 표면 근처에서만 맞으면 된다.
+struct StretchedDrop <: NuriGeometry.Shape
+    radius::Float64
+    stretch::Float64
+end
+
+function NuriGeometry.signed_distance(drop::StretchedDrop, x)
+    r = sqrt(x[1]^2 + x[2]^2 + x[3]^2)
+    if r == 0
+        return -drop.radius
+    end
+    cosine = x[3] / r
+    slope = 3 * drop.stretch * cosine * sqrt(max(0.0, 1 - cosine^2))
+    return (r - drop.radius * (1 + drop.stretch * (3 * cosine^2 - 1) / 2)) / sqrt(1 + slope^2)
+end
+
+function NuriGeometry.bounding_box(drop::StretchedDrop)
+    far = drop.radius * (1 + abs(drop.stretch))
+    return NuriGeometry.BoundingBox((-far, -far, -far), (far, far, far))
+end
+
+const TENSION = 0.072
+
+# 영점 사이의 시간으로 잰 주기와, 한 주기마다의 진폭 비.
+function oscillation(times, modes)
+    crossings = Float64[]
+    for n in 1:length(modes) - 1
+        if modes[n] * modes[n + 1] < 0
+            push!(crossings, times[n] - modes[n] * (times[n + 1] - times[n]) / (modes[n + 1] - modes[n]))
+        end
+    end
+    period = 2 * (crossings[end] - crossings[1]) / (length(crossings) - 1)
+    late = maximum(abs, modes[times .> times[end] - 0.6 * period])
+    return (period=period, amplitude=late / abs(modes[1]))
+end
+
+# 중력 없이 떨리는 물방울 (반지름 2 mm). 대칭이라 1/8만 푼다. 모양은 ∫ f (2z² − x² − y²) dV로 잰다.
+# 이론 (Lamb, Hydrodynamics §275, n = 2): ω² = n(n+1)(n−1)(n+2) σ / ([(n+1) ρ_l + n ρ_g] R³)
+function drop_oscillation(cells)
+    radius = 2e-3
+    grid = StaggeredGrid((0.0, 0.0, 0.0), radius / cells, (2 * cells, 2 * cells, 2 * cells))
+    slip = SlipBC()
+    simulation = FreeSurfaceSimulation(grid, DomainBoundaries((slip, slip, slip), (slip, slip, slip)), StretchedDrop(radius, 0.05);
+                                       fluids=WATER_AIR, gravity=(0.0, 0.0, 0.0), surface_tension=TENSION)
+    theory = 2 * pi / sqrt(24 * TENSION / ((3 * 1000.0 + 2 * 1.2) * radius^3))
+    function shape_mode()
+        total = 0.0
+        for cell in interior_cells(grid)
+            x = cell_center(grid, cell)
+            total += simulation.fraction[cell] * (2 * x[3]^2 - x[1]^2 - x[2]^2)
+        end
+        return total
+    end
+    return follow_mode(simulation, shape_mode, theory)
+end
+
+# 중력 없는 잔물결 (반 파장 L = 20 mm, 깊이 L/2). 이론: ω² = σ k³ / ((ρ_l + ρ_g) coth(k d))
+function capillary_wave(cells)
+    length_x = 0.02
+    k = pi / length_x
+    depth = length_x / 2
+    grid = StaggeredGrid((0.0, 0.0, 0.0), length_x / cells, (cells, 4, cells))
+    slip = SlipBC()
+    function water(center, size)
+        mean_cosine = (sin(k * (center[1] + size / 2)) - sin(k * (center[1] - size / 2))) / (k * size)
+        return (depth + 0.01 * length_x * mean_cosine - (center[3] - size / 2)) / size
+    end
+    simulation = FreeSurfaceSimulation(grid, DomainBoundaries((slip, slip, slip), (slip, slip, slip)), water;
+                                       fluids=WATER_AIR, gravity=(0.0, 0.0, 0.0), surface_tension=TENSION)
+    theory = 2 * pi / sqrt(TENSION * k^3 * tanh(k * depth) / (1000.0 + 1.2))
+    wave_mode() = sum(cos(k * cell_center(grid, cell)[1]) * simulation.fraction[cell] for cell in interior_cells(grid))
+    return follow_mode(simulation, wave_mode, theory)
+end
+
+function follow_mode(simulation, measure, theory)
+    volume = liquid_volume(simulation)
+    times = [0.0]
+    modes = [measure()]
+    while simulation.time < 2.3 * theory
+        step!(simulation)
+        push!(times, simulation.time)
+        push!(modes, measure())
+    end
+    result = oscillation(times, modes)
+    return (steps=simulation.steps, error=result.period / theory - 1, amplitude=result.amplitude,
+            volume_change=liquid_volume(simulation) / volume - 1)
+end
+
+function check_capillary()
+    @testset "표면 장력 진동" begin
+        for (name, run, sizes) in (("drop", drop_oscillation, (8, 12)), ("wave", capillary_wave, (16, 32)))
+            for cells in sizes
+                result = run(cells)
+                @printf("FREE_SURFACE capillary %s cells=%d steps=%d period_error=%.4f late_amplitude=%.3f volume_change=%.1e\n",
+                        name, cells, result.steps, result.error, result.amplitude, result.volume_change)
+                @test abs(result.error) <= 0.05
+                @test abs(result.volume_change) <= 1e-6
+            end
+        end
+    end
+end
+
+# 파도 수조: 파도 구역 1파장, 시험 구간 2파장, 흡수 구역 1파장. 마지막 네 주기의 수면을 첫 조화 함수에 맞춰
+# 자리마다 진폭과 위상을 잰다. 반사율은 진폭의 (최대 − 최소)/(최대 + 최소)다.
+function wave_tank(period, cells)
+    height = 0.04
+    depth = 0.5
+    wave = StokesWave(height=height, period=period, still_level=depth, bottom=0.0)
+    zone = wave_length(wave)
+    h = depth / cells
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (32 * ceil(Int, 4 * zone / h / 32), 4, 8 * ceil(Int, 1.32 * cells / 8)))
+    slip = SlipBC()
+    boundaries = DomainBoundaries((WaveBC(wave), slip, slip), (AbsorbingBC(depth, zone, period), slip, OpenBC()))
+    simulation = FreeSurfaceSimulation(grid, boundaries, liquid_below_level(3, depth); fluids=WATER_AIR)
+    start = liquid_volume(simulation)
+    stations = grid.dims[1]
+    products = zeros(3, 3)
+    moments = zeros(stations, 3)
+    while simulation.time < 14 * period
+        step!(simulation; dt=min(stable_time_step(simulation), period / 40))
+        if simulation.time < 10 * period
+            continue
+        end
+        angle = 2 * pi * simulation.time / period
+        basis = [1.0, cos(angle), sin(angle)]
+        products .+= simulation.last_dt .* basis .* basis'
+        for i in 1:stations
+            level = sum(@view simulation.fraction[i + 1, 3, 2:end - 1]) * h - depth
+            moments[i, :] .+= simulation.last_dt * level .* basis
+        end
+    end
+    harmonics = moments / products
+    test_section = [i for i in 1:stations if zone < (i - 0.5) * h < 3 * zone]
+    amplitudes = [hypot(harmonics[i, 2], harmonics[i, 3]) for i in test_section]
+    phases = [atan(harmonics[i, 3], harmonics[i, 2]) for i in test_section]
+    for n in 2:length(phases)
+        phases[n] -= 2 * pi * round((phases[n] - phases[n - 1]) / (2 * pi))
+    end
+    slope = ([ones(length(phases)) (test_section .* h)] \ phases)[2]
+    balance = liquid_volume(simulation) - start - simulation.entered_volume + simulation.left_volume
+    return (steps=simulation.steps, height=2 * sum(amplitudes) / length(amplitudes) / height, length=2 * pi / abs(slope) / zone,
+            reflection=(maximum(amplitudes) - minimum(amplitudes)) / (maximum(amplitudes) + minimum(amplitudes)), balance=balance / start)
+end
+
+function check_waves()
+    @testset "규칙파와 흡수 경계" begin
+        for (period, cells) in ((1.2, 16), (1.2, 32), (2.0, 16))
+            result = wave_tank(period, cells)
+            @printf("FREE_SURFACE waves period=%.1f cells=%d steps=%d height=%.4f length=%.4f reflection=%.4f balance=%.1e\n",
+                    period, cells, result.steps, result.height, result.length, result.reflection, result.balance)
+            @test abs(result.height - 1) <= 0.05
+            @test abs(result.length - 1) <= 0.05
+            @test result.reflection <= 0.10
+            @test abs(result.balance) <= 1e-6
+        end
+    end
+end
+
 function write_free_surface_table(recorder)
     path = get(ENV, "NURI_FREE_SURFACE_HISTORY", "")
     if !isempty(path)
@@ -272,6 +430,12 @@ function main(selected)
         end
         if isempty(selected) || "heave" in selected
             check_heave()
+        end
+        if isempty(selected) || "capillary" in selected
+            check_capillary()
+        end
+        if isempty(selected) || "waves" in selected
+            check_waves()
         end
     end
 end

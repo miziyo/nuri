@@ -1,19 +1,20 @@
 # 자유 수면 유동: 액체와 기체 두 유체의 비압축성 Navier–Stokes (한 유체 식).
-#   ∂(ρu)/∂t + ∇·(ρu u) = −∇p + ∇·(μ(∇u + ∇uᵀ)) + ρ g,   ∇·u = 0,   ∂f/∂t + ∇·(u f) = 0
-# f는 칸 안 액체의 부피 비율이다. 표면 장력은 넣지 않는다.
+#   ∂(ρu)/∂t + ∇·(ρu u) = −∇p + ∇·(μ(∇u + ∇uᵀ)) + ρ g + σ κ n δ_s,   ∇·u = 0,   ∂f/∂t + ∇·(u f) = 0
+# f는 칸 안 액체의 부피 비율이다. σ는 표면 장력, κ는 수면의 곡률이다 (`surface_tension.jl`).
 
 const POISSON_RELATIVE_TOLERANCE = 1e-7
 const GRAVITY_WAVE_FACTOR = 0.5
 const VISCOUS_SAFETY = 0.5
 const RESOLVED_FULL = 0.99
 const SMALLEST_OPEN_SHARE = 1e-3
+const CURVATURE_PARTS = 4
 
 """
     FreeSurfaceSimulation
 
 자유 수면 유동 해석의 상태.
 
-- `grid`, `boundaries` (벽, 미끄럼 벽, 액체 유입 `LiquidInflowBC`, 열린 경계 `OpenBC`), `fluids` (`FluidPair`), `gravity` g (m/s²)
+- `grid`, `boundaries` (벽, 미끄럼 벽, 액체 유입 `LiquidInflowBC`, 열린 경계 `OpenBC`, 파도 `WaveBC`, 흡수 `AbsorbingBC`), `fluids` (`FluidPair`), `gravity` g (m/s²)
 - `fraction`: 액체 부피 비율 f, `u`: 속도 (m/s), `pressure`: 압력 (Pa, 기준 칸에서 0)
 - `body`: 정지한 몸의 BDIM 계수, `shape`: 몸 (없으면 `nothing`)
 - `pressure_reference`: 압력을 0으로 두는 칸. 중력 반대쪽으로 가장 먼 기체 칸이다.
@@ -21,6 +22,7 @@ const SMALLEST_OPEN_SHARE = 1e-3
 - `velocity_lead`: 속도가 수면보다 앞선 시간 (s, 약 Δt/2). `step!` 설명을 본다.
 - `entered_volume`, `left_volume`: 처음부터 경계를 지나 들어온 액체와 나간 액체의 부피 (m³)
 - `floating`: 떠 있는 몸 (`FloatingBody`, 없으면 `nothing`)
+- `surface_tension` σ (N/m, 0이면 끔), `curvature` κ와 지난 단계의 `old_curvature` (1/m, 수면 근처가 아니면 NaN)
 """
 mutable struct FreeSurfaceSimulation
     grid::StaggeredGrid
@@ -58,6 +60,10 @@ mutable struct FreeSurfaceSimulation
     entered_volume::Float64
     left_volume::Float64
     floating::Union{Nothing, FloatingBody}
+    surface_tension::Float64
+    curvature::Array{Float64, 3}
+    old_curvature::Array{Float64, 3}
+    column_work::Array{Float64, 3}
 end
 
 """
@@ -156,23 +162,27 @@ end
 
 """
     FreeSurfaceSimulation(grid, boundaries, liquid; fluids, gravity=(0, 0, -9.81), shape=nothing,
-                          cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing, floating=nothing)
+                          cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing, floating=nothing, surface_tension=0)
 
 처음 액체 영역 `liquid`에서 해석 상태를 만든다. `liquid`는 도형 (`Shape`, 안쪽이 액체)이거나
 칸마다의 부피 비율을 주는 함수 `(center, h) -> f`이다.
 `cfl` C는 Σ_d |u_d| Δt/h의 한계이고 0.5 이하여야 한다 (Weymouth·Yue 2010의 부피 비율 한계).
 벽에 닿은 몸은 벽 바깥으로 늘여서 잰다 (`ground_shape`). 몸의 벽은 미끄럼 벽이다 (`measure_slip_body`).
 `floating`은 물에 떠 있는 몸 (`FloatingBody`)이다. 처음 액체 영역은 몸이 없는 것처럼 정한다.
-기준 속도의 기본값은 √(|g| L), L은 중력 방향 영역 길이 (중력이 없으면 처음 속도)다.
+`surface_tension`은 표면 장력 σ (N/m)다. 수면은 벽과 90°로 만난다.
+기준 속도의 기본값은 √(|g| L) (L은 중력 방향 영역 길이), 처음 속도, √(σ/(ρ_l ℓ)) (ℓ은 영역의 짧은 변) 가운데 큰 값이다.
 """
 function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries, liquid; fluids::FluidPair,
                                gravity=(0.0, 0.0, -9.81), shape=nothing, cfl::Real=0.4,
                                initial_velocity=(0.0, 0.0, 0.0), reference_velocity=nothing,
-                               floating::Union{Nothing, FloatingBody}=nothing)
+                               floating::Union{Nothing, FloatingBody}=nothing, surface_tension::Real=0.0)
     check_fluids(fluids)
     check_free_surface_boundaries(boundaries, gravity)
     if cfl <= 0 || cfl > 0.5
         throw(ArgumentError("cfl must be in (0, 0.5] for the volume fraction transport, got $(cfl)"))
+    end
+    if surface_tension < 0
+        throw(ArgumentError("surface tension must not be negative, got $(surface_tension)"))
     end
     gravity_vector = (Float64(gravity[1]), Float64(gravity[2]), Float64(gravity[3]))
     body = shape === nothing ? empty_body(grid) : measure_slip_body(grid, ground_shape(shape, grid))
@@ -180,15 +190,15 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         attach_floating_body!(body, floating, grid)
     end
     fraction = scalar_field(grid)
-    set_liquid_fraction!(fraction, grid, liquid)
+    set_liquid_fraction!(fraction, grid, liquid; parts=surface_tension > 0 ? CURVATURE_PARTS : 1)
     if floating !== nothing
         floating.initial_liquid = outer_liquid_cells(fraction, floating, grid)
     end
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
-    speed = reference_velocity === nothing ? automatic_reference_velocity(grid, gravity_vector, u) : Float64(reference_velocity)
+    speed = reference_velocity === nothing ? automatic_reference_velocity(grid, gravity_vector, u, Float64(surface_tension) / fluids.liquid_density) : Float64(reference_velocity)
     if speed <= 0
-        throw(ArgumentError("a free surface run needs gravity, an initial velocity or a positive reference_velocity"))
+        throw(ArgumentError("a free surface run needs gravity, surface tension, an initial velocity or a positive reference_velocity"))
     end
     face_coefficient = ones((array_size(grid)..., 3))
     simulation = FreeSurfaceSimulation(grid, boundaries, fluids, gravity_vector, body, shape,
@@ -197,7 +207,8 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         vector_field(grid), vector_field(grid),
         scalar_field(grid), scalar_field(grid), scalar_field(grid),
         MultigridPoisson(grid, face_coefficient; fixed_pressure_sides=open_sides(boundaries)), CartesianIndex(2, 2, 2), speed,
-        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0, floating)
+        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0, floating,
+        Float64(surface_tension), fill(NaN, array_size(grid)), scalar_field(grid), scalar_field(grid))
     simulation.pressure_reference = highest_gas_cell(simulation)
     simulation.viscous_rate = viscous_rate(simulation)
     apply_velocity_bc!(u, grid, boundaries, 0.0)
@@ -226,10 +237,10 @@ end
 # 자유 수면에서 쓸 수 있는 경계 조건인지 본다. 들어오는 유체의 액체 비율을 모르는 조건은 오류를 낸다.
 function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
     conditions = (boundaries.lower..., boundaries.upper...)
-    has_inflow = any(condition -> condition isa LiquidInflowBC, conditions)
+    has_inflow = any(condition -> condition isa LiquidInflowBC || condition isa WaveBC, conditions)
     has_open = any(condition -> condition isa OpenBC, conditions)
     if has_inflow && !has_open
-        throw(ArgumentError("liquid inflow needs at least one open boundary where gas or liquid can leave"))
+        throw(ArgumentError("liquid inflow and waves need at least one open boundary where gas or liquid can leave"))
     end
     if has_open && count(!=(0), gravity) != 1
         throw(ArgumentError("open boundaries need gravity along one coordinate axis, got $(gravity)"))
@@ -238,13 +249,25 @@ function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
         if condition isa LiquidInflowBC && condition.speed < 0
             throw(ArgumentError("liquid inflow speed must not be negative, got $(condition.speed)"))
         end
-        if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC
+        if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC || condition isa WaveBC || condition isa AbsorbingBC
             continue
         end
         if condition isa VelocityBC && condition.velocity isa ConstantVelocity
             continue
         end
-        throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow and open boundaries"))
+        throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow, open, wave and absorbing boundaries"))
+    end
+    vertical = argmax(abs.(gravity))
+    for (condition, axis, side) in relaxation_zones(boundaries)
+        if count(!=(0), gravity) != 1 || axis == vertical
+            throw(ArgumentError("wave and absorbing boundaries need gravity along one axis and must be on a side face"))
+        end
+        if condition isa WaveBC && (condition.vertical != vertical || condition.upward * gravity[vertical] >= 0)
+            throw(ArgumentError("the wave boundary's vertical axis does not point against gravity $(gravity)"))
+        end
+        if condition.zone_length <= 0 || zone_period(condition) <= 0
+            throw(ArgumentError("a relaxation zone needs positive length and period, got $(condition.zone_length) m, $(zone_period(condition)) s"))
+        end
     end
     for axis in 1:3
         for condition in (boundaries.lower[axis], boundaries.upper[axis])
@@ -256,21 +279,23 @@ function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
     return nothing
 end
 
-function automatic_reference_velocity(grid::StaggeredGrid, gravity, u)
+function automatic_reference_velocity(grid::StaggeredGrid, gravity, u, kinematic_tension::Float64)
     longest = 0.0
     for d in 1:3
         longest += abs(gravity[d]) * grid.dims[d] * grid.h
     end
-    return max(sqrt(longest), maximum(abs, u))
+    return max(sqrt(longest), maximum(abs, u), sqrt(kinematic_tension / (minimum(grid.dims) * grid.h)))
 end
 
 """
-    set_liquid_fraction!(fraction, grid, liquid)
+    set_liquid_fraction!(fraction, grid, liquid; parts=1)
 
 처음 부피 비율을 채운다. 도형이면 칸 중심의 부호 거리 d (안쪽 음수)와 법선 n = ∇d로 칸 안 경계면을
 평면으로 보고 부피를 잰다: f = V(n, α), α = Σ n_i/2 − d/h. 평면 경계면 (정지 수면)에서 정확하다.
+`parts`를 주면 칸을 방향마다 그 수로 나눠 잰다. 평면으로 보면 굽은 수면의 부피가 약 κh/24만큼 틀리고, 높이 함수 곡률은
+칸을 줄여도 2% 틀린 채로 남는다. 표면 장력이 있으면 `CURVATURE_PARTS`를 쓴다.
 """
-function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid::Shape)
+function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid::Shape; parts::Integer=1)
     h = grid.h
     threaded_slabs(interior_cells(grid)) do cell
         center = cell_center(grid, cell)
@@ -280,14 +305,26 @@ function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid::Shape)
         elseif distance <= -h * sqrt(3.0) / 2
             fraction[cell] = 1.0
         else
-            normal = distance_gradient(liquid, center, h / 100)
-            fraction[cell] = plane_volume(normal, (normal[1] + normal[2] + normal[3]) / 2 - distance / h)
+            fraction[cell] = divided_liquid_share(liquid, center, h, parts)
         end
     end
     return fill_scalar_ghosts!(fraction, grid)
 end
 
-function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid)
+# 칸을 parts³개로 나눠 평면으로 잰 액체 비율의 평균.
+function divided_liquid_share(liquid::Shape, center, h::Float64, parts::Integer)
+    small = h / parts
+    total = 0.0
+    for part in CartesianIndices((1:parts, 1:parts, 1:parts))
+        point = parts == 1 ? center : ntuple(a -> center[a] + (part[a] - (parts + 1) / 2) * small, 3)
+        distance = signed_distance(liquid, point)
+        normal = distance_gradient(liquid, point, small / 100)
+        total += plane_volume(normal, (normal[1] + normal[2] + normal[3]) / 2 - distance / small)
+    end
+    return total / parts^3
+end
+
+function set_liquid_fraction!(fraction, grid::StaggeredGrid, liquid; parts::Integer=1)
     for cell in interior_cells(grid)
         fraction[cell] = clamp(Float64(liquid(cell_center(grid, cell), grid.h)), 0.0, 1.0)
     end
@@ -337,10 +374,11 @@ end
 """
     stable_time_step(simulation::FreeSurfaceSimulation) -> Float64
 
-네 한계 가운데 작은 값 (s):
+다섯 한계 가운데 작은 값 (s):
 
 - 이송: C h / max_칸 Σ_d |u_d|
 - 중력파: ½ √(h/|g|). 칸 크기 파동의 진동수 √(π g/h)를 따라가는 한계다.
+- 표면 장력: `capillary_time_step`
 - 점성: ½ / (면마다의 점성 감쇠율 최댓값)
 - 지난 간격의 1.5배 (처음 단계 뒤): 정지 상태에서 갑자기 빨라지는 흐름
 """
@@ -353,6 +391,7 @@ function stable_time_step(simulation::FreeSurfaceSimulation)
     if gravity_size > 0
         dt = min(dt, GRAVITY_WAVE_FACTOR * sqrt(h / gravity_size))
     end
+    dt = min(dt, capillary_time_step(simulation.fluids, simulation.surface_tension, h))
     if simulation.viscous_rate > 0
         dt = min(dt, VISCOUS_SAFETY / simulation.viscous_rate)
     end
@@ -400,6 +439,7 @@ function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simu
     end
     transport!(simulation, Float64(dt), next_time)
     move_floating_body!(simulation, Float64(dt))
+    relax_waves!(simulation, Float64(dt), next_time)
     # 수송 뒤 속도가 앞선 시간은 lead − Δt다. 다시 Δt/2 앞서게 만든다. 간격이 일정하면 kick = Δt이다.
     kick = max(dt / 2, dt + dt / 2 - simulation.velocity_lead)
     apply_forces_and_project!(simulation, kick, next_time)
@@ -421,6 +461,7 @@ function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float6
     close_body_faces!(simulation)
     update_density_coefficients!(simulation)
     extrapolate_open_faces!(simulation)
+    add_surface_tension!(simulation, dt)
     # φ = Δt p/ρ_g. 지난 압력에서 시작한다.
     to_potential = dt / simulation.fluids.gas_density
     simulation.potential .= simulation.pressure .* to_potential
@@ -432,6 +473,53 @@ function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float6
     reference = isempty(open_sides(simulation.boundaries)) ? simulation.potential[simulation.pressure_reference] : 0.0
     simulation.pressure .= (simulation.potential .- reference) ./ to_potential
     fill_pressure_ghosts!(simulation.pressure, grid)
+    return simulation
+end
+
+"""
+    add_surface_tension!(simulation, dt)
+
+표면 장력을 속도에 더한다:
+
+    u ← u + (Δt/ρ_g) L σ κ (f(I) − f(I − e))/h
+
+L은 압력 방정식의 면 계수다. 표면 장력이 있으면 L의 밀도는 운동량 검사 체적의 밀도와 같다 (`update_density_coefficients!`).
+그래서 κ가 일정하면 압력 p = σ κ f가 이 힘을 정확히 상쇄하고, 물방울이 받는 힘의 합도 0에 가깝다.
+
+- κ에는 지난 단계에서 바뀐 양의 `CURVATURE_LEAD`배를 더한다. 칸 크기 잔물결의 떨림을 줄인다. 큰 물결에는 거의 영향이 없다.
+- 두 칸 중심 사이의 정확한 평균 밀도 ρ_θ와 L의 밀도 ρ̄가 다르다. 중력을 Δt g (ρ_θ/ρ̄ − 1)만큼 고쳐서 정지한 물의 압력 차를 정확하게 둔다.
+"""
+function add_surface_tension!(simulation::FreeSurfaceSimulation, dt::Float64)
+    sigma = simulation.surface_tension
+    if sigma == 0
+        return simulation
+    end
+    grid = simulation.grid
+    fluids = simulation.fluids
+    simulation.old_curvature, simulation.curvature = simulation.curvature, simulation.old_curvature
+    curvature = measure_curvature!(simulation.curvature, simulation.fraction, grid, simulation.column_work)
+    old_curvature = simulation.old_curvature
+    # 유령 칸은 재지 않는다. 안쪽 면은 안쪽 칸 두 개만 본다.
+    function leading_curvature(cell)
+        @inbounds value = curvature[cell]
+        @inbounds old = old_curvature[cell]
+        return isnan(old) ? value : value + CURVATURE_LEAD * (value - old)
+    end
+    for d in 1:3
+        threaded_slabs(free_faces(grid, d)) do cell
+            below = cell - unit_offset(d)
+            @inbounds upper = clamp(simulation.fraction[cell], 0.0, 1.0)
+            @inbounds lower = clamp(simulation.fraction[below], 0.0, 1.0)
+            jump = upper - lower
+            @inbounds share = 0.5 * (simulation.upper_share[below, d] + simulation.lower_share[cell, d])
+            weight = mixture_density(fluids, share) - face_density(fluids, simulation.fraction, cell, d)
+            force = simulation.gravity[d] * weight
+            if jump != 0
+                force += sigma * face_curvature(leading_curvature(below), leading_curvature(cell), lower, upper) * jump / grid.h
+            end
+            @inbounds simulation.u[cell, d] += dt * simulation.face_coefficient[cell, d] / fluids.gas_density * force
+        end
+    end
     return simulation
 end
 
@@ -451,7 +539,7 @@ end
 
 function oriented_boundaries(simulation::FreeSurfaceSimulation)
     vertical = argmax(abs.(simulation.gravity))
-    return FreeSurfaceBoundaries(simulation.boundaries, vertical, simulation.gravity[vertical] > 0 ? -1.0 : 1.0)
+    return FreeSurfaceBoundaries(simulation.boundaries, vertical, simulation.gravity[vertical] > 0 ? -1.0 : 1.0, simulation.time)
 end
 
 # 열린 경계 면의 예측 속도: 안쪽 바로 옆 면의 값 (∂u_n/∂n = 0). 투영이 경계 압력과의 차이로 고친다.
@@ -653,6 +741,24 @@ function move_floating_body!(simulation::FreeSurfaceSimulation, dt::Float64)
     return simulation
 end
 
+# 완화 구역의 수면과 속도를 목표값 쪽으로 당긴다 (`waves.jl`). 더하고 뺀 물은 경계를 지난 물로 센다.
+function relax_waves!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::Float64)
+    grid = simulation.grid
+    zones = relaxation_zones(simulation.boundaries)
+    if isempty(zones)
+        return simulation
+    end
+    orientation = oriented_boundaries(simulation)
+    for (condition, axis, side) in zones
+        added, removed = relax_level!(simulation.fraction, grid, condition, axis, side, orientation.vertical, orientation.upward, next_time, dt)
+        simulation.entered_volume += added * grid.h^3
+        simulation.left_volume += removed * grid.h^3
+        relax_velocity!(simulation.u, grid, condition, axis, side, orientation.vertical, orientation.upward, next_time - dt / 2, dt)
+    end
+    fill_scalar_ghosts!(simulation.fraction, grid)
+    return simulation
+end
+
 function transport!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::Float64)
     grid = simulation.grid
     simulation.transport_u .= simulation.u
@@ -762,6 +868,9 @@ g 크기의 가짜 가속도를 받지 않는다. 칸 평균 밀도를 쓰면 �
 격자로 풀리지 않은 조각 (물보라, 얇은 막: `is_resolved_interface`가 거짓)에는 θ 대신 칸 평균 f를 쓴다.
 그러면 ρ_s가 운동량 검사 체적의 밀도와 같다. 조각에 θ를 쓰면 물이 든 칸이 기체처럼 가속되어
 운동량이 만들어지고, 댐 붕괴의 물보라에서 공기 속도가 90 m/s까지 커졌다.
+
+표면 장력이 있으면 모든 면에 칸 평균 f의 밀도를 쓴다. θ의 밀도를 쓰면 힘을 받는 질량과 나르는 질량이 달라서
+정지한 물방울이 저절로 움직였다. 중력 쪽 오차는 `add_surface_tension!`이 고친다.
 """
 function update_density_coefficients!(simulation::FreeSurfaceSimulation)
     fluids = simulation.fluids
@@ -769,7 +878,7 @@ function update_density_coefficients!(simulation::FreeSurfaceSimulation)
     threaded_slabs(interior_cells(simulation.grid)) do cell
         @inbounds for d in 1:3
             share = 0.5 * (simulation.upper_share[cell - unit_offset(d), d] + simulation.lower_share[cell, d])
-            density = mixture_density(fluids, share)
+            density = simulation.surface_tension > 0 ? face_density(fluids, simulation.fraction, cell, d) : mixture_density(fluids, share)
             simulation.face_coefficient[cell, d] = simulation.body.fluid_fraction[cell, d] * fluids.gas_density / density
         end
     end

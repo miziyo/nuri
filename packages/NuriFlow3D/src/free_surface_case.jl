@@ -10,7 +10,11 @@ const AUTO_CELLS_IN_LIQUID_DEPTH = 16
 const AUTO_CELLS_ACROSS_OBSTACLE = 8
 const AUTO_FREE_SURFACE_CFL = 0.4
 const AUTO_FALL_TIMES = 10
-const SMALL_BOND_NUMBER = 100.0
+const AUTO_WAVE_PERIODS = 10
+const AUTO_CELLS_IN_WAVE_HEIGHT = 2
+const AUTO_CELLS_IN_WAVE_LENGTH = 60
+# Bond 수가 이보다 작으면 표면 장력을 켠다. 그보다 크면 힘의 비가 1/1000보다 작다.
+const LARGEST_CAPILLARY_BOND = 1000.0
 
 """
     run_flow3d_free_surface(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
@@ -18,8 +22,10 @@ const SMALL_BOND_NUMBER = 100.0
 물과 공기의 자유 수면 유동을 `end_time`까지 푼다. 표:
 
 - `[free_surface]`: 처음 물의 자리. `level` (m, 이 높이까지 물) 또는 `[[free_surface.shapes]]`
-  (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
+  (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). 도형마다 `velocity = [u, v, w]` (m/s)로 처음 속도를 줄 수 있다
+  (기본 0, 도형이 겹치면 뒤에 적은 도형의 속도). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
   `gas_density` (kg/m³), `gas_viscosity` (동점성 계수 m²/s). 기본 "auto" = 공기.
+  `surface_tension` (N/m, 0이면 끔). 기본 "auto" = Bond 수가 1000보다 작을 때만 물의 값 0.072. 수면은 벽과 90°로 만난다.
 - `[fluid]`: `density` (kg/m³), `viscosity` (동점성 계수 m²/s). 기본 "auto" = 물.
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
 - `[floating]`: 물에 떠 있는 강체 하나. 도형 (`shapes`, `stl`, `step`은 `[geometry]`와 같다)과 `density` (kg/m³, 몸 전체의 평균 밀도)
@@ -30,7 +36,11 @@ const SMALL_BOND_NUMBER = 100.0
   - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
     `window = [[x, y, z], [x, y, z]]`를 주면 두 모서리로 정한 창으로 들어온다 (둘 중 하나).
   - `"open"` 또는 `{type = "open", level = z}`: 열린 경계. `level`은 바깥 물의 높이다 (`OpenBC`).
-  유입이나 열린 경계가 있고 위쪽 면을 적지 않으면 위쪽 면을 열린 경계로 둔다 (공기가 드나들 길).
+  - `{type = "wave", height = H, period = T}` (옆면): 규칙파 (`WaveBC`)를 만든다. H는 골에서 마루까지의 높이 (m), T는 주기 (s)다.
+  - `"absorb"` 또는 `{type = "absorb", period = T}` (옆면): 파도를 흡수한다 (`AbsorbingBC`). `period`의 기본값은 파도 경계의 주기다.
+  - 파도와 흡수 경계는 `level` (멈춘 물의 높이, 기본값은 `[free_surface]`의 `level`)과 `zone_length` (m, 완화 구역, 기본 "auto" = 한 파장)를 받는다.
+    영역은 두 구역보다 길어야 하고, 몸은 구역 밖에 두어야 한다.
+  유입, 파도, 열린 경계가 있고 위쪽 면을 적지 않으면 위쪽 면을 열린 경계로 둔다 (공기가 드나들 길).
   유입이 있으면 `[free_surface]`의 `level`과 `shapes`를 모두 빼서 빈 상태로 시작할 수 있다.
 - `[time]`: `end_time` (s), `cfl` (0.5 이하).
 - `[report]`: `front_axis` ("x", "y", "z": 물 앞끝을 기록), `[[report.gauges]]`과 `[[report.probes]]`
@@ -59,13 +69,16 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
     end
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
     floating = floating_from_table(params, base_directory, log)
-    boundaries = free_surface_boundaries(get(params, "boundary", Dict{String, Any}()), lower, upper, gravity, log)
+    boundary_table = resolve_wave_tables(get(params, "boundary", Dict{String, Any}()), surface_table, lower, upper, gravity, log)
+    boundaries = free_surface_boundaries(boundary_table, lower, upper, gravity, log)
+    check_zone_room(boundaries, lower, upper, shape, floating)
     has_inflow = any(condition -> condition isa LiquidInflowBC, (boundaries.lower..., boundaries.upper...))
     liquid, depth = initial_liquid(surface_table, gravity, lower, upper, base_directory, boundaries)
 
     grid_table = get(params, "grid", Dict{String, Any}())
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-        automatic_free_surface_cell_size(shape, extent, depth; floating_shape=floating === nothing ? nothing : floating.shape)
+        automatic_free_surface_cell_size(shape, extent, depth; floating_shape=floating === nothing ? nothing : floating.shape,
+                                         waves=boundary_waves(boundaries))
     end
     grid, _ = fit_grid(lower, upper, Float64(h_target), log)
 
@@ -75,21 +88,28 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
     end
     gravity_size = sqrt(gravity[1]^2 + gravity[2]^2 + gravity[3]^2)
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
+        waves = boundary_waves(boundaries)
+        if !isempty(waves)
+            period = maximum(wave.period for wave in waves)
+            crossing = maximum(extent) / minimum(group_velocity(wave) for wave in waves)
+            return (crossing + AUTO_WAVE_PERIODS * period, "파도가 영역을 건너는 시간 $(round(crossing; sigdigits=3)) s + 주기 $(AUTO_WAVE_PERIODS)번")
+        end
         fall_time = sqrt(depth / gravity_size)
         (AUTO_FALL_TIMES * fall_time, "물 깊이의 낙하 시간 √(d/g) = $(round(fall_time; sigdigits=3)) s의 $(AUTO_FALL_TIMES)배")
     end
-    record_surface_tension_decision!(log, fluids, gravity_size, min(depth, minimum(extent)))
+    surface_tension = decide_surface_tension!(log, surface_table, fluids, gravity_size, min(depth, minimum(extent)))
 
     if shape !== nothing
         push!(log, NuriCore.SettingDecision("free_surface.obstacle_wall", "slip", :auto,
             "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
     end
     simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl),
-                                       floating=floating)
+                                       floating=floating, surface_tension=surface_tension,
+                                       initial_velocity=initial_liquid_velocity(surface_table, base_directory, grid.h))
     if liquid_volume(simulation) <= 0 && !has_inflow
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))
     end
-    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)), floating !== nothing)
+    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)) || !isempty(relaxation_zones(boundaries)), floating !== nothing)
     output = get(params, "output", Dict{String, Any}())
     output_times, on_output = snapshot_plan(output, base_directory, Float64(end_time), monitor)
     try
@@ -203,13 +223,49 @@ function initial_liquid(table::AbstractDict, gravity, lower, upper, base_directo
         end
         return (liquid_below_level(vertical, level), level - lower[vertical])
     end
-    region = shape_from_table(Dict{String, Any}("shapes" => table["shapes"]); base_directory=base_directory)
+    region = shape_from_table(Dict{String, Any}("shapes" => [without_velocity(entry) for entry in table["shapes"]]); base_directory=base_directory)
     box = bounding_box(region)
     depth = min(box.hi[vertical], upper[vertical]) - max(box.lo[vertical], lower[vertical])
     if depth <= 0
         throw(ArgumentError("the initial liquid region is outside the domain"))
     end
     return (region, depth)
+end
+
+# 도형 표에서 유동만 쓰는 `velocity`를 뺀다.
+function without_velocity(entry::AbstractDict)
+    return Dict{String, Any}(key => value for (key, value) in entry if key != "velocity")
+end
+
+# 물 도형마다 적은 처음 속도 (m/s). 도형 안의 점에 그 속도를 준다. 어느 도형에도 들지 않는 점은 한 칸 (h) 안에 있는 가장 가까운
+# 도형의 속도를 받는다. 수면에 걸친 면은 중심이 도형 밖이어도 물을 나르기 때문이다. 나머지는 0이다.
+function initial_liquid_velocity(table::AbstractDict, base_directory, h::Float64)
+    moving = Tuple{Shape, NTuple{3, Float64}}[]
+    for entry in get(table, "shapes", [])
+        velocity = get(entry, "velocity", [0.0, 0.0, 0.0])
+        if length(velocity) != 3
+            throw(ArgumentError("free_surface.shapes velocity needs three components, got $(velocity)"))
+        end
+        shape = shape_from_table(Dict{String, Any}("shapes" => [without_velocity(entry)]); base_directory=base_directory)
+        push!(moving, (shape, Tuple(Float64.(velocity))))
+    end
+    if all(((_, velocity),) -> velocity == (0.0, 0.0, 0.0), moving)
+        return (0.0, 0.0, 0.0)
+    end
+    return function (point)
+        nearest = h
+        chosen = (0.0, 0.0, 0.0)
+        for (shape, velocity) in reverse(moving)
+            distance = signed_distance(shape, point)
+            if distance <= 0
+                return velocity
+            elseif distance < nearest
+                nearest = distance
+                chosen = velocity
+            end
+        end
+        return chosen
+    end
 end
 
 # 유입 창의 높이 (m). 옆면 유입이면 중력 방향 길이, 위아래 면 유입이면 창의 짧은 변이다. 유입이 없으면 0.
@@ -227,7 +283,7 @@ function inflow_window_depth(boundaries::DomainBoundaries, vertical::Integer, lo
     return depth
 end
 
-function automatic_free_surface_cell_size(shape, extent, depth::Float64; floating_shape=nothing)
+function automatic_free_surface_cell_size(shape, extent, depth::Float64; floating_shape=nothing, waves=StokesWave[])
     from_domain = minimum(extent) / AUTO_CELLS_ACROSS_DOMAIN
     from_depth = depth / AUTO_CELLS_IN_LIQUID_DEPTH
     h = min(from_domain, from_depth)
@@ -245,14 +301,103 @@ function automatic_free_surface_cell_size(shape, extent, depth::Float64; floatin
             reason = "$(name)의 가장 얇은 변 $(round(thinnest; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_OBSTACLE)개"
         end
     end
+    for wave in waves
+        from_wave = min(wave.height / AUTO_CELLS_IN_WAVE_HEIGHT, wave_length(wave) / AUTO_CELLS_IN_WAVE_LENGTH)
+        if from_wave < h
+            h = from_wave
+            reason = "파도 높이에 칸 $(AUTO_CELLS_IN_WAVE_HEIGHT)개, 파장에 칸 $(AUTO_CELLS_IN_WAVE_LENGTH)개 이상"
+        end
+    end
     return (h, reason)
+end
+
+boundary_waves(boundaries::DomainBoundaries) =
+    StokesWave[condition.wave for condition in (boundaries.lower..., boundaries.upper...) if condition isa WaveBC]
+
+boundary_kind(entry) = entry isa AbstractString ? entry : get(entry, "type", nothing)
+
+# 파도와 흡수 경계 표에 물 높이, 주기, 구역 길이의 기본값을 채운다.
+function resolve_wave_tables(table::AbstractDict, surface_table::AbstractDict, lower, upper, gravity, log)
+    keys_with_zone = sort!([key for (key, entry) in table if boundary_kind(entry) in ("wave", "absorb")])
+    if isempty(keys_with_zone)
+        return table
+    end
+    vertical = argmax(abs.(gravity))
+    if count(!=(0), gravity) != 1 || gravity[vertical] >= 0
+        throw(ArgumentError("wave and absorb boundaries need gravity along a negative axis direction, got $(gravity)"))
+    end
+    periods = Float64[table[key]["period"] for key in keys_with_zone if !isa(table[key], AbstractString) && haskey(table[key], "period")]
+    resolved = Dict{String, Any}(table)
+    for key in keys_with_zone
+        entry = table[key] isa AbstractString ? Dict{String, Any}("type" => table[key]) : Dict{String, Any}(table[key])
+        if !haskey(entry, "level")
+            if !haskey(surface_table, "level")
+                throw(ArgumentError("boundary.$(key) needs `level`, the height of the still water, because [free_surface] has no level"))
+            end
+            entry["level"] = surface_table["level"]
+        end
+        if !haskey(entry, "period")
+            if entry["type"] == "wave" || isempty(periods)
+                throw(ArgumentError("boundary.$(key) needs `period`, the wave period in seconds"))
+            end
+            entry["period"] = maximum(periods)
+        end
+        depth = Float64(entry["level"]) - lower[vertical]
+        if depth <= 0 || entry["period"] <= 0
+            throw(ArgumentError("boundary.$(key) needs positive water depth and period, got $(depth) m and $(entry["period"]) s"))
+        end
+        entry["zone_length"] = NuriCore.decide_setting!(log, entry, "zone_length"; name="boundary.$(key).zone_length") do
+            length = 2 * pi / wave_number(2 * pi / Float64(entry["period"]), depth, -Float64(gravity[vertical]))
+            (length, "주기 $(entry["period"]) s, 물 깊이 $(round(depth; sigdigits=4)) m인 파도의 한 파장. 이 구역이 되돌아오는 파도를 흡수한다")
+        end
+        if entry["type"] == "wave"
+            wave = wave_from_table(entry, lower[vertical], -Float64(gravity[vertical]), key)
+            if ursell_number(wave) > LARGEST_SECOND_ORDER_URSELL
+                push!(log, NuriCore.SettingDecision("boundary.$(key).ursell", round(ursell_number(wave); sigdigits=3), :auto,
+                    "주의: 얕은 물의 큰 파도다. H L²/d³이 $(LARGEST_SECOND_ORDER_URSELL)보다 커서 Stokes 2차 식이 실제 파도 모양과 다르다"))
+            end
+        end
+        resolved[key] = entry
+    end
+    return resolved
+end
+
+function wave_from_table(entry::AbstractDict, bottom::Float64, gravity::Float64, key)
+    if !haskey(entry, "height")
+        throw(ArgumentError("boundary.$(key) needs `height`, the wave height from trough to crest in metres"))
+    end
+    return StokesWave(height=entry["height"], period=entry["period"], still_level=entry["level"], bottom=bottom, gravity=gravity)
+end
+
+# 완화 구역이 영역 안에 들고 몸과 겹치지 않는지 본다.
+function check_zone_room(boundaries::DomainBoundaries, lower, upper, shape, floating)
+    zones = relaxation_zones(boundaries)
+    for axis in 1:3
+        taken = sum(Float64[condition.zone_length for (condition, zone_axis, _) in zones if zone_axis == axis])
+        if taken >= upper[axis] - lower[axis]
+            throw(ArgumentError("the wave zones need $(round(taken; sigdigits=4)) m along $(AXIS_NAMES[axis]) but the domain is only $(upper[axis] - lower[axis]) m long; make the domain longer"))
+        end
+    end
+    for (condition, axis, side) in zones
+        for solid in (shape, floating === nothing ? nothing : floating.shape)
+            if solid === nothing
+                continue
+            end
+            box = bounding_box(solid)
+            gap = side == :lower ? box.lo[axis] - lower[axis] : upper[axis] - box.hi[axis]
+            if gap < condition.zone_length
+                throw(ArgumentError("a body lies inside the $(round(condition.zone_length; sigdigits=4)) m long wave zone at $(AXIS_NAMES[axis])_$(side == :lower ? "min" : "max"); move it or make the domain longer"))
+            end
+        end
+    end
+    return nothing
 end
 
 function free_surface_boundaries(table::AbstractDict, lower, upper, gravity, log)
     vertical = argmax(abs.(gravity))
     top_key = AXIS_NAMES[vertical] * (gravity[vertical] > 0 ? "_min" : "_max")
     kinds = [entry isa AbstractString ? entry : get(entry, "type", nothing) for entry in values(table)]
-    if !haskey(table, top_key) && ("liquid_inflow" in kinds || "open" in kinds)
+    if !haskey(table, top_key) && any(kind -> kind in ("liquid_inflow", "open", "wave"), kinds)
         table = merge(table, Dict{String, Any}(top_key => "open"))
         push!(log, NuriCore.SettingDecision("boundary.$(top_key)", "open", :auto, "물이 드나들 때 공기도 드나들 수 있게 위쪽 면을 연다"))
     end
@@ -261,7 +406,7 @@ function free_surface_boundaries(table::AbstractDict, lower, upper, gravity, log
     for axis in 1:3
         for side in (:lower, :upper)
             key = AXIS_NAMES[axis] * (side == :lower ? "_min" : "_max")
-            condition = free_surface_boundary(get(table, key, "wall"), key, axis, side, lower, upper, vertical)
+            condition = free_surface_boundary(get(table, key, "wall"), key, axis, side, lower, upper, gravity)
             push!(side == :lower ? lower_conditions : upper_conditions, condition)
         end
     end
@@ -269,11 +414,16 @@ function free_surface_boundaries(table::AbstractDict, lower, upper, gravity, log
 end
 
 # 경계 표 하나를 자유 수면 조건으로 바꾼다. 유입과 열린 경계가 아니면 `boundary_from_table`을 쓴다.
-function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, upper, vertical::Integer)
+function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, upper, gravity)
+    vertical = argmax(abs.(gravity))
     kind = entry isa AbstractString ? entry : get(entry, "type", nothing)
     if kind == "open"
         level = entry isa AbstractString ? -Inf : Float64(get(entry, "level", -Inf))
         return OpenBC(level)
+    elseif kind == "wave"
+        return WaveBC(wave_from_table(entry, lower[vertical], -Float64(gravity[vertical]), key), entry["zone_length"]; vertical=vertical)
+    elseif kind == "absorb"
+        return AbsorbingBC(Float64(entry["level"]), Float64(entry["zone_length"]), Float64(entry["period"]))
     elseif kind != "liquid_inflow"
         condition, _ = boundary_from_table(entry, axis, side, lower, upper)
         return condition
@@ -305,19 +455,21 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
 end
 
 """
-    record_surface_tension_decision!(log, fluids, gravity_size, length_scale)
+    decide_surface_tension!(log, table, fluids, gravity_size, length_scale) -> Float64
 
-표면 장력을 뺀 판단을 남긴다. 중력과 표면 장력의 비는 Bond 수 Bo = (ρ_l − ρ_g) g L²/σ다 (σ는 물 0.072 N/m).
-Bo < 100이면 표면 장력이 흐름을 바꿀 수 있다고 알린다.
+표면 장력 σ (N/m)를 정하고 이유를 남긴다. 중력과 표면 장력의 비는 Bond 수 Bo = (ρ_l − ρ_g) g L²/σ다.
+"auto"는 Bo < 1000이면 물과 공기의 값 0.072 N/m를 쓰고, 그보다 크면 끈다 (계산이 빨라진다).
 """
-function record_surface_tension_decision!(log, fluids::FluidPair, gravity_size::Float64, length_scale::Float64)
-    bond = (fluids.liquid_density - fluids.gas_density) * gravity_size * length_scale^2 / WATER_SURFACE_TENSION
-    size_text = "Bond 수 $(round(bond; sigdigits=3)) (길이 $(round(length_scale; sigdigits=3)) m, σ = $(WATER_SURFACE_TENSION) N/m)"
-    reason = bond < SMALL_BOND_NUMBER ?
-        "주의: $(size_text)가 작아 표면 장력이 중요하다. 이 해석은 표면 장력을 풀지 않으므로 결과를 믿기 어렵다" :
-        "$(size_text): 중력이 표면 장력보다 훨씬 커서 표면 장력을 뺀다"
-    push!(log, NuriCore.SettingDecision("free_surface.surface_tension", "none", :auto, reason))
-    return bond
+function decide_surface_tension!(log, table::AbstractDict, fluids::FluidPair, gravity_size::Float64, length_scale::Float64)
+    value = NuriCore.decide_setting!(log, table, "surface_tension"; name="free_surface.surface_tension") do
+        bond = (fluids.liquid_density - fluids.gas_density) * gravity_size * length_scale^2 / WATER_SURFACE_TENSION
+        size_text = "Bond 수 $(round(bond; sigdigits=3)) (길이 $(round(length_scale; sigdigits=3)) m, σ = $(WATER_SURFACE_TENSION) N/m)"
+        if bond < LARGEST_CAPILLARY_BOND
+            return (WATER_SURFACE_TENSION, "$(size_text)가 $(LARGEST_CAPILLARY_BOND)보다 작아 표면 장력을 넣는다. 20 °C 물과 공기의 값이다")
+        end
+        return (0.0, "$(size_text): 중력이 표면 장력보다 훨씬 커서 표면 장력을 뺀다")
+    end
+    return Float64(value)
 end
 
 function named_points(entries)
