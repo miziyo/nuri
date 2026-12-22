@@ -346,3 +346,4 @@ import NuriGrid3D
 end
 
 include("free_surface_tests.jl")
+include("internal_flow_tests.jl")
