@@ -343,3 +343,9 @@ include("load_flow_source.jl")
 include("case_registry_310v.jl")
 
 export LoadFlowSource
+
+# 작업 310w: Transmission Line (Three-Phase).
+include("transmission_line_three_phase.jl")
+include("case_registry_310w.jl")
+
+export TransmissionLineThreePhase, transmission_line_sequence_to_physical

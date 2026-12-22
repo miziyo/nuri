@@ -4,12 +4,16 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-22, 310v (Load Flow Source) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-22, 310w (Transmission Line (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 193/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (95개).
-- 마지막 묶음 310v: `src/lib_electrical/load_flow_source.jl` (`LoadFlowSource` → `ThreePhaseVoltageSource`). Swing (위상 0,
+- Electrical 194/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (94개).
+- 마지막 묶음 310w: `src/lib_electrical/transmission_line_three_phase.jl` (조립 블록 `TransmissionLineThreePhase` = 구간마다
+  `CoupledLinesThreePhase` + 끝 마디 `Capacitor` 대지·선간, 구간 사이 마디는 반 용량 합). 주의: 기본 기생 직렬 R 1e-6 Ω은
+  시간 상수가 매우 짧아 DOPRI5로는 못 풀고 BDF만 된다. 임피던스 없는 원천에 바로 이으면 t = 0에 BDF 첫 걸음이 실패하므로
+  원천 직렬 L을 둔다. 고장·두 구간 선택지는 없다.
+- 앞 묶음 310v: `src/lib_electrical/load_flow_source.jl` (`LoadFlowSource` → `ThreePhaseVoltageSource`). Swing (위상 0,
   임피던스 없음)과 직렬 임피던스 원천만. PV·PQ는 회로망 load-flow 초기화가 생기면 추가.
 - 앞 묶음 310u: `src/lib_electrical/programmable_sources.jl` (`ProgrammableWaveform`을 기존 `WaveformVoltageSource`,
   `ThreePhaseVoltageSource`에 넣는다). 변화 함수 꼴은 Specialized Power Systems 방식 가정 (보고서). External 입력은 없다.
@@ -35,9 +39,8 @@
   (Six-Phase) 등)도 이 틀로 만들 수 있다.
 
 ### 다음 작업 (추천 순서)
-1. 남은 것 중 문서 식이 분명한 것부터: Dynamic Load (DC 쪽은 문서 식 있음, AC는 한 주기 고조파 추정기),
-   Transmission Line (Three-Phase) (문서: transmissionlinethreephase.html, pi 구간 + 자기·상호 R·L + 선간·대지 C, 식 분명),
-   Passive Harmonic Filter (Three-Phase). Constant Power Load (Three-Phase)·Dynamic Load는 한 주기 전압 위상 추정기와
+1. 남은 것 중 문서 식이 분명한 것부터: Passive Harmonic Filter (Three-Phase) (문서: passiveharmonicfilterthreephase.html,
+   필터 종류별 R·L·C 조립, 310w처럼 기존 부품으로 조립), 그다음 변압기·변환기 중 식이 분명한 것. Constant Power Load (Three-Phase)·Dynamic Load는 한 주기 전압 위상 추정기와
    전압 시간 상수 식이 문서에 없어 미룸. Environment Parameters는
    SPICE 블록이 온도·GMIN을 생성 때 상수로 접어 넣기 때문에 회로망 영역 매개변수 (domain_parameters.jl)로 다시 짜야 해서
    미룸 (공통 파일 변경). Simplified Generator는 문서에 식이 없다 (전원 뒤 임피던스 + 처짐 제어라고만 씀).
@@ -69,7 +72,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -182,6 +185,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310t Variable Gap Capacitor | 1 | 대기 | 대기 |
 | 310u Programmable Voltage Source, (Three-Phase) | 2 | 대기 | 대기 |
 | 310v Load Flow Source | 1 | 대기 | 대기 |
+| 310w Transmission Line (Three-Phase) | 1 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -208,6 +212,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- Transmission Line (Three-Phase) (310w): 고장, 두 구간 모델, 복합 3상 포트. 가운데 마디 대지 용량은 g1 (가정).
 - Load Flow Source (310v): PV·PQ 모선, 임피던스 있는 Swing (load-flow 초기화 필요), Expanded 포트.
 - Programmable Voltage Source (310u): External 입력, 잡음, Expanded 포트. 변화 함수 꼴은 가정 (보고서).
 - SPICE NMOS·PMOS (310r): Meyer·전하 보존 내재 용량, 매개변수 온도식, NSUB·TOX 유도 매개변수, 잡음, 열 포트. 기본값은 SPICE3 값 (보고서).
