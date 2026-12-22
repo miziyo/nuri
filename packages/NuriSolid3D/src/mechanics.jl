@@ -11,6 +11,7 @@
 - `external_force`: 면 하중과 체적력의 등가 절점 힘 (N).
 - `hanging_map`: 걸린 절점을 큰 요소에 맞추는 행렬 T (`hanging_node_map`). 걸린 절점이 없으면 `nothing`.
 - `boundary_faces`: 고정과 하중을 준 면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
+- `supports`: 고정 조건 (최대 응력에서 뺄 고정 면을 찾을 때 쓴다).
 """
 struct SolidProblem
     mesh::SolidMesh
@@ -22,6 +23,7 @@ struct SolidProblem
     external_force::Vector{Float64}
     boundary_faces::Vector{SurfaceSelector}
     hanging_map::Union{Nothing, SparseMatrixCSC{Float64, Int}}
+    supports::Vector{FixedSupport}
 end
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
@@ -139,7 +141,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
         push!(boundary_faces, load.face.selector)
     end
     return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
-                        boundary_faces, hanging_node_map(mesh))
+                        boundary_faces, hanging_node_map(mesh), supports)
 end
 
 """

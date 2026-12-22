@@ -224,4 +224,31 @@ end
     end
 end
 
+@testset "S11 응력이 무한대인 모서리를 빼고 최대 응력 찾기 (CalculiX)" begin
+    # 기준: benchmarks/calculix/solid3d_stepped_plate/README.md. 오목한 모서리의 응력은 요소를 줄일수록 커진다.
+    # 진짜 최대 응력은 구멍 벽에 있다 (C3D10, 두 격자가 0.3 % 안에서 같음).
+    plate = read_step(joinpath(@__DIR__, "..", "examples", "step", "stepped_plate.step"); tolerance_m=1.35e-6)
+    catalog = boundary_faces(plate)
+    face(mesh, number) = face_quadrature(mesh, CadFaceSelector(catalog, [number]))
+    problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+        supports=[FixedSupport(face(mesh, 2), [1, 2, 3], (0.0, 0.0, 0.0))],
+        loads=[surface_load_from_pressure(face(mesh, 9), -100e6)])
+    for h in (0.006, 0.005)
+        solution, refinement = solve_stress_refined(problem_for, solid_mesh(plate, h))
+        final = refinement.steps[end]
+        spot = refinement.exclusion.spots[1]
+        stress_error = final.stress_pa / 2.144e8 - 1
+        displacement_error = displacement_at(solution, (0.06, 0.015, 0.005))[1] / 5.4145e-5 - 1
+        @printf("SOLID3D S11 stepped h=%.4f refinements=%d dof=%d stress_error=%+.4f displacement_error=%+.2e excluded=%.4g Pa status=%s\n",
+                h, length(refinement.steps) - 1, final.dof_count, stress_error, displacement_error, spot.stress_pa, refinement.status)
+        @test refinement.status == :converged
+        @test abs(stress_error) <= 0.03
+        # 모서리 근처는 나누지 않으므로 처음 격자의 변위 오차가 남는다.
+        @test abs(displacement_error) <= 1e-2
+        @test hypot(final.point[1] + 0.03, final.point[2] - 0.005) ≈ 0.008 rtol = 1e-2
+        @test length(refinement.exclusion.spots) == 1 && refinement.exclusion.sharp_corners
+        @test spot.stress_pa > final.stress_pa
+    end
+end
+
 end
