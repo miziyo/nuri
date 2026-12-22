@@ -204,13 +204,14 @@ end
 end
 
 """
-    displacement_machine_flows(losses, is_pump, displacement_m3_rad, density, pressure_difference, speed, u1, u2)
+    displacement_machine_flows(losses, is_pump, displacement_m3_rad, density, pressure_difference, speed, u1, u2,
+        leakage_scale=1)
 
 질량 유량 ṁ (A에서 B로) [kg/s]와 축 토크 τ [N·m]를 돌려준다. 펌프는 Δp = p_B − p_A이고 τ는 축이 받는 토크,
 모터는 Δp = p_A − p_B이고 τ는 축에 내는 토크다. u1, u2는 입력 (효율 EV, EM 또는 손실 LV [m³/s], LM [N·m])이다.
 
 - 이상값: ṁ_i = ρ̄ D ω, τ_i = D Δp. 펌프 ṁ = ṁ_i − ṁ_leak, τ = τ_i + τ_fr. 모터 ṁ = ṁ_i + ṁ_leak, τ = τ_i − τ_fr.
-- 해석: ṁ_leak = K ρ̄ Δp, τ_fr = (τ₀ + k|Δp|) tanh(4ω/(5e-5 ω_nom)).
+- 해석: ṁ_leak = K ρ̄ Δp s, τ_fr = (τ₀ + k|Δp|) tanh(4ω/(5e-5 ω_nom)). s는 누설 배율이다 (등온 액체 1, 열액체 μ_nom/μ̄).
 - 효율 (표 또는 입력): α = tanh(4Δp/Δp_th) tanh(4ω/ω_th), a = (1 + α)/2, b = (1 − α)/2, e = 1 − η_v, f = 1 − η_m.
   펌프: ṁ_leak = a e ṁ_i − b e ṁ, τ_fr = a f τ − b f τ_i를 풀면 ṁ_leak = e α ṁ_i/(1 − e b), τ_fr = f α τ_i/(1 − f a).
   모터: ṁ_leak = a e ṁ − b e ṁ_i, τ_fr = a f τ_i − b f τ를 풀면 ṁ_leak = e α ṁ_i/(1 − e a), τ_fr = f α τ_i/(1 − f b).
@@ -218,12 +219,12 @@ end
 - 입력 손실: ṁ_leak = ρ̄ q_LV tanh(4Δp/Δp_th), τ_fr = τ_LM tanh(4ω/ω_th).
 """
 @inline function displacement_machine_flows(losses::DisplacementMachineLosses, is_pump, displacement_m3_rad, density,
-        pressure_difference, speed, u1, u2)
+        pressure_difference, speed, u1, u2, leakage_scale=1)
     ideal_flow = density * displacement_m3_rad * speed
     ideal_torque = displacement_m3_rad * pressure_difference
     model = losses.model
     if model === :analytical
-        leakage = losses.leakage_coefficient_m3_Pa_s * density * pressure_difference
+        leakage = losses.leakage_coefficient_m3_Pa_s * density * pressure_difference * leakage_scale
         friction = (losses.no_load_torque_N_m + losses.friction_pressure_coefficient_m3 * abs(pressure_difference)) *
             tanh(speed / losses.friction_speed_scale_rad_s)
     elseif model === :tabulated_loss

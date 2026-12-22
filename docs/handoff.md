@@ -53,6 +53,7 @@
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
 | 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46) |
 | 109 | STEP CAD 가져오기: 케이스 파일 `[geometry]`의 `step` (2026-12-22) | NuriGeometry | OpenCASCADE와 파일 72개 비교, 71개 통과 (1개는 OpenCASCADE 값이 틀렸다고 판단) |
+| 110 | STL·STEP 형상의 모서리를 정확히 자르기 (2026-12-22) | NuriGeometry, NuriHeat3D | STEP 판 열전도: CalculiX와 최대 0.0067 K |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -80,24 +81,26 @@
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면: 레벨셋 또는 SPH 타입 (ROADMAP 7단계).
-3. STEP CAD 가져오기는 끝났다 (작업 109). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기와 모서리 자르기는 끝났다 (작업 109, 110). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
-#### STEP CAD 이어서 하기 (작업 109 다음, 2026-12-22)
+#### STEP CAD 이어서 하기 (작업 110 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/109-step-import.md`, `packages/NuriGeometry/src/step/step_solid.jl`, `packages/NuriHeat3D/src/implicit_region.jl`.
+먼저 읽을 것: `docs/reports/109-step-import.md`, `docs/reports/110-cut-mesh-edges.md`.
 
-지금 되는 것: `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다. 예: `examples/heat3d/plate_hole_step.toml`.
+지금 되는 것:
+
+- `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다. 예: `examples/heat3d/plate_hole_step.toml`.
+- 열전도는 STEP·STL의 모서리를 정확히 자른다. STEP 판의 온도는 CalculiX와 최대 0.0067 K 다르다 (가장 고운 격자, 벤치마크 H6).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **잘린 칸 적분에서 CAD 모서리를 정확히 자르기.**
-   - 문제: STEP 판의 온도가 CalculiX와 최대 0.71 K 다르다. 같은 판을 기본 도형으로 만들면 최대 0.07 K다.
-   - 원인: `implicit_region.jl`은 기본 도형의 평면을 `PlaneAtom`으로 나누지만, `StepSolid`는 `ShapeAtom` 하나로 다룬다. 그래서 뾰족한 모서리가 깎인다. STL도 같다.
-   - 방법 제안: `StepSolid`의 면 목록에서 칸 가까이의 평면·원기둥을 찾아 원자로 준다. 볼록한 모서리는 `FormulaAnd`, 오목한 모서리는 `FormulaOr`로 묶는다.
-   - 합격 기준: `plate_hole_step.toml`이 벤치마크 H4의 한계 (최대 오차 ≤ 0.025 K, 가장 가는 격자)를 통과한다.
-2. **CAD 면 번호로 경계 조건 주기.** 지금은 상자·원기둥 영역으로 면을 고른다. STEP 면 번호나 이름을 고르게 하면 사용자가 좌표를 몰라도 된다.
+1. **CAD 면 번호로 경계 조건 주기.** 지금은 상자·원기둥 영역으로 면을 고른다. 사용자가 좌표를 알아야 한다.
+   - 시작할 곳: `StepFace.id` (파일의 기록 번호), `PatchedSurface.triangle_patch` (삼각형마다 면), `packages/NuriHeat3D/src/heat_problem.jl`의 `RegionSelector`, `case_solver.jl`의 `boundary_condition_from_table`.
+   - 할 일: 면 목록 (번호, 종류, 넓이, 중심, 법선)을 보여 주는 명령, 케이스 파일의 `faces = [...]`, 열전도 다음에 구조.
+   - 합격 기준 제안: `plate_hole_step.toml`을 면 번호로 바꿔도 측정점 온도가 1e-6 K 안에서 같다.
+2. **구조 해석의 잘린 요소 적분을 같은 방법으로 바꿀지 확인하기.** `NuriSolid3D/src/quadrature.jl`은 점마다 안·밖을 판정한다. STEP 판으로 CalculiX와 비교해 오차부터 잰다.
 3. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
 
 주의점:

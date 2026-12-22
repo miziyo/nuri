@@ -130,6 +130,24 @@ end
     @test worst_errors[3] < worst_errors[2]
     @test worst_errors[3] <= 0.025
 
+    # H6. H4와 같은 판을 STEP CAD 파일로 읽어 푼다 (작업 110). 허용은 H4와 같다: 오차 감소, 가장 고운 격자에서 0.025 K 이하.
+    step_plate = read_step(joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"))
+    step_problem = with_shape(plate_problem, step_plate)
+    step_errors = Float64[]
+    for (interior_level, surface_level) in ((1, 2), (2, 3), (3, 4))
+        tree = heat_octree(step_plate; root_size_m=0.01, interior_level=interior_level, surface_level=surface_level,
+                           max_level=surface_level + 1)
+        space = Q1Space(step_problem, tree)
+        solution = solve_steady(step_problem, space)
+        values = [evaluate_field(space, solution.temperature_K, probe)[1] for probe in probes]
+        push!(step_errors, maximum(abs.(values .- calculix_K)))
+        @printf("HEAT3D H6 step_calculix surface_level=%d elements=%d probes=%s max_error=%.4f K\n",
+            surface_level, element_count(space), round.(values; digits=4), step_errors[end])
+    end
+    @test step_errors[2] < step_errors[1]
+    @test step_errors[3] < step_errors[2]
+    @test step_errors[3] <= 0.025
+
     # H5. 목표 기준 세분화: 판 0.1 × 0.1 × 0.01 m, 아래 칩 1 cm² (열유속 2e5 W/m²), 윗면 대류 h = 500, T∞ = 300 K.
     # 목표 = 칩 아래 2 mm 층의 평균 온도. 기준: 균일 단계 2, 3, 4 (308.5316, 308.5732, 308.5859 K)의
     # Richardson 외삽 308.5915 K. 허용: 수렴 판정, 기준과 차이 ≤ 0.005 × 온도 상승, 칸 수 ≤ 균일 단계 4 (213k)의 1/4.
