@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 164 |
-| 끝난 블록 | 162 (변속기 7종의 하위 블록 102줄 포함) |
-| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6), 212 (C7, T7). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
+| 끝난 블록 | 164 (변속기 7종의 하위 블록 102줄 포함) |
+| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6), 212 (C7, T7). 213 E1은 Simscape 표와 비교함. 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
 | 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 210에서 고침 (MATLAB 탐침): Air Spring 표 모델, Torque Converter 두 모드. 남음: 없음 |
 
 ## 인수인계 (다음 작업자가 먼저 읽는다, 2026-12-22)
@@ -17,10 +17,11 @@
 
 ### 지금 상태
 
-- 끝난 블록 162 / 164. 마지막 병합: 211 Belt Pulley·Motor & Drive 포화 순서 (PR #55). 212 Transmission·9단은 PR #56.
-- 남은 블록 2개 (1번). 2~4번은 끝난 기록이다:
-  1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
-     630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
+- 끝난 블록 164 / 164. 마지막 병합: 212 Transmission·9단 (PR #56). 213 SI 실린더·엔진은 PR #PR213.
+- 남은 블록 없음. 아래 1~4는 끝난 기록이다:
+  1. (213에서 끝남) SI Combustion Cylinder `SICombustionCylinder` (NuriSystem 블록, 가변 내부 상태), Spark Ignition
+     Engine `SparkIgnitionEngine` (`add_spark_ignition_engine!` + `connect_spark_ignition_engine!`). 크랭크 위치 뜀 때문에
+     각 문턱 감시 함수는 sin(π (θ − X) / 360)이다.
   2. (211에서 끝남) Belt Pulley: 이상·연속 마찰. Modal 마찰은 미룸 (탐침 한계식: 정지 F_drive (1 − e^(−μs θ)), 미끄럼 μk/μs 배).
   3. (212에서 끝남) Transmission `GearTransmission`: 이상 기어 + F 쪽 마찰 클러치 (미끄럼 1000, 고착 한계 2000 N·m).
   4. (212에서 끝남) 9-Speed `NineSpeedTransmission` (하위 블록 17줄). 탐침 결과 9단 안 도그 클러치 A, F는 two-mode가
@@ -30,13 +31,12 @@
 
 ### 다음 할 일 (순서)
 
-1. 213 SI Combustion Cylinder, Spark Ignition Engine. 계획: NuriSystem Block (가변 내부 상태 구조체에 사건 변수를 둔다).
-   사건: θ − 360 (위로), 크랭크각 되감기, θ − EVO/EVC/IVO/150°/IVC/630°, ω − revLo (아래로), fire − 0.5.
-   출력: CylPwr = (P − P_amb) dV/dθ ω, Weo, Pcyl, Tcyl. 모드 차트는 PC 자료 `sicyl.md`.
-   Spark Ignition Engine은 실린더·흡기·배기·점화기를 묶는 생성 함수로 본다.
-2. CLI 등록 (`register_network_component!`, 작업 폴더 index에서).
-3. 미룸 목록: Belt Pulley Modal 마찰, Transmission 손실·시간 전환, 9단 도그 클러치 고착 한계 확인 (1.1 tK 가정),
-   9단 탐침 2단 진입 1.55 s ω_F 0 하강 원인 (PC `local/probes_sdl/nine_g012.csv`).
+1. 214 CLI 등록 (`register_network_component!`, 작업 폴더 `case_registry.jl`을 index에서 include). 케이스 키는
+   Simscape 내부 매개변수 이름을 쓴다. 이름표는 PC `local/ssc/driveline_cli_params.csv` (52개 블록), 압축본은
+   `/mnt/project-files/driveline-specs/cli_params_1.md`. 변속기 생성 함수와 SI 엔진처럼 회로망 부품 하나가 아닌 것은 뺀다.
+2. 미룸 목록: Belt Pulley Modal 마찰, Transmission 손실·시간 전환, 9단 도그 클러치 고착 한계 확인 (1.1 tK 가정),
+   9단 탐침 2단 진입 1.55 s ω_F 0 하강 원인 (PC `local/probes_sdl/nine_g012.csv`), SI 엔진 2~4기통·분사 시간 입력 비교.
+3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
 
 ### PC 자료 받는 법
 
@@ -109,3 +109,4 @@
 | 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
 | 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
 | 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
+| 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #PR213 | 통과 (E1 6.1e-6) |
