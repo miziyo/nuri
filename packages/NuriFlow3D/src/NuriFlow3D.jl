@@ -24,7 +24,7 @@ export body_frame_point, swept_bounding_box, update_moving_body!, move_body!, up
 export TransientForceRecorder, record_force!, run_transient!, oscillation_statistics, box_momentum
 export run_flow3d_octree, OctreeForceRecorder, OctreeFlowMesh, cell_count, face_count, locate_cell, refine_near_body, refine_box!
 export assemble_octree_laplacian, OctreePoisson, solve_octree_poisson!, OctreeFlowSimulation
-export LiquidInflowBC, OpenBC
+export LiquidInflowBC, OpenBC, WaveBC, AbsorbingBC, StokesWave, wave_length
 export measure_curvature!, capillary_time_step
 export FloatingBody, BodyContactError, solid_properties, rotation_vector_deg, outer_liquid_volume
 export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, FreeSurfaceSimulation, liquid_below_level
@@ -34,6 +34,7 @@ export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_fl
 
 include("grid.jl")
 include("boundary.jl")
+include("waves.jl")
 include("motion.jl")
 include("body.jl")
 include("convection_diffusion.jl")

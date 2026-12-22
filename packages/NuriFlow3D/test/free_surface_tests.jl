@@ -311,6 +311,60 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test stable_time_step(viscous) <= 0.5 / (8 * 0.1 / grid.h^2) * (1 + 1e-9)
     end
 
+    @testset "규칙파: 분산식과 2차 파의 속도장" begin
+        wave = StokesWave(height=0.04, period=1.2, still_level=0.5, bottom=0.0)
+        k = 2 * pi / wave_length(wave)
+        @test 9.81 * k * tanh(k * 0.5) ≈ (2 * pi / 1.2)^2 rtol = 1e-12
+        # 깊은 물: L = g T²/(2π)
+        @test wave_length(StokesWave(height=0.01, period=0.5, still_level=5.0, bottom=0.0)) ≈ 9.81 * 0.25 / (2 * pi) rtol = 1e-9
+        # 다 자란 뒤 마루와 골의 차이는 H이고, 속도장은 발산이 0이며 바닥을 뚫지 않는다.
+        levels = [NuriFlow3D.surface_level(wave, x, 10.0) for x in range(0, wave_length(wave); length=2001)]
+        @test maximum(levels) - minimum(levels) ≈ 0.04 rtol = 1e-5
+        speed(x, z) = NuriFlow3D.wave_velocity(wave, x, z, 10.0)
+        d = 1e-5
+        divergence = (speed(0.3 + d, 0.4)[1] - speed(0.3 - d, 0.4)[1] + speed(0.3, 0.4 + d)[2] - speed(0.3, 0.4 - d)[2]) / (2 * d)
+        @test abs(divergence) < 1e-6
+        @test speed(0.3, 0.0)[2] == 0
+        # 수면의 물은 수면과 함께 오르내린다 (1차 항까지): 멈춘 물 높이에서 w ≈ ∂η/∂t.
+        small = StokesWave(height=1e-4, period=1.2, still_level=0.5, bottom=0.0)
+        rise = (NuriFlow3D.surface_level(small, 0.3, 10.0 + d) - NuriFlow3D.surface_level(small, 0.3, 10.0 - d)) / (2 * d)
+        @test NuriFlow3D.wave_velocity(small, 0.3, 0.5, 10.0)[2] ≈ rise rtol = 1e-2
+        @test_throws ArgumentError StokesWave(height=0.4, period=1.0, still_level=0.5, bottom=0.0)
+        @test_throws ArgumentError StokesWave(height=0.01, period=1.0, still_level=0.0, bottom=0.5)
+    end
+
+    @testset "완화 구역: 멈춘 물, 물 높이, 물 부피 수지" begin
+        slip = SlipBC()
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (32, 4, 16))
+        absorbing = DomainBoundaries((slip, slip, slip), (AbsorbingBC(0.53, 1.0, 1.0), slip, slip))
+        still = FreeSurfaceSimulation(grid, absorbing, liquid_below_level(3, 0.53); fluids=TEST_WATER_AIR)
+        for n in 1:20
+            step!(still)
+        end
+        @test maximum(abs, still.u) < 1e-6
+        # 물이 높게 시작하면 구역이 남는 물을 뺀다. 부피 변화는 나간 물과 같다.
+        high = FreeSurfaceSimulation(grid, absorbing, liquid_below_level(3, 0.6); fluids=TEST_WATER_AIR)
+        start = liquid_volume(high)
+        while high.time < 4.0
+            step!(high)
+        end
+        @test liquid_volume(high) - start ≈ high.entered_volume - high.left_volume atol = 1e-6 * start
+        @test abs(liquid_volume(high) / (2.0 * 0.25) - 0.53) < 0.01
+        # 중력이 +z이면 물은 위쪽 벽에 붙는다. 거꾸로 세운 문제는 같은 답을 준다.
+        upside = DomainBoundaries((slip, slip, slip), (AbsorbingBC(0.53 - 1.0, 1.0, 1.0), slip, slip))
+        flipped = FreeSurfaceSimulation(grid, upside, (center, h) -> clamp((0.6 - (1.0 - center[3])) / h + 0.5, 0.0, 1.0);
+                                        fluids=TEST_WATER_AIR, gravity=(0.0, 0.0, 9.81))
+        while flipped.time < 4.0
+            step!(flipped)
+        end
+        @test liquid_volume(flipped) ≈ liquid_volume(high) rtol = 1e-3
+        wave = StokesWave(height=0.05, period=1.0, still_level=0.5, bottom=0.0)
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, DomainBoundaries((WaveBC(wave), slip, slip), (slip, slip, slip)),
+                                                         liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR)
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, DomainBoundaries((slip, slip, AbsorbingBC(0.5, 0.5, 1.0)), (slip, slip, slip)),
+                                                         liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR)
+    end
+
     @testset "잘못된 입력" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
         water = liquid_below_level(3, 0.5)
@@ -381,6 +435,22 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test Dict(falling.report)["kinetic_energy_J"] ≈ 0.5 * 1000 * 0.2^3 * 2.0^2 rtol = 0.05
         shapes[2]["velocity"] = [0.0, -2.0]
         @test_throws ArgumentError NuriFlow3D.initial_liquid_velocity(table("shapes" => shapes), ".", 0.05)
+        # 파도 수조: 물 높이, 구역 길이, 흡수 주기, 위쪽 열린 경계, 칸 크기를 저절로 정한다.
+        tank(length) = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [length, 0.1, 0.5]),
+                             "free_surface" => table("level" => 0.3), "time" => table("end_time" => 0.2),
+                             "boundary" => table("x_min" => table("type" => "wave", "height" => 0.05, "period" => 0.8), "x_max" => "absorb",
+                                                 "y_min" => "slip", "y_max" => "slip"))
+        waves = NuriFlow3D.run_flow3d(tank(2.4))
+        chosen = Dict(decision.name => decision.value for decision in waves.decisions)
+        @test chosen["boundary.x_min.zone_length"] ≈ chosen["boundary.x_max.zone_length"] rtol = 1e-12
+        @test 0.8 < chosen["boundary.x_min.zone_length"] < 1.0
+        @test chosen["boundary.z_max"] == "open"
+        @test waves.simulation.grid.h <= 0.025
+        @test abs(Dict(waves.report)["liquid_balance_error"]) < 1e-6
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(tank(1.5))
+        crowded = tank(2.4)
+        crowded["geometry"] = table("shapes" => Any[table("type" => "box", "center" => [0.5, 0.05, 0.1], "size" => [0.1, 0.05, 0.1])])
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(crowded)
         both = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
                      "free_surface" => table("level" => 0.5, "shapes" => Any[]))
         @test_throws ArgumentError NuriFlow3D.run_flow3d(both)
