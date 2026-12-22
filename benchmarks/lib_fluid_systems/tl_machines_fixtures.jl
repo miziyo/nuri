@@ -129,7 +129,6 @@ end
 const FLUID = NuriNetwork.DEFAULT_THERMAL_LIQUID
 density(T, p) = NuriNetwork.tl_density(FLUID, T, p).value
 kinematic_viscosity(T, p) = NuriNetwork.tl_kinematic_viscosity(FLUID, T, p).value
-dynamic_viscosity(T, p) = NuriNetwork.tl_dynamic_viscosity(FLUID, T, p).value
 enthalpy(T, p) = NuriNetwork.tl_internal_energy(FLUID, T, p).value + p / density(T, p)
 
 const PRESSURE_THRESHOLD = 1e3
@@ -208,7 +207,7 @@ end
 # 일차식 x = c(x)의 해 (c는 x에 일차). 두 점에서 E(x) = x − c(x)를 재서 근을 구한다.
 linear_root(equation) = -equation(0.0) / (equation(1.0) - equation(0.0))
 
-# 기계 하나의 (ṁ, τ). ρ̄, μ̄는 두 포트 값의 평균이다. 펌프: Δp = p_B − p_A, 모터: Δp = p_A − p_B.
+# 기계 하나의 (ṁ, τ). ρ̄는 두 포트 밀도의 평균, μ̄ = ρ̄ ν̄다. 펌프: Δp = p_B − p_A, 모터: Δp = p_A − p_B.
 function machine_flows(variant, is_pump, ρ, μ, Δp, ω)
     D = variant.displacement_m3_rad
     m_ideal = ρ * D * ω
@@ -283,13 +282,15 @@ function outlet_temperature(p_a, p_b)
 end
 
 # 회로 하나: p_B를 풀어 (ṁ, τ, p_B, T_B)를 돌려준다. 기계 ṁ와 저항 ṁ가 같아야 한다.
-function loop_state(variant, is_pump, p_a, ω, resistance)
+# flows(variant, is_pump, ρ̄, μ̄, Δp, ω)는 기계 식이다 (가변 용량 기준해가 바꿔 넣는다).
+function loop_state(variant, is_pump, p_a, ω, resistance, flows=machine_flows)
     function state(p_b)
         T_b = outlet_temperature(p_a, p_b)
         ρ = (density(INLET_TEMPERATURE_K, p_a) + density(T_b, p_b)) / 2
-        μ = (dynamic_viscosity(INLET_TEMPERATURE_K, p_a) + dynamic_viscosity(T_b, p_b)) / 2
+        # μ̄ = ρ̄ ν̄ (Simscape 대조, 2026-12-22).
+        μ = ρ * (kinematic_viscosity(INLET_TEMPERATURE_K, p_a) + kinematic_viscosity(T_b, p_b)) / 2
         Δp = is_pump ? p_b - p_a : p_a - p_b
-        flow, torque = machine_flows(variant, is_pump, ρ, μ, Δp, ω)
+        flow, torque = flows(variant, is_pump, ρ, μ, Δp, ω)
         return flow, torque, T_b
     end
     balance(p_b) = state(p_b)[1] - resistance_flow(resistance, p_b, state(p_b)[3])

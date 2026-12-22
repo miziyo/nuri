@@ -192,18 +192,20 @@ end
 end
 
 """
-    variable_displacement_flows(component, is_pump, density, pressure_difference, speed, displacement, u1, u2)
+    variable_displacement_flows(component, is_pump, density, pressure_difference, speed, displacement, u1, u2,
+        leakage_scale=1)
 
 가변 용량 기계의 질량 유량 ṁ (A에서 B로) [kg/s]와 토크 τ [N·m]다. 식은 `VariableDisplacementPumpIL`에 있다.
+leakage_scale은 해석 누설에 곱하는 배율이다 (등온 액체 1, 열액체 μ_nom/μ̄).
 """
 @inline function variable_displacement_flows(component::VariableDisplacementMachineIL, is_pump, density,
-        pressure_difference, speed, displacement, u1, u2)
+        pressure_difference, speed, displacement, u1, u2, leakage_scale=1)
     losses = component.losses
     ideal_flow = density * displacement * speed
     ideal_torque = displacement * pressure_difference
     model = losses.model
     if model === :analytical
-        leakage = losses.leakage_coefficient_m3_Pa_s * density * pressure_difference
+        leakage = losses.leakage_coefficient_m3_Pa_s * density * pressure_difference * leakage_scale
         # 마찰은 |Δp D/D_nom|에 비례한다.
         load = abs(pressure_difference * displacement / component.nominal_displacement_m3_rad)
         friction = (losses.no_load_torque_N_m + losses.friction_pressure_coefficient_m3 * load) *

@@ -54,8 +54,9 @@ tl_machine_inputs(variant) = collect(Float64, TLMachinesFixtures.input_values(va
         p_high = 11e6
         T = 320.0
         density = (NuriNetwork.tl_density(fluid, T, p_low).value + NuriNetwork.tl_density(fluid, T, p_high).value) / 2
-        viscosity = (NuriNetwork.tl_dynamic_viscosity(fluid, T, p_low).value +
-            NuriNetwork.tl_dynamic_viscosity(fluid, T, p_high).value) / 2
+        # μ̄ = ρ̄ ν̄.
+        viscosity = density * (NuriNetwork.tl_kinematic_viscosity(fluid, T, p_low).value +
+            NuriNetwork.tl_kinematic_viscosity(fluid, T, p_high).value) / 2
         z = [p_low, T, p_high, T, ω, 0.0, 0.0, 0.0, 0.0, 2e5, T, T]
         residual, _ = tl_machine_residual(FixedDisplacementPumpTL(; nominal_viscosity_Pa_s=viscosity), z, Float64[])
         # 식 1 잔차는 ṁ − ṁ_기계이고 ṁ = 0이다.
