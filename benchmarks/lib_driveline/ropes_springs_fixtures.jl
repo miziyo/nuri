@@ -20,7 +20,7 @@ const CASES = Dict(
     #    A 끝 질량 2 kg (v₀ = 0.5) + 스프링 100 N/m, B 끝 질량 1 kg (v₀ = −0.5).
     #    출력 (ω, θ, v_A, x_A, v_B, x_B).
     "R2" => (stop_s=0.5, outputs=6),
-    # R3 질량 10 kg (v₀ = 0.5 m/s) — 공기 스프링 (A 0.01, L₀ 0.2, p₀ 3e5, n 1.4) — 기준. 출력 (v, x).
+    # R3 질량 100 kg (v₀ = 0.5 m/s) — 공기 스프링 (기본 표, h₀ 0.1 m) + 스프링 1e4 N/m — 기준. 출력 (v, x).
     "R3" => (stop_s=1.0, outputs=2),
     # R4 질량 1 kg (v₀ = 3 m/s) — 충격 흡수기 (k 1e3, c 10, 행정 ±0.05, 멈춤 1e6, 1e3) — 기준. 출력 (v, x).
     "R4" => (stop_s=0.5, outputs=2),
@@ -49,8 +49,9 @@ function case_system(name)
         add_component!(network, "mass_b", Mass(; mass_kg=1.0, initial_velocity_m_s=-0.5), "b")
     elseif name == "R3"
         add_component!(network, "sensor", TranslationalMotionSensor(), "a", "ground")
-        add_component!(network, "mass", Mass(; mass_kg=10.0, initial_velocity_m_s=0.5), "a")
+        add_component!(network, "mass", Mass(; mass_kg=100.0, initial_velocity_m_s=0.5), "a")
         add_component!(network, "spring", AirSpring(), "a", "ground")
+        add_component!(network, "support", TranslationalSpring(; stiffness_N_m=1e4), "a", "ground")
     elseif name == "R4"
         add_component!(network, "sensor", TranslationalMotionSensor(), "a", "ground")
         add_component!(network, "mass", Mass(; mass_kg=1.0, initial_velocity_m_s=3.0), "a")
@@ -64,8 +65,9 @@ function case_system(name)
     return system
 end
 
-# 공기 스프링 힘을 블록 코드 없이 다시 쓴다: F = (p₀ (L₀/(L₀ − x))^n − p_atm) A.
-air_force(x) = (3e5 * (0.2 / (0.2 - x))^1.4 - 101325.0) * 0.01
+# 공기 스프링 하중과 감쇠 표 (Simscape 기본값, 매끄러운 보간). h = 0.1 + x.
+const AIR_LOAD = SmoothCurve([0.05, 0.07, 0.11, 0.14, 0.17, 0.20], [3000.0, 2000.0, 1500.0, 1200.0, 800.0, 100.0])
+const AIR_DAMPING = SmoothCurve([0.05, 0.07, 0.11, 0.14, 0.17, 0.20], [10000.0, 6000.0, 3000.0, 1500.0, 1000.0, 1000.0])
 
 function case_equations(name)
     if name == "R1"
@@ -90,7 +92,9 @@ function case_equations(name)
         return [5.0, 0.0], rhs_r2!, x -> [x[1], x[2], 0.1 * x[1], 0.1 * x[2], -0.1 * x[1], -0.1 * x[2]]
     elseif name == "R3"
         function rhs_r3!(dx, x, t)
-            dx[1] = -air_force(x[2]) / 10.0
+            height_m = 0.1 + x[2]
+            force_N = curve_value(AIR_LOAD, height_m) - curve_value(AIR_DAMPING, height_m) * x[1] - 1e4 * x[2]
+            dx[1] = force_N / 100.0
             dx[2] = x[1]
             return nothing
         end
