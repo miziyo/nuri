@@ -29,7 +29,8 @@ include("torque_converter.jl")
 include("flexible_shaft.jl")
 
 export VariableRatioTransmission, UniversalJoint, universal_joint_ratio
-export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques
+export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques, TwoModeTorqueConverter,
+       two_mode_converter_torques
 export FlexibleShaft
 
 include("cable_rope.jl")

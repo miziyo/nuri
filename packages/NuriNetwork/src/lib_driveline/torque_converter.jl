@@ -93,3 +93,120 @@ end
     add_jacobian!(jacobian, turbine_node, turbine_node, slopes[4])
     return nothing
 end
+
+"""
+    TwoModeTorqueConverter(; speed_ratio=[0, 0.5, 0.6, 0.7, 0.8, 0.87, 0.92, 0.94, 0.96, 0.97, 1],
+        torque_ratio=[2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1, 1, 1, 1],
+        drive_capacity_N_m_rpm2=1e-4 [0.72558, …, 0], coast_speed_ratio=speed_ratio,
+        coast_capacity_N_m_rpm2=1e-4 [0.5079, …, 0], speed_band_rpm=1, speed_threshold_rad_s=1e-3)
+
+Simscape Driveline Torque Converter의 기본 역구동 모델 (two-mode). 포트는 (I 임펠러, T 터빈)이고 하우징은 기준이다.
+속도는 rpm으로 바꿔 용량 계수 CF [N·m/rpm²]에 쓴다. 토크는 포트로 들어가는 토크다 (`TorqueConverter`와 같은 규약).
+
+- 구동 (모드 1): SR = ω_T / ω_I,  τ_I = CF_drive(SR) ω_I |ω_I|,  τ_T = −TR(SR) τ_I
+- 역구동 (모드 2): SR = ω_I / ω_T,  τ_T = CF_coast(SR) ω_T |ω_T|,  τ_I = −τ_T  (토크비 1)
+
+모드는 띠 Δω로 바뀐다: 구동 → 역구동은 ω_T > ω_I + Δω, 역구동 → 구동은 ω_T < ω_I − Δω. 띠 안 (SR > 1)에서는
+현재 모드 표를 선형 외삽한다. 처음 모드는 구동이다. 전환 조건, 역구동 토크비 1, 부호는 MATLAB 탐침
+(2026-12-22, ω_I = 1000 rpm, Δω = 1, 50 rpm)으로 확인했다. 분모 속도가 ω_th보다 작으면 SR = ω_num ω_den / ω_th²로
+0 나눗셈을 피한다.
+"""
+struct TwoModeTorqueConverter <: Component
+    drive_capacity::TabulatedCurve
+    torque_ratio_curve::TabulatedCurve
+    coast_capacity::TabulatedCurve
+    speed_band_rad_s::Float64
+    speed_threshold_rad_s::Float64
+
+    function TwoModeTorqueConverter(; speed_ratio=[0.0, 0.5, 0.6, 0.7, 0.8, 0.87, 0.92, 0.94, 0.96, 0.97, 1.0],
+                                    torque_ratio=[2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1.0, 1.0, 1.0, 1.0],
+                                    drive_capacity_N_m_rpm2=1e-4 .* [0.72558, 0.66322, 0.63463, 0.59042, 0.51331,
+                                        0.4144, 0.29287, 0.22444, 0.12186, 0.04386, 0.0],
+                                    coast_speed_ratio=speed_ratio,
+                                    coast_capacity_N_m_rpm2=1e-4 .* [0.5079, 0.4643, 0.4442, 0.4133, 0.3593,
+                                        0.2901, 0.205, 0.1571, 0.0853, 0.0307, 0.0],
+                                    speed_band_rpm=1, speed_threshold_rad_s=1e-3)
+        # CF [N·m/rpm²] → [N·m/(rad/s)²]: rpm = ω 30/π.
+        rpm_squared = (30 / pi)^2
+        drive_capacity = TabulatedCurve(speed_ratio, rpm_squared .* drive_capacity_N_m_rpm2)
+        coast_capacity = TabulatedCurve(coast_speed_ratio, rpm_squared .* coast_capacity_N_m_rpm2)
+        torque_ratio_curve = TabulatedCurve(speed_ratio, torque_ratio)
+        speed_band_rad_s = checked_positive_parameter(speed_band_rpm, :speed_band_rpm) * pi / 30
+        return new(drive_capacity, torque_ratio_curve, coast_capacity, speed_band_rad_s,
+            checked_positive_parameter(speed_threshold_rad_s, :speed_threshold_rad_s))
+    end
+end
+
+port_domains(::TwoModeTorqueConverter) = (MechanicalRotational, MechanicalRotational)
+is_linear(::TwoModeTorqueConverter) = false
+initial_mode(::TwoModeTorqueConverter) = 1
+component_guards(::TwoModeTorqueConverter) = 1
+guard_directions(::TwoModeTorqueConverter) = (1,)
+next_mode(::TwoModeTorqueConverter, mode, guard) = mode == 1 ? 2 : 1
+
+# 속도비 SR = num / den과 편미분 (∂SR/∂num, ∂SR/∂den). |den| < ω_th이면 SR = num den / ω_th².
+@inline function two_mode_speed_ratio(threshold_rad_s, numerator_rad_s, denominator_rad_s)
+    if abs(denominator_rad_s) >= threshold_rad_s
+        return numerator_rad_s / denominator_rad_s, 1 / denominator_rad_s, -numerator_rad_s / denominator_rad_s^2
+    end
+    scale = threshold_rad_s^2
+    return numerator_rad_s * denominator_rad_s / scale, denominator_rad_s / scale, numerator_rad_s / scale
+end
+
+"""
+    two_mode_converter_torques(component, mode, impeller_rad_s, turbine_rad_s)
+
+모드 mode에서 (τ_I, τ_T)와 편미분 (∂τ_I/∂ω_I, ∂τ_I/∂ω_T, ∂τ_T/∂ω_I, ∂τ_T/∂ω_T)을 반환한다.
+"""
+function two_mode_converter_torques(component::TwoModeTorqueConverter, mode, impeller_rad_s, turbine_rad_s)
+    threshold = component.speed_threshold_rad_s
+    if mode == 1
+        speed_ratio, by_turbine, by_impeller = two_mode_speed_ratio(threshold, turbine_rad_s, impeller_rad_s)
+        capacity, capacity_slope = curve_value_slope(component.drive_capacity, speed_ratio)
+        torque_ratio, torque_ratio_slope = curve_value_slope(component.torque_ratio_curve, speed_ratio)
+        signed_square = impeller_rad_s * abs(impeller_rad_s)
+        impeller_torque = capacity * signed_square
+        # ∂τ_I = CF' ∂SR g + CF 2|ω_I| ∂ω_I.
+        impeller_by_impeller = capacity_slope * by_impeller * signed_square + capacity * 2 * abs(impeller_rad_s)
+        impeller_by_turbine = capacity_slope * by_turbine * signed_square
+        turbine_torque = -torque_ratio * impeller_torque
+        turbine_by_impeller = -torque_ratio_slope * by_impeller * impeller_torque - torque_ratio * impeller_by_impeller
+        turbine_by_turbine = -torque_ratio_slope * by_turbine * impeller_torque - torque_ratio * impeller_by_turbine
+        return impeller_torque, turbine_torque,
+            (impeller_by_impeller, impeller_by_turbine, turbine_by_impeller, turbine_by_turbine)
+    end
+    speed_ratio, by_impeller, by_turbine = two_mode_speed_ratio(threshold, impeller_rad_s, turbine_rad_s)
+    capacity, capacity_slope = curve_value_slope(component.coast_capacity, speed_ratio)
+    signed_square = turbine_rad_s * abs(turbine_rad_s)
+    turbine_torque = capacity * signed_square
+    turbine_by_turbine = capacity_slope * by_turbine * signed_square + capacity * 2 * abs(turbine_rad_s)
+    turbine_by_impeller = capacity_slope * by_impeller * signed_square
+    return -turbine_torque, turbine_torque, (-turbine_by_impeller, -turbine_by_turbine, turbine_by_impeller,
+        turbine_by_turbine)
+end
+
+@inline function evaluate!(residual, jacobian, component::TwoModeTorqueConverter, view, point, mode)
+    impeller_node = port_node(view, 1)
+    turbine_node = port_node(view, 2)
+    impeller_torque_N_m, turbine_torque_N_m, slopes =
+        two_mode_converter_torques(component, mode, across(point, view, 1), across(point, view, 2))
+    add_flow!(residual, view, 1, impeller_torque_N_m)
+    add_flow!(residual, view, 2, turbine_torque_N_m)
+    add_jacobian!(jacobian, impeller_node, impeller_node, slopes[1])
+    add_jacobian!(jacobian, impeller_node, turbine_node, slopes[2])
+    add_jacobian!(jacobian, turbine_node, impeller_node, slopes[3])
+    add_jacobian!(jacobian, turbine_node, turbine_node, slopes[4])
+    return nothing
+end
+
+@inline function guards!(guard_values, component::TwoModeTorqueConverter, view, point, mode)
+    impeller_rad_s = across(point, view, 1)
+    turbine_rad_s = across(point, view, 2)
+    band = component.speed_band_rad_s
+    if mode == 1
+        guard_values[view.guards[1]] = turbine_rad_s - impeller_rad_s - band
+    else
+        guard_values[view.guards[1]] = impeller_rad_s - band - turbine_rad_s
+    end
+    return nothing
+end
