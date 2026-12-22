@@ -11,8 +11,8 @@ using .ILAccumulatorsFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값으로 정한다.
-const IL_ACCUMULATORS_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록 (R2026a, PC 2026-12-22)과 비교하는 한계 (rtol 1e-10). 측정 최대 (A1 DOPRI5 8.0e-8)의 4배를 올림했다.
+const IL_ACCUMULATORS_SIMSCAPE_LIMIT = 4e-7
 
 @testset "504. 축압기·탱크 (IL) A1, T1" begin
     for name in IL_ACCUMULATORS_MODELS
