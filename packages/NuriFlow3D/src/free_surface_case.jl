@@ -69,6 +69,10 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
     end
     record_surface_tension_decision!(log, fluids, gravity_size, min(depth, minimum(extent)))
 
+    if shape !== nothing
+        push!(log, NuriCore.SettingDecision("free_surface.obstacle_wall", "slip", :auto,
+            "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
+    end
     simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl))
     if liquid_volume(simulation) <= 0
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))

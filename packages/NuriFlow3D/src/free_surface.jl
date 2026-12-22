@@ -101,13 +101,49 @@ function ground_shape(shape::Shape, grid::StaggeredGrid)
 end
 
 """
+    measure_slip_body(grid, shape; epsilon_m=grid.h) -> BodyCoefficients
+
+자유 수면 유동에서 쓰는 몸 계수: 벽을 뚫는 속도만 막고 벽을 따라가는 속도는 그대로 둔다 (미끄럼 벽).
+속도 면마다 부호 거리 d (유체 쪽 양수)와 단위 법선 n을 재서
+
+    μ = n_d² κ₀(d/ε) + (1 − n_d²) H(d),   H(d) = 1 (d ≥ 0), 0 (d < 0),   μ₁ = 0
+
+를 `fluid_fraction`에 넣는다. n_d는 그 면이 맡은 속도 성분 방향의 법선 성분이다.
+
+`measure_body`의 점착 벽은 폭 h의 층에서 벽을 따라가는 속도를 단계마다 μ₀배로 줄인다. 물의 실제 경계층은
+√(ν t) ≈ 1 mm로 칸보다 훨씬 얇으므로 이 감속은 진짜 마찰이 아니다. 크기는 (1 − μ₀) u/Δt이고, 댐 붕괴에서는
+중력의 몇 배여서 장애물 앞면의 높이 방향 압력 분포가 틀렸다 (아래쪽은 높고 위쪽은 낮음).
+"""
+function measure_slip_body(grid::StaggeredGrid, shape::Shape; epsilon_m::Real=grid.h)
+    epsilon = Float64(epsilon_m)
+    if epsilon <= 0
+        throw(ArgumentError("body kernel half width must be positive, got $(epsilon)"))
+    end
+    fraction = ones((array_size(grid)..., 3))
+    moment = zeros((array_size(grid)..., 3, 3))
+    threaded_slabs(CartesianIndices(array_size(grid))) do cell
+        for d in 1:3
+            position = face_center(grid, cell, d)
+            distance = signed_distance(shape, position)
+            if distance >= epsilon
+                continue
+            end
+            normal_share = distance_gradient(shape, position, epsilon / 4)[d]^2
+            along_wall = distance >= 0 ? 1.0 : 0.0
+            fraction[cell, d] = normal_share * smoothing_kernel_zero(distance / epsilon) + (1 - normal_share) * along_wall
+        end
+    end
+    return BodyCoefficients(fraction, moment, vector_field(grid), true, epsilon)
+end
+
+"""
     FreeSurfaceSimulation(grid, boundaries, liquid; fluids, gravity=(0, 0, -9.81), shape=nothing,
                           cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing)
 
 처음 액체 영역 `liquid`에서 해석 상태를 만든다. `liquid`는 도형 (`Shape`, 안쪽이 액체)이거나
 칸마다의 부피 비율을 주는 함수 `(center, h) -> f`이다.
 `cfl` C는 Σ_d |u_d| Δt/h의 한계이고 0.5 이하여야 한다 (Weymouth·Yue 2010의 부피 비율 한계).
-벽에 닿은 몸은 벽 바깥으로 늘여서 잰다 (`ground_shape`).
+벽에 닿은 몸은 벽 바깥으로 늘여서 잰다 (`ground_shape`). 몸의 벽은 미끄럼 벽이다 (`measure_slip_body`).
 기준 속도의 기본값은 √(|g| L), L은 중력 방향 영역 길이 (중력이 없으면 처음 속도)다.
 """
 function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries, liquid; fluids::FluidPair,
@@ -119,7 +155,7 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         throw(ArgumentError("cfl must be in (0, 0.5] for the volume fraction transport, got $(cfl)"))
     end
     gravity_vector = (Float64(gravity[1]), Float64(gravity[2]), Float64(gravity[3]))
-    body = shape === nothing ? empty_body(grid) : measure_body(grid, ground_shape(shape, grid))
+    body = shape === nothing ? empty_body(grid) : measure_slip_body(grid, ground_shape(shape, grid))
     fraction = scalar_field(grid)
     set_liquid_fraction!(fraction, grid, liquid)
     u = vector_field(grid)

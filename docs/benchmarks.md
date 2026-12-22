@@ -147,7 +147,7 @@
 |---|---|---|---|
 | 닫힌 수조의 작은 정상파, 물 깊이 0.5·0.33 m, 칸 1/16, 1/32, 1/64: 가장 가는 격자 주기 오차 ≤ 1%, 세 주기 뒤 진폭 5% 안 (`bench_flow3d_free_surface.jl`) | 해석해 | 두 유체 선형 파동 (Lamb, Hydrodynamics) | 해석해 |
 | 물기둥 붕괴 (a = 0.146 m, 칸 a/16, a/32), t ≤ 0.25 s: 앞끝 ≤ 수조 길이의 3%, 남은 높이 ≤ 처음 높이의 3% (`long_flow3d_free_surface.jl column`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자 (`benchmarks/openfoam/dambreak3d.sh`) | 2026-12-22 클라우드에서 계산 |
-| 상자 장애물 3D 댐 붕괴 (MARIN 수조, 칸 3.22/128 m), t ≤ 1.2 s: 수위 제곱 평균 오차 ≤ 처음 깊이의 5%, P1 충격량 10% 안 (`long_flow3d_free_surface.jl obstacle`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자. 형상은 Kleefsman 외 (2005) | 2026-12-22. 실험 원자료 파일은 링크가 끊겨 비교하지 못했다 |
+| 상자 장애물 3D 댐 붕괴 (MARIN 수조, 칸 3.22/128 m), t ≤ 1.2 s: 수위 제곱 평균 오차 ≤ 처음 깊이의 5%, P1 충격량 10% 안 (`long_flow3d_free_surface.jl obstacle`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자, 두 코드 모두 미끄럼 벽 (이유: 보고서 108). 형상은 Kleefsman 외 (2005) | 2026-12-22. 실험 원자료 파일은 링크가 끊겨 비교하지 못했다 |
 
 ## 3D 선형 좌굴 (작업 105, 2026-12-17)
 

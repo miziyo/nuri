@@ -27,7 +27,7 @@
 
 1. `vof_geometry.jl`: 평면이 단위 칸을 자른 부피와 역함수 (Scardovelli·Zaleski 2000), 경계면 법선 (MYC, Aulisa 외 2007).
 2. `vof_transport.jl`: 방향 나누기 부피 비율 수송, 같은 유량을 쓰는 운동량 수송 (질량-운동량 일치), van Leer 제한 기울기.
-3. `free_surface.jl`: 상태 (`FreeSurfaceSimulation`), 한 단계 (수송 → 힘 → 몸 → 투영), 압력 방정식 밀도, 시간 간격 한계, 벽에 닿은 몸.
+3. `free_surface.jl`: 상태 (`FreeSurfaceSimulation`), 한 단계 (수송 → 힘 → 몸 → 투영), 압력 방정식 밀도, 시간 간격 한계, 미끄럼 벽 몸, 벽에 닿은 몸.
 4. `free_surface_results.jl`: 물 부피, 수위계, 앞끝, 에너지, 몸의 압력 힘, 시간 기록.
 5. `free_surface_case.jl`: 케이스 표 `[free_surface]`, 자동 설정, 표면 장력 주의 (Bond 수), CSV와 VTK 장면.
 
@@ -39,6 +39,7 @@
 - 긴 벤치마크 (`long_flow3d_free_surface.jl`), OpenFOAM 2412 interFoam과 같은 격자:
   - 물기둥 붕괴: 앞끝 3% (수조 길이), 남은 높이 3% (처음 높이), t ≤ 0.25 s.
   - 상자 장애물이 있는 3D 댐 붕괴 (MARIN 수조): 수위 제곱 평균 오차 5% (처음 깊이), P1 충격량 10%.
+    두 코드의 벽은 모두 미끄럼 벽이다. 처음에는 OpenFOAM이 점착 벽이었다 (바꾼 이유: 보고서 108).
 
 ## 범위 밖
 

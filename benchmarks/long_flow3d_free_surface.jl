@@ -83,12 +83,15 @@ function check_column()
     end
 end
 
-# MARIN 실험 수조 (Kleefsman 외 2005)를 칸 h = 3.22/128 m에 맞춘 것. dambreak3d.sh obstacle 128과 같은 형상이다.
+# MARIN 실험 수조 (Kleefsman 외 2005)를 칸 h = 3.22/128 m에 맞춘 것. dambreak3d.sh obstacle 128 <폴더> slip과 같은 문제다.
+# 수조 벽과 상자는 두 코드 모두 미끄럼 벽이다. 실제 경계층은 칸 (25 mm)보다 얇다. interFoam에 점착 벽을 주면
+# 바닥 첫 칸 전체의 물이 느려져 상자 앞면의 높이 방향 압력 분포가 바뀐다 (이유와 값은 보고서 108).
 function obstacle_collapse(end_time)
     h = 3.22 / 128
     middle = 20 * h
     grid = StaggeredGrid((0.0, 0.0, 0.0), h, (128, 40, 40))
-    boundaries = DomainBoundaries((WALL, WALL, WALL), (WALL, WALL, WALL))
+    slip = SlipBC()
+    boundaries = DomainBoundaries((slip, slip, slip), (slip, slip, slip))
     water(center, size) = center[1] > 2.0 && center[3] < 0.55 ? 1.0 : 0.0
     box = Box((30 * h, middle, 2 * h), (6 * h, 16 * h, 8 * h))
     simulation = FreeSurfaceSimulation(grid, boundaries, water; fluids=WATER_AIR, shape=box)
@@ -124,6 +127,10 @@ function check_obstacle()
     spacing = reference_times[2] - reference_times[1]
     impulse = sum(window_mean(times, recorded_column(recorder, "P1_pressure_Pa"), t, 0.02) for t in reference_times) * spacing
     reference_impulse = sum(reference["P1_pressure_Pa"]) * spacing
+    sticky_reference = read_reference("openfoam_dambreak_obstacle_N128_noslip.csv")
+    sticky_impulse = sum(sticky_reference["P1_pressure_Pa"]) * spacing
+    @printf("FREE_SURFACE obstacle P1_impulse / OpenFOAM: slip walls %.3f, no-slip walls %.3f (참고)\n",
+            impulse / reference_impulse, impulse / sticky_impulse)
     change = volume[end] / volume[1] - 1
     @printf("FREE_SURFACE obstacle steps=%d rms_H2=%.4f m rms_H4=%.4f m P1_impulse=%.0f (%.0f) Pa s volume_change=%.2e\n",
             simulation.steps, sqrt(height_error["H2"]), sqrt(height_error["H4"]), impulse, reference_impulse, change)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 댐 붕괴 (물·공기 2상, 닫힌 수조, 점착 벽)를 OpenFOAM interFoam (층류, 표면 장력 0)으로 푼다.
-# 쓰임: dambreak3d.sh <경우 column|obstacle> <단계 N> <작업 폴더>
+# 댐 붕괴 (물·공기 2상, 닫힌 수조)를 OpenFOAM interFoam (층류, 표면 장력 0)으로 푼다.
+# 쓰임: dambreak3d.sh <경우 column|obstacle> <단계 N> <작업 폴더> [벽 noSlip|slip, 기본 noSlip]
 # - column: 물기둥 a × 2a (a = 0.146 m), 수조 4a × 4a, y 방향은 칸 4개와 대칭면 (2D 흐름). 칸 h = a/N.
 # - obstacle: MARIN 실험 (Kleefsman 외 2005)을 칸 h = 3.22 m/N에 맞춘 것. 수조 N × 5N/16 × 5N/16 칸.
 #   물 x > 2 m, 깊이 0.55 m (setFields: 칸 중심 기준). 상자는 27/128 … 33/128 (x), 가운데 ±8/128 (y), 6/128 (z)이다 (단위 3.22 m).
@@ -10,6 +10,7 @@ set -euo pipefail
 KIND=$1
 N=$2
 CASE=$3
+WALL=${4:-noSlip}
 mkdir -p "$CASE/system" "$CASE/constant" "$CASE/0"
 HEADER() { printf 'FoamFile\n{\n    version 2.0;\n    format ascii;\n    class %s;\n    object %s;\n}\n' "$1" "$2"; }
 
@@ -112,7 +113,7 @@ if [ "$SIDE" = symmetry ]; then
 else
     S=''
 fi
-{ HEADER volVectorField U; echo "dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { \".*\" { type noSlip; } $S }"; } > "$CASE/0/U"
+{ HEADER volVectorField U; echo "dimensions [0 1 -1 0 0 0 0]; internalField uniform (0 0 0); boundaryField { \".*\" { type $WALL; } $S }"; } > "$CASE/0/U"
 { HEADER volScalarField p_rgh; echo "dimensions [1 -1 -2 0 0 0 0]; internalField uniform 0; boundaryField { \".*\" { type fixedFluxPressure; value uniform 0; } $S }"; } > "$CASE/0/p_rgh"
 { HEADER volScalarField alpha.water; echo "dimensions [0 0 0 0 0 0 0]; internalField uniform 0; boundaryField { \".*\" { type zeroGradient; } $S }"; } > "$CASE/0/alpha.water"
 

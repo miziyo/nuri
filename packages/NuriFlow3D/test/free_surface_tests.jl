@@ -112,6 +112,19 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test force[3] ≈ 1000 * 9.81 * 4 / 3 * pi * 0.2^3 rtol = 0.03
     end
 
+    @testset "몸의 벽은 미끄럼 벽" begin
+        # 격자선에 맞춘 상자 (x = 0.25~0.75): 벽을 따라가는 속도는 줄지 않고 벽을 뚫는 속도만 막힌다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 16, (16, 16, 16))
+        body = NuriFlow3D.measure_slip_body(grid, Box((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)))
+        fluid_cell = CartesianIndex(14, 9, 9)   # x 중심 0.75 + h/2: 벽에 붙은 유체 칸
+        solid_cell = CartesianIndex(13, 9, 9)
+        @test body.fluid_fraction[fluid_cell, 1] ≈ 0.5     # 벽 위의 법선 면
+        @test body.fluid_fraction[fluid_cell, 2] ≈ 1.0
+        @test body.fluid_fraction[fluid_cell, 3] ≈ 1.0
+        @test all(body.fluid_fraction[solid_cell, d] < 1e-12 for d in 2:3)
+        @test all(body.first_moment .== 0)
+    end
+
     @testset "여러 스레드 층 나누기와 시간 간격 한계" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
         simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR)
