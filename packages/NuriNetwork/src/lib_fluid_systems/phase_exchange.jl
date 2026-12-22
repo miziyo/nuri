@@ -1,4 +1,12 @@
 # 510a 두 유로를 각각 하나의 유한 체적으로 놓는 응축기·증발기.
+# 초기 구역 체적 비율과 총 질량 증가량에 대한 로그 민감도 [kg⁻¹].
+struct PlateZoneStorage
+    liquid::Float64
+    vapor::Float64
+    liquid_per_kg::Float64
+    vapor_per_kg::Float64
+end
+
 struct PhaseExchange{A,B,Style} <: Component
     first::A
     second::B
@@ -7,6 +15,7 @@ struct PhaseExchange{A,B,Style} <: Component
     design_gap_K::Float64
     automatic_gap::Bool
     plate_count::Int
+    mixed_storage::Union{Nothing,PlateZoneStorage}
 end
 
 """
@@ -69,11 +78,14 @@ const SystemLevelCondenserEvaporator2PMA = PhaseExchange{Pipe2P,PipeMA,:rated}
 const CondenserEvaporatorTL2P = PhaseExchange{PipeTL,Pipe2P,:tube}
 
 """
-    PlateCondenserEvaporatorTL2P(; side_1=(), side_2=(), fouling_m2K_W=1e-4, ...)
+    PlateCondenserEvaporatorTL2P(; side_1=(), side_2=(), mixed_storage=nothing, ...)
 
 열액체와 2상 유체 사이의 판형 응축기·증발기다. A1, B1, A2, B2 순서로 연결한다.
 벽에 축열이 없고 Q₁ + Q₂ = 0, T벽₂ − T벽₁ = R Q₁이다. 단상 초기화에서 압력 손실은 Martin 식을 사용한다.
-단상 초기화는 N개 판에 대해 유로당 (N+1)/2개 채널에 질량을 저장한다. 두 상 공존 초기화는 등가 관을 사용한다.
+단상 초기화는 N개 판에 대해 유로당 (N+1)/2개 채널에 질량을 저장한다. 두 상 공존 초기화의 기본값은 등가 관이다.
+정체 응축의 짧은 과도에는 mixed_storage=(liquid=…, vapor=…, liquid_per_kg=…, vapor_per_kg=…)를
+지정해 구역별 저장량을 계산할 수 있다. zᵢ = zᵢ₀ exp(−βᵢ Δm)이며 βᵢ [kg⁻¹]는 별도 초기 실험값이다.
+이 근사는 포화 돔 내부의 작은 질량 변화에만 사용한다.
 출력은 각 유체가 받는 열 [W]이다. 이동 경계를 별도로 추적하지 않는다.
 """
 const PlateCondenserEvaporatorTL2P = PhaseExchange{PipeTL,Pipe2P,:plate}
@@ -109,7 +121,10 @@ end
 function PhaseExchange{A,B,Style}(; side_1=(), side_2=(), length_m=1.0, diameter_m=0.05, tubes=25,
         plates=25, width_m=0.5, gap_m=0.005, enlargement=1.17, fouling_m2K_W=1e-4,
         wall_K_W=0.0, rated_W=nothing, design_gap_K=nothing,
-        rated_flow_kg_s=nothing, outlet_J_kg=nothing) where {A,B,Style}
+        rated_flow_kg_s=nothing, outlet_J_kg=nothing, mixed_storage=nothing) where {A,B,Style}
+    if Style !== :plate && !isnothing(mixed_storage)
+        throw(ArgumentError("mixed_storage requires a plate condenser evaporator"))
+    end
     path = positive_liquid_parameter(length_m, :length_m)
     if Style === :plate
         count = positive_liquid_parameter(plates, :plates)
@@ -157,13 +172,14 @@ function PhaseExchange{A,B,Style}(; side_1=(), side_2=(), length_m=1.0, diameter
             design_gap_K = abs(phase_temperature(left, initial_states(left)) - phase_temperature(right, initial_states(right)))
         end
         difference = positive_liquid_parameter(design_gap_K, :design_gap_K)
-        return PhaseExchange{A,B,Style}(left, right, 0.0, power, difference, automatic, 0)
+        return PhaseExchange{A,B,Style}(left, right, 0.0, power, difference, automatic, 0, nothing)
     end
     if !isnothing(rated_W) || !isnothing(design_gap_K) || !isnothing(rated_flow_kg_s) || !isnothing(outlet_J_kg)
         throw(ArgumentError("rating parameters require a system-level exchanger"))
     end
     plate_count = Style === :plate ? Int(count) : 0
-    return PhaseExchange{A,B,Style}(left, right, wall + 2 * fouling / area, 0.0, 0.0, false, plate_count)
+    storage = isnothing(mixed_storage) ? nothing : phase_plate_storage(right, mixed_storage)
+    return PhaseExchange{A,B,Style}(left, right, wall + 2 * fouling / area, 0.0, 0.0, false, plate_count, storage)
 end
 
 function with_domain_parameters(c::PhaseExchange, ports)
@@ -176,7 +192,7 @@ function with_domain_parameters(c::PhaseExchange, ports)
         gap = abs(phase_temperature(left, initial_states(left)) - phase_temperature(right, initial_states(right)))
         difference = positive_liquid_parameter(gap, :design_gap_K)
     end
-    return typeof(c)(left, right, c.resistance_K_W, c.rated_W, difference, c.automatic_gap, c.plate_count)
+    return typeof(c)(left, right, c.resistance_K_W, c.rated_W, difference, c.automatic_gap, c.plate_count, c.mixed_storage)
 end
 
 port_domains(c::PhaseExchange) = (port_domains(c.first)[1:end-1]..., port_domains(c.second)[1:end-1]...)
@@ -362,6 +378,7 @@ end
 const PHASE_TUBE_KEYS = (side_1=:side_1, side_2=:side_2, length_m=:length_m, diameter_m=:diameter_m,
     tubes=:tubes, wall_K_W=:wall_K_W, fouling_m2K_W=:fouling_m2K_W)
 const PHASE_PLATE_KEYS = (side_1=:side_1, side_2=:side_2, length_m=:length_m, width_m=:width_m,
+    mixed_storage=:mixed_storage,
     plates=:plates, gap_m=:gap_m, enlargement=:enlargement, wall_K_W=:wall_K_W, fouling_m2K_W=:fouling_m2K_W)
 const PHASE_RATED_KEYS = (side_1=:side_1, side_2=:side_2, length_m=:length_m, diameter_m=:diameter_m,
     tubes=:tubes, rated_W=:rated_W, design_gap_K=:design_gap_K,

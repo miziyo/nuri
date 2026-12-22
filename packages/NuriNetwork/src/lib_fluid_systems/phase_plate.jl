@@ -12,14 +12,68 @@ end
 # 앞의 다섯 상태는 공통 phase_view의 열액체 (p, T출)와 2상 (p, u출, ρ)이다.
 # 입구 u [J/kg], T [K]를 따로 적분하고 출구와의 평균으로 저장량을 계산한다.
 # 처음부터 포화 돔 안이면 단상 입·출구 평균이 성립하지 않는다.
-# 상 경계 위치가 필요한 혼합물 초기조건은 기존 단일 체적 모델(5상태)을 유지한다.
+# 경계 자료가 없는 혼합물은 기존 단일 체적 모델(5상태)을 유지한다.
 # 적분을 시작한 뒤에는 배치가 바뀌지 않는다.
 function phase_plate_starts_mixed(pipe, values)
     liquid, vapor = two_phase_saturation_energies(pipe.fluid, values[1])
     return liquid < values[2] < vapor
 end
 
+function phase_plate_storage(pipe, options)
+    settings = exchanger_options(options, :mixed_storage)
+    required = (:liquid, :vapor, :liquid_per_kg, :vapor_per_kg)
+    if length(settings) != 4 || !all(key -> haskey(settings, key), required)
+        throw(ArgumentError("mixed_storage needs liquid, vapor and both sensitivities per kg"))
+    end
+    liquid = liquid_parameter(settings.liquid, :liquid)
+    vapor = liquid_parameter(settings.vapor, :vapor)
+    liquid_per_kg = liquid_parameter(settings.liquid_per_kg, :liquid_per_kg)
+    vapor_per_kg = liquid_parameter(settings.vapor_per_kg, :vapor_per_kg)
+    if min(liquid, vapor, liquid_per_kg, vapor_per_kg) < 0 || liquid + vapor >= 1
+        throw(ArgumentError("invalid initial zone fractions or sensitivities"))
+    end
+    if !phase_plate_starts_mixed(pipe, initial_states(pipe))
+        throw(ArgumentError("mixed_storage requires an initial two-phase mixture"))
+    end
+    return PlateZoneStorage(liquid, vapor, liquid_per_kg, vapor_per_kg)
+end
+
+function phase_plate_fractions(storage, mass_change_kg)
+    liquid = storage.liquid * exp(-storage.liquid_per_kg * mass_change_kg)
+    vapor = storage.vapor * exp(-storage.vapor_per_kg * mass_change_kg)
+    mixed = 1 - liquid - vapor
+    if !isfinite(mixed) || mixed <= 0
+        throw(DomainError(mass_change_kg, "plate zone model outside the mixed range"))
+    end
+    return (; liquid, mixed, vapor)
+end
+
+# ρ*는 구역 체적 가중 표 밀도다. 연속 방정식으로 적분한 ρ와 구분한다.
+function phase_plate_zones(fluid, pressure, start, finish, fractions)
+    if min(start, finish) <= 0 || max(start, finish) >= 1
+        throw(DomainError((start, finish), "plate zone model requires two mixed endpoints"))
+    end
+    average, share = zone_mixture(fluid, pressure, start, finish)
+    liquid_density = 1 / two_phase_specific_volume(fluid, 0.0, pressure)
+    vapor_density = 1 / two_phase_specific_volume(fluid, 1.0, pressure)
+    density = fractions.liquid * liquid_density + fractions.mixed * average + fractions.vapor * vapor_density
+    liquid_share = fractions.liquid + fractions.mixed * share
+    return density, liquid_share
+end
+
+function phase_plate_initial_density(component)
+    pipe = component.second
+    values = initial_states(pipe)
+    pressure = values[1]
+    start = first(two_phase_normalized_energy(pipe.fluid, values[2], pressure))
+    fractions = phase_plate_fractions(component.mixed_storage, 0.0)
+    return first(phase_plate_zones(pipe.fluid, pressure, start, start, fractions))
+end
+
 function component_states(component::PlateCondenserEvaporatorTL2P)
+    if !isnothing(component.mixed_storage)
+        return 7
+    end
     pipe = component.second
     return phase_plate_starts_mixed(pipe, initial_states(pipe)) ? 5 : 7
 end
@@ -27,7 +81,9 @@ end
 function initial_states(component::PlateCondenserEvaporatorTL2P)
     left = initial_states(component.first)
     right = initial_states(component.second)
-    if phase_plate_starts_mixed(component.second, right)
+    if !isnothing(component.mixed_storage)
+        right[3] = phase_plate_initial_density(component)
+    elseif phase_plate_starts_mixed(component.second, right)
         return vcat(left, right)
     end
     return vcat(left, right, right[2], left[2])
@@ -78,10 +134,14 @@ function phase_plate_liquid!(residual, jacobian, pipe, view, point, law, inlet)
     return nothing
 end
 
-function phase_plate_properties(fluid, pressure, inlet, outlet)
+function phase_plate_properties(fluid, pressure, inlet, outlet, fractions=nothing)
     start = first(two_phase_normalized_energy(fluid, inlet, pressure))
     finish = first(two_phase_normalized_energy(fluid, outlet, pressure))
-    if 0 < start < 1 && 0 < finish < 1
+    if !isnothing(fractions)
+        density, share = phase_plate_zones(fluid, pressure, start, finish, fractions)
+        first_norm = 0.0
+        second_norm = 1.0
+    elseif 0 < start < 1 && 0 < finish < 1
         density, liquid = zone_mixture(fluid, pressure, start, finish)
         first_norm = 0.0
         second_norm = 1.0
@@ -100,6 +160,17 @@ function phase_plate_properties(fluid, pressure, inlet, outlet)
     pressure_slope = share * first_p + (1 - share) * second_p
     energy_slope = share * first_u + (1 - share) * second_u
     return (; density, viscosity, pressure_slope, energy_slope)
+end
+
+# 압력 손실과 축적식에 동일한 시점의 구역 비율을 적용한다.
+function phase_plate_current(component, law, pressure, inlet, outlet, density)
+    fractions = nothing
+    if !isnothing(component.mixed_storage)
+        volume = law.geometry.flow_area_m2 * law.geometry.length_m
+        mass_change = (density - phase_plate_initial_density(component)) * volume
+        fractions = phase_plate_fractions(component.mixed_storage, mass_change)
+    end
+    return phase_plate_properties(component.second.fluid, pressure, inlet, outlet, fractions)
 end
 
 function phase_plate_port!(residual, jacobian, pipe, view, point, law, viscosity, i)
@@ -138,8 +209,8 @@ function evaluate!(residual, jacobian, component::PlateCondenserEvaporatorTL2P, 
     else
         law = phase_plate_law(component)
         phase_plate_liquid!(residual, jacobian, component.first, left, point, law, state(point, view, 7))
-        properties = phase_plate_properties(component.second.fluid, state(point, right, 1),
-            state(point, view, 6), state(point, right, 2))
+        properties = phase_plate_current(component, law, state(point, right, 1),
+            state(point, view, 6), state(point, right, 2), state(point, right, 3))
         for i in 1:2
             phase_plate_port!(residual, jacobian, component.second, right, point, law, properties.viscosity, i)
         end
@@ -205,7 +276,7 @@ function state_derivatives!(dx, component::PlateCondenserEvaporatorTL2P, view, p
     outlet = state(point, right, 2)
     density = state(point, right, 3)
     inlet = state(point, view, 6)
-    properties = phase_plate_properties(component.second.fluid, pressure, inlet, outlet)
+    properties = phase_plate_current(component, law, pressure, inlet, outlet, density)
     if min(density, properties.pressure_slope) <= 0 || !isfinite(properties.pressure_slope)
         throw(DomainError(pressure, "invalid two-phase storage in plate exchanger"))
     end

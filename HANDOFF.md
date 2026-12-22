@@ -1,5 +1,13 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 후속 · 판형 혼합물의 구역별 저장량
+
+[계산식과 재현](docs/reports/510a-mixed-storage.md) · [CLI 예제](examples/lib_fluid_systems/plate_condenser_mixed.toml) · [독립 경계 진단](docs/handoff/1d/zones/README.md) · [비교 로그](docs/handoff/1d/zones/comparison.log)
+
+기본 모델은 보존했다. 선택형 `mixed_storage`는 다른 초기 건도 8개의 60 µs 자료로 구역별 질량 민감도를 정한다. 0.20·0.35·0.50·0.80의 1 ms 과도 궤적을 입력하지 않고 계산했다. 6개 세분 조건에서 두 풀이의 최대 열량 상대차는 4.320×10⁻⁹ 미만이다. 판형 295건, 기존 비교 664건과 신규 124건 통과. 건도 0.35의 원본 10 µs에서는 1.65303×10⁻⁷로 두 풀이 모두 기준 초과다. 기존 5상태 원본 미달도 보존했다.
+
+다음에는 정체 응축 초기 구간을 넘어 별도의 압력·온도·형상에서 경계식을 평가하고, 초기 계측 의존성을 줄인다. [경계 고정과 재입력 실험](docs/handoff/1d/zones/integrate.log) 130건은 오차 분리용이다. 아래 전체 시험은 이 변경 전의 기록이다.
+
 ## 2026-12-22 최종 검증 · 다음 작업은 510a 판형 혼합물
 
 [로컬 전체 검사 로그](docs/handoff/1d/restored/full-local.log) · [GitHub 복원 검사](docs/handoff/1d/restored) · [3D 별도 인계](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)

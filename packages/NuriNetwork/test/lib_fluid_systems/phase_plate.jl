@@ -101,4 +101,60 @@ end
     @test outputs == [heat, -heat]
 end
 
+@testset "510a 판형 혼합물의 구역 저장과 보존" begin
+    options = (energy_spec=:quality, initial_quality=0.35, initial_pressure_Pa=101325.0)
+    zone = (liquid=0.001, vapor=0.01, liquid_per_kg=4e4, vapor_per_kg=2e3)
+    make_plate(parameters) = PlateCondenserEvaporatorTL2P(side_2=options, mixed_storage=parameters)
+    @test_throws ArgumentError make_plate((liquid=0.2,))
+    @test_throws ArgumentError make_plate(merge(zone, (liquid=0.99,)))
+    @test_throws ArgumentError make_plate(merge(zone, (vapor=-0.01,)))
+    @test_throws ArgumentError make_plate(merge(zone, (vapor_per_kg=Inf,)))
+    @test_throws ArgumentError make_plate(merge(zone, (liquid_per_kg=-1.0,)))
+    @test_throws ArgumentError PlateCondenserEvaporatorTL2P(mixed_storage=zone)
+    @test_throws ArgumentError CondenserEvaporatorTL2P(side_2=options, mixed_storage=zone)
+    plate = make_plate(zone)
+    storage = plate.mixed_storage
+    law = Network.phase_plate_law(plate)
+    volume = law.geometry.flow_area_m2 * law.geometry.length_m
+    values = Network.initial_states(plate)
+    @test Network.component_states(plate) == length(values) == 7
+    @test values[4] == values[6]
+    @test values[2] == values[7]
+    @test_throws DomainError Network.phase_plate_fractions(storage, -0.01)
+    fluid = plate.second.fluid
+    pressure = values[3]
+    liquid = 1 / Network.two_phase_specific_volume(fluid, 0.0, pressure)
+    vapor = 1 / Network.two_phase_specific_volume(fluid, 1.0, pressure)
+    mixture = first(Network.zone_mixture(fluid, pressure, 0.35, 0.35))
+    @test values[5] ≈ zone.liquid * liquid + zone.vapor * vapor + 0.989 * mixture
+    for increase in (0.0, 1e-7, 1e-6)
+        fractions = Network.phase_plate_fractions(storage, increase)
+        @test fractions.liquid + fractions.mixed + fractions.vapor ≈ 1
+        @test fractions.liquid ≈ zone.liquid * exp(-4e4 * increase)
+        @test fractions.vapor ≈ zone.vapor * exp(-2e3 * increase)
+        density = values[5] + increase / volume
+        props = Network.phase_plate_current(plate, law, pressure, values[6], values[4], density)
+        masses = [fractions.liquid * liquid, fractions.mixed * mixture, fractions.vapor * vapor]
+        @test props.density ≈ sum(masses)
+        @test sum(masses .* (volume * density / props.density)) ≈ volume * values[5] + increase
+    end
+    nodes = repeat([pressure, values[2]], 4)
+    nodes[6] = values[4]
+    nodes[8] = values[4]
+    unknowns = vcat(nodes, Network.initial_internals(plate))
+    view = Network.LocalView(collect(1:8), 9:length(unknowns), 1:7, 1:0, 1:2, 1:0)
+    right = Network.phase_view(plate, view, 2)
+    for i in 1:2
+        unknowns[Network.pipe_2p_column(right, i, 1)] = 0.0003
+        unknowns[Network.pipe_2p_column(right, i, 2)] = 360.0
+    end
+    unknowns[last(right.internals)] = -3200.0
+    point = Network.NetworkPoint(unknowns, values, Float64[], 0.0)
+    rates = zeros(7)
+    Network.state_derivatives!(rates, plate, view, point, nothing)
+    @test all(isfinite, rates)
+    @test rates[5] * volume ≈ 0.0006
+    @test volume * (rates[5] * values[4] + values[5] * rates[4]) ≈ 720 - 3200
+end
+
 end

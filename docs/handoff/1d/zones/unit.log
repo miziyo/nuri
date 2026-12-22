@@ -1,0 +1,8 @@
+Test Summary:   | Pass  Total  Time
+510a 전열판과 병렬 유로 |  208    208  0.1s
+Test Summary:     | Pass  Total  Time
+510a 혼합물·단상 초기 배치 |   46     46  0.1s
+Test Summary:            | Pass  Total  Time
+510a 판형 증기 압력 손실과 양쪽 저장량 |   11     11  0.7s
+Test Summary:          | Pass  Total  Time
+510a 판형 혼합물의 구역 저장과 보존 |   30     30  0.2s

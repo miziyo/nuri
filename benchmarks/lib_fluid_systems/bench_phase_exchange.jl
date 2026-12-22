@@ -119,4 +119,77 @@ const model_names = (
         end
     end
 end
+
+# R2026a 정체 응축. 민감도는 이웃 건도의 처음 60 µs 자료로만 계산한다.
+# 검증 건도 자체의 구역 비율, 압력, 온도 및 열량은 계산 입력이 아니다.
+function plate_trace(label)
+    name = "simscape_lib_fluid_systems_plate_" * label * ".csv"
+    rows = readlines(joinpath(data_folder, name))[2:end]
+    return reduce(hcat, (parse.(Float64, split(row, ',')) for row in rows))
+end
+
+function zone_parameters(index)
+    values = plate_trace("start_$(lpad(index, 3, '0'))")
+    @test size(values) == (19, 7)
+    @test values[1, end] ≈ 60e-6
+    increase = values[3, end] - values[3, 1]
+    @test increase > 0
+    function sensitivity(row)
+        if values[row, 1] == 0
+            @test values[row, end] == 0
+            return 0.0
+        end
+        return -log(values[row, end] / values[row, 1]) / increase
+    end
+    return [values[7, 1], values[9, 1], sensitivity(7), sensitivity(9)]
+end
+
+function predict_mixed(index, solver)
+    model = load_case(joinpath(folder, "plate_condenser_mixed.toml"))
+    net = only(model.params["block"])
+    net["linear_solver"] = solver
+    for reservoir in net["component"][3:4]
+        reservoir["reservoir_quality"] = index / 100
+    end
+    machine = last(net["component"])
+    machine["side_2"]["initial_quality"] = index / 100
+    settings = machine["mixed_storage"]
+    coefficients = (zone_parameters(index - 1) + zone_parameters(index + 1)) / 2
+    for (i, key) in enumerate(("liquid", "vapor", "liquid_per_kg", "vapor_per_kg"))
+        if index == 35
+            @test settings[key] ≈ coefficients[i]
+        end
+        settings[key] = coefficients[i]
+    end
+    result = run_case(model)
+    heat = result.outputs["net"]
+    @test size(heat) == (2, 101)
+    @test maximum(abs, heat[1, :] + heat[2, :]) < 1e-10
+    for stride in (index == 35 ? (10, 20, 40) : (10,))
+        reference = plate_trace("mixed_$(lpad(index, 3, '0'))_$(stride)")
+        @test size(reference) == (19, 101)
+        @test maximum(abs, result.t - reference[1, :]) < 1e-12
+        measured = reference[[19, 16], :]
+        relative = maximum(abs, heat - measured) / maximum(abs, measured)
+        @test relative < 1e-7
+        println("plate zones $solver x=$index stride=$stride heat_rel=$relative")
+    end
+    if index == 35
+        # 원본의 적분 간격을 유지한 비교도 남겨 두고, 세분 자료로 대체하지 않는다.
+        path = joinpath(data_folder, "simscape_lib_fluid_systems_phase_exchange_07_05.csv")
+        original = reduce(hcat, (parse.(Float64, split(row, ',')) for row in readlines(path)))
+        relative = maximum(abs, heat - original[2:3, :]) / maximum(abs, original[2:3, :])
+        println("plate zones $solver x=35 original heat_rel=$relative")
+        @test_broken relative < 1e-7
+    end
+    return heat
+end
+
+@testset "510a 판형 혼합물의 별도 건도 검증" begin
+    for index in (20, 35, 50, 80)
+        dense = predict_mixed(index, "dense")
+        sparse = predict_mixed(index, "sparse")
+        @test dense ≈ sparse rtol=1e-9
+    end
+end
 end
