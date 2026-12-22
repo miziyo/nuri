@@ -149,13 +149,14 @@ function required_entry(table::AbstractDict, key::AbstractString)
 end
 
 """
-    heat3d_problem_from_case(params; transient=false) -> (problem, protected, goal)
+    heat3d_problem_from_case(params; transient=false, log=DecisionLog()) -> (problem, protected, goal)
 
 `[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, 선택),
 `[[boundary]]`, `[[protect]]`, `[goal]` (`region` 기본 도형 표, `name`, 선택), `[time]` (`initial_temperature`)를 읽는다.
 """
-function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false)
-    shape = shape_from_table(required_entry(params, "geometry"))
+function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
+                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog())
+    shape = shape_from_table(required_entry(params, "geometry"); log=log)
     material = required_entry(params, "material")
     conductivity = Float64(required_entry(material, "conductivity"))
     density_heat_capacity = 0.0
@@ -199,7 +200,7 @@ end
 """
 function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     log = NuriCore.DecisionLog()
-    problem, protected, goal = heat3d_problem_from_case(params; transient=transient)
+    problem, protected, goal = heat3d_problem_from_case(params; transient=transient, log=log)
     mesh_params = get(params, "mesh", Dict{String, Any}())
     settings = decide_heat3d_mesh!(log, problem.shape, mesh_params)
 

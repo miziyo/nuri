@@ -70,7 +70,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     if !haskey(params, "material")
         throw(ArgumentError("solid3d_static needs a [material] table"))
     end
-    case_shape = shape_from_table(params["geometry"])
+    case_shape = shape_from_table(params["geometry"]; log=log)
     solved_shape = shape === nothing ? case_shape : shape
     material_table = params["material"]
     material = LinearElastic(material_table["youngs_modulus"], material_table["poisson_ratio"];

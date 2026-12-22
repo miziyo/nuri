@@ -224,3 +224,5 @@ using NuriCore
         @test_throws ArgumentError shape_from_table(bad)
     end
 end
+
+include("step_test.jl")

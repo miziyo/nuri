@@ -52,6 +52,7 @@
 | 104 | 비압축성 유동 (균일 MAC 격자 + BDIM) | NuriFlow3D | 공동 OpenFOAM과 0.5%, 구 Re 100 C_D +2.6%, DFG 3D-1Z c_D −2.0% |
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
 | 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46) |
+| 109 | STEP CAD 가져오기: 케이스 파일 `[geometry]`의 `step` (2026-12-22) | NuriGeometry | OpenCASCADE와 파일 72개 비교, 71개 통과 (1개는 OpenCASCADE 값이 틀렸다고 판단) |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -70,13 +71,41 @@
 3. 옵션 목록 (표·열 마찰, 고장 등 선택 사양) → 개선 목록 (속도, Simscape보다 빠르게).
 4. OpenModelica (DASSL) 비교.
 
+- 1D 최신 인수인계는 작업 폴더 문서에 있다 (이 문서의 1D 숫자보다 새 것이다):
+  - [`lanes/lib_fluid_systems.md`](lanes/lib_fluid_systems.md)
+  - [`lanes/lib_electrical.md`](lanes/lib_electrical.md)
+  - [`lanes/lib_driveline.md`](lanes/lib_driveline.md)
+
 ### 3D (`plan.md` 4절)
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면: 레벨셋 또는 SPH 타입 (ROADMAP 7단계).
-3. STEP CAD 가져오기 → SDF (ROADMAP 8단계 일부).
+3. STEP CAD 가져오기는 끝났다 (작업 109). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
+
+#### STEP CAD 이어서 하기 (작업 109 다음, 2026-12-22)
+
+먼저 읽을 것: `docs/reports/109-step-import.md`, `packages/NuriGeometry/src/step/step_solid.jl`, `packages/NuriHeat3D/src/implicit_region.jl`.
+
+지금 되는 것: `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다. 예: `examples/heat3d/plate_hole_step.toml`.
+
+다음 작업 (이 순서를 추천한다):
+
+1. **잘린 칸 적분에서 CAD 모서리를 정확히 자르기.**
+   - 문제: STEP 판의 온도가 CalculiX와 최대 0.71 K 다르다. 같은 판을 기본 도형으로 만들면 최대 0.07 K다.
+   - 원인: `implicit_region.jl`은 기본 도형의 평면을 `PlaneAtom`으로 나누지만, `StepSolid`는 `ShapeAtom` 하나로 다룬다. 그래서 뾰족한 모서리가 깎인다. STL도 같다.
+   - 방법 제안: `StepSolid`의 면 목록에서 칸 가까이의 평면·원기둥을 찾아 원자로 준다. 볼록한 모서리는 `FormulaAnd`, 오목한 모서리는 `FormulaOr`로 묶는다.
+   - 합격 기준: `plate_hole_step.toml`이 벤치마크 H4의 한계 (최대 오차 ≤ 0.025 K, 가장 가는 격자)를 통과한다.
+2. **CAD 면 번호로 경계 조건 주기.** 지금은 상자·원기둥 영역으로 면을 고른다. STEP 면 번호나 이름을 고르게 하면 사용자가 좌표를 몰라도 된다.
+3. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
+
+주의점:
+
+- STEP 경로는 `nuri.jl`을 실행한 폴더 기준이다 (케이스 파일 기준이 아니다).
+- 구조 defeaturing은 STEP 파일을 여러 번 다시 읽는다. 결과를 저장해 두지 않는다. 큰 파일이면 느리다.
+- 시험 파일을 다시 만드는 명령은 `benchmarks/opencascade/step_reference.py` 첫머리에 있다. `cadquery-ocp`는 7.9.3.1.1을 쓴다 (8.0은 `TColgp`가 없다).
+- OpenCASCADE 값도 틀릴 때가 있다 (타원 기둥 넓이, 한 공개 파일의 부피). 다르면 해석해나 다른 CAD로 내보낸 같은 부품과 비교한다.
 
 ### 열린 질문
 
