@@ -14,7 +14,7 @@ const CURVATURE_PARTS = 4
 
 자유 수면 유동 해석의 상태.
 
-- `grid`, `boundaries` (벽, 미끄럼 벽, 액체 유입 `LiquidInflowBC`, 열린 경계 `OpenBC`), `fluids` (`FluidPair`), `gravity` g (m/s²)
+- `grid`, `boundaries` (벽, 미끄럼 벽, 액체 유입 `LiquidInflowBC`, 열린 경계 `OpenBC`, 파도 `WaveBC`, 흡수 `AbsorbingBC`), `fluids` (`FluidPair`), `gravity` g (m/s²)
 - `fraction`: 액체 부피 비율 f, `u`: 속도 (m/s), `pressure`: 압력 (Pa, 기준 칸에서 0)
 - `body`: 정지한 몸의 BDIM 계수, `shape`: 몸 (없으면 `nothing`)
 - `pressure_reference`: 압력을 0으로 두는 칸. 중력 반대쪽으로 가장 먼 기체 칸이다.
@@ -237,10 +237,10 @@ end
 # 자유 수면에서 쓸 수 있는 경계 조건인지 본다. 들어오는 유체의 액체 비율을 모르는 조건은 오류를 낸다.
 function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
     conditions = (boundaries.lower..., boundaries.upper...)
-    has_inflow = any(condition -> condition isa LiquidInflowBC, conditions)
+    has_inflow = any(condition -> condition isa LiquidInflowBC || condition isa WaveBC, conditions)
     has_open = any(condition -> condition isa OpenBC, conditions)
     if has_inflow && !has_open
-        throw(ArgumentError("liquid inflow needs at least one open boundary where gas or liquid can leave"))
+        throw(ArgumentError("liquid inflow and waves need at least one open boundary where gas or liquid can leave"))
     end
     if has_open && count(!=(0), gravity) != 1
         throw(ArgumentError("open boundaries need gravity along one coordinate axis, got $(gravity)"))
@@ -249,13 +249,25 @@ function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
         if condition isa LiquidInflowBC && condition.speed < 0
             throw(ArgumentError("liquid inflow speed must not be negative, got $(condition.speed)"))
         end
-        if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC
+        if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC || condition isa WaveBC || condition isa AbsorbingBC
             continue
         end
         if condition isa VelocityBC && condition.velocity isa ConstantVelocity
             continue
         end
-        throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow and open boundaries"))
+        throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow, open, wave and absorbing boundaries"))
+    end
+    vertical = argmax(abs.(gravity))
+    for (condition, axis, side) in relaxation_zones(boundaries)
+        if count(!=(0), gravity) != 1 || axis == vertical
+            throw(ArgumentError("wave and absorbing boundaries need gravity along one axis and must be on a side face"))
+        end
+        if condition isa WaveBC && (condition.vertical != vertical || condition.upward * gravity[vertical] >= 0)
+            throw(ArgumentError("the wave boundary's vertical axis does not point against gravity $(gravity)"))
+        end
+        if condition.zone_length <= 0 || zone_period(condition) <= 0
+            throw(ArgumentError("a relaxation zone needs positive length and period, got $(condition.zone_length) m, $(zone_period(condition)) s"))
+        end
     end
     for axis in 1:3
         for condition in (boundaries.lower[axis], boundaries.upper[axis])
@@ -427,6 +439,7 @@ function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simu
     end
     transport!(simulation, Float64(dt), next_time)
     move_floating_body!(simulation, Float64(dt))
+    relax_waves!(simulation, Float64(dt), next_time)
     # 수송 뒤 속도가 앞선 시간은 lead − Δt다. 다시 Δt/2 앞서게 만든다. 간격이 일정하면 kick = Δt이다.
     kick = max(dt / 2, dt + dt / 2 - simulation.velocity_lead)
     apply_forces_and_project!(simulation, kick, next_time)
@@ -526,7 +539,7 @@ end
 
 function oriented_boundaries(simulation::FreeSurfaceSimulation)
     vertical = argmax(abs.(simulation.gravity))
-    return FreeSurfaceBoundaries(simulation.boundaries, vertical, simulation.gravity[vertical] > 0 ? -1.0 : 1.0)
+    return FreeSurfaceBoundaries(simulation.boundaries, vertical, simulation.gravity[vertical] > 0 ? -1.0 : 1.0, simulation.time)
 end
 
 # 열린 경계 면의 예측 속도: 안쪽 바로 옆 면의 값 (∂u_n/∂n = 0). 투영이 경계 압력과의 차이로 고친다.
@@ -725,6 +738,24 @@ function move_floating_body!(simulation::FreeSurfaceSimulation, dt::Float64)
     measure_floating_body!(simulation.body, floating, simulation.grid)
     entered = (simulation.entered_volume - simulation.left_volume) / simulation.grid.h^3
     settle_liquid!(simulation.fraction, floating, simulation.grid, floating.initial_liquid + entered)
+    return simulation
+end
+
+# 완화 구역의 수면과 속도를 목표값 쪽으로 당긴다 (`waves.jl`). 더하고 뺀 물은 경계를 지난 물로 센다.
+function relax_waves!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::Float64)
+    grid = simulation.grid
+    zones = relaxation_zones(simulation.boundaries)
+    if isempty(zones)
+        return simulation
+    end
+    orientation = oriented_boundaries(simulation)
+    for (condition, axis, side) in zones
+        added, removed = relax_level!(simulation.fraction, grid, condition, axis, side, orientation.vertical, orientation.upward, next_time, dt)
+        simulation.entered_volume += added * grid.h^3
+        simulation.left_volume += removed * grid.h^3
+        relax_velocity!(simulation.u, grid, condition, axis, side, orientation.vertical, orientation.upward, next_time - dt / 2, dt)
+    end
+    fill_scalar_ghosts!(simulation.fraction, grid)
     return simulation
 end
 

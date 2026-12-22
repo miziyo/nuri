@@ -1,5 +1,5 @@
 # 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과, 뜬 공의 감쇠와 표면 장력 진동을 선형 이론과 비교한다.
-# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir] [heave] [capillary]
+# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir] [heave] [capillary] [waves]
 # 기준 자료: benchmarks/openfoam/dambreak3d.sh로 풀고 extract_dambreak.jl로 줄인 CSV (benchmarks/data/flow3d/).
 # 물 1000 kg/m³, 1e-6 m²/s, 공기 1.2 kg/m³, 1.5e-5 m²/s, 표면 장력 없음, 닫힌 수조.
 module LongFreeSurfaceBenchmark
@@ -353,6 +353,62 @@ function check_capillary()
     end
 end
 
+# 파도 수조: 파도 구역 1파장, 시험 구간 2파장, 흡수 구역 1파장. 마지막 네 주기의 수면을 첫 조화 함수에 맞춰
+# 자리마다 진폭과 위상을 잰다. 반사율은 진폭의 (최대 − 최소)/(최대 + 최소)다.
+function wave_tank(period, cells)
+    height = 0.04
+    depth = 0.5
+    wave = StokesWave(height=height, period=period, still_level=depth, bottom=0.0)
+    zone = wave_length(wave)
+    h = depth / cells
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (32 * ceil(Int, 4 * zone / h / 32), 4, 8 * ceil(Int, 1.32 * cells / 8)))
+    slip = SlipBC()
+    boundaries = DomainBoundaries((WaveBC(wave), slip, slip), (AbsorbingBC(depth, zone, period), slip, OpenBC()))
+    simulation = FreeSurfaceSimulation(grid, boundaries, liquid_below_level(3, depth); fluids=WATER_AIR)
+    start = liquid_volume(simulation)
+    stations = grid.dims[1]
+    products = zeros(3, 3)
+    moments = zeros(stations, 3)
+    while simulation.time < 14 * period
+        step!(simulation; dt=min(stable_time_step(simulation), period / 40))
+        if simulation.time < 10 * period
+            continue
+        end
+        angle = 2 * pi * simulation.time / period
+        basis = [1.0, cos(angle), sin(angle)]
+        products .+= simulation.last_dt .* basis .* basis'
+        for i in 1:stations
+            level = sum(@view simulation.fraction[i + 1, 3, 2:end - 1]) * h - depth
+            moments[i, :] .+= simulation.last_dt * level .* basis
+        end
+    end
+    harmonics = moments / products
+    test_section = [i for i in 1:stations if zone < (i - 0.5) * h < 3 * zone]
+    amplitudes = [hypot(harmonics[i, 2], harmonics[i, 3]) for i in test_section]
+    phases = [atan(harmonics[i, 3], harmonics[i, 2]) for i in test_section]
+    for n in 2:length(phases)
+        phases[n] -= 2 * pi * round((phases[n] - phases[n - 1]) / (2 * pi))
+    end
+    slope = ([ones(length(phases)) (test_section .* h)] \ phases)[2]
+    balance = liquid_volume(simulation) - start - simulation.entered_volume + simulation.left_volume
+    return (steps=simulation.steps, height=2 * sum(amplitudes) / length(amplitudes) / height, length=2 * pi / abs(slope) / zone,
+            reflection=(maximum(amplitudes) - minimum(amplitudes)) / (maximum(amplitudes) + minimum(amplitudes)), balance=balance / start)
+end
+
+function check_waves()
+    @testset "규칙파와 흡수 경계" begin
+        for (period, cells) in ((1.2, 16), (1.2, 32), (2.0, 16))
+            result = wave_tank(period, cells)
+            @printf("FREE_SURFACE waves period=%.1f cells=%d steps=%d height=%.4f length=%.4f reflection=%.4f balance=%.1e\n",
+                    period, cells, result.steps, result.height, result.length, result.reflection, result.balance)
+            @test abs(result.height - 1) <= 0.05
+            @test abs(result.length - 1) <= 0.05
+            @test result.reflection <= 0.10
+            @test abs(result.balance) <= 1e-6
+        end
+    end
+end
+
 function write_free_surface_table(recorder)
     path = get(ENV, "NURI_FREE_SURFACE_HISTORY", "")
     if !isempty(path)
@@ -377,6 +433,9 @@ function main(selected)
         end
         if isempty(selected) || "capillary" in selected
             check_capillary()
+        end
+        if isempty(selected) || "waves" in selected
+            check_waves()
         end
     end
 end

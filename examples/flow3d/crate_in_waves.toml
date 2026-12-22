@@ -1,0 +1,41 @@
+# 규칙파 위에 뜬 상자: 왼쪽에서 파도를 만들고 오른쪽에서 흡수한다. 상자가 파도를 따라 오르내리고 기운다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/crate_in_waves.toml
+# 파도는 높이와 주기만 적는다. 완화 구역의 길이 (한 파장), 흡수할 주기, 위쪽 열린 경계는 툴이 정하고 이유를 적는다.
+[case]
+name = "crate_in_waves"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [4.4, 0.6, 0.7]
+
+[free_surface]
+level = 0.4
+
+[boundary]
+x_min = {type = "wave", height = 0.07, period = 0.95}
+x_max = "absorb"
+y_min = "slip"
+y_max = "slip"
+
+[floating]
+density = 500.0
+
+[[floating.shapes]]
+type = "box"
+center = [2.1, 0.3, 0.4]
+size = [0.3, 0.3, 0.16]
+
+[time]
+end_time = 9.0
+
+[grid]
+cell_size = 0.025
+
+[[report.gauges]]
+name = "G"
+point = [1.6, 0.3, 0.0]
+
+[output]
+history = "crate_in_waves.csv"
+vtk = "crate_in_waves.vtk"
