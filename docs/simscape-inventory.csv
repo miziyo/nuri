@@ -433,7 +433,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","Lines","Coupled Lines (Pair)","ee_lib/Passive/Lines/Coupled Lines (Pair)","lib_electrical/bench_coupled_lines (309b C1)"
 "Simscape Electrical","Passive","Lines","DC Cable","ee_lib/Passive/Lines/DC Cable",""
 "Simscape Electrical","Passive","Lines","Frequency-Dependent Overhead Line (Three-Phase)","ee_lib/Passive/Lines/Frequency-Dependent Overhead Line (Three-Phase)",""
-"Simscape Electrical","Passive","Lines","Transmission Line (Three-Phase)","ee_lib/Passive/Lines/Transmission Line (Three-Phase)",""
+"Simscape Electrical","Passive","Lines","Transmission Line (Three-Phase)","ee_lib/Passive/Lines/Transmission Line (Three-Phase)","lib_electrical/bench_transmission_line_three_phase (310w P1·S1)"
 "Simscape Electrical","Passive","Lines","Transmission Line","ee_lib/Passive/Lines/Transmission Line","lib_electrical/bench_transformers_lines (309a L1, L2)"
 "Simscape Electrical","Passive","","Magnetic Core","ee_lib/Passive/Magnetic Core",""
 "Simscape Electrical","Passive","","Nonlinear Inductor","ee_lib/Passive/Nonlinear Inductor","lib_electrical/bench_nonlinear_inductor (310g N1~N4)"
