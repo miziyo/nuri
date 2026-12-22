@@ -1,0 +1,5 @@
+corner.toml reconstructed_W_m=2.8010899060680132 reference_W_m=2.800000000000001 export_delta_W_m=6.981082378842984e-13
+circle.toml reconstructed_W_m=1.8848228958511302 reference_W_m=1.8845774170019647 export_delta_W_m=-1.9539925233402755e-13
+rectangle.toml reconstructed_W_m=2.4009589404740157 reference_W_m=2.4000000000000012 export_delta_W_m=2.5757174171303632e-14
+Test Summary:   | Pass  Total  Time
+CLI 벽 중심선 독립 검산 |   16     16  0.4s

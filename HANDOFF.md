@@ -1,5 +1,22 @@
 # Nuri 3D 인수인계 · 2026-12-22
 
+## 3D · 벽 중심선 열량률 추가
+
+[수식과 검증 결과](docs/handoff/3d/wallcheck/HANDOFF.ko.md) · [7개 조건](docs/handoff/3d/wallcheck/results/cases.csv) · [클라우드 로그](docs/handoff/3d/wallcheck/logs) · [Windows 검증](docs/handoff/3d/wallcheck/pc)
+
+벽 내부 열원이 없고 축 전도를 생략한 경우를 다룬다. 기존 진단을 유지하면서 짝수 층의 중심선에서 온도 기울기를 적분한 `midwall_W_m`을 별도로 추가했다. 균일 열유속의 직사각형에서 기존 외삽 +0.07312%와 새 최세격자 +0.03996%, 원형 +0.23469%와 +0.01303%를 확인했다. 세 격자의 관측 차수는 각각 2.114·2.084, 1.977·2.016이다. 일반 외기 대류 및 역방향은 외벽 적분 대비 +0.01797%에서 +0.02617%로 오차가 증가했다. 국소 최대값은 여전히 미인증이다.
+
+Linux 1,238건 통과. 직전 60109a1의 교체 대상 3개와 의존 파일 17개의 해시를 확인하고 PC에서 새 시험 234건, CLI 검산 16건, L형 CSV 17건을 재검증했다. 이 브랜치에는 이미 변경 사항이 들어 있다. [재현 안내](docs/handoff/3d/wallcheck/REPRODUCE.ko.md)의 전달본 적용 절차는 건너뛴다. 저장소 루트의 새 복사본에서 다음 명령을 실행한다.
+
+```bash
+mkdir -p wallcheck-results/gradient/cases
+julia --startup-file=no -O0 docs/handoff/3d/wallcheck/test_wallcheck.jl wallcheck-results
+julia --startup-file=no -O0 run.jl examples/wallcht3d/rectangle.toml examples/wallcht3d/circle.toml wallcht
+julia --startup-file=no -O0 docs/handoff/3d/wallcheck/check_export.jl results/nuri-*
+```
+
+다음에는 일반 외기 대류와 역방향을 독립 기준으로 검증한다. [1D 인계](https://github.com/miziyo/nuri/blob/codex/backup-1d-155-20261222/HANDOFF.md)는 별도 브랜치다. 아래는 과거 단계의 기록이다.
+
 ## 여기서 시작 · 3D 복원 확인
 
 GitHub 백업 **8887bd1**을 별도 폴더에 풀어 아래 명령 그대로 재실행했다. Windows에서 [기울기 173건](docs/handoff/3d/restored/git3-test_gradient.log), [독립 대조 111건](docs/handoff/3d/restored/git3-verify_gradient.log), [CLI 3입력](docs/handoff/3d/restored/git3-cli.log)이 모두 성공했다. 로그의 PC 경로는 `<repo>`로 줄였다. 이번 커밋은 인계 문서와 증거만 추가한다.

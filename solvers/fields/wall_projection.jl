@@ -82,3 +82,43 @@ function wall_gradient_estimates(levels)
     return Dict("fluid"=>wall_gradient_sequence(fluid...),
                 "solid"=>wall_gradient_sequence(solid...))
 end
+
+# 열원과 축 전도가 없는 고체에서 ∇·(k∇T)=0이다.
+# 따라서 벽 중간을 한 바퀴 도는 폐곡선에서도 계면과 같은 총 열량률 [W/m]을 얻는다.
+# 변마다 온도와 좌표의 중심차분만 사용한다. 국소 계면 열유속은 복원하지 않는다.
+function wall_midline_power(strip,temp,conductivity)
+    (;points,ring,nf,layers) = strip
+    if layers<2 || isodd(layers)
+        invalid("벽 중심선 적분에는 두 층 이상의 짝수 층이 필요합니다")
+    end
+    count = length(ring)
+    middle = div(layers,2)
+    node(i,level) = level==0 ? ring[i] : nf+(level-1)*count+i
+    power = 0.
+    for i in eachindex(ring)
+        j = mod1(i+1,count)
+        left = node(i,middle)
+        right = node(j,middle)
+        inner_left = node(i,middle-1)
+        inner_right = node(j,middle-1)
+        outer_left = node(i,middle+1)
+        outer_right = node(j,middle+1)
+
+        # 변을 따르는 벡터와 양 끝점에서 평균한 두께 방향 한 층의 벡터 [m].
+        tangent = points[right].-points[left]
+        left_step = points[outer_left].-points[inner_left]
+        right_step = points[outer_right].-points[inner_right]
+        step = (left_step.+right_step)./4
+        along = temp[right]-temp[left]
+        across = ((temp[outer_left]-temp[inner_left])+(temp[outer_right]-temp[inner_right]))/4
+
+        # 두께 방향이 비스듬하면 접선 성분을 빼야 한다.
+        # ∇T·t = along, ∇T·s = across에서 ∇T·(t_y,−t_x)를 구한다.
+        jacobian = tangent[2]*step[1]-tangent[1]*step[2]
+        if jacobian<=0
+            invalid("벽 중심선의 두께 방향 또는 변 순서를 확인하세요")
+        end
+        power += conductivity*(dot(tangent,tangent)*across-dot(tangent,step)*along)/jacobian
+    end
+    return power
+end

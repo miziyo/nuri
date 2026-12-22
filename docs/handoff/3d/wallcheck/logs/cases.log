@@ -1,0 +1,4 @@
+julia --startup-file=no docs/handoff/3d/wallcheck/compare_cases.jl /dev/shm/nuri-wallcheck-1222/delivery/results/gradient/cases /dev/shm/nuri-wallcheck-1222/delivery/results/cases.csv /workspace/nuri-gradient-1222/delivery/results/cases 
+Test Summary: | Pass  Total  Time
+기존 7개 사례 점검 |   35     35  3.9s
+exit=0 elapsed=10s

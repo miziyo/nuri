@@ -1,0 +1,9 @@
+Previous FVM and sensitivity CSVs byte identical
+PASS prior L table elements.csv
+PASS prior L table gradients.csv
+PASS prior L table interface.csv
+PASS prior L table outer.csv
+PASS prior L table projected_gradients.csv
+PASS prior L table solid.csv
+PASS prior L table stations.csv
+PASS prior L table thermal_nodes.csv

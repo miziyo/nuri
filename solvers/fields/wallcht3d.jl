@@ -139,6 +139,9 @@ function wall_temperature(sol,g,f,h,offset,layers,steps)
         "projection_relative"=>max(fluid_fit.residual,solid_fit.residual),
         "gradient_fluid_W_m"=>dot(trace.fromfluid,sol.lengths),
         "gradient_solid_W_m"=>dot(trace.fromsolid,sol.lengths))
+    if layers>=2 && iseven(layers)
+        row["midwall_W_m"] = wall_midline_power(strip,temp,h.body.conductivity)
+    end
     if !isnothing(developed)
         row["Nu_developed"] = developed.nu
         row["wall_resistance_mK_W"] = developed.resistance

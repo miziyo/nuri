@@ -22,6 +22,12 @@ function wallcht_report(sol)
     end
     println(io,"출구 계면의 단위 길이당 열량률 [W/m]  약형 ",num(t["outlet_interface_W_m"]),"   유체 미분 ",num(t["gradient_fluid_W_m"]),"   고체 미분 ",num(t["gradient_solid_W_m"]))
     println(io,"출구 계면 L² 투영 [W/m]  유체 ",num(t["projected_fluid_W_m"]),"   고체 ",num(t["projected_solid_W_m"]))
+    midwall = [row["thermal"]["midwall_W_m"] for row in info["levels"]]
+    changes = diff(midwall)
+    contracting = sign(changes[1])==sign(changes[2]) && abs(changes[2])<abs(changes[1])
+    note = contracting ? "" : "  주의 · 변화폭의 단조 감소 미확인"
+    println(io,"출구 벽 중심선 적분 [W/m]  거친 격자부터 ",join(num.(midwall)," → "),note)
+    println(io,"중심선 값은 열원과 축 전도가 없는 벽의 둘레 적분에만 해당합니다.")
     estimates = info["gradient_extrapolation"]
     for (side,label) in (("fluid","유체"),("solid","고체"))
         item = estimates[side]

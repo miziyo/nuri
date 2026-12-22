@@ -1,0 +1,5 @@
+elements.csv residual=6.477923376318786e-14 direct_W_m=2.815099176175366 projected_W_m=2.812029627073932 max_export_delta_W_m2=2.2690045398121583e-9
+solid.csv residual=7.917660727463534e-14 direct_W_m=2.7777424651717744 projected_W_m=2.7949356633865485 max_export_delta_W_m2=3.216797495042556e-9
+stations=96 balance_relative=7.295719584021754e-12
+Test Summary:   | Pass  Total  Time
+L형 출구 CSV 독립 적분 |   17     17  0.9s
