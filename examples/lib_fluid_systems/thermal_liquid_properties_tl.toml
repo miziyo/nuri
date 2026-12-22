@@ -1,0 +1,44 @@
+[case]
+name = "thermal_liquid_properties_tl"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "thermal_liquid_properties_tl"
+nodes = ["n0"]
+fluid = "water"
+air_fraction = 0.005
+
+[[block.component]]
+name = "reservoir"
+type = "reservoir_tl"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 101325.0
+reservoir_temperature = 293.15
+
+[[block.component]]
+name = "thermodynamic"
+type = "thermodynamic_properties_sensor_tl"
+nodes = ["n0"]
+internal_energy = true
+specific_heat = true
+
+[[block.component]]
+name = "transport"
+type = "transport_properties_sensor_tl"
+nodes = ["n0"]
+kinematic_viscosity_measure = true
+thermal_conductivity_measure = true
+prandtl_number_measure = true

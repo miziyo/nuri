@@ -1,0 +1,59 @@
+[case]
+name = "system_level_heat_exchanger_2p_2p"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-9
+absolute_tolerance = 1e-11
+t_end = 0.001
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "source_a1"
+type = "reservoir_2p"
+nodes = ["a1"]
+pressure_spec = "specified"
+reservoir_pressure = 999500.0
+energy_spec = "enthalpy"
+reservoir_enthalpy = 2500000.0
+
+[[block.component]]
+name = "source_b1"
+type = "reservoir_2p"
+nodes = ["b1"]
+pressure_spec = "specified"
+reservoir_pressure = 999500.0
+energy_spec = "enthalpy"
+reservoir_enthalpy = 2500000.0
+
+[[block.component]]
+name = "source_a2"
+type = "reservoir_2p"
+nodes = ["a2"]
+pressure_spec = "specified"
+reservoir_pressure = 99500.0
+energy_spec = "enthalpy"
+reservoir_enthalpy = 900000.0
+
+[[block.component]]
+name = "source_b2"
+type = "reservoir_2p"
+nodes = ["b2"]
+pressure_spec = "specified"
+reservoir_pressure = 99500.0
+energy_spec = "enthalpy"
+reservoir_enthalpy = 900000.0
+
+[[block.component]]
+name = "exchange"
+type = "system_level_heat_exchanger_2p_2p"
+nodes = ["a1", "b1", "a2", "b2"]
+rated_flow_kg_s = 0.001
+outlet_J_kg = 2400000.0
+side_1 = { initial_pressure_Pa = 999500.0, energy_spec = "enthalpy", initial_enthalpy_J_kg = 2500000.0 }
+side_2 = { initial_pressure_Pa = 99500.0, energy_spec = "enthalpy", initial_enthalpy_J_kg = 900000.0 }

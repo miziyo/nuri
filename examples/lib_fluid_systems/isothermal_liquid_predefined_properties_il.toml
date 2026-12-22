@@ -1,0 +1,38 @@
+[case]
+name = "isothermal_liquid_predefined_properties_il"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "properties"
+type = "isothermal_liquid_predefined_properties_il"
+nodes = ["n0"]
+fluid = "water"
+T = 293.15
+air_fraction = 0.005
+
+[[block.component]]
+name = "reservoir"
+type = "reservoir_il"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 101325.0
+
+[[block.component]]
+name = "sensor"
+type = "liquid_properties_sensor_il"
+nodes = ["n0"]
+bulk_modulus_measure = true
+entrained_air_measure = true
+dynamic_viscosity_measure = true
+kinematic_viscosity_measure = true

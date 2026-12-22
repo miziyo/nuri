@@ -1,0 +1,38 @@
+[case]
+name = "system_level_refrigeration_cycle_2p"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 0.001
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "condenser_sink"
+type = "temperature_source"
+nodes = ["sink"]
+temperature = 293.15
+
+[[block.component]]
+name = "evaporator_source"
+type = "temperature_source"
+nodes = ["source"]
+temperature = 420.0
+
+[[block.component]]
+name = "cycle"
+type = "system_level_refrigeration_cycle_2p"
+nodes = ["sink", "source"]
+Q_evap_nominal = 100.0
+COP_nominal = 3.0
+comp_eta_m = 0.95
+p_cond_nominal = 200000.0
+p_evap_nominal = 100000.0
+delta_T_sub_nominal = 5.0
+delta_T_sup_nominal = 10.0

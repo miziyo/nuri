@@ -1,0 +1,83 @@
+[case]
+name = "effectiveness_ntu_heat_transfer"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "u1"
+type = "constant"
+value = 220
+
+[[block]]
+name = "u2"
+type = "constant"
+value = 600
+
+[[block]]
+name = "u3"
+type = "constant"
+value = 480
+
+[[block]]
+name = "u4"
+type = "constant"
+value = 750
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet_1"
+type = "temperature_source"
+nodes = ["first"]
+temperature = 355.0
+
+[[block.component]]
+name = "inlet_2"
+type = "temperature_source"
+nodes = ["second"]
+temperature = 290.0
+
+[[block.component]]
+name = "heat_1"
+type = "heat_flow_rate_sensor"
+nodes = ["first", "h1"]
+
+[[block.component]]
+name = "heat_2"
+type = "heat_flow_rate_sensor"
+nodes = ["second", "h2"]
+
+[[block.component]]
+name = "exchanger"
+type = "effectiveness_ntu_heat_transfer"
+nodes = ["h1", "h2"]
+model = "simscape_r2026a"
+heat_transfer_area_1 = 1.5
+heat_transfer_area_2 = 0.9
+R_wall = 0.0004
+fouling_factor_1 = 0.0003
+fouling_factor_2 = 0.00009
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u3:1"
+to = "net:3"
+
+[[connection]]
+from = "u4:1"
+to = "net:4"

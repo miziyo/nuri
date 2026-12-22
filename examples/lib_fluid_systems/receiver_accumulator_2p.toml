@@ -1,0 +1,48 @@
+[case]
+name = "receiver_accumulator_2p"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-11
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "storage"
+type = "receiver_accumulator_2p"
+nodes = ["av", "al", "bv", "bl", "h"]
+model = "simscape_r2026a"
+delta_T_sub_init = 5.0
+delta_T_sup_init = 5.0
+
+[[block.component]]
+name = "vapor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["av"]
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "liquid"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["al"]
+pressure = false
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "wall"
+type = "temperature_source"
+nodes = ["wall"]
+temperature = 390.0
+
+[[block.component]]
+name = "heat"
+type = "heat_flow_rate_sensor"
+nodes = ["wall", "h"]

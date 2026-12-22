@@ -1,0 +1,107 @@
+[case]
+name = "heat_exchanger_g_g"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 0.02
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "source_a1"
+type = "reservoir_g"
+nodes = ["s_a1"]
+pressure_spec = "specified"
+reservoir_pressure = 201000.0
+reservoir_temperature = 341.0
+area_A = 0.01
+
+[[block.component]]
+name = "flow_a1"
+type = "flow_rate_sensor_g"
+nodes = ["s_a1", "a1"]
+
+[[block.component]]
+name = "temperature_a1"
+type = "pressure_temperature_sensor_g"
+nodes = ["a1"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_b1"
+type = "reservoir_g"
+nodes = ["s_b1"]
+pressure_spec = "specified"
+reservoir_pressure = 200000.0
+reservoir_temperature = 330.0
+area_A = 0.01
+
+[[block.component]]
+name = "flow_b1"
+type = "flow_rate_sensor_g"
+nodes = ["s_b1", "b1"]
+
+[[block.component]]
+name = "temperature_b1"
+type = "pressure_temperature_sensor_g"
+nodes = ["b1"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_a2"
+type = "reservoir_g"
+nodes = ["s_a2"]
+pressure_spec = "specified"
+reservoir_pressure = 150000.0
+reservoir_temperature = 291.0
+area_A = 0.01
+
+[[block.component]]
+name = "flow_a2"
+type = "flow_rate_sensor_g"
+nodes = ["s_a2", "a2"]
+
+[[block.component]]
+name = "temperature_a2"
+type = "pressure_temperature_sensor_g"
+nodes = ["a2"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_b2"
+type = "reservoir_g"
+nodes = ["s_b2"]
+pressure_spec = "specified"
+reservoir_pressure = 150600.0
+reservoir_temperature = 303.0
+area_A = 0.01
+
+[[block.component]]
+name = "flow_b2"
+type = "flow_rate_sensor_g"
+nodes = ["s_b2", "b2"]
+
+[[block.component]]
+name = "temperature_b2"
+type = "pressure_temperature_sensor_g"
+nodes = ["b2"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "exchanger"
+type = "heat_exchanger_g_g"
+nodes = ["a1", "b1", "a2", "b2"]
+model = "simscape_r2026a"
+side_1 = { dynamic_compressibility = false, heat_area_m2 = 1.5, coefficient_W_m2K = 580.0 }
+side_2 = { dynamic_compressibility = false, heat_area_m2 = 0.9, coefficient_W_m2K = 810.0 }
+transfer = { area_2_m2 = 0.9, wall_resistance_K_W = 0.0004, fouling_1_K_m2_W = 0.0003, fouling_2_K_m2_W = 0.00009 }

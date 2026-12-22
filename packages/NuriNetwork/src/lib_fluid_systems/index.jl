@@ -66,6 +66,15 @@ include("turbines.jl")
 include("pd_compressors.jl")
 include("compressors.jl")
 include("ejectors.jl")
+include("heat_transfer.jl")
+include("heat_interfaces.jl")
+include("heat_exchangers.jl")
+include("plate_exchangers.jl")
+include("system_exchangers.jl")
+include("water_presets.jl")
+include("humid_exchangers.jl")
+include("wet_exchanger.jl")
+include("cooling_tower.jl")
 include("tl_pipe.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
@@ -128,3 +137,31 @@ export TurbineG, TurbineMA, Turbine2P
 export PositiveDisplacementCompressorG, PositiveDisplacementCompressorMA, PositiveDisplacementCompressor2P
 export CompressorG, CompressorMA, Compressor2P
 export EjectorG, EjectorMA
+export EffectivenessNTUHeatTransfer, SpecificDissipationHeatTransfer
+export HeatExchangerInterfaceG, HeatExchangerInterfaceTL, SpecificDissipationHeatExchangerInterfaceG, SpecificDissipationHeatExchangerInterfaceTL
+export HeatExchangerG, HeatExchangerTL, HeatExchangerGG, HeatExchangerGTL, HeatExchangerTLTL
+export SpecificDissipationHeatExchangerG, SpecificDissipationHeatExchangerTL, SpecificDissipationHeatExchangerGG, SpecificDissipationHeatExchangerGTL, SpecificDissipationHeatExchangerTLTL
+export PlateHeatExchangerTLTL, plate_initial_wall
+export SystemLevelHeatExchangerGG, SystemLevelHeatExchangerTLTL, SystemLevelHeatExchangerTLG
+export IsothermalLiquidPredefinedPropertiesIL, ThermalLiquidPropertiesTL, TwoPhaseFluidPredefinedProperties2P
+export SystemLevelHeatExchangerMAMA, SystemLevelHeatExchangerTLMA
+export HeatExchangerTLMA, wet_initial_wall
+export CoolingTowerTLMA
+
+include("receiver_2p.jl")
+include("three_zone_pipe.jl")
+export ReceiverAccumulator2P
+export ThreeZonePipe2P
+
+include("phase_exchange.jl")
+export SystemLevelHeatExchanger2P2P
+export CondenserEvaporator2PG
+export SystemLevelCondenserEvaporator2PG
+export CondenserEvaporator2PMA
+export SystemLevelCondenserEvaporator2PMA
+export CondenserEvaporatorTL2P
+export PlateCondenserEvaporatorTL2P
+export SystemLevelCondenserEvaporator2PTL
+
+include("refrigeration_cycle.jl")
+export SystemLevelRefrigerationCycle2P

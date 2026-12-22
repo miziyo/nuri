@@ -1,0 +1,133 @@
+[case]
+name = "cooling_tower_tl_ma"
+solver = "system"
+
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "supply"
+type = "constant"
+value = 42.7
+
+[[block]]
+name = "draw"
+type = "constant"
+value = 42.7
+
+[[block]]
+name = "air"
+type = "constant"
+value = 36.0
+
+[[block]]
+name = "pressure"
+type = "constant"
+value = 101325.0
+
+[[block]]
+name = "dry"
+type = "constant"
+value = 307.43
+
+[[block]]
+name = "humidity"
+type = "constant"
+value = 0.0167
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "hot"
+type = "reservoir_tl"
+nodes = ["hot"]
+area = 0.01
+reservoir_temperature = 308.15
+
+[[block.component]]
+name = "supply_pump"
+type = "flow_rate_source_tl"
+nodes = ["hot","inlet"]
+area = 0.01
+
+[[block.component]]
+name = "flow_in"
+type = "flow_rate_sensor_tl"
+nodes = ["inlet","a"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "measurement_a"
+type = "pressure_temperature_sensor_tl"
+nodes = ["a"]
+temperature = true
+
+[[block.component]]
+name = "flow_out"
+type = "flow_rate_sensor_tl"
+nodes = ["b","outlet"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "measurement_b"
+type = "pressure_temperature_sensor_tl"
+nodes = ["b"]
+temperature = true
+
+[[block.component]]
+name = "draw_pump"
+type = "flow_rate_source_tl"
+nodes = ["outlet","cold"]
+area = 0.01
+
+[[block.component]]
+name = "cold"
+type = "reservoir_tl"
+nodes = ["cold"]
+area = 0.01
+reservoir_temperature = 308.15
+
+[[block.component]]
+name = "tower"
+type = "cooling_tower_tl_ma"
+nodes = ["a","b"]
+air_flow = "mass"
+humidity = "specific_humidity"
+nominal_water_rate = 42.7
+nominal_air_rate = 36.0
+nominal_water_in_K = 308.15
+nominal_water_out_K = 302.59
+nominal_dry_bulb_K = 307.43
+nominal_pressure_Pa = 101325.0
+nominal_specific_humidity = 0.0167
+initial_pressure_Pa = 101325.0
+
+[[connection]]
+from = "supply:1"
+to = "net:1"
+
+[[connection]]
+from = "draw:1"
+to = "net:2"
+
+[[connection]]
+from = "air:1"
+to = "net:3"
+
+[[connection]]
+from = "pressure:1"
+to = "net:4"
+
+[[connection]]
+from = "dry:1"
+to = "net:5"
+
+[[connection]]
+from = "humidity:1"
+to = "net:6"

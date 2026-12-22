@@ -1,0 +1,82 @@
+C21 할당 [byte]: (0, 0, 0), LU 분해: E1 1, C21 151 (사건 150)
+ORIFICE_401 G 상대 차이 = 5.900382736573973e-16
+ORIFICE_401 TL 상대 차이 = 4.268675074557442e-15
+ORIFICE_401 MA 상대 차이 = 1.2554380148218494e-23
+ORIFICE_401 TwoPhase 상대 차이 = 5.978015656446163e-16
+DOMAIN_VALVE_403 G 상대 차이 = 0.0
+DOMAIN_VALVE_403 TL 상대 차이 = 0.0
+DOMAIN_VALVE_403 MA 상대 차이 = 0.0
+DOMAIN_VALVE_403 TwoPhase 상대 차이 = 0.0
+FLOW_VALVE_404 G 상대 차이 = 0.0
+FLOW_VALVE_404 TL 상대 차이 = 0.0
+FLOW_VALVE_404 MA 상대 차이 = 0.0
+PRESSURE_VALVE_405 relief G 통과
+PRESSURE_VALVE_405 check G 통과
+PRESSURE_VALVE_405 reducing G 통과
+PRESSURE_VALVE_405 relief TL 통과
+PRESSURE_VALVE_405 check TL 통과
+PRESSURE_VALVE_405 reducing TL 통과
+PRESSURE_VALVE_405 compensator TL 통과
+PRESSURE_VALVE_405 relief MA 통과
+PRESSURE_VALVE_405 check MA 통과
+PRESSURE_VALVE_405 reducing MA 통과
+PRESSURE_VALVE_405 compensator MA 통과
+PRESSURE_VALVE_405 relief 2P 통과
+PRESSURE_VALVE_405 check 2P 통과
+PRESSURE_VALVE_405 reducing 2P 통과
+PRESSURE_VALVE_405 릴리프 정상 압력 = 5.0389634373496575e6
+PRESSURE_VALVE_405 체크 밸브 G 끝 출력 = [0.005044305887760741]
+PRESSURE_VALVE_405 체크 밸브 TL 끝 출력 = [0.12824926540470874]
+PRESSURE_VALVE_405 체크 밸브 MA 끝 출력 = [0.002334478585004963, 0.0, 125701.7655592617, 297.18721208424853, 0.39644123428182654, 0.005885339361024005, 0.009428899823718678, 0.005920181639048683, 0.0, 0.0, 0.0]
+PRESSURE_VALVE_405 체크 밸브 TwoPhase 끝 출력 = [0.0030555939780200782]
+PRESSURE_PATH_406 pilot G 통과
+PRESSURE_PATH_406 pilot TL 통과
+PRESSURE_PATH_406 pilot MA 통과
+PRESSURE_PATH_406 counterbalance TL 통과
+COMPENSATED_408 유량 (3 MPa, 6 MPa) = [0.11945359358196894, 0.11962236490581642]
+TEMPERATURE_VALVE_408 G 통과
+TEMPERATURE_VALVE_408 TL 통과
+TEMPERATURE_VALVE_408 MA 통과
+TEMPERATURE_VALVE_408 TL 닫힘 통과
+TEMPERATURE_VALVE_408 망 G 차이 = 8.673617379884035e-19
+TEMPERATURE_VALVE_408 망 TL 차이 = 0.0
+TEMPERATURE_VALVE_408 망 MA 차이 = 0.0
+DOPRI5 한 걸음 보간 최대 오차 (4차): [3.0848077564593623e-9, 9.655649890749629e-11, 3.018607933058526e-12], 관측 차수: [4.997663408372351, 4.999418073556248]
+DOPRI5 한 걸음 보간 최대 오차 (5차): [2.776396890169508e-10, 4.335420911161236e-12, 6.772360450213455e-14], 관측 차수: [6.00089794132432, 6.0003694954664555]
+NuriODE.DormandPrince 사건 적분기 최대 보간 오차 (기존 → 기록): 2.0298261960149944e-9 → 1.6072180947235282e-9
+NuriODE.BDF 사건 적분기 최대 보간 오차 (기존 → 기록): 3.587556614281784e-8 → 3.587556614281784e-8
+격자 회로망 조립 시간 [s] 50×50 = 0.0088397, 100×100 = 0.0391436, 비 = 4.428159326673982
+NuriODE.DormandPrince 우변 호출 수 (기록 간격 10 → 10000) 344 → 440
+NuriODE.BDF 우변 호출 수 (기록 간격 10 → 10000) 267 → 267
+NuriODE.DormandPrince 기록 간격 100 사건 시각 [s] 0.5000000000000003
+NuriODE.DormandPrince 기록 간격 7 사건 시각 [s] 0.5000000000000003
+NuriODE.BDF 기록 간격 100 사건 시각 [s] 0.5000000000000004
+NuriODE.BDF 기록 간격 7 사건 시각 [s] 0.5000000000000004
+NuriODE.NDF 기록 간격 100 사건 시각 [s] 0.5000000000000004
+NuriODE.NDF 기록 간격 7 사건 시각 [s] 0.5000000000000004
+Test Summary: |   Pass   Total      Time
+전체 패키지 검증 | 154796  154796  46m07.0s
+Test Summary: | Pass  Total  Time
+명령행 정상·오류 경로 |   12     12  7.3s
+Test Summary:     | Pass  Total      Time
+벤치마크 실행과 수렴 차수 출력 |    2      2  65m50.5s
+Test Summary:  | Pass  Total  Time
+열회로망 RC 명령행 실행 |    2      2  3.8s
+Test Summary:      | Pass  Total  Time
+BDF 열회로망 RC 명령행 실행 |    2      2  3.4s
+Test Summary:      | Pass  Total  Time
+NDF 열회로망 RC 명령행 실행 |    2      2  3.4s
+Test Summary:         | Pass  Total  Time
+DOPRI5 열회로망 RC 명령행 실행 |    2      2  3.0s
+Test Summary:     | Pass  Total  Time
+C21 상태 이벤트 명령행 실행 |    4      4  6.1s
+Test Summary: | Pass  Total  Time
+정리 규칙과 공개 문서 | 8534   8534  0.6s
+Test Summary: | Pass  Total  Time
+복사 차폐 명령행 실행 |    2      2  3.0s
+Test Summary:    | Pass  Total  Time
+막대와 탱크 연동 명령행 실행 |    2      2  3.2s
+Test Summary: | Pass  Total  Time
+대수 루프 명령행 실행 |    2      2  2.5s
+Test Summary:       | Pass  Total  Time
+생성한 6×6 열 격자 명령행 실행 |    2      2  4.4s

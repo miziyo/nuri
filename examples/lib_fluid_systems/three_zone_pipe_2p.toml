@@ -1,0 +1,81 @@
+[case]
+name = "three_zone_pipe_2p"
+solver = "system"
+
+# 양쪽 질량 유량을 같게 설정하여 체적 안의 열저장과 압력 상승을 관찰한다.
+[simulation]
+method = "bdf"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-13
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "flow"
+type = "constant"
+value = 0.1
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "supply"
+type = "reservoir_2p"
+nodes = ["n0"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+reservoir_temperature = 320.0
+
+[[block.component]]
+name = "sink"
+type = "reservoir_2p"
+nodes = ["sink"]
+pressure_spec = "specified"
+reservoir_pressure = 2e5
+reservoir_temperature = 320.0
+
+[[block.component]]
+name = "source_a"
+type = "flow_rate_source_2p"
+nodes = ["n0", "in"]
+power_spec = "none"
+
+[[block.component]]
+name = "source_b"
+type = "flow_rate_source_2p"
+nodes = ["out", "sink"]
+power_spec = "none"
+
+[[block.component]]
+name = "ambient"
+type = "temperature_source"
+nodes = ["ambient"]
+temperature = 390.0
+
+[[block.component]]
+name = "sensor"
+type = "pressure_internal_energy_sensor_2p"
+nodes = ["out"]
+temperature = true
+internal_energy = true
+
+[[block.component]]
+name = "heat"
+type = "heat_flow_rate_sensor"
+nodes = ["ambient", "wall"]
+
+[[block.component]]
+name = "pipe"
+type = "three_zone_pipe_2p"
+nodes = ["in", "out", "wall"]
+p_init = 2e5
+T_init = 320.0
+
+[[connection]]
+from = "flow:1"
+to = "net:1"
+
+[[connection]]
+from = "flow:1"
+to = "net:2"

@@ -1,0 +1,34 @@
+# Nuri 1D 인수인계 · 2026-12-22
+
+이 브랜치 `codex/backup-1d-155-20261222`의 최신 커밋부터 시작한다. 이전 백업 da664c4 이후 38개 블록이 늘었다. 기준 1b7cd85 대비 [추가 목록](docs/handoff/1d/added.csv)은 155개다. 사건 재시작 보완도 이미 들어 있다. 이전 누적 패치를 중복 적용하지 않는다. [병렬 3D 기록](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)은 별도 브랜치다.
+
+## 범위
+
+[유체 계통 172개](docs/lanes/lib_fluid_systems.md)에 비교 기록이 있다. 전체 도감 1,096개 중 942개에 비교 기록이 있다. 정격점·초기값만 비교한 경우도 포함한다. 도감에서 비어 있는 154개는 전기 109개, 구동계 42개, 배터리 3개다. 각 블록의 전 운전 조건 일치 여부는 아래 보고서를 따른다.
+
+| 우선순위 | 작업과 미완료 조건 |
+|---|---|
+| 1 | [512a](docs/reports/512a-three-zone-pipe.md) 공존 11번은 7신호 통과. 10번 열량 1.101×10⁻⁷과 분율 최대 6.867×10⁻⁷이 기준 초과. 14·16·20·22번도 진단 필요. [재현 코드](docs/handoff/1d/cross/prod11.jl)로 두 선형 풀이와 구역별 수지를 확인한다. |
+| 2 | [510a](docs/reports/510a-phase-exchange.md) 기체·습공기 및 판형 증기·혼합물 과도 차이. 습공기 350 K에서 시간 간격을 1 µs 이하로 줄여도 약 3.33×10⁻⁶ 차이가 남는다. 정격형 4개는 설계 열부하 대조만 완료했다. |
+| 3 | [513a](docs/reports/513a-refrigeration-cycle.md) 냉동 사이클 정격 5조건 통과. 과도 5번은 1.18447 µs 부근에서 Simscape 미수렴, 순간 동력은 최대 0.621% 차이. [511a](docs/reports/511a-receiver-2p.md) 수액기는 두 상 공존 범위만 검증했다. |
+| 4 | [507a](docs/reports/507a-heat-transfer.md) 원본 58·59번의 4건은 Simscape 초기 적분 오차로 알려진 미달이다. 같은 ode15s에서 정밀도를 높인 62·63번은 4.84×10⁻⁹ 미만. 원본과 해석해, 허용 오차를 유지한다. |
+
+## 재현
+
+루트에서 Windows Julia 1.13.3으로 실행했다. 저장소의 AGENTS.md와 [분야별 규칙](docs/lanes/README.md)을 먼저 읽는다. 로컬 전용 폴더 없이 아래 명령으로 실행할 수 있다. Julia 경로는 설치 위치를 사용한다.
+
+```powershell
+$env:JULIA_DEPOT_PATH = "$PWD\.codex-depot;"
+$env:JULIA_LOAD_PATH = ((Get-ChildItem packages -Directory | ForEach-Object FullName) -join ';') + ';@stdlib'
+$env:OPENBLAS_NUM_THREADS = 1
+julia --startup-file=no -O0 docs/handoff/1d/verify.jl
+julia --startup-file=no -O0 docs/handoff/1d/units.jl
+julia --startup-file=no -O0 docs/handoff/1d/cross/prod11.jl
+julia --startup-file=no -O0 test/runtests.jl
+```
+
+기준 데이터는 [R2026a 대기열](benchmarks/matlab/queue/lib_fluid_systems.txt) 마지막 다섯 식을 별도 사본의 benchmarks/matlab에서 직접 실행한다. run_queue는 이미 완료된 줄을 건너뛴다. 85개 CSV가 원본과 바이트 단위로 일치했고 Git의 LF 정규화 후 12개는 줄바꿈만 다르다. [파일별 원본 해시](docs/handoff/1d/reference-sha256.csv)를 참고한다.
+
+[복원본 단위 검사](docs/handoff/1d/units-final.log) 32,894건, [신규 11개](docs/handoff/1d/verify-final.log) 단위 1,905건·비교 1,166건 통과. [로컬 고정 사본 전체 검사](docs/handoff/1d/suite-final.log) 패키지 154,796건과 벤치마크 프로세스, CLI 통과. 로컬 고정 사본은 다른 분야의 이력이 이 브랜치와 다르며 유체 소스·시험·예제·벤치마크 386개는 LF 기준 동일했다. 실행 중 파일을 바꾸면 이전 모듈과 새 시험이 섞이므로 새 프로세스에서 재실행한다.
+
+검증 단위가 끝나면 기존 커밋을 보존하면서 이 문서에 변경·명령·결과·남은 실패·다음 작업을 추가하고 백업 브랜치와 원격 해시를 대조한다. main 병합은 사용자가 결정한다.

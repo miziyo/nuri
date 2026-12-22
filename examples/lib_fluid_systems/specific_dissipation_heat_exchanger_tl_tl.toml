@@ -1,0 +1,111 @@
+[case]
+name = "specific_dissipation_heat_exchanger_tl_tl"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 0.02
+n_steps = 100
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "source_a1"
+type = "reservoir_tl"
+nodes = ["s_a1"]
+pressure_spec = "specified"
+reservoir_pressure = 208000.0
+reservoir_temperature = 341.0
+area = 0.01
+
+[[block.component]]
+name = "flow_a1"
+type = "flow_rate_sensor_tl"
+nodes = ["s_a1", "a1"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "temperature_a1"
+type = "pressure_temperature_sensor_tl"
+nodes = ["a1"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_b1"
+type = "reservoir_tl"
+nodes = ["s_b1"]
+pressure_spec = "specified"
+reservoir_pressure = 200000.0
+reservoir_temperature = 330.0
+area = 0.01
+
+[[block.component]]
+name = "flow_b1"
+type = "flow_rate_sensor_tl"
+nodes = ["s_b1", "b1"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "temperature_b1"
+type = "pressure_temperature_sensor_tl"
+nodes = ["b1"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_a2"
+type = "reservoir_tl"
+nodes = ["s_a2"]
+pressure_spec = "specified"
+reservoir_pressure = 150000.0
+reservoir_temperature = 291.0
+area = 0.01
+
+[[block.component]]
+name = "flow_a2"
+type = "flow_rate_sensor_tl"
+nodes = ["s_a2", "a2"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "temperature_a2"
+type = "pressure_temperature_sensor_tl"
+nodes = ["a2"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "source_b2"
+type = "reservoir_tl"
+nodes = ["s_b2"]
+pressure_spec = "specified"
+reservoir_pressure = 157000.0
+reservoir_temperature = 303.0
+area = 0.01
+
+[[block.component]]
+name = "flow_b2"
+type = "flow_rate_sensor_tl"
+nodes = ["s_b2", "b2"]
+energy_flow_measure = true
+
+[[block.component]]
+name = "temperature_b2"
+type = "pressure_temperature_sensor_tl"
+nodes = ["b2"]
+pressure = false
+temperature = true
+
+[[block.component]]
+name = "exchanger"
+type = "specific_dissipation_heat_exchanger_tl_tl"
+nodes = ["a1", "b1", "a2", "b2"]
+model = "simscape_r2026a"
+side_1 = { dynamic_compressibility = false }
+side_2 = { dynamic_compressibility = false }
+transfer = { flow_1_kg_s = [0.1, 0.4, 0.8, 1.2], flow_2_kg_s = [0.2, 0.5, 1.0], dissipation_W_K = [[15, 19, 21], [25, 29, 31], [35, 50, 65], [39, 64, 76]] }

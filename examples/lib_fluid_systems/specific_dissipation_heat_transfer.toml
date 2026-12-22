@@ -1,0 +1,81 @@
+[case]
+name = "specific_dissipation_heat_transfer"
+solver = "system"
+
+[simulation]
+method = "dopri5"
+relative_tolerance = 1e-10
+absolute_tolerance = 1e-12
+t_end = 1.0
+n_steps = 100
+
+[[block]]
+name = "u1"
+type = "constant"
+value = 1000
+
+[[block]]
+name = "u2"
+type = "constant"
+value = 0.6
+
+[[block]]
+name = "u3"
+type = "constant"
+value = 2000
+
+[[block]]
+name = "u4"
+type = "constant"
+value = 0.75
+
+[[block]]
+name = "net"
+type = "physical_network"
+
+[[block.component]]
+name = "inlet_1"
+type = "temperature_source"
+nodes = ["first"]
+temperature = 355.0
+
+[[block.component]]
+name = "inlet_2"
+type = "temperature_source"
+nodes = ["second"]
+temperature = 290.0
+
+[[block.component]]
+name = "heat_1"
+type = "heat_flow_rate_sensor"
+nodes = ["first", "h1"]
+
+[[block.component]]
+name = "heat_2"
+type = "heat_flow_rate_sensor"
+nodes = ["second", "h2"]
+
+[[block.component]]
+name = "exchanger"
+type = "specific_dissipation_heat_transfer"
+nodes = ["h1", "h2"]
+model = "simscape_r2026a"
+mdot1_TLU = [0.1, 0.4, 0.8, 1.2]
+mdot2_TLU = [0.2, 0.5, 1.0]
+SD_TLU = [[15, 19, 21], [25, 29, 31], [35, 50, 65], [39, 64, 76]]
+
+[[connection]]
+from = "u1:1"
+to = "net:1"
+
+[[connection]]
+from = "u2:1"
+to = "net:2"
+
+[[connection]]
+from = "u3:1"
+to = "net:3"
+
+[[connection]]
+from = "u4:1"
+to = "net:4"
