@@ -1,0 +1,321 @@
+Test Summary: | Pass  Total  Time
+정리 규칙과 공개 문서 | 8547   8547  0.5s
+Test Summary: | Pass  Total  Time
+512a 3구역 관 |  120    120  2.3s
+Test Summary:     | Pass  Total  Time
+512a 혼합물·증기 이동 경계 |  164    164  0.1s
+3Z state 1 Q_H_W error=2.584083546476904e-15
+3Z state 2 Q_H_W error=5.01019807342724e-15
+3Z state 3 Q_H_W error=4.617247408179917e-15
+3Z state 4 Q_H_W error=7.67593377667427e-15
+3Z state 5 Q_H_W error=1.4508082246330298e-12
+3Z state 6 Q_H_W error=8.745804844931182e-12
+3Z state 7 Q_H_W error=5.366385751466499e-13
+3Z state 8 Q_H_W error=9.589625208384315e-12
+3Z state 9 Q_H_W error=2.0218957923238856e-11
+3Z state 10 Q_H_W error=1.9690865455478e-11
+3Z state 11 Q_H_W error=1.8744567694420745e-14
+3Z state 12 Q_H_W error=3.0363021764171344e-12
+3Z dense 1 p_B_Pa error=1.1682071920456118e-8
+3Z dense 1 T_B_K error=2.6412710009390413e-13
+3Z dense 1 u_B_J_kg error=5.369335500639997e-14
+3Z dense 1 Q_H_W error=8.465457698258337e-11
+3Z dense 1 z_L error=0.0
+3Z dense 1 z_M error=0.0
+3Z dense 1 z_V error=0.0
+3Z dense 2 p_B_Pa error=2.5488105286453702e-9
+3Z dense 2 T_B_K error=3.2560580443579103e-13
+3Z dense 2 u_B_J_kg error=2.597517269694658e-12
+3Z dense 2 Q_H_W error=7.417419312063549e-12
+3Z dense 2 z_L error=0.0
+3Z dense 2 z_M error=0.0
+3Z dense 2 z_V error=0.0
+3Z dense 3 p_B_Pa error=2.573772200685826e-10
+3Z dense 3 T_B_K error=7.489211437451324e-11
+3Z dense 3 u_B_J_kg error=2.0855107939165008e-11
+3Z dense 3 Q_H_W error=2.843855023646174e-11
+3Z dense 3 z_L error=0.0
+3Z dense 3 z_M error=0.0
+3Z dense 3 z_V error=0.0
+3Z dense 4 p_B_Pa error=7.478460036865591e-10
+3Z dense 4 T_B_K error=9.277238794777178e-12
+3Z dense 4 u_B_J_kg error=9.935893694562558e-13
+3Z dense 4 Q_H_W error=2.2300165452070628e-10
+3Z dense 4 z_L error=0.0
+3Z dense 4 z_M error=0.0
+3Z dense 4 z_V error=0.0
+3Z dense 5 p_B_Pa error=5.717542178935493e-9
+3Z dense 5 T_B_K error=4.723506705206058e-10
+3Z dense 5 u_B_J_kg error=5.571758044888753e-11
+3Z dense 5 Q_H_W error=5.356468843924191e-9
+3Z dense 5 z_L error=0.0
+3Z dense 5 z_M error=0.0
+3Z dense 5 z_V error=0.0
+3Z dense 6 p_B_Pa error=1.24911279394725e-9
+3Z dense 6 T_B_K error=1.0043152462475924e-10
+3Z dense 6 u_B_J_kg error=4.74059072768651e-12
+3Z dense 6 Q_H_W error=2.943920024099037e-9
+3Z dense 6 z_L error=0.0
+3Z dense 6 z_M error=0.0
+3Z dense 6 z_V error=0.0
+3Z dense 7 p_B_Pa error=3.652033898399992e-8
+3Z dense 7 T_B_K error=1.621612521569102e-12
+3Z dense 7 u_B_J_kg error=1.1039137875140421e-13
+3Z dense 7 Q_H_W error=1.908980796971816e-10
+3Z dense 7 z_L error=0.0
+3Z dense 7 z_M error=0.0
+3Z dense 7 z_V error=0.0
+3Z dense 8 p_B_Pa error=7.0614535259194135e-9
+3Z dense 8 T_B_K error=5.934032870958709e-10
+3Z dense 8 u_B_J_kg error=6.599594136644695e-10
+3Z dense 8 Q_H_W error=1.1352961085090877e-8
+3Z dense 8 z_L error=0.0
+3Z dense 8 z_M error=0.0
+3Z dense 8 z_V error=0.0
+3Z dense 9 p_B_Pa error=1.2094448067621492e-8
+3Z dense 9 T_B_K error=1.0168607281985114e-9
+3Z dense 9 u_B_J_kg error=1.0887919409663229e-10
+3Z dense 9 Q_H_W error=4.03590742522631e-9
+3Z dense 9 z_L error=0.0
+3Z dense 9 z_M error=0.0
+3Z dense 9 z_V error=0.0
+3Z dense 10 p_B_Pa error=1.2496298687276411e-8
+3Z dense 10 T_B_K error=1.0245004408832916e-9
+3Z dense 10 u_B_J_kg error=9.28648351029643e-11
+3Z dense 10 Q_H_W error=4.32689305945685e-9
+3Z dense 10 z_L error=0.0
+3Z dense 10 z_M error=0.0
+3Z dense 10 z_V error=0.0
+3Z dense 11 p_B_Pa error=2.11630382985553e-9
+3Z dense 11 T_B_K error=6.491011434460616e-11
+3Z dense 11 u_B_J_kg error=1.0414620464082908e-11
+3Z dense 11 Q_H_W error=2.1789060379348565e-10
+3Z dense 11 z_L error=0.0
+3Z dense 11 z_M error=0.0
+3Z dense 11 z_V error=0.0
+3Z dense 12 p_B_Pa error=1.498863232918992e-8
+3Z dense 12 T_B_K error=1.8167500927724586e-10
+3Z dense 12 u_B_J_kg error=8.596218686105956e-10
+3Z dense 12 Q_H_W error=3.430906273760239e-9
+3Z dense 12 z_L error=0.0
+3Z dense 12 z_M error=0.0
+3Z dense 12 z_V error=0.0
+3Z sparse 1 p_B_Pa error=1.1682071920456118e-8
+3Z sparse 1 T_B_K error=2.6412710009390413e-13
+3Z sparse 1 u_B_J_kg error=5.369335500639997e-14
+3Z sparse 1 Q_H_W error=8.465457698258337e-11
+3Z sparse 1 z_L error=0.0
+3Z sparse 1 z_M error=0.0
+3Z sparse 1 z_V error=0.0
+3Z sparse 2 p_B_Pa error=2.5488105286453702e-9
+3Z sparse 2 T_B_K error=3.2560580443579103e-13
+3Z sparse 2 u_B_J_kg error=2.597517269694658e-12
+3Z sparse 2 Q_H_W error=7.417419312063549e-12
+3Z sparse 2 z_L error=0.0
+3Z sparse 2 z_M error=0.0
+3Z sparse 2 z_V error=0.0
+3Z sparse 3 p_B_Pa error=2.573772200685826e-10
+3Z sparse 3 T_B_K error=7.489211437451324e-11
+3Z sparse 3 u_B_J_kg error=2.0855107939165008e-11
+3Z sparse 3 Q_H_W error=2.843855023646174e-11
+3Z sparse 3 z_L error=0.0
+3Z sparse 3 z_M error=0.0
+3Z sparse 3 z_V error=0.0
+3Z sparse 4 p_B_Pa error=7.478460036865591e-10
+3Z sparse 4 T_B_K error=9.277238794777178e-12
+3Z sparse 4 u_B_J_kg error=9.935893694562558e-13
+3Z sparse 4 Q_H_W error=2.2300165452070628e-10
+3Z sparse 4 z_L error=0.0
+3Z sparse 4 z_M error=0.0
+3Z sparse 4 z_V error=0.0
+3Z sparse 5 p_B_Pa error=5.717542178935493e-9
+3Z sparse 5 T_B_K error=4.723506705206058e-10
+3Z sparse 5 u_B_J_kg error=5.571758044888753e-11
+3Z sparse 5 Q_H_W error=5.356468843924191e-9
+3Z sparse 5 z_L error=0.0
+3Z sparse 5 z_M error=0.0
+3Z sparse 5 z_V error=0.0
+3Z sparse 6 p_B_Pa error=1.24911279394725e-9
+3Z sparse 6 T_B_K error=1.0043152462475924e-10
+3Z sparse 6 u_B_J_kg error=4.74059072768651e-12
+3Z sparse 6 Q_H_W error=2.943920024099037e-9
+3Z sparse 6 z_L error=0.0
+3Z sparse 6 z_M error=0.0
+3Z sparse 6 z_V error=0.0
+3Z sparse 7 p_B_Pa error=3.652033898399992e-8
+3Z sparse 7 T_B_K error=1.621612521569102e-12
+3Z sparse 7 u_B_J_kg error=1.1039137875140421e-13
+3Z sparse 7 Q_H_W error=1.908980796971816e-10
+3Z sparse 7 z_L error=0.0
+3Z sparse 7 z_M error=0.0
+3Z sparse 7 z_V error=0.0
+3Z sparse 8 p_B_Pa error=7.0614535259194135e-9
+3Z sparse 8 T_B_K error=5.934032870958709e-10
+3Z sparse 8 u_B_J_kg error=6.599594136644695e-10
+3Z sparse 8 Q_H_W error=1.1352961085090877e-8
+3Z sparse 8 z_L error=0.0
+3Z sparse 8 z_M error=0.0
+3Z sparse 8 z_V error=0.0
+3Z sparse 9 p_B_Pa error=1.2094448067621492e-8
+3Z sparse 9 T_B_K error=1.0168607281985114e-9
+3Z sparse 9 u_B_J_kg error=1.0887919409663229e-10
+3Z sparse 9 Q_H_W error=4.03590742522631e-9
+3Z sparse 9 z_L error=0.0
+3Z sparse 9 z_M error=0.0
+3Z sparse 9 z_V error=0.0
+3Z sparse 10 p_B_Pa error=1.2496298687276411e-8
+3Z sparse 10 T_B_K error=1.0245004408832916e-9
+3Z sparse 10 u_B_J_kg error=9.28648351029643e-11
+3Z sparse 10 Q_H_W error=4.32689305945685e-9
+3Z sparse 10 z_L error=0.0
+3Z sparse 10 z_M error=0.0
+3Z sparse 10 z_V error=0.0
+3Z sparse 11 p_B_Pa error=2.11630382985553e-9
+3Z sparse 11 T_B_K error=6.491011434460616e-11
+3Z sparse 11 u_B_J_kg error=1.0414620464082908e-11
+3Z sparse 11 Q_H_W error=2.1789060379348565e-10
+3Z sparse 11 z_L error=0.0
+3Z sparse 11 z_M error=0.0
+3Z sparse 11 z_V error=0.0
+3Z sparse 12 p_B_Pa error=1.498863232918992e-8
+3Z sparse 12 T_B_K error=1.8167500927724586e-10
+3Z sparse 12 u_B_J_kg error=8.596218686105956e-10
+3Z sparse 12 Q_H_W error=3.430906273760239e-9
+3Z sparse 12 z_L error=0.0
+3Z sparse 12 z_M error=0.0
+3Z sparse 12 z_V error=0.0
+Test Summary: | Pass  Total   Time
+512a 3구역 관 |  288    288  41.6s
+3Z moving dense 10 p_B_Pa original=1.5288037271453032e-8 fine=1.7413473287576302e-8
+3Z moving dense 10 T_B_K original=1.3375912164801418e-9 fine=1.6392482456528904e-9
+3Z moving dense 10 u_B_J_kg original=6.133171311655693e-10 fine=4.5209980019744694e-10
+3Z moving dense 10 Q_H_W original=1.1009131616199006e-7 fine=2.1771613143973794e-8
+3Z moving dense 10 z_L original=0.0 fine=0.0
+3Z moving dense 10 z_M original=1.551536669142095e-7 fine=2.0908746956038726e-8
+3Z moving dense 10 z_V original=6.867333794703361e-7 fine=9.25452158262446e-8
+3Z raw replay: Q=7.156035692030959e-11 zV=4.3913196897502846e-10
+3Z moving sparse 10 p_B_Pa original=1.5288037271453032e-8 fine=1.7413473287576302e-8
+3Z moving sparse 10 T_B_K original=1.3375912164801418e-9 fine=1.6392482456528904e-9
+3Z moving sparse 10 u_B_J_kg original=6.133171311655693e-10 fine=4.5209980019744694e-10
+3Z moving sparse 10 Q_H_W original=1.1009131616199006e-7 fine=2.1771613143973794e-8
+3Z moving sparse 10 z_L original=0.0 fine=0.0
+3Z moving sparse 10 z_M original=1.551536669142095e-7 fine=2.0908746956038726e-8
+3Z moving sparse 10 z_V original=6.867333794703361e-7 fine=9.25452158262446e-8
+3Z moving dense 11 p_B_Pa original=7.55491468095138e-9 fine=2.140247721486389e-9
+3Z moving dense 11 T_B_K original=3.652778454197101e-9 fine=1.3558380785326303e-9
+3Z moving dense 11 u_B_J_kg original=1.0361228697289889e-9 fine=3.869075573539765e-10
+3Z moving dense 11 Q_H_W original=3.758833455896683e-8 fine=1.1779868030413326e-8
+3Z moving dense 11 z_L original=0.0 fine=0.0
+3Z moving dense 11 z_M original=3.992561191172754e-8 fine=1.2137343612673032e-8
+3Z moving dense 11 z_V original=2.8771865223653492e-8 fine=8.746616486643433e-9
+3Z raw replay: Q=3.308839101639272e-10 zV=2.574755963991038e-10
+3Z moving sparse 11 p_B_Pa original=7.554914535432017e-9 fine=2.0076651748945763e-9
+3Z moving sparse 11 T_B_K original=3.8346865491559435e-9 fine=1.0619033806589161e-9
+3Z moving sparse 11 u_B_J_kg original=1.090909093023147e-9 fine=3.0164688815454825e-10
+3Z moving sparse 11 Q_H_W original=3.520956505376713e-8 fine=8.327370851782899e-9
+3Z moving sparse 11 z_L original=0.0 fine=0.0
+3Z moving sparse 11 z_M original=3.71844226628292e-8 fine=8.400102991141973e-9
+3Z moving sparse 11 z_V original=2.67964633260398e-8 fine=6.053423373675315e-9
+3Z moving dense 14 p_B_Pa original=1.8305156562992268e-8 fine=2.1161573865558627e-8
+3Z moving dense 14 T_B_K original=1.8083093720437522e-9 fine=2.1641091488162988e-9
+3Z moving dense 14 u_B_J_kg original=5.208586009324361e-10 fine=7.304849942033893e-10
+3Z moving dense 14 Q_H_W original=3.118234166379033e-8 fine=3.5017939977586076e-8
+3Z moving dense 14 z_L original=0.0 fine=0.0
+3Z moving dense 14 z_M original=6.644286809631694e-8 fine=2.2927734932842725e-8
+3Z moving dense 14 z_V original=1.780447668939329e-7 fine=6.143869383452262e-8
+3Z raw replay: Q=1.1060214916970434e-10 zV=5.081370306154478e-10
+3Z moving sparse 14 p_B_Pa original=1.8305156562992268e-8 fine=2.1161573865558627e-8
+3Z moving sparse 14 T_B_K original=1.8083093720437522e-9 fine=2.1641091488162988e-9
+3Z moving sparse 14 u_B_J_kg original=5.208586009324361e-10 fine=7.304849942033893e-10
+3Z moving sparse 14 Q_H_W original=3.118234166379033e-8 fine=3.5017939977586076e-8
+3Z moving sparse 14 z_L original=0.0 fine=0.0
+3Z moving sparse 14 z_M original=6.644286809631694e-8 fine=2.2927734932842725e-8
+3Z moving sparse 14 z_V original=1.780447668939329e-7 fine=6.143869383452262e-8
+3Z moving dense 16 p_B_Pa original=1.9237641148455466e-8 fine=1.9520760614695095e-8
+3Z moving dense 16 T_B_K original=1.7833591649593942e-9 fine=2.0654706503664068e-9
+3Z moving dense 16 u_B_J_kg original=8.083435860074964e-10 fine=4.789436791928278e-10
+3Z moving dense 16 Q_H_W original=2.0657345603791102e-7 fine=1.581497020445925e-8
+3Z moving dense 16 z_L original=0.0 fine=0.0
+3Z moving dense 16 z_M original=3.118818381331323e-7 fine=4.3839396557388e-9
+3Z moving dense 16 z_V original=7.522912997713671e-7 fine=1.0574515393666117e-8
+3Z raw replay: Q=1.1137484760680403e-10 zV=4.5282366606972903e-10
+3Z moving sparse 16 p_B_Pa original=1.9237641148455466e-8 fine=1.9520760614695095e-8
+3Z moving sparse 16 T_B_K original=1.7833592992045448e-9 fine=2.0654706503664068e-9
+3Z moving sparse 16 u_B_J_kg original=8.083438106941143e-10 fine=4.789437915361366e-10
+3Z moving sparse 16 Q_H_W original=2.0657345603791102e-7 fine=1.581497020445925e-8
+3Z moving sparse 16 z_L original=0.0 fine=0.0
+3Z moving sparse 16 z_M original=3.118818381331323e-7 fine=4.3839396557388e-9
+3Z moving sparse 16 z_V original=7.522912997713671e-7 fine=1.0574515393666117e-8
+3Z moving dense 18 p_B_Pa original=2.052795860202422e-8 fine=2.2101408612137765e-8
+3Z moving dense 18 T_B_K original=2.2898612987359297e-9 fine=2.468663808315154e-9
+3Z moving dense 18 u_B_J_kg original=4.632736671997233e-10 fine=3.859862643465686e-10
+3Z moving dense 18 Q_H_W original=3.5193314730900327e-8 fine=3.7911881871996524e-8
+3Z moving dense 18 z_L original=0.0 fine=0.0
+3Z moving dense 18 z_M original=3.173515306098551e-8 fine=6.440601607593521e-9
+3Z moving dense 18 z_V original=6.609462596333266e-8 fine=1.3413804867810463e-8
+3Z raw replay: Q=4.696570636120331e-11 zV=6.602107395517189e-10
+3Z moving sparse 18 p_B_Pa original=2.052795860202422e-8 fine=2.2101408612137765e-8
+3Z moving sparse 18 T_B_K original=2.2898612987359297e-9 fine=2.468663808315154e-9
+3Z moving sparse 18 u_B_J_kg original=4.632736671997233e-10 fine=3.859862643465686e-10
+3Z moving sparse 18 Q_H_W original=3.5193314730900327e-8 fine=3.7911881871996524e-8
+3Z moving sparse 18 z_L original=0.0 fine=0.0
+3Z moving sparse 18 z_M original=3.173515306098551e-8 fine=6.440601607593521e-9
+3Z moving sparse 18 z_V original=6.609462596333266e-8 fine=1.3413804867810463e-8
+3Z moving dense 20 p_B_Pa original=1.4258477055953278e-8 fine=1.9056619083866314e-8
+3Z moving dense 20 T_B_K original=1.2576429543859522e-9 fine=1.6808546191747638e-9
+3Z moving dense 20 u_B_J_kg original=6.606144260970074e-10 fine=3.999027930916349e-10
+3Z moving dense 20 Q_H_W original=7.083509673171556e-8 fine=5.229382242735033e-9
+3Z moving dense 20 z_L original=0.0 fine=0.0
+3Z moving dense 20 z_M original=1.0133442807092052e-7 fine=1.411167449560935e-8
+3Z moving dense 20 z_V original=3.5160457339824145e-7 fine=4.896390032553523e-8
+3Z raw replay: Q=5.496350240514627e-11 zV=2.6829166272081403e-10
+3Z moving sparse 20 p_B_Pa original=1.4258477055953278e-8 fine=1.9056619083866314e-8
+3Z moving sparse 20 T_B_K original=1.2576429543859522e-9 fine=1.6808546191747638e-9
+3Z moving sparse 20 u_B_J_kg original=6.606144260970074e-10 fine=3.999027930916349e-10
+3Z moving sparse 20 Q_H_W original=7.083509673171556e-8 fine=5.229382242735033e-9
+3Z moving sparse 20 z_L original=0.0 fine=0.0
+3Z moving sparse 20 z_M original=1.0133442807092052e-7 fine=1.411167449560935e-8
+3Z moving sparse 20 z_V original=3.5160457339824145e-7 fine=4.896390032553523e-8
+3Z moving dense 22 p_B_Pa original=1.9113929387788676e-8 fine=1.9633875195246804e-8
+3Z moving dense 22 T_B_K original=1.783794279654861e-9 fine=1.9687938962603725e-9
+3Z moving dense 22 u_B_J_kg original=6.179938105829677e-10 fine=8.383413263743867e-10
+3Z moving dense 22 Q_H_W original=1.4929407544189028e-7 fine=3.3486207637563125e-8
+3Z moving dense 22 z_L original=0.0 fine=0.0
+3Z moving dense 22 z_M original=2.1883376255527054e-7 fine=3.051208330440147e-8
+3Z moving dense 22 z_V original=6.56521560676401e-7 fine=9.153906040303437e-8
+3Z raw replay: Q=5.505400733581944e-11 zV=2.400722146268525e-10
+3Z moving sparse 22 p_B_Pa original=1.9113929387788676e-8 fine=1.9633875195246804e-8
+3Z moving sparse 22 T_B_K original=1.783794279654861e-9 fine=1.9687938962603725e-9
+3Z moving sparse 22 u_B_J_kg original=6.179938105829677e-10 fine=8.383413263743867e-10
+3Z moving sparse 22 Q_H_W original=1.4929407544189028e-7 fine=3.3486207637563125e-8
+3Z moving sparse 22 z_L original=0.0 fine=0.0
+3Z moving sparse 22 z_M original=2.1883376255527054e-7 fine=3.051208330440147e-8
+3Z moving sparse 22 z_V original=6.56521560676401e-7 fine=9.153906040303437e-8
+Test Summary:  | Pass  Total  Time
+512a 혼합물·증기 공존 |  231    231  2.2s
+10 original max abs difference = 0.0
+11 original max abs difference = 0.0
+14 original max abs difference = 0.0
+16 original max abs difference = 0.0
+18 original max abs difference = 0.0
+20 original max abs difference = 0.0
+22 original max abs difference = 0.0
+10 fine max abs difference = 0.0
+14 fine max abs difference = 0.0
+16 fine max abs difference = 0.0
+18 fine max abs difference = 0.0
+20 fine max abs difference = 0.0
+22 fine max abs difference = 0.0
+Test Summary:  | Pass  Total  Time
+512a 원래 측정량 보존 |   15     15  0.1s
+Case: three_zone_pipe_2p (system)
+Blocks: 2
+Final time [s]: 1.0
+flow:1 = 0.1
+net:1 = 210959.33384920302
+net:2 = 320.0207923229876
+net:3 = 196217.70001299726
+net:4 = 4223.523049952647
+net:5 = 1.0
+net:6 = 0.0
+net:7 = 0.0

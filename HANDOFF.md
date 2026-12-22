@@ -1,5 +1,11 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 512a 고유량 공존 재검사
+
+[보고서](docs/reports/512a-three-zone-pipe.md)와 [실행 로그](docs/handoff/1d/moving.log)를 우선한다. 10 ms 원본과 허용오차를 보존했다. MATLAB에서 최대 간격만 125 µs로 줄인 7회로의 7개 신호가 두 선형 풀이에서 모두 통과했다. 최대 상대차 9.255×10⁻⁸, 기존 288건·추가 231건 통과. 원본 10·14·16·20·22번 미달은 남는다. Julia 물리식은 바꾸지 않았다. 별도 폴더에서 `simscape_lib_fluid_systems_three_zone_pipe([],'moving')`로 재현한다. 다음 과제는 정격 및 과도 열교환기다.
+
+## 최초 백업 정보
+
 이 브랜치 `codex/backup-1d-155-20261222`의 최신 커밋부터 시작한다. 이전 백업 da664c4 이후 38개 블록이 늘었다. 기준 1b7cd85 대비 [추가 목록](docs/handoff/1d/added.csv)은 155개다. 사건 재시작 보완도 이미 들어 있다. 이전 누적 패치를 중복 적용하지 않는다. [병렬 3D 기록](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)은 별도 브랜치다.
 
 ## 범위

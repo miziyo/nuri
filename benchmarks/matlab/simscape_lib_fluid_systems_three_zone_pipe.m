@@ -1,6 +1,6 @@
 function simscape_lib_fluid_systems_three_zone_pipe(output_folder,cases)
 % 512a 양쪽 유량을 고정한 2상 유체 관의 가열·냉각. 유체 기준표는 059g1과 같다.
-if nargin < 1
+if nargin < 1 || isempty(output_folder)
     output_folder = fullfile(fileparts(mfilename('fullpath')), '..','data');
 end
 if nargin < 2
@@ -9,22 +9,17 @@ end
 load_system('fl_lib');
 load_system('SimscapeFluids_lib');
 load_system('nesl_utility');
+% 'moving'은 기준 파일을 덮어쓰지 않고 고유량 자료 세 개를 별도로 생성한다.
+if isequal(cases, 'moving')
+    moving_boundary(output_folder);
+    return
+end
 for k=cases
     [model,header] = build_case(k);
     cleanup=onCleanup(@() close_system(model,0));
     set_param(model,'SimscapeLogType','all','SimscapeLogName','simlog');
     out=sim(model,'TimeOut',80);
-    data=out.tout(:);
-    for j=1:5
-        series=out.yout{j}.Values.Data;
-        if size(series,1)==length(out.tout)
-            values=reshape(series,length(out.tout),[]);
-        else
-            values=reshape(series,[],length(out.tout))';
-        end
-        data=[data,values]; %#ok<AGROW>
-    end
-    assert(isequal(size(data),[101,numel(split(header,','))]) && all(isfinite(data),'all'));
+    data = read_ports(out,header);
     file = sprintf('simscape_lib_fluid_systems_three_zone_pipe_%02d.csv',k);
     fid = fopen(fullfile(output_folder,file),'w');
     assert(fid >= 0);
@@ -96,4 +91,73 @@ set_param([model '/y3_ps'],'Unit','J/kg');
 set_param([model '/y4_ps'],'Unit','W');
 set_param(model,'SaveFormat','Dataset','RelTol','1e-8','AbsTol','1e-10');
 header='t_s,p_B_Pa,T_B_K,u_B_J_kg,Q_H_W,z_L,z_M,z_V';
+end
+function data = read_ports(out,header)
+    data=out.tout(:);
+    for j=1:5
+        series=out.yout{j}.Values.Data;
+        if size(series,1)==length(out.tout)
+            values=reshape(series,length(out.tout),[]);
+        else
+            values=reshape(series,[],length(out.tout))';
+        end
+        data=[data,values]; %#ok<AGROW>
+    end
+    assert(isequal(size(data),[101,numel(split(header,','))]) && all(isfinite(data),'all'));
+end
+
+function moving_boundary(output_folder)
+% 10 ms 원본과 125 µs 참조를 별도 보관한다. 허용 오차와 101개 출력 시점은 동일하다.
+ids = [10 11 14 16 18 20 22];
+rates = [0.055 0.007 0.067 0.075 0.085 0.060 0.063];
+temperatures = [320 530 370 350 400 290 350];
+steps = [1e-2 1e-3 5e-4 2.5e-4 1.25e-4];
+original = [];
+fine = [];
+differences = [];
+for i = 1:numel(ids)
+    if ids(i) == 11
+        [model,header] = build_case(11);
+    else
+        [model,header] = build_case(10);
+    end
+    cleanup = onCleanup(@() close_system(model,0));
+    set_param([model '/flow'],'constant',num2str(rates(i),17));
+    set_param([model '/b6'],'temperature',num2str(temperatures(i),17));
+    set_param(model,'SimscapeLogType','all','SimscapeLogName','simlog');
+    samples = cell(size(steps));
+    for j = 1:numel(steps)
+        out = sim(model,'TimeOut',90,'MaxStep',num2str(steps(j),17));
+        ports = read_ports(out,header);
+        node = out.simlog.b9;
+        assert(max(abs(node.p.series.time-ports(:,1))) < 1e-12);
+        samples{j} = [repmat(ids(i),101,1), ports, node.p.series.values('Pa'), ...
+            node.u_in.series.values('J/kg'), node.u_out.series.values('J/kg')];
+        assert(all(isfinite(samples{j}),'all'));
+    end
+    original = [original; samples{1}]; %#ok<AGROW>
+    fine = [fine; samples{end}]; %#ok<AGROW>
+    % 구역 경계 근방의 입구 에너지 절대 차이와 열유량·증기 분율의 최대 상대 차이.
+    for j = 1:numel(steps)-1
+        delta = max(abs(samples{j}-samples{end}),[],1);
+        scale = max(abs(samples{end}),[],1);
+        differences = [differences; ids(i),steps(j),delta(11),delta(6)/scale(6),delta(9)/scale(9)]; %#ok<AGROW>
+    end
+    fprintf('3Z moving %d: %d samples at %d step limits\n',ids(i),size(ports,1),numel(steps));
+    clear cleanup
+end
+prefix = fullfile(output_folder,'simscape_lib_fluid_systems_three_zone_moving_');
+all_fields = ['case,' header ',p_Pa,u_in_J_kg,u_out_J_kg'];
+write_samples([prefix 'original.csv'],all_fields,original);
+write_samples([prefix 'fine.csv'],all_fields,fine);
+write_samples([prefix 'steps.csv'],'case,max_step_s,u_in_abs_J_kg,Q_H_rel,z_V_rel',differences);
+end
+
+function write_samples(file,header,data)
+fid = fopen(file,'w');
+assert(fid >= 0);
+closer = onCleanup(@() fclose(fid));
+fprintf(fid,'%s\n',header);
+fmt = ['%d,' repmat('%.17e,',1,size(data,2)-2) '%.17e\n'];
+fprintf(fid,fmt,data');
 end

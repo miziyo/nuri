@@ -4,49 +4,55 @@
 
 - [three_zone_pipe.jl](../../packages/NuriNetwork/src/lib_fluid_systems/three_zone_pipe.jl)에 `ThreeZonePipe2P`를 추가했다. 수평 관에서 2상 유체 포트 A·B와 열 포트 H를 연결하고 액체·혼합물·증기 길이 비율 세 개를 출력한다. 단상은 Gnielinski, 혼합물은 건도에 대해 적분한 Cavallini–Zecchin 상관식을 쓴다. 마찰, 핀, 정체 전도와 대류를 반영했다. 압력·출구 내부 에너지·연속 밀도·입구 내부 에너지에 혼합물과 증기의 전열계수 비 두 개를 더해 6상태로 풀었다. 510a의 열교환기가 사용하는 `zone_transfer`는 기존 식을 유지했다.
 - [단위 시험](../../packages/NuriNetwork/test/lib_fluid_systems/three_zone_pipe.jl)은 수치 구적, 세 구역을 모두 지나는 가열·냉각, 포트 수지와 야코비안의 유한성을 확인한다. 혼합물·증기 경계가 이동할 때 분율 방정식의 잔차, 양방향 유량 야코비안과 중앙차분, 극저유량의 유한성을 검사한다. [케이스](../../examples/lib_fluid_systems/three_zone_pipe_2p.toml)와 구현 파일 끝의 형식 등록을 통해 CLI에서도 실행한다.
-- [R2026a 회로](../../benchmarks/matlab/simscape_lib_fluid_systems_three_zone_pipe.m)는 059g1의 공개 물성표를 양쪽에 동일하게 사용한다. `benchmarks/data/simscape_lib_fluid_systems_three_zone_{pipe,state}_NN.csv`에 포트 측정과 내부 상태를 별개로 남겼다. [비교 코드](../../benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl)가 두 자료를 함께 검사한다.
+- [R2026a 회로](../../benchmarks/matlab/simscape_lib_fluid_systems_three_zone_pipe.m)는 059g1의 공개 물성표를 양쪽에 동일하게 사용한다. `benchmarks/data/simscape_lib_fluid_systems_three_zone_{pipe,state}_NN.csv`에 포트 측정과 내부 상태를 별개로 남겼다. [비교 코드](../../benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl)가 두 자료를 함께 검사한다. 고유량 시험은 MATLAB 적분 간격별 자료를 별도 파일에 보관하고 포트 비교와 상태 재생을 구분했다.
 
 식의 근거는 [MathWorks 3-Zone Pipe (2P)](https://www.mathworks.com/help/hydro/ref/3zonepipe2p.html)와 이 PC에서 실행한 R2026a 회로다. 공개 식에서 결정할 수 없는 세부 사항은 별도 실험으로 확인했다. 보호된 구현 파일은 사용하지 않았다.
 
 ## 테스트 결과
 
-512a의 단위 시험과 벤치마크, 510a 벤치마크, 정리 규칙과 CLI를 시험했다. 저장소 전체 시험과 벤치마크는 이 보고서의 집계에 포함하지 않는다. 실행한 명령은 아래와 같다.
+512a의 단위 시험과 벤치마크, 510a 벤치마크, 정리 규칙과 CLI를 시험했다. 저장소 전체 시험과 벤치마크는 이 보고서의 집계에 포함하지 않는다. 510a 회귀는 구역 가중 엔탈피를 적용하기 전에 실행했고 이후에도 510a의 전열 함수는 바뀌지 않았다. 다음은 동등한 재현 명령이다.
 
 ```powershell
-& $julia --startup-file=no -e 'using Test, NuriNetwork, NuriSystem; include("benchmarks/lib_fluid_systems/bench_phase_exchange.jl")'
-& $julia --startup-file=no -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")'
-& $julia --startup-file=no -e 'using Test, NuriNetwork, NuriSystem; include("packages/NuriNetwork/test/lib_fluid_systems/three_zone_pipe.jl"); include("benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl")'
-& $julia --startup-file=no bin/nuri.jl run examples/lib_fluid_systems/three_zone_pipe_2p.toml
+& $julia -O0 --startup-file=no -e 'using Test, NuriNetwork, NuriSystem; include("benchmarks/lib_fluid_systems/bench_phase_exchange.jl")'
+& $julia -O0 --startup-file=no -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")'
+& $julia -O0 --startup-file=no -e 'using Test, NuriNetwork, NuriSystem; include("packages/NuriNetwork/test/lib_fluid_systems/three_zone_pipe.jl"); include("benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl")'
+& $julia -O0 --startup-file=no bin/nuri.jl run examples/lib_fluid_systems/three_zone_pipe_2p.toml
 ```
 
-MATLAB R2026a에서 `simscape_lib_fluid_systems_three_zone_pipe()`를 실행했다. Julia는 저장소의 패키지 디렉터리를 `JULIA_LOAD_PATH`에 등록하고 `--startup-file=no`로 실행했다.
+MATLAB R2026a에서 `simscape_lib_fluid_systems_three_zone_pipe()`를 실행했다. 추가 시험 자료를 재생성한 뒤 이전 고유량 7회로와 기존 1번 회로의 원본 수치가 바뀌지 않았음을 확인했다. Julia는 저장소의 패키지 디렉터리를 `JULIA_LOAD_PATH`에 등록하고 `--startup-file=no`로 실행했다.
 
 | 검사 | 결과 |
 |---|---|
 | 단위 시험 | 284/284 (기존 120개, 혼합물·증기 이동 경계 164개) |
-| 510a 회귀 및 정리 규칙 | 510a 592/592, 정리 규칙 8534/8534 |
-| 기준 내부 압력과 입출구 내부 에너지를 입력으로 넣은 열유량·상 분율 검산 | 12회로 각 101시점, 열량 최대 상대 오차 2.03×10⁻¹¹ 미만 |
-| 열량 재생 및 독립 회로 | 288/288, 12회로 × 101시점 × 조밀·희소, 압력 최대 상대 오차 3.66×10⁻⁸ 미만, 열량 1.14×10⁻⁸ 미만 |
+| 510a 회귀 및 정리 규칙 | 510a 592/592, 정리 규칙 8547/8547 |
+| 단일구역 열유량·상 분율 재생 | 12회로 각 101시점, 열량 최대 상대 오차 2.03×10⁻¹¹ 미만 |
+| 단일구역 열량 재생 및 독립 회로 | 288/288, 12회로 × 101시점 × 조밀·희소, 압력 최대 상대 오차 3.66×10⁻⁸ 미만, 열량 1.14×10⁻⁸ 미만 |
+| 고유량 혼합물·증기 공존 | 231/231, 7회로의 두 행렬 포트 비교, 원본 상태 재생, 250·125 µs 참조 간 비교 |
 | CLI | 1/1, t=1초의 압력 210959.33385 Pa, 열량 4223.52305 W |
 
 포트 비교에서는 내부 상태 CSV를 사용하지 않는다. 같은 경계조건, 물성표 및 초기조건으로 Julia 회로를 풀고 B 포트 압력·온도·비내부에너지, H 열량과 세 구역의 비율을 비교한다. 신호별 최대 절대 오차를 참조 절댓값의 최댓값으로 나눈 값이 10⁻⁷ 미만이어야 한다. 영 신호는 최대 절대 오차 10⁻¹⁰ 미만이다. 1~4번은 액체와 증기 양방향, 5·6번은 혼합물 양방향, 7·8번은 핀, 9~12번은 저장조와 관의 초기 상태가 다른 경우다.
 
-### 혼합물과 증기가 공존하는 별도 고유량 시험
+### 혼합물·증기 공존과 MATLAB 최대 적분 간격
 
-기존 자동 시험의 조건과 허용 오차를 유지했다. 아래 표는 별도 실험에 동일한 판정 방식을 적용한 결과다. 길이 분율은 무차원이므로 절대 차이도 함께 표시했다. 회로의 7개 신호를 모두 통과해야 한다. 고유량 9~12번과 13~22번 로그의 `Test Summary`는 배열 크기와 시간축 검사만 집계한다.
+동일한 시작 상태와 유량으로 MATLAB R2026a 회로를 5회씩 풀었다. `ode15s` 상대 허용 오차 10⁻⁸, 절대 허용 오차 10⁻¹⁰, 출력 간격 0.01초, 측정 시점 101개를 유지했다. 내부 최대 적분 간격만 10, 1, 0.5, 0.25, 0.125 ms로 바꿨다. Julia도 기존 예제와 같은 BDF, 상대 허용 오차 10⁻¹⁰, 절대 허용 오차 10⁻¹³을 유지했다. 이번 시험에서 관의 방정식이나 출력값을 보정하지 않았다.
 
-| 고유량 번호 | 유량 (kg/s) | 행렬 | B 압력 상대 오차 | H 열유량 상대 오차 | 최대 분율 상대 오차 | 최대 분율 절대 차이 | 판정 |
-|---|---:|---|---:|---:|---:|---:|---|
-| 9 | 0.05 | 조밀 | 3.443e−8 | 1.594e−8 | 0 | 0 | 통과 |
-| 9 | 0.05 | 희소 | 3.443e−8 | 1.594e−8 | 0 | 0 | 통과 |
-| 10 | 0.055 | 조밀 | 1.529e−8 | 1.101e−7 | 6.867e−7 | 1.552e−7 | 미달 (Q_H_W, z_M, z_V) |
-| 10 | 0.055 | 희소 | 1.529e−8 | 1.101e−7 | 6.867e−7 | 1.552e−7 | 미달 (Q_H_W, z_M, z_V) |
-| 11 | 0.007 | 조밀 | 7.555e−9 | 3.759e−8 | 3.993e−8 | 2.877e−8 | 통과 |
-| 11 | 0.007 | 희소 | 7.555e−9 | 3.521e−8 | 3.718e−8 | 2.680e−8 | 통과 |
-| 12 | 0.02 | 조밀 | 3.942e−8 | 2.686e−9 | 0 | 0 | 통과 |
-| 12 | 0.02 | 희소 | 3.942e−8 | 2.686e−9 | 0 | 0 | 통과 |
+**기존 측정과 세분한 측정을 분리했다.** 아래는 조밀·희소 행렬 중 더 큰 상대 오차다. 냉각 6개 회로는 관 초기 건도 0.5, 공급 온도 500 K다. 11번 가열은 관 초기 온도 500 K, 공급 온도 320 K다. 압력은 모두 0.2 MPa에서 시작한다.
 
-입력은 시간 0~1초의 101시점, 물, 압력 0.2 MPa, 기본 형상과 양쪽 동일한 질량 유량이다. 10번은 건도 0.5에서 시작해 500 K를 공급하고 외부 320 K에서 냉각한다. 11번은 500 K에서 시작해 320 K를 공급하고 외부 530 K에서 가열한다. 비교용 9·12번은 각각 0.05, 0.02 kg/s이며 다른 설정은 자동 회로와 같다.
+| 번호 | 유량 kg/s | 외부 K | 10 ms 열량 | 10 ms 증기 분율 | 0.125 ms 열량 | 0.125 ms 증기 분율 | 0.125 ms 7신호 최대 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 0.055 | 320 | 1.101e−7 | 6.867e−7 | 2.177e−8 | 9.255e−8 | 9.255e−8 |
+| 11 | 0.007 | 530 | 3.759e−8 | 2.877e−8 | 1.178e−8 | 8.747e−9 | 1.214e−8 |
+| 14 | 0.067 | 370 | 3.118e−8 | 1.780e−7 | 3.502e−8 | 6.144e−8 | 6.144e−8 |
+| 16 | 0.075 | 350 | 2.066e−7 | 7.523e−7 | 1.581e−8 | 1.057e−8 | 1.952e−8 |
+| 18 | 0.085 | 400 | 3.519e−8 | 6.609e−8 | 3.791e−8 | 1.341e−8 | 3.791e−8 |
+| 20 | 0.060 | 290 | 7.084e−8 | 3.516e−7 | 5.229e−9 | 4.896e−8 | 4.896e−8 |
+| 22 | 0.063 | 350 | 1.493e−7 | 6.565e−7 | 3.349e−8 | 9.154e−8 | 9.154e−8 |
+
+기존 10 ms 원본과의 독립 회로 비교에서는 10·16·22번 열량과 두 분율, 14번 증기 분율, 20번 두 분율이 10⁻⁷ 기준에 미달한다. 이 차이를 별도 진단 값으로 계속 출력한다. 0.125 ms의 독립 포트 비교에서는 7개 운전 모두 두 행렬에서 같은 판정 기준을 충족했다. 0.25 ms와 0.125 ms의 MATLAB 결과끼리도 열유량과 증기 분율의 최대 상대 차이가 9.49×10⁻⁸ 미만이었다.
+
+- **상태 재생**은 10 ms 원본의 압력과 입출구 비내부에너지를 사용한다. Julia가 따로 적분한 전열계수 비 이력은 유지했다. 원본 열량과 분율은 재생 입력에 포함하지 않았다. 7회로의 최대 상대 오차는 열량 3.309e−10, 증기 분율 6.602e−10이었다. 포트 비교와 상태 재생은 각각 다른 시험이다.
+- **시간 간격 민감도**는 동일한 MATLAB 회로끼리 대조했다. 16번에서 원본과 0.125 ms의 입구 비내부에너지는 최대 0.05135 J/kg 차이가 났다. 같은 두 궤적의 증기 분율 상대 차이는 7.63×10⁻⁷이다. 0.5 ms와 0.125 ms의 증기 분율 상대 차이는 1.60×10⁻⁸로 작아졌다. 적분 간격에 따라 차이가 단조롭게 줄지는 않았다. 0.5 ms부터 0.25 ms까지 최대 간격을 절반으로 줄였을 때 16번 증기 분율의 겉보기 차수 log₂(1.600×10⁻⁸ / 2.273×10⁻⁹)는 약 2.82다. 최대 간격을 제한한 가변 적분이므로 이 수치에서 고정 간격 수렴 차수를 추정하지 않았다.
+- **경계 진입** 시점에 입구 엔탈피와 포화 증기 엔탈피의 차이가 작아진다. 입구 상태의 작은 변화가 새 증기 구역의 길이에 크게 반영된다. 10번에서 원본 압력·에너지를 입력하면 경계식이 원본 분율을 재현했고, 두 독립 적분의 차이는 첫 공존 표본인 0.86초에서 가장 컸다. 이 근거로 물성식 조정 대신 원본과 세분한 회로를 모두 남겼다.
 
 #### 경계식의 근거
 
@@ -56,23 +62,20 @@ MATLAB R2026a에서 `simscape_lib_fluid_systems_three_zone_pipe()`를 실행했�
 
 #### 재현 및 로그
 
-`local/512a`는 이 PC의 별도 실험 폴더다. 저장소 루트에서 아래 방법으로 실행한다.
+벤치마크에 원본과 세분본을 모두 포함했다. 표와 판정값은 저장소의 CSV로 다시 계산할 수 있다. 별도 폴더에서 MATLAB 자료를 재생성하려면 아래 첫 명령을 저장소 루트에서 실행한다. Julia는 저장소의 패키지 경로와 전용 depot을 사용한다.
 
 ```powershell
-& matlab -batch "cd('local/512a'); diagcross()"
-& $julia --startup-file=no local/512a/candidate/prodCross.jl
-# 13~22번 추가 운전 및 최종 검사 전체 재현
-& matlab -batch "cd('local/512a/candidate'); moving()"
-& $julia --startup-file=no local/512a/candidate/prod11.jl
+& matlab -batch "addpath('benchmarks/matlab'); p=tempname; mkdir(p); disp(p); simscape_lib_fluid_systems_three_zone_pipe(p,'moving')"
+& $julia -O0 --startup-file=no -e 'using Test, NuriNetwork, NuriSystem; include("packages/NuriNetwork/test/lib_fluid_systems/three_zone_pipe.jl"); include("benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl")'
 ```
 
-- MATLAB의 `local/512a/diagcross.log`와 같은 폴더의 `simscape_lib_fluid_systems_three_zone_crosspipe_NN.csv`가 참조다. Julia의 `local/512a/candidate/prodCross.out`에 단열 투영 수정 전 신호별 최대 상대·절대 오차와 1부터 센 시점 번호를 기록했다. `prod11.out`은 구역 가중 엔탈피 적용 후의 최종 고유량·단일구역·단위 시험·CLI·정리 검사 로그다. `prod510.out`은 포트 단열 투영 수정 전 510a의 회귀 로그다. 이 수정은 510a가 부르는 `zone_transfer`에 영향을 주지 않는다.
-- 실험 폴더가 없는 경우 [MATLAB 회로](../../benchmarks/matlab/simscape_lib_fluid_systems_three_zone_pipe.m)와 [Julia 비교 코드](../../benchmarks/lib_fluid_systems/bench_three_zone_pipe.jl)를 별도 사본으로 사용한다. 9~12번의 유량 배열만 각각 0.05, 0.055, 0.007, 0.02로 바꾸고 MATLAB 결과를 별도 폴더에 출력한다. Julia의 `compare`에서 그 폴더의 포트 CSV를 읽고 같은 번호를 두 행렬로 계산한다. 이 시험은 상태 재생을 하지 않는다.
-- `local/512a/candidate`의 `sweep2.m`과 `sweep2.log`는 초기 엔탈피 쌍 시험이다. `moving.m`과 `moving.log`는 추가 운전이다. `prod11.jl`은 이 추가 운전까지 조밀 행렬로 다시 푼다. 13~22번 10회로의 최대 상대 오차는 열량 2.07×10⁻⁷ 미만, 압력 2.51×10⁻⁸ 미만, 분율 7.53×10⁻⁷ 미만이다. 14번 증기 분율, 20번 두 분율, 16·22번 열량과 두 분율이 기준을 넘었다. MATLAB에서 15·17·21번의 최소 시간 간격 경고가 발생해 이 결과는 진단용으로만 사용했다.
+- [원본](../../benchmarks/data/simscape_lib_fluid_systems_three_zone_moving_original.csv)과 [세분본](../../benchmarks/data/simscape_lib_fluid_systems_three_zone_moving_fine.csv)에 각각 7회로의 7개 포트 신호와 관 내부의 압력 및 입출구 에너지를 넣었다. 원본 수치와 기존 고유량 측정값을 일대일 대조했다.
+- [간격 비교](../../benchmarks/data/simscape_lib_fluid_systems_three_zone_moving_steps.csv)는 각 최대 적분 간격에 대해 0.125 ms 궤적과의 입구 비내부에너지 최대 절대 차이, 열량·증기 분율 최대 상대 차이를 기록한다.
+- 로컬 실행 로그는 `local/512a/candidate/refined/verify512.log`와 `local/512a/candidate/final512.out`에 있다. 앞선 실험의 `prod11.out`은 원본 포트 대조, `prod510.out`은 510a 회귀 결과다. 추가 가열 15·17·21번은 MATLAB의 최소 시간 간격 경고가 있어 별도 진단으로 남겼다.
 
 ## 명세와 다른 점
 
-현재 범위는 수평 관, 열용량이 없는 벽, 임계압력 미만, 기본 열전달 상관식이다. 벽 열용량과 구역 사이 열 이동, 고도차, 사용자 지정 Colburn 계수, 초임계 영역을 구현하지 않았다. 자동 비교의 12회로에서는 한 시점에 한 상 구역만 활성화된다. 단위 시험의 3구역 통과는 준정상 가정의 수지 시험이다. 혼합물·증기 공존 시험의 일부 신호가 허용 오차를 넘었다. 액체가 포함된 다구역 동특성과 유량이 시간에 따라 바뀌는 공존 상태는 검증하지 않았다.
+현재 범위는 수평 관, 열용량이 없는 벽, 임계압력 미만, 기본 열전달 상관식이다. 벽 열용량과 구역 사이 열 이동, 고도차, 사용자 지정 Colburn 계수, 초임계 영역을 구현하지 않았다. 기존 12회로에서는 한 시점에 한 상 구역만 활성화된다. 추가 7회로는 모두 혼합물과 증기가 동시에 존재하는 구간을 포함한다. 단위 시험의 3구역 통과는 준정상 가정의 수지 시험이다. 기존 10 ms 원본의 독립 포트 비교는 5회로에서 일부 신호가 허용 오차를 넘는다. 액체가 포함된 다구역 동특성과 유량이 시간에 따라 바뀌는 공존 상태는 검증하지 않았다.
 
 ## 겪은 문제
 
@@ -81,7 +84,8 @@ MATLAB R2026a에서 `simscape_lib_fluid_systems_three_zone_pipe()`를 실행했�
 | 정지해도 열유량이 0이 되지 않음 | 유량에 무관한 전도 경로 | 길이·관경·핀·외부 계수·압력 실험으로 포화 증기 열전도도와 외부 저항을 직렬로 이은 전도항을 분리했다. | 해결 |
 | 단상 열유량 오차 | 점도 표 보간과 저유량 열용량 유량의 처리 순서 | 각 격자점에서 동점성계수를 비체적으로 나눈 뒤 점도를 보간했다. 세 관 길이에서 유량을 바꿔 지수항의 분모에 들어가는 전도항을 분리했다. | 해결 |
 | 내부 압력 과도응답 오차 | 단일 에너지 상태와 출구 밀도만으로 저장량을 계산 | 입구 에너지 상태를 추가하고 관 질량의 1/5과 입구 유량으로 완화했다. 단상은 입출구 밀도의 평균, 혼합물은 비체적의 역수를 건도 구간에서 적분한 밀도와 체적분율로 가중한 편미분을 사용했다. | 해결 |
-| 혼합물과 증기가 공존할 때 열유량 오차 | 현재 전열면만으로는 이동 경계의 지연을 설명할 수 없었다. | 길이 산출에 전열계수 비의 1초 완화식을 적용했다. 기존 11번 상태 재생 시험에서 열량 상대 오차 약 54.1%를 확인했다. 수정한 모델의 독립 회로에서는 3.76×10⁻⁸ 미만이다. 10번 0.86초에서 열량의 절대 차이 0.001974 W와 두 분율의 절대 차이 1.552×10⁻⁷가 남았고 상대 오차 판정을 통과하지 못했다. | 결정 대기 |
+| 혼합물과 증기가 공존할 때 열유량 오차 | 현재 전열면만으로는 이동 경계의 지연을 설명할 수 없었다. | 길이 산출에 전열계수 비의 1초 완화식을 적용했다. 기존 11번 상태 재생 시험에서 열량 상대 오차 약 54.1%를 확인했다. 수정한 모델의 독립 회로에서는 3.76×10⁻⁸ 미만이다. 같은 원본 측정의 압력과 에너지를 입력하면 7회로의 분율과 열량을 재현한다. | 해결 |
+| 고유량 10·14·16·20·22번의 포트 값 차이 | MATLAB의 최대 적분 간격에 따라 입구 에너지와 첫 증기 구역 길이가 달라졌다. | 10번 0.86초에서 원본과의 열량 절대 차이 0.001974 W와 분율 절대 차이 1.552×10⁻⁷는 그대로 기록했다. 10 ms 원본을 보존하고 최대 적분 간격 0.125 ms의 독립 포트 비교를 분리했다. | 받아들임 |
 | B 포트 압력 잔차 | 단열 투영에 입출구 내부 에너지의 산술평균을 사용했다. | 10번 1초에서 구역 길이로 가중한 엔탈피로 투영하면 측정 상태의 운동량 잔차가 0.424 Pa에서 0.000155 Pa로 감소했다. `local/512a/candidate/mom11.out`에서 확인한 식을 적용하고 전체 회로에서 다시 비교했다. 10번·11번 모두 압력 상대 오차가 1.53×10⁻⁸ 미만이다. | 해결 |
 | 처음 CLI를 실행할 때 NuriHeat3D를 찾지 못함 | 기존 패키지 경로 예시에서 두 패키지가 빠져 있었다. | 기존 NuriHeat3D와 NuriSolid3D의 위치를 Julia 검색 경로에 추가했다. | 해결 |
 
