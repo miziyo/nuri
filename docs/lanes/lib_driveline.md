@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 164 |
-| 끝난 블록 | 143 (변속기 6종의 하위 블록 85줄 포함) |
+| 끝난 블록 | 144 (변속기 6종의 하위 블록 85줄 포함) |
 | Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
 | 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 210에서 고침 (MATLAB 탐침): Air Spring 표 모델, Torque Converter 두 모드. 남음: 없음 |
 
@@ -17,27 +17,24 @@
 
 ### 지금 상태
 
-- 끝난 블록 143 / 164. 마지막 병합: 209 엔진 부품 (PR #50). 210 (토크 컨버터 두 모드, 공기 스프링 표 모델)은 PR #52.
-- 남은 블록 21개:
+- 끝난 블록 144 / 164. 마지막 병합: 210 토크 컨버터 두 모드·공기 스프링 표 모델 (PR #52). 211 Belt Pulley·Motor & Drive 포화 순서는 PR #55.
+- 남은 블록 20개:
   1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
      630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
-  2. Belt Pulley (1개). 탐침 확인: Modal 정지 한계 F_drive (1 − e^(−μs θ)), 미끄럼 (μk/μs) 배, F_drive는 큰 장력,
-     한쪽 압축이면 미끄러짐. 속도식 −β V_A = V_C − R ω − β V_rel, V_B = V_C + R ω + β V_rel.
+  2. (211에서 끝남) Belt Pulley: 이상·연속 마찰. Modal 마찰은 미룸 (탐침 한계식: 정지 F_drive (1 − e^(−μs θ)), 미끄럼 μk/μs 배).
   3. Transmission (기어 블록 1개, 보호 `.sscp`). 식은 아직 받지 않았다.
   4. 9-Speed 변속기 (하위 블록 16줄). Dog Clutch two-mode 탐침 확인: S 참이고 |ω_R − ω_H| < 5 rpm이면 강체 잠김
      (각운동량 보존 속도 점프), 토크 한계 없음, S 거짓이면 바로 풀림. 9-Speed 안 A는 처음 풀림, F는 처음 잠김.
      기존 `BacklashDogClutch` (공통 `backlash_dog_clutch.jl`)와 변속기 틀 `transmissions.jl`을 본다. 연결망은 PC
      `local/ssc/lib_driveline_transmissions/nets.csv`.
-- Motor & Drive 탐침 확인: 지연 1차 Tc 0.02 s 뒤 포화 (지연 상태는 포화 안 함), 손실 k τ², |I| = (τ ω + P_loss)/V.
-  208 `MotorDrive`와 맞는지 대조해야 한다 (포화 순서).
+- Motor & Drive는 211에서 탐침대로 지연 뒤 포화로 고쳤다.
 
 ### 다음 할 일 (순서)
 
-1. 211 Belt Pulley + Motor & Drive 대조.
-2. 212 9-Speed (Dog Clutch two-mode 부품부터).
-3. 213 SI Combustion Cylinder, Spark Ignition Engine.
-4. Transmission 식을 PC에 요청 (문서 식과 매개변수 CSV).
-5. CLI 등록 (`register_network_component!`, 작업 폴더 index에서).
+1. 212 9-Speed (Dog Clutch two-mode 부품부터).
+2. 213 SI Combustion Cylinder, Spark Ignition Engine.
+3. Transmission 식을 PC에 요청 (문서 식과 매개변수 CSV).
+4. CLI 등록 (`register_network_component!`, 작업 폴더 index에서).
 
 ### PC 자료 받는 법
 
@@ -108,3 +105,4 @@
 | 208 Chain Drive, Belt Drive, Rod, Battery (System-Level), Motor & Drive (System Level), Crankshaft | 6 | #44 | 대기 |
 | 209 엔진 부품 (Air Intake, Exhaust Manifold Thermal, Ignition Trigger, Bearing, Piston, Piston Engine) | 6 | #50 | 대기 |
 | 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
+| 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
