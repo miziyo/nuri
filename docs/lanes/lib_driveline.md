@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65. 215 Modal 벨트는 PR #PR215.
+- 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65. 215 Modal 벨트는 PR #79.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:
   1. (213에서 끝남) SI Combustion Cylinder `SICombustionCylinder` (NuriSystem 블록, 가변 내부 상태), Spark Ignition
      Engine `SparkIgnitionEngine` (`add_spark_ignition_engine!` + `connect_spark_ignition_engine!`). 크랭크 위치 뜀 때문에
@@ -113,7 +113,7 @@
 | 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
 | 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #62 | 통과 (E1 6.1e-6) |
 | 214 케이스 파일 (CLI) 등록 50개 | 0 | #65 | 해당 없음 |
-| 215 Belt Pulley Modal 마찰, 공통 훅 `rechecks_after_event` | 0 (기존 1개 고침) | #PR215 | 대기 |
-| 216 Transmission 손실 (효율 방향, 후진 효율, 점성) | 0 (기존 1개 고침) | #PR216 | 대기 |
-| 217 9-Speed 기어 0 → 1 → 2 Simscape 비교 | 0 | #PR216 | 통과 (S9 1.7e-6) |
-| 218 잡음 원천 스펙트럼 밀도 입력, CLI 등록 4개 | 0 (기존 4개 고침) | #PR216 | 대기 |
+| 215 Belt Pulley Modal 마찰, 공통 훅 `rechecks_after_event` | 0 (기존 1개 고침) | #79 | 대기 |
+| 216 Transmission 손실 (효율 방향, 후진 효율, 점성) | 0 (기존 1개 고침) | #79 | 대기 |
+| 217 9-Speed 기어 0 → 1 → 2 Simscape 비교 | 0 | #79 | 통과 (S9 1.7e-6) |
+| 218 잡음 원천 스펙트럼 밀도 입력, CLI 등록 4개 | 0 (기존 4개 고침) | #79 | 대기 |
