@@ -1,5 +1,5 @@
 # 510a R2026a의 2상 유체 열교환기. 1 ms, 101시점, 설계점·전도 초기값 상대 1e-7.
-# 2,4는 기체·습공기측 과도 오차를 별도 출력한다. 정격식 4종은 유로 열수지만 대조한다.
+# 2는 원본, 4는 원본과 별도로 두 세분 시간 간격에서 대조한다. 정격식 4종은 유로 열수지만 대조한다.
 module PhaseExchangeReference
 using Test, NuriNetwork, NuriSystem
 using NuriCore: load_case, run_case
@@ -64,10 +64,25 @@ function compare510(k, name, v, solver)
             @test fractions[2,1] > 0.99
         end
         relative = maximum(abs, signals-expected) / maximum(abs,expected)
-        if k == 6 || (k == 7 && v <= 3)
+        if k == 2 || k == 6 || (k == 7 && v <= 3)
             @test relative < 1e-7
         end
         println("PHASE $solver $k $v initial=$initial transient=$relative")
+        if k == 4
+            # 습공기는 ode14x의 첫 단계 오차가 클 수 있다. 원본 비교와 세분 대조를 분리한다.
+            for substeps in (20, 40)
+                tag = lpad(v, 2, '0')
+                file = "simscape_lib_fluid_systems_phase_refined_04_$(tag)_$(substeps).csv"
+                refined = readlines(joinpath(data_folder, file))
+                values = reduce(hcat, (parse.(Float64, split(row, ',')) for row in refined))
+                @test size(values) == size(reference)
+                @test maximum(abs, result.t - values[1,:]) < 1e-12
+                heat = values[position:position+1,:]
+                error = maximum(abs, signals - heat) / maximum(abs, heat)
+                @test error < 1e-7
+                println("MA $solver $v substeps=$substeps transient=$error")
+            end
+        end
     else
         file = joinpath(data_folder, "simscape_lib_fluid_systems_phase_rating_" * suffix)
         values = parse.(Float64, split(readline(file), ','))

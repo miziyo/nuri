@@ -1,5 +1,9 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 정체 기체·습공기 과도응답
+
+[저장 질량 및 전도항 수정](docs/reports/510a-phase-exchange.md) · [단위 318건 및 벤치마크 662건 통과](docs/handoff/1d/phase-gas.log). 1 ms 101시점에서 기체 5조건은 원본 기준 6.80×10⁻⁹ 미만, 습공기 5조건은 0.5·0.25 µs 세분본 기준 1.26×10⁻⁹ 미만이다. 습공기 원본 2·4번의 초과는 별도 추적한다. 정체점의 관측 근사이며 긴 구간과 관통 유량은 추가 검증이 필요하다. 재현은 루트에서 `julia --startup-file=no -O0 benchmarks/lib_fluid_systems/bench_phase_exchange.jl`로 한다. 다음 과제는 판형 증기·혼합물이다.
+
 ## 512a 고유량 공존 재검사
 
 [보고서](docs/reports/512a-three-zone-pipe.md)와 [실행 로그](docs/handoff/1d/moving.log)를 우선한다. 10 ms 원본과 허용오차를 보존했다. MATLAB에서 최대 간격만 125 µs로 줄인 7회로의 7개 신호가 두 선형 풀이에서 모두 통과했다. 최대 상대차 9.255×10⁻⁸, 기존 288건·추가 231건 통과. 원본 10·14·16·20·22번 미달은 남는다. Julia 물리식은 바꾸지 않았다. 별도 폴더에서 `simscape_lib_fluid_systems_three_zone_pipe([],'moving')`로 재현한다. 다음 과제는 정격 및 과도 열교환기다.

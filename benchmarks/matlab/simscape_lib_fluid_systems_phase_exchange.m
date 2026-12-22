@@ -1,4 +1,4 @@
-function simscape_lib_fluid_systems_phase_exchange(folder, cases, variants, design)
+function simscape_lib_fluid_systems_phase_exchange(folder, cases, variants, design, substeps)
 % 정격 운전점과 정지 유체의 전도 시험. 각 실행은 별도 회로를 쓴다.
 if nargin<1 || isempty(folder)
     folder=fullfile(fileparts(mfilename('fullpath')),'..','data');
@@ -15,6 +15,13 @@ end
 if nargin<4
     design=false;
 end
+% 별도 세분화 실험은 원본을 덮어쓰지 않도록 간격별 파일 이름을 쓴다.
+if nargin<5
+    substeps=[];
+elseif ~isempty(substeps)
+    assert(~design && all(ismember(cases,[2 4 6 7])));
+    validateattributes(substeps,{'double'},{'scalar','real','finite','integer','positive'});
+end
 load_system('fl_lib');
 load_system('SimscapeFluids_lib');
 load_system('nesl_utility');
@@ -24,12 +31,12 @@ for k=cases
         selected=1:(3+2*ismember(k,[2 4 6 7]));
     end
     for v=selected
-        run_case(folder,k,v,design);
+        run_case(folder,k,v,design,substeps);
     end
 end
 end
 
-function run_case(folder,k,v,design)
+function run_case(folder,k,v,design,substeps)
 library={
     'SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid/System-Level Heat Exchanger (2P-2P)'
     'SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Gas/Condenser Evaporator (2P-G)'
@@ -164,6 +171,9 @@ if physical
     if k==4 && v>=4
         stride=10;
     end
+    if ~isempty(substeps)
+        stride=substeps;
+    end
     set_param(model,'Solver','ode14x','FixedStep',num(1e-5/stride),'OutputOption','RefineOutputTimes','Refine','1');
 end
 out=sim(model,'TimeOut',90);
@@ -175,6 +185,9 @@ data=data(1:stride:end,:);
 fprintf('case=%d run=%d Q=%s\n',k,v,mat2str(data(1,:),14));
 assert(size(data,1)==101 && all(isfinite(data),'all'));
 file=fullfile(folder,sprintf('simscape_lib_fluid_systems_phase_exchange_%02d_%02d.csv',k,v));
+if ~isempty(substeps)
+    file=fullfile(folder,sprintf('simscape_lib_fluid_systems_phase_refined_%02d_%02d_%02d.csv',k,v,substeps));
+end
 assert(max(abs(data(:,1)-linspace(0,0.001,101)'))<1e-12);
 fid=fopen(file,'w');
 assert(fid>=0);

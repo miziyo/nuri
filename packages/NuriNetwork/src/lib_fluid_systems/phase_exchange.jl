@@ -6,6 +6,7 @@ struct PhaseExchange{A,B,Style} <: Component
     rated_W::Float64
     design_gap_K::Float64
     automatic_gap::Bool
+    plate_count::Int
 end
 
 """
@@ -23,6 +24,7 @@ const SystemLevelHeatExchanger2P2P = PhaseExchange{Pipe2P,Pipe2P,:rated}
 
 2상 유체와 기체 사이의 관형 응축기·증발기다. A1, B1, A2, B2 순서로 연결한다.
 벽에 축열이 없고 Q₁ + Q₂ = 0, T벽₂ − T벽₁ = R Q₁이다. 각 유로의 전열과 압력 손실은 등가 관에서 구한다.
+정체 부근의 기체 저장 질량은 m = pV/(R T평), T평 = T초 + (1/4)(T출 − T초)로 근사한다.
 출력은 각 유체가 받는 열 [W]이다. 이동 경계를 별도로 추적하지 않는다.
 """
 const CondenserEvaporator2PG = PhaseExchange{Pipe2P,PipeG,:tube}
@@ -42,6 +44,7 @@ const SystemLevelCondenserEvaporator2PG = PhaseExchange{Pipe2P,PipeG,:rated}
 
 2상 유체와 습공기 사이의 관형 응축기·증발기다. A1, B1, A2, B2 순서로 연결한다.
 벽에 축열이 없고 Q₁ + Q₂ = 0, T벽₂ − T벽₁ = R Q₁이다. 각 유로의 전열과 압력 손실은 등가 관에서 구한다.
+정체 부근의 기체 저장 질량은 m = pV/(R T평), T평 = T초 + (1/2)(T출 − T초)로 근사한다.
 출력은 각 유체가 받는 열 [W]이다. 이동 경계를 별도로 추적하지 않는다.
 """
 const CondenserEvaporator2PMA = PhaseExchange{Pipe2P,PipeMA,:tube}
@@ -153,12 +156,13 @@ function PhaseExchange{A,B,Style}(; side_1=(), side_2=(), length_m=1.0, diameter
             design_gap_K = abs(phase_temperature(left, initial_states(left)) - phase_temperature(right, initial_states(right)))
         end
         difference = positive_liquid_parameter(design_gap_K, :design_gap_K)
-        return PhaseExchange{A,B,Style}(left, right, 0.0, power, difference, automatic)
+        return PhaseExchange{A,B,Style}(left, right, 0.0, power, difference, automatic, 0)
     end
     if !isnothing(rated_W) || !isnothing(design_gap_K) || !isnothing(rated_flow_kg_s) || !isnothing(outlet_J_kg)
         throw(ArgumentError("rating parameters require a system-level exchanger"))
     end
-    return PhaseExchange{A,B,Style}(left, right, wall + 2 * fouling / area, 0.0, 0.0, false)
+    plate_count = Style === :plate ? Int(count) : 0
+    return PhaseExchange{A,B,Style}(left, right, wall + 2 * fouling / area, 0.0, 0.0, false, plate_count)
 end
 
 function with_domain_parameters(c::PhaseExchange, ports)
@@ -171,7 +175,7 @@ function with_domain_parameters(c::PhaseExchange, ports)
         gap = abs(phase_temperature(left, initial_states(left)) - phase_temperature(right, initial_states(right)))
         difference = positive_liquid_parameter(gap, :design_gap_K)
     end
-    return typeof(c)(left, right, c.resistance_K_W, c.rated_W, difference, c.automatic_gap)
+    return typeof(c)(left, right, c.resistance_K_W, c.rated_W, difference, c.automatic_gap, c.plate_count)
 end
 
 port_domains(c::PhaseExchange) = (port_domains(c.first)[1:end-1]..., port_domains(c.second)[1:end-1]...)
@@ -227,6 +231,10 @@ function phase_equations!(residual, jacobian, pipe::Pipe2P, view, point, mode)
     for i in 1:2
         evaluate_pipe_2p_port!(residual, jacobian, pipe, view, point, i)
     end
+    return phase_pipe_heat!(residual, jacobian, pipe, view, point)
+end
+
+function phase_pipe_heat!(residual, jacobian, pipe::Pipe2P, view, point)
     heat = last(view.internals)
     wall = last(view.nodes)
     columns = (view.internals[1], view.internals[4], view.nodes[2], view.nodes[4], wall, heat)
@@ -291,9 +299,56 @@ function evaluate!(residual, jacobian, c::PhaseExchange, view, point, mode)
     return nothing
 end
 
+# 관형의 기체 출구 온도를 에너지 상태로 쓰고 평균 밀도에서 질량을 계산한다.
+# R2026a의 정체 부근에서 ΔT입/ΔT출 ≈ -1/2(G), 0(MA)이므로 양 끝 평균 기울기는 1/4, 1/2이다.
+phase_temperature_weight(::PipeG) = 0.25
+phase_temperature_weight(::PipeMA) = 0.5
+
+# T평 = T초 + w(T출 − T초), m = pV/(R T평), U = m u(T출).
+# 기존 관이 준 ṁ, Φ, 수증기 유량을 보존하며 m과 온도의 관계만 바꾼다.
+function phase_storage_rates!(dx, pipe, view, point)
+    pressure = state(point, view, 1)
+    temperature = state(point, view, 2)
+    weight = phase_temperature_weight(pipe)
+    average_K = pipe.initial_temperature_K + weight * (temperature - pipe.initial_temperature_K)
+    ratio = average_K / temperature
+    pressure_rate = dx[view.states[1]]
+    temperature_rate = dx[view.states[2]]
+    # 같은 순 에너지와 수증기 유량에서 상태 변화율은 질량에 반비례한다.
+    dx[view.states[2]] = ratio * temperature_rate
+    if pipe isa PipeMA
+        dx[view.states[3]] *= ratio
+    end
+    # ṗ/p = ṁ/m + Ṙ/R + Ṫ평/T평. 기존 관의 Ṫ출/T출 항을 교체한다.
+    dx[view.states[1]] = ratio * pressure_rate + (weight - ratio) * pressure / temperature * temperature_rate
+    return nothing
+end
+
+# 관형 습공기 열교환기의 전도항은 입출구 열전도도의 평균을 쓴다.
+# 대류 및 응결 식은 기존 PipeMA를 유지한다.
+function phase_equations!(residual, jacobian, pipe::PipeMA, view, point, mode)
+    evaluate!(residual, jacobian, pipe, view, point, mode)
+    temperature = state(point, view, 2)
+    humidity = state(point, view, 3)
+    wall = last(view.nodes)
+    heat = pipe_ma_heat_column(view)
+    inlet_K = pipe.initial_temperature_K
+    conductivity_in = moist_air_pipe_properties(pipe.air, inlet_K, humidity)[3]
+    conductivity_out = moist_air_pipe_properties(pipe.air, temperature, humidity)[3]
+    area = 4 * pipe.area_m2 * pipe.length_m / pipe.hydraulic_diameter_m
+    change_W_K = (conductivity_in - conductivity_out) * area / (2 * pipe.hydraulic_diameter_m)
+    residual[heat] -= change_W_K * (point.z[wall] - temperature)
+    add_jacobian!(jacobian, heat, wall, -change_W_K)
+    return nothing
+end
+
 function state_derivatives!(dx, c::PhaseExchange, view, point, mode)
     state_derivatives!(dx, c.first, phase_view(c, view, 1), point, mode)
-    state_derivatives!(dx, c.second, phase_view(c, view, 2), point, mode)
+    second = phase_view(c, view, 2)
+    state_derivatives!(dx, c.second, second, point, mode)
+    if c.rated_W == 0 && c.second isa Union{PipeG,PipeMA}
+        phase_storage_rates!(dx, c.second, second, point)
+    end
     return nothing
 end
 

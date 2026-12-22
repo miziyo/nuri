@@ -77,4 +77,59 @@ end
         end
     end
 end
+
+# 유로 양 끝의 온도가 달라도 유량 및 열 포트에서 들어오는 질량과 에너지가 보존되어야 한다.
+function storage_check(pipe, weight, temperature, supply)
+    values = Network.initial_states(pipe)
+    values[2] = temperature
+    pressure = values[1]
+    moist = pipe isa PipeMA
+    if moist
+        humidity = values[3]
+        constant = Network.moist_air_gas_constant(pipe.air, humidity)
+        capacity = Network.moist_air_specific_heat(pipe.air, temperature, humidity)
+        enthalpy = Network.moist_air_enthalpy(pipe.air, temperature, humidity)
+    else
+        constant = Network.specific_gas_constant(pipe.gas.model)
+        capacity = Network.gas_specific_heat(pipe.gas)
+        enthalpy = Network.gas_enthalpy(pipe.gas, temperature)
+    end
+
+    nodes = collect(1:length(Network.port_domains(pipe)))
+    unknowns = vcat(zeros(length(nodes)), Network.initial_internals(pipe))
+    view = Network.LocalView(nodes, length(nodes)+1:length(unknowns), 1:length(values), 1:0, 1:0, 1:0)
+    unknowns[view.internals[1]] = supply
+    unknowns[view.internals[2]] = supply * enthalpy
+    unknowns[last(view.internals)] = 125.0
+    if moist
+        unknowns[view.internals[3]] = supply * humidity
+        unknowns[last(nodes)] = temperature
+    end
+    point = Network.NetworkPoint(unknowns, values, Float64[], 0.0)
+    rates = zeros(length(values))
+    Network.state_derivatives!(rates, pipe, view, point, nothing)
+    Network.phase_storage_rates!(rates, pipe, view, point)
+
+    average = pipe.initial_temperature_K + weight * (temperature - pipe.initial_temperature_K)
+    volume = pipe.area_m2 * pipe.length_m
+    mass = pressure * volume / (constant * average)
+    mass_rate = mass * (rates[1] / pressure - weight * rates[2] / average)
+    energy_rate = mass_rate * (enthalpy - constant * temperature) + mass * (capacity - constant) * rates[2]
+    @test mass_rate ≈ supply atol=1e-13
+    @test energy_rate ≈ 125.0 + supply * enthalpy atol=1e-8
+    if moist
+        @test rates[3] ≈ 0.0 atol=1e-13
+    end
+end
+
+@testset "510a 정체 기체와 습공기 질량 및 에너지" begin
+    gas = CondenserEvaporator2PG().second
+    moist = CondenserEvaporator2PMA(; side_2=(humidity_spec=:specific_humidity, initial_humidity=0.001)).second
+    for temperature in (285.0, 293.15, 310.0)
+        for rate in (-2e-4, 0.0, 2e-4)
+            storage_check(gas, 0.25, temperature, rate)
+            storage_check(moist, 0.5, temperature, rate)
+        end
+    end
+end
 end
