@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 30 |
-| Simscape 비교 대기 | 501j (J1, J2, J3) |
+| 끝난 블록 | 34 |
+| Simscape 비교 대기 | 502 (L1, L2, R1, R2) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -20,10 +20,10 @@
 - 501b Pipe Bend (MA). 끝남 (미량 기체·물방울 없음).
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
-- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야.
+- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 대기).
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
-- 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape 대기). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k.
+- 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape J1–J3 3e-8). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k로 미룸.
 - 504 탱크·축압기. 504: 기체 충전·스프링 축압기 (IL), Tank (IL) 끝남 (Simscape A1 2e-8, T1 1.5e-9). 504b: 기체 충전 축압기 (TL), Tank (TL) 끝남 (Simscape C1 5e-8). 504c: Tank (G-IL), Tank (G-TL) 끝남 (Simscape GL1 2e-9, GL2 6e-9).
 - 505 유체 인터페이스 5개, 물성 블록 (Predefined Properties).
 - 506 터보 기계 (압축기, 터빈, 팬, 이젝터) G, MA, 2P.
@@ -95,23 +95,25 @@
 | 504 축압기 (기체 충전, 스프링), Tank (IL) | 3 | 병합 | A1 2.2e-8, T1 1.5e-9 |
 | 504b 기체 충전 축압기 (TL), Tank (TL) | 2 | 병합 | C1 5.1e-8 (PC 분석으로 식 5곳 고침) |
 | 504c Tank (G-IL), Tank (G-TL) | 2 | 병합 | GL1 2.1e-9, GL2 5.8e-9 (1 mm 열용량 항 2개 추가) |
-| 501j Pipe (TL) 선택지 (공칭·표 마찰, 손실 계수, 높이) | 0 (Pipe (TL)은 501i에서 셈) | 병합 | 대기 (준정상 기준해 3e-4) |
+| 501j Pipe (TL) 선택지 (공칭·표 마찰, 손실 계수, 높이) | 0 (Pipe (TL)은 501i에서 셈) | 병합 | J1 2.1e-8, J2 2.5e-10, J3 3.2e-8 |
+| 502 작동기 (IL) (단동, 복동, 단동·복동 회전) | 4 | 병합 | 대기 (기준해 1e-7) |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-22, 504c Simscape 대조 끝 (열용량 항 2개 추가), 501j (Pipe (TL) 공칭·표 마찰, 손실 계수, 높이) 병합. 501j Simscape는 PC 대기.
+마지막 갱신: 2026-12-22, 501j Simscape 대조 끝 (추정 4가지 모두 맞음), 502 작동기 (IL) 4종 병합. 502 Simscape는 PC 대기.
+방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
 
-1. 501j Simscape 대조: PC에서 `simscape_lib_fluid_systems_tl_pipe_options()`를 돌린다. 열거 이름 (PressureLossSpec.Nominal,
-   Tabulated, LocalLossSpec.LossCoefficient), 매개변수 이름 (elevation_gain, mdot_nominal, p_diff_nominal, loss_coefficient),
-   관 안 경계 압력의 simlog 변수 이름은 추정이다. CSV가 오면 `bench_tl_pipe_options.jl`의 `TL_PIPE_OPTIONS_SIMSCAPE_LIMIT`를
-   측정값 4배로 정한다. 준정상 기준해는 압축성을 빼서 3e-4까지만 맞는다 (정확한 대조는 Simscape).
-   Simscape의 경계 압력 정의가 Nuri pipe/s1과 다르면 출력 2를 바꾼다.
-2. 501k Pipe (TL) 남은 선택지 (다른 열전달 방식, 유연 벽, 압축성 없음).
-3. Tank (TL)·Tank (G-IL/G-TL)의 표 부피·입력 압력·빈 탱크를 Simscape로 확인 (1 mm 열용량 항은 단면적 일정에서만 확인).
-4. 그 뒤 503 나머지 펌프 (원심, 제트, 사판 등), 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록
-   (식이 그림이라 PC의 .ssc 확인 필요), 500j 접합부, Receiver Accumulator (2P).
+1. 502 Simscape 대조: PC에서 `simscape_lib_fluid_systems_il_actuators()`를 돌린다. 작동기 포트 순서 ([A (B) R C (p)]),
+   매개변수·시작값 이름 (회전 복동 이름은 직선에서 추정), 운동 센서·스프링 시작값 변수 이름은 추정이다.
+   CSV가 오면 `bench_il_actuators.jl`의 `IL_ACTUATORS_SIMSCAPE_LIMIT`를 측정값 4배로 정한다.
+2. 작동기 나머지: Single/Double-Acting Actuator (TL) (TL 변환기 + Hard Stop), (G), (MA), Double-Acting Actuator (G-IL, TL-G),
+   IL-PB 작동기, Rotating Single-Acting Actuator (IL). 그다음 Cylinder Cushion, Cylinder Friction (IL, TL, IL-PB).
+   Foundation 변환기 (TL, G, MA)와 Hard Stop이 이미 있으니 `ActuatorIL`처럼 펼치는 꼴로 만든다.
+3. 503 나머지 펌프 (원심, 제트, 사판 등), 505 유체 인터페이스·물성, 506 터보 기계, 507~ 열교환기.
+4. 미룸: 501k Pipe (TL) 다른 열전달·유연 벽·압축성 없음, Tank 표 부피·빈 탱크 Simscape 확인, Partially Filled Pipe,
+   Hydraulics (SH) 블록 (PC의 .ssc 확인 필요), 500j 접합부, Receiver Accumulator (2P).
 
 문서 식은 WebFetch로 읽는다 (www.mathworks.com/help/hydro/ref/<블록 이름 소문자 붙여 씀>.html, 예: tankil.html).
 
