@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 23 |
-| Simscape 비교 대기 | 없음. 끝난 작업은 모두 Simscape 기록과 맞춘다 |
+| 끝난 블록 | 26 |
+| Simscape 비교 대기 | 504 (A1, T1) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -24,7 +24,7 @@
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 남은 선택지는 501j.
-- 504 탱크·축압기.
+- 504 탱크·축압기. 504: 기체 충전·스프링 축압기 (IL), Tank (IL) 끝남 (Simscape 대기). 504b: Tank (G-IL), TL 3개.
 - 505 유체 인터페이스 5개, 물성 블록 (Predefined Properties).
 - 506 터보 기계 (압축기, 터빈, 팬, 이젝터) G, MA, 2P.
 - 507 열교환기 기본 부품 (E-NTU, Specific Dissipation, 인터페이스) → 508~ 열교환기 26개, 냉동 사이클.
@@ -92,17 +92,25 @@
 | 503b 가변 용량 펌프·모터 (IL) | 2 | 병합 | V1 1.7e-11, V2 5.0e-7 |
 | 503c 고정 용량 펌프·모터 (TL) | 2 | 병합 | H1 1.0e-12, H2 3.2e-9 |
 | 503d 가변 용량 펌프·모터 (TL) | 2 | 병합 | W1 2.4e-12, W2 1.3e-8 |
+| 504 축압기 (기체 충전, 스프링), Tank (IL) | 3 | 병합 | 대기 (기준해 A1 2e-8, T1 2e-9) |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-22, 503c와 503d 병합 (Simscape 대조 끝).
+마지막 갱신: 2026-12-22, 504 (축압기 2종·Tank (IL)) 병합. Simscape 기록은 PC 대기.
 
 다음 작업 순서:
 
-1. 504 탱크·축압기 (IL 4, TL 3). 문서 식을 WebFetch로 읽는다 (www.mathworks.com/help/hydro/ref/<블록 이름 소문자 붙여 씀>.html).
-2. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
-3. 그 뒤 503 나머지 펌프 (원심, 제트, 사판 등), 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록
+1. 504 Simscape 대조: PC에서 `simscape_lib_fluid_systems_il_accumulators()`를 돌린다. Tank (IL)의 포트 순서,
+   열거형 숫자, 시작 부피 변수 이름은 추정이다 (스크립트 머리 주석). 실패 문구를 보고 스크립트를 고친다.
+   CSV가 오면 `bench_il_accumulators.jl`의 `IL_ACCUMULATORS_SIMSCAPE_LIMIT`를 측정값 4배로 정한다.
+   차이가 크면 `docs/tasks/504-*.md` 추정 표 (탱크 밀도 ρ(P)·ρ(p_i), 압축성 없는 ρ₀ = ρ(p_pr))부터 본다.
+2. 504b Tank (G-IL), Gas-Charged Accumulator (TL), Tank (TL), Tank (G-TL). Tank (G-*)는 기체 영역 (질량·에너지)과
+   액체가 한 탱크에 있다 (문서: p_L = p_G, 포트 i: p_i + p_dyn = p_G + ρ_L g (y − y_i)).
+3. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
+4. 그 뒤 503 나머지 펌프 (원심, 제트, 사판 등), 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록
    (식이 그림이라 PC의 .ssc 확인 필요), 500j 접합부.
+
+문서 식은 WebFetch로 읽는다 (www.mathworks.com/help/hydro/ref/<블록 이름 소문자 붙여 씀>.html, 예: tankil.html).
 
 작업 방법:
 
@@ -115,5 +123,6 @@
   예: 고정 용량 기계의 손실 표 마찰은 ω에 홀함수이고 tanh(4ω/ω_th)를 곱하지만, 가변 용량 기계는 곱하지 않는다.
   열액체 기계의 평균 점성은 μ̄ = ρ̄ ν̄다 (두 포트 μ의 평균이 아니다).
 - Simscape 블록 이름·열거형·포트는 같은 종류라도 IL과 TL이 다르다. 스크립트는 실패 문구에 대화 상자 이름을 남기게 쓴다.
+- 시험 회로가 물리적으로 떨어진 묶음 여럿이면 묶음마다 물성 블록이 필요하다 (없으면 기본 물을 쓴다). Simscape도 묶음마다 풀이기 설정 블록이 필요하다.
 - .ssc 원본과 MathWorks 파일은 커밋하지 않는다. `docs/progress.md`, `docs/handoff.md`, `docs/plan.md`는 고치지 않는다.
 - 묶음이 끝나면 이 절을 고쳐 PR에 함께 넣는다.
