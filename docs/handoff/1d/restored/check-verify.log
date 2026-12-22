@@ -1,0 +1,915 @@
+Test Summary: | Pass  Total  Time
+신규 11개 유체 블록 | 2245   2245  7.0s
+PHASE dense 2 1 initial=2.401069487089004e-15 transient=5.602760521267168e-9
+PHASE dense 2 2 initial=1.260015943092735e-16 transient=5.7514074110646695e-9
+PHASE dense 2 3 initial=1.361823314920573e-16 transient=5.60499471464973e-9
+PHASE dense 2 4 initial=6.776372695134919e-16 transient=6.794491247507626e-9
+PHASE dense 2 5 initial=8.964527925946455e-16 transient=5.481632942678349e-9
+PHASE sparse 2 1 initial=2.401069487089004e-15 transient=5.602760521267168e-9
+PHASE sparse 2 2 initial=1.260015943092735e-16 transient=5.7514074110646695e-9
+PHASE sparse 2 3 initial=1.361823314920573e-16 transient=5.60499471464973e-9
+PHASE sparse 2 4 initial=6.776372695134919e-16 transient=6.794491247507626e-9
+PHASE sparse 2 5 initial=8.964527925946455e-16 transient=5.481632942678349e-9
+PHASE dense 4 1 initial=2.2749698179179614e-15 transient=2.572091314234859e-9
+MA dense 1 substeps=20 transient=7.53103332088482e-11
+MA dense 1 substeps=40 transient=8.157867798773616e-11
+PHASE dense 4 2 initial=1.2640682831206433e-16 transient=0.0042842291602816236
+MA dense 2 substeps=20 transient=4.3456645064434726e-11
+MA dense 2 substeps=40 transient=9.025321134653083e-12
+PHASE dense 4 3 initial=0.0 transient=4.4789874945160814e-11
+MA dense 3 substeps=20 transient=2.8031344890597483e-11
+MA dense 3 substeps=40 transient=1.6543981523216277e-10
+PHASE dense 4 4 initial=4.532110801444769e-16 transient=3.07821570038401e-6
+MA dense 4 substeps=20 transient=7.185622019721169e-10
+MA dense 4 substeps=40 transient=1.2595817958668858e-9
+PHASE dense 4 5 initial=8.993358763797957e-16 transient=2.213657702212779e-9
+MA dense 5 substeps=20 transient=9.151893692086187e-11
+MA dense 5 substeps=40 transient=9.528139849328439e-11
+PHASE sparse 4 1 initial=2.2749698179179614e-15 transient=2.572091314234859e-9
+MA sparse 1 substeps=20 transient=7.53103332088482e-11
+MA sparse 1 substeps=40 transient=8.157867798773616e-11
+PHASE sparse 4 2 initial=1.2640682831206433e-16 transient=0.0042842291602816236
+MA sparse 2 substeps=20 transient=4.3456645064434726e-11
+MA sparse 2 substeps=40 transient=9.025321134653083e-12
+PHASE sparse 4 3 initial=0.0 transient=4.4789874945160814e-11
+MA sparse 3 substeps=20 transient=2.8031344890597483e-11
+MA sparse 3 substeps=40 transient=1.6543981523216277e-10
+PHASE sparse 4 4 initial=4.532110801444769e-16 transient=3.07821570038401e-6
+MA sparse 4 substeps=20 transient=7.185622019721169e-10
+MA sparse 4 substeps=40 transient=1.2595817958668858e-9
+PHASE sparse 4 5 initial=8.993358763797957e-16 transient=2.213657702212779e-9
+MA sparse 5 substeps=20 transient=9.151893692086187e-11
+MA sparse 5 substeps=40 transient=9.528139849328439e-11
+PHASE dense 6 1 initial=2.285224996082715e-15 transient=2.984503844884026e-11
+PHASE dense 6 2 initial=1.3491268941253503e-16 transient=2.7818052168038834e-11
+PHASE dense 6 3 initial=1.4581342952666602e-16 transient=2.28212598552185e-11
+PHASE dense 6 4 initial=4.837074587687896e-16 transient=2.6687688364142182e-9
+PHASE dense 6 5 initial=9.598518006324932e-16 transient=1.908146985585371e-10
+PHASE sparse 6 1 initial=2.285224996082715e-15 transient=2.984503844884026e-11
+PHASE sparse 6 2 initial=1.3491268941253503e-16 transient=2.7818052168038834e-11
+PHASE sparse 6 3 initial=1.4581342952666602e-16 transient=2.28212598552185e-11
+PHASE sparse 6 4 initial=4.837074587687896e-16 transient=2.6687688364142182e-9
+PHASE sparse 6 5 initial=9.598518006324932e-16 transient=1.908146985585371e-10
+PHASE dense 7 1 initial=2.0987747117535277e-15 transient=5.061698923324453e-10
+PHASE dense 7 2 initial=1.982483764664283e-16 transient=1.0733335613012424e-9
+PHASE dense 7 3 initial=2.1426654376647286e-16 transient=2.806516756889203e-10
+PHASE dense 7 4 initial=3.553936208787215e-16 transient=2.4091694648246748e-9
+PHASE dense 7 5 initial=7.052304047616496e-16 transient=3.9296265191119387e-7
+PHASE sparse 7 1 initial=2.0987747117535277e-15 transient=5.061698923324453e-10
+PHASE sparse 7 2 initial=1.982483764664283e-16 transient=1.0733335613012424e-9
+PHASE sparse 7 3 initial=2.1426654376647286e-16 transient=2.806516756889203e-10
+PHASE sparse 7 4 initial=3.553936208787215e-16 transient=2.4091694648246748e-9
+PHASE sparse 7 5 initial=7.052304047616496e-16 transient=3.9296265191119387e-7
+RATING dense 1 1 side=1 error=1.0103917702509645e-13
+RATING dense 1 1 side=4 error=6.9633188104490306e-15
+PHASE dense 1 1 instantaneous_gap=4.014657862262191e-5
+RATING dense 1 2 side=1 error=1.0409451078886551e-13
+RATING dense 1 2 side=4 error=9.118631775588035e-15
+PHASE dense 1 2 instantaneous_gap=4.009931744550853e-5
+RATING dense 1 3 side=1 error=7.697546304068344e-14
+RATING dense 1 3 side=4 error=1.598721155460251e-14
+PHASE dense 1 3 instantaneous_gap=4.016589442111989e-5
+RATING sparse 1 1 side=1 error=1.0103917702509645e-13
+RATING sparse 1 1 side=4 error=6.9633188104490306e-15
+PHASE sparse 1 1 instantaneous_gap=4.014657862262191e-5
+RATING sparse 1 2 side=1 error=1.0409451078886551e-13
+RATING sparse 1 2 side=4 error=9.118631775588035e-15
+PHASE sparse 1 2 instantaneous_gap=4.009931744550853e-5
+RATING sparse 1 3 side=1 error=7.697546304068344e-14
+RATING sparse 1 3 side=4 error=1.598721155460251e-14
+PHASE sparse 1 3 instantaneous_gap=4.016589442111989e-5
+RATING dense 3 1 side=1 error=1.0089706847793321e-14
+RATING dense 3 1 side=4 error=7.503331289627221e-14
+PHASE dense 3 1 instantaneous_gap=3.085917833466929e-5
+RATING dense 3 2 side=1 error=1.006602208993465e-14
+RATING dense 3 2 side=4 error=1.6697754290365144e-13
+PHASE dense 3 2 instantaneous_gap=3.090014517400914e-5
+RATING dense 3 3 side=1 error=1.006602208993465e-14
+RATING dense 3 3 side=4 error=1.0101549226723778e-13
+PHASE dense 3 3 instantaneous_gap=3.083814181631006e-5
+RATING sparse 3 1 side=1 error=1.0089706847793321e-14
+RATING sparse 3 1 side=4 error=7.503331289627221e-14
+PHASE sparse 3 1 instantaneous_gap=3.085917833466929e-5
+RATING sparse 3 2 side=1 error=1.006602208993465e-14
+RATING sparse 3 2 side=4 error=1.6697754290365144e-13
+PHASE sparse 3 2 instantaneous_gap=3.090014517400914e-5
+RATING sparse 3 3 side=1 error=1.006602208993465e-14
+RATING sparse 3 3 side=4 error=1.0101549226723778e-13
+PHASE sparse 3 3 instantaneous_gap=3.083814181631006e-5
+RATING dense 5 1 side=1 error=1.0089706847793321e-14
+RATING dense 5 1 side=4 error=8.384404281969886e-14
+PHASE dense 5 1 instantaneous_gap=3.0949575700443146e-5
+RATING dense 5 2 side=1 error=2.0013620390575756e-14
+RATING dense 5 2 side=4 error=1.0989727646424091e-13
+PHASE dense 5 2 instantaneous_gap=3.0988162929104834e-5
+RATING dense 5 3 side=1 error=7.484383483340282e-14
+RATING dense 5 3 side=4 error=8.301507629464526e-14
+PHASE dense 5 3 instantaneous_gap=3.092841041227476e-5
+RATING sparse 5 1 side=1 error=1.0089706847793321e-14
+RATING sparse 5 1 side=4 error=8.384404281969886e-14
+PHASE sparse 5 1 instantaneous_gap=3.0949575700443146e-5
+RATING sparse 5 2 side=1 error=2.0013620390575756e-14
+RATING sparse 5 2 side=4 error=1.0989727646424091e-13
+PHASE sparse 5 2 instantaneous_gap=3.0988162929104834e-5
+RATING sparse 5 3 side=1 error=7.484383483340282e-14
+RATING sparse 5 3 side=4 error=8.301507629464526e-14
+PHASE sparse 5 3 instantaneous_gap=3.092841041227476e-5
+RATING dense 8 1 side=1 error=1.657829868890054e-8
+RATING dense 8 1 side=4 error=8.91020590643245e-14
+PHASE dense 8 1 instantaneous_gap=3.1518860608934396e-5
+RATING dense 8 2 side=1 error=1.6132835535360246e-8
+RATING dense 8 2 side=4 error=1.6697754290365144e-13
+PHASE dense 8 2 instantaneous_gap=3.1296669143320966e-5
+RATING dense 8 3 side=1 error=1.6647003223616875e-8
+RATING dense 8 3 side=4 error=9.994967816359742e-14
+PHASE dense 8 3 instantaneous_gap=3.162912681487518e-5
+RATING sparse 8 1 side=1 error=1.657829868890054e-8
+RATING sparse 8 1 side=4 error=8.91020590643245e-14
+PHASE sparse 8 1 instantaneous_gap=3.1518860608934396e-5
+RATING sparse 8 2 side=1 error=1.6132835535360246e-8
+RATING sparse 8 2 side=4 error=1.6697754290365144e-13
+PHASE sparse 8 2 instantaneous_gap=3.1296669143320966e-5
+RATING sparse 8 3 side=1 error=1.6647003223616875e-8
+RATING sparse 8 3 side=4 error=9.994967816359742e-14
+PHASE sparse 8 3 instantaneous_gap=3.162912681487518e-5
+511a dense 1 3.922941605085257e-11
+511a dense 2 3.0701604066037745e-10
+511a dense 3 8.552027174555792e-11
+511a dense 4 1.777024496801085e-11
+511a dense 5 1.1925595945874476e-10
+511a dense 6 1.8465406299013942e-11
+511a dense 7 6.716795270747316e-11
+511a dense 8 4.9557592084420716e-11
+511a dense 9 5.564957497258843e-11
+511a dense 10 6.70275745862572e-13
+511a dense 11 2.965447086210134e-11
+511a dense 12 3.7561592150198375e-11
+511a sparse 1 3.922941605085257e-11
+511a sparse 2 3.0701604066037745e-10
+511a sparse 3 8.552027174555792e-11
+511a sparse 4 1.777024496801085e-11
+511a sparse 5 1.1925595945874476e-10
+511a sparse 6 1.8465406299013942e-11
+511a sparse 7 6.716795270747316e-11
+511a sparse 8 4.9557592084420716e-11
+511a sparse 9 5.564957497258843e-11
+511a sparse 10 6.70275745862572e-13
+511a sparse 11 2.965447086210134e-11
+511a sparse 12 3.7561592150198375e-11
+3Z state 1 Q_H_W error=2.584083546476904e-15
+3Z state 2 Q_H_W error=5.01019807342724e-15
+3Z state 3 Q_H_W error=4.617247408179917e-15
+3Z state 4 Q_H_W error=7.67593377667427e-15
+3Z state 5 Q_H_W error=1.4508082246330298e-12
+3Z state 6 Q_H_W error=8.745804844931182e-12
+3Z state 7 Q_H_W error=5.366385751466499e-13
+3Z state 8 Q_H_W error=9.589625208384315e-12
+3Z state 9 Q_H_W error=2.0218957923238856e-11
+3Z state 10 Q_H_W error=1.9690865455478e-11
+3Z state 11 Q_H_W error=1.8744567694420745e-14
+3Z state 12 Q_H_W error=3.0363021764171344e-12
+3Z dense 1 p_B_Pa error=1.1682071920456118e-8
+3Z dense 1 T_B_K error=2.6412710009390413e-13
+3Z dense 1 u_B_J_kg error=5.369335500639997e-14
+3Z dense 1 Q_H_W error=8.465457698258337e-11
+3Z dense 1 z_L error=0.0
+3Z dense 1 z_M error=0.0
+3Z dense 1 z_V error=0.0
+3Z dense 2 p_B_Pa error=2.5488105286453702e-9
+3Z dense 2 T_B_K error=3.2560580443579103e-13
+3Z dense 2 u_B_J_kg error=2.597517269694658e-12
+3Z dense 2 Q_H_W error=7.417419312063549e-12
+3Z dense 2 z_L error=0.0
+3Z dense 2 z_M error=0.0
+3Z dense 2 z_V error=0.0
+3Z dense 3 p_B_Pa error=2.573772200685826e-10
+3Z dense 3 T_B_K error=7.489211437451324e-11
+3Z dense 3 u_B_J_kg error=2.0855107939165008e-11
+3Z dense 3 Q_H_W error=2.843855023646174e-11
+3Z dense 3 z_L error=0.0
+3Z dense 3 z_M error=0.0
+3Z dense 3 z_V error=0.0
+3Z dense 4 p_B_Pa error=7.478460036865591e-10
+3Z dense 4 T_B_K error=9.277238794777178e-12
+3Z dense 4 u_B_J_kg error=9.935893694562558e-13
+3Z dense 4 Q_H_W error=2.2300165452070628e-10
+3Z dense 4 z_L error=0.0
+3Z dense 4 z_M error=0.0
+3Z dense 4 z_V error=0.0
+3Z dense 5 p_B_Pa error=5.717542178935493e-9
+3Z dense 5 T_B_K error=4.723506705206058e-10
+3Z dense 5 u_B_J_kg error=5.571758044888753e-11
+3Z dense 5 Q_H_W error=5.356468843924191e-9
+3Z dense 5 z_L error=0.0
+3Z dense 5 z_M error=0.0
+3Z dense 5 z_V error=0.0
+3Z dense 6 p_B_Pa error=1.24911279394725e-9
+3Z dense 6 T_B_K error=1.0043152462475924e-10
+3Z dense 6 u_B_J_kg error=4.74059072768651e-12
+3Z dense 6 Q_H_W error=2.943920024099037e-9
+3Z dense 6 z_L error=0.0
+3Z dense 6 z_M error=0.0
+3Z dense 6 z_V error=0.0
+3Z dense 7 p_B_Pa error=3.652033898399992e-8
+3Z dense 7 T_B_K error=1.621612521569102e-12
+3Z dense 7 u_B_J_kg error=1.1039137875140421e-13
+3Z dense 7 Q_H_W error=1.908980796971816e-10
+3Z dense 7 z_L error=0.0
+3Z dense 7 z_M error=0.0
+3Z dense 7 z_V error=0.0
+3Z dense 8 p_B_Pa error=7.0614535259194135e-9
+3Z dense 8 T_B_K error=5.934032870958709e-10
+3Z dense 8 u_B_J_kg error=6.599594136644695e-10
+3Z dense 8 Q_H_W error=1.1352961085090877e-8
+3Z dense 8 z_L error=0.0
+3Z dense 8 z_M error=0.0
+3Z dense 8 z_V error=0.0
+3Z dense 9 p_B_Pa error=1.2094448067621492e-8
+3Z dense 9 T_B_K error=1.0168607281985114e-9
+3Z dense 9 u_B_J_kg error=1.0887919409663229e-10
+3Z dense 9 Q_H_W error=4.03590742522631e-9
+3Z dense 9 z_L error=0.0
+3Z dense 9 z_M error=0.0
+3Z dense 9 z_V error=0.0
+3Z dense 10 p_B_Pa error=1.2496298687276411e-8
+3Z dense 10 T_B_K error=1.0245004408832916e-9
+3Z dense 10 u_B_J_kg error=9.28648351029643e-11
+3Z dense 10 Q_H_W error=4.32689305945685e-9
+3Z dense 10 z_L error=0.0
+3Z dense 10 z_M error=0.0
+3Z dense 10 z_V error=0.0
+3Z dense 11 p_B_Pa error=2.11630382985553e-9
+3Z dense 11 T_B_K error=6.491011434460616e-11
+3Z dense 11 u_B_J_kg error=1.0414620464082908e-11
+3Z dense 11 Q_H_W error=2.1789060379348565e-10
+3Z dense 11 z_L error=0.0
+3Z dense 11 z_M error=0.0
+3Z dense 11 z_V error=0.0
+3Z dense 12 p_B_Pa error=1.498863232918992e-8
+3Z dense 12 T_B_K error=1.8167500927724586e-10
+3Z dense 12 u_B_J_kg error=8.596218686105956e-10
+3Z dense 12 Q_H_W error=3.430906273760239e-9
+3Z dense 12 z_L error=0.0
+3Z dense 12 z_M error=0.0
+3Z dense 12 z_V error=0.0
+3Z sparse 1 p_B_Pa error=1.1682071920456118e-8
+3Z sparse 1 T_B_K error=2.6412710009390413e-13
+3Z sparse 1 u_B_J_kg error=5.369335500639997e-14
+3Z sparse 1 Q_H_W error=8.465457698258337e-11
+3Z sparse 1 z_L error=0.0
+3Z sparse 1 z_M error=0.0
+3Z sparse 1 z_V error=0.0
+3Z sparse 2 p_B_Pa error=2.5488105286453702e-9
+3Z sparse 2 T_B_K error=3.2560580443579103e-13
+3Z sparse 2 u_B_J_kg error=2.597517269694658e-12
+3Z sparse 2 Q_H_W error=7.417419312063549e-12
+3Z sparse 2 z_L error=0.0
+3Z sparse 2 z_M error=0.0
+3Z sparse 2 z_V error=0.0
+3Z sparse 3 p_B_Pa error=2.573772200685826e-10
+3Z sparse 3 T_B_K error=7.489211437451324e-11
+3Z sparse 3 u_B_J_kg error=2.0855107939165008e-11
+3Z sparse 3 Q_H_W error=2.843855023646174e-11
+3Z sparse 3 z_L error=0.0
+3Z sparse 3 z_M error=0.0
+3Z sparse 3 z_V error=0.0
+3Z sparse 4 p_B_Pa error=7.478460036865591e-10
+3Z sparse 4 T_B_K error=9.277238794777178e-12
+3Z sparse 4 u_B_J_kg error=9.935893694562558e-13
+3Z sparse 4 Q_H_W error=2.2300165452070628e-10
+3Z sparse 4 z_L error=0.0
+3Z sparse 4 z_M error=0.0
+3Z sparse 4 z_V error=0.0
+3Z sparse 5 p_B_Pa error=5.717542178935493e-9
+3Z sparse 5 T_B_K error=4.723506705206058e-10
+3Z sparse 5 u_B_J_kg error=5.571758044888753e-11
+3Z sparse 5 Q_H_W error=5.356468843924191e-9
+3Z sparse 5 z_L error=0.0
+3Z sparse 5 z_M error=0.0
+3Z sparse 5 z_V error=0.0
+3Z sparse 6 p_B_Pa error=1.24911279394725e-9
+3Z sparse 6 T_B_K error=1.0043152462475924e-10
+3Z sparse 6 u_B_J_kg error=4.74059072768651e-12
+3Z sparse 6 Q_H_W error=2.943920024099037e-9
+3Z sparse 6 z_L error=0.0
+3Z sparse 6 z_M error=0.0
+3Z sparse 6 z_V error=0.0
+3Z sparse 7 p_B_Pa error=3.652033898399992e-8
+3Z sparse 7 T_B_K error=1.621612521569102e-12
+3Z sparse 7 u_B_J_kg error=1.1039137875140421e-13
+3Z sparse 7 Q_H_W error=1.908980796971816e-10
+3Z sparse 7 z_L error=0.0
+3Z sparse 7 z_M error=0.0
+3Z sparse 7 z_V error=0.0
+3Z sparse 8 p_B_Pa error=7.0614535259194135e-9
+3Z sparse 8 T_B_K error=5.934032870958709e-10
+3Z sparse 8 u_B_J_kg error=6.599594136644695e-10
+3Z sparse 8 Q_H_W error=1.1352961085090877e-8
+3Z sparse 8 z_L error=0.0
+3Z sparse 8 z_M error=0.0
+3Z sparse 8 z_V error=0.0
+3Z sparse 9 p_B_Pa error=1.2094448067621492e-8
+3Z sparse 9 T_B_K error=1.0168607281985114e-9
+3Z sparse 9 u_B_J_kg error=1.0887919409663229e-10
+3Z sparse 9 Q_H_W error=4.03590742522631e-9
+3Z sparse 9 z_L error=0.0
+3Z sparse 9 z_M error=0.0
+3Z sparse 9 z_V error=0.0
+3Z sparse 10 p_B_Pa error=1.2496298687276411e-8
+3Z sparse 10 T_B_K error=1.0245004408832916e-9
+3Z sparse 10 u_B_J_kg error=9.28648351029643e-11
+3Z sparse 10 Q_H_W error=4.32689305945685e-9
+3Z sparse 10 z_L error=0.0
+3Z sparse 10 z_M error=0.0
+3Z sparse 10 z_V error=0.0
+3Z sparse 11 p_B_Pa error=2.11630382985553e-9
+3Z sparse 11 T_B_K error=6.491011434460616e-11
+3Z sparse 11 u_B_J_kg error=1.0414620464082908e-11
+3Z sparse 11 Q_H_W error=2.1789060379348565e-10
+3Z sparse 11 z_L error=0.0
+3Z sparse 11 z_M error=0.0
+3Z sparse 11 z_V error=0.0
+3Z sparse 12 p_B_Pa error=1.498863232918992e-8
+3Z sparse 12 T_B_K error=1.8167500927724586e-10
+3Z sparse 12 u_B_J_kg error=8.596218686105956e-10
+3Z sparse 12 Q_H_W error=3.430906273760239e-9
+3Z sparse 12 z_L error=0.0
+3Z sparse 12 z_M error=0.0
+3Z sparse 12 z_V error=0.0
+3Z moving dense 10 p_B_Pa original=1.5288037271453032e-8 fine=1.7413473287576302e-8
+3Z moving dense 10 T_B_K original=1.3375912164801418e-9 fine=1.6392482456528904e-9
+3Z moving dense 10 u_B_J_kg original=6.133171311655693e-10 fine=4.5209980019744694e-10
+3Z moving dense 10 Q_H_W original=1.1009131616199006e-7 fine=2.1771613143973794e-8
+3Z moving dense 10 z_L original=0.0 fine=0.0
+3Z moving dense 10 z_M original=1.551536669142095e-7 fine=2.0908746956038726e-8
+3Z moving dense 10 z_V original=6.867333794703361e-7 fine=9.25452158262446e-8
+3Z raw replay: Q=7.156035692030959e-11 zV=4.3913196897502846e-10
+3Z moving sparse 10 p_B_Pa original=1.5288037271453032e-8 fine=1.7413473287576302e-8
+3Z moving sparse 10 T_B_K original=1.3375912164801418e-9 fine=1.6392482456528904e-9
+3Z moving sparse 10 u_B_J_kg original=6.133171311655693e-10 fine=4.5209980019744694e-10
+3Z moving sparse 10 Q_H_W original=1.1009131616199006e-7 fine=2.1771613143973794e-8
+3Z moving sparse 10 z_L original=0.0 fine=0.0
+3Z moving sparse 10 z_M original=1.551536669142095e-7 fine=2.0908746956038726e-8
+3Z moving sparse 10 z_V original=6.867333794703361e-7 fine=9.25452158262446e-8
+3Z moving dense 11 p_B_Pa original=7.55491468095138e-9 fine=2.140247721486389e-9
+3Z moving dense 11 T_B_K original=3.652778454197101e-9 fine=1.3558380785326303e-9
+3Z moving dense 11 u_B_J_kg original=1.0361228697289889e-9 fine=3.869075573539765e-10
+3Z moving dense 11 Q_H_W original=3.758833455896683e-8 fine=1.1779868030413326e-8
+3Z moving dense 11 z_L original=0.0 fine=0.0
+3Z moving dense 11 z_M original=3.992561191172754e-8 fine=1.2137343612673032e-8
+3Z moving dense 11 z_V original=2.8771865223653492e-8 fine=8.746616486643433e-9
+3Z raw replay: Q=3.308839101639272e-10 zV=2.574755963991038e-10
+3Z moving sparse 11 p_B_Pa original=7.554914535432017e-9 fine=2.0076651748945763e-9
+3Z moving sparse 11 T_B_K original=3.8346865491559435e-9 fine=1.0619033806589161e-9
+3Z moving sparse 11 u_B_J_kg original=1.090909093023147e-9 fine=3.0164688815454825e-10
+3Z moving sparse 11 Q_H_W original=3.520956505376713e-8 fine=8.327370851782899e-9
+3Z moving sparse 11 z_L original=0.0 fine=0.0
+3Z moving sparse 11 z_M original=3.71844226628292e-8 fine=8.400102991141973e-9
+3Z moving sparse 11 z_V original=2.67964633260398e-8 fine=6.053423373675315e-9
+3Z moving dense 14 p_B_Pa original=1.8305156562992268e-8 fine=2.1161573865558627e-8
+3Z moving dense 14 T_B_K original=1.8083093720437522e-9 fine=2.1641091488162988e-9
+3Z moving dense 14 u_B_J_kg original=5.208586009324361e-10 fine=7.304849942033893e-10
+3Z moving dense 14 Q_H_W original=3.118234166379033e-8 fine=3.5017939977586076e-8
+3Z moving dense 14 z_L original=0.0 fine=0.0
+3Z moving dense 14 z_M original=6.644286809631694e-8 fine=2.2927734932842725e-8
+3Z moving dense 14 z_V original=1.780447668939329e-7 fine=6.143869383452262e-8
+3Z raw replay: Q=1.1060214916970434e-10 zV=5.081370306154478e-10
+3Z moving sparse 14 p_B_Pa original=1.8305156562992268e-8 fine=2.1161573865558627e-8
+3Z moving sparse 14 T_B_K original=1.8083093720437522e-9 fine=2.1641091488162988e-9
+3Z moving sparse 14 u_B_J_kg original=5.208586009324361e-10 fine=7.304849942033893e-10
+3Z moving sparse 14 Q_H_W original=3.118234166379033e-8 fine=3.5017939977586076e-8
+3Z moving sparse 14 z_L original=0.0 fine=0.0
+3Z moving sparse 14 z_M original=6.644286809631694e-8 fine=2.2927734932842725e-8
+3Z moving sparse 14 z_V original=1.780447668939329e-7 fine=6.143869383452262e-8
+3Z moving dense 16 p_B_Pa original=1.9237641148455466e-8 fine=1.9520760614695095e-8
+3Z moving dense 16 T_B_K original=1.7833591649593942e-9 fine=2.0654706503664068e-9
+3Z moving dense 16 u_B_J_kg original=8.083435860074964e-10 fine=4.789436791928278e-10
+3Z moving dense 16 Q_H_W original=2.0657345603791102e-7 fine=1.581497020445925e-8
+3Z moving dense 16 z_L original=0.0 fine=0.0
+3Z moving dense 16 z_M original=3.118818381331323e-7 fine=4.3839396557388e-9
+3Z moving dense 16 z_V original=7.522912997713671e-7 fine=1.0574515393666117e-8
+3Z raw replay: Q=1.1137484760680403e-10 zV=4.5282366606972903e-10
+3Z moving sparse 16 p_B_Pa original=1.9237641148455466e-8 fine=1.9520760614695095e-8
+3Z moving sparse 16 T_B_K original=1.7833592992045448e-9 fine=2.0654706503664068e-9
+3Z moving sparse 16 u_B_J_kg original=8.083438106941143e-10 fine=4.789437915361366e-10
+3Z moving sparse 16 Q_H_W original=2.0657345603791102e-7 fine=1.581497020445925e-8
+3Z moving sparse 16 z_L original=0.0 fine=0.0
+3Z moving sparse 16 z_M original=3.118818381331323e-7 fine=4.3839396557388e-9
+3Z moving sparse 16 z_V original=7.522912997713671e-7 fine=1.0574515393666117e-8
+3Z moving dense 18 p_B_Pa original=2.052795860202422e-8 fine=2.2101408612137765e-8
+3Z moving dense 18 T_B_K original=2.2898612987359297e-9 fine=2.468663808315154e-9
+3Z moving dense 18 u_B_J_kg original=4.632736671997233e-10 fine=3.859862643465686e-10
+3Z moving dense 18 Q_H_W original=3.5193314730900327e-8 fine=3.7911881871996524e-8
+3Z moving dense 18 z_L original=0.0 fine=0.0
+3Z moving dense 18 z_M original=3.173515306098551e-8 fine=6.440601607593521e-9
+3Z moving dense 18 z_V original=6.609462596333266e-8 fine=1.3413804867810463e-8
+3Z raw replay: Q=4.696570636120331e-11 zV=6.602107395517189e-10
+3Z moving sparse 18 p_B_Pa original=2.052795860202422e-8 fine=2.2101408612137765e-8
+3Z moving sparse 18 T_B_K original=2.2898612987359297e-9 fine=2.468663808315154e-9
+3Z moving sparse 18 u_B_J_kg original=4.632736671997233e-10 fine=3.859862643465686e-10
+3Z moving sparse 18 Q_H_W original=3.5193314730900327e-8 fine=3.7911881871996524e-8
+3Z moving sparse 18 z_L original=0.0 fine=0.0
+3Z moving sparse 18 z_M original=3.173515306098551e-8 fine=6.440601607593521e-9
+3Z moving sparse 18 z_V original=6.609462596333266e-8 fine=1.3413804867810463e-8
+3Z moving dense 20 p_B_Pa original=1.4258477055953278e-8 fine=1.9056619083866314e-8
+3Z moving dense 20 T_B_K original=1.2576429543859522e-9 fine=1.6808546191747638e-9
+3Z moving dense 20 u_B_J_kg original=6.606144260970074e-10 fine=3.999027930916349e-10
+3Z moving dense 20 Q_H_W original=7.083509673171556e-8 fine=5.229382242735033e-9
+3Z moving dense 20 z_L original=0.0 fine=0.0
+3Z moving dense 20 z_M original=1.0133442807092052e-7 fine=1.411167449560935e-8
+3Z moving dense 20 z_V original=3.5160457339824145e-7 fine=4.896390032553523e-8
+3Z raw replay: Q=5.496350240514627e-11 zV=2.6829166272081403e-10
+3Z moving sparse 20 p_B_Pa original=1.4258477055953278e-8 fine=1.9056619083866314e-8
+3Z moving sparse 20 T_B_K original=1.2576429543859522e-9 fine=1.6808546191747638e-9
+3Z moving sparse 20 u_B_J_kg original=6.606144260970074e-10 fine=3.999027930916349e-10
+3Z moving sparse 20 Q_H_W original=7.083509673171556e-8 fine=5.229382242735033e-9
+3Z moving sparse 20 z_L original=0.0 fine=0.0
+3Z moving sparse 20 z_M original=1.0133442807092052e-7 fine=1.411167449560935e-8
+3Z moving sparse 20 z_V original=3.5160457339824145e-7 fine=4.896390032553523e-8
+3Z moving dense 22 p_B_Pa original=1.9113929387788676e-8 fine=1.9633875195246804e-8
+3Z moving dense 22 T_B_K original=1.783794279654861e-9 fine=1.9687938962603725e-9
+3Z moving dense 22 u_B_J_kg original=6.179938105829677e-10 fine=8.383413263743867e-10
+3Z moving dense 22 Q_H_W original=1.4929407544189028e-7 fine=3.3486207637563125e-8
+3Z moving dense 22 z_L original=0.0 fine=0.0
+3Z moving dense 22 z_M original=2.1883376255527054e-7 fine=3.051208330440147e-8
+3Z moving dense 22 z_V original=6.56521560676401e-7 fine=9.153906040303437e-8
+3Z raw replay: Q=5.505400733581944e-11 zV=2.400722146268525e-10
+3Z moving sparse 22 p_B_Pa original=1.9113929387788676e-8 fine=1.9633875195246804e-8
+3Z moving sparse 22 T_B_K original=1.783794279654861e-9 fine=1.9687938962603725e-9
+3Z moving sparse 22 u_B_J_kg original=6.179938105829677e-10 fine=8.383413263743867e-10
+3Z moving sparse 22 Q_H_W original=1.4929407544189028e-7 fine=3.3486207637563125e-8
+3Z moving sparse 22 z_L original=0.0 fine=0.0
+3Z moving sparse 22 z_M original=2.1883376255527054e-7 fine=3.051208330440147e-8
+3Z moving sparse 22 z_V original=6.56521560676401e-7 fine=9.153906040303437e-8
+CYCLE dense 1 enthalpy=6.988100423829182e-15 rating=2.9331204132185534e-13 initial_gap=[0.00032144441651393423, -0.0006268085682672663, -0.006207691547228524]
+CYCLE sparse 1 enthalpy=6.988100423829182e-15 rating=2.9331204132185534e-13 initial_gap=[0.00032144441651393423, -0.0006268085682672663, -0.006207691547228524]
+CYCLE dense 2 enthalpy=3.602486252974114e-14 rating=1.2552921665094945e-14 initial_gap=[0.0006057760421510886, -0.00023788362473239262, -0.005165600290408944]
+CYCLE sparse 2 enthalpy=3.602486252974114e-14 rating=1.2552921665094945e-14 initial_gap=[0.0006057760421510886, -0.00023788362473239262, -0.005165600290408944]
+CYCLE dense 3 enthalpy=9.96406732846081e-14 rating=1.2434497875801599e-14 initial_gap=[0.0005939261806241167, -0.00022562610064927376, -0.005127571135339029]
+CYCLE sparse 3 enthalpy=9.96406732846081e-14 rating=1.2434497875801599e-14 initial_gap=[0.0005939261806241167, -0.00022562610064927376, -0.005127571135339029]
+CYCLE dense 4 enthalpy=8.34855516191319e-14 rating=1.2316074086508252e-14 initial_gap=[0.0005840992293291057, -0.00022171829804015685, -0.004994428267724654]
+CYCLE sparse 4 enthalpy=8.34855516191319e-14 rating=1.2316074086508252e-14 initial_gap=[0.0005840992293291057, -0.00022171829804015685, -0.004994428267724654]
+CYCLE dense 5 enthalpy=6.050005789735558e-13 rating=4.2070051146480296e-13 initial_gap=[0.0006126892126411941, -4.7589522540336285e-5, -0.004832947616486265]
+CYCLE sparse 5 enthalpy=6.050005789735558e-13 rating=4.2070051146480296e-13 initial_gap=[0.0006126892126411941, -4.7589522540336285e-5, -0.004832947616486265]
+CYCLE 1 grid=1 compressor_error=[3.6637359812630166e-14, 1.4432899320127035e-14, 4.884981308350689e-15, 1.4876988529977098e-14]
+CYCLE 1 grid=2 compressor_error=[4.285460875053104e-14, 1.687538997430238e-14, 5.773159728050814e-15, 1.7541523789077473e-14]
+CYCLE 1 grid=3 compressor_error=[3.7969627442180354e-14, 1.4654943925052066e-14, 4.884981308350689e-15, 1.532107773982716e-14]
+CYCLE 1 signal=2 grid_gaps=3.843562394868652e-13,1.3042200485958796e-13 apparent_order=1.5592567865286813
+CYCLE 1 signal=3 grid_gaps=2.959684695069711e-13,1.2838555491089342e-13 apparent_order=1.2049605998633204
+CYCLE 1 signal=4 grid_gaps=3.9275056590883497e-13,4.1626475836616005e-13 apparent_order=-0.08388806852043808
+CYCLE 2 grid=1 compressor_error=[2.6645352591003757e-14, 2.7755575615628914e-15, 3.9968028886505635e-15, 3.1086244689504383e-15]
+CYCLE 2 grid=2 compressor_error=[3.086420008457935e-14, 2.4424906541753444e-15, 4.440892098500626e-15, 3.3306690738754696e-15]
+CYCLE 2 grid=3 compressor_error=[2.7533531010703882e-14, 2.886579864025407e-15, 3.9968028886505635e-15, 3.1086244689504383e-15]
+CYCLE 2 signal=2 grid_gaps=3.8982610300288205e-13,1.315542183831066e-13 apparent_order=1.567173187277628
+CYCLE 2 signal=3 grid_gaps=1.8374999795798962e-13,5.3396423375678685e-14 apparent_order=1.7829292189317467
+CYCLE 2 signal=4 grid_gaps=3.84302937544197e-13,5.761009701382965e-13 apparent_order=-0.5840776831277117
+CYCLE 3 grid=1 compressor_error=[2.9976021664879227e-14, 1.887379141862766e-15, 3.9968028886505635e-15, 2.4424906541753444e-15]
+CYCLE 3 grid=2 compressor_error=[2.731148640577885e-14, 1.5543122344752192e-15, 3.774758283725532e-15, 1.9984014443252818e-15]
+CYCLE 3 grid=3 compressor_error=[2.5091040356528538e-14, 1.7763568394002505e-15, 3.3306690738754696e-15, 1.9984014443252818e-15]
+CYCLE 3 signal=2 grid_gaps=3.335609598544495e-13,3.4402794083271227e-13 apparent_order=-0.04457529579747886
+CYCLE 3 signal=3 grid_gaps=7.731328657649262e-14,6.701274150427998e-14 apparent_order=0.20628093871454842
+CYCLE 3 signal=4 grid_gaps=1.5544422766250818e-12,1.5009830112139113e-12 apparent_order=0.05048939597821798
+CYCLE 4 grid=1 compressor_error=[1.2878587085651816e-14, 1.3322676295501878e-15, 1.9984014443252818e-15, 6.661338147750939e-16]
+CYCLE 4 grid=2 compressor_error=[2.4424906541753444e-14, 1.5543122344752192e-15, 3.9968028886505635e-15, 1.1102230246251565e-15]
+CYCLE 4 grid=3 compressor_error=[1.509903313490213e-14, 1.5543122344752192e-15, 2.4424906541753444e-15, 8.881784197001252e-16]
+CYCLE 4 signal=2 grid_gaps=7.662159438458116e-13,2.3983745898694083e-13 apparent_order=1.675694042956416
+CYCLE 4 signal=3 grid_gaps=1.875416913434907e-13,5.1905478210218636e-14 apparent_order=1.8532526320064453
+CYCLE 4 signal=4 grid_gaps=3.272910802872256e-13,2.9637187684995314e-13 apparent_order=0.14316573018587284
+CYCLE 5 grid=1 compressor_error=[1.3100631690576847e-14, 7.66053886991358e-15, 3.9968028886505635e-15, 6.217248937900877e-15]
+CYCLE 5 grid=2 compressor_error=[1.4876988529977098e-14, 8.881784197001252e-15, 4.440892098500626e-15, 7.66053886991358e-15]
+CYCLE 5 grid=3 compressor_error=[1.5987211554602254e-14, 9.2148511043888e-15, 4.6629367034256575e-15, 6.994405055138486e-15]
+CYCLE 5 signal=2 grid_gaps=2.7451211732085e-13,2.14265429112083e-13 apparent_order=0.3574707374702863
+CYCLE 5 signal=3 grid_gaps=6.173533072353096e-14,1.059447747199214e-13 apparent_order=-0.7791441588928312
+CYCLE 5 signal=4 grid_gaps=2.0643253402260602e-12,1.9572180110642048e-12 apparent_order=0.07686589502934854
+Test Summary: | Pass  Total     Time
+신규 11개 비교 | 1644   1644  2m25.5s
+Test Summary:     | Pass  Total  Time
+507a 유용도·비방열량 열전달 |  751    751  1.2s
+HEAT ntu dense 1 Q1 simscape=0.0
+HEAT ntu dense 1 Q2 simscape=0.0
+HEAT ntu dense 2 Q1 simscape=1.8915048130659085e-16
+HEAT ntu dense 2 Q2 simscape=1.8915048130659085e-16
+HEAT ntu dense 3 Q1 simscape=1.8915048130659085e-16
+HEAT ntu dense 3 Q2 simscape=1.8915048130659085e-16
+HEAT ntu dense 4 Q1 simscape=0.0
+HEAT ntu dense 4 Q2 simscape=0.0
+HEAT ntu dense 5 Q1 simscape=1.3579401180065028e-16
+HEAT ntu dense 5 Q2 simscape=1.3579401180065028e-16
+HEAT ntu dense 6 Q1 simscape=1.7324970909195903e-14
+HEAT ntu dense 6 Q2 simscape=1.7324970909195903e-14
+HEAT ntu dense 7 Q1 simscape=0.0
+HEAT ntu dense 7 Q2 simscape=0.0
+HEAT ntu dense 8 Q1 simscape=0.0
+HEAT ntu dense 8 Q2 simscape=0.0
+HEAT ntu dense 11 Q1 simscape=2.0197967413150168e-16
+HEAT ntu dense 11 Q2 simscape=2.0197967413150168e-16
+HEAT ntu dense 12 Q1 simscape=1.5279255332962596e-16
+HEAT ntu dense 12 Q2 simscape=1.5279255332962596e-16
+HEAT ntu dense 13 Q1 simscape=1.3850374807921838e-16
+HEAT ntu dense 13 Q2 simscape=1.3850374807921838e-16
+HEAT ntu dense 14 Q1 simscape=1.326533237175335e-16
+HEAT ntu dense 14 Q2 simscape=1.326533237175335e-16
+HEAT ntu dense 15 Q1 simscape=1.3296394103441194e-14
+HEAT ntu dense 15 Q2 simscape=1.3296394103441194e-14
+HEAT ntu dense 16 Q1 simscape=2.0215986989844803e-16
+HEAT ntu dense 16 Q2 simscape=2.0215986989844803e-16
+HEAT ntu dense 17 Q1 simscape=0.0
+HEAT ntu dense 17 Q2 simscape=0.0
+HEAT ntu dense 18 Q1 simscape=0.0
+HEAT ntu dense 18 Q2 simscape=0.0
+HEAT ntu dense 19 Q1 simscape=2.0076989066294278e-16
+HEAT ntu dense 19 Q2 simscape=2.0076989066294278e-16
+HEAT ntu dense 20 Q1 simscape=2.0215986989844803e-16
+HEAT ntu dense 20 Q2 simscape=2.0215986989844803e-16
+HEAT ntu dense 21 Q1 simscape=0.0
+HEAT ntu dense 21 Q2 simscape=0.0
+HEAT ntu dense 22 Q1 simscape=2.0076989066294278e-16
+HEAT ntu dense 22 Q2 simscape=2.0076989066294278e-16
+HEAT ntu dense 23 Q1 simscape=0.0
+HEAT ntu dense 23 Q2 simscape=0.0
+HEAT ntu dense 24 Q1 simscape=0.0
+HEAT ntu dense 24 Q2 simscape=0.0
+HEAT ntu dense 25 Q1 simscape=1.4717541707416302e-16
+HEAT ntu dense 25 Q2 simscape=1.4717541707416302e-16
+HEAT ntu dense 26 Q1 simscape=0.0
+HEAT ntu dense 26 Q2 simscape=0.0
+HEAT ntu dense 27 Q1 simscape=0.0
+HEAT ntu dense 27 Q2 simscape=0.0
+HEAT ntu dense 28 Q1 simscape=5.4387235236840636e-15
+HEAT ntu dense 28 Q2 simscape=5.4387235236840636e-15
+HEAT ntu dense 29 Q1 simscape=2.1412007023421776e-16
+HEAT ntu dense 29 Q2 simscape=6.6017490299627685e-9
+HEAT ntu dense 30 Q1 simscape=0.0
+HEAT ntu dense 30 Q2 simscape=0.0
+HEAT ntu dense 32 Q1 simscape=7.1626195742117995e-9
+HEAT ntu dense 32 Q2 simscape=3.209100372598409e-8
+HEAT ntu dense 33 Q1 simscape=2.4034060421687724e-15
+HEAT ntu dense 33 Q2 simscape=2.4034060421687724e-15
+HEAT ntu dense 34 Q1 simscape=0.0
+HEAT ntu dense 34 Q2 simscape=0.0
+HEAT ntu dense 35 Q1 simscape=0.0
+HEAT ntu dense 35 Q2 simscape=0.0
+HEAT ntu dense 36 Q1 simscape=1.9059913998380963e-16
+HEAT ntu dense 36 Q2 simscape=1.9059913998380963e-16
+HEAT ntu dense 37 Q1 simscape=1.0859976765552769e-15
+HEAT ntu dense 37 Q2 simscape=1.0859976765552769e-15
+HEAT ntu dense 38 Q1 simscape=0.0
+HEAT ntu dense 38 Q2 simscape=0.0
+HEAT ntu dense 39 Q1 simscape=0.0
+HEAT ntu dense 39 Q2 simscape=0.0
+HEAT ntu dense 40 Q1 simscape=8.759144538294367e-9
+HEAT ntu dense 40 Q2 simscape=1.1377329294315826e-16
+HEAT ntu dense 41 Q1 simscape=3.465322939942418e-14
+HEAT ntu dense 41 Q2 simscape=3.337653147418219e-14
+HEAT ntu dense 43 Q1 absolute_W=7.199945549585252e-5
+HEAT ntu dense 44 Q2 absolute_W=7.559141414892334e-5
+HEAT ntu dense 45 Q1 simscape=0.0
+HEAT ntu dense 45 Q2 simscape=0.0
+HEAT ntu dense 46 Q1 simscape=0.0
+HEAT ntu dense 46 Q2 simscape=0.0
+HEAT ntu dense 47 Q1 simscape=0.0
+HEAT ntu dense 47 Q2 simscape=0.0
+HEAT ntu dense 48 Q1 simscape=0.0
+HEAT ntu dense 48 Q2 simscape=0.0
+HEAT ntu dense 49 Q1 simscape=0.0
+HEAT ntu dense 49 Q2 simscape=0.0
+HEAT ntu dense 50 Q1 simscape=0.0
+HEAT ntu dense 50 Q2 simscape=0.0
+HEAT ntu dense 51 Q1 simscape=0.0
+HEAT ntu dense 51 Q2 simscape=0.0
+HEAT ntu dense 52 Q1 simscape=0.0
+HEAT ntu dense 52 Q2 simscape=0.0
+HEAT ntu dense 53 Q1 simscape=2.1412007023421776e-16
+HEAT ntu dense 53 Q2 simscape=3.2737851184823674e-11
+HEAT ntu dense 54 Q1 simscape=1.3690823025081827e-11
+HEAT ntu dense 54 Q2 simscape=2.0449847863773095e-10
+HEAT ntu dense 55 Q1 simscape=9.583085252626096e-11
+HEAT ntu dense 55 Q2 simscape=1.1377329294315826e-16
+HEAT ntu dense 56 Q1 simscape=3.465322939942418e-14
+HEAT ntu dense 56 Q2 simscape=3.337653147418219e-14
+HEAT ntu dense 58 Q1 simscape=2.0589348946170546e-7
+HEAT ntu dense 59 Q2 simscape=3.2819407850993596e-7
+HEAT ntu dense 60 Q1 simscape=2.2618208051279273e-8
+HEAT ntu dense 61 Q2 simscape=3.606972632366253e-8
+HEAT ntu dense 62 Q1 simscape=4.83372957753435e-9
+HEAT ode15s 62 Q1 reference_exact=4.835401778063614e-9
+HEAT ntu dense 63 Q2 simscape=4.81589992189598e-9
+HEAT ode15s 63 Q2 reference_exact=4.8219655035400574e-9
+HEAT sd dense 1 Q1 simscape=0.0
+HEAT sd dense 1 Q2 simscape=0.0
+HEAT sd dense 2 Q1 simscape=0.0
+HEAT sd dense 2 Q2 simscape=0.0
+HEAT sd dense 3 Q1 simscape=0.0
+HEAT sd dense 3 Q2 simscape=0.0
+HEAT sd dense 4 Q1 simscape=0.0
+HEAT sd dense 4 Q2 simscape=0.0
+HEAT sd dense 5 Q1 simscape=0.0
+HEAT sd dense 5 Q2 simscape=0.0
+HEAT sd dense 6 Q1 simscape=1.1284053371872556e-16
+HEAT sd dense 6 Q2 simscape=1.1284053371872556e-16
+HEAT sd dense 7 Q1 simscape=0.0
+HEAT sd dense 7 Q2 simscape=0.0
+HEAT sd dense 8 Q1 simscape=0.0
+HEAT sd dense 8 Q2 simscape=0.0
+HEAT sd dense 9 Q1 simscape=0.0
+HEAT sd dense 9 Q2 simscape=0.0
+HEAT sd dense 10 Q1 simscape=0.0
+HEAT sd dense 10 Q2 simscape=0.0
+HEAT sd dense 11 Q1 simscape=0.0
+HEAT sd dense 11 Q2 simscape=0.0
+HEAT sd dense 12 Q1 simscape=0.0
+HEAT sd dense 12 Q2 simscape=0.0
+HEAT sd dense 13 Q1 simscape=0.0
+HEAT sd dense 13 Q2 simscape=0.0
+HEAT sd dense 14 Q1 simscape=0.0
+HEAT sd dense 14 Q2 simscape=0.0
+HEAT sd dense 15 Q1 simscape=1.7430148713341436e-16
+HEAT sd dense 15 Q2 simscape=1.7430148713341436e-16
+HEAT sd dense 16 Q1 simscape=1.7780776156865248e-16
+HEAT sd dense 16 Q2 simscape=1.7780776156865248e-16
+HEAT sd dense 17 Q1 simscape=1.7430148713341436e-16
+HEAT sd dense 17 Q2 simscape=1.7430148713341436e-16
+HEAT sd dense 18 Q1 simscape=3.606243861113909e-16
+HEAT sd dense 18 Q2 simscape=3.606243861113909e-16
+HEAT sd dense 19 Q1 simscape=0.0
+HEAT sd dense 19 Q2 simscape=0.0
+HEAT sd dense 20 Q1 simscape=0.0
+HEAT sd dense 20 Q2 simscape=0.0
+HEAT sd dense 21 Q1 simscape=0.0
+HEAT sd dense 21 Q2 simscape=0.0
+HEAT sd dense 22 Q1 simscape=0.0
+HEAT sd dense 22 Q2 simscape=0.0
+HEAT sd dense 23 Q1 simscape=0.0
+HEAT sd dense 23 Q2 simscape=0.0
+HEAT sd dense 24 Q1 simscape=0.0
+HEAT sd dense 24 Q2 simscape=0.0
+HEAT sd dense 25 Q1 simscape=0.0
+HEAT sd dense 25 Q2 simscape=0.0
+HEAT sd dense 26 Q1 simscape=0.0
+HEAT sd dense 26 Q2 simscape=0.0
+HEAT sd dense 27 Q1 simscape=1.9433608606602174e-16
+HEAT sd dense 27 Q2 simscape=1.9433608606602174e-16
+HEAT sd dense 28 Q1 simscape=1.399222618112197e-16
+HEAT sd dense 28 Q2 simscape=1.399222618112197e-16
+HEAT sd dense 29 Q1 simscape=0.0
+HEAT sd dense 29 Q2 simscape=0.0
+HEAT sd dense 30 Q1 simscape=0.0
+HEAT sd dense 30 Q2 simscape=0.0
+HEAT sd dense 32 Q1 simscape=1.2465234905231155e-16
+HEAT sd dense 32 Q2 simscape=1.2465234905231155e-16
+HEAT sd dense 33 Q1 simscape=3.151402293045489e-16
+HEAT sd dense 33 Q2 simscape=3.151402293045489e-16
+HEAT sd dense 34 Q1 simscape=0.0
+HEAT sd dense 34 Q2 simscape=0.0
+HEAT sd dense 35 Q1 simscape=0.0
+HEAT sd dense 35 Q2 simscape=0.0
+HEAT sd dense 36 Q1 simscape=1.3642966245243735e-16
+HEAT sd dense 36 Q2 simscape=1.3642966245243735e-16
+HEAT sd dense 37 Q1 simscape=0.0
+HEAT sd dense 37 Q2 simscape=0.0
+HEAT sd dense 38 Q1 simscape=0.0
+HEAT sd dense 38 Q2 simscape=0.0
+HEAT sd dense 39 Q1 simscape=1.7295706033525303e-16
+HEAT sd dense 39 Q2 simscape=1.7295706033525303e-16
+HEAT sd dense 40 Q1 simscape=0.0
+HEAT sd dense 40 Q2 simscape=0.0
+HEAT sd dense 41 Q1 simscape=0.0
+HEAT sd dense 41 Q2 simscape=0.0
+HEAT sd dense 42 Q1 simscape=1.474417932678817e-16
+HEAT sd dense 42 Q2 simscape=1.474417932678817e-16
+HEAT sd dense 43 Q1 simscape=0.0
+HEAT sd dense 43 Q2 simscape=0.0
+HEAT sd dense 44 Q1 simscape=1.1660188484268308e-16
+HEAT sd dense 44 Q2 simscape=1.1660188484268308e-16
+HEAT sd dense 45 Q1 simscape=0.0
+HEAT sd dense 45 Q2 simscape=0.0
+HEAT sd dense 46 Q1 simscape=0.0
+HEAT sd dense 46 Q2 simscape=0.0
+HEAT sd dense 47 Q1 simscape=0.0
+HEAT sd dense 47 Q2 simscape=0.0
+HEAT sd dense 48 Q1 simscape=0.0
+HEAT sd dense 48 Q2 simscape=0.0
+HEAT sd dense 49 Q1 simscape=0.0
+HEAT sd dense 49 Q2 simscape=0.0
+HEAT sd dense 50 Q1 simscape=0.0
+HEAT sd dense 50 Q2 simscape=0.0
+HEAT sd dense 51 Q1 simscape=0.0
+HEAT sd dense 51 Q2 simscape=0.0
+HEAT sd dense 52 Q1 simscape=0.0
+HEAT sd dense 52 Q2 simscape=0.0
+HEAT ntu sparse 1 Q1 simscape=0.0
+HEAT ntu sparse 1 Q2 simscape=0.0
+HEAT ntu sparse 2 Q1 simscape=1.8915048130659085e-16
+HEAT ntu sparse 2 Q2 simscape=1.8915048130659085e-16
+HEAT ntu sparse 3 Q1 simscape=1.8915048130659085e-16
+HEAT ntu sparse 3 Q2 simscape=1.8915048130659085e-16
+HEAT ntu sparse 4 Q1 simscape=0.0
+HEAT ntu sparse 4 Q2 simscape=0.0
+HEAT ntu sparse 5 Q1 simscape=1.3579401180065028e-16
+HEAT ntu sparse 5 Q2 simscape=1.3579401180065028e-16
+HEAT ntu sparse 6 Q1 simscape=1.7324970909195903e-14
+HEAT ntu sparse 6 Q2 simscape=1.7324970909195903e-14
+HEAT ntu sparse 7 Q1 simscape=0.0
+HEAT ntu sparse 7 Q2 simscape=0.0
+HEAT ntu sparse 8 Q1 simscape=0.0
+HEAT ntu sparse 8 Q2 simscape=0.0
+HEAT ntu sparse 11 Q1 simscape=2.0197967413150168e-16
+HEAT ntu sparse 11 Q2 simscape=2.0197967413150168e-16
+HEAT ntu sparse 12 Q1 simscape=1.5279255332962596e-16
+HEAT ntu sparse 12 Q2 simscape=1.5279255332962596e-16
+HEAT ntu sparse 13 Q1 simscape=1.3850374807921838e-16
+HEAT ntu sparse 13 Q2 simscape=1.3850374807921838e-16
+HEAT ntu sparse 14 Q1 simscape=1.326533237175335e-16
+HEAT ntu sparse 14 Q2 simscape=1.326533237175335e-16
+HEAT ntu sparse 15 Q1 simscape=1.3296394103441194e-14
+HEAT ntu sparse 15 Q2 simscape=1.3296394103441194e-14
+HEAT ntu sparse 16 Q1 simscape=2.0215986989844803e-16
+HEAT ntu sparse 16 Q2 simscape=2.0215986989844803e-16
+HEAT ntu sparse 17 Q1 simscape=0.0
+HEAT ntu sparse 17 Q2 simscape=0.0
+HEAT ntu sparse 18 Q1 simscape=0.0
+HEAT ntu sparse 18 Q2 simscape=0.0
+HEAT ntu sparse 19 Q1 simscape=2.0076989066294278e-16
+HEAT ntu sparse 19 Q2 simscape=2.0076989066294278e-16
+HEAT ntu sparse 20 Q1 simscape=2.0215986989844803e-16
+HEAT ntu sparse 20 Q2 simscape=2.0215986989844803e-16
+HEAT ntu sparse 21 Q1 simscape=0.0
+HEAT ntu sparse 21 Q2 simscape=0.0
+HEAT ntu sparse 22 Q1 simscape=2.0076989066294278e-16
+HEAT ntu sparse 22 Q2 simscape=2.0076989066294278e-16
+HEAT ntu sparse 23 Q1 simscape=0.0
+HEAT ntu sparse 23 Q2 simscape=0.0
+HEAT ntu sparse 24 Q1 simscape=0.0
+HEAT ntu sparse 24 Q2 simscape=0.0
+HEAT ntu sparse 25 Q1 simscape=1.4717541707416302e-16
+HEAT ntu sparse 25 Q2 simscape=1.4717541707416302e-16
+HEAT ntu sparse 26 Q1 simscape=0.0
+HEAT ntu sparse 26 Q2 simscape=0.0
+HEAT ntu sparse 27 Q1 simscape=0.0
+HEAT ntu sparse 27 Q2 simscape=0.0
+HEAT ntu sparse 28 Q1 simscape=5.4387235236840636e-15
+HEAT ntu sparse 28 Q2 simscape=5.4387235236840636e-15
+HEAT ntu sparse 29 Q1 simscape=2.1412007023421776e-16
+HEAT ntu sparse 29 Q2 simscape=6.6017490299627685e-9
+HEAT ntu sparse 30 Q1 simscape=0.0
+HEAT ntu sparse 30 Q2 simscape=0.0
+HEAT ntu sparse 32 Q1 simscape=7.1626195742117995e-9
+HEAT ntu sparse 32 Q2 simscape=3.209100372598409e-8
+HEAT ntu sparse 33 Q1 simscape=2.4034060421687724e-15
+HEAT ntu sparse 33 Q2 simscape=2.4034060421687724e-15
+HEAT ntu sparse 34 Q1 simscape=0.0
+HEAT ntu sparse 34 Q2 simscape=0.0
+HEAT ntu sparse 35 Q1 simscape=0.0
+HEAT ntu sparse 35 Q2 simscape=0.0
+HEAT ntu sparse 36 Q1 simscape=1.9059913998380963e-16
+HEAT ntu sparse 36 Q2 simscape=1.9059913998380963e-16
+HEAT ntu sparse 37 Q1 simscape=1.0859976765552769e-15
+HEAT ntu sparse 37 Q2 simscape=1.0859976765552769e-15
+HEAT ntu sparse 38 Q1 simscape=0.0
+HEAT ntu sparse 38 Q2 simscape=0.0
+HEAT ntu sparse 39 Q1 simscape=0.0
+HEAT ntu sparse 39 Q2 simscape=0.0
+HEAT ntu sparse 40 Q1 simscape=8.759144538294367e-9
+HEAT ntu sparse 40 Q2 simscape=1.1377329294315826e-16
+HEAT ntu sparse 41 Q1 simscape=3.465322939942418e-14
+HEAT ntu sparse 41 Q2 simscape=3.337653147418219e-14
+HEAT ntu sparse 43 Q1 absolute_W=7.199945549585252e-5
+HEAT ntu sparse 44 Q2 absolute_W=7.559141414892334e-5
+HEAT ntu sparse 45 Q1 simscape=0.0
+HEAT ntu sparse 45 Q2 simscape=0.0
+HEAT ntu sparse 46 Q1 simscape=0.0
+HEAT ntu sparse 46 Q2 simscape=0.0
+HEAT ntu sparse 47 Q1 simscape=0.0
+HEAT ntu sparse 47 Q2 simscape=0.0
+HEAT ntu sparse 48 Q1 simscape=0.0
+HEAT ntu sparse 48 Q2 simscape=0.0
+HEAT ntu sparse 49 Q1 simscape=0.0
+HEAT ntu sparse 49 Q2 simscape=0.0
+HEAT ntu sparse 50 Q1 simscape=0.0
+HEAT ntu sparse 50 Q2 simscape=0.0
+HEAT ntu sparse 51 Q1 simscape=0.0
+HEAT ntu sparse 51 Q2 simscape=0.0
+HEAT ntu sparse 52 Q1 simscape=0.0
+HEAT ntu sparse 52 Q2 simscape=0.0
+HEAT ntu sparse 53 Q1 simscape=2.1412007023421776e-16
+HEAT ntu sparse 53 Q2 simscape=3.2737851184823674e-11
+HEAT ntu sparse 54 Q1 simscape=1.3690823025081827e-11
+HEAT ntu sparse 54 Q2 simscape=2.0449847863773095e-10
+HEAT ntu sparse 55 Q1 simscape=9.583085252626096e-11
+HEAT ntu sparse 55 Q2 simscape=1.1377329294315826e-16
+HEAT ntu sparse 56 Q1 simscape=3.465322939942418e-14
+HEAT ntu sparse 56 Q2 simscape=3.337653147418219e-14
+HEAT ntu sparse 58 Q1 simscape=2.0589348946170546e-7
+HEAT ntu sparse 59 Q2 simscape=3.2819407850993596e-7
+HEAT ntu sparse 60 Q1 simscape=2.2618208051279273e-8
+HEAT ntu sparse 61 Q2 simscape=3.606972632366253e-8
+HEAT ntu sparse 62 Q1 simscape=4.83372957753435e-9
+HEAT ode15s 62 Q1 reference_exact=4.835401778063614e-9
+HEAT ntu sparse 63 Q2 simscape=4.81589992189598e-9
+HEAT ode15s 63 Q2 reference_exact=4.8219655035400574e-9
+HEAT sd sparse 1 Q1 simscape=0.0
+HEAT sd sparse 1 Q2 simscape=0.0
+HEAT sd sparse 2 Q1 simscape=0.0
+HEAT sd sparse 2 Q2 simscape=0.0
+HEAT sd sparse 3 Q1 simscape=0.0
+HEAT sd sparse 3 Q2 simscape=0.0
+HEAT sd sparse 4 Q1 simscape=0.0
+HEAT sd sparse 4 Q2 simscape=0.0
+HEAT sd sparse 5 Q1 simscape=0.0
+HEAT sd sparse 5 Q2 simscape=0.0
+HEAT sd sparse 6 Q1 simscape=1.1284053371872556e-16
+HEAT sd sparse 6 Q2 simscape=1.1284053371872556e-16
+HEAT sd sparse 7 Q1 simscape=0.0
+HEAT sd sparse 7 Q2 simscape=0.0
+HEAT sd sparse 8 Q1 simscape=0.0
+HEAT sd sparse 8 Q2 simscape=0.0
+HEAT sd sparse 9 Q1 simscape=0.0
+HEAT sd sparse 9 Q2 simscape=0.0
+HEAT sd sparse 10 Q1 simscape=0.0
+HEAT sd sparse 10 Q2 simscape=0.0
+HEAT sd sparse 11 Q1 simscape=0.0
+HEAT sd sparse 11 Q2 simscape=0.0
+HEAT sd sparse 12 Q1 simscape=0.0
+HEAT sd sparse 12 Q2 simscape=0.0
+HEAT sd sparse 13 Q1 simscape=0.0
+HEAT sd sparse 13 Q2 simscape=0.0
+HEAT sd sparse 14 Q1 simscape=0.0
+HEAT sd sparse 14 Q2 simscape=0.0
+HEAT sd sparse 15 Q1 simscape=1.7430148713341436e-16
+HEAT sd sparse 15 Q2 simscape=1.7430148713341436e-16
+HEAT sd sparse 16 Q1 simscape=1.7780776156865248e-16
+HEAT sd sparse 16 Q2 simscape=1.7780776156865248e-16
+HEAT sd sparse 17 Q1 simscape=1.7430148713341436e-16
+HEAT sd sparse 17 Q2 simscape=1.7430148713341436e-16
+HEAT sd sparse 18 Q1 simscape=3.606243861113909e-16
+HEAT sd sparse 18 Q2 simscape=3.606243861113909e-16
+HEAT sd sparse 19 Q1 simscape=0.0
+HEAT sd sparse 19 Q2 simscape=0.0
+HEAT sd sparse 20 Q1 simscape=0.0
+HEAT sd sparse 20 Q2 simscape=0.0
+HEAT sd sparse 21 Q1 simscape=0.0
+HEAT sd sparse 21 Q2 simscape=0.0
+HEAT sd sparse 22 Q1 simscape=0.0
+HEAT sd sparse 22 Q2 simscape=0.0
+HEAT sd sparse 23 Q1 simscape=0.0
+HEAT sd sparse 23 Q2 simscape=0.0
+HEAT sd sparse 24 Q1 simscape=0.0
+HEAT sd sparse 24 Q2 simscape=0.0
+HEAT sd sparse 25 Q1 simscape=0.0
+HEAT sd sparse 25 Q2 simscape=0.0
+HEAT sd sparse 26 Q1 simscape=0.0
+HEAT sd sparse 26 Q2 simscape=0.0
+HEAT sd sparse 27 Q1 simscape=1.9433608606602174e-16
+HEAT sd sparse 27 Q2 simscape=1.9433608606602174e-16
+HEAT sd sparse 28 Q1 simscape=1.399222618112197e-16
+HEAT sd sparse 28 Q2 simscape=1.399222618112197e-16
+HEAT sd sparse 29 Q1 simscape=0.0
+HEAT sd sparse 29 Q2 simscape=0.0
+HEAT sd sparse 30 Q1 simscape=0.0
+HEAT sd sparse 30 Q2 simscape=0.0
+HEAT sd sparse 32 Q1 simscape=1.2465234905231155e-16
+HEAT sd sparse 32 Q2 simscape=1.2465234905231155e-16
+HEAT sd sparse 33 Q1 simscape=3.151402293045489e-16
+HEAT sd sparse 33 Q2 simscape=3.151402293045489e-16
+HEAT sd sparse 34 Q1 simscape=0.0
+HEAT sd sparse 34 Q2 simscape=0.0
+HEAT sd sparse 35 Q1 simscape=0.0
+HEAT sd sparse 35 Q2 simscape=0.0
+HEAT sd sparse 36 Q1 simscape=1.3642966245243735e-16
+HEAT sd sparse 36 Q2 simscape=1.3642966245243735e-16
+HEAT sd sparse 37 Q1 simscape=0.0
+HEAT sd sparse 37 Q2 simscape=0.0
+HEAT sd sparse 38 Q1 simscape=0.0
+HEAT sd sparse 38 Q2 simscape=0.0
+HEAT sd sparse 39 Q1 simscape=1.7295706033525303e-16
+HEAT sd sparse 39 Q2 simscape=1.7295706033525303e-16
+HEAT sd sparse 40 Q1 simscape=0.0
+HEAT sd sparse 40 Q2 simscape=0.0
+HEAT sd sparse 41 Q1 simscape=0.0
+HEAT sd sparse 41 Q2 simscape=0.0
+HEAT sd sparse 42 Q1 simscape=1.474417932678817e-16
+HEAT sd sparse 42 Q2 simscape=1.474417932678817e-16
+HEAT sd sparse 43 Q1 simscape=0.0
+HEAT sd sparse 43 Q2 simscape=0.0
+HEAT sd sparse 44 Q1 simscape=1.1660188484268308e-16
+HEAT sd sparse 44 Q2 simscape=1.1660188484268308e-16
+HEAT sd sparse 45 Q1 simscape=0.0
+HEAT sd sparse 45 Q2 simscape=0.0
+HEAT sd sparse 46 Q1 simscape=0.0
+HEAT sd sparse 46 Q2 simscape=0.0
+HEAT sd sparse 47 Q1 simscape=0.0
+HEAT sd sparse 47 Q2 simscape=0.0
+HEAT sd sparse 48 Q1 simscape=0.0
+HEAT sd sparse 48 Q2 simscape=0.0
+HEAT sd sparse 49 Q1 simscape=0.0
+HEAT sd sparse 49 Q2 simscape=0.0
+HEAT sd sparse 50 Q1 simscape=0.0
+HEAT sd sparse 50 Q2 simscape=0.0
+HEAT sd sparse 51 Q1 simscape=0.0
+HEAT sd sparse 51 Q2 simscape=0.0
+HEAT sd sparse 52 Q1 simscape=0.0
+HEAT sd sparse 52 Q2 simscape=0.0
+Test Summary:      | Pass  Broken  Total  Time
+507a 유용도·비방열량 열교환기 | 1384       4   1388  6.3s
+Test Summary: |  Pass  Total  Time
+정리 규칙과 공개 문서 | 10793  10793  0.4s

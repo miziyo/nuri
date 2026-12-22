@@ -1,5 +1,33 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 여기서 시작 · 1D 최신 상태
+
+유체 172개 전부에 비교 자료가 있다. 전체 목록은 942/1,096개다. 정격점과 초기값만 비교한 블록도 포함한다. 아래의 최초 백업 정보와 과거 보고서보다 이 요약과 각 후속 기록을 우선한다. [3D 인계](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)는 별도 브랜치다. 두 브랜치 모두 main에 병합하지 않았다.
+
+| 다음 순서 | 남아 있는 문제와 재현 자료 |
+|---|---|
+| 1 | [510a 판형 혼합물](docs/handoff/1d/mixture) 초기 건도 0.35에서 원래 5상태 과도 오차가 10⁻⁷을 초과한다. 구역별 질량과 압력부터 독립 계산한다. 기체·판형 단상은 확인했다. 습공기 원본 2·4번은 미달이고 작은 적분 간격에서는 통과한다. |
+| 2 | [513a 냉동 사이클](docs/reports/513a-refrigeration-cycle.md)에서 압축기 측정 상태 재입력까지 통과했다. 원래 ode15s 5번은 초기 미수렴이다. 다음에는 ode23t 검증 자료로 응축기와 증발기 열량 및 폐회로 과도를 독립 예측한다. |
+| 3 | [512a](docs/reports/512a-three-zone-pipe.md) 원본 10·14·16·20·22번 및 [507a](docs/reports/507a-heat-transfer.md) 원본 58·59번의 미달을 보존했다. 원본 시간 간격과 정밀 재계산을 구분한다. 기준과 허용오차는 바꾸지 않는다. |
+
+### GitHub 복원 검증
+
+c4e30fe에서 [유체 단위 33,234건](docs/handoff/1d/restored/check-units.log), [추가 11개 단위 2,245건과 비교 1,644건](docs/handoff/1d/restored/check-verify.log), [3구역 관](docs/handoff/1d/restored/check-prod11.log), [속도비 20건](docs/handoff/1d/restored/check-speed_check.log)을 실행했다. 507a는 별도 1,384건 통과와 알려진 미달 4건이다. 3구역 관의 진단 출력에는 기준 초과도 있으므로 종료 코드만으로 물리 오차를 판정하지 않는다. ac7779d에서 [혼합물 57건](docs/handoff/1d/restored/check-mixture.log)을 재실행했다. 두 복원본 모두 유체 소스·시험·예제·벤치마크 389개가 로컬 고정 사본과 줄바꿈 정규화 후 일치한다. 검사 사이에 중복이 있어 건수를 합산하지 않는다.
+
+Windows PowerShell에서 이 브랜치 루트로 이동해 실행한다. Julia 1.13.3 실행 파일을 지정해도 된다.
+
+```powershell
+$env:JULIA_DEPOT_PATH = "$PWD\.codex-depot;"
+$env:JULIA_LOAD_PATH = ((Get-ChildItem packages -Directory | ForEach-Object FullName) -join ';') + ';@stdlib'
+$env:OPENBLAS_NUM_THREADS = 1
+foreach ($file in 'units','verify','cross/prod11','compressor/speed_check','mixture/replay') {
+    julia --startup-file=no -O0 "docs/handoff/1d/$file.jl"
+    if ($LASTEXITCODE -ne 0) { throw $file }
+}
+```
+
+작업별 검증이 끝날 때마다 이 문서 상단을 갱신하고 백업 브랜치에 추가한 후 원격 커밋을 확인한다. 병합은 사용자가 결정한다.
+
 ## 510a 판형 혼합물 · 오차 분리
 
 [측정 자료 및 코드](docs/handoff/1d/mixture) · [재입력 시험 57건](docs/handoff/1d/mixture/replay.log)
