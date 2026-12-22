@@ -1,5 +1,36 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 2026-12-23 · 여기서 시작
+
+**최신 검증은 GitHub 복원본 기준이다.** 이 절과 바로 아래 온도별 실험을 우선하고, 과거 단계의 전체 검사와 미달 상태는 당시의 기록으로 읽는다. [3D 인계](https://github.com/miziyo/nuri/blob/codex/backup-3d-wallcht-20261222/HANDOFF.md)는 별도 브랜치 ec07c36이다. main은 변경하지 않았다.
+
+### 실행과 결과
+
+- [전체 시험](docs/handoff/1d/restored/fluid-all.log)에서 Windows Julia 1.13.3, 커밋 8c4089e의 패키지 156,651건, 명령행 32건, 정리·문서 검사 10,812건이 통과했다. `test/runtests.jl` 종료 코드 0을 확인했다. 내부에서 호출한 `benchmarks/run.jl` 종료 코드 0 및 수렴 차수 출력 검사가 통과했다. 벤치마크 소요 시간은 108분 20초다. 이 검사는 아래의 알려진 미달을 허용하므로 모든 Simscape 기준을 통과했다는 뜻은 아니다.
+- [유체 단위](docs/handoff/1d/restored/pc-units.log) 33,380건 통과. [추가 11개](docs/handoff/1d/restored/pc-verify.log)는 단위 2,391건, 비교 1,926건 통과와 미달 6건이다. 기존 507a 미달 4건은 별도다. 검사들이 겹치므로 합산하지 않는다.
+- 후속 691e3df까지 packages, benchmarks, test, examples의 변경은 없다. 별도로 해당 복원본에서 [온도별 보간 222건](docs/handoff/1d/restored/new-midpoint.log), [압축기 진단 89건](docs/handoff/1d/restored/new-isolate.log), [350 K CLI](docs/handoff/1d/restored/new-cli.log)를 재확인했다. 두 복원본의 유체 소스·시험·예제·벤치마크 394개 파일은 이 PC의 작업본과 줄바꿈을 제외하고 일치했다.
+
+### 다음 작업 순서
+
+1. **513a** [11개 운전점 중 44개 신호 비교](docs/handoff/1d/thermal/comparison.csv)에서 정지 영 신호 4개만 통과했다. [진단](docs/handoff/1d/thermal/isolate.csv)상 정격에서는 측정 압력을 넣으면 축동력 5개가 통과한다. 고정 고압·저압 가정을 풀고 밸브와 수액기 저장량을 연결한다. 변속 시 증발기 출구 비엔탈피와 초기 열량도 분리한다. 네 출력군이 자동 비교에서 미달이다.
+2. **510a** [선택형 구역 모델](docs/reports/510a-mixed-storage.md)은 아래 세 간격 보간으로 초기 건도 0.35에서 초기 질량과 1 ms 열량을 확인했다. 계측 의존성을 줄이고 온도별 장기 거동과 구역별 질량을 확인한다. 원본 10 µs 열량은 조밀·희소 두 풀이에서 미달이다. 습공기 원본 2·4번도 추적한다.
+3. **512a·507a** 원본과 정밀 재계산을 구분한다. 고유량 10·14·16·20·22번과 원본 58·59번의 미달을 보존한다. 기준값·허용오차를 바꾸지 않는다.
+
+저장소 루트에서 실행한다. 아래 명령은 각각 별도 Julia 프로세스를 사용한다.
+
+```powershell
+$env:JULIA_DEPOT_PATH = "$PWD\.codex-depot;"
+$env:JULIA_LOAD_PATH = ((Get-ChildItem packages -Directory | ForEach-Object FullName) -join ';') + ';@stdlib'
+$env:JULIA_NUM_THREADS = 1
+$env:OPENBLAS_NUM_THREADS = 1
+julia --startup-file=no -O0 docs/handoff/1d/thermal/isolate.jl isolate-new.csv
+julia --startup-file=no -O0 docs/handoff/1d/water/midpoint.jl
+julia --startup-file=no -O0 docs/handoff/1d/verify.jl
+julia --startup-file=no -O0 test/runtests.jl
+```
+
+각 검증이 끝날 때마다 새 결과와 남은 오차·재현법을 위에 추가하고 분야별 백업 브랜치의 원격 커밋을 확인한다. 병합은 사용자가 결정한다.
+
 ## 510a 초기 냉매 질량과 열량 · 세 건도 간격의 보간
 
 [재현 코드](docs/handoff/1d/water/midpoint.jl) · [222건 통과 로그](docs/handoff/1d/water/estimate-final.log) · [350 K 실행 예제](docs/handoff/1d/water/plate_350.toml) · [명령행 결과](docs/handoff/1d/water/water-cli.log)
