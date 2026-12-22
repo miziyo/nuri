@@ -78,7 +78,7 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
     tangent_lost_stability = false
     correction = zeros(length(u_linear))
     try
-        factorization = factorize_stiffness(solver, tangent_stiffness)
+        factorization = factorize_system(solver, problem, tangent_stiffness)
         tangent_lost_stability = negative_pivot_count(factorization) > 0
         correction = solve_factored(factorization, -residual)
     catch exception

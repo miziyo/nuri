@@ -68,13 +68,11 @@ end
 # 영역에 닿을 수 있는 요소만 `physical_quadrature` (형상 안 부분만, 점마다 제 부피)로 적분한다.
 function for_each_goal_point(visit, goal::SolidGoal, problem::SolidProblem)
     mesh = problem.mesh
-    h = mesh.element_size_m
-    half_diagonal_m = sqrt(3.0) / 2 * h
     region = shape_region(mesh)
     total_volume = 0.0
     for (position, element) in enumerate(mesh.active_elements)
         center = reference_to_physical(mesh, element, (0.0, 0.0, 0.0))
-        if signed_distance(goal.region, center) > half_diagonal_m
+        if signed_distance(goal.region, center) > sqrt(3.0) / 2 * element_size(mesh, element)
             continue
         end
         rule = physical_quadrature(mesh, element; region=region)

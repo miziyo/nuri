@@ -75,7 +75,7 @@ function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, 
         throw(ArgumentError("mode_count ($(mode_count)) must not exceed subspace_size ($(subspace))"))
     end
     stiffness, _ = assemble_system(problem, zeros(N), false)
-    factorization = factorize_stiffness(solver, stiffness)
+    factorization = factorize_system(solver, problem, stiffness)
     negative_geometric = -geometric_stiffness(problem, linear_solution.u)
 
     # 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.

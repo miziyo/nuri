@@ -22,7 +22,7 @@ end
 function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT())
     zero_displacement = zeros(dof_count(problem))
     stiffness, _ = assemble_system(problem, zero_displacement, false)
-    factorization = factorize_stiffness(solver, stiffness)
+    factorization = factorize_system(solver, problem, stiffness)
     u = solve_factored(factorization, problem.external_force .+ problem.penalty_force)
     return SolidSolution(problem, u, false, 1, 1), factorization
 end
@@ -49,13 +49,13 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
     while load_factor < 1.0 - 1e-12
         target_factor = min(1.0, load_factor + step_size)
         trial = copy(u)
-        reference_norm = target_factor * norm(problem.external_force) + norm(problem.penalty_force)
+        reference_norm = target_factor * norm(free_residual(problem, problem.external_force)) + norm(free_residual(problem, problem.penalty_force))
         converged = false
         iterations = 0
         while iterations < max_iterations
             stiffness, internal_force = assemble_system(problem, trial, true)
             residual = internal_force .- target_factor .* problem.external_force
-            residual_norm = norm(residual)
+            residual_norm = norm(free_residual(problem, residual))
             if !isfinite(residual_norm)
                 break
             end
@@ -64,7 +64,7 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
                 break
             end
             iterations += 1
-            correction = solve_factored(factorize_stiffness(solver, stiffness), -residual)
+            correction = solve_factored(factorize_system(solver, problem, stiffness), -residual)
             trial .+= correction
         end
         total_iterations += iterations
@@ -145,16 +145,15 @@ end
 function displacement_at(solution::SolidSolution, point)
     mesh = solution.problem.mesh
     x = point3(point)
-    h = mesh.element_size_m
-    indices = ntuple(axis -> clamp(floor(Int, (x[axis] - mesh.origin[axis]) / h), 0, mesh.dims[axis] - 1), 3)
-    element = element_number(mesh.dims, indices[1], indices[2], indices[3])
+    # 격자 위쪽 끝의 점은 마지막 요소에 넣는다.
+    inner = ntuple(axis -> clamp(x[axis], mesh.origin[axis], mesh.origin[axis] + (mesh.dims[axis] - 1e-9) * mesh.element_size_m), 3)
+    element = element_containing(mesh, inner)
     position = findfirst(==(element), mesh.active_elements)
     if position === nothing
         throw(ArgumentError("point $(x) is not in an element that overlaps the shape"))
     end
-    corner = element_lower_corner(mesh, element)
-    reference = ntuple(axis -> 2 * (x[axis] - corner[axis]) / h - 1, 3)
-    values, _ = q2_shape(reference[1], reference[2], reference[3], h)
+    reference = physical_to_reference(mesh, element, x)
+    values, _ = q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))
     dofs = solution.problem.element_dofs[position]
     result = zeros(3)
     for a in 1:Q2_NODE_COUNT
@@ -194,33 +193,53 @@ max_von_mises(solution::SolidSolution) = largest_von_mises(solution)[1]
 고정한 면의 모서리나 오목한 모서리에서는 이론 응력이 무한대라서, 요소를 줄일수록 값이 커진다.
 """
 function largest_von_mises(solution::SolidSolution)
+    return argmax(first, element_stress_peaks(solution))
+end
+
+# 표면 점은 이 비율 × (적분점 최대 응력)보다 큰 응력이 있을 수 있는 요소에서만 찾는다. 형상 거리 계산이 오래 걸리기 때문이다.
+const SURFACE_SEARCH_FRACTION = 0.5
+
+"""
+    element_stress_peaks(solution) -> Vector{Tuple{Float64, Point3}}
+
+`mesh.active_elements` 순서로 요소마다 최대 von Mises 응력 (Pa)과 그 자리. 재는 점은 `largest_von_mises`와 같다.
+요소의 27 절점 (형상 밖도 포함) 응력이 모두 작으면 그 요소에서는 적분점만 본다.
+"""
+function element_stress_peaks(solution::SolidSolution)
     problem = solution.problem
     mesh = problem.mesh
-    best = 0.0
-    best_point = mesh.origin
-    for (position, element) in enumerate(mesh.active_elements)
-        element_displacement = element_displacement_matrix(solution.u, problem.element_dofs[position])
+    corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
+    displacements = [element_displacement_matrix(solution.u, dofs) for dofs in problem.element_dofs]
+    stress_at(position, gradients) = von_mises_stress(cauchy_stress(problem.material,
+        displacement_gradient(displacements[position], gradients), solution.nonlinear))
+    reference_stress(position, element, reference) =
+        stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
+
+    peaks = map(enumerate(mesh.active_elements)) do (position, element)
         rule = problem.rules[position]
+        best = 0.0
+        best_reference = (0.0, 0.0, 0.0)
         for point in eachindex(rule.weights_m3)
-            if !rule.is_physical[point]
-                continue
-            end
-            value = von_mises_stress(cauchy_stress(problem.material,
-                displacement_gradient(element_displacement, rule.shape_gradients[point]), solution.nonlinear))
+            value = rule.is_physical[point] ? stress_at(position, rule.shape_gradients[point]) : 0.0
             if value > best
-                best, best_point = value, reference_to_physical(mesh, element, rule.reference_points[point])
+                best, best_reference = value, rule.reference_points[point]
             end
         end
+        return best, reference_to_physical(mesh, element, best_reference)
+    end
+    threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
+    for (position, element) in enumerate(mesh.active_elements)
+        if maximum(reference -> reference_stress(position, element, reference), corners) < threshold
+            continue
+        end
         for reference in surface_reference_points(mesh, element)
-            _, gradients = q2_shape(reference[1], reference[2], reference[3], mesh.element_size_m)
-            value = von_mises_stress(cauchy_stress(problem.material,
-                displacement_gradient(element_displacement, gradients), solution.nonlinear))
-            if value > best
-                best, best_point = value, reference_to_physical(mesh, element, reference)
+            value = reference_stress(position, element, reference)
+            if value > peaks[position][1]
+                peaks[position] = (value, reference_to_physical(mesh, element, reference))
             end
         end
     end
-    return best, best_point
+    return peaks
 end
 
 # 표면 점을 찾는 선: 요소마다 축 방향으로 SURFACE_LINE_COUNT² 개, 선마다 구간 SURFACE_SEGMENT_COUNT 개
@@ -236,7 +255,7 @@ const SURFACE_SEGMENT_COUNT = 4
 function surface_reference_points(mesh::SolidMesh, element::Integer)
     points = NTuple{3, Float64}[]
     is_cut = mesh.state[element] != :inside
-    tolerance_m = 1e-6 * mesh.element_size_m
+    tolerance_m = 1e-6 * element_size(mesh, element)
     distance(reference) = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference))
     for z in (-1.0, 0.0, 1.0), y in (-1.0, 0.0, 1.0), x in (-1.0, 0.0, 1.0)
         if !is_cut || distance((x, y, z)) <= tolerance_m
