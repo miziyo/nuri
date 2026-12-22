@@ -13,7 +13,7 @@ const FIXED = ILMachinesFixtures
 
 export IL_VARIABLE_MACHINES_MODELS, IL_VARIABLE_MACHINES_STEPS, IL_VARIABLE_MACHINES_END_S,
     IL_VARIABLE_MACHINES_REFERENCE_LIMITS, VARIABLE_MACHINE_VARIANTS, build_il_variable_machines_system,
-    il_variable_machines_reference, il_variable_machines_simscape, il_machines_relative_error
+    il_variable_machines_reference, il_variable_machines_simscape, il_variable_machines_relative_error
 
 const IL_VARIABLE_MACHINES_MODELS = ("V1", "V2")
 const IL_VARIABLE_MACHINES_STEPS = 100
@@ -139,7 +139,8 @@ function machine_flows(variant, is_pump, p_a, p_b, ω, D)
         τ_fr = (variant.no_load_torque_N_m + k * abs(Δp * D / D_nom)) * tanh(4ω / (5e-5 * FIXED.NOMINAL_SPEED))
     elseif model === :tabulated_loss
         m_leak = ρ * lookup3(VOLUMETRIC_LOSS3, Δp, ω, D; odd_pressure=true)
-        τ_fr = lookup3(MECHANICAL_LOSS3, Δp, ω, D; odd_speed=true) * tanh(4ω / FIXED.SPEED_THRESHOLD)
+        # 가변 용량 기계는 고정 용량과 달리 tanh(4ω/ω_th)를 곱하지 않는다 (문서, Simscape 대조 2026-12-22).
+        τ_fr = lookup3(MECHANICAL_LOSS3, Δp, ω, D; odd_speed=true)
     elseif model === :input_loss
         m_leak = ρ * FIXED.LOSS_INPUTS[1] * tanh(4Δp / FIXED.PRESSURE_THRESHOLD)
         τ_fr = FIXED.LOSS_INPUTS[2] * tanh(4ω / FIXED.SPEED_THRESHOLD)
@@ -251,5 +252,13 @@ function il_variable_machines_simscape(name="V1")
     end
     return (times_s=records[1, :], outputs=records[2:end, :])
 end
+
+"""
+    il_variable_machines_relative_error(outputs, reference)
+
+고정 용량 기계의 상대 오차 (행마다 최대 절대 오차를 그 행 기준값의 최대 크기로 나눈 값의 최댓값)를 그대로 쓴다.
+시험 모듈에 고정 용량 기계의 고정 장치가 함께 들어와도 이름이 겹치지 않게 따로 둔다.
+"""
+il_variable_machines_relative_error(outputs, reference) = il_machines_relative_error(outputs, reference)
 
 end

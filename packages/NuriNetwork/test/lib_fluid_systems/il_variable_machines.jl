@@ -92,7 +92,7 @@ variable_machine_inputs(variant, D) = [D; collect(Float64, ILVariableMachinesFix
             result = simulate(build_il_variable_machines_system(name),
                 BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end=IL_VARIABLE_MACHINES_END_S,
                 n_steps=IL_VARIABLE_MACHINES_STEPS)
-            @test il_machines_relative_error(result.outputs["net"], reference.outputs) < 1e-8
+            @test il_variable_machines_relative_error(result.outputs["net"], reference.outputs) < 1e-8
         end
     end
 end

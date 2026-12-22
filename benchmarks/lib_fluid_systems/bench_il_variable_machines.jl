@@ -11,8 +11,9 @@ using .ILVariableMachinesFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생긴 뒤 측정값으로 정한다.
-const IL_VARIABLE_MACHINES_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). 측정 최대 V2 5.0e-7 (D가 0을 지나는 t ≈ 0.95 s의 ω)의 4배를 올림했다.
+# V1은 1.7e-11이다. V2에서 Nuri와 독립 기준해의 차이는 3e-10이라 남은 차이는 Simscape 쪽 적분 오차로 본다.
+const IL_VARIABLE_MACHINES_SIMSCAPE_LIMIT = 2e-6
 
 @testset "503b. 가변 용량 펌프·모터 (IL) V1, V2" begin
     for name in IL_VARIABLE_MACHINES_MODELS
@@ -28,10 +29,10 @@ const IL_VARIABLE_MACHINES_SIMSCAPE_LIMIT = 1e-6
                 method = method_type(; relative_tolerance=rtol, absolute_tolerance=1e-3 * rtol)
                 result = simulate(system, method; t_end=IL_VARIABLE_MACHINES_END_S, n_steps=IL_VARIABLE_MACHINES_STEPS)
                 outputs = result.outputs["net"]
-                reference_error = il_machines_relative_error(outputs, reference.outputs)
+                reference_error = il_variable_machines_relative_error(outputs, reference.outputs)
                 simscape_field = "-"
                 if rtol == 1e-10 && !isnothing(simscape)
-                    simscape_error = il_machines_relative_error(outputs, simscape.outputs)
+                    simscape_error = il_variable_machines_relative_error(outputs, simscape.outputs)
                     simscape_field = @sprintf("%.9e", simscape_error)
                     @test simscape_error <= IL_VARIABLE_MACHINES_SIMSCAPE_LIMIT
                 end

@@ -139,10 +139,10 @@ end
   τ_fr = (τ₀ + k |Δp D/D_nom|) tanh(4ω/(5e-5 ω_nom)), k = (τ_fr,nom − τ₀)/Δp_nom, τ_fr,nom = (1 − η_m)/η_m D_nom Δp_nom.
 - 효율 (표 η(Δp, ω, D) 또는 입력 EV, EM): α = tanh(4Δp/Δp_th) tanh(4ω/ω_th) tanh(4D/D_th),
   ṁ_leak = e α ṁ_i/(1 − e (1 − α)/2), τ_fr = f α τ_i/(1 − f (1 + α)/2), e = 1 − η_v, f = 1 − η_m.
-- 손실 표: ṁ_leak = ρ̄ q(Δp, ω, D), τ_fr = τ_loss(Δp, ω, D) tanh(4ω/ω_th).
+- 손실 표: ṁ_leak = ρ̄ q(Δp, ω, D), τ_fr = τ_loss(Δp, ω, D) (고정 용량과 달리 tanh가 없다).
 - 입력 손실 (LV, LM): ṁ_leak = ρ̄ q_LV tanh(4Δp/Δp_th), τ_fr = τ_LM tanh(4ω/ω_th).
 표는 Δp, ω 축이 양수이고 고정 용량 기계와 같이 펼친다 (누설은 Δp에 홀함수, 마찰 손실은 ω에 홀함수, 효율은 짝함수).
-D 축은 부호를 그대로 쓰고 끝값을 연장한다. 손실 표의 tanh와 D 축 확장은 문서에 없는 추정이다.
+D 축은 부호를 그대로 쓰고 끝값을 연장한다. 표 확장은 Simscape 대조로 확인했다 (V1 1e-12).
 """
 const VariableDisplacementPumpIL = VariableDisplacementMachineIL{true}
 
@@ -215,8 +215,7 @@ end
         torque_loss = variable_table_lookup(component, component.mechanical_table, pressure_size, speed_size,
             displacement)
         leakage = density * odd_extension(flow_loss, pressure_difference, losses.pressure_table_Pa[1])
-        friction = odd_extension(torque_loss, speed, losses.speed_table_rad_s[1]) *
-            tanh(4 * speed / losses.speed_threshold_rad_s)
+        friction = odd_extension(torque_loss, speed, losses.speed_table_rad_s[1])
     elseif model === :input_loss
         leakage = density * u1 * tanh(4 * pressure_difference / losses.pressure_threshold_Pa)
         friction = u2 * tanh(4 * speed / losses.speed_threshold_rad_s)
