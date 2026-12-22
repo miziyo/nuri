@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 164 / 164. 마지막 병합: 212 Transmission·9단 (PR #56). 213 SI 실린더·엔진은 PR #PR213.
+- 끝난 블록 164 / 164. 마지막 병합: 212 Transmission·9단 (PR #56). 213 SI 실린더·엔진은 PR #62.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:
   1. (213에서 끝남) SI Combustion Cylinder `SICombustionCylinder` (NuriSystem 블록, 가변 내부 상태), Spark Ignition
      Engine `SparkIgnitionEngine` (`add_spark_ignition_engine!` + `connect_spark_ignition_engine!`). 크랭크 위치 뜀 때문에
@@ -109,4 +109,4 @@
 | 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
 | 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
 | 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
-| 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #PR213 | 통과 (E1 6.1e-6) |
+| 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #62 | 통과 (E1 6.1e-6) |
