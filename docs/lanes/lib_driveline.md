@@ -7,9 +7,49 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 164 |
-| 끝난 블록 | 143 (변속기 6종의 하위 블록 85줄 포함) |
-| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
-| 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 남음: Air Spring 표, Torque Converter 두 모드 |
+| 끝난 블록 | 162 (변속기 7종의 하위 블록 102줄 포함) |
+| Simscape 비교 대기 | 200 (S1~S10), 201 (P1~P4), 202 (C1~C4), 202b (R1~R4), 203 (V1~V3), 204 (E1~E4), 205 (T1~T6), 212 (C7, T7). 매개변수 이름표는 PC 폴더 `local/ssc/lib_driveline_block_parameters.csv`에 있다 (2026-12-18, 3,576줄). 변속기 7종 구조표는 `local/ssc/lib_driveline_transmissions/` (하위 블록 915개, 연결망 `nets.csv` 104개, 클러치 표 `masks.csv`) |
+| 원본과 다른 점 (고칠 것) | `.ssc` 대조 결과 (2026-12-18). 206 1차에서 고침: Torsional Spring-Damper·Shock Absorber, Universal Joint (입력 A, 강체 대신 유연), Rope Drum (강체). 206b에서 고침: Tire (Magic Formula) peak·Pacejka·smoothSat·유연부·구름 저항, Tire (Simple) 유연성·관성, Vehicle Body 피치. 206d에서 고침: 비선형 스프링·감쇠기 다항식, Vehicle Body 출력, Tire 관성 기본값, Variable Ratio Transmission 가중, 사인 원천 포트 순서. 210에서 고침 (MATLAB 탐침): Air Spring 표 모델, Torque Converter 두 모드. 남음: 없음 |
+
+## 인수인계 (다음 작업자가 먼저 읽는다, 2026-12-22)
+
+사용자 상시 지시: 묶음이 끝날 때마다 이 절을 고쳐 다음 AI가 바로 다음 작업을 하게 한다. 이 절은 묶음 PR에 같이 넣는다.
+
+### 지금 상태
+
+- 끝난 블록 162 / 164. 마지막 병합: 211 Belt Pulley·Motor & Drive 포화 순서 (PR #55). 212 Transmission·9단은 PR #56.
+- 남은 블록 2개 (1번). 2~4번은 끝난 기록이다:
+  1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
+     630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
+  2. (211에서 끝남) Belt Pulley: 이상·연속 마찰. Modal 마찰은 미룸 (탐침 한계식: 정지 F_drive (1 − e^(−μs θ)), 미끄럼 μk/μs 배).
+  3. (212에서 끝남) Transmission `GearTransmission`: 이상 기어 + F 쪽 마찰 클러치 (미끄럼 1000, 고착 한계 2000 N·m).
+  4. (212에서 끝남) 9-Speed `NineSpeedTransmission` (하위 블록 17줄). 탐침 결과 9단 안 도그 클러치 A, F는 two-mode가
+     아니라 마찰 근사 (PS 위치 연결)다: x = 0.01 y [m], tK = 1000 (x − 6 mm) / 7 mm. 고착 한계 1.1 tK는 가정이다.
+     단독 two-mode 도그 클러치는 S == 1일 때만 맞물리고 S == 0일 때만 풀린다 (기존 `DogClutch`와 같다).
+- Motor & Drive는 211에서 탐침대로 지연 뒤 포화로 고쳤다.
+
+### 다음 할 일 (순서)
+
+1. 213 SI Combustion Cylinder, Spark Ignition Engine. 계획: NuriSystem Block (가변 내부 상태 구조체에 사건 변수를 둔다).
+   사건: θ − 360 (위로), 크랭크각 되감기, θ − EVO/EVC/IVO/150°/IVC/630°, ω − revLo (아래로), fire − 0.5.
+   출력: CylPwr = (P − P_amb) dV/dθ ω, Weo, Pcyl, Tcyl. 모드 차트는 PC 자료 `sicyl.md`.
+   Spark Ignition Engine은 실린더·흡기·배기·점화기를 묶는 생성 함수로 본다.
+2. CLI 등록 (`register_network_component!`, 작업 폴더 index에서).
+3. 미룸 목록: Belt Pulley Modal 마찰, Transmission 손실·시간 전환, 9단 도그 클러치 고착 한계 확인 (1.1 tK 가정),
+   9단 탐침 2단 진입 1.55 s ω_F 0 하강 원인 (PC `local/probes_sdl/nine_g012.csv`).
+
+### PC 자료 받는 법
+
+- `start_remote_control` (PC의 julia 작업 폴더)에 instructions로 질문하면 PC 세션이 답한다. 읽기 전용, `local/` 커밋 금지.
+- 받은 요약은 클라우드 `/mnt/project-files/driveline-specs/` (엔진 부품, 탐침 결과, SI 실린더 모드 차트 `sicyl.md`)에 모았다.
+  저장소에는 넣지 않는다 (MathWorks 원문 보호).
+- MATLAB 탐침 스크립트는 PC `local/probes_sdl/`에 있다.
+
+### 시험 요령
+
+- 작업 폴더 시험: `julia --project=. test/run_changed.jl` (약 9분). 정리 규칙: `test/cleanup.jl`.
+- 공통 파일을 고치면 그 패키지 전체 시험 (NuriNetwork 약 1시간 50분, 조각으로 나눠 병렬).
+- 감시 함수는 양수면 모드 정리 때 `next_mode`가 불린다. 대부분 시간 양수인 감시 함수를 쓰지 않는다 (209 점화기 참고).
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -66,3 +106,6 @@
 | 207b 하중·차량 (Variable Inertia, Variable Mass, Unbalanced Load, Rolling Resistance, Road Profile, Longitudinal Vehicle, Tire (Friction Parameterized), Three-Axle Vehicle Body) | 8 | #44 | 대기 |
 | 208 Chain Drive, Belt Drive, Rod, Battery (System-Level), Motor & Drive (System Level), Crankshaft | 6 | #44 | 대기 |
 | 209 엔진 부품 (Air Intake, Exhaust Manifold Thermal, Ignition Trigger, Bearing, Piston, Piston Engine) | 6 | #50 | 대기 |
+| 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
+| 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
+| 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |

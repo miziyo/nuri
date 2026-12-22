@@ -29,7 +29,8 @@ include("torque_converter.jl")
 include("flexible_shaft.jl")
 
 export VariableRatioTransmission, UniversalJoint, universal_joint_ratio
-export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques
+export TorqueConverter, torque_converter_speed_ratio, torque_converter_torques, TwoModeTorqueConverter,
+       two_mode_converter_torques
 export FlexibleShaft
 
 include("cable_rope.jl")
@@ -59,7 +60,8 @@ include("transmissions.jl")
 
 export transmission_schedule_row, ScheduledClutch, DrivelineTransmission, transmission_clutch_count
 export CaseReference, TenSpeedTransmission, FourSpeedCRCRTransmission, FourSpeedRavigneauxTransmission,
-       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission
+       SixSpeedLepelletierTransmission, SevenSpeedLepelletierTransmission, EightSpeedTransmission,
+       NineSpeedTransmission
 
 include("limited_slip_differential.jl")
 
@@ -89,7 +91,7 @@ export SystemLevelBattery, battery_voltage
 
 include("motor_drive.jl")
 
-export MotorDrive, motor_torque_limit
+export MotorDrive, motor_torque_limit, motor_electric_torque
 
 include("crankshaft.jl")
 
@@ -99,3 +101,11 @@ include("engine_parts.jl")
 
 export ExhaustManifoldThermal, IgnitionTrigger, Bearing, bearing_friction, bearing_torque
 export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficients, throttle_mass_flow
+
+include("belt_pulley.jl")
+
+export BeltPulley, belt_capstan_ratio
+
+include("gear_transmission.jl")
+
+export GearTransmission, selected_gear, gear_transmission_ratio

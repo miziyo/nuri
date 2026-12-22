@@ -173,7 +173,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     if any(extent .<= 0)
         throw(ArgumentError("domain upper must be larger than lower, got $(lower) .. $(upper)"))
     end
-    shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
+    shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory, log=log) : nothing
     motion = haskey(params, "motion") ? motion_from_table(params["motion"], shape) : nothing
 
     grid_table = get(params, "grid", Dict{String, Any}())

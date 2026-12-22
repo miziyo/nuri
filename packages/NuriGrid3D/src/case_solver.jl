@@ -146,7 +146,8 @@ function run_grid3d_prepare_case(case::NuriCore.Case)
     if !haskey(params, "geometry")
         throw(ArgumentError("grid3d_prepare needs a [geometry] table"))
     end
-    shape = shape_from_table(params["geometry"])
+    log = NuriCore.DecisionLog()
+    shape = shape_from_table(params["geometry"]; log=log)
     protected = ProtectedRegion[]
     for entry in get(params, "protect", Any[])
         name = get(entry, "name", "protect $(length(protected) + 1)")
@@ -154,7 +155,7 @@ function run_grid3d_prepare_case(case::NuriCore.Case)
     end
     result = prepare_grid3d(shape; grid=get(params, "grid", Dict{String, Any}()),
                             defeaturing=get(params, "defeaturing", Dict{String, Any}()),
-                            protected=protected)
+                            protected=protected, log=log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_vtk(output["vtk"], result.grid)

@@ -1,5 +1,5 @@
 # STL 삼각형 표면을 읽어 부호 거리 도형으로 쓴다.
-# 거리는 가장 가까운 삼각형까지의 거리, 부호는 일반화 감김수로 정한다.
+# 거리는 가장 가까운 삼각형까지의 거리, 부호는 일반화 감김수로 정한다. 둘 다 상자 트리로 빨리 구한다.
 
 """
     TriangleMesh(vertices, triangles)
@@ -10,6 +10,7 @@ struct TriangleMesh <: Shape
     vertices::Vector{Point3}
     triangles::Vector{NTuple{3, Int}}
     box::BoundingBox
+    tree::TriangleTree
     function TriangleMesh(vertices::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
         if isempty(triangles)
             throw(ArgumentError("triangle mesh needs at least one triangle"))
@@ -27,7 +28,7 @@ struct TriangleMesh <: Shape
             lo = min.(lo, vertex)
             hi = max.(hi, vertex)
         end
-        return new(vertices, triangles, BoundingBox(lo, hi))
+        return new(vertices, triangles, BoundingBox(lo, hi), TriangleTree(vertices, triangles))
     end
 end
 
@@ -182,38 +183,67 @@ function winding_number(mesh::TriangleMesh, x)
     point = point3(x)
     total_solid_angle = 0.0
     for triangle in mesh.triangles
-        a = sub3(mesh.vertices[triangle[1]], point)
-        b = sub3(mesh.vertices[triangle[2]], point)
-        c = sub3(mesh.vertices[triangle[3]], point)
-        length_a = norm3(a)
-        length_b = norm3(b)
-        length_c = norm3(c)
-        numerator = dot3(a, cross3(b, c))
-        denominator = length_a * length_b * length_c + dot3(a, b) * length_c + dot3(b, c) * length_a + dot3(c, a) * length_b
-        total_solid_angle += 2 * atan(numerator, denominator)
+        total_solid_angle += solid_angle(mesh.vertices[triangle[1]], mesh.vertices[triangle[2]], mesh.vertices[triangle[3]], point)
     end
     return total_solid_angle / (4 * pi)
 end
 
 """
+    fast_winding_number(mesh, x) -> Float64
+
+상자 트리로 근사한 감김수 (Barill 외 2018의 1차 식). 먼 가지의 입체각 합은 쌍극자 N·(c − x)/|c − x|³로 바꾼다.
+안·밖 판정 (문턱 1/2)에 쓴다. 정확한 값은 `winding_number`다.
+"""
+fast_winding_number(mesh::TriangleMesh, x) = solid_angle_of_node(mesh.tree, mesh.vertices, mesh.triangles, point3(x), 1) / (4 * pi)
+
+"""
     signed_distance(mesh::TriangleMesh, x)
 
 φ(x) = ±min_t |x − p_t(x)|. p_t는 삼각형 t 위의 가장 가까운 점이다.
-감김수가 1/2보다 크면 안 (음수)이다. 모든 삼각형을 차례로 본다 (O(삼각형 수)).
+감김수가 1/2보다 크면 안 (음수)이다. 상자 트리로 가까운 삼각형만 본다 (평균 O(log 삼각형 수)).
 """
 function signed_distance(mesh::TriangleMesh, x)
     point = point3(x)
-    closest_squared = Inf
-    for triangle in mesh.triangles
-        closest = closest_point_on_triangle(point, mesh.vertices[triangle[1]], mesh.vertices[triangle[2]], mesh.vertices[triangle[3]])
-        offset = sub3(point, closest)
-        closest_squared = min(closest_squared, dot3(offset, offset))
-    end
+    _, _, closest_squared = closest_triangle(mesh.tree, mesh.vertices, mesh.triangles, point)
     distance = sqrt(closest_squared)
-    if winding_number(mesh, point) > 0.5
+    if fast_winding_number(mesh, point) > 0.5
         return -distance
     end
     return distance
+end
+
+"""
+    enclosed_volume(mesh) -> Float64
+
+닫힌 삼각형 표면이 둘러싼 부피 (m³). 발산 정리: V = (1/6) Σ_t a·(b × c).
+"""
+function enclosed_volume(mesh::TriangleMesh)
+    # 원점을 첫 꼭짓점으로 옮겨 반올림 오차를 줄인다.
+    origin = mesh.vertices[1]
+    total = 0.0
+    for triangle in mesh.triangles
+        a = sub3(mesh.vertices[triangle[1]], origin)
+        b = sub3(mesh.vertices[triangle[2]], origin)
+        c = sub3(mesh.vertices[triangle[3]], origin)
+        total += dot3(a, cross3(b, c))
+    end
+    return total / 6
+end
+
+"""
+    surface_area(mesh) -> Float64
+
+삼각형 표면의 넓이 (m²). A = Σ_t |(b − a) × (c − a)| / 2.
+"""
+function surface_area(mesh::TriangleMesh)
+    total = 0.0
+    for triangle in mesh.triangles
+        a = mesh.vertices[triangle[1]]
+        b = mesh.vertices[triangle[2]]
+        c = mesh.vertices[triangle[3]]
+        total += norm3(cross3(sub3(b, a), sub3(c, a))) / 2
+    end
+    return total
 end
 
 """

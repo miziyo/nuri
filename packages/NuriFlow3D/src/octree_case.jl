@@ -34,7 +34,7 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     if haskey(params, "motion")
         throw(ArgumentError("grid.type = \"octree\" does not support moving bodies yet; use grid.type = \"uniform\""))
     end
-    shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
+    shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory, log=log) : nothing
     grid_table = get(params, "grid", Dict{String, Any}())
     fine_size = Float64(NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
         automatic_cell_size(shape, extent)
