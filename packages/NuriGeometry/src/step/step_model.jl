@@ -297,14 +297,15 @@ struct StepModel
 end
 
 """
-    read_step_model(path; tolerance_m=nothing) -> StepModel
+    read_step_model(path; tolerance_m=nothing, tolerance_ratio=1e-4) -> StepModel
 
 STEP 파일 (ISO 10303-21, AP203·AP214·AP242의 B-rep)을 읽어 입체마다 닫힌 표면을 만든다.
 길이 단위는 파일에서 읽어 m로 바꾼다.
 
-`tolerance_m`은 곡면과 삼각형 표면의 최대 거리 (m)다. `nothing`이면 입체마다 상자 대각선의 1e-4배를 쓴다.
+`tolerance_m`은 곡면과 삼각형 표면의 최대 거리 (m)다. `nothing`이면 입체마다 상자 대각선의
+`tolerance_ratio`배를 쓴다.
 """
-function read_step_model(path::AbstractString; tolerance_m::Union{Nothing, Real}=nothing)
+function read_step_model(path::AbstractString; tolerance_m::Union{Nothing, Real}=nothing, tolerance_ratio::Real=AUTO_TOLERANCE_RATIO)
     if tolerance_m !== nothing && (isnan(tolerance_m) || tolerance_m <= 0)
         throw(ArgumentError("STEP tolerance must be positive, got $(tolerance_m)"))
     end
@@ -322,7 +323,7 @@ function read_step_model(path::AbstractString; tolerance_m::Union{Nothing, Real}
     for part in parts
         solid = get!(built, part.reference.id) do
             tolerance = tolerance_m === nothing ? nothing : Float64(tolerance_m)
-            build_step_solid(file, part.units, part.reference, part.name, tolerance)
+            build_step_solid(file, part.units, part.reference, part.name, tolerance, Float64(tolerance_ratio))
         end
         push!(solids, PlacedSolid(solid, part.motion))
     end

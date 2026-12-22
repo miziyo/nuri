@@ -201,4 +201,27 @@ end
     end
 end
 
+@testset "S10 응력 기준 요소 나누기 (CalculiX)" begin
+    # 기준은 S9와 같다. 시작 격자를 바꿔도 최대 응력이 3 % 안이고, 자유도는 균일 2 mm 격자 (S9)의 1/3보다 적다.
+    # STEP 허용 오차를 줄인다: 거친 다각형 구멍은 꼭짓점에 응력이 몰린다.
+    plate = read_step(joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"); tolerance_m=1.2e-6)
+    catalog = boundary_faces(plate)
+    face(mesh, number) = face_quadrature(mesh, CadFaceSelector(catalog, [number]))
+    problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+        supports=[FixedSupport(face(mesh, number), [axis], (0.0, 0.0, 0.0)) for (number, axis) in ((1, 1), (2, 2), (5, 3))],
+        loads=[surface_load_from_pressure(face(mesh, 6), -100e6)])
+    for h in (0.008, 0.005)
+        solution, refinement = solve_stress_refined(problem_for, solid_mesh(plate, h))
+        final = refinement.steps[end]
+        stress_error = final.stress_pa / 3.1995e8 - 1
+        displacement_error = displacement_at(solution, (0.05, 0.03, 0.005))[1] / 5.53255e-5 - 1
+        @printf("SOLID3D S10 refined h=%.4f refinements=%d dof=%d stress_error=%+.4f displacement_error=%+.2e status=%s\n", h,
+                length(refinement.steps) - 1, final.dof_count, stress_error, displacement_error, refinement.status)
+        @test refinement.status == :converged
+        @test abs(stress_error) <= 0.03
+        @test abs(displacement_error) <= 2e-3
+        @test final.dof_count < 65_000
+    end
+end
+
 end

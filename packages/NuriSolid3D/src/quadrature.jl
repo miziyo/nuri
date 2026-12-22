@@ -56,7 +56,7 @@ end
 # `rule`은 ElementQuadrature 또는 잘게 나눈 임시 목록 (FinePoints)이다.
 function add_gauss_box!(rule, mesh, element, factor=1.0)
     points, weights = gauss_legendre(3)
-    h = mesh.element_size_m
+    h = element_size(mesh, element)
     for k in 1:3, j in 1:3, i in 1:3
         weight = weights[i] * weights[j] * weights[k] * (h / 2)^3 * factor
         add_point!(rule, (points[i], points[j], points[k]), weight, true, h)
@@ -71,7 +71,7 @@ shape_region(mesh::SolidMesh) = ImplicitRegion(NuriGrid3D.accelerate_shape(mesh.
 # 점은 칸 기준 좌표 [0, 1]³로 나온다.
 function cut_element_volume(mesh, region::ImplicitRegion, element, subdivision_depth)
     corner = reference_to_physical(mesh, element, (-1.0, -1.0, -1.0))
-    return NuriGrid3D.element_quadrature(region, corner, mesh.element_size_m; subdivisions=subdivision_depth, with_surface=false)
+    return NuriGrid3D.element_quadrature(region, corner, element_size(mesh, element); subdivisions=subdivision_depth, with_surface=false)
 end
 
 # 자른 부피의 적분점을 요소 기준 좌표 [−1, 1]³로 바꾸고, 가중치에 `factor`를 곱해 더한다.
@@ -91,7 +91,7 @@ const MAX_EXTRA_DEPTH = 2
 # 곡면을 평면 조각으로 바꾼 오차는 부분 칸 크기의 제곱에 비례한다. 두 깊이 d와 d − 1의 적분을 (4 I_d − I_{d−1}) / 3으로 섞어 없앤다.
 # 끝까지 두 부피가 많이 다르면 가장 깊은 적분만 쓴다. 섞으면 부피가 음수가 될 수 있기 때문이다.
 function add_shape_part!(rule, mesh, region::ImplicitRegion, element, subdivision_depth, factor)
-    h = mesh.element_size_m
+    h = element_size(mesh, element)
     coarse = cut_element_volume(mesh, region, element, max(subdivision_depth - 1, 0))
     for depth in subdivision_depth:(subdivision_depth + MAX_EXTRA_DEPTH)
         fine = cut_element_volume(mesh, region, element, depth)
@@ -154,7 +154,7 @@ function fitted_quadrature(mesh::SolidMesh, element::Integer, fine::FinePoints)
             for i in 1:node_count_1d
                 reference = (FITTING_NODES[i], FITTING_NODES[j], FITTING_NODES[k])
                 inside = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference)) <= 0
-                add_point!(rule, reference, fitted_weights[i, j, k], inside, mesh.element_size_m)
+                add_point!(rule, reference, fitted_weights[i, j, k], inside, element_size(mesh, element))
             end
         end
     end
@@ -200,25 +200,23 @@ function physical_quadrature(mesh::SolidMesh, element::Integer; subdivision_dept
     if mesh.state[element] == :inside
         return add_gauss_box!(rule, mesh, element)
     end
-    return add_cut_volume!(rule, cut_element_volume(mesh, region, element, subdivision_depth), 1.0, mesh.element_size_m)
+    return add_cut_volume!(rule, cut_element_volume(mesh, region, element, subdivision_depth), 1.0, element_size(mesh, element))
 end
 
 """
     mesh_quadrature(mesh; subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT) -> Vector{ElementQuadrature}
 
-`mesh.active_elements` 순서의 적분점. 안 요소는 모두 같은 규칙 하나를 함께 쓴다.
+`mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소는 규칙 하나를 함께 쓴다.
 """
 function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                          fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     region = shape_region(mesh)
-    shared_inside = nothing
+    shared_inside = Dict{Int, ElementQuadrature}()
     rules = ElementQuadrature[]
     for element in mesh.active_elements
         if mesh.state[element] == :inside
-            if shared_inside === nothing
-                shared_inside = element_quadrature(mesh, element; region=region)
-            end
-            push!(rules, shared_inside)
+            rule = get!(() -> element_quadrature(mesh, element; region=region), shared_inside, mesh.elements[element].level)
+            push!(rules, rule)
         else
             push!(rules, element_quadrature(mesh, element; subdivision_depth=subdivision_depth,
                                             fictitious_weight=fictitious_weight, region=region))

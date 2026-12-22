@@ -59,6 +59,7 @@
 | 110 | STL·STEP 형상의 모서리를 정확히 자르기 (2026-12-22) | NuriGeometry, NuriHeat3D | STEP 판 열전도: CalculiX와 최대 0.0067 K |
 | 111 | CAD 면 번호로 경계 조건 주기: `faces = [3]`, 명령 `nuri.jl faces` (2026-12-22) | NuriGeometry, NuriHeat3D, NuriSolid3D | 열전도: 영역으로 준 해와 7e-7 K. 구조: 압력 관이 Lamé 해와 0.3 % 안 |
 | 112 | 구멍 가장자리 응력을 CalculiX와 비교, 구조도 형상을 정확히 자르기, 빠른 풀이기 (2026-12-22) | NuriGrid3D, NuriHeat3D, NuriSolid3D | 최대 응력: 요소 5 mm에서 +5.1 %, 2 mm에서 +2.9 %. 모서리 변위 0.05 % 안 |
+| 113 | 구조: 최대 응력 근처의 요소만 자동으로 나누기, 믿을 수 없는 응력 경고 (2026-12-22) | NuriSolid3D, NuriGeometry | 구멍 판 최대 응력: 자유도 2.5만으로 CalculiX와 +1.5 % (균일 격자는 20만으로 +2.9 %) |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -86,7 +87,7 @@
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸은 끝났다 (작업 108, 108b, 108c). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교는 끝났다 (작업 109~112). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기는 끝났다 (작업 109~113). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -119,9 +120,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 112 다음, 2026-12-22)
+#### STEP CAD 이어서 하기 (작업 113 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `109-step-import.md`, `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `109-step-import.md`, `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -131,16 +132,18 @@
 - 열전도와 구조는 STEP·STL의 모서리를 정확히 자른다 (`packages/NuriGrid3D/src/cut_quadrature.jl`을 같이 쓴다). 예: `examples/heat3d/plate_hole_step.toml`.
 - 구조는 최대 응력을 형상 표면에서도 재고, 그 자리를 결과에 적는다. 구멍 뚫린 판에서 CalculiX보다 3~8 % 크다 (요소 2~5 mm, 구멍 반지름 8 mm).
 - 구조의 기본 풀이기는 `MultifrontalLDLT`다. 20만 자유도를 약 16초에 푼다.
+- 구조는 최대 응력 근처의 요소를 스스로 나누며 다시 푼다 (`[mesh] stress_refinement`). 요소 크기가 자동이면 켜진다. 예: `examples/solid3d/plate_hole_pull.toml`.
+- 요소를 줄일수록 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **구조: 응력이 큰 곳만 요소를 작게 나누기.**
-   - 까닭: 지금 구조 격자는 크기가 하나다. 최대 응력을 3 % 안으로 구하려면 부품 전체를 작은 요소로 채워야 한다. 큰 부품에서는 느리다.
-   - 시작할 곳: 열전도의 매달린 절점 처리 `packages/NuriHeat3D/src/q1_space.jl`과 목표 기준 세분화 `goal_refinement.jl`. 구조는 `background_mesh.jl` (균일 격자), `mechanics.jl` (조립), `goals.jl` (목표값과 쌍대 해).
-   - 합격 기준 제안: 구멍 뚫린 판에서 최대 응력 3 % 안을 균일 2 mm 격자의 1/3보다 적은 자유도로 얻는다. 고른 인장 시험은 매달린 절점이 있어도 통과한다.
-2. **구조: 응력 값을 믿을 수 없는 자리 알려 주기.** 오목한 날카로운 모서리와 고정 면 가장자리의 응력은 요소를 줄일수록 커진다. 최대 응력의 자리가 그런 곳이면 결과에 주의를 적는다. `largest_von_mises`가 자리를 준다. STEP의 모서리 각은 `boundary_faces`에서 구한다.
-3. **유동 경계 조건의 면 번호.** `NuriGeometry.boundary_faces`와 `FaceRegion`을 그대로 쓴다. 유동은 지금 몸 표면에 no-slip만 주므로, 움직이는 벽이나 유입면이 필요할 때 한다.
-4. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
+1. **구조: 믿을 수 없는 자리를 빼고 진짜 최대 응력 찾기.**
+   - 까닭: 완전히 고정한 면의 가장자리는 이론 응력이 무한대다. 이런 부품은 많다. 지금은 경고만 하고, 구멍 같은 진짜 위험한 곳은 나누지 않는다.
+   - 시작할 곳: `packages/NuriSolid3D/src/stress_refinement.jl` (`solve_stress_refined`, `:growing` 상태), `static_solve.jl`의 `element_stress_peaks`.
+   - 할 일: 응력이 무한대인 모서리 (고정 면의 가장자리, 오목한 날카로운 모서리)를 형상에서 찾는다. 그 둘레의 정한 거리 안은 최대 응력에서 뺀다. 결과에 뺀 자리와 나머지의 최대 응력을 함께 적는다.
+   - 합격 기준 제안: 한쪽 면을 완전히 고정한 구멍 뚫린 판에서 구멍 가장자리 응력이 CalculiX와 3 % 안이고, 고정 면 가장자리는 "뺀 자리"로 나온다.
+2. **유동 경계 조건의 면 번호.** `NuriGeometry.boundary_faces`와 `FaceRegion`을 그대로 쓴다. 유동은 지금 몸 표면에 no-slip만 주므로, 움직이는 벽이나 유입면이 필요할 때 한다.
+3. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
 
 주의점:
 
@@ -153,6 +156,8 @@
 - 잘린 요소의 적분은 두 깊이를 섞는다 (`add_shape_part!`). 두 부피가 1 %보다 많이 다르면 섞으면 안 된다. 부피가 음수가 되어 특징 영향 추정이 틀린다.
 - CalculiX 구조 기준값을 다시 만드는 방법은 `benchmarks/calculix/solid3d_plate_hole/README.md`에 있다.
 - 시험을 여러 개 같이 돌릴 때 Julia를 4개 넘게 켜지 않는다. 메모리 15 GB에서 하나가 죽은 적이 있다.
+- 섞인 격자에서 요소 크기는 `mesh.element_size_m`이 아니라 `element_size(mesh, element)`다. 강성을 분해할 때는 `factorize_stiffness`가 아니라 `factorize_system`을 쓴다.
+- 요소가 STEP 다각형의 변보다 작아지면 꼭짓점의 가짜 응력을 본다. 요소를 나눌 때는 STEP 허용 오차 비율 1e-5를 쓴다 (`REFINED_STEP_TOLERANCE_RATIO`).
 
 ### 열린 질문
 

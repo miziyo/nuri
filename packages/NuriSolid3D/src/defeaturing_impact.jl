@@ -251,14 +251,12 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
     # 격자 상자는 경계 표본 상자보다 2 h_s 넓다 (경계로 옮긴 표본 점이 격자 밖으로 나가지 않도록).
     mesh_region = expand_box(region, 2 * spacing)
     covering_mesh = local_feature_mesh(ShapeIntersection(original, box_shape(mesh_region)), mesh_region, cells_across)
-    mesh = SolidMesh(feature_shape, covering_mesh.origin, covering_mesh.element_size_m, covering_mesh.dims,
-                     fill(:cut, length(covering_mesh.state)), covering_mesh.volume_fraction,
-                     covering_mesh.active_elements, covering_mesh.grid_node_to_node, covering_mesh.node_count)
+    mesh = with_cut_shape(covering_mesh, feature_shape)
     rules = mesh_quadrature(mesh)
     N = 3 * mesh.node_count
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     local_problem = SolidProblem(mesh, problem0.material, rules, element_dofs, spzeros(N, N), zeros(N), zeros(N),
-                                 SurfaceSelector[])
+                                 SurfaceSelector[], nothing)
     stiffness, _ = assemble_system(local_problem, zeros(N), false)
     locator = FieldLocator(problem0)
     step_m = problem0.mesh.element_size_m / 4

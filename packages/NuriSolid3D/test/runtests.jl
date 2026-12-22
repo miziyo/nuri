@@ -411,3 +411,4 @@ end
 end
 
 include("cad_face_test.jl")
+include("stress_refinement_test.jl")
