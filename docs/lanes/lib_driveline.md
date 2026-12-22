@@ -17,12 +17,13 @@
 
 ### 지금 상태
 
-- 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65.
+- 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #65. 215 Modal 벨트는 PR #PR215.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:
   1. (213에서 끝남) SI Combustion Cylinder `SICombustionCylinder` (NuriSystem 블록, 가변 내부 상태), Spark Ignition
      Engine `SparkIgnitionEngine` (`add_spark_ignition_engine!` + `connect_spark_ignition_engine!`). 크랭크 위치 뜀 때문에
      각 문턱 감시 함수는 sin(π (θ − X) / 360)이다.
-  2. (211에서 끝남) Belt Pulley: 이상·연속 마찰. Modal 마찰은 미룸 (탐침 한계식: 정지 F_drive (1 − e^(−μs θ)), 미끄럼 μk/μs 배).
+  2. (211, 215에서 끝남) Belt Pulley: 이상·연속·Modal 마찰. Modal은 고착·미끄럼 모드이고 공통 훅
+     `rechecks_after_event`로 고착 순간 바로 반대 미끄럼을 처리한다 (`docs/tasks/215-driveline-belt-pulley-modal.md`).
   3. (212에서 끝남) Transmission `GearTransmission`: 이상 기어 + F 쪽 마찰 클러치 (미끄럼 1000, 고착 한계 2000 N·m).
   4. (212에서 끝남) 9-Speed `NineSpeedTransmission` (하위 블록 17줄). 탐침 결과 9단 안 도그 클러치 A, F는 two-mode가
      아니라 마찰 근사 (PS 위치 연결)다: x = 0.01 y [m], tK = 1000 (x − 6 mm) / 7 mm. 고착 한계 1.1 tK는 가정이다.
@@ -33,8 +34,10 @@
 
 1. (214에서 끝남) CLI 등록 50개 (`case_registry.jl`, 키는 Simscape 매개변수 이름, 값은 SI). 남은 것: 변속기 7종,
    SI 엔진, 잡음 원천, 타이어는 케이스 블록 type이 따로 필요하다 (`docs/tasks/214-driveline-case-registry.md`).
-2. 미룸 목록: Belt Pulley Modal 마찰, Transmission 손실·시간 전환, 9단 도그 클러치 고착 한계 확인 (1.1 tK 가정),
-   9단 탐침 2단 진입 1.55 s ω_F 0 하강 원인 (PC `local/probes_sdl/nine_g012.csv`), SI 엔진 2~4기통·분사 시간 입력 비교.
+2. 미룸 목록 (215부터 차례로): Belt Pulley Modal 마찰 (215 끝), Transmission 손실 (216, PC 탐침: 받는 쪽 토크가
+   주는 쪽의 η배, constant는 후진도 같은 η, gear 모델만 reverse_efficiency), 9단 Simscape 기록 비교 (217, PC 확인:
+   도그 고착 한계 1.1 tK는 블록 내부 고정 상수, 1.522~1.564 s ω_F = 0은 브레이크 C, D, 도그 F가 함께 고착되는 Simscape
+   자체 현상), 잡음 원천 (218, PC 확인: 평균 0 정규, σ = √(P / (2 T_s)), T_s마다 새 값), SI 엔진 2~4기통·분사 시간 입력 비교.
 3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
 
 ### PC 자료 받는 법
@@ -110,3 +113,4 @@
 | 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
 | 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #62 | 통과 (E1 6.1e-6) |
 | 214 케이스 파일 (CLI) 등록 50개 | 0 | #65 | 해당 없음 |
+| 215 Belt Pulley Modal 마찰, 공통 훅 `rechecks_after_event` | 0 (기존 1개 고침) | #PR215 | 대기 |

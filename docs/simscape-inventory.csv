@@ -597,7 +597,7 @@ library,section,group,block,path,benchmark
 "Simscape Driveline","Couplings & Drives","","Air Spring","sdl_lib/Couplings & Drives/Air Spring","bench_ropes_springs (202b R1~R4)"
 "Simscape Driveline","Couplings & Drives","","Bearing","sdl_lib/Couplings & Drives/Bearing","G3 G4 bench_engine_parts"
 "Simscape Driveline","Couplings & Drives","","Belt Drive","sdl_lib/Couplings & Drives/Belt Drive","K3 bench_drives"
-"Simscape Driveline","Couplings & Drives","","Belt Pulley","sdl_lib/Couplings & Drives/Belt Pulley","K8 K9 bench_drives"
+"Simscape Driveline","Couplings & Drives","","Belt Pulley","sdl_lib/Couplings & Drives/Belt Pulley","K8 K9 K10 bench_drives"
 "Simscape Driveline","Couplings & Drives","","Cable","sdl_lib/Couplings & Drives/Cable","bench_ropes_springs (202b R1~R4)"
 "Simscape Driveline","Couplings & Drives","","Chain Drive","sdl_lib/Couplings & Drives/Chain Drive","K1 K2 bench_drives"
 "Simscape Driveline","Couplings & Drives","","Flexible Shaft","sdl_lib/Couplings & Drives/Flexible Shaft","bench_couplings (202 C1~C4)"
