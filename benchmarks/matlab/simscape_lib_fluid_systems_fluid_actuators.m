@@ -9,9 +9,10 @@ function model = simscape_lib_fluid_systems_fluid_actuators(output_folder, name)
 %   피스톤 R에 질량 5 kg, R–바닥에 스프링 2e3 N/m (시작 변형 0.02 m)·감쇠기 200 N·s/m, 운동 센서 (offset 0.02 m).
 %   작동기: S_A 1e-3, S_B 6e-4 m^2, 사체적 1e-4 m^3, 행정 0.1 m, 멈춤 강성 1e7, 감쇠 1e3, 전이 1e-4 m, x0 0.02 m,
 %   방 A 시작 압력 p_atm + 2e3*0.02/1e-3, 방 B 대기압, 시작 온도 293.15 K. 기체·습공기 포트 A, B 면적 1e-4 m^2.
-%   물성: TL은 기본 물 표 (섞인 공기 0.5 %), G와 MA는 물성 블록 없이 기본값.
-% 추정: 포트 순서 (IL 작동기에서 옮김) 단동 LConn [C A], RConn [p R H], 복동 LConn [C A], RConn [p R B HA HB].
-%   기체·습공기 포트 면적 이름 (area_A, area_B), 시작 온도 이름 (T0, T0_A, T0_B), 원천 일률 열거.
+%   물성: TL은 기본 물 표 (섞인 공기 0.5 %), G는 물성 블록 없이 기본값, MA는 Nuri 기본 표 (moist_air_basic_models('P0')의 매개변수).
+%   원천 포트 면적도 1e-4 m^2다 (Nuri 시험 모델과 같게, 블록 기본값은 0.01).
+% R2026a 블록에서 확인: 포트는 단동 LConn [H C A], RConn [p R], 복동 LConn [HA C A], RConn [p HB R B] (IL 작동기와 다르다).
+%   시작 압력·온도 이름은 TL과 G가 p0, T0 (_A, _B), MA가 p_init, T_init (_A, _B)다. 저장조 면적은 TL이 area, G와 MA가 area_A다.
 %   틀리면 대화 상자 이름 목록을 오류 문구에 넣는다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: v [m/s], x [m], p_A [Pa], T_A [K], (복동) p_B [Pa], T_B [K].
@@ -64,6 +65,9 @@ switch name(1)
             'area', num(port_area)};
         port_areas = {};
         port_areas_double = {};
+        reservoir = {'area', num(port_area)};
+        source_areas = {'area', num(port_area)};
+        initial_names = {'p0', 'T0'};
     case 'G'
         medium = 'Gas';
         suffix = '(G)';
@@ -74,16 +78,24 @@ switch name(1)
             'area', num(port_area)};
         port_areas = {'area_A', num(port_area), 'area_A_unit', 'm^2'};
         port_areas_double = {'area_A', num(port_area), 'area_A_unit', 'm^2', 'area_B', num(port_area), 'area_B_unit', 'm^2'};
+        reservoir = {'area_A', num(port_area)};
+        source_areas = {'area_A', num(port_area), 'area_B', num(port_area)};
+        initial_names = {'p0', 'T0'};
     otherwise
         medium = 'Moist Air';
         suffix = '(MA)';
         library = 'fl_lib/Moist Air/';
-        properties = {};
+        % Nuri 기본 습공기 표 (moist_air_tables.csv)를 준다. Simscape 기본 표는 포화 압력이 5e-5만큼 달라 결과가 1e-3까지 벌어진다.
+        reference_model = moist_air_basic_models('P0');
+        properties = {[library 'Utilities/Moist Air Properties (MA)'], reference_model.blocks{1}.params, {'n0'}, {'R1'}, {}, [], {}, {}};
         inflow = [1.5e-3 1.5e-3];
         resistance = {'delta_p_nominal', num(6e5), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(3e-3), ...
             'area', num(port_area)};
         port_areas = {'area_A', num(port_area), 'area_A_unit', 'm^2'};
         port_areas_double = {'area_A', num(port_area), 'area_A_unit', 'm^2', 'area_B', num(port_area), 'area_B_unit', 'm^2'};
+        reservoir = {'area_A', num(port_area)};
+        source_areas = {'area_A', num(port_area), 'area_B', num(port_area)};
+        initial_names = {'p_init', 'T_init'};
 end
 F = ['SimscapeFluids_lib/' medium '/Actuators/'];
 stop = {'stroke', num(0.1), 'stroke_unit', 'm', 'stiff_coeff', num(1e7), 'damping_coeff', num(1e3), ...
@@ -93,24 +105,27 @@ if double
     actuator = [{'piston_area_A', num(1e-3), 'piston_area_A_unit', 'm^2', 'piston_area_B', num(6e-4), ...
         'piston_area_B_unit', 'm^2', 'dead_volume_A', num(1e-4), 'dead_volume_A_unit', 'm^3', ...
         'dead_volume_B', num(1e-4), 'dead_volume_B_unit', 'm^3', 'x0', num(start), 'x0_unit', 'm', ...
-        'p0_A', num(p_A), 'p0_A_unit', 'Pa', 'p0_B', num(p_atm), 'p0_B_unit', 'Pa', ...
-        'T0_A', num(293.15), 'T0_A_unit', 'K', 'T0_B', num(293.15), 'T0_B_unit', 'K'}, port_areas_double, stop];
+        [initial_names{1} '_A'], num(p_A), [initial_names{1} '_A_unit'], 'Pa', ...
+        [initial_names{1} '_B'], num(p_atm), [initial_names{1} '_B_unit'], 'Pa', ...
+        [initial_names{2} '_A'], num(293.15), [initial_names{2} '_A_unit'], 'K', ...
+        [initial_names{2} '_B'], num(293.15), [initial_names{2} '_B_unit'], 'K'}, port_areas_double, stop];
     actuator_nodes = {'a', 'b', 'r', 'g', 'ha', 'hb'};
-    selectors = {'L2', 'R3', 'R2', 'L1', 'R4', 'R5'};
+    selectors = {'L3', 'R4', 'R3', 'L2', 'L1', 'R2'};
 else
     block = ['Single-Acting Actuator ' suffix];
     actuator = [{'piston_area', num(1e-3), 'piston_area_unit', 'm^2', 'dead_volume', num(1e-4), 'dead_volume_unit', 'm^3', ...
-        'x0', num(start), 'x0_unit', 'm', 'p0', num(p_A), 'p0_unit', 'Pa', 'T0', num(293.15), 'T0_unit', 'K'}, ...
+        'x0', num(start), 'x0_unit', 'm', initial_names{1}, num(p_A), [initial_names{1} '_unit'], 'Pa', ...
+        initial_names{2}, num(293.15), [initial_names{2} '_unit'], 'K'}, ...
         port_areas, stop];
     actuator_nodes = {'a', 'r', 'g', 'h'};
-    selectors = {'L2', 'R2', 'L1', 'R3'};
+    selectors = {'L3', 'R2', 'L2', 'L1'};
 end
 sensor = {'temperature', 'true'};
-source = {'power_spec', 'foundation.enum.power_spec.none'};
+source = [{'power_spec', 'foundation.enum.power_spec.none'}, source_areas];
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1, R2), 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
 % 작동기의 위치 출력 p는 잇지 않는다. 열 포트 절점 h, ha, hb에는 아무것도 잇지 않는다.
 blocks = {
-    {[library 'Elements/Reservoir ' suffix], {'area', num(port_area)}, {'n0'}, {'L1'}, {}, [], {}, {}}
+    {[library 'Elements/Reservoir ' suffix], reservoir, {'n0'}, {'L1'}, {}, [], {}, {}}
     {[library 'Sources/Flow Rate Source ' suffix], source, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
     {[library 'Elements/Flow Resistance ' suffix], resistance, {'a', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}}
     {[TM 'Mass'], {'mass', num(5), 'mass_unit', 'kg'}, {'r'}, {'X1'}, {}, [], {}, {}}
