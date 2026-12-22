@@ -30,7 +30,7 @@ function il_storage_jacobian_mismatches(component, z, x, u)
     return findall(abs.(jacobian - difference_jacobian) .> allowed)
 end
 
-function il_storage_derivative(component, z, x, u)
+function il_storage_derivative(component, z, x, u; mode=0)
     fluid = NuriNetwork.IsothermalLiquidFluid(; IL_ACCUMULATORS_FLUID...)
     ports = length(NuriNetwork.port_domains(component))
     component = NuriNetwork.with_domain_parameters(component, ntuple(_ -> fluid, ports))
@@ -38,8 +38,8 @@ function il_storage_derivative(component, z, x, u)
     dx = zeros(1)
     y = zeros(2)
     point = NuriNetwork.NetworkPoint(z, x, u, 0.0)
-    NuriNetwork.state_derivatives!(dx, component, view, point, nothing)
-    NuriNetwork.component_outputs!(y, component, view, point, nothing)
+    NuriNetwork.state_derivatives!(dx, component, view, point, mode)
+    NuriNetwork.component_outputs!(y, component, view, point, mode)
     return dx[1], y
 end
 
@@ -63,15 +63,15 @@ end
         gas = GasChargedAccumulatorIL(; initial_pressure_Pa=2e6)
         V = only(NuriNetwork.initial_states(gas))
         # p_G V_G^k = p_pr V_T^k.
-        @test 1.101325e6 * (8e-3 / (8e-3 - V))^1.4 ≈ 2e6 rtol = 1e-12
+        @test 1e6 * (8e-3 / (8e-3 - V))^1.4 ≈ 2e6 rtol = 1e-12
         # 아래 멈춤: V_L < 0에서 p = p_G + K_s V_L.
         pressure, slope = NuriNetwork.accumulator_pressure(gas, -1e-6)
-        @test pressure ≈ 1.101325e6 * (8e-3 / (8e-3 + 1e-6))^1.4 - 1e4 rtol = 1e-12
-        @test slope ≈ 1e10 + 1.4 * 1.101325e6 * (8e-3 / (8e-3 + 1e-6))^1.4 / (8e-3 + 1e-6) rtol = 1e-12
+        @test pressure ≈ 1e6 * (8e-3 / (8e-3 + 1e-6))^1.4 - 1e4 rtol = 1e-12
+        @test slope ≈ 1e10 + 1.4 * 1e6 * (8e-3 / (8e-3 + 1e-6))^1.4 / (8e-3 + 1e-6) rtol = 1e-12
         spring = SpringLoadedAccumulatorIL(; initial_pressure_Pa=3.5e6)
         V = only(NuriNetwork.initial_states(spring))
         # 위 멈춤: p = p_max + (K_spring + K_s)(V_L − V_C), K_spring = 2e6/8e-3.
-        @test V ≈ 8e-3 + (3.5e6 - 3.01325e6) / (1e10 + 2e6 / 8e-3) rtol = 1e-12
+        @test V ≈ 8e-3 + (3.5e6 - 3e6) / (1e10 + 2e6 / 8e-3) rtol = 1e-12
         @test NuriNetwork.initial_states(SpringLoadedAccumulatorIL(; initial_liquid_volume_m3=2e-3)) == [2e-3]
     end
 
@@ -87,18 +87,31 @@ end
         @test derivative ≈ flow / capacity rtol = 1e-12
         derivative, _ = il_storage_derivative(GasChargedAccumulatorIL(; dynamic_compressibility=false), [pressure, flow],
             [V], Float64[])
-        @test derivative ≈ flow / NuriNetwork.liquid_density(fluid, 1.101325e6) rtol = 1e-12
-        # 탱크: ρ(P) V̇ = Σ ṁ, 출력 (V, L).
+        @test derivative ≈ flow / NuriNetwork.liquid_density(fluid, 1e6) rtol = 1e-12
+        # 탱크: 질량 상태 Ṁ = Σ ṁ, 출력 (V = M/ρ(P), L).
         tank = TankIL(; inlet_heights_m=[0.1, 0.2], inlet_areas_m2=[0.01, 0.02], pressure_spec=:specified,
-            tank_pressure_Pa=2e5, tank_area_m2=0.5)
-        derivative, outputs = il_storage_derivative(tank, [2e5, 2e5, 0.3, -0.1], [0.4], Float64[])
-        @test derivative ≈ 0.2 / NuriNetwork.liquid_density(fluid, 2e5) rtol = 1e-12
-        @test outputs == [0.4, 0.8]
+            tank_pressure_Pa=2e5, tank_area_m2=0.5, initial_volume_m3=0.4)
+        mass = only(NuriNetwork.initial_states(NuriNetwork.with_domain_parameters(tank, (fluid, fluid))))
+        @test mass ≈ 0.4 * NuriNetwork.liquid_density(fluid, 2e5) rtol = 1e-12
+        derivative, outputs = il_storage_derivative(tank, [2e5, 2e5, 0.3, -0.1], [mass], Float64[])
+        @test derivative ≈ 0.2 rtol = 1e-12
+        @test outputs ≈ [0.4, 0.8] rtol = 1e-12
+        # 빈 탱크 모드 (1)는 더 비지 않는다. 감시 함수: 모드 0은 −M, 모드 1은 Σ ṁ.
+        derivative, _ = il_storage_derivative(tank, [2e5, 2e5, 0.1, -0.3], [0.0], Float64[]; mode=1)
+        @test derivative == 0
+        guard_view = NuriNetwork.LocalView([1, 2], 3:4, 1:1, 1:0, 1:2, 1:1)
+        guard = zeros(1)
+        guard_point = NuriNetwork.NetworkPoint([2e5, 2e5, 0.1, -0.3], [5.0], Float64[], 0.0)
+        NuriNetwork.guards!(guard, tank, guard_view, guard_point, 0)
+        @test guard[1] == -5.0
+        NuriNetwork.guards!(guard, tank, guard_view, guard_point, 1)
+        @test guard[1] ≈ -0.2 rtol = 1e-12
         tabulated = TankIL(; volume_spec=:tabulated, level_table_m=[0, 3, 5], volume_table_m3=[0, 4, 6])
-        _, outputs = il_storage_derivative(tabulated, [1e5, 0.0], [5.0], Float64[])
+        density = NuriNetwork.liquid_density(fluid, 101325.0)
+        _, outputs = il_storage_derivative(tabulated, [1e5, 0.0], [5.0 * density], Float64[])
         @test outputs[2] ≈ 4 rtol = 1e-12
         # 끝 구간 직선 연장.
-        _, outputs = il_storage_derivative(tabulated, [1e5, 0.0], [7.0], Float64[])
+        _, outputs = il_storage_derivative(tabulated, [1e5, 0.0], [7.0 * density], Float64[])
         @test outputs[2] ≈ 6 rtol = 1e-12
     end
 
@@ -107,18 +120,19 @@ end
         tank = TankIL(; inlet_heights_m=[0.1, 1.5], inlet_areas_m2=[1e-3, 1e-3], tank_area_m2=1)
         level = 1.0
         density = NuriNetwork.liquid_density(fluid, 101325.0)
+        mass = density * level
         static = 101325.0 + density * 9.81 * (level - 0.1)
         # 들어오는 흐름: p_A = P + ρ g (L − h). 포트 B는 높이 위라 p_B = P.
-        residual, _ = il_storage_residual(tank, [static, 101325.0, 0.5, 0.0], [level], Float64[])
+        residual, _ = il_storage_residual(tank, [static, 101325.0, 0.5, 0.0], [mass], Float64[])
         @test abs(residual[3]) < 1e-9
         @test abs(residual[4]) < 1e-9
-        # 나가는 흐름: p_A = P + ρ g (L − h) − ṁ²/(2 ρ(p_A) A²).
+        # 나가는 흐름: p_A = P + ρ g (L − h) − ṁ²/(2 ρ(P) A²).
         flow = -0.8
         port = static - 300.0
-        residual, _ = il_storage_residual(tank, [port, 101325.0, flow, 0.0], [level], Float64[])
-        @test residual[3] ≈ port - static + flow^2 / (2 * NuriNetwork.liquid_density(fluid, port) * 1e-6) rtol = 1e-12
+        residual, _ = il_storage_residual(tank, [port, 101325.0, flow, 0.0], [mass], Float64[])
+        @test residual[3] ≈ port - static + flow^2 / (2 * density * 1e-6) rtol = 1e-12
         # 입력 압력.
-        residual, _ = il_storage_residual(TankIL(; pressure_spec=:input, inlet_heights_m=[2.0]), [3e5, 0.1], [level], [3e5])
+        residual, _ = il_storage_residual(TankIL(; pressure_spec=:input, inlet_heights_m=[2.0]), [3e5, 0.1], [mass], [3e5])
         @test abs(residual[2]) < 1e-9
     end
 
@@ -128,7 +142,7 @@ end
         end
         tank = TankIL(; inlet_heights_m=[0.1, 0.4], inlet_areas_m2=[1e-3, 2e-3], tank_area_m2=1)
         for z in ([1.1e5, 1.05e5, 0.4, -0.7], [1.2e5, 1.0e5, -0.3, 0.6])
-            @test isempty(il_storage_jacobian_mismatches(tank, z, [0.5], Float64[]))
+            @test isempty(il_storage_jacobian_mismatches(tank, z, [450.0], Float64[]))
         end
     end
 

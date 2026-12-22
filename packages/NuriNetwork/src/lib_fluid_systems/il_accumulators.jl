@@ -33,7 +33,7 @@ function accumulator_initial_pressure(initial_pressure_Pa)
 end
 
 """
-    GasChargedAccumulatorIL(; capacity_m3=8e-3, dead_volume_m3=4e-5, precharge_pressure_Pa=1.101325e6,
+    GasChargedAccumulatorIL(; capacity_m3=8e-3, dead_volume_m3=4e-5, precharge_pressure_Pa=1e6,
         specific_heat_ratio=1.4, stiffness_Pa_m3=1e10, dynamic_compressibility=true, initial_liquid_volume_m3=0,
         initial_pressure_Pa=nothing)
 
@@ -43,10 +43,11 @@ end
 p_HS = K_s (V_L − V_C) (V_L ≥ V_C), K_s V_L (V_L ≤ 0), 그 밖에는 0이다.
 질량 보존: 압축성이 있으면 (dρ/dp V_L dp_I/dV_L + ρ(p_I)) dV_L/dt = ṁ_A,
 없으면 ρ₀ dV_L/dt = ṁ_A, ρ₀ = ρ(p_pr)다. dp_I/dV_L = k p_G/V_G (+ K_s, 멈춤 안)이다.
+압력은 절대압이다 (Simscape 기본값 p_pr 1 MPa, PC 확인 2026-12-22).
 시작 상태: initial_pressure_Pa가 있으면 p_I(V_L) = 그 값을 이분법으로 풀고, 없으면 initial_liquid_volume_m3다.
 검사: V_T > 0, 0 < V_dead < V_T, p_pr > 0, k ≥ 1, K_s > 0.
 """
-function GasChargedAccumulatorIL(; capacity_m3=8e-3, dead_volume_m3=4e-5, precharge_pressure_Pa=1.101325e6,
+function GasChargedAccumulatorIL(; capacity_m3=8e-3, dead_volume_m3=4e-5, precharge_pressure_Pa=1e6,
         specific_heat_ratio=1.4, stiffness_Pa_m3=1e10, dynamic_compressibility=true, initial_liquid_volume_m3=0,
         initial_pressure_Pa=nothing)
     capacity_m3 = positive_liquid_parameter(capacity_m3, :capacity_m3)
@@ -68,7 +69,7 @@ function GasChargedAccumulatorIL(; capacity_m3=8e-3, dead_volume_m3=4e-5, precha
 end
 
 """
-    SpringLoadedAccumulatorIL(; capacity_m3=8e-3, preload_pressure_Pa=1.01325e6, full_pressure_Pa=3.01325e6,
+    SpringLoadedAccumulatorIL(; capacity_m3=8e-3, preload_pressure_Pa=1e6, full_pressure_Pa=3e6,
         stiffness_Pa_m3=1e10, dynamic_compressibility=true, initial_liquid_volume_m3=0, initial_pressure_Pa=nothing)
 
 스프링 축압기 (Simscape Spring-Loaded Accumulator (IL))다. 액체 부피 V_L (상태), 최대 부피 V_C다.
@@ -78,7 +79,7 @@ end
 ρ₀ = ρ(p_pr)다. dp_I/dV_L = K_spring (+ K_s, 멈춤 안)이다.
 검사: V_C > 0, 0 < p_pr < p_max, K_s > 0.
 """
-function SpringLoadedAccumulatorIL(; capacity_m3=8e-3, preload_pressure_Pa=1.01325e6, full_pressure_Pa=3.01325e6,
+function SpringLoadedAccumulatorIL(; capacity_m3=8e-3, preload_pressure_Pa=1e6, full_pressure_Pa=3e6,
         stiffness_Pa_m3=1e10, dynamic_compressibility=true, initial_liquid_volume_m3=0, initial_pressure_Pa=nothing)
     capacity_m3 = positive_liquid_parameter(capacity_m3, :capacity_m3)
     preload_pressure_Pa = positive_liquid_parameter(preload_pressure_Pa, :preload_pressure_Pa)
@@ -213,15 +214,16 @@ const TANK_VOLUME_SPECS = (:constant_area, :tabulated)
 """
     TankIL(; inlet_heights_m=[0.1], inlet_areas_m2=[0.01], pressure_spec=:atmospheric, tank_pressure_Pa=101325,
         volume_spec=:constant_area, tank_area_m2=1, level_table_m=[0, 3, 5], volume_table_m3=[0, 4, 6],
-        gravity_m_s2=9.81, initial_volume_m3=1)
+        gravity_m_s2=9.81, initial_volume_m3=1, initial_pressure_Pa=nothing)
 
-Simscape Tank (IL)이다. 포트는 입구 개수 N (1–6)만큼 A, B, …이고, 상태는 액체 부피 V [m³]다.
+Simscape Tank (IL)이다. 포트는 입구 개수 N (1–6)만큼 A, B, …이고, 상태는 액체 질량 M [kg]이다.
 탱크 압력 P: `:atmospheric`는 유체의 대기압, `:specified`는 tank_pressure_Pa, `:input`은 입력 u [Pa]다.
-질량 보존: ρ(P) dV/dt = Σ ṁ_i (탱크 압력의 시간 미분은 넣지 않는다).
+질량 보존: dM/dt = Σ ṁ_i, 부피 V = M/ρ(P). 빈 탱크 (M이 0으로 내려온 뒤 Σ ṁ_i < 0인 동안, 모드 1)에서는 dM/dt = 0이다 (포트 유량은 그대로).
 액체 높이 L: 단면적 일정이면 V/A_tank, 표면 (V 표, L 표) 1차 보간 (끝 구간 직선 연장)이다.
 포트 i 압력: p_i = P + ρ(P) g max(L − h_i, 0) − p_dyn,i. 나가는 흐름 (ṁ_i < 0)에서
-p_dyn,i = ½ ρ_i v_i² = ṁ_i²/(2 ρ(p_i) A_i²), 들어오는 흐름에서는 0이다 (입구 손실 없음, 급확대로 운동량 소실).
-출력: (V [m³], L [m]).
+p_dyn,i = ṁ_i²/(2 ρ(P) A_i²), 들어오는 흐름에서는 0이다 (입구 손실 없음, 급확대로 운동량 소실).
+시작 질량 M(0) = ρ(P₀) V(0)다. P₀는 지정 압력 또는 대기압이고, `:input`이면 initial_pressure_Pa (없으면 대기압)다.
+출력: (V [m³], L [m]). Simscape 대조 (PC, 2026-12-22): 질량 상태, 동압 밀도 ρ(P), 빈 탱크 멈춤.
 검사: 1 ≤ N ≤ 6, 면적 > 0, A_tank > 0, 표는 같은 길이 ≥ 2이고 엄격히 증가, g > 0, V(0) ≥ 0.
 """
 struct TankIL{N} <: Component
@@ -235,6 +237,7 @@ struct TankIL{N} <: Component
     volume_table_m3::Vector{Float64}
     gravity_m_s2::Float64
     initial_volume_m3::Float64
+    initial_pressure_Pa::Union{Nothing, Float64}
     fluid::IsothermalLiquidFluid
 end
 
@@ -254,7 +257,7 @@ end
 
 function TankIL(; inlet_heights_m=[0.1], inlet_areas_m2=[0.01], pressure_spec=:atmospheric, tank_pressure_Pa=101325,
         volume_spec=:constant_area, tank_area_m2=1, level_table_m=[0, 3, 5], volume_table_m3=[0, 4, 6],
-        gravity_m_s2=9.81, initial_volume_m3=1)
+        gravity_m_s2=9.81, initial_volume_m3=1, initial_pressure_Pa=nothing)
     count = length(inlet_heights_m)
     if count < 1 || count > 6
         throw(ArgumentError("TankIL needs 1 to 6 inlets"))
@@ -278,14 +281,16 @@ function TankIL(; inlet_heights_m=[0.1], inlet_areas_m2=[0.01], pressure_spec=:a
     if initial_volume_m3 < 0
         throw(ArgumentError("initial_volume_m3 must be non-negative"))
     end
+    initial_pressure_Pa = accumulator_initial_pressure(initial_pressure_Pa)
     return TankIL{count}(heights, areas, pressure_spec, tank_pressure_Pa, volume_spec, tank_area_m2, level_table_m,
-        volume_table_m3, gravity_m_s2, initial_volume_m3, DEFAULT_ISOTHERMAL_LIQUID)
+        volume_table_m3, gravity_m_s2, initial_volume_m3, initial_pressure_Pa, DEFAULT_ISOTHERMAL_LIQUID)
 end
 
 function with_domain_parameters(component::TankIL{N}, port_parameters) where {N}
     return TankIL{N}(component.inlet_heights_m, component.inlet_areas_m2, component.pressure_spec,
         component.tank_pressure_Pa, component.volume_spec, component.tank_area_m2, component.level_table_m,
-        component.volume_table_m3, component.gravity_m_s2, component.initial_volume_m3, port_parameters[1])
+        component.volume_table_m3, component.gravity_m_s2, component.initial_volume_m3, component.initial_pressure_Pa,
+        port_parameters[1])
 end
 
 port_domains(::TankIL{N}) where {N} = ntuple(_ -> IsothermalLiquid, N)
@@ -295,7 +300,41 @@ component_inputs(component::TankIL) = component.pressure_spec === :input ? 1 : 0
 component_outputs(::TankIL) = 2
 is_linear(::TankIL) = false
 has_state_dependent_coefficients(::TankIL) = true
-initial_states(component::TankIL) = [component.initial_volume_m3]
+
+# 빈 탱크 모드. 모드 0 (액체 있음)의 감시 함수는 −M (비어 가며 0을 위로 지난다),
+# 모드 1 (빈 탱크, dM/dt = 0)의 감시 함수는 Σ ṁ (다시 채우기 시작하면 0을 위로 지난다)이다.
+component_guards(::TankIL) = 1
+guard_directions(::TankIL) = (1,)
+next_mode(::TankIL, mode, guard) = 1 - mode
+
+@inline function guards!(g, component::TankIL{N}, view, point, mode) where {N}
+    if mode == 1
+        total_flow = 0.0
+        for i in 1:N
+            total_flow += internal(point, view, i)
+        end
+        g[view.guards[1]] = total_flow
+        return nothing
+    end
+    g[view.guards[1]] = -state(point, view, 1)
+    return nothing
+end
+
+# 시작 압력 P₀: 지정 압력, 입력이면 initial_pressure_Pa (없으면 대기압), 그 밖에는 대기압.
+function tank_initial_pressure(tank::TankIL, atmospheric_pressure_Pa)
+    if tank.pressure_spec === :specified
+        return tank.tank_pressure_Pa
+    end
+    if tank.pressure_spec === :input && !isnothing(tank.initial_pressure_Pa)
+        return tank.initial_pressure_Pa
+    end
+    return atmospheric_pressure_Pa
+end
+
+function initial_states(component::TankIL)
+    pressure = tank_initial_pressure(component, component.fluid.atmospheric_pressure_Pa)
+    return [liquid_density(component.fluid, pressure) * component.initial_volume_m3]
+end
 
 function tank_pressure(component::TankIL, view, point)
     if component.pressure_spec === :input
@@ -322,12 +361,12 @@ function tank_level(component::TankIL, volume_m3)
     return levels[k] + (levels[k + 1] - levels[k]) * (volume_m3 - volumes[k]) / (volumes[k + 1] - volumes[k])
 end
 
-# 포트 i 식: p_i − P − ρ(P) g max(L − h_i, 0) + [ṁ_i < 0] ṁ_i²/(2 ρ(p_i) A_i²) = 0.
+# 포트 i 식: p_i − P − ρ(P) g max(L − h_i, 0) + [ṁ_i < 0] ṁ_i²/(2 ρ(P) A_i²) = 0.
 @inline function evaluate!(residual, jacobian, component::TankIL{N}, view, point, mode) where {N}
     fluid = component.fluid
     pressure = tank_pressure(component, view, point)
     density = liquid_density(fluid, pressure)
-    level = tank_level(component, state(point, view, 1))
+    level = tank_level(component, state(point, view, 1) / density)
     for i in 1:N
         mass_flow_kg_s = internal(point, view, i)
         node = port_node(view, i)
@@ -342,12 +381,9 @@ end
         pressure_slope = 1.0
         flow_slope = 0.0
         if mass_flow_kg_s < 0
-            port_density = liquid_density(fluid, port_pressure)
             area_squared = component.inlet_areas_m2[i]^2
-            dynamic_pressure = mass_flow_kg_s^2 / (2 * port_density * area_squared)
-            equation += dynamic_pressure
-            flow_slope = mass_flow_kg_s / (port_density * area_squared)
-            pressure_slope -= dynamic_pressure * liquid_density_slope(fluid, port_pressure) / port_density
+            equation += mass_flow_kg_s^2 / (2 * density * area_squared)
+            flow_slope = mass_flow_kg_s / (density * area_squared)
         end
         residual[row] += equation
         add_jacobian!(jacobian, row, node, pressure_slope)
@@ -361,13 +397,17 @@ end
     for i in 1:N
         total_flow += internal(point, view, i)
     end
-    density = liquid_density(component.fluid, tank_pressure(component, view, point))
-    dx[view.states[1]] = total_flow / density
+    # 빈 탱크 (모드 1)는 더 비지 않는다.
+    if mode == 1
+        total_flow = 0.0
+    end
+    dx[view.states[1]] = total_flow
     return nothing
 end
 
 @inline function component_outputs!(y, component::TankIL, view, point, mode)
-    volume_m3 = state(point, view, 1)
+    density = liquid_density(component.fluid, tank_pressure(component, view, point))
+    volume_m3 = state(point, view, 1) / density
     y[view.outputs[1]] = volume_m3
     y[view.outputs[2]] = tank_level(component, volume_m3)
     return nothing
