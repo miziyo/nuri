@@ -1,7 +1,7 @@
 function model = simscape_lib_fluid_systems_il_variable_machines(output_folder, name)
 % 작업 503b (lib_fluid_systems): Variable-Displacement Pump (IL), Variable-Displacement Motor (IL) 시험 모델 V1, V2를
 % Simscape로 풀어 CSV로 쓴다.
-% 사용: simscape_lib_fluid_systems_il_variable_machines()          -> benchmarks/data/simscape_lib_fluid_systems_il_variable_machines_M1.csv, M2.csv
+% 사용: simscape_lib_fluid_systems_il_variable_machines()          -> benchmarks/data/simscape_lib_fluid_systems_il_variable_machines_V1.csv, V2.csv
 %       model = simscape_lib_fluid_systems_il_variable_machines([], name) -> 모델만 만든다.
 % 모델은 benchmarks/lib_fluid_systems/il_variable_machines_fixtures.jl의 V1, V2와 같다.
 % 다섯 손실 방식 (해석, 표 효율, 표 손실, 입력 효율, 입력 손실)을 한 모델에 한 회로씩 둔다.
@@ -79,13 +79,9 @@ loss_tables = {'p_diff_loss_TLU', vec(table_pressures), 'p_diff_loss_TLU_unit', 
     'omega_loss_TLU', vec(table_speeds), 'omega_loss_TLU_unit', 'rad/s', ...
     'displacement_loss_TLU', vec(table_displacements), 'displacement_loss_TLU_unit', 'm^3/rad', ...
     'vol_loss_TLU', loss3(vol_loss), 'vol_loss_TLU_unit', 'm^3/s', 'mech_loss_TLU', loss3(mech_loss), 'mech_loss_TLU_unit', 'N*m'};
-if strcmp(name, 'V2')
-    prefix = 'fluids.isothermal_liquid.pumps_motors.enum.MotorLossSpec.';
-    modes = {'Analytical', 'TableEfficiency', 'TableLoss', 'InputEfficiency', 'InputLoss'};
-else
-    prefix = 'fluids.isothermal_liquid.pumps_motors.enum.pump_motor_loss_spec.';
-    modes = {'analytical', 'table_efficiency', 'table_loss', 'input_efficiency', 'input_loss'};
-end
+% 가변 용량 펌프와 모터는 같은 열거형을 쓴다 (PC에서 확인, 2026-12-23). 고정 용량 모터의 MotorLossSpec과 다르다.
+prefix = 'fluids.isothermal_liquid.pumps_motors.enum.pump_motor_loss_spec.';
+modes = {'analytical', 'table_efficiency', 'table_loss', 'input_efficiency', 'input_loss'};
 variants = cell(1, 5);
 for k = 1:5
     variants{k} = [{'leakage_friction_spec', [prefix modes{k}]}, common];
@@ -113,11 +109,12 @@ if strcmp(name, 'V2')
 end
 output = 0;
 for k = 1:5
-    % 입력 순서: 용량 D (원천 d) 다음에 손실 입력. 가변 용량 블록의 포트 위치는 PC에서 확인한다.
+    % 입력 순서: 용량 D (원천 d) 다음에 손실 입력. LConn은 [D 보존] 또는 [D EV EM 보존], [D LV LM 보존]이다
+    % (PC에서 Simscape 로그의 포트 이름별 값으로 확인, 2026-12-23). RConn은 고정 용량 블록과 같다.
     inputs = [{'d'}, arrayfun(@(n) sprintf('c%d_%d', k, n), 1:numel(constants{k}), 'UniformOutput', false)];
     a = sprintf('a%d', k);
     r = sprintf('r%d', k);
-    % 가변 용량 블록: 왼쪽 면에 입력 포트가 있으면 보존 포트 (펌프 B, 모터 A)는 LConn의 마지막이다 (추정).
+    % 가변 용량 블록: 왼쪽 면에 입력 포트가 있으면 보존 포트 (펌프 B, 모터 A)는 LConn의 마지막이다 (확인).
     top_port = 'Lend';
     if strcmp(name, 'V2')
         blocks{end + 1} = {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'hp', a}, {'L1', 'R1'}, {}, output + 1};
@@ -161,8 +158,9 @@ else
         'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
 end
 % 용량 D(t) = 0.8 D_nom cos(1.5πt) + 0.2 D_nom [m^3/rad], D_nom = 30 cm^3/rev.
+% 단위를 반드시 준다. 단위가 없는 신호는 블록이 cm^3/rev로 읽어 용량이 거의 0이 된다 (PC에서 확인, 2026-12-23).
 add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/d'], 'amplitude', num(0.8 * 30e-6 / (2 * pi)), ...
-    'bias', num(0.2 * 30e-6 / (2 * pi)), 'frequency_SI', '0.75', 'frequency_SI_unit', 'Hz', 'phase', num(pi / 2));
+    'amplitude_unit', 'm^3/rad', 'bias', num(0.2 * 30e-6 / (2 * pi)), 'bias_unit', 'm^3/rad', 'frequency_SI', '0.75', 'frequency_SI_unit', 'Hz', 'phase', num(pi / 2));
 for k = 1:5
     for n = 1:numel(constants{k})
         add_block('fl_lib/Physical Signals/Sources/PS Constant', sprintf('%s/c%d_%d', model, k, n), ...
