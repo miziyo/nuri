@@ -3,6 +3,7 @@
 # 방향마다 한 번씩 (x, y, z) 쓸어 간다. 순서는 단계마다 바꾼다.
 
 const PURE_CELL_TOLERANCE = 1e-9
+const SIMILAR_DENSITY_RATIO = 0.5
 const SWEEP_ORDERS = ((1, 2, 3), (3, 2, 1), (2, 3, 1), (1, 3, 2), (3, 1, 2), (2, 1, 3))
 
 """
@@ -112,31 +113,42 @@ function limited_slope(backward::Float64, forward::Float64)
 end
 
 """
-    transported_velocity(u, old_fraction, new_fraction, fluids, cell, component, axis, courant) -> Float64
+    transported_velocity(u, fraction, fluids, cell, component, axis, mass, courant) -> Float64
 
 면을 지나는 유체가 나르는 속도 성분. 바람 위쪽 값에 시간 중심 기울기 보정을 더한다 (van Leer 1977):
 
-    φ = u_U + ½ (1 − |c|) r Δu,   r = min(1, ρ'_U/ρ_U)
+    φ = u_U + ½ (1 − |c|) Δu
 
-ρ_U, ρ'_U는 바람 위쪽 검사 체적의 수송 전, 수송 뒤 밀도다. 무거운 액체가 빠져나가 가벼운 기체만 남는 곳에서는
-r이 작아져 1차 상류가 된다. 그렇지 않으면 작은 오차가 밀도비 (약 1000)배로 커진다.
+바람 위쪽은 **질량 유량의 부호**로 고른다. 운동량 검사 체적의 면 값은 두 칸 유량의 평균이라, 물과 공기가 반대로
+흐르는 두 칸에서는 평균 속도 c와 질량 유량의 부호가 다를 수 있다. 속도의 부호로 고르면 φ가 엉뚱한 쪽 값이 되어
+최대 속도가 단계마다 커졌다 (댐 붕괴 물보라에서 발산).
+기울기 보정은 바람 위쪽 검사 체적과 그 앞뒤 검사 체적의 밀도가 비슷할 때만 (최소/최대 ≥ 0.5) 쓴다.
+수면을 지나는 곳에서는 1차 상류 (φ = u_U)다. 밀도비 약 1000에서 보정을 그대로 쓰면 무거운 물이 빠져나간
+가벼운 칸의 속도 오차가 커질 수 있다.
 """
-function transported_velocity(u, old_fraction, new_fraction, fluids::FluidPair, cell, component, axis, courant::Float64)
+function transported_velocity(u, fraction, fluids::FluidPair, cell, component, axis, mass::Float64, courant::Float64)
     offset = unit_offset(axis)
-    donor = courant > 0 ? cell - offset : cell
+    donor = mass > 0 ? cell - offset : cell
     @inbounds value = u[donor, component]
-    if donor[axis] < 2 || donor[axis] > size(u, axis) - 1
+    # 검사 체적의 밀도는 자기 칸과 component 방향 아래 칸으로 잰다. 앞뒤 칸까지 배열 안이어야 한다.
+    first_index = axis == component ? 3 : 2
+    if donor[axis] < first_index || donor[axis] > size(u, axis) - 1
         return value
     end
     @inbounds backward = value - u[donor - offset, component]
     @inbounds forward = u[donor + offset, component] - value
     slope = limited_slope(backward, forward)
-    if slope == 0.0
+    if slope == 0.0 || mass * courant <= 0
         return value
     end
-    ratio = min(1.0, face_density(fluids, new_fraction, donor, component) / face_density(fluids, old_fraction, donor, component))
-    correction = 0.5 * (1 - abs(courant)) * ratio * slope
-    return courant > 0 ? value + correction : value - correction
+    before = face_density(fluids, fraction, donor - offset, component)
+    center = face_density(fluids, fraction, donor, component)
+    after = face_density(fluids, fraction, donor + offset, component)
+    if min(before, center, after) < SIMILAR_DENSITY_RATIO * max(before, center, after)
+        return value
+    end
+    correction = 0.5 * (1 - abs(courant)) * slope
+    return mass > 0 ? value + correction : value - correction
 end
 
 """
@@ -165,11 +177,11 @@ function sweep_momentum!(new_u, u, transport_u, volume_flux, old_fraction, new_f
             upper_mass, upper_courant = momentum_face_flux(transport_u, volume_flux, fluids, cell + offset, neighbor, axis, scale)
             change = 0.0
             if lower_mass != 0.0
-                value = transported_velocity(u, old_fraction, new_fraction, fluids, cell, component, axis, lower_courant)
+                value = transported_velocity(u, old_fraction, fluids, cell, component, axis, lower_mass, lower_courant)
                 change += lower_mass * (value - current)
             end
             if upper_mass != 0.0
-                value = transported_velocity(u, old_fraction, new_fraction, fluids, cell + offset, component, axis, upper_courant)
+                value = transported_velocity(u, old_fraction, fluids, cell + offset, component, axis, upper_mass, upper_courant)
                 change -= upper_mass * (value - current)
             end
             @inbounds new_u[cell, component] = current + change / density

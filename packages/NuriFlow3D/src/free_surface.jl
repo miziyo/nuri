@@ -5,6 +5,7 @@
 const POISSON_RELATIVE_TOLERANCE = 1e-7
 const GRAVITY_WAVE_FACTOR = 0.5
 const VISCOUS_SAFETY = 0.5
+const RESOLVED_FULL = 0.99
 
 """
     FreeSurfaceSimulation
@@ -386,6 +387,27 @@ function segment_liquid_share(center_offset::Float64, slope::Float64)
     return end_offset / (end_offset - center_offset)
 end
 
+"""
+    is_resolved_interface(fraction, cell, normal) -> Bool
+
+경계면 칸이 격자로 풀린 수면의 일부인지 본다. 법선의 가장 큰 성분 방향으로 두 칸 안에
+액체 쪽에는 가득 찬 칸 (f ≥ 0.99)이, 기체 쪽에는 빈 칸 (f ≤ 0.01)이 있어야 한다.
+물보라 조각과 얇은 막은 아니다.
+"""
+function is_resolved_interface(fraction, cell::CartesianIndex{3}, normal::NTuple{3, Float64})
+    axis = argmax(abs.(normal))
+    toward_gas = normal[axis] > 0 ? 1 : -1
+    fullest = 0.0
+    emptiest = 1.0
+    for distance in 1:2
+        gas_index = clamp(cell[axis] + toward_gas * distance, 1, size(fraction, axis))
+        liquid_index = clamp(cell[axis] - toward_gas * distance, 1, size(fraction, axis))
+        emptiest = min(emptiest, fraction[replace_index(cell, axis, gas_index)])
+        fullest = max(fullest, fraction[replace_index(cell, axis, liquid_index)])
+    end
+    return fullest >= RESOLVED_FULL && emptiest <= 1 - RESOLVED_FULL
+end
+
 # 칸마다 중심에서 여섯 면까지 반 칸 선분의 액체 비율을 잰다 (칸 안 평면 경계면 사용).
 function update_segment_shares!(simulation::FreeSurfaceSimulation)
     lower_share = simulation.lower_share
@@ -396,6 +418,9 @@ function update_segment_shares!(simulation::FreeSurfaceSimulation)
         normal = (0.0, 0.0, 0.0)
         if value > PURE_CELL_TOLERANCE && value < 1 - PURE_CELL_TOLERANCE
             normal = interface_normal(fraction, cell)
+            if normal != (0.0, 0.0, 0.0) && !is_resolved_interface(fraction, cell, normal)
+                normal = (0.0, 0.0, 0.0)
+            end
         end
         if normal == (0.0, 0.0, 0.0)
             @inbounds for d in 1:3
@@ -421,6 +446,10 @@ end
 ρ_s = θ ρ_l + (1 − θ) ρ_g이고 θ는 두 칸 중심을 잇는 선분 가운데 액체에 든 비율이다. 압력은 칸 중심 값이므로
 이 밀도를 써야 정지한 물의 압력 차 g ∫ρ dx가 정확하고, 얇게 젖은 칸 (f < 1/2, 중심은 기체)의 가벼운 유체가
 g 크기의 가짜 가속도를 받지 않는다. 칸 평균 밀도를 쓰면 작은 파도에서 물 속도의 20배인 가짜 속도가 생겼다.
+
+격자로 풀리지 않은 조각 (물보라, 얇은 막: `is_resolved_interface`가 거짓)에는 θ 대신 칸 평균 f를 쓴다.
+그러면 ρ_s가 운동량 검사 체적의 밀도와 같다. 조각에 θ를 쓰면 물이 든 칸이 기체처럼 가속되어
+운동량이 만들어지고, 댐 붕괴의 물보라에서 공기 속도가 90 m/s까지 커졌다.
 """
 function update_density_coefficients!(simulation::FreeSurfaceSimulation)
     fluids = simulation.fluids
