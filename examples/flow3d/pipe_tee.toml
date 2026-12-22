@@ -1,0 +1,36 @@
+# 115 예제: 갈라진 관 (STEP)의 층류. 유체가 형상 안쪽을 채운다. 유입과 유출은 면 번호로 고른다.
+# 주관 지름 10 mm, 길이 60 mm. 가운데에서 지름 10 mm 가지가 갈라진다. Re 100.
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/pipe_tee.step
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/pipe_tee.toml (약 2분)
+[case]
+name = "pipe_tee"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6      # 물 (m²/s)
+density = 1000.0      # kg/m³
+
+[geometry]
+step = "examples/step/pipe_tee.step"
+
+[[port]]
+name = "inlet"
+faces = [2]
+type = "inflow"
+velocity = 0.01       # 평균 속도 (m/s). flow_rate (m³/s)로 줄 수도 있다
+profile = "auto"
+
+[[port]]
+name = "main_outlet"
+faces = [3]
+type = "pressure"
+pressure = 0.0        # Pa
+
+[[port]]
+name = "branch_outlet"
+faces = [5]
+type = "pressure"
+pressure = 0.0
+
+[grid]
+cell_size = "auto"

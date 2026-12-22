@@ -4,6 +4,7 @@ module NuriFlow3D
 
 import NuriCore
 using NuriGeometry
+import NuriGeometry: add3, sub3, scale3, norm3, dot3, cross3
 import NuriGrid3D
 using NuriGrid3D: Octree, OctreeKey, leaf_keys, face_neighbors, refine!, balance!
 using LinearAlgebra
@@ -31,6 +32,7 @@ export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, Fre
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
 export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
+export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
 
 include("grid.jl")
 include("boundary.jl")
@@ -53,8 +55,10 @@ include("octree_mesh.jl")
 include("octree_poisson.jl")
 include("octree_flow.jl")
 include("octree_forces.jl")
+include("internal_flow.jl")
 include("case_solver.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
+include("internal_flow_case.jl")
 
 end
