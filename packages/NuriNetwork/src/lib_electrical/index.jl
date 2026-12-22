@@ -337,3 +337,9 @@ include("case_registry_310u.jl")
 
 export ProgrammableVariation, ProgrammableWaveform, ProgrammableVoltageSource, ProgrammableVoltageSourceThreePhase,
     programmable_value_rate, programmable_integral
+
+# 작업 310v: Load Flow Source (Swing, 직렬 임피던스 원천).
+include("load_flow_source.jl")
+include("case_registry_310v.jl")
+
+export LoadFlowSource
