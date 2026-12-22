@@ -4,12 +4,15 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-22, 310p (SPICE NPN·PNP) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-22, 310q (SPICE NJFET·PJFET) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 184/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (104개).
-- 마지막 묶음 310p: `src/lib_electrical/spice_bjt.jl` (합성 `SpiceBipolarTransistor` = rc, re + 핵심 `SpiceBipolarCore`).
+- Electrical 186/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (102개).
+- 마지막 묶음 310q: `src/lib_electrical/spice_jfet.jl` (합성 `SpiceJFET` = rd, rs + 핵심 `SpiceJFETCore`). 310p 틀을
+  그대로 썼다 (채널 전류 + 게이트 접합 2개, 전하 상태 v_gs, v_gd). PJFET 문서는 v_sg로 쓰고 VTO 기본값도 −2 V라
+  극성만 바꾼다 (VTO 부호를 뒤집지 않는다). MOS도 P형 문서의 부호 관례부터 확인할 것.
+- 앞 묶음 310p: `src/lib_electrical/spice_bjt.jl` (합성 `SpiceBipolarTransistor` = rc, re + 핵심 `SpiceBipolarCore`).
   핵심은 비선형 베이스 저항 (내부 미지수 i_rb)과 접합 전하 (상태 = 접합 전압, 내부 미지수 = 전하 전류, 제약
   p (V_+ − V_−) − u = 0)를 가진다. 다른 SPICE 반도체 (JFET, MOS, IGBT)도 이 틀 (정적 전류 + 전하 상태)을 쓰면 된다.
   주의: 전하 모드에서는 pnjlim 걸음 제한을 끈다. pF 용량 + 작은 저항은 BDF 최소 걸음보다 빨라 시험은 µF 용량을 쓴다.
@@ -19,7 +22,9 @@
   (Six-Phase) 등)도 이 틀로 만들 수 있다.
 
 ### 다음 작업 (추천 순서)
-1. 310q SPICE NJFET·PJFET·NMOS·PMOS·NIGBT (문서 www.mathworks.com/help/sps/ref/spicenjfet.html 등에서 식 확인부터).
+1. 310r SPICE NMOS·PMOS: 문서 www.mathworks.com/help/sps/ref/spicenmos.html (120k 글자라 WebFetch offset 100000으로
+   뒷부분도 읽는다). Level 1과 Level 3, 겹침 전하 (CGSO, CGDO, CGBO), 벌크 접합 (CBD, CBS 또는 CJ·AD, CJSW 측벽),
+   RSH·NRD 저항, GAMMA·PHI·VTO의 유도 식 (NSUB, TOX). 포트 G, D, S, B. 그다음 310s SPICE NIGBT.
 2. 변환기 24개: 평균값 Chopper는 전류 부호 대응, Gate Multiplexer는 순서, Average-Value VSC는 식이 문서에 없다
    (확인 필요). Buck·Boost·Buck-Boost·H-Bridge는 304a 이상 스위치로 조립하는 방향.
 3. 변압기 8개 (Two-Winding Transformer (Three-Phase)는 pu 기준이 문서에 없다), 선로 4개.
@@ -43,8 +48,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 184 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 186 (Electrical) + Battery 13 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -151,6 +156,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310n Constant Current Load (Three-Phase) | 1 | 대기 | 대기 |
 | 310o PMSM Four·Five·Six-Phase, PMLSM, PMSM (DQ0), PMSM (Single-Phase) | 6 | 대기 | 대기 |
 | 310p SPICE NPN, SPICE PNP | 2 | 대기 | 대기 |
+| 310q SPICE NJFET, SPICE PJFET | 2 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -177,6 +183,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- SPICE NJFET·PJFET (310q): 잡음, 열 포트. RD·RS 연결 위치는 SPICE 관례 (보고서).
 - SPICE NPN·PNP (310p): 잡음, 열 포트. 기판 전하 위치, τ_F의 VTF·I_be 해석은 가정 (보고서). pF 용량 기본값은 NuriODE BDF 최소 걸음보다 빠름.
 - 다상·선형·dq0·단상 PMSM (310o): 표 선택지, 철손, 열 포트, 합성 포트. 4상 오프셋, 6상 z 행, DQ0 포트 전류, 단상 정지 위치는 가정 (보고서).
 - PMSM·Synchronous Reluctance Machine·BLDC: 표 Ld·Lq·PM, 철손, 열 포트, 개방 끝 권선, 델타 권선 배치 확인.
