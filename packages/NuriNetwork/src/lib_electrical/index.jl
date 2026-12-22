@@ -367,3 +367,9 @@ include("piezo_stack.jl")
 include("case_registry_310z.jl")
 
 export PiezoStack, PiezoStackCore, piezo_stack_coefficients
+
+# 작업 311a: Piezo Bender.
+include("piezo_bender.jl")
+include("case_registry_311a.jl")
+
+export PiezoBender, piezo_bender_material
