@@ -64,7 +64,7 @@ function compare510(k, name, v, solver)
             @test fractions[2,1] > 0.99
         end
         relative = maximum(abs, signals-expected) / maximum(abs,expected)
-        if k == 2 || k == 6 || (k == 7 && v <= 3)
+        if k == 2 || k == 6 || (k == 7 && v <= 4)
             @test relative < 1e-7
         end
         println("PHASE $solver $k $v initial=$initial transient=$relative")

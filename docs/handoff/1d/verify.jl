@@ -6,7 +6,7 @@ const ROOT_DIR = pwd()
 const ROOT = ROOT_DIR
 const files = ("phase_exchange", "receiver_2p", "three_zone_pipe", "refrigeration_cycle")
 @testset "신규 11개 유체 블록" begin
-    for name in files
+    for name in (files..., "phase_plate")
         include(joinpath(ROOT_DIR,"packages","NuriNetwork","test","lib_fluid_systems",name*".jl"))
     end
 end

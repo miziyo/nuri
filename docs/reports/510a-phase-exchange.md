@@ -8,7 +8,7 @@
 |---|---|---|
 | 관형 | `CondenserEvaporator2PG`, `CondenserEvaporator2PMA` | 기체 원본·습공기 세분본 5조건에서 1 ms, 101시점 |
 | 관형 | `CondenserEvaporatorTL2P` | 열액체와 2상 유체의 정지 전도, 5개 조건의 열유량 101시점 |
-| 판형 | `PlateCondenserEvaporatorTL2P` | 액체 3조건 101시점, 증기 및 혼합물 초기값 |
+| 판형 | `PlateCondenserEvaporatorTL2P` | [판형 보완](510a-phase-plate.md) 후 액체 3조건·증기 1조건 101시점, 혼합물 초기값 |
 | 정격 | `SystemLevelHeatExchanger2P2P`, `SystemLevelCondenserEvaporator2PG`, `SystemLevelCondenserEvaporator2PMA`, `SystemLevelCondenserEvaporator2PTL` | 양측 정격 유량과 엔탈피 차에서 각각 구한 열부하 |
 
 - 관형 및 판형은 두 내벽 온도를 대수 미지수로 둔다. 벽 열저항과 양쪽 오염 저항을 직렬로 연결해 T벽₁ − T벽₂ = R Q, Q₁ + Q₂ = 0을 푼다. 전열 면적은 원관 수 × πDL 또는 판 수 × 폭 × 길이 × 확대율이다. 압력 손실과 축열은 등가 관을 사용한다.

@@ -1,0 +1,146 @@
+Test Summary: | Pass  Total  Time
+510a 응축기·증발기 |  201    201  1.7s
+Test Summary:        | Pass  Total  Time
+510a 관통 유량과 벽 온도 편미분 |   72     72  0.5s
+Test Summary:            | Pass  Total  Time
+510a 정체 기체와 습공기 질량 및 에너지 |   45     45  0.2s
+Test Summary:   | Pass  Total  Time
+510a 전열판과 병렬 유로 |  208    208  0.0s
+Test Summary:     | Pass  Total  Time
+510a 혼합물·단상 초기 배치 |   46     46  0.0s
+Test Summary:            | Pass  Total  Time
+510a 판형 증기 압력 손실과 양쪽 저장량 |   11     11  0.4s
+PHASE dense 2 1 initial=2.401069487089004e-15 transient=5.602760521267168e-9
+PHASE dense 2 2 initial=1.260015943092735e-16 transient=5.7514074110646695e-9
+PHASE dense 2 3 initial=1.361823314920573e-16 transient=5.60499471464973e-9
+PHASE dense 2 4 initial=6.776372695134919e-16 transient=6.794491247507626e-9
+PHASE dense 2 5 initial=8.964527925946455e-16 transient=5.481632942678349e-9
+PHASE sparse 2 1 initial=2.401069487089004e-15 transient=5.602760521267168e-9
+PHASE sparse 2 2 initial=1.260015943092735e-16 transient=5.7514074110646695e-9
+PHASE sparse 2 3 initial=1.361823314920573e-16 transient=5.60499471464973e-9
+PHASE sparse 2 4 initial=6.776372695134919e-16 transient=6.794491247507626e-9
+PHASE sparse 2 5 initial=8.964527925946455e-16 transient=5.481632942678349e-9
+PHASE dense 4 1 initial=2.2749698179179614e-15 transient=2.572091314234859e-9
+MA dense 1 substeps=20 transient=7.53103332088482e-11
+MA dense 1 substeps=40 transient=8.157867798773616e-11
+PHASE dense 4 2 initial=1.2640682831206433e-16 transient=0.0042842291602816236
+MA dense 2 substeps=20 transient=4.3456645064434726e-11
+MA dense 2 substeps=40 transient=9.025321134653083e-12
+PHASE dense 4 3 initial=0.0 transient=4.4789874945160814e-11
+MA dense 3 substeps=20 transient=2.8031344890597483e-11
+MA dense 3 substeps=40 transient=1.6543981523216277e-10
+PHASE dense 4 4 initial=4.532110801444769e-16 transient=3.07821570038401e-6
+MA dense 4 substeps=20 transient=7.185622019721169e-10
+MA dense 4 substeps=40 transient=1.2595817958668858e-9
+PHASE dense 4 5 initial=8.993358763797957e-16 transient=2.213657702212779e-9
+MA dense 5 substeps=20 transient=9.151893692086187e-11
+MA dense 5 substeps=40 transient=9.528139849328439e-11
+PHASE sparse 4 1 initial=2.2749698179179614e-15 transient=2.572091314234859e-9
+MA sparse 1 substeps=20 transient=7.53103332088482e-11
+MA sparse 1 substeps=40 transient=8.157867798773616e-11
+PHASE sparse 4 2 initial=1.2640682831206433e-16 transient=0.0042842291602816236
+MA sparse 2 substeps=20 transient=4.3456645064434726e-11
+MA sparse 2 substeps=40 transient=9.025321134653083e-12
+PHASE sparse 4 3 initial=0.0 transient=4.4789874945160814e-11
+MA sparse 3 substeps=20 transient=2.8031344890597483e-11
+MA sparse 3 substeps=40 transient=1.6543981523216277e-10
+PHASE sparse 4 4 initial=4.532110801444769e-16 transient=3.07821570038401e-6
+MA sparse 4 substeps=20 transient=7.185622019721169e-10
+MA sparse 4 substeps=40 transient=1.2595817958668858e-9
+PHASE sparse 4 5 initial=8.993358763797957e-16 transient=2.213657702212779e-9
+MA sparse 5 substeps=20 transient=9.151893692086187e-11
+MA sparse 5 substeps=40 transient=9.528139849328439e-11
+PHASE dense 6 1 initial=2.285224996082715e-15 transient=2.984503844884026e-11
+PHASE dense 6 2 initial=1.3491268941253503e-16 transient=2.7818052168038834e-11
+PHASE dense 6 3 initial=1.4581342952666602e-16 transient=2.28212598552185e-11
+PHASE dense 6 4 initial=4.837074587687896e-16 transient=2.6687688364142182e-9
+PHASE dense 6 5 initial=9.598518006324932e-16 transient=1.908146985585371e-10
+PHASE sparse 6 1 initial=2.285224996082715e-15 transient=2.984503844884026e-11
+PHASE sparse 6 2 initial=1.3491268941253503e-16 transient=2.7818052168038834e-11
+PHASE sparse 6 3 initial=1.4581342952666602e-16 transient=2.28212598552185e-11
+PHASE sparse 6 4 initial=4.837074587687896e-16 transient=2.6687688364142182e-9
+PHASE sparse 6 5 initial=9.598518006324932e-16 transient=1.908146985585371e-10
+PHASE dense 7 1 initial=2.0987747117535277e-15 transient=5.061698923324453e-10
+PHASE dense 7 2 initial=1.982483764664283e-16 transient=1.0733335613012424e-9
+PHASE dense 7 3 initial=2.1426654376647286e-16 transient=2.806516756889203e-10
+PHASE dense 7 4 initial=3.553936208787215e-16 transient=2.4091694648246748e-9
+PHASE dense 7 5 initial=7.052304047616496e-16 transient=3.9296265191119387e-7
+PHASE sparse 7 1 initial=2.0987747117535277e-15 transient=5.061698923324453e-10
+PHASE sparse 7 2 initial=1.982483764664283e-16 transient=1.0733335613012424e-9
+PHASE sparse 7 3 initial=2.1426654376647286e-16 transient=2.806516756889203e-10
+PHASE sparse 7 4 initial=3.553936208787215e-16 transient=2.4091694648246748e-9
+PHASE sparse 7 5 initial=7.052304047616496e-16 transient=3.9296265191119387e-7
+RATING dense 1 1 side=1 error=1.0103917702509645e-13
+RATING dense 1 1 side=4 error=6.9633188104490306e-15
+PHASE dense 1 1 instantaneous_gap=4.014657862262191e-5
+RATING dense 1 2 side=1 error=1.0409451078886551e-13
+RATING dense 1 2 side=4 error=9.118631775588035e-15
+PHASE dense 1 2 instantaneous_gap=4.009931744550853e-5
+RATING dense 1 3 side=1 error=7.697546304068344e-14
+RATING dense 1 3 side=4 error=1.598721155460251e-14
+PHASE dense 1 3 instantaneous_gap=4.016589442111989e-5
+RATING sparse 1 1 side=1 error=1.0103917702509645e-13
+RATING sparse 1 1 side=4 error=6.9633188104490306e-15
+PHASE sparse 1 1 instantaneous_gap=4.014657862262191e-5
+RATING sparse 1 2 side=1 error=1.0409451078886551e-13
+RATING sparse 1 2 side=4 error=9.118631775588035e-15
+PHASE sparse 1 2 instantaneous_gap=4.009931744550853e-5
+RATING sparse 1 3 side=1 error=7.697546304068344e-14
+RATING sparse 1 3 side=4 error=1.598721155460251e-14
+PHASE sparse 1 3 instantaneous_gap=4.016589442111989e-5
+RATING dense 3 1 side=1 error=1.0089706847793321e-14
+RATING dense 3 1 side=4 error=7.503331289627221e-14
+PHASE dense 3 1 instantaneous_gap=3.085917833466929e-5
+RATING dense 3 2 side=1 error=1.006602208993465e-14
+RATING dense 3 2 side=4 error=1.6697754290365144e-13
+PHASE dense 3 2 instantaneous_gap=3.090014517400914e-5
+RATING dense 3 3 side=1 error=1.006602208993465e-14
+RATING dense 3 3 side=4 error=1.0101549226723778e-13
+PHASE dense 3 3 instantaneous_gap=3.083814181631006e-5
+RATING sparse 3 1 side=1 error=1.0089706847793321e-14
+RATING sparse 3 1 side=4 error=7.503331289627221e-14
+PHASE sparse 3 1 instantaneous_gap=3.085917833466929e-5
+RATING sparse 3 2 side=1 error=1.006602208993465e-14
+RATING sparse 3 2 side=4 error=1.6697754290365144e-13
+PHASE sparse 3 2 instantaneous_gap=3.090014517400914e-5
+RATING sparse 3 3 side=1 error=1.006602208993465e-14
+RATING sparse 3 3 side=4 error=1.0101549226723778e-13
+PHASE sparse 3 3 instantaneous_gap=3.083814181631006e-5
+RATING dense 5 1 side=1 error=1.0089706847793321e-14
+RATING dense 5 1 side=4 error=8.384404281969886e-14
+PHASE dense 5 1 instantaneous_gap=3.0949575700443146e-5
+RATING dense 5 2 side=1 error=2.0013620390575756e-14
+RATING dense 5 2 side=4 error=1.0989727646424091e-13
+PHASE dense 5 2 instantaneous_gap=3.0988162929104834e-5
+RATING dense 5 3 side=1 error=7.484383483340282e-14
+RATING dense 5 3 side=4 error=8.301507629464526e-14
+PHASE dense 5 3 instantaneous_gap=3.092841041227476e-5
+RATING sparse 5 1 side=1 error=1.0089706847793321e-14
+RATING sparse 5 1 side=4 error=8.384404281969886e-14
+PHASE sparse 5 1 instantaneous_gap=3.0949575700443146e-5
+RATING sparse 5 2 side=1 error=2.0013620390575756e-14
+RATING sparse 5 2 side=4 error=1.0989727646424091e-13
+PHASE sparse 5 2 instantaneous_gap=3.0988162929104834e-5
+RATING sparse 5 3 side=1 error=7.484383483340282e-14
+RATING sparse 5 3 side=4 error=8.301507629464526e-14
+PHASE sparse 5 3 instantaneous_gap=3.092841041227476e-5
+RATING dense 8 1 side=1 error=1.657829868890054e-8
+RATING dense 8 1 side=4 error=8.91020590643245e-14
+PHASE dense 8 1 instantaneous_gap=3.1518860608934396e-5
+RATING dense 8 2 side=1 error=1.6132835535360246e-8
+RATING dense 8 2 side=4 error=1.6697754290365144e-13
+PHASE dense 8 2 instantaneous_gap=3.1296669143320966e-5
+RATING dense 8 3 side=1 error=1.6647003223616875e-8
+RATING dense 8 3 side=4 error=9.994967816359742e-14
+PHASE dense 8 3 instantaneous_gap=3.162912681487518e-5
+RATING sparse 8 1 side=1 error=1.657829868890054e-8
+RATING sparse 8 1 side=4 error=8.91020590643245e-14
+PHASE sparse 8 1 instantaneous_gap=3.1518860608934396e-5
+RATING sparse 8 2 side=1 error=1.6132835535360246e-8
+RATING sparse 8 2 side=4 error=1.6697754290365144e-13
+PHASE sparse 8 2 instantaneous_gap=3.1296669143320966e-5
+RATING sparse 8 3 side=1 error=1.6647003223616875e-8
+RATING sparse 8 3 side=4 error=9.994967816359742e-14
+PHASE sparse 8 3 instantaneous_gap=3.162912681487518e-5
+Test Summary:   | Pass  Total     Time
+510a 2상 유체 열교환기 |  664    664  1m02.7s

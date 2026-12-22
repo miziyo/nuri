@@ -1,5 +1,13 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 판형 유로와 저장량
+
+[판형 보고서](docs/reports/510a-phase-plate.md) · [단위 583건, 벤치마크 664건 통과](docs/handoff/1d/plate-final.log)
+
+단상으로 초기화한 판형 응축기에서 마찰과 저장 체적을 고쳤다. 1 ms 액체 3조건과 증기 1조건은 두 선형 풀이에서 최대 2.410×10⁻⁹ 미만이다. [초기 건도 0.35](docs/handoff/1d/plate-mixed-state.log)는 액체와 혼합물의 구역별 질량을 함께 풀어야 한다. 기존 등가 관을 유지했다. 101시점 오차 3.930×10⁻⁷ 미만으로 10⁻⁷ 기준을 초과했다. 다음에는 이 조건의 입력 압력, 각 구역 질량, 상 경계 이동부터 재현한다.
+
+실행은 아래의 환경 설정 후 `julia --startup-file=no -O0 docs/handoff/1d/verify.jl` 및 `julia --startup-file=no -O0 docs/handoff/1d/units.jl`이다. 현재 일반 1D 작업은 이 브랜치에서 잇는다. 최초 백업 항목은 당시 자료이므로 이 위쪽 변경과 후속 보고서가 우선한다.
+
 ## 513a 냉동 사이클 압축기 과도응답
 
 [계산식과 제한](docs/reports/513a-refrigeration-cycle.md) · [실행 로그](docs/handoff/1d/compressor/final_verify.log) · [속도별 실측 비교](docs/handoff/1d/compressor/speed_check.jl)

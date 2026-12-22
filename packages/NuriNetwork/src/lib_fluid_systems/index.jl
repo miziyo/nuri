@@ -154,6 +154,7 @@ export ReceiverAccumulator2P
 export ThreeZonePipe2P
 
 include("phase_exchange.jl")
+include("phase_plate.jl")
 export SystemLevelHeatExchanger2P2P
 export CondenserEvaporator2PG
 export SystemLevelCondenserEvaporator2PG

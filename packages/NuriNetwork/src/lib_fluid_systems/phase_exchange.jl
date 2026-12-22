@@ -72,7 +72,8 @@ const CondenserEvaporatorTL2P = PhaseExchange{PipeTL,Pipe2P,:tube}
     PlateCondenserEvaporatorTL2P(; side_1=(), side_2=(), fouling_m2K_W=1e-4, ...)
 
 열액체와 2상 유체 사이의 판형 응축기·증발기다. A1, B1, A2, B2 순서로 연결한다.
-벽에 축열이 없고 Q₁ + Q₂ = 0, T벽₂ − T벽₁ = R Q₁이다. 각 유로의 전열과 압력 손실은 등가 관에서 구한다.
+벽에 축열이 없고 Q₁ + Q₂ = 0, T벽₂ − T벽₁ = R Q₁이다. 단상 초기화에서 압력 손실은 Martin 식을 사용한다.
+단상 초기화는 N개 판에 대해 유로당 (N+1)/2개 채널에 질량을 저장한다. 두 상 공존 초기화는 등가 관을 사용한다.
 출력은 각 유체가 받는 열 [W]이다. 이동 경계를 별도로 추적하지 않는다.
 """
 const PlateCondenserEvaporatorTL2P = PhaseExchange{PipeTL,Pipe2P,:plate}
