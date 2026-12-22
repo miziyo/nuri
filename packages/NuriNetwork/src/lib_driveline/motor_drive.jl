@@ -6,12 +6,14 @@
                efficiency_speed_rpm=3750, efficiency_torque_N_m=100, speed_threshold_rad_s=1e-3)
 
 Simscape Driveline Motor & Drive (System Level). 포트 (+, −, C 케이스, R 회전자), 입력 u₁은 토크 요구
-τ_ref [N·m], 출력 y₁은 회전 속도 ω = ω_R − ω_C [rad/s]다. 상태는 전기 토크 τ이고
+τ_ref [N·m], 출력 y₁은 회전 속도 ω = ω_R − ω_C [rad/s]다. 상태는 지연 토크 요구 τ_d이고
 
-    dτ/dt = (sat(τ_ref) − τ) / T_c,  |sat| ≤ min(τ_max, P_max / max(|ω|, ω_th))
+    dτ_d/dt = (τ_ref − τ_d) / T_c
+    τ = clamp(τ_d, −L, L),  L = min(τ_max, P_max / max(|ω|, ω_th))
     P_loss = k τ²,  k = ω_η (1 − η) / (τ_η η),  P_elec = ω τ + P_loss,  i = P_elec / (v₊ − v₋)
 
-이다 (τ는 R을 양으로 돌리고 C가 반력을 받는다, i는 +로 들어가는 전류). 1차 지연 꼴은 문서에서 추정했다.
+이다 (τ는 R을 양으로 돌리고 C가 반력을 받는다, i는 +로 들어가는 전류). 지연이 먼저, 포화가 나중이고 지연 상태는
+포화하지 않는다 (MATLAB 탐침 2026-12-22: 0.33 s에서 τ_d = 410.9, τ = 400 N·m).
 열 포트는 아직 없다.
 """
 struct MotorDrive <: Component
@@ -54,11 +56,31 @@ initial_states(::MotorDrive) = [0.0]
     return min(motor.maximum_torque_N_m, motor.maximum_power_W / max(abs(speed_rad_s), motor.speed_threshold_rad_s))
 end
 
+"""
+    motor_electric_torque(motor, lagged_torque_N_m, speed_rad_s)
+
+지연 토크 τ_d를 한계 L(ω)로 자른 전기 토크 τ와 ∂τ/∂ω를 반환한다.
+"""
+@inline function motor_electric_torque(motor::MotorDrive, lagged_torque_N_m, speed_rad_s)
+    limit = motor_torque_limit(motor, speed_rad_s)
+    if abs(lagged_torque_N_m) <= limit
+        return lagged_torque_N_m, 0.0
+    end
+    direction = lagged_torque_N_m > 0 ? 1.0 : -1.0
+    # 일률 한계 구간에서 L = P_max / |ω|이므로 ∂L/∂ω = −L sign(ω) / |ω|.
+    power_limited = motor.maximum_power_W / max(abs(speed_rad_s), motor.speed_threshold_rad_s) < motor.maximum_torque_N_m
+    if power_limited && abs(speed_rad_s) > motor.speed_threshold_rad_s
+        limit_slope = -limit * sign(speed_rad_s) / abs(speed_rad_s)
+        return direction * limit, direction * limit_slope
+    end
+    return direction * limit, 0.0
+end
+
 @inline motor_speed(point, view) = across(point, view, 4) - across(point, view, 3)
 
 @inline function evaluate!(residual, jacobian, motor::MotorDrive, view, point, mode)
-    torque_N_m = state(point, view, 1)
     speed_rad_s = motor_speed(point, view)
+    torque_N_m, torque_by_speed = motor_electric_torque(motor, state(point, view, 1), speed_rad_s)
     # 전압 0 (뉴턴 첫 추정)에서 나눗셈을 피하려고 |v| ≥ 1e-6 V로 자른다.
     raw_voltage_V = across(point, view, 1) - across(point, view, 2)
     voltage_V = raw_voltage_V < 0 ? min(raw_voltage_V, -1e-6) : max(raw_voltage_V, 1e-6)
@@ -74,7 +96,12 @@ end
     case = port_node(view, 3)
     rotor = port_node(view, 4)
     by_voltage = abs(raw_voltage_V) >= 1e-6 ? -current_A / voltage_V : 0.0
-    by_speed = torque_N_m / voltage_V
+    # ∂P/∂ω = τ + (ω + 2 k τ) ∂τ/∂ω (일률 한계에서 τ가 ω에 달린다).
+    by_speed = (torque_N_m + (speed_rad_s + 2 * motor.loss_coefficient * torque_N_m) * torque_by_speed) / voltage_V
+    add_jacobian!(jacobian, rotor, rotor, -torque_by_speed)
+    add_jacobian!(jacobian, rotor, case, torque_by_speed)
+    add_jacobian!(jacobian, case, rotor, torque_by_speed)
+    add_jacobian!(jacobian, case, case, -torque_by_speed)
     for (row, sign) in ((plus, 1.0), (minus, -1.0))
         add_jacobian!(jacobian, row, plus, sign * by_voltage)
         add_jacobian!(jacobian, row, minus, -sign * by_voltage)
@@ -85,9 +112,7 @@ end
 end
 
 @inline function state_derivatives!(dx, motor::MotorDrive, view, point, mode)
-    limit = motor_torque_limit(motor, motor_speed(point, view))
-    request = clamp(input(point, view, 1), -limit, limit)
-    dx[view.states[1]] = (request - state(point, view, 1)) / motor.time_constant_s
+    dx[view.states[1]] = (input(point, view, 1) - state(point, view, 1)) / motor.time_constant_s
     return nothing
 end
 
