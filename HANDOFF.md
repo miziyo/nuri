@@ -1,5 +1,13 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 물 온도 교차 검증 · 저장 질량 주의
+
+[실행 로그](docs/handoff/1d/water/holdout2.log) · [추가 MATLAB 자료](docs/handoff/1d/water)
+
+건도 0.35와 293.15 K에서 쓰던 예제의 계수를 고정하고, 물의 초기 온도와 두 저장조를 280·320·350 K로 바꿨다. 이 PC에서 Simscape R2026a를 1 µs와 0.5 µs로 적분해 6개 자료를 새로 만들었다. 1 ms 열량 최대 상대차는 5.637×10⁻⁸ 미만이다. **초기 냉매 질량은 각각 2.86%, 4.19%, 7.64% 차이가 난다.** 45건 검사는 온도·시각·양측 열수지·열량 및 질량 오차의 유한성을 확인한다. 질량 정확도에 합격한 것이 아니다. 고정 계수로 다른 온도의 충전량을 정하지 않는다.
+
+저장소 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/water/temperature.jl`을 실행한다. MATLAB은 `addpath('benchmarks/matlab','docs/handoff/1d/water')` 후 별도 폴더에서 온도별로 `plate_temperature(out,t,10)`과 `plate_temperature(out,t,20)`을 실행한다. 다음에는 온도 변화에 따른 초기 구역 비율을 따로 대조한다.
+
 ## 513a 진단 · 압력과 흡입 비엔탈피의 영향
 
 [비교표](docs/handoff/1d/thermal/isolate.csv) · [재현 코드](docs/handoff/1d/thermal/isolate.jl) · [89건 통과 로그](docs/handoff/1d/thermal/isolate.log)
