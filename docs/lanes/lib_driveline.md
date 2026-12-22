@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 162 / 164. 마지막 병합: 211 Belt Pulley·Motor & Drive 포화 순서 (PR #55). 212 Transmission·9단은 PR #PR212.
+- 끝난 블록 162 / 164. 마지막 병합: 211 Belt Pulley·Motor & Drive 포화 순서 (PR #55). 212 Transmission·9단은 PR #56.
 - 남은 블록 2개 (1번). 2~4번은 끝난 기록이다:
   1. SI Combustion Cylinder, Spark Ignition Engine (2개). 공개 `.ssc`, 18모드 차트와 사건 (IVC, EVO, EVC, IVO, 150°, 점화,
      630°). PC 원격 세션이 요약을 보냈다 (아래 "PC 자료").
@@ -108,4 +108,4 @@
 | 209 엔진 부품 (Air Intake, Exhaust Manifold Thermal, Ignition Trigger, Bearing, Piston, Piston Engine) | 6 | #50 | 대기 |
 | 210 탐침으로 고침 (Torque Converter 두 모드, Air Spring 표 모델) | 0 (기존 2개 고침) | #52 | 대기 |
 | 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
-| 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #PR212 | 대기 |
+| 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
