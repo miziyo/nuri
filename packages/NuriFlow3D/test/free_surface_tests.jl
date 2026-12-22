@@ -118,11 +118,54 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         body = NuriFlow3D.measure_slip_body(grid, Box((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)))
         fluid_cell = CartesianIndex(14, 9, 9)   # x 중심 0.75 + h/2: 벽에 붙은 유체 칸
         solid_cell = CartesianIndex(13, 9, 9)
-        @test body.fluid_fraction[fluid_cell, 1] ≈ 0.5     # 벽 위의 법선 면
+        @test body.fluid_fraction[fluid_cell, 1] == 0     # 벽 위의 법선 면은 막혔다.
         @test body.fluid_fraction[fluid_cell, 2] ≈ 1.0
         @test body.fluid_fraction[fluid_cell, 3] ≈ 1.0
         @test all(body.fluid_fraction[solid_cell, d] < 1e-12 for d in 2:3)
         @test all(body.first_moment .== 0)
+        # 일부만 가린 면의 열린 넓이: 벽이 면을 1/4 지점에서 자르면 3/4, 45° 벽이 가운데를 지나면 1/2.
+        @test NuriFlow3D.open_face_share(0.25, (0.0, 0.0, 1.0), 1) ≈ 0.75
+        @test NuriFlow3D.open_face_share(-0.25, (0.0, 0.0, -1.0), 1) ≈ 0.25
+        @test NuriFlow3D.open_face_share(0.0, (0.0, sqrt(0.5), sqrt(0.5)), 1) ≈ 0.5
+        # 비스듬히 잘린 벽 (평면 2x + z = 1 아래가 몸)의 넓이 비율은 원점 평면 식과 같다.
+        slope = 1 / sqrt(5)
+        @test NuriFlow3D.open_face_share(0.1, (2 * slope, 0.0, slope), 2) ≈
+              1 - plane_volume((2.0, 0.0, 1.0), 1.5 - 0.1 * sqrt(5))
+    end
+
+    @testset "유입과 열린 경계" begin
+        # 바깥 물 높이와 같은 정지 수면은 움직이지 않는다.
+        slip = SlipBC()
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 0.05, (16, 4, 8))
+        still = FreeSurfaceSimulation(grid, DomainBoundaries((slip, slip, slip), (OpenBC(0.21), slip, OpenBC())),
+                                      liquid_below_level(3, 0.21); fluids=TEST_WATER_AIR)
+        for n in 1:20
+            step!(still)
+        end
+        @test maximum(abs, still.u) < 1e-5
+        # 일정한 수로 흐름: 깊이 0.2 m, 속도 0.5 m/s가 그대로 남고 유량과 부피 수지가 맞는다.
+        inlet = LiquidInflowBC(0.5, (0.0, -1.0, 0.0), (0.0, 1.0, 0.2))
+        channel = FreeSurfaceSimulation(grid, DomainBoundaries((inlet, slip, slip), (OpenBC(0.2), slip, OpenBC())),
+                                        liquid_below_level(3, 0.2); fluids=TEST_WATER_AIR, initial_velocity=(0.5, 0.0, 0.0))
+        start_volume = liquid_volume(channel)
+        run_free_surface!(channel; end_time=2.0)
+        @test liquid_height(channel, (0.4, 0.1, 0.0), 3) ≈ 0.2 atol = 1e-3
+        @test velocity_at(channel, (0.4, 0.1, 0.1))[1] ≈ 0.5 atol = 5e-3
+        @test channel.entered_volume ≈ 0.5 * 0.2 * 0.2 * 2.0 rtol = 1e-9
+        @test abs(liquid_volume(channel) - start_volume - channel.entered_volume + channel.left_volume) < 1e-6 * start_volume
+        # 유입 창: 유량은 창이 칸 경계와 어긋나도 speed × 넓이다.
+        window = LiquidInflowBC(1.0, (0.0, 0.03, 0.12), (0.0, 0.11, 0.33))
+        filling = FreeSurfaceSimulation(grid, DomainBoundaries((window, slip, slip), (slip, slip, OpenBC())),
+                                        (center, size) -> 0.0; fluids=TEST_WATER_AIR)
+        run_free_surface!(filling; end_time=0.5)
+        @test filling.entered_volume ≈ 0.08 * 0.21 * 0.5 rtol = 1e-9
+        @test liquid_volume(filling) ≈ filling.entered_volume rtol = 1e-6
+        # 공기가 나갈 길이 없는 유입과 비스듬한 중력의 열린 경계는 오류다.
+        sealed = DomainBoundaries((inlet, slip, slip), (slip, slip, slip))
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, sealed, liquid_below_level(3, 0.2); fluids=TEST_WATER_AIR)
+        opened = DomainBoundaries((slip, slip, slip), (slip, slip, OpenBC()))
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, opened, liquid_below_level(3, 0.2); fluids=TEST_WATER_AIR,
+                                                         gravity=(1.0, 0.0, -9.81))
     end
 
     @testset "여러 스레드 층 나누기와 시간 간격 한계" begin
@@ -178,6 +221,19 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
             @test h ≈ 0.05 / 16
             @test occursin("물 깊이", reason)
         end
+        # 빈 수조에 창으로 물 채우기: 위쪽 면은 자동으로 열리고 유량을 맞춘다.
+        fill_table = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [0.4, 0.2, 0.4]),
+                           "free_surface" => table(), "grid" => table("cell_size" => 0.025), "time" => table("end_time" => 0.4),
+                           "boundary" => table("x_min" => table("type" => "liquid_inflow", "flow_rate" => 0.002,
+                                                                "window" => Any[[0.0, 0.05, 0.2], [0.0, 0.15, 0.3]])))
+        filled = NuriFlow3D.run_flow3d(fill_table)
+        filled_report = Dict(filled.report)
+        @test filled_report["liquid_volume_m3"] ≈ 0.002 * 0.4 rtol = 1e-6
+        @test filled_report["liquid_inflow_m3_s"] ≈ 0.002 rtol = 1e-6
+        @test abs(filled_report["liquid_balance_error"]) < 1e-6
+        @test "boundary.z_max" in [decision.name for decision in filled.decisions]
+        fill_table["boundary"]["x_min"]["level"] = 0.3
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(fill_table)
         both = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
                      "free_surface" => table("level" => 0.5, "shapes" => Any[]))
         @test_throws ArgumentError NuriFlow3D.run_flow3d(both)
