@@ -4,12 +4,18 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-22, 310y (Wind Turbine (Mechanical)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-22, 311a (Piezo Bender) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 196/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (92개).
-- 마지막 묶음 310y: `src/lib_electrical/wind_turbine.jl` (`WindTurbineMechanical`, 포트 R 하나 + 입력 V, β). 관성이 없으면
+- Electrical 198/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (90개).
+- 마지막 묶음 311a: `src/lib_electrical/piezo_bender.jl` (`PiezoBender`, Euler-Bernoulli 유한 요소, 상태 q, q̇, v + 포트
+  힘 내부 미지수). 포트를 접지하면 숨은 상태 제약은 공통 dependent_states가 처리한다 (외팔보 시험 통과). 문서 ε 역산
+  식 계수 오타 (4 → 4/3)는 보고서. 다음 작업 번호 311b.
+- 앞 묶음 310z: `src/lib_electrical/piezo_stack.jl` (`PiezoStackCore` 집중 모델 α, k, C_S + 조립 `PiezoStack`).
+  Piezo Linear/Rotary Actuator, Piezo Bender는 이 핵심을 재사용할 수 있는지 문서부터 본다. 다음 작업 번호는 310z 다음이라
+  311a부터 쓴다.
+- 앞 묶음 310y: `src/lib_electrical/wind_turbine.jl` (`WindTurbineMechanical`, 포트 R 하나 + 입력 V, β). 관성이 없으면
   토크가 축 속도의 비선형 함수라 `is_linear = false`와 ∂T/∂ω 야코비안을 준다. 토크 매끄럽게 하기 꼴과 기본 C_p 가운데
   행은 가정 (보고서).
 - 앞 묶음 310x: `src/lib_electrical/passive_harmonic_filter.jl` (조립 블록 `PassiveHarmonicFilterThreePhase` = 가지마다
@@ -46,7 +52,7 @@
   (Six-Phase) 등)도 이 틀로 만들 수 있다.
 
 ### 다음 작업 (추천 순서)
-1. 남은 것 중 문서 식이 분명한 것부터: Piezo Stack·Piezo 액추에이터, Solenoid, Generic Linear/Rotary Actuator,
+1. 남은 것 중 문서 식이 분명한 것부터: Piezo Linear·Rotary Actuator (초음파 모터, 문서 식 확인부터), Solenoid, Generic Linear/Rotary Actuator,
    Simplified Induction Motor (문서 식 확인부터). 변압기 (Two-Winding Transformer (Three-Phase) 등)는 자기 저항 회로망
    그림과 pu 기준이 문서에 없어 뒤로 (twowindingtransformerthreephase 문서는 자기 저항 식 R = n₁²/L_m 등만 있다).
    변환기는 Buck·Boost·Buck-Boost·H-Bridge를 304a 이상 스위치로 조립하는 방향. Constant Power Load (Three-Phase)·Dynamic Load는 한 주기 전압 위상 추정기와
@@ -81,7 +87,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -197,6 +203,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310w Transmission Line (Three-Phase) | 1 | 대기 | 대기 |
 | 310x Passive Harmonic Filter (Three-Phase) | 1 | 대기 | 대기 |
 | 310y Wind Turbine (Mechanical) | 1 | 대기 | 대기 |
+| 310z Piezo Stack | 1 | 대기 | 대기 |
+| 311a Piezo Bender | 1 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -223,6 +231,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- Piezo Bender (311a): 관성 끈 준정적 모델, 에너지 정보. ε 역산 계수와 부호 관례는 보고서.
+- Piezo Stack (310z): 히스테리시스 (문서도 없음). 적층 집중 계수 유도와 데이터시트 용량 = 자유 용량은 가정 (보고서).
 - Wind Turbine (Mechanical) (310y): 추력, case 포트. 토크 매끄럽게 하기 꼴, 기본 C_p 가운데 행은 가정 (보고서).
 - Passive Harmonic Filter (Three-Phase) (310x): C형 고역, 복합 3상 포트. 가지 배치와 가지 전압 V 해석은 가정 (보고서).
 - Transmission Line (Three-Phase) (310w): 고장, 두 구간 모델, 복합 3상 포트. 가운데 마디 대지 용량은 g1 (가정).

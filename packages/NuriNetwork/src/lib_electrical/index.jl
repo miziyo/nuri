@@ -361,3 +361,15 @@ include("wind_turbine.jl")
 include("case_registry_310y.jl")
 
 export WindTurbineMechanical, wind_turbine_power_coefficient, wind_turbine_torque_N_m
+
+# 작업 310z: Piezo Stack.
+include("piezo_stack.jl")
+include("case_registry_310z.jl")
+
+export PiezoStack, PiezoStackCore, piezo_stack_coefficients
+
+# 작업 311a: Piezo Bender.
+include("piezo_bender.jl")
+include("case_registry_311a.jl")
+
+export PiezoBender, piezo_bender_material

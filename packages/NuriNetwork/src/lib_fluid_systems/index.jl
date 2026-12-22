@@ -17,6 +17,7 @@ include("tl_displacement_machines.jl")
 include("il_accumulators.jl")
 include("tl_accumulators.jl")
 include("gas_liquid_tanks.jl")
+include("il_actuators.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -27,3 +28,5 @@ export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
+export ActuatorIL, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActingRotaryActuatorIL,
+    DoubleActingRotaryActuatorIL
