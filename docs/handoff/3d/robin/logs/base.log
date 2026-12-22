@@ -1,0 +1,18 @@
+docs/handoff/3d/test_wall.jl: OK
+docs/handoff/3d/gradient/robin_reference.jl: OK
+docs/handoff/3d/gradient/verify_gradient.jl: OK
+examples/wallcht3d/ambient.toml: OK
+solvers/fields/wall_projection.jl: OK
+solvers/fields/wallcht3d.jl: OK
+integrated/wallcht.jl: OK
+run.jl: OK
+docs/handoff/3d/rect_reference.jl: OK
+examples/profile3d/rectangle.stl: OK
+solvers/fields/NuriFields.jl: OK
+solvers/fields/wall_section.jl: OK
+solvers/fields/shear3d.jl: OK
+solvers/fields/profile_geometry.jl: OK
+solvers/fields/profile_mesh.jl: OK
+solvers/fields/profile_flow.jl: OK
+solvers/fields/graetz.jl: OK
+PASS unchanged solver, integrated and examples

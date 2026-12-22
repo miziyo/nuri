@@ -1,0 +1,4 @@
+julia --startup-file=no docs/handoff/3d/robin/sample.jl /dev/shm/nuri-robin-1222/delivery/results/fem.csv 
+Test Summary:       | Pass  Total   Time
+기존 WallCHT3D 대류와 냉각 |  135    135  29.8s
+exit=0 elapsed=39s

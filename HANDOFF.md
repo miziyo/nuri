@@ -1,5 +1,22 @@
 # Nuri 3D 인수인계 · 2026-12-22
 
+## 여기서 시작 · 3D 외기 대류와 역방향 냉각
+
+[분석과 범위](docs/handoff/3d/robin/HANDOFF.ko.md) · [42개 비교](docs/handoff/3d/robin/results/comparison.csv) · [Linux 실행](docs/handoff/3d/robin/logs) · [PC 재검증](docs/handoff/3d/robin/pc) · [1D 별도 인계](https://github.com/miziyo/nuri/blob/codex/backup-1d-155-20261222/HANDOFF.md)
+
+벽 중심선 구현은 90df758에 있다. 이번 단계는 검증 자료와 코드를 추가했다. Linux와 Windows에서 각각 420건을 통과했다. 단면을 가장 세밀하게 나누고 축 96구간으로 맞춘 독립 유한체적 기준에서 일반 대류와 역방향의 오차는 기존 투영 +0.01696%, 중심선 +0.02516%다. 두꺼운 벽에서는 각각 −0.57853%, +0.04642%다. 둘 중 하나가 항상 우세하다는 가설은 [초기 시험](docs/handoff/3d/robin/logs/hypothesis.log)에서 기각됐다. 축 48구간의 결과를 단면·축 공동 극한과 비교하면 순위가 바뀐다. 최종 확인은 그 예외를 포함한 재현 시험이다. 기존 허용오차와 솔버를 보존했다.
+
+다음에는 축 방향 1차 오차를 줄이거나 더 세분한 격자로 분리해 검증한다. 국소 최댓값은 미인증이다. 저장소 루트에서 다음을 실행한다. 아래 wallcheck 절의 두 균일 열유속 결과는 별도 조건이다.
+
+```bash
+mkdir robin-results
+julia --startup-file=no -O0 docs/handoff/3d/robin/sample.jl robin-results/fem.csv
+julia --startup-file=no -O0 docs/handoff/3d/robin/reference.jl robin-results/fv.csv
+julia --startup-file=no -O0 docs/handoff/3d/robin/compare.jl robin-results docs/handoff/3d/wallcheck/results/gradient/cases
+```
+
+검증이 끝날 때마다 원본 및 실패 기록을 보존하고 여기 변경·시험·남은 오차와 재현법을 추가한 뒤 GitHub 백업과 원격 해시를 대조한다. main 병합은 사용자가 결정한다.
+
 ## 3D · 벽 중심선 열량률 추가
 
 [수식과 검증 결과](docs/handoff/3d/wallcheck/HANDOFF.ko.md) · [7개 조건](docs/handoff/3d/wallcheck/results/cases.csv) · [클라우드 로그](docs/handoff/3d/wallcheck/logs) · [Windows 검증](docs/handoff/3d/wallcheck/pc)

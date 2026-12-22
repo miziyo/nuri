@@ -1,0 +1,41 @@
+julia --startup-file=no docs/handoff/3d/robin/compare.jl /dev/shm/nuri-robin-1222/delivery/results /workspace/nuri-wallcheck-1222/delivery/results/gradient/cases 
+ERROR: LoadError: Some tests did not pass: 164 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at /dev/shm/nuri-robin-1222/source/docs/handoff/3d/robin/compare.jl:64
+ambient FV orders=2.006743870810015, 1.0018783731228373 limit=16.841629320177514 FV16/384=16.849905921579435
+ambient projection percent=[0.017974779119245277, 0.01696139371358818, 0.02052004120922657, 0.2030675233490209]
+ambient midwall percent=[0.026172831486537262, 0.025159363017945857, 0.0287183022009474, 0.21128074698941735]
+cooling FV orders=2.006743870810015, 1.0018783731228373 limit=-16.841629320177514 FV16/384=-16.849905921579435
+cooling projection percent=[0.017974779119245277, 0.01696139371358818, 0.02052004120922657, 0.2030675233490209]
+cooling midwall percent=[0.026172831486537262, 0.025159363017945857, 0.0287183022009474, 0.21128074698941735]
+thick FV orders=2.006633620602321, 1.0017714143581704 limit=16.609975730208607 FV16/384=16.617865762005287
+
+외벽 적분과 독립 기준 분리: Test Failed at /dev/shm/nuri-robin-1222/source/docs/handoff/3d/robin/compare.jl:44
+  Expression: abs(midwall - baseline) < abs(projection - baseline)
+   Evaluated: 0.06695200117186673 < 0.037354263860709835
+  Stacktrace:
+    [1] macro expansion
+      @ /workspace/.nuri/tools/share/julia/stdlib/v1.13/Test/src/Test.jl:758 [inlined]
+    [2] (::var"#compare##6#compare##7"{Dict{Tuple{SubString{String}, Int64, Int64}, Vector{Float64}}, Dict{Tuple{SubString{String}, Int64, Int64}, Float64}})(io::IOStream)
+      @ Main /dev/shm/nuri-robin-1222/source/docs/handoff/3d/robin/compare.jl:44
+    [3] #open#324
+      @ ./io.jl:429 [inlined]
+    [4] open
+      @ ./io.jl:426 [inlined]
+    [5] compare(dir::String, prior::String)
+      @ Main /dev/shm/nuri-robin-1222/source/docs/handoff/3d/robin/compare.jl:20
+    [6] top-level scope
+      @ /dev/shm/nuri-robin-1222/source/docs/handoff/3d/robin/compare.jl:1961
+    [7] macro expansion
+      @ /workspace/.nuri/tools/share/julia/stdlib/v1.13/Test/src/Test.jl:1967 [inlined]
+    [8] include(mod::Module, _path::String)
+      @ Base ./Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base ./client.jl:344
+   [10] _start()
+      @ Base ./client.jl:577
+thick projection percent=[-0.5801968829356907, -0.5785273760770426, -0.5750240150090069, -0.39997086310921137]
+thick midwall percent=[0.04474264902332159, 0.04642265017791303, 0.04994803290316874, 0.22610154540907423]
+Test Summary:   | Pass  Fail  Total  Time
+외벽 적분과 독립 기준 분리 |  164     1    165  8.1s
+RNG of the outermost testset: Random.Xoshiro(0xe1854da6ef17c907, 0xf3a7768635cd39fd, 0x78a6738d85156983, 0x883f09e85adeeaa8, 0xd1753857a602f125)
+exit=1 elapsed=11s
