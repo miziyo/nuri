@@ -6,18 +6,20 @@ const POISSON_RELATIVE_TOLERANCE = 1e-7
 const GRAVITY_WAVE_FACTOR = 0.5
 const VISCOUS_SAFETY = 0.5
 const RESOLVED_FULL = 0.99
+const SMALLEST_OPEN_SHARE = 1e-3
 
 """
     FreeSurfaceSimulation
 
 자유 수면 유동 해석의 상태.
 
-- `grid`, `boundaries` (벽과 미끄럼 벽만), `fluids` (`FluidPair`), `gravity` g (m/s²)
+- `grid`, `boundaries` (벽, 미끄럼 벽, 액체 유입 `LiquidInflowBC`, 열린 경계 `OpenBC`), `fluids` (`FluidPair`), `gravity` g (m/s²)
 - `fraction`: 액체 부피 비율 f, `u`: 속도 (m/s), `pressure`: 압력 (Pa, 기준 칸에서 0)
 - `body`: 정지한 몸의 BDIM 계수, `shape`: 몸 (없으면 `nothing`)
 - `pressure_reference`: 압력을 0으로 두는 칸. 중력 반대쪽으로 가장 먼 기체 칸이다.
 - `viscous_rate`: 지난 단계의 점성 감쇠율 최댓값 (1/s). 시간 간격 한계에 쓴다.
 - `velocity_lead`: 속도가 수면보다 앞선 시간 (s, 약 Δt/2). `step!` 설명을 본다.
+- `entered_volume`, `left_volume`: 처음부터 경계를 지나 들어온 액체와 나간 액체의 부피 (m³)
 """
 mutable struct FreeSurfaceSimulation
     grid::StaggeredGrid
@@ -52,6 +54,8 @@ mutable struct FreeSurfaceSimulation
     steps::Int
     last_dt::Float64
     last_poisson_iterations::Int
+    entered_volume::Float64
+    left_volume::Float64
 end
 
 """
@@ -101,39 +105,51 @@ function ground_shape(shape::Shape, grid::StaggeredGrid)
 end
 
 """
-    measure_slip_body(grid, shape; epsilon_m=grid.h) -> BodyCoefficients
+    measure_slip_body(grid, shape) -> BodyCoefficients
 
-자유 수면 유동에서 쓰는 몸 계수: 벽을 뚫는 속도만 막고 벽을 따라가는 속도는 그대로 둔다 (미끄럼 벽).
-속도 면마다 부호 거리 d (유체 쪽 양수)와 단위 법선 n을 재서
+자유 수면 유동에서 쓰는 몸 계수: 속도 면마다 몸에 가리지 않은 **넓이 비율** A (0~1)를 `fluid_fraction`에 넣는다.
+벽을 뚫는 유량만 막고 벽을 따라가는 속도는 줄이지 않는다 (미끄럼 벽). μ₁ = 0이다.
 
-    μ = n_d² κ₀(d/ε) + (1 − n_d²) H(d),   H(d) = 1 (d ≥ 0), 0 (d < 0),   μ₁ = 0
+A는 면 중심의 부호 거리 d (유체 쪽 양수)와 단위 법선 n으로 만든 평면이 면 (한 변 h의 정사각형)을 자른 넓이다:
 
-를 `fluid_fraction`에 넣는다. n_d는 그 면이 맡은 속도 성분 방향의 법선 성분이다.
+    A = |{(a, b) ∈ [−1/2, 1/2]² : d/h + n_a a + n_b b > 0}|     (a, b는 면 안의 두 방향)
 
-`measure_body`의 점착 벽은 폭 h의 층에서 벽을 따라가는 속도를 단계마다 μ₀배로 줄인다. 물의 실제 경계층은
-√(ν t) ≈ 1 mm로 칸보다 훨씬 얇으므로 이 감속은 진짜 마찰이 아니다. 크기는 (1 − μ₀) u/Δt이고, 댐 붕괴에서는
-중력의 몇 배여서 장애물 앞면의 높이 방향 압력 분포가 틀렸다 (아래쪽은 높고 위쪽은 낮음).
+저장하는 속도 u는 면 전체로 평균한 속도 (유량/h²)다. 유체의 진짜 속도는 u/A이고, 운동량은 이 값으로 나른다
+(`transport!`). 그래서 일부만 열린 면에서도 정상 흐름이 속도를 잃지 않는다. A를 단계마다 곱하기만 하면
+둥근 벽을 지나는 물이 저항을 받아 위어 유량이 6% 작게 나왔다. 점착 벽 BDIM (`measure_body`)도 같은 이유로 쓰지 않는다:
+물의 실제 경계층은 √(ν t) ≈ 1 mm로 칸보다 훨씬 얇다.
 """
-function measure_slip_body(grid::StaggeredGrid, shape::Shape; epsilon_m::Real=grid.h)
-    epsilon = Float64(epsilon_m)
-    if epsilon <= 0
-        throw(ArgumentError("body kernel half width must be positive, got $(epsilon)"))
-    end
+function measure_slip_body(grid::StaggeredGrid, shape::Shape)
+    h = grid.h
     fraction = ones((array_size(grid)..., 3))
     moment = zeros((array_size(grid)..., 3, 3))
     threaded_slabs(CartesianIndices(array_size(grid))) do cell
         for d in 1:3
             position = face_center(grid, cell, d)
             distance = signed_distance(shape, position)
-            if distance >= epsilon
+            # 면의 가장 먼 점은 중심에서 h/√2 떨어져 있다.
+            if distance >= h
                 continue
+            elseif distance <= -h
+                fraction[cell, d] = 0.0
+            else
+                fraction[cell, d] = open_face_share(distance / h, distance_gradient(shape, position, h / 4), d)
             end
-            normal_share = distance_gradient(shape, position, epsilon / 4)[d]^2
-            along_wall = distance >= 0 ? 1.0 : 0.0
-            fraction[cell, d] = normal_share * smoothing_kernel_zero(distance / epsilon) + (1 - normal_share) * along_wall
         end
     end
-    return BodyCoefficients(fraction, moment, vector_field(grid), true, epsilon)
+    return BodyCoefficients(fraction, moment, vector_field(grid), true, h)
+end
+
+# 면 (수직 방향 `axis`)에서 부호 거리가 양수인 넓이 비율. `distance`는 칸 폭으로 나눈 값이다.
+function open_face_share(distance::Float64, normal, axis::Integer)
+    a, b = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
+    if abs(normal[a]) + abs(normal[b]) < 1e-9
+        return distance > 1e-9 ? 1.0 : 0.0
+    end
+    # 몸 쪽 (d ≤ 0): −n·x ≥ d이므로 유체 쪽은 (−n)·x < d. 단위 칸 좌표 (0~1)로 옮긴다.
+    outward = (-normal[a], -normal[b], 0.0)
+    share = plane_volume(outward, distance + (outward[1] + outward[2]) / 2)
+    return share < SMALLEST_OPEN_SHARE ? 0.0 : share
 end
 
 """
@@ -150,7 +166,7 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
                                gravity=(0.0, 0.0, -9.81), shape=nothing, cfl::Real=0.4,
                                initial_velocity=(0.0, 0.0, 0.0), reference_velocity=nothing)
     check_fluids(fluids)
-    check_free_surface_boundaries(boundaries)
+    check_free_surface_boundaries(boundaries, gravity)
     if cfl <= 0 || cfl > 0.5
         throw(ArgumentError("cfl must be in (0, 0.5] for the volume fraction transport, got $(cfl)"))
     end
@@ -170,14 +186,15 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         u, similar(u), similar(u), similar(u), face_coefficient,
         vector_field(grid), vector_field(grid),
         scalar_field(grid), scalar_field(grid), scalar_field(grid),
-        MultigridPoisson(grid, face_coefficient), CartesianIndex(2, 2, 2), speed,
-        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0)
+        MultigridPoisson(grid, face_coefficient; fixed_pressure_sides=open_sides(boundaries)), CartesianIndex(2, 2, 2), speed,
+        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0)
     simulation.pressure_reference = highest_gas_cell(simulation)
     simulation.viscous_rate = viscous_rate(simulation)
     apply_velocity_bc!(u, grid, boundaries, 0.0)
     apply_bdim!(u, u, body, grid, simulation.scratch)
+    extrapolate_open_faces!(simulation)
     update_density_coefficients!(simulation)
-    project!(simulation, simulation.potential)
+    project_free_surface!(simulation)
     apply_velocity_bc!(u, grid, boundaries, 0.0)
     simulation.potential .= 0.0
     return simulation
@@ -196,16 +213,28 @@ function check_fluids(fluids::FluidPair)
     return nothing
 end
 
-# 유입·유출 면은 그 면의 부피 비율 조건이 더 필요하다. 아직 만들지 않았으므로 조용히 풀지 않고 오류를 낸다.
-function check_free_surface_boundaries(boundaries::DomainBoundaries)
-    for condition in (boundaries.lower..., boundaries.upper...)
-        if condition isa SlipBC
+# 자유 수면에서 쓸 수 있는 경계 조건인지 본다. 들어오는 유체의 액체 비율을 모르는 조건은 오류를 낸다.
+function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
+    conditions = (boundaries.lower..., boundaries.upper...)
+    has_inflow = any(condition -> condition isa LiquidInflowBC, conditions)
+    has_open = any(condition -> condition isa OpenBC, conditions)
+    if has_inflow && !has_open
+        throw(ArgumentError("liquid inflow needs at least one open boundary where gas or liquid can leave"))
+    end
+    if has_open && count(!=(0), gravity) != 1
+        throw(ArgumentError("open boundaries need gravity along one coordinate axis, got $(gravity)"))
+    end
+    for condition in conditions
+        if condition isa LiquidInflowBC && condition.speed < 0
+            throw(ArgumentError("liquid inflow speed must not be negative, got $(condition.speed)"))
+        end
+        if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC
             continue
         end
         if condition isa VelocityBC && condition.velocity isa ConstantVelocity
             continue
         end
-        throw(ArgumentError("free surface flow supports only wall and slip boundaries (closed tank)"))
+        throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow and open boundaries"))
     end
     for axis in 1:3
         for condition in (boundaries.lower[axis], boundaries.upper[axis])
@@ -355,6 +384,7 @@ function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simu
     next_time = simulation.time + dt
     simulation.last_poisson_iterations = 0
     if simulation.steps == 0
+        restore_open_velocity!(simulation)
         apply_forces_and_project!(simulation, dt / 2, simulation.time)
         simulation.velocity_lead = dt / 2
     end
@@ -376,14 +406,134 @@ function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float6
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
     apply_bdim!(simulation.u, simulation.u, simulation.body, grid, simulation.scratch)
     update_density_coefficients!(simulation)
+    extrapolate_open_faces!(simulation)
     # φ = Δt p/ρ_g. 지난 압력에서 시작한다.
     to_potential = dt / simulation.fluids.gas_density
     simulation.potential .= simulation.pressure .* to_potential
-    project!(simulation, simulation.potential)
+    set_open_pressure!(simulation, to_potential)
+    project_free_surface!(simulation)
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
-    reference = simulation.potential[simulation.pressure_reference]
+    # 열린 경계가 있으면 압력의 기준은 대기다. 없으면 기준 칸을 0으로 둔다.
+    reference = isempty(open_sides(simulation.boundaries)) ? simulation.potential[simulation.pressure_reference] : 0.0
     simulation.pressure .= (simulation.potential .- reference) ./ to_potential
     fill_pressure_ghosts!(simulation.pressure, grid)
+    return simulation
+end
+
+# 압력을 정한 열린 경계의 목록 (축, 아래 또는 위).
+function open_sides(boundaries::DomainBoundaries)
+    sides = Tuple{Int, Symbol}[]
+    for axis in 1:3
+        if boundaries.lower[axis] isa OpenBC
+            push!(sides, (axis, :lower))
+        end
+        if boundaries.upper[axis] isa OpenBC
+            push!(sides, (axis, :upper))
+        end
+    end
+    return sides
+end
+
+function oriented_boundaries(simulation::FreeSurfaceSimulation)
+    vertical = argmax(abs.(simulation.gravity))
+    return FreeSurfaceBoundaries(simulation.boundaries, vertical, simulation.gravity[vertical] > 0 ? -1.0 : 1.0)
+end
+
+# 열린 경계 면의 예측 속도: 안쪽 바로 옆 면의 값 (∂u_n/∂n = 0). 투영이 경계 압력과의 차이로 고친다.
+function extrapolate_open_faces!(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    for (axis, side) in open_sides(simulation.boundaries)
+        inward = side == :lower ? unit_offset(axis) : -unit_offset(axis)
+        for cell in boundary_face_cells(grid, axis, boundary_face_index(grid, axis, side))
+            simulation.u[cell, axis] = simulation.u[cell + inward, axis]
+        end
+    end
+    return simulation
+end
+
+# 열린 경계 면의 압력 계수 2 μ₀ ρ_g/ρ_s: 칸 중심에서 면까지 반 칸이라 2배다. ρ_s는 그 반 칸 선분에서 잰다.
+function set_open_coefficients!(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    fluids = simulation.fluids
+    for (axis, side) in open_sides(simulation.boundaries)
+        for cell in boundary_face_cells(grid, axis, boundary_face_index(grid, axis, side))
+            share = side == :lower ? simulation.lower_share[cell, axis] : simulation.upper_share[cell - unit_offset(axis), axis]
+            simulation.face_coefficient[cell, axis] = 2 * simulation.body.fluid_fraction[cell, axis] * fluids.gas_density /
+                                                      mixture_density(fluids, share)
+        end
+    end
+    return simulation
+end
+
+# 열린 경계의 압력 (`OpenBC`의 식)을 φ = Δt p/ρ_g로 바꿔 유령 칸에 넣는다.
+function set_open_pressure!(simulation::FreeSurfaceSimulation, to_potential::Float64)
+    grid = simulation.grid
+    fluids = simulation.fluids
+    boundaries = oriented_boundaries(simulation)
+    weight = abs(simulation.gravity[boundaries.vertical])
+    top = max(height_above(boundaries, grid.origin), height_above(boundaries, domain_upper(grid)))
+    for (axis, side) in open_sides(simulation.boundaries)
+        condition = side == :lower ? simulation.boundaries.lower[axis] : simulation.boundaries.upper[axis]
+        ghost_shift = side == :lower ? -unit_offset(axis) : CartesianIndex(0, 0, 0)
+        for cell in boundary_face_cells(grid, axis, boundary_face_index(grid, axis, side))
+            height = height_above(boundaries, face_center(grid, cell, axis))
+            pressure = weight * (fluids.gas_density * (top - height) +
+                                 (fluids.liquid_density - fluids.gas_density) * max(condition.liquid_level - height, 0.0))
+            simulation.potential[cell + ghost_shift] = pressure * to_potential
+        end
+    end
+    return simulation
+end
+
+# 투영. `project!`은 칸마다 아래 면을 고치므로 위쪽 열린 경계의 면은 여기서 고친다.
+function project_free_surface!(simulation::FreeSurfaceSimulation)
+    result = project!(simulation, simulation.potential)
+    grid = simulation.grid
+    coefficient = simulation.face_coefficient
+    for (axis, side) in open_sides(simulation.boundaries)
+        if side == :lower
+            continue
+        end
+        for cell in boundary_face_cells(grid, axis, boundary_face_index(grid, axis, side))
+            difference = simulation.potential[cell] - simulation.potential[cell - unit_offset(axis)]
+            simulation.u[cell, axis] -= coefficient[cell, axis] * difference / grid.h
+        end
+    end
+    return result
+end
+
+# 면 평균 속도 u를 유체의 진짜 속도 u/A로 바꾼다. 힘을 준 뒤 `apply_bdim!`이 다시 A를 곱한다.
+function restore_open_velocity!(simulation::FreeSurfaceSimulation)
+    if !simulation.body.has_body
+        return simulation
+    end
+    open_share = simulation.body.fluid_fraction
+    threaded_slabs(CartesianIndices(array_size(simulation.grid))) do cell
+        @inbounds for d in 1:3
+            share = open_share[cell, d]
+            if share > 0 && share < 1
+                simulation.u[cell, d] /= share
+            end
+        end
+    end
+    return simulation
+end
+
+# 이번 방향의 경계 면을 지난 액체 부피를 더한다.
+function count_boundary_liquid!(simulation::FreeSurfaceSimulation, axis::Integer)
+    grid = simulation.grid
+    cell_volume = grid.h^3
+    for side in (:lower, :upper)
+        inward = side == :lower ? 1.0 : -1.0
+        for cell in boundary_face_cells(grid, axis, boundary_face_index(grid, axis, side))
+            entered = inward * simulation.volume_flux[cell] * cell_volume
+            if entered > 0
+                simulation.entered_volume += entered
+            else
+                simulation.left_volume -= entered
+            end
+        end
+    end
     return simulation
 end
 
@@ -391,10 +541,13 @@ function transport!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::F
     grid = simulation.grid
     simulation.transport_u .= simulation.u
     simulation.compression .= ifelse.(simulation.fraction .> 0.5, 1.0, 0.0)
+    boundaries = oriented_boundaries(simulation)
+    restore_open_velocity!(simulation)
     order = SWEEP_ORDERS[simulation.steps % length(SWEEP_ORDERS) + 1]
     for axis in order
         sweep_fraction!(simulation.fraction_work, simulation.volume_flux, simulation.fraction, simulation.compression,
-                        simulation.transport_u, grid, axis, dt)
+                        simulation.transport_u, grid, axis, dt, boundaries)
+        count_boundary_liquid!(simulation, axis)
         simulation.u_work .= simulation.u
         sweep_momentum!(simulation.u_work, simulation.u, simulation.transport_u, simulation.volume_flux,
                         simulation.fraction, simulation.fraction_work, simulation.fluids, grid, axis, dt)
@@ -497,6 +650,7 @@ function update_density_coefficients!(simulation::FreeSurfaceSimulation)
             simulation.face_coefficient[cell, d] = simulation.body.fluid_fraction[cell, d] * fluids.gas_density / density
         end
     end
+    set_open_coefficients!(simulation)
     return update_coefficients!(simulation.poisson, simulation.face_coefficient)
 end
 
