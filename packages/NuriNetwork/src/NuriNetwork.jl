@@ -125,7 +125,8 @@ export port_domains, component_states, component_internals, component_inputs, co
        component_outputs!, guards!, guard_directions,
        initial_mode, next_mode, settled_mode, newton_step_scale, limit_newton_step!, time_derivative!
 export velocity_reset, reset_free_mode, reset_probe_mode, reset_channel_velocity, reset_channel_state,
-       momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling
+       momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling,
+       rechecks_after_event
 export across, internal, state, input, add_flow!, add_equation!, add_jacobian!,
        stamp_conductance!, stamp_internal_flow!, stamp_across_difference!
 export Resistor, Capacitor, Inductor, DCVoltageSource, ACVoltageSource, ControlledVoltageSource,

@@ -50,7 +50,20 @@ end
                   belt_capstan_ratio(friction_pulley, 0.01 - step, 50.0)[1]) / (2step)
     @test slope ≈ difference rtol = 1e-6
     @test_throws ArgumentError BeltPulley(; direction=:up)
-    @test_throws ArgumentError BeltPulley(; friction=:modal)
+    # 215 Modal 마찰: 고착 감시 = |T_A − T_B| − T_max (1 − e^(−μ_s θ)), 미끄럼 감시 = β s V_rel − 1e-12.
+    modal = BeltPulley(; friction=:modal)
+    @test component_internals(modal) == 3
+    @test component_guards(modal) == 1
+    @test rechecks_after_event(modal)
+    @test !rechecks_after_event(pulley)
+    capacity = 1 - exp(-0.5 * pi)
+    # 반대 방향 (β = −1): T_A = F_A.
+    @test belt_modal_guard(modal, 1, 20.0, 5.0, 0.0) ≈ 15.0 - 20.0 * capacity
+    @test belt_modal_guard(modal, 1, 5.0, 20.0, 0.0) ≈ 15.0 - 20.0 * capacity
+    @test belt_modal_guard(modal, 2, 20.0, 5.0, 0.3) ≈ -0.3 - 1e-12
+    @test belt_modal_guard(modal, 3, 5.0, 20.0, -0.3) ≈ -0.3 - 1e-12
+    @test_throws ArgumentError BeltPulley(; friction=:modal, static_coefficient=0.3, kinetic_coefficient=0.4)
+    @test_throws ArgumentError BeltPulley(; friction=:sticky)
     # 탐침: 1000 rpm에서 한계 400 N·m, 6000 rpm에서 318.31 N·m. 지연 상태 410.9는 400으로 자른다.
     motor = MotorDrive()
     rpm = pi / 30
