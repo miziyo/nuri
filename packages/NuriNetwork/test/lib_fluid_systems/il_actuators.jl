@@ -59,3 +59,48 @@ using .ILActuatorsFixtures
         end
     end
 end
+
+# 작업 502b: TL, G, MA 단동·복동 작동기.
+include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "fluid_actuators_fixtures.jl"))
+using .FluidActuatorsFixtures
+
+@testset "502b. 작동기 (TL, G, MA)" begin
+    @testset "1. 매개변수" begin
+        tl = DoubleActingActuatorTL(; piston_area_B_m2=5e-3, initial_displacement_m=0.03, initial_temperature_B_K=320)
+        @test tl.chambers[1] isa NuriNetwork.MechanicalConverterTL
+        @test tl.chambers[2].initial_displacement ≈ 0.03 - 0.1
+        @test tl.chambers[2].initial_temperature_K == 320
+        @test (tl.hard_stop.lower_bound, tl.hard_stop.upper_bound) == (0.0, 0.1)
+        gas = SingleActingActuatorG(; orientation=:negative, initial_displacement_m=-0.02, stroke_m=0.3)
+        @test gas.chambers[1] isa NuriNetwork.MechanicalConverterG
+        @test (gas.hard_stop.lower_bound, gas.hard_stop.upper_bound) == (-0.3, 0.0)
+        gas_double = DoubleActingActuatorG(; orientation=:negative, initial_displacement_m=-0.02)
+        @test gas_double.chambers[2].initial_displacement ≈ -0.02 + 0.1
+        moist = SingleActingActuatorMA(; moist_air=(initial_humidity=0.3,))
+        @test moist.chambers[1] isa NuriNetwork.MechanicalConverterMA
+        @test_throws ArgumentError SingleActingActuatorTL(; initial_displacement_m=0.2)
+        @test_throws ArgumentError DoubleActingActuatorMA(; orientation=:sideways)
+    end
+
+    @testset "2. 펼친 회로" begin
+        network = PhysicalNetwork()
+        indices = add_component!(network, "act", DoubleActingActuatorTL(), "a", "b", "r", "c", "ha", "hb")
+        @test network.names[indices] == ["act/A", "act/B", "act/stop"]
+        @test_throws ArgumentError add_component!(PhysicalNetwork(), "act", SingleActingActuatorG(), "a", "r", "c")
+        single = PhysicalNetwork()
+        indices = add_component!(single, "act", SingleActingActuatorMA(), "a", "r", "c", "h")
+        @test single.names[indices] == ["act/A", "act/stop"]
+    end
+
+    @testset "3. Foundation 부품 직접 연결과 같다" begin
+        method = BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11)
+        for name in ("T1", "G2", "M1")
+            outputs(foundation) = fluid_actuators_outputs(name, simulate(build_fluid_actuators_system(name; foundation),
+                method; t_end=FLUID_ACTUATORS_END_S, n_steps=FLUID_ACTUATORS_STEPS).outputs["net"])
+            actuator_outputs = outputs(false)
+            @test actuator_outputs == outputs(true)
+            # 피스톤이 위 행정 끝 (0.1 m)에 닿는다.
+            @test maximum(actuator_outputs[2, :]) > 0.0995
+        end
+    end
+end

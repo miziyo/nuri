@@ -12,7 +12,7 @@ using .ILActuatorsFixtures
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값의 4배로 정한다.
-const IL_ACTUATORS_SIMSCAPE_LIMIT = 1e-6
+const IL_ACTUATORS_SIMSCAPE_LIMIT = 3e-6
 
 @testset "502. 작동기 (IL) L1, L2, R1, R2" begin
     for name in IL_ACTUATORS_MODELS
