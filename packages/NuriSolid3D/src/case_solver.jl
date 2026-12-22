@@ -73,7 +73,8 @@ end
 케이스 표:
 - `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상).
 - `[material]`: `youngs_modulus` (Pa), `poisson_ratio`, `density` (kg/m³, 선택).
-- `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 3).
+- `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 2).
+  최대 응력 근처의 요소를 나누는 설정은 `refined_problem`이 읽는다.
 - 면은 셋 가운데 하나로 고른다: `faces` (STEP·STL 면의 번호나 이름 목록, 굽은 면도 됨. 번호는 `nuri.jl faces <파일>`),
   `face` (경계 상자의 면 이름), `axis`·`value` (좌표축에 수직인 평면).
 - `[[fixed]]`: 면, `components` (기본 `["x", "y", "z"]`), `displacement` (m, 기본 0).
@@ -82,17 +83,21 @@ end
 - `[analysis]`: `penalty_factor` (기본 1e4).
 
 면 이름 (`face`)과 자동 요소 크기는 언제나 케이스의 원래 형상으로 정한다 (지운 형상도 같은 면과 격자를 쓰도록).
-`origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점).
+`origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점). `mesh`를 주면 그 격자를 쓴다 (나눈 격자).
+`case_shape`를 주면 `[geometry]`를 다시 읽지 않는다.
 """
 function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
-                                   shape::Union{Nothing, Shape}=nothing, origin=nothing)
+                                   shape::Union{Nothing, Shape}=nothing, origin=nothing,
+                                   mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
     if !haskey(params, "material")
         throw(ArgumentError("solid3d_static needs a [material] table"))
     end
-    case_shape = shape_from_table(params["geometry"]; log=log)
+    if case_shape === nothing
+        case_shape = shape_from_table(params["geometry"]; log=log)
+    end
     solved_shape = shape === nothing ? case_shape : shape
     material_table = params["material"]
     material = LinearElastic(material_table["youngs_modulus"], material_table["poisson_ratio"];
@@ -102,7 +107,9 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
         automatic_element_size(case_shape)
     end
     mesh_origin = origin === nothing ? bounding_box(case_shape).lo : point3(origin)
-    mesh = solid_mesh(solved_shape, element_size; origin=mesh_origin)
+    if mesh === nothing
+        mesh = solid_mesh(solved_shape, element_size; origin=mesh_origin)
+    end
 
     faces = face_catalog_reader(case_shape)
     supports = FixedSupport[]
@@ -133,7 +140,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     return SolidProblem(mesh, material; supports=supports, loads=loads,
                         gravity_m_s2=point3(get(body, "gravity", [0.0, 0.0, 0.0])),
                         penalty_factor=get(analysis, "penalty_factor", 1e4),
-                        subdivision_depth=get(mesh_table, "subdivision_depth", 3))
+                        subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH))
 end
 
 """
@@ -232,18 +239,69 @@ function solid_defeaturing!(log::NuriCore.DecisionLog, params::AbstractDict)
 end
 
 """
+    wants_stress_refinement!(log, mesh_table) -> Bool
+
+`[mesh]`의 `stress_refinement` (`true`, `false`, `"auto"`, 기본 `"auto"`)를 읽는다. 자동: 요소 크기도 자동이면 켠다.
+사용자가 요소 크기를 정했으면 그 크기를 그대로 쓴다.
+"""
+function wants_stress_refinement!(log::NuriCore.DecisionLog, mesh_table::AbstractDict)
+    wanted = NuriCore.decide_setting!(log, mesh_table, "stress_refinement"; name="mesh.stress_refinement") do
+        if NuriCore.is_auto_value(get(mesh_table, "element_size", "auto"))
+            return true, "요소 크기도 자동이므로 최대 응력 근처의 요소를 나누며 응력을 확인함"
+        end
+        return false, "사용자가 정한 요소 크기를 그대로 씀. 최대 응력을 확인하려면 [mesh] stress_refinement = true"
+    end
+    if wanted ∉ (true, false)
+        throw(ArgumentError("stress_refinement must be true, false or \"auto\", got $(repr(wanted))"))
+    end
+    return wanted
+end
+
+# 요소를 나눌 때 STEP 곡면의 허용 오차 비율. 거친 다각형이면 작은 요소가 꼭짓점의 응력 집중을 보게 된다.
+const REFINED_STEP_TOLERANCE_RATIO = 1e-5
+
+"""
+    case_problem!(log, params, shape) -> SolidProblem
+
+케이스의 문제. `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
+`[mesh]`: `stress_tolerance` (최대 응력의 변화 한도, 기본 0.03), `max_refinements` (기본 4), `max_dofs` (기본 300000).
+`shape`는 defeaturing으로 지운 형상이다 (없으면 `nothing`).
+"""
+function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::Union{Nothing, Shape})
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    if !wants_stress_refinement!(log, mesh_table)
+        return solid_problem_from_params(params; log=log, shape=shape)
+    end
+    if !haskey(params, "geometry")
+        throw(ArgumentError("solid3d_static needs a [geometry] table"))
+    end
+    case_shape = shape_from_table(params["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)
+    first_problem = solid_problem_from_params(params; log=log, shape=shape, case_shape=case_shape)
+    problem_for(mesh) = mesh === first_problem.mesh ? first_problem :
+        solid_problem_from_params(params; shape=shape, case_shape=case_shape, mesh=mesh)
+    solution, refinement = solve_stress_refined(problem_for, first_problem.mesh;
+                                                tolerance=get(mesh_table, "stress_tolerance", 0.03),
+                                                max_refinements=get(mesh_table, "max_refinements", 4),
+                                                max_dofs=get(mesh_table, "max_dofs", 300_000))
+    changes = stress_changes(refinement.steps)
+    push!(log, NuriCore.SettingDecision("mesh.stress_refinements", length(refinement.steps) - 1, :auto, refinement.reason;
+                                        estimate=isempty(changes) ? nothing : abs(changes[end])))
+    return solution.problem
+end
+
+"""
     run_solid3d_static_case(case) -> StaticResult
 
 `solid_problem_from_params`의 표에 더해 `[analysis]`의 `geometric_nonlinearity` (`"auto"`, `"off"`, `"on"`,
 기본 `"auto"`), `nonlinearity_tolerance` (기본 0.01), `buckling_check` (`"auto"`, `"off"`, `"on"`, 기본 `"auto"`),
-`[goal]`과 `[defeaturing]` (`solid_defeaturing!`), `[output]`의 `vtk` (선택)를 읽는다.
+`[mesh]`의 `stress_refinement` (`wants_stress_refinement!`), `[goal]`과 `[defeaturing]` (`solid_defeaturing!`), `[output]`의 `vtk` (선택)를 읽는다.
 defeaturing이 특징을 지웠으면 지운 형상으로 푼다.
 """
 function run_solid3d_static_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
     plan = solid_defeaturing!(log, case.params)
     shape = plan !== nothing && plan.applied ? plan.shape : nothing
-    problem = solid_problem_from_params(case.params; log=log, shape=shape)
+    problem = case_problem!(log, case.params, shape)
     analysis = get(case.params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
@@ -264,20 +322,30 @@ end
 function solid3d_summary(result::StaticResult)
     solution = result.solution
     mesh = solution.problem.mesh
-    displacement_m, _ = max_displacement(solution)
+    displacement_m, displacement_point = max_displacement(solution)
+    stress_pa, stress_point = largest_von_mises(solution)
     cut_count = count(element -> mesh.state[element] == :cut, mesh.active_elements)
     lines = String[
-        "Elements: $(length(mesh.active_elements)) (cut $(cut_count)), nodes: $(mesh.node_count), h = $(round(mesh.element_size_m; sigdigits=4)) m",
+        "Elements: $(length(mesh.active_elements)) (cut $(cut_count)), nodes: $(mesh.node_count), h = $(element_size_text(mesh)) m",
         "Analysis: $(solution.nonlinear ? "large deformation" : "linear")" *
             (solution.nonlinear ? " ($(solution.load_steps) load steps, $(solution.newton_iterations) Newton iterations)" : ""),
-        "Max displacement: $(round(displacement_m; sigdigits=6)) m",
-        "Max von Mises stress: $(round(max_von_mises(solution); sigdigits=6)) Pa",
+        "Max displacement: $(round(displacement_m; sigdigits=6)) m at $(point_text_m(displacement_point)) m",
+        "Max von Mises stress: $(round(stress_pa; sigdigits=6)) Pa at $(point_text_m(stress_point)) m",
         defeaturing_summary(result.defeaturing),
         "Decisions:",
         NuriCore.decision_report(result.decisions),
     ]
     return join(lines, "\n")
 end
+
+# 요소 크기. 나눈 격자면 "가장 작은 크기–가장 큰 크기".
+function element_size_text(mesh::SolidMesh)
+    largest = string(round(mesh.element_size_m; sigdigits=4))
+    return mesh.max_level == 0 ? largest : string(round(smallest_element_size(mesh); sigdigits=4), "–", largest)
+end
+
+# 자리 (x, y, z). 반올림 오차로 남은 1 nm보다 작은 값은 0으로 보인다.
+point_text_m(point) = "(" * join([abs(x) < 1e-9 ? "0" : string(round(x; sigdigits=4)) for x in point], ", ") * ")"
 
 defeaturing_summary(plan::Nothing) = "Defeaturing: none"
 

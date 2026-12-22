@@ -11,8 +11,9 @@ using .TLAccumulatorsFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값의 4배로 정한다.
-const TL_ACCUMULATORS_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록 (PC R2026a, ode15s rtol 1e-10)과 비교하는 한계 (rtol 1e-10).
+# 측정 최대 5.1e-8 (BDF, 탱크 온도)의 4배를 올림했다.
+const TL_ACCUMULATORS_SIMSCAPE_LIMIT = 3e-7
 
 @testset "504b. 축압기·탱크 (TL) C1" begin
     for name in TL_ACCUMULATORS_MODELS

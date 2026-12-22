@@ -1,0 +1,37 @@
+# 113 예제: 구멍 뚫린 STEP 판을 100 MPa로 당긴다. 최대 응력 근처의 요소를 프로그램이 알아서 나눈다.
+# 기준: CalculiX 최대 von Mises 319.95 MPa (`benchmarks/calculix/solid3d_plate_hole/`).
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/plate_hole.step
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_pull.toml
+[case]
+name = "plate_hole_pull"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = "auto"
+stress_refinement = "auto"   # 요소 크기가 자동이면 켜진다
+
+[[fixed]]
+faces = [1]              # x = −0.05
+components = ["x"]
+
+[[fixed]]
+faces = [2]              # y = −0.03
+components = ["y"]
+
+[[fixed]]
+faces = [5]              # z = −0.005
+components = ["z"]
+
+[[load]]
+faces = [6]              # x = 0.05
+pressure = -100e6        # 음수는 당김 (Pa)
+
+[analysis]
+buckling_check = "off"

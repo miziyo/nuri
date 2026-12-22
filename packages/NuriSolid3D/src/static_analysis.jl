@@ -28,7 +28,7 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
 
 """
     solve_static(problem; geometric_nonlinearity="auto", tolerance=0.01, buckling_check="auto",
-                 solver=SkylineLDLT(), log=DecisionLog()) -> StaticResult
+                 solver=MultifrontalLDLT(), log=DecisionLog()) -> StaticResult
 
 1. 선형 해 K₀ u = f를 푼다.
 2. `assess_geometric_nonlinearity`로 큰 변형의 영향 η를 추정한다.
@@ -41,7 +41,7 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
-                      buckling_check="auto", solver::AbstractLinearSolver=SkylineLDLT(),
+                      buckling_check="auto", solver::AbstractLinearSolver=MultifrontalLDLT(),
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))

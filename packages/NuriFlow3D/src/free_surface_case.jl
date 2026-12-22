@@ -10,7 +10,8 @@ const AUTO_CELLS_IN_LIQUID_DEPTH = 16
 const AUTO_CELLS_ACROSS_OBSTACLE = 8
 const AUTO_FREE_SURFACE_CFL = 0.4
 const AUTO_FALL_TIMES = 10
-const SMALL_BOND_NUMBER = 100.0
+# Bond 수가 이보다 작으면 표면 장력을 켠다. 그보다 크면 힘의 비가 1/1000보다 작다.
+const LARGEST_CAPILLARY_BOND = 1000.0
 
 """
     run_flow3d_free_surface(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
@@ -18,8 +19,10 @@ const SMALL_BOND_NUMBER = 100.0
 물과 공기의 자유 수면 유동을 `end_time`까지 푼다. 표:
 
 - `[free_surface]`: 처음 물의 자리. `level` (m, 이 높이까지 물) 또는 `[[free_surface.shapes]]`
-  (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
+  (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). 도형마다 `velocity = [u, v, w]` (m/s)로 처음 속도를 줄 수 있다
+  (기본 0, 도형이 겹치면 뒤에 적은 도형의 속도). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
   `gas_density` (kg/m³), `gas_viscosity` (동점성 계수 m²/s). 기본 "auto" = 공기.
+  `surface_tension` (N/m, 0이면 끔). 기본 "auto" = Bond 수가 1000보다 작을 때만 물의 값 0.072. 수면은 벽과 90°로 만난다.
 - `[fluid]`: `density` (kg/m³), `viscosity` (동점성 계수 m²/s). 기본 "auto" = 물.
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
 - `[floating]`: 물에 떠 있는 강체 하나. 도형 (`shapes`, `stl`, `step`은 `[geometry]`와 같다)과 `density` (kg/m³, 몸 전체의 평균 밀도)
@@ -78,14 +81,15 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         fall_time = sqrt(depth / gravity_size)
         (AUTO_FALL_TIMES * fall_time, "물 깊이의 낙하 시간 √(d/g) = $(round(fall_time; sigdigits=3)) s의 $(AUTO_FALL_TIMES)배")
     end
-    record_surface_tension_decision!(log, fluids, gravity_size, min(depth, minimum(extent)))
+    surface_tension = decide_surface_tension!(log, surface_table, fluids, gravity_size, min(depth, minimum(extent)))
 
     if shape !== nothing
         push!(log, NuriCore.SettingDecision("free_surface.obstacle_wall", "slip", :auto,
             "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
     end
     simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl),
-                                       floating=floating)
+                                       floating=floating, surface_tension=surface_tension,
+                                       initial_velocity=initial_liquid_velocity(surface_table, base_directory, grid.h))
     if liquid_volume(simulation) <= 0 && !has_inflow
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))
     end
@@ -203,13 +207,49 @@ function initial_liquid(table::AbstractDict, gravity, lower, upper, base_directo
         end
         return (liquid_below_level(vertical, level), level - lower[vertical])
     end
-    region = shape_from_table(Dict{String, Any}("shapes" => table["shapes"]); base_directory=base_directory)
+    region = shape_from_table(Dict{String, Any}("shapes" => [without_velocity(entry) for entry in table["shapes"]]); base_directory=base_directory)
     box = bounding_box(region)
     depth = min(box.hi[vertical], upper[vertical]) - max(box.lo[vertical], lower[vertical])
     if depth <= 0
         throw(ArgumentError("the initial liquid region is outside the domain"))
     end
     return (region, depth)
+end
+
+# 도형 표에서 유동만 쓰는 `velocity`를 뺀다.
+function without_velocity(entry::AbstractDict)
+    return Dict{String, Any}(key => value for (key, value) in entry if key != "velocity")
+end
+
+# 물 도형마다 적은 처음 속도 (m/s). 도형 안의 점에 그 속도를 준다. 어느 도형에도 들지 않는 점은 한 칸 (h) 안에 있는 가장 가까운
+# 도형의 속도를 받는다. 수면에 걸친 면은 중심이 도형 밖이어도 물을 나르기 때문이다. 나머지는 0이다.
+function initial_liquid_velocity(table::AbstractDict, base_directory, h::Float64)
+    moving = Tuple{Shape, NTuple{3, Float64}}[]
+    for entry in get(table, "shapes", [])
+        velocity = get(entry, "velocity", [0.0, 0.0, 0.0])
+        if length(velocity) != 3
+            throw(ArgumentError("free_surface.shapes velocity needs three components, got $(velocity)"))
+        end
+        shape = shape_from_table(Dict{String, Any}("shapes" => [without_velocity(entry)]); base_directory=base_directory)
+        push!(moving, (shape, Tuple(Float64.(velocity))))
+    end
+    if all(((_, velocity),) -> velocity == (0.0, 0.0, 0.0), moving)
+        return (0.0, 0.0, 0.0)
+    end
+    return function (point)
+        nearest = h
+        chosen = (0.0, 0.0, 0.0)
+        for (shape, velocity) in reverse(moving)
+            distance = signed_distance(shape, point)
+            if distance <= 0
+                return velocity
+            elseif distance < nearest
+                nearest = distance
+                chosen = velocity
+            end
+        end
+        return chosen
+    end
 end
 
 # 유입 창의 높이 (m). 옆면 유입이면 중력 방향 길이, 위아래 면 유입이면 창의 짧은 변이다. 유입이 없으면 0.
@@ -305,19 +345,21 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
 end
 
 """
-    record_surface_tension_decision!(log, fluids, gravity_size, length_scale)
+    decide_surface_tension!(log, table, fluids, gravity_size, length_scale) -> Float64
 
-표면 장력을 뺀 판단을 남긴다. 중력과 표면 장력의 비는 Bond 수 Bo = (ρ_l − ρ_g) g L²/σ다 (σ는 물 0.072 N/m).
-Bo < 100이면 표면 장력이 흐름을 바꿀 수 있다고 알린다.
+표면 장력 σ (N/m)를 정하고 이유를 남긴다. 중력과 표면 장력의 비는 Bond 수 Bo = (ρ_l − ρ_g) g L²/σ다.
+"auto"는 Bo < 1000이면 물과 공기의 값 0.072 N/m를 쓰고, 그보다 크면 끈다 (계산이 빨라진다).
 """
-function record_surface_tension_decision!(log, fluids::FluidPair, gravity_size::Float64, length_scale::Float64)
-    bond = (fluids.liquid_density - fluids.gas_density) * gravity_size * length_scale^2 / WATER_SURFACE_TENSION
-    size_text = "Bond 수 $(round(bond; sigdigits=3)) (길이 $(round(length_scale; sigdigits=3)) m, σ = $(WATER_SURFACE_TENSION) N/m)"
-    reason = bond < SMALL_BOND_NUMBER ?
-        "주의: $(size_text)가 작아 표면 장력이 중요하다. 이 해석은 표면 장력을 풀지 않으므로 결과를 믿기 어렵다" :
-        "$(size_text): 중력이 표면 장력보다 훨씬 커서 표면 장력을 뺀다"
-    push!(log, NuriCore.SettingDecision("free_surface.surface_tension", "none", :auto, reason))
-    return bond
+function decide_surface_tension!(log, table::AbstractDict, fluids::FluidPair, gravity_size::Float64, length_scale::Float64)
+    value = NuriCore.decide_setting!(log, table, "surface_tension"; name="free_surface.surface_tension") do
+        bond = (fluids.liquid_density - fluids.gas_density) * gravity_size * length_scale^2 / WATER_SURFACE_TENSION
+        size_text = "Bond 수 $(round(bond; sigdigits=3)) (길이 $(round(length_scale; sigdigits=3)) m, σ = $(WATER_SURFACE_TENSION) N/m)"
+        if bond < LARGEST_CAPILLARY_BOND
+            return (WATER_SURFACE_TENSION, "$(size_text)가 $(LARGEST_CAPILLARY_BOND)보다 작아 표면 장력을 넣는다. 20 °C 물과 공기의 값이다")
+        end
+        return (0.0, "$(size_text): 중력이 표면 장력보다 훨씬 커서 표면 장력을 뺀다")
+    end
+    return Float64(value)
 end
 
 function named_points(entries)

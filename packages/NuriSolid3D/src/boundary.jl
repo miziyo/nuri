@@ -110,7 +110,7 @@ end
 # 네 꼭짓점과 중심의 판정이 같으면 2×2 가우스, 가장 깊은 단계에서는 중점 하나, 그 밖에는 4개로 나눈다.
 function collect_face_points!(points, context, u0, v0, span, depth)
     mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth = context
-    h = mesh.element_size_m
+    h = element_size(mesh, element)
     side_at(u, v) = face_side(mesh, axis, reference_to_physical(mesh, element, face_reference(axis, tangent_axes, normal_reference, u, v)), nudge_m)
     sides = (side_at(u0, v0), side_at(u0 + span, v0), side_at(u0, v0 + span), side_at(u0 + span, v0 + span),
              side_at(u0 + span / 2, v0 + span / 2))
@@ -157,13 +157,13 @@ w_q = Σ_f w_f ℓ_i(u_f) ℓ_j(v_f). 벌칙 항 N_a N_b (성분마다 4차)를 
 function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::Integer=8, max_depth::Integer=6)
     axis = selector.axis
     tangent_axes = axis == 1 ? (2, 3) : (axis == 2 ? (1, 3) : (1, 2))
-    h = mesh.element_size_m
-    tolerance_m = 1e-9 * h
-    nudge_m = 1e-6 * h
     span = 2 / subdivisions
     fitting_count = length(FITTING_NODES)
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
     for (position, element) in enumerate(mesh.active_elements)
+        h = element_size(mesh, element)
+        tolerance_m = 1e-9 * h
+        nudge_m = 1e-6 * h
         lower = element_lower_corner(mesh, element)[axis]
         upper = lower + h
         if selector.value_m < lower - tolerance_m || selector.value_m > upper + tolerance_m

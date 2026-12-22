@@ -49,7 +49,7 @@ function linear_kinematics_extremes(solution::SolidSolution)
 end
 
 """
-    assess_geometric_nonlinearity(linear_solution; tolerance=0.01, solver=SkylineLDLT()) -> NonlinearityAssessment
+    assess_geometric_nonlinearity(linear_solution; tolerance=0.01, solver=MultifrontalLDLT()) -> NonlinearityAssessment
 
 선형 해 u_lin은 K₀ u_lin = f를 만족한다. 큰 변형 평형식의 잔차
 
@@ -67,7 +67,7 @@ K₀는 원래 축 방향으로만 받아서, 가는 보의 영향을 수천 배
 (선형 해의 하중이 좌굴·뜀 좌굴 하중을 넘음) η와 관계없이 필요하다고 판단하고 경고를 붙인다.
 """
 function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance::Real=0.01,
-                                       solver::AbstractLinearSolver=SkylineLDLT())
+                                       solver::AbstractLinearSolver=MultifrontalLDLT())
     if linear_solution.nonlinear
         throw(ArgumentError("assessment needs a linear solution"))
     end
@@ -78,7 +78,7 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
     tangent_lost_stability = false
     correction = zeros(length(u_linear))
     try
-        factorization = factorize_stiffness(solver, tangent_stiffness)
+        factorization = factorize_system(solver, problem, tangent_stiffness)
         tangent_lost_stability = negative_pivot_count(factorization) > 0
         correction = solve_factored(factorization, -residual)
     catch exception

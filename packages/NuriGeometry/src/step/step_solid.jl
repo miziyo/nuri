@@ -442,15 +442,15 @@ end
 const TOLERANCE_RETRIES = 4
 
 """
-    build_step_solid(file, units, reference, name, tolerance_m) -> StepSolid
+    build_step_solid(file, units, reference, name, tolerance_m, tolerance_ratio) -> StepSolid
 
-입체 하나를 만든다. 면의 경계 꺾은선이 서로 만나면 (아주 좁은 면) 허용 오차를 1/4로 줄여 다시 한다.
+입체 하나를 만든다. `tolerance_m`이 `nothing`이면 허용 오차는 `tolerance_ratio` × 상자 대각선이다. 면의 경계 꺾은선이 서로 만나면 (아주 좁은 면) 허용 오차를 1/4로 줄여 다시 한다.
 만든 표면이 닫혀 있지 않으면 `ArgumentError`를 던진다: 닫히지 않으면 안과 밖을 정할 수 없다.
 """
 function build_step_solid(file::StepFile, units::StepUnits, reference::StepReference, name::AbstractString,
-                          tolerance_m::Union{Nothing, Float64})
+                          tolerance_m::Union{Nothing, Float64}, tolerance_ratio::Float64)
     size_m = solid_size(file, units, reference)
-    used_tolerance = tolerance_m === nothing ? AUTO_TOLERANCE_RATIO * size_m : tolerance_m
+    used_tolerance = tolerance_m === nothing ? tolerance_ratio * size_m : tolerance_m
     last_error = nothing
     for _ in 0:TOLERANCE_RETRIES
         try

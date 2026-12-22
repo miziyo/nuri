@@ -19,17 +19,9 @@ function FieldLocator(problem::SolidProblem)
     return FieldLocator(problem, position_of)
 end
 
-# 점이 들어 있는 요소 (축마다 바닥 번호)의 위치. 쓰이지 않는 요소면 0.
+# 점이 들어 있는 요소의 위치. 쓰이지 않는 요소면 0.
 function locate_position(locator::FieldLocator, x)
-    mesh = locator.problem.mesh
-    h = mesh.element_size_m
-    indices = ntuple(axis -> floor(Int, (x[axis] - mesh.origin[axis]) / h), 3)
-    for axis in 1:3
-        if indices[axis] < 0 || indices[axis] >= mesh.dims[axis]
-            return 0
-        end
-    end
-    element = element_number(mesh.dims, indices[1], indices[2], indices[3])
+    element = element_containing(locator.problem.mesh, x)
     return get(locator.position_of, element, 0)
 end
 
@@ -63,10 +55,8 @@ function field_at(locator::FieldLocator, values::AbstractVector, x; step_m::Real
     problem = locator.problem
     mesh = problem.mesh
     element = mesh.active_elements[position]
-    corner = element_lower_corner(mesh, element)
-    h = mesh.element_size_m
-    reference = ntuple(axis -> clamp(2 * (point[axis] - corner[axis]) / h - 1, -1.0, 1.0), 3)
-    shape_values, gradients = q2_shape(reference[1], reference[2], reference[3], h)
+    reference = map(value -> clamp(value, -1.0, 1.0), physical_to_reference(mesh, element, point))
+    shape_values, gradients = q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))
     element_values = element_displacement_matrix(values, problem.element_dofs[position])
     value = transpose(element_values) * shape_values
     gradient = displacement_gradient(element_values, gradients)
