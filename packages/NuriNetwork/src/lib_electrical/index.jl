@@ -373,3 +373,9 @@ include("piezo_bender.jl")
 include("case_registry_311a.jl")
 
 export PiezoBender, piezo_bender_material
+
+# 작업 311b: Solenoid.
+include("solenoid.jl")
+include("case_registry_311b.jl")
+
+export Solenoid, solenoid_inductance_constants, solenoid_plunger_force_N
