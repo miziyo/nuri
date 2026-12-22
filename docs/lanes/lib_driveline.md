@@ -34,10 +34,10 @@
 
 1. (214에서 끝남) CLI 등록 50개 (`case_registry.jl`, 키는 Simscape 매개변수 이름, 값은 SI). 남은 것: 변속기 7종,
    SI 엔진, 잡음 원천, 타이어는 케이스 블록 type이 따로 필요하다 (`docs/tasks/214-driveline-case-registry.md`).
-2. 미룸 목록 (215부터 차례로): Belt Pulley Modal 마찰 (215 끝), Transmission 손실 (216, PC 탐침: 받는 쪽 토크가
-   주는 쪽의 η배, constant는 후진도 같은 η, gear 모델만 reverse_efficiency), 9단 Simscape 기록 비교 (217, PC 확인:
-   도그 고착 한계 1.1 tK는 블록 내부 고정 상수, 1.522~1.564 s ω_F = 0은 브레이크 C, D, 도그 F가 함께 고착되는 Simscape
-   자체 현상), 잡음 원천 (218, PC 확인: 평균 0 정규, σ = √(P / (2 T_s)), T_s마다 새 값), SI 엔진 2~4기통·분사 시간 입력 비교.
+2. 미룸 목록: 215 Belt Pulley Modal, 216 Transmission 손실, 217 9단 Simscape 비교 (도그 고착 1.1 tK 확인, 1.53 s
+   출력 0은 C, D, F 동시 고착이라 Simscape도 같음), 218 잡음 원천 P 입력은 끝났다 (`docs/tasks/215~218`).
+   남은 것: SI 엔진 2~4기통·분사 시간 입력 비교, Transmission 시간 전환 모델, CLI 케이스 type (변속기 7종, SI 엔진,
+   타이어), Belt Pulley 원심력·V 벨트, K10·C8 Simscape 기록.
 3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
 
 ### PC 자료 받는 법
@@ -114,3 +114,6 @@
 | 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #62 | 통과 (E1 6.1e-6) |
 | 214 케이스 파일 (CLI) 등록 50개 | 0 | #65 | 해당 없음 |
 | 215 Belt Pulley Modal 마찰, 공통 훅 `rechecks_after_event` | 0 (기존 1개 고침) | #PR215 | 대기 |
+| 216 Transmission 손실 (효율 방향, 후진 효율, 점성) | 0 (기존 1개 고침) | #PR216 | 대기 |
+| 217 9-Speed 기어 0 → 1 → 2 Simscape 비교 | 0 | #PR216 | 통과 (S9 1.7e-6) |
+| 218 잡음 원천 스펙트럼 밀도 입력, CLI 등록 4개 | 0 (기존 4개 고침) | #PR216 | 대기 |
