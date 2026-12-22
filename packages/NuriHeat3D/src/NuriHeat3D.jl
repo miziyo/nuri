@@ -13,7 +13,7 @@ using NuriGrid3D
 import NuriGrid3D
 
 export IncompleteCholesky, incomplete_cholesky, solve_spd, LinearSolveStats
-export ImplicitRegion, is_true_boundary
+export ImplicitRegion
 export volume_measure, surface_measure
 export q1_shape_values, q1_shape_gradients, Q1Space, free_count, node_count, element_count
 export locate_element, evaluate_field, expand_solution
@@ -34,6 +34,7 @@ export heat3d_problem_from_case, run_heat3d_case, heat3d_summary
 
 include("linear_solver.jl")
 include("implicit_region.jl")
+include("mesh_region.jl")
 include("cut_quadrature.jl")
 include("q1_space.jl")
 include("heat_problem.jl")
