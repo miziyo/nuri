@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, InternalFlowSimulation}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
@@ -126,6 +126,7 @@ end
 
 - `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
 - `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
+- `[[port]]`, `[[wall]]` (선택): STEP·STL 형상 안쪽의 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_internal`에 있다.
 - `[domain]`: `lower`, `upper` (m).
 - `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"` 또는 표
   `{type = "wall", velocity = [...]}`, `{type = "inflow", velocity = [...]}`, `{type = "inflow_parabolic", peak_velocity = U_m}`.
@@ -154,6 +155,12 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
             throw(ArgumentError("initial_field is not available for free surface flow"))
         end
         return run_flow3d_free_surface(params; base_directory=base_directory, log=log, monitor=monitor)
+    end
+    if haskey(params, "port") || haskey(params, "wall")
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is not available for internal flow"))
+        end
+        return run_flow3d_internal(params; base_directory=base_directory, log=log, monitor=monitor)
     end
     fluid = get(params, "fluid", Dict{String, Any}())
     if !haskey(fluid, "viscosity")
