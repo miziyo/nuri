@@ -1,0 +1,13 @@
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_trace_01_3.csv speed=1.0 Qc_Qe_Pwr_mdot=[0.00021390077114442362, 0.0001407275385833518, 4.510975628224184e-6, 2.020626491525834e-7]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_trace_02_3.csv speed=1.0 Qc_Qe_Pwr_mdot=[2.1084565703996732e-5, 0.00014830441424924998, 5.84139558456258e-6, 2.7571554400880106e-7]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_trace_03_3.csv speed=1.0 Qc_Qe_Pwr_mdot=[5.024858702018394e-5, 0.00014432222597909465, 5.434494582493388e-6, 1.0713432140257761e-6]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_trace_04_3.csv speed=1.0 Qc_Qe_Pwr_mdot=[3.9736528275919436e-5, 0.00011521913713896141, 3.4269380073913153e-6, 1.7995148630888905e-6]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_trace_05_3.csv speed=1.0 Qc_Qe_Pwr_mdot=[0.000167102432019729, 0.00012621440819739676, 5.646405178918595e-6, 1.950713654120678e-6]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_01_050.csv speed=0.5 Qc_Qe_Pwr_mdot=[0.0032444752683132615, 0.0023954686921592366, 4.285329527099407e-5, 0.00015085021768897143]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_01_125.csv speed=1.25 Qc_Qe_Pwr_mdot=[0.0005593454167024884, 0.0009501824588458594, 1.7182408516865663e-5, 8.83211410986136e-5]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_01_000.csv speed=0.0 Qc_Qe_Pwr_mdot=[0.009119887231835955, 0.003479284109622863, 0.0, 0.0]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_05_050.csv speed=0.5 Qc_Qe_Pwr_mdot=[0.002701660661787521, 0.00123806963282605, 6.107556149793586e-5, 0.00011023294447333106]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_05_125.csv speed=1.25 Qc_Qe_Pwr_mdot=[0.00047766250239879575, 0.000515481876227361, 2.4534376209220168e-5, 6.826870943576917e-5]
+THERMAL_CYCLE simscape_lib_fluid_systems_refrigeration_cycle_speed_05_000.csv speed=0.0 Qc_Qe_Pwr_mdot=[0.007870162595056017, 0.0023062576777104857, 0.0, 0.0]
+Test Summary:      | Pass  Broken  Total  Time
+513a 14상태 독립 과도 해석 |  158       4    162  7.0s

@@ -1,0 +1,6 @@
+Test Summary:  | Pass  Total  Time
+513a 냉동사이클 정격점 |  170    170  0.9s
+Test Summary:         | Pass  Total  Time
+513a 신호로 구한 순간 압축기 상태 |   30     30  0.3s
+Test Summary:  | Pass  Total  Time
+513a 독립 과도 열수지 |  116    116  0.7s

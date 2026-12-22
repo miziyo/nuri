@@ -194,3 +194,5 @@ register_network_component!("system_level_refrigeration_cycle_2p", SystemLevelRe
         p_cond_nominal=:condenser_Pa, p_evap_nominal=:evaporator_Pa,
         delta_T_sub_nominal=:subcooling_K, delta_T_sup_nominal=:superheat_K,
         comp_eta_v_nominal=:volumetric_efficiency, compressor_signals=:compressor_signals))
+
+include("refrigeration_cycle_thermal.jl")

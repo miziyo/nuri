@@ -1,0 +1,10 @@
+Case: thermal_refrigeration_cycle_2p (system)
+Blocks: 2
+Final time [s]: 0.001
+speed:1 = 1.0
+net:1 = 131.59621141165644
+net:2 = 100.04875614701001
+net:3 = 33.54154810200425
+net:4 = 4.5248761280960205e-5
+net:5 = 131.66646425977433
+net:6 = 100.00005758068937

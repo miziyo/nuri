@@ -1,5 +1,6 @@
 function simscape_lib_fluid_systems_refrigeration_cycle(folder, cases, transient)
 % 513a 정격 초기화의 열교환기 상태를 읽는다. 냉매는 공통 물 물성표를 사용한다.
+% 세 번째 인자는 false(정격), true(정격 속도의 과도 시험), 'speed'(속도 변화 시험)다.
 if nargin < 1 || isempty(folder)
     folder=fullfile(fileparts(mfilename('fullpath')),'..','data');
 end
@@ -58,8 +59,8 @@ nuri_lib_fluid_systems_wire(model,blocks);
 for i=1:numel(units)
     set_param(sprintf('%s/y%d_ps',model,i),'Unit',units{i});
 end
-if transient
-    transient_replay(folder,model,k)
+if isequal(transient,'speed') || transient
+    transient_replay(folder,model,k,isequal(transient,'speed'))
     return
 end
 % 정격 초기 상태만 읽는다. 과도 응답은 이 대조의 기준으로 삼지 않는다.
@@ -100,13 +101,22 @@ data=node.series.values(unit);
 value=data(1);
 end
 
-function transient_replay(folder,model,k)
+function transient_replay(folder,model,k,speed_sweep)
 % 건조 기체 회로에서 적분기만 바꾸고 기존 상대·절대 허용치와 101개 표본 시각은 유지한다.
 set_param(model,'StopTime','0.001','OutputOption','SpecifiedOutputTimes',...
     'OutputTimes','linspace(0,0.001,101)','Solver','ode23t','MinStepSizeMsg','error',...
     'SimscapeLogType','all','SimscapeLogName','simlog');
-steps=[1e-5 5e-6 2.5e-6];
+if speed_sweep
+    steps=[2.5e-6 2.5e-6 2.5e-6];
+    speeds=[0.5 1.25 0];
+else
+    steps=[1e-5 5e-6 2.5e-6];
+    speeds=ones(size(steps));
+end
 for level=1:numel(steps)
+    if speed_sweep
+        set_param([model '/drive'],'constant',sprintf('%.17g',speeds(level)));
+    end
     set_param(model,'MaxStep',sprintf('%.12g',steps(level)));
     out=sim(model,'TimeOut',120);
     t=out.tout(:);
@@ -119,14 +129,18 @@ for level=1:numel(steps)
         compressor.h_in.series.values('J/kg'),compressor.h_out.series.values('J/kg'),...
         compressor.p_in.series.values('Pa'),compressor.p_out.series.values('Pa'),compressor.eta_v.series.values];
     assert(all(isfinite(data),'all'));
-    write_trace(folder,k,level,data)
-    fprintf('cycle %d level %d h=%.8g Qc=%.12g Qe=%.12g Pwr=%.12g\n',...
-        k,level,steps(level),data(end,2:4));
+    if speed_sweep
+        name=sprintf('simscape_lib_fluid_systems_refrigeration_cycle_speed_%02d_%03d.csv',k,100*speeds(level));
+    else
+        name=sprintf('simscape_lib_fluid_systems_refrigeration_trace_%02d_%d.csv',k,level);
+    end
+    write_trace(fullfile(folder,name),data)
+    fprintf('cycle %d level %d speed=%.4g h=%.8g Qc=%.12g Qe=%.12g Pwr=%.12g\n',...
+        k,level,speeds(level),steps(level),data(end,2:4));
 end
 end
 
-function write_trace(folder,k,level,data)
-file=fullfile(folder,sprintf('simscape_lib_fluid_systems_refrigeration_trace_%02d_%d.csv',k,level));
+function write_trace(file,data)
 fid=fopen(file,'w');
 assert(fid>=0);
 closer=onCleanup(@() fclose(fid));

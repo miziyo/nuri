@@ -1,5 +1,13 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 513a 후속 · 냉동 사이클 과도 계산
+
+[보고서](docs/reports/513a-refrigeration-cycle-thermal.md) · [조건별 44개 비교](docs/handoff/1d/thermal/comparison.csv) · [14상태 벤치마크](docs/handoff/1d/thermal/dynamic.log) · [설정 예제](examples/lib_fluid_systems/refrigeration_cycle_thermal.toml)
+
+압축기와 응축기·증발기 및 등엔탈피 팽창을 연결했다. 설계 고압·저압과 보유 질량을 고정한다. 측정 압력과 엔탈피는 입력하지 않는다. 정격 속도 5회로와 정지·반속·125%의 6회로에서 4개 출력의 최대 상대오차를 각각 검사했다. 단위 316건 통과. 신규 비교 검사 158건 통과, 4개 신호군 미달이다. 44개 조합 중 기준을 만족한 4개는 정지 시 동력과 유량이 0인 조건이다. 나머지 40개는 10⁻⁷ 초과다. 다음 단계는 수액기와 밸브의 저장량 및 압력 연성이다.
+
+저장소 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/thermal/compare.jl`로 표를 다시 생성한다. `julia --startup-file=no -O0 docs/handoff/1d/verify.jl`에도 신규 비교를 포함했다. 아래 이전 전체 시험의 결과와 구분한다.
+
 ## 510a 후속 · 판형 혼합물의 구역별 저장량
 
 [계산식과 재현](docs/reports/510a-mixed-storage.md) · [CLI 예제](examples/lib_fluid_systems/plate_condenser_mixed.toml) · [독립 경계 진단](docs/handoff/1d/zones/README.md) · [비교 로그](docs/handoff/1d/zones/comparison.log)

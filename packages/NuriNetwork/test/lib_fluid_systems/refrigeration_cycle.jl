@@ -74,3 +74,5 @@ end
     @test_throws ArgumentError SystemLevelRefrigerationCycle2P(; nominal..., compressor_signals=1)
     @test_throws ArgumentError SystemLevelRefrigerationCycle2P(; nominal..., volumetric_efficiency=1.01)
 end
+
+include("refrigeration_cycle_thermal.jl")

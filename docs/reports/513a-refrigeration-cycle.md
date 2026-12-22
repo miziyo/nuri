@@ -1,5 +1,7 @@
 # 513a 냉동사이클의 정격 열부하와 순간 압축기 상태
 
+후속 [독립 과도 해석 보고서](513a-refrigeration-cycle-thermal.md)에 정격 조건·입구 온도·속도만으로 열량을 예측한 별도 모드와 11개 운전점의 미달 내역을 기록했다. 아래 결과는 정격 및 측정 상태 입력 모드에 한정한다.
+
 ## 구현한 것
 
 [System-Level Refrigeration Cycle (2P)](https://www.mathworks.com/help/hydro/ref/systemlevelrefrigerationcycle2p.html)의 냉방 부하와 COP로 지정하는 정격점과 냉매 상태를 입력받는 순간 압축기 계산을 구현했다. 이 PC에 설치된 R2026a의 `system_level_refrigeration_cycle.ssc`에서 축동력과 냉매 동력의 구분을 확인했다.

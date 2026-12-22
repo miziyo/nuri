@@ -11,7 +11,7 @@ const files = ("phase_exchange", "receiver_2p", "three_zone_pipe", "refrigeratio
     end
 end
 @testset "신규 11개 비교" begin
-    for name in files
+    for name in (files..., "refrigeration_cycle_thermal")
         include(joinpath(ROOT_DIR,"benchmarks","lib_fluid_systems","bench_"*name*".jl"))
         flush(stdout)
     end
