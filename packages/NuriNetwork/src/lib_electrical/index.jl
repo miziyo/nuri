@@ -330,3 +330,10 @@ include("variable_gap_capacitor.jl")
 include("case_registry_310t.jl")
 
 export VariableGapCapacitor, variable_gap_capacitance_F, variable_gap_force_N
+
+# 작업 310u: Programmable Voltage Source, Programmable Voltage Source (Three-Phase).
+include("programmable_sources.jl")
+include("case_registry_310u.jl")
+
+export ProgrammableVariation, ProgrammableWaveform, ProgrammableVoltageSource, ProgrammableVoltageSourceThreePhase,
+    programmable_value_rate, programmable_integral
