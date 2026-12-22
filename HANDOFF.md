@@ -1,5 +1,27 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 510a 판형 혼합물 · 오차 분리
+
+[측정 자료 및 코드](docs/handoff/1d/mixture) · [재입력 시험 57건](docs/handoff/1d/mixture/replay.log)
+
+- 이 PC의 Simscape R2026a에서 초기 건도 0.20, 0.35, 0.50, 0.80의 7개 적분 조건을 기록했다. 파일당 101시점이며 전체 시간은 1 ms다. 측정 압력과 출구 온도를 입력하면 707시점의 열량 최대 상대차가 1.514×10⁻⁹ 미만이다. 이 값은 독립 과도응답의 오차로 쓸 수 없다.
+- 건도 0.35에서 원본 10 µs를 재현했다. 0.25 µs와의 최대 열량 상대차가 10 µs에서 1.6561×10⁻⁷, 1 µs에서 5.035×10⁻¹¹ 이하다. 원본과 허용오차는 보존했다. 기존 5상태 모델의 10⁻⁷ 초과는 미해결이다.
+- 1 µs에서 액체 질량은 약 0.90369 g 감소하고 혼합물 질량은 0.90453 g 증가한다. 전체 증가량은 약 0.0008374 g이다. 다음에는 구역별 질량 교환과 압력 변화를 풀고, 두 입구 유량 및 내부에너지와 함께 검증한다. 비교할 때 단일 유효 체적과 구역별 체적의 차이를 유의한다.
+
+저장소 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/mixture/replay.jl`로 재실행한다. 아래 MATLAB 명령으로 원본과 별개 폴더에 다시 계측할 수 있다. 재계측 폴더를 replay.jl의 첫 인수로 주면 된다.
+
+```matlab
+addpath('benchmarks/matlab','docs/handoff/1d/mixture')
+out = tempname;
+mkdir(out)
+for n = [1 10 20 40]
+    record_mixed(out,0.35,n)
+end
+for x = [0.20 0.50 0.80]
+    record_mixed(out,x,10)
+end
+```
+
 ## 510a 판형 유로와 저장량
 
 [판형 보고서](docs/reports/510a-phase-plate.md) · [단위 583건, 벤치마크 664건 통과](docs/handoff/1d/plate-final.log)
