@@ -11,8 +11,8 @@ using .TLMachinesFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생긴 뒤 측정값으로 정한다.
-const TL_MACHINES_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). 측정 최대 (H2 DOPRI5 3.2e-9)의 4배를 올림했다. H1은 1.0e-12다.
+const TL_MACHINES_SIMSCAPE_LIMIT = 2e-8
 
 @testset "503c. 고정 용량 펌프·모터 (TL) H1, H2" begin
     for name in TL_MACHINES_MODELS
