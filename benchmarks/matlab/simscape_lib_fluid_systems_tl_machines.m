@@ -7,7 +7,7 @@ function model = simscape_lib_fluid_systems_tl_machines(output_folder, name)
 % 다섯 손실 방식 (해석, 표 효율, 표 손실, 입력 효율, 입력 손실)을 한 모델에 한 회로씩 둔다.
 % 매개변수 이름이 틀리면 그 블록의 대화 상자 매개변수 이름 목록을 오류 문구에 넣고 멈춘다.
 % 포트 수가 예상과 다르면 블록 경로와 LConn, RConn 수를 오류 문구에 넣고 멈춘다.
-% TL 펌프·모터의 매개변수 이름, 열거형 이름, 포트 순서는 IL 블록에서 추정했다 (mu_nominal, area 포함). PC에서 확인한다.
+% TL 펌프·모터의 매개변수 이름, 열거형 이름, 포트 순서는 R2026a 블록에서 확인했다. 손실 방식 매개변수와 포트 배치가 IL 블록과 다르다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: H1 펌프마다 mdot [kg/s], Phi [W], 축 토크 [N*m], p_b [Pa], T_b [K].
 %       H2 모터마다 mdot [kg/s], Phi [W], omega [rad/s], theta [rad], p_b [Pa], T_b [K].
@@ -91,11 +91,11 @@ efficiency_tables = {'p_diff_eff_TLU', vec(table_pressures), 'p_diff_eff_TLU_uni
 loss_tables = {'p_diff_loss_TLU', vec(table_pressures), 'p_diff_loss_TLU_unit', 'Pa', ...
     'omega_loss_TLU', vec(table_speeds), 'omega_loss_TLU_unit', 'rad/s', ...
     'vol_loss_TLU', mat(vol_loss), 'vol_loss_TLU_unit', 'm^3/s', 'mech_loss_TLU', mat(mech_loss), 'mech_loss_TLU_unit', 'N*m'};
-prefix = 'fluids.thermal_liquid.pumps_motors.enum.pump_motor_loss_spec.';
-modes = {'analytical', 'table_efficiency', 'table_loss', 'input_efficiency', 'input_loss'};
+prefix = 'fluids.thermal_liquid.pumps_motors.enum.LossSpec.';
+modes = {'Analytical', 'TabulatedEfficiency', 'TabulatedLosses', 'InputEfficiency', 'InputLosses'};
 variants = cell(1, 5);
 for k = 1:5
-    variants{k} = [{'leakage_friction_spec', [prefix modes{k}]}, common];
+    variants{k} = [{'loss_spec', [prefix modes{k}]}, common];
 end
 % 해석 방식: 무부하 토크 0.2 N*m, 공칭 점성 1 cP.
 variants{1} = [variants{1}, {'no_load_torque', num(0.2), 'no_load_torque_unit', 'N*m', 'mu_nominal', num(1e-3), ...
@@ -107,8 +107,8 @@ constants = {{}, {}, {}, {{num(0.9), '1'}, {num(0.85), '1'}}, {{num(2e-5), 'm^3/
 
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1 = LConn(1), R2 = RConn(2)), 입력 원천 이름, 출력 번호, 출력 단위}
 % 보존 포트를 뺀 나머지 핸들을 [LConn RConn] 순으로 입력에, 그다음 출력에 쓴다.
-% 포트 (IL 블록과 같다고 추정): 펌프 LConn [B], RConn [R C A]. 모터 LConn [A], RConn [R C B].
-% 입력 효율/손실 방식에서는 왼쪽 면의 입력이 LConn 앞에 온다: LConn [EV EM B] 또는 [LV LM B].
+% 포트 (R2026a에서 확인, IL 블록과 다르다): 펌프와 모터 모두 LConn [A B], RConn [R C].
+% 입력 효율/손실 방식에서는 입력이 LConn 뒤에 온다: LConn [A B EV EM] 또는 [A B LV LM].
 % 각속도 원천 LConn1 R, RConn1 S, RConn2 C. 토크 센서 LConn1 R, RConn1 C, RConn2 T.
 % 유량 센서 (TL) LConn1 A, RConn1 B, RConn2 M, RConn3 Phi. 압력·온도 센서 (TL) LConn1 A, RConn [P T].
 % 운동 센서 LConn1 R, RConn [C W A]. 물성 블록 RConn1.
@@ -130,14 +130,10 @@ for k = 1:5
     a = sprintf('a%d', k);
     b = sprintf('b%d', k);
     r = sprintf('r%d', k);
-    top_port = 'L1';
-    if k >= 4
-        top_port = 'L3';
-    end
     blocks{end + 1} = {[N 'Flow Rate Sensor (TL)'], {'energy_flow_measure', 'true'}, {in, a}, {'L1', 'R1'}, {}, ...
         [output + 1, output + 2], {'kg/s', 'W'}};
     if strcmp(name, 'H2')
-        blocks{end + 1} = {[F 'Fixed-Displacement Motor (TL)'], variants{k}, {a, b, r, 'gr'}, {top_port, 'R3', 'R1', 'R2'}, inputs, [], {}};
+        blocks{end + 1} = {[F 'Fixed-Displacement Motor (TL)'], variants{k}, {a, b, r, 'gr'}, {'L1', 'L2', 'R1', 'R2'}, inputs, [], {}};
         blocks{end + 1} = {[P 'Local Resistance (TL)'], resistance, {b, 'out'}, {'L1', 'R1'}, {}, [], {}};
         blocks{end + 1} = {[ME 'Rotational Elements/Inertia'], {'inertia', num(1e-3), 'inertia_unit', 'kg*m^2'}, {r}, {'L1'}, {}, [], {}};
         blocks{end + 1} = {[ME 'Rotational Elements/Rotational Damper'], {'D', num(0.05)}, {r, 'gr'}, {'L1', 'R1'}, {}, [], {}};
@@ -150,7 +146,7 @@ for k = 1:5
         s = sprintf('s%d', k);
         blocks{end + 1} = {[ME 'Mechanical Sources/Ideal Angular Velocity Source'], {}, {s, 'gr'}, {'L1', 'R2'}, {'u1'}, [], {}};
         blocks{end + 1} = {[ME 'Mechanical Sensors/Ideal Torque Sensor'], {}, {s, r}, {'L1', 'R1'}, {}, output + 3, {'N*m'}};
-        blocks{end + 1} = {[F 'Fixed-Displacement Pump (TL)'], variants{k}, {a, b, r, 'gr'}, {'R3', top_port, 'R1', 'R2'}, inputs, [], {}};
+        blocks{end + 1} = {[F 'Fixed-Displacement Pump (TL)'], variants{k}, {a, b, r, 'gr'}, {'L1', 'L2', 'R1', 'R2'}, inputs, [], {}};
         blocks{end + 1} = {[P 'Local Resistance (TL)'], resistance, {b, 'out'}, {'L1', 'R1'}, {}, [], {}};
         blocks{end + 1} = {[N 'Pressure & Temperature Sensor (TL)'], {'temperature', 'true'}, {b}, {'L1'}, {}, ...
             [output + 4, output + 5], {'Pa', 'K'}};
