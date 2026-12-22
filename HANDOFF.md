@@ -1,5 +1,9 @@
 # Nuri 3D 인수인계 · 2026-12-22
 
+## 전단 회귀 재현
+
+원래의 [전단 회귀 92건](docs/handoff/3d/controls.jl)과 [형상 회귀 220건](docs/handoff/3d/regression.jl)은 각각 다른 시험이다. 950885a 계면 변경 후 Windows에서 `julia --startup-file=no -O0 docs/handoff/3d/controls.jl`로 [전단 회귀 92건](docs/handoff/3d/windows-shear.log)을 모두 통과했다. 솔버 변경은 없다. 아래 계면 열량 검증에 이어 고전도 벽과 원형 유체 오차를 다룬다.
+
 ## 최신 단계 · 계면 열량 독립 계산
 
 [구현과 수치 결과](docs/handoff/3d/interface/HANDOFF.ko.md) · [8조건 24행](docs/handoff/3d/interface/results/comparison.csv) · [Windows 재검증](docs/handoff/3d/interface/windows-test.log)
