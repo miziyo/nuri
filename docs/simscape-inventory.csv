@@ -353,7 +353,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Brushed Motors","Universal Motor","ee_lib/Electromechanical/Brushed Motors/Universal Motor","lib_electrical/bench_brushed_motors (308a D4)"
 "Simscape Electrical","Electromechanical","","Magnetic Rotor","ee_lib/Electromechanical/Magnetic Rotor",""
 "Simscape Electrical","Electromechanical","Mechanical","Machine Inertia","ee_lib/Electromechanical/Mechanical/Machine Inertia","lib_electrical/bench_brushed_motors (308a D7)"
-"Simscape Electrical","Electromechanical","Mechanical","Machine Mechanical Power","ee_lib/Electromechanical/Mechanical/Machine Mechanical Power",""
+"Simscape Electrical","Electromechanical","Mechanical","Machine Mechanical Power","ee_lib/Electromechanical/Mechanical/Machine Mechanical Power","lib_electrical/bench_machine_mechanical_power (310s G1·M1·L1)"
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","FEM-Parameterized Linear Actuator","ee_lib/Electromechanical/Mechatronic Actuators/FEM-Parameterized Linear Actuator",""
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","FEM-Parameterized Rotary Actuator","ee_lib/Electromechanical/Mechatronic Actuators/FEM-Parameterized Rotary Actuator",""
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Generic Linear Actuator","ee_lib/Electromechanical/Mechatronic Actuators/Generic Linear Actuator",""
