@@ -355,3 +355,9 @@ include("passive_harmonic_filter.jl")
 include("case_registry_310x.jl")
 
 export PassiveHarmonicFilterThreePhase, passive_harmonic_filter_values
+
+# 작업 310y: Wind Turbine (Mechanical).
+include("wind_turbine.jl")
+include("case_registry_310y.jl")
+
+export WindTurbineMechanical, wind_turbine_power_coefficient, wind_turbine_torque_N_m
