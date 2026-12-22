@@ -349,3 +349,9 @@ include("transmission_line_three_phase.jl")
 include("case_registry_310w.jl")
 
 export TransmissionLineThreePhase, transmission_line_sequence_to_physical
+
+# 작업 310x: Passive Harmonic Filter (Three-Phase).
+include("passive_harmonic_filter.jl")
+include("case_registry_310x.jl")
+
+export PassiveHarmonicFilterThreePhase, passive_harmonic_filter_values

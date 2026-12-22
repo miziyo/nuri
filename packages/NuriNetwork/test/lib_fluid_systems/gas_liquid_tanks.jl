@@ -140,9 +140,10 @@ end
         # 기체 질량: d(ρ V_G)/dt = Σ ṁ_G, V̇_G = c ṗ − Ṁ_L/ρ_L.
         V̇_G = compliance * rates[1] - Ṁ_L / ρ_L
         @test V_G * (ρ / p * rates[1] - ρ / T * rates[2]) + ρ * V̇_G ≈ sum(gas_flows) rtol = 1e-10
-        # 기체 에너지: dU/dt + p V̇_G = ΣΦ + Q, U = (ρ h − p) V_G.
+        # 기체 에너지: dU/dt + p V̇_G + C_0 Ṫ = ΣΦ + Q, U = (ρ h − p) V_G, C_0 = c_v ρ(p₀, T₀) A·1 mm (Simscape 기록).
+        C_0 = (c_p - R) * NuriNetwork.gas_density(gas, tank.initial_temperature_K, tank.initial_pressure_Pa) * 0.5e-3
         U̇ = V_G * ((h / (R * T) - 1) * rates[1] + ρ * (c_p - h / T) * rates[2]) + (ρ * h - p) * V̇_G
-        @test U̇ + p * V̇_G ≈ sum(gas_energy) + heat rtol = 1e-10
+        @test U̇ + p * V̇_G + C_0 * rates[2] ≈ sum(gas_energy) + heat rtol = 1e-10
         @test rates[3] ≈ Ṁ_L rtol = 1e-12
         @test outputs ≈ [V_L, V_L / 0.5] rtol = 1e-12
         @test guard ≈ -M
@@ -180,11 +181,13 @@ end
         # V̇_G = V_L (ṗ/β − α Ṫ_L) − Ṁ_L/ρ_L.
         V̇_G = V_L * (rates[1] / β - α * rates[4]) - Ṁ_L / ρ_L
         @test V_G * (ρ / p * rates[1] - ρ / T * rates[2]) + ρ * V̇_G ≈ sum(gas_flows) rtol = 1e-10
+        C_0 = (c_p - R) * NuriNetwork.gas_density(gas, tank.tank.initial_temperature_K, tank.tank.initial_pressure_Pa) *
+            0.5e-3
         U̇ = V_G * ((h / (R * T) - 1) * rates[1] + ρ * (c_p - h / T) * rates[2]) + (ρ * h - p) * V̇_G
-        @test U̇ + p * V̇_G ≈ sum(gas_energy) + heats[1] rtol = 1e-10
-        # 액체 에너지: −T α V ṗ + c_p ρ V Ṫ_L = Q₂ + ΣΦ + Σ ṁ_i g (h_i − L) − h_L Σ ṁ.
+        @test U̇ + p * V̇_G + C_0 * rates[2] ≈ sum(gas_energy) + heats[1] rtol = 1e-10
+        # 액체 에너지: −T α V ṗ + c_p (M + ρ A·1 mm) Ṫ_L = Q₂ + ΣΦ + Σ ṁ_i g (h_i − L) − h_L Σ ṁ.
         gravity_work = 9.81 * (liquid_flows[1] * (0.1 - level) + liquid_flows[2] * (0.0 - level))
-        @test -T_L * α * V_L * rates[1] + c_p_L * ρ_L * V_L * rates[4] ≈
+        @test -T_L * α * V_L * rates[1] + c_p_L * (M + ρ_L * 0.5e-3) * rates[4] ≈
             heats[2] + sum(liquid_energy) + gravity_work - h_L * Ṁ_L rtol = 1e-10
         @test rates[3] ≈ Ṁ_L rtol = 1e-12
         @test outputs ≈ [V_L, level] rtol = 1e-12

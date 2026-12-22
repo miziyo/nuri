@@ -16,7 +16,8 @@ Simscape Tank (G-IL)이다. 포트 순서는 기체 A1, B1 (각 질량·에너�
 기체 부피 V_G = V_T − V_L이다. 완전 기체 (ρ_G = p/(Z R T), h_G = h_ref + c_p (T − T_ref))에서 c = V_L ρ_L'(p)/ρ_L일 때
 - 액체 질량: Ṁ_L = Σ ṁ_L. 빈 탱크 모드에서는 0이다 (`TankIL`과 같다),
 - 기체 질량: (V_G ρ_G/p + ρ_G c) ṗ − V_G ρ_G/T Ṫ = Σ ṁ_G + ρ_G Ṁ_L/ρ_L,
-- 기체 에너지: (V_G (h_G/(Z R T) − 1) + ρ_G h_G c) ṗ + V_G ρ_G (c_p − h_G/T) Ṫ = Q + Σ Φ_G + ρ_G h_G Ṁ_L/ρ_L다.
+- 기체 에너지: (V_G (h_G/(Z R T) − 1) + ρ_G h_G c) ṗ + (V_G ρ_G (c_p − h_G/T) + C_0) Ṫ = Q + Σ Φ_G + ρ_G h_G Ṁ_L/ρ_L다.
+  C_0 = c_v ρ_G(p₀, T₀) V(1 mm)는 Simscape 기록에 맞춘 항이다 (문서에 없음).
 기체 포트 압력은 p이고 대류는 기체 전엔탈피 h_G + (ṁ/(S ρ_G))²/2를 쓴다. 열 포트 H1의 온도는 T다.
 액체 포트 i: p_i + p_dyn,i = p + ρ_L g max(L − h_i, 0), 나가는 흐름에서 p_dyn,i = ṁ_i²/(2 ρ_L A_i²)다.
 액체 높이 L과 매개변수 검사는 `TankIL`과 같다. 출력: (V_L [m³], L [m]).
@@ -200,6 +201,20 @@ function gas_side_coefficients(gas, gas_volume_m3, pressure_Pa, temperature_K)
     return mass_p, mass_T, energy_p, energy_T, density, enthalpy
 end
 
+"""
+    gas_minimum_level_capacity(tank)
+
+기체 에너지식 Ṫ_G 계수에 더하는 열용량 c_v ρ_G(p₀, T₀) V(1 mm) [J/K]다. Simscape 기록에 맞춘 항이다
+(문서에 없음). 밀도는 시간에 따라 바뀌지 않는 시작 압력·온도 값이다. V(1 mm)는 높이 1 mm까지의 탱크 부피다.
+"""
+function gas_minimum_level_capacity(tank::TankGIL)
+    gas = tank.gas
+    model = gas.model
+    density = gas_density(gas, tank.initial_temperature_K, tank.initial_pressure_Pa)
+    constant_volume_heat = model.specific_heat_J_kgK - specific_gas_constant(model)
+    return constant_volume_heat * density * tank_volume_at_level(tank.liquid, TANK_MINIMUM_LEVEL_M)
+end
+
 # 기체 포트 질량·에너지 유량의 합과 열 포트 열유량.
 function gas_inlet_inflow(view, point, heat_column)
     mass_inflow_kg_s = point.z[view.internals[1]] + point.z[view.internals[4]]
@@ -231,6 +246,7 @@ end
         pressure_Pa, temperature_K)
     mass_p += gas_rho * compliance
     energy_p += gas_rho * gas_h * compliance
+    energy_T += gas_minimum_level_capacity(component)
     mass_rhs = mass_inflow_kg_s + gas_rho * liquid_inflow_kg_s / liquid_rho
     energy_rhs = energy_inflow_W + gas_rho * gas_h * liquid_inflow_kg_s / liquid_rho
     determinant = mass_p * energy_T - mass_T * energy_p
@@ -263,8 +279,9 @@ Simscape Tank (G-TL)이다. 포트 순서는 기체 A1, B1, 열액체 입구 N�
 V_L = M_L/ρ_L, V_G = V_T − V_L에서
 - 액체 질량: Ṁ_L = Σ ṁ_L (빈 탱크 모드에서는 0),
 - 기체 질량: (∂M_G/∂p + ρ_G V_L/β_L) ṗ + ∂M_G/∂T Ṫ_G − ρ_G V_L α_L Ṫ_L = Σ ṁ_G + ρ_G Ṁ_L/ρ_L,
-- 기체 에너지: (∂U_G/∂p + ρ_G h_G V_L/β_L) ṗ + ∂U_G/∂T Ṫ_G − ρ_G h_G V_L α_L Ṫ_L = Q_1 + Σ Φ_G + ρ_G h_G Ṁ_L/ρ_L,
-- 액체 에너지: −T_L α_L V_L ṗ + c_p,L ρ_L V_L Ṫ_L = Q_2 + Σ Φ_L + Σ ṁ_i g (h_i − L) − h_L Σ ṁ_L다.
+- 기체 에너지: (∂U_G/∂p + ρ_G h_G V_L/β_L) ṗ + (∂U_G/∂T + C_0) Ṫ_G − ρ_G h_G V_L α_L Ṫ_L = Q_1 + Σ Φ_G + ρ_G h_G Ṁ_L/ρ_L,
+- 액체 에너지: −T_L α_L V_L ṗ + c_p,L (M_L + ρ_L V(1 mm)) Ṫ_L = Q_2 + Σ Φ_L + Σ ṁ_i g (h_i − L) − h_L Σ ṁ_L다.
+  C_0 = c_v ρ_G(p₀, T₀) V(1 mm)와 액체 열용량의 ρ_L V(1 mm)는 Simscape 기록에 맞춘 항이다 (문서에 없음).
 기체 쪽 편미분은 `TankGIL`과 같다. 액체 포트 압력 식은 `TankGIL`과 같고 밀도는 ρ_L(T_L, p)다.
 액체 포트 대류는 u_L(T_L, p)를 쓴다. H1 온도는 T_G, H2 온도는 T_L이다. 출력: (V_L [m³], L [m]).
 """
@@ -438,11 +455,14 @@ end
         pressure_Pa, gas_temperature_K)
     mass_p += gas_rho * liquid_volume_m3 / bulk_modulus
     energy_p += gas_rho * gas_h * liquid_volume_m3 / bulk_modulus
+    energy_T += gas_minimum_level_capacity(tank)
     mass_rhs = mass_inflow_kg_s + gas_rho * liquid_inflow_kg_s / liquid_rho
     energy_rhs = energy_inflow_W + gas_rho * gas_h * liquid_inflow_kg_s / liquid_rho
 
-    # 액체 에너지 행에서 Ṫ_L = (R_L + T_L α V_L ṗ)/(c_p ρ_L V_L) = a + b ṗ를 기체 두 식에 넣는다.
-    liquid_capacity = specific_heat * liquid_rho * liquid_volume_m3
+    # 액체 에너지 행에서 Ṫ_L = (R_L + T_L α V_L ṗ)/C_L = a + b ṗ를 기체 두 식에 넣는다.
+    # C_L = c_p (M_L + ρ_L V(1 mm))는 Simscape 기록에 맞춘 열용량이다 (문서는 c_p ρ_L V_L).
+    minimum_level_volume_m3 = tank_volume_at_level(geometry, TANK_MINIMUM_LEVEL_M)
+    liquid_capacity = specific_heat * (liquid_mass_kg + liquid_rho * minimum_level_volume_m3)
     rate_offset = 0.0
     rate_slope = 0.0
     if liquid_capacity > 0
