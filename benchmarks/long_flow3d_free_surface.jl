@@ -1,5 +1,5 @@
-# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과 비교한다.
-# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir]
+# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과, 뜬 공의 감쇠를 선형 이론과 비교한다.
+# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir] [heave]
 # 기준 자료: benchmarks/openfoam/dambreak3d.sh로 풀고 extract_dambreak.jl로 줄인 CSV (benchmarks/data/flow3d/).
 # 물 1000 kg/m³, 1e-6 m²/s, 공기 1.2 kg/m³, 1.5e-5 m²/s, 표면 장력 없음, 닫힌 수조.
 module LongFreeSurfaceBenchmark
@@ -195,6 +195,62 @@ function check_weir()
     end
 end
 
+# 물에 뜬 공 (지름 0.3 m, 7.056 kg)을 0.03 m 들어 올렸다 놓는다 (Kramer 외 2021, Energies 14, 269). 대칭이라 1/4만 푼다.
+# 놓은 높이로 나눈 시간 기록을 돌려준다.
+function heave_decay(cells_across)
+    drop = 0.03
+    level = 0.9
+    h = 0.3 / cells_across
+    cells = round(Int, 1.2 / h)
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (cells, cells, cells))
+    slip = SlipBC()
+    boundaries = DomainBoundaries((slip, slip, slip), (slip, slip, slip))
+    ball = FloatingBody(Sphere((0.0, 0.0, level + drop), 0.15); mass=7.056 / 4, free=("z",))
+    simulation = FreeSurfaceSimulation(grid, boundaries, liquid_below_level(3, level);
+                                       fluids=FluidPair(998.2, 1.2, 1.0e-3, 1.8e-5), gravity=(0.0, 0.0, -9.82), floating=ball)
+    recorder = FreeSurfaceRecorder(with_floating=true)
+    run_free_surface!(simulation; end_time=1.2, recorder=recorder)
+    times = recorded_column(recorder, "time_s")
+    heights = (recorded_column(recorder, "floating_position_z_m") .- level) ./ drop
+    volume = recorded_column(recorder, "liquid_volume_m3")
+    return (steps=simulation.steps, times=times, heights=heights, balance=volume[end] / volume[1] - 1)
+end
+
+# 첫 골, 첫 마루, 주기 (첫째와 셋째 영점 사이의 시간).
+function decay_features(times, heights)
+    turning = [heights[n] for n in 2:length(heights) - 1 if (heights[n] - heights[n - 1]) * (heights[n + 1] - heights[n]) < 0]
+    crossings = Float64[]
+    for n in 1:length(heights) - 1
+        if heights[n] * heights[n + 1] < 0
+            push!(crossings, times[n] - heights[n] * (times[n + 1] - times[n]) / (heights[n + 1] - heights[n]))
+        end
+    end
+    return (trough=turning[1], crest=turning[2], period=crossings[3] - crossings[1])
+end
+
+function check_heave()
+    reference = read_reference("heave_decay_linear.csv")
+    linear = decay_features(reference["time_s"], reference["height_over_drop"])
+    # 논문 표 A2의 LPF0: 한 진동수의 계수만 쓰는 간단한 식. 처음 한 주기는 정확하지 않아 참고로만 적는다.
+    simple(t) = exp(-0.695 * t) * (cos(8.30 * t) + 0.0839 * sin(8.30 * t))
+    moments = collect(0:0.001:1.2)
+    one_mode = decay_features(moments, simple.(moments))
+    @testset "뜬 공의 상하 감쇠" begin
+        for cells_across in (16, 24)
+            result = heave_decay(cells_across)
+            ours = decay_features(result.times, result.heights)
+            @printf("FREE_SURFACE heave D/%d steps=%d period=%.4f s (linear %.4f, LPF0 %.4f, measured 0.76) trough=%.4f (linear %.4f, LPF0 %.4f) crest=%.4f (linear %.4f, LPF0 %.4f) balance=%.1e\n",
+                    cells_across, result.steps, ours.period, linear.period, one_mode.period, ours.trough, linear.trough,
+                    one_mode.trough, ours.crest, linear.crest, one_mode.crest, result.balance)
+            @test abs(ours.period / linear.period - 1) <= 0.05
+            @test abs(ours.period / one_mode.period - 1) <= 0.05
+            @test abs(ours.trough - linear.trough) <= 0.05
+            @test abs(ours.crest - linear.crest) <= 0.05
+            @test abs(result.balance) <= 1e-6
+        end
+    end
+end
+
 function write_free_surface_table(recorder)
     path = get(ENV, "NURI_FREE_SURFACE_HISTORY", "")
     if !isempty(path)
@@ -213,6 +269,9 @@ function main(selected)
         end
         if isempty(selected) || "weir" in selected
             check_weir()
+        end
+        if isempty(selected) || "heave" in selected
+            check_heave()
         end
     end
 end
