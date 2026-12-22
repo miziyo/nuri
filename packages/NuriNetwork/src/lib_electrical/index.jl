@@ -292,3 +292,10 @@ include("cooling_plates.jl")
 include("case_registry_320e.jl")
 
 export BatteryCoolingPlate, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
+
+# 작업 310o: 다상·선형·dq0·단상 PMSM (Four-Phase, Five-Phase, Six-Phase, PMLSM, PMSM (DQ0), Single-Phase).
+include("pmsm_multiphase.jl")
+include("case_registry_310o.jl")
+
+export EEMultiphasePMSM, PMSMFourPhase, PMSMFivePhase, PMSMSixPhase, PMLSM, PMSMDQ0, PMSMSinglePhase,
+    multiphase_dq_inductances, multiphase_phase_currents
