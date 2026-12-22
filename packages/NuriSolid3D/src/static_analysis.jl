@@ -10,6 +10,7 @@
 - `buckling`: 선형 좌굴 해석 결과 (`BucklingResult`). 좌굴 확인을 끄면 `nothing`.
 - `decisions`: 설정 판단 기록 (`NuriCore.DecisionLog`).
 - `defeaturing`: 영향 기준 defeaturing 판단 (`SolidDefeaturingPlan`). 케이스에 목표와 `[defeaturing]`이 없으면 `nothing`.
+- `stress_refinement`: 최대 응력 근처의 요소를 나눈 기록 (`StressRefinement`). 나누지 않았으면 `nothing`.
 """
 struct StaticResult
     solution::SolidSolution
@@ -18,10 +19,11 @@ struct StaticResult
     buckling::Union{Nothing, BucklingResult}
     decisions::NuriCore.DecisionLog
     defeaturing::Union{Nothing, SolidDefeaturingPlan}
+    stress_refinement::Union{Nothing, StressRefinement}
 end
 
 StaticResult(solution, linear_solution, assessment, buckling, decisions) =
-    StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing)
+    StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing, nothing)
 
 const GEOMETRIC_NONLINEARITY_VALUES = ("auto", "off", "on")
 const BUCKLING_CHECK_VALUES = ("auto", "off", "on")

@@ -85,21 +85,95 @@ end
         @test status([0.5, 0.3, 0.12], 0.03) == :continue
     end
 
-    @testset "직각 오목 모서리는 믿을 수 없다고 알린다" begin
+    @testset "둥글기가 없는 오목한 모서리 찾기" begin
+        near(shape, point; distance_m=1e-3) = NuriSolid3D.near_sharp_corner(StressExclusion(shape, 0.004), point, distance_m)
+        bracket = ShapeUnion(Box((0.05, 0.01, 0.01), (0.1, 0.02, 0.02)), Box((0.01, 0.01, 0.05), (0.02, 0.02, 0.1)))
+        @test near(bracket, (0.02, 0.013, 0.02))
+        @test near(bracket, (0.0207, 0.005, 0.0207))
+        @test !near(bracket, (0.0215, 0.01, 0.02))
+        # 볼록한 모서리와 평평한 면은 아니다.
+        @test !near(bracket, (0.0, 0.0, 0.0))
+        @test !near(bracket, (0.1, 0.01, 0.02))
+        @test !near(bracket, (0.05, 0.01, 0.02))
+        # 둥근 구멍의 벽과 가장자리는 아니다. 반지름이 뺄 거리의 1/4이어도 같다.
+        for radius_m in (0.008, 0.001)
+            plate = ShapeDifference(Box((0.0, 0.0, 0.0), (0.06, 0.04, 0.01)), Cylinder((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), radius_m, 0.02))
+            @test !near(plate, (radius_m, 0.0, 0.0))
+            @test !near(plate, (0.0, radius_m, 0.005))
+        end
+        # 막힌 구멍의 바닥 모서리는 오목하고 날카롭다.
+        blind = ShapeDifference(Box((0.0, 0.0, 0.0), (0.06, 0.04, 0.02)), Cylinder((0.0, 0.0, 0.01), (0.0, 0.0, 1.0), 0.008, 0.02))
+        @test near(blind, (0.008 * cos(0.7), 0.008 * sin(0.7), 0.0))
+        @test !near(blind, (0.008 * cos(0.7), 0.008 * sin(0.7), 0.01))
+        # STEP은 삼각형의 변으로 찾는다. 구멍 벽의 다각형 꼭짓점은 모서리가 아니다.
+        stepped = read_step(joinpath(@__DIR__, "..", "..", "..", "examples", "step", "stepped_plate.step"))
+        edges = NuriSolid3D.concave_edges(stepped)
+        @test length(edges) == 2
+        @test all(edge -> edge[1][1] ≈ 0 && edge[2][1] ≈ 0 && abs(edge[1][2]) ≈ 0.015 && abs(edge[2][2]) ≈ 0.015, edges)
+        @test near(stepped, (0.0005, 0.015, 0.0))
+        @test !near(stepped, (-0.022, 0.005, 0.0))
+        @test isempty(NuriSolid3D.concave_edges(read_step(joinpath(@__DIR__, "..", "..", "..", "examples", "step", "plate_hole.step"))))
+        @test_throws ArgumentError StressExclusion(bracket, 0.0)
+    end
+
+    @testset "고정 면 가장자리를 빼면 굽힘 이론과 같다" begin
+        beam = Box((0.1, 0.01, 0.01), (0.2, 0.02, 0.02))
+        problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+            supports=[FixedSupport(plane(mesh, 1, 0.0), [1, 2, 3], (0.0, 0.0, 0.0))],
+            loads=[surface_load_from_force(plane(mesh, 1, 0.2), (0.0, 0.0, -100.0))])
+        solution, refinement = solve_stress_refined(problem_for, solid_mesh(beam, 0.01))
+        exclusion = refinement.exclusion
+        @test exclusion.distance_m ≈ 0.01
+        @test [spot.description for spot in exclusion.spots] == ["고정 면 (fixed 1)"]
+        @test exclusion.spots[1].point[1] < 0.005
+        @test refinement.status == :converged
+        # σ = 6 P (L − x) / (b h²), 잰 자리 x
+        final = refinement.steps[end]
+        @test final.point[1] > 0.01
+        @test final.stress_pa ≈ 6 * 100 * (0.2 - final.point[1]) / 0.02^3 rtol = 0.02
+        @test exclusion.spots[1].stress_pa > 1.5 * final.stress_pa
+        @test NuriSolid3D.depends_on_distance(exclusion, final.point)
+        # 형상의 끝 모서리에 있고 요소 경계에 놓인 점의 변위도 읽는다.
+        @test displacement_at(solution, (0.2, 0.02, 0.02))[3] < 0
+        @test largest_von_mises(solution, exclusion)[1] ≈ final.stress_pa
+        @test startswith(NuriSolid3D.excluded_stress_reason(exclusion, exclusion.spots[1]), "경고")
+    end
+
+    @testset "대칭면은 빼지 않는다" begin
+        # 1/4 판: 최대 응력은 대칭면 x = 0과 구멍이 만나는 자리에 있다.
+        plate = ShapeDifference(Box((0.02, 0.02, 0.005), (0.04, 0.04, 0.01)), Cylinder((0.0, 0.0, 0.005), (0.0, 0.0, 1.0), 0.01, 0.04))
+        problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+            supports=[FixedSupport(plane(mesh, axis, 0.0), [axis], (0.0, 0.0, 0.0)) for axis in 1:3],
+            loads=[surface_load_from_force(plane(mesh, 1, 0.04), (1e4, 0.0, 0.0))])
+        _, refinement = solve_stress_refined(problem_for, solid_mesh(plate, 0.005); max_refinements=2)
+        @test isempty(refinement.exclusion.spots)
+        @test refinement.steps[end].point[1] < 0.002
+        @test refinement.steps[end].point[2] ≈ 0.01 rtol = 0.02
+        supports = problem_for(solid_mesh(plate, 0.005)).supports
+        @test !any(NuriSolid3D.restrains_tangent, supports)
+    end
+
+    @testset "직각 오목 모서리는 빼고 나머지를 잰다" begin
         bracket = ShapeUnion(Box((0.05, 0.01, 0.01), (0.1, 0.02, 0.02)), Box((0.01, 0.01, 0.05), (0.02, 0.02, 0.1)))
         problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
             supports=[FixedSupport(plane(mesh, 3, 0.1), [1, 2, 3], (0.0, 0.0, 0.0))],
             loads=[surface_load_from_force(plane(mesh, 1, 0.1), (0.0, 0.0, -100.0))])
-        _, refinement = solve_stress_refined(problem_for, solid_mesh(bracket, 0.01))
-        @test refinement.status == :growing
-        @test startswith(refinement.reason, "경고")
+        _, refinement = solve_stress_refined(problem_for, solid_mesh(bracket, 0.01); max_refinements=1)
+        @test refinement.exclusion.sharp_corners
         # 모서리는 x = 0.02, z = 0.02에 있다.
-        @test all(isapprox.(refinement.steps[end].point[[1, 3]], 0.02; atol=1e-9))
+        spot = refinement.exclusion.spots[1]
+        @test all(isapprox.(spot.point[[1, 3]], 0.02; atol=1e-9))
+        final = refinement.steps[end]
+        @test hypot(final.point[1] - 0.02, final.point[3] - 0.02) > refinement.exclusion.distance_m
+        @test refinement.status == :limit
+        @test length(refinement.steps) == 2
+        # 뺄 거리가 너무 커서 남는 곳이 없으면 빼지 않고, 계속 커지는 응력이라고 알린다.
+        _, growing = solve_stress_refined(problem_for, solid_mesh(bracket, 0.01); singular_distance_m=1.0)
+        @test isempty(growing.exclusion.spots)
+        @test growing.status == :growing
+        @test startswith(growing.reason, "경고")
         # 이론: 요소를 반으로 줄일 때마다 2^0.4555 = 1.37배
-        @test refinement.steps[end].stress_pa / refinement.steps[end - 1].stress_pa ≈ 2^0.4555 rtol = 0.03
-        _, limited = solve_stress_refined(problem_for, solid_mesh(bracket, 0.01); max_refinements=1)
-        @test limited.status == :limit
-        @test length(limited.steps) == 2
+        @test growing.steps[end].stress_pa / growing.steps[end - 1].stress_pa ≈ 2^0.4555 rtol = 0.03
         @test_throws ArgumentError solve_stress_refined(problem_for, solid_mesh(bracket, 0.01); tolerance=0.0)
     end
 
@@ -120,10 +194,33 @@ end
         @test decisions["mesh.stress_refinements"].value >= 2
         @test !startswith(decisions["mesh.stress_refinements"].reason, "경고")
         @test occursin("–", solid3d_summary(result))
+        # 구멍 뚫린 판에는 응력이 무한대인 자리가 없다.
+        @test isempty(result.stress_refinement.exclusion.spots)
+        @test !occursin("Excluded", solid3d_summary(result))
         # 요소 크기를 정하면 자동으로 나누지 않는다.
         log = NuriCore.DecisionLog()
         @test !NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}("element_size" => 0.005))
         @test NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}("element_size" => 0.005, "stress_refinement" => true))
         @test_throws ArgumentError NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}("stress_refinement" => "yes"))
+    end
+
+    @testset "케이스 파일: 한쪽을 고정한 계단 모양 판 (CalculiX)" begin
+        root = joinpath(@__DIR__, "..", "..", "..")
+        case = NuriCore.load_case(joinpath(root, "examples", "solid3d", "stepped_plate_pull.toml"))
+        case.params["geometry"]["step"] = joinpath(root, case.params["geometry"]["step"])
+        # 벤치마크 S11이 끝까지 나눈다. 여기서는 세 번만 나눠 기록을 확인한다.
+        case.params["mesh"]["max_refinements"] = 3
+        result = NuriCore.run_case(case)
+        exclusion = result.stress_refinement.exclusion
+        stress_pa, point = largest_von_mises(result.solution, exclusion)
+        @test stress_pa ≈ 2.144e8 rtol = 0.03
+        @test hypot(point[1] + 0.03, point[2] - 0.005) ≈ 0.008 rtol = 1e-2
+        @test displacement_at(result.solution, (0.06, 0.015, 0.005))[1] ≈ 5.4145e-5 rtol = 1e-2
+        excluded = filter(decision -> decision.name == "result.excluded_stress", result.decisions.decisions)
+        @test [decision.value for decision in excluded] == ["둥글기가 없는 오목한 모서리"]
+        @test last_decision(result, "mesh.singular_distance").value ≈ 0.005
+        summary = solid3d_summary(result)
+        @test occursin("Max von Mises stress (뺀 자리 밖)", summary)
+        @test occursin("Excluded: 둥글기가 없는 오목한 모서리", summary)
     end
 end

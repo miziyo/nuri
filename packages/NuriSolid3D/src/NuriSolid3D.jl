@@ -7,6 +7,7 @@ using LinearAlgebra
 using SparseArrays
 using NuriGeometry
 import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3, dot3
+import NuriGeometry: StepSolid, PlacedSolid, TriangleMesh, move_point
 using NuriGrid3D: Octree, OctreeKey, balance!, leaf_keys
 # 잘린 칸의 정확한 자르기는 열전도와 함께 쓴다.
 import NuriGrid3D
@@ -22,6 +23,7 @@ export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pre
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
 export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises, largest_von_mises
 export StressRefinement, StressRefinementStep, solve_stress_refined
+export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
@@ -41,6 +43,7 @@ include("quadrature.jl")
 include("boundary.jl")
 include("cad_face_quadrature.jl")
 include("mechanics.jl")
+include("stress_exclusion.jl")
 include("static_solve.jl")
 include("stress_refinement.jl")
 include("goals.jl")
