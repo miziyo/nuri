@@ -368,37 +368,40 @@ function true_boundary_pieces(region::ImplicitRegion, formula::ImplicitFormula, 
     centroid = scale3(add3(add3(points[1], points[2]), points[3]), 1 / 3)
     # `clip_value`가 0 근처 값을 옮기므로 자른 점은 원자에서 문턱의 몇 배까지 벗어난다.
     contact_m = 10 * snap_m
+    radius_m = maximum(point -> norm3(sub3(point, centroid)), points) + contact_m
+    # |∇ψ| ≤ 1이므로 중심 값이 삼각형 반지름보다 크면 삼각형 전체가 한쪽에 있다. 나머지 (가까운 원자)만 자세히 본다.
+    center_values = [atom_value(atom, centroid) for atom in region.atoms]
+    near_atoms = [id for id in eachindex(center_values) if id == triangle.atom_id || abs(center_values[id]) <= radius_m]
     step = scale3(triangle.normal, SIDE_STEP_SNAPS * snap_m)
-    behind_status = fill(:mixed, length(region.atoms))
-    ahead_status = fill(:mixed, length(region.atoms))
-    for atom_id in formula_atoms!(Int[], formula)
+    behind = center_values .< 0
+    ahead = copy(behind)
+    crossing = Int[]
+    for atom_id in near_atoms
         atom = region.atoms[atom_id]
         values = map(point -> atom_value(atom, point), points)
         if atom_id == triangle.atom_id || all(value -> abs(value) <= contact_m, values)
             # 굽은 원자의 삼각형은 0 등위면에서 조금 떨어져 있으므로 값의 부호가 아니라 늘어나는 방향을 본다.
-            grows_ahead = atom_value(atom, sub3(centroid, step)) < atom_value(atom, add3(centroid, step))
-            behind_status[atom_id] = grows_ahead ? :inside : :outside
-            ahead_status[atom_id] = behind_status[atom_id] == :inside ? :outside : :inside
+            behind[atom_id] = atom_value(atom, sub3(centroid, step)) < atom_value(atom, add3(centroid, step))
+            ahead[atom_id] = !behind[atom_id]
         elseif all(<=(contact_m), values)
-            behind_status[atom_id] = ahead_status[atom_id] = :inside
+            behind[atom_id] = ahead[atom_id] = true
         elseif all(>=(-contact_m), values)
-            behind_status[atom_id] = ahead_status[atom_id] = :outside
+            behind[atom_id] = ahead[atom_id] = false
+        else
+            push!(crossing, atom_id)
         end
     end
-    behind = clip_triangles_by_formula(region, simplify_formula(formula, behind_status), true, [triangle], to_physical, snap_m)
-    return clip_triangles_by_formula(region, simplify_formula(formula, ahead_status), false, behind, to_physical, snap_m)
+    if isempty(crossing)
+        return formula_holds(formula, behind) && !formula_holds(formula, ahead) ? [triangle] : ClipTriangle[]
+    end
+    behind_status = [id in crossing ? :mixed : (behind[id] ? :inside : :outside) for id in eachindex(behind)]
+    ahead_status = [id in crossing ? :mixed : (ahead[id] ? :inside : :outside) for id in eachindex(ahead)]
+    kept = clip_triangles_by_formula(region, simplify_formula(formula, behind_status), true, [triangle], to_physical, snap_m)
+    return clip_triangles_by_formula(region, simplify_formula(formula, ahead_status), false, kept, to_physical, snap_m)
 end
 
 # 삼각형 앞뒤를 볼 때 옮기는 거리: 반올림 문턱의 10⁶배 (칸 크기의 1e-4배)
 const SIDE_STEP_SNAPS = 1e6
-
-# 논리식에 나오는 원자 번호 (겹치지 않게)
-formula_atoms!(ids, formula::FormulaConstant) = ids
-formula_atoms!(ids, formula::FormulaAtom) = formula.id in ids ? ids : push!(ids, formula.id)
-formula_atoms!(ids, formula::FormulaNot) = formula_atoms!(ids, formula.part)
-formula_atoms!(ids, formula::FormulaSplit) =
-    formula_atoms!(formula_atoms!(formula_atoms!(ids, FormulaAtom(formula.id)), formula.inside_part), formula.outside_part)
-formula_atoms!(ids, formula::Union{FormulaAnd, FormulaOr}) = foldl(formula_atoms!, formula.parts; init=ids)
 
 """
     clip_by_formula(region, formula, sense, tetrahedra, triangles, to_physical, snap_m)
