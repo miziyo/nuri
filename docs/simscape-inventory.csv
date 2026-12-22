@@ -1047,7 +1047,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","Elbow (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Elbow (TL)","bench_tl_fittings (500b T1)"
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","Local Resistance (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Local Resistance (TL)","bench_tl_fittings (500b T1)"
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","Partially Filled Pipe (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Partially Filled Pipe (TL)",""
-"Simscape Fluids","Thermal Liquid","Pipes & Fittings","Pipe (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Pipe (TL)","bench_tl_pipes (501i T1, T3; Haaland·Gnielinski·강체 벽만)"
+"Simscape Fluids","Thermal Liquid","Pipes & Fittings","Pipe (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Pipe (TL)","bench_tl_pipes (501i T1, T3), bench_tl_pipe_options (501j J1–J3: 공칭·표 마찰, 손실 계수, 높이); 다른 열전달·유연 벽 남음"
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","Pipe Bend (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Pipe Bend (TL)","bench_pipe_bends (501 B1)"
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","T-Junction (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/T-Junction (TL)",""
 "Simscape Fluids","Thermal Liquid","Pipes & Fittings","Y-Junction (TL)","SimscapeFluids_lib/Thermal Liquid/Pipes & Fittings/Y-Junction (TL)",""

@@ -23,7 +23,7 @@ export LocalResistanceTL, ElbowTL, AreaChangeTL
 export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
-export FluidsPipeIL, FluidsPipeTL
+export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL

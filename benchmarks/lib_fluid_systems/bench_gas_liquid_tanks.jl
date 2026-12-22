@@ -12,7 +12,7 @@ using .GasLiquidTanksFixtures
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값의 4배로 정한다.
-const GAS_LIQUID_TANKS_SIMSCAPE_LIMIT = 1e-6
+const GAS_LIQUID_TANKS_SIMSCAPE_LIMIT = 3e-8
 
 @testset "504c. 기체-액체 탱크 GL1, GL2" begin
     for name in GAS_LIQUID_TANKS_MODELS
