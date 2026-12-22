@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 176 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 182 (Electrical) + Battery 13 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -113,6 +113,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310l Fault, Fault (Three-Phase) | 2 | 대기 | 대기 |
 | 310m Switched Reluctance Machine, (Multi-Phase) | 2 | 대기 | 대기 |
 | 310n Constant Current Load (Three-Phase) | 1 | 대기 | 대기 |
+| 310o PMSM Four·Five·Six-Phase, PMLSM, PMSM (DQ0), PMSM (Single-Phase) | 6 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -139,6 +140,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- 다상·선형·dq0·단상 PMSM (310o): 표 선택지, 철손, 열 포트, 합성 포트. 4상 오프셋, 6상 z 행, DQ0 포트 전류, 단상 정지 위치는 가정 (보고서).
 - PMSM·Synchronous Reluctance Machine·BLDC: 표 Ld·Lq·PM, 철손, 열 포트, 개방 끝 권선, 델타 권선 배치 확인.
 - 유도 기계: per-unit 매개변수, 포화, 열 포트, pu 출력, 부하 조류 시작, 영상 자속 식 확인.
 - 스테핑 전동기: Averaged 방식, 열 포트, 단극 반 권선 결합.
