@@ -8,10 +8,9 @@ function model = simscape_lib_fluid_systems_il_actuators(output_folder, name)
 %   복동은 b (방 B) → 층류 누설 → n0. 피스톤 (축) R에 질량 (관성), R–바닥에 스프링·감쇠기, 운동 센서. 케이스 C는 바닥.
 %   스프링 시작 변형 = 시작 변위 0.02 (m 또는 rad). 방 A 시작 압력 = p_atm + k x0 / S_A, 방 B는 대기압.
 %   행정 끝은 기본 (매끈한 전이, 감쇠 반발) 방식이고 강성·감쇠·전이 폭만 바꾼다.
-% 추정: 작동기 포트 순서 [LConn RConn] = [A (B) R C (p)], 매개변수·시작값 이름 (문서의 piston_area, piston_area_A/B,
-%   volume_displacement(_A/_B), stroke, dead_volume(_A/_B), stiff_coeff, damping_coeff, transition, x0, theta0, p0, p0_A/B).
-%   회전 복동의 이름은 직선 복동에서 추정했다. 실패하면 대화 상자 이름 목록을 오류 문구에 넣는다.
-%   운동 센서 시작 위치와 스프링 시작 변형 변수 이름도 추정이다 (후보를 차례로 시도).
+% R2026a 블록에서 확인: 네 작동기의 포트는 LConn [C A], RConn [p R (B)]다 (회전은 p 대신 각도 출력 q).
+%   시작 변위 x0 (theta0)과 시작 압력 p0 (p0_A, p0_B)은 시작값 변수가 아니라 보통 매개변수다.
+%   운동 센서 시작 위치는 매개변수 offset, 스프링 시작 변형은 시작값 변수 x (phi)다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: 상대 속도, 변위 (각), p_A [Pa], (복동) p_B [Pa].
 
@@ -69,22 +68,22 @@ if rotary
         actuator = [{'volume_displacement_A', num(factor_A), 'volume_displacement_A_unit', 'm^3/rad', ...
             'volume_displacement_B', num(factor_B), 'volume_displacement_B_unit', 'm^3/rad', ...
             'dead_volume_A', num(1e-5), 'dead_volume_A_unit', 'm^3', 'dead_volume_B', num(2e-5), 'dead_volume_B_unit', 'm^3'}, stop];
-        initials = {{{'theta0', 'theta', 'angle'}, start, 'rad'}, {{'p0_A', 'p_A', 'p_I_A'}, p_A, 'Pa'}, ...
-            {{'p0_B', 'p_B', 'p_I_B'}, p_atm, 'Pa'}};
+        initials = {'theta0', num(start), 'theta0_unit', 'rad', 'p0_A', num(p_A), 'p0_A_unit', 'Pa', ...
+            'p0_B', num(p_atm), 'p0_B_unit', 'Pa'};
     else
         block = 'Single-Acting Rotary Actuator (IL)';
         actuator = [{'volume_displacement', num(factor_A), 'volume_displacement_unit', 'm^3/rad', ...
             'dead_volume', num(1e-5), 'dead_volume_unit', 'm^3'}, stop];
-        initials = {{{'theta0', 'theta', 'angle'}, start, 'rad'}, {{'p0', 'p_init', 'p', 'p_I'}, p_A, 'Pa'}};
+        initials = {'theta0', num(start), 'theta0_unit', 'rad', 'p0', num(p_A), 'p0_unit', 'Pa'};
     end
     load = {
         {[RM 'Inertia'], {'inertia', num(0.01), 'inertia_unit', 'kg*m^2'}, {'r'}, {'X1'}, {}, [], {}, {}}
         {[RM 'Rotational Spring'], {'spr_rate', num(spring_k), 'spr_rate_unit', 'N*m/rad'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, ...
-            {{'phi', 'theta', 'deformation'}, start, 'rad'}}
+            {{{'phi'}, start, 'rad'}}}
         {[RM 'Rotational Damper'], {'D', num(2), 'D_unit', 'N*m/(rad/s)'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, {}}
         {[RM 'Mechanical Rotational Reference'], {}, {'g'}, {'X1'}, {}, [], {}, {}}
-        {[MS 'Ideal Rotational Motion Sensor'], {}, {'r', 'g'}, {'X1', 'X2'}, {}, [1 2], {'rad/s', 'rad'}, ...
-            {{'phi', 'angle', 'theta'}, start, 'rad'}}
+        {[MS 'Ideal Rotational Motion Sensor'], {'offset', num(start), 'offset_unit', 'rad'}, {'r', 'g'}, {'X1', 'X2'}, {}, ...
+            [1 2], {'rad/s', 'rad'}, {}}
         };
 else
     factor_A = 1e-3;
@@ -98,30 +97,30 @@ else
         actuator = [{'piston_area_A', num(factor_A), 'piston_area_A_unit', 'm^2', 'piston_area_B', num(factor_B), ...
             'piston_area_B_unit', 'm^2', 'dead_volume_A', num(1e-5), 'dead_volume_A_unit', 'm^3', ...
             'dead_volume_B', num(2e-5), 'dead_volume_B_unit', 'm^3'}, stop];
-        initials = {{{'x0', 'x', 'position'}, start, 'm'}, {{'p0_A', 'p_A', 'p_I_A'}, p_A, 'Pa'}, ...
-            {{'p0_B', 'p_B', 'p_I_B'}, p_atm, 'Pa'}};
+        initials = {'x0', num(start), 'x0_unit', 'm', 'p0_A', num(p_A), 'p0_A_unit', 'Pa', ...
+            'p0_B', num(p_atm), 'p0_B_unit', 'Pa'};
     else
         block = 'Single-Acting Actuator (IL)';
         actuator = [{'piston_area', num(factor_A), 'piston_area_unit', 'm^2', 'dead_volume', num(1e-5), ...
             'dead_volume_unit', 'm^3'}, stop];
-        initials = {{{'x0', 'x', 'position'}, start, 'm'}, {{'p0', 'p_init', 'p', 'p_I'}, p_A, 'Pa'}};
+        initials = {'x0', num(start), 'x0_unit', 'm', 'p0', num(p_A), 'p0_unit', 'Pa'};
     end
     load = {
         {[TM 'Mass'], {'mass', num(5), 'mass_unit', 'kg'}, {'r'}, {'X1'}, {}, [], {}, {}}
         {[TM 'Translational Spring'], {'spr_rate', num(spring_k), 'spr_rate_unit', 'N/m'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, ...
-            {{'x', 'deformation'}, start, 'm'}}
+            {{{'x'}, start, 'm'}}}
         {[TM 'Translational Damper'], {'D', num(200), 'D_unit', 'N/(m/s)'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, {}}
         {[TM 'Mechanical Translational Reference'], {}, {'g'}, {'X1'}, {}, [], {}, {}}
-        {[MS 'Ideal Translational Motion Sensor'], {}, {'r', 'g'}, {'X1', 'X2'}, {}, [1 2], {'m/s', 'm'}, ...
-            {{'x', 'position', 'p'}, start, 'm'}}
+        {[MS 'Ideal Translational Motion Sensor'], {'offset', num(start), 'offset_unit', 'm'}, {'r', 'g'}, {'X1', 'X2'}, {}, ...
+            [1 2], {'m/s', 'm'}, {}}
         };
 end
 if double
     liquid_nodes = {'a', 'b', 'r', 'g'};
-    selectors = {'X1', 'X2', 'X3', 'X4'};
+    selectors = {'L2', 'R3', 'R2', 'L1'};
 else
     liquid_nodes = {'a', 'r', 'g'};
-    selectors = {'X1', 'X2', 'X3'};
+    selectors = {'L2', 'R2', 'L1'};
 end
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1, R2, X1 = [LConn RConn](1)), 입력 원천 이름, 출력 번호,
 %        출력 단위, 시작값 목록}. 작동기의 위치 출력 p는 잇지 않는다.
@@ -130,7 +129,7 @@ blocks = {
     {[IL 'Elements/Reservoir (IL)'], {}, {'n0'}, {'L1'}, {}, [], {}, {}}
     {[IL 'Sources/Flow Rate Source (IL)'], {}, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
     {[IL 'Elements/Laminar Leakage (IL)'], leakage, {'a', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}}
-    {[F block], actuator, liquid_nodes, selectors, {}, [], {}, initials}
+    {[F block], [actuator, initials], liquid_nodes, selectors, {}, [], {}, {}}
     {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'a'}, {'L1'}, {}, 3, {'Pa'}, {}}
     };
 if double
