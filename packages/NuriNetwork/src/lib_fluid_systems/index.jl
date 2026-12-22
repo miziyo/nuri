@@ -13,6 +13,7 @@ include("il_pipe.jl")
 include("il_displacement_machines.jl")
 include("il_variable_displacement_machines.jl")
 include("tl_pipe.jl")
+include("tl_displacement_machines.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -21,3 +22,4 @@ export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
+export FixedDisplacementPumpTL, FixedDisplacementMotorTL
