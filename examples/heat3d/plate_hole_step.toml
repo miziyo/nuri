@@ -13,22 +13,17 @@ step_tolerance = "auto"
 [material]
 conductivity = 200.0
 
+# 자리는 CAD 면 번호로 고른다. 번호 보기: julia --project=. bin/nuri.jl faces examples/step/plate_hole.step
 [[boundary]]
 kind = "temperature"
 temperature = 400.0
-region = { type = "cylinder", center = [-0.02, 0.005, 0.0], axis = [0.0, 0.0, 1.0], radius = 0.0081, length = 0.02 }
+faces = [7]        # 구멍
 
 [[boundary]]
 kind = "convection"
 h = 200.0
 ambient = 300.0
-region = { type = "box", center = [0.0, 0.0, 0.005], size = [1.0, 1.0, 1e-9] }
-
-[[boundary]]
-kind = "convection"
-h = 200.0
-ambient = 300.0
-region = { type = "box", center = [0.0, 0.0, -0.005], size = [1.0, 1.0, 1e-9] }
+faces = [3, 5]     # 윗면과 아랫면
 
 [mesh]
 root_cells = "auto"

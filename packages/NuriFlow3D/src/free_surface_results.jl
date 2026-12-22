@@ -123,10 +123,11 @@ function body_pressure_force(simulation::FreeSurfaceSimulation)
 end
 
 """
-    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[])
+    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[], with_body=false, with_flow=false)
 
 시간 기록기. `gauges`는 (이름, 점) 수위계, `probes`는 (이름, 점) 압력계 목록이다.
-기록하는 열: 시각, 액체 부피, 운동·위치 에너지, 액체 앞끝 (`front_axis` ≠ 0일 때), 수위, 압력, 몸 힘.
+기록하는 열: 시각, 액체 부피, 운동·위치 에너지, 액체 앞끝 (`front_axis` ≠ 0일 때), 수위, 압력, 몸 힘 (`with_body`),
+경계로 들어온 액체와 나간 액체의 부피 (`with_flow`, m³).
 """
 struct FreeSurfaceRecorder
     front_axis::Int
@@ -137,7 +138,7 @@ struct FreeSurfaceRecorder
 end
 
 function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTuple{3, Float64}}[],
-                             probes=Tuple{String, NTuple{3, Float64}}[], with_body::Bool=false)
+                             probes=Tuple{String, NTuple{3, Float64}}[], with_body::Bool=false, with_flow::Bool=false)
     names = ["time_s", "liquid_volume_m3", "kinetic_energy_J", "potential_energy_J"]
     if front_axis != 0
         push!(names, "front_m")
@@ -150,6 +151,9 @@ function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTupl
     end
     if with_body
         append!(names, ["body_force_x_N", "body_force_y_N", "body_force_z_N"])
+    end
+    if with_flow
+        append!(names, ["entered_volume_m3", "left_volume_m3"])
     end
     return FreeSurfaceRecorder(Int(front_axis), collect(gauges), collect(probes), names, Vector{Float64}[])
 end
@@ -174,6 +178,9 @@ function record!(recorder::FreeSurfaceRecorder, simulation::FreeSurfaceSimulatio
     end
     if "body_force_x_N" in recorder.names
         append!(row, body_pressure_force(simulation))
+    end
+    if "entered_volume_m3" in recorder.names
+        push!(row, simulation.entered_volume, simulation.left_volume)
     end
     push!(recorder.rows, row)
     return recorder

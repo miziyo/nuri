@@ -32,6 +32,8 @@ level_cells(level::PoissonLevel) = CartesianIndices((2:level.dims[1] + 1, 2:leve
     MultigridPoisson
 
 다중격자 층 목록 (가는 층부터)과 켤레 기울기법 작업 배열.
+`fixed_pressure_sides`는 압력을 정해 둔 영역 경계 (축, `:lower` 또는 `:upper`)다. 그 면의 계수는 칸 중심에서 면까지가
+반 칸이므로 2 L로 주고, 경계 값 φ_b는 풀이 배열의 유령 칸에 넣는다. 보정 배열의 유령 칸은 0이라 경계 값이 유지된다.
 """
 struct MultigridPoisson
     levels::Vector{PoissonLevel}
@@ -40,6 +42,7 @@ struct MultigridPoisson
     preconditioned::Array{Float64, 3}
     pre_smoothing::Int
     post_smoothing::Int
+    fixed_pressure_sides::Vector{Tuple{Int, Symbol}}
 end
 
 """
@@ -52,9 +55,10 @@ end
 거친 층 계수 (유한 체적 전도도 G = L A / d의 병렬 합): L_c = (1/f_d) Σ (거친 면에 닿는 가는 면의 L).
 f_d는 d 방향 묶음 수다. 등방 묶음 (f = 2)이면 가는 면 4개의 합의 절반이다.
 """
-function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}; minimum_cells::Integer=2, smoothing::Integer=2)
+function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}; minimum_cells::Integer=2, smoothing::Integer=2,
+                          fixed_pressure_sides=Tuple{Int, Symbol}[])
     finest = PoissonLevel(grid.dims)
-    set_finest_coefficients!(finest, fluid_fraction)
+    set_finest_coefficients!(finest, fluid_fraction, fixed_pressure_sides)
     levels = [finest]
     while true
         current = levels[end].dims
@@ -76,15 +80,19 @@ function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}
         update_inverse_diagonal!(level)
     end
     size3 = size(finest.solution)
-    return MultigridPoisson(levels, zeros(size3), zeros(size3), zeros(size3), smoothing, smoothing)
+    return MultigridPoisson(levels, zeros(size3), zeros(size3), zeros(size3), smoothing, smoothing, fixed_pressure_sides)
 end
 
 # 가는 층 면 계수 L = μ₀. 영역 경계 면 (번호 2와 N+2)과 유령 면은 0: 경계에서 ∂φ/∂n = 0.
-function set_finest_coefficients!(finest::PoissonLevel, fluid_fraction::Array{Float64, 4})
+# 압력을 정한 경계 (`fixed_pressure_sides`)만 받은 계수를 그대로 둔다.
+function set_finest_coefficients!(finest::PoissonLevel, fluid_fraction::Array{Float64, 4}, fixed_pressure_sides)
     finest.face_coefficient .= fluid_fraction
     for d in 1:3
         selector = Any[Colon(), Colon(), Colon()]
         for index in (1, 2, finest.dims[d] + 2)
+            if (index == 2 && (d, :lower) in fixed_pressure_sides) || (index > 2 && (d, :upper) in fixed_pressure_sides)
+                continue
+            end
             selector[d] = index:index
             view(finest.face_coefficient, selector..., d) .= 0.0
         end
@@ -99,7 +107,7 @@ end
 """
 function update_coefficients!(poisson::MultigridPoisson, fluid_fraction::Array{Float64, 4})
     levels = poisson.levels
-    set_finest_coefficients!(levels[1], fluid_fraction)
+    set_finest_coefficients!(levels[1], fluid_fraction, poisson.fixed_pressure_sides)
     for n in 2:length(levels)
         restrict_coefficients!(levels[n], levels[n - 1])
     end
@@ -307,6 +315,7 @@ end
 
 모든 경계가 Neumann이면 A는 상수 φ를 0으로 보낸다. 풀이가 있으려면 Σ b = 0이어야 한다.
 활성 칸 (D ≠ 0)의 평균을 빼고, 고립 칸 (몸 안, D = 0)의 b는 0으로 둔다.
+압력을 정한 경계가 있으면 영공간이 없으므로 평균을 빼지 않는다.
 """
 function remove_null_space!(poisson::MultigridPoisson, source)
     finest = poisson.levels[1]
@@ -318,7 +327,7 @@ function remove_null_space!(poisson::MultigridPoisson, source)
             active += 1
         end
     end
-    mean = active > 0 ? total / active : 0.0
+    mean = active > 0 && isempty(poisson.fixed_pressure_sides) ? total / active : 0.0
     for cell in level_cells(finest)
         if finest.inverse_diagonal[cell] != 0.0
             source[cell] -= mean

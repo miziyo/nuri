@@ -6,7 +6,7 @@ import NuriCore
 using LinearAlgebra
 using SparseArrays
 using NuriGeometry
-import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3
+import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3
 using NuriGrid3D: Octree, cut_cell_grid
 
 export LinearElastic, second_piola_stress, von_mises_stress
@@ -14,7 +14,7 @@ export lagrange_quadratic, q2_shape, gauss_legendre, Q2_NODE_COUNT
 export AbstractLinearSolver, SkylineLDLT, factorize_stiffness, solve_factored, negative_pivot_count
 export SolidMesh, solid_mesh, element_nodes, node_coordinates, reference_to_physical
 export ElementQuadrature, element_quadrature, mesh_quadrature
-export FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
+export SurfaceSelector, CadFaceSelector, FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
 export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pressure
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
 export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises
@@ -34,6 +34,7 @@ include("skyline_solver.jl")
 include("background_mesh.jl")
 include("quadrature.jl")
 include("boundary.jl")
+include("cad_face_quadrature.jl")
 include("mechanics.jl")
 include("static_solve.jl")
 include("goals.jl")

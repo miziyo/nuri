@@ -9,7 +9,7 @@
 - `element_dofs`: `mesh.active_elements` 순서로 요소마다 81 자유도.
 - `penalty_stiffness`, `penalty_force`: 고정 조건의 벌칙 항 K_pen u = f_pen.
 - `external_force`: 면 하중과 체적력의 등가 절점 힘 (N).
-- `boundary_faces`: 고정과 하중을 준 평면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
+- `boundary_faces`: 고정과 하중을 준 면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
 """
 struct SolidProblem
     mesh::SolidMesh
@@ -19,7 +19,7 @@ struct SolidProblem
     penalty_stiffness::SparseMatrixCSC{Float64, Int}
     penalty_force::Vector{Float64}
     external_force::Vector{Float64}
-    boundary_faces::Vector{FaceSelector}
+    boundary_faces::Vector{SurfaceSelector}
 end
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
@@ -36,7 +36,7 @@ end
 
 """
     SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
-                 subdivision_depth=3, fictitious_weight=1e-6)
+                 subdivision_depth=3, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
 
 적분점, 벌칙 항, 외력 벡터를 미리 만든다.
 
@@ -48,7 +48,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       gravity_m_s2=(0.0, 0.0, 0.0),
                       penalty_factor::Real=1e4,
                       subdivision_depth::Integer=3,
-                      fictitious_weight::Real=1e-6)
+                      fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     if isempty(supports)
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))
     end
@@ -64,18 +64,34 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     penalty_force = zeros(N)
     for support in supports
         face = support.face
+        # 굽은 면은 요소마다 적분점이 많으므로 ∫ N_a N_b dA를 요소마다 먼저 더한다.
+        element_integrals = Dict{Int, Matrix{Float64}}()
         for point in eachindex(face.weights_m2)
-            dofs = element_dofs[face.element_positions[point]]
+            position = face.element_positions[point]
+            dofs = element_dofs[position]
             values = face.shape_values[point]
             weight = penalty_pa_m * face.weights_m2[point]
+            integral = get!(() -> zeros(Q2_NODE_COUNT, Q2_NODE_COUNT), element_integrals, position)
+            for b in 1:Q2_NODE_COUNT
+                for a in 1:Q2_NODE_COUNT
+                    integral[a, b] += weight * values[a] * values[b]
+                end
+            end
             for i in support.components
                 for a in 1:Q2_NODE_COUNT
-                    row = dofs[3 * (a - 1) + i]
-                    penalty_force[row] += weight * values[a] * support.displacement_m[i]
-                    for b in 1:Q2_NODE_COUNT
-                        push!(rows, row)
+                    penalty_force[dofs[3 * (a - 1) + i]] += weight * values[a] * support.displacement_m[i]
+                end
+            end
+        end
+        for position in sort!(collect(keys(element_integrals)))
+            dofs = element_dofs[position]
+            integral = element_integrals[position]
+            for i in support.components
+                for b in 1:Q2_NODE_COUNT
+                    for a in 1:Q2_NODE_COUNT
+                        push!(rows, dofs[3 * (a - 1) + i])
                         push!(columns, dofs[3 * (b - 1) + i])
-                        push!(entries, weight * values[a] * values[b])
+                        push!(entries, integral[a, b])
                     end
                 end
             end
@@ -92,7 +108,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
             values = face.shape_values[point]
             for a in 1:Q2_NODE_COUNT
                 for i in 1:3
-                    external_force[dofs[3 * (a - 1) + i]] += face.weights_m2[point] * values[a] * load.traction_pa[i]
+                    external_force[dofs[3 * (a - 1) + i]] += face.weights_m2[point] * values[a] * load.traction_pa[point][i]
                 end
             end
         end
@@ -113,7 +129,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
             end
         end
     end
-    boundary_faces = FaceSelector[]
+    boundary_faces = SurfaceSelector[]
     for support in supports
         push!(boundary_faces, support.face.selector)
     end

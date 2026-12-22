@@ -1,5 +1,5 @@
-# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 비교한다 (같은 칸 크기).
-# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle]
+# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 (같은 칸 크기), 위어 유량을 이론식과 비교한다.
+# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle] [weir]
 # 기준 자료: benchmarks/openfoam/dambreak3d.sh로 풀고 extract_dambreak.jl로 줄인 CSV (benchmarks/data/flow3d/).
 # 물 1000 kg/m³, 1e-6 m²/s, 공기 1.2 kg/m³, 1.5e-5 m²/s, 표면 장력 없음, 닫힌 수조.
 module LongFreeSurfaceBenchmark
@@ -143,6 +143,58 @@ function check_obstacle()
     end
 end
 
+# 앞 모서리가 둥근 넓은 마루 위어 (작업 108b). 물이 왼쪽에서 들어와 마루 끝에서 허공으로 떨어진다. 2D 흐름, 마찰 없음.
+# 임계 흐름 이론: 단위 폭 유량 q = √g (2H/3)^{3/2}, H는 마루 위 전체 수두 h + (q/d)²/(2g). 마루 끝 깊이 = 0.715 h_c (Rouse 1936),
+# h_c = (q²/g)^{1/3}. q를 주고 계산한 위쪽 수위로 유량 계수 C = q/(√g (2H/3)^{3/2})를 잰다.
+function weir_flow(h)
+    gravity = 9.81
+    crest = 0.2
+    head = 0.2
+    nose = 0.1
+    crest_start = 1.0
+    crest_length = 1.0
+    width = 4 * h
+    discharge = sqrt(gravity) * (2 * head / 3)^1.5
+    depth = crest + head
+    for n in 1:50
+        depth = crest + head - (discharge / depth)^2 / (2 * gravity)
+    end
+    slip = SlipBC()
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (round(Int, (crest_start + crest_length) / h), 4, round(Int, 0.5 / h)))
+    # 바닥과 하류 쪽은 영역 밖까지 늘인다.
+    block(start, top) = Box((start + 1.0, width / 2, top - 1.0), (2.0, 9.0, 2.0))
+    shape = ShapeUnion([block(crest_start + nose, crest), block(crest_start, crest - nose),
+                        Cylinder((crest_start + nose, 0.0, crest - nose), (0.0, 1.0, 0.0), nose, 10.0)])
+    inlet = LiquidInflowBC(discharge / depth, (0.0, -9.0, 0.0), (0.0, 9.0, depth))
+    boundaries = DomainBoundaries((inlet, slip, slip), (OpenBC(), slip, OpenBC()))
+    water(center, size) = center[3] < (center[1] < crest_start ? depth : crest + 2 * head / 3) ? 1.0 : 0.0
+    simulation = FreeSurfaceSimulation(grid, boundaries, water; fluids=WATER_AIR, shape=shape)
+    recorder = FreeSurfaceRecorder(gauges=[("upstream", (0.3, width / 2, 0.0)),
+                                           ("brink", (crest_start + crest_length - h / 2, width / 2, 0.0))], with_flow=true)
+    run_free_surface!(simulation; end_time=12.0, recorder=recorder)
+    times = recorded_column(recorder, "time_s")
+    upstream = window_mean(times, recorded_column(recorder, "upstream_height_m"), 11.0, 2.0)
+    brink = window_mean(times, recorded_column(recorder, "brink_height_m"), 11.0, 2.0)
+    measured_head = upstream - crest + (discharge / upstream)^2 / (2 * gravity)
+    volume = recorded_column(recorder, "liquid_volume_m3")
+    entered = simulation.entered_volume
+    balance = (volume[end] - volume[1] - entered + simulation.left_volume) / entered
+    return (steps=simulation.steps, coefficient=(head / measured_head)^1.5, brink_ratio=brink / (2 * head / 3), balance=balance)
+end
+
+function check_weir()
+    @testset "넓은 마루 위어" begin
+        for h in (0.025, 0.0125)
+            result = weir_flow(h)
+            @printf("FREE_SURFACE weir h=%.4f steps=%d discharge_coefficient=%.4f (theory 1) brink/critical=%.4f (Rouse 0.715) balance=%.1e\n",
+                    h, result.steps, result.coefficient, result.brink_ratio, result.balance)
+            @test abs(result.coefficient - 1) <= 0.05
+            @test abs(result.brink_ratio / 0.715 - 1) <= 0.05
+            @test abs(result.balance) <= 1e-6
+        end
+    end
+end
+
 function write_free_surface_table(recorder)
     path = get(ENV, "NURI_FREE_SURFACE_HISTORY", "")
     if !isempty(path)
@@ -158,6 +210,9 @@ function main(selected)
         end
         if isempty(selected) || "obstacle" in selected
             check_obstacle()
+        end
+        if isempty(selected) || "weir" in selected
+            check_weir()
         end
     end
 end

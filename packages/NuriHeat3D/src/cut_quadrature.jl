@@ -676,6 +676,11 @@ function add_partitioned_triangle!(quadrature::ElementQuadrature, partitions, po
                 push!(new_pieces, piece)
                 continue
             end
+            if all(point -> abs(signed_distance(partition.shape, to_physical(point))) <= 10 * snap_m, piece.points)
+                # 꼭짓점이 모두 영역 경계에 있다: 1차 보간으로는 나눌 수 없으므로 통째로 둔다 (점마다 안·밖을 정한다).
+                push!(new_pieces, piece)
+                continue
+            end
             append!(new_pieces, clip_triangles_by_formula(partition, partition.formula, true, [piece], to_physical, snap_m))
             append!(new_pieces, clip_triangles_by_formula(partition, partition.formula, false, [piece], to_physical, snap_m))
         end

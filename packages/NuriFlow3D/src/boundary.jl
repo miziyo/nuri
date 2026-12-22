@@ -44,6 +44,35 @@ struct SlipBC <: BoundaryCondition end
 struct OutflowBC <: BoundaryCondition end
 
 """
+    LiquidInflowBC(speed, window_lower, window_upper)
+
+자유 수면 유동의 액체 유입. 경계 면 가운데 창 (두 모서리 `window_lower`, `window_upper`, m)으로 액체가
+속도 `speed` (m/s, 영역 안쪽이 양수)로 들어온다. 경계 면 하나의 수직 속도는 `speed` × (창에 덮인 넓이 비율)이다.
+그래서 유량은 칸 크기와 관계없이 speed × 창 넓이다. 창 밖은 벽이다. 들어오는 유체는 모두 액체다.
+"""
+struct LiquidInflowBC <: BoundaryCondition
+    speed::Float64
+    window_lower::NTuple{3, Float64}
+    window_upper::NTuple{3, Float64}
+end
+
+"""
+    OpenBC(liquid_level=-Inf)
+
+자유 수면 유동의 열린 경계: 면의 압력을 대기 상태로 정하고 유체가 자유롭게 드나든다.
+
+    p_b(z) = ρ_g |g| (z_top − z) + (ρ_l − ρ_g) |g| max(z_level − z, 0)
+
+z는 중력 반대 방향 좌표, z_top은 영역의 위쪽 끝이다. `liquid_level` z_level (m)은 바깥 액체의 수면 높이다.
+기본값은 바깥에 액체가 없는 경우 (물이 허공으로 떨어짐)다. 거꾸로 들어오는 유체는 z_level 아래에서 액체, 위에서 기체다.
+"""
+struct OpenBC <: BoundaryCondition
+    liquid_level::Float64
+end
+
+OpenBC() = OpenBC(-Inf)
+
+"""
     DomainBoundaries(lower, upper)
 
 여섯 경계 면의 조건. `lower[a]`는 a 방향 아래 면 (x_a = origin), `upper[a]`는 위 면이다.
@@ -146,6 +175,29 @@ function set_normal_component!(u, grid, condition::OutflowBC, face, axis, side, 
     return nothing
 end
 
+# 액체 유입: 창에 덮인 넓이만큼의 수직 속도, 접선 속도 0.
+function set_normal_component!(u, grid, condition::LiquidInflowBC, face, axis, side, t)
+    direction = side == :lower ? 1.0 : -1.0
+    u[face, axis] = direction * condition.speed * window_share(condition, face_center(grid, face, axis), axis, grid.h)
+    return nothing
+end
+
+# 열린 경계의 수직 속도는 압력 투영이 정한다. 여기서는 바꾸지 않는다.
+set_normal_component!(u, grid, condition::OpenBC, face, axis, side, t) = nothing
+
+# 경계 면 하나 (가운데 `position`, 폭 h)가 유입 창에 덮인 넓이 비율.
+function window_share(condition::LiquidInflowBC, position, axis::Integer, h::Float64)
+    share = 1.0
+    for d in 1:3
+        if d == axis
+            continue
+        end
+        overlap = min(position[d] + h / 2, condition.window_upper[d]) - max(position[d] - h / 2, condition.window_lower[d])
+        share *= clamp(overlap / h, 0.0, 1.0)
+    end
+    return share
+end
+
 function tangential_ghost_value(u, grid, condition::VelocityBC, inner, d, axis, boundary_coordinate, t)
     position = face_center(grid, inner, d)
     on_boundary = (axis == 1 ? boundary_coordinate : position[1],
@@ -158,6 +210,8 @@ end
 
 tangential_ghost_value(u, grid, condition::SlipBC, inner, d, axis, boundary_coordinate, t) = u[inner, d]
 tangential_ghost_value(u, grid, condition::OutflowBC, inner, d, axis, boundary_coordinate, t) = u[inner, d]
+tangential_ghost_value(u, grid, condition::LiquidInflowBC, inner, d, axis, boundary_coordinate, t) = -u[inner, d]
+tangential_ghost_value(u, grid, condition::OpenBC, inner, d, axis, boundary_coordinate, t) = u[inner, d]
 
 """
     boundary_net_outflow(u, grid; only_outflow=nothing, boundaries=nothing) -> Float64

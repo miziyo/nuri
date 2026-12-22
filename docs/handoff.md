@@ -53,8 +53,10 @@
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
 | 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46) |
 | 108 | 자유 수면: 닫힌 수조 안 물과 공기 (VOF), 케이스 표 `[free_surface]` (2026-12-22) | NuriFlow3D | 정상파 주기 0.6% 안, 댐 붕괴 OpenFOAM 비교 통과 (보고서 108) |
+| 108b | 자유 수면의 유입·유출: `liquid_inflow`, `open` 경계 (2026-12-22) | NuriFlow3D | 넓은 마루 위어 유량 −2.8%, 끝 깊이 −2.6% (이론·Rouse) |
 | 109 | STEP CAD 가져오기: 케이스 파일 `[geometry]`의 `step` (2026-12-22) | NuriGeometry | OpenCASCADE와 파일 72개 비교, 71개 통과 (1개는 OpenCASCADE 값이 틀렸다고 판단) |
 | 110 | STL·STEP 형상의 모서리를 정확히 자르기 (2026-12-22) | NuriGeometry, NuriHeat3D | STEP 판 열전도: CalculiX와 최대 0.0067 K |
+| 111 | CAD 면 번호로 경계 조건 주기: `faces = [3]`, 명령 `nuri.jl faces` (2026-12-22) | NuriGeometry, NuriHeat3D, NuriSolid3D | 열전도: 영역으로 준 해와 7e-7 K. 구조: 압력 관이 Lamé 해와 0.3 % 안 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -81,25 +83,26 @@
 ### 3D (`plan.md` 4절)
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
-2. 자유 수면 1차는 끝났다 (작업 108). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기와 모서리 자르기는 끝났다 (작업 109, 110). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+2. 자유 수면 1차와 유입·유출은 끝났다 (작업 108, 108b). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건은 끝났다 (작업 109, 110, 111). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
-#### 자유 수면 이어서 하기 (작업 108 다음, 2026-12-22)
+#### 자유 수면 이어서 하기 (작업 108b 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/108-flow3d-free-surface.md`, `packages/NuriFlow3D/src/free_surface.jl` (`step!`의 설명), `vof_transport.jl`.
+먼저 읽을 것: `docs/reports/108-flow3d-free-surface.md`, `docs/reports/108b-flow3d-inflow-outflow.md`, `packages/NuriFlow3D/src/free_surface.jl` (`step!`의 설명), `vof_transport.jl`.
 
 지금 되는 것: 케이스 파일에 `[free_surface]`로 물의 처음 자리만 적으면 닫힌 수조의 댐 붕괴와 출렁임을 푼다. 예: `examples/flow3d/dam_break_obstacle.toml`.
+`[boundary]`의 `liquid_inflow`와 `open`으로 수로, 위어, 물 채우기를 푼다. 예: `examples/flow3d/broad_crested_weir.toml`, `tank_filling.toml`.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **유입·유출이 있는 자유 수면** (수로, 물 채우기).
-   - 고칠 곳: `check_free_surface_boundaries`가 지금 오류를 낸다. 유입 면에 부피 비율과 속도를, 유출 면에 압력을 줘야 한다. `vof_transport.jl`의 면 유량은 유령 칸의 부피 비율을 쓴다.
-   - 합격 기준 제안: 넓은 마루 위어의 유량이 이론식과 5% 안. 유입 부피 − 유출 부피 = 물 부피 변화 (상대 1e-6).
-2. **떠 있는 몸** (물에 뜨는 상자). 작업 106의 움직이는 몸과 `body_pressure_force`를 잇는다. `measure_slip_body`는 지금 정지한 몸만 잰다.
-   합격 기준 제안: 뜬 상자의 잠긴 깊이 3% 안, 상하 고유 주기 5% 안.
-3. **표면 장력** (작은 물방울, 가는 관). 지금은 Bond 수가 작으면 주의만 적는다. 합격 기준 제안: 정지 방울 압력 차 2σ/R 5% 안.
+1. **떠 있는 몸** (물에 뜨는 상자). 작업 106의 움직이는 몸과 `body_pressure_force`를 잇는다.
+   - 고칠 곳: `measure_slip_body`는 정지한 몸만 잰다. 단계마다 몸 근처의 열린 넓이 비율 A를 다시 재야 한다. 벽을 뚫는 속도의 목표값도 0이 아니라 몸 속도다 (`BodyCoefficients.body_velocity`).
+     몸이 비운 칸과 덮은 칸의 물 부피 수지도 맞춰야 한다. 케이스 파일은 지금 `[motion]`을 오류로 막는다 (`check_free_surface_tables`).
+   - 합격 기준 제안: 뜬 상자의 잠긴 깊이 3% 안, 상하 고유 주기 5% 안, 물 부피 수지 1e-6.
+2. **표면 장력** (작은 물방울, 가는 관). 지금은 Bond 수가 작으면 주의만 적는다. 합격 기준 제안: 정지 방울 압력 차 2σ/R 5% 안.
+3. 파도 만들기와 흡수 경계: `LiquidInflowBC`의 속도와 높이를 시간 함수로 바꾼다.
 4. 옥트리 위 자유 수면 (수면 근처만 가는 칸).
 
 주의점:
@@ -107,29 +110,35 @@
 - 수송에서 바람 위쪽은 속도가 아니라 **질량 유량의 부호**로 고른다. 속도로 고르면 물보라에서 발산한다.
 - 물·공기 사이에는 기울기 보정을 쓰지 않는다 (`SIMILAR_DENSITY_RATIO`).
 - 압력은 φ/Δt라서 Δt를 갑자기 아주 작게 줄이면 압력이 튄다. `run_free_surface!`처럼 남은 시간을 둘로 나눈다.
+- 저장하는 속도는 면 평균 (유량/h²)이다. 몸에 일부 가린 면에서 유체의 진짜 속도는 u/A다. 운동량은 u/A로 나른다 (`restore_open_velocity!`). A를 단계마다 다시 곱하면 둥근 벽에서 물이 느려진다.
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 110 다음, 2026-12-22)
+#### STEP CAD 이어서 하기 (작업 111 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/109-step-import.md`, `docs/reports/110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/111-cad-face-conditions.md`. 배경이 필요하면 `109-step-import.md`, `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
-- `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다. 예: `examples/heat3d/plate_hole_step.toml`.
-- 열전도는 STEP·STL의 모서리를 정확히 자른다. STEP 판의 온도는 CalculiX와 최대 0.0067 K 다르다 (가장 고운 격자, 벤치마크 H6).
+- `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다.
+- `julia --project=. bin/nuri.jl faces 파일.step`이 면 번호를 보여 준다. 열전도 `[[boundary]]`와 구조 `[[fixed]]`, `[[load]]`에 `faces = [3, 5]`를 쓴다.
+- 구조는 굽은 면에도 고정, 힘, 압력을 준다. 예: `examples/solid3d/pressure_tube.toml`.
+- 열전도는 STEP·STL의 모서리를 정확히 자른다. 예: `examples/heat3d/plate_hole_step.toml`.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **CAD 면 번호로 경계 조건 주기.** 지금은 상자·원기둥 영역으로 면을 고른다. 사용자가 좌표를 알아야 한다.
-   - 시작할 곳: `StepFace.id` (파일의 기록 번호), `PatchedSurface.triangle_patch` (삼각형마다 면), `packages/NuriHeat3D/src/heat_problem.jl`의 `RegionSelector`, `case_solver.jl`의 `boundary_condition_from_table`.
-   - 할 일: 면 목록 (번호, 종류, 넓이, 중심, 법선)을 보여 주는 명령, 케이스 파일의 `faces = [...]`, 열전도 다음에 구조.
-   - 합격 기준 제안: `plate_hole_step.toml`을 면 번호로 바꿔도 측정점 온도가 1e-6 K 안에서 같다.
-2. **구조 해석의 잘린 요소 적분을 같은 방법으로 바꿀지 확인하기.** `NuriSolid3D/src/quadrature.jl`은 점마다 안·밖을 판정한다. STEP 판으로 CalculiX와 비교해 오차부터 잰다.
+1. **구멍 뚫린 STEP 부품의 응력을 CalculiX와 비교하기.**
+   - 까닭: 변위는 확인했다 (압력 관, 요소 2.5 mm에서 0.02 %). 잘린 요소 가까운 응력은 확인하지 않았다. 작업 103의 조각 시험에서 최대 von Mises가 2.5 % 크게 나왔다.
+   - 시작할 곳: `examples/step/plate_hole.step`, `benchmarks/calculix/heat3d_plate_hole/` (Gmsh 격자와 입력 파일 만드는 법), `packages/NuriSolid3D/src/quadrature.jl`의 `add_boundary_leaf!`, `static_solve.jl`의 `max_von_mises`.
+   - 할 일: 판을 `faces`로 고정하고 당긴다. 구멍 가장자리 응력과 끝 변위를 CalculiX와 비교한다. 응력이 나쁘면 고스트 벌칙이나 열전도의 자르기 (`packages/NuriHeat3D/src/cut_quadrature.jl`, `mesh_region.jl`)를 쓴다.
+   - 합격 기준 제안: 끝 변위 0.5 % 안, 구멍 가장자리 최대 응력 3 % 안.
+2. **유동 경계 조건의 면 번호.** `NuriGeometry.boundary_faces`와 `FaceRegion`을 그대로 쓴다. 유동은 지금 몸 표면에 no-slip만 주므로, 움직이는 벽이나 유입면이 필요할 때 한다.
 3. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
 
 주의점:
 
+- CAD에서 형상을 고쳐 다시 내보내면 면 번호가 바뀔 수 있다. 파일에 면 이름이 있으면 `faces = ["이름"]`을 쓴다.
+- 구조의 형상 밖 가중치 α 기본값은 10⁻⁴이다 (작업 111). 10⁻⁶으로 되돌리면 굽은 면 압력에서 큰 변형 자동 판단이 잘못 켜진다.
 - STEP 경로는 `nuri.jl`을 실행한 폴더 기준이다 (케이스 파일 기준이 아니다).
 - 구조 defeaturing은 STEP 파일을 여러 번 다시 읽는다. 결과를 저장해 두지 않는다. 큰 파일이면 느리다.
 - 시험 파일을 다시 만드는 명령은 `benchmarks/opencascade/step_reference.py` 첫머리에 있다. `cadquery-ocp`는 7.9.3.1.1을 쓴다 (8.0은 `TColgp`가 없다).
@@ -205,7 +214,7 @@
 - ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
 - 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
 - 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
-- 자유 수면 (108): 닫힌 수조만 된다. 벽 마찰 힘, 표면 장력, 움직이는 몸, 옥트리는 없다.
+- 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입, 표면 장력, 움직이는 몸, 옥트리는 없다.
 - 유동: 옥트리는 검사 체적 힘만 지원하고 VTK 출력은 오류를 낸다. BDIM κ1 식은 2π로 나누고, 압력 면 적분은 이번 단계 압력 하나를 쓴다 (평균하면 저항 +58%).
 - 루트 `test/runtests.jl`은 패키지 시험을 패키지마다 별도 모듈에서 돌린다 (이름 충돌 때문).
 

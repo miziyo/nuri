@@ -1,0 +1,26 @@
+# 빈 수조에 물 채우기: 옆벽의 0.1 × 0.1 m 구멍으로 물이 초당 10 L 들어온다. 3초 뒤 물 30 L가 있어야 한다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/tank_filling.toml
+[case]
+name = "tank_filling"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.8, 0.4, 0.5]
+
+[free_surface]        # 처음에는 물이 없다.
+
+[boundary]            # 위쪽 면은 툴이 자동으로 연다.
+x_min = {type = "liquid_inflow", flow_rate = 0.01, window = [[0.0, 0.15, 0.3], [0.0, 0.25, 0.4]]}
+
+[time]
+end_time = 3.0
+
+[grid]
+cell_size = 0.025
+
+[report]
+
+[[report.gauges]]
+name = "middle"
+point = [0.4, 0.2, 0.0]
