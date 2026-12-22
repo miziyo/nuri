@@ -262,6 +262,22 @@ function duct_wall(duct,ids,velocity,reaction,inner)
         "shear_Pa"=>shear/perimeter,"reaction_shear_Pa"=>weak/perimeter)
 end
 
+function duct_linear(matrix,rhs,fixed,drive,tol,maxiter)
+    free = findall(!,fixed)
+    if drive!=0 && iszero(norm(rhs[free]))
+        invalid("압력 하중이 수치 범위보다 작습니다")
+    end
+    solution,stats = Heat.solve_spd(matrix[free,free],rhs[free];tolerance=tol,max_iterations=maxiter)
+    all_nodes = zeros(length(rhs))
+    all_nodes[free] = solution
+    reaction = matrix*all_nodes-rhs
+    residual = iszero(drive) ? norm(reaction) : norm(reaction[free])/norm(rhs[free])
+    if !isfinite(residual) || residual>tol
+        invalid("단면 평형 잔차 미수렴 $residual")
+    end
+    return all_nodes,reaction,residual,stats
+end
+
 function solve_duct(prepared)
     duct = prepared.duct
     geom,fluid = duct.geom,duct.fluid
@@ -274,18 +290,7 @@ function solve_duct(prepared)
         walls["inner"]=true
         fixed[ids[1,:]] .= true
     end
-    free = findall(!,fixed)
-    if fluid.delta_pa!=0 && iszero(norm(rhs[free]))
-        invalid("압력 하중이 수치 범위보다 작습니다")
-    end
-    solution,stats = Heat.solve_spd(matrix[free,free],rhs[free];tolerance=duct.tol,max_iterations=duct.maxiter)
-    all_nodes = zeros(length(rhs))
-    all_nodes[free] = solution
-    reaction = matrix*all_nodes-rhs
-    residual = iszero(fluid.delta_pa) ? norm(reaction) : norm(reaction[free])/norm(rhs[free])
-    if !isfinite(residual) || residual>duct.tol
-        invalid("단면 평형 잔차 미수렴 $residual")
-    end
+    all_nodes,reaction,residual,stats = duct_linear(matrix,rhs,fixed,fluid.delta_pa,duct.tol,duct.maxiter)
     velocity = all_nodes[ids]
     data = duct_integrals(duct,velocity)
     wall = Dict(name=>duct_wall(duct,ids,velocity,reaction,inner) for (name,inner) in walls)

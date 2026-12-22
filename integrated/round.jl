@@ -82,10 +82,13 @@ function round_svg(dir,c,l,ok)
     end
 end
 
-function run_round(path,input,destination)
-    sol = F.solve_round3d(input)
+function run_round(path,input,destination;job=nothing)
+    data = copy(input)
+    m = haskey(data,"structure") ? F.cylinder_material(pop!(data,"structure")) : nothing
+    sol = F.solve_round3d(data)
+    mechanical = isnothing(m) ? nothing : F.cylinder_coupling(sol,m)
     c,l = sol.c,last(sol.levels)
-    ok = isempty(sol.unmet)
+    ok = isempty(sol.unmet) && (isnothing(mechanical) || isempty(mechanical.unmet))
     mkpath(destination)
     dir = mktempdir(destination;prefix="nuri-",cleanup=false)
     row = l.row
@@ -97,10 +100,23 @@ function run_round(path,input,destination)
     checks = Dict("state"=>ok ? "observables_stable" : "refinement_required","peak_certified"=>false,
         "source"=>basename(path),"units"=>"SI","case"=>input,"plan"=>meta,"levels"=>[v.row for v in sol.levels],
         "metrics"=>sol.metrics,"unmet"=>sol.unmet,"julia"=>string(VERSION))
+    if !isnothing(job)
+        checks["cad"] = job.geom.fit
+        checks["source_input"] = job.original
+        tube_preview(dir,job)
+    end
+    if !isnothing(mechanical)
+        checks["structure"] = mechanical.checks
+        checks["unmet"] = vcat(sol.unmet,mechanical.unmet)
+        cylinder_output(dir,c,mechanical,ok)
+    elseif !isnothing(m)
+        checks["skipped"] = "structure"
+    end
     save_table(joinpath(dir,"checks.toml"),checks)
     round_tables(dir,c,l)
     round_svg(dir,c,l,ok)
     io = IOBuffer()
+    isnothing(job) || tube_report(io,job.geom.fit)
     println(io,"Nuri · 원형 직관과 고체 관벽  |  ",c.title)
     println(io,ok ? "관측량 격자 기준 통과 · 국소 최대값 미인증" : "격자 수렴 미달 · 후속 하중 사용 금지")
     println(io,"정상 축대칭 · 완전발달 층류 속도 · 열 입구 발달 포함")
@@ -115,7 +131,13 @@ function run_round(path,input,destination)
     for v in sol.unmet
         println(io,"미달  ",v)
     end
-    println(io,"한계  원주 방향 변화, 유동 발달, 부력, 난류, 점성 발열, 구조 해석은 제외합니다.")
+    if isnothing(m)
+        println(io,"한계  원주 방향 변화, 유동 발달, 부력, 난류, 점성 발열, 구조 해석은 제외합니다.")
+    elseif isnothing(mechanical)
+        println(io,"열 격자 수렴 미달로 구조 계산을 중단했습니다.")
+    else
+        cylinder_report(io,c,mechanical)
+    end
     summary = String(take!(io))
     write(joinpath(dir,"report.txt"),summary)
     println(summary,"결과 폴더 ",abspath(dir))

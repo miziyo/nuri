@@ -44,6 +44,19 @@ export duct_sample, write_duct_field, read_duct_field
 include("pipe_section.jl")
 include("entry_pipe.jl")
 include("round3d.jl")
+include("cylinder3d.jl")
+include("tubecad3d.jl")
+include("profile_geometry.jl")
+include("profile_mesh.jl")
+include("profile_flow.jl")
+include("shear3d.jl")
+include("graetz.jl")
+include("wall_section.jl")
+include("wallcht3d.jl")
+export solve_wallcht3d
+export solve_shear3d
+export solve_profile3d
+export tube_geometry
 export solve_round3d
 export prepare_auto3d, solve_auto3d
 end

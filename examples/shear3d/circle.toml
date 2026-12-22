@@ -1,0 +1,18 @@
+model = "shear_stl"
+units = "SI"
+
+[cad]
+flow_direction = [2.0, -1.0, 2.0]
+length_unit = "mm"
+stl = "../profile3d/circle.stl"
+
+[fluid]
+density_kg_m3 = 1000.0
+pressure_drop_Pa = 0.16
+viscosity_Pa_s = 0.001
+
+[thermal]
+conductivity_W_mK = 0.3
+capacity_J_kgK = 4200.0
+inlet_K = 300.0
+inward_W_m2 = 50.0

@@ -1,0 +1,12 @@
+model = "profile_stl"
+units = "SI"
+
+[cad]
+inlet_point_m = [0.023771236166328254, -0.026228763833671745, 0.008114381916835873]
+length_unit = "mm"
+stl = "corner.stl"
+
+[fluid]
+density_kg_m3 = 1000.0
+flow_m3_s = 1.0e-7
+viscosity_Pa_s = 0.001

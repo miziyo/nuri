@@ -1,0 +1,43 @@
+name = "개방 자유 관"
+model = "round_developed"
+units = "SI"
+
+[pipe]
+length_unit = "mm"     # 지름, 길이, 기점에만 적용
+inner_diameter = 10.0
+outer_diameter = 18.0
+length = 160.0
+start = [25.0, -40.0, 10.0]
+axis = [2.0, -1.0, 2.0]
+
+[fluid]
+density_kg_m3 = 1000.0
+viscosity_m2_s = 1e-6
+heat_capacity_J_kgK = 2000.0
+conductivity_W_mK = 0.5
+inlet_K = 298.15
+pressure_drop_Pa = 0.256
+outlet_pressure_Pa = 1101325.0
+
+[wall]
+conductivity_W_mK = 8.0
+
+[external]
+kind = "flux"
+inward_W_m2 = 400.0
+
+[resolution]
+cost = "standard"
+temperature_goal_K = 0.1
+
+[structure]
+young_Pa = 7.0e10
+poisson = 0.30
+expansion_per_K = 2.3e-5
+reference_K = 293.15
+reference_Pa = 101325.0
+external_Pa = 151325.0
+support = "free"
+ends = "open"
+radial_hint = [1.0, 0.0, 0.0]
+relative_goal = 0.02
