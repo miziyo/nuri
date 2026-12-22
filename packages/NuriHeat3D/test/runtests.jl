@@ -176,3 +176,5 @@ using Test
         @test "heat3d_transient" in available_solvers()
     end
 end
+
+include("mesh_region_test.jl")
