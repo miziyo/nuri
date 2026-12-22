@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 172 |
 | 끝난 블록 | 23 |
-| Simscape 비교 대기 | 503d (TL 가변 용량 펌프·모터, 스크립트 큐에 있음) |
+| Simscape 비교 대기 | 없음. 끝난 작업은 모두 Simscape 기록과 맞춘다 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -21,7 +21,7 @@
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
 - 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야.
-- 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 기준해 대조 끝 (Simscape 대기).
+- 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 남은 선택지는 501j.
 - 504 탱크·축압기.
@@ -91,21 +91,17 @@
 | 503 고정 용량 펌프·모터 (IL) | 2 | 병합 | M1 1.2e-12, M2 9.4e-9 |
 | 503b 가변 용량 펌프·모터 (IL) | 2 | 병합 | V1 1.7e-11, V2 5.0e-7 |
 | 503c 고정 용량 펌프·모터 (TL) | 2 | 병합 | H1 1.0e-12, H2 3.2e-9 |
-| 503d 가변 용량 펌프·모터 (TL) | 2 | 병합 | 대기 (W1, W2) |
+| 503d 가변 용량 펌프·모터 (TL) | 2 | 병합 | W1 2.4e-12, W2 1.3e-8 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-22, 503c Simscape 대조와 503d 병합.
+마지막 갱신: 2026-12-22, 503c와 503d 병합 (Simscape 대조 끝).
 
 다음 작업 순서:
 
-1. 503d Simscape 대조: PC에서 `simscape_lib_fluid_systems_tl_variable_machines()`를 돌려 W1, W2 CSV를 받는다.
-   TL 가변 용량 블록의 이름·포트는 TL 고정 용량 (loss_spec, LossSpec.*, LConn [A B 입력], RConn [R C])과
-   IL 가변 용량 (displacement_nominal, displacement_threshold, *_TLU 3차원 표)에서 추정했다. 용량 입력 D는 LConn [A B D …]로 추정.
-   CSV가 오면 `bench_tl_variable_machines.jl`의 `TL_VARIABLE_MACHINES_SIMSCAPE_LIMIT`를 측정값의 4배로 정한다.
-2. 504 탱크·축압기 (IL 4, TL 3).
-3. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
-4. 그 뒤 503 나머지 펌프 (원심, 제트, 사판 등), 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록
+1. 504 탱크·축압기 (IL 4, TL 3). 문서 식을 WebFetch로 읽는다 (www.mathworks.com/help/hydro/ref/<블록 이름 소문자 붙여 씀>.html).
+2. 501j Pipe (TL) 남은 선택지 (높이, 표·공칭 마찰, 다른 열전달, 유연 벽, 압축성 없음).
+3. 그 뒤 503 나머지 펌프 (원심, 제트, 사판 등), 502 작동기, Partially Filled Pipe, Hydraulics (SH) 블록
    (식이 그림이라 PC의 .ssc 확인 필요), 500j 접합부.
 
 작업 방법:

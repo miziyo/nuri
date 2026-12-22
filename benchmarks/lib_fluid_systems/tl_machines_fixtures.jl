@@ -34,7 +34,7 @@ const SHAFT = (inertia_kg_m2=1e-3, damping_N_m_s_rad=0.05)
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 # 측정 최대 (2026-12-22)의 4배를 유효숫자 한 자리로 올림했다. H1은 대수 모델이라 풀이기와 무관하게 4.0e-15다.
 const TL_MACHINES_REFERENCE_LIMITS = (H1=((2e-14, 2e-14, 2e-14), (2e-14, 2e-14, 2e-14), (2e-14, 2e-14, 2e-14)),
-    H2=((3e-5, 2e-6, 2e-8), (4e-6, 7e-8, 2e-9), (7e-6, 6e-8, 2e-9)))
+    H2=((3e-5, 3e-6, 2e-8), (3e-6, 6e-8, 2e-9), (8e-6, 7e-8, 2e-9)))
 
 const DISPLACEMENT = 30e-6 / (2π)
 const TABLE_PRESSURES = [5e5, 2e6, 5e6]

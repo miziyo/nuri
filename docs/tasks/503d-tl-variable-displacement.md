@@ -18,8 +18,8 @@ Simscape Fluids `Variable-Displacement Pump (TL)`, `Variable-Displacement Motor 
 | 항목 | 추정 |
 |---|---|
 | 모터 해석 누설의 점성 | 펌프처럼 μ_nom/μ̄를 곱한다 |
-| Simscape 대화 상자 | 손실 방식 이름과 열거형은 TL 고정 용량과 같고, 용량 이름과 3차원 표는 IL 가변 용량과 같다 |
-| Simscape 포트 | LConn [A B D (손실 입력)], RConn [R C] |
+| Simscape 대화 상자 | 손실 방식 이름과 열거형은 TL 고정 용량과 같고, 용량 이름과 3차원 표는 IL 가변 용량과 같다 (PC에서 확인) |
+| Simscape 포트 | LConn [A B D (손실 입력)], RConn [R C] (PC에서 확인) |
 
 ## 시험 모델
 

@@ -21,7 +21,7 @@ const TL_VARIABLE_MACHINES_END_S = 1.0
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 # 측정 최대 (2026-12-22)의 4배를 유효숫자 한 자리로 올림했다. W1은 대수 모델이라 풀이기와 무관하게 5.0e-15다.
 const TL_VARIABLE_MACHINES_REFERENCE_LIMITS = (W1=((2e-14, 2e-14, 2e-14), (2e-14, 2e-14, 2e-14), (2e-14, 2e-14, 2e-14)),
-    W2=((8e-5, 2e-6, 2e-8), (4e-6, 7e-8, 2e-9), (5e-6, 9e-8, 2e-9)))
+    W2=((8e-5, 2e-6, 6e-8), (4e-6, 8e-8, 2e-9), (5e-6, 8e-8, 2e-9)))
 
 const NOMINAL_DISPLACEMENT = 30e-6 / (2π)
 const DISPLACEMENT_THRESHOLD = 0.1e-6 / (2π)

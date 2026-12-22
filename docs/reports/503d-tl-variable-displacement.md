@@ -6,12 +6,13 @@
   `VariableDisplacementMotorTL`. 503c와 같은 열액체 식에 `variable_displacement_flows` (누설 배율 인자 추가)를 쓴다.
 - `packages/NuriNetwork/test/lib_fluid_systems/tl_variable_machines.jl`: 단위 시험.
 - `benchmarks/lib_fluid_systems/tl_variable_machines_fixtures.jl`, `bench_tl_variable_machines.jl`: W1 (펌프 5), W2 (모터 5).
-- `benchmarks/matlab/simscape_lib_fluid_systems_tl_variable_machines.m`: Simscape 기록 (PC 대기).
+- `benchmarks/matlab/simscape_lib_fluid_systems_tl_variable_machines.m`: Simscape 기록 (PC, R2026a).
 
 ## 테스트 결과
 
-기준해와의 상대 오차: W1 5.0e-15 (모든 풀이기), W2 BDF rtol 1e-10에서 4.2e-10, DOPRI5 3.6e-9.
-Simscape 비교: 기록 대기.
+기준해와의 상대 오차: W1 5.0e-15 (모든 풀이기), W2 BDF rtol 1e-10에서 4.2e-10, DOPRI5 1.3e-8.
+Simscape 기록과의 상대 오차 (rtol 1e-10): W1 2.4e-12, W2 1.3e-8 (DOPRI5), 3.6e-10 (BDF). 한계는 6e-8이다.
+추정한 Simscape 이름과 포트 (LConn [A B D (손실 입력)], RConn [R C])가 모두 맞았다.
 
 ## 명세와 다른 점
 
