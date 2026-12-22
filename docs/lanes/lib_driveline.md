@@ -17,7 +17,7 @@
 
 ### 지금 상태
 
-- 끝난 블록 164 / 164. 마지막 병합: 212 Transmission·9단 (PR #56). 213 SI 실린더·엔진은 PR #62.
+- 끝난 블록 164 / 164. 마지막 병합: 213 SI 실린더·엔진 (PR #62). 214 CLI 등록은 PR #PR214.
 - 남은 블록 없음. 아래 1~4는 끝난 기록이다:
   1. (213에서 끝남) SI Combustion Cylinder `SICombustionCylinder` (NuriSystem 블록, 가변 내부 상태), Spark Ignition
      Engine `SparkIgnitionEngine` (`add_spark_ignition_engine!` + `connect_spark_ignition_engine!`). 크랭크 위치 뜀 때문에
@@ -31,9 +31,8 @@
 
 ### 다음 할 일 (순서)
 
-1. 214 CLI 등록 (`register_network_component!`, 작업 폴더 `case_registry.jl`을 index에서 include). 케이스 키는
-   Simscape 내부 매개변수 이름을 쓴다. 이름표는 PC `local/ssc/driveline_cli_params.csv` (52개 블록), 압축본은
-   `/mnt/project-files/driveline-specs/cli_params_1.md`. 변속기 생성 함수와 SI 엔진처럼 회로망 부품 하나가 아닌 것은 뺀다.
+1. (214에서 끝남) CLI 등록 50개 (`case_registry.jl`, 키는 Simscape 매개변수 이름, 값은 SI). 남은 것: 변속기 7종,
+   SI 엔진, 잡음 원천, 타이어는 케이스 블록 type이 따로 필요하다 (`docs/tasks/214-driveline-case-registry.md`).
 2. 미룸 목록: Belt Pulley Modal 마찰, Transmission 손실·시간 전환, 9단 도그 클러치 고착 한계 확인 (1.1 tK 가정),
    9단 탐침 2단 진입 1.55 s ω_F 0 하강 원인 (PC `local/probes_sdl/nine_g012.csv`), SI 엔진 2~4기통·분사 시간 입력 비교.
 3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
@@ -110,3 +109,4 @@
 | 211 Belt Pulley (이상·연속 마찰), Motor & Drive 포화 순서 | 1 | #55 | 대기 |
 | 212 Transmission (기어 선택), 9-Speed 변속기 | 18 | #56 | 대기 |
 | 213 SI Combustion Cylinder, Spark Ignition Engine | 2 | #62 | 통과 (E1 6.1e-6) |
+| 214 케이스 파일 (CLI) 등록 50개 | 0 | #PR214 | 해당 없음 |
