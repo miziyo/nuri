@@ -67,7 +67,8 @@ end
     @test computed_m ≈ exact_m rtol = 1e-3
 
     # S2. 둥근 막대 외팔보 (잘린 요소, 격자가 곡면에 맞지 않음). R = 0.05, L = 1, ν = 0, κ = 6/7.
-    # 격자 3개 (h = R, R/1.5, R/2)에서 오차가 줄고 가장 고운 격자 오차 ≤ 2e-3.
+    # 격자 3개 (h = R, R/1.5, R/2)의 오차가 모두 ≤ 2e-4. 기준식 (끝단 효과를 뺀 보 이론)과 형상 밖 가중치 α의 오차가
+    # 각각 약 1e-4라서 그보다 작은 곳에서는 격자를 줄여도 오차가 고르게 줄지 않는다 (작업 112).
     rod = Cylinder((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), 0.05, 1.0)
     rod_inertia_m4 = pi * 0.05^4 / 4
     rod_area_m2 = pi * 0.05^2
@@ -77,12 +78,10 @@ end
     for h in sizes_m
         rod_problem = beam_problem(rod, h, ["x_min"], "x_max", (0.0, 0.0, -1000.0); youngs_modulus_pa=200e9, poisson_ratio=0.0)
         rod_solution, _ = solve_linear(rod_problem)
-        push!(errors, abs(-displacement_at(rod_solution, (1.0, 0.0, 0.0))[3] / rod_exact_m - 1))
+        push!(errors, -displacement_at(rod_solution, (1.0, 0.0, 0.0))[3] / rod_exact_m - 1)
     end
-    orders = [log(errors[n] / errors[n + 1]) / log(sizes_m[n] / sizes_m[n + 1]) for n in 1:2]
-    @printf("SOLID3D S2 cut_rod errors=%.3e,%.3e,%.3e observed_order=%.2f,%.2f\n", errors..., orders...)
-    @test errors[1] > errors[2] > errors[3]
-    @test errors[3] <= 2e-3
+    @printf("SOLID3D S2 cut_rod rel_errors=%+.3e,%+.3e,%+.3e\n", errors...)
+    @test maximum(abs, errors) <= 2e-4
 
     # S3. 큰 처짐 외팔보 (elastica). L = 1, 단면 0.05 × 0.05 m (L/t = 20), E = 1 GPa, ν = 0, h = 0.025 m.
     # k = PL²/EI = 1, 3. 기준: elastica_tip (Mattiasson 1981 표: k = 1 → 0.05643, 0.30172; k = 3 → 0.25442, 0.60325).
@@ -175,6 +174,53 @@ end
         assessment = assess_geometric_nonlinearity(column_linear)
         @printf("SOLID3D S8 column P/Pcr=%.1f decision=%s\n", load_ratio, assessment.needed ? "on" : "off")
         @test assessment.needed == expected
+    end
+end
+
+@testset "S9 구멍 뚫린 STEP 판 당기기 (CalculiX)" begin
+    # 기준: benchmarks/calculix/solid3d_plate_hole/README.md (C3D10, 두 격자가 0.05 % 안에서 같음)
+    reference_stress_pa = 3.1995e8
+    reference_corner_m = (5.53255e-5, -9.04196e-6, -1.49804e-6)
+    plate = read_step(joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"))
+    catalog = boundary_faces(plate)
+    for (h, stress_tolerance) in ((0.005, 0.06), (0.002, 0.03))
+        mesh = solid_mesh(plate, h)
+        face(numbers) = face_quadrature(mesh, CadFaceSelector(catalog, numbers))
+        problem = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+            supports=[FixedSupport(face([number]), [axis], (0.0, 0.0, 0.0)) for (number, axis) in ((1, 1), (2, 2), (5, 3))],
+            loads=[surface_load_from_pressure(face([6]), -100e6)])
+        solution, _ = solve_linear(problem)
+        stress_pa, point = largest_von_mises(solution)
+        corner = displacement_at(solution, (0.05, 0.03, 0.005))
+        displacement_error = maximum(abs, corner .- reference_corner_m) / reference_corner_m[1]
+        stress_error = stress_pa / reference_stress_pa - 1
+        @printf("SOLID3D S9 plate_hole h=%.4f displacement_error=%.2e stress_error=%+.3f r=%.5f\n", h, displacement_error,
+                stress_error, hypot(point[1] + 0.02, point[2] - 0.005))
+        @test displacement_error <= 1e-3
+        @test abs(stress_error) <= stress_tolerance
+    end
+end
+
+@testset "S10 응력 기준 요소 나누기 (CalculiX)" begin
+    # 기준은 S9와 같다. 시작 격자를 바꿔도 최대 응력이 3 % 안이고, 자유도는 균일 2 mm 격자 (S9)의 1/3보다 적다.
+    # STEP 허용 오차를 줄인다: 거친 다각형 구멍은 꼭짓점에 응력이 몰린다.
+    plate = read_step(joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step"); tolerance_m=1.2e-6)
+    catalog = boundary_faces(plate)
+    face(mesh, number) = face_quadrature(mesh, CadFaceSelector(catalog, [number]))
+    problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+        supports=[FixedSupport(face(mesh, number), [axis], (0.0, 0.0, 0.0)) for (number, axis) in ((1, 1), (2, 2), (5, 3))],
+        loads=[surface_load_from_pressure(face(mesh, 6), -100e6)])
+    for h in (0.008, 0.005)
+        solution, refinement = solve_stress_refined(problem_for, solid_mesh(plate, h))
+        final = refinement.steps[end]
+        stress_error = final.stress_pa / 3.1995e8 - 1
+        displacement_error = displacement_at(solution, (0.05, 0.03, 0.005))[1] / 5.53255e-5 - 1
+        @printf("SOLID3D S10 refined h=%.4f refinements=%d dof=%d stress_error=%+.4f displacement_error=%+.2e status=%s\n", h,
+                length(refinement.steps) - 1, final.dof_count, stress_error, displacement_error, refinement.status)
+        @test refinement.status == :converged
+        @test abs(stress_error) <= 0.03
+        @test abs(displacement_error) <= 2e-3
+        @test final.dof_count < 65_000
     end
 end
 

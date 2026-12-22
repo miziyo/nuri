@@ -76,8 +76,8 @@ end
         size_m = 1.1 * maximum(box.hi .- box.lo)
         region = ImplicitRegion(solid)
         localized = NuriHeat3D.localize_region(region, box.lo .- 0.01 * size_m, size_m)
-        @test localized.formula isa NuriHeat3D.FormulaAtom
-        @test localized.atoms[1] isa NuriHeat3D.MeshAtom
+        @test localized.formula isa NuriHeat3D.NuriGrid3D.FormulaAtom
+        @test localized.atoms[1] isa NuriHeat3D.NuriGrid3D.MeshAtom
     end
 
     @testset "다른 도형과 섞기" begin

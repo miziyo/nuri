@@ -31,7 +31,8 @@ const FACE_SIDE_FRACTION = 1e-6
 - 큰 조각은 총차수 8까지 정확한 규칙을 쓴다 (평면에서 벌칙 항 N_a N_b가 정확함). 작은 조각은 낮은 차수를 쓴다.
 """
 function face_quadrature(mesh::SolidMesh, selector::CadFaceSelector; max_depth::Integer=6)
-    h = mesh.element_size_m
+    # 형상 안쪽으로 옮기는 거리와 앞뒤를 보는 거리는 가장 작은 요소에 맞춘다.
+    h = smallest_element_size(mesh)
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
     position_of = zeros(Int, length(mesh.state))
     for (position, element) in enumerate(mesh.active_elements)
@@ -41,6 +42,10 @@ function face_quadrature(mesh::SolidMesh, selector::CadFaceSelector; max_depth::
     # 형상이 STEP·STL 하나뿐이면 조각이 작은 구멍을 품을 수 없으므로 미리 나누지 않는다.
     whole_surface = mesh.shape === catalog.shape && catalog.shape isa Union{StepSolid, PlacedSolid, TriangleMesh}
     first_size_m = whole_surface ? Inf : h / 8
+    if whole_surface && !(catalog.shape isa TriangleMesh)
+        # STEP 입체 하나의 닫힌 표면은 모두 형상의 경계다. 조각마다 앞뒤를 확인하지 않는다 (`nothing`).
+        first_size_m = nothing
+    end
     chosen = Set(selector.region.numbers)
     for (triangle, number) in zip(catalog.triangles, catalog.triangle_face)
         is_chosen = number in chosen
@@ -64,38 +69,56 @@ end
 
 # 옮긴 삼각형을 지나는 요소마다 자른다.
 function add_cad_triangle!(result::FaceQuadrature, mesh::SolidMesh, position_of, points, shift, normal, first_size_m, max_depth)
-    h = mesh.element_size_m
-    first_index = ntuple(axis -> clamp(floor(Int, (minimum(p -> p[axis], points) - mesh.origin[axis]) / h), 0, mesh.dims[axis] - 1), 3)
-    last_index = ntuple(axis -> clamp(floor(Int, (maximum(p -> p[axis], points) - mesh.origin[axis]) / h), 0, mesh.dims[axis] - 1), 3)
-    for ez in first_index[3]:last_index[3]
-        for ey in first_index[2]:last_index[2]
-            for ex in first_index[1]:last_index[1]
-                indices = (ex, ey, ez)
-                polygon = collect(Point3, points)
-                for axis in 1:3
-                    # 격자 끝 요소는 바깥쪽을 자르지 않는다: 반올림으로 상자 밖에 놓인 점도 센다.
-                    if indices[axis] > 0
-                        polygon = clip_polygon(polygon, axis, mesh.origin[axis] + indices[axis] * h, 1.0)
-                    end
-                    if indices[axis] < mesh.dims[axis] - 1
-                        polygon = clip_polygon(polygon, axis, mesh.origin[axis] + (indices[axis] + 1) * h, -1.0)
-                    end
-                end
-                if length(polygon) < 3
-                    continue
-                end
-                element = nearest_active_element(mesh, position_of, indices, polygon)
-                if element == 0
-                    continue
-                end
-                for index in 2:(length(polygon) - 1)
-                    piece = (polygon[1], polygon[index], polygon[index + 1])
-                    add_surface_piece!(result, mesh, element, position_of[element], piece, shift, normal, first_size_m, max_depth)
-                end
+    lo = ntuple(axis -> minimum(p -> p[axis], points), 3)
+    hi = ntuple(axis -> maximum(p -> p[axis], points), 3)
+    for_each_element_in_box(mesh, lo, hi) do crossed_element
+        key = mesh.elements[crossed_element]
+        indices = (key.i, key.j, key.k)
+        h = element_size(mesh, crossed_element)
+        is_grid_end = any(axis -> indices[axis] == 0 || indices[axis] == mesh.dims[axis] * 2^key.level - 1, 1:3)
+        if !is_grid_end && triangle_misses_cube(points, normal, reference_to_physical(mesh, crossed_element, (0.0, 0.0, 0.0)), h)
+            return
+        end
+        polygon = collect(Point3, points)
+        for axis in 1:3
+            # 격자 끝 요소는 바깥쪽을 자르지 않는다: 반올림으로 상자 밖에 놓인 점도 센다.
+            if indices[axis] > 0
+                polygon = clip_polygon(polygon, axis, mesh.origin[axis] + indices[axis] * h, 1.0)
             end
+            if indices[axis] < mesh.dims[axis] * 2^key.level - 1
+                polygon = clip_polygon(polygon, axis, mesh.origin[axis] + (indices[axis] + 1) * h, -1.0)
+            end
+        end
+        if length(polygon) < 3
+            return
+        end
+        element = nearest_active_element(mesh, position_of, crossed_element, polygon)
+        if element == 0
+            return
+        end
+        for index in 2:(length(polygon) - 1)
+            piece = (polygon[1], polygon[index], polygon[index + 1])
+            add_surface_piece!(result, mesh, element, position_of[element], piece, shift, normal, first_size_m, max_depth)
         end
     end
     return result
+end
+
+# 삼각형이 정육면체 (중심, 변 h) 밖이 확실하면 참. 삼각형의 평면과 세 변의 옆 평면 가운데 하나가 둘을 가르는지 본다.
+function triangle_misses_cube(points, normal, center, h)
+    # 방향 n으로 본 정육면체 반폭은 h (|n₁| + |n₂| + |n₃|) / 2다. 반올림 오차만큼 넉넉하게 본다.
+    half_width(direction) = 0.5000001 * h * (abs(direction[1]) + abs(direction[2]) + abs(direction[3]))
+    if abs(dot3(normal, sub3(center, points[1]))) > half_width(normal)
+        return true
+    end
+    for index in 1:3
+        edge = sub3(points[mod1(index + 1, 3)], points[index])
+        outward = cross3(edge, normal)
+        if dot3(outward, sub3(center, points[index])) > half_width(outward)
+            return true
+        end
+    end
+    return false
 end
 
 # 다각형에서 side·(x_axis − value) ≥ 0인 부분
@@ -118,22 +141,19 @@ end
 
 # 조각이 놓인 요소. 형상이 요소를 아주 조금만 지나 풀이에서 빠진 요소이면, 조각에 가장 가까운 이웃 요소를 쓴다
 # (그 요소의 모양 함수를 조금 밖까지 늘려 쓴다). 이웃에도 없으면 0.
-function nearest_active_element(mesh::SolidMesh, position_of, indices, polygon)
-    element = element_number(mesh.dims, indices...)
+function nearest_active_element(mesh::SolidMesh, position_of, element, polygon)
     if position_of[element] > 0
         return element
     end
     center = scale3(reduce(add3, polygon), 1 / length(polygon))
     best_element = 0
     best_distance = Inf
-    for dz in -1:1, dy in -1:1, dx in -1:1
-        neighbor = indices .+ (dx, dy, dz)
-        if any(neighbor .< 0) || any(neighbor .>= mesh.dims)
-            continue
-        end
-        candidate = element_number(mesh.dims, neighbor...)
+    corner = element_lower_corner(mesh, element)
+    h = element_size(mesh, element)
+    half = (h / 2, h / 2, h / 2)
+    for_each_element_in_box(mesh, sub3(corner, half), add3(corner, scale3(half, 3))) do candidate
         if position_of[candidate] == 0
-            continue
+            return
         end
         distance = maximum(abs, physical_to_reference(mesh, candidate, center))
         if distance < best_distance
@@ -143,14 +163,13 @@ function nearest_active_element(mesh::SolidMesh, position_of, indices, polygon)
     return best_element
 end
 
-function physical_to_reference(mesh::SolidMesh, element::Integer, point)
-    offset = sub3(point, element_lower_corner(mesh, element))
-    return map(value -> 2 * value / mesh.element_size_m - 1, offset)
-end
-
 function add_surface_piece!(result::FaceQuadrature, mesh::SolidMesh, element, position, piece, shift, normal, first_size_m, depth)
     size_m = max(norm3(sub3(piece[2], piece[1])), norm3(sub3(piece[3], piece[2])), norm3(sub3(piece[1], piece[3])))
-    state = size_m > first_size_m ? :mixed : surface_state(mesh, piece, shift, normal)
+    if first_size_m === nothing
+        state = :surface
+    else
+        state = size_m > first_size_m ? :mixed : surface_state(mesh, piece, shift, normal)
+    end
     if state == :outside
         return result
     end
@@ -169,7 +188,7 @@ function add_surface_piece!(result::FaceQuadrature, mesh::SolidMesh, element, po
             return result
         end
     end
-    h = mesh.element_size_m
+    h = element_size(mesh, element)
     order = size_m > h / 2 ? 5 : (size_m > h / 5 ? 3 : 2)
     nodes, weights = gauss_legendre(order)
     double_area = norm3(cross3(sub3(piece[2], piece[1]), sub3(piece[3], piece[1])))
@@ -210,6 +229,6 @@ end
 
 function is_surface_point(mesh::SolidMesh, shifted_point, shift, normal)
     point = add3(shifted_point, shift)
-    step = scale3(normal, FACE_SIDE_FRACTION * mesh.element_size_m)
+    step = scale3(normal, FACE_SIDE_FRACTION * smallest_element_size(mesh))
     return signed_distance(mesh.shape, sub3(point, step)) <= 0 && signed_distance(mesh.shape, add3(point, step)) > 0
 end

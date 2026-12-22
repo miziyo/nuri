@@ -141,8 +141,9 @@ box_shape(box::BoundingBox) = Box(scale3(add3(box.lo, box.hi), 0.5), sub3(box.hi
 # 형상 안 국부 적분점마다 visit(position, rule, point, x, weight)를 부른다.
 # 부분 영역 적분이므로 맞춘 규칙이 아니라 `physical_quadrature` (점마다 제 부피)를 쓴다.
 function for_each_physical_point(visit, mesh::SolidMesh)
+    region = shape_region(mesh)
     for (position, element) in enumerate(mesh.active_elements)
-        rule = physical_quadrature(mesh, element)
+        rule = physical_quadrature(mesh, element; region=region)
         for point in eachindex(rule.weights_m3)
             if rule.is_physical[point]
                 visit(position, rule, point, reference_to_physical(mesh, element, rule.reference_points[point]),
@@ -250,14 +251,12 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
     # 격자 상자는 경계 표본 상자보다 2 h_s 넓다 (경계로 옮긴 표본 점이 격자 밖으로 나가지 않도록).
     mesh_region = expand_box(region, 2 * spacing)
     covering_mesh = local_feature_mesh(ShapeIntersection(original, box_shape(mesh_region)), mesh_region, cells_across)
-    mesh = SolidMesh(feature_shape, covering_mesh.origin, covering_mesh.element_size_m, covering_mesh.dims,
-                     fill(:cut, length(covering_mesh.state)), covering_mesh.volume_fraction,
-                     covering_mesh.active_elements, covering_mesh.grid_node_to_node, covering_mesh.node_count)
+    mesh = with_cut_shape(covering_mesh, feature_shape)
     rules = mesh_quadrature(mesh)
     N = 3 * mesh.node_count
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     local_problem = SolidProblem(mesh, problem0.material, rules, element_dofs, spzeros(N, N), zeros(N), zeros(N),
-                                 SurfaceSelector[])
+                                 SurfaceSelector[], nothing)
     stiffness, _ = assemble_system(local_problem, zeros(N), false)
     locator = FieldLocator(problem0)
     step_m = problem0.mesh.element_size_m / 4
@@ -290,7 +289,7 @@ function protrusion_impact(problem0::SolidProblem, original::Shape, solution, ev
         return 0.0, sums, false, constrained_count
     end
     free = findall(!, constrained)
-    factorization = factorize_stiffness(SkylineLDLT(), stiffness[free, free])
+    factorization = factorize_stiffness(MultifrontalLDLT(), stiffness[free, free])
     extended_primal = extend_into_feature(stiffness, constrained, primal_values, factorization)
     extended_dual = extend_into_feature(stiffness, constrained, dual_values, factorization)
     local_locator = FieldLocator(local_problem)

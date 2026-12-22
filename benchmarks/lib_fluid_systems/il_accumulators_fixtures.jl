@@ -28,8 +28,8 @@ const T1_LEAKAGE = (diameter_m=1.5e-2, length_m=0.5)
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
 # 측정 최대의 4배를 유효숫자 한 자리로 올림했다. A1 DOPRI5는 멈춤의 꺾인 점 때문에 rtol을 줄여도 천천히 준다.
-const IL_ACCUMULATORS_REFERENCE_LIMITS = (A1=((3e-3, 5e-5, 2e-6), (3e-4, 6e-6, 9e-8), (3e-4, 7e-6, 8e-8)),
-    T1=((8e-4, 2e-6, 4e-8), (6e-5, 7e-7, 1e-8), (3e-5, 6e-7, 2e-8)))
+const IL_ACCUMULATORS_REFERENCE_LIMITS = (A1=((6e-3, 2e-4, 3e-7), (2e-3, 4e-6, 1e-7), (2e-4, 4e-6, 9e-8)),
+    T1=((1e-5, 5e-6, 5e-8), (2e-5, 3e-7, 5e-9), (2e-5, 2e-7, 5e-9)))
 
 const START_PRESSURE = A1_PRESSURE[2]
 # 축압기 4개: 기체 충전 (압축성 있음, 없음), 스프링 (압축성 있음, 없음). 블록 기본값을 쓴다.
@@ -41,7 +41,7 @@ const ACCUMULATOR_VARIANTS = (
 )
 
 # 탱크 3개. 1: 대기압, 단면적 일정, 입구 2개 (A 유입 원천, B 출구 누설). 2: 지정 압력, 표 부피, 출구 하나.
-# 3: 입력 압력, 단면적 일정, 출구 하나 (흐름이 양쪽으로 바뀐다).
+# 3: 입력 압력, 단면적 일정, 출구 하나 (흐름이 양쪽으로 바뀐다). t = 0.33–0.5 s에 비어 빈 탱크 멈춤을 시험한다.
 const TANK_VARIANTS = (
     (pressure_spec=:atmospheric, volume_spec=:constant_area, tank_area_m2=1e-3, inlet_heights_m=[0.1, 0.05],
         inlet_areas_m2=[1e-3, 1e-3], initial_volume_m3=1e-3, outlet_pressure_Pa=ATMOSPHERIC_PA),
@@ -49,7 +49,7 @@ const TANK_VARIANTS = (
         volume_table_m3=[0.0, 6e-4, 2e-3], inlet_heights_m=[0.1], inlet_areas_m2=[1e-3], initial_volume_m3=1.5e-3,
         outlet_pressure_Pa=2e5),
     (pressure_spec=:input, volume_spec=:constant_area, tank_area_m2=2e-3, inlet_heights_m=[0.0],
-        inlet_areas_m2=[5e-4], initial_volume_m3=1e-3, outlet_pressure_Pa=1.5e5),
+        inlet_areas_m2=[5e-4], initial_volume_m3=1e-3, initial_pressure_Pa=1.5e5, outlet_pressure_Pa=1.5e5),
 )
 
 function accumulator(variant)
@@ -139,11 +139,11 @@ density_slope(p) = density(p) / BETA
 # 원 층류 누설: ṁ = π d⁴/(128 ν L) Δp.
 leakage_conductance(leakage) = π * leakage.diameter_m^4 / (128 * NU * leakage.length_m)
 
-# 블록 기본값: 기체 V_T 8e-3, V_dead 4e-5, p_pr 1.101325 MPa, k 1.4. 스프링 V_C 8e-3, p_pr 1.01325, p_max 3.01325 MPa.
+# 블록 기본값 (절대압, PC 확인): 기체 V_T 8e-3, V_dead 4e-5, p_pr 1 MPa, k 1.4. 스프링 V_C 8e-3, p_pr 1, p_max 3 MPa.
 # 멈춤 강성 1e4 MPa/m³.
 const STIFFNESS = 1e10
-const GAS = (total=8e-3, dead=4e-5, precharge=1.101325e6, ratio=1.4)
-const SPRING = (capacity=8e-3, preload=1.01325e6, full=3.01325e6)
+const GAS = (total=8e-3, dead=4e-5, precharge=1e6, ratio=1.4)
+const SPRING = (capacity=8e-3, preload=1e6, full=3e6)
 
 # p_I(V_L)와 dp_I/dV_L.
 function liquid_pressure(kind, V)
@@ -243,27 +243,32 @@ function tank_pressure(variant, t)
 end
 
 # 출구 포트 (마지막 입구)의 압력 p_t와 나가는 유량 ṁ_out = G (p_t − p_r)을 푼다.
-# 포트 식: p_t = P + ρ(P) g max(L − h, 0) − [ṁ_out > 0] ṁ_out²/(2 ρ(p_t) A²).
-function tank_outlet(variant, V, t)
+# 포트 식: p_t = P + ρ(P) g max(L − h, 0) − [ṁ_out > 0] ṁ_out²/(2 ρ(P) A²). V = M/ρ(P).
+function tank_outlet(variant, M, t)
     P = tank_pressure(variant, t)
     G = leakage_conductance(T1_LEAKAGE)
     height = variant.inlet_heights_m[end]
     area = variant.inlet_areas_m2[end]
+    V = M / density(P)
     static = P + density(P) * GRAVITY * max(tank_level(variant, V) - height, 0.0)
     function balance(p)
         outflow = G * (p - variant.outlet_pressure_Pa)
-        dynamic = outflow > 0 ? outflow^2 / (2 * density(p) * area^2) : 0.0
+        dynamic = outflow > 0 ? outflow^2 / (2 * density(P) * area^2) : 0.0
         return p - static + dynamic
     end
     p = bisect(balance, variant.outlet_pressure_Pa - 1e6, variant.outlet_pressure_Pa + 1e6)
     return p, G * (p - variant.outlet_pressure_Pa)
 end
 
+# 상태 x = 탱크 질량 [kg]. dM/dt = ṁ_in − ṁ_out, 빈 탱크 (M ≤ 0)는 더 비지 않는다.
 function t1_rhs!(dx, x, t)
     for (k, variant) in enumerate(TANK_VARIANTS)
         _, outflow = tank_outlet(variant, x[k], t)
         inflow = k == 1 ? sine(T1_INFLOW, t) : 0.0
-        dx[k] = (inflow - outflow) / density(tank_pressure(variant, t))
+        dx[k] = inflow - outflow
+        if x[k] <= 0 && dx[k] < 0
+            dx[k] = 0.0
+        end
     end
     return nothing
 end
@@ -272,7 +277,8 @@ function t1_outputs(x, t)
     outputs = Float64[]
     for (k, variant) in enumerate(TANK_VARIANTS)
         p, outflow = tank_outlet(variant, x[k], t)
-        push!(outputs, x[k], tank_level(variant, x[k]), outflow, p)
+        V = x[k] / density(tank_pressure(variant, t))
+        push!(outputs, V, tank_level(variant, V), outflow, p)
     end
     return outputs
 end
@@ -281,14 +287,16 @@ end
     il_accumulators_reference(name="A1")
 
 A1: 액체 부피 V_k를 적분한다. 압축성이 있으면 (ρ′(p) V p′(V) + ρ(p)) V̇ = ṁ, 없으면 ρ(p_pr) V̇ = ṁ,
-ṁ = G (p_in − p_I(V)). T1: ρ(P) V̇ = ṁ_in − ṁ_out, 출구 압력은 이분법. 모두 NuriODE DOPRI5 (rtol 1e-12)다.
+ṁ = G (p_in − p_I(V)). T1: 질량 Ṁ = ṁ_in − ṁ_out (빈 탱크 멈춤), V = M/ρ(P), 출구 압력은 이분법.
+모두 NuriODE DOPRI5 (rtol 1e-12)다.
 """
 function il_accumulators_reference(name="A1")
     times_s = collect(range(0.0, IL_ACCUMULATORS_END_S; length=IL_ACCUMULATORS_STEPS + 1))
     if name == "A1"
         rhs!, outputs, x0 = a1_rhs!, a1_outputs, a1_start()
     else
-        rhs!, outputs, x0 = t1_rhs!, t1_outputs, [variant.initial_volume_m3 for variant in TANK_VARIANTS]
+        rhs!, outputs, x0 = t1_rhs!, t1_outputs, [density(tank_pressure(variant, 0.0)) * variant.initial_volume_m3
+            for variant in TANK_VARIANTS]
     end
     problem = ODEProblem(rhs!, x0, (0.0, IL_ACCUMULATORS_END_S))
     integrator = DormandPrinceIntegrator(problem, DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-15))

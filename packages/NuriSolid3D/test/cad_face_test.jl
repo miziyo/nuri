@@ -105,6 +105,25 @@
         end
     end
 
+    @testset "구멍 가장자리 최대 응력 (CalculiX)" begin
+        # 구멍 뚫린 판을 100 MPa로 당긴다. 기준: benchmarks/calculix/solid3d_plate_hole/README.md
+        plate = read_step(joinpath(examples, "step", "plate_hole.step"))
+        catalog = boundary_faces(plate)
+        mesh = solid_mesh(plate, 0.005)
+        face(numbers) = face_quadrature(mesh, CadFaceSelector(catalog, numbers))
+        problem = SolidProblem(mesh, steel; supports=[FixedSupport(face([number]), [axis], (0.0, 0.0, 0.0))
+                                                      for (number, axis) in ((1, 1), (2, 2), (5, 3))],
+                               loads=[surface_load_from_pressure(face([6]), -100e6)])
+        solution, _ = solve_linear(problem)
+        stress_pa, point = largest_von_mises(solution)
+        @test stress_pa ≈ 3.1995e8 rtol=0.06
+        @test stress_pa == max_von_mises(solution)
+        # 자리는 구멍 벽이고, 당기는 방향 (x)에 수직인 곳이다.
+        @test hypot(point[1] + 0.02, point[2] - 0.005) ≈ 0.008 rtol=2e-3
+        @test abs(point[1] + 0.02) < 0.002
+        @test displacement_at(solution, (0.05, 0.03, 0.005))[1] ≈ 5.53255e-5 rtol=1e-3
+    end
+
     @testset "케이스 파일의 faces" begin
         step_path = joinpath(examples, "step", "quarter_tube.step")
         params() = Dict{String, Any}(

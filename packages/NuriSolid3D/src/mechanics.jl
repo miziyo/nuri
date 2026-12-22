@@ -9,6 +9,7 @@
 - `element_dofs`: `mesh.active_elements` 순서로 요소마다 81 자유도.
 - `penalty_stiffness`, `penalty_force`: 고정 조건의 벌칙 항 K_pen u = f_pen.
 - `external_force`: 면 하중과 체적력의 등가 절점 힘 (N).
+- `hanging_map`: 걸린 절점을 큰 요소에 맞추는 행렬 T (`hanging_node_map`). 걸린 절점이 없으면 `nothing`.
 - `boundary_faces`: 고정과 하중을 준 면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
 """
 struct SolidProblem
@@ -20,6 +21,7 @@ struct SolidProblem
     penalty_force::Vector{Float64}
     external_force::Vector{Float64}
     boundary_faces::Vector{SurfaceSelector}
+    hanging_map::Union{Nothing, SparseMatrixCSC{Float64, Int}}
 end
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
@@ -36,7 +38,7 @@ end
 
 """
     SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
-                 subdivision_depth=3, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
+                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
 
 적분점, 벌칙 항, 외력 벡터를 미리 만든다.
 
@@ -47,7 +49,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       loads::Vector{SurfaceLoad}=SurfaceLoad[],
                       gravity_m_s2=(0.0, 0.0, 0.0),
                       penalty_factor::Real=1e4,
-                      subdivision_depth::Integer=3,
+                      subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                       fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     if isempty(supports)
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))
@@ -56,8 +58,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     N = 3 * mesh.node_count
 
-    # 고정 조건의 벌칙 항: K_pen[(a,i),(b,i)] = β ∫ N_a N_b dA, f_pen[(a,i)] = β ∫ N_a gᵢ dA.
-    penalty_pa_m = penalty_factor * material.youngs_modulus_pa / mesh.element_size_m
+    # 고정 조건의 벌칙 항: K_pen[(a,i),(b,i)] = β ∫ N_a N_b dA, f_pen[(a,i)] = β ∫ N_a gᵢ dA, β = (벌칙 계수) E / h_e.
     rows = Int[]
     columns = Int[]
     entries = Float64[]
@@ -70,6 +71,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
             position = face.element_positions[point]
             dofs = element_dofs[position]
             values = face.shape_values[point]
+            penalty_pa_m = penalty_factor * material.youngs_modulus_pa / element_size(mesh, mesh.active_elements[position])
             weight = penalty_pa_m * face.weights_m2[point]
             integral = get!(() -> zeros(Q2_NODE_COUNT, Q2_NODE_COUNT), element_integrals, position)
             for b in 1:Q2_NODE_COUNT
@@ -137,7 +139,67 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
         push!(boundary_faces, load.face.selector)
     end
     return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
-                        boundary_faces)
+                        boundary_faces, hanging_node_map(mesh))
+end
+
+"""
+    hanging_node_map(mesh) -> Union{Nothing, SparseMatrixCSC}
+
+걸린 절점까지 채우는 N × N 행렬 T. 걸리지 않은 자유도는 T_jj = 1이고, 걸린 절점의 행은 큰 요소 절점의 가중치다.
+걸린 자유도의 열은 0이다. 걸리지 않은 자유도의 값 v에서 이어진 변위장은 u = T v다. 걸린 절점이 없으면 `nothing`.
+"""
+function hanging_node_map(mesh::SolidMesh)
+    if isempty(mesh.hanging_nodes)
+        return nothing
+    end
+    rows = Int[]
+    columns = Int[]
+    entries = Float64[]
+    for node in 1:mesh.node_count
+        for (master, weight) in get(mesh.hanging_nodes, node, ((node, 1.0),)), i in 1:3
+            push!(rows, 3 * (node - 1) + i)
+            push!(columns, 3 * (master - 1) + i)
+            push!(entries, weight)
+        end
+    end
+    return sparse(rows, columns, entries, 3 * mesh.node_count, 3 * mesh.node_count)
+end
+
+# 이어진 변위장에서만 본 잔차 Tᵀ r. 걸린 절점의 힘은 큰 요소의 절점으로 옮긴다.
+free_residual(problem::SolidProblem, residual) = problem.hanging_map === nothing ? residual : transpose(problem.hanging_map) * residual
+
+"""
+    HangingFactorization(factorization, hanging_map)
+
+이어진 변위장에서의 분해. K̂ = Tᵀ K T + (걸린 자유도의 대각 s)를 분해하고, 풀 때는 u = T K̂⁻¹ Tᵀ f를 돌려준다.
+s > 0이라 음의 피벗 수는 걸리지 않은 자유도의 것과 같다.
+"""
+struct HangingFactorization{F}
+    factorization::F
+    hanging_map::SparseMatrixCSC{Float64, Int}
+end
+
+function solve_factored(factorization::HangingFactorization, rhs::AbstractVector)
+    hanging_map = factorization.hanging_map
+    return hanging_map * solve_factored(factorization.factorization, transpose(hanging_map) * rhs)
+end
+
+negative_pivot_count(factorization::HangingFactorization) = negative_pivot_count(factorization.factorization)
+
+"""
+    factorize_system(solver, problem, stiffness) -> factorization
+
+강성 행렬을 분해한다. 크기가 다른 요소가 섞인 격자면 걸린 절점을 없앤 행렬을 분해한다 (`HangingFactorization`).
+"""
+function factorize_system(solver::AbstractLinearSolver, problem::SolidProblem, stiffness::SparseMatrixCSC)
+    hanging_map = problem.hanging_map
+    if hanging_map === nothing
+        return factorize_stiffness(solver, stiffness)
+    end
+    scale = maximum(abs, diag(stiffness))
+    is_hanging = [hanging_map[dof, dof] == 0 for dof in axes(hanging_map, 1)]
+    reduced = transpose(hanging_map) * stiffness * hanging_map + spdiagm(0 => scale .* is_hanging)
+    return HangingFactorization(factorize_stiffness(solver, reduced), hanging_map)
 end
 
 """
