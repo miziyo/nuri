@@ -339,17 +339,19 @@ function remove_null_space!(poisson::MultigridPoisson, source)
 end
 
 """
-    solve_poisson!(poisson, solution, source; tolerance, max_iterations=200) -> (iterations, residual)
+    solve_poisson!(poisson, solution, source; tolerance, max_iterations=200, coupling=nothing) -> (iterations, residual)
 
 전처리 켤레 기울기법 (Hestenes·Stiefel 1952, 전처리 M⁻¹ = V 순환 한 번).
 `solution`은 초기 추정값이며 결과로 덮어쓴다. 잔차 max |b − Aφ| ≤ `tolerance`에서 멈춘다.
-`source`는 평균 제거로 바뀔 수 있다.
+`source`는 평균 제거로 바뀔 수 있다. `coupling`은 A에 더하는 낮은 계수 항이다 (떠 있는 몸, `add_coupling!`).
+전처리에는 넣지 않는다. 계수가 6이므로 반복이 몇 번만 는다.
 """
-function solve_poisson!(poisson::MultigridPoisson, solution, source; tolerance::Real, max_iterations::Integer=200)
+function solve_poisson!(poisson::MultigridPoisson, solution, source; tolerance::Real, max_iterations::Integer=200, coupling=nothing)
     finest = poisson.levels[1]
     remove_null_space!(poisson, source)
     residual = finest.residual
     apply_operator!(residual, finest, solution)
+    add_coupling!(residual, coupling, solution)
     for cell in level_cells(finest)
         residual[cell] = source[cell] - residual[cell]
     end
@@ -367,6 +369,7 @@ function solve_poisson!(poisson::MultigridPoisson, solution, source; tolerance::
     rho = interior_dot(finest, cg_residual, preconditioned)
     for iteration in 1:max_iterations
         apply_operator!(product, finest, direction)
+        add_coupling!(product, coupling, direction)
         curvature = interior_dot(finest, direction, product)
         if curvature == 0
             return (iteration, residual_norm)

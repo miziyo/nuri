@@ -20,6 +20,7 @@ const SMALLEST_OPEN_SHARE = 1e-3
 - `viscous_rate`: 지난 단계의 점성 감쇠율 최댓값 (1/s). 시간 간격 한계에 쓴다.
 - `velocity_lead`: 속도가 수면보다 앞선 시간 (s, 약 Δt/2). `step!` 설명을 본다.
 - `entered_volume`, `left_volume`: 처음부터 경계를 지나 들어온 액체와 나간 액체의 부피 (m³)
+- `floating`: 떠 있는 몸 (`FloatingBody`, 없으면 `nothing`)
 """
 mutable struct FreeSurfaceSimulation
     grid::StaggeredGrid
@@ -56,6 +57,7 @@ mutable struct FreeSurfaceSimulation
     last_poisson_iterations::Int
     entered_volume::Float64
     left_volume::Float64
+    floating::Union{Nothing, FloatingBody}
 end
 
 """
@@ -154,17 +156,19 @@ end
 
 """
     FreeSurfaceSimulation(grid, boundaries, liquid; fluids, gravity=(0, 0, -9.81), shape=nothing,
-                          cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing)
+                          cfl=0.4, initial_velocity=(0, 0, 0), reference_velocity=nothing, floating=nothing)
 
 처음 액체 영역 `liquid`에서 해석 상태를 만든다. `liquid`는 도형 (`Shape`, 안쪽이 액체)이거나
 칸마다의 부피 비율을 주는 함수 `(center, h) -> f`이다.
 `cfl` C는 Σ_d |u_d| Δt/h의 한계이고 0.5 이하여야 한다 (Weymouth·Yue 2010의 부피 비율 한계).
 벽에 닿은 몸은 벽 바깥으로 늘여서 잰다 (`ground_shape`). 몸의 벽은 미끄럼 벽이다 (`measure_slip_body`).
+`floating`은 물에 떠 있는 몸 (`FloatingBody`)이다. 처음 액체 영역은 몸이 없는 것처럼 정한다.
 기준 속도의 기본값은 √(|g| L), L은 중력 방향 영역 길이 (중력이 없으면 처음 속도)다.
 """
 function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries, liquid; fluids::FluidPair,
                                gravity=(0.0, 0.0, -9.81), shape=nothing, cfl::Real=0.4,
-                               initial_velocity=(0.0, 0.0, 0.0), reference_velocity=nothing)
+                               initial_velocity=(0.0, 0.0, 0.0), reference_velocity=nothing,
+                               floating::Union{Nothing, FloatingBody}=nothing)
     check_fluids(fluids)
     check_free_surface_boundaries(boundaries, gravity)
     if cfl <= 0 || cfl > 0.5
@@ -172,8 +176,14 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
     end
     gravity_vector = (Float64(gravity[1]), Float64(gravity[2]), Float64(gravity[3]))
     body = shape === nothing ? empty_body(grid) : measure_slip_body(grid, ground_shape(shape, grid))
+    if floating !== nothing
+        attach_floating_body!(body, floating, grid)
+    end
     fraction = scalar_field(grid)
     set_liquid_fraction!(fraction, grid, liquid)
+    if floating !== nothing
+        floating.initial_liquid = outer_liquid_cells(fraction, floating, grid)
+    end
     u = vector_field(grid)
     set_initial_velocity!(u, grid, initial_velocity)
     speed = reference_velocity === nothing ? automatic_reference_velocity(grid, gravity_vector, u) : Float64(reference_velocity)
@@ -187,11 +197,11 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         vector_field(grid), vector_field(grid),
         scalar_field(grid), scalar_field(grid), scalar_field(grid),
         MultigridPoisson(grid, face_coefficient; fixed_pressure_sides=open_sides(boundaries)), CartesianIndex(2, 2, 2), speed,
-        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0)
+        POISSON_RELATIVE_TOLERANCE * speed, Float64(cfl), 0.0, 0.0, 0.0, 0, 0.0, 0, 0.0, 0.0, floating)
     simulation.pressure_reference = highest_gas_cell(simulation)
     simulation.viscous_rate = viscous_rate(simulation)
     apply_velocity_bc!(u, grid, boundaries, 0.0)
-    apply_bdim!(u, u, body, grid, simulation.scratch)
+    close_body_faces!(simulation)
     extrapolate_open_faces!(simulation)
     update_density_coefficients!(simulation)
     project_free_surface!(simulation)
@@ -389,6 +399,7 @@ function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simu
         simulation.velocity_lead = dt / 2
     end
     transport!(simulation, Float64(dt), next_time)
+    move_floating_body!(simulation, Float64(dt))
     # 수송 뒤 속도가 앞선 시간은 lead − Δt다. 다시 Δt/2 앞서게 만든다. 간격이 일정하면 kick = Δt이다.
     kick = max(dt / 2, dt + dt / 2 - simulation.velocity_lead)
     apply_forces_and_project!(simulation, kick, next_time)
@@ -403,8 +414,11 @@ end
 function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float64, time::Float64)
     grid = simulation.grid
     add_body_forces!(simulation, dt)
+    if simulation.floating !== nothing
+        push_body!(simulation.floating, simulation.gravity, dt)
+    end
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
-    apply_bdim!(simulation.u, simulation.u, simulation.body, grid, simulation.scratch)
+    close_body_faces!(simulation)
     update_density_coefficients!(simulation)
     extrapolate_open_faces!(simulation)
     # φ = Δt p/ρ_g. 지난 압력에서 시작한다.
@@ -412,6 +426,7 @@ function apply_forces_and_project!(simulation::FreeSurfaceSimulation, dt::Float6
     simulation.potential .= simulation.pressure .* to_potential
     set_open_pressure!(simulation, to_potential)
     project_free_surface!(simulation)
+    record_body_load!(simulation, dt)
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, time)
     # 열린 경계가 있으면 압력의 기준은 대기다. 없으면 기준 칸을 0으로 둔다.
     reference = isempty(open_sides(simulation.boundaries)) ? simulation.potential[simulation.pressure_reference] : 0.0
@@ -487,7 +502,15 @@ end
 
 # 투영. `project!`은 칸마다 아래 면을 고치므로 위쪽 열린 경계의 면은 여기서 고친다.
 function project_free_surface!(simulation::FreeSurfaceSimulation)
+    if simulation.floating !== nothing
+        return project_with_body!(simulation)
+    end
     result = project!(simulation, simulation.potential)
+    correct_upper_open_faces!(simulation)
+    return result
+end
+
+function correct_upper_open_faces!(simulation::FreeSurfaceSimulation)
     grid = simulation.grid
     coefficient = simulation.face_coefficient
     for (axis, side) in open_sides(simulation.boundaries)
@@ -499,19 +522,99 @@ function project_free_surface!(simulation::FreeSurfaceSimulation)
             simulation.u[cell, axis] -= coefficient[cell, axis] * difference / grid.h
         end
     end
-    return result
+    return simulation
+end
+
+"""
+    project_with_body!(simulation)
+
+압력과 떠 있는 몸의 속도를 함께 푼다. φ = Δt p/ρ_g일 때
+
+    u ← u − (L/A) Δφ/h,   (V_c, ω) ← (V_c, ω) − h² ρ_g M⁻¹ Σ_면 s N Δφ,   ∇·(A u + s V) = 0
+
+첫 두 식을 셋째 식에 넣으면 ∇·(L ∇φ)에 6계수 항 (`RigidCoupling`)을 더한 대칭 방정식이 된다.
+"""
+function project_with_body!(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    h = grid.h
+    floating = simulation.floating
+    gas_density = simulation.fluids.gas_density
+    potential = simulation.potential
+    source = divergence_source!(simulation.divergence_source, simulation.u, grid)
+    coupling = RigidCoupling(floating, h^3 * gas_density)
+    iterations, residual = solve_poisson!(simulation.poisson, potential, source;
+                                          tolerance=simulation.poisson_tolerance * h, coupling=coupling)
+    coefficient = simulation.poisson.levels[1].face_coefficient
+    u = simulation.u
+    old_velocity = floating.velocity
+    old_angular = floating.angular_velocity
+    kick_body!(floating, coupling_sum(floating, potential) .* (-h^2 * gas_density))
+    velocity_change = floating.velocity .- old_velocity
+    angular_change = floating.angular_velocity .- old_angular
+    threaded_slabs(interior_cells(grid)) do cell
+        @inbounds for d in 1:3
+            u[cell, d] -= coefficient[cell, d] * (potential[cell] - potential[cell - unit_offset(d)]) / h
+        end
+    end
+    threaded_slabs(floating.region) do cell
+        for d in 1:3
+            solid = floating.solid_share[cell, d]
+            if solid > 0
+                position = face_center(grid, cell, d)
+                change = velocity_change[d] + cross_product(angular_change, position .- floating.position)[d]
+                u[cell, d] += solid * change
+                simulation.body.body_velocity[cell, d] += change
+            end
+        end
+    end
+    correct_upper_open_faces!(simulation)
+    simulation.last_poisson_iterations += iterations
+    return (iterations, residual)
+end
+
+# 몸이 물에서 받는 압력 힘 (N)과 무게 중심 둘레 모멘트 (N m). φ의 상수는 힘을 바꾸지 않는다.
+function record_body_load!(simulation::FreeSurfaceSimulation, dt::Float64)
+    floating = simulation.floating
+    if floating === nothing
+        return simulation
+    end
+    load = coupling_sum(floating, simulation.potential) .* (-simulation.grid.h^2 * simulation.fluids.gas_density / dt)
+    floating.force = (load[1], load[2], load[3])
+    floating.moment = (load[4], load[5], load[6])
+    return simulation
+end
+
+# 유체 속도에서 면 유량 속도를 만든다: 정지한 몸은 A u, 떠 있는 몸은 A u + s V.
+function close_body_faces!(simulation::FreeSurfaceSimulation)
+    floating = simulation.floating
+    if floating === nothing
+        return apply_bdim!(simulation.u, simulation.u, simulation.body, simulation.grid, simulation.scratch)
+    end
+    threaded_slabs(interior_cells(simulation.grid)) do cell
+        @inbounds for d in 1:3
+            share = simulation.body.fluid_fraction[cell, d]
+            if share < 1 && floating.solid_share[cell, d] == 0
+                simulation.u[cell, d] *= share
+            end
+        end
+    end
+    return combine_body_velocity!(simulation.u, simulation.body, floating, simulation.grid)
 end
 
 # 면 평균 속도 u를 유체의 진짜 속도 u/A로 바꾼다. 힘을 준 뒤 `apply_bdim!`이 다시 A를 곱한다.
 function restore_open_velocity!(simulation::FreeSurfaceSimulation)
+    floating = simulation.floating
+    if floating !== nothing
+        separate_body_velocity!(simulation.u, simulation.body, floating, simulation.grid)
+    end
     if !simulation.body.has_body
         return simulation
     end
-    open_share = simulation.body.fluid_fraction
+    open_share = floating === nothing ? simulation.body.fluid_fraction : floating.fixed_share
     threaded_slabs(CartesianIndices(array_size(simulation.grid))) do cell
         @inbounds for d in 1:3
             share = open_share[cell, d]
-            if share > 0 && share < 1
+            if share > 0 && share < 1 && (floating === nothing || floating.solid_share[cell, d] == 0)
                 simulation.u[cell, d] /= share
             end
         end
@@ -537,17 +640,37 @@ function count_boundary_liquid!(simulation::FreeSurfaceSimulation, axis::Integer
     return simulation
 end
 
+# 몸을 옮기고 새 자리에서 넓이 비율을 다시 잰다.
+function move_floating_body!(simulation::FreeSurfaceSimulation, dt::Float64)
+    floating = simulation.floating
+    if floating === nothing
+        return simulation
+    end
+    advance_body!(floating, dt)
+    measure_floating_body!(simulation.body, floating, simulation.grid)
+    entered = (simulation.entered_volume - simulation.left_volume) / simulation.grid.h^3
+    settle_liquid!(simulation.fraction, floating, simulation.grid, floating.initial_liquid + entered)
+    return simulation
+end
+
 function transport!(simulation::FreeSurfaceSimulation, dt::Float64, next_time::Float64)
     grid = simulation.grid
     simulation.transport_u .= simulation.u
     simulation.compression .= ifelse.(simulation.fraction .> 0.5, 1.0, 0.0)
     boundaries = oriented_boundaries(simulation)
     restore_open_velocity!(simulation)
+    if simulation.floating !== nothing
+        fill_covered_fraction!(simulation.fraction, simulation.body, simulation.floating, grid)
+        start_liquid_account!(simulation.floating, simulation.fraction, grid)
+    end
     order = SWEEP_ORDERS[simulation.steps % length(SWEEP_ORDERS) + 1]
     for axis in order
         sweep_fraction!(simulation.fraction_work, simulation.volume_flux, simulation.fraction, simulation.compression,
                         simulation.transport_u, grid, axis, dt, boundaries)
         count_boundary_liquid!(simulation, axis)
+        if simulation.floating !== nothing
+            count_open_flux!(simulation.floating, simulation.body, simulation.transport_u, simulation.volume_flux, grid, axis, dt)
+        end
         simulation.u_work .= simulation.u
         sweep_momentum!(simulation.u_work, simulation.u, simulation.transport_u, simulation.volume_flux,
                         simulation.fraction, simulation.fraction_work, simulation.fluids, grid, axis, dt)

@@ -25,6 +25,7 @@ export TransientForceRecorder, record_force!, run_transient!, oscillation_statis
 export run_flow3d_octree, OctreeForceRecorder, OctreeFlowMesh, cell_count, face_count, locate_cell, refine_near_body, refine_box!
 export assemble_octree_laplacian, OctreePoisson, solve_octree_poisson!, OctreeFlowSimulation
 export LiquidInflowBC, OpenBC
+export FloatingBody, BodyContactError, solid_properties, rotation_vector_deg, outer_liquid_volume
 export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, FreeSurfaceSimulation, liquid_below_level
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
 export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
@@ -41,6 +42,7 @@ include("forces.jl")
 include("transient.jl")
 include("vof_geometry.jl")
 include("vof_transport.jl")
+include("floating_body.jl")
 include("free_surface.jl")
 include("free_surface_results.jl")
 include("output.jl")

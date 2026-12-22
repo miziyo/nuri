@@ -14,6 +14,19 @@ function liquid_volume(simulation::FreeSurfaceSimulation)
 end
 
 """
+    outer_liquid_volume(simulation) -> Float64
+
+떠 있는 몸 바깥의 액체 부피 Σ θ f h³ (m³). θ는 칸 가운데 몸 바깥의 부피 비율이다. 떠 있는 몸이 없으면 `liquid_volume`이다.
+"""
+function outer_liquid_volume(simulation::FreeSurfaceSimulation)
+    floating = simulation.floating
+    if floating === nothing
+        return liquid_volume(simulation)
+    end
+    return outer_liquid_cells(simulation.fraction, floating, simulation.grid) * simulation.grid.h^3
+end
+
+"""
     liquid_height(simulation, point, axis) -> Float64
 
 점 `point` (m)를 지나 `axis` 방향으로 선 줄 위의 액체 길이 ∫ f dx_axis (m). 실험의 수위계와 같은 양이다.
@@ -26,12 +39,20 @@ function liquid_height(simulation::FreeSurfaceSimulation, point, axis::Integer)
         coordinate = grid.origin[axis] + (index - 1.5) * grid.h
         position = replace_coordinate(point, axis, coordinate)
         value = trilinear(simulation.fraction, grid, position, 0, nothing)
-        if simulation.shape !== nothing && signed_distance(simulation.shape, position) < 0
+        if is_inside_body(simulation, position)
             value = 0.0
         end
         total += value * grid.h
     end
     return total
+end
+
+# 점이 정지한 몸이나 떠 있는 몸 안인지.
+function is_inside_body(simulation::FreeSurfaceSimulation, position)
+    if simulation.shape !== nothing && signed_distance(simulation.shape, position) < 0
+        return true
+    end
+    return simulation.floating !== nothing && signed_distance(current_shape(simulation.floating), position) < 0
 end
 
 """
@@ -83,6 +104,9 @@ function liquid_energy(simulation::FreeSurfaceSimulation)
     potential = 0.0
     for cell in interior_cells(grid)
         value = simulation.fraction[cell]
+        if simulation.floating !== nothing
+            value *= simulation.floating.open_volume[cell]
+        end
         if value <= 0
             continue
         end
@@ -106,14 +130,16 @@ end
 
 몸 속 (μ₀ = 0)의 압력은 합에서 서로 지워지므로 표면 층의 압력만 남는다. 점성 힘은 넣지 않는다.
 바닥에 놓인 몸은 바닥면 압력을 받지 않는 것으로 센다 (물이 스며들지 않은 경우).
+떠 있는 몸이 받는 힘은 넣지 않는다 (`FloatingBody`의 `force`).
 """
 function body_pressure_force(simulation::FreeSurfaceSimulation)
     grid = simulation.grid
     pressure = simulation.pressure
+    open_share = simulation.floating === nothing ? simulation.body.fluid_fraction : simulation.floating.fixed_share
     return ntuple(3) do d
         total = 0.0
         for cell in free_faces(grid, d)
-            solid = 1 - simulation.body.fluid_fraction[cell, d]
+            solid = 1 - open_share[cell, d]
             if solid > 0
                 total -= solid * (pressure[cell] - pressure[cell - unit_offset(d)])
             end
@@ -123,11 +149,12 @@ function body_pressure_force(simulation::FreeSurfaceSimulation)
 end
 
 """
-    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[], with_body=false, with_flow=false)
+    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[], with_body=false, with_flow=false, with_floating=false)
 
 시간 기록기. `gauges`는 (이름, 점) 수위계, `probes`는 (이름, 점) 압력계 목록이다.
 기록하는 열: 시각, 액체 부피, 운동·위치 에너지, 액체 앞끝 (`front_axis` ≠ 0일 때), 수위, 압력, 몸 힘 (`with_body`),
-경계로 들어온 액체와 나간 액체의 부피 (`with_flow`, m³).
+경계로 들어온 액체와 나간 액체의 부피 (`with_flow`, m³), 떠 있는 몸의 무게 중심 (m), 돈 각도 (도, `rotation_vector_deg`),
+속도 (m/s)와 물이 미는 힘 (N) (`with_floating`).
 """
 struct FreeSurfaceRecorder
     front_axis::Int
@@ -138,7 +165,8 @@ struct FreeSurfaceRecorder
 end
 
 function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTuple{3, Float64}}[],
-                             probes=Tuple{String, NTuple{3, Float64}}[], with_body::Bool=false, with_flow::Bool=false)
+                             probes=Tuple{String, NTuple{3, Float64}}[], with_body::Bool=false, with_flow::Bool=false,
+                             with_floating::Bool=false)
     names = ["time_s", "liquid_volume_m3", "kinetic_energy_J", "potential_energy_J"]
     if front_axis != 0
         push!(names, "front_m")
@@ -155,6 +183,13 @@ function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTupl
     if with_flow
         append!(names, ["entered_volume_m3", "left_volume_m3"])
     end
+    if with_floating
+        for (kind, unit) in (("position", "m"), ("rotation", "deg"), ("velocity", "m_s"), ("force", "N"))
+            for axis in ("x", "y", "z")
+                push!(names, "floating_$(kind)_$(axis)_$(unit)")
+            end
+        end
+    end
     return FreeSurfaceRecorder(Int(front_axis), collect(gauges), collect(probes), names, Vector{Float64}[])
 end
 
@@ -165,7 +200,7 @@ end
 """
 function record!(recorder::FreeSurfaceRecorder, simulation::FreeSurfaceSimulation)
     kinetic, potential = liquid_energy(simulation)
-    row = [simulation.time, liquid_volume(simulation), kinetic, potential]
+    row = [simulation.time, outer_liquid_volume(simulation), kinetic, potential]
     if recorder.front_axis != 0
         push!(row, liquid_front(simulation, recorder.front_axis))
     end
@@ -181,6 +216,10 @@ function record!(recorder::FreeSurfaceRecorder, simulation::FreeSurfaceSimulatio
     end
     if "entered_volume_m3" in recorder.names
         push!(row, simulation.entered_volume, simulation.left_volume)
+    end
+    if "floating_position_x_m" in recorder.names
+        floating = simulation.floating
+        append!(row, floating.position, rotation_vector_deg(floating), floating.velocity, floating.force)
     end
     push!(recorder.rows, row)
     return recorder

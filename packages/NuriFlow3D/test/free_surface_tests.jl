@@ -168,6 +168,91 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
                                                          gravity=(1.0, 0.0, -9.81))
     end
 
+    @testset "떠 있는 몸: 부피와 관성, 자세" begin
+        ball = FloatingBody(Sphere((0.5, 0.5, 0.5), 0.125); density=100.0)
+        @test ball.volume ≈ 4 / 3 * pi * 0.125^3 rtol = 1e-3
+        @test ball.inertia[1, 1] ≈ 0.4 * ball.mass * 0.125^2 rtol = 2e-3
+        block = FloatingBody(Box((0.0, 0.0, 0.0), (0.4, 0.2, 0.1)); mass=6.0, center_of_mass=(0.0, 0.0, -0.02))
+        @test block.inertia[1, 1] ≈ 6.0 * ((0.2^2 + 0.1^2) / 12 + 0.02^2) rtol = 2e-3
+        block.angular_velocity = (0.0, 0.0, pi / 2)
+        for n in 1:10
+            NuriFlow3D.advance_body!(block, 0.1)
+        end
+        @test rotation_vector_deg(block)[3] ≈ 90.0 atol = 1e-9
+        placed = NuriFlow3D.current_shape(block)
+        @test signed_distance(placed, (0.0, 0.2, 0.0)) ≈ 0.0 atol = 1e-12
+        @test bounding_box(placed).hi[2] ≈ 0.2 atol = 1e-12
+        @test_throws ArgumentError FloatingBody(Sphere((0.0, 0.0, 0.0), 1.0))
+        @test_throws ArgumentError FloatingBody(Sphere((0.0, 0.0, 0.0), 1.0); density=1.0, mass=1.0)
+        @test_throws ArgumentError FloatingBody(Sphere((0.0, 0.0, 0.0), 1.0); density=1.0, free=("up",))
+    end
+
+    @testset "떠 있는 몸: 물에 잠긴 가벼운 공의 처음 가속도" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 32, (32, 32, 32))
+        ball = FloatingBody(Sphere((0.5, 0.5, 0.5), 0.125); density=100.0)
+        simulation = FreeSurfaceSimulation(grid, slip_box(), (center, h) -> 1.0; fluids=TEST_WATER_AIR, floating=ball)
+        for n in 1:5
+            step!(simulation; dt=1e-3)
+        end
+        # 부가 질량 계수: 부피가 같은 공 모양 용기 안의 공, C = (1 + 2c)/(2(1 − c)), c = 부피 비율
+        filling = 4 / 3 * pi * 0.125^3
+        added = 1000.0 * (1 + 2 * filling) / (2 * (1 - filling))
+        expected = 9.81 * (1000.0 - 100.0) / (100.0 + added)
+        @test ball.velocity[3] / (simulation.time + simulation.velocity_lead) ≈ expected rtol = 0.05
+        @test abs(ball.velocity[1]) < 1e-3 * ball.velocity[3]
+        @test max_divergence(simulation) < 1e-4
+    end
+
+    @testset "떠 있는 몸: 잠긴 깊이와 물 부피" begin
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 24, (24, 24, 24))
+        # 이론 위치 (중심 = 수면)에서 놓으면 그대로 떠 있다. 바닥이 칸 경계와 맞지 않아도 된다.
+        for level in (0.47, 0.483)
+            block = FloatingBody(Box((0.5, 0.5, level), (0.3, 0.3, 0.2)); density=500.0)
+            simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, level); fluids=TEST_WATER_AIR, floating=block)
+            heights = Float64[]
+            while simulation.time < 1.5
+                step!(simulation)
+                push!(heights, block.position[3])
+            end
+            @test maximum(abs.(heights .- level)) < 0.03 * 0.1
+            @test maximum(abs, rotation_vector_deg(block)) < 0.1
+        end
+        # 3 cm 위에서 놓는다: 물 부피는 그대로이고 평균 높이는 이론값이다.
+        block = FloatingBody(Box((0.5, 0.5, 0.5), (0.3, 0.3, 0.2)); density=500.0)
+        simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.47); fluids=TEST_WATER_AIR, floating=block)
+        start = outer_liquid_volume(simulation)
+        lowest = 1.0
+        while simulation.time < 1.5
+            step!(simulation)
+            lowest = min(lowest, block.position[3])
+        end
+        @test outer_liquid_volume(simulation) ≈ start rtol = 1e-6
+        @test all(-1e-6 .< simulation.fraction .< 1 + 1e-6)
+        @test 0.44 < lowest < 0.4727
+    end
+
+    @testset "떠 있는 몸: 기울인 상자의 복원 모멘트" begin
+        # 정수압 이론: 물에 잠긴 단면 (사다리꼴)의 부력 중심에서 바로 구한다.
+        angle = deg2rad(10.0)
+        width, height, length_y = 0.4, 0.2, 0.3
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 32, (32, 32, 32))
+        block = FloatingBody(Box((0.5, 0.5, 0.5), (width, length_y, height)); density=500.0, free=())
+        block.rotation = [cos(angle) 0.0 sin(angle); 0.0 1.0 0.0; -sin(angle) 0.0 cos(angle)]
+        simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR, floating=block)
+        for n in 1:20
+            step!(simulation)
+        end
+        slope = tan(angle)
+        area = width * height / 2
+        along = width^3 * slope / 12 / area
+        deep = -(height^2 / 4 * width / 2 - width^3 * slope^2 / 24) / area
+        arm = along * cos(angle) + deep * sin(angle)
+        buoyancy = 1000.0 * 9.81 * area * length_y
+        @test block.force[3] ≈ buoyancy rtol = 0.03
+        @test block.moment[2] ≈ -buoyancy * arm rtol = 0.05
+        @test body_displacement(block) == (0.0, 0.0, 0.0)
+    end
+
     @testset "여러 스레드 층 나누기와 시간 간격 한계" begin
         grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 8, (8, 8, 8))
         simulation = FreeSurfaceSimulation(grid, slip_box(), liquid_below_level(3, 0.5); fluids=TEST_WATER_AIR)
@@ -240,6 +325,22 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         moving = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [1.0, 1.0, 1.0]),
                        "free_surface" => table("level" => 0.5), "motion" => table("velocity" => [1.0, 0.0, 0.0]))
         @test_throws ArgumentError NuriFlow3D.run_flow3d(moving)
+        # 떠 있는 몸: 자동으로 잰 질량을 적고, 경계에 닿으면 그때까지의 결과를 남긴다.
+        float_table = table("domain" => table("lower" => [0.0, 0.0, 0.0], "upper" => [0.6, 0.6, 0.6]),
+                            "free_surface" => table("level" => 0.3), "grid" => table("cell_size" => 0.05), "time" => table("end_time" => 0.2),
+                            "floating" => table("density" => 500.0, "shapes" => Any[table("type" => "box", "center" => [0.3, 0.3, 0.35], "size" => [0.2, 0.2, 0.2])]))
+        floated = NuriFlow3D.run_flow3d(float_table)
+        floated_report = Dict(floated.report)
+        @test floated_report["floating_position_z_m"] < 0.35
+        @test abs(floated_report["liquid_volume_relative_change"]) < 1e-6
+        @test "floating.mass" in [decision.name for decision in floated.decisions]
+        float_table["floating"]["density"] = 20000.0
+        float_table["time"]["end_time"] = 5.0
+        sunk = NuriFlow3D.run_flow3d(float_table)
+        @test sunk.simulation.time < 5.0
+        @test "time.stopped" in [decision.name for decision in sunk.decisions]
+        float_table["floating"]["mass"] = 1.0
+        @test_throws ArgumentError NuriFlow3D.run_flow3d(float_table)
         # 작은 물방울 크기에서는 표면 장력 주의를 남긴다.
         log = NuriFlow3D.NuriCore.DecisionLog()
         bond = NuriFlow3D.record_surface_tension_decision!(log, TEST_WATER_AIR, 9.81, 0.005)

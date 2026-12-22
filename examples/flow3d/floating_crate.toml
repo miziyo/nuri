@@ -1,0 +1,39 @@
+# 떠 있는 상자와 댐 붕괴 파도: 왼쪽 물기둥이 무너져 만든 파도가 물에 뜬 나무 상자를 밀고 기울인다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/floating_crate.toml
+# 상자는 도형과 밀도만 적는다. 질량, 무게 중심, 관성 모멘트, 칸 크기, 시간 간격은 툴이 정하고 이유를 적는다.
+# 상자가 벽에 닿으면 그때까지의 결과를 남기고 멈춘다 (충돌은 풀지 않는다).
+[case]
+name = "floating_crate"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [3.2, 0.8, 0.8]
+
+[[free_surface.shapes]]
+type = "box"
+center = [1.6, 0.4, 0.1]
+size = [3.4, 1.0, 0.4]
+
+[[free_surface.shapes]]
+type = "box"
+center = [0.2, 0.4, 0.3]
+size = [0.6, 1.0, 0.6]
+
+[floating]
+density = 500.0
+
+[[floating.shapes]]
+type = "box"
+center = [1.5, 0.42, 0.3]
+size = [0.3, 0.3, 0.2]
+
+[time]
+end_time = 2.0
+
+[report]
+
+[[report.gauges]]
+name = "G"
+point = [2.4, 0.4, 0.0]
+

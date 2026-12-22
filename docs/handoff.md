@@ -54,6 +54,7 @@
 | 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46) |
 | 108 | 자유 수면: 닫힌 수조 안 물과 공기 (VOF), 케이스 표 `[free_surface]` (2026-12-22) | NuriFlow3D | 정상파 주기 0.6% 안, 댐 붕괴 OpenFOAM 비교 통과 (보고서 108) |
 | 108b | 자유 수면의 유입·유출: `liquid_inflow`, `open` 경계 (2026-12-22) | NuriFlow3D | 넓은 마루 위어 유량 −2.8%, 끝 깊이 −2.6% (이론·Rouse) |
+| 108c | 물에 떠 있는 강체: 케이스 표 `[floating]` (2026-12-22) | NuriFlow3D | 뜬 공의 감쇠 주기 +0.6%, 첫 골 차이 1.4% (선형 이론) |
 | 109 | STEP CAD 가져오기: 케이스 파일 `[geometry]`의 `step` (2026-12-22) | NuriGeometry | OpenCASCADE와 파일 72개 비교, 71개 통과 (1개는 OpenCASCADE 값이 틀렸다고 판단) |
 | 110 | STL·STEP 형상의 모서리를 정확히 자르기 (2026-12-22) | NuriGeometry, NuriHeat3D | STEP 판 열전도: CalculiX와 최대 0.0067 K |
 
@@ -82,26 +83,25 @@
 ### 3D (`plan.md` 4절)
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
-2. 자유 수면 1차와 유입·유출은 끝났다 (작업 108, 108b). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
+2. 자유 수면 1차, 유입·유출, 떠 있는 몸은 끝났다 (작업 108, 108b, 108c). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
 3. STEP CAD 가져오기와 모서리 자르기는 끝났다 (작업 109, 110). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
-#### 자유 수면 이어서 하기 (작업 108b 다음, 2026-12-22)
+#### 자유 수면 이어서 하기 (작업 108c 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/108-flow3d-free-surface.md`, `docs/reports/108b-flow3d-inflow-outflow.md`, `packages/NuriFlow3D/src/free_surface.jl` (`step!`의 설명), `vof_transport.jl`.
+먼저 읽을 것: `docs/reports/108-flow3d-free-surface.md`, `docs/reports/108b-flow3d-inflow-outflow.md`, `docs/reports/108c-flow3d-floating-body.md`, `packages/NuriFlow3D/src/free_surface.jl` (`step!`의 설명), `vof_transport.jl`, `floating_body.jl`.
 
 지금 되는 것: 케이스 파일에 `[free_surface]`로 물의 처음 자리만 적으면 닫힌 수조의 댐 붕괴와 출렁임을 푼다. 예: `examples/flow3d/dam_break_obstacle.toml`.
 `[boundary]`의 `liquid_inflow`와 `open`으로 수로, 위어, 물 채우기를 푼다. 예: `examples/flow3d/broad_crested_weir.toml`, `tank_filling.toml`.
+`[floating]`에 도형과 `density`를 적으면 물에 떠서 밀리고 기우는 강체를 푼다. 예: `examples/flow3d/floating_crate.toml`.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **떠 있는 몸** (물에 뜨는 상자). 작업 106의 움직이는 몸과 `body_pressure_force`를 잇는다.
-   - 고칠 곳: `measure_slip_body`는 정지한 몸만 잰다. 단계마다 몸 근처의 열린 넓이 비율 A를 다시 재야 한다. 벽을 뚫는 속도의 목표값도 0이 아니라 몸 속도다 (`BodyCoefficients.body_velocity`).
-     몸이 비운 칸과 덮은 칸의 물 부피 수지도 맞춰야 한다. 케이스 파일은 지금 `[motion]`을 오류로 막는다 (`check_free_surface_tables`).
-   - 합격 기준 제안: 뜬 상자의 잠긴 깊이 3% 안, 상하 고유 주기 5% 안, 물 부피 수지 1e-6.
-2. **표면 장력** (작은 물방울, 가는 관). 지금은 Bond 수가 작으면 주의만 적는다. 합격 기준 제안: 정지 방울 압력 차 2σ/R 5% 안.
-3. 파도 만들기와 흡수 경계: `LiquidInflowBC`의 속도와 높이를 시간 함수로 바꾼다.
+1. **표면 장력** (작은 물방울, 가는 관). 지금은 Bond 수가 작으면 주의만 적는다. 합격 기준 제안: 정지 방울 압력 차 2σ/R 5% 안.
+   - 시작할 곳: `vof_geometry.jl`의 `interface_normal` (곡률은 높이 함수로 잰다), `free_surface.jl`의 `apply_forces_and_project!`. 힘은 압력과 같은 면 계수로 넣어야 정지 방울의 가짜 속도가 작다.
+2. **파도 만들기와 흡수 경계:** `LiquidInflowBC`의 속도와 높이를 시간 함수로 바꾼다. 떠 있는 몸을 규칙파에 놓는 해석이 바로 된다.
+3. 떠 있는 몸 넓히기: 몸 여러 개, 벽과의 충돌, 계류 줄. `FloatingBody`는 지금 하나만 받는다 (`FreeSurfaceSimulation.floating`).
 4. 옥트리 위 자유 수면 (수면 근처만 가는 칸).
 
 주의점:
@@ -110,8 +110,12 @@
 - 물·공기 사이에는 기울기 보정을 쓰지 않는다 (`SIMILAR_DENSITY_RATIO`).
 - 압력은 φ/Δt라서 Δt를 갑자기 아주 작게 줄이면 압력이 튄다. `run_free_surface!`처럼 남은 시간을 둘로 나눈다.
 - 저장하는 속도는 면 평균 (유량/h²)이다. 몸에 일부 가린 면에서 유체의 진짜 속도는 u/A다. 운동량은 u/A로 나른다 (`restore_open_velocity!`). A를 단계마다 다시 곱하면 둥근 벽에서 물이 느려진다.
+- 떠 있는 몸의 덮인 비율 s는 면의 넓이가 아니라 **면을 가운데 둔 칸의 부피**로 잰다. 넓이로 재면 평평한 바닥이 면을 지날 때 부력이 뛴다 (잠긴 깊이 오차 4%).
+- 떠 있는 몸에 잘린 수면 칸은 `settle_liquid!`가 물 부피를 맞춘다. 빼면 상자가 5 cm 내려갈 때 수조 물의 0.4%가 사라졌다.
+- 몸의 압력 힘과 발산 식의 몸 속도 항은 같은 배열 (`FloatingBody.coupling`)을 쓴다. 한쪽만 바꾸면 대칭이 깨져 켤레 기울기법이 멈추지 않는다.
+- 뜬 공의 감쇠 기준은 `benchmarks/data/flow3d/heave_decay_linear.csv` (Capytaine)다. 논문의 LPF0 식은 첫 골에서 9%쯤 틀리므로 쓰지 않는다.
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
-- 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, interFoam은 한 프로세스로 약 25분이다.
+- 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
 #### STEP CAD 이어서 하기 (작업 110 다음, 2026-12-22)
 
@@ -208,7 +212,8 @@
 - ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
 - 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
 - 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
-- 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입, 표면 장력, 움직이는 몸, 옥트리는 없다.
+- 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입, 표면 장력, 정해진 운동을 하는 몸, 옥트리는 없다.
+- 떠 있는 몸 (108c): 하나만 된다. 벽에 닿으면 멈춘다. 물의 마찰 힘은 몸에 주지 않는다.
 - 유동: 옥트리는 검사 체적 힘만 지원하고 VTK 출력은 오류를 낸다. BDIM κ1 식은 2π로 나누고, 압력 면 적분은 이번 단계 압력 하나를 쓴다 (평균하면 저항 +58%).
 - 루트 `test/runtests.jl`은 패키지 시험을 패키지마다 별도 모듈에서 돌린다 (이름 충돌 때문).
 

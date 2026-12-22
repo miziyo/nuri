@@ -150,6 +150,7 @@
 | 물기둥 붕괴 (a = 0.146 m, 칸 a/16, a/32), t ≤ 0.25 s: 앞끝 ≤ 수조 길이의 3%, 남은 높이 ≤ 처음 높이의 3% (`long_flow3d_free_surface.jl column`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자 (`benchmarks/openfoam/dambreak3d.sh`) | 2026-12-22 클라우드에서 계산 |
 | 상자 장애물 3D 댐 붕괴 (MARIN 수조, 칸 3.22/128 m), t ≤ 1.2 s: 수위 제곱 평균 오차 ≤ 처음 깊이의 5%, P1 충격량 10% 안 (`long_flow3d_free_surface.jl obstacle`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자, 두 코드 모두 미끄럼 벽 (이유: 보고서 108). 형상은 Kleefsman 외 (2005) | 2026-12-22. 실험 원자료 파일은 링크가 끊겨 비교하지 못했다 |
 | 앞이 둥근 넓은 마루 위어 (H = 0.2 m, 칸 H/8, H/16): 유량 계수 C = 1과 5% 안, 마루 끝 깊이/임계 깊이 0.715와 5% 안, 물 부피 수지 1e-6 (`long_flow3d_free_surface.jl weir`, 작업 108b) | 이론 + 문헌 | 임계 흐름 이론 q = √g (2H/3)^1.5 (마찰 없음); 끝 깊이 비 0.715는 Rouse의 실험값 | 2026-12-22 ([NPTEL 강의 자료](https://archive.nptel.ac.in/content/storage2/courses/105106114/pdfs/Unit10/10_2.pdf)에서 확인. 같은 자료에 2차원 흐름은 0.705라고 적혀 있다) |
+| 뜬 공의 상하 자유 감쇠 (지름 0.3 m, 7.056 kg, 물 깊이 0.9 m, 처음 높이 0.03 m, 칸 D/16, D/24): 주기 5% 안, 첫 골과 첫 마루가 처음 높이의 5% 안, 물 부피 변화 1e-6 (`long_flow3d_free_surface.jl heave`, 작업 108c) | 이론 (경계 요소 코드) | 선형 퍼텐셜 이론의 Cummins 식, 계수는 Capytaine (`benchmarks/capytaine/heave_decay_reference.py`). 주기는 Kramer 외 2021 표 A2의 LPF0 (ω 8.30 rad/s)와도 비교 | 2026-12-22 ([Kramer 외 2021](https://www.mdpi.com/1996-1073/14/2/269)에서 조건과 계수 확인) |
 
 ## 3D 선형 좌굴 (작업 105, 2026-12-17)
 

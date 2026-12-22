@@ -22,6 +22,9 @@ const SMALL_BOND_NUMBER = 100.0
   `gas_density` (kg/m³), `gas_viscosity` (동점성 계수 m²/s). 기본 "auto" = 공기.
 - `[fluid]`: `density` (kg/m³), `viscosity` (동점성 계수 m²/s). 기본 "auto" = 물.
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
+- `[floating]`: 물에 떠 있는 강체 하나. 도형 (`shapes`, `stl`, `step`은 `[geometry]`와 같다)과 `density` (kg/m³, 몸 전체의 평균 밀도)
+  또는 `mass` (kg). 부피, 무게 중심, 관성 모멘트는 툴이 잰다. `center_of_mass` (m), `inertia` (kg m², 3 × 3 목록)로 바꿀 수 있다.
+  `free`는 움직일 방향 목록 (기본 "auto" = ["x", "y", "z", "rx", "ry", "rz"])이다. 몸이 영역 경계에 닿으면 그때까지의 결과를 남기고 멈춘다.
 - `[boundary]`: `x_min`, `x_max`, … 마다
   - `"wall"` (기본), `"slip"`.
   - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
@@ -34,7 +37,7 @@ const SMALL_BOND_NUMBER = 100.0
   (`name`, `point`: 수위계와 압력계).
 - `[output]`: `history` (CSV), `vtk` (마지막 장), `vtk_interval` (s: 장면을 `이름_0001.vtk` …로 저장).
 
-보고값: 물 부피와 부피의 상대 변화 (유입·유출이 있으면 부피 수지 오차와 마지막 10% 시간의 평균 유량), 마지막 에너지, 수위와 압력의 마지막 값·최댓값과 그 시각, 몸 힘의 최댓값.
+보고값: 물 부피와 부피의 상대 변화 (유입·유출이 있으면 부피 수지 오차와 마지막 10% 시간의 평균 유량), 마지막 에너지, 수위와 압력의 마지막 값·최댓값과 그 시각, 몸 힘의 최댓값, 떠 있는 몸의 마지막 자리와 기울기.
 """
 function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractString=".",
                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing)
@@ -55,13 +58,14 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         throw(ArgumentError("domain upper must be larger than lower, got $(lower) .. $(upper)"))
     end
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory) : nothing
+    floating = floating_from_table(params, base_directory, log)
     boundaries = free_surface_boundaries(get(params, "boundary", Dict{String, Any}()), lower, upper, gravity, log)
     has_inflow = any(condition -> condition isa LiquidInflowBC, (boundaries.lower..., boundaries.upper...))
     liquid, depth = initial_liquid(surface_table, gravity, lower, upper, base_directory, boundaries)
 
     grid_table = get(params, "grid", Dict{String, Any}())
     h_target = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-        automatic_free_surface_cell_size(shape, extent, depth)
+        automatic_free_surface_cell_size(shape, extent, depth; floating_shape=floating === nothing ? nothing : floating.shape)
     end
     grid, _ = fit_grid(lower, upper, Float64(h_target), log)
 
@@ -80,14 +84,22 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         push!(log, NuriCore.SettingDecision("free_surface.obstacle_wall", "slip", :auto,
             "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
     end
-    simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl))
+    simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl),
+                                       floating=floating)
     if liquid_volume(simulation) <= 0 && !has_inflow
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))
     end
-    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)))
+    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)), floating !== nothing)
     output = get(params, "output", Dict{String, Any}())
     output_times, on_output = snapshot_plan(output, base_directory, Float64(end_time), monitor)
-    run_free_surface!(simulation; end_time=Float64(end_time), recorder=recorder, output_times=output_times, on_output=on_output)
+    try
+        run_free_surface!(simulation; end_time=Float64(end_time), recorder=recorder, output_times=output_times, on_output=on_output)
+    catch problem
+        if !isa(problem, BodyContactError)
+            rethrow()
+        end
+        push!(log, NuriCore.SettingDecision("time.stopped", simulation.time, :auto, "주의: 몸이 영역 경계에 닿아 멈췄다. $(problem.message)"))
+    end
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
     end
@@ -104,7 +116,7 @@ function check_free_surface_tables(params::AbstractDict)
         throw(ArgumentError("flow3d needs a [domain] table with lower and upper corners"))
     end
     if haskey(params, "motion")
-        throw(ArgumentError("free surface flow does not support a moving body yet"))
+        throw(ArgumentError("free surface flow does not support a body with prescribed motion; use [floating] for a body moved by the water"))
     end
     grid_type = get(get(params, "grid", Dict{String, Any}()), "type", "uniform")
     if grid_type != "uniform"
@@ -115,6 +127,37 @@ function check_free_surface_tables(params::AbstractDict)
         throw(ArgumentError("free surface flow is always transient, got time.mode = $(repr(mode))"))
     end
     return nothing
+end
+
+# `[floating]` 표에서 떠 있는 몸을 만들고, 툴이 잰 값을 기록한다. 표가 없으면 `nothing`이다.
+function floating_from_table(params::AbstractDict, base_directory, log)
+    if !haskey(params, "floating")
+        return nothing
+    end
+    table = params["floating"]
+    if haskey(table, "density") == haskey(table, "mass")
+        throw(ArgumentError("[floating] needs exactly one of density (kg/m³) or mass (kg)"))
+    end
+    shape = shape_from_table(table; base_directory=base_directory, log=log)
+    free = NuriCore.decide_setting!(log, table, "free"; name="floating.free") do
+        (collect(FREE_DIRECTIONS), "막은 방향이 없음: 이동 3개와 회전 3개를 모두 푼다")
+    end
+    inertia = haskey(table, "inertia") ? permutedims(reduce(hcat, [Float64.(row) for row in table["inertia"]])) : nothing
+    body = FloatingBody(shape; density=get(table, "density", nothing), mass=get(table, "mass", nothing),
+                        center_of_mass=get(table, "center_of_mass", nothing), inertia=inertia, free=Tuple(free))
+    rounded(values) = [round(value; sigdigits=5) for value in values]
+    measured = "도형 부피 $(round(body.volume; sigdigits=5)) m³에서 쟀다"
+    if !haskey(table, "mass")
+        push!(log, NuriCore.SettingDecision("floating.mass", round(body.mass; sigdigits=5), :auto, "$(measured) (kg)"))
+    end
+    if !haskey(table, "center_of_mass")
+        push!(log, NuriCore.SettingDecision("floating.center_of_mass", rounded(body.reference), :auto, "질량이 고르게 퍼진 몸: 도심 (m)"))
+    end
+    if !haskey(table, "inertia")
+        push!(log, NuriCore.SettingDecision("floating.inertia", rounded(body.inertia[a, a] for a in 1:3), :auto,
+                                            "질량이 고르게 퍼진 몸: 무게 중심 둘레 x, y, z축 값 (kg m²)"))
+    end
+    return body
 end
 
 function free_surface_fluids(params::AbstractDict, surface_table::AbstractDict, log)
@@ -184,19 +227,22 @@ function inflow_window_depth(boundaries::DomainBoundaries, vertical::Integer, lo
     return depth
 end
 
-function automatic_free_surface_cell_size(shape, extent, depth::Float64)
+function automatic_free_surface_cell_size(shape, extent, depth::Float64; floating_shape=nothing)
     from_domain = minimum(extent) / AUTO_CELLS_ACROSS_DOMAIN
     from_depth = depth / AUTO_CELLS_IN_LIQUID_DEPTH
     h = min(from_domain, from_depth)
     reason = h == from_depth ?
         "물 깊이 $(round(depth; sigdigits=4)) m에 칸 $(AUTO_CELLS_IN_LIQUID_DEPTH)개 (출렁임 주기 오차 약 1%)" :
         "가장 짧은 영역 변 $(round(minimum(extent); sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_DOMAIN)개"
-    if shape !== nothing
-        thinnest = minimum(box_extent(bounding_box(shape)))
+    for (name, solid) in (("장애물", shape), ("떠 있는 몸", floating_shape))
+        if solid === nothing
+            continue
+        end
+        thinnest = minimum(box_extent(bounding_box(solid)))
         from_body = thinnest / AUTO_CELLS_ACROSS_OBSTACLE
         if from_body < h
             h = from_body
-            reason = "장애물의 가장 얇은 변 $(round(thinnest; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_OBSTACLE)개"
+            reason = "$(name)의 가장 얇은 변 $(round(thinnest; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_OBSTACLE)개"
         end
     end
     return (h, reason)
@@ -282,7 +328,7 @@ function named_points(entries)
     return points
 end
 
-function recorder_from_table(table::AbstractDict, shape, with_flow::Bool)
+function recorder_from_table(table::AbstractDict, shape, with_flow::Bool, with_floating::Bool)
     front_axis = 0
     if haskey(table, "front_axis")
         position = findfirst(==(table["front_axis"]), AXIS_NAMES)
@@ -292,7 +338,8 @@ function recorder_from_table(table::AbstractDict, shape, with_flow::Bool)
         front_axis = position
     end
     return FreeSurfaceRecorder(front_axis=front_axis, gauges=named_points(get(table, "gauges", Any[])),
-                               probes=named_points(get(table, "probes", Any[])), with_body=shape !== nothing, with_flow=with_flow)
+                               probes=named_points(get(table, "probes", Any[])), with_body=shape !== nothing, with_flow=with_flow,
+                               with_floating=with_floating)
 end
 
 # 장면을 저장할 시각과 저장 함수.
