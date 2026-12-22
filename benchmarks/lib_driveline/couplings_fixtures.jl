@@ -10,7 +10,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("C1", "C2", "C3", "C4", "C5", "C6")
+const CASE_NAMES = ("C1", "C2", "C3", "C4", "C5", "C6", "C7")
 
 const CASES = Dict(
     # C1 토크 1 N·m → J_B 0.01 — 가변비 변속 (r = 2 + 0.5 sin t, k 1e3, c 1) — J_F 0.05 + 감쇠 0.02.
@@ -31,6 +31,10 @@ const CASES = Dict(
     #    J_T 0.5 (ω₀ 130) + 부하 감쇠 0.5. 시작하자마자 역구동, ω_T < ω_I − Δω에서 구동으로 돌아간다.
     #    출력: (ω_T, θ_T, 임펠러 토크).
     "C6" => (stop_s=2.0, outputs=3),
+    # C7 각속도 원천 1000 rpm → 토크 센서 → 기어 변속기 (기본값) — J_F 1 + 감쇠 0.1. G = 1 → 2 (1.005 s)
+    #    → 0 (2.005 s) → −1 (2.505 s). 전환 시각은 기록 점과 겹치지 않게 둔다. 기어마다 미끄럼 토크 1000 N·m로 맞춘 뒤 고착한다 (MATLAB 탐침과 같은 시험).
+    #    출력: (ω_F, θ_F, B 토크).
+    "C7" => (stop_s=3.0, outputs=3),
 )
 
 const C1_STIFFNESS = 1e3
@@ -106,6 +110,25 @@ function case_system(name)
         add_component!(network, "inertia_t", Inertia(; inertia_kg_m2=0.5, initial_velocity_rad_s=130.0), "t")
         add_component!(network, "load", RotationalDamper(; damping_N_m_s_rad=0.5), "t", "ground")
         add_block!(system, "net", NetworkBlock(network))
+    elseif name == "C7"
+        add_component!(network, "sensor_f", RotationalMotionSensor(), "f", "ground")
+        add_component!(network, "torque_sensor", TorqueSensor(), "s", "b")
+        add_component!(network, "source", SinusoidalRotationalVelocitySource(; amplitude_rad_s=0.0,
+            bias_rad_s=C7_INPUT_RAD_S), "s", "ground")
+        add_component!(network, "transmission", GearTransmission(), "b", "f")
+        add_component!(network, "inertia_f", Inertia(; inertia_kg_m2=1.0), "f")
+        add_component!(network, "load", RotationalDamper(; damping_N_m_s_rad=0.1), "f", "ground")
+        add_block!(system, "gear1", NuriSystem.Step(1.005, 1.0, 2.0; zero_crossing=true))
+        add_block!(system, "gear2", NuriSystem.Step(2.005, 0.0, -2.0; zero_crossing=true))
+        add_block!(system, "gear3", NuriSystem.Step(2.505, 0.0, -1.0; zero_crossing=true))
+        add_block!(system, "gear12", Sum([1, 1]))
+        add_block!(system, "gear", Sum([1, 1]))
+        connect!(system, ("gear1", 1), ("gear12", 1))
+        connect!(system, ("gear2", 1), ("gear12", 2))
+        connect!(system, ("gear12", 1), ("gear", 1))
+        connect!(system, ("gear3", 1), ("gear", 2))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("gear", 1), ("net", 1))
     elseif name == "C4"
         add_component!(network, "sensor_f", RotationalMotionSensor(), "f", "ground")
         add_component!(network, "torque", ControlledTorqueSource(), "b", "ground")
@@ -343,6 +366,59 @@ function c6_reference(times_s)
     return outputs
 end
 
+# C7 기어 변속기: 구간마다 (기어비 r, 시작 시각). 중립 (r = nothing)은 토크 0.
+const C7_INPUT_RAD_S = 1000 * pi / 30
+const C7_SEGMENTS = ((2.3, 0.0), (1.6, 1.005), (nothing, 2.005), (-3.0, 2.505))
+
+# 출력 관성: J ω' = τ_c − b ω, θ' = ω. 미끄럼 τ_c = ±1000 (ω가 목표 ω_B / r에 닿을 때까지), 고착은 ω = ω_B / r.
+function c7_reference(times_s)
+    outputs = zeros(3, length(times_s))
+    for (column, time_s) in enumerate(times_s)
+        state = [0.0, 0.0]
+        torque_c = 0.0
+        ratio_now = 1.0
+        for (index, (ratio, start_s)) in enumerate(C7_SEGMENTS)
+            if start_s > time_s
+                break
+            end
+            stop_s = index < length(C7_SEGMENTS) ? min(C7_SEGMENTS[index + 1][2], time_s) : time_s
+            state, torque_c = c7_segment(ratio, state, start_s, stop_s)
+            ratio_now = ratio === nothing ? 1.0 : ratio
+        end
+        outputs[:, column] = [state[1], state[2], torque_c / ratio_now]
+    end
+    return outputs
+end
+
+# 한 구간 [start, stop]을 풀고 (상태, 끝의 클러치 토크)를 반환한다.
+function c7_segment(ratio, state, start_s, stop_s)
+    method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    if ratio === nothing && stop_s <= start_s
+        return state, 0.0
+    end
+    if stop_s <= start_s
+        # 구간 시작점: 목표 속도와 다르면 미끄럼 토크다.
+        target = C7_INPUT_RAD_S / ratio
+        return state, target > state[1] ? 1000.0 : -1000.0
+    end
+    if ratio === nothing
+        rhs_free!(dx, x, t) = (dx[1] = -0.1 * x[1]; dx[2] = x[1]; nothing)
+        return solve_ode(ODEProblem(rhs_free!, state, (start_s, stop_s)), method).x[:, end], 0.0
+    end
+    target = C7_INPUT_RAD_S / ratio
+    direction = target > state[1] ? 1.0 : -1.0
+    # 미끄럼: ω(t) = ω_ss + (ω₀ − ω_ss) e^(−0.1 t), ω_ss = 1000 s / 0.1. 고착 시각은 닫힌 해다.
+    steady = 1000 * direction / 0.1
+    lock_s = start_s + 10 * log((state[1] - steady) / (target - steady))
+    rhs_slip!(dx, x, t) = (dx[1] = 1000 * direction - 0.1 * x[1]; dx[2] = x[1]; nothing)
+    if lock_s >= stop_s
+        return solve_ode(ODEProblem(rhs_slip!, state, (start_s, stop_s)), method).x[:, end], 1000 * direction
+    end
+    locked = solve_ode(ODEProblem(rhs_slip!, state, (start_s, lock_s)), method).x[:, end]
+    angle = locked[2] + target * (stop_s - lock_s)
+    return [target, angle], 0.1 * target
+end
+
 """
     reference_outputs(name, times_s)
 
@@ -353,6 +429,8 @@ function reference_outputs(name, times_s)
         return c5_reference(times_s)
     elseif name == "C6"
         return c6_reference(times_s)
+    elseif name == "C7"
+        return c7_reference(times_s)
     end
     state, rhs!, output = case_equations(name)
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)

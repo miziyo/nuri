@@ -1,4 +1,4 @@
-# 작업 205: Driveline 변속기의 정상 상태 기어비를 Willis 식 기준해와 비교한다 (T1~T6).
+# 작업 205: Driveline 변속기의 정상 상태 기어비를 Willis 식 기준해와 비교한다 (T1~T7).
 # 기준해: 유성 기어 Willis 식 ω_S − ω_C = −r (ω_R − ω_C)와 잠긴 클러치의 ω_B = ω_F를
 # 마디 연결표 (PC MATLAB에서 뽑은 Simscape 변속기 연결망)로 따로 세워 푼다. 입력 ω = 1일 때
 # 출력 각속도의 역수가 기어비다. 모의는 입력 토크 1 N·m, 입력 관성 0.1, 출력 관성 1 kg·m²,
@@ -64,6 +64,16 @@ const EIGHT_SPEED = (
         [1, 1, 0, 0, 1], [1, 1, 1, 0, 0], [1, 1, 0, 1, 0], [1, 1, 0, 0, 0]),
     top=8)
 
+const NINE_SPEED = (
+    planetary=(("n18", "n13", "n3", 86 / 42), ("n18", "n6", "n13", 133 / 91), ("n10", "n18", "n17", 110 / 42),
+        ("out", "n10", "n17", 110 / 42)),
+    ravigneaux=(),
+    clutches=(("in", "n13"), ("in", "n3"), ("case", "n3"), ("case", "n6"), ("in", "n10"), ("case", "n17")),
+    table=([0, 1, 0, 1, 1, 0], [0, 0, 1, 1, 1, 0], [1, 0, 0, 1, 1, 0], [1, 0, 1, 0, 1, 0], [1, 1, 0, 0, 1, 0],
+        [1, 0, 0, 0, 1, 1], [1, 1, 0, 0, 0, 1], [1, 0, 1, 0, 0, 1], [1, 0, 0, 1, 0, 1], [0, 1, 0, 1, 0, 1],
+        [0, 0, 0, 1, 0, 1]),
+    top=9)
+
 # (이름, 생성 함수, 연결표, 시험 기어). CR-CR은 중립에서 바로 넣으면 브레이크 D가 풀리는 동안
 # 클러치 셋이 함께 잠기는 2~4단도 시험한다 (docs/reports/206c-network-tieup.md).
 const CASES = (
@@ -73,6 +83,7 @@ const CASES = (
     ("T4 6-Speed Lepelletier", SixSpeedLepelletierTransmission, LEPELLETIER_SIX, (1, 6, -1)),
     ("T5 7-Speed Lepelletier", SevenSpeedLepelletierTransmission, LEPELLETIER_SEVEN, (1, 7, -1)),
     ("T6 8-Speed", EightSpeedTransmission, EIGHT_SPEED, (1, 8, -1)),
+    ("T7 9-Speed", NineSpeedTransmission, NINE_SPEED, (1, 2, 5, 9, -1)),
 )
 
 # Willis 식과 잠김 구속식으로 입력 ω = 1일 때의 출력 ω를 풀어 기어비 ω_in/ω_out을 돌려준다.
@@ -149,7 +160,7 @@ function transmission_system(transmission, gear)
     return system
 end
 
-@testset "205 Driveline 변속기 기어비 T1~T6" begin
+@testset "205 Driveline 변속기 기어비 T1~T7" begin
     for (name, constructor, layout, gears) in CASES
         @testset "$name" begin
             for gear in gears
