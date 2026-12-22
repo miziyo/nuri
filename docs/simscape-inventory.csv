@@ -361,7 +361,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Bender","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Bender",""
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Linear Actuator","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Linear Actuator",""
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Rotary Actuator","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Rotary Actuator",""
-"Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Stack","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Stack",""
+"Simscape Electrical","Electromechanical","Mechatronic Actuators","Piezo Stack","ee_lib/Electromechanical/Mechatronic Actuators/Piezo Stack","lib_electrical/bench_piezo_stack (310z D1·M1)"
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","Solenoid","ee_lib/Electromechanical/Mechatronic Actuators/Solenoid",""
 "Simscape Electrical","Electromechanical","","Motor & Drive (System Level)","ee_lib/Electromechanical/Motor & Drive (System Level)",""
 "Simscape Electrical","Electromechanical","Permanent Magnet","BLDC","ee_lib/Electromechanical/Permanent Magnet/BLDC","lib_electrical/bench_synchronous_machines (310e B1~B3)"
