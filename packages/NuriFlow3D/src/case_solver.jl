@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
@@ -125,6 +125,7 @@ end
 그 속도를 보간해 시작한다 (격자 차례 풀기: 정상 해는 시작값과 무관하므로 정상에 빨리 닿는다). 표:
 
 - `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
+- `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
 - `[domain]`: `lower`, `upper` (m).
 - `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"` 또는 표
   `{type = "wall", velocity = [...]}`, `{type = "inflow", velocity = [...]}`, `{type = "inflow_parabolic", peak_velocity = U_m}`.
@@ -148,6 +149,12 @@ end
 """
 function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
                     log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, initial_field=nothing)
+    if haskey(params, "free_surface")
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is not available for free surface flow"))
+        end
+        return run_flow3d_free_surface(params; base_directory=base_directory, log=log, monitor=monitor)
+    end
     fluid = get(params, "fluid", Dict{String, Any}())
     if !haskey(fluid, "viscosity")
         throw(ArgumentError("flow3d needs [fluid] viscosity (kinematic, m^2/s)"))

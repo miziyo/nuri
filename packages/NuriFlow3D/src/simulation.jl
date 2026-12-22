@@ -146,7 +146,7 @@ end
 
 투영: ∇·(μ₀ ∇φ) = ∇·u를 풀고 u ← u − μ₀ ∇φ. φ는 `potential` (m²/s, 이전 값이 초기 추정)이다.
 """
-function project!(simulation::FlowSimulation, potential)
+function project!(simulation, potential)
     grid = simulation.grid
     h = grid.h
     source = simulation.divergence_source
@@ -255,7 +255,7 @@ end
 
 안쪽 칸 |∇·u|의 최댓값 (1/s).
 """
-function max_divergence(simulation::FlowSimulation)
+function max_divergence(simulation)
     grid = simulation.grid
     largest = 0.0
     for cell in interior_cells(grid)

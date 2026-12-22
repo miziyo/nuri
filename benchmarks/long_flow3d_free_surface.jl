@@ -1,0 +1,160 @@
+# 108. 자유 수면 긴 벤치마크: 댐 붕괴를 OpenFOAM 2412 interFoam과 비교한다 (같은 칸 크기).
+# run.jl에 들지 않는다. 실행: julia -t 4 --project=. benchmarks/long_flow3d_free_surface.jl [column] [obstacle]
+# 기준 자료: benchmarks/openfoam/dambreak3d.sh로 풀고 extract_dambreak.jl로 줄인 CSV (benchmarks/data/flow3d/).
+# 물 1000 kg/m³, 1e-6 m²/s, 공기 1.2 kg/m³, 1.5e-5 m²/s, 표면 장력 없음, 닫힌 수조.
+module LongFreeSurfaceBenchmark
+
+using DelimitedFiles
+using NuriFlow3D
+using NuriGeometry
+using Printf
+using Test
+
+const DATA = joinpath(@__DIR__, "data", "flow3d")
+const WATER_AIR = FluidPair(1000.0, 1.2, 1.0e-3, 1.8e-5)
+const WALL = VelocityBC((0.0, 0.0, 0.0))
+
+function read_reference(name)
+    table, header = readdlm(joinpath(DATA, name), ','; header=true)
+    return Dict(String(header[n]) => Float64.(table[:, n]) for n in eachindex(header))
+end
+
+# 기록의 시각 t 값 (선형 보간).
+function value_at(times, values, t)
+    index = searchsortedlast(times, t)
+    if index >= length(times)
+        return values[end]
+    end
+    share = (t - times[index]) / (times[index + 1] - times[index])
+    return (1 - share) * values[index] + share * values[index + 1]
+end
+
+# [t − w/2, t + w/2]의 평균 (기준 자료의 압력과 같은 처리).
+function window_mean(times, values, t, width)
+    selected = findall(x -> abs(x - t) <= width / 2, times)
+    return isempty(selected) ? value_at(times, values, t) : sum(values[selected]) / length(selected)
+end
+
+# 물기둥 a × 2a (a = 0.146 m)가 4a × 4a 수조에서 무너진다. y는 칸 4개와 미끄럼 벽 (2D 흐름).
+function column_collapse(cells)
+    a = 0.146
+    h = a / cells
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (4 * cells, 4, 4 * cells))
+    boundaries = DomainBoundaries((WALL, SlipBC(), WALL), (WALL, SlipBC(), WALL))
+    water(center, size) = center[1] < a && center[3] < 2 * a ? 1.0 : 0.0
+    simulation = FreeSurfaceSimulation(grid, boundaries, water; fluids=WATER_AIR)
+    recorder = FreeSurfaceRecorder(front_axis=1, gauges=[("left", (h / 2, 1.6 * h, 0.0))])
+    run_free_surface!(simulation; end_time=0.4, recorder=recorder)
+    return (simulation, recorder)
+end
+
+function check_column()
+    for cells in (16, 32)
+        reference = read_reference("openfoam_dambreak_column_N$(cells).csv")
+        simulation, recorder = column_collapse(cells)
+        times = recorded_column(recorder, "time_s")
+        fronts = recorded_column(recorder, "front_m")
+        heights = recorded_column(recorder, "left_height_m")
+        volume = recorded_column(recorder, "liquid_volume_m3")
+        front_error = 0.0
+        height_error = 0.0
+        for (n, t) in enumerate(reference["time_s"])
+            front = value_at(times, fronts, t)
+            height = value_at(times, heights, t)
+            if round(Int, 100 * t) % 5 == 0
+                @printf("FREE_SURFACE column N=%d t=%.2f front=%.4f (OpenFOAM %.4f) left_height=%.4f (%.4f)\n",
+                        cells, t, front, reference["front_m"][n], height, reference["left_height_m"][n])
+            end
+            if t <= 0.25
+                front_error = max(front_error, abs(front - reference["front_m"][n]))
+                height_error = max(height_error, abs(height - reference["left_height_m"][n]))
+            end
+        end
+        change = volume[end] / volume[1] - 1
+        @printf("FREE_SURFACE column N=%d steps=%d front_error=%.4f m height_error=%.4f m volume_change=%.2e\n",
+                cells, simulation.steps, front_error, height_error, change)
+        @testset "물기둥 붕괴 N = $(cells)" begin
+            # 앞끝이 벽에 닿기 전 (t ≤ 0.25 s): 수조 길이 0.584 m의 3% 안
+            @test front_error <= 0.03 * 0.584
+            # 남은 기둥 높이: 처음 높이 0.292 m의 3% 안
+            @test height_error <= 0.03 * 0.292
+            @test abs(change) <= 1e-6
+        end
+    end
+end
+
+# MARIN 실험 수조 (Kleefsman 외 2005)를 칸 h = 3.22/128 m에 맞춘 것. dambreak3d.sh obstacle 128과 같은 형상이다.
+function obstacle_collapse(end_time)
+    h = 3.22 / 128
+    middle = 20 * h
+    grid = StaggeredGrid((0.0, 0.0, 0.0), h, (128, 40, 40))
+    boundaries = DomainBoundaries((WALL, WALL, WALL), (WALL, WALL, WALL))
+    water(center, size) = center[1] > 2.0 && center[3] < 0.55 ? 1.0 : 0.0
+    box = Box((30 * h, middle, 2 * h), (6 * h, 16 * h, 8 * h))
+    simulation = FreeSurfaceSimulation(grid, boundaries, water; fluids=WATER_AIR, shape=box)
+    side = middle + 0.3 * h
+    recorder = FreeSurfaceRecorder(gauges=[("H2", (1.0, side, 0.0)), ("H4", (2.66, side, 0.0))],
+                                   probes=[("P1", (33.5 * h, side, 0.025)), ("P3", (33.5 * h, side, 0.099))], with_body=true)
+    run_free_surface!(simulation; end_time=end_time, recorder=recorder)
+    return (simulation, recorder)
+end
+
+function check_obstacle()
+    reference = read_reference("openfoam_dambreak_obstacle_N128.csv")
+    reference_times = reference["time_s"]
+    simulation, recorder = obstacle_collapse(reference_times[end])
+    times = recorded_column(recorder, "time_s")
+    volume = recorded_column(recorder, "liquid_volume_m3")
+    write_free_surface_table(recorder)
+    height_error = Dict("H2" => 0.0, "H4" => 0.0)
+    for (n, t) in enumerate(reference_times)
+        line = @sprintf("FREE_SURFACE obstacle t=%.2f", t)
+        for gauge in ("H2", "H4")
+            value = value_at(times, recorded_column(recorder, "$(gauge)_height_m"), t)
+            height_error[gauge] += (value - reference["$(gauge)_height_m"][n])^2 / length(reference_times)
+            line *= @sprintf(" %s=%.3f (%.3f)", gauge, value, reference["$(gauge)_height_m"][n])
+        end
+        for probe in ("P1", "P3")
+            value = window_mean(times, recorded_column(recorder, "$(probe)_pressure_Pa"), t, 0.02)
+            line *= @sprintf(" %s=%.0f (%.0f)", probe, value, reference["$(probe)_pressure_Pa"][n])
+        end
+        println(line)
+    end
+    # 충격량 ∫ P1 dt: 최댓값은 한 순간의 값이라 격자에 민감하므로 적분으로 비교한다.
+    spacing = reference_times[2] - reference_times[1]
+    impulse = sum(window_mean(times, recorded_column(recorder, "P1_pressure_Pa"), t, 0.02) for t in reference_times) * spacing
+    reference_impulse = sum(reference["P1_pressure_Pa"]) * spacing
+    change = volume[end] / volume[1] - 1
+    @printf("FREE_SURFACE obstacle steps=%d rms_H2=%.4f m rms_H4=%.4f m P1_impulse=%.0f (%.0f) Pa s volume_change=%.2e\n",
+            simulation.steps, sqrt(height_error["H2"]), sqrt(height_error["H4"]), impulse, reference_impulse, change)
+    @testset "댐 붕괴와 상자 장애물" begin
+        # 수위 제곱 평균 오차: 처음 깊이 0.55 m의 5% 안
+        @test sqrt(height_error["H2"]) <= 0.05 * 0.55
+        @test sqrt(height_error["H4"]) <= 0.05 * 0.55
+        @test abs(impulse / reference_impulse - 1) <= 0.1
+        @test abs(change) <= 1e-6
+    end
+end
+
+function write_free_surface_table(recorder)
+    path = get(ENV, "NURI_FREE_SURFACE_HISTORY", "")
+    if !isempty(path)
+        NuriFlow3D.write_free_surface_history(path, recorder)
+    end
+    return nothing
+end
+
+function main(selected)
+    @testset "108. 자유 수면 댐 붕괴 (OpenFOAM 비교)" begin
+        if isempty(selected) || "column" in selected
+            check_column()
+        end
+        if isempty(selected) || "obstacle" in selected
+            check_obstacle()
+        end
+    end
+end
+
+main(ARGS)
+
+end
