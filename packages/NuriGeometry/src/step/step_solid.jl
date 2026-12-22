@@ -2,14 +2,15 @@
 # 면마다 바탕 곡면을 남겨 두어, 세분화가 정확한 곡률과 진짜 모서리를 안다.
 
 """
-    StepFace(id, surface, same_normal)
+    StepFace(id, surface, same_normal, name)
 
-STEP 면 하나. `id`는 파일의 기록 번호, `same_normal`은 바깥 법선이 S_u × S_v와 같은 쪽인지다.
+STEP 면 하나. `id`는 파일의 기록 번호, `name`은 파일에 적힌 이름 (없으면 빈 글자), `same_normal`은 바깥 법선이 S_u × S_v와 같은 쪽인지다.
 """
 struct StepFace
     id::Int
     surface::StepSurface
     same_normal::Bool
+    name::String
 end
 
 """
@@ -313,8 +314,10 @@ function read_face!(builder::SolidBuilder, reference::StepReference)
         if is_true(record.arguments[end])
             return face, triangles
         end
-        return StepFace(face.id, face.surface, !face.same_normal), triangles
+        return StepFace(face.id, face.surface, !face.same_normal, face.name), triangles
     end
+    # 'NONE'은 이름이 없다는 뜻으로 쓰는 CAD가 있다.
+    name = record.arguments[1] isa AbstractString && record.arguments[1] != "NONE" ? String(record.arguments[1]) : ""
     loops = Vector{LoopEdge}[]
     bounds = record.arguments[2]
     if record.name in ("ADVANCED_FACE", "FACE_SURFACE")
@@ -338,7 +341,7 @@ function read_face!(builder::SolidBuilder, reference::StepReference)
     boundary = remove_seams(loops)
     if isempty(boundary) && any(!isempty, loops) && !is_closed_surface(surface)
         # 모든 고리가 허용 오차보다 작게 줄어든 면은 넓이가 없다.
-        return StepFace(reference.id, surface, same_normal), FaceTriangles(surface, NTuple{3, Int}[], NTuple{3, Point2}[])
+        return StepFace(reference.id, surface, same_normal, name), FaceTriangles(surface, NTuple{3, Int}[], NTuple{3, Point2}[])
     end
     triangles = try
         mesh_face(surface, boundary, builder.vertices, builder.tolerance_m)
@@ -348,7 +351,7 @@ function read_face!(builder::SolidBuilder, reference::StepReference)
         end
         rethrow()
     end
-    return StepFace(reference.id, triangles.surface, same_normal), triangles
+    return StepFace(reference.id, triangles.surface, same_normal, name), triangles
 end
 
 function is_closed_surface(surface::StepSurface)
@@ -488,7 +491,7 @@ function build_solid_once(file, units, reference, name, tolerance_m, size_m)
             push!(triangle_face, shell_data[4][index] + length(faces))
         end
         for face in shell_data[1]
-            push!(faces, flip ? StepFace(face.id, face.surface, !face.same_normal) : face)
+            push!(faces, flip ? StepFace(face.id, face.surface, !face.same_normal, face.name) : face)
         end
     end
     mesh = compact_mesh(builder.vertices.points, triangles)

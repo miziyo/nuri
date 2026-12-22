@@ -57,6 +57,7 @@
 | 108c | 물에 떠 있는 강체: 케이스 표 `[floating]` (2026-12-22) | NuriFlow3D | 뜬 공의 감쇠 주기 +0.6%, 첫 골 차이 1.4% (선형 이론) |
 | 109 | STEP CAD 가져오기: 케이스 파일 `[geometry]`의 `step` (2026-12-22) | NuriGeometry | OpenCASCADE와 파일 72개 비교, 71개 통과 (1개는 OpenCASCADE 값이 틀렸다고 판단) |
 | 110 | STL·STEP 형상의 모서리를 정확히 자르기 (2026-12-22) | NuriGeometry, NuriHeat3D | STEP 판 열전도: CalculiX와 최대 0.0067 K |
+| 111 | CAD 면 번호로 경계 조건 주기: `faces = [3]`, 명령 `nuri.jl faces` (2026-12-22) | NuriGeometry, NuriHeat3D, NuriSolid3D | 열전도: 영역으로 준 해와 7e-7 K. 구조: 압력 관이 Lamé 해와 0.3 % 안 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -84,7 +85,7 @@
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸은 끝났다 (작업 108, 108b, 108c). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기와 모서리 자르기는 끝났다 (작업 109, 110). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건은 끝났다 (작업 109, 110, 111). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -117,26 +118,31 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 110 다음, 2026-12-22)
+#### STEP CAD 이어서 하기 (작업 111 다음, 2026-12-22)
 
-먼저 읽을 것: `docs/reports/109-step-import.md`, `docs/reports/110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/111-cad-face-conditions.md`. 배경이 필요하면 `109-step-import.md`, `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
-- `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다. 예: `examples/heat3d/plate_hole_step.toml`.
-- 열전도는 STEP·STL의 모서리를 정확히 자른다. STEP 판의 온도는 CalculiX와 최대 0.0067 K 다르다 (가장 고운 격자, 벤치마크 H6).
+- `[geometry]`에 `step = "파일.step"`을 쓰면 열전도·구조·유동·격자 케이스가 그 형상을 푼다.
+- `julia --project=. bin/nuri.jl faces 파일.step`이 면 번호를 보여 준다. 열전도 `[[boundary]]`와 구조 `[[fixed]]`, `[[load]]`에 `faces = [3, 5]`를 쓴다.
+- 구조는 굽은 면에도 고정, 힘, 압력을 준다. 예: `examples/solid3d/pressure_tube.toml`.
+- 열전도는 STEP·STL의 모서리를 정확히 자른다. 예: `examples/heat3d/plate_hole_step.toml`.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **CAD 면 번호로 경계 조건 주기.** 지금은 상자·원기둥 영역으로 면을 고른다. 사용자가 좌표를 알아야 한다.
-   - 시작할 곳: `StepFace.id` (파일의 기록 번호), `PatchedSurface.triangle_patch` (삼각형마다 면), `packages/NuriHeat3D/src/heat_problem.jl`의 `RegionSelector`, `case_solver.jl`의 `boundary_condition_from_table`.
-   - 할 일: 면 목록 (번호, 종류, 넓이, 중심, 법선)을 보여 주는 명령, 케이스 파일의 `faces = [...]`, 열전도 다음에 구조.
-   - 합격 기준 제안: `plate_hole_step.toml`을 면 번호로 바꿔도 측정점 온도가 1e-6 K 안에서 같다.
-2. **구조 해석의 잘린 요소 적분을 같은 방법으로 바꿀지 확인하기.** `NuriSolid3D/src/quadrature.jl`은 점마다 안·밖을 판정한다. STEP 판으로 CalculiX와 비교해 오차부터 잰다.
+1. **구멍 뚫린 STEP 부품의 응력을 CalculiX와 비교하기.**
+   - 까닭: 변위는 확인했다 (압력 관, 요소 2.5 mm에서 0.02 %). 잘린 요소 가까운 응력은 확인하지 않았다. 작업 103의 조각 시험에서 최대 von Mises가 2.5 % 크게 나왔다.
+   - 시작할 곳: `examples/step/plate_hole.step`, `benchmarks/calculix/heat3d_plate_hole/` (Gmsh 격자와 입력 파일 만드는 법), `packages/NuriSolid3D/src/quadrature.jl`의 `add_boundary_leaf!`, `static_solve.jl`의 `max_von_mises`.
+   - 할 일: 판을 `faces`로 고정하고 당긴다. 구멍 가장자리 응력과 끝 변위를 CalculiX와 비교한다. 응력이 나쁘면 고스트 벌칙이나 열전도의 자르기 (`packages/NuriHeat3D/src/cut_quadrature.jl`, `mesh_region.jl`)를 쓴다.
+   - 합격 기준 제안: 끝 변위 0.5 % 안, 구멍 가장자리 최대 응력 3 % 안.
+2. **유동 경계 조건의 면 번호.** `NuriGeometry.boundary_faces`와 `FaceRegion`을 그대로 쓴다. 유동은 지금 몸 표면에 no-slip만 주므로, 움직이는 벽이나 유입면이 필요할 때 한다.
 3. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
 
 주의점:
 
+- CAD에서 형상을 고쳐 다시 내보내면 면 번호가 바뀔 수 있다. 파일에 면 이름이 있으면 `faces = ["이름"]`을 쓴다.
+- 구조의 형상 밖 가중치 α 기본값은 10⁻⁴이다 (작업 111). 10⁻⁶으로 되돌리면 굽은 면 압력에서 큰 변형 자동 판단이 잘못 켜진다.
 - STEP 경로는 `nuri.jl`을 실행한 폴더 기준이다 (케이스 파일 기준이 아니다).
 - 구조 defeaturing은 STEP 파일을 여러 번 다시 읽는다. 결과를 저장해 두지 않는다. 큰 파일이면 느리다.
 - 시험 파일을 다시 만드는 명령은 `benchmarks/opencascade/step_reference.py` 첫머리에 있다. `cadquery-ocp`는 7.9.3.1.1을 쓴다 (8.0은 `TColgp`가 없다).

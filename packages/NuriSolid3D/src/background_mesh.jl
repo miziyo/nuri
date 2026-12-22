@@ -116,7 +116,7 @@ end
     solid_mesh(shape, element_size_m; origin=bounding_box 최소점, samples_per_axis=8) -> SolidMesh
 
 형상의 경계 상자를 덮는 균일 격자를 만든다. 요소 수 nᵢ = ⌈(크기ᵢ − 1e−9 h) / h⌉.
-분류와 부피 비율은 `NuriGrid3D.cut_cell_grid` (단계 0 칸 = 요소)로 계산한다.
+분류와 부피 비율은 `NuriGrid3D.cut_cell_grid` (단계 0 칸 = 요소)로 계산하고, 표본이 놓친 얇은 조각은 `refine_thin_cuts!`로 찾는다.
 """
 function solid_mesh(shape::Shape, element_size_m::Real; origin=nothing, samples_per_axis::Integer=8)
     if element_size_m <= 0
@@ -138,6 +138,7 @@ function solid_mesh(shape::Shape, element_size_m::Real; origin=nothing, samples_
         states[element] = cut_grid.state[cell_number]
         fractions[element] = cut_grid.volume_fraction[cell_number]
     end
+    refine_thin_cuts!(states, fractions, shape, lower, h, dims)
     active = [element for element in 1:element_total if fractions[element] > 0]
     if isempty(active)
         throw(ArgumentError("no element overlaps the shape: element size $(h) m is too large or the shape is empty"))
@@ -155,4 +156,29 @@ function solid_mesh(shape::Shape, element_size_m::Real; origin=nothing, samples_
         end
     end
     return SolidMesh(shape, lower, h, dims, states, fractions, active, grid_node_to_node, node_count)
+end
+
+# 이보다 작은 형상 안 (또는 밖) 부피 비율은 없는 것으로 본다. 가상 영역의 가중치 α와 같은 크기다.
+const NEGLIGIBLE_VOLUME_FRACTION = 1e-4
+
+"""
+    refine_thin_cuts!(states, fractions, shape, origin, h, dims)
+
+표본점 (축마다 8개)은 두께가 h/16보다 얇은 조각을 놓친다. 표본이 모두 밖 (안)인데 경계가 지날 수 있는 요소는
+부피를 적분 규칙으로 다시 재고, 조각이 있으면 경계 요소로 바꾼다. 놓치면 그만큼 재료가 빠지거나 더해진다.
+"""
+function refine_thin_cuts!(states, fractions, shape::Shape, origin::Point3, h::Float64, dims)
+    probe = SolidMesh(shape, origin, h, dims, fill(:cut, length(states)), fractions, Int[], Int[], 0)
+    half_diagonal_m = sqrt(3.0) / 2 * h
+    for element in eachindex(states)
+        if states[element] == :cut || abs(signed_distance(shape, reference_to_physical(probe, element, (0.0, 0.0, 0.0)))) > half_diagonal_m
+            continue
+        end
+        fraction = sum(physical_quadrature(probe, element).weights_m3; init=0.0) / h^3
+        if fraction > NEGLIGIBLE_VOLUME_FRACTION && fraction < 1 - NEGLIGIBLE_VOLUME_FRACTION
+            states[element] = :cut
+            fractions[element] = fraction
+        end
+    end
+    return states
 end

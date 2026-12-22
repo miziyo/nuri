@@ -1,6 +1,10 @@
 # 요소 부피 적분점이다. 안 요소는 3×3×3 가우스, 경계 (잘린) 요소는 부분 칸을 재귀로 나눠 적분한다.
 # 형상 밖 부분은 작은 가중치 α를 곱해 남긴다 (유한 셀 방법의 가상 영역). 작은 조각 요소의 강성이 0에 가까워지는 것을 막는다.
 
+# 형상 밖 부분의 가중치 α. 응력/영률 비가 α보다 훨씬 크면, 형상이 아주 조금 걸친 요소의 형상 밖 절점이 크게 움직인다.
+# 그러면 큰 변형 접선 강성이 양의 정부호를 잃는다. 10⁻⁶에서는 100 MPa 강철 관에서 그랬고, 10⁻⁴에서는 1 GPa까지 괜찮았다.
+const DEFAULT_FICTITIOUS_WEIGHT = 1e-4
+
 """
     ElementQuadrature
 
@@ -228,7 +232,7 @@ function fitted_quadrature(mesh::SolidMesh, element::Integer, fine::FinePoints)
 end
 
 """
-    element_quadrature(mesh, element; subdivision_depth=3, fictitious_weight=1e-6) -> ElementQuadrature
+    element_quadrature(mesh, element; subdivision_depth=3, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT) -> ElementQuadrature
 
 안 요소: 3×3×3 가우스 (Q2 강성의 피적분 함수를 정확히 적분). 경계 요소: 부분 칸을 `subdivision_depth`
 단계까지 재귀로 나눈다 (가장 작은 부분 칸 변 = h / 2^depth). 형상 밖 점의 가중치에는 α = `fictitious_weight`를 곱한다:
@@ -238,7 +242,7 @@ end
 잘게 나눈 점은 `fitted_quadrature`로 125점으로 줄인다. `is_physical`은 줄인 점이 형상 안인지 나타낸다.
 """
 function element_quadrature(mesh::SolidMesh, element::Integer; subdivision_depth::Integer=3,
-                            fictitious_weight::Real=1e-6)
+                            fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     rule = ElementQuadrature()
     if mesh.state[element] == :inside
         return add_gauss_box!(rule, mesh, element, (-1.0, -1.0, -1.0), 2.0, 3, true, fictitious_weight)
@@ -267,11 +271,11 @@ function physical_quadrature(mesh::SolidMesh, element::Integer; subdivision_dept
 end
 
 """
-    mesh_quadrature(mesh; subdivision_depth=3, fictitious_weight=1e-6) -> Vector{ElementQuadrature}
+    mesh_quadrature(mesh; subdivision_depth=3, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT) -> Vector{ElementQuadrature}
 
 `mesh.active_elements` 순서의 적분점. 안 요소는 모두 같은 규칙 하나를 함께 쓴다.
 """
-function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=3, fictitious_weight::Real=1e-6)
+function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=3, fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
     shared_inside = nothing
     rules = ElementQuadrature[]
     for element in mesh.active_elements
