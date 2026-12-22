@@ -1,0 +1,37 @@
+# 111 예제: STEP CAD 면 번호로 굽은 면에 압력을 준다. 안쪽 압력 100 MPa를 받는 두꺼운 관의 1/4 (평면 변형률).
+# 기준: Lamé 해. 안쪽 벽 반지름 변위 1.90667e-5 m, 바깥쪽 1.21333e-5 m.
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/quarter_tube.step
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/pressure_tube.toml
+[case]
+name = "pressure_tube"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/step/quarter_tube.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.004
+
+[[fixed]]
+faces = [3]              # x = 0 대칭면
+components = ["x"]
+
+[[fixed]]
+faces = [5]              # y = 0 대칭면
+components = ["y"]
+
+[[fixed]]
+faces = [2, 4]           # 두 끝면: 길이 방향 고정 (평면 변형률)
+components = ["z"]
+
+[[load]]
+faces = [6]              # 안쪽 벽
+pressure = 100e6         # Pa
+
+[analysis]
+geometric_nonlinearity = "auto"
+buckling_check = "auto"

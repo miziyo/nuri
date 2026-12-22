@@ -58,7 +58,7 @@ end
 는 선형 이론이 빠뜨린 힘 (회전에 따른 변형률의 2차 항, 응력 강화)이다. u_lin에서의 접선 강성 K_T로
 뉴턴 반복을 한 번 하면
 
-    Δu = −K_T(u_lin)⁻¹ r,   η = max_n |Δu_n| / max_n |u_lin,n|
+    Δu = −K_T(u_lin)⁻¹ r,   η = max_x |Δu(x)| / max_x |u_lin(x)|   (x는 형상 안의 점)
 
 이고, η를 큰 변형의 영향 추정으로 쓴다. K₀를 쓰지 않는 까닭: 회전한 보에서 2차 항이 만드는 큰 축력을
 K₀는 원래 축 방향으로만 받아서, 가는 보의 영향을 수천 배 부풀린다. K_T는 회전한 축 방향 강성을 가지므로 이 문제가 없다.
@@ -90,14 +90,8 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
         end
     end
 
-    max_linear = 0.0
-    max_correction = 0.0
-    for node in 1:problem.mesh.node_count
-        linear_magnitude = sqrt(u_linear[3 * node - 2]^2 + u_linear[3 * node - 1]^2 + u_linear[3 * node]^2)
-        correction_magnitude = sqrt(correction[3 * node - 2]^2 + correction[3 * node - 1]^2 + correction[3 * node]^2)
-        max_linear = max(max_linear, linear_magnitude)
-        max_correction = max(max_correction, correction_magnitude)
-    end
+    max_linear, _ = largest_physical_displacement(problem, u_linear)
+    max_correction, _ = largest_physical_displacement(problem, correction)
     estimate = max_linear > 0 ? max_correction / max_linear : 0.0
     max_rotation, max_strain = linear_kinematics_extremes(linear_solution)
 

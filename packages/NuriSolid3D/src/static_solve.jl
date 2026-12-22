@@ -96,22 +96,45 @@ function nodal_displacements(solution::SolidSolution)
 end
 
 """
-    max_displacement(solution) -> (magnitude_m, node)
+    max_displacement(solution) -> (magnitude_m, point)
 
-쓰이는 절점 가운데 |u|가 가장 큰 값과 절점 번호.
+형상 안에서 |u|가 가장 큰 값과 그 자리 (`largest_physical_displacement`).
 """
-function max_displacement(solution::SolidSolution)
-    displacements = nodal_displacements(solution)
+max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u)
+
+"""
+    largest_physical_displacement(problem, u) -> (magnitude_m, point)
+
+형상 안의 절점과 적분점에서 |u|가 가장 큰 값과 그 자리.
+잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다.
+"""
+function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
+    mesh = problem.mesh
+    coordinates = node_coordinates(mesh)
     best = 0.0
-    best_node = 1
-    for node in 1:size(displacements, 1)
-        magnitude = sqrt(displacements[node, 1]^2 + displacements[node, 2]^2 + displacements[node, 3]^2)
-        if magnitude > best
-            best = magnitude
-            best_node = node
+    best_point = (coordinates[1, 1], coordinates[1, 2], coordinates[1, 3])
+    for node in 1:mesh.node_count
+        magnitude = sqrt(u[3 * node - 2]^2 + u[3 * node - 1]^2 + u[3 * node]^2)
+        point = (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3])
+        # 큰 값만 형상 거리를 계산한다.
+        if magnitude > best && signed_distance(mesh.shape, point) <= 1e-9 * mesh.element_size_m
+            best, best_point = magnitude, point
         end
     end
-    return best, best_node
+    for (position, rule) in enumerate(problem.rules)
+        element_displacement = element_displacement_matrix(u, problem.element_dofs[position])
+        for point in eachindex(rule.weights_m3)
+            if !rule.is_physical[point]
+                continue
+            end
+            magnitude = norm(transpose(element_displacement) * rule.shape_values[point])
+            if magnitude > best
+                best = magnitude
+                best_point = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+            end
+        end
+    end
+    return best, best_point
 end
 
 """

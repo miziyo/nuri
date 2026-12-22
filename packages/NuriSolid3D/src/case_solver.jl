@@ -32,7 +32,14 @@ function automatic_element_size(shape::Shape; max_elements::Integer=20000)
     return h, reason * " (h = $(round(h; sigdigits=4)) m)"
 end
 
-function face_selector_from_table(shape::Shape, entry::AbstractDict)
+# `faces`는 면 목록 (`FaceCatalog`)을 돌려주는 함수다. 면 번호를 쓰는 조건이 있을 때만 부른다.
+function face_selector_from_table(shape::Shape, entry::AbstractDict, faces)
+    if haskey(entry, "faces")
+        if any(key -> haskey(entry, key), ("face", "axis", "value", "region_min", "region_max"))
+            throw(ArgumentError("boundary entry can use `faces` or a plane (face, axis, region_min), not both"))
+        end
+        return CadFaceSelector(faces(), entry["faces"])
+    end
     region = nothing
     if haskey(entry, "region_min") || haskey(entry, "region_max")
         region = BoundingBox(entry["region_min"], entry["region_max"])
@@ -44,7 +51,20 @@ function face_selector_from_table(shape::Shape, entry::AbstractDict)
     if haskey(entry, "axis") && haskey(entry, "value")
         return FaceSelector(axis_number(entry["axis"]), entry["value"]; region=region)
     end
-    throw(ArgumentError("boundary entry needs face = \"x_min\" (etc.) or axis and value"))
+    throw(ArgumentError("boundary entry needs faces = [1, 2], face = \"x_min\" (etc.) or axis and value"))
+end
+
+# 형상의 면 목록을 처음 부를 때 한 번만 만드는 함수를 돌려준다.
+function face_catalog_reader(shape::Shape)
+    catalog = nothing
+    return () -> catalog === nothing ? (catalog = boundary_faces(shape)) : catalog
+end
+
+record_faces!(log::NuriCore.DecisionLog, name, entry, selector::FaceSelector) = log
+
+function record_faces!(log::NuriCore.DecisionLog, name, entry, selector::CadFaceSelector)
+    region = selector.region
+    return push!(log, NuriCore.SettingDecision(name, entry["faces"], :user, faces_text(region.catalog, region.numbers)))
 end
 
 """
@@ -54,8 +74,10 @@ end
 - `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상).
 - `[material]`: `youngs_modulus` (Pa), `poisson_ratio`, `density` (kg/m³, 선택).
 - `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 3).
-- `[[fixed]]`: `face` 또는 `axis`·`value`, `components` (기본 `["x", "y", "z"]`), `displacement` (m, 기본 0).
-- `[[load]]`: `face` 또는 `axis`·`value`, 그리고 `force` (N, 전체 힘) · `traction` (Pa) · `pressure` (Pa) 가운데 하나.
+- 면은 셋 가운데 하나로 고른다: `faces` (STEP·STL 면의 번호나 이름 목록, 굽은 면도 됨. 번호는 `nuri.jl faces <파일>`),
+  `face` (경계 상자의 면 이름), `axis`·`value` (좌표축에 수직인 평면).
+- `[[fixed]]`: 면, `components` (기본 `["x", "y", "z"]`), `displacement` (m, 기본 0).
+- `[[load]]`: 면, 그리고 `force` (N, 전체 힘) · `traction` (Pa) · `pressure` (Pa) 가운데 하나.
 - `[body]`: `gravity` (m/s²).
 - `[analysis]`: `penalty_factor` (기본 1e4).
 
@@ -82,15 +104,20 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     mesh_origin = origin === nothing ? bounding_box(case_shape).lo : point3(origin)
     mesh = solid_mesh(solved_shape, element_size; origin=mesh_origin)
 
+    faces = face_catalog_reader(case_shape)
     supports = FixedSupport[]
-    for entry in get(params, "fixed", Any[])
-        face = face_quadrature(mesh, face_selector_from_table(case_shape, entry))
+    for (index, entry) in enumerate(get(params, "fixed", Any[]))
+        selector = face_selector_from_table(case_shape, entry, faces)
+        record_faces!(log, "fixed.$(index).faces", entry, selector)
+        face = face_quadrature(mesh, selector)
         components = [axis_number(name) for name in get(entry, "components", ["x", "y", "z"])]
         push!(supports, FixedSupport(face, components, point3(get(entry, "displacement", [0.0, 0.0, 0.0]))))
     end
     loads = SurfaceLoad[]
-    for entry in get(params, "load", Any[])
-        face = face_quadrature(mesh, face_selector_from_table(case_shape, entry))
+    for (index, entry) in enumerate(get(params, "load", Any[]))
+        selector = face_selector_from_table(case_shape, entry, faces)
+        record_faces!(log, "load.$(index).faces", entry, selector)
+        face = face_quadrature(mesh, selector)
         if haskey(entry, "force")
             push!(loads, surface_load_from_force(face, entry["force"]))
         elseif haskey(entry, "traction")
@@ -146,6 +173,9 @@ function face_protection(shape::Shape, selector::FaceSelector, name::AbstractStr
     return ProtectedRegion(name, Box(center, size))
 end
 
+face_protection(shape::Shape, selector::CadFaceSelector, name::AbstractString) =
+    ProtectedRegion(name, FaceNeighborhood(selector.region))
+
 """
     solid_defeaturing!(log, params) -> Union{Nothing, SolidDefeaturingPlan}
 
@@ -174,9 +204,10 @@ function solid_defeaturing!(log::NuriCore.DecisionLog, params::AbstractDict)
         (1.2 * element_size, "요소 크기 h = $(round(element_size; sigdigits=4)) m의 1.2배보다 가는 특징을 찾음")
     end
     protected = ProtectedRegion[]
+    faces = face_catalog_reader(shape)
     for (key, label) in (("fixed", "고정 면"), ("load", "하중 면"))
         for entry in get(params, key, Any[])
-            push!(protected, face_protection(shape, face_selector_from_table(shape, entry), label))
+            push!(protected, face_protection(shape, face_selector_from_table(shape, entry, faces), label))
         end
     end
     for entry in get(params, "protect", Any[])
