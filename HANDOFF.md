@@ -1,5 +1,15 @@
 # Nuri 1D 인수인계 · 2026-12-22
 
+## 513a 진단 · 압력과 흡입 비엔탈피의 영향
+
+[비교표](docs/handoff/1d/thermal/isolate.csv) · [재현 코드](docs/handoff/1d/thermal/isolate.jl) · [89건 통과 로그](docs/handoff/1d/thermal/isolate.log)
+
+1. 정격 5개와 반속·125% 4개를 기준으로 압축기 지점만 대조했다. 정지 시 두 회로는 영 출력의 절대오차만 확인했다. 설계값에서 14상태를 먼저 적분한 뒤 순간 압축기 계산에서만 입력 조합을 바꿨다. 측정값을 넣은 결과는 독립 예측 성능에 합산하지 않는다.
+2. 고정 압력 예측에서 축동력·유량은 각각 0/9 통과했다. 압력 두 개만 측정값으로 교체하면 축동력 5/9, 유량 3/9가 통과한다. 특히 정격 속도 5개는 축동력 최대 상대차 2.484×10⁻⁸ 미만이다. 흡입 엔탈피만 교체하면 각각 0/9, 1/9다.
+3. 압력과 엔탈피를 모두 넣으면 각각 9/9가 통과한다. 축동력 최대 상대차 5.593×10⁻¹⁴ 미만, 유량 2.037×10⁻¹⁴ 미만이다. 정격 압력 연성과 변속 시 증발기 출구 비엔탈피 예측을 우선 검토한다. 이 분석은 응축기·증발기 열량의 초기 오차를 설명하지 않는다.
+
+저장소 루트에서 `julia --startup-file=no -O0 docs/handoff/1d/thermal/isolate.jl isolate-new.csv`로 재현한다. CSV의 fixed는 설계 압력, pressures는 양측 압력 재입력, enthalpy는 흡입 비엔탈피 재입력, both는 세 값 재입력이다. 기본 모델 변경은 없다.
+
 ## 513a 후속 · 냉동 사이클 과도 계산
 
 [보고서](docs/reports/513a-refrigeration-cycle-thermal.md) · [조건별 44개 비교](docs/handoff/1d/thermal/comparison.csv) · [14상태 벤치마크](docs/handoff/1d/thermal/dynamic.log) · [설정 예제](examples/lib_fluid_systems/refrigeration_cycle_thermal.toml)
