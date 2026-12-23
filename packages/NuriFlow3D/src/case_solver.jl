@@ -85,7 +85,7 @@ end
     FlowCaseResult
 
 `flow3d` 솔버의 결과: 해석 상태, 판단 기록, 정상 판정, 보고값 (`report`: 이름 → 값),
-비정상 힘 기록 (`history`, 정상 해석이면 `nothing`).
+비정상 힘 기록 (`history`, 정상 해석이면 `nothing`), 온도 (`heat`: `HeatSolution`, 풀지 않았으면 `nothing`).
 """
 struct FlowCaseResult
     simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow}
@@ -93,7 +93,10 @@ struct FlowCaseResult
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
     history::Any
+    heat::Any
 end
+
+FlowCaseResult(simulation, decisions, run_status, report, history) = FlowCaseResult(simulation, decisions, run_status, report, history, nothing)
 
 # 경계 표 하나를 조건으로 바꾼다. 유입 속도의 최댓값 (m/s)도 돌려준다.
 function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)

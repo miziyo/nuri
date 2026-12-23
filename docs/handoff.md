@@ -74,6 +74,7 @@
 | 122 | 유동: 통으로 나오는 제트를 OpenFOAM과 비교 (2026-12-23) | NuriFlow3D | 지름에 칸 16개 (자동 설정): 압력 강하가 icoFoam과 Re 100에서 −1.7 %, Re 300에서 −2.6 % |
 | 123 | 유동: 내부 유동의 정상 해에 더 빨리 닿기 (2026-12-23) | NuriFlow3D | 관과 통: 계산 시간이 앞 코드의 45 % (Re 10)와 52 % (Re 100)이고, 답은 1e-5 안에서 같음 |
 | 124 | 케이스를 실행할 때의 컴파일 시간 줄이기 (2026-12-23) | NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D | `nuri.jl run` 전체 시간: 관과 통 83 → 19초, 구멍 뚫린 판 열전도 37 → 10초, 구조 50 → 12초. 출력은 같음 |
+| 125 | 유동: 내부 유동의 온도와 벽 열전달 (2026-12-23) | NuriFlow3D | 원형 관의 출구 온도 오차 Pe 20에서 0.3 %, Pe 200에서 1.8 % 안 (지름에 칸 16개). 누셀 수 이론값과 −2.3 % 안 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -106,9 +107,9 @@
    - DFG 2D-2 양력 진폭 −14% (균일 H/64)는 아직 그대로다.
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함)는 끝났다 (작업 109~121). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달은 끝났다 (작업 109~125). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
-5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
+5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, FSI. 유체-고체 열전달은 작업 125에서 시작했다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
 #### 자유 수면 이어서 하기 (작업 108e 다음, 2026-12-22)
 
@@ -147,9 +148,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 124 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 125 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/124-shorter-first-run.md`, `123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/125-internal-flow-heat.md` (다음 작업 1), `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -165,18 +166,25 @@
 - 유동은 STEP 형상의 안쪽 흐름을 푼다 (관, 매니폴드). `[[port]]`에 면 번호와 속도, 유량, 압력을 쓰고, `[[wall]]`에 움직이는 벽을 쓴다. 예: `examples/flow3d/pipe_tee.toml`. 코드: `internal_flow.jl`, `internal_flow_case.jl`.
 - 내부 유동의 포트 면은 비스듬해도 된다 (`internal_slanted_port.jl`). `[[port]]`의 `time_profile`로 속도나 압력을 시간에 따라 바꾼다 (`internal_signals.jl`, `internal_transient.jl`). `[[report.forces]]`로 벽이 받는 힘과 토크를 낸다 (`internal_wall_force.jl`). 예: `examples/flow3d/pulsating_pipe.toml`.
 - 가는 관과 큰 통이 같이 있으면 내부 유동을 옥트리로 푼다 (`[grid] type = "octree"`, `cells_across`). 균일 격자의 칸이 300만 개를 넘으면 저절로 고른다. 예: `examples/flow3d/pipe_tank.toml`. 코드: `internal_octree_levels.jl` (칸 크기), `internal_octree_grid.jl` (면과 이웃), `internal_octree_flow.jl` (풀이). 정상 흐름이면 속도가 급히 휘는 칸을 스스로 더 나눠 다시 푼다 (`flow_refinement`, `internal_octree_refinement.jl`). 비스듬한 포트도 된다.
+- 정상 내부 유동의 온도를 푼다 (작업 125). `[fluid]`에 `conductivity`, `specific_heat`, `[[port]]`에 `temperature`, `[[heat]]`에 벽의 조건 (온도, 열유속, 대류)을 쓴다. 예: `examples/flow3d/heated_pipe.toml`. 코드: `internal_heat.jl` (풀이), `internal_heat_case.jl` (케이스), `krylov.jl` (GMRES).
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **벽 힘 재는 시간 줄이기.** `pipe_tank.toml`의 계산 시간 가운데 약 1/3이다 (`WallForceSampler`, 조각마다 `pinv`).
+1. **유체의 온도와 고체의 열전도를 잇기 (유체-고체 열전달).** 더운 벽을 가진 관, 냉각판이 대상이다.
+   - 시작할 곳: `solve_internal_heat`의 `WallConvection`과 NuriHeat3D의 대류 경계. 두 풀이를 번갈아 푼다: 유체 풀이가 벽의 열유속과 벽 온도를 주고, 고체 풀이가 새 벽 온도를 준다. 지금은 벽 조건이 면마다 값 하나다. 먼저 벽의 자리마다 다른 값을 받도록 `WallHeat`를 넓힌다.
+   - 형상: 유체와 고체를 STEP 두 개로 받거나, 고체 STEP의 안쪽을 유체로 쓴다. 두 형상이 맞닿은 면을 면 번호로 짝짓는다.
+   - 합격 기준 제안: 두꺼운 벽을 가진 관. 바깥 온도가 고르면 벽의 열저항 ln(r₂/r₁)/(2πkL)과 유체의 축대칭 기준해 (`bench_flow3d_heat.jl`의 `pipe_reference`, 대류 조건)로 출구 온도를 구할 수 있다. 오차 2 % 안. 유체와 고체를 지나는 열이 1e-3 안에서 같다.
+2. **벽 힘 재는 시간 줄이기.** `pipe_tank.toml`의 계산 시간 가운데 약 1/3이다 (`WallForceSampler`, 조각마다 `pinv`).
    - 시작할 곳: `internal_wall_force.jl`의 `fit_weights`. `pinv` 대신 작은 정규 방정식이나 QR을 쓴다.
    - 합격 기준 제안: `WallForceSampler`의 두 번째 호출 시간이 절반이고, 벽 힘이 1e-8 안에서 같다. 내부 유동 벤치마크 I1, I4, I5를 다시 돌린다.
-2. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
+3. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
 
 주의점:
 
 - NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D를 고친 뒤 처음 켤 때 20~80초가 든다. 번역한 코드를 저장하기 때문이다 (`precompile_workload.jl`, 작업 124). 코드를 자주 고칠 때는 `julia --pkgimages=no`로 켠다. 그러면 저장을 건너뛰어 5초쯤 든다.
+- 내부 유동의 온도: 중심이 벽 속인 칸은 옆 칸에 합쳐 푼다 (`owners`). 따로 풀면 온도가 튄다. 온도는 들어오는 온도를 0으로 옮겨 푼다. 옮기지 않으면 온도가 고른 경우에 GMRES가 끝나지 않는다.
+- `fit_weights`는 벽 힘과 벽 열유속이 같이 쓴다. 고치면 `bench_flow3d_internal.jl`과 `bench_flow3d_heat.jl` (약 2분 30초)을 모두 돌린다.
 - 함수를 담은 NamedTuple을 여러 단계로 넘기지 않는다. Julia가 번역하는 데 20초 넘게 쓴 적이 있다. 구조체와 보통 함수를 쓴다 (`UniformLookup`, `LevelLookup`).
 - CAD에서 형상을 고쳐 다시 내보내면 면 번호가 바뀔 수 있다. 파일에 면 이름이 있으면 `faces = ["이름"]`을 쓴다.
 - 구조의 형상 밖 가중치 α 기본값은 10⁻⁴이다 (작업 111). 10⁻⁶으로 되돌리면 굽은 면 압력에서 큰 변형 자동 판단이 잘못 켜진다.
