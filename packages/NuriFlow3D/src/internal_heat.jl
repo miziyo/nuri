@@ -353,11 +353,10 @@ end
 # 온도의 (벽에서의 기울기 또는 벽 위의 값) 무게
 function fit_temperature(lookup, center, frame, quantity::Symbol)
     grid = lookup.grid
-    return fit_weights(grid, center, frame, grid.h, quantity) do cell
-        has_pressure(lookup, cell) || return nothing
-        position = cell_center(grid, cell)
+    return fit_weights(cell -> cell_center(grid, cell), grid, center, frame, grid.h, quantity) do cell, height
+        has_pressure(lookup, cell) || return NaN
         distance = center_distance(lookup, cell)
-        in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * grid.h, grid.h) ? (position, distance) : nothing
+        return in_reach(height, distance, 0.5 * grid.h, grid.h) ? distance : NaN
     end
 end
 
