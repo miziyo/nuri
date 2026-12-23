@@ -293,28 +293,32 @@ CartridgeValveActuatorIL(; keywords...) = cartridge_valve_actuator(IsothermalLiq
     HydraulicSingleActingValveActuator(; keywords...)
 
 유압 단동 밸브 작동기 (H), 포트 (X). `pilot_valve_actuator`의 단동 식을 가정한다 (계기압, .ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
 HydraulicSingleActingValveActuator(; keywords...) =
-    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:single_acting, keywords...)
+    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:single_acting, smoothing_factor=0, keywords...)
 
 """
     HydraulicDoubleActingValveActuator(; keywords...)
 
 유압 복동 밸브 작동기 (H), 포트 (X, Y). `pilot_valve_actuator`의 복동 식을 가정한다 (.ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
 HydraulicDoubleActingValveActuator(; keywords...) =
-    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:double_acting, keywords...)
+    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:double_acting, smoothing_factor=0, keywords...)
 
 """
     HydraulicCartridgeValveActuator(; keywords...)
 
 유압 카트리지 밸브 작동기 (H), 포트 (A, B, X). `cartridge_valve_actuator`의 식을 가정한다 (.ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
-HydraulicCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=3, keywords...)
+HydraulicCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=3, smoothing_factor=0, keywords...)
 
 """
     HydraulicFourPortCartridgeValveActuator(; keywords...)
 
 유압 4포트 카트리지 밸브 작동기 (H), 포트 (A, B, X, Y). `cartridge_valve_actuator`의 식을 가정한다.
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
-HydraulicFourPortCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=4, keywords...)
+HydraulicFourPortCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=4, smoothing_factor=0, keywords...)

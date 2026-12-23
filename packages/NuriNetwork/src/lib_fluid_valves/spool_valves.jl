@@ -19,6 +19,19 @@ ValvePath(port_from, port_to, offset_m, direction; symmetric=false) =
     ValvePath(port_from, port_to, Float64(offset_m), Float64(direction), symmetric)
 
 """
+    SeriesValvePath(port_from, port_to, first, second)
+
+포트 `port_from`에서 안쪽 절점 T1을 거쳐 `port_to`로 가는 직렬 오리피스 두 개 (우회 유로).
+`first`와 `second`는 `ValvePath`이고 열림만 쓴다 (포트 번호는 무시한다). T1 압력은 부품 안에서 푼다.
+"""
+struct SeriesValvePath
+    port_from::Int
+    port_to::Int
+    first::ValvePath
+    second::ValvePath
+end
+
+"""
     path_opening(path, position_m)
 
 조절 부재 위치 u [m]에서 경로의 열림 h [m]를 반환한다.
@@ -175,16 +188,79 @@ struct SpoolValveH <: Component
     laminar_spec::Symbol
     laminar_pressure_ratio::Float64
     critical_reynolds::Float64
+    series_paths::Vector{SeriesValvePath}
     fluid::HydraulicFluid
 end
 
 function SpoolValveH(paths, port_count; area=PathArea(; area_model=:clipped), discharge_coefficient=0.7,
-        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12)
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=12,
+        series_paths=SeriesValvePath[])
     paths = checked_valve_paths(paths, port_count)
+    series = SeriesValvePath[]
+    for path in series_paths
+        checked_valve_paths([ValvePath(path.port_from, path.port_to, 0.0, 1.0)], port_count)
+        push!(series, path)
+    end
     discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds =
         hydraulic_orifice_settings(discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return SpoolValveH(paths, port_count, area, discharge_coefficient, laminar_spec, laminar_pressure_ratio,
-        critical_reynolds, DEFAULT_HYDRAULIC_FLUID)
+        critical_reynolds, series, DEFAULT_HYDRAULIC_FLUID)
+end
+
+function spool_orifice_flow(component::SpoolValveH, area_m2, pressure_from, pressure_to)
+    return hydraulic_orifice_flow(component.fluid, area_m2, component.discharge_coefficient, component.laminar_spec,
+        component.laminar_pressure_ratio, component.critical_reynolds, pressure_from, pressure_to)
+end
+
+"""
+    series_path_flow(component, first_area_m2, second_area_m2, pressure_from, pressure_to)
+
+직렬 오리피스 두 개의 유량 q와 (∂q/∂p_from, ∂q/∂p_to)다. 가운데 압력 p_M은 g(p_M) = q₁(p_from, p_M) − q₂(p_M, p_to) = 0을
+두 포트 압력 사이에서 Newton과 이분법으로 푼다 (g는 p_M에 감소). 기울기는 음함수 정리로 구한다.
+"""
+function series_path_flow(component::SpoolValveH, first_area_m2, second_area_m2, pressure_from, pressure_to)
+    # g(p_from) ≤ 0, g(p_to) ≥ 0이다.
+    negative_end = pressure_from
+    positive_end = pressure_to
+    pressure_m = (pressure_from + pressure_to) / 2
+    tolerance_Pa = 1e-13 * max(abs(pressure_from), abs(pressure_to), 1.0)
+    for _ in 1:200
+        first, _, first_m = spool_orifice_flow(component, first_area_m2, pressure_from, pressure_m)
+        second, second_m, _ = spool_orifice_flow(component, second_area_m2, pressure_m, pressure_to)
+        balance = first - second
+        if balance == 0
+            break
+        end
+        if balance > 0
+            positive_end = pressure_m
+        else
+            negative_end = pressure_m
+        end
+        if abs(positive_end - negative_end) <= tolerance_Pa
+            break
+        end
+        next_m = pressure_m - balance / (first_m - second_m)
+        lower = min(positive_end, negative_end)
+        upper = max(positive_end, negative_end)
+        if isfinite(next_m) && lower < next_m < upper
+            if abs(next_m - pressure_m) <= tolerance_Pa
+                pressure_m = next_m
+                break
+            end
+            pressure_m = next_m
+        else
+            pressure_m = (positive_end + negative_end) / 2
+        end
+    end
+    first, first_from, first_m = spool_orifice_flow(component, first_area_m2, pressure_from, pressure_m)
+    _, second_m, second_to = spool_orifice_flow(component, second_area_m2, pressure_m, pressure_to)
+    balance_m = first_m - second_m
+    if balance_m == 0
+        return first, 0.0, 0.0
+    end
+    middle_from = -first_from / balance_m
+    middle_to = second_to / balance_m
+    return first, first_from + first_m * middle_from, first_m * middle_to
 end
 
 with_domain_parameters(component::SpoolValveH, port_parameters) = replace_valve_fluid(component, port_parameters[1])
@@ -200,6 +276,13 @@ is_linear(::SpoolValveH) = false
             component.discharge_coefficient, component.laminar_spec,
             component.laminar_pressure_ratio, component.critical_reynolds, across(point, view, path.port_from),
             across(point, view, path.port_to))
+        add_path_flow!(residual, jacobian, view, path.port_from, path.port_to, flow, slope_from, slope_to)
+    end
+    for path in component.series_paths
+        first_area_m2 = path_area(component.area, path_opening(path.first, position_m))
+        second_area_m2 = path_area(component.area, path_opening(path.second, position_m))
+        flow, slope_from, slope_to = series_path_flow(component, first_area_m2, second_area_m2,
+            across(point, view, path.port_from), across(point, view, path.port_to))
         add_path_flow!(residual, jacobian, view, path.port_from, path.port_to, flow, slope_from, slope_to)
     end
     return nothing

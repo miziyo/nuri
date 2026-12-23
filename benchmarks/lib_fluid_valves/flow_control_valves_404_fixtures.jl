@@ -52,7 +52,7 @@ const F2_GATE = (orifice_diameter_m=2e-3, leakage_area_m2=1e-12)
 const F2_NEEDLE = (orifice_diameter_m=2e-3, cone_angle_deg=90, leakage_area_m2=1e-12)
 const F2_BALL = (seat=:conical, ball_diameter_m=4e-3, orifice_diameter_m=2.5e-3, cone_angle_deg=90,
     leakage_area_m2=1e-12)
-const F2_SMOOTHING = 0.01
+const F2_SMOOTHING = 0.0
 # 기준해는 C_d 0.7, 임계 레이놀즈 수 12의 층류 전이로 쓴다 (Simscape 기본은 C_d 0.65, 압력비 방식).
 const F2_FLOW = (discharge_coefficient=0.7, laminar_spec=:reynolds, critical_reynolds=12)
 
@@ -111,6 +111,9 @@ end
 
 # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
+    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
+        return clamp(fraction, 0.0, 1.0)
+    end
     width = factor / 2
     if fraction <= 0
         return 0.0
@@ -135,6 +138,15 @@ end
 function reference_gate_area(diameter, opening, factor)
     lift = reference_clip(opening, diameter, factor)
     return π * diameter^2 / 4 - (diameter^2 / 2 * acos(lift / diameter) - lift / 2 * sqrt(max(diameter^2 - lift^2, 0.0)))
+end
+
+# 바꿈 3: 유압 게이트는 지름이 같은 두 원의 겹친 면적이다 (중심 거리 |d − h|).
+function reference_hydraulic_gate_area(diameter, opening)
+    distance = abs(diameter - max(opening, 0.0))
+    if distance >= diameter
+        return 0.0
+    end
+    return diameter^2 / 2 * acos(distance / diameter) - distance / 2 * sqrt(diameter^2 - distance^2)
 end
 
 # 니들: h_max = d (1 − √(1 − cos(θ/2)))/sin θ, S = π h sin(θ/2) (d − h/2 sin θ).
@@ -178,8 +190,8 @@ end
 function reference_rotary_ball_area(port_area, bore_area, angle, factor)
     port = sqrt(port_area / π)
     bore = sqrt(bore_area / π)
-    phi = reference_clip(angle, π / 2, factor)
-    distance = (port + bore) * cos(phi)
+    phi = clamp(angle, 0.0, π / 2)    # 바꿈 2: 각은 매끈하게 하지 않고 바로 자른다
+    distance = (port + bore) * (1 - 2 * phi / π)    # 바꿈 2: 두 원의 중심 거리는 각에 비례해 준다
     if distance <= port - bore
         return sin(phi) * π * bore^2
     end
@@ -234,7 +246,7 @@ function f2_derivative!(dx, x, t)
     supply_Pa = sine_input("F2", 1, t)
     poppet_area = reference_stem_area(F2_POPPET.stem_diameter_m, F2_POPPET.cone_angle_deg, sine_input("F2", 2, t),
         F2_SMOOTHING) + F2_POPPET.leakage_area_m2
-    gate_area = reference_gate_area(F2_GATE.orifice_diameter_m, sine_input("F2", 3, t), F2_SMOOTHING) +
+    gate_area = reference_hydraulic_gate_area(F2_GATE.orifice_diameter_m, sine_input("F2", 3, t)) +
         F2_GATE.leakage_area_m2
     needle_area = reference_needle_area(F2_NEEDLE.orifice_diameter_m, F2_NEEDLE.cone_angle_deg, sine_input("F2", 4, t),
         F2_SMOOTHING) + F2_NEEDLE.leakage_area_m2

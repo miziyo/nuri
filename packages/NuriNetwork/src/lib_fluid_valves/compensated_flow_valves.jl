@@ -216,11 +216,12 @@ PressureCompensatedFlowControlValveH(; maximum_area_m2=5e-5, pressure_range_Pa=5
 
 """
     PressureCompensatedThreeWayFlowControlValveH(; maximum_area_m2=1e-4, pressure_range_Pa=5e4,
-        compensator_maximum_area_m2=1e-4, leakage_area_m2=1e-9, discharge_coefficient=0.6, keywords...)
+        compensator_maximum_area_m2=1e-4, leakage_area_m2=1e-9, discharge_coefficient=0.6, smoothing_factor=0,
+        keywords...)
 
 3방향 압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다. 기본값은 Simscape 블록 매개변수표를 따른다.
 """
 PressureCompensatedThreeWayFlowControlValveH(; maximum_area_m2=1e-4, pressure_range_Pa=5e4,
     compensator_maximum_area_m2=1e-4, leakage_area_m2=1e-9, discharge_coefficient=0.6, keywords...) =
     compensated_flow_valve(:H; three_way=true, maximum_area_m2, pressure_range_Pa, compensator_maximum_area_m2,
-        leakage_area_m2, discharge_coefficient, keywords...)
+        leakage_area_m2, discharge_coefficient, smoothing_factor=0, keywords...)

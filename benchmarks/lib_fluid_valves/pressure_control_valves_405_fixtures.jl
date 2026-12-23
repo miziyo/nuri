@@ -47,7 +47,7 @@ const P2_CHECK = (cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5, m
     leakage_area_m2=1e-12)
 const P2_RELIEF = (set_pressure_Pa=4.5e6, pressure_range_Pa=5e5, maximum_area_m2=2e-5, leakage_area_m2=1e-12)
 const P2_ORIFICE_AREA_M2 = 1e-6
-const P2_SMOOTHING = 0.01
+const P2_SMOOTHING = 0.0
 
 function network_p1()
     network = PhysicalNetwork()
@@ -103,6 +103,9 @@ end
 
 # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
+    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
+        return clamp(fraction, 0.0, 1.0)
+    end
     width = factor / 2
     if fraction <= 0
         return 0.0

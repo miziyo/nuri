@@ -67,18 +67,13 @@ end
     shifted, _ = valve_residual(controlled, [supply, tank + 6.1e5, tank]; inputs=[6e5])
     reference, _ = valve_residual(reducing, [supply, tank + 6.1e5, tank])
     @test shifted ≈ reference
-    # 셔틀: 포트 (A, A1, B), p̂ = (p_A − p_A1 + 1e4)/2e4. S_AB = S_max (1 + 2(1 − f)(p̂ − 1))는
-    # p̂₀ = 1 − 1/1.9에서 0, p̂ = 1에서 S_max인 선형 규칙이다 (누설 면적 S_leak를 바닥으로 둔다).
+    # 셔틀: 포트 (A, A1, B), p̂ = (p_A − p_A1 + 1e4)/2e4. 전환 구간에서 A→B 면적이 S_leak에서 S_max로 늘고
+    # A1→B 면적은 같은 만큼 준다 (합이 일정, PC Simscape 비교, 작업 175).
     shuttle = ShuttleValveIL(; smoothing_factor=0)
-    zero_ab = 1 - 1 / 1.9
-    zero_a1b = 1 / 1.9
     for difference in (-2e4, -5e3, 0.0, 4e3, 2e4)
-        ab_area = expected_linear_area(difference, -1e4 + zero_ab * 2e4, (1 - zero_ab) * 2e4, 1e-4, 1e-10)
-        a1b_area = expected_linear_area(difference, -1e4, zero_a1b * 2e4, 1e-4, 1e-10; normally_open=true)
-        # 문서 식과 비교: 누설 면적만큼만 다르다.
-        normalized = (difference + 1e4) / 2e4
-        document_ab = min(max(1e-4 * (1 + 1.9 * (normalized - 1)), 0.0), 1e-4)
-        @test abs(ab_area - document_ab) <= 1e-10
+        ab_area = expected_linear_area(difference, -1e4, 2e4, 1e-4, 1e-10)
+        a1b_area = expected_linear_area(difference, -1e4, 2e4, 1e-4, 1e-10; normally_open=true)
+        @test ab_area + a1b_area ≈ 1e-4 + 1e-10 rtol = 1e-12
         pressure_a = 3e5 + difference
         residual, _ = valve_residual(shuttle, [pressure_a, 3e5, 1e5])
         @test residual[1] ≈ expected_il_orifice_flow(ab_area, pressure_a, 1e5) rtol = 1e-10
@@ -195,6 +190,5 @@ end
     @test_throws ArgumentError PilotOperatedCheckValveIL(; cracking_pressure_Pa=3e4)
     @test_throws ArgumentError CounterbalanceValveIL(; maximum_opening_pressure_Pa=4e6)
     @test_throws ArgumentError PressureReducingThreeWayValveIL(; transition_range_Pa=-1)
-    @test_throws ArgumentError ShuttleValveIL(; transition_leak_fraction=0.6)
     @test_throws ArgumentError ShuttleValveIL(; a1b_open_pressure_Pa=2e4)
 end

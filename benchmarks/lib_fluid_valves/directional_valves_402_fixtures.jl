@@ -152,10 +152,12 @@ function d2_derivative!(dx, x, t)
     u = spool_position("D2", t)
     # 변형 K: 가운데에서 P→A와 B→T가 열린다 (x₀ = h_max/2), P→B와 A→T는 닫힌다 (x₀ = 0).
     half = D2_STROKE_M / 2
-    flow_pa = reference_h_flow(half + u, D2_SUPPLY_PA - pressure_a)
-    flow_pb = reference_h_flow(-u, D2_SUPPLY_PA - pressure_b)
-    flow_at = reference_h_flow(-u, pressure_a)
-    flow_bt = reference_h_flow(half + u, pressure_b)
+    # 바꿈 4: Simscape K형의 유로는 P→A 둘 (x₀ = −h/2, 방향 +와 −), P→B (−h/2, −), B→T (−h/2, +)이고 A→T는 없다.
+    # P→T1→T 우회 유로는 압력이 정해진 P와 탱크 사이라서 체적실 압력에 들어오지 않는다.
+    flow_pa = reference_h_flow(-half + u, D2_SUPPLY_PA - pressure_a) + reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_a)
+    flow_pb = reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_b)
+    flow_at = 0.0
+    flow_bt = reference_h_flow(-half + u, pressure_b)
     leak = (pressure_a - pressure_b) / D2_LEAK_RESISTANCE
     fluid = DEFAULT_HYDRAULIC_FLUID
     dx[1] = hydraulic_bulk_modulus(fluid, pressure_a, 1.4) / D2_VOLUME_M3 * (flow_pa - flow_at - leak)
