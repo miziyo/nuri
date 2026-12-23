@@ -159,7 +159,8 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
         weights = ones(length(faces))
         if port.profile == :developed
             list(values) = ntuple(d -> d == axis ? values : eltype(values)[], 3)
-            cuts = (friction=list(grid.friction[inner_faces]), open_neighbors=list(grid.open_neighbors[inner_faces]))
+            cuts = (friction=list(grid.friction[inner_faces]), open_neighbors=list(grid.open_neighbors[inner_faces]),
+                    diffusion_scale=list(grid.diffusion_scale[inner_faces]))
             weights = developed_profile(cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
         end
         scale = port.velocity * port.area_m2 / sum(weights .* grid.aperture[faces] .* h^2)
@@ -360,6 +361,7 @@ end
     total = 0.0
     stencil = grid.stencil
     neighbors = grid.open_neighbors[f]
+    scale = grid.diffusion_scale[f]
     quick = grid.quick[f]
     own = u[f]
     @inbounds for e in 1:3
@@ -372,10 +374,10 @@ end
         upper_flux = upper_speed * convected_value(scheme, below, own, above, u[stencil[row + 8, f]], upper_speed, quick & (0x02 << (2 * (e - 1))) != 0)
         total += (lower_flux - upper_flux + own * (upper_speed - lower_speed)) / h
         if neighbors & (0x01 << (2 * (e - 1))) != 0
-            total += nu * (below - own) / h^2
+            total += nu * scale[e] * (below - own) / h^2
         end
         if neighbors & (0x02 << (2 * (e - 1))) != 0
-            total += nu * (above - own) / h^2
+            total += nu * scale[e] * (above - own) / h^2
         end
     end
     return total

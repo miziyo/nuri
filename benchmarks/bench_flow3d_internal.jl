@@ -198,13 +198,13 @@ function rotating_cylinder(cells)
 end
 
 # I7: 가는 관 (지름 4 mm)이 큰 통 (지름 16 mm)을 지나는 형상, Re 10. 옥트리 답을 같은 칸 크기의 균일 격자와 비교한다.
-# 균일 격자 D/h = 12는 약 8분 걸리므로 값을 적어 둔다: 압력 강하 0.130514 Pa, 유체가 있는 칸 104677개.
-const TANK_UNIFORM_DROP = 0.130514
-const TANK_UNIFORM_CELLS = 104677
+# 균일 격자 D/h = 12의 값을 적어 둔다 (작업 132의 식): 압력 강하 0.131920 Pa, 압력을 푸는 칸 101024개. 풀이 식을 고치면 다시 구한다.
+const TANK_UNIFORM_DROP = 0.131920
+const TANK_UNIFORM_CELLS = 101024
 
-# I9: 같은 형상, Re 100, 관 지름에 칸 8개. 풀이 결과로 칸을 더 나눈다. 균일 격자 값: 1.481078 Pa, 칸 32905개.
-const TANK_JET_UNIFORM_DROP = 1.481078
-const TANK_JET_UNIFORM_CELLS = 32905
+# I9: 같은 형상, Re 100, 관 지름에 칸 8개. 풀이 결과로 칸을 더 나눈다. 균일 격자 값: 1.529541 Pa, 칸 30768개.
+const TANK_JET_UNIFORM_DROP = 1.529541
+const TANK_JET_UNIFORM_CELLS = 30768
 
 function pipe_tank_octree(catalog, cells, reynolds; refine)
     diameter = 0.004
