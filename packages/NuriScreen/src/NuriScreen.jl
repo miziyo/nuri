@@ -12,6 +12,10 @@ import NuriOperations: InputField, JsonRecord, Operation, OperationError, Projec
 export ScreenServer, start_screen, stop_screen, screen_url, screen_cli
 
 include("shape_mesh.jl")
+include("png_file.jl")
+include("small_text.jl")
+include("shape_drawing.jl")
+include("shape_image.jl")
 include("project_files.jl")
 include("theme_text.jl")
 include("look_layout.jl")

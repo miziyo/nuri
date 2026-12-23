@@ -45,6 +45,28 @@
             @test all(value -> isnan(value) || abs(value - 300.0) < 1e-9, same.temperature)
             @test abs(same.wall_heat_W[1]) < 1e-9
 
+            # 칸의 부피는 포트 안쪽만 세고, 합이 형상의 부피와 같다.
+            volumes = heat_cell_volumes(simulation)
+            @test all(>=(0), volumes)
+            @test sum(volumes) ≈ sum(pipe.faces[2].area_m2) * 0.04 rtol = 1e-6
+            # 흐름의 모양: 유량을 곱하면 지금의 흐름이고, 섞어도 칸마다 유량의 합이 0이다.
+            mesh = NuriFlow3D.HeatMesh(simulation, HeatBoundary[])
+            pattern, flow_rate = flow_pattern(simulation, 1), port_flow_rate(simulation, 1)
+            @test [face.flow_m3_s for face in with_flow(mesh, pattern, flow_rate).faces] ≈ [face.flow_m3_s for face in mesh.faces]
+            other = FlowPattern(2 .* pattern.face_shares, 2 .* pattern.port_shares, 3 * pattern.resistance_Pa_s_m3)
+            @test NuriFlow3D.blend_patterns(pattern, other, 0) === pattern
+            mixed = NuriFlow3D.blend_patterns(pattern, other, 0.5)
+            @test mixed.resistance_Pa_s_m3 ≈ 2 * pattern.resistance_Pa_s_m3
+            balance(faces, ports) = begin
+                sums = zeros(length(mesh.centers))
+                foreach(face -> (sums[face.lower] -= face.flow_m3_s; sums[face.upper] += face.flow_m3_s), faces)
+                foreach(face -> sums[face.cell] += face.inflow_m3_s, ports)
+                maximum(abs, sums)
+            end
+            changed = with_flow(mesh, mixed, 1.0)
+            @test balance(changed.faces, changed.port_faces) ≈ 1.5 / flow_rate * balance(mesh.faces, mesh.port_faces) rtol = 1e-3
+            @test_throws ArgumentError flow_pattern(simulation, 2)
+
             # 열유속: 출구 온도는 열의 균형으로 정해진다. 벽 넓이는 삼각형 넓이의 합이다.
             flux = solve(WallHeatFlux(1000.0))
             area = sum(pipe.faces[1].area_m2)
