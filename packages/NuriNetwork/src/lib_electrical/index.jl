@@ -451,3 +451,9 @@ include("timer.jl")
 include("case_registry_311n.jl")
 
 export ElectricalTimer
+
+# 작업 311o: Battery Single Particle.
+include("battery_single_particle.jl")
+include("case_registry_311o.jl")
+
+export BatterySingleParticle

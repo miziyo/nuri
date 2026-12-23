@@ -4,23 +4,25 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311n (Timer + 311m Simscape 기록) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311o (Battery Single Particle) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 219/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (69개).
-- 마지막 묶음 311n: `src/lib_electrical/timer.jl` (`ElectricalTimer`, Base.Timer와 이름이 겹쳐 앞에 Electrical을 붙임).
-  문서는 구성만 글로 주어서 문턱, 우선순위, 지연 모양을 PC Simscape 블랙박스 측정으로 정했다 (docs/tasks/311n).
-  모드 비트 4개 (래치, THRES, TRIG, RESET), 상태 u 1개 (τ = Delay 1차 지연), 래치는 u = 0.5 교차에서 바뀐다.
-  기준해는 구간별 지수 함수 + 사건 이분법. DOPRI 3.3e-9, BDF 4.5e-7 (출력 경사 구간 기록점, 사건 시각 차 약 2e-12 s).
-  같은 PR에서 PC 311m Simscape 기록 (H1~H5, 7.0e-15) 병합, 한계 1e-13.
-- 다음 작업 번호 311o. 다음 할 일 (둘 중 먼저 하나):
-  1. Battery Single Particle (batt_lib): PC가 자기 말로 쓴 사양이 PC `local\ssc\battery_specs\battery_single_particle.md`에 있고
-     같은 내용 요약이 프로젝트 메모리 battery-single-particle-spec.md에 있다 (커밋 금지 파일, 원문 인용 금지). 상태: 음극·양극 입자 껍질 농도
-     N개씩 (구 좌표 유한 차분, 가중치 k², 끝 N(N−1)/2), 전해질 유한 체적 (음극 10/분리막 5/양극 10), 온도, (SEI δ, 도금 n_rev·n_irr).
-     전압 = U_c − U_a + 과전압 합. OCV 표는 MathWorks 데이터라 저장소에 넣지 말고 시험은 자체 표를 쓴다.
-     PC 검증 (독립 풀이 vs 블록, 600 s): 단자 전압 2.5e-8 V. 기준해는 Nuri와 따로 쓴 같은 식 ODE (DOPRI 1e-12).
-  2. Two-Winding Transformer (Three-Phase). 문서 식이 글로 있다 (자기 회로: 상마다
+- Electrical 219/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (68개).
+- 마지막 묶음 311o: `src/lib_electrical/battery_single_particle.jl` (`BatterySingleParticle`, 전해질 있는 단일 입자 모델,
+  SEI·도금 선택). 식은 PC가 평문 소스를 자기 말로 정리한 사양 (저장소 밖, 요약은 프로젝트 메모리
+  battery-single-particle-spec.md)이고 PC가 같은 사양의 독립 풀이로 블록과 2.5e-8 V 안을 확인했다. OCV 기본 표는 Nuri가
+  만든 곡선 (`bsp_default_ocv`)이다 (Simscape 표 값은 MathWorks 데이터라 넣지 않음). Simscape의 고장 선택지와 범위 밖 오류
+  정지는 없다. 기준해는 fixture에서 따로 쓴 상미분 방정식: DOPRI5 1.4e-10, BDF 3.7e-7.
+- 같은 PR에서 311n Timer 게이트 식을 고쳤다: PC Simscape T2 비교 (처음 0.87 차이)에서 목표가 중간 값을 가짐을 찾음.
+  q = min(1, c(A) + c(u)) (c(x) = clamp(3x − 1, 0, 1), A = c(v_RESET/V_CC)), 기억은 c(u) 항, 방전은 u < 0.5.
+  꺾인 점마다 감시 함수 (9개). 기준해는 사건 이분법 DOPRI5. Simscape T1 2.0e-8, T2 1.2e-8 (CSV는 PR #147의 커밋).
+- 앞 묶음 311n: `src/lib_electrical/timer.jl` (`ElectricalTimer`, Base.Timer와 이름이 겹침). docs/tasks/311n.
+- PC에 맡긴 일 (2026-12-23): Battery Single Particle S1·S2 Simscape 기록 (fixture가 main에 들어간 뒤). 기록이 오면 CSV를
+  병합하고 bench의 SIMSCAPE_LIMIT을 좁힌다. 차이가 나면 PC 보고의 원인대로 고친다.
+- 다음 작업 번호 311p. 다음 할 일:
+  Battery 남은 2개는 Array of Electrical/Thermal Nodes Connector (벡터 포트라 Gate Multiplexer와 함께 미룸).
+  Two-Winding Transformer (Three-Phase). 문서 식이 글로 있다 (자기 회로: 상마다
   권선 변환기 2개 직렬, 누설 릴럭턴스 Rl1 = n₁²/Lp는 1차 변환기와 병렬, Rl2 = n₂²/Ls는 2차와 병렬, 다리 릴럭턴스
   n₁²/Lm + 맴돌이 `EddyCurrent`(G = n₁²/Rm), 위 요크 → 접지 R0 = (1/3) n₁²/(L0 − Lp), 5다리는 R0 = n₁²/Lm).
   기본값은 누설·Lm·Rm 모두 "Exclude"라 변환기 두 개가 직렬 (의존 상태) — `ElectromagneticConverter`, `FundamentalReluctance`,
@@ -30,8 +32,6 @@
   그다음 Three-Winding, Zigzag-Delta-Wye, Earthing, Phase-Shifting, Tap-Changing 변압기가 같은 틀을 쓴다.
   남은 다른 블록은 대부분 문서 식이 없어 PC 블랙박스 측정이 먼저다 (Fully Differential Op-Amp, Simplified Generator,
   DC-DC Converter 행동 모델). DC·AC Cable은 주파수 의존 (Dommel) 모델이라 미룸. Gate Multiplexer 5종은 벡터 포트라 미룸.
-- Timer Simscape 기록 (T1·T2)은 아직 없다. PC에 `benchmarks/matlab/lib_electrical_converters_simscape.m`에 사례를 더하게 한다
-  (포트 순서 THRES, TRIG, CONT, RESET, OUT, DISCH는 Nuri 순서이며 Simscape 연결 이름은 PC가 확인).
 - 앞 묶음 311m: `src/lib_electrical/average_value_chopper.jl`. 문서 표가 깨져 class별 i₂ 부호 대응, 경계 0.1 mA,
   효율 규칙을 PC 블랙박스 측정으로 정했다. 같은 PR에서 311h 이중 능동 브리지 (2차 d → c, 직렬 L·R_l은 1차와 직렬,
   L은 L₁에 더함)와 311i 기생 컨덕턴스 (교류 포트)를 고쳤다.
@@ -150,7 +150,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2, 311n T1·T2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2, 311o S1·S2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -280,12 +280,13 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311k Push-Pull Output | 1 | PR #134 | 대기 |
 | 311l Semiconductor Switch Selector (Switch) | 1 | PR #137 | 해당 없음 (기존 블록을 고름) |
 | 311m Average-Value Chopper | 1 | PR #142 | 통과 (7.0e-15) |
-| 311n Timer | 1 | 대기 | 식은 PC 측정, 기록 대기 |
+| 311n Timer | 1 | PR #146 | 통과 (T1 2.0e-8, T2 1.2e-8, 311o에서 게이트 식 고친 뒤) |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
 | 320d Fuel Cell Equivalent Circuit | 1 | 대기 | 대기 |
 | 320e Edge Cooling, Parallel Channels, U-shaped Channels | 3 | 대기 | 대기 |
+| 311o Battery Single Particle (batt_lib) | 1 | 대기 | 대기 (PC 독립 풀이로 식 확인) |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 

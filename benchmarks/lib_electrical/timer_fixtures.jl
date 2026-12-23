@@ -5,12 +5,15 @@
 # - T2: V_CC 12 V, V_OH 11 V, CONT를 9 V 전원으로 직접 구동, RESET = 10 + 10 sin(2π 150 t) V (V_CC/2 = 6 V 아래에서
 #   지움). 10 ms.
 # 기록 (출력 순서): v_c, v_OUT.
-# 기준해: 모드 (비교 비트, 래치)가 같은 구간에서 v_c와 지연 상태 u는 각각 지수 함수다. 감시 함수 (v_c − V_CONT,
-# V_CONT/2 − v_c, V_CC/2 − RESET, u − 0.5)를 고운 격자로 훑고 이분법으로 사건 시각을 찾는다.
+# 기준해: 상태 (v_c, u)의 상미분 방정식을 NuriODE DOPRI5 (rtol 1e-12)로 푼다. 모드 (비교 결과, 방전 스위치)는 구간마다
+# 고정하고, 감시 함수 (v_c − V_CONT, V_CONT/2 − v_c, V_CC/2 − RESET, u − 0.5)와 식이 꺾이는 점을 기록 구간 끝에서 보고
+# 부호가 바뀌면 이분법으로 사건 시각을 찾는다. 게이트 식 (PC Simscape 측정, c(x) = clamp(3x − 1, 0, 1)):
+#   지움이면 q = 0, 아니면 q = min(1, c(c(RESET/V_CC))·[TRIG 낮음] + c(u)),  τ u' = q − u,  방전은 u < 0.5에서 켜짐.
 module ElectricalTimerFixtures
 
 using NuriNetwork
 using NuriSystem
+using NuriODE: DormandPrince, ODEProblem, solve_ode
 
 export TIMER_CASE_NAMES, TIMER_CASES, timer_case_system, timer_reference_outputs, timer_relative_error
 
@@ -62,9 +65,11 @@ end
 # ---------------------------------------------------------------------------------------------------------------
 # 기준해
 
-# 래치 L에서 v_c의 (정상값, 시간 상수).
-function capacitor_law(p, latched)
-    discharge_R = latched ? 500e6 : 12.0
+gate(x) = clamp(3x - 1, 0.0, 1.0)
+
+# 방전 스위치 상태에서 v_c의 (정상값, 시간 상수).
+function capacitor_law(p, discharge_off)
+    discharge_R = discharge_off ? 500e6 : 12.0
     total_S = 1 / RA + 1 / RB + 1 / discharge_R
     # x = (V_S/R_A + v/R_B)/G, i = (x − v)/R_B = a − b v
     a = p.supply / RA / total_S / RB
@@ -74,26 +79,50 @@ end
 
 control_voltage(p) = isnothing(p.cont) ? 2 / 3 * p.vcc : p.cont
 
-function target_logic(p, v, reset_V, latched)
+# 모드: (THRES 높음, TRIG 낮음, RESET 낮음, 방전 꺼짐).
+function comparator_mode(p, v, t, discharge_off)
     control_V = control_voltage(p)
-    if reset_V < p.vcc / 2 || v > control_V
+    return (v > control_V, v < control_V / 2, p.reset(t) < p.vcc / 2, discharge_off)
+end
+
+set_signal(p, t, mode) = mode[2] ? gate(gate(p.reset(t) / p.vcc)) : 0.0
+
+function target(p, t, u, mode)
+    if mode[1] || mode[3]
         return 0.0
-    elseif v < control_V / 2
-        return 1.0
     end
-    return latched ? 1.0 : 0.0
+    return min(1.0, set_signal(p, t, mode) + gate(u))
 end
 
-# 구간 시작 (t0, v0, u0), 래치 L, 목표 q에서 시각 t의 (v, u).
-function segment_values(p, t0, v0, u0, latched, target, t)
-    v_inf, tau = capacitor_law(p, latched)
-    return v_inf + (v0 - v_inf) * exp(-(t - t0) / tau), target + (u0 - target) * exp(-(t - t0) / DELAY)
-end
-
-function guard_values(p, v, u, t)
+function guards(p, x, t, mode)
     control_V = control_voltage(p)
-    return (v - control_V, control_V / 2 - v, p.vcc / 2 - p.reset(t), u - 0.5)
+    v, u = x
+    ratio = p.reset(t) / p.vcc
+    return (v - control_V, control_V / 2 - v, 0.5 - ratio, u - 0.5, u - 1 / 3, u - 2 / 3, ratio - 5 / 9,
+        ratio - 2 / 3, set_signal(p, t, mode) + gate(u) - 1)
 end
+
+function advance(p, x, mode, t0, t1)
+    if t1 <= t0
+        return copy(x)
+    end
+    v_inf, tau = capacitor_law(p, mode[4])
+    function rhs!(dx, y, t)
+        dx[1] = (v_inf - y[1]) / tau
+        dx[2] = (target(p, t, y[2], mode) - y[2]) / DELAY
+        return nothing
+    end
+    if t1 - t0 < 1e-12
+        # 이분법의 아주 짧은 구간은 오일러 한 걸음 (적분기 최소 걸음보다 짧음).
+        dx = zeros(2)
+        rhs!(dx, x, t0)
+        return x .+ (t1 - t0) .* dx
+    end
+    method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    return solve_ode(ODEProblem(rhs!, copy(x), (t0, t1)), method).x[:, end]
+end
+
+changed(g0, g1) = any(k -> sign(g0[k]) != sign(g1[k]) && g1[k] != 0, eachindex(g0))
 
 """
     timer_reference(name, times)
@@ -102,60 +131,38 @@ end
 """
 function timer_reference(name, times)
     p = case_parameters(name)
-    t0, v0, u0, latched = 0.0, 0.0, 0.0, false
-    target = target_logic(p, v0, p.reset(t0), latched)
-    stop_s = times[end]
-    grid = DELAY / 50
-    samples = Tuple{Float64, Float64, Float64}[]
-    next_sample = 1
-    t = t0
-    while next_sample <= length(times)
-        t_next = min(t + grid, stop_s)
-        v1, u1 = segment_values(p, t0, v0, u0, latched, target, t)
-        g1 = guard_values(p, v1, u1, t)
-        v2, u2 = segment_values(p, t0, v0, u0, latched, target, t_next)
-        g2 = guard_values(p, v2, u2, t_next)
-        crossed = findall(k -> sign(g1[k]) != sign(g2[k]) && g2[k] != 0, 1:4)
-        if isempty(crossed)
-            while next_sample <= length(times) && times[next_sample] <= t_next
-                ts = times[next_sample]
-                push!(samples, (ts, segment_values(p, t0, v0, u0, latched, target, ts)...))
-                next_sample += 1
-            end
-            t = t_next
-            continue
-        end
-        # 가장 이른 사건을 이분법으로 찾는다.
-        lo, hi = t, t_next
-        for _ in 1:80
-            mid = (lo + hi) / 2
-            vm, um = segment_values(p, t0, v0, u0, latched, target, mid)
-            gm = guard_values(p, vm, um, mid)
-            if any(k -> sign(g1[k]) != sign(gm[k]) && gm[k] != 0, 1:4)
-                hi = mid
-            else
-                lo = mid
-            end
-        end
-        while next_sample <= length(times) && times[next_sample] <= hi
-            ts = times[next_sample]
-            push!(samples, (ts, segment_values(p, t0, v0, u0, latched, target, ts)...))
-            next_sample += 1
-        end
-        ve, ue = segment_values(p, t0, v0, u0, latched, target, hi)
-        if sign(g1[4]) != sign(ue - 0.5)
-            latched = ue > 0.5
-        end
-        t0, v0, u0, t = hi, ve, ue, hi
-        # 사건 바로 뒤의 비교 결과로 목표를 정한다.
-        after = hi + 1e-15
-        target = target_logic(p, v0, p.reset(after), latched)
-    end
+    x = [0.0, 0.0]
+    mode = comparator_mode(p, 0.0, 0.0, false)
     reference = zeros(2, length(times))
-    for (k, (_, v, u)) in enumerate(samples)
-        source_V = p.vol + (p.voh - p.vol) * clamp(3u - 1, 0.0, 1.0)
-        reference[1, k] = v
-        reference[2, k] = source_V * RL / (RL + 8.0)
+    record(k, y) = (reference[1, k] = y[1];
+        reference[2, k] = (p.vol + (p.voh - p.vol) * gate(y[2])) * RL / (RL + 8.0))
+    record(1, x)
+    t = times[1]
+    for k in 2:length(times)
+        while true
+            g0 = guards(p, x, t, mode)
+            x1 = advance(p, x, mode, t, times[k])
+            if changed(g0, guards(p, x1, times[k], mode))
+                lo, hi = t, times[k]
+            else
+                x, t = x1, times[k]
+                break
+            end
+            for _ in 1:60
+                mid = (lo + hi) / 2
+                if changed(g0, guards(p, advance(p, x, mode, t, mid), mid, mode))
+                    hi = mid
+                else
+                    lo = mid
+                end
+            end
+            x_event = advance(p, x, mode, t, hi)
+            g1 = guards(p, x_event, hi, mode)
+            discharge_off = sign(g0[4]) != sign(g1[4]) ? x_event[2] > 0.5 : mode[4]
+            x, t = x_event, hi
+            mode = comparator_mode(p, x[1], t + 1e-15, discharge_off)
+        end
+        record(k, x)
     end
     return reference
 end
