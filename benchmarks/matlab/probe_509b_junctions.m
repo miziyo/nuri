@@ -8,6 +8,7 @@ function probe_509b_junctions(steps, output_folder)
 %   MA는 Nuri 습공기 표 (moist_air_basic_models('P0')의 매개변수)를 Moist Air Properties (MA)에 넣는다.
 % 단계 2: Rennels T-Junction (IL)의 흐름 비 0.05–0.95 스윕. radius와 smoothing_factor를 바꾼다.
 % 단계 3: Rennels T-Junction (IL), inertia 켬. A 유량 1 -> 1.5 kg/s 계단.
+% 단계 5 (509c): Y-Junction (IL) Idelchik 45°, 비 0.10–0.90 (0.02 간격), smoothing_factor 변경. Y, Cross 대화 상자 목록.
 % 단계 4: Custom T-Junction (MA) 밀도 진단. simlog와 운전점 변수 목록, 같은 저장조와 다른 저장조, 1과 0.2 kg/s.
 % 회로와 정상 스윕 방법은 probe_509_junctions.m과 같다.
 %   유량을 주는 포트마다 저장조 -> Flow Rate Source -> 접합부 포트. 남은 C 포트는 저장조에 바로 붙인다.
@@ -34,6 +35,9 @@ if any(steps == 3)
 end
 if any(steps == 4)
     step4_ma_diagnosis(output_folder);
+end
+if any(steps == 5)
+    step5_y_fine(output_folder);
 end
 end
 
@@ -135,6 +139,76 @@ for inertia = {'true', 'false'}
 end
 write_table(fullfile(output_folder, 'probe_509b_t_il_rennels_inertia_step.csv'), ...
     [{'t_s', 't_after_step_s'}, all_names], {}, [times, times - step_time, all_values]);
+end
+
+% ---------------------------------------------------------------- 단계 5 (509c)
+function step5_y_fine(output_folder)
+% Y-Junction (IL), Idelchik, 45°. B가 공통 포트, A는 주관, C는 가지. 비 = ṁ_C / ṁ_B, 총유량 1 kg/s.
+% DivergingFromB: A = -(1 - r), B = 1. ConvergingToB: A = 1 - r, B = -1. C는 저장조다.
+base = {'area_main', '0.01', 'area_main_unit', 'm^2', 'area_branch', '0.004', 'area_branch_unit', 'm^2', ...
+    'angle', '45', 'angle_unit', 'deg'};
+modes = {'DivergingFromB', 'ConvergingToB'};
+header = {'model', 'mode', 'angle_deg', 'side_ratio_1', 'mdot_A_in_kg_s', 'mdot_B_in_kg_s'};
+% 촘촘한 스윕 (기본 smoothing_factor 0.01, saturation_ratio 0.2)
+ratios = 0.10:0.02:0.90;
+[rows, labels, var_names] = y_points(base, modes, ratios);
+write_table(fullfile(output_folder, 'probe_509c_y_il_fine.csv'), [header, var_names], labels, rows);
+% smoothing_factor 0, 0.01, 0.1에서 비 0.3, 0.5, 0.7
+all_rows = [];
+all_labels = {};
+for smoothing = [0 0.01 0.1]
+    try
+        [rows, labels, var_names] = y_points([base, {'smoothing_factor', num2str(smoothing, 17)}], modes, [0.3 0.5 0.7]);
+    catch failure
+        fprintf('smoothing_factor %g 실패: %s\n', smoothing, failure.message);
+        continue
+    end
+    all_rows = [all_rows; [rows(:, 1:2), repmat(smoothing, size(rows, 1), 1), rows(:, 3:end)]]; %#ok<AGROW>
+    all_labels = [all_labels; labels]; %#ok<AGROW>
+end
+write_table(fullfile(output_folder, 'probe_509c_y_il_smoothing.csv'), ...
+    [header(1:4), {'smoothing_factor_1'}, header(5:6), var_names], all_labels, all_rows);
+% 대화 상자 매개변수와 기본값 (Y, Cross)
+model = 'probe_509c_dialog';
+if bdIsLoaded(model)
+    close_system(model, 0);
+end
+new_system(model);
+file_id = fopen(fullfile(output_folder, 'probe_509c_dialog_parameters.csv'), 'w');
+fprintf(file_id, 'block,parameter,default\n');
+for kind = {'Y', 'Cross'}
+    block = [model '/' kind{1}];
+    add_block(sprintf('SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/%s-Junction (IL)', kind{1}), block);
+    names = fieldnames(get_param(block, 'DialogParameters'));
+    for k = 1:numel(names)
+        if endsWith(names{k}, '_conf')
+            continue
+        end
+        fprintf(file_id, '%s-Junction (IL),%s,"%s"\n', kind{1}, names{k}, get_param(block, names{k}));
+    end
+end
+fclose(file_id);
+close_system(model, 0);
+end
+
+function [rows, labels, var_names] = y_points(params, modes, ratios)
+% 비마다 0.1 s 동안 유량을 둔 정상 점. 열: 각도, 비, A 유량, B 유량, 변수들.
+points = [];
+labels = {};
+ratio_column = [];
+for mode = modes
+    for r = ratios
+        if strcmp(mode{1}, 'DivergingFromB')
+            points(end + 1, :) = [-(1 - r), 1]; %#ok<AGROW>
+        else
+            points(end + 1, :) = [(1 - r), -1]; %#ok<AGROW>
+        end
+        labels(end + 1, :) = {'Idelchik', mode{1}}; %#ok<AGROW>
+        ratio_column(end + 1, 1) = r; %#ok<AGROW>
+    end
+end
+[values, var_names] = sweep('IL', 'Y', params, {'A', 'B'}, 'C', points, struct());
+rows = [repmat(45, size(points, 1), 1), ratio_column, points, values];
 end
 
 % ---------------------------------------------------------------- 단계 4
