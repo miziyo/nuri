@@ -4,12 +4,25 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311t·311u (Tap-Changing, Phase-Shifting Transformer) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311v (Nonlinear Transformer 2권선·3권선) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 225/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (62개).
-- 마지막 묶음 311t·311u: `tap_changing_transformer.jl` (`TapChangingTransformer`, 단상, 제어 입력, 모드 = 탭 − 최소 탭,
+- Electrical 227/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (60개).
+- 마지막 묶음 311v: `nonlinear_transformers.jl` (`NonlinearTransformer`, `ThreeWindingNonlinearTransformer`, 합성).
+  자화 가지는 310g `NonlinearInductor` (R_m 병렬, 1차 쪽), 권선 직렬은 R + (L ∥ G). 회로 연결은 PC 측정
+  (`lib_electrical_nonlinear_transformer_probe.m`)으로 정했다 (docs/tasks/311v). 열린 권선은 L·G ≈ 1e-13 s라 BDF만 쓴다.
+- 다음 작업 311w: `NonlinearInductor`에 자화 방식 Smooth와 히스테리시스를 더한다 (Nonlinear Inductor·변압기 둘 다 얻음).
+  PC가 정리한 식 (자기 말):
+  Smooth = 대칭으로 펼친 자속→전류 표에 modified Akima (MATLAB makima), 밖은 끝 기울기 직선.
+  Jiles-Atherton: B = μ₀(H + M), M = c M_an + (1−c) M_irr, M_an = M_s L(H_e/a) (L = Langevin), H_e = H + αM,
+  δ = sign(dH/dt), D = M_an − M_irr, M' = (M_s/a) L'(H_e/a). D δ > 0이면 dM/dH = [c M' + (1−c) D/(Kδ − αD)] / (1 − α c M'),
+  아니면 dM/dH = c M'. M_s, a는 반복으로: χ = dBdH0/μ₀ − 1, M1 = B1/μ₀ − H1, a = H1/10, M_s = 3χa,
+  |M_s L(H1/a) − M1| < 0.001 M1이면 멈춤, 아니면 a ← M1/(3χ L(H1/a)) (기본 a = 111.7431). dM/dH가 유한하지 않으면 오류.
+  검증 기록: `simscape_lib_electrical_nonlinear_transformer_no_load.csv`의 flux_current_smooth, bh_smooth, hysteresis,
+  hysteresis_minor (60 Hz 9 V + 420 Hz 40 V), hysteresis_other (alpha 2e-4, c 0.2, K 300, H1 600, B1 1.3, dBdH0 0.008).
+  열 = case, t_s, v1_V, i1_A, v2_V, i_m_A, flux_Wb, B_T, H_A_m, M_A_m. 설정은 311v 시험 모델과 같다.
+- 앞 묶음 311t·311u: `tap_changing_transformer.jl` (`TapChangingTransformer`, 단상, 제어 입력, 모드 = 탭 − 최소 탭,
   상승 감시 함수 2개), `phase_shifting_transformer.jl` (`PhaseShiftingTransformer`, 12/18/24/48펄스 단권 변압기, 합성).
   둘 다 PC 측정 (`lib_electrical_shifting_tap_probe.m`)으로 식을 찾았다 (docs/tasks/311t, 311u). PC 문장의 "ΣN²"처럼
   모호한 식은 측정 행렬에 맞춰 보며 고른다 (여기서는 권수 제곱의 합).
@@ -37,7 +50,7 @@
   고리가 직렬로 있다 (`eddy_return`). Δ 방향, pu 기준, 영상 릴럭턴스, 권선 수 가정은 맞음. Simscape 비교 때 시작 자속·전류는
   0으로 지정해야 한다 (블록 기본은 지정 안 함). 기준해 주의: 5다리 + R_m이면 L이 특이 → 영공간을 뺀 좌표로 푼다.
   기록이 오면 CSV를 병합하고 bench의 SIMSCAPE_LIMIT을 좁힌다. 차이가 나면 PC 보고의 원인대로 고친다.
-- 다음 작업 번호 311v. 다음 할 일: Nonlinear Transformer (단상·3권선, 포화), 변압기 포화 선택지 (문서 식 먼저 WebFetch:
+- 그 뒤: 3상 변압기 포화 선택지 (문서 식 먼저 WebFetch:
   https://www.mathworks.com/help/sps/ref/<블록 이름 소문자 붙임>.html). 변압기 부품은 `composite_parts`에 상마다 다리를 더한다.
   Battery 남은 2개는 Array of Electrical/Thermal Nodes Connector (벡터 포트라 Gate Multiplexer와 함께 미룸).
   남은 다른 블록은 대부분 문서 식이 없어 PC 블랙박스 측정이 먼저다 (Fully Differential Op-Amp, Simplified Generator,
@@ -303,6 +316,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311s Zigzag-Delta-Wye Transformer | 1 | 단자 어드미턴스 3e-12 (10가지) | 통과 (누설 + R_m 조합은 Simscape가 멈춰 없음) |
 | 311t Tap-Changing Transformer | 1 | 어드미턴스 8e-16, 탭 논리 6가지 | 통과 |
 | 311u Phase-Shifting Transformer | 1 | 어드미턴스 6.4e-11 (48펄스 7.5e-6) | 통과 |
+| 311v Nonlinear Transformer, Three-Winding Nonlinear Transformer | 2 | 어드미턴스 2.5e-15, 무부하 7사례 2.1e-5 | 통과 (Smooth·히스테리시스는 311w) |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
