@@ -23,11 +23,14 @@ Codex, Claude, agy 같은 에이전트가 Nuri를 조작하는 방법이다. 저
 - 한 에이전트만 연결하려면 `--agents codex`처럼 적는다. 이미 있는 설정 파일의 다른 내용은 바꾸지 않는다.
 - 설정 파일에는 이 컴퓨터의 경로가 들어간다. Nuri 폴더나 프로젝트 폴더를 옮기면 `connect`를 다시 친다. 다른 사람과 함께 쓰는 저장소에는 넣지 않는다.
 - Nuri를 새로 받은 뒤에도 `connect`를 한 번 친다. 에이전트가 켜지기 전에 미리 컴파일이 끝난다.
+- 바깥 프로그램의 자리 (`NURI_CAD_PYTHON`, `NURI_GMSH_PATH`, `NURI_OPENCOURANT_PATH`)와 `JULIA_DEPOT_PATH`가 정해져 있으면 설정 파일에 함께 적는다. Codex는 다른 환경 변수를 서버에 넘기지 않기 때문이다. 이 값을 바꾸면 `connect`를 다시 친다.
 - 다른 MCP 프로그램에서는 `julia --startup-file=no --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl mcp --project <프로젝트 폴더>`를 stdio 서버로 적는다.
 
 ## 차례
 
 MCP에서는 이름이 `solver_list`처럼 붙는다. 명령줄에서는 `solver list`처럼 띄어 쓴다.
+
+형상부터 만들려면 `docs/cad.md`의 차례를 먼저 따른다.
 
 1. `solver list`로 풀 수 있는 해석을 본다.
 2. `solver describe <솔버>`로 케이스에 적을 키, 단위, 기본값, 예제를 본다.
@@ -55,6 +58,10 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `solver_list`, `solver_describe` | 솔버와 케이스 키 | 없음 |
 | `block_list`, `block_describe` | 1D 블록과 회로망 부품 | 없음 |
 | `shape_inspect` | STEP, STL, 케이스의 형상: 크기, 부피, 면 | 없음 |
+| `feature_describe` | CAD 모델에 쓸 수 있는 작업과 예제 (`docs/cad.md`) | 없음 |
+| `model_create`, `parameter_set`, `feature_set`, `feature_remove` | CAD 모델을 쓰고, 치수와 작업을 고친다 | 모델 파일 |
+| `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
+| `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
 | `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |

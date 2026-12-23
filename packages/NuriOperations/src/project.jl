@@ -75,6 +75,9 @@ function change_files(change, project::Project)
     return mkpidlock(change, joinpath(folder, "change.lock"); stale_age=10, poll_interval=0.1)
 end
 
+# 파일을 읽고 고치는 조작을 한 번에 하나만 돌게 한다.
+one_at_a_time(handler) = (project, input) -> change_files(() -> handler(project, input), project)
+
 # 되돌리기 기록과 풀이 결과는 git에 넣지 않는다.
 function ignore_own_folder(folder::AbstractString)
     path = joinpath(folder, ".gitignore")

@@ -28,9 +28,7 @@ function replace_case(project::Project, full, before, after, author, summary)
     end
 end
 
-case_undo(project::Project, input) = change_files(() -> undo_case(project, input), project)
-
-function undo_case(project::Project, input)
+function case_undo(project::Project, input)
     full = case_file(project, input["path"])
     current = read_case_text(full)
     check_revision(current, input["revision"], input["path"])

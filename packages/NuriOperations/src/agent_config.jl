@@ -6,6 +6,11 @@ const AGENT_CONFIG_PATHS = ("claude" => ".mcp.json", "codex" => joinpath(".codex
 # Codex의 기본 한도 (시작 10 s, 조작 60 s) 가운데 시작이 짧다. Nuri를 고친 뒤 처음 켤 때는 미리 컴파일하느라 몇 분 걸린다.
 const CODEX_START_LIMIT_S = 600
 
+# Codex는 정해 둔 환경 변수만 서버에 넘긴다. Nuri가 읽는 변수는 설정 파일에 적어 준다.
+const PASSED_VARIABLES = ("NURI_CAD_PYTHON", "NURI_GMSH_PATH", "NURI_OPENCOURANT_PATH", "JULIA_DEPOT_PATH")
+
+passed_environment() = Dict{String, Any}(name => ENV[name] for name in PASSED_VARIABLES if !isempty(get(ENV, name, "")))
+
 # juliaup의 julia는 판이 바뀌어도 자리가 같으므로, 지금 도는 실행 파일보다 먼저 쓴다.
 function julia_path()
     found = Sys.which("julia")
@@ -21,7 +26,7 @@ end
     connect_agents(folder; agents=["claude", "codex", "agy"]) -> Vector{String}
 
 프로젝트 폴더에 에이전트의 MCP 설정 파일을 쓰고 그 경로를 돌려준다.
-이미 있는 파일에서는 `nuri` 서버의 `command`와 `args`만 바꾸고 나머지는 그대로 둔다.
+이미 있는 파일에서는 `nuri` 서버의 `command`, `args`, Nuri가 읽는 환경 변수만 바꾸고 나머지는 그대로 둔다.
 Codex에는 시작을 기다리는 시간이 없을 때만 함께 적는다.
 """
 function connect_agents(folder::AbstractString; agents::AbstractVector{<:AbstractString}=[agent for (agent, _) in AGENT_CONFIG_PATHS])
@@ -62,12 +67,19 @@ function json_config_text(text, command, arguments, path)
     server = get!(servers, "nuri", Dict{String, Any}())
     server["command"] = command
     server["args"] = arguments
+    environment = passed_environment()
+    if !isempty(environment)
+        server["env"] = merge(get(server, "env", Dict{String, Any}()), environment)
+    end
     return json_text(config; indent=2) * "\n"
 end
 
 function codex_config_text(text, command, arguments)
     edits = [Dict{String, Any}("set" => "mcp_servers.nuri.command", "value" => command),
              Dict{String, Any}("set" => "mcp_servers.nuri.args", "value" => arguments)]
+    for (name, value) in sort!(collect(passed_environment()); by=first)
+        push!(edits, Dict{String, Any}("set" => "mcp_servers.nuri.env.$(name)", "value" => value))
+    end
     config = TOML.parse(text)
     # 적지 않으면 Codex는 1초만 기다리고 Nuri의 도구 없이 시작한다. 0이면 startup_timeout_sec까지 기다린다.
     if !haskey(config, "mcp_optional_startup_grace_ms")

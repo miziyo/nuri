@@ -93,10 +93,10 @@ end
 @testset "MCP: 프로세스로 켠 서버" begin
     mktempdir() do folder
         write(joinpath(folder, "a.toml"), example_text(joinpath("heat3d", "chip_plate_defeaturing.toml")))
-        # 조작이 표준 출력에 찍는 글이 섞이지 않는지 보려고, 찍는 조작을 하나 더한다.
+        # 조작이 표준 출력에 찍는 글이 섞이지 않는지, 조작이 켠 프로그램이 표준 입력을 가로채지 않는지 보려고 조작을 하나 더한다.
         script = """
             using NuriOperations
-            noisy(project, input) = (println("noise"); ccall(:puts, Cint, (Cstring,), "noise from C"); Libc.flush_cstdio(); record("ok" => true))
+            noisy(project, input) = (println("noise"); ccall(:puts, Cint, (Cstring,), "noise from C"); Libc.flush_cstdio(); run(`\$(Base.julia_cmd()) --startup-file=no -e "read(stdin)"`); record("ok" => true))
             register_operation!(Operation("noise_make", "찍는다", InputField[], noisy; read_only=true))
             exit(mcp_cli(["--project", ARGS[1]]))
             """
@@ -111,8 +111,9 @@ end
         send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}""")
         send(mcp_line(4, "ping"))
         send(mcp_line(5, "tools/call", Dict("name" => "noise_make")))
-        order = [parse_json(readline(server))["id"] for _ in 1:3]
-        @test order == [4, 5, 2]
+        send(mcp_line(6, "ping"))
+        order = [parse_json(readline(server))["id"] for _ in 1:4]
+        @test order[1] == 4 && sort(order) == [2, 4, 5, 6]
         close(server.in)
         @test isempty(read(server, String))
         wait(server)
@@ -131,6 +132,11 @@ end
         @test claude["command"] == codex["command"] && claude["args"] == codex["args"]
         @test TOML.parsefile(paths[2])["mcp_optional_startup_grace_ms"] == 0
         @test isfile(claude["command"]) && isfile(claude["args"][3]) && claude["args"][end] == realpath(folder)
+        withenv("NURI_CAD_PYTHON" => "C:\\cad\\python.exe") do
+            connect_agents(folder)
+            @test parse_json(read(paths[1], String))["mcpServers"]["nuri"]["env"]["NURI_CAD_PYTHON"] == "C:\\cad\\python.exe"
+            @test TOML.parsefile(paths[2])["mcp_servers"]["nuri"]["env"]["NURI_CAD_PYTHON"] == "C:\\cad\\python.exe"
+        end
         before = read.(paths, String)
         connect_agents(folder)
         @test read.(paths, String) == before
