@@ -43,11 +43,11 @@ function interpolate(values, order, point)
     return total / weight
 end
 
-# 바닥 첫 칸 층에서 f가 1/2을 지나는 가장 먼 x (칸 단위).
+# 바닥 첫 칸 층에서 f가 1/2을 지나는 가장 먼 x (칸 단위). 마지막 칸까지 젖으면 벽의 자리다.
 function front_position(row)
     last_wet = findlast(>=(0.5), row)
     if last_wet == length(row)
-        return last_wet - 0.5
+        return Float64(last_wet)
     end
     return last_wet - 0.5 + (row[last_wet] - 0.5) / (row[last_wet] - row[last_wet + 1])
 end
