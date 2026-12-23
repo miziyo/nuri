@@ -59,11 +59,11 @@ export function show(body, app) {
       if (chosen) file.edit(...Object.entries(chosen.case).map(([key, value]) => ({ set: `material.${key}`, value })));
     } }, make('option', { value: '', selected: !same, disabled: true }, file.data.material ? '직접 적은 값' : '재질을 고르십시오'),
       ...materials.map((entry) => make('option', { value: entry.name, selected: entry === same }, entry.description)));
-    const save = (key) => (value) => {
-      const edits = value === null ? (now[key] === undefined ? [] : [{ remove: `material.${key}` }]) : [{ set: `material.${key}`, value }];
-      if (now.name !== undefined) edits.push({ remove: 'material.name' }); // 값을 고치면 표의 재질이 아니다.
-      return edits.length && file.edit(...edits);
-    };
+    const save = (key) => (value) => file.edit(({ material = {} }) => {
+      const edits = value === null ? (material[key] === undefined ? [] : [{ remove: `material.${key}` }]) : [{ set: `material.${key}`, value }];
+      if (material.name !== undefined) edits.push({ remove: 'material.name' }); // 값을 고치면 표의 재질이 아니다.
+      return edits;
+    });
     const values = make('details', { open: Boolean(file.data.material) && !same }, make('summary', {}, '값 보기와 고치기'),
       ...MATERIAL_KEYS.map(([key, text, unit, scale]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, `${text}${unit ? ` (${unit})` : ''}`), input(text, now[key], scale, save(key), { min: 0 }))),
       same ? weak(`${same.limits}. 출처: ${same.source}`) : weak('항복 강도는 풀이에는 쓰지 않고 결과를 판정할 때 씁니다.'));
@@ -84,19 +84,31 @@ export function show(body, app) {
     return isDone;
   }
 
+  // 조건 하나를 고친다. editsFrom: 지금의 조건 -> 고치기 목록. 앞의 고치기로 그 자리에 다른 조건이 오면 아무것도 하지 않는다.
+  const editEntry = (kind, entry, index, editsFrom) => file.edit((data) => {
+    const current = data[kind]?.[index];
+    return current && facesText(current) === facesText(entry) ? editsFrom(current) : [];
+  });
+
   function card(kind, entry, index, ...content) {
     const place = `${kind}[${index + 1}]`, faces = facesOf(app, entry), title = facesText(entry);
-    const change = () => file.edit(...['face', 'axis', 'value', 'region_min', 'region_max'].filter((key) => entry[key] !== undefined).map((key) => ({ remove: `${place}.${key}` })), { set: `${place}.faces`, value: chosenValue() });
+    const change = () => {
+      const value = chosenValue();
+      return editEntry(kind, entry, index, (current) => [...['face', 'axis', 'value', 'region_min', 'region_max'].filter((key) => current[key] !== undefined).map((key) => ({ remove: `${place}.${key}` })), { set: `${place}.faces`, value }]);
+    };
     return make('div', { className: `card ${kind}` }, make('strong', {}, title), ...content, faces.length ? null : make('p', { className: 'warning' }, '이 면을 형상에서 찾지 못했습니다.'),
       make('div', { className: 'row' }, button('면 보기', () => app.select(faces), { disabled: !faces.length, 'aria-label': `${title} 보기` }),
         button('고른 면으로', change, { disabled: !app.selected.length, title: '이 조건을 지금 고른 면으로 옮깁니다', 'aria-label': `${title} 대신 고른 면으로` }),
-        button('지우기', () => file.edit({ remove: place }), { 'aria-label': `${kind === 'fixed' ? '고정' : '하중'} ${index + 1} 지우기` })));
+        button('지우기', () => editEntry(kind, entry, index, () => [{ remove: place }]), { 'aria-label': `${kind === 'fixed' ? '고정' : '하중'} ${index + 1} 지우기` })));
   }
 
   function drawFixed() {
     const cards = fixedOf(app).map((entry, index) => {
       const held = entry.components ?? AXES;
-      const toggle = (axis) => file.edit({ set: `fixed[${index + 1}].components`, value: AXES.filter((other) => (other === axis) !== held.includes(other)) });
+      const toggle = (axis) => editEntry('fixed', entry, index, (current) => {
+        const value = AXES.filter((other) => (other === axis) !== (current.components ?? AXES).includes(other));
+        return value.length ? [{ set: `fixed[${index + 1}].components`, value }] : [];
+      });
       const moves = entry.displacement?.some((value) => value) ? weak(`정해진 변위: ${entry.displacement.map((value) => short(value * 1000)).join(', ')} mm`) : null;
       return card('fixed', entry, index, make('div', { className: 'row' }, make('span', { className: 'weak' }, '묶을 방향'), ...AXES.map((axis) => make('label', {},
         make('input', { type: 'checkbox', checked: held.includes(axis), disabled: held.length === 1 && held[0] === axis, 'aria-label': `고정 ${index + 1}의 ${axis} 방향`, onchange: () => toggle(axis) }), axis))), moves);
@@ -110,10 +122,10 @@ export function show(body, app) {
     for (const [key, text, unit, scale] of [['force', '힘', 'N', 1], ['traction', '면적당 힘', 'MPa', 1e6]]) {
       if (Array.isArray(entry[key])) {
         return AXES.map((axis, at) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, `${text} ${axis} (${unit})`),
-          input(`하중 ${index + 1}의 ${axis} 방향 ${text}`, entry[key][at], scale, (value) => file.edit({ set: `${place}.${key}`, value: entry[key].map((old, other) => (other === at ? value ?? 0 : old)) }))));
+          input(`하중 ${index + 1}의 ${axis} 방향 ${text}`, entry[key][at], scale, (value) => editEntry('load', entry, index, (current) => [{ set: `${place}.${key}`, value: current[key].map((old, other) => (other === at ? value ?? 0 : old)) }]))));
       }
     }
-    return [make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '압력 (MPa, 음수는 당김)'), input(`하중 ${index + 1}의 압력`, entry.pressure, 1e6, (value) => value !== null && file.edit({ set: `${place}.pressure`, value })))];
+    return [make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '압력 (MPa, 음수는 당김)'), input(`하중 ${index + 1}의 압력`, entry.pressure, 1e6, (value) => value !== null && editEntry('load', entry, index, () => [{ set: `${place}.pressure`, value }])))];
   }
 
   // 새 하중의 값은 케이스에 적기 전까지 여기에 둔다.

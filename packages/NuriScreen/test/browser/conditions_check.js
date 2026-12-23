@@ -139,6 +139,24 @@ async function main() {
       assert.equal((await read()).load[0].pressure, -50e6);
       problems.splice(0, problems.length, ...problems.filter((text) => !text.includes('409')));
     });
+    await step('이어서 고친 값과 늦게 온 답이 다른 내용을 지우지 않는다', async () => {
+      const { revision } = await operation('case_read', { path: casePath });
+      await operation('case_edit', { path: casePath, revision, edits: [{ append: 'load', value: { faces: [1], force: [0, 0, 0] } }], author: 'gui' });
+      const force = (axis) => conditions.getByLabel(`하중 3의 ${axis} 방향 힘`);
+      await force('x').waitFor();
+      // 첫 고치기가 끝나기 전에 두 번째 값을 적는다.
+      await page.evaluate(() => { for (const [axis, value] of [['x', 100], ['y', 200]]) { const box = document.querySelector(`[aria-label="하중 3의 ${axis} 방향 힘"]`); box.value = value; box.dispatchEvent(new Event('change', { bubbles: true })); } });
+      await written((data) => data.load[2].force[1] === 200);
+      assert.deepEqual((await read()).load[2].force, [100, 200, 0]);
+      // 지우기를 두 번 이어서 눌러도 하나만 지운다.
+      await page.evaluate(async () => { await window.nuri.case.waiting; const button = document.querySelector('[aria-label="하중 1 지우기"]'); button.click(); button.click(); await window.nuri.case.waiting; });
+      assert.equal((await read()).load.length, 2);
+      assert.deepEqual((await read()).load[1].force, [100, 200, 0]);
+      // 고치는 사이에 다른 파일을 열면 그 파일이 열린 채로 있다.
+      await page.evaluate(async () => { const { nuri } = window; const edit = nuri.case.edit({ set: 'load[2].force', value: [1, 2, 3] }); const open = nuri.open('parts/bracket.step'); await Promise.all([edit, open]); await nuri.case.waiting; });
+      assert.deepEqual(await page.evaluate(() => [window.nuri.shape.path, window.nuri.case.path]), ['parts/bracket.step', '']);
+      assert.deepEqual((await read()).load[1].force, [1, 2, 3]);
+    });
     await step('이름이 있는 면은 이름으로 적는다', async () => {
       await page.click('[data-path="parts/bracket.step"]');
       await conditions.getByRole('button', { name: '구조 해석 만들기' }).click();

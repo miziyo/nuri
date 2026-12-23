@@ -41,6 +41,7 @@ class App extends EventTarget {
 
   async open(path, keepCamera = false) {
     const turn = this.opening = (this.opening ?? 0) + 1;
+    this.target = path; // 열려는 파일. 늦게 온 다른 파일의 답은 버린다.
     if (!keepCamera) this.message('형상을 읽는 중입니다…');
     try {
       const shape = await call('shape_mesh', { path });
@@ -51,6 +52,7 @@ class App extends EventTarget {
         return { mesh: { ...mesh, index }, buffer: await reply.arrayBuffer() };
       }));
       if (turn !== this.opening) return;
+      this.target = shape.path;
       await this.case.read(shape.path);
       if (turn !== this.opening) return;
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
