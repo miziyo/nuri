@@ -23,7 +23,8 @@ batt_lib 소스는 PC에 평문으로 있다. 원문은 공개 저장소에 넣�
 - 기본 OCV 표: Simscape 기본 표는 MathWorks 데이터라 넣지 않았다. Nuri 기본은 매끈한 자체 곡선 (`bsp_default_ocv`).
   사용자는 `anode_ocv_points`, `anode_ocv_V` 등으로 표를 넣는다.
 - 고장 선택지 (+ 쪽 직렬 1e5 Ω)와 범위 밖 오류 정지가 없다.
-- 도금 고갈 규칙: 사양은 "n_rev ≤ 0이면 모두 0"이지만 그대로 두면 도금이 시작될 수 없다. 벗김 (j* < 0)에만 적용했다 (가정).
+- 도금 고갈 규칙 (n_rev ≤ 0이면 0)은 벗김 (j* < 0)에만 적용한다. PC가 Simscape 블록 안 도금 전류를 꺼내 확인했다
+  (S2 9,333 시점, 1.3e-11 A/m² 안).
 
 ## 시험 모델 (`benchmarks/lib_electrical/battery_single_particle_fixtures.jl`)
 
@@ -33,4 +34,4 @@ batt_lib 소스는 PC에 평문으로 있다. 원문은 공개 저장소에 넣�
 ## 합격 기준
 
 - 같은 식을 따로 쓴 상미분 방정식 (DOPRI5 rtol 1e-12) 대비 DOPRI5 1e-9, BDF 1e-6 (온도는 상승분 기준 상대 오차).
-- Simscape 기록이 생기면 비교 (지금 한계 1e-4).
+- Simscape (R2026a) 기록 대비 1e-6 (관측 DOPRI5 2.2e-9, BDF 3.7e-7). 전압·온도는 도금량에 둔감하다.

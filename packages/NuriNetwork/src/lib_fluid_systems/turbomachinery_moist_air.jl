@@ -19,7 +19,11 @@ T_2: h_m(T_2, x_w,I) + (ṁ / (S_B ρ(p_B, T_2)))² / 2 = ht_I (등엔트로피 
 struct MoistAirTurbomachine{M} <: Component
     machine::M
     air::MoistAirProperties
+    # 등엔트로피 용적형의 C를 정하는 공칭 입구 (상대 습도, 압력 [Pa], 온도 [K], 부피 효율). 다른 기계는 쓰지 않는다.
+    nominal_inlet::NTuple{4,Float64}
 end
+
+MoistAirTurbomachine(machine, air) = MoistAirTurbomachine(machine, air, (0.5, 101325.0, 293.15, 0.95))
 
 const CompressorMA = MoistAirTurbomachine{CompressorG}
 const TurbineMA = MoistAirTurbomachine{TurbineG}
@@ -58,27 +62,37 @@ vr_n = pr_n T_n / T_out, C = (1 − η_v,n) / (vr_n − 1).
 """
 function PositiveDisplacementCompressorMA(; nominal_inlet_relative_humidity=0.5, nominal_inlet_pressure_Pa=101325,
         keywords...)
-    machine = PositiveDisplacementCompressorG(; keywords...)
-    air = DEFAULT_MOIST_AIR
-    if machine.isentropic
-        nominal_temperature = Float64(get(keywords, :nominal_inlet_temperature_K, 293.15))
-        nominal_efficiency = Float64(get(keywords, :nominal_volumetric_efficiency, 0.95))
-        relative_humidity = positive_liquid_parameter(nominal_inlet_relative_humidity, :nominal_inlet_relative_humidity)
-        nominal_pressure = positive_liquid_parameter(nominal_inlet_pressure_Pa, :nominal_inlet_pressure_Pa)
-        humidity = moist_air_specific_humidity(air, nominal_pressure, nominal_temperature, :relative_humidity,
-            relative_humidity)
-        entropy_rise = moist_air_gas_constant(air, humidity) * log(machine.nominal_pressure_ratio)
-        isentropic_temperature = moist_air_isentropic_temperature(air, nominal_temperature, humidity, entropy_rise)
-        inlet_enthalpy = moist_air_enthalpy(air, nominal_temperature, humidity)
-        outlet_enthalpy = inlet_enthalpy +
-            (moist_air_enthalpy(air, isentropic_temperature, humidity) - inlet_enthalpy) / machine.isentropic_efficiency
-        outlet_temperature = moist_air_temperature_from_enthalpy(air, outlet_enthalpy, humidity)
-        volume_ratio = machine.nominal_pressure_ratio * nominal_temperature / outlet_temperature
-        fields = [getfield(machine, name) for name in fieldnames(PositiveDisplacementCompressorG)]
-        fields[5] = (1 - nominal_efficiency) / (volume_ratio - 1)
-        machine = PositiveDisplacementCompressorG(fields...)
+    relative_humidity = Float64(nominal_inlet_relative_humidity)
+    if !isfinite(relative_humidity) || relative_humidity < 0 || relative_humidity > 1
+        throw(ArgumentError("nominal_inlet_relative_humidity must be in [0, 1]"))
     end
-    return MoistAirTurbomachine(machine, air)
+    nominal_pressure = positive_liquid_parameter(nominal_inlet_pressure_Pa, :nominal_inlet_pressure_Pa)
+    machine = PositiveDisplacementCompressorG(; keywords...)
+    nominal_temperature = Float64(get(keywords, :nominal_inlet_temperature_K, 293.15))
+    nominal_efficiency = Float64(get(keywords, :nominal_volumetric_efficiency, 0.95))
+    nominal_inlet = (relative_humidity, nominal_pressure, nominal_temperature, nominal_efficiency)
+    return MoistAirTurbomachine(moist_air_displacement_calibration(machine, DEFAULT_MOIST_AIR, nominal_inlet),
+        DEFAULT_MOIST_AIR, nominal_inlet)
+end
+
+# 등엔트로피 용적형의 C를 주어진 습공기 물성과 공칭 입구로 다시 정한다 (폴리트로픽은 그대로).
+function moist_air_displacement_calibration(machine::PositiveDisplacementCompressorG, air, nominal_inlet)
+    if !machine.isentropic
+        return machine
+    end
+    relative_humidity, nominal_pressure, nominal_temperature, nominal_efficiency = nominal_inlet
+    humidity = moist_air_specific_humidity(air, nominal_pressure, nominal_temperature, :relative_humidity,
+        relative_humidity)
+    entropy_rise = moist_air_gas_constant(air, humidity) * log(machine.nominal_pressure_ratio)
+    isentropic_temperature = moist_air_isentropic_temperature(air, nominal_temperature, humidity, entropy_rise)
+    inlet_enthalpy = moist_air_enthalpy(air, nominal_temperature, humidity)
+    outlet_enthalpy = inlet_enthalpy +
+        (moist_air_enthalpy(air, isentropic_temperature, humidity) - inlet_enthalpy) / machine.isentropic_efficiency
+    outlet_temperature = moist_air_temperature_from_enthalpy(air, outlet_enthalpy, humidity)
+    volume_ratio = machine.nominal_pressure_ratio * nominal_temperature / outlet_temperature
+    fields = [getfield(machine, name) for name in fieldnames(PositiveDisplacementCompressorG)]
+    fields[5] = (1 - nominal_efficiency) / (volume_ratio - 1)
+    return PositiveDisplacementCompressorG(fields...)
 end
 
 # h_m(T, x_w) = h를 T에 대해 푼다 (표의 선형 보간이므로 칸을 찾아 직접 푼다).
@@ -95,7 +109,14 @@ function moist_air_temperature_from_enthalpy(air, enthalpy, humidity)
 end
 
 with_domain_parameters(component::MoistAirTurbomachine, port_parameters) =
-    MoistAirTurbomachine(component.machine, port_parameters[1])
+    MoistAirTurbomachine(component.machine, port_parameters[1], component.nominal_inlet)
+
+# 등엔트로피 용적형은 연결된 습공기 물성으로 C를 다시 정한다.
+function with_domain_parameters(component::MoistAirTurbomachine{PositiveDisplacementCompressorG}, port_parameters)
+    air = port_parameters[1]
+    machine = moist_air_displacement_calibration(component.machine, air, component.nominal_inlet)
+    return MoistAirTurbomachine(machine, air, component.nominal_inlet)
+end
 
 port_domains(::MoistAirTurbomachine) = (MOIST_AIR_TWO_PORTS..., MechanicalRotational, MechanicalRotational)
 port_node_suffixes(::MoistAirTurbomachine) = (MOIST_AIR_TWO_PORT_SUFFIXES..., "", "")
@@ -353,7 +374,8 @@ end
     EjectorMA(; keywords...)
 
 습공기 이젝터 (Simscape Ejector (MA))다. 키워드는 `EjectorG`와 같다. 포트는 (A 1차, B 출구, S 2차) 습공기 포트다.
-기체 이젝터의 식을 흐름마다 입구 절점의 혼합 물성으로 쓴다: R = R_m(x_w), c_p = c_p,m(T_0, x_w).
+기체 이젝터의 식에서 밀도와 속도는 흐름마다 자기 R_m(x_w)을 쓰고, γ는 두 입구 흐름을 섞은 상태 하나로 정한다
+(T_mix = ṁ⁺ 가중 평균 온도, x_mix = x_w,I, γ = c_p,m / (c_p,m − R_m)).
 혼합 흐름의 R, c_p는 질량 가중 평균이다. 수증기는 응결 없이 섞인다.
 내부 미지수: (1) ṁ_A, (2) ṁ_S, (3) p_m, (4) Φ_A, (5) Φ_B, (6) Φ_S, (7) ht_I, (8) ṁ_w,A, (9) ṁ_w,S, (10) x_w,I.
 """
