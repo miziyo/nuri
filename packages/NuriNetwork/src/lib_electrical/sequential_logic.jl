@@ -77,22 +77,33 @@ end
 
 """
     SRLatch(; low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0, high_output_V=5,
-            output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+            output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low, output_feedback=true)
 
-S-R Latch다. 포트 (S, R, Q). 진리표: S = 0, R = 0이면 Qₙ = Qₙ₋₁, R = 1이면 Qₙ = 0 (S = 1, R = 1 포함),
-S = 1, R = 0이면 Qₙ = 1이다. 입력·출력 단의 식은 `DFlipFlop`과 같다.
+S-R Latch다. 포트 (S, R, Q). 입력·출력 단의 식은 `DFlipFlop`과 같다.
+
+`output_feedback=true` (기본, Simscape, docs/problems/178)면 기억 비트가 없고 출력 전압 v_Q가 입력으로 되돌아간다.
+f(v) = clamp((v − V_IL)/(V_IH − V_IL), 0, 1)일 때 출력 원천 V = V_OL + (V_OH − V_OL) u이고
+
+    u = 0   (v_S > V_IL이고 v_R > V_IL),   u = (1 − f(v_R)) min(1, f(v_S) + f(v_Q))   (그 밖)
+
+다. 출력이 V_IL을 넘으면 되먹임이 커져 스스로 V_OH까지 간다. v_S, v_R이 V_IL을 지나는 순간은 방향 없는 감시 함수
+두 개로 잡는다 (모드 비트 1 = v_S > V_IL, 2 = v_R > V_IL). `output_feedback=false`면 예전 진리표 모델이다:
+S = 0, R = 0이면 Qₙ = Qₙ₋₁, R = 1이면 Qₙ = 0 (S = 1, R = 1 포함), S = 1, R = 0이면 Qₙ = 1 (문턱 (V_IL + V_IH)/2).
 """
 struct SRLatch <: EESequentialLogic
     threshold_V::Float64
     stage::LogicOutputStage
+    low_input_V::Float64
+    high_input_V::Float64
+    output_feedback::Bool
 end
 
 function SRLatch(; low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0, high_output_V=5,
-        output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+        output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low, output_feedback=true)
     low_V, high_V = ee_check_input_levels(low_input_V, high_input_V)
     stage = LogicOutputStage(input_capacitance_F, low_output_V, high_output_V, output_resistance_Ohm,
         propagation_delay_s, initial_output)
-    return SRLatch((low_V + high_V) / 2, stage)
+    return SRLatch((low_V + high_V) / 2, stage, low_V, high_V, Bool(output_feedback))
 end
 
 ee_sequential_outputs(::EESequentialLogic) = 2
@@ -232,5 +243,111 @@ end
 @inline function state_derivatives!(dx, component::EESequentialLogic, view, point, mode)
     ee_logic_derivatives!(dx, component.stage, view, point, 2,
         ee_sequential_output_highs(component, ee_sequential_q(mode)))
+    return nothing
+end
+
+# ---------------------------------------------------------------------------------------------------------------
+# S-R Latch 되먹임 모델 (`output_feedback=true`). 모드 비트 1 = v_S > V_IL, 2 = v_R > V_IL (기억 없음).
+
+# 입력 비율 f(v)와 그 기울기.
+@inline ee_latch_level(component::SRLatch, voltage_V) =
+    clamp((voltage_V - component.low_input_V) / (component.high_input_V - component.low_input_V), 0.0, 1.0)
+@inline function ee_latch_level_slope(component::SRLatch, voltage_V)
+    if voltage_V <= component.low_input_V || voltage_V >= component.high_input_V
+        return 0.0
+    end
+    return 1 / (component.high_input_V - component.low_input_V)
+end
+
+# 출력 비율 u와 ∂u/∂v_Q. 둘 다 V_IL 위인지는 모드 비트로 정한다 (사건 사이에서 바뀌지 않는다).
+@inline function ee_latch_feedback(component::SRLatch, view, point, mode, output_V)
+    if ee_mode_bit(mode, 1) && ee_mode_bit(mode, 2)
+        return 0.0, 0.0
+    end
+    set_level = ee_latch_level(component, ee_logic_input_V(component.stage, view, point, 1))
+    reset_factor = 1 - ee_latch_level(component, ee_logic_input_V(component.stage, view, point, 2))
+    total = set_level + ee_latch_level(component, output_V)
+    if total >= 1
+        return reset_factor, 0.0
+    end
+    return reset_factor * total, reset_factor * ee_latch_level_slope(component, output_V)
+end
+
+# 출력 전압 v_Q: 출력 용량이 있으면 상태, 없으면 포트 전압.
+@inline function ee_latch_output_V(component::SRLatch, view, point)
+    stage = component.stage
+    if stage.output_capacitance_F > 0
+        return state(point, view, ee_logic_output_slot(stage, 2, 1))
+    end
+    return across(point, view, 3)
+end
+
+is_linear(component::SRLatch) = !component.output_feedback
+
+function initial_mode(component::SRLatch)
+    if component.output_feedback
+        return EE_SEQUENTIAL_START_BIT
+    end
+    return invoke(initial_mode, Tuple{EESequentialLogic}, component)
+end
+
+function next_mode(component::SRLatch, mode, guard)
+    if component.output_feedback
+        return xor(mode & (EE_SEQUENTIAL_START_BIT - 1), 1 << (guard - 1))
+    end
+    return invoke(next_mode, Tuple{EESequentialLogic, Any, Any}, component, mode, guard)
+end
+
+function settled_mode(component::SRLatch, view, point, mode)
+    if component.output_feedback
+        # 기억이 없으므로 언제나 입력 전압에서 정한다.
+        mode = 0
+        for k in 1:2
+            if ee_logic_input_V(component.stage, view, point, k) > component.low_input_V
+                mode += 1 << (k - 1)
+            end
+        end
+        return mode
+    end
+    return invoke(settled_mode, Tuple{EESequentialLogic, Any, Any, Any}, component, view, point, mode)
+end
+
+@inline function guards!(values, component::SRLatch, view, point, mode)
+    if component.output_feedback
+        for k in 1:2
+            values[view.guards[k]] = ee_logic_input_V(component.stage, view, point, k) - component.low_input_V
+        end
+        return nothing
+    end
+    return invoke(guards!, Tuple{Any, EESequentialLogic, Any, Any, Any}, values, component, view, point, mode)
+end
+
+@inline function evaluate!(residual, jacobian, component::SRLatch, view, point, mode)
+    if !component.output_feedback
+        return invoke(evaluate!, Tuple{Any, Any, EESequentialLogic, Any, Any, Any}, residual, jacobian, component, view,
+            point, mode)
+    end
+    stage = component.stage
+    output_V = ee_latch_output_V(component, view, point)
+    level, slope = ee_latch_feedback(component, view, point, mode, output_V)
+    swing_V = stage.high_output_V - stage.low_output_V
+    source_V = stage.low_output_V + swing_V * level
+    ee_stamp_logic!(residual, jacobian, stage, view, point, 2, (3,), (source_V,))
+    if stage.output_capacitance_F == 0
+        # 원천 전압이 포트 전압에 따라 바뀐다: 흐름 G (v − V(v))의 −G ∂V/∂v 항.
+        add_jacobian!(jacobian, port_node(view, 3), port_node(view, 3), -swing_V * slope / stage.output_resistance_Ohm)
+    end
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::SRLatch, view, point, mode)
+    if !component.output_feedback
+        return invoke(state_derivatives!, Tuple{Any, EESequentialLogic, Any, Any, Any}, dx, component, view, point,
+            mode)
+    end
+    stage = component.stage
+    level, _ = ee_latch_feedback(component, view, point, mode, ee_latch_output_V(component, view, point))
+    source_V = stage.low_output_V + (stage.high_output_V - stage.low_output_V) * level
+    ee_logic_derivatives!(dx, stage, view, point, 2, (source_V,))
     return nothing
 end

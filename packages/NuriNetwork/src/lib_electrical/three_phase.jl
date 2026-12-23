@@ -399,8 +399,8 @@ R, L, C를 직렬 또는 병렬로 묶은 가지 하나의 값이다 (3상 RLC·
 `:L`, `:series_RL`, `:series_LC`, `:series_RLC`에서만 쓴다 (문서의 매개변수 활성 조건).
 
 `bundle_series_resistance=true` (기본, Simscape, docs/problems/176)면 병렬 구조 (`:parallel_RC`, `:parallel_LC`)의 r은
-병렬 묶음 전체 앞에 직렬로 놓인다. false면 예전처럼 축전기에만 직렬이다. Delta-Connected Load (T2)에서 확인했고,
-Wye-Connected Load와 RLC (Three-Phase)는 같은 가지를 쓰므로 같게 두었다 (Simscape 기록으로는 아직 확인 안 함).
+병렬 묶음 전체 앞에 직렬로 놓인다. false면 예전처럼 축전기에만 직렬이다. Delta-Connected Load (T2),
+Wye-Connected Load, RLC (Three-Phase)의 병렬 RC·LC에서 Simscape와 맞음을 확인했다 (docs/problems/176, 178).
 """
 struct RLCBranch
     structure::Symbol

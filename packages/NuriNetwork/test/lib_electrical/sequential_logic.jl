@@ -91,4 +91,18 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
             @test ElectricalSequentialLogicFixtures.sequential_relative_error(outputs, reference) <= 1e-8
         end
     end
+
+    @testset "4. S-R Latch 되먹임 모델 (Simscape)" begin
+        latch = SRLatch()
+        # u = (1 − f(v_R)) min(1, f(v_S) + f(v_Q)), 둘 다 V_IL 위면 0.
+        @test latch.output_feedback
+        @test !NuriNetwork.is_linear(latch)
+        @test NuriNetwork.ee_latch_level(latch, 2.5) ≈ 0.5
+        @test NuriNetwork.ee_latch_level(latch, 1.0) == 0
+        @test NuriNetwork.next_mode(latch, 0, 2) == 2
+        @test NuriNetwork.next_mode(latch, 3, 1) == 2
+        old = SRLatch(; output_feedback=false)
+        @test NuriNetwork.is_linear(old)
+        @test NuriNetwork.initial_mode(old) == 8
+    end
 end
