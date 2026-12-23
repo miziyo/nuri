@@ -21,6 +21,7 @@ struct NetworkBlock{G <: Tuple, S <: NetworkLinearSolver} <: NuriSystem.Block
     initial::Vector{Float64}
     initial_algebraic::Vector{Float64}
     directions::Vector{Int}
+    rest_directions::Vector{Int}
     owners::Vector{Int}
     initial_modes::Vector{Int}
     unknowns::Int
@@ -50,7 +51,7 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         initial_algebraic[layout.views[i].internals] .= initial_internals(component)
     end
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,
-        layout.initial, initial_algebraic, layout.directions, layout.owners, layout.modes,
+        layout.initial, initial_algebraic, layout.directions, layout.rest_directions, layout.owners, layout.modes,
         layout.internal_end, layout.input_end, layout.output_end, all(is_linear, network_copy.components),
         any(has_state_dependent_coefficients, network_copy.components), solver, nothing)
     dependencies = network_dependencies(block, solver)
@@ -58,7 +59,7 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
         return block
     end
     return NetworkBlock(block.groups, block.components, block.names, block.views,
-        block.initial, block.initial_algebraic, block.directions, block.owners, block.initial_modes,
+        block.initial, block.initial_algebraic, block.directions, block.rest_directions, block.owners, block.initial_modes,
         block.unknowns, block.input_count, block.output_count, block.linear, block.state_dependent_coefficients,
         solver, dependencies)
 end
@@ -200,6 +201,10 @@ function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     solve_network!(work, block, x, u, t)
     visit_groups!(guards!, (g,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
+    # 경계 위에서 쉬던 물체가 움직이기 시작하는 사건을 놓치지 않게 한다.
+    for i in eachindex(g)
+        g[i] = NuriSystem.before_crossing(g[i], block.rest_directions[i])
+    end
     return nothing
 end
 

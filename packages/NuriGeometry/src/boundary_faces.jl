@@ -12,6 +12,7 @@
 - `direction`: 평면은 바깥 단위 법선, 원기둥·원뿔·원환은 축. 없으면 `nothing`.
 - `radius_m`: 원기둥, 구, 원환 (작은 반지름)의 반지름. 없으면 `nothing`.
 - `is_hole`: 원기둥에서 바깥 법선이 축을 향하면 (구멍이면) 참.
+- `axis_point`: 축이 있는 곡면 (원기둥, 원뿔, 원환 등)의 축 위에 있는 점. 없으면 `nothing`.
 """
 struct BoundaryFace
     number::Int
@@ -23,6 +24,7 @@ struct BoundaryFace
     direction::Union{Nothing, Point3}
     radius_m::Union{Nothing, Float64}
     is_hole::Bool
+    axis_point::Union{Nothing, Point3}
 end
 
 """
@@ -110,7 +112,8 @@ function add_step_faces!(catalog::FaceCatalog, solid::StepSolid, motion::RigidMo
             is_hole = points_to_axis(catalog, first_number + index, move_point(motion, axis_origin), direction)
         end
         push!(catalog.faces, BoundaryFace(first_number + index, solid.name, face.name, kind, area, center, direction,
-                                          radius === nothing ? nothing : scale * radius, is_hole))
+                                          radius === nothing ? nothing : scale * radius, is_hole,
+                                          kind == "plane" || axis === nothing ? nothing : move_point(motion, axis_origin)))
     end
     return catalog
 end
@@ -125,7 +128,7 @@ function collect_faces!(catalog::FaceCatalog, shape::TriangleMesh, offset::Point
         area, center, _ = measures[index]
         direction = patch.is_plane ? scale3(patch.normal, flipped ? -1.0 : 1.0) : nothing
         push!(catalog.faces, BoundaryFace(first_number + index, "", "", patch.is_plane ? "plane" : "curved", area, center,
-                                          direction, nothing, false))
+                                          direction, nothing, false, nothing))
     end
     return catalog
 end

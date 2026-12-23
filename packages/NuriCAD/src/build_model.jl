@@ -37,8 +37,8 @@ function build_model(path::AbstractString; step_path=nothing, engine::Union{Noth
     target = step_path === nothing ? splitext(path)[1] * ".step" : String(step_path)
     for step in plan.steps
         if step["type"] == "import"
-            protect_input(step, target)
-            step["faces"] = numbered_faces(step)
+            protect_input(step["path"], target, "feature.$(step["id"]).step")
+            step["faces"] = numbered_faces(read_part_step(step["path"], "feature.$(step["id"]).step"))
         end
     end
     shape_engine = engine === nothing ? OpenCascade() : engine
@@ -59,25 +59,11 @@ function build_model(path::AbstractString; step_path=nothing, engine::Union{Noth
 end
 
 # 가져온 파일 위에 결과를 쓰면 원본이 사라진다.
-function protect_input(step, target::AbstractString)
-    if ispath(target) && samefile(step["path"], target)
-        throw(ModelError("overwrites_input", "the result would replace the imported file $(repr(step["path"]))"; where="feature.$(step["id"]).step",
+function protect_input(path, target::AbstractString, where)
+    if ispath(target) && samefile(path, target)
+        throw(ModelError("overwrites_input", "the result would replace the imported file $(repr(path))"; where=where,
                          hint="Give the model file another name than the STEP file."))
     end
-end
-
-# 가져올 STEP의 면. Nuri의 면 번호 순서대로 넓이와 중심을 적는다. 엔진은 이 값으로 같은 면에 같은 번호를 붙였는지 확인한다.
-function numbered_faces(step)
-    model = try
-        read_step_model(step["path"])
-    catch exception
-        if !isa(exception, Union{ArgumentError, ErrorException})
-            rethrow()
-        end
-        throw(ModelError("step_read", sprint(showerror, exception); where="feature.$(step["id"]).step"))
-    end
-    faces = boundary_faces(step_shape(model)).faces
-    return [Dict{String, Any}("area_mm2" => 1e6 * face.area_m2, "center_mm" => collect(1e3 .* Tuple(face.center))) for face in faces]
 end
 
 # 엔진이 잰 값과 Nuri가 읽은 값의 차이 한계. Nuri는 곡면을 삼각형으로 재므로 정확히 같지는 않다.

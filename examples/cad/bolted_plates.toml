@@ -1,0 +1,85 @@
+# 조립품: 판 두 장을 볼트 두 개와 너트로 묶는다.
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/bolted_plates.toml
+
+[assembly]
+name = "bolted_plates"
+
+[[part]]
+id = "lower"
+file = "examples/cad/bolted_plates/plate.toml"
+fixed = true
+
+[[part]]
+id = "upper"
+file = "examples/cad/bolted_plates/plate.toml"
+
+[[part]]
+id = "bolt1"
+file = "examples/cad/bolted_plates/bolt.toml"
+
+[[part]]
+id = "bolt2"
+file = "examples/cad/bolted_plates/bolt.toml"
+
+[[part]]
+id = "nut1"
+file = "examples/cad/bolted_plates/nut.toml"
+
+[[part]]
+id = "nut2"
+file = "examples/cad/bolted_plates/nut.toml"
+
+[[mate]]
+id = "stack"
+type = "contact"
+faces = ["lower/body.end", "upper/body.start"]
+
+[[mate]]
+id = "left"
+type = "coaxial"
+faces = ["lower/bolt.1.wall", "upper/bolt.1.wall"]
+
+[[mate]]
+id = "right"
+type = "coaxial"
+faces = ["lower/bolt.2.wall", "upper/bolt.2.wall"]
+
+[[mate]]
+id = "center1"
+type = "coaxial"
+faces = ["upper/bolt.1.wall", "bolt1/shank.side.round"]
+
+[[mate]]
+id = "seat1"
+type = "contact"
+faces = ["upper/body.end", "bolt1/head.start"]
+
+[[mate]]
+id = "center2"
+type = "coaxial"
+faces = ["upper/bolt.2.wall", "bolt2/shank.side.round"]
+
+[[mate]]
+id = "seat2"
+type = "contact"
+faces = ["upper/body.end", "bolt2/head.start"]
+
+[[mate]]
+id = "thread1"
+type = "coaxial"
+faces = ["bolt1/shank.side.round", "nut1/thread.1.wall"]
+
+[[mate]]
+id = "tight1"
+type = "contact"
+faces = ["lower/body.start", "nut1/body.end"]
+
+[[mate]]
+id = "thread2"
+type = "coaxial"
+faces = ["bolt2/shank.side.round", "nut2/thread.1.wall"]
+
+[[mate]]
+id = "tight2"
+type = "contact"
+faces = ["lower/body.start", "nut2/body.end"]

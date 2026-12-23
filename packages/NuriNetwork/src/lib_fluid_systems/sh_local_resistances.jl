@@ -13,15 +13,15 @@ const SH_BEND_RADIUS_RATIOS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14
 const SH_BEND_LOSS_RATIOS = (20.0, 14.0, 12.0, 12.0, 14.0, 17.0, 24.0, 30.0, 34.0, 38.0, 42.0, 50.0)
 # 표 방식의 유량 문턱 q_th [m³/s].
 const SH_TABLE_FLOW_THRESHOLD_M3_S = 1e-6
-# 기본 Re-K 표 (Local Resistance, Sudden Area Change).
-const SH_LOCAL_REYNOLDS_TABLE = [-4000, -3000, -2000, -1000, -500, -200, -100, -50, -40, -30, -20, -15, -10, 10, 20, 30,
+# 기본 Re-K 표 (Local Resistance, Sudden Area Change). 전역 가변 배열을 두지 않도록 부를 때마다 새 배열을 만든다.
+sh_local_reynolds_table() = [-4000, -3000, -2000, -1000, -500, -200, -100, -50, -40, -30, -20, -15, -10, 10, 20, 30,
     40, 50, 100, 200, 500, 1000, 2000, 4000, 5000, 10000]
-const SH_LOCAL_LOSS_TABLE = [0.25, 0.3, 0.65, 0.9, 0.65, 0.75, 0.9, 1.15, 1.35, 1.65, 2.3, 2.8, 3.1, 5, 2.7, 1.8, 1.46,
+sh_local_loss_table() = [0.25, 0.3, 0.65, 0.9, 0.65, 0.75, 0.9, 1.15, 1.35, 1.65, 2.3, 2.8, 3.1, 5, 2.7, 1.8, 1.46,
     1.3, 0.9, 0.65, 0.42, 0.3, 0.2, 0.4, 0.42, 0.25]
 # 기본 Re-K 표 (Gradual Area Change).
-const SH_GRADUAL_REYNOLDS_TABLE = [-10000, -5000, -4000, -2000, -1000, -500, -200, -100, -50, -40, -30, -20, -10, 10,
+sh_gradual_reynolds_table() = [-10000, -5000, -4000, -2000, -1000, -500, -200, -100, -50, -40, -30, -20, -10, 10,
     20, 30, 40, 50, 100, 200, 500, 1000, 2000, 4000, 5000, 10000]
-const SH_GRADUAL_LOSS_TABLE = [0.05, 0.05, 0.06, 0.09, 0.15, 0.26, 0.4, 0.61, 0.91, 1.12, 1.48, 2.23, 4.4, 4, 1.9,
+sh_gradual_loss_table() = [0.05, 0.05, 0.06, 0.09, 0.15, 0.26, 0.4, 0.61, 0.91, 1.12, 1.48, 2.23, 4.4, 4, 1.9,
     1.26, 0.94, 0.76, 0.52, 0.48, 0.42, 0.36, 0.24, 0.4, 0.42, 0.35]
 
 """
@@ -182,7 +182,7 @@ end
 """
     HydraulicLocalResistance(; model=:constant, area_m2=1e-4, forward_loss=2, reverse_loss=2,
         laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=150,
-        reynolds_table=SH_LOCAL_REYNOLDS_TABLE, loss_table=SH_LOCAL_LOSS_TABLE, interpolation=:smooth,
+        reynolds_table=sh_local_reynolds_table(), loss_table=sh_local_loss_table(), interpolation=:smooth,
         extrapolation=:nearest)
 
 SH Local Resistance다. `:constant`는 공통 저항 식 (K_d, K_r), `:tabulated`는 표 방식 (`SHTableLaw`)이다.
@@ -195,7 +195,7 @@ end
 
 function HydraulicLocalResistance(; model=:constant, area_m2=1e-4, forward_loss=2, reverse_loss=2,
         laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=150,
-        reynolds_table=SH_LOCAL_REYNOLDS_TABLE, loss_table=SH_LOCAL_LOSS_TABLE, interpolation=:smooth,
+        reynolds_table=sh_local_reynolds_table(), loss_table=sh_local_loss_table(), interpolation=:smooth,
         extrapolation=:nearest)
     model = liquid_choice(model, :model, (:constant, :tabulated))
     area_m2 = positive_liquid_parameter(area_m2, :area_m2)
@@ -224,7 +224,7 @@ end
 """
     HydraulicGradualAreaChange(; model=:semi_empirical, small_diameter_m=0.01, large_diameter_m=0.02,
         cone_angle_deg=30, correction_factor=1, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999,
-        critical_reynolds=350, reynolds_table=SH_GRADUAL_REYNOLDS_TABLE, loss_table=SH_GRADUAL_LOSS_TABLE,
+        critical_reynolds=350, reynolds_table=sh_gradual_reynolds_table(), loss_table=sh_gradual_loss_table(),
         interpolation=:linear, extrapolation=:linear)
 
 SH Gradual Area Change다. 포트 A가 작은 쪽 (양의 유량 = 확대), A = A_S, r = A_S/A_L, α = 원뿔 각, k = 보정 계수.
@@ -240,7 +240,7 @@ end
 
 function HydraulicGradualAreaChange(; model=:semi_empirical, small_diameter_m=0.01, large_diameter_m=0.02,
         cone_angle_deg=30, correction_factor=1, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999,
-        critical_reynolds=350, reynolds_table=SH_GRADUAL_REYNOLDS_TABLE, loss_table=SH_GRADUAL_LOSS_TABLE,
+        critical_reynolds=350, reynolds_table=sh_gradual_reynolds_table(), loss_table=sh_gradual_loss_table(),
         interpolation=:linear, extrapolation=:linear)
     model = liquid_choice(model, :model, (:semi_empirical, :tabulated))
     small_area, ratio = sh_area_ratio(small_diameter_m, large_diameter_m)
@@ -269,7 +269,7 @@ end
 """
     HydraulicSuddenAreaChange(; model=:semi_empirical, small_diameter_m=0.01, large_diameter_m=0.02,
         correction_factor=1, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=110,
-        reynolds_table=SH_LOCAL_REYNOLDS_TABLE, loss_table=SH_LOCAL_LOSS_TABLE, interpolation=:smooth,
+        reynolds_table=sh_local_reynolds_table(), loss_table=sh_local_loss_table(), interpolation=:smooth,
         extrapolation=:nearest)
 
 SH Sudden Area Change다. 포트 A가 작은 쪽, A = A_S, r = A_S/A_L.
@@ -283,7 +283,7 @@ end
 
 function HydraulicSuddenAreaChange(; model=:semi_empirical, small_diameter_m=0.01, large_diameter_m=0.02,
         correction_factor=1, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=110,
-        reynolds_table=SH_LOCAL_REYNOLDS_TABLE, loss_table=SH_LOCAL_LOSS_TABLE, interpolation=:smooth,
+        reynolds_table=sh_local_reynolds_table(), loss_table=sh_local_loss_table(), interpolation=:smooth,
         extrapolation=:nearest)
     model = liquid_choice(model, :model, (:semi_empirical, :tabulated))
     small_area, ratio = sh_area_ratio(small_diameter_m, large_diameter_m)

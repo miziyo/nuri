@@ -109,6 +109,7 @@
 | 166 | 해석 화면: 자동으로 지운 작은 특징의 목록과 하나씩 되살리기. 돌기를 지울 때 조각이 떠 있던 오류를 고침 (2026-12-23) | NuriScreen, NuriOperations, NuriGeometry, NuriSolid3D, NuriHeat3D | 모두 되살려 푼 변위가 지우지 않은 답과 같음. 지운 답은 0.07% 차이 (추정 상한 0.89%) |
 | 167 | CAD 모델에서 바로 해석 만들기, 해석에서 CAD 모델로 돌아가기 (2026-12-23) | NuriScreen | 막대의 길이를 60 → 120 mm로 고쳐도 고정과 하중이 같은 면에 남고, 늘어난 길이가 이론과 1% 안 |
 | 168 | 관의 쇠 형상에서 유체가 채우는 속 공간 뽑기 (2026-12-23) | NuriCAD, NuriScreen | 곧은 관, 굽은 관, T자 관, 볼트 구멍이 있는 관의 부피가 식과 1e-7 안. 뽑은 공간의 압력 강하가 이론과 0.2% |
+| 169 | 3D 결과에서 누른 자리의 값을 숫자로 보이기, 조작 `result_probe` (2026-12-24) | NuriOperations, NuriScreen | 당긴 판의 응력이 이론 100 MPa와 3% 안, 관 가운데의 속도가 이론과 0.7% |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -146,7 +147,7 @@
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
 3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달, 1D 회로와 3D 부품 잇기 (층류의 정상 상태와 시간 변화), 칸이 굵을 때의 압력 강하는 끝났다 (작업 109~128, 133, 135). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
-4. GUI: 3D 보기와 화면 모양 바꾸기 (작업 160), 구조 해석의 조건과 자동 설정 (작업 161), 풀기와 결과 (작업 162), 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165), 지운 특징 되살리기 (작업 166), CAD에서 해석으로 (작업 167), 관의 속 공간 뽑기 (작업 168), 1D 블록 연결 화면 (작업 170)이 끝났다. 이어서 할 일은 아래 "해석 화면 이어서 하기"와 "1D 블록 화면 이어서 하기"에 있다.
+4. GUI: 3D 보기와 화면 모양 바꾸기 (작업 160), 구조 해석의 조건과 자동 설정 (작업 161), 풀기와 결과 (작업 162), 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165), 지운 특징 되살리기 (작업 166), CAD에서 해석으로 (작업 167), 관의 속 공간 뽑기 (작업 168), 누른 점의 값 (작업 169), 1D 블록 연결 화면 (작업 170)이 끝났다. 이어서 할 일은 아래 "해석 화면 이어서 하기"와 "1D 블록 화면 이어서 하기"에 있다.
 5. 그 밖: 6단계 연성 (0D-1D, FSI. 정상 유체-고체 열전달은 작업 126, 층류의 1D 회로–3D 부품은 작업 128과 135에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
 #### 자유 수면 이어서 하기 (작업 108e 다음, 2026-12-22)
@@ -372,14 +373,13 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 168 다음, 2026-12-23)
+#### 해석 화면 이어서 하기 (작업 169 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
+먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
-지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168).
+지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169).
 
-1. **점의 값.** 3D에서 누른 자리의 응력, 변위, 온도를 숫자로 보인다.
-2. **속 공간이 관보다 오래되면 알리기.** 관을 고치고 `<이름>-fluid.toml`을 열지 않은 채 풀면 앞의 속 공간을 푼다. 케이스가 쓰는 STEP의 모델이 `old`이면 "남은 일"에 알린다.
+1. **속 공간이 관보다 오래되면 알리기.** 관을 고치고 `<이름>-fluid.toml`을 열지 않은 채 풀면 앞의 속 공간을 푼다. 케이스가 쓰는 STEP의 모델이 `old`이면 "남은 일"에 알린다.
 
 주의:
 
@@ -418,9 +418,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 158 다음, 2026-12-24)
+#### CAD 만들기 이어서 하기 (작업 159 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -428,13 +428,13 @@
 
 1. **에이전트로 해 보기.** 그림 조작 `shape_image`는 작업 153으로 끝났다. 이제 Claude Code, Codex, agy가 각각 글로 된 설명만 보고 브래킷을 만들고, 그림으로 확인하고, 해석하는지 본다. 에이전트가 로그인된 PC에서 해야 한다.
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
-3. **조립품.** 부품 여러 개를 놓고 맞춘다. 새 작업은 `feature_types.jl` (키 표), `build_plan.jl` (`plan_feature`), `open_cascade_worker.py` (`BUILDERS`)에 더한다.
+3. **조립품의 화면** (사용자가 2026-12-24에 계획을 승인했다: <https://claude.ai/artifact/Pr6f7BkA2B2v5WK7QkjmPu>). 1단계 (파일, 맞춤 풀이, STEP, 겹침, 조작)는 작업 159로 끝났다. 2단계: 화면에서 부품을 더하고, 두 면을 눌러 맞추고, 맞춤 목록을 고치고 끄고 지운다. Firefox에서도 시험한다. 화면에 쓸 조작은 `assembly_read` (자리와 `freedom`), `part_set`, `mate_set`, `assembly_remove`, `assembly_build`다. `shape_mesh`와 `file_list`는 아직 조립품을 모른다. 3단계: 맞닿은 면을 찾아 접촉 해석을 만든다. "해석 화면 이어서 하기"와 나눈다. 합격 기준: 억지 끼움의 접촉 압력이 라메 식과 1% 안.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
 5. **연습 도면에서 찾은 빈 기능** (보고서 158). 순서: 기울인 기준 평면 (`flanged_hub.toml`은 숨은 쐐기로 대신했다), 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원 그리기, 세 곳 이상을 잇는 `loft`, 굽은 길을 따라 밀기.
 
 주의:
 
-- 새 기능을 더하면 `benchmarks/bench_cad_tutorials.jl` (약 40초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
+- 새 기능을 더하면 `benchmarks/bench_cad_tutorials.jl` (약 40초)을, 조립품을 고치면 `benchmarks/bench_cad_assembly.jl` (약 30초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
 - 엔진이 넓이가 음수인 면을 만들고도 올바르다고 답할 때가 있다 (이은 입체의 껍질). `finish()`가 면마다 넓이를 보고 `invalid_shape`를 낸다.
 - 다시 만들면 면 번호가 바뀐다. 화면은 고른 면을 이름으로 다시 찾는다 (`app.js`의 `sameFaces`). 번호를 오래 들고 있지 않는다.
 - 브라우저 시험에서 면을 고르기 전에 새 형상이 화면에 나올 때까지 기다린다. `model.building`이 끝난 뒤에도 형상은 조금 늦게 온다.
@@ -445,6 +445,7 @@
 - 스케치 화면은 세 파일이다: `web/sketch_data.js` (표를 고치는 함수, 화면 없음), `web/sketch_marks.js` (치수선의 자리), `web/sketch_editor.js` (도구, 끌기, 풀기). 그리는 동안 `view3d.js`의 `flat`이 마우스를 받는다. 자리는 늘 조작 `sketch_solve`가 정한다. 고침은 `change(edit)`로 하나씩 차례로 하고, 조건이 맞지 않으면 넣지 않는다. 시험은 `test/browser/sketch_check.js`를 손으로 돌린다.
 - 스케치의 "그리기 끝"과 "되돌리기"는 풀이를 기다리는 동안에도 켜 둔다 (`queue`, `showEnd`). 끄면 그린 직후의 누르기가 사라진다. Playwright의 `locator.click()`은 단추가 켜지기를 기다려서 이 문제를 숨긴다. 그래서 `history_check.js`는 이 단추를 `page.mouse.click`으로 누른다.
 - 작업 157의 차례 (평면, 스케치, 돌출, 다시 열기, Ctrl+Z, Ctrl+Y, 끄기)는 리눅스의 Firefox 162에서도 확인했다 (Selenium).
+- 조립품: 파일 읽기 `assembly_file.jl`, 맞춤 풀이 `mate_solver.jl` (순수 Julia), 부품의 면 찾기 `place_parts.jl`, 만들기 `build_assembly.jl`. 맞춤은 적힌 차례로 하나씩 더하며 푼다. 두 면이 정확히 거꾸로 서 있으면 기울기가 0이라 풀이가 멈춘다. 그래서 부품을 90도나 180도 돌려 놓고 다시 푼다 (`RESTART_TURNS`). 새 맞춤은 `MATE_TYPES`와 `mate_residual`에 더한다.
 - 다 정해진 점은 끌지 않는다. 풀게 하면 조건은 맞지만 뒤집힌 다른 답으로 옮겨 갔다.
 - 케이스는 만들어진 STEP을 읽는다. 모델 파일을 고친 뒤 `model_build`를 부르지 않으면 앞의 형상을 푼다. 케이스에서 모델 파일을 바로 읽는 것은 아직 없다.
 - OpenCASCADE의 STEP 쓰기는 위치 변환이 붙은 면의 이름을 빠뜨린다. 그래서 파일의 `ADVANCED_FACE`에 순서대로 다시 적고, 읽어서 확인한다.
@@ -529,6 +530,7 @@
 - ROADMAP **옵션 목록**: 미룬 선택 사양 (⑬ 유압 압력 범위 검사 경고 모드, ⑭ TL 관 압축성 없는 모드, ⑮ 반완전·실제 기체, 고장 기능 등).
 - ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
 - 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
+- 정확히 0에서 커지는 감시 함수 (137): 회로망은 위치 정지면 부품 (`crosses_from_rest`가 true: Hard Stop, 틈새 기어)의 감시 함수 0을 `NuriODE.before_crossing`으로 바꿔 놓치지 않는다. 행정 끝에서 시작하는 Hard Stop을 부품에서 따로 우회하지 않아도 된다. 정지면 감시 함수를 직접 만드는 새 부품은 `crosses_from_rest`를 true로 둔다. 클러치와 다이오드에는 쓰지 않는다 (사건이 끝없이 생기거나 늘어난다).
 - 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
 - 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입 (규칙파는 됨), 불규칙파, 정해진 운동을 하는 몸, 옥트리는 없다.
 - 표면 장력 (108d): 벽과 90°로만 만난다. 반지름에 칸 6개보다 적은 물방울은 확인하지 않았다. 멈춘 물방울은 오래 계산하면 천천히 흐른다 (보고서 108d).

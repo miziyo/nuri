@@ -5,6 +5,7 @@ import { make, short } from './dom.js';
 import { KELVIN } from './conditions.js';
 import { cutVolume, outlineOf, sectionArrays } from './section.js';
 import { readArrays } from './view3d.js';
+import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 
 // 이름: [제목, 화면의 단위, 단위의 크기, 화면의 0에 해당하는 값]
 const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], temperature: ['온도', '°C', 1, KELVIN],
@@ -22,6 +23,7 @@ export class ResultView {
     this.app = app;
     this.legend = make('div', { className: 'legend', hidden: true });
     container.append(this.legend);
+    this.points = new ResultPoints(); // 누른 점과 그 자리의 값
     this.hide();
   }
 
@@ -53,6 +55,10 @@ export class ResultView {
       const seen_m = SEEN_SHARE * 2 * this.app.view.reach;
       this.automaticSwell = isMode(name) ? seen_m : largest > 0 ? Math.max(rounded(seen_m / largest), 1) : 1;
       this.swell = this.automaticSwell;
+      if (this.pointsPath !== path) this.points.clear();
+      this.pointsPath = path;
+      await this.points.renew(result.run_id);
+      if (turn !== this.turn || path !== this.app.target) return false;
     }
     // 다른 모양으로 바꿔도 멈춘 것은 멈춘 대로 둔다. 처음에는 움직인다 (움직임을 줄이라고 정한 기기는 빼고).
     const moves = this.isShown && this.isMode ? this.isSwinging : !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -120,6 +126,45 @@ export class ResultView {
     return [...travel.subarray(found, found + 3)];
   }
 
+  // 3D를 눌렀을 때: 그 자리의 값을 읽어 이름표를 단다. 결과를 보고 있지 않으면 false를 준다.
+  pick([x, y]) {
+    if (!this.isShown) return false;
+    const { view } = this.app, { loaded, isSection } = this;
+    const point = isSection ? sectionPoint(view, this.section, x, y)
+      : surfacePoint(view, { ...loaded.arrays, displacement: this.travel }, loaded.origin_m, view.result.swell, x, y);
+    if (point) this.points.add(loaded.run_id, point, isSection, this.name).then((isAdded) => isAdded && this.pointsChanged(), (error) => this.app.fail(error));
+    return true;
+  }
+
+  pointsChanged() {
+    if (this.isShown) this.draw();
+    this.app.tell('points');
+  }
+
+  // 누른 점의 값 하나를 글로 준다. 이 점에 없는 값이면 null이다.
+  pointText(entry, name) {
+    const found = entry.values[name], [, unit, scale, zero] = isMode(name) ? MODE : FIELDS[name];
+    if (!found) return null;
+    if (found.value === null) return '값이 없음';
+    return `${short((found.value - zero) / scale, this.digitsOf(name, 4))}${unit ? ` ${unit}` : ''}${found.message ? ' (판정에서 뺀 자리)' : ''}`;
+  }
+
+  // 차이가 작은 값도 서로 다르게 보이는 자릿수.
+  digitsOf(name, least) {
+    const { lowest = 0, limit: highest } = this.loaded.fields.find((entry) => entry.name === name), [, , scale, zero] = isMode(name) ? MODE : FIELDS[name];
+    if (!lowest) return least;
+    const limit = highest - lowest > (name === 'temperature' ? 1e-3 : 0) ? highest - lowest : 1, shownValue = (value) => (value - zero) / scale;
+    return Math.min(least + Math.max(0, Math.ceil(Math.log10(Math.max(Math.abs(shownValue(lowest)), Math.abs(shownValue(highest)), limit) / limit))), this.loaded.volume ? 14 : 7);
+  }
+
+  // 지금 그린 값을 보일 점의 이름표. 자른 면을 볼 때는 그 면 위의 점만 보인다.
+  pointLabels() {
+    const { section, name } = this;
+    const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || Math.abs(point[section.axis] - section.place) <= this.loaded.volume.spacing_m);
+    return this.points.list.map((entry, at) => ({ entry, at })).filter(({ entry }) => isSeen(entry)).map(({ entry, at }) => ({ point: entry.point, isPin: true,
+      move: entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
+  }
+
   spotText({ name, value }, unit, shownValue) {
     if (name.startsWith('excluded_')) return '판정에서 뺀 자리';
     return `${name.startsWith('max_') ? '최대' : '최소'} ${short(shownValue(value))} ${unit}`;
@@ -145,11 +190,10 @@ export class ResultView {
     this.app.view.setResult({ arrays, origin_m: loaded.origin_m, values, limit, swell: this.swell });
     const hasOver = values.some((value) => value > limit * 1.01);
     const shownValue = (value) => (value - zero) / scale;
-    // 온도 차이가 작아도 눈금이 서로 다르게 보이도록 자릿수를 늘린다.
-    const digits = lowest ? Math.min(3 + Math.max(0, Math.ceil(Math.log10(Math.max(Math.abs(shownValue(lowest)), Math.abs(shownValue(highest)), limit) / limit))), isFluid ? 14 : 7) : 3;
+    const digits = this.digitsOf(name, 3); // 온도 차이가 작아도 눈금이 서로 다르게 보인다.
     const spots = shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${name}` || entry.name === `min_${name}` || (name === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || Math.abs(entry.location_m[this.section.axis] - this.section.place) <= loaded.volume.spacing_m));
-    this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) }));
+    this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
     this.legend.replaceChildren(make('strong', {}, title), make('span', { className: 'ramp' }),
       make('span', { className: 'ticks' }, ...[1, 0.75, 0.5, 0.25, 0].map((share) => make('span', {}, `${short(shownValue(lowest + share * limit), digits)}${share === 1 ? ` ${unit}` : ''}`))),
       ...(hasOver ? [make('span', { className: 'over' }), make('span', {}, '판정에서 뺀 자리')] : []),

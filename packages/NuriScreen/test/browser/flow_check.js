@@ -132,6 +132,30 @@ async function main() {
       assert.equal(await page.evaluate(() => window.nuri.view.faceAt(window.nuri.view.width / 2, window.nuri.view.height / 2)), null); // 자른 면은 형상의 면이 아니다.
       await results.getByRole('button', { name: 'z에 수직으로 자르기' }).click();
     });
+    await step('자른 면을 누르면 그 자리의 속도와 압력이 나온다', async () => {
+      await results.getByRole('button', { name: 'x에 수직으로 자르기' }).click();
+      await results.getByLabel('자른 면의 자리').fill('0.15');
+      await page.getByRole('button', { name: '오른쪽', exact: true }).click();
+      // 들어오는 관의 축에서 누른다. 다 자란 층류의 가운데 속도는 평균의 두 배다.
+      const [x, y] = await page.evaluate(() => {
+        const { view, result, shape } = window.nuri, box = view.canvas.getBoundingClientRect();
+        const inlet = shape.shapes[0].faces.filter((face) => face.normal && face.normal[0] < -0.9).sort((one, other) => one.center_m[0] - other.center_m[0])[0];
+        const [across, down] = view.project([result.section.place, inlet.center_m[1], inlet.center_m[2]]);
+        return [box.left + across, box.top + down];
+      });
+      await page.mouse.click(x, y);
+      const point = results.locator('.points > li');
+      await point.waitFor();
+      for (const text of [/^단면의 속도 .* m\/s$/, /^단면의 압력 .* Pa$/]) await point.getByText(text).waitFor();
+      const speed = await page.evaluate(() => window.nuri.result.points.list[0].values.speed.value);
+      console.log(`  관 가운데의 속도 ${speed.toExponential(3)} m/s, 이론 ${(2 * SPEED).toExponential(3)} m/s`);
+      assert.ok(Math.abs(speed / (2 * SPEED) - 1) < 0.04);
+      await picture('flow-points');
+      await results.getByRole('button', { name: '점 1 빼기' }).click();
+      await point.waitFor({ state: 'detached' });
+      await results.getByRole('button', { name: 'z에 수직으로 자르기' }).click();
+      await page.getByRole('button', { name: '비스듬히' }).click();
+    });
     await step('단면의 압력과 벽의 압력을 본다', async () => {
       await results.getByRole('button', { name: '단면의 압력' }).click();
       await page.locator('.legend').getByText('단면의 압력').waitFor();

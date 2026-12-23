@@ -59,8 +59,17 @@ end
 function set_fixed_event_left!(work, x, t, grid_s, dt)
     # 감시 함수가 0에서 출발해 같은 걸음 안에서 다시 교차할 수 있다.
     delta_s = min(max(100 * eps(grid_s), 1e-9 * dt), dt)
+    fixed_event_guards!(work, work.g_probe, x, t)
+    start_values = copy(work.g_probe)
     probe_fixed_guards!(work, work.g_left, x, t, delta_s)
     for i in eachindex(work.g_left)
+        if NuriODE.is_before_crossing(start_values[i]) &&
+                NuriODE.crosses_event(start_values[i], work.g_left[i], work.directions[i])
+            # 0에서 교차 방향으로 출발했다 (`NuriODE.before_crossing`).
+            work.g_left[i] = start_values[i]
+            work.left_offsets_s[i] = 0.0
+            continue
+        end
         offset_s = delta_s
         value = work.g_left[i]
         # 값이 아직 0인 감시 함수만 더 오른쪽에서 읽는다.
@@ -81,6 +90,8 @@ function locate_fixed_event!(work, x, t, dt, index)
     left_value = work.g_left[index]
     right_value = work.g_right[index]
     tolerance_s = 4 * eps(t + dt)
+    # Illinois 법의 가중치가 `before_crossing`의 값을 0으로 만들 수 있으므로 왼쪽의 부호를 따로 둔다.
+    left_positive = left_value > 0
     updated_side = 0
     for iteration in 1:200
         if right_s - left_s <= tolerance_s
@@ -94,7 +105,7 @@ function locate_fixed_event!(work, x, t, dt, index)
         probe_fixed_guards!(work, work.g_probe, x, t, offset_s)
         value = work.g_probe[index]
         # 같은 끝점이 연속으로 남으면 Illinois 법의 가중치를 적용한다.
-        if (value > 0) == (left_value > 0)
+        if (value > 0) == left_positive
             left_s = offset_s
             left_value = value
             if updated_side == 1

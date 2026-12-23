@@ -40,6 +40,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .view .message { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; pointer-events: none; }
 .view .label { position: absolute; left: 0; top: 0; padding: 0 .5em; border-radius: var(--corner); background: var(--panel); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; font-size: .9em; }
+.view .label.pin::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(100% + 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--text); border: 1px solid var(--panel); }
 .view .label.behind { opacity: .65; border-style: dashed; }
 .view .label.behind::after { content: " (뒤쪽)"; }
 .view .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -128,6 +129,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 
 .list { list-style: none; display: flex; flex-direction: column; }
 .list li.row { gap: 0; }
+.points { list-style: none; display: grid; gap: var(--space); }
 .list li.row > button:last-child { width: auto; }
 .list button { width: 100%; display: flex; gap: var(--space); align-items: baseline; text-align: left; border-color: transparent; background: none; }
 .list button span:first-child { min-width: 0; overflow-wrap: anywhere; }

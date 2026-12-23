@@ -30,6 +30,14 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
                 sketch = Dict{String, Any}("points" => corners, "edges" => edges, "circles" => Any[], "rules" => rules)
                 call("model_create", "path" => "sketch.toml", "text" => "[model]\nname = \"sketch\"\n")
                 call("sketch_solve", "path" => "sketch.toml", "sketch" => sketch)
+                # 3D 결과의 점을 누를 때 부른다. 풀지 않고 지어낸 값으로 결과 파일을 만든다.
+                run_id = "precompile"
+                mkpath(joinpath(runs_folder(project), run_id))
+                write(joinpath(runs_folder(project), run_id, "status.json"), "{}")
+                field = surface_field(NuriGeometry.boundary_faces(NuriGeometry.shape_from_table(Dict{String, Any}("step" => step))), (point, normal) -> ((0.0, 0.0, 0.0), 1.0))
+                write_surface(joinpath(runs_folder(project), run_id), field, field_arrays(field, "von_mises"),
+                              [record("name" => "von_mises", "unit" => "Pa", "lowest" => 0.0, "limit" => 1.0), record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => 1.0)])
+                call("result_probe", "run_id" => run_id, "points" => Any[Dict{String, Any}("point_m" => Any[0.0, 0.02, 0.0])])
                 parse_cli_input(find_operation("case_check"), ["plate.toml"], folder)
                 # 틀린 케이스와 오류의 길도 번역해 둔다.
                 write(joinpath(folder, "wrong.toml"), "[case]\nname = \"x\"\nsolver = \"heat3d_steady\"\n[mash]\n")
