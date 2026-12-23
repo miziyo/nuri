@@ -10,6 +10,7 @@ import { View3D } from './view3d.js';
 import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
+import { ContactParts } from './contacts.js';
 import { ResultView } from './result_view.js';
 import { ModelGuide } from './model_guide.js';
 import { DiagramFile } from './diagram.js';
@@ -28,6 +29,7 @@ class App extends EventTarget {
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
     this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.contacts = new ContactParts(this); // 접촉 해석의 부품과 맞닿은 쌍
     this.featureLabels = [];    // 작은 특징의 이름표 (결과 패널이 정한다)
     this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델

@@ -23,10 +23,13 @@ export function conditionCards(app) {
   // case_edit에 줄 면의 목록: 이름이나 번호.
   const chosenValue = () => app.caseFaces(app.selected[0].shape).map((text) => JSON.parse(text));
 
+  // 자기 형상 파일이 있는 부품 ([[part]]의 geometry)은 면 번호가 따로다. 그래서 부품의 이름도 적는다.
+  const ownPart = (shape) => { const name = app.shape.shapes[shape].name?.match(/^part (.+)$/)?.[1]; return name ? { part: name } : {}; };
+
   // 고른 면에 조건을 더하고 고르기를 지운다. 그사이에 다른 면을 골랐으면 그대로 둔다.
   async function append(kind, value) {
     const chosen = app.selected;
-    const isDone = await file.edit({ append: kind, value: { faces: chosenValue(), ...value } });
+    const isDone = await file.edit({ append: kind, value: { ...ownPart(chosen[0].shape), faces: chosenValue(), ...value } });
     if (isDone && app.selected === chosen) app.select([]);
     return isDone;
   }

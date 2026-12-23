@@ -14,11 +14,16 @@ const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
-  max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
-const UNITS = { m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
+  max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
+// 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
+const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
+  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', bolt_shortening: '볼트를 조인 길이' };
+const PART_NAME = new RegExp(`^(.+)_(${Object.keys(PART_TEXTS).join('|')})$`);
+const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
-const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']],
+  solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
 const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'] };
@@ -29,6 +34,8 @@ const weak = (text) => make('p', { className: 'weak' }, text);
 
 function nameText(name) {
   if (name.startsWith('excluded_von_mises')) return '판정에서 뺀 자리의 응력';
+  const [, part, value] = name.match(PART_NAME) ?? [];
+  if (part) return `${part}: ${PART_TEXTS[value]}`;
   const heat = name.match(/^heat_in_(\d+)$/);
   if (heat) return `열 조건 ${heat[1]}에서 들어온 열`;
   const [, drop, port, kind] = name.match(/^pressure_drop_(.+)_Pa$|^(.+)_(flow_rate_m3_s|pressure_Pa)$/) ?? [];
@@ -37,8 +44,9 @@ function nameText(name) {
 }
 const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count']; // 유동 풀이를 살피는 값이고 답이 아니다.
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
-const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name);
-function valueText({ value, unit }) {
+const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
+function valueText({ value: found, unit }) {
+  const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
   // 유체의 압력은 재질의 응력보다 훨씬 작다.
