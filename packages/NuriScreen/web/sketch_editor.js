@@ -4,7 +4,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { errorTexts } from './model.js';
-import { DIRECTIONS, axesOf } from './view3d.js';
+import { dot, faceFrame, planeFrame } from './face_frame.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
 
@@ -16,13 +16,6 @@ const HINTS = {
   circle: ['원의 중심을 누르십시오.', '원이 지나는 점을 누르십시오.'],
   rectangle: ['한 모퉁이를 누르십시오.', '맞은편 모퉁이를 누르십시오.'],
 };
-// 평면마다 가로, 세로 좌표의 축과 곧게 보는 방향
-const PLANES = { xy: [[0, 1], 'top'], xz: [[0, 2], 'front'], yz: [[1, 2], 'right'] };
-const FACE_LOOKS = [
-  ['left', 'right'],
-  ['front', 'back'],
-  ['bottom', 'top'],
-];
 
 const svg = (tag, settings) => {
   const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -30,6 +23,9 @@ const svg = (tag, settings) => {
   return element;
 };
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
+// 상자의 두 모퉁이에서 여덟 모퉁이를 만든다.
+const corners = ([lower, upper]) =>
+  [0, 1, 2, 3, 4, 5, 6, 7].map((number) => lower.map((value, axis) => ((number >> axis) & 1 ? upper[axis] : value)));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 export class SketchEditor {
@@ -80,6 +76,7 @@ export class SketchEditor {
     this.moving = null;
     this.work = Promise.resolve();
     this.setPlace(place);
+    this.viewBefore = { axesNow: this.view.axesNow, zoom: this.view.zoom, target: this.view.target };
     this.drawing.hidden = false;
     this.view.container.classList.add('is-sketching');
     this.view.flat = this;
@@ -102,12 +99,7 @@ export class SketchEditor {
 
   setPlace({ plane, face }) {
     const normal = face && this.app.shape?.shapes[0]?.faces.find((entry) => entry.name === face)?.normal;
-    if (normal) {
-      const sizes = normal.map(Math.abs);
-      const axis = sizes.indexOf(Math.max(...sizes));
-      this.axes = [0, 1, 2].filter((other) => other !== axis);
-      this.direction = FACE_LOOKS[axis][normal[axis] > 0 ? 1 : 0];
-    } else [this.axes, this.direction] = PLANES[plane] ?? PLANES.xy;
+    this.frame = normal ? faceFrame(normal) : planeFrame(plane);
   }
 
   close() {
@@ -115,6 +107,7 @@ export class SketchEditor {
     this.drawing.hidden = true;
     this.view.container.classList.remove('is-sketching');
     this.view.flat = null;
+    Object.assign(this.view, this.viewBefore); // 그리기 전에 보던 방향으로 돌아간다.
     this.view.redraw();
   }
 
@@ -129,35 +122,36 @@ export class SketchEditor {
     const { view } = this;
     const seen = Object.values(this.seen.points);
     const places = seen.map((point) => this.space(point));
-    view.axesNow = axesOf(DIRECTIONS[this.direction]);
+    view.axesNow = this.frame.look;
     for (const circle of this.table.circles)
       for (const point of data.trace(this.table, circle.id, this.seen)) places.push(this.space(point));
-    if (view.shapes?.length) places.push(...view.box);
+    if (view.shapes?.length) places.push(...corners(view.box));
     if (!places.length) places.push([0, 0, 0], [0.1, 0.1, 0.1]);
-    const [lower, upper] = [Math.min, Math.max].map((pick) =>
-      [0, 1, 2].map((axis) => pick(...places.map((place) => place[axis]))),
-    );
-    const sizes = this.axes.map((axis) => Math.max(upper[axis] - lower[axis], 1e-3));
+    const { across, up, look } = this.frame;
+    const ranges = [across, up, look.back].map((way) => {
+      const along = places.map((place) => dot(place, way));
+      return [Math.min(...along), Math.max(...along)];
+    });
+    const sizes = ranges.map(([least, most]) => Math.max(most - least, 1e-3));
+    const middle = ranges.map(([least, most]) => (least + most) / 2);
     view.measure();
-    view.target = lower.map((value, axis) => (value + upper[axis]) / 2);
+    view.target = [0, 1, 2].map((axis) => middle[0] * across[axis] + middle[1] * up[axis] + middle[2] * look.back[axis]);
     view.zoom = 0.6 * Math.min(view.width / sizes[0], view.height / sizes[1]);
     view.redraw();
   }
 
   // ---- 자리 바꾸기 ----
 
-  space([across, up]) {
-    const place = [0, 0, 0];
-    place[this.axes[0]] = across / 1000;
-    place[this.axes[1]] = up / 1000;
-    return place;
+  space([a, b]) {
+    const { across, up } = this.frame;
+    return across.map((value, axis) => (a * value + b * up[axis]) / 1000);
   }
   pixel(point) {
     return this.view.project(this.space(point));
   }
   flatPlace([x, y]) {
     const place = this.view.placeAt(x, y);
-    return this.axes.map((axis) => place[axis] * 1000);
+    return [this.frame.across, this.frame.up].map((way) => dot(place, way) * 1000);
   }
 
   get gridStep() {

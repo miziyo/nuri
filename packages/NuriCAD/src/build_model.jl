@@ -31,6 +31,9 @@ function build_model(path::AbstractString; step_path=nothing, engine::Union{Noth
                      find_file=find_step_file)
     model = read_model(path)
     plan = plan_model(model; find_file=find_file)
+    if !has_shape(plan.steps)
+        throw(ModelError("no_shape", "the model has no solid yet"; hint="Add an extrude, a revolve or an import."))
+    end
     target = step_path === nothing ? splitext(path)[1] * ".step" : String(step_path)
     for step in plan.steps
         if step["type"] == "import"

@@ -140,3 +140,33 @@ function turned_step(loop::SketchLoop, is_counterclockwise)
     backwards = [merge(entries[index], Dict{String, Any}("to" => entries[mod1(index - 1, length(entries))]["to"])) for index in reverse(eachindex(entries))]
     return Dict{String, Any}("edges" => backwards)
 end
+
+const ARC_PIECES = 48
+
+"""
+    sketch_curves(sketch, solved) -> Vector{Vector{NTuple{2, Float64}}}
+
+푼 스케치를 그릴 때 쓰는 꺾은선 (mm). 보조선은 뺀다. 원호와 원은 짧은 선 $(ARC_PIECES)개로 나눈다.
+"""
+function sketch_curves(sketch::Sketch, solved::SolvedSketch)
+    curves = Vector{NTuple{2, Float64}}[]
+    for edge in sketch.edges
+        if edge.is_helper
+            continue
+        end
+        from, to = solved.points[edge.from], solved.points[edge.to]
+        if is_arc(edge)
+            center = solved.points[edge.center]
+            push!(curves, [arc_point(from, to, center, part / ARC_PIECES) for part in 0:ARC_PIECES])
+        else
+            push!(curves, [from, to])
+        end
+    end
+    for circle in sketch.circles
+        if !circle.is_helper
+            center, radius = solved.points[circle.center], solved.radii[circle.id]
+            push!(curves, [center .+ radius .* (cospi(2part / ARC_PIECES), sinpi(2part / ARC_PIECES)) for part in 0:ARC_PIECES])
+        end
+    end
+    return curves
+end

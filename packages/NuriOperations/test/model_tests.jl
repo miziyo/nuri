@@ -64,6 +64,96 @@
     end
 end
 
+@testset "작업의 이력" begin
+    mktempdir() do folder
+        project = Project(folder)
+        path = "plate.toml"
+        call(name, input...) = call_operation(project, name, Dict{String, Any}("path" => path, input...))
+        read() = call("model_read", "data" => true)
+        edit(name, input...) = call(name, "revision" => read()["revision"], input...)
+        ids() = [entry["id"] for entry in read()["features"]]
+        states() = [entry["state"] for entry in read()["features"]]
+        call("model_create", "text" => "[model]\nname = \"plate\"\n")
+        empty_model = read()
+        @test empty_model["check"]["ok"]
+        @test !empty_model["has_shape"]
+        square = TOML.parse("""
+            points = {a = [0, 0], b = ["40 mm", 0], c = [0, "30 mm"]}
+            edges = [{id = "low", from = "a", to = "b"}, {id = "slope", from = "b", to = "c"}, {id = "left", from = "c", to = "a"}]""")
+        edit("feature_set", "feature" => Dict("id" => "base", "type" => "sketch", "plane" => "xy", "sketch" => square))
+        @test read()["sketches"][1]["curves_mm"] == [[[0, 0], [40, 0]], [[40, 0], [0, 30]], [[0, 30], [0, 0]]]
+        @test !read()["has_shape"]
+        edit("feature_set", "feature" => Dict("id" => "body", "type" => "extrude", "profile" => "base", "distance" => "10 mm"))
+        edit("feature_set", "feature" => Dict("id" => "pin", "type" => "hole", "face" => "body.end", "at" => [["5 mm", "5 mm"]], "diameter" => "2 mm"))
+        edit("feature_set", "feature" => Dict("id" => "soft", "type" => "fillet", "around" => ["pin.1.wall"], "radius" => "0.5 mm"))
+        @test read()["features"][1]["used_by"] == ["body", "pin", "soft"]
+
+        # 되돌리기와 다시 하기. 새로 고치면 다시 할 것이 사라진다.
+        full_text = read()["text"]
+        edit("case_undo")
+        edit("case_undo")
+        @test ids() == ["base", "body"]
+        @test read()["can_redo"]
+        edit("case_redo")
+        edit("case_redo")
+        @test read()["text"] == full_text
+        @test !read()["can_redo"]
+        @test failure_code(project, "case_redo", Dict("path" => path, "revision" => read()["revision"])) == "nothing_to_redo"
+        edit("case_undo")
+        edit("parameter_set", "name" => "width", "value" => "3 mm")
+        @test !read()["can_redo"]
+        edit("case_undo")
+        edit("feature_set", "feature" => Dict("id" => "soft", "type" => "fillet", "around" => ["pin.1.wall"], "radius" => "0.5 mm"))
+
+        # 끄기와 켜기
+        edit("feature_switch", "id" => "pin", "off" => true, "with_users" => true)
+        @test states() == ["on", "on", "off", "off"]
+        edit("feature_switch", "id" => "pin", "off" => false, "with_users" => true)
+        @test states() == ["on", "on", "on", "on"]
+        # 기대는 작업을 두고 하나만 끄면 만들 수 없다. 그래도 이력은 읽히고 다시 켤 수 있다.
+        edit("feature_switch", "id" => "base", "off" => true)
+        @test !read()["check"]["ok"]
+        @test states() == ["off", "on", "on", "on"]
+        @test read()["features"][1]["used_by"] == ["body", "pin", "soft"]
+        edit("feature_switch", "id" => "base", "off" => false)
+        @test read()["check"]["ok"]
+        @test !occursin("off", read()["text"])
+
+        # 돌아간 자리에서 더하면 가운데에 들어간다.
+        edit("model_rewind", "id" => "body")
+        @test states() == ["on", "on", "later", "later"]
+        edit("feature_set", "feature" => Dict("id" => "extra", "type" => "hole", "face" => "body.end", "at" => [["9 mm", "5 mm"]], "diameter" => "2 mm"))
+        @test ids() == ["base", "body", "extra", "pin", "soft"]
+        @test states() == ["on", "on", "on", "later", "later"]
+        edit("feature_remove", "id" => "extra")
+        @test read()["until"] == "body"
+        edit("model_rewind", "id" => "")
+        @test states() == ["on", "on", "on", "on"]
+
+        # 차례 바꾸기. 기대는 작업보다 앞으로 가면 검사가 알린다.
+        edit("feature_set", "feature" => Dict("id" => "extra", "type" => "hole", "face" => "body.end", "at" => [["9 mm", "5 mm"]], "diameter" => "2 mm"))
+        edit("feature_move", "id" => "extra", "after" => "body")
+        @test ids() == ["base", "body", "extra", "pin", "soft"]
+        edit("feature_move", "id" => "extra", "after" => "soft")
+        @test ids() == ["base", "body", "pin", "soft", "extra"]
+        moved = edit("feature_move", "id" => "body", "after" => "")
+        @test moved["check"]["errors"][1]["where"] == "feature.body.profile"
+        edit("case_undo")
+
+        # 기대는 작업까지 함께 지운다. 한 번에 되돌린다.
+        before = read()["text"]
+        edit("feature_remove", "id" => "pin", "with_users" => true)
+        @test ids() == ["base", "body", "extra"]
+        edit("case_undo")
+        @test read()["text"] == before
+    end
+    # 손으로 적은 주석과 딸린 표는 작업과 함께 옮긴다.
+    text = "[model]\nname = \"a\"\n\n# 첫째\n[[feature]]\nid = \"one\"\n[feature.sketch]\nx = 1\n\n# 둘째\n[[feature]]\nid = \"two\" # 끝\n\n[parameters]\nw = 1\n"
+    moved = NuriOperations.move_section(text, "feature", 2, 1)
+    @test moved == "[model]\nname = \"a\"\n\n# 둘째\n[[feature]]\nid = \"two\" # 끝\n\n# 첫째\n[[feature]]\nid = \"one\"\n[feature.sketch]\nx = 1\n\n[parameters]\nw = 1\n"
+    @test TOML.parse(NuriOperations.move_section("feature = [{id = \"one\"}, {id = \"two\"}]\n", "feature", 1, 2))["feature"][1]["id"] == "two"
+end
+
 @testset "STEP을 가져오는 모델" begin
     mktempdir() do folder
         root = dirname(dirname(dirname(@__DIR__)))
