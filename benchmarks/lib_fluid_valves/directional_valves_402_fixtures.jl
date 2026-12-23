@@ -9,20 +9,23 @@ using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, DEFAULT_HYDRAULIC_FLUID, liquid_de
 using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
-export DIRECTIONAL_402_MODELS, DIRECTIONAL_402_STEPS, DIRECTIONAL_402_END_S, DIRECTIONAL_402_REFERENCE_LIMITS,
+export DIRECTIONAL_402_MODELS, DIRECTIONAL_402_STEPS, DIRECTIONAL_402_END_S,
+    DIRECTIONAL_402_MAXIMUM_STEP_S, DIRECTIONAL_402_REFERENCE_LIMITS,
     build_directional_402_system, directional_402_reference, directional_402_relative_error
 
 const DIRECTIONAL_402_MODELS = ("D1", "D2")
 const DIRECTIONAL_402_STEPS = 200
 const DIRECTIONAL_402_END_S = (D1=1.0, D2=0.5)
+# 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
+# 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
+const DIRECTIONAL_402_MAXIMUM_STEP_S = (D1=5e-5, D2=Inf)
 
 # 스풀 위치 u(t) = A sin(2πνt) + b의 (A [m], b [m], ν [Hz]).
 const DIRECTIONAL_402_INPUT = (D1=(3e-3, 0.5e-3, 1.0), D2=(4e-4, 0.0, 2.0))
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다 (검수 에이전트 측정값 (2026-12-17)의 약 4배).
-# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const DIRECTIONAL_402_REFERENCE_LIMITS = (
-    D1=((3e-6, 2e-7, 8e-9), (8e-6, 2e-7, 3e-9), (2e-5, 2e-7, 2e-9)),
+    D1=((3e-6, 3e-8, 2e-10), (8e-6, 2e-7, 3e-9), (2e-5, 2e-7, 2e-9)),
     D2=((7e-6, 3e-8, 3e-10), (2e-6, 3e-8, 5e-10), (3e-6, 3e-8, 5e-10)),
 )
 

@@ -9,12 +9,16 @@ using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, DEFAULT_HYDRAULIC_FLUID, liquid_de
 using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
-export ORIFICES_400_MODELS, ORIFICES_400_STEPS, ORIFICES_400_END_S, ORIFICES_400_REFERENCE_LIMITS,
+export ORIFICES_400_MODELS, ORIFICES_400_STEPS, ORIFICES_400_END_S,
+    ORIFICES_400_MAXIMUM_STEP_S, ORIFICES_400_REFERENCE_LIMITS,
     build_orifices_400_system, orifices_400_reference, orifices_400_relative_error, simscape_orifices_400_file
 
 const ORIFICES_400_MODELS = ("V1", "V2")
 const ORIFICES_400_STEPS = 200
 const ORIFICES_400_END_S = (V1=1.0, V2=0.2)
+# 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
+# 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
+const ORIFICES_400_MAXIMUM_STEP_S = (V1=5e-5, V2=Inf)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # V1: 압력 원천 [Pa], Orifice (IL) 위치 [m], Spool Orifice (IL) 위치 [m], Variable Overlapping Orifice (IL) 위치 [m].
@@ -26,9 +30,8 @@ const ORIFICES_400_INPUTS = (
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다.
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
-# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const ORIFICES_400_REFERENCE_LIMITS = (
-    V1=((2e-5, 2e-7, 6e-9), (8e-6, 1e-7, 2e-9), (3e-5, 3e-7, 3e-9)),
+    V1=((2e-5, 2e-7, 3e-10), (8e-6, 1e-7, 2e-9), (3e-5, 3e-7, 3e-9)),
     V2=((9e-7, 4e-8, 2e-9), (9e-6, 2e-7, 2e-8), (2e-5, 2e-7, 2e-8)),
 )
 

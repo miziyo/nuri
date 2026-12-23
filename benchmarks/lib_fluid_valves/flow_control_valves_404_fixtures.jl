@@ -9,13 +9,17 @@ using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, DEFAULT_HYDRAULIC_FLUID, liquid_de
 using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
-export FLOW_VALVES_404_MODELS, FLOW_VALVES_404_STEPS, FLOW_VALVES_404_END_S, FLOW_VALVES_404_REFERENCE_LIMITS,
+export FLOW_VALVES_404_MODELS, FLOW_VALVES_404_STEPS, FLOW_VALVES_404_END_S,
+    FLOW_VALVES_404_MAXIMUM_STEP_S, FLOW_VALVES_404_REFERENCE_LIMITS,
     build_flow_valves_404_system, flow_valves_404_reference, flow_valves_404_relative_error,
     simscape_flow_valves_404_file
 
 const FLOW_VALVES_404_MODELS = ("F1", "F2")
 const FLOW_VALVES_404_STEPS = 200
 const FLOW_VALVES_404_END_S = (F1=1.0, F2=0.2)
+# 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
+# 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
+const FLOW_VALVES_404_MAXIMUM_STEP_S = (F1=Inf, F2=1e-5)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # F1: 압력 원천 [Pa], 볼 회전각 [rad], 게이트 [m], 니들 [m], 공 포핏 [m].
@@ -29,10 +33,9 @@ const FLOW_VALVES_404_INPUTS = (
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다.
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
-# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const FLOW_VALVES_404_REFERENCE_LIMITS = (
     F1=((1e-5, 1e-7, 4e-10), (5e-6, 7e-8, 2e-9), (9e-6, 9e-8, 3e-9)),
-    F2=((2e-5, 4e-7, 2e-9), (2e-5, 3e-7, 8e-9), (2e-5, 4e-7, 6e-9)),
+    F2=((2e-5, 4e-8, 2e-10), (2e-5, 3e-7, 8e-9), (2e-5, 4e-7, 6e-9)),
 )
 
 const F1_VOLUME_M3 = 1e-3
