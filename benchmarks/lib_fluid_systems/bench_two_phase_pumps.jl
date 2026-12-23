@@ -1,4 +1,4 @@
-# 작업 510 2상 유체 고정·가변 용량 펌프 시험 모델 Q1, Q2를 기준해 (BDF rtol 1e-12)와 (있으면) Simscape 기록으로 검증한다.
+# 작업 510 2상 유체 펌프 시험 모델 Q1 (고정 용량), Q2 (가변 용량), Q3 (원심)를 기준해 (BDF rtol 1e-12)와 (있으면) Simscape 기록으로 검증한다.
 module TwoPhasePumpsBenchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -14,7 +14,7 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생기면 측정값의 4배로 정한다. 그 전에는 비교하지 않는다.
 const TWO_PHASE_PUMPS_SIMSCAPE_LIMIT = 1e-6
 
-@testset "510. 고정·가변 용량 펌프 (2P) Q1, Q2" begin
+@testset "510. 2상 유체 펌프 Q1–Q3" begin
     for name in TWO_PHASE_PUMPS_MODELS
         system = build_two_phase_pumps_system(name)
         reference = two_phase_pumps_reference(name)
@@ -24,6 +24,9 @@ const TWO_PHASE_PUMPS_SIMSCAPE_LIMIT = 1e-6
         end
         limits = getproperty(TWO_PHASE_PUMPS_REFERENCE_LIMITS, Symbol(name))
         for (method_index, (label, method_type)) in enumerate(METHODS)
+            if isnothing(limits[method_index])
+                continue
+            end
             for (tolerance_index, rtol) in enumerate(TOLERANCES)
                 method = method_type(; relative_tolerance=rtol, absolute_tolerance=1e-3 * rtol)
                 result = simulate(system, method; t_end=TWO_PHASE_PUMPS_END_S, n_steps=TWO_PHASE_PUMPS_STEPS)

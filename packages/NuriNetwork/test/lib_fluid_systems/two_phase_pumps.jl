@@ -1,4 +1,4 @@
-# 작업 510 2상 유체 고정·가변 용량 펌프의 매개변수, 문서 식, 에너지 균형, 야코비안, 시험 모델을 검증한다.
+# 작업 510 2상 유체 펌프 (고정·가변 용량, 원심)의 매개변수, 문서 식, 에너지 균형, 야코비안, 시험 모델을 검증한다.
 
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "two_phase_pumps_fixtures.jl"))
 using .TwoPhasePumpsFixtures
@@ -120,7 +120,7 @@ const TWO_PHASE_PUMP_D_NOM = 30e-6 / (2π)
 
     @testset "4. 시험 모델: 기록의 포트 상태로 다시 계산한 문서 식" begin
         times_s = range(0.0, TWO_PHASE_PUMPS_END_S; length=TWO_PHASE_PUMPS_STEPS + 1)
-        for name in TWO_PHASE_PUMPS_MODELS
+        for name in ("Q1", "Q2")
             result = simulate(build_two_phase_pumps_system(name), BDF(; relative_tolerance=1e-10,
                 absolute_tolerance=1e-13); t_end=TWO_PHASE_PUMPS_END_S, n_steps=TWO_PHASE_PUMPS_STEPS)
             y = result.outputs["net"]
@@ -145,5 +145,50 @@ const TWO_PHASE_PUMP_D_NOM = 30e-6 / (2π)
             # 출구는 액체로 남고 펌프가 압력을 올린다.
             @test maximum(y[6, :]) > 2e6
         end
+    end
+
+    @testset "5. 원심 펌프 (2P)" begin
+        @test_throws ArgumentError CentrifugalPump2P(; area_m2=0)
+        @test NuriNetwork.component_internals(CentrifugalPump2P()) == 4
+        @test NuriNetwork.port_domains(CentrifugalPump2P()) == (TwoPhase, TwoPhaseEnergy, TwoPhase, TwoPhaseEnergy,
+            MechanicalRotational, MechanicalRotational)
+        # 시작 ṁ은 공칭 유량 45 lpm (물 1000 kg/m³)이다.
+        @test NuriNetwork.initial_internals(CentrifugalPump2P())[1] ≈ 0.75 rtol = 1e-12
+        component = CentrifugalPump2P()
+        curve = component.curve
+        p_a = 1e6
+        u_a = 1.1e5
+        p_b = 1.3e6
+        mass_flow = 0.9
+        ω = 185.0
+        z = [p_a, u_a, p_b, 1.1e5, ω, 0.0, mass_flow, 4e4, -3e4, 1.1e5]
+        residual, _ = two_phase_pump_residual(component, z, Float64[])
+        density = documented_port_properties(p_a, u_a)[1]
+        gain, torque = NuriNetwork.centrifugal_pump_pressure_torque(curve, mass_flow / density, ω, density)
+        # 식 1: p_B − p_A − Δp(ṁ/ρ_A, ω, ρ_A). 식 2: Φ_A + Φ_B + (p_B − p_A) ṁ/ρ_A. 토크는 R로 +τ.
+        @test residual[7] ≈ p_b - p_a - gain rtol = 1e-12
+        @test residual[8] ≈ 4e4 - 3e4 + (p_b - p_a) * mass_flow / density rtol = 1e-12
+        @test residual[5] ≈ torque rtol = 1e-12
+        @test residual[6] == -residual[5]
+        for z in ([1e6, 1.1e5, 1.3e6, 1.2e5, 185.0, 0.0, 0.9, 6e4, -6e4, 1.2e5],
+                [2e6, 2.5e5, 2.2e6, 2.5e5, 220.0, 10.0, 0.5, 1.2e5, -1.2e5, 2.5e5])
+            @test isempty(two_phase_pump_jacobian_mismatches(component, z, Float64[]))
+        end
+        # 시험 모델 Q3: 기록의 포트 상태로 다시 계산한 곡선 식과 같다.
+        result = simulate(build_two_phase_pumps_system("Q3"), BDF(; relative_tolerance=1e-10,
+            absolute_tolerance=1e-13); t_end=TWO_PHASE_PUMPS_END_S, n_steps=TWO_PHASE_PUMPS_STEPS)
+        y = result.outputs["net"]
+        times_s = range(0.0, TWO_PHASE_PUMPS_END_S; length=TWO_PHASE_PUMPS_STEPS + 1)
+        worst_pressure = 0.0
+        worst_torque = 0.0
+        for column in 2:length(times_s)
+            ω = CENTRIFUGAL_PUMP_SPEED[1] * sin(2π * CENTRIFUGAL_PUMP_SPEED[3] * times_s[column]) + CENTRIFUGAL_PUMP_SPEED[2]
+            density = documented_port_properties(y[4, column], y[5, column])[1]
+            gain, torque = NuriNetwork.centrifugal_pump_pressure_torque(curve, y[1, column] / density, ω, density)
+            worst_pressure = max(worst_pressure, abs(y[6, column] - y[4, column] - gain) / gain)
+            worst_torque = max(worst_torque, abs(y[3, column] - torque) / torque)
+        end
+        @test worst_pressure < 1e-9
+        @test worst_torque < 1e-10
     end
 end

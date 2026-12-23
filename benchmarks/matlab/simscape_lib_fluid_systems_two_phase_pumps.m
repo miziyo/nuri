@@ -1,5 +1,6 @@
 function model = simscape_lib_fluid_systems_two_phase_pumps(output_folder, name)
-% 작업 510 (lib_fluid_systems): Fixed-Displacement Pump (2P), Variable-Displacement Pump (2P) 시험 모델 Q1, Q2를
+% 작업 510 (lib_fluid_systems): Fixed-Displacement Pump (2P), Variable-Displacement Pump (2P), Centrifugal Pump (2P)
+% 시험 모델 Q1, Q2, Q3를
 % Simscape로 풀어 CSV로 쓴다.
 % 사용: simscape_lib_fluid_systems_two_phase_pumps()          -> benchmarks/data/simscape_lib_fluid_systems_two_phase_pumps_*.csv
 %       model = simscape_lib_fluid_systems_two_phase_pumps([], name) -> 모델만 만든다.
@@ -8,13 +9,14 @@ function model = simscape_lib_fluid_systems_two_phase_pumps(output_folder, name)
 %   -> 유량 센서 -> a -> 펌프 (A = a, B = b) -> b -> 국부 조임 (고정 면적 2e-5, 포트 면적 0.01) -> 저장조 out (1 MPa, 300 K).
 %   b에 체적실 (1e-4 m^3, 포트 1개, 면적 0.01, 시작 1 MPa, 300 K). 펌프 매개변수는 블록 기본값 (포트 면적 0.01).
 %   축: 각속도 원천 ω(t) = 150 + 60 sin(2πt) rad/s (s와 바닥 사이), 토크 센서 s -> r, 펌프 R = r, C = 바닥.
-%   Q2 용량 입력 D(t) = 4e-6 + 2e-6 sin(4πt) m^3/rad.
+%   Q2 용량 입력 D(t) = 4e-6 + 2e-6 sin(4πt) m^3/rad. Q3 (원심 펌프, 기본 해석 곡선)는 ω(t) = 185 + 60 sin(2πt) rad/s,
+%   조임 면적 1e-4 m^2다.
 % 추정 (PC 실행으로 확인 필요): 펌프 포트는 TL 펌프처럼 LConn [A B (D)], RConn [R C]다. 각속도 원천과 토크 센서는
 %   토크 원천처럼 LConn [R], RConn [신호, C]다. 블록 경로는 라이브러리에서 이름으로 찾는다. 틀리면 오류 문구에 포트 수가 남는다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: ṁ [kg/s], Φ [W] (n0 -> a), τ [N*m] (s -> r), p_a [Pa], u_a [J/kg], p_b [Pa], T_b [K], u_b [J/kg].
 
-names = {'Q1', 'Q2'};
+names = {'Q1', 'Q2', 'Q3'};
 if nargin >= 2 && ~isempty(name)
     model = build_model(name);
     return
@@ -55,9 +57,16 @@ reservoir = [{'pressure_spec', 'foundation.enum.ReservoirPressureSpec2P.Specifie
     'energy_spec', 'foundation.enum.ReservoirEnergySpec2P.Temperature', 'reservoir_temperature', num(300), ...
     'reservoir_temperature_unit', 'K'}, area('area_A')];
 properties = two_phase_basic_models('P1');
+speed_bias = 150;
+restriction_area = 2e-5;
 if strcmp(name, 'Q1')
     pump_name = 'Fixed-Displacement Pump (2P)';
     pump_inputs = {};
+elseif strcmp(name, 'Q3')
+    pump_name = 'Centrifugal Pump (2P)';
+    pump_inputs = {};
+    speed_bias = 185;
+    restriction_area = 1e-4;
 else
     pump_name = 'Variable-Displacement Pump (2P)';
     pump_inputs = {'u2'};
@@ -78,7 +87,7 @@ blocks = {
         'volume_unit', 'm^3', 'p_init', num(1e6), 'p_init_unit', 'Pa', 'energy_spec', 'foundation.enum.energy_spec.temperature', ...
         'T_init', num(300), 'T_init_unit', 'K'}, area('area_A')], {'b', 'h'}, {'L1', 'L2'}, {}, [], {}, {}}
     {[E 'Local Restriction (2P)'], [{'restriction_type', 'foundation.enum.restriction_type.fixed', 'restriction_area', ...
-        num(2e-5), 'restriction_area_unit', 'm^2'}, area('area')], {'b', 'out'}, {'L1', 'R1'}, {}, [], {}, {}}
+        num(restriction_area), 'restriction_area_unit', 'm^2'}, area('area')], {'b', 'out'}, {'L1', 'R1'}, {}, [], {}, {}}
     {[E 'Reservoir (2P)'], reservoir, {'out'}, {'L1'}, {}, [], {}, {}}
     {[N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'temperature', 'true', 'internal_energy', 'true'}, ...
         {'b'}, {'L1'}, {}, [6 7 8], {'Pa', 'K', 'J/kg'}, {}}
@@ -93,7 +102,7 @@ load_system('fl_lib');
 load_system('SimscapeFluids_lib');
 load_system('nesl_utility');
 nodes = containers.Map('KeyType', 'char', 'ValueType', 'double');
-add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(60), 'bias', num(150), ...
+add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(60), 'bias', num(speed_bias), ...
     'amplitude_unit', 'rad/s', 'bias_unit', 'rad/s', 'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
 add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u2'], 'amplitude', num(2e-6), 'bias', num(4e-6), ...
     'amplitude_unit', 'm^3/rad', 'bias_unit', 'm^3/rad', 'frequency_SI', '2', 'frequency_SI_unit', 'Hz', 'phase', '0');
@@ -128,8 +137,8 @@ for k = 1:numel(blocks)
         add_output(model, signals(j), item{6}(j), item{7}{j});
     end
 end
-if strcmp(name, 'Q1')
-    % Q1은 용량 입력을 쓰지 않는다.
+if ~strcmp(name, 'Q2')
+    % Q1, Q3은 용량 입력을 쓰지 않는다.
     delete_block([model '/u2']);
 end
 add_block('nesl_utility/Solver Configuration', [model '/Solver']);
