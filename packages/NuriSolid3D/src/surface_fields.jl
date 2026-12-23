@@ -17,7 +17,7 @@ function SurfaceSampler(solution::SolidSolution)
 end
 
 # 점의 둘레를 보는 방향: 꼭짓점, 모서리, 면 쪽의 26가지.
-const AROUND = [Point3((x, y, z)) for z in -1:1 for y in -1:1 for x in -1:1 if (x, y, z) != (0, 0, 0)]
+const AROUND = Tuple(Point3((x, y, z)) for z in -1:1 for y in -1:1 for x in -1:1 if (x, y, z) != (0, 0, 0))
 
 # 점을 담는 요소를 형상 안쪽으로 조금씩 들어가며 찾는다. 닿기만 한 요소는 건너뛴다. 없으면 0.
 function surface_position(sampler::SurfaceSampler, point::Point3, normal::Point3)

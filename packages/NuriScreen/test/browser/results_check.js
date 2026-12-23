@@ -95,6 +95,21 @@ async function main() {
       assert.ok((await page.locator('.view .label:visible').allTextContents()).some((text) => text === `최대 ${(amount('max_von_mises') / 1e6).toPrecision(4)} MPa`));
       await picture('results');
     });
+    await step('잰 값이 없는 자리는 면의 색으로 보인다', async () => {
+      const [shown, face] = await page.evaluate(() => {
+        const { view, result } = window.nuri, { arrays, origin_m } = result.loaded;
+        view.setResult({ arrays, origin_m, values: new Float32Array(arrays.vertex_face.length).fill(-1), limit: 1, swell: 0 });
+        view.draw();
+        const gl = view.gl, cell = new Uint8Array(4), [x, y] = view.project([0.05, 0, 0.005]), ratio = view.canvas.width / view.width;
+        gl.readPixels(Math.round(x * ratio), Math.round(view.canvas.height - y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, cell);
+        const seen = [[...cell], view.themeColor('--face')];
+        result.draw();
+        return seen;
+      });
+      // 빛 때문에 조금 어두울 수 있지만 색의 비율은 같다.
+      const share = shown[1] / face[1];
+      assert.ok(share > 0.6 && [0, 1, 2].every((part) => Math.abs(shown[part] - share * face[part]) < 4), `${shown} ${face}`);
+    });
     await step('변위로 바꾸고 변형의 크기를 고친다', async () => {
       await results.getByRole('button', { name: '변위' }).click();
       await page.locator('.legend').getByText('변위').waitFor();

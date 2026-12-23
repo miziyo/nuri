@@ -160,6 +160,7 @@ export class View3D {
       for (const number of arrays.vertex_face) faceCount = Math.max(faceCount, number);
       this.result = { mesh: this.upload({ ...arrays, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
     }
+    this.recolor(); // 잰 값이 없는 자리는 면의 색으로 그린다.
     this.redraw();
   }
 
@@ -240,7 +241,7 @@ export class View3D {
     const gl = this.gl, colors = new Map();
     this.colorRamp();
     const read = (name) => colors.get(name) ?? colors.set(name, this.themeColor(name)).get(name);
-    for (const mesh of this.meshes) {
+    for (const mesh of this.result ? [...this.meshes, this.result.mesh] : this.meshes) {
       for (let number = 1; number <= mesh.faceCount; number++) {
         const face = { shape: mesh.shape, number };
         const hovered = this.hovered && this.hovered.shape === face.shape && this.hovered.number === number;
