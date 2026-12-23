@@ -36,8 +36,19 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
             throw(ArgumentError("face $(number) is a port, not a wall"))
         end
     end
+    pieces = wall_pieces(simulation, numbers)
+    solved = solved_faces(simulation)
+    patches = Vector{WallPatch{value_index_type(simulation)}}(undef, length(pieces))
+    Threads.@threads for index in eachindex(pieces)
+        patches[index] = wall_patch(simulation, solved, pieces[index])
+    end
+    return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
+end
+
+# 벽 면의 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다: (넓이 × 중심, 넓이 벡터, 넓이)의 목록
+function wall_pieces(simulation::AbstractInternalFlow, numbers)
+    catalog = simulation.region.wall_region.catalog
     chosen = Set(numbers)
-    # 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다.
     h = smallest_cell_size(simulation)
     groups = Dict{NTuple{8, Int}, Tuple{NTuple{3, Float64}, NTuple{3, Float64}, Float64}}()
     for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
@@ -45,13 +56,7 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
             gather_triangle!(point -> local_cell_size(simulation, point), groups, map(vertex -> catalog.vertices[vertex], triangle), face, h)
         end
     end
-    pieces = [groups[key] for key in sort!(collect(keys(groups)))]
-    solved = solved_faces(simulation)
-    patches = Vector{WallPatch{value_index_type(simulation)}}(undef, length(pieces))
-    Threads.@threads for index in eachindex(pieces)
-        patches[index] = wall_patch(simulation, solved, pieces[index])
-    end
-    return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
+    return [groups[key] for key in sort!(collect(keys(groups)))]
 end
 
 # 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
@@ -138,10 +143,13 @@ function fit_pressure(lookup, center, frame)
     return fit_weights(grid, center, frame, grid.h, :value) do cell
         has_pressure(lookup, cell) || return nothing
         position = cell_center(grid, cell)
-        distance = sum(patch_distance(lookup, cell, d) + patch_distance(lookup, cell + unit_offset(d), d) for d in 1:3) / 6
+        distance = center_distance(lookup, cell)
         in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * grid.h, grid.h) ? (position, distance) : nothing
     end
 end
+
+# 칸 중심에서 벽까지의 거리. 여섯 면에서 잰 거리의 평균으로 어림한다.
+center_distance(lookup, cell) = sum(patch_distance(lookup, cell, d) + patch_distance(lookup, cell + unit_offset(d), d) for d in 1:3) / 6
 
 const EXACT_FIT_ERROR = 1e-6
 
@@ -179,7 +187,7 @@ pressure_index(::UniformLookup, cell) = cell
 patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLookup(simulation, solved, simulation.grid)]
 
 # 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 y³을 뺀 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
-# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다.
+# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다. `:wall_value`는 벽에서의 기울기가 0인 (또는 미리 뺀) 양의 벽 위의 값이다.
 # `sample(cell)`은 (위치, 벽까지의 거리) 또는 `nothing`이다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
 function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
     focus = sub3(center, scale3(frame[3], (quantity == :slope ? 1.0 : 1.5) * h))
@@ -202,7 +210,7 @@ function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quanti
         offset = sub3(position, center)
         s, t = dot3(offset, frame[1]) / h, dot3(offset, frame[2]) / h
         push!(cells, cell)
-        push!(rows, quantity == :slope ? (y, y^2, y^3, y * s, y * t) : (1.0, y, 0.0, s, t))
+        push!(rows, quantity == :slope ? (y, y^2, y^3, y * s, y * t) : (1.0, quantity == :value ? y : y^2, 0.0, s, t))
         push!(importance, exp(-range^2 / 2))
     end
     if isempty(cells)

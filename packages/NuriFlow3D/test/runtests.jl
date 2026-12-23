@@ -380,3 +380,4 @@ end
 include("free_surface_tests.jl")
 include("internal_flow_tests.jl")
 include("internal_octree_tests.jl")
+include("internal_heat_tests.jl")
