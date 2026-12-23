@@ -1,0 +1,63 @@
+# 튜토리얼 도면: Too Tall Toby, C Clamp Base (PPP0103). 정답 질량 96.13 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/c_clamp.toml
+
+[model]
+name = "c_clamp"
+
+[parameters]
+thick = "16 mm"
+axis = "34 mm"
+length = "95 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+distance = "thick"
+direction = "both"
+rectangle = { corner = [0, 0], size = ["length", "axis"] }
+
+[[feature]]
+id = "gap"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+distance = "thick"
+direction = "both"
+rectangle = { corner = ["14 mm", "16 mm"], size = ["length - 32 mm", "axis - 16 mm"] }
+
+[[feature]]
+id = "outer"
+type = "fillet"
+between = [["body.side.left", "body.side.bottom"], ["body.side.right", "body.side.bottom"]]
+radius = "18 mm"
+
+[[feature]]
+id = "inner"
+type = "fillet"
+between = [["gap.side.left", "gap.side.bottom"], ["gap.side.right", "gap.side.bottom"]]
+radius = "7 mm"
+
+[[feature]]
+id = "left"
+type = "extrude"
+plane = "yz"
+offset = "-9 mm"
+circle = { center = [0, "axis"], diameter = "thick" }
+distance = "23 mm"
+
+[[feature]]
+id = "right"
+type = "extrude"
+plane = "yz"
+offset = "length - 18 mm"
+circle = { center = [0, "axis"], diameter = "thick" }
+distance = "18 mm"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "left.start"
+at = [[0, "axis"]]
+diameter = "5.5 mm"
+countersink = "11.2 mm"

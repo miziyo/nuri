@@ -1,0 +1,119 @@
+# 튜토리얼 도면: Too Tall Toby, Buffer Stand (24-SPO-06). 정답 질량 3.92 lb. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/buffer_stand.toml
+
+[model]
+name = "buffer_stand"
+
+[parameters]
+top = "4 in"
+base = "2.5 in"
+r = "(base / 2 * cos(6) - top * sin(6)) / (1 - sin(6))"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "5.5 in"
+[feature.sketch]
+points = { a = ["-base / 2", 0], b = ["base / 2", 0], c = ["0.92 in", "3.17 in"], d = ["-0.92 in", "3.17 in"], m = [0, "3.08 in"], t = [0, "top"] }
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c" },
+  { id = "round", from = "c", to = "d", center = "m" },
+  { id = "left", from = "d", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["t"] },
+  { rule = "on", of = ["t", "round"] },
+  { rule = "x", of = ["m"], value = 0 },
+  { rule = "tangent", of = ["right", "round"] },
+  { rule = "tangent", of = ["left", "round"] },
+  { rule = "angle", of = ["low", "right"], value = 96 },
+]
+
+[[feature]]
+id = "bow"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "top"
+lines = [
+  { id = "bow", to = ["2.5 in", "base / 2"], through = ["2.75 in", 0] },
+  { id = "a", to = ["2.5 in", "2 in"] },
+  { id = "b", to = ["3 in", "2 in"] },
+  { id = "c", to = ["3 in", "-2 in"] },
+  { id = "d", to = ["2.5 in", "-2 in"] },
+  { id = "e", to = ["2.5 in", "-base / 2"] },
+]
+
+[[feature]]
+id = "bow_far"
+type = "mirror"
+features = ["bow"]
+plane = "yz"
+
+[[feature]]
+id = "channel"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "both"
+distance = "3 in"
+rectangle = { corner = ["-2.125 in", "0.25 in"], size = ["4.25 in", "5 in"] }
+
+[[feature]]
+id = "bend"
+type = "fillet"
+between = [["channel.side.left", "channel.side.bottom"], ["channel.side.right", "channel.side.bottom"]]
+radius = "0.5 in"
+
+[[feature]]
+id = "boss"
+type = "extrude"
+plane = "yz"
+offset = "1.75 in"
+circle = { center = [0, "top - r"], diameter = "2 * r" }
+distance = "0.5 in"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "boss.start"
+at = [[0, "top - r"]]
+diameter = "0.625 in"
+counterbore = "1.25 in"
+counterbore_depth = "0.5 in"
+
+[[feature]]
+id = "boss_far"
+type = "mirror"
+features = ["boss", "bore"]
+plane = "yz"
+
+[[feature]]
+id = "rib"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "4.25 in"
+[feature.sketch]
+points = { a = ["-0.25 in", "0.25 in"], b = ["0.25 in", "0.25 in"], c = ["0.12 in", "1.14 in"], d = ["-0.12 in", "1.14 in"], m = [0, "1.12 in"], t = [0, "1.25 in"] }
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c" },
+  { id = "round", from = "c", to = "d", center = "m" },
+  { id = "left", from = "d", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["t"] },
+  { rule = "on", of = ["t", "round"] },
+  { rule = "x", of = ["m"], value = 0 },
+  { rule = "tangent", of = ["right", "round"] },
+  { rule = "tangent", of = ["left", "round"] },
+  { rule = "angle", of = ["low", "right"], value = 98 },
+]

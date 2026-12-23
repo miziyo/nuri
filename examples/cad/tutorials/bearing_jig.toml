@@ -1,0 +1,117 @@
+# 튜토리얼 도면: Too Tall Toby, Bearing Jig (PPP0106). 정답 질량 328.02 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 큰 판에 축을 붙여 둥글린 뒤, 스케치로 바깥을 자른다 (까닭은 angle_bracket.toml과 같다).
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/bearing_jig.toml
+
+[model]
+name = "bearing_jig"
+
+[parameters]
+hub = "30 mm"
+reach = "44 mm"
+
+[[feature]]
+id = "plate"
+type = "extrude"
+plane = "xz"
+offset = "14 mm"
+rectangle = { corner = ["-60 mm", "-60 mm"], size = ["120 mm", "130 mm"] }
+distance = "22 mm"
+
+[[feature]]
+id = "hub"
+type = "extrude"
+plane = "xz"
+circle = { center = [0, 0], diameter = "hub" }
+distance = "36 mm"
+
+[[feature]]
+id = "blend"
+type = "fillet"
+between = [["hub.side.round", "plate.start"]]
+radius = "6 mm"
+
+[[feature]]
+id = "trim"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+distance = "36 mm"
+[feature.sketch]
+points = { p = ["-70 mm", "-70 mm"], q = ["70 mm", "-70 mm"], s = ["70 mm", "80 mm"], t = ["-70 mm", "80 mm"], c = [0, 0], a = ["-15 mm", 0], b = ["15 mm", 0], r1 = ["15 mm", "18 mm"], r2 = ["19 mm", "26 mm"], rc = ["27 mm", "18 mm"], r3 = ["29 mm", "37 mm"], hr = ["22 mm", "44 mm"], r4 = ["22 mm", "54 mm"], l4 = ["-22 mm", "54 mm"], hl = ["-22 mm", "44 mm"], l3 = ["-29 mm", "37 mm"], l2 = ["-19 mm", "26 mm"], lc = ["-27 mm", "18 mm"], l1 = ["-15 mm", "18 mm"] }
+edges = [
+  { id = "f1", from = "p", to = "q" },
+  { id = "f2", from = "q", to = "s" },
+  { id = "f3", from = "s", to = "t" },
+  { id = "f4", from = "t", to = "p" },
+  { id = "hub", from = "a", to = "b", center = "c" },
+  { id = "right", from = "b", to = "r1" },
+  { id = "right_bend", from = "r2", to = "r1", center = "rc" },
+  { id = "right_slope", from = "r2", to = "r3" },
+  { id = "right_ear", from = "r3", to = "r4", center = "hr" },
+  { id = "top", from = "r4", to = "l4" },
+  { id = "left_ear", from = "l4", to = "l3", center = "hl" },
+  { id = "left_slope", from = "l3", to = "l2" },
+  { id = "left_bend", from = "l1", to = "l2", center = "lc" },
+  { id = "left", from = "l1", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["c"] },
+  { rule = "fixed", of = ["p"] },
+  { rule = "fixed", of = ["q"] },
+  { rule = "fixed", of = ["s"] },
+  { rule = "fixed", of = ["t"] },
+  { rule = "diameter", of = ["hub"], value = "hub" },
+  { rule = "vertical", of = ["right"] },
+  { rule = "vertical", of = ["left"] },
+  { rule = "tangent", of = ["hub", "right"] },
+  { rule = "tangent", of = ["hub", "left"] },
+  { rule = "tangent", of = ["right", "right_bend"] },
+  { rule = "tangent", of = ["right_bend", "right_slope"] },
+  { rule = "tangent", of = ["right_slope", "right_ear"] },
+  { rule = "tangent", of = ["right_ear", "top"] },
+  { rule = "tangent", of = ["left", "left_bend"] },
+  { rule = "tangent", of = ["left_bend", "left_slope"] },
+  { rule = "tangent", of = ["left_slope", "left_ear"] },
+  { rule = "tangent", of = ["left_ear", "top"] },
+  { rule = "horizontal", of = ["top"] },
+  { rule = "angle", of = ["right", "right_slope"], value = 45 },
+  { rule = "angle", of = ["left", "left_slope"], value = 45 },
+  { rule = "radius", of = ["right_bend"], value = "12 mm" },
+  { rule = "radius", of = ["left_bend"], value = "12 mm" },
+  { rule = "radius", of = ["right_ear"], value = "10 mm" },
+  { rule = "x", of = ["hr"], value = "reach / 2" },
+  { rule = "x", of = ["hl"], value = "-reach / 2" },
+  { rule = "y", of = ["hr"], value = "44 mm" },
+  { rule = "y", of = ["hl"], value = "44 mm" },
+]
+
+[[feature]]
+id = "eye"
+type = "hole"
+face = "plate.end"
+at = [["reach / 2", "44 mm"], ["-reach / 2", "44 mm"]]
+diameter = "13 mm"
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+offset = "20 mm"
+rectangle = { corner = ["-40 mm", "12 mm"], size = ["80 mm", "50 mm"] }
+distance = "10 mm"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "hub.start"
+at = [[0, 0]]
+diameter = "12 mm"
+
+[[feature]]
+id = "key"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+rectangle = { corner = ["-2 mm", 0], size = ["4 mm", "9 mm"] }
+distance = "36 mm"

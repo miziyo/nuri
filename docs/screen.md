@@ -143,6 +143,8 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 5. 더 만들려면 "스케치"를 누르고 부품의 평평한 면이나 평면을 누른다. 2~4를 되풀이한다.
 6. 면을 누르면 "CAD 모델" 패널에 그 면에 할 수 있는 일 (스케치, 구멍, 살 더하기, 파내기, 둥글기, 껍질, 면 지우기)이 나온다. 모서리는 Shift로 두 면을 골라 정한다.
 
+두 스케치를 잇는 입체는 이렇게 만든다: 서로 다른 높이에 스케치 두 개를 그린다 ("평면에서 띄운 거리"를 적는다). "더할 작업"에서 "두 스케치 잇기"를 고르고 "작업 더하기"를 누른다.
+
 다른 프로그램의 STEP을 고치려면 STEP을 열고 "이 부품 고치기"를 누른다. 원본 옆에 `<이름>-edit.toml`이 생긴다. 원본은 바뀌지 않는다.
 
 ### 작업 이력
@@ -243,4 +245,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요).

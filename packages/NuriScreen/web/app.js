@@ -71,7 +71,8 @@ class App extends EventTarget {
       this.target = path = shape.path;
       await this.case.read(shape.path);
       if (turn !== this.opening) return;
-      const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
+      const keepsView = keepCamera && (this.sketch.isOpen || Boolean(this.shape?.shapes.length)); // 비어 있던 화면에서는 새 형상에 맞춘다. 스케치를 그리는 동안에는 보는 자리를 바꾸지 않는다.
+      const before = this.shape;
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
       this.result.hide();
       this.view.setShapes(parts, keepsView);
@@ -79,7 +80,7 @@ class App extends EventTarget {
       this.closeDiagram();
       this.showPanels(CASE_PANELS, !shape.is_model);
       this.showTools();
-      this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
+      this.select(keepCamera ? this.sameFaces(before) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
       this.showName(path);
@@ -176,6 +177,20 @@ class App extends EventTarget {
   }
 
   face({ shape, number }) { return this.shape?.shapes[shape]?.faces[number - 1]; }
+
+  // 앞의 형상에서 고른 면을 새 형상에서 찾는다. 다시 만들면 면 번호가 바뀌므로 이름으로 찾는다.
+  // 같은 이름이 여럿이면 가운데가 가장 가까운 면이고, 이름이 없으면 가운데가 그대로인 면이다.
+  sameFaces(before) {
+    const found = new Map();
+    for (const { shape, number } of this.selected) {
+      const old = before?.shapes[shape]?.faces[number - 1];
+      if (!old) continue;
+      const away = (face) => Math.hypot(...face.center_m.map((value, axis) => value - old.center_m[axis]));
+      const [nearest] = (this.shape.shapes[shape]?.faces ?? []).filter((face) => face.name === old.name && face.kind === old.kind).sort((one, other) => away(one) - away(other));
+      if (nearest && (old.name || away(nearest) < 1e-9)) found.set(faceKey({ shape, number: nearest.number }), { shape, number: nearest.number });
+    }
+    return [...found.values()];
+  }
 
   // 케이스 파일에 적을 면 목록. 같은 이름의 면을 모두 골랐으면 이름을, 아니면 번호를 쓴다.
   caseFaces(shape) {

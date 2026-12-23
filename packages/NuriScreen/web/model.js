@@ -19,7 +19,7 @@ step = ${JSON.stringify(step)}
 
 // 형상 엔진과 검사의 오류를 사람이 읽는 글로 바꾼다. 없는 종류는 영어 글을 그대로 보인다.
 const ERROR_TEXTS = {
-  bad_arc: '원호의 세 점이 한 직선 위에 있습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
+  bad_arc: '이 점들로는 원호나 타원의 호를 하나로 정할 수 없습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
   rule_conflict: '이 조건은 앞의 조건과 함께 맞출 수 없습니다. 이 조건이나 같은 자리의 다른 조건을 바꾸십시오.', many_outlines: '바깥 윤곽이 하나가 아닙니다. 구멍은 바깥 윤곽 안에 그리고, 다른 덩어리는 다른 작업으로 만드십시오.', no_point: '스케치에 없는 점이나 변의 이름을 썼습니다.',
   bad_source: '이 작업은 되풀이하거나 비출 수 없습니다.', bad_value: '값이 맞지 않습니다.', boolean_failed: '형상을 더하거나 파내지 못했습니다.', chamfer_failed: '이 크기로는 모따기를 할 수 없습니다.',
   crosses_axis: '윤곽이 회전축을 넘습니다.', duplicate_id: '같은 이름의 작업이나 선이 이미 있습니다.', empty_shape: '형상이 남지 않습니다.', engine_error: '형상 엔진이 실패했습니다.',
@@ -31,6 +31,8 @@ const ERROR_TEXTS = {
   import_first: 'STEP 가져오기는 첫 작업으로만 쓸 수 있습니다.',
   import_differs: '형상 엔진이 이 STEP을 다르게 읽어서 고칠 수 없습니다. CAD 프로그램에서 STEP을 다시 내보내십시오.',
   loose_faces: '이 STEP의 면이 닫힌 입체 하나를 이루지 않습니다. CAD 프로그램에서 입체로 내보내십시오.',
+  loft_profile: '두 스케치는 구멍이 없고 변의 수가 같아야 합니다.', loft_failed: '두 스케치를 잇지 못했습니다. 서로 다른 평면에 같은 차례로 그리십시오.',
+  step_check: '만든 형상을 다시 읽어 보니 맞지 않아서 쓰지 않았습니다. 마지막 작업부터 하나씩 꺼서 어느 작업 때문인지 찾으십시오.',
   step_read: 'STEP 파일을 읽지 못했습니다.',
   no_file: '가져올 STEP 파일이 없습니다.',
   outside_project: '프로젝트 폴더 밖의 파일입니다. 파일을 이 폴더 안에 두십시오.',
