@@ -10,6 +10,7 @@
 - `hourglass_energy_J`: 요소의 가짜 변형 모드가 쓴 에너지.
 - `wall_impulse_N_s`: 벽이 받은 충격량 J(t). 벽 힘은 F = dJ/dt다.
 - `mass_displacement_m`, `mass_velocity_m_s`: 뒤에 단 질량이 벽 쪽으로 간 거리와 속도 (벽 쪽이 양수).
+  단 질량이 없으면 벽에서 가장 먼 절점의 거리와, 부품 전체의 평균 속도다.
 """
 struct CrashHistory
     time_s::Vector{Float64}
@@ -25,6 +26,17 @@ end
 
 total_energy(history::CrashHistory) =
     history.internal_energy_J + history.kinetic_energy_J + history.contact_energy_J - history.external_work_J
+
+# 이어 푼 구간들의 기록을 하나로 잇는다. 앞 구간의 마지막 시각과 겹치는 기록은 뺀다.
+function join_histories(histories::Vector{CrashHistory})
+    kept = [trues(length(history.time_s)) for history in histories]
+    for position in 2:length(histories)
+        kept[position] = histories[position].time_s .> histories[position - 1].time_s[end]
+    end
+    columns = [reduce(vcat, [getfield(history, name)[rows] for (history, rows) in zip(histories, kept)])
+               for name in fieldnames(CrashHistory)]
+    return CrashHistory(columns...)
+end
 
 """
     energy_drift(history) -> 무차원
@@ -50,7 +62,7 @@ end
 - `warnings`: `crash_warnings`가 찾은 문제.
 """
 struct CrashResult
-    problem::TubeImpact
+    problem::WallImpact
     history::CrashHistory
     decisions::NuriCore.DecisionLog
     crush_m::Float64
@@ -63,17 +75,20 @@ struct CrashResult
     warnings::Vector{String}
 end
 
-function CrashResult(problem::TubeImpact, history::CrashHistory; decisions=NuriCore.DecisionLog(), solver_text="",
+function CrashResult(problem::WallImpact, history::CrashHistory; decisions=NuriCore.DecisionLog(), solver_text="",
                      added_mass_fraction=0.0, run_time_s=0.0, frame_files=String[])
     crush_m, position = findmax(history.mass_displacement_m)
     if crush_m <= 0
-        throw(ErrorException("the tube never reached the wall: no crush in the result history"))
+        throw(ErrorException("the part never reached the wall: no crush in the result history"))
     end
     absorbed_J = history.kinetic_energy_J[1] - history.kinetic_energy_J[position]
     warnings = crash_warnings(problem, history; added_mass_fraction=added_mass_fraction)
     return CrashResult(problem, history, decisions, crush_m, history.time_s[position], absorbed_J / crush_m,
                        solver_text, added_mass_fraction, run_time_s, frame_files, warnings)
 end
+
+# 충돌 방향 속도가 처음의 이 비율보다 작으면 멈춘 것으로 본다.
+const STOPPED_SPEED_FRACTION = 0.02
 
 percent_text(fraction) = string(round(100 * fraction; sigdigits=2), "%")
 
@@ -86,9 +101,9 @@ percent_text(fraction) = string(round(100 * fraction; sigdigits=2), "%")
 - 가짜 변형 모드 에너지 > 내부 에너지의 5 %, 접촉 에너지의 크기 > 내부 에너지의 5 %.
 - 더한 질량 > 2 %.
 - 해석을 끝낼 때 질량이 아직 벽 쪽으로 간다 (속도 > 처음의 2 %).
-- 찌그러짐 > 관 길이의 70 % (더 접힐 곳이 없어 힘이 갑자기 커진다).
+- 찌그러짐 > 충돌 방향 길이의 70 % (더 접힐 곳이 없어 힘이 갑자기 커진다).
 """
-function crash_warnings(problem::TubeImpact, history::CrashHistory; added_mass_fraction::Real=0.0)
+function crash_warnings(problem::WallImpact, history::CrashHistory; added_mass_fraction::Real=0.0)
     warnings = String[]
     drift = energy_drift(history)
     if drift > 0.01
@@ -107,12 +122,12 @@ function crash_warnings(problem::TubeImpact, history::CrashHistory; added_mass_f
         push!(warnings, "솔버가 질량을 $(percent_text(added_mass_fraction)) 더했다 (한계 2%)")
     end
     final_speed_m_s = history.mass_velocity_m_s[end]
-    if final_speed_m_s > 0.02 * problem.speed_m_s
+    if final_speed_m_s > STOPPED_SPEED_FRACTION * problem.speed_m_s
         push!(warnings, "해석이 끝날 때 아직 $(round(final_speed_m_s; sigdigits=3)) m/s로 찌그러지고 있다. end_time을 늘린다")
     end
     crush_fraction = maximum(history.mass_displacement_m) / problem.length_m
     if crush_fraction > 0.7
-        push!(warnings, "관이 길이의 $(percent_text(crush_fraction))만큼 찌그러졌다 (한계 70%). 더 접힐 곳이 거의 없다")
+        push!(warnings, "부품이 충돌 방향 길이의 $(percent_text(crush_fraction))만큼 찌그러졌다 (한계 70%). 더 접힐 곳이 거의 없다")
     end
     return warnings
 end
