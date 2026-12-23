@@ -371,7 +371,7 @@ uses_shift_position(@nospecialize(component)) = !isa(component, NuriNetwork.DogC
 function flagged_signals(@nospecialize(component), flags)
     found = String[]
     for (field, text) in flags
-        if hasfield(typeof(component), field) && getfield(component, field) === true
+        if hasfield(typeof(component), field) && isequal(getfield(component, field), true)
             push!(found, text)
         end
     end

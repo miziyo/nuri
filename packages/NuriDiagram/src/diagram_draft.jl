@@ -87,7 +87,7 @@ function find_terminal(draft::DiagramDraft, value)
     side = Symbol(side_name)
     shape = current_shape(draft, block)
     count = length(terminals(shape, side))
-    if !(1 <= index <= count)
+    if index < 1 || index > count
         throw(OperationError("unknown_terminal", "$(block.id)에는 $(SIDE_TITLES[side]) $(index)번이 없습니다"; hint=terminal_list_text(shape)))
     end
     return TerminalRef(block.id, side, Int(index))

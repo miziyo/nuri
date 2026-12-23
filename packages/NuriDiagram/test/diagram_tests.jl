@@ -343,7 +343,7 @@ to = "moment:1"
 [[connection]]
 from = "one:1"
 to = "net:1"
-"""
+"""; # 줄에 """만 있으면 정리 시험 (test/cleanup.jl)이 문서의 시작으로 읽는다.
 
 @testset "값이 단자의 수를 바꾼다" begin
     project = new_project()

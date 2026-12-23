@@ -224,7 +224,7 @@ end
 function required_values(entry)
     found = Dict{String, Any}()
     for value in entry["values"]
-        if value["required"] == true
+        if value["required"]
             initial = get(value, "initial", nothing)
             if initial === nothing
                 initial = get(value, "default", nothing)

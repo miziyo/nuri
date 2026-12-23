@@ -304,7 +304,7 @@ function check_value_key(block::DiagramBlock, key::AbstractString, value)
     position = findfirst(listed -> listed["key"] == key, entry["values"])
     if position === nothing && !haskey(block.params, key)
         throw(unknown_key_error(block.type, key, String[listed["key"] for listed in entry["values"]]))
-    elseif position !== nothing && value === nothing && entry["values"][position]["required"] == true
+    elseif position !== nothing && value === nothing && entry["values"][position]["required"]
         throw(OperationError("required_key", "$(block.type)의 $(key)은(는) 꼭 있어야 하는 값이라 지울 수 없습니다"; where=String(key), hint="다른 값을 적으십시오."))
     end
     return nothing

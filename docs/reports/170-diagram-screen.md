@@ -24,7 +24,7 @@ Simscape처럼 블록을 끌어 놓고, 선으로 잇고, 값을 넣고, 풀고,
 | 화면에서만 만든 RC 회로 (5 V, 1 kΩ, 1 µF, 5 ms)가 V(1 − e^(−t/RC))와 상대 1e-4 안 | 가장 큰 오차 5.4 µV (1.1e-6) |
 
 - Julia 시험: NuriDiagram 26,252개, NuriScreen 482개 통과.
-- 브라우저 시험: `diagram_check.js`의 13단계와 앞의 `screen_check`, `conditions_check`, `results_check`, `heat_check`가 Chromium에서 통과. `model_check.js`는 OpenCASCADE가 없어 돌리지 못했다. 이름 칸의 글이 바뀌어 시험의 한 줄을 고쳤다.
+- 브라우저 시험: `diagram_check.js`의 13단계와 앞의 `screen_check`, `conditions_check`, `results_check`, `heat_check`가 Chromium에서 통과. CAD 화면의 `model_check`와 `sketch_check`도 통과. 이름 칸의 글이 바뀌어 두 시험의 한 줄씩을 고쳤다.
 - Firefox (Linux): 블록 넷을 끌어 놓고, 잇고, 옮기고, 풀었다. 오류가 없었다. 이 시험은 저장소에 없다. Windows의 Firefox와 실제 휴대폰에서는 시험하지 않았다.
 
 ## 시간
