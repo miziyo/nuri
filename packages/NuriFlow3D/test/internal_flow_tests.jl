@@ -2,7 +2,8 @@
 const PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
 
 # 한 변이 `side`인 정육면체 (`offsets`의 x 위치마다 하나)의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
-function write_cube_stl(path, side; offsets=(0.0,))
+# `turn`은 z축으로 돌린 각도 (rad)다.
+function write_cube_stl(path, side; offsets=(0.0,), turn=0.0)
     quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
              ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
@@ -11,7 +12,8 @@ function write_cube_stl(path, side; offsets=(0.0,))
         for offset in offsets, (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
             println(io, "facet normal 0 0 0\nouter loop")
             for corner in triangle
-                println(io, "vertex ", join(corner .* side .+ (offset, 0.0, 0.0), " "))
+                x, y, z = corner .* side
+                println(io, "vertex ", join((x * cos(turn) - y * sin(turn) + offset, x * sin(turn) + y * cos(turn), z), " "))
             end
             println(io, "endloop\nendfacet")
         end

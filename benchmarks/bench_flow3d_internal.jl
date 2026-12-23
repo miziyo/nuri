@@ -1,4 +1,4 @@
-# 115, 117, 119, 120. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
+# 115, 117, 119, 120, 121. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
 # 관의 벽은 격자와 맞지 않는다. 포트는 STEP 면 번호로 고른다.
 module InternalFlowBenchmark
 
@@ -121,11 +121,20 @@ function slanted_pipe(direction)
 end
 
 # I4: 비스듬한 관, Re 5. 압력 강하와 벽 마찰력 (= Δp A)
-function slanted_port_pipe(direction, cells)
+# I8: 같은 관을 옥트리로 푼다. 가운데 12 mm 상자의 칸은 절반 크기다.
+function slanted_port_pipe(direction, cells; octree=false)
     catalog, ends, axis = slanted_pipe(direction)
     velocity = 5 * VISCOSITY / DIAMETER
     ports = [FlowPort("in", catalog, ends[1:1]; velocity=velocity, profile=:developed), FlowPort("out", catalog, ends[2:2]; pressure=0.0)]
-    simulation, status = solve_ports(catalog, ports, cells, velocity)
+    if octree
+        region = FluidRegion(catalog, ports)
+        tree = internal_octree(region, DIAMETER / cells; cells_across=cells)
+        refine_box!(tree, Tuple(0.02 .* axis .- 0.006), Tuple(0.02 .* axis .+ 0.006); level=1)
+        simulation = InternalOctreeSimulation(region, tree; nu=VISCOSITY, density=DENSITY, reference_velocity=velocity, reference_length=DIAMETER)
+        status = run_until_steady!(simulation; end_time=400.0)
+    else
+        simulation, status = solve_ports(catalog, ports, cells, velocity)
+    end
     exact = poiseuille_gradient(velocity) * 0.04
     drop = port_pressure(simulation, 1) - port_pressure(simulation, 2)
     friction = dot(collect(wall_force(simulation, WallForceSampler(simulation)).friction), axis)
@@ -193,14 +202,22 @@ end
 const TANK_UNIFORM_DROP = 0.130514
 const TANK_UNIFORM_CELLS = 104677
 
-function pipe_tank_octree(catalog, cells)
+# I9: 같은 형상, Re 100, 관 지름에 칸 8개. 풀이 결과로 칸을 더 나눈다. 균일 격자 값: 1.481078 Pa, 칸 32905개.
+const TANK_JET_UNIFORM_DROP = 1.481078
+const TANK_JET_UNIFORM_CELLS = 32905
+
+function pipe_tank_octree(catalog, cells, reynolds; refine)
     diameter = 0.004
-    velocity = 10 * VISCOSITY / diameter
+    velocity = reynolds * VISCOSITY / diameter
     ports = [FlowPort("in", catalog, [7]; velocity=velocity, profile=:developed), FlowPort("out", catalog, [6]; pressure=0.0)]
     region = FluidRegion(catalog, ports)
     simulation = InternalOctreeSimulation(region, internal_octree(region, diameter / cells; cells_across=cells); nu=VISCOSITY, density=DENSITY,
                                           reference_velocity=velocity, reference_length=diameter)
-    status = run_until_steady!(simulation; end_time=30.0, steady_tolerance=1e-3)
+    if refine
+        simulation, status = solve_refined_octree(simulation, diameter / cells; cells_across=cells, end_time=30.0)
+    else
+        status = run_until_steady!(simulation; end_time=30.0, steady_tolerance=1e-3)
+    end
     drop = port_pressure(simulation, 1) - port_pressure(simulation, 2)
     force = wall_force(simulation, WallForceSampler(simulation))
     # 두 포트의 속도 분포가 같으므로 벽이 받는 힘은 압력 강하 × 관의 넓이다.
@@ -208,7 +225,7 @@ function pipe_tank_octree(catalog, cells)
             force_error=(force.pressure[1] + force.friction[1]) / (drop * ports[1].area_m2) - 1)
 end
 
-@testset "115, 117, 120. 내부 유동" begin
+@testset "115, 117, 120, 121. 내부 유동" begin
     pipe = step_faces("straight_pipe.step")
     errors = map((8.0, 12.3, 16.0)) do cells
         result = straight_pipe(pipe, cells)
@@ -260,7 +277,7 @@ end
         @test abs(result.outer) < 0.03
     end
 
-    result = pipe_tank_octree(step_faces("pipe_tank.step"), 12)
+    result = pipe_tank_octree(step_faces("pipe_tank.step"), 12, 10; refine=false)
     drop_error = result.drop / TANK_UNIFORM_DROP - 1
     @printf("INTERNAL_FLOW I7 pipe and tank octree D/h=12 cells=%d (uniform %d) drop_error=%.4f force_error=%.4f\n",
             result.cells, TANK_UNIFORM_CELLS, drop_error, result.force_error)
@@ -268,6 +285,22 @@ end
     @test abs(drop_error) < 0.03
     @test abs(result.force_error) < 0.03
     @test result.cells < TANK_UNIFORM_CELLS / 4
+
+    for direction in ((1, 1, 0), (1, 2, 3))
+        result = slanted_port_pipe(direction, 8.0; octree=true)
+        @printf("INTERNAL_FLOW I8 slanted ports octree %s D/h=8 and 16 drop_error=%.4f friction_error=%.4f\n", direction, result.drop_error, result.friction_error)
+        @test result.steady
+        @test abs(result.drop_error) < 0.03
+        @test abs(result.friction_error) < 0.03
+    end
+
+    result = pipe_tank_octree(step_faces("pipe_tank.step"), 8, 100; refine=true)
+    drop_error = result.drop / TANK_JET_UNIFORM_DROP - 1
+    @printf("INTERNAL_FLOW I9 jet in tank refined octree Re=100 D/h=8 cells=%d (uniform %d) drop_error=%.4f\n",
+            result.cells, TANK_JET_UNIFORM_CELLS, drop_error)
+    @test result.steady
+    @test abs(drop_error) < 0.01
+    @test result.cells < TANK_JET_UNIFORM_CELLS / 3
 end
 
 end

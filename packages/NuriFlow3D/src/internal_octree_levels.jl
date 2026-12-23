@@ -8,12 +8,14 @@ const LARGEST_OCTREE_DEPTH = 5
 const LEVEL_TOLERANCE = 0.1
 
 """
-    internal_octree(region, finest_m; cells_across=16, buffer_cells=4) -> Octree
+    internal_octree(region, finest_m; cells_across=16, buffer_cells=4, more=()) -> Octree
 
 벽에서 안쪽으로 곧게 나아가 맞은편 벽까지의 폭 T를 재고, 그 선을 따라 칸 크기가 T / `cells_across`보다 작게 나눈다.
 가장 가는 칸은 `finest_m` (m)이다. 크기는 `buffer_cells`칸마다 한 단계씩만 바뀌고, 포트 둘레의 칸은 모두 같은 크기다.
+`more`는 더 나눌 칸 (`OctreeKey`)의 목록이다. 같은 형상과 설정으로 만든 나무의 칸 번호를 쓴다 (`cells_to_refine`).
 """
-function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real=AUTO_CELLS_ACROSS_PASSAGE, buffer_cells::Integer=LEVEL_BUFFER_CELLS)
+function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real=AUTO_CELLS_ACROSS_PASSAGE, buffer_cells::Integer=LEVEL_BUFFER_CELLS,
+                         more=())
     if finest_m <= 0 || cells_across <= 0 || buffer_cells < 2
         throw(ArgumentError("octree needs a positive cell size, cells_across > 0 and buffer_cells >= 2"))
     end
@@ -21,9 +23,10 @@ function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real
     widest = maximum(chord -> chord.width, chords)
     depth = clamp(floor(Int, log2(widest / cells_across / finest_m) + LEVEL_TOLERANCE), 0, LARGEST_OCTREE_DEPTH)
     root = finest_m * 2.0^depth
-    box = bounding_box(region.shape)
-    dims = ntuple(a -> max(ceil(Int, (box.hi[a] - box.lo[a] + 4 * finest_m) / root), 2), 3)
-    origin = ntuple(a -> (box.lo[a] + box.hi[a] - dims[a] * root) / 2, 3)
+    port_levels = [clamp(ceil(Int, log2(root * cells_across / hydraulic_diameter(port)) - LEVEL_TOLERANCE), 0, depth) for port in region.ports]
+    lower, upper = port_box(region, [root / 2^level for level in port_levels])
+    dims = ntuple(a -> max(ceil(Int, (upper[a] - lower[a] + 4 * finest_m) / root), 2), 3)
+    origin = ntuple(a -> (lower[a] + upper[a] - dims[a] * root) / 2, 3)
 
     # split[k]: 단계 k − 1의 칸 가운데 나눌 것
     split = [Set{NTuple{3, Int}}() for _ in 1:depth]
@@ -48,13 +51,21 @@ function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real
         counts = dims .* 2^(level - 1)
         split[level] = filter(cell -> all(a -> 0 <= cell[a] < counts[a], 1:3), grow_cells(split[level], cld(buffer_cells, 2)))
     end
-    port_levels = [clamp(ceil(Int, log2(root * cells_across / hydraulic_diameter(port)) - LEVEL_TOLERANCE), 0, depth) for port in region.ports]
+    for key in more
+        if key.level >= depth
+            throw(ArgumentError("cell $(key) is already as small as finest_m"))
+        end
+        push!(split[key.level + 1], (key.i, key.j, key.k))
+    end
     for _ in 0:depth
         for (number, port) in enumerate(region.ports)
-            zone = port_zone(port, origin, root, dims, finest_m * 2.0^(depth - port_levels[number]))
+            h = root / 2^port_levels[number]
+            zone = is_slanted(port) ? slanted_zone(port, h) : port_zone(port, origin, root, dims, h)
             port_levels[number] = max(port_levels[number], deepest_split(split, zone, origin, root))
             for level in 1:port_levels[number]
-                mark_box!(split[level], zone, origin, root / 2^(level - 1), dims .* 2^(level - 1))
+                size = root / 2^(level - 1)
+                near(cell) = !is_slanted(port) || near_slanted_port(port, h, ntuple(a -> origin[a] + (cell[a] + 0.5) * size, 3), size)
+                union!(split[level], Iterators.filter(near, box_cells(zone, origin, size, dims .* 2^(level - 1))))
             end
         end
         for level in depth:-1:2
@@ -136,9 +147,18 @@ box_cells(zone, origin, size::Real, counts) =
     Iterators.product(ntuple(a -> clamp(floor(Int, (zone[1][a] - origin[a]) / size + 1e-9), 0, counts[a] - 1):
                                   clamp(ceil(Int, (zone[2][a] - origin[a]) / size - 1e-9) - 1, 0, counts[a] - 1), 3)...)
 
-function mark_box!(cells::Set{NTuple{3, Int}}, zone, origin, size::Real, counts)
-    union!(cells, box_cells(zone, origin, size, counts))
-    return cells
+# 비스듬한 포트가 쓰는 기둥 (안쪽 네 칸부터 이은 부분의 끝까지, 단면 둘레 두 칸)을 담는 상자
+function slanted_zone(port::FlowPort, h::Real)
+    corners = [port_point(port, (first_place, second_place, height)) for first_place in (port.lower[1] - 2 * h, port.upper[1] + 2 * h),
+               second_place in (port.lower[2] - 2 * h, port.upper[2] + 2 * h), height in (-4 * h, SLANTED_ZONE * WALL_REACH_CELLS * h + h)]
+    return (reduce((a, b) -> min.(a, b), corners), reduce((a, b) -> max.(a, b), corners))
+end
+
+# 크기가 `size`인 칸이 그 기둥에 닿을 수 있는가
+function near_slanted_port(port::FlowPort, h::Real, center, size::Real)
+    place = port_coordinates(port, center)
+    margin = size * sqrt(3.0) / 2
+    return beside_port(port, place, 2 * h + margin) && -4 * h - margin <= place[3] <= SLANTED_ZONE * WALL_REACH_CELLS * h + h + margin
 end
 
 # 구역과 겹치는 나눌 칸 가운데 가장 깊은 단계
