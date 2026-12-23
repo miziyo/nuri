@@ -433,3 +433,21 @@ include("push_pull_output.jl")
 include("case_registry_311k.jl")
 
 export PushPullOutput, PushPullDrive
+
+# 작업 311l: Semiconductor Switch Selector (Switch).
+include("switch_selector.jl")
+include("case_registry_311l.jl")
+
+export SemiconductorSwitchSelector
+
+# 작업 311m: Average-Value Chopper.
+include("average_value_chopper.jl")
+include("case_registry_311m.jl")
+
+export AverageValueChopper
+
+# 작업 311n: Timer.
+include("timer.jl")
+include("case_registry_311n.jl")
+
+export ElectricalTimer

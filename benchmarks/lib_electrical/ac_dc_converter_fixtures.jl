@@ -1,7 +1,7 @@
 # 작업 311i: AC-DC Converter (Three-Phase)의 시험 모델과 닫힌 식 기준해를 만든다 (블록 코드와 따로 씀).
 #
 # 교류 원천은 균형 3상, 선간 실효값 110 V (상 진폭 V̂ = 110 √(2/3)), 60 Hz, a상 위상 0.3 rad이다.
-# 직류 − 포트는 접지, + 포트에 부하 R. 기생 컨덕턴스 G = 1e-6 S (기본값). 0.1 s, 기록 400 구간.
+# 직류 − 포트는 접지, + 포트에 부하 R. 기생 컨덕턴스 G = 1e-6 S (기본값, 교류 포트에서 접지로). 0.1 s, 기록 400 구간.
 # - A1: 직류·전력 동특성 모두 켬 (τ_DC 0.02 s, τ_P 0.01 s, τ_AC 0.01 s), V_ref = 120 V, D = 1 V/A, R = 10 Ω.
 #       시작값 V_DC 100 V, P_AC 1 kW, 교류 선간 100 V, 각 0.
 # - A2: 동특성 없음, V_ref = 100 + 20 sin(2π 5 t) V, D = 0.5 V/A, R = 20 Ω. 교류 전압 거르기 (τ_AC)는 그대로.
@@ -9,10 +9,10 @@
 #
 # 기준해: 균형 원천이 회전 좌표와 같은 주파수라 v_d = V̂ cos φ, v_q = V̂ sin φ가 상수다. 그러면
 #   v_dx = v_d + (v_dx0 − v_d) e^{−t/τ_AC}
-#   I_DC = k V_DC (k = 1/R + G),  A1: V_DC = V∞ + (V₀ − V∞) e^{−a t}, a = (1 + D k)/τ_DC, V∞ = V_ref/(1 + D k)
+#   I_DC = k V_DC (k = 1/R),  A1: V_DC = V∞ + (V₀ − V∞) e^{−a t}, a = (1 + D k)/τ_DC, V∞ = V_ref/(1 + D k)
 #   A1: τ_P P' + P = k V_DC²는 지수 항마다 닫힌 꼴 (항 c e^{−βt} → c/(1 − τ_P β) e^{−βt}) + 자유 항.
 #   A2: V_DC = V_ref/(1 + D k), P = k V_DC².
-#   i_a = sin θ i_d + cos θ i_q, i_d = (2/3) P v_dx/(v_dx² + v_qx²), θ = 2π 60 t.
+#   i_a = sin θ i_d + cos θ i_q + G v_a, i_d = (2/3) P v_dx/(v_dx² + v_qx²), θ = 2π 60 t.
 module ElectricalACDCConverterFixtures
 
 using NuriNetwork
@@ -83,7 +83,7 @@ end
 
 function acdc_reference(name, t)
     settings = SETTINGS[name]
-    conductance = 1 / settings.load_Ohm + PARASITIC_S
+    conductance = 1 / settings.load_Ohm
     if name == "A1"
         rate = (1 + settings.droop * conductance) / 0.02
         final_V = 120 / (1 + settings.droop * conductance)
@@ -107,7 +107,8 @@ function acdc_reference(name, t)
     d_A = 2 / 3 * power_W * filtered_d_V / denominator
     q_A = 2 / 3 * power_W * filtered_q_V / denominator
     angle = 2pi * FREQUENCY_HZ * t
-    return [sin(angle) * d_A + cos(angle) * q_A, dc_V, dc_V / settings.load_Ohm]
+    phase_a_V = SOURCE_PEAK_V * sin(angle + SOURCE_PHASE_RAD)
+    return [sin(angle) * d_A + cos(angle) * q_A + PARASITIC_S * phase_a_V, dc_V, dc_V / settings.load_Ohm]
 end
 
 acdc_reference_outputs(name, times_s) = reduce(hcat, [acdc_reference(name, t) for t in times_s])

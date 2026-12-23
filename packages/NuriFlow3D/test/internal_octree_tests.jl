@@ -1,4 +1,4 @@
-# 내부 유동의 옥트리 시험: 균일 격자와 같은 답, 칸 크기가 바뀌는 관, 폭으로 정한 칸 크기, 케이스 파일.
+# 내부 유동의 옥트리 시험: 균일 격자와 같은 답, 칸 크기가 바뀌는 관과 벽 압력, 폭으로 정한 칸 크기, 케이스 파일.
 using NuriFlow3D: NuriGrid3D
 
 const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "pipe_tank.step")
@@ -133,6 +133,19 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         @test stopped.complete == isempty(cells_to_refine(stopped.simulation, 5))
         finest = NuriGrid3D.OctreeKey(maximum(key -> key.level, coarse.grid.tree.leaves), 0, 0, 0)
         @test_throws ArgumentError internal_octree(region, 0.8e-3; cells_across=5, more=[finest])
+    end
+
+    @testset "칸 크기가 바뀌는 자리의 벽 압력" begin
+        # 통 벽의 바깥 가장자리에서는 벽 조각이 있는 칸이 안쪽 칸보다 크다. 그래도 고른 압력을 그대로 읽는다 (작업 122).
+        tank = boundary_faces(read_step(PIPE_TANK_STEP; tolerance_m=2e-5))
+        region = FluidRegion(tank, [FlowPort("in", tank, [7]; velocity=0.025), FlowPort("out", tank, [6]; pressure=0.0)])
+        simulation = InternalOctreeSimulation(region, internal_octree(region, 1e-3; cells_across=4, buffer_cells=2);
+                                              nu=nu, density=density, reference_velocity=0.025, reference_length=0.004)
+        sampler = WallForceSampler(simulation)
+        weight_error(patch) = abs(sum(last, patch.pressure_weights; init=0.0) - 1)
+        @test maximum(weight_error, sampler.patches) < 1e-6
+        simulation.pressure .= 1.0
+        @test maximum(abs, wall_force(simulation, sampler).pressure) < 1e-12
     end
 
     @testset "케이스 파일" begin

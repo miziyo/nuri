@@ -53,7 +53,7 @@ function single_cell_gradient(simulation::OctreeFlowSimulation, field, c::Intege
         else
             inside, condition, outward = boundary_face_info(simulation, f)
             inside_value = (field[inside, 1], field[inside, 2], field[inside, 3])
-            value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, simulation.time)
+            value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, sqrt(mesh.face_area[f]), simulation.time)
             for d in 1:3
                 gradient[d, axis] += side * value[d] * mesh.face_area[f]
             end
@@ -122,7 +122,7 @@ function octree_flux_force(simulation::OctreeFlowSimulation, inside)
                 continue
             end
             inside_value = (simulation.u[cell, 1], simulation.u[cell, 2], simulation.u[cell, 3])
-            value, has_wall = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, simulation.time)
+            value, has_wall = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, sqrt(mesh.face_area[f]), simulation.time)
             outward_flux = outward * simulation.face_velocity[f] * area
             for d in 1:3
                 momentum = outward_flux * value[d]
