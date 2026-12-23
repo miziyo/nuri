@@ -9,7 +9,8 @@ const AUTO_BAND_CELLS = 4
 
 `[grid] type = "octree"` 케이스. 표 (균일 격자 케이스와 같은 키에 더해):
 
-- `[grid]`: `cell_size` (몸 근처 가장 가는 칸 h, m 또는 "auto"), `levels` (뿌리 칸 = h × 2^levels, 기본 3),
+- `[grid]`: `cell_size` (몸 근처 가장 가는 칸 h, m 또는 "auto"), `cells_across_body` (몸의 가장 얇은 변에 둘 칸 수, 자동: 32, 24, 16),
+  `max_hours` (자동으로 고를 때 예상 계산 시간의 한계, 기본 0.5시간), `levels` (뿌리 칸 = h × 2^levels, 자동: 3이나 4),
   `band_cells` (몸 둘레에 가장 가는 칸을 몇 겹 둘지, 기본 4),
   `[[grid.refine_boxes]]` (`lower`, `upper`, `cell_size`): 후류처럼 사용자가 더 잘게 나눌 상자.
 
@@ -36,17 +37,18 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     end
     shape = haskey(params, "geometry") ? shape_from_table(params["geometry"]; base_directory=base_directory, log=log) : nothing
     grid_table = get(params, "grid", Dict{String, Any}())
-    fine_size = Float64(NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-        automatic_cell_size(shape, extent)
-    end)
-    levels = Int(NuriCore.decide_setting!(log, grid_table, "levels"; name="grid.levels") do
-        (AUTO_OCTREE_LEVELS, "뿌리 칸 = 가장 가는 칸 × 2^$(AUTO_OCTREE_LEVELS): 몸에서 먼 곳은 칸이 8배 크다")
-    end)
     band = Float64(NuriCore.decide_setting!(log, grid_table, "band_cells"; name="grid.band_cells") do
         (AUTO_BAND_CELLS, "몸 둘레 가장 가는 칸 $(AUTO_BAND_CELLS)겹: BDIM 전이층 (2h)과 표면 힘 표본점 (3h)이 모두 가는 칸에 든다")
     end)
-    root_size = fine_size * 2^levels
-    root_dims = ntuple(a -> max(1, round(Int, extent[a] / root_size)), 3)
+    boxes = get(grid_table, "refine_boxes", Any[])
+    fine_size = octree_fine_size!(log, params, shape, lower, upper, nu, band, boxes)
+    across = shape === nothing ? 0.0 : minimum(box_extent(bounding_box(shape))) / fine_size
+    levels = Int(NuriCore.decide_setting!(log, grid_table, "levels"; name="grid.levels") do
+        count = automatic_octree_levels(across)
+        (count, "뿌리 칸 = 가장 가는 칸 × 2^$(count): 몸에서 먼 곳은 칸이 $(2^count)배 크다")
+    end)
+    warn_coarse_body!(log, shape, fine_size)
+    tree, root_size, root_dims = build_flow_tree(lower, extent, fine_size, levels, band, boxes, shape)
     adjusted_upper = [lower[a] + root_dims[a] * root_size for a in 1:3]
     for a in 1:3
         if abs(adjusted_upper[a] - upper[a]) > 1e-9 * max(1.0, abs(upper[a]))
@@ -54,40 +56,11 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
                 "뿌리 칸 수를 $(root_dims[a])개로 맞추어 위쪽 끝을 $(upper[a]) → $(round(adjusted_upper[a]; sigdigits=6)) m로 옮김"))
         end
     end
-    tree = Octree(Tuple(lower), root_size, root_dims)
-    for box in get(grid_table, "refine_boxes", Any[])
-        box_size = Float64(box["cell_size"])
-        box_level = clamp(round(Int, log2(root_size / box_size)), 0, levels)
-        refine_box!(tree, Tuple(Float64.(box["lower"])), Tuple(Float64.(box["upper"])); level=box_level)
-    end
-    if shape !== nothing
-        refine_near_body(tree, shape; max_level=levels, band_cells=band)
-    end
     mesh = OctreeFlowMesh(tree)
     push!(log, NuriCore.SettingDecision("grid.cells", cell_count(mesh), :auto,
         "옥트리 잎 칸 $(cell_count(mesh))개 (가장 가는 h = $(round(fine_size; sigdigits=4)) m, 뿌리 h = $(round(root_size; sigdigits=4)) m)"))
 
-    boundary_table = get(params, "boundary", Dict{String, Any}())
-    lower_conditions = BoundaryCondition[]
-    upper_conditions = BoundaryCondition[]
-    reference_velocity = 0.0
-    inflow = nothing
-    for axis in 1:3
-        for side in (:lower, :upper)
-            key = AXIS_NAMES[axis] * (side == :lower ? "_min" : "_max")
-            entry = get(boundary_table, key, "wall")
-            condition, speed = boundary_from_table(entry, axis, side, lower, adjusted_upper)
-            reference_velocity = max(reference_velocity, speed)
-            push!(side == :lower ? lower_conditions : upper_conditions, condition)
-            is_inflow = !(entry isa AbstractString) && startswith(String(get(entry, "type", "")), "inflow")
-            if is_inflow && inflow === nothing
-                inflow = (condition, axis, side == :lower ? lower[axis] : adjusted_upper[axis], key)
-            end
-        end
-    end
-    if reference_velocity == 0
-        throw(ArgumentError("flow3d needs at least one moving wall or inflow (all boundary velocities are zero)"))
-    end
+    lower_conditions, upper_conditions, reference_velocity, inflow = octree_boundaries(params, lower, adjusted_upper)
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
 
     time_table = get(params, "time", Dict{String, Any}())
@@ -112,9 +85,7 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
         (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반 (가장 작은 칸 기준)")
     end
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
-        longest = maximum(extent)
-        value = max(AUTO_FLOW_THROUGHS * longest / reference_velocity, min(length_scale^2 / nu, 20 * longest / reference_velocity))
-        (value, "영역 통과 시간의 $(AUTO_FLOW_THROUGHS)배와 점성 시간 중 긴 쪽. 정상에 먼저 닿으면 멈춤")
+        (automatic_end_time(extent, length_scale, reference_velocity, nu), "영역 통과 시간의 $(AUTO_FLOW_THROUGHS)배와 점성 시간 중 긴 쪽. 정상에 먼저 닿으면 멈춤")
     end
     steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
         (AUTO_STEADY_TOLERANCE, "무차원 시간 미분 max|∂u/∂t| L/U² 한계")
@@ -170,6 +141,116 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
         write_force_history(joinpath(base_directory, output["history"]), recorder, simulation, report_table)
     end
     return FlowCaseResult(simulation, log, status, report, recorder)
+end
+
+"""
+    octree_fine_size!(log, params, shape, lower, upper, nu, band, boxes) -> Float64
+
+가장 가는 칸 h (m)를 정한다. 사용자가 `cell_size`나 `cells_across_body`를 적었으면 그대로 쓴다.
+둘 다 자동이면 예상 계산 시간이 `max_hours` 안인 가장 가는 칸을 고르고 (`choose_cells_across`), 고른 값과 이유, 예상 시간을 기록한다.
+예상 시간이 1분을 넘으면 계산 전에 화면에도 알린다.
+"""
+function octree_fine_size!(log::NuriCore.DecisionLog, params::AbstractDict, shape, lower, upper, nu::Real, band::Real, boxes)
+    grid_table = get(params, "grid", Dict{String, Any}())
+    extent = upper .- lower
+    if !NuriCore.is_auto_value(get(grid_table, "cell_size", "auto")) || shape === nothing
+        size = Float64(NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
+            automatic_cell_size(shape, extent)
+        end)
+        if size <= 0
+            throw(ArgumentError("grid.cell_size must be positive, got $(size)"))
+        end
+        return size
+    end
+    thinnest = minimum(box_extent(bounding_box(shape)))
+    _, _, velocity, _ = octree_boundaries(params, lower, upper)
+    time_table = get(params, "time", Dict{String, Any}())
+    raw_cfl = get(time_table, "cfl", "auto")
+    cfl = NuriCore.is_auto_value(raw_cfl) ? AUTO_CFL : Float64(raw_cfl)
+    duration = expected_duration(time_table, extent, thinnest, velocity, nu)
+    raw_levels = get(grid_table, "levels", "auto")
+    hours_for = function (across)
+        levels = NuriCore.is_auto_value(raw_levels) ? automatic_octree_levels(across) : Int(raw_levels)
+        tree, _, _ = build_flow_tree(lower, extent, thinnest / across, levels, band, boxes, shape)
+        return estimated_hours(length(tree.leaves), thinnest / across, duration, velocity, nu, cfl)
+    end
+    hours = 0.0
+    across = Float64(if NuriCore.is_auto_value(get(grid_table, "cells_across_body", "auto"))
+        max_hours = Float64(NuriCore.decide_setting!(log, grid_table, "max_hours"; name="grid.max_hours") do
+            (AUTO_MAX_HOURS, "예상 계산 시간의 한계 (시간). 늘리면 더 가는 칸을 고를 수 있다")
+        end)
+        if max_hours <= 0
+            throw(ArgumentError("grid.max_hours must be positive, got $(max_hours)"))
+        end
+        NuriCore.decide_setting!(log, grid_table, "cells_across_body"; name="grid.cells_across_body") do
+            chosen, hours, skipped = choose_cells_across(hours_for, max_hours)
+            reason = "예상 계산 시간 약 $(duration_text(hours))"
+            if skipped === nothing
+                reason *= ". 원기둥에서 항력과 양력을 확인한 칸 수다"
+            else
+                reason *= ". 칸 $(skipped[1])개는 약 $(duration_text(skipped[2]))이 걸려 한계 ($(duration_text(max_hours)))보다 길다"
+            end
+            if hours > max_hours
+                reason *= ". 고른 칸도 한계보다 길지만 이보다 굵게 하지 않는다"
+            end
+            (chosen, reason)
+        end
+    else
+        given = NuriCore.decide_setting!(() -> nothing, log, grid_table, "cells_across_body"; name="grid.cells_across_body")
+        if given <= 0
+            throw(ArgumentError("grid.cells_across_body must be positive, got $(given)"))
+        end
+        hours = hours_for(given)
+        given
+    end)
+    if hours > 1 / 60
+        @info "예상 계산 시간 약 $(duration_text(hours)) (몸의 가장 얇은 변에 칸 $(round(across; sigdigits=3))개). 바꾸려면 [grid]의 cells_across_body나 max_hours를 적는다."
+    end
+    size = thinnest / across
+    push!(log, NuriCore.SettingDecision("grid.cell_size", size, :auto, "몸의 가장 얇은 변 $(round(thinnest; sigdigits=4)) m에 칸 $(round(across; sigdigits=3))개"))
+    return size
+end
+
+# `[boundary]` 표를 읽는다: 아래쪽·위쪽 조건, 기준 속도 (가장 빠른 경계 속도), 첫 유입 면.
+function octree_boundaries(params::AbstractDict, lower, adjusted_upper)
+    boundary_table = get(params, "boundary", Dict{String, Any}())
+    lower_conditions = BoundaryCondition[]
+    upper_conditions = BoundaryCondition[]
+    reference_velocity = 0.0
+    inflow = nothing
+    for axis in 1:3
+        for side in (:lower, :upper)
+            key = AXIS_NAMES[axis] * (side == :lower ? "_min" : "_max")
+            entry = get(boundary_table, key, "wall")
+            condition, speed = boundary_from_table(entry, axis, side, lower, adjusted_upper)
+            reference_velocity = max(reference_velocity, speed)
+            push!(side == :lower ? lower_conditions : upper_conditions, condition)
+            is_inflow = !(entry isa AbstractString) && startswith(String(get(entry, "type", "")), "inflow")
+            if is_inflow && inflow === nothing
+                inflow = (condition, axis, side == :lower ? lower[axis] : adjusted_upper[axis], key)
+            end
+        end
+    end
+    if reference_velocity == 0
+        throw(ArgumentError("flow3d needs at least one moving wall or inflow (all boundary velocities are zero)"))
+    end
+    return (lower_conditions, upper_conditions, reference_velocity, inflow)
+end
+
+# 예상 시간을 재는 데 쓰는 풀 시간 (s). 정상 해석은 보통 end_time 전에 멈춘다.
+function expected_duration(time_table::AbstractDict, extent, length_scale::Real, velocity::Real, nu::Real)
+    raw = get(time_table, "end_time", "auto")
+    end_time = NuriCore.is_auto_value(raw) ? automatic_end_time(extent, length_scale, velocity, nu) : Float64(raw)
+    if get(time_table, "mode", "auto") == "transient"
+        return end_time
+    end
+    return min(end_time, STEADY_FLOW_THROUGHS * maximum(extent) / velocity)
+end
+
+# 자동 끝 시각: 영역 통과 시간의 배수와 점성 시간 중 긴 쪽.
+function automatic_end_time(extent, length_scale::Real, velocity::Real, nu::Real)
+    longest = maximum(extent)
+    return max(AUTO_FLOW_THROUGHS * longest / velocity, min(length_scale^2 / nu, 20 * longest / velocity))
 end
 
 # 힘 상자: 몸 상자를 `force_box_margin` 칸 (가장 가는 칸)만큼 넓힌다. 중심이 상자 안인 칸의 합집합이 검사 체적이다.
