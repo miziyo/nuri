@@ -1,0 +1,30 @@
+name = "cubista"
+slot = "convection"
+description = "CUBISTA: QUICK과 같은 3차 식을 쓰되, 값이 이웃 값의 범위를 넘지 않게 막는 대류 계산식"
+license = "MIT"
+
+[paper]
+title = "A convergent and universally bounded interpolation scheme for the treatment of advection"
+authors = "M. A. Alves, P. J. Oliveira, F. T. Pinho"
+journal = "International Journal for Numerical Methods in Fluids 41, 47–75"
+year = 2003
+doi = "10.1002/fld.428"
+
+[range]
+cases = ["flow3d.external", "flow3d.internal"]
+
+# 논문 5.1절: 45도 흐름의 사인 제곱 분포에서 관측 차수는 약 2.7이다.
+[[check]]
+problem = "sine_square"
+quantity = "order"
+value = 2.7
+tolerance = 0.3
+source = "논문 5.1절의 관측 차수"
+
+# 논문의 주장: 값이 이웃 값의 범위를 넘지 않는다.
+[[check]]
+problem = "step"
+quantity = "overshoot"
+value = 0.0
+tolerance = 1e-9
+source = "논문 3절의 유계 조건"

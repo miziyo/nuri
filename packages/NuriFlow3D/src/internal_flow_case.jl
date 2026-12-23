@@ -99,14 +99,10 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
 
     time_table = get(params, "time", Dict{String, Any}())
-    scheme_name = NuriCore.decide_setting!(log, time_table, "scheme"; name="time.scheme") do
+    scheme = choose_scheme(log, params, time_table) do
         peclet = reference_velocity * Float64(cell_size) / nu
         choice = peclet > 2 ? "quick" : "central"
         (choice, "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)): 2보다 크면 진동을 막는 QUICK, 아니면 중심 보간")
-    end
-    schemes = Dict("quick" => QuickScheme(), "central" => CentralScheme())
-    if !haskey(schemes, scheme_name)
-        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
     end
     transient = internal_flow_is_transient(ports, time_table, log)
     if transient && heat !== nothing
@@ -130,7 +126,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         (value, "통과 시간 L/U = $(round(passing; sigdigits=3)) s의 5배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
     end
 
-    settings = (nu=nu, density=density, scheme=schemes[scheme_name], cfl=Float64(cfl),
+    settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
     if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); settings...)

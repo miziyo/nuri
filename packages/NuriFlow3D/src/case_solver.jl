@@ -238,7 +238,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         throw(ArgumentError("unknown time.mode $(repr(mode)); available: steady, transient, auto"))
     end
     length_scale = shape === nothing ? minimum(extent) : minimum(box_extent(bounding_box(shape)))
-    scheme_name = NuriCore.decide_setting!(log, time_table, "scheme"; name="time.scheme") do
+    scheme = choose_scheme(log, params, time_table) do
         peclet = reference_velocity * grid.h / nu
         if peclet > 2
             ("quick", "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)) > 2: 중심 보간은 진동하므로 QUICK")
@@ -246,8 +246,6 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
             ("central", "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)) ≤ 2: 중심 보간이 진동 없이 2차 정확")
         end
     end
-    scheme = scheme_name == "quick" ? QuickScheme() : (scheme_name == "central" ? CentralScheme() :
-        throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto")))
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
         if motion === nothing
             (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
@@ -586,5 +584,6 @@ octree_summary(cells::Integer, (smallest, largest)) =
     "Grid: octree, $(cells) cells, h = $(round(smallest; sigdigits=4)) … $(round(largest; sigdigits=4)) m"
 
 function __init__()
-    NuriCore.register_solver!("flow3d", run_flow3d_case; summary=flow3d_summary)
+    NuriCore.register_solver!("flow3d", run_flow3d_case; summary=flow3d_summary, methods=flow3d_methods)
+    register_convection_slot!()
 end

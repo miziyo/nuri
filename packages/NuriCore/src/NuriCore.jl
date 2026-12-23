@@ -12,10 +12,15 @@ export Case, l2_error, linf_error, observed_order, load_case,
 export maximum_matching, block_triangular_form, BlockTriangularLU,
        factorize_block_triangular!, block_triangular_solve!
 export SettingDecision, DecisionLog, is_auto_value, decide_setting!, decision_report
+export MethodSlot, MethodUse, OutOfRangeError, SolverFolder, PaperCheck, register_method_slot!, method_slots, method_part, load_method!,
+       find_solver_folder, read_solver_folder, solver_places, default_methods, check_methods, method_use
+export ComparisonProblem, register_comparison_problem!, comparison_problems, compare_methods, ComparisonResult
 
 include("errors.jl")
 include("case.jl")
+include("solver_methods.jl")
 include("registry.jl")
+include("method_compare.jl")
 include("dense_solve.jl")
 include("lu_factorization.jl")
 include("qr_column_pivoted.jl")

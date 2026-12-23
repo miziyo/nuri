@@ -231,6 +231,17 @@ function cell_gradients!(gradient, simulation::OctreeFlowSimulation, field)
     return gradient
 end
 
+# 폴더에서 더한 방법 (`upwind_value`)의 면값. 옥트리에는 φ_UU 칸이 없을 수 있어 기울기로 만든다: φ_UU = φ_D − 2 ∇φ_U · (x_D − x_U).
+# 면이 두 칸의 가운데가 아니면 가운데로 셈한 값의 치우침 (φ_f − φ_U)에 2w를 곱한다 (w는 면까지의 거리 비율).
+@inline function added_scheme_value(scheme::ConvectionScheme, u, gradient, mesh, d, (donor, receiver, share))
+    upwind, downwind = u[donor, d], u[receiver, d]
+    along = 0.0
+    for e in 1:3
+        along += gradient[donor, d, e] * (mesh.centers[receiver][e] - mesh.centers[donor][e])
+    end
+    return upwind + 2 * share * (upwind_value(scheme, downwind - 2 * along, upwind, downwind) - upwind)
+end
+
 """
     octree_momentum_rhs!(rhs, simulation, u, t) -> rhs
 
@@ -240,15 +251,16 @@ end
 
 u_f는 면 수직 속도 (발산 0), φ_f는 면의 운동량 값이다. `CentralScheme`은 거리 가중 중심 보간,
 `QuickScheme`은 중심 보간과 선형 풍상 φ_U + ∇φ_U · (x_f − x_U)의 평균이다 (U는 상류 칸, D는 하류 칸).
-크기가 같은 칸에서는 φ_f = ¾ φ_U + ⅜ φ_D − ⅛ φ_UU로 균일 격자의 QUICK과 같다.
+크기가 같은 칸에서는 φ_f = ¾ φ_U + ⅜ φ_D − ⅛ φ_UU로 균일 격자의 QUICK과 같다. 폴더에서 더한 방법은 `added_scheme_value`를 쓴다.
 경계 면: 속도 지정 경계는 확산 플럭스 −ν A (u_b − u_c)/(h/2), 미끄럼·유출은 확산 없음.
 """
 function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
     mesh = simulation.mesh
     nu = simulation.nu
     flux = simulation.face_flux
-    upwind = simulation.scheme isa QuickScheme
-    if upwind
+    scheme = simulation.scheme
+    upwind = scheme isa QuickScheme
+    if !isa(scheme, CentralScheme)
         cell_gradients!(simulation.gradient, simulation, u)
     end
     gradient = simulation.gradient
@@ -269,6 +281,8 @@ function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
                     end
                     centered = weight * u[lower, d] + (1 - weight) * u[upper, d]
                     value = 0.5 * (value + centered)
+                elseif !isa(scheme, CentralScheme)
+                    value = added_scheme_value(scheme, u, gradient, mesh, d, normal_velocity >= 0 ? (lower, upper, 1 - weight) : (upper, lower, weight))
                 else
                     value = weight * u[lower, d] + (1 - weight) * u[upper, d]
                 end

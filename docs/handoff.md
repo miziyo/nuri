@@ -330,7 +330,11 @@
 
 먼저 읽을 것: `docs/agents.md` (쓰는 법), `docs/reports/140-agent-operations.md`, `docs/reports/141-mcp-server.md`. 설계는 사용자가 2026-12-23에 승인했다: 조작 목록 하나를 MCP, CLI, 화면이 함께 부른다. 케이스 파일이 원본이다. 기본 솔버는 사용자가 확인할 때만 바꾼다.
 
-1. **3단계: 부품 바꾸기와 비교표.** `solvers/<이름>/` 폴더와 `[method]` 표. 유동 코드를 건드리므로 벽 처리와 압력 강하 작업이 끝난 뒤에 한다. 합격 기준: 논문의 대류 식 하나를 폴더만 더해 넣고 비교표가 나온다.
+1. **3단계: 부품 바꾸기와 비교표 (작업 142, 하다가 멈춤, 2026-12-23).** 사용자가 원래 계획의 다른 일을 먼저 하자고 해서 멈췄다. 가지 `claude/project-thread-ro9tcx`의 초안 PR에 있다. 합격 기준: 논문의 대류 식 하나를 폴더만 더해 넣고 비교표가 나온다.
+   - 된 것: `packages/NuriCore/src/solver_methods.jl` (자리, 폴더 읽기, `[method]` 표, 기본값 파일 `solvers/defaults.toml`), `method_compare.jl` (비교, 자동 검사, `method_compare` 솔버), `packages/NuriFlow3D/src/convection_slot.jl` (`[method] convection = "이름"`), `convection_problems.jl` (정답이 있는 문제 4개), `solvers/cubista/` (Alves, Oliveira, Pinho 2003).
+   - 확인한 것: `compare_methods("convection", "cubista")`가 표를 낸다 (약 6분, 스레드 4개). CUBISTA는 계단 모양에서 가짜 진동이 0이다 (QUICK은 0.066). 유동 문제에서는 QUICK보다 정확하지 않고, 같은 정확도에 1.05~1.5배 걸린다. 기본값을 바꿀 이유는 아직 없다. 폴더의 방법은 같은 칸, 외부 옥트리, 같은 칸의 내부 유동에서 끝까지 돌았다. 내부 옥트리는 아직 돌려 보지 않았다. NuriCore 시험은 통과했다. NuriFlow3D와 NuriOperations 시험은 돌리지 않았다.
+   - 남은 것 (이 순서): (1) `schema_flow3d.jl`에 `[method]` 표를 더하고 (지금은 `case_check`가 모르는 키라고 막는다), `case_check`에서 `NuriCore.check_methods`를 불러 이름과 범위를 검사한다. (2) 조작 `method_list` (폴더의 코드는 돌리지 않고 `MethodSlot.guide`를 함께 보인다), `method_compare` (`run_start`에서 실행 폴더를 만드는 부분을 떼어 함께 쓴다), `method_set_default` (통과한 비교의 `run_id`와 사용자의 확인 글을 요구하고 `solvers/defaults.toml`에 `name`, `fingerprint`, `confirmation`을 쓴다). (3) `run_worker.jl`의 `method` 칸에 정말 쓴 방법을 적고, `ComparisonResult`를 `result_record`로 바꾼다. (4) 시험: 없는 이름, 범위 밖, 바뀐 기본값, 일부러 틀리게 쓴 폴더. (5) 작업·보고서 문서, `docs/agents.md`.
+   - 함정: Kovasznay 문제의 24칸 격자는 두 방법 모두 정상 판정 한계에 닿지 못한다 (`reached_steady = 0`). 이 문제의 시간은 정상까지의 시간이 아니라 끝 시각까지의 시간이다. 판정 간격이나 한계를 먼저 고친다. 논문의 관측 차수는 2.7이고 여기서는 2.48이다 (허용 ±0.3 안).
 2. **4단계: 솔버 전체와 바깥 프로그램 바꾸기.** OpenCourant를 같은 틀에 넣어 지금과 같은 답을 얻는다. 나머지 솔버의 키 표도 만든다.
 
 주의:
