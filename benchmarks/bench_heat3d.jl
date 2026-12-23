@@ -148,6 +148,28 @@ end
     @test step_errors[3] < step_errors[2]
     @test step_errors[3] <= 0.025
 
+    # H7. H4와 같은 판의 비정상 열전도. 처음 300 K, t = 0에 구멍이 갑자기 400 K. ρc = 2700 × 900 J/m³K.
+    # 기준: CalculiX C3D10, 후진 오일러 0.1 s와 0.05 s 결과를 간격 0으로 외삽한 값 (10, 20, 30 s).
+    # 허용: 격자 2개에서 최대 오차가 줄고, 고운 격자에서 0.05 K 이하.
+    transient_problem = HeatProblem3D(plate_shape; conductivity_W_mK=200.0, density_heat_capacity_J_m3K=2.43e6,
+        initial_temperature_K=300.0, boundary_conditions=plate_problem.boundary_conditions)
+    calculix_transient_K = [319.367 357.464 313.357 362.393;
+                             338.863 368.562 333.898 375.739;
+                             350.652 374.214 346.762 380.102]
+    transient_errors = Float64[]
+    for (interior_level, surface_level) in ((2, 3), (3, 4))
+        tree = heat_octree(plate_shape; root_size_m=0.01, interior_level=interior_level, surface_level=surface_level,
+                           max_level=surface_level + 1)
+        space = Q1Space(transient_problem, tree)
+        history = solve_transient(transient_problem, space; end_time_s=30.0, time_step_s=0.1, save_every=100)
+        values = [evaluate_field(space, history.temperatures_K[n + 1], probe)[1] for n in 1:3, probe in probes]
+        push!(transient_errors, maximum(abs.(values .- calculix_transient_K)))
+        @printf("HEAT3D H7 transient_calculix surface_level=%d elements=%d max_error=%.4f K\n",
+            surface_level, element_count(space), transient_errors[end])
+    end
+    @test transient_errors[2] < transient_errors[1]
+    @test transient_errors[2] <= 0.05
+
     # H5. 목표 기준 세분화: 판 0.1 × 0.1 × 0.01 m, 아래 칩 1 cm² (열유속 2e5 W/m²), 윗면 대류 h = 500, T∞ = 300 K.
     # 목표 = 칩 아래 2 mm 층의 평균 온도. 기준: 균일 단계 2, 3, 4 (308.5316, 308.5732, 308.5859 K)의
     # Richardson 외삽 308.5915 K. 허용: 수렴 판정, 기준과 차이 ≤ 0.005 × 온도 상승, 칸 수 ≤ 균일 단계 4 (213k)의 1/4.
