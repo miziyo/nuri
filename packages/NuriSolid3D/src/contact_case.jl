@@ -35,8 +35,14 @@ const ROUNDING_GAP_RATIO = 1e-6
 const LOOSE_PART_RATIO = 1e-3
 # 회전이 이보다 크면 (rad) 작은 변형 가정이 맞지 않는다. 회전 θ가 만드는 길이 오차는 약 θ²/2다.
 const SMALL_ROTATION_LIMIT_RAD = 0.1
-# 모든 부품의 자유도 합의 한도.
-const DEFAULT_ASSEMBLY_DOFS = 300_000
+# 모든 부품의 자유도 합의 기본 한도. 맞닿은 자리에서 부품이 이어져 분해의 메모리가 빨리 는다: 볼트로 조인 판은 22만에서 12 GB를 넘었다.
+const DEFAULT_ASSEMBLY_DOFS = 100_000
+# 마찰과 볼트는 분해를 수십 번 되풀이하므로 더 작게 둔다.
+const DEFAULT_FRICTION_DOFS = 40_000
+
+default_contact_dofs(params) =
+    haskey(params, "bolt") || any(entry -> get(entry, "type", "") == "friction", get(params, "contact", Any[])) ? DEFAULT_FRICTION_DOFS : DEFAULT_ASSEMBLY_DOFS
+
 # 자동으로 붙인 면에서 당겨지는 넓이의 비율이 이보다 크면 알린다.
 const BONDED_TENSION_SHARE = 0.1
 
@@ -70,7 +76,7 @@ const BONDED_TENSION_SHARE = 0.1
 `[analysis]`: `load_factors` (하중에 차례로 곱할 값, 기본 `[1.0]`. 예: `[1.0, 0.0]`은 하중을 주었다가 뺀다. 마찰의 미끄러짐이 이어진다),
 `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
-`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 300000).
+`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
 
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
@@ -84,7 +90,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_contact does not support [defeaturing] or stress_refinement"))
     end
     tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
-    max_dofs = get(mesh_table, "max_dofs", DEFAULT_ASSEMBLY_DOFS)
+    max_dofs = get(mesh_table, "max_dofs", default_contact_dofs(params))
     assembly = assembly_case!(log, params, max_dofs)
     function solution_with(sizes_m)
         parts, pairs, step_log = build_assembly(assembly, sizes_m)

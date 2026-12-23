@@ -75,8 +75,9 @@ function contact_settings(params::AbstractDict)
     parts = part_shapes!(log, merge(params, Dict{String, Any}("mesh" => Dict{String, Any}())))
     sizes_m = [part.element_size_m for part in parts]
     contact_requests!(log, params, Dict{String, Any}(), parts, sizes_m)
+    max_dofs = get(get(params, "mesh", Dict{String, Any}()), "max_dofs", default_contact_dofs(params))
     sizes_text = join(("$(part.name) $(round(1000 * size_m; sigdigits=3)) mm" for (part, size_m) in zip(parts, sizes_m)), ", ")
-    push!(log, NuriCore.SettingDecision("mesh.element_size", minimum(sizes_m), :auto, "부품마다 따로 정함: $(sizes_text). 풀면서 변위가 덜 정해지면 더 줄임"))
+    push!(log, NuriCore.SettingDecision("mesh.element_size", minimum(sizes_m), :auto, "부품마다 따로 정함: $(sizes_text). 풀 때 자유도가 한도 ($(max_dofs))를 넘으면 작은 요소부터 키움. 변위가 덜 정해지면 한도 안에서 더 줄임"))
     push!(log, NuriCore.SettingDecision("mesh.stress_refinement", false, :auto, "접촉 해석에서는 쓰지 않음"))
     return log
 end

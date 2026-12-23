@@ -22,10 +22,10 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
 ], "재료"; required=required)
 
-solid_mesh_key(text="격자. 비워 두면 툴이 정한다") = table("mesh", [
+solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
-    key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
+    max_dofs_key,
     key("stress_refinement", :bool, "정적 해석에서만 켤 수 있다. 여기서는 false나 \"auto\"만 쓴다"; auto=true, default="auto"),
 ], text)
 
@@ -158,8 +158,10 @@ function register_solid_schemas!()
         assembly_keys()...,
         table("output", [vtk_key(), key("csv", :string, "진동수마다의 응답을 적을 CSV의 경로")], "결과 파일"),
     ]
+    contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
+                           default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,
     ]

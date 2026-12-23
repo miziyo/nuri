@@ -213,6 +213,18 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test ["contact.1.search_distance", "mesh.element_size"] ⊆ [decision.name for decision in settings.decisions]
     end
 
+    @testset "자유도의 한도와 자동 요소" begin
+        shapes = [Box((0.0, 0.0, 0.0), (0.1, 0.1, 0.02)), Box((0.0, 0.0, 0.02), (0.02, 0.02, 0.02))]
+        dofs(sizes_m) = sum(3 * solid_mesh(shape, size_m).node_count for (shape, size_m) in zip(shapes, sizes_m))
+        # 작은 부품의 잔 요소부터 키운다. 그것으로 넉넉하면 큰 부품의 요소는 그대로 둔다.
+        sizes_m = NuriSolid3D.sizes_within_dofs(shapes, [0.005, 0.001], [true, true], 60_000)
+        @test sizes_m[1] == 0.005 && 0.001 < sizes_m[2] <= 0.005
+        @test dofs(sizes_m) <= 60_000 < dofs([0.005, 0.001])
+        # 마찰과 볼트는 여러 번 풀므로 한도가 더 작다.
+        friction = Dict{String, Any}("contact" => Any[Dict{String, Any}("type" => "friction")])
+        @test NuriSolid3D.default_contact_dofs(friction) == NuriSolid3D.default_contact_dofs(Dict("bolt" => Any[])) < NuriSolid3D.default_contact_dofs(Dict{String, Any}())
+    end
+
     # 볼트와 너트의 나사처럼 일부러 겹쳐 그린 자리도 붙인다. 찾는 거리를 적으면 그 거리만 본다.
     @testset "겹친 부품 붙이기" begin
         overlapped = Any[block("lower", [0.05, 0.05, 0.05]), block("upper", [0.05, 0.05, 0.145])]
