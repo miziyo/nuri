@@ -511,7 +511,7 @@ include("synchronous_machines_wound.jl")
 include("case_registry_311y.jl")
 
 export SynchronousMachineRoundRotor, SynchronousMachineSalientPole, SynchronousMachineModel1,
-    SimplifiedSynchronousMachine
+    SimplifiedSynchronousMachine, FullyDifferentialOpAmp
 
 # 작업 312a: Synchronous Machine Model 2.1, GENTPJ.
 include("synchronous_machines_subtransient.jl")
@@ -522,5 +522,7 @@ export SynchronousMachineModel21, SynchronousMachineGENTPJ
 # 작업 312b: Induction Machine (Single-Phase).
 include("induction_machine_single_phase.jl")
 include("case_registry_312b.jl")
+include("fully_differential_op_amp.jl")
+include("case_registry_312d.jl")
 
 export InductionMachineSinglePhase

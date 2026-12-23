@@ -4,19 +4,24 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 312b·312c PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312d PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 236/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (51개).
-- 마지막 묶음 312b·312c:
+- Electrical 237/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (50개).
+- 마지막 묶음 312d: `fully_differential_op_amp.jl` (PC 보고 식, Simscape 6사례 통과). 5사례 (G1b, G1d, G2b, G2c, G4)는
+  NuriODE BDF 첫 걸음 문제 (공통, "시간에 따라 변하는 1D-3D 잇기" 스레드가 고침) 대기. 고쳐지면
+  `benchmarks/lib_electrical/fully_differential_op_amp_pending.jl`을 돌려 통과 사례를 `FD_COMPARED_CASES`로 옮기고 그 파일을 지운다.
+- 다음 작업 312e: 정확도 점검 스레드가 찾은 반도체 식 차이 19건 (docs/problems/171-pc-semiconductor-comparison.md,
+  브랜치 claude/project-thread-3vghyk 커밋 06b2aee9의 CSV·스크립트도 함께 병합). SRM처럼 Simscape 방식을 기본, 예전 방식은 선택지.
+- 앞 묶음 312b·312c:
   - 312b `induction_machine_single_phase.jl` (`InductionMachineSinglePhase`, `winding_type` 4가지, 기동 가지 끊김은 상승 감시
     함수 1개 + 잠긴 모드). Simscape 측정은 아직 요청 안 함.
   - 312c `SimplifiedSynchronousMachine` (synchronous_machines_wound.jl, 입력 E = 상 최댓값). PC Simscape C1·C2 통과 (3.5e-7).
     Round Rotor·Salient Pole 기준해도 PC Simscape 8건과 4e-7 이내로 맞다 (bench_synchronous_machines_wound.jl).
 - PC 측정 (PR #240, docs/problems/311y-pc-probe.md, 스크립트 lib_electrical_311y_probe.m, CSV simscape_lib_electrical_311y_*):
   이미 병합. 아직 안 쓴 기록: N-Channel IGBT (I_s 식 확인, K 잔차 9e-5), Fully Differential Op-Amp (식 추정),
-  Thyristor·N/P LDMOS (일부만 식별). 다음 작업 312d는 이 보고로 IGBT·차동 Op-Amp부터 만든다.
+  Thyristor·N/P LDMOS (일부만 식별). 차동 Op-Amp는 312d에서 만듦.
 - PC 원격 세션이 실제로 푸시하는 브랜치 이름은 claude/project-thread-r267gv (요청 이름과 다름). 커밋을 병합한 뒤 PC PR은
   주석을 달고 닫는다.
 - 다음 PC 요청 후보 (한 번에 묶어서): Model 1.0, Model 2.1, GENTPJ, Induction Machine (Single-Phase) Simscape 기록,
@@ -26,7 +31,7 @@
 - 311y (식은 docs/tasks/311y): Round Rotor·Salient Pole은 pu 자속 상태 (`EEWoundSynchronousMachine`, 계자 기준
   i_fd,b = L_adu I_fd0), Model 1.0은 SI 전류 상태 + 관성.
   주의: 정확도 비교 점검 스레드가 기존 전동기·반도체 Simscape 비교를 맡는다. 겹치지 않게 한다.
-- 다음 작업 번호 312d. 남은 후보: 위 PC 보고 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
+- 다음 작업 번호 312e (위). 그다음 후보: 위 PC 보고 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
   Field Circuit, Simplified Synchronous Machine Measurement, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를
   1차 지연 2πT로, 출력 v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
   Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),
@@ -352,6 +357,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 312a Synchronous Machine Model 2.1, GENTPJ | 2 | 대기 (PC) | 기준해 4.0e-10 |
 | 312b Induction Machine (Single-Phase) | 1 | 대기 (PC) | 기준해 1.8e-9 |
 | 312c Simplified Synchronous Machine | 1 | C1~C2 3.5e-7 | 기준해 2.9e-9 |
+| 312d Fully Differential Op-Amp | 1 | G1~G6 6사례 6.0e-6 (5사례 BDF 대기) | 같음 (PC 식) |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
