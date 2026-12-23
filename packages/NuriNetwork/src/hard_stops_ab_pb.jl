@@ -187,6 +187,15 @@ function next_mode(component::ABPBHardStop, mode, guard)
     return mode
 end
 
+# `next_mode(::MechanicalHardStop, ...)`와 같은 까닭으로, 간격이 이미 열렸으면 자유 모드로 간다.
+function next_mode(component::ABPBHardStop, mode, guard, view, point)
+    new_mode = next_mode(component, mode, guard)
+    if component.model != :impact && new_mode != 0 && state(point, view, 1) > 0
+        return 0
+    end
+    return new_mode
+end
+
 # 접촉력 f = G(v_B − v_F) + offset에서 G와 offset을 구한다.
 @inline function ab_pb_hard_stop_law(component, gap, mode)
     if mode == 0

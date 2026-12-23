@@ -59,8 +59,17 @@ end
 function set_fixed_event_left!(work, x, t, grid_s, dt)
     # 감시 함수가 0에서 출발해 같은 걸음 안에서 다시 교차할 수 있다.
     delta_s = min(max(100 * eps(grid_s), 1e-9 * dt), dt)
+    fixed_event_guards!(work, work.g_probe, x, t)
+    start_values = copy(work.g_probe)
     probe_fixed_guards!(work, work.g_left, x, t, delta_s)
     for i in eachindex(work.g_left)
+        if NuriODE.is_before_crossing(start_values[i]) &&
+                NuriODE.crosses_event(start_values[i], work.g_left[i], work.directions[i])
+            # 0에서 교차 방향으로 출발했다 (`NuriODE.before_crossing`).
+            work.g_left[i] = start_values[i]
+            work.left_offsets_s[i] = 0.0
+            continue
+        end
         offset_s = delta_s
         value = work.g_left[i]
         # 값이 아직 0인 감시 함수만 더 오른쪽에서 읽는다.

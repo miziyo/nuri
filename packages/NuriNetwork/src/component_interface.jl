@@ -210,6 +210,15 @@ g = 0의 교차 방향을 감시 함수 순서로 반환한다. 상승은 +1, �
 guard_directions(::Component) = ()
 
 """
+    crosses_from_rest(component)
+
+방향이 있는 감시 함수가 정확히 0에 머물다가 커질 때 교차로 볼지 반환한다. 기본값은 true다.
+위치 감시 함수 (예: 행정 끝에서 쉬는 물체)는 힘이 걸려도 사건 순간의 모드 정리에서 아직 0이라 이 교차가 필요하다.
+전압과 전류가 바로 정하는 감시 함수 (예: 이상 다이오드)는 모드 정리가 이미 맞추므로 false로 둔다.
+"""
+crosses_from_rest(::Component) = true
+
+"""
     initial_mode(component)
 
 초기 모드 m(0)를 반환한다. 기본값은 0이다.

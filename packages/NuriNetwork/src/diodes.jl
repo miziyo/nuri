@@ -38,6 +38,7 @@ port_domains(::PiecewiseLinearDiode) = (Electrical, Electrical)
 component_internals(::PiecewiseLinearDiode) = 1
 component_guards(::PiecewiseLinearDiode) = 1
 guard_directions(::PiecewiseLinearDiode) = (1,)
+crosses_from_rest(::PiecewiseLinearDiode) = false
 next_mode(::PiecewiseLinearDiode, mode, guard) = 1 - mode
 
 @inline function evaluate!(F, J, component::PiecewiseLinearDiode, view, p, mode)
