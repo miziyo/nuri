@@ -8,7 +8,7 @@
 - `"length"`, `"number"`: 식 하나. `"depth"`: 길이나 `"through"`. `"choice"`: `choices` 가운데 하나.
 - `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
-- `"rectangle"`, `"circle"`, `"lines"`: 윤곽의 표.
+- `"rectangle"`, `"circle"`, `"lines"`, `"sketch"`: 윤곽의 표.
 """
 struct FeatureKey
     name::String
@@ -41,12 +41,13 @@ const EXTRUDE_KEYS = [
     FeatureKey("lines", "lines", false, "", "닫힌 윤곽. 선마다 {id, to = [가로, 세로]}. 첫 선은 마지막 선의 끝에서 시작한다. 원호는 지나는 점 `through`를 더한다"),
     FeatureKey("rectangle", "rectangle", false, "", "{corner = [가로, 세로], size = [가로, 세로]}. 변의 id는 bottom, right, top, left"),
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
+    FeatureKey("sketch", "sketch", false, "", "점, 변, 원과 조건으로 그린 윤곽. {points = {이름 = [가로, 세로]}, edges = [{id, from, to, center}], circles = [{id, center, radius}], rules = [{rule, of, value}]}. 자리는 그린 대로 대충 적고, 정확한 크기는 rules에 적는다. `center`가 있는 변은 from에서 to까지 시계 반대 방향의 원호다. 안쪽의 닫힌 윤곽은 구멍이 된다. `helper = true`인 변은 조건에만 쓴다"),
     FeatureKey("distance", "depth", true, "", "돌출 길이. 파낼 때는 \"through\" (끝까지)도 된다"),
     FeatureKey("direction", "choice", false, "\"auto\"", "`plane`: \"positive\", \"negative\", \"both\" (양쪽 절반씩). `face`: \"outward\", \"inward\", \"both\". 자동: 평면은 positive, 면에 더하면 outward, 면을 파내면 inward"; choices=["positive", "negative", "outward", "inward", "both"]),
 ]
 
 # 돌출과 회전이 같이 쓰는 윤곽의 키
-const PROFILE_KEYS = filter(key -> key.name in ("lines", "rectangle", "circle"), EXTRUDE_KEYS)
+const PROFILE_KEYS = filter(key -> key.name in ("lines", "rectangle", "circle", "sketch"), EXTRUDE_KEYS)
 
 const REVOLVE_KEYS = [
     FeatureKey("operation", "choice", false, "\"add\"", "\"add\": 살을 더한다. \"cut\": 파낸다"; choices=["add", "cut"]),

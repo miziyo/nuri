@@ -75,6 +75,9 @@ function register_model_operations!()
         [model_field, REVISION_FIELD, InputField("feature", :object, "작업 하나 (feature_describe의 키)"; required=true), AUTHOR_FIELD], one_at_a_time(feature_set); read_only=false))
     register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다.",
         [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), AUTHOR_FIELD], one_at_a_time(feature_remove); read_only=false))
+    register_operation!(Operation("sketch_solve", "스케치의 조건을 풀어 점의 자리, 남은 자유도, 넘치는 조건, 닫힌 윤곽인지를 알려 준다. 파일은 바꾸지 않는다. feature_set으로 넣기 전에 확인할 때 쓴다.",
+        [model_field, InputField("sketch", :object, "작업의 sketch 표 (feature_describe의 sketch_example)"; required=true),
+         InputField("held", :string, "되도록 움직이지 않을 점의 이름")], sketch_solve; read_only=true))
     register_operation!(Operation("model_build", "CAD 모델로 STEP을 만든다. 부피, 크기, 면 이름을 돌려준다. 부피와 크기가 뜻한 값인지 꼭 확인한다. 실패하면 앞의 STEP을 그대로 둔다.",
         [model_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 모델 파일 옆의 같은 이름")], model_build; read_only=false))
 end

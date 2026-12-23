@@ -124,9 +124,47 @@ end
     @test caught_error(() -> find_cad_python("no_such_python"))[1] == "no_engine"
 end
 
+include("sketch_tests.jl")
+
 if isempty(get(ENV, "NURI_CAD_PYTHON", ""))
     println("NuriCAD engine tests not run: NURI_CAD_PYTHON is not set (docs/cad.md)")
 else
+    @testset "형상 엔진: 스케치" begin
+        mktempdir() do directory
+            belt(change=identity; sizes=BELT_SIZES) = build_model(write_model(directory, change(BELT); parameters=sizes))
+            for (span, big, small) in ((50, 12, 8), (90, 10, 25), (40, 9, 9))
+                build = belt(; sizes="span = \"$(span) mm\"\nbig = \"$(big) mm\"\nsmall = \"$(small) mm\"")
+                @test build.volume_mm3 ≈ 5 * (belt_area(span, big, small) - 2pi * (big / 2)^2) rtol = 1e-9
+                @test Set(face.name for face in build.faces) == Set(["belt.start", "belt.end", ("belt.side.$(id)" for id in ("low", "nose", "up", "tail", "bore", "pin"))...])
+            end
+            # 다른 평면에 그리고, 반대로 밀고, 돌린다. 안쪽 윤곽은 여전히 구멍이다.
+            area = belt_area(50, 12, 8) - 2pi * 6^2
+            for plane in ("xz", "yz")
+                @test belt(text -> replace(text, "\"xy\"" => "\"$(plane)\"\ndirection = \"negative\"")).volume_mm3 ≈ 5 * area rtol = 1e-9
+            end
+            ring = belt(text -> replace(text, "\"extrude\"" => "\"revolve\"", "distance = \"5 mm\"" => "axis = \"x\"\naxis_at = \"-30 mm\""))
+            @test ring.volume_mm3 ≈ 2pi * 30 * area rtol = 1e-9
+            # 변으로 된 네모 구멍
+            square = """
+                [[feature]]
+                id = "frame"
+                type = "extrude"
+                plane = "xy"
+                distance = "2 mm"
+                [feature.sketch]
+                points = { o = [0, 0], a = ["-5 mm", "-5 mm"], b = ["5 mm", "-5 mm"], c = ["5 mm", "5 mm"], d = ["-5 mm", "5 mm"] }
+                edges = [{ id = "s1", from = "a", to = "b" }, { id = "s2", from = "c", to = "b" }, { id = "s3", from = "c", to = "d" }, { id = "s4", from = "d", to = "a" }]
+                circles = [{ id = "rim", center = "o", radius = "10 mm" }]
+                """
+            frame = build_model(write_model(directory, square))
+            @test frame.volume_mm3 ≈ 2 * (100pi - 100) rtol = 1e-9
+            center = only(face.center_mm for face in frame.faces if face.name == "frame.side.s2")
+            @test all(isapprox.(center, (5, 0, 1); atol=1e-9))
+            crossing = replace(square, "\"-5 mm\", \"-5 mm\"" => "\"-15 mm\", \"-5 mm\"")
+            @test caught_error(() -> build_model(write_model(directory, crossing)))[1] in ("bad_profile", "many_outlines")
+        end
+    end
+
     @testset "형상 엔진" begin
         mktempdir() do directory
             engine = OpenCascade()

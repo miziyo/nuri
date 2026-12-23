@@ -7,7 +7,7 @@
 형상 엔진에 넘기는 만드는 순서. 단계는 글자, 숫자 (mm), 목록으로만 된 표다.
 
 - 공통: `id`, `type`.
-- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`,
+- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`, 구멍이 있으면 `inner` (같은 꼴의 목록),
   `direction`, `distance_mm` (끝까지면 `through = true`).
 - `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`).
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
@@ -190,11 +190,11 @@ function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
     return step
 end
 
-# 윤곽: 선과 원호의 목록 (`edges`) 또는 원 (`circle`)
+# 윤곽: 선과 원호의 목록 (`edges`) 또는 원 (`circle`). 스케치이면 안쪽 윤곽의 목록 (`inner`)도 있다.
 function add_profile!(step, feature, model::CadModel)
-    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle"])
+    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle", "sketch"])
     if length(given) != 1
-        throw(ModelError("profile", "give exactly one of `lines`, `rectangle` and `circle`"; where=place(feature, "lines")))
+        throw(ModelError("profile", "give exactly one of `lines`, `rectangle`, `circle` and `sketch`"; where=place(feature, "lines")))
     end
     where = place(feature, given[1])
     if given[1] == "lines"
@@ -211,6 +211,11 @@ function add_profile!(step, feature, model::CadModel)
                          Dict{String, Any}("id" => "right", "to" => [far[1], far[2]]),
                          Dict{String, Any}("id" => "top", "to" => [corner[1], far[2]]),
                          Dict{String, Any}("id" => "left", "to" => [corner[1], corner[2]])]
+    elseif given[1] == "sketch"
+        sketch = read_sketch(feature["sketch"], model, where)
+        outer, inner = sketch_loops(sketch, solve_sketch(sketch))
+        merge!(step, outer)
+        step["inner"] = inner
     else
         table = required_table(feature["circle"], ("center", "diameter"), where)
         center = point_mm(required_entry(table, "center", where), model, "$(where).center")
