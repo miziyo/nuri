@@ -8,7 +8,7 @@ function model = simscape_lib_fluid_systems_jet_pump(output_folder, name)
 %   b: 체적실 1e-4 m^3 (시작 101325 Pa), 고정 국부 조임 (면적 4e-5 m^2, Cd 0.64, Re_c 150, 포트 면적 1 m^2) → n0.
 %   J1 기본값, J2 nozzle_area 2e-4, area_ratio_nozzle_throat 0.4, area_ratio_diffuser 0.3, K_N 0.2, K_S 0.3, K_T 0.45, K_D 0.25.
 %   출력: ṁ_A, ṁ_S [kg/s], p_b [Pa].
-% 포트 (PC 탐침에서 확인): 펌프 LConn [A S], RConn [B]. 압력 원천 포트는 토크 원천과 같은 꼴로 추정했다.
+% 포트 (PC 탐침에서 확인): 펌프 LConn [A S], RConn [B]. 압력 원천은 LConn [A 신호], RConn [B]이고 신호는 p_B - p_A다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 2, 101).
 
 names = {'J1', 'J2'};
@@ -55,7 +55,7 @@ load = {'restriction_type', 'foundation.enum.restriction_type.fixed', 'restricti
 blocks = {
     {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'R1'}, {}, [], {}, {}}
     {[IL 'Elements/Reservoir (IL)'], {}, {'n0'}, {'L1'}, {}, [], {}, {}}
-    {[IL 'Sources/Pressure Source (IL)'], {}, {'n0', 'na'}, {'L1', 'R2'}, {'u1'}, [], {}, {}}
+    {[IL 'Sources/Pressure Source (IL)'], {}, {'n0', 'na'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
     {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'na', 'a'}, {'L1', 'R1'}, {}, 1, {'kg/s'}, {}}
     {[IL 'Elements/Reservoir (IL)'], {}, {'ns'}, {'L1'}, {}, [], {}, {}}
     {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'ns', 's'}, {'L1', 'R1'}, {}, 2, {'kg/s'}, {}}

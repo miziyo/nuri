@@ -16,8 +16,8 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 const JET_PUMP_REFERENCE_LIMITS = (
     J1=((6e-6, 6e-8, 5e-10), (2e-6, 2e-8, 2e-10), (5e-6, 3e-8, 2e-10)),
     J2=((3e-6, 7e-8, 3e-10), (2e-6, 1e-8, 8e-11), (2e-6, 2e-8, 2e-10)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const JET_PUMP_SIMSCAPE_LIMITS = (J1=1e-6, J2=1e-6)
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). PC 측정 (2026-12-23) 최대의 4배를 올림했다.
+const JET_PUMP_SIMSCAPE_LIMITS = (J1=1e-9, J2=6e-10)
 
 @testset "503h. 제트 펌프 (IL) J1, J2" begin
     for name in JET_PUMP_MODELS
