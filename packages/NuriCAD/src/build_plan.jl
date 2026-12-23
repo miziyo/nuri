@@ -135,7 +135,7 @@ function plan_feature(::Val{:revolve}, feature, model::CadModel, is_first::Bool)
                          where=place(feature, "axis")))
     end
     angle = plain_number(get(feature, "angle", 360), model, place(feature, "angle"))
-    if !(0 < angle <= 360)
+    if angle <= 0 || angle > 360
         throw(ModelError("bad_value", "angle must be larger than 0 and at most 360 degrees, got $(angle)"; where=place(feature, "angle")))
     end
     step["axis"] = feature["axis"]
