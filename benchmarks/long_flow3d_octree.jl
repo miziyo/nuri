@@ -2,6 +2,7 @@
 # 쓰임: julia -t 4 --project=. benchmarks/long_flow3d_octree.jl <경우>
 #   sphere: 구 Re 100 (104의 영역 [−4, 12] × [−4, 4]², 뿌리 칸 0.5, 몸 둘레 D/16, 후류 상자 x ∈ [−1, 4] D/4).
 #           기준: OpenFOAM 같은 영역 C_D (benchmarks/data/flow3d/openfoam_sphere_re100.csv). 판정 3% 안.
+#           `sphere auto`: 칸 수를 자동으로 고른다 (작업 107e, 예상 시간 30분 안).
 #   dfg:    DFG 3D-1Z (examples/flow3d/dfg_3d_1z_octree.toml, 원기둥 둘레 H/64). 판정 c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175].
 #   dfg3z:  DFG 3D-3Z (examples/flow3d/dfg_3d_3z_octree.toml). 기준 c_D,max 3.2978 (Bayraktar·Mierka·Turek 2012). 판정 3% 안.
 #           c_L,min은 기준 −0.0110과 차이 0.02 안 (작업 107c. H/64는 −0.052로 불합격, H/128은 −0.0045).
@@ -37,11 +38,15 @@ if which == "sphere"
             "time" => Dict{String, Any}("end_time" => 60.0, "steady_tolerance" => 1e-4),
             "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => pi / 4),
         )
+        if length(ARGS) >= 2 && ARGS[2] == "auto"
+            delete!(params["grid"], "cell_size")
+            delete!(params["grid"], "levels")
+        end
         elapsed = @elapsed result = run_flow3d(params; monitor=monitor)
         report = Dict(result.report)
         reference = parse(Float64, split(readlines(joinpath(DATA, "openfoam_sphere_re100.csv"))[end], ",")[2])
         drag = report["force_coefficient_x"]
-        @printf("FLOW3D octree sphere D/h=16 cells=%d steady=%s steps=%d Cd=%.4f openfoam=%.4f (%+.2f%%) wall=%.0fs\n",
+        @printf("FLOW3D octree sphere cells=%d steady=%s steps=%d Cd=%.4f openfoam=%.4f (%+.2f%%) wall=%.0fs\n",
             Int(report["cells"]), result.run_status.steady, result.run_status.steps, drag, reference, 100 * (drag / reference - 1), elapsed)
         @test result.run_status.steady
         @test abs(drag / reference - 1) < 0.03

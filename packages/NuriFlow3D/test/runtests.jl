@@ -359,6 +359,65 @@ import NuriGrid3D
         @test abs(drags[2] / drags[1] - 1) < 0.01
     end
 
+    @testset "칸 수 자동 선택과 경고" begin
+        hours = Dict(16 => 0.1, 24 => 0.4, 32 => 1.0)
+        measured = Int[]
+        hours_for = function (across)
+            push!(measured, across)
+            return hours[across]
+        end
+        @test NuriFlow3D.choose_cells_across(hours_for, 2.0) == (32, 1.0, nothing)
+        @test NuriFlow3D.choose_cells_across(hours_for, 0.5) == (24, 0.4, (32, 1.0))
+        @test NuriFlow3D.choose_cells_across(hours_for, 0.2) == (16, 0.1, (24, 0.4))
+        empty!(measured)
+        @test NuriFlow3D.choose_cells_across(hours_for, 0.01) == (16, 0.1, nothing)
+        @test measured == [16]    # 한계를 넘으면 더 가는 격자는 만들지 않는다
+        @test NuriFlow3D.duration_text(0.001) == "4초"
+        @test NuriFlow3D.duration_text(0.2) == "12분"
+        @test NuriFlow3D.duration_text(3.24) == "3.2시간"
+
+        small_case = function (grid)
+            return Dict{String, Any}(
+                "fluid" => Dict{String, Any}("viscosity" => 0.05),
+                "domain" => Dict{String, Any}("lower" => [-1.0, -1.0, -1.0], "upper" => [2.0, 1.0, 1.0]),
+                "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "sphere", "center" => [0.0, 0.0, 0.0], "radius" => 0.2)]),
+                "boundary" => Dict{String, Any}("x_min" => Dict{String, Any}("type" => "inflow", "velocity" => [1.0, 0.0, 0.0]), "x_max" => "outflow",
+                    "y_min" => "slip", "y_max" => "slip", "z_min" => "slip", "z_max" => "slip"),
+                "grid" => merge(Dict{String, Any}("type" => "octree"), grid),
+                "time" => Dict{String, Any}("mode" => "transient", "end_time" => 0.01),
+            )
+        end
+        decisions_of = params -> Dict(d.name => d for d in NuriFlow3D.run_flow3d(params).decisions)
+        # 시간이 넉넉하면 32개, 경고 없음
+        fine = decisions_of(small_case(Dict{String, Any}("max_hours" => 10.0)))
+        @test fine["grid.cells_across_body"].value == 32
+        @test fine["grid.cell_size"].value ≈ 0.4 / 32
+        @test fine["grid.levels"].value == 4
+        @test occursin("예상 계산 시간", fine["grid.cells_across_body"].reason)
+        @test !haskey(fine, "grid.resolution")
+        # 한계가 아주 짧으면 16개, 경고 있음
+        coarse = decisions_of(small_case(Dict{String, Any}("max_hours" => 1e-9)))
+        @test coarse["grid.cells_across_body"].value == 16
+        @test coarse["grid.levels"].value == 3
+        @test startswith(coarse["grid.resolution"].reason, "경고")
+        # 사용자가 적은 값은 그대로 쓴다
+        given = decisions_of(small_case(Dict{String, Any}("cells_across_body" => 8, "levels" => 2)))
+        @test given["grid.cells_across_body"].mode == :user
+        @test given["grid.cell_size"].value ≈ 0.4 / 8
+        @test given["grid.levels"].value == 2
+        @test occursin("3 % 넘게", given["grid.resolution"].reason)
+        sized = decisions_of(small_case(Dict{String, Any}("cell_size" => 0.05)))
+        @test sized["grid.cell_size"].mode == :user
+        @test sized["grid.cell_size"].value == 0.05
+        @test !haskey(sized, "grid.cells_across_body")
+        for bad in (Dict{String, Any}("cells_across_body" => 0), Dict{String, Any}("max_hours" => 0.0), Dict{String, Any}("cell_size" => -0.1))
+            @test_throws ArgumentError NuriFlow3D.run_flow3d(small_case(bad))
+        end
+        # 균일 격자: 자동 칸 수는 그대로 16이고 경고를 남긴다
+        uniform = decisions_of(small_case(Dict{String, Any}("type" => "uniform", "cell_size" => 0.05)))
+        @test startswith(uniform["grid.resolution"].reason, "경고")
+    end
+
     @testset "옥트리 유동: 자유 흐름 보존, 몸 주위 정상 흐름 케이스" begin
         tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (8, 4, 4))
         refine_box!(tree, (0.5, 0.25, 0.25), (1.0, 0.75, 0.75); level=1)
