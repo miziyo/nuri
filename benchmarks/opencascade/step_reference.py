@@ -57,6 +57,22 @@ def pipe_tank():
     return fused.Shape()
 
 
+def quarter_ring(inner, outer, length):
+    ring = cut(cylinder(axes(0, 0, 0), outer, length), cylinder(axes(0, 0, -10), inner, length + 20))
+    ring = cut(ring, box(-2 * outer, -2 * outer, -10, 4 * outer, 2 * outer, length + 20))
+    return cut(ring, box(-2 * outer, -2 * outer, -10, 2 * outer, 4 * outer, length + 20))
+
+
+def press_fit():
+    # examples/solid3d/press_fit.toml: 안쪽 고리의 바깥 반지름이 바깥 고리의 안 반지름 30 mm보다 0.03 mm 크다 (1/4, 길이 10 mm).
+    compound = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(compound)
+    builder.Add(compound, quarter_ring(20, 30.03, 10))
+    builder.Add(compound, quarter_ring(30, 45, 10))
+    return compound
+
+
 def parts_of(shape, kind):
     explorer = TopExp_Explorer(shape, kind)
     found = []
@@ -219,6 +235,7 @@ def main():
     tube = cut(cut(cylinder(axes(0, 0, 0), 40, 10), cylinder(axes(0, 0, -10), 20, 30)), box(-50, -50, -10, 100, 50, 30))
     tube = cut(tube, box(-50, -50, -10, 50, 100, 30))
     write_step(example_directory + "/quarter_tube.step", tube, "MM", False)
+    write_step(example_directory + "/press_fit.step", press_fit(), "MM", True)
     write_step(example_directory + "/pipe_tank.step", pipe_tank(), "MM", False)
     # straight_pipe.step (지름 10 mm, 길이 40 mm, x축)을 둘러싸는 고체: 바깥지름 16 mm의 관 벽과, 물길이 있는 냉각판 40×30×16 mm.
     channel = cylinder(gp_Ax2(gp_Pnt(-10, 0, 0), gp_Dir(1, 0, 0)), 5, 60)

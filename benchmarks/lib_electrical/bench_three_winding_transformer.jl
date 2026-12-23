@@ -14,8 +14,8 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
     ("BDF", () -> BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12)))
 # 기준해 한계: 관측한 최대 오차는 DOPRI5 6.1e-8, BDF 2.9e-8이다 (2권선과 같이 인덕턴스 행렬 반올림, 1e-8 크기).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 1e-7, "BDF" => 1e-7)
-# Simscape 기록은 아직 없다 (누설 가지 사슬 꼴은 가정).
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape (R2026a) 기록 대비 Nuri 오차는 DOPRI5 6.1e-8, BDF 2.8e-8 이하다 (PC 실행, 누설 사슬 꼴 확인).
+const SIMSCAPE_LIMIT = 1e-7
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_three_winding_transformer_$(name).csv")

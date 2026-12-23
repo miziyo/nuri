@@ -1,5 +1,6 @@
-# 유체와 고체를 이은 열전달 예제: 물길이 있는 알루미늄 냉각판. 아랫면에 전자 부품의 열 (5 W/cm², 모두 60 W)이 들어온다.
+# 유체와 고체를 이은 열전달 예제: 물길이 있는 알루미늄 냉각판. 아랫면에 전자 부품의 열 (2 W/cm², 모두 24 W)이 들어온다.
 # 물길은 지름 10 mm, 길이 40 mm다. 물 (Re 100, Pr 7)은 20 °C로 들어온다.
+# 물이 끓는 것은 계산하지 않는다. 물길 벽이 물의 끓는 온도 (1기압에서 373 K)를 넘으면 실제와 다르다.
 # 실행: julia --project=. bin/nuri.jl run examples/coupling3d/cooling_plate.toml
 [case]
 name = "cooling_plate"
@@ -40,7 +41,7 @@ conductivity = 200.0   # 알루미늄 (W/(m K))
 
 [[solid.boundary]]
 kind = "heat_flux"
-flux = 5e4             # W/m²
+flux = 2e4             # W/m²
 faces = [4]            # 아랫면. 다른 면은 단열이다
 
 [[solid.probe]]

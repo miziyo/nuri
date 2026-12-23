@@ -27,6 +27,7 @@ include("air_muscle.jl")
 include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
 include("pressure_compensated_pump.jl")
+include("jet_pump.jl")
 include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
 include("turbomachinery_moist_air.jl")
@@ -35,6 +36,7 @@ include("heat_exchanger_interface_gas.jl")
 include("heat_exchanger_interface_tl.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
+include("predefined_fluid_properties.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -57,6 +59,7 @@ export CentrifugalPumpIL, CentrifugalPumpTL, centrifugal_pump_curve, centrifugal
 export SwashPlate, ValvePlateOrificeIL, swash_plate_kinematics, swash_plate_loads, swash_plate_angle,
     valve_plate_orifice_area
 export PressureCompensatedPumpIL, pressure_compensated_displacement, pressure_compensated_flows
+export JetPumpIL, JetPumpTL, jet_pump_pressure_drops
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
 export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
@@ -67,3 +70,5 @@ export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchange
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
+export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, IsothermalLiquidPredefinedPropertiesIL,
+    two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid

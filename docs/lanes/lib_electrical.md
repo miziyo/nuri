@@ -4,14 +4,20 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311q (Three-Winding Transformer (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311r·311s (Earthing, Zigzag-Delta-Wye Transformer) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 221/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (66개).
-- 마지막 묶음 311q: 같은 파일에 `ThreeWindingTransformerThreePhase`. 자기 회로는 공통 `ee_transformer_parts(transformer, windings)`
+- Electrical 223/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (64개).
+- 마지막 묶음 311r·311s: `earthing_transformer.jl` (`EarthingTransformer`), `zigzag_transformer.jl`
+  (`ZigzagDeltaWyeTransformer`). 둘 다 문서에 배치·pu 기준이 없어 PC가 Simscape 단자 어드미턴스를 linmod로 재서
+  (`benchmarks/matlab/lib_electrical_zigzag_probe.m`, CSV `simscape_lib_electrical_{earthing,zigzag}_transformer_admittance.csv`)
+  식을 찾았다 (docs/tasks/311r, 311s). bench는 기준해 모델의 어드미턴스를 측정에 비교하고 (3e-12), Nuri를 시간 영역 기준해에
+  비교한다. 이 방법 (PC 측정 → 기준해 모델 어드미턴스 맞추기 → 블록 구현)이 문서 식 없는 선형 블록에 빠르다.
+  Simscape 지그재그는 누설 + R_m을 함께 켜면 멈춘다 (측정 불가).
+- 앞 묶음 311q: 같은 파일에 `ThreeWindingTransformerThreePhase`. 자기 회로는 공통 `ee_transformer_parts(transformer, windings)`
   (권선 목록 사슬: T → 권선1 → m → 권선2 → l → 권선3 → s → 다리). 누설은 권선마다 변환기와 병렬 (사슬 꼴 가정, 문서 그림 못 읽음).
-  기준해 W1~W3 6.1e-8 이하. PC Simscape 기록 대기 (누설 꼴 확인이 핵심). 다른 변압기도 `ee_transformer_windings`와
+  기준해 W1~W3 6.1e-8 이하. PC Simscape W1~W3 통과 (누설 사슬 꼴 맞음). 다른 변압기도 `ee_transformer_windings`와
   `ee_transformer_parts`를 재사용한다.
 - 앞 묶음 311p: `src/lib_electrical/transformers_three_phase.jl` (`TwoWindingTransformerThreePhase`, 합성 부품).
   상마다 다리: T → 1차 변환기 → m → 2차 변환기 → l → R = n₁²/L_m → e → 맴돌이 `EddyCurrent`(G = n₁²/R_m) → 아래 요크 "core"
@@ -27,8 +33,7 @@
   고리가 직렬로 있다 (`eddy_return`). Δ 방향, pu 기준, 영상 릴럭턴스, 권선 수 가정은 맞음. Simscape 비교 때 시작 자속·전류는
   0으로 지정해야 한다 (블록 기본은 지정 안 함). 기준해 주의: 5다리 + R_m이면 L이 특이 → 영공간을 뺀 좌표로 푼다.
   기록이 오면 CSV를 병합하고 bench의 SIMSCAPE_LIMIT을 좁힌다. 차이가 나면 PC 보고의 원인대로 고친다.
-- 다음 작업 번호 311r. 다음 할 일: 같은 자기 회로 틀로 Zigzag-Delta-Wye,
-  Earthing Transformer, Phase-Shifting, Tap-Changing 변압기 (문서 식 먼저 WebFetch:
+- 다음 작업 번호 311t. 다음 할 일: Phase-Shifting, Tap-Changing 변압기, Nonlinear Transformer (단상·3권선) (문서 식 먼저 WebFetch:
   https://www.mathworks.com/help/sps/ref/<블록 이름 소문자 붙임>.html). 변압기 부품은 `composite_parts`에 상마다 다리를 더한다.
   Battery 남은 2개는 Array of Electrical/Thermal Nodes Connector (벡터 포트라 Gate Multiplexer와 함께 미룸).
   남은 다른 블록은 대부분 문서 식이 없어 PC 블랙박스 측정이 먼저다 (Fully Differential Op-Amp, Simplified Generator,
@@ -289,7 +294,9 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 320e Edge Cooling, Parallel Channels, U-shaped Channels | 3 | 대기 | 대기 |
 | 311o Battery Single Particle (batt_lib) | 1 | PR #150 | 통과 (2.2e-9, 도금 전환 4가지 확인) |
 | 311p Two-Winding Transformer (Three-Phase) | 1 | PR #155 | 통과 (X1~X4, 5.7e-8 이하, 5다리 귀환 다리 맴돌이 고리 추가 뒤) |
-| 311q Three-Winding Transformer (Three-Phase) | 1 | 대기 | 대기 |
+| 311q Three-Winding Transformer (Three-Phase) | 1 | PR #162 | 통과 (W1~W3, 6.1e-8 이하) |
+| 311r Earthing Transformer | 1 | 단자 어드미턴스 2.1e-13 | 통과 (기준해 모델 대 측정) |
+| 311s Zigzag-Delta-Wye Transformer | 1 | 단자 어드미턴스 3e-12 (10가지) | 통과 (누설 + R_m 조합은 Simscape가 멈춰 없음) |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 

@@ -413,3 +413,5 @@ end
 include("cad_face_test.jl")
 include("stress_refinement_test.jl")
 include("solve_cost_test.jl")
+include("modal_test.jl")
+include("contact_test.jl")
