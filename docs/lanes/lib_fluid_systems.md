@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 159 |
+| 끝난 블록 | 162 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -136,7 +136,8 @@
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
 | 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
 | 510a 고정·가변 용량 펌프 (2P) | 2 | 병합 | 기준해 Q1 2.6e-10, Q2 3.9e-10; Simscape Q1 5.0e-7, Q2 4.8e-7 (평균 꼴은 PR 237에서 고침) |
-| 510b 원심 펌프 (2P) | 1 | PR | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
+| 510b 원심 펌프 (2P) | 1 | 병합 | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
+| 510c 압축기·용적형 압축기·터빈 (2P) | 3 | PR | Simscape K1 5.3e-8, K2 7.4e-8, K3 3.9e-8 (블록 안 입구 상태 u_in, 압축기 지도·효율 꼴은 PC simlog로 찾음) |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -257,10 +258,17 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    s(u_s, p_B) = s(u_A, p_A) (물성표 엔트로피), ht = u + p v + (v ṁ/S)²/2, 출구 속도는 등엔트로피 상태의 v (터빈 1.5e-6, 압축기 7e-5).
    압축기 축 일 = fluid_power/η_m, 터빈 = fluid_power·η_m. 보정 ṁ_c = ṁ√(T_A/T_ref)/(p_A/p_ref), ω_c = ω/√(T_A/T_ref) (기준 0.101325 MPa, 373.15 K).
    터빈 ṁ_c = ṁ_nom √((1 − 1/r²)/(1 − 1/r_nom²)), r = p_A/p_B (두 점 확인). 용적형 압축기 ṁ = D ω η_v/v_A, η_v = 1 + c − c r^(1/n),
-   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 아직 맞추지 않음.
-   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C]. 등엔트로피 도구는 아직 브랜치에 없음 (two_phase_turbomachines.jl 초안).
-   다음 510 일: Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
-   (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
+   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 기체 압축기와 같음 (탐침 9e-4).
+   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C].
+   510c 끝 (two_phase_turbomachines.jl, 명세 docs/tasks/510c): 등엔트로피 도구 two_phase_isentropic_state (엔트로피 이분법 + 음함수 정리 이중수),
+   two_phase_isentropic_total_work. 세 기계 모두 블록 안 입구 상태 u_in을 내부 미지수로 둔다 (ht(u_in, p_A) + w = ht_I, 포트 A 대류만 절점 u).
+   이것이 Simscape 차이 (K2 2.3e-2 → 7e-8)의 원인이었다 (PC simlog, PR 256). 압축기 (2P)는 공통 지도·효율 함수를 부른다
+   (P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n−1)/2), 효율 X = p̃/((m̃+0.01)(m̃²+0.01²)^((e−2)/2)) − m̃; 이 탐침에서 찾아 PR 259에서 G·MA에도 넣음).
+   용적형은 출구 u_2도 내부 미지수 (T(u_2, p_B) = T_in r^((n−1)/n)), 시작 3 MJ/kg (2상 영역이면 온도 식 특이).
+   시험 회로 K1–K3은 과열 수증기, b에 체적실 1e-3 m³. 압축기는 체적실 시작 압력이 속도선 최대 압력비를 넘으면 해가 없다 (서지).
+   Simscape 저장조는 temperature_spec = VaporTemperature여야 한다 (기본은 증기 온도를 포화 액체로 자름).
+   남은 일: 용적형 등엔트로피 모델·공칭 유량 지정, 표 지도, 압축기 초크 처리 (탐침과 다름).
+   510 6종 끝. 다음: Rennels (509, PC 탐침 probe_509d 대기), 3-Zone Pipe (2P) 등 아래 4번.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:

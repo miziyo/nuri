@@ -18,9 +18,10 @@ flat in uint faceNumber; in vec3 direction; in float level;
 uniform vec3 right, up, back; uniform int mode; uniform uint firstId; uniform vec4 lineColor; uniform sampler2D faceColors, ramp; uniform float limit;
 out vec4 color;
 void main() {
+  int cell = int(faceNumber);
+  if (texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).a == 0.) discard; // 숨긴 면은 그리지도, 고르지도 않는다.
   if (mode == 1) { uint id = firstId + faceNumber; color = vec4(uvec4(id & 255u, (id >> 8) & 255u, (id >> 16) & 255u, 255u)) / 255.; return; }
   if (mode == 2) { color = lineColor; return; }
-  int cell = int(faceNumber);
   // ramp의 마지막 칸은 한계를 넘은 값의 색이다. 점 사이를 이어서 생기는 1% 차이는 한계로 본다.
   vec3 base = mode == 3 && level >= 0. ? texelFetch(ramp, ivec2(level > limit * 1.01 ? 256 : int(clamp(level / limit, 0., 1.) * 255.), 0), 0).rgb : texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
   vec3 facing = normalize(direction);
@@ -105,6 +106,7 @@ export class View3D {
     this.result = null;
     this.hovered = null;
     this.faceColor = () => null;
+    this.isHidden = () => false;
     this.shown = { edges: true, axes: true };
     this.labels = [];
     this.overlays = []; // 그릴 때마다 부르는 함수. 3D 위에 겹쳐 그리는 것이 쓴다.
@@ -274,6 +276,13 @@ export class View3D {
     this.redraw();
   }
 
+  // isHidden(face)이 참인 면은 그리지 않고, 그 뒤의 면을 고를 수 있다.
+  hideFaces(isHidden) {
+    this.isHidden = isHidden;
+    this.recolor();
+    this.redraw();
+  }
+
   // 색은 CSS 변수에서 읽는다. 그래서 화면의 색을 바꾸면 3D도 바뀐다.
   themeColor(name) {
     const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -307,10 +316,12 @@ export class View3D {
     this.colorRamp();
     const read = (name) => colors.get(name) ?? colors.set(name, this.themeColor(name)).get(name);
     for (const mesh of this.result ? [...this.meshes, this.result.mesh] : this.meshes) {
+      mesh.colorCells[3] = 255; // 면 번호가 없는 점 (0)도 그린다.
       for (let number = 1; number <= mesh.faceCount; number++) {
         const face = { shape: mesh.shape, number };
         const hovered = this.hovered && this.hovered.shape === face.shape && this.hovered.number === number;
         mesh.colorCells.set(read(this.faceColor(face) ?? (hovered ? '--face-hover' : '--face')), 4 * number);
+        mesh.colorCells[4 * number + 3] = this.isHidden(face) ? 0 : 255;
       }
       gl.bindTexture(gl.TEXTURE_2D, mesh.colors);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1024, mesh.colorCells.length / 4096, 0, gl.RGBA, gl.UNSIGNED_BYTE, mesh.colorCells);
