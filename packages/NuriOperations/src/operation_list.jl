@@ -60,6 +60,9 @@ function register_run_operations!()
         result_read; read_only=true))
     register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도, 진동 모양)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
         [RUN_FIELD], result_field; read_only=true))
+    register_operation!(Operation("result_probe", "끝난 풀이의 정한 자리에서 값을 읽는다. 구조는 응력과 변위 (방향도), 열전도는 온도, 진동은 모양의 크기, 관 속 흐름은 속도와 압력. 고체의 값은 표면에만 있어서 가장 가까운 표면의 점에서 읽고 거리를 알린다.",
+        [RUN_FIELD, InputField("points", :objects, "읽을 자리. 예: [{\"point_m\": [0.01, 0.0, 0.005]}]. $(LARGEST_PROBE_COUNT)곳까지"; required=true)],
+        result_probe; read_only=true))
 end
 
 function register_model_operations!()

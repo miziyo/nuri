@@ -93,6 +93,15 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 2. 풀이가 끝나면 3D에 응력이 색으로 나온다. "변위"를 누르면 변위의 색으로 바뀐다. "조건"을 누르면 고정과 하중으로 돌아간다.
 3. 막대로 변형을 키워 본다. 처음에는 가장 큰 변위가 형상 크기의 약 5%로 보이는 배수다. "실제 크기"는 1배다.
 
+누른 점의 값:
+
+1. 결과가 3D에 보일 때 알고 싶은 자리를 누른다. 점과 값이 3D에 나온다. "결과" 패널의 "누른 점의 값"에 그 자리의 값 모두와 좌표가 나온다. 변위는 x, y, z 방향도 나온다.
+2. 여러 곳을 누르면 점이 쌓인다. "빼기"로 하나씩, "모두 빼기"로 한 번에 뺀다.
+3. 관 속 흐름은 자른 면을 누른다. 자른 면을 옮기면 그 면에서 먼 점은 3D에서 숨는다. 목록에는 남는다.
+
+- 조건이나 치수를 고치고 다시 풀면 같은 자리의 새 값으로 바뀐다. 형상이 없어진 자리의 점은 빠진다.
+- 고체의 값은 표면에만 있다. 판정에서 뺀 자리의 응력에는 그렇다고 적힌다.
+
 판정은 셋 가운데 하나다.
 
 | 판정 | 뜻 |
@@ -281,6 +290,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/model_guide.js`: 그릴 평면 고르기, 그려 둔 스케치의 선, 다음에 할 일의 단추, CAD의 단축키. 3D를 누르면 `app.js`가 여기에 먼저 묻는다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
 - `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/result_points.js`: 3D에서 누른 자리를 형상의 점으로 바꾸고, 조작 `result_probe`로 값을 읽는다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/new_analysis.js`: 형상에서 해석을 만드는 단추와, 같은 형상으로 만든 해석의 목록. 조건 패널과 CAD 모델 패널이 함께 쓴다.
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.

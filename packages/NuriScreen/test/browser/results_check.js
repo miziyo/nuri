@@ -113,6 +113,41 @@ async function main() {
       const share = shown[1] / face[1];
       assert.ok(share > 0.6 && [0, 1, 2].every((part) => Math.abs(shown[part] - share * face[part]) < 4), `${shown} ${face}`);
     });
+    // 형상의 점 (m)이 지금 보이는 자리를 누른다. 키워 그린 변형도 따라간다.
+    const press = async (point) => {
+      const [x, y] = await page.evaluate((point) => {
+        const { view, result } = window.nuri, box = view.canvas.getBoundingClientRect(), move = result.isSection ? [0, 0, 0] : result.moveAt(point);
+        const [across, down] = view.project(point.map((value, axis) => value + move[axis] * view.result.swell));
+        return [box.left + across, box.top + down];
+      }, point);
+      await page.mouse.click(x, y);
+    };
+    const points = results.locator('.points > li'), top = await page.evaluate(() => window.nuri.shape.shapes[0].upper_m);
+    const valuesAt = (at) => page.evaluate((at) => { const { point, values } = window.nuri.result.points.list[at]; return { point, stress: values.von_mises.value, move: values.displacement.vector }; }, at);
+    await step('누른 점의 응력과 변위가 숫자로 나온다', async () => {
+      await page.getByRole('button', { name: '위', exact: true }).click();
+      const places = [[0.045, 0.004, top[2]], [0.035, 0.004, top[2]]];
+      for (const [at, place] of places.entries()) { await press(place); await points.nth(at).waitFor(); }
+      const [far, near] = [await valuesAt(0), await valuesAt(1)];
+      // 화면의 한 점은 약 0.1 mm다.
+      for (const [axis, value] of far.point.entries()) assert.ok(Math.abs(value - places[0][axis]) < 3e-4, `${far.point}`);
+      // 고르게 당긴 곳: 응력은 100 MPa, 두 점 사이가 늘어난 비율은 σ / E다.
+      for (const { stress } of [far, near]) assert.ok(Math.abs(stress / 100e6 - 1) < 0.03, `응력 ${stress}`);
+      const strain = (far.move[0] - near.move[0]) / (far.point[0] - near.point[0]);
+      assert.ok(Math.abs(strain / (100e6 / 210e9) - 1) < 0.05, `변형률 ${strain}`);
+      const text = `점 1: ${Number((far.stress / 1e6).toPrecision(4))} MPa`;
+      assert.ok((await page.locator('.view .label.pin').allTextContents()).includes(text), text);
+      await results.getByText(/^변위 .* mm \(x .*, y .*, z .*\)$/).first().waitFor();
+      await picture('points');
+    });
+    await step('점을 빼고, 빈 곳을 누르면 점이 생기지 않는다', async () => {
+      await results.getByRole('button', { name: '점 1 빼기' }).click();
+      await page.mouse.click(...await page.evaluate(() => { const box = window.nuri.view.canvas.getBoundingClientRect(); return [box.right - 8, box.top + 8]; }));
+      await page.waitForTimeout(300);
+      assert.equal(await points.count(), 1);
+      assert.equal(await page.locator('.view .label.pin').count(), 1);
+      await page.getByRole('button', { name: '비스듬히' }).click();
+    });
     await step('변위로 바꾸고 변형의 크기를 고친다', async () => {
       await results.getByRole('button', { name: '변위' }).click();
       await page.locator('.legend').getByText('변위').waitFor();
@@ -136,6 +171,19 @@ async function main() {
       await page.locator('.legend').waitFor({ state: 'hidden' });
       await conditions.getByRole('button', { name: '되돌리기' }).click();
       await results.getByText('조건을 고치기 전의 결과').waitFor({ state: 'detached' });
+    });
+    await step('하중을 고치고 다시 풀면 점의 값도 새 값이다', async () => {
+      await results.getByRole('button', { name: '응력' }).click();
+      const before = (await valuesAt(0)).stress;
+      const { revision } = await operation('case_read', { path: casePath });
+      const changed = await operation('case_edit', { path: casePath, revision, edits: [{ set: 'load[1].pressure', value: -50e6 }, { set: 'mesh.element_size', value: 0.006 }, { set: 'analysis.buckling_check', value: 'off' }] });
+      assert.ok(!changed.error, JSON.stringify(changed.error));
+      await results.getByText('조건을 고치기 전의 결과').waitFor();
+      await results.getByRole('button', { name: '다시 풀기' }).click();
+      await page.locator('.legend').waitFor({ timeout: 240000 });
+      await points.first().waitFor();
+      const after = (await valuesAt(0)).stress;
+      assert.ok(Math.abs(after / before - 0.5) < 0.01, `응력 ${before} → ${after}`);
     });
     await step('다시 열어도 결과가 남아 있다. 휴대폰에서도 본다', async () => {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();
