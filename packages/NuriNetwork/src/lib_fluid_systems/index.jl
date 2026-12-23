@@ -18,6 +18,8 @@ include("il_accumulators.jl")
 include("tl_accumulators.jl")
 include("gas_liquid_tanks.jl")
 include("fluid_actuators.jl")
+include("turbomachinery_gas.jl")
+include("turbomachinery_ejector.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -31,3 +33,5 @@ export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAcc
 export FluidActuator, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActingRotaryActuatorIL,
     DoubleActingRotaryActuatorIL, SingleActingActuatorTL, DoubleActingActuatorTL, SingleActingActuatorG,
     DoubleActingActuatorG, SingleActingActuatorMA, DoubleActingActuatorMA, DoubleActingActuatorGIL, DoubleActingActuatorTLG
+export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG, ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow, compressor_map_pressure, compressor_efficiency, turbine_corrected_flow,
+    gas_isentropic_total_work
