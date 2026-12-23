@@ -1,0 +1,13 @@
+# 172: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로).
+# 유한 용량이면 dq/dt에 −V_oc(q)/R2가 더해진다 (이 사례에는 없다).
+--- a/benchmarks/lib_electrical/energy_sources_fixtures.jl
++++ b/benchmarks/lib_electrical/energy_sources_fixtures.jl
+@@ -131,7 +131,7 @@
+ 
+ function battery_reference(name, times_s)
+     if name == "B1"
+-        conductance = 1 / B1.load_Ohm + 1 / B1.self_Ohm
++        conductance = 1 / B1.load_Ohm    # 자가 방전 저항은 내부 전원 양단에 있어 단자 식에 없다
+         capacities = collect(B1.tau) ./ collect(B1.R)
+         # 방전 전류 i = G v − u, v = (V₀ + R₀ u − Σv_k)/(1 + R₀ G).
+         function terminal_b1(x, t)

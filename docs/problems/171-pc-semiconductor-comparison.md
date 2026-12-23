@@ -19,7 +19,7 @@
 | 3 | N·P-Channel JFET | 게이트-드레인 접합 전류가 드레인에 두 번 들어가고, 그만큼 소스에서 빠진다 | Q3 1.0e-4 | 1.3e-6 |
 | 4 | N·P-Channel MOSFET | 데이터시트의 R_DS(on)은 단자 저항 RS + RD를 포함한다. Nuri는 채널 저항으로 보고 RS + RD를 더한다 | Q5 0.25 | 1.4e-10 |
 | 5 | PMOS (·NMOS) Capacitor | 고주파 반전 용량은 문턱에서의 용량 그대로다. Nuri는 C_ox와 직렬로 한 번 더 합성한다 | M2 2.0e-2 | 9.5e-10 |
-| 6 | SPICE Diode | Nuri는 AREA를 두 번 곱한다. GMIN에는 AREA·SCALE을 곱해야 한다 | E4 5.3e-3 | 1.5e-10 |
+| 6 | SPICE Diode | Nuri는 AREA를 두 번 곱한다. GMIN에는 SCALE을 곱한다 (아래 "고칠 식") | E4 5.3e-3 | 1.5e-10 |
 | 7 | SPICE Diode | 접합 용량은 직렬 저항 RS의 안쪽이 아니라 두 단자 사이에 있다. 확산 전하는 접합 전류를 따른다 | E3 5.7e-4 | 7.6e-9 |
 | 8 | SPICE NJFET·PJFET | BETA에 온도 보정이 없다. Nuri는 T/TMEAS를 곱한다 | J2 0.10 | 1.2e-11 |
 | 9 | SPICE NMOS·PMOS Level 3 | 채널 길이 변조의 포화 컨덕턴스에 속도 포화를 반영한 뒤의 전류를 쓴다. Nuri는 반영하기 전의 전류를 쓴다 | M2 4.9e-3, M4 1.2e-3, P2 8.1e-5 | 3.2e-8 이하 (M2의 벌크 전류는 1.8e-5, 잡음) |
@@ -97,3 +97,35 @@ mA 전류의 합에서 pA 전류를 구하므로 배정밀도의 한계다. 허�
 
 기본값 차이: P형 소자 (P-JFET, P-MOSFET, PMOS Capacitor)의 블록 기본값은 N형의 부호만 바꾼 값이 아니다. Nuri는 부호만 바꾼 값을 쓴다.
 시험 모델은 P형의 값을 모두 직접 지정했으므로 위 비교에는 영향이 없다.
+
+## 고칠 식 (2026-12-24 추가)
+
+기준식 사본에서 바꾼 줄은 `171-reference-changes.diff`에 있다. 1~13번을 모두 넣었고, 바꾼 기준식은 기록과 위 표의 "바꾼 뒤"만큼 맞는다.
+fixture는 고치지 않았다. diff는 참고 자료다. 아래는 6, 7, 9번의 식이다.
+
+**6번, SPICE Diode의 면적** (AREA 2, SCALE 3으로 IS, ISR, IKF, IBV를 하나씩 켜고 단자 전류를 쟀다). m = AREA · SCALE, v는 접합 전압이다.
+
+    I_d = m I_n K_inj + m I_r K_gen − m IBV exp(−(v + BV)/U) + SCALE · GMIN · v
+    I_n = IS (exp(v/(N U)) − 1),   I_r = ISR (exp(v/(NR U)) − 1),   K_inj = sqrt(IKF/(IKF + I_n))
+    K_gen = ((1 − v/VJ)² + 0.005)^(M/2),   직렬 저항 = RS/m
+
+- IS, ISR, IKF, IBV에는 모두 m이 곱해진다. K_inj에서는 m이 약분된다. Nuri는 이 전류 전체에 AREA를 한 번 더 곱한다.
+- GMIN에는 SCALE만 곱해진다 (잰 값 3.0, AREA를 곱하면 6). 처음에 이 문서는 AREA·SCALE이라고 적었는데 틀렸다.
+  E4에서는 이 항이 5e-12 A 수준이라 드러나지 않았다.
+- IBVL (낮은 전류의 항복)은 확인하지 않았다.
+
+**7번, SPICE Diode의 전하.** 전하는 두 단자 (애노드–캐소드) 사이에 있고, 직렬 저항 RS는 접합 전류만 흐른다. u는 단자 전압이다.
+
+    i = I_d(v) + d/dt [Q_dep(u) + TT · I_fwd(v)],   u = v + RS · I_d(v)
+
+- 공핍 전하 Q_dep는 단자 전압 u를 본다.
+- 확산 전하는 접합 전압 v에서의 순방향 전류 I_fwd = I_n K_inj + I_r K_gen에 TT를 곱한 값이다. 항복 전류와 GMIN 전류는 넣지 않는다.
+- E3만으로 확인했다 (AREA = SCALE = 1, 7.6e-9). 면적이 1이 아닐 때의 전하는 재지 않았다.
+
+**9번, SPICE MOS Level 3의 채널 길이 변조.** 바뀌는 변수는 g_dsat 식의 전류 하나다.
+
+    I₀ = β F_g (V_gsx − V_th − (1 + F_b)/2 · V_dsx) V_dsx          (속도 포화를 넣기 전, 코드의 ids0)
+    I₁ = I₀ / (1 + s V_dsx),   s = U0 F_g/(L_eff VMAX)              (속도 포화를 넣은 뒤, 코드의 ids)
+    g_dsat = max(1e-12, I₁ · s · (1 − 1/(1 + s V_dsx)))             (Nuri는 I₁ 자리에 I₀을 쓴다)
+
+ΔL 식의 I₁/(2 L_eff g_dsat)에 들어가는 전류는 두 도구 모두 I₁이다.

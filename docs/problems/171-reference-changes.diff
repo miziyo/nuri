@@ -1,0 +1,235 @@
+# 171: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 171 문서의 차이 번호다.
+--- a/benchmarks/lib_electrical/transistors_fixtures.jl
++++ b/benchmarks/lib_electrical/transistors_fixtures.jl
+@@ -156,7 +156,7 @@
+     channel = jfet_channel(device, vgs, vgs - vgd)
+     igd = device.IS * (limited_exp(vgd / device.Vt) - 1)
+     igs = device.IS * (limited_exp(vgs / device.Vt) - 1)
+-    id = p * (channel - igd)
++    id = p * (channel - 2 * igd)
+     ig = p * (igd + igs)
+     return ig, id, -ig - id
+ end
+@@ -218,7 +218,12 @@
+     Vt = thermal_voltage(MEASUREMENT_K)
+     if name == "Q1"
+         # 데이터시트: β_F = h_fe = 100, V_A = I_c/h_oe = 20 V, I_S = β_F I_b / (e^{V_be/U_T} − 1).
+-        device = (p=1.0, IS=100 * 0.5e-3 / (exp(0.55 / Vt) - 1), BF=100.0, BR=1.0, VA=1e-3 / 50e-6, Vt=Vt)
++        # 바꿈 1: 데이터시트 값에서 매개변수를 구하는 방법.
++        IS_over_BF = 0.5e-3 / (exp((0.55 - 0.5e-3 * 1.0) / Vt) - 1)      # 접합 전압 = V_be − I_b RB (RB 1 Ω)
++        VBE_h = Vt * log(1e-5 / IS_over_BF + 1)                          # h 매개변수를 잰 점: I_b = I_c/h_fe = 1e-5 A
++        VA = 1e-3 / 50e-6 - 5 + VBE_h                                    # I_c/h_oe − V_ce + V_be,h
++        BF = 100 / (1 + (5 - VBE_h - Vt) / VA)
++        device = (p=1.0, IS=BF * IS_over_BF, BF=BF, BR=1.0, VA=VA, Vt=Vt)
+         elements = Any[(:V, "vcc", "0", sine(10.0, SUPPLY_HZ)), (:R, "vcc", "c", 2000.0), (:V, "in", "0", sine(1.0, INPUT_HZ)),
+             (:R, "in", "b", 10e3)]
+         append!(elements, bjt_netlist(device, "b", "c", "0"))
+@@ -226,7 +231,7 @@
+     elseif name == "Q2"
+         ratio = 350 / MEASUREMENT_K
+         IS = 1e-14 * ratio^3 * exp(-(1.11 * CHARGE_C / (BOLTZMANN_J_K * 350)) * (1 - ratio))
+-        device = (p=-1.0, IS=IS, BF=50 * ratio^1.5, BR=ratio^1.5, VA=100.0, Vt=Vt)
++        device = (p=-1.0, IS=IS, BF=50 * ratio^1.5, BR=ratio^1.5, VA=100.0, Vt=Vt * ratio)
+         elements = Any[(:V, "ve", "0", sine(5.0, SUPPLY_HZ)), (:R, "c", "0", 1000.0), (:V, "in", "ve", sine(1.0, INPUT_HZ; shift_rad=pi)),
+             (:R, "in", "b", 20e3)]
+         append!(elements, bjt_netlist(device, "b", "c", "ve"))
+@@ -247,15 +252,15 @@
+         IS = 5e-10 * ratio^3 * exp(-(1.11 * CHARGE_C / (BOLTZMANN_J_K * T)) * (1 - ratio))
+         # 극성 문턱: p (V_t0 + α ΔT) = −(2.3 − 2e-3 ΔT).
+         Vt0 = -(2.3 - 2e-3 * (T - MEASUREMENT_K))
+-        device = (p=-1.0, beta=6.2e-4 * ratio^-1.5, Vt0=Vt0, lambda=0.003, IS=IS, Vt=Vt)
++        device = (p=-1.0, beta=6.2e-4 * ratio^-1.5, Vt0=Vt0, lambda=0.003, IS=IS, Vt=Vt * ratio)
+         elements = Any[(:V, "in", "0", sine(3.0, INPUT_HZ)), (:R, "in", "g", 1000.0), (:V, "vd", "0", sine(5.0, DRAIN_HZ)),
+             (:R, "vd", "d", 500.0)]
+         append!(elements, fet_netlist(jfet_currents, device, "g", "d", "0"; CGS=3e-12, CGD=1.5e-12))
+         return elements, "d"
+     elseif name == "Q5"
+         # 데이터시트: V_DS = I_D R_DS(on) = 0.15 V, K = I_D/((V_GS − V_th) V_DS − V_DS²/2).
+-        vds = 6 * 0.025
+-        device = (p=1.0, K=6 / ((10 - 1.7) * vds - vds^2 / 2), Vth=1.7, lambda=0.0)
++        vds = 6 * (0.025 - 0.0101)
++        device = (p=1.0, K=6 / ((10 - 6e-4 - 1.7) * vds - vds^2 / 2), Vth=1.7, lambda=0.0)
+         elements = Any[(:V, "vdd", "0", sine(20.0, SUPPLY_HZ)), (:R, "vdd", "d", 10.0), (:V, "in", "0", sine(12.0, INPUT_HZ)),
+             (:R, "in", "g", 10.0)]
+         append!(elements, fet_netlist(mosfet_currents, device, "g", "d", "0"; CGS=270e-12, CGD=80e-12))
+--- a/benchmarks/lib_electrical/mos_capacitors_fixtures.jl
++++ b/benchmarks/lib_electrical/mos_capacitors_fixtures.jl
+@@ -56,7 +56,7 @@
+         Vth = Vfb + phi + gamma * sqrt(phi)
+     end
+     depletion_th = Cox / sqrt(1 + 4 * (Vth - Vfb) / gamma^2)
+-    series_th = Cox * depletion_th / (Cox + depletion_th)
++    series_th = depletion_th
+     function capacitance(V)
+         if V < Vfb
+             return Cox
+--- a/benchmarks/lib_electrical/diodes_fixtures.jl
++++ b/benchmarks/lib_electrical/diodes_fixtures.jl
+@@ -126,12 +126,15 @@
+     return current
+ end
+ 
++# 바꿈 10: SPICE 블록의 상수.
++spice_thermal_voltage(temperature_K) = 1.3806226e-23 * temperature_K / 1.6021918e-19
++
+ # SPICE 식 (기본값 TMEAS = 300.15 K, EG 1.11, XTI 3, M 0.5, VJ 1, FC 0.5, GMIN 1e-12).
+ function spice_functions(; area=1.0, scale=1.0, N=1.0, RS=0.01, IKF=Inf, ISR=0.0, CJO=0.0, TT=0.0, BV=Inf, IBV=1e-10,
+                          breakdown=false, TOFFSET=0.0)
+     T = 300.15 + TOFFSET
+     Tm = 300.15
+-    Vt = thermal_voltage(T)
++    Vt = spice_thermal_voltage(T)
+     ratio = T / Tm
+     IS = 1e-14 * area * scale * ratio^(3 / N) * exp((ratio - 1) * 1.11 / (N * Vt))
+     ISRt = ISR * ratio^(3 / 2) * exp((ratio - 1) * 1.11 / (2 * Vt))
+@@ -147,18 +150,22 @@
+     end
+     function current(v)
+         reverse = breakdown ? IBV * exp(-(v + BV) / Vt) : 0.0
+-        return area * (forward(v) - reverse) + 1e-12 * v
+-    end
+-    # C = TT AREA dI_fwd/dv + 공핍 용량. dI_fwd/dv는 중앙 차분 대신 복소 단계를 못 쓰므로 정확한 차분 몫을 쓴다.
++        return forward(v) - reverse + 1e-12 * scale * v
++    end
++    # 바꿈 7: 전하 Q = Q_dep(u) + TT I_fwd(v_j)가 두 단자 (애노드–캐소드) 사이에 있다. u는 단자 전압, v_j는 접합 전압,
++    # u = v_j + R_S I_d(v_j)다. 접합 전압에 대한 미분 dQ/dv_j = C_dep(u) (1 + R_S dI_d/dv_j) + TT dI_fwd/dv_j를 돌려준다.
++    resistance = RS / (area * scale)
+     function capacitance(v)
+         step = 1e-7 * max(1.0, abs(v))
+-        slope = (forward(v + step) - forward(v - step)) / (2 * step)
+-        if v < 0.5 * VJ
+-            depletion = CJ * (1 - v / VJ)^(-0.5)
++        forward_slope = (forward(v + step) - forward(v - step)) / (2 * step)
++        total_slope = (current(v + step) - current(v - step)) / (2 * step)
++        terminal_V = v + resistance * current(v)
++        if terminal_V < 0.5 * VJ
++            depletion = CJ * (1 - terminal_V / VJ)^(-0.5)
+         else
+-            depletion = CJ / (0.5^1.5) * (1 - 0.5 * 1.5 + 0.5 * v / VJ)
+-        end
+-        return TT * area * slope + depletion
++            depletion = CJ / (0.5^1.5) * (1 - 0.5 * 1.5 + 0.5 * terminal_V / VJ)
++        end
++        return TT * forward_slope + depletion * (1 + resistance * total_slope)
+     end
+     return current, capacitance, RS / (area * scale)
+ end
+@@ -176,10 +183,10 @@
+ function e3_reference(times_s)
+     current, capacitance, series_Ohm = spice_functions(; RS=E3.RS, IKF=E3.IKF, ISR=E3.ISR, CJO=E3.CJO, TT=E3.TT,
+         BV=E3.BV, IBV=E3.IBV, breakdown=true, TOFFSET=E3.TOFFSET)
+-    total_Ohm = E3.series_Ohm + series_Ohm
+     function rhs!(dx, x, t)
+         source_V = E3.amplitude_V * sin(2pi * E3.frequency_Hz * t)
+-        branch_A = (source_V - x[1]) / total_Ohm
++        terminal_V = x[1] + series_Ohm * current(x[1])
++        branch_A = (source_V - terminal_V) / E3.series_Ohm
+         dx[1] = (branch_A - current(x[1])) / capacitance(x[1])
+         return nothing
+     end
+@@ -189,9 +196,7 @@
+     for k in 2:length(times_s)
+         problem = ODEProblem(rhs!, state, (times_s[k - 1], times_s[k]))
+         state = solve_ode(problem, method).x[:, end]
+-        source_V = E3.amplitude_V * sin(2pi * E3.frequency_Hz * times_s[k])
+-        branch_A = (source_V - state[1]) / total_Ohm
+-        values[k] = state[1] + series_Ohm * branch_A
++        values[k] = state[1] + series_Ohm * current(state[1])
+     end
+     return values
+ end
+--- a/benchmarks/lib_electrical/spice_bjt_fixtures.jl
++++ b/benchmarks/lib_electrical/spice_bjt_fixtures.jl
+@@ -77,8 +77,8 @@
+ # ---------------------------------------------------------------------------------------------------------------
+ # 기준해: 매개변수 묶음 (면적·온도 반영 뒤)과 Gummel-Poon 식. 상수 k, q는 Nuri 전기 상수와 같은 값이다.
+ 
+-const BOLTZMANN = 1.3806503e-23
+-const CHARGE = 1.602176e-19
++const BOLTZMANN = 1.3806226e-23
++const CHARGE = 1.6021918e-19
+ 
+ function model_parameters(name)
+     T = 300.15
+--- a/benchmarks/lib_electrical/spice_jfet_fixtures.jl
++++ b/benchmarks/lib_electrical/spice_jfet_fixtures.jl
+@@ -75,8 +75,8 @@
+ # ---------------------------------------------------------------------------------------------------------------
+ # 기준해: 극성 좌표의 매개변수 (면적·온도 반영 뒤)와 문서 식. 상수 k, q는 Nuri 전기 상수와 같은 값이다.
+ 
+-const BOLTZMANN = 1.3806503e-23
+-const CHARGE_C = 1.602176e-19
++const BOLTZMANN = 1.3806226e-23
++const CHARGE_C = 1.6021918e-19
+ 
+ function model_parameters(name)
+     p = polarity(name)
+@@ -85,7 +85,7 @@
+         ratio = T / 300.15
+         Vt = J2.N * BOLTZMANN * T / CHARGE_C
+         IS = J2.IS * J2.area * ratio^(J2.XTI / J2.N) * exp((ratio - 1) * 1.11 / Vt)
+-        return (p=p, beta=J2.BETA * J2.area * ratio, VTO=J2.VTO, LAMBDA=J2.LAMBDA, IS=IS, Vt=Vt, RD=J2.RD / J2.area,
++        return (p=p, beta=J2.BETA * J2.area, VTO=J2.VTO, LAMBDA=J2.LAMBDA, IS=IS, Vt=Vt, RD=J2.RD / J2.area,
+             RS=J2.RS / J2.area, capacitance=false, CGS=0.0, CGD=0.0, VJ=1.0, M=0.5, FC=0.5)
+     end
+     Vt = BOLTZMANN * 300.15 / CHARGE_C
+--- a/benchmarks/lib_electrical/spice_mos_fixtures.jl
++++ b/benchmarks/lib_electrical/spice_mos_fixtures.jl
+@@ -90,8 +90,8 @@
+ # ---------------------------------------------------------------------------------------------------------------
+ # 기준해: 문서 식 (극성 좌표). 상수 k, q는 Nuri 전기 상수와 같은 값이다.
+ 
+-const BOLTZMANN = 1.3806503e-23
+-const CHARGE_C = 1.602176e-19
++const BOLTZMANN = 1.3806226e-23
++const CHARGE_C = 1.6021918e-19
+ const THERMAL_V = BOLTZMANN * 300.15 / CHARGE_C
+ const VACUUM = 8.854214871e-12
+ 
+@@ -167,7 +167,7 @@
+     if vds > vdsat && (m.vmax <= 0 || m.alpha != 0)
+         if m.vmax > 0
+             sg = m.u0 * fgate / (m.leff * m.vmax)
+-            gdsat = max(1e-12, ids0 * (1 - 1 / (1 + sg * vdsx)) * sg)
++            gdsat = max(1e-12, ids * (1 - 1 / (1 + sg * vdsx)) * sg)
+             dl = sqrt((ka * ids / (2 * m.leff * gdsat))^2 + ka * (vds - vdsat)) - ka * ids / (2 * m.leff * gdsat)
+             if dl > m.leff / 2
+                 dl = (1 - m.leff / (4 * dl)) * m.leff
+--- a/benchmarks/lib_electrical/optoelectronics_fixtures.jl
++++ b/benchmarks/lib_electrical/optoelectronics_fixtures.jl
+@@ -33,6 +33,8 @@
+ function led_parameters()
+     first_current_A, second_current_A = O1.currents_A
+     first_voltage_V, second_voltage_V = O1.voltages_V
++    first_voltage_V -= O1.diode_series_Ohm * first_current_A
++    second_voltage_V -= O1.diode_series_Ohm * second_current_A
+     emission = ((first_voltage_V - second_voltage_V) / THERMAL_VOLTAGE_V) / (log(first_current_A) - log(second_current_A))
+     emission_voltage_V = emission * THERMAL_VOLTAGE_V
+     saturation_A = (first_current_A / (exp(first_voltage_V / emission_voltage_V) - 1) +
+@@ -41,7 +43,7 @@
+ end
+ 
+ function photodiode_emission_voltage_V()
+-    emission = O2.forward_V / (THERMAL_VOLTAGE_V * log(O2.forward_A / O2.dark_A + 1))
++    emission = (O2.forward_V - O2.forward_A * O2.diode_series_Ohm) / (THERMAL_VOLTAGE_V * log(O2.forward_A / O2.dark_A + 1))
+     return emission * THERMAL_VOLTAGE_V
+ end
+ 
+@@ -135,7 +137,7 @@
+         junction_V = bisect_root(residual, -10.0, 10.0)
+         current_A = led_current(junction_V)
+         push!(voltages_V, junction_V + O1.diode_series_Ohm * current_A)
+-        push!(optical_W, O1.optical_W_A * current_A)
++        push!(optical_W, O1.optical_W_A * max(current_A, 0.0))
+     end
+     # 회로망 출력은 부품 순서다: LED 광 출력이 전압 센서보다 먼저다.
+     return [optical_W, voltages_V]
+@@ -170,7 +172,7 @@
+     gauge_V = [transducer_output(o3_pressure(t) - O3.atmosphere_Pa, O3.gauge_range_Pa) for t in times_s] .*
+         (O3.load_Ohm / (O3.load_Ohm + O3.output_Ohm))
+     function rhs!(dx, x, t)
+-        dx[1] = 2pi * O3.bandwidth_Hz * (o3_pressure(t) - O3.sealed_reference_Pa - x[1])
++        dx[1] = 2pi * O3.bandwidth_Hz * (max(o3_pressure(t) - O3.sealed_reference_Pa, 0.0) - x[1])
+         return nothing
+     end
+     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-9)

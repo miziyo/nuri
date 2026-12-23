@@ -1,0 +1,125 @@
+# 173 ①: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 173 문서의 차이 번호다.
+--- a/benchmarks/lib_electrical/programmable_source_fixtures.jl
++++ b/benchmarks/lib_electrical/programmable_source_fixtures.jl
+@@ -80,6 +80,11 @@
+     mode = get(keywords, Symbol(prefix, "_mode"), :constant)
+     start = get(keywords, Symbol(prefix, "_start_s"), 1.0)
+     stop = get(keywords, Symbol(prefix, "_stop_s"), 2.0)
++    if mode === :ramp && window_time >= stop
++        # 바꿈 1: 경사는 멈춤 시각 뒤에도 마지막 값을 지킨다.
++        rate_unit = prefix == "phase" ? "deg" : (prefix == "frequency" ? "Hz" : "V")
++        return base + get(keywords, Symbol(prefix, "_rate_", rate_unit, "_s"), 1.0) * (stop - start)
++    end
+     if mode === :constant || window_time < start || window_time >= stop
+         return base
+     end
+@@ -123,7 +128,7 @@
+         sequences = get(keywords, :harmonic_sequences, ones(length(orders)))
+         for n in eachindex(orders)
+             sequence_sign = sequences[n] == 1 ? 1.0 : (sequences[n] == 2 ? -1.0 : 0.0)
+-            shape += keywords.harmonic_ratios[n] * sin(orders[n] * theta + deg2rad(keywords.harmonic_phases_deg[n]) +
++            shape += keywords.harmonic_ratios[n] * sin(orders[n] * frequency_angle + deg2rad(keywords.harmonic_phases_deg[n]) +
+                 sequence_sign * offset)
+         end
+     end
+--- a/benchmarks/lib_electrical/switches_fixtures.jl
++++ b/benchmarks/lib_electrical/switches_fixtures.jl
+@@ -152,6 +152,10 @@
+                         branch_Ohm = k == selected ? CLOSED_OHM : 1 / OPEN_S
+                     else
+                         mode = selector > 0.5 ? 1 : 0
++                        if label == "breaker"
++                            # 바꿈 3: 문턱 아래에서 닫힘. 문턱을 넘은 뒤 전류 영점에서 열린다 (직류라 열리지 않는다).
++                            mode = 1
++                        end
+                         branch_Ohm = throw_resistances(length(group), mode)[k]
+                     end
+                     push!(values, divider_voltage(SUPPLY_V, branch_Ohm))
+@@ -165,8 +169,8 @@
+ 
+ function fuse_blow_time_s()
+     closed_current_A = FUSE.supply_V / (FUSE.load_Ohm + CLOSED_OHM)
+-    blow_energy_A2s = (FUSE.multiple^2 - 1) * FUSE.rated_A^2 * FUSE.blow_s
+-    return blow_energy_A2s / (closed_current_A^2 - FUSE.rated_A^2)
++    blow_energy_A2s = FUSE.multiple^2 * FUSE.rated_A^2 * FUSE.blow_s
++    return blow_energy_A2s / closed_current_A^2
+ end
+ 
+ function x2_reference(times_s)
+@@ -211,7 +215,7 @@
+ 
+ function x3_reference(times_s)
+     currents_A = coil_current_A.(times_s)
+-    modes = hysteresis_modes(t -> abs(coil_current_A(t)), times_s, RELAY.pull_A, RELAY.drop_A, 0)
++    modes = hysteresis_modes(t -> coil_current_A(t), times_s, RELAY.pull_A, RELAY.drop_A, 0)
+     open_Ohm = 1 / OPEN_S
+     normally_open = [divider_voltage(RELAY.contact_V, mode == 1 ? CLOSED_OHM : open_Ohm) for mode in modes]
+     normally_closed = [divider_voltage(RELAY.contact_V, mode == 1 ? open_Ohm : CLOSED_OHM) for mode in modes]
+--- a/benchmarks/lib_electrical/passives_fixtures.jl
++++ b/benchmarks/lib_electrical/passives_fixtures.jl
+@@ -125,6 +125,9 @@
+ # P4: v ≥ V_min이면 v = V_s − R I, 그 밖에는 v = V_s / (1 + R I / V_min).
+ function constant_current_voltage(time_s)
+     source_V = sine_voltage(P4, time_s)
++    if source_V < 0
++        return source_V / (1 + P4.series_Ohm * 1e-6)    # 바꿈 7: 역방향 컨덕턴스 1e-6 S
++    end
+     high_V = source_V - P4.series_Ohm * P4.current_A
+     if high_V >= P4.minimum_V
+         return high_V
+@@ -135,6 +138,9 @@
+ # P5: v ≥ V_min이면 v² − V_s v + R P = 0의 큰 근, 그 밖에는 v = V_s / (1 + R P / V_min²).
+ function constant_power_voltage(time_s)
+     source_V = sine_voltage(P5, time_s)
++    if source_V < 0
++        return source_V / (1 + P5.series_Ohm * 1e-6)    # 바꿈 7
++    end
+     discriminant = source_V^2 - 4 * P5.series_Ohm * P5.power_W
+     if source_V > 0 && discriminant >= 0
+         high_V = (source_V + sqrt(discriminant)) / 2
+@@ -218,8 +224,8 @@
+         values = similar(times_s)
+         for (k, t) in enumerate(times_s)
+             fraction = clamp(P3.rate_1_s * t, 0.0, 1.0)
+-            upper_Ohm = max(fraction * P3.resistance_Ohm, P3.minimum_Ohm)
+-            lower_Ohm = max((1 - fraction) * P3.resistance_Ohm, P3.minimum_Ohm)
++            upper_Ohm = P3.minimum_Ohm + fraction * (P3.resistance_Ohm - 2 * P3.minimum_Ohm)
++            lower_Ohm = P3.minimum_Ohm + (1 - fraction) * (P3.resistance_Ohm - 2 * P3.minimum_Ohm)
+             parallel_Ohm = 1 / (1 / lower_Ohm + 1 / P3.load_Ohm)
+             values[k] = P3.voltage_V * parallel_Ohm / (upper_Ohm + parallel_Ohm)
+         end
+--- a/benchmarks/lib_electrical/special_passives_fixtures.jl
++++ b/benchmarks/lib_electrical/special_passives_fixtures.jl
+@@ -134,7 +134,7 @@
+     R = (0.2, 90.0, 1000.0)
+     series = 2.0
+     parallel = 3.0
+-    discharge = 1 / 500
++    discharge = series / 500    # 바꿈 8: 저항 하나가 직렬 셀 줄 전체의 양단에 있다
+     source = name == "S1" ? 2 * sin(2pi * 0.5 * t) : 0.0
+     load = name == "S1" ? 0.0 : 1 / 5
+     # source = v load + N_p (Σ (v/N_s − V_n)/R_n + (v/N_s)/R_d).
+@@ -174,7 +174,7 @@
+     if name == "D1"
+         R0 = 100.0
+         p2 = p3 = 2 / (2 * 4)
+-        theta2 = theta3 = 1 / (2 * 2)
++        theta2 = theta3 = 1 / 2
+     else
+         R0 = 100.0 * 1.05
+         p2, theta2, p3, theta3 = 0.1, 0.5, 0.3, 0.2
+--- a/benchmarks/lib_electrical/constant_current_load_fixtures.jl
++++ b/benchmarks/lib_electrical/constant_current_load_fixtures.jl
+@@ -56,10 +56,10 @@
+ function load_currents(voltages, current_A, faulted)
+     deviations = voltages .- sum(voltages) / 3
+     if faulted
+-        return OPEN_S .* deviations
++        return OPEN_S .* voltages
+     end
+     line_voltage = norm(deviations)
+-    return deviations .* (sqrt(3) * current_A / max(line_voltage, MINIMUM_V))
++    return voltages .* (sqrt(3) * current_A / max(line_voltage, MINIMUM_V))
+ end
+ 
+ function solve_nodes(source, current_A, faulted)
