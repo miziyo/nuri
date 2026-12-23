@@ -41,13 +41,13 @@ element_size = "auto"
             @test found["mesh.element_size"]["automatic"]
             @test found["mesh.element_size"]["value"] ≈ 0.006 rtol = 1e-6
             @test occursin("20개 이상", found["mesh.element_size"]["reason"])
-            @test found["mesh.stress_refinement"]["value"] === true
+            @test found["mesh.stress_refinement"]["value"]
             @test found["analysis.buckling_check"]["value"] === nothing && found["analysis.buckling_check"]["choices"] == ["off", "on"]
             edit(change("mesh.element_size", 0.004))
             found = settings()
             @test !found["mesh.element_size"]["automatic"] && found["mesh.element_size"]["value"] == 0.004
             @test found["mesh.element_size"]["automatic_value"] ≈ 0.006 rtol = 1e-6
-            @test found["mesh.stress_refinement"]["value"] === false # 사용자가 크기를 정하면 나누지 않는다.
+            @test !found["mesh.stress_refinement"]["value"] # 사용자가 크기를 정하면 나누지 않는다.
         end
 
         @testset "풀이가 쓴 값과 이유" begin
