@@ -124,7 +124,8 @@
 | 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
 | 509b T-Junction (TL, MA) | 2 | 병합 | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
 | 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
-| 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | PR | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만). Idelchik 꼴 없음 |
+| 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
+| 509c Cross-Junction Idelchik 꼴 | 0 | PR | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -136,7 +137,6 @@
 | T-Junction (MA) Constant 꼴 | 탐침 없음 | 국부 저항 (MA) 꼴로 추정 | PC 탐침 |
 | T-Junction (TL) 합류 모드 압력 | 손실 2.5–40 Pa에 0.012 Pa | 분기 모드는 1e-6 Pa. ρ̄ 후보 4가지 모두 같은 크기 | 포트 온도를 같게 한 합류 탐침 |
 | Rennels 계수 | K가 문서 식과 x의 2차식만큼 다름 (최대 ±0.013) | 흐름 비 0.2 포화는 맞음. Y의 비 늘임 식으로는 설명 안 됨. 관성 I = L/S (L = 다른 관 지름/2) | probe_509b_t_il_rennels_fine.csv로 계수 맞추기, smoothing_factor 바꾼 탐침 |
-| Cross-Junction Idelchik | 미구현 | C 공통 탐침 probe_509c_cross_il_idelchik.csv: 가지 K는 자기 비, 0.2 포화. 모임은 B, D 비대칭 (계산 순서 추정). A 공통은 C 공통과 다른 식 | 탐침으로 식 맞추기 |
 | Cross Custom 두 번째 계수 | 쓰이는 조건 모름 | 22점 모두 첫 원소만 씀 | 문서 다시 읽기 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
@@ -181,7 +181,10 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    Y 흐름 비 x′ = clamp(½ + (x − ½)/(1 − f/2), s, 1 − s) (f = smoothing_factor 0.01, s = saturation_ratio 0.2, PC 탐침).
    509c Cross: CrossJunctionIL/TL/MA (fluid_junctions_cross.jl) Custom 꼴만. 14 모드: 기준 포트 K = 0, 맞은편 직진, 나머지 꺾임
    (수직은 X+1 꺾여 들어옴, X+3 꺾여 나감). 계수 벡터 [주관, 가지]는 탐침에서 첫 원소만 쓰여 첫 원소를 쓴다.
-   다음 509 일: Cross Idelchik 꼴 (probe_509c_cross_il_idelchik.csv, C 공통 42점으로 식 맞추기; 위 "풀지 못한 문제" 표), Rennels.
+   Cross Idelchik (`loss_model=:idelchik`, C 공통 모임·나뉨만): 식은 CrossJunctionIL docstring. 문서와 다른 점 (탐침으로 찾음):
+   모임 가지의 D/B 비 y = x′(|ṁ_D|/|ṁ_B|) 하나를 B (g = 1 + y), D (g = 1 + 1/y)가 함께 쓴다; 나뉨 가지는 A′(R)(1 + R²)/R²
+   (문서 (1/R + 1)²와 다름). 다른 모드는 K = 1 (탐침 없음, 추정).
+   다음 509 일: Rennels (위 "풀지 못한 문제" 표).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
