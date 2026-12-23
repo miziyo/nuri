@@ -415,3 +415,9 @@ include("bidirectional_dc_dc.jl")
 include("case_registry_311h.jl")
 
 export BidirectionalDCDCConverter
+
+# 작업 311i: AC-DC Converter (Three-Phase).
+include("ac_dc_converter.jl")
+include("case_registry_311i.jl")
+
+export ACDCConverterThreePhase
