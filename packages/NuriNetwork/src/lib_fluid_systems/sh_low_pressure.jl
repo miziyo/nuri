@@ -705,16 +705,21 @@ function next_mode(::SHVerticalPipe, mode, guard)
 end
 
 """
-    HydraulicFluidSH(; density_kg_m3, kinematic_viscosity_m2_s, bulk_modulus_Pa, trapped_air_fraction=0.005,
-        viscosity_derating_factor=1)
+    HydraulicFluidSH(; fluid=1, temperature_C=60, density_kg_m3=nothing, kinematic_viscosity_m2_s=nothing,
+        bulk_modulus_Pa=nothing, trapped_air_fraction=0.005, viscosity_derating_factor=1)
 
 SH Hydraulic Fluid 블록이다. 포트 하나로 연결 묶음의 유체를 정한다 (`CustomHydraulicFluid`와 같다).
-Simscape는 유체 24가지의 온도 표에서 ρ(T), ν(T), β(T)를 읽지만, 그 표는 MathWorks 자료라 Nuri에 없다.
-사용자가 그 온도의 ρ, ν, β를 주고, ν에는 점성 보정 계수를 곱한다. 섞인 공기 비율은 trapped_air_fraction이다.
+유체 `fluid` (1–24, `sh_fluid_names()`)의 온도 `temperature_C` (°C) 물성을 `sh_fluid_properties`로 읽는다.
+그 표는 공개 자료로 만들어 Simscape 표 (MathWorks 자료)와 다르다. `density_kg_m3`, `kinematic_viscosity_m2_s`,
+`bulk_modulus_Pa`를 주면 그 값을 표 대신 쓴다. ν에는 점성 보정 계수를 곱한다. 섞인 공기 비율은 trapped_air_fraction이다.
 """
-function HydraulicFluidSH(; density_kg_m3, kinematic_viscosity_m2_s, bulk_modulus_Pa, trapped_air_fraction=0.005,
-        viscosity_derating_factor=1)
+function HydraulicFluidSH(; fluid=1, temperature_C=60, density_kg_m3=nothing, kinematic_viscosity_m2_s=nothing,
+        bulk_modulus_Pa=nothing, trapped_air_fraction=0.005, viscosity_derating_factor=1)
     viscosity_derating_factor = positive_liquid_parameter(viscosity_derating_factor, :viscosity_derating_factor)
+    properties = sh_fluid_properties(fluid; temperature_C)
+    density_kg_m3 = something(density_kg_m3, properties.density_kg_m3)
+    kinematic_viscosity_m2_s = something(kinematic_viscosity_m2_s, properties.kinematic_viscosity_m2_s)
+    bulk_modulus_Pa = something(bulk_modulus_Pa, properties.bulk_modulus_Pa)
     return CustomHydraulicFluid(; density_kg_m3, kinematic_viscosity_m2_s=kinematic_viscosity_m2_s *
         viscosity_derating_factor, bulk_modulus_Pa, air_fraction=trapped_air_fraction)
 end
