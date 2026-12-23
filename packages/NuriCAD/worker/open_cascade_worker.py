@@ -10,7 +10,7 @@ import tomllib
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid, \
     BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
@@ -40,6 +40,7 @@ PLANE_OF_NORMAL = {2: "xy", 1: "xz", 0: "yz"}
 AXIS_ALIGNED = 1 - 1e-9
 COPLANAR_MM = 1e-6
 SMALLEST_CHANGE = 1e-12  # 이보다 작은 부피 변화 (앞 부피에 대한 비)는 바뀐 것이 없다고 본다
+SMALLEST_OVERLAP = 1e-9  # 이보다 작은 겹침 (작은 부품의 부피에 대한 비)은 닿기만 한 것으로 본다
 SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
 MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
@@ -592,11 +593,10 @@ def is_same_face(face, expected, size):
     return same_area and math.dist(made["center_mm"], expected["center_mm"]) <= MATCH * size
 
 
-def import_step(step, current, tools):
-    """STEP을 읽고, 면마다 "<id>.<번호>"라는 이름을 붙인다. 번호는 Nuri가 읽은 순서와 같아야 한다."""
-    where = f"feature.{step['id']}.step"
+def read_step(path, expected, where):
+    """STEP을 읽고 (형상, 면마다 Nuri의 면 번호)를 준다. 번호는 Nuri가 읽은 순서와 같아야 한다."""
     reader = STEPControl_Reader()
-    if reader.ReadFile(step["path"]) != IFSelect_RetDone or reader.TransferRoots() == 0:
+    if reader.ReadFile(path) != IFSelect_RetDone or reader.TransferRoots() == 0:
         raise StepError("step_read", "the shape engine could not read the STEP file", where)
     shape = reader.OneShape()
     if not solids_of(shape):
@@ -604,13 +604,17 @@ def import_step(step, current, tools):
     else:
         shape = separate_solids(shape)
         numbered = list(enumerate(faces_of(shape), start=1))
-    expected = step["faces"]
     size = math.dist(*bounds_of(shape))
     is_same = len(numbered) == len(expected) and all(is_same_face(face, expected[number - 1], size) for number, face in numbered)
     if not is_same:
         raise StepError("import_differs", "the shape engine reads this STEP file differently from Nuri", where,
                         f"The engine found {len(numbered)} faces, Nuri found {len(expected)}. Export the file again from the CAD program.")
-    shape = simplified(shape)
+    return simplified(shape), numbered
+
+
+def import_step(step, current, tools):
+    """STEP을 읽고, 면마다 "<id>.<번호>"라는 이름을 붙인다."""
+    shape, numbered = read_step(step["path"], step["faces"], f"feature.{step['id']}.step")
     lookup = NamedShape(shape, [(face, f"{step['id']}.{number}") for number, face in numbered])
     return finish(step, shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
 
@@ -688,8 +692,17 @@ BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude"
             "shell": shell, "pattern": pattern, "mirror": mirror}
 
 
-def write_step(name, current, path):
-    """STEP을 쓴 뒤, 면의 이름을 파일에 적는다.
+def rewrite_names(text, record, names):
+    """파일에 적힌 차례대로, 종류가 record인 기록의 이름을 names로 바꾼다."""
+    pattern = rf"\b({record})\s*\(\s*'[^']*'"
+    if len(re.findall(pattern, text)) != len(names):
+        raise StepError("step_write", f"the STEP file does not have {len(names)} records of {record}", "")
+    remaining = iter(names)
+    return re.sub(pattern, lambda found: f"{found[1]}('{next(remaining)}'", text)
+
+
+def write_step(name, current, path, solid_names=()):
+    """STEP을 쓴 뒤, 면의 이름을 파일에 적는다. solid_names가 있으면 입체의 이름도 적는다.
 
     OpenCASCADE의 STEP 쓰기는 위치 변환이 붙은 면의 이름을 빠뜨린다. 파일의 ADVANCED_FACE 순서는 형상의 면 순서와 같으므로
     순서대로 적는다. Nuri가 파일을 다시 읽어 면마다 넓이와 중심을 확인한다.
@@ -701,13 +714,11 @@ def write_step(name, current, path):
         raise StepError("step_write", "the shape engine could not write the STEP file", "")
     with open(path, encoding="utf-8") as file:
         text = file.read()
-    names = [current.name_of(face) for face in faces_of(current.shape)]
-    pattern = r"ADVANCED_FACE\s*\(\s*'[^']*'"
-    if len(re.findall(pattern, text)) != len(names):
-        raise StepError("step_write", "the STEP file has a different number of faces", "")
-    remaining = iter(names)
+    text = rewrite_names(text, "ADVANCED_FACE", [current.name_of(face) for face in faces_of(current.shape)])
+    if solid_names:
+        text = rewrite_names(text, "MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS", solid_names)
     with open(path, "w", encoding="utf-8") as file:
-        file.write(re.sub(pattern, lambda _: f"ADVANCED_FACE('{next(remaining)}'", text))
+        file.write(text)
 
 
 def face_entry(face, name):
@@ -733,20 +744,74 @@ def write_report(path, report):
             file.write(f"{key} = {toml_value(value)}\n")
 
 
+def build_part(steps):
+    """적힌 순서대로 작업을 해서 부품 하나를 만든다."""
+    current = None
+    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록. 스케치이면 평면 (Frame)
+    for step in steps:
+        try:
+            current = BUILDERS[step["type"]](step, current, tools)
+        except StepError:
+            raise
+        except Exception as error:
+            raise StepError("engine_error", f"the shape engine failed: {error}", f"feature.{step['id']}") from error
+    return current
+
+
+def placed_part(part):
+    """부품의 STEP을 읽어 정한 자리에 놓고, 면마다 "<부품>/<이름>"을 붙인다."""
+    shape, numbered = read_step(part["path"], part["faces"], f"part.{part['id']}.file")
+    transform = gp_Trsf()
+    transform.SetValues(*[value for row, shift in zip(part["turn"], part["shift_mm"]) for value in [*row, shift]])
+    return moved(NamedShape(shape, [(face, f"{part['id']}/{part['names'][number - 1]}") for number, face in numbered]), transform)
+
+
+def boxes_meet(first, second):
+    (lower, upper), (other_lower, other_upper) = first, second
+    return all(a < d and c < b for a, b, c, d in zip(lower, upper, other_lower, other_upper))
+
+
+def overlaps_of(parts, placed):
+    """서로 파고든 부품의 쌍과 겹친 부피. 닿기만 한 부품은 넣지 않는다."""
+    boxes = [bounds_of(shape.shape) for shape in placed]
+    volumes = [volume_of(shape.shape) for shape in placed]
+    found = []
+    for first in range(len(placed)):
+        for second in range(first + 1, len(placed)):
+            if not boxes_meet(boxes[first], boxes[second]):
+                continue
+            operation = BRepAlgoAPI_Common(placed[first].shape, placed[second].shape)
+            names = [parts[first]["id"], parts[second]["id"]]
+            if not operation.IsDone():
+                raise StepError("boolean_failed", f"the shape engine could not compare {names[0]} and {names[1]}", f"part.{names[1]}")
+            volume = volume_of(operation.Shape())
+            if volume > SMALLEST_OVERLAP * min(volumes[first], volumes[second]):
+                found.append({"parts": names, "volume_mm3": volume})
+    return found
+
+
+def build_assembly(plan):
+    """부품을 모두 놓은 묶음과 겹친 쌍"""
+    placed = [placed_part(part) for part in plan["parts"]]
+    together = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(together)
+    for part in placed:
+        builder.Add(together, part.shape)
+    overlaps = overlaps_of(plan["parts"], placed) if plan["find_overlaps"] else []
+    return NamedShape(together, [entry for part in placed for entry in part.names]), overlaps
+
+
 def main(plan_path, step_path, report_path):
     with open(plan_path, "rb") as file:
         plan = tomllib.load(file)
-    current = None
-    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록. 스케치이면 평면 (Frame)
     try:
-        for step in plan["steps"]:
-            try:
-                current = BUILDERS[step["type"]](step, current, tools)
-            except StepError:
-                raise
-            except Exception as error:
-                raise StepError("engine_error", f"the shape engine failed: {error}", f"feature.{step['id']}") from error
-        write_step(plan["name"], current, step_path)
+        if "parts" in plan:
+            current, overlaps = build_assembly(plan)
+            write_step(plan["name"], current, step_path, [part["id"] for part in plan["parts"]])
+        else:
+            current, overlaps = build_part(plan["steps"]), []
+            write_step(plan["name"], current, step_path)
     except StepError as error:
         write_report(report_path, {"status": "failed", "code": error.code, "message": error.message,
                                    "where": error.where, "hint": error.hint})
@@ -754,7 +819,7 @@ def main(plan_path, step_path, report_path):
     lower, upper = bounds_of(current.shape)
     write_report(report_path, {
         "status": "ok", "volume_mm3": volume_of(current.shape), "lower_mm": lower, "upper_mm": upper,
-        "solid_count": len(solids_of(current.shape)),
+        "solid_count": len(solids_of(current.shape)), "overlaps": overlaps,
         "faces": [face_entry(face, current.name_of(face)) for face in faces_of(current.shape)]})
 
 

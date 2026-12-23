@@ -493,3 +493,4 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
     end
 end
 include("tutorial_feature_tests.jl")
+include("assembly_tests.jl")
