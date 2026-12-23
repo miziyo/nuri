@@ -15,7 +15,7 @@ export BoundaryFace, FaceCatalog, boundary_faces, face_table, face_numbers, face
 export SampleGrid, grid_point, sample_signed_distance, distance_to_set, SampledShape, shape_from_mask
 export FeatureRecord, ProtectedRegion, FeatureScan, detect_features, defeature
 export DEFEATURING_MODES, AUTO_DEFEATURING_VALIDATED, FeatureImpact, plan_defeaturing!
-export shape_from_table, surface_patch_count, patch_curvature
+export shape_from_table, surface_patch_count, patch_curvature, exact_surface_plane
 
 include("vec3.jl")
 include("shapes.jl")
@@ -36,6 +36,7 @@ include("step/face_mesh.jl")
 include("step/step_reader.jl")
 include("step/step_solid.jl")
 include("step/step_model.jl")
+include("step/exact_surface.jl")
 include("smooth_patches.jl")
 include("boundary_faces.jl")
 include("shape_table.jl")

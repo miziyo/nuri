@@ -195,6 +195,34 @@ end
         @test_throws ArgumentError read_step(path; tolerance_m=0.0)
     end
 
+    @testset "CAD 곡면의 정확한 점과 법선" begin
+        tube = read_step(joinpath(@__DIR__, "..", "..", "..", "examples", "step", "quarter_tube.step"); tolerance_m=2e-5)
+        # 바깥 원기둥 (반지름 40 mm) 가까이의 점. 삼각형은 20 µm까지 벗어나지만 곡면은 정확하다.
+        for angle in (0.3, 0.7, 1.2)
+            outward = (cos(angle), sin(angle), 0.0)
+            point, normal = exact_surface_plane(tube, (0.03999 * outward[1], 0.03999 * outward[2], 0.004), outward)
+            @test hypot(point[1], point[2]) ≈ 0.04 rtol=1e-12
+            @test collect(normal) ≈ collect(outward) atol=1e-6
+        end
+        # 모서리에서는 방향과 맞는 면을 고른다.
+        edge = (0.04 * cos(0.7), 0.04 * sin(0.7), 0.01)
+        @test exact_surface_plane(tube, edge, (0.0, 0.0, 1.0))[2] == (0.0, 0.0, 1.0)
+        @test exact_surface_plane(tube, edge, (cos(0.7), sin(0.7), 0.0))[2][3] ≈ 0 atol=1e-12
+        # 곡면에서 멀거나 CAD 곡면이 없으면 nothing이다.
+        @test exact_surface_plane(tube, (0.02, 0.022, 0.005), (1.0, 0.0, 0.0)) === nothing
+        @test exact_surface_plane(Sphere((0, 0, 0), 0.5), (0.5, 0.0, 0.0), (1.0, 0.0, 0.0)) === nothing
+        # 빼낸 도형의 표면은 법선이 반대다. 안쪽을 판 관의 바깥 원기둥이 구멍 벽이 된다.
+        block = ShapeDifference(Box((0.02, 0.02, 0.005), (0.1, 0.1, 0.01)), tube)
+        inward = (-cos(0.7), -sin(0.7), 0.0)
+        @test collect(exact_surface_plane(block, (edge[1], edge[2], 0.005), inward)[2]) ≈ collect(inward) atol=1e-6
+        # 옮긴 조립품
+        placed = NuriGeometry.PlacedSolid(tube, NuriGeometry.RigidMotion(((0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)), (0.1, 0.0, 0.0)))
+        outward = (-sin(0.7), cos(0.7), 0.0)
+        point, normal = exact_surface_plane(placed, (0.1 - 0.04 * sin(0.7), 0.04 * cos(0.7), 0.004), outward)
+        @test hypot(point[1] - 0.1, point[2]) ≈ 0.04 rtol=1e-12
+        @test collect(normal) ≈ collect(outward) atol=1e-6
+    end
+
     @testset "조각 수와 곡률" begin
         solid = read_step(joinpath(STEP_DATA, "fillet_box.step"))
         r = 3e-3
