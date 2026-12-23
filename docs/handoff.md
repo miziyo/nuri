@@ -94,6 +94,7 @@
 | 152 | CAD 화면: 치수와 작업 고치기, 면을 눌러 작업 더하기 (2026-12-23) | NuriScreen, NuriOperations, NuriCAD | 새 부품 만들기, 치수 고치기, 면을 눌러 구멍과 둥글기 넣기, 되돌리기를 브라우저 시험 14가지로 확인 (부피는 손 계산과 1e-9 안) |
 | 153 | 형상을 그림으로 보기: 에이전트가 만든 형상을 눈으로 확인한다 (2026-12-23) | NuriScreen, NuriOperations | 상자의 보이는 면과 크기가 손 계산과 같음. 네 방향 그림 한 장에 약 0.6초, 40~75 KB |
 | 154 | CAD 스케치: 점, 선, 원호, 원의 자리를 조건과 치수로 정한다 (2026-12-23) | NuriCAD, NuriOperations | 마음대로 만든 스케치 300개에서 공개 풀이기 planegcs와 296개가 같은 답. 흔들 팔의 부피가 손 계산과 1e-13 안 |
+| 155 | 화면에서 마우스로 스케치 그리기: 선, 원호, 원, 사각형, 조건, 치수, 점 끌기 (2026-12-23) | NuriScreen | 브라우저 시험 10가지 통과. 마우스로 그린 판과 파낸 자리의 부피가 손 계산과 1e-6 안 |
 | 160 | 해석 화면 1단계: 형상을 3D로 보고 면을 고른다. 배치, 색, 글자를 사용자와 에이전트가 바꾼다. 결과 뷰어 `viewer/` 병합 (2026-12-23) | NuriScreen (새 패키지), viewer | Julia 시험 395개, 브라우저 시험 14가지 통과. 화면 파일 69 KB, 켜는 시간 2.4초 |
 | 161 | 해석 화면 2단계: 재질, 고정, 하중, 자동 설정을 화면에서 정한다 (2026-12-23) | NuriScreen, NuriOperations | 화면에서 만든 계단 판의 케이스가 예제와 같은 면과 값을 가짐 |
 | 162 | 해석 화면 3단계: 풀기, 판정, 3D에 응력과 변위 (2026-12-23) | NuriScreen, NuriOperations, NuriSolid3D | 계단 판을 화면에서만 풀어 최대 응력 212.8 MPa (명령줄 212.7, CalculiX 214.4) |
@@ -377,21 +378,23 @@
 - 기본 도형 (상자, 원기둥)만 있는 케이스는 아직 그리지 못한다. 면 번호가 없기 때문이다.
 - 조작은 `:default` 스레드에서 돈다. 스레드가 하나면 오래 걸리는 조작이 다른 조작을 막는다. 45초 안에 끝내지 못하는 일은 따로 켠 프로세스로 돌린다.
 
-#### CAD 만들기 이어서 하기 (작업 154 다음, 2026-12-23)
+#### CAD 만들기 이어서 하기 (작업 155 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
 다음 작업 (이 순서를 추천한다):
 
 1. **에이전트로 해 보기.** 그림 조작 `shape_image`는 작업 153으로 끝났다. 이제 Claude Code, Codex, agy가 각각 글로 된 설명만 보고 브래킷을 만들고, 그림으로 확인하고, 해석하는지 본다. 에이전트가 로그인된 PC에서 해야 한다.
-2. **마우스로 그리는 스케치.** 계산은 작업 154로 끝났다 (`sketch_table.jl`, `sketch_solver.jl`, `sketch_profile.jl`, 조작 `sketch_solve`). 화면에서 그리기가 남았다. 지금 화면은 스케치 작업의 변과 조건의 수만 보이고, 스케치를 그대로 지킨다. 작업의 차례를 바꾸거나 가운데에 끼우는 것도 없다.
+2. **작업의 차례.** 화면에서 작업의 차례를 바꾸거나 가운데에 끼우는 것이 없다.
 3. **작업 더하기.** 가져온 STEP 고치기, 조립품, 비스듬한 면 위의 스케치. 새 작업은 `feature_types.jl` (키 표), `build_plan.jl` (`plan_feature`), `open_cascade_worker.py` (`BUILDERS`)에 더한다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
 
 주의:
 
+- 스케치 화면은 세 파일이다: `web/sketch_data.js` (표를 고치는 함수, 화면 없음), `web/sketch_marks.js` (치수선의 자리), `web/sketch_editor.js` (도구, 끌기, 풀기). 그리는 동안 `view3d.js`의 `flat`이 마우스를 받는다. 자리는 늘 조작 `sketch_solve`가 정한다. 고침은 `change(edit)`로 하나씩 차례로 하고, 조건이 맞지 않으면 넣지 않는다. 시험은 `test/browser/sketch_check.js`를 손으로 돌린다.
+- 다 정해진 점은 끌지 않는다. 풀게 하면 조건은 맞지만 뒤집힌 다른 답으로 옮겨 갔다.
 - 케이스는 만들어진 STEP을 읽는다. 모델 파일을 고친 뒤 `model_build`를 부르지 않으면 앞의 형상을 푼다. 케이스에서 모델 파일을 바로 읽는 것은 아직 없다.
 - OpenCASCADE의 STEP 쓰기는 위치 변환이 붙은 면의 이름을 빠뜨린다. 그래서 파일의 `ADVANCED_FACE`에 순서대로 다시 적고, 읽어서 확인한다.
 - 맞닿은 두 면이 한 평면에 있어도 합치지 않는다. 합치면 면 하나에 이름이 둘이 된다. 그 이음매에 닿는 둥글기는 실패할 수 있다.

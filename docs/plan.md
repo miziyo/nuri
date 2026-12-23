@@ -106,6 +106,7 @@
 | 152 | CAD 화면: 치수와 작업 고치기, 면을 눌러 작업 더하기 (2026-12-23) | NuriScreen, NuriOperations, NuriCAD |
 | 153 | 형상을 그림으로 보기: 에이전트가 만든 형상을 눈으로 확인한다 (2026-12-23) | NuriScreen, NuriOperations |
 | 154 | CAD 스케치: 점, 선, 원호, 원의 자리를 조건과 치수로 정한다 (2026-12-23) | NuriCAD, NuriOperations |
+| 155 | 화면에서 마우스로 스케치 그리기 (2026-12-23) | NuriScreen |
 
 defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정. 몸 표면이 no-slip이라 지금 틀로는 영향을 추정할 수 없다).
 
