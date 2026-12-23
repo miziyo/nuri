@@ -1,0 +1,62 @@
+# 처음부터 있는 조작. 다른 패키지는 `register_operation!`으로 더한다.
+
+const PATH_FIELD = InputField("path", :string, "케이스 파일의 경로 (프로젝트 폴더 기준)"; required=true)
+const REVISION_FIELD = InputField("revision", :string, "읽었을 때의 revision. 그 뒤에 파일이 바뀌었으면 conflict 오류가 난다"; required=true)
+const AUTHOR_FIELD = InputField("author", :string, "누가 바꾸는지 (예: claude, codex, gui)"; default="")
+const RUN_FIELD = InputField("run_id", :string, "실행 번호"; required=true)
+
+function register_solver_operations!()
+    register_operation!(Operation("solver_list", "풀 수 있는 해석의 목록을 본다. 무엇을 쓸지 모르면 여기서 시작한다.", InputField[], solver_list; read_only=true))
+    register_operation!(Operation("solver_describe", "솔버의 케이스 키를 모두 본다: 뜻, 단위, 기본값, 고를 수 있는 값, 예제 케이스. 케이스를 쓰기 전에 부른다.",
+        [InputField("solver", :string, "솔버 이름"; required=true),
+         InputField("variant", :string, "갈래. flow3d는 external, internal, free_surface 가운데 하나")], solver_describe; read_only=true))
+    register_operation!(Operation("block_list", "1D 해석 (solver = \"system\")의 블록과 회로망 부품을 찾는다.",
+        [InputField("search", :string, "이름이나 설명에 든 글"), InputField("limit", :integer, "보일 개수"; default=100)], block_list; read_only=true))
+    register_operation!(Operation("block_describe", "1D 블록이나 회로망 부품 하나의 키와 식을 본다.",
+        [InputField("name", :string, "블록 이름"; required=true)], block_describe; read_only=true))
+    register_operation!(Operation("shape_inspect", "STEP, STL, 케이스 파일의 형상을 본다: 크기, 부피, 면 번호, 면 이름, 면의 가운데와 방향. 길이는 m다.",
+        [InputField("path", :string, "파일의 경로 (프로젝트 폴더 기준)"; required=true), InputField("max_faces", :integer, "보일 면의 수"; default=100),
+         InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_inspect; read_only=true))
+end
+
+function register_case_operations!()
+    register_operation!(Operation("case_create", "케이스 파일 (.toml)을 새로 만들고 검사한다. 단위는 모두 SI다.",
+        [PATH_FIELD, InputField("text", :string, "파일에 쓸 TOML 글. 주석을 쓸 수 있어 이쪽을 권한다"),
+         InputField("data", :object, "text 대신 객체로 줄 때"), InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD],
+        case_create; read_only=false))
+    register_operation!(Operation("case_read", "케이스 파일의 글, 내용, revision을 읽는다.", [PATH_FIELD], case_read; read_only=true))
+    register_operation!(Operation("case_edit", "케이스 파일의 일부를 고치고 검사한다. 주석과 순서는 그대로 둔다. $(EDIT_HINT). 경로의 번호는 1부터다.",
+        [PATH_FIELD, REVISION_FIELD, InputField("edits", :objects, "차례대로 적용할 고치기. 하나라도 틀리면 아무것도 바꾸지 않는다"; required=true), AUTHOR_FIELD],
+        case_edit; read_only=false))
+    register_operation!(Operation("case_undo", "마지막 고치기를 되돌린다. 여러 번 부르면 더 앞으로 간다.", [PATH_FIELD, REVISION_FIELD], case_undo; read_only=false))
+    register_operation!(Operation("case_check", "풀지 않고 케이스를 검사한다: 모르는 키, 빠진 키, 값의 종류와 범위, 없는 파일, 없는 면.", [PATH_FIELD], case_check; read_only=true))
+    register_operation!(Operation("case_watch", "케이스나 그 형상 파일이 바뀔 때까지 기다린다. 처음에는 token 없이 불러 token을 받는다.",
+        [PATH_FIELD, InputField("token", :string, "앞에서 받은 token"), InputField("wait_s", :number, "기다릴 시간 (s, $(LONGEST_WAIT_S)까지)"; default=20)],
+        case_watch; read_only=true))
+end
+
+function register_run_operations!()
+    register_operation!(Operation("run_start", "케이스를 검사하고 풀이를 시작한다. 끝나기를 기다리지 않고 실행 번호를 돌려준다.",
+        [PATH_FIELD, InputField("revision", :string, "이 내용일 때만 푼다"), InputField("threads", :integer, "쓸 스레드의 수. 적지 않으면 4까지")],
+        run_start; read_only=false))
+    register_operation!(Operation("run_status", "풀이의 상태와 기록의 끝을 본다. 상태는 $(join(RUN_STATES, ", ")) 가운데 하나다.",
+        [RUN_FIELD, InputField("wait_s", :number, "끝나기를 기다릴 시간 (s, $(LONGEST_WAIT_S)까지)"; default=0), InputField("log_lines", :integer, "보일 기록의 줄 수"; default=20)],
+        run_status; read_only=true))
+    register_operation!(Operation("run_stop", "도는 풀이를 멈춘다.", [RUN_FIELD], run_stop; read_only=false))
+    register_operation!(Operation("run_list", "실행 목록을 최근 것부터 본다.", [InputField("limit", :integer, "보일 개수"; default=20)], run_list; read_only=true))
+    register_operation!(Operation("result_read", "끝난 풀이의 결과를 읽는다: 값, 단위, 위치, 경고, 툴이 정한 설정과 이유, 결과 파일. 경고가 있으면 사용자에게 꼭 알린다.",
+        [RUN_FIELD, InputField("names", :strings, "이 이름의 값만"), InputField("series", :strings, "함께 볼 목록의 이름 (series_names에 있다)"),
+         InputField("decisions", :boolean, "툴이 정한 설정과 이유도 보인다"; default=true), InputField("summary", :boolean, "사람이 읽는 요약 글도 보인다"; default=false)],
+        result_read; read_only=true))
+end
+
+function __init__()
+    empty!(OPERATIONS)
+    empty!(CASE_SCHEMAS)
+    register_solid_schemas!()
+    register_heat_schemas!()
+    register_flow_schemas!()
+    register_solver_operations!()
+    register_case_operations!()
+    register_run_operations!()
+end
