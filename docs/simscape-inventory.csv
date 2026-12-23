@@ -516,7 +516,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Semiconductors & Converters","","P-Channel MOSFET","ee_lib/Semiconductors & Converters/P-Channel MOSFET","lib_electrical/bench_transistors (304d Q6)"
 "Simscape Electrical","Semiconductors & Converters","","PMOS Capacitor","ee_lib/Semiconductors & Converters/PMOS Capacitor","lib_electrical/bench_mos_capacitors (304e M2)"
 "Simscape Electrical","Semiconductors & Converters","","PNP Bipolar Transistor","ee_lib/Semiconductors & Converters/PNP Bipolar Transistor","lib_electrical/bench_transistors (304d Q2)"
-"Simscape Electrical","Semiconductors & Converters","Semiconductor Switch Selector","Switch","ee_lib/Semiconductors & Converters/Semiconductor Switch Selector/Switch",""
+"Simscape Electrical","Semiconductors & Converters","Semiconductor Switch Selector","Switch","ee_lib/Semiconductors & Converters/Semiconductor Switch Selector/Switch","benchmarks/lib_electrical/bench_switch_selector.jl"
 "Simscape Electrical","Semiconductors & Converters","","Thyristor","ee_lib/Semiconductors & Converters/Thyristor",""
 "Simscape Electrical","Semiconductors & Converters","","Thyristor (Piecewise Linear)","ee_lib/Semiconductors & Converters/Thyristor (Piecewise Linear)","lib_electrical/bench_switching_devices (304a D1~D4)"
 "Simscape Electrical","Sensors & Transducers","","Accelerometer","ee_lib/Sensors & Transducers/Accelerometer","lib_electrical/bench_signal_sensors (303e S1~S4)"
