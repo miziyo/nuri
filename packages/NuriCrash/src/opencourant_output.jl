@@ -12,11 +12,11 @@ function energy_column(names, wanted::AbstractString)
     return column
 end
 
-# 이름이 `prefix`로 시작하는 첫 열의 번호. 절점과 벽의 열은 물체 이름으로 시작하고 정해진 순서로 놓인다.
-function first_object_column(names, prefix::AbstractString)
-    column = findfirst(name -> startswith(name, prefix), names)
+# 물체 이름 `object`가 든 첫 열의 번호. 절점 열의 이름은 "묶음 이름, 절점 번호, 절점 이름"이다. 한 물체의 열은 정해진 순서로 놓인다.
+function first_object_column(names, object::AbstractString)
+    column = findfirst(name -> occursin(object, name), names)
     if column === nothing
-        throw(ErrorException("OpenCourant history has no columns for $(repr(prefix)); is this a supported version?"))
+        throw(ErrorException("OpenCourant history has no columns for $(repr(object)); is this a supported version?"))
     end
     return column
 end
@@ -43,9 +43,8 @@ function read_opencourant_history(path::AbstractString, problem::WallImpact)
             push!(records, values)
         end
     end
-    wall = first_object_column(names, "nuri_wall")
-    mass = first_object_column(names, "nuri_mass")
-    if any(record -> length(record) < max(wall + 2, mass + 5), records)
+    mass = first_object_column(names, node_record(tracked_node(problem)))
+    if any(record -> length(record) < mass + 5, records)
         throw(ErrorException("OpenCourant history $(path) has incomplete records"))
     end
     column(index) = [record[index] for record in records]
@@ -58,9 +57,23 @@ function read_opencourant_history(path::AbstractString, problem::WallImpact)
     if isempty(problem.mass_nodes)
         velocity_m_s = -energy("Z-MOMENTUM") ./ energy("MASS")
     end
+    wall_impulse_N_s = zeros(length(records))
+    if problem.has_wall
+        wall_impulse_N_s = abs.(column(first_object_column(names, "nuri_wall") + 2))
+    end
+    # 부품의 내부 에너지: 두께마다 나눈 `/PART`의 합
+    part_energy_J = zeros(length(records), length(problem.parts))
+    shortening_m = zeros(length(records), length(problem.parts))
+    for (number, sections) in enumerate(deck_sections(problem))
+        for section in sections
+            part_energy_J[:, number] += column(first_object_column(names, part_record(section)))
+        end
+        front_mm, rear_mm = map(node -> column(first_object_column(names, node_record(node)) + 2), end_nodes(problem, number))
+        shortening_m[:, number] = (front_mm - rear_mm) ./ MM_PER_M
+    end
     return CrashHistory(column(energy_column(names, "time")) ./ MS_PER_S, energy("INTERNAL ENERGY"), kinetic_J,
                         energy("CONTACT ENERGY"), energy("EXTERNAL WORK"), energy("HOURGLASS ENERGY"),
-                        abs.(column(wall + 2)), displacement_m, velocity_m_s)
+                        wall_impulse_N_s, displacement_m, velocity_m_s, part_energy_J, shortening_m)
 end
 
 # 화면 출력의 마지막 "DM/M=" 값: 솔버가 더한 질량의 비율. 없으면 0이다.

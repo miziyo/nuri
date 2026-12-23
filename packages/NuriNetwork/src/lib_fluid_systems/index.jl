@@ -27,6 +27,7 @@ include("air_muscle.jl")
 include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
 include("partially_filled_pipe.jl")
+include("partially_filled_pipe_tl.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -35,10 +36,14 @@ include("turbomachinery_moist_air.jl")
 include("heat_exchanger_heat_transfer.jl")
 include("heat_exchanger_interface_gas.jl")
 include("heat_exchanger_interface_tl.jl")
+include("heat_exchangers.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
 include("fluid_junctions.jl")
+include("fluid_junctions_y.jl")
+include("fluid_junctions_tl.jl")
+include("fluid_junctions_ma.jl")
 include("case_registry_fluid_systems.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
@@ -47,7 +52,7 @@ export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
-export PartiallyFilledPipeIL, partially_filled_pipe_friction
+export PartiallyFilledPipeIL, PartiallyFilledPipeTL, partially_filled_pipe_friction
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
@@ -69,6 +74,9 @@ export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacemen
 export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
 export GasHeatExchangerInterface, HeatExchangerInterfaceG, SpecificDissipationHeatExchangerInterfaceG
 export ThermalLiquidHeatExchangerInterface, HeatExchangerInterfaceTL, SpecificDissipationHeatExchangerInterfaceTL
+export TwoFluidHeatExchanger, SingleFluidHeatExchanger, HeatExchangerGG, HeatExchangerTLTL, HeatExchangerGTL, HeatExchangerG,
+    HeatExchangerTL, SpecificDissipationHeatExchangerGG, SpecificDissipationHeatExchangerTLTL,
+    SpecificDissipationHeatExchangerGTL, SpecificDissipationHeatExchangerG, SpecificDissipationHeatExchangerTL
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
@@ -76,4 +84,4 @@ export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_powe
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
 export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, IsothermalLiquidPredefinedPropertiesIL,
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
-export TJunctionIL
+export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA

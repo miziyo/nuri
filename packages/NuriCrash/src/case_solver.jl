@@ -81,32 +81,34 @@ function plastic_material_from_table(table::AbstractDict)
                            failure_strain=get(table, "failure_strain", 0.0))
 end
 
-const IMPACT_KEYS = ("speed", "mass", "friction", "end_time", "direction", "mass_faces")
+const IMPACT_KEYS = ("speed", "mass", "friction", "end_time", "direction", "mass_faces", "wall")
 
 """
     wall_impact_from_params(params; base_directory=".", log=DecisionLog()) -> WallImpact
 
 케이스 표 (모두 SI 단위):
-- `[geometry]`: `shape = "box_tube"`와 치수 (`tube_from_tables`), 또는 `step = "파일"` (`step_part_from_tables`).
+- `[geometry]`: `shape = "box_tube"`와 치수 (`tube_from_tables`), 또는 `step = "파일"` (`step_parts_from_params`).
 - `[material]`: `density`, `youngs_modulus`, `poisson_ratio`, `yield_stress`, `hardening_coefficient`, `hardening_exponent`,
   `rate_coefficient`, `reference_strain_rate`, `failure_strain`. 식은 `PowerLawPlastic`에 있다.
 - `[impact]`: `speed` (m/s), `mass` (kg), `friction` (기본 0.2), `end_time` (s 또는 `"auto"`).
-  STEP 부품은 `direction` (기본 `[0, 0, -1]`)과 `mass_faces`도 쓴다. E₀ = (M + ρ V) v² / 2.
+  STEP 부품은 `direction` (기본 `[0, 0, -1]`), `mass_faces`, `wall` (기본 참)도 쓴다. E₀ = M v² / 2 + Σ ρ V v² / 2.
 - `[mesh]`: `element_size` (m 또는 `"auto"`) 등. 형상마다 쓰는 키가 다르다.
 """
 function wall_impact_from_params(params::AbstractDict; base_directory::AbstractString=".",
                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog())
-    check_keys(params, "case file", ("geometry", "material", "impact", "mesh", "solver", "output"))
+    check_keys(params, "case file", ("geometry", "material", "impact", "mesh", "solver", "output", "part", "contact"))
     geometry = required_table(params, "geometry")
-    material = plastic_material_from_table(required_table(params, "material"))
     impact = required_table(params, "impact")
     check_keys(impact, "impact", IMPACT_KEYS)
     mesh_table = get(params, "mesh", Dict{String, Any}())
     frame_count = get(get(params, "output", Dict{String, Any}()), "frames", 30)
     if haskey(geometry, "step")
-        return step_part_from_tables(geometry, material, impact, mesh_table; frame_count=frame_count,
-                                     base_directory=base_directory, log=log)
+        return step_parts_from_params(params; frame_count=frame_count, base_directory=base_directory, log=log)
     end
+    if haskey(params, "part") || haskey(params, "contact")
+        throw(ArgumentError("[[part]] and [[contact]] work with geometry.step only"))
+    end
+    material = plastic_material_from_table(required_table(params, "material"))
     return tube_from_tables(geometry, material, impact, mesh_table; frame_count=frame_count, log=log)
 end
 
@@ -122,8 +124,10 @@ function tube_from_tables(geometry, material, impact, mesh_table; frame_count, l
     if shape != "box_tube"
         throw(ArgumentError("crash3d needs geometry.step or geometry.shape = \"box_tube\", got $(repr(shape))"))
     end
-    if haskey(impact, "direction") || haskey(impact, "mass_faces")
-        throw(ArgumentError("impact.direction and impact.mass_faces work with geometry.step only"))
+    for key in ("direction", "mass_faces", "wall")
+        if haskey(impact, key)
+            throw(ArgumentError("impact.$(key) works with geometry.step only"))
+        end
     end
     check_keys(mesh_table, "mesh", ("element_size", "imperfection"))
     width_m = required_value(geometry, "geometry", "width")
@@ -146,7 +150,7 @@ function tube_from_tables(geometry, material, impact, mesh_table; frame_count, l
     end_time_s = NuriCore.decide_setting!(log, impact, "end_time"; name="impact.end_time") do
         # 관의 질량을 알려면 격자가 필요하므로 임시 시각 1 s로 문제를 먼저 만든다.
         draft = build(1.0)
-        automatic_end_time(min(initial_kinetic_energy(draft) / draft.theory_force_N, length_m), draft.speed_m_s)
+        automatic_end_time(min(initial_kinetic_energy(draft) / draft.theory_force_N, length_m), impact_speed(draft))
     end
     return build(end_time_s)
 end
@@ -192,18 +196,31 @@ rounded(value) = string(round(value; sigdigits=4))
 function crash3d_summary(result::CrashResult)
     problem = result.problem
     history = result.history
-    force_text = "Mean crush force: $(rounded(1e-3 * result.mean_force_N)) kN"
-    if problem.theory_force_N !== nothing
-        difference = result.mean_force_N / problem.theory_force_N - 1
-        force_text *= " (folding theory, rough: $(rounded(1e-3 * problem.theory_force_N)) kN, difference $(percent_text(difference)))"
+    lines = ["Solver: $(result.solver_text), $(rounded(result.run_time_s)) s"]
+    for (number, part) in enumerate(problem.parts)
+        element_name = is_shell(part.mesh) ? "shells" : "solid tetrahedra"
+        text = "Part $(part.name): $(element_count(part.mesh)) $(element_name), element size $(rounded(1e3 * part.element_size_m)) mm"
+        if length(problem.parts) > 1
+            text *= ", absorbed $(rounded(history.part_energy_J[end, number])) J, " *
+                    "largest shortening $(rounded(1e3 * maximum(history.part_shortening_m[:, number]))) mm"
+        end
+        push!(lines, text)
     end
-    element_name = is_shell(problem.mesh) ? "shells" : "solid tetrahedra"
-    lines = ["Solver: $(result.solver_text), $(rounded(result.run_time_s)) s",
-             "Mesh: $(element_count(problem.mesh)) $(element_name), element size $(rounded(1e3 * problem.element_size_m)) mm",
-             "Impact energy: $(rounded(initial_kinetic_energy(problem))) J",
-             "Largest crush: $(rounded(1e3 * result.crush_m)) mm at $(rounded(1e3 * result.crush_time_s)) ms",
-             force_text,
-             "Energy drift: $(percent_text(energy_drift(history)))"]
+    for tie in problem.ties
+        push!(lines, "Bonded: $(problem.parts[tie.main].name) and $(problem.parts[tie.secondary].name), $(length(tie.nodes)) nodes")
+    end
+    push!(lines, "Impact energy: $(rounded(initial_kinetic_energy(problem))) J")
+    crush_name = problem.has_wall ? "Largest crush" : "Largest part shortening"
+    push!(lines, "$(crush_name): $(rounded(1e3 * result.crush_m)) mm at $(rounded(1e3 * result.crush_time_s)) ms")
+    if result.mean_force_N !== nothing
+        force_text = "Mean crush force: $(rounded(1e-3 * result.mean_force_N)) kN"
+        if problem.theory_force_N !== nothing
+            difference = result.mean_force_N / problem.theory_force_N - 1
+            force_text *= " (folding theory, rough: $(rounded(1e-3 * problem.theory_force_N)) kN, difference $(percent_text(difference)))"
+        end
+        push!(lines, force_text)
+    end
+    push!(lines, "Energy drift: $(percent_text(energy_drift(history)))")
     if !isempty(result.frame_files)
         push!(lines, "Files: $(dirname(first(result.frame_files))) ($(length(result.frame_files)) VTK frames)")
     end
