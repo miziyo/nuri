@@ -475,7 +475,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Semiconductors & Converters","Converters","Average-Value Voltage Source Converter","ee_lib/Semiconductors & Converters/Converters/Average-Value Voltage Source Converter",""
 "Simscape Electrical","Semiconductors & Converters","Converters","Average-Value Voltage Source Converter (Three-Phase)","ee_lib/Semiconductors & Converters/Converters/Average-Value Voltage Source Converter (Three-Phase)",""
 "Simscape Electrical","Semiconductors & Converters","Converters","Average-Value DC-DC Converter","ee_lib/Semiconductors & Converters/Converters/Average-Value DC-DC Converter","lib_electrical/bench_average_converters (310a D1~D4)"
-"Simscape Electrical","Semiconductors & Converters","Converters","Bidirectional DC-DC Converter","ee_lib/Semiconductors & Converters/Converters/Bidirectional DC-DC Converter",""
+"Simscape Electrical","Semiconductors & Converters","Converters","Bidirectional DC-DC Converter","ee_lib/Semiconductors & Converters/Converters/Bidirectional DC-DC Converter","benchmarks/lib_electrical/bench_bidirectional_dc_dc.jl"
 "Simscape Electrical","Semiconductors & Converters","Converters","Boost Converter","ee_lib/Semiconductors & Converters/Converters/Boost Converter","benchmarks/lib_electrical/bench_dc_dc_converters.jl"
 "Simscape Electrical","Semiconductors & Converters","Converters","Buck Converter","ee_lib/Semiconductors & Converters/Converters/Buck Converter","benchmarks/lib_electrical/bench_dc_dc_converters.jl"
 "Simscape Electrical","Semiconductors & Converters","Converters","Buck-Boost Converter","ee_lib/Semiconductors & Converters/Converters/Buck-Boost Converter","benchmarks/lib_electrical/bench_dc_dc_converters.jl"
