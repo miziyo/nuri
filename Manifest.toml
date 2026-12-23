@@ -61,7 +61,7 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [[deps.NuriCAD]]
-deps = ["NuriGeometry", "TOML"]
+deps = ["LinearAlgebra", "NuriGeometry", "TOML"]
 path = "packages/NuriCAD"
 uuid = "4b923922-50a9-4338-9d0f-95fa2a4433e7"
 version = "0.1.0"

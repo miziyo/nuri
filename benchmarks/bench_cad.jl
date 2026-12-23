@@ -1,4 +1,4 @@
-# 150, 151. CAD 만들기: 부품 7개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
+# 150, 151, 154. CAD 만들기: 부품 8개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
 # 형상 엔진 (OpenCASCADE)은 저장소에 없다. 환경 변수 NURI_CAD_PYTHON이 없으면 돌리지 않고, 돌리지 않았다고 적는다.
 module CadBenchmark
 
@@ -40,6 +40,14 @@ pulley_volume_mm3() = pi * (40^2 - 10^2) * 20 - 48 * 2pi * (40 - 8 / 3) - 6 * pi
 
 # 상자: 바깥 − 속 + 나사 기둥 4개
 housing_volume_mm3() = 80 * 60 * 30 - 74 * 54 * 27 + 4 * (pi * 4^2 * 20 - pi * 1.5^2 * 15)
+
+# 흔들 팔: 반지름 12와 10인 두 원을 60 mm 떨어뜨려 접하는 선으로 감싼 넓이 − 구멍 2개, 두께 8
+function rocker_volume_mm3()
+    span, big, small = 60, 12, 10
+    lean = asin((big - small) / span)
+    outline = big^2 * (pi / 2 + lean) + small^2 * (pi / 2 - lean) + (big + small) * span * cos(lean)
+    return 8 * (outline - pi * 5^2 - pi * 3^2)
+end
 
 function build_example(name, directory, engine)
     return build_model(joinpath(EXAMPLES, "$(name).toml"); step_path=joinpath(directory, "$(name).step"), engine=engine)
@@ -116,7 +124,8 @@ end
                      ("ribbed_plate", ribbed_plate_volume_mm3()),
                      ("rounded_box", rounded_box_volume_mm3(4)),
                      ("pulley", pulley_volume_mm3()),
-                     ("housing", housing_volume_mm3())]
+                     ("housing", housing_volume_mm3()),
+                     ("rocker", rocker_volume_mm3())]
             for (name, expected) in parts
                 build = build_example(name, directory, engine)
                 @printf("CAD C1 %s volume_mm3=%.6f relative_error=%.2e faces=%d\n", name, build.volume_mm3,
