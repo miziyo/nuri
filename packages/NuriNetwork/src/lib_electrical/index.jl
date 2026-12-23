@@ -510,7 +510,8 @@ export HBridge, AverageValueVoltageSourceConverterThreePhase
 include("synchronous_machines_wound.jl")
 include("case_registry_311y.jl")
 
-export SynchronousMachineRoundRotor, SynchronousMachineSalientPole, SynchronousMachineModel1
+export SynchronousMachineRoundRotor, SynchronousMachineSalientPole, SynchronousMachineModel1,
+    SimplifiedSynchronousMachine
 
 # 작업 312a: Synchronous Machine Model 2.1, GENTPJ.
 include("synchronous_machines_subtransient.jl")

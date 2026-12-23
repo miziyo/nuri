@@ -380,3 +380,102 @@ end
     dx[view.states[speed_index + 1]] = speed_rad_s
     return nothing
 end
+
+"""
+    SimplifiedSynchronousMachine(; rated_power_VA=555e6, rated_voltage_V=24e3, frequency_Hz=60, pole_pairs=2,
+        parameterization=:si, resistance_Ohm=0.0519, inductance_H=8.2589e-4, resistance_pu=0.05, inductance_pu=0.3,
+        initial_currents_A=[0, 0, 0], initial_angle_rad=0)
+
+Simscape Electrical Simplified Synchronous Machine (전압원 뒤 R, L)다. 포트 (a, b, c, n, R, C), 입력 1은 내부 전압
+최댓값 E (상, SI [V]; `parameterization=:pu`이면 pu로 V_b = √(2/3) V_LL을 곱한다). θ_e = N θ_r:
+
+    e_k = E sin(θ_e − 2π(k − 1)/3),   L di_k/dt = e_k − (v_k − v_n) − R i_k   (상 전류는 기계에서 나감)
+    R 포트로 들어가는 토크 = Σ e_k i_k/ω (발전할 때 양, ω = ω_R − ω_C)
+
+PC Simscape 측정 (docs/problems/311y-pc-probe.md 2절)으로 E가 최댓값, θ_e = 0에서 v_a가 0에서 오르는 sin, 토크 식을
+확인했다. ω = 0이면 토크를 0으로 둔다 (Simscape는 0으로 나눔). pu 매개변수는 Z_b = V_LL²/S, L = X Z_b/ω_b다.
+열 포트, pu 출력, 부하 조류 시작은 없다.
+"""
+struct SimplifiedSynchronousMachine <: Component
+    pole_pairs::Int
+    emf_scale::Float64
+    resistance_Ohm::Float64
+    inductance_H::Float64
+    initial_states::Vector{Float64}
+end
+
+function SimplifiedSynchronousMachine(; rated_power_VA=555e6, rated_voltage_V=24e3, frequency_Hz=60, pole_pairs=2,
+        parameterization=:si, resistance_Ohm=0.0519, inductance_H=8.2589e-4, resistance_pu=0.05, inductance_pu=0.3,
+        initial_currents_A=[0, 0, 0], initial_angle_rad=0)
+    if pole_pairs < 1
+        throw(ArgumentError("pole_pairs must be at least 1"))
+    end
+    line_V = ee_positive_parameter(rated_voltage_V, :rated_voltage_V)
+    impedance_Ohm = line_V^2 / ee_positive_parameter(rated_power_VA, :rated_power_VA)
+    base_speed = 2pi * ee_positive_parameter(frequency_Hz, :frequency_Hz)
+    if parameterization == :si
+        resistance = ee_positive_parameter(resistance_Ohm, :resistance_Ohm)
+        inductance = ee_positive_parameter(inductance_H, :inductance_H)
+        scale = 1.0
+    elseif parameterization == :pu
+        resistance = ee_positive_parameter(resistance_pu, :resistance_pu) * impedance_Ohm
+        inductance = ee_positive_parameter(inductance_pu, :inductance_pu) * impedance_Ohm / base_speed
+        scale = sqrt(2 / 3) * line_V
+    else
+        throw(ArgumentError("parameterization must be :si or :pu"))
+    end
+    if length(initial_currents_A) != 3
+        throw(ArgumentError("initial_currents_A must have 3 entries"))
+    end
+    states = vcat(Float64.(collect(initial_currents_A)), finite_electrical_parameter(initial_angle_rad,
+        :initial_angle_rad))
+    return SimplifiedSynchronousMachine(Int(pole_pairs), scale, resistance, inductance, states)
+end
+
+port_domains(::SimplifiedSynchronousMachine) = (Electrical, Electrical, Electrical, Electrical, MechanicalRotational,
+    MechanicalRotational)
+component_inputs(::SimplifiedSynchronousMachine) = 1
+component_states(::SimplifiedSynchronousMachine) = 4
+initial_states(component::SimplifiedSynchronousMachine) = copy(component.initial_states)
+has_state_dependent_coefficients(::SimplifiedSynchronousMachine) = true
+
+# 상 k 내부 전압 e_k = E sin(θ_e − 2π(k − 1)/3).
+@inline function ee_simplified_emf(component::SimplifiedSynchronousMachine, view, point, phase)
+    angle_rad = component.pole_pairs * state(point, view, 4)
+    amplitude_V = component.emf_scale * input(point, view, 1)
+    return amplitude_V * sin(angle_rad - 2pi * (phase - 1) / 3)
+end
+
+@inline function evaluate!(residual, jacobian, component::SimplifiedSynchronousMachine, view, point, mode)
+    power_W = 0.0
+    total_A = 0.0
+    for phase in 1:3
+        current_A = state(point, view, phase)
+        add_flow!(residual, view, phase, -current_A)
+        total_A += current_A
+        power_W += ee_simplified_emf(component, view, point, phase) * current_A
+    end
+    add_flow!(residual, view, 4, total_A)
+    speed_rad_s = across(point, view, 5) - across(point, view, 6)
+    # 토크 = P/ω와 그 ω 편미분 −P/ω².
+    if speed_rad_s != 0
+        torque_N_m = power_W / speed_rad_s
+        slope = -torque_N_m / speed_rad_s
+        add_flow!(residual, view, 5, torque_N_m)
+        add_flow!(residual, view, 6, -torque_N_m)
+        stamp_conductance!(jacobian, view, 5, 6, slope)
+    end
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::SimplifiedSynchronousMachine, view, point, mode)
+    neutral_V = across(point, view, 4)
+    for phase in 1:3
+        current_A = state(point, view, phase)
+        terminal_V = across(point, view, phase) - neutral_V
+        dx[view.states[phase]] = (ee_simplified_emf(component, view, point, phase) - terminal_V -
+            component.resistance_Ohm * current_A) / component.inductance_H
+    end
+    dx[view.states[4]] = across(point, view, 5) - across(point, view, 6)
+    return nothing
+end
