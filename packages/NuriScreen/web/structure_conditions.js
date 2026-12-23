@@ -49,10 +49,15 @@ export const shaking = {
 };
 
 const isShaken = (app) => Boolean(app.case.data.base?.acceleration?.some((value) => value));
+// 일정한 하중 (steady)만 있으면 흔들리지 않는다. 화면 밖에서 적은 케이스는 부품 전체를 흔드는 힘 (body.gravity)을 쓰기도 한다.
+const hasShakingLoad = (app) => {
+  const { body } = app.case.data;
+  return loadsOf(app).some((entry) => !entry.steady) || Boolean(!body?.steady && body?.gravity?.some((value) => value));
+};
 
 function missingShaking(app) {
   return [...(app.case.data.analysis?.frequency_range ? [] : ['흔드는 진동수의 범위를 적으십시오.']), ...(fixedOf(app).length ? [] : ['고정할 면을 정하십시오.']),
-    ...(isShaken(app) || loadsOf(app).length ? [] : ['고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.'])];
+    ...(isShaken(app) || hasShakingLoad(app) ? [] : ['고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.'])];
 }
 
 // 풀기 전에 꼭 정할 것

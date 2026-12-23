@@ -209,8 +209,10 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
         end
     end
     push!(found, damping_check(result, decided("analysis.damping_ratio")))
-    return result.response.loaded_state === nothing ? found :
-           push!(found, record("name" => "steady_stress", "status" => "unknown", "text" => "일정한 하중의 응력은 최대 응력에 넣지 않았습니다."))
+    if result.has_steady_load
+        push!(found, record("name" => "steady_stress", "status" => "unknown", "text" => "일정한 하중의 응력은 최대 응력에 넣지 않았습니다."))
+    end
+    return found
 end
 
 # 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.

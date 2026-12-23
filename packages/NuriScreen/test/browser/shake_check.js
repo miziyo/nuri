@@ -54,6 +54,11 @@ async function main() {
       await conditions.getByRole('button', { name: '흔들기 해석 만들기' }).click();
       await conditions.getByText('흔드는 진동수의 범위를 적으십시오.').waitFor();
       await conditions.getByText('고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.').waitFor();
+      const isAsked = (data) => page.evaluate(async (data) => {
+        const { shaking } = await import('/structure_conditions.js');
+        return shaking.missing({ case: { data: { fixed: [{}], analysis: { frequency_range: [1, 2] }, ...data } } }).length > 0;
+      }, data);
+      assert.deepEqual([await isAsked({ body: { gravity: [0, 0, 9.8] } }), await isAsked({ body: { gravity: [0, 0, 9.8], steady: true } }), await isAsked({ load: [{ steady: true }] }), await isAsked({ load: [{}] })], [false, true, true, false]);
       await conditions.getByLabel('재질', { exact: true }).selectOption('S355');
       await written((data) => data.material?.density > 7000);
       if (!await conditions.getByLabel('영률').isVisible()) await conditions.getByText('값 보기와 고치기').click();

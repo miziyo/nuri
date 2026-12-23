@@ -206,6 +206,20 @@ end
         @test probed("displacement", amount("max_displacement")["location_m"])["value"] ≈ amount("max_displacement")["value"] rtol = 1e-3
         @test probed("von_mises", amount("max_von_mises")["location_m"])["value"] ≈ amount("max_von_mises")["value"] rtol = 0.05
     end
+    # 일정한 하중의 응력은 강성에 넣지 않아도 (load_stress = "off") 있다고 알리고 판정하지 않는다.
+    mktempdir() do folder
+        text = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", "density = 7800.0" => "density = 7800.0\nyield_strength = 355e6",
+                       r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\ndamping_ratio = 0.02\nload_stress = \"off\"\n[base]\nacceleration = [0.0, 0.0, 1.0]")
+        shape = "plate.step" => joinpath(REPOSITORY, "examples", "step", "plate_hole.step")
+        steady = "\n[[load]]\nface = \"x_max\"\nforce = [1.0e6, 0.0, 0.0]\nsteady = true\n"
+        steady_statuses = map((text, text * steady)) do case_text
+            write(joinpath(folder, "a.toml"), replace(case_text, shape))
+            case = NuriCore.load_case(joinpath(folder, "a.toml"))
+            checks = NuriOperations.result_checks(NuriOperations.NuriSolid3D.run_solid3d_harmonic_case(case))
+            return [check["status"] for check in checks if check["name"] == "steady_stress"]
+        end
+        @test steady_statuses == (String[], ["unknown"]) # "ok"가 아닌 근거가 있으면 judge_shaking이 판정하지 않는다.
+    end
     # 두 방향이 90° 어긋나 돌면서 떨리는 점도 가장 멀리 간 순간을 찾는다.
     for displacement in ((1.0 + 2.0im, 0.5im, -1.0 + 0.0im), (0.0im, 3.0 + 0.0im, 1.0im))
         size_at(turn) = sqrt(sum(value -> abs2(real(value * turn)), displacement))
