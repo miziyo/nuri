@@ -16,7 +16,8 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
 # 기준해 한계: 관측한 최대 오차는 DOPRI5 6.7e-11 (K2), BDF 4.8e-9 (K4)이고 한계는 그 약 2배다. 기준해는 따로 쓴
 # 연결표의 구간 아핀 식을 행렬 지수로 풀고 다이오드 사건을 이분법으로 찾은 것이다 (fixture 주석).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 1.5e-10, "BDF" => 1e-8)
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape 기록 (R2026a, PC, benchmarks/matlab/lib_electrical_converters_simscape.m): Simscape 관측 최대 7.8e-9 (K4), 한계는 그 약 2배다.
+const SIMSCAPE_LIMIT = 2e-8
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_dc_dc_converters_$(name).csv")

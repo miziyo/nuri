@@ -19,7 +19,8 @@ const METHODS = Dict("R1" => (STIFF,), "V2" => (STIFF,), "V1" => (DOPRI, STIFF))
 # (전환 때 di/dt ≈ 5e5 A/s). 기준해는 따로 쓴 연결표의 구간 아핀 식 + 다이오드 사건 이분법이다 (fixture 주석).
 const REFERENCE_LIMITS = Dict(("R1", "BDF") => 3.2e-6, ("V2", "BDF") => 3.2e-6, ("V1", "DOPRI5") => 2e-11,
     ("V1", "BDF") => 1.2e-9)
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape 기록 (R2026a, PC, benchmarks/matlab/lib_electrical_converters_simscape.m): Simscape 관측 최대 1.9e-6 (R1, V2; 기준해와 같은 다이오드 사건 위치 오차), 한계는 그 약 2배다.
+const SIMSCAPE_LIMIT = 4e-6
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_three_phase_converters_$(name).csv")

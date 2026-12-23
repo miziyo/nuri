@@ -7,16 +7,17 @@ part_names(converter) = [part[1] for part in NuriNetwork.composite_parts(convert
 @testset "311d Electrical Buck, Boost, Buck-Boost Converter" begin
     @testset "1. 회로 배치" begin
         buck = BuckConverter()
-        @test part_names(buck) == ["switch", "diode", "inductor", "capacitor", "common"]
-        @test NuriNetwork.composite_parts(buck)[2][3] == (2, "a")
+        @test part_names(buck) == ["switch", "switch_diode", "diode", "inductor", "capacitor", "common"]
+        @test NuriNetwork.composite_parts(buck)[3][3] == (2, "a")
+        @test length(part_names(BuckConverter(; protection_diode=false))) == 5
         @test length(NuriNetwork.composite_port_domains(buck)) == 4
         synchronous = BuckConverter(; modeling=:synchronous, snubber=:rc)
         @test part_names(synchronous)[1:3] == ["switch_1", "switch_1_diode", "switch_1_snubber"]
         @test length(part_names(BuckConverter(; modeling=:synchronous, protection_diode=false))) == 5
         boost = BoostConverter()
-        @test NuriNetwork.composite_parts(boost)[3][3] == ("a", 3)
+        @test NuriNetwork.composite_parts(boost)[4][3] == ("a", 3)
         inverting = BuckBoostConverter()
-        @test NuriNetwork.composite_parts(inverting)[3][3] == (3, "a")
+        @test NuriNetwork.composite_parts(inverting)[4][3] == (3, "a")
         four = BuckBoostConverter(; modeling=:four_switch)
         @test count(name -> startswith(name, "switch_") && !endswith(name, "diode"), part_names(four)) == 4
         # GTO·사이리스터는 켜는 문턱으로 V_gt를 쓴다.

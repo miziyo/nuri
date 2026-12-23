@@ -60,14 +60,14 @@ function bridge_case_system(name)
                 "m$phase", "ground")
         end
         add_block!(system, "net", NetworkBlock(network))
-        # 입력 순서: 위 a, b, c, 아래 a, b, c.
+        # 입력 순서: 상마다 위, 아래 (aH, aL, bH, bL, cH, cL).
         for (k, offset) in enumerate(PHASE_OFFSETS)
             add_block!(system, "upper_$k", SineWave(; amplitude=10.0, bias=7.0, frequency_Hz=GRID.frequency_Hz,
                 phase_rad=offset))
             add_block!(system, "lower_$k", SineWave(; amplitude=-10.0, bias=5.0, frequency_Hz=GRID.frequency_Hz,
                 phase_rad=offset))
-            connect!(system, ("upper_$k", 1), ("net", k))
-            connect!(system, ("lower_$k", 1), ("net", 3 + k))
+            connect!(system, ("upper_$k", 1), ("net", 2 * k - 1))
+            connect!(system, ("lower_$k", 1), ("net", 2 * k))
         end
         return system
     end
@@ -125,18 +125,15 @@ function BridgeCircuit(name)
             push!(elements, (:R, INVERTER.R, k, 20 + k))
             push!(elements, (:L, INVERTER.L, 20 + k, 0))
         end
+        # 게이트 순서: 상마다 위, 아래 (aH, aL, bH, bL, cH, cL).
         for k in 1:3
-            push!(elements, (:S, k, 4, k))
+            push!(elements, (:S, 2 * k - 1, 4, k))
             push!(elements, (:D, k, 4))
-        end
-        for k in 1:3
-            push!(elements, (:S, 3 + k, k, 0))
+            push!(elements, (:S, 2 * k, k, 0))
             push!(elements, (:D, 0, k))
         end
         for offset in PHASE_OFFSETS
             push!(gates, t -> 10 * sin(omega * t + offset) + 7)
-        end
-        for offset in PHASE_OFFSETS
             push!(gates, t -> -10 * sin(omega * t + offset) + 5)
         end
     else
