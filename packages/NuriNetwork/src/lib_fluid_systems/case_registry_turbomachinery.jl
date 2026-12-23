@@ -1,4 +1,4 @@
-# 작업 506, 506b, 507: 터보 기계와 열교환기 열전달 부품을 케이스 파일 (CLI) 부품 type으로 등록한다.
+# 작업 506, 506b, 507: 터보 기계와 열교환기 열전달·인터페이스 부품을 케이스 파일 (CLI) 부품 type으로 등록한다.
 # 케이스 키는 Julia 생성자의 키워드 이름과 같다 (Simscape 원본이 보호되어 내부 매개변수 이름을 확인할 수 없다).
 # 값은 SI 단위다. 문자열 값을 받는 선택 키워드는 Symbol로 바꾼다.
 
@@ -48,3 +48,24 @@ register_network_component!("entu_heat_transfer", ENTUHeatTransfer,
 register_network_component!("specific_dissipation_heat_transfer", SpecificDissipationHeatTransfer,
     identity_case_mapping((:mass_flow_1_table_kg_s, :mass_flow_2_table_kg_s, :dissipation_table_kW_K,
         :threshold_mass_flow_kg_s)))
+
+const HEAT_EXCHANGER_FLOW_CASE_KEYWORDS = (:area_m2, :hydraulic_diameter_m, :laminar_reynolds, :turbulent_reynolds,
+    :loss_spec, :loss_coefficient, :length_m, :added_length_m, :roughness_m, :shape_factor, :friction_reynolds,
+    :friction_factors, :euler_reynolds, :euler_numbers, :heat_spec, :heat_coefficient_W_m2K, :heat_transfer_area_m2,
+    :heat_transfer_length_m, :laminar_nusselt, :colburn_reynolds, :colburn_factors, :nusselt_reynolds,
+    :nusselt_prandtl, :nusselt_table)
+const SPECIFIC_DISSIPATION_FLOW_CASE_KEYWORDS = (:area_m2, :mass_flows_kg_s, :pressure_drops_Pa,
+    :reference_temperature_K, :reference_pressure_Pa)
+const INTERFACE_CASE_KEYWORDS = (:volume_m3, :initial_pressure_Pa, :initial_temperature_K)
+
+register_network_component!("heat_exchanger_interface_g", HeatExchangerInterfaceG,
+    identity_case_mapping((INTERFACE_CASE_KEYWORDS..., :threshold_kg_s, HEAT_EXCHANGER_FLOW_CASE_KEYWORDS...));
+    symbol_keywords=(:loss_spec, :heat_spec))
+register_network_component!("heat_exchanger_interface_tl", HeatExchangerInterfaceTL,
+    identity_case_mapping((INTERFACE_CASE_KEYWORDS..., HEAT_EXCHANGER_FLOW_CASE_KEYWORDS...));
+    symbol_keywords=(:loss_spec, :heat_spec))
+register_network_component!("specific_dissipation_heat_exchanger_interface_g", SpecificDissipationHeatExchangerInterfaceG,
+    identity_case_mapping((INTERFACE_CASE_KEYWORDS..., :threshold_kg_s, SPECIFIC_DISSIPATION_FLOW_CASE_KEYWORDS...)))
+register_network_component!("specific_dissipation_heat_exchanger_interface_tl",
+    SpecificDissipationHeatExchangerInterfaceTL,
+    identity_case_mapping((INTERFACE_CASE_KEYWORDS..., :threshold_kg_s, SPECIFIC_DISSIPATION_FLOW_CASE_KEYWORDS...)))
