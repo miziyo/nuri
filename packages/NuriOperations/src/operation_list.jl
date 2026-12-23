@@ -119,6 +119,8 @@ function register_assembly_operations!()
     register_operation!(Operation("assembly_build", "맞춤을 풀어 부품마다 입체가 하나씩 있는 STEP을 만들고, 서로 파고든 부품과 겹친 부피를 알려 준다. 접촉 해석 (solid3d_contact)이 이 STEP을 읽는다. 모델 파일을 고친 부품은 먼저 다시 만든다.",
         [path_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 조립품 파일 옆의 같은 이름"),
          InputField("find_overlaps", :boolean, "겹친 부품을 찾는다. 부품이 많으면 오래 걸린다"; default=true)], assembly_build; read_only=false))
+    register_operation!(Operation("contact_find", "조립품에서 맞닿은 (touching), 겹친 (overlapping, 억지 끼움), 가까운 (near) 부품의 쌍과 그 면, 틈, 넓이를 찾는다. 접촉 해석의 [[contact]]를 적기 전에 부른다. automatic은 [[contact]]에 적지 않으면 툴이 하는 일이다 (bonded: 붙임, none: 잇지 않음). 겹친 쌍을 붙이면 조이는 압력이 생기지 않는다.",
+        [InputField("path", :string, "입체가 여럿인 STEP이나 접촉 해석의 케이스 파일"; required=true)], contact_find; read_only=true))
 end
 
 function __init__()

@@ -71,7 +71,8 @@ function surface_value(described, arrays, vertices, weights)
     end
     base = get(described, "base", nothing)
     if base === nothing && any(vertex -> stored[vertex] == NO_VALUE, vertices)
-        return record("name" => name, "value" => nothing, "unit" => described["unit"], "message" => "지운 작은 특징이라 값이 없습니다")
+        message = name == "contact_pressure" ? "다른 부품과 맞닿지 않은 자리라서 값이 없습니다" : "지운 작은 특징이라 값이 없습니다"
+        return record("name" => name, "value" => nothing, "unit" => described["unit"], "message" => message)
     end
     value = sum(weights[corner] * stored[vertices[corner]] for corner in 1:3) + something(base, 0.0)
     # 판정에서 뺀 자리의 응력은 요소를 줄이면 끝없이 커진다.

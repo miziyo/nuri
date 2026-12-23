@@ -186,6 +186,46 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test result.displacement_change < 0.02
         text = solid3d_contact_summary(result)
         @test occursin("inner", text) && occursin("frictionless", text)
+        @test NuriSolid3D.mean_pressure_pa(contact) ≈ mean_pa rtol = 1e-10
+        @test length(result.stress_changes) == 2 && all(change -> 0 <= change < 0.2, result.stress_changes)
+        # 표면의 한 점에서 읽은 압력: 두 부품에서 같고, 맞닿지 않은 바깥 면에는 값이 없다.
+        direction = (cosd(45), sind(45), 0.0)
+        on_circle(radius_m) = (radius_m * direction[1], radius_m * direction[2], 0.005)
+        inner, outer = [NuriSolid3D.ContactPressureSampler(result.solution, part) for part in 1:2]
+        @test NuriSolid3D.contact_pressure_at(inner, on_circle(0.03), direction) ≈ mean_pa rtol = 0.05
+        @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.03), .-direction) ≈ mean_pa rtol = 0.05
+        @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.03), direction) === nothing
+        @test NuriSolid3D.contact_pressure_at(outer, on_circle(0.045), direction) === nothing
+    end
+
+    @testset "풀기 전에 맞닿은 부품 찾기" begin
+        # 재료가 없어도 찾는다.
+        names, face_counts, pairs = NuriSolid3D.touching_parts(Dict{String, Any}("geometry" => Dict{String, Any}("step" => PRESS_FIT)))
+        @test length(names) == 2
+        @test face_counts == [6, 6]
+        pair = only(pairs)
+        @test (pair.part_a, pair.part_b, pair.state) == (1, 2, :overlapping)
+        @test pair.lowest_gap_m ≈ -3e-5 rtol = 0.02
+        @test pair.area_m2 ≈ pi / 2 * 0.03 * 0.01 rtol = 0.02
+        @test length(pair.faces_a) == 1 && length(pair.faces_b) == 1
+        # 자동 설정은 풀기 전에도 접촉마다 나온다.
+        settings = NuriSolid3D.contact_settings(press_fit_case().params)
+        @test ["contact.1.search_distance", "mesh.element_size"] ⊆ [decision.name for decision in settings.decisions]
+    end
+
+    # 볼트와 너트의 나사처럼 일부러 겹쳐 그린 자리도 붙인다. 찾는 거리를 적으면 그 거리만 본다.
+    @testset "겹친 부품 붙이기" begin
+        overlapped = Any[block("lower", [0.05, 0.05, 0.05]), block("upper", [0.05, 0.05, 0.145])]
+        bonded(; extra...) = Any[merge(Dict{String, Any}("parts" => ["lower", "upper"], "type" => "bonded"),
+                                       Dict{String, Any}(string(key) => value for (key, value) in extra))]
+        for contact in (Any[], bonded())
+            result = run_solid3d_contact_case(blocks_case(; part=overlapped, contact=contact))
+            summary = only(result.solution.contacts)
+            @test summary.pair.kind == :bonded
+            @test contact_area(summary.pair) ≈ 0.01 rtol = 1e-6
+            @test abs(summary.force_n[3]) ≈ 1e5 rtol = 1e-3
+        end
+        @test_throws ArgumentError run_solid3d_contact_case(blocks_case(; part=overlapped, contact=bonded(search_distance=1e-3)))
     end
 
     @testset "자동으로 붙이기와 VTK" begin

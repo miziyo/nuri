@@ -8,7 +8,7 @@ import { readArrays } from './view3d.js';
 import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 
 // 이름: [제목, 화면의 단위, 단위의 크기, 화면의 0에 해당하는 값]
-const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], temperature: ['온도', '°C', 1, KELVIN],
+const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN],
   speed: ['단면의 속도', 'm/s', 1, 0], pressure: ['단면의 압력', 'Pa', 1, 0], wall_pressure: ['벽의 압력', 'Pa', 1, 0] };
 const SECTION_FIELDS = ['speed', 'pressure']; // 3D 표본을 잘라서 그리는 값
 const MODE = ['움직임 (가장 큰 곳이 1)', '', 1, 0]; // mode_1, mode_2, …: 진동 모양. 크기에는 뜻이 없다.
@@ -197,7 +197,7 @@ export class ResultView {
     this.legend.replaceChildren(make('strong', {}, title), make('span', { className: 'ramp' }),
       make('span', { className: 'ticks' }, ...[1, 0.75, 0.5, 0.25, 0].map((share) => make('span', {}, `${short(shownValue(lowest + share * limit), digits)}${share === 1 ? ` ${unit}` : ''}`))),
       ...(hasOver ? [make('span', { className: 'over' }), make('span', {}, '판정에서 뺀 자리')] : []),
-      ...(values.some((value) => value < 0) ? [make('span', { className: 'missing' }), make('span', {}, '값이 없음 (지운 특징)')] : []));
+      ...(values.some((value) => value < 0) ? [make('span', { className: 'missing' }), make('span', {}, name === 'contact_pressure' ? '맞닿지 않은 면' : '값이 없음 (지운 특징)')] : []));
     this.legend.hidden = false;
     this.app.showLabels();
   }

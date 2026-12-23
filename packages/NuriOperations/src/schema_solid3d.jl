@@ -75,6 +75,8 @@ solid_goal_key() = table("goal", [
 ], "특징을 지울 때 지킬 관심 값"; selector="type",
     variants=["displacement" => variant("direction"), "stress_pnorm" => variant(; optional=["exponent"])])
 
+solid_criteria_key() = table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다")
+
 on_off_key(name, text; default="auto") = choice(name, ["auto", "off", "on"], text; default=default)
 
 nonlinear_keys() = [
@@ -125,8 +127,7 @@ function register_solid_schemas!()
     static_keys = [
         geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
-        table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
-        solid_goal_key(), defeaturing_key(), protect_key(), output,
+        solid_criteria_key(), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
@@ -160,7 +161,7 @@ function register_solid_schemas!()
     contact_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
-        assembly_keys()..., output,
+        solid_criteria_key(), assembly_keys()..., output,
     ]
     register_case_schemas!("solid3d_static", [CaseSchema("solid3d_static", "", "부품 하나의 정적 구조 해석: 변위, 응력, 좌굴, 큰 변형",
                                                          static_keys, "examples/solid3d/plate_hole_pull.toml")])

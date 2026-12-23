@@ -30,7 +30,7 @@ export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, o
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
 export SolidAssembly, with_loads, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
-export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary
+export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, TouchingParts, touching_parts
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
 export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
@@ -64,6 +64,7 @@ include("buckling.jl")
 include("static_analysis.jl")
 include("eigen_solver.jl")
 include("contact.jl")
+include("contact_fields.jl")
 include("bolt.jl")
 include("assembly.jl")
 include("modal.jl")
@@ -72,6 +73,7 @@ include("case_solver.jl")
 include("vtk.jl")
 include("size_check.jl")
 include("contact_case.jl")
+include("touching_parts.jl")
 include("modal_case.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
