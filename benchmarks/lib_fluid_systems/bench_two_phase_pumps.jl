@@ -11,8 +11,6 @@ using .TwoPhasePumpsFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생기면 측정값의 4배로 정한다. 그 전에는 비교하지 않는다.
-const TWO_PHASE_PUMPS_SIMSCAPE_LIMIT = 1e-6
 
 @testset "510. 2상 유체 펌프 Q1–Q3" begin
     for name in TWO_PHASE_PUMPS_MODELS
@@ -36,7 +34,7 @@ const TWO_PHASE_PUMPS_SIMSCAPE_LIMIT = 1e-6
                 if rtol == 1e-10 && !isnothing(simscape)
                     simscape_error = two_phase_pumps_relative_error(outputs, simscape.outputs)
                     simscape_field = @sprintf("%.9e", simscape_error)
-                    @test simscape_error <= TWO_PHASE_PUMPS_SIMSCAPE_LIMIT
+                    @test simscape_error <= getproperty(TWO_PHASE_PUMPS_SIMSCAPE_LIMITS, Symbol(name))
                 end
                 @printf("TWO_PHASE_PUMPS %s %s rtol=%.0e reference=%.9e simscape=%s\n", name, label, rtol,
                     reference_error, simscape_field)

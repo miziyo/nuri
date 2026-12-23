@@ -14,6 +14,7 @@ using NuriODE: BDF
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!, simulate
 
 export TWO_PHASE_PUMPS_MODELS, TWO_PHASE_PUMPS_STEPS, TWO_PHASE_PUMPS_END_S, TWO_PHASE_PUMPS_REFERENCE_LIMITS,
+    TWO_PHASE_PUMPS_SIMSCAPE_LIMITS,
     TWO_PHASE_PUMP_SPEED, TWO_PHASE_PUMP_DISPLACEMENT, CENTRIFUGAL_PUMP_SPEED, build_two_phase_pumps_network, build_two_phase_pumps_system,
     two_phase_pumps_reference, two_phase_pumps_simscape, two_phase_pumps_relative_error
 
@@ -29,10 +30,13 @@ const TWO_PHASE_PUMP_DISPLACEMENT = (2e-6, 4e-6, 2.0)
 const CENTRIFUGAL_PUMP_SPEED = (60.0, 185.0, 1.0)
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-# 측정값 (2026-12-23)의 4배를 유효숫자 한 자리로 올림했다. rtol 1e-10은 모두 2.6e-10–3.6e-10이다.
-const TWO_PHASE_PUMPS_REFERENCE_LIMITS = (Q1=((7e-6, 5e-8, 2e-9), (4e-6, 4e-8, 2e-9), (7e-6, 2e-7, 2e-9)),
-    Q2=((5e-6, 4e-8, 2e-9), (2e-6, 8e-8, 2e-9), (2e-5, 2e-7, 2e-9)),
+# 측정값 (2026-12-23, 밀도·점성 평균을 Simscape 꼴로 고친 뒤)의 4배를 유효숫자 한 자리로 올림했다.
+const TWO_PHASE_PUMPS_REFERENCE_LIMITS = (Q1=((7e-6, 5e-8, 2e-9), (4e-6, 5e-8, 2e-9), (8e-6, 4e-7, 2e-9)),
+    Q2=((5e-6, 4e-8, 2e-9), (5e-6, 7e-8, 2e-9), (7e-6, 9e-8, 2e-9)),
     Q3=(nothing, (2e-5, 3e-7, 3e-9), (3e-5, 3e-7, 3e-9)))
+# Simscape 기록 (PC R2026a, PR 242)과 비교하는 한계 (rtol 1e-10). 측정 최대 Q1 5.0e-7, Q2 4.8e-7, Q3 1.2e-6의 4배를 올림했다.
+# 남은 최대 차이는 모두 u_b 행이다 (절대 2.4e-6 J/kg 이하, 변동 폭이 작아 상대값이 커진다).
+const TWO_PHASE_PUMPS_SIMSCAPE_LIMITS = (Q1=3e-6, Q2=2e-6, Q3=5e-6)
 # Q3는 DOPRI5를 돌리지 않는다. 원심 펌프 곡선은 q ≤ 0에서 평평해 ∂Δp/∂ṁ = 0이다. 체적실 압력 p_b가 차단 양정을 넘는
 # 시험 단계 상태에서 ṁ이 정해지지 않아 회로망 행렬이 특이해진다 (BDF, NDF는 그런 시험 상태를 만들지 않는다).
 

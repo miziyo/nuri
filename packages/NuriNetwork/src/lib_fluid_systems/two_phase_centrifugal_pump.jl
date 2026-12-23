@@ -65,7 +65,7 @@ end
     pressure_a = variables[1]
     pressure_b = variables[3]
     mass_flow = variables[5]
-    inlet_density, _ = two_phase_pump_port_properties(fluid, pressure_a, variables[2])
+    inlet_density = two_phase_pump_port_properties(fluid, pressure_a, variables[2])
     speed = curve.orientation_sign * (variables[9] - variables[10])
     pressure_gain, torque = centrifugal_pump_pressure_torque(curve, mass_flow / inlet_density, speed, inlet_density)
 

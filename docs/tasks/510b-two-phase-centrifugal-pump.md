@@ -4,7 +4,7 @@
 파일: `packages/NuriNetwork/src/lib_fluid_systems/two_phase_centrifugal_pump.jl`.
 
 - 곡선 식 (해석, 1-D 표, 2-D 표, 상사 법칙, 지름 비, 방향)은 원심 펌프 (IL, TL) (503e)와 같다 (`centrifugal_pump_pressure_torque`).
-- p_B − p_A = Δp(q, ω, ρ_A), q = ṁ/ρ_A. ρ_A는 포트 A 절점의 밀도 (ũ ≤ 0으로 잘라 읽는다, 510a와 같다). TL 펌프는 포트 A 밀도였다 (추정).
+- p_B − p_A = Δp(q, ω, ρ_A), q = ṁ/ρ_A. ρ_A는 포트 A 절점의 밀도 (ũ ≤ 0으로 잘라 읽는다, 510a와 같다). PC Simscape 기록으로 확인했다 (Q3 1.2e-6).
 - 에너지: Φ_A + Φ_B + (p_B − p_A) ṁ/ρ_A = 0. 포트 대류는 2상 공통 식.
 - 시작값: ṁ = 1000 kg/m³ × 공칭 유량. Newton이 양의 ṁ을 음으로 보내는 걸음은 ṁ을 반으로 줄이는 걸음으로 바꾼다 (곡선이 q ≤ 0에서 평평).
 - 없음: 운전 범위 검사, 액체 검사.
@@ -13,6 +13,7 @@
 
 1. 단위 시험 (two_phase_pumps.jl 5번): 곡선 식 잔차 rtol 1e-12, 에너지 행, 야코비안, 시험 모델 Q3 기록으로 다시 계산한 Δp (1e-9)와 τ (1e-10).
 2. 벤치마크 Q3 (two_phase_pumps_fixtures.jl): 기준해 BDF rtol 1e-12, BDF와 NDF만 (DOPRI5는 시험 단계 상태에서 행렬이 특이).
+   Simscape 기록 benchmarks/data/simscape_lib_fluid_systems_two_phase_pumps_Q3.csv, 한계 5e-6 (측정 1.2e-6).
 3. 케이스 파일 type: centrifugal_pump_2p.
 
 ## 알려진 한계
