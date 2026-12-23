@@ -111,6 +111,10 @@ function internal_flow_keys()
             choice("mode", ["auto", "steady", "transient"], "자동: time_profile이 있으면 transient"; default="auto"),
             cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
         ], "시간"),
+        table("turbulence", [
+            choice("model", ["auto", "realizable_k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자, 온도 없음이고 레이놀즈 수가 2300보다 크면 켠다"; default="auto"),
+            number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
+        ], "난류"),
         table("report", [
             report_point_keys();
             tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0])], "벽이 받는 힘과 토크")
@@ -172,7 +176,7 @@ end
 function register_flow_schemas!()
     register_case_schemas!("flow3d", [
         CaseSchema("flow3d", "external", "상자 안에 놓인 몸 둘레의 층류. 힘과 압력을 잰다", external_flow_keys(), "examples/flow3d/dfg_3d_1z.toml"),
-        CaseSchema("flow3d", "internal", "형상 안을 흐르는 층류 (관, 탱크, 냉각판). [[port]]나 [[wall]]을 적거나, STEP이나 STL만 적고 [domain]과 [boundary]를 적지 않으면 이 갈래다. 온도도 풀 수 있다",
+        CaseSchema("flow3d", "internal", "형상 안을 흐르는 층류와 난류 (관, 탱크, 냉각판). [[port]]나 [[wall]]을 적거나, STEP이나 STL만 적고 [domain]과 [boundary]를 적지 않으면 이 갈래다. 온도도 풀 수 있다",
                    internal_flow_keys(), "examples/flow3d/pipe_tee.toml"),
         CaseSchema("flow3d", "free_surface", "물과 공기의 경계가 움직이는 흐름 (파도, 탱크, 떠 있는 몸). [free_surface]를 적으면 이 갈래다",
                    free_surface_keys(), "examples/flow3d/dam_break_obstacle.toml"),
