@@ -75,6 +75,7 @@ include("size_check.jl")
 include("contact_case.jl")
 include("touching_parts.jl")
 include("modal_case.jl")
+include("vibration_stress.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
 
