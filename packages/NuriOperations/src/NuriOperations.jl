@@ -2,6 +2,7 @@
 # 에이전트, CLI, 화면이 함께 부르는 조작 목록 하나를 둔다. 조작은 케이스 파일과 실행 폴더만 다룬다.
 module NuriOperations
 
+using Base64: base64encode
 using Dates
 using FileWatching.Pidfile: mkpidlock
 using LinearAlgebra

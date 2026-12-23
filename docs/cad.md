@@ -24,7 +24,7 @@ OpenCASCADE의 라이선스는 LGPL 2.1과 예외 조항이다. Nuri는 따로 �
 
 1. `feature describe`로 쓸 수 있는 작업과 예제를 본다.
 2. `model create`로 모델 파일을 쓴다. 편집기로 써도 된다.
-3. `model build`로 STEP을 만든다. 부피와 크기가 뜻한 값인지 확인한다.
+3. `model build`로 STEP을 만든다. 부피와 크기가 뜻한 값인지 확인한다. `shape image`로 그림도 본다 (면마다 번호가 적힌 PNG, 뒤쪽은 `--view opposite`).
 4. 답에 나온 면 이름으로 해석 케이스를 쓴다: `faces = ["bolt.1.wall"]`.
 5. 치수를 바꾸려면 `parameter set`, 그다음 `model build`를 부른다. 케이스는 그대로 다시 푼다.
 

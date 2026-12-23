@@ -41,7 +41,7 @@ function stored_mesh(project::Project, name, table)
     if !isfile(description) || !isfile(joinpath(folder, "$(key).bin"))
         shape = NuriGeometry.shape_from_table(table; base_directory=project.root)
         NuriOperations.ignore_own_folder(NuriOperations.project_path(project, ".nuri"))
-        drop_old_meshes(folder)
+        drop_old_views(folder, ".json")
         write_mesh(folder, key, shape)
     end
     object = NuriOperations.parse_json(read(description, String))
@@ -75,11 +75,12 @@ function write_mesh(folder, key, shape)
     NuriOperations.write_whole(joinpath(folder, "$(key).json"), NuriOperations.json_text(object))
 end
 
-function drop_old_meshes(folder)
+# 저장한 것이 많으면 오래된 것부터 지운다. extension은 세는 파일의 끝 (.json 또는 .png)이다.
+function drop_old_views(folder, extension)
     if !isdir(folder)
         return
     end
-    descriptions = filter!(name -> endswith(name, ".json"), readdir(folder))
+    descriptions = filter!(name -> endswith(name, extension), readdir(folder))
     sort!(descriptions; by=name -> mtime(joinpath(folder, name)))
     for name in descriptions[1:max(0, length(descriptions) + 1 - LONGEST_MESH_CACHE)]
         rm(joinpath(folder, name); force=true)
