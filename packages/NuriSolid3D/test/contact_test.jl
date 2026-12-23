@@ -5,6 +5,8 @@ using Test
 using NuriCore
 using NuriGeometry
 using NuriSolid3D
+using LinearAlgebra
+using SparseArrays
 
 const E = 200e9
 
@@ -128,6 +130,31 @@ end
         # 모든 점에서 접선 응력은 μp를 넘지 않는다.
         for (pressures, shears) in zip(dragged.pressures_pa, dragged.shear_pa), (pressure_pa, shear_pa) in zip(pressures, shears)
             @test hypot(shear_pa...) <= coefficient * pressure_pa * (1 + 1e-9)
+        end
+    end
+
+    @testset "앞의 분해를 다시 쓰는 풀이" begin
+        # 볼트의 조인 길이 하나가 붙은 대칭 행렬. 강성을 조금 바꾸면 앞의 분해로, 많이 바꾸면 새로 분해해서 푼다.
+        count = 200
+        line = spdiagm(0 => fill(2.1, count), 1 => fill(-1.0, count - 1), -1 => fill(-1.0, count - 1))
+        base = kron(line, sparse([2.0 0.5 0.0; 0.5 1.0 0.0; 0.0 0.0 1.0]))
+        size_u = size(base, 1)
+        couplings = reshape([k <= 6 ? -0.1 : 0.0 for k in 1:size_u], :, 1)
+        tangent_with(added) = NuriSolid3D.ContactTangent(base + spdiagm(0 => added), couplings, fill(3.0, 1, 1))
+        full(tangent) = [Matrix(tangent.stiffness) tangent.couplings; transpose(tangent.couplings) tangent.bolt_stiffness]
+        solver = NuriSolid3D.TangentSolver(MultifrontalLDLT(), NuriSolid3D.elimination_plan(MultifrontalLDLT(), base), nothing)
+        rhs = sin.(1:(size_u + 1))
+        is_near = 1:size_u .<= 9
+        for (added, is_new) in ((zeros(size_u), true), (0.5 .* is_near, false), (1e3 .* rand(size_u), true))
+            tangent = tangent_with(added)
+            before = solver.last_factored
+            solution = NuriSolid3D.solve_tangent!(solver, tangent, rhs, true, NuriSolid3D.EXACT_DIRECTION_TOLERANCE)
+            @test (solver.last_factored !== before) == is_new
+            @test solution ≈ full(tangent) \ rhs rtol = 1e-9
+            @test NuriSolid3D.tangent_product(tangent, solution, true) ≈ rhs rtol = 1e-9
+            fixed = NuriSolid3D.solve_tangent!(solver, tangent, rhs, false, NuriSolid3D.EXACT_DIRECTION_TOLERANCE)
+            @test fixed[1:size_u] ≈ Matrix(tangent.stiffness) \ rhs[1:size_u] rtol = 1e-9
+            @test fixed[end] == 0
         end
     end
 
