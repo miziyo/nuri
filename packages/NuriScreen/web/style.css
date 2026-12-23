@@ -112,8 +112,9 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .theme-row > input[type="text"] { flex: 1 1 5em; width: 5em; }
 .theme-row > button { white-space: nowrap; padding-inline: calc(var(--space) * .6); }
 .card { display: flex; flex-direction: column; gap: calc(var(--space) * .5); padding: calc(var(--space) * .75); border: 1px solid var(--line); border-left: 4px solid var(--card-color, var(--line)); border-radius: var(--corner); }
-.card.fixed { --card-color: var(--face-fixed); }
-.card.load { --card-color: var(--face-load); }
+.card.fixed, .card.temperature { --card-color: var(--face-fixed); }
+.card.load, .card.heat_flux { --card-color: var(--face-load); }
+.card.convection { --card-color: var(--face-cooled); }
 .todo { padding-left: 1.2em; }
 summary { cursor: pointer; }
 details > * + * { margin-top: calc(var(--space) * .5); }

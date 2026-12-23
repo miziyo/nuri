@@ -65,14 +65,14 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
 | `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
-| `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도와 출처 | 없음 |
+| `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도, 열전도율, 비열과 출처 | 없음 |
 | `case_settings` | 자동으로 둘 수 있는 설정: 툴이 고른 값, 이유, 사용자가 정했는지 | 없음 |
 | `case_history` | 케이스를 누가 언제 어떻게 고쳤는지 | 없음 |
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태. `run_list`에 `path`를 주면 지금 내용을 푼 것인지 (`is_current`)도 준다 | 없음 |
 | `result_read` | 결과: 판정 (`judgement`), 믿을 근거 (`checks`), 값, 경고 | 없음 |
-| `result_field` | 화면에 그릴 표면의 응력과 변위. 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
+| `result_field` | 화면에 그릴 표면의 값 (응력과 변위, 온도). 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
 | `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
 | `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
 | `file_watch`, `shape_mesh` | 화면이 쓰는 조작: 파일이 바뀌기를 기다리고, 형상을 삼각형으로 바꾼다 | 없음 (`.nuri/view/`에 사본) |
