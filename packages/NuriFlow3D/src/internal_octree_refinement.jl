@@ -83,7 +83,12 @@ function solve_refined_octree(simulation::InternalOctreeSimulation, finest_m::Re
             break
         end
         union!(more, chosen)
-        finer = InternalOctreeSimulation(region, internal_octree(region, finest_m; cells_across=cells_across, buffer_cells=buffer_cells, more=more); settings...)
+        tree = internal_octree(region, finest_m; cells_across=cells_across, buffer_cells=buffer_cells, more=more)
+        # 큰 풀이를 만들고 버리지 않게, 중심이 유체에 있는 칸을 먼저 센다.
+        if cell_limit < typemax(Int) && fluid_leaf_count(region, tree) > cell_limit
+            break
+        end
+        finer = InternalOctreeSimulation(region, tree; settings...)
         if count(finer.grid.active_cells) > cell_limit
             break
         end
