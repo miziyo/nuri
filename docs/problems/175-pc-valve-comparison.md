@@ -106,10 +106,7 @@
 
 ## 비교하지 못한 것
 
-| 대상 | 이유 |
-|---|---|
-| Spool Orifice Flow Force (IL) | 이번 묶음에서 기록하지 않았다. 힘 신호를 읽는 회로가 따로 필요하다 |
-| Proportional Valve Actuator | 물리 신호만 있는 블록이라 이 회로로 풀 수 없다. 이번에 만들지 않았다 |
+없다. Spool Orifice Flow Force (IL)와 Proportional Valve Actuator는 7차에서 기록했다 (`176-pc-remaining-comparison.md`).
 
 ## 겪은 문제
 

@@ -1,0 +1,22 @@
+# 작업 176: 기준점 블록, Neutral Port, 비례 밸브 작동기처럼 다른 벤치마크에 Simscape 비교가 없던 블록을 기록과 비교한다.
+# 사례와 회로는 benchmarks/compare/simscape_remaining.jl과 같다. 기록이 없는 사례 (아직 식이 다름)는 이름을 적고 건너뛴다.
+module RemainingBlocksBenchmark
+
+using Printf
+using Test
+
+include(joinpath(@__DIR__, "compare", "simscape_remaining.jl"))
+using .SimscapeRemaining: LIMIT, cases, compare_case, record_path
+
+@testset "176 남은 블록 Simscape 비교" begin
+    recorded = filter(item -> isfile(record_path(item[1])), cases())
+    @test !isempty(recorded)
+    for (name, system, factors) in recorded
+        error = maximum(compare_case(name, system, factors).errors)
+        @printf("REMAINING_BLOCKS %s BDF simscape=%.3e\n", name, error)
+        @test error <= LIMIT
+    end
+    println("REMAINING_BLOCKS 기록 없음: ", join((item[1] for item in cases() if !isfile(record_path(item[1]))), ", "))
+end
+
+end
