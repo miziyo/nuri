@@ -451,3 +451,19 @@ register_network_component!("centrifugal_pump_2p", fluid_case_constructor(Centri
         :maximum_flow_m3_s, :reference_speed_rad_s, :threshold_fraction, :reference_density_kg_m3, :flows_m3_s,
         :heads_m, :powers_W, :speeds_rad_s, :diameter_ratio, :orientation));
     symbol_keywords=(:parameterization, :orientation))
+
+# 작업 510c 2상 터보 기계.
+register_network_component!("turbine_2p", fluid_case_constructor(Turbine2P), identity_case_mapping((
+    :nominal_mass_flow_kg_s, :nominal_pressure_ratio, :efficiency, :mechanical_efficiency, :reference_pressure_Pa,
+    :reference_temperature_K, :area_A_m2, :area_B_m2)))
+register_network_component!("positive_displacement_compressor_2p",
+    fluid_case_constructor(PositiveDisplacementCompressor2P), identity_case_mapping((:displacement_m3_rev,
+        :polytropic_exponent, :nominal_volumetric_efficiency, :nominal_pressure_ratio, :mechanical_efficiency,
+        :area_A_m2, :area_B_m2)))
+register_network_component!("compressor_2p", fluid_case_constructor(Compressor2P), identity_case_mapping((
+        :design_speed_rpm, :design_pressure_ratio, :design_mass_flow_kg_s, :efficiency_spec, :efficiency,
+        :maximum_efficiency, :minimum_efficiency, :maximum_efficiency_mass_flow_kg_s,
+        :maximum_efficiency_pressure_ratio, :spine_shape, :speed_line_spread, :speed_line_roundness,
+        :orthogonal_flatness, :spine_flatness, :orthogonal_gradient, :spine_gradient, :reference_pressure_Pa,
+        :reference_temperature_K, :mechanical_efficiency, :area_A_m2, :area_B_m2));
+    symbol_keywords=(:efficiency_spec,))
