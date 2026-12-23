@@ -370,59 +370,6 @@ end
     return nothing
 end
 
-# 2P 압축기 지도의 속도 매끈하게 하기 폭 ε (PC 탐침 PR 256).
-const TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING = 0.01
-
-# P(Ñ, n) = Ñ (Ñ² + ε²)^((n − 1)/2): Ñ^n을 Ñ = 0 근처에서 매끈하게 한 것 (PC 탐침 PR 256).
-@inline two_phase_compressor_speed_power(speed, exponent) =
-    speed * (speed^2 + TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING^2)^((exponent - 1) / 2)
-
-"""
-    two_phase_compressor_map_pressure(compressor, normalized_speed, normalized_flow)
-
-2P 압축기 속도선 p̃ = P(Ñ, a b) + 2 Ñ_e k ln z, z = 1 − (m̃ − P(Ñ, b)) / k다.
-P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n − 1)/2), 기울기의 Ñ_e = √(Ñ² + 0.01²)다 (PC 탐침 PR 256, 160점 5e-12).
-초크 너머 (z < 1e-3)는 기체 압축기처럼 ln z를 접선으로 늘인다.
-"""
-@inline function two_phase_compressor_map_pressure(compressor::CompressorG, normalized_speed, normalized_flow)
-    smoothed_speed = sqrt(normalized_speed^2 + TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING^2)
-    spread = compressor.speed_line_spread
-    roundness = compressor.speed_line_roundness
-    spine = two_phase_compressor_speed_power(normalized_speed, compressor.spine_shape * spread)
-    log_argument = 1 - (normalized_flow - two_phase_compressor_speed_power(normalized_speed, spread)) / roundness
-    smallest = COMPRESSOR_CHOKE_LOG_FLOOR
-    log_value = dual_value(log_argument) > smallest ? log(log_argument) :
-                log(smallest) + (log_argument - smallest) / smallest
-    return spine + 2 * smoothed_speed * roundness * log_value
-end
-
-"""
-    two_phase_compressor_efficiency(compressor, normalized_flow, normalized_pressure)
-
-2P 압축기 등엔트로피 효율이다. 해석식 η = η_max (1 − C|X|^c − D|m̃/m̃₀ − 1|^d) ≥ η_min,
-X = p̃ / ((m̃ + 0.01) (m̃² + 0.01²)^((e − 2)/2)) − m̃, e = a + Δa (PC 탐침 PR 256, 41점 2e-15).
-m̃ ≤ 0이면 η_min이다.
-"""
-@inline function two_phase_compressor_efficiency(compressor::CompressorG, normalized_flow, normalized_pressure)
-    if !compressor.analytical_efficiency
-        return one(normalized_flow) * compressor.efficiency
-    end
-    if dual_value(normalized_flow) <= 0
-        return one(normalized_flow) * compressor.minimum_efficiency
-    end
-    smoothing = TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING
-    denominator = (normalized_flow + smoothing) *
-                  (normalized_flow^2 + smoothing^2)^((compressor.efficiency_exponent - 2) / 2)
-    offset = normalized_pressure / denominator - normalized_flow
-    along = normalized_flow / compressor.best_mass_flow - 1
-    value = compressor.maximum_efficiency * (1 - compressor.orthogonal_gradient * abs(offset)^compressor.orthogonal_flatness -
-                                             compressor.spine_gradient * abs(along)^compressor.spine_flatness)
-    if dual_value(value) < compressor.minimum_efficiency
-        return one(normalized_flow) * compressor.minimum_efficiency
-    end
-    return value
-end
-
 """
     Compressor2P(; design_speed_rpm=25000, design_pressure_ratio=2.2, design_mass_flow_kg_s=0.2,
                  efficiency_spec=:analytical, efficiency=0.8, maximum_efficiency=0.887, minimum_efficiency=0.5,
@@ -432,9 +379,9 @@ end
                  reference_temperature_K=373.15, mechanical_efficiency=0.9, area_A_m2=0.01, area_B_m2=0.01)
 
 Simscape Compressor (2P), 해석 지도. 포트는 (A 질량, A 에너지, B 질량, B 에너지, R, C)다
-(Simscape LConn [A C], RConn [B R]). 매개변수는 [`CompressorG`](@ref)와 같다.
-지도와 효율 식은 PC Simscape 탐침 (PR 256)에서 찾은 꼴이다 (`two_phase_compressor_map_pressure`,
-`two_phase_compressor_efficiency`: 탐침 160점 유량 잔차 5e-12, 41점 효율 2e-15).
+(Simscape LConn [A C], RConn [B R]). 매개변수와 지도·효율 함수는 [`CompressorG`](@ref)와 같다
+(`compressor_map_pressure`, `compressor_efficiency`). 그 꼴은 이 블록의 PC Simscape 탐침 (PR 256)에서 찾았고
+기체·습공기 압축기에도 맞았다 (PR 259).
 
 - 입구 상태: 기계 식은 블록 안 입구 상태 u_in을 쓴다 (내부 미지수, ht(u_in, p_A) + w = ht_I, PC simlog PR 256).
 - 보정값: T_in은 (p_A, u_in)의 온도, ṁ_c = ṁ √(T_in / T_ref) p_ref / p_A, N_c = N / √(T_in / T_ref).
@@ -503,10 +450,10 @@ end
     normalized_speed = speed / temperature_ratio / map.design_speed_rad_s
     normalized_flow = mass_flow * temperature_ratio * map.reference_pressure_Pa / pressure_a / map.design_mass_flow_kg_s
     normalized_pressure = (pressure_b / pressure_a - 1) / (map.design_pressure_ratio - 1)
-    flow_law = normalized_pressure - two_phase_compressor_map_pressure(map, normalized_speed, normalized_flow)
+    flow_law = normalized_pressure - compressor_map_pressure(map, normalized_speed, normalized_flow)
 
     # 식 2–4: w = Δh_s / η, 에너지 수지, 포트 대류.
-    efficiency = two_phase_compressor_efficiency(map, normalized_flow, normalized_pressure)
+    efficiency = compressor_efficiency(map, normalized_flow, normalized_pressure)
     work = two_phase_isentropic_total_work(fluid, component.area_a_m2, component.area_b_m2, pressure_a, energy_a,
         pressure_b, mass_flow) / efficiency
     fluid_power = mass_flow * work

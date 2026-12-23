@@ -237,9 +237,8 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C].
    510c 끝 (two_phase_turbomachines.jl, 명세 docs/tasks/510c): 등엔트로피 도구 two_phase_isentropic_state (엔트로피 이분법 + 음함수 정리 이중수),
    two_phase_isentropic_total_work. 세 기계 모두 블록 안 입구 상태 u_in을 내부 미지수로 둔다 (ht(u_in, p_A) + w = ht_I, 포트 A 대류만 절점 u).
-   이것이 Simscape 차이 (K2 2.3e-2 → 7e-8)의 원인이었다 (PC simlog, PR 256). 압축기 (2P)는 2P 전용 지도·효율 함수
-   (P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n−1)/2), 효율 X = p̃/((m̃+0.01)(m̃²+0.01²)^((e−2)/2)) − m̃). 기체·습공기 압축기에도 맞을 가능성이 큼
-   (PC 시험에서 기체 벤치마크 통과, 단위 시험 기준값 하나가 κ 식을 씀) → Driveline 스레드에 알림.
+   이것이 Simscape 차이 (K2 2.3e-2 → 7e-8)의 원인이었다 (PC simlog, PR 256). 압축기 (2P)는 공통 지도·효율 함수를 부른다
+   (P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n−1)/2), 효율 X = p̃/((m̃+0.01)(m̃²+0.01²)^((e−2)/2)) − m̃; 이 탐침에서 찾아 PR 259에서 G·MA에도 넣음).
    용적형은 출구 u_2도 내부 미지수 (T(u_2, p_B) = T_in r^((n−1)/n)), 시작 3 MJ/kg (2상 영역이면 온도 식 특이).
    시험 회로 K1–K3은 과열 수증기, b에 체적실 1e-3 m³. 압축기는 체적실 시작 압력이 속도선 최대 압력비를 넘으면 해가 없다 (서지).
    Simscape 저장조는 temperature_spec = VaporTemperature여야 한다 (기본은 증기 온도를 포화 액체로 자름).
