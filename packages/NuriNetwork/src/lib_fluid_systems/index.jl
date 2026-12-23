@@ -13,6 +13,7 @@ include("il_pipe.jl")
 include("il_displacement_machines.jl")
 include("il_variable_displacement_machines.jl")
 include("tl_pipe.jl")
+include("tl_pipe_sections.jl")
 include("tl_displacement_machines.jl")
 include("il_accumulators.jl")
 include("tl_accumulators.jl")
@@ -68,7 +69,7 @@ export LocalResistanceTL, ElbowTL, AreaChangeTL
 export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
-export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
+export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL, FluidsPipeSectionTL, FluidsPipeIncompressibleTL
 export PartiallyFilledPipeIL, PartiallyFilledPipeTL, partially_filled_pipe_friction
 export HydraulicElbow, HydraulicLocalResistance, HydraulicGradualAreaChange, HydraulicSuddenAreaChange, HydraulicTJunction,
     HydraulicPipeBend, sh_resistance_flow, sh_table_pressure_drop, sh_pipe_bend_friction, sh_bulk_modulus

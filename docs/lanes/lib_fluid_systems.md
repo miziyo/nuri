@@ -98,6 +98,7 @@
 | 504b 기체 충전 축압기 (TL), Tank (TL) | 2 | 병합 | C1 5.1e-8 (PC 분석으로 식 5곳 고침) |
 | 504c Tank (G-IL), Tank (G-TL) | 2 | 병합 | GL1 2.1e-9, GL2 5.8e-9 (1 mm 열용량 항 2개 추가) |
 | 501j Pipe (TL) 선택지 (공칭·표 마찰, 손실 계수, 높이) | 0 (Pipe (TL)은 501i에서 셈) | 병합 | J1 2.1e-8, J2 2.5e-10, J3 3.2e-8 |
+| 501k Pipe (TL) 남은 선택지 (열전달 4, 단면 모양, 유연한 벽, 관성, 압축성 없음) | 0 (Pipe (TL)은 501i에서 셈) | 병합 | K1 6.7e-9, K2 1.3e-8, K3 7.9e-10, K4 1.35e-8, 탐침 66개 1.3e-10 |
 | 502 작동기 (IL) (단동, 복동, 단동·복동 회전) | 4 | 병합 | L1 5.8e-7, L2 2.3e-7, R1 1.8e-8, R2 7.9e-9 |
 | 502b 단동·복동 작동기 (TL, G, MA) | 6 | 병합 | T1 2.6e-7, T2 3.1e-9, G1 4.9e-8, G2 4.8e-8, M1 1.1e-8, M2 4.7e-6 |
 | 502c 복동 작동기 (G-IL, TL-G) | 2 | 병합 | X1 8.6e-10, X2 1.2e-8 |
@@ -154,7 +155,12 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-24, 505l Hydraulic Fluid 공개 물성 표 (sh_fluid_properties.jl, 출처는 docs/tasks/505l).
+마지막 갱신: 2026-12-24, 501k Fluids Pipe (TL) 남은 선택지 (tl_pipe_sections.jl, 식은 PC 탐침 보고 docs/reports/501k-tl-pipe-probe.md).
+501k: `FluidsPipeTL`이 선택지에 따라 `PipeTL` (기본), `FluidsPipeSegmentTL` (마찰·높이), `FluidsPipeSectionTL` (다른 열전달, 유연한 벽, 비원형 층류 값), `FluidsPipeIncompressibleTL` (압축성 없음)로 갈린다.
+501k 결정: Simscape가 방식 조합에 따라 무시하는 매개변수 (거칠기, 공칭 열전달 유량, Re_lam/Re_tur)를 Nuri는 준 값대로 쓴다. 공칭 열전달 유량은 `heat_nominal_mass_flow_kg_s`로 따로 받는다. 기본 거칠기는 commercial 1.52e-6 m (Simscape 기본).
+501k 주의: 압축성 없는 관의 숨은 압력 p*는 `initial_pressure_Pa`에서 시작한다 (Simscape는 시작 시각 p_I). `FluidsPipeIL`의 직사각형 층류 표와 면적 표 아래 끝 외삽은 TL과 다를 수 있다 (IL은 확인 안 함).
+다음 할 일: 505l Simscape 차이 CSV가 오면 문서에 적기. 그 밖에 이 작업 폴더의 블록은 모두 끝났다 (미룸 목록은 아래 "다음 할 일" 절).
+그 전: 2026-12-24, 505l Hydraulic Fluid 공개 물성 표 (sh_fluid_properties.jl, 출처는 docs/tasks/505l).
 505l: `HydraulicFluidSH(; fluid, temperature_C)`가 공개 자료 표에서 ρ, ν, β를 읽는다 (ρ, ν, β를 주면 그 값). MathWorks 표는 쓰지 않았다.
 Simscape와의 차이는 PC 큐 `simscape_lib_fluid_systems_sh_fluids_505l()` 결과 (유체마다 최대·중앙 상대 차이만)를 기다린다. 표를 Simscape 값에 맞추지 않는다.
 그 전: 505k SH 저압 블록 8종·관로 3종·Hydraulic Fluid (sh_low_pressure.jl, 식은 docs/tasks/505k와 PC 탐침 보고, Simscape 2.7e-8 안).
@@ -162,7 +168,6 @@ SH (Hydraulics) 블록은 이것으로 모두 끝났다. 관 7종은 한 부품 
 505k 주의: Simscape 유체 표 (MathWorks 자료)는 저장소에 넣지 않는다. PC의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 local/에만 만든다.
 505k 주의: 탱크 포트 유량은 국부 저항 식을 거꾸로 푼 닫힌 식 (`tank_port_pressure`)이다. 유량 식 q(p)로 두면 탱크와 유량 원천만 있는 회로에서 시작 Newton이 √ 꼴 때문에 오간다.
 505k에 없는 것: 탱크 표의 Simscape 기본 16점 (끝점만 앎, 표 방식은 사용자가 표를 줘야 함), fluid_level_check, 구간 4개 이상 관의 Simscape 기록.
-다음 할 일: 501k (PC 탐침 요청함, 브랜치 claude/project-thread-5v666y), 505l Simscape 차이 CSV가 오면 문서에 적기.
 그 전: 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
 505j 정지 장치: 행정 끝에서 시작하는 Hard Stop 문제는 공통 코드에서 고쳐졌다 (PR 271, `crosses_from_rest`). SH 실린더의 감싸개 SHHardStop은 없앴다.
 505j에 없는 것: 완전한 실린더의 위치 입력 방식 (InputSignal).
