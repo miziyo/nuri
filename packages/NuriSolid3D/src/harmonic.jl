@@ -137,20 +137,23 @@ function vibrations_at_point(result::HarmonicResult, frequencies_hz, point)
     end
 end
 
-# 진동수마다 형상 안 절점의 가장 큰 변위 크기. 형상이 절점 사이에 들어가 안쪽 절점이 없으면 적분점에서 찾는다.
+# 진동수마다 형상 안 절점의 가장 큰 변위 크기. 부품이 절점 사이에 들어가 안쪽 절점이 없으면 그 부품은 적분점에서 찾는다.
 function nodal_amplitudes(result::HarmonicResult)
-    problem = result.modal.problem
-    dofs = [first(range) - 1 + 3 * (node - 1) + i for (part, range) in zip(system_problems(problem), part_dof_ranges(problem))
-            for node in physical_nodes(part.mesh) for i in 1:3]
-    if isempty(dofs)
-        return [largest_physical_displacement(problem, vibration_at(result, frequency_hz))[1] for frequency_hz in result.frequencies_hz]
-    end
+    parts = collect(zip(system_problems(result.modal.problem), part_dof_ranges(result.modal.problem)))
+    nodes_of = [physical_nodes(part.mesh) for (part, _) in parts]
+    dofs = [first(range) - 1 + 3 * (node - 1) + i for ((_, range), nodes) in zip(parts, nodes_of) for node in nodes for i in 1:3]
     static_values = result.static_displacement[dofs]
     mode_values = result.modal.modes[dofs, :]
     amplitudes = zeros(length(result.frequencies_hz))
     Threads.@threads for index in eachindex(amplitudes)
         values = static_values .+ mode_values * modal_factors(result, result.frequencies_hz[index])
-        amplitudes[index] = maximum(k -> vector_amplitude(values[k], values[k + 1], values[k + 2]), 1:3:length(values))
+        amplitudes[index] = maximum(k -> vector_amplitude(values[k], values[k + 1], values[k + 2]), 1:3:length(values); init=0.0)
+    end
+    for ((part, range), nodes) in zip(parts, nodes_of)
+        if isempty(nodes)
+            part_amplitudes = [largest_physical_displacement(part, vibration_at(result, frequency_hz)[range])[1] for frequency_hz in result.frequencies_hz]
+            amplitudes .= max.(amplitudes, part_amplitudes)
+        end
     end
     return amplitudes
 end
