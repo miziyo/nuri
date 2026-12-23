@@ -19,8 +19,8 @@ const PUMP_AUXILIARY_REFERENCE_LIMITS = (
     S2=((2e-5, 3e-7, 7e-9), (4e-4, 8e-6, 3e-7), (4e-4, 9e-6, 3e-7)),
     V1=((3e-6, 3e-8, 3e-10), (3e-7, 2e-9, 3e-11), (2e-6, 2e-9, 2e-11)),
     V2=((3e-6, 3e-8, 3e-10), (2e-7, 2e-9, 2e-11), (3e-6, 2e-9, 5e-11)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const PUMP_AUXILIARY_SIMSCAPE_LIMITS = (S1=1e-6, S2=1e-6, V1=1e-6, V2=1e-6)
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). PC 측정 (2026-12-23) 최대의 4배를 올림했다.
+const PUMP_AUXILIARY_SIMSCAPE_LIMITS = (S1=8e-8, S2=3e-7, V1=3e-10, V2=3e-10)
 
 @testset "503f. 사판, 밸브판 오리피스 (IL) S1, S2, V1, V2" begin
     for name in PUMP_AUXILIARY_MODELS
