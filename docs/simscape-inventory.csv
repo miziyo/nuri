@@ -890,7 +890,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Fluid Network Interfaces","","Interface (2P-TL)","SimscapeFluids_lib/Fluid Network Interfaces/Interface (2P-TL)",""
 "Simscape Fluids","Fluid Network Interfaces","","Interface (G-MA)","SimscapeFluids_lib/Fluid Network Interfaces/Interface (G-MA)",""
 "Simscape Fluids","Fluid Network Interfaces","","Interface (TL-IL)","SimscapeFluids_lib/Fluid Network Interfaces/Interface (TL-IL)",""
-"Simscape Fluids","Gas","Actuators","Air Muscle Actuator (G)","SimscapeFluids_lib/Gas/Actuators/Air Muscle Actuator (G)",""
+"Simscape Fluids","Gas","Actuators","Air Muscle Actuator (G)","SimscapeFluids_lib/Gas/Actuators/Air Muscle Actuator (G)","bench_air_muscle (502i U1, U2)"
 "Simscape Fluids","Gas","Actuators","Double-Acting Actuator (G)","SimscapeFluids_lib/Gas/Actuators/Double-Acting Actuator (G)","bench_fluid_actuators (502b G2)"
 "Simscape Fluids","Gas","Actuators","Single-Acting Actuator (G)","SimscapeFluids_lib/Gas/Actuators/Single-Acting Actuator (G)","bench_fluid_actuators (502b G1)"
 "Simscape Fluids","Gas","Pipes & Fittings","Elbow (G)","SimscapeFluids_lib/Gas/Pipes & Fittings/Elbow (G)","bench_gas_moist_air_fittings (500c G1)"
