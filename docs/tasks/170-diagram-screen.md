@@ -20,7 +20,7 @@
 ```
 
 `kind`는 `component`나 `block`이다. `default`를 모르면 `null`이다. 신호 블록에서 꼭 적어야 하는 키에는 `initial` (새로 놓을 때 쓸 값)이 있다.
-Julia 함수: `block_catalog() -> Vector{JsonRecord}` (모든 블록, 미리 컴파일할 때 한 번 계산), `block_shape(params::AbstractDict) -> BlockShape` (케이스의 표 하나. `type`과 값이 들어 있다. 만들 수 없으면 `ArgumentError`), `catalog_entry(type, model="") -> JsonRecord 또는 nothing`.
+Julia 함수: `block_catalog() -> Vector{JsonRecord}` (묶음의 목록, 미리 컴파일할 때 한 번 계산), `block_shape(params::AbstractDict) -> BlockShape` (케이스의 표 하나. `type`과 값이 들어 있다. 만들 수 없으면 `ArgumentError`), `catalog_entry(type, model="") -> JsonRecord 또는 nothing`.
 
 ## diagram_read
 
@@ -44,7 +44,7 @@ Julia 함수: `block_catalog() -> Vector{JsonRecord}` (모든 블록, 미리 컴
 
 | 바꾸기 | 뜻 |
 |---|---|
-| `{"add": "resistor", "model": "", "place": [x, y, 0], "values": {…}, "name": "R1"}` | 블록을 놓는다. `name`이 없으면 짓는다. 회로망 부품은 첫 망에 넣고, 망이 없으면 `net`을 만든다. 케이스에는 `values`에 준 값과 꼭 필요한 값만 적는다 |
+| `{"add": "resistor", "model": "", "place": [x, y, 0], "values": {…}, "name": "R1", "kind": "component"}` | 블록을 놓는다. 신호 블록과 부품에 이름이 같은 것 (`switch`)이 있으면 `kind`가 꼭 필요하다. `name`이 없으면 짓는다. 회로망 부품은 첫 망에 넣고, 망이 없으면 `net`을 만든다. 케이스에는 `values`에 준 값과 꼭 필요한 값만 적는다 |
 | `{"remove": id}` | 블록과 거기 이은 신호 선을 지운다 |
 | `{"move": id, "place": [x, y, turn]}` | 옮기거나 돌린다 |
 | `{"set": id, "key": "R", "value": 3.0}` | 값을 바꾼다. `null`이면 지워서 기본값으로 |
@@ -53,7 +53,7 @@ Julia 함수: `block_catalog() -> Vector{JsonRecord}` (모든 블록, 미리 컴
 | `{"disconnect": 단자}` | 포트는 새 절점으로 떼고, 입력은 선을 지운다 |
 | `{"simulation": {"t_end": 2.0}}` | 풀이 설정을 바꾼다. 값이 `null`이면 지운다 |
 
-답은 `diagram_read`와 같고 `added` (새 블록 id의 목록)가 더 있다. 고친 뒤에는 `[[connection]]`의 망 신호 번호를 다시 매긴다. 한 번의 `diagram_edit`은 `case_undo` 한 번으로 되돌아간다. 주석과 순서는 되도록 지킨다.
+답은 `diagram_read`와 같고 `added` (새 블록 id의 목록)와 `notes` (알아 둘 일, 사람이 읽는 글)가 더 있다. 자리가 바뀌는 `add`, `move`, `rename`뿐 아니라 잇기와 지우기도 지금 보이는 자리를 모두 적는다. 그래야 저절로 늘어놓은 그림이 고칠 때마다 바뀌지 않는다. 범위 밖의 값도 적고 `problems`로 알린다. 고친 뒤에는 `[[connection]]`의 망 신호 번호를 다시 매긴다. 한 번의 `diagram_edit`은 `case_undo` 한 번으로 되돌아간다. 주석과 순서는 되도록 지킨다.
 
 ## 결과
 
@@ -62,7 +62,7 @@ Julia 함수: `block_catalog() -> Vector{JsonRecord}` (모든 블록, 미리 컴
 ## 화면
 
 `app.diagram` (`web/diagram.js`): `path`, `data` (위의 답, 1D 케이스가 아니면 `null`), `selected` (블록 id의 `Set`), `catalog()` (약속: 조작의 답), `edit(...changes)` (약속: 답 또는 `null`), `undo()`, `select(ids)`, `block(id)`, `entry(block)` (목록의 항목), `addBlock(entry, place)`. 알림: `app.on('diagram')` (내용이 바뀜), `app.on('diagram-selection')`.
-패널: `blocks` (블록 고르기), `block` (고른 블록의 값), `simulation` (풀이 설정과 풀기), `graph` (시간 그래프). 블록을 끌 때의 자료 종류는 `application/x-nuri-block`, 내용은 `{"type", "model"}`의 JSON이다. 다른 케이스를 열면 `layout.setAbsent`로 감춘다.
+패널: `blocks` (블록 고르기), `block` (고른 블록의 값), `simulation` (풀이 설정과 풀기), `graph` (시간 그래프). 목록에서 끄는 블록은 `app.diagram.view.drop(entry, event)`로 놓는다. 결과 (`app.diagram.result`)가 지금 내용의 것인지는 `app.diagram.isCurrent(result)`로 안다. 블록을 옮기기만 했으면 앞의 결과가 아직 맞다. 다른 케이스를 열면 `layout.setAbsent`로 감춘다.
 
 ## 합격 기준
 

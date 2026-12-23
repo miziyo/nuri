@@ -2,7 +2,7 @@
 
 import { make } from '../dom.js';
 
-const DRAG_KIND = 'application/x-nuri-block';
+const DRAG_PX = 5; // 이보다 많이 움직이면 끌기다.
 const FOUND_LIMIT = 30; // 찾을 때 묶음 하나에서 먼저 보이는 수
 // 처음 보는 사람이 가장 먼저 찾는 블록. 목록에 없는 이름은 건너뛴다.
 const COMMON = ['resistor', 'capacitor', 'inductor', 'dc_voltage_source', 'voltage_sensor', 'current_sensor', 'mass', 'translational_spring', 'translational_damper', 'constant', 'step', 'sine_wave', 'gain', 'sum', 'integrator'];
@@ -36,16 +36,48 @@ export function show(body, app) {
     if (file.path === path) await file.addBlock(entry, file.view?.freePlace(entry) ?? [0, 0, 0]);
   }
 
-  // 단추 (button)는 Firefox에서 끌리지 않으므로 div를 쓴다.
+  // 블록을 그림으로 끈다. 브라우저의 끌어 놓기는 브라우저마다 다르게 움직이므로 쓰지 않는다. 손가락으로 끌면 목록이 구르므로 터치에서는 눌러서 놓는다.
+  function dragItem(row, entry, press) {
+    let shadow = null;
+    const view = () => (app.diagram.data ? app.diagram.view : null);
+    const move = (event) => {
+      if (!shadow && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) < DRAG_PX) return;
+      if (!shadow) {
+        row.wasDragged = true;
+        shadow = make('div', { className: 'block-shadow', 'aria-hidden': 'true' }, symbol(entry), make('span', {}, entry.label || entry.type));
+        document.body.append(shadow);
+      }
+      shadow.style.translate = `${event.clientX}px ${event.clientY}px`;
+      shadow.classList.toggle('possible', Boolean(view()?.covers(event)));
+    };
+    const stop = () => {
+      shadow?.remove();
+      for (const [name, work] of works) row.removeEventListener(name, work);
+      document.removeEventListener('keydown', cancel, true);
+    };
+    const drop = (event) => {
+      stop();
+      if (shadow && view()?.covers(event)) view().drop(entry, event);
+    };
+    const cancel = (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      stop();
+    };
+    const works = [['pointermove', move], ['pointerup', drop], ['pointercancel', stop]];
+    for (const [name, work] of works) row.addEventListener(name, work);
+    document.addEventListener('keydown', cancel, true);
+    row.setPointerCapture(press.pointerId);
+  }
+
   function item(entry) {
     const type = entry.model ? `${entry.type} (${entry.model})` : entry.type;
     const row = make('div', { className: 'block-item', role: 'button', tabIndex: 0, title: `${entry.text || entry.label}\n끌거나 눌러서 놓습니다.`, 'data-type': entry.type,
-      onclick: () => add(entry),
-      ondragstart: (event) => {
-        event.dataTransfer.setData(DRAG_KIND, JSON.stringify({ type: entry.type, model: entry.model, kind: entry.kind }));
-        event.dataTransfer.effectAllowed = 'copy';
+      onclick: () => { if (!row.wasDragged) add(entry); },
+      onpointerdown: (event) => {
+        row.wasDragged = false;
+        if (event.button === 0 && event.pointerType !== 'touch') dragItem(row, entry, event);
       } }, symbol(entry), make('span', { className: 'block-words' }, make('span', {}, entry.label || entry.type), make('small', { className: 'weak' }, type)));
-    row.draggable = true;
     row.entry = entry;
     return row;
   }

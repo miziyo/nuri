@@ -7,7 +7,6 @@ import { symbolGroup } from './diagram_symbols.js';
 import { siText } from './graph_plot.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const DRAG_KIND = 'application/x-nuri-block';
 const NEAR_PX = 14;      // 단자를 고를 수 있는 거리 (화면의 px)
 const MOVE_PX = 4;       // 이보다 적게 움직이면 누르기로 본다
 const SCALES = [0.2, 3];
@@ -111,7 +110,17 @@ export class DiagramView {
     this.layers.grounds.replaceChildren(...this.file.data.grounds.map((end) => this.terminal(end)).filter(Boolean).map((spot) => this.drawGround(spot)));
     this.paintTerminals();
     this.paintLink();
-    this.hint.textContent = this.link ? '이을 단자를 누르십시오. 그만두려면 Esc를 누르십시오.'
+    this.paintHint();
+  }
+
+  showBusy(isBusy) {
+    if (this.isBusy === isBusy) return;
+    this.isBusy = isBusy;
+    if (this.file.data) this.paintHint();
+  }
+
+  paintHint() {
+    this.hint.textContent = this.isBusy ? '고치는 중입니다…' : this.link ? '이을 단자를 누르십시오. 그만두려면 Esc를 누르십시오.'
       : this.file.data.blocks.length ? '' : '왼쪽 목록에서 블록을 끌어 놓으십시오. 그다음 단자에서 단자로 선을 끄십시오.';
     this.hint.hidden = !this.hint.textContent;
   }
@@ -328,14 +337,16 @@ export class DiagramView {
   }
 
   turn() {
-    const ids = [...this.file.selected];
-    if (ids.length) this.file.edit(...ids.map((id) => { const { x, y, turn } = this.shapes.get(id); return { move: id, place: [x, y, (turn + 90) % 360] }; }));
+    this.moveChosen(([x, y, turn]) => [x, y, (turn + 90) % 360]);
   }
 
   shift(dx, dy) {
+    this.moveChosen(([x, y, turn]) => [x + dx, y + dy, turn]);
+  }
+
+  moveChosen(change) {
     const { file } = this, ids = [...file.selected];
-    // 빨리 여러 번 누르면 앞의 옮기기가 끝난 자리에서 이어서 옮긴다.
-    file.waiting.then(() => file.edit(...ids.filter((id) => file.block(id)).map((id) => { const [x, y, turn] = file.block(id).place; return { move: id, place: [x + dx, y + dy, turn] }; })));
+    if (ids.length) file.edit(() => ids.filter((id) => file.block(id)).map((id) => ({ move: id, place: change(file.block(id).place) })));
   }
 
   async copy() {
@@ -360,23 +371,18 @@ export class DiagramView {
       this.zoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015)), [event.clientX - box.left, event.clientY - box.top]);
     }, { passive: false });
     svg.addEventListener('keydown', (event) => this.pressKey(event));
-    this.root.addEventListener('dragover', (event) => {
-      if (!event.dataTransfer.types.includes(DRAG_KIND)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
-    });
-    this.root.addEventListener('drop', (event) => this.drop(event));
   }
 
-  async drop(event) {
-    const text = event.dataTransfer.getData(DRAG_KIND);
-    if (!text) return;
-    event.preventDefault();
-    const [x, y] = this.toDiagram(event).map(snap), wanted = JSON.parse(text);
-    await this.file.catalog();
-    const entry = this.file.entry(wanted);
+  // 마우스가 그림 위에 있는지 (그림 위에 뜬 패널은 뺀다).
+  covers(event) {
+    return this.root.contains(document.elementFromPoint(event.clientX, event.clientY));
+  }
+
+  // 목록에서 끌어 온 블록을 놓는다.
+  async drop(entry, event) {
+    const { path } = this.file, [x, y] = this.toDiagram(event).map(snap);
     await this.file.waiting; // 앞에 놓은 블록과 겹치지 않게 한다.
-    if (entry) await this.file.addBlock(entry, this.emptyPlace(entry, x, y));
+    if (this.file.path === path) await this.file.addBlock(entry, this.emptyPlace(entry, x, y));
     focusOn(this.svg);
   }
 

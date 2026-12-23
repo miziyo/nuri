@@ -57,8 +57,12 @@ export class DiagramFile {
   }
 
   // changes: diagram_edit의 바꾸기 목록. 앞의 고치기가 끝난 뒤에 차례대로 보낸다. 실패하면 null을 돌려준다.
+  // 지금 값에서 새 값을 만드는 고치기 (돌리기, 한 칸 옮기기)는 목록을 주는 함수로 준다. 빨리 여러 번 눌러도 앞의 고치기가 끝난 값에서 만든다.
   edit(...changes) {
-    return this.change((path, revision) => call('diagram_edit', { path, revision, changes, author: 'gui' }));
+    return this.change((path, revision) => {
+      const list = changes.flatMap((one) => (typeof one === 'function' ? one() : one));
+      return list.length ? call('diagram_edit', { path, revision, changes: list, author: 'gui' }) : this.data;
+    });
   }
 
   undo() {
@@ -73,6 +77,7 @@ export class DiagramFile {
     const isOpen = () => this.path === path && this.app.target === path;
     const run = async () => {
       if (!isOpen()) return null;
+      const late = setTimeout(() => this.view?.showBusy(true), 400); // 켠 뒤의 첫 고치기는 몇 초 걸린다.
       try {
         const data = await work(path, this.data.revision);
         if (!isOpen()) return null;
@@ -84,6 +89,9 @@ export class DiagramFile {
         if (error.code === 'conflict') this.app.notice('방금 다른 프로그램이 이 파일을 고쳤습니다. 새 내용을 읽었으니 다시 해 보십시오.', true);
         else this.app.fail(error);
         return null;
+      } finally {
+        clearTimeout(late);
+        this.view?.showBusy(false);
       }
     };
     this.waiting = this.waiting.then(run);

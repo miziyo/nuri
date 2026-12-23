@@ -112,11 +112,7 @@ export function show(body, app) {
 
   // 지금 자리에서 새 자리를 만든다. 앞의 고치기가 끝난 뒤에 읽어야 빨리 눌러도 어긋나지 않는다.
   function move(ids, change) {
-    const { path } = file;
-    return file.waiting.then(() => {
-      const blocks = file.path === path ? ids.map((id) => file.block(id)).filter(Boolean) : [];
-      return blocks.length ? file.edit(...blocks.map((block) => ({ move: block.id, place: change(block.place) }))) : null;
-    });
+    return file.edit(() => ids.map((id) => file.block(id)).filter(Boolean).map((block) => ({ move: block.id, place: change(block.place) })));
   }
   const remove = (ids) => file.edit(...ids.map((id) => ({ remove: id })));
 
