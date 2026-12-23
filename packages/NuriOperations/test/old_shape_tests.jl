@@ -33,6 +33,22 @@
         @test old() == [("space.toml", "model_build")] # 가져온 STEP이 더 새것이다.
         save("space.toml", importing("space.step")) # 스스로를 가져오는 틀린 모델에서도 끝난다.
         @test old() == [("space.toml", "model_build")]
+        # 모델은 .step만 만든다. .stp는 다른 프로그램이 만든 것이다.
+        save("space.stp", step)
+        case_text = read(joinpath(folder, "a.toml"), String)
+        save("a.toml", replace(case_text, "space.step" => "space.stp"))
+        save("space.toml", importing("pipe.step"))
+        @test isempty(old())
+        save("a.toml", case_text)
+        @test old() == [("space.toml", "model_build")]
+        if !Sys.iswindows() # Windows에서는 링크를 만들 권한이 없을 수 있다.
+            mktempdir() do outside
+                mv(joinpath(folder, "space.toml"), joinpath(outside, "space.toml"))
+                symlink(joinpath(outside, "space.toml"), joinpath(folder, "space.toml"))
+                @test isempty(old()) && isempty(check()["shape_sources"]) # 프로젝트 밖의 파일은 읽지 않는다.
+                rm(joinpath(folder, "space.toml"))
+            end
+        end
         save("space.toml", "[model\n")
         @test isempty(old())
     end

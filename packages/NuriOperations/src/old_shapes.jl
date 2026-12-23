@@ -18,9 +18,14 @@ function old_shapes(project::Project, params)
     return builds, sources
 end
 
-# `file`은 STEP이나 그 모델이다. 옆에 모델이 없는 STEP은 다른 프로그램이 만든 것이므로 오래되지 않았다.
+# `file`은 STEP이나 그 모델이다. 옆에 모델이 없는 STEP은 다른 프로그램이 만든 것이므로 오래되지 않았다. 모델은 늘 `<이름>.step`을 만들므로 `.stp`도 그렇다.
 function is_old_shape!(builds, sources, seen, project::Project, file)
-    model = splitext(file)[1] * ".toml"
+    stem, ending = splitext(file)
+    # 옆의 모델이 프로젝트 밖을 가리키는 링크일 수 있다.
+    model = ending in (".step", ".toml") ? inside_path(project, relpath(stem * ".toml", project.root)) : nothing
+    if model === nothing
+        return false
+    end
     if haskey(seen, model)
         return seen[model]
     end
