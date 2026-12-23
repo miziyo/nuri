@@ -220,6 +220,11 @@ def main():
     tube = cut(tube, box(-50, -50, -10, 50, 100, 30))
     write_step(example_directory + "/quarter_tube.step", tube, "MM", False)
     write_step(example_directory + "/pipe_tank.step", pipe_tank(), "MM", False)
+    # straight_pipe.step (지름 10 mm, 길이 40 mm, x축)을 둘러싸는 고체: 바깥지름 16 mm의 관 벽과, 물길이 있는 냉각판 40×30×16 mm.
+    channel = cylinder(gp_Ax2(gp_Pnt(-10, 0, 0), gp_Dir(1, 0, 0)), 5, 60)
+    wall = cut(cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 8, 40), channel)
+    write_step(example_directory + "/pipe_wall.step", wall, "MM", False)
+    write_step(example_directory + "/cooling_plate.step", cut(box(0, -15, -8, 40, 30, 16), channel), "MM", False)
 
 
 main()

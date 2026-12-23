@@ -50,6 +50,9 @@ function IncompleteLU(matrix::SparseMatrixCSC{Float64, Int})
     return IncompleteLU(rows, diagonal)
 end
 
+# 돕는 행렬 없이 푼다.
+solve_factors!(x, ::Nothing) = x
+
 # x ← (L U)⁻¹ x
 function solve_factors!(x, factors::IncompleteLU)
     start, columns, values = factors.rows.colptr, rowvals(factors.rows), nonzeros(factors.rows)
@@ -71,15 +74,16 @@ function solve_factors!(x, factors::IncompleteLU)
 end
 
 """
-    gmres(apply!, right_side, factors; tolerance=1e-8, restart=60, max_iterations=3000) -> (x, iterations, reached)
+    gmres(apply!, right_side, factors; tolerance=1e-8, absolute_tolerance=0, restart=60, max_iterations=3000) -> (x, iterations, reached)
 
-A x = b를 푼다. `apply!(result, x)`가 A x를 쓴다. `factors`는 오른쪽에 곱하는 근사 역행렬이다.
-|b − A x| ≤ `tolerance` |b|이면 멈춘다.
+A x = b를 푼다. `apply!(result, x)`가 A x를 쓴다. `factors`는 오른쪽에 곱하는 근사 역행렬이다 (`IncompleteLU` 또는 `nothing`).
+|b − A x|가 `tolerance` |b|나 `absolute_tolerance`보다 작으면 멈춘다.
 """
-function gmres(apply!, right_side::Vector{Float64}, factors::IncompleteLU; tolerance::Real=1e-8, restart::Integer=60, max_iterations::Integer=3000)
+function gmres(apply!, right_side::Vector{Float64}, factors::Union{IncompleteLU, Nothing}; tolerance::Real=1e-8,
+               absolute_tolerance::Real=0.0, restart::Integer=60, max_iterations::Integer=3000)
     x = zeros(length(right_side))
     residual = copy(right_side)
-    limit = tolerance * norm(right_side)
+    limit = max(tolerance * norm(right_side), absolute_tolerance)
     work = similar(x)
     iterations = 0
     while true
