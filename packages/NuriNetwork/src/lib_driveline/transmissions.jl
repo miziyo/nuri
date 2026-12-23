@@ -99,6 +99,12 @@ clutch_follower_port(component::ScheduledClutch) = component.grounded ? 1 : 2
 @inline scheduled_clutch_load(component::ScheduledClutch, point, view) =
     component.load_gain * state(point, view, 1)
 
+# 반올림 토크: 작동기가 다 찬 (y = 1) 정지 한계의 1e-12배 (작업 219, T4 6단 변속 직후 잠김 판정).
+function clutch_rounding_torque(component::ScheduledClutch)
+    full_scale = max(component.load_gain - component.threshold_load, 0.0) * component.torque_per_load_m
+    return CLUTCH_ROUNDING_SLIP_RATIO * component.static_coefficient * full_scale
+end
+
 function clutch_threshold_margin(component::ScheduledClutch, point, view)
     return scheduled_clutch_load(component, point, view) - component.threshold_load
 end
