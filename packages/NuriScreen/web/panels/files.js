@@ -3,7 +3,7 @@
 import { call } from '../operations.js';
 import { facts, make, short } from '../dom.js';
 
-const KIND_TEXTS = { case: '케이스', shape: '형상', model: 'CAD 모델', diagram: '1D 회로' };
+const KIND_TEXTS = { case: '케이스', shape: '형상', model: 'CAD 모델', assembly: '조립품', diagram: '1D 회로' };
 const kindOf = (file) => (file.is_diagram ? 'diagram' : file.kind);
 
 export function show(body, app) {
@@ -14,9 +14,9 @@ export function show(body, app) {
   const name = make('input', { type: 'text', placeholder: '새 파일의 이름 (영문)', 'aria-label': '새 파일의 이름', className: 'grow', pattern: '[A-Za-z][A-Za-z0-9_\\-]*', required: true, maxLength: 60 });
   const create = make('form', { className: 'row new-file', onsubmit: async (event) => {
     event.preventDefault();
-    const isDiagram = event.submitter?.value === 'diagram';
-    if (await (isDiagram ? createDiagram(name.value) : app.model.create(name.value))) { name.value = ''; read(); }
-  } }, name, make('button', { type: 'submit', value: 'model' }, '새 CAD 모델'), make('button', { type: 'submit', value: 'diagram' }, '새 1D 회로'));
+    const makers = { diagram: createDiagram, assembly: (text) => app.assembly.create(text), model: (text) => app.model.create(text) };
+    if (await (makers[event.submitter?.value] ?? makers.model)(name.value)) { name.value = ''; read(); }
+  } }, name, make('button', { type: 'submit', value: 'model' }, '새 CAD 모델'), make('button', { type: 'submit', value: 'assembly' }, '새 조립품'), make('button', { type: 'submit', value: 'diagram' }, '새 1D 회로'));
   body.append(opened, make('div', { className: 'row' }, search, make('button', { type: 'button', textContent: '새로 읽기', onclick: () => read() })), create, note, list);
   let waiting;
 
@@ -52,13 +52,14 @@ export function show(body, app) {
   // 연 형상이나 케이스의 STEP을 고치는 단추. STEP을 만든 CAD 모델이 옆에 있으면 그 모델을 연다.
   async function offerModel() {
     const { shape } = app, step = [shape.path, ...shape.shapes.flatMap((mesh) => mesh.files)].find((file) => /\.(step|stp)$/i.test(file));
-    if (shape.is_model || !step) return;
+    if (shape.is_model || shape.is_assembly || !step) return;
     const beside = step.replace(/\.[^.]*$/, '.toml');
     try {
-      const { files } = await call('file_list', { kind: 'model', search: beside });
+      const { files } = await call('file_list', { search: beside });
       if (shape !== app.shape) return;
-      if (step.endsWith('.step') && files.some((file) => file.path === beside)) { // 모델은 늘 <이름>.step에 쓴다. 이름이 같은 .stp는 그 모델이 만든 파일이 아니다.
-        opened.append(make('button', { type: 'button', textContent: 'CAD 모델 고치기', title: `${beside}을 엽니다. 형상을 고치면 이 해석에도 새 형상이 쓰입니다.`, onclick: () => app.open(beside) }));
+      const maker = files.find((file) => file.path === beside && ['model', 'assembly'].includes(file.kind));
+      if (step.endsWith('.step') && maker) { // 모델은 늘 <이름>.step에 쓴다. 이름이 같은 .stp는 그 모델이 만든 파일이 아니다.
+        opened.append(make('button', { type: 'button', textContent: `${KIND_TEXTS[maker.kind]} 고치기`, title: `${beside}을 엽니다. 형상을 고치면 이 해석에도 새 형상이 쓰입니다.`, onclick: () => app.open(beside) }));
       } else if (shape.path === step) {
         opened.append(make('button', { type: 'button', textContent: '이 부품 고치기', title: '원본은 그대로 두고, 고치는 CAD 모델을 옆에 만듭니다.', onclick: () => app.model.createFrom(step) }));
       }

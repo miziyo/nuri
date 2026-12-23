@@ -1,7 +1,7 @@
 // 패널 "CAD 모델": 치수를 고치고, 작업의 차례를 보고, 작업을 더하거나 지운다. 작업 하나의 칸은 panels/feature.js에 있다.
 
 import { facts, make, short } from '../dom.js';
-import { errorTexts } from '../model.js';
+import { errorTexts } from '../built_file.js';
 import { analysisStart } from '../new_analysis.js';
 
 export const TYPE_TEXTS = { sketch: '스케치', import: 'STEP 가져오기', extrude: '돌출', revolve: '회전', loft: '두 스케치 잇기', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울', remove: '면 지우기', inner_space: '속 공간 뽑기' };
