@@ -84,7 +84,11 @@
 | 130 | 충돌 해석: 따로 설치한 바깥 솔버 OpenCourant 연결, 솔버 `crash3d` (2026-12-23) | NuriCrash (새 패키지) | 각관 격자 확인: 요소 2.5 mm와 2 mm의 평균 힘 0.5 % 차이. 실험 US-1의 평균 힘과 +6 % (시편 하나) |
 | 131 | 충돌 해석: STEP 부품의 격자 (Gmsh를 바깥 프로그램으로)와 벽 충돌 (2026-12-23) | NuriCrash | 구리 막대가 짧아진 길이 13.0 mm (Abaqus 문서 12.71 ~ 13.18). STEP 각관과 내장 각관의 평균 힘 차이 1.5 % |
 | 132 | 충돌 해석: 여러 부품의 붙임과 접촉, 벽 없는 충돌 (2026-12-23) | NuriCrash, NuriGeometry | 구리 막대 두 개의 정면 충돌: 막대마다 13.5 ~ 13.7 mm (비교 값 13.1). 잘라 붙인 막대 13.0 mm |
+<<<<<<< HEAD
+| 134 | 충돌 해석: 점 용접과 그 파손 (2026-12-23) | NuriCrash | 용접점의 힘과 운동량 변화의 차이 1.1 % (C4). 모자 모양 단면: 용접 14개 38 kN, 전체 붙임 49 kN |
+=======
 | 133 | 유동: 칸이 굵을 때의 압력 강하 오차 줄이기 (2026-12-23) | NuriFlow3D | 관과 통, 지름에 칸 8개: icoFoam과 Re 100에서 −4.9 → −1.7 %, Re 300에서 −7.8 → −3.6 %. 칸 12개로 두 경우 모두 3 % 안 |
+>>>>>>> origin/main
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -110,9 +114,10 @@
 
 ### 3D (`plan.md` 4절)
 
-1. 유동 정확도: 원기둥 양력 오차의 원인을 고쳤다 (작업 107c, 보고서 `reports/107c-flow3d-octree-lift.md`). 다음 할 일은 벽 처리의 정확도다.
+1. 유동 정확도: 원기둥 양력 오차의 원인을 고쳤다 (작업 107c, 보고서 `reports/107c-flow3d-octree-lift.md`).
    - **남은 불합격 2개:** DFG 3D-1Z H/64의 c_D 6.008 (구간 6.05–6.25)과 Δp 0.1640 Pa (구간 0.165–0.175), DFG 3D-3Z H/64의 c_L,min −0.052 (기준 −0.011). 가는 격자에서는 다가간다 (3D-1Z H/96: 6.046, 0.1651. 3D-3Z H/128: c_L,min −0.0045).
-   - **다음 후보:** BDIM 전이층 (`packages/NuriFlow3D/src/body.jl`, `octree_flow.jl`의 `apply_octree_bdim!`). 벽 근처가 1차 정확도라 느린 흐름 (Re 20)의 항력이 2~3% 낮다. BDIM을 한 단계에 두 번 걸면 2D-1 H/64의 c_D가 0.9% 커지지만 c_L이 0.016 낮아진다. 날카로운 벽 보간은 3D에서 항력이 낮고 양력이 들쭉날쭉했다.
+   - **벽 처리를 조사했다** (작업 107d, 보고서 `reports/107d-flow3d-wall-study.md`, 코드는 그대로). BDIM에는 부호가 반대인 오차 2개가 있다: 벽 자리가 0.05~0.3칸 안쪽으로 옮겨지는 것, 전이층이 두꺼워 빠른 흐름의 항력이 커지는 것. H/64에서는 하나만 고치면 다른 하나가 드러난다. 전이층이 없는 식은 항력이 10% 넘게 낮거나 발산했다. 같은 시험을 되풀이하지 않는다.
+   - **다음 후보:** (1) 지름에 칸이 24개보다 적으면 경고하고 자동 설정이 더 가는 칸을 고르게 하기. (2) H/128 계산을 빠르게 하기 (칸 크기마다 다른 시간 간격).
    - **시험 방법:** 얇은 옥트리 격자의 DFG 2D-1 (`benchmarks/long_flow3d_octree.jl dfg2d`)은 약 2분이다. 먼저 이것으로 고르고, 3D는 마지막에 확인한다. Re 20과 Re 100을 함께 본다: 한쪽만 맞추면 다른 쪽이 나빠진다.
    - 양력을 볼 때는 지름에 칸 31개 (H/128)를 쓴다. 15.6개로는 모자란다.
    - 균일 격자 풀이 (`simulation.jl`의 `step!`)는 바꾸지 않았다. BDIM을 단계마다 다 걸므로 CFL을 줄이면 항력이 커질 수 있다 (확인하지 않음).
@@ -238,9 +243,9 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103h 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103i 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103i-solid3d-loaded-harmonic.md`, `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
@@ -254,18 +259,21 @@
 - 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
 - `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
 - 볼트를 정한 힘으로 조인 뒤 하중을 준다 (`[[bolt]]`). 하중을 차례로 바꿀 수 있고 (`[analysis] load_factors`), 되돌리면 마찰력이 남는다. 코드: `bolt.jl` (축과 자를 자리), `contact.jl`의 `solve_contact_history`. 예: `examples/solid3d/bolted_plates.toml`.
+- `solid3d_harmonic`에서 `[[load]]`나 `[body]`에 `steady = true`를 적으면 일정한 하중이다. 그 하중을 받은 상태에서 흔들고, 흔들리는 몫만 낸다. 예: `examples/solid3d/plate_hole_pushed_shake.toml`.
+- `solid3d_harmonic`이 볼트로 조이거나 눌러 이은 조립품을 흔든다. 흔들림이 이음을 떼거나 미끄러뜨릴 만큼 크면 경고한다 (`overloaded_contact_share`). 예: `examples/solid3d/bolted_plates_shake.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
+1. **무작위 진동.** 바닥 가속도나 힘의 세기 (PSD, 진동수마다)를 주고 변위와 응력의 1σ 값을 구한다. `vibration_at`이 진동수마다 복소 변위를 주므로, |응답|² × PSD를 진동수로 적분하면 된다. 공진 근처의 진동수 점은 `harmonic.jl`이 이미 촘촘히 놓는다. 기준: 자유도 하나의 식 (Miles 식), 막대의 모드 급수. 응력의 von Mises 1σ는 성분끼리의 상관을 넣어야 한다 (진동수마다의 최대 값을 제곱해 더하면 틀리다).
 2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
-3. **볼트로 조인 조립품의 흔들리는 응답.** `solid3d_harmonic`은 붙인 조립품만 푼다. 밀고 있는 자리만 잇는 것 (`SolidAssembly`의 `contact_state`)을 케이스에 연결하면 된다.
+3. **조립품에서 하중이 만든 응력의 효과.** 부품 하나는 접선 강성 `free_stiffness(problem, u, true, map)`을 쓴다. 조립품은 선형 강성만 쓴다 (`SolidAssembly`). 접촉 해의 부품 변위를 부품마다 넣으면 된다. 볼트는 변위가 탄성 변위 v인 것에 주의한다.
 
 주의점:
 
 - 공진에서는 고유 진동수가 0.03 %만 달라도 복소 변위가 약 1.6 % 바뀐다 (감쇠비 0.02). 다른 코드와 비교할 때는 크기 |u|도 함께 본다.
+- 응답의 하중은 흔들리는 크기다. `[body] gravity`도 `steady = true`가 없으면 흔들린다고 본다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
@@ -276,12 +284,12 @@
 - 0이 아닌 자리가 같은 행렬을 여러 번 분해하면 `elimination_plan`을 한 번 만들어 `factorize_stiffness`에 준다. 소거 순서 찾기가 분해 시간의 절반까지 든다.
 - 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.
 
-#### 충돌 해석 이어서 하기 (작업 132 다음, 2026-12-23)
+#### 충돌 해석 이어서 하기 (작업 134 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/131-crash-step-parts.md`, `docs/reports/132-crash-assembly.md`.
+먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/131-crash-step-parts.md`, `docs/reports/132-crash-assembly.md`, `docs/reports/134-crash-spot-welds.md`.
 
-- 지금 되는 것: 각관이나 STEP 부품 여러 개가 벽이나 서로에게 부딪히는 문제. 얇은 판은 셸, 두꺼운 부품은 솔리드다. 맞닿은 부품은 붙인다. 예제는 `examples/crash3d/`에 다섯 개 있다. 코드: `packages/NuriCrash/`.
-- 코드가 흐르는 순서: `case_solver.jl` (케이스 표) → `step_assembly.jl` (부품마다의 표) → `step_part.jl` (자동 설정) → `thin_wall.jl` (판 찾기) → `gmsh_mesh.jl` (격자) → `part_ties.jl` (맞닿은 부품 찾기) → `wall_impact.jl` (문제) → `opencourant_*.jl` (입력, 실행, 읽기) → `crash_result.jl` (검사).
+- 지금 되는 것: 각관이나 STEP 부품 여러 개가 벽이나 서로에게 부딪히는 문제. 얇은 판은 셸, 두꺼운 부품은 솔리드다. 맞닿은 부품은 붙이거나 점 용접으로 잇는다. 예제는 `examples/crash3d/`에 일곱 개 있다. 코드: `packages/NuriCrash/`.
+- 코드가 흐르는 순서: `case_solver.jl` (케이스 표) → `step_assembly.jl` (부품마다의 표) → `step_part.jl` (자동 설정) → `thin_wall.jl` (판 찾기) → `gmsh_mesh.jl` (격자) → `part_ties.jl` (맞닿은 부품 찾기), `spot_welds.jl` (점 용접) → `wall_impact.jl` (문제) → `opencourant_*.jl` (입력, 실행, 읽기) → `crash_result.jl` (검사).
 - 클라우드 준비:
   1. GitHub 릴리스의 `OpenCourant_linux64.zip`을 저장소 밖에 풀고, `exec/*`에 실행 권한을 주고, `NURI_OPENCOURANT_PATH`를 정한다. opencourant.org는 막힐 수 있다.
   2. `apt-get install gmsh`. pip의 gmsh는 libGLU가 없어 돌지 않는다.
@@ -294,15 +302,17 @@
 - 솔리드끼리의 접촉은 TYPE24다. TYPE7은 빠른 충돌에서 시간 간격이 0에 가까워진다. 셸이 낀 쌍은 TYPE7이다.
 - 붙은 절점은 그 쌍의 접촉에서 뺀다. 빼지 않으면 솔버가 오류 611로 멈추거나 시간 간격이 줄어든다.
 - 솔리드끼리 부딪히는 부품만 Ismstr = 2와 `/DT/BRICK/CST`를 쓴다. 큰 변형 식 (Ismstr = 4)은 눌린 사면체 하나 때문에 멈춘다. Ismstr = 2는 벽 문제에서 8 % 많이 짧아지므로 다른 곳에는 쓰지 않는다. Itetra10 = 3과 1000은 시험했고 쓸 수 없었다.
-- 남은 문제 (작업 132까지):
-  1. 솔리드끼리 부딪히면 짧아진 길이가 비교 값보다 3 ~ 7 % 크다 (구리 막대). 요소를 1.07 mm에서 0.7 mm로 줄여도 같은 요소 식의 벽 문제에서 13.99 mm가 13.77 mm로만 줄었다.
+- 붙인 절점에는 벽의 구속을 걸 수 없다. 처음부터 벽에 닿은 절점은 붙이지 않는다 (`find_tie`). TYPE2의 Spotflag 28 (벌칙)은 시험한 겹친 판에서 너무 뻣뻣했다.
+- 점 용접은 스프링 보 (TYPE13) 하나와 양 끝의 TYPE2 (Spotflag 1)다. 절점을 두 판의 가운데 면에 새로 놓으므로 격자와 맞지 않아도 된다.
+- 남은 문제 (작업 134까지):
+  1. 솔리드끼리 부딪히면 짧아진 길이가 비교 값보다 3 ~ 7 % 크다 (구리 막대). 요소를 1.07 mm에서 0.7 mm로 줄여도 같은 요소 식의 벽 문제에서 13.99 mm가 13.77 mm로만 줄었다. 처음 목표는 비교 값과 3 % 안이었다. 3 %를 지키는 요소 식으로는 끝까지 풀리지 않아서 합격 기준을 7 %로 넓혔다. 문제를 푼 것이 아니다.
   2. 솔리드끼리의 충돌을 끝까지 푸는 요소 방식을 하나만 찾았다 (Ismstr = 2). 시험한 다른 방식과 접촉 강성은 모두 중간에 멈추거나 에너지가 틀렸다 (보고서 132의 표). 눌린 사면체가 왜 납작해지는지는 밝히지 못했다.
-  3. 모자 모양 단면은 비교할 기준값이 없다. 플랜지 전체를 붙였으므로 점 용접한 실제 부품보다 힘이 클 수 있다.
+  3. 모자 모양 단면은 비교할 기준값이 없다. 점 용접한 부품의 실험 비교도 아직 없다. 치수, 재료, 용접 강도, 힘이 모두 공개된 자료를 찾지 못했다. 떨어진 용접의 수는 격자에 따라 바뀐다 (요소 5 mm에서 6개, 4 mm에서 4개). 전체 붙임과 촘촘한 용접은 힘이 9 % 다르다.
   4. 셸과 솔리드가 서로 부딪히는 문제는 비교해 보지 않았다.
   5. 셸의 처음 휨 0.2t는 근거가 약하다. 크기를 바꿔 보지 않았다 (작업 131).
   6. Windows에서는 한 번도 실행하지 않았다.
   7. hm_reader의 사용 허락이 OpenCourant에도 적용되는지 분명하지 않다 (`docs/crash.md` 5절).
-- 다음 작업: 1) 점 용접과 파손, 2) 빠른 충돌 실험과 비교, 3) 솔리드끼리 부딪힐 때의 정확도, 4) T자로 만나는 판의 셸 격자, 5) Windows 실행.
+- 다음 작업: 1) 점 용접한 부품과 빠른 충돌의 실험 비교, 2) 솔리드끼리 부딪힐 때의 정확도, 3) T자로 만나는 판의 셸 격자, 4) Windows 실행.
 - 솔버를 더하고 바꾸는 공통 틀은 아직 설계하지 않았다. 지금은 `AbstractCrashSolver`의 아래 형 하나다.
 
 ### 열린 질문

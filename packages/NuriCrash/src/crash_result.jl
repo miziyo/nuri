@@ -12,6 +12,8 @@
 - `mass_displacement_m`, `mass_velocity_m_s`: 뒤에 단 질량이 벽 쪽으로 간 거리와 속도 (벽 쪽이 양수).
   단 질량이 없으면 벽에서 가장 먼 절점의 거리와, 부품 전체의 평균 속도다.
 - `part_energy_J`, `part_shortening_m`: 부품마다의 내부 에너지와, 충돌 방향으로 짧아진 길이 (행은 시각, 열은 부품).
+- `weld_tension_N`, `weld_shear_N`: 용접점마다 두 판을 떼는 힘 (누르면 음수)과 미끄러뜨리는 힘의 크기 (열은 용접점). 떨어진 뒤에는 0이다.
+- `weld_is_intact`: 용접점이 붙어 있는지.
 """
 struct CrashHistory
     time_s::Vector{Float64}
@@ -25,6 +27,9 @@ struct CrashHistory
     mass_velocity_m_s::Vector{Float64}
     part_energy_J::Matrix{Float64}
     part_shortening_m::Matrix{Float64}
+    weld_tension_N::Matrix{Float64}
+    weld_shear_N::Matrix{Float64}
+    weld_is_intact::Matrix{Bool}
 end
 
 total_energy(history::CrashHistory) =

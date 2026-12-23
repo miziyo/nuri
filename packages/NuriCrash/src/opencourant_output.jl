@@ -73,7 +73,25 @@ function read_opencourant_history(path::AbstractString, problem::WallImpact)
     end
     return CrashHistory(column(energy_column(names, "time")) ./ MS_PER_S, energy("INTERNAL ENERGY"), kinetic_J,
                         energy("CONTACT ENERGY"), energy("EXTERNAL WORK"), energy("HOURGLASS ENERGY"),
-                        wall_impulse_N_s, displacement_m, velocity_m_s, part_energy_J, shortening_m)
+                        wall_impulse_N_s, displacement_m, velocity_m_s, part_energy_J, shortening_m,
+                        weld_records(records, names, problem)...)
+end
+
+# 용접점마다 (떼는 힘, 미끄러뜨리는 힘, 붙어 있는지). 스프링의 열은 OFF (1 = 붙음, 0 = 떨어짐), FX, FY, FZ (kN) 순서로 시작한다.
+function weld_records(records, names, problem::WallImpact)
+    elements = collect(Iterators.flatten(weld_elements(problem)))
+    tension_N, shear_N = zeros(length(records), length(elements)), zeros(length(records), length(elements))
+    is_intact = trues(length(records), length(elements))
+    for (weld, element) in enumerate(elements)
+        first_column = first_object_column(names, weld_record(element))
+        for (row, record) in enumerate(records)
+            off, axial_kN, y_kN, z_kN = record[first_column:first_column+3]
+            is_intact[row, weld] = off != 0
+            tension_N[row, weld] = N_PER_KN * axial_kN
+            shear_N[row, weld] = N_PER_KN * sqrt(y_kN^2 + z_kN^2)
+        end
+    end
+    return tension_N, shear_N, Matrix{Bool}(is_intact)
 end
 
 # 화면 출력의 마지막 "DM/M=" 값: 솔버가 더한 질량의 비율. 없으면 0이다.
