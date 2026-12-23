@@ -4,15 +4,20 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311e (One-/Two-/Four-Quadrant Chopper) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311f (Converter (Three-Phase), Rectifier (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 208/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (80개).
-- 마지막 묶음 311e: `src/lib_electrical/choppers.jl` (초퍼 3종 = 311d `DCDCConverter` + `push_converter_switch!`, 필터 없음).
-  기준해 `choppers_fixtures.jl`은 311d 틀을 상태 [i_L, 1]로 줄이고 고정 마디 (원천, 기전력)를 사전으로 둔 꼴이다.
-  다음 작업 번호 311f. 다음 후보: Bidirectional DC-DC Converter, DC-DC Converter (문서 확인), Converter (Three-Phase),
-  Rectifier (Three-Phase), Three-Level Converter (같은 스위치 조립 틀). Gate Multiplexer 5종은 벡터 포트라 미룸.
+- Electrical 210/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (78개).
+- 마지막 묶음 311f: `src/lib_electrical/three_phase_converters.jl` (3상 브리지 2종 = 311d `DCDCConverter`, 포트 5개).
+  기준해 `three_phase_converters_fixtures.jl`은 가장 일반적인 꼴이다: 여러 L·C 상태 + 원천 진동자 상태 (sin, cos, 1) +
+  스위치·다이오드 사건. 주의: (1) 정류기 마디는 다이오드가 다 꺼지면 접지 경로가 없다 → 시험 원천 L 누설 1e-6 S.
+  (2) 기준해 다이오드 감시 값 여유는 1e-9 V (1e-12면 같은 다이오드를 끝없이 뒤집음). (3) 정류기는 강성이라 DOPRI5가 매우
+  느리다 → BDF만. (4) 다이오드 전환 오차는 두 풀이기가 같은 1.6e-6 (사건 위치 허용차).
+  다음 작업 번호 311g. 다음 후보: Three-Level Converter (Three-Phase) (NPC, 문서 확인), Bidirectional DC-DC Converter,
+  DC-DC Converter, AC-DC Converter (Three-Phase), Average-Value Chopper·VSC (평균 모델, 문서 식 확인).
+  Gate Multiplexer 5종은 벡터 포트라 미룸.
+- 앞 묶음 311e: `src/lib_electrical/choppers.jl` (초퍼 3종 = 311d `DCDCConverter` + `push_converter_switch!`, 필터 없음).
 - 앞 묶음 311d: `src/lib_electrical/dc_dc_converters.jl` (공통 합성 `DCDCConverter` = `SwitchingDevice` +
   `PiecewiseLinearDiode` + `Inductor` + `Capacitor` + 선택 RC 스너버). 문서 회로가 그림뿐이라 표준 회로 가정.
   기준해 틀 `dc_dc_converters_fixtures.jl` (게이트 시각 해석해 + 다이오드 사건 이분법 + 행렬 지수). 주의: 스위칭 회로는
@@ -103,7 +108,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311d K1~K5, 311e C1~C5 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311d K1~K5, 311e C1~C5, 311f R1·V2·V1 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -225,6 +230,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311c Busbar, Busbar (DC), Cable and Connectors | 3 | 대기 | 대기 |
 | 311d Buck, Boost, Buck-Boost Converter | 3 | 대기 | 대기 |
 | 311e One-, Two-, Four-Quadrant Chopper | 3 | 대기 | 대기 |
+| 311f Converter (Three-Phase), Rectifier (Three-Phase) | 2 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -253,6 +259,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
 - Busbar·Busbar (DC)·Cable and Connectors (311c): 측정 포트, 재료 표, 열, 고장, 배열 포트. 핀 누설 위치는 가정.
 - Buck·Boost·Buck-Boost Converter (311d): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드. 회로 연결은 표준 회로 가정.
+- Converter·Rectifier (Three-Phase) (311f): 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드. 게이트 순서 가정.
 - 초퍼 3종 (311e): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드, PWM 등가 모델, 열 포트. 회로 연결 가정.
 - Solenoid (311b): 열 포트. 멈춤 힘 식, 인덕턴스 상수 항 없음은 가정 (보고서).
 - Piezo Bender (311a): 관성 끈 준정적 모델, 에너지 정보. ε 역산 계수와 부호 관례는 보고서.

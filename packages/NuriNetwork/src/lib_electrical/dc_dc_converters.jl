@@ -18,7 +18,13 @@ struct DCDCConverter <: CompositeComponent
     parts::Vector{Tuple{String, Component, Tuple}}
 end
 
-composite_port_domains(::DCDCConverter) = (Electrical, Electrical, Electrical, Electrical)
+# 3상 브리지 (311f)는 포트 (a, b, c, +, −) 5개, 나머지는 (1+, 1−, 2+, 2−) 4개다.
+function composite_port_domains(converter::DCDCConverter)
+    if converter.topology === :converter_three_phase || converter.topology === :rectifier_three_phase
+        return (Electrical, Electrical, Electrical, Electrical, Electrical)
+    end
+    return (Electrical, Electrical, Electrical, Electrical)
+end
 composite_parts(converter::DCDCConverter) = converter.parts
 
 # 스위칭 소자 하나를 만든다. GTO·사이리스터는 켜는 문턱으로 Vgt를 쓴다.
