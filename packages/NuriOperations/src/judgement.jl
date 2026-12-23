@@ -64,7 +64,12 @@ end
 """
 function judge_temperature(params, stored)
     limit_K = get(get(params, "criteria", Dict()), "max_temperature", nothing)
-    highest_K = only(entry["value"] for entry in stored["quantities"] if entry["name"] == "max_temperature")
+    position = findfirst(entry -> entry["name"] == "max_temperature", stored["quantities"])
+    if position === nothing
+        return record("verdict" => "unknown", "limit_K" => limit_K, "margin_K" => nothing,
+                      "reasons" => ["가장 높은 온도를 재지 않던 때의 결과입니다. 다시 풀면 판정합니다."])
+    end
+    highest_K = stored["quantities"][position]["value"]
     checks = get(stored, "checks", Any[])
     error_K = maximum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
     doubts = [check["text"] for check in checks if check["status"] != "ok"]

@@ -61,6 +61,10 @@ end
     # 온도의 오차를 더하면 넘는다.
     @test judge(params("max_temperature" => 351.0), stored("ok"))["verdict"] == "fail"
     @test judge(params("max_temperature" => 360.0), stored("warning"))["verdict"] == "unknown"
+    # 가장 높은 온도를 재지 않던 때의 결과도 읽는다.
+    old = Dict("quantities" => [record("name" => "A", "value" => 350.0)])
+    @test judge(params("max_temperature" => 360.0), old)["verdict"] == "unknown"
+    @test judge(params("max_temperature" => 360.0), old)["limit_K"] == 360.0
 end
 
 const HEATED_BLOCK = """
@@ -82,8 +86,7 @@ faces = [HOT]
 kind = "convection"
 h = 1000.0
 ambient = 300.0
-faces = [COLD]
-"""
+faces = [COLD]"""
 
 @testset "열전도의 표면 온도와 믿을 근거" begin
     mktempdir() do folder

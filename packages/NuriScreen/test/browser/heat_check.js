@@ -98,6 +98,18 @@ async function main() {
       await conditions.getByRole('button', { name: '되돌리기' }).click();
       await conditions.getByText('빠진 조건이 없습니다').waitFor();
     });
+    await step('도형으로 고른 조건을 고른 면으로 옮기면 도형을 지운다', async () => {
+      const { revision } = await operation('case_read', { path: casePath });
+      const region = { type: 'box', center: [0.05, 0, 0], size: [0.001, 1, 1] };
+      await operation('case_edit', { path: casePath, revision, author: 'test', edits: [{ append: 'boundary', value: { kind: 'temperature', temperature: 300, region } }] });
+      await conditions.getByText('도형 안의 표면').waitFor();
+      await select('face.normal && face.normal[0] > 0.9');
+      await conditions.getByRole('button', { name: '도형 안의 표면 대신 고른 면으로' }).click();
+      await written((data) => data.boundary[2]?.faces?.length === 1 && data.boundary[2].region === undefined);
+      await conditions.getByRole('button', { name: '열 조건 3 지우기' }).click();
+      await written((data) => data.boundary.length === 2);
+      await page.evaluate(() => window.nuri.select([]));
+    });
     await step('풀면 온도가 3D에 나오고 CalculiX와 같다', async () => {
       await results.getByRole('button', { name: '풀기' }).click();
       await page.locator('.legend').getByText('온도').waitFor({ timeout: 240000 });

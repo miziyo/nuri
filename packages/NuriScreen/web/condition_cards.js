@@ -42,7 +42,7 @@ export function conditionCards(app) {
     const place = `${kind}[${index + 1}]`, faces = facesOf(app, entry), title = facesText(entry);
     const change = () => {
       const value = chosenValue();
-      return editEntry(kind, entry, index, (current) => [...['face', 'axis', 'value', 'region_min', 'region_max'].filter((key) => current[key] !== undefined).map((key) => ({ remove: `${place}.${key}` })), { set: `${place}.faces`, value }]);
+      return editEntry(kind, entry, index, (current) => [...['face', 'axis', 'value', 'region', 'region_min', 'region_max'].filter((key) => current[key] !== undefined).map((key) => ({ remove: `${place}.${key}` })), { set: `${place}.faces`, value }]);
     };
     return make('div', { className: `card ${look}` }, make('strong', {}, title), ...content, faces.length || entry.region ? null : make('p', { className: 'warning' }, '이 면을 형상에서 찾지 못했습니다.'),
       make('div', { className: 'row' }, button('면 보기', () => app.select(faces), { disabled: !faces.length, 'aria-label': `${title} 보기` }),
