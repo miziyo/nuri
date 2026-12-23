@@ -32,4 +32,20 @@
   --sketch: #1b2430; /* 다 정해진 스케치 선 */
   --sketch-free: #1769c2; /* 아직 움직이는 스케치 선 */
   --sketch-rule: #2a6f45; /* 스케치의 치수와 조건 */
+  --diagram: #f7f9fa; /* 1D 그림의 바탕 */
+  --wire-electrical: #1f5fbf; /* 선: 전기 */
+  --wire-mechanical: #2f7d32; /* 선: 기계 */
+  --wire-thermal: #c2410c; /* 선: 열 */
+  --wire-magnetic: #7a4bb0; /* 선: 자기 */
+  --wire-liquid: #0e7c86; /* 선: 액체 */
+  --wire-gas: #9a6a00; /* 선: 기체와 2상 유체 */
+  --wire-signal: #4a5563; /* 선: 신호 */
+  --series-1: #257de0; /* 그래프 선 1 */
+  --series-2: #f47230; /* 그래프 선 2 */
+  --series-3: #00b894; /* 그래프 선 3 */
+  --series-4: #f2a600; /* 그래프 선 4 */
+  --series-5: #ee7fac; /* 그래프 선 5 */
+  --series-6: #008a17; /* 그래프 선 6 */
+  --series-7: #6a4ce2; /* 그래프 선 7 */
+  --series-8: #ec4647; /* 그래프 선 8 */
 }

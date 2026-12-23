@@ -60,7 +60,7 @@ async function main() {
     const pickFace = (name) => page.evaluate((wanted) => window.nuri.select(window.nuri.shape.shapes[0].faces.filter((face) => face.name === wanted).map((face) => ({ shape: 0, number: face.number }))), name);
 
     await step('새 모델의 첫 작업을 스케치로 바꾸고, 선을 이어 그린다', async () => {
-      await panel('files').getByLabel('새 CAD 모델의 이름').fill('plate');
+      await panel('files').getByLabel('새 파일의 이름').fill('plate');
       await panel('files').getByRole('button', { name: '새 CAD 모델' }).click();
       await volume(60 * 40 * 20);
       await panel('model').locator('[data-feature="body"]').click();

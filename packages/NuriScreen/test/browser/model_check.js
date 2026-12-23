@@ -55,7 +55,7 @@ async function main() {
       assert.equal(await panel('feature').isVisible(), false);
     });
     await step('새 CAD 모델을 만들면 형상이 보인다', async () => {
-      await panel('files').getByLabel('새 CAD 모델의 이름').fill('block');
+      await panel('files').getByLabel('새 파일의 이름').fill('block');
       await panel('files').getByRole('button', { name: '새 CAD 모델' }).click();
       await volume(60 * 40 * 20);
       assert.equal(await panel('model').isVisible(), true);
