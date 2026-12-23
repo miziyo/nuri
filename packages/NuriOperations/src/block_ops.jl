@@ -1,18 +1,37 @@
 # 1D 블록과 회로망 부품의 목록과 입력 칸.
 
-# 회로망 부품: 이름 → (생성자, 케이스 키 ⇒ 생성자 칸). 모델을 고르는 부품은 모델마다 하나씩이다.
+# 부품의 모델 하나: 모델 이름, 생성자, 케이스 키 ⇒ 생성자 칸.
+struct PartModel
+    model::String
+    constructor::Any
+    mapping::Any
+end
+
+part_model(model::String, @nospecialize(entry)) = PartModel(model, getfield(entry, 1), getfield(entry, 2))
+
+# 회로망 부품: 이름 → 모델 목록. 모델을 고르는 부품은 모델마다 하나씩이다.
+# 부품마다 타입이 다르다. 평범하게 읽으면 Julia가 수백 타입을 따로 번역해 첫 부름이 47초 걸린다 (고친 뒤 1초 안).
+# 그래서 번역이 필요 없는 getfield로 읽고, 설명을 찾는 함수는 @nospecialize로 둔다.
 function network_parts()
-    parts = Dict{String, Vector{Tuple{String, Any, Any}}}()
-    for (kind, entry) in pairs(NuriNetwork.NETWORK_COMPONENT_TYPES)
-        parts[String(kind)] = [("", entry[1], entry[2])]
+    parts = Dict{String, Vector{PartModel}}()
+    for (kind, entry) in named_entries(NuriNetwork.NETWORK_COMPONENT_TYPES)
+        parts[kind] = PartModel[part_model("", entry)]
     end
     for (kind, models) in (("diode", NuriNetwork.DIODE_MODELS), ("dog_clutch", NuriNetwork.DOG_CLUTCH_COMPONENTS))
-        parts[kind] = [(String(model), entry[1], entry[2]) for (model, entry) in pairs(models)]
+        parts[kind] = PartModel[part_model(model, entry) for (model, entry) in named_entries(models)]
     end
     for (kind, entry) in NuriNetwork.LANE_COMPONENT_TYPES
-        parts[kind] = [("", entry[1], entry[2])]
+        parts[kind] = PartModel[part_model("", entry)]
     end
     return parts
+end
+
+function named_entries(@nospecialize(table::NamedTuple))
+    entries = Tuple{String, Any}[]
+    for position in 1:nfields(table)
+        push!(entries, (String(fieldname(typeof(table), position)), getfield(table, position)))
+    end
+    return entries
 end
 
 """
@@ -20,13 +39,18 @@ end
 
 함수나 타입의 설명글. 없으면 빈 글이다.
 """
-function documentation_of(value)
-    owner = parentmodule(value)
-    documents = get(Base.Docs.meta(owner), Base.Docs.Binding(owner, nameof(value)), nothing)
+function documentation_of(@nospecialize(value))
+    if value isa Type
+        type_name = Base.typename(value)
+        owner, name = type_name.module, type_name.name
+    else
+        owner, name = parentmodule(value), nameof(value)
+    end
+    documents = get(Base.Docs.meta(owner), Base.Docs.Binding(owner, name), nothing)
     if documents === nothing
         return ""
     end
-    return strip(join([join(document.text) for document in values(documents.docs)], "\n\n"))
+    return rstrip(join([join(document.text) for document in values(documents.docs)], "\n\n"))
 end
 
 # 설명글에서 서명 (4칸 들여 쓴 줄)을 뺀 첫 문장.
@@ -47,7 +71,7 @@ function block_list(project::Project, input)
         push!(found, record("name" => name, "kind" => "block", "description" => ""))
     end
     for (name, models) in sort!(collect(network_parts()); by=first)
-        push!(found, record("name" => name, "kind" => "network_component", "description" => first_sentence(documentation_of(models[1][2]))))
+        push!(found, record("name" => name, "kind" => "network_component", "description" => first_sentence(documentation_of(models[1].constructor))))
     end
     if !isempty(search)
         filter!(entry -> occursin(search, lowercase(entry["name"] * " " * entry["description"])), found)
@@ -63,8 +87,8 @@ function block_describe(project::Project, input)
     name = input["name"]
     parts = network_parts()
     if haskey(parts, name)
-        models = [record("model" => model, "keys" => component_keys(mapping), "documentation" => documentation_of(constructor))
-                  for (model, constructor, mapping) in parts[name]]
+        models = [record("model" => part.model, "keys" => component_keys(part.mapping), "documentation" => documentation_of(part.constructor))
+                  for part in parts[name]]
         return record("name" => name, "kind" => "network_component", "models" => models,
                       "usage" => "[[block]] type = \"physical_network\" 안의 [[block.component]]에 name, type, nodes와 아래 키를 적는다.")
     elseif haskey(NuriSystem.BLOCK_TYPES, name)

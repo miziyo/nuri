@@ -11,6 +11,8 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
                 call(name, input...) = parse_json(json_text(call_operation(project, name, Dict{String, Any}(input...)); indent=2))
                 call("solver_list")
                 call("solver_describe", "solver" => "solid3d_static")
+                call("block_list", "search" => "resistor")
+                call("block_describe", "name" => "resistor")
                 call("shape_inspect", "path" => "examples/step/plate_hole.step")
                 created = call("case_create", "path" => "plate.toml", "text" => read(example, String))
                 edits = Any[Dict{String, Any}("set" => "mesh.element_size", "value" => 0.004), Dict{String, Any}("remove" => "analysis")]
