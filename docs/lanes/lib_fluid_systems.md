@@ -156,7 +156,7 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    IL·TL은 물만, 2P는 물 + 냉매 12종. 남은 것: R454B (CoolProp에 없음), 기름·글리콜·바닷물 (CoolProp 비압축 자료로 가능), Simscape 대조 스크립트.
    주의: 2P와 기체 포트 대류의 역류 문턱 유량이 커서 (2P q_rev, 기체 Mach_rev ρ a S) 작은 유량에서 전엔탈피가 섞인다.
    기준해는 그 섞임을 식에 넣거나 저장조 온도를 같게 둔다.
-509 접합부 (밸브 작업 폴더 스레드 담당, 2026-12-23): T-Junction (IL) 병합 (docs/tasks/509-fluid-junctions.md, 파일 fluid_junctions.jl).
+509 접합부 (밸브 작업 폴더 스레드 담당, 2026-12-23): T-Junction (IL) 병합 (명세 docs/tasks/509-fluid-junctions.md, 탐침으로 찾은 식과 명세 수정 제안은 docs/reports/509-fluid-junctions.md, 파일 fluid_junctions.jl).
    원본 9개 모두 .sscp. PC 탐침 CSV benchmarks/data/probe_509_*.csv (T IL 4모델, 계단·증가, T TL·MA Custom, Y·Cross IL).
    찾은 규칙: ρ̄ = 세 포트 밀도 평균, 손실 문턱 Re_c, 모드 문턱 Re_0, K는 τ 1차 필터, Crane 20/60 f_T, Constant = 국부 저항 셋.
    509b: TJunctionTL (fluid_junctions_tl.jl), TJunctionMA (fluid_junctions_ma.jl). 탐침 probe_509b_*.csv (Nuri 물 표 공기 0, Nuri 습공기 표).
