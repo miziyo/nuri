@@ -2,7 +2,32 @@
 
 Codex, Claude, agy 같은 에이전트가 Nuri를 조작하는 방법이다. 저장소의 코드를 읽을 필요가 없다. 사람이 명령줄에서 써도 된다.
 
+## 연결하기 (MCP)
+
+1. 명령줄에서 프로젝트 폴더 (형상 파일과 케이스를 둘 폴더)로 간다.
+2. 다음을 친다. 처음에는 미리 컴파일하느라 몇 분 걸린다.
+
+   ```
+   julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl connect
+   ```
+
+3. 그 폴더에서 에이전트를 새로 켠다. 폴더와 `nuri` 서버를 허락할지 물으면 허락한다.
+4. 부탁한다. 예: "plate.step의 왼쪽 면을 잡고 오른쪽 면을 100 MPa로 당길 때 최대 응력을 알려 줘."
+
+| 에이전트 | `connect`가 쓰는 파일 |
+|---|---|
+| Claude Code | `.mcp.json` |
+| Codex | `.codex/config.toml` |
+| agy (Antigravity) | `.agents/mcp_config.json` |
+
+- 한 에이전트만 연결하려면 `--agents codex`처럼 적는다. 이미 있는 설정 파일의 다른 내용은 바꾸지 않는다.
+- 설정 파일에는 이 컴퓨터의 경로가 들어간다. Nuri 폴더나 프로젝트 폴더를 옮기면 `connect`를 다시 친다. 다른 사람과 함께 쓰는 저장소에는 넣지 않는다.
+- Nuri를 새로 받은 뒤에도 `connect`를 한 번 친다. 에이전트가 켜지기 전에 미리 컴파일이 끝난다.
+- 다른 MCP 프로그램에서는 `julia --startup-file=no --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl mcp --project <프로젝트 폴더>`를 stdio 서버로 적는다.
+
 ## 차례
+
+MCP에서는 이름이 `solver_list`처럼 붙는다. 명령줄에서는 `solver list`처럼 띄어 쓴다.
 
 1. `solver list`로 풀 수 있는 해석을 본다.
 2. `solver describe <솔버>`로 케이스에 적을 키, 단위, 기본값, 예제를 본다.
@@ -71,4 +96,4 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 
 ## 조작 더하기
 
-다른 패키지는 `NuriOperations.register_operation!`으로 조작을 더한다. 이름은 `대상_동작`이다. 명령줄 (그리고 MCP)은 등록표를 읽어 저절로 만들어진다. 솔버에 새 케이스 키를 더하면 `packages/NuriOperations/src/schema_*.jl`에도 더한다. 빠뜨리면 시험 "솔버가 읽는 키가 키 표에 모두 있다"가 알려 준다.
+다른 패키지는 `NuriOperations.register_operation!`으로 조작을 더한다. 이름은 `대상_동작`이다. 명령줄과 MCP는 등록표를 읽어 저절로 만들어진다. 솔버에 새 케이스 키를 더하면 `packages/NuriOperations/src/schema_*.jl`에도 더한다. 빠뜨리면 시험 "솔버가 읽는 키가 키 표에 모두 있다"가 알려 준다.

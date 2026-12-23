@@ -22,7 +22,7 @@ export edit_toml, toml_line_of
 export check_case_text
 export result_record
 export Operation, InputField, register_operation!, available_operations, find_operation, call_operation, error_record
-export run_worker, operations_cli
+export run_worker, operations_cli, mcp_cli, connect_cli, connect_agents
 
 include("errors.jl")
 include("json.jl")
@@ -47,6 +47,8 @@ include("run_worker.jl")
 include("operations.jl")
 include("operation_list.jl")
 include("cli.jl")
+include("mcp.jl")
+include("agent_config.jl")
 include("precompile_workload.jl")
 
 end
