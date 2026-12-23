@@ -45,8 +45,10 @@ end
 
 const LOOK_ACTIONS = ("layout", "theme", "css", "use", "reset", "undo", "save_as", "remove_preset")
 
+is_asked(value) = value isa Bool ? value : true
+
 function ui_edit(project::Project, input)
-    asked = [name for name in LOOK_ACTIONS if haskey(input, name) && input[name] !== false]
+    asked = [name for name in LOOK_ACTIONS if is_asked(get(input, name, false))]
     if isempty(asked)
         throw(OperationError("invalid_input", "바꿀 것을 적습니다: $(join(LOOK_ACTIONS, ", "))"))
     elseif length(asked) > 1 && any(name -> name in asked, ("use", "reset", "undo", "remove_preset"))
