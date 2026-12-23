@@ -11,6 +11,8 @@ export FeatureKey, FeatureType, feature_types, feature_description
 export CadModel, read_model, model_from_text
 export Sketch, SolvedSketch, RuleKind, read_sketch, solve_sketch, sketch_rules
 export BuildPlan, plan_model
+export face_axes
+export has_shape, active_features, feature_users, sketch_curves
 export AbstractShapeEngine, OpenCascade, find_cad_python, run_engine
 export ModelFace, ModelBuild, build_model
 
@@ -22,6 +24,7 @@ include("build_plan.jl")
 include("sketch_table.jl")
 include("sketch_solver.jl")
 include("sketch_profile.jl")
+include("face_axes.jl")
 include("shape_engine.jl")
 include("open_cascade.jl")
 include("build_model.jl")

@@ -9,7 +9,7 @@
 - `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
 - `"rectangle"`, `"circle"`, `"lines"`, `"sketch"`: 윤곽의 표.
-- `"file"`: STEP 파일의 경로.
+- `"file"`: STEP 파일의 경로. `"sketch_id"`: 앞에 있는 `sketch` 작업의 id.
 """
 struct FeatureKey
     name::String
@@ -34,11 +34,14 @@ struct FeatureType
     face_names::Vector{String}
 end
 
+const PROFILE_KEY = FeatureKey("profile", "sketch_id", false, "", "윤곽으로 쓸 앞의 `sketch` 작업의 id. 이때는 평면과 다른 윤곽을 적지 않는다")
+
 const EXTRUDE_KEYS = [
+    PROFILE_KEY,
     FeatureKey("operation", "choice", false, "\"add\"", "\"add\": 살을 더한다. \"cut\": 파낸다"; choices=["add", "cut"]),
     FeatureKey("plane", "choice", false, "", "스케치 평면 \"xy\", \"xz\", \"yz\". `plane`과 `face` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
     FeatureKey("offset", "length", false, "0", "`plane`에서 스케치까지의 거리 (길이)"),
-    FeatureKey("face", "face", false, "", "스케치를 놓을 평평한 면의 이름. 좌표는 모델의 좌표다 (법선이 z면 x, y. y면 x, z. x면 y, z)"),
+    FeatureKey("face", "face", false, "", "스케치를 놓을 평평한 면의 이름. 좌표는 모델의 좌표다 (법선이 z면 x, y. y면 x, z. x면 y, z). 비스듬한 면은 가로가 수평 (z × 법선), 세로가 비탈을 올라가는 방향 (법선 × 가로)이고, 점 P의 좌표는 P와 두 방향의 내적이다. shape_inspect의 sketch_center_mm이 면의 가운데를 이 좌표로 알려 준다"),
     FeatureKey("lines", "lines", false, "", "닫힌 윤곽. 선마다 {id, to = [가로, 세로]}. 첫 선은 마지막 선의 끝에서 시작한다. 원호는 지나는 점 `through`를 더한다"),
     FeatureKey("rectangle", "rectangle", false, "", "{corner = [가로, 세로], size = [가로, 세로]}. 변의 id는 bottom, right, top, left"),
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
@@ -51,8 +54,9 @@ const EXTRUDE_KEYS = [
 const PROFILE_KEYS = filter(key -> key.name in ("lines", "rectangle", "circle", "sketch"), EXTRUDE_KEYS)
 
 const REVOLVE_KEYS = [
+    PROFILE_KEY,
     FeatureKey("operation", "choice", false, "\"add\"", "\"add\": 살을 더한다. \"cut\": 파낸다"; choices=["add", "cut"]),
-    FeatureKey("plane", "choice", true, "", "스케치 평면 \"xy\", \"xz\", \"yz\""; choices=["xy", "xz", "yz"]),
+    FeatureKey("plane", "choice", false, "", "스케치 평면 \"xy\", \"xz\", \"yz\". `profile`이 없으면 꼭 적는다"; choices=["xy", "xz", "yz"]),
     FeatureKey("offset", "length", false, "0", "`plane`에서 스케치까지의 거리 (길이)"),
     PROFILE_KEYS...,
     FeatureKey("axis", "choice", true, "", "회전축의 방향 \"x\", \"y\", \"z\". 스케치 평면 안의 축이어야 한다"; choices=["x", "y", "z"]),
@@ -101,7 +105,11 @@ const REMOVE_KEYS = [
     FeatureKey("faces", "faces", true, "", "지울 면의 이름 [면, ...]. 구멍은 벽과 바닥을, 둥글기는 둥근 면을 모두 적는다"),
 ]
 
+const SKETCH_KEYS = [filter(key -> key.name in ("plane", "offset", "face"), EXTRUDE_KEYS);
+                     FeatureKey("sketch", "sketch", true, "", only(key.description for key in PROFILE_KEYS if key.name == "sketch"))]
+
 const FEATURE_TYPES = [
+    FeatureType("sketch", "평면이나 면에 윤곽을 그린다. 형상은 바뀌지 않는다. extrude나 revolve의 `profile`이 이것을 쓴다", SKETCH_KEYS, ["없다"]),
     FeatureType("import", "STEP 파일의 형상을 가져온다. 첫 작업으로만 쓴다", IMPORT_KEYS, ["<id>.<면 번호> (번호는 명령 faces와 화면에 나오는 것)"]),
     FeatureType("extrude", "윤곽을 그려 곧게 밀어 낸다. 살을 더하거나 파낸다", EXTRUDE_KEYS,
                 ["<id>.side.<선 id>", "<id>.start", "<id>.end"]),

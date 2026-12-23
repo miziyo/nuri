@@ -12,6 +12,21 @@ const root = path.resolve(__dirname, '../../../..');
 const pictures = process.argv[2];
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'nuri-sketch-'));
 
+// 가로 60, 세로 40, 높이 20인 상자
+const BLOCK = `
+[parameters]
+length = "60 mm"
+width = "40 mm"
+height = "20 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["length", "width"] }
+distance = "height"
+`;
+
 async function start() {
   const server = spawn('julia', ['--startup-file=no', `--project=${root}`, path.join(root, 'bin/nuri.jl'), 'gui', project, '--port', '8762', '--no-browser'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await new Promise((found, failed) => {
@@ -62,6 +77,8 @@ async function main() {
     await step('새 모델의 첫 작업을 스케치로 바꾸고, 선을 이어 그린다', async () => {
       await panel('files').getByLabel('새 파일의 이름').fill('plate');
       await panel('files').getByRole('button', { name: '새 CAD 모델' }).click();
+      await panel('model').getByText('빈 모델입니다.').waitFor();
+      fs.appendFileSync(path.join(project, 'plate.toml'), BLOCK);
       await volume(60 * 40 * 20);
       await panel('model').locator('[data-feature="body"]').click();
       await panel('feature').getByLabel('윤곽', { exact: true }).selectOption('sketch');
@@ -155,7 +172,7 @@ async function main() {
       await panel('feature').getByRole('button', { name: '스케치 그리기' }).click();
       await page.waitForFunction(() => window.nuri.sketch.isOpen);
       await settled();
-      assert.equal(await page.evaluate(() => window.nuri.sketch.direction), 'front');
+      assert.equal(await page.evaluate(() => window.nuri.sketch.frame.look.back[1]) < -0.999, true);
       await click([60, 5], [70, 5]);
       await tool('원호');
       await click([60, 5], [65, 9]);

@@ -65,12 +65,14 @@ diameter = "9 mm"
 
 - 길이에는 단위를 꼭 쓴다: `mm`, `cm`, `m`, `um`, `in`. 0에는 없어도 된다. 해석 케이스는 SI 단위다.
 - 식에는 치수 이름과 `+ - * / ( )`를 쓴다.
-- 적은 순서대로 만든다. 첫 작업은 살을 더하는 `extrude`나 `revolve`, 또는 STEP을 가져오는 `import`다.
-- 면 위의 좌표는 면의 모퉁이가 아니라 모델의 좌표다. 면의 법선이 z면 (x, y), y면 (x, z), x면 (y, z)를 적는다.
+- 적은 순서대로 만든다. 첫 입체는 살을 더하는 `extrude`나 `revolve`, 또는 STEP을 가져오는 `import`가 만든다. 그 앞에는 `sketch`만 둘 수 있다.
+- 작업이 없거나 스케치만 있는 모델도 된다. 입체가 없으므로 `model build`는 `no_shape` 오류를 낸다.
+- 면 위의 좌표는 면의 모퉁이가 아니라 모델의 좌표다. 면의 법선이 z면 (x, y), y면 (x, z), x면 (y, z)를 적는다. 비스듬한 면은 아래 "비스듬한 면"을 본다.
 
 | 작업 | 하는 일 | 만드는 면의 이름 |
 |---|---|---|
-| `extrude` | 윤곽 (`lines`, `rectangle`, `circle`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
+| `sketch` | 평면이나 면 위에 윤곽을 그려 둔다. 입체를 만들지 않는다. 뒤의 `extrude`와 `revolve`가 `profile`로 쓴다 | 없다 |
+| `extrude` | 윤곽 (`profile`, `lines`, `rectangle`, `circle`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
 | `revolve` | 윤곽을 스케치 평면 안의 축 (`axis`) 둘레로 `angle`도만큼 돌린다. 더하거나 파낸다 | `<id>.side.<선 id>`, 360도가 아니면 `<id>.start`, `<id>.end` |
 | `hole` | 면에 둥근 구멍을 뚫는다 | `<id>.<순서>.wall`, `<id>.<순서>.floor` |
 | `fillet`, `chamfer` | 모서리를 둥글게 하거나 비스듬히 깎는다. 모서리는 두 면 (`between`)이나 한 면의 둘레 (`around`)로 고른다 | `<id>.<순서>.face`, `<id>.corner` |
@@ -108,7 +110,60 @@ faces = ["plate.7"]
 - 엔진과 Nuri가 STEP을 다르게 읽으면 고치지 않고 오류를 낸다. 저장소의 STEP 33개 가운데 30개를 읽었다. 읽지 못한 것은 거울 배치를 쓴 조립품, 뚫린 구, 속이 빈 면 묶음이다.
 - 모델 파일의 이름은 STEP과 달라야 한다. 이름이 같으면 결과가 원본을 덮어쓰므로 오류를 낸다.
 
+### 작업의 이력
+
+작업은 지우지 않고도 빼 볼 수 있다. 작업을 끄거나, 고른 작업까지만 만든다.
+
+```toml
+[model]
+name = "plate"
+until = "bolt"        # 이 작업까지만 만든다. 뒤의 작업은 파일에 남는다
+
+[[feature]]
+id = "round"
+type = "fillet"
+off = true            # 이 작업을 빼고 만든다
+between = [["body.end", "body.side.right"]]
+radius = "2 mm"
+```
+
+| 하는 일 | 명령 |
+|---|---|
+| 끄고 켜기 | `feature switch <파일> <revision> <작업> true` (켜기는 `false`) |
+| 차례 바꾸기 | `feature move <파일> <revision> <작업> <앞에 올 작업>` (맨 앞은 `""`) |
+| 고른 작업까지 돌아가기 | `model rewind <파일> <revision> <작업>` (끝까지 다시 만들기는 `""`) |
+| 되돌리기, 다시 하기 | `case undo <파일> <revision>`, `case redo <파일> <revision>` |
+
+- `revision`은 `model read`의 답에 있다. 그 뒤에 파일이 바뀌었으면 오류를 낸다.
+- `until`이 있을 때 더한 작업은 그 작업 바로 뒤에 들어간다. `until`은 새 작업으로 옮겨 간다.
+- `model read`가 작업마다 상태 (`on`, `off`, `later`)와, 이 작업에 기대는 작업 (`used_by`)을 알려 준다.
+- 기대는 작업까지 함께 지우거나 끄려면 `with_users`를 준다. 주지 않으면 그 작업만 바뀌고, 기대는 작업은 오류가 된다.
+
+### 비스듬한 면
+
+x, y, z에 나란하지 않은 평평한 면에도 스케치와 구멍을 놓는다. 면의 좌표는 원점에서 면에 내린 수선의 발에서 잰다.
+
+- 가로 = (0, 0, 1) × n을 길이 1로 만든 것. n은 면의 바깥 법선이다. 수평인 방향이 된다.
+- 세로 = n × 가로. 위를 향한다.
+- 면의 가운데가 어디인지는 `shape inspect`의 `sketch_center_mm`이 알려 준다. 화면에서는 "이 면에 스케치"를 누르면 된다.
+
 ### 스케치
+
+스케치는 두 자리에 쓴다. 따로 있는 작업 (`type = "sketch"`)으로 그려 두거나, 돌출과 회전 안에 적는다. 화면은 따로 있는 작업으로 만든다.
+
+```toml
+[[feature]]
+id = "outline"
+type = "sketch"
+plane = "xy"                             # 또는 face = "body.end"
+sketch = { points = { }, edges = [] }    # 아래와 같은 표
+
+[[feature]]
+id = "body"
+type = "extrude"
+profile = "outline"                      # 그려 둔 스케치. 평면은 스케치에 있으므로 적지 않는다
+distance = "20 mm"
+```
 
 좌표를 하나씩 계산하지 않고, 대충 그린 뒤 조건과 치수로 크기를 정한다. 화면에서는 마우스로 그린다 (`screen.md` "스케치 그리기"). 예제: `examples/cad/rocker.toml`.
 
@@ -143,4 +198,4 @@ rules = [
 ## 5. 아직 안 되는 것
 
 - 조립품 만들기, 가져온 STEP의 치수 바꾸기.
-- 비스듬한 면이나 굽은 면 위의 스케치와 구멍.
+- 굽은 면 위의 스케치와 구멍.

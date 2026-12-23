@@ -138,7 +138,7 @@ ODEStatistics(steps, failed_steps, rhs_evaluations, jacobian_evaluations, lu_fac
    - `err > 1`이면 실패: `failed_steps += 1`, 간격 비율 `r = max(0.1, 0.833 err^(−1/(q+1)))`로 재보간하고 다시 시도한다.
 9. **받아들임:** `t += h`, `history` 앞에 `x`를 넣고 `k+1`개를 넘으면 마지막을 버린다. 야코비안을 "이전 것"으로 표시한다. `steps_at_h += 1`. `steps += 1`.
 10. **간격 늘리기:** `steps_at_h >= q + 1`이면 `r = (err > 0) ? min(10, 1/(1.2 err^(1/(q+1)))) : 10`. `r >= 1.2`이면 재보간하고 `h *= r`, `steps_at_h = 0`.
-11. **간격 하한:** `h < 16 eps(max(|t|, 1))`이면 `ConvergenceError("BDF step size too small at t = $t")`를 던진다.
+11. **간격 하한:** `h < 16 eps(max(|t|, 1))`이면 `ConvergenceError("BDF step size too small at t = $t")`를 던진다. (작업 136에서 하한을 `16 eps(|t|)`로 바꿈.)
 
 **야코비안.** `jacobian!`이 있으면 그것을 쓴다 (`rhs_evaluations`를 늘리지 않는다). 없으면 `finite_difference_jacobian`을 `floor = atol`로 쓴다. 기준 잔차 `f(x, t)`의 계산도 `rhs_evaluations`에 센다.
 

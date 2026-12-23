@@ -33,6 +33,7 @@ function register_case_operations!()
         [PATH_FIELD, REVISION_FIELD, InputField("edits", :objects, "차례대로 적용할 고치기. 하나라도 틀리면 아무것도 바꾸지 않는다"; required=true), AUTHOR_FIELD],
         one_at_a_time(case_edit); read_only=false))
     register_operation!(Operation("case_undo", "마지막 고치기를 되돌린다. 여러 번 부르면 더 앞으로 간다.", [PATH_FIELD, REVISION_FIELD], one_at_a_time(case_undo); read_only=false))
+    register_operation!(Operation("case_redo", "case_undo로 되돌린 고치기를 다시 한다. 그 사이에 새로 고쳤으면 할 수 없다.", [PATH_FIELD, REVISION_FIELD], one_at_a_time(case_redo); read_only=false))
     register_operation!(Operation("case_history", "케이스를 누가 언제 어떻게 고쳤는지 최근 것부터 본다. 고친 줄도 보인다.",
         [PATH_FIELD, InputField("limit", :integer, "보일 개수"; default=20)], one_at_a_time(case_history); read_only=true))
     register_operation!(Operation("case_settings", "자동으로 둘 수 있는 설정을 모두 본다: 툴이 고른 값, 이유, 사용자가 정했는지. 끄려면 case_edit으로 값을 적고, 다시 켜려면 \"auto\"를 적는다.",
@@ -65,6 +66,7 @@ function register_model_operations!()
     model_field = InputField("path", :string, "CAD 모델 파일 (.toml)의 경로 (프로젝트 폴더 기준)"; required=true)
     register_operation!(Operation("feature_describe", "CAD 모델에 쓸 수 있는 작업 (돌출, 회전, 구멍, 둥글기, 모따기, 껍질, 되풀이, 거울)의 키와 만드는 면의 이름, 모델 예제를 본다. 형상을 만들기 전에 부른다.",
         [InputField("type", :string, "작업 하나만 볼 때"; choices=[entry.name for entry in NuriCAD.feature_types()])], feature_describe; read_only=true))
+    users_field = InputField("with_users", :boolean, "이 작업에 기대는 뒤 작업도 함께 한다"; default=false)
     register_operation!(Operation("model_create", "CAD 모델 파일을 새로 만들고 검사한다. 길이에는 단위를 쓴다 (\"80 mm\"). STEP은 model_build가 만든다.",
         [model_field, InputField("text", :string, "파일에 쓸 TOML 글"; required=true),
          InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD], model_create; read_only=false))
@@ -73,10 +75,19 @@ function register_model_operations!()
     register_operation!(Operation("parameter_set", "CAD 모델의 치수 하나를 바꾼다. 없는 이름이면 새로 만든다. 형상은 model_build를 불러야 바뀐다.",
         [model_field, InputField("name", :string, "치수의 이름"; required=true), InputField("value", :string, "값이나 식 (예: 90 mm, length / 2)"; required=true),
          InputField("revision", :string, "이 내용일 때만 바꾼다"), AUTHOR_FIELD], one_at_a_time(parameter_set); read_only=false))
-    register_operation!(Operation("feature_set", "CAD 모델에 작업을 더한다. 같은 id가 있으면 그 작업을 통째로 바꾸고, 없으면 끝에 더한다.",
+    register_operation!(Operation("feature_set", "CAD 모델에 작업을 더한다. 같은 id가 있으면 그 작업을 통째로 바꾸고, 없으면 끝에 더한다. model_rewind로 돌아가 있으면 그 자리 뒤에 끼운다.",
         [model_field, REVISION_FIELD, InputField("feature", :object, "작업 하나 (feature_describe의 키)"; required=true), AUTHOR_FIELD], one_at_a_time(feature_set); read_only=false))
-    register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다.",
-        [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), AUTHOR_FIELD], one_at_a_time(feature_remove); read_only=false))
+    register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다. 이 작업에 기대는 작업은 model_read의 used_by에 있다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), users_field, AUTHOR_FIELD], one_at_a_time(feature_remove); read_only=false))
+    register_operation!(Operation("feature_switch", "CAD 모델의 작업을 끄거나 켠다. 끈 작업은 파일에 남고 형상에서는 빠진다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "작업의 id"; required=true), InputField("off", :boolean, "true면 끄고 false면 켠다"; required=true),
+         users_field, AUTHOR_FIELD], one_at_a_time(feature_switch); read_only=false))
+    register_operation!(Operation("feature_move", "CAD 모델에서 작업의 차례를 바꾼다. 기대는 작업보다 앞으로 옮기면 검사가 알려 준다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "옮길 작업의 id"; required=true),
+         InputField("after", :string, "이 작업의 바로 뒤로 옮긴다. 빈 글이면 맨 앞이다"; required=true), AUTHOR_FIELD], one_at_a_time(feature_move); read_only=false))
+    register_operation!(Operation("model_rewind", "CAD 모델을 고른 작업까지만 만들게 한다. 뒤의 작업은 파일에 남는다. 이때 더한 작업은 그 자리에 들어간다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "마지막으로 만들 작업의 id. 빈 글이면 다시 끝까지 만든다"; required=true), AUTHOR_FIELD],
+        one_at_a_time(model_rewind); read_only=false))
     register_operation!(Operation("sketch_solve", "스케치의 조건을 풀어 점의 자리, 남은 자유도, 넘치는 조건, 닫힌 윤곽인지를 알려 준다. 파일은 바꾸지 않는다. feature_set으로 넣기 전에 확인할 때 쓴다.",
         [model_field, InputField("sketch", :object, "작업의 sketch 표 (feature_describe의 sketch_example)"; required=true),
          InputField("held", :string, "되도록 움직이지 않을 점의 이름")], sketch_solve; read_only=true))

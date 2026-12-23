@@ -3,8 +3,10 @@
 # 영역: x ∈ [−4, 12], y, z ∈ [−4, 4] m, 유입 u = 1 m/s (x 최소), 유출 (x 최대), 옆면 미끄럼 벽 (Nuri와 같음).
 # 쓰임: sphere.sh <동점성 계수 nu> <작업 폴더> [배경 칸 크기 단계 수 L, 기본 3]
 # 격자: 배경 h₀ = 0.25 m, 구 둘레 상자 단계 2 (h = 1/16), 구 표면 단계 L (기본 3: h = 1/32).
-# 결과: <작업 폴더>/postProcessing/forceCoeffs/0/coefficient.dat 의 마지막 줄 Cd.
+# 결과: 항력 계수를 표준 출력에 쓴다. 저장된 압력과 속도에서 구한다 (patch_values.jl).
+# 기준값은 Ubuntu 24.04 apt의 OpenFOAM 1912로 만든다 (WM_PROJECT_DIR=/usr/share/openfoam). conda-forge 2412는 점성력이 틀린 솔버가 있다.
 set -euo pipefail
+TOOLS=$(cd "$(dirname "$0")" && pwd)
 NU=$1
 CASE=$2
 LEVEL=${3:-3}
@@ -62,26 +64,6 @@ writeFormat ascii;
 writePrecision 10;
 timeFormat general;
 runTimeModifiable false;
-functions
-{
-    forceCoeffs
-    {
-        type forceCoeffs;
-        libs (forces);
-        writeControl timeStep;
-        writeInterval 10;
-        patches (sphere);
-        rho rhoInf;
-        rhoInf 1;
-        CofR (0 0 0);
-        liftDir (0 1 0);
-        dragDir (1 0 0);
-        pitchAxis (0 0 1);
-        magUInf 1;
-        lRef 1;
-        Aref 0.7853981634;
-    }
-}
 EOT
 } > "$CASE/system/controlDict"
 
@@ -147,4 +129,4 @@ snappyHexMesh -overwrite > log.snappyHexMesh 2>&1
 checkMesh > log.checkMesh 2>&1 || true
 simpleFoam > log.simpleFoam 2>&1
 grep -E "^SIMPLE solution converged" log.simpleFoam || true
-tail -1 postProcessing/forceCoeffs/0/coefficient.dat
+julia "$TOOLS/patch_values.jl" . "$NU" | awk '$1 == "sphere" { printf "drag_coefficient %.7g\n", 2 * ($9 + $13) / (3.14159265358979 / 4) }'

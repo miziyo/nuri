@@ -135,6 +135,13 @@ register_network_component!("system_level_heat_exchanger_tl_tl", SystemLevelHeat
 register_network_component!("system_level_heat_exchanger_tl_g", SystemLevelHeatExchangerTLG,
     identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
 
+# 508c System-Level 열교환기 (MA-MA, TL-MA): 508b 키워드 + 습공기 쪽 키워드 (RH_in_nominal_2 등).
+const SYSTEM_LEVEL_MA_CASE_KEYWORDS = Tuple(sort(collect(SYSTEM_LEVEL_MA_KEYWORDS)))
+register_network_component!("system_level_heat_exchanger_ma_ma", SystemLevelHeatExchangerMAMA,
+    identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+register_network_component!("system_level_heat_exchanger_tl_ma", SystemLevelHeatExchangerTLMA,
+    identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+
 # 508c 판 열교환기 (TL-TL): 판 키워드 + 쪽 키워드 (side_1_…, side_2_…).
 const PLATE_CASE_KEYWORDS = (:flow_arrangement, :plate_count, :plate_length_m, :plate_width_m, :plate_spacing_m,
     :corrugation, :enlargement_factor, :chevron_angle_deg, :depth_pitch_ratio, :plate_resistance,
