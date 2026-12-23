@@ -15,7 +15,9 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
 # 기준해 한계: 관측한 최대 오차는 DOPRI5 1.6e-11 (T2), BDF 4.2e-10 (T2)이고 한계는 그 약 2배다. 기준해는 311f와 같은
 # 연결표 엔진 (구간 아핀 식 + 행렬 지수 + 다이오드 사건 이분법)이다 (fixture 주석).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 3.5e-11, "BDF" => 8.5e-10)
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape (R2026a) 기록: 관측 최대 4.7e-10 (T2 DOPRI5). T1은 블록 + Twelve-Pulse Gate Multiplexer, T2는 블록에
+# "보호 다이오드 없음" 선택지가 없어 Foundation 스위치 12 + 다이오드 6으로 조립한 회로다 (블록 검증이 아님).
+const SIMSCAPE_LIMIT = 1e-9
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_three_level_converter_$(name).csv")

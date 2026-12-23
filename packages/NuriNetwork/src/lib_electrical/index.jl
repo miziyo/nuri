@@ -421,3 +421,9 @@ include("ac_dc_converter.jl")
 include("case_registry_311i.jl")
 
 export ACDCConverterThreePhase
+
+# 작업 311j: Constant Power Load (Three-Phase), Dynamic Load (Three-Phase).
+include("power_loads_three_phase.jl")
+include("case_registry_311j.jl")
+
+export ConstantPowerLoadThreePhase, DynamicLoadThreePhase
