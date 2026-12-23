@@ -1,0 +1,284 @@
+function model = simscape_lib_fluid_systems_fluid_actuators(output_folder, name)
+% 작업 502b (lib_fluid_systems): Single/Double-Acting Actuator (TL), (G), (MA) 시험 모델 T1, T2, G1, G2, M1, M2를
+% Simscape로 풀어 CSV로 쓴다.
+% 사용: simscape_lib_fluid_systems_fluid_actuators()          -> benchmarks/data/simscape_lib_fluid_systems_fluid_actuators_*.csv
+%       model = simscape_lib_fluid_systems_fluid_actuators([], name) -> 모델만 만든다.
+% 모델은 benchmarks/lib_fluid_systems/fluid_actuators_fixtures.jl과 같다.
+%   대기 저장조 n0 (포트 면적 1e-4 m^2) → 질량 유량 원천 (일률 없음, A sin(2πt) + b) → a (방 A), a → 흐름 저항 → n0.
+%   복동은 b (방 B) → 흐름 저항 → n0. 열 포트는 잇지 않는다 (단열).
+%   피스톤 R에 질량 5 kg, R–바닥에 스프링 2e3 N/m (시작 변형 0.02 m)·감쇠기 200 N·s/m, 운동 센서 (offset 0.02 m).
+%   작동기: S_A 1e-3, S_B 6e-4 m^2, 사체적 1e-4 m^3, 행정 0.1 m, 멈춤 강성 1e7, 감쇠 1e3, 전이 1e-4 m, x0 0.02 m,
+%   방 A 시작 압력 p_atm + 2e3*0.02/1e-3, 방 B 대기압, 시작 온도 293.15 K. 기체·습공기 포트 A, B 면적 1e-4 m^2.
+%   물성: TL은 기본 물 표 (섞인 공기 0.5 %), G와 MA는 물성 블록 없이 기본값.
+% 추정: 포트 순서 (IL 작동기에서 옮김) 단동 LConn [C A], RConn [p R H], 복동 LConn [C A], RConn [p R B HA HB].
+%   기체·습공기 포트 면적 이름 (area_A, area_B), 시작 온도 이름 (T0, T0_A, T0_B), 원천 일률 열거.
+%   틀리면 대화 상자 이름 목록을 오류 문구에 넣는다.
+% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
+% 출력: v [m/s], x [m], p_A [Pa], T_A [K], (복동) p_B [Pa], T_B [K].
+
+names = {'T1', 'T2', 'G1', 'G2', 'M1', 'M2'};
+if nargin >= 2 && ~isempty(name)
+    model = build_model(name);
+    return
+end
+if nargin < 1 || isempty(output_folder)
+    output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
+end
+for n = 1:numel(names)
+    model = build_model(names{n});
+    out = sim(model, 'TimeOut', 600);
+    if numel(out.tout) ~= 101
+        error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
+    end
+    data = [out.tout(:), out.yout];
+    header = cell(1, size(data, 2));
+    header{1} = 't_s';
+    for k = 2:size(data, 2)
+        header{k} = sprintf('y%d', k - 1);
+    end
+    file_id = fopen(fullfile(output_folder, ['simscape_lib_fluid_systems_fluid_actuators_' names{n} '.csv']), 'w');
+    fprintf(file_id, '%s\n', strjoin(header, ','));
+    fprintf(file_id, [strjoin(repmat({'%.17e'}, 1, size(data, 2)), ',') '\n'], data');
+    fclose(file_id);
+    close_system(model, 0);
+end
+end
+
+function model = build_model(name)
+num = @(value) num2str(value, 17);
+TM = 'fl_lib/Mechanical/Translational Elements/';
+MS = 'fl_lib/Mechanical/Mechanical Sensors/';
+double = any(strcmp(name, {'T2', 'G2', 'M2'}));
+p_atm = 101325;
+start = 0.02;
+p_A = p_atm + 2e3 * start / 1e-3;
+port_area = 1e-4;
+switch name(1)
+    case 'T'
+        medium = 'Thermal Liquid';
+        suffix = '(TL)';
+        library = 'fl_lib/Thermal Liquid/';
+        properties = {[library 'Utilities/Thermal Liquid Settings (TL)'], water_settings(0.005), {'n0'}, {'R1'}, {}, [], {}, {}};
+        inflow = [0.15 0.15];
+        resistance = {'delta_p_nominal', num(3e6), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(0.3), ...
+            'area', num(port_area)};
+        port_areas = {};
+        port_areas_double = {};
+    case 'G'
+        medium = 'Gas';
+        suffix = '(G)';
+        library = 'fl_lib/Gas/';
+        properties = {};
+        inflow = [1.5e-3 1.5e-3];
+        resistance = {'delta_p_nominal', num(6e5), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(3e-3), ...
+            'area', num(port_area)};
+        port_areas = {'area_A', num(port_area), 'area_A_unit', 'm^2'};
+        port_areas_double = {'area_A', num(port_area), 'area_A_unit', 'm^2', 'area_B', num(port_area), 'area_B_unit', 'm^2'};
+    otherwise
+        medium = 'Moist Air';
+        suffix = '(MA)';
+        library = 'fl_lib/Moist Air/';
+        properties = {};
+        inflow = [1.5e-3 1.5e-3];
+        resistance = {'delta_p_nominal', num(6e5), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(3e-3), ...
+            'area', num(port_area)};
+        port_areas = {'area_A', num(port_area), 'area_A_unit', 'm^2'};
+        port_areas_double = {'area_A', num(port_area), 'area_A_unit', 'm^2', 'area_B', num(port_area), 'area_B_unit', 'm^2'};
+end
+F = ['SimscapeFluids_lib/' medium '/Actuators/'];
+stop = {'stroke', num(0.1), 'stroke_unit', 'm', 'stiff_coeff', num(1e7), 'damping_coeff', num(1e3), ...
+    'transition', num(1e-4), 'transition_unit', 'm'};
+if double
+    block = ['Double-Acting Actuator ' suffix];
+    actuator = [{'piston_area_A', num(1e-3), 'piston_area_A_unit', 'm^2', 'piston_area_B', num(6e-4), ...
+        'piston_area_B_unit', 'm^2', 'dead_volume_A', num(1e-4), 'dead_volume_A_unit', 'm^3', ...
+        'dead_volume_B', num(1e-4), 'dead_volume_B_unit', 'm^3', 'x0', num(start), 'x0_unit', 'm', ...
+        'p0_A', num(p_A), 'p0_A_unit', 'Pa', 'p0_B', num(p_atm), 'p0_B_unit', 'Pa', ...
+        'T0_A', num(293.15), 'T0_A_unit', 'K', 'T0_B', num(293.15), 'T0_B_unit', 'K'}, port_areas_double, stop];
+    actuator_nodes = {'a', 'b', 'r', 'g', 'ha', 'hb'};
+    selectors = {'L2', 'R3', 'R2', 'L1', 'R4', 'R5'};
+else
+    block = ['Single-Acting Actuator ' suffix];
+    actuator = [{'piston_area', num(1e-3), 'piston_area_unit', 'm^2', 'dead_volume', num(1e-4), 'dead_volume_unit', 'm^3', ...
+        'x0', num(start), 'x0_unit', 'm', 'p0', num(p_A), 'p0_unit', 'Pa', 'T0', num(293.15), 'T0_unit', 'K'}, ...
+        port_areas, stop];
+    actuator_nodes = {'a', 'r', 'g', 'h'};
+    selectors = {'L2', 'R2', 'L1', 'R3'};
+end
+sensor = {'temperature', 'true'};
+source = {'power_spec', 'foundation.enum.power_spec.none'};
+% 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1, R2), 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
+% 작동기의 위치 출력 p는 잇지 않는다. 열 포트 절점 h, ha, hb에는 아무것도 잇지 않는다.
+blocks = {
+    {[library 'Elements/Reservoir ' suffix], {'area', num(port_area)}, {'n0'}, {'L1'}, {}, [], {}, {}}
+    {[library 'Sources/Flow Rate Source ' suffix], source, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
+    {[library 'Elements/Flow Resistance ' suffix], resistance, {'a', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}}
+    {[TM 'Mass'], {'mass', num(5), 'mass_unit', 'kg'}, {'r'}, {'X1'}, {}, [], {}, {}}
+    {[TM 'Translational Spring'], {'spr_rate', num(2e3), 'spr_rate_unit', 'N/m'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, ...
+        {{{'x'}, start, 'm'}}}
+    {[TM 'Translational Damper'], {'D', num(200), 'D_unit', 'N/(m/s)'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, {}}
+    {[TM 'Mechanical Translational Reference'], {}, {'g'}, {'X1'}, {}, [], {}, {}}
+    {[MS 'Ideal Translational Motion Sensor'], {'offset', num(start), 'offset_unit', 'm'}, {'r', 'g'}, {'X1', 'X2'}, {}, ...
+        [1 2], {'m/s', 'm'}, {}}
+    {[F block], actuator, actuator_nodes, selectors, {}, [], {}, {}}
+    {[library 'Sensors/Pressure & Temperature Sensor ' suffix], sensor, {'a'}, {'L1'}, {}, [3 4], {'Pa', 'K'}, {}}
+    };
+if ~isempty(properties)
+    blocks = [{properties}; blocks];
+end
+if double
+    blocks{end + 1} = {[library 'Elements/Flow Resistance ' suffix], resistance, {'b', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}};
+    blocks{end + 1} = {[library 'Sensors/Pressure & Temperature Sensor ' suffix], sensor, {'b'}, {'L1'}, {}, [5 6], ...
+        {'Pa', 'K'}, {}};
+end
+
+model = ['lib_fluid_systems_fluid_actuators_' name];
+if bdIsLoaded(model)
+    close_system(model, 0);
+end
+new_system(model);
+load_system('fl_lib');
+load_system('SimscapeFluids_lib');
+load_system('nesl_utility');
+nodes = containers.Map('KeyType', 'char', 'ValueType', 'double');
+add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(inflow(1)), 'bias', num(inflow(2)), ...
+    'amplitude_unit', 'kg/s', 'bias_unit', 'kg/s', 'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+for k = 1:numel(blocks)
+    item = blocks{k};
+    block_path = sprintf('%s/b%d', model, k);
+    add_block(item{1}, block_path);
+    set_parameters(block_path, item{2});
+    if ~isempty(item{8})
+        set_initials(block_path, item{8});
+    end
+    ports = get_param(block_path, 'PortHandles');
+    handles = [ports.LConn ports.RConn];
+    conserving = zeros(1, numel(item{4}));
+    for j = 1:numel(item{4})
+        conserving(j) = select_port(block_path, ports, item{4}{j});
+    end
+    signals = setdiff(handles, conserving, 'stable');
+    % 작동기만 위치 출력 하나를 잇지 않고 남긴다.
+    spare = 0;
+    if strcmp(item{1}, [F block])
+        spare = 1;
+    end
+    if numel(signals) ~= numel(item{5}) + numel(item{6}) + spare
+        error('%s: 신호 포트가 %d개다. 입력 %d개, 출력 %d개를 예상했다 (LConn %d, RConn %d).', item{1}, numel(signals), ...
+            numel(item{5}), numel(item{6}) + spare, numel(ports.LConn), numel(ports.RConn));
+    end
+    for j = 1:numel(item{3})
+        nodes = connect_node(model, nodes, item{3}{j}, conserving(j));
+    end
+    for j = 1:numel(item{5})
+        source_ports = get_param([model '/' item{5}{j}], 'PortHandles');
+        add_line(model, source_ports.RConn(1), signals(j), 'autorouting', 'on');
+    end
+    signals = signals(numel(item{5}) + 1:end);
+    for j = 1:numel(item{6})
+        add_output(model, signals(j), item{6}(j), item{7}{j});
+    end
+end
+add_block('nesl_utility/Solver Configuration', [model '/Solver']);
+solver = get_param([model '/Solver'], 'PortHandles');
+add_line(model, solver.RConn(1), nodes('n0'), 'autorouting', 'on');
+set_param(model, 'StopTime', '1', 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol', '1e-13', 'MaxStep', '0.01', ...
+    'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 'linspace(0, 1, 101)', ...
+    'SaveOutput', 'on', 'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', ...
+    'TimeSaveName', 'tout', 'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
+end
+
+function params = water_settings(air_fraction)
+% 기본 물 물성표 (행: 온도, 열: 압력). thermal_liquid_basic_models.m의 water_fluid()와 같다.
+data = readmatrix(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'thermal_liquid_water_iapws.csv'));
+T = unique(data(:, 1))';
+p = unique(data(:, 2))';
+shape = @(column) reshape(data(:, column), numel(p), numel(T))';
+m = @(value) mat2str(value, 17);
+params = {'T_TLU', m(T), 'T_TLU_unit', 'K', 'p_TLU', m(p), 'p_TLU_unit', 'Pa', ...
+    'T_min', m(T(1)), 'T_min_unit', 'K', 'T_max', m(T(end)), 'T_max_unit', 'K', ...
+    'p_min', m(p(1)), 'p_min_unit', 'Pa', 'p_max', m(p(end)), 'p_max_unit', 'Pa', ...
+    'T_atm', m(293.15), 'T_atm_unit', 'K', 'p_atm', m(101325), 'p_atm_unit', 'Pa', ...
+    'rho_TLU', m(shape(3)), 'rho_TLU_unit', 'kg/m^3', 'beta_TLU', m(shape(4)), 'beta_TLU_unit', 'Pa', ...
+    'alpha_TLU', m(shape(5)), 'alpha_TLU_unit', '1/K', 'u_TLU', m(shape(6)), 'u_TLU_unit', 'J/kg', ...
+    'cp_TLU', m(shape(7)), 'cp_TLU_unit', 'J/(kg*K)', 'nu_TLU', m(shape(8)), 'nu_TLU_unit', 'm^2/s', ...
+    'k_TLU', m(shape(9)), 'k_TLU_unit', 'W/(m*K)', 'air_fraction', m(air_fraction), ...
+    'R_air', m(287), 'R_air_unit', 'J/kg/K', 'air_dissolution_model', 'false', 'p_crit', m(3e6), 'p_crit_unit', 'Pa'};
+end
+
+function handle = select_port(block, ports, selector)
+% 'L2'는 LConn(2), 'R3'은 RConn(3), 'X1'은 [LConn RConn](1)이다.
+index = str2double(selector(2:end));
+if selector(1) == 'L'
+    group = ports.LConn;
+elseif selector(1) == 'R'
+    group = ports.RConn;
+else
+    group = [ports.LConn ports.RConn];
+end
+if index > numel(group)
+    error('%s: 포트 %s가 없다 (LConn %d, RConn %d).', get_param(block, 'ReferenceBlock'), selector, ...
+        numel(ports.LConn), numel(ports.RConn));
+end
+handle = group(index);
+end
+
+function set_parameters(block, params)
+% 매개변수를 하나씩 준다. 실패하면 블록의 대화 상자 매개변수 이름을 오류 문구에 넣는다.
+for k = 1:2:numel(params)
+    try
+        set_param(block, params{k}, params{k + 1});
+    catch failure
+        names = fieldnames(get_param(block, 'DialogParameters'));
+        error('%s: %s = %s 실패 (%s). 매개변수 이름: %s', get_param(block, 'ReferenceBlock'), params{k}, ...
+            params{k + 1}, failure.message, strjoin(names', ', '));
+    end
+end
+end
+
+function set_initials(block, targets)
+% 시작값 목표마다 후보 변수 이름을 차례로 시도해 High로 둔다. 나머지 시작값 변수는 None으로 내린다.
+names = fieldnames(get_param(block, 'DialogParameters'));
+chosen = {};
+for t = 1:numel(targets)
+    candidates = targets{t}{1};
+    found = '';
+    for k = 1:numel(candidates)
+        if any(strcmp(names, [candidates{k} '_specify']))
+            found = candidates{k};
+            break
+        end
+    end
+    if isempty(found)
+        specify = names(endsWith(names, '_specify'));
+        error('%s: 시작값 변수 후보 %s가 없다. _specify 매개변수: %s', get_param(block, 'ReferenceBlock'), ...
+            strjoin(candidates, ', '), strjoin(specify', ', '));
+    end
+    set_param(block, [found '_specify'], 'on', [found '_priority'], 'High', found, num2str(targets{t}{2}, 17), ...
+        [found '_unit'], targets{t}{3});
+    chosen{end + 1} = found; %#ok<AGROW>
+end
+others = erase(names(endsWith(names, '_priority')), '_priority');
+for other = setdiff(others, chosen)'
+    set_param(block, [other{1} '_specify'], 'on', [other{1} '_priority'], 'None');
+end
+end
+
+function nodes = connect_node(model, nodes, key, handle)
+if isKey(nodes, key)
+    add_line(model, nodes(key), handle, 'autorouting', 'on');
+else
+    nodes(key) = handle;
+end
+end
+
+function add_output(model, handle, index, unit)
+converter = sprintf('%s/y%d_ps', model, index);
+outport = sprintf('%s/y%d', model, index);
+add_block('nesl_utility/PS-Simulink Converter', converter, 'Unit', unit);
+add_block('simulink/Sinks/Out1', outport, 'Port', num2str(index));
+c = get_param(converter, 'PortHandles');
+o = get_param(outport, 'PortHandles');
+add_line(model, handle, c.LConn(1), 'autorouting', 'on');
+add_line(model, c.Outport(1), o.Inport(1), 'autorouting', 'on');
+end

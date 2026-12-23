@@ -12,7 +12,10 @@
 ## 테스트 결과
 
 기준해와의 상대 오차, rtol 1e-10: L1 DOPRI5 1.5e-11, BDF 9.5e-8, NDF 8.9e-8. L2 1.1e-10, 1.4e-8, 6.7e-8.
-R1 6.8e-11, 2.4e-8, 2.4e-8. R2 6.9e-11, 1.8e-9, 1.4e-9. Simscape 기록은 PC 대기다.
+R1 6.8e-11, 2.4e-8, 2.4e-8. R2 6.9e-11, 1.8e-9, 1.4e-9.
+Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과의 차이: L1 5.8e-7, L2 2.3e-7, R1 1.8e-8, R2 7.9e-9. 한계 3e-6.
+L1, L2 차이는 대부분 Simscape 쪽 풀이 오차다 (PC가 MaxStep 1e-4 s로 풀면 L1 2.4e-9, L2 6.4e-8). 추정 3가지 모두 맞음.
+Simscape 포트는 LConn [C A], RConn [p R (B)] (회전은 p 대신 q)이고 x0, p0은 보통 매개변수다.
 
 ## 명세와 다른 점
 
