@@ -139,4 +139,34 @@ end
     @test_throws ArgumentError run_case(; mesh=Dict{String, Any}("stress_refinement" => true))
 end
 
+@testset "흔들릴 때의 최대 응력을 확인하기" begin
+    table(; values...) = Dict{String, Any}(string(key) => value for (key, value) in values)
+    run_plate(; changes...) = run_solid3d_harmonic_case(NuriCore.Case("plate", "solid3d_harmonic", merge(table(
+        geometry=table(shapes=Any[table(type="box", center=[0.05, 0.03, 0.005], size=[0.1, 0.06, 0.01]),
+                                  table(type="cylinder", center=[0.03, 0.03, 0.0], axis=[0.0, 0.0, 1.0], radius=0.008, length=0.04, operation="difference")]),
+        material=table(youngs_modulus=200e9, poisson_ratio=0.3, density=7800.0), mesh=table(element_size=0.005),
+        fixed=Any[table(face="x_min")], base=table(acceleration=[0.0, 0.0, 10.0]), analysis=table(frequency_range=[100.0, 1500.0])), table(; changes...))))
+    result = run_plate()
+    check = result.stress_check
+    # 요소가 정한 점만 보는 값보다 작지 않고, 형상 안의 점이다.
+    @test check.stress_pa >= result.peak_stress_pa
+    @test NuriGeometry.signed_distance(result.response.modal.problem.mesh.shape, check.point) <= 1e-8
+    @test check.change < 0.1
+    # 공진에서 응력은 감쇠비에 반비례한다.
+    @test check.half_damping_stress_pa ≈ 2 * check.stress_pa rtol = 0.01
+    # 그 자리에서 다시 재면 같은 값이다. 변위의 크기도 절점의 값과 같다.
+    response = result.response
+    sampler, u = NuriSolid3D.vibration_sampler(response), vibration_at(response, check.frequency_hz)
+    moved, stress_pa = NuriSolid3D.sample_vibration(response, sampler, u, check.point, (0.0, 0.0, 0.0))
+    @test stress_pa ≈ check.stress_pa rtol = 1e-9
+    @test collect(moved) ≈ collect(vibration_at(response, check.frequency_hz, check.point)) rtol = 1e-6
+    # 둥글기가 없는 오목한 모서리의 응력은 뺀다.
+    stepped = run_plate(; geometry=table(shapes=Any[table(type="box", center=[0.05, 0.02, 0.01], size=[0.1, 0.04, 0.02]),
+                                                    table(type="box", center=[0.075, 0.02, 0.02], size=[0.07, 0.06, 0.02], operation="difference")]))
+    exclusion = stepped.stress_check.exclusion
+    @test exclusion.sharp_corners && any(spot -> occursin("오목한 모서리", spot.description), exclusion.spots)
+    @test !NuriSolid3D.is_excluded(exclusion, stepped.stress_check.point)
+    @test any(decision -> decision.name == "result.excluded_stress", stepped.decisions.decisions)
+end
+
 end

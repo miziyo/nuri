@@ -1,4 +1,4 @@
-// 구조 해석과 진동 해석의 조건: 고정, 하중, 부품의 무게, 구할 진동수의 개수.
+// 구조 해석, 진동 해석, 흔들기 해석의 조건: 고정, 하중, 부품의 무게, 구할 진동수의 개수, 흔드는 진동수와 바닥의 흔들림.
 
 import { make, short } from './dom.js';
 import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
@@ -34,6 +34,32 @@ export const vibration = {
   sections: (app, redraw) => sections(app, redraw, { isVibration: true }),
 };
 
+// 흔드는 진동수마다의 변위와 응력. 고정한 면을 흔들거나, 면에 흔들리는 힘을 준다.
+export const shaking = {
+  title: '흔들기 해석',
+  about: '흔들 때 얼마나 떨리고 힘을 받는지',
+  materialCase: 'case',
+  materialSource: 'source',
+  materialKeys: structure.materialKeys,
+  materialNote: structure.materialNote,
+  materialLimits: structure.materialLimits,
+  asked: ['analysis', 'analysis.frequency_range'], // missing이 글로 알리는 자리
+  missing: missingShaking,
+  sections: (app, redraw) => sections(app, redraw, { isShaking: true }),
+};
+
+const isShaken = (app) => Boolean(app.case.data.base?.acceleration?.some((value) => value));
+// 일정한 하중 (steady)만 있으면 흔들리지 않는다. 화면 밖에서 적은 케이스는 부품 전체를 흔드는 힘 (body.gravity)을 쓰기도 한다.
+const hasShakingLoad = (app) => {
+  const { body } = app.case.data;
+  return loadsOf(app).some((entry) => !entry.steady) || Boolean(!body?.steady && body?.gravity?.some((value) => value));
+};
+
+function missingShaking(app) {
+  return [...(app.case.data.analysis?.frequency_range ? [] : ['흔드는 진동수의 범위를 적으십시오.']), ...(fixedOf(app).length ? [] : ['고정할 면을 정하십시오.']),
+    ...(isShaken(app) || hasShakingLoad(app) ? [] : ['고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.'])];
+}
+
 // 풀기 전에 꼭 정할 것
 function missing(app) {
   const { data } = app.case, found = [];
@@ -44,7 +70,7 @@ function missing(app) {
 }
 
 // 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
-function sections(app, redraw, { isVibration = false } = {}) {
+function sections(app, redraw, { isVibration = false, isShaking = false } = {}) {
   const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
 
   function drawFixed() {
@@ -99,7 +125,9 @@ function sections(app, redraw, { isVibration = false } = {}) {
   }
 
   function drawLoads() {
-    const cards = loadsOf(app).map((entry, index) => card({ kind: 'load', entry, index, name: '하중' }, make('span', {}, loadText(entry)), ...loadValue(entry, index)));
+    const steady = (entry) => (entry.steady ? weak('흔들리지 않는 일정한 하중') : null);
+    const cards = loadsOf(app).map((entry, index) => card({ kind: 'load', entry, index, name: '하중' }, make('span', {}, loadText(entry)), ...loadValue(entry, index), isShaking ? steady(entry) : null));
+    if (isShaking) return group('흔드는 힘', ...cards, app.selected.length ? drawNewLoad() : weak('면을 밀고 당기는 힘으로 흔들면 그 면을 3D에서 고르십시오. 크기는 가장 셀 때의 값입니다.'));
     return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak(cards.length ? '하중을 더하려면 3D에서 면을 고르십시오.' : '힘이나 압력을 받는 면을 3D에서 고르십시오.'), drawGravity());
   }
 
@@ -119,6 +147,41 @@ function sections(app, redraw, { isVibration = false } = {}) {
     return group('구할 진동수', numberRow('낮은 것부터 몇 개', numberInput('구할 진동수의 개수', count, { step: 1, min: 1 }, save)));
   }
 
+  const range = [null, null]; // 처음과 끝을 모두 적을 때까지 여기에 둔다.
+
+  function drawRange() {
+    const stored = file.data.analysis?.frequency_range;
+    const save = (at) => (value) => {
+      const next = [...(stored ?? range)];
+      next[at] = value;
+      if (!stored) range[at] = value;
+      if (next.some((part) => part === null)) return stored ? app.notice('처음과 끝을 모두 적으십시오.', true) : null;
+      if (next[0] < 0 || next[1] <= next[0]) return app.notice('끝 진동수는 처음 진동수보다 커야 합니다.', true);
+      return file.edit((data) => [{ set: 'analysis.frequency_range', value: (data.analysis?.frequency_range ?? next).map((part, other) => (other === at ? value : part)) }]);
+    };
+    const now = stored ?? range;
+    return group('흔드는 진동수', ...['처음', '끝'].map((name, at) => numberRow(`${name} (Hz)`, numberInput(`${name} 진동수`, now[at] ?? undefined, { min: 0 }, save(at)))),
+      weak('이 사이의 모든 진동수에서 얼마나 떨리는지 구합니다. 도는 기계는 분당 회전수 ÷ 60이 진동수입니다.'));
+  }
+
+  // 고정한 면을 함께 흔들기. 크기는 중력 가속도의 배수로 적는다.
+  function drawBase() {
+    const acceleration = file.data.base?.acceleration ?? [0, 0, 0], isOn = acceleration.some((value) => value), amount = Math.hypot(...acceleration);
+    const way = acceleration.filter((value) => value).length === 1 ? acceleration.findIndex((value) => value) : -1;
+    // vectorFrom: 지금의 가속도와 그 크기 -> 새 가속도. 앞의 고치기가 끝난 뒤의 값에서 만든다.
+    const save = (vectorFrom) => file.edit((data) => {
+      const now = data.base?.acceleration ?? [0, 0, 0];
+      return [{ set: 'base.acceleration', value: vectorFrom(now, Math.hypot(...now) || GRAVITY).map(exact) }];
+    });
+    const saveSize = (value) => (value > 0 ? save((now, size) => now.map((part) => part / size * value)) : app.notice('흔드는 크기는 0보다 커야 합니다.', true));
+    return group('바닥 흔들기', make('label', { className: 'row' }, make('input', { type: 'checkbox', checked: isOn, 'aria-label': '고정한 면을 흔들기', onchange: (event) => (event.target.checked ? save(() => [0, 0, GRAVITY]) : file.edit({ remove: 'base' })) }), '고정한 면을 흔들기'),
+      isOn ? make('div', { className: 'row' }, make('span', { className: 'grow' }, '방향'), make('select', { 'aria-label': '흔드는 방향', onchange: (event) => { const chosen = event.target.value; save((now, size) => AXES.map((axis) => (axis === chosen ? size : 0))); } },
+        way < 0 ? make('option', { selected: true, disabled: true }, '비스듬함') : null, ...AXES.map((axis, at) => make('option', { value: axis, selected: at === way }, `${axis} 방향`)))) : null,
+      isOn ? numberRow('크기 (g)', numberInput('흔드는 크기', amount, { scale: GRAVITY, min: 0 }, saveSize)) : null,
+      weak(isOn ? '1 g는 중력 가속도 9.81 m/s²입니다. 모든 진동수에서 이 크기로 흔듭니다.' : '떨리는 기계나 차에 붙은 부품이면 켜십시오.'));
+  }
+
+  if (isShaking) return () => [drawRange(), drawFixed(), drawBase(), drawLoads()];
   // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 화면에서는 정하지 않고, 파일에 있으면 보인다.
   if (isVibration) return () => [drawFixed(), ...(loadsOf(app).length ? [drawLoads()] : []), drawModeCount()];
   return () => [drawFixed(), drawLoads()];
