@@ -120,6 +120,15 @@ const SOURCE_SIDE = 1
 const BAND = 2
 const SINK_SIDE = 3
 
+# 띠 안의 그래프: 꼭짓점 k의 이웃은 `neighbors[starts[k]:(starts[k + 1] - 1)]`이다.
+struct BandGraph
+    neighbors::Vector{Int}
+    starts::Vector{Int}
+    touches_sink::BitVector
+end
+
+band_neighbors(graph::BandGraph, k::Int) = view(graph.neighbors, graph.starts[k]:(graph.starts[k + 1] - 1))
+
 """
     smallest_separator(neighbors, side, band, source_front, number) -> (separator, reached)
 
@@ -137,9 +146,22 @@ function smallest_separator(neighbors, side, band, source_front, number)
         number[vertex] = k
     end
     count = length(band)
-    # 띠 안의 이웃 (작은 번호)과 뒤쪽에 닿는지
-    inner = [[number[other] for other in neighbors[vertex] if side[other] == BAND] for vertex in band]
-    touches_sink = [any(other -> side[other] == SINK_SIDE, neighbors[vertex]) for vertex in band]
+    # 띠 안의 이웃 (작은 번호)과 뒤쪽에 닿는지. 이웃 목록은 배열 하나에 이어 붙인다: k의 이웃은 inner_starts[k]부터다.
+    inner = Int[]
+    inner_starts = Vector{Int}(undef, count + 1)
+    touches_sink = falses(count)
+    for (k, vertex) in enumerate(band)
+        inner_starts[k] = length(inner) + 1
+        for other in neighbors[vertex]
+            if side[other] == BAND
+                push!(inner, number[other])
+            elseif side[other] == SINK_SIDE
+                touches_sink[k] = true
+            end
+        end
+    end
+    inner_starts[count + 1] = length(inner) + 1
+    inside = BandGraph(inner, inner_starts, touches_sink)
     is_start = falses(count)
     for vertex in source_front, other in neighbors[vertex]
         if side[other] == BAND
@@ -150,9 +172,9 @@ function smallest_separator(neighbors, side, band, source_front, number)
     previous = zeros(Int, count)   # 길에서 앞 꼭짓점 (PATH_START: 앞쪽에서 바로 옴, 0: 지나는 길이 없음)
     distance = zeros(Int, 2 * count)
     queue = Int[]
-    while reach_sink!(distance, queue, inner, touches_sink, starts, previous)
+    while reach_sink!(distance, queue, inside, starts, previous)
         for start in starts
-            if distance[2 * start - 1] == 1 && extend_path!(distance, inner, touches_sink, previous, 2 * start - 1)
+            if distance[2 * start - 1] == 1 && extend_path!(distance, inside, previous, 2 * start - 1)
                 previous[start] = PATH_START
             end
         end
@@ -165,7 +187,7 @@ end
 const PATH_START = -1
 
 # 앞쪽에서 자리마다의 거리 (1부터, 0은 못 감)를 매기고, 뒤쪽에 닿는지 돌려준다.
-function reach_sink!(distance, queue, inner, touches_sink, starts, previous)
+function reach_sink!(distance, queue, inside, starts, previous)
     fill!(distance, 0)
     empty!(queue)
     for start in starts
@@ -187,8 +209,8 @@ function reach_sink!(distance, queue, inner, touches_sink, starts, previous)
                 push!(queue, target)
             end
         else
-            found |= touches_sink[vertex]
-            for other in inner[vertex]
+            found |= inside.touches_sink[vertex]
+            for other in band_neighbors(inside, vertex)
                 if distance[2 * other - 1] == 0 && previous[other] != vertex
                     distance[2 * other - 1] = distance[place] + 1
                     push!(queue, 2 * other - 1)
@@ -206,7 +228,7 @@ end
 
 # 거리가 하나씩 커지는 자리를 따라 뒤쪽까지 길을 잇는다. 이으면 지나온 꼭짓점의 `previous`를 고치고 true를 돌려준다.
 # 한 번 들른 자리는 거리를 0으로 지워 다시 들르지 않는다 (자리마다 길 하나만 지난다).
-function extend_path!(distance, inner, touches_sink, previous, place)
+function extend_path!(distance, inside, previous, place)
     next_distance = distance[place] + 1
     distance[place] = 0
     vertex = (place + 1) >> 1
@@ -216,31 +238,37 @@ function extend_path!(distance, inner, touches_sink, previous, place)
             return false
         end
         target = before == 0 ? 2 * vertex : 2 * before
-        return distance[target] == next_distance && extend_path!(distance, inner, touches_sink, previous, target)
+        return distance[target] == next_distance && extend_path!(distance, inside, previous, target)
     end
-    if touches_sink[vertex]
+    if inside.touches_sink[vertex]
         return true
     end
-    for other in inner[vertex]
+    for other in band_neighbors(inside, vertex)
         entry = 2 * other - 1
         if distance[entry] == next_distance && previous[other] != vertex &&
-           extend_path!(distance, inner, touches_sink, previous, entry)
+           extend_path!(distance, inside, previous, entry)
             previous[other] = vertex
             return true
         end
     end
     if previous[vertex] != 0 && distance[place - 1] == next_distance &&
-       extend_path!(distance, inner, touches_sink, previous, place - 1)
+       extend_path!(distance, inside, previous, place - 1)
         previous[vertex] = 0
         return true
     end
     return false
 end
 
-# 나눌 때 양쪽에 적어도 남기는 비율. 좁은 목을 찾을 수 있게 작게 잡고, 치우친 나눔은 값 (`split_cost`)으로 가린다.
+# 띠의 가운데 층은 양쪽에 `CENTER_SIDE`씩, 띠는 `SMALLEST_SIDE`씩 남기는 곳에서 고른다. 둘을 같게 하면 (0.1이나 0.2)
+# 브래킷 격자의 계산량이 1.5~3배가 된다. 치우친 정도는 값 (`split_cost`)으로도 가린다.
+const CENTER_SIDE = 0.2
 const SMALLEST_SIDE = 0.1
 
-# 이 수보다 큰 부분 그래프는 네 방향, 작은 부분 그래프는 두 방향에서 시작해 본다.
+# 가장 좋은 층에서 양쪽으로 이 비율의 꼭짓점까지를 띠로 잡고 그 안에서 가장 작은 분리 집합을 찾는다.
+# 띠를 전체로 넓히면 채움 수는 거의 같고 찾는 시간이 3~4배다 (보고서 103l).
+const BAND_SHARE = 0.03
+
+# 이 수보다 큰 부분 그래프는 여섯 방향, 작은 부분 그래프는 네 방향에서 시작해 본다.
 const LARGE_REGION = 3000
 
 # 나눔의 값: 분리 집합이 작을수록, 양쪽이 고를수록 작다. 지수 0.3은 채움 수를 비교해 정했다 (보고서 116).
@@ -257,8 +285,8 @@ end
 """
     dissection_tree(neighbors, sizes, leaf_size) -> Vector{DissectionNode}
 
-그래프를 되풀이해 둘로 나눈다. 서로 먼 꼭짓점 몇 개에서 너비 우선 층을 매기고, 층 순서로 양쪽 끝 10 %씩을 뺀
-띠에서 가장 작은 분리 집합을 찾는다 (`smallest_separator`). 그 가운데 `split_cost`가 가장 작은 것을 쓴다.
+그래프를 되풀이해 둘로 나눈다. 서로 먼 꼭짓점 몇 개에서 너비 우선 층을 매기고, `split_cost`가 가장 작은 층 둘레의
+좁은 띠에서 가장 작은 분리 집합을 찾는다 (`smallest_separator`). 그 가운데 `split_cost`가 가장 작은 것을 쓴다.
 분리 집합은 양쪽보다 뒤에 소거한다. 마디는 자식이 부모보다 먼저 온다.
 """
 function dissection_tree(neighbors, sizes, leaf_size::Integer)
@@ -313,7 +341,7 @@ function best_separator(neighbors, sizes, workspace, label, component, total)
     end
     best = Int[]
     best_cost = Inf
-    for _ in 1:(total > LARGE_REGION ? 4 : 2)
+    for _ in 1:(total > LARGE_REGION ? 6 : 4)
         order, level_starts = breadth_first_levels(neighbors, region, label, level, start)
         separator, cost = level_separator(neighbors, sizes, workspace, order, level_starts, total)
         if cost < best_cost
@@ -328,19 +356,26 @@ function best_separator(neighbors, sizes, workspace, label, component, total)
     return best
 end
 
-# 너비 우선 층의 가운데 띠에서 찾은 가장 작은 분리 집합과 그 값
+# 너비 우선 층 하나로 나눌 때 값이 가장 작은 층을 고르고, 그 둘레의 띠에서 찾은 가장 작은 분리 집합과 그 값
 function level_separator(neighbors, sizes, workspace, order, level_starts, total)
     level = workspace.level
     level_count = length(level_starts) - 1
     if level_count < 3
         return Int[], Inf
     end
-    reached = cumsum(sum(vertex -> sizes[vertex], view(order, level_starts[k]:(level_starts[k + 1] - 1))) for k in 1:level_count)
-    first_level = searchsortedfirst(reached, SMALLEST_SIDE * total) + 1
-    last_level = searchsortedlast(reached, (1 - SMALLEST_SIDE) * total)
-    if first_level > last_level
-        # 큰 층이 있어 비율을 지킬 수 없으면 가운데를 지나는 층을 쓴다.
-        first_level = last_level = clamp(searchsortedfirst(reached, total / 2), 2, level_count - 1)
+    widths = [sum(vertex -> sizes[vertex], view(order, level_starts[k]:(level_starts[k + 1] - 1))) for k in 1:level_count]
+    reached = cumsum(widths)
+    lowest = clamp(searchsortedfirst(reached, CENTER_SIDE * total), 2, level_count - 1)
+    highest = clamp(searchsortedlast(reached, (1 - CENTER_SIDE) * total), lowest, level_count - 1)
+    center = argmin(k -> split_cost(widths[k], min(reached[k - 1], total - reached[k]), total), lowest:highest)
+    first_level = last_level = center
+    while first_level > 2 && reached[first_level - 1] > SMALLEST_SIDE * total &&
+          reached[center - 1] - reached[first_level - 1] < BAND_SHARE * total
+        first_level -= 1
+    end
+    while last_level < level_count - 1 && total - reached[last_level] > SMALLEST_SIDE * total &&
+          reached[last_level] - reached[center] < BAND_SHARE * total
+        last_level += 1
     end
     for k in 1:level_count, position in level_starts[k]:(level_starts[k + 1] - 1)
         level[order[position]] = k < first_level ? SOURCE_SIDE : k > last_level ? SINK_SIDE : BAND

@@ -1,6 +1,6 @@
 # 3D 해석의 시간을 OpenFOAM, CalculiX와 같은 컴퓨터에서 비교한다 (작업 170). CPU 1개, 컴파일 시간은 뺀다. 같은 계산을 두 번 하고 두 번째를 잰다.
 # 쓰임: JULIA_NUM_THREADS=1 julia --project=. benchmarks/compare/speed_3d.jl <사례> ...
-#   사례: cavity, column, plate, contact
+#   사례: cavity, column, plate, plate_auto, contact
 # 상대의 시간은 benchmarks/openfoam, benchmarks/calculix의 스크립트를 OMP_NUM_THREADS=1로 돌려 잰다. 결과는 docs/accuracy.md의 "속도"에 적는다.
 # 다른 계산이 돌지 않을 때 잰다.
 using LinearAlgebra
@@ -45,7 +45,7 @@ function column()
     report("column", seconds, "steps=$(steps)")
 end
 
-# 구멍 뚫린 판 (STEP) 당기기. 상대: calculix/solid3d_plate_hole
+# 구멍 뚫린 판 (STEP) 당기기. 상대: calculix/solid3d_plate_hole. 판 전체를 똑같이 잘게 나눈 격자다.
 function plate()
     shape = read_step(joinpath(@__DIR__, "..", "..", "examples", "step", "plate_hole.step"))
     catalog = boundary_faces(shape)
@@ -62,6 +62,27 @@ function plate()
         end
         report("plate h=$(h)", seconds, @sprintf("stress_error=%+.3f", stress_pa / 3.1995e8 - 1))
     end
+end
+
+# 같은 판을 자동 설정으로 푼다: 요소 크기 5 mm에서 시작해 최대 응력 근처만 나눈다. STEP 파일 읽기와 격자 만들기도 시간에 넣는다.
+function plate_auto()
+    params = Dict{String, Any}("step" => joinpath(@__DIR__, "..", "..", "examples", "step", "plate_hole.step"))
+    refinement = nothing
+    seconds = second_run() do
+        shape = shape_from_table(params; step_tolerance_ratio=1e-5)
+        catalog = boundary_faces(shape)
+        previous = nothing
+        function problem_for(mesh)
+            face(number) = face_quadrature(mesh, CadFaceSelector(catalog, [number]))
+            previous = SolidProblem(mesh, STEEL; previous=previous,
+                supports=[FixedSupport(face(number), [axis], (0.0, 0.0, 0.0)) for (number, axis) in ((1, 1), (2, 2), (5, 3))],
+                loads=[surface_load_from_pressure(face(6), -100e6)])
+            return previous
+        end
+        _, refinement = solve_stress_refined(problem_for, solid_mesh(shape, 0.005))
+    end
+    last_step = refinement.steps[end]
+    report("plate_auto", seconds, @sprintf("dof=%d stress_error=%+.3f", last_step.dof_count, last_step.stress_pa / 3.1995e8 - 1))
 end
 
 # 기울어지는 블록 (마찰 접촉). 상대: calculix/solid3d_contact.jl
@@ -82,5 +103,5 @@ function contact()
     end
 end
 
-const CASES = Dict("cavity" => cavity, "column" => column, "plate" => plate, "contact" => contact)
+const CASES = Dict("cavity" => cavity, "column" => column, "plate" => plate, "plate_auto" => plate_auto, "contact" => contact)
 foreach(name -> CASES[name](), ARGS)

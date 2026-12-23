@@ -204,6 +204,7 @@
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 - 재료가 10 %보다 적게 든 요소의 응력은 재료가 많은 이웃 요소에서 잰다 (`stress_source_elements`, 작업 103j). 둥글기의 얇은 끝에서 최대 응력이 튀던 문제를 고쳤다.
 - 자동 좌굴 확인은 하중의 30배까지만 찾는다 (`BUCKLING_SEARCH_LIMIT`, 작업 103k). 그 안에 없으면 분해 한 번으로 끝난다. 기하 강성은 형상 안에서만 적분한다.
+- 자동 나누기와 직접 풀이가 빨라졌다 (작업 103l). STEP·STL의 안팎은 가장 가까운 점의 법선으로 정하고 (`surface_signs.jl`), 소거 순서는 좁은 띠에서 찾는다. 속도는 `benchmarks/compare/speed_3d.jl plate_auto`로 잰다. 남은 시간은 잘린 요소의 적분점 (약 30 %)과 풀이 (약 35 %)다.
 
 다음 작업 (이 순서를 추천한다):
 
@@ -266,7 +267,7 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103k 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103l 다음, 2026-12-23)
 
 먼저 읽을 것: `docs/reports/103i-solid3d-loaded-harmonic.md`, `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 

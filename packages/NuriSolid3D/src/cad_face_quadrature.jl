@@ -202,7 +202,7 @@ function add_surface_piece!(result::FaceQuadrature, mesh::SolidMesh, element, po
                 continue
             end
             point = add3(triangle_point(piece, u, v * (1 - u)), shift)
-            values, _ = q2_shape(physical_to_reference(mesh, element, point)..., h)
+            values = collect(q2_values(physical_to_reference(mesh, element, point)))
             push!(result.element_positions, position)
             push!(result.weights_m2, weight)
             push!(result.normals, normal)

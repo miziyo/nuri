@@ -170,7 +170,7 @@ function displacement_at(solution::SolidSolution, point)
         throw(ArgumentError("point $(x) is not in an element that overlaps the shape"))
     end
     reference = physical_to_reference(mesh, element, x)
-    values, _ = q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))
+    values = q2_values(reference)
     dofs = solution.problem.element_dofs[position]
     result = zeros(3)
     for a in 1:Q2_NODE_COUNT
