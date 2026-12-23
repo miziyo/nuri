@@ -120,7 +120,7 @@
 | 501n 3-Zone Pipe (2P) | 1 | 병합 | Simscape Z1 1.3e-5, 탐침 K1·G1·G2·E1·C1·W1·N1 1.8e-4 안, Z2 9.5e-3 (기체 영역이 생기는 순간) |
 | 505i SH Pumps and Motors (고정·가변 용량, 압력 보상, 원심, 제트, 사판, 포트판, 각 센서) | 10 | 병합 | 정적 탐침 1.2e-12, 동적 기록 9개 회로망 1e-8 (사판 4.9e-7) |
 | 505j SH 실린더 10종 (단동·복동, 회전, H-G, 단순, 쿠션, 마찰, 원심력), 축압기 2종, Reservoir | 13 | 병합 | 식 탐침 4.8e-14, 속도 강제 회로 3.6e-7, 동적 기록 9개 회로망 4.2e-7 |
-| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | PR | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
+| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | 병합 | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
