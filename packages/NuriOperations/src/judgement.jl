@@ -1,4 +1,4 @@
-# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
+# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
 
 const DEFAULT_SAFETY_FACTOR = 1.5
 
@@ -86,13 +86,63 @@ function judge_temperature(params, stored)
     return record("verdict" => verdict, "limit_K" => limit_K, "margin_K" => margin_K, "reasons" => reasons)
 end
 
+function result_checks(result::NuriSolid3D.ModalCaseResult)
+    # 솔버가 한도 (analysis.frequency_tolerance)와 견주어 적은 판단을 읽는다.
+    decided(name) = [decision for decision in result.decisions.decisions if decision.name == name]
+    is_far = any(is_warning, decided("mesh.element_size.final"))
+    text = "요소를 $(NuriSolid3D.SIZE_CHECK_RATIO)배 크게 해서 다시 풀면 진동수가 많아야 $(round(100 * result.frequency_change; sigdigits=2))% 바뀝니다."
+    if is_far
+        text *= " 한도 (analysis.frequency_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
+    end
+    found = [record("name" => "frequency_convergence", "status" => is_far ? "warning" : "ok", "text" => text, "change" => result.frequency_change)]
+    if any(is_warning, decided("result.rigid_modes"))
+        push!(found, record("name" => "supports", "status" => "warning", "text" => "고정이 모자라 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향을 확인하십시오."))
+    end
+    return found
+end
+
+const DEFAULT_FREQUENCY_MARGIN = 0.2
+
+"""
+    judge_vibration(params, stored) -> JsonRecord
+
+고유 진동수가 부품을 흔드는 진동수 `criteria.avoid_frequency` (Hz)에서 충분히 떨어져 있는지 본다. 진동수의 오차만큼 가깝게 본다.
+
+- `verdict`: `"ok"`, `"fail"`, `"unknown"` (흔드는 진동수가 없거나, 진동수를 확인하지 못했거나, 그 진동수보다 높은 모드를 구하지 않음).
+- `avoid_Hz`: 흔드는 진동수. `required`: 떨어져야 하는 비율 (기본 $(DEFAULT_FREQUENCY_MARGIN)). `nearest_mode`: 가장 가까운 모드의 번호. `distance`: 그 모드까지의 비율.
+"""
+function judge_vibration(params, stored)
+    criteria = get(params, "criteria", Dict())
+    avoid_hz = get(criteria, "avoid_frequency", nothing)
+    required = get(criteria, "frequency_margin", DEFAULT_FREQUENCY_MARGIN)
+    frequencies_hz = [entry["value"] for entry in stored["quantities"] if occursin(r"^frequency_\d+$", entry["name"])]
+    if avoid_hz === nothing || isempty(frequencies_hz)
+        reason = isempty(frequencies_hz) ? "구한 진동수가 없습니다." : "부품을 흔드는 진동수를 적으면 판정합니다 (criteria.avoid_frequency)."
+        return record("verdict" => "unknown", "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nothing, "distance" => nothing, "reasons" => [reason])
+    end
+    checks = get(stored, "checks", Any[])
+    change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
+    distances = [max(abs(value_hz - avoid_hz) - change * value_hz, 0.0) / avoid_hz for value_hz in frequencies_hz]
+    distance, nearest = findmin(distances)
+    reasons = ["가장 가까운 고유 진동수는 $(nearest)번 $(round(frequencies_hz[nearest]; sigdigits=4)) Hz입니다. 흔드는 진동수 $(round(avoid_hz; sigdigits=4)) Hz에서 $(round(100 * distance; sigdigits=3))% 떨어져 있습니다 (진동수의 오차를 뺌)."]
+    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok"]
+    append!(reasons, ["진동수를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다.
+    is_covered = maximum(frequencies_hz) >= avoid_hz * (1 + required)
+    verdict = !isempty(doubts) ? "unknown" : distance < required ? "fail" : is_covered ? "ok" : "unknown"
+    if verdict == "unknown" && isempty(doubts)
+        push!(reasons, "구한 진동수가 모두 흔드는 진동수보다 낮습니다. 그 근처의 모드를 보려면 구할 진동수의 개수 (analysis.mode_count)를 늘려 다시 푸십시오.")
+    end
+    return record("verdict" => verdict, "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nearest, "distance" => distance, "reasons" => reasons)
+end
+
 celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석과 정상 열전도가 아니면 `nothing`이다.
-정상 열전도는 `judge_temperature`가 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 정상 열전도, 고유 진동이 아니면 `nothing`이다.
+정상 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -102,6 +152,8 @@ function judge(params, stored)
     solver = get(get(params, "case", Dict()), "solver", "")
     if solver == "heat3d_steady"
         return judge_temperature(params, stored)
+    elseif solver == "solid3d_modal"
+        return judge_vibration(params, stored)
     elseif solver != "solid3d_static"
         return nothing
     end

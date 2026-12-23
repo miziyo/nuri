@@ -115,7 +115,7 @@ end
     return scale
 end
 
-function tl_interface_reference_flow(component::ThermalLiquidHeatExchangerInterface{HeatExchangerFlowModel}, view, p)
+function tl_interface_reference_flow(component::ThermalLiquidHeatExchangerInterface, view, p)
     model = component.flow
     viscosity = tl_dynamic_viscosity(component.fluid, state(p, view, 2), state(p, view, 1)).value
     return model.laminar_reynolds * viscosity * model.area_m2 / model.hydraulic_diameter_m
@@ -127,8 +127,11 @@ function tl_interface_reference_flow(component::ThermalLiquidHeatExchangerInterf
     return flows[findfirst(>(0), flows)]
 end
 
+# 포트 대류의 포트 면적 [m²]. 판 열교환기는 유로 면적과 다른 포트 면적을 쓴다.
+heat_exchanger_port_area(model) = model.area_m2
+
 # 풍상 무게의 문턱 ṁ_th [kg/s].
-function tl_interface_threshold(component::ThermalLiquidHeatExchangerInterface{HeatExchangerFlowModel}, viscosity)
+function tl_interface_threshold(component::ThermalLiquidHeatExchangerInterface, viscosity)
     model = component.flow
     return 2 * viscosity * model.area_m2 / model.hydraulic_diameter_m
 end
@@ -138,7 +141,7 @@ tl_interface_threshold(component::ThermalLiquidHeatExchangerInterface{SpecificDi
 
 # 포트 X의 반쪽 압력 손실 Δp(ṁ_X) / 2를 더한다 (운동량 행 = ṁ_X 열).
 # 열교환기: ρ_I, μ_I는 상태라서 ∂/∂ṁ_X만 있다.
-function add_tl_interface_momentum!(residual, jacobian, component::ThermalLiquidHeatExchangerInterface{HeatExchangerFlowModel},
+function add_tl_interface_momentum!(residual, jacobian, component::ThermalLiquidHeatExchangerInterface,
         view, point, k, mass_flow, density, viscosity, weight, weight_slope)
     row = view.internals[3k - 2]
     loss = heat_exchanger_pressure_loss(component.flow, LocalDual{1}(mass_flow, (1.0,)), density, viscosity) / 2
@@ -182,7 +185,7 @@ end
     density = tl_density(fluid, temperature_K, pressure_Pa).value
     viscosity = tl_dynamic_viscosity(fluid, temperature_K, pressure_Pa).value
     inner_energy = tl_internal_energy(fluid, temperature_K, pressure_Pa).value
-    conductance = port_conductance(fluid, component.flow.area_m2)
+    conductance = port_conductance(fluid, heat_exchanger_port_area(component.flow))
     columns = view.internals
     flow_a = point.z[columns[1]]
     threshold = tl_interface_threshold(component, viscosity)
@@ -238,7 +241,7 @@ function tl_interface_mean(property, component::ThermalLiquidHeatExchangerInterf
             property(component.fluid, state(point, view, 2), pressure_Pa).value) / 2
 end
 
-@inline function component_outputs!(y, component::ThermalLiquidHeatExchangerInterface{HeatExchangerFlowModel}, view,
+@inline function component_outputs!(y, component::ThermalLiquidHeatExchangerInterface, view,
         point, mode)
     mass_flow = internal(point, view, 1)
     specific_heat = tl_interface_mean(tl_specific_heat, component, view, point)

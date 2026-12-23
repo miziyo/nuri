@@ -9,6 +9,7 @@
 - `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
 - `"rectangle"`, `"circle"`, `"lines"`, `"sketch"`: 윤곽의 표.
+- `"file"`: STEP 파일의 경로.
 """
 struct FeatureKey
     name::String
@@ -92,7 +93,16 @@ const EDGE_KEYS = [
     FeatureKey("around", "faces", false, "", "둘레의 모서리를 모두 고를 면의 이름 [면, ...]"),
 ]
 
+const IMPORT_KEYS = [
+    FeatureKey("step", "file", true, "", "가져올 STEP 파일. 해석 케이스처럼 프로젝트 폴더에서 본 경로를 적는다"),
+]
+
+const REMOVE_KEYS = [
+    FeatureKey("faces", "faces", true, "", "지울 면의 이름 [면, ...]. 구멍은 벽과 바닥을, 둥글기는 둥근 면을 모두 적는다"),
+]
+
 const FEATURE_TYPES = [
+    FeatureType("import", "STEP 파일의 형상을 가져온다. 첫 작업으로만 쓴다", IMPORT_KEYS, ["<id>.<면 번호> (번호는 명령 faces와 화면에 나오는 것)"]),
     FeatureType("extrude", "윤곽을 그려 곧게 밀어 낸다. 살을 더하거나 파낸다", EXTRUDE_KEYS,
                 ["<id>.side.<선 id>", "<id>.start", "<id>.end"]),
     FeatureType("revolve", "윤곽을 그려 축 둘레로 돌린다. 살을 더하거나 파낸다", REVOLVE_KEYS,
@@ -103,6 +113,7 @@ const FEATURE_TYPES = [
     FeatureType("chamfer", "모서리를 비스듬히 깎는다",
                 [EDGE_KEYS; FeatureKey("distance", "length", true, "", "모서리에서 깎는 거리")], ["<id>.<순서>.face", "<id>.corner"]),
     FeatureType("shell", "속을 파내어 두께가 같은 벽만 남긴다", SHELL_KEYS, ["<id>.inner.<바깥 면의 이름>", "<id>.rim"]),
+    FeatureType("remove", "면을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다", REMOVE_KEYS, ["없다"]),
     FeatureType("pattern", "앞 작업을 같은 간격으로 되풀이한다", PATTERN_KEYS, ["<id>.<순서>.<원래 이름> (순서는 2부터)"]),
     FeatureType("mirror", "앞 작업이나 형상 전체를 거울에 비춰 더한다", MIRROR_KEYS, ["<id>.<원래 이름>"]),
 ]

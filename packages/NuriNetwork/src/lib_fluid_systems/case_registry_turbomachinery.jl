@@ -134,3 +134,15 @@ register_network_component!("system_level_heat_exchanger_tl_tl", SystemLevelHeat
     identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
 register_network_component!("system_level_heat_exchanger_tl_g", SystemLevelHeatExchangerTLG,
     identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+
+# 508c 판 열교환기 (TL-TL): 판 키워드 + 쪽 키워드 (side_1_…, side_2_…).
+const PLATE_CASE_KEYWORDS = (:flow_arrangement, :plate_count, :plate_length_m, :plate_width_m, :plate_spacing_m,
+    :corrugation, :enlargement_factor, :chevron_angle_deg, :depth_pitch_ratio, :plate_resistance,
+    :plate_thickness_m, :plate_conductivity_W_mK, :port_area_m2)
+const PLATE_SIDE_CASE_KEYWORDS = (:loss_spec, :friction_factor, :manifold_loss_coefficient, :heat_spec,
+    :colburn_coefficients, :martin_coefficients, :fouling_m2K_W, :initial_pressure_Pa, :initial_temperature_K)
+register_network_component!("plate_heat_exchanger_tl_tl", PlateHeatExchangerTLTL,
+    identity_case_mapping((PLATE_CASE_KEYWORDS..., side_case_keywords(1, PLATE_SIDE_CASE_KEYWORDS)...,
+        side_case_keywords(2, PLATE_SIDE_CASE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :corrugation, side_case_keywords(1, (:loss_spec, :heat_spec))...,
+        side_case_keywords(2, (:loss_spec, :heat_spec))...))

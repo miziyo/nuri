@@ -2,7 +2,7 @@
 # 원본은 보호된 .sscp라 PC Simscape 블랙박스 탐침으로 식을 맞췄다 (2026-12-23, docs/tasks/507-heat-exchanger-fundamentals.md).
 # 두 블록 모두 열 포트 H1, H2 사이에 Q = k (T_H1 − T_H2)를 흘린다. k [W/K]는 입력 신호만으로 정해진다.
 
-const ENTU_FLOW_ARRANGEMENTS = (:parallel_counter, :shell_tube, :cross, :generic)
+const ENTU_FLOW_ARRANGEMENTS = (:parallel_counter, :shell_tube, :cross, :generic, :counter, :parallel)
 const ENTU_CROSS_ARRANGEMENTS = (:mixed_mixed, :unmixed_unmixed, :mixed_unmixed, :unmixed_mixed)
 
 # 일반 배열의 기본 효율 표 (행 NTU = 0.5, 1, 2, 3, 4, 5, 열 C_r = 0, 0.25, 0.5, 0.75, 1). Simscape 블록 기본값.
@@ -39,7 +39,8 @@ const SPECIFIC_DISSIPATION_DEFAULT_TABLE = [
 1. h_i = max(HC_i, h_min,i), 1/UA = Σ_i (1/(h_i A_i) + F_i/A_i) + R_wall.
 2. c₀ = 1 / Σ_i 1/(0.1 h_min,i A_i), s_i = tanh(3 C_i / c₀), C̃_i = C_i s_i.
 3. NTU = UA / (C̃_min + c₀), C_r = (C̃_min + c₀) / (C̃_max + c₀).
-4. ε는 유동 배열의 식 (평행·대향은 s₁ s₂로 섞는다, 셸·관, 직교류 4종, 표).
+4. ε는 유동 배열의 식 (평행·대향은 s₁ s₂로 섞는다, 셸·관, 직교류 4종, 표). `:counter`, `:parallel`은
+   실제 흐름 방향과 상관없이 그 배열의 식을 쓴다 (판 열교환기).
 """
 struct ENTUHeatTransfer <: Component
     flow_arrangement::Symbol
@@ -173,6 +174,10 @@ function entu_conductance(component::ENTUHeatTransfer, capacity_1, coefficient_1
     if arrangement === :parallel_counter
         weight = (1 + signs[1] * signs[2]) / 2
         effectiveness = weight * entu_parallel_flow(ntu, ratio) + (1 - weight) * entu_counter_flow(ntu, 0.999 * ratio)
+    elseif arrangement === :counter
+        effectiveness = entu_counter_flow(ntu, 0.999 * ratio)
+    elseif arrangement === :parallel
+        effectiveness = entu_parallel_flow(ntu, ratio)
     elseif arrangement === :shell_tube
         effectiveness = entu_shell_tube(ntu, ratio, component.shell_passes)
     elseif arrangement === :cross

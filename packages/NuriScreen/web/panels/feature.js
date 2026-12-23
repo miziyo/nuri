@@ -8,6 +8,7 @@ const KEY_TEXTS = {
   operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', sketch: '스케치', distance: '길이', direction: '방향',
   axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', thickness: '두께',
   at: '구멍의 중심', diameter: '지름', depth: '깊이', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
+  step: 'STEP 파일', faces: '지울 면',
 };
 const CHOICE_TEXTS = {
   add: '살 더하기', cut: '파내기', positive: '+ 방향', negative: '− 방향', both: '양쪽', outward: '바깥으로', inward: '안으로',
@@ -49,6 +50,10 @@ function faceCenter(app, name) {
 // 값의 꼴 (FeatureKey의 kind)마다 칸을 만든다. 돌려주는 것은 { element, read }이고, read는 적힌 값이나 undefined다.
 const FIELDS = {
   length: (value, label, { key }) => { const input = textBox(value, label, key.default || '10 mm'); return { element: input, read: () => written(input) }; },
+  file: (value, label) => {
+    const input = textBox(value, label, '부품.step');
+    return { element: input, read: () => written(input) };
+  },
   number: (value, label, { key }) => { const input = textBox(value, label, key.default); return { element: input, read: () => written(input) }; },
   depth: (value, label) => {
     const input = textBox(value === 'through' ? '' : value, label, '10 mm');

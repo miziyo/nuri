@@ -3,7 +3,7 @@
 import { facts, make, short } from '../dom.js';
 import { errorTexts } from '../model.js';
 
-export const TYPE_TEXTS = { extrude: '돌출', revolve: '회전', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울' };
+export const TYPE_TEXTS = { import: 'STEP 가져오기', extrude: '돌출', revolve: '회전', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울', remove: '면 지우기' };
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 
@@ -12,10 +12,10 @@ function actionsOn(names) {
   if (names.length === 1) {
     const [face] = names;
     return [['구멍', 'hole', { face }], ['살 더하기', 'extrude', { face, operation: 'add' }], ['파내기', 'extrude', { face, operation: 'cut' }],
-      ['둘레 둥글기', 'fillet', { around: [face] }], ['둘레 모따기', 'chamfer', { around: [face] }], ['이 면을 열어 껍질', 'shell', { open: [face] }]];
+      ['둘레 둥글기', 'fillet', { around: [face] }], ['둘레 모따기', 'chamfer', { around: [face] }], ['이 면을 열어 껍질', 'shell', { open: [face] }], ['면 지우기', 'remove', { faces: names }]];
   }
-  if (names.length === 2) return [['사이 모서리 둥글기', 'fillet', { between: [names] }], ['사이 모서리 모따기', 'chamfer', { between: [names] }], ['이 면들을 열어 껍질', 'shell', { open: names }]];
-  return names.length ? [['둘레 둥글기', 'fillet', { around: names }], ['이 면들을 열어 껍질', 'shell', { open: names }]] : [];
+  if (names.length === 2) return [['사이 모서리 둥글기', 'fillet', { between: [names] }], ['사이 모서리 모따기', 'chamfer', { between: [names] }], ['이 면들을 열어 껍질', 'shell', { open: names }], ['면 지우기', 'remove', { faces: names }]];
+  return names.length ? [['둘레 둥글기', 'fillet', { around: names }], ['이 면들을 열어 껍질', 'shell', { open: names }], ['면 지우기', 'remove', { faces: names }]] : [];
 }
 
 export function show(body, app) {
@@ -30,7 +30,8 @@ export function show(body, app) {
     if (name.value.trim() in model.parameters) return app.notice(`${name.value.trim()}은(는) 이미 있는 치수입니다.`, true);
     if (await model.setParameter(name.value.trim(), value.value.trim())) name.value = value.value = '';
   } }, name, value, make('button', { type: 'submit' }, '더하기'));
-  const types = make('select', { 'aria-label': '더할 작업', className: 'grow' }, ...Object.entries(TYPE_TEXTS).map(([type, text]) => make('option', { value: type }, text)));
+  const addable = Object.entries(TYPE_TEXTS).filter(([type]) => type !== 'import'); // 가져오기는 첫 작업으로만 쓴다.
+  const types = make('select', { 'aria-label': '더할 작업', className: 'grow' }, ...addable.map(([type, text]) => make('option', { value: type }, text)));
   const undo = button('되돌리기', () => model.undo()), build = button('다시 만들기', () => model.build());
   body.append(state, make('div', { className: 'row' }, undo, build, make('span', { className: 'row' }, automatic, make('label', { htmlFor: 'builds-itself' }, '고치면 바로 만들기'))),
     onFaces, group('치수', parameters, add), group('작업 (위에서 아래로 만듭니다)', features, make('div', { className: 'row tight' }, types, button('작업 더하기', () => model.startFeature(types.value)))));

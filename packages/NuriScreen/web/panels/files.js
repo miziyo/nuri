@@ -55,6 +55,11 @@ export function show(body, app) {
     opened.hidden = false;
     opened.replaceChildren(facts([['파일', app.shape.path], ...app.shape.shapes.flatMap((shape) => [
       [shape.name.replace(/^part /, '').replace(/^geometry$/, '') || '크기', `${shape.size_m.map((size) => short(size * 1000)).join(' × ')} mm`], ['면', `${shape.faces.length}개`]])]));
+    if (/\.(step|stp)$/i.test(app.shape.path)) {
+      const edit = make('button', { type: 'button', textContent: '이 부품 고치기', title: '원본은 그대로 두고, 고치는 CAD 모델을 옆에 만듭니다.' });
+      edit.addEventListener('click', () => app.model.createFrom(app.shape.path));
+      opened.append(edit);
+    }
   });
   app.on('diagram', () => {
     if (app.diagram.data) opened.hidden = true;

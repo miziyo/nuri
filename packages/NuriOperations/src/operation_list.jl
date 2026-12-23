@@ -55,7 +55,7 @@ function register_run_operations!()
         [RUN_FIELD, InputField("names", :strings, "이 이름의 값만"), InputField("series", :strings, "함께 볼 목록의 이름 (series_names에 있다)"),
          InputField("decisions", :boolean, "툴이 정한 설정과 이유도 보인다"; default=true), InputField("summary", :boolean, "사람이 읽는 요약 글도 보인다"; default=false)],
         result_read; read_only=true))
-    register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
+    register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도, 진동 모양)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
         [RUN_FIELD], result_field; read_only=true))
 end
 
