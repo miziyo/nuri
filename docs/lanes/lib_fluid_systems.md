@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 119 |
+| 끝난 블록 | 159 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -117,12 +117,17 @@
 | 501m 부분 충전 관 (TL) | 1 | 병합 | 탐침 5개 재현 3.4e-9, TPF1 4.6e-9, TPF2 3.7e-8 (온도 3.2e-6 K) |
 | 505h SH 국부 저항 (Elbow, Local Resistance, Gradual·Sudden Area Change, T-junction, Pipe Bend) | 6 | 병합 | 탐침 129 변형 유량 3.9e-14, 표 1.4e-15, Pipe Bend 9.1e-11, 압축성 p_A 2.6e-5 Pa |
 | 504d Receiver Accumulator (2P) | 1 | 병합 | 탐침 15개 식 잔차 (에너지 2.4e-6 W, D2 작은 유출 8.3 W), RA1 1.5e-7, RA2 3.3e-7 |
+| 501n 3-Zone Pipe (2P) | 1 | 병합 | Simscape Z1 1.3e-5, 탐침 K1·G1·G2·E1·C1·W1·N1 1.8e-4 안, Z2 9.5e-3 (기체 영역이 생기는 순간) |
+| 505i SH Pumps and Motors (고정·가변 용량, 압력 보상, 원심, 제트, 사판, 포트판, 각 센서) | 10 | 병합 | 정적 탐침 1.2e-12, 동적 기록 9개 회로망 1e-8 (사판 4.9e-7) |
+| 505j SH 실린더 10종 (단동·복동, 회전, H-G, 단순, 쿠션, 마찰, 원심력), 축압기 2종, Reservoir | 13 | 병합 | 식 탐침 4.8e-14, 속도 강제 회로 3.6e-7, 동적 기록 9개 회로망 4.2e-7 |
+| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | PR | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
 | 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | 병합 | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
 | 508b System-Level Heat Exchanger (G-G, TL-TL, TL-G) | 3 | 병합 | Simscape 107행: 명목 G-G 9.1e-5, TL-TL 1.5e-5; 탈명목 G-G 8.2e-3, TL-TL 2.3e-2 (낮은 유량 Nu 추정) |
 | 508c Plate Heat Exchanger (TL-TL) | 1 | 병합 | Simscape 70행 Q 최대 1.8e-5, 포트 압력 손실 5.1e-6 |
+| 508c System-Level Heat Exchanger (MA-MA, TL-MA) | 2 | 병합 | Simscape 66행: 명목 Q 4.6e-5; 탈명목 MA-MA 4.4e-3, TL-MA 1.9e-2; 응결 W 5.3e-2 |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
 | 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
@@ -130,7 +135,8 @@
 | 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
 | 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
-| 510a 고정·가변 용량 펌프 (2P) | 2 | PR | 기준해 Q1 2.6e-10, Q2 3.6e-10; Simscape는 PC 큐 대기 |
+| 510a 고정·가변 용량 펌프 (2P) | 2 | 병합 | 기준해 Q1 2.6e-10, Q2 3.9e-10; Simscape Q1 5.0e-7, Q2 4.8e-7 (평균 꼴은 PR 237에서 고침) |
+| 510b 원심 펌프 (2P) | 1 | PR | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -146,7 +152,24 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 504d Receiver Accumulator (2P) 병합 (receiver_accumulator_2p.jl, 식은 docs/tasks/504d, Simscape RA1·RA2 3.3e-7 안).
+마지막 갱신: 2026-12-24, 505k SH 저압 블록 8종·관로 3종·Hydraulic Fluid (sh_low_pressure.jl, 식은 docs/tasks/505k와 PC 탐침 보고, Simscape 2.7e-8 안).
+SH (Hydraulics) 블록은 이것으로 모두 끝났다. 관 7종은 한 부품 `SHPipe{E}` (저항 관 N + 1개, 체적실 N개, 구간 관만 관성)이고 생성 함수로 나눈다.
+505k 주의: Hydraulic Fluid의 유체 24가지 물성 표는 MathWorks 자료라 저장소에 없다 (공개 저장소). `HydraulicFluidSH`는 ρ, ν, β를 사용자가 준다.
+PC MATLAB의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 표를 만든다 (local/에만 둔다). 공개 자료로 표를 새로 만들지는 사용자 결정 대기.
+505k 주의: 탱크 포트 유량은 국부 저항 식을 거꾸로 푼 닫힌 식 (`tank_port_pressure`)이다. 유량 식 q(p)로 두면 탱크와 유량 원천만 있는 회로에서 시작 Newton이 √ 꼴 때문에 오간다.
+505k에 없는 것: 탱크 표의 Simscape 기본 16점 (끝점만 앎, 표 방식은 사용자가 표를 줘야 함), fluid_level_check, 구간 4개 이상 관의 Simscape 기록.
+다음 할 일: 501k (관 쪽 미룬 선택지), PR #229 (PC 탐침 브랜치)를 가져올 파일이 더 없으면 닫기.
+그 전: 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
+505j 주의: 공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. Hard Stop이 경계 위 (시작 위치 0)에서 시작하면
+접촉 모드에서 벗어나지 못해 반대쪽 끝을 지나친다. SH는 작업 폴더 안 SHHardStop (벗어나는 감시 함수를 1e-12 늦춤)으로 우회했다.
+IL 작동기 (502)도 시작 위치 0이면 같을 수 있다 (공통 hard_stops.jl 또는 NuriODE를 고칠 때 전체 시험 2시간).
+505j에 없는 것: 완전한 실린더의 위치 입력 방식 (InputSignal).
+그 전: 505i SH Pumps and Motors 10종 병합 (sh_pumps_motors.jl, 식은 docs/tasks/505i와 탐침 보고, Simscape 1e-8).
+방법은 505i와 같다: PC에 블록 묶음 탐침 (포트·매개변수 이름, 강제 정적 탐침, 동적 모델)을 맡기고 식 함수 → 회로망 시험.
+IL 확인 거리: IL 고정 용량 손실 표 마찰이 ω < 0에서도 양 (tanh 곱). SH는 음. ω < 0인 IL Simscape 기록으로 확인할 것.
+그 전: 501n 3-Zone Pipe (2P) 병합 (three_zone_pipe_2p.jl, 식은 docs/tasks/501n과 탐침 보고, Simscape Z1 1.3e-5).
+501n 남은 것: Z2 기체 영역이 생기는 순간 9.5e-3 (PC 독립 적분은 6.2e-4), 시간에 따라 바뀌는 입력 경우 (E2, K4, R1)는 시험에 없다.
+그 전: 504d Receiver Accumulator (2P) 병합 (receiver_accumulator_2p.jl, 식은 docs/tasks/504d, Simscape RA1·RA2 3.3e-7 안).
 주의 (2상 공통, 고치지 않음): 에너지 절점 시작값 1.5e6 J/kg에서 건도 0.01 이하의 흐름이 Local Restriction (2P)을 지나면 시작 Newton이 수렴하지 않는다.
 시험 회로는 NetworkBlock의 initial_algebraic에서 그 절점을 5e5로 시작한다 (receiver_accumulator_2p 시험). 2상 용량 펌프 막힘과 같은 원인일 수 있다.
 그 전: 505h SH 국부 저항 6종 병합 (sh_local_resistances.jl, sh_pipe_bend.jl, 식은 docs/tasks/505h, Simscape 탐침과 1e-10 안).
@@ -175,17 +198,29 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    두 노드 사이 전도는 TwoFluid 훅 `add_heat_exchanger_conduction!`. ENTU 배열에 :counter, :parallel (방향 무관) 추가.
    Simscape 70행 Q 1.8e-5, Δp 5.1e-6. 식 찾는 요령: 정상 상태 CSV의 T_in, T_out, p로 평균 물성을 만들어 f·Re를 역산하면
    층류 (상수), 섞음, 난류 구간이 바로 보인다 (몇 초).
-   PC 기록 (2026-12-23)은 MA-MA·TL-MA System-Level도 있다: benchmarks/data/simscape_lib_fluid_systems_508c_sl_{MAMA,TLMA}.csv,
-   메모는 프로젝트 파일 fluid-hx508/508c-notes.md (문서 식: N = 3 구간, Q_seg = (UA/c̄_p)(h̄_wall − h̄_MA) + ṁ_cond h_l,
-   W_wall = min(W_MA, W_s(T_wall)), ṁ_cond = (UA/c̄_p)(W_MA − W_wall)).
-   남은 12종: System-Level 4종 (MA-MA, TL-MA, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   508c System-Level MA-MA, TL-MA 끝 (docs/tasks/508c-system-level-moist-air.md, system_level_heat_exchangers_ma.jl).
+   508b 회로망 부분을 쪽 종류별 함수 (system_level_side_rows!, system_level_side_derivatives!, system_level_side_heats,
+   system_level_offsets 등)로 나누었다. 새 쪽 종류 (2P)는 SystemLevelSide{매질}에 이 함수들과 정상 모델
+   (system_level_steady_side!), 맞춤 (system_level_unit_conductance)만 더하면 된다. 508b 결과는 같다.
+   식 찾는 요령: 정상 3구간 모델을 따로 써서 (몇 초) 구간 식 변형을 CSV 전 행과 비교한 뒤 부품으로 옮겼다.
+   주의: 습공기 벽 식은 이슬점에서 꺾여 시작 Newton이 두 값을 오간다 → 이슬점 건너는 벽 걸음을 반씩 줄이는 제한
+   (system_level_limit_walls!). 2P 응축·증발 쪽도 같은 꺾임이 있을 수 있다.
+   남은 10종: System-Level 4종 (2P-2P, Condenser Evaporator 2P-G/2P-MA/2P-TL),
    HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate Condenser Evaporator (TL-2P).
+   508d HX (TL-MA) 끝 (docs/tasks/508d-heat-exchanger-tl-ma.md, heat_exchanger_tl_ma.jl). 쪽 기하 (관·관군·일반)는
+   `HeatExchangerGeometry` 하나로, 507 TL 인터페이스의 유동 모델 훅 (pressure_loss, heat_coefficient)을 구현한다.
+   습공기 쪽은 이 부품 안 체적. Simscape 41행: 마른 Q 2.8e-3, 젖은 Q 2.8e-2, 응결 3.2e-2 (알려진 차이 4가지는 문서).
+   PC 탐침 기록: benchmarks/data/simscape_lib_fluid_systems_508d_{inventory.txt, hx_tlma.csv, cooling_tower.csv}.
+   inventory.txt에 남은 9종의 포트·대화 상자 이름이 있다.
+   다음: Cooling Tower (TL-MA) (탐침 35행 있음, 명목 Q 979.41 kW, 증발 0.4068 kg/s, 출구 물 302.49 K;
+   공기 쪽은 입력 신호 R1 체적 유량 m³/s, R2 p, R3 T, R4 습구 온도; 출력 Q W, 증발 kg/s; 물 역류면 Q = 0;
+   용량 방식 CoolingTower·CoolingEvaporator 같은 결과). 그다음 2P 8종 (PC와 R-134a 표 맞춤 먼저).
    MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
    508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
    표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
 2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
-3. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
+3. 506 남은 차이 (압축기 κ는 정확한 꼴로 해결, 2026-12-23): 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
 505 (밸브 작업 폴더 스레드 담당, 2026-12-23): 인터페이스 5종 병합 (docs/tasks/505-fluid-interfaces.md, 파일 fluid_interfaces.jl).
    Simscape 대조 끝 (최대 2.9e-11, 포트 순서·humidity_spec 열거형·2P 물성 매개변수 추정 모두 맞음). 상태 없는 회로라 Simscape는 국소 풀이기 (0.01 s)로 돈다. 습공기 유량 센서는 energy_flow_measure 끄기.
    505b 병합 (docs/tasks/505b-predefined-fluid-properties.md, 파일 predefined_fluid_properties.jl, 표 predefined_fluids/*.csv).
@@ -215,7 +250,16 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 510 2상 유체 기계 (밸브 작업 폴더 스레드 담당, 2026-12-23): 명세 docs/tasks/510-two-phase-machines.md, 보고서 docs/reports/510-two-phase-machines.md.
    510a 용량 펌프 2종 (two_phase_displacement_pumps.jl): IL 기계 식 + 점성 배율 + 2P 포트 대류. 포트 밀도·점성은 ũ ≤ 0으로 잘라 읽는다
    (자르지 않으면 2상 절점 시작값에서 t = 0 Newton이 수렴하지 않는다). Simscape Q1, Q2는 PC 큐 (포트 순서 추정).
-   다음 510 일: Centrifugal Pump (2P) (503e 곡선 식 + 2P 포트), Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
+   510b 원심 펌프 (two_phase_centrifugal_pump.jl, 명세 docs/tasks/510b): 503e 곡선 + ρ_A. 체적실 없는 회로는 시작 Newton 실패
+   (명세 "알려진 한계"), 시험 회로는 b에 체적실. Q3 DOPRI5는 특이 행렬이라 BDF·NDF만.
+   510a 평균 꼴 (PC simlog): ρ̄ = 1/((v_A+v_B)/2), μ̄ = (μ_A+μ_B)/2 (μ 표 = 격자점 ν/v). Simscape 2P 펌프 포트는 IL 펌프 꼴 LConn [(D) B], RConn [R C A].
+   510c 탐침 (PR 242, benchmarks/data/probe_510_*.csv, 대화 상자 probe_510_dialogs.txt): 압축기·터빈 Δh_s = ht(u_s, p_B) − ht(u_A, p_A),
+   s(u_s, p_B) = s(u_A, p_A) (물성표 엔트로피), ht = u + p v + (v ṁ/S)²/2, 출구 속도는 등엔트로피 상태의 v (터빈 1.5e-6, 압축기 7e-5).
+   압축기 축 일 = fluid_power/η_m, 터빈 = fluid_power·η_m. 보정 ṁ_c = ṁ√(T_A/T_ref)/(p_A/p_ref), ω_c = ω/√(T_A/T_ref) (기준 0.101325 MPa, 373.15 K).
+   터빈 ṁ_c = ṁ_nom √((1 − 1/r²)/(1 − 1/r_nom²)), r = p_A/p_B (두 점 확인). 용적형 압축기 ṁ = D ω η_v/v_A, η_v = 1 + c − c r^(1/n),
+   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 아직 맞추지 않음.
+   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C]. 등엔트로피 도구는 아직 브랜치에 없음 (two_phase_turbomachines.jl 초안).
+   다음 510 일: Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
    (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
@@ -242,8 +286,8 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
      initial_pressure_Pa (Simscape는 시작 평균 압력). 부분 충전인 채 잠기면 Simscape처럼 Φ_A를 관 에너지에서 뺀다 (물리적으로는 틀림).
      확인 못 한 것: 빈 관 다시 채우기 (Simscape도 못 풂), 짧은 관 포트 길이 척도 (Nuri는 L/2, 5 D_h 한계).
 4. 다음 (분담 2026-12-23: 509 접합부 9개는 밸브 스레드): 2상 기계 6종 (고정·가변 용량 펌프, 원심 펌프, 압축기, 용적형 압축기, 터빈 (2P)),
-   3-Zone Pipe (2P) (PC 탐침 501n 대기), Receiver Accumulator (2P)는 504d로 끝,
-   Hydraulics (SH) 나머지 블록 (국부 저항 6종은 505h로 끝), 501k. 3-Zone Pipe (2P) 탐침은 PC에 맡김 (501n).
+   3-Zone Pipe (2P)는 501n으로 끝, Receiver Accumulator (2P)는 504d로 끝,
+   Hydraulics (SH) 나머지 블록 (국부 저항 6종은 505h로 끝), 501k.
    2상 용량 펌프 초안이 프로젝트 파일 lib_fluid_systems/wip/two_phase_displacement_pumps.jl에 있다 (저장소 밖. 식은 TL 기계와 같고 ρ̄ = 포트 절점 밀도 평균). 막힌 곳: 시험 회로 시작 Newton이
    "증기, ṁ → 0" 가짜 해로 끌려간다 (2상 영역 시작값 u = 1.5e6에서 ρ(u)가 작아 ṁ = ρ̄ D ω가 0으로 감).
    포트 절점 u 걸음 위한도 (포화 액체), ṁ 부호 뒤집힘 제한을 넣어도 아직 수렴하지 않았다. 다음 시도: 공통 시작값 대신

@@ -33,7 +33,8 @@
 
     @testset "3. SPICE 다이오드" begin
         diode = SpiceDiode(; RS=0)
-        thermal_V = 1.3806503e-23 * 300.15 / 1.602176e-19
+        # 옛 SPICE 상수 (docs/problems/171 10번).
+        thermal_V = 1.3806226e-23 * 300.15 / 1.6021918e-19
         @test spice_diode_current_A(diode, 0.6)[1] ≈ 1e-14 * (exp(0.6 / thermal_V) - 1) + 1e-12 * 0.6
         knee = SpiceDiode(; IKF=1e-3, ISR=1e-12, breakdown=true, BV=5, IBV=1e-6)
         current_A, conductance_S = spice_diode_current_A(knee, 0.4)

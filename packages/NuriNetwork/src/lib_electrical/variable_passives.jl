@@ -103,20 +103,25 @@ end
 end
 
 """
-    Potentiometer(; resistance_Ohm=1e3, minimum_resistance_Ohm=1e-3)
+    Potentiometer(; resistance_Ohm=1e3, minimum_resistance_Ohm=1e-3, additive_minimum=true)
 
 포트 순서는 (+, −, W)다. 입력은 와이퍼 위치 비율 x (무차원)이고 [0, 1]로 자른다.
-+와 W 사이 R₁ = max(x R, R_min), W와 − 사이 R₂ = max((1 − x) R, R_min) [Ω]이다.
+Simscape처럼 잔류 저항은 더해진다 (PC 측정 docs/problems/173 6번): R₁ = R_min + x (R − 2R_min),
+R₂ = R_min + (1 − x)(R − 2R_min) [Ω]. `additive_minimum=false`면 예전 R₁ = max(x R, R_min), R₂ = max((1 − x) R, R_min)이다.
 각 가지 전류는 i₁ = (e₊ − e_W)/R₁, i₂ = (e_W − e₋)/R₂ [A]다.
 """
 struct Potentiometer <: Component
     resistance_Ohm::Float64
     minimum_resistance_Ohm::Float64
+    additive_minimum::Bool
 
-    function Potentiometer(; resistance_Ohm=1e3, minimum_resistance_Ohm=1e-3)
+    function Potentiometer(; resistance_Ohm=1e3, minimum_resistance_Ohm=1e-3, additive_minimum=true)
         resistance_Ohm = positive_electrical_parameter(resistance_Ohm, :resistance_Ohm)
         minimum_resistance_Ohm = positive_electrical_parameter(minimum_resistance_Ohm, :minimum_resistance_Ohm)
-        return new(resistance_Ohm, minimum_resistance_Ohm)
+        if additive_minimum && 2 * minimum_resistance_Ohm >= resistance_Ohm
+            throw(ArgumentError("minimum_resistance_Ohm must be less than half of resistance_Ohm"))
+        end
+        return new(resistance_Ohm, minimum_resistance_Ohm, Bool(additive_minimum))
     end
 end
 
@@ -127,10 +132,15 @@ is_linear(::Potentiometer) = false
 """
     potentiometer_resistances(component, wiper_fraction)
 
-와이퍼 위치 x를 [0, 1]로 자르고 (R₁, R₂) = (max(x R, R_min), max((1 − x) R, R_min)) [Ω]를 돌려준다.
+와이퍼 위치 x를 [0, 1]로 자르고 (R₁, R₂) [Ω]를 돌려준다 (식은 `Potentiometer`).
 """
 function potentiometer_resistances(component::Potentiometer, wiper_fraction)
     fraction = clamp(wiper_fraction, 0.0, 1.0)
+    if component.additive_minimum
+        track_Ohm = component.resistance_Ohm - 2 * component.minimum_resistance_Ohm
+        return component.minimum_resistance_Ohm + fraction * track_Ohm,
+            component.minimum_resistance_Ohm + (1 - fraction) * track_Ohm
+    end
     upper_Ohm = max(fraction * component.resistance_Ohm, component.minimum_resistance_Ohm)
     lower_Ohm = max((1 - fraction) * component.resistance_Ohm, component.minimum_resistance_Ohm)
     return upper_Ohm, lower_Ohm

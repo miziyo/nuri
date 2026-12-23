@@ -291,7 +291,7 @@ export FuelCellEquivalentCircuit, fuel_cell_lambda_from_humidity, fuel_cell_cond
 include("cooling_plates.jl")
 include("case_registry_320e.jl")
 
-export BatteryCoolingPlate, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
+export BatteryCoolingPlate, EEMeanTemperatureSensor, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
 
 # 작업 310o: 다상·선형·dq0·단상 PMSM (Four-Phase, Five-Phase, Six-Phase, PMLSM, PMSM (DQ0), Single-Phase).
 include("pmsm_multiphase.jl")
@@ -511,7 +511,7 @@ include("synchronous_machines_wound.jl")
 include("case_registry_311y.jl")
 
 export SynchronousMachineRoundRotor, SynchronousMachineSalientPole, SynchronousMachineModel1,
-    SimplifiedSynchronousMachine
+    SimplifiedSynchronousMachine, FullyDifferentialOpAmp
 
 # 작업 312a: Synchronous Machine Model 2.1, GENTPJ.
 include("synchronous_machines_subtransient.jl")
@@ -522,5 +522,7 @@ export SynchronousMachineModel21, SynchronousMachineGENTPJ
 # 작업 312b: Induction Machine (Single-Phase).
 include("induction_machine_single_phase.jl")
 include("case_registry_312b.jl")
+include("fully_differential_op_amp.jl")
+include("case_registry_312d.jl")
 
 export InductionMachineSinglePhase

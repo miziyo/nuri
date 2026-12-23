@@ -107,10 +107,17 @@ function Q1Space(shape::Shape, tree::Octree; subdivisions::Integer=1, aggregatio
     element_leaf = Int[]
     region = ImplicitRegion(shape)
     partitions = ImplicitRegion[ImplicitRegion(partition) for partition in surface_partitions]
+    # 칸마다 따로 구할 수 있으므로 스레드로 나눈다.
+    leaf_quadratures = Vector{ElementQuadrature}(undef, length(leaves))
+    Threads.@threads for leaf_number in eachindex(leaves)
+        key = leaves[leaf_number]
+        leaf_quadratures[leaf_number] = element_quadrature(region, cell_lower_corner(tree, key), cell_size(tree, key);
+                                                           subdivisions=subdivisions, partitions=partitions)
+    end
     for (leaf_number, key) in enumerate(leaves)
         h = cell_size(tree, key)
         corner = cell_lower_corner(tree, key)
-        quadrature = element_quadrature(region, corner, h; subdivisions=subdivisions, partitions=partitions)
+        quadrature = leaf_quadratures[leaf_number]
         volume = volume_measure(quadrature)
         if volume <= 0
             continue

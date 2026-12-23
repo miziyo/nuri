@@ -2,7 +2,9 @@
 #
 # 사용: julia --project=. benchmarks/compare/simscape_remaining.jl
 # 기록은 benchmarks/data/simscape_lib_<사례>.csv다 (benchmarks/matlab/simscape_lib_remaining.m이 만든다).
-# 오차는 열마다 최대 차이를 기록의 최댓값으로 나눈 값이고, 정보용 한계는 1e-5다. t는 두 번째 실행의 계산 시간 [s]다.
+# 오차는 열마다 최대 차이를 기록의 최댓값으로 나눈 값이고, 한계는 1e-5다. t는 두 번째 실행의 계산 시간 [s]다.
+# 합격 판정은 benchmarks/bench_remaining_blocks.jl이 한다. 저장소에는 맞는 사례의 기록만 있고, 다른 사례의 기록은
+# 브랜치 claude/project-thread-3vghyk에 있다 (docs/problems/176-pc-remaining-comparison.md).
 module SimscapeRemaining
 
 using DelimitedFiles
@@ -92,8 +94,10 @@ function cases()
     return list
 end
 
+record_path(name) = joinpath(@__DIR__, "..", "data", "simscape_lib_$name.csv")
+
 function compare_case(name, system, factors)
-    data = Float64.(readdlm(joinpath(@__DIR__, "..", "data", "simscape_lib_$name.csv"), ','; skipstart=1))
+    data = Float64.(readdlm(record_path(name), ','; skipstart=1))
     method = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12)
     t_end = data[end, 1]
     n_steps = size(data, 1) - 1
@@ -106,6 +110,10 @@ end
 
 function run()
     for (name, system, factors) in cases()
+        if !isfile(record_path(name))
+            println(rpad(name, 29), "기록 없음")
+            continue
+        end
         try
             result = compare_case(name, system, factors)
             verdict = maximum(result.errors) <= LIMIT ? "pass" : "DIFF"

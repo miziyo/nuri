@@ -10,6 +10,7 @@ import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
 import { ResultView } from './result_view.js';
+import { ModelGuide } from './model_guide.js';
 import { DiagramFile } from './diagram.js';
 import { DiagramView } from './diagram_view.js';
 
@@ -26,6 +27,7 @@ class App extends EventTarget {
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
     this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.featureLabels = [];    // 작은 특징의 이름표 (결과 패널이 정한다)
     this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델
     this.diagram = new DiagramFile(this); // 연 1D 케이스. 다른 파일이면 this.diagram.data가 null이다.
@@ -70,7 +72,8 @@ class App extends EventTarget {
       this.target = path = shape.path;
       await this.case.read(shape.path);
       if (turn !== this.opening) return;
-      const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
+      const keepsView = keepCamera && (this.sketch.isOpen || Boolean(this.shape?.shapes.length)); // 비어 있던 화면에서는 새 형상에 맞춘다. 스케치를 그리는 동안에는 보는 자리를 바꾸지 않는다.
+      const before = this.shape;
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
       this.result.hide();
       this.view.setShapes(parts, keepsView);
@@ -78,7 +81,7 @@ class App extends EventTarget {
       this.closeDiagram();
       this.showPanels(CASE_PANELS, !shape.is_model);
       this.showTools();
-      this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
+      this.select(keepCamera ? this.sameFaces(before) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
       this.showName(path);
@@ -176,6 +179,20 @@ class App extends EventTarget {
 
   face({ shape, number }) { return this.shape?.shapes[shape]?.faces[number - 1]; }
 
+  // 앞의 형상에서 고른 면을 새 형상에서 찾는다. 다시 만들면 면 번호가 바뀌므로 이름으로 찾는다.
+  // 같은 이름이 여럿이면 가운데가 가장 가까운 면이고, 이름이 없으면 가운데가 그대로인 면이다.
+  sameFaces(before) {
+    const found = new Map();
+    for (const { shape, number } of this.selected) {
+      const old = before?.shapes[shape]?.faces[number - 1];
+      if (!old) continue;
+      const away = (face) => Math.hypot(...face.center_m.map((value, axis) => value - old.center_m[axis]));
+      const [nearest] = (this.shape.shapes[shape]?.faces ?? []).filter((face) => face.name === old.name && face.kind === old.kind).sort((one, other) => away(one) - away(other));
+      if (nearest && (old.name || away(nearest) < 1e-9)) found.set(faceKey({ shape, number: nearest.number }), { shape, number: nearest.number });
+    }
+    return [...found.values()];
+  }
+
   // 케이스 파일에 적을 면 목록. 같은 이름의 면을 모두 골랐으면 이름을, 아니면 번호를 쓴다.
   caseFaces(shape) {
     const all = this.shape.shapes[shape].faces;
@@ -205,10 +222,10 @@ class App extends EventTarget {
 
   showLabels() {
     const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
-    if (this.result.shown) return this.view.setLabels(shows ? this.result.labels : []);
+    if (this.result.shown) return this.view.setLabels(shows ? [...this.result.labels, ...this.featureLabels] : []);
     const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
     // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
-    this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
+    this.view.setLabels(shows ? [...chosen, ...this.featureLabels, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
   }
 
   // ---- 화면 모양 ----
@@ -284,13 +301,14 @@ class App extends EventTarget {
   }
 
   async start() {
-    const pick = (face, event) => { if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
+    const pick = (face, event) => { if (this.guide.pick(face, event)) return; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
     this.messageBox = make('p', { className: 'message' });
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
     byId('view').append(this.messageBox);
     this.diagramView = new DiagramView(byId('view'), this);
     this.sketch = new SketchEditor(this); // 3D 보기 위에서 그리는 스케치
+    this.guide = new ModelGuide(this); // 평면 고르기와 그려 둔 스케치
     this.message('왼쪽 목록에서 부품이나 1D 회로를 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
     const look = await call('ui_read', { default: this.opensDefaultLook });

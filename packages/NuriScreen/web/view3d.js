@@ -82,6 +82,20 @@ const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Arra
 // 이진 파일 하나를 이름마다의 배열로 나눈다.
 export const readArrays = (arrays, buffer) => Object.fromEntries(arrays.map(({ name, type, offset, length }) => [name, new ARRAY_TYPES[type](buffer, offset, length)]));
 
+// 면 번호마다 면을 담는 상자 [아래, 위] (m).
+function faceBoxes({ origin_m: origin, faces }, { positions, vertex_face: owners }) {
+  const boxes = Array.from({ length: faces.length + 1 }, () => [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]);
+  owners.forEach((number, vertex) => {
+    const [lower, upper] = boxes[number];
+    for (let axis = 0; axis < 3; axis++) {
+      const value = positions[3 * vertex + axis] + origin[axis];
+      lower[axis] = Math.min(lower[axis], value);
+      upper[axis] = Math.max(upper[axis], value);
+    }
+  });
+  return boxes;
+}
+
 export class View3D {
   // events: pick(face 또는 null, 마우스 사건), hover(face 또는 null)
   constructor(container, events = {}) {
@@ -93,6 +107,7 @@ export class View3D {
     this.faceColor = () => null;
     this.shown = { edges: true, axes: true };
     this.labels = [];
+    this.overlays = []; // 그릴 때마다 부르는 함수. 3D 위에 겹쳐 그리는 것이 쓴다.
     this.flat = null; // 스케치를 그리는 동안의 처리기 { press, drag, release, click, hover, draw }. 있으면 돌지 않는다.
     this.axesNow = axesOf(DIRECTIONS.corner);
     this.zoom = 1;
@@ -148,6 +163,7 @@ export class View3D {
     this.bound(this.shapes);
     this.meshes = shapes.map(({ mesh, buffer }, shape) => {
       const made = this.upload(readArrays(mesh.arrays, buffer), { shape, firstId, faceCount: mesh.faces.length, offset: mesh.origin_m });
+      made.boxes = faceBoxes(mesh, readArrays(mesh.arrays, buffer));
       firstId += made.faceCount + 1;
       return made;
     });
@@ -209,6 +225,9 @@ export class View3D {
     this.redraw();
   }
 
+  // 면 하나를 담는 상자 [아래, 위] (m).
+  faceBox({ shape, number }) { return this.meshes.find((mesh) => mesh.shape === shape).boxes[number]; }
+
   setSwell(swell) {
     if (this.result) this.result.swell = swell;
     this.redraw();
@@ -217,7 +236,13 @@ export class View3D {
   bound(shapes) {
     const lower = [0, 1, 2].map((axis) => Math.min(...shapes.map((shape) => shape.lower_m[axis])));
     const upper = [0, 1, 2].map((axis) => Math.max(...shapes.map((shape) => shape.upper_m[axis])));
-    this.box = shapes.length ? [lower, upper] : [[-1, -1, -1], [1, 1, 1]];
+    if (shapes.length) this.setBox(lower, upper);
+    else this.setBox([-1, -1, -1], [1, 1, 1]);
+  }
+
+  // 화면에 담을 자리 (m)
+  setBox(lower, upper) {
+    this.box = [lower, upper];
     this.middle = this.box[0].map((value, axis) => (value + this.box[1][axis]) / 2);
     this.reach = Math.hypot(...this.box[0].map((value, axis) => this.box[1][axis] - value)) / 2 * 1.02 || 1;
   }
@@ -379,6 +404,7 @@ export class View3D {
     this.placeLabels();
     this.drawAxes();
     this.flat?.draw();
+    this.overlays.forEach((draw) => draw());
   }
 
   drawMesh(mesh, kind) {
@@ -460,7 +486,7 @@ export class View3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const id = pixel[0] + 256 * pixel[1] + 65536 * pixel[2];
     const mesh = id ? this.drawn.findLast((candidate) => id >= candidate.firstId) : null;
-    return mesh ? { shape: mesh.shape, number: id - mesh.firstId } : null;
+    return mesh && id > mesh.firstId ? { shape: mesh.shape, number: id - mesh.firstId } : null;
   }
 
   setHover(face) {

@@ -12,7 +12,8 @@ MOS 용량이다. 포트 (G, B). 극성 전압 V = p (e_G − e_B) (NMOS p = +1,
     V_fb ≤ V < V_th:     Q_dep = (C_ox γ²/2)(1 − √(1 + 4(V − V_fb)/γ²))
     V ≥ V_th:            Q_dep = Q_dep(V_th) (− C_th (V − V_th) 고주파), Q_inv = −C_ox (V − V_th) (고주파면 0)
 
-V_fb = V_th − φ − γ√φ, C_th = C_ox C_dep/(C_ox + C_dep) (C_dep = V_th에서의 공핍 용량)이다. 상태는 극성 전압 V,
+V_fb = V_th − φ − γ√φ, C_th = C_ox/√(1 + 4(V_th − V_fb)/γ²) (V_th에서의 전체 용량, 이미 C_ox와 공핍층의 직렬)이다.
+C_ox와 한 번 더 합성하지 않는다 (Simscape, PC 측정 docs/problems/171 5번). 상태는 극성 전압 V,
 내부 변수는 G로 들어가는 전류 i이고 C(V) dV/dt = p i, C = dQ_G/dV다.
 `simulation_temperature_K`를 주면 φ(T) = U_T ln((T_m/T)³) + (T/T_m) φ(T_m) + EG (1 − T/T_m)이고
 V_th(T) = V_fb + φ(T) + γ√φ(T)다 (V_fb는 측정 온도 값, 가정).
@@ -48,9 +49,8 @@ function MOSCapacitor(; polarity=:n, oxide_capacitance_F=345.31e-9, band_gap_eV=
         end
         threshold_V = flat_band_V + potential_V + gamma * sqrt(potential_V)
     end
-    # V_th에서의 공핍 용량과 직렬 C_th.
-    depletion_F = oxide_F / sqrt(1 + 4 * (threshold_V - flat_band_V) / gamma^2)
-    threshold_F = oxide_F * depletion_F / (oxide_F + depletion_F)
+    # V_th에서의 전체 용량 (공핍 구간 끝 dQ/dV).
+    threshold_F = oxide_F / sqrt(1 + 4 * (threshold_V - flat_band_V) / gamma^2)
     return MOSCapacitor(p, oxide_F, flat_band_V, threshold_V, gamma, high_frequency, threshold_F,
         finite_electrical_parameter(initial_voltage_V, :initial_voltage_V))
 end

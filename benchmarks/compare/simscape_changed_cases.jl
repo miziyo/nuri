@@ -50,14 +50,22 @@ function run_change(change)
         suffix = "p"
     end
     include_string(@__MODULE__, text, path)
-    fixture = getfield(@__MODULE__, change.fixture)
+    # 방금 불러온 이름이므로 읽는 것도 invokelatest로 한다.
+    fixture = Base.invokelatest(getfield, @__MODULE__, change.fixture)
+    build = Base.invokelatest(getfield, fixture, change.build)
+    relative_error = Base.invokelatest(getfield, fixture, change.error)
     for name in sort(collect(keys(change.cases)))
+        record_path = joinpath(FOLDER, "data", "simscape_lib_electrical_$(change.group)_$(name)$(suffix).csv")
+        if !isfile(record_path)
+            println("CHANGED ", change.group, "_", name, suffix, " 기록 없음 (식을 고친 뒤에 넣는다)")
+            continue
+        end
         stop_s, steps = change.cases[name]
-        system = Base.invokelatest(getfield(fixture, change.build), name)
+        system = Base.invokelatest(build, name)
         method = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12)
         outputs = Base.invokelatest(simulate, system, method; t_end=stop_s, n_steps=steps).outputs["net"]
-        records = read_records(joinpath(FOLDER, "data", "simscape_lib_electrical_$(change.group)_$(name)$(suffix).csv"))
-        error = Base.invokelatest(getfield(fixture, change.error), outputs, records)
+        records = read_records(record_path)
+        error = Base.invokelatest(relative_error, outputs, records)
         @printf("CHANGED %s_%s (%s) simscape=%.3e\n", change.group, name, change.after, error)
     end
     return nothing

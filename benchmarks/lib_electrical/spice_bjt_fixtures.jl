@@ -77,8 +77,8 @@ end
 # ---------------------------------------------------------------------------------------------------------------
 # 기준해: 매개변수 묶음 (면적·온도 반영 뒤)과 Gummel-Poon 식. 상수 k, q는 Nuri 전기 상수와 같은 값이다.
 
-const BOLTZMANN = 1.3806503e-23
-const CHARGE = 1.602176e-19
+const BOLTZMANN = 1.3806226e-23  # 옛 SPICE 상수 (docs/problems/171 10번)
+const CHARGE = 1.6021918e-19
 
 function model_parameters(name)
     T = 300.15

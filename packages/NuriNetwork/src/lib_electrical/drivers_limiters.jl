@@ -3,7 +3,8 @@
 """
     GateDriver(; input=:ps, logic1=0.7, logic0=0.3, logic1_V=2.0, logic0_V=0.8, on_voltage_V=15, off_voltage_V=0,
                turn_on_delay_s=50e-9, turn_off_delay_s=50e-9, parameterization=:impedance, on_resistance_Ohm=2,
-               off_resistance_Ohm=2, rise_time_s=20e-9, fall_time_s=20e-9, load_capacitance_F=10e-9, inverted=false)
+               off_resistance_Ohm=2, rise_time_s=20e-9, fall_time_s=20e-9, load_capacitance_F=10e-9, inverted=false,
+               start_active=true)
 
 Gate Driver 출력 한 개다. 포트는 `:ps`이면 (G, S)와 입력 u, `:electrical`이면 (PWM, REF, G, S)이고
 u = e_PWM − e_REF [V]다 (입력 포트는 전류를 받지 않는다).
@@ -18,6 +19,10 @@ u = e_PWM − e_REF [V]다 (입력 포트는 전류를 받지 않는다).
 지연 시간은 상태 s (지연 중에만 ds/dt = 1)로 잰다. 지연은 늘 끝까지 가므로 k번째 지연이 끝날 때
 s = (켜짐 지연 수) t_on + (꺼짐 지연 수) t_off다. 모드는 phase + 4k (phase 0 낮음, 1 켜짐 지연, 2 높음,
 3 꺼짐 지연, k = 끝난 지연 수)다. 시작은 낮음이고 k = 0이면 켜짐 지연부터 번갈아 온다.
+
+`start_active=true` (기본, Simscape, docs/problems/173 12번)면 시작 시각에 켜는 조건이 이미 참일 때 처음부터 높음이다
+(지연 없음). 그때는 모드에 `EE_DRIVER_STARTED_HIGH` 비트를 더하고 꺼짐 지연부터 번갈아 온다. 시작 판정은 시작 전용
+모드 `EE_DRIVER_START`에서 방향 없는 둘째 감시 함수로 한다 (시작 정리에서 `settled_mode`가 낮음 또는 높음으로 정함).
 """
 struct GateDriver <: Component
     electrical_input::Bool
@@ -30,11 +35,12 @@ struct GateDriver <: Component
     on_resistance_Ohm::Float64
     off_resistance_Ohm::Float64
     inverted::Bool
+    start_active::Bool
 
     function GateDriver(; input=:ps, logic1=0.7, logic0=0.3, logic1_V=2.0, logic0_V=0.8, on_voltage_V=15,
                         off_voltage_V=0, turn_on_delay_s=50e-9, turn_off_delay_s=50e-9, parameterization=:impedance,
                         on_resistance_Ohm=2, off_resistance_Ohm=2, rise_time_s=20e-9, fall_time_s=20e-9,
-                        load_capacitance_F=10e-9, inverted=false)
+                        load_capacitance_F=10e-9, inverted=false, start_active=true)
         if input ∉ (:ps, :electrical)
             throw(ArgumentError("input must be :ps or :electrical"))
         end
@@ -62,7 +68,7 @@ struct GateDriver <: Component
             throw(ArgumentError("parameterization must be :impedance or :rise_fall"))
         end
         return new(input === :electrical, logic1, logic0, on_voltage_V, off_voltage_V, turn_on_delay_s,
-            turn_off_delay_s, on_resistance_Ohm, off_resistance_Ohm, Bool(inverted))
+            turn_off_delay_s, on_resistance_Ohm, off_resistance_Ohm, Bool(inverted), Bool(start_active))
     end
 end
 
@@ -77,11 +83,18 @@ component_inputs(component::GateDriver) = component.electrical_input ? 0 : 1
 component_internals(::GateDriver) = 1
 component_states(::GateDriver) = 1
 initial_states(::GateDriver) = [0.0]
-component_guards(::GateDriver) = 1
-guard_directions(::GateDriver) = (1,)
+component_guards(::GateDriver) = 2
+guard_directions(::GateDriver) = (1, 0)
 
-@inline driver_phase(mode) = mode & 3
-@inline driver_count(mode) = mode >> 2
+# 시작 전용 모드와 "처음부터 높음" 비트.
+const EE_DRIVER_START = 1 << 20
+const EE_DRIVER_STARTED_HIGH = 1 << 19
+
+initial_mode(component::GateDriver) = component.start_active ? EE_DRIVER_START : 0
+
+@inline driver_phase(mode) = mode == EE_DRIVER_START ? 0 : mode & 3
+@inline driver_count(mode) = (mode & (EE_DRIVER_STARTED_HIGH - 1)) >> 2
+@inline driver_started_high(mode) = mode != EE_DRIVER_START && (mode & EE_DRIVER_STARTED_HIGH) != 0
 @inline driver_output_port(component::GateDriver) = component.electrical_input ? 3 : 1
 
 @inline function driver_input(component::GateDriver, view, point)
@@ -91,10 +104,11 @@ guard_directions(::GateDriver) = (1,)
     return input(point, view, 1)
 end
 
-# 지연 k번째 (0부터)까지 끝났을 때의 s 목표값. 시작이 낮음이라 짝수 번째는 켜짐, 홀수 번째는 꺼짐 지연이다.
-@inline function driver_delay_target_s(component::GateDriver, finished_count)
-    rise_count = cld(finished_count + 1, 2)
-    fall_count = fld(finished_count + 1, 2)
+# 지연 k번째 (0부터)까지 끝났을 때의 s 목표값. 시작이 낮음이면 짝수 번째는 켜짐, 홀수 번째는 꺼짐 지연이고,
+# 처음부터 높음이면 반대다.
+@inline function driver_delay_target_s(component::GateDriver, finished_count, started_high=false)
+    rise_count = started_high ? fld(finished_count + 1, 2) : cld(finished_count + 1, 2)
+    fall_count = started_high ? cld(finished_count + 1, 2) : fld(finished_count + 1, 2)
     return rise_count * component.turn_on_delay_s + fall_count * component.turn_off_delay_s
 end
 
@@ -119,10 +133,25 @@ end
     elseif phase == 2
         return driver_turn_off_margin(component, u)
     end
-    return timer_s - driver_delay_target_s(component, driver_count(mode))
+    return timer_s - driver_delay_target_s(component, driver_count(mode), driver_started_high(mode))
+end
+
+function settled_mode(component::GateDriver, view, point, mode)
+    if mode != EE_DRIVER_START
+        return mode
+    end
+    return driver_turn_on_margin(component, driver_input(component, view, point)) > 0 ? 2 + EE_DRIVER_STARTED_HIGH : 0
 end
 
 function next_mode(component::GateDriver, mode, guard)
+    if guard == 2
+        return mode
+    end
+    flag = driver_started_high(mode) ? EE_DRIVER_STARTED_HIGH : 0
+    return flag + driver_next_phase_mode(component, mode)
+end
+
+function driver_next_phase_mode(component::GateDriver, mode)
     phase = driver_phase(mode)
     count = driver_count(mode)
     if phase == 0
@@ -143,7 +172,14 @@ function next_mode(component::GateDriver, mode, guard)
 end
 
 @inline function guards!(values, component::GateDriver, view, point, mode)
-    values[view.guards[1]] = driver_demand(component, driver_input(component, view, point), state(point, view, 1), mode)
+    u = driver_input(component, view, point)
+    if mode == EE_DRIVER_START
+        values[view.guards[1]] = -1.0
+        values[view.guards[2]] = driver_turn_on_margin(component, u)
+        return nothing
+    end
+    values[view.guards[1]] = driver_demand(component, u, state(point, view, 1), mode)
+    values[view.guards[2]] = 1.0
     return nothing
 end
 
@@ -181,12 +217,14 @@ end
                      off_voltage_V=0, low_side_delay_s=50e-9, high_side_dead_time_s=100e-9,
                      high_side_delay_s=50e-9, low_side_dead_time_s=100e-9, parameterization=:impedance,
                      on_resistance_Ohm=2, off_resistance_Ohm=2, rise_time_s=20e-9, fall_time_s=20e-9,
-                     load_capacitance_F=10e-9)
+                     load_capacitance_F=10e-9, dead_time_after_delay=true)
 
 Half-Bridge Driver다. 바깥 포트는 `:ps`이면 (HO, HS, LO, LS), `:electrical`이면 (PWM, REF, HO, HS, LO, LS)다.
 `:ps`이면 입력이 둘 (위 구동기, 아래 구동기)이고 같은 u를 둘 다에 잇는다.
-입력이 0 → 1이면 아래가 t_pLH 뒤에 꺼지고 위가 t_dLH 뒤에 켜진다. 1 → 0이면 위가 t_pHL 뒤에 꺼지고
-아래가 t_dHL 뒤에 켜진다 (시간은 모두 입력 가장자리부터 잰다고 가정한다).
+입력이 0 → 1이면 아래가 t_pLH 뒤에 꺼지고 위가 t_pLH + t_dLH 뒤에 켜진다. 1 → 0이면 위가 t_pHL 뒤에 꺼지고
+아래가 t_pHL + t_dHL 뒤에 켜진다 (Simscape: 켜짐 지연 = 전파 지연 + 불감 시간, docs/problems/173 12번).
+`dead_time_after_delay=false`면 예전처럼 켜짐 지연이 불감 시간만이다. 시작 시각에 이미 켜는 조건이 참인 쪽은
+처음부터 켜져 있다 (`GateDriver`의 `start_active`).
 """
 struct HalfBridgeDriver <: CompositeComponent
     high::GateDriver
@@ -197,12 +235,15 @@ function HalfBridgeDriver(; input=:ps, logic1=0.7, logic0=0.3, logic1_V=2.0, log
                           off_voltage_V=0, low_side_delay_s=50e-9, high_side_dead_time_s=100e-9,
                           high_side_delay_s=50e-9, low_side_dead_time_s=100e-9, parameterization=:impedance,
                           on_resistance_Ohm=2, off_resistance_Ohm=2, rise_time_s=20e-9, fall_time_s=20e-9,
-                          load_capacitance_F=10e-9)
+                          load_capacitance_F=10e-9, dead_time_after_delay=true)
+    high_on_s = high_side_dead_time_s + (dead_time_after_delay ? low_side_delay_s : 0.0)
+    low_on_s = low_side_dead_time_s + (dead_time_after_delay ? high_side_delay_s : 0.0)
     shared = (; input, logic1, logic0, logic1_V, logic0_V, on_voltage_V, off_voltage_V, parameterization,
         on_resistance_Ohm, off_resistance_Ohm, rise_time_s, fall_time_s, load_capacitance_F)
-    high = GateDriver(; shared..., turn_on_delay_s=high_side_dead_time_s, turn_off_delay_s=high_side_delay_s)
-    low = GateDriver(; shared..., turn_on_delay_s=low_side_dead_time_s, turn_off_delay_s=low_side_delay_s,
-        inverted=true)
+    high = GateDriver(; shared..., turn_on_delay_s=high_on_s, turn_off_delay_s=high_side_delay_s,
+        start_active=dead_time_after_delay)
+    low = GateDriver(; shared..., turn_on_delay_s=low_on_s, turn_off_delay_s=low_side_delay_s, inverted=true,
+        start_active=dead_time_after_delay)
     return HalfBridgeDriver(high, low)
 end
 

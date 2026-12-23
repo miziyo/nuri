@@ -1,5 +1,7 @@
 import sys, math
 src = sys.argv[1]; out = sys.argv[2]
+# 셋째 값이 있으면 비정상: 시간 간격 (s). 30 s까지 풀고 10 s마다 온도를 쓴다.
+step_s = float(sys.argv[3]) if len(sys.argv) > 3 else None
 lines = open(src).read().splitlines()
 nodes = {}; elems = []
 mode = None
@@ -38,13 +40,17 @@ with open(out, 'w') as f:
     f.write('*MATERIAL, NAME=AL\n*CONDUCTIVITY\n200.\n*DENSITY\n2700.\n*SPECIFIC HEAT\n900.\n')
     f.write('*SOLID SECTION, ELSET=EALL, MATERIAL=AL\n')
     f.write('*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, 300.\n')
-    f.write('*STEP\n*HEAT TRANSFER, STEADY STATE\n1., 1.\n*BOUNDARY\n')
+    if step_s is None:
+        f.write('*STEP\n*HEAT TRANSFER, STEADY STATE\n1., 1.\n*BOUNDARY\n')
+    else:
+        f.write(f'*AMPLITUDE, NAME=SUDDEN\n0., 1., 1000., 1.\n*STEP, INC=100000\n*HEAT TRANSFER, DIRECT\n{step_s}, 30.\n*BOUNDARY, AMPLITUDE=SUDDEN\n')
     for n in hole:
         f.write(f'{n}, 11, 11, 400.\n')
-    f.write('*FILM\n')
+    f.write('*FILM\n' if step_s is None else '*FILM, AMPLITUDE=SUDDEN\n')
     for eid, fc in film:
         f.write(f'{eid}, F{fc}, 300., 200.\n')
-    f.write('*NODE PRINT, NSET=PROBES\nNT\n*NODE FILE\nNT\n*END STEP\n')
+    every = 1 if step_s is None else round(10 / step_s)
+    f.write(f'*NODE PRINT, NSET=PROBES, FREQUENCY={every}\nNT\n*NODE FILE, FREQUENCY={every}\nNT\n*END STEP\n')
 print(len(nodes), 'nodes', len(elems), 'elems', len(hole), 'hole nodes', len(film), 'film faces')
 for p, n in zip(probes, probe_nodes):
     print(p, n, nodes[n])

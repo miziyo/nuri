@@ -5,7 +5,9 @@
 # (benchmarks/matlab/simscape_lib_fluid_valves_sweep.m이 만든다).
 #
 # 회로: 포트마다 압력원 → 유량 센서 → 블록. 밸브는 대부분 상태가 없어서 기록 시각마다 정적 유량을 비교하는 셈이다.
-# 오차는 열마다 최대 차이를 기록의 최댓값 (모든 유량 열이 함께)으로 나눈 값이고, 판정 한계는 1e-5다. 정보용이고 시험을 막지 않는다.
+# 오차는 열마다 최대 차이를 기록의 최댓값 (모든 유량 열이 함께)으로 나눈 값이고, 판정 한계는 1e-5다. 여기서는 적기만 하고,
+# 합격 판정은 benchmarks/lib_fluid_valves/bench_valve_sweep.jl이 한다. 저장소에는 맞는 사례의 기록만 있다. 다른 사례의 기록은
+# 브랜치 claude/project-thread-3vghyk에 있고, 식을 고친 뒤에 넣는다 (docs/problems/175-pc-valve-comparison.md).
 module SimscapeValveSweep
 
 using DelimitedFiles
@@ -147,9 +149,11 @@ function nuri_outputs(item, values)
     return values[rows, :]
 end
 
-function compare_case(item; record=nothing)
-    path = joinpath(REPOSITORY, "benchmarks", "data", "simscape_lib_fluid_valves_sweep_$(item["name"]).csv")
-    data = Float64.(readdlm(path, ','; skipstart=1))
+record_path(item) = joinpath(REPOSITORY, "benchmarks", "data", "simscape_lib_fluid_valves_sweep_$(item["name"]).csv")
+sweep_cases() = parse_json(read(joinpath(@__DIR__, "valve_sweep_cases.json"), String))
+
+function compare_case(item)
+    data = Float64.(readdlm(record_path(item), ','; skipstart=1))
     steps = size(data, 1) - 1
     system = case_system(item)
     method = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13, maximum_step_s=data[end, 1] / 2000)
@@ -167,11 +171,15 @@ function compare_case(item; record=nothing)
 end
 
 function run(prefixes)
-    items = parse_json(read(joinpath(@__DIR__, "valve_sweep_cases.json"), String))
+    items = sweep_cases()
     if !isempty(prefixes)
         filter!(item -> any(prefix -> startswith(item["name"], prefix), prefixes), items)
     end
     for item in items
+        if !isfile(record_path(item))
+            println(rpad(item["name"], 25), "기록 없음")
+            continue
+        end
         try
             result = compare_case(item)
             worst = argmax(result.errors)

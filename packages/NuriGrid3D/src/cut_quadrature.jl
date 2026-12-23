@@ -54,8 +54,10 @@ const TRIANGLE_RULE = (
     (0.816847572980459, 0.091576213509771, 0.109951743655322),
 )
 
-# 쿤 분해: 정육면체 꼭짓점 (0,0,0)에서 (1,1,1)로 가는 축 순서마다 사면체 하나, 모두 6개.
-const KUHN_AXIS_ORDERS = ((1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1))
+# 쿤 분해: 정육면체 꼭짓점 (0,0,0)에서 (1,1,1)로 가는 축 순서마다 사면체 하나, 모두 6개. 꼭짓점 k는 앞의 축 k − 1개를 따라간 점이다.
+const KUHN_TETRAHEDRA = map(((1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1))) do axis_order
+    ntuple(k -> ntuple(axis -> findfirst(==(axis), axis_order) < k ? 1.0 : 0.0, 3), 4)
+end
 
 """
     element_quadrature(region, corner, h; subdivisions=1, with_surface=true) -> ElementQuadrature
@@ -234,25 +236,29 @@ function formula_status(formula::FormulaNot, atom_status)
 end
 
 function formula_status(formula::FormulaAnd, atom_status)
-    statuses = [formula_status(part, atom_status) for part in formula.parts]
-    if any(==(:outside), statuses)
-        return :outside
+    result = :inside
+    for part in formula.parts
+        status = formula_status(part, atom_status)::Symbol
+        if status == :outside
+            return :outside
+        elseif status == :mixed
+            result = :mixed
+        end
     end
-    if all(==(:inside), statuses)
-        return :inside
-    end
-    return :mixed
+    return result
 end
 
 function formula_status(formula::FormulaOr, atom_status)
-    statuses = [formula_status(part, atom_status) for part in formula.parts]
-    if any(==(:inside), statuses)
-        return :inside
+    result = :outside
+    for part in formula.parts
+        status = formula_status(part, atom_status)::Symbol
+        if status == :inside
+            return :inside
+        elseif status == :mixed
+            result = :mixed
+        end
     end
-    if all(==(:outside), statuses)
-        return :outside
-    end
-    return :mixed
+    return result
 end
 
 # 칸 면과 겹친 평면 경계에 2×2 가우스 점을 더한다. 면의 일부만 경계이거나 경계 조건 영역이 면을 나누면 삼각형으로 자른다.
@@ -272,7 +278,7 @@ function add_gauss_face!(quadrature, region, formula, partitions, atom_id, axis,
     halves = [ClipTriangle((corners[1], corners[2], corners[3]), atom_id, normal),
               ClipTriangle((corners[1], corners[3], corners[4]), atom_id, normal)]
     pieces = reduce(vcat, [true_boundary_pieces(region, formula, half, to_physical, snap_m) for half in halves])
-    if pieces != halves || partition_may_split(partitions, to_physical(face_center), h * sub_size)
+    if pieces != halves || partition_may_split(partitions, to_physical(face_center), map(to_physical, corners), h * sub_size, snap_m)
         for piece in pieces
             add_partitioned_triangle!(quadrature, partitions, piece.points, normal, corner, h, snap_m)
         end
@@ -332,20 +338,7 @@ end
 function add_clipped_cube!(quadrature::ElementQuadrature, region::ImplicitRegion, formula::ImplicitFormula, partitions,
                            corner::Point3, h::Float64,
                            sub_corner, sub_size::Float64, with_surface::Bool)
-    tetrahedra = Tetrahedron[]
-    for axis_order in KUHN_AXIS_ORDERS
-        offset = [0, 0, 0]
-        points = Vector{Point3}(undef, 4)
-        for step in 1:4
-            if step > 1
-                offset[axis_order[step - 1]] = 1
-            end
-            points[step] = (sub_corner[1] + offset[1] * sub_size,
-                            sub_corner[2] + offset[2] * sub_size,
-                            sub_corner[3] + offset[3] * sub_size)
-        end
-        push!(tetrahedra, (points[1], points[2], points[3], points[4]))
-    end
+    tetrahedra = Tetrahedron[map(offset -> add3(sub_corner, scale3(offset, sub_size)), offsets) for offsets in KUHN_TETRAHEDRA]
     to_physical = xi -> add3(corner, scale3(xi, h))
     snap_m = SNAP_FRACTION * h * sub_size
     kept_tetrahedra, triangles = clip_by_formula(region, formula, true, tetrahedra, ClipTriangle[],
@@ -379,7 +372,7 @@ function true_boundary_pieces(region::ImplicitRegion, formula::ImplicitFormula, 
     contact_m = 10 * snap_m
     radius_m = maximum(point -> norm3(sub3(point, centroid)), points) + contact_m
     # |∇ψ| ≤ 1이므로 중심 값이 삼각형 반지름보다 크면 삼각형 전체가 한쪽에 있다. 나머지 (가까운 원자)만 자세히 본다.
-    center_values = [atom_value(atom, centroid) for atom in region.atoms]
+    center_values = Float64[atom_value(atom, centroid) for atom in region.atoms]
     near_atoms = [id for id in eachindex(center_values) if id == triangle.atom_id || abs(center_values[id]) <= radius_m]
     step = scale3(triangle.normal, SIDE_STEP_SNAPS * snap_m)
     behind = center_values .< 0
@@ -387,7 +380,7 @@ function true_boundary_pieces(region::ImplicitRegion, formula::ImplicitFormula, 
     crossing = Int[]
     for atom_id in near_atoms
         atom = region.atoms[atom_id]
-        values = map(point -> atom_value(atom, point), points)
+        values = map(point -> atom_value(atom, point), points)::NTuple{3, Float64}
         if atom_id == triangle.atom_id || all(value -> abs(value) <= contact_m, values)
             # 굽은 원자의 삼각형은 0 등위면에서 조금 떨어져 있으므로 값의 부호가 아니라 늘어나는 방향을 본다.
             behind[atom_id] = atom_value(atom, sub3(centroid, step)) < atom_value(atom, add3(centroid, step))
@@ -518,27 +511,39 @@ function clip_by_atom(atom::ImplicitAtom, atom_id::Int, sense::Bool, tetrahedra,
     kept_tetrahedra = Tetrahedron[]
     kept_triangles = ClipTriangle[]
     for tetrahedron in tetrahedra
-        points = [tetrahedron[vertex] for vertex in 1:4]
-        values = [clip_value(atom, sense, point, to_physical, snap_m) for point in points]
-        clip_tetrahedron!(kept_tetrahedra, kept_triangles, points, values, atom_id)
+        values = map(point -> clip_value(atom, sense, point, to_physical, snap_m), tetrahedron)
+        clip_tetrahedron!(kept_tetrahedra, kept_triangles, tetrahedron, values, atom_id)
     end
-    for triangle in triangles
-        points = [triangle.points[vertex] for vertex in 1:3]
-        values = [clip_value(atom, sense, point, to_physical, snap_m) for point in points]
-        clip_triangle!(kept_triangles, points, values, triangle)
-    end
+    clip_triangles_by_atom!(kept_triangles, atom, sense, triangles, to_physical, snap_m)
     return kept_tetrahedra, kept_triangles
 end
 
-function clip_tetrahedron!(kept_tetrahedra, kept_triangles, points::Vector{Point3}, values::Vector{Float64},
+# 꼭짓점 번호를 값이 음수인 것부터 늘어놓는다 (같은 쪽 안에서는 번호 순서). 배열을 만들지 않으려고 튜플을 쓴다.
+function negative_first(values::NTuple{N, Float64}) where {N}
+    negative_count = count(<(0), values)
+    order = ntuple(Val(N)) do place
+        remaining = place <= negative_count ? place : place - negative_count
+        for vertex in 1:N
+            if (values[vertex] < 0) == (place <= negative_count)
+                remaining -= 1
+                if remaining == 0
+                    return vertex
+                end
+            end
+        end
+        return 0
+    end
+    return negative_count, order
+end
+
+function clip_tetrahedron!(kept_tetrahedra, kept_triangles, points::NTuple{4, Point3}, values::NTuple{4, Float64},
                            atom_id::Int)
-    negative = [vertex for vertex in 1:4 if values[vertex] < 0]
-    positive = [vertex for vertex in 1:4 if values[vertex] >= 0]
-    if isempty(negative)
+    negative_count, order = negative_first(values)
+    if negative_count == 0
         return nothing
     end
-    if isempty(positive)
-        push!(kept_tetrahedra, (points[1], points[2], points[3], points[4]))
+    if negative_count == 4
+        push!(kept_tetrahedra, points)
         return nothing
     end
     gradient = linear_gradient(points, values)
@@ -548,22 +553,19 @@ function clip_tetrahedron!(kept_tetrahedra, kept_triangles, points::Vector{Point
         return nothing
     end
     normal = scale3(gradient, 1 / gradient_length)
-    if length(negative) == 1
-        a = negative[1]
-        crossings = [edge_crossing(points, values, a, b) for b in positive]
+    if negative_count == 1
+        a = order[1]
+        crossings = map(b -> edge_crossing(points, values, a, b), (order[2], order[3], order[4]))
         push!(kept_tetrahedra, (points[a], crossings[1], crossings[2], crossings[3]))
-        push!(kept_triangles, ClipTriangle((crossings[1], crossings[2], crossings[3]), atom_id, normal))
-    elseif length(negative) == 3
-        b = positive[1]
-        crossings = [edge_crossing(points, values, a, b) for a in negative]
-        push_prism!(kept_tetrahedra, points[negative[1]], points[negative[2]], points[negative[3]],
+        push!(kept_triangles, ClipTriangle(crossings, atom_id, normal))
+    elseif negative_count == 3
+        b = order[4]
+        crossings = map(a -> edge_crossing(points, values, a, b), (order[1], order[2], order[3]))
+        push_prism!(kept_tetrahedra, points[order[1]], points[order[2]], points[order[3]],
                     crossings[1], crossings[2], crossings[3])
-        push!(kept_triangles, ClipTriangle((crossings[1], crossings[2], crossings[3]), atom_id, normal))
+        push!(kept_triangles, ClipTriangle(crossings, atom_id, normal))
     else
-        a1 = negative[1]
-        a2 = negative[2]
-        b1 = positive[1]
-        b2 = positive[2]
+        a1, a2, b1, b2 = order
         p11 = edge_crossing(points, values, a1, b1)
         p12 = edge_crossing(points, values, a1, b2)
         p21 = edge_crossing(points, values, a2, b1)
@@ -578,25 +580,22 @@ function clip_tetrahedron!(kept_tetrahedra, kept_triangles, points::Vector{Point
 end
 
 # 경계 삼각형을 v < 0 쪽만 남긴다 (원자 번호와 법선은 그대로).
-function clip_triangle!(kept_triangles, points::Vector{Point3}, values::Vector{Float64}, triangle::ClipTriangle)
-    negative = [vertex for vertex in 1:3 if values[vertex] < 0]
-    positive = [vertex for vertex in 1:3 if values[vertex] >= 0]
-    if isempty(negative)
+function clip_triangle!(kept_triangles, points::NTuple{3, Point3}, values::NTuple{3, Float64}, triangle::ClipTriangle)
+    negative_count, order = negative_first(values)
+    if negative_count == 0
         return nothing
     end
-    if isempty(positive)
+    if negative_count == 3
         push!(kept_triangles, triangle)
         return nothing
     end
-    if length(negative) == 1
-        a = negative[1]
-        pb = edge_crossing(points, values, a, positive[1])
-        pc = edge_crossing(points, values, a, positive[2])
+    if negative_count == 1
+        a = order[1]
+        pb = edge_crossing(points, values, a, order[2])
+        pc = edge_crossing(points, values, a, order[3])
         push!(kept_triangles, ClipTriangle((points[a], pb, pc), triangle.atom_id, triangle.normal))
     else
-        a1 = negative[1]
-        a2 = negative[2]
-        b = positive[1]
+        a1, a2, b = order
         p1 = edge_crossing(points, values, a1, b)
         p2 = edge_crossing(points, values, a2, b)
         push!(kept_triangles, ClipTriangle((points[a1], points[a2], p2), triangle.atom_id, triangle.normal))
@@ -605,7 +604,7 @@ function clip_triangle!(kept_triangles, points::Vector{Point3}, values::Vector{F
     return nothing
 end
 
-function edge_crossing(points::Vector{Point3}, values::Vector{Float64}, a::Integer, b::Integer)
+function edge_crossing(points, values, a::Integer, b::Integer)
     t = values[a] / (values[a] - values[b])
     return add3(points[a], scale3(sub3(points[b], points[a]), t))
 end
@@ -613,7 +612,7 @@ end
 # 사면체 위 1차 보간 v의 기울기 (기준 좌표 기준). 방향만 쓰므로 단위는 상관없다.
 # 모서리 e₁, e₂, e₃와 값 차이 Δv_i에 대해 ∇v = (Δv₁ e₂×e₃ + Δv₂ e₃×e₁ + Δv₃ e₁×e₂) / det,
 # det = e₁·(e₂×e₃). 부피가 0인 사면체는 (0, 0, 0)을 반환한다.
-function linear_gradient(points::Vector{Point3}, values::Vector{Float64})
+function linear_gradient(points::NTuple{4, Point3}, values::NTuple{4, Float64})
     edge1 = sub3(points[2], points[1])
     edge2 = sub3(points[3], points[1])
     edge3 = sub3(points[4], points[1])
@@ -657,14 +656,51 @@ function add_tetrahedron!(quadrature::ElementQuadrature, p1, p2, p3, p4, h::Floa
     return quadrature
 end
 
-# 경계 조건 영역 R의 경계가 크기 `size_m`인 조각 (중심 `center`)을 지날 수 있으면 참: |φ_R(중심)| ≤ 크기.
-function partition_may_split(partitions, center, size_m)
+# 경계 조건 영역 R의 경계가 크기 `size_m`인 조각 (중심 `center`, 꼭짓점 `corners`)을 나눌 수 있으면 참.
+# |φ_R(중심)| > 크기이면 경계가 멀다. 가까우면 원자마다 조각 전체가 한쪽에 있는지 본다 (`whole_side`).
+function partition_may_split(partitions, center, corners, size_m, snap_m)
     for partition in partitions
-        if abs(signed_distance(partition.shape, center)) <= size_m
+        if abs(signed_distance(partition.shape, center)) > size_m
+            continue
+        end
+        atom_status = Symbol[whole_side(atom, center, corners, size_m, snap_m) for atom in partition.atoms]
+        if formula_status(partition.formula, atom_status) == :mixed
             return true
         end
     end
     return false
+end
+
+# 조각 전체가 원자의 한쪽에 있는지. 평면은 꼭짓점만 보면 정확하다.
+whole_side(atom::PlaneAtom, center, corners, size_m, snap_m) = atom_side(atom, corners, snap_m)
+
+# 굽은 원자는 꼭짓점이 모두 밖이어도 가운데를 지날 수 있다. |∇ψ| ≤ 1이므로 중심 값이 조각 크기보다 클 때만 한쪽으로 본다.
+function whole_side(atom::ImplicitAtom, center, corners, size_m, snap_m)
+    value = atom_value(atom, center)
+    if abs(value) <= size_m
+        return :mixed
+    end
+    return value < 0 ? :inside : :outside
+end
+
+"""
+    side_of_points(region, points, snap_m) -> Symbol
+
+꼭짓점 `points` (실제 좌표)로 된 조각이 영역 안 (`:inside`), 밖 (`:outside`), 걸침 (`:mixed`) 가운데 무엇인지.
+자르기는 꼭짓점 값만 보므로, 원자마다 꼭짓점이 모두 한쪽이면 그 원자로 자른 결과는 조각 전체이거나 없다.
+값이 반올림 수준 (`snap_m` 이하)인 꼭짓점이 있으면 걸침으로 본다.
+"""
+function side_of_points(region::ImplicitRegion, points, snap_m)
+    atom_status = Symbol[atom_side(atom, points, snap_m) for atom in region.atoms]
+    return formula_status(region.formula, atom_status)::Symbol
+end
+
+function atom_side(atom::ImplicitAtom, points, snap_m)
+    values = map(point -> atom_value(atom, point), points)
+    if all(<(-snap_m), values)
+        return :inside
+    end
+    return all(>(snap_m), values) ? :outside : :mixed
 end
 
 """
@@ -690,6 +726,10 @@ function add_partitioned_triangle!(quadrature::ElementQuadrature, partitions, po
                 push!(new_pieces, piece)
                 continue
             end
+            if side_of_points(partition, map(to_physical, piece.points), snap_m) != :mixed
+                push!(new_pieces, piece)
+                continue
+            end
             append!(new_pieces, clip_triangles_by_formula(partition, partition.formula, true, [piece], to_physical, snap_m))
             append!(new_pieces, clip_triangles_by_formula(partition, partition.formula, false, [piece], to_physical, snap_m))
         end
@@ -703,14 +743,16 @@ end
 
 # 삼각형만 논리식으로 자른다 (`clip_by_formula`와 같은 규칙, 사면체 없음).
 function clip_triangles_by_formula(region, formula::FormulaAtom, sense::Bool, triangles, to_physical, snap_m)
-    atom = region.atoms[formula.id]
-    kept = ClipTriangle[]
+    return clip_triangles_by_atom!(ClipTriangle[], region.atoms[formula.id], sense, triangles, to_physical, snap_m)
+end
+
+# 삼각형을 원자 하나로 자른다. 원자의 타입이 여기서 정해지므로 반복문이 빠르다.
+function clip_triangles_by_atom!(kept_triangles, atom::ImplicitAtom, sense::Bool, triangles, to_physical, snap_m)
     for triangle in triangles
-        points = [triangle.points[vertex] for vertex in 1:3]
-        values = [clip_value(atom, sense, point, to_physical, snap_m) for point in points]
-        clip_triangle!(kept, points, values, triangle)
+        values = map(point -> clip_value(atom, sense, point, to_physical, snap_m), triangle.points)
+        clip_triangle!(kept_triangles, triangle.points, values, triangle)
     end
-    return kept
+    return kept_triangles
 end
 
 function clip_triangles_by_formula(region, formula::FormulaConstant, sense::Bool, triangles, to_physical, snap_m)

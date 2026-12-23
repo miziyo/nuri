@@ -107,6 +107,9 @@ function single_phase_reference(name, times_s)
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-12)
     advance(x, mode, t0, t1) = solve_ode(ODEProblem(make_rhs(mode), x, (t0, t1)), method).x[:, end]
     x = zeros(6)
+    # 바꿈 29: 속도가 문턱을 한 번 넘은 뒤, 분상은 보조 권선 고정자 자속이, 기동·운전 용량은 보조 전류가 0을 지날 때 전환한다.
+    waiting(x) = type == :split_phase ? d_matrix[1, 1] * x[2] + d_matrix[1, 2] * x[4] : x[2]
+    armed = false
     mode = 0
     record = zeros(2, length(times_s))
     for (column, t) in enumerate(times_s)
@@ -119,13 +122,14 @@ function single_phase_reference(name, times_s)
             for k in 2:21
                 t0 = substeps[k - 1]
                 next = advance(x, mode, t0, substeps[k])
-                if mode == 0 && next[6] > switch_speed
+                armed |= next[6] > switch_speed
+                if mode == 0 && armed && waiting(x) * waiting(next) <= 0
                     # 끊기는 시각을 이분법으로 찾는다.
                     low = t0
                     high = substeps[k]
                     while high - low > 1e-13
                         middle = (low + high) / 2
-                        if advance(x, mode, t0, middle)[6] > switch_speed
+                        if waiting(x) * waiting(advance(x, mode, t0, middle)) <= 0
                             high = middle
                         else
                             low = middle

@@ -125,6 +125,10 @@ sine_voltage(case, time_s) = case.amplitude_V * sin(2pi * case.frequency_Hz * ti
 # P4: v ≥ V_min이면 v = V_s − R I, 그 밖에는 v = V_s / (1 + R I / V_min).
 function constant_current_voltage(time_s)
     source_V = sine_voltage(P4, time_s)
+    if source_V < 0
+        # 음의 전압에서는 역방향 컨덕턴스 1e-6 S만 남는다 (docs/problems/173 7번).
+        return source_V / (1 + P4.series_Ohm * 1e-6)
+    end
     high_V = source_V - P4.series_Ohm * P4.current_A
     if high_V >= P4.minimum_V
         return high_V
@@ -135,6 +139,9 @@ end
 # P5: v ≥ V_min이면 v² − V_s v + R P = 0의 큰 근, 그 밖에는 v = V_s / (1 + R P / V_min²).
 function constant_power_voltage(time_s)
     source_V = sine_voltage(P5, time_s)
+    if source_V < 0
+        return source_V / (1 + P5.series_Ohm * 1e-6)
+    end
     discriminant = source_V^2 - 4 * P5.series_Ohm * P5.power_W
     if source_V > 0 && discriminant >= 0
         high_V = (source_V + sqrt(discriminant)) / 2
@@ -218,8 +225,9 @@ function passive_reference_outputs(name, times_s)
         values = similar(times_s)
         for (k, t) in enumerate(times_s)
             fraction = clamp(P3.rate_1_s * t, 0.0, 1.0)
-            upper_Ohm = max(fraction * P3.resistance_Ohm, P3.minimum_Ohm)
-            lower_Ohm = max((1 - fraction) * P3.resistance_Ohm, P3.minimum_Ohm)
+            # 잔류 저항은 더해진다 (docs/problems/173 6번).
+            upper_Ohm = P3.minimum_Ohm + fraction * (P3.resistance_Ohm - 2 * P3.minimum_Ohm)
+            lower_Ohm = P3.minimum_Ohm + (1 - fraction) * (P3.resistance_Ohm - 2 * P3.minimum_Ohm)
             parallel_Ohm = 1 / (1 / lower_Ohm + 1 / P3.load_Ohm)
             values[k] = P3.voltage_V * parallel_Ohm / (upper_Ohm + parallel_Ohm)
         end

@@ -124,10 +124,13 @@ function next_crossing(margin, start_s, stop_s)
 end
 
 # 출력이 바뀌는 시각과 새 출력 (true = 높음)의 목록. 규칙은 GateDriver 설명과 같다.
-function channel_events(on_margin, off_margin, on_delay_s, off_delay_s, stop_s)
+function channel_events(on_margin, off_margin, on_delay_s, off_delay_s, stop_s; initial_high=false)
     events = Tuple{Float64, Bool}[]
     time_s = 0.0
-    high = false
+    high = initial_high
+    if initial_high
+        push!(events, (0.0, true))
+    end
     while time_s < stop_s
         if high
             trigger_s = next_crossing(off_margin, time_s, stop_s)
@@ -180,10 +183,10 @@ end
 function b2_rows(times_s)
     u(t) = 2.5 + 2.5 * sin(2pi * B2.frequency_Hz * t)
     stop_s = last(times_s)
-    high_events = channel_events(t -> u(t) - B2.logic1_V, t -> B2.logic0_V - u(t), B2.dead_time_s, B2.propagation_s,
-        stop_s)
-    low_events = channel_events(t -> B2.logic0_V - u(t), t -> u(t) - B2.logic1_V, B2.dead_time_s, B2.propagation_s,
-        stop_s)
+    high_events = channel_events(t -> u(t) - B2.logic1_V, t -> B2.logic0_V - u(t),
+        B2.dead_time_s + B2.propagation_s, B2.propagation_s, stop_s; initial_high=u(0.0) > B2.logic1_V)
+    low_events = channel_events(t -> B2.logic0_V - u(t), t -> u(t) - B2.logic1_V,
+        B2.dead_time_s + B2.propagation_s, B2.propagation_s, stop_s)
     high_V = gate_voltage(high_events, times_s, B2.on_V, 0.0, B2.drive_Ohm, B2.drive_Ohm, B2.gate_F)
     low_V = gate_voltage(low_events, times_s, B2.on_V, 0.0, B2.drive_Ohm, B2.drive_Ohm, B2.gate_F)
     return [high_V, low_V]
@@ -217,7 +220,8 @@ end
 function b4_rows(times_s)
     thermal_voltage_V = 1.3806503e-23 * 298.15 / 1.602176e-19
     first_A, second_A = B4.currents_A
-    first_V, second_V = B4.voltages_V
+    # 바꿈 13: 두 I-V 점은 단자 전압이다 (R_S의 전압 강하를 뺀다).
+    first_V, second_V = B4.voltages_V .- B4.diode_series_Ohm .* B4.currents_A
     emission = ((first_V - second_V) / thermal_voltage_V) / (log(first_A) - log(second_A))
     emission_V = emission * thermal_voltage_V
     saturation_A = (first_A / (exp(first_V / emission_V) - 1) + second_A / (exp(second_V / emission_V) - 1)) / 2

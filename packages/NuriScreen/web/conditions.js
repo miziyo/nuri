@@ -1,4 +1,4 @@
-// 케이스의 고정, 하중, 열 조건을 읽어, 어느 면인지와 화면에 쓸 글을 만든다.
+// 케이스의 고정, 하중, 열 조건, 유체가 드나드는 곳을 읽어, 어느 면인지와 화면에 쓸 글을 만든다.
 
 import { short } from './dom.js';
 
@@ -54,10 +54,28 @@ export function heatText(entry) {
   return typeof entry.ambient === 'number' && typeof entry.h === 'number' ? `${temperatureText(entry.ambient)}, ${short(entry.h)} W/m²K` : '식음';
 }
 
+export const LITER_PER_MINUTE = 1e-3 / 60; // m³/s
+
+export function flowText(entry) {
+  if (entry.type !== 'inflow') return `압력 ${pressureText(entry.pressure ?? 0)}`;
+  if (typeof entry.flow_rate === 'number') return `${short(entry.flow_rate / LITER_PER_MINUTE)} L/min`;
+  return typeof entry.velocity === 'number' ? `${short(entry.velocity)} m/s` : '들어옴';
+}
+
 const list = (value) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : []);
 export const fixedOf = (app) => list(app.case.data?.fixed);
 export const loadsOf = (app) => list(app.case.data?.load);
 export const boundariesOf = (app) => (app.case.solver.startsWith('heat3d_') ? list(app.case.data?.boundary) : []);
+
+// 형상 안쪽의 흐름을 푸는 케이스인지. 솔버 flow3d는 바깥 흐름과 자유 수면도 풀고, 그 케이스의 조건은 다르다.
+export const isInternalFlow = (app) => app.case.solver === 'flow3d' && app.case.check?.variant === 'internal';
+export const portsOf = (app) => (isInternalFlow(app) ? list(app.case.data?.port) : []);
+
+// 조건이 고른 면 가운데 지금 형상에 없는 것. CAD에서 작업을 지우거나 STEP을 바꾸면 생긴다.
+export function lostFaces(app) {
+  const entries = [...fixedOf(app), ...loadsOf(app), ...boundariesOf(app), ...portsOf(app)].filter((entry) => Array.isArray(entry.faces));
+  return [...new Set(entries.flatMap((entry) => entry.faces.filter((face) => !facesOf(app, { part: entry.part, faces: [face] }).length)))];
+}
 
 // 3D에 보일 색과 이름표.
 export function conditionMarks(app) {
@@ -84,6 +102,10 @@ export function conditionMarks(app) {
   for (const entry of boundariesOf(app)) {
     const isFlux = entry.kind === 'heat_flux' && entry.flux;
     mark(entry, HEAT_COLORS[entry.kind] ?? '--face-fixed', heatText(entry), (face) => (isFlux && face.normal ? face.normal.map((value) => -Math.sign(entry.flux) * value) : null));
+  }
+  for (const entry of portsOf(app)) {
+    const inward = entry.type === 'inflow' ? -1 : 1;
+    mark(entry, inward < 0 ? '--face-load' : '--face-fixed', `${entry.name ?? ''} ${flowText(entry)}`.trim(), (face) => face.normal?.map((value) => inward * value) ?? null);
   }
   return { colors, labels };
 }

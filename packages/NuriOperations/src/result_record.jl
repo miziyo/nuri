@@ -14,7 +14,7 @@ end
 """
     result_record(case, result) -> JsonRecord
 
-솔버의 결과를 `quantities` (이름, 값, 단위, 위치), `series` (여러 값의 목록), `decisions` (자동 설정과 이유),
+솔버의 결과를 `quantities` (이름, 값, 단위, 위치), `series` (여러 값의 목록), `features` (찾은 작은 특징과 지웠는지), `decisions` (자동 설정과 이유),
 `warnings`, `summary` (사람이 읽는 글)로 바꾼다. 모르는 결과 타입이면 `summary`만 채운다.
 """
 function result_record(case::NuriCore.Case, result)
@@ -22,7 +22,8 @@ function result_record(case::NuriCore.Case, result)
     decisions = log isa NuriCore.DecisionLog ? log.decisions : NuriCore.SettingDecision[]
     quantities = result_quantities(result)
     set_pressure_units!(quantities, case.params)
-    return record("quantities" => quantities, "series" => result_series(result), "checks" => result_checks(result),
+    return record("quantities" => quantities, "series" => result_series(result), "checks" => [result_checks(result); removed_feature_checks(result)],
+                  "features" => small_feature_records(result, decisions),
                   "warnings" => [result_warnings(result); [warning_text(decision) for decision in decisions if is_warning(decision)]],
                   "decisions" => [decision_record(decision) for decision in decisions],
                   "summary" => NuriCore.result_summary(case, result))
@@ -42,6 +43,53 @@ end
 result_quantities(result) = JsonRecord[]
 result_series(result) = JsonRecord[]
 result_warnings(result) = String[]
+
+# 작은 특징을 찾아 지우는 판단 (NuriSolid3D와 NuriHeat3D의 defeaturing_plan.jl). 판단하지 않은 결과면 `nothing`이다.
+defeaturing_plan(result) = nothing
+defeaturing_plan(result::Union{NuriSolid3D.StaticResult, NuriHeat3D.Heat3DCaseResult}) = result.defeaturing
+
+"""
+    small_feature_records(result, decisions) -> Vector{JsonRecord}
+
+찾은 작은 특징마다 하나.
+
+- `number`, `kind` (`"protrusion"` 돌기, `"cavity"` 구멍이나 홈), `center_m`, `lower_m`, `size_m` (특징을 담는 상자), `depth_m`.
+- `state`: `"removed"` (지우고 풀었음), `"candidate"` (지워도 되지만 남겨 두었음), `"kept"` (남김).
+- `change`: 지웠을 때 관심 값이 바뀌는 비율의 상한. 앞에 지운 특징의 몫을 더한 값이다. 추정하지 못했으면 `nothing`이다.
+- `reason`: 판단한 이유.
+
+지우지 않게 하려면 `lower_m`과 `size_m`의 상자를 케이스의 `[[protect]]`에 적는다.
+"""
+function small_feature_records(result, decisions)
+    plan = defeaturing_plan(result)
+    if plan === nothing
+        return JsonRecord[]
+    end
+    return [small_feature_record(feature, plan, decisions) for feature in plan.features]
+end
+
+function small_feature_record(feature, plan, decisions)
+    position = findlast(decision -> decision.name == "feature.$(feature.id)", decisions)
+    decision = position === nothing ? nothing : decisions[position]
+    state = feature.id ∉ plan.removed ? "kept" : plan.applied ? "removed" : "candidate"
+    is_estimated = haskey(plan.impacts, feature.id) && plan.impacts[feature.id].reliable
+    # 표본 점은 특징 안에만 있다. 특징의 겉면까지 담도록 간격의 절반씩 넓힌다.
+    box = NuriGeometry.expand_box(feature.box, plan.sample_spacing_m / 2)
+    return record("number" => feature.id, "kind" => string(feature.kind), "state" => state,
+                  "change" => decision !== nothing && is_estimated ? decision.estimate : nothing,
+                  "reason" => decision === nothing ? "" : String(last(split(decision.reason, "; "))),
+                  "center_m" => feature.centroid, "lower_m" => box.lo, "size_m" => box.hi .- box.lo, "depth_m" => feature.depth_m)
+end
+
+# 지운 특징의 영향은 케이스의 관심 값 ([goal])으로만 쟀다. 지운 자리의 최대 응력이나 최고 온도는 모른다.
+function removed_feature_checks(result)
+    plan = defeaturing_plan(result)
+    if plan === nothing || !plan.applied
+        return JsonRecord[]
+    end
+    text = "작은 특징 $(length(plan.removed))개를 지우고 풀었습니다. 지운 자리의 $(result isa NuriSolid3D.StaticResult ? "응력은" : "온도는") 이 결과에 없습니다. 기준으로 판정하려면 지운 특징을 되살려 다시 푸십시오."
+    return [record("name" => "removed_features", "status" => "unknown", "text" => text)]
+end
 
 one_series(name, unit, values; along="", along_unit="", along_values=Float64[]) =
     record("name" => name, "unit" => unit, "values" => values, "along" => along, "along_unit" => along_unit, "along_values" => along_values)
@@ -229,9 +277,21 @@ function unit_of_name(name::AbstractString)
 end
 
 function result_quantities(result::NuriFlow3D.FlowCaseResult)
-    found = [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]
+    found = [internal_flow_extremes(result.simulation); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
     push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
     return found
+end
+
+internal_flow_extremes(simulation) = JsonRecord[]
+
+function internal_flow_extremes(simulation::NuriFlow3D.AbstractInternalFlow)
+    speed_m_s, point = NuriFlow3D.fastest_point(simulation)
+    fastest = quantity("max_speed", speed_m_s, "m/s"; location=point)
+    if length(simulation.openings) < 2
+        return [fastest]
+    end
+    pressures_pa = [NuriFlow3D.port_pressure(simulation, number) for number in eachindex(simulation.openings)]
+    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note="포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"), fastest]
 end
 
 function result_warnings(result::NuriFlow3D.FlowCaseResult)

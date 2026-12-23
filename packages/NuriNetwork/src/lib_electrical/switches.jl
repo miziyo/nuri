@@ -113,13 +113,71 @@ function ThreePhaseSPDTSwitch(; closed_resistance_Ohm=0.01, open_conductance_S=1
 end
 
 """
-    CircuitBreaker(; closed_resistance_Ohm=0.01, open_conductance_S=1e-8, threshold=0.5)
+    CircuitBreaker(; closed_resistance_Ohm=0.01, open_conductance_S=1e-8, threshold=0.5, opening=:current_zero)
 
-포트 (+, −)다. u > threshold이면 닫히고, 아니면 즉시 열린다 (`GangedSwitch`).
-전류 0 지남을 기다려 여는 교류 선택지는 아직 없다.
+포트 (+, −)다. Simscape처럼 (PC 측정 docs/problems/173 3번) 입력 u가 문턱보다 작으면 닫혀 있고, u ≥ threshold가
+되면 열림을 기다리다가 전류가 0을 지날 때 연다 (`EECircuitBreaker`). u가 문턱 아래로 돌아오면 다시 닫힌다.
+`opening=:immediate`면 예전처럼 u > threshold이면 닫히고 아니면 바로 연다 (`GangedSwitch`).
 """
-function CircuitBreaker(; closed_resistance_Ohm=0.01, open_conductance_S=1e-8, threshold=0.5)
-    return GangedSwitch(; port_count=2, closed_branches=((1, 2),), closed_resistance_Ohm, open_conductance_S, threshold)
+function CircuitBreaker(; closed_resistance_Ohm=0.01, open_conductance_S=1e-8, threshold=0.5, opening=:current_zero)
+    if opening === :immediate
+        return GangedSwitch(; port_count=2, closed_branches=((1, 2),), closed_resistance_Ohm, open_conductance_S,
+            threshold)
+    elseif opening !== :current_zero
+        throw(ArgumentError("opening must be :current_zero or :immediate"))
+    end
+    return EECircuitBreaker(positive_electrical_parameter(closed_resistance_Ohm, :closed_resistance_Ohm),
+        positive_electrical_parameter(open_conductance_S, :open_conductance_S),
+        finite_electrical_parameter(threshold, :threshold))
+end
+
+"""
+    EECircuitBreaker
+
+교류 차단기 (포트 +, −, 입력 u)다. 모드 1 = 닫힘, 2 = 닫힌 채 열림 대기 (전류 양), 3 = 열림 대기 (전류 음),
+0 = 열림. 감시 함수는 g₁ = u − threshold와 대기 모드의 g₂ = i (그 밖에는 1)다. 대기 모드에서 전류 부호가 바뀌면 연다.
+"""
+struct EECircuitBreaker <: Component
+    closed_resistance_Ohm::Float64
+    open_conductance_S::Float64
+    threshold::Float64
+end
+
+port_domains(::EECircuitBreaker) = (Electrical, Electrical)
+component_inputs(::EECircuitBreaker) = 1
+component_guards(::EECircuitBreaker) = 2
+guard_directions(::EECircuitBreaker) = (0, 0)
+initial_mode(::EECircuitBreaker) = 1
+
+@inline ee_breaker_current_A(component::EECircuitBreaker, view, point) =
+    across_difference(point, view) / component.closed_resistance_Ohm
+
+function settled_mode(component::EECircuitBreaker, view, point, mode)
+    tripped = input(point, view, 1) >= component.threshold
+    if !tripped
+        return 1
+    elseif mode == 0
+        return 0
+    end
+    current_A = ee_breaker_current_A(component, view, point)
+    if mode == 2
+        return current_A > 0 ? 2 : 0
+    elseif mode == 3
+        return current_A < 0 ? 3 : 0
+    end
+    return current_A > 0 ? 2 : (current_A < 0 ? 3 : 0)
+end
+
+@inline function guards!(values, component::EECircuitBreaker, view, point, mode)
+    values[view.guards[1]] = input(point, view, 1) - component.threshold
+    values[view.guards[2]] = mode == 2 || mode == 3 ? ee_breaker_current_A(component, view, point) : 1.0
+    return nothing
+end
+
+@inline function evaluate!(residual, jacobian, component::EECircuitBreaker, view, point, mode)
+    conductance_S = mode == 0 ? component.open_conductance_S : 1 / component.closed_resistance_Ohm
+    ee_stamp_branch!(residual, jacobian, view, point, 1, 2, conductance_S)
+    return nothing
 end
 
 """
@@ -170,10 +228,11 @@ end
 
 """
     Fuse(; rated_current_A=1, blow_current_multiple=2, blow_time_s=1, closed_resistance_Ohm=0.01,
-         open_conductance_S=1e-8)
+         open_conductance_S=1e-8, melting=:i2t)
 
-포트 (+, −)다. 상태 E [A²·s]는 dE/dt = max(i² − I_r², 0)이다 (i = (e₊ − e₋)/R_closed).
-일정 전류 i = k I_r에서 t_b 뒤에 끊어지도록 E_b = (k² − 1) I_r² t_b로 정한다.
+포트 (+, −)다. `melting=:i2t` (기본, Simscape I²t, PC 측정 docs/problems/173 4번)면 상태 E [A²·s]는 |i| > I_r일 때
+dE/dt = i², 아니면 0이고 E_b = k² I_r² t_b다 (일정 전류 k I_r에서 t_b 뒤에 끊어짐). `melting=:excess`면 예전 Nuri 식
+dE/dt = max(i² − I_r², 0), E_b = (k² − 1) I_r² t_b다 (i = (e₊ − e₋)/R_closed).
 E ≥ E_b이면 모드 0 (끊어짐, i = G_open v)으로 가고 다시 닫히지 않는다. 초기 모드는 1이다.
 """
 struct Fuse <: Component
@@ -181,9 +240,13 @@ struct Fuse <: Component
     blow_energy_A2s::Float64
     closed_resistance_Ohm::Float64
     open_conductance_S::Float64
+    excess_heating::Bool
 
     function Fuse(; rated_current_A=1, blow_current_multiple=2, blow_time_s=1, closed_resistance_Ohm=0.01,
-                  open_conductance_S=1e-8)
+                  open_conductance_S=1e-8, melting=:i2t)
+        if melting !== :i2t && melting !== :excess
+            throw(ArgumentError("melting must be :i2t or :excess"))
+        end
         rated_current_A = positive_electrical_parameter(rated_current_A, :rated_current_A)
         blow_current_multiple = finite_electrical_parameter(blow_current_multiple, :blow_current_multiple)
         if blow_current_multiple <= 1
@@ -192,8 +255,9 @@ struct Fuse <: Component
         blow_time_s = positive_electrical_parameter(blow_time_s, :blow_time_s)
         closed_resistance_Ohm = positive_electrical_parameter(closed_resistance_Ohm, :closed_resistance_Ohm)
         open_conductance_S = positive_electrical_parameter(open_conductance_S, :open_conductance_S)
-        blow_energy_A2s = (blow_current_multiple^2 - 1) * rated_current_A^2 * blow_time_s
-        return new(rated_current_A, blow_energy_A2s, closed_resistance_Ohm, open_conductance_S)
+        excess = melting === :excess
+        blow_energy_A2s = (blow_current_multiple^2 - (excess ? 1 : 0)) * rated_current_A^2 * blow_time_s
+        return new(rated_current_A, blow_energy_A2s, closed_resistance_Ohm, open_conductance_S, excess)
     end
 end
 
@@ -227,6 +291,10 @@ end
 
 @inline function state_derivatives!(dx, component::Fuse, view, point, mode)
     current_A = fuse_conductance_S(component, mode) * across_difference(point, view)
-    dx[view.states[1]] = max(current_A^2 - component.rated_current_A^2, 0.0)
+    if component.excess_heating
+        dx[view.states[1]] = max(current_A^2 - component.rated_current_A^2, 0.0)
+    else
+        dx[view.states[1]] = abs(current_A) > component.rated_current_A ? current_A^2 : 0.0
+    end
     return nothing
 end

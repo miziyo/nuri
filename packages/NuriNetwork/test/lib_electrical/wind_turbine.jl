@@ -24,13 +24,16 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "wind_turbine_fixtures.jl
         torque, rate = wind_turbine_torque_N_m(turbine, V, 2.0, omega)
         V2 = V^2 + 1e-4
         power = 0.5 * wind_turbine_power_coefficient(turbine, 2.0, 40 * omega * V / V2)[1] * 1.225 * pi * 1600 * V2^1.5
-        @test torque ≈ power * omega / (omega^2 + 1e-4)
+        @test torque ≈ power / sqrt(omega^2 + 1e-4)
         step = 1e-6
         numeric = (wind_turbine_torque_N_m(turbine, V, 2.0, omega + step)[1] -
             wind_turbine_torque_N_m(turbine, V, 2.0, omega - step)[1]) / (2 * step)
         @test rate ≈ numeric rtol = 1e-6
-        # 정지 축 토크는 0 (매끄럽게 하기).
-        @test wind_turbine_torque_N_m(turbine, V, 2.0, 0.0)[1] == 0
+        # 정지 축에서도 토크는 P/ω_thr로 유한하다. 예전 방식 (ω/(ω² + ω_thr²))은 0이다.
+        @test wind_turbine_torque_N_m(turbine, V, 2.0, 0.0)[1] > 0
+        ratio = WindTurbineMechanical(; radius_m=40, torque_smoothing=:ratio)
+        @test wind_turbine_torque_N_m(ratio, V, 2.0, 0.0)[1] == 0
+        @test wind_turbine_torque_N_m(ratio, V, 2.0, omega)[1] ≈ power * omega / (omega^2 + 1e-4)
     end
 
     @testset "3. 케이스 파일 등록" begin

@@ -39,11 +39,12 @@ end
 """
     TireFrictionParameterized(; radius_m=0.3, static_coefficient=0.9, kinetic_coefficient=0.7,
                               minimum_normal_force_N=10, velocity_tolerance_m_s=1e-3, slip_output=:relative,
-                              inertia=false, inertia_kg_m2=1, initial_velocity_rad_s=0)
+                              inertia=false, inertia_kg_m2=1, belt_inertia_kg_m2=0.3, initial_velocity_rad_s=0)
 
 Simscape Driveline Tire (Friction Parameterized), 고정 마찰 계수. 포트 (A, H), 입력 N [N], 출력 S다.
 A와 바퀴 축 W 사이에 마찰 클러치 (`LoadedContactRotationalFriction`, 용량 (N − N_min)⁺ r)를 두고,
-W와 H는 V_H = r ω_W로 굴린다 (`WheelAxle`). 관성을 켜면 A에 J를 단다. 표 마찰, 유연부, 구름 저항은
+W와 H는 V_H = r ω_W로 굴린다 (`WheelAxle`). 관성을 켜면 A에 J + J_belt를 단다 (Simscape 기록, PC 2026-12-24:
+관성을 켜면 바퀴 관성과 벨트 관성이 함께 A에 붙는다, docs/problems/174). 표 마찰, 유연부, 구름 저항은
 아직 없다.
 """
 struct TireFrictionParameterized <: CompositeComponent
@@ -52,14 +53,16 @@ struct TireFrictionParameterized <: CompositeComponent
     function TireFrictionParameterized(; radius_m=0.3, static_coefficient=0.9, kinetic_coefficient=0.7,
                                        minimum_normal_force_N=10, velocity_tolerance_m_s=1e-3,
                                        slip_output=:relative, inertia=false, inertia_kg_m2=1,
-                                       initial_velocity_rad_s=0)
+                                       belt_inertia_kg_m2=0.3, initial_velocity_rad_s=0)
         wheel = WheelAxle(; radius_m)
         clutch = LoadedContactRotationalFriction(; effective_radius_m=wheel.radius_m, static_coefficient,
             kinetic_coefficient, threshold_force_N=minimum_normal_force_N)
         output = TireSlipOutput(; radius_m=wheel.radius_m, velocity_tolerance_m_s, slip_output)
         parts = Tuple{String, Component, Tuple}[]
         if inertia
-            push!(parts, ("inertia", Inertia(; inertia_kg_m2, initial_velocity_rad_s), (1,)))
+            total_inertia = checked_positive_parameter(inertia_kg_m2, :inertia_kg_m2) +
+                checked_nonnegative_parameter(belt_inertia_kg_m2, :belt_inertia_kg_m2)
+            push!(parts, ("inertia", Inertia(; inertia_kg_m2=total_inertia, initial_velocity_rad_s), (1,)))
         end
         push!(parts, ("friction", clutch, (1, "wheel")))
         push!(parts, ("wheel_axle", wheel, ("wheel", 2)))

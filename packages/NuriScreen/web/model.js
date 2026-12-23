@@ -6,18 +6,6 @@ import { call } from './operations.js';
 const PANELS = ['model', 'feature'];
 const FIRST_MODEL = (name) => `[model]
 name = "${name}"
-
-[parameters]
-length = "60 mm"
-width = "40 mm"
-height = "20 mm"
-
-[[feature]]
-id = "body"
-type = "extrude"
-plane = "xy"
-rectangle = { corner = [0, 0], size = ["length", "width"] }
-distance = "height"
 `;
 
 const IMPORTED_MODEL = (name, step) => `[model]
@@ -29,24 +17,35 @@ type = "import"
 step = ${JSON.stringify(step)}
 `;
 
+// 가져온 관의 속 공간만 남기는 모델. openings가 비어 있으면 통로를 스스로 찾는다.
+const FLUID_MODEL = (name, step, openings) => `${IMPORTED_MODEL(name, step)}
+[[feature]]
+id = "space"
+type = "inner_space"
+${openings.length ? `openings = ${JSON.stringify(openings)}\n` : ''}`;
+
 // 형상 엔진과 검사의 오류를 사람이 읽는 글로 바꾼다. 없는 종류는 영어 글을 그대로 보인다.
 const ERROR_TEXTS = {
-  bad_arc: '원호의 세 점이 한 직선 위에 있습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
+  bad_arc: '이 점들로는 원호나 타원의 호를 하나로 정할 수 없습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
   rule_conflict: '이 조건은 앞의 조건과 함께 맞출 수 없습니다. 이 조건이나 같은 자리의 다른 조건을 바꾸십시오.', many_outlines: '바깥 윤곽이 하나가 아닙니다. 구멍은 바깥 윤곽 안에 그리고, 다른 덩어리는 다른 작업으로 만드십시오.', no_point: '스케치에 없는 점이나 변의 이름을 썼습니다.',
   bad_source: '이 작업은 되풀이하거나 비출 수 없습니다.', bad_value: '값이 맞지 않습니다.', boolean_failed: '형상을 더하거나 파내지 못했습니다.', chamfer_failed: '이 크기로는 모따기를 할 수 없습니다.',
   crosses_axis: '윤곽이 회전축을 넘습니다.', duplicate_id: '같은 이름의 작업이나 선이 이미 있습니다.', empty_shape: '형상이 남지 않습니다.', engine_error: '형상 엔진이 실패했습니다.',
   fillet_failed: '이 반지름으로는 둥글게 할 수 없습니다.', first_feature: '첫 작업은 평면에서 살을 더하는 돌출이나 회전, 또는 STEP 가져오기여야 합니다.', invalid_shape: '올바른 형상이 되지 않습니다. 크기나 자리를 조금 바꾸십시오.',
   missing_key: '빠진 값이 있습니다.', missing_unit: '길이에 단위가 없습니다. "80 mm"처럼 쓰십시오.', no_edge: '고른 두 면이 맞닿은 모서리가 없습니다.', no_effect: '이 작업이 형상을 바꾸지 않습니다. 자리와 방향을 보십시오.',
-  no_engine: 'CAD 엔진 (OpenCASCADE)을 찾지 못했습니다. docs/cad.md의 설치를 먼저 하십시오.', no_face: '이 단계에는 그 이름의 면이 없습니다.', no_feature: '앞에 그 이름의 작업이 없습니다.', not_flat: '평평한 면이 아닙니다.',
+  no_engine: 'CAD 엔진 (OpenCASCADE)을 찾지 못했습니다. docs/cad.md의 설치를 먼저 하십시오.', no_face: '이 단계에는 그 이름의 면이 없습니다.', no_feature: '필요한 앞 작업이 없거나 꺼져 있습니다.', no_shape: '아직 입체가 없습니다. 스케치를 돌출하거나 회전하십시오.', not_flat: '평평한 면이 아닙니다.',
   not_positive: '0보다 큰 값이 필요합니다.', open_profile: '윤곽이 이어지지 않습니다.', pattern_kind: '곧은 반복과 둥근 반복 가운데 하나를 고르십시오.', profile: '윤곽을 하나 정하십시오.',
-  shell_failed: '이 두께로는 껍질을 만들 수 없습니다.', short_line: '길이가 없는 선이 있습니다.', sketch_plane: '평면과 면 가운데 하나를 고르십시오.', slanted_face: '비스듬한 면에는 아직 그릴 수 없습니다.',
+  shell_failed: '이 두께로는 껍질을 만들 수 없습니다.', short_line: '길이가 없는 선이 있습니다.', sketch_plane: '평면과 면 가운데 하나를 고르십시오.',
   import_first: 'STEP 가져오기는 첫 작업으로만 쓸 수 있습니다.',
   import_differs: '형상 엔진이 이 STEP을 다르게 읽어서 고칠 수 없습니다. CAD 프로그램에서 STEP을 다시 내보내십시오.',
   loose_faces: '이 STEP의 면이 닫힌 입체 하나를 이루지 않습니다. CAD 프로그램에서 입체로 내보내십시오.',
+  loft_profile: '두 스케치는 구멍이 없고 변의 수가 같아야 합니다.', loft_failed: '두 스케치를 잇지 못했습니다. 서로 다른 평면에 같은 차례로 그리십시오.',
+  step_check: '만든 형상을 다시 읽어 보니 맞지 않아서 쓰지 않았습니다. 마지막 작업부터 하나씩 꺼서 어느 작업 때문인지 찾으십시오.',
   step_read: 'STEP 파일을 읽지 못했습니다.',
   no_file: '가져올 STEP 파일이 없습니다.',
   outside_project: '프로젝트 폴더 밖의 파일입니다. 파일을 이 폴더 안에 두십시오.',
   overwrites_input: '결과가 가져온 STEP을 덮어쓰게 됩니다. 모델 파일의 이름을 바꾸십시오.',
+  no_opening: '평평한 면에 막을 구멍이 없습니다. 통로의 입구를 둘러싼 평평한 끝 면을 고르십시오.',
+  space_open: '막은 끝이 하나의 속 공간을 이루지 않습니다. 통로의 끝 면을 빠짐없이 고르십시오.',
   remove_failed: '면을 지운 자리를 메우지 못했습니다. 구멍이나 둥글기의 면을 모두 고르십시오.',
   unknown_parameter: '없는 치수 이름을 썼습니다.', parameter_loop: '치수가 서로를 부릅니다.',
 };
@@ -95,7 +94,10 @@ export class ModelFile {
       this.app.tell('feature');
     }
     await this.refresh();
-    if (isNew && this.path === path && this.read?.step.state === 'missing') await this.build();
+    if (!isNew || this.path !== path || !this.read?.check.ok) return;
+    const { state, imports } = this.read.step;
+    // 가져온 STEP이 그사이 바뀌었으면 새 형상으로 다시 만든다.
+    if (state === 'missing' || (state === 'old' && imports?.length && this.buildsItself)) await this.build();
   }
 
   tell() { this.app.tell('model'); this.app.showTools(); }
@@ -136,8 +138,17 @@ export class ModelFile {
     else if (JSON.stringify(saved) !== JSON.stringify(this.feature.values)) this.choose({ id: saved.id, values: saved, isNew: false });
   }
 
+  // 입체가 없는 모델 (비었거나 스케치만 있음)은 만들 것이 없다. 앞의 형상이 보이면 지운다.
+  async clearShape() {
+    this.building = null; // 만들던 것이 있으면 그 결과를 버린다.
+    this.built = null;
+    this.tell();
+    if (this.app.shape?.shapes.length && this.app.target === this.path) await this.app.open(this.path, true);
+  }
+
   // 만드는 동안 또 바뀌면, 끝난 뒤에 한 번 더 만든다. 그 사이에 다른 모델을 열었으면 이 일의 결과를 버린다.
   async build() {
+    if (this.read && !this.read.has_shape && this.read.check.ok) return this.clearShape();
     if (this.building) { this.building.again = true; return; }
     const path = this.path, job = this.building = { again: false };
     this.tell();
@@ -175,14 +186,21 @@ export class ModelFile {
 
   setParameter(name, value) { return this.change('parameter_set', { name, value }); }
   removeParameter(name) { return this.change('case_edit', { edits: [{ remove: `parameters.${name}` }] }); }
-  removeFeature(id) { return this.change('feature_remove', { id }); }
+  removeFeature(id, withUsers = false) { return this.change('feature_remove', { id, with_users: withUsers }); }
+  switchFeature(id, off, withUsers = false) { return this.change('feature_switch', { id, off, with_users: withUsers }); }
+  moveFeature(id, after) { return this.change('feature_move', { id, after }); }
+  rewind(id) { return this.change('model_rewind', { id }); }
 
-  async undo() {
+  undo() { return this.step('case_undo'); }
+  redo() { return this.step('case_redo'); }
+
+  async step(name) {
     try {
-      await call('case_undo', { path: this.path, revision: this.read.revision });
+      await call(name, { path: this.path, revision: this.read.revision });
       await this.refresh();
     } catch (error) {
-      this.app.fail(error);
+      if (['nothing_to_undo', 'nothing_to_redo'].includes(error.code)) this.app.notice(error.message);
+      else this.app.fail(error);
     }
   }
 
@@ -211,10 +229,24 @@ export class ModelFile {
     this.app.select(faces.filter((face) => face.name.startsWith(`${id}.`)).map((face) => ({ shape: 0, number: face.number })));
   }
 
-  startFeature(type, values = {}) {
+  // 스케치를 3D로 만드는 작업을 시작한다.
+  useSketch(type, profile) {
+    // 회전축은 스케치 평면 안에 있어야 한다. 바닥 평면이면 y축, 다른 평면이면 z축에서 시작한다.
+    const plane = this.features.find((feature) => feature.id === profile)?.plane;
+    this.startFeature(type, type === 'revolve' ? { profile, axis: plane === 'xy' ? 'y' : 'z' } : { profile });
+  }
+
+  // 저장한 스케치를 다시 열어 그린다.
+  editSketch(id) {
+    const values = this.features.find((feature) => feature.id === id);
+    this.choose({ id, values, isNew: false, drawsNow: true });
+  }
+
+  // settings: { drawsNow: 칸을 보이자마자 스케치 그리기를 연다 }
+  startFeature(type, values = {}, settings = {}) {
     let number = 1;
     while (this.features.some((feature) => feature.id === `${type}${number}`)) number += 1;
-    this.choose({ id: `${type}${number}`, values: { id: `${type}${number}`, type, ...values }, isNew: true });
+    this.choose({ id: `${type}${number}`, values: { id: `${type}${number}`, type, ...values }, isNew: true, ...settings });
   }
 
   // 3D에서 고른 면의 이름 (겹치지 않게)
@@ -235,14 +267,22 @@ export class ModelFile {
   }
 
   // STEP을 가져와 고치는 모델을 그 옆에 만든다. 원본 STEP은 바꾸지 않는다.
-  async createFrom(step) {
+  createFrom(step) { return this.createBeside(step, 'edit', IMPORTED_MODEL); }
+
+  // 관의 속 공간을 만드는 모델을 STEP 옆에 만든다. 고른 면이 있으면 그 면들을 통로의 끝으로 삼는다.
+  createInnerSpace(step) {
+    const openings = this.app.selected.map(({ number }) => `part.${number}`); // 가져온 면의 이름은 면 번호다.
+    return this.createBeside(step, 'fluid', (name) => FLUID_MODEL(name, step, openings));
+  }
+
+  async createBeside(step, ending, textOf) {
     const base = step.replace(/\.[^./]+$/, '');
     const plain = base.split('/').at(-1).replace(/[^A-Za-z0-9_-]/g, '_');
     const name = /^[A-Za-z]/.test(plain) ? plain : `part_${plain}`;
     for (let number = 1; ; number += 1) {
-      const path = `${base}-edit${number > 1 ? number : ''}.toml`;
+      const path = `${base}-${ending}${number > 1 ? number : ''}.toml`;
       try {
-        await call('model_create', { path, text: IMPORTED_MODEL(name, step), author: 'gui' });
+        await call('model_create', { path, text: textOf(name, step), author: 'gui' });
       } catch (error) {
         if (error.code === 'already_exists') continue;
         return this.app.fail(error);

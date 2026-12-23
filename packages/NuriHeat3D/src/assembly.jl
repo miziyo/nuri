@@ -60,16 +60,40 @@ function surface_condition_numbers(problem::HeatProblem3D, space::Q1Space)
     return result
 end
 
-# 요소 행렬 (8×8)을 전체 절점 COO 목록에 더한다.
-function scatter_matrix!(rows, columns, values, nodes, element_matrix)
-    for b in 1:8
-        for a in 1:8
-            push!(rows, nodes[a])
-            push!(columns, nodes[b])
-            push!(values, element_matrix[a, b])
+# 요소 행렬 (8×8)의 값을 요소 번호로 정해진 COO 자리에 쓴다.
+function scatter_matrix!(values, element_number, element_matrix)
+    copyto!(values, 64 * (element_number - 1) + 1, element_matrix, 1, 64)
+    return nothing
+end
+
+# 부피 항 k ∇N_a·∇N_b와 ρc N_a N_b를 적분점에서 더한다. h는 칸의 변 (m)이다. ρc = 0이면 질량은 더하지 않는다.
+function add_volume_matrices!(element_stiffness, element_mass, quadrature, h, k, rho_c)
+    for (xi, weight) in zip(quadrature.volume_points, quadrature.volume_weights)
+        gradients = q1_shape_gradients(xi, h)
+        for b in 1:8
+            for a in 1:8
+                element_stiffness[a, b] += weight * k * dot3(gradients[a], gradients[b])
+            end
+        end
+        if rho_c > 0
+            values = q1_shape_values(xi)
+            for b in 1:8
+                for a in 1:8
+                    element_mass[a, b] += weight * rho_c * values[a] * values[b]
+                end
+            end
         end
     end
     return nothing
+end
+
+# 변이 1인 온전한 칸의 요소 행렬 (k = 1, ρc = 1). 온전한 칸의 행렬은 이것의 k h배와 ρc h³배다.
+function unit_cube_matrices()
+    stiffness = zeros(8, 8)
+    mass = zeros(8, 8)
+    unit = NuriGrid3D.add_gauss_cube!(ElementQuadrature(), (0.0, 0.0, 0.0), 1.0, 1.0)
+    add_volume_matrices!(stiffness, mass, unit, 1.0, 1.0, 1.0)
+    return stiffness, mass
 end
 
 """
@@ -81,12 +105,10 @@ K와 M을 조립한다. 대류 계수 h_c는 시각 0의 값을 쓴다 (시간�
 function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
     k = problem.conductivity_W_mK
     rho_c = problem.density_heat_capacity_J_m3K
-    stiffness_rows = Int[]
-    stiffness_columns = Int[]
-    stiffness_values = Float64[]
-    mass_rows = Int[]
-    mass_columns = Int[]
-    mass_values = Float64[]
+    has_mass = rho_c > 0
+    stiffness_values = zeros(64 * element_count(space))
+    mass_values = zeros(has_mass ? 64 * element_count(space) : 0)
+    cube_stiffness, cube_mass = unit_cube_matrices()
     element_stiffness = zeros(8, 8)
     element_mass = zeros(8, 8)
     surface_conditions = surface_condition_numbers(problem, space)
@@ -96,16 +118,11 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
         h = space.element_sizes[element_number]
         corner = space.element_corners[element_number]
         quadrature = space.quadratures[element_number]
-        # 부피 항: k ∇N_a·∇N_b, ρc N_a N_b
-        for (xi, weight) in zip(quadrature.volume_points, quadrature.volume_weights)
-            values = q1_shape_values(xi)
-            gradients = q1_shape_gradients(xi, h)
-            for b in 1:8
-                for a in 1:8
-                    element_stiffness[a, b] += weight * k * dot3(gradients[a], gradients[b])
-                    element_mass[a, b] += weight * rho_c * values[a] * values[b]
-                end
-            end
+        if space.volume_fractions[element_number] >= 1 - 1e-12
+            element_stiffness .= (k * h) .* cube_stiffness
+            element_mass .= (rho_c * h^3) .* cube_mass
+        else
+            add_volume_matrices!(element_stiffness, element_mass, quadrature, h, k, rho_c)
         end
         # 경계 항: 대류 h_c N_a N_b, 니체 −k(∂N_b/∂n)N_a − k(∂N_a/∂n)N_b + (βk/h) N_a N_b
         numbers = surface_conditions[element_number]
@@ -118,18 +135,18 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
             add_boundary_matrix!(element_stiffness, condition, xi, x, h, quadrature.surface_weights[point_number],
                                  quadrature.surface_normals[point_number], k, nitsche_penalty)
         end
-        nodes = view(space.element_nodes, :, element_number)
-        scatter_matrix!(stiffness_rows, stiffness_columns, stiffness_values, nodes, element_stiffness)
-        if rho_c > 0
-            scatter_matrix!(mass_rows, mass_columns, mass_values, nodes, element_mass)
+        scatter_matrix!(stiffness_values, element_number, element_stiffness)
+        if has_mass
+            scatter_matrix!(mass_values, element_number, element_mass)
         end
     end
+    rows = vec([space.element_nodes[a, element_number] for a in 1:8, b in 1:8, element_number in 1:element_count(space)])
+    columns = vec([space.element_nodes[b, element_number] for a in 1:8, b in 1:8, element_number in 1:element_count(space)])
     total = node_count(space)
     constraint = space.constraint
-    stiffness_all = sparse(stiffness_rows, stiffness_columns, stiffness_values, total, total)
-    mass_all = sparse(mass_rows, mass_columns, mass_values, total, total)
-    stiffness = symmetrize(constraint' * stiffness_all * constraint)
-    mass = symmetrize(constraint' * mass_all * constraint)
+    stiffness = symmetrize(constraint' * sparse(rows, columns, stiffness_values, total, total) * constraint)
+    mass = has_mass ? symmetrize(constraint' * sparse(rows, columns, mass_values, total, total) * constraint) :
+           spzeros(size(stiffness)...)
     return HeatOperator(problem, space, stiffness, mass, Float64(nitsche_penalty), surface_conditions)
 end
 

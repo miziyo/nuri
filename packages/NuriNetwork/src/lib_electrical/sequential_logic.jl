@@ -22,7 +22,8 @@ abstract type EESequentialLogic <: Component end
 
 """
     DFlipFlop(; edge=:falling, low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0,
-              high_output_V=5, output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+              high_output_V=5, output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low,
+              ideal_complement=true)
 
 D Flip-Flop이다. 포트 (D, Clk, Q, !Q). 활성 클록 가장자리 (edge = :falling이면 Clk 1→0, :rising이면 0→1)에서
 Qₙ = Dₙ, 그 밖에는 Qₙ = Qₙ₋₁이다. !Q = not Q. 출력 원천은 Q (또는 !Q)가 1이면 V_OH, 0이면 V_OL이다.
@@ -30,42 +31,48 @@ Qₙ = Dₙ, 그 밖에는 Qₙ = Qₙ₋₁이다. !Q = not Q. 출력 원천은
     C_in dv_k/dt = i_k,   C_out dv_Q/dt = (V_Q − v_Q)/R_out + i_Q   (C_out = t_pd/R_out)
 
 처음 Q는 initial_output이다. Invalid 포트 (설정·유지 시간)는 없다.
+
+`ideal_complement=true` (기본, Simscape, docs/problems/173)면 !Q 포트는 출력 저항·지연이 없는 이상 전압
+v_!Q = clamp(V_OL + V_OH − v_Q, V_OL, V_OH)다 (v_Q는 Q 포트 전압). false면 예전처럼 !Q도 Q와 같은 출력 단이다.
 """
 struct DFlipFlop <: EESequentialLogic
     rising_edge::Bool
     threshold_V::Float64
     stage::LogicOutputStage
+    ideal_complement::Bool
 end
 
 function DFlipFlop(; edge=:falling, low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0,
-        high_output_V=5, output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+        high_output_V=5, output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low,
+        ideal_complement=true)
     if edge != :falling && edge != :rising
         throw(ArgumentError("edge must be :falling or :rising"))
     end
     low_V, high_V = ee_check_input_levels(low_input_V, high_input_V)
     stage = LogicOutputStage(input_capacitance_F, low_output_V, high_output_V, output_resistance_Ohm,
         propagation_delay_s, initial_output)
-    return DFlipFlop(edge == :rising, (low_V + high_V) / 2, stage)
+    return DFlipFlop(edge == :rising, (low_V + high_V) / 2, stage, Bool(ideal_complement))
 end
 
 """
     DLatch(; low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0, high_output_V=5,
-           output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+           output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low, ideal_complement=true)
 
 D Latch다. 포트 (D, E, Q, !Q). E = 1이면 Qₙ = Dₙ, E = 0이면 Qₙ = Qₙ₋₁이다. !Q = not Q. 입력·출력 단의 식은
-`DFlipFlop`과 같다. 처음 Q는 처음 E가 0일 때만 initial_output이고, E가 1이면 처음 D다.
+`DFlipFlop`과 같다 (`ideal_complement` 포함). 처음 Q는 처음 E가 0일 때만 initial_output이고, E가 1이면 처음 D다.
 """
 struct DLatch <: EESequentialLogic
     threshold_V::Float64
     stage::LogicOutputStage
+    ideal_complement::Bool
 end
 
 function DLatch(; low_input_V=2, high_input_V=3, input_capacitance_F=5e-12, low_output_V=0, high_output_V=5,
-        output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low)
+        output_resistance_Ohm=25, propagation_delay_s=25e-9, initial_output=:low, ideal_complement=true)
     low_V, high_V = ee_check_input_levels(low_input_V, high_input_V)
     stage = LogicOutputStage(input_capacitance_F, low_output_V, high_output_V, output_resistance_Ohm,
         propagation_delay_s, initial_output)
-    return DLatch((low_V + high_V) / 2, stage)
+    return DLatch((low_V + high_V) / 2, stage, Bool(ideal_complement))
 end
 
 """
@@ -90,6 +97,11 @@ end
 
 ee_sequential_outputs(::EESequentialLogic) = 2
 ee_sequential_outputs(::SRLatch) = 1
+ee_sequential_ideal_complement(component::EESequentialLogic) = component.ideal_complement
+ee_sequential_ideal_complement(::SRLatch) = false
+# 출력 단 (원천 + R_out + 지연)을 쓰는 출력 수. 이상 !Q는 출력 단이 아니다.
+ee_sequential_stage_outputs(component::EESequentialLogic) =
+    ee_sequential_ideal_complement(component) ? 1 : ee_sequential_outputs(component)
 
 """
     sequential_next_q(component, old_bits, new_bits, q)
@@ -143,12 +155,15 @@ end
 
 port_domains(component::EESequentialLogic) = ntuple(_ -> Electrical, 2 + ee_sequential_outputs(component))
 component_states(component::EESequentialLogic) =
-    ee_logic_state_count(component.stage, 2, ee_sequential_outputs(component))
+    ee_logic_state_count(component.stage, 2, ee_sequential_stage_outputs(component))
+# 이상 !Q는 마지막 내부 미지수 (!Q 포트로 들어가는 전류)를 쓴다.
 component_internals(component::EESequentialLogic) =
-    ee_logic_internal_count(component.stage, 2, ee_sequential_outputs(component))
+    ee_logic_internal_count(component.stage, 2, ee_sequential_stage_outputs(component)) +
+    (ee_sequential_ideal_complement(component) ? 1 : 0)
 
+# 출력 단마다 원천 수준.
 function ee_sequential_output_highs(component::EESequentialLogic, q)
-    if ee_sequential_outputs(component) == 2
+    if ee_sequential_stage_outputs(component) == 2
         return (q, !q)
     end
     return (q,)
@@ -188,11 +203,29 @@ end
     return nothing
 end
 
-ee_sequential_output_ports(component::EESequentialLogic) = ee_sequential_outputs(component) == 2 ? (3, 4) : (3,)
+# 이상 !Q의 clamp는 v_Q 계수를 바꾸므로 선형이 아니다.
+is_linear(component::EESequentialLogic) = !ee_sequential_ideal_complement(component)
+
+ee_sequential_output_ports(component::EESequentialLogic) = ee_sequential_stage_outputs(component) == 2 ? (3, 4) : (3,)
 
 @inline function evaluate!(residual, jacobian, component::EESequentialLogic, view, point, mode)
     ee_stamp_logic!(residual, jacobian, component.stage, view, point, 2, ee_sequential_output_ports(component),
         ee_sequential_output_highs(component, ee_sequential_q(mode)))
+    if ee_sequential_ideal_complement(component)
+        # v_!Q − clamp(V_OL + V_OH − v_Q) = 0, 내부 미지수 = !Q 포트로 들어가는 전류.
+        k = component_internals(component)
+        stage = component.stage
+        add_flow!(residual, view, 4, internal(point, view, k))
+        add_jacobian!(jacobian, port_node(view, 4), view.internals[k], 1.0)
+        mirror_V = stage.low_output_V + stage.high_output_V - across(point, view, 3)
+        inside = stage.low_output_V < mirror_V < stage.high_output_V
+        target_V = clamp(mirror_V, stage.low_output_V, stage.high_output_V)
+        add_equation!(residual, view, k, across(point, view, 4) - target_V)
+        add_jacobian!(jacobian, view.internals[k], port_node(view, 4), 1.0)
+        if inside
+            add_jacobian!(jacobian, view.internals[k], port_node(view, 3), 1.0)
+        end
+    end
     return nothing
 end
 

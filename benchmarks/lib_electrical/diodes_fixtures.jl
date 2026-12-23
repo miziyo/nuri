@@ -131,25 +131,28 @@ function spice_functions(; area=1.0, scale=1.0, N=1.0, RS=0.01, IKF=Inf, ISR=0.0
                          breakdown=false, TOFFSET=0.0)
     T = 300.15 + TOFFSET
     Tm = 300.15
-    Vt = thermal_voltage(T)
+    # 옛 SPICE 상수 (docs/problems/171 10번).
+    Vt = 1.3806226e-23 * T / 1.6021918e-19
     ratio = T / Tm
     IS = 1e-14 * area * scale * ratio^(3 / N) * exp((ratio - 1) * 1.11 / (N * Vt))
-    ISRt = ISR * ratio^(3 / 2) * exp((ratio - 1) * 1.11 / (2 * Vt))
+    ISRt = ISR * area * scale * ratio^(3 / 2) * exp((ratio - 1) * 1.11 / (2 * Vt))
     gap(t) = 1.16 - 7.02e-4 * t^2 / (t + 1108)
     VJ = 1.0 * ratio - 3 * Vt * log(ratio) - ratio * gap(Tm) + gap(T)
     CJ = CJO * area * scale * (1 + 0.5 * (400e-6 * (T - Tm) - (VJ - 1.0) / 1.0))
     function forward(v)
         normal = IS * (exp(v / (N * Vt)) - 1)
-        injection = isfinite(IKF) ? sqrt(IKF / (IKF + normal)) : 1.0
+        knee = IKF * area * scale
+        injection = isfinite(knee) ? sqrt(knee / (knee + normal)) : 1.0
         recombination = ISRt * (exp(v / (2 * Vt)) - 1)
         generation = ((1 - v / VJ)^2 + 0.005)^(0.5 / 2)
         return normal * injection + recombination * generation
     end
     function current(v)
-        reverse = breakdown ? IBV * exp(-(v + BV) / Vt) : 0.0
-        return area * (forward(v) - reverse) + 1e-12 * v
+        # 면적은 IS, ISR, IKF, IBV에 한 번만 곱하고 GMIN에는 SCALE만 곱한다 (docs/problems/171 6번, PC 재측정).
+        reverse = breakdown ? IBV * area * scale * exp(-(v + BV) / Vt) : 0.0
+        return forward(v) - reverse + 1e-12 * scale * v
     end
-    # C = TT AREA dI_fwd/dv + 공핍 용량. dI_fwd/dv는 중앙 차분 대신 복소 단계를 못 쓰므로 정확한 차분 몫을 쓴다.
+    # C = TT dI_fwd/dv + 공핍 용량. dI_fwd/dv는 중앙 차분 대신 복소 단계를 못 쓰므로 정확한 차분 몫을 쓴다.
     function capacitance(v)
         step = 1e-7 * max(1.0, abs(v))
         slope = (forward(v + step) - forward(v - step)) / (2 * step)
@@ -158,7 +161,7 @@ function spice_functions(; area=1.0, scale=1.0, N=1.0, RS=0.01, IKF=Inf, ISR=0.0
         else
             depletion = CJ / (0.5^1.5) * (1 - 0.5 * 1.5 + 0.5 * v / VJ)
         end
-        return TT * area * slope + depletion
+        return TT * slope + depletion
     end
     return current, capacitance, RS / (area * scale)
 end
@@ -174,13 +177,23 @@ function algebraic_reference(times_s, amplitude_V, frequency_Hz, series_Ohm, cur
 end
 
 function e3_reference(times_s)
-    current, capacitance, series_Ohm = spice_functions(; RS=E3.RS, IKF=E3.IKF, ISR=E3.ISR, CJO=E3.CJO, TT=E3.TT,
-        BV=E3.BV, IBV=E3.IBV, breakdown=true, TOFFSET=E3.TOFFSET)
-    total_Ohm = E3.series_Ohm + series_Ohm
+    current, _, series_Ohm = spice_functions(; RS=E3.RS, IKF=E3.IKF, ISR=E3.ISR, CJO=E3.CJO, TT=E3.TT, BV=E3.BV,
+        IBV=E3.IBV, breakdown=true, TOFFSET=E3.TOFFSET)
+    _, depletion, _ = spice_functions(; RS=E3.RS, IKF=E3.IKF, ISR=E3.ISR, CJO=E3.CJO, TT=0.0, BV=E3.BV,
+        IBV=E3.IBV, breakdown=true, TOFFSET=E3.TOFFSET)
+    _, diffusion, _ = spice_functions(; RS=E3.RS, IKF=E3.IKF, ISR=E3.ISR, CJO=0.0, TT=E3.TT, BV=E3.BV,
+        IBV=E3.IBV, breakdown=true, TOFFSET=E3.TOFFSET)
+    # 용량은 두 단자 사이에 있다 (docs/problems/171 7번). 상태는 단자 전압 v, 접합 전압 v_d는 v = v_d + RS I(v_d)의 해다.
+    # Q = Q_dep(v) + TT I_fwd(v_d)이므로 dQ/dv = C_dep(v) + TT I_fwd'(v_d) dv_d/dv다.
+    slope(f, v) = (step = 1e-7 * max(1.0, abs(v)); (f(v + step) - f(v - step)) / (2 * step))
     function rhs!(dx, x, t)
+        terminal_V = x[1]
         source_V = E3.amplitude_V * sin(2pi * E3.frequency_Hz * t)
-        branch_A = (source_V - x[1]) / total_Ohm
-        dx[1] = (branch_A - current(x[1])) / capacitance(x[1])
+        branch_A = (source_V - terminal_V) / E3.series_Ohm
+        junction_V = bisect(v -> v + series_Ohm * current(v) - terminal_V, -20.0, 20.0)
+        junction_slope = 1 / (1 + series_Ohm * slope(current, junction_V))
+        capacitance_F = depletion(terminal_V) + diffusion(junction_V) * junction_slope
+        dx[1] = (branch_A - current(junction_V)) / capacitance_F
         return nothing
     end
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-12)
@@ -189,9 +202,7 @@ function e3_reference(times_s)
     for k in 2:length(times_s)
         problem = ODEProblem(rhs!, state, (times_s[k - 1], times_s[k]))
         state = solve_ode(problem, method).x[:, end]
-        source_V = E3.amplitude_V * sin(2pi * E3.frequency_Hz * times_s[k])
-        branch_A = (source_V - state[1]) / total_Ohm
-        values[k] = state[1] + series_Ohm * branch_A
+        values[k] = state[1]
     end
     return values
 end
