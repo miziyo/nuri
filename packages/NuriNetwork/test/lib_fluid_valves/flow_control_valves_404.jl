@@ -108,6 +108,10 @@ const DOMAIN_FLOW_VALVE_CASES = (
         largest = NuriNetwork.geometry_maximum_area(valve.geometry)
         restriction = restriction_type(; minimum_area_m2=1e-12, maximum_area_m2=largest,
             area_m2=valve.flow.area_m2)
+        if domain === :G || domain === :MA
+            # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175).
+            restriction = NuriNetwork.valve_nozzle(restriction)
+        end
         valve_outputs = domain_orifice_outputs(domain_orifice_network(domain, valve), 0.0, position; t_end=0.1)
         reference = domain_orifice_outputs(domain_orifice_network(domain, restriction), 0.0, area; t_end=0.1)
         difference = maximum(abs, valve_outputs .- reference) / maximum(abs, reference)

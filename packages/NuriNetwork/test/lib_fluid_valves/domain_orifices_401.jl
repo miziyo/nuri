@@ -85,6 +85,10 @@ const DOMAIN_ORIFICE_CASES = (
         orifice = orifice_type(; port_area_m2=1e-3, maximum_area_m2=largest, leakage_area_m2=leakage, travel_m=travel,
             smoothing_factor=0)
         restriction = restriction_type(; minimum_area_m2=leakage, maximum_area_m2=largest, area_m2=1e-3)
+        if domain === :G || domain === :MA
+            # 기체·습공기 밸브는 이상 노즐 유량 식을 쓴다 (작업 175, Simscape 밸브와 같음).
+            restriction = NuriNetwork.valve_nozzle(restriction)
+        end
         slope = (largest - leakage) / travel
         orifice_outputs = domain_orifice_outputs(domain_orifice_network(domain, orifice), 1.5e-3, 2e-3)
         restriction_outputs = domain_orifice_outputs(domain_orifice_network(domain, restriction), slope * 1.5e-3,

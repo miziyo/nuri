@@ -24,6 +24,19 @@
 - 409 원격 제어 밸브, 힘 블록 2개, 작동기 5개, 서보 실린더 2개 (10개) 끝. H 밸브 기본값을 Simscape 매개변수표와 압력비 층류 전이로 맞춤. Simscape R2026a 수치로 대조.
 - 410 Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P) 끝. 132개 모두 끝.
 - 411 (2026-12-23) 열림 매끈하게 하기를 Simscape `smoothLimit` 조각 2차식으로 바꿈. 아래 인수인계 참고.
+- 175 (2026-12-24) PC Simscape 직접 비교의 고침. 1차: 풀이 실패와 기체·습공기 유량 식. 아래 인수인계 참고.
+
+## 인수인계 (2026-12-24, 175 1차)
+
+- PC Simscape 직접 비교 (docs/problems/175, 176)의 고침을 이 스레드가 맡는다. 1차 결과와 바꾼 기준식은
+  [docs/reports/175-valve-comparison-fixes.md](../reports/175-valve-comparison-fixes.md).
+- 기체·습공기 밸브는 `valve_nozzle`로 Local Restriction의 `nozzle_flow`를 켠다 (이상 노즐 식 `nozzle_valve_flow`).
+  새 G·MA 밸브를 만들면 `domain_restriction_template`이나 `valve_nozzle`을 거치게 한다.
+- 확인 방법: `julia --project=. benchmarks/compare/simscape_valve_sweep.jl <사례 앞부분>`. 기록이 저장소에 있는 사례만
+  `benchmarks/lib_fluid_valves/bench_valve_sweep.jl`이 1e-5로 판정한다. 틀린 사례의 기록은 브랜치 claude/project-thread-3vghyk에 있다.
+- 다음 일 (영향 순): 유압 매끈하게 하기 기본값 0 (175 1번), 4방향 A~K 유로 (4번), 볼·게이트 면적 (2, 3, 16번),
+  셔틀·겹침·구멍 사이·원뿔 카트리지·카운터밸런스·4포트 작동기·3방향 감압·보상기 (5~14번), 2상 0.6%, 습공기 2.2e-4 (PC 다시 기록),
+  Spool Orifice Flow Force 매끈한 열림 (176). 기준식 바꾸는 것은 사용자가 허락했다 (바꾼 곳은 보고서에 적는다).
 
 ## 인수인계 (2026-12-23, 411)
 
