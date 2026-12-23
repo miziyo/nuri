@@ -10,9 +10,9 @@ function model = simscape_lib_fluid_systems_ilpb_actuators(output_folder, name)
 %   Translational Damper (PB) 200 N·s/m, f에 절대 기준 운동 센서.
 %   작동기: 면적 1e-3 (복동 B 6e-4) m², 사체적 1e-5 (복동 B 2e-5) m³, 행정 0.1 m, 막대 길이 0.1 m,
 %   멈춤 강성 1e7 N/m, 감쇠 1e3 N·s/m, 전이 1e-4 m (매끈한 멈춤). 방 Af 시작 압력 p_atm + k 0.02 / S_A, 방 Bf는 대기압.
-% 추정 (PC에서 확인): 작동기 포트 LConn [B Af (Bf)], RConn [F] (PC 조사, 2026-12-23).
-%   매개변수 이름은 IL 작동기와 같다고 두었다 (piston_area, dead_volume, stroke, stiff_coeff, damping_coeff, transition,
-%   p0, 복동은 _A, _B). 막대 길이 이름은 rod_length로 두었다. 이름이 틀리면 실패 문구에 대화 상자 이름이 나온다.
+% R2026a 블록에서 확인: 작동기 포트는 단동 LConn [B Af], RConn [F], 복동 LConn [B Af Bf], RConn [F]다.
+%   단동 이름은 piston_area, dead_volume, p_init이고 복동은 접미사가 _Af, _Bf다 (IL 작동기의 _A, _B, p0와 다르다).
+%   막대 길이는 rod_length다. 멈춤 모델 hardstop_model의 기본값은 Smooth다 (매끈한 강성·감쇠).
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: v_F [m/s], L = x_F − x_B [m], p_A [Pa], (복동) p_B [Pa].
 
@@ -64,16 +64,16 @@ common = {'stroke', num(0.1), 'stroke_unit', 'm', 'rod_length', num(rod), 'rod_l
     'stiff_coeff', num(1e7), 'damping_coeff', num(1e3), 'transition', num(1e-4), 'transition_unit', 'm'};
 if double
     block = 'Double-Acting Actuator (IL-PB)';
-    actuator = [{'piston_area_A', num(1e-3), 'piston_area_A_unit', 'm^2', 'piston_area_B', num(6e-4), ...
-        'piston_area_B_unit', 'm^2', 'dead_volume_A', num(1e-5), 'dead_volume_A_unit', 'm^3', ...
-        'dead_volume_B', num(2e-5), 'dead_volume_B_unit', 'm^3', 'p0_A', num(p_A), 'p0_A_unit', 'Pa', ...
-        'p0_B', num(p_atm), 'p0_B_unit', 'Pa'}, common];
+    actuator = [{'piston_area_Af', num(1e-3), 'piston_area_Af_unit', 'm^2', 'piston_area_Bf', num(6e-4), ...
+        'piston_area_Bf_unit', 'm^2', 'dead_volume_Af', num(1e-5), 'dead_volume_Af_unit', 'm^3', ...
+        'dead_volume_Bf', num(2e-5), 'dead_volume_Bf_unit', 'm^3', 'p_init_Af', num(p_A), 'p_init_Af_unit', 'Pa', ...
+        'p_init_Bf', num(p_atm), 'p_init_Bf_unit', 'Pa'}, common];
     actuator_nodes = {'g', 'a', 'b', 'f'};
     actuator_ports = {'L1', 'L2', 'L3', 'R1'};
 else
     block = 'Single-Acting Actuator (IL-PB)';
     actuator = [{'piston_area', num(1e-3), 'piston_area_unit', 'm^2', 'dead_volume', num(1e-5), ...
-        'dead_volume_unit', 'm^3', 'p0', num(p_A), 'p0_unit', 'Pa'}, common];
+        'dead_volume_unit', 'm^3', 'p_init', num(p_A), 'p_init_unit', 'Pa'}, common];
     actuator_nodes = {'g', 'a', 'f'};
     actuator_ports = {'L1', 'L2', 'R1'};
 end
