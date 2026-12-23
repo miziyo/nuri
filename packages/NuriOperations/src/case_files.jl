@@ -46,6 +46,10 @@ function case_create(project::Project, input)
     if isa(parsed, TOML.ParserError)
         throw(OperationError("invalid_toml", sprint(showerror, parsed); where="text"))
     end
+    return change_files(() -> write_case(project, input, full, text), project)
+end
+
+function write_case(project::Project, input, full, text)
     author = get(input, "author", "")
     if ispath(full)
         if !get(input, "overwrite", false)
@@ -59,7 +63,9 @@ function case_create(project::Project, input)
     return changed_case_record(project, full, text)
 end
 
-function case_edit(project::Project, input)
+case_edit(project::Project, input) = change_files(() -> edit_case(project, input), project)
+
+function edit_case(project::Project, input)
     full = case_file(project, input["path"])
     before = read_case_text(full)
     check_revision(before, input["revision"], input["path"])

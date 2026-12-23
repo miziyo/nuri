@@ -79,6 +79,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 ]
 ```
 
+- 여러 에이전트가 함께 고쳐도 된다. 고치는 동안 다른 조작을 막는다 (`.nuri/change.lock`). 같은 내용을 읽고 함께 고치면 하나만 되고 나머지는 `conflict`를 받는다.
 - 고치기 전의 내용은 `.nuri/history/`에 남는다 (케이스마다 200개까지). `case_undo`가 하나씩 되돌린다. 마지막 고치기 뒤에 다른 프로그램이 파일을 바꿨으면 되돌리지 않는다.
 
 ## 케이스 검사
@@ -90,7 +91,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 ## 풀이
 
 - 풀이는 따로 켠 프로세스에서 돈다. 에이전트가 꺼져도 계속 돈다.
-- 실행 폴더 `runs/<번호>/`에 `case.toml` (풀 때의 사본), `status.json`, `result.json`, `log.txt`, `fields/`가 있다. `[output]`에 적은 파일은 이름만 지켜 `fields/`에 쓴다.
+- 실행 폴더 `runs/<번호>/`에 `case.toml` (풀 때의 사본), `status.json`, `result.json`, `log.txt`, `fields/`가 있다. `[output]`과 `[export]`에 적은 파일은 이름만 지켜 `fields/`에 쓴다.
 - 여러 개를 함께 돌릴 수 있지만 서로 느려진다.
 - 아직 없는 것: 풀이가 얼마나 남았는지. `run_status`는 걸린 시간만 보인다.
 

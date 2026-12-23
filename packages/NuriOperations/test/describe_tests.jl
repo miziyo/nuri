@@ -21,7 +21,14 @@
     resistor = call("block_describe"; name="resistor")["models"][1]
     @test resistor["keys"][1]["name"] == "R" && resistor["keys"][1]["field"] == "resistance_Ohm"
     @test length(call("block_describe"; name="diode")["models"]) > 1
-    @test call("block_describe"; name="gain")["kind"] == "block"
+    gain = call("block_describe"; name="gain")
+    @test [(entry["name"], entry["required"]) for entry in gain["keys"]] == [("k", "always")]
+    @test !isempty(gain["documentation"]) && occursin("required(params, \"k\")", gain["reading_code"])
+    @test get(only(call("block_describe"; name="sample_hold")["keys"]), "default", "") == "0"
+    integrator = Dict(entry["name"] => entry["required"] for entry in call("block_describe"; name="integrator")["keys"])
+    @test call("block_describe"; name="switch")["block_with_same_name"]["kind"] == "block"
+    @test all(name -> !isempty(call("block_describe"; name=name)["documentation"]), ("saturation", "dead_zone"))
+    @test integrator["xu"] == "sometimes" && integrator["saturation_spec"] == "no"
     @test failure_code(EXAMPLES, "block_describe", Dict("name" => "resistr")) == "not_found"
 
     shape = call("shape_inspect"; path="examples/step/plate_hole.step")
@@ -32,4 +39,23 @@
     @test only(face["radius_m"] for face in shape["faces"] if haskey(face, "is_hole")) ≈ 0.008
     shapes = call("shape_inspect"; path="examples/solid3d/bolted_plates.toml")["shapes"]
     @test length(shapes) == 3
+end
+
+# 예제가 쓰는 블록의 키를 모두 block_describe로 알 수 있다 (찾은 키나, 함께 보이는 코드에 있다).
+@testset "1D 블록의 키" begin
+    folder = joinpath(REPOSITORY, "examples", "system")
+    checked = 0
+    for file in filter(endswith(".toml"), readdir(folder)), block in get(TOML.parsefile(joinpath(folder, file)), "block", [])
+        if block["type"] ∉ keys(NuriSystem.BLOCK_TYPES) || block["type"] in ("physical_network", "electrical_network")
+            continue
+        end
+        description = call_operation(EXAMPLES, "block_describe", Dict("name" => block["type"]))
+        description = get(description, "block_with_same_name", description)
+        names = [entry["name"] for entry in description["keys"]]
+        for key in setdiff(keys(block), ("name", "type"))
+            checked += 1
+            @test key in names || occursin(key, description["reading_code"])
+        end
+    end
+    @test checked > 20
 end

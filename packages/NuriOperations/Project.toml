@@ -4,6 +4,7 @@ version = "0.1.0"
 
 [deps]
 Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+FileWatching = "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriFlow3D = "5d1f6c2e-8a43-4b7e-9c1d-3f0a6e2b9d47"

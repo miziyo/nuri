@@ -2,7 +2,7 @@
 
 julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "f2b536799d6648b43d07da7198538b760f30c593"
+project_hash = "9c3935dff55156eaec74e7527e5c02d6318e53aa"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -20,6 +20,10 @@ version = "1.5.5+2"
 [[deps.Dates]]
 deps = ["Printf"]
 uuid = "ade2ca70-3891-5945-98fb-dc099432e06a"
+version = "1.11.0"
+
+[[deps.FileWatching]]
+uuid = "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee"
 version = "1.11.0"
 
 [[deps.InteractiveUtils]]
@@ -123,7 +127,7 @@ uuid = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 version = "0.1.0"
 
 [[deps.NuriOperations]]
-deps = ["Dates", "LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriHeat3D", "NuriNetwork", "NuriSolid3D", "NuriSystem", "Random", "SHA", "TOML"]
+deps = ["Dates", "FileWatching", "LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriHeat3D", "NuriNetwork", "NuriSolid3D", "NuriSystem", "Random", "SHA", "TOML"]
 path = "packages/NuriOperations"
 uuid = "7c0d3f1e-52b8-4e0a-9a67-1f8b6c2d4e35"
 version = "0.1.0"

@@ -158,3 +158,10 @@ end
         @test !isempty(operation.text) && all(field -> !isempty(field.text), operation.fields)
     end
 end
+
+@testset "결과 파일은 실행 폴더로만 간다" begin
+    params = Dict{String, Any}("export" => Dict{String, Any}("motion_csv" => "../../motion.csv"), "part" => Any[Dict{String, Any}("output" => Dict{String, Any}("vtk" => "/tmp/a.vtk", "frames" => 3))])
+    redirect_output!(params, "fields")
+    @test params["export"]["motion_csv"] == joinpath("fields", "motion.csv")
+    @test params["part"][1]["output"] == Dict("vtk" => joinpath("fields", "a.vtk"), "frames" => 3)
+end

@@ -3,6 +3,7 @@
 module NuriOperations
 
 using Dates
+using FileWatching.Pidfile: mkpidlock
 using LinearAlgebra
 using Random
 using SHA
@@ -40,6 +41,7 @@ include("case_files.jl")
 include("case_history.jl")
 include("shape_ops.jl")
 include("solver_ops.jl")
+include("block_keys.jl")
 include("block_ops.jl")
 include("result_record.jl")
 include("runs.jl")

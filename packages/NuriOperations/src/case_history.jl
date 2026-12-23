@@ -3,7 +3,7 @@
 
 const LONGEST_HISTORY = 200
 
-history_folder(project::Project, full) = joinpath(project.root, ".nuri", "history", revision_of(shown_path(project, full)))
+history_folder(project::Project, full) = own_path(project, ".nuri", "history", revision_of(shown_path(project, full)))
 
 function history_files(project::Project, full)
     folder = history_folder(project, full)
@@ -21,7 +21,6 @@ function replace_case(project::Project, full, before, after, author, summary)
     number = isempty(files) ? 1 : parse(Int, splitext(files[end])[1]) + 1
     entry = record("path" => shown_path(project, full), "time" => string(now(UTC)) * "Z", "author" => author, "change" => summary,
                    "before" => revision_of(before), "after" => revision_of(after), "text" => before)
-    ignore_own_folder(joinpath(project.root, ".nuri"))
     write_whole(joinpath(folder, lpad(number, 8, '0') * ".json"), json_text(entry; indent=1))
     write_whole(full, after)
     for old in files[1:max(0, length(files) + 1 - LONGEST_HISTORY)]
@@ -29,15 +28,9 @@ function replace_case(project::Project, full, before, after, author, summary)
     end
 end
 
-# 되돌리기 기록과 풀이 결과는 git에 넣지 않는다.
-function ignore_own_folder(folder::AbstractString)
-    path = joinpath(folder, ".gitignore")
-    if !isfile(path)
-        write_whole(path, "# Nuri가 쓰는 폴더라서 git에 넣지 않는다.\n*\n")
-    end
-end
+case_undo(project::Project, input) = change_files(() -> undo_case(project, input), project)
 
-function case_undo(project::Project, input)
+function undo_case(project::Project, input)
     full = case_file(project, input["path"])
     current = read_case_text(full)
     check_revision(current, input["revision"], input["path"])

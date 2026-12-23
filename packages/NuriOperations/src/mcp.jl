@@ -30,15 +30,13 @@ struct McpServer
     project::Project
     output::IO
     output_lock::ReentrantLock
-    # 파일을 바꾸는 조작은 한 번에 하나만 돈다.
-    change_lock::ReentrantLock
     # 답하지 않은 조작의 요청 번호. 취소하면 빠지고, 빠진 요청에는 답하지 않는다.
     waiting::Dict{Union{String, Int}, Task}
     waiting_lock::ReentrantLock
 end
 
 McpServer(project::Project, output::IO) =
-    McpServer(project, output, ReentrantLock(), ReentrantLock(), Dict{Union{String, Int}, Task}(), ReentrantLock())
+    McpServer(project, output, ReentrantLock(), Dict{Union{String, Int}, Task}(), ReentrantLock())
 
 struct McpError <: Exception
     code::Int
@@ -295,8 +293,7 @@ end
 
 function mcp_call_result(server::McpServer, name, input)
     try
-        run_operation() = call_operation(server.project, name, input)
-        value = find_operation(name).read_only ? run_operation() : lock(run_operation, server.change_lock)
+        value = call_operation(server.project, name, input)
         text = json_text(value)
         return record("content" => [record("type" => "text", "text" => text)], "structuredContent" => value, "isError" => false)
     catch exception

@@ -86,18 +86,28 @@ end
 function block_describe(project::Project, input)
     name = input["name"]
     parts = network_parts()
+    is_block = haskey(NuriSystem.BLOCK_TYPES, name)
     if haskey(parts, name)
         models = [record("model" => part.model, "keys" => component_keys(part.mapping), "documentation" => documentation_of(part.constructor))
                   for part in parts[name]]
-        return record("name" => name, "kind" => "network_component", "models" => models,
-                      "usage" => "[[block]] type = \"physical_network\" 안의 [[block.component]]에 name, type, nodes와 아래 키를 적는다.")
-    elseif haskey(NuriSystem.BLOCK_TYPES, name)
-        return record("name" => name, "kind" => "block", "documentation" => documentation_of(NuriSystem.BLOCK_TYPES[name]),
-                      "usage" => "[[block]]에 name, type과 블록의 키를 적고 [[connection]]으로 잇는다.",
-                      "examples" => examples_with_block(name))
+        result = record("name" => name, "kind" => "network_component", "models" => models,
+                        "usage" => "[[block]] type = \"physical_network\" 안의 [[block.component]]에 name, type, nodes와 아래 키를 적는다.")
+        # 신호 블록과 회로망 부품의 이름이 같을 때 (switch)는 둘 다 보인다.
+        return is_block ? push!(result, "block_with_same_name" => signal_block_record(name)) : result
+    elseif is_block
+        return signal_block_record(name)
     end
     throw(OperationError("not_found", "$(repr(name)) 블록이 없습니다"; where="name",
                          hint=short_name_hint(name, [collect(keys(NuriSystem.BLOCK_TYPES)); collect(keys(parts))])))
+end
+
+function signal_block_record(name)
+    reading = block_reading(NuriSystem.BLOCK_TYPES[name])
+    return record("name" => name, "kind" => "block", "keys" => block_key_records(reading), "documentation" => join(reading.documentation, "\n\n"),
+                  "keys_note" => "required: always는 늘 필요하고, sometimes는 다른 키에 따라 필요하다. 목록에 없는 키는 reading_code에서 본다.",
+                  "reading_code" => join(reading.sources, "\n\n"),
+                  "usage" => "[[block]]에 name, type과 블록의 키를 적고 [[connection]]으로 잇는다.",
+                  "examples" => examples_with_block(name))
 end
 
 component_keys(mapping) = [record("name" => String(name), "field" => String(field)) for (name, field) in pairs(mapping)]

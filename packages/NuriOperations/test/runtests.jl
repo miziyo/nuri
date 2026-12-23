@@ -4,6 +4,7 @@ using Test
 using TOML
 import NuriCore
 import NuriGeometry
+import NuriSystem
 using NuriOperations
 import NuriOperations: toml_statements, parse_path, path_text, edit_distance, redirect_output!, KeySpec, serve_mcp, mcp_tool
 
