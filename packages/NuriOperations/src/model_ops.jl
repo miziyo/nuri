@@ -21,10 +21,25 @@ function with_model_errors(action)
     end
 end
 
+# 모델이 가져오는 STEP을 찾는 함수. 케이스처럼 프로젝트 폴더에서 본 경로이고, 폴더 밖의 파일은 읽지 않는다.
+function imported_file(project::Project)
+    return function (path, where)
+        try
+            return existing_file(project, path)
+        catch exception
+            if !isa(exception, OperationError)
+                rethrow()
+            end
+            code = exception.code == "not_found" ? "no_file" : exception.code
+            throw(NuriCAD.ModelError(code, "$(exception.message): $(path)"; where=where, hint=exception.hint))
+        end
+    end
+end
+
 # 형상을 만들지 않고 키와 치수를 검사한다. 처음 찾은 문제 하나를 알린다.
-function check_model_text(text)
+function check_model_text(project::Project, text)
     try
-        NuriCAD.plan_model(NuriCAD.model_from_text(text))
+        NuriCAD.plan_model(NuriCAD.model_from_text(text); find_file=imported_file(project))
         return record("ok" => true, "errors" => JsonRecord[], "note" => "면 이름은 model_build가 확인합니다.")
     catch exception
         if exception isa NuriCAD.ModelError
@@ -130,7 +145,7 @@ end
 function model_read(project::Project, input)
     full, text = model_text(project, input["path"])
     result = record("path" => shown_path(project, full), "revision" => revision_of(text), "text" => text)
-    check = check_model_text(text)
+    check = check_model_text(project, text)
     if check["ok"]
         model = NuriCAD.model_from_text(text)
         names = sort!(collect(keys(model.parameters)))
@@ -144,10 +159,27 @@ function model_read(project::Project, input)
     return push!(result, "check" => check, "step" => step_record(project, full))
 end
 
-# 모델 옆의 STEP과 그 상태. 고친 시각만 보므로, 복사하거나 내려받은 파일은 "old"로 나올 수 있다.
+# 모델이 가져오는 STEP 가운데 프로젝트 폴더에 있는 것의 경로
+function imported_paths(project::Project, text)
+    return filter(input_files(TOML.parse(text))) do path
+        try
+            existing_file(project, path)
+            return true
+        catch exception
+            if !isa(exception, OperationError)
+                rethrow()
+            end
+            return false
+        end
+    end
+end
+
+# 모델 옆의 STEP과 그 상태. 모델이나 가져온 STEP이 더 새것이면 "old"다. 고친 시각만 보므로, 복사하거나 내려받은 파일은 "old"로 나올 수 있다.
 function step_record(project::Project, full)
     step = splitext(full)[1] * ".step"
-    state = !isfile(step) ? "missing" : mtime(step) < mtime(full) ? "old" : "current"
+    imported = [project_path(project, path) for path in imported_paths(project, read_case_text(full))]
+    newest = maximum(mtime, [full; imported])
+    state = !isfile(step) ? "missing" : mtime(step) < newest ? "old" : "current"
     return record("path" => shown_path(project, step), "state" => state)
 end
 
@@ -238,7 +270,7 @@ function model_build(project::Project, input)
     if lowercase(splitext(output)[2]) ∉ (".step", ".stp")
         throw(OperationError("invalid_path", "만들 파일의 이름은 .step으로 끝납니다"; where="output"))
     end
-    build = with_model_errors(() -> NuriCAD.build_model(full; step_path=output))
+    build = with_model_errors(() -> NuriCAD.build_model(full; step_path=output, find_file=imported_file(project)))
     return record("path" => shown_path(project, output), "model_revision" => revision_of(text), "volume_mm3" => build.volume_mm3,
                   "size_mm" => build.upper_mm .- build.lower_mm, "lower_mm" => build.lower_mm, "upper_mm" => build.upper_mm,
                   "face_count" => length(build.faces),

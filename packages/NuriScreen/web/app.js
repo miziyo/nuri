@@ -74,7 +74,7 @@ class App extends EventTarget {
       address.searchParams.set('file', path);
       history.replaceState(null, '', address);
       this.stopShapeWatch?.();
-      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
       this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
       this.tell('case');
