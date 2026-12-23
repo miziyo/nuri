@@ -39,5 +39,6 @@ register_network_component!("pmsm_dq0", PMSMDQ0,
 register_network_component!("pmsm_single_phase", PMSMSinglePhase,
     (; N=:pole_pairs, flux_spec=:flux_spec, PM=:flux_linkage_Wb, ke=:back_emf_constant_V_s_rad, L=:inductance_H,
         R=:resistance_Ohm, theta_s=:standstill_angle_deg, J=:inertia_kg_m2, lam=:damping_N_m_s_rad,
-        i0=:initial_current_A, w0=:initial_speed_rad_s, angle0=:initial_angle_rad);
+        i0=:initial_current_A, w0=:initial_speed_rad_s, angle0=:initial_angle_rad,
+        mechanical_standstill_angle=:mechanical_standstill_angle);
     symbol_keywords=(:flux_spec,))

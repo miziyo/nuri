@@ -21,16 +21,19 @@ end
                                positive_resistance_Ohm_km=0.01, zero_resistance_Ohm_km=0.04,
                                positive_inductance_mH_km=0.4, zero_inductance_mH_km=0.7,
                                positive_capacitance_uF_km=1, zero_capacitance_uF_km=0.1, segments=1,
-                               parasitic_series_resistance_Ohm=1e-6, parasitic_parallel_conductance_S=1e-6)
+                               parasitic_series_resistance_Ohm=1e-6, parasitic_parallel_conductance_S=1e-6,
+                               shared_parasitic_resistance=true)
 
 Transmission Line (Three-Phase)다. 포트 (a1, b1, c1, a2, b2, c2, g1, g2). 길이 ℓ = 길이/N인 구간 N개를 잇는다.
 구간마다
 
     직렬 (상 k, 1 → 2):  V = R ℓ I + L ℓ dI/dt  (R, L은 자기 값 대각 + 상호 값 비대각, `CoupledLinesThreePhase`)
     병렬 누설:           G_p/N (직렬 R·L과 병렬)
-    양 끝 병렬:          C_g ℓ/2 (상 → 대지), C_l ℓ/2 (ab, bc, ca 선간), 각 용량에 직렬 R_p/N
+    양 끝 병렬:          C_g ℓ/2 (상 → 대지), C_l ℓ/2 (ab, bc, ca 선간)
 
-이다. 구간 사이 마디에서는 두 구간의 반 용량을 합친다. 대지 용량은 끝 1의 것은 g1, 끝 2의 것은 g2, 가운데 마디의 것은
+이다. `shared_parasitic_resistance=true` (기본, Simscape, docs/problems/173 26번)면 상마다 기생 저항 하나가 그 마디의
+용량 행렬 (대지 + 선간)과 직렬이다 (끝 마디 R_p/N, 가운데 마디 2 R_p/N, `EETransmissionLineShunt`). `false`면 예전처럼
+용량마다 직렬 R_p/N을 따로 둔다. 구간 사이 마디에서는 두 구간의 반 용량을 합친다. 대지 용량은 끝 1의 것은 g1, 끝 2의 것은 g2, 가운데 마디의 것은
 g1에 잇는다. `parameterization=:sequence`면 `transmission_line_sequence_to_physical`로 바꾼다. 두 구간 모델과 고장
 선택지는 없다.
 """
@@ -40,6 +43,7 @@ struct TransmissionLineThreePhase <: CompositeComponent
     line_ground_F::Float64
     line_line_F::Float64
     capacitor_resistance_Ohm::Float64
+    shared_parasitic_resistance::Bool
 end
 
 function TransmissionLineThreePhase(; length_km=1, parameterization=:physical, resistance_Ohm_km=0.02,
@@ -48,7 +52,8 @@ function TransmissionLineThreePhase(; length_km=1, parameterization=:physical, r
                                     positive_resistance_Ohm_km=0.01, zero_resistance_Ohm_km=0.04,
                                     positive_inductance_mH_km=0.4, zero_inductance_mH_km=0.7,
                                     positive_capacitance_uF_km=1, zero_capacitance_uF_km=0.1, segments=1,
-                                    parasitic_series_resistance_Ohm=1e-6, parasitic_parallel_conductance_S=1e-6)
+                                    parasitic_series_resistance_Ohm=1e-6, parasitic_parallel_conductance_S=1e-6,
+                                    shared_parasitic_resistance=true)
     if parameterization === :physical
         resistance = resistance_Ohm_km
         mutual_resistance = mutual_resistance_Ohm_km
@@ -90,7 +95,53 @@ function TransmissionLineThreePhase(; length_km=1, parameterization=:physical, r
     line_line_F = ee_nonnegative_parameter(line_line, :line_line_capacitance_uF_km) * 1e-6 * segment_km
     capacitor_resistance = ee_positive_parameter(parasitic_series_resistance_Ohm, :parasitic_series_resistance_Ohm) /
         segments
-    return TransmissionLineThreePhase(segments, series, line_ground_F, line_line_F, capacitor_resistance)
+    return TransmissionLineThreePhase(segments, series, line_ground_F, line_line_F, capacitor_resistance,
+        Bool(shared_parasitic_resistance))
+end
+
+"""
+    ee_transmission_line_shunt(capacitance_matrix_F, resistance_Ohm)
+
+선로 마디 하나의 병렬 용량 행렬이다. 포트 (a, b, c, g). 상태 v_k는 상 k 용량 마디와 g 사이 전압이고, 상 k 포트로
+들어가는 전류는 i_k = (e_k − e_g − v_k)/R, C dv/dt = i (C는 3×3 용량 행렬: 대각 C_g + 2 C_l, 비대각 −C_l)다.
+"""
+struct EETransmissionLineShunt <: Component
+    inverse_capacitance::Matrix{Float64}
+    conductance_S::Float64
+end
+
+# 기본 생성자와 인자 수가 같으므로 다른 이름의 함수로 만든다 (기본 생성자는 역행렬·컨덕턴스를 받는다).
+function ee_transmission_line_shunt(capacitance_matrix_F, resistance_Ohm)
+    return EETransmissionLineShunt(inv(Matrix{Float64}(capacitance_matrix_F)),
+        1 / ee_positive_parameter(resistance_Ohm, :resistance_Ohm))
+end
+
+port_domains(::EETransmissionLineShunt) = ntuple(_ -> Electrical, 4)
+component_states(::EETransmissionLineShunt) = 3
+initial_states(::EETransmissionLineShunt) = zeros(3)
+
+@inline function evaluate!(residual, jacobian, component::EETransmissionLineShunt, view, point, mode)
+    conductance = component.conductance_S
+    for k in 1:3
+        current_A = conductance * (across(point, view, k) - across(point, view, 4) - state(point, view, k))
+        add_flow!(residual, view, k, current_A)
+        add_flow!(residual, view, 4, -current_A)
+        stamp_conductance!(jacobian, view, k, 4, conductance)
+    end
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::EETransmissionLineShunt, view, point, mode)
+    conductance = component.conductance_S
+    currents = ntuple(k -> conductance * (across(point, view, k) - across(point, view, 4) - state(point, view, k)), 3)
+    for row in 1:3
+        rate = 0.0
+        for k in 1:3
+            rate += component.inverse_capacitance[row, k] * currents[k]
+        end
+        dx[view.states[row]] = rate
+    end
+    return nothing
 end
 
 composite_port_domains(::TransmissionLineThreePhase) = ntuple(_ -> Electrical, 8)
@@ -117,6 +168,16 @@ function composite_parts(composite::TransmissionLineThreePhase)
         # 끝 마디는 반 구간, 가운데 마디는 두 반 구간의 용량이다.
         share = node == 0 || node == composite.segments ? 0.5 : 1.0
         ground = node == composite.segments ? 8 : 7
+        if composite.shared_parasitic_resistance
+            self_F = share * (composite.line_ground_F + 2 * composite.line_line_F)
+            mutual_F = -share * composite.line_line_F
+            matrix = [self_F mutual_F mutual_F; mutual_F self_F mutual_F; mutual_F mutual_F self_F]
+            # 끝 마디 R_p/N, 가운데 마디 2 R_p/N.
+            resistance = 2 * share * composite.capacitor_resistance_Ohm
+            phases = ntuple(phase -> transmission_line_node(composite, node, phase), 3)
+            push!(parts, ("shunt_$(node)", ee_transmission_line_shunt(matrix, resistance), (phases..., ground)))
+            continue
+        end
         for phase in 1:3
             capacitor = Capacitor(; capacitance_F=share * composite.line_ground_F,
                 series_resistance_Ohm=composite.capacitor_resistance_Ohm)

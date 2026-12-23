@@ -5,25 +5,17 @@
 const NETWORK_CONTAINERS = ("physical_network", "electrical_network")
 
 """
-    compute_block_catalog(skipped=String[]) -> Vector{JsonRecord}
+    compute_block_catalog() -> Vector{JsonRecord}
 
 등록된 부품과 신호 블록을 읽어 묶음의 목록을 만든다. [`block_catalog`](@ref)는 저장한 것을 돌려준다.
-처음 값으로 만들 수 없는 부품은 목록에서 빼고 이유를 `skipped`에 적는다. 부품 하나 때문에 화면 전체가 켜지지 않는 일을 막는다.
 """
-function compute_block_catalog(skipped::Vector{String}=String[])
+function compute_block_catalog()
     grouped = Dict(name => Tuple{Any, JsonRecord}[] for (name, _) in BLOCK_GROUPS)
     cache = SourceCache()
     documentation = documentation_table(NuriNetwork)
     for (type, models) in NuriOperations.network_parts()
         for (position, part) in enumerate(models)
-            try
-                add_component_entry!(grouped, cache, documentation, type, position, part)
-            catch exception
-                if !isa(exception, ArgumentError)
-                    rethrow()
-                end
-                push!(skipped, exception.msg)
-            end
+            add_component_entry!(grouped, cache, documentation, type, position, part)
         end
     end
     for type in keys(NuriSystem.BLOCK_TYPES)
@@ -46,7 +38,16 @@ end
 
 function add_component_entry!(grouped, cache::SourceCache, documentation, type::String, position::Int, part::NuriOperations.PartModel)
     values = component_values(cache, type, part)
-    shape = block_shape(initial_table(type, part.model, values); kind="component")
+    # 새 부품 하나가 처음 값으로 만들어지지 않아도 화면은 켜져야 한다. 그 부품만 목록에서 뺀다. 시험이 빠진 부품을 찾는다.
+    shape = try
+        block_shape(initial_table(type, part.model, values); kind="component")
+    catch exception
+        if !isa(exception, ArgumentError)
+            rethrow()
+        end
+        @warn "블록 목록에서 뺌: $(exception.msg). block_values.jl의 INITIAL_VALUES에 처음 값을 적는다"
+        return nothing
+    end
     text = get(COMPONENT_TEXTS, type, "")
     if isempty(text)
         text = plain_sentence(first_sentence(component_documentation(documentation, part.constructor)))
@@ -58,10 +59,10 @@ end
 
 # 설명글이 없는 부품의 설명.
 const COMPONENT_TEXTS = Dict{String, String}(
-    "heat_exchanger_tl_ma" => "열액체와 습공기 사이의 열교환기다.",
     "battery_edge_cooling" => "가장자리로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_flat_channels" => "넓은 유로 하나로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_parallel_channels" => "나란한 유로로 냉각수가 지나는 배터리 냉각판이다.",
+    "heat_exchanger_tl_ma" => "열 액체와 습한 공기 사이의 열교환기다.",
 )
 
 # 화면에 보일 글이므로 문서의 표시 (`코드`, [이름](@ref))를 뺀다.
@@ -110,9 +111,7 @@ function with_interpreted_components(work)
     end
 end
 
-# 목록에서 뺀 부품과 이유. 시험이 비어 있는지 본다.
-const SKIPPED_COMPONENTS = String[]
-const BLOCK_CATALOG = with_interpreted_components(() -> compute_block_catalog(SKIPPED_COMPONENTS))
+const BLOCK_CATALOG = with_interpreted_components(compute_block_catalog)
 
 # (종류, 모델, kind) ⇒ 목록의 항목.
 const CATALOG_ENTRIES = Dict{Tuple{String, String, String}, JsonRecord}(

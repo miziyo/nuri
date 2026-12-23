@@ -78,6 +78,7 @@ diameter = "9 mm"
 | `hole` | 면에 둥근 구멍을 뚫는다. 볼트 머리 자리 (`counterbore`, `counterbore_depth`)나 접시머리 자리 (`countersink`, `countersink_angle`)도 판다 | `<id>.<순서>.wall`, `<id>.<순서>.floor`, `<id>.<순서>.seat`, `<id>.<순서>.seat_floor`, `<id>.<순서>.sink` |
 | `fillet`, `chamfer` | 모서리를 둥글게 하거나 비스듬히 깎는다. 모서리는 두 면 (`between`)이나 한 면의 둘레 (`around`)로 고른다 | `<id>.<순서>.face`, `<id>.corner` |
 | `shell` | `open`의 면을 없애고 속을 파내어 두께 `thickness`의 벽만 남긴다 | `<id>.inner.<바깥 면의 이름>`, `<id>.rim` |
+| `inner_space` | 관의 열린 끝을 막고, 살 대신 유체가 채우는 속 공간을 형상으로 삼는다 (아래 "관의 속 공간") | `<id>.open.<순서>`. 벽은 원래 이름이다 |
 | `pattern` | 앞 작업 (`features`)을 곧게 (`move`) 또는 축 둘레로 (`axis`) 되풀이한다 | `<id>.<순서>.<원래 이름>`. 순서는 2부터다 |
 | `import` | STEP 파일을 가져온다. 첫 작업으로만 쓴다 (아래 "가져온 STEP 고치기") | `<id>.<면 번호>` |
 | `remove` | 면 (`faces`)을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다 | 없다 |
@@ -88,6 +89,27 @@ diameter = "9 mm"
 각도는 도로 적고 단위를 붙이지 않는다. 도는 방향은 축의 + 방향에 대한 오른손 방향이다.
 
 예제는 `examples/cad/`에 있다. 다른 CAD의 연습 도면을 따라 만든 부품 13개는 `examples/cad/tutorials/`에 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
+
+### 관의 속 공간
+
+관 속 흐름 해석은 유체가 채우는 공간의 형상을 받는다. `inner_space`는 관의 형상에서 그 공간을 만든다.
+
+```toml
+[[feature]]
+id = "part"
+type = "import"
+step = "examples/step/pipe_wall.step"
+
+[[feature]]
+id = "space"
+type = "inner_space"
+# openings = ["part.1", "part.2"]   # 통로가 끝나는 평평한 면. 적지 않으면 스스로 찾는다
+```
+
+- 끝 면 안의 구멍을 평평하게 막는다. 끝 면은 평평해야 한다. 굽은 옆면에 뚫린 구멍은 막지 못한다.
+- `openings`가 없으면 끝이 둘 이상인 통로 가운데 부피가 가장 큰 것을 고른다. 볼트 구멍이 있는 원판도 된다. 통로 안의 턱은 끝으로 보지 않는다.
+- 다른 통로를 원하거나 끝이 하나인 공간이면 `openings`에 끝 면을 모두 적는다.
+- 막은 면의 이름은 `space.open.1`, `space.open.2`다. 해석의 `[[port]]`에 이 이름을 쓴다.
 
 ### 가져온 STEP 고치기
 

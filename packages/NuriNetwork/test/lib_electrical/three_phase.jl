@@ -26,6 +26,15 @@
         parts = NuriNetwork.ee_push_branch_parts!(Tuple{String, Component, Tuple}[], branch, "a", 1, 2)
         @test [part[3] for part in parts] == [(1, "a_node_2"), ("a_node_2", "a_node_3"), ("a_node_3", 2)]
         @test RLCBranch(:L, 1.0, 2.0, 3.0, 0.5, 0.25).resistance_Ohm == 0
+        # 312h: 병렬 구조의 r은 묶음 앞에 직렬 (Simscape), 예전 방식은 축전기에만.
+        bundle = NuriNetwork.ee_push_branch_parts!(Tuple{String, Component, Tuple}[],
+            RLCBranch(:parallel_RC, 20.0, 0.0, 1e-4, 0.1, 0.0), "ab", 1, 2)
+        @test [part[1] for part in bundle] == ["ab_r", "ab_R", "ab_C"]
+        @test bundle[1][3] == (1, "ab_bundle") && bundle[2][3] == ("ab_bundle", 2) && bundle[3][3] == ("ab_bundle", 2)
+        @test bundle[3][2].series_resistance_Ohm == 0
+        old = NuriNetwork.ee_push_branch_parts!(Tuple{String, Component, Tuple}[],
+            RLCBranch(:parallel_RC, 20.0, 0.0, 1e-4, 0.1, 0.0, false), "ab", 1, 2)
+        @test length(old) == 2 && old[2][2].series_resistance_Ohm == 0.1
         wye = ThreePhaseLoad(; structure=:parallel_RLC, rated_voltage_V=400, real_power_W=3000, frequency_Hz=50,
             inductive_power_var=1000, capacitive_power_var=-500)
         @test wye.branch.resistance_Ohm ≈ 400^2 / 3000

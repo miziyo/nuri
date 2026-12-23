@@ -2,7 +2,7 @@
 
 const EE_MODEL21_KEYS = (:rated_power_VA, :rated_voltage_V, :frequency_Hz, :pole_pairs, :parameterization,
     :field_current_A, :Ladu, :Laqu, :Ll, :Ra, :Lfd, :Rfd, :L1d, :R1d, :L1q, :R1q, :Xd, :Xq, :Xd1, :Xd2, :Xq2, :Td01,
-    :Td02, :Tq02, :initial_angle_rad, :initial_voltages_pu)
+    :Td02, :Tq02, :initial_angle_rad, :initial_voltages_pu, :exact_time_constants)
 
 register_network_component!("synchronous_machine_model_2_1", SynchronousMachineModel21,
     NamedTuple{EE_MODEL21_KEYS}(EE_MODEL21_KEYS); symbol_keywords=(:parameterization,))

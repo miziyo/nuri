@@ -8,4 +8,4 @@ register_network_component!("average_value_rectifier", AverageValueRectifier,
     (; V_rated=:rated_voltage_V, P_fixed=:fixed_loss_W))
 register_network_component!("average_value_inverter", AverageValueInverter,
     (; frequency=:frequency_Hz, phase_shift=:phase_shift_deg, vratio=:voltage_ratio, P_fixed=:fixed_loss_W,
-        V_on=:turn_on_V, V_off=:turn_off_V))
+        V_on=:turn_on_V, V_off=:turn_off_V, off_state_conductance=:off_state_conductance))
