@@ -126,6 +126,7 @@ end
 
 - `temperature`: 온도 (K). 균일 격자는 칸 배열 (유체가 없는 칸은 `NaN`), 옥트리는 칸 번호 순서의 목록이다.
 - `port_temperatures_K`: 포트마다 유량으로 평균한 온도. 유체가 나가는 포트에서는 풀이 결과, 들어오는 포트에서는 준 값이다.
+  유량이 0인 포트에서는 포트 옆 칸의 평균이다.
 - `wall_heat_W`: `boundaries` 순서로 유체에 들어가는 열. `wall_temperatures_K`: 벽 온도의 (넓이 평균, 최솟값, 최댓값).
 - `wall`: 벽 조각마다 열유속과 온도. `mean_temperature_K`: 포트로 드나드는 유체의 온도를 유량으로 평균한 값.
 - `balance_W`: 포트로 나간 열 − 들어온 열 − 벽에서 받은 열. 0에 가까워야 한다.
@@ -545,9 +546,12 @@ function heat_solution(simulation::AbstractInternalFlow, problem::HeatProblem, t
     gradients = fill_gradients!(fill((0.0, 0.0, 0.0), length(temperature)), mesh, temperature)
     ports = length(simulation.region.ports)
     carried, passed = zeros(ports), zeros(ports)
+    beside, faces = zeros(ports), zeros(Int, ports)
     for face in mesh.port_faces
         carried[face.port] += face.inflow_m3_s * port_face_temperature(problem, face, temperature, gradients)
         passed[face.port] += face.inflow_m3_s
+        beside[face.port] += temperature[face.cell]
+        faces[face.port] += 1
     end
     heat, area = zeros(length(boundaries)), zeros(length(boundaries))
     mean, lowest, highest = zeros(length(boundaries)), fill(Inf, length(boundaries)), fill(-Inf, length(boundaries))
@@ -563,8 +567,10 @@ function heat_solution(simulation::AbstractInternalFlow, problem::HeatProblem, t
         highest[index] = max(highest[index], value)
     end
     walls = [(mean[index] / area[index], lowest[index], highest[index]) for index in eachindex(boundaries)]
-    temperatures = carried ./ passed
-    middle = sum(abs.(passed) .* temperatures) / sum(abs, passed)
+    # 막힌 포트는 유량으로 평균할 수 없으므로 포트 옆 칸의 온도를 평균한다.
+    closed = abs.(passed) .<= 1e-9 * maximum(abs, passed)
+    temperatures = [closed[port] ? beside[port] / faces[port] : carried[port] / passed[port] for port in 1:ports]
+    middle = sum(sign.(passed) .* carried) / sum(abs, passed)
     return HeatSolution(simulation, spread_temperature(simulation, mesh, temperature, samples), boundaries, temperatures, heat, walls,
                         samples, middle, problem.conductivity, -problem.heat_capacity * sum(carried) - sum(heat; init=0.0), Int(iterations))
 end

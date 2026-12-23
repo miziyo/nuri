@@ -152,6 +152,13 @@ function local_nusselt(simulation, wall, condition, peclet)
     return flux * DIAMETER / (CONDUCTIVITY * difference)
 end
 
+# log |오차|와 log 칸 수를 잇는 직선의 기울기 (최소 제곱)
+function observed_order(cells, errors)
+    across, sizes = log.(collect(cells)), log.(abs.(collect(errors)))
+    across = across .- sum(across) / length(across)
+    return -dot(across, sizes) / dot(across, across)
+end
+
 port_flow_area(simulation) = port_flow_rate(simulation, 1) / VELOCITY
 
 @testset "125. 내부 유동의 온도" begin
@@ -159,15 +166,19 @@ port_flow_area(simulation) = port_flow_rate(simulation, 1) / VELOCITY
     @test references[(:temperature, 200.0)] ≈ pipe_reference(:temperature, 200.0; rings=70, smallest=0.0028) rtol = 1e-3
     limits = Dict(20.0 => 0.005, 200.0 => 0.02)
 
-    # H1: 곧은 관. 칸을 반으로 줄이면 오차가 2.5배 넘게 준다.
+    # H1: 곧은 관. 칸을 반으로 줄이면 오차가 2.5배 넘게 준다. 격자 3개 (칸 8, 16, 24개)로 센 관측 차수는 1.5보다 크다.
     coarse, wall, coarse_steady = solve_flow(straight_pipe(), 8)
     fine, _, fine_steady = solve_flow(straight_pipe(), 16)
-    @test coarse_steady && fine_steady
+    finest, _, finest_steady = solve_flow(straight_pipe(), 24)
+    @test coarse_steady && fine_steady && finest_steady
     for kind in (:temperature, :convection), peclet in (20.0, 200.0)
         reference = references[(kind, peclet)]
         first_result, result = outlet_error(coarse, wall, kind, peclet, reference), outlet_error(fine, wall, kind, peclet, reference)
-        @printf("INTERNAL_HEAT H1 %s Pe=%g D/h=8 and 16 error=%.4f %.4f layer_cells=%.2f balance=%.1e\n",
-                kind, peclet, first_result.error, result.error, result.layer_cells, result.balance)
+        last_result = outlet_error(finest, wall, kind, peclet, reference)
+        order = observed_order((8, 16, 24), (first_result.error, result.error, last_result.error))
+        @printf("INTERNAL_HEAT H1 %s Pe=%g D/h=8, 16, 24 error=%.4f %.4f %.4f order=%.2f layer_cells=%.2f balance=%.1e\n",
+                kind, peclet, first_result.error, result.error, last_result.error, order, result.layer_cells, result.balance)
+        @test order > 1.5
         @test abs(result.error) < limits[peclet]
         @test abs(result.error) < abs(first_result.error) / 2.5
         @test result.balance < 1e-5

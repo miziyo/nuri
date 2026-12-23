@@ -84,6 +84,21 @@
     end
     @test_throws ArgumentError WallConvection(-1.0, 300.0)
 
+    # 막힌 포트 (속도 0)가 있어도 평균 온도와 포트 온도는 유한한 값이다.
+    @testset "막힌 포트" begin
+        tee = boundary_faces(read_step(joinpath(dirname(PIPE_STEP), "pipe_tee.step"); tolerance_m=2e-5))
+        openings = [FlowPort("in", tee, [2]; velocity=velocity, profile=:uniform), FlowPort("out", tee, [3]; pressure=0.0),
+                    FlowPort("closed", tee, [5]; velocity=0.0, profile=:uniform)]
+        width = sqrt(4 * openings[1].area_m2 / pi)
+        blocked = InternalFlowSimulation(FluidRegion(tee, openings), width / 6; nu=nu, density=density, reference_velocity=velocity, reference_length=width)
+        run_until_steady!(blocked; end_time=400.0, steady_tolerance=1e-2)
+        walls = setdiff(1:length(tee.faces), [2, 3, 5])
+        solution = solve_internal_heat(blocked, [HeatBoundary("wall", walls, FixedWallTemperature(350.0))];
+                                       port_temperatures=[300.0, nothing, nothing], conductivity=0.6, specific_heat=2400.0)
+        @test all(value -> 299.9 < value < 350.1, solution.port_temperatures_K)
+        @test solution.mean_temperature_K ≈ (300 + solution.port_temperatures_K[2]) / 2 rtol = 1e-6
+    end
+
     @testset "케이스 파일" begin
         directory = mktempdir()
         case(; fluid=Dict(), inlet=Dict("temperature" => 300.0), heat=Dict("kind" => "temperature", "temperature" => 350.0), time=Dict(), grid="octree") = Dict{String, Any}(
