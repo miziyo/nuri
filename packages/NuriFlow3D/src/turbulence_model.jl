@@ -83,8 +83,9 @@ Realizable k-ε의 칸마다의 값. `intensity`는 고른 속도로 들어오�
 - `side_area[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이가 열린 넓이 비율.
 - `side_viscosity[칸, d, e]`: 속도 면 (칸, d)와 e 방향 아래 이웃 면 사이의 점성 (ν + ν_t)에 두 면의 칸 사이가 열린 넓이 비율을 곱한 값.
 - `wall_viscosity[칸, d]`: 속도 면과 벽 사이의 점성. 벽 응력이 u_τ²이 되게 정한다.
-- `inlets`: 포트마다 바깥 칸에 줄 k와 ε (`inlet_turbulence`). `flux`: 칸 면마다 유량 A ū (m/s). 대류가 읽는다. `is_fluid`: 속도 면에 유체가 있는가. `is_blocked`: 면의 중심이 벽 속인가.
-- `is_near_edge`: 유체 쪽으로 튀어나온 날카로운 모서리의 둘레인가 (`near_sharp_edges`).
+- `inlets`: 포트마다 바깥 칸에 줄 k와 ε (`inlet_turbulence`). `flux`: 칸 면마다 유량 A ū (m/s). `is_fluid`: 속도 면에 유체가 있는가.
+- `side_flux[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸이 e 방향 아래 옆면으로 받는 유량. 대류가 읽는다. `lower_share[칸, d, e]`는 그 유량을 나누는 비율이다 (`flux_shares`).
+- `is_area_jump`: 속도 면과 d 방향 앞 면 사이에서 열린 넓이가 갑자기 바뀌는가 (`area_jumps`).
 - `pockets`: 막힌 속도 면 가운데 옆으로 유체가 지나갈 수 있는 것. `pocket_velocity`: 그곳을 지나는 유체의 속도 (`mix_pockets!`), 다른 면은 NaN이다.
 """
 mutable struct TurbulenceModel
@@ -104,8 +105,9 @@ mutable struct TurbulenceModel
     inlets::Vector{Vector{Tuple{CartesianIndex{3}, CartesianIndex{3}, Float64, Float64}}}
     flux::Array{Float64, 4}
     is_fluid::BitArray{4}
-    is_blocked::BitArray{4}
-    is_near_edge::BitArray{4}
+    is_area_jump::BitArray{4}
+    lower_share::Array{Float64, 5}
+    side_flux::Array{Float64, 5}
     pockets::Vector{CartesianIndex{4}}
     pocket_velocity::Array{Float64, 4}
 end
@@ -125,12 +127,11 @@ measure_flux!(nu::Float64, simulation) = nothing
     if scale[1] <= 1
         return 0.0
     end
-    back = unit_offset(d)
     return @inbounds sum(1:3) do e
         ahead = unit_offset(e)
         viscous = model.side_viscosity[cell, d, e] + model.side_viscosity[cell + ahead, d, e]
-        passing = abs(model.flux[cell, e] + model.flux[cell - back, e]) + abs(model.flux[cell + ahead, e] + model.flux[cell + ahead - back, e])
-        viscous / h^2 + passing / (4 * h)
+        passing = abs(model.side_flux[cell, d, e]) + abs(model.side_flux[cell + ahead, d, e])
+        viscous / h^2 + passing / (2 * h)
     end * scale[1]
 end
 
@@ -151,15 +152,13 @@ end
     return total
 end
 
-# 난류의 e 방향 대류. 속도 면을 둘러싼 칸의 옆면을 지나는 유량은 압력 식이 맞춘 칸 면의 유량 (`flux`) 두 개의 평균이다.
+# 난류의 e 방향 대류. 속도 면을 둘러싼 칸의 옆면을 지나는 유량은 압력 식이 맞춘 칸 면의 유량을 나눈 값 (`side_flux`)이다.
 # 그래서 옆 칸이 받은 운동량은 이 칸이 준 것과 같다. 이웃 면이 막혀 있으면 그곳을 지나는 유체의 섞인 속도 (`pocket_velocity`)를 쓴다.
 # 벽 속의 속도 0이나 자기 속도를 쓰면 비스듬한 관에서 운동량이 저절로 생기거나 사라진다.
 @inline function side_convection(model::TurbulenceModel, scheme, u, cell, d, e, h, upper, neighbors::UInt8, scale::NTuple{3, Float64})
     @inbounds begin
-        offset, back = unit_offset(e), unit_offset(d)
-        flux = model.flux
-        lower_flux = 0.5 * (flux[cell, e] + flux[cell - back, e])
-        upper_flux = 0.5 * (flux[cell + offset, e] + flux[cell + offset - back, e])
+        offset = unit_offset(e)
+        lower_flux, upper_flux = model.side_flux[cell, d, e], model.side_flux[cell + offset, d, e]
         lower_open = neighbors & (0x01 << (2 * (e - 1))) != 0
         upper_open = neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
         lower_value = lower_open ? fluid_face_value(model, scheme, u, cell, d, e, lower_flux, upper[e]) :
@@ -178,12 +177,12 @@ end
     return entering && !isnan(mixed) ? mixed : own
 end
 
-# `face_value`와 같다. 바람 위쪽의 먼 점이 벽 속에 있으면 가까운 두 점의 평균을 쓴다. 날카로운 모서리의 둘레에서는
-# 두 점 가운데 하나라도 중심이 벽 속이면 바람 위쪽 값을 쓴다. 평균을 쓰면 작은 칸의 속도가 끝없이 커진다. 매끈한 벽에서도 바람 위쪽 값을
-# 쓰면 비스듬한 관의 압력 강하가 40 % 커진다.
+# `face_value`와 같다. 바람 위쪽의 먼 점이 벽 속에 있으면 가까운 두 점의 평균을 쓴다.
+# 관이 넓은 통으로 나오는 자리처럼 열린 넓이가 갑자기 바뀌면 (`is_area_jump`) 바람 위쪽 값을 쓴다. 좁은 면의 빠른 속도와
+# 넓은 면의 느린 속도를 평균하면 좁은 면을 나온 운동량이 절반쯤 사라져서, 제트의 가운데가 빨라지고 압력이 떨어진다.
 @inline function fluid_face_value(model::TurbulenceModel, scheme, u, cell, d, e, advecting, upper_index)
     offset = unit_offset(e)
-    if model.is_near_edge[cell, d] && (model.is_blocked[cell, d] || model.is_blocked[cell - offset, d])
+    if d == e && model.is_area_jump[cell, d]
         return advecting > 0 ? u[cell - offset, d] : u[cell, d]
     end
     far = advecting > 0 ? cell - 2 * offset : cell + offset

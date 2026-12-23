@@ -70,8 +70,8 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         for cell in CartesianIndices(size(model.k))
             u[cell, 1] = sin(3.0 * cell[1]) + 0.2 * cell[2] + cos(1.0 * cell[3])
         end
-        model.flux .= 0.0
-        model.flux[:, :, :, 2] .= 0.3           # y 방향으로 고른 유량
+        model.side_flux .= 0.0
+        model.side_flux[:, :, :, 1, 2] .= 0.3   # y 방향으로 고른 유량
         total, size_sum = 0.0, 0.0
         for (position, cell) in enumerate(cuts.faces[1])
             scale = cuts.diffusion_scale[1][position]

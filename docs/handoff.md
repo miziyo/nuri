@@ -213,7 +213,7 @@
    - 3D 부품 여러 개. 시작할 곳: `circuit_part_case.jl`이 `[part]` 하나만 받는다. `advance_circuit_part!`도 부품 하나를 가정한다.
    - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
-   - 난류: 다른 스레드 ("관과 부품 안의 난류 풀기")가 `internal_turbulence.jl`로 시작했다 (2026-12-23). 끝나면 유체 온도와 잇는다.
+   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 잇는 일이 남았다. 시작할 곳: `turbulence_obstacle`, `internal_heat.jl`. 난류 열전달에는 난류 프란틀 수 (약 0.85)와 온도의 벽 법칙이 필요하다.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:
@@ -262,7 +262,8 @@
 - 옥트리의 벽 힘은 조각마다 점이 넉넉한 크기의 칸을 고른다 (`best_fit`). 조각과 같은 크기의 칸만 쓰면 칸 크기가 바뀌는 자리에서 압력을 작게 읽는다 (작업 122).
 - 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 1개로 약 4~5분이다.
 - 내부 유동의 정상 풀이는 중간 상태가 실제 시간의 흐름이 아니다 (`steady_acceleration.jl`). 과도 응답이 필요하면 `run_internal_transient!`을 쓰거나 `accelerate=false, cfl=0.5`로 부른다.
-- 내부 유동의 OpenFOAM 기준은 icoFoam으로 만든다 (`benchmarks/openfoam/tee.sh`). simpleFoam은 곧은 관의 압력 기울기가 해석해보다 25 % 컸다.
+- **OpenFOAM 기준값은 Ubuntu 24.04의 `openfoam` 1912 (apt)로 만든다** (`WM_PROJECT_DIR=/usr/share/openfoam`, `controlDict`에 `functions`를 쓰면 멈춘다). conda-forge의 2412는 simpleFoam, pisoFoam, interFoam의 점성 힘이 틀리다. 층류 관의 압력 기울기가 이론의 1.252배였고, Ubuntu 1912와 conda icoFoam은 1.004배다. 새 설치본은 먼저 층류 관으로 확인한다 (`turbulent_pipe_tank.py <폴더> 100 1 pipe`). 앞 작업의 기준값 가운데 구 Re 100 (1.1023 → 1.1003)과 물기둥 붕괴 (0.3 %)는 다시 풀어 판정이 그대로다 (보고서 137).
+- 내부 유동의 난류 (작업 137): 벽에 잘린 면의 열린 넓이를 정확히 재야 한다 (`measure_cut_faces!`). 1 %만 틀려도 비스듬한 관의 압력 강하가 10 % 커진다. 막힌 옆면의 운동량 (`mix_pockets!`)이나 압력 힘의 넓이 (`wall_balance`)를 고치면 비스듬한 관 16칸과 관-통을 모두 끝까지 푼다. 10칸에서 맞던 식이 16칸에서 발산한 적이 있다.
 - 자유도 10만이 넘는 구조 해석을 넷 이상 같이 돌리지 않는다. 메모리 (하나에 약 3 GB)가 모자랄 수 있다.
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.

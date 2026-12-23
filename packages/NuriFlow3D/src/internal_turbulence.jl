@@ -48,8 +48,8 @@ function start_turbulence!(simulation, intensity)
     pocket_velocity[pockets] .= 0.0
     model = TurbulenceModel(intensity, k, epsilon, copy(k), copy(epsilon), zeros(array_size(grid)), zeros(array_size(grid)), distance,
                             free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
-                            [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), cuts.distance .<= 0,
-                            near_sharp_edges(grid, simulation.region, cuts.distance),
+                            [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), area_jumps(grid, simulation.region, cuts),
+                            flux_shares(cuts.aperture), zeros(array_size(grid)..., 3, 3),
                             pockets, pocket_velocity)
     for opening in simulation.openings
         push!(model.inlets, is_inflow(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
@@ -259,16 +259,65 @@ function measure_flux!(model::TurbulenceModel, simulation)
             end
         end
     end
+    share_flux!(model)
     mix_pockets!(model, simulation.u)
     return nothing
+end
+
+"""
+    flux_shares(aperture) -> Array
+
+칸의 e 방향 면을 지나는 유량을 그 칸의 d 방향 두 속도 면 (아래, 위)의 운동량 칸에 나누는 비율 가운데 아래쪽 몫 [칸, d, e].
+면 양쪽의 두 칸에서 더 좁은 쪽의 열린 넓이에 비례한다. 둘이 같으면 절반이다. 막힌 면에는 유량이 가지 않는다.
+
+절반씩 나누면 관이 넓은 통으로 나오는 자리에서, 통 쪽 큰 칸의 유량이 관 끝의 좁은 면에 실린다. 그러면 관 벽을 따라 흐름이 거꾸로 들어오고
+제트가 좁아져서, 관-통-관의 압력 강하가 17 % 커진다.
+"""
+function flux_shares(aperture::Array{Float64, 4})
+    sizes = size(aperture)[1:3]
+    share = fill(0.5, (sizes..., 3, 3))
+    for cell in CartesianIndices(map(n -> 2:(n - 1), sizes)), d in 1:3, e in 1:3
+        if d == e
+            continue
+        end
+        ahead, below = cell + unit_offset(d), cell - unit_offset(e)
+        lower = min(aperture[cell, d], aperture[below, d])
+        upper = min(aperture[ahead, d], aperture[ahead - unit_offset(e), d])
+        if lower + upper > 0
+            share[cell, d, e] = lower / (lower + upper)
+        end
+    end
+    return share
+end
+
+# `flux`를 운동량 칸의 옆면 유량으로 나눈다. d 방향 옆면은 압력 칸의 가운데이고, 그 유량은 운동량 칸마다 유량의 합이 0이 되게 정한다.
+function share_flux!(model::TurbulenceModel)
+    flux, share, side_flux = model.flux, model.lower_share, model.side_flux
+    sizes = size(flux)[1:3]
+    threaded_slabs(CartesianIndices(map(n -> 2:n, sizes))) do cell
+        @inbounds for d in 1:3
+            before = cell - unit_offset(d)
+            lower_part, upper_part = 0.0, 0.0
+            for e in 1:3
+                if e == d
+                    continue
+                end
+                side_flux[cell, d, e] = share[cell, d, e] * flux[cell, e] + (1 - share[before, d, e]) * flux[before, e]
+                next = before + unit_offset(e)
+                if next[e] <= sizes[e]
+                    lower_part += share[before, d, e] * flux[before, e] - share[next, d, e] * flux[next, e]
+                    upper_part += (1 - share[before, d, e]) * flux[before, e] - (1 - share[next, d, e]) * flux[next, e]
+                end
+            end
+            side_flux[cell, d, d] = 0.5 * (flux[before, d] + lower_part + flux[cell, d] - upper_part)
+        end
+    end
+    return model
 end
 
 # 유체 쪽으로 튀어나온 날카로운 모서리에서 두 칸 안에 있는 속도 면
 const SHARP_EDGE_BEND = 0.3
 const SHARP_EDGE_REACH = 2
-# 비스듬한 포트의 계단 모양 끝에서 이 칸 수 안에 있는 면도 모서리로 본다.
-const SLANTED_PORT_REACH = 4
-near_slanted_plane(port::FlowPort, x, margin_m::Real) = abs(port_coordinates(port, x)[3]) < margin_m
 function near_sharp_edges(grid::StaggeredGrid, region::FluidRegion, distance)
     h = grid.h
     found = falses(array_size(grid)..., 3)
@@ -277,9 +326,18 @@ function near_sharp_edges(grid::StaggeredGrid, region::FluidRegion, distance)
         if abs(distance[cell, d]) < h && maximum(wall_bends(distance, cell, d, h)) > SHARP_EDGE_BEND && !near_port_plane(region, face_center(grid, cell, d), 2 * h)
             found[intersect(limits, cell - SHARP_EDGE_REACH * oneunit(cell):cell + SHARP_EDGE_REACH * oneunit(cell)), :] .= true
         end
-        if any(port -> is_slanted(port) && near_slanted_plane(port, face_center(grid, cell, d), SLANTED_PORT_REACH * h), region.ports)
-            found[cell, d] = true
-        end
+    end
+    return found
+end
+
+# 날카로운 모서리의 둘레에서, 속도 면 (칸, d)와 d 방향 바로 앞의 면의 열린 넓이가 이보다 많이 다른 자리.
+# 매끈한 벽에서도 계단처럼 넓이가 바뀌지만, 거기서 바람 위쪽 값을 쓰면 비스듬한 관의 압력 강하가 커진다.
+const AREA_JUMP = 0.1
+function area_jumps(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts)
+    found = near_sharp_edges(grid, region, cuts.distance)
+    for index in findall(found)
+        cell, d = CartesianIndex(index[1], index[2], index[3]), index[4]
+        found[index] = cell[d] > 1 && abs(cuts.aperture[cell, d] - cuts.aperture[cell - unit_offset(d), d]) > AREA_JUMP
     end
     return found
 end
@@ -307,14 +365,13 @@ end
 막힌 면이 이어져 있으면 앞 단계의 섞인 속도를 읽으므로, 정상 해에서 받은 운동량과 준 운동량이 같다.
 """
 function mix_pockets!(model::TurbulenceModel, u)
-    flux, mixed = model.flux, model.pocket_velocity
+    mixed = model.pocket_velocity
     for index in model.pockets
         cell, d = CartesianIndex(index[1], index[2], index[3]), index[4]
-        back = unit_offset(d)
         inflow, momentum = 0.0, 0.0
         @inbounds for e in 1:3, side in (0, 1)
             face = cell + side * unit_offset(e)
-            entering = (1 - 2 * side) * 0.5 * (flux[face, e] + flux[face - back, e])
+            entering = (1 - 2 * side) * model.side_flux[face, d, e]
             if entering > 0
                 neighbor = CartesianIndex(cell + (2 * side - 1) * unit_offset(e), d)
                 inflow += entering

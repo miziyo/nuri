@@ -1,10 +1,10 @@
-# 136. 내부 유동의 난류 (Realizable k-ε + 벽 법칙): 곧은 관과 비스듬한 관을 마찰 식과, 관-통-관을 OpenFOAM과 비교한다.
+# 137. 내부 유동의 난류 (Realizable k-ε + 벽 법칙): 곧은 관과 비스듬한 관을 마찰 식과, 관-통-관을 OpenFOAM과 비교한다.
 # 오래 걸리므로 benchmarks/run.jl에 들어가지 않는다 (이름이 bench_로 시작하지 않음).
 # 쓰임: julia -t 4 --project=. benchmarks/long_flow3d_turbulence.jl [straight | fine | slanted | tank ...]   (기본은 모두)
 #
 # 기준: 매끈한 관의 Prandtl 마찰 식. 관-통-관 (pipe_tank.step)은 축대칭 5° 쐐기 격자의 simpleFoam realizableKE (Ubuntu 24.04의 OpenFOAM 1912).
 # 다시 만드는 명령: python3 benchmarks/openfoam/turbulent_pipe_tank.py <작업 폴더> 1e5 [격자 배율, 기본 1]
-# 판정 (구현 전에 정함, docs/tasks/136-internal-turbulence.md): 곧은 관 6 % (24칸은 4 %), 비스듬한 관 8 %, 관-통-관의 압력 강하 10 %.
+# 판정 (구현 전에 정함, docs/tasks/137-internal-turbulence.md): 곧은 관 6 % (24칸은 4 %), 비스듬한 관 8 %, 관-통-관의 압력 강하 10 %.
 module TurbulentInternalFlowBenchmark
 
 using NuriFlow3D
@@ -76,7 +76,7 @@ end
 
 chosen = isempty(ARGS) ? ["straight", "fine", "slanted", "tank"] : ARGS
 
-@testset "136. 내부 유동의 난류" begin
+@testset "137. 내부 유동의 난류" begin
     if "straight" in chosen
         for reynolds in (2e4, 1e5, 1e6)
             pipe_case("straight", "long_pipe.step", (1.0, 0.0, 0.0), 16, reynolds, 0.06)
