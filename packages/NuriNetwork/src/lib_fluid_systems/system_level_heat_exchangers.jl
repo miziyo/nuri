@@ -70,35 +70,35 @@ side_viscosity(side::SystemLevelSideG, T, pressure) = gas_dynamic_viscosity(side
 side_conductivity(side::SystemLevelSideG, T, pressure) = gas_conductivity(side.fluid)
 side_kinetic(side::SystemLevelSideG, mass_flow, density, area) = (mass_flow / (area * density))^2 / 2
 
-side_density(side::SystemLevelSideTL, T, pressure) = tl_property_dual(tl_density, side.fluid, T, pressure)
+side_density(side::SystemLevelSideTL, T, pressure) = system_level_tl_property(tl_density, side.fluid, T, pressure)
 side_internal_energy(side::SystemLevelSideTL, T, pressure) =
-    tl_property_dual(tl_internal_energy, side.fluid, T, pressure)
+    system_level_tl_property(tl_internal_energy, side.fluid, T, pressure)
 side_enthalpy(side::SystemLevelSideTL, T, pressure) =
     side_internal_energy(side, T, pressure) + pressure / side_density(side, T, pressure)
-side_specific_heat(side::SystemLevelSideTL, T, pressure) = tl_property_dual(tl_specific_heat, side.fluid, T, pressure)
-side_viscosity(side::SystemLevelSideTL, T, pressure) = tl_property_dual(tl_dynamic_viscosity, side.fluid, T, pressure)
-side_conductivity(side::SystemLevelSideTL, T, pressure) = tl_property_dual(tl_conductivity, side.fluid, T, pressure)
+side_specific_heat(side::SystemLevelSideTL, T, pressure) = system_level_tl_property(tl_specific_heat, side.fluid, T, pressure)
+side_viscosity(side::SystemLevelSideTL, T, pressure) = system_level_tl_property(tl_dynamic_viscosity, side.fluid, T, pressure)
+side_conductivity(side::SystemLevelSideTL, T, pressure) = system_level_tl_property(tl_conductivity, side.fluid, T, pressure)
 side_kinetic(side::SystemLevelSideTL, mass_flow, density, area) = zero(mass_flow)
 
 side_prandtl(side::SystemLevelSide, T, pressure) =
     side_specific_heat(side, T, pressure) * side_viscosity(side, T, pressure) / side_conductivity(side, T, pressure)
 
 """
-    tl_property_dual(property, fluid, T, p)
+    system_level_tl_property(property, fluid, T, p)
 
 열액체 물성 표 값 `property(fluid, T, p)`를 T, p의 이중수로 돌려준다
 (∂x = ∂x/∂T ∂T + ∂x/∂p ∂p). T, p가 실수이면 실수 값을 돌려준다.
 """
-@inline function tl_property_dual(property, fluid, T, pressure)
-    return tl_dual_from(property(fluid, dual_value(T), dual_value(pressure)), T, pressure)
+@inline function system_level_tl_property(property, fluid, T, pressure)
+    return system_level_tl_dual(property(fluid, dual_value(T), dual_value(pressure)), T, pressure)
 end
 
-tl_dual_from(result, T, pressure) = result.value
-tl_dual_from(result, T::LocalDual{N}, pressure) where {N} =
+system_level_tl_dual(result, T, pressure) = result.value
+system_level_tl_dual(result, T::LocalDual{N}, pressure) where {N} =
     LocalDual{N}(result.value, scale_partials(result.slope_T, T.partials))
-tl_dual_from(result, T, pressure::LocalDual{N}) where {N} =
+system_level_tl_dual(result, T, pressure::LocalDual{N}) where {N} =
     LocalDual{N}(result.value, scale_partials(result.slope_p, pressure.partials))
-tl_dual_from(result, T::LocalDual{N}, pressure::LocalDual{N}) where {N} =
+system_level_tl_dual(result, T::LocalDual{N}, pressure::LocalDual{N}) where {N} =
     LocalDual{N}(result.value, combine_partials(result.slope_T, T.partials, result.slope_p, pressure.partials))
 
 # ---- 열전달
@@ -404,15 +404,15 @@ with_domain_parameters(component::SystemLevelHeatExchanger, port_parameters) =
     SystemLevelHeatExchanger(with_side_fluid(component.side_1, port_parameters[1]),
         with_side_fluid(component.side_2, port_parameters[5]))
 
-side_port_domains(::SystemLevelSideG) = GAS_TWO_PORTS
-side_port_domains(::SystemLevelSideTL) = TL_TWO_PORTS
-side_port_suffixes(::SystemLevelSideG) = GAS_TWO_PORT_SUFFIXES
-side_port_suffixes(::SystemLevelSideTL) = TL_TWO_PORT_SUFFIXES
+system_level_port_domains(::SystemLevelSideG) = GAS_TWO_PORTS
+system_level_port_domains(::SystemLevelSideTL) = TL_TWO_PORTS
+system_level_port_suffixes(::SystemLevelSideG) = GAS_TWO_PORT_SUFFIXES
+system_level_port_suffixes(::SystemLevelSideTL) = TL_TWO_PORT_SUFFIXES
 
 port_domains(component::SystemLevelHeatExchanger) =
-    (side_port_domains(component.side_1)..., side_port_domains(component.side_2)...)
+    (system_level_port_domains(component.side_1)..., system_level_port_domains(component.side_2)...)
 port_node_suffixes(component::SystemLevelHeatExchanger) =
-    (side_port_suffixes(component.side_1)..., side_port_suffixes(component.side_2)...)
+    (system_level_port_suffixes(component.side_1)..., system_level_port_suffixes(component.side_2)...)
 port_parameter_group(::SystemLevelHeatExchanger, port) = port <= 4 ? 1 : 2
 component_states(::SystemLevelHeatExchanger) = 2 * (SYSTEM_LEVEL_SEGMENTS + 1)
 component_internals(::SystemLevelHeatExchanger) = 2 * SYSTEM_LEVEL_SIDE_INTERNALS + SYSTEM_LEVEL_SEGMENTS
