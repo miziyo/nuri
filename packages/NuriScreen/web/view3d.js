@@ -191,17 +191,18 @@ export class View3D {
     this.gl.deleteTexture(mesh.colors);
   }
 
-  // 형상 대신 결과를 그린다. field: { arrays: 조작 result_field의 배열 (readArrays로 읽음), origin_m, values: 점마다의 값, limit: 색 막대의 끝, swell: 변형을 키우는 배수 }.
+  // 형상 대신 결과를 그린다. field: { arrays: 조작 result_field의 배열 (readArrays로 읽음), origin_m, values: 점마다의 값 (색 막대의 처음이 0), limit: 색 막대의 끝, swell: 변형을 키우는 배수 }.
   // null이면 형상으로 돌아간다. 한계를 넘는 값은 --result-over 색, 0보다 작은 값 (잰 값이 없음)은 면의 색이다.
   setResult(field) {
     if (this.result) this.drop(this.result.mesh);
     this.result = null;
     if (field) {
-      const { arrays, origin_m: offset, values, limit, swell } = field, travel = arrays.displacement;
+      const { arrays, origin_m: offset, values, limit, swell } = field;
+      const travel = arrays.displacement ?? new Float32Array(arrays.positions.length); // 열전도에는 변위가 없다.
       let largest = 0, faceCount = 0;
       for (let at = 0; at < travel.length; at += 3) largest = Math.max(largest, Math.hypot(travel[at], travel[at + 1], travel[at + 2]));
       for (const number of arrays.vertex_face) faceCount = Math.max(faceCount, number);
-      this.result = { mesh: this.upload({ ...arrays, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
+      this.result = { mesh: this.upload({ ...arrays, displacement: travel, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
     }
     this.recolor(); // 잰 값이 없는 자리는 면의 색으로 그린다.
     this.redraw();
