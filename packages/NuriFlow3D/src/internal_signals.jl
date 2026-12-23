@@ -62,6 +62,21 @@ function (signal::TableSignal)(t)
     return (1 - share) * factors[upper - 1] + share * factors[upper]
 end
 
+"""
+    AdjustableFactor(value)
+
+밖에서 바꾸는 값: g = `value`. 다른 계산 (예: 1D 회로)이 포트의 속도나 압력을 정할 때 쓴다. 정상 풀이 동안에는 변하지 않는다고 본다.
+"""
+mutable struct AdjustableFactor
+    value::Float64
+end
+
+(signal::AdjustableFactor)(t) = signal.value
+
+# 정상 해가 있는 포트인지
+is_steady_signal(signal) = false
+is_steady_signal(signal::Union{ConstantSignal, AdjustableFactor}) = true
+
 # 되풀이하는 주기 (s). 되풀이하지 않으면 `nothing`
 signal_period(signal) = nothing
 signal_period(signal::SineSignal) = 1 / signal.frequency_hz
@@ -69,5 +84,6 @@ signal_period(signal::TableSignal) = signal.repeat ? signal.times[end] : nothing
 
 # g(t)의 최솟값과 최댓값
 factor_range(signal::ConstantSignal) = (1.0, 1.0)
+factor_range(signal::AdjustableFactor) = (signal.value, signal.value)
 factor_range(signal::SineSignal) = (signal.mean - abs(signal.amplitude), signal.mean + abs(signal.amplitude))
 factor_range(signal::TableSignal) = extrema(signal.factors)

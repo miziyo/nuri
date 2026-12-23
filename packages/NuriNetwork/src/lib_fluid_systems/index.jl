@@ -26,6 +26,8 @@ include("cylinder_cushion_tl.jl")
 include("air_muscle.jl")
 include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
+include("pressure_compensated_pump.jl")
+include("jet_pump.jl")
 include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
 include("turbomachinery_moist_air.jl")
@@ -56,6 +58,8 @@ export AirMuscleActuatorG, air_muscle_geometry, air_muscle_force_factor
 export CentrifugalPumpIL, CentrifugalPumpTL, centrifugal_pump_curve, centrifugal_pump_pressure_torque
 export SwashPlate, ValvePlateOrificeIL, swash_plate_kinematics, swash_plate_loads, swash_plate_angle,
     valve_plate_orifice_area
+export PressureCompensatedPumpIL, pressure_compensated_displacement, pressure_compensated_flows
+export JetPumpIL, jet_pump_pressure_drops
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
 export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
