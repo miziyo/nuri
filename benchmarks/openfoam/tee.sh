@@ -7,6 +7,7 @@
 # STL 폴더에는 wall.stl, inlet.stl, run.stl, branch.stl (m)이 있어야 한다 (write_tee_stl.jl이 만든다).
 # 결과: 포트마다 유량과 넓이 평균 압력을 표준 출력에 쓴다.
 set -euo pipefail
+TOOLS=$(cd "$(dirname "$0")" && pwd)
 STL=$1
 CASE=$2
 H=${3:-0.5}
@@ -64,9 +65,6 @@ mergeTolerance 1e-6;
 EOT
 } > "$CASE/system/snappyHexMeshDict"
 
-PORT_SUM() { # 이름, 포트, 연산, 필드
-    echo "$1 { type surfaceFieldValue; libs (fieldFunctionObjects); writeControl timeStep; writeInterval 50; log false; writeFields false; regionType patch; name $2; operation $3; fields ($4); }"
-}
 { HEADER dictionary controlDict; cat <<EOT
 application icoFoam;
 startFrom latestTime;
@@ -80,10 +78,6 @@ writeFormat ascii;
 writePrecision 10;
 timeFormat general;
 runTimeModifiable false;
-functions
-{
-$(for port in inlet run branch; do PORT_SUM "flow_$port" "$port" sum phi; PORT_SUM "pressure_$port" "$port" areaAverage p; done)
-}
 EOT
 } > "$CASE/system/controlDict"
 
@@ -141,6 +135,4 @@ snappyHexMesh -overwrite > log.snappyHexMesh
 checkMesh > log.checkMesh || true
 icoFoam > log.icoFoam
 grep -E "cells:|Max non-orth|max skew" log.checkMesh
-for port in inlet run branch; do
-    echo "$port flow_m3_s $(tail -1 postProcessing/flow_$port/0/surfaceFieldValue.dat | awk '{print $2}') pressure_m2_s2 $(tail -1 postProcessing/pressure_$port/0/surfaceFieldValue.dat | awk '{print $2}')"
-done
+julia "$TOOLS/patch_values.jl" . 1e-6 | awk '$1 ~ /^(inlet|run|branch)$/ { print $1, "flow_m3_s", $7, "pressure_m2_s2", $5 }'

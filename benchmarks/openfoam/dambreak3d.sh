@@ -4,8 +4,8 @@
 # - column: 물기둥 a × 2a (a = 0.146 m), 수조 4a × 4a, y 방향은 칸 4개와 대칭면 (2D 흐름). 칸 h = a/N.
 # - obstacle: MARIN 실험 (Kleefsman 외 2005)을 칸 h = 3.22 m/N에 맞춘 것. 수조 N × 5N/16 × 5N/16 칸.
 #   물 x > 2 m, 깊이 0.55 m (setFields: 칸 중심 기준). 상자는 27/128 … 33/128 (x), 가운데 ±8/128 (y), 6/128 (z)이다 (단위 3.22 m).
-# 결과: <작업 폴더>/postProcessing/ 의 압력계 (p)와 수면 자료 (alpha.water 직선 표본). read_dambreak.jl이 읽는다.
-# conda-forge OpenFOAM은 한 프로세스로만 돈다. PATH에 OpenFOAM 실행 파일이 있어야 한다.
+# 결과: 시각 폴더마다 칸 값 (ASCII). extract_dambreak.jl이 읽는다. obstacle N = 128은 약 15 GB를 쓴다.
+# Ubuntu 24.04 apt의 OpenFOAM 1912로 돌린다 (WM_PROJECT_DIR=/usr/share/openfoam). conda-forge 2412의 interFoam은 점성력이 약 34% 크다.
 set -euo pipefail
 KIND=$1
 N=$2
@@ -20,19 +20,12 @@ if [ "$KIND" = column ]; then
     SIDE=symmetry
     END_TIME=0.4
     WRITE=0.01
-    LINES="floor { type uniform; axis x; start (0 $(python3 -c "print($LY*0.4)") $(python3 -c "print($LX/$NX/2)")); end ($LX $(python3 -c "print($LY*0.4)") $(python3 -c "print($LX/$NX/2)")); nPoints $((4 * NX + 1)); }
-            left { type uniform; axis z; start ($(python3 -c "print($LX/$NX/2)") $(python3 -c "print($LY*0.4)") 0); end ($(python3 -c "print($LX/$NX/2)") $(python3 -c "print($LY*0.4)") $LZ); nPoints $((4 * NZ + 1)); }"
-    PROBES="($LX 0.001 0.02)"
 else
     read -r LX LY LZ NX NY NZ < <(python3 -c "l=3.22; n=$N; w=l*5/16; print(l, w, w, n, 5*n//16, 5*n//16)")
     WATER="box (2 -9 -9) (9 9 0.55);"
     SIDE=wall
     END_TIME=1.2
-    WRITE=0.02
-    MID=$(python3 -c "print($LY/2 + 0.3*$LX/$NX)")
-    LINES="H2 { type uniform; axis z; start (1.0 $MID 0); end (1.0 $MID $LZ); nPoints $((4 * NZ + 1)); }
-            H4 { type uniform; axis z; start (2.66 $MID 0); end (2.66 $MID $LZ); nPoints $((4 * NZ + 1)); }"
-    PROBES="($(python3 -c "print(3.22*33.5/128)") $MID 0.025) ($(python3 -c "print(3.22*33.5/128)") $MID 0.099) (2.66 $MID 0.05)"
+    WRITE=0.005
 fi
 
 { HEADER dictionary blockMeshDict; cat <<EOT
@@ -52,14 +45,8 @@ EOT
 application interFoam;
 startFrom startTime; startTime 0; stopAt endTime; endTime $END_TIME;
 deltaT 1e-4; adjustTimeStep yes; maxCo 0.4; maxAlphaCo 0.4; maxDeltaT 0.01;
-writeControl adjustable; writeInterval $END_TIME; writeFormat ascii; writePrecision 8; timeFormat general; timePrecision 8;
+writeControl adjustable; writeInterval $WRITE; writeFormat ascii; writePrecision 8; timeFormat general; timePrecision 8;
 runTimeModifiable false;
-functions
-{
-    lines { type sets; libs (sampling); writeControl adjustable; writeInterval $WRITE; interpolationScheme cellPoint; setFormat raw; fields (alpha.water);
-        sets { $LINES } }
-    gauges { type probes; libs (sampling); writeControl timeStep; writeInterval 1; fields (p); probeLocations ($PROBES); }
-}
 EOT
 } > "$CASE/system/controlDict"
 

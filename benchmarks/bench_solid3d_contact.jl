@@ -202,6 +202,26 @@ function sideways_ball(level)
     return (shear_error=sqrt(error_square / exact_square), stick_ratio=computed_stick_m / stick_m, side_ratio=side_n / (friction_coefficient * normal_n))
 end
 
+# V8. 판 위의 블록을 누르면서 옆으로 밀어 바닥의 한쪽이 들리는 문제 (마찰 계수 0.5, y = 0에서 자른 절반).
+# 기준: CalculiX 2.24 C3D20R, 칸 3.33 mm (benchmarks/calculix/solid3d_contact.jl). 칸 10, 5, 3.33 mm에서 첫 값이 4.778, 4.914, 4.950 µm다.
+# 블록의 점 (m), 방향, 변위 (m)
+const TILTED_BLOCK_REFERENCE = (((-0.02, 0.0, 0.04), 1, 4.94952e-6), ((0.02, 0.0, 0.04), 1, 5.70868e-6),
+                                ((0.02, 0.0, 0.04), 3, -5.54354e-6), ((-0.02, 0.0, 0.02), 1, 2.10553e-6))
+
+function tilted_block(h)
+    block = Box((0.0, 0.01, 0.02), (0.04, 0.02, 0.04))
+    plate = Box((0.0, 0.02, -0.01), (0.12, 0.04, 0.02))
+    block_mesh = solid_mesh(block, h)
+    plate_mesh = solid_mesh(plate, 1.25 * h)
+    load = surface_load_from_force(face_quadrature(block_mesh, bounding_face(block, "z_max")), (2000.0, 0.0, -10000.0))
+    parts = [SolidPart("block", SolidProblem(block_mesh, STEEL; supports=symmetry(block_mesh, [2]), loads=[load], allow_free=true)),
+             SolidPart("plate", SolidProblem(plate_mesh, STEEL; supports=vcat(symmetry(plate_mesh, [2]), clamped(plate_mesh, plate, "z_min"))))]
+    pair = find_contact(parts, 1, 2; kind=:friction, friction_coefficient=0.5, search_distance_m=h, gap_tolerance_m=1e-9)
+    solution = solve_contact(parts, [pair])
+    errors = [displacement_at(solution.solutions[1], point)[axis] / value - 1 for (point, axis, value) in TILTED_BLOCK_REFERENCE]
+    return errors, solution.contacts[1].area_m2 / 8e-4
+end
+
 @testset "103d, 103f. 3D 접촉과 마찰" begin
     # V1. 평균 접촉 압력. 벌칙 강성이 h에 비례해 단단해지므로 이론 차수는 1이다. 허용: 가장 고운 격자 2e-3, 관측 차수 0.8 이상.
     r1, r2, r3 = RADII_M
@@ -266,6 +286,12 @@ end
     @test issorted(shear_errors; rev=true)
     @test shear_errors[end] <= 0.3
     @test balls[end].stick_ratio ≈ 1 rtol = 0.05
+
+    # V8. CalculiX와 비교: 네 변위의 차이 2 % (칸 4 mm). 바닥의 일부만 닿아 있어야 한다.
+    tilt_errors, contact_share = tilted_block(0.004)
+    @printf("SOLID3D_CONTACT V8 tilted_block calculix=%.2e,%.2e,%.2e,%.2e contact_share=%.3f\n", tilt_errors..., contact_share)
+    @test maximum(abs, tilt_errors) <= 0.02
+    @test 0.8 <= contact_share <= 0.98
 end
 
 end
