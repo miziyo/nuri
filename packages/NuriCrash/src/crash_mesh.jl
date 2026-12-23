@@ -38,6 +38,10 @@ shell_mesh(nodes_m::Matrix{Float64}, quads::Matrix{Int}, thickness_m::Real) =
 solid_tetra_mesh(nodes_m::Matrix{Float64}, tetrahedra::Matrix{Int}) =
     CrashMesh(nodes_m, zeros(Int, 4, 0), zeros(Int, 3, 0), tetrahedra, Int[], Int[], Float64[])
 
+# 절점만 바꾼 같은 격자
+with_nodes(mesh::CrashMesh, nodes_m::Matrix{Float64}) =
+    CrashMesh(nodes_m, mesh.quads, mesh.triangles, mesh.tetrahedra, mesh.quad_section, mesh.triangle_section, mesh.thicknesses_m)
+
 """
     node_count(mesh) -> Int
 

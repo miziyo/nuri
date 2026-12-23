@@ -1,0 +1,36 @@
+# 132 예제: 454 m/s로 날아온 구리 막대가 서 있는 같은 막대에 부딪힌다. 벽은 없다.
+# 두 막대는 대칭이므로 각 막대는 227 m/s로 벽에 부딪힌 막대 (copper_rod_impact.toml)와 같은 만큼 짧아져야 한다.
+# 먼저 OpenCourant와 Gmsh를 따로 설치한다 (docs/crash.md).
+# 걸리는 시간: 스레드 2개로 약 6분.
+# 실행: julia --project=. bin/nuri.jl run examples/crash3d/two_copper_rods.toml
+[case]
+name = "two_copper_rods"
+solver = "crash3d"
+
+[geometry]
+step = "examples/step/two_copper_rods.step"   # 입체 두 개. 입체 하나가 부품 하나다
+
+[material]               # 모든 부품의 기본 재료. 구리: 항복 응력 314 MPa, 경화 없음
+density = 8970.0
+youngs_modulus = 110e9
+poisson_ratio = 0.3
+yield_stress = 314e6
+
+[impact]
+speed = 454.0            # 모든 부품의 기본 속도
+direction = [0, 0, -1]
+wall = false             # 벽 없이 부품끼리 부딪힌다
+friction = 0.0
+end_time = 80e-6         # 벽이 없으면 끝낼 시각을 숫자로 적는다
+
+[mesh]
+element_size = 0.00107
+
+[[part]]
+solid = 1
+name = "moving"
+
+[[part]]
+solid = 2
+name = "standing"
+speed = 0.0              # 이 부품만 서 있다
