@@ -4,32 +4,37 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311l (Semiconductor Switch Selector) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311m (Average-Value Chopper + 311h·311i Simscape 고침) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 217/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (71개).
-- 마지막 묶음 311l: `src/lib_electrical/switch_selector.jl` (고른 기존 부품을 돌려주는 생성 함수, 자기 식 없음).
-  N-Channel IGBT, Thyristor (높은 충실도)는 Nuri에 없어 고를 수 없다 (그 두 블록이 생기면 선택지에 더한다).
-- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성: 잘린·뒤집힌 제어 원천 + R_out + C_out + 보호 다이오드 2).
-  가정: 원천 = V₊ + V₋ − clamp(k (X + c)), 다이오드 꺼짐 컨덕턴스 1e-8 S.
-  주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라 ns 시간 척도에서 rtol 1e-10이면 t = 0에서 실패한다.
-  시험은 시간 척도를 늘리거나 0에서 시작하는 사인 원천을 쓴다.
-- 다음 작업 번호 311m. 남은 블록 대부분은 문서에 식이 없다 (Timer: 555 꼴 글 설명뿐, Fully Differential Op-Amp: 그림뿐,
-  Simplified Generator: 식 없음, DC·AC Cable: 주파수 의존 Dommel 모델, Average-Value Chopper: 표가 깨짐,
-  DC-DC Converter 행동 모델: R_out 식 없음). PC 블랙박스 확인 (계단·직류 시험 → 관계식 정리)이 먼저 필요하다.
+- Electrical 218/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (70개).
+- 마지막 묶음 311m: `src/lib_electrical/average_value_chopper.jl`. 문서 표가 깨져 class별 i₂ 부호 대응, 경계 0.1 mA,
+  효율 규칙을 PC 블랙박스 측정으로 정했다 (docs/tasks/311m). 같은 PR에서 PC Simscape 기록 (B1~B4, A1·A2, P1~P3)을 병합하고
+  311h 이중 능동 브리지 (2차 d → c, 직렬 L·R_l은 1차와 직렬, L은 L₁에 더함)와 311i 기생 컨덕턴스 (교류 포트)를 고쳤다.
+- 다음 작업 번호 311n. 다음 할 일: Two-Winding Transformer (Three-Phase). 문서 식이 글로 있다 (자기 회로: 상마다
+  권선 변환기 2개 직렬, 누설 릴럭턴스 Rl1 = n₁²/Lp는 1차 변환기와 병렬, Rl2 = n₂²/Ls는 2차와 병렬, 다리 릴럭턴스
+  n₁²/Lm + 맴돌이 `EddyCurrent`(G = n₁²/Rm), 위 요크 → 접지 R0 = (1/3) n₁²/(L0 − Lp), 5다리는 R0 = n₁²/Lm).
+  기본값은 누설·Lm·Rm 모두 "Exclude"라 변환기 두 개가 직렬 (의존 상태) — `ElectromagneticConverter`, `FundamentalReluctance`,
+  `EddyCurrent`로 짠 시험 회로망이 돌아감을 확인했다. 권선 기준 임피던스 Z_b = V_w²/(S/3) (Y: V/√3, Δ: V), 권선 수 = V_w.
+  Δ1: 권선 k는 상 k → 다음 상 (a→b), Δ11: 상 k → 앞 상 (a→c). 기준해는 상태 [Φ_k, i1_k, i2_k]의 선형 DAE를 손으로 세운다
+  (−n₁Φ' + Lp i₁' = v₁, −n₂Φ' + Ls i₂' = v₂, n₁i₁ + n₂i₂ + RΦ + Le Φ' + R0 ΣΦ = 0; 맴돌이 Le > 0이면 M 정칙).
+  그다음 Three-Winding, Zigzag-Delta-Wye, Earthing, Phase-Shifting, Tap-Changing 변압기가 같은 틀을 쓴다.
+  남은 다른 블록은 대부분 문서 식이 없어 PC 블랙박스 측정이 먼저다 (Timer, Fully Differential Op-Amp, Simplified Generator,
+  DC-DC Converter 행동 모델). DC·AC Cable은 주파수 의존 (Dommel) 모델이라 미룸. Gate Multiplexer 5종은 벡터 포트라 미룸.
   Battery Single Particle은 PC `local/ssc/battery`에 평문 .ssc가 있다: PC가 자기 말로 사양을 `local\ssc\battery_specs`
-  (gitignore)에 쓰고 메시지로 보내게 한다 (원문 커밋 금지). Gate Multiplexer 5종은 벡터 포트라 미룸.
-  PC (브랜치 `claude/pc-electrical-311h-j`)가 311h·311i·311j Simscape 비교와 Average-Value Chopper·AC-DC 최소 전압 확인 중.
-  결과가 오면 CSV를 병합하고 차이를 고친다.
+  (gitignore)에 쓰고 메시지로 보내게 한다 (원문 커밋 금지).
+- 앞 묶음 311l: `src/lib_electrical/switch_selector.jl` (고른 기존 부품을 돌려주는 생성 함수, 자기 식 없음).
+- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성). 주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라
+  ns 시간 척도에서 rtol 1e-10이면 t = 0에서 실패한다. 시험은 시간 척도를 늘리거나 0에서 시작하는 사인 원천을 쓴다.
 - 앞 묶음 311j: `src/lib_electrical/power_loads_three_phase.jl` (두 블록 같은 식, P·Q를 매개변수 또는 입력으로).
   전압 측정 d·q 거르기와 전류 식은 311i와 같은 꼴 (가정). 같은 PR에서 PC 311g Simscape 기록 (T1 2.2e-10, T2 4.7e-10) 병합,
   한계 1e-9. Simscape 블록에는 보호 다이오드 "없음" 선택지가 없다 (`protection_diode=false`는 Nuri 확장).
 - 앞 묶음 311i: `src/lib_electrical/ac_dc_converter.jl` (행동 모델, 문서 식 그대로). 상태 [v_dx, v_qx, (P_AC), (V_DC)].
-  가정: 최소 교류 전압은 분모 하한, 기생 컨덕턴스는 +, −에서 접지.
+  기생 컨덕턴스는 교류 포트에서 접지 (311m에서 고침). 최소 전압 아래 분모 하한은 Nuri 확장 (Simscape는 멈춤).
 - 앞 묶음 311h: `src/lib_electrical/bidirectional_dc_dc.jl` (비절연형 + 이중 능동 브리지, `MutualInductor` 변압기).
   절연형 6스위치는 회로를 알 수 없어 없음. 기준해 = 311f 엔진 + 변압기 상태 (:M1, :M2).
-  주의: 변압기 1차와 직렬 인덕터를 두면 전류 상태 두 개가 같아야 하는 제약이 생기므로 넣지 않았다.
+  직렬 L은 L₁에 더하고 M은 그대로 둔다 (직렬 인덕터 부품을 따로 두면 전류 상태 두 개가 같아야 하는 제약이 생김).
 - 앞 묶음 311g: `src/lib_electrical/three_level_converter.jl` (NPC, 포트 6개 a, b, c, +, 0, −, 상마다 S1~S4 + 클램프 2).
   팔 안 게이트 순서와 클램프 연결은 PC Simscape로 확인됨. 주의: 게이트 전환 시각이 기록 시각과 겹치면 기록 값이 갈린다 (문턱 ±0.45로 피함).
 - 311g PR에서 PC Simscape (R2026a) 비교로 311d·311e·311f 13개 사례를 확인했다 (`benchmarks/matlab/lib_electrical_converters_simscape.m`,
@@ -134,7 +139,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311h B1~B3, 311i A1·A2, 311j P1~P3, 311k U1·U2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2, 311m H1~H5 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -258,11 +263,12 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311e One-, Two-, Four-Quadrant Chopper | 3 | PR #107 | 통과 (최대 3.3e-9) |
 | 311f Converter (Three-Phase), Rectifier (Three-Phase) | 2 | PR #114 | 통과 (정류기 1.9e-6, 인버터 5.9e-10) |
 | 311g Three-Level Converter (Three-Phase) | 1 | PR #122 | 통과 (최대 5.1e-10, T2는 Foundation 소자 회로) |
-| 311h Bidirectional DC-DC Converter | 1 | PR #125 | 대기 |
-| 311i AC-DC Converter (Three-Phase) | 1 | PR #127 | 대기 |
-| 311j Constant Power Load·Dynamic Load (Three-Phase) | 2 | PR #131 | 대기 |
+| 311h Bidirectional DC-DC Converter | 1 | PR #125 | 통과 (최대 2.6e-8, 311m에서 이중 능동 브리지 고친 뒤) |
+| 311i AC-DC Converter (Three-Phase) | 1 | PR #127 | 통과 (2.5e-10, 311m에서 기생 컨덕턴스 고친 뒤) |
+| 311j Constant Power Load·Dynamic Load (Three-Phase) | 2 | PR #131 | 통과 (8.4e-10) |
 | 311k Push-Pull Output | 1 | PR #134 | 대기 |
-| 311l Semiconductor Switch Selector (Switch) | 1 | 대기 | 해당 없음 (기존 블록을 고름) |
+| 311l Semiconductor Switch Selector (Switch) | 1 | PR #137 | 해당 없음 (기존 블록을 고름) |
+| 311m Average-Value Chopper | 1 | 대기 | 식은 PC 측정, 기록 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -294,8 +300,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - Converter·Rectifier (Three-Phase) (311f): 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드. 게이트 순서는 Simscape로 확인.
 - Push-Pull Output (311k): Quadratic 출력 모델. 원천 뒤집기·다이오드 꺼짐 컨덕턴스 가정.
 - Constant Power Load·Dynamic Load (Three-Phase) (311j): 개방 고장, 합성 3상 포트. 전압 측정 거르기 가정.
-- AC-DC Converter (Three-Phase) (311i): 합성 3상 포트, 주파수-시간 모의. 최소 교류 전압 동작 가정.
-- Bidirectional DC-DC Converter (311h): 절연형 6스위치, 등가 PWM 모델, Averaged Switch, 전하 동특성 다이오드. 회로 가정.
+- AC-DC Converter (Three-Phase) (311i): 합성 3상 포트, 주파수-시간 모의. 최소 교류 전압 아래는 Simscape가 멈춤 (Nuri는 분모 하한 확장).
+- Bidirectional DC-DC Converter (311h): 절연형 6스위치, 등가 PWM 모델, Averaged Switch, 전하 동특성 다이오드.
 - Three-Level Converter (311g): 합성 3상 포트, Averaged Switch, 열 포트, 전하 동특성 다이오드. 팔 안 게이트 순서 가정.
 - 초퍼 3종 (311e): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드, PWM 등가 모델, 열 포트. 회로 연결 가정.
 - Solenoid (311b): 열 포트. 멈춤 힘 식, 인덕턴스 상수 항 없음은 가정 (보고서).

@@ -1,18 +1,23 @@
 function model = lib_electrical_converters_simscape(output_folder, selected)
-% 작업 311d·311e·311f·311g: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+% 작업 311d~311j: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
 %   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
 %   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
 %   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
 %   T1, T2 Three-Level Converter (Three-Phase)         -> simscape_lib_electrical_three_level_converter_T1.csv, _T2.csv
+%   B1~B4 Bidirectional DC-DC Converter                -> simscape_lib_electrical_bidirectional_dc_dc_B1.csv ...
+%   A1, A2 AC-DC Converter (Three-Phase)               -> simscape_lib_electrical_ac_dc_converter_A1.csv, _A2.csv
+%   P1~P3 Constant Power Load, Dynamic Load            -> simscape_lib_electrical_power_loads_three_phase_P1.csv ...
 % 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
 %       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
 %       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
 %       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
-% 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter}_fixtures.jl과 같다.
+% 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter,
+% bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase}_fixtures.jl과 같다.
 % 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
 %   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
-%   T: [a상 부하 전류, + 원천 전류]
-% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000).
+%   T: [a상 부하 전류, + 원천 전류], B: [출력 쪽 전압, 원천 전류], A: [a상 전류, V_DC, 부하 전류], P: [a상, b상 전류]
+% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000),
+% A·P 50 µs. B3·B4만 ode23t, RelTol 1e-8, MaxStep 30 ns다.
 %
 % 포트 (R2026a 아이콘으로 확인):
 %   변환기·초퍼: LConn = [G, 1+, 1−], RConn = [2+, 2−]. 게이트가 2개 이상이면 G는 Gate Multiplexer의 묶음 포트다.
@@ -28,8 +33,17 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 % Three-Level Converter: G(1) + → u, G(2) u → 상, G(3) 상 → l, G(4) l → −. 클램프 다이오드는 0 → u, l → 0이다.
 % 이 블록의 diode_param에는 "없음"이 없다. protectiondiode.none을 억지로 넣으면 클램프 다이오드가 전하 동특성 모델로
 % 바뀐다. 그래서 T2 (보호 다이오드 없음)는 블록이 아니라 Foundation Switch 12개와 Diode 6개로 같은 회로를 조립한다.
+% Bidirectional DC-DC Converter (이중 능동 브리지): 매개변수 L, Rl은 1쪽 변압기 권선과 직렬이다. B3은 Nuri fixture처럼
+% 직렬 L이 없는 회로다 (L₁ = L₂ = 1 mH, k = 0.95). 블록의 L을 0에 가깝게 두면 풀이가 멈춘다. 그래서 L₁의 0.05 mH를 직렬
+% L로 옮긴다: L = 0.05 mH, T_L1 = 0.95 mH, T_k = 0.95/sqrt(0.95). 상호 인덕턴스와 1쪽 합이 같아 같은 회로다.
+% 다리는 (S1, S2), (S3, S4), (S5, S6), (S7, S8)이다. 2쪽 극성은 Nuri와 반대다: S1, S4, S5, S8을 켜면 2+에 음의 전압이
+% 유도된다. 그래서 B3 기록은 극성을 뒤집은 기준해와 1e-8로 맞고 지금 Nuri 모델과는 맞지 않는다.
+% AC-DC Converter의 기생 컨덕턴스는 교류 포트와 접지 사이에 있다. 직류 전류와 전력에는 들어가지 않는다.
+% B4는 fixture의 변압기에 직렬 L = 0.5 mH, Rl = 0.05 Ω을 넣은 것이다 (Nuri fixture에는 아직 없다).
+% Eight-Pulse: LConn = [G1~G8]. AC-DC: LConn = [Vref, a, b, c], RConn = [+, −]. Dynamic Load: LConn = [a, b, c, P, Q].
 
-names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2'};
+names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2', ...
+    'B1', 'B2', 'B3', 'B4', 'A1', 'A2', 'P1', 'P2', 'P3'};
 if nargin >= 2
     names = cellstr(selected);
 end
@@ -47,8 +61,8 @@ for k = 1:numel(names)
     out = sim(case_model);
     data = [out.tout(:), out.yout];
     file_id = fopen(fullfile(output_folder, csv_name(name)), 'w');
-    fprintf(file_id, 't_s,y1,y2\n');
-    fprintf(file_id, '%.17e,%.17e,%.17e\n', data');
+    fprintf(file_id, 't_s%s\n', sprintf(',y%d', 1:size(out.yout, 2)));
+    fprintf(file_id, [strjoin(repmat({'%.17e'}, 1, size(data, 2)), ',') '\n'], data');
     fclose(file_id);
     fprintf('%s: %d점을 썼다.\n', name, size(data, 1));
     clear cleanup
@@ -62,6 +76,12 @@ elseif name(1) == 'C'
     group = 'choppers';
 elseif name(1) == 'T'
     group = 'three_level_converter';
+elseif name(1) == 'B'
+    group = 'bidirectional_dc_dc';
+elseif name(1) == 'A'
+    group = 'ac_dc_converter';
+elseif name(1) == 'P'
+    group = 'power_loads_three_phase';
 else
     group = 'three_phase_converters';
 end
@@ -87,6 +107,21 @@ elseif name(1) == 'C'
     stop_s = 3e-3;
     steps = 60;
     maximum_step_s = 1e-6;
+elseif name(1) == 'B'
+    blocks = bidirectional_blocks(name);
+    stop_s = 3e-3;
+    steps = 60;
+    maximum_step_s = 1e-6;
+elseif name(1) == 'A'
+    blocks = ac_dc_blocks(name);
+    stop_s = 0.1;
+    steps = 400;
+    maximum_step_s = 5e-5;
+elseif name(1) == 'P'
+    blocks = power_load_blocks(name);
+    stop_s = 0.06;
+    steps = 300;
+    maximum_step_s = 5e-5;
 else
     if name(1) == 'T'
         blocks = three_level_blocks(name);
@@ -103,6 +138,10 @@ set_param(model, 'StopTime', num2str(stop_s, 17), 'Solver', 'ode15s', 'RelTol', 
     'OutputTimes', sprintf('linspace(0, %.17g, %d)', stop_s, steps + 1), 'SaveOutput', 'on', ...
     'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', 'TimeSaveName', 'tout', ...
     'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
+if strcmp(name, 'B3') || strcmp(name, 'B4')
+    % 이중 능동 브리지는 ode15s와 RelTol 1e-10에서 걸음이 최소값에 묶여 멈춘다.
+    set_param(model, 'Solver', 'ode23t', 'RelTol', '1e-8', 'AbsTol', '1e-10', 'MaxStep', '3e-8');
+end
 end
 
 % ---------------------------------------------------------------------------------------------------------------
@@ -340,6 +379,134 @@ for k = 1:3
         {['ClampLower_' phase], [E 'Diode'], diode_values, {'L1', lower, 'R1', 'z'}}
         }]; %#ok<AGROW>
 end
+end
+
+function blocks = bidirectional_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+sine = 'fl_lib/Physical Signals/Sources/PS Sine Wave';
+package = 'ee.semiconductors.converters.dcdc_converters.bidirectional.';
+capacitors = {'C1', '1e-4', 'R1', '0.01', 'C2', '1e-4', 'R2', '0.01', 'vc1_specify', 'on', 'vc1_priority', 'High', ...
+    'vc1', '0', 'vc2_specify', 'on', 'vc2_priority', 'High', 'vc2', '0'};
+if name(2) <= '2'
+    parameters = [{'SourceFile', [package 'nonisolated']}, switch_parameters('ideal'), diode_parameters(), capacitors, ...
+        {'L', '1e-3', 'Rl', '0.05', 'iL_specify', 'on', 'iL_priority', 'High', 'iL', '0'}];
+    blocks = gate_blocks({'gate', 'complement'});
+else
+    series = {'L', '0.05e-3', 'Rl', '0', 'T_L1', '0.95e-3', 'T_L2', '1e-3', 'T_k', '0.95/sqrt(0.95)'};
+    if strcmp(name, 'B4')
+        series = {'L', '0.5e-3', 'Rl', '0.05', 'T_L1', '1e-3', 'T_L2', '1e-3', 'T_k', '0.95'};
+    end
+    high = {'Ron_hv', '1e-3', 'Rds_hv', '1e-3', 'Goff_hv', '1e-5', 'Vth_hv', '6'};
+    low = {'Ron_lv', '1e-3', 'Rds_lv', '1e-3', 'Goff_lv', '1e-5', 'Vth_lv', '6'};
+    parameters = [{'SourceFile', [package 'dab']}, high, low, diode_parameters(), capacitors, series];
+    % 1쪽 [G, 반대, 반대, G], 2쪽은 0.6 rad 늦춘 [G', 반대', 반대', G'].
+    blocks = {
+        {'Gate', sine, sine_parameters('10', '7', '1e4', '0'), {'R1', 'gate'}}
+        {'Complement', sine, sine_parameters('-10', '5', '1e4', '0'), {'R1', 'complement'}}
+        {'GateLate', sine, sine_parameters('10', '7', '1e4', '-0.6'), {'R1', 'late'}}
+        {'ComplementLate', sine, sine_parameters('-10', '5', '1e4', '-0.6'), {'R1', 'late_complement'}}
+        {'Gates', converter_library(['Eight-Pulse Gate' newline 'Multiplexer']), {}, {'R1', 'G', ...
+            'L1', 'gate', 'L2', 'complement', 'L3', 'complement', 'L4', 'gate', ...
+            'L5', 'late', 'L6', 'late_complement', 'L7', 'late_complement', 'L8', 'late'}}
+        };
+end
+if strcmp(name, 'B2')
+    supply_V = '12';
+    load_Ohm = '20';
+    source_port = 'p2';
+    output_port = 'p1';
+else
+    supply_V = '48';
+    load_Ohm = '5';
+    source_port = 'p1';
+    output_port = 'p2';
+end
+blocks = [blocks; {
+    {'Supply', 'fl_lib/Electrical/Electrical Sources/DC Voltage Source', {'v0', supply_V}, {'L1', 's', 'R1', 'ground'}}
+    {'SupplyR', [E 'Resistor'], {'R', '0.1'}, {'L1', 's', 'R1', 'r'}}
+    {'SupplyCurrent', [M 'Current Sensor'], {}, {'L1', 'r', 'R2', source_port, 'R1', 'y2'}}
+    {'Converter', converter_library('Bidirectional DC-DC Converter'), parameters, ...
+        {'L1', 'G', 'L2', 'p1', 'L3', 'ground', 'R1', 'p2', 'R2', 'ground'}}
+    {'Load', [E 'Resistor'], {'R', load_Ohm}, {'L1', output_port, 'R1', 'ground'}}
+    {'OutputVoltage', [M 'Voltage Sensor'], {}, {'L1', output_port, 'R2', 'ground', 'R1', 'y1'}}
+    }];
+end
+
+% 균형 3상 이상 전압원. a상 위상은 phase_rad, 순서는 a, b (−120°), c (+120°)다. 마디 이름은 sa, sb, sc다.
+function blocks = balanced_source_blocks(line_rms_V, phase_rad)
+phases = {'a', 'b', 'c'};
+offsets = {'0', '-2*pi/3', '2*pi/3'};
+blocks = {};
+for k = 1:3
+    parameters = {'amp', sprintf('%s*sqrt(2/3)', line_rms_V), 'shift_unit', 'rad', ...
+        'shift', sprintf('%s + %s', phase_rad, offsets{k}), 'frequency', '60'};
+    blocks = [blocks; {{['Source_' phases{k}], 'fl_lib/Electrical/Electrical Sources/AC Voltage Source', parameters, ...
+        {'L1', ['s' phases{k}], 'R1', 'ground'}}}]; %#ok<AGROW>
+end
+end
+
+function blocks = ac_dc_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+P = 'fl_lib/Physical Signals/Sources/';
+common = {'port_option', 'ee.enum.threePhasePort.expanded', 'FRated', '60', 'Vline_rms_min', '80', 'tauVac', '0.01', ...
+    'Vline_rms_ini', '100', 'Vang_ini', '0', 'gmin', '1e-6'};
+if strcmp(name, 'A1')
+    parameters = [common, {'droop', '1', 'Vdc_dynamics', 'ee.enum.converters.dynamics.yes', 'tauVdc', '0.02', ...
+        'Vdc_ini', '100', 'power_dynamics', 'ee.enum.converters.powerDynamics.yes', 'tauP', '0.01', 'P_ini', '1e3'}];
+    reference = {'Reference', [P 'PS Constant'], {'constant', '120'}, {'R1', 'vref'}};
+    load_Ohm = '10';
+else
+    parameters = [common, {'droop', '0.5', 'Vdc_dynamics', 'ee.enum.converters.dynamics.no', ...
+        'power_dynamics', 'ee.enum.converters.powerDynamics.no'}];
+    reference = {'Reference', [P 'PS Sine Wave'], sine_parameters('20', '100', '5', '0'), {'R1', 'vref'}};
+    load_Ohm = '20';
+end
+blocks = [balanced_source_blocks('110', '0.3'); {
+    reference
+    {'Current', [M 'Current Sensor'], {}, {'L1', 'sa', 'R2', 'a', 'R1', 'y1'}}
+    {'Converter', converter_library(['AC-DC Converter' newline '(Three-Phase)']), parameters, ...
+        {'L1', 'vref', 'L2', 'a', 'L3', 'sb', 'L4', 'sc', 'R1', 'p', 'R2', 'ground'}}
+    {'DcVoltage', [M 'Voltage Sensor'], {}, {'L1', 'p', 'R2', 'ground', 'R1', 'y2'}}
+    {'LoadCurrent', [M 'Current Sensor'], {}, {'L1', 'p', 'R2', 'l', 'R1', 'y3'}}
+    {'Load', [E 'Resistor'], {'R', load_Ohm}, {'L1', 'l', 'R1', 'ground'}}
+    }];
+end
+
+function blocks = power_load_blocks(name)
+M = 'fl_lib/Electrical/Electrical Sensors/';
+P = 'fl_lib/Physical Signals/Sources/';
+common = {'port_option', 'ee.enum.threePhasePort.expanded', 'FRated', '60', 'Vline_rms_min', '100', 'tau', '0.01', ...
+    'Vline_rms_ini', '200', 'Vang_ini', '0'};
+line_V = '220';
+if strcmp(name, 'P3')
+    line_V = '80';
+end
+blocks = [balanced_source_blocks(line_V, '0.4'); {
+    {'CurrentA', [M 'Current Sensor'], {}, {'L1', 'sa', 'R2', 'a', 'R1', 'y1'}}
+    {'CurrentB', [M 'Current Sensor'], {}, {'L1', 'sb', 'R2', 'b', 'R1', 'y2'}}
+    }];
+if strcmp(name, 'P1')
+    % 전력 단위는 블록 기본값 kW, kV·A다.
+    parameters = [common, {'active_power', '2', 'reactive_power', '0.8', 'gmin', '1e-6'}];
+    blocks = [blocks; {{'Load', ['ee_lib/Passive/Constant Power Load' newline '(Three-Phase)'], parameters, ...
+        {'L1', 'a', 'L2', 'b', 'L3', 'sc'}}}];
+    return
+end
+if strcmp(name, 'P2')
+    active = {'Active', [P 'PS Sine Wave'], sine_parameters('500', '1500', '5', '0'), {'R1', 'active'}};
+    reactive_VAr = '-300';
+else
+    active = {'Active', [P 'PS Constant'], {'constant', '1000'}, {'R1', 'active'}};
+    reactive_VAr = '400';
+end
+blocks = [blocks; {
+    active
+    {'Reactive', [P 'PS Constant'], {'constant', reactive_VAr}, {'R1', 'reactive'}}
+    {'Load', ['ee_lib/Passive/Dynamic Load' newline '(Three-Phase)'], [common, {'gmin', '0'}], ...
+        {'L1', 'a', 'L2', 'b', 'L3', 'sc', 'L4', 'active', 'L5', 'reactive'}}
+    }];
 end
 
 % ---------------------------------------------------------------------------------------------------------------

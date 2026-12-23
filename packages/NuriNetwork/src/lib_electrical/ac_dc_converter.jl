@@ -22,10 +22,11 @@ I_DC는 + 포트에서 나가 − 포트로 들어오는 전류 (내부 미지�
 [v_dx, v_qx, (P_AC), (V_DC)]이고 시작값은 v_dx = V̂ cos φ₀, v_qx = V̂ sin φ₀ (V̂ = √(2/3) V_init, 선간 실효값에서
 상 진폭), P_AC = initial_power_W, V_DC = initial_dc_voltage_V다.
 
-가정 (문서에 식이 없음):
-- 최소 교류 전압: 분모 v_dx² + v_qx²를 (√(2/3) V_min)²로 아래를 자른다 (0 나누기 방지). 문서는 "이 값 아래에서는
-  직류 출력을 내지 않는다"라고만 한다.
-- 기생 컨덕턴스는 +, − 포트에서 접지로 둔다 (교류 쪽 전류는 식으로 정해진다).
+기생 컨덕턴스 G는 교류 a, b, c 포트에서 접지로 있다 (i_k에 G v_k를 더함, 직류 식에는 없음).
+PC Simscape (R2026a) 비교로 확인했다 (A1, A2 4e-12).
+
+최소 교류 전압: Simscape는 거르기 전 교류 선간 실효값이 V_min 이하이면 풀이를 오류로 멈춘다. Nuri는 멈추지 않고
+분모 v_dx² + v_qx²를 (√(2/3) V_min)²로 아래를 자른다 (블록에 없는 확장, 0 나누기 방지).
 """
 struct ACDCConverterThreePhase <: Component
     droop_V_per_A::Float64
@@ -111,11 +112,12 @@ end
         add_jacobian!(jacobian, row, row, component.droop_V_per_A)
     end
     stamp_across_difference!(jacobian, view, 1, 4, 5)
-    # I_DC는 +에서 나가고 −로 들어온다. 기생 컨덕턴스는 +, −에서 접지로.
+    # I_DC는 +에서 나가고 −로 들어온다.
     add_flow!(residual, view, 4, -current_A)
     add_flow!(residual, view, 5, current_A)
     stamp_internal_flow!(jacobian, view, 4, 5, 1, -1.0)
-    for port in (4, 5)
+    # 기생 컨덕턴스는 교류 a, b, c 포트에서 접지로 (PC Simscape 확인).
+    for port in 1:3
         add_flow!(residual, view, port, component.parasitic_conductance_S * across(point, view, port))
         add_jacobian!(jacobian, port_node(view, port), port_node(view, port), component.parasitic_conductance_S)
     end
