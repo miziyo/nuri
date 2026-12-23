@@ -1,4 +1,4 @@
-# 115, 117. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
+# 115, 117, 119. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
 # 관의 벽은 격자와 맞지 않는다. 포트는 STEP 면 번호로 고른다.
 module InternalFlowBenchmark
 
@@ -233,11 +233,12 @@ end
     @test abs(result.flow_phase) < 3
     @test abs(result.friction) < 0.05
 
-    result = rotating_cylinder(10)
-    @printf("INTERNAL_FLOW I6 rotating cylinder gap/h=10 inner_torque=%.4f outer_torque=%.4f\n", result.inner, result.outer)
-    # 안쪽 원통의 오차는 칸을 줄여도 고르게 줄지 않는다 (틈에 칸 6~14개에서 3~7 %, 보고서 117).
-    @test abs(result.inner) < 0.08
-    @test abs(result.outer) < 0.03
+    for cells in (6, 10)
+        result = rotating_cylinder(cells)
+        @printf("INTERNAL_FLOW I6 rotating cylinder gap/h=%d inner_torque=%.4f outer_torque=%.4f\n", cells, result.inner, result.outer)
+        @test abs(result.inner) < 0.03
+        @test abs(result.outer) < 0.03
+    end
 end
 
 end
