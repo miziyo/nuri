@@ -112,12 +112,19 @@ register_network_component!("fluids_pipe_il", fluid_case_constructor(FluidsPipeI
 register_network_component!("fluids_pipe_tl", fluid_case_constructor(FluidsPipeTL), identity_case_mapping((
         :segments, :length_m, :geometry, :diameter_m, :inner_diameter_m, :outer_diameter_m, :width_m, :height_m,
         :major_axis_m, :minor_axis_m, :side_length_m, :vertex_angle_deg, :area_m2, :hydraulic_diameter_m,
-        :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :laminar_nusselt,
-        :elevation_gain_m, :gravity_m_s2, :friction, :local_resistance, :loss_coefficient, :nominal_mass_flow_kg_s,
-        :nominal_pressure_drop_Pa, :reversal_mass_flow_kg_s, :reynolds_table, :friction_factor_table,
-        :dynamic_compressibility, :fluid_inertia, :initial_pressure_Pa, :initial_temperature_K,
-        :initial_mass_flow_kg_s));
-    symbol_keywords=(:geometry, :friction, :local_resistance))
+        :added_length_m, :roughness_spec, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor,
+        :laminar_nusselt, :elevation_gain_m, :gravity_m_s2, :friction, :local_resistance, :loss_coefficient,
+        :nominal_mass_flow_kg_s, :nominal_pressure_drop_Pa, :reversal_mass_flow_kg_s, :reynolds_table,
+        :friction_factor_table, :heat_transfer, :dittus_boelter_coefficient, :dittus_boelter_reynolds_power,
+        :dittus_boelter_prandtl_power, :colburn_reynolds_table, :colburn_factor_table, :nusselt_reynolds_table,
+        :nusselt_prandtl_table, :nusselt_table, :heat_nominal_mass_flow_kg_s, :heat_nominal_inlet_temperature_K,
+        :heat_nominal_outlet_temperature_K, :heat_nominal_wall_temperature_K, :wall, :area_gain_m2_Pa,
+        :gauge_pressure_table_Pa, :area_gain_table_m2, :diameter_gain_m_Pa, :wall_thickness_m, :youngs_modulus_Pa,
+        :poisson_ratio, :stress_table_Pa, :strain_table, :wall_time_constant_s, :thermal_expansion,
+        :wall_expansion_1_K, :wall_reference_temperature_K, :dynamic_compressibility, :fluid_inertia,
+        :initial_pressure_Pa, :initial_temperature_K, :initial_mass_flow_kg_s, :nominal_pressure_Pa,
+        :nominal_temperature_K));
+    symbol_keywords=(:geometry, :friction, :local_resistance, :roughness_spec, :heat_transfer, :wall))
 register_network_component!("partially_filled_pipe_il", fluid_case_constructor(PartiallyFilledPipeIL),
     identity_case_mapping((
         :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2,
