@@ -208,10 +208,21 @@ function reference_problem(name)
         else
             heat_W = tabulated_heat(rise_K)
         end
-        dx[1] = (HEATSINK_W - heat_W) / capacity
+        # 바꿈 19: 저항 1/G의 0.1 %는 C와 질량 사이, 99.9 %는 질량과 공기 사이에 있다. 상태는 질량 온도다.
+        dx[1] = (HEATSINK_W - heat_W / 0.999) / capacity
         return nothing
     end
-    output5(x, t) = [x[1]]
+    function output5(x, t)
+        rise_K = max(x[1] - AMBIENT_K, 1e-60)
+        if name == "H5"
+            heat_W = rectangular_heat(rise_K)
+        elseif name == "H6"
+            heat_W = datasheet_forced_heat(rise_K, abs(SPEED_AMPLITUDE_M_S * sin(2pi * t / 600)))
+        else
+            heat_W = tabulated_heat(rise_K)
+        end
+        return [x[1] + 1e-3 * HEATSINK_W * rise_K / heat_W]
+    end
     return heatsink!, [AMBIENT_K], output5
 end
 

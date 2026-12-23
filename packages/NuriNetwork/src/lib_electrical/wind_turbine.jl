@@ -7,15 +7,17 @@
     WindTurbineMechanical(; radius_m=80, pitch_angles_deg=[0, 3, 5, 10, 20, 90],
                           tip_speed_ratios=[0, 2, 4, 6, 8, 10, 12, 14, 15], power_coefficients=…,
                           wind_speed_threshold_m_s=0.01, speed_threshold_rad_s=0.01, air_density_kg_m3=1.225,
-                          include_inertia=false, inertia_kg_m2=0.1, damping_N_m_s_rad=0, initial_speed_rad_s=0)
+                          include_inertia=false, inertia_kg_m2=0.1, damping_N_m_s_rad=0, initial_speed_rad_s=0,
+                          torque_smoothing=:root)
 
 Wind Turbine (Mechanical)다. 포트 R (축, 기준 대비 회전 속도 ω), 입력 (V 바람 속도 [m/s], β 날개 각 [deg]).
 
     λ_s = r ω V/(V² + V_thr²),   C_p = 표(β, λ_s) (이중 선형, 범위 밖은 끝 값),
-    P_s = ½ C_p ρ π r² (V² + V_thr²)^{3/2},   T_a = P_s ω/(ω² + ω_thr²)
+    P_s = ½ C_p ρ π r² (V² + V_thr²)^{3/2},   T_a = P_s/√(ω² + ω_thr²)
 
 T_a는 바람이 축을 돌리는 토크다. 관성이 없으면 축에 T_a − B ω를 준다. 관성이 있으면 상태 ω와 축이 주는 토크 τ로
-J dω/dt = T_a − B ω + τ다. 문서는 토크 매끄럽게 하기 식을 쓰지 않아 T_a의 ω/(ω² + ω_thr²) 꼴은 가정이다 (보고서).
+J dω/dt = T_a − B ω + τ다. `torque_smoothing=:root` (기본)는 Simscape 기록과 맞는 꼴이다 (docs/problems/173 23번).
+`:ratio`는 예전 가정 T_a = P_s ω/(ω² + ω_thr²)다.
 기본 C_p 표는 문서가 β = 0 행과 마지막 행만 보여 주므로 그 두 행에서 β로 선형 보간한 표다 (보고서).
 """
 struct WindTurbineMechanical <: Component
@@ -30,6 +32,7 @@ struct WindTurbineMechanical <: Component
     inertia_kg_m2::Float64
     damping_N_m_s_rad::Float64
     initial_speed_rad_s::Float64
+    root_smoothing::Bool
 end
 
 const WIND_TURBINE_FIRST_ROW = [0.0010, 0.0161, 0.1446, 0.3865, 0.5009, 0.4404, 0.2545, 0.0002, -0.1384]
@@ -49,7 +52,10 @@ function WindTurbineMechanical(; radius_m=80, pitch_angles_deg=[0, 3, 5, 10, 20,
                                tip_speed_ratios=[0, 2, 4, 6, 8, 10, 12, 14, 15],
                                power_coefficients=wind_turbine_default_table(), wind_speed_threshold_m_s=0.01,
                                speed_threshold_rad_s=0.01, air_density_kg_m3=1.225, include_inertia=false,
-                               inertia_kg_m2=0.1, damping_N_m_s_rad=0, initial_speed_rad_s=0)
+                               inertia_kg_m2=0.1, damping_N_m_s_rad=0, initial_speed_rad_s=0, torque_smoothing=:root)
+    if torque_smoothing ∉ (:root, :ratio)
+        throw(ArgumentError("torque_smoothing must be :root or :ratio"))
+    end
     pitches = ee_increasing_points(pitch_angles_deg, :pitch_angles_deg)
     ratios = ee_increasing_points(tip_speed_ratios, :tip_speed_ratios)
     table = ee_table_matrix(power_coefficients)
@@ -65,7 +71,7 @@ function WindTurbineMechanical(; radius_m=80, pitch_angles_deg=[0, 3, 5, 10, 20,
         ee_positive_parameter(air_density_kg_m3, :air_density_kg_m3), Bool(include_inertia),
         ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2),
         ee_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad),
-        finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s))
+        finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s), torque_smoothing === :root)
 end
 
 port_domains(::WindTurbineMechanical) = (MechanicalRotational,)
@@ -117,8 +123,13 @@ function wind_turbine_torque_N_m(turbine::WindTurbineMechanical, wind_m_s, pitch
     coefficient, coefficient_rate = wind_turbine_power_coefficient(turbine, pitch_deg, ratio)
     power_scale = 0.5 * turbine.air_density_kg_m3 * pi * turbine.radius_m^2 * wind_square^1.5
     speed_square = speed_rad_s^2 + turbine.speed_threshold_rad_s^2
-    factor = speed_rad_s / speed_square
-    factor_rate = (turbine.speed_threshold_rad_s^2 - speed_rad_s^2) / speed_square^2
+    if turbine.root_smoothing
+        factor = 1 / sqrt(speed_square)
+        factor_rate = -speed_rad_s / speed_square^1.5
+    else
+        factor = speed_rad_s / speed_square
+        factor_rate = (turbine.speed_threshold_rad_s^2 - speed_rad_s^2) / speed_square^2
+    end
     torque = power_scale * coefficient * factor
     rate = power_scale * (coefficient_rate * ratio_rate * factor + coefficient * factor_rate)
     return torque, rate
