@@ -30,11 +30,18 @@ function file_list(project::Project, input)
             if total <= limit
                 push!(found, record("path" => path, "kind" => file_kind, "has_shape" => file_kind in ("shape", "model") || occursin(r"^\s*\[+(geometry|part)\b"m, text),
                                     "is_diagram" => file_kind == "case" && occursin(r"^\s*solver\s*=\s*[\"']system[\"']"m, text),
+                                    "shape_file" => file_kind == "case" ? shape_file(text) : "",
                                     "size_bytes" => filesize(joinpath(folder, name))))
             end
         end
     end
     return record("project" => basename(project.root), "files" => found, "total" => total)
+end
+
+# 케이스가 쓰는 형상 파일 하나. 없으면 빈 글이다.
+function shape_file(text)
+    found = match(r"^\s*(?:step|stl)\s*=\s*([\"'])(.+?)\1"m, text)
+    return found === nothing ? "" : String(found.captures[2])
 end
 
 short_text(path) = isfile(path) && filesize(path) < 2^20 ? file_text(path) : ""
