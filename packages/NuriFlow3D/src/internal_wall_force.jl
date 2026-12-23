@@ -129,22 +129,20 @@ in_reach(height, distance, margin, h) = distance > 0 && height > 0 && abs(height
 # 벽에서의 속도 기울기. 모서리에서는 옆 벽에 더 가까운 점의 속도가 이 벽의 기울기를 흐리므로 더 좁은 한계를 쓴다.
 function fit_slope(lookup, center, frame, d::Integer)
     grid = lookup.grid
-    return fit_weights(grid, center, frame, grid.h, :slope) do cell
-        has_velocity(lookup, cell, d) || return nothing
-        position = face_center(grid, cell, d)
+    return fit_weights(cell -> face_center(grid, cell, d), grid, center, frame, grid.h, :slope) do cell, height
+        has_velocity(lookup, cell, d) || return NaN
         distance = patch_distance(lookup, cell, d)
-        in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * grid.h, grid.h) ? (position, distance) : nothing
+        return in_reach(height, distance, 0.5 * grid.h, grid.h) ? distance : NaN
     end
 end
 
 # 벽 위의 압력
 function fit_pressure(lookup, center, frame)
     grid = lookup.grid
-    return fit_weights(grid, center, frame, grid.h, :value) do cell
-        has_pressure(lookup, cell) || return nothing
-        position = cell_center(grid, cell)
+    return fit_weights(cell -> cell_center(grid, cell), grid, center, frame, grid.h, :value) do cell, height
+        has_pressure(lookup, cell) || return NaN
         distance = center_distance(lookup, cell)
-        in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * grid.h, grid.h) ? (position, distance) : nothing
+        return in_reach(height, distance, 2 * grid.h, grid.h) ? distance : NaN
     end
 end
 
@@ -188,8 +186,9 @@ patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLook
 
 # 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 y³을 뺀 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
 # `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다. `:wall_value`는 벽에서의 기울기가 0인 (또는 미리 뺀) 양의 벽 위의 값이다.
-# `sample(cell)`은 (위치, 벽까지의 거리) 또는 `nothing`이다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
-function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
+# `place(cell)`은 값이 있는 위치다. `distance_at(cell, 평면에서 잰 높이)`는 벽까지의 거리이고, 쓰지 않을 점이면 NaN이다.
+# 거리를 찾는 데 시간이 많이 들므로 먼 점은 거리를 묻기 전에 뺀다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
+function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
     focus = sub3(center, scale3(frame[3], (quantity == :slope ? 1.0 : 1.5) * h))
     middle = ntuple(a -> clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
     cells = CartesianIndex{3}[]
@@ -197,34 +196,83 @@ function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quanti
     importance = Float64[]
     for shift in CartesianIndices((-2:2, -2:2, -2:2))
         cell = CartesianIndex(middle) + shift
-        found = sample(cell)
-        if found === nothing
-            continue
-        end
-        position, distance = found
+        position = place(cell)
         range = norm3(sub3(position, focus)) / h
         if range > 2.5
             continue
         end
-        y = distance / h
         offset = sub3(position, center)
+        distance = distance_at(cell, -dot3(offset, frame[3]))
+        if isnan(distance)
+            continue
+        end
+        y = distance / h
         s, t = dot3(offset, frame[1]) / h, dot3(offset, frame[2]) / h
         push!(cells, cell)
-        push!(rows, quantity == :slope ? (y, y^2, y^3, y * s, y * t) : (1.0, quantity == :value ? y : y^2, 0.0, s, t))
+        push!(rows, fit_terms(quantity, y, s, t))
         push!(importance, exp(-range^2 / 2))
     end
     if isempty(cells)
         return Pair{CartesianIndex{3}, Float64}[], 1.0
     end
     matrix = [rows[row][column] for row in eachindex(rows), column in 1:5]
-    # 좁은 틈에서 점이 모자라면 `pinv`가 가장 작은 계수를 고른다.
-    penalty = [0.0 0.0 CUBIC_PENALTY 0.0 0.0]
-    weights = view(pinv([sqrt.(importance) .* matrix; penalty]; rtol=1e-6), 1, 1:length(cells)) .* sqrt.(importance)
+    root = sqrt.(importance)
+    weights = first_coefficient_weights([root .* matrix; 0.0 0.0 CUBIC_PENALTY 0.0 0.0])[1:length(cells)] .* root
     fit_error = maximum(column -> abs(dot(weights, view(matrix, :, column)) - (column == 1)), (1, 2, 4, 5))
     if quantity == :slope
         weights = weights ./ h
     end
     return [cell => weight for (cell, weight) in zip(cells, weights)], fit_error
+end
+
+# 맞춤 식의 항. 첫 항의 계수가 찾는 값이다.
+function fit_terms(quantity::Symbol, y::Float64, s::Float64, t::Float64)
+    if quantity == :slope
+        return (y, y * y, y * y * y, y * s, y * t)
+    end
+    return (1.0, quantity == :value ? y : y * y, 0.0, s, t)
+end
+
+const WELL_CONDITIONED_LIMIT = 1e5
+
+"""
+    first_coefficient_weights(matrix) -> Vector{Float64}
+
+최소 제곱 해의 첫 계수를 재는 가중치. `pinv(matrix; rtol=1e-6)`의 첫 줄과 같다.
+열이 서로 독립이면 (조건수의 위 한계가 `WELL_CONDITIONED_LIMIT`보다 작으면) QR 분해로 더 빨리 구한다.
+좁은 틈에서 점이 모자라면 `pinv`가 가장 작은 계수를 고른다.
+"""
+function first_coefficient_weights(matrix::Matrix{Float64})
+    row_count, column_count = size(matrix)
+    basis = copy(matrix)
+    upper = zeros(column_count, column_count)
+    independent = row_count >= column_count
+    for column in 1:column_count
+        # 수정 그람-슈미트. 앞 열의 방향을 하나씩 뺀다.
+        for earlier in 1:(column - 1)
+            shared = sum(row -> basis[row, earlier] * basis[row, column], 1:row_count)
+            upper[earlier, column] = shared
+            for row in 1:row_count
+                basis[row, column] -= shared * basis[row, earlier]
+            end
+        end
+        size_left = sqrt(sum(row -> basis[row, column]^2, 1:row_count))
+        upper[column, column] = size_left
+        if size_left == 0
+            independent = false
+            break
+        end
+        for row in 1:row_count
+            basis[row, column] /= size_left
+        end
+    end
+    if independent
+        inverse = inv(UpperTriangular(upper))
+        if norm(upper) * norm(inverse) < WELL_CONDITIONED_LIMIT
+            return basis * inverse[1, :]
+        end
+    end
+    return pinv(matrix; rtol=1e-6)[1, :]
 end
 
 """

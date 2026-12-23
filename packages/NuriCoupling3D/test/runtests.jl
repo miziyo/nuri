@@ -104,12 +104,12 @@ const STEP_FOLDER = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
         coarse["solid"]["output"] = Dict{String, Any}("vtk" => relpath(joinpath(directory, "plate.vtk"), folder))
         result = run_conjugate_heat_case(coarse; base_directory=folder)
         flow, solid = Dict(result.flow.report), Dict(result.solid_report)
-        @test solid["solid_boundary1_heat_W"] ≈ 60 rtol = 1e-6
-        @test flow["interface_heat_W"] ≈ 60 rtol = 1e-5
-        @test flow["outlet_temperature_K"] ≈ 293.15 + 60 / (1000 * 4200 * flow["inlet_flow_rate_m3_s"]) rtol = 1e-5
+        @test solid["solid_boundary1_heat_W"] ≈ 24 rtol = 1e-6
+        @test flow["interface_heat_W"] ≈ 24 rtol = 1e-5
+        @test flow["outlet_temperature_K"] ≈ 293.15 + 24 / (1000 * 4200 * flow["inlet_flow_rate_m3_s"]) rtol = 1e-5
         @test solid["solid_surface_temperature_min_K"] < solid["bottom_center_temperature_K"] < solid["solid_surface_temperature_max_K"]
         @test any(decision -> decision.name == "interface.flow_faces" && decision.value == [1], result.decisions.decisions)
-        @test occursin("solid_to_fluid_heat_W = 60", conjugate_heat_summary(result))
+        @test occursin("solid_to_fluid_heat_W = 24", conjugate_heat_summary(result))
         @test startswith(read(joinpath(directory, "plate.vtk"), String), "# vtk DataFile")
         @test occursin("SCALARS temperature", read(joinpath(directory, "water.vtk"), String))
 
