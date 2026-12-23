@@ -53,6 +53,14 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .area[data-area="top"], .area[data-area="bottom"] { height: var(--area-size); }
 .area[data-area="left"] { grid-area: left; border-right: 1px solid var(--line); }
 .area[data-area="right"] { grid-area: right; border-left: 1px solid var(--line); }
+/* 그릴 평면과 그려 둔 스케치. 누르는 것은 3D 보기가 받는다. */
+.guide-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.guide-lines .plane { fill: var(--accent); fill-opacity: .16; stroke: var(--accent); stroke-width: 1.5; }
+.guide-lines text { fill: var(--text); stroke: var(--panel); stroke-width: 3; paint-order: stroke; }
+.guide-lines .drawn { fill: none; stroke: var(--sketch); stroke-width: 2.5; stroke-linejoin: round; }
+.guide-lines .drawn.chosen { stroke: var(--face-selected); stroke-width: 3.5; }
+.guide-bar { position: absolute; top: var(--space); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2 * var(--space)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(var(--space) * .5); padding: calc(var(--space) * .5) var(--space); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--corner); }
+.is-sketching .guide-bar { display: none; }
 /* 스케치: 3D 보기 위에 겹친다. 이름표와 단추 말고는 누르는 것을 3D 보기로 보낸다. */
 .is-sketching canvas { opacity: .45; }
 .is-sketching .axes, .is-sketching > .label, .is-sketching .arrows, .is-sketching .message { display: none; }
@@ -99,7 +107,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .area[data-area="bottom"] > .grip { bottom: auto; top: -4px; height: 7px; cursor: ns-resize; }
 
 .panel { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--panel); }
-#panel-model:not(.sized) { flex-grow: 2; }
+#panel-model:not(.sized) { flex-grow: 5; }
 #panel-feature:not(.sized) { flex-grow: 3; }
 #panel-model .state { position: sticky; top: calc(-1 * var(--space)); z-index: 1; padding-top: var(--space); margin-top: calc(-1 * var(--space)); background: var(--panel); }
 .panel.sized { flex: 0 1 var(--panel-size); }
@@ -139,6 +147,18 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .group .group { padding-bottom: 0; }
 .row.tight > .name { flex: 0 1 7em; overflow-wrap: anywhere; }
 .row.tight > input.grow { flex: 1 1 4em; }
+/* 작업의 이력 */
+.feature.off, .feature.later { opacity: .55; }
+.feature.off .name { text-decoration: line-through; }
+.feature.affected { outline: 2px solid var(--warning); outline-offset: -2px; border-radius: var(--corner); }
+.list .here button { width: auto; }
+.list .feature button { width: auto; border-color: var(--line); }
+.list .feature .row.tight > button { border-color: transparent; }
+.list .feature .row.tight > button.grow { flex: 1 1 0; }
+.list .feature > .row:not(.tight) { gap: calc(var(--space) * .4); padding: calc(var(--space) * .4) 0 calc(var(--space) * .8) calc(var(--space) * 2.5); }
+.list .feature > .row:not(.tight) button { background: var(--panel); }
+.here { display: flex; flex-direction: column; gap: calc(var(--space) * .4); padding: calc(var(--space) * .5) 0; border-top: 2px solid var(--accent); }
+.here .main { background: var(--accent); color: var(--accent-text); }
 .line { display: grid; grid-template-columns: 6em 1fr; gap: calc(var(--space) * .4); }
 .line > :last-child { grid-column: 2; }
 .group h3 { font-size: 1em; }

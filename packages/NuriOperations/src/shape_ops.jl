@@ -79,6 +79,11 @@ function face_record(face::NuriGeometry.BoundaryFace)
     if face.direction !== nothing
         push!(object, (face.kind == "plane" ? "normal" : "axis") => face.direction)
     end
+    if face.kind == "plane" && face.direction !== nothing
+        # CAD 모델에서 이 면에 구멍을 뚫거나 그릴 때 쓰는 좌표
+        directions = NuriCAD.face_axes(face.direction)
+        push!(object, "sketch_center_mm" => [1e3 * sum(face.center .* direction) for direction in directions])
+    end
     if face.radius_m !== nothing
         push!(object, "radius_m" => face.radius_m)
     end

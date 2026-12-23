@@ -7,7 +7,8 @@
 형상 엔진에 넘기는 만드는 순서. 단계는 글자, 숫자 (mm), 목록으로만 된 표다.
 
 - 공통: `id`, `type`.
-- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`, 구멍이 있으면 `inner` (같은 꼴의 목록),
+- `sketch`: `plane`과 `offset_mm` 또는 `face`. 이 평면을 뒤의 작업이 `sketch` (id)로 쓴다.
+- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face` 또는 `sketch`, `edges` 또는 `circle`, 구멍이 있으면 `inner` (같은 꼴의 목록),
   `direction`, `distance_mm` (끝까지면 `through = true`).
 - `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`).
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
@@ -31,8 +32,8 @@ end
 """
 function plan_model(model::CadModel; find_file=find_step_file)
     steps = Dict{String, Any}[]
-    for feature in model.features
-        step = plan_feature(Val(Symbol(feature["type"])), feature, model, isempty(steps))
+    for feature in active_features(model)
+        step = plan_feature(Val(Symbol(feature["type"])), feature, model, !has_shape(steps))
         step["id"] = feature["id"]
         step["type"] = feature["type"]
         if step["type"] == "import"
@@ -41,6 +42,71 @@ function plan_model(model::CadModel; find_file=find_step_file)
         push!(steps, step)
     end
     return BuildPlan(model.name, steps)
+end
+
+# 끄지 않은 작업 가운데, `until`까지의 것
+function active_features(model::CadModel)
+    last_number = isempty(model.until) ? length(model.features) : findfirst(feature -> feature["id"] == model.until, model.features)
+    return filter(feature -> !get(feature, "off", false), model.features[1:last_number])
+end
+
+const SOLID_TYPES = ("extrude", "revolve", "import")
+
+# 입체를 만드는 작업이 있는지
+has_shape(steps::AbstractVector) = any(step -> step["type"] in SOLID_TYPES, steps)
+
+"""
+    has_shape(model) -> Bool
+
+모델이 입체를 만드는지. 비어 있거나 스케치만 있으면 `false`다.
+"""
+has_shape(model::CadModel) = has_shape(active_features(model))
+
+"""
+    feature_uses(feature) -> Vector{String}
+
+작업이 기대는 앞 작업의 `id`: `profile`, `features`에 적은 것과, 쓰는 면을 만든 작업 (면 이름의 첫 마디).
+"""
+function feature_uses(feature::AbstractDict)
+    uses = String[]
+    names(value) = value isa AbstractString ? [value] : value isa AbstractVector ? reduce(vcat, names.(value); init=String[]) : String[]
+    for key in ("profile", "features")
+        append!(uses, names(get(feature, key, nothing)))
+    end
+    for key in ("face", "faces", "open", "between", "around")
+        append!(uses, [first(split(name, '.')) for name in names(get(feature, key, nothing))])
+    end
+    return unique!(uses)
+end
+
+"""
+    feature_users(features, id) -> Vector{String}
+
+`id`의 작업이 없으면 만들 수 없는 뒤 작업의 `id`. 기대는 작업에 다시 기대는 것도 넣는다.
+"""
+function feature_users(features::AbstractVector, id::AbstractString)
+    gone = Set([String(id)])
+    users = String[]
+    for feature in features
+        if any(in(gone), feature_uses(feature))
+            push!(gone, feature["id"])
+            push!(users, feature["id"])
+        end
+    end
+    return users
+end
+
+# 이름이 name이고 feature보다 앞에 있는 작업. 없거나 꺼졌으면 오류다.
+function earlier_feature(name, feature, model::CadModel, where::AbstractString)
+    position = findfirst(entry -> entry["id"] == feature["id"], model.features)
+    earlier = filter(entry -> !get(entry, "off", false), model.features[1:(position - 1)])
+    index = findfirst(entry -> entry["id"] == name, earlier)
+    if index === nothing
+        is_off = any(entry -> entry["id"] == name && get(entry, "off", false), model.features)
+        throw(ModelError("no_feature", is_off ? "the feature $(repr(name)) is off" : "no earlier feature is named $(repr(name))"; where=where,
+                         hint="Available: $(join([entry["id"] for entry in earlier], ", "))"))
+    end
+    return earlier[index]
 end
 
 """
@@ -135,6 +201,13 @@ function add_depth!(step, value, key::AbstractString, model::CadModel, where::Ab
     return step
 end
 
+function plan_feature(::Val{:sketch}, feature, model::CadModel, is_first::Bool)
+    step = add_sketch_plane!(Dict{String, Any}(), feature, model, is_first)
+    # 윤곽이 닫혔는지는 쓰는 작업이 본다. 여기서는 조건이 서로 맞는지만 본다.
+    solve_sketch(read_sketch(feature["sketch"], model, place(feature, "sketch")))
+    return step
+end
+
 function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
     step = plan_sketch(feature, model, is_first)
     if feature["distance"] == "through" && step["operation"] != "cut"
@@ -147,7 +220,8 @@ const PLANE_AXIS_NAMES = Dict("xy" => ("x", "y"), "xz" => ("x", "z"), "yz" => ("
 
 function plan_feature(::Val{:revolve}, feature, model::CadModel, is_first::Bool)
     step = plan_sketch(feature, model, is_first)
-    axes = PLANE_AXIS_NAMES[step["plane"]]
+    # 면 위의 스케치이면 면의 방향을 엔진이 알므로, 축은 엔진이 확인한다.
+    axes = haskey(step, "plane") ? PLANE_AXIS_NAMES[step["plane"]] : ("x", "y", "z")
     if feature["axis"] ∉ axes
         throw(ModelError("bad_value", "axis must be $(join(repr.(axes), " or ")), because the sketch is on the $(step["plane"]) plane";
                          where=place(feature, "axis")))
@@ -173,23 +247,45 @@ function plan_sketch(feature, model::CadModel, is_first::Bool)
         throw(ModelError("first_feature", "the first feature must add material"; where=place(feature, "operation")))
     end
     step["operation"] = is_first ? "new" : operation
+    if haskey(feature, "profile")
+        return add_drawn_profile!(step, feature, model, is_first)
+    end
     add_sketch_plane!(step, feature, model, is_first)
+    add_direction!(step, feature)
     return add_profile!(step, feature, model)
+end
+
+# 윤곽과 평면을 앞의 `sketch` 작업에서 가져온다.
+function add_drawn_profile!(step, feature, model::CadModel, is_first::Bool)
+    for key in ("plane", "offset", "face", "lines", "rectangle", "circle", "sketch")
+        if haskey(feature, key)
+            throw(ModelError("profile", "`$(key)` does not work with `profile`"; where=place(feature, key)))
+        end
+    end
+    where = place(feature, "profile")
+    source = earlier_feature(feature["profile"], feature, model, where)
+    if source["type"] != "sketch"
+        throw(ModelError("bad_source", "$(repr(source["id"])) is not a sketch"; where=where))
+    end
+    add_sketch_plane!(step, source, model, is_first)
+    add_direction!(step, feature)
+    add_profile!(step, source, model)
+    # 스케치를 그린 때의 평면을 쓴다. 그 뒤에 면이 바뀌어도 자리가 같다.
+    delete!(step, "face")
+    step["sketch"] = source["id"]
+    return step
 end
 
 function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
     if haskey(feature, "plane") == haskey(feature, "face")
         throw(ModelError("sketch_plane", "give exactly one of `plane` and `face`"; where=place(feature, "plane")))
     end
-    direction = get(feature, "direction", "auto")
     if haskey(feature, "plane")
         if feature["plane"] ∉ ("xy", "xz", "yz")
             throw(ModelError("bad_value", "plane must be \"xy\", \"xz\" or \"yz\", got $(repr(feature["plane"]))"; where=place(feature, "plane")))
         end
         step["plane"] = feature["plane"]
         step["offset_mm"] = length_mm(get(feature, "offset", 0), model, place(feature, "offset"))
-        choices = ("positive", "negative", "both")
-        automatic = "positive"
     else
         if is_first
             throw(ModelError("first_feature", "the first feature needs `plane`, because there is no face yet"; where=place(feature, "face")))
@@ -198,9 +294,15 @@ function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
             throw(ModelError("bad_value", "`offset` works only with `plane`"; where=place(feature, "offset")))
         end
         step["face"] = face_name(feature["face"], place(feature, "face"))
-        choices = ("outward", "inward", "both")
-        automatic = step["operation"] == "cut" ? "inward" : "outward"
     end
+    return step
+end
+
+function add_direction!(step, feature)
+    is_on_plane = haskey(step, "plane")
+    choices = is_on_plane ? ("positive", "negative", "both") : ("outward", "inward", "both")
+    automatic = is_on_plane ? "positive" : step["operation"] == "cut" ? "inward" : "outward"
+    direction = get(feature, "direction", "auto")
     if direction != "auto" && direction ∉ choices
         throw(ModelError("bad_value", "direction must be one of $(join(choices, ", ")), got $(repr(direction))"; where=place(feature, "direction")))
     end
@@ -395,15 +497,8 @@ function source_features(feature, model::CadModel)
     if !isa(names, AbstractVector) || isempty(names) || !allunique(names)
         throw(ModelError("bad_value", "`features` needs a list of different feature ids"; where=where))
     end
-    position = findfirst(entry -> entry["id"] == feature["id"], model.features)
-    earlier = model.features[1:(position - 1)]
     for name in names
-        index = findfirst(entry -> entry["id"] == name, earlier)
-        if index === nothing
-            throw(ModelError("no_feature", "no earlier feature is named $(repr(name))"; where=where,
-                             hint="Available: $(join([entry["id"] for entry in earlier], ", "))"))
-        end
-        source = earlier[index]
+        source = earlier_feature(name, feature, model, where)
         is_whole_mirror = source["type"] == "mirror" && !haskey(source, "features")
         if source["type"] ∉ ("extrude", "revolve", "hole", "pattern", "mirror") || is_whole_mirror
             throw(ModelError("bad_source", "$(repr(name)) ($(source["type"])) cannot be copied"; where=where,

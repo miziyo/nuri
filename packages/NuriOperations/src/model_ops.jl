@@ -150,13 +150,39 @@ function model_read(project::Project, input)
         model = NuriCAD.model_from_text(text)
         names = sort!(collect(keys(model.parameters)))
         push!(result, "name" => model.name, "parameters" => [parameter_record(name, model.parameters[name]) for name in names],
-              "features" => [record("id" => feature["id"], "type" => feature["type"]) for feature in model.features])
+              "features" => feature_records(model), "until" => model.until, "has_shape" => NuriCAD.has_shape(model))
+        if get(input, "data", false)
+            push!(result, "sketches" => sketch_records(model))
+        end
     end
     if get(input, "data", false)
         # 검사를 통과하지 못한 파일도 화면에서 고칠 수 있게, 적힌 그대로 준다.
         push!(result, "data" => TOML.parse(text))
     end
-    return push!(result, "check" => check, "step" => step_record(project, full))
+    return push!(result, "check" => check, "step" => step_record(project, full),
+                 "can_undo" => can_undo(project, full, text), "can_redo" => next_redo(project, full, text) !== nothing)
+end
+
+# state: "on", "off" (꺼 둠), "later" (돌아간 자리보다 뒤라서 만들지 않음). used_by: 이 작업에 기대는 뒤 작업
+function feature_records(model)
+    last_number = isempty(model.until) ? length(model.features) : findfirst(feature -> feature["id"] == model.until, model.features)
+    return map(enumerate(model.features)) do (number, feature)
+        state = number > last_number ? "later" : get(feature, "off", false) ? "off" : "on"
+        return record("id" => feature["id"], "type" => feature["type"], "state" => state,
+                      "used_by" => NuriCAD.feature_users(model.features[(number + 1):end], feature["id"]))
+    end
+end
+
+# 화면이 3D에 그릴 스케치. curves_mm은 평면 위의 좌표로 적은 꺾은선이다.
+function sketch_records(model)
+    sketches = filter(feature -> feature["type"] == "sketch", NuriCAD.active_features(model))
+    return map(sketches) do feature
+        sketch = NuriCAD.read_sketch(feature["sketch"], model, "feature.$(feature["id"]).sketch")
+        curves = NuriCAD.sketch_curves(sketch, NuriCAD.solve_sketch(sketch))
+        offset = NuriCAD.length_mm(get(feature, "offset", 0), model, "feature.$(feature["id"]).offset")
+        return record("id" => feature["id"], "plane" => get(feature, "plane", ""), "face" => get(feature, "face", ""), "offset_mm" => offset,
+                      "curves_mm" => [[collect(point) for point in curve] for curve in curves])
+    end
 end
 
 # 모델이 가져오는 STEP의 경로. 프로젝트 폴더 밖의 것은 뺀다. 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
@@ -191,11 +217,12 @@ function parameter_record(name, quantity::NuriCAD.Quantity)
     return record("name" => name, "value" => quantity.value, "unit" => unit)
 end
 
-# 고치기 하나를 적용하고, 케이스 파일처럼 기록을 남긴다.
-function edit_model(project::Project, full, text, edit, input)
-    after = edit_toml(text, [edit])
+# 고치기를 적용하고, 케이스 파일처럼 기록을 남긴다.
+edit_model(project::Project, full, text, edits, input) = save_model(project, full, text, edit_toml(text, edits), input, edits_text(edits))
+
+function save_model(project::Project, full, text, after, input, summary)
     if after != text
-        replace_case(project, full, text, after, get(input, "author", ""), edits_text([edit]))
+        replace_case(project, full, text, after, get(input, "author", ""), summary)
     end
     return changed_case_record(project, full, after)
 end
@@ -208,7 +235,7 @@ function parameter_set(project::Project, input)
     if !occursin(r"^[A-Za-z][A-Za-z0-9_]*$", input["name"])
         throw(OperationError("bad_name", "치수의 이름으로 쓸 수 없습니다"; where="name", hint="영문자로 시작하고 영문자, 숫자, _만 씁니다."))
     end
-    return edit_model(project, full, text, Dict("set" => "parameters.$(input["name"])", "value" => input["value"]), input)
+    return edit_model(project, full, text, [Dict("set" => "parameters.$(input["name"])", "value" => input["value"])], input)
 end
 
 # 작업의 번호 (1부터). 없으면 nothing.
@@ -225,18 +252,86 @@ function feature_set(project::Project, input)
         throw(OperationError("missing_key", "작업에는 id가 필요합니다"; where="feature.id"))
     end
     number = feature_number(text, feature["id"])
-    edit = number === nothing ? Dict("append" => "feature", "value" => feature) : Dict("set" => "feature[$(number)]", "value" => feature)
-    return edit_model(project, full, text, edit, input)
+    if number !== nothing
+        return edit_model(project, full, text, [Dict("set" => "feature[$(number)]", "value" => feature)], input)
+    end
+    after = edit_toml(text, [Dict("append" => "feature", "value" => feature)])
+    until = until_of(text)
+    if until != "" # 돌아가 있으면 그 자리 뒤에 끼우고, 끼운 작업까지 만든다.
+        after = move_section(after, "feature", length(TOML.parse(after)["feature"]), feature_number(after, until) + 1)
+        after = edit_toml(after, [Dict("set" => "model.until", "value" => feature["id"])])
+    end
+    return save_model(project, full, text, after, input, "작업 $(feature["id"]) 더하기")
+end
+
+until_of(text) = get(TOML.parse(text)["model"], "until", "")
+
+# id의 작업과, 부탁했으면 그것에 기대는 작업의 번호
+function chosen_features(text, input)
+    number = feature_number(text, input["id"])
+    if number === nothing
+        throw(OperationError("not_found", "그 id의 작업이 없습니다"; where="id"))
+    end
+    if !get(input, "with_users", false)
+        return [number]
+    end
+    features = TOML.parse(text)["feature"]
+    users = NuriCAD.feature_users(features[(number + 1):end], input["id"])
+    return [number; [feature_number(text, user) for user in users]]
+end
+
+function feature_switch(project::Project, input)
+    full, text = model_text(project, input["path"])
+    check_revision(text, input["revision"], input["path"])
+    features = TOML.parse(text)["feature"]
+    edits = Dict{String, Any}[]
+    for number in chosen_features(text, input)
+        if input["off"]
+            push!(edits, Dict("set" => "feature[$(number)].off", "value" => true))
+        elseif haskey(features[number], "off")
+            push!(edits, Dict("remove" => "feature[$(number)].off"))
+        end
+    end
+    return edit_model(project, full, text, edits, input)
+end
+
+function feature_move(project::Project, input)
+    full, text = model_text(project, input["path"])
+    check_revision(text, input["revision"], input["path"])
+    from = only(chosen_features(text, Dict("id" => input["id"])))
+    target = isempty(input["after"]) ? 0 : only(chosen_features(text, Dict("id" => input["after"])))
+    # 뒤로 옮기면, 빠져나온 자리만큼 번호가 하나 준다.
+    to = target < from ? target + 1 : target
+    after = move_section(text, "feature", from, to)
+    return save_model(project, full, text, after, input, "작업 $(input["id"])의 차례 바꾸기")
+end
+
+function model_rewind(project::Project, input)
+    full, text = model_text(project, input["path"])
+    check_revision(text, input["revision"], input["path"])
+    edits = Dict{String, Any}[]
+    if !isempty(input["id"])
+        chosen_features(text, Dict("id" => input["id"])) # 없는 작업이면 오류를 낸다.
+        push!(edits, Dict("set" => "model.until", "value" => input["id"]))
+    elseif until_of(text) != ""
+        push!(edits, Dict("remove" => "model.until"))
+    end
+    return edit_model(project, full, text, edits, input)
 end
 
 function feature_remove(project::Project, input)
     full, text = model_text(project, input["path"])
     check_revision(text, input["revision"], input["path"])
-    number = feature_number(text, input["id"])
-    if number === nothing
-        throw(OperationError("not_found", "그 id의 작업이 없습니다"; where="id"))
+    numbers = chosen_features(text, input)
+    edits = Dict{String, Any}[Dict("remove" => "feature[$(number)]") for number in sort(numbers; rev=true)]
+    marked = until_of(text)
+    if marked != "" && feature_number(text, marked) in numbers
+        # 돌아간 자리의 작업을 지우면, 남는 것 가운데 그 앞의 작업으로 옮긴다.
+        kept = setdiff(1:feature_number(text, marked), numbers)
+        change = isempty(kept) ? Dict("remove" => "model.until") : Dict("set" => "model.until", "value" => TOML.parse(text)["feature"][last(kept)]["id"])
+        push!(edits, change)
     end
-    return edit_model(project, full, text, Dict("remove" => "feature[$(number)]"), input)
+    return edit_model(project, full, text, edits, input)
 end
 
 # 스케치의 자리를 푼다. 파일은 바꾸지 않는다. 치수 이름은 모델 파일에서 찾는다.
@@ -280,4 +375,16 @@ function model_build(project::Project, input)
                   "faces" => [record("number" => number, "name" => face.name, "area_mm2" => face.area_mm2, "center_mm" => face.center_mm)
                               for (number, face) in enumerate(build.faces)],
                   "warnings" => build.warnings)
+end
+
+# 모델이 입체를 만드는지. 읽지 못하는 파일이면 앞에 만든 형상을 보이도록 true다.
+function makes_shape(text)
+    try
+        return NuriCAD.has_shape(NuriCAD.model_from_text(text))
+    catch exception
+        if exception isa NuriCAD.ModelError
+            return true
+        end
+        rethrow()
+    end
 end

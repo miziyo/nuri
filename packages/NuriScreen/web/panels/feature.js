@@ -2,11 +2,12 @@
 
 import { call } from '../operations.js';
 import { make } from '../dom.js';
+import { dot, faceFrame } from '../face_frame.js';
 import { TYPE_TEXTS } from './model.js';
 
 const KEY_TEXTS = {
   operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', sketch: '스케치', distance: '길이', direction: '방향',
-  axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', thickness: '두께',
+  profile: '그려 둔 스케치', axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', thickness: '두께',
   at: '구멍의 중심', diameter: '지름', depth: '깊이', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
   step: 'STEP 파일', faces: '지울 면',
 };
@@ -15,14 +16,18 @@ const CHOICE_TEXTS = {
   xy: 'xy (위에서 봄)', xz: 'xz (앞에서 봄)', yz: 'yz (옆에서 봄)', x: 'x축', y: 'y축', z: 'z축',
 };
 // 함께 쓸 수 없는 키. 하나를 고르면 그 칸만 보인다.
-const PROFILE = ['윤곽', { rectangle: ['rectangle'], circle: ['circle'], lines: ['lines'], sketch: ['sketch'] }];
+const PROFILE = ['윤곽', { profile: ['profile'], rectangle: ['rectangle'], circle: ['circle'], lines: ['lines'], sketch: ['sketch'] }];
+const PLACE_KEYS = ['plane', 'offset', 'face']; // 그려 둔 스케치를 쓰면 평면은 그 스케치에 있다.
+const PLACE = ['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }];
 const EITHER = {
-  extrude: [['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }], PROFILE],
+  sketch: [PLACE],
+  extrude: [PROFILE, PLACE],
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', lines: '선', sketch: '스케치', move: '곧게', axis: '축 둘레로' };
+const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로' };
 const DEFAULTS = {
+  sketch: { plane: 'xy' },
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
   revolve: { plane: 'xz', axis: 'z', rectangle: { corner: ['10 mm', '0'], size: ['10 mm', '10 mm'] } },
   hole: { diameter: '5 mm' }, fillet: { radius: '2 mm' }, chamfer: { distance: '1 mm' }, shell: { thickness: '2 mm' }, pattern: { count: '2', axis: 'z' }, mirror: { plane: 'yz' },
@@ -39,12 +44,12 @@ const autoText = (key) => {
   return key.choices.includes(value) ? `기본 (${CHOICE_TEXTS[value] ?? value})` : '자동';
 };
 
-// 축에 나란한 면 위의 가운데 점 (mm). 법선이 z면 x, y. y면 x, z. x면 y, z.
+// 면 위의 좌표로 적은 가운데 점 (mm)
 function faceCenter(app, name) {
   const face = app.shape?.shapes[0]?.faces.find((entry) => entry.name === name);
   if (!face?.normal) return ['0', '0'];
-  const across = face.normal.map(Math.abs), normal = across.indexOf(Math.max(...across));
-  return face.center_m.filter((_, axis) => axis !== normal).map((value) => `${Number((value * 1000).toFixed(3))} mm`);
+  const { across, up } = faceFrame(face.normal);
+  return [across, up].map((way) => `${Number((dot(face.center_m, way) * 1000).toFixed(3))} mm`);
 }
 
 // 값의 꼴 (FeatureKey의 kind)마다 칸을 만든다. 돌려주는 것은 { element, read }이고, read는 적힌 값이나 undefined다.
@@ -53,6 +58,15 @@ const FIELDS = {
   file: (value, label) => {
     const input = textBox(value, label, '부품.step');
     return { element: input, read: () => written(input) };
+  },
+  sketch_id: (value, label, { app, id }) => {
+    const list = app.model.features;
+    const end = list.findIndex((feature) => feature.id === id);
+    const names = list.slice(0, end < 0 ? list.length : end).filter((feature) => feature.type === 'sketch').map((feature) => feature.id);
+    if (value && !names.includes(value)) names.push(value);
+    const input = make('select', { 'aria-label': label, className: 'grow' }, ...names.map((name) => make('option', { value: name, selected: name === value }, name)));
+    const edit = button('스케치 고치기', () => input.value && app.model.editSketch(input.value));
+    return { element: make('div', { className: 'row tight' }, input, edit), read: () => input.value || undefined };
   },
   number: (value, label, { key }) => { const input = textBox(value, label, key.default); return { element: input, read: () => written(input) }; },
   depth: (value, label) => {
@@ -86,7 +100,7 @@ const FIELDS = {
     const diameter = textBox(value?.diameter ?? '10 mm', `${label} 지름`);
     return parts([['중심', 'center', numbers(value?.center ?? faceCenter(app, faceNow()), `${label} 중심`, ['가로', '세로'])], ['지름', 'diameter', { element: diameter, read: () => written(diameter) }]]);
   },
-  sketch: (value, label, { app, placeNow, sketchRules }) => {
+  sketch: (value, label, { app, id, isNew, placeNow, sketchRules }) => {
     let now = value, isMine = false;
     const count = make('span', { className: 'weak grow' });
     const show = () => {
@@ -104,14 +118,21 @@ const FIELDS = {
       isMine = false;
       app.sketch.close();
     };
-    const draw = (event) => {
+    const start = make('button', { type: 'button', className: 'main', textContent: '그리기', 'aria-label': '스케치 그리기' });
+    const draw = () => {
       const place = placeNow();
       if ('face' in place && !place.face) return app.notice('그릴 면을 먼저 고르십시오.', true);
+      if (place.face && !app.shape?.shapes[0]?.faces.some((face) => face.name === place.face)) {
+        // 뒤의 작업이 그 면을 없앴다. 스케치를 그린 때로 돌아가면 면이 있다.
+        const back = button('이 스케치까지 돌아가기', () => { app.notice(''); app.model.rewind(id); });
+        return app.notice(`면 ${place.face}이(가) 지금 형상에 없습니다.`, true, ...(isNew ? [] : [back]));
+      }
       isMine = true;
-      app.sketch.start({ table: now, place, kinds: sketchRules, finish: () => event.target.form.requestSubmit(), cancel });
+      app.sketch.start({ table: now, place, kinds: sketchRules, finish: () => start.form.requestSubmit(), cancel });
     };
+    start.addEventListener('click', draw);
     show();
-    return { element: make('div', { className: 'row tight' }, count, button('그리기', draw, { className: 'main', 'aria-label': '스케치 그리기' })), read };
+    return { element: make('div', { className: 'row tight' }, count, start), read, draw };
   },
   lines: (value, label) => table(value ?? [['bottom', '20 mm', '0'], ['slope', '0', '20 mm'], ['left', '0', '0']].map(([id, ...to]) => ({ id, to })), (line, index) => {
     const id = textBox(line.id, `${label} ${index + 1} 이름`), to = numbers(line.to, `${label} ${index + 1} 끝점`, ['가로', '세로']);
@@ -201,6 +222,7 @@ export function show(body, app) {
   function drawForm(chosen, type) {
     // 새 작업에는 처음 값을 넣되, 3D에서 고른 면과 함께 쓸 수 없는 처음 값은 뺀다. 되살린 작업 (isFilled)에는 이미 다 적혀 있다.
     const isFresh = chosen.isNew && !chosen.isFilled, start = isFresh ? { ...DEFAULTS[type.type], ...chosen.values } : { ...chosen.values };
+    if (start.profile && isFresh) for (const key of ['plane', 'rectangle']) delete start[key];
     if (isFresh && start.face) delete start.plane;
     if (isFresh && start.face && start.operation === 'cut' && !chosen.values.distance) start.distance = 'through';
     if (isFresh && start.face && type.type === 'extrude' && !chosen.values.rectangle) { delete start.rectangle; start.circle = undefined; }
@@ -210,10 +232,11 @@ export function show(body, app) {
     const placeNow = () => (active.has('face') ? { face: fields.get('face').read() } : { plane: fields.get('plane')?.read() ?? 'xy' });
     const line = (key, isGrouped = false) => {
       const text = KEY_TEXTS[key.name] ?? key.name;
-      const field = FIELDS[key.kind](start[key.name], text, { app, key, faceNow, placeNow, sketchRules, id: chosen.id });
+      const field = FIELDS[key.kind](start[key.name], text, { app, key, faceNow, placeNow, sketchRules, id: chosen.id, isNew: chosen.isNew });
       fields.set(key.name, field);
       return make('div', { className: 'group', title: key.text, 'data-key': key.name }, make('span', { className: 'weak' }, `${text}${isGrouped || key.required || key.default ? '' : ' (선택)'}`), field.element);
     };
+    let usesDrawn = 'profile' in start;
     const elements = [], groups = EITHER[type.type] ?? [], active = new Set();
     const grouped = new Map(groups.flatMap((entry) => Object.values(entry[1]).flat().map((name) => [name, entry])));
     const done = new Set();
@@ -226,19 +249,31 @@ export function show(body, app) {
       const first = names.find((name) => name in start) ?? names[0];
       const boxes = new Map(names.map((name) => [name, make('div', { className: 'group' }, ...choices[name].map((member) => line(keys.get(member), true)))]));
       const choose = (picked) => {
+        usesDrawn = type.keys.some((key) => key.name === 'profile') && (entry === PROFILE ? picked === 'profile' : usesDrawn);
         for (const [name, box] of boxes) {
           box.hidden = name !== picked;
           for (const member of choices[name]) if (name === picked) active.add(member); else active.delete(member);
         }
       };
-      const select = make('select', { 'aria-label': title, className: 'grow', onchange: () => choose(select.value) }, ...names.map((name) => make('option', { value: name, selected: name === first }, EITHER_TEXTS[name])));
+      const change = () => { choose(select.value); hidePlace(); };
+      const select = make('select', { 'aria-label': title, className: 'grow', onchange: change }, ...names.map((name) => make('option', { value: name, selected: name === first }, EITHER_TEXTS[name])));
       choose(first);
-      elements.push(make('div', { className: 'group' }, make('div', { className: 'row tight' }, make('span', { className: 'weak' }, title), select), ...boxes.values()));
+      elements.push(make('div', { className: 'group', 'data-either': entry === PLACE ? 'place' : '' }, make('div', { className: 'row tight' }, make('span', { className: 'weak' }, title), select), ...boxes.values()));
     }
+    // 그려 둔 스케치를 쓰면 평면을 고르는 칸을 감춘다.
+    function hidePlace() {
+      if (type.type === 'sketch') return;
+      for (const element of elements) {
+        if (element.dataset.either === 'place' || PLACE_KEYS.includes(element.dataset.key)) element.hidden = usesDrawn;
+      }
+    }
+    hidePlace();
     const id = make('input', { type: 'text', value: chosen.id, readOnly: !chosen.isNew, className: 'grow', 'aria-label': '작업의 이름', required: true, maxLength: 60 });
     readForm = () => {
       const values = { id: id.value.trim(), type: type.type };
+      if (chosen.values.off) values.off = true;
       for (const key of type.keys) {
+        if (usesDrawn && type.type !== 'sketch' && PLACE_KEYS.includes(key.name)) continue;
         const value = active.has(key.name) ? fields.get(key.name).read() : undefined;
         if (!isEmpty(value)) values[key.name] = value;
       }
@@ -256,6 +291,7 @@ export function show(body, app) {
       make('div', { className: 'row' }, save, button('닫기', () => model.choose(null))));
     form.addEventListener('change', () => {
       if (!app.sketch.isOpen) return;
+      if (!fields.has('sketch')) return;
       if (!active.has('sketch')) { // 윤곽을 사각형 같은 다른 종류로 바꾸었다. 그린 것은 칸에 남겨 두고 그리기를 닫는다.
         fields.get('sketch').read();
         return;
@@ -264,6 +300,10 @@ export function show(body, app) {
       app.sketch.fit();
     });
     body.replaceChildren(make('p', { className: 'weak' }, '길이에는 단위를 씁니다 ("8 mm"). 치수 이름과 + - * / ( )도 됩니다. 좌표는 부품의 좌표입니다.'), form);
+    if (chosen.drawsNow) {
+      chosen.drawsNow = false;
+      fields.get('sketch').draw();
+    }
   }
 
   app.on('feature', draw);
