@@ -4,7 +4,7 @@
 
 - 스크립트: `benchmarks/matlab/simscape_lib_electrical_semiconductors.m`. 기록: `benchmarks/data/simscape_lib_electrical_*.csv`.
 - 한계 (1e-5), fixture, Julia 코드는 바꾸지 않았다. Thyristor, LDMOS, N-Channel IGBT, Fully Differential Op-Amp은 311y의 일이라 뺐다.
-- 결과: 15개 통과, 20개 실패. 실패 가운데 2개 (SPICE MOS M1, P1)는 기록의 반올림 잡음이고 18개는 실제 차이다.
+- 결과: 14개 통과, 21개 실패. 실패 가운데 2개 (SPICE MOS M1, P1)는 기록의 반올림 잡음이고 19개는 실제 차이다.
 - Simscape가 나타내지 못하는 사례는 없다.
 
 ## 찾은 차이
