@@ -1,4 +1,4 @@
-# 작업 503h: 제트 펌프 (Jet Pump (IL)).
+# 작업 503h: 제트 펌프 (Jet Pump (IL), (TL)).
 # 식은 Simscape 블록의 세 포트 압력을 강제한 탐침 기록 (benchmarks/data/simscape_lib_fluid_systems_jet_pump_probe_*.csv)으로 맞췄다.
 
 """
@@ -146,5 +146,145 @@ function limit_newton_step!(component::JetPumpIL, view, p, step)
     if step[column] > room
         step[column] = room
     end
+    return nothing
+end
+
+# 열액체 물성의 이중수. 표 범위 밖은 끝의 기울기로 선형 외삽한다 (Simscape 제트 펌프 노즐 압력이 표 최소보다 낮을 때, PC 관찰).
+@inline function tl_extrapolated_property_dual(lookup, fluid, pressure, temperature)
+    used_pressure = clamp(dual_value(pressure), fluid.minimum_pressure_Pa, fluid.maximum_pressure_Pa)
+    used_temperature = clamp(dual_value(temperature), fluid.minimum_temperature_K, fluid.maximum_temperature_K)
+    property = lookup(fluid, used_temperature, used_pressure)
+    return property.value + property.slope_p * (pressure - used_pressure) +
+        property.slope_T * (temperature - used_temperature)
+end
+
+"""
+    JetPumpTL(; nozzle_area_m2=1e-4, nozzle_throat_ratio=0.25, diffuser_ratio=0.25, nozzle_loss=0.05,
+        suction_loss=0.005, throat_loss=0.1, diffuser_loss=0.1, minimum_nozzle_pressure_Pa=1)
+
+Simscape Jet Pump (TL)이다. 포트는 (A 질량, A 에너지, S 질량, S 에너지, B 질량, B 에너지)다.
+역학 식은 `JetPumpIL`과 같고 (`jet_pump_pressure_drops`) ρ̄ = (ρ_A + ρ_N)/2, ν̄ = (ν_A + ν_N)/2, ρ_N = ρ(T_N, p_N)다.
+노즐 출구 온도 T_N은 h(T_N, p_N) = h_A로 정한다 (h = u + p/ρ, 포트 A 절점 온도와 압력의 h, 역류에도).
+에너지는 Φ_A + Φ_S + Φ_B = 0이고 각 포트는 포트 대류 식 (들어오는 흐름은 절점의 u, 나가는 흐름은 공통 내부 에너지 u_I)을 쓴다.
+포트 대류 면적은 A: A_N, S: A_S, B: A_T다. 물성은 표 밖에서 선형 외삽한다.
+내부 미지수: (1) ṁ_A, (2) ṁ_S, (3) p_N, (4) T_N, (5) Φ_A, (6) Φ_S, (7) Φ_B, (8) u_I, (9) T_cA, (10) T_cS, (11) T_cB, (12) ṁ_B.
+"""
+struct JetPumpTL <: Component
+    geometry::JetPumpGeometry
+    fluid::ThermalLiquidFluid
+end
+
+JetPumpTL(; keywords...) = JetPumpTL(jet_pump_geometry(; keywords...), DEFAULT_THERMAL_LIQUID)
+
+with_domain_parameters(component::JetPumpTL, port_parameters) = JetPumpTL(component.geometry, port_parameters[1])
+
+port_domains(::JetPumpTL) = (TL_TWO_PORTS..., TL_PORT...)
+port_node_suffixes(::JetPumpTL) = (TL_TWO_PORT_SUFFIXES..., TL_PORT_SUFFIXES...)
+component_internals(::JetPumpTL) = 12
+is_linear(::JetPumpTL) = false
+
+function initial_internals(component::JetPumpTL)
+    fluid = component.fluid
+    temperature_K = fluid.atmospheric_temperature_K
+    return [0.0, 0.0, fluid.atmospheric_pressure_Pa, temperature_K, 0.0, 0.0, 0.0, tl_atmospheric_energy(fluid),
+        temperature_K, temperature_K, temperature_K, 0.0]
+end
+
+function limit_newton_step!(component::JetPumpTL, view, p, step)
+    geometry = component.geometry
+    fluid = component.fluid
+    reference_flow = geometry.nozzle_area_m2 * sqrt(2 * 1000.0 * 1e5)
+    for k in (1, 2, 12)
+        column = view.internals[k]
+        limit = abs(p.z[column]) / 2 + reference_flow
+        step[column] = clamp(step[column], -limit, limit)
+    end
+    column = view.internals[3]
+    room = p.z[column] - geometry.minimum_nozzle_pressure_Pa
+    if step[column] > room
+        step[column] = room
+    end
+    clip_port_temperature_steps!(step, view, 3)
+    clip_newton_step!(step, view.internals[4], TL_NEWTON_TEMPERATURE_STEP_K)
+    clip_newton_step!(step, view.internals[8], thermal_liquid_energy_step_limit(fluid))
+    for k in 9:11
+        clip_newton_step!(step, view.internals[k], TL_NEWTON_TEMPERATURE_STEP_K)
+    end
+    return nothing
+end
+
+@inline function evaluate!(residual, jacobian, component::JetPumpTL, view, point, mode)
+    fluid = component.fluid
+    geometry = component.geometry
+    columns = view.internals
+    flow_a = internal(point, view, 1)
+    flow_s = internal(point, view, 2)
+    flow_b = internal(point, view, 12)
+    energy_a = internal(point, view, 5)
+    energy_s = internal(point, view, 6)
+    energy_b = internal(point, view, 7)
+    inner_energy = internal(point, view, 8)
+
+    # 질량·에너지 보존식의 포트 흐름.
+    add_flow!(residual, view, 1, flow_a)
+    add_flow!(residual, view, 3, flow_s)
+    add_flow!(residual, view, 5, flow_b)
+    add_flow!(residual, view, 2, energy_a)
+    add_flow!(residual, view, 4, energy_s)
+    add_flow!(residual, view, 6, energy_b)
+    add_jacobian!(jacobian, port_node(view, 1), columns[1], 1.0)
+    add_jacobian!(jacobian, port_node(view, 3), columns[2], 1.0)
+    add_jacobian!(jacobian, port_node(view, 5), columns[12], 1.0)
+    add_jacobian!(jacobian, port_node(view, 2), columns[5], 1.0)
+    add_jacobian!(jacobian, port_node(view, 4), columns[6], 1.0)
+    add_jacobian!(jacobian, port_node(view, 6), columns[7], 1.0)
+
+    # 포트 대류: A, S, B. 에너지 행은 Φ 열, 온도 행은 T_c 열을 쓴다.
+    ports = ((1, 2, columns[1], columns[5], columns[9], geometry.nozzle_area_m2, flow_a, energy_a, 9),
+        (3, 4, columns[2], columns[6], columns[10], geometry.suction_area_m2, flow_s, energy_s, 10),
+        (5, 6, columns[12], columns[7], columns[11], geometry.throat_area_m2, flow_b, energy_b, 11))
+    for (pressure_port, temperature_port, flow_column, energy_column, temperature_column, area, flow, energy,
+            temperature_index) in ports
+        convection = ConvectionColumns(flow_column, energy_column, temperature_column, columns[8])
+        evaluate_port_convection!(residual, jacobian, fluid, port_conductance(fluid, area), view, point, convection,
+            1.0, flow, energy, internal(point, view, temperature_index), inner_energy, energy_column,
+            temperature_column, pressure_port, temperature_port)
+    end
+
+    # 단열: Φ_A + Φ_S + Φ_B = 0 (u_I 열의 행). 질량: ṁ_A + ṁ_S + ṁ_B = 0 (ṁ_B 열의 행).
+    residual[columns[8]] += energy_a + energy_s + energy_b
+    add_jacobian!(jacobian, columns[8], columns[5], 1.0)
+    add_jacobian!(jacobian, columns[8], columns[6], 1.0)
+    add_jacobian!(jacobian, columns[8], columns[7], 1.0)
+    residual[columns[12]] += flow_a + flow_s + flow_b
+    add_jacobian!(jacobian, columns[12], columns[1], 1.0)
+    add_jacobian!(jacobian, columns[12], columns[2], 1.0)
+    add_jacobian!(jacobian, columns[12], columns[12], 1.0)
+
+    # 역학 식 (행 ṁ_A, ṁ_S, p_N)과 노즐 온도 식 (행 T_N).
+    nodes = (port_node(view, 1), port_node(view, 2), port_node(view, 3), port_node(view, 5))
+    dual_columns = (nodes..., columns[1], columns[2], columns[3], columns[4])
+    pressure_a, temperature_a, pressure_s, pressure_b, mass_flow_a, mass_flow_s, pressure_n, temperature_n =
+        seed_duals((across(point, view, 1), across(point, view, 2), across(point, view, 3), across(point, view, 5),
+            flow_a, flow_s, internal(point, view, 3), internal(point, view, 4)))
+    density_a = tl_extrapolated_property_dual(tl_density, fluid, pressure_a, temperature_a)
+    density_n = tl_extrapolated_property_dual(tl_density, fluid, pressure_n, temperature_n)
+    viscosity_a = tl_extrapolated_property_dual(tl_kinematic_viscosity, fluid, pressure_a, temperature_a)
+    viscosity_n = tl_extrapolated_property_dual(tl_kinematic_viscosity, fluid, pressure_n, temperature_n)
+    density = (density_a + density_n) / 2
+    viscosity = (viscosity_a + viscosity_n) / 2
+    nozzle, suction, mixing = jet_pump_pressure_drops(geometry, mass_flow_a, mass_flow_s, density, viscosity)
+    outlet_residual = pressure_b - pressure_n - mixing
+    limit_residual = pressure_n - geometry.minimum_nozzle_pressure_Pa
+    third = dual_value(limit_residual) < -dual_value(outlet_residual) ? limit_residual : -outlet_residual
+    enthalpy_a = tl_extrapolated_property_dual(tl_internal_energy, fluid, pressure_a, temperature_a) +
+        pressure_a / density_a
+    enthalpy_n = tl_extrapolated_property_dual(tl_internal_energy, fluid, pressure_n, temperature_n) +
+        pressure_n / density_n
+    # 엔탈피 식은 c_p로 나누어 온도 크기 [K]로 맞춘다.
+    heat_capacity = maximum(fluid.specific_heat_J_kgK)
+    equations = (pressure_a - pressure_n - nozzle, pressure_s - pressure_n - suction, third,
+        (enthalpy_n - enthalpy_a) / heat_capacity)
+    stamp_dual_rows!(residual, jacobian, (columns[1], columns[2], columns[3], columns[4]), dual_columns, equations)
     return nothing
 end

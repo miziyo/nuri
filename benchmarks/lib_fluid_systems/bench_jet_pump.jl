@@ -1,4 +1,4 @@
-# 작업 503h 제트 펌프 (IL) 시험 모델 J1, J2를 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 503h 제트 펌프 시험 모델 J1, J2, J3 (IL), J4 (TL)를 기준해와 (있으면) Simscape 기록으로 검증한다.
 module JetPumpBenchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -15,11 +15,14 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # 측정 최대의 4배를 유효숫자 한 자리로 올림했다.
 const JET_PUMP_REFERENCE_LIMITS = (
     J1=((6e-6, 6e-8, 5e-10), (2e-6, 2e-8, 2e-10), (5e-6, 3e-8, 2e-10)),
-    J2=((3e-6, 7e-8, 3e-10), (2e-6, 1e-8, 8e-11), (2e-6, 2e-8, 2e-10)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const JET_PUMP_SIMSCAPE_LIMITS = (J1=1e-6, J2=1e-6)
+    J2=((3e-6, 7e-8, 3e-10), (2e-6, 1e-8, 8e-11), (2e-6, 2e-8, 2e-10)),
+    J3=((1e-5, 2e-7, 1e-9), (5e-6, 8e-8, 4e-10), (7e-6, 6e-8, 4e-10)),
+    # J4는 상태가 없는 정상 회로라 풀이기와 무관하게 같은 대수 해를 준다.
+    J4=((1e-12, 1e-12, 1e-12), (1e-12, 1e-12, 1e-12), (1e-12, 1e-12, 1e-12)))
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). J1, J2는 PC 측정 (2026-12-23) 최대의 4배를 올림했다. J3, J4는 기록 대기.
+const JET_PUMP_SIMSCAPE_LIMITS = (J1=1e-9, J2=6e-10, J3=1e-6, J4=1e-6)
 
-@testset "503h. 제트 펌프 (IL) J1, J2" begin
+@testset "503h. 제트 펌프 J1–J3 (IL), J4 (TL)" begin
     for name in JET_PUMP_MODELS
         system = build_jet_pump_system(name)
         reference = jet_pump_reference(name)

@@ -3,11 +3,13 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [workspace]
-projects = ["packages/NuriCore", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriHeat3D", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriSolid3D", "packages/NuriSystem"]
+projects = ["packages/NuriCore", "packages/NuriCoupling3D", "packages/NuriCrash", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriHeat3D", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriSolid3D", "packages/NuriSystem"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriCoupling3D = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
+NuriCrash = "dea88340-e47e-4a93-af43-c24771591931"
 NuriFlow3D = "5d1f6c2e-8a43-4b7e-9c1d-3f0a6e2b9d47"
 NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
 NuriGrid3D = "ad5b72ad-8c89-4c7a-8b41-90f9ed7089c4"
@@ -25,6 +27,8 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
 NuriCore = {path = "packages/NuriCore"}
+NuriCoupling3D = {path = "packages/NuriCoupling3D"}
+NuriCrash = {path = "packages/NuriCrash"}
 NuriFlow3D = {path = "packages/NuriFlow3D"}
 NuriGeometry = {path = "packages/NuriGeometry"}
 NuriGrid3D = {path = "packages/NuriGrid3D"}

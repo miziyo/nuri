@@ -12,6 +12,7 @@
 - `hanging_map`: 걸린 절점을 큰 요소에 맞추는 행렬 T (`hanging_node_map`). 걸린 절점이 없으면 `nothing`.
 - `boundary_faces`: 고정과 하중을 준 면 (defeaturing 영향 추정이 이 면에 닿는 특징을 가려낸다).
 - `supports`: 고정 조건 (최대 응력에서 뺄 고정 면을 찾을 때 쓴다).
+- `fictitious_weight`: 적분점 `rules`를 만들 때 쓴 형상 밖 가중치 α (질량에서 형상 밖 부분을 뺄 때 쓴다).
 """
 struct SolidProblem
     mesh::SolidMesh
@@ -24,6 +25,7 @@ struct SolidProblem
     boundary_faces::Vector{SurfaceSelector}
     hanging_map::Union{Nothing, SparseMatrixCSC{Float64, Int}}
     supports::Vector{FixedSupport}
+    fictitious_weight::Float64
 end
 
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
@@ -40,10 +42,12 @@ end
 
 """
     SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
-                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT, previous=nothing)
+                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT, previous=nothing,
+                 allow_free=false)
 
 적분점, 벌칙 항, 외력 벡터를 미리 만든다.
 `previous`에 요소를 나누기 전의 문제를 주면 바뀌지 않은 요소의 적분점을 다시 쓴다 (`mesh_quadrature`).
+고정이 없으면 정적 해가 정해지지 않으므로 오류를 낸다. 진동 해석은 고정이 없어도 되므로 `allow_free=true`를 준다.
 
 외력: f_ai = ∫_Γ N_a tᵢ dA (면 하중) + ∫_Ω ρ gᵢ N_a dV (중력).
 """
@@ -54,8 +58,8 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       penalty_factor::Real=1e4,
                       subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                       fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT,
-                      previous::Union{Nothing, SolidProblem}=nothing)
-    if isempty(supports)
+                      previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false)
+    if isempty(supports) && !allow_free
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))
     end
     rules = mesh_quadrature(mesh; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
@@ -144,7 +148,7 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
         push!(boundary_faces, load.face.selector)
     end
     return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
-                        boundary_faces, hanging_node_map(mesh), supports)
+                        boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight))
 end
 
 """
@@ -369,16 +373,12 @@ function assemble_system(problem::SolidProblem, u::AbstractVector, nonlinear::Bo
 end
 
 """
-    assemble_reduced(problem, u, nonlinear, free_map) -> (K̂, f_int)
+    free_element_nodes(mesh) -> (element_nodes_of, couplings, free_count)
 
-걸린 절점을 없앤 접선 강성 K̂ = Tᵀ K_T T와 (걸린 절점도 센) 내력. T는 `free_dof_map`이고, 없으면 K_T 그대로다.
-K_T를 만들지 않고 요소마다 K̂_e = Q_eᵀ K_e Q_e를 더한다. Q_e는 요소 절점의 변위를 걸리지 않은 절점의 변위로 나타낸 가중치다.
+걸린 절점을 없앤 행렬을 요소마다 더할 때 쓰는 번호. `element_nodes_of[e]`는 요소 e가 닿는 걸리지 않은 절점의 새 번호,
+`couplings[e]`는 요소 절점의 변위를 그 절점들의 변위로 나타낸 가중치 Q_e (걸린 절점이 없는 요소는 `nothing`)다.
 """
-function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, free_map)
-    if free_map === nothing
-        return assemble_system(problem, u, nonlinear)
-    end
-    mesh = problem.mesh
+function free_element_nodes(mesh::SolidMesh)
     # 걸리지 않은 절점의 새 번호 (`free_dof_map`의 열 순서와 같다)
     free_number = zeros(Int, mesh.node_count)
     free_count = 0
@@ -405,6 +405,20 @@ function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::B
         element_nodes_of[position] = free_nodes
         couplings[position] = coupling
     end
+    return element_nodes_of, couplings, free_count
+end
+
+"""
+    assemble_reduced(problem, u, nonlinear, free_map) -> (K̂, f_int)
+
+걸린 절점을 없앤 접선 강성 K̂ = Tᵀ K_T T와 (걸린 절점도 센) 내력. T는 `free_dof_map`이고, 없으면 K_T 그대로다.
+K_T를 만들지 않고 요소마다 K̂_e = Q_eᵀ K_e Q_e를 더한다. Q_e는 요소 절점의 변위를 걸리지 않은 절점의 변위로 나타낸 가중치다.
+"""
+function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, free_map)
+    if free_map === nothing
+        return assemble_system(problem, u, nonlinear)
+    end
+    element_nodes_of, couplings, free_count = free_element_nodes(problem.mesh)
     penalty_stiffness = transpose(free_map) * problem.penalty_stiffness * free_map
     return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, free_count, penalty_stiffness)
 end

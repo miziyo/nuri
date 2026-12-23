@@ -1,0 +1,53 @@
+# 유체와 고체를 이은 열전달 예제: 물길이 있는 알루미늄 냉각판. 아랫면에 전자 부품의 열 (2 W/cm², 모두 24 W)이 들어온다.
+# 물길은 지름 10 mm, 길이 40 mm다. 물 (Re 100, Pr 7)은 20 °C로 들어온다.
+# 물이 끓는 것은 계산하지 않는다. 물길 벽이 물의 끓는 온도 (1기압에서 373 K)를 넘으면 실제와 다르다.
+# 실행: julia --project=. bin/nuri.jl run examples/coupling3d/cooling_plate.toml
+[case]
+name = "cooling_plate"
+solver = "conjugate_heat3d"
+
+# 유체: 내부 유동 (flow3d)과 같은 표
+[flow.fluid]
+viscosity = 1e-6       # 동점성 계수 (m²/s)
+density = 1000.0       # kg/m³
+conductivity = 0.6     # W/(m K)
+specific_heat = 4200.0 # J/(kg K)
+
+[flow.geometry]
+step = "examples/step/straight_pipe.step"
+
+[[flow.port]]
+name = "inlet"
+faces = [3]
+type = "inflow"
+velocity = 0.01        # 평균 속도 (m/s)
+temperature = 293.15   # 들어오는 물의 온도 (K)
+
+[[flow.port]]
+name = "outlet"
+faces = [2]
+type = "pressure"
+pressure = 0.0
+
+[flow.time]
+steady_tolerance = 1e-3
+
+# 고체: 열전도 (heat3d_steady)와 같은 표
+[solid.geometry]
+step = "examples/step/cooling_plate.step"
+
+[solid.material]
+conductivity = 200.0   # 알루미늄 (W/(m K))
+
+[[solid.boundary]]
+kind = "heat_flux"
+flux = 2e4             # W/m²
+faces = [4]            # 아랫면. 다른 면은 단열이다
+
+[[solid.probe]]
+name = "bottom_center"
+point = [0.02, 0.0, -0.0079]
+
+# 물과 판이 닿는 면은 저절로 찾는다.
+[interface]
+flow_faces = "auto"

@@ -17,7 +17,7 @@
 - **Nuri** (임시 이름): 순수 Julia로 만드는 CAD/CAE/CFD 모노레포다. 저장소는 **공개**다.
 - 패키지 (`packages/`):
   - 1D: NuriCore, NuriODE, NuriSystem, NuriNetwork (Simscape 블록), NuriHeat.
-  - 3D: NuriGeometry (SDF 형상), NuriGrid3D (옥트리, 잘린 칸), NuriHeat3D, NuriSolid3D, NuriFlow3D, NuriMultibody.
+  - 3D: NuriGeometry (SDF 형상), NuriGrid3D (옥트리, 잘린 칸), NuriHeat3D, NuriSolid3D, NuriFlow3D, NuriMultibody, NuriCrash (바깥 솔버 연결).
 - 1D 목표: Simscape 1D 블록 전체를 Simulink보다 빠르고 정확하게 구현한다. 지금은 **기능 먼저** 단계다. 속도는 블록을 모두 만든 뒤 개선 목록에서 한다.
 - 3D 목표 (2026-12-17 사용자 의도): 해석 지식이 없는 사람도 쓰는 툴. 설정마다 "자동" 체크가 있고, 켜면 툴이 값과 이유를 보여 준다. 격자는 사용자에게 숨긴다 (옥트리 배경 격자 + 몰입·잘린 경계).
 - 블록 재고표: `docs/simscape-inventory.csv` (블록마다 `benchmark` 열을 채운다).
@@ -48,6 +48,7 @@
 | 102 | 3D 열전도 (잘린 칸 Q1, Nitsche), 영향 기준 defeaturing | NuriHeat3D | 함정 벤치마크 통과, 자동 지우기 켬 |
 | 103 | 구조 선형·큰 변형, 큰 변형 자동 판단 (문턱 1%) | NuriSolid3D | CalculiX 대조 |
 | 103b | 구조 영향 기준 defeaturing (쌍대 해) | NuriSolid3D | 함정 벤치마크 통과, 자동 지우기 켬 |
+| 103c | 구조: 고유 진동 해석 (2026-12-23) | NuriSolid3D | 상자의 정확한 해와 7e-5, 누르는 기둥의 보 이론과 4e-4, 구멍 뚫린 판은 CalculiX와 0.08 % 안 |
 | 105 | 선형 좌굴 하중 계수, 자동 좌굴 검사 (λ < 10 경고) | NuriSolid3D | |
 | 104 | 비압축성 유동 (균일 MAC 격자 + BDIM) | NuriFlow3D | 공동 OpenFOAM과 0.5%, 구 Re 100 C_D +2.6%, DFG 3D-1Z c_D −2.0% |
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
@@ -75,6 +76,9 @@
 | 123 | 유동: 내부 유동의 정상 해에 더 빨리 닿기 (2026-12-23) | NuriFlow3D | 관과 통: 계산 시간이 앞 코드의 45 % (Re 10)와 52 % (Re 100)이고, 답은 1e-5 안에서 같음 |
 | 124 | 케이스를 실행할 때의 컴파일 시간 줄이기 (2026-12-23) | NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D | `nuri.jl run` 전체 시간: 관과 통 83 → 19초, 구멍 뚫린 판 열전도 37 → 10초, 구조 50 → 12초. 출력은 같음 |
 | 125 | 유동: 내부 유동의 온도와 벽 열전달 (2026-12-23) | NuriFlow3D | 원형 관의 출구 온도 오차 Pe 20에서 0.3 %, Pe 200에서 1.8 % 안 (지름에 칸 16개). 누셀 수 이론값과 −2.3 % 안 |
+| 126 | 유체와 고체를 이은 열전달 (2026-12-23) | NuriCoupling3D (새 패키지), NuriFlow3D, NuriHeat3D | 두꺼운 벽을 가진 관: 출구 온도 오차 Pe 20에서 0.5 %, Pe 200에서 2 % 안. 냉각판 예제 `examples/coupling3d/cooling_plate.toml` |
+| 127 | 벽 힘 재는 시간 줄이기, 냉각판 예제의 열 줄이기 (2026-12-23) | NuriFlow3D | 옥트리 (지름에 칸 16개)에서 1.77 → 0.91초, 가중치는 5e-14 안에서 같음. 예제의 물길 벽 약 61 °C |
+| 130 | 충돌 해석: 따로 설치한 바깥 솔버 OpenCourant 연결, 솔버 `crash3d` (2026-12-23) | NuriCrash (새 패키지) | 각관 격자 확인: 요소 2.5 mm와 2 mm의 평균 힘 0.5 % 차이. 실험 US-1의 평균 힘과 +6 % (시편 하나) |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -107,9 +111,9 @@
    - DFG 2D-2 양력 진폭 −14% (균일 H/64)는 아직 그대로다.
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달은 끝났다 (작업 109~125). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달은 끝났다 (작업 109~127). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
-5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, FSI. 유체-고체 열전달은 작업 125에서 시작했다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
+5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, FSI. 정상 유체-고체 열전달은 작업 126에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
 #### 자유 수면 이어서 하기 (작업 108e 다음, 2026-12-22)
 
@@ -148,9 +152,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 125 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 127 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/125-internal-flow-heat.md` (다음 작업 1), `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/126-conjugate-heat-transfer.md` (다음 작업 1), `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -167,24 +171,25 @@
 - 내부 유동의 포트 면은 비스듬해도 된다 (`internal_slanted_port.jl`). `[[port]]`의 `time_profile`로 속도나 압력을 시간에 따라 바꾼다 (`internal_signals.jl`, `internal_transient.jl`). `[[report.forces]]`로 벽이 받는 힘과 토크를 낸다 (`internal_wall_force.jl`). 예: `examples/flow3d/pulsating_pipe.toml`.
 - 가는 관과 큰 통이 같이 있으면 내부 유동을 옥트리로 푼다 (`[grid] type = "octree"`, `cells_across`). 균일 격자의 칸이 300만 개를 넘으면 저절로 고른다. 예: `examples/flow3d/pipe_tank.toml`. 코드: `internal_octree_levels.jl` (칸 크기), `internal_octree_grid.jl` (면과 이웃), `internal_octree_flow.jl` (풀이). 정상 흐름이면 속도가 급히 휘는 칸을 스스로 더 나눠 다시 푼다 (`flow_refinement`, `internal_octree_refinement.jl`). 비스듬한 포트도 된다.
 - 정상 내부 유동의 온도를 푼다 (작업 125). `[fluid]`에 `conductivity`, `specific_heat`, `[[port]]`에 `temperature`, `[[heat]]`에 벽의 조건 (온도, 열유속, 대류)을 쓴다. 예: `examples/flow3d/heated_pipe.toml`. 코드: `internal_heat.jl` (풀이), `internal_heat_case.jl` (케이스), `krylov.jl` (GMRES).
+- 내부 유동과 고체의 열전도를 이어 푼다 (작업 126, 솔버 `conjugate_heat3d`). `[flow]`는 `flow3d`, `[solid]`는 `heat3d_steady`와 같은 표다. 닿는 면은 저절로 찾는다. 예: `examples/coupling3d/cooling_plate.toml`. 코드: `packages/NuriCoupling3D`, `packages/NuriHeat3D/src/surface_exchange.jl`.
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **유체의 온도와 고체의 열전도를 잇기 (유체-고체 열전달).** 더운 벽을 가진 관, 냉각판이 대상이다.
-   - 시작할 곳: `solve_internal_heat`의 `WallConvection`과 NuriHeat3D의 대류 경계. 두 풀이를 번갈아 푼다: 유체 풀이가 벽의 열유속과 벽 온도를 주고, 고체 풀이가 새 벽 온도를 준다. 지금은 벽 조건이 면마다 값 하나다. 먼저 벽의 자리마다 다른 값을 받도록 `WallHeat`를 넓힌다.
-   - 형상: 유체와 고체를 STEP 두 개로 받거나, 고체 STEP의 안쪽을 유체로 쓴다. 두 형상이 맞닿은 면을 면 번호로 짝짓는다.
-   - 합격 기준 제안: 두꺼운 벽을 가진 관. 바깥 온도가 고르면 벽의 열저항 ln(r₂/r₁)/(2πkL)과 유체의 축대칭 기준해 (`bench_flow3d_heat.jl`의 `pipe_reference`, 대류 조건)로 출구 온도를 구할 수 있다. 오차 2 % 안. 유체와 고체를 지나는 열이 1e-3 안에서 같다.
-2. **벽 힘 재는 시간 줄이기.** `pipe_tank.toml`의 계산 시간 가운데 약 1/3이다 (`WallForceSampler`, 조각마다 `pinv`).
-   - 시작할 곳: `internal_wall_force.jl`의 `fit_weights`. `pinv` 대신 작은 정규 방정식이나 QR을 쓴다.
-   - 합격 기준 제안: `WallForceSampler`의 두 번째 호출 시간이 절반이고, 벽 힘이 1e-8 안에서 같다. 내부 유동 벤치마크 I1, I4, I5를 다시 돌린다.
-3. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
+1. **1D 회로와 3D 부품 잇기 (냉각 회로).** 사용자가 첫 예를 냉각 회로로 하는 데 동의했다 (2026-12-23). 펌프, 관, 열교환기는 1D (NuriNetwork)로, 냉각판 하나는 3D로 푼다. 사용자가 정상 상태와 층류부터 시작하기로 정했다. 작업 128에서 구현하는 중이다.
+   - 준비된 것: `port_states`가 포트의 유량, 압력, 온도를 읽는다. `adjustable_port`로 만든 포트는 `set_port!`으로 유량이나 압력을 바꾸고 `run_until_steady!`로 이어 푼다. 들어오는 온도는 `solve_conjugate_heat`의 `port_temperatures`로 준다. 시험: `packages/NuriCoupling3D/test/runtests.jl`의 "포트 값을 읽고 바꾸기".
+   - 온도는 흐름을 바꾸지 않으므로, 유량이 같으면 흐름을 다시 풀지 않는다. 온도 풀이는 입구 온도와 열에 대해 1차식이다. 표나 간단한 모델로 만들기 쉽다.
+2. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
 
 주의점:
 
 - NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D를 고친 뒤 처음 켤 때 20~80초가 든다. 번역한 코드를 저장하기 때문이다 (`precompile_workload.jl`, 작업 124). 코드를 자주 고칠 때는 `julia --pkgimages=no`로 켠다. 그러면 저장을 건너뛰어 5초쯤 든다.
 - 내부 유동의 온도: 중심이 벽 속인 칸은 옆 칸에 합쳐 푼다 (`owners`). 따로 풀면 온도가 튄다. 온도는 들어오는 온도를 0으로 옮겨 푼다. 옮기지 않으면 온도가 고른 경우에 GMRES가 끝나지 않는다.
 - `fit_weights`는 벽 힘과 벽 열유속이 같이 쓴다. 고치면 `bench_flow3d_internal.jl`과 `bench_flow3d_heat.jl` (약 2분 30초)을 모두 돌린다.
+- 유체와 고체를 이을 때 열은 유체의 벽 조각에서 고체로 그대로 넣는다 (`SurfaceExchange`). 고체 쪽 적분점에서 열유속을 읽는 방식으로 바꾸면 두 격자의 넓이가 달라 열이 맞지 않는다.
+- 번갈아 풀기만 하면 고체의 열저항이 클 때 발산할 수 있다. 그래서 GMRES로 푼다 (`solve_conjugate_heat`).
+- NuriFlow3D나 NuriHeat3D를 고치면 NuriCoupling3D의 시험과 `benchmarks/bench_conjugate_heat3d.jl` (약 1분 45초)도 돌린다.
+- 새 패키지를 만들면 루트 `Project.toml`을 고친 뒤 `Pkg.offline(true); Pkg.resolve()`로 `Manifest.toml`을 고친다.
 - 함수를 담은 NamedTuple을 여러 단계로 넘기지 않는다. Julia가 번역하는 데 20초 넘게 쓴 적이 있다. 구조체와 보통 함수를 쓴다 (`UniformLookup`, `LevelLookup`).
 - CAD에서 형상을 고쳐 다시 내보내면 면 번호가 바뀔 수 있다. 파일에 면 이름이 있으면 `faces = ["이름"]`을 쓴다.
 - 구조의 형상 밖 가중치 α 기본값은 10⁻⁴이다 (작업 111). 10⁻⁶으로 되돌리면 굽은 면 압력에서 큰 변형 자동 판단이 잘못 켜진다.
@@ -217,6 +222,40 @@
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
+
+#### 구조 이어서 하기 (작업 103c 다음, 2026-12-23)
+
+먼저 읽을 것: `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+
+지금 되는 것:
+
+- 케이스 솔버 `solid3d_modal`이 고유 진동수, 방향마다 유효 질량 비율, 모드 모양 (VTK)을 낸다. 예: `examples/solid3d/plate_hole_vibration.toml`.
+- 하중이 있으면 하중을 받은 상태의 진동수를 구한다 (`[analysis] load_stress`). 고정이 없으면 강체 모드를 따로 센다.
+- 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
+- 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
+
+다음 작업 (이 순서를 추천한다):
+
+1. **접촉 (작업 103d).** 부품마다 격자를 따로 두고, 맞닿은 면에서 서로 밀기만 하게 한다.
+2. **주파수 응답.** 흔들리는 하중이나 바닥 진동에 대한 변위와 응력. 모드를 더해서 구한다 (`ModalResult`의 유효 질량을 쓴다). 합격 기준 제안: 감쇠가 있는 외팔보의 공진 크기가 1자유도 이론과 2 % 안.
+
+주의점:
+
+- 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
+- CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
+- 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.
+
+#### 충돌 해석 이어서 하기 (작업 130 다음, 2026-12-23)
+
+먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/130-crash-opencourant.md`.
+
+- 지금 되는 것: 각관이 벽에 부딪히는 문제 하나. 예: `examples/crash3d/box_tube_impact.toml`. 코드: `packages/NuriCrash/`.
+- 클라우드 준비: GitHub 릴리스의 `OpenCourant_linux64.zip`을 저장소 밖에 풀고, `exec/*`에 실행 권한을 주고, `NURI_OPENCOURANT_PATH`를 정한다. opencourant.org는 클라우드에서 막힐 수 있다. GitHub 릴리스는 받아진다.
+- OpenCourant, hm_reader, h3d 파일과 OpenCourant의 시험 모델을 저장소에 넣지 않는다.
+- 요소는 접힘 하나 (1.966 t^(1/3) b^(2/3))에 12개를 쓴다. 7개면 힘이 19 % 크게 나온다.
+- 카드의 칸 형식은 배포의 `hm_cfg_files/config/CFG/radioss*/`에 있다.
+- 다음 작업: 1) STEP 부품의 충돌용 격자 (Gmsh를 바깥 프로그램으로), 2) 다른 실험과 비교, 3) Windows 실행.
+- 솔버를 더하고 바꾸는 공통 틀은 아직 설계하지 않았다. 지금은 `AbstractCrashSolver`의 아래 형 하나다.
 
 ### 열린 질문
 
