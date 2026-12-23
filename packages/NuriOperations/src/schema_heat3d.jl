@@ -15,7 +15,8 @@ const HEAT_VARIANTS = ["temperature" => variant("temperature"), "heat_flux" => v
 function heat_case_keys(; transient::Bool)
     material = [number("conductivity", "W/(m K)", "열전도율"; required=true, positive=true),
                 number("density", "kg/m³", "밀도"; required=transient, positive=true),
-                number("specific_heat", "J/(kg K)", "비열"; required=transient, positive=true)]
+                number("specific_heat", "J/(kg K)", "비열"; required=transient, positive=true),
+                key("name", :string, "재질의 이름. 풀이에는 쓰지 않는다")]
     keys = [
         geometry_key(),
         table("material", material, "재료"; required=true),
@@ -34,6 +35,9 @@ function heat_case_keys(; transient::Bool)
         tables("probe", probe_keys(), "온도를 재는 점"),
         defeaturing_key(), protect_key(),
     ]
+    if !transient
+        push!(keys, table("criteria", [number("max_temperature", "K", "부품의 어느 곳도 넘으면 안 되는 온도"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"))
+    end
     if transient
         push!(keys, table("time", [
             number("end_time", "s", "끝 시각"; required=true, positive=true),

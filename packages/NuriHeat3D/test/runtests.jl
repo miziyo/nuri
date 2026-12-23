@@ -180,3 +180,4 @@ end
 include("mesh_region_test.jl")
 include("cad_face_test.jl")
 include("surface_exchange_test.jl")
+include("temperature_check_test.jl")
