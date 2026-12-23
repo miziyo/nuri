@@ -97,6 +97,40 @@ end
         @test largest_ratio(1e4) > 1e-3
     end
 
+    # 1000 N으로 누른 블록을 옆으로 민다 (μ = 0.3). 300 N까지 버티고, 넘으면 미끄러진다.
+    @testset "마찰로 버티는 블록" begin
+        plate = Box((0.1, 0.05, 0.025), (0.2, 0.1, 0.05))
+        block = Box((0.1, 0.05, 0.07), (0.1, 0.06, 0.04))
+        coefficient = 0.3
+        function push_block(force_n; moved_m=nothing)
+            top(m) = face_quadrature(m, bounding_face(block, "z_max"))
+            parts = [part("plate", plate, 0.04; supports=m -> [FixedSupport(face_quadrature(m, bounding_face(plate, "z_min")), [1, 2, 3], (0.0, 0.0, 0.0))]),
+                     part("block", block, 0.03; origin=(0.047, 0.017, 0.05), loads=m -> [surface_load_from_force(top(m), (force_n, 0.0, -1000.0))],
+                          supports=m -> moved_m === nothing ? FixedSupport[] : [FixedSupport(top(m), [1], (moved_m, 0.0, 0.0))])]
+            pair = find_contact(parts, 1, 2; kind=:friction, friction_coefficient=coefficient, search_distance_m=0.01, gap_tolerance_m=1e-9)
+            return solve_contact(parts, [pair])
+        end
+        # A에서 B로 가는 힘의 방향은 요소가 작은 블록이 A라서 블록이 판을 미는 힘이다.
+        holding = push_block(0.99 * coefficient * 1000)
+        @test holding.contacts[1].pair.part_a == 2
+        @test holding.contacts[1].force_n[1] ≈ 297.0 rtol = 1e-4
+        @test holding.contacts[1].force_n[3] ≈ -1000.0 rtol = 1e-4
+        @test maximum(holding.spring_force_ratio) < 1e-5
+        slipping = push_block(1.01 * coefficient * 1000)
+        @test slipping.contacts[1].force_n[1] ≈ 300.0 rtol = 1e-4
+        @test maximum(slipping.spring_force_ratio) > 1e-3
+        @test slipping.contacts[1].slipping_area_m2 ≈ slipping.contacts[1].area_m2
+        # 정한 만큼 끌면 마찰력은 μN이고, 끈 방향과 반대 방향으로 끌면 부호만 바뀐다.
+        dragged = push_block(0.0; moved_m=1e-4).contacts[1]
+        @test dragged.force_n[1] ≈ 300.0 rtol = 1e-3
+        @test dragged.max_slip_m ≈ 1e-4 rtol = 0.01
+        @test push_block(0.0; moved_m=-1e-4).contacts[1].force_n[1] ≈ -300.0 rtol = 1e-3
+        # 모든 점에서 접선 응력은 μp를 넘지 않는다.
+        for (pressures, shears) in zip(dragged.pressures_pa, dragged.shear_pa), (pressure_pa, shear_pa) in zip(pressures, shears)
+            @test hypot(shear_pa...) <= coefficient * pressure_pa * (1 + 1e-9)
+        end
+    end
+
     @testset "접촉 찾기의 오류" begin
         near = part("near", Box((0.0, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
         far = part("far", Box((0.3, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
@@ -107,6 +141,8 @@ end
         @test summary.area_m2 == 0 && summary.max_pressure_pa == 0 && summary.max_tension_pa == 0
         @test_throws ArgumentError find_contact([near, far], 1, 1; search_distance_m=0.01)
         @test_throws ArgumentError find_contact([near, far], 1, 2; kind=:glued, search_distance_m=0.01)
+        @test_throws ArgumentError find_contact([near, far], 1, 2; kind=:friction, search_distance_m=0.01)
+        @test_throws ArgumentError find_contact([near, far], 1, 2; kind=:bonded, friction_coefficient=0.2, search_distance_m=0.01)
     end
 end
 
@@ -173,10 +209,24 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test !isempty(reasons(off, "result.loose_part"))
     end
 
+    @testset "마찰" begin
+        friction = Any[Dict{String, Any}("parts" => ["lower", "upper"], "type" => "friction", "friction_coefficient" => 0.2)]
+        pushed(side_n) = run_solid3d_contact_case(blocks_case(; contact=friction,
+            load=Any[Dict{String, Any}("part" => "upper", "face" => "z_max", "force" => [side_n, 0.0, -1e5])]))
+        held = pushed(1.5e4)
+        @test isempty(reasons(held, "result.loose_part"))
+        @test abs(held.solution.contacts[1].force_n[1]) ≈ 1.5e4 rtol = 1e-3
+        text = solid3d_contact_summary(held)
+        @test occursin("friction coefficient 0.2", text) && occursin("slipping area", text)
+        sliding = pushed(2.5e4)
+        @test any(contains("마찰의 한도"), reasons(sliding, "result.loose_part"))
+        @test any(contains("요소보다 김"), reasons(sliding, "contact."))
+    end
+
     @testset "잘못된 입력" begin
         contact(; entry...) = Any[merge(Dict{String, Any}("parts" => ["lower", "upper"], "type" => "bonded"),
                                         Dict{String, Any}(string(key) => value for (key, value) in entry))]
-        for changes in ((contact=contact(type="glued"),), (contact=contact(parts=["lower", "side"]),), (contact=contact(parts=["lower"]),),
+        for changes in ((contact=contact(type="glued"),), (contact=contact(type="friction"),), (contact=contact(friction_coefficient=0.2),), (contact=contact(parts=["lower", "side"]),), (contact=contact(parts=["lower"]),),
                         (contact=vcat(contact(), contact()),), (part=Any[block("lower", [0.05, 0.05, 0.05])],),
                         (part=Any[block("a", [0.05, 0.05, 0.05]), block("a", [0.05, 0.05, 0.15])],),
                         (load=Any[Dict{String, Any}("face" => "z_max", "force" => [0.0, 0.0, 1.0])],),
