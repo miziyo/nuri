@@ -76,6 +76,7 @@
 | 124 | 케이스를 실행할 때의 컴파일 시간 줄이기 (2026-12-23) | NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D | `nuri.jl run` 전체 시간: 관과 통 83 → 19초, 구멍 뚫린 판 열전도 37 → 10초, 구조 50 → 12초. 출력은 같음 |
 | 125 | 유동: 내부 유동의 온도와 벽 열전달 (2026-12-23) | NuriFlow3D | 원형 관의 출구 온도 오차 Pe 20에서 0.3 %, Pe 200에서 1.8 % 안 (지름에 칸 16개). 누셀 수 이론값과 −2.3 % 안 |
 | 126 | 유체와 고체를 이은 열전달 (2026-12-23) | NuriCoupling3D (새 패키지), NuriFlow3D, NuriHeat3D | 두꺼운 벽을 가진 관: 출구 온도 오차 Pe 20에서 0.5 %, Pe 200에서 2 % 안. 냉각판 예제 `examples/coupling3d/cooling_plate.toml` |
+| 127 | 벽 힘 재는 시간 줄이기, 냉각판 예제의 열 줄이기 (2026-12-23) | NuriFlow3D | 옥트리 (지름에 칸 16개)에서 1.77 → 0.91초, 가중치는 5e-14 안에서 같음. 예제의 물길 벽 약 61 °C |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -108,7 +109,7 @@
    - DFG 2D-2 양력 진폭 −14% (균일 H/64)는 아직 그대로다.
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달은 끝났다 (작업 109~126). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달은 끝났다 (작업 109~127). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, FSI. 정상 유체-고체 열전달은 작업 126에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -149,7 +150,7 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 126 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 127 다음, 2026-12-23)
 
 먼저 읽을 것: `docs/reports/126-conjugate-heat-transfer.md` (다음 작업 1), `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
@@ -173,13 +174,10 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **1D 회로와 3D 부품 잇기 (냉각 회로).** 사용자가 첫 예를 냉각 회로로 하는 데 동의했다 (2026-12-23). 펌프, 관, 열교환기는 1D (NuriNetwork)로, 냉각판 하나는 3D로 푼다. 코디네이터가 계획을 정리하는 중이다. **계획이 정해지기 전에는 구현하지 않는다.**
+1. **1D 회로와 3D 부품 잇기 (냉각 회로).** 사용자가 첫 예를 냉각 회로로 하는 데 동의했다 (2026-12-23). 펌프, 관, 열교환기는 1D (NuriNetwork)로, 냉각판 하나는 3D로 푼다. 사용자가 정상 상태와 층류부터 시작하기로 정했다. 작업 128에서 구현하는 중이다.
    - 준비된 것: `port_states`가 포트의 유량, 압력, 온도를 읽는다. `adjustable_port`로 만든 포트는 `set_port!`으로 유량이나 압력을 바꾸고 `run_until_steady!`로 이어 푼다. 들어오는 온도는 `solve_conjugate_heat`의 `port_temperatures`로 준다. 시험: `packages/NuriCoupling3D/test/runtests.jl`의 "포트 값을 읽고 바꾸기".
    - 온도는 흐름을 바꾸지 않으므로, 유량이 같으면 흐름을 다시 풀지 않는다. 온도 풀이는 입구 온도와 열에 대해 1차식이다. 표나 간단한 모델로 만들기 쉽다.
-2. **벽 힘 재는 시간 줄이기.** `pipe_tank.toml`의 계산 시간 가운데 약 1/3이다 (`WallForceSampler`, 조각마다 `pinv`).
-   - 시작할 곳: `internal_wall_force.jl`의 `fit_weights`. `pinv` 대신 작은 정규 방정식이나 QR을 쓴다.
-   - 합격 기준 제안: `WallForceSampler`의 두 번째 호출 시간이 절반이고, 벽 힘이 1e-8 안에서 같다. 내부 유동 벤치마크 I1, I4, I5를 다시 돌린다.
-3. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
+2. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
 
 주의점:
 
