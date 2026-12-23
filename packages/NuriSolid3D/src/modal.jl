@@ -168,3 +168,14 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
 end
 
 const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness is not positive), so it has no natural frequencies; reduce the load"
+
+"""
+    mode_samplers(modal) -> Vector{SurfaceSampler}
+
+고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 부품 하나의 결과에만 쓴다.
+"""
+function mode_samplers(modal::ModalResult{SolidProblem})
+    solution_of(mode) = SolidSolution(modal.problem, modal.modes[:, mode], false, 1, 1)
+    first_sampler = SurfaceSampler(solution_of(1))
+    return [SurfaceSampler(solution_of(mode), first_sampler.position_of, first_sampler.sources) for mode in axes(modal.modes, 2)]
+end

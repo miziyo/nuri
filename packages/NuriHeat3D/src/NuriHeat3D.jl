@@ -35,6 +35,7 @@ export FeatureImpactEstimate, buffa_estimator, evaluate_field_near, feature_impa
 export DefeaturingPlan, plan_defeaturing_by_impact!
 export Heat3DCaseResult, Heat3DMeshSettings, decide_heat3d_mesh!, boundary_condition_from_table
 export heat3d_problem_from_case, run_heat3d_case, heat3d_summary
+export temperature_extremes, surface_temperature, TemperatureChange, coarser_temperature_change
 
 include("linear_solver.jl")
 include("q1_space.jl")
@@ -49,6 +50,7 @@ include("goal_refinement.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("case_solver.jl")
+include("temperature_check.jl")
 include("precompile_workload.jl")
 
 end

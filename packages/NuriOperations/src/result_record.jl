@@ -192,7 +192,18 @@ end
 # ---- 열 ----
 
 function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
-    found = [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)]
+    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
+    found = [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
+             quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+    append!(found, [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)])
+    if result.steady !== nothing
+        heat_W, source_W = NuriHeat3D.boundary_heat(result.steady)
+        append!(found, [quantity("heat_in_$(number)", value, "W"; note="$(number)번째 경계 조건에서 부품으로 들어오는 열. 음수는 나가는 열이다")
+                        for (number, value) in enumerate(heat_W)])
+        if source_W != 0
+            push!(found, quantity("heat_source", source_W, "W"; note="부품 안에서 나는 열"))
+        end
+    end
     if result.goal !== nothing
         push!(found, quantity("goal", result.goal.value_K, "K"))
     end

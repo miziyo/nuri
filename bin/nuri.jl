@@ -4,6 +4,7 @@
 using NuriCore
 using NuriCoupling3D
 using NuriCrash
+using NuriDiagram
 using NuriFlow3D
 using NuriGeometry
 using NuriGrid3D

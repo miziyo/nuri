@@ -1,0 +1,106 @@
+// 열전도 해석의 조건: 정해진 온도, 들어오는 열, 공기나 물로 식음. 화면은 °C로 보이고 케이스에는 K로 적는다.
+
+import { make, short } from './dom.js';
+import { boundariesOf, facesOf, facesText, heatText, KELVIN } from './conditions.js';
+import { conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+
+const KINDS = { temperature: '정해진 온도', heat_flux: '들어오는 열', convection: '공기나 물로 식음' };
+// 열전달 계수의 어림값 (W/m²K). 교과서의 범위 안에서 고른 값이다: 가만있는 기체 2~25, 부는 기체 25~250, 흐르는 액체 100~20000 (Incropera, 표 1.1).
+const COOLINGS = [['10', '가만있는 공기'], ['50', '선풍기 바람'], ['1000', '흐르는 물']];
+
+export const heat = {
+  title: '열전도 해석',
+  about: '열을 받을 때의 온도',
+  materialCase: 'heat_case',
+  materialSource: 'heat_source',
+  materialKeys: [['conductivity', '열전도율', 'W/m·K', 1]],
+  materialNote: '열전도율이 클수록 열이 잘 퍼집니다.',
+  materialLimits: () => '20 °C의 값',
+  missing,
+  cautions,
+  sections,
+};
+
+// 풀기 전에 꼭 정할 것. 들어오는 열만 있으면 온도의 높이가 정해지지 않는다.
+function missing(app) {
+  const entries = boundariesOf(app);
+  if (entries.some((entry) => entry.kind !== 'heat_flux')) return [];
+  return [entries.length ? '열이 나갈 곳이 없습니다. 온도를 정한 면이나 공기나 물로 식는 면을 하나 이상 정하십시오.' : '면을 골라 온도, 들어오는 열, 식는 곳을 정하십시오.'];
+}
+
+function cautions(app) {
+  const seen = new Set(), repeated = new Set();
+  for (const place of boundariesOf(app).flatMap((entry) => facesOf(app, entry))) (seen.has(place.number) ? repeated : seen).add(place.number);
+  return repeated.size ? [`면 ${[...repeated].join(', ')}에 조건이 둘 이상입니다. 앞에 있는 조건만 씁니다.`] : [];
+}
+
+function sections(app, redraw) {
+  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
+  const areaOf = (faces) => faces.reduce((sum, face) => sum + face.area_m2, 0);
+
+  function drawEntry(entry, index) {
+    const label = `열 조건 ${index + 1}`;
+    const edit = (key) => (value) => value !== null && editEntry('boundary', entry, index, () => [{ set: `boundary[${index + 1}].${key}`, value }]);
+    const area = areaOf(facesOf(app, entry).map((place) => app.face(place)));
+    const rows = {
+      temperature: () => [numberRow('온도 (°C)', numberInput(`${label}의 온도`, entry.temperature, { offset: KELVIN }, edit('temperature')))],
+      heat_flux: () => (area
+        ? [numberRow('열 (W, 면 전체의 합)', numberInput(`${label}의 열`, entry.flux, { scale: 1 / area }, edit('flux'))), weak(`면적당 ${short(entry.flux)} W/m²`)]
+        : [numberRow('면적당 열 (W/m²)', numberInput(`${label}의 열`, entry.flux, {}, edit('flux')))]),
+      convection: () => [numberRow('주위 온도 (°C)', numberInput(`${label}의 주위 온도`, entry.ambient, { offset: KELVIN }, edit('ambient'))),
+        numberRow('열전달 계수 (W/m²K)', numberInput(`${label}의 열전달 계수`, entry.h, { min: 0 }, edit('h')))],
+    }[entry.kind];
+    return card({ kind: 'boundary', entry, index, name: '열 조건', look: entry.kind }, make('span', {}, `${KINDS[entry.kind] ?? entry.kind}: ${heatText(entry)}`), ...(rows?.() ?? []));
+  }
+
+  // 새 조건의 값은 케이스에 적기 전까지 여기에 둔다.
+  const draft = { kind: 'temperature', temperature: '', power: '', ambient: '25', cooling: COOLINGS[0][0], h: '' };
+
+  // 적은 값에서 케이스의 조건을 만든다. 빠진 값이 있으면 그 이유를 글로 준다.
+  function valueOfDraft() {
+    const isMissing = (text) => text === '' || !Number.isFinite(Number(text));
+    if (draft.kind === 'temperature') {
+      return isMissing(draft.temperature) ? '온도를 적으십시오.' : { kind: 'temperature', temperature: exact(Number(draft.temperature) + KELVIN) };
+    }
+    if (draft.kind === 'heat_flux') {
+      return isMissing(draft.power) ? '열의 크기를 적으십시오.' : { kind: 'heat_flux', flux: exact(Number(draft.power) / areaOf(chosenFaces())) };
+    }
+    const h = draft.cooling || draft.h;
+    if (isMissing(draft.ambient)) return '주위 온도를 적으십시오.';
+    return isMissing(h) || Number(h) <= 0 ? '열전달 계수를 0보다 크게 적으십시오.' : { kind: 'convection', h: Number(h), ambient: exact(Number(draft.ambient) + KELVIN) };
+  }
+
+  function drawNew() {
+    const field = (key, label) => make('input', { type: 'number', step: 'any', value: draft[key], 'aria-label': label, oninput: (event) => { draft[key] = event.target.value; } });
+    const choice = (key, label, options) => make('select', { 'aria-label': label, className: 'grow', onchange: (event) => { draft[key] = event.target.value; redraw(); } },
+      ...options.map(([value, text]) => make('option', { value, selected: draft[key] === value }, text)));
+    const rows = {
+      temperature: () => [numberRow('온도 (°C)', field('temperature', '새 온도'))],
+      heat_flux: () => [numberRow('열 (W, 면 전체의 합)', field('power', '새 열')), weak('음수는 빠져나가는 열입니다.')],
+      convection: () => [numberRow('주위 온도 (°C)', field('ambient', '새 주위 온도')),
+        choice('cooling', '식히는 것', [...COOLINGS.map(([h, text]) => [h, `${text} (약 ${short(Number(h))} W/m²K)`]), ['', '값을 직접 적기']]),
+        draft.cooling ? weak('어림값입니다. 실제 값은 모양과 속도에 따라 몇 배까지 다릅니다.') : numberRow('열전달 계수 (W/m²K)', field('h', '새 열전달 계수'))],
+    }[draft.kind];
+    const add = async (event) => {
+      event.preventDefault();
+      const value = valueOfDraft();
+      if (typeof value === 'string') return app.notice(value, true);
+      if (await append('boundary', value)) Object.assign(draft, { temperature: '', power: '' });
+    };
+    return make('form', { className: `card ${draft.kind}`, onsubmit: add }, make('strong', {}, `고른 면 ${app.selected.length}개의 열 조건`),
+      choice('kind', '열 조건의 종류', Object.entries(KINDS)), ...rows(), make('button', { type: 'submit', className: 'main' }, '열 조건 더하기'));
+  }
+
+  function drawSource() {
+    const save = (value) => file.edit(value ? { set: 'source.volumetric', value } : { remove: 'source.volumetric' });
+    const now = file.data.source?.volumetric;
+    return make('details', { open: Boolean(now) }, make('summary', {}, '부품 안에서 나는 열'),
+      numberRow('부피당 열 (W/m³)', numberInput('부피당 열', now, {}, (value) => (value || now !== undefined) && save(value))));
+  }
+
+  return () => {
+    const cards = boundariesOf(app).map(drawEntry);
+    return [group('열 조건', ...cards, app.selected.length ? drawNew() : weak(cards.length ? '조건을 더하려면 3D에서 면을 고르십시오.' : '뜨거운 면, 열을 받는 면, 식는 면을 3D에서 고르십시오.'),
+      weak('조건을 정하지 않은 면으로는 열이 드나들지 않습니다.'), drawSource())];
+  };
+}

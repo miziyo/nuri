@@ -6,12 +6,17 @@ import { make } from './dom.js';
 import { Layout } from './layout.js';
 import { ModelFile } from './model.js';
 import { View3D } from './view3d.js';
+import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
 import { ResultView } from './result_view.js';
+import { DiagramFile } from './diagram.js';
+import { DiagramView } from './diagram_view.js';
 
 const byId = (id) => document.getElementById(id);
 const CASE_PANELS = ['conditions', 'settings', 'results', 'history']; // CAD 모델을 열면 감추는 패널
+const SHAPE_PANELS = ['faces', 'selection']; // 1D 그림을 열면 CASE_PANELS와 함께 감추는 패널
+const DIAGRAM_PANELS = ['blocks', 'block', 'simulation', 'graph']; // 1D 그림을 열 때만 보이는 패널
 export const faceKey = (face) => `${face.shape}:${face.number}`;
 
 class App extends EventTarget {
@@ -23,6 +28,7 @@ class App extends EventTarget {
     this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
     this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델
+    this.diagram = new DiagramFile(this); // 연 1D 케이스. 다른 파일이면 this.diagram.data가 null이다.
   }
 
   on(name, handler) { this.addEventListener(name, (event) => handler(event.detail)); }
@@ -46,8 +52,13 @@ class App extends EventTarget {
   async open(path, keepCamera = false) {
     const turn = this.opening = (this.opening ?? 0) + 1;
     this.target = path; // 열려는 파일. 늦게 온 다른 파일의 답은 버린다.
-    if (!keepCamera) this.message('형상을 읽는 중입니다…');
+    if (!keepCamera) this.message('파일을 읽는 중입니다…');
     try {
+      if (path.toLowerCase().endsWith('.toml')) {
+        const { data, path: shown } = await call('case_read', { path });
+        if (turn !== this.opening) return;
+        if (data?.case?.solver === 'system') return await this.openDiagram(shown, turn);
+      }
       const shape = await call('shape_mesh', { path });
       const drawn = shape.shapes.map((mesh, index) => ({ mesh, index })).filter(({ mesh }) => mesh.data_file);
       const parts = await Promise.all(drawn.map(async ({ mesh, index }) => {
@@ -64,16 +75,15 @@ class App extends EventTarget {
       this.result.hide();
       this.view.setShapes(parts, keepsView);
       this.marks = conditionMarks(this);
-      for (const name of CASE_PANELS) this.layout.setAbsent(name, Boolean(shape.is_model));
+      this.closeDiagram();
+      this.showPanels(CASE_PANELS, !shape.is_model);
+      this.showTools();
       this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
-      byId('file-title').textContent = document.title = path.split('/').at(-1);
-      const address = new URL(location);
-      address.searchParams.set('file', path);
-      history.replaceState(null, '', address);
+      this.showName(path);
       this.stopShapeWatch?.();
-      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
       this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
       this.tell('case');
@@ -83,6 +93,60 @@ class App extends EventTarget {
       if (turn !== this.opening) return;
       if (!keepCamera) this.message('형상을 열지 못했습니다.');
       this.fail(error);
+    }
+  }
+
+  showName(path) {
+    byId('file-title').textContent = document.title = path.split('/').at(-1);
+    const address = new URL(location);
+    address.searchParams.set('file', path);
+    history.replaceState(null, '', address);
+  }
+
+  showPanels(names, isShown) {
+    for (const name of names) this.layout.setAbsent(name, !isShown);
+  }
+
+  // ---- 1D 그림 ----
+
+  async openDiagram(path, turn) {
+    this.target = path;
+    await this.diagram.read(path);
+    if (turn !== this.opening) return;
+    this.shape = null;
+    this.result.hide();
+    this.view.setShapes([], false);
+    this.marks = { colors: new Map(), labels: [] };
+    this.case.clear();
+    this.select([]);
+    this.message('');
+    this.showName(path);
+    this.stopShapeWatch?.();
+    this.stopShapeWatch = watch([path], () => this.diagramChanged(path));
+    await this.model.follow(null);
+    if (turn !== this.opening) return;
+    this.showPanels([...CASE_PANELS, ...SHAPE_PANELS], false);
+    this.showPanels(DIAGRAM_PANELS, true);
+    this.showTools();
+    this.tell('case'); // 앞의 케이스를 보이던 패널을 비운다.
+    this.diagramView.fit();
+  }
+
+  closeDiagram() {
+    this.showPanels(DIAGRAM_PANELS, false);
+    this.showPanels(SHAPE_PANELS, true);
+    if (!this.diagram.data) return;
+    this.diagram.clear();
+    this.tell('diagram');
+    this.tell('diagram-selection');
+  }
+
+  async diagramChanged(path) {
+    if (this.target !== path) return;
+    try {
+      await this.diagram.follow();
+    } catch {
+      if (this.target === path) await this.open(path, true); // 지웠거나, 1D 케이스가 아니게 되었다.
     }
   }
 
@@ -206,10 +270,15 @@ class App extends EventTarget {
     const button = (text, onclick, pressed) => make('button', { type: 'button', textContent: text, onclick, 'aria-pressed': pressed });
     const toggle = (text, name) => button(text, () => this.editLook({ layout: { view: { [name]: !view[name] } } }), String(view[name]));
     const hidden = Object.entries(panels).filter(([name, panel]) => panel.hidden && name !== 'look' && !this.layout.absent.has(name));
-    tools.replaceChildren(
+    const views = this.diagram.data ? [
+      button('맞추기', () => this.diagramView.fit()), button('크게', () => this.diagramView.zoom(1.25)), button('작게', () => this.diagramView.zoom(0.8)),
+      make('span', { className: 'gap' }), button('되돌리기', () => this.diagram.undo()),
+    ] : [
       button('맞추기', () => this.view.fit()),
       ...[['비스듬히', 'corner'], ['앞', 'front'], ['오른쪽', 'right'], ['위', 'top']].map(([text, name]) => button(text, () => this.view.look(name))),
-      make('span', { className: 'gap' }), toggle('모서리', 'edges'), toggle('면 이름표', 'labels'), make('span', { className: 'gap' }),
+      make('span', { className: 'gap' }), toggle('모서리', 'edges'), toggle('면 이름표', 'labels'),
+    ];
+    tools.replaceChildren(...views, make('span', { className: 'gap' }),
       ...hidden.map(([name, panel]) => button(`${panel.title} 열기`, () => this.editLook({ layout: { panels: { [name]: { hidden: false } } } }))),
       button('화면 바꾸기', () => this.editLook({ layout: { panels: { look: { hidden: !panels.look.hidden } } } }), String(!panels.look.hidden)));
   }
@@ -220,7 +289,9 @@ class App extends EventTarget {
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
     byId('view').append(this.messageBox);
-    this.message('왼쪽 목록에서 부품을 고르십시오.');
+    this.diagramView = new DiagramView(byId('view'), this);
+    this.sketch = new SketchEditor(this); // 3D 보기 위에서 그리는 스케치
+    this.message('왼쪽 목록에서 부품이나 1D 회로를 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
     const look = await call('ui_read', { default: this.opensDefaultLook });
     await Promise.all(Object.keys(look.layout.panels).map(async (name) => {
@@ -229,6 +300,7 @@ class App extends EventTarget {
     }));
     this.showLook(look);
     this.model.showPanels();
+    this.showPanels(DIAGRAM_PANELS, false);
     if (this.opensDefaultLook) {
       this.notice('처음 모양으로 열었습니다. 바꾼 모양은 그대로 남아 있습니다.', false,
         make('button', { type: 'button', textContent: '내 모양으로 열기', onclick: () => this.leaveDefaultLook() }),

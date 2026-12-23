@@ -79,3 +79,34 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "synchronous_machine_mode
         @test ElectricalSynchronousModel1Fixtures.model1_relative_error(result.outputs["net"], reference) <= 1e-8
     end
 end
+
+include(joinpath(REPO, "benchmarks", "lib_electrical", "simplified_synchronous_machine_fixtures.jl"))
+
+@testset "312c Electrical Simplified Synchronous Machine" begin
+    @testset "1. 매개변수" begin
+        machine = SimplifiedSynchronousMachine(; rated_power_VA=1e4, rated_voltage_V=400, frequency_Hz=50,
+            parameterization=:pu, resistance_pu=0.05, inductance_pu=0.3)
+        # Z_b = 400²/1e4 = 16 Ω.
+        @test machine.resistance_Ohm ≈ 0.8
+        @test machine.inductance_H ≈ 0.3 * 16 / (2pi * 50)
+        @test machine.emf_scale ≈ sqrt(2 / 3) * 400
+        @test_throws ArgumentError SimplifiedSynchronousMachine(; parameterization=:x)
+        @test_throws ArgumentError SimplifiedSynchronousMachine(; initial_currents_A=[0.0])
+        registered = NuriNetwork.network_component_from_params(Dict{String, Any}("name" => "m",
+            "type" => "simplified_synchronous_machine", "nodes" => ["a", "b", "c", "n", "r", "s"],
+            "inductance_H" => 1e-3))
+        @test registered.inductance_H == 1e-3
+    end
+
+    @testset "2. Simscape·기준해 비교" begin
+        for name in ElectricalSimplifiedSynchronousFixtures.SIMPLIFIED_SM_CASE_NAMES
+            path = joinpath(REPO, "benchmarks", "data",
+                "simscape_lib_electrical_311y_$(ElectricalSimplifiedSynchronousFixtures.SIMPLIFIED_SM_CSV_NAMES[name]).csv")
+            data = reduce(hcat, [parse.(Float64, split(line, ',')) for line in readlines(path)[2:end]])
+            result = simulate(ElectricalSimplifiedSynchronousFixtures.simplified_sm_case_system(name),
+                DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-12); t_end=0.1, n_steps=1000)
+            @test ElectricalSimplifiedSynchronousFixtures.simplified_sm_relative_error(result.outputs["net"],
+                data[[2, 5, 8], :]) <= 2e-6
+        end
+    end
+end

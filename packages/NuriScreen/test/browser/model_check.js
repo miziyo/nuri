@@ -28,6 +28,7 @@ async function main() {
   const { server, address } = await start();
   const browser = await chromium.launch();
   const problems = [];
+  let failures = 0;
   const open = async (settings, query = '') => {
     const page = await browser.newPage(settings);
     page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
@@ -55,7 +56,7 @@ async function main() {
       assert.equal(await panel('feature').isVisible(), false);
     });
     await step('새 CAD 모델을 만들면 형상이 보인다', async () => {
-      await panel('files').getByLabel('새 CAD 모델의 이름').fill('block');
+      await panel('files').getByLabel('새 파일의 이름').fill('block');
       await panel('files').getByRole('button', { name: '새 CAD 모델' }).click();
       await volume(60 * 40 * 20);
       assert.equal(await panel('model').isVisible(), true);
@@ -173,6 +174,47 @@ async function main() {
         await picture(page, name);
       }
     });
+    await step('STEP을 열어 구멍을 지우고 새 구멍을 뚫는다. 원본은 그대로다', async () => {
+      const source = path.join(project, 'plate_hole.step');
+      fs.copyFileSync(path.join(root, 'examples/step/plate_hole.step'), source);
+      const original = fs.readFileSync(source);
+      await panel('files').getByRole('button', { name: '새로 읽기' }).click();
+      await panel('files').locator('[data-path="plate_hole.step"]').click();
+      await panel('files').getByRole('button', { name: '이 부품 고치기' }).click();
+      const plate = 100 * 60 * 10;
+      await volume(plate - Math.PI * 64 * 10);
+      assert.equal(await page.evaluate(() => window.nuri.model.path), 'plate_hole-edit.toml');
+      await pickFaces('part.7');
+      await panel('model').getByRole('button', { name: '면 지우기' }).click();
+      await panel('feature').getByRole('button', { name: '작업 더하기' }).click();
+      await volume(plate);
+      await pickFaces('part.3');
+      await panel('model').getByRole('button', { name: '구멍', exact: true }).click();
+      await field('diameter').locator('input').fill('20 mm');
+      await panel('feature').getByRole('button', { name: '작업 더하기' }).click();
+      await volume(plate - Math.PI * 100 * 10);
+      await picture(page, 'imported');
+      assert.deepEqual(fs.readFileSync(source), original);
+    });
+    await step('가져온 STEP이 바뀌면 형상을 다시 만든다', async () => {
+      fs.writeFileSync(path.join(project, 'plate_hole.step'), fs.readFileSync(path.join(root, 'examples/step/plate_hole.step'), 'utf8') + '\n');
+      await page.waitForFunction(() => window.nuri.model.building, null, { timeout: 30000 });
+      await volume(100 * 60 * 10 - Math.PI * 100 * 10);
+    });
+    await step('가져온 STEP이 깨지거나 없어졌다가 돌아오면 다시 만든다', async () => {
+      const source = path.join(project, 'plate_hole.step');
+      const text = fs.readFileSync(source, 'utf8');
+      const problem = (code) => page.waitForFunction((wanted) => !window.nuri.model.building && window.nuri.model.problem?.code === wanted, code, { timeout: 30000 });
+      fs.writeFileSync(source, text.slice(0, 2000));
+      await problem('step_read');
+      failures += 1;
+      fs.writeFileSync(source, text);
+      await volume(100 * 60 * 10 - Math.PI * 100 * 10);
+      fs.rmSync(source);
+      await problem('no_file');
+      fs.writeFileSync(source, text);
+      await volume(100 * 60 * 10 - Math.PI * 100 * 10);
+    });
     await step('다른 형상을 열면 CAD 패널이 사라진다', async () => {
       await panel('files').getByRole('button', { name: '새로 읽기' }).click();
       await panel('files').locator('[data-path="block.step"]').click();
@@ -186,9 +228,9 @@ async function main() {
       await phone.locator('#panel-model').scrollIntoViewIfNeeded();
       await picture(phone, 'phone');
     });
-    // 만들 수 없는 반지름을 넣은 한 번만 서버가 400을 답한다.
+    // 만들 수 없는 반지름을 넣은 한 번과 STEP을 깨뜨린 한 번만 서버가 400을 답한다.
     assert.deepEqual(problems.filter((text) => !text.includes('400 (Bad Request)')), []);
-    assert.equal(problems.length, 1);
+    assert.equal(problems.length, 1 + failures);
   } catch (error) {
     if (problems.length) console.error(problems);
     throw error;
