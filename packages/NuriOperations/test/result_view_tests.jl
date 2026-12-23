@@ -201,6 +201,11 @@ end
         # 뜨거운 끝은 400 K다. 식는 끝은 나간 열 / (h A)만큼 주위보다 뜨겁다.
         @test all(isapprox(400.0; atol=0.5), temperatures[x .< minimum(x) + 1e-6])
         cold_ends = temperatures[x .> maximum(x) - 1e-6]
+        ends = [Dict{String, Any}("point_m" => collect(only(face["center_m"] for face in faces if face["number"] == number))) for number in (hot, cold)]
+        probed = [only(entry["values"]) for entry in call("result_probe"; run_id=run_id, points=Any[ends...])["points"]]
+        @test all(value -> value["name"] == "temperature" && value["unit"] == "K", probed)
+        @test probed[1]["value"] ≈ 400.0 atol = 0.5
+        @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
     end
@@ -235,6 +240,27 @@ end
             # 고르게 당긴 곳의 변형률은 σ / E다.
             @test sum(at(0.06)) / length(at(0.06)) > 100e6 / 210e9 * 0.06
             @test maximum(abs, at(-0.06)) < 1e-7
+        end
+        @testset "정한 자리의 응력과 변위" begin
+            probe(points...) = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => collect(point)) for point in points])["points"]
+            top_m = maximum(point -> point[3], points) + field["origin_m"][3]
+            middle_m = field["origin_m"][2]
+            pulled, near, far = probe((0.045, middle_m, top_m), (0.045, middle_m, top_m + 1e-4), (0.045, middle_m, top_m + 0.02))
+            stress, move = pulled["values"]
+            @test [stress["name"], move["name"]] == ["von_mises", "displacement"]
+            @test stress["value"] ≈ 100e6 rtol = 0.03
+            @test pulled["surface_distance_m"] < 1e-8
+            @test near["surface_distance_m"] ≈ 1e-4 rtol = 1e-3
+            @test near["values"][1]["value"] ≈ stress["value"] rtol = 1e-9
+            @test move["value"] ≈ sqrt(sum(abs2, move["vector"])) && move["vector"][1] > 0
+            # 두 자리의 변위 차이는 고른 변형률 σ / E에서 나온다.
+            other = only(probe((0.035, middle_m, top_m)))["values"][2]
+            @test move["vector"][1] - other["vector"][1] ≈ 100e6 / 210e9 * 0.01 rtol = 0.03
+            @test isempty(far["values"]) && occursin("표면에서 멀어서", far["message"])
+            # 꼭짓점에서는 화면에 그린 값과 같다.
+            at = argmax(stresses .* (stresses .<= field["fields"][1]["limit"]))
+            @test only(probe(points[at] .+ field["origin_m"]))["values"][1]["value"] ≈ stresses[at] rtol = 1e-3
+            @test failure_code(project, "result_probe", Dict("run_id" => run_id, "points" => Any[Dict{String, Any}("point_m" => [1.0, 2.0])])) == "invalid_input"
         end
         @testset "면이 만나는 모서리가 벌어지지 않는다" begin
             groups = Dict{NTuple{3, Int}, Vector{Int}}()

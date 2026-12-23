@@ -215,6 +215,19 @@ export function show(body, app) {
       view.isShown && view.canSwell ? make('div', { className: 'row' }, shown, slider, real) : null, ...(view.isShown && view.isSection ? drawSection() : []));
   }
 
+  // 3D에서 누른 점마다의 값.
+  function drawPoints() {
+    if (!view.isShown) return null;
+    const { list } = view.points, names = isVibration() ? [[null, view.name]] : FIELDS_OF[file.solver];
+    const valuesOf = (entry) => names.map(([text, name]) => [text, view.pointText(entry, name), entry.values[name]?.vector]).filter(([, shown]) => shown !== null);
+    const rows = list.map((entry, at) => make('li', {}, make('div', { className: 'row keep' }, make('strong', { className: 'grow' }, `점 ${at + 1}`),
+      make('button', { type: 'button', 'aria-label': `점 ${at + 1} 빼기`, onclick: () => { view.points.remove(entry); view.pointsChanged(); } }, '빼기')),
+      ...valuesOf(entry).map(([text, shown, vector]) => make('p', {}, `${text ? `${text} ` : ''}${shown}`, text && vector ? make('span', { className: 'weak' }, ` (${AXES.map((axis, way) => `${axis} ${short(1000 * vector[way], 3)}`).join(', ')})`) : null)),
+      weak(`자리 ${AXES.map((axis, way) => `${axis} ${short(1000 * entry.point[way], 4)}`).join(', ')} mm`)));
+    return make('div', { className: 'group' }, make('h3', {}, '누른 점의 값'), list.length ? make('ol', { className: 'points' }, ...rows) : weak('3D에서 부품을 누르면 그 자리의 값이 나옵니다.'),
+      list.length > 1 ? make('button', { type: 'button', onclick: () => { view.points.clear(); view.pointsChanged(); } }, '모두 빼기') : null);
+  }
+
   // 자른 면의 방향과 자리.
   function drawSection() {
     const { axis, place } = view.section, [lower, upper] = view.sectionRange(axis);
@@ -247,9 +260,10 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);
+  app.on('points', draw);
   draw();
 }
