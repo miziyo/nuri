@@ -1,34 +1,6 @@
 # 부품 하나나 여러 개가 벽에 부딪히거나 서로 부딪히는 문제다. 각관과 STEP 부품이 같은 형을 쓴다.
 
 """
-    CrashPart(name, mesh, material, speed_m_s, element_size_m)
-
-부품 하나다. 처음에 −z 방향으로 `speed_m_s`로 움직인다. 운동 에너지는 ρ V v² / 2다.
-"""
-struct CrashPart
-    name::String
-    mesh::CrashMesh
-    material::PowerLawPlastic
-    speed_m_s::Float64
-    element_size_m::Float64
-end
-
-"""
-    PartTie(main, secondary, nodes, main_nodes, search_distance_m)
-
-붙은 두 부품이다. `secondary` 부품의 절점 `nodes` (문제 전체의 번호)는 `main` 부품의 면에 붙어 함께 움직인다: u_s = Σ N_i u_i.
-`main_nodes`는 `main` 부품에서 맞닿은 절점이다. 붙은 자리에서는 접촉 힘을 계산하지 않는다.
-`search_distance_m`은 붙일 면을 찾는 거리다.
-"""
-struct PartTie
-    main::Int
-    secondary::Int
-    nodes::Vector{Int}
-    main_nodes::Vector{Int}
-    search_distance_m::Float64
-end
-
-"""
     WallImpact
 
 부품이 −z 방향으로 날아가 강체 벽 (z = 0)이나 다른 부품에 부딪힌다. 처음 운동 에너지는 E₀ = Σ m v² / 2다.
@@ -36,6 +8,7 @@ end
 
 - `parts`: `CrashPart` 목록. 절점은 부품 순서대로 이어서 번호를 매긴다 (`node_offsets`).
 - `ties`: 붙은 부품 쌍 (`PartTie`). 붙지 않은 부품은 서로 밀고 미끄러진다.
+- `welds`: 점 용접 묶음 (`SpotWelds`). 용접점 사이에서는 두 부품이 서로 밀고 미끄러진다.
 - `has_wall`: 벽이 있는지. 벽이 있으면 가장 낮은 절점이 z = 0에 있다.
 - `mass_kg`, `mass_nodes`: 단 질량 M과 그것을 단 절점. 이 절점은 강체로 묶이고 z 방향으로만 움직인다. 없으면 0과 빈 목록이다.
 - `friction`: 벽과 부품 사이, 부품끼리의 마찰 계수.
@@ -47,6 +20,7 @@ end
 struct WallImpact
     parts::Vector{CrashPart}
     ties::Vector{PartTie}
+    welds::Vector{SpotWelds}
     has_wall::Bool
     mass_kg::Float64
     mass_nodes::Vector{Int}
@@ -56,14 +30,6 @@ struct WallImpact
     frame_count::Int
     length_m::Float64
     theory_force_N::Union{Nothing, Float64}
-end
-
-function check_positive(; values...)
-    for (name, value) in values
-        if !isfinite(value) || value <= 0
-            throw(ArgumentError("$(name) must be positive and finite, got $(value)"))
-        end
-    end
 end
 
 function check_impact_options(friction, frame_count)
@@ -108,7 +74,7 @@ function box_tube_impact(; width_m, height_m, length_m, thickness_m, material, m
     rear_nodes = findall(z -> z > length_m * (1 - 1e-9), mesh.nodes_m[3, :])
     theory_force_N = box_tube_mean_crush_force(mean_flow_stress(material), mean_width_m, thickness_m)
     tube = CrashPart("tube", mesh, material, speed_m_s, element_size_m)
-    return WallImpact([tube], PartTie[], true, mass_kg, rear_nodes, friction, end_time_s, continue_until_stopped,
+    return WallImpact([tube], PartTie[], SpotWelds[], true, mass_kg, rear_nodes, friction, end_time_s, continue_until_stopped,
                       frame_count, length_m, theory_force_N)
 end
 
@@ -132,11 +98,13 @@ end
 
 # 인자
 - `bonded_pairs`: 붙은 부품 번호 쌍의 목록. 맞닿은 절점을 찾지 못하면 `ArgumentError`.
+- `spot_welds`: 점 용접 묶음의 목록. 하나는 `(a, b, points_m, diameter_m, tension_strength_N, shear_strength_N)`이고,
+  `points_m` (3 × n)은 `parts`의 격자와 같은 좌표다 (`place_spot_welds`).
 - `mass_kg`, `mass_nodes`: 단 질량과 절점 (문제 전체의 번호).
 - `imperfections`: 부품마다 (처음 휨, 휘는 길이) (m). 셸의 z < 휘는 길이인 곳에만 넣는다 (`front_imperfection`).
 - `friction` (기본 0.2), `frame_count` (기본 30), `continue_until_stopped` (기본 거짓).
 """
-function assembly_impact(parts::Vector{CrashPart}; direction, end_time_s, bonded_pairs=Tuple{Int, Int}[], has_wall=true,
+function assembly_impact(parts::Vector{CrashPart}; direction, end_time_s, bonded_pairs=Tuple{Int, Int}[], spot_welds=[], has_wall=true,
                          mass_kg=0.0, mass_nodes=Int[], imperfections=fill((0.0, 0.0), length(parts)), friction=0.2,
                          frame_count=30, continue_until_stopped=false)
     check_positive(end_time=end_time_s)
@@ -163,9 +131,9 @@ function assembly_impact(parts::Vector{CrashPart}; direction, end_time_s, bonded
         throw(ArgumentError("a mass needs the nodes that carry it, and the nodes need a mass"))
     end
 
-    for (a, b) in bonded_pairs
+    for (a, b) in [bonded_pairs; [(weld[1], weld[2]) for weld in spot_welds]]
         if parts[a].speed_m_s != parts[b].speed_m_s
-            throw(ArgumentError("bonded parts $(repr(parts[a].name)) and $(repr(parts[b].name)) must have the same speed"))
+            throw(ArgumentError("joined parts $(repr(parts[a].name)) and $(repr(parts[b].name)) must have the same speed"))
         end
     end
 
@@ -182,9 +150,11 @@ function assembly_impact(parts::Vector{CrashPart}; direction, end_time_s, bonded
         push!(moved, CrashPart(part.name, mesh, part.material, part.speed_m_s, part.element_size_m))
     end
     offsets = node_offsets(moved)
-    ties = [find_tie(moved, offsets, a, b, mass_nodes) for (a, b) in bonded_pairs]
+    ties = [find_tie(moved, offsets, a, b, mass_nodes, has_wall) for (a, b) in bonded_pairs]
+    welds = SpotWelds[place_spot_welds(moved, a, b, rotation * points_m .- [0.0, 0.0, lowest_m], strengths...)
+                      for (a, b, points_m, strengths...) in spot_welds]
     length_m = maximum(part -> maximum(part.mesh.nodes_m[3, :]), moved)
-    return WallImpact(moved, ties, has_wall, mass_kg, collect(Int, mass_nodes), friction, end_time_s,
+    return WallImpact(moved, ties, welds, has_wall, mass_kg, collect(Int, mass_nodes), friction, end_time_s,
                       continue_until_stopped, frame_count, length_m, nothing)
 end
 

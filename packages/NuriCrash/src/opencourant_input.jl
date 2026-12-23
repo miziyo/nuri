@@ -7,6 +7,7 @@ const MM_PER_M = 1.0e3
 const MS_PER_S = 1.0e3
 const GPA_PER_PA = 1.0e-9
 const KG_MM3_PER_KG_M3 = 1.0e-9
+const N_PER_KN = 1.0e3
 
 # 정수는 10칸, 실수는 20칸이다.
 integer_fields(values...) = join([lpad(string(value), 10) for value in values])
@@ -70,10 +71,12 @@ end
 
 # 파일의 번호 규칙: 부품 k의 재료는 k, 접촉 절점 묶음은 100 + k, 표면은 200 + k, 처음 속도의 절점 묶음은 400 + k다.
 # 붙임 m의 절점 묶음은 300 + m이다. 붙은 두 부품의 접촉 i는 붙은 자리를 뺀 절점 묶음 10000 + i를 쓴다. 셸은 두께마다, 솔리드는 부품마다 `/PART`와 `/PROP` 카드를 하나씩 쓴다 (같은 번호).
+# 점 용접 묶음 w는 그 뒤의 `/PART` 번호를 쓰고, 절점 묶음은 500 + 2w − 1 (첫 부품 쪽)과 500 + 2w (둘째 부품 쪽)다.
 const CONTACT_NODE_GROUP = 100
 const SURFACE_NUMBER = 200
 const TIE_NODE_GROUP = 300
 const SPEED_NODE_GROUP = 400
+const WELD_NODE_GROUP = 500
 const UNTIED_NODE_GROUP = 10_000
 
 section_count(mesh::CrashMesh) = is_shell(mesh) ? length(mesh.thicknesses_m) : 1
@@ -238,6 +241,107 @@ function write_ties(io::IO, problem::WallImpact, last_interface::Integer)
     end
 end
 
+# 용접점의 절점 번호: 부품들의 절점과 단 질량의 중심 절점 뒤에, 묶음마다 (첫 부품 쪽 범위, 둘째 부품 쪽 범위) 순서로 놓는다.
+function weld_nodes(problem::WallImpact)
+    last_node = total_node_count(problem) + (isempty(problem.mass_nodes) ? 0 : 1)
+    ranges = Tuple{UnitRange{Int}, UnitRange{Int}}[]
+    for welds in problem.welds
+        count = weld_count(welds)
+        push!(ranges, (last_node+1:last_node+count, last_node+count+1:last_node+2*count))
+        last_node += 2 * count
+    end
+    return ranges
+end
+
+# 용접점 하나의 요소 번호: 부품들의 요소 뒤에 이어진다.
+function weld_elements(problem::WallImpact)
+    last_weld = cumsum([0; weld_count.(problem.welds)])
+    return [total_element_count(problem) .+ (last_weld[k]+1:last_weld[k+1]) for k in eachindex(problem.welds)]
+end
+
+weld_record(element::Integer) = "nuri_weld_$(lpad(element, 8, '0'))"
+
+# 스프링 보의 한 방향: 선형 강성과, 떨어지는 힘의 아래와 위 한계 (0은 한계 없음)
+function write_spring_direction(io::IO, stiffness::Real, lower_limit::Real, upper_limit::Real)
+    println(io, "# K, C, A, B, D; fct_ID1, H, fct_ID2, fct_ID3, fct_ID4, Delta_min, Delta_max; F, E, Ascale, Hscale")
+    println(io, real_fields(stiffness, 0, 0, 0, 0))
+    println(io, integer_fields(0, 0, 0, 0, 0), " "^10, real_fields(lower_limit, upper_limit))
+    println(io, real_fields(0, 0, 0, 0))
+end
+
+# 점 용접 묶음의 스프링 보 (TYPE13). 첫 축은 용접점의 두 절점을 잇는 방향, 곧 판에 수직인 방향이다.
+# Ifail = 1, Ifail2 = 2: 힘의 합 Σ (F_i / F_i,max)² ≥ 1이면 떨어진다.
+function write_weld_property(io::IO, number::Integer, welds::SpotWelds, material::PowerLawPlastic)
+    length_m = sum(sqrt(sum(abs2, column)) for column in eachcol(welds.second_points_m - welds.first_points_m)) / weld_count(welds)
+    stiffness = weld_stiffness(welds.diameter_m, length_m, material)
+    diameter_mm = welds.diameter_m * MM_PER_M
+    length_mm = length_m * MM_PER_M
+    mass_kg = material.density_kg_m3 * pi * welds.diameter_m^2 / 4 * length_m
+    force_limit_kN(strength_N) = isfinite(strength_N) ? strength_N / N_PER_KN : 0.0
+    println(io, "/PROP/TYPE13/$(number)")
+    println(io, "spot_weld_$(number)")
+    println(io, "# Mass, Inertia, skew_ID, sens_ID, Isflag, Ifail, Ileng, Ifail2")
+    println(io, real_fields(mass_kg, mass_kg * (diameter_mm^2 / 16 + length_mm^2 / 12)), integer_fields(0, 0, 0, 1, 0, 2))
+    shear_limit_kN = force_limit_kN(welds.shear_strength_N)
+    # N/m = 1e-6 kN/mm, N·m = 1 kN·mm
+    write_spring_direction(io, 1e-6 * stiffness.axial, 0.0, force_limit_kN(welds.tension_strength_N))
+    write_spring_direction(io, 1e-6 * stiffness.shear, -shear_limit_kN, shear_limit_kN)
+    write_spring_direction(io, 1e-6 * stiffness.shear, -shear_limit_kN, shear_limit_kN)
+    write_spring_direction(io, stiffness.torsion, 0.0, 0.0)
+    write_spring_direction(io, stiffness.bending, 0.0, 0.0)
+    write_spring_direction(io, stiffness.bending, 0.0, 0.0)
+    println(io, "# V0, W0, Fcut, Fsmooth; then c, n, alpha, beta for each direction")
+    println(io, real_fields(0, 0, 0), integer_fields(0))
+    for _ in 1:6
+        println(io, real_fields(0, 0, 0, 0))
+    end
+end
+
+# 점 용접: 스프링 보의 두 절점을 각 부품의 면에 붙인다 (TYPE2). `last_interface`는 앞에 쓴 접촉의 마지막 번호다.
+function write_spot_welds(io::IO, problem::WallImpact, last_interface::Integer)
+    last_section = last(last(deck_sections(problem)))
+    for (group, welds) in enumerate(problem.welds)
+        number = last_section + group
+        material = problem.parts[welds.first].material
+        write_weld_property(io, number, welds, material)
+        println(io, "/PART/$(number)")
+        println(io, "nuri_welds_$(group)")
+        println(io, integer_fields(number, welds.first, 0))
+        println(io, "/SPRING/$(number)")
+        first_nodes, second_nodes = weld_nodes(problem)[group]
+        # 셋째 절점은 스프링의 둘째 축을 정한다. 용접점에서 판을 따라 가장 먼 절점을 쓴다.
+        first_mesh = problem.parts[welds.first].mesh
+        node_offset = node_offsets(problem.parts)[welds.first]
+        for (weld, element) in enumerate(weld_elements(problem)[group])
+            axis = welds.second_points_m[:, weld] - welds.first_points_m[:, weld]
+            sideways(node) = sum(abs2, cross_product(axis, node - welds.first_points_m[:, weld]))
+            side_node = node_offset + argmax(map(sideways, eachcol(first_mesh.nodes_m)))
+            println(io, integer_fields(element, first_nodes[weld], second_nodes[weld], side_node))
+        end
+        for (side, part, nodes) in ((1, welds.first, first_nodes), (2, welds.second, second_nodes))
+            last_interface += 1
+            node_group = WELD_NODE_GROUP + 2 * (group - 1) + side
+            println(io, "/INTER/TYPE2/$(last_interface)")
+            println(io, "weld_$(group)_side_$(side)")
+            println(io, "# grnod, surf, Ignore, Spotflag, Level, Isearch, Idel2, dsearch")
+            println(io, integer_fields(node_group, SURFACE_NUMBER + part, 0, WELD_SPOTFLAG, 0, 2, 0), " "^10,
+                    real_fields(half_thickness(problem.parts[part].mesh) * MM_PER_M))
+            write_node_group(io, node_group, "weld_nodes_$(group)_$(side)", nodes)
+        end
+    end
+    if !isempty(problem.welds)
+        println(io, "/TH/SPRING/4")
+        println(io, "nuri_welds")
+        println(io, rpad("DEF", 10))
+        for element in Iterators.flatten(weld_elements(problem))
+            println(io, integer_fields(element), " "^10, weld_record(element))
+        end
+    end
+end
+
+# 용접점의 절점을 면에 붙이는 방식: 1은 스프링 용접점에 권하는 방식이다 (절점의 질량을 면의 절점에 나눈다).
+const WELD_SPOTFLAG = 1
+
 # 부품이 출발할 때 벽과 떨어진 거리 (m). 벽에 닿는 첫 순간도 기록에 남게 한다.
 start_gap(problem::WallImpact) = problem.has_wall ? 0.01 * minimum(part -> part.element_size_m, problem.parts) : 0.0
 
@@ -274,6 +378,13 @@ function write_nodes(io::IO, problem::WallImpact)
         x, y, z = sum(nodes_m[:, problem.mass_nodes]; dims=2) ./ length(problem.mass_nodes)
         println(io, integer_fields(size(nodes_m, 2) + 1), real_fields(x * MM_PER_M, y * MM_PER_M, (z + gap_m) * MM_PER_M))
     end
+    for (welds, (first_nodes, second_nodes)) in zip(problem.welds, weld_nodes(problem))
+        for (nodes, points_m) in ((first_nodes, welds.first_points_m), (second_nodes, welds.second_points_m))
+            for (node, (x, y, z)) in zip(nodes, eachcol(points_m))
+                println(io, integer_fields(node), real_fields(x * MM_PER_M, y * MM_PER_M, (z + gap_m) * MM_PER_M))
+            end
+        end
+    end
 end
 
 # 부품마다 처음 속도를 준다. 단 질량의 중심 절점은 그 질량을 단 부품과 같이 움직인다.
@@ -285,6 +396,11 @@ function write_initial_speeds(io::IO, problem::WallImpact, node_starts)
         nodes = collect(node_starts[number] .+ (1:node_count(part.mesh)))
         if !isempty(problem.mass_nodes) && first(problem.mass_nodes) in nodes
             push!(nodes, total_node_count(problem) + 1)
+        end
+        for (welds, (first_nodes, second_nodes)) in zip(problem.welds, weld_nodes(problem))
+            if welds.first == number
+                append!(nodes, first_nodes, second_nodes)
+            end
         end
         write_node_group(io, SPEED_NODE_GROUP + number, "moving_nodes_$(number)", nodes)
     end
@@ -349,6 +465,7 @@ function write_model(io::IO, name::AbstractString, problem::WallImpact)
     end
     last_interface = write_contacts(io, problem)
     write_ties(io, problem, last_interface)
+    write_spot_welds(io, problem, last_interface + length(problem.ties))
 
     println(io, "/TH/NODE/2")
     println(io, "nuri_nodes")

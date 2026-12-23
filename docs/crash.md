@@ -26,9 +26,11 @@ julia --project=. bin/nuri.jl run examples/crash3d/step_tube_impact.toml
 julia --project=. bin/nuri.jl run examples/crash3d/copper_rod_impact.toml
 julia --project=. bin/nuri.jl run examples/crash3d/two_copper_rods.toml
 julia --project=. bin/nuri.jl run examples/crash3d/hat_section_impact.toml
+julia --project=. bin/nuri.jl run examples/crash3d/spot_weld_lap.toml
+julia --project=. bin/nuri.jl run examples/crash3d/spot_welded_hat.toml
 ```
 
-첫째는 각관, 둘째는 같은 각관의 STEP 파일 (셸), 셋째는 구리 막대의 STEP 파일 (솔리드)이다. 넷째는 구리 막대 두 개의 정면 충돌, 다섯째는 모자 모양 단면과 뚜껑 판을 붙인 부품이다.
+첫째는 각관, 둘째는 같은 각관의 STEP 파일 (셸), 셋째는 구리 막대의 STEP 파일 (솔리드)이다. 넷째는 구리 막대 두 개의 정면 충돌, 다섯째는 모자 모양 단면과 뚜껑 판을 붙인 부품이다. 여섯째는 점 용접한 겹친 두 판 (몇 초), 일곱째는 다섯째의 부품을 점 용접으로 이은 것이다.
 
 ## 3. 케이스 파일 (SI 단위)
 
@@ -46,11 +48,19 @@ julia --project=. bin/nuri.jl run examples/crash3d/hat_section_impact.toml
 | 표 | 키 |
 |---|---|
 | `[[part]]` | `solid` (입체의 번호나 이름)와, 그 부품만 바꿀 `name`, `speed`, `[part.material]`, `[part.mesh]`. 적지 않은 값은 위의 `[material]`, `[mesh]`, `[impact] speed`를 쓴다 |
-| `[[contact]]` | `parts` (부품 이름 두 개), `type`: `"bonded"` (붙음) 또는 `"friction"` (밀고 미끄러짐) |
+| `[[contact]]` | `parts` (부품 이름 두 개), `type`: `"bonded"` (붙음), `"friction"` (밀고 미끄러짐), `"spot_weld"` (점 용접). 점 용접은 `diameter`, `points` 또는 `lines`와 `pitch`, `tension_strength`, `shear_strength` (N)도 쓴다 |
 
 - `[[contact]]`에 적지 않은 쌍은, 처음 속도가 같고 맞닿아 있으면 붙인다. 붙인 쌍은 결과 글에 나온다.
 - 붙지 않은 모든 쌍은 서로 부딪히고 미끄러진다. 마찰 계수는 `[impact] friction` 하나다.
-- 붙임은 맞닿은 면 전체를 붙인다. 떨어지지 않는다. 점 용접과 용접의 파손은 아직 없다.
+- 붙임은 맞닿은 면 전체를 붙인다. 떨어지지 않는다. 점 용접한 부품을 이렇게 풀면 힘이 크게 나온다 (보고서 133).
+
+**점 용접:**
+
+- `points = [[x, y, z], ...]`은 용접점의 위치다. `lines = [[[x, y, z], [x, y, z]], ...]`과 `pitch`는 줄을 따라 고르게 놓는다. 단위는 m이고 좌표는 STEP 파일의 좌표다. 판의 표면 근처면 되고, 툴이 가운데 면으로 옮긴다.
+- 용접점은 (N / `tension_strength`)² + (S / `shear_strength`)² ≥ 1이면 떨어진다. N은 두 판을 떼는 힘, S는 미끄러뜨리는 힘이다. 용접 시험의 값을 적는다. 적지 않은 힘으로는 떨어지지 않고, 결과 글에 "cannot fail"이라고 나온다.
+- 셸로 푸는 얇은 판끼리만 이을 수 있다. 두 판이 맞닿지 않은 자리를 적으면 오류를 낸다.
+- 한 쌍을 점 용접으로 적으면 그 쌍은 자동으로 붙이지 않는다.
+
 - 질량을 단 면은 여러 부품에 걸쳐 고를 수 있다. 면 번호는 파일 전체의 번호다.
 
 재료 식: σ_y = (A + B ε_pⁿ)(1 + C ln(ε̇/ε̇₀)). VTK 장면은 ParaView로 연다. 장면의 좌표는 벽 기준이다: 벽은 z = 0이고 부품은 −z로 움직인다.
@@ -89,6 +99,6 @@ julia --project=. bin/nuri.jl run examples/crash3d/hat_section_impact.toml
 
 - 판이 T자로 만나는 부품의 셸 격자. 솔리드로는 풀 수 있지만 얇으면 요소가 모자란다.
 - 두께가 한 면 안에서 10 % 넘게 바뀌는 판의 셸 격자.
-- 점 용접, 용접의 파손, 부품마다 다른 날아가는 방향, 비스듬한 벽.
+- 솔리드 부품의 점 용접, 용접 둘레의 약해진 재료, 변형 속도에 따라 달라지는 용접 강도, 부품마다 다른 날아가는 방향, 비스듬한 벽.
 - 셸 판과 솔리드가 부딪히는 문제는 풀 수 있게 만들었지만 비교해 보지 않았다.
 - MPI 병렬 (한 컴퓨터의 스레드만 쓴다).
