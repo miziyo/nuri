@@ -104,3 +104,41 @@ using .FluidActuatorsFixtures
         end
     end
 end
+
+# 작업 502c: 방마다 매질이 다른 복동 작동기 (G-IL, TL-G).
+@testset "502c. 작동기 (G-IL, TL-G)" begin
+    @testset "1. 매개변수" begin
+        gil = DoubleActingActuatorGIL(; initial_displacement_m=0.04, initial_temperature_B_K=310)
+        @test gil.chambers[1] isa NuriNetwork.MechanicalConverterIL
+        @test gil.chambers[2] isa NuriNetwork.MechanicalConverterG
+        @test gil.chambers[2].initial_displacement ≈ 0.04 - 0.1
+        @test gil.chambers[2].initial_temperature_K == 310
+        tlg = DoubleActingActuatorTLG(; orientation=:negative, initial_displacement_m=-0.05)
+        @test tlg.chambers[1] isa NuriNetwork.MechanicalConverterTL
+        @test tlg.chambers[2] isa NuriNetwork.MechanicalConverterG
+        # 문서 기본값: 행정 0.2 m.
+        @test (tlg.hard_stop.lower_bound, tlg.hard_stop.upper_bound) == (-0.2, 0.0)
+        @test_throws ArgumentError DoubleActingActuatorGIL(; initial_displacement_m=0.5)
+    end
+
+    @testset "2. 펼친 회로" begin
+        network = PhysicalNetwork()
+        indices = add_component!(network, "act", DoubleActingActuatorGIL(), "a", "b", "r", "c", "h")
+        @test network.names[indices] == ["act/A", "act/B", "act/stop"]
+        @test_throws ArgumentError add_component!(PhysicalNetwork(), "act", DoubleActingActuatorGIL(), "a", "b", "r", "c")
+        mixed = PhysicalNetwork()
+        indices = add_component!(mixed, "act", DoubleActingActuatorTLG(), "a", "b", "r", "c", "ha", "hb")
+        @test mixed.names[indices] == ["act/A", "act/B", "act/stop"]
+    end
+
+    @testset "3. Foundation 부품 직접 연결과 같다" begin
+        method = BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-11)
+        for name in ("X1", "X2")
+            outputs(foundation) = fluid_actuators_outputs(name, simulate(build_fluid_actuators_system(name; foundation),
+                method; t_end=FLUID_ACTUATORS_END_S, n_steps=FLUID_ACTUATORS_STEPS).outputs["net"])
+            actuator_outputs = outputs(false)
+            @test actuator_outputs == outputs(true)
+            @test maximum(actuator_outputs[2, :]) > 0.05
+        end
+    end
+end
