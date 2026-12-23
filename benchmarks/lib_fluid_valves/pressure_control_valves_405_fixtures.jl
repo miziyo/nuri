@@ -10,12 +10,16 @@ using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
 export PRESSURE_VALVES_405_MODELS, PRESSURE_VALVES_405_STEPS, PRESSURE_VALVES_405_END_S,
+    PRESSURE_VALVES_405_MAXIMUM_STEP_S,
     PRESSURE_VALVES_405_REFERENCE_LIMITS, build_pressure_valves_405_system, pressure_valves_405_reference,
     pressure_valves_405_relative_error, simscape_pressure_valves_405_file
 
 const PRESSURE_VALVES_405_MODELS = ("P1", "P2")
 const PRESSURE_VALVES_405_STEPS = 200
 const PRESSURE_VALVES_405_END_S = (P1=1.0, P2=0.4)
+# 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
+# 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
+const PRESSURE_VALVES_405_MAXIMUM_STEP_S = (P1=5e-5, P2=Inf)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]).
 # P1: 펌프 질량 유량 [kg/s]. P2: 공급 압력 [Pa].
@@ -97,9 +101,19 @@ function sine_input(name, k, t)
     return amplitude * sin(2π * frequency_Hz * t + phase_rad) + bias
 end
 
-# 손으로 다시 쓴 매끈한 열림 비.
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
-    return 0.5 + 0.5 * sqrt(fraction^2 + (factor / 4)^2) - 0.5 * sqrt((fraction - 1)^2 + (factor / 4)^2)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
 end
 
 # 상시 닫힘 (릴리프, 체크) 면적.

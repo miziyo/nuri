@@ -42,23 +42,63 @@ function orientation_sign(value)
 end
 
 """
+    opening_kink_points(smoothing_factor)
+
+`smoothed_opening_fraction`의 이음점 λ다. f = 0이면 (0, 1), f > 0이면 (0, w, 1 − w, 1)이고 w = f/2다.
+이음점에서 λ_s의 2차 미분이 끊긴다. 밸브의 `locate_kinks`는 이 점에 감시 함수를 둔다.
+"""
+function opening_kink_points(smoothing_factor)
+    if smoothing_factor == 0
+        return (0.0, 1.0)
+    end
+    width = smoothing_factor / 2
+    return (0.0, width, 1 - width, 1.0)
+end
+
+"""
+    write_opening_kink_guards!(g, view, index, fraction, smoothing_factor)
+
+감시 함수 g[view.guards[index + i]] = λ − λ_이음점,i를 쓰고 마지막으로 쓴 번호를 반환한다.
+"""
+function write_opening_kink_guards!(g, view, index, fraction, smoothing_factor)
+    for kink in opening_kink_points(smoothing_factor)
+        index += 1
+        g[view.guards[index]] = fraction - kink
+    end
+    return index
+end
+
+"""
     smoothed_opening_fraction(fraction, smoothing_factor)
 
-정규화 열림 λ를 [0, 1]로 자른다. 매끈하게 하는 계수 f > 0이면 양 끝을 매끈하게 잇는다.
+정규화 열림 λ를 [0, 1]로 자른다. 매끈하게 하는 계수 f > 0이면 양 끝을 2차 다항식으로 잇는다
+(Simscape `smoothLimit`, PC Simscape 기록과 4.5e-13 안에서 일치). w = f/2일 때
 
-    λ_s = 1/2 + 1/2 √(λ² + (f/4)²) − 1/2 √((λ − 1)² + (f/4)²)
+    λ ≤ 0:           λ_s = 0
+    0 < λ < w:       λ_s = λ²/(2w(1 − w))
+    w ≤ λ ≤ 1 − w:   λ_s = (λ − w/2)/(1 − w)
+    1 − w < λ < 1:   λ_s = 1 − (1 − λ)²/(2w(1 − w))
+    λ ≥ 1:           λ_s = 1
 
-f = 0이면 λ_s = min(max(λ, 0), 1)이다.
+f = 0이면 λ_s = min(max(λ, 0), 1)이다. 닫힌 쪽 (λ ≤ 0)에서는 정확히 0이다.
 """
 function smoothed_opening_fraction(fraction, smoothing_factor)
     if smoothing_factor == 0
         return min(max(fraction, 0.0), 1.0)
     end
-    width = smoothing_factor / 4
-    # 두 꺾임 (λ = 0, λ = 1)을 각각 쌍곡선으로 둥글게 한다.
-    lower_corner = sqrt(fraction^2 + width^2)
-    upper_corner = sqrt((fraction - 1)^2 + width^2)
-    return 1 / 2 + lower_corner / 2 - upper_corner / 2
+    width = smoothing_factor / 2
+    # 두 끝 구간의 2차식 분모 2w(1 − w).
+    denominator = 2 * width * (1 - width)
+    if fraction <= 0
+        return zero(fraction)
+    elseif fraction < width
+        return fraction^2 / denominator
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / denominator
+    end
+    return one(fraction)
 end
 
 """
