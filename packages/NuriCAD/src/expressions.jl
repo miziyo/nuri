@@ -1,5 +1,5 @@
 # 치수 식을 계산한다. 예: "80 mm", "length / 2 - 5 mm", "0.65 * length".
-# 단위를 함께 계산하므로 길이와 그냥 숫자를 섞어 더하면 오류가 난다.
+# 단위를 함께 계산하므로 길이와 그냥 숫자를 섞어 더하면 오류가 난다. 각도는 도 (단위 없는 숫자)다.
 
 """
     Quantity(value, power)
@@ -136,9 +136,36 @@ function read_factor!(reader::ExpressionReader)
         end
         return Quantity(number, 0)
     elseif occursin(NAME_PATTERN, token)
+        if current_token(reader) == "("
+            return read_function!(reader, token)
+        end
         return reader.lookup(token)
     end
     throw(expression_error(reader, "unexpected $(repr(token))"))
+end
+
+# 숫자를 받아 숫자를 주는 함수. 각도는 도다.
+const NUMBER_FUNCTIONS = Dict("sin" => sind, "cos" => cosd, "tan" => tand, "asin" => asind, "acos" => acosd, "atan" => atand)
+
+# 이름 뒤의 괄호를 읽고 함수를 계산한다. sqrt는 넓이 (mm²)를 길이로 바꾼다.
+function read_function!(reader::ExpressionReader, name::AbstractString)
+    if name != "sqrt" && !haskey(NUMBER_FUNCTIONS, name)
+        throw(expression_error(reader, "no function is named $(repr(name)) (available: $(join(sort([collect(keys(NUMBER_FUNCTIONS)); "sqrt"]), ", ")))"))
+    end
+    argument = read_factor!(reader)
+    if name == "sqrt"
+        if argument.value < 0 || isodd(argument.power)
+            throw(expression_error(reader, "sqrt needs a number or an area that is not negative"))
+        end
+        return Quantity(sqrt(argument.value), argument.power ÷ 2)
+    end
+    if argument.power != 0
+        throw(expression_error(reader, "$(name) needs a number without a unit"))
+    end
+    if name in ("asin", "acos") && abs(argument.value) > 1
+        throw(expression_error(reader, "$(name) needs a number from -1 to 1"))
+    end
+    return Quantity(NUMBER_FUNCTIONS[name](argument.value), 0)
 end
 
 """

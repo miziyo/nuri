@@ -19,11 +19,11 @@ from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepOffset import BRepOffset_Skin
-from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
-from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
+from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid, BRepOffsetAPI_ThruSections
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
 from OCP.GC import GC_MakeArcOfCircle
-from OCP.GeomAbs import GeomAbs_Intersection, GeomAbs_Plane
-from OCP.gp import gp_Ax1, gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Circ, gp_Dir, gp_Elips, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
 from OCP.IFSelect import IFSelect_RetDone
@@ -129,6 +129,11 @@ def finish(step, shape, names):
         raise StepError("empty_shape", "nothing is left after this step", where)
     if not BRepCheck_Analyzer(shape).IsValid():
         raise StepError("invalid_shape", "the shape engine made an invalid shape", where, "Change the size or position a little.")
+    # 엔진의 검사를 통과해도 면이 스스로 접힌 형상이 있다 (기울어진 두 스케치 잇기의 껍질). 접힌 면은 넓이가 0보다 작다.
+    folded = sorted({str(name) for face, name in names if face_entry(face, "")["area_mm2"] <= 0})
+    if folded:
+        raise StepError("invalid_shape", f"the shape engine folded these faces: {', '.join(folded)}", where,
+                        "Change the size a little, or build the shape another way. For a hollow loft, cut with a second loft.")
     if any(name is None for _, name in names):
         raise StepError("lost_name", "a face lost its name", where)
     return NamedShape(shape, names)
@@ -205,6 +210,23 @@ def frame_on_face(current, name, where):
     return Frame.on_plane(PLANE_OF_NORMAL[axis], location[axis], math.copysign(1, normal[axis]))
 
 
+def ellipse_of(entry, frame, along, turn):
+    """축이 스케치의 가로와 세로인 타원. turn이 양수이면 2D에서 시계 반대 방향으로 돈다."""
+    across, up = entry["radii_mm"]
+    # 엔진의 타원은 긴 축을 기준으로 적는다.
+    long_way = frame.across if across >= up else frame.up
+    axes = gp_Ax2(frame.point(entry["center_mm"], along), gp_Dir(frame.vector(frame.turn * turn)), gp_Dir(*long_way))
+    return gp_Elips(axes, max(across, up), min(across, up))
+
+
+def ellipse_edge(entry, start, end, frame, along):
+    """start에서 end까지 타원의 짧은 쪽 호"""
+    center = entry["center_mm"]
+    first, second = [[point[0] - center[0], point[1] - center[1]] for point in (start, end)]
+    turn = math.copysign(1.0, first[0] * second[1] - first[1] * second[0])
+    return BRepBuilderAPI_MakeEdge(ellipse_of(entry, frame, along, turn), frame.point(start, along), frame.point(end, along)).Edge()
+
+
 def profile_wire(loop, frame, along, where):
     """닫힌 윤곽 하나의 선 (wire)과, 변마다 (모서리, 선 id)를 만든다."""
     maker = BRepBuilderAPI_MakeWire()
@@ -215,6 +237,10 @@ def profile_wire(loop, frame, along, where):
         edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(frame.point(circle["center_mm"], along), normal), circle["radius_mm"])).Edge()
         maker.Add(edge)
         edges.append((maker.Edge(), circle["id"]))
+        return maker.Wire(), edges
+    if "ellipse" in loop:
+        maker.Add(BRepBuilderAPI_MakeEdge(ellipse_of(loop["ellipse"], frame, along, 1.0)).Edge())
+        edges.append((maker.Edge(), loop["ellipse"]["id"]))
         return maker.Wire(), edges
     start = loop["edges"][-1]["to"]
     for entry in loop["edges"]:
@@ -227,6 +253,8 @@ def profile_wire(loop, frame, along, where):
             if not arc.IsDone():
                 raise StepError("bad_arc", "the three points of the arc are on one line", line_where)
             edge = BRepBuilderAPI_MakeEdge(arc.Value()).Edge()
+        elif "radii_mm" in entry:
+            edge = ellipse_edge(entry, start, end, frame, along)
         else:
             edge = BRepBuilderAPI_MakeEdge(frame.point(start, along), frame.point(end, along)).Edge()
         maker.Add(edge)
@@ -391,6 +419,57 @@ def revolve(step, current, tools):
     return apply_tool(step, current, step["operation"], tool, tools, where, NO_EFFECT)
 
 
+def loft(step, current, tools):
+    """두 스케치의 윤곽을 곧은 선으로 이은 입체. 옆면의 이름은 첫 스케치의 선에서 온다."""
+    where = f"feature.{step['id']}"
+    maker = BRepOffsetAPI_ThruSections(True, True)
+    outlines = []
+    for section in step["sections"]:
+        frame = tools[section["sketch"]]
+        base, edges = profile_face({"id": step["id"], **section}, frame, 0.0)
+        maker.AddWire(profile_wire(section, frame, 0.0, where)[0])
+        outlines.append((base, edges))
+    failure = StepError("loft_failed", "the shape engine could not join the two sketches", f"{where}.profiles",
+                        "Put the sketches on different planes, and draw them in the same direction and order.")
+    try:
+        maker.Build()
+        if not maker.IsDone():
+            raise failure
+        shape = maker.Shape()
+    except StepError:
+        raise
+    except Exception as error:
+        raise failure from error
+    if volume_of(shape) < 0:
+        shape = shape.Reversed()
+    if abs(volume_of(shape)) < SMALLEST_CHANGE or not BRepCheck_Analyzer(shape).IsValid():
+        raise failure
+    first, last = maker.FirstShape(), maker.LastShape()
+    names = []
+    for face in faces_of(shape):
+        if face.IsSame(first) or face.IsSame(last):
+            names.append((face, f"{step['id']}.{'start' if face.IsSame(first) else 'end'}"))
+            continue
+        side = next((name for edge, name in outlines[0][1] if touches(face, middle_of(edge))), None)
+        names.append((face, side and f"{step['id']}.side.{side}"))
+    return apply_tool(step, current, step["operation"], NamedShape(shape, names), tools, where, NO_EFFECT)
+
+
+def head_room(step, frame, center, name):
+    """볼트 머리의 자리 (원기둥)나 접시머리의 자리 (원뿔). 없으면 None이다."""
+    if "seat_radius_mm" in step:
+        tool = prism({"id": name, "circle": {"id": "wall", "center_mm": center, "radius_mm": step["seat_radius_mm"]}}, frame, 0.0,
+                     -frame.outward * step["seat_depth_mm"])
+        renamed = {f"{name}.side.wall": f"{name}.seat", f"{name}.end": f"{name}.seat_floor", f"{name}.start": f"{name}.start"}
+        return NamedShape(tool.shape, [(face, renamed[known]) for face, known in tool.names])
+    if "sink_radius_mm" in step:
+        axes = gp_Ax2(frame.point(center), gp_Dir(frame.vector(-frame.outward)))
+        shape = BRepPrimAPI_MakeCone(axes, step["sink_radius_mm"], step["radius_mm"], step["sink_depth_mm"]).Shape()
+        is_cone = [(face, BRepAdaptor_Surface(face).GetType() == GeomAbs_Cone) for face in faces_of(shape)]
+        return NamedShape(shape, [(face, f"{name}.sink" if cone else f"{name}.start") for face, cone in is_cone])
+    return None
+
+
 def hole(step, current, tools):
     where = f"feature.{step['id']}"
     frame = frame_on_face(current, step["face"], f"{where}.face")
@@ -403,6 +482,9 @@ def hole(step, current, tools):
         tool = NamedShape(tool.shape, [(face, renamed[known]) for face, known in tool.names])
         place, message = f"{where}.at.{number}", f"hole {number} at {center} mm does not touch the part"
         hint = "The two numbers are model coordinates on the face."
+        room = head_room(step, frame, center, name)
+        if room:
+            current = apply_tool(step, current, "cut", room, tools, place, message, hint)
         current = apply_tool(step, current, "cut", tool, tools, place, message, hint)
         if not any(known == f"{name}.wall" for _, known in current.names):
             raise StepError("no_effect", message, place, hint)
@@ -595,10 +677,14 @@ def round_edges(step, current, tools):
     lookup = NamedShape(result, made)
     names = [(face, name or lookup.name_of(face) or f"{step['id']}.corner")
              for face, name in carried_names(maker, current.names, result)]
+    if not BRepCheck_Analyzer(result).IsValid():
+        raise StepError("invalid_shape", f"the shape engine made an invalid {step['type']}", where,
+                        "Where a round wall meets a flat side smoothly, the engine cannot end the rounding. "
+                        "Make the flat part wider, round the edge, then cut the part to its width.")
     return finish(step, result, names)
 
 
-BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
+BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "loft": loft, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
             "shell": shell, "pattern": pattern, "mirror": mirror}
 
 

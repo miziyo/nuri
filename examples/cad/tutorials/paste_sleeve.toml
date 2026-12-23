@@ -1,0 +1,101 @@
+# 튜토리얼 도면: Too Tall Toby, Paste Sleeve (PPP0105). 정답 질량 57.08 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 속도 두 스케치를 이어 파낸다. 벽 두께 3 mm를 수평으로 잰 것이라, 벽에 수직으로 잰 정답보다 0.35 g 가볍다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/paste_sleeve.toml
+
+[model]
+name = "paste_sleeve"
+
+[parameters]
+wall = "3 mm"
+low = "30 mm"
+height = "133 mm"
+wide_in = "45 mm"
+deep_in = "38 mm"
+tip_wide_in = "60 mm"
+tip_deep_in = "4 mm"
+wide = "wide_in + 2 * wall"
+deep = "deep_in + 2 * wall"
+tip_wide = "tip_wide_in + 2 * wall"
+tip_deep = "tip_deep_in + 2 * wall"
+
+[[feature]]
+id = "bottom"
+type = "sketch"
+plane = "xy"
+offset = "low"
+[feature.sketch]
+points = { a = ["-(wide - deep) / 2", "-deep / 2"], b = ["(wide - deep) / 2", "-deep / 2"], c = ["(wide - deep) / 2", "deep / 2"], d = ["-(wide - deep) / 2", "deep / 2"], r = ["(wide - deep) / 2", 0], l = ["-(wide - deep) / 2", 0] }
+edges = [
+  { id = "front", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c", center = "r" },
+  { id = "back", from = "c", to = "d" },
+  { id = "left", from = "d", to = "a", center = "l" },
+]
+
+[[feature]]
+id = "opening"
+type = "sketch"
+plane = "xy"
+offset = "height"
+[feature.sketch]
+points = { a = ["-(tip_wide - tip_deep) / 2", "-tip_deep / 2"], b = ["(tip_wide - tip_deep) / 2", "-tip_deep / 2"], c = ["(tip_wide - tip_deep) / 2", "tip_deep / 2"], d = ["-(tip_wide - tip_deep) / 2", "tip_deep / 2"], r = ["(tip_wide - tip_deep) / 2", 0], l = ["-(tip_wide - tip_deep) / 2", 0] }
+edges = [
+  { id = "front", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c", center = "r" },
+  { id = "back", from = "c", to = "d" },
+  { id = "left", from = "d", to = "a", center = "l" },
+]
+
+[[feature]]
+id = "cone"
+type = "loft"
+profiles = ["bottom", "opening"]
+
+[[feature]]
+id = "collar"
+type = "extrude"
+profile = "bottom"
+direction = "negative"
+distance = "low"
+
+[[feature]]
+id = "bottom_in"
+type = "sketch"
+plane = "xy"
+offset = "low"
+[feature.sketch]
+points = { a = ["-(wide_in - deep_in) / 2", "-deep_in / 2"], b = ["(wide_in - deep_in) / 2", "-deep_in / 2"], c = ["(wide_in - deep_in) / 2", "deep_in / 2"], d = ["-(wide_in - deep_in) / 2", "deep_in / 2"], r = ["(wide_in - deep_in) / 2", 0], l = ["-(wide_in - deep_in) / 2", 0] }
+edges = [
+  { id = "front", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c", center = "r" },
+  { id = "back", from = "c", to = "d" },
+  { id = "left", from = "d", to = "a", center = "l" },
+]
+
+[[feature]]
+id = "opening_in"
+type = "sketch"
+plane = "xy"
+offset = "height"
+[feature.sketch]
+points = { a = ["-(tip_wide_in - tip_deep_in) / 2", "-tip_deep_in / 2"], b = ["(tip_wide_in - tip_deep_in) / 2", "-tip_deep_in / 2"], c = ["(tip_wide_in - tip_deep_in) / 2", "tip_deep_in / 2"], d = ["-(tip_wide_in - tip_deep_in) / 2", "tip_deep_in / 2"], r = ["(tip_wide_in - tip_deep_in) / 2", 0], l = ["-(tip_wide_in - tip_deep_in) / 2", 0] }
+edges = [
+  { id = "front", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c", center = "r" },
+  { id = "back", from = "c", to = "d" },
+  { id = "left", from = "d", to = "a", center = "l" },
+]
+
+[[feature]]
+id = "cone_in"
+type = "loft"
+operation = "cut"
+profiles = ["bottom_in", "opening_in"]
+
+[[feature]]
+id = "collar_in"
+type = "extrude"
+operation = "cut"
+profile = "bottom_in"
+direction = "negative"
+distance = "low"
