@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 160 |
+| 끝난 블록 | 163 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -120,7 +120,8 @@
 | 501n 3-Zone Pipe (2P) | 1 | 병합 | Simscape Z1 1.3e-5, 탐침 K1·G1·G2·E1·C1·W1·N1 1.8e-4 안, Z2 9.5e-3 (기체 영역이 생기는 순간) |
 | 505i SH Pumps and Motors (고정·가변 용량, 압력 보상, 원심, 제트, 사판, 포트판, 각 센서) | 10 | 병합 | 정적 탐침 1.2e-12, 동적 기록 9개 회로망 1e-8 (사판 4.9e-7) |
 | 505j SH 실린더 10종 (단동·복동, 회전, H-G, 단순, 쿠션, 마찰, 원심력), 축압기 2종, Reservoir | 13 | 병합 | 식 탐침 4.8e-14, 속도 강제 회로 3.6e-7, 동적 기록 9개 회로망 4.2e-7 |
-| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | PR | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
+| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | 병합 | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
+| 505l Hydraulic Fluid 유체 24가지 공개 물성 표 (sh_fluid_properties.jl, 블록 수는 505k에 셈) | 0 | 검토 | 측정점 1e-15, Simscape 차이는 PC 큐 대기 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
@@ -136,7 +137,8 @@
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
 | 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
 | 510a 고정·가변 용량 펌프 (2P) | 2 | 병합 | 기준해 Q1 2.6e-10, Q2 3.9e-10; Simscape Q1 5.0e-7, Q2 4.8e-7 (평균 꼴은 PR 237에서 고침) |
-| 510b 원심 펌프 (2P) | 1 | PR | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
+| 510b 원심 펌프 (2P) | 1 | 병합 | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
+| 510c 압축기·용적형 압축기·터빈 (2P) | 3 | PR | Simscape K1 5.3e-8, K2 7.4e-8, K3 3.9e-8 (블록 안 입구 상태 u_in, 압축기 지도·효율 꼴은 PC simlog로 찾음) |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -152,17 +154,17 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-24, 505k SH 저압 블록 8종·관로 3종·Hydraulic Fluid (sh_low_pressure.jl, 식은 docs/tasks/505k와 PC 탐침 보고, Simscape 2.7e-8 안).
+마지막 갱신: 2026-12-24, 505l Hydraulic Fluid 공개 물성 표 (sh_fluid_properties.jl, 출처는 docs/tasks/505l).
+505l: `HydraulicFluidSH(; fluid, temperature_C)`가 공개 자료 표에서 ρ, ν, β를 읽는다 (ρ, ν, β를 주면 그 값). MathWorks 표는 쓰지 않았다.
+Simscape와의 차이는 PC 큐 `simscape_lib_fluid_systems_sh_fluids_505l()` 결과 (유체마다 최대·중앙 상대 차이만)를 기다린다. 표를 Simscape 값에 맞추지 않는다.
+그 전: 505k SH 저압 블록 8종·관로 3종·Hydraulic Fluid (sh_low_pressure.jl, 식은 docs/tasks/505k와 PC 탐침 보고, Simscape 2.7e-8 안).
 SH (Hydraulics) 블록은 이것으로 모두 끝났다. 관 7종은 한 부품 `SHPipe{E}` (저항 관 N + 1개, 체적실 N개, 구간 관만 관성)이고 생성 함수로 나눈다.
-505k 주의: Hydraulic Fluid의 유체 24가지 물성 표는 MathWorks 자료라 저장소에 없다 (공개 저장소). `HydraulicFluidSH`는 ρ, ν, β를 사용자가 준다.
-PC MATLAB의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 표를 만든다 (local/에만 둔다). 공개 자료로 표를 새로 만들지는 사용자 결정 대기.
+505k 주의: Simscape 유체 표 (MathWorks 자료)는 저장소에 넣지 않는다. PC의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 local/에만 만든다.
 505k 주의: 탱크 포트 유량은 국부 저항 식을 거꾸로 푼 닫힌 식 (`tank_port_pressure`)이다. 유량 식 q(p)로 두면 탱크와 유량 원천만 있는 회로에서 시작 Newton이 √ 꼴 때문에 오간다.
 505k에 없는 것: 탱크 표의 Simscape 기본 16점 (끝점만 앎, 표 방식은 사용자가 표를 줘야 함), fluid_level_check, 구간 4개 이상 관의 Simscape 기록.
-다음 할 일: 501k (관 쪽 미룬 선택지), PR #229 (PC 탐침 브랜치)를 가져올 파일이 더 없으면 닫기.
+다음 할 일: 501k (PC 탐침 요청함, 브랜치 claude/project-thread-5v666y), 505l Simscape 차이 CSV가 오면 문서에 적기.
 그 전: 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
-505j 주의: 공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. Hard Stop이 경계 위 (시작 위치 0)에서 시작하면
-접촉 모드에서 벗어나지 못해 반대쪽 끝을 지나친다. SH는 작업 폴더 안 SHHardStop (벗어나는 감시 함수를 1e-12 늦춤)으로 우회했다.
-IL 작동기 (502)도 시작 위치 0이면 같을 수 있다 (공통 hard_stops.jl 또는 NuriODE를 고칠 때 전체 시험 2시간).
+505j 정지 장치: 행정 끝에서 시작하는 Hard Stop 문제는 공통 코드에서 고쳐졌다 (PR 271, `crosses_from_rest`). SH 실린더의 감싸개 SHHardStop은 없앴다.
 505j에 없는 것: 완전한 실린더의 위치 입력 방식 (InputSignal).
 그 전: 505i SH Pumps and Motors 10종 병합 (sh_pumps_motors.jl, 식은 docs/tasks/505i와 탐침 보고, Simscape 1e-8).
 방법은 505i와 같다: PC에 블록 묶음 탐침 (포트·매개변수 이름, 강제 정적 탐침, 동적 모델)을 맡기고 식 함수 → 회로망 시험.
@@ -262,10 +264,17 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    s(u_s, p_B) = s(u_A, p_A) (물성표 엔트로피), ht = u + p v + (v ṁ/S)²/2, 출구 속도는 등엔트로피 상태의 v (터빈 1.5e-6, 압축기 7e-5).
    압축기 축 일 = fluid_power/η_m, 터빈 = fluid_power·η_m. 보정 ṁ_c = ṁ√(T_A/T_ref)/(p_A/p_ref), ω_c = ω/√(T_A/T_ref) (기준 0.101325 MPa, 373.15 K).
    터빈 ṁ_c = ṁ_nom √((1 − 1/r²)/(1 − 1/r_nom²)), r = p_A/p_B (두 점 확인). 용적형 압축기 ṁ = D ω η_v/v_A, η_v = 1 + c − c r^(1/n),
-   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 아직 맞추지 않음.
-   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C]. 등엔트로피 도구는 아직 브랜치에 없음 (two_phase_turbomachines.jl 초안).
-   다음 510 일: Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
-   (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
+   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 기체 압축기와 같음 (탐침 9e-4).
+   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C].
+   510c 끝 (two_phase_turbomachines.jl, 명세 docs/tasks/510c): 등엔트로피 도구 two_phase_isentropic_state (엔트로피 이분법 + 음함수 정리 이중수),
+   two_phase_isentropic_total_work. 세 기계 모두 블록 안 입구 상태 u_in을 내부 미지수로 둔다 (ht(u_in, p_A) + w = ht_I, 포트 A 대류만 절점 u).
+   이것이 Simscape 차이 (K2 2.3e-2 → 7e-8)의 원인이었다 (PC simlog, PR 256). 압축기 (2P)는 공통 지도·효율 함수를 부른다
+   (P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n−1)/2), 효율 X = p̃/((m̃+0.01)(m̃²+0.01²)^((e−2)/2)) − m̃; 이 탐침에서 찾아 PR 259에서 G·MA에도 넣음).
+   용적형은 출구 u_2도 내부 미지수 (T(u_2, p_B) = T_in r^((n−1)/n)), 시작 3 MJ/kg (2상 영역이면 온도 식 특이).
+   시험 회로 K1–K3은 과열 수증기, b에 체적실 1e-3 m³. 압축기는 체적실 시작 압력이 속도선 최대 압력비를 넘으면 해가 없다 (서지).
+   Simscape 저장조는 temperature_spec = VaporTemperature여야 한다 (기본은 증기 온도를 포화 액체로 자름).
+   남은 일: 용적형 등엔트로피 모델·공칭 유량 지정, 표 지도, 압축기 초크 처리 (탐침과 다름).
+   510 6종 끝. 다음: Rennels (509, PC 탐침 probe_509d 대기), 3-Zone Pipe (2P) 등 아래 4번.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:

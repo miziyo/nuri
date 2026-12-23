@@ -35,6 +35,7 @@ include("three_zone_pipe_2p.jl")
 include("sh_pumps_motors.jl")
 include("sh_cylinders.jl")
 include("sh_low_pressure.jl")
+include("sh_fluid_properties.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -59,6 +60,7 @@ include("fluid_junctions_tl.jl")
 include("fluid_junctions_ma.jl")
 include("two_phase_displacement_pumps.jl")
 include("two_phase_centrifugal_pump.jl")
+include("two_phase_turbomachines.jl")
 include("case_registry_fluid_systems.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
@@ -77,7 +79,7 @@ export HydraulicFixedDisplacementPump, HydraulicFixedDisplacementMotor, Hydrauli
     HydraulicSwashPlate, HydraulicPortingPlateOrifice, HydraulicAngleSensor, sh_displacement_machine_flows,
     pressure_compensated_pump_flows, centrifugal_pump_curve, jet_pump_flows, sh_swash_plate_loads, porting_plate_flow
 export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSingleActingRotaryActuator,
-    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, SHHardStop, HydraulicSimpleCylinder,
+    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, HydraulicSimpleCylinder,
     HydraulicSingleActingSimpleCylinder, HydraulicDoubleActingSimpleCylinder, HydraulicCylinderCushion,
     HydraulicCylinderFriction, HydraulicRotatingCylinderForce, HydraulicAccumulator, HydraulicGasChargedAccumulator,
     HydraulicSpringLoadedAccumulator, HydraulicReservoir, simple_cylinder_stop_force, cylinder_cushion_flows,
@@ -85,7 +87,7 @@ export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSi
 export SHPipe, HydraulicResistivePipeLP, HydraulicResistivePipeLPVariableElevation, HydraulicPipeLP,
     HydraulicPipeLPVariableElevation, HydraulicPipeline, HydraulicSegmentedPipeLP, HydraulicSegmentedPipeline,
     HydraulicRotatingPipe, SHTank, HydraulicConstantHeadTank, HydraulicTank, SHVerticalPipe,
-    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_pipe_tube_drop, sh_pipe_elevation_head,
+    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_fluid_names, sh_fluid_properties, sh_pipe_tube_drop, sh_pipe_elevation_head,
     rotating_pipe_pressure, rotating_pipe_flow, tank_level, tank_port_pressure, vertical_pipe_friction,
     vertical_pipe_minimum_level
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
@@ -127,4 +129,5 @@ export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, Isotherma
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
 export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA, CrossJunctionIL,
     CrossJunctionTL, CrossJunctionMA
-export FixedDisplacementPump2P, VariableDisplacementPump2P, CentrifugalPump2P
+export FixedDisplacementPump2P, VariableDisplacementPump2P, CentrifugalPump2P, Turbine2P, PositiveDisplacementCompressor2P,
+    Compressor2P

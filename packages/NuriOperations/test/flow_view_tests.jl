@@ -87,6 +87,16 @@ end
         @test all(value -> -0.1 * drop_pa < value < 1.1 * drop_pa, pressure[inside])
         @test maximum(pressure[inside]) - minimum(pressure[inside]) > 0.85 * drop_pa # 1 MPa에서도 작은 압력 차이가 남는다.
         @test [get(entry, "base", nothing) for entry in field["fields"][2:3]] ≈ [1.0e6, 1.0e6]
+        # 관의 축은 x다. 이론 (하겐-푸아죄유)의 속도 2U(1 - r²/R²)와 견준다.
+        middle_m = field["origin_m"]
+        away(r) = Dict{String, Any}("point_m" => [middle_m[1], middle_m[2], middle_m[3] + r])
+        center, half, wall, outside = call("result_probe"; run_id=run_id, points=Any[away(0.0), away(0.0025), away(0.005), away(0.02)])["points"]
+        value_of(entry, name) = only(value["value"] for value in entry["values"] if value["name"] == name)
+        @test value_of(center, "speed") ≈ 1e-3 rtol = 0.03
+        @test value_of(half, "speed") ≈ 0.75e-3 rtol = 0.03
+        @test value_of(center, "pressure") ≈ 1.0e6 + drop_pa / 2 atol = 0.05 * drop_pa
+        @test value_of(wall, "wall_pressure") ≈ 1.0e6 + drop_pa / 2 atol = 0.05 * drop_pa
+        @test [value["name"] for value in center["values"]] == ["speed", "pressure"] && isempty(outside["values"])
         walls = read_floats("wall_pressure")
         @test maximum(walls) - minimum(walls) ≈ drop_pa rtol = 0.1
     end

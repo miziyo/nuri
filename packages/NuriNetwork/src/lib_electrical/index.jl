@@ -526,3 +526,8 @@ include("fully_differential_op_amp.jl")
 include("case_registry_312d.jl")
 
 export InductionMachineSinglePhase
+
+include("synchronous_machine_six_phase.jl")
+include("case_registry_312i.jl")
+
+export SynchronousMachineSixPhase

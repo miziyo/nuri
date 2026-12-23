@@ -30,6 +30,14 @@
         read_data = call(project, "model_read"; path="plate.toml", data=true)["data"]
         @test read_data["parameters"]["length"] == "80 mm" && read_data["feature"][2]["face"] == "body.end"
 
+        # 조립품 파일도 옆에 만든 STEP으로 보이고, 부품의 파일이 바뀌는지 지켜본다.
+        write(joinpath(folder, "pair.toml"), "[assembly]\nname = \"pair\"\n[[part]]\nid = \"one\"\nfile = \"plate.toml\"\n")
+        @test [(file["path"], file["has_shape"]) for file in call(project, "file_list"; kind="assembly")["files"]] == [("pair.toml", true)]
+        unbuilt = call(project, "shape_mesh"; path="pair.toml")
+        @test unbuilt["is_assembly"] && !haskey(unbuilt, "is_model") && isempty(unbuilt["shapes"]) && unbuilt["imports"] == ["plate.toml"]
+        cp(joinpath(folder, "plate.step"), joinpath(folder, "pair.step"))
+        @test call(project, "shape_mesh"; path="pair.toml")["shapes"][1]["files"] == ["pair.step"]
+
         seen = call(project, "file_watch"; paths=["ui/theme.css", "flat.toml"])
         @test !seen["changed"] && seen["files"][1]["mark"] == "missing"
         @test !call(project, "file_watch"; paths=["ui/theme.css", "flat.toml"], token=seen["token"], wait_s=0)["changed"]

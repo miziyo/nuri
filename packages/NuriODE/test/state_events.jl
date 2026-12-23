@@ -200,3 +200,42 @@ end
     @test [event.time_s for event in integrator.events] ≈
         [event.time_s for event in result.events] atol=1e-13 rtol=0
 end
+
+@testset "정확히 0에서 커지는 감시 함수" begin
+    @test NuriODE.before_crossing(0.0, 1) == -nextfloat(0.0)
+    @test NuriODE.before_crossing(-0.0, -1) == nextfloat(0.0)
+    @test NuriODE.before_crossing(0.0, 0) == 0
+    @test NuriODE.before_crossing(-2.0, 1) == -2
+
+    # x' = max(t − 0.5, 0): 감시 함수 x는 0.5 s까지 정확히 0이고 그 뒤 커진다. x = 1e-3이 되는 시각도 함께 찾는다.
+    function late_start_rhs!(dx, x, t)
+        dx[1] = max(t - 0.5, 0.0)
+        return nothing
+    end
+    for (method, start_s) in ((DormandPrince, 0.0), (BDF, 0.0), (NDF, 0.0), (DormandPrince, 0.5), (BDF, 0.5), (NDF, 0.5))
+        function late_start_guards!(g, x, t)
+            g[1] = NuriODE.before_crossing(x[1], 1)
+            g[2] = x[1] - 1e-3
+            return nothing
+        end
+        problem = ODEProblem(late_start_rhs!, [0.0], (start_s, 1.0))
+        events = StateEvents(late_start_guards!, [1, 1]; terminal=[false, false])
+        result = solve_events(EventProblem(problem, events), method(; relative_tolerance=1e-9, absolute_tolerance=1e-12))
+        @test [event.index for event in result.events] == [1, 2]
+        @test abs(result.events[1].time_s - 0.5) <= 1e-3
+        @test result.events[2].time_s ≈ 0.5 + sqrt(2e-3) atol=1e-7
+    end
+
+    # x' = ∓1: 0에서 떨어지거나 커지는 감시 함수의 사건 시각은 출발 시각이다.
+    for method in (DormandPrince(), BDF(), NDF()), direction in (-1, 1)
+        function leaving_rhs!(dx, x, t)
+            dx[1] = direction
+            return nothing
+        end
+        leaving_guards!(g, x, t) = (g[1] = NuriODE.before_crossing(x[1], direction); nothing)
+        events = StateEvents(leaving_guards!, [direction]; terminal=[false])
+        result = solve_events(EventProblem(ODEProblem(leaving_rhs!, [0.0], (0.0, 1.0)), events), method)
+        @test length(result.events) == 1
+        @test result.events[1].time_s <= 1e-12
+    end
+end

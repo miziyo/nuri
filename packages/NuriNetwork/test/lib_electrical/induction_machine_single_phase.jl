@@ -13,7 +13,12 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "induction_machine_single
         @test machine.switching_speed_rad_s ≈ 0.8 * 2pi * 30
         # 끊긴 보조 권선 자속 추종 비 L_ms/(L'_lar + L_ms).
         @test NuriNetwork.ee_single_phase_auxiliary_follow(machine) ≈ 0.1595 / (0.005 + 0.1595)
-        @test NuriNetwork.next_mode(machine, 0, 1) == 1
+        # 312h: 감시 함수 2 (0 지남)는 끊긴 모드 1로, 예전 방식은 속도 문턱 (감시 함수 1)에서 바로 1로 간다.
+        @test NuriNetwork.component_guards(machine) == 2
+        @test NuriNetwork.next_mode(machine, 2, 2, nothing, nothing) == 1
+        @test NuriNetwork.next_mode(machine, 3, 2, nothing, nothing) == 1
+        old = InductionMachineSinglePhase(; zero_crossing_switch=false)
+        @test NuriNetwork.next_mode(old, 0, 1, nothing, nothing) == 1
     end
 
     @testset "2. 입력 검사" begin

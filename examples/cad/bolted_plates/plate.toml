@@ -1,0 +1,22 @@
+# 조립품 예제 bolted_plates.toml의 판. 위와 아래에 같은 판을 쓴다.
+
+[model]
+name = "plate"
+
+[parameters]
+thickness = "8 mm"
+hole = "11 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["100 mm", "40 mm"] }
+distance = "thickness"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "body.end"
+at = [["20 mm", "20 mm"], ["80 mm", "20 mm"]]
+diameter = "hole"

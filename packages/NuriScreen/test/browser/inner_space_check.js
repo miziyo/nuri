@@ -158,6 +158,27 @@ async function main() {
       await page.click('[data-path="pipe-fluid.toml"]');
       await volume(12);
     });
+    await step('관을 고치고 속 공간을 다시 만들지 않으면 해석이 알린다', async () => {
+      const spot = () => page.evaluate(() => window.nuri.shape?.shapes[0]?.faces.reduce((sum, face) => sum + face.area_m2, 0));
+      await page.click(`[data-path="${casePath}"]`);
+      await page.waitForFunction((path) => window.nuri.case.path === path && window.nuri.shape?.path === path, casePath);
+      const warning = conditions.getByText('CAD 모델을 고치기 전의 것입니다');
+      assert.equal(await warning.count(), 0);
+      const before = await spot();
+      // 케이스를 연 채로 다른 프로그램이 관만 고친다.
+      const { revision } = await operation('model_read', { path: 'pipe.toml' });
+      await operation('parameter_set', { path: 'pipe.toml', revision, name: 'bore', value: '14 mm', author: 'codex' });
+      await warning.waitFor();
+      await results.getByText('CAD 모델을 고치기 전의 것입니다').waitFor();
+      assert.deepEqual((await operation('case_check', { path: casePath })).old_shapes.map((build) => build.path), ['pipe.toml', 'pipe-fluid.toml']);
+      await picture('old-shape');
+      await results.getByRole('button', { name: '형상 다시 만들기' }).click();
+      await warning.waitFor({ state: 'detached', timeout: 60000 });
+      // 옆면과 끝 면 둘의 넓이: 지름 12 mm에서 14 mm로
+      const area = (bore) => Math.PI * bore * 60e-3 + Math.PI * bore ** 2 / 2;
+      assert.ok(Math.abs(before / area(0.012) - 1) < 1e-3 && Math.abs(await spot() / area(0.014) - 1) < 1e-3, `${before} ${await spot()}`);
+      assert.equal((await operation('case_check', { path: casePath })).old_shapes.length, 0);
+    });
     await step('끝 면이 아닌 면을 고르면 까닭을 알린다', async () => {
       await openPipe();
       await select('face.name === "bore.1.wall"');

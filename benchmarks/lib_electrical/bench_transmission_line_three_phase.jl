@@ -10,9 +10,11 @@ include("transmission_line_three_phase_fixtures.jl")
 using .ElectricalTransmissionLineThreePhaseFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
-# 기준해 한계: rtol 1e-10, atol 1e-12에서 관측한 최대 오차는 DOPRI5 3.8e-11 (P1), BDF 3.8e-8 (P1 b상 전류)이다.
-# 한계는 방법마다 그 약 2배다. 기준해는 따로 쓴 선형 회로 식을 행렬 지수로 정확히 푼 것이다 (fixture 주석).
-const REFERENCE_LIMITS = Dict("DOPRI5" => 1e-10, "BDF" => 8e-8)
+# 기준해 한계: rtol 1e-10, atol 1e-12에서 관측한 최대 오차는 DOPRI5 1.2e-9 (P1, S1), BDF 3.1e-8 (S1)이다 (312h).
+# 한계는 방법마다 그 약 2~3배다. 기준해는 따로 쓴 선형 회로 식을 행렬 지수로 정확히 푼 것이다 (fixture 주석).
+# 312h에서 기생 저항 배치를 Simscape 식 (상마다 저항 하나 + 용량 행렬)으로 바꾸자 DOPRI5 오차가 3.8e-11에서 1.2e-9로
+# 커졌다. 적분 오차다 (rtol 1e-12이면 1.2e-11로 준다).
+const REFERENCE_LIMITS = Dict("DOPRI5" => 3e-9, "BDF" => 8e-8)
 const SIMSCAPE_LIMIT = 1e-5
 
 function simscape_outputs(name, times_s)

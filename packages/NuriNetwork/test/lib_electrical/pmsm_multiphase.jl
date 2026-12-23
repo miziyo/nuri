@@ -53,7 +53,9 @@ end
         @test component_states(PMSMDQ0(; zero_sequence=:exclude)) == 3
         single = PMSMSinglePhase(; flux_spec=:back_emf)
         @test single.flux_linkage_Wb ≈ 0.2
-        @test single.standstill_angle_rad ≈ pi / 4
+        # 312h: θ_s는 기계각이라 전기각 오프셋은 p θ_s (p = 2).
+        @test single.standstill_angle_rad ≈ 2 * pi / 4
+        @test PMSMSinglePhase(; flux_spec=:back_emf, mechanical_standstill_angle=false).standstill_angle_rad ≈ pi / 4
         @test_throws ArgumentError PMSMFivePhase(; winding=:delta)
         @test_throws ArgumentError PMSMFourPhase(; winding=:star)
         @test_throws ArgumentError PMSMFivePhase(; initial_currents_A=zeros(4))
@@ -97,7 +99,7 @@ end
         @test NuriNetwork.network_component_from_params(dq0).d_inductance_H == 3e-4
         single = Dict{String, Any}("name" => "m", "type" => "pmsm_single_phase", "nodes" => ["p", "n", "r", "g"],
             "theta_s" => 30)
-        @test NuriNetwork.network_component_from_params(single).standstill_angle_rad ≈ pi / 6
+        @test NuriNetwork.network_component_from_params(single).standstill_angle_rad ≈ 2 * pi / 6
     end
 
     @testset "4. PMLSM (N_p = N, 질량 = J)과 3상 PMSM 일치" begin

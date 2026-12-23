@@ -11,8 +11,9 @@
 # 벡터로 뽑아 만든다.
 # - P1: 물리 값 (R 0.05 Ω/km, R_m 0.01, L 1.0 mH/km, M 0.3, C_l 0.004 µF/km, C_g 0.01 µF/km), 50 km, 구간 3,
 #       용량 직렬 저항 3 Ω (구간당 1 Ω), 누설 G 1e-6 S.
-# - S1: 정상·영상 값 (R1 0.03, R0 0.12 Ω/km, L1 0.9, L0 2.7 mH/km, C1 0.012, C0 0.008 µF/km), 80 km, 구간 1,
-#       용량 직렬 저항 2 Ω, 누설 G 0.
+# - S1: 정상·영상 값 (R1 0.03, R0 0.12 Ω/km, L1 0.9, L0 2.7 mH/km, C1 0.013, C0 0.008 µF/km), 80 km, 구간 1,
+#       용량 직렬 저항 2 Ω, 누설 G 0. (C1은 0.012에서 0.013으로 바꿨다: 0.012이면 정상 성분 속도가 빛보다 빨라
+#       Simscape가 받지 않는다. Simscape 기록 이름은 S1p였다, docs/problems/173.)
 module ElectricalTransmissionLineThreePhaseFixtures
 
 using LinearAlgebra
@@ -36,7 +37,7 @@ const KEYWORDS = Dict(
         mutual_inductance_mH_km=0.3, line_line_capacitance_uF_km=0.004, line_ground_capacitance_uF_km=0.01,
         segments=3, parasitic_series_resistance_Ohm=3, parasitic_parallel_conductance_S=1e-6),
     "S1" => (; length_km=80, parameterization=:sequence, positive_resistance_Ohm_km=0.03, zero_resistance_Ohm_km=0.12,
-        positive_inductance_mH_km=0.9, zero_inductance_mH_km=2.7, positive_capacitance_uF_km=0.012,
+        positive_inductance_mH_km=0.9, zero_inductance_mH_km=2.7, positive_capacitance_uF_km=0.013,
         zero_capacitance_uF_km=0.008, segments=1, parasitic_series_resistance_Ohm=2,
         parasitic_parallel_conductance_S=0))
 
@@ -80,7 +81,7 @@ function segment_values(name)
         Rm = (0.12 - 0.03) / 3
         L = (2 * 0.9 + 2.7) / 3
         M = (2.7 - 0.9) / 3
-        Cl = (0.012 - 0.008) / 3
+        Cl = (0.013 - 0.008) / 3
         Cg = 0.008
     end
     return (N=N, R=R * span, Rm=Rm * span, L=L * 1e-3 * span, M=M * 1e-3 * span, Cl=Cl * 1e-6 * span,
@@ -140,13 +141,18 @@ function circuit(values, x, unknown_V)
         share = n == 0 || n == N ? 0.5 : 1.0
         for k in 1:3
             index = layout.ground + 3n + k
-            current = (node_V[n + 1, k] - x[index]) / values.Rp
-            dx[index] = current / (share * values.Cg)
+            current = (node_V[n + 1, k] - x[index]) / (share == 0.5 ? values.Rp : 2 * values.Rp)
+            dx[index] = current
             leaving[n + 1, k] += current
         end
+        # 바꿈 26: 상마다 저항 하나가 용량 행렬 (대지 + 선간)과 직렬이다. 끝 마디 R_p/N, 안쪽 마디 2 R_p/N.
+        self_F = share * (values.Cg + 2 * values.Cl)
+        mutual_F = -share * values.Cl
+        phases = layout.ground + 3n .+ (1:3)
+        dx[phases] = [self_F mutual_F mutual_F; mutual_F self_F mutual_F; mutual_F mutual_F self_F] \ dx[phases]
         for (p, pair) in enumerate(PAIRS)
             index = layout.line + 3n + p
-            current = (node_V[n + 1, pair[1]] - node_V[n + 1, pair[2]] - x[index]) / values.Rp
+            current = 0.0    # 선간 용량은 위의 행렬에 있다.
             dx[index] = current / (share * values.Cl)
             leaving[n + 1, pair[1]] += current
             leaving[n + 1, pair[2]] -= current

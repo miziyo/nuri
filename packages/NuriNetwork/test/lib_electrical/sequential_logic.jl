@@ -23,8 +23,13 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
     @testset "2. 모드와 구조" begin
         flip_flop = DFlipFlop(; initial_output=:high)
         @test port_domains(flip_flop) == ntuple(_ -> Electrical, 4)
-        @test component_states(flip_flop) == 4
-        @test initial_states(flip_flop) == [0.0, 0.0, 5.0, 0.0]
+        # 312h: 이상 !Q는 출력 단 상태가 없고 내부 미지수 (전류) 하나를 더 쓴다.
+        @test component_states(flip_flop) == 3
+        @test initial_states(flip_flop) == [0.0, 0.0, 5.0]
+        @test NuriNetwork.component_internals(flip_flop) == 4
+        old_flip_flop = DFlipFlop(; initial_output=:high, ideal_complement=false)
+        @test component_states(old_flip_flop) == 4
+        @test initial_states(old_flip_flop) == [0.0, 0.0, 5.0, 0.0]
         @test NuriNetwork.initial_mode(flip_flop) == 4 + 8
         # 모드 3 = D 1, Clk 1, Q 0. 감시 함수 2 (Clk)가 지나면 하강 가장자리 → Q = 1 (모드 1 + 4).
         @test NuriNetwork.next_mode(flip_flop, 3, 2) == 5
@@ -55,7 +60,8 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
         tau_s = 1e-9 * (25 * 1e4 / (25 + 1e4))
         high_V = 5 * 1e4 / (1e4 + 25)
         @test result.outputs["net"][1, end] ≈ high_V * (1 - exp(-50e-9 / tau_s)) rtol = 1e-8
-        @test result.outputs["net"][2, end] ≈ 5 * exp(-50e-9 / tau_s) rtol = 1e-6
+        # 312h: !Q = clamp(V_OL + V_OH − v_Q, V_OL, V_OH) = 5 − v_Q.
+        @test result.outputs["net"][2, end] ≈ 5 - result.outputs["net"][1, end] rtol = 1e-10
     end
 
     @testset "4. 케이스 파일 등록" begin
@@ -84,5 +90,19 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "sequential_logic_fixture
             outputs = result.outputs["net"][1:size(reference, 1), :]
             @test ElectricalSequentialLogicFixtures.sequential_relative_error(outputs, reference) <= 1e-8
         end
+    end
+
+    @testset "4. S-R Latch 되먹임 모델 (Simscape)" begin
+        latch = SRLatch()
+        # u = (1 − f(v_R)) min(1, f(v_S) + f(v_Q)), 둘 다 V_IL 위면 0.
+        @test latch.output_feedback
+        @test !NuriNetwork.is_linear(latch)
+        @test NuriNetwork.ee_latch_level(latch, 2.5) ≈ 0.5
+        @test NuriNetwork.ee_latch_level(latch, 1.0) == 0
+        @test NuriNetwork.next_mode(latch, 0, 2) == 2
+        @test NuriNetwork.next_mode(latch, 3, 1) == 2
+        old = SRLatch(; output_feedback=false)
+        @test NuriNetwork.is_linear(old)
+        @test NuriNetwork.initial_mode(old) == 8
     end
 end

@@ -1,0 +1,22 @@
+# 조립품 예제 bolted_plates.toml의 볼트. 나사산은 없다.
+
+[model]
+name = "bolt"
+
+[parameters]
+shank = "10 mm"
+grip = "16 mm"
+
+[[feature]]
+id = "head"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "16 mm" }
+distance = "6 mm"
+
+[[feature]]
+id = "shank"
+type = "extrude"
+face = "head.start"
+circle = { center = [0, 0], diameter = "shank" }
+distance = "grip + 12 mm"

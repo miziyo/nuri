@@ -7,13 +7,26 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "synchronous_machines_sub
         # Round Rotor 문서 기본 기본 매개변수에서 문서 표준 기본값이 나온다.
         standard = NuriNetwork.synchronous_standard_parameters(; frequency_Hz=60, Ladu=1.66, Laqu=1.61, Ll=0.15,
             Lfd=0.165, L1d=0.1713, L1q=0.7252, Rfd=0.0006, R1d=0.0284, R1q=0.00619)
+        # 고전 근사식 (exact_time_constants=false).
+        classic = NuriNetwork.synchronous_standard_parameters(; frequency_Hz=60, Ladu=1.66, Laqu=1.61, Ll=0.15,
+            Lfd=0.165, L1d=0.1713, L1q=0.7252, Rfd=0.0006, R1d=0.0284, R1q=0.00619, exact_time_constants=false)
+        @test classic.Xd ≈ 1.81
+        @test classic.Xd1 ≈ 0.3 atol = 1e-3
+        @test classic.Xd2 ≈ 0.23 atol = 1e-3
+        @test classic.Td01 ≈ 8 rtol = 0.01
+        @test classic.Td02 ≈ 0.03 rtol = 0.01
+        # 312h 기본: 정확한 근. T'_d0 T''_d0 = 두 회로 시간 상수 곱, 합 = 대각 합 (s² − (a+b)s + ac = 0).
+        base_speed = 2pi * 60
+        a = (1.66 + 0.165) / (base_speed * 0.0006)
+        b = (1.66 + 0.1713) / (base_speed * 0.0284)
+        c = (0.1713 + 1.66 * 0.165 / (1.66 + 0.165)) / (base_speed * 0.0284)
         @test standard.Xd ≈ 1.81
-        @test standard.Xd1 ≈ 0.3 atol = 1e-3
-        @test standard.Xd2 ≈ 0.23 atol = 1e-3
-        @test standard.Td01 ≈ 8 rtol = 0.01
-        @test standard.Td02 ≈ 0.03 rtol = 0.01
+        @test standard.Td01 + standard.Td02 ≈ a + b rtol = 1e-12
+        @test standard.Td01 * standard.Td02 ≈ a * c rtol = 1e-12
+        @test standard.Xd1 ≈ 0.29746 atol = 1e-5
+        @test standard.Xd2 ≈ classic.Xd2
         # Model 2.1 기본 L_1q, R_1q에서 X''_q 0.25, T''_q0 0.07.
-        machine = SynchronousMachineModel21()
+        machine = SynchronousMachineModel21(; exact_time_constants=false)
         @test machine.q_subtransient_reactance ≈ 0.25 atol = 1e-3
         @test machine.q_subtransient_time_s ≈ 0.07 rtol = 0.01
         # 표준 매개변수화는 같은 계자 저항을 되돌린다.

@@ -52,3 +52,10 @@ export function conditionCards(app) {
 
   return { chosenFaces, append, editEntry, card };
 }
+
+// 형상이 CAD 모델보다 오래되었다는 알림과, 다시 만드는 단추. 조건 패널과 결과 패널이 함께 쓴다.
+export function oldShapeNote(file) {
+  const names = file.oldShapes.map(({ path }) => path).join(', ');
+  return make('div', { className: 'old-shape' }, make('p', { className: 'warning' }, `이 형상은 CAD 모델을 고치기 전의 것입니다 (${names}). 지금 풀면 옛 형상을 풉니다.`),
+    button(file.isRebuilding ? '형상을 만드는 중입니다…' : '형상 다시 만들기', () => file.rebuildShapes(), { disabled: Boolean(file.isRebuilding) }));
+}

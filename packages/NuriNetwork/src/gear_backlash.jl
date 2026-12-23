@@ -154,6 +154,7 @@ end
 
 backlash_stop_guard_count(component) = component.hard_stop_model === :smooth ? 3 : 2
 component_guards(component::SimpleGearBacklash) = backlash_stop_guard_count(component) + component_guards(component.gear)
+crosses_from_rest(::SimpleGearBacklash) = true
 guard_directions(component::SimpleGearBacklash) =
     ntuple(i -> Int(i <= backlash_stop_guard_count(component)), component_guards(component))
 

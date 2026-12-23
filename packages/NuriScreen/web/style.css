@@ -40,6 +40,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .view .message { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; pointer-events: none; }
 .view .label { position: absolute; left: 0; top: 0; padding: 0 .5em; border-radius: var(--corner); background: var(--panel); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; font-size: .9em; }
+.view .label.pin::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(100% + 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--text); border: 1px solid var(--panel); }
 .view .label.behind { opacity: .65; border-style: dashed; }
 .view .label.behind::after { content: " (뒤쪽)"; }
 .view .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -107,9 +108,9 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .area[data-area="bottom"] > .grip { bottom: auto; top: -4px; height: 7px; cursor: ns-resize; }
 
 .panel { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--panel); }
-#panel-model:not(.sized) { flex-grow: 5; }
+#panel-model:not(.sized), #panel-assembly:not(.sized) { flex-grow: 5; }
 #panel-feature:not(.sized) { flex-grow: 3; }
-#panel-model .state { position: sticky; top: calc(-1 * var(--space)); z-index: 1; padding-top: var(--space); margin-top: calc(-1 * var(--space)); background: var(--panel); }
+#panel-model .state, #panel-assembly .state { position: sticky; top: calc(-1 * var(--space)); z-index: 1; padding-top: var(--space); margin-top: calc(-1 * var(--space)); background: var(--panel); }
 .panel.sized { flex: 0 1 var(--panel-size); }
 .panel + .panel { border-top: 1px solid var(--line); }
 .area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-top: 0; border-left: 1px solid var(--line); }
@@ -128,6 +129,8 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 
 .list { list-style: none; display: flex; flex-direction: column; }
 .list li.row { gap: 0; }
+.old-shape { display: grid; gap: calc(var(--space) * .5); }
+.points { list-style: none; display: grid; gap: var(--space); }
 .list li.row > button:last-child { width: auto; }
 .list button { width: 100%; display: flex; gap: var(--space); align-items: baseline; text-align: left; border-color: transparent; background: none; }
 .list button span:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -147,7 +150,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .group .group { padding-bottom: 0; }
 .row.tight > .name { flex: 0 1 7em; overflow-wrap: anywhere; }
 .row.tight > input.grow { flex: 1 1 4em; }
-/* 작업의 이력 */
+/* 작업의 이력, 조립품의 부품과 맞춤 */
 .question { scroll-margin-top: 8em; }
 .feature.off, .feature.later { opacity: .55; }
 .feature.off .name { text-decoration: line-through; }
@@ -155,8 +158,9 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .list .here button { width: auto; }
 .list .feature button { width: auto; border-color: var(--line); }
 .list .feature .row.tight > button { border-color: transparent; }
-.list .feature .row.tight > button.grow { flex: 1 1 0; }
+.list .feature .row.tight > button.grow { flex: 1 1 0; min-width: 0; white-space: normal; }
 .list .feature > .row:not(.tight) { gap: calc(var(--space) * .4); padding: calc(var(--space) * .4) 0 calc(var(--space) * .8) calc(var(--space) * 2.5); }
+.list .details { padding: calc(var(--space) * .4) 0 calc(var(--space) * .8) calc(var(--space) * 2.5); }
 .list .feature > .row:not(.tight) button { background: var(--panel); }
 .here { display: flex; flex-direction: column; gap: calc(var(--space) * .4); padding: calc(var(--space) * .5) 0; border-top: 2px solid var(--accent); }
 .here .main { background: var(--accent); color: var(--accent-text); }

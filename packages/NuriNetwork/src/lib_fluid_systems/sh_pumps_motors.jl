@@ -257,12 +257,13 @@ struct HydraulicDisplacementMachine{P, V, L} <: Component
     fluid::HydraulicFluid
 end
 
-const SH_MOTOR_VOLUMETRIC_LOSS_TABLE_M3_S = 1e-3 .* [0.0282 0.0253 0.0241 0.0235 0.0291 0.0325;
+# SH 기본 표. 전역 가변 배열을 두지 않도록 부를 때마다 새 배열을 만든다.
+sh_motor_volumetric_loss_table() = 1e-3 .* [0.0282 0.0253 0.0241 0.0235 0.0291 0.0325;
     0.2596 0.1271 0.1017 0.0917 0.1216 0.1142; 0.7874 0.1901 0.141 0.1211 0.1797 0.1978]
-const SH_MOTOR_MECHANICAL_LOSS_TABLE_N_M = [0.002 0.002 0.002 0.002 0.002 0.002;
+sh_motor_mechanical_loss_table() = [0.002 0.002 0.002 0.002 0.002 0.002;
     0.06 0.055 0.055 0.055 0.055 0.05; 0.19 0.19 0.18 0.18 0.17 0.16]
-const SH_MACHINE_SPEED_TABLE_RAD_S = [25.0, 50, 100, 200, 300, 400]
-const SH_MACHINE_DISPLACEMENT_TABLE_M3_RAD = [-30.0, -19, 19, 30] .* SH_CM3_PER_REV
+sh_machine_speed_table() = [25.0, 50, 100, 200, 300, 400]
+sh_machine_displacement_table() = [-30.0, -19, 19, 30] .* SH_CM3_PER_REV
 
 function hydraulic_displacement_machine(is_pump, is_variable, displacement_m3_rad, maximum_displacement_m3_rad,
         maximum_stroke_m, displacement_model, control_table_m, displacement_table_m3_rad, interpolation, extrapolation,
@@ -297,11 +298,11 @@ sh_variable_default_table(table) = repeat(table, 1, 1, 4)
 function HydraulicDisplacementMachine{P, false}(; displacement_m3_rad=30 * SH_CM3_PER_REV, loss_model=:analytical,
         nominal_speed_rad_s=188, nominal_pressure_Pa=100e5, nominal_viscosity_m2_s=18e-6, nominal_density_kg_m3=900,
         volumetric_efficiency=0.92, no_load_torque_N_m=0.05, torque_pressure_coefficient=0.6e-6,
-        pressure_table_Pa=DEFAULT_MACHINE_PRESSURE_TABLE_PA, speed_table_rad_s=SH_MACHINE_SPEED_TABLE_RAD_S,
+        pressure_table_Pa=DEFAULT_MACHINE_PRESSURE_TABLE_PA, speed_table_rad_s=sh_machine_speed_table(),
         volumetric_efficiency_table=DEFAULT_PUMP_VOLUMETRIC_EFFICIENCY_TABLE,
         mechanical_efficiency_table=DEFAULT_PUMP_MECHANICAL_EFFICIENCY_TABLE,
-        volumetric_loss_table_m3_s=(P ? DEFAULT_PUMP_VOLUMETRIC_LOSS_TABLE_M3_S : SH_MOTOR_VOLUMETRIC_LOSS_TABLE_M3_S),
-        mechanical_loss_table_N_m=(P ? DEFAULT_PUMP_MECHANICAL_LOSS_TABLE_N_M : SH_MOTOR_MECHANICAL_LOSS_TABLE_N_M),
+        volumetric_loss_table_m3_s=(P ? DEFAULT_PUMP_VOLUMETRIC_LOSS_TABLE_M3_S : sh_motor_volumetric_loss_table()),
+        mechanical_loss_table_N_m=(P ? DEFAULT_PUMP_MECHANICAL_LOSS_TABLE_N_M : sh_motor_mechanical_loss_table()),
         pressure_threshold_Pa=1e5, speed_threshold_rad_s=10) where {P}
     return hydraulic_displacement_machine(P, false, displacement_m3_rad, nothing, nothing, nothing, nothing, nothing,
         nothing, nothing, loss_model, nominal_speed_rad_s, nominal_pressure_Pa, nominal_viscosity_m2_s,
@@ -316,13 +317,13 @@ function HydraulicDisplacementMachine{P, true}(; maximum_displacement_m3_rad=30 
         extrapolation=:linear, loss_model=:analytical, nominal_speed_rad_s=188, nominal_pressure_Pa=100e5,
         nominal_viscosity_m2_s=18e-6, nominal_density_kg_m3=900, volumetric_efficiency=0.92, no_load_torque_N_m=0.05,
         torque_pressure_coefficient=0.6e-6, pressure_table_Pa=DEFAULT_MACHINE_PRESSURE_TABLE_PA,
-        speed_table_rad_s=SH_MACHINE_SPEED_TABLE_RAD_S, loss_displacement_table_m3_rad=SH_MACHINE_DISPLACEMENT_TABLE_M3_RAD,
+        speed_table_rad_s=sh_machine_speed_table(), loss_displacement_table_m3_rad=sh_machine_displacement_table(),
         volumetric_efficiency_table=sh_variable_default_table(DEFAULT_PUMP_VOLUMETRIC_EFFICIENCY_TABLE),
         mechanical_efficiency_table=sh_variable_default_table(DEFAULT_PUMP_MECHANICAL_EFFICIENCY_TABLE),
         volumetric_loss_table_m3_s=sh_variable_default_table(P ? DEFAULT_PUMP_VOLUMETRIC_LOSS_TABLE_M3_S :
-            SH_MOTOR_VOLUMETRIC_LOSS_TABLE_M3_S),
+            sh_motor_volumetric_loss_table()),
         mechanical_loss_table_N_m=sh_variable_default_table(P ? DEFAULT_PUMP_MECHANICAL_LOSS_TABLE_N_M :
-            SH_MOTOR_MECHANICAL_LOSS_TABLE_N_M),
+            sh_motor_mechanical_loss_table()),
         pressure_threshold_Pa=1e5, speed_threshold_rad_s=10, displacement_threshold_m3_rad=0.5 * SH_CM3_PER_REV) where {P}
     return hydraulic_displacement_machine(P, true, nothing, maximum_displacement_m3_rad, maximum_stroke_m,
         displacement_model, control_table_m, displacement_table_m3_rad, interpolation, extrapolation, loss_model,
@@ -736,9 +737,10 @@ struct HydraulicCentrifugalPump <: Component
     fluid::HydraulicFluid
 end
 
-const SH_CENTRIFUGAL_PRESSURE_2D_BAR = [8.3 8.8 9.3 9.9; 7.8 8.3 8.8 9.4; 7.2 7.6 8.2 8.7; 6.5 7 7.5 8;
+# 원심 펌프 2-D 기본 표 (부를 때마다 새 배열).
+sh_centrifugal_pressure_2d_bar() = [8.3 8.8 9.3 9.9; 7.8 8.3 8.8 9.4; 7.2 7.6 8.2 8.7; 6.5 7 7.5 8;
     5.6 6.1 6.6 7.1; 4.7 5.2 5.7 6.2; 3.4 4 4.4 4.9; 2.3 2.7 3.4 3.6]
-const SH_CENTRIFUGAL_POWER_2D_W = [1223 1341 1467 1600; 1414 1551 1696 1850; 1636 1794 1962 2140;
+sh_centrifugal_power_2d_w() = [1223 1341 1467 1600; 1414 1551 1696 1850; 1636 1794 1962 2140;
     1941 2129 2326 2540; 2224 2439 2660 2910; 2453 2691 2947 3210; 2757 3024 3307 3608; 2945 3230 3533 3854]
 
 function HydraulicCentrifugalPump(; model=:polynomial, c1=326.8, c2=3.104e4, c3=1.097e7, c4=2.136e5,
@@ -749,8 +751,8 @@ function HydraulicCentrifugalPump(; model=:polynomial, c1=326.8, c2=3.104e4, c3=
         pressure_table_Pa=[2.6, 2.4, 2, 1.6, 1.2, 0.8] .* 1e5,
         power_flow_table_m3_s=collect(0:20:160) .* SH_LITER_PER_MINUTE,
         power_table_W=[220, 280, 310, 360, 390, 420, 480, 500, 550], speed_table_rad_s=[3200, 3300, 3400, 3500] .* SH_RPM,
-        flow_2d_table_m3_s=collect(0:50:350) .* SH_LITER_PER_MINUTE, pressure_2d_table_Pa=SH_CENTRIFUGAL_PRESSURE_2D_BAR .* 1e5,
-        power_2d_table_W=SH_CENTRIFUGAL_POWER_2D_W, interpolation=:linear, extrapolation=:linear)
+        flow_2d_table_m3_s=collect(0:50:350) .* SH_LITER_PER_MINUTE, pressure_2d_table_Pa=sh_centrifugal_pressure_2d_bar() .* 1e5,
+        power_2d_table_W=sh_centrifugal_power_2d_w(), interpolation=:linear, extrapolation=:linear)
     model = liquid_choice(model, :model, (:polynomial, :table_1d, :table_2d))
     c1 = liquid_parameter(c1, :c1)
     c2 = positive_liquid_parameter(c2, :c2)

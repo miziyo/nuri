@@ -3,7 +3,7 @@
 import { call } from '../operations.js';
 import { facts, make, refill, short } from '../dom.js';
 import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText } from '../conditions.js';
-import { numberInput } from '../condition_cards.js';
+import { numberInput, oldShapeNote } from '../condition_cards.js';
 import { featureLabels, featureList } from '../small_features.js';
 import { missingOf } from '../analyses.js';
 
@@ -16,8 +16,8 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
 const UNITS = { m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
-const TEMPERATURE = [['온도', 'temperature']];
-const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
+const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
 const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`) };
@@ -130,8 +130,9 @@ export function show(body, app) {
     const isRunning = status && ['starting', 'running'].includes(status.state);
     const problems = file.check.errors.length + missingOf(app).length;
     const button = isRunning ? make('button', { type: 'button', onclick: stop }, '멈추기')
-      : make('button', { type: 'button', className: 'main', onclick: start, disabled: isStarting || problems > 0 }, result ? '다시 풀기' : '풀기');
+      : make('button', { type: 'button', className: 'main', onclick: start, disabled: isStarting || file.isRebuilding || problems > 0 }, result ? '다시 풀기' : '풀기');
     return make('div', { className: 'group' }, make('div', { className: 'row' }, button, isRunning ? make('span', { role: 'status' }, `${STATE_TEXTS[status.state]} (${Math.round(status.elapsed_s ?? 0)}초)`) : null),
+      file.oldShapes.length && !isRunning ? oldShapeNote(file) : null,
       problems && !isRunning ? weak('"조건" 패널의 남은 일을 먼저 끝내십시오.') : null,
       status && !isRunning ? make('p', { className: 'warning' }, `${STATE_TEXTS[status.state] ?? status.state}. ${status.message ?? ''}`) : null,
       status?.log_tail ? make('div', { className: 'log', tabIndex: 0, 'aria-label': '풀이 기록' }, status.log_tail) : null,
@@ -215,6 +216,19 @@ export function show(body, app) {
       view.isShown && view.canSwell ? make('div', { className: 'row' }, shown, slider, real) : null, ...(view.isShown && view.isSection ? drawSection() : []));
   }
 
+  // 3D에서 누른 점마다의 값.
+  function drawPoints() {
+    if (!view.isShown) return null;
+    const { list } = view.points, names = isVibration() ? [[null, view.name]] : FIELDS_OF[file.solver];
+    const valuesOf = (entry) => names.filter(([, name]) => view.isSectionField(name) === entry.isInside).map(([text, name]) => [text, view.pointText(entry, name), entry.values[name]?.vector]).filter(([, shown]) => shown !== null);
+    const rows = list.map((entry, at) => make('li', {}, make('div', { className: 'row keep' }, make('strong', { className: 'grow' }, `점 ${at + 1}`),
+      make('button', { type: 'button', 'aria-label': `점 ${at + 1} 빼기`, onclick: () => { view.points.remove(entry); view.pointsChanged(); } }, '빼기')),
+      ...valuesOf(entry).map(([text, shown, vector]) => make('p', {}, `${text ? `${text} ` : ''}${shown}`, text && vector ? make('span', { className: 'weak' }, ` (${AXES.map((axis, way) => `${axis} ${short(1000 * vector[way], 3)}`).join(', ')})`) : null)),
+      weak(`자리 ${AXES.map((axis, way) => `${axis} ${short(1000 * entry.point[way], 4)}`).join(', ')} mm`)));
+    return make('div', { className: 'group' }, make('h3', {}, '누른 점의 값'), list.length ? make('ol', { className: 'points' }, ...rows) : weak('3D에서 부품을 누르면 그 자리의 값이 나옵니다.'),
+      list.length > 1 ? make('button', { type: 'button', onclick: () => { view.points.clear(); view.pointsChanged(); } }, '모두 빼기') : null);
+  }
+
   // 자른 면의 방향과 자리.
   function drawSection() {
     const { axis, place } = view.section, [lower, upper] = view.sectionRange(axis);
@@ -247,9 +261,10 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);
+  app.on('points', draw);
   draw();
 }

@@ -16,7 +16,7 @@ const MCP_INSTRUCTIONS = """
 Nuri는 형상을 만들고 구조, 열, 유동 해석을 하는 툴이다. 저장소의 코드를 읽을 필요가 없다. 단위는 모두 SI다. 경로는 프로젝트 폴더를 기준으로 쓴다. 이 서버에는 도구만 있고 resource와 prompt는 없다.
 차례:
 1. solver_list로 해석을 고르고, solver_describe로 케이스에 적을 키와 예제를 본다.
-2. 형상 파일이 없으면 feature_describe를 보고 model_create와 model_build로 STEP을 만들고, shape_image로 눈으로 확인한다. shape_inspect로 형상의 크기와 면 번호, 면 이름을 본다.
+2. 형상 파일이 없으면 feature_describe를 보고 model_create와 model_build로 STEP을 만들고, shape_image로 눈으로 확인한다. shape_inspect로 형상의 크기와 면 번호, 면 이름을 본다. 부품이 여러 개면 assembly_describe를 보고 assembly_create와 assembly_build로 맞춘다.
 3. case_create로 케이스 파일을 쓴다. 답의 check에 문제가 있으면 case_edit로 고친다.
 4. run_start로 풀이를 시작하고, run_status에 wait_s = 30을 주어 끝날 때까지 되풀이해 부른다.
 5. result_read로 값, 단위, 경고, 툴이 정한 설정과 이유를 읽는다. 경고는 사용자에게 꼭 알린다."""
