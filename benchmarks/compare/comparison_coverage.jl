@@ -22,6 +22,9 @@ const STILL_DIFFERENT = Dict(
         "PMSM (Single-Phase)", "Synchronous Machine Model 2.1", "Induction Machine (Single-Phase)"],
     "Simscape Driveline" => ["Transmission"])
 
+# 두 프로그램의 난수 열이 달라 값을 비교할 수 없는 블록. 벤치마크 파일에는 다른 블록의 기록이 있다.
+const NOT_COMPARABLE = ["Force Noise Source", "Rotational Velocity Noise Source", "Torque Noise Source", "Translational Velocity Noise Source"]
+
 # 밸브 사례: 블록의 경로 → 그 사례의 기록이 저장소에 있는가.
 function valve_records()
     text = read(joinpath(BENCHMARKS, "compare", "valve_sweep_cases.json"), String)
@@ -70,6 +73,7 @@ end
 function comparison_kind(library, block, path, benchmark)
     isempty(benchmark) && return "만들지 않음"
     haskey(VALVES, path) && return VALVES[path] ? "Simscape와 맞음" : "비교했고 다름"
+    block in NOT_COMPARABLE && return "기준식만"
     block in get(STILL_DIFFERENT, library, String[]) && return "비교했고 다름"
     occursin("reference only", benchmark) && startswith(block, "Loaded-Contact Rotational") && return "기준식만"
     occursin(r"Foundation .*같은 식|Foundation Resistor|국부 조임|IL과 같음", benchmark) && return "맞춘 블록과 같은 식"
