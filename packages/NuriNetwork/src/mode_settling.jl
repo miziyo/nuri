@@ -37,10 +37,10 @@ function settle_one_mode!(work, block, p, probe, saved_guards, saved_z, reset=fa
     # 전환 가능 여부는 묶음 순서 대신 부품 추가 순서로 검사한다.
     for i in eachindex(block.components)
         view = block.views[i]
-        if work.frozen[i] || isempty(view.guards)
+        component = block.components[i]
+        if (work.frozen[i] && !rechecks_after_event(component)) || isempty(view.guards)
             continue
         end
-        component = block.components[i]
         mode = work.modes[i]
         for (local_guard, guard) in enumerate(view.guards)
             guard_value = work.guard_values[guard]

@@ -104,11 +104,12 @@ export PistonEngine, Piston, piston_torque, AirIntake, throttle_area_coefficient
 
 include("belt_pulley.jl")
 
-export BeltPulley, belt_capstan_ratio
+export BeltPulley, belt_capstan_ratio, belt_modal_guard
 
 include("gear_transmission.jl")
 
-export GearTransmission, selected_gear, gear_transmission_ratio
+export GearTransmission, selected_gear, gear_transmission_ratio, gear_transmission_efficiency,
+       gear_transmission_loss_factor
 
 include("si_combustion_cylinder.jl")
 include("spark_ignition_engine.jl")

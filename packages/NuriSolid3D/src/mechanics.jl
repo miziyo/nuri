@@ -40,9 +40,10 @@ end
 
 """
     SolidProblem(mesh, material; supports, loads, gravity_m_s2=(0,0,0), penalty_factor=1e4,
-                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT)
+                 subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT, previous=nothing)
 
 적분점, 벌칙 항, 외력 벡터를 미리 만든다.
+`previous`에 요소를 나누기 전의 문제를 주면 바뀌지 않은 요소의 적분점을 다시 쓴다 (`mesh_quadrature`).
 
 외력: f_ai = ∫_Γ N_a tᵢ dA (면 하중) + ∫_Ω ρ gᵢ N_a dV (중력).
 """
@@ -52,11 +53,13 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
                       gravity_m_s2=(0.0, 0.0, 0.0),
                       penalty_factor::Real=1e4,
                       subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
-                      fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
+                      fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT,
+                      previous::Union{Nothing, SolidProblem}=nothing)
     if isempty(supports)
         throw(ArgumentError("at least one fixed support is needed to remove rigid body motion"))
     end
-    rules = mesh_quadrature(mesh; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight)
+    rules = mesh_quadrature(mesh; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
+                            previous=previous === nothing ? nothing : (previous.mesh, previous.rules))
     element_dofs = [element_dof_list(mesh, element) for element in mesh.active_elements]
     N = 3 * mesh.node_count
 
@@ -173,8 +176,8 @@ free_residual(problem::SolidProblem, residual) = problem.hanging_map === nothing
 """
     HangingFactorization(factorization, hanging_map)
 
-이어진 변위장에서의 분해. K̂ = Tᵀ K T + (걸린 자유도의 대각 s)를 분해하고, 풀 때는 u = T K̂⁻¹ Tᵀ f를 돌려준다.
-s > 0이라 음의 피벗 수는 걸리지 않은 자유도의 것과 같다.
+이어진 변위장에서의 분해. K̂ = Tᵀ K T를 분해하고, 풀 때는 u = T K̂⁻¹ Tᵀ f를 돌려준다.
+`hanging_map`은 `hanging_node_map`에서 걸리지 않은 자유도의 열만 남긴 것이다.
 """
 struct HangingFactorization{F}
     factorization::F
@@ -188,20 +191,53 @@ end
 
 negative_pivot_count(factorization::HangingFactorization) = negative_pivot_count(factorization.factorization)
 
+# `hanging_node_map`에서 걸리지 않은 자유도의 열만 남긴 행렬. 걸린 절점이 없으면 `nothing`
+function free_dof_map(problem::SolidProblem)
+    hanging_map = problem.hanging_map
+    if hanging_map === nothing
+        return nothing
+    end
+    return hanging_map[:, [dof for dof in axes(hanging_map, 2) if hanging_map[dof, dof] != 0]]
+end
+
+function factorize_reduced(solver::AbstractLinearSolver, reduced::SparseMatrixCSC, free_map)
+    factorization = factorize_stiffness(solver, reduced)
+    return free_map === nothing ? factorization : HangingFactorization(factorization, free_map)
+end
+
 """
     factorize_system(solver, problem, stiffness) -> factorization
 
 강성 행렬을 분해한다. 크기가 다른 요소가 섞인 격자면 걸린 절점을 없앤 행렬을 분해한다 (`HangingFactorization`).
 """
 function factorize_system(solver::AbstractLinearSolver, problem::SolidProblem, stiffness::SparseMatrixCSC)
-    hanging_map = problem.hanging_map
-    if hanging_map === nothing
-        return factorize_stiffness(solver, stiffness)
+    free_map = free_dof_map(problem)
+    reduced = free_map === nothing ? stiffness : transpose(free_map) * stiffness * free_map
+    return factorize_reduced(solver, reduced, free_map)
+end
+
+"""
+    assemble_and_factorize(solver, problem, u, nonlinear) -> (factorization, f_int)
+
+`assemble_system`과 `factorize_system`을 이은 것과 같다. 걸린 절점을 없앤 행렬을 바로 만들므로 (`assemble_reduced`) 메모리가 적게 든다.
+"""
+function assemble_and_factorize(solver::AbstractLinearSolver, problem::SolidProblem, u::AbstractVector, nonlinear::Bool)
+    free_map = free_dof_map(problem)
+    # 큰 행렬을 만들기 전에 앞에서 쓰고 버린 행렬과 분해의 메모리를 돌려받는다. 분해하기 전에도 같다.
+    collect_garbage(problem)
+    reduced, internal_force = assemble_reduced(problem, u, nonlinear, free_map)
+    collect_garbage(problem)
+    return factorize_reduced(solver, reduced, free_map), internal_force
+end
+
+# 이보다 자유도가 많으면 버린 메모리를 바로 돌려받는다 (한 번에 약 0.2 s).
+const LARGE_SYSTEM = 30_000
+
+function collect_garbage(problem::SolidProblem)
+    if dof_count(problem) > LARGE_SYSTEM
+        GC.gc()
     end
-    scale = maximum(abs, diag(stiffness))
-    is_hanging = [hanging_map[dof, dof] == 0 for dof in axes(hanging_map, 1)]
-    reduced = transpose(hanging_map) * stiffness * hanging_map + spdiagm(0 => scale .* is_hanging)
-    return HangingFactorization(factorize_stiffness(solver, reduced), hanging_map)
+    return nothing
 end
 
 """
@@ -321,42 +357,174 @@ end
 
 전체 접선 강성 K_T = Σ_e K_e + K_pen와 내력 f_int = Σ_e f_e + K_pen u − f_pen.
 평형식은 r(u) = f_int(u) − λ f_ext = 0이다.
-선형 해석에서 안 요소는 모두 같은 강성을 가지므로 한 번만 계산한다.
+선형 해석에서 크기가 같은 안 요소는 모두 같은 강성을 가지므로 한 번만 계산한다.
+
+걸린 절점도 자유도로 센 행렬이다. 분해할 행렬은 `assemble_reduced`가 만든다.
 """
 function assemble_system(problem::SolidProblem, u::AbstractVector, nonlinear::Bool)
-    N = dof_count(problem)
-    entries_per_element = (3 * Q2_NODE_COUNT)^2
-    element_total = length(problem.rules)
-    rows = Vector{Int}(undef, entries_per_element * element_total)
-    columns = Vector{Int}(undef, entries_per_element * element_total)
-    entries = Vector{Float64}(undef, entries_per_element * element_total)
-    internal_force = zeros(N)
-    linear_cache = IdDict{ElementQuadrature, Matrix{Float64}}()
-    cursor = 0
-    for (position, rule) in enumerate(problem.rules)
-        dofs = problem.element_dofs[position]
-        element_displacement = element_displacement_matrix(u, dofs)
-        if !nonlinear && haskey(linear_cache, rule)
-            # 선형: 같은 적분 규칙 (안 요소)이면 강성이 같다. 내력 = K_e u_e.
-            tangent = linear_cache[rule]
-            force = tangent * vec(transpose(element_displacement))
-        else
-            force, tangent = element_force_and_tangent(problem.material, rule, element_displacement, nonlinear)
-            if !nonlinear
-                linear_cache[rule] = tangent
+    mesh = problem.mesh
+    element_nodes_of = [collect(element_nodes(mesh, element)) for element in mesh.active_elements]
+    couplings = Vector{Union{Nothing, Matrix{Float64}}}(nothing, length(element_nodes_of))
+    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, mesh.node_count, problem.penalty_stiffness)
+end
+
+"""
+    assemble_reduced(problem, u, nonlinear, free_map) -> (K̂, f_int)
+
+걸린 절점을 없앤 접선 강성 K̂ = Tᵀ K_T T와 (걸린 절점도 센) 내력. T는 `free_dof_map`이고, 없으면 K_T 그대로다.
+K_T를 만들지 않고 요소마다 K̂_e = Q_eᵀ K_e Q_e를 더한다. Q_e는 요소 절점의 변위를 걸리지 않은 절점의 변위로 나타낸 가중치다.
+"""
+function assemble_reduced(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, free_map)
+    if free_map === nothing
+        return assemble_system(problem, u, nonlinear)
+    end
+    mesh = problem.mesh
+    # 걸리지 않은 절점의 새 번호 (`free_dof_map`의 열 순서와 같다)
+    free_number = zeros(Int, mesh.node_count)
+    free_count = 0
+    for node in 1:mesh.node_count
+        if !haskey(mesh.hanging_nodes, node)
+            free_count += 1
+            free_number[node] = free_count
+        end
+    end
+    element_nodes_of = Vector{Vector{Int}}(undef, length(mesh.active_elements))
+    couplings = Vector{Union{Nothing, Matrix{Float64}}}(nothing, length(mesh.active_elements))
+    for (position, element) in enumerate(mesh.active_elements)
+        nodes = element_nodes(mesh, element)
+        if !any(node -> haskey(mesh.hanging_nodes, node), nodes)
+            element_nodes_of[position] = [free_number[node] for node in nodes]
+            continue
+        end
+        masters = [get(mesh.hanging_nodes, node, ((node, 1.0),)) for node in nodes]
+        free_nodes = sort!(unique(free_number[master] for list in masters for (master, _) in list))
+        coupling = zeros(3 * Q2_NODE_COUNT, 3 * length(free_nodes))
+        for (a, list) in enumerate(masters), (master, weight) in list, i in 1:3
+            coupling[3 * (a - 1) + i, 3 * (searchsortedfirst(free_nodes, free_number[master]) - 1) + i] += weight
+        end
+        element_nodes_of[position] = free_nodes
+        couplings[position] = coupling
+    end
+    penalty_stiffness = transpose(free_map) * problem.penalty_stiffness * free_map
+    return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, free_count, penalty_stiffness)
+end
+
+# 요소 강성과 내력을 더한다. `element_nodes_of[e]`는 요소 e의 강성이 들어갈 행렬의 절점 번호, `couplings[e]`는 Q_e (`nothing`이면 단위 행렬)다.
+# 행렬의 자리 (`stiffness_pattern`)를 먼저 만들고 값을 바로 더한다. 요소 강성을 모두 모아 두지 않으므로 메모리가 적게 든다.
+# 요소 강성은 묶음 (`ASSEMBLY_BATCH`개)마다 스레드로 나눠 계산하고, 더하는 순서는 언제나 같다.
+function assemble_elements(problem::SolidProblem, u::AbstractVector, nonlinear::Bool, element_nodes_of, couplings,
+                           node_count::Integer, penalty_stiffness::SparseMatrixCSC)
+    stiffness = stiffness_pattern(element_nodes_of, node_count)
+    internal_force = zeros(dof_count(problem))
+    shared = nonlinear ? IdDict{ElementQuadrature, Matrix{Float64}}() : shared_tangents(problem)
+    positions = eachindex(problem.rules)
+    forces = Vector{Vector{Float64}}(undef, ASSEMBLY_BATCH)
+    tangents = Vector{Matrix{Float64}}(undef, ASSEMBLY_BATCH)
+    for batch in Iterators.partition(positions, ASSEMBLY_BATCH)
+        Threads.@threads :greedy for slot in eachindex(batch)
+            position = batch[slot]
+            rule = problem.rules[position]
+            element_displacement = element_displacement_matrix(u, problem.element_dofs[position])
+            if haskey(shared, rule)
+                tangents[slot] = shared[rule]
+                forces[slot] = tangents[slot] * vec(transpose(element_displacement))
+            else
+                forces[slot], tangents[slot] = element_force_and_tangent(problem.material, rule, element_displacement, nonlinear)
+            end
+            coupling = couplings[position]
+            if coupling !== nothing
+                tangents[slot] = transpose(coupling) * tangents[slot] * coupling
             end
         end
-        for local_column in eachindex(dofs)
-            internal_force[dofs[local_column]] += force[local_column]
-            for local_row in eachindex(dofs)
-                cursor += 1
-                rows[cursor] = dofs[local_row]
-                columns[cursor] = dofs[local_column]
-                entries[cursor] = tangent[local_row, local_column]
+        for (slot, position) in enumerate(batch)
+            view(internal_force, problem.element_dofs[position]) .+= forces[slot]
+            add_element_stiffness!(stiffness, element_nodes_of[position], tangents[slot])
+        end
+    end
+    add_sparse_entries!(stiffness, penalty_stiffness)
+    internal_force .+= problem.penalty_stiffness * u .- problem.penalty_force
+    return stiffness, internal_force
+end
+
+const ASSEMBLY_BATCH = 256
+
+# 여러 안 요소가 함께 쓰는 적분점의 선형 강성
+function shared_tangents(problem::SolidProblem)
+    tangents = IdDict{ElementQuadrature, Matrix{Float64}}()
+    for (position, element) in enumerate(problem.mesh.active_elements)
+        rule = problem.rules[position]
+        if problem.mesh.state[element] == :inside && !haskey(tangents, rule)
+            tangents[rule] = element_force_and_tangent(problem.material, rule, zeros(Q2_NODE_COUNT, 3), false)[2]
+        end
+    end
+    return tangents
+end
+
+"""
+    stiffness_pattern(element_nodes_of, node_count) -> SparseMatrixCSC
+
+값이 모두 0인 강성 행렬. 같은 요소에 속한 두 절점의 자유도 사이에 자리를 둔다. 한 절점의 세 성분은 같은 자리를 갖는다.
+"""
+function stiffness_pattern(element_nodes_of::Vector{Vector{Int}}, node_count::Integer)
+    elements_of = [Int[] for _ in 1:node_count]
+    for (position, nodes) in enumerate(element_nodes_of), node in nodes
+        push!(elements_of[node], position)
+    end
+    neighbors_of = Vector{Vector{Int}}(undef, node_count)
+    Threads.@threads for part in 1:Threads.nthreads()
+        marker = zeros(Int, node_count)
+        for node in part:Threads.nthreads():node_count
+            neighbors = Int[]
+            for position in elements_of[node], other in element_nodes_of[position]
+                if marker[other] != node
+                    marker[other] = node
+                    push!(neighbors, other)
+                end
+            end
+            neighbors_of[node] = sort!(neighbors)
+        end
+    end
+    column_starts = ones(Int, 3 * node_count + 1)
+    for node in 1:node_count, i in 1:3
+        column = 3 * (node - 1) + i
+        column_starts[column + 1] = column_starts[column] + 3 * length(neighbors_of[node])
+    end
+    rows = Vector{Int}(undef, column_starts[end] - 1)
+    entry = 0
+    for node in 1:node_count, _ in 1:3, other in neighbors_of[node], j in 1:3
+        entry += 1
+        rows[entry] = 3 * (other - 1) + j
+    end
+    return SparseMatrixCSC(3 * node_count, 3 * node_count, column_starts, rows, zeros(length(rows)))
+end
+
+# 요소 강성을 전체 행렬에 더한다. 한 절점의 세 성분은 행과 열에서 이어져 있다.
+function add_element_stiffness!(stiffness::SparseMatrixCSC, nodes::Vector{Int}, tangent::Matrix{Float64})
+    rows = rowvals(stiffness)
+    entries = nonzeros(stiffness)
+    for (b, column_node) in enumerate(nodes)
+        range = nzrange(stiffness, 3 * column_node - 2)
+        for (a, row_node) in enumerate(nodes)
+            offset = searchsortedfirst(view(rows, range), 3 * row_node - 2) - 1
+            for j in 1:3
+                start = stiffness.colptr[3 * (column_node - 1) + j] + offset
+                @inbounds for i in 1:3
+                    entries[start + i - 1] += tangent[3 * (a - 1) + i, 3 * (b - 1) + j]
+                end
             end
         end
     end
-    stiffness = sparse(rows, columns, entries, N, N) + problem.penalty_stiffness
-    internal_force .+= problem.penalty_stiffness * u .- problem.penalty_force
-    return stiffness, internal_force
+    return stiffness
+end
+
+# 자리가 이미 있는 희소 행렬의 값을 더한다.
+function add_sparse_entries!(target::SparseMatrixCSC, addition::SparseMatrixCSC)
+    for column in axes(addition, 2)
+        range = nzrange(target, column)
+        target_rows = view(rowvals(target), range)
+        for entry in nzrange(addition, column)
+            nonzeros(target)[range[searchsortedfirst(target_rows, rowvals(addition)[entry])]] += nonzeros(addition)[entry]
+        end
+    end
+    return target
 end

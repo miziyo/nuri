@@ -89,8 +89,17 @@ function solve_stress_refined(problem_for, mesh::SolidMesh; tolerance::Real=0.03
     first_mesh = mesh
     steps = StressRefinementStep[]
     limit = "나누기 $(max_refinements)번"
+    first_solution = nothing
     while true
-        solution, _ = solve_linear(problem_for(mesh); solver=solver)
+        if mesh === first_mesh && first_solution !== nothing
+            # 자리를 빼고 다시 시작했다. 처음 격자의 해는 그대로다.
+            solution = first_solution
+        else
+            solution = solve_linear(problem_for(mesh); solver=solver)[1]
+        end
+        if mesh === first_mesh
+            first_solution = solution
+        end
         while true
             # 뺀 자리가 없으면 `nothing`으로 불러 모든 점을 센다.
             peaks = element_stress_peaks(solution, isempty(exclusion.spots) ? nothing : exclusion)

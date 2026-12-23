@@ -106,16 +106,16 @@ function add_shape_part!(rule, mesh, region::ImplicitRegion, element, subdivisio
 end
 
 # 1차원 라그랑주 기저 ℓ_m(ξ) = Π_{n≠m} (ξ − ξ_n)/(ξ_m − ξ_n) 값 (절점 `nodes`).
-function lagrange_basis_values(nodes, xi)
-    values = ones(length(nodes))
-    for m in eachindex(nodes)
-        for n in eachindex(nodes)
+function lagrange_basis_values(nodes::NTuple{M, Float64}, xi::Float64) where {M}
+    return ntuple(Val(M)) do m
+        value = 1.0
+        for n in 1:M
             if n != m
-                values[m] *= (xi - nodes[n]) / (nodes[m] - nodes[n])
+                value *= (xi - nodes[n]) / (nodes[m] - nodes[n])
             end
         end
+        value
     end
-    return values
 end
 
 # 5점 가우스–르장드르 절점 (1차원, [−1, 1]).
@@ -123,7 +123,24 @@ const FITTING_NODES = (-sqrt(5 + 2 * sqrt(10 / 7)) / 3, -sqrt(5 - 2 * sqrt(10 / 
                        sqrt(5 - 2 * sqrt(10 / 7)) / 3, sqrt(5 + 2 * sqrt(10 / 7)) / 3)
 
 """
-    fitted_quadrature(mesh, element, fine) -> ElementQuadrature
+    FittingPoints(element_size_m)
+
+맞춤 규칙의 125점과 그 점의 N, ∇N. 크기가 같은 요소는 이 표를 함께 쓴다. 요소마다 따로 두면 약 120 KB씩 든다.
+"""
+struct FittingPoints
+    reference_points::Vector{NTuple{3, Float64}}
+    shape_values::Vector{Vector{Float64}}
+    shape_gradients::Vector{Matrix{Float64}}
+end
+
+function FittingPoints(element_size_m::Real)
+    points = [(x, y, z) for z in FITTING_NODES for y in FITTING_NODES for x in FITTING_NODES]
+    shapes = [q2_shape(point[1], point[2], point[3], element_size_m) for point in points]
+    return FittingPoints(points, map(first, shapes), map(last, shapes))
+end
+
+"""
+    fitted_quadrature(mesh, element, fine, fitting) -> ElementQuadrature
 
 잘게 나눈 적분점 (수백~수천 개)을 5×5×5 가우스 위치의 125점으로 줄인다 (모멘트 맞춤).
 위치 x_q의 가중치는 그 점의 3차원 라그랑주 기저 L_q = ℓ_i(ξ) ℓ_j(η) ℓ_k(ζ)의 잘게 나눈 적분이다:
@@ -133,7 +150,7 @@ const FITTING_NODES = (-sqrt(5 + 2 * sqrt(10 / 7)) / 3, -sqrt(5 - 2 * sqrt(10 / 
 L_q는 성분마다 4차까지의 다항식을 정확히 보간하므로, 성분마다 4차 이하의 피적분 함수
 (Q2 선형 강성 ∂N_a/∂xᵢ ∂N_b/∂xⱼ가 그렇다)는 잘게 나눈 적분과 같은 값을 얻는다. 가중치는 음수일 수 있다.
 """
-function fitted_quadrature(mesh::SolidMesh, element::Integer, fine::FinePoints)
+function fitted_quadrature(mesh::SolidMesh, element::Integer, fine::FinePoints, fitting::FittingPoints)
     node_count_1d = length(FITTING_NODES)
     fitted_weights = zeros(node_count_1d, node_count_1d, node_count_1d)
     for (reference, weight) in zip(fine.reference_points, fine.weights_m3)
@@ -148,17 +165,9 @@ function fitted_quadrature(mesh::SolidMesh, element::Integer, fine::FinePoints)
             end
         end
     end
-    rule = ElementQuadrature()
-    for k in 1:node_count_1d
-        for j in 1:node_count_1d
-            for i in 1:node_count_1d
-                reference = (FITTING_NODES[i], FITTING_NODES[j], FITTING_NODES[k])
-                inside = signed_distance(mesh.shape, reference_to_physical(mesh, element, reference)) <= 0
-                add_point!(rule, reference, fitted_weights[i, j, k], inside, element_size(mesh, element))
-            end
-        end
-    end
-    return rule
+    is_physical = [signed_distance(mesh.shape, reference_to_physical(mesh, element, reference)) <= 0
+                   for reference in fitting.reference_points]
+    return ElementQuadrature(fitting.reference_points, vec(fitted_weights), is_physical, fitting.shape_values, fitting.shape_gradients)
 end
 
 """
@@ -171,17 +180,18 @@ end
 
 둘째 적분은 3×3×3 가우스로 정확하므로 형상 밖을 따로 자르지 않는다.
 이 점들은 `fitted_quadrature`로 125점으로 줄인다. `is_physical`은 줄인 점이 형상 안인지 나타낸다.
-`region`은 `shape_region(mesh)`이다. 여러 요소를 적분할 때 한 번만 만들어 넘긴다.
+`region`은 `shape_region(mesh)`, `fitting`은 요소 크기의 `FittingPoints`다. 여러 요소를 적분할 때 한 번만 만들어 넘긴다.
 """
 function element_quadrature(mesh::SolidMesh, element::Integer; subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
-                            fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT, region::ImplicitRegion=shape_region(mesh))
+                            fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT, region::ImplicitRegion=shape_region(mesh),
+                            fitting::FittingPoints=FittingPoints(element_size(mesh, element)))
     if mesh.state[element] == :inside
         return add_gauss_box!(ElementQuadrature(), mesh, element)
     end
     fine = FinePoints(NTuple{3, Float64}[], Float64[])
     add_shape_part!(fine, mesh, region, element, subdivision_depth, 1.0 - fictitious_weight)
     add_gauss_box!(fine, mesh, element, Float64(fictitious_weight))
-    return fitted_quadrature(mesh, element, fine)
+    return fitted_quadrature(mesh, element, fine, fitting)
 end
 
 """
@@ -204,23 +214,51 @@ function physical_quadrature(mesh::SolidMesh, element::Integer; subdivision_dept
 end
 
 """
-    mesh_quadrature(mesh; subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT) -> Vector{ElementQuadrature}
+    mesh_quadrature(mesh; subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT,
+                    previous=nothing) -> Vector{ElementQuadrature}
 
-`mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소는 규칙 하나를 함께 쓴다.
+`mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소는 규칙 하나를 함께 쓴다. 잘린 요소는 스레드마다 나눠 계산한다.
+`previous`는 요소를 나누기 전의 (격자, 적분점)이다. 형상이 같고 나누지 않은 잘린 요소는 그 규칙을 다시 쓴다.
+깊이와 가중치는 `previous`를 만들 때와 같아야 한다.
 """
 function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
-                         fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT)
+                         fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT,
+                         previous::Union{Nothing, Tuple{SolidMesh, Vector{ElementQuadrature}}}=nothing)
     region = shape_region(mesh)
+    rules = Vector{ElementQuadrature}(undef, length(mesh.active_elements))
+    kept_rules = previous === nothing ? Dict{OctreeKey, ElementQuadrature}() : reusable_rules(mesh, previous...)
     shared_inside = Dict{Int, ElementQuadrature}()
-    rules = ElementQuadrature[]
-    for element in mesh.active_elements
+    fitting = Dict{Int, FittingPoints}()
+    missing_positions = Int[]
+    for (position, element) in enumerate(mesh.active_elements)
+        key = mesh.elements[element]
         if mesh.state[element] == :inside
-            rule = get!(() -> element_quadrature(mesh, element; region=region), shared_inside, mesh.elements[element].level)
-            push!(rules, rule)
+            rules[position] = get!(() -> element_quadrature(mesh, element; region=region), shared_inside, key.level)
+        elseif haskey(kept_rules, key)
+            rules[position] = kept_rules[key]
         else
-            push!(rules, element_quadrature(mesh, element; subdivision_depth=subdivision_depth,
-                                            fictitious_weight=fictitious_weight, region=region))
+            get!(() -> FittingPoints(element_size(mesh, element)), fitting, key.level)
+            push!(missing_positions, position)
         end
     end
+    Threads.@threads :greedy for position in missing_positions
+        element = mesh.active_elements[position]
+        rules[position] = element_quadrature(mesh, element; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
+                                             region=region, fitting=fitting[mesh.elements[element].level])
+    end
     return rules
+end
+
+# 이전 격자의 잘린 요소마다 적분점. 격자의 원점, 크기, 형상이 다르면 다시 쓸 수 없다.
+function reusable_rules(mesh::SolidMesh, old_mesh::SolidMesh, old_rules::Vector{ElementQuadrature})
+    kept = Dict{OctreeKey, ElementQuadrature}()
+    if old_mesh.shape !== mesh.shape || old_mesh.origin != mesh.origin || old_mesh.element_size_m != mesh.element_size_m
+        return kept
+    end
+    for (position, element) in enumerate(old_mesh.active_elements)
+        if old_mesh.state[element] == :cut
+            kept[old_mesh.elements[element]] = old_rules[position]
+        end
+    end
+    return kept
 end

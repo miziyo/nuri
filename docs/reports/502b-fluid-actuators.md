@@ -12,7 +12,19 @@
 ## 테스트 결과
 
 Foundation 직접 연결 (BDF rtol 1e-10)과의 차이: BDF rtol 1e-10은 0 (같은 식). 다른 풀이기·rtol은 수렴 오차
-(예: rtol 1e-10에서 T1 DOPRI5 1.0e-8, G2 DOPRI5 5.0e-8, M2 NDF 4.7e-7). Simscape 기록은 PC 대기다.
+(예: rtol 1e-10에서 T1 DOPRI5 1.0e-8, G2 DOPRI5 5.0e-8, M2 NDF 4.7e-7).
+
+Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과의 차이 (rtol 1e-10): T1 2.6e-7, T2 3.1e-9, G1 4.9e-8,
+G2 4.8e-8, M1 1.1e-8, M2 4.7e-6. 한계는 모델마다 측정값의 4배다. M2는 t = 0.49 s의 T_B 한 점이다. 방 B 유량이
+뒤집혀 포트 온도가 1 ms에 37 K 바뀐다. Nuri BDF rtol을 1e-11, 1e-12로 줄이면 Simscape 값 (317.10143 K)에 수렴한다.
+
+Simscape에서 확인한 것 (PC):
+- 포트: 단동 LConn [H C A], RConn [p R], 복동 LConn [HA C A], RConn [p HB R B] (IL 작동기와 다르다).
+- 시작값 이름: TL·G는 p0, T0 (_A, _B), MA는 p_init, T_init (_A, _B). G·MA 작동기 포트 면적 area_A, area_B는 맞았다.
+- Simscape 기본 습공기 표는 Nuri 기본 표와 다르다 (20 °C 포화 수증기압 상대 5e-5). 물성 블록 없이 풀면 M1 1.4e-3,
+  M2 2.1e-2다. 스크립트는 Moist Air Properties (MA)로 Nuri 기본 표 (moist_air_tables.csv)를 준다. 기체 기본 물성,
+  저장조 습도 0.5, 방 시작 습도 0.5는 같다.
+- 식에서 고칠 것은 없다. 추정 1~3 모두 맞음 (포트 순서만 다름).
 
 ## 명세와 다른 점
 
