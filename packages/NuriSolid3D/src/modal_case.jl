@@ -29,7 +29,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 - `load_stress`: 하중이 만든 응력을 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 하중이나 정해진 변위가 있으면 넣는다).
 - `geometric_nonlinearity`, `nonlinearity_tolerance`: 하중을 받은 상태를 구하는 정적 해석의 설정 (`solve_static`).
 - `frequency_tolerance`: 진동수 변화의 한도 (기본 0.01).
-`[mesh]`의 `max_dofs`: 자유도 한도 (기본 300000). `[output]`의 `vtk`: 모드 모양 파일.
+`[mesh]`의 `max_dofs`: 요소 크기가 자동일 때의 자유도 한도 (기본 300000). `[output]`의 `vtk`: 모드 모양 파일.
 
 요소 크기 h와 $(FREQUENCY_CHECK_RATIO)h에서 진동수를 구해 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
 """
@@ -51,6 +51,9 @@ function run_solid3d_modal_case(case::NuriCore.Case)
     element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
                                                       name="mesh.element_size"))
     is_auto_size = NuriCore.is_auto_value(get(mesh_table, "element_size", "auto"))
+    if is_auto_size
+        element_size_m = size_within_dofs(shape, element_size_m, max_dofs)
+    end
     uses_load_stress = wants_load_stress!(log, params, analysis)
 
     # 요소 크기마다 문제를 만들고 푼다. 판단 기록은 요소 크기마다 새로 받아 마지막 것만 남긴다.
@@ -88,6 +91,22 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         write_solid_vtk(output["vtk"], modal)
     end
     return ModalCaseResult(modal, change, log)
+end
+
+# 자유도가 한도를 넘지 않는 요소 크기. 넘으면 풀기 전에 요소를 키운다 (자유도는 약 1/h³에 비례한다).
+function size_within_dofs(shape, element_size_m, max_dofs)
+    if max_dofs < 1
+        throw(ArgumentError("max_dofs must be at least 1, got $(max_dofs)"))
+    end
+    longest_m = maximum(box_extent(bounding_box(shape)))
+    while true
+        dofs = 3 * solid_mesh(shape, element_size_m).node_count
+        # 요소 하나가 형상 전체를 덮으면 더 줄일 자유도가 없다.
+        if dofs <= max_dofs || element_size_m >= longest_m
+            return element_size_m
+        end
+        element_size_m *= max(cbrt(dofs / max_dofs), 1.05)
+    end
 end
 
 # 하중이 만든 응력을 넣을지 정하고 기록한다.

@@ -22,7 +22,7 @@
 
 | 시험 | 결과 |
 |---|---|
-| NuriSolid3D 시험 | 통과 (2125) |
+| NuriSolid3D 시험 | 통과 (2126) |
 | 구조 벤치마크 (`bench_solid3d`, `_buckling`, `_defeaturing`) | 통과 (62, 15, 40) |
 | 정리 규칙 (`test/cleanup.jl`) | 통과 |
 

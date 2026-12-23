@@ -130,6 +130,12 @@ clamped(mesh, shape) = [FixedSupport(face_quadrature(mesh, bounding_face(shape, 
             @test occursin("VECTORS mode_2 double", read(joinpath(directory, "modes.vtk"), String))
             @test occursin("Natural frequencies", solid3d_modal_summary(result))
 
+            # 자유도 한도가 작으면 처음부터 요소를 키우고, 오차가 크면 경고한다.
+            params = base()
+            params["mesh"] = Dict{String, Any}("max_dofs" => 700, "element_size" => "auto")
+            limited = run_modal(params)
+            @test dof_count(limited.modal.problem) <= 700 < dof_count(result.modal.problem)
+
             params = base()
             params["load"] = Any[Dict{String, Any}("face" => "x_max", "force" => [20e3, 0.0, 0.0])]
             pulled = run_modal(params)
