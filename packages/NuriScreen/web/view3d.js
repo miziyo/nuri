@@ -34,13 +34,47 @@ const moved = (point, direction, amount) => point.map((value, axis) => value + d
 // 보는 자리의 [가로 각, 세로 각] (rad).
 export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
 const RESULT_COLORS = ['--result-1', '--result-2', '--result-3', '--result-4', '--result-5']; // 0에서 한계까지
-// 보는 방향의 세 축: 화면의 오른쪽, 위, 사용자 쪽.
+// 가로 각과 세로 각에서 보는 방향의 세 축을 구한다: 화면의 오른쪽, 위, 사용자 쪽.
 function axesOf([yaw, pitch]) {
-  const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
-  return { right: [-sy, cy, 0], up: [-sp * cy, -sp * sy, cp], back: [cp * cy, cp * sy, sp] };
+  const cosYaw = Math.cos(yaw);
+  const sinYaw = Math.sin(yaw);
+  const cosPitch = Math.cos(pitch);
+  const sinPitch = Math.sin(pitch);
+  return {
+    right: [-sinYaw, cosYaw, 0],
+    up: [-sinPitch * cosYaw, -sinPitch * sinYaw, cosPitch],
+    back: [cosPitch * cosYaw, cosPitch * sinYaw, sinPitch],
+  };
 }
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => a.map((value) => value / Math.hypot(...a));
+
+function cross(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function unit(vector) {
+  const length = Math.hypot(...vector);
+  return vector.map((value) => value / length);
+}
+
+// 벡터 v를 길이 1인 축 k를 중심으로 각 θ만큼 돌린다 (Rodrigues 회전 식).
+//   v cosθ + (k × v) sinθ + k (k·v)(1 − cosθ)
+// 축에 나란한 성분은 그대로 있고, 축에 수직인 성분만 원을 그리며 돈다.
+function rotated(vector, axis, angle) {
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const sideways = cross(axis, vector);
+  const alongAxis = dot(axis, vector);
+  return vector.map((value, at) => {
+    const turning = value * cosine + sideways[at] * sine;
+    const kept = axis[at] * alongAxis * (1 - cosine);
+    return turning + kept;
+  });
+}
+
 const TURN_SPEED = 0.008; // rad/px
 const FACE_ATTRIBUTES = [['place', 'positions'], ['normal', 'normals'], ['face', 'vertex_face'], ['travel', 'displacement'], ['amount', 'values']];
 const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Array };
@@ -429,26 +463,34 @@ export class View3D {
 
   // 화면의 축으로 돌린다. 부품의 앞쪽이 끄는 쪽으로 따라온다. 위아래의 끝이 없어서 어느 방향으로든 계속 돈다.
   turn(across, down) {
-    const angle = Math.hypot(across, down) * TURN_SPEED;
-    if (!angle) return;
+    const distance = Math.hypot(across, down);
+    if (distance === 0) return;
     const { right, up } = this.axesNow;
-    // 부품이 도는 축은 끄는 방향에 수직이다. 부품 대신 보는 축을 거꾸로 돌린다.
-    const axis = unit(right.map((value, at) => value * down + up[at] * across));
-    const [cosine, sine] = [Math.cos(angle), -Math.sin(angle)];
-    const turned = (vector) => {
-      const side = cross(axis, vector), along = dot(axis, vector) * (1 - cosine);
-      return vector.map((value, at) => value * cosine + side[at] * sine + axis[at] * along);
-    };
-    // 여러 번 돌려도 세 축이 서로 수직이게 다시 맞춘다.
-    const back = unit(cross(turned(right), turned(up))), side = unit(cross(turned(up), back));
-    this.axesNow = { right: side, up: cross(back, side), back };
-    this.redraw();
+    // 부품은 끄는 방향에 수직인 화면 안의 축으로 돈다.
+    // 옆으로 끌면 화면의 위 방향, 아래로 끌면 화면의 오른쪽 방향이 축이다.
+    const axis = unit([
+      right[0] * down + up[0] * across,
+      right[1] * down + up[1] * across,
+      right[2] * down + up[2] * across,
+    ]);
+    // 부품은 그대로 두고 보는 축을 반대쪽으로 돌린다. 화면에는 부품이 도는 것으로 보인다.
+    this.turnAxes(axis, -distance * TURN_SPEED);
   }
 
-  // 화면 안에서 시계 방향으로 돌린다.
+  // 부품을 화면 안에서 시계 방향으로 angle (rad)만큼 돌린다. 축은 사용자 쪽 방향이다.
   roll(angle) {
-    const { right, up, back } = this.axesNow, [cosine, sine] = [Math.cos(angle), Math.sin(angle)];
-    this.axesNow = { right: right.map((value, at) => value * cosine + up[at] * sine), up: up.map((value, at) => value * cosine - right[at] * sine), back };
+    this.turnAxes(this.axesNow.back, angle);
+  }
+
+  // 보는 세 축을 axis를 중심으로 angle (rad)만큼 돌린다.
+  turnAxes(axis, angle) {
+    const turnedRight = rotated(this.axesNow.right, axis, angle);
+    const turnedUp = rotated(this.axesNow.up, axis, angle);
+    // 반올림 오차가 쌓이면 세 축이 비뚤어진다. 외적으로 다시 서로 수직이고 길이가 1인 축을 만든다.
+    const back = unit(cross(turnedRight, turnedUp));
+    const right = unit(cross(turnedUp, back));
+    const up = cross(back, right);
+    this.axesNow = { right, up, back };
     this.redraw();
   }
 
