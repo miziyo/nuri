@@ -237,6 +237,7 @@ end
 const POOR_VOLUME_FRACTION = 0.1
 # 형상에 닿기만 한 요소로 보는 비율. 응력을 재지 않는다.
 const TOUCHING_VOLUME_FRACTION = 1e-6
+is_touching(mesh::SolidMesh, element::Integer) = mesh.volume_fraction[element] < TOUCHING_VOLUME_FRACTION
 
 """
     stress_source_elements(mesh) -> Dict{Int, Vector{Int}}
@@ -293,8 +294,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
     rule_stress(position, point) = haskey(sources, position) ?
         reference_stress(position, mesh.active_elements[position], problem.rules[position].reference_points[point]) :
         stress_at(position, problem.rules[position].shape_gradients[point])
-    is_touching(element) = mesh.volume_fraction[element] < TOUCHING_VOLUME_FRACTION
-    corner_peak(position, element) = is_touching(element) ? 0.0 : maximum(reference -> reference_stress(position, element, reference), corners)
+    corner_peak(position, element) = is_touching(mesh, element) ? 0.0 : maximum(reference -> reference_stress(position, element, reference), corners)
 
     peaks = Vector{Tuple{Float64, Point3}}(undef, length(mesh.active_elements))
     Threads.@threads :greedy for position in eachindex(peaks)
@@ -303,7 +303,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
         best = 0.0
         best_reference = (0.0, 0.0, 0.0)
         for point in eachindex(rule.weights_m3)
-            value = rule.is_physical[point] && !is_touching(element) ? rule_stress(position, point) : 0.0
+            value = rule.is_physical[point] && !is_touching(mesh, element) ? rule_stress(position, point) : 0.0
             if value > best
                 best, best_reference = value, rule.reference_points[point]
             end
@@ -320,7 +320,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
     threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
     Threads.@threads :greedy for position in eachindex(peaks)
         element = mesh.active_elements[position]
-        if is_touching(element) || corner_peak(position, element) < threshold
+        if is_touching(mesh, element) || corner_peak(position, element) < threshold
             continue
         end
         for reference in surface_reference_points(mesh, element)
@@ -352,6 +352,9 @@ function peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress
             end
         end
         element = mesh.active_elements[position]
+        if is_touching(mesh, element)
+            continue
+        end
         rule = problem.rules[position]
         samples = [(rule_stress(position, point), rule.reference_points[point])
                    for point in eachindex(rule.weights_m3) if rule.is_physical[point]]
