@@ -2,14 +2,15 @@ function model = simscape_lib_fluid_systems_partially_filled_pipe(output_folder,
 % 작업 501l (lib_fluid_systems): Partially Filled Pipe (IL) 시험 모델 PF1, PF2를 Simscape로 풀어 CSV로 쓴다.
 % 사용: simscape_lib_fluid_systems_partially_filled_pipe()          -> benchmarks/data/simscape_lib_fluid_systems_partially_filled_pipe_*.csv
 %       model = simscape_lib_fluid_systems_partially_filled_pipe([], name) -> 모델만 만든다.
-% 식이 문서에 다 없어 (원본 .sscp) 이 기록이 탐침 역할도 한다.
+% 식은 탐침 기록으로 찾았다 (simscape_lib_fluid_systems_partially_filled_pipe_probe.m, docs/reports/501l-partially-filled-pipe-probe.md).
 % 모델은 benchmarks/lib_fluid_systems/partially_filled_pipe_fixtures.jl과 같다.
 %   물성 ρ 870, β 1.5e9, ν 2e-5, 공기 0. 대기 저장조 n0 = 포트 A (p_A = 대기압).
 %   압력 원천 (n0 → nb, p_nb − p_n0 = u1(t)), u1 = 30000 + 15000 sin(πt) Pa. nb → 유량 센서 → b → 관 B.
 %   포트 A 쪽에도 유량 센서 (a → n0). 관: 기본값 (길이 5, 면적 0.01, D_h 0.1128, 높이 차 5, L_add 1, 거칠기 15e-6),
-%   시작 수위 2.5 m. 액위 신호 AL: PF1 = 1 m (잠김), PF2 = 0.5 sin(πt/2 + π/4) m (잠김 → 드러남 → 잠김).
+%   시작 수위 5 m (잠긴 채 시작하면 수위가 높이 차와 같아야 한다, 아니면 시작 오류). 액위 신호 AL: PF1 = 1 m (잠김), PF2 = 0.5 sin(πt/2 + π/4) m (잠김 → 드러남 (1.5 s) → 잠김 (3.5 s)).
+%   PF2는 3.5 s에 수위 2.11 m로 다시 잠겨 수위 검사 경고가 한 번 난다 (시뮬레이션은 계속된다).
 %   출력: ṁ_A (관 → a → n0 방향 센서 기준 그대로), ṁ_B [kg/s], 관 수위 L [m].
-% 포트는 추정 (LConn [A AL], RConn [B L]); 틀리면 PC에서 고친다.
+% 포트 (PC에서 확인): 관 LConn [AL A], RConn [L B].
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 4, 201).
 
 names = {'PF1', 'PF2'};
@@ -45,7 +46,7 @@ num = @(value) num2str(value, 17);
 IL = 'fl_lib/Isothermal Liquid/';
 properties = {'rho_L_atm', num(870), 'beta_L_atm', num(1.5e9), 'beta_L_atm_unit', 'Pa', 'nu_atm', num(2e-5), ...
     'air_fraction', '0'};
-pipe = {'level_init', num(2.5), 'level_init_unit', 'm'};
+pipe = {'level_init', num(5), 'level_init_unit', 'm'};
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택, 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
 blocks = {
     {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'R1'}, {}, [], {}, {}}
@@ -54,7 +55,7 @@ blocks = {
     {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'a', 'n0'}, {'L1', 'R1'}, {}, 1, {'kg/s'}, {}}
     {[IL 'Sensors/Flow Rate Sensor (IL)'], {}, {'nb', 'b'}, {'L1', 'R1'}, {}, 2, {'kg/s'}, {}}
     {'SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Partially Filled Pipe (IL)', pipe, {'a', 'b'}, ...
-        {'L1', 'R1'}, {'u2'}, 3, {'m'}, {}}
+        {'L2', 'R2'}, {'u2'}, 3, {'m'}, {}}
     };
 root = 'n0';
 
