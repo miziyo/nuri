@@ -62,14 +62,23 @@ end
 """
     RateVoltageSensor(; domain=MechanicalRotational, sensitivity_V=0.0125 * 180 / pi, zero_output_V=2.5,
                       maximum_output_V=4, minimum_output_V=1, dynamics=false, bandwidth_Hz=3000, initial_measurement=0,
-                      measure_acceleration=false)
+                      measure_acceleration=false, limit_before_lag=true, differentiator_time_constant_s=1e-8)
 
 포트 (R, +, −)인 MEMS 센서 공통 식이다. 측정량 m에 대해 V = clamp(V₀ + S m, V_min, V_max)이고
 e₊ − e₋ = V다 (내부 미지수는 + 포트로 들어가는 전류). τ = 1/(2π f_b)다.
 
-- Gyro (`measure_acceleration = false`): m = ω_R. 동특성이 있으면 상태 m_f로 dm_f/dt = (ω_R − m_f)/τ.
-- Accelerometer (`measure_acceleration = true`): m = dv_R/dt. 1차 지연만 지원한다: 상태 w로
-  dw/dt = (v_R − w)/τ, m = (v_R − w)/τ (이것이 dm/dt = (a − m)/τ를 만족한다). 시작값 w = v_R(0) − τ m(0)이다.
+동특성이 있고 `limit_before_lag=true` (기본, Simscape, docs/problems/173 16번)이면 먼저 자르고 1차 지연을 지난다.
+상태는 출력 전압 y이고 dy/dt = (clamp(V₀ + S m, V_min, V_max) − y)/τ, 시작값은 clamp(V₀ + S m(0))다.
+
+- Gyro (`measure_acceleration = false`): m = ω_R.
+- Accelerometer (`measure_acceleration = true`): m = dv_R/dt. 회로망은 속도의 미분을 주지 않으므로 빠른 미분 필터
+  상태 z (dz/dt = (v_R − z)/ε, m = (v_R − z)/ε, ε = `differentiator_time_constant_s`)로 가속도를 얻는다.
+  ε가 작아 강성이라 BDF 같은 강성 적분기가 필요하다. 시작값 z = v_R(0) − ε m(0)이다. z의 허용 오차가 1/ε배로
+  커지고 자르기 경계 사건이 흔들려서 정확도가 1e-7 정도에 머문다. 그래서 `Accelerometer`는 기본이 `false`다
+  (Simscape와는 출력이 잘릴 때만 다르다, docs/problems/173 16번 남은 차이).
+
+`limit_before_lag=false`면 예전 식이다: 지연한 측정량을 자른다. Gyro는 상태 m_f로 dm_f/dt = (ω_R − m_f)/τ,
+Accelerometer는 상태 w로 dw/dt = (v_R − w)/τ, m = (v_R − w)/τ (강성 아님). 시작값 w = v_R(0) − τ m(0)이다.
 """
 struct RateVoltageSensor{D} <: Component
     sensitivity_V::Float64
@@ -80,11 +89,15 @@ struct RateVoltageSensor{D} <: Component
     time_constant_s::Float64
     initial_state::Float64
     measure_acceleration::Bool
+    limit_before_lag::Bool
+    differentiator_time_constant_s::Float64
+    initial_voltage_V::Float64
 end
 
 function RateVoltageSensor(; domain=MechanicalRotational, sensitivity_V=0.0125 * 180 / pi, zero_output_V=2.5,
                            maximum_output_V=4, minimum_output_V=1, dynamics=false, bandwidth_Hz=3000,
-                           initial_measurement=0, initial_velocity_m_s=0, measure_acceleration=false)
+                           initial_measurement=0, initial_velocity_m_s=0, measure_acceleration=false,
+                           limit_before_lag=true, differentiator_time_constant_s=1e-8)
     sensitivity_V = finite_electrical_parameter(sensitivity_V, :sensitivity_V)
     zero_output_V = finite_electrical_parameter(zero_output_V, :zero_output_V)
     maximum_output_V = finite_electrical_parameter(maximum_output_V, :maximum_output_V)
@@ -94,51 +107,111 @@ function RateVoltageSensor(; domain=MechanicalRotational, sensitivity_V=0.0125 *
     end
     time_constant_s = 1 / (2pi * positive_electrical_parameter(bandwidth_Hz, :bandwidth_Hz))
     initial_measurement = finite_electrical_parameter(initial_measurement, :initial_measurement)
+    limit_before_lag = Bool(limit_before_lag) && Bool(dynamics)
+    differentiator_time_constant_s = positive_electrical_parameter(differentiator_time_constant_s,
+        :differentiator_time_constant_s)
     if measure_acceleration
         if !dynamics
             throw(ArgumentError("the accelerometer needs dynamics = true (the network has no velocity derivative)"))
         end
+        lag_s = limit_before_lag ? differentiator_time_constant_s : time_constant_s
         initial_state = finite_electrical_parameter(initial_velocity_m_s, :initial_velocity_m_s) -
-            time_constant_s * initial_measurement
+            lag_s * initial_measurement
     else
         initial_state = initial_measurement
     end
+    initial_voltage_V = clamp(zero_output_V + sensitivity_V * initial_measurement, minimum_output_V, maximum_output_V)
     return RateVoltageSensor{domain}(sensitivity_V, zero_output_V, maximum_output_V, minimum_output_V, Bool(dynamics),
-        time_constant_s, initial_state, Bool(measure_acceleration))
+        time_constant_s, initial_state, Bool(measure_acceleration), limit_before_lag, differentiator_time_constant_s,
+        initial_voltage_V)
 end
 
 """
     Gyro(; sensitivity_mV_s_deg=12.5, zero_output_V=2.5, maximum_output_V=4, minimum_output_V=1, dynamics=false,
-         bandwidth_Hz=3000, initial_rate_rad_s=0)
+         bandwidth_Hz=3000, initial_rate_rad_s=0, limit_before_lag=true)
 
 Gyro다. 포트 (R 회전, +, −)이고 S = 12.5 mV/(deg/s)를 V/(rad/s)로 바꿔 쓴다.
 """
 function Gyro(; sensitivity_mV_s_deg=12.5, zero_output_V=2.5, maximum_output_V=4, minimum_output_V=1, dynamics=false,
-              bandwidth_Hz=3000, initial_rate_rad_s=0)
+              bandwidth_Hz=3000, initial_rate_rad_s=0, limit_before_lag=true)
     sensitivity_V = sensitivity_mV_s_deg / 1000 * 180 / pi
     return RateVoltageSensor(; domain=MechanicalRotational, sensitivity_V, zero_output_V, maximum_output_V,
-        minimum_output_V, dynamics, bandwidth_Hz, initial_measurement=initial_rate_rad_s)
+        minimum_output_V, dynamics, bandwidth_Hz, initial_measurement=initial_rate_rad_s, limit_before_lag)
 end
 
 """
     Accelerometer(; sensitivity_mV_gee=1000, zero_output_V=2.5, maximum_output_V=4, minimum_output_V=1,
-                  bandwidth_Hz=3000, initial_acceleration_m_s2=0, initial_velocity_m_s=0)
+                  bandwidth_Hz=3000, initial_acceleration_m_s2=0, initial_velocity_m_s=0, limit_before_lag=false,
+                  differentiator_time_constant_s=1e-8)
 
 Accelerometer (전압 출력, 대역폭 있음)다. 포트 (R 병진, +, −)이고 S = 1000 mV/g를 V/(m/s²)로 바꿔 쓴다.
 """
 function Accelerometer(; sensitivity_mV_gee=1000, zero_output_V=2.5, maximum_output_V=4, minimum_output_V=1,
-                       bandwidth_Hz=3000, initial_acceleration_m_s2=0, initial_velocity_m_s=0)
+                       bandwidth_Hz=3000, initial_acceleration_m_s2=0, initial_velocity_m_s=0, limit_before_lag=false,
+                       differentiator_time_constant_s=1e-8)
     sensitivity_V = sensitivity_mV_gee / 1000 / EE_STANDARD_GRAVITY_M_S2
     return RateVoltageSensor(; domain=MechanicalTranslational, sensitivity_V, zero_output_V, maximum_output_V,
         minimum_output_V, dynamics=true, bandwidth_Hz, initial_measurement=initial_acceleration_m_s2,
-        initial_velocity_m_s, measure_acceleration=true)
+        initial_velocity_m_s, measure_acceleration=true, limit_before_lag, differentiator_time_constant_s)
 end
 
 port_domains(::RateVoltageSensor{D}) where {D} = (D, Electrical, Electrical)
 component_internals(::RateVoltageSensor) = 1
-component_states(component::RateVoltageSensor) = component.dynamics ? 1 : 0
-initial_states(component::RateVoltageSensor) = component.dynamics ? [component.initial_state] : Float64[]
+function component_states(component::RateVoltageSensor)
+    if component.limit_before_lag
+        return component.measure_acceleration ? 2 : 1
+    end
+    return component.dynamics ? 1 : 0
+end
+
+function initial_states(component::RateVoltageSensor)
+    if component.limit_before_lag
+        if component.measure_acceleration
+            return [component.initial_state, component.initial_voltage_V]
+        end
+        return [component.initial_voltage_V]
+    end
+    return component.dynamics ? [component.initial_state] : Float64[]
+end
+
 is_linear(::RateVoltageSensor) = false
+
+# limit_before_lag의 자르기 구간은 모드로 둔다 (0 안, 1 위 한계, 2 아래 한계). 감시 함수는 자르기 전 전압과 두 한계의 차다.
+component_guards(component::RateVoltageSensor) = component.limit_before_lag ? 2 : 0
+guard_directions(component::RateVoltageSensor) = component.limit_before_lag ? (0, 0) : ()
+
+@inline function rate_sensor_raw_voltage_V(component::RateVoltageSensor, view, point)
+    return component.zero_output_V + component.sensitivity_V * sensor_raw_measurement(component, view, point)
+end
+
+@inline function guards!(values, component::RateVoltageSensor, view, point, mode)
+    if !component.limit_before_lag
+        return nothing
+    end
+    raw_V = rate_sensor_raw_voltage_V(component, view, point)
+    values[view.guards[1]] = raw_V - component.maximum_output_V
+    values[view.guards[2]] = raw_V - component.minimum_output_V
+    return nothing
+end
+
+function settled_mode(component::RateVoltageSensor, view, point, mode)
+    raw_V = rate_sensor_raw_voltage_V(component, view, point)
+    if raw_V > component.maximum_output_V
+        return 1
+    elseif raw_V < component.minimum_output_V
+        return 2
+    end
+    return 0
+end
+
+# 자르기 전 측정량 (limit_before_lag: Gyro는 ω_R, Accelerometer는 미분 필터 가속도).
+@inline function sensor_raw_measurement(component::RateVoltageSensor, view, point)
+    speed = across(point, view, 1)
+    if component.measure_acceleration
+        return (speed - state(point, view, 1)) / component.differentiator_time_constant_s
+    end
+    return speed
+end
 
 @inline function sensor_measurement(component::RateVoltageSensor, view, point)
     speed = across(point, view, 1)
@@ -166,7 +239,13 @@ V = clamp(V₀ + S m, V_min, V_max) [V]와 ∂V/∂m을 돌려준다.
 end
 
 @inline function evaluate!(residual, jacobian, component::RateVoltageSensor, view, point, mode)
-    voltage_V, slope = rate_sensor_voltage_V(component, sensor_measurement(component, view, point))
+    if component.limit_before_lag
+        # 출력 전압은 상태 y다.
+        voltage_V = state(point, view, component.measure_acceleration ? 2 : 1)
+        slope = 0.0
+    else
+        voltage_V, slope = rate_sensor_voltage_V(component, sensor_measurement(component, view, point))
+    end
     current_A = internal(point, view, 1)
     current_index = view.internals[1]
     add_flow!(residual, view, 2, current_A)
@@ -175,7 +254,9 @@ end
     add_equation!(residual, view, 1, across(point, view, 2) - across(point, view, 3) - voltage_V)
     stamp_across_difference!(jacobian, view, 1, 2, 3)
     # 측정량이 R 포트 속도를 바로 쓰면 (동특성 없는 Gyro, Accelerometer) 그 미분을 넣는다.
-    if component.measure_acceleration
+    if component.limit_before_lag
+        return nothing
+    elseif component.measure_acceleration
         add_jacobian!(jacobian, current_index, port_node(view, 1), -slope / component.time_constant_s)
     elseif !component.dynamics
         add_jacobian!(jacobian, current_index, port_node(view, 1), -slope)
@@ -184,6 +265,23 @@ end
 end
 
 @inline function state_derivatives!(dx, component::RateVoltageSensor, view, point, mode)
+    if component.limit_before_lag
+        voltage_index = 1
+        if component.measure_acceleration
+            dx[view.states[1]] = (across(point, view, 1) - state(point, view, 1)) /
+                component.differentiator_time_constant_s
+            voltage_index = 2
+        end
+        if mode == 1
+            target_V = component.maximum_output_V
+        elseif mode == 2
+            target_V = component.minimum_output_V
+        else
+            target_V = rate_sensor_raw_voltage_V(component, view, point)
+        end
+        dx[view.states[voltage_index]] = (target_V - state(point, view, voltage_index)) / component.time_constant_s
+        return nothing
+    end
     if component.dynamics
         dx[view.states[1]] = (across(point, view, 1) - state(point, view, 1)) / component.time_constant_s
     end

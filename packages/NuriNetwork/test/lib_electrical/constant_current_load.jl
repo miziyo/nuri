@@ -34,7 +34,13 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "constant_current_load_fi
             shifted[j] += step
             @test (residual_at(shifted)[1] .- residual) ./ step ≈ jacobian[:, j] rtol = 1e-5 atol = 1e-9
         end
-        @test sum(residual) ≈ 0 atol = 1e-12
+        # 기본은 중성점 접지라 세 상 전류의 합이 G Σv로 땅으로 간다.
+        @test abs(sum(residual)) > 1
+        floating = ConstantCurrentLoadThreePhase(; current_rms_A=5, minimum_line_voltage_V=50, neutral=:floating)
+        floating_residual = zeros(node_count)
+        NuriNetwork.evaluate!(floating_residual, zeros(node_count, node_count), floating, view,
+            NuriNetwork.NetworkPoint(z, Float64[], Float64[], 0.0), 0)
+        @test sum(floating_residual) ≈ 0 atol = 1e-12
     end
 
     @testset "3. 케이스 파일 등록" begin

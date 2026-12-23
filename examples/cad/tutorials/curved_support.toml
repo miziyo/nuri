@@ -1,0 +1,96 @@
+# 튜토리얼 도면: Too Tall Toby, Curved Support (23-T-24). 정답 질량 1294 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/curved_support.toml
+
+[model]
+name = "curved_support"
+
+[parameters]
+span = "125 mm"
+web = "11 mm"
+
+[[feature]]
+id = "plate"
+type = "extrude"
+plane = "xy"
+distance = "web"
+[feature.sketch]
+points = { m = [0, 0], n = [0, "span"], a = ["27 mm", "4 mm"], b = ["15 mm", "126 mm"], c = ["-15 mm", "126 mm"], d = ["-27 mm", "4 mm"] }
+edges = [
+  { id = "big", from = "d", to = "a", center = "m" },
+  { id = "right", from = "a", to = "b" },
+  { id = "small", from = "b", to = "c", center = "n" },
+  { id = "left", from = "c", to = "d" },
+]
+rules = [
+  { rule = "fixed", of = ["m"] },
+  { rule = "x", of = ["n"], value = 0 },
+  { rule = "y", of = ["n"], value = "span" },
+  { rule = "diameter", of = ["big"], value = "55 mm" },
+  { rule = "diameter", of = ["small"], value = "30 mm" },
+  { rule = "tangent", of = ["big", "right"] },
+  { rule = "tangent", of = ["right", "small"] },
+  { rule = "tangent", of = ["small", "left"] },
+  { rule = "tangent", of = ["left", "big"] },
+]
+
+[[feature]]
+id = "rib"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "web"
+[feature.sketch]
+points = { a = [0, 0], b = ["span", 0], c = ["span", "32 mm"], d = ["101 mm", "32 mm"], e = ["65 mm", "42 mm"], f = ["54 mm", "46 mm"], g = ["27.5 mm", "50 mm"], h = [0, "54 mm"], big = ["101 mm", "98 mm"], small = ["49.5 mm", "17 mm"] }
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "end", from = "b", to = "c" },
+  { id = "flat", from = "c", to = "d" },
+  { id = "hollow", from = "e", to = "d", center = "big" },
+  { id = "hump", from = "e", to = "f", center = "small" },
+  { id = "lean", from = "f", to = "h" },
+  { id = "start", from = "h", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["c"] },
+  { rule = "fixed", of = ["g"] },
+  { rule = "horizontal", of = ["flat"] },
+  { rule = "vertical", of = ["start"] },
+  { rule = "on", of = ["g", "lean"] },
+  { rule = "angle", of = ["start", "lean"], value = 98 },
+  { rule = "x", of = ["small"], value = "77 mm - 27.5 mm" },
+  { rule = "radius", of = ["hump"], value = "30 mm" },
+  { rule = "radius", of = ["hollow"], value = "66 mm" },
+  { rule = "tangent", of = ["lean", "hump"] },
+  { rule = "tangent", of = ["hump", "hollow"] },
+  { rule = "tangent", of = ["hollow", "flat"] },
+]
+
+[[feature]]
+id = "big"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "55 mm" }
+distance = "60 mm"
+
+[[feature]]
+id = "small"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, "span"], diameter = "30 mm" }
+distance = "32 mm"
+
+[[feature]]
+id = "big_bore"
+type = "hole"
+face = "big.end"
+at = [[0, 0]]
+diameter = "35 mm"
+
+[[feature]]
+id = "small_bore"
+type = "hole"
+face = "small.end"
+at = [[0, "span"]]
+diameter = "20 mm"

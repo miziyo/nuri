@@ -132,6 +132,22 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "믿을 근거"는 네 가지다. 층류인지, 흐름이 더 바뀌지 않을 때까지 풀었는지, 들어온 유량과 나간 유량이 같은지, 칸의 크기를 두 배로 해서 다시 풀면 압력 강하와 유량이 얼마나 바뀌는지 본다 (5%를 넘으면 판정하지 않는다).
 - 단면의 색은 고른 간격의 점을 직선으로 이어 그린다. 숫자는 "값"의 표를 쓴다.
 
+## 작은 특징을 지우고 풀기
+
+작은 구멍이나 돌기를 지우고 풀 수 있다. 처음에는 꺼져 있다. 구조 해석과 정상 열전도에 있다.
+
+1. "조건" 패널의 "작은 특징"에서 "영향이 작으면 지우고 풀기"를 고른다. "지워도 되는 것을 알려만 줌"은 지우지 않고 목록만 준다.
+2. 바뀌지 않아야 하는 값은 화면이 정한다. 구조는 하중을 준 면이 하중 방향으로 움직인 거리, 열전도는 열을 받는 면의 온도다. 다른 자리를 보려면 면을 고르고 "고른 면의 값으로 바꾸기"를 누른다.
+3. 푼다. 결과의 "작은 특징"에 지운 것마다 크기와, 결과가 바뀌는 크기의 상한이 나온다. 3D에는 자리가 이름표로 나온다.
+4. "되살리기"를 누르고 "다시 풀기"를 누르면 그 특징을 넣고 푼다. "모두 되살리기"도 있다. 다시 풀기 전에는 "되살리기 취소"로 되돌린다. 나중에는 "조건"의 "지우지 않을 자리"에서 "빼기"를 누른다.
+
+- 바뀌는 비율이 1%를 넘을 것 같은 특징은 지우지 않는다. 비율은 바꿀 수 있다. 고정이나 하중을 준 면에 붙은 특징도 지우지 않는다. 남긴 이유가 목록에 나온다.
+- 지운 특징이 있으면 판정하지 않는다. 지운 자리의 응력이나 온도를 모르기 때문이다. 구멍 가장자리의 응력은 구멍을 되살려야 나온다. 판정하려면 되살려서 다시 푼다.
+- 요소 크기의 1.2배보다 가는 특징만 찾는다. 짧은 돌기와 얕은 홈은 찾지 못하고 그대로 푼다.
+- 목록의 크기는 표본 격자로 재서 정확하지 않다 (요소 크기의 약 0.4배까지 다르다).
+- 되살린 자리에서 요소 크기의 1.2배 안에 있는 다른 특징도 함께 남는다.
+- 형상 파일은 바뀌지 않는다. CAD 모델에서 지운 것은 "작업 이력"에서 되돌린다.
+
 ## CAD 모델 만들기
 
 OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정한 창에서 화면을 켠다.
@@ -142,6 +158,8 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 4. "돌출"이나 "회전"을 누른다. 길이나 각을 적고 "작업 더하기"를 누른다. 이때 3D 입체가 생긴다.
 5. 더 만들려면 "스케치"를 누르고 부품의 평평한 면이나 평면을 누른다. 2~4를 되풀이한다.
 6. 면을 누르면 "CAD 모델" 패널에 그 면에 할 수 있는 일 (스케치, 구멍, 살 더하기, 파내기, 둥글기, 껍질, 면 지우기)이 나온다. 모서리는 Shift로 두 면을 골라 정한다.
+
+두 스케치를 잇는 입체는 이렇게 만든다: 서로 다른 높이에 스케치 두 개를 그린다 ("평면에서 띄운 거리"를 적는다). "더할 작업"에서 "두 스케치 잇기"를 고르고 "작업 더하기"를 누른다.
 
 다른 프로그램의 STEP을 고치려면 STEP을 열고 "이 부품 고치기"를 누른다. 원본 옆에 `<이름>-edit.toml`이 생긴다. 원본은 바뀌지 않는다.
 
@@ -241,6 +259,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
 - `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
+- `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요).
