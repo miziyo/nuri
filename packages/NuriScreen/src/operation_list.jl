@@ -1,13 +1,13 @@
 # 화면이 더하는 조작을 등록한다. 에이전트도 명령줄과 MCP로 같은 조작을 부른다.
 
-const SHAPE_PATH_FIELD = InputField("path", :string, "STEP, STL, 케이스 파일의 경로 (프로젝트 폴더 기준)"; required=true)
+const SHAPE_PATH_FIELD = InputField("path", :string, "STEP, STL, 케이스, CAD 모델 파일의 경로 (프로젝트 폴더 기준)"; required=true)
 
 function screen_operations()
     return [
         Operation("shape_mesh", "형상을 화면에 그릴 삼각형과 모서리로 바꾼다. 큰 배열은 data_file (이진 파일)에 쓰고, 답에는 면 목록과 배열의 자리만 있다. 형상을 알고 싶으면 shape_inspect를 쓴다.",
             [SHAPE_PATH_FIELD, InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_mesh; read_only=true),
-        Operation("file_list", "프로젝트 폴더에서 열 수 있는 형상 파일과 케이스 파일을 찾는다.",
-            [InputField("kind", :string, "shape나 case만 볼 때"; choices=["shape", "case"]), InputField("search", :string, "경로에 든 글"),
+        Operation("file_list", "프로젝트 폴더에서 열 수 있는 형상 파일, 케이스 파일, CAD 모델 파일을 찾는다.",
+            [InputField("kind", :string, "한 종류만 볼 때"; choices=["shape", "case", "model"]), InputField("search", :string, "경로에 든 글"),
              InputField("limit", :integer, "보일 개수"; default=MANY_FILES)], file_list; read_only=true),
         Operation("file_watch", "파일들이 바뀔 때까지 기다린다. 처음에는 token 없이 불러 token을 받는다.",
             [InputField("paths", :strings, "볼 파일 (프로젝트 폴더 기준)"; required=true), InputField("token", :string, "앞에서 받은 token"),

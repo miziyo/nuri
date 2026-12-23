@@ -137,8 +137,9 @@ end
             @test parse_json(read(paths[1], String))["mcpServers"]["nuri"]["env"]["NURI_CAD_PYTHON"] == "C:\\cad\\python.exe"
             @test TOML.parsefile(paths[2])["mcp_servers"]["nuri"]["env"]["NURI_CAD_PYTHON"] == "C:\\cad\\python.exe"
         end
+        # 변수가 없는 곳에서 다시 불러도 전에 적은 값이 남는다. 시험을 돌리는 곳의 변수에 기대지 않는다.
         before = read.(paths, String)
-        connect_agents(folder)
+        withenv(() -> connect_agents(folder), "NURI_CAD_PYTHON" => nothing)
         @test read.(paths, String) == before
     end
 end

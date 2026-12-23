@@ -118,6 +118,7 @@ end
     for feature_type in feature_types()
         text = feature_description(feature_type.name)
         @test all(key -> occursin(key.name, text), feature_type.keys)
+        @test all(key -> (key.kind == "choice") == !isempty(key.choices), feature_type.keys)
     end
     @test caught_error(() -> feature_description("loft"))[1] == "unknown_feature_type"
     @test caught_error(() -> find_cad_python("no_such_python"))[1] == "no_engine"

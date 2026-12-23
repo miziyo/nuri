@@ -1,6 +1,6 @@
 # 화면 쓰기
 
-형상을 열고, 면을 고르고, 화면의 모양을 바꾼다. 해석 조건과 결과 화면은 아직 없다 (`handoff.md` "해석 화면 이어서 하기").
+형상을 열고, 면을 고르고, 화면의 모양을 바꾼다. CAD 모델을 만들고 고친다. 해석 조건과 결과 화면은 아직 없다 (`handoff.md` "해석 화면 이어서 하기").
 
 ## 켜기
 
@@ -22,6 +22,20 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 | 면 고르기 | 누르기 (Shift로 여러 면) | 누르기 ("여러 면 고르기"를 켜면 여러 면) | |
 
 "고른 면" 패널이 넓이, 방향과 함께 케이스 파일에 적을 글 (`faces = [5]`)을 보인다. CAD 파일에 면 이름이 있으면 이름으로 적는다. 이름은 치수를 바꿔도 남는다. 형상 파일이 바뀌면 저절로 다시 그린다.
+
+## CAD 모델 만들기
+
+OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정한 창에서 화면을 켠다.
+
+1. "부품" 패널의 아래에 새 부품의 이름을 적고 "새 CAD 모델"을 누른다. 상자 하나가 나온다. 있는 모델 파일을 눌러 열어도 된다.
+2. "CAD 모델" 패널에서 치수를 고친다. Enter를 누르면 형상이 다시 그려진다.
+3. 3D에서 면을 누른다. "CAD 모델" 패널에 그 면에 할 수 있는 일 (구멍, 살 더하기, 파내기, 둥글기, 껍질)이 나온다. 모서리는 Shift로 두 면을 골라 정한다.
+4. "작업 고치기" 패널에 값을 적고 "작업 더하기"를 누른다. 앞에 만든 작업을 누르면 그 작업의 칸이 나온다.
+
+- 형상을 만들지 못하면 이유를 보이고 그 작업에 "(문제)"를 붙인다. 3D에는 앞의 형상이 남는다. "되돌리기"로 앞의 내용으로 돌아간다.
+- 에이전트나 편집기가 모델 파일을 고쳐도 화면이 따라 바뀐다. "고치면 바로 만들기"를 끄면 "다시 만들기"를 누를 때만 만든다.
+- 작업은 목록의 끝에만 더한다. 마우스로 윤곽을 그리는 스케치는 아직 없다. 윤곽은 숫자로 적는다.
+- 작업을 고치면 파일에서 그 작업 안의 주석이 지워진다. 치수를 고칠 때는 주석이 남는다.
 
 ## 화면 바꾸기
 
@@ -52,6 +66,8 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 화면이 바깥 주소를 부르지 못하게 막아 두었다 (Content-Security-Policy). 사용자 CSS도 마찬가지다.
 - `web/view3d.js`: 3D 보기 (WebGL2). CAD 화면도 이것을 쓴다. `new View3D(요소, { pick, hover })`, `setShapes`, `colorFaces`, `setLabels`, `look`, `fit`.
 - `web/panels/<이름>.js`: 패널 하나. `show(body, app)`를 내보낸다. 이름을 `web/look/layout.json`에 적으면 나타난다.
+- `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
+- `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
