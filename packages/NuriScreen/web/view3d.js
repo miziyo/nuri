@@ -205,15 +205,15 @@ export class View3D {
     this.redraw();
   }
 
-  // labels: [{ point: [x, y, z] (m), text }]
+  // labels: [{ point: [x, y, z] (m), text, direction: 평면의 바깥 방향 (있을 때) }]. 뒤를 보는 평면의 이름표는 흐리게 보인다.
   setLabels(labels) {
     this.labels.forEach((label) => label.element.remove());
-    this.labels = labels.map(({ point, text }) => {
+    this.labels = labels.map(({ point, text, direction }) => {
       const element = document.createElement('div');
       element.className = 'label';
       element.textContent = text;
       this.container.append(element);
-      return { point, element };
+      return { point, element, direction };
     });
     this.redraw();
   }
@@ -288,7 +288,9 @@ export class View3D {
   }
 
   placeLabels() {
-    for (const { point, element } of this.labels) {
+    const { back } = this.axesNow();
+    for (const { point, element, direction } of this.labels) {
+      element.classList.toggle('behind', Boolean(direction) && dot(direction, back) < 0);
       const [x, y] = this.project(point);
       element.hidden = x < 0 || y < 0 || x > this.width || y > this.height;
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;

@@ -20,7 +20,7 @@ julia viewer/serve.jl
 
 ## 휴대폰에서 열기
 
-main에 병합되면 GitHub Actions (`.github/workflows/viewer-pages.yml`)가 GitHub Pages에 올린다.
+GitHub Actions의 `viewer-pages`를 켜면 GitHub Pages에 올라간다 (지금은 손으로 켤 때만 돈다).
 주소: `https://<사용자>.github.io/<저장소>/viewer/`. 저장소 Settings > Pages > Source를 "GitHub Actions"로 한 번 정해야 한다.
 
 ## 새 CSV를 넣은 뒤

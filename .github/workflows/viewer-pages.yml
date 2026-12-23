@@ -1,14 +1,9 @@
 # 결과 뷰어 (viewer/)와 결과 CSV (benchmarks/data/)를 GitHub Pages에 올린다.
-# 저장소 Settings > Pages > Source를 "GitHub Actions"로 한 번 정해야 동작한다.
+# Actions 화면에서 손으로 켤 때만 돈다. 저장소 Settings > Pages > Source를 "GitHub Actions"로 한 번 정해야 동작한다.
+# Pages를 켠 뒤에 저절로 올리려면 on에 push (main, viewer/**, benchmarks/data/**)를 더한다.
 name: viewer-pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "viewer/**"
-      - "benchmarks/data/**"
-      - ".github/workflows/viewer-pages.yml"
   workflow_dispatch:
 
 permissions:

@@ -35,6 +35,7 @@ function screen_cli(args::AbstractVector{<:AbstractString})
     if opens_browser
         open_browser(screen_url(server))
     end
+    Base.exit_on_sigint(false) # Ctrl+C를 오류 글 없이 끝내기로 받는다.
     try
         while isopen(server.listener)
             sleep(1)

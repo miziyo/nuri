@@ -5,7 +5,7 @@
 
 using Sockets
 
-const REPOSITORY_ROOT = normpath(joinpath(@__DIR__, ".."))
+const REPOSITORY_ROOT = rstrip(normpath(joinpath(@__DIR__, "..")), ['/', '\\'])
 
 const CONTENT_TYPES = Dict(
     ".html" => "text/html; charset=utf-8",
@@ -33,7 +33,7 @@ function resolve_request_path(target)
         path = path * "index.html"
     end
     full = normpath(joinpath(REPOSITORY_ROOT, lstrip(path, '/')))
-    if !startswith(full, REPOSITORY_ROOT)
+    if !startswith(full, joinpath(REPOSITORY_ROOT, ""))
         return nothing
     end
     return full

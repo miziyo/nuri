@@ -24,8 +24,7 @@ export function show(body, app) {
     }
     // 부품이 여럿이면 면 번호가 부품마다 따로다. 부품마다 한 줄씩 쓴다.
     const lines = [...new Set(app.selected.map((place) => place.shape))].map((shape) => {
-      const labels = app.selected.filter((place) => place.shape === shape).map((place) => app.faceLabel(place));
-      return { name: app.shape.shapes.length > 1 ? app.shape.shapes[shape].name.replace(/^part /, '') : '', text: `faces = [${labels.join(', ')}]` };
+      return { name: app.shape.shapes.length > 1 ? app.shape.shapes[shape].name.replace(/^part /, '') : '', text: `faces = [${app.caseFaces(shape).join(', ')}]` };
     });
     for (const { name, text } of lines) {
       const copy = make('button', { type: 'button', textContent: '복사', onclick: async () => {

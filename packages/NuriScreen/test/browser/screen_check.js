@@ -83,7 +83,7 @@ async function main() {
       const top = await spot('face.normal && face.normal[2] > 0.9');
       await page.mouse.click(top.x, top.y);
       assert.deepEqual(await selected(), [top.number]);
-      await panel('faces').getByText('구멍 안쪽').click();
+      await panel('faces').getByText('오목한 원기둥').click();
       assert.deepEqual(await selected(), [11]);
     });
     await step('빈 곳을 누르면 고르기가 지워진다', async () => {
@@ -144,6 +144,16 @@ async function main() {
     await step('형상 파일이 바뀌면 다시 그린다', async () => {
       copy('plate_hole.step', 'stepped_plate.step');
       await page.waitForFunction(() => window.nuri.shape.shapes[0].faces.length === 7);
+    });
+    await step('CAD가 붙인 면 이름을 케이스에 쓴다', async () => {
+      copy('bracket.step');
+      await page.reload();
+      await page.waitForFunction(() => window.nuri?.look);
+      await page.evaluate(() => window.nuri.open('parts/bracket.step'));
+      const named = await page.evaluate(() => { const face = window.nuri.shape.shapes[0].faces.find((other) => other.name); window.nuri.select([{ shape: 0, number: face.number }]); return face.name; });
+      assert.ok(named);
+      await panel('selection').getByText(`"${named}"`).waitFor();
+      await picture(page, 'bracket');
     });
     await step('화면이 망가져도 처음 모양으로 연다', async () => {
       operation('ui', 'edit', '--css', 'body { display: none; }');

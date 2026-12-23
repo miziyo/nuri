@@ -75,11 +75,12 @@ class App extends EventTarget {
 
   face({ shape, number }) { return this.shape?.shapes[shape]?.faces[number - 1]; }
 
-  // 케이스 파일에 적을 이름. 한 형상에서 하나뿐인 면 이름이 있으면 이름을, 없으면 번호를 쓴다.
-  faceLabel(place) {
-    const face = this.face(place);
-    const isOnly = face.name && this.shape.shapes[place.shape].faces.filter((other) => other.name === face.name).length === 1;
-    return isOnly ? JSON.stringify(face.name) : String(face.number);
+  // 케이스 파일에 적을 면 목록. 같은 이름의 면을 모두 골랐으면 이름을, 아니면 번호를 쓴다.
+  caseFaces(shape) {
+    const all = this.shape.shapes[shape].faces;
+    const chosen = new Set(this.selected.filter((place) => place.shape === shape).map((place) => place.number));
+    const isWhole = (name) => name && all.every((face) => face.name !== name || chosen.has(face.number));
+    return [...new Set([...chosen].map((number) => all[number - 1]).map((face) => (isWhole(face.name) ? JSON.stringify(face.name) : String(face.number))))];
   }
 
   select(faces) {
@@ -99,7 +100,7 @@ class App extends EventTarget {
 
   showLabels() {
     const shows = this.look?.layout.view.labels;
-    this.view.setLabels(shows ? this.selected.map((place) => ({ point: this.face(place).center_m, text: `면 ${this.face(place).name || place.number}` })) : []);
+    this.view.setLabels(shows ? this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` })) : []);
   }
 
   // ---- 화면 모양 ----
