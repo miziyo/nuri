@@ -5,7 +5,7 @@ const AUTO_CELLS_ACROSS_PORT = 16
 const LARGEST_AUTO_CELL_COUNT = 3_000_000
 # 옥트리는 같은 칸 수에서 균일 격자보다 느리므로 한계를 더 작게 둔다.
 const LARGEST_AUTO_OCTREE_CELL_COUNT = 1_000_000
-const GRID_KEYS = Set(["type", "cell_size", "cells_across", "buffer_cells"])
+const GRID_KEYS = Set(["type", "cell_size", "cells_across", "buffer_cells", "flow_refinement"])
 const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 # 둥근 관에서 난류가 생기기 시작하는 레이놀즈 수
 const PIPE_TRANSITION_REYNOLDS = 2300.0
@@ -34,7 +34,8 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
   표에 없는 면은 모두 멈춘 벽이다.
 - `[grid]`: `cell_size` (m 또는 "auto"), `type` ("auto", "uniform", "octree"). "octree"에서는 `cell_size`가 가장 가는 칸이고,
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
-  칸 사이에 두는 겹 수다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다. 비스듬한 포트는 "uniform"만 된다.
+  칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
+  다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
 - `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
@@ -75,11 +76,12 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     warn_turbulence!(log, reference_velocity, length_scale, nu)
     grid_table = get(params, "grid", Dict{String, Any}())
-    grid_type = internal_grid_type(grid_table, ports, length_scale, extent, log)
+    grid_type = internal_grid_type(grid_table, length_scale, extent, log)
     if grid_type == "octree"
-        cell_size, tree = octree_from_table(region, grid_table, length_scale, extent, log)
+        octree = octree_from_table(region, grid_table, length_scale, extent, log)
+        cell_size = octree.cell_size
     else
-        tree = nothing
+        octree = nothing
         cell_size = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
             automatic_internal_cell_size(length_scale, extent, !isempty(ports))
         end
@@ -115,14 +117,14 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
 
     settings = (nu=nu, density=density, scheme=schemes[scheme_name], cfl=Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
-    if tree === nothing
+    if octree === nothing
         simulation = InternalFlowSimulation(region, Float64(cell_size); settings...)
         push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
     else
-        simulation = InternalOctreeSimulation(region, tree; settings...)
-        push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
+        simulation = InternalOctreeSimulation(region, octree.tree; settings...)
     end
+    refines = octree !== nothing && octree_refines(grid_table, transient, log)
     report_table = get(params, "report", Dict{String, Any}())
     forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
     recorder = transient ? InternalFlowRecorder(forces) : nothing
@@ -133,11 +135,20 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
             (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
         end
-        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor)
+        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor)
+        if refines
+            simulation, status = refined_solution(simulation, octree, limits, log)
+            forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+        else
+            status = run_until_steady!(simulation; limits...)
+        end
         if !status.steady
             push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
                 "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
         end
+    end
+    if octree !== nothing
+        push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
     end
     report = internal_flow_report(simulation, forces, report_table)
     if transient && period > 0 && simulation.time >= period
@@ -168,8 +179,8 @@ function check_internal_flow_tables(params::AbstractDict)
     if !isempty(unknown)
         throw(ArgumentError("internal flow [grid] has unknown keys $(join(unknown, ", ")); available: $(join(sort(collect(GRID_KEYS)), ", "))"))
     end
-    if grid_type != "octree" && any(key -> haskey(grid_table, key), ("cells_across", "buffer_cells"))
-        throw(ArgumentError("grid.cells_across and grid.buffer_cells need grid.type = \"octree\""))
+    if grid_type != "octree" && any(key -> haskey(grid_table, key), ("cells_across", "buffer_cells", "flow_refinement"))
+        throw(ArgumentError("grid.cells_across, grid.buffer_cells and grid.flow_refinement need grid.type = \"octree\""))
     end
     mode = get(get(params, "time", Dict{String, Any}()), "mode", "auto")
     if mode ∉ ("auto", "steady", "transient")
@@ -368,19 +379,17 @@ function automatic_internal_cell_size(length_scale::Real, extent, has_ports::Boo
 end
 
 """
-    internal_grid_type(grid_table, ports, length_scale, extent, log) -> "uniform" 또는 "octree"
+    internal_grid_type(grid_table, length_scale, extent, log) -> "uniform" 또는 "octree"
 
 "auto"는 형상의 상자를 균일한 칸으로 덮을 때 칸이 `LARGEST_AUTO_CELL_COUNT`개를 넘으면 옥트리를 고른다.
 """
-function internal_grid_type(grid_table::AbstractDict, ports, length_scale::Real, extent, log::NuriCore.DecisionLog)
+function internal_grid_type(grid_table::AbstractDict, length_scale::Real, extent, log::NuriCore.DecisionLog)
     return NuriCore.decide_setting!(log, grid_table, "type"; name="grid.type") do
         asked = get(grid_table, "cell_size", "auto")
         size = asked == "auto" ? length_scale / AUTO_CELLS_ACROSS_PORT : Float64(asked)
         uniform_count = round(Int, prod(extent) / size^3)
         if uniform_count <= LARGEST_AUTO_CELL_COUNT
             ("uniform", "형상의 상자를 덮는 칸이 약 $(uniform_count)개라 균일 격자로 충분")
-        elseif any(is_slanted, ports)
-            ("uniform", "균일 격자의 칸이 약 $(uniform_count)개로 많지만, 비스듬한 포트가 있어 옥트리를 쓸 수 없음")
         else
             ("octree", "균일 격자의 칸이 약 $(uniform_count)개로 $(LARGEST_AUTO_CELL_COUNT)개를 넘음. 넓은 곳은 큰 칸으로 풂")
         end
@@ -412,7 +421,29 @@ function octree_from_table(region::FluidRegion, grid_table::AbstractDict, length
     if tree === nothing
         tree = internal_octree(region, Float64(cell_size); cells_across=across, buffer_cells=buffer)
     end
-    return Float64(cell_size), tree
+    # 크기를 자동으로 정했으면 풀이 결과로 더 나눌 때도 칸 수를 제한한다.
+    cell_limit = get(grid_table, "cell_size", "auto") == "auto" ? LARGEST_AUTO_OCTREE_CELL_COUNT : typemax(Int)
+    return (tree=tree, cell_size=Float64(cell_size), cells_across=Float64(across), buffer_cells=buffer, cell_limit=cell_limit)
+end
+
+function octree_refines(grid_table::AbstractDict, transient::Bool, log::NuriCore.DecisionLog)
+    refines = NuriCore.decide_setting!(log, grid_table, "flow_refinement"; name="grid.flow_refinement") do
+        transient ? (false, "시간에 따라 변하는 흐름에서는 쓰지 않음") : (true, "정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눔")
+    end
+    if refines && transient
+        throw(ArgumentError("grid.flow_refinement works only for steady flow"))
+    end
+    return refines
+end
+
+function refined_solution(simulation::InternalOctreeSimulation, octree, limits, log::NuriCore.DecisionLog)
+    result = solve_refined_octree(simulation, octree.cell_size; cells_across=octree.cells_across, buffer_cells=octree.buffer_cells,
+                                  cell_limit=octree.cell_limit, limits...)
+    counts = join(result.cell_counts, " → ")
+    push!(log, NuriCore.SettingDecision("grid.refinement_rounds", length(result.cell_counts) - 1, :auto,
+        result.complete ? "유체가 있는 칸 $(counts)개. 더 나눌 칸이 없음" :
+                          "주의: 유체가 있는 칸 $(counts)개. 속도가 급히 휘는 굵은 칸이 남았지만 횟수나 칸 수의 한계로 멈춤"))
+    return result.simulation, result.status
 end
 
 fluid_leaf_count(region::FluidRegion, tree::Octree) =

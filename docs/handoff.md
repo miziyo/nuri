@@ -69,6 +69,7 @@
 | 118 | STEP: 거울 배치, 이어 붙인 곡선, 다른 파일을 가리키는 조립품, 곡면만 있는 모형 (2026-12-23) | NuriGeometry | OpenCASCADE와 부피·넓이 0.01 % 안, 공개 조립품은 파일에 적힌 부피와 0.03 % 안 |
 | 119 | 유동: 도는 벽의 토크 오차 원인 찾아 고치기 (2026-12-23) | NuriFlow3D | 안쪽 원통 토크 −1.7 % (틈에 칸 6개), −0.1 % (10개), −0.7 % (14개). 한계를 8 %에서 3 %로 되돌림 |
 | 120 | 유동: 내부 유동의 옥트리 (2026-12-23) | NuriFlow3D | 가는 관과 큰 통: 압력 강하가 균일 격자와 0.01 % 차이, 칸 수는 17 % (지름에 칸 12개) |
+| 121 | 유동: 옥트리의 비스듬한 포트, 풀이 결과로 칸 나누기 (2026-12-23) | NuriFlow3D | 관과 통 Re 100: 압력 강하가 균일 격자와 0.2 % 차이, 칸 수 29 % (지름에 칸 8개) |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -96,7 +97,7 @@
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리는 끝났다 (작업 109~120). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함)는 끝났다 (작업 109~121). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -137,9 +138,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 120 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 121 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/120-internal-flow-octree.md`, `117-wider-internal-flow.md` (다음 작업 1, 2), `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -154,18 +155,18 @@
 - 이론 응력이 무한대인 자리 (둥글기가 없는 오목한 모서리, 완전히 고정한 면)는 둘레를 빼고 나머지의 최대 응력을 찾는다. 결과에 두 값을 모두 적는다. 예: `examples/solid3d/stepped_plate_pull.toml`.
 - 유동은 STEP 형상의 안쪽 흐름을 푼다 (관, 매니폴드). `[[port]]`에 면 번호와 속도, 유량, 압력을 쓰고, `[[wall]]`에 움직이는 벽을 쓴다. 예: `examples/flow3d/pipe_tee.toml`. 코드: `internal_flow.jl`, `internal_flow_case.jl`.
 - 내부 유동의 포트 면은 비스듬해도 된다 (`internal_slanted_port.jl`). `[[port]]`의 `time_profile`로 속도나 압력을 시간에 따라 바꾼다 (`internal_signals.jl`, `internal_transient.jl`). `[[report.forces]]`로 벽이 받는 힘과 토크를 낸다 (`internal_wall_force.jl`). 예: `examples/flow3d/pulsating_pipe.toml`.
-- 가는 관과 큰 통이 같이 있으면 내부 유동을 옥트리로 푼다 (`[grid] type = "octree"`, `cells_across`). 균일 격자의 칸이 300만 개를 넘으면 저절로 고른다. 예: `examples/flow3d/pipe_tank.toml`. 코드: `internal_octree_levels.jl` (칸 크기), `internal_octree_grid.jl` (면과 이웃), `internal_octree_flow.jl` (풀이).
+- 가는 관과 큰 통이 같이 있으면 내부 유동을 옥트리로 푼다 (`[grid] type = "octree"`, `cells_across`). 균일 격자의 칸이 300만 개를 넘으면 저절로 고른다. 예: `examples/flow3d/pipe_tank.toml`. 코드: `internal_octree_levels.jl` (칸 크기), `internal_octree_grid.jl` (면과 이웃), `internal_octree_flow.jl` (풀이). 정상 흐름이면 속도가 급히 휘는 칸을 스스로 더 나눠 다시 푼다 (`flow_refinement`, `internal_octree_refinement.jl`). 비스듬한 포트도 된다.
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **옥트리에서 비스듬한 포트 쓰기.** 지금은 오류를 낸다.
-   - 시작할 곳: `internal_slanted_port.jl` (균일 격자의 방법)와 `internal_octree_flow.jl`의 `InternalOctreeSimulation` (`is_slanted`에서 멈춘다). 포트 둘레의 칸은 이미 모두 같은 크기다 (`port_zone`). 그래서 그 단계의 격자에 같은 식을 쓸 수 있다.
-   - 합격 기준 제안: 비스듬한 관 (I4)의 압력 강하와 마찰력이 균일 격자와 같은 한계 안.
-2. **풀이 결과를 보고 칸 다시 나누기.** 지금은 형상의 폭만 본다. 통 안으로 깊이 들어가는 센 제트 (Re 100 이상)는 굵은 칸으로 푼다.
-   - 시작할 곳: `internal_octree`에 더 나눌 구역을 받는 인자를 넣고, 정상 해의 속도 기울기가 큰 칸을 넘긴다.
-   - 합격 기준 제안: `pipe_tank.step` Re 100의 압력 강하가 가는 균일 격자나 icoFoam과 3 % 안.
-3. 정상 흐름에 더 빨리 닿기. 큰 통은 점성 시간 (R²/ν)이 길어서 시간 전진이 오래 걸린다.
+1. **내부 유동의 제트를 다른 코드와 비교하기.** 지금은 같은 식의 균일 격자와만 비교했다 (Re 100).
+   - 시작할 곳: `benchmarks/openfoam/tee.sh` (icoFoam 격자 만들기와 실행)를 `examples/step/pipe_tank.step`의 치수로 고친다. 축대칭이므로 쐐기 격자 (`wedge`)를 쓰면 빠르다.
+   - 합격 기준 제안: Re 100과 Re 300의 압력 강하가 icoFoam과 3 % 안.
+2. **정상 흐름에 더 빨리 닿기.** 큰 통은 점성 시간 (R²/ν)이 길어서 시간 전진이 오래 걸린다.
+   - 시작할 곳: `run_until_steady!`. 칸마다 다른 시간 단계 (굵은 칸은 크게)를 써 본다. 정상 해는 시간 단계와 관계없다.
+   - 합격 기준 제안: `pipe_tank.toml`의 답이 1e-3 안에서 같고 시간이 절반.
+3. 옥트리를 만드는 시간 줄이기. 칸을 나눌 때마다 벽까지의 거리를 처음부터 다시 잰다 (`LevelDistance`). 앞 격자에서 잰 값을 넘기면 된다.
 
 주의점:
 

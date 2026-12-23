@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 55 |
+| 끝난 블록 | 56 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -20,7 +20,7 @@
 - 501b Pipe Bend (MA). 끝남 (미량 기체·물방울 없음).
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
-- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 5e-6). 502c: 복동 (G-IL, TL-G) 끝남 (Simscape 1e-8). 502d: 회전 단동 작동기, 회전 관, 원심 힘 (IL) 끝남 (Simscape 1.4e-9). 502e: 실린더 마찰 (IL, TL, IL-PB) 끝남 (Simscape 1.2e-8). 502f: 위치 기반 작동기 (IL-PB) 2종 끝남 (Simscape 3e-7).
+- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 5e-6). 502c: 복동 (G-IL, TL-G) 끝남 (Simscape 1e-8). 502d: 회전 단동 작동기, 회전 관, 원심 힘 (IL) 끝남 (Simscape 1.4e-9). 502e: 실린더 마찰 (IL, TL, IL-PB) 끝남 (Simscape 1.2e-8). 502f: 위치 기반 작동기 (IL-PB) 2종 끝남 (Simscape 3e-7). 502g: 실린더 쿠션 (IL) 끝남 (Simscape 9.3e-9).
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape J1–J3 3e-8). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k로 미룸.
@@ -102,11 +102,12 @@
 | 502d 회전 단동 작동기, 회전 관, 원심 힘 (IL) | 3 | 병합 | W1 1.4e-9, W2 1.1e-9 |
 | 502e 실린더 마찰 (IL, TL, IL-PB) | 3 | 병합 | F1 1.2e-8, F2 1.9e-9 |
 | 502f 단동·복동 작동기 (IL-PB) | 2 | 병합 | P1 2.6e-7, P2 3.2e-7 |
+| 502g 실린더 쿠션 (IL) | 1 | 병합 | K1 9.3e-9 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 502f IL-PB 작동기 병합, Simscape 대조 끝 (P1 2.6e-7, P2 3.2e-7).
+마지막 갱신: 2026-12-23, 502g 실린더 쿠션 (IL) 병합, Simscape 대조 끝 (K1 9.3e-9).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종 병합. 다음 순서:
 1. 506b MA 5종: PC CSV 6개 (ma_comp, ma_turb, ma_turb_cond, ma_fan, ma_pdc, ma_ej)는 Simscape 내장 습공기 표로 돌렸다
@@ -117,7 +118,17 @@
 
 다음 작업 순서:
 
-1. 다음은 Cylinder Cushion (IL, TL, IL-PB) (아래 2), 그다음 Air Muscle Actuator (G).
+1. Cylinder Cushion (IL-PB), (TL) (PC 조사, 2026-12-23). 그다음 Air Muscle Actuator (G).
+   IL-PB: 경로 .../Auxiliary Components/Cylinder Cushion (IL-PB). 포트 피스톤 F 쪽 (기본) LConn [B Af Bf], RConn [F], 피스톤 B 쪽이면
+   LConn [B Bf Af] (Af, Bf 순서가 바뀜). 배치는 ComponentPath와 SourceFile을 둘 다 ...cylinder_cushion_F_IL_PB / _B_IL_PB로.
+   매개변수는 IL과 같고 x0, mech_orientation은 없다. 플런저 위치 x = x_F − x_B (두 배치 같은 부호), λ = (x − L_pl)/(D/4).
+   체크 밸브는 Af → Bf로 열린다 (IL의 A, B 자리에 Af, Bf). 시작값 변수 없음.
+   TL: 경로 Thermal Liquid/Actuators/Auxiliary Components/Cylinder Cushion (TL), 포트 LConn [C A], RConn [R B], IL 이름에 piston_area
+   (0.01 m², 세 저항의 포트 면적, 유량에 1/√(1 − (S/A_p)²))가 더 있다. C_d 0.64, Re_c 150, 회복 없음.
+   고정 오리피스는 Local Restriction (TL) 꼴 Δp = ½ρ̄(1 − r²) v √(v² + v_c²), v_c = Re_c ν̄ √(π/(4S))/C_d.
+   플런저 틈과 체크 밸브는 IL 꼴 ṁ = C_d S √(2ρ̄/(1 − r²)) Δp/(Δp² + Δp_c²)^(1/4) (Nuri OrificeTL을 그대로 쓰면 작은 누설에서 2.3% 틀림).
+   에너지: 저항마다 Φ_A + Φ_B = 0 (저장·열 손실 없음).
+   주의: 유량이 정해진 마디에 √Δp 꼴 저항을 이으면 Newton이 Δp 부호를 뒤집으며 돈다 → limit_newton_step! (쿠션 파일 참고).
    Simscape 이름 (PC 확인): Cylinder Cushion (IL) 경로 Isothermal Liquid/Actuators/Auxiliary Components, 포트 LConn [C A],
    RConn [R B], area_plunger 1e-4, length_plunger 1e-3, x0 0, mech_orientation (foundation.enum.MechOrientationTranslational),
    area_cushion_orifice 1e-6, area_leak_plunger 1e-7, p_crack_differential 0.01 MPa, press_max_differential 0.1 MPa,

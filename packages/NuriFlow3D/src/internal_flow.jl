@@ -148,7 +148,8 @@ wall_velocity(wall::SlidingWall, x) = add3(wall.velocity, cross3(wall.angular_ve
 
 형상 안쪽의 유체 영역. `wall_distance`는 벽까지의 거리다 (유체 쪽 양수). 포트 면은 벽이 아니다.
 포트 바깥으로는 포트의 단면이 그대로 이어진 것으로 본다. 그래서 격자가 포트 면에 맞지 않아도 되고,
-포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트는 몇 칸만 잇는다.
+포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트는 몇 칸만 잇는다. `slanted_reach_m`은 포트마다 그 길이의 상한이다
+(옥트리에서 칸 크기가 달라도 같은 곳까지 잇게 한다).
 """
 struct FluidRegion
     shape::Shape
@@ -157,6 +158,7 @@ struct FluidRegion
     wall_region::FaceRegion
     other_shapes::Vector{Shape}
     nudge_m::Float64
+    slanted_reach_m::Vector{Float64}
 end
 
 function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vector{SlidingWall}=SlidingWall[])
@@ -172,15 +174,16 @@ function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vecto
         throw(ArgumentError("internal flow needs at least one wall face"))
     end
     nudge_m = 1e-6 * maximum(box_extent(bounding_box(catalog.shape)))
-    return FluidRegion(catalog.shape, ports, walls, FaceRegion(catalog, collect(wall_faces)), catalog.other_shapes, nudge_m)
+    return FluidRegion(catalog.shape, ports, walls, FaceRegion(catalog, collect(wall_faces)), catalog.other_shapes, nudge_m, fill(Inf, length(ports)))
 end
 
 # 포트 평면 바깥의 점을 포트 평면 바로 안쪽으로 옮긴다. `reach_m`은 단면 상자 둘레로 더 보는 폭이다.
 function inside_port_plane(region::FluidRegion, x, reach_m::Real)
-    for port in region.ports
+    for (number, port) in enumerate(region.ports)
         if is_slanted(port)
             place = port_coordinates(port, x)
-            if -region.nudge_m < place[3] <= SLANTED_ZONE * reach_m && beside_port(port, place, reach_m)
+            reach = min(reach_m, region.slanted_reach_m[number])
+            if -region.nudge_m < place[3] <= SLANTED_ZONE * reach && beside_port(port, place, reach)
                 return add3(x, scale3(port.frame[3], -place[3] - region.nudge_m))
             end
             continue
@@ -505,9 +508,19 @@ end
 축에 수직인 포트는 상자 밖으로 이어지므로 영역 경계에 닿는다. 비스듬한 포트를 이은 몇 칸은 상자에 넣는다.
 """
 function internal_flow_grid(region::FluidRegion, h::Real)
+    lower, upper = port_box(region, fill(h, length(region.ports)))
+    dims = ntuple(3) do a
+        MULTIGRID_BLOCK * ceil(Int, ((upper[a] - lower[a]) / h + 4) / MULTIGRID_BLOCK)
+    end
+    origin = ntuple(a -> (lower[a] + upper[a] - dims[a] * h) / 2, 3)
+    return StaggeredGrid(origin, h, dims)
+end
+
+# 형상과, 비스듬한 포트를 이은 부분을 담는 상자. `sizes`는 포트마다 칸 크기다.
+function port_box(region::FluidRegion, sizes)
     box = bounding_box(region.shape)
     lower, upper = box.lo, box.hi
-    for port in region.ports
+    for (port, h) in zip(region.ports, sizes)
         if is_slanted(port)
             for first_place in (port.lower[1], port.upper[1]), second_place in (port.lower[2], port.upper[2])
                 corner = port_point(port, (first_place, second_place, SLANTED_ZONE * WALL_REACH_CELLS * h))
@@ -515,11 +528,7 @@ function internal_flow_grid(region::FluidRegion, h::Real)
             end
         end
     end
-    dims = ntuple(3) do a
-        MULTIGRID_BLOCK * ceil(Int, ((upper[a] - lower[a]) / h + 4) / MULTIGRID_BLOCK)
-    end
-    origin = ntuple(a -> (lower[a] + upper[a] - dims[a] * h) / 2, 3)
-    return StaggeredGrid(origin, h, dims)
+    return lower, upper
 end
 
 """
