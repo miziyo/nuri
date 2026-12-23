@@ -125,7 +125,7 @@ function judge_vibration(params, stored)
     distances = [max(abs(value_hz - avoid_hz) - change * value_hz, 0.0) / avoid_hz for value_hz in frequencies_hz]
     distance, nearest = findmin(distances)
     reasons = ["가장 가까운 고유 진동수는 $(nearest)번 $(round(frequencies_hz[nearest]; sigdigits=4)) Hz입니다. 흔드는 진동수 $(round(avoid_hz; sigdigits=4)) Hz에서 $(round(100 * distance; sigdigits=3))% 떨어져 있습니다 (진동수의 오차를 뺌)."]
-    doubts = [check["text"] for check in checks if check["status"] != "ok"]
+    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok"]
     append!(reasons, ["진동수를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다.
     is_covered = maximum(frequencies_hz) >= avoid_hz * (1 + required)

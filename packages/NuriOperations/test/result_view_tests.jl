@@ -100,6 +100,8 @@ faces = [COLD]"""
     @test judge(params("avoid_frequency" => 110.0), stored())["verdict"] == "fail"
     @test judge(params("avoid_frequency" => 110.0, "frequency_margin" => 0.05), stored())["verdict"] == "ok"
     @test judge(params("avoid_frequency" => 200.0), stored("warning"))["verdict"] == "unknown"
+    # 근거를 적지 않던 때의 결과는 판정하지 않는다.
+    @test judge(params("avoid_frequency" => 200.0), Dict("quantities" => modes(100.0, 300.0)))["verdict"] == "unknown"
     # 구한 것보다 높은 진동수는 판정하지 않는다. 구하지 않은 모드가 가까이 있을 수 있다.
     high = judge(params("avoid_frequency" => 1000.0), stored())
     @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])

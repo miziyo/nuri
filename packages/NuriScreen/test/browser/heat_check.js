@@ -100,9 +100,13 @@ async function main() {
     });
     await step('도형으로 고른 조건을 고른 면으로 옮기면 도형을 지운다', async () => {
       const { revision } = await operation('case_read', { path: casePath });
+      const before = (await page.locator('#panel-conditions').boundingBox()).y;
       const region = { type: 'box', center: [0.05, 0, 0], size: [0.001, 1, 1] };
       await operation('case_edit', { path: casePath, revision, author: 'test', edits: [{ append: 'boundary', value: { kind: 'temperature', temperature: 300, region } }] });
       await conditions.getByText('도형 안의 표면').waitFor();
+      // 알림이 떠도 패널이 밀리지 않는다. 밀리면 누르던 단추가 다른 단추로 바뀐다.
+      await notice.getByText('케이스를 고쳤습니다').waitFor();
+      assert.equal((await page.locator('#panel-conditions').boundingBox()).y, before);
       await select('face.normal && face.normal[0] > 0.9');
       await conditions.getByRole('button', { name: '도형 안의 표면 대신 고른 면으로' }).click();
       await written((data) => data.boundary[2]?.faces?.length === 1 && data.boundary[2].region === undefined);
