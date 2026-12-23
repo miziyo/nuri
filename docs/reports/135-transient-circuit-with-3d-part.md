@@ -59,9 +59,14 @@ T2의 0.32 %는 1D 부품에 남긴 부피 (3D 유체 부피의 1 %)로 거의 �
 펌프의 압력이 오르는 2초 동안에는 유량이 흐름의 자리 잡는 시간에 비해 빠르게 변한다 (비 0.37, 한계 0.1). 풀이가 주의를 적는다. 그때의 유량은 실제보다 조금 빨리 오른다.
 벽 근처의 온도층에 칸이 0.59개뿐이라 "열전달을 믿기 어렵다"는 주의도 나온다 (작업 128과 같다).
 
+### PR 검토에서 고친 것
+
+- 유량이 조금 바뀔 때 (20 % 안) 들어오는 온도를 고치는 값을 앞 단계의 것으로 다시 썼다. 이제 단계마다 다시 구한다. 앞 단계의 값에서 시작하므로 유량이 그대로이면 되풀이하지 않는다.
+- 저장된 열의 차이를 셀 때, 고체에 닿지 않는 벽으로 유체에 들어오는 열을 빠뜨렸다. 이제 센다 (`heat_entering_W`).
+
 ## 시험
 
-NuriSystem, NuriNetwork, NuriHeat3D의 전체 시험, NuriFlow3D의 내부 유동 온도 시험 96개, NuriCoupling3D 149개, `bench_circuit_transient3d.jl` 23개, `bench_circuit_part3d.jl` 14개, `bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl`, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
+NuriSystem, NuriNetwork, NuriHeat3D의 전체 시험, NuriFlow3D의 내부 유동 온도 시험 96개, NuriCoupling3D 156개, `bench_circuit_transient3d.jl` 23개, `bench_circuit_part3d.jl` 14개, `bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl`, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
 
 ## 알려진 한계
 

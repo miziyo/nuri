@@ -249,33 +249,32 @@ function advance_heat!(heat::TransientHeat, dt::Real, pattern::NuriFlow3D.FlowPa
     time_s = heat.time_s + dt
     heat.mesh = NuriFlow3D.with_flow(heat.mesh, pattern, flow_rate)
     step = HeatStep(inlet_temperature_K, time_s, rate, history, solid_load(heat, time_s), 1.0)
-    prepared = prepare_factors!(heat, step, flow_rate)
+    prepare_factors!(heat, step, flow_rate)
     next = solve_step!(heat, step, 2 .* now .- before, flow_rate)
-    if prepared || length(heat.response) != length(next)
-        # 들어오는 온도만 1 K 높을 때의 변화. 흐름이 조금 바뀌는 동안에는 다시 쓴다.
-        unit = HeatStep(1.0, time_s, rate, zeros(length(next)), zeros(solid_count(heat)), 1.0)
-        heat.response = solve_response!(heat, unit, flow_rate)
-    end
+    heat.response = solve_response!(heat, step, flow_rate)
     heat.previous_K, heat.temperature_K = now, next
     heat.time_s, heat.steps = time_s, heat.steps + 1
     return outlet_temperature(heat, next), outlet_temperature(heat, heat.response)
 end
 
 # 들어오는 온도만 1이고 다른 입력이 모두 0인 해. 벽의 조건도 0으로 둔다.
-function solve_response!(heat::TransientHeat, unit::HeatStep, flow_rate::Float64)
-    linear = HeatStep(0.0, unit.time_s, unit.rate_1_s, unit.history_K_s, unit.solid_load_W, 0.0)
+# 앞 단계의 해에서 시작하므로, 흐름과 시간 간격이 그대로이면 되풀이하지 않는다.
+function solve_response!(heat::TransientHeat, step::HeatStep, flow_rate::Float64)
+    linear = HeatStep(0.0, step.time_s, step.rate_1_s, step.history_K_s, step.solid_load_W, 0.0)
     apply!(result, change) = heat_mismatch!(result, heat, linear, change)
-    inflow = zeros(length(unit.history_K_s))
+    inflow = zeros(length(step.history_K_s))
     for face in heat.mesh.port_faces
         if face.inflow_m3_s > 0
             inflow[heat.mesh.owners[face.cell]] += heat.heat_capacity * face.inflow_m3_s
         end
     end
-    response, iterations, reached = NuriFlow3D.gmres(apply!, inflow, heat.factors; tolerance=1e-6)
+    guess = length(heat.response) == length(inflow) ? heat.response : zeros(length(inflow))
+    mismatch = inflow - heat_mismatch!(similar(inflow), heat, linear, guess)
+    change, iterations, reached = NuriFlow3D.gmres(apply!, mismatch, heat.factors; tolerance=0.0, absolute_tolerance=STEP_HEAT_TOLERANCE * norm(inflow))
     if !reached
         throw(ErrorException("the response to the inlet temperature did not converge in $(iterations) iterations"))
     end
-    return filled_temperature(heat, response)
+    return iterations == 0 ? guess : filled_temperature(heat, guess .+ change)
 end
 
 """
@@ -308,16 +307,19 @@ end
     heat_state(heat::TransientHeat) -> NamedTuple
 
 지금 온도의 값: 유체가 벽에서 받는 열 `heat_to_fluid_W`, 고체로 들어오는 열 `heat_to_solid_W` (유체로 나가는 열은 빼지 않음),
-유체와 고체에 저장된 열 `stored_J` (0 K 기준), 벽의 가장 높은 온도 `wall_temperature_max_K`.
+부품 바깥에서 들어오는 열 `heat_entering_W` (고체로 들어오는 열 + 고체에 닿지 않는 벽에서 유체로 들어오는 열), 유체와 고체에 저장된 열 `stored_J` (0 K 기준), 벽의 가장 높은 온도 `wall_temperature_max_K`.
 """
 function heat_state(heat::TransientHeat)
     count = fluid_count(heat)
     temperature, solid_temperature = heat.temperature_K[1:count], heat.temperature_K[(count + 1):end]
     problem = step_problem(heat, HeatStep(0.0, heat.time_s, 0.0, Float64[], Float64[], 1.0), solid_temperature)
-    to_fluid, hottest = 0.0, -Inf
+    to_fluid, from_outside, hottest = 0.0, 0.0, -Inf
     for patch in heat.mesh.patches
         flux, wall = NuriFlow3D.patch_heat(patch, problem.boundaries[patch.boundary].condition, heat.conductivity, temperature)
         to_fluid += flux * patch.area_m2
+        if heat.solid === nothing || patch.boundary != heat.solid.boundary
+            from_outside += flux * patch.area_m2
+        end
         hottest = max(hottest, wall)
     end
     stored = dot(heat.capacities_J_K, temperature)
@@ -328,7 +330,7 @@ function heat_state(heat::TransientHeat)
         to_solid = sum(solid_load(heat, heat.time_s)) - sum(operator.stiffness * solid_temperature)
         stored += sum(operator.mass * solid_temperature)
     end
-    return (heat_to_fluid_W=to_fluid, heat_to_solid_W=to_solid, stored_J=stored, wall_temperature_max_K=hottest)
+    return (heat_to_fluid_W=to_fluid, heat_to_solid_W=to_solid, heat_entering_W=to_solid + from_outside, stored_J=stored, wall_temperature_max_K=hottest)
 end
 
 """

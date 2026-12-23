@@ -54,7 +54,7 @@ end
 """
     TransientPartStep
 
-시각마다의 기록: 시각 (s), 유량 (kg/s), 부품에 들어가고 나오는 온도 (K), 부품 양쪽의 압력 차이 (Pa), 유체가 벽에서 받는 열과 고체로 들어오는 열 (W),
+시각마다의 기록: 시각 (s), 유량 (kg/s), 부품에 들어가고 나오는 온도 (K), 부품 양쪽의 압력 차이 (Pa), 유체가 벽에서 받는 열, 고체로 들어오는 열, 부품 바깥에서 들어오는 모든 열 (W),
 유체와 고체에 저장된 열 (J), 벽의 가장 높은 온도 (K), 고체 측정점의 온도 (K).
 """
 struct TransientPartStep
@@ -65,6 +65,7 @@ struct TransientPartStep
     pressure_drop_Pa::Float64
     heat_to_fluid_W::Float64
     heat_to_solid_W::Float64
+    heat_entering_W::Float64
     stored_J::Float64
     wall_temperature_max_K::Float64
     probe_temperatures_K::Vector{Float64}
@@ -139,7 +140,7 @@ end
 function part_step(heat::TransientHeat, state::CircuitState, outlet::Float64, probes)
     values = heat_state(heat)
     return TransientPartStep(heat.time_s, state.mass_flow_kg_s, state.inlet_temperature_K, outlet, state.inlet_pressure_Pa - state.outlet_pressure_Pa,
-                             values.heat_to_fluid_W, values.heat_to_solid_W, values.stored_J, values.wall_temperature_max_K, probe_temperatures(heat, probes))
+                             values.heat_to_fluid_W, values.heat_to_solid_W, values.heat_entering_W, values.stored_J, values.wall_temperature_max_K, probe_temperatures(heat, probes))
 end
 
 function probe_temperatures(heat::TransientHeat, probes)
@@ -158,17 +159,15 @@ function probe_temperatures(heat::TransientHeat, probes)
 end
 
 """
-    stored_heat_error(history, specific_heat_J_kgK; heat_to_fluid=false) -> Float64
+    stored_heat_error(history, specific_heat_J_kgK) -> Float64
 
 처음부터 끝까지 부품에 저장된 열의 변화와, 드나든 열을 시간으로 더한 값의 차이를 드나든 열의 크기로 나눈 값. 시간 간격을 줄이면 0에 가까워진다.
-고체가 없으면 (`heat_to_fluid`) 벽에서 유체로 들어오는 열을 쓴다.
 """
-function stored_heat_error(history::AbstractVector{TransientPartStep}, specific_heat_J_kgK::Real; heat_to_fluid::Bool=false)
-    entering(step) = (heat_to_fluid ? step.heat_to_fluid_W : step.heat_to_solid_W)
+function stored_heat_error(history::AbstractVector{TransientPartStep}, specific_heat_J_kgK::Real)
     leaving(step) = step.mass_flow_kg_s * specific_heat_J_kgK * (step.outlet_temperature_K - step.inlet_temperature_K)
     integral(value) = sum((value(a) + value(b)) / 2 * (b.time_s - a.time_s) for (a, b) in zip(history, history[2:end]))
-    size = integral(step -> abs(entering(step)) + abs(leaving(step)))
-    return size == 0 ? 0.0 : (last(history).stored_J - first(history).stored_J - integral(step -> entering(step) - leaving(step))) / size
+    size = integral(step -> abs(step.heat_entering_W) + abs(leaving(step)))
+    return size == 0 ? 0.0 : (last(history).stored_J - first(history).stored_J - integral(step -> step.heat_entering_W - leaving(step))) / size
 end
 
 # 유량이 유체의 점성 시간보다 빠르게 변한 정도: |dṁ/dt|/ṁ × D²/(23 ν)의 최댓값. 23은 둥근 관에서 가장 느린 모양의 감쇠율 4 × 5.78이다.

@@ -66,8 +66,16 @@
             @test guessed - 3 * slope ≈ outlet atol = 1e-5
         end
         @test wrong.temperature_K ≈ right.temperature_K atol = 1e-4
-        # 시각 120 s의 열유속은 500 × 1.2 W/m²다.
-        @test heat_state(right).heat_to_fluid_W ≈ 600.0 * pi * 0.01 * 0.04 rtol = 1e-3
+        # 유량이 근사 역행렬을 새로 만들지 않을 만큼만 바뀌어도 정확히 고친다.
+        for faster in (1.05, 1.15)
+            outlet, _ = advance_heat!(right, 30.0, pattern, faster * flow_rate, 304.0)
+            guessed, slope = advance_heat!(wrong, 30.0, pattern, faster * flow_rate, 314.0)
+            accept_inlet!(wrong, -10.0)
+            @test guessed - 10 * slope ≈ outlet atol = 1e-4
+            @test wrong.temperature_K ≈ right.temperature_K atol = 1e-3
+        end
+        # 시각 180 s의 열유속은 500 × 1.8 W/m²다.
+        @test heat_state(right).heat_to_fluid_W ≈ 900.0 * pi * 0.01 * 0.04 rtol = 1e-3
         @test heat_solutions(right, 304.0)[2] === nothing
         @test_throws ArgumentError advance_heat!(right, 0.0, pattern, flow_rate, 300.0)
         @test_throws ArgumentError TransientHeat(uniform, [NuriFlow3D.HeatBoundary("wall", [1], NuriFlow3D.FixedWallTemperature(300.0))], 1;
@@ -75,6 +83,30 @@
         still = NuriHeat3D.HeatProblem3D(wall; conductivity_W_mK=60.0)
         @test_throws ArgumentError TransientHeat(uniform, NuriFlow3D.HeatBoundary[], 1; solid=(faces=[1], problem=still, space=space, changes_with_time=false), fluid_heat...)
     end
+end
+
+@testset "고체에 닿지 않는 벽으로 들어오는 열" begin
+    # U자 물길의 면 1, 4는 고체와 이어지고, 면 3은 유체에 열을 직접 준다.
+    channel = boundary_faces(read_step(joinpath(STEP_FOLDER, "u_channel.step")))
+    plate = read_step(joinpath(STEP_FOLDER, "u_channel_plate.step"))
+    velocity, density, specific_heat, solid_heat = 0.005, 1000.0, 4000.0, 2.4e6
+    ports = [NuriFlow3D.FlowPort("in", channel, [5]; velocity=velocity, profile=:developed), NuriFlow3D.FlowPort("out", channel, [2]; pressure=0.0)]
+    simulation = NuriFlow3D.InternalFlowSimulation(NuriFlow3D.FluidRegion(channel, ports), 0.004 / 6; nu=1e-6, density=density, reference_velocity=velocity,
+                                                   reference_length=0.004)
+    NuriFlow3D.run_until_steady!(simulation; end_time=60.0, steady_tolerance=1e-3)
+    problem = NuriHeat3D.HeatProblem3D(plate; conductivity_W_mK=200.0, density_heat_capacity_J_m3K=solid_heat,
+        boundary_conditions=[NuriHeat3D.HeatFluxBC(NuriHeat3D.RegionSelector(FaceRegion(boundary_faces(plate), [4]); tolerance_cells=0.0), 1000.0)])
+    solid = (faces=[1, 4], problem=problem, space=NuriHeat3D.Q1Space(problem, NuriHeat3D.uniform_heat_octree(plate, 0; root_size_m=0.0065)), changes_with_time=false)
+    heat = TransientHeat(simulation, [NuriFlow3D.HeatBoundary("heater", [3], NuriFlow3D.WallHeatFlux(2000.0))], 1; conductivity=0.6, specific_heat=specific_heat, solid=solid)
+    start_uniform!(heat, 300.0)
+    before = heat_state(heat)
+    pattern, flow_rate = NuriFlow3D.flow_pattern(simulation, 1), NuriFlow3D.port_flow_rate(simulation, 1)
+    outlet, _ = advance_heat!(heat, 1.0, pattern, flow_rate, 300.0)
+    after = heat_state(heat)
+    direct = 2000.0 * sum(channel.faces[3].area_m2)
+    @test direct > 0.1
+    @test after.heat_entering_W ≈ after.heat_to_solid_W + direct rtol = 1e-3
+    @test after.stored_J - before.stored_J ≈ after.heat_entering_W - density * specific_heat * flow_rate * (outlet - 300) rtol = 1e-4
 end
 
 @testset "유량마다의 흐름" begin

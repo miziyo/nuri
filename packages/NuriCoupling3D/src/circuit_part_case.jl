@@ -98,7 +98,7 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     report = part_report(flow, final_state, transient ? sum(flow.heat.wall_heat_W) : last(history).part.heat_W, density)
     if transient
         warn_fast_flow!(log, steps, flow.simulation, inlet)
-        append!(report, transient_report(steps, flow_table["fluid"]["specific_heat"], solid === nothing))
+        append!(report, transient_report(steps, flow_table["fluid"]["specific_heat"]))
         output = get(params, "output", Dict{String, Any}())
         if haskey(output, "history")
             write_part_history(joinpath(base_directory, output["history"]), steps, probe_names(part_table))
@@ -335,12 +335,12 @@ function part_report(flow::NuriFlow3D.FlowCaseResult, circuit::CircuitState, hea
 end
 
 # 시간에 따라 푼 동안의 최댓값과 최솟값, 저장된 열의 오차
-function transient_report(steps::Vector{TransientPartStep}, specific_heat::Float64, heat_to_fluid::Bool)
+function transient_report(steps::Vector{TransientPartStep}, specific_heat::Float64)
     hottest = argmax(step -> step.wall_temperature_max_K, steps)
     flows = [step.mass_flow_kg_s for step in steps]
     return Pair{String, Float64}["time_s" => last(steps).time_s, "highest_wall_temperature_K" => hottest.wall_temperature_max_K,
         "highest_wall_temperature_time_s" => hottest.time_s, "mass_flow_min_kg_s" => minimum(flows), "mass_flow_max_kg_s" => maximum(flows),
-        "stored_heat_error" => stored_heat_error(steps, specific_heat; heat_to_fluid=heat_to_fluid)]
+        "stored_heat_error" => stored_heat_error(steps, specific_heat)]
 end
 
 """
