@@ -1,0 +1,24 @@
+# 150 예제: CAD 모델로 만든 브래킷의 뒷면을 고정하고 볼트 구멍을 아래로 500 N으로 민다.
+# 조건을 면 이름으로 적었다. 그래서 치수를 바꿔 다시 만들어도 이 파일은 고치지 않는다.
+# 형상 다시 만들기: julia --project=. bin/nuri.jl model build examples/cad/bracket.toml (OpenCASCADE 필요, docs/cad.md)
+# 실행: julia -t auto --project=. bin/nuri.jl run examples/solid3d/bracket_load.toml
+[case]
+name = "bracket_load"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/cad/bracket.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+faces = ["body.side.back"]
+
+[[load]]
+faces = ["bolt.1.wall", "bolt.2.wall"]
+force = [0.0, -500.0, 0.0]   # 두 구멍의 합 (N)

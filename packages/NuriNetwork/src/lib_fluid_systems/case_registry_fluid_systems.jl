@@ -378,8 +378,8 @@ const T_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :loss_model, :main
 const Y_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :angle_deg, :loss_model, :main_converging_loss,
     :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :saturation_ratio, :smoothing_factor,
     :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
-const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :enable_diverging, :enable_converging,
-    :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
+const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :loss_model, :saturation_ratio, :smoothing_factor,
+    :enable_diverging, :enable_converging, :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
     :converging_straight_loss, :converging_turning_loss, :perpendicular_straight_loss, :perpendicular_turning_in_loss,
     :perpendicular_turning_out_loss, :colliding_straight_loss, :colliding_turning_loss, :critical_reynolds,
     :zero_flow_reynolds, :time_constant_s, :initial_configuration)
@@ -394,4 +394,24 @@ for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE
         ("cross_junction_ma", CrossJunctionMA, (CROSS_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)))
     register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
         symbol_keywords=(:loss_model, :initial_configuration))
+end
+
+# 작업 505h Hydraulics (SH) 국부 저항.
+const SH_LAMINAR_CASE_KEYS = (:laminar_spec, :laminar_pressure_ratio, :critical_reynolds)
+const SH_TABLE_CASE_KEYS = (:model, :reynolds_table, :loss_table, :interpolation, :extrapolation)
+const SH_CASE_SYMBOLS = (:elbow_type, :laminar_spec, :model, :interpolation, :extrapolation)
+for (kind, constructor, keys) in (
+        ("hydraulic_elbow", HydraulicElbow, (:elbow_type, :diameter_m, :angle_deg, SH_LAMINAR_CASE_KEYS...)),
+        ("hydraulic_local_resistance", HydraulicLocalResistance, (:area_m2, :forward_loss, :reverse_loss,
+            SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_gradual_area_change", HydraulicGradualAreaChange, (:small_diameter_m, :large_diameter_m,
+            :cone_angle_deg, :correction_factor, SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_sudden_area_change", HydraulicSuddenAreaChange, (:small_diameter_m, :large_diameter_m,
+            :correction_factor, SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_t_junction", HydraulicTJunction, (:main_diameter_m, :branch_diameter_m, SH_LAMINAR_CASE_KEYS...,
+            :loss_ab, :loss_ba, :loss_aa1, :loss_a1a, :loss_a1b, :loss_ba1)),
+        ("hydraulic_pipe_bend", HydraulicPipeBend, (:diameter_m, :bend_radius_m, :angle_deg, :roughness_m,
+            :critical_reynolds, :compressibility, :initial_pressure_Pa)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_CASE_SYMBOLS)
 end

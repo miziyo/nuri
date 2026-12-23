@@ -28,6 +28,8 @@ include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
 include("partially_filled_pipe.jl")
 include("partially_filled_pipe_tl.jl")
+include("sh_local_resistances.jl")
+include("sh_pipe_bend.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -37,6 +39,7 @@ include("heat_exchanger_heat_transfer.jl")
 include("heat_exchanger_interface_gas.jl")
 include("heat_exchanger_interface_tl.jl")
 include("heat_exchangers.jl")
+include("system_level_heat_exchangers.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
@@ -54,6 +57,8 @@ export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
 export PartiallyFilledPipeIL, PartiallyFilledPipeTL, partially_filled_pipe_friction
+export HydraulicElbow, HydraulicLocalResistance, HydraulicGradualAreaChange, HydraulicSuddenAreaChange, HydraulicTJunction,
+    HydraulicPipeBend, sh_resistance_flow, sh_table_pressure_drop, sh_pipe_bend_friction, sh_bulk_modulus
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
@@ -78,6 +83,8 @@ export ThermalLiquidHeatExchangerInterface, HeatExchangerInterfaceTL, SpecificDi
 export TwoFluidHeatExchanger, SingleFluidHeatExchanger, HeatExchangerGG, HeatExchangerTLTL, HeatExchangerGTL, HeatExchangerG,
     HeatExchangerTL, SpecificDissipationHeatExchangerGG, SpecificDissipationHeatExchangerTLTL,
     SpecificDissipationHeatExchangerGTL, SpecificDissipationHeatExchangerG, SpecificDissipationHeatExchangerTL
+export SystemLevelSide, SystemLevelHeatExchanger, SystemLevelHeatExchangerGG, SystemLevelHeatExchangerTLTL,
+    SystemLevelHeatExchangerTLG, system_level_steady_heat, system_level_fit_geometry
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,

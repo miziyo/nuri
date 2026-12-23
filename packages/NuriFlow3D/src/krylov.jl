@@ -76,10 +76,11 @@ end
 """
     gmres(apply!, right_side, factors; tolerance=1e-8, absolute_tolerance=0, restart=60, max_iterations=3000) -> (x, iterations, reached)
 
-A x = b를 푼다. `apply!(result, x)`가 A x를 쓴다. `factors`는 오른쪽에 곱하는 근사 역행렬이다 (`IncompleteLU` 또는 `nothing`).
+A x = b를 푼다. `apply!(result, x)`가 A x를 쓴다. `factors`는 오른쪽에 곱하는 근사 역행렬이다:
+`IncompleteLU`, `nothing`, 또는 `solve_factors!(x, factors)`가 있는 값.
 |b − A x|가 `tolerance` |b|나 `absolute_tolerance`보다 작으면 멈춘다.
 """
-function gmres(apply!, right_side::Vector{Float64}, factors::Union{IncompleteLU, Nothing}; tolerance::Real=1e-8,
+function gmres(apply!, right_side::Vector{Float64}, factors; tolerance::Real=1e-8,
                absolute_tolerance::Real=0.0, restart::Integer=60, max_iterations::Integer=3000)
     x = zeros(length(right_side))
     residual = copy(right_side)

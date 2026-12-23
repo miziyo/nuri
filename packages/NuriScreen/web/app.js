@@ -1,0 +1,252 @@
+// 화면의 시작점. 연 형상과 고른 면, 화면 모양을 들고 있다가 바뀌면 패널에 알린다.
+// 패널 하나는 panels/<이름>.js 하나다. 패널을 더하려면 그 파일을 만들고 look/layout.json에 이름을 적는다.
+
+import { call, watch } from './operations.js';
+import { make } from './dom.js';
+import { Layout } from './layout.js';
+import { ModelFile } from './model.js';
+import { View3D } from './view3d.js';
+import { CaseFile } from './case_file.js';
+import { conditionMarks } from './conditions.js';
+import { ResultView } from './result_view.js';
+
+const byId = (id) => document.getElementById(id);
+const CASE_PANELS = ['conditions', 'settings', 'results', 'history']; // CAD 모델을 열면 감추는 패널
+export const faceKey = (face) => `${face.shape}:${face.number}`;
+
+class App extends EventTarget {
+  constructor() {
+    super();
+    this.opensDefaultLook = new URLSearchParams(location.search).get('look') === 'default';
+    this.shape = null;          // shape_mesh의 답
+    this.selected = [];         // [{ shape, number }]
+    this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
+    this.model = new ModelFile(this); // 연 CAD 모델
+  }
+
+  on(name, handler) { this.addEventListener(name, (event) => handler(event.detail)); }
+  tell(name, detail) { this.dispatchEvent(new CustomEvent(name, { detail })); }
+
+  // 오류를 사람이 읽는 줄로 보인다.
+  fail(error) {
+    console.error(error);
+    this.notice([error.message, error.hint].filter(Boolean).join(' '), true);
+  }
+
+  notice(text, isWarning = false, ...buttons) {
+    const line = byId('notice');
+    line.hidden = !text;
+    line.replaceChildren(make('span', { className: isWarning ? 'warning' : '', textContent: text }), ...buttons,
+      make('button', { type: 'button', textContent: '닫기', onclick: () => { line.hidden = true; } }));
+  }
+
+  // ---- 형상 ----
+
+  async open(path, keepCamera = false) {
+    const turn = this.opening = (this.opening ?? 0) + 1;
+    this.target = path; // 열려는 파일. 늦게 온 다른 파일의 답은 버린다.
+    if (!keepCamera) this.message('형상을 읽는 중입니다…');
+    try {
+      const shape = await call('shape_mesh', { path });
+      const drawn = shape.shapes.map((mesh, index) => ({ mesh, index })).filter(({ mesh }) => mesh.data_file);
+      const parts = await Promise.all(drawn.map(async ({ mesh, index }) => {
+        const reply = await fetch(`/data/${mesh.data_file.split('/').at(-1)}`);
+        if (!reply.ok) throw new Error('형상의 삼각형을 읽지 못했습니다.');
+        return { mesh: { ...mesh, index }, buffer: await reply.arrayBuffer() };
+      }));
+      if (turn !== this.opening) return;
+      this.target = path = shape.path;
+      await this.case.read(shape.path);
+      if (turn !== this.opening) return;
+      const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
+      this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
+      this.result.hide();
+      this.view.setShapes(parts, keepsView);
+      this.marks = conditionMarks(this);
+      for (const name of CASE_PANELS) this.layout.setAbsent(name, Boolean(shape.is_model));
+      this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
+      const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
+      this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
+      byId('file-title').textContent = document.title = path.split('/').at(-1);
+      const address = new URL(location);
+      address.searchParams.set('file', path);
+      history.replaceState(null, '', address);
+      this.stopShapeWatch?.();
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
+      this.tell('shape');
+      this.tell('case');
+      await this.model.follow(shape.is_model ? path : null);
+      if (parts.length && notes.length) this.notice(notes.join(' '));
+    } catch (error) {
+      if (turn !== this.opening) return;
+      if (!keepCamera) this.message('형상을 열지 못했습니다.');
+      this.fail(error);
+    }
+  }
+
+  // 케이스의 조건만 바뀌었으면 형상을 다시 읽지 않는다.
+  async filesChanged(path, changed) {
+    if (this.target !== path) return; // 다른 파일을 여는 중이다. 앞의 파일을 다시 열지 않는다.
+    if (changed.every((file) => file === path) && this.case.data) {
+      const before = this.case.shapeText();
+      await this.case.follow();
+      if (this.target !== path || (this.case.data && this.case.shapeText() === before)) return;
+    }
+    await this.open(path, true);
+  }
+
+  // 케이스를 다시 읽었거나 고쳤을 때.
+  caseChanged() {
+    this.marks = conditionMarks(this);
+    this.paintFaces();
+    this.showLabels();
+    this.tell('case');
+  }
+
+  message(text) {
+    this.messageBox.textContent = text;
+    this.messageBox.hidden = !text;
+  }
+
+  face({ shape, number }) { return this.shape?.shapes[shape]?.faces[number - 1]; }
+
+  // 케이스 파일에 적을 면 목록. 같은 이름의 면을 모두 골랐으면 이름을, 아니면 번호를 쓴다.
+  caseFaces(shape) {
+    const all = this.shape.shapes[shape].faces;
+    const chosen = new Set(this.selected.filter((place) => place.shape === shape).map((place) => place.number));
+    const isWhole = (name) => name && all.every((face) => face.name !== name || chosen.has(face.number));
+    return [...new Set([...chosen].map((number) => all[number - 1]).map((face) => (isWhole(face.name) ? JSON.stringify(face.name) : String(face.number))))];
+  }
+
+  select(faces) {
+    this.selected = faces;
+    this.paintFaces();
+    this.showLabels();
+    this.tell('selection');
+  }
+
+  paintFaces() {
+    const keys = new Set(this.selected.map(faceKey));
+    this.view.colorFaces((face) => (keys.has(faceKey(face)) ? '--face-selected' : this.marks.colors.get(faceKey(face)) ?? null));
+  }
+
+  toggleFace(face, adds) {
+    const key = faceKey(face), wasSelected = this.selected.some((other) => faceKey(other) === key);
+    const rest = this.selected.filter((other) => faceKey(other) !== key);
+    if (adds) this.select(wasSelected ? rest : [...rest, face]);
+    else this.select(wasSelected && !rest.length ? [] : [face]);
+  }
+
+  showLabels() {
+    const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
+    if (this.result.shown) return this.view.setLabels(shows ? this.result.labels : []);
+    const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
+    // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
+    this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
+  }
+
+  // ---- 화면 모양 ----
+
+  async readLook() {
+    this.showLook(await call('ui_read', this.opensDefaultLook ? { default: true } : {}));
+  }
+
+  showLook(look) {
+    this.look = look;
+    this.layout.apply(look.layout);
+    this.view.show(look.layout.view);
+    this.showLabels();
+    this.showTools();
+    if (!this.opensDefaultLook) this.loadTheme();
+    if (look.problems.length) this.notice(`화면 모양 파일에 틀린 값이 있어 처음 값으로 보입니다: ${look.problems.map(({ where, message }) => `${where} — ${message}`).join(' / ')}`, true);
+    this.tell('look');
+  }
+
+  // 새 CSS를 다 읽은 뒤에 바꿔서, 색이 깜박이지 않게 한다.
+  loadTheme() {
+    const turn = this.themeTurn = (this.themeTurn ?? 0) + 1;
+    const fresh = make('link', { rel: 'stylesheet', href: `/ui/theme.css?${Date.now()}-${turn}` });
+    fresh.addEventListener('load', () => {
+      if (turn !== this.themeTurn) return fresh.remove();
+      byId('own-theme').remove();
+      fresh.id = 'own-theme';
+      document.documentElement.removeAttribute('style');
+      this.view.refreshTheme();
+    });
+    byId('own-theme').after(fresh);
+  }
+
+  // 색을 고르는 동안 저장하기 전에 먼저 보인다.
+  previewTheme(name, value) {
+    document.documentElement.style.setProperty(`--${name}`, value);
+    this.view.refreshTheme();
+  }
+
+  async editLook(changes) {
+    if (this.opensDefaultLook) {
+      this.notice('처음 모양으로 연 화면에서는 모양을 저장하지 않습니다.', true);
+      return this.readLook();
+    }
+    try {
+      const look = await call('ui_edit', { ...changes, author: 'gui' });
+      this.showLook(look);
+      return look;
+    } catch (error) {
+      this.fail(error);
+      await this.readLook().catch(() => {});
+    }
+  }
+
+  // ---- 위쪽 단추 ----
+
+  showTools() {
+    const { panels, view } = this.look.layout, tools = byId('tools');
+    const button = (text, onclick, pressed) => make('button', { type: 'button', textContent: text, onclick, 'aria-pressed': pressed });
+    const toggle = (text, name) => button(text, () => this.editLook({ layout: { view: { [name]: !view[name] } } }), String(view[name]));
+    const hidden = Object.entries(panels).filter(([name, panel]) => panel.hidden && name !== 'look' && !this.layout.absent.has(name));
+    tools.replaceChildren(
+      button('맞추기', () => this.view.fit()),
+      ...[['비스듬히', 'corner'], ['앞', 'front'], ['오른쪽', 'right'], ['위', 'top']].map(([text, name]) => button(text, () => this.view.look(name))),
+      make('span', { className: 'gap' }), toggle('모서리', 'edges'), toggle('면 이름표', 'labels'), make('span', { className: 'gap' }),
+      ...hidden.map(([name, panel]) => button(`${panel.title} 열기`, () => this.editLook({ layout: { panels: { [name]: { hidden: false } } } }))),
+      button('화면 바꾸기', () => this.editLook({ layout: { panels: { look: { hidden: !panels.look.hidden } } } }), String(!panels.look.hidden)));
+  }
+
+  async start() {
+    const pick = (face, event) => { if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
+    this.messageBox = make('p', { className: 'message' });
+    this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
+    this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
+    byId('view').append(this.messageBox);
+    this.message('왼쪽 목록에서 부품을 고르십시오.');
+    this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
+    const look = await call('ui_read', { default: this.opensDefaultLook });
+    await Promise.all(Object.keys(look.layout.panels).map(async (name) => {
+      const panel = await import(`./panels/${name}.js`);
+      panel.show(this.layout.add(name), this);
+    }));
+    this.showLook(look);
+    this.model.showPanels();
+    if (this.opensDefaultLook) {
+      this.notice('처음 모양으로 열었습니다. 바꾼 모양은 그대로 남아 있습니다.', false,
+        make('button', { type: 'button', textContent: '내 모양으로 열기', onclick: () => this.leaveDefaultLook() }),
+        make('button', { type: 'button', textContent: '처음 모양으로 바꾸기', onclick: () => call('ui_edit', { reset: true, author: 'gui' }).then(() => this.leaveDefaultLook(), (error) => this.fail(error)) }));
+    } else {
+      watch(look.files, () => this.readLook());
+    }
+    const file = new URLSearchParams(location.search).get('file');
+    if (file) await this.open(file);
+  }
+
+  leaveDefaultLook() {
+    const address = new URL(location);
+    address.searchParams.delete('look');
+    location.href = address;
+  }
+}
+
+const app = new App();
+app.start().catch((error) => app.fail(error));
+window.nuri = app; // 자동 시험과 브라우저 콘솔에서 쓴다.

@@ -103,11 +103,12 @@ function next_resistance(history, flow::Float64, part::PartState, resistance::Fl
 end
 
 """
-    SteadyCircuit(system, name; method, first_time_s=100.0, tolerance=1e-5)
+    SteadyCircuit(system, name; method, first_time_s=100.0, tolerance=1e-5, frozen_time_s=nothing)
 
 1D 회로 `system` (`NuriSystem.BlockSystem`)의 정상 상태를 푼다. `name`은 회로 안 `ExternalPartTL`의 이름이다
 (`nothing`이면 하나뿐인 부품을 고른다). 시간을 전진하고, 마지막 절반 동안 부품의 유량, 압력 강하, 온도가
 `tolerance`보다 적게 변하면 정상으로 본다. 아니면 시간을 4배로 늘려 다시 푼다.
+`frozen_time_s`를 주면 입력 신호를 그 시각의 값으로 고정한다. 그때 회로의 마지막 상태는 `final_state`에 남는다.
 """
 mutable struct SteadyCircuit{M}
     system::NuriSystem.BlockSystem
@@ -117,10 +118,13 @@ mutable struct SteadyCircuit{M}
     method::M
     end_time_s::Float64
     tolerance::Float64
+    frozen_time_s::Union{Nothing, Float64}
+    final_state::Vector{Float64}
     result::Union{Nothing, NuriSystem.SimulationResult}
 end
 
-function SteadyCircuit(system::NuriSystem.BlockSystem, name=nothing; method, first_time_s::Real=100.0, tolerance::Real=1e-5)
+function SteadyCircuit(system::NuriSystem.BlockSystem, name=nothing; method, first_time_s::Real=100.0, tolerance::Real=1e-5,
+                       frozen_time_s=nothing)
     found = [(block_name, block, part_name, part) for (block_name, block) in zip(system.names, system.blocks) if block isa NuriNetwork.NetworkBlock
              for (part_name, part) in NuriNetwork.external_parts(block) if name === nothing || part_name == name]
     if length(found) != 1
@@ -129,7 +133,8 @@ function SteadyCircuit(system::NuriSystem.BlockSystem, name=nothing; method, fir
     end
     block_name, block, part_name, part = only(found)
     place = findfirst(==(part_name), block.names)
-    return SteadyCircuit(system, part, block_name, first(block.views[place].outputs), method, Float64(first_time_s), Float64(tolerance), nothing)
+    return SteadyCircuit(system, part, block_name, first(block.views[place].outputs), method, Float64(first_time_s), Float64(tolerance),
+                         frozen_time_s, Float64[], nothing)
 end
 
 const LONGEST_CIRCUIT_TIME_S = 1e8
@@ -142,8 +147,8 @@ const LONGEST_CIRCUIT_TIME_S = 1e8
 function solve_steady_circuit!(circuit::SteadyCircuit; law...)
     NuriNetwork.set_external_part!(circuit.part; law...)
     while true
-        result = NuriSystem.simulate(circuit.system, circuit.method; t_end=circuit.end_time_s, n_steps=2)
-        middle, final = (circuit_state(circuit, result, index) for index in 2:3)
+        result = run_circuit!(circuit)
+        middle, final = (circuit_state(circuit, view(result.outputs[circuit.block_name], :, index)) for index in 2:3)
         if is_settled(middle, final, circuit.tolerance)
             circuit.result = result
             return final
@@ -155,11 +160,23 @@ function solve_steady_circuit!(circuit::SteadyCircuit; law...)
     end
 end
 
-function circuit_state(circuit::SteadyCircuit, result, index::Integer)
-    mass_flow, inlet, outlet, inlet_pressure, outlet_pressure =
-        view(result.outputs[circuit.block_name], circuit.first_output .+ (0:4), index)
-    return CircuitState(mass_flow, inlet, outlet, inlet_pressure, outlet_pressure)
+# 회로를 `end_time_s`까지 풀고 처음, 가운데, 끝의 출력을 남긴다.
+function run_circuit!(circuit::SteadyCircuit)
+    if circuit.frozen_time_s === nothing
+        return NuriSystem.simulate(circuit.system, circuit.method; t_end=circuit.end_time_s, n_steps=2)
+    end
+    times = [0.0, circuit.end_time_s / 2, circuit.end_time_s]
+    stepper = NuriSystem.SystemStepper(circuit.system, circuit.method; t_end=times[3], first_stop_s=times[2], frozen_time_s=circuit.frozen_time_s)
+    samples = [NuriSystem.system_outputs(stepper)]
+    for stop in times[2:3]
+        push!(samples, NuriSystem.system_outputs(NuriSystem.advance_system!(stepper, stop)))
+    end
+    circuit.final_state = copy(stepper.state)
+    return NuriSystem.collect_outputs(circuit.system, times, samples)
 end
+
+# 회로 블록의 출력에서 부품의 값을 읽는다.
+circuit_state(circuit::SteadyCircuit, outputs::AbstractVector) = CircuitState(outputs[circuit.first_output .+ (0:4)]...)
 
 function is_settled(middle::CircuitState, final::CircuitState, tolerance::Float64)
     drop(state) = state.inlet_pressure_Pa - state.outlet_pressure_Pa

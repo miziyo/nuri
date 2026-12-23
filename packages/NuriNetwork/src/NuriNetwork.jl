@@ -165,7 +165,7 @@ export ThermalLiquid, ThermalLiquidEnergy, THERMAL_LIQUID_ENERGY_SUFFIX, Thermal
     PressureSourceTL, FlowRateSourceTL, FlowRateSensorTL, PressureTemperatureSensorTL,
     ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals,
     PipeTL, TranslationalMechanicalConverterTL, RotationalMechanicalConverterTL,
-    ExternalPartTL, set_external_part!, external_parts
+    ExternalPartTL, set_external_part!, ramp_external_part!, external_parts
 export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, ReservoirG, CapG,
     InfiniteFlowResistanceG, FlowResistanceG, LocalRestrictionG, ConstantVolumeChamberG, PressureSourceG,
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,

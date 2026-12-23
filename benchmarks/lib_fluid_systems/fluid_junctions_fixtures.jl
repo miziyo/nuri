@@ -235,21 +235,24 @@ const CROSS_JUNCTION_PROBE_KEYWORDS = (area_main_m2=0.01, area_side_m2=0.004, en
     colliding_turning_loss=[0.91, 0.92])
 
 """
-    build_cross_junction_system(junction, flows)
+    build_cross_junction_system(junction, flows; reservoir_port=4)
 
-십자 접합부 회로다. A, B, C로 들어가는 ṁ (flows)을 유량원이 정하고, D는 대기압 저장조다.
-출력은 (p_A − p_D, p_B − p_D, p_C − p_D) [Pa]다.
+십자 접합부 회로다. 대기압 저장조 포트 (기본 D) 밖의 세 포트로 들어가는 ṁ (flows, 포트 순서)을 유량원이 정한다.
+출력은 그 세 포트의 p_X − p_저장조 [Pa]다.
 """
-function build_cross_junction_system(junction, flows)
+function build_cross_junction_system(junction, flows; reservoir_port=4)
+    names = ("a", "b", "c", "d")
+    driven = [names[port] for port in 1:4 if port != reservoir_port]
+    common = names[reservoir_port]
     network = PhysicalNetwork()
     add_component!(network, "reservoir", ReservoirIL(), "z")
-    for name in ("a", "b", "c")
+    for name in driven
         add_component!(network, "source_$name", FlowRateSourceIL(), "z", name)
     end
-    add_component!(network, "junction", junction, "a", "b", "c", "d")
-    add_component!(network, "reservoir_d", ReservoirIL(), "d")
-    for name in ("a", "b", "c")
-        add_component!(network, "sensor_$name", PressureSensorIL(), name, "d")
+    add_component!(network, "junction", junction, names...)
+    add_component!(network, "reservoir_$common", ReservoirIL(), common)
+    for name in driven
+        add_component!(network, "sensor_$name", PressureSensorIL(), name, common)
     end
     system = BlockSystem()
     add_block!(system, "net", NetworkBlock(network))

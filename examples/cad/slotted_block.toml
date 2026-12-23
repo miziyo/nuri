@@ -1,0 +1,35 @@
+# 150 예제: 양 끝이 둥근 홈 (원호)과 바닥이 있는 구멍을 판 블록.
+[model]
+name = "slotted_block"
+
+[parameters]
+slot_radius = "6 mm"
+slot_depth = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-40 mm", "-20 mm"], size = ["80 mm", "40 mm"] }
+distance = "25 mm"
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "slot_depth"
+lines = [
+  { id = "front", to = ["15 mm", "-slot_radius"] },
+  { id = "right", to = ["15 mm", "slot_radius"], through = ["15 mm + slot_radius", 0] },
+  { id = "rear",  to = ["-15 mm", "slot_radius"] },
+  { id = "left",  to = ["-15 mm", "-slot_radius"], through = ["-15 mm - slot_radius", 0] },
+]
+
+[[feature]]
+id = "pin"
+type = "hole"
+face = "body.side.right"
+diameter = "5 mm"
+depth = "8 mm"
+at = [[0, "10 mm"]]

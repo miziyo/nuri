@@ -1,0 +1,25 @@
+{
+  "layout": {
+    "panels": {
+      "files": {
+        "hidden": true
+      },
+      "faces": {
+        "hidden": true
+      },
+      "conditions": {
+        "hidden": true
+      },
+      "settings": {
+        "hidden": true
+      },
+      "selection": {
+        "area": "float",
+        "x": 16,
+        "y": 60,
+        "width": 260,
+        "height": 220
+      }
+    }
+  }
+}

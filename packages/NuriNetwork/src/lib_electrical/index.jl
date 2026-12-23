@@ -498,3 +498,10 @@ include("nonlinear_transformers.jl")
 include("case_registry_311v.jl")
 
 export NonlinearTransformer, ThreeWindingNonlinearTransformer
+
+# 작업 311x: H-Bridge, Average-Value Voltage Source Converter (Three-Phase) (3상 변압기 포화는 transformers_three_phase.jl).
+include("h_bridge.jl")
+include("average_value_vsc.jl")
+include("case_registry_311x.jl")
+
+export HBridge, AverageValueVoltageSourceConverterThreePhase
