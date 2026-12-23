@@ -18,6 +18,21 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
             params["material"]["density"] = 7800.0
             params["mesh"] = Dict{String, Any}("element_size" => 0.01)
             solid3d_modal_summary(run_solid3d_modal_case(NuriCore.Case("precompile", "solid3d_modal", params)))
+            # 흔들리는 하중의 응답도 같은 판으로 번역해 둔다.
+            params["analysis"] = Dict{String, Any}("frequency_range" => [10.0, 1000.0], "damping_ratio" => 0.02)
+            params["point"] = Any[Dict{String, Any}("position" => [0.05, 0.0, 0.0])]
+            solid3d_harmonic_summary(run_solid3d_harmonic_case(NuriCore.Case("precompile", "solid3d_harmonic", params)))
+            # 접촉 해석: 억지 끼운 고리 두 개
+            params = Dict{String, Any}(
+                "geometry" => Dict{String, Any}("step" => joinpath(dirname(step), "press_fit.step")),
+                "material" => Dict{String, Any}("youngs_modulus" => 200e9, "poisson_ratio" => 0.3),
+                "mesh" => Dict{String, Any}("element_size" => 0.01),
+                "part" => Any[Dict{String, Any}("solid" => 1, "name" => "inner"), Dict{String, Any}("solid" => 2, "name" => "outer")],
+                "fixed" => Any[Dict{String, Any}("faces" => Any[3, 9], "components" => Any["x"]),
+                               Dict{String, Any}("faces" => Any[5, 11], "components" => Any["y"]),
+                               Dict{String, Any}("faces" => Any[4, 10], "components" => Any["z"])],
+                "contact" => Any[Dict{String, Any}("parts" => Any["inner", "outer"], "type" => "frictionless")])
+            solid3d_contact_summary(run_solid3d_contact_case(NuriCore.Case("precompile", "solid3d_contact", params)))
         end
     end
 end

@@ -26,6 +26,7 @@ include("cylinder_cushion_tl.jl")
 include("air_muscle.jl")
 include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
+include("partially_filled_pipe.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -44,6 +45,7 @@ export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
+export PartiallyFilledPipeIL, partially_filled_pipe_friction
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL

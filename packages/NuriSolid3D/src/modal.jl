@@ -7,6 +7,7 @@
 - `problem`: 푼 문제.
 - `frequencies_hz`: 고유 진동수 f (Hz), 작은 것부터. 강체 모드 (고정이 모자라 통째로 움직임)는 넣지 않는다.
 - `modes`: 모드 모양 φ (열마다 하나, 절점 자유도). 형상 안의 가장 큰 |φ|가 1이다.
+- `modal_masses_kg`: 모드마다 φᵀ M φ (kg).
 - `effective_mass_fraction`: 모드 × 방향 (x, y, z). 바닥을 그 방향으로 흔들 때 그 모드가 맡는 질량의 비율이다.
 - `mass_kg`: 전체 질량.
 - `rigid_mode_count`: 강체 모드의 수.
@@ -16,6 +17,7 @@ struct ModalResult
     problem::SolidProblem
     frequencies_hz::Vector{Float64}
     modes::Matrix{Float64}
+    modal_masses_kg::Vector{Float64}
     effective_mass_fraction::Matrix{Float64}
     mass_kg::Float64
     rigid_mode_count::Int
@@ -57,7 +59,10 @@ end
 
 질량 행렬 M (kg). 걸린 절점을 없앤 행렬 Tᵀ M T이고, 자리는 `assemble_reduced`의 강성과 같다.
 """
-function assemble_mass(problem::SolidProblem)
+assemble_mass(problem::SolidProblem) = assemble_volume_matrix(problem, problem.material.density_kg_m3)
+
+# ∫_Ω c N_a N_b dV를 세 성분에 똑같이 넣은 행렬. c가 밀도면 질량, 단위 부피마다의 스프링 상수면 약한 스프링이다.
+function assemble_volume_matrix(problem::SolidProblem, coefficient::Real)
     mesh = problem.mesh
     element_nodes_of, couplings, free_count = free_element_nodes(mesh)
     mass = stiffness_pattern(element_nodes_of, free_count)
@@ -74,7 +79,7 @@ function assemble_mass(problem::SolidProblem)
             element = mesh.active_elements[position]
             full_rule = mesh.state[element] == :inside ? nothing : full_rules[mesh.elements[element].level]
             # 질량은 세 성분에 똑같이 들어가고 성분끼리는 섞이지 않는다.
-            block = kron(element_mass(problem.rules[position], full_rule, problem.material.density_kg_m3, alpha), Matrix{Float64}(I, 3, 3))
+            block = kron(element_mass(problem.rules[position], full_rule, coefficient, alpha), Matrix{Float64}(I, 3, 3))
             coupling = couplings[position]
             blocks[slot] = coupling === nothing ? block : transpose(coupling) * block * coupling
         end
@@ -137,11 +142,13 @@ function solve_modes(problem::SolidProblem; mode_count::Integer=6, loaded_state:
     mass_kg = dot(view(directions, :, 1), view(mass_directions, :, 1))
     effective_fraction = (transpose(vectors) * mass_directions) .^ 2 ./ mass_kg
     modes = free_map === nothing ? vectors : free_map * vectors
+    modal_masses_kg = ones(size(modes, 2))
     for column in axes(modes, 2)
         amplitude, _ = largest_physical_displacement(problem, view(modes, :, column))
         modes[:, column] ./= amplitude
+        modal_masses_kg[column] = 1 / amplitude^2
     end
-    return ModalResult(problem, sqrt.(pairs.values[elastic]) ./ (2 * pi), modes, effective_fraction, mass_kg, rigid_count, pairs.iterations)
+    return ModalResult(problem, sqrt.(pairs.values[elastic]) ./ (2 * pi), modes, modal_masses_kg, effective_fraction, mass_kg, rigid_count, pairs.iterations)
 end
 
 const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness is not positive), so it has no natural frequencies; reduce the load"
