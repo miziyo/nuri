@@ -17,7 +17,7 @@
 - **Nuri** (임시 이름): 순수 Julia로 만드는 CAD/CAE/CFD 모노레포다. 저장소는 **공개**다.
 - 패키지 (`packages/`):
   - 1D: NuriCore, NuriODE, NuriSystem, NuriNetwork (Simscape 블록), NuriHeat.
-  - 3D: NuriGeometry (SDF 형상), NuriGrid3D (옥트리, 잘린 칸), NuriHeat3D, NuriSolid3D, NuriFlow3D, NuriMultibody.
+  - 3D: NuriGeometry (SDF 형상), NuriGrid3D (옥트리, 잘린 칸), NuriHeat3D, NuriSolid3D, NuriFlow3D, NuriMultibody, NuriCrash (바깥 솔버 연결).
 - 1D 목표: Simscape 1D 블록 전체를 Simulink보다 빠르고 정확하게 구현한다. 지금은 **기능 먼저** 단계다. 속도는 블록을 모두 만든 뒤 개선 목록에서 한다.
 - 3D 목표 (2026-12-17 사용자 의도): 해석 지식이 없는 사람도 쓰는 툴. 설정마다 "자동" 체크가 있고, 켜면 툴이 값과 이유를 보여 준다. 격자는 사용자에게 숨긴다 (옥트리 배경 격자 + 몰입·잘린 경계).
 - 블록 재고표: `docs/simscape-inventory.csv` (블록마다 `benchmark` 열을 채운다).
@@ -76,6 +76,7 @@
 | 124 | 케이스를 실행할 때의 컴파일 시간 줄이기 (2026-12-23) | NuriGeometry, NuriHeat3D, NuriSolid3D, NuriFlow3D | `nuri.jl run` 전체 시간: 관과 통 83 → 19초, 구멍 뚫린 판 열전도 37 → 10초, 구조 50 → 12초. 출력은 같음 |
 | 125 | 유동: 내부 유동의 온도와 벽 열전달 (2026-12-23) | NuriFlow3D | 원형 관의 출구 온도 오차 Pe 20에서 0.3 %, Pe 200에서 1.8 % 안 (지름에 칸 16개). 누셀 수 이론값과 −2.3 % 안 |
 | 126 | 유체와 고체를 이은 열전달 (2026-12-23) | NuriCoupling3D (새 패키지), NuriFlow3D, NuriHeat3D | 두꺼운 벽을 가진 관: 출구 온도 오차 Pe 20에서 0.5 %, Pe 200에서 2 % 안. 냉각판 예제 `examples/coupling3d/cooling_plate.toml` |
+| 130 | 충돌 해석: 따로 설치한 바깥 솔버 OpenCourant 연결, 솔버 `crash3d` (2026-12-23) | NuriCrash (새 패키지) | 각관 격자 확인: 요소 2.5 mm와 2 mm의 평균 힘 0.5 % 차이. 실험 US-1의 평균 힘과 +6 % (시편 하나) |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -222,6 +223,18 @@
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
+
+#### 충돌 해석 이어서 하기 (작업 130 다음, 2026-12-23)
+
+먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/130-crash-opencourant.md`.
+
+- 지금 되는 것: 각관이 벽에 부딪히는 문제 하나. 예: `examples/crash3d/box_tube_impact.toml`. 코드: `packages/NuriCrash/`.
+- 클라우드 준비: GitHub 릴리스의 `OpenCourant_linux64.zip`을 저장소 밖에 풀고, `exec/*`에 실행 권한을 주고, `NURI_OPENCOURANT_PATH`를 정한다. opencourant.org는 클라우드에서 막힐 수 있다. GitHub 릴리스는 받아진다.
+- OpenCourant, hm_reader, h3d 파일과 OpenCourant의 시험 모델을 저장소에 넣지 않는다.
+- 요소는 접힘 하나 (1.966 t^(1/3) b^(2/3))에 12개를 쓴다. 7개면 힘이 19 % 크게 나온다.
+- 카드의 칸 형식은 배포의 `hm_cfg_files/config/CFG/radioss*/`에 있다.
+- 다음 작업: 1) STEP 부품의 충돌용 격자 (Gmsh를 바깥 프로그램으로), 2) 다른 실험과 비교, 3) Windows 실행.
+- 솔버를 더하고 바꾸는 공통 틀은 아직 설계하지 않았다. 지금은 `AbstractCrashSolver`의 아래 형 하나다.
 
 ### 열린 질문
 
