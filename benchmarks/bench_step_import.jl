@@ -66,6 +66,18 @@ const PLATE_VOLUME_M3 = 0.1 * 0.06 * 0.01 - pi * 0.008^2 * 0.01
         @test wrong_signs == 0
     end
 
+    # C5. 거울 배치 모형과 면만 있는 모형: 부피와 넓이가 OpenCASCADE와 0.1 % 안 (작업 118).
+    # OpenCASCADE는 직접 만든 파일의 거울 복사본을 읽지 못한다. 그래서 파일을 만들 때 쓴 형상의 값을 쓴다 (거울 복사는 넓이가 같다).
+    for (name, volume_m3, area_m2) in (("mirrored_pair", 2.82230262445639e-5, 2 * 4.179207695358861e-3),
+                                       ("loose_faces", 1.36315131222816e-5, 4.555207695358861e-3))
+        model = read_step_model(joinpath(REFERENCE_DIRECTORY, name * ".step"))
+        volume_error = abs(sum(enclosed_volume, model.solids) / volume_m3 - 1)
+        area_error = abs(sum(placed -> surface_area(placed.solid), model.solids) / area_m2 - 1)
+        @printf("STEP C5 %s volume_error=%.2e area_error=%.2e\n", name, volume_error, area_error)
+        @test volume_error <= 1e-3
+        @test area_error <= 1e-3
+    end
+
     # C4. STEP 판의 옥트리 잘린 칸 부피와 해석해. 허용 상대 오차 5e-3.
     plate = read_step(PLATE_STEP)
     domain = BoundingBox((-0.06, -0.04, -0.01), (0.06, 0.04, 0.01))

@@ -251,6 +251,123 @@ function initial_breaks(curve::PolylineCurve, t0::Float64, t1::Float64)
     return vcat(t0, inner, t1)
 end
 
+"""
+    CurvePiece(curve, first_parameter, last_parameter)
+
+곡선의 한 부분. 끝 값이 시작 값보다 작으면 거꾸로 간다.
+"""
+struct CurvePiece
+    curve::StepCurve
+    first_parameter::Float64
+    last_parameter::Float64
+end
+
+piece_parameter(piece::CurvePiece, fraction::Float64) =
+    piece.first_parameter + (piece.last_parameter - piece.first_parameter) * fraction
+piece_point(piece::CurvePiece, fraction::Float64) = curve_point(piece.curve, piece_parameter(piece, fraction))
+reverse_piece(piece::CurvePiece) = CurvePiece(piece.curve, piece.last_parameter, piece.first_parameter)
+
+"""
+    CompositeCurve(pieces)
+
+차례로 이어 붙인 곡선 (COMPOSITE_CURVE). t의 정수 부분은 조각 번호 − 1, 나머지는 조각 안의 비율이다.
+끝이 시작점과 같으면 닫힌 곡선이고 주기는 조각 수다.
+"""
+struct CompositeCurve <: StepCurve
+    pieces::Vector{CurvePiece}
+    closed::Bool
+end
+
+function CompositeCurve(pieces::Vector{CurvePiece})
+    first_point = piece_point(pieces[1], 0.0)
+    last_point = piece_point(pieces[end], 1.0)
+    size_m = maximum(norm3(sub3(piece_point(piece, fraction), first_point)) for piece in pieces for fraction in (0.25, 0.5, 1.0))
+    return CompositeCurve(pieces, norm3(sub3(last_point, first_point)) <= COMPOSITE_CLOSING_RATIO * size_m)
+end
+
+# 조각의 끝점은 CAD의 모델 허용 오차만큼 어긋날 수 있다.
+const COMPOSITE_CLOSING_RATIO = 1e-5
+
+curve_period(curve::CompositeCurve) = curve.closed ? Float64(length(curve.pieces)) : 0.0
+
+# 조각과 그 안의 비율
+function locate_piece(curve::CompositeCurve, t::Float64)
+    place = wrap_parameter(t, 0.0, curve_period(curve))
+    number = clamp(floor(Int, place) + 1, 1, length(curve.pieces))
+    return curve.pieces[number], place - (number - 1)
+end
+
+function curve_point(curve::CompositeCurve, t::Float64)
+    piece, fraction = locate_piece(curve, t)
+    return piece_point(piece, clamp(fraction, 0.0, 1.0))
+end
+
+function curve_parameter(curve::CompositeCurve, p::Point3)
+    best_parameter = 0.0
+    best_distance = Inf
+    for (number, piece) in enumerate(curve.pieces)
+        width = piece.last_parameter - piece.first_parameter
+        offset = curve_parameter(piece.curve, p) - piece.first_parameter
+        period = curve_period(piece.curve)
+        if period > 0
+            offset = width > 0 ? mod(offset, period) : -mod(-offset, period)
+        end
+        for fraction in (clamp(offset / width, 0.0, 1.0), 0.0, 1.0)
+            distance = norm3(sub3(piece_point(piece, fraction), p))
+            if distance < best_distance
+                best_distance = distance
+                best_parameter = number - 1 + fraction
+            end
+        end
+    end
+    return best_parameter
+end
+
+function initial_breaks(curve::CompositeCurve, t0::Float64, t1::Float64)
+    breaks = [t0, t1]
+    for shift in (0.0, curve_period(curve)), (number, piece) in enumerate(curve.pieces)
+        lo, hi = minmax(piece.first_parameter, piece.last_parameter)
+        for inner in initial_breaks(piece.curve, lo, hi)
+            t = number - 1 + (inner - piece.first_parameter) / (piece.last_parameter - piece.first_parameter) + shift
+            if t0 < t < t1
+                push!(breaks, t)
+            end
+        end
+    end
+    return sort!(unique(breaks))
+end
+
+"""
+    OffsetCurve(base, distance_m, reference_direction)
+
+간격 띄운 곡선 (OFFSET_CURVE_3D) C(t) = B(t) + d (V × T)/|V × T|. V는 기준 방향, T는 바탕 곡선의 접선이다.
+"""
+struct OffsetCurve <: StepCurve
+    base::StepCurve
+    distance_m::Float64
+    reference_direction::Point3
+end
+
+curve_period(curve::OffsetCurve) = curve_period(curve.base)
+initial_breaks(curve::OffsetCurve, t0::Float64, t1::Float64) = initial_breaks(curve.base, t0, t1)
+
+function curve_point(curve::OffsetCurve, t::Float64)
+    side = cross3(curve.reference_direction, curve_tangent(curve.base, t))
+    return add3(curve_point(curve.base, t), scale3(side, curve.distance_m / norm3(side)))
+end
+
+curve_parameter(curve::OffsetCurve, p::Point3) = closest_curve_parameter(curve, t -> norm3(sub3(curve_point(curve, t), p)), p, nothing)
+
+# 접선 벡터 (크기는 상관없다). 해석식이 없는 곡선은 중심 차분으로 구한다.
+curve_tangent(curve::LineCurve, t::Float64) = curve.direction
+curve_tangent(curve::BSplineCurve, t::Float64) = curve_derivatives(curve, t)[2]
+curve_tangent(curve::StepCurve, t::Float64) = sub3(curve_point(curve, t + 1e-5), curve_point(curve, t - 1e-5))
+function curve_tangent(curve::CompositeCurve, t::Float64)
+    piece, fraction = locate_piece(curve, t)
+    tangent = curve_tangent(piece.curve, piece_parameter(piece, fraction))
+    return piece.last_parameter > piece.first_parameter ? tangent : scale3(tangent, -1.0)
+end
+
 # 현의 처짐이 현 길이의 이 비율보다 크면 나눈다. 원호에서 처짐/현 = tan(φ/4)/2이므로 φ ≈ 16°에 해당한다.
 # 허용 오차보다 작은 필렛과 구멍도 모양을 유지하게 하는 기준이다.
 const MAX_SAG_RATIO = 0.035
