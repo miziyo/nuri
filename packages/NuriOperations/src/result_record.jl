@@ -229,9 +229,21 @@ function unit_of_name(name::AbstractString)
 end
 
 function result_quantities(result::NuriFlow3D.FlowCaseResult)
-    found = [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]
+    found = [internal_flow_extremes(result.simulation); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
     push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
     return found
+end
+
+internal_flow_extremes(simulation) = JsonRecord[]
+
+function internal_flow_extremes(simulation::NuriFlow3D.AbstractInternalFlow)
+    speed_m_s, point = NuriFlow3D.fastest_point(simulation)
+    fastest = quantity("max_speed", speed_m_s, "m/s"; location=point)
+    if length(simulation.openings) < 2
+        return [fastest]
+    end
+    pressures_pa = [NuriFlow3D.port_pressure(simulation, number) for number in eachindex(simulation.openings)]
+    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note="포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"), fastest]
 end
 
 function result_warnings(result::NuriFlow3D.FlowCaseResult)

@@ -19,6 +19,8 @@ function register_solver_operations!()
          InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_inspect; read_only=true))
     register_operation!(Operation("material_list", "재질 표를 본다: 영률, 푸아송 비, 밀도, 항복 강도, 열전도율, 비열, 값의 출처. 케이스에 적을 재질을 모르면 여기서 고른다.",
         [InputField("search", :string, "이름이나 설명에 든 글")], material_list; read_only=true))
+    register_operation!(Operation("fluid_list", "유체 표를 본다: 밀도, 동점성 계수, 열전도율, 비열과 값의 출처. 유동 케이스에 적을 유체를 모르면 여기서 고른다.",
+        [InputField("search", :string, "이름이나 설명에 든 글")], fluid_list; read_only=true))
 end
 
 function register_case_operations!()

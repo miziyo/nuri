@@ -47,7 +47,11 @@ function start_from!(simulation::InternalOctreeSimulation, previous::InternalOct
     end
     for number in findall(grid.active_cells)
         level, cell = grid.cells[number]
-        simulation.pressure[number] = pressure_at(previous, cell_center(level_grid(grid, level), cell))
+        # 벽 속의 칸을 섞지 않은 압력. 읽을 칸이 없으면 처음 압력을 그대로 둔다.
+        pressure_pa = fluid_pressure(previous, cell_center(level_grid(grid, level), cell))
+        if pressure_pa !== nothing
+            simulation.pressure[number] = pressure_pa / previous.density
+        end
     end
     for (opening, old) in zip(simulation.openings, previous.openings)
         opening.boundary_pressure = old.boundary_pressure
