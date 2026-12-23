@@ -21,10 +21,10 @@ end
 - `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
 - `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
 - `steady`: 정상이면 `HeatSolution`, 비정상이면 `nothing`. `mesh_settings`: 처음 격자의 설정.
-- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`.
+- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`. `time_step_change`: 시간 간격을 두 배로 했을 때의 변화 (재지 않았으면 `nothing`).
 - `goal`: 목표값 계산 (목표가 없으면 `nothing`). `adaptive_steps`: 목표 기준 세분화 단계 기록.
 - `defeaturing`: `DefeaturingPlan` (목표가 없거나 꺼졌으면 `nothing`).
-- `probe_names`, `probe_values_K`: 측정점 이름과 온도.
+- `probe_names`, `probe_points_m`, `probe_values_K`: 측정점의 이름, 자리, 온도 (비정상이면 끝 시각).
 - `decisions`: 판단 기록.
 """
 struct Heat3DCaseResult
@@ -33,10 +33,12 @@ struct Heat3DCaseResult
     temperature_K::Vector{Float64}
     steady::Union{Nothing, HeatSolution}
     transient::Union{Nothing, TransientHeatResult}
+    time_step_change::Union{Nothing, TimeStepChange}
     goal::Union{Nothing, GoalEvaluation}
     adaptive_steps::Vector{AdaptiveStep}
     defeaturing::Union{Nothing, DefeaturingPlan}
     probe_names::Vector{String}
+    probe_points_m::Vector{NTuple{3, Float64}}
     probe_values_K::Vector{Float64}
     mesh_settings::Heat3DMeshSettings
     decisions::NuriCore.DecisionLog
@@ -231,7 +233,7 @@ fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa
 3. `[defeaturing]` (`mode` 기본 `"suggest"`, `feature_radius`, `tolerance` 기본 0.01):
    목표가 있으면 `plan_defeaturing_by_impact!`로 영향 기준 판단. 목표가 없으면 영향을 잴 수 없으므로 찾기만 하고 추천도 하지 않는다.
 4. 정상: `[mesh] goal_refinement` (자동: 목표가 있으면 켬)과 `goal_tolerance` (기본 0.01)로 `solve_goal_adaptive`.
-   비정상: 처음 격자에서 `[time] end_time`, `time_step`, `save_every`로 `solve_transient`.
+   비정상: 처음 격자에서 `[time] end_time`, `time_step`, `save_every`로 `solve_with_time_step!`.
 5. `[[probe]]` (`name`, `point`)의 온도를 잰다.
 """
 function run_heat3d_case(params::AbstractDict; transient::Bool=false)
@@ -271,15 +273,13 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     steps = AdaptiveStep[]
     evaluation = nothing
     solution = nothing
-    transient_result = nothing
+    transient_result, step_change = nothing, nothing
     if transient
         push!(log, NuriCore.SettingDecision("mesh.goal_refinement", false, :auto,
             "비정상 해석은 처음 격자를 그대로 씀 (목표 기준 세분화는 정상 해석만)"))
         time = required_entry(params, "time")
         space = Q1Space(problem, tree)
-        transient_result = solve_transient(problem, space; end_time_s=Float64(required_entry(time, "end_time")),
-                                           time_step_s=Float64(required_entry(time, "time_step")),
-                                           save_every=Int(get(time, "save_every", 1)))
+        transient_result, step_change = solve_with_time_step!(log, problem, space, time)
         temperature = transient_result.temperatures_K[end]
     else
         refine = NuriCore.decide_setting!(log, mesh_params, "goal_refinement"; name="mesh.goal_refinement") do
@@ -309,6 +309,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     end
 
     names = String[]
+    points = NTuple{3, Float64}[]
     values = Float64[]
     for entry in get(params, "probe", Any[])
         point = Tuple(Float64.(required_entry(entry, "point")))
@@ -318,9 +319,10 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
             throw(ArgumentError("probe '$(name)' at $(point) is outside the body"))
         end
         push!(names, name)
+        push!(points, point)
         push!(values, field[1])
     end
-    return Heat3DCaseResult(problem, space, temperature, solution, transient_result, evaluation, steps, plan, names, values, settings, log)
+    return Heat3DCaseResult(problem, space, temperature, solution, transient_result, step_change, evaluation, steps, plan, names, points, values, settings, log)
 end
 
 run_heat3d_steady_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=false)

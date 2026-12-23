@@ -44,6 +44,14 @@ function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=In
     while length(field.points) < LARGEST_FIELD_VERTICES && split_edges!((first, second) -> edge_length(first, second) > even_m, field)
     end
     sample_new_points!(field, sample)
+    refine_steep!(field, sample; limit=limit, smallest_m=smallest_m, starts_at_zero=starts_at_zero, refinements=refinements)
+    move_with_nearest!(field)
+    return field
+end
+
+# 이웃한 두 점의 값이 많이 다른 변을 나눈다.
+function refine_steep!(field::SurfaceField, sample; limit::Real=Inf, smallest_m::Real, starts_at_zero::Bool, refinements::Integer=8)
+    edge_length(first, second) = sqrt(sum(abs2, field.points[first] .- field.points[second]))
     for turn in 1:refinements
         lowest, highest = value_range(field)
         span = min(highest, limit) - (starts_at_zero ? 0.0 : lowest)
@@ -54,8 +62,12 @@ function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=In
         end
         sample_new_points!(field, sample)
     end
-    move_with_nearest!(field)
-    return field
+end
+
+function sample_again!(field::SurfaceField, sample)
+    empty!(field.values)
+    empty!(field.displacements_m)
+    sample_new_points!(field, sample)
 end
 
 # 값을 재지 못한 점 (지운 작은 특징의 면)은 가장 가까운 점의 변위로 함께 움직이게 한다. 값은 NO_VALUE로 둔다.
@@ -185,31 +197,59 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
                          volume=volume_record(inner, shape))
 end
 
-# 비정상 해석은 끝 시각의 온도를 그린다.
+# 비정상 해석의 안쪽 표본에 담을 수의 한도. 시각이 많으면 표본의 간격을 키운다.
+const LARGEST_INNER_VALUES = 3_000_000
+
+# 비정상이면 남긴 시각의 온도를 모두 쓴다. `temperature`와 `temperature_inside`는 끝 시각의 온도이고,
+# `temperature_times`와 `temperature_inside_times`는 시각마다의 온도를 차례로 이은 것이다 (`times_s`).
 function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, object)
     catalog = numbered_faces(case)
     if catalog === nothing
         return nothing
     end
-    space = result.space
-    function sample(point, normal)
-        temperature_K = NuriHeat3D.surface_temperature(space, result.temperature_K, point)
-        return temperature_K === nothing ? nothing : ((0.0, 0.0, 0.0), temperature_K)
+    space, transient = result.space, result.transient
+    frames = transient === nothing ? [result.temperature_K] : transient.temperatures_K
+    sample_frame(temperature_K) = function (point, normal)
+        value_K = NuriHeat3D.surface_temperature(space, temperature_K, point)
+        return value_K === nothing ? nothing : ((0.0, 0.0, 0.0), value_K)
     end
     smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
-    field = surface_field(catalog, sample; smallest_m=smallest_m, starts_at_zero=false)
-    lowest_K, highest_K = value_range(field)
+    # 갑자기 뜨거워진 면 옆은 처음에 온도가 가장 급히 바뀐다. 처음과 끝에 모두 맞게 나눈다.
+    field = surface_field(catalog, sample_frame(frames[min(2, end)]); smallest_m=smallest_m, starts_at_zero=false)
+    if transient !== nothing
+        sample_again!(field, sample_frame(frames[end]))
+        refine_steep!(field, sample_frame(frames[end]); smallest_m=smallest_m, starts_at_zero=false)
+    end
+    surface_K = surface_frames(field, space, frames)
+    lowest_K, highest_K = extrema(Iterators.filter(!=(Float32(NO_VALUE)), surface_K); init=(Inf, -Inf))
     shape = case_shape(case)
-    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperature(space, result.temperature_K, point), 1)
-    temperatures_K = inner_part(inner, 1)
+    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperatures(space, frames, point), length(frames);
+                          largest_count=min(LARGEST_INNER_COUNT, LARGEST_INNER_VALUES ÷ length(frames)))
     is_inside = vec(inner.distance_m) .<= 0
+    inner_K = [inner_part(inner, number) for number in eachindex(frames)]
     # 부품 안에서 열이 나면 안쪽이 표면보다 뜨겁다.
-    inner_lowest_K = min(lowest_K, minimum(temperatures_K[is_inside]; init=lowest_K))
-    inner_highest_K = max(highest_K, maximum(temperatures_K[is_inside]; init=highest_K))
-    return write_surface(folder, field, [field_arrays(field, "temperature"; moves=false); ["wall_distance" => vec(inner.distance_m), "temperature_inside" => temperatures_K]],
+    inner_lowest_K = minimum(values -> minimum(values[is_inside]; init=lowest_K), inner_K)
+    inner_highest_K = maximum(values -> maximum(values[is_inside]; init=highest_K), inner_K)
+    named_arrays = [field_arrays(field, "temperature"; moves=false); ["wall_distance" => vec(inner.distance_m), "temperature_inside" => inner_K[end]]]
+    if transient !== nothing
+        push!(named_arrays, "temperature_times" => vec(surface_K), "temperature_inside_times" => reduce(vcat, inner_K))
+    end
+    return write_surface(folder, field, named_arrays,
                          [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K),
                           record("name" => "temperature_inside", "unit" => "K", "lowest" => inner_lowest_K, "limit" => inner_highest_K)];
-                         volume=volume_record(inner, shape))
+                         volume=volume_record(inner, shape), times_s=transient === nothing ? nothing : transient.times_s)
+end
+
+# 표면의 점마다, 시각마다의 온도 (K). 열 하나가 시각 하나다.
+function surface_frames(field::SurfaceField, space, frames)
+    found_K = fill(Float32(NO_VALUE), length(field.points), length(frames))
+    Threads.@threads :greedy for vertex in eachindex(field.points)
+        values_K = NuriHeat3D.surface_temperatures(space, frames, field.points[vertex])
+        if values_K !== nothing
+            found_K[vertex, :] .= values_K
+        end
+    end
+    return found_K
 end
 
 # 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
@@ -229,9 +269,7 @@ function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, ob
     named_arrays = filter(entry -> entry.first ∉ ("von_mises", "displacement"), field_arrays(field, "von_mises"))
     for (mode, sampler) in enumerate(samplers)
         if mode > 1
-            empty!(field.values)
-            empty!(field.displacements_m)
-            sample_new_points!(field, sample_with(sampler))
+            sample_again!(field, sample_with(sampler))
             move_with_nearest!(field)
         end
         largest = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
@@ -294,13 +332,13 @@ function numbered_faces(case)
     end
 end
 
-# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (진동 모양에는 없다).
-function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing)
+# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (진동 모양에는 없다). `times_s`는 시간에 따라 변하는 값의 시각이다.
+function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing, times_s=nothing)
     bytes, arrays = array_bytes(named_arrays)
     write_whole(joinpath(folder, "view", "surface.bin"), bytes)
     write_whole(joinpath(folder, "view", "surface.json"),
                 json_text(record("origin_m" => field.origin_m, "arrays" => arrays, "vertex_count" => length(field.points),
-                                 "triangle_count" => length(field.triangles), "fields" => fields, "volume" => volume)))
+                                 "triangle_count" => length(field.triangles), "fields" => fields, "volume" => volume, "times_s" => times_s)))
     return nothing
 end
 
@@ -316,5 +354,5 @@ function result_field(project::Project, input)
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),
                   (name => stored[name] for name in ("origin_m", "arrays", "vertex_count", "triangle_count", "fields"))...,
-                  "volume" => get(stored, "volume", nothing))
+                  "volume" => get(stored, "volume", nothing), "times_s" => get(stored, "times_s", nothing))
 end
