@@ -2,13 +2,13 @@
 # 끝나면 행렬의 음의 피벗 수를 세어 빠뜨린 고윳값이 없는지 확인한다.
 
 """
-    SmallestEigenpairs
+    EigenPairs
 
-- `values`: 작은 것부터 늘어놓은 고윳값 λ.
-- `vectors`: 고유 벡터 φ (열마다 하나, φᵀ M φ = 1).
+- `values`: 찾은 고윳값.
+- `vectors`: 고유 벡터 φ (열마다 하나, φᵀ M φ = 1. 좌굴에서는 M 대신 K₀).
 - `iterations`: 부분 공간을 늘린 횟수.
 """
-struct SmallestEigenpairs
+struct EigenPairs
     values::Vector{Float64}
     vectors::Matrix{Float64}
     iterations::Int
@@ -21,7 +21,7 @@ const EIGEN_BLOCK_SIZE = 8
 const EIGEN_CLUSTER_GAP = 1e-4
 
 """
-    smallest_eigenpairs(solver, stiffness, mass, wanted; shift, tolerance=1e-7, max_iterations=300) -> SmallestEigenpairs
+    smallest_eigenpairs(solver, stiffness, mass, wanted; shift, tolerance=1e-7, max_iterations=300) -> EigenPairs
 
 A φ = λ M φ의 가장 작은 고윳값들. A (`stiffness`)는 대칭, M (`mass`)은 대칭이고 음이 아닌 행렬이며, 두 행렬은 같은 자리를 갖는다.
 `wanted(values)`는 지금까지 찾은 고윳값 (작은 순서)을 보고 몇 개가 필요한지 돌려준다.
@@ -51,11 +51,10 @@ function smallest_eigenpairs(solver::AbstractLinearSolver, stiffness::SparseMatr
     apply_inverse(block) = solve_factored(factorization, compact_mass * block)
 
     start_count = 0
-    # 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.
     function start_block()
         columns = start_count .+ (1:min(EIGEN_BLOCK_SIZE, N))
         start_count += length(columns)
-        return apply_inverse([sin(0.7 * column * row + 0.3 * column) for row in 1:N, column in columns])
+        return apply_inverse(sine_vectors(N, columns))
     end
 
     basis = zeros(N, 0)
@@ -83,10 +82,10 @@ function smallest_eigenpairs(solver::AbstractLinearSolver, stiffness::SparseMatr
         values = 1 ./ theta .- shift
         needed = min(wanted(values), length(values))
         enough = closed || length(values) > wanted(values)
-        if enough && (closed || largest_residual(basis, compact_mass, images, combination, theta, needed) <= tolerance)
+        if enough && (closed || all(<=(tolerance), eigen_residuals(basis, compact_mass, images, combination, theta, needed) ./ theta[1:needed]))
             missing_count = missing_eigenvalues(solver, stiffness, mass, values, needed)
             if missing_count == 0 || (closed && size(basis, 2) >= N)
-                return SmallestEigenpairs(values[1:needed], basis * combination[:, 1:needed], iterations)
+                return EigenPairs(values[1:needed], basis * combination[:, 1:needed], iterations)
             end
             block = start_block()
             continue
@@ -126,12 +125,15 @@ function orthonormal_block(block::Matrix{Float64}, basis::Matrix{Float64}, mass_
     return block, mass * block
 end
 
-# 필요한 모드의 가장 큰 상대 잔차 ‖(A + s M)⁻¹ M φ − θ φ‖_M / θ.
-function largest_residual(basis, mass, images, combination, theta, needed)
+# 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.
+sine_vectors(N, columns) = [sin(0.7 * column * row + 0.3 * column) for row in 1:N, column in columns]
+
+# 앞의 `needed`개 모드의 잔차 ‖(연산자) φ − θ φ‖_M. `images`는 연산자를 `basis`에 곱한 것이다.
+function eigen_residuals(basis, mass, images, combination, theta, needed)
     vectors = combination[:, 1:needed]
     residual = images * vectors .- (basis * vectors) .* transpose(theta[1:needed])
     mass_residual = mass * residual
-    return maximum(k -> sqrt(max(dot(view(residual, :, k), view(mass_residual, :, k)), 0.0)) / theta[k], 1:needed; init=0.0)
+    return [sqrt(max(dot(view(residual, :, k), view(mass_residual, :, k)), 0.0)) for k in 1:needed]
 end
 
 # 찾은 고윳값 바로 위 τ보다 작은 진짜 고윳값의 수에서 찾은 수를 뺀 값. 0이면 빠뜨린 것이 없다.
