@@ -1,4 +1,5 @@
 # 103d. 부품의 접촉: 억지 끼운 고리의 라메 식 (격자 3개, 기본 도형과 STEP), 공과 판의 헤르츠 식, 붙인 외팔보, 틈이 닫히는 막대를 검사한다.
+# 103f. 마찰: 미끄러지기 시작하는 힘, 마찰로 버티는 막대, 눌러서 옆으로 미는 공 (카타네오-민들린 식)을 검사한다.
 module Solid3DContactBenchmark
 
 using LinearAlgebra
@@ -52,6 +53,17 @@ end
 const SPHERE_RADIUS_M = 0.01
 const CONTACT_RADIUS_M = 6e-4
 
+# 요소 2 mm에서 시작해 접촉점 (원점) 둘레의 요소를 `level`번 나눈다.
+function graded_mesh(shape, origin, level)
+    mesh = solid_mesh(shape, 0.002; origin=origin)
+    for step in 1:level
+        radius_m = max(1.6, 3 / 2.0^(step - 2)) * CONTACT_RADIUS_M
+        distance(element) = norm(max.(0.0, abs.(reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) .- element_size(mesh, element) / 2))
+        mesh = refine_elements(mesh, [element for element in mesh.active_elements if distance(element) < radius_m])
+    end
+    return mesh
+end
+
 function hertz(level)
     reduced_pa = E / (2 * (1 - NU^2))
     force_n = 4 * reduced_pa * CONTACT_RADIUS_M^3 / (3 * SPHERE_RADIUS_M)
@@ -60,17 +72,8 @@ function hertz(level)
     ball = ShapeIntersection(Sphere((0.0, 0.0, R), R), Box((R / 2, R / 2, R / 2), (R, R, R)))
     side_m = 0.008
     plate = Box((side_m / 2, side_m / 2, -side_m / 2), (side_m, side_m, side_m))
-    function graded_mesh(shape, origin)
-        mesh = solid_mesh(shape, 0.002; origin=origin)
-        for step in 1:level
-            radius_m = max(1.6, 3 / 2.0^(step - 2)) * CONTACT_RADIUS_M
-            distance(element) = norm(max.(0.0, abs.(reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) .- element_size(mesh, element) / 2))
-            mesh = refine_elements(mesh, [element for element in mesh.active_elements if distance(element) < radius_m])
-        end
-        return mesh
-    end
-    ball_mesh = graded_mesh(ball, (0.0, 0.0, 0.0))
-    plate_mesh = graded_mesh(plate, (0.0, 0.0, -side_m))
+    ball_mesh = graded_mesh(ball, (0.0, 0.0, 0.0), level)
+    plate_mesh = graded_mesh(plate, (0.0, 0.0, -side_m), level)
     push = surface_load_from_force(face_quadrature(ball_mesh, FaceSelector(3, R)), (0.0, 0.0, -force_n / 4))
     parts = [SolidPart("ball", SolidProblem(ball_mesh, STEEL; supports=symmetry(ball_mesh, 1:2), loads=[push])),
              SolidPart("plate", SolidProblem(plate_mesh, STEEL; supports=vcat(symmetry(plate_mesh, 1:2), symmetry(plate_mesh, 3, -side_m))))]
@@ -125,7 +128,81 @@ function gap_bar_error(displacement_m)
     return exact_pa == 0 ? summary.max_pressure_pa : abs(summary.max_pressure_pa / exact_pa - 1)
 end
 
-@testset "103d. 3D 접촉" begin
+# V5. 1000 N으로 누른 블록을 정한 거리만큼 끈다. 기준: 마찰력 = μN. 힘으로 밀 때는 μN의 0.99배에서 버티고 1.01배에서 미끄러진다.
+function pushed_block(friction_coefficient; force_ratio=0.0, moved_m=nothing)
+    normal_n = 1000.0
+    plate = Box((0.1, 0.05, 0.025), (0.2, 0.1, 0.05))
+    block = Box((0.1, 0.05, 0.07), (0.1, 0.06, 0.04))
+    plate_mesh = solid_mesh(plate, 0.02)
+    block_mesh = solid_mesh(block, 0.016; origin=(0.047, 0.017, 0.05))
+    top = face_quadrature(block_mesh, bounding_face(block, "z_max"))
+    load = surface_load_from_force(top, (force_ratio * friction_coefficient * normal_n, 0.0, -normal_n))
+    drag = moved_m === nothing ? FixedSupport[] : [FixedSupport(top, [1], (moved_m, 0.0, 0.0))]
+    parts = [SolidPart("plate", SolidProblem(plate_mesh, STEEL; supports=clamped(plate_mesh, plate, "z_min"))),
+             SolidPart("block", SolidProblem(block_mesh, STEEL; supports=drag, loads=[load], allow_free=true))]
+    pair = find_contact(parts, 1, 2; kind=:friction, friction_coefficient=friction_coefficient, search_distance_m=0.01, gap_tolerance_m=1e-9)
+    solution = solve_contact(parts, [pair])
+    return (shear_ratio=abs(solution.contacts[1].force_n[1]) / (friction_coefficient * normal_n), spring_ratio=maximum(solution.spring_force_ratio))
+end
+
+clamped(mesh, shape, face) = [FixedSupport(face_quadrature(mesh, bounding_face(shape, face)), [1, 2, 3], (0.0, 0.0, 0.0))]
+
+# V6. 단단한 판에 고르게 누른 막대 (ν = 0, 높이 H, 폭 w)의 끝을 당긴다. 마찰 응력 τ = μp가 끝에서 길이 ℓ = F / (τ w)까지 일어난다.
+# 기준 (1차원 이론): 끝의 평균 변위 τ ℓ² / (2 E H). H ≪ ℓ의 근사다 (오차 (H/ℓ)² 정도, 여기서 H/ℓ = 0.05).
+function sliding_bar_error(h)
+    friction_coefficient, pressure_pa, slip_length_m = 0.05, 1e8, 0.2
+    length_m, height_m, width_m = 0.3, 0.01, 0.01
+    shear_pa = friction_coefficient * pressure_pa
+    bar = Box((length_m / 2, width_m / 2, height_m / 2), (length_m, width_m, height_m))
+    base = Box((length_m / 2, width_m / 2, -0.01), (length_m + 0.04, width_m + 0.02, 0.02))
+    bar_mesh = solid_mesh(bar, h)
+    base_mesh = solid_mesh(base, 0.02)
+    loads = [surface_load_from_pressure(face_quadrature(bar_mesh, bounding_face(bar, "z_max")), pressure_pa),
+             surface_load_from_force(face_quadrature(bar_mesh, bounding_face(bar, "x_max")), (shear_pa * width_m * slip_length_m, 0.0, 0.0))]
+    parts = [SolidPart("bar", SolidProblem(bar_mesh, LinearElastic(E, 0.0); supports=symmetry(bar_mesh, [2]), loads=loads, allow_free=true)),
+             SolidPart("base", SolidProblem(base_mesh, LinearElastic(1e5 * E, 0.0); supports=clamped(base_mesh, base, "z_min")))]
+    pair = find_contact(parts, 1, 2; kind=:friction, friction_coefficient=friction_coefficient, search_distance_m=0.002)
+    solution = solve_contact(parts, [pair])
+    end_displacement(z) = displacement_at(solution.solutions[1], (length_m, width_m / 2, z))[1]
+    mean_m = (end_displacement(0.0) + 4 * end_displacement(height_m / 2) + end_displacement(height_m)) / 6
+    return abs(mean_m / (shear_pa * slip_length_m^2 / (2 * E * height_m)) - 1)
+end
+
+# V7. 공을 판에 누른 채 옆으로 민다 (1/2 대칭). 공의 가운데 면을 아래로 0.045 mm, 옆으로 0.012 mm 옮긴다.
+# 기준 (카타네오-민들린, 두 재료가 같을 때): 누르는 힘 P와 옆으로 미는 힘 Q에서 반지름 c = a (1 − Q/(μP))^(1/3) 안은 붙어 있고,
+# 접선 응력은 μ p₀ [√(1 − r²/a²) − (c/a) √(1 − r²/c²)]다. P와 Q는 계산한 힘을 쓴다.
+function sideways_ball(level)
+    friction_coefficient = 0.3
+    R = SPHERE_RADIUS_M
+    side_m = 0.008
+    ball = ShapeIntersection(Sphere((0.0, 0.0, R), R), Box((0.0, R / 2, R / 2), (2 * R, R, R)))
+    plate = Box((0.0, side_m / 2, -side_m / 2), (2 * side_m, side_m, side_m))
+    ball_mesh = graded_mesh(ball, (-R, 0.0, 0.0), level)
+    plate_mesh = graded_mesh(plate, (-side_m, 0.0, -side_m), level)
+    held(mesh, z, moved_m) = FixedSupport(face_quadrature(mesh, FaceSelector(3, z)), [1, 2, 3], moved_m)
+    parts = [SolidPart("ball", SolidProblem(ball_mesh, STEEL; supports=vcat(symmetry(ball_mesh, [2]), held(ball_mesh, R, (1.2e-5, 0.0, -4.5e-5))))),
+             SolidPart("plate", SolidProblem(plate_mesh, STEEL; supports=vcat(symmetry(plate_mesh, [2]), held(plate_mesh, -side_m, (0.0, 0.0, 0.0)))))]
+    pair = find_contact(parts, 1, 2; kind=:friction, friction_coefficient=friction_coefficient, search_distance_m=2e-4)
+    summary = solve_contact(parts, [pair]).contacts[1]
+    normal_n = 2 * abs(summary.force_n[3])
+    side_n = 2 * abs(summary.force_n[1])
+    contact_m = cbrt(3 * normal_n * R / (4 * E / (2 * (1 - NU^2))))
+    stick_m = contact_m * cbrt(1 - side_n / (friction_coefficient * normal_n))
+    peak_pa = 3 * normal_n / (2 * pi * contact_m^2)
+    dome(r, radius_m) = sqrt(max(0.0, 1 - (r / radius_m)^2))
+    error_square = 0.0
+    exact_square = 0.0
+    for (patch, shears) in zip(pair.patches, summary.shear_pa), (point, shear_pa, weight_m2) in zip(patch.points, shears, patch.weights_m2)
+        r = hypot(point[1], point[2])
+        exact_pa = sign(summary.force_n[1]) * friction_coefficient * peak_pa * (dome(r, contact_m) - stick_m / contact_m * dome(r, stick_m))
+        error_square += norm(shear_pa .- (exact_pa, 0.0, 0.0))^2 * weight_m2
+        exact_square += exact_pa^2 * weight_m2
+    end
+    computed_stick_m = sqrt(2 * (summary.area_m2 - summary.slipping_area_m2) / pi)
+    return (shear_error=sqrt(error_square / exact_square), stick_ratio=computed_stick_m / stick_m, side_ratio=side_n / (friction_coefficient * normal_n))
+end
+
+@testset "103d, 103f. 3D 접촉과 마찰" begin
     # V1. 평균 접촉 압력. 벌칙 강성이 h에 비례해 단단해지므로 이론 차수는 1이다. 허용: 가장 고운 격자 2e-3, 관측 차수 0.8 이상.
     r1, r2, r3 = RADII_M
     sizes_m = [0.005, 0.0033, 0.0022]
@@ -166,6 +243,29 @@ end
     closed_error = gap_bar_error(3e-4)
     @printf("SOLID3D_CONTACT V4 closing_gap error=%.2e\n", closed_error)
     @test closed_error <= 1e-6
+
+    # V5. 끌 때 마찰력 / (μN), 허용 1e-3. 미끄러지기 시작하는 힘은 μN의 0.99배와 1.01배 사이에 있다.
+    dragged = [pushed_block(friction_coefficient; moved_m=1e-4).shear_ratio for friction_coefficient in (0.1, 0.3, 0.8)]
+    held, slipped = [pushed_block(0.3; force_ratio=ratio).spring_ratio for ratio in (0.99, 1.01)]
+    @printf("SOLID3D_CONTACT V5 block shear_ratio=%.6f,%.6f,%.6f spring_ratio_at_0.99=%.1e at_1.01=%.1e\n", dragged..., held, slipped)
+    @test all(ratio -> abs(ratio - 1) <= 1e-3, dragged)
+    @test held < 1e-5
+    @test slipped > 1e-3
+
+    # V6. 마찰로 버티는 막대의 끝 변위. 허용 5e-3 (1차원 이론의 오차가 약 3e-3이다).
+    bar_errors = [sliding_bar_error(h) for h in (0.01, 0.005, 0.0033)]
+    @printf("SOLID3D_CONTACT V6 sliding_bar errors=%.2e,%.2e,%.2e\n", bar_errors...)
+    @test all(<=(5e-3), bar_errors)
+
+    # V7. 접선 응력 분포의 L2 오차가 매번 줄고 마지막 0.3, 붙어 있는 반지름 5 % (가장 작은 요소 0.5, 0.25, 0.125 mm, 접촉 반지름 0.68 mm).
+    balls = [sideways_ball(level) for level in 2:4]
+    shear_errors = [ball.shear_error for ball in balls]
+    ball_orders = [log2(shear_errors[n] / shear_errors[n + 1]) for n in 1:2]
+    @printf("SOLID3D_CONTACT V7 sideways_ball shear_l2=%.3f,%.3f,%.3f observed_order=%.2f,%.2f stick_radius=%.3f,%.3f,%.3f Q/muP=%.3f\n",
+            shear_errors..., ball_orders..., [ball.stick_ratio for ball in balls]..., balls[end].side_ratio)
+    @test issorted(shear_errors; rev=true)
+    @test shear_errors[end] <= 0.3
+    @test balls[end].stick_ratio ≈ 1 rtol = 0.05
 end
 
 end

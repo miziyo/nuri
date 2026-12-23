@@ -1,0 +1,46 @@
+# 103f 예제: 억지로 끼운 바깥 고리를 축 방향으로 민다. 마찰이 버티는지 본다 (STEP 조립품, 1/4 대칭, 부품 두 개).
+# 기준: 마찰의 한도 = 마찰 계수 × 라메 식의 압력 × 넓이 = 0.15 × 38.46 MPa × 471 mm² = 2.72 kN. 미는 힘 2 kN은 버틴다.
+# force를 3 kN으로 바꾸면 바깥 고리가 빠져나간다는 경고가 나온다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/press_fit_push.toml
+[case]
+name = "press_fit_push"
+solver = "solid3d_contact"
+
+[geometry]
+step = "examples/step/press_fit.step"   # 입체 하나가 부품 하나
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = "auto"
+
+[[part]]
+solid = 1
+name = "inner"
+
+[[part]]
+solid = 2
+name = "outer"
+
+[[fixed]]
+faces = [3, 9]           # 대칭면 x = 0
+components = ["x"]
+
+[[fixed]]
+faces = [5, 11]          # 대칭면 y = 0
+components = ["y"]
+
+[[fixed]]
+faces = [4]              # 안쪽 고리의 아래 면 z = 0. 바깥 고리는 마찰로만 버틴다
+components = ["z"]
+
+[[load]]
+faces = [8]              # 바깥 고리의 윗면
+force = [0.0, 0.0, -2000.0]   # 1/4 모형이 받는 힘 (N). 고리 전체는 8000 N
+
+[[contact]]
+parts = ["inner", "outer"]
+type = "friction"        # 겹친 만큼 서로 밀고, 마찰로 버틴다
+friction_coefficient = 0.15

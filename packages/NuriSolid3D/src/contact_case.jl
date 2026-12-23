@@ -48,7 +48,8 @@ const BONDED_TENSION_SHARE = 0.1
 
 `[[contact]]`:
 - `parts`: 부품 이름 두 개.
-- `type`: `"frictionless"` (밀기만 함, 떨어질 수 있음), `"bonded"` (붙어 있음), `"none"` (잇지 않음).
+- `type`: `"frictionless"` (밀기만 함, 떨어질 수 있음), `"friction"` (밀기와 마찰, 떨어질 수 있음), `"bonded"` (붙어 있음), `"none"` (잇지 않음).
+- `friction_coefficient`: 마찰 계수 μ. `"friction"`에만 쓰고, 꼭 적는다.
 - `search_distance`: 이보다 먼 표면은 잇지 않는다 (m 또는 `"auto"`). 자동: 떨어질 수 있는 접촉은 작은 쪽 요소 크기, 붙임은 그 $(BONDED_SEARCH_RATIO)배.
 - `gap_tolerance`: 이보다 작은 틈과 겹침은 0으로 본다 (m 또는 `"auto"`). 자동: 작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배.
 - `penalty_factor`: 벌칙 강성의 계수 (`CONTACT_PENALTY_FACTORS`).
@@ -82,7 +83,8 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         solid_parts = [solid_part!(step_log, part, size_m) for (part, size_m) in zip(parts, part_sizes_m)]
         pairs = ContactPair[]
         for request in requests
-            pair = find_contact(solid_parts, request.a, request.b; kind=request.kind, search_distance_m=request.search_distance_m,
+            pair = find_contact(solid_parts, request.a, request.b; kind=request.kind,
+                                friction_coefficient=request.friction_coefficient, search_distance_m=request.search_distance_m,
                                 gap_tolerance_m=request.gap_tolerance_m, penalty_factor=request.penalty_factor,
                                 allow_empty=request.is_found)
             if !isempty(pair.patches)
@@ -285,6 +287,7 @@ struct ContactRequest
     kind::Symbol
     search_distance_m::Float64
     gap_tolerance_m::Float64
+    friction_coefficient::Float64
     penalty_factor::Union{Nothing, Float64}
     is_found::Bool
 end
@@ -318,9 +321,13 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
         if contact_type == "none"
             continue
         elseif contact_type ∉ string.(CONTACT_KINDS)
-            throw(ArgumentError("contact $(index): type must be \"frictionless\", \"bonded\" or \"none\", got $(repr(contact_type))"))
+            throw(ArgumentError("contact $(index): type must be \"frictionless\", \"friction\", \"bonded\" or \"none\", got $(repr(contact_type))"))
         end
         is_bonded = contact_type == "bonded"
+        if (contact_type == "friction") != haskey(entry, "friction_coefficient")
+            throw(ArgumentError("contact $(index): type \"friction\" needs `friction_coefficient`, and other types do not use it"))
+        end
+        friction_coefficient = Float64(get(entry, "friction_coefficient", 0.0))
         distance_m = NuriCore.decide_setting!(log, entry, "search_distance"; name="contact.$(index).search_distance") do
             is_bonded ? (bonded_distance_m(a, b), "작은 쪽 요소 크기의 $(BONDED_SEARCH_RATIO)배 + 표면 오차. 이보다 먼 면은 붙이지 않음") :
             (min(sizes_m[a], sizes_m[b]), "작은 쪽 요소 크기. 이보다 먼 면은 닿지 않는 것으로 봄")
@@ -329,7 +336,7 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
             rounding_gap_m(a, b), "작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배. CAD 좌표의 반올림이 만든 틈과 겹침을 0으로 봄"
         end
         factor = haskey(entry, "penalty_factor") ? Float64(entry["penalty_factor"]) : nothing
-        push!(requests, ContactRequest(a, b, Symbol(contact_type), distance_m, tolerance_m, factor, false))
+        push!(requests, ContactRequest(a, b, Symbol(contact_type), distance_m, tolerance_m, friction_coefficient, factor, false))
     end
     finds_contacts = NuriCore.decide_setting!(log, analysis, "find_contacts"; name="analysis.find_contacts") do
         true, "[[contact]]에 없는 부품 쌍도 맞닿아 있으면 붙임"
@@ -340,7 +347,7 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
     if finds_contacts
         for a in eachindex(parts), b in (a + 1):length(parts)
             if (a, b) ∉ listed
-                push!(requests, ContactRequest(a, b, :bonded, bonded_distance_m(a, b), rounding_gap_m(a, b), nothing, true))
+                push!(requests, ContactRequest(a, b, :bonded, bonded_distance_m(a, b), rounding_gap_m(a, b), 0.0, nothing, true))
             end
         end
     end
@@ -357,20 +364,24 @@ function record_contact_decisions!(log, solution::ContactSolution, requests, cha
         name = "contact.$(contact_text(pair, parts))"
         is_found = minmax(pair.part_a, pair.part_b) in found
         if is_found
-            text = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 [[contact]]에 type = \"frictionless\"로 적어야 함"
+            text = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 [[contact]]에 type = \"frictionless\"나 \"friction\"으로 적어야 함"
             tension_share = tension_area(summary) / contact_area(pair)
             if tension_share > BONDED_TENSION_SHARE
                 text = "주의: 붙인 넓이의 $(solid_percent_text(tension_share))가 당겨짐 (실제로는 떨어질 수 있음). " * text
             end
             push!(log, NuriCore.SettingDecision(name, "bonded", :auto, text))
-        elseif pair.kind == :frictionless && summary.area_m2 == 0
+        elseif pair.kind != :bonded && summary.area_m2 == 0
             push!(log, NuriCore.SettingDecision(name, "open", :auto, "경고: 두 부품이 서로 밀지 않음. 하중 방향과 틈을 확인해야 함"))
+        elseif summary.max_slip_m > min(smallest_element_size(parts[pair.part_a].problem.mesh), smallest_element_size(parts[pair.part_b].problem.mesh))
+            push!(log, NuriCore.SettingDecision(name, "long_slip", :auto,
+                "경고: 미끄러진 길이가 요소보다 김. 접촉 해석은 처음 자리에서 마주 보던 점끼리만 밀므로 결과가 틀릴 수 있음"; estimate=summary.max_slip_m))
         end
     end
     for (part, part_solution, ratio) in zip(parts, solution.solutions, solution.spring_force_ratio)
         if ratio > LOOSE_PART_RATIO
             push!(log, NuriCore.SettingDecision("result.loose_part", part.name, :auto,
-                "경고: 고정이나 접촉이 막지 않는 방향으로 부품이 움직임. 이 결과의 변위는 쓸 수 없음. [[fixed]]나 [[contact]]를 더해야 함"; estimate=ratio))
+                "경고: 고정, 접촉, 마찰이 막지 못하는 방향으로 부품이 움직임. 이 결과의 변위는 쓸 수 없음. " *
+                "마찰만으로 버티는 부품이면 하중이 마찰의 한도를 넘은 것임. 아니면 [[fixed]]나 [[contact]]를 더해야 함"; estimate=ratio))
             continue
         end
         rotation_rad, _ = linear_kinematics_extremes(part_solution)
@@ -410,6 +421,9 @@ function solid3d_contact_summary(result::ContactCaseResult)
             text *= ", max tension $(number(summary.max_tension_pa)) Pa"
         else
             text *= ", max penetration $(number(summary.max_penetration_m)) m"
+        end
+        if summary.pair.kind == :friction
+            text *= ", friction coefficient $(summary.pair.friction_coefficient), slipping area $(number(summary.slipping_area_m2)) m², max slip $(number(summary.max_slip_m)) m"
         end
         push!(lines, text)
     end
