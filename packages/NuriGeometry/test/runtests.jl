@@ -70,6 +70,10 @@ using NuriCore
         outer = box_triangle_mesh((0, 0, 0), (1, 1, 1))
         hollow = joined(outer, flipped(box_triangle_mesh((0, 0, 0), (0.4, 0.4, 0.4))))
         overlapping = joined(outer, box_triangle_mesh((0.5, 0.1, 0.0), (0.6, 0.6, 0.6)))
+        # 어느 삼각형의 가운데도 겹친 곳에 있지 않은 껍데기 두 개, 면이 닿은 껍데기 두 개, 떨어진 껍데기 두 개
+        corner_overlap = joined(outer, box_triangle_mesh((0.9, 0.9, 0.9), (1, 1, 1)))
+        touching = joined(outer, box_triangle_mesh((1.0, 0.0, 0.0), (1, 1, 1)))
+        separate = joined(outer, box_triangle_mesh((1.3, 0.2, 0.0), (1, 1, 1)))
         # 오목한 모서리와 꼭짓점이 있는 ㄱ자 기둥
         corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.3), (0.3, 0.3), (0.3, 1.0), (0.0, 1.0)]
         caps = [(1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 6)]
@@ -81,9 +85,12 @@ using NuriCore
         @test prism.normals !== nothing
         # 겹친 껍데기, 열린 표면, 뒤집힌 표면은 법선으로 정하지 않는다.
         @test overlapping.normals === nothing
+        @test corner_overlap.normals === nothing
+        @test touching.normals === nothing
+        @test separate.normals !== nothing
         @test flipped(outer).normals === nothing
         @test TriangleMesh(outer.vertices, outer.triangles[1:11]).normals === nothing
-        for mesh in (outer, hollow, prism, overlapping)
+        for mesh in (outer, hollow, prism, overlapping, corner_overlap, touching, separate)
             points = [(x, y, z) for x in -0.93:0.17:1.3 for y in -0.91:0.17:1.3 for z in -0.83:0.17:0.9]
             @test all(point -> (signed_distance(mesh, point) < 0) == (winding_number(mesh, point) > 0.5), points)
         end
