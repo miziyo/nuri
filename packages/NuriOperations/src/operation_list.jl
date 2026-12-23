@@ -58,12 +58,13 @@ end
 
 function register_model_operations!()
     model_field = InputField("path", :string, "CAD 모델 파일 (.toml)의 경로 (프로젝트 폴더 기준)"; required=true)
-    register_operation!(Operation("feature_describe", "CAD 모델에 쓸 수 있는 작업 (돌출, 구멍, 둥글기, 모따기)의 키와 만드는 면의 이름, 모델 예제를 본다. 형상을 만들기 전에 부른다.",
+    register_operation!(Operation("feature_describe", "CAD 모델에 쓸 수 있는 작업 (돌출, 회전, 구멍, 둥글기, 모따기, 껍질, 되풀이, 거울)의 키와 만드는 면의 이름, 모델 예제를 본다. 형상을 만들기 전에 부른다.",
         [InputField("type", :string, "작업 하나만 볼 때"; choices=[entry.name for entry in NuriCAD.feature_types()])], feature_describe; read_only=true))
     register_operation!(Operation("model_create", "CAD 모델 파일을 새로 만들고 검사한다. 길이에는 단위를 쓴다 (\"80 mm\"). STEP은 model_build가 만든다.",
         [model_field, InputField("text", :string, "파일에 쓸 TOML 글"; required=true),
          InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD], model_create; read_only=false))
-    register_operation!(Operation("model_read", "CAD 모델 파일의 글, 계산한 치수 (mm), 작업의 순서, revision을 읽는다.", [model_field], model_read; read_only=true))
+    register_operation!(Operation("model_read", "CAD 모델 파일의 글, 계산한 치수 (mm), 작업의 순서, revision, 옆에 있는 STEP의 상태를 읽는다.",
+        [model_field, InputField("data", :boolean, "파일의 내용을 객체로도 보인다"; default=false)], model_read; read_only=true))
     register_operation!(Operation("parameter_set", "CAD 모델의 치수 하나를 바꾼다. 없는 이름이면 새로 만든다. 형상은 model_build를 불러야 바뀐다.",
         [model_field, InputField("name", :string, "치수의 이름"; required=true), InputField("value", :string, "값이나 식 (예: 90 mm, length / 2)"; required=true),
          InputField("revision", :string, "이 내용일 때만 바꾼다"), AUTHOR_FIELD], one_at_a_time(parameter_set); read_only=false))

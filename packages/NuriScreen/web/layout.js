@@ -12,6 +12,7 @@ export class Layout {
     this.frame = frame;
     this.changed = changed;
     this.panels = new Map();
+    this.absent = new Set(); // 지금 연 파일과 상관없는 패널
     this.areas = Object.fromEntries(AREAS.map((name) => [name, frame.querySelector(`[data-area="${name}"]`)]));
     for (const name of AREAS) {
       this.areas[name].append(this.grip(`${{ left: '왼쪽', right: '오른쪽', top: '위', bottom: '아래' }[name]} 자리의 크기`, {
@@ -87,6 +88,15 @@ export class Layout {
     return grip;
   }
 
+  // 지금 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바꾸지 않는다.
+  setAbsent(name, isAbsent) {
+    if (this.absent.has(name) === isAbsent) return;
+    if (isAbsent) this.absent.add(name); else this.absent.delete(name);
+    if (this.data) this.apply(this.data);
+  }
+
+  isShown(name) { return !this.data.panels[name].hidden && !this.absent.has(name); }
+
   // 배치를 화면에 옮긴다. 패널의 요소를 다시 만들지 않으므로 적던 글과 스크롤이 남는다.
   apply(data) {
     this.data = data;
@@ -95,7 +105,7 @@ export class Layout {
     for (const areaName of [...AREAS, 'float']) {
       const home = this.areas[areaName] ?? this.frame;
       const inside = names.filter((name) => data.panels[name].area === areaName);
-      const visible = inside.filter((name) => !data.panels[name].hidden);
+      const visible = inside.filter((name) => this.isShown(name));
       let place = null;
       for (const name of [...inside].reverse()) {
         const { element, title } = this.panels.get(name), panel = data.panels[name];
@@ -104,7 +114,7 @@ export class Layout {
         place = element;
         title.textContent = panel.title;
         element.setAttribute('aria-label', panel.title);
-        element.hidden = panel.hidden;
+        element.hidden = !this.isShown(name);
         const floating = areaName === 'float', last = visible.at(-1) === name;
         element.classList.toggle('floating', floating);
         element.classList.toggle('last', last && !floating);
@@ -164,7 +174,7 @@ export class Layout {
       return { mark: [left, top, width, height], panels: { [name]: { area: 'float', x: Math.max(0, Math.round(left - frame.left)), y: Math.max(0, Math.round(top - frame.top)) } } };
     }
     const others = [...this.areas[area].querySelectorAll(':scope > .panel')].map((panel) => panel.id.slice(6)).filter((other) => other !== name);
-    const shown = others.filter((other) => !this.data.panels[other].hidden).map((other) => [other, this.panels.get(other).element.getBoundingClientRect()]);
+    const shown = others.filter((other) => this.isShown(other)).map((other) => [other, this.panels.get(other).element.getBoundingClientRect()]);
     const middle = (box) => (upright(area) ? (box.top + box.bottom) / 2 : (box.left + box.right) / 2);
     const following = shown.find(([, box]) => (upright(area) ? y : x) < middle(box));
     others.splice(following ? others.indexOf(following[0]) : others.length, 0, name);
