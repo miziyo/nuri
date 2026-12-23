@@ -51,7 +51,7 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
-    @test judge(Dict("case" => Dict("solver" => "heat3d_transient")), stored(1.0, checked("ok"))) === nothing
+    @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 
 @testset "온도의 판정" begin
@@ -163,6 +163,22 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
     end
 end
 
+@testset "부품 안쪽의 표본" begin
+    shape = NuriGeometry.Box((0.0, 0.0, 0.0), (0.1, 0.05, 0.01))
+    # 굽힘 응력처럼 두께에 비례하는 값. x가 0.03보다 큰 쪽은 지운 특징이라서 재료가 없다.
+    value(point) = point[1] > 0.03 ? nothing : (1.0 + 100 * point[3],)
+    samples = NuriOperations.inner_samples(shape, value, 1)
+    @test prod(samples.counts) <= 300_000 && samples.counts[3] > 15
+    volume = Dict("lower_m" => samples.lower_m, "spacing_m" => samples.spacing_m, "counts" => samples.counts)
+    read_at(point, list) = NuriOperations.blend(list, NuriOperations.sample_cell(volume, point)...)
+    for z in (-0.005, -0.0021, 0.0, 0.0033, 0.005) # 표면에서도 맞는 값이 나온다.
+        @test read_at((0.01, 0.01, z), vec(samples.values)) ≈ 1 + 100z atol = 1e-6
+    end
+    @test read_at((0.01, 0.01, 0.0), samples.distance_m) < 0
+    @test read_at((0.04, 0.01, 0.0), samples.distance_m) > 0 # 재료가 없는 자리는 바깥이다.
+    @test read_at((0.0299, 0.0, 0.002), vec(samples.values)) ≈ 1.2 atol = 0.02 # 경계에서 0으로 흐려지지 않는다.
+end
+
 @testset "열전도의 표면 온도와 믿을 근거" begin
     mktempdir() do folder
         project = Project(folder)
@@ -195,19 +211,63 @@ end
         temperatures = read_floats("temperature")
         @test length(x) == length(temperatures) == field["vertex_count"]
         @test all(item -> item["name"] != "displacement", field["arrays"])
-        only_field = only(field["fields"])
+        only_field, inner_field = field["fields"]
+        # 안쪽: 단면이 고른 판의 앞쪽에서는 온도가 x에만 달렸다. 표본을 이은 값이 표면의 값과 같다.
+        @test inner_field["name"] == "temperature_inside"
+        at(x) = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [x, 0.0, z]) for z in (0.0, maximum(face["center_m"][3] for face in faces))])["points"]
+        inside, outside = at(0.05)
+        inner_K(entry) = only(value["value"] for value in entry["values"] if value["name"] == "temperature_inside")
+        @test inner_K(inside) ≈ only(value["value"] for value in outside["values"] if value["name"] == "temperature") atol = 0.3
         @test only_field["lowest"] ≈ minimum(temperatures) atol = 1e-3
         @test only_field["limit"] ≈ maximum(temperatures) atol = 1e-3
         # 뜨거운 끝은 400 K다. 식는 끝은 나간 열 / (h A)만큼 주위보다 뜨겁다.
         @test all(isapprox(400.0; atol=0.5), temperatures[x .< minimum(x) + 1e-6])
         cold_ends = temperatures[x .> maximum(x) - 1e-6]
         ends = [Dict{String, Any}("point_m" => collect(only(face["center_m"] for face in faces if face["number"] == number))) for number in (hot, cold)]
-        probed = [only(entry["values"]) for entry in call("result_probe"; run_id=run_id, points=Any[ends...])["points"]]
+        probed = [first(entry["values"]) for entry in call("result_probe"; run_id=run_id, points=Any[ends...])["points"]]
         @test all(value -> value["name"] == "temperature" && value["unit"] == "K", probed)
         @test probed[1]["value"] ≈ 400.0 atol = 0.5
         @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "시간에 따라 변하는 온도" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "stepped_plate.step"), joinpath(folder, "plate.step"))
+        # 좁은 쪽 끝을 갑자기 400 K로 만든다. 열이 넓은 쪽에 닿기 전에는 끝없이 긴 막대와 같다: T = T₀ + (T₁ − T₀) erfc(x / (2√(αt))).
+        faces = call("shape_inspect"; path="plate.step")["faces"]
+        hot = argmax(face -> haskey(face, "normal") ? face["center_m"][1] : -Inf, faces)
+        case = replace(split(HEATED_BLOCK, "[[boundary]]")[1], "heat3d_steady" => "heat3d_transient", "root_cells = 4" => "root_cells = 8", "conductivity = 50.0" => "conductivity = 50.0\ndensity = 7850.0\nspecific_heat = 480.0") *
+               "[[boundary]]\nkind = \"temperature\"\ntemperature = 400.0\nfaces = [$(hot["number"])]\n[time]\nend_time = 20.0\ninitial_temperature = 300.0\n[criteria]\nmax_temperature = 390.0\n" *
+               "[[probe]]\nname = \"끝 옆\"\npoint = [$(hot["center_m"][1] - 0.01), 0.0, 0.0]\n"
+        write(joinpath(folder, "a.toml"), case)
+        @test call("case_check"; path="a.toml")["ok"]
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["time.time_step"]["automatic"] && !haskey(settings, "time.save_every")
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["max_temperature", "끝 옆"])
+        @test all(check -> check["status"] == "ok", result["checks"]) && length(result["checks"]) == 2
+        @test result["judgement"]["verdict"] == "fail"
+        series = Dict(entry["name"] => entry for entry in result["series"])
+        @test issorted(series["끝 옆"]["values"]) && series["끝 옆"]["along_values"][end] == 20.0
+
+        point = [hot["center_m"][1] - 0.01, 0.0, 0.0]
+        probed = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => point)])
+        inner = only(value for value in only(probed["points"])["values"] if value["name"] == "temperature_inside")
+        @test length(inner["history"]) == length(probed["times_s"]) == 51 && inner["history"][end] ≈ inner["value"]
+        # erfc(0.01 / (2√(αt)))의 값, α = 50 / (7850 · 480)
+        for (time_s, share) in ((4.0, 0.3319), (10.0, 0.5394), (20.0, 0.6642))
+            number = findfirst(value -> isapprox(value, time_s), probed["times_s"])
+            @test inner["history"][number] ≈ 300 + 100 * share atol = 1.0
+            @test series["끝 옆"]["values"][number] ≈ 300 + 100 * share atol = 1.0
+        end
+        @test only(inner["history"][1:1]) ≈ 300.0 atol = 0.01
     end
 end
 
@@ -248,6 +308,10 @@ end
             pulled, near, far = probe((0.045, middle_m, top_m), (0.045, middle_m, top_m + 1e-4), (0.045, middle_m, top_m + 0.02))
             stress, move = pulled["values"]
             @test [stress["name"], move["name"]] == ["von_mises", "displacement"]
+            # 부품 안: 고르게 당긴 곳의 응력은 안쪽도 100 MPa다.
+            inner = Dict(value["name"] => value for value in only(probe((0.045, middle_m, 0.6 * top_m)))["values"])
+            @test inner["von_mises_inside"]["value"] ≈ 100e6 rtol = 0.02
+            @test inner["displacement_inside"]["vector"][1] ≈ move["vector"][1] rtol = 0.02
             @test stress["value"] ≈ 100e6 rtol = 0.03
             @test pulled["surface_distance_m"] < 1e-8
             @test near["surface_distance_m"] ≈ 1e-4 rtol = 1e-3
@@ -256,7 +320,7 @@ end
             # 두 자리의 변위 차이는 고른 변형률 σ / E에서 나온다.
             other = only(probe((0.035, middle_m, top_m)))["values"][2]
             @test move["vector"][1] - other["vector"][1] ≈ 100e6 / 210e9 * 0.01 rtol = 0.03
-            @test isempty(far["values"]) && occursin("표면에서 멀어서", far["message"])
+            @test isempty(far["values"]) && occursin("표면에서", far["message"])
             # 꼭짓점에서는 화면에 그린 값과 같다.
             at = argmax(stresses .* (stresses .<= field["fields"][1]["limit"]))
             @test only(probe(points[at] .+ field["origin_m"]))["values"][1]["value"] ≈ stresses[at] rtol = 1e-3

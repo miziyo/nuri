@@ -386,7 +386,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Synchronous","FEM-Parameterized Synchronous Machine","ee_lib/Electromechanical/Synchronous/FEM-Parameterized Synchronous Machine",""
 "Simscape Electrical","Electromechanical","Synchronous","Simplified Synchronous Machine","ee_lib/Electromechanical/Synchronous/Simplified Synchronous Machine","lib_electrical/bench_simplified_synchronous_machine (312c C1~C2, Simscape)"
 "Simscape Electrical","Electromechanical","Synchronous","Simplified Synchronous Machine Measurement","ee_lib/Electromechanical/Synchronous/Simplified Synchronous Machine Measurement",""
-"Simscape Electrical","Electromechanical","Synchronous","Synchronous Machine (Six-Phase)","ee_lib/Electromechanical/Synchronous/Synchronous Machine (Six-Phase)",""
+"Simscape Electrical","Electromechanical","Synchronous","Synchronous Machine (Six-Phase)","ee_lib/Electromechanical/Synchronous/Synchronous Machine (Six-Phase)","lib_electrical/bench_synchronous_machine_six_phase (312i S1~S2, Simscape)"
 "Simscape Electrical","Electromechanical","Synchronous","Synchronous Machine Field Circuit","ee_lib/Electromechanical/Synchronous/Synchronous Machine Field Circuit",""
 "Simscape Electrical","Electromechanical","Synchronous","Synchronous Machine GENTPJ","ee_lib/Electromechanical/Synchronous/Synchronous Machine GENTPJ","lib_electrical/bench_synchronous_machines_subtransient (312a J1~J2)"
 "Simscape Electrical","Electromechanical","Synchronous","Synchronous Machine Measurement","ee_lib/Electromechanical/Synchronous/Synchronous Machine Measurement",""

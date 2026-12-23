@@ -1,9 +1,10 @@
 // CAD 모델을 만드는 차례를 3D 보기 위에서 이끈다: 그릴 자리 고르기 → 스케치 → 돌출이나 회전.
-// 고를 평면과, 그려 둔 스케치의 선도 여기서 그린다. 스케치를 고치는 일은 sketch_editor.js가 한다.
+// 조립품에서는 고른 두 면을 어떻게 맞출지 묻는다. 고를 평면과, 그려 둔 스케치의 선도 여기서 그린다. 스케치를 고치는 일은 sketch_editor.js가 한다.
 
 import { make } from './dom.js';
 import { dot, faceFrame, planeFrame } from './face_frame.js';
 import { DIRECTIONS, axesOf } from './view3d.js';
+import { MATE_TEXTS } from './assembly.js';
 
 const PLANE_TEXTS = { xy: '바닥 평면 (xy)', xz: '앞 평면 (xz)', yz: '옆 평면 (yz)' };
 const EMPTY_SIZE_M = 0.1; // 아무것도 없는 화면에 보일 자리의 크기
@@ -40,7 +41,7 @@ export class ModelGuide {
     this.bar = make('div', { className: 'guide-bar', role: 'status', hidden: true });
     this.view.container.append(this.lines, this.bar);
     this.view.overlays.push(() => this.draw());
-    for (const name of ['shape', 'model', 'feature', 'selection']) app.on(name, () => this.refresh());
+    for (const name of ['shape', 'model', 'feature', 'selection', 'assembly']) app.on(name, () => this.refresh());
     window.addEventListener('keydown', (event) => this.key(event));
   }
 
@@ -97,12 +98,13 @@ export class ModelGuide {
   }
 
   key(event) {
-    if (!this.model.path || this.app.sketch.isOpen || event.target.matches?.('input, textarea, select')) return;
+    const file = this.app.assembly.path ? this.app.assembly : this.model;
+    if (!file.path || this.app.sketch.isOpen || event.target.matches?.('input, textarea, select')) return;
     const letter = event.key.toLowerCase();
     const isCommand = event.ctrlKey || event.metaKey;
     if (event.key === 'Escape' && this.isPicking) this.stop();
-    else if (isCommand && (letter === 'y' || (letter === 'z' && event.shiftKey))) this.model.redo();
-    else if (isCommand && letter === 'z') this.model.undo();
+    else if (isCommand && (letter === 'y' || (letter === 'z' && event.shiftKey))) file.redo();
+    else if (isCommand && letter === 'z') file.undo();
     else return;
     event.preventDefault();
   }
@@ -130,7 +132,18 @@ export class ModelGuide {
     this.view.look('corner');
   }
 
+  fillMateBar() {
+    const { assembly } = this.app, { names = [], text, types } = assembly.choice();
+    this.bar.replaceChildren(make('strong', {}, types ? `${names.join(' ↔ ')}:` : text),
+      ...(types ?? []).map((type, index) => button(MATE_TEXTS[type], () => assembly.addMate(type, names), index ? {} : { className: 'main' })),
+      ...(names.length ? [button('고르기 지우기', () => this.app.select([]))] : []));
+  }
+
   fillBar() {
+    if (this.app.assembly.read && this.app.shape?.shapes.length) {
+      this.fillMateBar();
+      return true;
+    }
     if (this.asksPlace) {
       const start = this.isEmpty ? '먼저 스케치를 그릴 평면을 누르십시오.' : '스케치를 그릴 평평한 면이나 평면을 누르십시오.';
       this.bar.replaceChildren(make('strong', {}, start),

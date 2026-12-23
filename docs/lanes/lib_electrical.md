@@ -4,16 +4,20 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312h PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312i PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 237/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (50개).
-- 마지막 묶음 312h (docs/tasks/312h-electrical-machines-lines-latch-simscape-fixes.md): 173 ④ 24~29번과 D Latch를 Simscape
-  방식 기본 + 예전 방식 키워드로 고침 (키워드 표는 작업 문서). 동기기 Model 2.1·GENTPJ와 단상 유도기 벤치가 Simscape 기록을
-  읽어 1e-5로 판정한다. 3상 선로 S1 C1은 0.013 µF/km. 176 Delta-Connected Load 병렬 RC 기생 r은 묶음 앞 직렬
-  (`RLCBranch` 공통이라 Wye·RLC (Three-Phase)도 같음, 이 둘은 Simscape 기록 없음).
-  남은 차이 (CSV 안 넣음): 고조파 필터 S1·N1·D1·H1 1e-4 (기생 값 추정), S-R Latch S4, D Flip-Flop S1·S2.
+- Electrical 238/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (49개).
+- 마지막 묶음 312i (docs/tasks/312i-electrical-sr-latch-six-phase-machine.md):
+  - S-R Latch 되먹임 모델 (`output_feedback=true` 기본, 예전 이산 모델은 false). Simscape S4 2.6e-8.
+  - 새 블록 Synchronous Machine (Six-Phase). 기준 전력은 묶음마다 S/2. Simscape S1 8e-10, S2 1.2e-7.
+  - PC 측정 docs/problems/312i-pc-latch-probe.md (6상 기준값, D Flip-Flop 규칙, S-R Latch 확인). PC PR #295는 커밋을 넣고 닫음.
+- 다음 작업 312j 후보:
+  1. D Flip-Flop Simscape 규칙 (작업 문서 312i 3절, PC 측정 2절). 기준 전압 C₀, D₀ 상태와 유지 시간 시각 사건이 필요하다.
+     기록 40개 simscape_lib_electrical_312i_probe_dff_*.csv. 점검 스레드는 "차이 인정"으로 둠. Simscape 방식을 키워드로 먼저 넣는다.
+  2. 아래 "그다음 후보" 블록 (Field Circuit, H-Bridge Unsmoothed 등).
+- 앞 묶음 312h: 173 ④ 24~29번과 D Latch (docs/tasks/312h). 남은 차이: 고조파 필터 1e-4 (기생 값 추정).
 - 앞 묶음 312g: 173 ①~③ 1~23번 (작업 문서 docs/tasks/312g). 남은 차이: Accelerometer (회로망에 속도 미분 없음),
   Piezo Bender B1 1e-3.
 - 다음 작업 312i 후보:
@@ -34,14 +38,14 @@
   Thyristor·N/P LDMOS (일부만 식별). 차동 Op-Amp는 312d에서 만듦.
 - PC 원격 세션이 실제로 푸시하는 브랜치 이름은 claude/project-thread-r267gv (요청 이름과 다름). 커밋을 병합한 뒤 PC PR은
   주석을 달고 닫는다.
-- 다음 PC 요청 후보 (한 번에 묶어서): S-R Latch·D Flip-Flop 탐침 (위), Model 1.0 Simscape 기록,
-  Six-Phase 계자 pu 기준, Field Circuit, Thyristor·LDMOS 추가 탐침.
+- 다음 PC 요청 후보 (한 번에 묶어서): Model 1.0 Simscape 기록,
+  Field Circuit, Thyristor·LDMOS 추가 탐침.
 - 312a: `synchronous_machines_subtransient.jl` (Model 2.1, GENTPJ). 고정자 전류가 단자 전압의 대수식이라 `LocalDual`로
   흐름 야코비안을 만든다 (같은 꼴 부품의 본보기).
 - 311y (식은 docs/tasks/311y): Round Rotor·Salient Pole은 pu 자속 상태 (`EEWoundSynchronousMachine`, 계자 기준
   i_fd,b = L_adu I_fd0), Model 1.0은 SI 전류 상태 + 관성.
   주의: 정확도 비교 점검 스레드가 기존 전동기·반도체 Simscape 비교를 맡는다. 겹치지 않게 한다.
-- 다음 작업 번호 312i (위). 그다음 후보: 위 PC 보고 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
+- 다음 작업 번호 312j (위). 그다음 후보: 위 PC 보고 블록,
   Field Circuit, Simplified Synchronous Machine Measurement, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를
   1차 지연 2πT로, 출력 v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
   Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),
@@ -368,6 +372,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 312b Induction Machine (Single-Phase) | 1 | 대기 (PC) | 기준해 1.8e-9 |
 | 312c Simplified Synchronous Machine | 1 | C1~C2 3.5e-7 | 기준해 2.9e-9 |
 | 312d Fully Differential Op-Amp | 1 | G1~G6 6사례 6.0e-6 (5사례 BDF 대기) | 같음 (PC 식) |
+| 312i Synchronous Machine (Six-Phase) | 1 | S1~S2 1.2e-7 | 기준해 2.7e-9 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
