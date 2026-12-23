@@ -2,14 +2,14 @@
 #
 # 식 출처: MathWorks 문서는 매개변수만 주고 자화 식은 Nonlinear Inductor로 미룬다. 등가 회로 위치와 자화 기준은
 # PC Simscape (R2026a) 측정으로 정했다 (선형 단자 어드미턴스 2.5e-15, 무부하 기록 2.1e-5 이하).
-# 자화 가지는 기존 `NonlinearInductor` (310g, 권수 N₁, 기생 컨덕턴스 0)를 쓴다. Smooth 보간과 히스테리시스는 없다.
+# 자화 가지는 기존 `NonlinearInductor` (310g, 권수 N₁, 기생 컨덕턴스 0)를 쓴다. Smooth 보간과 히스테리시스는 311w.
 
 """
     ee_magnetizing_inductor(primary_turns; parameterization=:saturation_point, inductance_H=4e-2,
         saturated_inductance_H=1e-2, saturation_flux_Wb=1.6e-4, currents_A=[0, .4, .8, 1.2, 1.6, 2],
         fluxes_Wb=[0, .161, .25, .284, .295, .299] .* 1e-3, field_strengths_A_m=[0, 200, 400, 600, 800, 1000],
         flux_densities_T=[0, .81, 1.25, 1.42, 1.48, 1.49], path_length_m=0.2, area_m2=2e-4, initial_spec=:current,
-        initial_current_A=0, initial_flux_Wb=0)
+        initial_current_A=0, initial_flux_Wb=0, options...)
 
 변압기 자화 인덕턴스 (1차 쪽, 1차 권수 기준, 기생 컨덕턴스 0)다. 기본값은 변압기 블록의 기본값이다.
 """
@@ -17,12 +17,13 @@ function ee_magnetizing_inductor(primary_turns; parameterization=:saturation_poi
         saturated_inductance_H=1e-2, saturation_flux_Wb=1.6e-4, currents_A=[0, 0.4, 0.8, 1.2, 1.6, 2],
         fluxes_Wb=[0, 0.161, 0.25, 0.284, 0.295, 0.299] .* 1e-3, field_strengths_A_m=[0, 200, 400, 600, 800, 1000],
         flux_densities_T=[0, 0.81, 1.25, 1.42, 1.48, 1.49], path_length_m=0.2, area_m2=2e-4, initial_spec=:current,
-        initial_current_A=0, initial_flux_Wb=0)
+        initial_current_A=0, initial_flux_Wb=0, options...)
+    # options: interpolation과 히스테리시스 매개변수 (기본값은 NonlinearInductor와 같다).
     return NonlinearInductor(; parameterization=parameterization, turns=primary_turns, inductance_H=inductance_H,
         saturated_inductance_H=saturated_inductance_H, saturation_flux_Wb=saturation_flux_Wb, currents_A=currents_A,
         fluxes_Wb=fluxes_Wb, field_strengths_A_m=field_strengths_A_m, flux_densities_T=flux_densities_T,
         path_length_m=path_length_m, area_m2=area_m2, parasitic_conductance_S=0, initial_spec=initial_spec,
-        initial_current_A=initial_current_A, initial_flux_Wb=initial_flux_Wb)
+        initial_current_A=initial_current_A, initial_flux_Wb=initial_flux_Wb, options...)
 end
 
 # 권선 직렬 임피던스: 저항 R (바깥) + 누설 인덕턴스 L ∥ 기생 컨덕턴스 G.
