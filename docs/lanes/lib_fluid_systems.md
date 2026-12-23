@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 64 |
-| Simscape 비교 대기 | 없음 |
+| 끝난 블록 | 69 |
+| Simscape 비교 대기 | 505 (PC 큐) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -108,6 +108,7 @@
 | 502i Air Muscle Actuator (G) | 1 | 병합 | U1 3.6e-9, U2 5.0e-9 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
+| 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | 대기 (PC 큐), 기준해 I1 4.7e-7, I2–I5 ≤ 7e-10 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
@@ -116,6 +117,11 @@
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종 병합 (docs/tasks/506b-turbomachinery-moist-air.md). 다음 순서:
 1. 507 열교환기 기본 부품 6종 (E-NTU, Specific Dissipation, 인터페이스 G·TL). 원본 6개 모두 보호 .sscp라 PC 블랙박스 탐침으로 식을 맞춘다 (보호 블록 내부를 여는 길은 쓰지 않음). E-NTU·SD 열전달 진행 중.
 2. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
+505 (밸브 작업 폴더 스레드 담당, 2026-12-23): 인터페이스 5종 병합 (docs/tasks/505-fluid-interfaces.md, 파일 fluid_interfaces.jl).
+   Simscape 대조는 PC 큐 대기 (인터페이스 포트 순서와 humidity_spec 열거형, 2P 물성 블록 매개변수 전달은 추정).
+   다음 505b: Isothermal Liquid Predefined Properties (IL), Thermal Liquid Properties (TL), Two-Phase Fluid Predefined Properties (2P).
+   주의: 2P와 기체 포트 대류의 역류 문턱 유량이 커서 (2P q_rev, 기체 Mach_rev ρ a S) 작은 유량에서 전엔탈피가 섞인다.
+   기준해는 그 섞임을 식에 넣거나 저장조 온도를 같게 둔다.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
