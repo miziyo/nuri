@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 115 |
+| 끝난 블록 | 117 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -127,7 +127,8 @@
 | 509b T-Junction (TL, MA) | 2 | 병합 | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
 | 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
-| 509c Cross-Junction Idelchik 꼴 | 0 | PR | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
+| 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
+| 510a 고정·가변 용량 펌프 (2P) | 2 | PR | 기준해 Q1 2.6e-10, Q2 3.6e-10; Simscape는 PC 큐 대기 |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -197,6 +198,11 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    모임 가지의 D/B 비 y = x′(|ṁ_D|/|ṁ_B|) 하나를 B (g = 1 + y), D (g = 1 + 1/y)가 함께 쓴다; 나뉨 가지는 A′(R)(1 + R²)/R²
    (문서 (1/R + 1)²와 다름). 다른 모드는 K = 1 (탐침 없음, 추정).
    다음 509 일: Rennels (위 "풀지 못한 문제" 표).
+510 2상 유체 기계 (밸브 작업 폴더 스레드 담당, 2026-12-23): 명세 docs/tasks/510-two-phase-machines.md, 보고서 docs/reports/510-two-phase-machines.md.
+   510a 용량 펌프 2종 (two_phase_displacement_pumps.jl): IL 기계 식 + 점성 배율 + 2P 포트 대류. 포트 밀도·점성은 ũ ≤ 0으로 잘라 읽는다
+   (자르지 않으면 2상 절점 시작값에서 t = 0 Newton이 수렴하지 않는다). Simscape Q1, Q2는 PC 큐 (포트 순서 추정).
+   다음 510 일: Centrifugal Pump (2P) (503e 곡선 식 + 2P 포트), Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
+   (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
