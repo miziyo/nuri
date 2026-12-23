@@ -28,7 +28,9 @@
 ## 시험
 
 - 새 시험: `packages/NuriNetwork/test/hard_stop_boundary_start.jl`, `packages/NuriODE/test/state_events.jl`의 "정확히 0에서 커지는 감시 함수".
-- 결과는 아래 표에 적는다 (진행 중).
+- NuriODE와 NuriSystem 시험, 정리 규칙 시험: 통과.
+- 정지면, 작동기, 클러치, 기어, 변속기, 사건을 쓰는 기존 벤치마크 59개: 58개가 한계를 바꾸지 않고 통과. `bench_drivers_limiters.jl`의 B4 (Optocoupler)는 고치기 전 코드에서도 같은 값 (6.3e-4)으로 실패한다. `docs/lanes/lib_electrical.md`에 고칠 일로 적혀 있다.
+- NETWORK_PLACEHOLDER
 
 ## 남은 한계
 
