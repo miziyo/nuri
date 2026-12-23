@@ -29,7 +29,7 @@ function change_theme(css::AbstractString, changes::AbstractDict)
     body = String(block[1])
     for name in sort!(collect(keys(changes)))
         # 같은 줄에 있는 다른 변수와 주석은 건드리지 않는다.
-        declaration = "(?<![a-z0-9-])--$(name)\\s*:[^;{}]*(?:;|$)"
+        declaration = "(?<![a-z0-9-])--$(name)\\s*:[^;{}]*(?:;|\$)"
         value = changes[name]
         if value === nothing
             body = replace(body, Regex("[ \\t]*$(declaration)(?:[ \\t]*/\\*[^\\n]*?\\*/)?(?:[ \\t]*\\n)?") => ""; count=1)
