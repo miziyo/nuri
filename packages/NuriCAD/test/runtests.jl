@@ -91,6 +91,29 @@ end
     @test caught_error(() -> read_model("no_such_file.toml"))[1] == "no_file"
 end
 
+@testset "회전, 껍질, 되풀이, 거울의 오류" begin
+    code_and_place(features) = caught_error(() -> plan_text(model_text(BLOCK * features)))
+    feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+    ring(keys) = feature("ring", "revolve", "plane = \"xz\"\ncircle = {center = [\"9 mm\", 0], diameter = \"2 mm\"}\n" * keys)
+    @test code_and_place(ring("axis = \"y\"")) == ("bad_value", "feature.ring.axis")
+    @test code_and_place(ring("axis = \"z\"\nangle = 400")) == ("bad_value", "feature.ring.angle")
+    @test code_and_place(ring("axis = \"z\"\nangle = \"90 mm\"")) == ("bad_value", "feature.ring.angle")
+    copies(keys) = feature("copies", "pattern", keys)
+    @test code_and_place(copies("features = [\"body\"]\ncount = 1\naxis = \"z\"")) == ("bad_value", "feature.copies.count")
+    @test code_and_place(copies("features = [\"body\"]\ncount = 2.5\naxis = \"z\"")) == ("bad_value", "feature.copies.count")
+    @test code_and_place(copies("features = [\"body\"]\ncount = 2")) == ("pattern_kind", "feature.copies.move")
+    @test code_and_place(copies("features = [\"body\"]\ncount = 2\nmove = [0, 0, 0]")) == ("bad_value", "feature.copies.move")
+    @test code_and_place(copies("features = [\"body\"]\ncount = 5\naxis = \"z\"\nangle = 90")) == ("bad_value", "feature.copies.angle")
+    @test code_and_place(copies("features = [\"pin\"]\ncount = 2\naxis = \"z\"")) == ("no_feature", "feature.copies.features")
+    @test code_and_place(copies("features = [\"copies\"]\ncount = 2\naxis = \"z\"")) == ("no_feature", "feature.copies.features")
+    rounding = feature("soft", "fillet", "around = [\"body.end\"]\nradius = \"1 mm\"")
+    @test code_and_place(rounding * feature("image", "mirror", "plane = \"yz\"\nfeatures = [\"soft\"]")) == ("bad_source", "feature.image.features")
+    @test code_and_place(feature("image", "mirror", "plane = \"zy\"")) == ("bad_value", "feature.image.plane")
+    @test code_and_place(feature("hollow", "shell", "open = []\nthickness = \"1 mm\"")) == ("bad_value", "feature.hollow.open")
+    plan = plan_text(model_text(BLOCK * copies("features = [\"body\"]\ncount = \"n\"\naxis = \"z\""); parameters="n = 4"))
+    @test plan.steps[2]["angle_deg"] == 90
+end
+
 @testset "작업 안내" begin
     for feature_type in feature_types()
         text = feature_description(feature_type.name)
@@ -154,6 +177,84 @@ else
                 @test drilled.volume_mm3 ≈ 24000 - pi * 4 * 5
                 @test count(entry -> startswith(entry.name, "h.1."), drilled.faces) == 2
             end
+        end
+    end
+end
+
+if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+    @testset "회전, 껍질, 되풀이, 거울" begin
+        mktempdir() do directory
+            engine = OpenCascade()
+            build(features; first=BLOCK) = build_model(write_model(directory, first * features); engine=engine)
+            code_and_place(features; first=BLOCK) = caught_error(() -> build(features; first=first))
+            feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+            center(built, name) = only(filter(face -> face.name == name, built.faces)).center_mm
+            names(built) = sort([face.name for face in built.faces])
+
+            # 반지름 10 ~ 20, 높이 5인 고리: V = π (20² − 10²) 5 · 각도 / 360
+            section = "plane = \"xz\"\naxis = \"z\"\nrectangle = {corner = [\"10 mm\", 0], size = [\"10 mm\", \"5 mm\"]}\n"
+            whole = build(""; first=feature("ring", "revolve", section))
+            @test whole.volume_mm3 ≈ pi * 300 * 5
+            @test names(whole) == ["ring.side.bottom", "ring.side.left", "ring.side.right", "ring.side.top"]
+            @test center(whole, "ring.side.top")[3] ≈ 5
+            @test abs(center(whole, "ring.side.bottom")[3]) < 1e-9
+            # 오른손 방향으로 90도: 끝 면의 중심은 (0, 15, 2.5)
+            quarter = build(""; first=feature("ring", "revolve", section * "angle = 90"))
+            @test quarter.volume_mm3 ≈ pi * 300 * 5 / 4
+            @test all(isapprox.(center(quarter, "ring.start"), (15, 0, 2.5); atol=1e-9))
+            @test all(isapprox.(center(quarter, "ring.end"), (0, 15, 2.5); atol=1e-9))
+            negative = build(""; first=feature("ring", "revolve", section * "angle = 90\ndirection = \"negative\""))
+            @test all(isapprox.(center(negative, "ring.end"), (0, -15, 2.5); atol=1e-9))
+            both = build(""; first=feature("ring", "revolve", section * "angle = 90\ndirection = \"both\""))
+            @test all(isapprox.(center(both, "ring.end"), (15 / sqrt(2), 15 / sqrt(2), 2.5); atol=1e-9))
+            # 회전축에 닿는 반원은 구가 된다. 축 위의 선은 면을 만들지 않는다.
+            half_disk = "plane = \"xy\"\naxis = \"y\"\nlines = [{id = \"arc\", to = [0, \"6 mm\"], through = [\"6 mm\", 0]}, {id = \"line\", to = [0, \"-6 mm\"]}]\n"
+            ball = build(""; first=feature("ball", "revolve", half_disk))
+            @test ball.volume_mm3 ≈ 4 / 3 * pi * 6^3
+            @test names(ball) == ["ball.side.arc"]
+            # 윤곽이 회전축에 닿는 1/4 원기둥: 축 위의 선 (left)의 이름이 끝 면에 붙지 않는다.
+            touching = replace(section, "\"10 mm\", 0" => "0, 0")
+            wedge = build(""; first=feature("ring", "revolve", touching * "angle = 90"))
+            @test wedge.volume_mm3 ≈ pi * 100 * 5 / 4
+            @test names(wedge) == ["ring.end", "ring.side.bottom", "ring.side.right", "ring.side.top", "ring.start"]
+            disk = build(""; first=feature("ring", "revolve", touching))
+            @test names(disk) == ["ring.side.bottom", "ring.side.right", "ring.side.top"]
+            crossing = replace(section, "\"10 mm\", 0" => "\"-2 mm\", 0")
+            @test code_and_place(""; first=feature("ring", "revolve", crossing)) == ("crosses_axis", "feature.ring.axis_at")
+            # 블록의 위쪽에 회전으로 홈을 판다: 반지름 5, 깊이 4
+            groove = feature("pocket", "revolve", "operation = \"cut\"\nplane = \"xz\"\noffset = \"15 mm\"\naxis = \"z\"\naxis_at = \"20 mm\"\n" *
+                             "rectangle = {corner = [\"20 mm\", \"16 mm\"], size = [\"5 mm\", \"4 mm\"]}")
+            @test build(groove).volume_mm3 ≈ 24000 - pi * 25 * 4
+
+            # 껍질: 바깥 40 × 30 × 20, 벽 2, 위와 오른쪽을 연다. 안쪽 바닥은 x = 2 ~ 40
+            hollow(open, wall) = feature("hollow", "shell", "open = [$(open)]\nthickness = \"$(wall) mm\"")
+            box = build(hollow("\"body.end\", \"body.side.right\"", 2))
+            @test box.volume_mm3 ≈ 24000 - 38 * 26 * 18
+            @test all(isapprox.(center(box, "hollow.inner.body.start"), (21, 15, 2); atol=1e-9))
+            @test count(face -> face.name == "hollow.rim", box.faces) >= 1
+            @test code_and_place(hollow("\"body.end\"", 16)) == ("shell_failed", "feature.hollow.thickness")
+            @test code_and_place(hollow("\"body.top\"", 2)) == ("no_face", "feature.hollow.open")
+
+            # 되풀이: 구멍 셋. 부품을 벗어난 복사는 오류다.
+            pin = feature("pin", "hole", "face = \"body.end\"\nat = [[\"8 mm\", \"15 mm\"]]\ndiameter = \"4 mm\"")
+            row(count) = feature("row", "pattern", "features = [\"pin\"]\nmove = [\"12 mm\", 0, 0]\ncount = $(count)")
+            holes = build(pin * row(3))
+            @test holes.volume_mm3 ≈ 24000 - 3 * pi * 4 * 20
+            @test all(isapprox.(center(holes, "row.3.pin.1.wall"), (32, 15, 10); atol=1e-9))
+            @test code_and_place(pin * row(5)) == ("no_effect", "feature.row.features")
+            # 되풀이한 것을 다시 비춘다.
+            image = feature("image", "mirror", "plane = \"xz\"\noffset = \"10 mm\"\nfeatures = [\"pin\", \"row\"]")
+            @test all(isapprox.(center(build(pin * row(2) * image), "image.row.2.pin.1.wall"), (20, 5, 10); atol=1e-9))
+
+            # 전체 거울: 맞닿은 면은 사라지고, 비춘 면은 새 이름을 쓴다. 비춘 면에도 구멍을 바깥에서 안으로 판다.
+            whole_image = feature("image", "mirror", "plane = \"yz\"")
+            doubled = build(pin * whole_image)
+            @test doubled.volume_mm3 ≈ 2 * (24000 - pi * 4 * 20)
+            @test "body.side.left" ∉ names(doubled)
+            @test all(isapprox.(center(doubled, "image.body.side.right"), (-40, 15, 10); atol=1e-9))
+            drill = feature("drill", "hole", "face = \"image.body.side.right\"\nat = [[\"15 mm\", \"10 mm\"]]\ndiameter = \"4 mm\"\ndepth = \"5 mm\"")
+            @test build(pin * whole_image * drill).volume_mm3 ≈ 2 * (24000 - pi * 4 * 20) - pi * 4 * 5
+            @test code_and_place(feature("image", "mirror", "plane = \"yz\"\noffset = \"20 mm\"")) == ("no_effect", "feature.image.plane")
         end
     end
 end

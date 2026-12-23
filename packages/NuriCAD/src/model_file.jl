@@ -19,7 +19,7 @@ end
 const ID_PATTERN = r"^[A-Za-z][A-Za-z0-9_-]*$"
 
 function check_id(value, where::AbstractString)
-    if !(value isa AbstractString) || !occursin(ID_PATTERN, value)
+    if !isa(value, AbstractString) || !occursin(ID_PATTERN, value)
         throw(ModelError("bad_name", "$(repr(value)) cannot be used as a name"; where=where,
                          hint="Start with a letter and use only letters, digits, _ and -."))
     end
@@ -59,18 +59,18 @@ function model_from_text(text::AbstractString)
     end
     check_keys(table, ("model", "parameters", "feature"), "file")
     header = get(table, "model", Dict{String, Any}())
-    if !(header isa AbstractDict)
+    if !isa(header, AbstractDict)
         throw(ModelError("bad_value", "[model] must be a table"; where="model"))
     end
     check_keys(header, ("name", "description"), "model")
     name = check_id(get(header, "name", nothing), "model.name")
     parameter_table = get(table, "parameters", Dict{String, Any}())
-    if !(parameter_table isa AbstractDict)
+    if !isa(parameter_table, AbstractDict)
         throw(ModelError("bad_value", "[parameters] must be a table"; where="parameters"))
     end
     parameters = evaluate_parameters(parameter_table)
     entries = get(table, "feature", Any[])
-    if !(entries isa AbstractVector) || isempty(entries)
+    if !isa(entries, AbstractVector) || isempty(entries)
         throw(ModelError("no_feature", "a model needs at least one [[feature]]"; where="feature"))
     end
     features = Dict{String, Any}[]
@@ -81,7 +81,7 @@ function model_from_text(text::AbstractString)
 end
 
 function checked_feature(entry, number::Integer, earlier::Vector{Dict{String, Any}})
-    if !(entry isa AbstractDict)
+    if !isa(entry, AbstractDict)
         throw(ModelError("bad_value", "each feature must be a table"; where="feature.$(number)"))
     end
     id = check_id(get(entry, "id", nothing), "feature.$(number).id")

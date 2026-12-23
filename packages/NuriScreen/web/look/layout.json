@@ -1,0 +1,15 @@
+{
+  "panels": {
+    "files": {"title": "부품", "area": "left", "order": 1, "hidden": false, "size": 0, "x": 40, "y": 90, "width": 300, "height": 360},
+    "faces": {"title": "면 목록", "area": "left", "order": 2, "hidden": false, "size": 0, "x": 60, "y": 120, "width": 300, "height": 360},
+    "selection": {"title": "고른 면", "area": "right", "order": 1, "hidden": false, "size": 0, "x": 80, "y": 150, "width": 300, "height": 300},
+    "look": {"title": "화면 바꾸기", "area": "right", "order": 2, "hidden": true, "size": 0, "x": 100, "y": 90, "width": 320, "height": 520}
+  },
+  "areas": {
+    "left": {"size": 280},
+    "right": {"size": 300},
+    "top": {"size": 180},
+    "bottom": {"size": 200}
+  },
+  "view": {"edges": true, "labels": true, "axes": true}
+}

@@ -68,9 +68,25 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태 | 없음 |
 | `result_read` | 결과 | 없음 |
+| `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
+| `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
+| `file_watch`, `shape_mesh` | 화면이 쓰는 조작: 파일이 바뀌기를 기다리고, 형상을 삼각형으로 바꾼다 | 없음 (`.nuri/view/`에 사본) |
 
 - 답은 JSON이다. 실패하면 표준 오류에 `{"error": {"code", "message", "where", "hint"}}`가 나오고 종료 코드가 1이다. `code`는 바뀌지 않는 이름이다.
 - 복잡한 입력은 `--input '{"path": …}'`나 `--input -` (표준 입력)로 준다.
+
+## 화면 바꾸기
+
+사용자는 `nuri.jl gui`로 화면을 연다. 사용자가 "면 목록을 오른쪽으로 옮겨 줘"나 "글자를 키워 줘"라고 하면 `ui_edit`을 부른다. 열린 화면이 바로 따라 바뀐다.
+
+```
+nuri.jl ui read
+nuri.jl ui edit --layout '{"panels": {"faces": {"area": "right"}}}' --author claude
+nuri.jl ui edit --theme '{"font-size": "16px", "accent": "#0a7a55"}' --author claude
+nuri.jl ui edit --undo
+```
+
+자세한 것은 `docs/screen.md`에 있다.
 
 ## 케이스 파일이 원본이다
 
