@@ -186,6 +186,19 @@ function inlet_turbulence(simulation, opening::FlowOpening, model::TurbulenceMod
     end
 end
 
+# 유입 포트의 유량이 바뀌면 레이놀즈 수로 정한 속도의 모양과 k, ε을 다시 구한다.
+# 비스듬한 포트의 속도 모양은 벽에 잘린 면과 함께 만들어서 처음 모양을 그대로 쓴다. 로그 법칙의 모양은 레이놀즈 수에 천천히 바뀐다.
+function refresh_inlet!(simulation, number::Integer)
+    opening = simulation.openings[number]
+    if !is_slanted(opening.port)
+        profile = turbulent_profile(simulation.nu, opening.port, inlet_speed(simulation, opening))
+        opening = port_opening(simulation.grid, simulation.region, simulation.cuts, opening.port; wall_profile=profile)
+        simulation.openings[number] = opening
+    end
+    simulation.turbulence.inlets[number] = inlet_turbulence(simulation, opening, simulation.turbulence)
+    return simulation
+end
+
 # 압력 포트에서는 바깥 칸이 안쪽 칸과 같다. 들어오는 값은 없다 (NaN).
 open_turbulence(simulation, opening::FlowOpening) = [(outer, inner, NaN, NaN) for (outer, inner) in port_cells(opening)]
 
@@ -616,4 +629,14 @@ function turbulent_wall_stress(simulation, center, outward)
     end
     friction = friction_velocity(speed, WALL_SAMPLE_CELLS * simulation.grid.h, simulation.nu)
     return scale3(sliding, friction^2 / speed)
+end
+
+"""
+    wall_y_plus(simulation) -> y⁺
+
+벽 법칙을 읽은 점의 y⁺ (벽 넓이의 가운데 값). `LOG_LAYER_START`보다 작으면 k-ε 모형의 정확도가 낮다.
+"""
+function wall_y_plus(simulation)
+    values = sort([simulation.turbulence.friction_velocity[cell] for (cell, _, _) in simulation.turbulence.wall_cells])
+    return WALL_SAMPLE_CELLS * simulation.grid.h * values[cld(length(values), 2)] / simulation.nu
 end

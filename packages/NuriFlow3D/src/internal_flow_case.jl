@@ -507,8 +507,7 @@ end
 벽 법칙을 읽은 점의 y⁺ (벽 넓이의 가운데 값)를 판단 기록에 남긴다. 30보다 작으면 k-ε 모형이 맞지 않는 층에 칸이 있다.
 """
 function wall_layer_decision(simulation::InternalFlowSimulation)
-    values = sort([simulation.turbulence.friction_velocity[cell] for (cell, _, _) in simulation.turbulence.wall_cells])
-    y_plus = WALL_SAMPLE_CELLS * simulation.grid.h * values[cld(length(values), 2)] / simulation.nu
+    y_plus = wall_y_plus(simulation)
     rounded = round(y_plus; sigdigits=3)
     text = y_plus < LOG_LAYER_START ? "주의: $(round(Int, LOG_LAYER_START))보다 작다. 레이놀즈 수가 낮거나 칸이 너무 가늘어 k-ε 모형의 정확도가 낮다" :
                                       "벽 법칙을 읽은 점이 로그 층에 있다 ($(round(Int, LOG_LAYER_START)) 이상)"

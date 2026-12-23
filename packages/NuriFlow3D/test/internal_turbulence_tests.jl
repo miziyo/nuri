@@ -147,6 +147,25 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test occursin("주의", log.decisions[end].reason)
     end
 
+    @testset "유입 유량 바꾸기" begin
+        # 유량을 바꾼 풀이의 유입 속도와 k, ε은 그 유량으로 새로 만든 풀이와 같다.
+        flow(first_speed, profile) = begin
+            ports = [adjustable_port("in", pipe, [3]; velocity=first_speed, profile=profile), FlowPort("out", pipe, [2]; pressure=0.0)]
+            InternalFlowSimulation(FluidRegion(pipe, ports, SlidingWall[]), diameter / 8; nu=nu,
+                                   reference_velocity=speed, reference_length=diameter, turbulence=true)
+        end
+        for profile in (:developed, :uniform)
+            changed, fresh = flow(speed, profile), flow(4 * speed, profile)
+            port = changed.region.ports[1]
+            before = copy(changed.turbulence.inlets[1])
+            set_port!(changed, 1; flow_rate=4 * speed * port.area_m2)
+            @test changed.turbulence.inlets[1] == fresh.turbulence.inlets[1] != before
+            NuriFlow3D.set_inflow!(changed.u, changed.openings[1], 0.0)
+            faces = changed.openings[1].faces
+            @test [changed.u[face, port.axis] for face in faces] ≈ [fresh.u[face, port.axis] for face in faces]
+        end
+    end
+
     @testset "케이스 파일" begin
         table(pairs...) = Dict{String, Any}(pairs...)
         case(reynolds_number) = table(

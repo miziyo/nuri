@@ -259,6 +259,8 @@ end
         log = NuriFlow3D.NuriCore.DecisionLog()
         entry = table("name" => "fast", "faces" => [3], "type" => "inflow", "velocity" => 1.0)
         @test NuriFlow3D.port_from_table(pipe, entry, 1, nu, density, log).profile == :uniform
+        NuriFlow3D.warn_turbulence!(log, 1.0, diameter, nu)
+        @test "flow.reynolds_number" in [decision.name for decision in log.decisions]
 
         # 되풀이하는 흐름: 마지막 한 주기의 통계와 CSV 기록
         pulsating = case()

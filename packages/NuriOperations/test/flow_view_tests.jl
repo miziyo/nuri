@@ -31,6 +31,8 @@ end
     result = NuriFlow3D.run_flow3d_internal(params; base_directory=REPOSITORY)
     check = NuriOperations.turbulence_check(result)
     @test check["status"] == "ok" && occursin("난류 모형을 켜고", check["text"])
+    result.simulation.turbulence.friction_velocity ./= 100 # 벽 옆 칸이 벽 법칙이 맞는 층보다 가늘 때
+    @test NuriOperations.turbulence_check(result)["status"] == "warning"
     coarse, _ = NuriFlow3D.solve_coarser(result.simulation, 1.2, (end_time=1e-4, steady_tolerance=0.05), nothing)
     @test NuriFlow3D.solves_turbulence(coarse) # 층류로 견주면 칸의 오차가 아니라 모형의 차이가 나온다.
 end
