@@ -34,6 +34,15 @@ function automatic_end_time(crush_m::Real, speed_m_s::Real)
     return end_time_s, reason
 end
 
+"""
+    automatic_imperfection(thickness_m) -> (a, reason)
+
+셸의 앞 끝에 넣는 처음 휨이다: a = 0.2 t. 실제 부품은 완전히 곧지 않다.
+휨이 없으면 각관의 네 벽이 함께 밖으로 접혀 힘이 크게 나온다 (요소 5 mm에서 32.4 → 50.2 kN, 보고서 131).
+"""
+automatic_imperfection(thickness_m::Real) =
+    (0.2 * thickness_m, "두께의 0.2배. 완전히 곧은 판은 실제와 다른 모양으로 접혀 힘이 크게 나오므로 앞 끝을 조금 휜다")
+
 function required_table(params::AbstractDict, name::AbstractString)
     table = get(params, name, nothing)
     if !isa(table, AbstractDict)
@@ -72,50 +81,78 @@ function plastic_material_from_table(table::AbstractDict)
                            failure_strain=get(table, "failure_strain", 0.0))
 end
 
+const IMPACT_KEYS = ("speed", "mass", "friction", "end_time", "direction", "mass_faces")
+
 """
-    tube_impact_from_params(params; log=DecisionLog()) -> TubeImpact
+    wall_impact_from_params(params; base_directory=".", log=DecisionLog()) -> WallImpact
 
 케이스 표 (모두 SI 단위):
-- `[geometry]`: `shape = "box_tube"`, `width`, `height` (기본 `width`), `length`, `thickness` (m). 폭은 판 가운데 면 기준이다.
+- `[geometry]`: `shape = "box_tube"`와 치수 (`tube_from_tables`), 또는 `step = "파일"` (`step_part_from_tables`).
 - `[material]`: `density`, `youngs_modulus`, `poisson_ratio`, `yield_stress`, `hardening_coefficient`, `hardening_exponent`,
   `rate_coefficient`, `reference_strain_rate`, `failure_strain`. 식은 `PowerLawPlastic`에 있다.
 - `[impact]`: `speed` (m/s), `mass` (kg), `friction` (기본 0.2), `end_time` (s 또는 `"auto"`).
-- `[mesh]`: `element_size` (m 또는 `"auto"`), `imperfection` (m, 기본 두께의 0.2배).
+  STEP 부품은 `direction` (기본 `[0, 0, -1]`)과 `mass_faces`도 쓴다. E₀ = (M + ρ V) v² / 2.
+- `[mesh]`: `element_size` (m 또는 `"auto"`) 등. 형상마다 쓰는 키가 다르다.
 """
-function tube_impact_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog())
+function wall_impact_from_params(params::AbstractDict; base_directory::AbstractString=".",
+                                 log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     check_keys(params, "case file", ("geometry", "material", "impact", "mesh", "solver", "output"))
     geometry = required_table(params, "geometry")
+    material = plastic_material_from_table(required_table(params, "material"))
+    impact = required_table(params, "impact")
+    check_keys(impact, "impact", IMPACT_KEYS)
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    frame_count = get(get(params, "output", Dict{String, Any}()), "frames", 30)
+    if haskey(geometry, "step")
+        return step_part_from_tables(geometry, material, impact, mesh_table; frame_count=frame_count,
+                                     base_directory=base_directory, log=log)
+    end
+    return tube_from_tables(geometry, material, impact, mesh_table; frame_count=frame_count, log=log)
+end
+
+"""
+    tube_from_tables(geometry, material, impact, mesh_table; frame_count, log) -> WallImpact
+
+각관: `width`, `height` (기본 `width`), `length`, `thickness` (m). 폭은 판 가운데 면 기준이다. A = 2 (b + h) L.
+`[mesh]`에는 `element_size`와 `imperfection` (m, 기본 두께의 0.2배)을 쓴다.
+"""
+function tube_from_tables(geometry, material, impact, mesh_table; frame_count, log)
     check_keys(geometry, "geometry", ("shape", "width", "height", "length", "thickness"))
     shape = required_value(geometry, "geometry", "shape")
     if shape != "box_tube"
-        throw(ArgumentError("crash3d supports geometry.shape = \"box_tube\" only for now, got $(repr(shape))"))
+        throw(ArgumentError("crash3d needs geometry.step or geometry.shape = \"box_tube\", got $(repr(shape))"))
     end
+    if haskey(impact, "direction") || haskey(impact, "mass_faces")
+        throw(ArgumentError("impact.direction and impact.mass_faces work with geometry.step only"))
+    end
+    check_keys(mesh_table, "mesh", ("element_size", "imperfection"))
     width_m = required_value(geometry, "geometry", "width")
     height_m = get(geometry, "height", width_m)
     length_m = required_value(geometry, "geometry", "length")
     thickness_m = required_value(geometry, "geometry", "thickness")
-    material = plastic_material_from_table(required_table(params, "material"))
-
-    impact = required_table(params, "impact")
-    check_keys(impact, "impact", ("speed", "mass", "friction", "end_time"))
-    mesh_table = get(params, "mesh", Dict{String, Any}())
-    check_keys(mesh_table, "mesh", ("element_size", "imperfection"))
     element_size_m = NuriCore.decide_setting!(log, mesh_table, "element_size"; name="mesh.element_size") do
         automatic_crash_element_size(width_m, height_m, thickness_m)
     end
-    build(end_time_s) = TubeImpact(width_m=width_m, height_m=height_m, length_m=length_m, thickness_m=thickness_m,
-                                   material=material, mass_kg=required_value(impact, "impact", "mass"),
-                                   speed_m_s=required_value(impact, "impact", "speed"),
-                                   friction=get(impact, "friction", 0.2), element_size_m=element_size_m,
-                                   end_time_s=end_time_s, imperfection_m=get(mesh_table, "imperfection", 0.2 * thickness_m),
-                                   frame_count=get(get(params, "output", Dict{String, Any}()), "frames", 30))
+    imperfection_m = NuriCore.decide_setting!(log, mesh_table, "imperfection"; name="mesh.imperfection") do
+        automatic_imperfection(thickness_m)
+    end
+    build(end_time_s) = box_tube_impact(width_m=width_m, height_m=height_m, length_m=length_m, thickness_m=thickness_m,
+                                        material=material, mass_kg=required_value(impact, "impact", "mass"),
+                                        speed_m_s=required_value(impact, "impact", "speed"),
+                                        friction=get(impact, "friction", 0.2), element_size_m=element_size_m,
+                                        end_time_s=end_time_s, frame_count=frame_count,
+                                        imperfection_m=imperfection_m,
+                                        continue_until_stopped=is_automatic(impact, "end_time"))
     end_time_s = NuriCore.decide_setting!(log, impact, "end_time"; name="impact.end_time") do
         # 관의 질량을 알려면 격자가 필요하므로 임시 시각 1 s로 문제를 먼저 만든다.
         draft = build(1.0)
-        automatic_end_time(min(theory_crush_distance(draft), draft.length_m), draft.speed_m_s)
+        automatic_end_time(min(initial_kinetic_energy(draft) / draft.theory_force_N, length_m), draft.speed_m_s)
     end
     return build(end_time_s)
 end
+
+# 사용자가 값을 적지 않았거나 "auto"로 적었는지
+is_automatic(table::AbstractDict, key::AbstractString) = NuriCore.is_auto_value(get(table, key, "auto"))
 
 # `[solver]` 표에서 바깥 솔버를 만든다. 이름을 더 늘릴 때는 여기에 더한다.
 function crash_solver_from_table(table::AbstractDict)
@@ -131,14 +168,14 @@ end
 """
     run_crash3d_case(case) -> CrashResult
 
-케이스 표 `[geometry]`, `[material]`, `[impact]`, `[mesh]` (`tube_impact_from_params`)와 아래 표를 읽어 푼다.
+케이스 표 `[geometry]`, `[material]`, `[impact]`, `[mesh]` (`wall_impact_from_params`)와 아래 표를 읽어 푼다.
 푸는 식은 M ü = f_ext − f_int(u)다.
 - `[solver]`: `program` (`"opencourant"`), `path` (없으면 환경 변수 `NURI_OPENCOURANT_PATH`), `threads`, `precision`.
 - `[output]`: `directory` (입력, 시간 기록, VTK 장면을 남길 폴더. 없으면 남기지 않음), `frames` (장면 수, 기본 30).
 """
 function run_crash3d_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
-    problem = tube_impact_from_params(case.params; log=log)
+    problem = wall_impact_from_params(case.params; log=log)
     output = get(case.params, "output", Dict{String, Any}())
     check_keys(output, "output", ("directory", "frames"))
     solver = crash_solver_from_table(get(case.params, "solver", Dict{String, Any}()))
@@ -150,19 +187,22 @@ rounded(value) = string(round(value; sigdigits=4))
 """
     crash3d_summary(result) -> String
 
-결과를 사람이 읽는 글로 바꾼다. 평균 힘 P_m = ΔE_k / δ를 이론식과 나란히 적는다.
+결과를 사람이 읽는 글로 바꾼다. 평균 힘 P_m = ΔE_k / δ를 적고, 각관이면 이론식과 나란히 적는다.
 """
 function crash3d_summary(result::CrashResult)
     problem = result.problem
     history = result.history
-    theory_N = theory_mean_force(problem)
-    difference = result.mean_force_N / theory_N - 1
+    force_text = "Mean crush force: $(rounded(1e-3 * result.mean_force_N)) kN"
+    if problem.theory_force_N !== nothing
+        difference = result.mean_force_N / problem.theory_force_N - 1
+        force_text *= " (folding theory, rough: $(rounded(1e-3 * problem.theory_force_N)) kN, difference $(percent_text(difference)))"
+    end
+    element_name = is_shell(problem.mesh) ? "shells" : "solid tetrahedra"
     lines = ["Solver: $(result.solver_text), $(rounded(result.run_time_s)) s",
-             "Mesh: $(element_count(problem.mesh)) shells, element size $(rounded(1e3 * problem.element_size_m)) mm",
+             "Mesh: $(element_count(problem.mesh)) $(element_name), element size $(rounded(1e3 * problem.element_size_m)) mm",
              "Impact energy: $(rounded(initial_kinetic_energy(problem))) J",
              "Largest crush: $(rounded(1e3 * result.crush_m)) mm at $(rounded(1e3 * result.crush_time_s)) ms",
-             "Mean crush force: $(rounded(1e-3 * result.mean_force_N)) kN " *
-             "(folding theory, rough: $(rounded(1e-3 * theory_N)) kN, difference $(percent_text(difference)))",
+             force_text,
              "Energy drift: $(percent_text(energy_drift(history)))"]
     if !isempty(result.frame_files)
         push!(lines, "Files: $(dirname(first(result.frame_files))) ($(length(result.frame_files)) VTK frames)")

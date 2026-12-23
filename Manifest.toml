@@ -69,7 +69,7 @@ uuid = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
 version = "0.1.0"
 
 [[deps.NuriCrash]]
-deps = ["NuriCore", "Printf"]
+deps = ["LinearAlgebra", "NuriCore", "NuriGeometry", "Printf"]
 path = "packages/NuriCrash"
 uuid = "dea88340-e47e-4a93-af43-c24771591931"
 version = "0.1.0"

@@ -3,25 +3,36 @@
 module NuriCrash
 
 import NuriCore
+import NuriGeometry
+using LinearAlgebra: pinv
+using NuriGeometry: FaceCatalog, Point3, Shape, TriangleMesh, FaceNeighborhood, FaceRegion
+using NuriGeometry: boundary_faces, bounding_box, box_extent, closest_triangle, enclosed_volume, face_numbers
+using NuriGeometry: point3, shape_from_table, signed_distance, add3, cross3, dot3, norm3, scale3, sub3
 using Printf
 
-export ShellMesh, box_tube_mesh, node_count, element_count
+export CrashMesh, shell_mesh, solid_tetra_mesh, box_tube_mesh, node_count, element_count, is_shell
 export PowerLawPlastic, plastic_stress, mean_flow_stress
 export box_tube_mean_crush_force, box_tube_fold_length
-export TubeImpact, tube_impact_mass, initial_kinetic_energy
+export WallImpact, box_tube_impact, part_impact, impact_mass, initial_kinetic_energy
+export ThinWall, find_thin_wall, find_gmsh, read_gmsh_mesh, shell_mesh_from_gmsh, tetra_mesh_from_gmsh, step_crash_mesh
 export AbstractCrashSolver, OpenCourant, find_opencourant, solve_crash
 export write_opencourant_input, read_opencourant_history
 export CrashHistory, CrashResult, crash_warnings, energy_drift
-export tube_impact_from_params, run_crash3d_case, crash3d_summary
+export wall_impact_from_params, run_crash3d_case, crash3d_summary
 
-include("shell_mesh.jl")
+include("crash_mesh.jl")
 include("material.jl")
 include("tube_theory.jl")
-include("tube_impact.jl")
+include("front_imperfection.jl")
+include("wall_impact.jl")
 include("crash_result.jl")
 include("opencourant_input.jl")
 include("opencourant_output.jl")
+include("external_program.jl")
+include("thin_wall.jl")
+include("gmsh_mesh.jl")
 include("opencourant_run.jl")
+include("step_part.jl")
 include("case_solver.jl")
 
 end
