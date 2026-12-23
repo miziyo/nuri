@@ -3,7 +3,7 @@
 
 import { call } from '../operations.js';
 import { make, refill } from '../dom.js';
-import { button, group, numberInput, numberRow, weak } from '../condition_cards.js';
+import { button, group, numberInput, numberRow, oldShapeNote, weak } from '../condition_cards.js';
 import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { analysisStart } from '../new_analysis.js';
 import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
@@ -49,6 +49,7 @@ export function show(body, app) {
     const problems = check.errors.filter((problem) => !(problem.where === substanceTable(analysis) && !data[problem.where]));
     const undo = make('div', { className: 'row' }, button('되돌리기', () => file.undo(), { title: '이 케이스의 마지막 고치기를 되돌립니다' }));
     const cautionLines = cautions.map((text) => make('p', { className: 'warning' }, text));
+    if (file.oldShapes.length) cautionLines.unshift(oldShapeNote(file));
     if (!todo.length && !problems.length) return group('상태', make('p', {}, '빠진 조건이 없습니다.'), ...cautionLines, undo);
     return group('남은 일', make('ul', { className: 'todo' }, ...todo.map((text) => make('li', {}, text)),
       ...problems.map((problem) => make('li', { className: 'warning' }, `${problem.where}: ${problem.message}. ${problem.hint}`))), ...cautionLines, undo);

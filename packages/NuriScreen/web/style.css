@@ -129,6 +129,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 
 .list { list-style: none; display: flex; flex-direction: column; }
 .list li.row { gap: 0; }
+.old-shape { display: grid; gap: calc(var(--space) * .5); }
 .points { list-style: none; display: grid; gap: var(--space); }
 .list li.row > button:last-child { width: auto; }
 .list button { width: 100%; display: flex; gap: var(--space); align-items: baseline; text-align: left; border-color: transparent; background: none; }
