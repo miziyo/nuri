@@ -42,6 +42,7 @@ end
 - 면 (번호 f): `faces[f]` = (단계, 칸 번호, 축), `aperture[f]`, `lower_cells[f]`, `upper_cells[f]` (영역 경계는 0),
   `open_neighbors[f]`, `friction[f]`, `friction_source[f]` (`WallCuts`와 같은 뜻).
   크기가 다른 칸 사이의 면은 가는 칸 쪽 면이다.
+- `solved_faces[f]`: 운동량과 압력 보정으로 푸는 면. 영역 경계의 면과 비스듬한 포트의 면은 아니다.
 - `stencil[:, f]`: 가속도 식이 읽는 값의 번호. 축 e마다 여덟 개: 나르는 속도 네 개 (아래 면 둘, 위 면 둘)와
   u_d의 −2, −1, +1, +2 이웃. `quick[f]`는 QUICK을 쓸 수 있는 면의 비트다.
 - `pressure_cells[:, f]`: 면 아래쪽과 위쪽의 압력 번호.
@@ -55,6 +56,7 @@ struct InternalOctreeGrid
     cells::Vector{CellKey}
     cell_numbers::Dict{CellKey, Int}
     active_cells::BitVector
+    solved_faces::BitVector
     faces::Vector{VelocityKey}
     velocity_numbers::Dict{VelocityKey, Int}
     aperture::Vector{Float64}
@@ -144,7 +146,7 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion)
     count = length(faces)
     velocity_numbers = Dict(face => f for (f, face) in enumerate(faces))
     pressure_numbers = Dict(cells[number] => number for number in eachindex(cells) if active[number])
-    grid = InternalOctreeGrid(tree, region, grids, distances, cells, cell_numbers, active, faces, velocity_numbers, aperture, lower_cells, upper_cells,
+    grid = InternalOctreeGrid(tree, region, grids, distances, cells, cell_numbers, active, (lower_cells .> 0) .& (upper_cells .> 0), faces, velocity_numbers, aperture, lower_cells, upper_cells,
                               zeros(UInt8, count), zeros(count), zeros(count), InterpolatedValue[], pressure_numbers, InterpolatedValue[],
                               zeros(Int32, 24, count), zeros(UInt8, count), zeros(Int32, 2, count))
     for f in eachindex(faces)
@@ -155,7 +157,7 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion)
             grid.open_neighbors[f], grid.friction[f], grid.friction_source[f] =
                 wall_friction(grids[level + 1], region, distances[level + 1], aperture[f], face, d, WALL_REACH_CELLS * grids[level + 1].h)
         end
-        if lower_cells[f] > 0 && upper_cells[f] > 0
+        if grid.solved_faces[f]
             fill_stencil!(grid, f)
         end
     end
