@@ -19,8 +19,8 @@ const CENTRIFUGAL_PUMP_REFERENCE_LIMITS = (
     C2=((5e-6, 8e-7, 1e-8), (2e-5, 6e-7, 2e-8), (3e-5, 7e-7, 1e-8)),
     C3=((7e-5, 4e-6, 5e-8), (5e-5, 3e-7, 8e-9), (2e-5, 3e-7, 5e-9)),
     C4=((9e-7, 7e-9, 2e-10), (2e-5, 3e-7, 7e-9), (2e-5, 3e-7, 7e-9)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const CENTRIFUGAL_PUMP_SIMSCAPE_LIMITS = (C1=1e-6, C2=1e-6, C3=1e-6, C4=1e-6)
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). PC 측정 (2026-12-23) 최대의 4배를 올림했다.
+const CENTRIFUGAL_PUMP_SIMSCAPE_LIMITS = (C1=1e-8, C2=2e-8, C3=5e-8, C4=7e-9)
 
 @testset "503e. 원심 펌프 (IL, TL) C1–C4" begin
     for name in CENTRIFUGAL_PUMP_MODELS

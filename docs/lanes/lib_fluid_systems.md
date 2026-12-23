@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 64 |
+| 끝난 블록 | 66 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -106,12 +106,13 @@
 | 502g 실린더 쿠션 (IL-PB) | 1 | 병합 | 강제 기록으로 식 확인 (1.2e-13), K2 기준해 9.7e-11 |
 | 502h 실린더 쿠션 (TL) | 1 | 병합 | K3 2.7e-9 |
 | 502i Air Muscle Actuator (G) | 1 | 병합 | U1 3.6e-9, U2 5.0e-9 |
+| 503e 원심 펌프 (IL, TL) | 2 | 병합 | 탐침 19개 1.3e-12, C1 4e-10, C2 2.5e-9, C3 1.1e-8, C4 3.6e-10 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 502i Air Muscle Actuator (G) 병합, Simscape 대조 끝 (U1 3.6e-9, U2 5.0e-9).
+마지막 갱신: 2026-12-23, 503e 원심 펌프 (IL, TL) 병합, Simscape 대조 끝 (C1–C4 최대 1.1e-8).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종 병합 (docs/tasks/506b-turbomachinery-moist-air.md). 다음 순서:
 1. 507 열교환기 기본 부품 6종 (E-NTU, Specific Dissipation, 인터페이스 G·TL). 원본 6개 모두 보호 .sscp라 PC 블랙박스 탐침으로 식을 맞춘다 (보호 블록 내부를 여는 길은 쓰지 않음). E-NTU·SD 열전달 진행 중.
@@ -120,9 +121,13 @@
 
 다음 작업 순서:
 
-1. 작동기 묶음 (502–502i)은 모두 끝났다. Air Muscle (G)의 짧은 끝 (L < l*/√3) 정지 장치·힘 0은 Simscape로 아직 확인하지 않았다
-   (미룸, 필요하면 더 세게 줄이는 시험 모델 U3). 다음은 3번 (503 나머지 펌프).
-   Simscape 메모: 힘 원천 (Ideal Force Source)과 이상 온도원은 LConn [구동 쪽], RConn [신호 S, 기준]이다.
+1. 503e 원심 펌프는 끝났다 (곡선 식은 docs/tasks/503e). Simscape 유량 센서 (TL)는 에너지 유량 출력을 꺼야 신호 포트가 하나다.
+   주의: TL 회로에서 같은 저장조로 돌아오는 고리는 T가 비정상으로 올라 Newton이 멈췄다 (고정 용량 펌프 (TL)도 같음, 미조사).
+2. 503 남은 펌프: Jet Pump (IL, TL) (문서 식 모호: 노즐 Δp에 ṁ², 역류 처리 → PC 탐침 필요),
+   Swash Plate·Valve Plate Orifice (IL) (판 각도 γ의 출처 불명 → PC 탐침), Pressure-Compensated Pump (IL).
+3. 505 유체 인터페이스·물성 (Predefined Properties)은 밸브 작업 폴더 스레드가 맡는다 (코디네이터 배정, 2026-12-23).
+   작동기 묶음 (502–502i)은 끝났다. Air Muscle 짧은 끝 Simscape 확인은 미룸.
+   밸브 공용 smoothed_opening_fraction이 Simscape 식으로 바뀌었다 (PR #132). 쿠션의 같은 식을 그 함수로 바꿀 수 있다 (미룸).
    쿠션 (IL, IL-PB, TL)은 모두 끝났다. 아래 TL·IL-PB 메모는 참고용이다.
    IL-PB (참고): 경로 .../Auxiliary Components/Cylinder Cushion (IL-PB). 포트 피스톤 F 쪽 (기본) LConn [B Af Bf], RConn [F], 피스톤 B 쪽이면
    LConn [B Bf Af] (Af, Bf 순서가 바뀜). 배치는 ComponentPath와 SourceFile을 둘 다 ...cylinder_cushion_F_IL_PB / _B_IL_PB로.
