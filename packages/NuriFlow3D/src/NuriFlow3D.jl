@@ -34,7 +34,7 @@ export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flo
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
 export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
 export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_refine, solve_refined_octree
-export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, coarser_flow_change
+export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, largest_reynolds, coarser_flow_change
 export PortState, port_states, adjustable_port, set_port!
 export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes

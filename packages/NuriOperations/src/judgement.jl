@@ -146,17 +146,17 @@ function result_checks(result::NuriFlow3D.FlowCaseResult)
     if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
         return JsonRecord[]
     elseif result.history !== nothing
-        return [turbulence_check(simulation), record("name" => "flow_convergence", "status" => "unknown", "text" => "시간에 따라 변하는 흐름은 칸을 키워 다시 풀어 보지 않았습니다.")]
+        return [turbulence_check(result), record("name" => "flow_convergence", "status" => "unknown", "text" => "시간에 따라 변하는 흐름은 칸을 키워 다시 풀어 보지 않았습니다.")]
     end
-    found = [turbulence_check(simulation), steady_check(result.run_status)]
+    found = [turbulence_check(result), steady_check(result.run_status)]
     if result.run_status.steady && !isempty(simulation.openings)
         push!(found, flow_check(result), flow_balance_check(simulation))
     end
     return found
 end
 
-function turbulence_check(simulation)
-    reynolds = simulation.reference_velocity * simulation.reference_length / simulation.nu
+function turbulence_check(result)
+    reynolds = NuriFlow3D.largest_reynolds(result)
     shown = round(reynolds; sigdigits=3)
     limit = round(Int, NuriFlow3D.PIPE_TRANSITION_REYNOLDS)
     is_laminar = reynolds <= NuriFlow3D.PIPE_TRANSITION_REYNOLDS
@@ -173,7 +173,7 @@ end
 function flow_check(result::NuriFlow3D.FlowCaseResult)
     change = NuriFlow3D.coarser_flow_change(result)
     if change === nothing
-        return record("name" => "flow_convergence", "status" => "unknown", "text" => "칸의 크기를 두 배로 하면 흐름이 정상에 닿지 않아 오차를 재지 못했습니다.")
+        return record("name" => "flow_convergence", "status" => "unknown", "text" => "칸의 크기를 두 배로 하면 풀지 못해서 오차를 재지 못했습니다. 자동 설정에서 grid.cell_size를 절반으로 줄여 다시 푸십시오.")
     end
     percent(value) = "$(round(100 * value; sigdigits=2))%"
     text = "칸의 크기를 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."

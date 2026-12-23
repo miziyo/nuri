@@ -135,18 +135,18 @@ export class ResultView {
 
   draw() {
     const { loaded, name, shown } = this, [title, unit, scale, zero] = isMode(name) ? MODE : FIELDS[name];
-    const { lowest = 0, limit: highest } = loaded.fields.find((entry) => entry.name === name);
+    const { lowest = 0, limit: highest, base = 0 } = loaded.fields.find((entry) => entry.name === name);
     // 온도가 고르면 풀이의 끝자리 오차를 색으로 보이지 않는다.
     const limit = highest - lowest > (name === 'temperature' ? 1e-3 : 0) ? highest - lowest : 1;
     const { arrays, values: raw } = this.meshOf(name), isFluid = Boolean(loaded.volume);
-    // 색은 막대의 처음 값에서 잰다. 0보다 작은 값은 잰 값이 없다는 뜻이다. 유체의 압력은 0보다 작을 수 있고, 값이 없는 자리가 없다.
-    const values = isFluid ? raw.map((value) => Math.min(Math.max(value - lowest, 0), limit))
+    // 색은 막대의 처음 값에서 잰다. 유체의 압력은 base를 빼고 저장한 값이다. 0보다 작은 값은 잰 값이 없다는 뜻이다. 유체의 압력은 0보다 작을 수 있고, 값이 없는 자리가 없다.
+    const values = isFluid ? raw.map((value) => Math.min(Math.max(value - (lowest - base), 0), limit))
       : lowest ? raw.map((value) => (value < 0 ? -1 : Math.max(value - lowest, 0))) : raw;
     this.app.view.setResult({ arrays, origin_m: loaded.origin_m, values, limit, swell: this.swell });
     const hasOver = values.some((value) => value > limit * 1.01);
     const shownValue = (value) => (value - zero) / scale;
     // 온도 차이가 작아도 눈금이 서로 다르게 보이도록 자릿수를 늘린다.
-    const digits = lowest ? Math.min(3 + Math.max(0, Math.ceil(Math.log10(Math.max(Math.abs(shownValue(lowest)), Math.abs(shownValue(highest)), limit) / limit))), 7) : 3;
+    const digits = lowest ? Math.min(3 + Math.max(0, Math.ceil(Math.log10(Math.max(Math.abs(shownValue(lowest)), Math.abs(shownValue(highest)), limit) / limit))), isFluid ? 14 : 7) : 3;
     const spots = shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${name}` || entry.name === `min_${name}` || (name === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || Math.abs(entry.location_m[this.section.axis] - this.section.place) <= loaded.volume.spacing_m));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) }));

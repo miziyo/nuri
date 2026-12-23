@@ -45,7 +45,7 @@ end
         water = only(call("fluid_list"; search="water-20")["fluids"])["case"]
         edit(change("fluid.name", water["name"]), change("fluid.density", water["density"]), change("fluid.viscosity", water["viscosity"]),
              Dict{String, Any}("append" => "port", "value" => Dict{String, Any}("name" => "들어옴", "faces" => [3], "type" => "inflow", "velocity" => 5e-4)),
-             Dict{String, Any}("append" => "port", "value" => Dict{String, Any}("name" => "나감", "faces" => [2], "type" => "pressure", "pressure" => 2000.0)))
+             Dict{String, Any}("append" => "port", "value" => Dict{String, Any}("name" => "나감", "faces" => [2], "type" => "pressure", "pressure" => 1.0e6)))
         automatic = settings()
         @test automatic["grid.cell_size"]["value"] ≈ 0.01 / 16 rtol = 0.01
         @test automatic["grid.type"]["value"] == "uniform"
@@ -84,7 +84,9 @@ end
         @test volume["axis"] in (2, 3)
         inside = distance .< 0
         @test 0.95e-3 < maximum(speed[inside]) < 1.05e-3
-        @test all(value -> 2000 - 0.001 < value < 2000 + 1.1 * drop_pa, pressure[inside])
+        @test all(value -> -0.1 * drop_pa < value < 1.1 * drop_pa, pressure[inside])
+        @test maximum(pressure[inside]) - minimum(pressure[inside]) > 0.85 * drop_pa # 1 MPa에서도 작은 압력 차이가 남는다.
+        @test [get(entry, "base", nothing) for entry in field["fields"][2:3]] ≈ [1.0e6, 1.0e6]
         walls = read_floats("wall_pressure")
         @test maximum(walls) - minimum(walls) ≈ drop_pa rtol = 0.1
     end

@@ -240,10 +240,13 @@ function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, obje
     is_inside = volume.wall_distance_m .<= 0
     inner_pressures = volume.pressure_pa[is_inside]
     fastest_m_s = only(entry["value"] for entry in object["quantities"] if entry["name"] == "max_speed")
-    named_arrays = [field_arrays(field, "wall_pressure"; moves=false); ["wall_distance" => vec(volume.wall_distance_m), "speed" => vec(volume.speed_m_s), "pressure" => vec(volume.pressure_pa)]]
+    # 배열은 Float32다. 압력이 높고 압력 차이가 작으면 차이가 사라지므로, 압력은 가장 낮은 벽의 압력을 빼고 쓴다 (`base`).
+    field.values .-= lowest_pa
+    named_arrays = [field_arrays(field, "wall_pressure"; moves=false);
+                    ["wall_distance" => vec(volume.wall_distance_m), "speed" => vec(volume.speed_m_s), "pressure" => vec(Float32.(volume.pressure_pa .- lowest_pa))]]
     fields = [record("name" => "speed", "unit" => "m/s", "lowest" => 0.0, "limit" => fastest_m_s),
-              record("name" => "pressure", "unit" => "Pa", "lowest" => minimum(inner_pressures; init=lowest_pa), "limit" => maximum(inner_pressures; init=highest_pa)),
-              record("name" => "wall_pressure", "unit" => "Pa", "lowest" => lowest_pa, "limit" => highest_pa)]
+              record("name" => "pressure", "unit" => "Pa", "lowest" => minimum(inner_pressures; init=lowest_pa), "limit" => maximum(inner_pressures; init=highest_pa), "base" => lowest_pa),
+              record("name" => "wall_pressure", "unit" => "Pa", "lowest" => lowest_pa, "limit" => highest_pa, "base" => lowest_pa)]
     axis, place_m = first_section(simulation)
     return write_surface(folder, field, named_arrays, fields;
                          volume=record("lower_m" => volume.lower_m, "spacing_m" => volume.spacing_m, "counts" => volume.counts, "axis" => axis, "place_m" => place_m))
@@ -271,7 +274,7 @@ function numbered_faces(case)
     end
 end
 
-# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `volume`은 3D 표본의 자리다 (내부 유동에만 있다).
+# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (내부 유동에만 있다).
 function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing)
     bytes, arrays = array_bytes(named_arrays)
     write_whole(joinpath(folder, "view", "surface.bin"), bytes)
