@@ -196,7 +196,7 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
    표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
 2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
-3. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
+3. 506 남은 차이 (압축기 κ는 정확한 꼴로 해결, 2026-12-23): 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
 505 (밸브 작업 폴더 스레드 담당, 2026-12-23): 인터페이스 5종 병합 (docs/tasks/505-fluid-interfaces.md, 파일 fluid_interfaces.jl).
    Simscape 대조 끝 (최대 2.9e-11, 포트 순서·humidity_spec 열거형·2P 물성 매개변수 추정 모두 맞음). 상태 없는 회로라 Simscape는 국소 풀이기 (0.01 s)로 돈다. 습공기 유량 센서는 energy_flow_measure 끄기.
    505b 병합 (docs/tasks/505b-predefined-fluid-properties.md, 파일 predefined_fluid_properties.jl, 표 predefined_fluids/*.csv).

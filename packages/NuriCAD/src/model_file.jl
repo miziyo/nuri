@@ -8,11 +8,13 @@
 - `name`: 부품 이름.
 - `parameters`: 계산한 치수 (`Quantity`).
 - `features`: `[[feature]]` 표의 목록. 적은 순서가 만드는 순서다.
+- `until`: 여기까지만 만들 작업의 `id`. 비어 있으면 끝까지 만든다.
 """
 struct CadModel
     name::String
     parameters::Dict{String, Quantity}
     features::Vector{Dict{String, Any}}
+    until::String
 end
 
 # 면 이름과 STEP 파일에 들어가므로 쓸 수 있는 글자를 제한한다.
@@ -62,7 +64,7 @@ function model_from_text(text::AbstractString)
     if !isa(header, AbstractDict)
         throw(ModelError("bad_value", "[model] must be a table"; where="model"))
     end
-    check_keys(header, ("name", "description"), "model")
+    check_keys(header, ("name", "description", "until"), "model")
     name = check_id(get(header, "name", nothing), "model.name")
     parameter_table = get(table, "parameters", Dict{String, Any}())
     if !isa(parameter_table, AbstractDict)
@@ -70,14 +72,18 @@ function model_from_text(text::AbstractString)
     end
     parameters = evaluate_parameters(parameter_table)
     entries = get(table, "feature", Any[])
-    if !isa(entries, AbstractVector) || isempty(entries)
-        throw(ModelError("no_feature", "a model needs at least one [[feature]]"; where="feature"))
+    if !isa(entries, AbstractVector)
+        throw(ModelError("bad_value", "`feature` must be a list of tables [[feature]]"; where="feature"))
     end
     features = Dict{String, Any}[]
     for (number, entry) in enumerate(entries)
         push!(features, checked_feature(entry, number, features))
     end
-    return CadModel(name, parameters, features)
+    until = get(header, "until", "")
+    if until != "" && !any(feature -> feature["id"] == until, features)
+        throw(ModelError("no_feature", "no feature is named $(repr(until))"; where="model.until"))
+    end
+    return CadModel(name, parameters, features, until)
 end
 
 function checked_feature(entry, number::Integer, earlier::Vector{Dict{String, Any}})
@@ -90,7 +96,10 @@ function checked_feature(entry, number::Integer, earlier::Vector{Dict{String, An
     end
     where = "feature.$(id)"
     feature_type = find_feature_type(get(entry, "type", nothing), "$(where).type")
-    check_keys(entry, ["id"; "type"; [key.name for key in feature_type.keys]], where)
+    check_keys(entry, ["id"; "type"; "off"; [key.name for key in feature_type.keys]], where)
+    if !isa(get(entry, "off", false), Bool)
+        throw(ModelError("bad_value", "`off` must be true or false"; where="$(where).off"))
+    end
     for key in feature_type.keys
         if key.required && !haskey(entry, key.name)
             throw(ModelError("missing_key", "$(feature_type.name) needs $(repr(key.name)): $(key.description)";

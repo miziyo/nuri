@@ -123,6 +123,7 @@ function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, d
     fill_ghosts!(simulation, simulation.u)
     project_internal!(simulation, simulation.u)
     simulation.potential .= 0.0
+    simulation.pressure .= starting_pressure(region)
     return simulation
 end
 

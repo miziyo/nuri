@@ -2,12 +2,21 @@
 
 import { structure, vibration } from './structure_conditions.js';
 import { heat } from './heat_conditions.js';
+import { flow } from './flow_conditions.js';
+import { isInternalFlow } from './conditions.js';
 
-export const ANALYSES = { solid3d_static: structure, heat3d_steady: heat, solid3d_modal: vibration };
+export const ANALYSES = { solid3d_static: structure, heat3d_steady: heat, solid3d_modal: vibration, flow3d: flow };
+
+// 지금 케이스의 해석. 화면에서 고칠 수 없는 케이스면 undefined다.
+export const analysisOf = (app) => (app.case.solver === 'flow3d' && !isInternalFlow(app) ? undefined : ANALYSES[app.case.solver]);
+// 물질의 표: 케이스의 표 이름과 화면의 이름.
+export const SUBSTANCES = { material: '재질', fluid: '유체' };
+export const substanceTable = (analysis) => analysis.table ?? 'material';
 
 // 풀기 전에 꼭 정할 것. 목록에 없는 해석은 조작 case_check의 답만 본다.
 export function missingOf(app) {
-  const analysis = ANALYSES[app.case.solver];
+  const analysis = analysisOf(app);
   if (!analysis) return [];
-  return [...(app.case.data.material ? [] : ['재질을 고르십시오.']), ...analysis.missing(app)];
+  const table = substanceTable(analysis);
+  return [...(app.case.data[table] ? [] : [`${table === 'fluid' ? '유체를' : '재질을'} 고르십시오.`]), ...analysis.missing(app)];
 }
