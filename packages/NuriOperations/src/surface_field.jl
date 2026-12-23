@@ -223,6 +223,45 @@ function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, ob
                          [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
 end
 
+# 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
+function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
+    simulation = result.simulation
+    if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
+        return nothing
+    end
+    catalog = numbered_faces(case)
+    if catalog === nothing
+        return nothing
+    end
+    field = surface_field(catalog, (point, normal) -> ((0.0, 0.0, 0.0), NuriFlow3D.nearest_pressure(simulation, point));
+                          smallest_m=NuriFlow3D.smallest_cell_size(simulation) / 2, starts_at_zero=false, refinements=2)
+    lowest_pa, highest_pa = extrema(field.values)
+    volume = NuriFlow3D.fluid_volume(simulation)
+    is_inside = volume.wall_distance_m .<= 0
+    inner_pressures = volume.pressure_pa[is_inside]
+    fastest_m_s = only(entry["value"] for entry in object["quantities"] if entry["name"] == "max_speed")
+    named_arrays = [field_arrays(field, "wall_pressure"; moves=false); ["wall_distance" => vec(volume.wall_distance_m), "speed" => vec(volume.speed_m_s), "pressure" => vec(volume.pressure_pa)]]
+    fields = [record("name" => "speed", "unit" => "m/s", "lowest" => 0.0, "limit" => fastest_m_s),
+              record("name" => "pressure", "unit" => "Pa", "lowest" => minimum(inner_pressures; init=lowest_pa), "limit" => maximum(inner_pressures; init=highest_pa)),
+              record("name" => "wall_pressure", "unit" => "Pa", "lowest" => lowest_pa, "limit" => highest_pa)]
+    axis, place_m = first_section(simulation)
+    return write_surface(folder, field, named_arrays, fields;
+                         volume=record("lower_m" => volume.lower_m, "spacing_m" => volume.spacing_m, "counts" => volume.counts, "axis" => axis, "place_m" => place_m))
+end
+
+# 처음에 보일 단면: 포트의 가운데가 가장 덜 흩어진 축에 수직이고, 첫 포트의 가운데를 지난다. 흩어진 크기가 같으면 형상이 얇은 쪽을 고른다.
+function first_section(simulation)
+    box = NuriGeometry.bounding_box(simulation.region.shape)
+    centers = [port.center for port in simulation.region.ports]
+    if isempty(centers)
+        centers = [(box.lo .+ box.hi) ./ 2]
+    end
+    spread(axis) = maximum(center -> center[axis], centers) - minimum(center -> center[axis], centers)
+    longest_m = maximum(box.hi .- box.lo)
+    axis = argmin(axis -> (round(spread(axis) / longest_m; digits=6), box.hi[axis] - box.lo[axis]), 1:3)
+    return axis, centers[1][axis]
+end
+
 # 형상의 면 목록. 기본 도형 (상자, 원기둥)에는 면 번호가 없어서 `nothing`이다.
 function numbered_faces(case)
     try
@@ -232,13 +271,13 @@ function numbered_faces(case)
     end
 end
 
-# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다.
-function write_surface(folder, field::SurfaceField, named_arrays, fields)
+# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `volume`은 3D 표본의 자리다 (내부 유동에만 있다).
+function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing)
     bytes, arrays = array_bytes(named_arrays)
     write_whole(joinpath(folder, "view", "surface.bin"), bytes)
     write_whole(joinpath(folder, "view", "surface.json"),
                 json_text(record("origin_m" => field.origin_m, "arrays" => arrays, "vertex_count" => length(field.points),
-                                 "triangle_count" => length(field.triangles), "fields" => fields)))
+                                 "triangle_count" => length(field.triangles), "fields" => fields, "volume" => volume)))
     return nothing
 end
 
@@ -249,9 +288,10 @@ function result_field(project::Project, input)
     description = joinpath(folder, "view", "surface.json")
     if !isfile(description)
         throw(OperationError("no_result", "이 실행에는 화면에 그릴 표면의 값이 없습니다"; where="run_id",
-                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 열전도 (heat3d_steady, heat3d_transient)에만 있습니다. 숫자는 result_read로 보십시오."))
+                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
     end
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),
-                  (name => stored[name] for name in ("origin_m", "arrays", "vertex_count", "triangle_count", "fields"))...)
+                  (name => stored[name] for name in ("origin_m", "arrays", "vertex_count", "triangle_count", "fields"))...,
+                  "volume" => get(stored, "volume", nothing))
 end

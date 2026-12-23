@@ -1,4 +1,4 @@
-# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
+# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와, 고유 진동은 고유 진동수를 흔드는 진동수와, 내부 유동은 압력 강하를 허용 압력 강하와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
 
 const DEFAULT_SAFETY_FACTOR = 1.5
 
@@ -136,13 +136,100 @@ function judge_vibration(params, stored)
     return record("verdict" => verdict, "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nearest, "distance" => distance, "reasons" => reasons)
 end
 
+# 칸을 두 배로 키웠을 때 압력 강하나 유량이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
+const LARGEST_FLOW_CHANGE = 0.05
+# 들어온 유량과 나간 유량의 차이가 가장 큰 포트 유량의 이 비율보다 크면 알린다.
+const LARGEST_FLOW_IMBALANCE = 1e-3
+
+function result_checks(result::NuriFlow3D.FlowCaseResult)
+    simulation = result.simulation
+    if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
+        return JsonRecord[]
+    elseif result.history !== nothing
+        return [turbulence_check(simulation), record("name" => "flow_convergence", "status" => "unknown", "text" => "시간에 따라 변하는 흐름은 칸을 키워 다시 풀어 보지 않았습니다.")]
+    end
+    found = [turbulence_check(simulation), steady_check(result.run_status)]
+    if result.run_status.steady && !isempty(simulation.openings)
+        push!(found, flow_check(result), flow_balance_check(simulation))
+    end
+    return found
+end
+
+function turbulence_check(simulation)
+    reynolds = simulation.reference_velocity * simulation.reference_length / simulation.nu
+    shown = round(reynolds; sigdigits=3)
+    limit = round(Int, NuriFlow3D.PIPE_TRANSITION_REYNOLDS)
+    is_laminar = reynolds <= NuriFlow3D.PIPE_TRANSITION_REYNOLDS
+    text = is_laminar ? "층류입니다 (레이놀즈 수 $(shown), 관에서는 $(limit)보다 크면 난류가 생깁니다)." :
+           "난류일 수 있습니다 (레이놀즈 수 $(shown), 관에서는 $(limit)보다 크면 난류가 생깁니다). 이 풀이에는 난류 모형이 없어서 실제 압력 강하는 더 큽니다."
+    return record("name" => "laminar_flow", "status" => is_laminar ? "ok" : "warning", "text" => text)
+end
+
+function steady_check(status)
+    text = status.steady ? "흐름이 더 바뀌지 않을 때까지 풀었습니다." : "흐름이 멎지 않고 계속 바뀝니다. 시간에 따라 흔들리는 흐름이거나 time.end_time이 짧습니다."
+    return record("name" => "steady_flow", "status" => status.steady ? "ok" : "warning", "text" => text)
+end
+
+function flow_check(result::NuriFlow3D.FlowCaseResult)
+    change = NuriFlow3D.coarser_flow_change(result)
+    if change === nothing
+        return record("name" => "flow_convergence", "status" => "unknown", "text" => "칸의 크기를 두 배로 하면 흐름이 정상에 닿지 않아 오차를 재지 못했습니다.")
+    end
+    percent(value) = "$(round(100 * value; sigdigits=2))%"
+    text = "칸의 크기를 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."
+    is_small = max(change.pressure, change.flow_rate) <= LARGEST_FLOW_CHANGE
+    if !is_small
+        text *= " 자동 설정에서 grid.cell_size를 줄여 다시 푸십시오."
+    end
+    return record("name" => "flow_convergence", "status" => is_small ? "ok" : "warning", "text" => text, "change" => change.pressure)
+end
+
+function flow_balance_check(simulation)
+    flow_rates = [NuriFlow3D.port_flow_rate(simulation, number) for number in eachindex(simulation.openings)]
+    is_balanced = abs(sum(flow_rates)) <= LARGEST_FLOW_IMBALANCE * maximum(abs, flow_rates)
+    text = is_balanced ? "들어온 유량과 나간 유량이 같습니다." : "들어온 유량과 나간 유량이 $(round(abs(sum(flow_rates)); sigdigits=2)) m³/s 다릅니다."
+    return record("name" => "flow_balance", "status" => is_balanced ? "ok" : "warning", "text" => text)
+end
+
+"""
+    judge_pressure_drop(params, stored) -> JsonRecord 또는 nothing
+
+내부 유동의 가장 큰 압력 강하를 케이스의 `criteria.max_pressure_drop` (Pa)과 견준다. 칸을 키웠을 때의 변화만큼 압력 강하를 키워서 본다.
+포트 사이의 압력 강하가 없는 결과 (외부 유동, 자유 수면)는 `nothing`이다.
+
+- `verdict`: `"ok"`, `"fail"`, `"unknown"` (허용 값이 없거나 압력 강하를 확인하지 못함).
+- `limit_Pa`: 허용 압력 강하. `margin_Pa`: 허용 값까지 남은 압력. 없으면 `nothing`이다.
+"""
+function judge_pressure_drop(params, stored)
+    position = findfirst(entry -> entry["name"] == "max_pressure_drop", stored["quantities"])
+    if position === nothing
+        return nothing
+    end
+    drop_pa = stored["quantities"][position]["value"]
+    limit_pa = get(get(params, "criteria", Dict()), "max_pressure_drop", nothing)
+    reasons = ["압력 강하는 $(round(drop_pa; sigdigits=4)) Pa입니다."]
+    if limit_pa === nothing
+        push!(reasons, "허용 압력 강하를 적으면 판정합니다 (criteria.max_pressure_drop).")
+        return record("verdict" => "unknown", "limit_Pa" => nothing, "margin_Pa" => nothing, "reasons" => reasons)
+    end
+    checks = get(stored, "checks", Any[])
+    change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
+    margin_pa = limit_pa - drop_pa * (1 + change)
+    push!(reasons, margin_pa >= 0 ? "허용 압력 강하 $(round(limit_pa; sigdigits=4)) Pa까지 $(round(margin_pa; sigdigits=3)) Pa 남습니다 (오차를 더해서 잼)." :
+                                    "허용 압력 강하 $(round(limit_pa; sigdigits=4)) Pa을 $(round(-margin_pa; sigdigits=3)) Pa 넘습니다 (오차를 더해서 잼).")
+    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok"]
+    append!(reasons, ["압력 강하를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    verdict = !isempty(doubts) ? "unknown" : margin_pa >= 0 ? "ok" : "fail"
+    return record("verdict" => verdict, "limit_Pa" => limit_pa, "margin_Pa" => margin_pa, "reasons" => reasons)
+end
+
 celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 정상 열전도, 고유 진동이 아니면 `nothing`이다.
-정상 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 정상 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+정상 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -154,6 +241,8 @@ function judge(params, stored)
         return judge_temperature(params, stored)
     elseif solver == "solid3d_modal"
         return judge_vibration(params, stored)
+    elseif solver == "flow3d"
+        return judge_pressure_drop(params, stored)
     elseif solver != "solid3d_static"
         return nothing
     end

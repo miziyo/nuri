@@ -628,7 +628,14 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     project_internal!(simulation, u)
     # 처음 투영의 φ는 압력이 아니다.
     simulation.potential .= 0.0
+    simulation.pressure .= starting_pressure(region)
     return simulation
+end
+
+# 처음 압력 (m²/s²): 압력 포트의 압력 가운데 가장 작은 값. 0에서 시작하면, 나가는 곳의 압력이 0이 아닐 때 그 차이가 유체를 밀어 풀이가 발산한다.
+function starting_pressure(region::FluidRegion)
+    pressures = [port.pressure * port.time_factor(0.0) for port in region.ports if !is_inflow(port)]
+    return isempty(pressures) ? 0.0 : minimum(pressures)
 end
 
 # 포트에서 영역 경계까지 이은 길에 형상의 다른 부분이 있으면 풀 수 없다.

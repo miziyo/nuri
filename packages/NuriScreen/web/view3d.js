@@ -460,7 +460,7 @@ export class View3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const id = pixel[0] + 256 * pixel[1] + 65536 * pixel[2];
     const mesh = id ? this.drawn.findLast((candidate) => id >= candidate.firstId) : null;
-    return mesh ? { shape: mesh.shape, number: id - mesh.firstId } : null;
+    return mesh && id > mesh.firstId ? { shape: mesh.shape, number: id - mesh.firstId } : null;
   }
 
   setHover(face) {
