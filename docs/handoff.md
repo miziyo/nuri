@@ -234,9 +234,9 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103g 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103h 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
@@ -245,18 +245,19 @@
 - 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
 - 진동 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
 - 케이스 솔버 `solid3d_harmonic`이 흔들리는 하중이나 바닥 진동의 변위와 응력을 진동수마다 낸다. 예: `examples/solid3d/plate_hole_shake.toml`. 코드: `harmonic.jl` (모드를 더함), `harmonic_case.jl` (케이스).
-- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`modal_case.jl`의 `solve_with_size_check`).
+- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`size_check.jl`의 `solve_with_size_check`).
 - 케이스 솔버 `solid3d_contact`가 여러 부품의 접촉 (떨어질 수 있음)과 붙임을 푼다. STEP 조립품의 입체마다 부품 하나를 만든다. 예: `examples/solid3d/press_fit.toml`.
 - 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
 - `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
+- 볼트를 정한 힘으로 조인 뒤 하중을 준다 (`[[bolt]]`). 하중을 차례로 바꿀 수 있고 (`[analysis] load_factors`), 되돌리면 마찰력이 남는다. 코드: `bolt.jl` (축과 자를 자리), `contact.jl`의 `solve_contact_history`. 예: `examples/solid3d/bolted_plates.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **볼트 조임.** 볼트를 정한 힘으로 조인 뒤 하중을 준다. 하중을 순서대로 주는 단계 (조임, 하중)가 필요하다. 마찰의 미끄러진 위치를 단계 사이에 넘긴다 (지금은 하중을 한 번에 준다).
-2. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
-3. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다.
+1. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
+2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
+3. **볼트로 조인 조립품의 흔들리는 응답.** `solid3d_harmonic`은 붙인 조립품만 푼다. 밀고 있는 자리만 잇는 것 (`SolidAssembly`의 `contact_state`)을 케이스에 연결하면 된다.
 
 주의점:
 
@@ -266,6 +267,7 @@
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
 - 벌칙 강성의 계수는 접촉 20, 붙임 1000이다 (`CONTACT_PENALTY_FACTORS`). 접촉에서 키우면 경계 근처의 압력이 흔들리고, 줄이면 더 파고든다.
 - 접촉의 적분점은 접촉면에서 요소가 작은 쪽에 놓는다. 큰 쪽에 놓으면 작은 요소가 덜 이어져 진동수가 0.8 %까지 낮아졌다.
+- 볼트의 해는 탄성 변위 v다. 조인 쪽의 진짜 변위는 v − δ × 축이다. δ는 볼트가 다른 부품이나 고정 면과 만나는 자리의 식에만 들어가므로 (`ContactRows.shifts`) 볼트의 요소는 바뀌지 않는다.
 - 마찰은 한도 τ = μp를 고정하고 푼 뒤 한도를 바꾸는 것을 되풀이한다 (보통 4번 안팎). 한도를 고정하면 접선 강성이 대칭이고 에너지가 아래로 볼록해서 지금의 풀이기와 걸음 찾기를 그대로 쓴다.
 - 0이 아닌 자리가 같은 행렬을 여러 번 분해하면 `elimination_plan`을 한 번 만들어 `factorize_stiffness`에 준다. 소거 순서 찾기가 분해 시간의 절반까지 든다.
 - 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.
