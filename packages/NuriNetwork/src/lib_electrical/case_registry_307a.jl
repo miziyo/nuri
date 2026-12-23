@@ -7,7 +7,8 @@ register_network_component!("crystal", Crystal,
     symbol_keywords=(:parameterization, :resistance_parameterization))
 register_network_component!("supercapacitor", Supercapacitor,
     (; R=:resistances_Ohm, C=:capacitances_F, Kv=:voltage_gain_F_V, R_discharge=:self_discharge_resistance_Ohm,
-        Nseries=:series_cells, Nparallel=:parallel_cells, v0=:initial_voltage_V))
+        Nseries=:series_cells, Nparallel=:parallel_cells, v0=:initial_voltage_V,
+        discharge_across_string=:discharge_across_string))
 register_network_component!("diffusion_resistor", DiffusionResistor,
     (; R=:resistance_Ohm, tolerance=:tolerance_percent, tolerance_application=:tolerance_application,
         parameterization=:parameterization, vcrit=:critical_voltage_V, vco=:corner_voltage_V,

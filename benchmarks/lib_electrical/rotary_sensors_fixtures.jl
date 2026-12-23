@@ -125,10 +125,11 @@ function r3_reference(times_s)
     z_V = Float64[]
     for t in times_s
         # 출력은 오른쪽 극한이다: t = 0에서 A는 sin(Nθ)이 바로 양수가 되므로 높다.
-        angle_rad = R3.speed_rad_s * t + 1e-12
+        # 바꿈 17: 오프셋은 세 출력의 처음 축 각이다 (θ + θ_off).
+        angle_rad = R3.speed_rad_s * t + 1e-12 + R3.offset_rad
         pulse_angle_rad = R3.pulses * angle_rad
         # 색인 각도 φ = θ − θ_off를 [0, 2π)로 옮겨 (0, π/N) 안인지 본다.
-        index_angle_rad = mod(angle_rad - R3.offset_rad, 2pi)
+        index_angle_rad = mod(angle_rad, 2pi)
         push!(a_V, sin(pulse_angle_rad) > 0 ? R3.amplitude_V : 0.0)
         push!(b_V, -cos(pulse_angle_rad) > 0 ? R3.amplitude_V : 0.0)
         push!(z_V, 0 < index_angle_rad < pi / R3.pulses ? R3.amplitude_V : 0.0)
@@ -145,7 +146,7 @@ function r4_reference(times_s)
         tumbling_V = R4.inductive_tumbling_V * sin(angle_rad)
         inductive_x = 2.5 * cos(R4.inductive_pole_pairs * angle_rad) + tumbling_V
         inductive_y = 2.5 * cos(R4.inductive_pole_pairs * angle_rad - pi / 2) + tumbling_V
-        push!(angle_out, atan(inductive_y, inductive_x))
+        push!(angle_out, mod(atan(inductive_y, inductive_x), 2pi))    # 바꿈 18: 각도 범위 [0, 2π)
         push!(hall_x, R4.hall_x_offset_V + R4.hall_x_V * cos(angle_rad))
         push!(hall_y, R4.hall_y_offset_V + R4.hall_y_V * cos(angle_rad - pi / 2 + R4.hall_beta_rad))
     end

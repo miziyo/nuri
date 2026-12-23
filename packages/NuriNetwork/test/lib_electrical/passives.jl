@@ -61,11 +61,16 @@ using .ElectricalPassivesFixtures: passive_case_system
         slope_S = (load_current(power_varistor, 12.0 + step_V)[1] - load_current(power_varistor, 12.0 - step_V)[1]) /
             (2 * step_V)
         @test isapprox(load_current(power_varistor, 12.0)[2], slope_S; rtol=1e-6)
-        # 퍼텐쇼미터: 끝에서 R_min으로 자른다.
+        # 퍼텐쇼미터 (기본, Simscape): R₁ = R_min + x (R − 2 R_min), x는 [0, 1]로 자른다.
         pot = Potentiometer(; resistance_Ohm=100, minimum_resistance_Ohm=1)
-        @test potentiometer_resistances(pot, 0.25) == (25.0, 75.0)
-        @test potentiometer_resistances(pot, 1.5) == (100.0, 1.0)
-        @test potentiometer_resistances(pot, -0.5) == (1.0, 100.0)
+        @test potentiometer_resistances(pot, 0.25) == (25.5, 74.5)
+        @test potentiometer_resistances(pot, 1.5) == (99.0, 1.0)
+        @test potentiometer_resistances(pot, -0.5) == (1.0, 99.0)
+        # 예전 방식: 끝에서 R_min으로 자른다.
+        clipped = Potentiometer(; resistance_Ohm=100, minimum_resistance_Ohm=1, additive_minimum=false)
+        @test potentiometer_resistances(clipped, 0.25) == (25.0, 75.0)
+        @test potentiometer_resistances(clipped, 1.5) == (100.0, 1.0)
+        @test potentiometer_resistances(clipped, -0.5) == (1.0, 100.0)
         # 백열등: 정격점에서 R(T_r) = V_r / I_r이고 열 균형이 0이다.
         lamp = IncandescentLamp(; cold_resistance_Ohm=1.2, rated_voltage_V=12, rated_current_A=1,
             temperature_coefficient_1_K=4.5e-3, ambient_temperature_K=300, time_constant_s=0.1)

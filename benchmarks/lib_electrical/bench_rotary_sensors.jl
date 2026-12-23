@@ -13,8 +13,8 @@ const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 # 기준해 한계: rtol 1e-10에서 관측한 최대 오차 3.0e-9 (R2 BDF, Resolver 인덕턴스 식)의 약 10배.
 # R1, R3, R4는 각도의 닫힌 식이라 1.6e-13 이하다.
 const REFERENCE_LIMIT = 3e-8
-# R3 엔코더의 1.5 s 동안 출력 바뀜 수 (A·B 11번, Z 4번).
-const R3_EVENT_COUNT = 15
+# R3 엔코더의 1.5 s 동안 출력 바뀜 수 (A·B 11번, Z 3번). 축은 θ_off = 0.3 rad에서 시작한다 (Simscape).
+const R3_EVENT_COUNT = 14
 const SIMSCAPE_LIMIT = 1e-5
 
 function simscape_outputs(name, times_s)

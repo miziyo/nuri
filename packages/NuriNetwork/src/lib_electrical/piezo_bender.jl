@@ -55,7 +55,7 @@ end
                 capacitance_F=15e-9, rated_voltage_V=180, free_deflection_m=0.233e-3, blocking_force_N=-0.414,
                 young_modulus_Pa=1.36628e11, stress_coefficient_C_m2=7.5459, permittivity_F_m=1.38965e-8,
                 inertia_parameterization=:datasheet, mass_kg=1.6e-3, natural_frequency_Hz=391,
-                stiffness_damping_s=1e-5, mass_damping_1_s=0, initial_voltage_V=0)
+                stiffness_damping_s=1e-5, mass_damping_1_s=0, initial_voltage_V=0, cantilever_constant=1.875)
 
 Piezo Bender다. 포트 (+, −, Ctr, Cro, Rtr, Rro): 끝 C (x = 0)와 끝 R (x = L)의 병진 (y)·회전 (φ). 마디 자유도
 q = [y₀, φ₀, …, y_N, φ_N], 요소 길이 l = L/N, I = w d³/12:
@@ -64,7 +64,8 @@ q = [y₀, φ₀, …, y_N, φ_N], 요소 길이 l = L/N, I = w d³/12:
 
 K는 EI/l³ 꼴 Euler-Bernoulli 요소 강성, M은 ρA l/420 꼴 일관 질량 (ρA = m/L)의 조립이다. Γ는 요소마다 φ 왼쪽 −w d e₃₁,
 오른쪽 +w d e₃₁이다 (끝 모멘트 w d e₃₁ v). F는 포트가 주는 힘·토크다. 질량은 재료 값 m 또는 첫 고유 진동수
-2π f₀ = 1.855² √(EI/(m L³))에서 구한다. 관성을 끈 준정적 모델은 없다.
+2π f₀ = λ² √(EI/(m L³))에서 구한다. λ = `cantilever_constant`는 기본 1.875 (외팔보 첫 모드, Simscape,
+docs/problems/173 21번)이고 예전 값은 1.855다. 관성을 끈 준정적 모델은 없다.
 """
 struct PiezoBender <: Component
     dofs::Int
@@ -81,7 +82,7 @@ function PiezoBender(; elements=1, length_m=3.175e-2, width_m=1.27e-2, thickness
                      free_deflection_m=0.233e-3, blocking_force_N=-0.414, young_modulus_Pa=1.36628e11,
                      stress_coefficient_C_m2=7.5459, permittivity_F_m=1.38965e-8, inertia_parameterization=:datasheet,
                      mass_kg=1.6e-3, natural_frequency_Hz=391, stiffness_damping_s=1e-5, mass_damping_1_s=0,
-                     initial_voltage_V=0)
+                     initial_voltage_V=0, cantilever_constant=1.875)
     material = piezo_bender_material(; parameterization, length_m, width_m, thickness_m, capacitance_F,
         rated_voltage_V, free_deflection_m, blocking_force_N, young_modulus_Pa, stress_coefficient_C_m2,
         permittivity_F_m)
@@ -95,7 +96,7 @@ function PiezoBender(; elements=1, length_m=3.175e-2, width_m=1.27e-2, thickness
     bending = material.young_modulus_Pa * width * thickness^3 / 12
     if inertia_parameterization === :datasheet
         omega = 2pi * ee_positive_parameter(natural_frequency_Hz, :natural_frequency_Hz)
-        mass = 1.855^4 * bending / (omega^2 * L^3)
+        mass = ee_positive_parameter(cantilever_constant, :cantilever_constant)^4 * bending / (omega^2 * L^3)
     elseif inertia_parameterization === :material
         mass = ee_positive_parameter(mass_kg, :mass_kg)
     else

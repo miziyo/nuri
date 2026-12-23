@@ -14,7 +14,8 @@ const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 # B4는 대수식이라 4e-15 이하다.
 const REFERENCE_LIMIT = 1e-8
 # 구동기 출력이 바뀌는 수: B1 3 ms 동안 3주기 × 2 × 2 (입력 문턱과 지연 끝), B2는 그 두 배.
-const EVENT_COUNTS = Dict("B1" => 12, "B2" => 24, "B3" => 0, "B4" => 0)
+# B2는 시작 시각에 이미 입력이 논리 1 위라 위 구동기가 처음부터 켜져 있다 (켜짐 지연 사건 하나가 없다).
+const EVENT_COUNTS = Dict("B1" => 12, "B2" => 23, "B3" => 0, "B4" => 0)
 const SIMSCAPE_LIMIT = 1e-5
 
 function simscape_outputs(name, times_s)

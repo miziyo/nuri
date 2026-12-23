@@ -14,8 +14,13 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "solenoid_fixtures.jl"))
     end
 
     @testset "2. 힘 식" begin
+        # 기본 (Simscape): 첫 상태가 전류다. 정격 전류, 행정 1 mm에서 전자기 힘 −7.5 N, 스프링 +0.8 N.
         solenoid = Solenoid()
-        # 정격 전류, 행정 1 mm에서 전자기 힘 −7.5 N (행정을 줄이는 쪽), 스프링 −200 (1 − 5) mm = +0.8 N.
+        @test solenoid_plunger_force_N(solenoid, 0.05, 1e-3, 0.0)[1] ≈ -7.5 + 0.8
+        # 멈춤 안 (x < 0)에서 L'는 x = 0 값이다.
+        @test NuriNetwork.solenoid_inductance_slope_H_m(solenoid, -1e-4) == NuriNetwork.solenoid_inductance_slope_H_m(solenoid, 0.0)
+        # 예전 방식: 첫 상태가 자속이다.
+        solenoid = Solenoid(; frozen_stop_inductance=false)
         flux = 0.05 / (solenoid.alpha + solenoid.beta * 1e-3)
         force, rate = solenoid_plunger_force_N(solenoid, flux, 1e-3, 0.0)
         @test force ≈ -7.5 + 0.8
