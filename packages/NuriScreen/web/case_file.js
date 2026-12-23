@@ -13,27 +13,49 @@ export class CaseFile {
 
   get solver() { return this.data?.case?.solver ?? ''; }
 
-  async read(path) {
+  async read(path, checksAgain = true) {
     const known = this.path === path ? this.revision : null;
     if (!path.toLowerCase().endsWith('.toml')) return this.clear();
     const { revision, data } = await call('case_read', { path });
     if (this.app.target !== path) return; // 읽는 사이에 다른 파일을 열었다.
     if (!data?.case) return this.clear(); // CAD 모델처럼 케이스가 아닌 TOML
-    if (known === revision) return;
-    const check = await call('case_check', { path });
+    if (known === revision && !checksAgain) return;
+    const check = await call('case_check', { path }); // 케이스가 그대로여도 형상을 만든 모델이 바뀌었을 수 있다.
     if (this.app.target === path) Object.assign(this, { path, revision, data, check });
+  }
+
+  // 다시 만들 CAD 모델. 비어 있으면 형상이 새것이다.
+  get oldShapes() { return this.check?.old_shapes ?? []; }
+
+  // 형상을 만든 CAD 모델을 앞의 것부터 다시 만든다. 성공하면 true.
+  async rebuildShapes() {
+    const { path } = this;
+    this.isRebuilding = true;
+    this.app.caseChanged();
+    let problem = null;
+    try {
+      for (const { path: model, operation } of this.oldShapes) await call(operation, { path: model });
+    } catch (error) {
+      problem = error;
+    }
+    this.isRebuilding = false;
+    if (this.app.target === path) await this.app.open(path, true);
+    if (problem) this.app.fail(problem);
+    return !problem;
   }
 
   // 형상을 정하는 부분. 이것이 바뀌면 3D를 다시 그린다.
   shapeText() { return JSON.stringify([this.data.geometry, (this.data.part ?? []).map((part) => [part.name, part.geometry])]); }
 
+  // isModelChanged: 케이스 말고 형상을 만든 CAD 모델이 바뀌었는지.
   // 파일이 바뀌었을 때: 다시 읽고, 다른 사람이 고쳤으면 누가 무엇을 고쳤는지 알린다.
-  async follow() {
+  async follow(isModelChanged = false) {
     await this.waiting; // 화면이 고치는 중이면 그 결과를 먼저 받는다.
     const { path, revision } = this;
     try {
-      await this.read(path);
-      if (this.path !== path || this.revision === revision) return;
+      await this.read(path, isModelChanged);
+      if (this.path !== path) return;
+      if (this.revision === revision) return isModelChanged ? this.app.caseChanged() : undefined;
       this.app.caseChanged();
       const { changes } = await call('case_history', { path, limit: 1 });
       const last = changes[0]?.revision === this.revision ? changes[0] : null;

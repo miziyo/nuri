@@ -86,7 +86,7 @@ class App extends EventTarget {
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
       this.showName(path);
       this.stopShapeWatch?.();
-      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files), ...(this.case.check?.shape_sources ?? [])])];
       this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
       this.tell('case');
@@ -156,9 +156,11 @@ class App extends EventTarget {
   // 케이스의 조건만 바뀌었으면 형상을 다시 읽지 않는다.
   async filesChanged(path, changed) {
     if (this.target !== path) return; // 다른 파일을 여는 중이다. 앞의 파일을 다시 열지 않는다.
-    if (changed.every((file) => file === path) && this.case.data) {
+    // 형상을 만든 CAD 모델만 바뀌었으면 형상은 그대로다. 오래되었다고 알리기만 한다.
+    const drawnFrom = new Set(this.shape?.shapes.flatMap((mesh) => mesh.files)), isAside = (file) => file === path || (this.case.check?.shape_sources ?? []).includes(file) && !drawnFrom.has(file);
+    if (changed.every(isAside) && this.case.data) {
       const before = this.case.shapeText();
-      await this.case.follow();
+      await this.case.follow(changed.some((file) => file !== path));
       if (this.target !== path || (this.case.data && this.case.shapeText() === before)) return;
     }
     await this.open(path, true);
