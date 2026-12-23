@@ -14,7 +14,7 @@ MathWorks 문서 (converterthreephase, rectifierthreephase, sixpulsegatemultiple
 ## 회로
 
 - Converter: 팔 3개. 상 k의 위 소자 + → k, 아래 소자 k → −. 스위칭 소자 5종, 보호 다이오드 (문서 기본 없음), RC 스너버.
-  게이트 순서 (G_a(H), G_b(H), G_c(H), G_a(L), G_b(L), G_c(L))는 Six-Pulse Gate Multiplexer 입력 목록 순서로 가정.
+  게이트 순서는 (G_a(H), G_a(L), G_b(H), G_b(L), G_c(H), G_c(L))다 (311g에서 Simscape로 확인). 꺼짐 컨덕턴스 기본 1e-6 S.
 - Rectifier: 다이오드 6개. 위 다이오드 애노드 k, 캐소드 +. 아래 다이오드 애노드 −, 캐소드 k. 동특성 없는 다이오드.
 
 ## 없는 선택지
