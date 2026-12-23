@@ -35,7 +35,7 @@ end
 
 # 칸 중심: 면을 밑면으로 하는 각뿔의 부피 가중 평균.
 function cell_centers(areas, centers, owner, neighbour)
-    count = maximum(owner)
+    count = max(maximum(owner), maximum(neighbour))
     estimate, faces = [zeros(3) for _ in 1:count], zeros(count)
     sides(f) = f <= length(neighbour) ? (owner[f], neighbour[f]) : (owner[f],)
     for f in eachindex(areas), cell in sides(f)
