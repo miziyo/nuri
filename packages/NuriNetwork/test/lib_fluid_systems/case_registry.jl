@@ -32,6 +32,8 @@ const FLUID_CASE_KINDS = Dict(
     "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
     "variable_displacement_pump_2p" => VariableDisplacementPump2P, "centrifugal_pump_2p" => CentrifugalPump2P,
     "three_zone_pipe_2p" => ThreeZonePipe2P,
+    "turbine_2p" => Turbine2P, "positive_displacement_compressor_2p" => PositiveDisplacementCompressor2P,
+    "compressor_2p" => Compressor2P,
     "hydraulic_fixed_displacement_pump" => HydraulicFixedDisplacementPump,
     "hydraulic_fixed_displacement_motor" => HydraulicFixedDisplacementMotor,
     "hydraulic_variable_displacement_pump" => HydraulicVariableDisplacementPump,
