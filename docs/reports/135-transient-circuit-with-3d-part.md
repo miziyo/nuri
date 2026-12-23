@@ -66,7 +66,9 @@ T2의 0.32 %는 1D 부품에 남긴 부피 (3D 유체 부피의 1 %)로 거의 �
 
 ## 시험
 
-NuriSystem, NuriNetwork, NuriHeat3D의 전체 시험, NuriFlow3D의 내부 유동 온도 시험 96개, NuriCoupling3D 156개, `bench_circuit_transient3d.jl` 23개, `bench_circuit_part3d.jl` 14개, `bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl`, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
+NuriSystem, NuriHeat3D의 전체 시험, NuriFlow3D의 내부 유동 온도 시험 96개, NuriCoupling3D 156개, `bench_circuit_transient3d.jl` 23개, `bench_circuit_part3d.jl` 14개, `bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl`, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
+
+NuriNetwork는 전체 시험을 끝까지 돌리지 않았다 (1시간이 넘게 걸린다). 통과한 것: `runtests.jl`의 처음부터 `mechanisms.jl`까지 (열액체, 기체, 습공기, 2상, 유압 포함), Driveline·Electrical·Fluid valves 폴더, 사건 풀이를 많이 쓰는 마찰·멈춤·클러치 파일 9개. 돌리지 않은 것: Fluid systems 폴더의 대부분, 자기, 기어, 브레이크의 일부. 매일 도는 전체 시험에서 확인한다.
 
 ## 알려진 한계
 
