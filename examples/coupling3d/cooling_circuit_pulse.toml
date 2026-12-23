@@ -1,0 +1,134 @@
+# 냉각판에 순간적으로 큰 열이 들어올 때 펌프를 빠르게 하면 판의 온도가 얼마나 오르는지 시간에 따라 푼다.
+# 0~5 s: 24 W, 펌프 100 Pa. 5~15 s: 전자 부품의 열이 2배 (48 W). 6~8 s: 펌프의 압력을 100 Pa에서 200 Pa로 올린다.
+# 펌프, 관, 열교환기는 1D로, 냉각판 (52×28×10 mm 알루미늄, 지름 4 mm의 U자 물길)은 3D로 푼다.
+# 층류만 푼다. 3D의 흐름은 그 순간의 유량에 맞는 정상 흐름이다. 난류와 끓음은 계산하지 않는다.
+# 실행: julia -t auto --project=. bin/nuri.jl run examples/coupling3d/cooling_circuit_pulse.toml
+[case]
+name = "cooling_circuit_pulse"
+solver = "circuit_part3d"
+
+[time]
+end_time = 60.0                 # s. 시각 0의 정상 상태에서 시작한다
+
+# 펌프의 압력 신호 (Pa): 6 s부터 1초에 50 Pa씩 올려 8 s에 200 Pa가 된다
+[[circuit.block]]
+name = "pump_ramp"
+type = "ramp"
+slope = 50.0
+start_time = 6.0
+initial_output = 100.0
+
+[[circuit.block]]
+name = "pump_signal"
+type = "saturation"
+upper_limit = 200.0
+lower_limit = 0.0
+
+[[circuit.connection]]
+from = "pump_ramp:1"
+to = "pump_signal:1"
+
+[[circuit.connection]]
+from = "pump_signal:1"
+to = "loop:1"
+
+[[circuit.block]]
+name = "loop"
+type = "physical_network"
+
+# 팽창 탱크. 회로의 압력을 정한다. 물은 여기로 드나들지 않는다 (정상 상태).
+[[circuit.block.component]]
+name = "expansion_tank"
+type = "reservoir_tl"
+nodes = ["return"]
+area = 1.2566e-5
+
+[[circuit.block.component]]
+name = "pump"
+type = "pressure_source_tl"
+nodes = ["return", "supply"]
+source_type = "controlled"      # 압력은 pump_signal이 준다
+area = 1.2566e-5
+
+[[circuit.block.component]]
+name = "supply_pipe"
+type = "pipe_tl"
+nodes = ["supply", "plate_in", "supply_wall"]
+length = 0.3
+area = 1.2566e-5
+Dh = 0.004
+length_add = 0.0
+
+[[circuit.block.component]]
+name = "supply_insulation"      # 관은 열을 잃지 않는다
+type = "perfect_insulator"
+nodes = ["supply_wall"]
+
+# 이 자리를 3D로 푼다
+[[circuit.block.component]]
+name = "plate"
+type = "external_part_tl"
+nodes = ["plate_in", "plate_out"]
+area = 1.2566e-5
+
+# 열교환기: 벽이 293.15 K인 관
+[[circuit.block.component]]
+name = "exchanger"
+type = "pipe_tl"
+nodes = ["plate_out", "return", "exchanger_wall"]
+length = 1.0
+area = 2.8274e-5
+Dh = 0.006
+length_add = 0.0
+
+[[circuit.block.component]]
+name = "exchanger_heat"         # 출력: 열교환기가 버리는 열 (W)
+type = "heat_flow_rate_sensor"
+nodes = ["exchanger_wall", "ambient"]
+
+[[circuit.block.component]]
+name = "ambient"
+type = "temperature_source"
+nodes = ["ambient"]
+temperature = 293.15
+
+[part]
+component = "plate"
+
+[part.flow.geometry]
+step = "examples/step/u_channel.step"
+
+[[part.flow.port]]
+name = "inlet"
+faces = [5]
+type = "inflow"
+velocity = 0.05                 # 처음 짐작 (m/s). 답은 회로가 정한다
+temperature = 297.0             # 처음 짐작 (K). 물의 물성을 정하는 온도이기도 하다
+
+[[part.flow.port]]
+name = "outlet"
+faces = [2]
+type = "pressure"
+
+[part.flow.grid]
+type = "uniform"
+cell_size = 0.0005              # m. 물길 지름에 8칸. 빼면 더 가는 칸을 자동으로 고르고, 시간이 훨씬 오래 걸린다
+
+[part.solid.geometry]
+step = "examples/step/u_channel_plate.step"
+
+[part.solid.material]
+conductivity = 200.0            # 알루미늄 (W/(m K))
+density = 2700.0                # kg/m³
+specific_heat = 900.0           # J/(kg K)
+
+[[part.solid.boundary]]
+kind = "heat_flux"
+flux = 16483.5                  # W/m². 아랫면 52×28 mm에서 모두 24 W
+faces = [4]
+# 열유속에 곱하는 시간의 함수. 표의 값 사이는 직선으로 잇는다
+time_profile = {type = "table", times = [0.0, 5.0, 5.5, 15.0, 15.5], factors = [1.0, 1.0, 2.0, 2.0, 1.0]}
+
+[[part.solid.probe]]
+name = "bottom_center"
+point = [0.026, 0.0, -0.0049]

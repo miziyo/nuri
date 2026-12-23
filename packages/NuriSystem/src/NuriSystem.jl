@@ -14,6 +14,7 @@ export Block, n_inputs, n_outputs, n_states, initial_state, has_direct_feedthrou
        derivative_dependencies, output_dependencies, simulation_workspace,
        save_recording_state!, restore_recording_state!
 export state_constraint_rows
+export SystemStepper, advance_system!, system_outputs, collect_outputs
 export Abs, Switch, Toggle, HitCrossing, LimitedSecondOrderIntegrator, RopePendulum,
        n_events, event_directions, event_terminal, event_values!, apply_event!,
        refresh_mode!, start_mode!, simulation_derivatives!, SimulationEvent, event_times, event_signal
@@ -70,6 +71,7 @@ include("simulate_bdf.jl")
 include("simulate_dopri5.jl")
 include("simulate_fixed_events.jl")
 include("simulate_events.jl")
+include("system_stepper.jl")
 include("thermal_case.jl")
 include("event_case.jl")
 include("signal_case.jl")
