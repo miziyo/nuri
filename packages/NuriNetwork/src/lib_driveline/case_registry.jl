@@ -66,7 +66,10 @@ register_network_component!("translational_power_sensor", TranslationalPowerSens
 # 연결·구동
 register_network_component!("transmission", GearTransmission,
     (; gear_ratios=:gear_ratios, reverse_ratio=:reverse_ratio, t_friction=:slip_torque_N_m,
-        t_locked=:locked_torque_N_m))
+        t_locked=:locked_torque_N_m, friction_model=:friction_model, efficiency=:efficiency,
+        efficiency_tlu=:gear_efficiencies, reverse_efficiency=:reverse_efficiency, pwr_thr=:power_threshold_W,
+        mu_visc=:viscous_N_m_s_rad);
+    symbol_keywords=(:friction_model,))
 register_network_component!("variable_ratio_transmission", VariableRatioTransmission,
     (; ratio_thr=:ratio_threshold, kp=:stiffness_N_m_rad, kv=:damping_N_m_s_rad,
         initial_deflection=:initial_deflection_rad))
@@ -190,3 +193,13 @@ register_network_component!("aerodynamic_propeller", AerodynamicPropeller,
 register_network_component!("marine_propeller", MarinePropeller,
     (; D=:diameter_m, rho=:density_kg_m3, J_tab_TLU=:advance_ratio, kt_tab_fixed=:thrust_coefficient,
         kq_tab_fixed=:torque_coefficient, n_thr=:speed_threshold_rev_s))
+
+# 잡음 원천 4종 (작업 218): Simscape처럼 첫 입력이 스펙트럼 밀도 P다. repeatability는 받지 않고 user_seed를
+# 늘 씨앗으로 쓴다 (같은 씨앗이면 같은 결과). 표본 시간 기본값은 Simscape와 같은 1 ms다.
+for (kind, constructor) in (("torque_noise_source", TorqueNoiseSource), ("force_noise_source", ForceNoiseSource),
+        ("rotational_velocity_noise_source", RotationalVelocityNoiseSource),
+        ("translational_velocity_noise_source", TranslationalVelocityNoiseSource))
+    register_network_component!(kind,
+        (; sample_time_s=1e-3, keywords...) -> constructor(; spectral_density_input=true, sample_time_s, keywords...),
+        (; sample_time=:sample_time_s, user_seed=:seed))
+end

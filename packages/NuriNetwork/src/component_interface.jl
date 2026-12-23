@@ -337,6 +337,16 @@ true인 부품은 양수 감시 함수에서 `velocity_reset`이 요청을 돌�
 resets_while_settling(::Component) = false
 
 """
+    rechecks_after_event(component)
+
+사건으로 모드를 바꾼 직후의 모드 정리에서 이 부품을 다시 검사할지 반환한다. 기본값 false는 방금 바꾼 부품을
+그 정리 동안 고정한다 (반올림 수준 감시 값으로 되돌아가지 않게). true인 부품은 새 모드의 감시 함수가 이미
+양수이면 (예: 미끄럼이 멈춘 순간 정지 마찰이 모자람) 바로 `next_mode`를 부른다. 그런 부품은 방금 지난
+감시 함수가 반올림 수준에서 다시 양수가 되지 않게 문턱을 둬야 한다.
+"""
+rechecks_after_event(::Component) = false
+
+"""
     settled_mode(component, view, p, mode)
 
 양쪽 방향 감시 함수 g의 현재 값에 맞는 모드 m을 점 p = (z,x,u,t)에서 계산한다.

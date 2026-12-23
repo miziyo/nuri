@@ -9,7 +9,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9")
+const CASE_NAMES = ("K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10")
 
 const CASES = Dict(
     # K1 토크 2 N·m → J_A 0.01 — 이상 체인 (r_A 0.08, r_B 0.04, 축 점성 0.001) — J_B 0.02 + 감쇠 0.05.
@@ -36,6 +36,10 @@ const CASES = Dict(
     # K9 축 속도 원천 10 rad/s — 마찰 벨트 풀리 (연속 모델, μ 0.5, v_th 0.1 m/s) — 끝 A: 질량 1 kg + 감쇠 50 + 당김 100 N,
     #    끝 B: 질량 1 kg + 감쇠 10 + 당김 100 N. 미끄러지며 끝이 끌려간다. 출력 (v_A, x_A, v_B, x_B).
     "K9" => (stop_s=1.0, outputs=4),
+    # K10 (작업 215) 토크 5 sin(2π t) N·m → 축 J 0.01 — Modal 벨트 풀리 (R 0.15, 반대 방향, b 0.001, μ_s 0.5,
+    #    μ_k 0.42, 180°) — 끝 A: 질량 1 kg + 감쇠 50 + 당김 10 N, 끝 B: 질량 1 kg + 감쇠 10 + 당김 10 N.
+    #    고착·미끄럼을 여러 번 바꾸고, 고착 순간 정지 마찰이 모자라 바로 반대쪽 미끄럼으로 넘어가는 경우도 있다. 출력 (ω, θ, v_A, x_A, v_B, x_B).
+    "K10" => (stop_s=2.0, outputs=6),
 )
 
 const K4_STIFFNESS = 1e4
@@ -103,6 +107,25 @@ function case_system(name)
         for k in 1:4
             connect!(system, ("power$k", 1), ("net", k))
         end
+    elseif name == "K10"
+        add_component!(network, "sensor_s", RotationalMotionSensor(), "s", "ground")
+        add_component!(network, "torque", ControlledTorqueSource(), "s", "ground")
+        add_component!(network, "inertia", Inertia(; inertia_kg_m2=0.01), "s")
+        add_component!(network, "pulley", BeltPulley(; friction=:modal), "s", "a", "b", "ground")
+        add_component!(network, "sensor_a", TranslationalMotionSensor(), "a", "ground")
+        add_component!(network, "sensor_b", TranslationalMotionSensor(), "b", "ground")
+        add_component!(network, "mass_a", Mass(; mass_kg=1.0), "a")
+        add_component!(network, "mass_b", Mass(; mass_kg=1.0), "b")
+        add_component!(network, "damper_a", TranslationalDamper(; damping_N_s_m=50.0), "a", "ground")
+        add_component!(network, "damper_b", TranslationalDamper(; damping_N_s_m=10.0), "b", "ground")
+        add_component!(network, "pull_a", ControlledForceSource(), "a", "ground")
+        add_component!(network, "pull_b", ControlledForceSource(), "b", "ground")
+        add_block!(system, "torque", SineWave(; amplitude=5.0, frequency_Hz=1.0))
+        add_block!(system, "pull", Constant(10.0))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("torque", 1), ("net", 1))
+        connect!(system, ("pull", 1), ("net", 2))
+        connect!(system, ("pull", 1), ("net", 3))
     elseif name == "K8" || name == "K9"
         if name == "K8"
             add_component!(network, "sensor_s", RotationalMotionSensor(), "s", "ground")
@@ -257,6 +280,9 @@ end
 기록 시각마다 기준해 출력을 행렬로 반환한다.
 """
 function reference_outputs(name, times_s)
+    if name == "K10"
+        return k10_reference(times_s)
+    end
     state, rhs!, output = case_equations(name)
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
     outputs = zeros(CASES[name].outputs, length(times_s))
@@ -265,6 +291,106 @@ function reference_outputs(name, times_s)
         problem = ODEProblem(rhs!, state, (times_s[k - 1], times_s[k]))
         state = solve_ode(problem, method).x[:, end]
         outputs[:, k] = output(state, times_s[k])
+    end
+    return outputs
+end
+
+# K10 Modal 벨트. 끝 장력 T_A = P − m v_A' − c_A v_A, T_B = P + m v_A' + c_B v_A (v_B = −v_A),
+# 축 J ω' = τ − b ω − R (T_A − T_B), 미끄럼 속도 V_rel = v_A + R ω, 감김 용량 c = 1 − e^(−μ_s θ).
+# 고착 (모드 1): v_A = −R ω, |T_A − T_B| > c max(T_A, T_B)이면 미끄럼 시작 (T_A > T_B면 모드 2).
+# 미끄럼: 모드 2는 T_A (1 − κc) = T_B, 모드 3은 T_A = T_B (1 − κc) (κ = μ_k / μ_s). V_rel이 0을 지나면 고착.
+const K10_RADIUS = 0.15
+const K10_CAPACITY = 1 - exp(-0.5 * pi)
+const K10_KINETIC = 0.42 / 0.5 * K10_CAPACITY
+
+k10_torque(t) = 5.0 * sin(2pi * t)
+
+# 상태 (ω, θ, v_A, x_A)의 미분. 고착이면 v_A 줄은 −R ω'로 맞춘다.
+function k10_rhs!(dx, x, t, mode)
+    radius = K10_RADIUS
+    if mode == 1
+        acceleration = (k10_torque(t) - 0.001 * x[1] - 60.0 * radius^2 * x[1]) / (0.01 + 2 * radius^2)
+        dx[1] = acceleration
+        dx[3] = -radius * acceleration
+    else
+        y = x[3]
+        if mode == 2
+            dx[3] = ((1 - K10_KINETIC) * (10.0 - 50.0 * y) - 10.0 - 10.0 * y) / (2 - K10_KINETIC)
+        else
+            dx[3] = (10.0 - 50.0 * y - (1 - K10_KINETIC) * (10.0 + 10.0 * y)) / (2 - K10_KINETIC)
+        end
+        difference = -2 * dx[3] - 60.0 * y
+        dx[1] = (k10_torque(t) - 0.001 * x[1] - radius * difference) / 0.01
+    end
+    dx[2] = x[1]
+    dx[4] = x[3]
+    return nothing
+end
+
+# 모드의 감시 값. 고착은 장력 차 − 용량 (양이면 미끄럼), 미끄럼은 모드 부호를 곱한 V_rel (음이면 고착).
+function k10_guard(x, t, mode, slip_sign)
+    if mode == 1
+        dx = zeros(4)
+        k10_rhs!(dx, x, t, 1)
+        tension_a = 10.0 - dx[3] - 50.0 * x[3]
+        tension_b = 10.0 + dx[3] + 10.0 * x[3]
+        return abs(tension_a - tension_b) - K10_CAPACITY * max(tension_a, tension_b), tension_a > tension_b
+    end
+    return slip_sign * (x[3] + K10_RADIUS * x[1]), false
+end
+
+function k10_advance(state, mode, start_s, stop_s)
+    if stop_s <= start_s + 1e-13
+        return state
+    end
+    method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    rhs!(dx, x, t) = k10_rhs!(dx, x, t, mode)
+    return solve_ode(ODEProblem(rhs!, state, (start_s, stop_s)), method).x[:, end]
+end
+
+# 기록 점 사이를 1 ms 조각으로 나눠 감시 값 부호 바뀜을 찾고, 이분법으로 모드 바뀌는 시각을 찾는다.
+function k10_reference(times_s)
+    state = zeros(4)
+    mode = 1
+    slip_sign = 1.0
+    time_s = 0.0
+    outputs = zeros(6, length(times_s))
+    for (column, record_s) in enumerate(times_s)
+        while time_s < record_s
+            next_s = record_s - time_s < 1.5e-3 ? record_s : time_s + 1e-3
+            trial = k10_advance(state, mode, time_s, next_s)
+            guard_start = k10_guard(state, time_s, mode, slip_sign)[1]
+            guard_stop = k10_guard(trial, next_s, mode, slip_sign)[1]
+            crossed = mode == 1 ? guard_stop > 0 : guard_stop < 0
+            if crossed && guard_start != guard_stop
+                lower_s = time_s
+                upper_s = next_s
+                for iteration in 1:60
+                    middle_s = (lower_s + upper_s) / 2
+                    value = k10_guard(k10_advance(state, mode, time_s, middle_s), middle_s, mode, slip_sign)[1]
+                    if (mode == 1 && value > 0) || (mode != 1 && value < 0)
+                        upper_s = middle_s
+                    else
+                        lower_s = middle_s
+                    end
+                end
+                state = k10_advance(state, mode, time_s, upper_s)
+                time_s = upper_s
+                if mode == 1
+                    pulls_a = k10_guard(state, time_s, 1, slip_sign)[2]
+                    # 모드 2 (A 쪽이 더 당김)는 V_rel > 0으로 미끄러진다.
+                    mode = pulls_a ? 2 : 3
+                    slip_sign = pulls_a ? 1.0 : -1.0
+                else
+                    mode = 1
+                    state[3] = -K10_RADIUS * state[1]
+                end
+            else
+                state = trial
+                time_s = next_s
+            end
+        end
+        outputs[:, column] = [state[1], state[2], state[3], state[4], -state[3], -state[4]]
     end
     return outputs
 end

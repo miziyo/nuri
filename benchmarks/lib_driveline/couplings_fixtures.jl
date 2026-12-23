@@ -10,7 +10,7 @@ using NuriSystem
 
 export CASE_NAMES, CASES, case_system, reference_outputs, relative_error
 
-const CASE_NAMES = ("C1", "C2", "C3", "C4", "C5", "C6", "C7")
+const CASE_NAMES = ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8")
 
 const CASES = Dict(
     # C1 토크 1 N·m → J_B 0.01 — 가변비 변속 (r = 2 + 0.5 sin t, k 1e3, c 1) — J_F 0.05 + 감쇠 0.02.
@@ -35,6 +35,9 @@ const CASES = Dict(
     #    → 0 (2.005 s) → −1 (2.505 s). 전환 시각은 기록 점과 겹치지 않게 둔다. 기어마다 미끄럼 토크 1000 N·m로 맞춘 뒤 고착한다 (MATLAB 탐침과 같은 시험).
     #    출력: (ω_F, θ_F, B 토크).
     "C7" => (stop_s=3.0, outputs=3),
+    # C8 (작업 216) 토크 20 sin(2π t) N·m → J_B 0.1 — 기어 변속기 (1단 2.3, 효율 0.95, 점성 [0.01, 0.02]) —
+    #    J_F 1 + 감쇠 1. 고착인 채 일률 방향이 여러 번 바뀐다 (B 구동 ↔ F 구동). 출력: (ω_B, θ_B, ω_F, θ_F).
+    "C8" => (stop_s=2.0, outputs=4),
 )
 
 const C1_STIFFNESS = 1e3
@@ -55,6 +58,15 @@ const C5_DAMPING_S2 = 5.0
 # 클러치 용량 N r = 300 N × 4 × 0.13 m.
 const C5_CLUTCH_SCALE_N_M = 156.0
 const C5_STATIC_COEFFICIENT = 0.35
+
+const C8_TORQUE_N_M = 20.0
+const C8_INPUT_INERTIA = 0.1
+const C8_OUTPUT_INERTIA = 1.0
+const C8_LOAD_DAMPING = 1.0
+const C8_EFFICIENCY = 0.95
+const C8_VISCOUS = (0.01, 0.02)
+const C8_RATIO = 2.3
+const C8_POWER_THRESHOLD_W = 1e-3
 
 c1_ratio(t) = 2.0 + 0.5 * sin(t)
 
@@ -129,6 +141,20 @@ function case_system(name)
         connect!(system, ("gear3", 1), ("gear", 2))
         add_block!(system, "net", NetworkBlock(network))
         connect!(system, ("gear", 1), ("net", 1))
+    elseif name == "C8"
+        add_component!(network, "sensor_b", RotationalMotionSensor(), "b", "ground")
+        add_component!(network, "sensor_f", RotationalMotionSensor(), "f", "ground")
+        add_component!(network, "torque", ControlledTorqueSource(), "b", "ground")
+        add_component!(network, "inertia_b", Inertia(; inertia_kg_m2=C8_INPUT_INERTIA), "b")
+        add_component!(network, "transmission", GearTransmission(; friction_model=:constant,
+            efficiency=C8_EFFICIENCY, viscous_N_m_s_rad=C8_VISCOUS), "b", "f")
+        add_component!(network, "inertia_f", Inertia(; inertia_kg_m2=C8_OUTPUT_INERTIA), "f")
+        add_component!(network, "load", RotationalDamper(; damping_N_m_s_rad=C8_LOAD_DAMPING), "f", "ground")
+        add_block!(system, "gear", Constant(1.0))
+        add_block!(system, "torque", SineWave(; amplitude=C8_TORQUE_N_M, frequency_Hz=1.0))
+        add_block!(system, "net", NetworkBlock(network))
+        connect!(system, ("torque", 1), ("net", 1))
+        connect!(system, ("gear", 1), ("net", 2))
     elseif name == "C4"
         add_component!(network, "sensor_f", RotationalMotionSensor(), "f", "ground")
         add_component!(network, "torque", ControlledTorqueSource(), "b", "ground")
@@ -424,8 +450,61 @@ end
 
 기록 시각마다 기준해 출력을 행렬로 반환한다.
 """
+# C8 기준해. 고착이라 ω_F = ω_B / r. 클러치 토크 τ_c = J_F ω_F' + (c + b_F) ω_F, 일률 P = τ_c ω_B / r,
+# B 마디: J_B ω_B' + f(P) τ_c / r + b_B ω_B = τ (f = 1/η_s 또는 η_s, η_s = 1 − (1 − η) tanh(4 |P| / P_th)).
+# f가 ω_B'에 달려 있어 ω_B'를 이분법으로 푼다 (블록 코드의 손실 함수를 쓰지 않는다).
+function c8_loss_factor(power_W)
+    effective = 1 - (1 - C8_EFFICIENCY) * tanh(4 * abs(power_W) / C8_POWER_THRESHOLD_W)
+    return power_W > 0 ? 1 / effective : effective
+end
+
+function c8_acceleration(speed_b, time_s)
+    torque = C8_TORQUE_N_M * sin(2pi * time_s)
+    function residual(acceleration)
+        clutch = (C8_OUTPUT_INERTIA * acceleration + (C8_LOAD_DAMPING + C8_VISCOUS[2]) * speed_b) / C8_RATIO
+        power = clutch * speed_b / C8_RATIO
+        return C8_INPUT_INERTIA * acceleration + c8_loss_factor(power) * clutch / C8_RATIO +
+               C8_VISCOUS[1] * speed_b - torque
+    end
+    # 잔차는 가속도에 대해 늘어난다 (f > 0, 관성 양). 넓은 구간에서 이분법.
+    lower = -1e4
+    upper = 1e4
+    for iteration in 1:200
+        middle = (lower + upper) / 2
+        if residual(middle) > 0
+            upper = middle
+        else
+            lower = middle
+        end
+        if upper - lower <= 1e-13 * max(1.0, abs(middle))
+            break
+        end
+    end
+    return (lower + upper) / 2
+end
+
+function c8_reference(times_s)
+    function rhs_c8!(dx, x, t)
+        dx[1] = c8_acceleration(x[1], t)
+        dx[2] = x[1]
+        return nothing
+    end
+    method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    state = [0.0, 0.0]
+    outputs = zeros(4, length(times_s))
+    for (column, time_s) in enumerate(times_s)
+        if column > 1
+            state = solve_ode(ODEProblem(rhs_c8!, state, (times_s[column - 1], time_s)), method).x[:, end]
+        end
+        outputs[:, column] = [state[1], state[2], state[1] / C8_RATIO, state[2] / C8_RATIO]
+    end
+    return outputs
+end
+
 function reference_outputs(name, times_s)
-    if name == "C5"
+    if name == "C8"
+        return c8_reference(times_s)
+    elseif name == "C5"
         return c5_reference(times_s)
     elseif name == "C6"
         return c6_reference(times_s)
