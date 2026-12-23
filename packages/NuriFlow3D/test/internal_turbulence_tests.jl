@@ -104,6 +104,49 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test all(cell -> model.k[cell] > 0 && model.epsilon[cell] > 0, model.free_cells)
     end
 
+    @testset "비스듬한 벽의 열린 넓이" begin
+        # 관축 방향의 고른 흐름은 벽에 잘린 칸에서도 새지 않는다.
+        slanted = boundary_faces(read_step(joinpath(dirname(TURBULENT_PIPE_STEP), "slanted_pipe.step"); tolerance_m=5e-6))
+        axis = (0.8, 0.48, 0.36)
+        region = FluidRegion(slanted, [FlowPort("in", slanted, [3]; velocity=speed), FlowPort("out", slanted, [2]; pressure=0.0)])
+        grid = NuriFlow3D.internal_flow_grid(region, diameter / 8)
+        cuts = NuriFlow3D.cut_walls(grid, region; turbulent=true)
+        leaks = Float64[]
+        for cell in NuriFlow3D.interior_cells(grid)
+            faces = [(CartesianIndex(cell + side * NuriFlow3D.unit_offset(d)), d, side) for d in 1:3 for side in 0:1]
+            # 막아 둔 아주 좁은 면 (0.5 % 아래)이 없는 잘린 칸만 본다. 포트 근처는 뺀다.
+            if 0.02 < sum(NuriFlow3D.cell_center(grid, cell) .* axis) < 0.08 && all(face -> cuts.aperture[face[1], face[2]] > 0, faces)
+                push!(leaks, sum(axis[d] * (2 * side - 1) * cuts.aperture[face, d] for (face, d, side) in faces))
+            end
+        end
+        @test length(leaks) > 100
+        @test sqrt(sum(abs2, leaks) / length(leaks)) < 2e-3
+    end
+
+    @testset "넓은 통으로 나오는 관" begin
+        tank_diameter = 0.004
+        tank = boundary_faces(read_step(joinpath(dirname(TURBULENT_PIPE_STEP), "pipe_tank.step"); tolerance_m=2e-6))
+        region = FluidRegion(tank, [FlowPort("in", tank, [7]; velocity=speed, profile=:developed), FlowPort("out", tank, [6]; pressure=0.0)])
+        simulation = InternalFlowSimulation(region, tank_diameter / 6; nu=speed * tank_diameter / 1e5, reference_velocity=speed,
+                                            reference_length=tank_diameter, turbulence=true)
+        model = simulation.turbulence
+        for _ in 1:5
+            step!(simulation; dt=stable_time_step(simulation))
+        end
+        NuriFlow3D.measure_flux!(model, simulation)
+        aperture = simulation.cuts.aperture
+        # 운동량 칸마다 드나드는 유량의 합은 0이고, 막힌 면에는 유량이 가지 않는다.
+        change(cell, d) = sum(model.side_flux[cell + NuriFlow3D.unit_offset(e), d, e] - model.side_flux[cell, d, e] for e in 1:3)
+        middle = [cell for cell in simulation.cuts.faces[1] if 0.006 < NuriFlow3D.face_center(simulation.grid, cell, 1)[1] < 0.034]
+        @test maximum(cell -> abs(change(cell, 1)), middle) < 1e-3 * speed
+        jumps = [index for index in findall(model.is_area_jump) if index[4] == 1]
+        @test !isempty(jumps)
+        @test all(index -> min(aperture[index], aperture[index - CartesianIndex(1, 0, 0, 0)]) < 1, jumps)
+        log = NuriFlow3D.NuriCore.DecisionLog()
+        NuriFlow3D.warn_sudden_expansion!(log, simulation)
+        @test occursin("주의", log.decisions[end].reason)
+    end
+
     @testset "케이스 파일" begin
         table(pairs...) = Dict{String, Any}(pairs...)
         case(reynolds_number) = table(
@@ -116,6 +159,7 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test chosen["turbulence.model"] == "realizable_k_epsilon"
         @test chosen["port.port1.profile"] == "developed"
         @test chosen["turbulence.wall_y_plus"] > 30
+        @test !("turbulence.sudden_expansion" in keys(chosen))
         @test settings(run_flow3d(case(100)))["turbulence.model"] == "none"
         uniform = case(1e5)
         uniform["port"][1]["profile"] = "uniform"

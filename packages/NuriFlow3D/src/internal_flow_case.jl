@@ -118,6 +118,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     if turbulence.model
         push!(log, wall_layer_decision(simulation))
+        warn_sudden_expansion!(log, simulation)
     end
     if octree !== nothing
         push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
@@ -502,6 +503,15 @@ function wall_layer_decision(simulation::InternalFlowSimulation)
     text = y_plus < LOG_LAYER_START ? "주의: $(round(Int, LOG_LAYER_START))보다 작다. 레이놀즈 수가 낮거나 칸이 너무 가늘어 k-ε 모형의 정확도가 낮다" :
                                       "벽 법칙을 읽은 점이 로그 층에 있다 ($(round(Int, LOG_LAYER_START)) 이상)"
     return NuriCore.SettingDecision("turbulence.wall_y_plus", rounded, :auto, text)
+end
+
+# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 OpenFOAM과 10 % 넘게 달랐다 (보고서 137).
+function warn_sudden_expansion!(log::NuriCore.DecisionLog, simulation::InternalFlowSimulation)
+    if any(simulation.turbulence.is_area_jump)
+        push!(log, NuriCore.SettingDecision("turbulence.sudden_expansion", true, :auto,
+            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 20 % 안팎 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
+    end
+    return log
 end
 
 # `port_cells`는 지름에 놓을 칸 수다. 온도를 풀면 `AUTO_CELLS_ACROSS_PORT`보다 많을 수 있다 (`thermal_cells_across`).
