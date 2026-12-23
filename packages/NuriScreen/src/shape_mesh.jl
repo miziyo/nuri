@@ -16,7 +16,9 @@ function shape_mesh(project::Project, input)
     elseif extension == ".stl"
         ["" => Dict{String, Any}("stl" => shown, "stl_scale" => get(input, "stl_scale", 1.0))]
     elseif extension == ".toml" && NuriOperations.is_model_text(file_text(full))
-        return model_mesh(project, full)
+        return built_mesh(project, full, "is_model")
+    elseif extension == ".toml" && NuriOperations.is_assembly_text(file_text(full))
+        return built_mesh(project, full, "is_assembly")
     elseif extension == ".toml"
         NuriOperations.case_shape_tables(project, full)
     else
@@ -25,13 +27,14 @@ function shape_mesh(project::Project, input)
     return record("path" => shown, "shapes" => [stored_mesh(project, name, table) for (name, table) in tables])
 end
 
-# CAD 모델 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았거나 입체가 없는 모델이면 형상이 없다.
-function model_mesh(project::Project, full)
+# CAD 모델과 조립품 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았거나 입체가 없으면 형상이 없다.
+# mark는 파일의 종류를 알리는 키 (is_model, is_assembly)다.
+function built_mesh(project::Project, full, mark)
     step = splitext(NuriOperations.shown_path(project, full))[1] * ".step"
     # 스케치만 있는 모델 옆에 앞의 STEP이 남아 있어도 보이지 않는다.
     is_built = isfile(NuriOperations.project_path(project, step)) && NuriOperations.makes_shape(file_text(full))
     shapes = is_built ? [stored_mesh(project, "", Dict{String, Any}("step" => step))] : JsonRecord[]
-    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step,
+    return record("path" => NuriOperations.shown_path(project, full), mark => true, "step" => step,
                   "imports" => NuriOperations.imported_paths(project, file_text(full)), "shapes" => shapes)
 end
 

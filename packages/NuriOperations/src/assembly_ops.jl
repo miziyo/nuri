@@ -91,7 +91,8 @@ function assembly_read(project::Project, input)
                     "parts" => [record("id" => get(part, "id", ""), "file" => get(part, "file", ""), "used_by" => mates_of(mates, get(part, "id", "")))
                                 for part in parts],
                     "mates" => [record("id" => get(mate, "id", ""), "type" => get(mate, "type", ""), "faces" => get(mate, "faces", []),
-                                       "off" => get(mate, "off", false)) for mate in mates])
+                                       "off" => get(mate, "off", false)) for mate in mates],
+                    "has_shape" => !isempty(parts))
     if get(input, "data", false)
         push!(result, "data" => TOML.parse(text))
     end

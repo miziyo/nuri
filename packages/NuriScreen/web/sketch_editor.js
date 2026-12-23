@@ -3,7 +3,7 @@
 
 import { call } from './operations.js';
 import { make, short } from './dom.js';
-import { errorTexts } from './model.js';
+import { errorTexts } from './built_file.js';
 import { dot, faceFrame, planeFrame } from './face_frame.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
