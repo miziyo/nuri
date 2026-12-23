@@ -1,7 +1,8 @@
 # 작업 502d 회전 단동 작동기 (IL)의 시험 모델 W1 (Rotating Single-Acting Actuator (IL))과 W2 (같은 회로를
 # Rotating Channel (IL), Rotating Cylinder Force (IL), Single-Acting Actuator (IL) 따로 이음), 독립 기준해다.
-# 회로: 대기 저장조 n0 → 질량 유량 원천 (입력 ṁ(t) = 0.03 sin(2πt) + 0.03 kg/s) → a (축) → 회전 관 → 방 c,
-# 방 c → 층류 누설 → n0. 축 각속도 W(t) = 100 sin(2πt) + 300 rad/s. 피스톤에는 질량, 스프링, 감쇠기.
+# 회로: 대기 저장조 n0 → 질량 유량 원천 (입력 ṁ(t) = 0.03 sin(2πt) + 0.03 kg/s) → a (축) → 회전 관 → 방 c.
+# 층류 누설은 W1에서 a → n0 (Simscape 작동기의 방은 블록 안에 있어 밖에서 이을 수 없다), W2에서 c → n0이다.
+# 축 각속도 W(t) = 100 sin(2πt) + 300 rad/s. 피스톤에는 질량, 스프링, 감쇠기.
 # 기준해는 블록 코드를 쓰지 않고 상태 [p_c, x, v]의 식을 이 파일에서 세워 NuriODE DOPRI5 (rtol 1e-12)로 푼다.
 # a의 압력은 대수 조건 (유입 = 관 유량)을 이분법으로 푼다.
 module RotatingActuatorsFixtures
@@ -35,6 +36,7 @@ actuator_keywords() = (stroke_m=PISTON.stroke, dead_volume_m3=PISTON.dead, initi
 
 # 방 절점 이름. W1은 작동기가 "actuator/chamber"를 만든다. W2도 같은 이름을 쓴다.
 const CHAMBER = "actuator/chamber"
+leakage_node(name) = name == "W1" ? "a" : CHAMBER
 
 """
     build_rotating_actuators_network(name)
@@ -66,7 +68,7 @@ function build_rotating_actuators_network(name)
         add_component!(network, "actuator", SingleActingActuatorIL(; piston_area_m2=piston_area(), actuator_keywords()...),
             CHAMBER, "r", "ground")
     end
-    add_component!(network, "leakage", LaminarLeakageIL(; LEAKAGE...), CHAMBER, "n0")
+    add_component!(network, "leakage", LaminarLeakageIL(; LEAKAGE...), leakage_node(name), "n0")
     add_component!(network, "pressure_a", PressureSensorIL(; pressure_measure=:absolute), "a")
     add_component!(network, "pressure_c", PressureSensorIL(; pressure_measure=:absolute), CHAMBER)
     return network
@@ -108,16 +110,17 @@ function orifice_flow(p_in, p_out)
         (difference^2 + critical^2)^(1 / 4)
 end
 
-# 회전 관 유량: 원심 상승 P = ρ(p_a) W² r_p²/2만큼 방 압력을 낮춰 본 오리피스 유량.
-channel_flow(p_a, p_c, speed) = orifice_flow(p_a, p_c - density(p_a) * speed^2 * GEOMETRY.fluid^2 / 2)
+# 회전 관 유량: 축 압력에 원심 상승 P = ρ(p_a) W² r_p²/2를 더한 압력에서 방으로 가는 오리피스 유량.
+channel_flow(p_a, p_c, speed) = orifice_flow(p_a + density(p_a) * speed^2 * GEOMETRY.fluid^2 / 2, p_c)
 
-# 유입 = 관 유량이 되는 p_a를 이분법으로 찾는다 (관 유량은 p_a에 대해 증가).
-function axis_pressure(inflow, p_c, speed)
+# a의 질량 보존: 유입 = 관 유량 + (W1) 누설 G (p_a − p_atm). 이 조건의 p_a를 이분법으로 찾는다 (p_a에 대해 증가).
+function axis_pressure(name, inflow, p_c, speed)
+    conductance = name == "W1" ? CONDUCTANCE : 0.0
     low = p_c - 1e8
     high = p_c + 1e8
     for _ in 1:200
         middle = (low + high) / 2
-        if channel_flow(middle, p_c, speed) < inflow
+        if channel_flow(middle, p_c, speed) + conductance * (middle - ATMOSPHERIC_PA) < inflow
             low = middle
         else
             high = middle
@@ -148,9 +151,10 @@ function stop_force(x, v)
 end
 
 # 상태 [p_c, x, v].
-# 방: ρ'(p_c) V ṗ_c + ρ(p_c) S v = ṁ(t) − G (p_c − p_atm), V = V_d + S x (관으로 들어온 양 = 유입).
+# 방: ρ'(p_c) V ṗ_c + ρ(p_c) S v = ṁ_in − ṁ_leak, V = V_d + S x.
+#   W1: ṁ_in = 관 유량 (a의 압력은 이분법), ṁ_leak = 0. W2: ṁ_in = 유입 ṁ(t) (a에 저장이 없다), ṁ_leak = G (p_c − p_atm).
 # 부하: m v̇ = S (p_c − p_atm) + F_rot − k x − c v − F_stop.
-function rotating_rhs!(dx, state, t)
+function rotating_rhs!(dx, state, t, name)
     p_c = state[1]
     x = state[2]
     v = state[3]
@@ -158,31 +162,38 @@ function rotating_rhs!(dx, state, t)
     inflow = sine(INFLOW, t)
     speed = sine(SPEED, t)
     volume = PISTON.dead + area * x
-    dx[1] = (inflow - CONDUCTANCE * (p_c - ATMOSPHERIC_PA) - density(p_c) * area * v) / (density_slope(p_c) * volume)
+    if name == "W1"
+        p_a = axis_pressure(name, inflow, p_c, speed)
+        net_inflow = channel_flow(p_a, p_c, speed)
+    else
+        net_inflow = inflow - CONDUCTANCE * (p_c - ATMOSPHERIC_PA)
+    end
+    dx[1] = (net_inflow - density(p_c) * area * v) / (density_slope(p_c) * volume)
     force = area * (p_c - ATMOSPHERIC_PA) + centrifugal_force(p_c, speed)
     dx[2] = v
     dx[3] = (force - LOAD.spring * x - LOAD.damping * v - stop_force(x, v)) / LOAD.mass
     return nothing
 end
 
-function rotating_outputs(state, t)
-    p_a = axis_pressure(sine(INFLOW, t), state[1], sine(SPEED, t))
+function rotating_outputs(name, state, t)
+    p_a = axis_pressure(name, sine(INFLOW, t), state[1], sine(SPEED, t))
     return [state[3], state[2], p_a, state[1]]
 end
 
 """
-    rotating_actuators_reference()
+    rotating_actuators_reference(name)
 
-출력 시각 101개의 (v, x, p_a, p_c). NuriODE DOPRI5 rtol 1e-12. W1, W2는 같은 회로라 기준해가 같다.
+출력 시각 101개의 (v, x, p_a, p_c). NuriODE DOPRI5 rtol 1e-12.
 """
-function rotating_actuators_reference()
+function rotating_actuators_reference(name)
     times_s = collect(range(0.0, ROTATING_ACTUATORS_END_S; length=ROTATING_ACTUATORS_STEPS + 1))
     x0 = [start_pressure(), PISTON.start, 0.0]
-    problem = ODEProblem(rotating_rhs!, x0, (0.0, ROTATING_ACTUATORS_END_S))
+    rhs!(dx, state, t) = rotating_rhs!(dx, state, t, name)
+    problem = ODEProblem(rhs!, x0, (0.0, ROTATING_ACTUATORS_END_S))
     integrator = DormandPrinceIntegrator(problem, DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-15))
-    columns = [rotating_outputs(x0, 0.0)]
+    columns = [rotating_outputs(name, x0, 0.0)]
     for t in times_s[2:end]
-        push!(columns, rotating_outputs(copy(advance_dopri5_to!(integrator, t)), t))
+        push!(columns, rotating_outputs(name, copy(advance_dopri5_to!(integrator, t)), t))
     end
     return (times_s=times_s, outputs=reduce(hcat, columns))
 end
