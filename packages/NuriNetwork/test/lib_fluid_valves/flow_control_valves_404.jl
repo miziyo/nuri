@@ -75,7 +75,7 @@ end
         check_valve_jacobian(valve, [IL_LOW_PA, IL_LOW_PA + 30.0]; inputs=[position], relative_step=1e-9)
     end
     h_cases = (
-        (GateValveH(; smoothing_factor=0), NuriNetwork.GateGeometry(5e-3), 2e-3),
+        (GateValveH(; smoothing_factor=0), NuriNetwork.HydraulicGateGeometry(5e-3), 2e-3),
         (NeedleValveH(; smoothing_factor=0), NuriNetwork.NeedleGeometry(5e-3, π / 2), 1e-3),
         (PoppetValveH(; smoothing_factor=0), NuriNetwork.StemPoppetGeometry(0.01, 2π / 3), 1e-3),
         (BallValveH(; smoothing_factor=0), NuriNetwork.SharpBallPoppetGeometry(5e-3, 2.5e-3), 1e-3),

@@ -84,7 +84,7 @@ end
 
 @testset "406. 유압 (H)과 열림 동역학" begin
     check_valve_jacobian(PilotOperatedCheckValveH(), [2e5, 1.9e5, 1e6]; rtol=1e-5)
-    check_valve_jacobian(CounterbalanceValveH(), [5.8e6, 2e5, 1e5]; rtol=1e-5)
+    check_valve_jacobian(CounterbalanceValveH(; opening_dynamics=false), [5.8e6, 2e5, 1e5]; rtol=1e-5)
     check_valve_jacobian(PressureReducingThreeWayValveH(), [2e6, 6.1e5, 0.0]; rtol=1e-5)
     check_valve_jacobian(ShuttleValveH(), [3.002e6, 3e6, 1e6]; rtol=1e-5)
     @test port_domains(ShuttleValveH()) == (Hydraulic, Hydraulic, Hydraulic)
@@ -158,10 +158,11 @@ end
     @test NuriNetwork.component_guards(ShuttleValveH()) == 0
     @test NuriNetwork.component_guards(CounterbalanceValveIL(; smoothing_factor=0)) == 0
     # 켜면 경로마다 이음점 (0, w, 1 − w, 1), f = 0이면 (0, 1)이다.
-    valve = CounterbalanceValveH(; smoothing_factor=0.2, locate_kinks=true)
+    valve = CounterbalanceValveH(; smoothing_factor=0.2, locate_kinks=true, opening_dynamics=false)
     @test NuriNetwork.component_guards(valve) == 8
     @test NuriNetwork.guard_directions(valve) == ntuple(_ -> 0, 8)
-    @test NuriNetwork.component_guards(CounterbalanceValveH(; smoothing_factor=0, locate_kinks=true)) == 4
+    @test NuriNetwork.component_guards(CounterbalanceValveH(; smoothing_factor=0, locate_kinks=true,
+        opening_dynamics=false)) == 4
     view = valve_local_view(valve)
     pressures = [5.8e6, 2e5, 1e5]
     point = NetworkPoint(pressures, Float64[], Float64[], 0.0)

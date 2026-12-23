@@ -24,7 +24,20 @@
 - 409 원격 제어 밸브, 힘 블록 2개, 작동기 5개, 서보 실린더 2개 (10개) 끝. H 밸브 기본값을 Simscape 매개변수표와 압력비 층류 전이로 맞춤. Simscape R2026a 수치로 대조.
 - 410 Flow Divider, Flow Divider-Combiner (H), Thermostatic Expansion Valve (2P) 끝. 132개 모두 끝.
 - 411 (2026-12-23) 열림 매끈하게 하기를 Simscape `smoothLimit` 조각 2차식으로 바꿈. 아래 인수인계 참고.
-- 175 (2026-12-24) PC Simscape 직접 비교의 고침. 1차: 풀이 실패와 기체·습공기 유량 식. 아래 인수인계 참고.
+- 175 (2026-12-24) PC Simscape 직접 비교의 고침. 1차: 풀이 실패와 기체·습공기 유량 식. 2차: 유압·등온 액체 면적과 유로 식, 176 유동력. 아래 인수인계 참고.
+
+## 인수인계 (2026-12-24, 175 2차)
+
+- 2차 결과와 바꾼 기준식은 [docs/reports/175-valve-comparison-fixes.md](../reports/175-valve-comparison-fixes.md)의 "2차" 절.
+  유압 43개 중 42개, 등온 액체 27개 중 24개, 열 액체 13개 중 12개, Spool Orifice Flow Force (FF1, FF2)가 Simscape와 맞는다.
+- 새 틀: 직렬 우회 유로 `SeriesValvePath` (`SpoolValveH`의 `series_paths`, T1 압력은 부품 안에서 푼다),
+  이상 4방향 `IdealFourWayValveH`, 유압 게이트 `HydraulicGateGeometry`, 둥근 구멍 사이 `round_holes_area`,
+  열림 지연을 h에 거는 `PressureControlledValve.lag_limit_Pa`, 일부 경로만 늦추는 `PressurePathValve.lagged_paths`,
+  로지스틱 면적 `PressureOpeningArea.logistic`.
+- 유압 (H) 블록의 열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다).
+- 다음 일 (영향 순): TL 파일럿 체크 (여는 압력 max(p_X, p_A) − p_B, 제어 압력에 max가 필요), il_cartridge 2.4e-3,
+  il_solenoid (열림 지연 꼴), il_flow_control 1.1e-4, h_flow_control 1.3e-5, G·MA 볼 (16번 입구 속도 보정),
+  게이트·포핏 (G, MA), 습공기 2.2e-4와 2상 0.6% (PC 다시 기록).
 
 ## 인수인계 (2026-12-24, 175 1차)
 
