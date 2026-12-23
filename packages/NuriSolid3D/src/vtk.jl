@@ -7,10 +7,21 @@
 쓰이는 요소를 VTK_HEXAHEDRON (형식 12)으로 쓴다. 점 자료 `displacement` (m), 칸 자료 `volume_fraction`.
 2차 요소의 가운데 절점은 쓰지 않는다 (보기용).
 """
-function write_solid_vtk(path::AbstractString, solution::SolidSolution)
-    mesh = solution.problem.mesh
+write_solid_vtk(path::AbstractString, solution::SolidSolution) =
+    write_nodal_vectors(path, solution.problem.mesh, "Nuri solid3d_static", ["displacement" => solution.u])
+
+"""
+    write_solid_vtk(path, result::ModalResult) -> path
+
+고유 진동 모드를 점 자료 `mode_1`, `mode_2`, …로 쓴다 (가장 큰 크기가 1).
+"""
+write_solid_vtk(path::AbstractString, result::ModalResult) =
+    write_nodal_vectors(path, result.problem.mesh, "Nuri solid3d_modal",
+                        ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)])
+
+# `fields`는 (이름 => 절점 자유도 벡터) 목록이다.
+function write_nodal_vectors(path::AbstractString, mesh::SolidMesh, title::AbstractString, fields)
     coordinates = node_coordinates(mesh)
-    displacements = nodal_displacements(solution)
     # 요소 꼭짓점 (요소 안 번호 l = 0 또는 2)만 고른다. VTK 순서: 아래면 반시계, 윗면 반시계.
     corner_locals = ((0, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0), (0, 0, 2), (2, 0, 2), (2, 2, 2), (0, 2, 2))
     point_number = Dict{Int, Int}()
@@ -32,7 +43,7 @@ function write_solid_vtk(path::AbstractString, solution::SolidSolution)
     end
     open(path, "w") do io
         println(io, "# vtk DataFile Version 3.0")
-        println(io, "Nuri solid3d_static")
+        println(io, title)
         println(io, "ASCII")
         println(io, "DATASET UNSTRUCTURED_GRID")
         println(io, "POINTS $(length(point_nodes)) double")
@@ -54,9 +65,11 @@ function write_solid_vtk(path::AbstractString, solution::SolidSolution)
             println(io, mesh.volume_fraction[element])
         end
         println(io, "POINT_DATA $(length(point_nodes))")
-        println(io, "VECTORS displacement double")
-        for node in point_nodes
-            println(io, displacements[node, 1], " ", displacements[node, 2], " ", displacements[node, 3])
+        for (name, values) in fields
+            println(io, "VECTORS $(name) double")
+            for node in point_nodes
+                println(io, values[3 * node - 2], " ", values[3 * node - 1], " ", values[3 * node])
+            end
         end
     end
     return path

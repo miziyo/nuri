@@ -933,7 +933,7 @@ end
 
 function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, steady_tolerance::Float64, check_every::Integer,
                           accelerate::Bool, confirm::Bool, monitor)
-    if any(opening -> !isa(opening.port.time_factor, ConstantSignal), simulation.openings)
+    if !all(opening -> is_steady_signal(opening.port.time_factor), simulation.openings)
         throw(ArgumentError("a port changes with time, so the flow has no steady state; use run_internal_transient!"))
     end
     U, L = simulation.reference_velocity, simulation.reference_length

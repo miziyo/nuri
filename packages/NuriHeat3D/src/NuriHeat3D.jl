@@ -26,6 +26,7 @@ export HeatProblem3D, with_shape, boundary_condition_at, reference_temperature, 
 export HeatOperator, assemble_operator, assemble_load, DEFAULT_NITSCHE_PENALTY
 export heat_octree, uniform_heat_octree
 export HeatSolution, solve_steady, TransientHeatResult, solve_transient
+export SurfaceExchange, solve_exchange, exchange_temperatures, boundary_heat, write_heat_vtk
 export l2_error, h1_seminorm_error, observed_orders
 export RegionAverageTemperature, goal_weights, GoalEvaluation, goal_rise, evaluate_goal
 export recovered_gradients, gradient_recovery_errors, goal_indicators, dorfler_marking
@@ -41,6 +42,7 @@ include("heat_problem.jl")
 include("assembly.jl")
 include("heat_mesh.jl")
 include("solvers.jl")
+include("surface_exchange.jl")
 include("errors.jl")
 include("goals.jl")
 include("goal_refinement.jl")
