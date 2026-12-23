@@ -5,6 +5,7 @@ import { facts, make, refill, short } from '../dom.js';
 import { errorTexts } from '../built_file.js';
 import { FLAT_MATES, MATE_TEXTS } from '../assembly.js';
 import { button, group, weak } from '../condition_cards.js';
+import { analysisStart } from '../new_analysis.js';
 
 const AXES = ['x', 'y', 'z'];
 const textBox = (label, value, save, settings = {}) => make('input', { type: 'text', value: value === undefined ? '' : String(value), 'aria-label': label, className: 'grow',
@@ -23,11 +24,12 @@ export function show(body, app) {
       add.disabled = false;
     }
   }, { className: 'main' });
+  const start = analysisStart(app), analyses = group('해석하기', start.element);
   const undo = button('되돌리기', () => assembly.undo(), { title: 'Ctrl+Z' });
   const redo = button('다시 하기', () => assembly.redo(), { title: 'Ctrl+Y' });
   const build = button('다시 만들기', () => assembly.build());
   body.append(state, make('div', { className: 'row' }, undo, redo, build),
-    group('부품 더하기', make('div', { className: 'row tight' }, files, add)), group('부품', parts), group('맞춤', mates));
+    group('부품 더하기', make('div', { className: 'row tight' }, files, add)), group('부품', parts), group('맞춤', mates), analyses);
 
   // 부품으로 쓸 파일. CAD 모델이 만든 STEP은 모델로 고른다. 조립품이 만든 STEP은 입체가 여럿이라 뺀다.
   async function readFiles() {
@@ -120,14 +122,24 @@ export function show(body, app) {
       button('×', () => assembly.remove(id), { title: '지우기', 'aria-label': `맞춤 ${id} 지우기` })), isChosen ? mateDetails(mate) : null);
   }
 
+  // 부품이 둘 이상이고 STEP이 새것일 때만 해석을 만든다.
+  function drawAnalyses() {
+    const { step, is_assembly: isAssembly, shapes } = app.shape ?? {};
+    const isReady = Boolean(isAssembly && shapes.length && assembly.parts.length > 1 && assembly.read?.step.state === 'current' && !assembly.building && !assembly.problem);
+    analyses.hidden = !isReady;
+    if (isReady) start.show(step);
+  }
+
   function draw() {
     if (!assembly.path) return;
     drawState();
+    drawAnalyses();
     refill(parts, ...(assembly.parts.length ? assembly.parts.map(partItem) : [make('li', { className: 'weak' }, '아직 부품이 없습니다.')]));
     refill(mates, ...(assembly.mates.length ? assembly.mates.map(mateItem) : [make('li', { className: 'weak' }, '아직 맞춤이 없습니다.')]));
   }
 
   app.on('assembly', draw);
+  app.on('shape', drawAnalyses);
   app.on('assembly-choice', draw);
   app.on('files', readFiles);
   let shownPath = null;

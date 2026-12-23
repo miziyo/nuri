@@ -1,7 +1,7 @@
 // 열전도 해석의 조건: 정해진 온도, 들어오는 열, 공기나 물로 식음. 화면은 °C로 보이고 케이스에는 K로 적는다.
 
 import { make, short } from './dom.js';
-import { boundariesOf, facesOf, facesText, heatText, KELVIN } from './conditions.js';
+import { boundariesOf, facesOf, facesText, heatText, KELVIN, timeUnitOf, TIME_UNITS } from './conditions.js';
 import { conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 
 const KINDS = { temperature: '정해진 온도', heat_flux: '들어오는 열', convection: '공기나 물로 식음' };
@@ -20,6 +20,42 @@ export const heat = {
   cautions,
   sections,
 };
+
+// 시간에 따라 변하는 열전도. 열이 쌓이는 빠르기를 알아야 하므로 밀도와 비열도 쓴다.
+export const transientHeat = {
+  ...heat,
+  title: '시간에 따른 온도 해석',
+  about: '데우거나 식힐 때 시간마다의 온도',
+  materialKeys: [...heat.materialKeys, ['density', '밀도', 'kg/m³', 1], ['specific_heat', '비열', 'J/kg·K', 1]],
+  materialNote: '열전도율이 클수록 열이 잘 퍼지고, 밀도와 비열이 클수록 온도가 천천히 바뀝니다.',
+  firstLines: `\n[time]\ninitial_temperature = ${20 + KELVIN}\n`,
+  asked: ['time', 'time.end_time'], // missing이 글로 알리는 자리
+  missing: missingInTime,
+  sections: (app, redraw) => {
+    const drawConditions = sections(app, redraw), drawTime = timeSection(app, redraw);
+    return () => [drawTime(), ...drawConditions()];
+  },
+};
+
+function missingInTime(app) {
+  const { time, source } = app.case.data, isDriven = boundariesOf(app).length || source?.volumetric;
+  return [...(time?.end_time ? [] : ['푸는 시간을 적으십시오.']), ...(isDriven ? [] : ['면을 골라 온도, 들어오는 열, 식는 곳을 정하십시오.'])];
+}
+
+function timeSection(app, redraw) {
+  let chosen = null; // 사용자가 고른 단위의 이름
+  return () => {
+    const file = app.case, time = file.data.time ?? {};
+    const unit = TIME_UNITS.find(([name]) => name === chosen) ?? timeUnitOf(time.end_time ?? 0);
+    const units = make('select', { 'aria-label': '시간의 단위', onchange: (event) => { chosen = event.target.value; redraw(); } }, ...TIME_UNITS.map(([name]) => make('option', { value: name, selected: name === unit[0] }, name)));
+    const saveEnd = (value) => (value > 0 ? file.edit({ set: 'time.end_time', value }) : app.notice('푸는 시간은 0보다 커야 합니다.', true));
+    const saveFirst = (value) => (value === null ? app.notice('처음 온도를 적으십시오.', true) : file.edit({ set: 'time.initial_temperature', value }));
+    const length = numberRow('푸는 시간', numberInput('푸는 시간', time.end_time, { scale: unit[1], min: 0 }, saveEnd));
+    length.append(units);
+    return group('시간', numberRow('처음 온도 (°C)', numberInput('처음 온도', time.initial_temperature ?? 0, { offset: KELVIN }, saveFirst)), length,
+      weak('처음에는 부품 전체가 처음 온도입니다. 풀고 나서 온도가 아직 바뀌고 있으면 푸는 시간을 늘리십시오.'));
+  };
+}
 
 // 풀기 전에 꼭 정할 것. 들어오는 열만 있으면 온도의 높이가 정해지지 않는다.
 function missing(app) {

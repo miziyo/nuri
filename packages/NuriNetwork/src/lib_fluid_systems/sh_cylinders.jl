@@ -62,52 +62,7 @@ function sh_chamber(domain, factor, orientation, position, dead_volume_m3, speci
         initial_angle_rad=position, dead_volume_m3, specific_heat_ratio, initial_pressure_Pa)
 end
 
-"""
-    SHHardStop
-
-SH 실린더의 Hard Stop이다. `TranslationalHardStop` 또는 `RotationalHardStop` (`:smooth`, `:full_undamped`,
-`:full_damped`)을 감싸고, 접촉 모드에서 벗어나는 감시 함수 (1번)만 1e-12 (m 또는 rad) 늦춘다.
-공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. 그래서 행정 끝 (z(0) = 0, 기본값)에서
-시작한 피스톤은 접촉 모드에 남아, 반대쪽 끝의 진입 사건을 놓친다. 늦춘 감시 함수는 −1e-12에서 시작해 이 문제가 없다.
-늦춘 구간의 힘 차이는 k·1e-12 이하다.
-"""
-struct SHHardStop{H <: Component} <: Component
-    stop::H
-end
-
-const SH_STOP_EXIT_OFFSET = 1e-12
-
-port_domains(stop::SHHardStop) = port_domains(stop.stop)
-component_states(stop::SHHardStop) = component_states(stop.stop)
-initial_states(stop::SHHardStop) = initial_states(stop.stop)
-is_linear(stop::SHHardStop) = is_linear(stop.stop)
-component_internals(stop::SHHardStop) = component_internals(stop.stop)
-component_guards(stop::SHHardStop) = component_guards(stop.stop)
-guard_directions(stop::SHHardStop) = guard_directions(stop.stop)
-initial_mode(stop::SHHardStop) = initial_mode(stop.stop)
-next_mode(stop::SHHardStop, mode, guard) = next_mode(stop.stop, mode, guard)
-
-@inline function evaluate!(residual, jacobian, stop::SHHardStop, view, point, mode)
-    return evaluate!(residual, jacobian, stop.stop, view, point, mode)
-end
-
-@inline function state_derivatives!(dx, stop::SHHardStop, view, point, mode)
-    return state_derivatives!(dx, stop.stop, view, point, mode)
-end
-
-@inline function guards!(guard_values, stop::SHHardStop, view, point, mode)
-    guards!(guard_values, stop.stop, view, point, mode)
-    if mode != 0
-        guard_values[view.guards[1]] -= SH_STOP_EXIT_OFFSET
-    end
-    return nothing
-end
-
 function sh_stop(domain, lower, upper, model, stiffness, damping, transition, initial)
-    return SHHardStop(sh_bare_stop(domain, lower, upper, model, stiffness, damping, transition, initial))
-end
-
-function sh_bare_stop(domain, lower, upper, model, stiffness, damping, transition, initial)
     if domain === MechanicalTranslational
         return TranslationalHardStop(; upper_bound_m=upper, lower_bound_m=lower, model, upper_stiffness_N_m=stiffness,
             lower_stiffness_N_m=stiffness, upper_damping_N_s_m=damping, lower_damping_N_s_m=damping,
@@ -271,8 +226,7 @@ function HydraulicGasActuator(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, ar
     initial_displacement = sign * initial_position_m
     linear_stop = linear_stop_maker(hard_stop_model, stiffness_N_m, damping_N_s_m, transition_m, initial_displacement,
         restitution, velocity_tolerance_m_s, force_tolerance_N)
-    make_stop = (lower, upper) -> SHHardStop(linear_stop(lower, upper))
-    actuator = fluid_actuator(make_chamber, 2, stroke_m, orientation, initial_displacement, make_stop)
+    actuator = fluid_actuator(make_chamber, 2, stroke_m, orientation, initial_displacement, linear_stop)
     sensor_start = measurement === :from_A ? initial_displacement : 0.0
     return SHCylinderAssembly(actuator, nothing, TranslationalMotionSensor(; initial_position_m=sensor_start), false)
 end

@@ -23,6 +23,19 @@ function free_joint(axis, h; head_kind=:friction)
 end
 
 @testset "볼트 조임" begin
+    # 머리 밑면 141 mm²와, 나사 원통이 축에 수직인 두 방향으로 갖는 넓이 141 mm²가 같다. 두 쌍을 더해서 보면 축이 사라진다.
+    @testset "머리와 나사의 넓이가 같은 볼트의 축" begin
+        axis = [0.0, 0.0, 1.0]
+        shapes = ("bolt" => ShapeUnion([disc(axis, 5, -9, 26), disc(axis, 9, 20, 26)]),
+                  "tube" => ShapeDifference(disc(axis, 12, 0, 20), disc(axis, 6, -5, 25)),
+                  "nut" => ShapeDifference(disc(axis, 9, -9, 0), disc(axis, 5, -10, 5)))
+        parts = [SolidPart(name, SolidProblem(solid_mesh(shape, 0.003), STEEL; allow_free=true)) for (name, shape) in shapes]
+        contact(b, kind) = find_contact(parts, 1, b; kind=kind, friction_coefficient=kind == :friction ? 0.2 : 0.0, search_distance_m=1e-4, gap_tolerance_m=1e-6)
+        section = bolt_section(parts, [contact(2, :friction), contact(3, :bonded)], 1; force_n=FORCE_N)
+        @test collect(section.axis) ≈ axis atol = 0.01
+        @test 0.0 < section.position_m < 0.02
+    end
+
     @testset "기울어진 볼트: 축, 자리, 조인 힘" begin
         axis = [1.0, 2.0, 2.0] ./ 3
         parts, pairs = free_joint(axis, 0.004)

@@ -204,7 +204,7 @@ end
 
 function result_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
-    found = JsonRecord[]
+    found = overall_contact_quantities(solution)
     for (part, part_solution) in zip(solution.parts, solution.solutions)
         push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
     end
@@ -212,6 +212,7 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
               quantity("$(name)_contact_area", contact.area_m2, "m²"),
+              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균"),
               quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
         if contact.pair.kind == :bonded
             push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
@@ -230,6 +231,20 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     return found
 end
 
+# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+function overall_contact_quantities(solution::NuriSolid3D.ContactSolution)
+    largest(measure) = argmax(first, measure.(solution.solutions))
+    displacement_m, displacement_point = largest(NuriSolid3D.max_displacement)
+    stress_pa, stress_point = largest(NuriSolid3D.largest_von_mises)
+    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point), quantity("max_von_mises", stress_pa, "Pa"; location=stress_point)]
+    pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
+    if !isempty(pressed)
+        contact = argmax(contact -> contact.max_pressure_pa, pressed)
+        push!(found, quantity("max_contact_pressure", contact.max_pressure_pa, "Pa"; location=NuriSolid3D.highest_pressure_point(contact)))
+    end
+    return found
+end
+
 function result_series(result::NuriSolid3D.ContactCaseResult)
     history = result.history
     return [one_series("$(result.solution.parts[section.part].name)_bolt_force", "N", [forces[bolt] for forces in history.bolt_forces_n];
@@ -240,9 +255,7 @@ end
 # ---- 열 ----
 
 function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
-    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
-    found = [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
-             quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+    found = temperature_quantities(result.transient, result)
     append!(found, [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)])
     if result.steady !== nothing
         heat_W, source_W = NuriHeat3D.boundary_heat(result.steady)
@@ -256,10 +269,42 @@ function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
         push!(found, quantity("goal", result.goal.value_K, "K"))
     end
     if result.transient !== nothing
-        push!(found, quantity("time", result.transient.times_s[end], "s"))
+        push!(found, quantity("time", result.transient.times_s[end], "s"; note="끝 시각"))
     end
     push!(found, quantity("element_count", NuriHeat3D.element_count(result.space), ""), quantity("unknown_count", NuriHeat3D.free_count(result.space), ""))
     return found
+end
+
+function temperature_quantities(::Nothing, result)
+    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
+    return [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
+            quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+end
+
+# 비정상: 남긴 모든 시각에서 가장 높은 온도와 낮은 온도, 그리고 끝 시각의 온도.
+function temperature_quantities(transient, result)
+    found = [NuriHeat3D.temperature_extremes(result.space, temperature_K) for temperature_K in transient.temperatures_K]
+    hottest = argmax(number -> found[number].highest[1], eachindex(found))
+    coldest = argmin(number -> found[number].lowest[1], eachindex(found))
+    return [quantity("max_temperature", found[hottest].highest[1], "K"; location=found[hottest].highest[2], note="전체 시간에서 가장 높은 온도"),
+            quantity("max_temperature_time", transient.times_s[hottest], "s"; note="가장 높은 온도가 나온 시각"),
+            quantity("min_temperature", found[coldest].lowest[1], "K"; location=found[coldest].lowest[2], note="전체 시간에서 가장 낮은 온도"),
+            quantity("end_max_temperature", found[end].highest[1], "K"; location=found[end].highest[2], note="끝 시각에 가장 높은 온도"),
+            quantity("end_min_temperature", found[end].lowest[1], "K"; location=found[end].lowest[2], note="끝 시각에 가장 낮은 온도")]
+end
+
+# 시간에 따른 온도: 부품에서 가장 높은 온도와 낮은 온도, 측정점의 온도.
+function result_series(result::NuriHeat3D.Heat3DCaseResult)
+    transient = result.transient
+    if transient === nothing
+        return JsonRecord[]
+    end
+    along = (along="time", along_unit="s", along_values=transient.times_s)
+    found = [NuriHeat3D.temperature_extremes(result.space, temperature_K) for temperature_K in transient.temperatures_K]
+    return [one_series("max_temperature", "K", [entry.highest[1] for entry in found]; along...);
+            one_series("min_temperature", "K", [entry.lowest[1] for entry in found]; along...);
+            [one_series(name, "K", collect(NuriHeat3D.surface_temperatures(result.space, transient.temperatures_K, point)); along...)
+             for (name, point) in zip(result.probe_names, result.probe_points_m)]]
 end
 
 # ---- 유동 ----

@@ -93,6 +93,11 @@ function known_before_run(::Val{:solid3d_modal}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
+function known_before_run(::Val{:solid3d_contact}, project::Project, params)
+    log = NuriSolid3D.contact_settings(with_full_paths(project, params))
+    return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+end
+
 function known_before_run(::Val{:heat3d_steady}, project::Project, params)
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))

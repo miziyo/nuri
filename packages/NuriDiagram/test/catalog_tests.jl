@@ -74,6 +74,11 @@ const RANDOM_BLOCKS = ["force_noise_source", "torque_noise_source", "translation
 
 # 다른 값도 함께 바꿔야 하는 선택지: (종류, 키) ⇒ 기본값과 함께는 만들 수 없는 값.
 const CHOICES_NEEDING_OTHER_VALUES = Dict(
+    # 냉각탑: 교차류의 최대 유효도 1 − e^(−1)이 Nuri 기본 습공기 표의 명목 유효도보다 작다 (명목 온도를 바꿔 적는다).
+    ("cooling_tower_tl_ma", "flow_arrangement") => ["cross"],
+    # 냉각탑: 명목 습도 값 (기본은 습구 온도 298.71 K)을 고른 방식의 단위로 다시 적는다.
+    ("cooling_tower_tl_ma", "nominal_humidity_spec") => ["relative_humidity", "specific_humidity", "mole_fraction",
+        "humidity_ratio"],
     # 한계 값 xu와 xl을 적어야 한다.
     ("integrator", "saturation_spec") => ["Upper", "Lower", "Both"],
     # 점이 셋 이상인 1차원 표만 매끄럽게 보간한다.

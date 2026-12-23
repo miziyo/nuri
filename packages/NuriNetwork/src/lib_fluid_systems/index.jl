@@ -13,6 +13,7 @@ include("il_pipe.jl")
 include("il_displacement_machines.jl")
 include("il_variable_displacement_machines.jl")
 include("tl_pipe.jl")
+include("tl_pipe_sections.jl")
 include("tl_displacement_machines.jl")
 include("il_accumulators.jl")
 include("tl_accumulators.jl")
@@ -35,6 +36,7 @@ include("three_zone_pipe_2p.jl")
 include("sh_pumps_motors.jl")
 include("sh_cylinders.jl")
 include("sh_low_pressure.jl")
+include("sh_fluid_properties.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -48,6 +50,7 @@ include("system_level_heat_exchangers.jl")
 include("system_level_heat_exchangers_ma.jl")
 include("plate_heat_exchangers.jl")
 include("heat_exchanger_tl_ma.jl")
+include("cooling_tower_tl_ma.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
@@ -66,7 +69,7 @@ export LocalResistanceTL, ElbowTL, AreaChangeTL
 export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
-export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
+export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL, FluidsPipeSectionTL, FluidsPipeIncompressibleTL
 export PartiallyFilledPipeIL, PartiallyFilledPipeTL, partially_filled_pipe_friction
 export HydraulicElbow, HydraulicLocalResistance, HydraulicGradualAreaChange, HydraulicSuddenAreaChange, HydraulicTJunction,
     HydraulicPipeBend, sh_resistance_flow, sh_table_pressure_drop, sh_pipe_bend_friction, sh_bulk_modulus
@@ -77,7 +80,7 @@ export HydraulicFixedDisplacementPump, HydraulicFixedDisplacementMotor, Hydrauli
     HydraulicSwashPlate, HydraulicPortingPlateOrifice, HydraulicAngleSensor, sh_displacement_machine_flows,
     pressure_compensated_pump_flows, centrifugal_pump_curve, jet_pump_flows, sh_swash_plate_loads, porting_plate_flow
 export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSingleActingRotaryActuator,
-    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, SHHardStop, HydraulicSimpleCylinder,
+    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, HydraulicSimpleCylinder,
     HydraulicSingleActingSimpleCylinder, HydraulicDoubleActingSimpleCylinder, HydraulicCylinderCushion,
     HydraulicCylinderFriction, HydraulicRotatingCylinderForce, HydraulicAccumulator, HydraulicGasChargedAccumulator,
     HydraulicSpringLoadedAccumulator, HydraulicReservoir, simple_cylinder_stop_force, cylinder_cushion_flows,
@@ -85,7 +88,7 @@ export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSi
 export SHPipe, HydraulicResistivePipeLP, HydraulicResistivePipeLPVariableElevation, HydraulicPipeLP,
     HydraulicPipeLPVariableElevation, HydraulicPipeline, HydraulicSegmentedPipeLP, HydraulicSegmentedPipeline,
     HydraulicRotatingPipe, SHTank, HydraulicConstantHeadTank, HydraulicTank, SHVerticalPipe,
-    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_pipe_tube_drop, sh_pipe_elevation_head,
+    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_fluid_names, sh_fluid_properties, sh_pipe_tube_drop, sh_pipe_elevation_head,
     rotating_pipe_pressure, rotating_pipe_flow, tank_level, tank_port_pressure, vertical_pipe_friction,
     vertical_pipe_minimum_level
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
@@ -119,6 +122,7 @@ export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchange
     heat_exchanger_heat_coefficient
 export PlateFlowModel, PlateHeatExchangerTLTL, plate_geometry
 export HeatExchangerGeometry, heat_exchanger_geometry, HeatExchangerTLMA, tl_ma_heat
+export CoolingTowerTLMA, cooling_tower_fill
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA

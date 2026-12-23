@@ -1,0 +1,121 @@
+# 접촉 해석: 맞닿은 부품 찾기, 판정, 부품마다의 결과와 접촉 압력의 그림.
+
+const PRESSED_RINGS = """
+[case]
+name = "억지 끼움"
+solver = "solid3d_contact"
+[geometry]
+step = "rings.step"
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+yield_strength = 355e6
+[mesh]
+element_size = 0.005
+[[part]]
+solid = 1
+name = "inner"
+[[part]]
+solid = 2
+name = "outer"
+[[fixed]]
+faces = [3, 9]
+components = ["x"]
+[[fixed]]
+faces = [5, 11]
+components = ["y"]
+[[fixed]]
+faces = [4, 10]
+components = ["z"]
+[[contact]]
+parts = ["inner", "outer"]
+type = "frictionless"
+"""
+
+@testset "접촉 해석의 판정" begin
+    quantity(name, value) = record("name" => name, "value" => value)
+    checks(status; change=0.0) = [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => change)]
+    stored(checks) = Dict("quantities" => [quantity("max_von_mises", 200e6), quantity("shaft_max_von_mises", 100e6), quantity("hub_max_von_mises", 200e6)], "checks" => checks)
+    params(changes...) = merge(Dict{String, Any}("case" => Dict("solver" => "solid3d_contact"), "material" => Dict("yield_strength" => 400e6)), Dict{String, Any}(changes...))
+    good = judge(params(), stored(checks("ok"; change=0.05)))
+    @test (good["verdict"], good["part"]) == ("ok", "hub")
+    @test good["safety_factor"] ≈ 400 / (200 * 1.05)
+    # 부품의 재질이 따로 있으면 그 항복 강도로 잰다. 부품은 이름이나 번호로 적는다.
+    for solid in ("shaft", 1)
+        weak_shaft = params("part" => Any[Dict("solid" => solid, "material" => Dict("yield_strength" => 120e6))])
+        weak = judge(weak_shaft, stored(checks("ok")))
+        @test (weak["verdict"], weak["part"]) == ("fail", "shaft")
+        @test weak["safety_factor"] ≈ 1.2
+    end
+    # 항복 강도를 모르거나 응력을 확인하지 못하면 판정하지 않는다.
+    unknown = judge(params("material" => Dict()), stored(checks("ok")))
+    @test unknown["verdict"] == "unknown" && any(occursin("shaft, hub", reason) for reason in unknown["reasons"])
+    @test judge(params(), stored(checks("warning")))["verdict"] == "unknown"
+    # 믿을 근거를 적지 않던 때의 결과도 판정하지 않는다.
+    old = judge(params(), stored(JsonRecord[]))
+    @test old["verdict"] == "unknown" && any(occursin("다시 풀면", reason) for reason in old["reasons"])
+end
+
+@testset "맞닿은 부품 찾기와 접촉 해석의 결과" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "press_fit.step"), joinpath(folder, "rings.step"))
+        write(joinpath(folder, "a.toml"), PRESSED_RINGS)
+        for path in ("rings.step", "a.toml")
+            found = call("contact_find"; path=path)
+            contact = only(found["contacts"])
+            @test length(found["parts"]) == 2 && contact["parts"] == found["parts"]
+            @test contact["state"] == "overlapping" && contact["automatic"] == "bonded"
+            @test contact["lowest_gap_m"] ≈ -3e-5 rtol = 0.02
+            # 둘째 부품의 면 번호는 첫 부품의 면 6개 다음부터다.
+            @test only(contact["faces"][1]) <= 6 < only(contact["faces"][2]) <= 12
+        end
+        @test call("contact_find"; path="a.toml")["parts"] == ["inner", "outer"]
+        @test failure_code(project, "contact_find", Dict("path" => "none.step")) == "not_found"
+        write(joinpath(folder, "note.txt"), "글")
+        @test failure_code(project, "contact_find", Dict("path" => "note.txt")) == "invalid_path"
+        write(joinpath(folder, "broken.toml"), "[case")
+        @test failure_code(project, "contact_find", Dict("path" => "broken.toml")) == "invalid_toml"
+        @test call("case_check"; path="a.toml")["errors"] == []
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        amount(name) = only(entry["value"] for entry in result["quantities"] if entry["name"] == name)
+        lame_pa = 38.46e6
+        @test amount("inner-outer_mean_pressure") ≈ lame_pa rtol = 0.01
+        @test amount("max_von_mises") == max(amount("inner_max_von_mises"), amount("outer_max_von_mises"))
+        @test amount("max_contact_pressure") == amount("inner-outer_max_pressure")
+        @test [check["name"] for check in result["checks"]] == ["displacement_convergence", "stress_convergence"]
+        @test result["judgement"]["part"] == "inner"
+
+        # 크게 돌아간 부품이 있으면 작은 변형 가정이 깨지므로 주의를 남긴다.
+        solved = cd(() -> NuriCore.run_case(NuriCore.load_case("a.toml")), folder)
+        push!(solved.decisions, NuriCore.SettingDecision("result.large_rotation", "outer", :auto, "경고: 돌아감"))
+        turned = only(check for check in NuriOperations.result_checks(solved) if check["name"] == "small_rotation")
+        @test turned["status"] == "warning" && occursin("outer", turned["text"])
+
+        field = call("result_field"; run_id=run_id)
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type)
+            entry = only(item for item in field["arrays"] if item["name"] == name)
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        @test [item["name"] for item in field["fields"]] == ["von_mises", "displacement", "contact_pressure"]
+        pressures_pa = numbers("contact_pressure", Float32)
+        @test length(pressures_pa) == field["vertex_count"]
+        faces = numbers("vertex_face", UInt32)
+        @test sort(unique(faces)) == 1:12
+        # 맞닿은 두 면에만 압력이 있고, 그 값은 라메 식에 가깝다.
+        touching = [only(numbers) for numbers in only(call("contact_find"; path="rings.step")["contacts"])["faces"]]
+        for face in 1:12
+            shown = pressures_pa[faces .== face]
+            if face in touching
+                @test sum(shown) / length(shown) ≈ lame_pa rtol = 0.05
+            else
+                @test all(==(Float32(NuriOperations.NO_VALUE)), shown)
+            end
+        end
+    end
+end
