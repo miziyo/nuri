@@ -1,0 +1,27 @@
+# 131 예제: 구리 막대 (지름 6.4 mm, 길이 32.4 mm)가 227 m/s로 벽에 부딪혀 앞 끝이 버섯 모양으로 퍼진다.
+# 테일러 막대 시험이라고 부르는 잘 알려진 비교 문제다. 두꺼운 부품이므로 솔리드 격자를 쓴다.
+# 먼저 OpenCourant와 Gmsh를 따로 설치한다 (docs/crash.md).
+# 걸리는 시간: 스레드 2개로 약 2분.
+# 실행: julia --project=. bin/nuri.jl run examples/crash3d/copper_rod_impact.toml
+[case]
+name = "copper_rod_impact"
+solver = "crash3d"
+
+[geometry]
+step = "examples/step/copper_rod.step"
+
+[material]               # 구리: 항복 응력 314 MPa, 경화 없음 (비교한 Abaqus 문제와 같은 값)
+density = 8970.0
+youngs_modulus = 110e9
+poisson_ratio = 0.3
+yield_stress = 314e6
+
+[impact]
+speed = 227.0
+direction = [0, 0, -1]   # 막대가 날아가는 방향
+friction = 0.0
+end_time = 80e-6         # 비교한 문제의 시각. 막대가 아직 조금 움직이므로 경고가 나온다
+
+[mesh]
+type = "auto"
+element_size = 0.00107   # 반지름에 요소 3개

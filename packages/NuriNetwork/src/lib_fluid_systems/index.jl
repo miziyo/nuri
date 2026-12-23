@@ -26,6 +26,7 @@ include("cylinder_cushion_tl.jl")
 include("air_muscle.jl")
 include("centrifugal_pump.jl")
 include("pump_auxiliary.jl")
+include("partially_filled_pipe.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -38,6 +39,8 @@ include("heat_exchangers.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
+include("fluid_junctions.jl")
+include("case_registry_fluid_systems.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -45,6 +48,7 @@ export ElbowG, ElbowMA, LocalResistanceMA
 export PipeBendTL
 export PipeBendG, PipeBendMA
 export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
+export PartiallyFilledPipeIL, partially_filled_pipe_friction
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
@@ -76,3 +80,4 @@ export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_powe
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
 export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, IsothermalLiquidPredefinedPropertiesIL,
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
+export TJunctionIL

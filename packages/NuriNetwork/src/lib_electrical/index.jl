@@ -480,3 +480,21 @@ include("zigzag_transformer.jl")
 include("case_registry_311s.jl")
 
 export ZigzagDeltaWyeTransformer
+
+# 작업 311t: Tap-Changing Transformer.
+include("tap_changing_transformer.jl")
+include("case_registry_311t.jl")
+
+export TapChangingTransformer
+
+# 작업 311u: Phase-Shifting Transformer.
+include("phase_shifting_transformer.jl")
+include("case_registry_311u.jl")
+
+export PhaseShiftingTransformer
+
+# 작업 311v: Nonlinear Transformer, Three-Winding Nonlinear Transformer.
+include("nonlinear_transformers.jl")
+include("case_registry_311v.jl")
+
+export NonlinearTransformer, ThreeWindingNonlinearTransformer

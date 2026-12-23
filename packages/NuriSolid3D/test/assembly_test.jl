@@ -1,0 +1,141 @@
+# 조립품의 진동 시험: 잘라 붙인 보, 떠 있는 조립품의 강체 모드, 나눈 격자, 눌린 자리만 잇기, 응답, 케이스 파일.
+module AssemblyTest
+
+using Test
+using LinearAlgebra
+using NuriCore
+using NuriGeometry
+using NuriSolid3D
+
+const STEEL = LinearElastic(200e9, 0.3; density_kg_m3=7800.0)
+const WHOLE = Box((0.2, 0.02, 0.01), (0.4, 0.04, 0.02))
+const ROOT = Box((0.08, 0.02, 0.01), (0.16, 0.04, 0.02))
+const TIP = Box((0.28, 0.02, 0.01), (0.24, 0.04, 0.02))
+const END_POINT = (0.4, 0.02, 0.01)
+
+function problem(shape, h; origin=bounding_box(shape).lo, clamped=false, force_n=(0.0, 0.0, 0.0), refined=false)
+    mesh = solid_mesh(shape, h; origin=origin)
+    if refined
+        mesh = refine_elements(mesh, [element for element in mesh.active_elements if reference_to_physical(mesh, element, (0.0, 0.0, 0.0))[1] < 0.05])
+    end
+    supports = clamped ? [FixedSupport(face_quadrature(mesh, bounding_face(shape, "x_min")), [1, 2, 3], (0.0, 0.0, 0.0))] : FixedSupport[]
+    loads = all(iszero, force_n) ? SurfaceLoad[] : [surface_load_from_force(face_quadrature(mesh, bounding_face(shape, "x_max")), force_n)]
+    return SolidProblem(mesh, STEEL; supports=supports, loads=loads, allow_free=true)
+end
+
+function joined_beam(; clamped=true, force_n=(0.0, 0.0, 0.0), refined=false)
+    parts = [SolidPart("root", problem(ROOT, 0.02; clamped=clamped, refined=refined)),
+             SolidPart("tip", problem(TIP, 0.018; origin=(0.155, -0.006, -0.004), force_n=force_n))]
+    return SolidAssembly(parts, [find_contact(parts, 1, 2; kind=:bonded, search_distance_m=1e-3)])
+end
+
+@testset "조립품의 진동" begin
+    whole = solve_modes(problem(WHOLE, 0.02; clamped=true); mode_count=4)
+
+    @testset "잘라 붙인 보는 한 덩어리와 같다" begin
+        for refined in (false, true)
+            joined = solve_modes(joined_beam(; refined=refined); mode_count=4)
+            reference = solve_modes(problem(WHOLE, 0.02; clamped=true, refined=refined); mode_count=4)
+            @test joined.frequencies_hz ≈ reference.frequencies_hz rtol = 3e-3
+            @test joined.mass_kg ≈ reference.mass_kg rtol = 1e-6
+            @test joined.effective_mass_fraction ≈ reference.effective_mass_fraction atol = 5e-3
+            @test joined.rigid_mode_count == 0
+            # 모드의 크기는 조립품 전체에서 가장 큰 변위가 1이다.
+            @test NuriSolid3D.largest_physical_displacement(joined.problem, joined.modes[:, 1])[1] ≈ 1
+        end
+        @test dof_count(joined_beam()) == sum(part -> dof_count(part.problem), joined_beam().parts)
+    end
+
+    @testset "떠 있는 조립품은 강체 모드가 6개다" begin
+        free = solve_modes(joined_beam(; clamped=false); mode_count=2)
+        @test free.rigid_mode_count == 6
+        @test free.frequencies_hz ≈ solve_modes(problem(WHOLE, 0.02); mode_count=2).frequencies_hz rtol = 3e-3
+    end
+
+    @testset "틈을 두고 붙여도 함께 돈다" begin
+        # 0.2 mm 떨어진 두 블록을 붙인다. 붙임이 회전을 막으면 강체 모드가 6개보다 적다.
+        shapes = (Box((0.05, 0.05, 0.05), (0.1, 0.1, 0.1)), Box((0.1502, 0.05, 0.05), (0.1, 0.1, 0.1)))
+        parts = [SolidPart("$(k)", problem(shape, 0.05)) for (k, shape) in enumerate(shapes)]
+        pair = find_contact(parts, 1, 2; kind=:bonded, search_distance_m=1e-3)
+        @test solve_modes(SolidAssembly(parts, [pair]); mode_count=1).rigid_mode_count == 6
+    end
+
+    @testset "흔들리는 응답" begin
+        force_n = (0.0, 0.0, 10.0)
+        one = solve_harmonic(problem(WHOLE, 0.02; clamped=true, force_n=force_n), (0.0, 800.0); damping_ratio=0.02)
+        joined = solve_harmonic(joined_beam(; force_n=force_n), (0.0, 800.0); damping_ratio=0.02)
+        for frequency_hz in (0.0, 40.0, 400.0)
+            @test vibration_at(joined, frequency_hz, END_POINT)[3] ≈ vibration_at(one, frequency_hz, END_POINT)[3] rtol = 0.01
+        end
+        @test maximum(joined.displacement_amplitudes_m) ≈ maximum(one.displacement_amplitudes_m) rtol = 0.01
+        # 두 부품의 어디서나 읽을 수 있고, 이음매의 양쪽이 함께 움직인다.
+        @test norm(vibration_at(joined, 40.0, (0.1599, 0.02, 0.01)) .- vibration_at(joined, 40.0, (0.1601, 0.02, 0.01))) <
+              0.01 * norm(vibration_at(joined, 40.0, END_POINT))
+        stress_pa, point, _ = largest_vibration_stress(joined)
+        @test point[1] < 0.03
+        @test stress_pa ≈ largest_vibration_stress(one)[1] rtol = 0.02
+    end
+
+    @testset "누른 접촉은 밀고 있는 자리만 잇는다" begin
+        function pressed(kind, force_x_n)
+            parts = [SolidPart("root", problem(ROOT, 0.02; clamped=true)), SolidPart("tip", problem(TIP, 0.02; force_n=(force_x_n, 0.0, 0.0)))]
+            pair = find_contact(parts, 1, 2; kind=kind, friction_coefficient=kind == :friction ? 0.3 : 0.0, search_distance_m=1e-3)
+            state = solve_contact(parts, [pair])
+            return parts, pair, state
+        end
+        parts, pair, state = pressed(:friction, -1e4)
+        # 마찰이 있으면 세 방향이 이어져 보처럼 흔들린다. 접촉의 벌칙 강성은 붙임보다 무르다.
+        with_friction = solve_modes(SolidAssembly(parts, [pair]; contact_state=state); mode_count=2)
+        @test with_friction.rigid_mode_count == 0
+        @test with_friction.frequencies_hz ≈ whole.frequencies_hz[1:2] rtol = 0.05
+        @test all(with_friction.frequencies_hz .< whole.frequencies_hz[1:2])
+        # 마찰이 없으면 옆으로 두 방향과 막대 축 둘레의 회전이 남는다.
+        slippery_parts, slippery_pair, slippery_state = pressed(:frictionless, -1e4)
+        @test solve_modes(SolidAssembly(slippery_parts, [slippery_pair]; contact_state=slippery_state); mode_count=1).rigid_mode_count == 3
+        # 당겨서 떨어지면 끝 부품은 떠 있다.
+        open_parts, open_pair, open_state = pressed(:friction, 1e4)
+        @test solve_modes(SolidAssembly(open_parts, [open_pair]; contact_state=open_state); mode_count=1).rigid_mode_count == 6
+        @test_throws ArgumentError SolidAssembly(parts, [pair])
+        @test_throws ArgumentError SolidAssembly(parts, [pair]; contact_state=slippery_state)
+    end
+end
+
+part_table(name, shape::Box) = Dict{String, Any}("name" => name, "geometry" => Dict{String, Any}("shapes" =>
+    Any[Dict{String, Any}("type" => "box", "center" => collect(shape.center), "size" => collect(2 .* shape.half_size))]))
+
+function beam_case(solver; changes...)
+    params = Dict{String, Any}(
+        "material" => Dict{String, Any}("youngs_modulus" => 200e9, "poisson_ratio" => 0.3, "density" => 7800.0),
+        "mesh" => Dict{String, Any}("element_size" => 0.02),
+        "part" => Any[part_table("root", ROOT), part_table("tip", TIP)],
+        "fixed" => Any[Dict{String, Any}("part" => "root", "face" => "x_min")])
+    return NuriCore.Case("beam", solver, merge(params, Dict{String, Any}(string(key) => value for (key, value) in changes)))
+end
+
+reasons(result, name) = [decision.reason for decision in result.decisions.decisions if startswith(decision.name, name)]
+
+@testset "조립품 진동 케이스 파일" begin
+    friction = Any[Dict{String, Any}("parts" => ["root", "tip"], "type" => "friction", "friction_coefficient" => 0.3)]
+    press = Any[Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [-1e4, 0.0, 0.0])]
+    mktempdir() do directory
+        result = run_solid3d_modal_case(beam_case("solid3d_modal"; output=Dict{String, Any}("vtk" => joinpath(directory, "modes.vtk"))))
+        @test isfile(joinpath(directory, "modes_1.vtk")) && isfile(joinpath(directory, "modes_2.vtk"))
+        @test any(contains("붙임"), reasons(result, "contact.root - tip"))
+        text = solid3d_modal_summary(result)
+        @test occursin("Parts: 2", text) && occursin("Rigid body modes: 0", text)
+        pressed = run_solid3d_modal_case(beam_case("solid3d_modal"; contact=friction, load=press))
+        @test pressed.modal.frequencies_hz[1] ≈ result.modal.frequencies_hz[1] rtol = 0.05
+        @test !isempty(reasons(pressed, "analysis.contact_state"))
+        response = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; base=Dict{String, Any}("acceleration" => [0.0, 0.0, 10.0]),
+            analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0]), point=Any[Dict{String, Any}("position" => collect(END_POINT))],
+            output=Dict{String, Any}("vtk" => joinpath(directory, "shake.vtk"))))
+        @test response.peak_frequency_hz ≈ result.modal.frequencies_hz[1] rtol = 1e-3
+        @test isfile(joinpath(directory, "shake_2.vtk"))
+        @test occursin("Parts: 2", solid3d_harmonic_summary(response))
+    end
+    @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; analysis=Dict{String, Any}("load_stress" => "on")))
+    @test_throws ArgumentError run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; contact=friction, load=press,
+        analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0])))
+end
+
+end

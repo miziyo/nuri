@@ -14,8 +14,6 @@ struct ModalCaseResult
     decisions::NuriCore.DecisionLog
 end
 
-# 오차를 어림할 때 바꾸는 요소 크기의 비율.
-const SIZE_CHECK_RATIO = 1.5
 const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 """
@@ -23,6 +21,8 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 형상, 재료 (`density` 필수), 격자, `[[fixed]]`, `[[load]]`, `[body]`는 정적 해석과 같다 (`solid_problem_from_params`).
 `[[fixed]]`가 없으면 떠 있는 물체로 보고 강체 모드를 따로 센다.
+`[[part]]`나 `[[contact]]`가 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품과 접촉 설정).
+떨어질 수 있는 접촉이 있으면 하중을 받은 정적 해에서 밀고 있는 자리만 잇는다 (`SolidAssembly`).
 
 `[analysis]`:
 - `mode_count`: 구할 진동수의 수 (기본 6).
@@ -40,13 +40,20 @@ function run_solid3d_modal_case(case::NuriCore.Case)
     if haskey(params, "defeaturing") || get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))
     end
-    if !haskey(params, "geometry")
-        throw(ArgumentError("solid3d_modal needs a [geometry] table"))
-    end
     analysis = get(params, "analysis", Dict{String, Any}())
     mode_count = get(analysis, "mode_count", 6)
     tolerance = Float64(get(analysis, "frequency_tolerance", 0.01))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
+    if is_assembly_case(params)
+        assembly = assembly_case!(log, params, max_dofs)
+        modal, step_log, change = solve_with_size_check(sizes_m -> assembly_modes(assembly, sizes_m, params, analysis, mode_count), frequency_change,
+                                                        modal -> dof_count(modal.problem), assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
+        append!(log.decisions, step_log.decisions)
+        return modal_case_result(log, params, modal, change, tolerance, any(assembly.adjustable))
+    end
+    if !haskey(params, "geometry")
+        throw(ArgumentError("solid3d_modal needs a [geometry] table"))
+    end
     shape = shape_from_table(params["geometry"]; log=log)
     element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
                                                       name="mesh.element_size"))
@@ -69,22 +76,18 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         return solve_modes(problem; mode_count=mode_count, loaded_state=state), step_log
     end
 
-    coarse, _ = modes_with(SIZE_CHECK_RATIO * element_size_m)
-    modal, step_log = modes_with(element_size_m)
-    change = frequency_change(coarse, modal)
-    # 요소를 줄이면 자유도가 약 1.5³배가 된다.
-    while is_auto_size && change > tolerance && dof_count(modal.problem) * SIZE_CHECK_RATIO^3 <= max_dofs
-        element_size_m /= SIZE_CHECK_RATIO
-        coarse = modal
-        modal, step_log = modes_with(element_size_m)
-        change = frequency_change(coarse, modal)
-    end
+    modal, step_log, change = solve_with_size_check(sizes_m -> modes_with(only(sizes_m)), frequency_change, modal -> dof_count(modal.problem),
+                                                    [element_size_m], [is_auto_size], tolerance, max_dofs)
     for decision in step_log.decisions
         # 요소 크기는 아래에서 최종 값으로 적고, 좌굴 확인을 끈 것은 사용자의 설정이 아니다.
         if decision.name ∉ ("mesh.element_size", "analysis.buckling_check")
             push!(log, decision)
         end
     end
+    return modal_case_result(log, params, modal, change, tolerance, is_auto_size)
+end
+
+function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
     record_modal_decisions!(log, modal, change, tolerance, is_auto_size, !isempty(get(params, "fixed", Any[])))
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
@@ -93,21 +96,51 @@ function run_solid3d_modal_case(case::NuriCore.Case)
     return ModalCaseResult(modal, change, log)
 end
 
-# 자유도의 합이 한도를 넘지 않는 요소 크기 (형상마다 하나). 넘으면 풀기 전에 `adjustable`인 요소를 같은 비율로 키운다 (자유도는 약 1/h³에 비례한다).
-function sizes_within_dofs(shapes, sizes_m, adjustable, max_dofs)
-    if max_dofs < 1
-        throw(ArgumentError("max_dofs must be at least 1, got $(max_dofs)"))
+is_assembly_case(params::AbstractDict) = haskey(params, "part") || haskey(params, "contact")
+
+# 조립품의 고유 진동. 떨어질 수 있는 접촉이 있으면 먼저 정적 해를 구해 밀고 있는 자리를 찾는다.
+function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_count)
+    if get(analysis, "load_stress", "auto") == "on"
+        throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; loads only decide which contacts are pressed"))
     end
-    # 요소 하나가 형상 전체를 덮으면 더 줄일 자유도가 없다.
-    can_grow(k, size_m) = adjustable[k] && size_m < maximum(box_extent(bounding_box(shapes[k])))
-    while true
-        dofs = sum(3 * solid_mesh(shape, size_m).node_count for (shape, size_m) in zip(shapes, sizes_m))
-        if dofs <= max_dofs || !any(can_grow(k, size_m) for (k, size_m) in enumerate(sizes_m))
-            return sizes_m
+    parts, pairs, log = build_assembly(assembly, sizes_m)
+    contact_state = nothing
+    if any(pair -> pair.kind != :bonded, pairs)
+        contact_state = solve_contact(parts, pairs)
+        record_contact_decisions!(log, contact_state, assembly.requests)
+        push!(log, NuriCore.SettingDecision("analysis.contact_state", "pressed", :auto,
+            "하중을 받은 정적 해에서 밀고 있는 자리만 이음. 진동이 작아서 떨어지거나 미끄러지지 않는다고 봄. 하중이 만든 응력의 효과는 넣지 않음"))
+    else
+        record_found_pairs!(log, parts, pairs, assembly.requests)
+        if !isempty(get(params, "load", Any[]))
+            push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
         end
-        growth = max(cbrt(dofs / max_dofs), 1.05)
-        sizes_m = [can_grow(k, size_m) ? size_m * growth : size_m for (k, size_m) in enumerate(sizes_m)]
     end
+    return solve_modes(SolidAssembly(parts, pairs; contact_state=contact_state); mode_count=mode_count), log
+end
+
+# 정적 해 없이 붙이기만 한 조립품: 자동으로 붙인 쌍을 알린다.
+function record_found_pairs!(log, parts, pairs, requests)
+    found = Set(minmax(request.a, request.b) for request in requests if request.is_found)
+    for pair in pairs
+        if minmax(pair.part_a, pair.part_b) in found
+            push!(log, NuriCore.SettingDecision("contact.$(contact_text(pair, parts))", "bonded", :auto, FOUND_PAIR_TEXT))
+        end
+    end
+    return log
+end
+
+# 기록과 요약에 쓰는 요소 크기, 요소와 절점의 수.
+system_size(problem::SolidProblem) = problem.mesh.element_size_m
+system_size(assembly::SolidAssembly) = part_sizes_text(assembly.parts)
+
+mesh_text(problem::SolidProblem) =
+    "Elements: $(length(problem.mesh.active_elements)), nodes: $(problem.mesh.node_count), h = $(element_size_text(problem.mesh)) m"
+
+function mesh_text(assembly::SolidAssembly)
+    meshes = [problem.mesh for problem in system_problems(assembly)]
+    return "Parts: $(length(meshes)), elements: $(sum(mesh -> length(mesh.active_elements), meshes)), nodes: $(sum(mesh -> mesh.node_count, meshes)), " *
+           "h = $(part_sizes_text(assembly.parts)) m"
 end
 
 # 하중이 만든 응력을 넣을지 정하고 기록한다.
@@ -140,13 +173,7 @@ function frequency_change(coarse::ModalResult, fine::ModalResult)
 end
 
 function record_modal_decisions!(log, modal::ModalResult, change, tolerance, is_auto_size, has_supports)
-    size_m = modal.problem.mesh.element_size_m
-    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 진동수가 많아야 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
-    if change > tolerance
-        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
-        text = "경고: " * text * ". " * advice
-    end
-    push!(log, NuriCore.SettingDecision("mesh.element_size.final", size_m, is_auto_size ? :auto : :user, text; estimate=change))
+    record_size_check!(log, system_size(modal.problem), "진동수가", change, tolerance, is_auto_size)
     if modal.rigid_mode_count > 0
         reason = has_supports ? "경고: 고정이 모자라 물체가 통째로 움직일 수 있음. [[fixed]]를 확인해야 함" :
                  "고정이 없는 물체의 이동과 회전. 진동수 목록에서 뺌"
@@ -165,9 +192,8 @@ mass_share_text(fraction) = fraction < 1e-3 ? "0%" : solid_percent_text(fraction
 """
 function solid3d_modal_summary(result::ModalCaseResult)
     modal = result.modal
-    mesh = modal.problem.mesh
     lines = String[
-        "Elements: $(length(mesh.active_elements)), nodes: $(mesh.node_count), h = $(element_size_text(mesh)) m, mass: $(round(modal.mass_kg; sigdigits=6)) kg",
+        mesh_text(modal.problem) * ", mass: $(round(modal.mass_kg; sigdigits=6)) kg",
         "Natural frequencies (유효 질량 비율: 그 방향으로 흔들 때 모드가 맡는 질량):",
     ]
     for (mode, frequency_hz) in enumerate(modal.frequencies_hz)

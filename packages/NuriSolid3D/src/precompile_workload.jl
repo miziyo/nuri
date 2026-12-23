@@ -18,6 +18,10 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
             params["material"]["density"] = 7800.0
             params["mesh"] = Dict{String, Any}("element_size" => 0.01)
             solid3d_modal_summary(run_solid3d_modal_case(NuriCore.Case("precompile", "solid3d_modal", params)))
+            # 흔들리는 하중의 응답도 같은 판으로 번역해 둔다.
+            params["analysis"] = Dict{String, Any}("frequency_range" => [10.0, 1000.0], "damping_ratio" => 0.02)
+            params["point"] = Any[Dict{String, Any}("position" => [0.05, 0.0, 0.0])]
+            solid3d_harmonic_summary(run_solid3d_harmonic_case(NuriCore.Case("precompile", "solid3d_harmonic", params)))
             # 접촉 해석: 억지 끼운 고리 두 개
             params = Dict{String, Any}(
                 "geometry" => Dict{String, Any}("step" => joinpath(dirname(step), "press_fit.step")),

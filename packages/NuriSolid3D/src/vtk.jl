@@ -13,11 +13,32 @@ write_solid_vtk(path::AbstractString, solution::SolidSolution) =
 """
     write_solid_vtk(path, result::ModalResult) -> path
 
-고유 진동 모드를 점 자료 `mode_1`, `mode_2`, …로 쓴다 (가장 큰 크기가 1).
+고유 진동 모드를 점 자료 `mode_1`, `mode_2`, …로 쓴다 (가장 큰 크기가 1). 조립품이면 부품마다 `이름_1.vtk`, `이름_2.vtk`, …를 쓴다.
 """
 write_solid_vtk(path::AbstractString, result::ModalResult) =
-    write_nodal_vectors(path, result.problem.mesh, "Nuri solid3d_modal",
-                        ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)])
+    write_system_vectors(path, result.problem, "Nuri solid3d_modal", ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)])
+
+"""
+    write_solid_vtk(path, result::HarmonicResult, frequency_hz) -> path
+
+진동수 `frequency_hz`의 복소 변위 u를 점 자료 `displacement_real`, `displacement_imaginary` (m)로 쓴다.
+시간에 따른 변위는 `displacement_real` cos(ωt) − `displacement_imaginary` sin(ωt)다.
+"""
+function write_solid_vtk(path::AbstractString, result::HarmonicResult, frequency_hz::Real)
+    u = vibration_at(result, frequency_hz)
+    return write_system_vectors(path, result.modal.problem, "Nuri solid3d_harmonic",
+                                ["displacement_real" => real(u), "displacement_imaginary" => imag(u)])
+end
+
+write_system_vectors(path::AbstractString, problem::SolidProblem, title::AbstractString, fields) =
+    write_nodal_vectors(path, problem.mesh, title, fields)
+
+function write_system_vectors(path::AbstractString, assembly::SolidAssembly, title::AbstractString, fields)
+    for (number, (problem, range)) in enumerate(zip(system_problems(assembly), part_dof_ranges(assembly)))
+        write_nodal_vectors(part_path(path, number), problem.mesh, title, [name => values[range] for (name, values) in fields])
+    end
+    return path
+end
 
 # `fields`는 (이름 => 절점 자유도 벡터) 목록이다.
 function write_nodal_vectors(path::AbstractString, mesh::SolidMesh, title::AbstractString, fields)

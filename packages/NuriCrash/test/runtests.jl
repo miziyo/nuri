@@ -4,6 +4,9 @@
 using Test
 using NuriCore
 using NuriCrash
+using NuriGeometry
+
+const EXAMPLE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
 
 function example_params()
     return Dict{String, Any}(
@@ -29,15 +32,15 @@ function steady_history(; duration_s=0.02, drift_J=0.0, stop=true)
 end
 
 @testset "NuriCrash" begin
-    problem = tube_impact_from_params(example_params())
+    problem = wall_impact_from_params(example_params())
 
     @testset "각관 격자" begin
-        mesh = box_tube_mesh(0.06, 0.04, 0.2, 0.01)
+        mesh = box_tube_mesh(0.06, 0.04, 0.2, 0.01, 0.0015)
         @test element_count(mesh) == (6 + 4) * 2 * 20
         @test node_count(mesh) == (6 + 4) * 2 * 21
         @test sort(unique(vec(mesh.quads))) == 1:node_count(mesh)
-        # 휨이 없으면 넓이는 둘레 × 길이다.
-        @test NuriCrash.mesh_area(mesh) ≈ 2 * (0.06 + 0.04) * 0.2 rtol = 1e-12
+        # 휨이 없으면 재료 부피는 둘레 × 길이 × 두께다.
+        @test NuriCrash.material_volume(mesh) ≈ 2 * (0.06 + 0.04) * 0.2 * 0.0015 rtol = 1e-12
         # 바깥 법선: (모서리 1→2) × (모서리 1→4)가 단면 중심에서 멀어진다.
         for element in 1:element_count(mesh)
             corners = mesh.nodes_m[:, mesh.quads[:, element]]
@@ -47,14 +50,14 @@ end
             @test normal[1] * corners[1, 1] + normal[2] * corners[2, 1] > 0
         end
         # 휨은 모서리를 움직이지 않고, 첫 접힘 길이 밖에는 없다.
-        bent = box_tube_mesh(0.06, 0.06, 0.2, 0.01; imperfection_m=0.0003, fold_length_m=0.034)
-        straight = box_tube_mesh(0.06, 0.06, 0.2, 0.01)
+        bent = box_tube_mesh(0.06, 0.06, 0.2, 0.01, 0.0015; imperfection_m=0.0003, fold_length_m=0.034)
+        straight = box_tube_mesh(0.06, 0.06, 0.2, 0.01, 0.0015)
         moved = abs.(bent.nodes_m - straight.nodes_m)
         @test 0.0002 < maximum(moved) <= 0.0003
         @test maximum(moved[:, straight.nodes_m[3, :] .> 0.034]) == 0
         corner = (abs.(straight.nodes_m[1, :]) .> 0.0299) .& (abs.(straight.nodes_m[2, :]) .> 0.0299)
         @test maximum(moved[:, corner]) < 1e-15
-        @test_throws ArgumentError box_tube_mesh(0.0, 0.06, 0.2, 0.01)
+        @test_throws ArgumentError box_tube_mesh(0.0, 0.06, 0.2, 0.01, 0.0015)
     end
 
     @testset "재료와 접힘 이론" begin
@@ -74,7 +77,7 @@ end
 
     @testset "입력 파일" begin
         mktempdir() do folder
-            model_path, settings_path = write_opencourant_input(folder, problem; name="tube")
+            model_path, settings_path = write_opencourant_input(folder, problem; name="part")
             lines = readlines(model_path)
             after(keyword) = findfirst(==(keyword), lines)
             # 절점 줄: 번호 10칸, 좌표 20칸씩 (mm). 첫 절점은 (−30, −30, 처음 틈)이다.
@@ -95,7 +98,7 @@ end
             settings = readlines(settings_path)
             @test parse(Float64, settings[2]) ≈ 1e3 * problem.end_time_s
             @test "/ANIM/DT" in settings
-            write_opencourant_input(folder, problem; name="tube", save_frames=false)
+            write_opencourant_input(folder, problem; name="part", save_frames=false)
             @test !("/ANIM/DT" in readlines(settings_path))
         end
     end
@@ -124,6 +127,140 @@ end
         end
     end
 
+    @testset "일반 부품의 충돌 문제" begin
+        for direction in ([0, 0, -1], [1, 0, 0], [0.3, -2.0, 0.7], [0, 0, 5])
+            rotation = NuriCrash.wall_frame_rotation(direction)
+            @test rotation * rotation' ≈ [1 0 0; 0 1 0; 0 0 1] atol = 1e-14
+            @test rotation * direction ./ sqrt(sum(abs2, direction)) ≈ [0, 0, -1] atol = 1e-14
+        end
+        @test NuriCrash.wall_frame_rotation([0, 0, -1]) == [1 0 0; 0 1 0; 0 0 1]
+        @test_throws ArgumentError NuriCrash.wall_frame_rotation([0, 0, 0])
+
+        # 셸 관을 +x로 날린다. 단 질량이 없으면 E₀ = ρ V v² / 2이고, 벽에서 가장 먼 절점을 잰다.
+        tube = box_tube_mesh(0.06, 0.06, 0.2, 0.01, 0.0015)
+        impact = part_impact(tube, problem.material; direction=[0, 1, 0], speed_m_s=20, element_size_m=0.01, end_time_s=0.01)
+        @test minimum(impact.mesh.nodes_m[3, :]) == 0
+        @test impact.length_m ≈ 0.06
+        @test initial_kinetic_energy(impact) ≈ 7800 * 4 * 0.06 * 0.2 * 0.0015 * 20^2 / 2 rtol = 1e-12
+        @test impact.mesh.nodes_m[3, NuriCrash.tracked_node(impact)] ≈ 0.06
+        @test_throws ArgumentError part_impact(tube, problem.material; direction=[0, 1, 0], speed_m_s=20,
+                                               element_size_m=0.01, end_time_s=0.01, mass_kg=1.0)
+
+        # 일반 부품의 처음 휨은 각관의 휨과 같은 모양이다: 모서리는 그대로, 이웃한 벽은 반대로 휜다.
+        given = box_tube_mesh(0.06, 0.06, 0.2, 0.01, 0.0015; imperfection_m=3e-4, fold_length_m=0.034).nodes_m - tube.nodes_m
+        general = NuriCrash.front_imperfection(tube, 3e-4, 0.034).nodes_m - tube.nodes_m
+        @test maximum(abs, general - given) < 1e-4
+        @test sum(general .* given) > 0.9 * sqrt(sum(abs2, general) * sum(abs2, given))
+        # 벽에 나란한 판은 휘지 않는다.
+        flat = shell_mesh([0.0 1 1 0; 0 0 1 1; 0 0 0 0], [1; 2; 3; 4;;], 0.01)
+        @test NuriCrash.front_imperfection(flat, 1e-3, 0.1).nodes_m == flat.nodes_m
+    end
+
+    @testset "솔리드 입력 파일" begin
+        # 사면체 하나, 변 가운데 절점 순서 12, 23, 31, 14, 24, 34. 부피 = 1/6 · (10 mm)³
+        corners = 0.01 .* [0.0 1 0 0; 0 0 1 0; 0 0 0 1]
+        middle(a, b) = (corners[:, a] + corners[:, b]) ./ 2
+        nodes = hcat(corners, middle(1, 2), middle(2, 3), middle(3, 1), middle(1, 4), middle(2, 4), middle(3, 4))
+        solid = solid_tetra_mesh(nodes, reshape(collect(1:10), 10, 1))
+        @test NuriCrash.material_volume(solid) ≈ 1e-6 / 6
+        impact = part_impact(solid, problem.material; direction=[0, 0, -1], speed_m_s=50, element_size_m=0.01, end_time_s=1e-4)
+        mktempdir() do folder
+            model_path, _ = write_opencourant_input(folder, impact)
+            lines = readlines(model_path)
+            position = findfirst(==("/TETRA10/1"), lines)
+            @test parse.(Int, split(lines[position + 2])) == 1:10
+            @test "/PROP/TYPE14/1" in lines
+            @test "/SURF/PART/EXT/6" in lines
+            # 단 질량이 없으면 강체 카드가 없다.
+            @test !any(startswith("/RBODY"), lines)
+        end
+    end
+
+    @testset "얇은 판 찾기" begin
+        tube = boundary_faces(read_step(joinpath(EXAMPLE_STEP, "box_tube.step")))
+        wall, _ = find_thin_wall(tube)
+        # 바깥 벽 네 면 (폭 61.5 mm)을 고른다. 안쪽 네 면과 양 끝 면은 빠진다.
+        @test wall.skin == [1, 2, 4, 6]
+        @test wall.thickness_m[wall.skin] ≈ fill(0.0015, 4)
+        channel = boundary_faces(read_step(joinpath(EXAMPLE_STEP, "rounded_channel.step")))
+        wall, _ = find_thin_wall(channel)
+        # 평면 셋과 굽은 모서리 둘
+        @test length(wall.skin) == 5
+        @test all(face -> isapprox(wall.thickness_m[face], 0.0015; rtol=0.02), wall.skin)
+        tee, reason = find_thin_wall(boundary_faces(read_step(joinpath(@__DIR__, "data", "tee_plate.step"))))
+        @test tee === nothing
+        @test occursin("T자", reason)
+        plate, _ = find_thin_wall(boundary_faces(read_step(joinpath(EXAMPLE_STEP, "stepped_plate.step"))))
+        @test plate === nothing
+    end
+
+    @testset "Gmsh 격자 바꾸기" begin
+        mktempdir() do folder
+            path = joinpath(folder, "part.msh")
+            # 절점 번호는 연속이 아니어도 된다. 형식 3은 사각형, 두 번째 꼬리표가 CAD 면 번호다.
+            write(path, "\$MeshFormat\n2.2 0 8\n\$EndMeshFormat\n\$Nodes\n4\n2 0 0 0\n5 10 0 0\n7 10 10 0\n9 0 10 0\n\$EndNodes\n" *
+                        "\$Elements\n1\n1 3 2 0 6 2 5 7 9\n\$EndElements\n")
+            raw = read_gmsh_mesh(path)
+            @test raw.nodes_m[:, 3] ≈ [0.01, 0.01, 0]
+            @test raw.kinds == [3] && raw.entities == [6] && raw.corners == [[1, 2, 3, 4]]
+            write(path, "empty")
+            @test_throws ErrorException read_gmsh_mesh(path)
+        end
+
+        # Gmsh 대신 바깥 표면 (폭 61.5 mm)의 각관 격자를 넣는다. 가운데 면의 폭은 60 mm가 되어야 한다.
+        catalog = boundary_faces(read_step(joinpath(EXAMPLE_STEP, "box_tube.step")))
+        wall, _ = find_thin_wall(catalog)
+        outer = box_tube_mesh(0.0615, 0.0615, 0.24, 0.01, 0.0015)
+        elements = [outer.quads[:, element] for element in 1:element_count(outer)]
+        side(corners) = argmax([sum(NuriCrash.shell_area_vector(outer.nodes_m, corners)[1:2] .* n) for n in ([1, 0], [0, 1], [-1, 0], [0, -1])])
+        # 절반은 방향을 뒤집어 넣는다. 결과의 법선은 모두 바깥이어야 한다.
+        mixed = [isodd(number) ? reverse(corners) : corners for (number, corners) in enumerate(elements)]
+        raw = NuriCrash.GmshElements(outer.nodes_m, fill(3, length(elements)), side.(elements), mixed)
+        shell = shell_mesh_from_gmsh(catalog, wall, raw)
+        @test maximum(shell.nodes_m[1, :]) ≈ 0.03 rtol = 1e-9
+        @test NuriCrash.material_volume(shell) ≈ 4 * 0.06 * 0.24 * 0.0015 rtol = 1e-9
+        for element in 1:element_count(shell)
+            corners = shell.quads[:, element]
+            outward = NuriCrash.shell_area_vector(shell.nodes_m, corners)
+            @test sum(outward .* sum(shell.nodes_m[:, corners]; dims=2) .* [1, 1, 0]) > 0
+        end
+        rear = NuriCrash.shell_face_nodes(catalog, shell, [3])
+        @test shell.nodes_m[3, rear] ≈ fill(0.24, 24)
+        # 빠진 면이 있으면 넓이 검사가 막는다.
+        missing_side = side.(elements) .!= 1
+        partial = NuriCrash.GmshElements(outer.nodes_m, raw.kinds[missing_side], raw.entities[missing_side], mixed[missing_side])
+        @test_throws ErrorException shell_mesh_from_gmsh(catalog, wall, partial)
+
+        withenv("NURI_GMSH_PATH" => joinpath(@__DIR__, "no_such_gmsh")) do
+            @test_throws ArgumentError find_gmsh()
+        end
+        if Sys.which("gmsh") === nothing
+            println("NuriCrash: Gmsh meshing tests not run, gmsh is not installed (docs/crash.md)")
+        else
+            shape = read_step(joinpath(EXAMPLE_STEP, "stepped_plate.step"))
+            solid, rear_nodes = step_crash_mesh(joinpath(EXAMPLE_STEP, "stepped_plate.step"), boundary_faces(shape), nothing,
+                                                0.01; mass_faces=[1])
+            @test NuriCrash.material_volume(solid) ≈ enclosed_volume(shape) rtol = 0.01
+            # 변 가운데 절점은 솔버의 순서대로 두 꼭짓점의 가운데에 있다.
+            ends = ((1, 2), (2, 3), (3, 1), (1, 4), (2, 4), (3, 4))
+            largest_error_m = maximum(maximum(abs, solid.nodes_m[:, solid.tetrahedra[4 + edge, element]] -
+                                              sum(solid.nodes_m[:, solid.tetrahedra[collect(pair), element]]; dims=2) ./ 2)
+                                      for element in 1:element_count(solid) for (edge, pair) in enumerate(ends))
+            @test largest_error_m < 1e-9
+            @test length(rear_nodes) > 3
+            tube, _ = step_crash_mesh(joinpath(EXAMPLE_STEP, "box_tube.step"), catalog, wall, 0.01)
+            @test NuriCrash.material_volume(tube) ≈ 4 * 0.06 * 0.24 * 0.0015 rtol = 1e-6
+        end
+    end
+
+    @testset "이어 푼 기록 잇기" begin
+        whole = steady_history()
+        part(rows) = CrashHistory([getfield(whole, name)[rows] for name in fieldnames(CrashHistory)]...)
+        joined = NuriCrash.join_histories([part(1:51), part(51:101)])
+        @test joined.time_s == whole.time_s
+        @test joined.mass_displacement_m == whole.mass_displacement_m
+    end
+
     @testset "결과 검사" begin
         result = CrashResult(problem, steady_history())
         @test result.crush_m ≈ 0.1
@@ -138,21 +275,24 @@ end
 
     @testset "케이스 표와 자동 설정" begin
         log = NuriCore.DecisionLog()
-        automatic = tube_impact_from_params(example_params(); log=log)
-        @test [decision.name for decision in log] == ["mesh.element_size", "impact.end_time"]
+        automatic = wall_impact_from_params(example_params(); log=log)
+        @test [decision.name for decision in log] == ["mesh.element_size", "mesh.imperfection", "impact.end_time"]
         @test all(decision -> decision.mode == :auto, log)
         # 폭 60 mm가 정수 개로 나뉜다.
         @test 0.06 / automatic.element_size_m ≈ round(0.06 / automatic.element_size_m)
         @test initial_kinetic_energy(automatic) ≈ 4034 rtol = 1e-3
         wrong_key = example_params()
         wrong_key["impact"]["spede"] = 1.0
-        @test_throws ArgumentError tube_impact_from_params(wrong_key)
+        @test_throws ArgumentError wall_impact_from_params(wrong_key)
         wrong_shape = example_params()
         wrong_shape["geometry"]["shape"] = "sphere"
-        @test_throws ArgumentError tube_impact_from_params(wrong_shape)
+        @test_throws ArgumentError wall_impact_from_params(wrong_shape)
         coarse = example_params()
         coarse["mesh"] = Dict{String, Any}("element_size" => 0.03)
-        @test_throws ArgumentError tube_impact_from_params(coarse)
+        @test_throws ArgumentError wall_impact_from_params(coarse)
+        turned = example_params()
+        turned["impact"]["direction"] = [1, 0, 0]
+        @test_throws ArgumentError wall_impact_from_params(turned)
         @test "crash3d" in available_solvers()
     end
 

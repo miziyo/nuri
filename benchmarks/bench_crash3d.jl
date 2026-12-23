@@ -1,7 +1,8 @@
-# 130. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제를 바깥 솔버 OpenCourant로 푼다.
+# 130, 131. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제와, 구리 막대 (STEP)가 부딪혀 퍼지는 문제를 바깥 솔버 OpenCourant로 푼다.
 # OpenCourant는 저장소에 없다. 환경 변수 NURI_OPENCOURANT_PATH가 없으면 풀지 않고, 풀지 않았다고 적는다.
 module Crash3DBenchmark
 
+using NuriCore
 using NuriCrash
 using Printf
 using Test
@@ -10,8 +11,8 @@ using Test
 function short_tube(element_size_m)
     material = PowerLawPlastic(density_kg_m3=7800, youngs_modulus_Pa=205e9, poisson_ratio=0.3,
                                yield_stress_Pa=300e6, hardening_coefficient_Pa=200e6, hardening_exponent=0.5)
-    return TubeImpact(width_m=0.06, height_m=0.06, length_m=0.15, thickness_m=0.0015, material=material,
-                      mass_kg=40.0, speed_m_s=10.0, element_size_m=element_size_m, end_time_s=0.018)
+    return box_tube_impact(width_m=0.06, height_m=0.06, length_m=0.15, thickness_m=0.0015, material=material,
+                           mass_kg=40.0, speed_m_s=10.0, element_size_m=element_size_m, end_time_s=0.018)
 end
 
 @testset "130. 각관 충돌" begin
@@ -29,7 +30,29 @@ end
         @test isempty(result.warnings)
         # 벽 충격량은 운동량 변화와 같아야 한다: J = (M + m) (v₀ + v_튐). 허용 1 %.
         history = result.history
-        momentum_change = tube_impact_mass(result.problem) * (10.0 - history.mass_velocity_m_s[end])
+        momentum_change = impact_mass(result.problem) * (10.0 - history.mass_velocity_m_s[end])
+        @test history.wall_impulse_N_s[end] ≈ momentum_change rtol = 0.01
+    end
+end
+
+@testset "131. STEP 구리 막대 충돌" begin
+    if isempty(get(ENV, "NURI_OPENCOURANT_PATH", "")) || (Sys.which("gmsh") === nothing && !haskey(ENV, "NURI_GMSH_PATH"))
+        println("CRASH3D C2 not run: it needs OpenCourant and Gmsh (docs/crash.md)")
+    else
+        # C2. 막대가 짧아진 길이 (약 2분). 기준: Abaqus Benchmarks 1.3.10 "Impact of a copper rod"의 표.
+        # 육면체와 축대칭 요소 13.10~13.18 mm, 절점 10개 사면체 12.71 mm. 허용: 13.1 mm에서 3 %.
+        root = joinpath(@__DIR__, "..")
+        case = NuriCore.load_case(joinpath(root, "examples", "crash3d", "copper_rod_impact.toml"))
+        problem = cd(() -> wall_impact_from_params(case.params), root)
+        result = solve_crash(OpenCourant(), problem)
+        @printf("CRASH3D C2 copper_rod shortening_mm=%.2f energy_drift=%.2e run_s=%.0f\n",
+                1e3 * result.crush_m, energy_drift(result.history), result.run_time_s)
+        @test !is_shell(problem.mesh)
+        @test result.crush_m ≈ 13.1e-3 rtol = 0.03
+        @test energy_drift(result.history) <= 0.01
+        # 단 질량이 없으므로 벽 충격량은 부품 전체의 운동량 변화다: J = m (v₀ − v). 허용 1 %.
+        history = result.history
+        momentum_change = impact_mass(problem) * (227.0 - history.mass_velocity_m_s[end])
         @test history.wall_impulse_N_s[end] ≈ momentum_change rtol = 0.01
     end
 end
