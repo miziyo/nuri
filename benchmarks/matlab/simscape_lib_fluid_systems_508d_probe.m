@@ -45,6 +45,13 @@ for side = 1:2
         rp = {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'temperature_spec', 'foundation.enum.temperature_spec.specified', ...
             'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'reservoir_RH', num2str(c.RH(side), 17), 'area_A', '100'};
         fa = {'area_A', '100', 'area_B', '100'};
+        % 선택: c.Tw(side)가 NaN이 아니면 저장조 습도를 습구 온도 [K]로 준다. c.x_g가 있으면 미량 기체 질량 분율을 준다.
+        if isfield(c, 'Tw') && ~isnan(c.Tw(side))
+            rp = [rp, {'humidity_spec', 'foundation.enum.HumiditySpec.WetBulbTemperature', 'reservoir_Tw', num2str(c.Tw(side), 17), 'reservoir_Tw_unit', 'K'}];
+        end
+        if isfield(c, 'x_g')
+            rp = [rp, {'reservoir_x_g', num2str(c.x_g, 17)}];
+        end
     end
     add_block(res, [mdl '/RA' s], rp{:}, 'reservoir_pressure', num2str(pa, 17), 'reservoir_pressure_unit', 'MPa', 'reservoir_temperature', num2str(c.T(side), 17), 'reservoir_temperature_unit', 'K');
     add_block(res, [mdl '/RB' s], rp{:}, 'reservoir_pressure', num2str(pb, 17), 'reservoir_pressure_unit', 'MPa', 'reservoir_temperature', num2str(c.T(side), 17), 'reservoir_temperature_unit', 'K');

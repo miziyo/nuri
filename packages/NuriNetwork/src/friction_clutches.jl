@@ -307,6 +307,15 @@ function velocity_reset(component::FrictionClutch, mode, guard, view, point)
 end
 
 """
+    clutch_rounding_torque(component::FrictionClutch)
+
+되맞춤 뒤 잠김을 정할 때 정지 한계 밖으로 봐주는 반올림 크기의 토크 [N·m 또는 N]. 기본값은 0이다.
+하중이 문턱을 막 넘는 사건 (guard = 4)에서는 한계가 1e-14 정도라, 잠긴 해의 반올림 토크 (예: 1e-12)와
+비교한 결과가 사건 위치 (적분 허용 오차)에 따라 바뀐다. 최대 하중의 한계를 아는 블록은 그 1e-12배를 준다.
+"""
+clutch_rounding_torque(::FrictionClutch) = 0.0
+
+"""
     mode_after_reset(component::FrictionClutch, old_mode, new_mode, view, point)
 
 되맞춤 뒤 잠긴 모드(point)에서 푼 전달 토크 τ로 잠김을 확정하거나 반대쪽 미끄럼으로 보낸다
@@ -319,11 +328,12 @@ function mode_after_reset(component::FrictionClutch, old_mode, new_mode, view, p
     end
     torque = internal(point, view, 1)
     kinetic, upper, lower = torque_limits(component, point, view)
-    if torque > upper
+    rounding = clutch_rounding_torque(component)
+    if torque > upper + rounding
         return 1
     elseif clutch_unidirectional(component)
         return 0
-    elseif torque < lower
+    elseif torque < lower - rounding
         return -1
     elseif kinetic <= 0
         return -old_mode

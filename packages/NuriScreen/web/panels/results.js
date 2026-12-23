@@ -2,7 +2,8 @@
 
 import { call } from '../operations.js';
 import { facts, make, refill, short } from '../dom.js';
-import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText } from '../conditions.js';
+import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText, timeText } from '../conditions.js';
+import { TimeCurves } from '../time_curves.js';
 import { numberInput, oldShapeNote } from '../condition_cards.js';
 import { featureLabels, featureList } from '../small_features.js';
 import { missingOf } from '../analyses.js';
@@ -12,21 +13,29 @@ const VERDICT_TEXTS = { ok: '기준을 만족합니다', fail: '기준보다 약
 const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지 않음' };
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
-  max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', heat_source: '부품 안에서 나는 열',
-  max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
-const UNITS = { m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
+  max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
+  max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
+// 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
+const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
+  slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', bolt_shortening: '볼트를 조인 길이' };
+const PART_NAME = new RegExp(`^(.+)_(${Object.keys(PART_TEXTS).join('|')})$`);
+const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
-const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']],
+  solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
-const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`) };
+const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'] };
+const PLAY_MS = 120; // 시간을 움직여 볼 때 한 시각을 보이는 시간
 const SMALL_SHARE = 0.1; // 유효 질량이 이보다 작으면 그 방향으로 흔들어도 잘 떨리지 않는다.
 const POLL_MS = 1000;
 const weak = (text) => make('p', { className: 'weak' }, text);
 
 function nameText(name) {
   if (name.startsWith('excluded_von_mises')) return '판정에서 뺀 자리의 응력';
+  const [, part, value] = name.match(PART_NAME) ?? [];
+  if (part) return `${part}: ${PART_TEXTS[value]}`;
   const heat = name.match(/^heat_in_(\d+)$/);
   if (heat) return `열 조건 ${heat[1]}에서 들어온 열`;
   const [, drop, port, kind] = name.match(/^pressure_drop_(.+)_Pa$|^(.+)_(flow_rate_m3_s|pressure_Pa)$/) ?? [];
@@ -35,8 +44,10 @@ function nameText(name) {
 }
 const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count']; // 유동 풀이를 살피는 값이고 답이 아니다.
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
-const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name);
-function valueText({ value, unit }) {
+const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
+function valueText({ value: found, unit }) {
+  const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
+  if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
   // 유체의 압력은 재질의 응력보다 훨씬 작다.
   const [shown, scale] = unit === 'Pa' && Math.abs(value) < 1e4 ? ['Pa', 1] : UNITS[unit] ?? [unit, 1];
@@ -48,6 +59,8 @@ export function show(body, app) {
   let status = null;  // 가장 최근 실행의 상태 (도는 중이거나 실패함)
   let result = null;  // 가장 최근에 끝난 실행의 result_read
   let picked = new Set(), pickedRun = null; // 3D에 이름표를 보일 작은 특징
+  const curves = new TimeCurves();
+  let playing = null; // 시간을 움직이는 타이머
   let turn = 0, path = '', isStarting = false, showsWhenDone = null;
 
   async function start() {
@@ -81,7 +94,9 @@ export function show(body, app) {
       const { runs } = await call('run_list', { path, limit: 20 });
       if (isOld()) return;
       const latest = runs[0], done = runs.find((run) => run.state === 'done');
-      const found = done ? await call('result_read', { run_id: done.run_id, decisions: false, ...(SERIES_OF[file.solver] ? { series: SERIES_OF[file.solver] } : {}) }) : null;
+      const found = done ? await call('result_read', { run_id: done.run_id, decisions: false }) : null;
+      const wanted = SERIES_OF[file.solver]?.filter((name) => found?.series_names.includes(name)) ?? []; // 옛 결과에는 없을 수 있다.
+      if (wanted.length) found.series = (await call('result_read', { run_id: done.run_id, decisions: false, series: wanted })).series;
       if (isOld()) return;
       result = found;
       status = latest && latest.state !== 'done' ? latest : null;
@@ -120,6 +135,7 @@ export function show(body, app) {
   }
 
   function hideView() {
+    play(false);
     view.hide();
     app.showLabels();
   }
@@ -216,6 +232,38 @@ export function show(body, app) {
       view.isShown && view.canSwell ? make('div', { className: 'row' }, shown, slider, real) : null, ...(view.isShown && view.isSection ? drawSection() : []));
   }
 
+  // 시간을 움직여 본다. 끝까지 가면 멈춘다.
+  function play(isOn) {
+    clearInterval(playing);
+    playing = null;
+    if (!isOn) return;
+    if (view.isLastTime) view.setMoment(0);
+    playing = setInterval(() => {
+      if (!view.isShown || !body.isConnected) return play(false);
+      view.setMoment(view.moment + 1);
+      if (view.isLastTime) play(false);
+      if (playing) showMoment(); else draw();
+    }, PLAY_MS);
+  }
+
+  let showMoment = () => {}, pointGroup = null; // 누른 점의 값을 보이는 자리
+
+  // 시간에 따라 변하는 결과: 시각을 고르는 막대와 온도의 변화.
+  function drawTime() {
+    if (!view.isShown || !view.times) return null;
+    const { times } = view, shown = make('span', {});
+    const slider = make('input', { type: 'range', min: 0, max: times.length - 1, step: 1, value: view.moment, className: 'grow', 'aria-label': '보는 시각',
+      oninput: (event) => { play(false); toggle.textContent = '움직이기'; view.setMoment(Number(event.target.value)); showMoment(); }, onchange: () => draw() });
+    const toggle = make('button', { type: 'button', onclick: () => { play(!playing); draw(); } }, playing ? '멈추기' : '움직이기');
+    const names = { max_temperature: '가장 뜨거운 곳', min_temperature: '가장 찬 곳' };
+    const lines = (result.series ?? []).filter(({ name }) => name in names).map(({ name, values, along_values: at }) => [names[name], at, values]);
+    view.points.list.forEach((entry, at) => { const found = entry.values[entry.isInside ? 'temperature_inside' : 'temperature']; if (found?.history) lines.push([`점 ${at + 1}`, times, found.history]); });
+    showMoment = () => { shown.textContent = timeText(times[view.moment]); slider.value = view.moment; curves.mark(times[view.moment]); const old = pointGroup; old?.replaceWith(pointGroup = drawPoints()); };
+    curves.show(lines.map(([name, at, values]) => ({ name, unit: '°C', times: at, values: values.map((value) => value - KELVIN) })));
+    showMoment();
+    return make('div', { className: 'group' }, make('h3', {}, '시간'), make('div', { className: 'row' }, toggle, slider, shown), curves.element);
+  }
+
   // 3D에서 누른 점마다의 값.
   function drawPoints() {
     if (!view.isShown) return null;
@@ -261,7 +309,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTime(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);

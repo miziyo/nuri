@@ -46,6 +46,10 @@ export function loadText(entry) {
 }
 
 export const KELVIN = 273.15; // 0 °C
+// 시간의 단위: [이름, 초]
+export const TIME_UNITS = [['초', 1], ['분', 60], ['시간', 3600]];
+export const timeUnitOf = (seconds) => TIME_UNITS[seconds >= 7200 ? 2 : seconds >= 120 ? 1 : 0];
+export const timeText = (seconds) => { const [name, size] = timeUnitOf(seconds); return `${short(seconds / size)}${name}`; };
 export const temperatureText = (kelvin) => `${short(kelvin - KELVIN)} °C`;
 
 export function heatText(entry) {

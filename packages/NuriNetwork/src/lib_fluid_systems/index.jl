@@ -50,6 +50,7 @@ include("system_level_heat_exchangers.jl")
 include("system_level_heat_exchangers_ma.jl")
 include("plate_heat_exchangers.jl")
 include("heat_exchanger_tl_ma.jl")
+include("cooling_tower_tl_ma.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
@@ -121,6 +122,7 @@ export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchange
     heat_exchanger_heat_coefficient
 export PlateFlowModel, PlateHeatExchangerTLTL, plate_geometry
 export HeatExchangerGeometry, heat_exchanger_geometry, HeatExchangerTLMA, tl_ma_heat
+export CoolingTowerTLMA, cooling_tower_fill
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA

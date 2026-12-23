@@ -132,6 +132,35 @@ else
         rows(end+1, :) = r;
     end
     out = 'r508d_cooling_tower.csv';
+    if exist('ct_nuri', 'var') && ct_nuri
+        % InputSignals 방식의 블록 안 습공기는 Simscape 기본 표를 쓰고, 연결 없는 Moist Air Properties 블록은 반영되지 않는다.
+        % 그래서 같은 조건을 MoistAirPorts 방식으로 다시 돌린다: 공기 질량 유량은 InputSignals 행의 simlog 값,
+        % 입구 습도는 같은 습구 온도 (또는 같은 RH), 출구 저장조는 입구보다 250 Pa 낮다.
+        % 각 행을 Nuri 표와 Simscape 기본 표로 한 번씩 돌려 표 차이와 방식 차이를 나눈다.
+        % 열: tag, m1 [kg/s], 공기 질량 유량 [kg/s], 공기 T [K], 습구 T [K] (NaN이면 RH 사용), RH
+        cn = {
+            'nominal',          42.7,  34.1002422545,  307.43, 298.71, 0
+            'qair_x0.3',        42.7,  10.2300726763,  307.43, 298.71, 0
+            'qair_x3',          42.7,  102.300726763,  307.43, 298.71, 0
+            'm1x0.3',           12.81, 34.1002422545,  307.43, 298.71, 0
+            'm1x3',             128.1, 34.1002422545,  307.43, 298.71, 0
+            'RH=0',             42.7,  34.4459851287,  307.43, NaN,    0
+            'RH=0.9',           42.7,  33.8235119386,  307.43, NaN,    0.9
+            'Tair=300_Tw=290',  42.7,  35.1338011806,  300,    290,    0
+        };
+        % 저장조 미량 기체 질량 분율은 0으로 둔다 (6e-4로 바꿔도 결과가 비트 단위로 같았다).
+        rows = {};
+        tabname = {'nuri', 'simscape_default'};
+        tabflag = [true false];
+        for j = 1:2
+            for i = 1:size(cn, 1)
+                ov = struct('med', {{'TL', 'MA'}}, 'dp', [0 0.00025], 'Tw', [NaN cn{i, 5}], 'x_g', 0);
+                tag = sprintf('%s_maports_%s', cn{i, 1}, tabname{j});
+                rows(end+1, :) = {tag, mp, [cn{i, 2} -cn{i, 3}], [308.15 cn{i, 4}], [0 cn{i, 6}], st, tabflag(j), [], ov};
+            end
+        end
+        out = 'r508d_cooling_tower_nuri.csv';
+    end
 end
 % 선택: skip_tags (셀 배열)에 있는 행을 뺀다. 오래 멈추는 행을 따로 돌릴 때 쓴다.
 if exist('skip_tags', 'var')

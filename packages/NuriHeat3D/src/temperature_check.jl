@@ -34,12 +34,23 @@ end
 표면의 점 (m)의 온도 (K). 점이 요소 밖으로 조금 벗어났으면 가까운 요소의 값을 늘여서 잰다. 둘레에 요소가 없으면 (지운 특징의 면) `nothing`이다.
 """
 function surface_temperature(space::Q1Space, temperature_K::AbstractVector, point)
+    found = surface_temperatures(space, (temperature_K,), point)
+    return found === nothing ? nothing : found[1]
+end
+
+"""
+    surface_temperatures(space, temperatures_K, point) -> 온도의 묶음 또는 nothing
+
+`surface_temperature`를 여러 시각의 절점 온도 `temperatures_K`에 쓴다. 요소는 한 번만 찾는다.
+"""
+function surface_temperatures(space::Q1Space, temperatures_K, point)
     element_number = nearby_element(space, point)
     if element_number == 0
         return nothing
     end
     xi = scale3(sub3(point3(point), space.element_corners[element_number]), 1 / space.element_sizes[element_number])
-    return sum(q1_shape_values(xi) .* element_values(space, temperature_K, element_number))
+    shape_values = q1_shape_values(xi)
+    return map(temperature_K -> sum(shape_values .* element_values(space, temperature_K, element_number)), temperatures_K)
 end
 
 """
@@ -58,29 +69,54 @@ struct TemperatureChange
     span_K::Float64
 end
 
+# 비정상 해석에서 견줄 시각의 수.
+const COMPARED_TIME_COUNT = 5
+
 """
     coarser_temperature_change(result) -> TemperatureChange
 
-정상 해석을 칸의 크기만 두 배로 한 격자에서 다시 풀어 견준다. 칸이 1/8이라서 시간은 조금만 더 든다.
-오차가 h²에 비례하면 원래 격자의 오차는 이 차이의 1/3쯤이다.
+칸의 크기만 두 배로 한 격자에서 다시 풀어 견준다. 칸이 1/8이라서 시간은 조금만 더 든다.
+오차가 h²에 비례하면 원래 격자의 오차는 이 차이의 1/3쯤이다. 비정상이면 같은 시간 간격으로 다시 풀고, 처음 $(round(Int, 100 * COMPARED_FROM))%가 지난 뒤의 시각 $(COMPARED_TIME_COUNT)개를 견준다.
 """
 function coarser_temperature_change(result::Heat3DCaseResult)
     settings = result.mesh_settings
     coarser = Heat3DMeshSettings(2 * settings.root_size_m, settings.interior_level, settings.surface_level, settings.max_level)
-    coarse = solve_steady(result.problem, Q1Space(result.problem, initial_heat_octree(result.problem.shape, coarser)))
-    coarse_space = coarse.operator.space
-    space = result.space
+    coarse_space = Q1Space(result.problem, initial_heat_octree(result.problem.shape, coarser))
+    space, transient = result.space, result.transient
+    if transient === nothing
+        temperatures_K = [result.temperature_K]
+        coarse_K = [solve_steady(result.problem, coarse_space).temperature_K]
+        lowest_K, highest_K = temperature_extremes(space, result.temperature_K)
+        given = given_temperatures(result.problem)
+        span_K = maximum([given; highest_K[1]]) - minimum([given; lowest_K[1]])
+    else
+        end_time_s, time_step_s = transient.times_s[end], transient.time_step_s
+        coarse = solve_transient(result.problem, coarse_space; end_time_s=end_time_s, time_step_s=time_step_s, save_every=transient.save_every)
+        first_number = findfirst(>=(COMPARED_FROM * end_time_s), transient.times_s)
+        numbers = unique(round.(Int, range(first_number, length(transient.times_s); length=COMPARED_TIME_COUNT)))
+        temperatures_K, coarse_K = transient.temperatures_K[numbers], coarse.temperatures_K[numbers]
+        lowest_K, highest_K = temperature_range(transient)
+        span_K = highest_K - lowest_K
+    end
+    largest_K, place = largest_difference(space, temperatures_K, coarse_space, coarse_K)
+    hottest(at_space, values_K) = maximum(value_K -> temperature_extremes(at_space, value_K).highest[1], values_K)
+    return TemperatureChange(largest_K, place, abs(hottest(space, temperatures_K) - hottest(coarse_space, coarse_K)), span_K)
+end
+
+# 두 격자의 온도가 가장 많이 다른 크기 (K)와 그 자리. 온도는 견줄 시각마다 하나다.
+function largest_difference(space::Q1Space, temperatures_K, coarse_space::Q1Space, coarse_K)
     largest_K = 0.0
     place = (0.0, 0.0, 0.0)
     for element_number in 1:element_count(space)
-        nodal = element_values(space, result.temperature_K, element_number)
+        nodal = [element_values(space, temperature_K, element_number) for temperature_K in temperatures_K]
         quadrature = space.quadratures[element_number]
         for points in (quadrature.volume_points, quadrature.surface_points)
             for xi in points
                 point = add3(space.element_corners[element_number], scale3(xi, space.element_sizes[element_number]))
-                other = surface_temperature(coarse_space, coarse.temperature_K, point)
-                if other !== nothing
-                    difference_K = abs(sum(q1_shape_values(xi) .* nodal) - other)
+                others = surface_temperatures(coarse_space, coarse_K, point)
+                if others !== nothing
+                    shape_values = q1_shape_values(xi)
+                    difference_K = maximum(abs(sum(shape_values .* values) - other) for (values, other) in zip(nodal, others))
                     if difference_K > largest_K
                         largest_K = difference_K
                         place = point
@@ -89,11 +125,7 @@ function coarser_temperature_change(result::Heat3DCaseResult)
             end
         end
     end
-    extremes = temperature_extremes(space, result.temperature_K)
-    coarse_extremes = temperature_extremes(coarse_space, coarse.temperature_K)
-    given = given_temperatures(result.problem)
-    span_K = maximum([given; extremes.highest[1]]) - minimum([given; extremes.lowest[1]])
-    return TemperatureChange(largest_K, place, abs(extremes.highest[1] - coarse_extremes.highest[1]), span_K)
+    return largest_K, place
 end
 
 # 경계에 준 온도와 주위 온도 가운데 상수인 것 (K).

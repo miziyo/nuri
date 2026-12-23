@@ -50,7 +50,7 @@
 .problem-list li > .warning { display: block; padding: calc(var(--space) * .4) calc(var(--space) * .5); }
 
 /* 그래프. 선의 색은 theme.css의 --series-1..8이 이긴다. */
-.graph-body {
+.graph-body, .curves {
   --plot-1: var(--series-1, #257de0); --plot-2: var(--series-2, #f47230); --plot-3: var(--series-3, #00b894); --plot-4: var(--series-4, #f2a600);
   --plot-5: var(--series-5, #ee7fac); --plot-6: var(--series-6, #008a17); --plot-7: var(--series-7, #6a4ce2); --plot-8: var(--series-8, #ec4647);
 }

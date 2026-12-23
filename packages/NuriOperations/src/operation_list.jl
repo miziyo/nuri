@@ -60,7 +60,7 @@ function register_run_operations!()
         result_read; read_only=true))
     register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도, 진동 모양)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
         [RUN_FIELD], result_field; read_only=true))
-    register_operation!(Operation("result_probe", "끝난 풀이의 정한 자리에서 값을 읽는다. 구조는 응력과 변위 (방향도), 열전도는 온도, 진동은 모양의 크기, 관 속 흐름은 속도와 압력. 이름이 _inside로 끝나는 값은 부품 안의 그 자리에서, 나머지 고체의 값은 가장 가까운 표면의 점에서 읽는다. 표면까지의 거리도 알린다.",
+    register_operation!(Operation("result_probe", "끝난 풀이의 정한 자리에서 값을 읽는다. 구조는 응력과 변위 (방향도), 열전도는 온도, 진동은 모양의 크기, 관 속 흐름은 속도와 압력. 이름이 _inside로 끝나는 값은 부품 안의 그 자리에서, 나머지 고체의 값은 가장 가까운 표면의 점에서 읽는다. 표면까지의 거리도 알린다. 시간에 따라 변하는 열전도면 시각 (times_s)마다의 값 (history)도 준다.",
         [RUN_FIELD, InputField("points", :objects, "읽을 자리. 예: [{\"point_m\": [0.01, 0.0, 0.005]}]. $(LARGEST_PROBE_COUNT)곳까지"; required=true)],
         result_probe; read_only=true))
 end
@@ -119,6 +119,8 @@ function register_assembly_operations!()
     register_operation!(Operation("assembly_build", "맞춤을 풀어 부품마다 입체가 하나씩 있는 STEP을 만들고, 서로 파고든 부품과 겹친 부피를 알려 준다. 접촉 해석 (solid3d_contact)이 이 STEP을 읽는다. 모델 파일을 고친 부품은 먼저 다시 만든다.",
         [path_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 조립품 파일 옆의 같은 이름"),
          InputField("find_overlaps", :boolean, "겹친 부품을 찾는다. 부품이 많으면 오래 걸린다"; default=true)], assembly_build; read_only=false))
+    register_operation!(Operation("contact_find", "조립품에서 맞닿은 (touching), 겹친 (overlapping, 억지 끼움), 가까운 (near) 부품의 쌍과 그 면, 틈, 넓이를 찾는다. 접촉 해석의 [[contact]]를 적기 전에 부른다. automatic은 [[contact]]에 적지 않으면 툴이 하는 일이다 (bonded: 붙임, none: 잇지 않음). 겹친 쌍을 붙이면 조이는 압력이 생기지 않는다.",
+        [InputField("path", :string, "입체가 여럿인 STEP이나 접촉 해석의 케이스 파일"; required=true)], contact_find; read_only=true))
 end
 
 function __init__()
