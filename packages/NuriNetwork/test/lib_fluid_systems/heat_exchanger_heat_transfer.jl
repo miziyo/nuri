@@ -59,7 +59,27 @@ end
         @test specific_dissipation_conductance(component, 2.0, 0.0, 3.0, 1.0).conductance_W_K ≈ 2.0 rtol = 1e-14
     end
 
-    @testset "4. 회로망 열유량" begin
+    @testset "4. 케이스 파일 부품" begin
+        from_case(params) = NuriNetwork.network_component_from_params(params)
+        component = from_case(Dict("type" => "entu_heat_transfer", "flow_arrangement" => "cross",
+            "cross_flow_arrangement" => "unmixed_unmixed", "area_1_m2" => 0.5,
+            "effectiveness_table" => [[0.3, 0.3, 0.3, 0.3, 0.3], [0.6, 0.55, 0.5, 0.47, 0.43],
+                [0.85, 0.76, 0.68, 0.61, 0.55], [0.94, 0.83, 0.72, 0.65, 0.58], [0.98, 0.86, 0.75, 0.66, 0.58],
+                [0.99, 0.86, 0.75, 0.66, 0.58]]))
+        @test component.flow_arrangement === :cross
+        @test component.area_m2 == (0.5, 0.01)
+        @test component.effectiveness_table == ENTUHeatTransfer().effectiveness_table
+        dissipation = from_case(Dict("type" => "specific_dissipation_heat_transfer", "threshold_mass_flow_kg_s" => 0.05))
+        @test dissipation.threshold_mass_flow_kg_s == 0.05
+        machine = from_case(Dict("type" => "positive_displacement_compressor_ma", "thermodynamic_model" => "isentropic",
+            "nominal_inlet_relative_humidity" => 0.0))
+        @test machine.machine.isentropic
+        @test from_case(Dict("type" => "compressor_g", "efficiency_spec" => "constant")) isa CompressorG
+        @test from_case(Dict("type" => "ejector_ma")) isa EjectorMA
+        @test_throws ArgumentError from_case(Dict("type" => "turbine_ma", "unknown_key" => 1))
+    end
+
+    @testset "5. 회로망 열유량" begin
         component = ENTUHeatTransfer(; flow_arrangement=:cross, cross_flow_arrangement=:unmixed_unmixed)
         inputs = [150.0, 300.0, 80.0, 50.0]
         expected = entu_conductance(component, inputs...).conductance_W_K * 100

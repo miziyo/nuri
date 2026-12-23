@@ -78,7 +78,7 @@ function ENTUHeatTransfer(; flow_arrangement=:parallel_counter, cross_flow_arran
         positive_thermal_parameter(minimum_coefficient_2_W_m2K, :minimum_coefficient_2_W_m2K))
     ntu = Float64.(collect(ntu_table))
     ratio = Float64.(collect(ratio_table))
-    table = Float64.(effectiveness_table)
+    table = heat_exchanger_table(effectiveness_table, :effectiveness_table)
     if size(table) != (length(ntu), length(ratio)) || length(ntu) < 2 || length(ratio) < 2
         throw(ArgumentError("effectiveness_table must be length(ntu_table) × length(ratio_table), at least 2 × 2"))
     end
@@ -125,6 +125,14 @@ function entu_cross_flow(ntu, ratio, arrangement, minimum_first)
         return 1 - exp(-(1 / ratio) * (1 - exp(-ratio * ntu)))
     end
     return (1 / ratio) * (1 - exp(-ratio * (1 - exp(-ntu))))
+end
+
+# 표를 행렬로 받는다. 케이스 파일의 행 배열 (벡터의 벡터)도 받는다.
+function heat_exchanger_table(value, name)
+    if value isa AbstractVector && all(row -> row isa AbstractVector, value)
+        return case_property_table(value, String(name))
+    end
+    return Float64.(value)
 end
 
 # 쌍선형 보간, 범위 밖은 가장자리 값.
@@ -202,7 +210,7 @@ function SpecificDissipationHeatTransfer(; mass_flow_1_table_kg_s=SPECIFIC_DISSI
         dissipation_table_kW_K=SPECIFIC_DISSIPATION_DEFAULT_TABLE, threshold_mass_flow_kg_s=1e-3)
     first_flows = Float64.(collect(mass_flow_1_table_kg_s))
     second_flows = Float64.(collect(mass_flow_2_table_kg_s))
-    table = Float64.(dissipation_table_kW_K)
+    table = heat_exchanger_table(dissipation_table_kW_K, :dissipation_table_kW_K)
     if size(table) != (length(first_flows), length(second_flows)) || length(first_flows) < 2 ||
        length(second_flows) < 2
         throw(ArgumentError("dissipation_table_kW_K must be length(mass_flow_1) × length(mass_flow_2), at least 2 × 2"))

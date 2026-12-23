@@ -26,6 +26,7 @@ include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
 include("turbomachinery_moist_air.jl")
 include("heat_exchanger_heat_transfer.jl")
+include("case_registry_turbomachinery.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
