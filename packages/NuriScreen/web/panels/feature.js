@@ -6,9 +6,9 @@ import { dot, faceFrame } from '../face_frame.js';
 import { TYPE_TEXTS } from './model.js';
 
 const KEY_TEXTS = {
-  operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', sketch: '스케치', distance: '길이', direction: '방향',
-  profile: '그려 둔 스케치', axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', thickness: '두께',
-  at: '구멍의 중심', diameter: '지름', depth: '깊이', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
+  operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', ellipse: '타원', sketch: '스케치', distance: '길이', direction: '방향',
+  profile: '그려 둔 스케치', profiles: '이을 스케치 (둘)', axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', openings: '통로의 끝 면 (비우면 스스로 찾음)', thickness: '두께',
+  at: '구멍의 중심', diameter: '지름', depth: '깊이', counterbore: '볼트 머리 자리의 지름', counterbore_depth: '볼트 머리 자리의 깊이', countersink: '접시머리 자리의 지름', countersink_angle: '접시머리의 각 (도)', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
   step: 'STEP 파일', faces: '지울 면',
 };
 const CHOICE_TEXTS = {
@@ -16,7 +16,7 @@ const CHOICE_TEXTS = {
   xy: 'xy (위에서 봄)', xz: 'xz (앞에서 봄)', yz: 'yz (옆에서 봄)', x: 'x축', y: 'y축', z: 'z축',
 };
 // 함께 쓸 수 없는 키. 하나를 고르면 그 칸만 보인다.
-const PROFILE = ['윤곽', { profile: ['profile'], rectangle: ['rectangle'], circle: ['circle'], lines: ['lines'], sketch: ['sketch'] }];
+const PROFILE = ['윤곽', { profile: ['profile'], rectangle: ['rectangle'], circle: ['circle'], ellipse: ['ellipse'], lines: ['lines'], sketch: ['sketch'] }];
 const PLACE_KEYS = ['plane', 'offset', 'face']; // 그려 둔 스케치를 쓰면 평면은 그 스케치에 있다.
 const PLACE = ['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }];
 const EITHER = {
@@ -25,7 +25,7 @@ const EITHER = {
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로' };
+const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로' };
 const DEFAULTS = {
   sketch: { plane: 'xy' },
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
@@ -68,6 +68,14 @@ const FIELDS = {
     const edit = button('스케치 고치기', () => input.value && app.model.editSketch(input.value));
     return { element: make('div', { className: 'row tight' }, input, edit), read: () => input.value || undefined };
   },
+  sketch_ids: (value, label, { app, id }) => {
+    const list = app.model.features, end = list.findIndex((feature) => feature.id === id);
+    const names = list.slice(0, end < 0 ? list.length : end).filter((feature) => feature.type === 'sketch').map((feature) => feature.id);
+    // 새 작업에는 마지막에 그린 두 스케치를 넣는다.
+    const chosen = value ?? names.slice(-2);
+    const inputs = [0, 1].map((index) => make('select', { 'aria-label': `${label} ${index + 1}`, className: 'grow' }, ...names.map((name) => make('option', { value: name, selected: name === chosen[index] }, name))));
+    return { element: make('div', { className: 'row tight' }, ...inputs), read: () => inputs.map((input) => input.value) };
+  },
   number: (value, label, { key }) => { const input = textBox(value, label, key.default); return { element: input, read: () => written(input) }; },
   depth: (value, label) => {
     const input = textBox(value === 'through' ? '' : value, label, '10 mm');
@@ -88,7 +96,7 @@ const FIELDS = {
   face_pairs: (value, label, { app }) => rows(value ?? [], (pair) => pair.join(' · '), '고른 두 면 더하기', (add) => withSelected(app, 2, add), label),
   features: (value, label, { app, id }) => {
     const chosen = new Set(value ?? []), list = app.model.features, end = list.findIndex((feature) => feature.id === id);
-    const earlier = list.slice(0, end < 0 ? list.length : end).filter((feature) => ['extrude', 'revolve', 'hole', 'pattern'].includes(feature.type) || (feature.type === 'mirror' && feature.features));
+    const earlier = list.slice(0, end < 0 ? list.length : end).filter((feature) => ['extrude', 'revolve', 'loft', 'hole', 'pattern'].includes(feature.type) || (feature.type === 'mirror' && feature.features));
     const boxes = earlier.map((feature) => [feature.id, make('input', { type: 'checkbox', checked: chosen.has(feature.id), 'aria-label': `${label} ${feature.id}` })]);
     return { element: make('div', { className: 'row' }, ...boxes.map(([name, box]) => make('label', { className: 'row tight' }, box, name))), read: () => boxes.filter(([, box]) => box.checked).map(([name]) => name) };
   },
@@ -96,6 +104,7 @@ const FIELDS = {
   move: (value, label) => numbers(value, label, ['x', 'y', 'z']),
   points: (value, label, { app, faceNow }) => table(value ?? [faceCenter(app, faceNow())], (point) => numbers(point, label, ['가로', '세로']), () => faceCenter(app, faceNow()), '중심 더하기'),
   rectangle: (value, label) => parts([['모퉁이', 'corner', numbers(value?.corner ?? ['0', '0'], `${label} 모퉁이`, ['가로', '세로'])], ['크기', 'size', numbers(value?.size ?? ['20 mm', '20 mm'], `${label} 크기`, ['가로', '세로'])]]),
+  ellipse: (value, label, { app, faceNow }) => parts([['중심', 'center', numbers(value?.center ?? faceCenter(app, faceNow()), `${label} 중심`, ['가로', '세로'])], ['전체 크기', 'size', numbers(value?.size ?? ['20 mm', '10 mm'], `${label} 크기`, ['가로', '세로'])]]),
   circle: (value, label, { app, faceNow }) => {
     const diameter = textBox(value?.diameter ?? '10 mm', `${label} 지름`);
     return parts([['중심', 'center', numbers(value?.center ?? faceCenter(app, faceNow()), `${label} 중심`, ['가로', '세로'])], ['지름', 'diameter', { element: diameter, read: () => written(diameter) }]]);
@@ -137,7 +146,8 @@ const FIELDS = {
   lines: (value, label) => table(value ?? [['bottom', '20 mm', '0'], ['slope', '0', '20 mm'], ['left', '0', '0']].map(([id, ...to]) => ({ id, to })), (line, index) => {
     const id = textBox(line.id, `${label} ${index + 1} 이름`), to = numbers(line.to, `${label} ${index + 1} 끝점`, ['가로', '세로']);
     const through = numbers(line.through, `${label} ${index + 1} 지나는 점`, ['원호: 가로', '세로']);
-    return { element: make('div', { className: 'line' }, id, to.element, through.element), read: () => ({ id: written(id), to: to.read(), ...(through.read() ? { through: through.read() } : {}) }) };
+    const ellipse = numbers(line.ellipse, `${label} ${index + 1} 타원의 중심`, ['타원 중심: 가로', '세로']);
+    return { element: make('div', { className: 'line' }, id, to.element, through.element, ellipse.element), read: () => ({ id: written(id), to: to.read(), ...(through.read() ? { through: through.read() } : {}), ...(ellipse.read() ? { ellipse: ellipse.read() } : {}) }) };
   }, (index) => ({ id: `line${index + 1}`, to: ['0', '0'] }), '선 더하기'),
 };
 
@@ -299,7 +309,7 @@ export function show(body, app) {
       app.sketch.setPlace(placeNow());
       app.sketch.fit();
     });
-    body.replaceChildren(make('p', { className: 'weak' }, '길이에는 단위를 씁니다 ("8 mm"). 치수 이름과 + - * / ( )도 됩니다. 좌표는 부품의 좌표입니다.'), form);
+    body.replaceChildren(make('p', { className: 'weak' }, '길이에는 단위를 씁니다 ("8 mm"). 치수 이름과 + - * / ( ), sin( ), sqrt( )도 됩니다. 좌표는 부품의 좌표입니다.'), form);
     if (chosen.drawsNow) {
       chosen.drawsNow = false;
       fields.get('sketch').draw();

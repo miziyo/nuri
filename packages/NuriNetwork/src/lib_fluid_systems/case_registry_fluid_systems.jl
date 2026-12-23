@@ -469,6 +469,86 @@ for (kind, constructor, keys) in (
         symbol_keywords=SH_MACHINE_CASE_SYMBOLS)
 end
 
+# 작업 505j SH 실린더, 축압기, 저장조. 실린더·회전 작동기·H-G·축압기·단순 실린더는 생성 함수다.
+const SH_CYLINDER_STOP_KEYS = (:specific_heat_ratio, :hard_stop_model, :orientation)
+const SH_CYLINDER_CASE_SYMBOLS = (:hard_stop_model, :orientation, :measurement, :environment_spec, :interpolation,
+    :extrapolation)
+for (kind, constructor, keys) in (
+        ("hydraulic_single_acting_cylinder", HydraulicSingleActingCylinder, (:area_m2, :stroke_m, :dead_volume_m3,
+            :initial_position_m, :initial_pressure_Pa, :stiffness_N_m, :damping_N_s_m, :transition_m,
+            SH_CYLINDER_STOP_KEYS...)),
+        ("hydraulic_double_acting_cylinder", HydraulicDoubleActingCylinder, (:area_A_m2, :area_B_m2, :stroke_m,
+            :dead_volume_A_m3, :dead_volume_B_m3, :initial_position_m, :initial_pressure_A_Pa, :initial_pressure_B_Pa,
+            :stiffness_N_m, :damping_N_s_m, :transition_m, SH_CYLINDER_STOP_KEYS...)),
+        ("hydraulic_single_acting_rotary_actuator", HydraulicSingleActingRotaryActuator, (:displacement_m3_rad,
+            :stroke_rad, :dead_volume_m3, :initial_angle_rad, :leakage_coefficient_m3_s_Pa, :stiffness_N_m_rad,
+            :damping_N_m_s_rad, :transition_rad, SH_CYLINDER_STOP_KEYS...)),
+        ("hydraulic_double_acting_rotary_actuator", HydraulicDoubleActingRotaryActuator, (:displacement_m3_rad,
+            :stroke_rad, :dead_volume_A_m3, :dead_volume_B_m3, :initial_angle_rad, :leakage_coefficient_m3_s_Pa,
+            :stiffness_N_m_rad, :damping_N_m_s_rad, :transition_rad, SH_CYLINDER_STOP_KEYS...)),
+        ("hydraulic_gas_actuator", HydraulicGasActuator, (:piston_area_A_m2, :piston_area_B_m2, :area_B_m2, :stroke_m,
+            :initial_position_m, :compressibility, :dead_volume_A_m3, :initial_pressure_A_Pa, :dead_volume_B_m3,
+            :initial_pressure_B_Pa, :initial_temperature_B_K, :environment_spec, :environment_pressure_Pa,
+            :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s, :force_tolerance_N,
+            :measurement, SH_CYLINDER_STOP_KEYS...)),
+        ("hydraulic_single_acting_simple_cylinder", HydraulicSingleActingSimpleCylinder, (:area_m2, :stroke_m,
+            :initial_position_m, :penetration_coefficient_N_s_m2, :orientation)),
+        ("hydraulic_double_acting_simple_cylinder", HydraulicDoubleActingSimpleCylinder, (:area_A_m2, :area_B_m2,
+            :stroke_m, :initial_position_m, :penetration_coefficient_N_s_m2, :orientation)),
+        ("hydraulic_cylinder_cushion", HydraulicCylinderCushion, (:piston_area_m2, :initial_position_m, :orientation,
+            :orifice_area_m2, :orifice_discharge_coefficient, :opening_table_m, :area_table_m2, :interpolation,
+            :extrapolation, :variable_discharge_coefficient, :variable_leakage_area_m2, :check_area_m2,
+            :check_cracking_pressure_Pa, :check_opening_pressure_Pa, :check_discharge_coefficient,
+            :check_leakage_area_m2)),
+        ("hydraulic_cylinder_friction", HydraulicCylinderFriction, (:preload_force_N, :pressure_coefficient_N_Pa,
+            :breakaway_ratio, :viscous_coefficient_N_s_m, :transition_coefficient_s_m, :velocity_threshold_m_s)),
+        ("hydraulic_rotating_cylinder_force", HydraulicRotatingCylinderForce, (:outer_radius_m, :inner_radius_m,
+            :fluid_radius_m, :density_kg_m3, :orientation)),
+        ("hydraulic_gas_charged_accumulator", HydraulicGasChargedAccumulator, (:capacity_m3, :dead_volume_m3,
+            :preload_pressure_Pa, :specific_heat_ratio, :stiffness_Pa_m3, :penetration_Pa_s_m6, :initial_volume_m3)),
+        ("hydraulic_spring_loaded_accumulator", HydraulicSpringLoadedAccumulator, (:capacity_m3, :preload_pressure_Pa,
+            :maximum_pressure_Pa, :stiffness_Pa_m3, :penetration_Pa_s_m6, :initial_volume_m3)),
+        ("hydraulic_reservoir", HydraulicReservoir, (:pressure_Pa, :initial_volume_m3, :return_diameter_m,
+            :loss_coefficient)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_CYLINDER_CASE_SYMBOLS)
+end
+
+# 작업 505k SH 저압 블록, 관로, Hydraulic Fluid. 관 7종과 탱크 2종은 생성 함수다.
+const SH_PIPE_TUBE_KEYS = (:cross_section, :diameter_m, :area_m2, :hydraulic_diameter_m, :shape_factor, :length_m,
+    :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds)
+const SH_PIPE_WALL_KEYS = (:wall_type, :pressure_diameter_coefficient_m_Pa, :time_constant_s, :specific_heat_ratio)
+const SH_SEGMENTED_PIPE_KEYS = (:segments, :diameter_m, :length_m, :added_length_m, :roughness_m, :laminar_reynolds,
+    :turbulent_reynolds, SH_PIPE_WALL_KEYS..., :initial_pressure_Pa, :initial_flow_rate_m3_s)
+const SH_LOW_PRESSURE_CASE_SYMBOLS = (:cross_section, :wall_type, :level_spec, :interpolation, :extrapolation)
+for (kind, constructor, keys) in (
+        ("hydraulic_resistive_pipe_lp", HydraulicResistivePipeLP, (SH_PIPE_TUBE_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2)),
+        ("hydraulic_resistive_pipe_lp_variable_elevation", HydraulicResistivePipeLPVariableElevation,
+            (SH_PIPE_TUBE_KEYS..., :gravity_m_s2)),
+        ("hydraulic_pipe_lp", HydraulicPipeLP, (SH_PIPE_TUBE_KEYS..., SH_PIPE_WALL_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2, :initial_pressure_Pa)),
+        ("hydraulic_pipe_lp_variable_elevation", HydraulicPipeLPVariableElevation, (SH_PIPE_TUBE_KEYS...,
+            SH_PIPE_WALL_KEYS..., :gravity_m_s2, :initial_pressure_Pa)),
+        ("hydraulic_pipeline", HydraulicPipeline, (SH_PIPE_TUBE_KEYS..., SH_PIPE_WALL_KEYS..., :initial_pressure_Pa)),
+        ("hydraulic_segmented_pipe_lp", HydraulicSegmentedPipeLP, (SH_SEGMENTED_PIPE_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2)),
+        ("hydraulic_segmented_pipeline", HydraulicSegmentedPipeline, SH_SEGMENTED_PIPE_KEYS),
+        ("hydraulic_rotating_pipe", HydraulicRotatingPipe, (:area_m2, :radius_m, :discharge_coefficient)),
+        ("hydraulic_constant_head_tank", HydraulicConstantHeadTank, (:pressure_Pa, :fluid_level_m, :pipe_diameter_m,
+            :loss_coefficient, :gravity_m_s2, :initial_volume_m3)),
+        ("hydraulic_tank", HydraulicTank, (:pressure_Pa, :level_spec, :tank_area_m2, :volume_table_m3,
+            :level_table_m, :interpolation, :extrapolation, :pipe_diameter_m, :loss_coefficient, :gravity_m_s2,
+            :minimum_level_m, :initial_volume_m3)),
+        ("hydraulic_partially_filled_vertical_pipe_lp", HydraulicPartiallyFilledVerticalPipeLP, (:cross_section,
+            :diameter_m, :area_m2, :hydraulic_diameter_m, :shape_factor, :length_m, :added_length_m,
+            :minimum_volume_m3, :laminar_reynolds, :turbulent_reynolds, :roughness_m, :elevation_A_m, :elevation_B_m)),
+        ("hydraulic_fluid_sh", HydraulicFluidSH, (:density_kg_m3, :kinematic_viscosity_m2_s, :bulk_modulus_Pa,
+            :trapped_air_fraction, :viscosity_derating_factor)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_LOW_PRESSURE_CASE_SYMBOLS)
+end
+
 # 작업 510 2상 유체 고정·가변 용량 펌프.
 const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
     :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,

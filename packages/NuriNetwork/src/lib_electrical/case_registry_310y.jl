@@ -2,7 +2,7 @@
 
 const EE_WIND_TURBINE_KEYS = (:radius_m, :pitch_angles_deg, :tip_speed_ratios, :power_coefficients,
     :wind_speed_threshold_m_s, :speed_threshold_rad_s, :air_density_kg_m3, :include_inertia, :inertia_kg_m2,
-    :damping_N_m_s_rad, :initial_speed_rad_s)
+    :damping_N_m_s_rad, :initial_speed_rad_s, :torque_smoothing)
 
 register_network_component!("wind_turbine_mechanical", WindTurbineMechanical,
-    NamedTuple{EE_WIND_TURBINE_KEYS}(EE_WIND_TURBINE_KEYS))
+    NamedTuple{EE_WIND_TURBINE_KEYS}(EE_WIND_TURBINE_KEYS); symbol_keywords=(:torque_smoothing,))

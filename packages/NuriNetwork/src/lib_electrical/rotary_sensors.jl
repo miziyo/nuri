@@ -156,22 +156,28 @@ end
 end
 
 """
-    IncrementalShaftEncoder(; pulses_per_revolution=2, amplitude_V=5, index_offset_rad=0)
+    IncrementalShaftEncoder(; pulses_per_revolution=2, amplitude_V=5, index_offset_rad=0,
+                            offset_is_initial_angle=true)
 
 포트 (R, C, A, B, Z, Ref)이다. A, B, Z는 Ref에 대한 전압 원천이고 높으면 V_a, 낮으면 0 V다.
 - A: sin(Nθ) > 0이면 높다. B: −cos(Nθ) > 0이면 높다 (θ가 늘 때 A가 B를 90° 앞선다).
-- Z: φ = θ − θ_off에서 cos(φ − π/(2N)) > cos(π/(2N)), 곧 φ mod 2π ∈ (0, π/N)이면 높다 (펄스 길이가 A와 같다).
+- Z: φ에서 cos(φ − π/(2N)) > cos(π/(2N)), 곧 φ mod 2π ∈ (0, π/N)이면 높다 (펄스 길이가 A와 같다).
+
+`offset_is_initial_angle=true` (기본, Simscape, docs/problems/173 17번)면 오프셋 θ_off는 축의 처음 각이다.
+θ는 θ_off에서 시작하고 A, B, Z 모두 θ를 쓴다 (φ = θ). `false`면 예전 식이다: θ는 0에서 시작하고 Z만 φ = θ − θ_off를 쓴다.
 모드는 비트 (A, B, Z) = (1, 2, 4)의 합이다. 비트마다 전환 요구 함수 (방향 +1)가 경계를 찾는다.
 """
 struct IncrementalShaftEncoder <: Component
     pulses_per_revolution::Float64
     amplitude_V::Float64
     index_offset_rad::Float64
+    offset_is_initial_angle::Bool
 
-    function IncrementalShaftEncoder(; pulses_per_revolution=2, amplitude_V=5, index_offset_rad=0)
+    function IncrementalShaftEncoder(; pulses_per_revolution=2, amplitude_V=5, index_offset_rad=0,
+                                     offset_is_initial_angle=true)
         return new(positive_electrical_parameter(pulses_per_revolution, :pulses_per_revolution),
             positive_electrical_parameter(amplitude_V, :amplitude_V),
-            finite_electrical_parameter(index_offset_rad, :index_offset_rad))
+            finite_electrical_parameter(index_offset_rad, :index_offset_rad), Bool(offset_is_initial_angle))
     end
 end
 
@@ -181,7 +187,9 @@ component_states(::IncrementalShaftEncoder) = 1
 component_internals(::IncrementalShaftEncoder) = 3
 component_guards(::IncrementalShaftEncoder) = 3
 guard_directions(::IncrementalShaftEncoder) = (1, 1, 1)
-initial_states(::IncrementalShaftEncoder) = [0.0]
+encoder_initial_angle_rad(component::IncrementalShaftEncoder) =
+    component.offset_is_initial_angle ? component.index_offset_rad : 0.0
+initial_states(component::IncrementalShaftEncoder) = [encoder_initial_angle_rad(component)]
 
 """
     encoder_signals(component::IncrementalShaftEncoder, angle_rad)
@@ -190,7 +198,7 @@ initial_states(::IncrementalShaftEncoder) = [0.0]
 """
 @inline function encoder_signals(component::IncrementalShaftEncoder, angle_rad)
     pulses = component.pulses_per_revolution
-    index_angle_rad = angle_rad - component.index_offset_rad
+    index_angle_rad = component.offset_is_initial_angle ? angle_rad : angle_rad - component.index_offset_rad
     half_pulse_rad = pi / (2 * pulses)
     return (sin(pulses * angle_rad), -cos(pulses * angle_rad), cos(index_angle_rad - half_pulse_rad) - cos(half_pulse_rad))
 end
@@ -203,9 +211,9 @@ end
     return signal
 end
 
-# 시작 각도 0에서 양수인 신호의 비트를 켠다.
+# 시작 각도에서 양수인 신호의 비트를 켠다.
 function initial_mode(component::IncrementalShaftEncoder)
-    signal_a, signal_b, signal_z = encoder_signals(component, 0.0)
+    signal_a, signal_b, signal_z = encoder_signals(component, encoder_initial_angle_rad(component))
     mode = 0
     if signal_a > 0
         mode += 1
@@ -253,6 +261,8 @@ Hall-Effect Rotary Encoder와 Inductive Rotor Position Sensor의 공통 식이�
 v_x = V_x0 + A_x cos(Nθ) + K sin θ,  v_y = V_y0 + A_y cos(Nθ − π/2 + β) + K sin θ.
 `:electrical`이면 포트 (R, C, yp, yn, xp, xn)에서 v_y, v_x를 전압 원천으로 낸다.
 `:angle`이면 포트 (R, C)이고 출력은 θ_out = atan2(v_y, v_x) [rad]다 (사분면을 구분한다고 가정).
+`positive_angle=true`면 θ_out을 [0, 2π)로 옮긴다 (Inductive Rotor Position Sensor 기본, docs/problems/173 18번).
+아니면 (−π, π]다.
 """
 struct MagneticAngleSensor <: Component
     pole_pairs::Float64
@@ -263,9 +273,10 @@ struct MagneticAngleSensor <: Component
     quadrature_error_rad::Float64
     tumbling_V::Float64
     electrical::Bool
+    positive_angle::Bool
 
     function MagneticAngleSensor(; pole_pairs=1, x_amplitude_V=2.5, y_amplitude_V=2.5, x_offset_V=0, y_offset_V=0,
-                                 quadrature_error_rad=0, tumbling_V=0, output=:electrical)
+                                 quadrature_error_rad=0, tumbling_V=0, output=:electrical, positive_angle=false)
         if output ∉ (:electrical, :angle)
             throw(ArgumentError("output must be :electrical or :angle"))
         end
@@ -274,7 +285,7 @@ struct MagneticAngleSensor <: Component
             finite_electrical_parameter(y_amplitude_V, :y_amplitude_V),
             finite_electrical_parameter(x_offset_V, :x_offset_V), finite_electrical_parameter(y_offset_V, :y_offset_V),
             finite_electrical_parameter(quadrature_error_rad, :quadrature_error_rad),
-            finite_electrical_parameter(tumbling_V, :tumbling_V), output === :electrical)
+            finite_electrical_parameter(tumbling_V, :tumbling_V), output === :electrical, Bool(positive_angle))
     end
 end
 
@@ -292,14 +303,15 @@ end
 
 """
     InductiveRotorPositionSensor(; pole_pairs=2, x_amplitude_V=2.5, y_amplitude_V=2.5, x_offset_V=0, y_offset_V=0,
-                                 quadrature_error_rad=0, tumbling_V=0, output=:electrical)
+                                 quadrature_error_rad=0, tumbling_V=0, output=:electrical, positive_angle=true)
 
-Inductive Rotor Position Sensor다 (`MagneticAngleSensor`).
+Inductive Rotor Position Sensor다 (`MagneticAngleSensor`). 각도 출력은 기본으로 [0, 2π)다 (Simscape).
 """
 function InductiveRotorPositionSensor(; pole_pairs=2, x_amplitude_V=2.5, y_amplitude_V=2.5, x_offset_V=0,
-                                      y_offset_V=0, quadrature_error_rad=0, tumbling_V=0, output=:electrical)
+                                      y_offset_V=0, quadrature_error_rad=0, tumbling_V=0, output=:electrical,
+                                      positive_angle=true)
     return MagneticAngleSensor(; pole_pairs, x_amplitude_V, y_amplitude_V, x_offset_V, y_offset_V,
-        quadrature_error_rad, tumbling_V, output)
+        quadrature_error_rad, tumbling_V, output, positive_angle)
 end
 
 """
@@ -340,7 +352,8 @@ end
 @inline function component_outputs!(y, component::MagneticAngleSensor, view, point, mode)
     if !component.electrical
         x_V, y_V = magnetic_sensor_voltages(component, state(point, view, 1))
-        y[view.outputs[1]] = atan(y_V, x_V)
+        angle_rad = atan(y_V, x_V)
+        y[view.outputs[1]] = component.positive_angle ? mod(angle_rad, 2pi) : angle_rad
     end
     return nothing
 end

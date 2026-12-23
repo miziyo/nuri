@@ -224,7 +224,7 @@ function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::
             for j in 1:fitting_count
                 for i in 1:fitting_count
                     reference = face_reference(axis, tangent_axes, normal_reference, FITTING_NODES[i], FITTING_NODES[j])
-                    values, _ = q2_shape(reference[1], reference[2], reference[3], h)
+                    values = collect(q2_values(reference))
                     push!(result.element_positions, position)
                     push!(result.weights_m2, fitted_weights[i, j])
                     push!(result.normals, (Float64(normal[1]), Float64(normal[2]), Float64(normal[3])))

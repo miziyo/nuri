@@ -64,19 +64,21 @@ diameter = "9 mm"
 ```
 
 - 길이에는 단위를 꼭 쓴다: `mm`, `cm`, `m`, `um`, `in`. 0에는 없어도 된다. 해석 케이스는 SI 단위다.
-- 식에는 치수 이름과 `+ - * / ( )`를 쓴다.
-- 적은 순서대로 만든다. 첫 입체는 살을 더하는 `extrude`나 `revolve`, 또는 STEP을 가져오는 `import`가 만든다. 그 앞에는 `sketch`만 둘 수 있다.
+- 식에는 치수 이름과 `+ - * / ( )`, 함수 `sin cos tan asin acos atan`과 `sqrt`를 쓴다. 각도는 도다. `sqrt`는 넓이를 길이로 바꾼다: `sqrt(a * a + b * b)`.
+- 적은 순서대로 만든다. 첫 입체는 살을 더하는 `extrude`, `revolve`, `loft`, 또는 STEP을 가져오는 `import`가 만든다. 그 앞에는 `sketch`만 둘 수 있다.
 - 작업이 없거나 스케치만 있는 모델도 된다. 입체가 없으므로 `model build`는 `no_shape` 오류를 낸다.
 - 면 위의 좌표는 면의 모퉁이가 아니라 모델의 좌표다. 면의 법선이 z면 (x, y), y면 (x, z), x면 (y, z)를 적는다. 비스듬한 면은 아래 "비스듬한 면"을 본다.
 
 | 작업 | 하는 일 | 만드는 면의 이름 |
 |---|---|---|
-| `sketch` | 평면이나 면 위에 윤곽을 그려 둔다. 입체를 만들지 않는다. 뒤의 `extrude`와 `revolve`가 `profile`로 쓴다 | 없다 |
-| `extrude` | 윤곽 (`profile`, `lines`, `rectangle`, `circle`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
+| `sketch` | 평면이나 면 위에 윤곽을 그려 둔다. 입체를 만들지 않는다. 뒤의 `extrude`와 `revolve`가 `profile`로, `loft`가 `profiles`로 쓴다 | 없다 |
+| `extrude` | 윤곽 (`profile`, `lines`, `rectangle`, `circle`, `ellipse`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
 | `revolve` | 윤곽을 스케치 평면 안의 축 (`axis`) 둘레로 `angle`도만큼 돌린다. 더하거나 파낸다 | `<id>.side.<선 id>`, 360도가 아니면 `<id>.start`, `<id>.end` |
-| `hole` | 면에 둥근 구멍을 뚫는다 | `<id>.<순서>.wall`, `<id>.<순서>.floor` |
+| `loft` | 두 스케치 (`profiles`)의 윤곽을 곧게 이어 더하거나 파낸다. 구멍이 없고 변의 수가 같아야 한다 | `<id>.side.<첫 스케치의 선 id>`, `<id>.start`, `<id>.end` |
+| `hole` | 면에 둥근 구멍을 뚫는다. 볼트 머리 자리 (`counterbore`, `counterbore_depth`)나 접시머리 자리 (`countersink`, `countersink_angle`)도 판다 | `<id>.<순서>.wall`, `<id>.<순서>.floor`, `<id>.<순서>.seat`, `<id>.<순서>.seat_floor`, `<id>.<순서>.sink` |
 | `fillet`, `chamfer` | 모서리를 둥글게 하거나 비스듬히 깎는다. 모서리는 두 면 (`between`)이나 한 면의 둘레 (`around`)로 고른다 | `<id>.<순서>.face`, `<id>.corner` |
 | `shell` | `open`의 면을 없애고 속을 파내어 두께 `thickness`의 벽만 남긴다 | `<id>.inner.<바깥 면의 이름>`, `<id>.rim` |
+| `inner_space` | 관의 열린 끝을 막고, 살 대신 유체가 채우는 속 공간을 형상으로 삼는다 (아래 "관의 속 공간") | `<id>.open.<순서>`. 벽은 원래 이름이다 |
 | `pattern` | 앞 작업 (`features`)을 곧게 (`move`) 또는 축 둘레로 (`axis`) 되풀이한다 | `<id>.<순서>.<원래 이름>`. 순서는 2부터다 |
 | `import` | STEP 파일을 가져온다. 첫 작업으로만 쓴다 (아래 "가져온 STEP 고치기") | `<id>.<면 번호>` |
 | `remove` | 면 (`faces`)을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다 | 없다 |
@@ -86,7 +88,28 @@ diameter = "9 mm"
 
 각도는 도로 적고 단위를 붙이지 않는다. 도는 방향은 축의 + 방향에 대한 오른손 방향이다.
 
-예제는 `examples/cad/`에 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
+예제는 `examples/cad/`에 있다. 다른 CAD의 연습 도면을 따라 만든 부품 13개는 `examples/cad/tutorials/`에 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
+
+### 관의 속 공간
+
+관 속 흐름 해석은 유체가 채우는 공간의 형상을 받는다. `inner_space`는 관의 형상에서 그 공간을 만든다.
+
+```toml
+[[feature]]
+id = "part"
+type = "import"
+step = "examples/step/pipe_wall.step"
+
+[[feature]]
+id = "space"
+type = "inner_space"
+# openings = ["part.1", "part.2"]   # 통로가 끝나는 평평한 면. 적지 않으면 스스로 찾는다
+```
+
+- 끝 면 안의 구멍을 평평하게 막는다. 끝 면은 평평해야 한다. 굽은 옆면에 뚫린 구멍은 막지 못한다.
+- `openings`가 없으면 끝이 둘 이상인 통로 가운데 부피가 가장 큰 것을 고른다. 볼트 구멍이 있는 원판도 된다. 통로 안의 턱은 끝으로 보지 않는다.
+- 다른 통로를 원하거나 끝이 하나인 공간이면 `openings`에 끝 면을 모두 적는다.
+- 막은 면의 이름은 `space.open.1`, `space.open.2`다. 해석의 `[[port]]`에 이 이름을 쓴다.
 
 ### 가져온 STEP 고치기
 
@@ -188,6 +211,14 @@ rules = [
 - 조건의 목록은 `feature describe`의 `sketch_rules`에 있다: `horizontal`, `vertical`, `parallel`, `perpendicular`, `equal`, `tangent`, `on`, `midpoint`, `symmetric`, `fixed`, `x`, `y`, `length`, `distance`, `x_distance`, `y_distance`, `radius`, `diameter`, `angle`.
 - 거리와 각은 그린 쪽을 따른다. 점이 선의 왼쪽에 있으면 왼쪽에 남는다.
 
+### 막혔을 때 돌아가는 길
+
+다른 CAD의 연습 도면 13개를 만들며 찾은 방법이다 (보고서 158).
+
+- **둥근 끝에 접하는 옆면의 모서리를 둥글릴 수 없다** (`invalid_shape`). 옆면을 조금 넓게 만들고, 둥글리고, 넓힌 만큼 잘라 낸다. 예: `angle_bracket.toml`, `bearing_jig.toml`.
+- **`loft`로 만든 입체에 `shell`을 쓰면 면이 접힌다** (`invalid_shape`). 안쪽 윤곽을 스케치 두 개로 그리고 `operation = "cut"`인 `loft`로 파낸다. 예: `paste_sleeve.toml`.
+- **안팎이 함께 굽은 판의 모서리는** 안쪽을 먼저 둥글리고 바깥쪽을 나중에 둥글린다. 예: `sm_hanger.toml`.
+
 ## 4. 면 이름
 
 - 홈이 면을 둘로 나누면 두 조각이 같은 이름을 쓴다. 조건은 두 조각에 모두 걸린다.
@@ -199,3 +230,5 @@ rules = [
 
 - 조립품 만들기, 가져온 STEP의 치수 바꾸기.
 - 굽은 면 위의 스케치와 구멍.
+- 마음대로 기울인 평면. 스케치는 xy, xz, yz에 나란한 평면이나 부품의 평평한 면에만 그린다.
+- 셋 이상의 스케치 잇기, 굽은 길을 따라 밀기, 판금, 재질의 밀도로 질량 보이기.

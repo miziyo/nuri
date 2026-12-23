@@ -25,7 +25,11 @@
         @test encoder_signals(encoder, pi / 4 + 0.01)[3] < 0
         @test encoder_signals(encoder, 2pi - 0.01)[3] < 0
         @test initial_mode(encoder) == 0
-        @test initial_mode(IncrementalShaftEncoder(; index_offset_rad=-0.1)) == 4
+        # 기본 (Simscape): 축은 θ_off에서 시작하고 Z도 θ를 쓴다. θ = 0.1이면 A와 Z가 높다.
+        @test initial_states(IncrementalShaftEncoder(; index_offset_rad=0.1)) == [0.1]
+        @test initial_mode(IncrementalShaftEncoder(; index_offset_rad=0.1)) == 5
+        # 예전 방식: 축은 0에서 시작하고 Z만 θ − θ_off를 쓴다.
+        @test initial_mode(IncrementalShaftEncoder(; index_offset_rad=-0.1, offset_is_initial_angle=false)) == 4
         # Hall: v_x = V_x0 + A_x cos θ, v_y = V_y0 + A_y cos(θ − π/2 + β).
         hall = HallEffectRotaryEncoder(; x_offset_V=0.2, quadrature_error_rad=0.1)
         x_V, y_V = magnetic_sensor_voltages(hall, 0.7)

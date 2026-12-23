@@ -8,14 +8,16 @@
 
 - 공통: `id`, `type`.
 - `sketch`: `plane`과 `offset_mm` 또는 `face`. 이 평면을 뒤의 작업이 `sketch` (id)로 쓴다.
-- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face` 또는 `sketch`, `edges` 또는 `circle`, 구멍이 있으면 `inner` (같은 꼴의 목록),
+- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face` 또는 `sketch`, `edges` 또는 `circle` 또는 `ellipse`, 구멍이 있으면 `inner` (같은 꼴의 목록),
   `direction`, `distance_mm` (끝까지면 `through = true`).
-- `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`).
+- `loft`: `operation`, `sections` (스케치마다 `sketch`와 `edges` 또는 `circle`).
+- `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`), 있으면 `seat_radius_mm`와 `seat_depth_mm`, `sink_radius_mm`와 `sink_depth_mm`.
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
 - `shell`: `open`, `thickness_mm`.
 - `import`: `path` (절대 경로). `build_model`이 `faces` (면 번호 순서의 넓이와 중심)를 더한다.
 - `remove`: `faces`.
+- `inner_space`: `openings` (비어 있으면 엔진이 찾는다).
 - `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
 - `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
 """
@@ -50,7 +52,7 @@ function active_features(model::CadModel)
     return filter(feature -> !get(feature, "off", false), model.features[1:last_number])
 end
 
-const SOLID_TYPES = ("extrude", "revolve", "import")
+const SOLID_TYPES = ("extrude", "revolve", "loft", "import")
 
 # 입체를 만드는 작업이 있는지
 has_shape(steps::AbstractVector) = any(step -> step["type"] in SOLID_TYPES, steps)
@@ -65,15 +67,15 @@ has_shape(model::CadModel) = has_shape(active_features(model))
 """
     feature_uses(feature) -> Vector{String}
 
-작업이 기대는 앞 작업의 `id`: `profile`, `features`에 적은 것과, 쓰는 면을 만든 작업 (면 이름의 첫 마디).
+작업이 기대는 앞 작업의 `id`: `profile`, `profiles`, `features`에 적은 것과, 쓰는 면을 만든 작업 (면 이름의 첫 마디).
 """
 function feature_uses(feature::AbstractDict)
     uses = String[]
     names(value) = value isa AbstractString ? [value] : value isa AbstractVector ? reduce(vcat, names.(value); init=String[]) : String[]
-    for key in ("profile", "features")
+    for key in ("profile", "profiles", "features")
         append!(uses, names(get(feature, key, nothing)))
     end
-    for key in ("face", "faces", "open", "between", "around")
+    for key in ("face", "faces", "open", "openings", "between", "around")
         append!(uses, [first(split(name, '.')) for name in names(get(feature, key, nothing))])
     end
     return unique!(uses)
@@ -238,15 +240,7 @@ end
 
 # 돌출과 회전의 공통 부분: 더하기와 파내기, 스케치 평면, 윤곽
 function plan_sketch(feature, model::CadModel, is_first::Bool)
-    step = Dict{String, Any}()
-    operation = get(feature, "operation", "add")
-    if operation ∉ ("add", "cut")
-        throw(ModelError("bad_value", "operation must be \"add\" or \"cut\", got $(repr(operation))"; where=place(feature, "operation")))
-    end
-    if is_first && operation == "cut"
-        throw(ModelError("first_feature", "the first feature must add material"; where=place(feature, "operation")))
-    end
-    step["operation"] = is_first ? "new" : operation
+    step = add_operation!(Dict{String, Any}(), feature, is_first)
     if haskey(feature, "profile")
         return add_drawn_profile!(step, feature, model, is_first)
     end
@@ -255,18 +249,63 @@ function plan_sketch(feature, model::CadModel, is_first::Bool)
     return add_profile!(step, feature, model)
 end
 
+# 살을 더하는지 파내는지. 첫 입체는 새로 만든다.
+function add_operation!(step, feature, is_first::Bool)
+    operation = get(feature, "operation", "add")
+    if operation ∉ ("add", "cut")
+        throw(ModelError("bad_value", "operation must be \"add\" or \"cut\", got $(repr(operation))"; where=place(feature, "operation")))
+    end
+    if is_first && operation == "cut"
+        throw(ModelError("first_feature", "the first feature must add material"; where=place(feature, "operation")))
+    end
+    step["operation"] = is_first ? "new" : operation
+    return step
+end
+
+# 두 윤곽의 변을 차례대로 짝지으므로, 변의 수가 같아야 한다.
+function plan_feature(::Val{:loft}, feature, model::CadModel, is_first::Bool)
+    where = place(feature, "profiles")
+    names = feature["profiles"]
+    if !isa(names, AbstractVector) || length(names) != 2 || names[1] == names[2]
+        throw(ModelError("bad_value", "`profiles` needs two different sketch ids"; where=where))
+    end
+    step = add_operation!(Dict{String, Any}(), feature, is_first)
+    sections = Dict{String, Any}[]
+    for name in names
+        source = earlier_sketch(name, feature, model, where)
+        section = add_profile!(Dict{String, Any}("sketch" => name), source, model)
+        if !isempty(pop!(section, "inner"))
+            throw(ModelError("loft_profile", "the sketch $(repr(name)) has a hole"; where=where,
+                             hint="Loft the outer outlines first. Then cut with a second loft, or use a shell."))
+        end
+        push!(sections, section)
+    end
+    counts = [length(get(section, "edges", [nothing])) for section in sections]
+    if counts[1] != counts[2]
+        throw(ModelError("loft_profile", "the sketches have $(counts[1]) and $(counts[2]) edges"; where=where,
+                         hint="Draw both outlines with the same number of edges."))
+    end
+    step["sections"] = sections
+    return step
+end
+
+function earlier_sketch(name, feature, model::CadModel, where::AbstractString)
+    source = earlier_feature(name, feature, model, where)
+    if source["type"] != "sketch"
+        throw(ModelError("bad_source", "$(repr(source["id"])) is not a sketch"; where=where))
+    end
+    return source
+end
+
 # 윤곽과 평면을 앞의 `sketch` 작업에서 가져온다.
 function add_drawn_profile!(step, feature, model::CadModel, is_first::Bool)
-    for key in ("plane", "offset", "face", "lines", "rectangle", "circle", "sketch")
+    for key in ("plane", "offset", "face", "lines", "rectangle", "circle", "ellipse", "sketch")
         if haskey(feature, key)
             throw(ModelError("profile", "`$(key)` does not work with `profile`"; where=place(feature, key)))
         end
     end
     where = place(feature, "profile")
-    source = earlier_feature(feature["profile"], feature, model, where)
-    if source["type"] != "sketch"
-        throw(ModelError("bad_source", "$(repr(source["id"])) is not a sketch"; where=where))
-    end
+    source = earlier_sketch(feature["profile"], feature, model, where)
     add_sketch_plane!(step, source, model, is_first)
     add_direction!(step, feature)
     add_profile!(step, source, model)
@@ -311,11 +350,11 @@ function add_direction!(step, feature)
     return step
 end
 
-# 윤곽: 선과 원호의 목록 (`edges`) 또는 원 (`circle`). 스케치이면 안쪽 윤곽의 목록 (`inner`)도 있다.
+# 윤곽: 선과 원호의 목록 (`edges`), 원 (`circle`), 또는 타원 (`ellipse`). 스케치이면 안쪽 윤곽의 목록 (`inner`)도 있다.
 function add_profile!(step, feature, model::CadModel)
-    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle", "sketch"])
+    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle", "ellipse", "sketch"])
     if length(given) != 1
-        throw(ModelError("profile", "give exactly one of `lines`, `rectangle`, `circle` and `sketch`"; where=place(feature, "lines")))
+        throw(ModelError("profile", "give exactly one of `lines`, `rectangle`, `circle`, `ellipse` and `sketch`"; where=place(feature, "lines")))
     end
     where = place(feature, given[1])
     if given[1] == "lines"
@@ -337,6 +376,14 @@ function add_profile!(step, feature, model::CadModel)
         outer, inner = sketch_loops(sketch, solve_sketch(sketch))
         merge!(step, outer)
         step["inner"] = inner
+    elseif given[1] == "ellipse"
+        table = required_table(feature["ellipse"], ("center", "size"), where)
+        center = point_mm(required_entry(table, "center", where), model, "$(where).center")
+        size = point_mm(required_entry(table, "size", where), model, "$(where).size")
+        if minimum(size) <= 0
+            throw(ModelError("not_positive", "size must be larger than 0, got $(size) mm"; where="$(where).size"))
+        end
+        step["ellipse"] = Dict{String, Any}("id" => "round", "center_mm" => center, "radii_mm" => size ./ 2)
     else
         table = required_table(feature["circle"], ("center", "diameter"), where)
         center = point_mm(required_entry(table, "center", where), model, "$(where).center")
@@ -353,7 +400,7 @@ function profile_edges(lines, model::CadModel, where::AbstractString)
     edges = Dict{String, Any}[]
     for (number, line) in enumerate(lines)
         line_where = "$(where).$(number)"
-        table = required_table(line, ("id", "to", "through"), line_where)
+        table = required_table(line, ("id", "to", "through", "ellipse"), line_where)
         id = check_id(get(table, "id", nothing), "$(line_where).id")
         if any(edge -> edge["id"] == id, edges)
             throw(ModelError("duplicate_id", "two lines are named $(repr(id))"; where="$(line_where).id"))
@@ -362,9 +409,40 @@ function profile_edges(lines, model::CadModel, where::AbstractString)
         if haskey(table, "through")
             edge["through"] = point_mm(table["through"], model, "$(line_where).through")
         end
+        if haskey(table, "ellipse")
+            if haskey(table, "through")
+                throw(ModelError("bad_value", "`ellipse` does not work with `through`"; where="$(line_where).ellipse"))
+            end
+            edge["center_mm"] = point_mm(table["ellipse"], model, "$(line_where).ellipse")
+        end
         push!(edges, edge)
     end
+    # 타원의 호는 앞 선의 끝에서 시작하므로, 끝점을 모두 안 뒤에 반지름을 구한다.
+    for (number, edge) in enumerate(edges)
+        if haskey(edge, "center_mm")
+            from = edges[mod1(number - 1, length(edges))]["to"]
+            edge["radii_mm"] = ellipse_radii(from .- edge["center_mm"], edge["to"] .- edge["center_mm"], "$(where).$(number).ellipse")
+        end
+    end
     return edges
+end
+
+# 축이 가로와 세로인 타원이 중심에서 본 두 점 p, q를 지난다.
+#   x² / a² + y² / b² = 1에 두 점을 넣으면 1/a²과 1/b²의 연립 방정식이다.
+function ellipse_radii(p, q, where::AbstractString)
+    determinant = p[1]^2 * q[2]^2 - q[1]^2 * p[2]^2
+    # 두 점의 가로, 세로 비가 같으면 타원이 하나로 정해지지 않는다. 비교하는 값의 크기로 나눠 단위와 상관없게 본다.
+    scale = sum(abs2, p) * sum(abs2, q)
+    if abs(determinant) <= 1e-9 * scale
+        throw(ModelError("bad_arc", "these end points do not give one ellipse"; where=where,
+                         hint="Use an arc from an end of one axis to an end of the other axis."))
+    end
+    inverse_a2 = (q[2]^2 - p[2]^2) / determinant
+    inverse_b2 = (p[1]^2 - q[1]^2) / determinant
+    if inverse_a2 <= 0 || inverse_b2 <= 0
+        throw(ModelError("bad_arc", "no ellipse with this center passes through both end points"; where=where))
+    end
+    return [1 / sqrt(inverse_a2), 1 / sqrt(inverse_b2)]
 end
 
 function plan_feature(::Val{:hole}, feature, model::CadModel, is_first::Bool)
@@ -377,7 +455,43 @@ function plan_feature(::Val{:hole}, feature, model::CadModel, is_first::Bool)
         "face" => face_name(feature["face"], place(feature, "face")),
         "centers_mm" => [point_mm(center, model, "$(place(feature, "at")).$(number)") for (number, center) in enumerate(centers)],
         "radius_mm" => positive_length_mm(feature["diameter"], model, place(feature, "diameter")) / 2)
+    add_head_room!(step, feature, model)
     return add_depth!(step, get(feature, "depth", "through"), "depth_mm", model, place(feature, "depth"))
+end
+
+# 볼트 머리의 자리 (counterbore)와 접시머리의 자리 (countersink)
+function add_head_room!(step, feature, model::CadModel)
+    has_seat, has_sink = haskey(feature, "counterbore"), haskey(feature, "countersink")
+    if has_seat != haskey(feature, "counterbore_depth")
+        throw(ModelError("missing_key", "`counterbore` and `counterbore_depth` go together"; where=place(feature, has_seat ? "counterbore_depth" : "counterbore")))
+    end
+    if has_seat && has_sink
+        throw(ModelError("bad_value", "give only one of `counterbore` and `countersink`"; where=place(feature, "countersink")))
+    end
+    if haskey(feature, "countersink_angle") && !has_sink
+        throw(ModelError("missing_key", "`countersink_angle` needs `countersink`"; where=place(feature, "countersink")))
+    end
+    if !has_seat && !has_sink
+        return step
+    end
+    key = has_seat ? "counterbore" : "countersink"
+    radius = positive_length_mm(feature[key], model, place(feature, key)) / 2
+    if radius <= step["radius_mm"]
+        throw(ModelError("bad_value", "$(key) must be larger than the hole diameter $(2 * step["radius_mm"]) mm"; where=place(feature, key)))
+    end
+    if has_seat
+        step["seat_radius_mm"] = radius
+        step["seat_depth_mm"] = positive_length_mm(feature["counterbore_depth"], model, place(feature, "counterbore_depth"))
+        return step
+    end
+    angle = plain_number(get(feature, "countersink_angle", 90), model, place(feature, "countersink_angle"))
+    if angle <= 0 || angle >= 180
+        throw(ModelError("bad_value", "countersink_angle must be between 0 and 180 degrees, got $(angle)"; where=place(feature, "countersink_angle")))
+    end
+    step["sink_radius_mm"] = radius
+    # 원뿔이 구멍의 지름이 될 때까지의 깊이: (R - r) / tan(각 / 2)
+    step["sink_depth_mm"] = (radius - step["radius_mm"]) / tand(angle / 2)
+    return step
 end
 
 plan_feature(::Val{:fillet}, feature, model::CadModel, is_first::Bool) = plan_edges(feature, "radius", model, is_first)
@@ -438,6 +552,16 @@ function plan_feature(::Val{:remove}, feature, model::CadModel, is_first::Bool)
         throw(ModelError("bad_value", "`faces` needs a list of face names"; where=where))
     end
     return Dict{String, Any}("faces" => [face_name(entry, where) for entry in feature["faces"]])
+end
+
+function plan_feature(::Val{:inner_space}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "openings")
+    openings = get(feature, "openings", Any[])
+    if !isa(openings, AbstractVector) || !allunique(openings)
+        throw(ModelError("bad_value", "`openings` needs a list of different face names"; where=where))
+    end
+    return Dict{String, Any}("openings" => String[face_name(entry, where) for entry in openings])
 end
 
 function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)
@@ -501,7 +625,7 @@ function source_features(feature, model::CadModel)
     for name in names
         source = earlier_feature(name, feature, model, where)
         is_whole_mirror = source["type"] == "mirror" && !haskey(source, "features")
-        if source["type"] ∉ ("extrude", "revolve", "hole", "pattern", "mirror") || is_whole_mirror
+        if source["type"] ∉ ("extrude", "revolve", "loft", "hole", "pattern", "mirror") || is_whole_mirror
             throw(ModelError("bad_source", "$(repr(name)) ($(source["type"])) cannot be copied"; where=where,
                              hint="Copy the extrudes, revolves and holes first, and put the $(source["type"]) after the copies."))
         end
@@ -511,6 +635,6 @@ end
 
 function reject_first(feature, is_first::Bool)
     if is_first
-        throw(ModelError("first_feature", "the first feature must be an extrude, a revolve or an import"; where="feature.$(feature["id"])"))
+        throw(ModelError("first_feature", "the first feature must be an extrude, a revolve, a loft or an import"; where="feature.$(feature["id"])"))
     end
 end

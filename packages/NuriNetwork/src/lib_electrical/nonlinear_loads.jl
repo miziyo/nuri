@@ -1,20 +1,23 @@
 # 정전류 부하, 정전력 부하, 바리스터처럼 전류가 전압의 비선형 함수인 소자를 조립한다.
 
 """
-    ConstantCurrentLoad(; current_A=1, minimum_voltage_V=1)
+    ConstantCurrentLoad(; current_A=1, minimum_voltage_V=1, reverse_blocking=true, reverse_conductance_S=1e-6)
 
 포트 순서는 (+, −)다. v = e₊ − e₋ [V]에서 + 포트로 들어가는 전류 i [A]는
 v ≥ V_min이면 i = I, v < V_min이면 i = I v / V_min이다 (저항 구간).
-I [A] > 0, V_min [V] > 0이고 두 식은 v = V_min에서 이어진다.
+I [A] > 0, V_min [V] > 0이고 두 식은 v = V_min에서 이어진다. Simscape처럼 v < 0이면 역방향 컨덕턴스만 남는다:
+i = G_rev v (기본 1e-6 S, PC 측정 docs/problems/173 7번). `reverse_blocking=false`면 예전처럼 음의 쪽도 저항 구간이다.
 """
 struct ConstantCurrentLoad <: Component
     current_A::Float64
     minimum_voltage_V::Float64
+    reverse_conductance_S::Float64
 
-    function ConstantCurrentLoad(; current_A=1, minimum_voltage_V=1)
+    function ConstantCurrentLoad(; current_A=1, minimum_voltage_V=1, reverse_blocking=true, reverse_conductance_S=1e-6)
         current_A = positive_electrical_parameter(current_A, :current_A)
         minimum_voltage_V = positive_electrical_parameter(minimum_voltage_V, :minimum_voltage_V)
-        return new(current_A, minimum_voltage_V)
+        reverse_S = reverse_blocking ? ee_nonnegative_parameter(reverse_conductance_S, :reverse_conductance_S) : NaN
+        return new(current_A, minimum_voltage_V, reverse_S)
     end
 end
 
@@ -27,6 +30,9 @@ is_linear(::ConstantCurrentLoad) = false
 (i [A], di/dv [S])를 돌려준다. v ≥ V_min이면 (I, 0), 그 밖에는 (I v / V_min, I / V_min)이다.
 """
 function load_current(component::ConstantCurrentLoad, voltage_V)
+    if voltage_V < 0 && !isnan(component.reverse_conductance_S)
+        return component.reverse_conductance_S * voltage_V, component.reverse_conductance_S
+    end
     if voltage_V >= component.minimum_voltage_V
         return component.current_A, 0.0
     end
@@ -35,20 +41,22 @@ function load_current(component::ConstantCurrentLoad, voltage_V)
 end
 
 """
-    ConstantPowerLoad(; power_W=1, minimum_voltage_V=1)
+    ConstantPowerLoad(; power_W=1, minimum_voltage_V=1, reverse_blocking=true, reverse_conductance_S=1e-6)
 
 포트 순서는 (+, −)다. v = e₊ − e₋ [V]에서 + 포트로 들어가는 전류 i [A]는
 v ≥ V_min이면 i = P / v, v < V_min이면 i = P v / V_min²이다 (저항 구간).
-P [W] > 0, V_min [V] > 0이고 두 식은 v = V_min에서 이어진다.
+P [W] > 0, V_min [V] > 0이고 두 식은 v = V_min에서 이어진다. v < 0이면 i = G_rev v다 (`ConstantCurrentLoad`와 같음).
 """
 struct ConstantPowerLoad <: Component
     power_W::Float64
     minimum_voltage_V::Float64
+    reverse_conductance_S::Float64
 
-    function ConstantPowerLoad(; power_W=1, minimum_voltage_V=1)
+    function ConstantPowerLoad(; power_W=1, minimum_voltage_V=1, reverse_blocking=true, reverse_conductance_S=1e-6)
         power_W = positive_electrical_parameter(power_W, :power_W)
         minimum_voltage_V = positive_electrical_parameter(minimum_voltage_V, :minimum_voltage_V)
-        return new(power_W, minimum_voltage_V)
+        reverse_S = reverse_blocking ? ee_nonnegative_parameter(reverse_conductance_S, :reverse_conductance_S) : NaN
+        return new(power_W, minimum_voltage_V, reverse_S)
     end
 end
 
@@ -61,6 +69,9 @@ is_linear(::ConstantPowerLoad) = false
 (i [A], di/dv [S])를 돌려준다. v ≥ V_min이면 (P/v, −P/v²), 그 밖에는 (P v / V_min², P / V_min²)이다.
 """
 function load_current(component::ConstantPowerLoad, voltage_V)
+    if voltage_V < 0 && !isnan(component.reverse_conductance_S)
+        return component.reverse_conductance_S * voltage_V, component.reverse_conductance_S
+    end
     if voltage_V >= component.minimum_voltage_V
         current_A = component.power_W / voltage_V
         return current_A, -current_A / voltage_V

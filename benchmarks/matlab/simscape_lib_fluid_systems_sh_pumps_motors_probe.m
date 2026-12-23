@@ -287,7 +287,12 @@ ground = get_param(at(base), 'PortHandles');
 ground = [ground.LConn, ground.RConn];
 add_line(model, solver.RConn(1), ground(1));
 if used(1)
-    add_block(library_block('fl_lib', 'Custom Hydraulic Fluid'), at('fluid'));
+    if mod(numel(fluid), 2) == 1
+        add_block(library_block('sh_lib', fluid{1}), at('fluid'));      % 예: {'Hydraulic Fluid', 'SelFluid', '2'}
+        fluid = fluid(2:end);
+    else
+        add_block(library_block('fl_lib', 'Custom Hydraulic Fluid'), at('fluid'));
+    end
     for k = 1:2:numel(fluid)
         set_param(at('fluid'), fluid{k}, fluid{k + 1});
     end

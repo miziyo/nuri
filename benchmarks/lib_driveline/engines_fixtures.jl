@@ -151,7 +151,10 @@ function case_equations(name)
     torque_table = [0.05, 0.25, 0.42, 0.45, 0.38, 0.25] ./ ratios
     function rhs_e4!(dx, x, t)
         tip_ratio = x[1] * 40.0 / 10.0
-        torque = 0.5 * 1.225 * pi * 40.0^3 * 10.0^2 * table_value(ratios, torque_table, tip_ratio)
+        # 바꿈 1: 동력 계수를 보간하고 T = P/√(Ω² + 0.01²), 풍속은 V² + 0.01²로 매끄럽게 한다.
+        smooth = 10.0^2 + 0.01^2
+        power = 0.5 * 1.225 * pi * 40.0^2 * smooth^1.5 * table_value(ratios, torque_table .* ratios, x[1] * 40.0 * 10.0 / smooth)
+        torque = power / sqrt(x[1]^2 + 0.01^2)
         dx[1] = (torque - 2e5 * x[1]) / 1e6
         dx[2] = x[1]
         return nothing

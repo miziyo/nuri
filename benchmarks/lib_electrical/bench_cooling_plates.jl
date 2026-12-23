@@ -14,7 +14,7 @@ using .ElectricalCoolingPlatesFixtures
 const REFERENCE_LIMIT = 1e-9
 # Simscape 한계: 관 식은 059b Pipe (TL)와 같다. Simscape 냉각판의 관은 동적 압축성을 끈다. 공통 PipeTL은 압축성을 끌 수
 # 없어 관 압력이 모두 처음 압력에서 시작하므로 t = 0의 dP만 다르다 (docs/problems/172 2번, 0.5 s에는 이미 같다).
-# 그래서 Simscape 비교는 t = 0 기록을 뺀다. 관측 Q1 2.3e-7, Q2 1.7e-4, Q3 2.2e-5.
+# 그래서 Simscape 비교는 t = 0 기록을 뺀다. 관측 Q1 6.1e-6, Q2 1.7e-4, Q3 1.6e-4.
 const SIMSCAPE_LIMIT = 1e-3
 
 function simscape_outputs(name, times_s)

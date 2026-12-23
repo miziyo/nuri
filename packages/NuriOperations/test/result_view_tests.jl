@@ -45,6 +45,9 @@ buckling_check = "off"
     @test judge(with("material" => Dict()), stored(100e6, checked("ok")))["safety_factor"] === nothing
     # 좌굴은 응력과 따로 본다.
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", 1.2)]))["verdict"] == "fail"
+    # 특징을 지우고 풀었으면 좌굴로도 판정하지 않는다.
+    simplified = [checked("ok"); record("name" => "removed_features", "status" => "unknown", "text" => "특징을 지우고 풀었습니다.")]
+    @test judge(params, stored(1e6, simplified; more=[quantity("buckling_load_factor", 1.2)]))["verdict"] == "unknown"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])

@@ -130,9 +130,10 @@ function reference_piston_torque(angle_rad, throttle)
     area_m2 = pi * 0.1^2 / 4
     cycle_deg = mod(rad2deg(angle_rad) + 360.0, 720.0) - 360.0
     cycle_rad = deg2rad(cycle_deg)
-    pressure_Pa = throttle * linear_table(angles_deg, pressures_Pa, cycle_deg)
-    arm_m = crank_m * (sin(cycle_rad) + sin(2 * cycle_rad) / (2 * sqrt(rod_ratio^2 - sin(cycle_rad)^2)))
-    return pressure_Pa * area_m2 * arm_m
+    # 바꿈 6: 압력이 아니라 표의 각마다 구한 토크를 크랭크 각으로 선형 보간한다.
+    arm(angle) = crank_m * (sin(angle) + sin(2 * angle) / (2 * sqrt(rod_ratio^2 - sin(angle)^2)))
+    torques_N_m = pressures_Pa .* area_m2 .* arm.(deg2rad.(angles_deg))
+    return throttle * linear_table(angles_deg, torques_N_m, cycle_deg)
 end
 
 # 다기관 유량: 아음속·층류·초크 (Air Intake 문서 식을 따로 적음).

@@ -30,7 +30,7 @@ end
     Solenoid(; direction=:towards, forces_N=[7.5, 0.75], strokes_m=[1e-3, 5e-3], rated_voltage_V=50,
              rated_current_A=0.05, spring_constant_N_m=200, spring_zero_stroke_m=5e-3, damping_N_s_m=1,
              plunger_mass_kg=0.05, maximum_stroke_m=Inf, contact_stiffness_N_m=1e6, contact_damping_N_s_m=500,
-             initial_stroke_m=5e-3, initial_current_A=0)
+             initial_stroke_m=5e-3, initial_current_A=0, frozen_stop_inductance=true)
 
 Solenoid다. 포트 (+, −, C, R). 상태 Ψ (자속 쇄교), x (행정), 질량이 있으면 u = dx/dt. R 저항 = V_dc/I_dc,
 L(x) = 1/(α + β x) (`solenoid_inductance_constants`):
@@ -41,6 +41,11 @@ L(x) = 1/(α + β x) (`solenoid_inductance_constants`):
 f는 회로망이 행정 방향으로 미는 힘이고, R 포트 흐름은 s f다. s = +1 (`:towards`, 여자 때 R이 C로 다가감)이면
 x = x₀ + (위치_R − 위치_C), s = −1 (`:away`)이면 반대다. 멈춤 힘 F_c는 x < 0이면 −k_c x − λ_c u, x > x_max이면
 −k_c (x − x_max) − λ_c u다 (문서가 식을 쓰지 않아 가정). 열 포트는 없다.
+
+`frozen_stop_inductance=true` (기본, Simscape, docs/problems/173 20번)면 첫 상태는 전류 i이고 x_c = max(x, 0)에서
+L = L(x_c), L' = dL/dx(x_c) = −β L²를 쓴다: L di/dt = v₊ − v₋ − R i − i L' u, F_e = ½ i² L'.
+x ≥ 0에서는 위 자속 식과 같고, 멈춤 안 (x < 0)에서 L과 L'를 x = 0 값으로 둔다 (운동 기전력 i L' u는 남는다).
+`false`면 예전 식 (상태 Ψ, 음수 간격도 그대로)이다.
 """
 struct Solenoid <: Component
     direction_sign::Float64
@@ -56,12 +61,13 @@ struct Solenoid <: Component
     contact_damping_N_s_m::Float64
     initial_stroke_m::Float64
     initial_current_A::Float64
+    frozen_stop_inductance::Bool
 end
 
 function Solenoid(; direction=:towards, forces_N=[7.5, 0.75], strokes_m=[1e-3, 5e-3], rated_voltage_V=50,
                   rated_current_A=0.05, spring_constant_N_m=200, spring_zero_stroke_m=5e-3, damping_N_s_m=1,
                   plunger_mass_kg=0.05, maximum_stroke_m=Inf, contact_stiffness_N_m=1e6, contact_damping_N_s_m=500,
-                  initial_stroke_m=5e-3, initial_current_A=0)
+                  initial_stroke_m=5e-3, initial_current_A=0, frozen_stop_inductance=true)
     if direction === :towards
         direction_sign = 1.0
     elseif direction === :away
@@ -82,7 +88,7 @@ function Solenoid(; direction=:towards, forces_N=[7.5, 0.75], strokes_m=[1e-3, 5
         ee_nonnegative_parameter(contact_stiffness_N_m, :contact_stiffness_N_m),
         ee_nonnegative_parameter(contact_damping_N_s_m, :contact_damping_N_s_m),
         ee_nonnegative_parameter(initial_stroke_m, :initial_stroke_m),
-        finite_electrical_parameter(initial_current_A, :initial_current_A))
+        finite_electrical_parameter(initial_current_A, :initial_current_A), Bool(frozen_stop_inductance))
 end
 
 port_domains(::Solenoid) = (Electrical, Electrical, MechanicalTranslational, MechanicalTranslational)
@@ -91,7 +97,11 @@ component_internals(solenoid::Solenoid) = solenoid.plunger_mass_kg > 0 ? 1 : 0
 is_linear(solenoid::Solenoid) = solenoid.plunger_mass_kg > 0
 
 function initial_states(solenoid::Solenoid)
-    flux = solenoid.initial_current_A / (solenoid.alpha + solenoid.beta * solenoid.initial_stroke_m)
+    if solenoid.frozen_stop_inductance
+        flux = solenoid.initial_current_A
+    else
+        flux = solenoid.initial_current_A / (solenoid.alpha + solenoid.beta * solenoid.initial_stroke_m)
+    end
     if solenoid.plunger_mass_kg > 0
         return [flux, solenoid.initial_stroke_m, 0.0]
     end
@@ -104,7 +114,13 @@ end
 행정 방향의 내부 힘 G = F_e − λ u − k (x − x_s) + F_c와 ∂G/∂u를 돌려준다.
 """
 function solenoid_plunger_force_N(solenoid::Solenoid, flux, stroke_m, velocity_m_s)
-    force = -0.5 * solenoid.beta * flux^2 - solenoid.damping_N_s_m * velocity_m_s -
+    if solenoid.frozen_stop_inductance
+        # 첫 상태가 전류다: F_e = ½ i² L'(x_c).
+        electric_N = 0.5 * flux^2 * solenoid_inductance_slope_H_m(solenoid, stroke_m)
+    else
+        electric_N = -0.5 * solenoid.beta * flux^2
+    end
+    force = electric_N - solenoid.damping_N_s_m * velocity_m_s -
         solenoid.spring_constant_N_m * (stroke_m - solenoid.spring_zero_stroke_m)
     rate = -solenoid.damping_N_s_m
     if stroke_m < 0
@@ -118,7 +134,17 @@ function solenoid_plunger_force_N(solenoid::Solenoid, flux, stroke_m, velocity_m
     return force, rate
 end
 
-solenoid_current_A(solenoid::Solenoid, flux, stroke_m) = flux * (solenoid.alpha + solenoid.beta * stroke_m)
+# L(x_c)의 역수와 기울기 L'(x_c) = −β L² (x_c = max(x, 0)).
+solenoid_inverse_inductance(solenoid::Solenoid, stroke_m) = solenoid.alpha + solenoid.beta * max(stroke_m, 0.0)
+solenoid_inductance_slope_H_m(solenoid::Solenoid, stroke_m) =
+    -solenoid.beta / solenoid_inverse_inductance(solenoid, stroke_m)^2
+
+function solenoid_current_A(solenoid::Solenoid, flux, stroke_m)
+    if solenoid.frozen_stop_inductance
+        return flux
+    end
+    return flux * (solenoid.alpha + solenoid.beta * stroke_m)
+end
 
 @inline function evaluate!(residual, jacobian, solenoid::Solenoid, view, point, mode)
     flux = state(point, view, 1)
@@ -151,7 +177,17 @@ end
     flux = state(point, view, 1)
     stroke_m = state(point, view, 2)
     current_A = solenoid_current_A(solenoid, flux, stroke_m)
-    dx[view.states[1]] = across(point, view, 1) - across(point, view, 2) - solenoid.resistance_Ohm * current_A
+    voltage_V = across(point, view, 1) - across(point, view, 2) - solenoid.resistance_Ohm * current_A
+    if solenoid.frozen_stop_inductance
+        if solenoid.plunger_mass_kg > 0
+            stroke_rate = state(point, view, 3)
+        else
+            stroke_rate = solenoid.direction_sign * (across(point, view, 4) - across(point, view, 3))
+        end
+        voltage_V -= current_A * solenoid_inductance_slope_H_m(solenoid, stroke_m) * stroke_rate
+        voltage_V *= solenoid_inverse_inductance(solenoid, stroke_m)
+    end
+    dx[view.states[1]] = voltage_V
     if solenoid.plunger_mass_kg > 0
         velocity_m_s = state(point, view, 3)
         force, _ = solenoid_plunger_force_N(solenoid, flux, stroke_m, velocity_m_s)

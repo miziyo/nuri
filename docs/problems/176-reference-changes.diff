@@ -1,0 +1,22 @@
+# 176: Simscape 기록과 맞은 기준식 사본의 변경 (T2). 적용하지 않은 참고 자료다 (fixture는 그대로).
+--- a/benchmarks/lib_electrical/three_phase_fixtures.jl
++++ b/benchmarks/lib_electrical/three_phase_fixtures.jl
+@@ -169,7 +169,7 @@
+ function t2_nodes(x)
+     line = x[1:3]
+     capacitor = x[4:6]
+-    g = 1 / T2.R + 1 / T2.r
++    g = 1 / T2.r    # 기생 저항은 병렬 묶음 (R, C) 전체와 직렬이다: I_ab = (e_a − e_b − v_ab)/r
+     # 가지 ab: I_ab = g (e_a − e_b) − v_ab/r. 마디 a: i_a = I_ab − I_ca + i_ref.
+     matrix = zeros(4, 4)
+     rhs = zeros(4)
+@@ -200,7 +200,8 @@
+         end
+         branches = ((1, 2), (2, 3), (3, 1))
+         for (index, (from, to)) in enumerate(branches)
+-            dx[3 + index] = (nodes[from] - nodes[to] - x[3 + index]) / (T2.r * T2.C)
++            branch_current = (nodes[from] - nodes[to] - x[3 + index]) / T2.r
++            dx[3 + index] = (branch_current - x[3 + index] / T2.R) / T2.C
+         end
+         return nothing
+     end

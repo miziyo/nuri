@@ -1,0 +1,88 @@
+# 튜토리얼 도면: Too Tall Toby, Light Cap (PPP0110). 정답 질량 211.30 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 껍질로 두께 8 mm를 만들고, 천장을 z = 30까지 채운 뒤 둥글게 한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/light_cap.toml
+
+[model]
+name = "light_cap"
+
+[parameters]
+half = "50 mm"
+
+[[feature]]
+id = "middle"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "2 * half"
+[feature.sketch]
+points = { a = ["-42 mm", 0], b = ["42 mm", 0], c = ["39 mm", "14 mm"], d = ["-39 mm", "14 mm"], m = [0, "6 mm"] }
+edges = [
+  { id = "base", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c" },
+  { id = "round", from = "c", to = "d", center = "m" },
+  { id = "left", from = "d", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["m"] },
+  { rule = "radius", of = ["round"], value = "40 mm" },
+  { rule = "tangent", of = ["right", "round"] },
+  { rule = "tangent", of = ["left", "round"] },
+]
+
+[[feature]]
+id = "cap"
+type = "revolve"
+plane = "xz"
+axis = "z"
+axis_at = "half"
+angle = 180
+direction = "both"
+[feature.sketch]
+points = { a = ["half", 0], b = ["half + 42 mm", 0], c = ["half + 39 mm", "14 mm"], d = ["half", "46 mm"], m = ["half", "6 mm"] }
+edges = [
+  { id = "base", from = "a", to = "b" },
+  { id = "side", from = "b", to = "c" },
+  { id = "round", from = "c", to = "d", center = "m" },
+  { id = "axis", from = "d", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["m"] },
+  { rule = "vertical", of = ["axis"] },
+  { rule = "radius", of = ["round"], value = "40 mm" },
+  { rule = "tangent", of = ["side", "round"] },
+]
+
+[[feature]]
+id = "far"
+type = "mirror"
+features = ["cap"]
+plane = "yz"
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["middle.side.base", "cap.side.base", "far.cap.side.base"]
+thickness = "8 mm"
+
+[[feature]]
+id = "floor"
+type = "extrude"
+plane = "xy"
+offset = "30 mm"
+distance = "8 mm"
+lines = [
+  { id = "low", to = ["half", "-23 mm"] },
+  { id = "nose", to = ["half", "23 mm"], through = ["half + 23 mm", 0] },
+  { id = "up", to = ["-half", "23 mm"] },
+  { id = "tail", to = ["-half", "-23 mm"], through = ["-half - 23 mm", 0] },
+]
+
+[[feature]]
+id = "blend"
+type = "fillet"
+around = ["floor.start"]
+radius = "8 mm"
