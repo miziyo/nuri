@@ -962,7 +962,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Cross-Junction (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Cross-Junction (IL)",""
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Elbow (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Elbow (IL)","bench_il_fittings (500 F1, F2)"
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Local Resistance (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Local Resistance (IL)","bench_il_fittings (500 F1, F2)"
-"Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Partially Filled Pipe (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Partially Filled Pipe (IL)",""
+"Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Partially Filled Pipe (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Partially Filled Pipe (IL)","bench_partially_filled_pipe (501l PF1, PF2)"
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Pipe (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Pipe (IL)","bench_il_pipes (501c P1, 501d P2)"
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","Pipe Bend (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/Pipe Bend (IL)","bench_il_fittings (500 F1, F2)"
 "Simscape Fluids","Isothermal Liquid","Pipes & Fittings","T-Junction (IL)","SimscapeFluids_lib/Isothermal Liquid/Pipes & Fittings/T-Junction (IL)",""
