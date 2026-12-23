@@ -134,6 +134,7 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test occursin("Parts: 2", solid3d_harmonic_summary(response))
     end
     @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; analysis=Dict{String, Any}("load_stress" => "on")))
+    # 누르는 하중이 일정하지 않고 흔들리면 누르는 접촉이 없다.
     @test_throws ArgumentError run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; contact=friction, load=press,
         analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0])))
 end

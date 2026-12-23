@@ -1,4 +1,4 @@
-# 접합부 (Simscape Fluids Pipes & Fittings): T-Junction (IL).
+# 접합부 (Simscape Fluids Pipes & Fittings): T-Junction (IL). 열액체는 fluid_junctions_tl.jl이다.
 # 포트 A, B는 주관 (면적 S_main), C는 옆관 (S_side)이다. 흐름은 부품으로 들어가는 쪽이 양이다.
 # 내부 미지수: (1) ṁ_A, (2) ṁ_B, (3) ṁ_C, (4) 중심 압력 p_I.
 # 원본은 암호화되어 있다. 식은 MathWorks 문서와 PC Simscape 탐침 (benchmarks/data/probe_509_*.csv)으로 맞췄다.
@@ -188,9 +188,13 @@ function junction_mean_density(component::TJunctionIL, view, point)
 end
 
 # 레이놀즈 수 Re의 문턱 유량 Re ν ρ̄ √(π S_min/4) [kg/s]. Re_c는 손실 식의 ṁ_th, Re_0은 모드 문턱 ṁ_0이다.
+function junction_reynolds_flow(law::TJunctionIL, mean_density, kinematic_viscosity, reynolds)
+    minimum_area = min(law.area_main_m2, law.area_branch_m2)
+    return reynolds * kinematic_viscosity * mean_density * sqrt(π * minimum_area / 4)
+end
+
 function junction_threshold_flow(component::TJunctionIL, mean_density, reynolds)
-    minimum_area = min(component.area_main_m2, component.area_branch_m2)
-    return reynolds * component.fluid.kinematic_viscosity_m2_s * mean_density * sqrt(π * minimum_area / 4)
+    return junction_reynolds_flow(component, mean_density, component.fluid.kinematic_viscosity_m2_s, reynolds)
 end
 
 """
@@ -218,13 +222,9 @@ end
 settled_mode(component::TJunctionIL, view, point, mode) = junction_point_mode(component, view, point, mode)
 next_mode(component::TJunctionIL, mode, guard, view, point) = junction_point_mode(component, view, point, mode)
 
-@inline function guards!(values, component::TJunctionIL, view, point, mode)
-    if !junction_has_modes(component)
-        return nothing
-    end
-    threshold = junction_threshold_flow(component, junction_mean_density(component, view, point),
-        component.zero_flow_reynolds)
-    for port in 1:3
+# 감시 함수 ṁ_X − ṁ_0, ṁ_X + ṁ_0 (포트 port_count개). 내부 미지수 1–port_count가 포트 유량이다.
+@inline function write_junction_guards!(values, view, point, threshold, port_count=3)
+    for port in 1:port_count
         flow = internal(point, view, port)
         values[view.guards[2 * port - 1]] = flow - threshold
         values[view.guards[2 * port]] = flow + threshold
@@ -232,13 +232,47 @@ next_mode(component::TJunctionIL, mode, guard, view, point) = junction_point_mod
     return nothing
 end
 
-@inline function state_derivatives!(dx, component::TJunctionIL, view, point, mode)
+# 접합부 법칙 (T, Y)의 공통 매개변수 (면적, Re, τ, 물성)를 가진 T-Junction (IL) 값이다.
+junction_base(law::TJunctionIL) = law
+
+# 접합부 법칙 (T, Y, Cross)의 공통 접근 함수. TL·MA 틀 (`JunctionTL`, `JunctionMA`)이 쓴다.
+junction_port_count(::TJunctionIL) = 3
+junction_critical_reynolds(law::TJunctionIL) = law.critical_reynolds
+junction_zero_flow_reynolds(law::TJunctionIL) = law.zero_flow_reynolds
+junction_time_constant(law::TJunctionIL) = law.time_constant_s
+junction_mode_from_flows(::TJunctionIL, flows, threshold, mode) = junction_flow_mode(flows, threshold, mode)
+
+# 레이놀즈 수 Re의 문턱 유량 Re ν ρ̄ √(π S_min/4) [kg/s] (S_min은 포트 면적의 최솟값).
+function junction_law_reynolds_flow(law, mean_density, kinematic_viscosity, reynolds)
+    return reynolds * kinematic_viscosity * mean_density * sqrt(π * minimum(junction_port_areas(law)) / 4)
+end
+
+# 모드 mode의 목표 손실 계수. T는 모드만, Y는 흐름 비 (threshold는 ṁ_B가 0에 가까울 때의 분모 하한)도 쓴다.
+junction_loss_targets(law::TJunctionIL, mode, view, point, threshold) = junction_target_losses(law, mode)
+
+# τ dK_X/dt = K*_X − K_X. 상태 1–3이 K_A, K_B, K_C다.
+@inline function write_junction_loss_derivatives!(dx, law, view, point, mode, threshold=0.0)
+    targets = junction_loss_targets(law, mode, view, point, threshold)
+    time_constant_s = junction_time_constant(law)
+    for port in 1:junction_port_count(law)
+        dx[view.states[port]] = (targets[port] - state(point, view, port)) / time_constant_s
+    end
+    return nothing
+end
+
+@inline function guards!(values, component::TJunctionIL, view, point, mode)
     if !junction_has_modes(component)
         return nothing
     end
-    targets = junction_target_losses(component, mode)
-    for port in 1:3
-        dx[view.states[port]] = (targets[port] - state(point, view, port)) / component.time_constant_s
+    threshold = junction_threshold_flow(component, junction_mean_density(component, view, point),
+        component.zero_flow_reynolds)
+    write_junction_guards!(values, view, point, threshold)
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::TJunctionIL, view, point, mode)
+    if junction_has_modes(component)
+        write_junction_loss_derivatives!(dx, component, view, point, mode)
     end
     return nothing
 end
@@ -300,27 +334,35 @@ end
 
 # 모드 꼴은 ṁ = 0 근처 기울기가 작아 첫 Newton 걸음이 아주 크다.
 # 새 |ṁ_X|을 max(2|ṁ_X|, 2 S_X √(2 ρ |Δp_X|/K_X), ṁ_th)로 자른다. Δp_X는 걸음 전후 중 큰 값이다.
+# pressures, pressure_steps는 포트 (n = length(areas)개)의 p_X와 그 걸음, 내부 미지수 1–n은 ṁ_X, n + 1은 p_I다.
+function limit_junction_flow_steps!(step, view, point, areas, mean_density, threshold, pressures, pressure_steps)
+    center = length(areas) + 1
+    old_center = internal(point, view, center)
+    new_center = old_center - step[view.internals[center]]
+    for port in eachindex(areas)
+        loss = state(point, view, port)
+        if loss <= 0
+            continue
+        end
+        old_drop = pressures[port] - old_center
+        new_drop = pressures[port] - pressure_steps[port] - new_center
+        drop = max(abs(old_drop), abs(new_drop))
+        flow = internal(point, view, port)
+        flow_limit = max(2 * abs(flow), 2 * areas[port] * sqrt(2 * mean_density * drop / loss), threshold)
+        limit_flow_magnitude!(step, view.internals[port], flow, flow_limit)
+    end
+    return nothing
+end
+
 function limit_newton_step!(component::TJunctionIL, view, point, step)
     if !junction_has_modes(component)
         return nothing
     end
     mean_density = junction_mean_density(component, view, point)
     threshold = junction_threshold_flow(component, mean_density, component.critical_reynolds)
-    areas = junction_port_areas(component)
-    center_index = view.internals[4]
-    old_center = internal(point, view, 4)
-    new_center = old_center - step[center_index]
-    for port in 1:3
-        loss = state(point, view, port)
-        if loss <= 0
-            continue
-        end
-        old_drop = across(point, view, port) - old_center
-        new_drop = across(point, view, port) - node_value(step, view, port) - new_center
-        drop = max(abs(old_drop), abs(new_drop))
-        flow = internal(point, view, port)
-        flow_limit = max(2 * abs(flow), 2 * areas[port] * sqrt(2 * mean_density * drop / loss), threshold)
-        limit_flow_magnitude!(step, view.internals[port], flow, flow_limit)
-    end
+    pressures = (across(point, view, 1), across(point, view, 2), across(point, view, 3))
+    pressure_steps = (node_value(step, view, 1), node_value(step, view, 2), node_value(step, view, 3))
+    limit_junction_flow_steps!(step, view, point, junction_port_areas(component), mean_density, threshold, pressures,
+        pressure_steps)
     return nothing
 end

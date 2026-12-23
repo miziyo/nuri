@@ -41,7 +41,7 @@ end
 - `distances`, `center_distances`: 이미 잰 벽까지의 거리 (면 중심, 잎 칸의 중심). 칸을 더 나눈 격자가 다시 쓴다.
 - `cells`: 유체가 있을 수 있는 잎 칸. `cell_numbers`는 칸 → 번호.
 - 면 (번호 f): `faces[f]` = (단계, 칸 번호, 축), `aperture[f]`, `lower_cells[f]`, `upper_cells[f]` (영역 경계는 0),
-  `open_neighbors[f]`, `friction[f]`, `friction_source[f]` (`WallCuts`와 같은 뜻).
+  `open_neighbors[f]`, `friction[f]`, `friction_source[f]`, `diffusion_scale[f]` (`WallCuts`와 같은 뜻).
   크기가 다른 칸 사이의 면은 가는 칸 쪽 면이다.
 - `solved_faces[f]`: 운동량과 압력 보정으로 푸는 면. 영역 경계의 면과 비스듬한 포트의 면은 아니다.
 - `stencil[:, f]`: 가속도 식이 읽는 값의 번호. 축 e마다 여덟 개: 나르는 속도 네 개 (아래 면 둘, 위 면 둘)와
@@ -67,6 +67,7 @@ struct InternalOctreeGrid
     open_neighbors::Vector{UInt8}
     friction::Vector{Float64}
     friction_source::Vector{Float64}
+    diffusion_scale::Vector{NTuple{3, Float64}}
     velocity_ghosts::Vector{InterpolatedValue}
     pressure_numbers::Dict{CellKey, Int}
     pressure_ghosts::Vector{InterpolatedValue}
@@ -157,14 +158,14 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion; previous=nothing)
     velocity_numbers = Dict(face => f for (f, face) in enumerate(faces))
     pressure_numbers = Dict(cells[number] => number for number in eachindex(cells) if active[number])
     grid = InternalOctreeGrid(tree, region, grids, distances, Dict(zip(keys, middle_distance)), cells, cell_numbers, active, (lower_cells .> 0) .& (upper_cells .> 0), faces, velocity_numbers, aperture, lower_cells, upper_cells,
-                              zeros(UInt8, count), zeros(count), zeros(count), InterpolatedValue[], pressure_numbers, InterpolatedValue[],
+                              zeros(UInt8, count), zeros(count), zeros(count), fill((1.0, 1.0, 1.0), count), InterpolatedValue[], pressure_numbers, InterpolatedValue[],
                               zeros(Int32, 24, count), zeros(UInt8, count), zeros(Int32, 2, count))
     for f in eachindex(faces)
         level, face, d = faces[f]
         if from_far[f]
             grid.open_neighbors[f] = 0x3f
         else
-            grid.open_neighbors[f], grid.friction[f], grid.friction_source[f] =
+            grid.open_neighbors[f], grid.friction[f], grid.friction_source[f], grid.diffusion_scale[f] =
                 wall_friction(grids[level + 1], region, distances[level + 1], aperture[f], face, d, WALL_REACH_CELLS * grids[level + 1].h)
         end
         if grid.solved_faces[f]

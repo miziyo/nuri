@@ -1,40 +1,35 @@
-# 부품 하나가 움직이지 않는 벽에 부딪히는 문제다. 각관과 STEP 부품이 같은 형을 쓴다.
+# 부품 하나나 여러 개가 벽에 부딪히거나 서로 부딪히는 문제다. 각관과 STEP 부품이 같은 형을 쓴다.
 
 """
     WallImpact
 
-부품이 −z 방향으로 날아가 강체 벽 (z = 0)에 부딪힌다. 처음 운동 에너지는 E₀ = (M + ρ V) v² / 2다.
-`box_tube_impact`나 `part_impact`로 만든다.
+부품이 −z 방향으로 날아가 강체 벽 (z = 0)이나 다른 부품에 부딪힌다. 처음 운동 에너지는 E₀ = Σ m v² / 2다.
+`box_tube_impact`, `part_impact`, `assembly_impact`로 만든다.
 
-- `mesh`: `CrashMesh`. 가장 낮은 절점이 z = 0에 있다.
-- `material`, `speed_m_s`, `friction`: `PowerLawPlastic`, 충돌 속도, 벽과 부품 사이와 부품끼리의 마찰 계수.
+- `parts`: `CrashPart` 목록. 절점은 부품 순서대로 이어서 번호를 매긴다 (`node_offsets`).
+- `ties`: 붙은 부품 쌍 (`PartTie`). 붙지 않은 부품은 서로 밀고 미끄러진다.
+- `welds`: 점 용접 묶음 (`SpotWelds`). 용접점 사이에서는 두 부품이 서로 밀고 미끄러진다.
+- `has_wall`: 벽이 있는지. 벽이 있으면 가장 낮은 절점이 z = 0에 있다.
 - `mass_kg`, `mass_nodes`: 단 질량 M과 그것을 단 절점. 이 절점은 강체로 묶이고 z 방향으로만 움직인다. 없으면 0과 빈 목록이다.
-- `element_size_m`, `frame_count`: 요소 크기, 첫 구간에서 저장할 장면 수.
-- `end_time_s`, `continue_until_stopped`: 첫 구간을 끝낼 시각. 참이면 부품이 멈출 때까지 같은 길이의 구간을 이어 푼다.
-- `length_m`: 충돌 방향의 길이.
+- `friction`: 벽과 부품 사이, 부품끼리의 마찰 계수.
+- `end_time_s`, `continue_until_stopped`: 첫 구간을 끝낼 시각. 참이면 멈출 때까지 같은 길이의 구간을 이어 푼다 (벽이 있을 때만).
+- `frame_count`: 첫 구간에서 저장할 장면 수.
+- `length_m`: 충돌 방향의 전체 길이.
 - `theory_force_N`: 이론식의 평균 힘 (각관만). 없으면 `nothing`.
 """
 struct WallImpact
-    mesh::CrashMesh
-    material::PowerLawPlastic
+    parts::Vector{CrashPart}
+    ties::Vector{PartTie}
+    welds::Vector{SpotWelds}
+    has_wall::Bool
     mass_kg::Float64
     mass_nodes::Vector{Int}
-    speed_m_s::Float64
     friction::Float64
-    element_size_m::Float64
     end_time_s::Float64
     continue_until_stopped::Bool
     frame_count::Int
     length_m::Float64
     theory_force_N::Union{Nothing, Float64}
-end
-
-function check_positive(; values...)
-    for (name, value) in values
-        if !isfinite(value) || value <= 0
-            throw(ArgumentError("$(name) must be positive and finite, got $(value)"))
-        end
-    end
 end
 
 function check_impact_options(friction, frame_count)
@@ -78,39 +73,93 @@ function box_tube_impact(; width_m, height_m, length_m, thickness_m, material, m
                          imperfection_m=imperfection_m, fold_length_m=fold_length_m)
     rear_nodes = findall(z -> z > length_m * (1 - 1e-9), mesh.nodes_m[3, :])
     theory_force_N = box_tube_mean_crush_force(mean_flow_stress(material), mean_width_m, thickness_m)
-    return WallImpact(mesh, material, mass_kg, rear_nodes, speed_m_s, friction, element_size_m, end_time_s,
-                      continue_until_stopped, frame_count, length_m, theory_force_N)
+    tube = CrashPart("tube", mesh, material, speed_m_s, element_size_m)
+    return WallImpact([tube], PartTie[], SpotWelds[], true, mass_kg, rear_nodes, friction, end_time_s, continue_until_stopped,
+                      frame_count, length_m, theory_force_N)
 end
 
 """
-    part_impact(mesh, material; direction, speed_m_s, element_size_m, end_time_s, mass_kg=0, mass_nodes=Int[], ...) -> WallImpact
+    part_impact(mesh, material; direction, speed_m_s, element_size_m, end_time_s, imperfection_m=0, fold_length_m=0, ...) -> WallImpact
 
-부품이 `direction`으로 날아가 그 방향에 수직인 벽에 부딪히는 문제다. E₀ = (M + ρ V) v² / 2.
-`direction`이 −z가 되도록 격자를 돌리고, 가장 앞의 절점이 z = 0에 오게 옮긴다.
-셸이면 앞 끝의 `fold_length_m` 안에 크기 `imperfection_m`의 처음 휨을 넣는다 (`front_imperfection`).
+부품 하나가 `direction`으로 날아가 그 방향에 수직인 벽에 부딪히는 문제다. E₀ = (M + ρ V) v² / 2.
+나머지 인자는 `assembly_impact`와 같다.
 """
-function part_impact(mesh::CrashMesh, material::PowerLawPlastic; direction, speed_m_s, element_size_m, end_time_s,
-                     mass_kg=0.0, mass_nodes=Int[], friction=0.2, frame_count=30, continue_until_stopped=false,
-                     imperfection_m=0.0, fold_length_m=0.0)
-    check_positive(speed=speed_m_s, element_size=element_size_m, end_time=end_time_s)
+function part_impact(mesh::CrashMesh, material::PowerLawPlastic; speed_m_s, element_size_m, imperfection_m=0.0,
+                     fold_length_m=0.0, options...)
+    part = CrashPart("part", mesh, material, speed_m_s, element_size_m)
+    return assembly_impact([part]; imperfections=[(imperfection_m, fold_length_m)], options...)
+end
+
+"""
+    assembly_impact(parts; direction, end_time_s, bonded_pairs=[], has_wall=true, ...) -> WallImpact
+
+부품들이 `direction`으로 날아가 그 방향에 수직인 벽이나 서로에게 부딪히는 문제다. E₀ = M v² / 2 + Σ ρ V v² / 2.
+`direction`이 −z가 되도록 격자를 돌리고, 가장 앞의 절점이 z = 0에 오게 옮긴다.
+
+# 인자
+- `bonded_pairs`: 붙은 부품 번호 쌍의 목록. 맞닿은 절점을 찾지 못하면 `ArgumentError`.
+- `spot_welds`: 점 용접 묶음의 목록. 하나는 `(a, b, points_m, diameter_m, tension_strength_N, shear_strength_N)`이고,
+  `points_m` (3 × n)은 `parts`의 격자와 같은 좌표다 (`place_spot_welds`).
+- `mass_kg`, `mass_nodes`: 단 질량과 절점 (문제 전체의 번호).
+- `imperfections`: 부품마다 (처음 휨, 휘는 길이) (m). 셸의 z < 휘는 길이인 곳에만 넣는다 (`front_imperfection`).
+- `friction` (기본 0.2), `frame_count` (기본 30), `continue_until_stopped` (기본 거짓).
+"""
+function assembly_impact(parts::Vector{CrashPart}; direction, end_time_s, bonded_pairs=Tuple{Int, Int}[], spot_welds=[], has_wall=true,
+                         mass_kg=0.0, mass_nodes=Int[], imperfections=fill((0.0, 0.0), length(parts)), friction=0.2,
+                         frame_count=30, continue_until_stopped=false)
+    check_positive(end_time=end_time_s)
     check_impact_options(friction, frame_count)
+    if isempty(parts) || length(parts) > PART_LIMIT
+        throw(ArgumentError("a crash problem needs 1 to $(PART_LIMIT) parts, got $(length(parts))"))
+    end
+    for part in parts
+        check_positive(element_size=part.element_size_m)
+        if !isfinite(part.speed_m_s)
+            throw(ArgumentError("the speed of part $(repr(part.name)) must be finite"))
+        end
+    end
+    if all(part -> part.speed_m_s == 0, parts)
+        throw(ArgumentError("at least one part must move"))
+    end
+    if !has_wall && continue_until_stopped
+        throw(ArgumentError("without a wall the parts do not stop; give the end time"))
+    end
     if mass_kg < 0
         throw(ArgumentError("mass must not be negative"))
     end
     if (mass_kg > 0) != !isempty(mass_nodes)
         throw(ArgumentError("a mass needs the nodes that carry it, and the nodes need a mass"))
     end
-    nodes_m = wall_frame_rotation(direction) * mesh.nodes_m
-    nodes_m[3, :] .-= minimum(nodes_m[3, :])
-    moved = CrashMesh(nodes_m, mesh.quads, mesh.triangles, mesh.tetrahedra, mesh.quad_section, mesh.triangle_section,
-                      mesh.thicknesses_m)
-    if imperfection_m < 0 || (imperfection_m > 0 && fold_length_m <= 0)
-        throw(ArgumentError("imperfection must not be negative, and it needs a positive fold_length_m"))
+
+    for (a, b) in [bonded_pairs; [(weld[1], weld[2]) for weld in spot_welds]]
+        if parts[a].speed_m_s != parts[b].speed_m_s
+            throw(ArgumentError("joined parts $(repr(parts[a].name)) and $(repr(parts[b].name)) must have the same speed"))
+        end
     end
-    moved = front_imperfection(moved, imperfection_m, fold_length_m)
-    return WallImpact(moved, material, mass_kg, collect(Int, mass_nodes), speed_m_s, friction, element_size_m, end_time_s,
-                      continue_until_stopped, frame_count, maximum(nodes_m[3, :]), nothing)
+
+    rotation = wall_frame_rotation(direction)
+    turned = [rotation * part.mesh.nodes_m for part in parts]
+    lowest_m = minimum(nodes_m -> minimum(nodes_m[3, :]), turned)
+    moved = CrashPart[]
+    for (part, nodes_m, (imperfection_m, fold_length_m)) in zip(parts, turned, imperfections)
+        if imperfection_m < 0 || (imperfection_m > 0 && fold_length_m <= 0)
+            throw(ArgumentError("imperfection must not be negative, and it needs a positive fold_length_m"))
+        end
+        nodes_m[3, :] .-= lowest_m
+        mesh = front_imperfection(with_nodes(part.mesh, nodes_m), imperfection_m, fold_length_m)
+        push!(moved, CrashPart(part.name, mesh, part.material, part.speed_m_s, part.element_size_m))
+    end
+    offsets = node_offsets(moved)
+    ties = [find_tie(moved, offsets, a, b, mass_nodes, has_wall) for (a, b) in bonded_pairs]
+    welds = SpotWelds[place_spot_welds(moved, a, b, rotation * points_m .- [0.0, 0.0, lowest_m], strengths...)
+                      for (a, b, points_m, strengths...) in spot_welds]
+    length_m = maximum(part -> maximum(part.mesh.nodes_m[3, :]), moved)
+    return WallImpact(moved, ties, welds, has_wall, mass_kg, collect(Int, mass_nodes), friction, end_time_s,
+                      continue_until_stopped, frame_count, length_m, nothing)
 end
+
+# 입력 파일의 번호 규칙이 허용하는 부품 수
+const PART_LIMIT = 99
 
 """
     wall_frame_rotation(direction) -> 3 × 3 행렬
@@ -132,21 +181,54 @@ function wall_frame_rotation(direction)
     return permutedims(hcat(first_axis, second_axis, up))
 end
 
+# 부품마다, 앞 부품들의 절점 수의 합. 부품 k의 절점 n은 문제 전체에서 offsets[k] + n이다.
+node_offsets(parts::Vector{CrashPart}) = cumsum([0; [node_count(part.mesh) for part in parts]])[1:end-1]
+
+total_node_count(problem::WallImpact) = sum(part -> node_count(part.mesh), problem.parts)
+total_element_count(problem::WallImpact) = sum(part -> element_count(part.mesh), problem.parts)
+
+part_mass(part::CrashPart) = part.material.density_kg_m3 * material_volume(part.mesh)
+
+# 단 질량이 움직이는 속도: 질량을 단 절점이 있는 부품의 속도
+function attached_mass_speed(problem::WallImpact)
+    if isempty(problem.mass_nodes)
+        return 0.0
+    end
+    owner = searchsortedlast(node_offsets(problem.parts), first(problem.mass_nodes) - 1)
+    return problem.parts[owner].speed_m_s
+end
+
+# 가장 빠른 부품의 속도 (m/s). 멈췄는지 볼 때 기준으로 쓴다.
+impact_speed(problem::WallImpact) = maximum(part -> abs(part.speed_m_s), problem.parts)
+
 """
     impact_mass(problem) -> kg
 
-움직이는 전체 질량 M + ρ V다.
+전체 질량 M + Σ ρ V다.
 """
-impact_mass(problem::WallImpact) = problem.mass_kg + problem.material.density_kg_m3 * material_volume(problem.mesh)
+impact_mass(problem::WallImpact) = problem.mass_kg + sum(part_mass, problem.parts)
 
 """
     initial_kinetic_energy(problem) -> J
 
-E₀ = (M + ρ V) v² / 2다.
+E₀ = M v² / 2 + Σ ρ V v² / 2다.
 """
-initial_kinetic_energy(problem::WallImpact) = impact_mass(problem) * problem.speed_m_s^2 / 2
+function initial_kinetic_energy(problem::WallImpact)
+    attached_J = problem.mass_kg * attached_mass_speed(problem)^2 / 2
+    return attached_J + sum(part -> part_mass(part) * part.speed_m_s^2 / 2, problem.parts)
+end
 
 # 찌그러짐을 재는 절점: 단 질량의 중심 절점 (격자 뒤에 덧붙임), 없으면 벽에서 가장 먼 절점.
 function tracked_node(problem::WallImpact)
-    return isempty(problem.mass_nodes) ? argmax(problem.mesh.nodes_m[3, :]) : node_count(problem.mesh) + 1
+    if !isempty(problem.mass_nodes)
+        return total_node_count(problem) + 1
+    end
+    return argmax(reduce(vcat, [part.mesh.nodes_m[3, :] for part in problem.parts]))
+end
+
+# 부품이 짧아진 길이를 재는 두 절점 (문제 전체의 번호): 충돌 방향으로 가장 앞과 가장 뒤.
+function end_nodes(problem::WallImpact, number::Integer)
+    offset = node_offsets(problem.parts)[number]
+    heights_m = problem.parts[number].mesh.nodes_m[3, :]
+    return offset + argmin(heights_m), offset + argmax(heights_m)
 end

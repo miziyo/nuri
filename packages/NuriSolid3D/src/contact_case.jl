@@ -148,9 +148,11 @@ function assembly_case!(log::NuriCore.DecisionLog, params::AbstractDict, max_dof
 end
 
 # 정한 요소 크기로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
-function build_assembly(assembly::AssemblyCase, sizes_m)
+# `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`).
+function build_assembly(assembly::AssemblyCase, sizes_m; uses_load=_ -> true)
     log = NuriCore.DecisionLog()
-    parts = [solid_part!(log, part, size_m) for (part, size_m) in zip(assembly.parts, sizes_m)]
+    parts = [solid_part!(log, part, solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo); uses_load=uses_load)
+             for (part, size_m) in zip(assembly.parts, sizes_m)]
     pairs = ContactPair[]
     for request in assembly.requests
         pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
@@ -259,42 +261,6 @@ function required_entry(table::AbstractDict, key::AbstractString, place::Abstrac
     return table[key]
 end
 
-# 조립품의 입체 목록.
-assembly_solids(shape::Union{StepSolid, PlacedSolid}) = Shape[shape]
-
-function assembly_solids(shape::Shape)
-    is_step_assembly = shape isa ShapeUnion && all(solid -> solid isa Union{StepSolid, PlacedSolid}, shape.shapes)
-    if !is_step_assembly
-        throw(ArgumentError("[geometry] of an assembly must be a STEP file alone; give other parts their own [part.geometry]"))
-    end
-    return copy(shape.shapes)
-end
-
-step_solid(solid::StepSolid) = solid
-step_solid(placed::PlacedSolid) = placed.solid
-
-# 입체 이름 (`nuri.jl faces`가 보이는 이름). 같은 이름이 여럿이면 "bolt 1", "bolt 2"처럼 번호를 붙인다.
-function unique_solid_names(solids)
-    raw = [step_solid(solid).name for solid in solids]
-    names = String[]
-    for (number, name) in enumerate(raw)
-        if count(==(name), raw) == 1
-            push!(names, name)
-        else
-            push!(names, "$(name) $(count(==(name), raw[1:number]))")
-        end
-    end
-    return names
-end
-
-function solid_number(solid, names)
-    number = solid isa Integer ? Int(solid) : findfirst(==(solid), names)
-    if number === nothing || number ∉ eachindex(names)
-        throw(ArgumentError("no solid $(repr(solid)) in the STEP file; solids: $(join(["$(k) = $(repr(name))" for (k, name) in enumerate(names)], ", "))"))
-    end
-    return number
-end
-
 function part_number(name, names)
     number = findfirst(==(name), names)
     if number === nothing
@@ -367,10 +333,11 @@ function part_case!(log, params, name, shape, table, fixed, load)
     return PartCase(name, shape, part_params, element_size_m, NuriCore.is_auto_value(get(mesh_table, "element_size", "auto")))
 end
 
-function solid_part!(log, part::PartCase, size_m)
+# `previous`는 같은 격자로 만든 문제다 (적분점을 다시 쓴다).
+function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, uses_displacement=true, previous=nothing)
     part_log = NuriCore.DecisionLog()
-    mesh = solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo)
-    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true)
+    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true, uses_load=uses_load,
+                                        uses_displacement=uses_displacement, previous=previous)
     for decision in part_log.decisions
         # 요소 크기는 부품의 이름으로 따로 적는다.
         if decision.name != "mesh.element_size"

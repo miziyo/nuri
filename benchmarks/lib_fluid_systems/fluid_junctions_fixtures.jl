@@ -9,7 +9,8 @@ using NuriSystem: BlockSystem, Constant, Step, add_block!, connect!
 
 export JUNCTION_AREA_MAIN_M2, JUNCTION_AREA_BRANCH_M2, JUNCTION_CUSTOM_LOSSES, JUNCTION_CONSTANT_LOSSES,
     junction_probe_component, build_junction_network, build_junction_system, junction_step_system,
-    junction_reference_drops, read_junction_probe
+    junction_reference_drops, read_junction_probe, junction_water, build_junction_network_tl, build_junction_system_tl,
+    build_junction_system_ma, CROSS_JUNCTION_PROBE_KEYWORDS, build_cross_junction_system
 
 # 탐침 회로의 면적 [m²]: 주관 0.01, 옆관 0.004 (지름 비가 1이 아니게).
 const JUNCTION_AREA_MAIN_M2 = 0.01
@@ -131,8 +132,8 @@ end
 
 benchmarks/data/probe_509_<name>.csv를 읽어 (머리글, 행 벡터)를 반환한다. 없으면 nothing이다.
 """
-function read_junction_probe(name)
-    path = joinpath(@__DIR__, "..", "data", "probe_509_$(name).csv")
+function read_junction_probe(name; task="509")
+    path = joinpath(@__DIR__, "..", "data", "probe_$(task)_$(name).csv")
     if !isfile(path)
         return nothing
     end
@@ -140,6 +141,123 @@ function read_junction_probe(name)
     header = split(lines[1], ',')
     rows = [split(line, ',') for line in lines[2:end]]
     return header, rows
+end
+
+# 509b Simscape 탐침 (TL)에 쓴 물 표: water_thermal_liquid()의 액체 표와 같고 공기 비율만 0이다.
+function junction_water()
+    temperatures_K = collect(273.16:10:373.16)
+    pressures_Pa = [0.01e6; 0.1e6; collect(5e6:5e6:50e6)]
+    shape = (length(temperatures_K), length(pressures_Pa))
+    density = zeros(shape)
+    bulk_modulus = zeros(shape)
+    expansion = zeros(shape)
+    internal_energy = zeros(shape)
+    specific_heat = zeros(shape)
+    kinematic_viscosity = zeros(shape)
+    conductivity = zeros(shape)
+    for j in eachindex(pressures_Pa)
+        for i in eachindex(temperatures_K)
+            state = NuriNetwork.if97_region1(temperatures_K[i], pressures_Pa[j])
+            density[i, j] = state.density_kg_m3
+            bulk_modulus[i, j] = 1 / state.compressibility_1_Pa
+            expansion[i, j] = state.expansion_1_K
+            internal_energy[i, j] = state.internal_energy_J_kg
+            specific_heat[i, j] = state.specific_heat_J_kgK
+            kinematic_viscosity[i, j] = NuriNetwork.water_viscosity(temperatures_K[i], state.density_kg_m3) /
+                state.density_kg_m3
+            conductivity[i, j] = NuriNetwork.water_conductivity(temperatures_K[i], pressures_Pa[j])
+        end
+    end
+    return ThermalLiquidFluid(; temperatures_K, pressures_Pa, density_kg_m3=density, bulk_modulus_Pa=bulk_modulus,
+        expansion_1_K=expansion, internal_energy_J_kg=internal_energy, specific_heat_J_kgK=specific_heat,
+        kinematic_viscosity_m2_s=kinematic_viscosity, conductivity_W_mK=conductivity, air_fraction=0)
+end
+
+# 탐침 회로 (TL): 저장조 A (320 K)·B (300 K) → 유량 원천 → 접합부 A·B, C는 저장조 (310 K). 저장조 압력 0.2 MPa.
+# 출력: (p_A, T_A, p_B, T_B, p_C, T_C).
+function build_junction_network_tl(junction, water)
+    network = PhysicalNetwork()
+    reservoir = (pressure_spec=:specified, reservoir_pressure_Pa=2e5, area_m2=100.0)
+    add_component!(network, "reservoir_a", ReservoirTL(; reservoir..., reservoir_temperature_K=320.0), "a0")
+    add_component!(network, "source_a", FlowRateSourceTL(; area_m2=0.01), "a0", "a")
+    add_component!(network, "reservoir_b", ReservoirTL(; reservoir..., reservoir_temperature_K=300.0), "b0")
+    add_component!(network, "source_b", FlowRateSourceTL(; area_m2=0.01), "b0", "b")
+    add_component!(network, "junction", junction, "a", "b", "c")
+    add_component!(network, "reservoir_c", ReservoirTL(; reservoir..., reservoir_temperature_K=310.0), "c")
+    add_component!(network, "water", ThermalLiquidSettingsTL(water), "c")
+    for port in ("a", "b", "c")
+        add_component!(network, "sensor_" * port, PressureTemperatureSensorTL(; temperature=true), port)
+    end
+    return network
+end
+
+function build_junction_system_tl(junction, water, flow_a, flow_b)
+    system = BlockSystem()
+    add_block!(system, "flow_a", Constant(flow_a))
+    add_block!(system, "flow_b", Constant(flow_b))
+    add_block!(system, "net", NetworkBlock(build_junction_network_tl(junction, water)))
+    connect!(system, ("flow_a", 1), ("net", 1))
+    connect!(system, ("flow_b", 1), ("net", 2))
+    return system
+end
+
+# 탐침 회로 (MA): 저장조 A·B → 유량 원천 → 접합부 A·B, C는 저장조. 저장조 압력 0.2 MPa, 상태 (T, x_w)는 인수.
+# 출력: (p_A, T_A, p_B, T_B, p_C, T_C).
+function build_junction_system_ma(junction, temperatures_K, humidities, flow_a, flow_b)
+    network = PhysicalNetwork()
+    reservoir(k) = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=2e5, temperature_spec=:specified,
+        reservoir_temperature_K=temperatures_K[k], humidity_spec=:specific_humidity, humidity_value=humidities[k],
+        area_m2=100.0)
+    add_component!(network, "reservoir_a", reservoir(1), "a0")
+    add_component!(network, "source_a", FlowRateSourceMA(), "a0", "a")
+    add_component!(network, "reservoir_b", reservoir(2), "b0")
+    add_component!(network, "source_b", FlowRateSourceMA(), "b0", "b")
+    add_component!(network, "junction", junction, "a", "b", "c")
+    add_component!(network, "reservoir_c", reservoir(3), "c")
+    for port in ("a", "b", "c")
+        add_component!(network, "sensor_" * port, PressureTemperatureSensorMA(; temperature=true), port)
+    end
+    system = BlockSystem()
+    add_block!(system, "flow_a", Constant(flow_a))
+    add_block!(system, "flow_b", Constant(flow_b))
+    add_block!(system, "net", NetworkBlock(network))
+    connect!(system, ("flow_a", 1), ("net", 1))
+    connect!(system, ("flow_b", 1), ("net", 2))
+    return system
+end
+
+# 509c Cross-Junction (IL) Custom 탐침 (probe_509c_cross_il_custom.csv)의 매개변수: 모드마다 다른 계수.
+const CROSS_JUNCTION_PROBE_KEYWORDS = (area_main_m2=0.01, area_side_m2=0.004, enable_perpendicular=true,
+    enable_colliding=true, diverging_straight_loss=[0.11, 0.12], diverging_turning_loss=[0.21, 0.22],
+    converging_straight_loss=[0.31, 0.32], converging_turning_loss=[0.41, 0.42],
+    perpendicular_straight_loss=[0.51, 0.52], perpendicular_turning_in_loss=[0.61, 0.62],
+    perpendicular_turning_out_loss=[0.71, 0.72], colliding_straight_loss=[0.81, 0.82],
+    colliding_turning_loss=[0.91, 0.92])
+
+"""
+    build_cross_junction_system(junction, flows)
+
+십자 접합부 회로다. A, B, C로 들어가는 ṁ (flows)을 유량원이 정하고, D는 대기압 저장조다.
+출력은 (p_A − p_D, p_B − p_D, p_C − p_D) [Pa]다.
+"""
+function build_cross_junction_system(junction, flows)
+    network = PhysicalNetwork()
+    add_component!(network, "reservoir", ReservoirIL(), "z")
+    for name in ("a", "b", "c")
+        add_component!(network, "source_$name", FlowRateSourceIL(), "z", name)
+    end
+    add_component!(network, "junction", junction, "a", "b", "c", "d")
+    add_component!(network, "reservoir_d", ReservoirIL(), "d")
+    for name in ("a", "b", "c")
+        add_component!(network, "sensor_$name", PressureSensorIL(), name, "d")
+    end
+    system = BlockSystem()
+    add_block!(system, "net", NetworkBlock(network))
+    for (index, flow) in enumerate(flows)
+        add_block!(system, "u$index", Constant(flow))
+        connect!(system, ("u$index", 1), ("net", index))
+    end
+    return system
 end
 
 end

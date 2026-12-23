@@ -36,6 +36,24 @@ function SolidAssembly(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; con
     return SolidAssembly(parts, pairs, connected)
 end
 
+"""
+    with_loads(assembly, parts) -> SolidAssembly
+
+이음은 그대로 두고 하중만 `parts`의 것으로 바꾼 조립품. 부품의 격자, 재료, 고정은 같아야 한다.
+일정한 하중으로 이음의 상태를 정하고, 다른 하중으로 흔들 때 쓴다.
+"""
+function with_loads(assembly::SolidAssembly, parts::Vector{SolidPart})
+    is_same = length(parts) == length(assembly.parts) &&
+              all(is_same_structure(new.problem, old.problem) for (new, old) in zip(parts, assembly.parts))
+    if !is_same
+        throw(ArgumentError("the new parts must have the same meshes, materials and supports"))
+    end
+    return SolidAssembly(parts, assembly.pairs, assembly.connected)
+end
+
+# 떨어질 수 있는 접촉을 정적 해의 상태로 이은 조립품인지.
+has_contact_state(assembly::SolidAssembly) = any(pair -> pair.kind != :bonded, assembly.pairs)
+
 const SolidSystem = Union{SolidProblem, SolidAssembly}
 
 system_problems(problem::SolidProblem) = [problem]

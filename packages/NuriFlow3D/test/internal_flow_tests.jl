@@ -99,6 +99,28 @@ end
         @test all(isapprox.(part.shift, (0.0, -0.15); atol=1e-12))
     end
 
+    @testset "벽 옆 칸의 마찰 식" begin
+        # 벽이 y = 2.3과 y = 4.6 또는 y = 6.2에 있는 틈의 포물선 속도. 두 벽이 칸 사이 어디에 있어도 2계 미분이 정확하다.
+        region = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=0.01), FlowPort("out", pipe, [2]; pressure=0.0)])
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1.0, (6, 6, 6))
+        for upper_wall in (4.6, 6.2)
+            distance = [min(j - 2.3, upper_wall - j) for i in 1:8, j in 1:8, k in 1:8, d in 1:3]
+            velocity(j) = (j - 2.3) * (upper_wall - j)
+            for j in 3:floor(Int, upper_wall)
+                bits, friction, source, scale = NuriFlow3D.wall_friction(grid, region, distance, 1.0, CartesianIndex(4, j, 4), 1, 1.0)
+                diffusion = -friction * velocity(j)
+                for (side, bit) in ((-1, 0x04), (1, 0x08))
+                    if bits & bit != 0
+                        diffusion += scale[2] * (velocity(j + side) - velocity(j))
+                    end
+                end
+                @test diffusion ≈ -2.0 rtol = 1e-12
+                @test source == 0
+                @test scale[1] == scale[3] == 1
+            end
+        end
+    end
+
     @testset "한쪽 면만 열린 칸" begin
         # U자 물길의 굽은 끝이 격자 면에 접한다 (칸 0.5 mm). 접하는 곳의 얇은 칸은 한 면만 열려서, 막지 않으면 40단계 안에 발산했다.
         channel = boundary_faces(read_step(joinpath(dirname(PIPE_STEP), "u_channel.step"); tolerance_m=5e-6))

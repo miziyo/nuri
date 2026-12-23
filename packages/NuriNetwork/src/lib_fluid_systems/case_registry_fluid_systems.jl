@@ -121,6 +121,10 @@ register_network_component!("fluids_pipe_tl", fluid_case_constructor(FluidsPipeT
 register_network_component!("partially_filled_pipe_il", fluid_case_constructor(PartiallyFilledPipeIL), identity_case_mapping((
         :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2,
         :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :density_pressure_Pa)))
+register_network_component!("partially_filled_pipe_tl", fluid_case_constructor(PartiallyFilledPipeTL), identity_case_mapping((
+        :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2, :added_length_m,
+        :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :initial_temperature_K,
+        :initial_pressure_Pa)))
 register_network_component!("fixed_displacement_pump_il", fluid_case_constructor(FixedDisplacementPumpIL), identity_case_mapping((
         :displacement_m3_rad, :loss_model, :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency,
         :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s,
@@ -366,3 +370,28 @@ register_network_component!("air_muscle_actuator_g", fluid_case_constructor(AirM
         :environment_pressure_Pa, :stop_stiffness_N_m, :stop_damping_N_s_m, :initial_pressure_Pa,
         :initial_temperature_K));
     symbol_keywords=(:environment_spec,))
+
+# 작업 509 접합부 (T, Y; IL, TL, MA).
+const T_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :loss_model, :main_converging_loss,
+    :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :loss_coefficient_a, :loss_coefficient_b,
+    :loss_coefficient_c, :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const Y_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :angle_deg, :loss_model, :main_converging_loss,
+    :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :saturation_ratio, :smoothing_factor,
+    :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :enable_diverging, :enable_converging,
+    :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
+    :converging_straight_loss, :converging_turning_loss, :perpendicular_straight_loss, :perpendicular_turning_in_loss,
+    :perpendicular_turning_out_loss, :colliding_straight_loss, :colliding_turning_loss, :critical_reynolds,
+    :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const JUNCTION_MA_CASE_KEYS = (:laminar_pressure_ratio, :zero_flow_pressure_ratio)
+for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE_KEYS),
+        ("t_junction_tl", TJunctionTL, T_JUNCTION_CASE_KEYS),
+        ("t_junction_ma", TJunctionMA, (T_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)),
+        ("y_junction_il", YJunctionIL, Y_JUNCTION_CASE_KEYS), ("y_junction_tl", YJunctionTL, Y_JUNCTION_CASE_KEYS),
+        ("y_junction_ma", YJunctionMA, (Y_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)),
+        ("cross_junction_il", CrossJunctionIL, CROSS_JUNCTION_CASE_KEYS),
+        ("cross_junction_tl", CrossJunctionTL, CROSS_JUNCTION_CASE_KEYS),
+        ("cross_junction_ma", CrossJunctionMA, (CROSS_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=(:loss_model, :initial_configuration))
+end

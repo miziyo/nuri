@@ -198,6 +198,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         automatic_cell_size(shape, extent)
     end
     grid, adjusted_upper = fit_grid(lower, upper, Float64(h_target), log)
+    warn_coarse_body!(log, shape, grid.h)
 
     boundary_table = get(params, "boundary", Dict{String, Any}())
     lower_conditions = BoundaryCondition[]
