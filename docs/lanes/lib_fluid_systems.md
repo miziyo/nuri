@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 72 |
+| 끝난 블록 | 82 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -110,13 +110,20 @@
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
+| 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | PR | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
 마지막 갱신: 2026-12-23, 503e 원심 펌프 (IL, TL) 병합, Simscape 대조 끝 (C1–C4 최대 1.1e-8).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
-506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
-1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.
+506·507·508 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합, 508a 열교환기 10종 (docs/tasks/506b-*, 507-*, 508-heat-exchangers.md). 다음 순서:
+1. 508a 열교환기·비소산 열교환기 10종 끝 (docs/tasks/508-heat-exchangers.md, heat_exchangers.jl). 조립은 한 부품
+   (`TwoFluidHeatExchanger`, `SingleFluidHeatExchanger`) 안에서 507 인터페이스 식을 부분 LocalView로 부른다 (회로망에 신호 연결이 없음).
+   T_H는 부모 내부 미지수, 두 유체의 물성 묶음은 공통 훅 `port_parameter_group`으로 나눈다.
+   508b 다음 (16종): System-Level Heat Exchanger 7종 (G-G, MA-MA, TL-TL, TL-MA, TL-G, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate HX (TL-TL), Plate Condenser Evaporator (TL-2P).
+   MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
+   508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490), Nusselt 표 기체 쪽·HX (G) 셸 2 행 (PC 재실행 결과 오면 CSV에 더함).
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
    표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
 2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
