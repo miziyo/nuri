@@ -55,6 +55,7 @@
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
 | 107 | 옥트리 위 유동 1차 | NuriFlow3D | 구 D/16 C_D +1.6%. DFG 3D-3Z c_D,max: H/64 +9.3% → H/128 +6.1% (PR #46), 107b에서 +2.0% |
 | 107b | 옥트리 유동 정확도: 유입 면 평균, QUICK 대류 (2026-12-23) | NuriFlow3D | DFG 3D-3Z c_D,max: H/64 +2.6%, H/128 +2.0% (판정 3% 통과). 구 D/16 +2.3%, DFG 3D-1Z c_D 6.053 |
+| 107c | 옥트리 유동: 시간 간격과 무관한 정상 해, 원기둥 양력 (2026-12-23) | NuriFlow3D | DFG 3D-3Z H/128: c_D,max −1.6%, c_L,min −0.073 → −0.0045 (기준 −0.011). 구 D/16 +1.4%. DFG 3D-1Z H/64 c_D 6.008은 구간 (6.05–6.25) 밖 |
 | 108 | 자유 수면: 닫힌 수조 안 물과 공기 (VOF), 케이스 표 `[free_surface]` (2026-12-22) | NuriFlow3D | 정상파 주기 0.6% 안, 댐 붕괴 OpenFOAM 비교 통과 (보고서 108) |
 | 108b | 자유 수면의 유입·유출: `liquid_inflow`, `open` 경계 (2026-12-22) | NuriFlow3D | 넓은 마루 위어 유량 −2.8%, 끝 깊이 −2.6% (이론·Rouse) |
 | 108c | 물에 떠 있는 강체: 케이스 표 `[floating]` (2026-12-22) | NuriFlow3D | 뜬 공의 감쇠 주기 +0.6%, 첫 골 차이 1.4% (선형 이론) |
@@ -107,10 +108,12 @@
 
 ### 3D (`plan.md` 4절)
 
-1. 유동 정확도: 판정 3%를 통과했다 (작업 107b, 보고서 `reports/107b-flow3d-octree-accuracy.md`). 급한 일은 없다. 더 줄이려면 아래를 본다.
-   - 남은 오차: DFG 3D-3Z H/64 → H/128에서 +2.6% → +2.0%로 천천히 준다. 바꾸지 않은 후보는 BDIM 전이층 (`body.jl`), 후류 상자의 칸 (H/32), 시간 간격 (CFL 1.0이면 +1.0%)이다.
-   - 시험 방법: 유입을 최댓값으로 고정하고 관로를 4H로 줄인 H/32 계산은 약 5분이다. 한 번에 하나씩 바꾼다 (보고서의 "원인 찾기" 표).
-   - 3D-3Z 양력은 맞지 않는다: c_L,min이 H/64 −0.048, H/128 −0.073 (기준 −0.011)이고 격자를 줄여도 다가가지 않는다. 원인을 모른다. 유동 정확도를 이어서 하면 이것부터 본다.
+1. 유동 정확도: 원기둥 양력 오차의 원인을 고쳤다 (작업 107c, 보고서 `reports/107c-flow3d-octree-lift.md`). 다음 할 일은 벽 처리의 정확도다.
+   - **남은 불합격 2개:** DFG 3D-1Z H/64의 c_D 6.008 (구간 6.05–6.25)과 Δp 0.1640 Pa (구간 0.165–0.175), DFG 3D-3Z H/64의 c_L,min −0.052 (기준 −0.011). 가는 격자에서는 다가간다 (3D-1Z H/96: 6.046, 0.1651. 3D-3Z H/128: c_L,min −0.0045).
+   - **다음 후보:** BDIM 전이층 (`packages/NuriFlow3D/src/body.jl`, `octree_flow.jl`의 `apply_octree_bdim!`). 벽 근처가 1차 정확도라 느린 흐름 (Re 20)의 항력이 2~3% 낮다. BDIM을 한 단계에 두 번 걸면 2D-1 H/64의 c_D가 0.9% 커지지만 c_L이 0.016 낮아진다. 날카로운 벽 보간은 3D에서 항력이 낮고 양력이 들쭉날쭉했다.
+   - **시험 방법:** 얇은 옥트리 격자의 DFG 2D-1 (`benchmarks/long_flow3d_octree.jl dfg2d`)은 약 2분이다. 먼저 이것으로 고르고, 3D는 마지막에 확인한다. Re 20과 Re 100을 함께 본다: 한쪽만 맞추면 다른 쪽이 나빠진다.
+   - 양력을 볼 때는 지름에 칸 31개 (H/128)를 쓴다. 15.6개로는 모자란다.
+   - 균일 격자 풀이 (`simulation.jl`의 `step!`)는 바꾸지 않았다. BDIM을 단계마다 다 걸므로 CFL을 줄이면 항력이 커질 수 있다 (확인하지 않음).
    - DFG 2D-2 양력 진폭 −14% (균일 H/64)는 아직 그대로다.
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
@@ -231,9 +234,9 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103g 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103h 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
@@ -242,18 +245,19 @@
 - 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
 - 진동 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
 - 케이스 솔버 `solid3d_harmonic`이 흔들리는 하중이나 바닥 진동의 변위와 응력을 진동수마다 낸다. 예: `examples/solid3d/plate_hole_shake.toml`. 코드: `harmonic.jl` (모드를 더함), `harmonic_case.jl` (케이스).
-- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`modal_case.jl`의 `solve_with_size_check`).
+- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`size_check.jl`의 `solve_with_size_check`).
 - 케이스 솔버 `solid3d_contact`가 여러 부품의 접촉 (떨어질 수 있음)과 붙임을 푼다. STEP 조립품의 입체마다 부품 하나를 만든다. 예: `examples/solid3d/press_fit.toml`.
 - 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
 - `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
+- 볼트를 정한 힘으로 조인 뒤 하중을 준다 (`[[bolt]]`). 하중을 차례로 바꿀 수 있고 (`[analysis] load_factors`), 되돌리면 마찰력이 남는다. 코드: `bolt.jl` (축과 자를 자리), `contact.jl`의 `solve_contact_history`. 예: `examples/solid3d/bolted_plates.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **볼트 조임.** 볼트를 정한 힘으로 조인 뒤 하중을 준다. 하중을 순서대로 주는 단계 (조임, 하중)가 필요하다. 마찰의 미끄러진 위치를 단계 사이에 넘긴다 (지금은 하중을 한 번에 준다).
-2. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
-3. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다.
+1. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
+2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
+3. **볼트로 조인 조립품의 흔들리는 응답.** `solid3d_harmonic`은 붙인 조립품만 푼다. 밀고 있는 자리만 잇는 것 (`SolidAssembly`의 `contact_state`)을 케이스에 연결하면 된다.
 
 주의점:
 
@@ -263,6 +267,7 @@
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
 - 벌칙 강성의 계수는 접촉 20, 붙임 1000이다 (`CONTACT_PENALTY_FACTORS`). 접촉에서 키우면 경계 근처의 압력이 흔들리고, 줄이면 더 파고든다.
 - 접촉의 적분점은 접촉면에서 요소가 작은 쪽에 놓는다. 큰 쪽에 놓으면 작은 요소가 덜 이어져 진동수가 0.8 %까지 낮아졌다.
+- 볼트의 해는 탄성 변위 v다. 조인 쪽의 진짜 변위는 v − δ × 축이다. δ는 볼트가 다른 부품이나 고정 면과 만나는 자리의 식에만 들어가므로 (`ContactRows.shifts`) 볼트의 요소는 바뀌지 않는다.
 - 마찰은 한도 τ = μp를 고정하고 푼 뒤 한도를 바꾸는 것을 되풀이한다 (보통 4번 안팎). 한도를 고정하면 접선 강성이 대칭이고 에너지가 아래로 볼록해서 지금의 풀이기와 걸음 찾기를 그대로 쓴다.
 - 0이 아닌 자리가 같은 행렬을 여러 번 분해하면 `elimination_plan`을 한 번 만들어 `factorize_stiffness`에 준다. 소거 순서 찾기가 분해 시간의 절반까지 든다.
 - 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.

@@ -4,6 +4,7 @@
 #   ∂u/∂t + ∇·(u_f u) = −∇p + ν ∇²u,   ∇·u_f = 0
 #
 # u (칸 중심, 3성분)는 운동량을 나른다. u_f (면 수직 속도)는 칸 속도를 면으로 보간한 뒤 투영해 발산이 0이다.
+# u_f는 단계마다 새로 만들지 않고 이어 간다: 칸 속도의 변화량만 면으로 옮긴다 (`advance_face_velocity!`, 작업 107c).
 # 대류는 u_f로 나르므로 질량이 정확히 보존된다. 칸 속도는 면 압력 기울기의 평균으로 보정한다 (근사 투영).
 
 """
@@ -36,6 +37,8 @@ mutable struct OctreeFlowSimulation{S <: ConvectionScheme}
     corrected::Matrix{Float64}
     face_flux::Matrix{Float64}
     gradient::Array{Float64, 3}
+    face_velocity_start::Vector{Float64}
+    face_velocity_predicted::Vector{Float64}
     potential_predictor::Vector{Float64}
     potential_corrector::Vector{Float64}
     source::Vector{Float64}
@@ -83,10 +86,10 @@ function OctreeFlowSimulation(mesh::OctreeFlowMesh, boundaries::DomainBoundaries
     poisson = OctreePoisson(mesh, face_fraction)
     simulation = OctreeFlowSimulation(mesh, boundaries, Float64(nu), Float64(density), scheme,
         u, zeros(faces), zeros(cells), fraction, moment, face_fraction, shape !== nothing, shape, poisson,
-        zeros(cells, 3), zeros(cells, 3), zeros(cells, 3), zeros(faces, 3), zeros(cells, 3, 3),
+        zeros(cells, 3), zeros(cells, 3), zeros(cells, 3), zeros(faces, 3), zeros(cells, 3, 3), zeros(faces), zeros(faces),
         zeros(cells), zeros(cells), zeros(cells),
         0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0)
-    apply_octree_bdim!(simulation, simulation.u, 0.0)
+    apply_octree_bdim!(simulation, simulation.u, 1.0)
     interpolate_face_velocity!(simulation, simulation.u, 0.0)
     project_octree!(simulation, simulation.potential_predictor, 1.0)
     return simulation
@@ -141,6 +144,9 @@ function boundary_face_info(simulation::OctreeFlowSimulation, f::Integer)
     outward = is_lower ? -1 : 1
     return (inside, condition, outward)
 end
+
+# BDIM을 한 단계에 모두 거는 기준 CFL (`wall_share`).
+const WALL_CFL = 0.5
 
 # 면 평균에 쓰는 2점 Gauss 좌표 (면 반폭 단위): ±1/√3. 방향마다 3차식까지 정확하다.
 const FACE_GAUSS_POINT = 1 / sqrt(3.0)
@@ -296,11 +302,12 @@ function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
 end
 
 """
-    apply_octree_bdim!(simulation, u, t) -> u
+    apply_octree_bdim!(simulation, u, share) -> u
 
-칸 중심 BDIM: u = μ₀ u* + μ₁ n · ∇u* (정지한 몸, V = 0). ∇u*는 Green–Gauss 기울기다.
+칸 중심 BDIM: B(u) = μ₀ u + μ₁ n · ∇u (정지한 몸, V = 0). ∇u는 Green–Gauss 기울기다.
+한 단계에 B를 다 걸지 않고 몫 `share` (0보다 크고 1 이하)만 건다: u ← (1 − s) u + s B(u). 몫은 `wall_share`가 정한다.
 """
-function apply_octree_bdim!(simulation::OctreeFlowSimulation, u, t::Real)
+function apply_octree_bdim!(simulation::OctreeFlowSimulation, u, share::Real)
     if !simulation.has_body
         return u
     end
@@ -316,7 +323,7 @@ function apply_octree_bdim!(simulation::OctreeFlowSimulation, u, t::Real)
             for e in 1:3
                 value += simulation.first_moment[c, e] * gradient[c, d, e]
             end
-            simulation.corrected[c, d] = value
+            simulation.corrected[c, d] = (1 - share) * u[c, d] + share * value
         end
     end
     for c in 1:cell_count(simulation.mesh)
@@ -327,6 +334,18 @@ function apply_octree_bdim!(simulation::OctreeFlowSimulation, u, t::Real)
         end
     end
     return u
+end
+
+"""
+    wall_share(simulation, dt) -> Float64
+
+한 단계에 거는 BDIM의 몫 s = min(1, dt / τ). τ는 CFL 0.5일 때의 시간 간격이다.
+정상 상태에서는 dt · (흐름의 변화율) = s (u − B(u))이다. s가 dt에 비례하면 두 변의 dt가 지워져
+벽 근처의 속도가 시간 간격과 무관하다. s = 1로 고정하면 dt가 작을수록 전이층이 더 깎여 몸이 두꺼워진다.
+"""
+function wall_share(simulation::OctreeFlowSimulation, dt::Real)
+    wall_time = stable_time_step(simulation) * WALL_CFL / simulation.cfl
+    return min(1.0, dt / wall_time)
 end
 
 """
@@ -367,6 +386,39 @@ function interpolate_face_velocity!(simulation::OctreeFlowSimulation, u, t::Real
                 simulation.face_velocity[f] -= outward * net_outflow / outflow_area
             end
         end
+    end
+    return simulation
+end
+
+"""
+    advance_face_velocity!(simulation, u, t, dt)
+
+투영 전의 면 속도를 지난 단계의 면 속도에서 이어 간다:
+
+    u_f = u_fⁿ + avg(u − uⁿ) + θ [avg(uⁿ) − u_fⁿ],   θ = min(1, Δt (U/d_f + ν/d_f²))
+
+avg는 거리 가중 면 보간, uⁿ과 u_fⁿ은 단계 시작의 값 (`u_start`, `face_velocity_start`), U는 기준 속도다.
+단계마다 u_f = avg(u)로 새로 만들면 몸 근처 칸 속도의 발산이 Δt와 무관한 크기로 되풀이해 들어온다.
+이를 지우는 압력은 1/Δt에 비례해 커져서, 정상 해와 힘이 시간 간격에 따라 달라진다.
+θ 항은 면 속도와 칸 속도가 멀어지지 않게 당긴다. Δt에 비례하므로 정상 해를 Δt에 묶지 않는다.
+경계 면은 `interpolate_face_velocity!`의 값 (경계 조건)이다.
+"""
+function advance_face_velocity!(simulation::OctreeFlowSimulation, u, t::Real, dt::Real)
+    mesh = simulation.mesh
+    interpolate_face_velocity!(simulation, u, t)
+    for f in 1:face_count(mesh)
+        lower = mesh.face_lower[f]
+        upper = mesh.face_upper[f]
+        if lower == 0 || upper == 0
+            continue
+        end
+        axis = mesh.face_axis[f]
+        weight = face_interpolation_weight(mesh, f)
+        start_average = weight * simulation.u_start[lower, axis] + (1 - weight) * simulation.u_start[upper, axis]
+        start = simulation.face_velocity_start[f]
+        distance = mesh.face_distance[f]
+        pull = min(1.0, dt * (simulation.reference_velocity / distance + simulation.nu / distance^2))
+        simulation.face_velocity[f] = start + (simulation.face_velocity[f] - start_average) + pull * (start_average - start)
     end
     return simulation
 end
@@ -450,19 +502,21 @@ end
 
 한 시간 간격 (균일 격자 `step!`과 같은 Heun 순서):
 
-1. 예측: u* = u⁰ + dt r(u⁰), BDIM, 면 보간, 투영 (φ₁ ≈ dt p)
-2. 보정: u = ½(u* + B(u⁰ + dt r(u*))), 면 보간, 투영 (φ₂ ≈ dt p / 2)
+1. 예측: u* = u⁰ + dt r(u⁰), BDIM, 면 속도 이어 가기, 투영 (φ₁ ≈ dt p)
+2. 보정: u = ½(u* + B(u⁰ + dt r(u*))), 면 속도도 같은 평균, 투영 (φ₂ ≈ dt p / 2)
 3. p = 2 φ₂ / dt
 """
 function step!(simulation::OctreeFlowSimulation; dt::Real=stable_time_step(simulation))
     next_time = simulation.time + dt
     simulation.last_poisson_iterations = 0
     simulation.u_start .= simulation.u
+    simulation.face_velocity_start .= simulation.face_velocity
+    share = wall_share(simulation, dt)
     # 1. 예측
     octree_momentum_rhs!(simulation.rhs, simulation, simulation.u_start, simulation.time)
     @. simulation.u = simulation.u_start + dt * simulation.rhs
-    apply_octree_bdim!(simulation, simulation.u, next_time)
-    interpolate_face_velocity!(simulation, simulation.u, next_time)
+    apply_octree_bdim!(simulation, simulation.u, share)
+    advance_face_velocity!(simulation, simulation.u, next_time, dt)
     # 초기 추정값: 지난 단계의 φ₁ (φ₁/dt는 2φ₂/dt와 조금 달라, 지난 압력에서 시작하면 반복이 두 배 든다)
     if simulation.steps == 0
         simulation.potential_predictor .= 0.0
@@ -470,13 +524,15 @@ function step!(simulation::OctreeFlowSimulation; dt::Real=stable_time_step(simul
         simulation.potential_predictor .*= dt / simulation.last_dt
     end
     project_octree!(simulation, simulation.potential_predictor, 1.0)
+    simulation.face_velocity_predicted .= simulation.face_velocity
     # 2. 보정
     octree_momentum_rhs!(simulation.rhs, simulation, simulation.u, next_time)
     predicted = copy(simulation.u)
     @. simulation.u = simulation.u_start + dt * simulation.rhs
-    apply_octree_bdim!(simulation, simulation.u, next_time)
+    apply_octree_bdim!(simulation, simulation.u, share)
+    advance_face_velocity!(simulation, simulation.u, next_time, dt)
     @. simulation.u = 0.5 * (predicted + simulation.u)
-    interpolate_face_velocity!(simulation, simulation.u, next_time)
+    @. simulation.face_velocity = 0.5 * (simulation.face_velocity_predicted + simulation.face_velocity)
     simulation.potential_corrector .= simulation.pressure .* (dt / 2)
     project_octree!(simulation, simulation.potential_corrector, 1.0)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt
@@ -510,19 +566,16 @@ end
     run_until_steady!(simulation::OctreeFlowSimulation; end_time, steady_tolerance=1e-5, length_scale=1.0,
                       check_every=20, monitor=nothing) -> NamedTuple
 
-균일 격자 `run_until_steady!`와 같은 판정: check_every 단계 사이의 변화 max|Δu|/Δt · L/U² < steady_tolerance.
+끝 시각은 한 단계 안에서 넘을 수 있다. 균일 격자 `run_until_steady!`와 같은 판정: check_every 단계 사이의 변화 max|Δu|/Δt · L/U² < steady_tolerance.
 """
 function run_until_steady!(simulation::OctreeFlowSimulation; end_time::Real, steady_tolerance::Real=1e-5,
                            length_scale::Real=1.0, check_every::Integer=20, monitor=nothing)
     residual = Inf
     snapshot = copy(simulation.u)
     snapshot_time = simulation.time
-    while simulation.time < end_time
-        dt = min(stable_time_step(simulation), end_time - simulation.time)
-        if dt <= 1e-14 * max(1.0, end_time)
-            break
-        end
-        step!(simulation; dt=dt)
+    while simulation.time < end_time - 1e-12 * max(1.0, end_time)
+        # 마지막 단계도 줄이지 않는다: 압력은 φ/Δt라서 Δt를 갑자기 줄이면 그 단계의 압력과 힘이 튄다.
+        step!(simulation)
         if simulation.steps % check_every == 0
             change = maximum(abs.(simulation.u .- snapshot))
             elapsed = simulation.time - snapshot_time

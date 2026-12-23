@@ -4,12 +4,14 @@
 """
     ContactCaseResult
 
-- `solution`: 마지막 격자의 접촉 해 (`ContactSolution`).
+- `solution`: 마지막 격자, 마지막 하중 단계의 접촉 해 (`ContactSolution`).
+- `history`: 마지막 격자의 모든 하중 단계와 볼트의 축력 (`ContactHistory`).
 - `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
 - `decisions`: 설정 판단 기록.
 """
 struct ContactCaseResult
     solution::ContactSolution
+    history::ContactHistory
     displacement_change::Float64
     decisions::NuriCore.DecisionLog
 end
@@ -54,7 +56,14 @@ const BONDED_TENSION_SHARE = 0.1
 - `gap_tolerance`: 이보다 작은 틈과 겹침은 0으로 본다 (m 또는 `"auto"`). 자동: 작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배.
 - `penalty_factor`: 벌칙 강성의 계수 (`CONTACT_PENALTY_FACTORS`).
 
-`[analysis]`: `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
+`[[bolt]]`: 볼트를 조인 뒤에 하중을 준다 (`solve_contact_history`).
+- `part`: 볼트인 부품의 이름. `force`: 조이는 힘 (N, 볼트의 축력).
+- `axis`: 볼트 축의 방향 (`[x, y, z]` 또는 `"auto"`). 자동: 볼트가 닿은 면의 법선에서 찾는다.
+- `section_point`: 볼트를 자를 면 위의 점 (m, `[x, y, z]` 또는 `"auto"`). 자동: 볼트를 잡는 두 자리의 가운데.
+볼트 부품의 변위는 볼트가 늘어난 것만 담는다. 조인 길이 (너트가 나사를 따라 간 길이)는 따로 알린다.
+
+`[analysis]`: `load_factors` (하중에 차례로 곱할 값, 기본 `[1.0]`. 예: `[1.0, 0.0]`은 하중을 주었다가 뺀다. 마찰의 미끄러짐이 이어진다),
+`find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
 `[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 300000).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
@@ -74,12 +83,16 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     assembly = assembly_case!(log, params, max_dofs)
     function solution_with(sizes_m)
         parts, pairs, step_log = build_assembly(assembly, sizes_m)
-        return solve_contact(parts, pairs), step_log
+        bolts = bolt_sections!(step_log, assembly, parts, pairs)
+        return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
     end
 
-    solution, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
+    history, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
     append!(log.decisions, step_log.decisions)
+    solution = last(history.steps)
     record_contact_decisions!(log, solution, assembly.requests)
+    record_motion_warnings!(log, history.steps)
+    record_bolt_decisions!(log, history)
     record_size_check!(log, part_sizes_text(solution.parts), "최대 변위가", change, tolerance, any(assembly.adjustable))
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
@@ -87,7 +100,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
             write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
-    return ContactCaseResult(solution, change, log)
+    return ContactCaseResult(solution, history, change, log)
 end
 
 # 부품마다 쓰는 파일의 이름: "이름.vtk"의 1번 부품은 "이름_1.vtk".
@@ -108,10 +121,19 @@ struct ContactRequest
     is_found::Bool
 end
 
-# 케이스 파일의 조립품: 부품, 찾을 접촉, 부품마다의 처음 요소 크기와 그것을 바꿔도 되는지.
+# 케이스 파일의 볼트 하나. `axis`와 `section_point`가 없으면 접촉에서 찾는다.
+struct BoltRequest
+    part::Int
+    force_n::Float64
+    axis::Union{Nothing, Point3}
+    section_point::Union{Nothing, Point3}
+end
+
+# 케이스 파일의 조립품: 부품, 찾을 접촉, 볼트, 부품마다의 처음 요소 크기와 그것을 바꿔도 되는지.
 struct AssemblyCase
     parts::Vector{PartCase}
     requests::Vector{ContactRequest}
+    bolts::Vector{BoltRequest}
     sizes_m::Vector{Float64}
     adjustable::Vector{Bool}
 end
@@ -122,7 +144,7 @@ function assembly_case!(log::NuriCore.DecisionLog, params::AbstractDict, max_dof
     sizes_m = sizes_within_dofs([part.shape for part in parts], [part.element_size_m for part in parts], adjustable, max_dofs)
     # 접촉을 찾는 거리는 처음 요소 크기로 정한다. 요소를 줄여도 같은 면을 잇는다.
     requests = contact_requests!(log, params, get(params, "analysis", Dict{String, Any}()), parts, sizes_m)
-    return AssemblyCase(parts, requests, sizes_m, adjustable)
+    return AssemblyCase(parts, requests, bolt_requests(params, [part.name for part in parts]), sizes_m, adjustable)
 end
 
 # 정한 요소 크기로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
@@ -141,15 +163,58 @@ function build_assembly(assembly::AssemblyCase, sizes_m)
     return parts, pairs, log
 end
 
+# 하중에 차례로 곱할 값.
+load_factors_of(analysis) = Float64.(get(analysis, "load_factors", [1.0]))
+
+function bolt_requests(params, names)
+    requests = BoltRequest[]
+    optional_vector(entry, key) = NuriCore.is_auto_value(get(entry, key, "auto")) ? nothing : point3(entry[key])
+    for (index, entry) in enumerate(get(params, "bolt", Any[]))
+        part = part_number(required_entry(entry, "part", "bolt $(index)"), names)
+        if any(request -> request.part == part, requests)
+            throw(ArgumentError("bolt $(index): part $(repr(names[part])) is already listed"))
+        end
+        force_n = Float64(required_entry(entry, "force", "bolt $(index)"))
+        push!(requests, BoltRequest(part, force_n, optional_vector(entry, "axis"), optional_vector(entry, "section_point")))
+    end
+    return requests
+end
+
+# 볼트마다 축과 자를 자리를 정하고, 자동으로 정한 값을 적는다.
+function bolt_sections!(log, assembly::AssemblyCase, parts, pairs)
+    sections = BoltSection[]
+    for request in assembly.bolts
+        name = "bolt.$(parts[request.part].name)"
+        section = bolt_section(parts, pairs, request.part; force_n=request.force_n, axis=request.axis, section_point=request.section_point)
+        if request.axis === nothing
+            push!(log, NuriCore.SettingDecision("$(name).axis", round.(section.axis; sigdigits=6), :auto, "볼트가 닿은 면의 법선이 고르게 놓인 가운데 축"))
+        end
+        if request.section_point === nothing
+            push!(log, NuriCore.SettingDecision("$(name).section", section.position_m, :auto,
+                "축 방향 좌표 (m). 볼트를 축 방향으로 잡는 자리 사이의 가장 긴 구간의 가운데에서 잘라 당김"))
+        end
+        push!(sections, section)
+    end
+    if !isempty(sections) && all(pair -> pair.kind == :bonded, pairs)
+        push!(log, NuriCore.SettingDecision("bolt.joint", "bonded", :auto,
+            "경고: 모든 부품이 붙어 있어서 조인 힘이 이음을 버티게 하지 않음. 볼트가 누르는 부품 사이의 [[contact]]를 " *
+            "type = \"friction\"이나 \"frictionless\"로 적어야 함"))
+    end
+    return sections
+end
+
 part_sizes_text(parts::Vector{SolidPart}) = join(["$(part.name) $(element_size_text(part.problem.mesh))" for part in parts], ", ")
 
 total_dofs(solution::ContactSolution) = sum(part -> dof_count(part.problem), solution.parts)
 
 largest_part_displacement(solution::ContactSolution) = maximum(part -> max_displacement(part)[1], solution.solutions)
 
-function displacement_change(coarse::ContactSolution, fine::ContactSolution)
-    largest_m = largest_part_displacement(fine)
-    return largest_m > 0 ? abs(largest_part_displacement(coarse) / largest_m - 1) : 0.0
+total_dofs(history::ContactHistory) = total_dofs(first(history.steps))
+
+# 하중 단계마다 최대 변위의 차이 가운데 가장 큰 것 / 모든 단계의 최대 변위.
+function displacement_change(coarse::ContactHistory, fine::ContactHistory)
+    coarse_m, fine_m = largest_part_displacement.(coarse.steps), largest_part_displacement.(fine.steps)
+    return maximum(fine_m) > 0 ? maximum(abs, coarse_m .- fine_m) / maximum(fine_m) : 0.0
 end
 
 # 부품의 형상과 표를 모은다. 조립품의 입체가 먼저이고, 자기 형상이 있는 [[part]]가 뒤에 온다.
@@ -404,18 +469,39 @@ function record_contact_decisions!(log, solution::ContactSolution, requests)
                 "경고: 미끄러진 길이가 요소보다 김. 접촉 해석은 처음 자리에서 마주 보던 점끼리만 밀므로 결과가 틀릴 수 있음"; estimate=summary.max_slip_m))
         end
     end
-    for (part, part_solution, ratio) in zip(parts, solution.solutions, solution.spring_force_ratio)
-        if ratio > LOOSE_PART_RATIO
+    return log
+end
+
+# 하중 단계 가운데 하나라도 부품이 빠져나가거나 많이 돌면 알린다 (부품마다 한 번).
+function record_motion_warnings!(log, steps::Vector{ContactSolution})
+    warned = Set{String}()
+    for solution in steps, (part, part_solution, ratio) in zip(solution.parts, solution.solutions, solution.spring_force_ratio)
+        if part.name in warned
+            continue
+        elseif ratio > LOOSE_PART_RATIO
             push!(log, NuriCore.SettingDecision("result.loose_part", part.name, :auto,
                 "경고: 고정, 접촉, 마찰이 막지 못하는 방향으로 부품이 움직임. 이 결과의 변위는 쓸 수 없음. " *
                 "마찰만으로 버티는 부품이면 하중이 마찰의 한도를 넘은 것임. 아니면 [[fixed]]나 [[contact]]를 더해야 함"; estimate=ratio))
+            push!(warned, part.name)
             continue
         end
         rotation_rad, _ = linear_kinematics_extremes(part_solution)
         if rotation_rad > SMALL_ROTATION_LIMIT_RAD
+            push!(warned, part.name)
             push!(log, NuriCore.SettingDecision("result.large_rotation", part.name, :auto,
                 "경고: 최대 회전 $(round(rad2deg(rotation_rad); sigdigits=2))°. 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있음"; estimate=rotation_rad))
         end
+    end
+    return log
+end
+
+function record_bolt_decisions!(log, history::ContactHistory)
+    parts = first(history.steps).parts
+    for (bolt, section) in enumerate(history.bolts)
+        loaded_n = [forces[bolt] for forces in history.bolt_forces_n[2:end]]
+        lowest_n, highest_n = extrema(loaded_n)
+        push!(log, NuriCore.SettingDecision("bolt.$(parts[section.part].name).loaded_force", loaded_n[end], :auto,
+            "N. 조인 힘 $(round(section.force_n; sigdigits=5)) N이 하중 때문에 $(round(lowest_n; sigdigits=5))~$(round(highest_n; sigdigits=5)) N이 됨"))
     end
     return log
 end
@@ -438,6 +524,12 @@ function solid3d_contact_summary(result::ContactCaseResult)
         stress_pa, stress_point = largest_von_mises(part_solution)
         push!(lines, "  $(part.name): max displacement $(number(displacement_m)) m at $(point_text_m(displacement_point)) m, " *
                      "max von Mises stress $(number(stress_pa)) Pa at $(point_text_m(stress_point)) m")
+    end
+    history = result.history
+    for (bolt, section) in enumerate(history.bolts)
+        forces_text = join(["$(number(factor)): $(number(forces[bolt]))" for (factor, forces) in zip(history.load_factors, history.bolt_forces_n)], ", ")
+        push!(lines, "Bolt $(solution.parts[section.part].name): axis ($(join(number.(section.axis), ", "))), shortening $(number(history.shortenings_m[bolt])) m, " *
+                     "axial force by load factor (0부터 시작: 조인 직후) {$(forces_text)} N")
     end
     push!(lines, "Contacts (힘: 앞 부품이 뒤 부품을 미는 힘. 접촉 끝 모서리의 최대 압력은 요소를 줄이면 커질 수 있음):")
     for summary in solution.contacts
