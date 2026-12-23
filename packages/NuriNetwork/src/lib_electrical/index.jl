@@ -463,3 +463,8 @@ include("transformers_three_phase.jl")
 include("case_registry_311p.jl")
 
 export TwoWindingTransformerThreePhase
+
+# 작업 311q: Three-Winding Transformer (Three-Phase) (같은 파일 transformers_three_phase.jl).
+include("case_registry_311q.jl")
+
+export ThreeWindingTransformerThreePhase
