@@ -13,6 +13,8 @@
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
 - `shell`: `open`, `thickness_mm`.
+- `import`: `path` (절대 경로). `build_model`이 `faces` (면 번호 순서의 넓이와 중심)를 더한다.
+- `remove`: `faces`.
 - `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
 - `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
 """
@@ -22,19 +24,35 @@ struct BuildPlan
 end
 
 """
-    plan_model(model) -> BuildPlan
+    plan_model(model; find_file=find_step_file) -> BuildPlan
 
 모든 치수를 계산하고 검사한다. 형상 엔진이 없어도 된다.
+`find_file`은 모델에 적힌 STEP의 경로를 절대 경로로 바꾸는 함수다.
 """
-function plan_model(model::CadModel)
+function plan_model(model::CadModel; find_file=find_step_file)
     steps = Dict{String, Any}[]
     for feature in model.features
         step = plan_feature(Val(Symbol(feature["type"])), feature, model, isempty(steps))
         step["id"] = feature["id"]
         step["type"] = feature["type"]
+        if step["type"] == "import"
+            step["path"] = find_file(step["path"], place(feature, "step"))
+        end
         push!(steps, step)
     end
     return BuildPlan(model.name, steps)
+end
+
+"""
+    find_step_file(path, where) -> String
+
+지금 폴더에서 본 STEP 파일의 절대 경로. 없으면 `where`의 자리를 담은 `ModelError`를 던진다.
+"""
+function find_step_file(path::AbstractString, where::AbstractString)
+    if !isfile(path)
+        throw(ModelError("no_file", "no STEP file at $(repr(path))"; where=where, hint="The path starts at the project folder ($(pwd()))."))
+    end
+    return abspath(path)
 end
 
 place(feature, key) = "feature.$(feature["id"]).$(key)"
@@ -299,6 +317,26 @@ function plan_feature(::Val{:shell}, feature, model::CadModel, is_first::Bool)
                              "thickness_mm" => positive_length_mm(feature["thickness"], model, place(feature, "thickness")))
 end
 
+function plan_feature(::Val{:import}, feature, model::CadModel, is_first::Bool)
+    where = place(feature, "step")
+    if !is_first
+        throw(ModelError("import_first", "a STEP file can only be the first feature"; where="feature.$(feature["id"])"))
+    end
+    if !isa(feature["step"], AbstractString) || lowercase(splitext(feature["step"])[2]) ∉ (".step", ".stp")
+        throw(ModelError("bad_value", "expected the path of a .step or .stp file, got $(repr(feature["step"]))"; where=where))
+    end
+    return Dict{String, Any}("path" => String(feature["step"]))
+end
+
+function plan_feature(::Val{:remove}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "faces")
+    if !isa(feature["faces"], AbstractVector) || isempty(feature["faces"])
+        throw(ModelError("bad_value", "`faces` needs a list of face names"; where=where))
+    end
+    return Dict{String, Any}("faces" => [face_name(entry, where) for entry in feature["faces"]])
+end
+
 function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
     count = plain_number(feature["count"], model, place(feature, "count"))
@@ -377,6 +415,6 @@ end
 
 function reject_first(feature, is_first::Bool)
     if is_first
-        throw(ModelError("first_feature", "the first feature must be an extrude or a revolve"; where="feature.$(feature["id"])"))
+        throw(ModelError("first_feature", "the first feature must be an extrude, a revolve or an import"; where="feature.$(feature["id"])"))
     end
 end

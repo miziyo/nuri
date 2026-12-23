@@ -30,7 +30,8 @@ function model_mesh(project::Project, full)
     step = splitext(NuriOperations.shown_path(project, full))[1] * ".step"
     is_built = isfile(NuriOperations.project_path(project, step))
     shapes = is_built ? [stored_mesh(project, "", Dict{String, Any}("step" => step))] : JsonRecord[]
-    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step, "shapes" => shapes)
+    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step,
+                  "imports" => NuriOperations.imported_paths(project, file_text(full)), "shapes" => shapes)
 end
 
 function stored_mesh(project::Project, name, table)
