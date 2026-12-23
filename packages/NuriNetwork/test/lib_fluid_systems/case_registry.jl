@@ -194,6 +194,8 @@ end
             "kinematic_viscosity_m2_s" => 1e-5, "bulk_modulus_Pa" => 1e9))
         @test fluid_case_same(sh_fluid, HydraulicFluidSH(; density_kg_m3=900, kinematic_viscosity_m2_s=1e-5,
             bulk_modulus_Pa=1e9))
+        table_fluid = from_case(Dict("type" => "hydraulic_fluid_sh", "fluid" => 15, "temperature_C" => 40))
+        @test fluid_case_same(table_fluid, HydraulicFluidSH(; fluid=15, temperature_C=40))
         jet = from_case(Dict("type" => "jet_pump_tl", "nozzle_area_m2" => 2e-4))
         @test fluid_case_same(jet, JetPumpTL(; nozzle_area_m2=2e-4))
         pipe = from_case(Dict("type" => "partially_filled_pipe_il", "length_m" => 2, "initial_level_m" => 0.5))

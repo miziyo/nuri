@@ -35,6 +35,7 @@ include("three_zone_pipe_2p.jl")
 include("sh_pumps_motors.jl")
 include("sh_cylinders.jl")
 include("sh_low_pressure.jl")
+include("sh_fluid_properties.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -84,7 +85,7 @@ export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSi
 export SHPipe, HydraulicResistivePipeLP, HydraulicResistivePipeLPVariableElevation, HydraulicPipeLP,
     HydraulicPipeLPVariableElevation, HydraulicPipeline, HydraulicSegmentedPipeLP, HydraulicSegmentedPipeline,
     HydraulicRotatingPipe, SHTank, HydraulicConstantHeadTank, HydraulicTank, SHVerticalPipe,
-    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_pipe_tube_drop, sh_pipe_elevation_head,
+    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_fluid_names, sh_fluid_properties, sh_pipe_tube_drop, sh_pipe_elevation_head,
     rotating_pipe_pressure, rotating_pipe_flow, tank_level, tank_port_pressure, vertical_pipe_friction,
     vertical_pipe_minimum_level
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
