@@ -176,13 +176,16 @@ function compare()
     for record in csv_records()
         outputs, result = simulate_record(record)
         tag = record["tag"]
-        heat_error = max(abs(outputs[1] - record["PS3"]), 1e3 * abs(outputs[2] - record["PS4"])) /
-            max(abs(record["PS3"]), 1e3)
-        @printf("  %-34s Q %.4e  E %.4e  rel %.2e\n", tag, outputs[1], outputs[2], heat_error)
+        heat_error = abs(outputs[1] - record["PS3"]) / max(abs(record["PS3"]), 1e3)
+        # 비산 증발 E는 따로 잰다 (Q 척도로 나누면 E가 0이어도 통과한다). 바닥 1e-3 kg/s.
+        evaporation_error = abs(outputs[2] - record["PS4"]) / max(abs(record["PS4"]), 1e-3)
+        @printf("  %-34s Q %.4e  E %.4e  rel Q %.2e  E %.2e\n", tag, outputs[1], outputs[2], heat_error,
+            evaporation_error)
         if heat_error > worst[:heat][1]
             worst[:heat] = (heat_error, tag)
         end
         @test heat_error <= get(KNOWN_HEAT_LIMITS, tag, HEAT_LIMIT)
+        @test evaporation_error <= get(KNOWN_HEAT_LIMITS, tag, HEAT_LIMIT)
         if tag == "output_power"
             @test abs(outputs[3] / record["RPS5"] - 1) <= FAN_POWER_LIMIT
         end
