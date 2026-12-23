@@ -1,6 +1,6 @@
-# 135 예제: L자 브래킷. 치수는 [parameters]에서 바꾼다.
+# 150 예제: L자 브래킷. 치수는 [parameters]에서 바꾼다.
 # 만들기: julia --project=. bin/nuri.jl model build examples/cad/bracket.toml
-# 치수 바꾸기: julia --project=. bin/nuri.jl model set examples/cad/bracket.toml length "120 mm"
+# 치수 바꾸기: julia --project=. bin/nuri.jl parameter set examples/cad/bracket.toml length "120 mm"
 [model]
 name = "bracket"
 

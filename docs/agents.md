@@ -1,0 +1,80 @@
+# 에이전트로 Nuri 쓰기
+
+Codex, Claude, agy 같은 에이전트가 Nuri를 조작하는 방법이다. 저장소의 코드를 읽을 필요가 없다. 사람이 명령줄에서 써도 된다.
+
+## 차례
+
+형상부터 만들려면 `docs/cad.md`의 차례를 먼저 따른다.
+
+1. `solver list`로 풀 수 있는 해석을 본다.
+2. `solver describe <솔버>`로 케이스에 적을 키, 단위, 기본값, 예제를 본다.
+3. `shape inspect <파일>`로 형상의 크기와 면 번호, 면 이름을 본다.
+4. `case create`로 케이스 파일을 쓴다. 답에 검사 결과 (`check`)가 들어 있다.
+5. 문제가 있으면 `case edit`로 고친다.
+6. `run start`로 풀이를 시작한다. 바로 실행 번호를 받는다.
+7. `run status <번호> --wait-s 30`을 되풀이해 끝나기를 기다린다.
+8. `result read <번호>`로 값과 단위, 경고, 툴이 정한 설정과 이유를 읽는다. 경고는 사용자에게 꼭 알린다.
+
+```
+julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl solver describe solid3d_static
+julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl shape inspect plate.step
+julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
+```
+
+명령을 친 폴더가 프로젝트 폴더다. 다른 폴더를 쓰려면 `--project <폴더>`를 붙인다. 조작은 이 폴더 안의 파일만 읽고 쓴다.
+
+## 조작
+
+`nuri.jl operations`가 모든 조작을 보이고, `nuri.jl <대상> <동작> --help`가 입력 칸을 보인다.
+
+| 조작 | 하는 일 | 바꾸는 것 |
+|---|---|---|
+| `solver_list`, `solver_describe` | 솔버와 케이스 키 | 없음 |
+| `block_list`, `block_describe` | 1D 블록과 회로망 부품 | 없음 |
+| `shape_inspect` | STEP, STL, 케이스의 형상: 크기, 부피, 면 | 없음 |
+| `feature_describe` | CAD 모델에 쓸 수 있는 작업과 예제 (`docs/cad.md`) | 없음 |
+| `model_create`, `parameter_set`, `feature_set`, `feature_remove` | CAD 모델을 쓰고, 치수와 작업을 고친다 | 모델 파일 |
+| `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
+| `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
+| `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
+| `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
+| `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
+| `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
+| `run_status`, `run_list` | 풀이의 상태 | 없음 |
+| `result_read` | 결과 | 없음 |
+
+- 답은 JSON이다. 실패하면 표준 오류에 `{"error": {"code", "message", "where", "hint"}}`가 나오고 종료 코드가 1이다. `code`는 바뀌지 않는 이름이다.
+- 복잡한 입력은 `--input '{"path": …}'`나 `--input -` (표준 입력)로 준다.
+
+## 케이스 파일이 원본이다
+
+- 케이스 파일은 TOML이고 단위는 모두 SI다. 사람이 편집기로 고쳐도 된다.
+- `revision`은 내용의 지문이다. `case_edit`에는 읽었을 때의 `revision`을 준다. 그 뒤에 다른 쪽이 고쳤으면 `conflict` 오류가 나고 파일은 그대로다.
+- 고치기는 주석과 순서를 지킨다. 경로의 목록 번호는 1부터다.
+
+```json
+[
+  {"set": "mesh.element_size", "value": 0.002},
+  {"append": "load", "value": {"faces": [6], "pressure": -1e8}},
+  {"remove": "load[1]"}
+]
+```
+
+- 고치기 전의 내용은 `.nuri/history/`에 남는다 (케이스마다 200개까지). `case_undo`가 하나씩 되돌린다. 마지막 고치기 뒤에 다른 프로그램이 파일을 바꿨으면 되돌리지 않는다.
+
+## 케이스 검사
+
+- 잡는 것: 모르는 키 (맞는 이름을 알려 준다), 빠진 키, 함께 쓸 수 없는 키, 값의 종류·개수·범위, 고를 수 없는 값, 없는 형상 파일, 없는 면 번호와 이름.
+- 키 표가 있는 솔버: `solid3d_static`, `solid3d_modal`, `solid3d_harmonic`, `solid3d_contact`, `heat3d_steady`, `heat3d_transient`, `flow3d`. 다른 솔버는 `keys_checked`가 `false`다. 틀린 키를 솔버가 조용히 무시할 수 있다.
+- 검사를 통과해도 풀이가 실패할 수 있다. 예를 들어 고정이 모자란 구조는 풀이를 시작한 뒤에 안다.
+
+## 풀이
+
+- 풀이는 따로 켠 프로세스에서 돈다. 에이전트가 꺼져도 계속 돈다.
+- 실행 폴더 `runs/<번호>/`에 `case.toml` (풀 때의 사본), `status.json`, `result.json`, `log.txt`, `fields/`가 있다. `[output]`에 적은 파일은 이름만 지켜 `fields/`에 쓴다.
+- 여러 개를 함께 돌릴 수 있지만 서로 느려진다.
+- 아직 없는 것: 풀이가 얼마나 남았는지. `run_status`는 걸린 시간만 보인다.
+
+## 조작 더하기
+
+다른 패키지는 `NuriOperations.register_operation!`으로 조작을 더한다. 이름은 `대상_동작`이다. 명령줄 (그리고 MCP)은 등록표를 읽어 저절로 만들어진다. 솔버에 새 케이스 키를 더하면 `packages/NuriOperations/src/schema_*.jl`에도 더한다. 빠뜨리면 시험 "솔버가 읽는 키가 키 표에 모두 있다"가 알려 준다.

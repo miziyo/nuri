@@ -1,10 +1,11 @@
-# 135. CAD 만들기: 부품 5개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
+# 150. CAD 만들기: 부품 5개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
 # 형상 엔진 (OpenCASCADE)은 저장소에 없다. 환경 변수 NURI_CAD_PYTHON이 없으면 돌리지 않고, 돌리지 않았다고 적는다.
 module CadBenchmark
 
 using NuriCAD
 using Printf
 using Random
+using TOML
 using Test
 
 const EXAMPLES = joinpath(dirname(@__DIR__), "examples", "cad")
@@ -54,10 +55,11 @@ function random_bracket(number, directory, engine)
     width = pick(40, 120)
     bolt = pick(3, 11)
     path = joinpath(directory, "bracket_$(number).toml")
-    cp(joinpath(EXAMPLES, "bracket.toml"), path)
+    table = TOML.parsefile(joinpath(EXAMPLES, "bracket.toml"))
     for (name, value) in (("length", length_mm), ("height", height), ("width", width), ("thickness", thickness), ("bolt", bolt))
-        set_parameter!(path, name, "$(value) mm")
+        table["parameters"][name] = "$(value) mm"
     end
+    open(io -> TOML.print(io, table), path, "w")
     build = build_model(path; engine=engine)
     expected = bracket_volume_mm3(length=length_mm, height=height, width=width, thickness=thickness, bolt=bolt, radius=5)
     names_right = is_face_at(build, "body.side.toe", (length_mm, thickness / 2, width / 2)) &&
@@ -70,7 +72,7 @@ function random_bracket(number, directory, engine)
     return (volume_error=abs(build.volume_mm3 / expected - 1), names_right=names_right, face_order=face_order)
 end
 
-@testset "135. CAD 만들기" begin
+@testset "150. CAD 만들기" begin
     if isempty(get(ENV, "NURI_CAD_PYTHON", ""))
         println("CAD not run: NURI_CAD_PYTHON is not set (docs/cad.md)")
     else

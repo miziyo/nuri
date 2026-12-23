@@ -91,24 +91,6 @@ end
     @test caught_error(() -> read_model("no_such_file.toml"))[1] == "no_file"
 end
 
-@testset "치수 바꾸기" begin
-    mktempdir() do directory
-        features = replace(BLOCK, "\"20 mm\"" => "\"tall\"")
-        path = write_model(directory, features; parameters="# 높이\ntall = \"20 mm\"  # 바꿔도 되는 값\nother = \"1 mm\"")
-        before = read(path, String)
-        model = set_parameter!(path, "tall", "25 mm")
-        @test model.parameters["tall"] == Quantity(25, 1)
-        @test read(path, String) == replace(before, "tall = \"20 mm\"  #" => "tall = \"25 mm\"  #")
-        after = read(path, String)
-        # 틀린 값이면 파일을 바꾸지 않는다.
-        @test caught_error(() -> set_parameter!(path, "tall", "25"))[1] == "missing_unit"
-        @test caught_error(() -> set_parameter!(path, "tall", "-1 mm"))[1] == "not_positive"
-        @test caught_error(() -> set_parameter!(path, "wide", "25 mm"))[1] == "unknown_parameter"
-        @test read(path, String) == after
-        @test readdir(directory) == ["part.toml"]
-    end
-end
-
 @testset "작업 안내" begin
     for feature_type in feature_types()
         text = feature_description(feature_type.name)

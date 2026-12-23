@@ -1,4 +1,4 @@
-# 모델 파일 (TOML)을 읽고 검사한다. 치수를 바꿀 때는 그 줄만 고쳐 주석을 남긴다.
+# 모델 파일 (TOML)을 읽고 검사한다.
 
 """
     CadModel
@@ -47,6 +47,11 @@ function read_model(path::AbstractString)
     return model_from_text(read(path, String))
 end
 
+"""
+    model_from_text(text) -> CadModel
+
+모델 파일의 글을 읽는다. 오류는 `read_model`과 같다.
+"""
 function model_from_text(text::AbstractString)
     table = TOML.tryparse(text)
     if table isa TOML.ParserError
@@ -93,48 +98,4 @@ function checked_feature(entry, number::Integer, earlier::Vector{Dict{String, An
         end
     end
     return Dict{String, Any}(entry)
-end
-
-"""
-    set_parameter!(path, name, value) -> CadModel
-
-모델 파일의 `[parameters]`에서 `name`의 값만 바꾼다. 다른 줄과 주석은 그대로다.
-`value`는 `"90 mm"` 같은 식이나 숫자다. 고친 내용이 틀리면 파일을 바꾸지 않고 오류를 낸다.
-"""
-function set_parameter!(path::AbstractString, name::AbstractString, value::Union{Real, AbstractString})
-    read_model(path)
-    lines = split(read(path, String), "\n")
-    in_parameters = false
-    changed = false
-    # 이름 = "글자" 또는 숫자, 그 뒤의 빈칸과 주석은 남긴다.
-    pattern = Regex("^(\\s*" * name * "\\s*=\\s*)(\"[^\"]*\"|'[^']*'|[^\\s#]+)(.*)\$", "s")
-    for (index, line) in enumerate(lines)
-        if startswith(lstrip(line), "[")
-            in_parameters = occursin(r"^\s*\[\s*parameters\s*\]", line)
-        elseif in_parameters && occursin(NAME_PATTERN, name)
-            found = match(pattern, line)
-            if found !== nothing
-                lines[index] = found.captures[1] * (value isa Real ? string(value) : repr(String(value))) * found.captures[3]
-                changed = true
-                break
-            end
-        end
-    end
-    if !changed
-        throw(ModelError("unknown_parameter", "no parameter is named $(repr(name))"; where="parameters.$(name)"))
-    end
-    text = join(lines, "\n")
-    model = model_from_text(text)
-    plan_model(model)
-    replace_file(path, text)
-    return model
-end
-
-# 쓰다가 멈춰도 앞 파일이 남도록, 같은 폴더의 새 파일에 쓴 뒤 바꾼다.
-function replace_file(path::AbstractString, text::AbstractString)
-    temporary, io = mktemp(dirname(abspath(path)))
-    write(io, text)
-    close(io)
-    mv(temporary, path; force=true)
-    return path
 end

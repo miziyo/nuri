@@ -3,15 +3,14 @@
 module NuriCAD
 
 using NuriGeometry: boundary_faces, enclosed_volume, read_step_model, step_shape
-using Printf
 import TOML
 
 export ModelError, Quantity, evaluate_expression, evaluate_parameters
 export FeatureKey, FeatureType, feature_types, feature_description
-export CadModel, read_model, set_parameter!
+export CadModel, read_model, model_from_text
 export BuildPlan, plan_model
 export AbstractShapeEngine, OpenCascade, find_cad_python, run_engine
-export ModelFace, ModelBuild, build_model, build_summary
+export ModelFace, ModelBuild, build_model
 
 include("model_error.jl")
 include("expressions.jl")

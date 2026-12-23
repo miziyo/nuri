@@ -80,24 +80,3 @@ function check_step_file(step_path::AbstractString, report::EngineReport)
     end
     return nothing
 end
-
-"""
-    build_summary(build) -> String
-
-부피, 크기, 면 이름을 글로 적는다. 면 번호는 `nuri.jl faces`의 번호와 같다.
-"""
-function build_summary(build::ModelBuild)
-    size_mm = build.upper_mm .- build.lower_mm
-    lines = ["Model: $(build.name)",
-             "STEP: $(build.step_path)",
-             @sprintf("Volume: %.6g mm3", build.volume_mm3),
-             @sprintf("Size: %.6g x %.6g x %.6g mm", size_mm...),
-             "Faces: $(length(build.faces))"]
-    for (number, face) in enumerate(build.faces)
-        push!(lines, @sprintf("  %3d  %-28s area %10.5g mm2   center (%.5g, %.5g, %.5g)", number, face.name, face.area_mm2, face.center_mm...))
-    end
-    for warning in build.warnings
-        push!(lines, "Warning: $(warning)")
-    end
-    return join(lines, "\n")
-end
