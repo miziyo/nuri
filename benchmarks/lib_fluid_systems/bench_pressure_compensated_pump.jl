@@ -17,8 +17,8 @@ const PRESSURE_COMPENSATED_PUMP_REFERENCE_LIMITS = (
     P1=((6e-5, 6e-7, 5e-9), (2e-5, 2e-7, 2e-9), (3e-5, 6e-7, 2e-9)),
     P2=((3e-5, 3e-7, 2e-9), (7e-6, 7e-8, 2e-9), (2e-5, 2e-7, 3e-9)),
     P3=((6e-5, 6e-7, 5e-9), (3e-5, 2e-7, 2e-9), (1e-4, 2e-7, 5e-9)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const PRESSURE_COMPENSATED_PUMP_SIMSCAPE_LIMITS = (P1=1e-6, P2=1e-6, P3=1e-6)
+# Simscape 기록과 비교하는 한계 (rtol 1e-10). PC 측정 (2026-12-23) 최대의 4배를 올림했다.
+const PRESSURE_COMPENSATED_PUMP_SIMSCAPE_LIMITS = (P1=5e-9, P2=3e-9, P3=5e-9)
 
 @testset "503g. 압력 보상 펌프 (IL) P1, P2, P3" begin
     for name in PRESSURE_COMPENSATED_PUMP_MODELS
