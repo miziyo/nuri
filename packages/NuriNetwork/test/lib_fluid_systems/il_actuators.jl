@@ -116,8 +116,9 @@ end
         tlg = DoubleActingActuatorTLG(; orientation=:negative, initial_displacement_m=-0.05)
         @test tlg.chambers[1] isa NuriNetwork.MechanicalConverterTL
         @test tlg.chambers[2] isa NuriNetwork.MechanicalConverterG
-        # 문서 기본값: 행정 0.2 m.
-        @test (tlg.hard_stop.lower_bound, tlg.hard_stop.upper_bound) == (-0.2, 0.0)
+        # 대화 상자 기본값: 행정 0.1 m, S_B 0.01 m².
+        @test (tlg.hard_stop.lower_bound, tlg.hard_stop.upper_bound) == (-0.1, 0.0)
+        @test abs(tlg.chambers[2].gain) == 0.01
         @test_throws ArgumentError DoubleActingActuatorGIL(; initial_displacement_m=0.5)
     end
 

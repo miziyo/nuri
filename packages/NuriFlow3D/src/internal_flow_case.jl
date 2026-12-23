@@ -6,28 +6,40 @@ const LARGEST_AUTO_CELL_COUNT = 3_000_000
 const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 # 둥근 관에서 난류가 생기기 시작하는 레이놀즈 수
 const PIPE_TRANSITION_REYNOLDS = 2300.0
-const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure"])
+const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile"])
+const TIME_PROFILE_KEYS = Dict("sine" => Set(["type", "frequency_hz", "amplitude", "mean"]),
+                               "table" => Set(["type", "times", "factors", "repeat"]))
+const FORCE_KEYS = Set(["name", "faces", "center"])
+# 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
+const SMALLEST_STEPS_PER_PERIOD = 100
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
     run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
 
-형상 안쪽을 흐르는 정상 유동 (관, 밸브, 매니폴드). 표:
+형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
 - `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
 - `[geometry]`: 유체가 차지하는 형상 (STEP 또는 STL). 면 번호는 `nuri.jl faces <파일>`로 본다.
 - `[[port]]`: 유체가 드나드는 면. `faces` (번호나 이름 목록), `name` (기본 port1, port2, …),
   `type = "inflow"` (`velocity`: 평균 속도 m/s, 또는 `flow_rate`: m³/s; `profile`: "auto", "developed", "uniform"),
-  `type = "pressure"` 또는 `"outflow"` (`pressure`: Pa, 기본 0).
+  `type = "pressure"` 또는 `"outflow"` (`pressure`: Pa, 기본 0). 포트 면은 축에 비스듬해도 된다.
+  `time_profile` (선택): 속도, 유량, 압력에 곱하는 시간의 함수 g(t).
+  `{type = "sine", frequency_hz, amplitude, mean = 1}`이면 g = mean + amplitude sin(2π f t),
+  `{type = "table", times, factors, repeat = false}`이면 표의 값 사이를 직선으로 잇는다.
 - `[[wall]]` (선택): 미끄러지는 벽. `faces`와 `velocity` (m/s), 또는 `angular_velocity` (rad/s)와 `center` (m).
   표에 없는 면은 모두 멈춘 벽이다.
 - `[grid]`: `cell_size` (m 또는 "auto").
-- `[time]`: `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
-- `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`).
-- `[output]` (선택): `vtk`.
+- `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
+  "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
+- `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
+  `[[report.forces]]` (`name`, `faces`: 벽 면 목록, 기본 모든 벽, `center`: 토크를 재는 점, 기본 원점).
+- `[output]` (선택): `vtk`, `history` ("transient"에서 단계마다 유량, 압력, 힘을 적는 CSV).
 
 보고값: 포트마다 유량 (`<이름>_flow_rate_m3_s`, 들어오면 양수)과 면 평균 압력 (`<이름>_pressure_Pa`),
-첫 포트에서 다른 포트까지의 압력 강하 (`pressure_drop_<첫 포트>_to_<이름>_Pa`).
+첫 포트에서 다른 포트까지의 압력 강하 (`pressure_drop_<첫 포트>_to_<이름>_Pa`), 벽이 받는 힘 (`<이름>_force_x_N`),
+그 가운데 마찰 (`<이름>_friction_force_x_N`), 토크 (`<이름>_moment_x_N_m`). "transient"에서는 마지막 순간의 값이고,
+되풀이하는 흐름이면 마지막 한 주기의 평균, 최댓값, 최솟값 (`_mean`, `_max`, `_min`)을 더한다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing)
@@ -74,29 +86,52 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
         (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
     end
+    transient = internal_flow_is_transient(ports, time_table, log)
+    output = get(params, "output", Dict{String, Any}())
+    if haskey(output, "history") && !transient
+        throw(ArgumentError("output.history needs time.mode = \"transient\" or a port with a time_profile"))
+    end
+    period = maximum(signal_period(port.time_factor) for port in ports if signal_period(port.time_factor) !== nothing; init=0.0)
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
+        if transient && any(is_time_dependent, ports)
+            return automatic_transient_end_time(ports, period, length_scale, nu)
+        end
         passing = maximum(extent) / reference_velocity
         value = max(5 * passing, min(length_scale^2 / nu, 20 * passing))
         (value, "통과 시간 L/U = $(round(passing; sigdigits=3)) s의 5배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
-    end
-    steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
-        (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
     end
 
     simulation = InternalFlowSimulation(region, Float64(cell_size); nu=nu, density=density, scheme=schemes[scheme_name], cfl=Float64(cfl),
                                         reference_velocity=reference_velocity, reference_length=length_scale)
     push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
         "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
-    status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor)
-    if !status.steady
-        push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
-            "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
+    report_table = get(params, "report", Dict{String, Any}())
+    forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+    recorder = transient ? InternalFlowRecorder(forces) : nothing
+    if transient
+        largest_step = period > 0 ? period / SMALLEST_STEPS_PER_PERIOD : Inf
+        status = run_internal_transient!(simulation; end_time=Float64(end_time), recorder=recorder, largest_step=largest_step, monitor=monitor)
+    else
+        steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
+            (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
+        end
+        status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor)
+        if !status.steady
+            push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
+                "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
+        end
     end
-    output = get(params, "output", Dict{String, Any}())
+    report = internal_flow_report(simulation, forces, report_table)
+    if transient && period > 0 && simulation.time >= period
+        append!(report, period_statistics(recorder, period))
+    end
+    if haskey(output, "history")
+        write_internal_history(joinpath(base_directory, output["history"]), recorder)
+    end
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
     end
-    return FlowCaseResult(simulation, log, status, internal_flow_report(simulation, get(params, "report", Dict{String, Any}())), nothing)
+    return FlowCaseResult(simulation, log, status, report, recorder)
 end
 
 # 내부 유동에서 쓸 수 없는 표는 조용히 무시하지 않고 오류를 낸다.
@@ -110,11 +145,8 @@ function check_internal_flow_tables(params::AbstractDict)
         throw(ArgumentError("internal flow supports only grid.type = \"uniform\""))
     end
     mode = get(get(params, "time", Dict{String, Any}()), "mode", "auto")
-    if mode ∉ ("auto", "steady")
-        throw(ArgumentError("internal flow supports only time.mode = \"steady\", got $(repr(mode))"))
-    end
-    if haskey(get(params, "output", Dict{String, Any}()), "history")
-        throw(ArgumentError("output.history is not available for internal flow"))
+    if mode ∉ ("auto", "steady", "transient")
+        throw(ArgumentError("unknown time.mode $(repr(mode)); available: auto, steady, transient"))
     end
     if !haskey(get(params, "fluid", Dict{String, Any}()), "viscosity")
         throw(ArgumentError("flow3d needs [fluid] viscosity (kinematic, m^2/s)"))
@@ -146,11 +178,12 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
     label = "port $(repr(name))"
     check_entry_keys(entry, PORT_KEYS, label)
     kind = get(entry, "type", nothing)
+    time_factor = haskey(entry, "time_profile") ? signal_from_table(entry["time_profile"], label) : ConstantSignal()
     if kind in ("pressure", "outflow")
         if any(key -> haskey(entry, key), ("velocity", "flow_rate", "profile"))
             throw(ArgumentError("$(label): velocity, flow_rate and profile need type = \"inflow\""))
         end
-        port = FlowPort(name, catalog, entry["faces"]; pressure=Float64(get(entry, "pressure", 0.0)) / density)
+        port = FlowPort(name, catalog, entry["faces"]; pressure=Float64(get(entry, "pressure", 0.0)) / density, time_factor=time_factor)
     elseif kind == "inflow"
         if haskey(entry, "pressure") || haskey(entry, "velocity") == haskey(entry, "flow_rate")
             throw(ArgumentError("$(label): an inflow needs either velocity (m/s) or flow_rate (m^3/s); for a given pressure use type = \"pressure\""))
@@ -162,7 +195,7 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
         end
         velocity = haskey(entry, "velocity") ? Float64(value) : Float64(value) / area.area_m2
         profile = NuriCore.decide_setting!(log, entry, "profile"; name="port.$(name).profile") do
-            reynolds = velocity * hydraulic_diameter(area) / nu
+            reynolds = velocity * maximum(abs, factor_range(time_factor)) * hydraulic_diameter(area) / nu
             text = "레이놀즈 수 $(round(reynolds; sigdigits=3))"
             if reynolds < PIPE_TRANSITION_REYNOLDS
                 ("developed", "$(text): 앞에 긴 관이 이어진 층류로 보고, 단면에서 완전히 발달한 속도를 준다")
@@ -170,12 +203,83 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
                 ("uniform", "$(text): 난류 범위라 층류의 발달한 속도를 쓰지 않고 고른 속도를 준다")
             end
         end
-        port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile))
+        port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile), time_factor=time_factor)
     else
         throw(ArgumentError("$(label): unknown type $(repr(kind)); available: inflow, pressure, outflow"))
     end
     push!(log, NuriCore.SettingDecision("port.$(name).faces", entry["faces"], :user, faces_text(catalog, port.faces)))
     return port
+end
+
+"""
+    signal_from_table(entry, label) -> SineSignal 또는 TableSignal
+
+`time_profile` 표를 시간의 함수로 바꾼다.
+"""
+function signal_from_table(entry, label::AbstractString)
+    kind = isa(entry, AbstractDict) ? get(entry, "type", nothing) : nothing
+    if !haskey(TIME_PROFILE_KEYS, kind)
+        throw(ArgumentError("$(label): time_profile needs type = \"sine\" or \"table\", got $(repr(entry))"))
+    end
+    unknown = sort([key for key in keys(entry) if key ∉ TIME_PROFILE_KEYS[kind]])
+    if !isempty(unknown)
+        throw(ArgumentError("$(label): time_profile has unknown keys $(join(unknown, ", "))"))
+    end
+    for key in (kind == "sine" ? ("frequency_hz", "amplitude") : ("times", "factors"))
+        if !haskey(entry, key)
+            throw(ArgumentError("$(label): a $(kind) time_profile needs $(key)"))
+        end
+    end
+    if kind == "sine"
+        return SineSignal(entry["frequency_hz"], entry["amplitude"]; mean=get(entry, "mean", 1.0))
+    end
+    return TableSignal(entry["times"], entry["factors"]; repeat=get(entry, "repeat", false))
+end
+
+is_time_dependent(port::FlowPort) = !isa(port.time_factor, ConstantSignal)
+
+function internal_flow_is_transient(ports, time_table::AbstractDict, log::NuriCore.DecisionLog)
+    changing = [port.name for port in ports if is_time_dependent(port)]
+    mode = NuriCore.decide_setting!(log, time_table, "mode"; name="time.mode") do
+        isempty(changing) ? ("steady", "시간에 따라 변하는 포트가 없음") : ("transient", "time_profile이 있는 포트: $(join(changing, ", "))")
+    end
+    if mode == "steady" && !isempty(changing)
+        throw(ArgumentError("time.mode = \"steady\" cannot be used with a time_profile (ports $(join(changing, ", ")))"))
+    end
+    return mode == "transient"
+end
+
+"""
+    automatic_transient_end_time(ports, period, length_scale, nu) -> (value, reason)
+
+되풀이하는 흐름은 멈춘 상태의 영향이 사라질 때까지 풀고 한 주기를 더 푼다. 둥근 관에서 이 영향은 exp(−5.78 ν t/R²)로
+줄므로 t = D²/(4 ν)이면 0.3%만 남는다. 되풀이하지 않는 표는 마지막 시각까지 푼다.
+"""
+function automatic_transient_end_time(ports, period::Real, length_scale::Real, nu::Real)
+    table_end = maximum(port.time_factor.times[end] for port in ports if isa(port.time_factor, TableSignal) && !port.time_factor.repeat; init=0.0)
+    if period == 0
+        return (table_end, "time_profile 표의 마지막 시각")
+    end
+    settling = max(length_scale^2 / (4 * nu), table_end)
+    periods = max(ceil(Int, settling / period), 1) + 1
+    return (periods * period, "처음 상태의 영향이 사라지는 시간 $(round(settling; sigdigits=3)) s를 넘긴 뒤 한 주기까지 모두 $(periods)주기")
+end
+
+"""
+    force_from_table(simulation, entry, index) -> Pair{String, WallForceSampler}
+
+`[[report.forces]]` 표 하나를 힘을 재는 조각 목록으로 바꾼다.
+"""
+function force_from_table(simulation::InternalFlowSimulation, entry::AbstractDict, index::Integer)
+    unknown = sort([key for key in keys(entry) if key ∉ FORCE_KEYS])
+    if !isempty(unknown)
+        throw(ArgumentError("report.forces $(index) has unknown keys $(join(unknown, ", ")); available: center, faces, name"))
+    end
+    center = get(entry, "center", [0.0, 0.0, 0.0])
+    if !isa(center, AbstractVector) || length(center) != 3
+        throw(ArgumentError("report.forces $(index): center needs three components, got $(repr(center))"))
+    end
+    return String(get(entry, "name", "wall$(index)")) => WallForceSampler(simulation, get(entry, "faces", nothing); center=center)
 end
 
 function sliding_wall_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, log::NuriCore.DecisionLog)
@@ -202,15 +306,15 @@ end
 압력 차이 Δp (p/ρ)의 속도는 마찰 없는 값 √(2 Δp)와 긴 관의 층류 값 Δp D²/(32 ν L) 중 작은 쪽이다.
 """
 function internal_reference_velocity(catalog::FaceCatalog, ports, walls, length_scale::Real, longest::Real, nu::Real)
-    velocity = maximum((port.velocity for port in ports if is_inflow(port)); init=0.0)
+    velocity = maximum((port.velocity * maximum(abs, factor_range(port.time_factor)) for port in ports if is_inflow(port)); init=0.0)
     for wall in walls, (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
         if face in wall.region.numbers
             velocity = max(velocity, maximum(vertex -> norm3(wall_velocity(wall, catalog.vertices[vertex])), triangle))
         end
     end
-    pressures = [port.pressure for port in ports if port.pressure !== nothing]
+    pressures = [port.pressure .* factor_range(port.time_factor) for port in ports if port.pressure !== nothing]
     if length(pressures) > 1
-        difference = maximum(pressures) - minimum(pressures)
+        difference = maximum(maximum, pressures) - minimum(minimum, pressures)
         velocity = max(velocity, min(sqrt(2 * difference), difference * length_scale^2 / (32 * nu * longest)))
     end
     return velocity
@@ -236,17 +340,9 @@ function automatic_internal_cell_size(length_scale::Real, extent, has_ports::Boo
     return (wanted, "$(subject) $(round(length_scale; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_PORT)개 (곧은 관 압력 기울기 오차 0.2%)")
 end
 
-function internal_flow_report(simulation::InternalFlowSimulation, table::AbstractDict)
+function internal_flow_report(simulation::InternalFlowSimulation, forces, table::AbstractDict)
     report = Pair{String, Float64}["max_divergence_1_per_s" => max_divergence(simulation)]
-    names = [opening.port.name for opening in simulation.openings]
-    pressures = [port_pressure(simulation, number) for number in eachindex(names)]
-    for (number, name) in enumerate(names)
-        push!(report, "$(name)_flow_rate_m3_s" => port_flow_rate(simulation, number))
-        push!(report, "$(name)_pressure_Pa" => pressures[number])
-    end
-    for number in 2:length(names)
-        push!(report, "pressure_drop_$(names[1])_to_$(names[number])_Pa" => pressures[1] - pressures[number])
-    end
+    append!(report, flow_quantities(simulation, forces))
     for probe in get(table, "probes", Any[])
         point = fluid_point(simulation, probe["point"], probe["name"])
         push!(report, "$(probe["name"])_pressure" => simulation.density * pressure_at(simulation, point))

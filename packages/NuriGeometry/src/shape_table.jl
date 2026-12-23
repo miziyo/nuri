@@ -88,6 +88,10 @@ function step_shape_from_table(geometry::AbstractDict, base_directory::AbstractS
     volume_m3 = round(sum(enclosed_volume, model.solids); sigdigits=5)
     push!(log, NuriCore.SettingDecision("geometry.step", geometry["step"], :user,
         "길이 단위 하나 = $(round(model.length_unit_m; sigdigits=6)) m, 입체 $(length(model.solids))개, 부피 합 $(volume_m3) m³"))
+    if !isempty(model.skipped_surfaces)
+        push!(log, NuriCore.SettingDecision("geometry.skipped_surfaces", length(model.skipped_surfaces), :auto,
+            "주의: 닫히지 않은 곡면은 입체가 아니라서 뺌: $(join(model.skipped_surfaces, ", "))"))
+    end
     NuriCore.decide_setting!(log, geometry, "step_tolerance"; name="geometry.step_tolerance") do
         used_m = maximum(placed.solid.tolerance_m for placed in model.solids)
         (used_m, "입체 상자 대각선의 $(tolerance_ratio)배 (가장 큰 입체 기준, 단위 m)")

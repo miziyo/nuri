@@ -391,3 +391,15 @@ include("dc_dc_converters.jl")
 include("case_registry_311d.jl")
 
 export DCDCConverter, BuckConverter, BoostConverter, BuckBoostConverter
+
+# 작업 311e: One-Quadrant, Two-Quadrant, Four-Quadrant Chopper.
+include("choppers.jl")
+include("case_registry_311e.jl")
+
+export OneQuadrantChopper, TwoQuadrantChopper, FourQuadrantChopper
+
+# 작업 311f: Converter (Three-Phase), Rectifier (Three-Phase).
+include("three_phase_converters.jl")
+include("case_registry_311f.jl")
+
+export ConverterThreePhase, RectifierThreePhase

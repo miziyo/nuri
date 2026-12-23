@@ -1,7 +1,8 @@
-# 115. 내부 유동: STEP 관의 압력 강하를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
+# 115, 117, 119. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
 # 관의 벽은 격자와 맞지 않는다. 포트는 STEP 면 번호로 고른다.
 module InternalFlowBenchmark
 
+using LinearAlgebra
 using NuriFlow3D
 using NuriGeometry
 using Printf
@@ -29,7 +30,9 @@ function straight_pipe(catalog, cells)
     ports = [FlowPort("in", catalog, [3]; velocity=velocity, profile=:developed), FlowPort("out", catalog, [2]; pressure=0.0)]
     simulation, status = solve_ports(catalog, ports, cells, velocity)
     drop = port_pressure(simulation, 1) - port_pressure(simulation, 2)
-    return (steady=status.steady, error=drop / (poiseuille_gradient(velocity) * 0.04) - 1)
+    exact = poiseuille_gradient(velocity) * 0.04
+    friction = wall_force(simulation, WallForceSampler(simulation)).friction[1]
+    return (steady=status.steady, error=drop / exact - 1, friction_error=friction / (exact * pi * DIAMETER^2 / 4) - 1)
 end
 
 # I2: 축이 (2, 1, 0) 방향인 관, Re 2. 가운데 부분의 압력 기울기를 축 위의 두 점에서 잰다.
@@ -54,16 +57,144 @@ function pipe_tee(catalog, cells)
              FlowPort("branch", catalog, [5]; pressure=0.0)]
     simulation, status = solve_ports(catalog, ports, cells, velocity)
     flow_rates = [port_flow_rate(simulation, number) for number in 1:3]
-    return (steady=status.steady, drop=port_pressure(simulation, 1) - port_pressure(simulation, 2),
+    force = wall_force(simulation, WallForceSampler(simulation))
+    force_error = norm(force.pressure .+ force.friction .- momentum_balance(simulation)) / norm(momentum_balance(simulation))
+    return (force_error=force_error, steady=status.steady, drop=port_pressure(simulation, 1) - port_pressure(simulation, 2),
             share=-flow_rates[3] / flow_rates[1], balance=abs(sum(flow_rates)) / flow_rates[1])
 end
 
-@testset "115. 내부 유동" begin
+# 포트로 드나드는 운동량과 포트의 압력에서 구한 벽의 힘: F = −Σ (p A + ρ ∫u_n² dA) n (n은 유체 바깥 법선)
+function momentum_balance(simulation)
+    force = zeros(3)
+    rings, spokes = 24, 48
+    for (number, opening) in enumerate(simulation.openings)
+        port = opening.port
+        normal = zeros(3)
+        normal[port.axis] = port.side
+        first_tangent, second_tangent = [circshift(abs.(normal), shift) for shift in 1:2]
+        radius = sqrt(port.area_m2 / pi)
+        squared = 0.0
+        for ring in 1:rings, spoke in 1:spokes
+            distance = radius * sqrt((ring - 0.5) / rings)
+            angle = 2 * pi * spoke / spokes
+            point = collect(port.center) .+ distance .* (cos(angle) .* first_tangent .+ sin(angle) .* second_tangent)
+            squared += velocity_at(simulation, Tuple(point))[port.axis]^2 / (rings * spokes)
+        end
+        force .-= (port_pressure(simulation, number) + DENSITY * squared) * port.area_m2 .* normal
+    end
+    return Tuple(force)
+end
+
+# 사각형 목록 (꼭짓점 네 개, 유체 바깥에서 볼 때 반시계 방향)을 STL로 쓰고 면을 읽는다.
+function faces_from_quads(quads)
+    path = tempname() * ".stl"
+    open(path, "w") do io
+        println(io, "solid shape")
+        for (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
+            println(io, "facet normal 0 0 0\nouter loop")
+            foreach(corner -> println(io, "vertex ", join(corner, " ")), triangle)
+            println(io, "endloop\nendfacet")
+        end
+        println(io, "endsolid shape")
+    end
+    return boundary_faces(read_stl(path))
+end
+
+# 축 방향이 `direction`이고 양 끝이 축에 수직인 관 (길이 40 mm). 포트 면은 격자에 비스듬하다.
+function slanted_pipe(direction)
+    axis = normalize(collect(Float64, direction))
+    side = normalize(cross(axis, abs(axis[3]) < 0.9 ? [0.0, 0.0, 1.0] : [1.0, 0.0, 0.0]))
+    other = cross(axis, side)
+    count = 96
+    corner(k, s) = Tuple(s .* axis .+ DIAMETER / 2 .* (cos(2 * pi * k / count) .* side .+ sin(2 * pi * k / count) .* other))
+    quads = []
+    for k in 1:count
+        push!(quads, (corner(k, 0.0), corner(k + 1, 0.0), corner(k + 1, 0.04), corner(k, 0.04)))
+    end
+    for k in 1:2:count
+        push!(quads, ((0.0, 0.0, 0.0), corner(k + 2, 0.0), corner(k + 1, 0.0), corner(k, 0.0)))
+        push!(quads, (Tuple(0.04 .* axis), corner(k, 0.04), corner(k + 1, 0.04), corner(k + 2, 0.04)))
+    end
+    catalog = faces_from_quads(quads)
+    ends = [findfirst(face -> face.kind == "plane" && sign * dot(collect(face.direction), axis) > 0.99, catalog.faces) for sign in (-1, 1)]
+    return catalog, ends, axis
+end
+
+# I4: 비스듬한 관, Re 5. 압력 강하와 벽 마찰력 (= Δp A)
+function slanted_port_pipe(direction, cells)
+    catalog, ends, axis = slanted_pipe(direction)
+    velocity = 5 * VISCOSITY / DIAMETER
+    ports = [FlowPort("in", catalog, ends[1:1]; velocity=velocity, profile=:developed), FlowPort("out", catalog, ends[2:2]; pressure=0.0)]
+    simulation, status = solve_ports(catalog, ports, cells, velocity)
+    exact = poiseuille_gradient(velocity) * 0.04
+    drop = port_pressure(simulation, 1) - port_pressure(simulation, 2)
+    friction = dot(collect(wall_force(simulation, WallForceSampler(simulation)).friction), axis)
+    return (steady=status.steady, drop_error=drop / exact - 1, friction_error=friction / (exact * pi * DIAMETER^2 / 4) - 1)
+end
+
+bessel(order, z) = sum((-1)^k * (z / 2)^(2k + order) / (factorial(k) * factorial(k + order)) for k in 0:18)
+
+# I5: 맥동 흐름 (Womersley 수 4). 압력 차이 ρ G L sin(ωt)에 대한 유량과 마찰력의 크기와 늦음 (도)
+function womersley_pipe(cells)
+    catalog = step_faces("straight_pipe.step")
+    omega = 16 * VISCOSITY / (DIAMETER / 2)^2
+    area = pi * DIAMETER^2 / 4
+    z = 4 * im^1.5
+    response = area / (im * omega) * (1 - 2 * bessel(1, z) / (z * bessel(0, z)))
+    velocity = VISCOSITY / DIAMETER
+    acceleration = velocity * area / abs(response)
+    period = 2 * pi / omega
+    ports = [FlowPort("in", catalog, [3]; pressure=acceleration * 0.04, time_factor=SineSignal(1 / period, 1.0; mean=0.0)),
+             FlowPort("out", catalog, [2]; pressure=0.0)]
+    simulation = InternalFlowSimulation(FluidRegion(catalog, ports), DIAMETER / cells; nu=VISCOSITY, density=DENSITY,
+                                        reference_velocity=velocity, reference_length=DIAMETER)
+    recorder = InternalFlowRecorder(["wall" => WallForceSampler(simulation)])
+    run_internal_transient!(simulation; end_time=2 * period, recorder=recorder, largest_step=period / 100)
+    selected = findall(>=(period), recorder.times)
+    matrix = [part(omega * time) for time in recorder.times[selected], part in (sin, cos, one)]
+    amplitude(name) = begin
+        column = findfirst(==(name), recorder.names)
+        sine, cosine = matrix \ [recorder.values[row][column] for row in selected]
+        complex(sine, cosine)
+    end
+    flow = amplitude("in_flow_rate_m3_s") / (response * acceleration)
+    friction = amplitude("wall_friction_force_x_N") / (DENSITY * 0.04 * acceleration * (area - im * omega * response))
+    return (flow=abs(flow) - 1, flow_phase=rad2deg(angle(flow)), friction=abs(friction) - 1, friction_phase=rad2deg(angle(friction)))
+end
+
+# I6: 안쪽 원통이 도는 고리 틈 (4 mm와 8 mm, 길이 10 mm). 토크 4π μ Ω r₁² r₂²/(r₂² − r₁²) L
+function rotating_cylinder(cells)
+    inner, outer, length = 0.004, 0.008, 0.01
+    count = 96
+    corner(r, k, x) = (x, r * cos(2 * pi * k / count), r * sin(2 * pi * k / count))
+    quads = []
+    for k in 1:count
+        push!(quads, (corner(outer, k, 0.0), corner(outer, k + 1, 0.0), corner(outer, k + 1, length), corner(outer, k, length)))
+        push!(quads, (corner(inner, k, 0.0), corner(inner, k, length), corner(inner, k + 1, length), corner(inner, k + 1, 0.0)))
+        push!(quads, (corner(inner, k, 0.0), corner(inner, k + 1, 0.0), corner(outer, k + 1, 0.0), corner(outer, k, 0.0)))
+        push!(quads, (corner(inner, k, length), corner(outer, k, length), corner(outer, k + 1, length), corner(inner, k + 1, length)))
+    end
+    catalog = faces_from_quads(quads)
+    curved = sort(findall(face -> face.kind == "curved", catalog.faces); by=face -> catalog.faces[face].area_m2)
+    ends = findall(face -> face.kind == "plane", catalog.faces)
+    speed = 5 * VISCOSITY / (inner * (outer - inner))
+    region = FluidRegion(catalog, [FlowPort("a", catalog, ends[1:1]; pressure=0.0), FlowPort("b", catalog, ends[2:2]; pressure=0.0)],
+                         [SlidingWall(catalog, curved[1:1]; angular_velocity=(speed, 0.0, 0.0))])
+    simulation = InternalFlowSimulation(region, (outer - inner) / cells; nu=VISCOSITY, density=DENSITY,
+                                        reference_velocity=speed * inner, reference_length=outer - inner)
+    run_until_steady!(simulation; end_time=12.0, steady_tolerance=2e-3)
+    exact = 4 * pi * DENSITY * VISCOSITY * speed * inner^2 * outer^2 / (outer^2 - inner^2) * length
+    torque(face) = wall_force(simulation, WallForceSampler(simulation, [face])).moment[1]
+    return (inner=-torque(curved[1]) / exact - 1, outer=torque(curved[2]) / exact - 1)
+end
+
+@testset "115, 117. 내부 유동" begin
     pipe = step_faces("straight_pipe.step")
     errors = map((8.0, 12.3, 16.0)) do cells
         result = straight_pipe(pipe, cells)
-        @printf("INTERNAL_FLOW I1 pipe D/h=%.1f pressure_drop_error=%.4f\n", cells, result.error)
+        @printf("INTERNAL_FLOW I1 pipe D/h=%.1f pressure_drop_error=%.4f friction_error=%.4f\n", cells, result.error, result.friction_error)
         @test result.steady
+        @test abs(result.friction_error) < 0.03
         abs(result.error)
     end
     @test errors[1] > errors[2] > errors[3]
@@ -85,6 +216,29 @@ end
     @test result.drop ≈ TEE_PRESSURE_DROP rtol = 0.03
     @test result.share ≈ TEE_BRANCH_SHARE rtol = 0.03
     @test result.balance < 1e-5
+    @printf("INTERNAL_FLOW I3 tee wall force against momentum balance error=%.4f\n", result.force_error)
+    @test result.force_error < 0.05
+
+    for (direction, cells) in (((1, 1, 0), 8.0), ((1, 1, 0), 12.3), ((1, 2, 3), 8.0), ((1, 2, 3), 12.3))
+        result = slanted_port_pipe(direction, cells)
+        @printf("INTERNAL_FLOW I4 slanted ports %s D/h=%.1f drop_error=%.4f friction_error=%.4f\n", direction, cells, result.drop_error, result.friction_error)
+        @test result.steady
+        @test abs(result.drop_error) < 0.03
+        @test abs(result.friction_error) < 0.03
+    end
+
+    result = womersley_pipe(12.3)
+    @printf("INTERNAL_FLOW I5 womersley D/h=12.3 flow=%.4f phase=%.2f deg friction=%.4f phase=%.2f deg\n", result.flow, result.flow_phase, result.friction, result.friction_phase)
+    @test abs(result.flow) < 0.03
+    @test abs(result.flow_phase) < 3
+    @test abs(result.friction) < 0.05
+
+    for cells in (6, 10)
+        result = rotating_cylinder(cells)
+        @printf("INTERNAL_FLOW I6 rotating cylinder gap/h=%d inner_torque=%.4f outer_torque=%.4f\n", cells, result.inner, result.outer)
+        @test abs(result.inner) < 0.03
+        @test abs(result.outer) < 0.03
+    end
 end
 
 end

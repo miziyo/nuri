@@ -409,7 +409,7 @@ function DoubleActingActuatorGIL(; piston_area_A_m2=0.01, piston_area_B_m2=0.01,
 end
 
 """
-    DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=1e-3, area_B_m2=1e-3, stroke_m=0.2,
+    DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, area_B_m2=1e-3, stroke_m=0.1,
         dead_volume_A_m3=1e-4, dead_volume_B_m3=1e-4, orientation=:positive, environment_spec_A=:atmospheric,
         environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
         hard_stop_model=:smooth, stiffness_N_m=1e6, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,
@@ -417,9 +417,10 @@ end
         initial_temperature_A_K=293.15, initial_pressure_B_Pa=101325, initial_temperature_B_K=293.15)
 
 Simscape Double-Acting Actuator (TL-G)이다. 방 A는 열액체, 방 B는 기체다. 포트 순서 (A, B, R, C, HA, HB).
-기본값 (행정 0.2 m, 사체적 1e-4 m³, S_B 1e-3 m², 멈춤 강성 1e6 N/m)은 문서 값이다.
+기본값은 R2026a 대화 상자 값이다 (행정 0.1 m, S_B 0.01 m², 사체적 1e-4 m³, 멈춤 강성 1e6 N/m).
+문서 쪽 기본값 (행정 0.2 m, S_B 1e-3 m²)과 다르다.
 """
-function DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=1e-3, area_B_m2=1e-3, stroke_m=0.2,
+function DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, area_B_m2=1e-3, stroke_m=0.1,
         dead_volume_A_m3=1e-4, dead_volume_B_m3=1e-4, orientation=:positive, environment_spec_A=:atmospheric,
         environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
         hard_stop_model=:smooth, stiffness_N_m=1e6, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,

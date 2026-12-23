@@ -56,6 +56,63 @@ const FACETED_TETRAHEDRON = """
     #52=FACETED_BREP_SHAPE_REPRESENTATION('',(#51),#1);
     """
 
+# 경기장 모양 기둥: 반지름 5 mm 반원 두 개와 길이 20 mm 직선 두 개, 높이 10 mm.
+# 밑면과 윗면의 모서리가 이어 붙인 곡선 하나이고, 옆면은 그 곡선을 민 곡면 하나다.
+function stadium_text(; second_arc="#25=TRIMMED_CURVE('',#34,(PARAMETER_VALUE(1.5707963267948966)),(PARAMETER_VALUE(4.71238898038469)),.T.,.PARAMETER.);",
+                      second_sense=".T.")
+    loop(first, z) = replace("""
+        #20=CARTESIAN_POINT('',(0.,-5.,Z)); #21=CARTESIAN_POINT('',(20.,-5.,Z)); #22=CARTESIAN_POINT('',(20.,5.,Z)); #23=CARTESIAN_POINT('',(0.,5.,Z));
+        #24=TRIMMED_CURVE('',#33,(#21),(#22),.T.,.CARTESIAN.);
+        $(second_arc)
+        #26=POLYLINE('',(#20,#21)); #27=TRIMMED_CURVE('',#35,(PARAMETER_VALUE(0.)),(PARAMETER_VALUE(10.)),.T.,.PARAMETER.);
+        #28=VECTOR('',#13,2.); #29=DIRECTION('',(-1.,0.,0.)); #30=VECTOR('',#29,2.);
+        #31=CARTESIAN_POINT('',(20.,0.,Z)); #32=CARTESIAN_POINT('',(0.,0.,Z));
+        #33=CIRCLE('',#36,5.); #34=CIRCLE('',#37,5.); #35=LINE('',#22,#30);
+        #36=AXIS2_PLACEMENT_3D('',#31,#12,#13); #37=AXIS2_PLACEMENT_3D('',#32,#12,#13);
+        #38=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#26); #39=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#24);
+        #40=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#27); #41=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,$(second_sense),#25);
+        #42=COMPOSITE_CURVE('',(#38,#39,#40,#41),.F.);
+        #43=VERTEX_POINT('',#20); #44=EDGE_CURVE('',#43,#43,#42,.T.);
+        """, r"#(2\d|3\d|4\d)\b" => reference -> "#$(first + parse(Int, reference[2:end]))", "Z" => "$(z).")
+    return """
+        #12=DIRECTION('',(0.,0.,1.)); #13=DIRECTION('',(1.,0.,0.));
+        $(loop(100, 0)) $(loop(200, 10))
+        #50=ORIENTED_EDGE('',*,*,#144,.T.); #51=ORIENTED_EDGE('',*,*,#244,.F.);
+        #52=ORIENTED_EDGE('',*,*,#144,.F.); #53=ORIENTED_EDGE('',*,*,#244,.T.);
+        #54=EDGE_LOOP('',(#50)); #55=EDGE_LOOP('',(#51)); #56=EDGE_LOOP('',(#52)); #57=EDGE_LOOP('',(#53));
+        #58=FACE_BOUND('',#54,.T.); #59=FACE_BOUND('',#55,.T.); #60=FACE_OUTER_BOUND('',#56,.T.); #61=FACE_OUTER_BOUND('',#57,.T.);
+        #62=VECTOR('',#12,1.); #63=SURFACE_OF_LINEAR_EXTRUSION('',#142,#62); #64=PLANE('',#137); #65=PLANE('',#237);
+        #66=ADVANCED_FACE('',(#58,#59),#63,.T.); #67=ADVANCED_FACE('',(#60),#64,.F.); #68=ADVANCED_FACE('',(#61),#65,.T.);
+        #69=CLOSED_SHELL('',(#66,#67,#68)); #70=MANIFOLD_SOLID_BREP('stadium',#69);
+        #71=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#70),#1);
+        """
+end
+
+# 부품 두 개를 다른 파일에 둔 조립품. 첫 부품은 문서와 표현을 바로 잇고, 둘째 부품은 부품 정의로 잇는다.
+external_assembly_text(first_name, second_name) = """
+    #10=CARTESIAN_POINT('',(0.,0.,0.)); #11=CARTESIAN_POINT('',(0.,200.,0.)); #12=DIRECTION('',(0.,0.,1.)); #13=DIRECTION('',(1.,0.,0.));
+    #14=AXIS2_PLACEMENT_3D('',#10,#12,#13); #15=AXIS2_PLACEMENT_3D('',#11,#12,#13);
+    #20=SHAPE_REPRESENTATION('top',(#14,#15),#1); #21=SHAPE_REPRESENTATION('a',(#14),#1); #22=SHAPE_REPRESENTATION('b',(#14),#1);
+    #23=ITEM_DEFINED_TRANSFORMATION('','',#14,#14); #24=ITEM_DEFINED_TRANSFORMATION('','',#14,#15);
+    #25=(REPRESENTATION_RELATIONSHIP('','',#21,#20) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#23) SHAPE_REPRESENTATION_RELATIONSHIP());
+    #26=(REPRESENTATION_RELATIONSHIP('','',#22,#20) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#24) SHAPE_REPRESENTATION_RELATIONSHIP());
+    #30=DOCUMENT_TYPE(''); #31=DOCUMENT_FILE('$(first_name)','','',#30,'',''); #32=PROPERTY_DEFINITION('external definition','',#31);
+    #33=PROPERTY_DEFINITION_REPRESENTATION(#32,#21);
+    #40=DOCUMENT_FILE('17','','',#30,'',''); #41=IDENTIFICATION_ROLE('external document id and location','');
+    #42=EXTERNAL_SOURCE(IDENTIFIER('')); #43=APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT('$(second_name)',#41,#42,(#40));
+    #44=APPLIED_DOCUMENT_REFERENCE(#40,'',(#45)); #45=PRODUCT_DEFINITION('','',\$,\$);
+    #46=PRODUCT_DEFINITION_SHAPE('','',#45); #47=SHAPE_DEFINITION_REPRESENTATION(#46,#22);
+    """
+
+function step_error_text(path)
+    try
+        read_step(path)
+        return ""
+    catch error
+        return error isa ArgumentError ? sprint(showerror, error) : rethrow()
+    end
+end
+
 @testset "STEP 가져오기" begin
     @testset "글자 형식" begin
         text = "ISO-10303-21; HEADER; FILE_NAME('a;b'); ENDSEC; DATA; /* 주석 #9=X(1); */ " *
@@ -202,6 +259,116 @@ const FACETED_TETRAHEDRON = """
             @test_throws ArgumentError read_step(write_step_text(joinpath(directory, "blob.step"), unsupported))
             no_solid = "#10=CARTESIAN_POINT('',(0.,0.,0.));"
             @test_throws ArgumentError read_step(write_step_text(joinpath(directory, "empty.step"), no_solid))
+        end
+    end
+
+    @testset "거울 배치" begin
+        model = read_step_model(joinpath(STEP_DATA, "mirrored_pair.step"))
+        @test count(placed -> NuriGeometry.is_mirrored(placed.motion), model.solids) == 1
+        mirrored = first(placed for placed in model.solids if NuriGeometry.is_mirrored(placed.motion))
+        # 거울에 비춰도 삼각형은 바깥에서 볼 때 반시계 방향이다: 부피가 양수다.
+        @test enclosed_volume(NuriGeometry.placed_mesh(mirrored)) ≈ enclosed_volume(mirrored) rtol=1e-12
+        @test enclosed_volume(NuriGeometry.patched_surface(mirrored).mesh) > 0
+        # 면 목록의 바깥 법선: x = 100 mm 면은 +x를 본다.
+        end_face = first(face for face in boundary_faces(mirrored).faces if face.kind == "plane" && abs(face.center[1] - 0.1) < 1e-9)
+        @test end_face.direction[1] ≈ 1.0
+        stretched = replace(read(joinpath(STEP_DATA, "mirrored_pair.step"), String),
+                            "OPERATOR_3D('','',#9007,#9008,#9006,1.,#9002)" => "OPERATOR_3D_NON_UNIFORM('','',#9007,#9008,#9006,1.,#9002,2.,1.)")
+        path = joinpath(mktempdir(), "stretched.step")
+        write(path, stretched)
+        @test occursin("only one scale", step_error_text(path))
+    end
+
+    @testset "이어 붙인 곡선과 간격 띄운 곡선" begin
+        directory = mktempdir()
+        exact_volume = (0.02 * 0.01 + pi * 0.005^2) * 0.01
+        core = Box((0.01, 0.0, 0.005), (0.02, 0.01, 0.01))
+        exact = ShapeUnion([core, Cylinder((0.0, 0.0, 0.005), (0.0, 0.0, 1.0), 0.005, 0.01), Cylinder((0.02, 0.0, 0.005), (0.0, 0.0, 1.0), 0.005, 0.01)])
+        backward = "#25=TRIMMED_CURVE('',#34,(PARAMETER_VALUE(4.71238898038469)),(PARAMETER_VALUE(1.5707963267948966)),.F.,.PARAMETER.);"
+        for text in (stadium_text(), stadium_text(; second_arc=backward, second_sense=".F."))
+            solid = read_step(write_step_text(joinpath(directory, "stadium.step"), text))
+            @test abs(enclosed_volume(solid) - exact_volume) <= surface_area(solid) * solid.tolerance_m
+            for point in ((0.027, 0.002, 0.004), (-0.004, 0.006, 0.005), (0.012, 0.009, 0.007), (0.01, 0.0, 0.013))
+                @test abs(signed_distance(solid, point) - signed_distance(exact, point)) <= 2 * solid.tolerance_m
+            end
+        end
+        unbounded = replace(stadium_text(), "#38=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#26)" => "#38=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#33)",
+                            "#138=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#126)" => "#138=COMPOSITE_CURVE_SEGMENT(.CONTINUOUS.,.T.,#133)")
+        @test occursin("unbounded curve segment", step_error_text(write_step_text(joinpath(directory, "unbounded.step"), unbounded)))
+
+        # 반시계 방향 원에서 V × T는 안쪽이다 (ISO 10303-42). 반지름 7에서 2만큼 띄우면 5다.
+        circle = NuriGeometry.EllipseCurve((0.0, 0.0, 0.0), (7.0, 0.0, 0.0), (0.0, 7.0, 0.0))
+        offset = NuriGeometry.OffsetCurve(circle, 2.0, (0.0, 0.0, 1.0))
+        @test all(isapprox.(NuriGeometry.curve_point(offset, 0.4), (5 * cos(0.4), 5 * sin(0.4), 0.0); atol=1e-9))
+        @test NuriGeometry.curve_parameter(offset, (5 * cos(0.4), 5 * sin(0.4), 0.0)) ≈ 0.4 atol=1e-6
+        pin = read_step(write_step_text(joinpath(directory, "cylinder.step"), SEAMLESS_CYLINDER))
+        # 부호를 반대로 쓴 파일도 꼭짓점이 놓인 쪽을 고른다.
+        for distance in ("2.", "-2.")
+            text = replace(SEAMLESS_CYLINDER, "#20=CIRCLE('',#14,5.);" => "#120=CIRCLE('',#14,7.); #20=OFFSET_CURVE_3D('',#120,$(distance),.F.,#12);",
+                           "#21=CIRCLE('',#15,5.);" => "#121=CIRCLE('',#15,7.); #21=OFFSET_CURVE_3D('',#121,$(distance),.F.,#12);")
+            solid = read_step(write_step_text(joinpath(directory, "offset.step"), text))
+            @test enclosed_volume(solid) ≈ enclosed_volume(pin) rtol=2e-4
+            @test signed_distance(solid, (0.008, 0.001, 0.01)) ≈ hypot(0.008, 0.001) - 0.005 atol=2 * solid.tolerance_m
+        end
+    end
+
+    @testset "다른 파일을 가리키는 조립품" begin
+        directory = mktempdir()
+        cp(joinpath(STEP_DATA, "box_inch.step"), joinpath(directory, "box_inch.step"))
+        cp(joinpath(STEP_DATA, "cone_cut.step"), joinpath(directory, "Cone.STP"))
+        # 폴더 이름은 버리고, 큰 글자와 작은 글자는 구별하지 않는다. 부품마다 자기 단위를 쓴다.
+        path = write_step_text(joinpath(directory, "top.step"), external_assembly_text("box_inch.step", "C:\\\\parts\\\\cone.stp"))
+        model = read_step_model(path)
+        @test length(model.solids) == 2
+        parts = [read_step(joinpath(STEP_DATA, name)) for name in ("box_inch.step", "cone_cut.step")]
+        @test sum(enclosed_volume, model.solids) ≈ sum(enclosed_volume, parts) rtol=1e-9
+        shape = step_shape(model)
+        @test signed_distance(shape, (0.05, 0.03, 0.02)) ≈ signed_distance(parts[1], (0.05, 0.03, 0.02))
+        @test signed_distance(shape, (-0.003, 0.201, 0.004)) ≈ signed_distance(parts[2], (-0.003, 0.001, 0.004)) atol=1e-12
+        # 조립품 안의 조립품
+        nested = read_step_model(write_step_text(joinpath(directory, "nested.step"), external_assembly_text("top.step", "box_inch.step")))
+        @test length(nested.solids) == 3
+        rm(joinpath(directory, "Cone.STP"))
+        @test occursin("needs the part file \"cone.stp\"", step_error_text(path))
+        loop = write_step_text(joinpath(directory, "loop.step"), external_assembly_text("loop.step", "box_inch.step"))
+        @test occursin("refers to itself", step_error_text(loop))
+    end
+
+    @testset "곡면만 있는 모형" begin
+        directory = mktempdir()
+        surface_text(shells) = replace(FACETED_TETRAHEDRON, "#50=CLOSED_SHELL('',(#40,#41,#42,#43)); #51=FACETED_BREP('tetra',#50);" => shells)
+        # 껍질 둘로 나뉘고 한 면이 뒤집혔다.
+        split_shells = "#50=OPEN_SHELL('',(#40,#41)); #53=OPEN_SHELL('',(#42,#44)); #51=SHELL_BASED_SURFACE_MODEL('skin',(#50,#53));
+                        #45=POLY_LOOP('',(#13,#10,#12)); #46=FACE_OUTER_BOUND('',#45,.T.); #44=FACE('',(#46));"
+        skin = read_step(write_step_text(joinpath(directory, "skin.step"), surface_text(split_shells)))
+        @test skin.name == "skin"
+        @test enclosed_volume(skin) ≈ 1e-6 / 6 rtol=1e-12
+        @test signed_distance(skin, (0.001, 0.001, 0.001)) ≈ -0.001 atol=1e-14
+        missing_face = "#50=OPEN_SHELL('',(#40,#41,#42)); #51=SHELL_BASED_SURFACE_MODEL('skin',(#50));"
+        path = write_step_text(joinpath(directory, "missing.step"), surface_text(missing_face))
+        @test occursin("a face is missing or a gap is open", step_error_text(path))
+        # 입체가 따로 있으면 닫히지 않은 곡면은 빼고 알린다.
+        both = replace(surface_text("#50=CLOSED_SHELL('',(#40,#41,#42,#43)); #51=FACETED_BREP('tetra',#50);
+                                     #54=OPEN_SHELL('',(#40,#41)); #55=SHELL_BASED_SURFACE_MODEL('sketch',(#54));"), "(#51),#1)" => "(#51,#55),#1)")
+        write_step_text(joinpath(directory, "both.step"), both)
+        model = read_step_model(joinpath(directory, "both.step"))
+        @test length(model.solids) == 1
+        @test model.skipped_surfaces == ["sketch"]
+        log = DecisionLog()
+        shape_from_table(Dict{String, Any}("step" => "both.step"); base_directory=directory, log=log)
+        @test "geometry.skipped_surfaces" in [decision.name for decision in log]
+        # 떨어진 면으로 만든 입체의 면 법선은 모두 바깥을 본다.
+        loose = read_step(joinpath(STEP_DATA, "loose_faces.step"))
+        faces = boundary_faces(loose).faces
+        @test first(face for face in faces if face.kind == "plane" && abs(face.center[1] - 0.04) < 1e-9).direction[1] ≈ 1.0
+        for face in loose.faces
+            triangle = findfirst(==(findfirst(==(face), loose.faces)), loose.triangle_face)
+            a, b, c = (loose.mesh.vertices[vertex] for vertex in loose.mesh.triangles[triangle])
+            outward = NuriGeometry.cross3(b .- a, c .- a)
+            uv = loose.triangle_parameters[triangle]
+            middle = (uv[1] .+ uv[2] .+ uv[3]) ./ 3
+            normal = NuriGeometry.surface_normal(face.surface, middle...)
+            @test sum(outward .* normal) * (face.same_normal ? 1 : -1) > 0
         end
     end
 
