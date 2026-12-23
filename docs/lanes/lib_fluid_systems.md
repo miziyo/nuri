@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 124 |
+| 끝난 블록 | 134 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -118,6 +118,7 @@
 | 505h SH 국부 저항 (Elbow, Local Resistance, Gradual·Sudden Area Change, T-junction, Pipe Bend) | 6 | 병합 | 탐침 129 변형 유량 3.9e-14, 표 1.4e-15, Pipe Bend 9.1e-11, 압축성 p_A 2.6e-5 Pa |
 | 504d Receiver Accumulator (2P) | 1 | 병합 | 탐침 15개 식 잔차 (에너지 2.4e-6 W, D2 작은 유출 8.3 W), RA1 1.5e-7, RA2 3.3e-7 |
 | 501n 3-Zone Pipe (2P) | 1 | 병합 | Simscape Z1 1.3e-5, 탐침 K1·G1·G2·E1·C1·W1·N1 1.8e-4 안, Z2 9.5e-3 (기체 영역이 생기는 순간) |
+| 505i SH Pumps and Motors (고정·가변 용량, 압력 보상, 원심, 제트, 사판, 포트판, 각 센서) | 10 | 병합 | 정적 탐침 1.2e-12, 동적 기록 9개 회로망 1e-8 (사판 4.9e-7) |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
@@ -149,7 +150,11 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-24, 501n 3-Zone Pipe (2P) 병합 (three_zone_pipe_2p.jl, 식은 docs/tasks/501n과 탐침 보고, Simscape Z1 1.3e-5).
+마지막 갱신: 2026-12-24, 505i SH Pumps and Motors 10종 병합 (sh_pumps_motors.jl, 식은 docs/tasks/505i와 탐침 보고, Simscape 1e-8).
+SH 남은 블록 (25종): Accumulators 2, Hydraulic Cylinders 10, Hydraulic Utilities 2 (Hydraulic Fluid, Reservoir), Low-Pressure Blocks 8,
+Pipelines 3. 방법은 505i와 같다: PC에 블록 묶음 탐침 (포트·매개변수 이름, 강제 정적 탐침, 동적 모델)을 맡기고 식 함수 → 회로망 시험.
+IL 확인 거리: IL 고정 용량 손실 표 마찰이 ω < 0에서도 양 (tanh 곱). SH는 음. ω < 0인 IL Simscape 기록으로 확인할 것.
+그 전: 501n 3-Zone Pipe (2P) 병합 (three_zone_pipe_2p.jl, 식은 docs/tasks/501n과 탐침 보고, Simscape Z1 1.3e-5).
 501n 남은 것: Z2 기체 영역이 생기는 순간 9.5e-3 (PC 독립 적분은 6.2e-4), 시간에 따라 바뀌는 입력 경우 (E2, K4, R1)는 시험에 없다.
 그 전: 504d Receiver Accumulator (2P) 병합 (receiver_accumulator_2p.jl, 식은 docs/tasks/504d, Simscape RA1·RA2 3.3e-7 안).
 주의 (2상 공통, 고치지 않음): 에너지 절점 시작값 1.5e6 J/kg에서 건도 0.01 이하의 흐름이 Local Restriction (2P)을 지나면 시작 Newton이 수렴하지 않는다.

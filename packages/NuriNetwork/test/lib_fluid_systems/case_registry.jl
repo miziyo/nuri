@@ -31,7 +31,15 @@ const FLUID_CASE_KINDS = Dict(
     "receiver_accumulator_2p" => ReceiverAccumulator2P,
     "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
     "variable_displacement_pump_2p" => VariableDisplacementPump2P, "centrifugal_pump_2p" => CentrifugalPump2P,
-    "three_zone_pipe_2p" => ThreeZonePipe2P)
+    "three_zone_pipe_2p" => ThreeZonePipe2P,
+    "hydraulic_fixed_displacement_pump" => HydraulicFixedDisplacementPump,
+    "hydraulic_fixed_displacement_motor" => HydraulicFixedDisplacementMotor,
+    "hydraulic_variable_displacement_pump" => HydraulicVariableDisplacementPump,
+    "hydraulic_variable_displacement_motor" => HydraulicVariableDisplacementMotor,
+    "hydraulic_pressure_compensated_pump" => HydraulicPressureCompensatedPump,
+    "hydraulic_centrifugal_pump" => HydraulicCentrifugalPump, "hydraulic_jet_pump" => HydraulicJetPump,
+    "hydraulic_swash_plate" => HydraulicSwashPlate, "hydraulic_porting_plate_orifice" => HydraulicPortingPlateOrifice,
+    "hydraulic_angle_sensor" => HydraulicAngleSensor)
 
 # 생성 함수로 회로망 묶음을 만드는 부품 (축압기, 작동기)은 같은 키워드의 API 결과와 비교한다.
 const FLUID_CASE_BUILDERS = ("gas_charged_accumulator_il", "spring_loaded_accumulator_il", "single_acting_actuator_il",

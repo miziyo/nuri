@@ -435,6 +435,40 @@ register_network_component!("three_zone_pipe_2p", fluid_case_constructor(ThreeZo
         :initial_quality, :initial_void_fraction, :initial_enthalpy_J_kg, :initial_internal_energy_J_kg,
         :initial_mass_flow_kg_s)); symbol_keywords=(:heat_coefficient_spec, :energy_spec))
 
+# 작업 505i SH Pumps and Motors.
+const SH_MACHINE_CASE_KEYS = (:loss_model, :nominal_speed_rad_s, :nominal_pressure_Pa, :nominal_viscosity_m2_s,
+    :nominal_density_kg_m3, :volumetric_efficiency, :no_load_torque_N_m, :torque_pressure_coefficient, :pressure_table_Pa,
+    :speed_table_rad_s, :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+    :mechanical_loss_table_N_m, :pressure_threshold_Pa, :speed_threshold_rad_s)
+const SH_VARIABLE_MACHINE_CASE_KEYS = (:maximum_displacement_m3_rad, :maximum_stroke_m, :displacement_model,
+    :control_table_m, :displacement_table_m3_rad, :interpolation, :extrapolation, :loss_displacement_table_m3_rad,
+    :displacement_threshold_m3_rad, SH_MACHINE_CASE_KEYS...)
+const SH_MACHINE_CASE_SYMBOLS = (:loss_model, :displacement_model, :interpolation, :extrapolation, :model)
+for (kind, constructor, keys) in (
+        ("hydraulic_fixed_displacement_pump", HydraulicFixedDisplacementPump, (:displacement_m3_rad, SH_MACHINE_CASE_KEYS...)),
+        ("hydraulic_fixed_displacement_motor", HydraulicFixedDisplacementMotor, (:displacement_m3_rad, SH_MACHINE_CASE_KEYS...)),
+        ("hydraulic_variable_displacement_pump", HydraulicVariableDisplacementPump, SH_VARIABLE_MACHINE_CASE_KEYS),
+        ("hydraulic_variable_displacement_motor", HydraulicVariableDisplacementMotor, SH_VARIABLE_MACHINE_CASE_KEYS),
+        ("hydraulic_pressure_compensated_pump", HydraulicPressureCompensatedPump, (:maximum_displacement_m3_rad,
+            :setting_pressure_Pa, :regulation_range_Pa, :volumetric_efficiency, :total_efficiency, :nominal_pressure_Pa,
+            :nominal_speed_rad_s, :nominal_viscosity_m2_s, :nominal_density_kg_m3)),
+        ("hydraulic_centrifugal_pump", HydraulicCentrifugalPump, (:model, :c1, :c2, :c3, :c4, :correction_factor,
+            :design_flow_m3_s, :reference_speed_rad_s, :reference_density_kg_m3, :leakage_resistance_Pa_s_m3,
+            :constant_torque_N_m, :torque_pressure_coefficient, :speed_threshold_rad_s, :flow_table_m3_s,
+            :pressure_table_Pa, :power_flow_table_m3_s, :power_table_W, :speed_table_rad_s, :flow_2d_table_m3_s,
+            :pressure_2d_table_Pa, :power_2d_table_W, :interpolation, :extrapolation)),
+        ("hydraulic_jet_pump", HydraulicJetPump, (:nozzle_area_m2, :throat_area_m2, :diffuser_coefficient, :nozzle_loss,
+            :entry_loss, :throat_loss, :diffuser_loss)),
+        ("hydraulic_swash_plate", HydraulicSwashPlate, (:actuator_arm_m, :pitch_radius_m, :offset_m,
+            :viscous_friction_N_s_m, :initial_rotor_angle_rad, :initial_actuator_displacement_m)),
+        ("hydraulic_porting_plate_orifice", HydraulicPortingPlateOrifice, (:piston_pitch_radius_m, :orifice_diameter_m,
+            :pressure_angle_rad, :phase_angle_rad, :slot_angle_rad, :slot_area_m2, :discharge_coefficient,
+            :critical_reynolds, :leakage_area_m2)),
+        ("hydraulic_angle_sensor", HydraulicAngleSensor, (:phase_angle_rad,)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_MACHINE_CASE_SYMBOLS)
+end
+
 # 작업 510 2상 유체 고정·가변 용량 펌프.
 const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
     :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,

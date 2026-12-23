@@ -205,18 +205,22 @@ end
     SpiceDiode(; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.5, VJ=1, RS=0.01, junction_capacitance=false,
                CJO=0, FC=0.5, TT=0, initial_voltage_V=0, breakdown=false, BV=Inf, IBV=1e-10, IBVL=0, NBV=1, NBVL=1,
                temperature=:device, XTI=3, EG=1.11, TIKF=0, TRS1=0, TRS2=0, TBV1=0, TBV2=0, TFIXED=300.15,
-               TMEAS=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12)
+               TMEAS=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12, capacitance_at_terminals=true)
 
-SPICE Diode다. 포트 (+, −), 전류 I_d는 +에서 −로 흐른다. U_T = k T/q, T = T_C + TOFFSET (또는 TFIXED).
-I_d = AREA (I_fwd − I_rev) + GMIN v_d, I_fwd = I_nrm K_inj + I_rec K_gen, I_rev = I_revh + I_revl,
+SPICE Diode다. 포트 (+, −), 전류 I_d는 +에서 −로 흐른다. U_T = k T/q (옛 SPICE 상수 k = 1.3806226e-23,
+q = 1.6021918e-19), T = T_C + TOFFSET (또는 TFIXED). I_d = I_fwd − I_rev + GMIN SCALE v_d, I_fwd = I_nrm K_inj + I_rec K_gen, I_rev = I_revh + I_revl,
 I_nrm = IS_d (exp(v_d/(N U_T)) − 1), I_rec = ISR (exp(v_d/(NR U_T)) − 1), K_inj = (IKF/(IKF + I_nrm))^½,
 K_gen = ((1 − v_d/VJ)² + 0.005)^(M/2), I_revh = IBV exp(−(v_d + BV)/(NBV U_T)), I_revl = IBVL exp(−(v_d + BV)/(NBVL U_T)).
-IS_d = IS AREA SCALE (온도 보정 포함), RS_d = RS(T)/(AREA SCALE), CJO_d = CJO AREA SCALE (온도 보정 포함).
-접합 전하 Q_d = TT AREA I_fwd + 공핍 전하 (F1, F2, F3 식).
+IS_d = IS AREA SCALE (온도 보정 포함, ISR, IKF, IBV, IBVL도 AREA SCALE을 곱함, GMIN은 SCALE만), RS_d = RS(T)/(AREA SCALE),
+CJO_d = CJO AREA SCALE (온도 보정 포함). 면적은 한 번만 곱한다 (Simscape, PC 측정 docs/problems/171 6번, 10번).
+접합 전하 Q_d = TT I_fwd + 공핍 전하 (F1, F2, F3 식).
 
 접합 용량이 없으면 내부 미지수는 접합 전압 v_d이고 e₊ − e₋ = v_d + RS_d I_d다.
-접합 용량이 있으면 상태 v_d와 내부 미지수 i (전체 전류)로 e₊ − e₋ = v_d + RS_d i, dv_d/dt = (i − I_d)/C(v_d),
-C = dQ_d/dv_d다. GMIN 항은 SPICE의 관례를 따른 가정이다.
+접합 용량이 있으면 상태 v_d와 내부 미지수 i (전체 전류)를 둔다. `capacitance_at_terminals = true` (기본, Simscape)면
+용량은 두 단자 사이에 있다 (PC 측정 docs/problems/171 7번): 전하 Q = Q_dep(v) + TT I_fwd(v_d), v = e₊ − e₋ = v_d + RS_d I_d.
+그래서 e₊ − e₋ = v_d + RS_d I_d(v_d), dv_d/dt = (i − I_d)/C_eff, C_eff = C_dep(v) (1 + RS_d ∂I_d/∂v_d) + TT ∂I_fwd/∂v_d다.
+`false`면 예전 Nuri처럼 용량이 RS 안쪽에 있다: e₊ − e₋ = v_d + RS_d i, dv_d/dt = (i − I_d)/C(v_d),
+C = dQ_d/dv_d. GMIN 항은 SPICE의 관례를 따른 가정이다.
 """
 struct SpiceDiode <: Component
     area::Float64
@@ -241,12 +245,14 @@ struct SpiceDiode <: Component
     low_breakdown_emission::Float64
     thermal_voltage_V::Float64
     minimum_conductance_S::Float64
+    capacitance_at_terminals::Bool
 end
 
 function SpiceDiode(; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.5, VJ=1, RS=0.01,
                     junction_capacitance=false, CJO=0, FC=0.5, TT=0, initial_voltage_V=0, breakdown=false, BV=Inf,
                     IBV=1e-10, IBVL=0, NBV=1, NBVL=1, temperature=:device, XTI=3, EG=1.11, TIKF=0, TRS1=0, TRS2=0,
-                    TBV1=0, TBV2=0, TFIXED=300.15, TMEAS=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12)
+                    TBV1=0, TBV2=0, TFIXED=300.15, TMEAS=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12,
+                    capacitance_at_terminals=true)
     area = positive_electrical_parameter(area, :area)
     scale = positive_electrical_parameter(scale, :scale)
     N = positive_electrical_parameter(N, :N)
@@ -272,22 +278,22 @@ function SpiceDiode(; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.
         throw(ArgumentError("temperature must be :device or :fixed"))
     end
     TMEAS = positive_electrical_parameter(TMEAS, :TMEAS)
-    thermal_voltage_V = ee_thermal_voltage_V(device_temperature_K)
-    measured_thermal_voltage_V = ee_thermal_voltage_V(TMEAS)
+    thermal_voltage_V = ee_spice_thermal_voltage_V(device_temperature_K)
+    measured_thermal_voltage_V = ee_spice_thermal_voltage_V(TMEAS)
     ratio = device_temperature_K / TMEAS
     delta_K = device_temperature_K - TMEAS
     energy_gap_V = positive_electrical_parameter(EG, :EG)
     # 포화 전류의 온도 보정: (T/T_m)^(XTI/N) exp((T/T_m − 1) EG/(N U_T)).
     saturation_A = ee_nonnegative_parameter(IS, :IS) * area * scale * ratio^(XTI / N) *
         exp((ratio - 1) * energy_gap_V / (N * thermal_voltage_V))
-    recombination_A = ee_nonnegative_parameter(ISR, :ISR) * ratio^(XTI / NR) *
+    recombination_A = ee_nonnegative_parameter(ISR, :ISR) * area * scale * ratio^(XTI / NR) *
         exp((ratio - 1) * energy_gap_V / (NR * thermal_voltage_V))
     # IKF = Inf는 고준위 주입이 없다는 뜻이다.
     knee_A = Float64(IKF)
     if isnan(knee_A) || knee_A < 0
         throw(ArgumentError("IKF must be nonnegative"))
     end
-    knee_A *= 1 + TIKF * delta_K
+    knee_A *= (1 + TIKF * delta_K) * area * scale
     series_Ohm = ee_nonnegative_parameter(RS, :RS) * (1 + TRS1 * delta_K + TRS2 * delta_K^2) / (area * scale)
     breakdown_V = Float64(BV) * (1 + TBV1 * delta_K + TBV2 * delta_K^2)
     if breakdown && (isnan(breakdown_V) || breakdown_V < 0)
@@ -302,9 +308,9 @@ function SpiceDiode(; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.
     return SpiceDiode(area, saturation_A, knee_A, recombination_A, N, NR, M, potential_V, series_Ohm,
         Bool(junction_capacitance), capacitance_F, FC, ee_nonnegative_parameter(TT, :TT),
         finite_electrical_parameter(initial_voltage_V, :initial_voltage_V), Bool(breakdown), breakdown_V,
-        positive_electrical_parameter(IBV, :IBV), ee_nonnegative_parameter(IBVL, :IBVL),
+        positive_electrical_parameter(IBV, :IBV) * area * scale, ee_nonnegative_parameter(IBVL, :IBVL) * area * scale,
         positive_electrical_parameter(NBV, :NBV), positive_electrical_parameter(NBVL, :NBVL), thermal_voltage_V,
-        ee_nonnegative_parameter(GMIN, :GMIN))
+        ee_nonnegative_parameter(GMIN, :GMIN) * scale, Bool(capacitance_at_terminals))
 end
 
 port_domains(::SpiceDiode) = (Electrical, Electrical)
@@ -370,8 +376,8 @@ I_d = AREA (I_fwd − I_rev) + GMIN v_d [A]와 ∂I_d/∂v_d [S]를 돌려준다
             reverse_S -= low_A / low_V
         end
     end
-    current_A = component.area * (forward_A - reverse_A) + component.minimum_conductance_S * voltage_V
-    conductance_S = component.area * (forward_S - reverse_S) + component.minimum_conductance_S
+    current_A = forward_A - reverse_A + component.minimum_conductance_S * voltage_V
+    conductance_S = forward_S - reverse_S + component.minimum_conductance_S
     return current_A, conductance_S
 end
 
@@ -383,7 +389,11 @@ C = dQ_d/dv_d = TT AREA ∂I_fwd/∂v_d + 공핍 용량 [F]이다. 공핍 용량
 """
 @inline function spice_diode_capacitance_F(component::SpiceDiode, voltage_V)
     _, forward_S = spice_diode_forward_A(component, voltage_V)
-    diffusion_F = component.transit_time_s * component.area * forward_S
+    return component.transit_time_s * forward_S + spice_diode_depletion_F(component, voltage_V)
+end
+
+# 공핍 용량 [F] (F1, F2, F3 식).
+@inline function spice_diode_depletion_F(component::SpiceDiode, voltage_V)
     potential_V = component.junction_potential_V
     grading = component.grading
     coefficient = component.capacitance_coefficient
@@ -394,7 +404,7 @@ C = dQ_d/dv_d = TT AREA ∂I_fwd/∂v_d + 공핍 용량 [F]이다. 공핍 용량
         factor3 = 1 - coefficient * (1 + grading)
         depletion_F = component.zero_bias_capacitance_F / factor2 * (factor3 + grading * voltage_V / potential_V)
     end
-    return diffusion_F + depletion_F
+    return depletion_F
 end
 
 @inline function evaluate!(residual, jacobian, component::SpiceDiode, view, point, mode)
@@ -405,6 +415,14 @@ end
         current_A = internal(point, view, 1)
         evaluate_through_source!(residual, view, current_A)
         stamp_internal_flow!(jacobian, view, 1, 2, 1, 1.0)
+        if component.capacitance_at_terminals
+            # 용량이 단자 사이에 있으면 RS에는 접합 전류만 흐른다.
+            junction_V = state(point, view, 1)
+            diode_A, _ = spice_diode_current_A(component, junction_V)
+            add_equation!(residual, view, 1, across_difference(point, view) - junction_V - series_Ohm * diode_A)
+            stamp_across_difference!(jacobian, view, 1, 1, 2)
+            return nothing
+        end
         add_equation!(residual, view, 1, across_difference(point, view) - state(point, view, 1) - series_Ohm * current_A)
         stamp_across_difference!(jacobian, view, 1, 1, 2)
         add_jacobian!(jacobian, unknown_index, unknown_index, -series_Ohm)
@@ -423,8 +441,16 @@ end
 @inline function state_derivatives!(dx, component::SpiceDiode, view, point, mode)
     if component.capacitance
         junction_V = state(point, view, 1)
-        diode_A, _ = spice_diode_current_A(component, junction_V)
-        dx[view.states[1]] = (internal(point, view, 1) - diode_A) / spice_diode_capacitance_F(component, junction_V)
+        diode_A, conductance_S = spice_diode_current_A(component, junction_V)
+        if component.capacitance_at_terminals
+            terminal_V = junction_V + component.series_resistance_Ohm * diode_A
+            _, forward_S = spice_diode_forward_A(component, junction_V)
+            capacitance_F = spice_diode_depletion_F(component, terminal_V) *
+                (1 + component.series_resistance_Ohm * conductance_S) + component.transit_time_s * forward_S
+        else
+            capacitance_F = spice_diode_capacitance_F(component, junction_V)
+        end
+        dx[view.states[1]] = (internal(point, view, 1) - diode_A) / capacitance_F
     end
     return nothing
 end

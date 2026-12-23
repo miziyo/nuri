@@ -14,13 +14,15 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "spice_jfet_fixtures.jl")
         @test scaled.core.saturation_current_A ≈ 6e-15
         @test scaled.drain_resistance_Ohm ≈ 1
         @test scaled.source_resistance_Ohm ≈ 0.2
-        # 온도: IS(T) = IS r^(XTI/N) exp((r − 1) EG/U), β(T) = β r.
+        # 온도: IS(T) = IS r^(XTI/N) exp((r − 1) EG/U), β에는 온도 보정이 없다 (Simscape).
+        # U는 옛 SPICE 상수로 계산한다.
         hot = SpiceNJFET(; TOFFSET=30, XTI=3, N=1.5)
         ratio = 330.15 / 300.15
-        emission_V = 1.5 * NuriNetwork.ee_thermal_voltage_V(330.15)
+        emission_V = 1.5 * NuriNetwork.ee_spice_thermal_voltage_V(330.15)
         @test hot.core.saturation_current_A ≈ 1e-14 * ratio^2 * exp((ratio - 1) * 1.11 / emission_V)
-        @test hot.core.beta_A_V2 ≈ 1e-4 * ratio
-        @test SpiceNJFET(; temperature=:fixed, TFIXED=350).core.emission_V ≈ NuriNetwork.ee_thermal_voltage_V(350)
+        @test hot.core.beta_A_V2 ≈ 1e-4
+        @test SpiceNJFET(; TOFFSET=30, beta_temperature_scaling=true).core.beta_A_V2 ≈ 1e-4 * ratio
+        @test SpiceNJFET(; temperature=:fixed, TFIXED=350).core.emission_V ≈ NuriNetwork.ee_spice_thermal_voltage_V(350)
         # 합성 부품: RD = RS = 0이면 저항 부품이 없다.
         @test length(NuriNetwork.composite_parts(SpiceNJFET(; RD=0, RS=0))) == 1
         @test length(NuriNetwork.composite_parts(njfet)) == 3

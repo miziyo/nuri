@@ -4,7 +4,7 @@
 # - S1: Solar Cell 기본값 (I_sc 7.34 A, V_oc 0.6 V, N 1.5), 부하 0.05 Ω, Ir = 500 + 500 sin(2π t) W/m². 출력 전압. 2 s.
 # - S2: 8매개변수 (I_s 1e-8, I_s2 1e-6, N 1.3, N₂ 2, R_s 0.01, R_p 50, I_ph0 6), 직렬 36셀·병렬 2줄, T 320 K
 #       (TIPH1 1e-3, TRS1 0.5, TRP1 −0.5), 부하 3 Ω, Ir = 800 + 200 sin(2π t). 출력 전압. 2 s.
-# - B1: Battery 무한 용량, R₀ 0.1, 자가 방전 2000 Ω, RC 두 구간 (0.05 Ω·10 s, 0.02 Ω·100 s), 부하 10 Ω,
+# - B1: Battery 무한 용량, R₀ 0.1, 자가 방전 2000 Ω (내부 전원 양단), RC 두 구간 (0.05 Ω·10 s, 0.02 Ω·100 s), 부하 10 Ω,
 #       충전 전류 0.5 sin(2π t/20) A. 출력 전압. 200 s.
 # - B2: Battery 유한 용량 (기본 50 Ah, V₁ 11.5 V at 25 Ah), 방향별 저항 (충전 0.05, 방전 0.08 Ω), RC 한 구간
 #       (0.01 Ω·60 s), 처음 30 Ah, 전하 출력, 충전 전류 20 sin(2π t/1800) A. 출력 [q, v]. 3600 s.
@@ -131,7 +131,8 @@ end
 
 function battery_reference(name, times_s)
     if name == "B1"
-        conductance = 1 / B1.load_Ohm + 1 / B1.self_Ohm
+        # 자가 방전 저항은 내부 전원 양단에 있어 단자 식에 없다 (docs/problems/172 1번, 이 사례는 무한 용량).
+        conductance = 1 / B1.load_Ohm
         capacities = collect(B1.tau) ./ collect(B1.R)
         # 방전 전류 i = G v − u, v = (V₀ + R₀ u − Σv_k)/(1 + R₀ G).
         function terminal_b1(x, t)

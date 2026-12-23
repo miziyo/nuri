@@ -114,7 +114,7 @@ function spice_junction_potential_V(potential_V, device_K, measurement_K)
     ratio = device_K / measurement_K
     measured_gap_V = 1.16 - 7.02e-4 * measurement_K^2 / (measurement_K + 1108)
     device_gap_V = 1.16 - 7.02e-4 * device_K^2 / (device_K + 1108)
-    return potential_V * ratio - 3 * ee_thermal_voltage_V(device_K) * log(ratio) - ratio * measured_gap_V +
+    return potential_V * ratio - 3 * ee_spice_thermal_voltage_V(device_K) * log(ratio) - ratio * measured_gap_V +
         device_gap_V
 end
 
@@ -164,7 +164,7 @@ function SpiceNPN(; area=1, scale=1, IS=1e-16, BF=100, NF=1, VAF=Inf, IKF=Inf, I
     end
     measurement_K = positive_electrical_parameter(TMEAS, :TMEAS)
     ratio = device_K / measurement_K
-    thermal_V = ee_thermal_voltage_V(device_K)
+    thermal_V = ee_spice_thermal_voltage_V(device_K)
     # 포화 전류와 β의 온도 보정.
     saturation_scale = ratio^finite_electrical_parameter(XTI, :XTI) *
         exp((ratio - 1) * positive_electrical_parameter(EG, :EG) / thermal_V)

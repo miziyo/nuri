@@ -32,7 +32,9 @@ const O3 = (mean_Pa=6e5, amplitude_Pa=5e5, frequency_Hz=1.0, gauge_range_Pa=8e5,
 
 function led_parameters()
     first_current_A, second_current_A = O1.currents_A
-    first_voltage_V, second_voltage_V = O1.voltages_V
+    # 두 점의 전압은 단자 전압이다 (Simscape, docs/problems/171 11번): R_S 강하를 뺀다.
+    first_voltage_V = O1.voltages_V[1] - first_current_A * O1.diode_series_Ohm
+    second_voltage_V = O1.voltages_V[2] - second_current_A * O1.diode_series_Ohm
     emission = ((first_voltage_V - second_voltage_V) / THERMAL_VOLTAGE_V) / (log(first_current_A) - log(second_current_A))
     emission_voltage_V = emission * THERMAL_VOLTAGE_V
     saturation_A = (first_current_A / (exp(first_voltage_V / emission_voltage_V) - 1) +
@@ -41,7 +43,8 @@ function led_parameters()
 end
 
 function photodiode_emission_voltage_V()
-    emission = O2.forward_V / (THERMAL_VOLTAGE_V * log(O2.forward_A / O2.dark_A + 1))
+    # 순방향 점도 단자 전압이다 (docs/problems/171 12번).
+    emission = (O2.forward_V - O2.forward_A * O2.diode_series_Ohm) / (THERMAL_VOLTAGE_V * log(O2.forward_A / O2.dark_A + 1))
     return emission * THERMAL_VOLTAGE_V
 end
 
@@ -135,7 +138,7 @@ function o1_reference(times_s)
         junction_V = bisect_root(residual, -10.0, 10.0)
         current_A = led_current(junction_V)
         push!(voltages_V, junction_V + O1.diode_series_Ohm * current_A)
-        push!(optical_W, O1.optical_W_A * current_A)
+        push!(optical_W, O1.optical_W_A * max(current_A, 0.0))
     end
     # 회로망 출력은 부품 순서다: LED 광 출력이 전압 센서보다 먼저다.
     return [optical_W, voltages_V]
@@ -170,7 +173,8 @@ function o3_reference(times_s)
     gauge_V = [transducer_output(o3_pressure(t) - O3.atmosphere_Pa, O3.gauge_range_Pa) for t in times_s] .*
         (O3.load_Ohm / (O3.load_Ohm + O3.output_Ohm))
     function rhs!(dx, x, t)
-        dx[1] = 2pi * O3.bandwidth_Hz * (o3_pressure(t) - O3.sealed_reference_Pa - x[1])
+        # 음의 압력은 필터 앞에서 0으로 자른다 (docs/problems/171 13번).
+        dx[1] = 2pi * O3.bandwidth_Hz * (max(o3_pressure(t) - O3.sealed_reference_Pa, 0.0) - x[1])
         return nothing
     end
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-9)

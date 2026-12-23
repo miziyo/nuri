@@ -38,13 +38,15 @@ export class SketchEditor {
     this.tools = make('div', { className: 'sketch-bar', role: 'toolbar', 'aria-label': '스케치 도구' });
     this.actions = make('div', { className: 'sketch-bar', role: 'toolbar', 'aria-label': '고른 것에 할 일' });
     this.state = make('div', { className: 'sketch-state', role: 'status' });
-    this.end = make('div', { className: 'row keep' });
+    this.undoButton = button('되돌리기', () => this.undo(), { 'aria-label': '스케치 되돌리기' });
+    this.endButton = button('그리기 끝', () => this.end(), { className: 'main' });
+    const buttons = make('div', { className: 'row keep' }, this.undoButton, button('그리기 취소', () => this.cancel()), this.endButton);
     this.names = make('datalist', { id: 'sketch-parameters' });
     this.drawing.append(
       this.lines,
       this.chips,
       make('div', { className: 'sketch-top' }, this.tools, this.actions),
-      make('div', { className: 'sketch-bottom' }, this.state, this.end),
+      make('div', { className: 'sketch-bottom' }, this.state, buttons),
       this.names,
     );
     this.view.container.append(this.drawing);
@@ -75,6 +77,7 @@ export class SketchEditor {
     this.hovering = null;
     this.moving = null;
     this.work = Promise.resolve();
+    this.isWaiting = false;
     this.setPlace(place);
     this.viewBefore = { axesNow: this.view.axesNow, zoom: this.view.zoom, target: this.view.target };
     this.drawing.hidden = false;
@@ -263,13 +266,44 @@ export class SketchEditor {
         this.app.fail(error);
         return false;
       });
-    this.work = job;
-    return job;
+    return this.queue(job);
   }
 
   // 다시 적은 자리는 보이는 자리이고, 그대로 둔 식은 앞에서 셈한 값이다. 둘은 1e-6 mm 안에서 같다.
   drawnNow(table, solved) {
     return solved.error ? solved.drawn : structuredClone(solved.seen);
+  }
+
+  // job을 마지막 고침으로 적는다. 끝날 때까지 기다리는 중으로 본다.
+  queue(job) {
+    this.work = job;
+    this.isWaiting = true;
+    this.showEnd();
+    const settle = () => {
+      if (this.work !== job) return; // 뒤에 다른 고침이 기다리거나 다른 스케치를 열었다.
+      this.isWaiting = false;
+      this.showEnd();
+    };
+    job.then(settle, settle);
+    return job;
+  }
+
+  get isEmpty() {
+    return !this.table.edges.length && !this.table.circles.length;
+  }
+
+  // 풀이를 기다리는 동안에도 단추를 켜 둔다. 끄면 그린 직후의 누르기가 사라진다.
+  // 단추는 새로 만들지 않는다. 누르는 사이에 바뀌면 브라우저가 누르기로 보지 않는다.
+  showEnd() {
+    this.undoButton.disabled = !this.past.length && !this.isWaiting;
+    this.endButton.disabled = this.isEmpty && !this.isWaiting;
+  }
+
+  // 앞의 고침이 끝난 뒤에 닫는다. 그 고침을 넣지 못해 빈 스케치로 남았으면 닫지 않는다.
+  async end() {
+    const session = this.session;
+    await this.work;
+    if (session === this.session && !this.isEmpty) this.finish();
   }
 
   has(table, name) {
@@ -285,7 +319,7 @@ export class SketchEditor {
 
   undo() {
     const session = this.session;
-    this.work = this.work.then(async () => {
+    const job = this.work.then(async () => {
       if (session !== this.session) return;
       const before = this.past.pop();
       if (!before) return;
@@ -296,6 +330,7 @@ export class SketchEditor {
       this.selected = this.selected.filter((name) => this.has(before.table, name));
       this.accept(before.table, { ...solved, drawn: before.drawn });
     });
+    this.queue(job);
   }
 
   // ---- 마우스와 손가락 (view3d.js가 부른다) ----
@@ -365,13 +400,14 @@ export class SketchEditor {
     this.moving = null;
     if (!moving?.before) return;
     const session = this.session;
-    this.work = (moving.solving ?? Promise.resolve()).then(() => {
+    const job = (moving.solving ?? Promise.resolve()).then(() => {
       if (session !== this.session || moving.before.table === this.table) return;
       this.past.push(moving.before);
       this.isChanged = true;
       this.warning = '';
       this.show();
     });
+    this.queue(job);
     const other = at && moving.isPoint && this.pointNear(at, moving.isTouch, moving.name);
     if (other)
       this.change((table) => data.merge(table, moving.name, other), '두 점을 합칠 수 없습니다. 앞의 조건과 맞지 않습니다.');
@@ -564,7 +600,7 @@ export class SketchEditor {
     );
     this.showActions();
     const hint = this.tool === 'select' ? HINTS.select : HINTS[this.tool][this.pending.length];
-    const isEmpty = !table.edges.length && !table.circles.length;
+    const { isEmpty } = this;
     const lines = [];
     if (this.warning) lines.push(make('span', { className: 'warning', role: 'alert' }, this.warning));
     else if (this.error) lines.push(make('span', { className: 'warning', role: 'alert' }, this.conflictText()));
@@ -591,11 +627,7 @@ export class SketchEditor {
     }
     lines.push(make('span', { className: 'weak' }, hint));
     this.state.replaceChildren(...lines);
-    this.end.replaceChildren(
-      button('되돌리기', () => this.undo(), { 'aria-label': '스케치 되돌리기', disabled: !this.past.length }),
-      button('그리기 취소', () => this.cancel()),
-      button('그리기 끝', () => this.work.then(() => this.finish()), { className: 'main', disabled: isEmpty }),
-    );
+    this.showEnd();
     this.makeChips();
     this.view.redraw();
   }
