@@ -47,7 +47,7 @@ end
         result = solve_crash(OpenCourant(), problem)
         @printf("CRASH3D C2 copper_rod shortening_mm=%.2f energy_drift=%.2e run_s=%.0f\n",
                 1e3 * result.crush_m, energy_drift(result.history), result.run_time_s)
-        @test !is_shell(problem.mesh)
+        @test !is_shell(only(problem.parts).mesh)
         @test result.crush_m ≈ 13.1e-3 rtol = 0.03
         @test energy_drift(result.history) <= 0.01
         # 단 질량이 없으므로 벽 충격량은 부품 전체의 운동량 변화다: J = m (v₀ − v). 허용 1 %.

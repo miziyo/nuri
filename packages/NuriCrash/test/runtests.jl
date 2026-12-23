@@ -28,7 +28,7 @@ function steady_history(; duration_s=0.02, drift_J=0.0, stop=true)
     internal = kinetic[1] .- kinetic .+ drift_J .* time_s ./ duration_s
     zero_record = zero(time_s)
     return CrashHistory(time_s, internal, kinetic, zero_record, zero_record, zero_record,
-                        80.0 .* (speed_m_s .- velocity), distance, velocity)
+                        80.0 .* (speed_m_s .- velocity), distance, velocity, reshape(internal, :, 1), reshape(distance, :, 1))
 end
 
 @testset "NuriCrash" begin
@@ -61,7 +61,7 @@ end
     end
 
     @testset "재료와 접힘 이론" begin
-        material = problem.material
+        material = only(problem.parts).material
         @test plastic_stress(material, 0.25) ≈ 400e6
         # 평균 응력을 수치 적분과 비교한다.
         strains = range(0.0, 0.2; length=200_001)
@@ -86,8 +86,8 @@ end
             @test parse(Int, first_node[1:10]) == 1
             @test parse(Float64, first_node[11:30]) ≈ -30.0
             node_lines = after("/PART/1") - after("/NODE") - 1
-            @test node_lines == node_count(problem.mesh) + 1
-            @test after("/RBODY/1") - after("/SHELL/1") - 1 == element_count(problem.mesh)
+            @test node_lines == NuriCrash.total_node_count(problem) + 1
+            @test after("/SURF/PART/201") - after("/SHELL/1") - 1 == NuriCrash.total_element_count(problem)
             # 단위 바꾸기: 밀도 kg/mm³, 응력 GPa, 속도 mm/ms
             material_line = after("/MAT/PLAS_JOHNS/1")
             @test parse(Float64, lines[material_line + 3][1:20]) ≈ 7.8e-6
@@ -107,11 +107,16 @@ end
         names = ["time", "INTERNAL ENERGY", "KINETIC ENERGY", "ROTATION ENERGY", "EXTERNAL WORK", "CONTACT ENERGY",
                  "HOURGLASS ENERGY"]
         append!(names, ["nuri_wall   1 nuri_wall  var $(i)" for i in 1:6])
-        append!(names, ["nuri_mass   2353   var $(i)" for i in 7:12])
+        append!(names, ["nuri_nodes   1 $(NuriCrash.node_record(NuriCrash.tracked_node(problem)))   var $(i)" for i in 7:12])
+        front, rear = NuriCrash.end_nodes(problem, 1)
+        for name in ("nuri_part_001", NuriCrash.node_record(front), NuriCrash.node_record(rear))
+            append!(names, ["$(name)  7   var $(i)" for i in 1:6])
+        end
         header = join(["\"$(name)\"" for name in names], ",")
         gap_mm = 1e3 * NuriCrash.start_gap(problem)
         record(time, crush, velocity, impulse) =
-            join([time, 1.0, 2.0, 0.5, -0.25, 0.125, 0.0, 0, 0, -impulse, 0, 0, 0, 0, 0, -(crush + gap_mm), 0, 0, -velocity], ",")
+            join([time, 1.0, 2.0, 0.5, -0.25, 0.125, 0.0, 0, 0, -impulse, 0, 0, 0, 0, 0, -(crush + gap_mm), 0, 0, -velocity,
+                  crush / 10, 0, 0, 0, 0, 0, 0, 0, -0.5, 0, 0, 0, 0, 0, -crush, 0, 0, 0], ",")
         mktempdir() do folder
             path = joinpath(folder, "history.csv")
             write(path, join([header, record(0.0, 0.0, 10.0, 0.0), record(2.0, 15.0, 5.0, 400.0)], "\n") * "\n")
@@ -122,6 +127,9 @@ end
             @test history.mass_displacement_m ≈ [0.0, 0.015] atol = 1e-15
             @test history.mass_velocity_m_s ≈ [10.0, 5.0]
             @test history.wall_impulse_N_s ≈ [0.0, 400.0]
+            @test history.part_energy_J ≈ [0.0; 1.5;;]
+            # 짧아진 길이 = 앞 절점의 DZ − 뒤 절점의 DZ
+            @test history.part_shortening_m ≈ [-0.5e-3; 14.5e-3;;]
             write(path, replace(read(path, String), "nuri_wall" => "other"))
             @test_throws ErrorException read_opencourant_history(path, problem)
         end
@@ -138,12 +146,12 @@ end
 
         # 셸 관을 +x로 날린다. 단 질량이 없으면 E₀ = ρ V v² / 2이고, 벽에서 가장 먼 절점을 잰다.
         tube = box_tube_mesh(0.06, 0.06, 0.2, 0.01, 0.0015)
-        impact = part_impact(tube, problem.material; direction=[0, 1, 0], speed_m_s=20, element_size_m=0.01, end_time_s=0.01)
-        @test minimum(impact.mesh.nodes_m[3, :]) == 0
+        impact = part_impact(tube, only(problem.parts).material; direction=[0, 1, 0], speed_m_s=20, element_size_m=0.01, end_time_s=0.01)
+        @test minimum(only(impact.parts).mesh.nodes_m[3, :]) == 0
         @test impact.length_m ≈ 0.06
         @test initial_kinetic_energy(impact) ≈ 7800 * 4 * 0.06 * 0.2 * 0.0015 * 20^2 / 2 rtol = 1e-12
-        @test impact.mesh.nodes_m[3, NuriCrash.tracked_node(impact)] ≈ 0.06
-        @test_throws ArgumentError part_impact(tube, problem.material; direction=[0, 1, 0], speed_m_s=20,
+        @test only(impact.parts).mesh.nodes_m[3, NuriCrash.tracked_node(impact)] ≈ 0.06
+        @test_throws ArgumentError part_impact(tube, only(problem.parts).material; direction=[0, 1, 0], speed_m_s=20,
                                                element_size_m=0.01, end_time_s=0.01, mass_kg=1.0)
 
         # 일반 부품의 처음 휨은 각관의 휨과 같은 모양이다: 모서리는 그대로, 이웃한 벽은 반대로 휜다.
@@ -156,6 +164,92 @@ end
         @test NuriCrash.front_imperfection(flat, 1e-3, 0.1).nodes_m == flat.nodes_m
     end
 
+    @testset "여러 부품" begin
+        material = only(problem.parts).material
+        # 1 mm 판 두 장을 가운데 면 1 mm 간격으로 겹친다. 두 판은 x 방향으로 절반만 겹친다.
+        plate(x, z, h) = begin
+            count = round(Int, 0.04 / h)
+            nodes = [axis == 1 ? x + h * i : axis == 2 ? h * j : z for axis in 1:3, i in 0:count, j in 0:count]
+            number(i, j) = 1 + i + (count + 1) * j
+            quads = [(number(i, j), number(i + 1, j), number(i + 1, j + 1), number(i, j + 1)) for i in 0:count-1, j in 0:count-1]
+            shell_mesh(reshape(nodes, 3, :), reduce(hcat, collect.(vec(quads))), 0.001)
+        end
+        lower = CrashPart("lower", plate(0.0, 0.0, 0.01), material, 10.0, 0.01)
+        upper = CrashPart("upper", plate(0.02, 0.001, 0.005), material, 10.0, 0.005)
+        assembly = assembly_impact([lower, upper]; direction=[0, 0, -1], end_time_s=0.01, bonded_pairs=[(1, 2)])
+        # 요소가 작은 위 판의 절점을 아래 판에 붙인다: 겹친 0.02 × 0.04 m에 5 × 9개
+        tie = only(assembly.ties)
+        @test (tie.main, tie.secondary, length(tie.nodes)) == (1, 2, 45)
+        @test minimum(tie.nodes) > node_count(lower.mesh)
+        mass_kg = 7800 * 0.04^2 * 0.001
+        @test impact_mass(assembly) ≈ 2 * mass_kg
+        @test initial_kinetic_energy(assembly) ≈ mass_kg * (10^2 + 10^2) / 2
+        # 속도가 다른 부품은 맞닿아 있어도 붙이지 않는다.
+        slow = CrashPart("slow", upper.mesh, material, 5.0, 0.005)
+        @test initial_kinetic_energy(assembly_impact([lower, slow]; direction=[0, 0, -1], end_time_s=0.01)) ≈
+              mass_kg * (10^2 + 5^2) / 2
+        @test_throws ArgumentError assembly_impact([lower, slow]; direction=[0, 0, -1], end_time_s=0.01, bonded_pairs=[(1, 2)])
+        @test isempty(NuriCrash.bonded_pairs!(NuriCore.DecisionLog(), Dict{String, Any}(), [lower, slow]))
+        separate = CrashPart("far", plate(0.0, 0.003, 0.01), material, 10.0, 0.01)
+        @test_throws ArgumentError assembly_impact([lower, separate]; direction=[0, 0, -1], end_time_s=0.01, bonded_pairs=[(1, 2)])
+        @test_throws ArgumentError assembly_impact([lower]; direction=[0, 0, -1], end_time_s=0.01, has_wall=false,
+                                                   continue_until_stopped=true)
+
+        # 맞닿은 쌍은 자동으로 붙이고, [[contact]]에 적은 쌍은 적은 대로 한다.
+        log = NuriCore.DecisionLog()
+        @test NuriCrash.bonded_pairs!(log, Dict{String, Any}(), [lower, upper, separate]) == [(1, 2)]
+        @test length(log) == 1
+        sliding = Dict{String, Any}("contact" => [Dict{String, Any}("parts" => ["lower", "upper"], "type" => "friction")])
+        @test isempty(NuriCrash.bonded_pairs!(NuriCore.DecisionLog(), sliding, [lower, upper]))
+        sliding["contact"][1]["parts"] = ["lower", "middle"]
+        @test_throws ArgumentError NuriCrash.bonded_pairs!(NuriCore.DecisionLog(), sliding, [lower, upper])
+
+        mktempdir() do folder
+            model_path, _ = write_opencourant_input(folder, assembly)
+            lines = readlines(model_path)
+            @test count(startswith("/INTER/TYPE7/"), lines) == 4
+            @test count(startswith("/INTER/TYPE2/"), lines) == 1
+            @test count(startswith("/MAT/"), lines) == 2
+            # 둘째 부품의 요소는 첫 부품 다음의 요소 번호와 절점 번호를 쓴다.
+            first_quad = parse.(Int, split(lines[findfirst(==("/SHELL/2"), lines) + 1]))
+            @test first_quad == [17; node_count(lower.mesh) .+ upper.mesh.quads[:, 1]]
+            speeds = [parse(Float64, lines[findfirst(==("/INIVEL/TRA/$(k)"), lines) + 2][41:60]) for k in 1:2]
+            @test speeds == [-10.0, -10.0]
+            # 붙은 절점은 벽 절점에서 빠진다.
+            position = findfirst(==("/GRNOD/NODE/5"), lines)
+            last_line = findnext(startswith("/"), lines, position + 1) - 1
+            wall_nodes = parse.(Int, reduce(vcat, split.(lines[position+2:last_line])))
+            @test isempty(intersect(wall_nodes, tie.nodes))
+            @test length(wall_nodes) == NuriCrash.total_node_count(assembly) - 45
+        end
+
+        # 사면체의 바깥 면: 요소 하나면 면 4개 × 작은 삼각형 4개이고, 넓이의 합은 0이 되는 닫힌 면이다.
+        corners = 0.01 .* [0.0 1 0 0; 0 0 1 0; 0 0 0 1]
+        middle(a, b) = (corners[:, a] + corners[:, b]) ./ 2
+        nodes = hcat(corners, middle(1, 2), middle(2, 3), middle(3, 1), middle(1, 4), middle(2, 4), middle(3, 4))
+        triangles = NuriCrash.surface_triangles(solid_tetra_mesh(nodes, reshape(collect(1:10), 10, 1)))
+        @test length(triangles) == 16
+        @test sum(triangle -> NuriCrash.shell_area_vector(nodes, collect(triangle)), triangles) ≈ zeros(3) atol = 1e-18
+        @test sum(sum(NuriCrash.shell_area_vector(nodes, collect(t)) .* nodes[:, t[1]]) for t in triangles) / 3 ≈ 1e-6 / 6
+        # 솔리드 두 개 사이에는 틈이 없는 접촉 (TYPE24)을 한 번만 쓰고, 자신과의 접촉은 TYPE7이다.
+        tetrahedron(name) = CrashPart(name, solid_tetra_mesh(copy(nodes), reshape(collect(1:10), 10, 1)), material, 1.0, 0.01)
+        pair = assembly_impact([tetrahedron("a"), tetrahedron("b")]; direction=[0, 0, -1], end_time_s=0.01)
+        mktempdir() do folder
+            model_path, settings_path = write_opencourant_input(folder, pair)
+            lines = readlines(model_path)
+            # 부딪히는 솔리드에만 시간 간격 하한 0.01 h / c와 그 하한을 쓸 수 있는 요소 식 (Ismstr = 2)이 있다.
+            (; youngs_modulus_Pa, poisson_ratio, density_kg_m3) = material
+            stiffness_Pa = youngs_modulus_Pa * (1 - poisson_ratio) / ((1 + poisson_ratio) * (1 - 2 * poisson_ratio))
+            settings = readlines(settings_path)
+            time_step = split(settings[findfirst(==("/DT/BRICK/CST"), settings) + 1])
+            @test parse(Float64, time_step[2]) ≈ 1e3 * 0.01 * 0.01 / sqrt(stiffness_Pa / density_kg_m3) rtol = 1e-6
+            @test split(lines[findfirst(==("/PROP/TYPE14/1"), lines) + 3])[2] == "2"
+            @test filter(startswith("/INTER/"), lines) == ["/INTER/TYPE7/1", "/INTER/TYPE24/2", "/INTER/TYPE7/3"]
+        end
+        @test NuriCrash.smallest_time_step_ms(assembly) === nothing
+        @test NuriCrash.faces_by_solid([(faces=1:3,), (faces=1:4,)], [2, 4, 7]) == [[2], [1, 4]]
+    end
+
     @testset "솔리드 입력 파일" begin
         # 사면체 하나, 변 가운데 절점 순서 12, 23, 31, 14, 24, 34. 부피 = 1/6 · (10 mm)³
         corners = 0.01 .* [0.0 1 0 0; 0 0 1 0; 0 0 0 1]
@@ -163,14 +257,15 @@ end
         nodes = hcat(corners, middle(1, 2), middle(2, 3), middle(3, 1), middle(1, 4), middle(2, 4), middle(3, 4))
         solid = solid_tetra_mesh(nodes, reshape(collect(1:10), 10, 1))
         @test NuriCrash.material_volume(solid) ≈ 1e-6 / 6
-        impact = part_impact(solid, problem.material; direction=[0, 0, -1], speed_m_s=50, element_size_m=0.01, end_time_s=1e-4)
+        impact = part_impact(solid, only(problem.parts).material; direction=[0, 0, -1], speed_m_s=50, element_size_m=0.01, end_time_s=1e-4)
         mktempdir() do folder
-            model_path, _ = write_opencourant_input(folder, impact)
+            model_path, settings_path = write_opencourant_input(folder, impact)
+            @test !("/DT/BRICK/CST" in readlines(settings_path))
             lines = readlines(model_path)
             position = findfirst(==("/TETRA10/1"), lines)
             @test parse.(Int, split(lines[position + 2])) == 1:10
             @test "/PROP/TYPE14/1" in lines
-            @test "/SURF/PART/EXT/6" in lines
+            @test "/SURF/PART/EXT/201" in lines
             # 단 질량이 없으면 강체 카드가 없다.
             @test !any(startswith("/RBODY"), lines)
         end
@@ -248,6 +343,13 @@ end
                                       for element in 1:element_count(solid) for (edge, pair) in enumerate(ends))
             @test largest_error_m < 1e-9
             @test length(rear_nodes) > 3
+            # 입체가 둘인 파일: 입체마다 따로 만든다. 두 막대의 길이는 같다.
+            rods = joinpath(EXAMPLE_STEP, "two_copper_rods.step")
+            for (number, rod) in enumerate(NuriGeometry.assembly_solids(read_step(rods)))
+                mesh, _ = step_crash_mesh(rods, boundary_faces(rod), nothing, 0.0016; solid=number, solid_total=2)
+                @test NuriCrash.material_volume(mesh) ≈ enclosed_volume(rod) rtol = 0.03
+                @test minimum(mesh.nodes_m[3, :]) ≈ bounding_box(rod).lo[3] atol = 1e-8
+            end
             tube, _ = step_crash_mesh(joinpath(EXAMPLE_STEP, "box_tube.step"), catalog, wall, 0.01)
             @test NuriCrash.material_volume(tube) ≈ 4 * 0.06 * 0.24 * 0.0015 rtol = 1e-6
         end
@@ -255,10 +357,11 @@ end
 
     @testset "이어 푼 기록 잇기" begin
         whole = steady_history()
-        part(rows) = CrashHistory([getfield(whole, name)[rows] for name in fieldnames(CrashHistory)]...)
+        part(rows) = CrashHistory([collect(selectdim(getfield(whole, name), 1, rows)) for name in fieldnames(CrashHistory)]...)
         joined = NuriCrash.join_histories([part(1:51), part(51:101)])
         @test joined.time_s == whole.time_s
         @test joined.mass_displacement_m == whole.mass_displacement_m
+        @test joined.part_shortening_m == whole.part_shortening_m
     end
 
     @testset "결과 검사" begin
@@ -279,7 +382,7 @@ end
         @test [decision.name for decision in log] == ["mesh.element_size", "mesh.imperfection", "impact.end_time"]
         @test all(decision -> decision.mode == :auto, log)
         # 폭 60 mm가 정수 개로 나뉜다.
-        @test 0.06 / automatic.element_size_m ≈ round(0.06 / automatic.element_size_m)
+        @test 0.06 / only(automatic.parts).element_size_m ≈ round(0.06 / only(automatic.parts).element_size_m)
         @test initial_kinetic_energy(automatic) ≈ 4034 rtol = 1e-3
         wrong_key = example_params()
         wrong_key["impact"]["spede"] = 1.0
