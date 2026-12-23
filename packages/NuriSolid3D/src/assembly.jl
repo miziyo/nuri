@@ -78,7 +78,7 @@ function free_stiffness(assembly::SolidAssembly, u, nonlinear::Bool, _)
     stiffness = coupled_matrix(numberings, reduce(vcat, rows_of_pairs; init=ContactRows[]), blocks)
     for (pair_rows, pair_connected) in zip(rows_of_pairs, assembly.connected), (rows, connected) in zip(pair_rows, pair_connected)
         limits_n = [is_connected ? Inf : 0.0 for is_connected in connected]
-        add_element_stiffness!(stiffness, rows.nodes, transpose(rows.rows) * weighted_rows(rows, zero(rows.gaps_m), connected, limits_n))
+        add_element_stiffness!(stiffness, rows.nodes, transpose(rows.rows) * weighted_rows(rows, rows.rows, zero(rows.gaps_m), connected, limits_n))
     end
     return stiffness
 end

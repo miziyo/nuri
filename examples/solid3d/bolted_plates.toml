@@ -1,0 +1,113 @@
+# 103h 예제: 겹친 강철판 두 장을 M10 볼트로 20 kN으로 조인 뒤 옆으로 당긴다. 판 사이의 마찰이 버틴다 (y ≥ 0인 절반만 푼다).
+# 기준: 판 사이의 마찰이 버티는 한도 = 마찰 계수 × 조인 힘 = 0.2 × 10 kN = 2 kN (절반 모형). 당기는 힘 1 kN은 버틴다.
+# force를 [-3000.0, 0.0, 0.0]으로 바꾸면 판이 미끄러져 볼트가 구멍 벽에 닿는다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/bolted_plates.toml
+[case]
+name = "bolted_plates"
+solver = "solid3d_contact"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.004
+
+[[part]]
+name = "lower"           # 두께 10 mm, 구멍 지름 11 mm
+[[part.geometry.shapes]]
+type = "box"
+center = [0.02, 0.01, 0.005]
+size = [0.08, 0.02, 0.01]
+[[part.geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.0, 0.0, 0.005]
+axis = [0.0, 0.0, 1.0]
+radius = 0.0055
+length = 0.03
+
+[[part]]
+name = "upper"
+[[part.geometry.shapes]]
+type = "box"
+center = [-0.02, 0.01, 0.015]
+size = [0.08, 0.02, 0.01]
+[[part.geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.0, 0.0, 0.015]
+axis = [0.0, 0.0, 1.0]
+radius = 0.0055
+length = 0.03
+
+[[part]]
+name = "bolt"            # 몸통, 머리 (위), 너트 (아래)를 한 덩어리로 만든다
+[part.mesh]
+element_size = 0.003
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.01]
+axis = [0.0, 0.0, 1.0]
+radius = 0.005
+length = 0.036
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.024]
+axis = [0.0, 0.0, 1.0]
+radius = 0.008
+length = 0.008
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, -0.004]
+axis = [0.0, 0.0, 1.0]
+radius = 0.008
+length = 0.008
+[[part.geometry.shapes]]
+type = "box"
+operation = "intersection"
+center = [0.0, 0.05, 0.01]
+size = [0.1, 0.1, 0.1]
+
+[[bolt]]
+part = "bolt"
+force = 10000.0          # 절반 모형의 조이는 힘 (N). 볼트 전체는 20 kN
+
+[[fixed]]
+part = "lower"
+face = "x_max"
+
+[[fixed]]
+part = "lower"
+face = "y_min"           # 대칭면
+components = ["y"]
+
+[[fixed]]
+part = "upper"
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+part = "bolt"
+face = "y_min"
+components = ["y"]
+
+[[load]]
+part = "upper"
+face = "x_min"
+force = [-1000.0, 0.0, 0.0]   # 절반 모형이 받는 힘 (N)
+
+[[contact]]
+parts = ["lower", "upper"]
+type = "friction"
+friction_coefficient = 0.2
+
+[[contact]]
+parts = ["lower", "bolt"]
+type = "friction"
+friction_coefficient = 0.2
+
+[[contact]]
+parts = ["upper", "bolt"]
+type = "friction"
+friction_coefficient = 0.2
