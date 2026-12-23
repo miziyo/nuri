@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 117 |
+| 끝난 블록 | 119 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -116,11 +116,13 @@
 | 501l 부분 충전 관 (IL) | 1 | 병합 | 탐침 11개 운동량 식 6e-6 Pa, PF1 5.1e-12, PF2 2.3e-8 |
 | 501m 부분 충전 관 (TL) | 1 | 병합 | 탐침 5개 재현 3.4e-9, TPF1 4.6e-9, TPF2 3.7e-8 (온도 3.2e-6 K) |
 | 505h SH 국부 저항 (Elbow, Local Resistance, Gradual·Sudden Area Change, T-junction, Pipe Bend) | 6 | 병합 | 탐침 129 변형 유량 3.9e-14, 표 1.4e-15, Pipe Bend 9.1e-11, 압축성 p_A 2.6e-5 Pa |
+| 504d Receiver Accumulator (2P) | 1 | 병합 | 탐침 15개 식 잔차 (에너지 2.4e-6 W, D2 작은 유출 8.3 W), RA1 1.5e-7, RA2 3.3e-7 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
 | 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | 병합 | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
 | 508b System-Level Heat Exchanger (G-G, TL-TL, TL-G) | 3 | 병합 | Simscape 107행: 명목 G-G 9.1e-5, TL-TL 1.5e-5; 탈명목 G-G 8.2e-3, TL-TL 2.3e-2 (낮은 유량 Nu 추정) |
+| 508c Plate Heat Exchanger (TL-TL) | 1 | 병합 | Simscape 70행 Q 최대 1.8e-5, 포트 압력 손실 5.1e-6 |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
 | 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
@@ -144,7 +146,10 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 505h SH 국부 저항 6종 병합 (sh_local_resistances.jl, sh_pipe_bend.jl, 식은 docs/tasks/505h, Simscape 탐침과 1e-10 안).
+마지막 갱신: 2026-12-23, 504d Receiver Accumulator (2P) 병합 (receiver_accumulator_2p.jl, 식은 docs/tasks/504d, Simscape RA1·RA2 3.3e-7 안).
+주의 (2상 공통, 고치지 않음): 에너지 절점 시작값 1.5e6 J/kg에서 건도 0.01 이하의 흐름이 Local Restriction (2P)을 지나면 시작 Newton이 수렴하지 않는다.
+시험 회로는 NetworkBlock의 initial_algebraic에서 그 절점을 5e5로 시작한다 (receiver_accumulator_2p 시험). 2상 용량 펌프 막힘과 같은 원인일 수 있다.
+그 전: 505h SH 국부 저항 6종 병합 (sh_local_resistances.jl, sh_pipe_bend.jl, 식은 docs/tasks/505h, Simscape 탐침과 1e-10 안).
 SH 블록 공통: 유체는 회로망의 Custom Hydraulic Fluid (`with_domain_parameters`), 압력은 게이지, 층류 경계는 압력비 (p_avg + p_atm 사용) 또는 Re_cr.
 다음 SH 블록도 PC 탐침 (압력 강제 곡선) → 식 맞추기 순서가 빠르다 (원본 모두 .sscp, 문서 식은 그림).
 그 전: 508b System-Level 열교환기 3종 (Driveline 스레드), 501m 부분 충전 관 (TL) (Simscape TPF2 3.7e-8), 케이스 파일 (CLI) 등록, 501l 부분 충전 관 (IL). 503 펌프 묶음도 Simscape 대조까지 끝났다.
@@ -164,8 +169,17 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    (탈명목 행 Q를 몇 초 만에 다시 셈). 기체 큰 유량 (ṁ = 10)은 운동 에너지 때문에 정상 모델이 틀리니 회로망으로 본다.
    남은 것 (docs/tasks/508b "알려진 차이"): 낮은 유량 Nu 꼴 (TL 탈명목 2.3%), 교차 흐름 배치, 벽 열용량, TL-G Simscape 기록.
    비교 자료 원본 (PC 기록)과 분석 메모: 프로젝트 파일 fluid-hx508/ (저장소 밖).
-   508b 다음 (13종): System-Level 4종 (MA-MA, TL-MA, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
-   HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate HX (TL-TL), Plate Condenser Evaporator (TL-2P).
+   508c Plate HX (TL-TL) 끝 (docs/tasks/508c-plate-heat-exchanger.md, plate_heat_exchangers.jl). 508a 조립에 쪽 유동 모델
+   `PlateFlowModel`만 바꿔 끼웠다 (인터페이스 TL의 유동 모델 훅: heat_exchanger_pressure_loss, heat_exchanger_heat_coefficient,
+   heat_exchanger_port_area, tl_interface_threshold, tl_interface_reference_flow, add_tl_interface_momentum!).
+   두 노드 사이 전도는 TwoFluid 훅 `add_heat_exchanger_conduction!`. ENTU 배열에 :counter, :parallel (방향 무관) 추가.
+   Simscape 70행 Q 1.8e-5, Δp 5.1e-6. 식 찾는 요령: 정상 상태 CSV의 T_in, T_out, p로 평균 물성을 만들어 f·Re를 역산하면
+   층류 (상수), 섞음, 난류 구간이 바로 보인다 (몇 초).
+   PC 기록 (2026-12-23)은 MA-MA·TL-MA System-Level도 있다: benchmarks/data/simscape_lib_fluid_systems_508c_sl_{MAMA,TLMA}.csv,
+   메모는 프로젝트 파일 fluid-hx508/508c-notes.md (문서 식: N = 3 구간, Q_seg = (UA/c̄_p)(h̄_wall − h̄_MA) + ṁ_cond h_l,
+   W_wall = min(W_MA, W_s(T_wall)), ṁ_cond = (UA/c̄_p)(W_MA − W_wall)).
+   남은 12종: System-Level 4종 (MA-MA, TL-MA, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate Condenser Evaporator (TL-2P).
    MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
    508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
@@ -228,7 +242,7 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
      initial_pressure_Pa (Simscape는 시작 평균 압력). 부분 충전인 채 잠기면 Simscape처럼 Φ_A를 관 에너지에서 뺀다 (물리적으로는 틀림).
      확인 못 한 것: 빈 관 다시 채우기 (Simscape도 못 풂), 짧은 관 포트 길이 척도 (Nuri는 L/2, 5 D_h 한계).
 4. 다음 (분담 2026-12-23: 509 접합부 9개는 밸브 스레드): 2상 기계 6종 (고정·가변 용량 펌프, 원심 펌프, 압축기, 용적형 압축기, 터빈 (2P)),
-   3-Zone Pipe (2P), Receiver Accumulator (2P) (PC 탐침 docs/reports/504d-receiver-accumulator-2p-probe.md 있음),
+   3-Zone Pipe (2P) (PC 탐침 501n 대기), Receiver Accumulator (2P)는 504d로 끝,
    Hydraulics (SH) 나머지 블록 (국부 저항 6종은 505h로 끝), 501k. 3-Zone Pipe (2P) 탐침은 PC에 맡김 (501n).
    2상 용량 펌프 초안이 프로젝트 파일 lib_fluid_systems/wip/two_phase_displacement_pumps.jl에 있다 (저장소 밖. 식은 TL 기계와 같고 ρ̄ = 포트 절점 밀도 평균). 막힌 곳: 시험 회로 시작 Newton이
    "증기, ṁ → 0" 가짜 해로 끌려간다 (2상 영역 시작값 u = 1.5e6에서 ρ(u)가 작아 ṁ = ρ̄ D ω가 0으로 감).
