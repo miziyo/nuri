@@ -64,18 +64,26 @@ function heat_exchanger_split_keywords(keywords, sides)
     return Dict(side => (; side_keywords[side]...) for side in sides), (; transfer_keywords...)
 end
 
-entu_heat_exchanger_transfer(; area_1_m2=0.4, area_2_m2=0.4, keywords...) =
+# 열교환기의 E-NTU 전열 면적 기본값은 쪽마다 0.4 m²다.
+entu_heat_exchanger_transfer(side_1; area_1_m2=0.4, area_2_m2=0.4, keywords...) =
     ENTUHeatTransfer(; area_1_m2=area_1_m2, area_2_m2=area_2_m2, keywords...)
+
+# 비소산 열교환기의 열전달 문턱 ṁ_th는 대화 상자에 없고 쪽 1 인터페이스의 문턱과 같다 (PC 탐침: G-G·G-TL 1e-6,
+# TL-TL 1e-3 kg/s, 쪽 2의 SD_max에도 같은 값).
+specific_dissipation_heat_exchanger_transfer(side_1; threshold_mass_flow_kg_s=side_1.threshold_kg_s, keywords...) =
+    SpecificDissipationHeatTransfer(; threshold_mass_flow_kg_s=threshold_mass_flow_kg_s, keywords...)
 
 function two_fluid_heat_exchanger(side_1_constructor, side_2_constructor, transfer_constructor, keywords)
     sides, transfer = heat_exchanger_split_keywords(keywords, (:side_1, :side_2))
-    return TwoFluidHeatExchanger(side_1_constructor(; sides[:side_1]...), side_2_constructor(; sides[:side_2]...),
-        transfer_constructor(; transfer...))
+    side_1 = side_1_constructor(; sides[:side_1]...)
+    side_2 = side_2_constructor(; sides[:side_2]...)
+    return TwoFluidHeatExchanger(side_1, side_2, transfer_constructor(side_1; transfer...))
 end
 
 function single_fluid_heat_exchanger(side_constructor, transfer_constructor, keywords)
     sides, transfer = heat_exchanger_split_keywords(keywords, (:side_1,))
-    return SingleFluidHeatExchanger(side_constructor(; sides[:side_1]...), transfer_constructor(; transfer...))
+    side = side_constructor(; sides[:side_1]...)
+    return SingleFluidHeatExchanger(side, transfer_constructor(side; transfer...))
 end
 
 """
@@ -123,11 +131,11 @@ HeatExchangerTL(; keywords...) = single_fluid_heat_exchanger(HeatExchangerInterf
     SpecificDissipationHeatExchangerGG(; side_1=(;), side_2=(;), transfer_keywords...)
 
 비소산 열교환기 (G-G)다. 쪽 키워드는 `SpecificDissipationHeatExchangerInterfaceG`의 키워드,
-나머지는 `SpecificDissipationHeatTransfer`의 키워드다 (표 행은 쪽 1 유량).
+나머지는 `SpecificDissipationHeatTransfer`의 키워드다 (표 행은 쪽 1 유량, 문턱 기본값은 쪽 1 인터페이스의 문턱).
 """
 SpecificDissipationHeatExchangerGG(; keywords...) = two_fluid_heat_exchanger(
     SpecificDissipationHeatExchangerInterfaceG, SpecificDissipationHeatExchangerInterfaceG,
-    SpecificDissipationHeatTransfer, keywords)
+    specific_dissipation_heat_exchanger_transfer, keywords)
 
 """
     SpecificDissipationHeatExchangerTLTL(; side_1=(;), side_2=(;), transfer_keywords...)
@@ -136,7 +144,7 @@ SpecificDissipationHeatExchangerGG(; keywords...) = two_fluid_heat_exchanger(
 """
 SpecificDissipationHeatExchangerTLTL(; keywords...) = two_fluid_heat_exchanger(
     SpecificDissipationHeatExchangerInterfaceTL, SpecificDissipationHeatExchangerInterfaceTL,
-    SpecificDissipationHeatTransfer, keywords)
+    specific_dissipation_heat_exchanger_transfer, keywords)
 
 """
     SpecificDissipationHeatExchangerGTL(; side_1=(;), side_2=(;), transfer_keywords...)
@@ -145,7 +153,7 @@ SpecificDissipationHeatExchangerTLTL(; keywords...) = two_fluid_heat_exchanger(
 """
 SpecificDissipationHeatExchangerGTL(; keywords...) = two_fluid_heat_exchanger(
     SpecificDissipationHeatExchangerInterfaceG, SpecificDissipationHeatExchangerInterfaceTL,
-    SpecificDissipationHeatTransfer, keywords)
+    specific_dissipation_heat_exchanger_transfer, keywords)
 
 """
     SpecificDissipationHeatExchangerG(; side_1=(;), transfer_keywords...)
@@ -153,7 +161,7 @@ SpecificDissipationHeatExchangerGTL(; keywords...) = two_fluid_heat_exchanger(
 비소산 열교환기 (G)다. 쪽 2는 열 포트 H2와 입력 (CP2 [kJ/(kg·K)], M2 [kg/s])다.
 """
 SpecificDissipationHeatExchangerG(; keywords...) = single_fluid_heat_exchanger(
-    SpecificDissipationHeatExchangerInterfaceG, SpecificDissipationHeatTransfer, keywords)
+    SpecificDissipationHeatExchangerInterfaceG, specific_dissipation_heat_exchanger_transfer, keywords)
 
 """
     SpecificDissipationHeatExchangerTL(; side_1=(;), transfer_keywords...)
@@ -161,7 +169,7 @@ SpecificDissipationHeatExchangerG(; keywords...) = single_fluid_heat_exchanger(
 비소산 열교환기 (TL)다. 쪽 2는 열 포트 H2와 입력 (CP2 [kJ/(kg·K)], M2 [kg/s])다.
 """
 SpecificDissipationHeatExchangerTL(; keywords...) = single_fluid_heat_exchanger(
-    SpecificDissipationHeatExchangerInterfaceTL, SpecificDissipationHeatTransfer, keywords)
+    SpecificDissipationHeatExchangerInterfaceTL, specific_dissipation_heat_exchanger_transfer, keywords)
 
 side_port_domains(side) = port_domains(side)[1:4]
 side_port_suffixes(side) = port_node_suffixes(side)[1:4]

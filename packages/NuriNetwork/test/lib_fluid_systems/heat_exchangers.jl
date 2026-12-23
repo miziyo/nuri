@@ -137,6 +137,10 @@ const TWO_FLUID_CASES = (
         @test NuriNetwork.component_outputs(component) == 2
         single = SpecificDissipationHeatExchangerTL(; side_1_threshold_kg_s=1e-2)
         @test single.side.threshold_kg_s == 1e-2
+        # 비소산 열전달 문턱은 쪽 1 인터페이스 문턱을 따른다 (G-TL 1e-6, TL-TL 1e-3 kg/s).
+        @test single.transfer.threshold_mass_flow_kg_s == 1e-2
+        @test SpecificDissipationHeatExchangerGTL().transfer.threshold_mass_flow_kg_s == 1e-6
+        @test SpecificDissipationHeatExchangerTLTL().transfer.threshold_mass_flow_kg_s == 1e-3
         @test NuriNetwork.port_domains(single) == (ThermalLiquid, ThermalLiquidEnergy, ThermalLiquid,
             ThermalLiquidEnergy, Thermal)
         @test NuriNetwork.component_inputs(single) == 2
