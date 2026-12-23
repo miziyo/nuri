@@ -5,17 +5,15 @@
                 power_coefficient=[0.05, 0.25, 0.42, 0.45, 0.38, 0.25])
 
 Simscape Driveline Wind Turbine (피치각 고정). 포트는 R (회전자 축)이고 하우징은 기준에 고정한다. 입력 u₁은 풍속 V [m/s]다.
-날개 끝 속도비 λ = Ω R / V, 바람 일률 P = ½ ρ π R² V³ C_P(λ), 회전자 토크
-
-    τ = P / Ω = ½ ρ π R³ V² C_Q(λ),  C_Q(λ) = C_P(λ) / λ
-
-이다. C_Q는 표의 각 점에서 C_P/λ를 구한 구간 선형 함수이고 표 밖은 끝 값이다. V ≤ 0이면 τ = 0이다.
+Simscape 기록 (PC, 2026-12-24)에 맞춘 식: 풍속과 회전 속도를 0.01로 매끄럽게 한다 (V_s² = V² + 0.01²,
+Ω_s = √(Ω² + 0.01²)). 날개 끝 속도비 λ = Ω R V/V_s², 바람 일률 P = ½ ρ π R² V_s³ C_P(λ), 회전자 토크 τ = P/Ω_s다.
+C_P는 구간 선형 표이고 표 밖은 끝 값이다. V ≤ 0이면 τ = 0이다.
 토크는 R을 앞으로 돌린다 (q_R = −τ). 표의 λ는 모두 양수다.
 """
 struct WindTurbine <: Component
     rotor_radius_m::Float64
     air_density_kg_m3::Float64
-    torque_curve::TabulatedCurve
+    power_curve::TabulatedCurve
 
     function WindTurbine(; rotor_radius_m=40, air_density_kg_m3=1.225, tip_speed_ratio=[2.0, 4.0, 6.0, 8.0, 10.0, 12.0],
                          power_coefficient=[0.05, 0.25, 0.42, 0.45, 0.38, 0.25])
@@ -24,15 +22,16 @@ struct WindTurbine <: Component
         if any(ratio -> ratio <= 0, tip_speed_ratio)
             throw(ArgumentError("tip_speed_ratio must be positive"))
         end
-        torque_coefficient = Float64.(power_coefficient) ./ Float64.(tip_speed_ratio)
-        torque_curve = TabulatedCurve(tip_speed_ratio, torque_coefficient; extrapolation=:nearest)
-        return new(rotor_radius_m, air_density_kg_m3, torque_curve)
+        power_curve = TabulatedCurve(tip_speed_ratio, power_coefficient; extrapolation=:nearest)
+        return new(rotor_radius_m, air_density_kg_m3, power_curve)
     end
 end
 
 port_domains(::WindTurbine) = (MechanicalRotational,)
 component_inputs(::WindTurbine) = 1
 is_linear(::WindTurbine) = false
+
+const WIND_TURBINE_SMOOTHING = 0.01
 
 """
     wind_turbine_torque(turbine, rotor_rad_s, wind_m_s)
@@ -44,11 +43,17 @@ is_linear(::WindTurbine) = false
         return 0.0, 0.0
     end
     radius_m = turbine.rotor_radius_m
-    tip_speed_ratio = rotor_rad_s * radius_m / wind_m_s
-    coefficient, slope = curve_value_slope(turbine.torque_curve, tip_speed_ratio)
-    scale = 0.5 * turbine.air_density_kg_m3 * pi * radius_m^3 * wind_m_s^2
-    # dλ/dΩ = R / V.
-    return scale * coefficient, scale * slope * radius_m / wind_m_s
+    wind_squared = wind_m_s^2 + WIND_TURBINE_SMOOTHING^2
+    rotor_smooth = sqrt(rotor_rad_s^2 + WIND_TURBINE_SMOOTHING^2)
+    tip_speed_ratio = rotor_rad_s * radius_m * wind_m_s / wind_squared
+    coefficient, slope = curve_value_slope(turbine.power_curve, tip_speed_ratio)
+    scale = 0.5 * turbine.air_density_kg_m3 * pi * radius_m^2 * wind_squared^1.5
+    power_W = scale * coefficient
+    # dλ/dΩ = R V/V_s².
+    power_slope = scale * slope * radius_m * wind_m_s / wind_squared
+    torque_N_m = power_W / rotor_smooth
+    # dτ/dΩ = (dP/dΩ)/Ω_s − P Ω/Ω_s³.
+    return torque_N_m, power_slope / rotor_smooth - power_W * rotor_rad_s / rotor_smooth^3
 end
 
 @inline function evaluate!(residual, jacobian, turbine::WindTurbine, view, point, mode)

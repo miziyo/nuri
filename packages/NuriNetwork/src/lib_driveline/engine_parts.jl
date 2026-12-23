@@ -273,6 +273,12 @@ end
     return nothing
 end
 
+# 크랭크 팔 길이 비 sin θ + sin 2θ/(2 √((r/c)² − sin² θ)).
+function piston_arm(angle_rad, rod_ratio)
+    s = sin(angle_rad)
+    return s + sin(2 * angle_rad) / (2 * sqrt(rod_ratio^2 - s^2))
+end
+
 """
     PistonEngine(; pistons=4, offsets_deg=[0, 180, 360, -180], bore_m=0.1, stroke_m=0.06, rod_length_m=0.1,
         angle_breakpoints_deg=[-360, -90, -30, 10, 30, 90, 160, 360], pressure_values_bar=[0, 3, 20, 50, 20, 10, 8, 0],
@@ -281,18 +287,18 @@ end
 Simscape Driveline Piston Engine (4행정). 포트 (B, F) 회전, 입력은 스로틀 T (0~1)이다. 상태는 크랭크 각
 θ [rad] (dθ/dt = ω, ω = ω_F − ω_B)이고, 실린더 k의 주기 각은 θₖ = mod(θ + offsetₖ + 360°, 720°) − 360°다.
 
-    pₖ = T p_table(θₖ)  (게이지, 선형 보간),  Fₖ = pₖ π bore² / 4
-    τ = Σ Fₖ c [sin θₖ + sin 2θₖ / (2 √((r/c)² − sin² θₖ))] − μ ω,  c = stroke / 2
+    τ_j = p_j (π bore² / 4) c [sin θ_j + sin 2θ_j / (2 √((r/c)² − sin² θ_j))]  (표의 각 θ_j마다, c = stroke / 2)
+    τ = Σ T τ_table(θₖ) − μ ω  (τ_table은 τ_j의 선형 보간)
 
-τ는 F를 B에 대해 양으로 돌린다. θ = 0은 점화 상사점이다. 스로틀 비례 압력과 토크 부호는 문서에서
-확인하지 못한 가정이다 (Simscape 비교 대기).
+압력이 아니라 표의 각마다 구한 토크를 보간한다 (Simscape 기록, PC 2026-12-24, docs/problems/174).
+τ는 F를 B에 대해 양으로 돌린다. θ = 0은 점화 상사점이다.
 """
 struct PistonEngine <: Component
     offsets_rad::Vector{Float64}
     area_m2::Float64
     crank_radius_m::Float64
     rod_ratio::Float64
-    pressure::TabulatedCurve
+    torque::TabulatedCurve
     viscous_friction_N_m_s_rad::Float64
     initial_angle_rad::Float64
 
@@ -311,9 +317,12 @@ struct PistonEngine <: Component
         if first(angle_breakpoints_deg) > -360 || last(angle_breakpoints_deg) < 360
             throw(ArgumentError("angle_breakpoints_deg must cover -360 to 360 degrees"))
         end
-        pressure = TabulatedCurve(angle_breakpoints_deg, 1e5 .* pressure_values_bar)
         area_m2 = pi * checked_positive_parameter(bore_m, :bore_m)^2 / 4
-        return new(deg2rad.(Float64.(offsets_deg)), area_m2, crank_radius_m, rod_length_m / crank_radius_m, pressure,
+        rod_ratio = rod_length_m / crank_radius_m
+        torques_N_m = [1e5 * pressure * area_m2 * crank_radius_m * piston_arm(deg2rad(angle), rod_ratio)
+                       for (angle, pressure) in zip(angle_breakpoints_deg, pressure_values_bar)]
+        torque = TabulatedCurve(angle_breakpoints_deg, torques_N_m)
+        return new(deg2rad.(Float64.(offsets_deg)), area_m2, crank_radius_m, rod_ratio, torque,
             checked_nonnegative_parameter(viscous_friction_N_m_s_rad, :viscous_friction_N_m_s_rad),
             deg2rad(finite_mechanical_parameter(initial_angle_deg, :initial_angle_deg)))
     end
@@ -341,10 +350,7 @@ function piston_torque(engine::PistonEngine, angle_rad, throttle)
     torque_N_m = 0.0
     for offset_rad in engine.offsets_rad
         cycle_rad = mod(angle_rad + offset_rad + pi * 2, pi * 4) - pi * 2
-        pressure_Pa = throttle * curve_value(engine.pressure, rad2deg(cycle_rad))
-        s = sin(cycle_rad)
-        arm = s + sin(2 * cycle_rad) / (2 * sqrt(engine.rod_ratio^2 - s^2))
-        torque_N_m += pressure_Pa * engine.area_m2 * engine.crank_radius_m * arm
+        torque_N_m += throttle * curve_value(engine.torque, rad2deg(cycle_rad))
     end
     return torque_N_m
 end
