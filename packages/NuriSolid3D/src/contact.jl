@@ -242,7 +242,7 @@ end
 
 function shape_values_at(mesh::SolidMesh, element, x)
     reference = physical_to_reference(mesh, element, x)
-    return q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[1]
+    return collect(q2_values(reference))
 end
 
 """
