@@ -18,8 +18,8 @@ function model = simscape_lib_fluid_systems_fluid_actuators(output_folder, name)
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: v [m/s], x [m], p_A [Pa], T_A [K], (복동) p_B [Pa], T_B [K].
 % X1 (G-IL): 방 A 등온 액체 (502 L2와 같은 물성·층류 누설, 유입 0.05 sin(2πt) + 0.05 kg/s), 방 B 기체 (저장조 n1,
-%   흐름 저항 6e5 Pa, 3e-3 kg/s). 출력 v, x, p_A, p_B, T_B. 포트 추정 LConn [H C A], RConn [p R B].
-% X2 (TL-G): 방 A 열액체 (T2와 같다), 방 B 기체 (X1과 같다). 출력 v, x, p_A, T_A, p_B, T_B. 포트 추정은 복동과 같다.
+%   흐름 저항 6e5 Pa, 3e-3 kg/s). 출력 v, x, p_A, p_B, T_B. 포트 LConn [C p H], RConn [R A B] (R2026a에서 확인).
+% X2 (TL-G): 방 A 열액체 (T2와 같다), 방 B 기체 (X1과 같다). 출력 v, x, p_A, T_A, p_B, T_B. 포트는 복동과 같다 (R2026a에서 확인).
 
 names = {'T1', 'T2', 'G1', 'G2', 'M1', 'M2', 'X1', 'X2'};
 if nargin >= 2 && ~isempty(name)
@@ -240,9 +240,9 @@ if strcmp(name, 'X1')
         {[IL 'Sources/Flow Rate Source (IL)'], {}, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}}
         {[IL 'Elements/Laminar Leakage (IL)'], leakage, {'a', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}}
         };
-    block = 'SimscapeFluids_lib/Gas/Actuators/Double-Acting Actuator (G-IL)';
+    block = 'SimscapeFluids_lib/Isothermal Liquid/Actuators/Double-Acting Actuator (G-IL)';
     actuator_nodes = {'a', 'b', 'r', 'g', 'h'};
-    selectors = {'L3', 'R3', 'R2', 'L2', 'L1'};
+    selectors = {'R2', 'R3', 'R1', 'L1', 'L3'};
     sensor_A = {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'a'}, {'L1'}, {}, 3, {'Pa'}, {}};
     outputs_B = [4 5];
 else
