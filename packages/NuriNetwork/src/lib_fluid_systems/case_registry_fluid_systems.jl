@@ -366,3 +366,20 @@ register_network_component!("air_muscle_actuator_g", fluid_case_constructor(AirM
         :environment_pressure_Pa, :stop_stiffness_N_m, :stop_damping_N_s_m, :initial_pressure_Pa,
         :initial_temperature_K));
     symbol_keywords=(:environment_spec,))
+
+# 작업 509 접합부 (T, Y; IL, TL, MA).
+const T_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :loss_model, :main_converging_loss,
+    :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :loss_coefficient_a, :loss_coefficient_b,
+    :loss_coefficient_c, :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const Y_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :angle_deg, :loss_model, :main_converging_loss,
+    :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :saturation_ratio, :smoothing_factor,
+    :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const JUNCTION_MA_CASE_KEYS = (:laminar_pressure_ratio, :zero_flow_pressure_ratio)
+for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE_KEYS),
+        ("t_junction_tl", TJunctionTL, T_JUNCTION_CASE_KEYS),
+        ("t_junction_ma", TJunctionMA, (T_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)),
+        ("y_junction_il", YJunctionIL, Y_JUNCTION_CASE_KEYS), ("y_junction_tl", YJunctionTL, Y_JUNCTION_CASE_KEYS),
+        ("y_junction_ma", YJunctionMA, (Y_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=(:loss_model, :initial_configuration))
+end
