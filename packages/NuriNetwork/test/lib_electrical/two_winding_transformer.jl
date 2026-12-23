@@ -32,7 +32,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "two_winding_transformer_
         five = NuriNetwork.composite_parts(TwoWindingTransformerThreePhase(; core=:five_limb,
             magnetizing_resistance=true))
         @test five[findfirst(part -> part[1] == "zero_sequence", five)][3] == ("T", "e0")
-        @test five[findfirst(part -> part[1] == "eddy_return", five)][3] == ("e0", "core")
+        @test five[findfirst(part -> part[1] == "eddy_zero_sequence", five)][3] == ("e0", "core")
     end
 
     @testset "3. 입력 검사" begin
