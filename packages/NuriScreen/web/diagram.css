@@ -1,0 +1,41 @@
+/* 1D 그림판. 색은 모두 look/theme.css의 변수를 쓴다. */
+.diagram { position: absolute; inset: 0; z-index: 1; overflow: hidden; background-color: var(--diagram);
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.2px); background-size: var(--grid, 20px) var(--grid, 20px);
+  background-position: calc(var(--grid-x, 0px) - var(--grid, 20px) / 2) calc(var(--grid-y, 0px) - var(--grid, 20px) / 2); }
+.diagram > svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; outline-offset: -2px; }
+.diagram > svg:focus:not(:focus-visible) { outline: none; }
+.diagram text { font-family: var(--font-family); }
+.diagram .block { cursor: move; color: var(--text); }
+.diagram .block rect { fill: var(--panel); stroke: var(--text-weak); stroke-width: 1.2; }
+.diagram .block:hover rect { stroke: var(--accent); }
+.diagram .block.wrong rect { stroke: var(--warning); stroke-dasharray: 5 3; stroke-width: 1.8; }
+.diagram .block.chosen rect { stroke: var(--accent); stroke-width: 2.6; }
+.diagram .block .name { font-size: 12px; fill: var(--text); }
+.diagram .block .main-value { font-size: 11px; fill: var(--text-weak); }
+.diagram .block .terminal-name { font-size: 10px; fill: var(--text-weak); pointer-events: none; }
+.diagram .block :is(.name, .main-value, .terminal-name) { paint-order: stroke; stroke: var(--diagram); stroke-width: 3px; stroke-linejoin: round; }
+
+.diagram .domain-electrical { --wire: var(--wire-electrical); }
+.diagram :is(.domain-translational, .domain-translational_position, .domain-rotational, .domain-rotational_angle) { --wire: var(--wire-mechanical); }
+.diagram .domain-thermal { --wire: var(--wire-thermal); }
+.diagram .domain-magnetic { --wire: var(--wire-magnetic); }
+.diagram :is(.domain-hydraulic, .domain-isothermal_liquid, .domain-thermal_liquid) { --wire: var(--wire-liquid); }
+.diagram :is(.domain-gas, .domain-moist_air, .domain-moist_air_source, .domain-two_phase) { --wire: var(--wire-gas); }
+.diagram .domain-signal { --wire: var(--wire-signal); }
+.diagram :is(.wire, .ground) { cursor: pointer; }
+.diagram .hit { fill: none; stroke: transparent; stroke-width: 12; }
+.diagram .line { fill: none; stroke: var(--wire, var(--text-weak)); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.diagram :is(.wire, .ground):hover .line, .diagram .chosen > .line { stroke-width: 3.4; }
+.diagram .chosen > .line { stroke: var(--accent); }
+.diagram :is(.joint, .arrow) { fill: var(--wire); }
+.diagram .chosen > :is(.joint, .arrow) { fill: var(--accent); }
+.diagram .terminal { fill: var(--panel); stroke: var(--wire); stroke-width: 1.8; cursor: crosshair; }
+.diagram .terminal.joined { fill: var(--wire); }
+.diagram .terminal:hover, .diagram .terminal.from { stroke-width: 4; }
+.diagram .terminal.possible { stroke-width: 3; }
+.diagram .terminal.impossible { opacity: .25; }
+.diagram .terminal.target { fill: var(--wire); }
+.diagram .link { fill: none; stroke: var(--wire); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.diagram .marquee { fill: var(--accent); fill-opacity: .12; stroke: var(--accent); vector-effect: non-scaling-stroke; pointer-events: none; }
+.diagram-menu { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: calc(var(--space) * .75); background: var(--panel); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 4px 14px rgb(0 0 0 / .18); }
+.diagram-hint { position: absolute; left: 50%; bottom: calc(var(--space) * 1.5); transform: translateX(-50%); max-width: 90%; padding: calc(var(--space) * .5) var(--space); background: var(--panel); border: 1px solid var(--line); border-radius: var(--corner); pointer-events: none; }

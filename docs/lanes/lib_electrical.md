@@ -4,11 +4,11 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311z (SRM 음 전류 식, 전동기 기본값) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 312a (Synchronous Machine Model 2.1, GENTPJ) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 232/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (55개).
+- Electrical 234/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (53개).
 - 마지막 묶음 311y (식은 docs/tasks/311y): `synchronous_machines_wound.jl`. Round Rotor·Salient Pole은 pu 자속 상태
   (`EEWoundSynchronousMachine`, 계자 기준 i_fd,b = L_adu I_fd0), Model 1.0은 SI 전류 상태 + 관성. Simscape 비교는
   PC 측정 대기: PC 세션에 Round Rotor, Salient Pole, Simplified Synchronous Machine, Thyristor, N/P LDMOS, N-Channel IGBT,
@@ -26,8 +26,10 @@
     기본 1e-5 S로 둔다 (Simscape와 상대 1e-5 차이). 아주 작은 컨덕턴스로 내부 전압을 정하는 식은 이 문제를 만든다.
 - 311z: 정확도 점검 스레드 비교 (docs/problems/170) 반영. SRM 음 전류는 Simscape처럼 같은 식을 이어 쓴다 (기본
   `negative_current=:extend`). SRM·PMSM·SynRel 기본값을 Simscape에 맞춤. Universal Motor "직류 정격 전력" 매개변수화는 없음 (후보).
-- 다음 작업 번호 312a. 남은 후보: 위 PC 측정 블록, Synchronous Machine Model 2.1 (과도 리액턴스 식, 문서에 있음, 고정자
-  전류가 대수식), Synchronous Machine (Six-Phase), GENTPJ, Field Circuit, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를 1차 지연 2πT로, 출력
+- 312a: `synchronous_machines_subtransient.jl` (Model 2.1, GENTPJ). 고정자 전류가 단자 전압의 대수식이라 `LocalDual`로
+  흐름 야코비안을 만든다 (같은 꼴 부품의 본보기). Simscape 측정은 아직 요청 안 함 (Model 1.0과 함께 다음 PC 요청).
+- 다음 작업 번호 312b. 남은 후보: 위 PC 측정 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
+  Field Circuit, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를 1차 지연 2πT로, 출력
   v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
   Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),
   Magnetic Core (자기 영역 Jiles-Atherton: mmf 시간 미분이 필요해 공통 지원이 먼저), 문서 식 없는 블록의 PC 블랙박스 측정
@@ -339,6 +341,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311x 3상 변압기 포화 (선택지), H-Bridge, Average-Value VSC (Three-Phase) | 2 | 포화 3.1e-6, H-Bridge 1.0e-7, VSC 2.7e-6 | 통과 |
 | 311y Synchronous Machine Round Rotor, Salient Pole, Model 1.0 | 3 | 대기 (PC) | 기준해 1.8e-7 |
 | 311z SRM 음 전류 식 (Simscape 방식), 전동기 기본값 | 0 | SRM S1~S3 9.5e-9 | 통과 |
+| 312a Synchronous Machine Model 2.1, GENTPJ | 2 | 대기 (PC) | 기준해 4.0e-10 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
