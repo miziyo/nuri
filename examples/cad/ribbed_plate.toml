@@ -1,0 +1,32 @@
+# 150 예제: 판 위의 갈비와, 갈비와 판을 함께 자르는 홈. 홈이 판의 윗면을 둘로 나눈다.
+[model]
+name = "ribbed_plate"
+
+[[feature]]
+id = "plate"
+type = "extrude"
+plane = "xz"
+rectangle = { corner = [0, 0], size = ["100 mm", "60 mm"] }
+distance = "10 mm"
+
+[[feature]]
+id = "rib"
+type = "extrude"
+plane = "yz"
+offset = "50 mm"
+direction = "both"
+distance = "6 mm"
+lines = [
+  { id = "foot", to = ["10 mm", "50 mm"] },
+  { id = "tall", to = ["35 mm", "50 mm"] },
+  { id = "slope", to = ["10 mm", "10 mm"] },
+]
+
+[[feature]]
+id = "groove"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+rectangle = { corner = ["8 mm", "25 mm"], size = ["40 mm", "5 mm"] }
+distance = "through"

@@ -1,0 +1,39 @@
+# 150 예제: L자 브래킷. 치수는 [parameters]에서 바꾼다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/bracket.toml
+# 치수 바꾸기: julia --project=. bin/nuri.jl parameter set examples/cad/bracket.toml length "120 mm"
+[model]
+name = "bracket"
+
+[parameters]
+length = "80 mm"      # 바닥 판의 길이 (x)
+height = "40 mm"      # 세운 판의 높이 (y)
+width = "50 mm"       # 폭 (z)
+thickness = "8 mm"
+bolt = "9 mm"         # 볼트 구멍 지름
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "width"
+lines = [
+  { id = "bottom", to = ["length", 0] },
+  { id = "toe",    to = ["length", "thickness"] },
+  { id = "top",    to = ["thickness", "thickness"] },
+  { id = "inner",  to = ["thickness", "height"] },
+  { id = "upper",  to = [0, "height"] },
+  { id = "back",   to = [0, 0] },
+]
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.top", "body.side.inner"]]
+radius = "5 mm"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "body.side.bottom"
+diameter = "bolt"
+at = [["0.65 * length", "width / 3"], ["0.65 * length", "2 * width / 3"]]

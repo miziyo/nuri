@@ -7,6 +7,7 @@ using LinearAlgebra
 using Random
 using SHA
 using TOML
+import NuriCAD
 import NuriCore
 import NuriFlow3D
 import NuriGeometry
@@ -39,6 +40,7 @@ include("case_faces.jl")
 include("case_files.jl")
 include("case_history.jl")
 include("shape_ops.jl")
+include("model_ops.jl")
 include("solver_ops.jl")
 include("block_ops.jl")
 include("result_record.jl")
