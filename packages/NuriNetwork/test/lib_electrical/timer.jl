@@ -3,22 +3,27 @@
 include(joinpath(REPO, "benchmarks", "lib_electrical", "timer_fixtures.jl"))
 
 @testset "311n Electrical Timer" begin
-    @testset "1. 목표 논리 우선순위" begin
-        latch = NuriNetwork.EE_TIMER_LATCH_BIT
+    @testset "1. 목표 q와 기억 (c(u) 항)" begin
+        timer = ElectricalTimer()
         threshold = NuriNetwork.EE_TIMER_THRESHOLD_BIT
         trigger = NuriNetwork.EE_TIMER_TRIGGER_BIT
         reset = NuriNetwork.EE_TIMER_RESET_BIT
-        @test NuriNetwork.timer_target(0) == 0.0
-        @test NuriNetwork.timer_target(latch) == 1.0
-        @test NuriNetwork.timer_target(trigger) == 1.0
+        # 유지: q = c(u). u = 0.9는 1로, u = 0.2는 0으로 간다 (u = 0.5는 불안정한 균형점).
+        @test NuriNetwork.timer_target(timer, 15, 0.9, 0) == 1.0
+        @test NuriNetwork.timer_target(timer, 15, 0.2, 0) == 0.0
+        @test NuriNetwork.timer_target(timer, 15, 0.5, 0) ≈ 0.5
+        # 세트: RESET이 2/3 V_CC 위면 c(A) = 1.
+        @test NuriNetwork.timer_target(timer, 15, 0.0, trigger) == 1.0
+        # RESET이 V_CC/2를 막 넘으면 A = 0.5, c(A) = 0.5 (PC 측정의 늦은 출력).
+        @test NuriNetwork.timer_target(timer, 7.5, 0.0, trigger) ≈ 0.5
         # THRES와 TRIG가 함께 걸리면 낮음, RESET은 모두를 이긴다.
-        @test NuriNetwork.timer_target(threshold | trigger | latch) == 0.0
-        @test NuriNetwork.timer_target(reset | trigger | latch) == 0.0
-        @test NuriNetwork.next_mode(ElectricalTimer(), 0, 4) == latch
-        @test NuriNetwork.next_mode(ElectricalTimer(), latch | trigger, 2) == latch
+        @test NuriNetwork.timer_target(timer, 15, 0.9, threshold | trigger) == 0.0
+        @test NuriNetwork.timer_target(timer, 15, 0.9, reset | trigger) == 0.0
+        @test NuriNetwork.next_mode(timer, 0, 4) == NuriNetwork.EE_TIMER_LATCH_BIT
+        @test NuriNetwork.next_mode(timer, trigger, 2) == 0
     end
 
-    @testset "2. 출력 원천 (1차 지연 뒤 3u − 1 경사)" begin
+    @testset "2. 출력 원천 V_OL + (V_OH − V_OL) c(u)" begin
         timer = ElectricalTimer()
         @test NuriNetwork.timer_output_source_V(timer, 0.2) == 0.0
         @test NuriNetwork.timer_output_source_V(timer, 0.5) ≈ 7.05

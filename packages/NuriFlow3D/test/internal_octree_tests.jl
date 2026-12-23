@@ -135,6 +135,36 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         @test_throws ArgumentError internal_octree(region, 0.8e-3; cells_across=5, more=[finest])
     end
 
+    @testset "정상 흐름에 더 빨리 닿기" begin
+        tank = boundary_faces(read_step(PIPE_TANK_STEP; tolerance_m=2e-5))
+        region = FluidRegion(tank, [FlowPort("in", tank, [7]; velocity=0.0025, profile=:developed), FlowPort("out", tank, [6]; pressure=0.0)])
+        build(; options...) = InternalOctreeSimulation(region, internal_octree(region, 1e-3; cells_across=4, options...);
+                                                       nu=nu, density=density, reference_velocity=0.0025, reference_length=0.004)
+        plain, fast = build(), build()
+        slow_status = run_until_steady!(plain; end_time=200.0, steady_tolerance=1e-5, cfl=0.5, accelerate=false)
+        fast_status = run_until_steady!(fast; end_time=200.0, steady_tolerance=1e-5)
+        @test slow_status.steady && fast_status.steady
+        @test fast_status.steps < slow_status.steps / 3
+        @test fast.cfl == 0.5
+        # 이미 가속해서 정상이 된 해에서 다시 시작해도, 섞지 않고 전진하는 확인을 거친다.
+        start_time = fast.time
+        @test run_until_steady!(fast; end_time=200.0, steady_tolerance=1e-5).steady
+        @test fast.time - start_time > 0.004^2 / (100 * nu)
+        @test port_pressure(fast, 1) - port_pressure(fast, 2) ≈ port_pressure(plain, 1) - port_pressure(plain, 2) rtol = 1e-3
+        @test maximum(abs, fast.u .- plain.u) < 1e-3 * 0.0025
+        @test NuriFlow3D.max_divergence(fast) < 1e-3 * 0.0025 / 0.004
+
+        # 앞 격자에서 잰 벽 거리를 다시 써도 격자가 같다.
+        keys = NuriFlow3D.octree_key.(plain.grid.cells[plain.grid.active_cells])
+        coarsest = minimum(key -> key.level, keys)
+        more = first(filter(key -> key.level == coarsest, keys), 5)
+        tree = internal_octree(region, 1e-3; cells_across=4, more=more)
+        fresh = NuriFlow3D.InternalOctreeGrid(tree, region)
+        reused = NuriFlow3D.InternalOctreeGrid(tree, region; previous=plain.grid)
+        @test length(fresh.cells) > length(plain.grid.cells)
+        @test reused.faces == fresh.faces && reused.aperture == fresh.aperture && reused.friction == fresh.friction
+    end
+
     @testset "칸 크기가 바뀌는 자리의 벽 압력" begin
         # 통 벽의 바깥 가장자리에서는 벽 조각이 있는 칸이 안쪽 칸보다 크다. 그래도 고른 압력을 그대로 읽는다 (작업 122).
         tank = boundary_faces(read_step(PIPE_TANK_STEP; tolerance_m=2e-5))

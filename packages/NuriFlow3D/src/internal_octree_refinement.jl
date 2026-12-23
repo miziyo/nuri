@@ -60,7 +60,7 @@ function start_from!(simulation::InternalOctreeSimulation, previous::InternalOct
 end
 
 """
-    solve_refined_octree(simulation, finest_m; cells_across, buffer_cells, cell_limit, end_time, steady_tolerance, monitor)
+    solve_refined_octree(simulation, finest_m; cells_across, buffer_cells, cell_limit, end_time, steady_tolerance, cfl, monitor)
 
 정상 흐름을 풀고, `cells_to_refine`이 고른 칸을 나눠 다시 푼다. 고른 칸이 없거나, 유체가 있는 칸이 `cell_limit`를 넘거나,
 $(LARGEST_REFINEMENT_ROUNDS)번 나누면 멈춘다. `simulation`은 `internal_octree(region, finest_m; cells_across, buffer_cells)`로 만든 것이어야 한다.
@@ -68,34 +68,35 @@ $(LARGEST_REFINEMENT_ROUNDS)번 나누면 멈춘다. `simulation`은 `internal_o
 """
 function solve_refined_octree(simulation::InternalOctreeSimulation, finest_m::Real; cells_across::Real=AUTO_CELLS_ACROSS_PASSAGE,
                               buffer_cells::Integer=LEVEL_BUFFER_CELLS, cell_limit::Integer=typemax(Int), end_time::Real,
-                              steady_tolerance::Real=1e-4, monitor=nothing)
+                              steady_tolerance::Real=1e-4, cfl::Real=steady_cfl(simulation), monitor=nothing)
     region = simulation.region
     settings = (nu=simulation.nu, density=simulation.density, scheme=simulation.scheme, cfl=simulation.cfl,
                 reference_velocity=simulation.reference_velocity, reference_length=simulation.reference_length)
     cell_counts = [count(simulation.grid.active_cells)]
     more = Set{OctreeKey}()
+    chords = passage_chords(region, finest_m)
     complete = false
     for _ in 1:LARGEST_REFINEMENT_ROUNDS
-        run_until_steady!(simulation; end_time=end_time, steady_tolerance=REFINEMENT_TOLERANCE_FACTOR * steady_tolerance, monitor=monitor)
+        run_until_steady!(simulation; end_time=end_time, steady_tolerance=REFINEMENT_TOLERANCE_FACTOR * steady_tolerance, cfl=cfl, confirm=false, monitor=monitor)
         chosen = cells_to_refine(simulation, cells_across)
         if isempty(chosen)
             complete = true
             break
         end
         union!(more, chosen)
-        tree = internal_octree(region, finest_m; cells_across=cells_across, buffer_cells=buffer_cells, more=more)
+        tree = internal_octree(region, finest_m; cells_across=cells_across, buffer_cells=buffer_cells, more=more, chords=chords)
         # 큰 풀이를 만들고 버리지 않게, 중심이 유체에 있는 칸을 먼저 센다.
         if cell_limit < typemax(Int) && fluid_leaf_count(region, tree) > cell_limit
             break
         end
-        finer = InternalOctreeSimulation(region, tree; settings...)
+        finer = InternalOctreeSimulation(region, tree; previous=simulation.grid, settings...)
         if count(finer.grid.active_cells) > cell_limit
             break
         end
         simulation = start_from!(finer, simulation)
         push!(cell_counts, count(simulation.grid.active_cells))
     end
-    status = run_until_steady!(simulation; end_time=simulation.time + end_time, steady_tolerance=steady_tolerance, monitor=monitor)
+    status = run_until_steady!(simulation; end_time=simulation.time + end_time, steady_tolerance=steady_tolerance, cfl=cfl, monitor=monitor)
     complete = complete || isempty(cells_to_refine(simulation, cells_across))
     return (simulation=simulation, status=status, cell_counts=cell_counts, complete=complete)
 end
