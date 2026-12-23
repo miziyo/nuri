@@ -71,6 +71,7 @@
 | 120 | 유동: 내부 유동의 옥트리 (2026-12-23) | NuriFlow3D | 가는 관과 큰 통: 압력 강하가 균일 격자와 0.01 % 차이, 칸 수는 17 % (지름에 칸 12개) |
 | 121 | 유동: 옥트리의 비스듬한 포트, 풀이 결과로 칸 나누기 (2026-12-23) | NuriFlow3D | 관과 통 Re 100: 압력 강하가 균일 격자와 0.2 % 차이, 칸 수 29 % (지름에 칸 8개) |
 | 122 | 유동: 통으로 나오는 제트를 OpenFOAM과 비교 (2026-12-23) | NuriFlow3D | 지름에 칸 16개 (자동 설정): 압력 강하가 icoFoam과 Re 100에서 −1.7 %, Re 300에서 −2.6 % |
+| 123 | 유동: 내부 유동의 정상 해에 더 빨리 닿기 (2026-12-23) | NuriFlow3D | 관과 통: 계산 시간이 앞 코드의 45 % (Re 10)와 52 % (Re 100)이고, 답은 1e-5 안에서 같음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -139,9 +140,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 122 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 123 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/123-faster-steady-flow.md`, `122-jet-openfoam-comparison.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md` (다음 작업 1, 2), `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -161,10 +162,11 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **정상 흐름에 더 빨리 닿기.** 큰 통은 점성 시간 (R²/ν)이 길어서 시간 전진이 오래 걸린다. 관과 통, Re 100, 지름에 칸 16개가 약 10분 걸린다 (스레드 2개, 다른 계산과 같이).
-   - 시작할 곳: `run_until_steady!`. 칸마다 다른 시간 단계 (굵은 칸은 크게)를 써 본다. 정상 해는 시간 단계와 관계없다.
-   - 합격 기준 제안: `pipe_tank.toml`의 답이 1e-3 안에서 같고 시간이 절반.
-2. **옥트리를 만드는 시간 줄이기.** 칸을 나눌 때마다 벽까지의 거리를 처음부터 다시 잰다 (`LevelDistance`). 앞 격자에서 잰 값을 넘기면 된다.
+1. **케이스를 처음 실행할 때의 컴파일 시간 줄이기.** `pipe_tank.toml`은 계산이 약 20초인데, Julia가 코드를 번역하는 데 1분 넘게 쓴다. STEP 읽기 약 24초, 격자 만들기 약 20초, 벽 힘 약 25초다 (케이스를 실행할 때마다 든다).
+   - 시작할 곳: 패키지 끝에서 작은 풀이를 한 번 돌려 번역한 코드를 저장한다 (`ccall(:jl_generating_output, Cint, ()) == 1`일 때만). 표준 라이브러리만 쓴다.
+   - 주의: 패키지를 고칠 때마다 저장하는 시간이 든다. 작은 풀이는 몇 초 안에 끝나야 한다.
+   - 합격 기준 제안: `nuri.jl run examples/flow3d/pipe_tank.toml`의 두 번째 실행 전체 시간이 절반.
+2. **벽 힘 재는 시간 줄이기.** `pipe_tank.toml`의 계산 시간 가운데 약 1/3이다 (`WallForceSampler`, 조각마다 `pinv`).
 3. 칸이 굵을 때의 압력 강하 오차 줄이기. 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다.
 
 주의점:
@@ -193,7 +195,8 @@
 - 내부 유동의 제트 (Re 100 이상)는 폭에 칸 16개를 쓴다. 12개이면 Re 300의 압력 강하가 3.5 % 작다. 풀이 식을 고치면 `benchmarks/long_flow3d_pipe_tank.jl`도 돌린다 (약 20분).
 - 벽 힘을 압력 강하 × 넓이와 비교할 때는 두 포트의 속도 분포가 같은지 본다. 다르면 포트의 운동량을 넣는다.
 - 옥트리의 벽 힘은 조각마다 점이 넉넉한 크기의 칸을 고른다 (`best_fit`). 조각과 같은 크기의 칸만 쓰면 칸 크기가 바뀌는 자리에서 압력을 작게 읽는다 (작업 122).
-- 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 2개로 약 5~6분이다.
+- 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 1개로 약 4~5분이다.
+- 내부 유동의 정상 풀이는 중간 상태가 실제 시간의 흐름이 아니다 (`steady_acceleration.jl`). 과도 응답이 필요하면 `run_internal_transient!`을 쓰거나 `accelerate=false, cfl=0.5`로 부른다.
 - 내부 유동의 OpenFOAM 기준은 icoFoam으로 만든다 (`benchmarks/openfoam/tee.sh`). simpleFoam은 곧은 관의 압력 기울기가 해석해보다 25 % 컸다.
 - 자유도 10만이 넘는 구조 해석을 넷 이상 같이 돌리지 않는다. 메모리 (하나에 약 3 GB)가 모자랄 수 있다.
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.

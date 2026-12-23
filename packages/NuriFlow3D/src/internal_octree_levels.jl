@@ -8,18 +8,21 @@ const LARGEST_OCTREE_DEPTH = 5
 const LEVEL_TOLERANCE = 0.1
 
 """
-    internal_octree(region, finest_m; cells_across=16, buffer_cells=4, more=()) -> Octree
+    internal_octree(region, finest_m; cells_across=16, buffer_cells=4, more=(), chords) -> Octree
 
 벽에서 안쪽으로 곧게 나아가 맞은편 벽까지의 폭 T를 재고, 그 선을 따라 칸 크기가 T / `cells_across`보다 작게 나눈다.
 가장 가는 칸은 `finest_m` (m)이다. 크기는 `buffer_cells`칸마다 한 단계씩만 바뀌고, 포트 둘레의 칸은 모두 같은 크기다.
 `more`는 더 나눌 칸 (`OctreeKey`)의 목록이다. 같은 형상과 설정으로 만든 나무의 칸 번호를 쓴다 (`cells_to_refine`).
+`chords`는 같은 형상과 `finest_m`에서 이미 잰 폭 (`passage_chords`)이다. 안 주면 새로 잰다.
 """
 function internal_octree(region::FluidRegion, finest_m::Real; cells_across::Real=AUTO_CELLS_ACROSS_PASSAGE, buffer_cells::Integer=LEVEL_BUFFER_CELLS,
-                         more=())
+                         more=(), chords=nothing)
     if finest_m <= 0 || cells_across <= 0 || buffer_cells < 2
         throw(ArgumentError("octree needs a positive cell size, cells_across > 0 and buffer_cells >= 2"))
     end
-    chords = passage_chords(region, finest_m)
+    if chords === nothing
+        chords = passage_chords(region, finest_m)
+    end
     widest = maximum(chord -> chord.width, chords)
     depth = clamp(floor(Int, log2(widest / cells_across / finest_m) + LEVEL_TOLERANCE), 0, LARGEST_OCTREE_DEPTH)
     root = finest_m * 2.0^depth

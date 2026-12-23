@@ -66,15 +66,16 @@ function face_spacing(grid::InternalOctreeGrid, f::Integer)
 end
 
 """
-    InternalOctreeSimulation(region, tree; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length)
+    InternalOctreeSimulation(region, tree; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length, previous=nothing)
 
-옥트리 `tree`에서 정지 상태로 시작한다. 포트 둘레의 칸은 모두 같은 크기여야 한다.
+옥트리 `tree`에서 정지 상태로 시작한다. 포트 둘레의 칸은 모두 같은 크기여야 한다. `previous`는 같은 형상을 덜 나눈
+`InternalOctreeGrid`다. 주면 벽까지의 거리를 다시 재지 않는다.
 """
 function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
-                                  cfl::Real=0.5, reference_velocity::Real, reference_length::Real)
+                                  cfl::Real=0.5, reference_velocity::Real, reference_length::Real, previous=nothing)
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
     region = limit_slanted_reach(region, tree)
-    grid = InternalOctreeGrid(tree, region)
+    grid = InternalOctreeGrid(tree, region; previous=previous)
     check_port_paths(grid, region)
     openings = [is_slanted(port) ? octree_slanted_opening(grid, region, port, region.slanted_reach_m[number] / WALL_REACH_CELLS) :
                 octree_opening(grid, region, port) for (number, port) in enumerate(region.ports)]
