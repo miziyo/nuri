@@ -3,11 +3,13 @@
 module NuriCAD
 
 using NuriGeometry: boundary_faces, enclosed_volume, read_step_model, step_shape
+using LinearAlgebra: I, norm, nullspace, rank, svd
 import TOML
 
 export ModelError, Quantity, evaluate_expression, evaluate_parameters
 export FeatureKey, FeatureType, feature_types, feature_description
 export CadModel, read_model, model_from_text
+export Sketch, SolvedSketch, RuleKind, read_sketch, solve_sketch, sketch_rules
 export BuildPlan, plan_model
 export AbstractShapeEngine, OpenCascade, find_cad_python, run_engine
 export ModelFace, ModelBuild, build_model
@@ -17,6 +19,9 @@ include("expressions.jl")
 include("feature_types.jl")
 include("model_file.jl")
 include("build_plan.jl")
+include("sketch_table.jl")
+include("sketch_solver.jl")
+include("sketch_profile.jl")
 include("shape_engine.jl")
 include("open_cascade.jl")
 include("build_model.jl")

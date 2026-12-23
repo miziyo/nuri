@@ -17,7 +17,7 @@ function register_solver_operations!()
     register_operation!(Operation("shape_inspect", "STEP, STL, 케이스 파일의 형상을 본다: 크기, 부피, 면 번호, 면 이름, 면의 가운데와 방향. 길이는 m다.",
         [InputField("path", :string, "파일의 경로 (프로젝트 폴더 기준)"; required=true), InputField("max_faces", :integer, "보일 면의 수"; default=100),
          InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_inspect; read_only=true))
-    register_operation!(Operation("material_list", "재질 표를 본다: 영률, 푸아송 비, 밀도, 항복 강도, 값의 출처. 케이스에 적을 재질을 모르면 여기서 고른다.",
+    register_operation!(Operation("material_list", "재질 표를 본다: 영률, 푸아송 비, 밀도, 항복 강도, 열전도율, 비열, 값의 출처. 케이스에 적을 재질을 모르면 여기서 고른다.",
         [InputField("search", :string, "이름이나 설명에 든 글")], material_list; read_only=true))
 end
 
@@ -51,11 +51,11 @@ function register_run_operations!()
     register_operation!(Operation("run_stop", "도는 풀이를 멈춘다.", [RUN_FIELD], run_stop; read_only=false))
     register_operation!(Operation("run_list", "실행 목록을 최근 것부터 본다. path를 주면 그 케이스의 실행만 보고, 지금 내용을 푼 것인지 (is_current)도 알린다.",
         [InputField("path", :string, "케이스 파일의 경로"), InputField("limit", :integer, "보일 개수"; default=20)], run_list; read_only=true))
-    register_operation!(Operation("result_read", "끝난 풀이의 결과를 읽는다: 판정 (항복 강도와 견준 여유), 믿을 근거, 값, 단위, 위치, 경고, 툴이 정한 설정과 이유, 결과 파일. 경고가 있으면 사용자에게 꼭 알린다.",
+    register_operation!(Operation("result_read", "끝난 풀이의 결과를 읽는다: 판정 (항복 강도와 견준 여유, 허용 온도까지 남은 온도), 믿을 근거, 값, 단위, 위치, 경고, 툴이 정한 설정과 이유, 결과 파일. 경고가 있으면 사용자에게 꼭 알린다.",
         [RUN_FIELD, InputField("names", :strings, "이 이름의 값만"), InputField("series", :strings, "함께 볼 목록의 이름 (series_names에 있다)"),
          InputField("decisions", :boolean, "툴이 정한 설정과 이유도 보인다"; default=true), InputField("summary", :boolean, "사람이 읽는 요약 글도 보인다"; default=false)],
         result_read; read_only=true))
-    register_operation!(Operation("result_field", "표면의 응력과 변위를 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
+    register_operation!(Operation("result_field", "표면의 값 (응력과 변위, 온도)을 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
         [RUN_FIELD], result_field; read_only=true))
 end
 
@@ -75,6 +75,9 @@ function register_model_operations!()
         [model_field, REVISION_FIELD, InputField("feature", :object, "작업 하나 (feature_describe의 키)"; required=true), AUTHOR_FIELD], one_at_a_time(feature_set); read_only=false))
     register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다.",
         [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), AUTHOR_FIELD], one_at_a_time(feature_remove); read_only=false))
+    register_operation!(Operation("sketch_solve", "스케치의 조건을 풀어 점의 자리, 남은 자유도, 넘치는 조건, 닫힌 윤곽인지를 알려 준다. 파일은 바꾸지 않는다. feature_set으로 넣기 전에 확인할 때 쓴다.",
+        [model_field, InputField("sketch", :object, "작업의 sketch 표 (feature_describe의 sketch_example)"; required=true),
+         InputField("held", :string, "되도록 움직이지 않을 점의 이름")], sketch_solve; read_only=true))
     register_operation!(Operation("model_build", "CAD 모델로 STEP을 만든다. 부피, 크기, 면 이름을 돌려준다. 부피와 크기가 뜻한 값인지 꼭 확인한다. 실패하면 앞의 STEP을 그대로 둔다.",
         [model_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 모델 파일 옆의 같은 이름")], model_build; read_only=false))
 end

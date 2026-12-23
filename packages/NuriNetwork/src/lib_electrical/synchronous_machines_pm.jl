@@ -113,8 +113,8 @@ end
 
 """
     PMSM(; winding=:wye, zero_sequence=:include, pole_pairs=6, flux_spec=:flux_linkage, flux_linkage_Wb=0.03,
-         torque_constant_N_m_A=0.18, back_emf_constant_V_s_rad=0.18, stator_spec=:dq0, d_inductance_H=2.2e-4,
-         q_inductance_H=2.2e-4, zero_inductance_H=1.6e-4, self_inductance_H=2e-4, inductance_fluctuation_H=-2e-5,
+         torque_constant_N_m_A=0.18, back_emf_constant_V_s_rad=0.18, stator_spec=:dq0, d_inductance_H=1.9e-4,
+         q_inductance_H=2.5e-4, zero_inductance_H=1.6e-4, self_inductance_H=2e-4, inductance_fluctuation_H=-2e-5,
          mutual_inductance_H=2e-5, resistance_Ohm=0.013, rotor_angle=:d_axis, inertia_kg_m2=0.01,
          damping_N_m_s_rad=0, initial_d_current_A=0, initial_q_current_A=0, initial_zero_current_A=0,
          initial_speed_rad_s=0, initial_angle_rad=0)
@@ -125,8 +125,8 @@ Simscape Electrical PMSM (Constant Ld, Lq and PM)다. 식은 `EESynchronousMachi
 표 (Tabulated) 선택지, 철손, 열 포트, 개방 끝 권선은 없다.
 """
 function PMSM(; winding=:wye, zero_sequence=:include, pole_pairs=6, flux_spec=:flux_linkage, flux_linkage_Wb=0.03,
-        torque_constant_N_m_A=0.18, back_emf_constant_V_s_rad=0.18, stator_spec=:dq0, d_inductance_H=2.2e-4,
-        q_inductance_H=2.2e-4, zero_inductance_H=1.6e-4, self_inductance_H=2e-4, inductance_fluctuation_H=-2e-5,
+        torque_constant_N_m_A=0.18, back_emf_constant_V_s_rad=0.18, stator_spec=:dq0, d_inductance_H=1.9e-4,
+        q_inductance_H=2.5e-4, zero_inductance_H=1.6e-4, self_inductance_H=2e-4, inductance_fluctuation_H=-2e-5,
         mutual_inductance_H=2e-5, resistance_Ohm=0.013, rotor_angle=:d_axis, inertia_kg_m2=0.01,
         damping_N_m_s_rad=0, initial_d_current_A=0, initial_q_current_A=0, initial_zero_current_A=0,
         initial_speed_rad_s=0, initial_angle_rad=0)
@@ -149,7 +149,7 @@ function PMSM(; winding=:wye, zero_sequence=:include, pole_pairs=6, flux_spec=:f
 end
 
 """
-    SynchronousReluctanceMachine(; winding=:wye, zero_sequence=:include, pole_pairs=6, stator_spec=:dq0,
+    SynchronousReluctanceMachine(; winding=:wye, zero_sequence=:include, pole_pairs=4, stator_spec=:dq0,
          d_inductance_H=0.0031, q_inductance_H=0.004, zero_inductance_H=5e-4, self_inductance_H=0.0025,
          inductance_fluctuation_H=-3e-4, mutual_inductance_H=0.001, resistance_Ohm=0.7, rotor_angle=:d_axis,
          inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_d_current_A=0, initial_q_current_A=0,
@@ -158,7 +158,7 @@ end
 Simscape Electrical Synchronous Reluctance Machine (Constant Ld and Lq)다. PMSM 식에서 ψm = 0이다:
 T_e = (3/2) N i_d i_q (L_d − L_q). 철손 (자화 저항 기본값 ∞ = 손실 없음), 표 선택지, 열 포트는 없다.
 """
-function SynchronousReluctanceMachine(; winding=:wye, zero_sequence=:include, pole_pairs=6, stator_spec=:dq0,
+function SynchronousReluctanceMachine(; winding=:wye, zero_sequence=:include, pole_pairs=4, stator_spec=:dq0,
         d_inductance_H=0.0031, q_inductance_H=0.004, zero_inductance_H=5e-4, self_inductance_H=0.0025,
         inductance_fluctuation_H=-3e-4, mutual_inductance_H=0.001, resistance_Ohm=0.7, rotor_angle=:d_axis,
         inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_d_current_A=0, initial_q_current_A=0,

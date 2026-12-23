@@ -176,37 +176,49 @@ def frame_on_face(current, name, where):
     return Frame(PLANE_OF_NORMAL[first[0]], first[2], first[1])
 
 
-def profile_face(step, frame, along):
-    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다."""
+def profile_wire(loop, frame, along, where):
+    """닫힌 윤곽 하나의 선 (wire)과, 변마다 (모서리, 선 id)를 만든다."""
     maker = BRepBuilderAPI_MakeWire()
     edges = []
-    where = f"feature.{step['id']}"
-    if "circle" in step:
-        circle = step["circle"]
-        normal = gp_Dir(frame.vector(1.0))
+    if "circle" in loop:
+        circle = loop["circle"]
+        # 2D에서 시계 반대 방향으로 돌게 한다. xz 평면은 가로 × 세로가 법선 (y)의 반대 방향이다.
+        normal = gp_Dir(frame.vector(-1.0 if frame.axes == PLANE_AXES["xz"] else 1.0))
         edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(frame.point(circle["center_mm"], along), normal), circle["radius_mm"])).Edge()
         maker.Add(edge)
         edges.append((maker.Edge(), circle["id"]))
-    else:
-        start = step["edges"][-1]["to"]
-        for entry in step["edges"]:
-            end = entry["to"]
-            line_where = f"{where}.lines.{entry['id']}"
-            if math.dist(start, end) < 1e-6:
-                raise StepError("short_line", f'the line "{entry["id"]}" has no length', line_where)
-            if "through" in entry:
-                arc = GC_MakeArcOfCircle(frame.point(start, along), frame.point(entry["through"], along), frame.point(end, along))
-                if not arc.IsDone():
-                    raise StepError("bad_arc", "the three points of the arc are on one line", line_where)
-                edge = BRepBuilderAPI_MakeEdge(arc.Value()).Edge()
-            else:
-                edge = BRepBuilderAPI_MakeEdge(frame.point(start, along), frame.point(end, along)).Edge()
-            maker.Add(edge)
-            if not maker.IsDone():
-                raise StepError("open_profile", "the profile does not connect", line_where)
-            edges.append((maker.Edge(), entry["id"]))
-            start = end
-    face = BRepBuilderAPI_MakeFace(maker.Wire(), True)
+        return maker.Wire(), edges
+    start = loop["edges"][-1]["to"]
+    for entry in loop["edges"]:
+        end = entry["to"]
+        line_where = f"{where}.lines.{entry['id']}"
+        if math.dist(start, end) < 1e-6:
+            raise StepError("short_line", f'the line "{entry["id"]}" has no length', line_where)
+        if "through" in entry:
+            arc = GC_MakeArcOfCircle(frame.point(start, along), frame.point(entry["through"], along), frame.point(end, along))
+            if not arc.IsDone():
+                raise StepError("bad_arc", "the three points of the arc are on one line", line_where)
+            edge = BRepBuilderAPI_MakeEdge(arc.Value()).Edge()
+        else:
+            edge = BRepBuilderAPI_MakeEdge(frame.point(start, along), frame.point(end, along)).Edge()
+        maker.Add(edge)
+        if not maker.IsDone():
+            raise StepError("open_profile", "the profile does not connect", line_where)
+        edges.append((maker.Edge(), entry["id"]))
+        start = end
+    return maker.Wire(), edges
+
+
+def profile_face(step, frame, along):
+    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다. inner의 윤곽은 구멍이다."""
+    where = f"feature.{step['id']}"
+    wire, edges = profile_wire(step, frame, along, where)
+    face = BRepBuilderAPI_MakeFace(wire, True)
+    for loop in step.get("inner", []):
+        inner_wire, inner_edges = profile_wire(loop, frame, along, where)
+        # 안쪽 변의 목록은 시계 방향이지만 원은 늘 시계 반대 방향으로 만들어진다.
+        face.Add(TopoDS.Wire_s(inner_wire.Reversed()) if "circle" in loop else inner_wire)
+        edges += inner_edges
     if not face.IsDone() or not BRepCheck_Analyzer(face.Face()).IsValid():
         raise StepError("bad_profile", "the profile crosses itself or is not a closed outline", where)
     return face.Face(), edges
