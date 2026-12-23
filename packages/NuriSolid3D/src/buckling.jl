@@ -126,6 +126,9 @@ function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::Sp
         return apply_operator(sine_vectors(N, columns))
     end
 
+    # `limit`보다 큰 μ의 수
+    count_above(limit) = negative_pivot_count(factorize_stiffness(solver, shifted_matrix(stiffness, load_matrix, -1 / limit)))
+
     basis, stiffness_basis, images = zeros(N, 0), zeros(N, 0), zeros(N, 0)
     block = start_block()
     counted = false
@@ -147,7 +150,7 @@ function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::Sp
         # 셀 만한 μ가 아직 안 보이면 정말 없는지 음의 피벗 수로 한 번 센다.
         if values[1] <= smallest && !counted
             counted = true
-            if negative_pivot_count(factorize_stiffness(solver, shifted_matrix(stiffness, load_matrix, -1 / smallest))) == 0
+            if count_above(smallest) == 0
                 return EigenPairs(Float64[], zeros(N, 0), iteration)
             end
         end
@@ -156,7 +159,8 @@ function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::Sp
         if closed || all(k -> residuals[k] <= tolerance * max(values[k], smallest), 1:checked)
             found = findall(>(smallest), values[1:checked])
             positive = filter(>(smallest), values)
-            if isempty(found) || missing_eigenvalues(solver, stiffness, load_matrix, 1 ./ positive, length(found)) == 0 || size(basis, 2) >= N
+            missing_count = isempty(found) ? count_above(smallest) : missing_eigenvalues(solver, stiffness, load_matrix, 1 ./ positive, length(found))
+            if missing_count == 0 || size(basis, 2) >= N
                 return EigenPairs(values[found], basis * combination[:, found], iteration)
             end
             block = start_block()

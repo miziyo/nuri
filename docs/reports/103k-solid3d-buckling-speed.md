@@ -28,7 +28,7 @@
 | STEP 브래킷 (B7), 요소 6 mm | λ < 1000인 모드 0개 |
 | `bracket_load.toml` 전체, 스레드 4개 | 49초. 전에는 6분이 지나도 끝나지 않음 |
 | `bench_solid3d_buckling` | 통과 (18) |
-| NuriSolid3D 시험 | 통과 (3223. 이 가운데 새 시험이 6개다) |
+| NuriSolid3D 시험 | 통과 (3225. 이 가운데 새 시험이 8개다) |
 | 다른 구조 벤치마크 (`bench_solid3d`, `_modal`, `_harmonic`, `_loaded_harmonic`, `_contact`, `_assembly`) | 통과 (70, 13, 8, 10, 20, 5) |
 | NuriOperations 시험 | 통과 (984) |
 | 정리 규칙 (`test/cleanup.jl`) | 통과 |

@@ -214,6 +214,18 @@ end
         @test occursin("1.9배", buckling_reason(linear_buckling(linear_solution; max_load_factor=1.9))[2])
     end
 
+    @testset "좌굴: 첫 블록에 음의 모드만 있어도 양의 모드를 찾는다" begin
+        first_block = Matrix(qr(NuriSolid3D.sine_vectors(16, 1:8)).Q)
+        load_matrix = sparse(Symmetric(2.0 * I(16) - 3.0 * first_block * transpose(first_block)))
+        rows, columns, _ = findnz(load_matrix)
+        stiffness = SparseMatrixCSC(16, 16, load_matrix.colptr, rows, Float64.(rows .== columns))
+        for negligible in (0.0, 1.0)
+            pairs = NuriSolid3D.largest_positive_eigenpairs(MultifrontalLDLT(), stiffness, load_matrix, 2;
+                                                            negligible=negligible, tolerance=1e-6, max_iterations=20)
+            @test pairs.values ≈ [2.0, 2.0]
+        end
+    end
+
     @testset "좌굴: 잘린 요소의 빈 자리에 가짜 모드가 없다" begin
         # 요소 경계와 어긋난 둥근 기둥. P = P_cr / 2이면 λ = 2이고, 셋째 모드는 약 9배인 18이다.
         column = Cylinder((0.0, 0.0, 0.5), (0.0, 0.0, 1.0), 0.025, 1.0)
