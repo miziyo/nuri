@@ -37,13 +37,18 @@ end
 function feature_describe(project::Project, input)
     chosen = [entry for entry in NuriCAD.feature_types() if get(input, "type", entry.name) == entry.name]
     features = [record("type" => entry.name, "text" => entry.description, "faces" => entry.face_names,
-                       "keys" => [record("name" => key.name, "required" => key.required, "default" => key.default, "text" => key.description)
+                       "keys" => [feature_key_record(key)
                                   for key in entry.keys]) for entry in chosen]
     return record("features" => features,
                   "notes" => ["모든 작업에는 id와 type이 필요합니다. 적은 순서대로 만듭니다.",
                               "길이에는 단위를 씁니다: mm, cm, m, um, in. 0에는 단위가 없어도 됩니다. 식에는 치수 이름과 + - * / ( )를 씁니다.",
                               "둘로 나뉜 면은 같은 이름을 씁니다. 해석 케이스에는 faces = [\"면 이름\"]으로 적습니다."],
                   "example" => MODEL_EXAMPLE)
+end
+
+function feature_key_record(key::NuriCAD.FeatureKey)
+    result = record("name" => key.name, "kind" => key.kind, "required" => key.required, "default" => key.default, "text" => key.description)
+    return isempty(key.choices) ? result : push!(result, "choices" => key.choices)
 end
 
 const MODEL_EXAMPLE = """
@@ -102,7 +107,18 @@ function model_read(project::Project, input)
         push!(result, "name" => model.name, "parameters" => [parameter_record(name, model.parameters[name]) for name in names],
               "features" => [record("id" => feature["id"], "type" => feature["type"]) for feature in model.features])
     end
-    return push!(result, "check" => check)
+    if get(input, "data", false)
+        # 검사를 통과하지 못한 파일도 화면에서 고칠 수 있게, 적힌 그대로 준다.
+        push!(result, "data" => TOML.parse(text))
+    end
+    return push!(result, "check" => check, "step" => step_record(project, full))
+end
+
+# 모델 옆의 STEP과 그 상태. 고친 시각만 보므로, 복사하거나 내려받은 파일은 "old"로 나올 수 있다.
+function step_record(project::Project, full)
+    step = splitext(full)[1] * ".step"
+    state = !isfile(step) ? "missing" : mtime(step) < mtime(full) ? "old" : "current"
+    return record("path" => shown_path(project, step), "state" => state)
 end
 
 function parameter_record(name, quantity::NuriCAD.Quantity)

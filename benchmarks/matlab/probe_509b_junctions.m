@@ -10,6 +10,7 @@ function probe_509b_junctions(steps, output_folder)
 % 단계 3: Rennels T-Junction (IL), inertia 켬. A 유량 1 -> 1.5 kg/s 계단.
 % 단계 5 (509c): Y-Junction (IL) Idelchik 45°, 비 0.10–0.90 (0.02 간격), smoothing_factor 변경. Y, Cross 대화 상자 목록.
 % 단계 6 (509c): Cross-Junction (IL). Idelchik C 공통 모드, Custom 14 모드 (모든 모드 켬).
+% 단계 7: Rennels T-Junction (IL) 매끄럽게 하기 꼴 찾기. smoothing_factor 0, 0.05, 0.2, 0.5, 나뉨 A, 비 0.02 간격.
 % 단계 4: Custom T-Junction (MA) 밀도 진단. simlog와 운전점 변수 목록, 같은 저장조와 다른 저장조, 1과 0.2 kg/s.
 % 회로와 정상 스윕 방법은 probe_509_junctions.m과 같다.
 %   유량을 주는 포트마다 저장조 -> Flow Rate Source -> 접합부 포트. 남은 C 포트는 저장조에 바로 붙인다.
@@ -43,6 +44,49 @@ end
 if any(steps == 6)
     step6_cross(output_folder);
 end
+if any(steps == 7)
+    step7_rennels_smoothing(output_folder);
+end
+end
+
+% ---------------------------------------------------------------- 단계 7
+function step7_rennels_smoothing(output_folder)
+% Rennels T-Junction (IL), radius 0.002 m, 1 kg/s, 나뉨 A와 모임 A, 옆관 비 0.02–0.98 (0.02 간격).
+% smoothing_factor를 0, 0.05, 0.2, 0.5로 바꾼다. 식에 넣는 흐름 비 R′ = g_f(R)의 꼴을 찾는 탐침이다.
+smoothings = [0 0.05 0.2 0.5];
+modes = {'DivergingFromA', 'ConvergingToA'};
+ratios = 0.02:0.02:0.98;
+total = 1;
+rows = [];
+labels = {};
+for smoothing = smoothings
+    params = {'area_main', '0.01', 'area_main_unit', 'm^2', 'area_branch', '0.004', 'area_branch_unit', 'm^2', ...
+        'junction_spec', 'fluids.isothermal_liquid.pipes_fittings.enum.TLossCoefficientModel.Rennels', ...
+        'radius', '0.002', 'radius_unit', 'm', 'smoothing_factor', num2str(smoothing, 17)};
+    points = [];
+    names = {};
+    for mode = modes
+        for r = ratios
+            [mA, mB] = t_flows(mode{1}, r, total);
+            points(end + 1, :) = [mA, mB]; %#ok<AGROW>
+            names{end + 1} = mode{1}; %#ok<AGROW>
+        end
+    end
+    try
+        [values, var_names] = sweep('IL', 'T', params, {'A', 'B'}, 'C', points, struct());
+    catch failure
+        fprintf('smoothing_factor %g 실패: %s\n', smoothing, failure.message);
+        continue
+    end
+    ratio_column = repmat(ratios', numel(modes), 1);
+    for k = 1:size(points, 1)
+        rows(end + 1, :) = [0.002, smoothing, total, ratio_column(k), points(k, :), values(k, :)]; %#ok<AGROW>
+        labels(end + 1, :) = {'Rennels', names{k}}; %#ok<AGROW>
+    end
+end
+write_table(fullfile(output_folder, 'probe_509d_t_il_rennels_smoothing.csv'), ...
+    [{'model', 'mode', 'radius_m', 'smoothing_factor_1', 'mdot_total_kg_s', 'side_ratio_1', 'mdot_A_in_kg_s', 'mdot_B_in_kg_s'}, var_names], ...
+    labels, rows);
 end
 
 % ---------------------------------------------------------------- 단계 1

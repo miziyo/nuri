@@ -16,3 +16,15 @@ export const facts = (pairs) => make('dl', { className: 'facts' }, ...pairs.flat
 
 // 숫자를 읽기 좋은 자리까지 쓴다.
 export const short = (value, digits = 4) => Number(value.toPrecision(digits)).toLocaleString('ko-KR', { maximumFractionDigits: 6 });
+
+// 내용을 다시 만들되, 글을 적던 칸 (aria-label이 같은 칸)과 적던 글은 지킨다.
+export function refill(container, ...children) {
+  const active = container.contains(document.activeElement) ? document.activeElement : null;
+  const [name, text] = [active?.getAttribute('aria-label'), active?.value];
+  const isDirty = active?.matches('input:not([type="checkbox"]), textarea') && text !== active.defaultValue;
+  container.replaceChildren(...children.filter((child) => child !== null && child !== undefined));
+  const again = name && [...container.querySelectorAll('[aria-label]')].find((element) => element.getAttribute('aria-label') === name);
+  if (!again) return;
+  again.focus({ preventScroll: true });
+  if (isDirty) again.value = text;
+}

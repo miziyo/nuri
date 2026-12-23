@@ -2,6 +2,7 @@
 # 에이전트, CLI, 화면이 함께 부르는 조작 목록 하나를 둔다. 조작은 케이스 파일과 실행 폴더만 다룬다.
 module NuriOperations
 
+using Base64: base64encode
 using Dates
 using FileWatching.Pidfile: mkpidlock
 using LinearAlgebra
@@ -41,12 +42,14 @@ include("case_faces.jl")
 include("case_files.jl")
 include("case_history.jl")
 include("shape_ops.jl")
+include("material_ops.jl")
 include("model_ops.jl")
 include("solver_ops.jl")
 include("block_keys.jl")
 include("block_ops.jl")
 include("result_record.jl")
 include("runs.jl")
+include("setting_ops.jl")
 include("run_worker.jl")
 include("operations.jl")
 include("operation_list.jl")

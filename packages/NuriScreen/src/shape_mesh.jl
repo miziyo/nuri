@@ -15,12 +15,22 @@ function shape_mesh(project::Project, input)
         ["" => Dict{String, Any}("step" => shown)]
     elseif extension == ".stl"
         ["" => Dict{String, Any}("stl" => shown, "stl_scale" => get(input, "stl_scale", 1.0))]
+    elseif extension == ".toml" && NuriOperations.is_model_text(file_text(full))
+        return model_mesh(project, full)
     elseif extension == ".toml"
         NuriOperations.case_shape_tables(project, full)
     else
         throw(OperationError("invalid_path", ".step, .stp, .stl, .toml 파일만 볼 수 있습니다"; where=path))
     end
     return record("path" => shown, "shapes" => [stored_mesh(project, name, table) for (name, table) in tables])
+end
+
+# CAD 모델 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았으면 형상이 없다.
+function model_mesh(project::Project, full)
+    step = splitext(NuriOperations.shown_path(project, full))[1] * ".step"
+    is_built = isfile(NuriOperations.project_path(project, step))
+    shapes = is_built ? [stored_mesh(project, "", Dict{String, Any}("step" => step))] : JsonRecord[]
+    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step, "shapes" => shapes)
 end
 
 function stored_mesh(project::Project, name, table)
@@ -31,7 +41,7 @@ function stored_mesh(project::Project, name, table)
     if !isfile(description) || !isfile(joinpath(folder, "$(key).bin"))
         shape = NuriGeometry.shape_from_table(table; base_directory=project.root)
         NuriOperations.ignore_own_folder(NuriOperations.project_path(project, ".nuri"))
-        drop_old_meshes(folder)
+        drop_old_views(folder, ".json")
         write_mesh(folder, key, shape)
     end
     object = NuriOperations.parse_json(read(description, String))
@@ -65,11 +75,12 @@ function write_mesh(folder, key, shape)
     NuriOperations.write_whole(joinpath(folder, "$(key).json"), NuriOperations.json_text(object))
 end
 
-function drop_old_meshes(folder)
+# 저장한 것이 많으면 오래된 것부터 지운다. extension은 세는 파일의 끝 (.json 또는 .png)이다.
+function drop_old_views(folder, extension)
     if !isdir(folder)
         return
     end
-    descriptions = filter!(name -> endswith(name, ".json"), readdir(folder))
+    descriptions = filter!(name -> endswith(name, extension), readdir(folder))
     sort!(descriptions; by=name -> mtime(joinpath(folder, name)))
     for name in descriptions[1:max(0, length(descriptions) + 1 - LONGEST_MESH_CACHE)]
         rm(joinpath(folder, name); force=true)
