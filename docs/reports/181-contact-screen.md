@@ -24,7 +24,8 @@
 - `test/browser/contact_check.js` (Chromium): 고리 두 개의 조립부터 접촉 압력 보기까지 통과했다.
 - Firefox (Selenium, 리눅스): 같은 차례 통과. 볼트 조립품 (`examples/cad/bolted_plates.toml`)에서 접촉 9쌍을 찾았다. 화면의 오류는 없었다.
 - 볼트로 조인 판 (볼트 10 kN 두 개, 옆으로 1 kN): 화면이 만드는 것과 같은 케이스를 명령으로 풀었다. 3분 2초 (자유도 39,048). 볼트의 축력은 9,930 N과 9,967 N이다. 최대 변위는 요소를 1.5배 키우면 2.9% 바뀐다 (한도 2%). 그래서 판정은 "판정할 수 없음"이다. 다른 툴과 비교하지는 않았다.
-TESTS
+- 브라우저 시험 17개 (`test/browser/*_check.js`) 통과. `conditions_check.js`는 입체가 여럿인 형상에서 이제 접촉 해석을 만들 수 있으므로 그 단계를 고쳤다.
+- NuriSolid3D, NuriOperations, NuriScreen의 시험과 `test/cleanup.jl` 통과.
 
 ## 명세와 다른 점
 

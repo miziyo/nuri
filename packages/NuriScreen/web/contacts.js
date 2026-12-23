@@ -63,7 +63,8 @@ export class ContactParts {
   // 부품에 따로 적은 재질. 없으면 undefined다.
   materialOf(name) { return this.partEntry(this.app.case.data, name)?.material; }
 
-  partEntry(data, name) { return (data?.part ?? []).find((entry) => (entry.name ?? entry.solid) === name); }
+  // solid는 입체의 이름이나 번호 (1부터)다. names에는 조립품의 입체가 앞에 온다.
+  partEntry(data, name) { return (data?.part ?? []).find(({ name: given, solid }) => (given ?? (Number.isInteger(solid) ? this.names[solid - 1] : solid)) === name); }
 
   // material이 null이면 모든 부품의 재질을 쓴다.
   setMaterial(name, material) {

@@ -133,6 +133,10 @@ function result_checks(result::NuriSolid3D.ContactCaseResult)
     if !isempty(decided("result.loose_part"))
         push!(found, record("name" => "supports", "status" => "warning", "text" => "고정과 접촉이 막지 못하는 방향으로 움직인 부품이 있습니다. 고정이나 접촉을 더하십시오."))
     end
+    turned = [string(decision.value) for decision in decided("result.large_rotation")]
+    if !isempty(turned)
+        push!(found, record("name" => "small_rotation", "status" => "warning", "text" => "많이 돌아간 부품이 있습니다: $(join(turned, ", ")). 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있습니다."))
+    end
     return found
 end
 
@@ -283,6 +287,10 @@ function judge_contact(params, stored)
     reasons = ["가장 여유가 작은 부품은 $(name)입니다. 항복 강도 $(megapascal(strengths[name])) MPa는 최대 응력 $(megapascal(stress_pa)) MPa의 $(round(margin; sigdigits=3))배입니다" *
                (change > 0 ? " (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)." : ".")]
     doubts = [check["text"] for check in checks if check["status"] != "ok"]
+    # 근거를 적지 않던 때의 결과는 확인한 것이 없으므로 판정하지 않는다.
+    if !any(check -> check["name"] == "stress_convergence", checks)
+        push!(doubts, "최대 응력을 확인한 기록이 없습니다. 다시 풀면 나옵니다.")
+    end
     append!(reasons, ["결과를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     verdict = !isempty(doubts) ? "unknown" : margin < required ? "fail" : "ok"
     return record("verdict" => verdict, "safety_factor" => isfinite(margin) ? margin : nothing, "required" => required, "part" => name, "reasons" => reasons)

@@ -116,6 +116,13 @@ async function main() {
       await written((data) => data.part?.[0]?.solid === 'hub' && data.part[0].material.name === other);
       await own.selectOption('');
       await written((data) => !data.part?.length);
+      // 입체를 번호로 적은 케이스에서도 같은 줄을 고친다. 줄이 둘이면 풀리지 않는다.
+      await page.evaluate((value) => window.nuri.case.edit([{ append: 'part', value }]), { solid: 2, material: { name: '직접', youngs_modulus: 1e11, poisson_ratio: 0.3 } });
+      await written((data) => data.part?.[0]?.solid === 2);
+      await own.selectOption(other);
+      await written((data) => data.part.length === 1 && data.part[0].material.name === other);
+      await own.selectOption('');
+      await written((data) => !data.part?.length);
       await conditions.getByLabel('볼트를 조이는 힘').fill('5000');
       await conditions.getByRole('button', { name: '볼트 조이기' }).click();
       await written((data) => data.bolt?.[0]?.force === 5000);

@@ -51,6 +51,9 @@ type = "frictionless"
     unknown = judge(params("material" => Dict()), stored(checks("ok")))
     @test unknown["verdict"] == "unknown" && any(occursin("shaft, hub", reason) for reason in unknown["reasons"])
     @test judge(params(), stored(checks("warning")))["verdict"] == "unknown"
+    # 믿을 근거를 적지 않던 때의 결과도 판정하지 않는다.
+    old = judge(params(), stored(JsonRecord[]))
+    @test old["verdict"] == "unknown" && any(occursin("다시 풀면", reason) for reason in old["reasons"])
 end
 
 @testset "맞닿은 부품 찾기와 접촉 해석의 결과" begin
@@ -86,6 +89,12 @@ end
         @test amount("max_contact_pressure") == amount("inner-outer_max_pressure")
         @test [check["name"] for check in result["checks"]] == ["displacement_convergence", "stress_convergence"]
         @test result["judgement"]["part"] == "inner"
+
+        # 크게 돌아간 부품이 있으면 작은 변형 가정이 깨지므로 주의를 남긴다.
+        solved = cd(() -> NuriCore.run_case(NuriCore.load_case("a.toml")), folder)
+        push!(solved.decisions, NuriCore.SettingDecision("result.large_rotation", "outer", :auto, "경고: 돌아감"))
+        turned = only(check for check in NuriOperations.result_checks(solved) if check["name"] == "small_rotation")
+        @test turned["status"] == "warning" && occursin("outer", turned["text"])
 
         field = call("result_field"; run_id=run_id)
         bytes = read(joinpath(folder, field["data_file"]))
