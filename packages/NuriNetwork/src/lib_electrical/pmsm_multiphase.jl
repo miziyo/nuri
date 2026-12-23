@@ -581,15 +581,16 @@ end
 """
     PMSMSinglePhase(; pole_pairs=2, flux_spec=:flux_linkage, flux_linkage_Wb=0.2, back_emf_constant_V_s_rad=0.4,
          inductance_H=1.15, resistance_Ohm=150, standstill_angle_deg=45, inertia_kg_m2=1e-6, damping_N_m_s_rad=0,
-         initial_current_A=0, initial_speed_rad_s=0, initial_angle_rad=0)
+         initial_current_A=0, initial_speed_rad_s=0, initial_angle_rad=0, mechanical_standstill_angle=true)
 
 Simscape Electrical PMSM (Single-Phase)다. 포트는 (+, −, R, C)다.
 
     L di/dt = v_+ − v_− − R i − e,   e = k_e ω sin θ_e,   k_e = p ψm
     T_e = p ψm i sin θ_e,   J dω/dt = T_e − B ω + τ,   dθ_r/dt = ω
-    θ_e = p θ_r + θ_s
+    θ_e = p (θ_r + θ_s)
 
-θ_s는 "비대칭 공극으로 정해지는 정지 회전자 위치"다. 문서에 식이 없어 전기각 오프셋으로 둔다 (가정).
+θ_s는 "비대칭 공극으로 정해지는 정지 회전자 위치"이고 기계 각이다 (Simscape 기록, docs/problems/173 27번).
+`mechanical_standstill_angle=false`면 예전 가정 θ_e = p θ_r + θ_s (전기각 오프셋)다.
 `flux_spec=:back_emf`이면 ψm = k_e/p다. 열 포트는 없다.
 """
 struct PMSMSinglePhase <: Component
@@ -597,7 +598,7 @@ struct PMSMSinglePhase <: Component
     flux_linkage_Wb::Float64
     inductance_H::Float64
     resistance_Ohm::Float64
-    standstill_angle_rad::Float64
+    standstill_angle_rad::Float64    # 전기각 오프셋 (기본은 p θ_s)
     inertia_kg_m2::Float64
     damping_N_m_s_rad::Float64
     initial_states::Vector{Float64}
@@ -605,7 +606,7 @@ end
 
 function PMSMSinglePhase(; pole_pairs=2, flux_spec=:flux_linkage, flux_linkage_Wb=0.2, back_emf_constant_V_s_rad=0.4,
         inductance_H=1.15, resistance_Ohm=150, standstill_angle_deg=45, inertia_kg_m2=1e-6, damping_N_m_s_rad=0,
-        initial_current_A=0, initial_speed_rad_s=0, initial_angle_rad=0)
+        initial_current_A=0, initial_speed_rad_s=0, initial_angle_rad=0, mechanical_standstill_angle=true)
     if pole_pairs < 1
         throw(ArgumentError("pole_pairs must be at least 1"))
     end
@@ -624,7 +625,8 @@ function PMSMSinglePhase(; pole_pairs=2, flux_spec=:flux_linkage, flux_linkage_W
         finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s),
         finite_electrical_parameter(initial_angle_rad, :initial_angle_rad)]
     return PMSMSinglePhase(Int(pole_pairs), flux_Wb, ee_positive_parameter(inductance_H, :inductance_H),
-        ee_positive_parameter(resistance_Ohm, :resistance_Ohm), deg2rad(standstill),
+        ee_positive_parameter(resistance_Ohm, :resistance_Ohm),
+        deg2rad(standstill) * (Bool(mechanical_standstill_angle) ? pole_pairs : 1),
         ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad,
             :damping_N_m_s_rad), states)
 end

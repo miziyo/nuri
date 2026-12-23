@@ -13,6 +13,8 @@ const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 # 기준해 한계: 닫힌 식 기준해. rtol 1e-10에서 관측한 최대 오차 (보고서 305c)보다 큰 1e-8.
 const REFERENCE_LIMIT = 1e-8
 const SIMSCAPE_LIMIT = 1e-5
+# Simscape는 시작 조건을 풀 때 출력 용량 전압을 부하가 걸린 값 (V_OL R_L/(R_L + R_out))으로 맞춘다. Nuri는 매개변수
+# V_OL에서 시작하므로 t = 0 기록 한 점은 비교에서 뺀다 (312h, 다음 점부터 같다).
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_sequential_logic_$(name).csv")
@@ -42,7 +44,7 @@ end
                 @printf("ELECTRICAL_SEQUENTIAL_LOGIC %s %s reference=%.3e\n", name, label, reference_error)
                 @test reference_error <= REFERENCE_LIMIT
                 if simscape !== nothing
-                    simscape_error = sequential_relative_error(outputs, simscape)
+                    simscape_error = sequential_relative_error(outputs[:, 2:end], simscape[:, 2:end])
                     @printf("ELECTRICAL_SEQUENTIAL_LOGIC %s %s simscape=%.3e\n", name, label, simscape_error)
                     @test simscape_error <= SIMSCAPE_LIMIT
                 end

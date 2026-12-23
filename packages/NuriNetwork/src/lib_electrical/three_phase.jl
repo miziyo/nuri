@@ -397,6 +397,10 @@ R, L, C를 직렬 또는 병렬로 묶은 가지 하나의 값이다 (3상 RLC·
 `:series_RL`, `:series_RC`, `:series_LC`, `:series_RLC`, `:parallel_RL`, `:parallel_RC`, `:parallel_LC`,
 `:parallel_RLC`다. 축전기 직렬 기생 저항 r은 `:C`, `:parallel_RC`, `:parallel_LC`에서, 인덕터 병렬 기생 컨덕턴스 G는
 `:L`, `:series_RL`, `:series_LC`, `:series_RLC`에서만 쓴다 (문서의 매개변수 활성 조건).
+
+`bundle_series_resistance=true` (기본, Simscape, docs/problems/176)면 병렬 구조 (`:parallel_RC`, `:parallel_LC`)의 r은
+병렬 묶음 전체 앞에 직렬로 놓인다. false면 예전처럼 축전기에만 직렬이다. Delta-Connected Load (T2)에서 확인했고,
+Wye-Connected Load와 RLC (Three-Phase)는 같은 가지를 쓰므로 같게 두었다 (Simscape 기록으로는 아직 확인 안 함).
 """
 struct RLCBranch
     structure::Symbol
@@ -405,9 +409,10 @@ struct RLCBranch
     capacitance_F::Float64
     capacitor_series_resistance_Ohm::Float64
     inductor_parallel_conductance_S::Float64
+    bundle_series_resistance::Bool
 
     function RLCBranch(structure::Symbol, resistance_Ohm, inductance_H, capacitance_F, capacitor_series_resistance_Ohm,
-            inductor_parallel_conductance_S)
+            inductor_parallel_conductance_S, bundle_series_resistance=true)
         if structure ∉ EE_RLC_STRUCTURES
             throw(ArgumentError("structure must be one of $(EE_RLC_STRUCTURES)"))
         end
@@ -422,7 +427,7 @@ struct RLCBranch
         if structure == :L || structure == :series_RL || structure == :series_LC || structure == :series_RLC
             conductance = ee_nonnegative_parameter(inductor_parallel_conductance_S, :inductor_parallel_conductance_S)
         end
-        return new(structure, resistance, inductance, capacitance, series_Ohm, conductance)
+        return new(structure, resistance, inductance, capacitance, series_Ohm, conductance, Bool(bundle_series_resistance))
     end
 end
 
@@ -430,6 +435,15 @@ end
 function ee_push_branch_parts!(parts, branch::RLCBranch, prefix, from, to, inductor_current_A=0.0,
         capacitor_voltage_V=0.0)
     elements = Tuple{String, Component}[]
+    # 병렬 묶음 앞의 r: from → 묶음 마디에 r을 두고 묶음은 그 마디에서 to로 잇는다.
+    bundle = !ee_structure_is_series(branch.structure) && branch.structure != :C && branch.bundle_series_resistance &&
+             branch.capacitor_series_resistance_Ohm > 0
+    capacitor_series_Ohm = bundle ? 0.0 : branch.capacitor_series_resistance_Ohm
+    if bundle
+        bundle_node = "$(prefix)_bundle"
+        push!(parts, ("$(prefix)_r", Resistor(; resistance_Ohm=branch.capacitor_series_resistance_Ohm), (from, bundle_node)))
+        from = bundle_node
+    end
     if branch.resistance_Ohm > 0
         push!(elements, ("$(prefix)_R", Resistor(; resistance_Ohm=branch.resistance_Ohm)))
     end
@@ -439,7 +453,7 @@ function ee_push_branch_parts!(parts, branch::RLCBranch, prefix, from, to, induc
     end
     if branch.capacitance_F > 0
         push!(elements, ("$(prefix)_C", Capacitor(; capacitance_F=branch.capacitance_F,
-            series_resistance_Ohm=branch.capacitor_series_resistance_Ohm, initial_voltage_V=capacitor_voltage_V)))
+            series_resistance_Ohm=capacitor_series_Ohm, initial_voltage_V=capacitor_voltage_V)))
     end
     if ee_structure_is_series(branch.structure)
         count = length(elements)
@@ -458,7 +472,7 @@ end
 
 """
     RLCThreePhase(; structure=:R, resistance_Ohm=1, inductance_H=1e-3, capacitance_F=1e-6,
-                  capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0)
+                  capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0, bundle_series_resistance=true)
 
 RLC (Three-Phase)다. 포트 (a1, b1, c1, a2, b2, c2). 상마다 같은 `RLCBranch`를 k1 → k2 사이에 둔다.
 처음 인덕터 전류와 축전기 전압은 0이다. 고장 선택지는 없다.
@@ -468,9 +482,9 @@ struct RLCThreePhase <: CompositeComponent
 end
 
 function RLCThreePhase(; structure=:R, resistance_Ohm=1, inductance_H=1e-3, capacitance_F=1e-6,
-        capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0)
+        capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0, bundle_series_resistance=true)
     return RLCThreePhase(RLCBranch(structure, resistance_Ohm, inductance_H, capacitance_F,
-        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S))
+        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S, bundle_series_resistance))
 end
 
 composite_port_domains(::RLCThreePhase) = ntuple(_ -> Electrical, 6)
@@ -487,7 +501,7 @@ end
 """
     three_phase_load_branch(connection, parameterization, structure, rated_voltage_V, real_power_W, frequency_Hz,
                             inductive_power_var, capacitive_power_var, resistance_Ohm, inductance_H, capacitance_F,
-                            capacitor_series_resistance_Ohm, inductor_parallel_conductance_S)
+                            capacitor_series_resistance_Ohm, inductor_parallel_conductance_S; bundle_series_resistance=true)
 
 3상 부하 가지 값을 만든다. `parameterization=:rated_power`는 선간 정격 전압 V와 3상 합 전력으로 구한다.
 가지 전압은 Y 결선 V/√3, Δ 결선 V이고 가지 전력은 1/3이라
@@ -498,10 +512,10 @@ end
 """
 function three_phase_load_branch(connection, parameterization, structure, rated_voltage_V, real_power_W, frequency_Hz,
         inductive_power_var, capacitive_power_var, resistance_Ohm, inductance_H, capacitance_F,
-        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S)
+        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S; bundle_series_resistance=true)
     if parameterization == :values
         return RLCBranch(structure, resistance_Ohm, inductance_H, capacitance_F, capacitor_series_resistance_Ohm,
-            inductor_parallel_conductance_S)
+            inductor_parallel_conductance_S, bundle_series_resistance)
     end
     if parameterization != :rated_power
         throw(ArgumentError("parameterization must be :rated_power or :values"))
@@ -531,14 +545,14 @@ function three_phase_load_branch(connection, parameterization, structure, rated_
         capacitance = -capacitive / (factor * angular_rad_s * voltage_V^2)
     end
     return RLCBranch(structure, resistance, inductance, capacitance, capacitor_series_resistance_Ohm,
-        inductor_parallel_conductance_S)
+        inductor_parallel_conductance_S, bundle_series_resistance)
 end
 
 """
     ThreePhaseLoad(; connection=:wye, parameterization=:rated_power, structure=:R, rated_voltage_V=24e3,
                    real_power_W=1e3, frequency_Hz=60, inductive_power_var=1e2, capacitive_power_var=-1e2,
                    resistance_Ohm=1, inductance_H=1e-3, capacitance_F=1e-6, capacitor_series_resistance_Ohm=0,
-                   inductor_parallel_conductance_S=0)
+                   inductor_parallel_conductance_S=0, bundle_series_resistance=true)
 
 Wye-Connected Load (`connection=:wye`, 포트 a, b, c, n)와 Delta-Connected Load (`:delta`, 포트 a, b, c)다.
 Y는 가지를 상 → n에, Δ는 a → b, b → c, c → a에 둔다. 가지 값은 `three_phase_load_branch`다.
@@ -551,13 +565,14 @@ end
 
 function ThreePhaseLoad(; connection=:wye, parameterization=:rated_power, structure=:R, rated_voltage_V=24e3,
         real_power_W=1e3, frequency_Hz=60, inductive_power_var=1e2, capacitive_power_var=-1e2, resistance_Ohm=1,
-        inductance_H=1e-3, capacitance_F=1e-6, capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0)
+        inductance_H=1e-3, capacitance_F=1e-6, capacitor_series_resistance_Ohm=0, inductor_parallel_conductance_S=0,
+        bundle_series_resistance=true)
     if connection != :wye && connection != :delta
         throw(ArgumentError("connection must be :wye or :delta"))
     end
     branch = three_phase_load_branch(connection, parameterization, structure, rated_voltage_V, real_power_W,
         frequency_Hz, inductive_power_var, capacitive_power_var, resistance_Ohm, inductance_H, capacitance_F,
-        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S)
+        capacitor_series_resistance_Ohm, inductor_parallel_conductance_S; bundle_series_resistance)
     return ThreePhaseLoad(connection == :wye, branch)
 end
 

@@ -10,9 +10,9 @@ include("passive_harmonic_filter_fixtures.jl")
 using .ElectricalPassiveHarmonicFilterFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
-# 기준해 한계: rtol 1e-10, atol 1e-12에서 관측한 최대 오차는 DOPRI5 2.5e-7 (D1 a상 전압), BDF 9.7e-8 (S1)이다.
+# 기준해 한계: rtol 1e-10, atol 1e-12에서 관측한 최대 오차는 DOPRI5 2.2e-7 (D1), BDF 4.7e-9 (N1)이다 (312h).
 # 한계는 그 약 2배다. 기준해는 따로 쓴 R·L·C 연결표의 선형 회로 식을 행렬 지수로 푼 것이다 (fixture 주석). 기생 값
-# (1e-6 S, 1e-3 Ω)과 원천 누설 1e-4 S 때문에 마디 행렬 조건수가 커서 오차가 다른 묶음보다 크다.
+# (1e-6 S, 1e-4 Ω)과 원천 누설 1e-4 S 때문에 마디 행렬 조건수가 커서 기준해 행렬은 BigFloat로 만든다.
 const REFERENCE_LIMITS = Dict("DOPRI5" => 5e-7, "BDF" => 2e-7)
 const SIMSCAPE_LIMIT = 1e-5
 

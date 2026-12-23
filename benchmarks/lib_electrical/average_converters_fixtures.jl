@@ -134,7 +134,7 @@ end
 function inverter_reference(name, t)
     dc = name == "I1" ? 300.0 : 120 - 3000 * t
     if name == "I2" && dc < 75
-        return [0.0, 0.0]
+        return [dc * 1e3 / 100^2, 0.0]    # 바꿈 24: 꺼지면 직류 쪽은 컨덕턴스 P_fixed/V_on²다.
     end
     peak = sqrt(2 / 3) * sqrt(6) / pi * dc
     angles = (0.0, -2pi / 3, 2pi / 3)
