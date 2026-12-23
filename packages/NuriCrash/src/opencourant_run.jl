@@ -108,16 +108,6 @@ function solver_environment(solver::OpenCourant)
     return environment
 end
 
-# 프로그램 하나를 작업 폴더에서 실행하고 (성공 여부, 화면 출력)을 돌려준다.
-# `output_path`를 주면 표준 출력을 그 파일에 담고, 오류 출력만 돌려준다.
-function run_program(command::Cmd, directory::AbstractString, environment, log_name::AbstractString; output_path=nothing)
-    log_path = joinpath(directory, log_name)
-    prepared = ignorestatus(setenv(command, environment; dir=directory))
-    standard_output = output_path === nothing ? log_path : output_path
-    process = run(pipeline(prepared, stdout=standard_output, stderr=log_path))
-    return success(process), read(log_path, String)
-end
-
 # starter가 남긴 판 번호 (CommitID) 줄
 function solver_description(text::AbstractString, solver::OpenCourant)
     found = match(r"CommitID:\s*([0-9a-f]+)", text)
@@ -145,13 +135,13 @@ function convert_frames(solver::OpenCourant, directory::AbstractString, name::Ab
 end
 
 """
-    solve_crash(solver, problem; directory=nothing, name="tube", decisions=DecisionLog()) -> CrashResult
+    solve_crash(solver, problem; directory=nothing, name="part", decisions=DecisionLog()) -> CrashResult
 
 충돌 문제를 바깥 솔버로 푼다. 시간 간격은 솔버가 안정 조건 Δt ≤ 2/ω_max로 정한다.
 `directory`를 주면 입력, 기록, VTK 장면을 그 폴더에 남긴다. 주지 않으면 임시 폴더에서 풀고 지운다.
 모델 검사나 계산이 정상으로 끝나지 않으면 솔버가 적은 오류를 담은 `ErrorException`을 던진다.
 """
-function solve_crash(solver::OpenCourant, problem::TubeImpact; directory=nothing, name::AbstractString="tube",
+function solve_crash(solver::OpenCourant, problem::WallImpact; directory=nothing, name::AbstractString="part",
                      decisions=NuriCore.DecisionLog())
     if !occursin(r"^[A-Za-z][A-Za-z0-9_]*$", name)
         throw(ArgumentError("run name must use letters, digits and _ only, got $(repr(name))"))
@@ -167,7 +157,7 @@ end
 
 # 같은 폴더에서 다시 풀 때, 앞 실행의 결과가 새 결과와 섞이지 않게 지운다. 이 이름으로 만든 결과 파일만 지운다.
 function remove_old_results(folder::AbstractString, name::AbstractString)
-    pattern = Regex("^$(name)(A[0-9]+|T[0-9]+|T[0-9]+\\.csv|_[0-9]+\\.vtk|_[0-9]+\\.out|_[0-9]+_[0-9]+\\.rst)\$")
+    pattern = Regex("^$(name)(A[0-9]+|T[0-9]+|T[0-9]+\\.csv|_[0-9]+\\.vtk|_[0-9]+\\.out|_[0-9]+_[0-9]+\\.rst|_000[2-9]\\.rad)\$")
     for file in readdir(folder)
         if occursin(pattern, file)
             rm(joinpath(folder, file))
@@ -175,7 +165,7 @@ function remove_old_results(folder::AbstractString, name::AbstractString)
     end
 end
 
-function run_opencourant(solver::OpenCourant, problem::TubeImpact, folder, name, decisions, save_frames::Bool)
+function run_opencourant(solver::OpenCourant, problem::WallImpact, folder, name, decisions, save_frames::Bool)
     model_path, settings_path = write_opencourant_input(folder, problem; name=name, save_frames=save_frames)
     environment = solver_environment(solver)
     start_s = time()
@@ -189,21 +179,52 @@ function run_opencourant(solver::OpenCourant, problem::TubeImpact, folder, name,
         throw(ErrorException("OpenCourant rejected the model:\n$(error_lines(listing))"))
     end
 
+    engine_logs = String[]
+    histories = CrashHistory[]
+    segment_limit = problem.continue_until_stopped ? SEGMENT_LIMIT : 1
+    for segment in 1:segment_limit
+        if segment > 1
+            settings_path = joinpath(folder, settings_file(name, segment))
+            open(io -> write_run_settings(io, name, problem, save_frames, segment), settings_path, "w")
+        end
+        push!(engine_logs, run_engine(solver, folder, basename(settings_path), environment))
+        push!(histories, read_segment_history(solver, folder, name, segment, environment, problem))
+        if histories[end].mass_velocity_m_s[end] <= STOPPED_SPEED_FRACTION * problem.speed_m_s
+            break
+        end
+    end
+    run_time_s = time() - start_s
+    if length(histories) > 1
+        push!(decisions, NuriCore.SettingDecision("impact.segments", length(histories), :auto,
+            "첫 end_time에 부품이 아직 벽 쪽으로 움직여서, 멈출 때까지 같은 길이의 구간을 이어 풂 (최대 $(SEGMENT_LIMIT)개)"))
+    end
+    frames = save_frames ? convert_frames(solver, folder, name, environment) : String[]
+    return CrashResult(problem, join_histories(histories); decisions=decisions,
+                       solver_text=solver_description(starter_log, solver),
+                       added_mass_fraction=added_mass_from_log(engine_logs[end]), run_time_s=run_time_s,
+                       frame_files=frames)
+end
+
+# 자동으로 이어 푸는 구간 수의 한계
+const SEGMENT_LIMIT = 6
+
+# 한 구간을 시간 적분하고 화면 출력을 돌려준다.
+function run_engine(solver::OpenCourant, folder, settings_name, environment)
     engine = executable_path(solver.path, "engine", solver.precision)
-    finished, engine_log = run_program(`$engine -i $(basename(settings_path))`, folder, environment, "engine.log")
+    finished, engine_log = run_program(`$engine -i $settings_name`, folder, environment, "engine.log")
     if !finished || !occursin("NORMAL TERMINATION", engine_log)
         throw(ErrorException("OpenCourant stopped before the end:\n$(error_lines(engine_log))"))
     end
-    run_time_s = time() - start_s
+    return engine_log
+end
 
+function read_segment_history(solver::OpenCourant, folder, name, segment::Integer, environment, problem::WallImpact)
     converter = converter_path(solver.path, "th_to_csv")
-    converted, converter_log = run_program(`$converter $(name)T01`, folder, environment, "history.log")
-    history_path = joinpath(folder, "$(name)T01.csv")
+    record_name = "$(name)T$(lpad(segment, 2, '0'))"
+    converted, converter_log = run_program(`$converter $record_name`, folder, environment, "history.log")
+    history_path = joinpath(folder, record_name * ".csv")
     if !converted || !isfile(history_path)
         throw(ErrorException("th_to_csv could not convert the history:\n$(converter_log)"))
     end
-    history = read_opencourant_history(history_path, problem)
-    frames = save_frames ? convert_frames(solver, folder, name, environment) : String[]
-    return CrashResult(problem, history; decisions=decisions, solver_text=solver_description(starter_log, solver),
-                       added_mass_fraction=added_mass_from_log(engine_log), run_time_s=run_time_s, frame_files=frames)
+    return read_opencourant_history(history_path, problem)
 end

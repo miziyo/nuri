@@ -28,8 +28,9 @@ end
 
 벽의 열은 접선·법선 충격량 (FNX, FNY, FNZ, …), 질량의 열은 변위와 속도 (DX, DY, DZ, VX, VY, VZ)다.
 법선이 +z이므로 벽 충격량은 J = |FNZ|, 찌그러짐은 −DZ에서 처음 틈을 뺀 값이다.
+단 질량이 없으면 속도는 절점 값 대신 부품 전체의 평균 v = −P_z / m이다 (절점 하나는 진동이 크다).
 """
-function read_opencourant_history(path::AbstractString, problem::TubeImpact)
+function read_opencourant_history(path::AbstractString, problem::WallImpact)
     lines = readlines(path)
     if length(lines) < 3
         throw(ErrorException("OpenCourant history $(path) has no time records"))
@@ -53,9 +54,13 @@ function read_opencourant_history(path::AbstractString, problem::TubeImpact)
     kinetic_J = energy("KINETIC ENERGY") + energy("ROTATION ENERGY")
     gap_m = start_gap(problem)
     displacement_m = -column(mass + 2) ./ MM_PER_M .- gap_m
+    velocity_m_s = -column(mass + 5)
+    if isempty(problem.mass_nodes)
+        velocity_m_s = -energy("Z-MOMENTUM") ./ energy("MASS")
+    end
     return CrashHistory(column(energy_column(names, "time")) ./ MS_PER_S, energy("INTERNAL ENERGY"), kinetic_J,
                         energy("CONTACT ENERGY"), energy("EXTERNAL WORK"), energy("HOURGLASS ENERGY"),
-                        abs.(column(wall + 2)), displacement_m, -column(mass + 5))
+                        abs.(column(wall + 2)), displacement_m, velocity_m_s)
 end
 
 # 화면 출력의 마지막 "DM/M=" 값: 솔버가 더한 질량의 비율. 없으면 0이다.
