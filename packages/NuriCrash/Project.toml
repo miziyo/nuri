@@ -1,0 +1,19 @@
+name = "NuriCrash"
+uuid = "dea88340-e47e-4a93-af43-c24771591931"
+version = "0.1.0"
+
+[deps]
+NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+
+[sources]
+NuriCore = {path = "../NuriCore"}
+
+[compat]
+julia = "1.12"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
