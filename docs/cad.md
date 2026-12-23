@@ -129,11 +129,12 @@ radius = "2 mm"
 
 | 하는 일 | 명령 |
 |---|---|
-| 끄고 켜기 | `feature switch <파일> <작업> --off true`, `--off false` |
-| 차례 바꾸기 | `feature move <파일> <작업> --after <앞에 올 작업>` (맨 앞은 `--after ""`) |
-| 고른 작업까지 돌아가기 | `model rewind <파일> <작업>` (끝까지 다시 만들기는 `""`) |
-| 되돌리기, 다시 하기 | `case undo <파일>`, `case redo <파일>` |
+| 끄고 켜기 | `feature switch <파일> <revision> <작업> true` (켜기는 `false`) |
+| 차례 바꾸기 | `feature move <파일> <revision> <작업> <앞에 올 작업>` (맨 앞은 `""`) |
+| 고른 작업까지 돌아가기 | `model rewind <파일> <revision> <작업>` (끝까지 다시 만들기는 `""`) |
+| 되돌리기, 다시 하기 | `case undo <파일> <revision>`, `case redo <파일> <revision>` |
 
+- `revision`은 `model read`의 답에 있다. 그 뒤에 파일이 바뀌었으면 오류를 낸다.
 - `until`이 있을 때 더한 작업은 그 작업 바로 뒤에 들어간다. `until`은 새 작업으로 옮겨 간다.
 - `model read`가 작업마다 상태 (`on`, `off`, `later`)와, 이 작업에 기대는 작업 (`used_by`)을 알려 준다.
 - 기대는 작업까지 함께 지우거나 끄려면 `with_users`를 준다. 주지 않으면 그 작업만 바뀌고, 기대는 작업은 오류가 된다.

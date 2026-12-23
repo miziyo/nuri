@@ -8,11 +8,11 @@ const button = (text, onclick, settings = {}) => make('button', { type: 'button'
 const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 
 // 면을 골랐을 때 그 면에 바로 할 수 있는 작업. 값은 작업 칸의 처음 값이다.
-function actionsOn(names) {
+function actionsOn(names, isFlat) {
   if (names.length === 1) {
     const [face] = names;
-    return [['이 면에 스케치', 'sketch', { face }], ['구멍', 'hole', { face }], ['살 더하기', 'extrude', { face, operation: 'add' }], ['파내기', 'extrude', { face, operation: 'cut' }],
-      ['둘레 둥글기', 'fillet', { around: [face] }], ['둘레 모따기', 'chamfer', { around: [face] }], ['이 면을 열어 껍질', 'shell', { open: [face] }], ['면 지우기', 'remove', { faces: names }]];
+    const drawings = [['이 면에 스케치', 'sketch', { face }], ['구멍', 'hole', { face }], ['살 더하기', 'extrude', { face, operation: 'add' }], ['파내기', 'extrude', { face, operation: 'cut' }]];
+    return [...(isFlat ? drawings : []), ['둘레 둥글기', 'fillet', { around: [face] }], ['둘레 모따기', 'chamfer', { around: [face] }], ['이 면을 열어 껍질', 'shell', { open: [face] }], ['면 지우기', 'remove', { faces: names }]];
   }
   if (names.length === 2) return [['사이 모서리 둥글기', 'fillet', { between: [names] }], ['사이 모서리 모따기', 'chamfer', { between: [names] }], ['이 면들을 열어 껍질', 'shell', { open: names }], ['면 지우기', 'remove', { faces: names }]];
   return names.length ? [['둘레 둥글기', 'fillet', { around: names }], ['이 면들을 열어 껍질', 'shell', { open: names }], ['면 지우기', 'remove', { faces: names }]] : [];
@@ -36,7 +36,7 @@ export function show(body, app) {
   const redo = button('다시 하기', () => model.redo(), { title: 'Ctrl+Y' });
   const build = button('다시 만들기', () => model.build());
   const removeLast = button('마지막 작업 지우기', () => model.features.length && askThenRemove(model.features.at(-1).id));
-  const question = make('div', { className: 'card', role: 'alertdialog', hidden: true });
+  const question = make('div', { className: 'card question', role: 'alertdialog', hidden: true });
 
   // 그려 둔 스케치로 3D를 만든다. 고른 스케치, 없으면 아직 쓰지 않은 마지막 스케치를 쓴다.
   function makeSolid(type) {
@@ -175,7 +175,7 @@ export function show(body, app) {
     const names = model.path ? model.selectedNames() : [];
     onFaces.hidden = !names.length;
     onFaces.replaceChildren(make('h3', {}, names.length === 1 ? `면 ${names[0]}에` : `고른 면 ${names.length}개에`),
-      make('div', { className: 'row' }, ...actionsOn(names).map(([text, type, values]) => button(text, () => (type === 'sketch' ? app.guide.place(values) : model.startFeature(type, values))))));
+      make('div', { className: 'row' }, ...actionsOn(names, names.length > 0 && Boolean(app.face(app.selected[0])?.normal)).map(([text, type, values]) => button(text, () => (type === 'sketch' ? app.guide.place(values) : model.startFeature(type, values))))));
   }
 
   // 다른 칸을 적는 동안에는 치수 칸을 다시 만들지 않는다. 적던 글이 지워지기 때문이다.

@@ -148,6 +148,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .row.tight > .name { flex: 0 1 7em; overflow-wrap: anywhere; }
 .row.tight > input.grow { flex: 1 1 4em; }
 /* 작업의 이력 */
+.question { scroll-margin-top: 8em; }
 .feature.off, .feature.later { opacity: .55; }
 .feature.off .name { text-decoration: line-through; }
 .feature.affected { outline: 2px solid var(--warning); outline-offset: -2px; border-radius: var(--corner); }

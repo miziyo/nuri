@@ -126,8 +126,7 @@ end
 
 const SQUARE = """
 points = {a = [0, 0], b = ["40 mm", 0], c = ["40 mm", "30 mm"], d = [0, "30 mm"]}
-edges = [{id = "low", from = "a", to = "b"}, {id = "right", from = "b", to = "c"}, {id = "up", from = "c", to = "d"}, {id = "left", from = "d", to = "a"}]
-"""
+edges = [{id = "low", from = "a", to = "b"}, {id = "right", from = "b", to = "c"}, {id = "up", from = "c", to = "d"}, {id = "left", from = "d", to = "a"}]"""
 sketch_feature(id, place; table=SQUARE) = "[[feature]]\nid = \"$(id)\"\ntype = \"sketch\"\n$(place)\n[feature.sketch]\n$(table)\n"
 other_feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
 
