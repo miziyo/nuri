@@ -47,5 +47,6 @@ include("goal_refinement.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("case_solver.jl")
+include("precompile_workload.jl")
 
 end

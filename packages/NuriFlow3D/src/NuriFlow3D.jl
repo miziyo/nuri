@@ -71,5 +71,6 @@ include("case_solver.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
 include("internal_flow_case.jl")
+include("precompile_workload.jl")
 
 end
