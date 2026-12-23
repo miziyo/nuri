@@ -15,6 +15,8 @@
         @test reached && 10 < iterations < 200
         @test x ≈ wanted rtol = 1e-8
         @test !NuriFlow3D.gmres(apply!, right_side, diagonal; tolerance=1e-10, restart=5, max_iterations=5)[3]
+        @test NuriFlow3D.gmres(apply!, right_side, nothing; tolerance=1e-10)[1] ≈ wanted rtol = 1e-8
+        @test NuriFlow3D.gmres(apply!, right_side, nothing; absolute_tolerance=100.0)[2] == 0
         @test NuriFlow3D.gmres(apply!, zeros(count), diagonal) == (zeros(count), 0, true)
         @test_throws ArgumentError NuriFlow3D.IncompleteLU(NuriFlow3D.sparse([1, 2], [2, 1], [1.0, 1.0]))
     end
@@ -74,6 +76,18 @@
             # 축 위의 온도는 평균보다 낮다. 벽 층의 칸 수는 약 1/(Nu h/D)이다.
             @test 300 < temperature_at(hot, (0.02, 0.0, 0.0)) < temperature_at(hot, (0.02, 0.0, 0.004)) < 400
             @test 1 < thermal_layer_cells(hot, 1) < 5
+
+            # 벽 조각마다 온도를 주고 되풀이해 푼다. 모두 400 K이면 한 온도를 준 것과 같고, 온도는 벽의 값에 대해 1차식이다.
+            solver = InternalHeatSolver(simulation, [HeatBoundary("wall", [1], FixedWallTemperature(0.0))]; properties...)
+            centers = [patch.center for patch in wall_patches(solver, 1)]
+            with(values) = solve_internal_heat(solver, [300.0, nothing]; conditions=Dict(1 => WallTemperatureField(values)))
+            @test with(fill(400.0, length(centers))).port_temperatures_K ≈ hot.port_temperatures_K rtol = 1e-9
+            rising = with([300.0 + 2500.0 * center[1] for center in centers])
+            falling = with([400.0 - 2500.0 * center[1] for center in centers])
+            @test rising.wall_heat_W[1] + falling.wall_heat_W[1] ≈ hot.wall_heat_W[1] rtol = 1e-6
+            @test abs(rising.balance_W) < 1e-5 * rising.wall_heat_W[1]
+            @test_throws ArgumentError with([400.0])
+            @test_throws ArgumentError solve_internal_heat(solver, [300.0, nothing]; conditions=Dict(1 => WallHeatFlux(10.0)))
 
             @test_throws ArgumentError solve(FixedWallTemperature(400.0); temperatures=[nothing, 300.0])
             @test_throws ArgumentError solve(FixedWallTemperature(400.0); temperatures=[300.0])
