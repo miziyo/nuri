@@ -1,0 +1,148 @@
+# 내부 유동의 난류 (Realizable k-ε + 벽 법칙) 시험이다. 긴 비교는 benchmarks/long_flow3d_turbulence.jl에 있다.
+const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
+
+@testset "난류 내부 유동" begin
+    pipe = boundary_faces(read_step(TURBULENT_PIPE_STEP; tolerance_m=5e-6))
+    diameter = 0.01
+    speed = 1.0
+    reynolds = 1e5
+    nu = speed * diameter / reynolds
+
+    @testset "벽 법칙과 마찰 속도" begin
+        @test NuriFlow3D.wall_law(0.1) ≈ 0.1 rtol = 0.03
+        @test NuriFlow3D.wall_law(500.0) ≈ log(500.0) / 0.41 + 5.2 rtol = 1e-3
+        for y_plus in (2.0, 12.0, 300.0)
+            step = 1e-4
+            slope = (NuriFlow3D.wall_law(y_plus + step) - NuriFlow3D.wall_law(y_plus - step)) / (2 * step)
+            @test NuriFlow3D.wall_law_slope(y_plus) ≈ slope rtol = 1e-5
+        end
+        for friction in (1e-3, 0.05, 2.0)
+            law_speed = friction * NuriFlow3D.wall_law(1e-3 * friction / nu)
+            @test NuriFlow3D.friction_velocity(law_speed, 1e-3, nu) ≈ friction rtol = 1e-7
+        end
+        @test NuriFlow3D.friction_velocity(0.0, 1e-3, nu) == 0
+        # Moody 선도의 매끈한 관
+        @test NuriFlow3D.smooth_pipe_friction(1e5) ≈ 0.0180 rtol = 0.01
+        @test NuriFlow3D.smooth_pipe_friction(1e6) ≈ 0.0116 rtol = 0.01
+    end
+
+    @testset "변형률과 C_μ" begin
+        grid = NuriFlow3D.StaggeredGrid((0.0, 0.0, 0.0), 0.5, (4, 4, 4))
+        gradient = [0.3 -0.7 0.2; 0.5 0.1 0.9; -0.4 0.6 -0.4]
+        u = NuriFlow3D.vector_field(grid)
+        for d in 1:3, cell in CartesianIndices(NuriFlow3D.array_size(grid))
+            u[cell, d] = sum(gradient[d, e] * NuriFlow3D.face_center(grid, cell, d)[e] for e in 1:3)
+        end
+        strain = (gradient + gradient') / 2
+        rotation = (gradient - gradient') / 2
+        magnitude, rate, shape = NuriFlow3D.strain_measures(u, CartesianIndex(3, 3, 3), grid.h)
+        @test magnitude ≈ sqrt(2 * sum(abs2, strain)) rtol = 1e-10
+        @test rate ≈ sqrt(sum(abs2, strain) + sum(abs2, rotation)) rtol = 1e-10
+        @test shape ≈ sum(strain[i, j] * strain[j, k] * strain[k, i] for i in 1:3, j in 1:3, k in 1:3) / sum(abs2, strain)^1.5 rtol = 1e-10
+        # 로그 층 (S k/ε = 1/√0.09)에서 C_μ는 0.09에 가깝다.
+        @test NuriFlow3D.realizable_cmu((1.0, 1.0, 0.0), 1 / sqrt(0.09)) ≈ 0.09 rtol = 0.02
+    end
+
+    region = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=speed, profile=:developed), FlowPort("out", pipe, [2]; pressure=0.0)])
+    simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
+    grid, cuts, h = simulation.grid, simulation.cuts, simulation.grid.h
+
+    @testset "벽에 잘린 칸의 힘의 균형" begin
+        # 단면 하나에서 유체 부피의 합과 벽 넓이의 합이 원의 넓이와 둘레다.
+        volume, wall_area = 0.0, 0.0
+        for (position, cell) in enumerate(cuts.faces[1])
+            if cell[1] == 30
+                share = 1 / cuts.diffusion_scale[1][position][1]
+                distance = cuts.distance[cell, 1]
+                gap = max((distance > 0 ? distance : cuts.aperture[cell, 1] * h / 4) / h, NuriFlow3D.SMALLEST_WALL_GAP)
+                volume += share * h^2
+                wall_area += cuts.friction[1][position] * share * gap * h
+            end
+        end
+        @test volume ≈ pi * diameter^2 / 4 rtol = 0.01
+        @test wall_area ≈ pi * diameter rtol = 0.01
+    end
+
+    @testset "대류가 운동량을 만들지 않음" begin
+        # 벽에 닿은 칸까지 모두 더하면, 옆면으로 주고받은 운동량은 지워지고 두 끝 단면의 차이만 남는다.
+        model = simulation.turbulence
+        u = simulation.u
+        for cell in CartesianIndices(size(model.k))
+            u[cell, 1] = sin(3.0 * cell[1]) + 0.2 * cell[2] + cos(1.0 * cell[3])
+        end
+        model.flux .= 0.0
+        model.flux[:, :, :, 2] .= 0.3           # y 방향으로 고른 유량
+        total, size_sum = 0.0, 0.0
+        for (position, cell) in enumerate(cuts.faces[1])
+            scale = cuts.diffusion_scale[1][position]
+            neighbors = cuts.open_neighbors[1][position]
+            change = NuriFlow3D.side_convection(model, simulation.scheme, u, cell, 1, 2, h, 1000, neighbors, scale) / scale[1]
+            # 유량이 그 칸에 남지 않는 (막힌 이웃 쪽) 부분은 자기 속도로 나른다.
+            lower_open, upper_open = neighbors & 0x04 != 0, neighbors & 0x08 != 0
+            total += change - 0.3 * u[cell, 1] / h * (Int(upper_open) - Int(lower_open))
+            size_sum += abs(change)
+        end
+        @test abs(total) < 1e-10 * size_sum
+        u[:, :, :, 1] .= 1.0
+        cell = cuts.faces[1][1]
+        @test NuriFlow3D.side_convection(model, simulation.scheme, u, cell, 1, 2, h, 1000, 0x3f, (1.0, 1.0, 1.0)) == 0
+    end
+
+    simulation = InternalFlowSimulation(region, diameter / 10; nu=nu, reference_velocity=speed, reference_length=diameter, turbulence=true)
+
+    @testset "곧은 관의 마찰 (Prandtl)" begin
+        status = run_until_steady!(simulation; end_time=0.2)
+        @test status.steady
+        friction = NuriFlow3D.smooth_pipe_friction(reynolds)
+        wall_drag = pi * diameter * 0.04 * friction * speed^2 / 8
+        @test wall_force(simulation, WallForceSampler(simulation)).friction[1] ≈ wall_drag rtol = 0.05
+        faces = simulation.openings[1].faces
+        section(x) = NuriFlow3D.section_pressure(simulation, 1, x, faces)
+        @test section(0.01) - section(0.035) ≈ friction * 2.5 * speed^2 / 2 rtol = 0.06
+        @test port_flow_rate(simulation, 1) + port_flow_rate(simulation, 2) ≈ 0 atol = 1e-5 * port_flow_rate(simulation, 1)
+        model = simulation.turbulence
+        @test all(cell -> model.k[cell] > 0 && model.epsilon[cell] > 0, model.free_cells)
+    end
+
+    @testset "케이스 파일" begin
+        table(pairs...) = Dict{String, Any}(pairs...)
+        case(reynolds_number) = table(
+            "fluid" => table("viscosity" => speed * diameter / reynolds_number),
+            "geometry" => table("step" => TURBULENT_PIPE_STEP),
+            "port" => [table("faces" => [3], "type" => "inflow", "velocity" => speed), table("faces" => [2], "type" => "outflow")],
+            "grid" => table("cell_size" => diameter / 8), "time" => table("end_time" => 0.004))
+        settings(result) = Dict(decision.name => decision.value for decision in result.decisions)
+        chosen = settings(run_flow3d(case(1e5)))
+        @test chosen["turbulence.model"] == "realizable_k_epsilon"
+        @test chosen["port.port1.profile"] == "developed"
+        @test chosen["turbulence.wall_y_plus"] > 30
+        @test settings(run_flow3d(case(100)))["turbulence.model"] == "none"
+        uniform = case(1e5)
+        uniform["port"][1]["profile"] = "uniform"
+        uniform["turbulence"] = table("model" => "none")
+        chosen = settings(run_flow3d(uniform))
+        @test chosen["turbulence.model"] == "none"
+        @test chosen["port.port1.profile"] == "uniform"
+        @test "flow.reynolds_number" in keys(chosen)
+        # 난류 세기는 고른 속도의 유입에 쓴다.
+        uniform["turbulence"] = table("intensity" => 0.1)
+        strong = run_flow3d(uniform).simulation.turbulence
+        @test strong.inlets[1][1][3] ≈ 1.5 * 0.1^2
+        for change! in (params -> params["turbulence"] = table("model" => "k_omega"),
+                        params -> params["turbulence"] = table("intensity" => 2.0),
+                        params -> params["turbulence"] = table("name" => "x"),
+                        params -> begin
+                            params["turbulence"] = table("model" => "realizable_k_epsilon")
+                            params["time"]["mode"] = "transient"
+                        end)
+            params = case(1e5)
+            change!(params)
+            @test_throws ArgumentError run_flow3d(params)
+        end
+        # 켤 수 없는 흐름에서는 까닭을 적고 끈다.
+        log = NuriFlow3D.NuriCore.DecisionLog()
+        obstacle = NuriFlow3D.turbulence_obstacle(; heat=true, transient=false, octree=false)
+        @test !NuriFlow3D.turbulence_from_table(table(), 1e5, obstacle, log).model
+        @test occursin("온도", log.decisions[end].reason)
+    end
+end

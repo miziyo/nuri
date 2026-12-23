@@ -1,0 +1,487 @@
+# 내부 유동의 난류 (균일 격자, 정상 흐름). 모형의 상수와 벽 법칙은 `turbulence_model.jl`에 있다.
+#   ∂k/∂t + u·∇k = ∇·((ν + ν_t/σ_k) ∇k) + ν_t S² − ε
+#   ∂ε/∂t + u·∇ε = ∇·((ν + ν_t/σ_ε) ∇ε) + C₁ S ε − C₂ ε²/(k + √(ν ε))
+# 벽에서 1칸 안의 k와 ε은 벽 법칙으로 정한다. 그래서 두 식은 벽에 잘리지 않은 칸에서만 푼다.
+
+"""
+    start_turbulence!(simulation, intensity) -> simulation
+
+난류 모형을 켠다. `InternalFlowSimulation(...; turbulence=true)`가 부른다.
+k와 ε은 관 유동의 평균쯤에서 시작한다.
+"""
+function start_turbulence!(simulation, intensity)
+    grid, cuts = simulation.grid, simulation.cuts
+    h = grid.h
+    solved = simulation.poisson.levels[1].inverse_diagonal
+    distance = fill(-1.0, array_size(grid))
+    free_cells = CartesianIndex{3}[]
+    wall_cells = Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}[]
+    for cell in interior_cells(grid)
+        if solved[cell] == 0
+            continue
+        end
+        pairs = ntuple(d -> (cuts.distance[cell, d], cuts.distance[cell + unit_offset(d), d]), 3)
+        mean_distance = sum(sum, pairs) / 6
+        # 중심이 벽 속에 있는 칸도 열린 면이 있으면 유체다.
+        distance[cell] = max(mean_distance, SMALLEST_CELL_GAP * h)
+        if mean_distance >= WALL_LAYER_CELLS * h
+            push!(free_cells, cell)
+        end
+        if mean_distance < FRICTION_VELOCITY_CELLS * h
+            slope = map(pair -> pair[2] - pair[1], pairs)
+            normal = scale3(slope, 1 / max(norm3(slope), 1e-6 * h))
+            sample = add3(cell_center(grid, cell), scale3(normal, WALL_SAMPLE_CELLS * h - mean_distance))
+            push!(wall_cells, (cell, normal, sample))
+        end
+    end
+    speed, length_scale = simulation.reference_velocity, simulation.reference_length
+    k = fill(0.0, array_size(grid))
+    epsilon = fill(0.0, array_size(grid))
+    for cell in interior_cells(grid)
+        if distance[cell] > 0
+            k[cell] = 0.0025 * speed^2
+            epsilon[cell] = LOG_LAYER_CMU * k[cell]^2 / (0.0025 * speed * length_scale)
+        end
+    end
+    model = TurbulenceModel(intensity, k, epsilon, copy(k), copy(epsilon), zeros(array_size(grid)), zeros(array_size(grid)), distance,
+                            free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
+                            [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), cuts.distance .> 0)
+    for opening in simulation.openings
+        push!(model.inlets, is_inflow(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
+    end
+    simulation.turbulence = model
+    foreach(close_outside!, simulation.openings)
+    update_viscosity!(simulation, model)
+    return simulation
+end
+
+# 속도 면 (cell, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이의 열린 넓이 비율. 두 칸이 같은 값을 쓰므로 주고받는 힘이 같다.
+function side_area(distance, aperture, cell::CartesianIndex{3}, d::Integer, e::Integer, h::Float64)
+    other = cell - unit_offset(e)
+    if aperture[cell, d] == 0 || aperture[other, d] == 0
+        return 0.0
+    end
+    middle = (distance[cell, d] + distance[other, d]) / 2
+    if middle >= h
+        return 1.0
+    end
+    slopes = map(axis -> (distance_slope(distance, cell, d, axis, h) + distance_slope(distance, other, d, axis, h)) / 2, tangent_axes(e))
+    return open_square(middle / h, slopes...).fraction
+end
+
+function side_areas(grid::StaggeredGrid, cuts::WallCuts)
+    areas = ones(Float32, (array_size(grid)..., 3, 3))
+    threaded_slabs(CartesianIndices(ntuple(a -> 2:array_size(grid)[a], 3))) do cell
+        for d in 1:3, e in 1:3
+            areas[cell, d, e] = side_area(cuts.distance, cuts.aperture, cell, d, e, grid.h)
+        end
+    end
+    return areas
+end
+
+# 이보다 작은 운동량 칸은 이 부피로 센다.
+const SMALLEST_VOLUME = 0.05
+
+"""
+    wall_balance(grid, region, distance, aperture, cell, d, reach_m) -> (비트, 마찰 계수, Σ w u_벽, 축마다의 w)
+
+난류에서 쓰는 벽 마찰 계수. 뜻은 `wall_friction`과 같다. 속도 면을 둘러싼 칸에서 유체가 있는 부분의 힘의 균형을 센다:
+
+    V ∂u/∂t = Σ_옆면 A τ/h − A_벽 τ_벽/h + V × (압력 힘)
+
+V는 유체의 부피 비율이고, 벽의 넓이 A_벽은 옆면의 열린 넓이 차이로 정한다 (가우스 정리). 그래서 압력 힘의 합과 벽 마찰의 합이 맞는다.
+"""
+function wall_balance(grid::StaggeredGrid, region::FluidRegion, distance, aperture, cell::CartesianIndex{3}, d::Integer, reach_m::Real)
+    h = grid.h
+    bits = 0x00
+    wall_area = ntuple(3) do axis
+        offset = unit_offset(axis)
+        if aperture[cell - offset, d] > 0
+            bits |= 0x01 << (2 * (axis - 1))
+        end
+        if aperture[cell + offset, d] > 0
+            bits |= 0x01 << (2 * (axis - 1) + 1)
+        end
+        return side_area(distance, aperture, cell + offset, d, axis, h) - side_area(distance, aperture, cell, d, axis, h)
+    end
+    own_distance = distance[cell, d]
+    if own_distance >= h
+        return bits, 0.0, 0.0, (1.0, 1.0, 1.0)
+    end
+    slopes = ntuple(axis -> distance_slope(distance, cell, d, axis, h), 3)
+    slices = 4
+    volume = sum(1:slices) do slice
+        open_square(own_distance / h + slopes[3] * ((slice - 0.5) / slices - 0.5), slopes[1], slopes[2]).fraction
+    end / slices
+    scale = 1 / max(volume, SMALLEST_VOLUME)
+    gap_m = own_distance > 0 ? own_distance : aperture[cell, d] * h / 4
+    friction = norm3(wall_area) * scale / max(gap_m / h, SMALLEST_WALL_GAP)
+    touching = sub3(face_center(grid, cell, d), scale3(slopes, gap_m))
+    return bits, friction, friction * wall_velocity(region, touching, reach_m)[d], (scale, scale, scale)
+end
+
+# 비스듬한 압력 포트의 면은 바깥 유령 면과 운동량을 주고받지 않는다. 계단 모양 바깥 면의 값은 거칠어서, 유속이 빠르면 그 값이 흐름을 흔든다.
+close_outside!(opening::FlowOpening) = opening
+function close_outside!(opening::SlantedOpening)
+    if is_inflow(opening.port)
+        return opening
+    end
+    outside = Set((ghost.cell, ghost.axis) for ghost in opening.ghosts)
+    map!(opening.faces, opening.faces) do face
+        bits = face.open_neighbors
+        for axis in 1:3, (shift, side) in enumerate((-1, 1))
+            if (face.cell + side * unit_offset(axis), face.axis) in outside
+                bits &= ~(0x01 << (2 * (axis - 1) + shift - 1))
+            end
+        end
+        return PortFace(face.cell, face.axis, face.side, face.velocity, bits, face.friction, face.friction_source, face.diffusion_scale)
+    end
+    return opening
+end
+
+# 벽에 걸친 칸의 거리로 쓰는 가장 작은 값 (칸)
+const SMALLEST_CELL_GAP = 0.1
+
+# 포트의 칸 면마다 (바깥 칸, 안쪽 칸)
+function port_cells(opening::PortOpening)
+    offset = unit_offset(opening.port.axis)
+    return [opening.port.side < 0 ? (face - offset, face) : (face, face - offset) for face in opening.faces]
+end
+port_cells(opening::SlantedOpening) =
+    [face.side > 0 ? (face.cell, face.cell - unit_offset(face.axis)) : (face.cell - unit_offset(face.axis), face.cell) for face in opening.faces]
+
+# 유입 포트의 레이놀즈 수와 평균 속도. 값을 바꿀 수 있는 포트는 지금 값으로 잰다.
+function inlet_speed(simulation, opening::FlowOpening)
+    return abs(opening.port.velocity * opening.port.time_factor(simulation.time))
+end
+
+"""
+    inlet_turbulence(simulation, opening, model) -> 목록
+
+유입 포트의 (바깥 칸, 안쪽 칸, k/U², ε/U³). 고른 속도이면 난류 세기 I와 길이 0.07 D로 정한다: k = 1.5 (I U)², ε = 0.09^¾ k^1.5/(0.07 D).
+발달한 속도이면 긴 둥근 관을 이 모형으로 푼 결과에 맞춘 식을 쓴다. x = d/(D/2)는 벽까지의 거리다:
+k = u_τ²/0.3 (0.28 + 0.72 (1 − x)²),  ε = u_τ³/(κ d) (0.5 + 0.5 (1 − x²)³).
+"""
+function inlet_turbulence(simulation, opening::FlowOpening, model::TurbulenceModel)
+    port = opening.port
+    diameter = hydraulic_diameter(port)
+    speed = inlet_speed(simulation, opening)
+    reynolds = max(speed > 0 ? speed : simulation.reference_velocity, 1e-12) * diameter / simulation.nu
+    if port.profile == :uniform
+        intensity = something(model.intensity, pipe_turbulence_intensity(reynolds))
+        k = 1.5 * intensity^2
+        epsilon = LOG_LAYER_CMU^0.75 * k^1.5 / (0.07 * diameter)
+        return [(outer, inner, k, epsilon) for (outer, inner) in port_cells(opening)]
+    end
+    friction = sqrt(smooth_pipe_friction(max(reynolds, PIPE_TRANSITION_REYNOLDS)) / 8)
+    return map(port_cells(opening)) do (outer, inner)
+        distance = max(model.wall_distance[inner], SMALLEST_CELL_GAP * simulation.grid.h)
+        x = min(2 * distance / diameter, 1.0)
+        k = friction^2 / sqrt(LOG_LAYER_CMU) * (0.28 + 0.72 * (1 - x)^2)
+        epsilon = friction^3 / (KARMAN * distance) * (0.5 + 0.5 * (1 - x^2)^3)
+        return (outer, inner, k, epsilon)
+    end
+end
+
+# 압력 포트에서는 바깥 칸이 안쪽 칸과 같다. 들어오는 값은 없다 (NaN).
+open_turbulence(simulation, opening::FlowOpening) = [(outer, inner, NaN, NaN) for (outer, inner) in port_cells(opening)]
+
+"""
+    turbulent_profile(nu, port, speed) -> (벽까지의 거리 -> 속도 모양)
+
+난류에서 완전히 발달한 속도의 모양: 벽 법칙 u⁺(d u_τ/ν). u_τ는 매끈한 관의 마찰 계수로 정한다.
+"""
+function turbulent_profile(nu::Real, port::FlowPort, speed::Real)
+    reynolds = max(speed * hydraulic_diameter(port) / nu, PIPE_TRANSITION_REYNOLDS)
+    friction = reynolds * nu / hydraulic_diameter(port) * sqrt(smooth_pipe_friction(reynolds) / 8)
+    return distance -> distance > 0 ? wall_law(distance * friction / nu) : 0.0
+end
+
+function fill_port_turbulence!(simulation, model::TurbulenceModel)
+    for (opening, entries) in zip(simulation.openings, model.inlets)
+        if !is_inflow(opening.port)
+            for (outer, inner, _, _) in entries
+                model.k[outer] = model.k[inner]
+                model.epsilon[outer] = model.epsilon[inner]
+            end
+            continue
+        end
+        speed = inlet_speed(simulation, opening)
+        for (outer, _, k, epsilon) in entries
+            model.k[outer] = k * speed^2
+            model.epsilon[outer] = epsilon * speed^3
+        end
+    end
+    return model
+end
+
+# 점 `x`의 속도. 둘레 8점 가운데 벽 속에 있는 점은 빼고 무게를 다시 나눈다.
+function fluid_velocity_at(simulation, x)
+    grid, u, distance = simulation.grid, simulation.u, simulation.cuts.distance
+    return ntuple(3) do d
+        place = ntuple(a -> clamp((x[a] - grid.origin[a]) / grid.h + (a == d ? 2.0 : 1.5), 1.0, grid.dims[a] + 1.999), 3)
+        base = map(p -> floor(Int, p), place)
+        total, weight_sum = 0.0, 0.0
+        for corner in CartesianIndices((0:1, 0:1, 0:1))
+            index = CartesianIndex(base) + corner
+            if distance[index, d] <= 0
+                continue
+            end
+            weight = prod(a -> corner[a] == 1 ? place[a] - base[a] : 1 - (place[a] - base[a]), 1:3)
+            total += weight * u[index, d]
+            weight_sum += weight
+        end
+        return weight_sum > 0 ? total / weight_sum : 0.0
+    end
+end
+
+# 벽에서 `WALL_SAMPLE_CELLS`칸 떨어진 점 `sample`에서 벽에 나란한 상대 속도
+function sliding_speed(simulation, normal, sample)
+    region, h = simulation.region, simulation.grid.h
+    velocity = fluid_velocity_at(simulation, sample)
+    if !isempty(region.walls)
+        velocity = sub3(velocity, wall_velocity(region, sub3(sample, scale3(normal, WALL_SAMPLE_CELLS * h)), WALL_REACH_CELLS * h))
+    end
+    return sub3(velocity, scale3(normal, dot3(velocity, normal)))
+end
+
+# 지금 속도의 유량을 `model.flux`에 쓴다. 비스듬한 포트의 바깥 면은 풀이에서 넓이가 0이므로 형상에서 잰 넓이를 쓴다.
+function measure_flux!(model::TurbulenceModel, simulation)
+    face_flux!(model.flux, simulation, simulation.u)
+    for opening in simulation.openings
+        if isa(opening, SlantedOpening)
+            for ghost in opening.ghosts
+                area = open_fraction(simulation.cuts.distance, ghost.cell, ghost.axis, simulation.grid.h)
+                model.flux[ghost.cell, ghost.axis] = area * simulation.u[ghost.cell, ghost.axis]
+            end
+        end
+    end
+    return nothing
+end
+
+"""
+    update_viscosity!(simulation, model) -> model
+
+지금 속도, k, ε에서 마찰 속도, 벽 층의 k와 ε, ν_t, 면 사이의 점성을 구한다.
+"""
+function update_viscosity!(simulation, model::TurbulenceModel)
+    nu = simulation.nu
+    h = simulation.grid.h
+    floor_speed = 1e-4 * simulation.reference_velocity
+    Threads.@threads for (cell, normal, sample) in model.wall_cells
+        speed = norm3(sliding_speed(simulation, normal, sample))
+        friction = friction_velocity(speed, WALL_SAMPLE_CELLS * h, nu; start=model.friction_velocity[cell])
+        model.friction_velocity[cell] = max(friction, floor_speed)
+        distance = model.wall_distance[cell]
+        if distance < WALL_LAYER_CELLS * h
+            used = model.friction_velocity[cell]
+            model.k[cell] = used^2 / sqrt(LOG_LAYER_CMU)
+            model.epsilon[cell] = used^3 / (KARMAN * distance)
+            model.eddy_viscosity[cell] = KARMAN * used * distance
+        end
+    end
+    fill_port_turbulence!(simulation, model)
+    Threads.@threads for cell in model.free_cells
+        k, epsilon = model.k[cell], model.epsilon[cell]
+        strain = strain_measures(simulation.u, cell, h)
+        model.eddy_viscosity[cell] = realizable_cmu(strain, k / epsilon) * k^2 / epsilon
+    end
+    for (opening, entries) in zip(simulation.openings, model.inlets), (outer, inner, _, _) in entries
+        model.eddy_viscosity[outer] = is_inflow(opening.port) ? LOG_LAYER_CMU * model.k[outer]^2 / max(model.epsilon[outer], floatmin()) :
+                                      model.eddy_viscosity[inner]
+    end
+    update_face_viscosity!(simulation, model)
+    return model
+end
+
+"""
+    strain_measures(u, cell, h) -> (S, U*, W)
+
+칸 중심의 변형률 크기 S = √(2 S_ij S_ij), U* = √(S_ij S_ij + Ω_ij Ω_ij) (1/s), W = S_ij S_jk S_ki/(S_ij S_ij)^1.5.
+"""
+@inline function strain_measures(u, cell, h::Float64)
+    slope(i, j) = @inbounds begin
+        if i == j
+            (u[cell + unit_offset(i), i] - u[cell, i]) / h
+        else
+            along, across = unit_offset(i), unit_offset(j)
+            (u[cell + across, i] + u[cell + across + along, i] - u[cell - across, i] - u[cell - across + along, i]) / (4 * h)
+        end
+    end
+    a, b, c = slope(1, 1), slope(2, 2), slope(3, 3)
+    g12, g21, g13, g31, g23, g32 = slope(1, 2), slope(2, 1), slope(1, 3), slope(3, 1), slope(2, 3), slope(3, 2)
+    p, q, r = (g12 + g21) / 2, (g13 + g31) / 2, (g23 + g32) / 2
+    strain = a^2 + b^2 + c^2 + 2 * (p^2 + q^2 + r^2)
+    rotation = ((g12 - g21)^2 + (g13 - g31)^2 + (g23 - g32)^2) / 2
+    # 대칭 행렬에서 S_ij S_jk S_ki = tr S³
+    cube = a^3 + b^3 + c^3 + 3 * (a * (p^2 + q^2) + b * (p^2 + r^2) + c * (q^2 + r^2)) + 6 * p * q * r
+    return (sqrt(2 * strain), sqrt(strain + rotation), strain > 0 ? cube / strain^1.5 : 0.0)
+end
+
+@inline function realizable_cmu(strain, time_scale::Float64)
+    _, rate, shape = strain
+    angle = acos(clamp(sqrt(6.0) * shape, -1.0, 1.0)) / 3
+    return 1 / (REALIZABLE_A0 + sqrt(6.0) * cos(angle) * rate * time_scale)
+end
+
+function update_face_viscosity!(simulation, model::TurbulenceModel)
+    grid, cuts, nu = simulation.grid, simulation.cuts, simulation.nu
+    h = grid.h
+    lowest_speed = 1e-6 * simulation.reference_velocity
+    upper = array_size(grid)
+    # 벽에 가까운 면의 거리와 마찰 속도 (두 칸의 평균)
+    friction_at(cell, d) = @inbounds begin
+        first_value, second_value = model.friction_velocity[cell], model.friction_velocity[cell - unit_offset(d)]
+        first_value == 0 ? second_value : (second_value == 0 ? first_value : (first_value + second_value) / 2)
+    end
+    face_gap(cell, d) = @inbounds begin
+        distance = cuts.distance[cell, d]
+        distance > 0 ? distance : cuts.aperture[cell, d] * h / 4
+    end
+    # e 방향 아래 이웃과의 사이 점성
+    function between(cell, d, e)
+        other = cell - unit_offset(e)
+        first_gap, second_gap = face_gap(cell, d), face_gap(other, d)
+        nearest = min(first_gap, second_gap)
+        if 0 < nearest < WALL_LAYER_CELLS * h
+            speed = (friction_at(cell, d) + friction_at(other, d)) / 2
+            if speed > lowest_speed
+                return layer_viscosity(speed, first_gap, second_gap, cuts.distance[other, d] - cuts.distance[cell, d], nu, h)
+            end
+        end
+        eddy = model.eddy_viscosity
+        # 이웃 면과의 사이는 d = e이면 칸 하나, 아니면 모서리에서 만나는 칸 넷의 평균이다.
+        if d == e
+            return nu + eddy[other]
+        end
+        back = unit_offset(d)
+        return nu + (eddy[cell] + eddy[other] + eddy[cell - back] + eddy[other - back]) / 4
+    end
+    threaded_slabs(CartesianIndices(ntuple(a -> 2:upper[a], 3))) do cell
+        for d in 1:3
+            if cuts.distance[cell, d] <= -h
+                continue
+            end
+            for e in 1:3
+                model.side_viscosity[cell, d, e] = model.side_area[cell, d, e] * between(cell, d, e)
+            end
+            gap = face_gap(cell, d)
+            if 0 < gap < FRICTION_VELOCITY_CELLS * h
+                speed = friction_at(cell, d)
+                model.wall_viscosity[cell, d] = speed > lowest_speed ? stress_viscosity(speed, gap, face_speed(simulation, cell, d), nu) : nu
+            end
+        end
+    end
+    return model
+end
+
+# 벽과 점 사이의 점성: 점의 속도 `speed`에서 벽 응력이 u_τ²이 된다. 벽에서 멀어지면 응력이 줄어서 벽 옆의 속도는 벽 법칙보다
+# 조금 크다. 벽 법칙의 속도로 점성을 정하면 그만큼 벽 응력이 커지므로 실제 속도를 쓴다. 벽 법칙과 두 배 넘게 다르면 거기서 멈춘다.
+function stress_viscosity(friction::Float64, gap::Float64, speed::Float64, nu::Float64)
+    expected = friction * wall_law(gap * friction / nu)
+    return friction^2 * gap / clamp(speed, expected / 2, 2 * expected)
+end
+
+# 속도 면 (cell, d)의 가운데에서 벽에 대한 속도의 크기
+function face_speed(simulation, cell::CartesianIndex{3}, d::Integer)
+    u, region, grid = simulation.u, simulation.region, simulation.grid
+    velocity = ntuple(3) do e
+        if e == d
+            return u[cell, d]
+        end
+        across, along = unit_offset(e), unit_offset(d)
+        return (u[cell, e] + u[cell + across, e] + u[cell - along, e] + u[cell - along + across, e]) / 4
+    end
+    if !isempty(region.walls)
+        velocity = sub3(velocity, wall_velocity(region, face_center(grid, cell, d), 2 * WALL_REACH_CELLS * grid.h))
+    end
+    return norm3(velocity)
+end
+
+# 벽 법칙의 속도 차이가 응력 u_τ²을 내는 점성: u_τ Δd / (u⁺(d₂) − u⁺(d₁)). `change`는 두 점의 거리 차이 Δd다.
+# 중심이 벽 속에 있는 면에서는 거리 대신 열린 부분의 가운데를 쓰므로 Δd가 d₂ − d₁과 다를 수 있다.
+function layer_viscosity(friction::Float64, first_gap::Float64, second_gap::Float64, change::Float64, nu::Float64, h::Float64)
+    local_viscosity(gap) = nu / wall_law_slope(gap * friction / nu)
+    if (second_gap - first_gap) * change <= (1e-3 * h)^2
+        return local_viscosity((first_gap + second_gap) / 2)
+    end
+    viscosity = friction * change / (wall_law(second_gap * friction / nu) - wall_law(first_gap * friction / nu))
+    return min(viscosity, 2 * local_viscosity(max(first_gap, second_gap)))
+end
+
+"""
+    advance_turbulence!(simulation, model, dt) -> model
+
+k와 ε을 한 단계 전진하고 점성을 새로 구한다. 대류와 확산은 앞 단계 값으로, 사라지는 항은 음해법으로 계산한다. 그래서 두 값이 늘 양수다.
+"""
+function advance_turbulence!(simulation, model::TurbulenceModel, dt::Real)
+    u, nu, h = simulation.u, simulation.nu, simulation.grid.h
+    k_floor = 1e-10 * simulation.reference_velocity^2
+    epsilon_floor = 1e-10 * simulation.reference_velocity^3 / simulation.reference_length
+    upper = array_size(simulation.grid)
+    Threads.@threads for cell in model.free_cells
+        @inbounds begin
+            k, epsilon = model.k[cell], model.epsilon[cell]
+            strain, _, _ = strain_measures(u, cell, h)
+            eta = strain * k / epsilon
+            growth = max(0.43, eta / (eta + 5)) * strain * epsilon
+            k_rate = transport_rate(model.k, model, u, cell, h, nu, REALIZABLE_SIGMA_K, upper) + model.eddy_viscosity[cell] * strain^2
+            epsilon_rate = transport_rate(model.epsilon, model, u, cell, h, nu, REALIZABLE_SIGMA_EPSILON, upper) + growth
+            model.k_next[cell] = max((k + dt * k_rate) / (1 + dt * epsilon / k), k_floor)
+            model.epsilon_next[cell] = max((epsilon + dt * epsilon_rate) / (1 + dt * REALIZABLE_C2 * epsilon / (k + sqrt(nu * epsilon))), epsilon_floor)
+        end
+    end
+    Threads.@threads for cell in model.free_cells
+        @inbounds model.k[cell], model.epsilon[cell] = model.k_next[cell], model.epsilon_next[cell]
+    end
+    return update_viscosity!(simulation, model)
+end
+
+# 대류와 확산: −∇·(u φ) + φ ∇·u + ∇·((ν + ν_t/σ) ∇φ)
+@inline function transport_rate(field, model::TurbulenceModel, u, cell, h::Float64, nu::Float64, sigma::Float64, upper)
+    total = 0.0
+    value = @inbounds field[cell]
+    @inbounds for d in 1:3, side in (-1, 1)
+        neighbor = cell + side * unit_offset(d)
+        if model.wall_distance[neighbor] < 0 && field[neighbor] == 0
+            continue
+        end
+        face = side > 0 ? neighbor : cell
+        velocity = side * u[face, d]            # 나가는 쪽이 양수
+        carried = velocity > 0 ? limited_value(field, cell, side * unit_offset(d), upper) : limited_value(field, neighbor, -side * unit_offset(d), upper)
+        total -= velocity * (carried - value) / h
+        total += (nu + (model.eddy_viscosity[cell] + model.eddy_viscosity[neighbor]) / 2 / sigma) * (field[neighbor] - value) / h^2
+    end
+    return total
+end
+
+# 상류 칸 `cell`에서 `step` 쪽 면으로 나르는 값 (van Leer). 상류의 상류 칸에 유체가 없으면 상류 값을 쓴다.
+@inline function limited_value(field, cell, step, upper)
+    @inbounds begin
+        value = field[cell]
+        behind = cell - step
+        if any(a -> !(1 <= behind[a] <= upper[a]), 1:3) || field[behind] == 0
+            return value
+        end
+        ahead_change, behind_change = field[cell + step] - value, value - field[behind]
+        product = ahead_change * behind_change
+        return product > 0 ? value + product / (ahead_change + behind_change) : value
+    end
+end
+
+"""
+    turbulent_wall_stress(simulation, center, outward) -> NTuple{3, Float64}
+
+벽 위의 점 `center`에서 유체가 벽을 끄는 응력을 밀도로 나눈 값 (m²/s²): u_τ² × 벽에 나란한 속도의 방향.
+"""
+function turbulent_wall_stress(simulation, center, outward)
+    inward = scale3(outward, -1.0)
+    sample = add3(center, scale3(inward, WALL_SAMPLE_CELLS * simulation.grid.h))
+    sliding = sliding_speed(simulation, inward, sample)
+    speed = norm3(sliding)
+    if speed == 0
+        return (0.0, 0.0, 0.0)
+    end
+    friction = friction_velocity(speed, WALL_SAMPLE_CELLS * simulation.grid.h, simulation.nu)
+    return scale3(sliding, friction^2 / speed)
+end
