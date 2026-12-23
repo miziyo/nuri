@@ -9,12 +9,16 @@ using NuriNetwork: DEFAULT_ISOTHERMAL_LIQUID, DEFAULT_HYDRAULIC_FLUID, liquid_de
 using NuriODE: DormandPrince, ODEProblem, solve_ode
 using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
-export ORIFICES_400_MODELS, ORIFICES_400_STEPS, ORIFICES_400_END_S, ORIFICES_400_REFERENCE_LIMITS,
+export ORIFICES_400_MODELS, ORIFICES_400_STEPS, ORIFICES_400_END_S,
+    ORIFICES_400_MAXIMUM_STEP_S, ORIFICES_400_REFERENCE_LIMITS,
     build_orifices_400_system, orifices_400_reference, orifices_400_relative_error, simscape_orifices_400_file
 
 const ORIFICES_400_MODELS = ("V1", "V2")
 const ORIFICES_400_STEPS = 200
 const ORIFICES_400_END_S = (V1=1.0, V2=0.2)
+# 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
+# 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
+const ORIFICES_400_MAXIMUM_STEP_S = (V1=5e-5, V2=Inf)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # V1: 압력 원천 [Pa], Orifice (IL) 위치 [m], Spool Orifice (IL) 위치 [m], Variable Overlapping Orifice (IL) 위치 [m].
@@ -99,9 +103,19 @@ function sine_input(name, k, t)
     return amplitude * sin(2π * frequency_Hz * t + phase_rad) + bias
 end
 
-# 손으로 다시 쓴 매끈한 열림 비: λ_s = 1/2 + 1/2 √(λ² + (f/4)²) − 1/2 √((λ − 1)² + (f/4)²).
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
-    return 0.5 + 0.5 * sqrt(fraction^2 + (factor / 4)^2) - 0.5 * sqrt((fraction - 1)^2 + (factor / 4)^2)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
 end
 
 # 손으로 다시 쓴 IL 오리피스 질량 유량 (압력 회복 없음, A_port = ∞).
