@@ -13,7 +13,7 @@
 
 클라우드 (Linux).
 
-- NuriScreen 477개 통과 (새 시험 75개). NuriOperations는 MCP와 에이전트 설정 시험 179개만 돌렸고 통과했다. `test/cleanup.jl` 통과.
+- NuriScreen 478개 (새 시험 76개), NuriOperations 1,068개 통과. `test/cleanup.jl` 통과.
 - 상자 STL: 여덟 방향에서 번호가 적힌 면이 손으로 정한 면과 같다. 앞에서 본 상자의 가로와 세로가 계산한 점 수와 3점 안에서 같다.
 - PNG를 표준 라이브러리의 zlib로 풀어 처음 점과 비교했다. Pillow로도 열린다.
 - 명령줄과 따로 켠 MCP 서버에서 브래킷, 상자, 풀리, 점 용접한 모자 단면의 그림을 받아 눈으로 확인했다.

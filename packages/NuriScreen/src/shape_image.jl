@@ -45,11 +45,11 @@ function labeled_faces(shapes)
     return faces
 end
 
-# 면 이름이나 번호 (글)로 강조할 면을 찾는다. 나뉜 면은 이름이 같으므로 모두 고른다.
+# 면 이름이나 그림에 적힌 번호 (label)로 강조할 면을 찾는다. 나뉜 면은 이름이 같으므로 모두 고른다.
 function chosen_labels(faces, names)
     labels = Int[]
     for name in names
-        found = [face["label"] for face in faces if face["name"] == name || string(face["number"]) == name]
+        found = [face["label"] for face in faces if face["name"] == name || string(face["label"]) == name]
         if isempty(found)
             throw(OperationError("not_found", "그 이름이나 번호의 면이 없습니다: $(name)"; where="faces", hint="면 이름은 shape_inspect에 있습니다."))
         end

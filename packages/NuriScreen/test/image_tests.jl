@@ -106,6 +106,9 @@ end
             is_second = face["shape"] == shapes[2]["name"]
             @test face["label"] == face["number"] + (is_second ? length(shapes[1]["faces"]) : 0)
         end
+        # 강조할 면도 그림에 적힌 번호로 고른다.
+        faces = NuriScreen.labeled_faces(shapes)
+        @test NuriScreen.chosen_labels(faces, ["1", string(length(faces))]) == [1, length(faces)]
     end
 end
 

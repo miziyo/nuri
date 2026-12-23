@@ -8,7 +8,7 @@ function screen_operations()
             [SHAPE_PATH_FIELD, InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_mesh; read_only=true),
         Operation("shape_image", "형상을 그림 (PNG)으로 그린다. 면마다 번호가 적히고, 답의 faces가 번호와 면 이름을 잇는다. model_build 뒤에 형상이 뜻대로인지 눈으로 확인할 때 쓴다.",
             [SHAPE_PATH_FIELD, InputField("view", :string, "보는 방향. main은 corner, front, right, top의 네 장이고 opposite는 그 반대쪽 네 장이다"; default="main", choices=VIEW_CHOICES),
-             InputField("faces", :strings, "주황색으로 강조할 면의 이름이나 번호"), InputField("numbers", :boolean, "면 번호를 적는다"; default=true),
+             InputField("faces", :strings, "주황색으로 강조할 면의 이름이나 그림에 적힌 번호 (label)"), InputField("numbers", :boolean, "면 번호를 적는다"; default=true),
              InputField("stl_scale", :number, "STL의 길이에 곱할 값 (mm로 쓴 파일이면 0.001)"; default=1.0)], shape_image; read_only=true),
         Operation("file_list", "프로젝트 폴더에서 열 수 있는 형상 파일, 케이스 파일, CAD 모델 파일을 찾는다.",
             [InputField("kind", :string, "한 종류만 볼 때"; choices=["shape", "case", "model"]), InputField("search", :string, "경로에 든 글"),
