@@ -15,7 +15,7 @@ function result_probe(project::Project, input)
     corners = [ntuple(axis -> Float64(arrays["positions"][start + axis]) + field["origin_m"][axis], 3) for start in 0:3:(length(arrays["positions"]) - 3)]
     lower, upper = [ntuple(axis -> bound(corner -> corner[axis], corners), 3) for bound in (minimum, maximum)]
     reach_m = PROBE_REACH * sqrt(sum(abs2, upper .- lower))
-    return record("run_id" => input["run_id"], "points" => [probe_one(field, arrays, corners, reach_m, point) for point in points])
+    return record("run_id" => input["run_id"], "times_s" => field["times_s"], "points" => [probe_one(field, arrays, corners, reach_m, point) for point in points])
 end
 
 function probe_points(entries)
@@ -49,17 +49,26 @@ function probe_one(field, arrays, corners, reach_m, point)
     entries = JsonRecord[]
     for described in field["fields"]
         name = described["name"]
+        history = get(arrays, "$(name)_times", nothing)
         if name in INNER_FIELDS
             if is_inside
-                push!(entries, inner_value(described, arrays[name], inner, length(arrays["wall_distance"])))
+                push!(entries, with_history(inner_value(described, arrays[name], inner, length(arrays["wall_distance"])), history, length(arrays["wall_distance"]), inner...))
             end
         elseif distance_m <= reach_m
-            push!(entries, surface_value(described, arrays, vertices, weights))
+            push!(entries, with_history(surface_value(described, arrays, vertices, weights), history, length(arrays["vertex_face"]), vertices, weights))
         end
     end
     location = ntuple(axis -> sum(weights[corner] * corners[vertices[corner]][axis] for corner in 1:3), 3)
     return record("point_m" => point, "surface_point_m" => location, "surface_distance_m" => distance_m, "face" => Int(arrays["vertex_face"][vertices[1]]),
                   "values" => entries, "message" => isempty(entries) ? OUTSIDE_TEXT : nothing)
+end
+
+# 시간에 따라 변하는 값이면 시각마다의 값을 더한다 (`history`, 시각은 답의 `times_s`). `stored`는 시각마다 수 `count`개를 차례로 이은 것이다.
+function with_history(entry, stored, count, numbers, weights)
+    if stored === nothing || entry["value"] === nothing
+        return entry
+    end
+    return push!(entry, "history" => [blend(stored, start .+ numbers, weights) for start in 0:count:(length(stored) - count)])
 end
 
 # 3D 표본에서 읽은 값 하나. 표본의 점마다 수가 셋이면 변위다.

@@ -46,7 +46,7 @@ export function show(body, app) {
   function drawState(analysis) {
     const { data, check } = file;
     const todo = missingOf(app), cautions = analysis.cautions?.(app) ?? [];
-    const problems = check.errors.filter((problem) => !(problem.where === substanceTable(analysis) && !data[problem.where]));
+    const problems = check.errors.filter((problem) => !(problem.where === substanceTable(analysis) && !data[problem.where]) && !(todo.length && analysis.asked?.includes(problem.where)));
     const undo = make('div', { className: 'row' }, button('되돌리기', () => file.undo(), { title: '이 케이스의 마지막 고치기를 되돌립니다' }));
     const cautionLines = cautions.map((text) => make('p', { className: 'warning' }, text));
     if (file.oldShapes.length) cautionLines.unshift(oldShapeNote(file));

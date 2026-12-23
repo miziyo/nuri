@@ -25,7 +25,7 @@ export ThermalBoundaryCondition, TemperatureBC, HeatFluxBC, ConvectionBC
 export HeatProblem3D, with_shape, boundary_condition_at, reference_temperature, boundary_partitions
 export HeatOperator, assemble_operator, assemble_load, DEFAULT_NITSCHE_PENALTY
 export heat_octree, uniform_heat_octree
-export HeatSolution, solve_steady, TransientHeatResult, solve_transient
+export HeatSolution, solve_steady, TransientHeatResult, solve_transient, TimeStepChange, change_share
 export SurfaceExchange, solve_exchange, exchange_temperatures, boundary_heat, write_heat_vtk
 export l2_error, h1_seminorm_error, observed_orders
 export RegionAverageTemperature, goal_weights, GoalEvaluation, goal_rise, evaluate_goal
@@ -35,7 +35,7 @@ export FeatureImpactEstimate, buffa_estimator, evaluate_field_near, feature_impa
 export DefeaturingPlan, plan_defeaturing_by_impact!
 export Heat3DCaseResult, Heat3DMeshSettings, decide_heat3d_mesh!, boundary_condition_from_table
 export heat3d_problem_from_case, run_heat3d_case, heat3d_summary
-export temperature_extremes, surface_temperature, TemperatureChange, coarser_temperature_change
+export temperature_extremes, surface_temperature, surface_temperatures, TemperatureChange, coarser_temperature_change
 
 include("linear_solver.jl")
 include("q1_space.jl")
@@ -49,6 +49,7 @@ include("goals.jl")
 include("goal_refinement.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
+include("time_stepping.jl")
 include("case_solver.jl")
 include("temperature_check.jl")
 include("precompile_workload.jl")

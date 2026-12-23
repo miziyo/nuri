@@ -58,8 +58,6 @@ const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
         "nu_TLU" => [[0.0002, 0.000205, 0.0003], [1.2e-05, 1.22e-05, 1.6e-05], [2.5e-06, 2.55e-06, 3.2e-06]],
         "k_TLU" => [[0.14, 0.141, 0.15], [0.132, 0.133, 0.142], [0.124, 0.125, 0.134]],
     ),
-    # `custom_hydraulic_fluid`의 기본값과 같은 유체
-    "hydraulic_fluid_sh" => Dict{String, Any}("density_kg_m3" => 850.0, "kinematic_viscosity_m2_s" => 18e-6, "bulk_modulus_Pa" => 0.8e9),
 )
 
 # 키워드 이름에 단위가 없지만 뜻이 정해진 키.

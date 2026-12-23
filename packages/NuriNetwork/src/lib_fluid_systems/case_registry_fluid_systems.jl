@@ -634,8 +634,8 @@ register_network_component!("hydraulic_partially_filled_vertical_pipe_lp",
     :turbulent_reynolds, :roughness_m, :elevation_A_m, :elevation_B_m));
     symbol_keywords=SH_LOW_PRESSURE_CASE_SYMBOLS)
 register_network_component!("hydraulic_fluid_sh", fluid_case_constructor(HydraulicFluidSH),
-    identity_case_mapping((:density_kg_m3, :kinematic_viscosity_m2_s, :bulk_modulus_Pa, :trapped_air_fraction,
-    :viscosity_derating_factor));
+    identity_case_mapping((:fluid, :temperature_C, :density_kg_m3, :kinematic_viscosity_m2_s, :bulk_modulus_Pa,
+    :trapped_air_fraction, :viscosity_derating_factor));
     symbol_keywords=SH_LOW_PRESSURE_CASE_SYMBOLS)
 
 # 작업 510 2상 유체 고정·가변 용량 펌프.
