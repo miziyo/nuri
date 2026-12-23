@@ -1,10 +1,11 @@
-// 구조 해석의 조건: 고정, 하중, 부품의 무게.
+// 구조 해석과 진동 해석의 조건: 고정, 하중, 부품의 무게, 구할 진동수의 개수.
 
 import { make, short } from './dom.js';
 import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
 import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 
 const GRAVITY = 9.81;
+const DEFAULT_MODES = 6; // 조작 solver_describe의 analysis.mode_count와 같다.
 const directions = AXES.flatMap((axis, index) => [1, -1].map((sign) => ({ text: `${sign > 0 ? '+' : '−'}${axis} 방향`, vector: AXES.map((_, other) => (other === index ? sign : 0)) })));
 
 export const structure = {
@@ -19,6 +20,20 @@ export const structure = {
   sections,
 };
 
+// 고유 진동. 고정은 구조 해석과 같다. 하중은 없어도 풀 수 있다.
+export const vibration = {
+  title: '진동 해석',
+  about: '크게 떨리는 진동수 (고유 진동수)',
+  materialCase: 'case',
+  materialSource: 'source',
+  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1]],
+  materialNote: '단단하고 가벼울수록 진동수가 높습니다.',
+  materialLimits: () => '20 °C의 값',
+  missing: () => [],
+  cautions: (app) => (fixedOf(app).length ? [] : ['고정한 면이 없습니다. 이대로 풀면 공중에 뜬 부품의 진동수가 나옵니다. 어딘가에 붙어 있는 부품이면 그 면을 고정하십시오.']),
+  sections: (app, redraw) => sections(app, redraw, { isVibration: true }),
+};
+
 // 풀기 전에 꼭 정할 것
 function missing(app) {
   const { data } = app.case, found = [];
@@ -29,7 +44,7 @@ function missing(app) {
 }
 
 // 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
-function sections(app, redraw) {
+function sections(app, redraw, { isVibration = false } = {}) {
   const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
 
   function drawFixed() {
@@ -98,5 +113,13 @@ function sections(app, redraw) {
       isOn && file.data.material && !file.data.material.density ? make('p', { className: 'warning' }, '무게를 넣으려면 재질의 밀도가 필요합니다.') : null);
   }
 
+  function drawModeCount() {
+    const count = file.data.analysis?.mode_count ?? DEFAULT_MODES;
+    const save = (value) => (Number.isInteger(value) && value > 0 ? file.edit({ set: 'analysis.mode_count', value }) : app.notice('개수는 1 이상의 정수로 적으십시오.', true));
+    return group('구할 진동수', numberRow('낮은 것부터 몇 개', numberInput('구할 진동수의 개수', count, { step: 1, min: 1 }, save)));
+  }
+
+  // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 화면에서는 정하지 않고, 파일에 있으면 보인다.
+  if (isVibration) return () => [drawFixed(), ...(loadsOf(app).length ? [drawLoads()] : []), drawModeCount()];
   return () => [drawFixed(), drawLoads()];
 }

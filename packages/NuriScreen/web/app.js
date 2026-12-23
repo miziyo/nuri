@@ -83,7 +83,7 @@ class App extends EventTarget {
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
       this.showName(path);
       this.stopShapeWatch?.();
-      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
       this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
       this.tell('case');

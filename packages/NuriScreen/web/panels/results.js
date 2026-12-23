@@ -10,11 +10,15 @@ const STATE_TEXTS = { starting: '풀이를 준비하는 중입니다', running: 
 const VERDICT_TEXTS = { ok: '기준을 만족합니다', fail: '기준보다 약합니다', unknown: '판정하지 못합니다' };
 const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지 않음' };
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
+  mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', heat_source: '부품 안에서 나는 열' };
 const UNITS = { m: ['mm', 1e-3], Pa: ['MPa', 1e6] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature']];
 const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE };
+// 솔버의 결과를 읽을 때 함께 읽을 목록.
+const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`) };
+const SMALL_SHARE = 0.1; // 유효 질량이 이보다 작으면 그 방향으로 흔들어도 잘 떨리지 않는다.
 const POLL_MS = 1000;
 const weak = (text) => make('p', { className: 'weak' }, text);
 
@@ -23,6 +27,8 @@ function nameText(name) {
   const heat = name.match(/^heat_in_(\d+)$/);
   return heat ? `열 조건 ${heat[1]}에서 들어온 열` : QUANTITY_TEXTS[name] ?? name;
 }
+// 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
+const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0);
 function valueText({ value, unit }) {
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
   const [shown, scale] = UNITS[unit] ?? [unit, 1];
@@ -66,7 +72,7 @@ export function show(body, app) {
       const { runs } = await call('run_list', { path, limit: 20 });
       if (isOld()) return;
       const latest = runs[0], done = runs.find((run) => run.state === 'done');
-      const found = done ? await call('result_read', { run_id: done.run_id, decisions: false }) : null;
+      const found = done ? await call('result_read', { run_id: done.run_id, decisions: false, ...(SERIES_OF[file.solver] ? { series: SERIES_OF[file.solver] } : {}) }) : null;
       if (isOld()) return;
       result = found;
       status = latest && latest.state !== 'done' ? latest : null;
@@ -74,7 +80,7 @@ export function show(body, app) {
       draw();
       if (result && result.run_id === showsWhenDone) {
         showsWhenDone = null;
-        if (canDraw()) await showView(FIELDS_OF[file.solver][0][1]);
+        if (canDraw()) await showView(firstField());
       }
       while (status && ['starting', 'running'].includes(status.state)) {
         const next = await call('run_status', { run_id: status.run_id, log_lines: 6 });
@@ -90,7 +96,10 @@ export function show(body, app) {
     }
   }
 
-  const canDraw = () => file.solver in FIELDS_OF;
+  const isVibration = () => file.solver === 'solid3d_modal';
+  const canDraw = () => file.solver in FIELDS_OF || (isVibration() && modes().length > 0);
+  const firstField = () => (isVibration() ? 'mode_1' : FIELDS_OF[file.solver][0][1]);
+  const modes = () => result.quantities.filter((entry) => /^frequency_\d+$/.test(entry.name));
 
   async function showView(name) {
     try {
@@ -124,6 +133,7 @@ export function show(body, app) {
     const { judgement } = result;
     if (!judgement) return null;
     if ('limit_K' in judgement) return drawTemperatureJudgement(judgement);
+    if ('avoid_Hz' in judgement) return drawVibrationJudgement(judgement);
     const required = make('input', { type: 'number', step: 'any', min: 0, value: String(judgement.required), 'aria-label': '안전 기준', disabled: !result.is_current,
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
@@ -141,8 +151,40 @@ export function show(body, app) {
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '허용 온도 (°C)'), input), ...reasons.filter((text) => !text.includes('criteria.')).map(weak));
   }
 
+  // 진동: 고유 진동수가 부품을 흔드는 진동수에서 떨어져 있는지 본다.
+  function drawVibrationJudgement({ verdict, avoid_Hz: avoid, required, reasons }) {
+    const save = (value) => (value === null ? file.edit({ remove: 'criteria.avoid_frequency' }) : value > 0 ? file.edit({ set: 'criteria.avoid_frequency', value }) : app.notice('흔드는 진동수는 0보다 커야 합니다.', true));
+    const saveMargin = (value) => (value > 0 ? file.edit({ set: 'criteria.frequency_margin', value }) : app.notice('떨어져야 하는 비율은 0보다 커야 합니다.', true));
+    const input = (label, scale) => numberInput(label, avoid ?? undefined, { scale, min: 0, disabled: !result.is_current }, save);
+    const row = (text, field) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, text), field);
+    const texts = { ok: '흔드는 진동수에서 떨어져 있습니다', fail: '흔드는 진동수에 가깝습니다. 크게 떨릴 수 있습니다', unknown: avoid === null ? '흔드는 진동수를 적으면 판정합니다' : VERDICT_TEXTS.unknown };
+    return make('div', { className: 'group' }, make('p', { className: `verdict ${verdict}` }, texts[verdict]),
+      row('부품을 흔드는 진동수 (Hz)', input('흔드는 진동수', 1)), row('도는 기계면 분당 회전수 (rpm)', input('분당 회전수', 1 / 60)),
+      avoid === null ? null : row('떨어져야 하는 비율 (%)', numberInput('떨어져야 하는 비율', required, { scale: 0.01, min: 0, disabled: !result.is_current }, saveMargin)),
+      ...reasons.filter((text) => !text.includes('criteria.')).map(weak));
+  }
+
+  // 진동수의 목록. 누르면 그 진동수의 떨리는 모양을 3D에서 움직여 보인다.
+  function drawModes() {
+    const shares = Object.fromEntries((result.series ?? []).map((entry) => [entry.name.at(-1), entry.values]));
+    const wayText = (at) => {
+      const [axis, share] = ['x', 'y', 'z'].map((name) => [name, shares[name]?.[at] ?? 0]).reduce((best, next) => (next[1] > best[1] ? next : best));
+      return share < SMALL_SHARE ? '' : `${axis} 방향으로 흔들면 크게 떨림`;
+    };
+    const rows = modes().map((entry, at) => {
+      const name = `mode_${at + 1}`;
+      return make('button', { type: 'button', 'aria-pressed': String(view.isShown && view.name === name), onclick: () => showView(name) }, make('span', {}, `${at + 1}번 ${valueText(entry)}`), make('span', { className: 'weak' }, wayText(at)));
+    });
+    const size = view.isShown && view.isMode ? make('input', { type: 'range', min: 0, max: 2 * view.automaticSwell, step: view.automaticSwell / 10, value: view.swell, className: 'grow', 'aria-label': '움직임의 크기',
+      oninput: (event) => { view.swell = Number(event.target.value); if (!view.isSwinging) view.setSwell(view.swell); } }) : null;
+    return make('div', { className: 'group' }, make('h3', {}, '고유 진동수와 떨리는 모양'), make('div', { className: 'list' }, ...rows),
+      size ? make('div', { className: 'row' }, make('button', { type: 'button', onclick: () => { view.swing(!view.isSwinging); draw(); } }, view.isSwinging ? '멈추기' : '움직이기'),
+        make('button', { type: 'button', onclick: () => { hideView(); draw(); } }, '조건 보기'), size) : null,
+      size ? weak('모양만 뜻이 있습니다. 움직임의 크기와 빠르기는 보기 좋게 정한 것입니다.') : null);
+  }
+
   function drawView() {
-    if (!canDraw()) return null;
+    if (!canDraw() || isVibration()) return null;
     const isPressed = (name) => String(view.isShown ? view.name === name : name === null);
     const choice = (text, name) => make('button', { type: 'button', 'aria-pressed': isPressed(name), onclick: () => (name ? showView(name) : (hideView(), draw())) }, text);
     const amount = () => (view.swell === 0 ? '변형 없이' : `변형 ${short(view.swell, 3)}배`);
@@ -165,7 +207,7 @@ export function show(body, app) {
   function draw() {
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTrust()] : []));
   }
 
   app.on('case', read);

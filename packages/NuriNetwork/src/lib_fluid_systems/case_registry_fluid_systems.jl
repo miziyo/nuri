@@ -425,6 +425,16 @@ register_network_component!("receiver_accumulator_2p", fluid_case_constructor(Re
         :initial_liquid_energy_J_kg, :initial_vapor_energy_J_kg));
     symbol_keywords=(:fraction_spec, :energy_spec))
 
+# 작업 501n 3-Zone Pipe (2P).
+register_network_component!("three_zone_pipe_2p", fluid_case_constructor(ThreeZonePipe2P),
+    identity_case_mapping((:length_m, :area_m2, :hydraulic_diameter_m, :elevation_gain_m, :gravity_m_s2,
+        :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :external_heat_coefficient,
+        :wall_thickness_m, :wall_conductivity, :wall_specific_heat, :wall_density, :external_fin_ratio,
+        :external_fin_efficiency, :internal_fin_ratio, :internal_fin_efficiency, :heat_coefficient_spec, :colburn_liquid,
+        :colburn_mixture, :colburn_vapor, :laminar_nusselt, :energy_spec, :initial_pressure_Pa, :initial_temperature_K,
+        :initial_quality, :initial_void_fraction, :initial_enthalpy_J_kg, :initial_internal_energy_J_kg,
+        :initial_mass_flow_kg_s)); symbol_keywords=(:heat_coefficient_spec, :energy_spec))
+
 # 작업 510 2상 유체 고정·가변 용량 펌프.
 const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
     :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,

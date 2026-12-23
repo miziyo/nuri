@@ -139,3 +139,19 @@ end
         end
     end
 end
+
+# 1 V 원천, 1 Ω, 직렬 저항이 r인 1 µF와 2 µF의 병렬. 두 커패시터가 전하를 나누는 시간 상수는 약 2 r C₁C₂/(C₁ + C₂)로, r = 1e-6 Ω이면 1.3e-12 s다.
+@testset "136. 직렬 저항이 아주 작은 병렬 커패시터 r = $r, $name" for r in (1e-6, 1e-4), (name, method_type) in ELECTRICAL_METHODS[2:3]
+    network = PhysicalNetwork()
+    add_component!(network, "V", DCVoltageSource(), "source", "ground")
+    add_component!(network, "R", Resistor(), "source", "a")
+    add_component!(network, "C1", Capacitor(; capacitance_F=1e-6, series_resistance_Ohm=r), "a", "ground")
+    add_component!(network, "C2", Capacitor(; capacitance_F=2e-6, series_resistance_Ohm=r), "a", "ground")
+    add_component!(network, "u", VoltageSensor(), "a", "ground")
+    t_end = 6e-6
+    result = simulate(circuit_system(network), method_type(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end, n_steps=100)
+    # 마디 전압 v = (r + x₁ + x₂)/(r + 2), 두 상태의 지수 해. 전하를 나누는 빠른 모드는 끝 시각에 사라져 느린 모드만 남는다.
+    rate_matrix = [1/(r + 2)-1 1/(r + 2); 1/(2(r + 2)) (1/(r + 2)-1)/2] ./ (r * 1e-6)
+    x = [1.0, 1.0] - exp(rate_matrix * t_end) * [1.0, 1.0]
+    @test result.outputs["circuit"][1, end] ≈ (r + sum(x)) / (r + 2) atol = 2e-9
+end

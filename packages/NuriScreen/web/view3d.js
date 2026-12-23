@@ -336,7 +336,7 @@ export class View3D {
     gl.uniform2f(u.shift, 0, 0);
     gl.uniform2f(u.grow, 1, 1);
     const { swell, limit, largest } = this.result ?? { swell: 0, limit: 1, largest: 0 };
-    gl.uniform1f(u.reach, this.reach + swell * largest);
+    gl.uniform1f(u.reach, this.reach + Math.abs(swell) * largest);
     gl.uniform1f(u.swell, swell);
     gl.uniform1f(u.limit, limit);
     gl.uniform1i(u.ramp, 1);

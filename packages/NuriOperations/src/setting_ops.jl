@@ -71,6 +71,28 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
+function known_before_run(::Val{:solid3d_modal}, project::Project, params)
+    if NuriSolid3D.is_assembly_case(params)
+        return Dict{String, NuriCore.SettingDecision}() # 부품이 여럿이면 부품마다 풀면서 정한다.
+    end
+    log = NuriCore.DecisionLog()
+    geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
+    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
+    max_dofs = get(get(params, "mesh", Dict{String, Any}()), "max_dofs", 300_000)
+    NuriCore.decide_setting!(log, Dict{String, Any}(), "element_size"; name="mesh.element_size") do
+        size_m, reason = NuriSolid3D.automatic_element_size(shape)
+        return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
+    end
+    uses_load_stress = NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    not_used(name, value, reason) = push!(log, NuriCore.SettingDecision(name, value, :auto, reason))
+    not_used("mesh.stress_refinement", false, "고유 진동에서는 쓰지 않음")
+    not_used("analysis.find_contacts", false, "부품이 하나라서 맞닿은 부품이 없음")
+    if !uses_load_stress
+        not_used("analysis.geometric_nonlinearity", "off", "하중을 넣지 않아서 쓰지 않음")
+    end
+    return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+end
+
 function known_before_run(::Val{:heat3d_steady}, project::Project, params)
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
