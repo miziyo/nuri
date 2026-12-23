@@ -6,6 +6,7 @@ const FLUID_CASE_KINDS = Dict(
     "elbow_ma" => ElbowMA, "area_change_il" => AreaChangeIL, "area_change_tl" => AreaChangeTL,
     "pipe_bend_il" => PipeBendIL, "pipe_bend_tl" => PipeBendTL, "pipe_bend_g" => PipeBendG, "pipe_bend_ma" => PipeBendMA,
     "fluids_pipe_il" => FluidsPipeIL, "fluids_pipe_tl" => FluidsPipeTL, "partially_filled_pipe_il" => PartiallyFilledPipeIL,
+    "partially_filled_pipe_tl" => PartiallyFilledPipeTL,
     "fixed_displacement_pump_il" => FixedDisplacementPumpIL, "fixed_displacement_motor_il" => FixedDisplacementMotorIL,
     "variable_displacement_pump_il" => VariableDisplacementPumpIL,
     "variable_displacement_motor_il" => VariableDisplacementMotorIL,

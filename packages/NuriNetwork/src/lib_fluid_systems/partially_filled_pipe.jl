@@ -105,15 +105,16 @@ function partially_filled_reference_density(component::PartiallyFilledPipeIL)
 end
 
 """
-    partially_filled_pipe_friction(component, mass_flow, mean_density, level)
+    partially_filled_pipe_friction(component, mass_flow, mean_density, level, viscosity)
 
 A에서 B로 흐르는 ṁ [kg/s]의 마찰 압력 손실 Δp_f = f L_eff/D_h ṁ|ṁ|/(2 ρ̄ A²) [Pa]다 (식은 `PartiallyFilledPipeIL`).
 층류 부분은 K/Re를 곱해 K ν L_eff ṁ/(2 D_h² A)로 쓴다 (Re = 0에서도 정의된다). 이중수를 받는다.
+ν [m²/s]를 빼면 액체 물성의 동점성 계수를 쓴다 (열액체 관은 관 상태의 ν = μ/ρ를 준다).
 """
-function partially_filled_pipe_friction(component::PartiallyFilledPipeIL, mass_flow, mean_density, level)
+function partially_filled_pipe_friction(component::PartiallyFilledPipeIL, mass_flow, mean_density, level,
+        viscosity=component.fluid.kinematic_viscosity_m2_s)
     diameter = component.hydraulic_diameter_m
     area = component.area_m2
-    viscosity = component.fluid.kinematic_viscosity_m2_s
     # 유효 길이 L_eff = (L + L_add) max(l/H, 0.01).
     fill_fraction = max(level / component.elevation_drop_m, 0.01)
     effective_length = (component.length_m + component.added_length_m) * fill_fraction
