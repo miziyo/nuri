@@ -10,7 +10,8 @@ function model = simscape_lib_fluid_systems_fluid_interfaces(output_folder, name
 % 인터페이스 포트 (PC 확인): 왼쪽 분야가 LConn 1, 오른쪽 분야가 RConn 1. 매개변수 이름은 PC의 대화 상자 이름 확인 결과다
 %   (TL-IL: interface_domain_spec, temperature_spec, T_interface, area_TL; 나머지: area, humidity_spec, RH_interface, x_w_interface).
 %   이름이나 포트가 틀리면 실패 파일에 남으므로 고친다.
-% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
+% 풀이기: Simscape 국소 풀이기, 걸음 0.01 s, ResidualTolerance 1e-12 (미분 상태 없음). 출력 시각은 linspace(0, 1, 101).
+% 습공기 유량 센서: 에너지 유량 출력을 끄면 수증기 유량 출력은 LConn 2다 (PC 확인).
 % 출력: I1 mdot [kg/s], Phi [W], p_l [Pa], T_l [K]; I2, I3 mdot, Phi, p_r, T_r; I4, I5는 여기에 mdot_w [kg/s]를 더한다.
 
 names = {'I1', 'I2', 'I3', 'I4', 'I5'};
@@ -67,8 +68,8 @@ air_right = @(T) {[MA 'Elements/Reservoir (MA)'], [{'pressure_input', 'true', ..
     'area_A', S, 'area_A_unit', 'm^2'}], {'r3'}, {'L1'}, 'R1', [], {}, {}};
 air_tail = {
     {[MA 'Sensors/Pressure & Temperature Sensor (MA)'], {'temperature', 'true'}, {'r'}, {'L1'}, '', [3 4], {'R1', 'R2'}, {'Pa', 'K'}}
-    {[MA 'Sensors/Flow Rate Sensor (MA)'], {'mass_flow_measure', 'false', 'vapor_flow_measure', 'true'}, {'r', 'r2'}, ...
-        {'L1', 'R1'}, '', 5, {'R2'}, {'kg/s'}}
+    {[MA 'Sensors/Flow Rate Sensor (MA)'], {'mass_flow_measure', 'false', 'energy_flow_measure', 'false', ...
+        'vapor_flow_measure', 'true'}, {'r', 'r2'}, {'L1', 'R1'}, '', 5, {'L2'}, {'kg/s'}}
     {[MA 'Elements/Flow Resistance (MA)'], [resistance, {'area', S, 'area_unit', 'm^2'}], {'r2', 'r3'}, {'L1', 'R1'}, '', [], {}, {}}
     };
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 핸들, 입력 핸들 (없으면 ''), 출력 번호, 출력 핸들, 출력 단위}
@@ -171,7 +172,10 @@ for k = 1:numel(blocks)
     end
 end
 % 인터페이스가 두 분야를 이어 물리 망 하나가 되므로 풀이기 설정은 하나다.
-add_block('nesl_utility/Solver Configuration', [model '/Solver']);
+% 모델에 미분 상태가 없다. 흐름이 뒤집힐 때 (I2는 t = 0.5213 s) 온도가 뛰어 ode15s가 멈춘다.
+% 그래서 국소 풀이기 (걸음 0.01 s)로 출력 시각마다 대수식을 푼다. 대수식이라 시간 적분 오차는 없다.
+add_block('nesl_utility/Solver Configuration', [model '/Solver'], 'UseLocalSolver', 'on', ...
+    'LocalSolverSampleTime', '0.01', 'ResidualTolerance', '1e-12');
 solver = get_param([model '/Solver'], 'PortHandles');
 add_line(model, solver.RConn(1), nodes('l0'), 'autorouting', 'on');
 set_param(model, 'StopTime', '1', 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol', '1e-13', 'MaxStep', '0.01', ...
