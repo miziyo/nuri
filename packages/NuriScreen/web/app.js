@@ -6,8 +6,11 @@ import { make } from './dom.js';
 import { Layout } from './layout.js';
 import { ModelFile } from './model.js';
 import { View3D } from './view3d.js';
+import { CaseFile } from './case_file.js';
+import { conditionMarks } from './conditions.js';
 
 const byId = (id) => document.getElementById(id);
+const CASE_PANELS = ['conditions', 'settings', 'history']; // CAD 모델을 열면 감추는 패널
 export const faceKey = (face) => `${face.shape}:${face.number}`;
 
 class App extends EventTarget {
@@ -16,6 +19,8 @@ class App extends EventTarget {
     this.opensDefaultLook = new URLSearchParams(location.search).get('look') === 'default';
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
+    this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델
   }
 
@@ -39,6 +44,7 @@ class App extends EventTarget {
 
   async open(path, keepCamera = false) {
     const turn = this.opening = (this.opening ?? 0) + 1;
+    this.target = path; // 열려는 파일. 늦게 온 다른 파일의 답은 버린다.
     if (!keepCamera) this.message('형상을 읽는 중입니다…');
     try {
       const shape = await call('shape_mesh', { path });
@@ -49,9 +55,14 @@ class App extends EventTarget {
         return { mesh: { ...mesh, index }, buffer: await reply.arrayBuffer() };
       }));
       if (turn !== this.opening) return;
+      this.target = path = shape.path;
+      await this.case.read(shape.path);
+      if (turn !== this.opening) return;
       const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
       this.view.setShapes(parts, keepsView);
+      this.marks = conditionMarks(this);
+      for (const name of CASE_PANELS) this.layout.setAbsent(name, Boolean(shape.is_model));
       this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
       this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
@@ -61,8 +72,9 @@ class App extends EventTarget {
       history.replaceState(null, '', address);
       this.stopShapeWatch?.();
       const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
-      this.stopShapeWatch = watch(files, () => this.open(path, true));
+      this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
+      this.tell('case');
       await this.model.follow(shape.is_model ? path : null);
       if (parts.length && notes.length) this.notice(notes.join(' '));
     } catch (error) {
@@ -70,6 +82,25 @@ class App extends EventTarget {
       if (!keepCamera) this.message('형상을 열지 못했습니다.');
       this.fail(error);
     }
+  }
+
+  // 케이스의 조건만 바뀌었으면 형상을 다시 읽지 않는다.
+  async filesChanged(path, changed) {
+    if (this.target !== path) return; // 다른 파일을 여는 중이다. 앞의 파일을 다시 열지 않는다.
+    if (changed.every((file) => file === path) && this.case.data) {
+      const before = this.case.shapeText();
+      await this.case.follow();
+      if (this.target !== path || (this.case.data && this.case.shapeText() === before)) return;
+    }
+    await this.open(path, true);
+  }
+
+  // 케이스를 다시 읽었거나 고쳤을 때.
+  caseChanged() {
+    this.marks = conditionMarks(this);
+    this.paintFaces();
+    this.showLabels();
+    this.tell('case');
   }
 
   message(text) {
@@ -89,10 +120,14 @@ class App extends EventTarget {
 
   select(faces) {
     this.selected = faces;
-    const keys = new Set(faces.map(faceKey));
-    this.view.colorFaces((face) => (keys.has(faceKey(face)) ? '--face-selected' : null));
+    this.paintFaces();
     this.showLabels();
     this.tell('selection');
+  }
+
+  paintFaces() {
+    const keys = new Set(this.selected.map(faceKey));
+    this.view.colorFaces((face) => (keys.has(faceKey(face)) ? '--face-selected' : this.marks.colors.get(faceKey(face)) ?? null));
   }
 
   toggleFace(face, adds) {
@@ -103,8 +138,10 @@ class App extends EventTarget {
   }
 
   showLabels() {
-    const shows = this.look?.layout.view.labels;
-    this.view.setLabels(shows ? this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` })) : []);
+    const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
+    const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
+    // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
+    this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
   }
 
   // ---- 화면 모양 ----

@@ -7,6 +7,12 @@
       "faces": {
         "hidden": true
       },
+      "conditions": {
+        "hidden": true
+      },
+      "settings": {
+        "hidden": true
+      },
       "selection": {
         "area": "float",
         "x": 16,

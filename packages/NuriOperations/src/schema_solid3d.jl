@@ -18,6 +18,8 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
     number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
     number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력이나 진동에 필요)"; required=required && density_required, positive=true),
+    key("name", :string, "재질의 이름. 풀이에는 쓰지 않는다"),
+    number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
 ], "재료"; required=required)
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다") = table("mesh", [

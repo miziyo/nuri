@@ -1,4 +1,4 @@
-# 화면 시험: 형상 그물, 화면 모양 바꾸기, 파일 목록과 감시, 로컬 서버. 브라우저 시험은 test/browser/에 따로 있다.
+# 화면 시험: 형상 그물, 형상 그림, 화면 모양 바꾸기, 파일 목록과 감시, 로컬 서버. 브라우저 시험은 test/browser/에 따로 있다.
 
 using Sockets
 using Test
@@ -32,6 +32,7 @@ function failure(project, name; input...)
 end
 
 include("mesh_tests.jl")
+include("image_tests.jl")
 include("look_tests.jl")
 include("file_tests.jl")
 include("server_tests.jl")

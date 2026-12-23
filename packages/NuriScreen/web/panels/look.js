@@ -61,7 +61,7 @@ export function show(body, app) {
       if (/^#[0-9a-f]{6}$/i.test(entry.value)) {
         inputs.unshift(make('input', { type: 'color', value: entry.value, 'aria-label': `${entry.text} 고르기`, oninput: (event) => app.previewTheme(entry.name, event.target.value), onchange: (event) => change(event.target.value) }));
       }
-      return make('div', { className: 'row' }, make('span', { className: 'grow', title: `--${entry.name}` }, entry.text), ...inputs,
+      return make('div', { className: 'theme-row' }, make('span', { title: `--${entry.name}` }, entry.text), ...inputs,
         button('처음 값', () => change(null), { disabled: entry.value === entry.default, 'aria-label': `${entry.text} 처음 값으로` }));
     }));
   }
