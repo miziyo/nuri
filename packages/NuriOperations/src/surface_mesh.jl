@@ -90,20 +90,23 @@ function triangle_area_vector(a, b, c)
     return (u[2] * v[3] - u[3] * v[2], u[3] * v[1] - u[1] * v[3], u[1] * v[2] - u[2] * v[1]) ./ 2
 end
 
-const MESH_ARRAYS = (:positions => "float32", :normals => "int8", :vertex_face => "uint32", :triangles => "uint32", :edges => "uint32")
+const MESH_ARRAYS = (:positions, :normals, :vertex_face, :triangles, :edges)
+const ARRAY_TYPES = Dict{Any, String}(Float32 => "float32", Int8 => "int8", UInt32 => "uint32")
 
 """
-    mesh_bytes(mesh) -> (bytes, arrays)
+    array_bytes(named) -> (bytes, arrays)
 
-배열을 차례로 이어 붙인 바이트 (little-endian)와, 배열마다 이름·종류·시작 바이트·개수를 돌려준다.
+`이름 => 배열`의 목록을 차례로 이어 붙인 바이트 (little-endian)와, 배열마다 이름·종류·시작 바이트·개수를 돌려준다.
+원소가 4바이트인 배열은 시작 바이트도 4의 배수여야 한다.
 """
-function mesh_bytes(mesh::SurfaceMesh)
+function array_bytes(named)
     io = IOBuffer()
     arrays = JsonRecord[]
-    for (name, type) in MESH_ARRAYS
-        values = getfield(mesh, name)
-        push!(arrays, record("name" => String(name), "type" => type, "offset" => position(io), "length" => length(values)))
+    for (name, values) in named
+        push!(arrays, record("name" => String(name), "type" => ARRAY_TYPES[eltype(values)], "offset" => position(io), "length" => length(values)))
         write(io, htol.(values))
     end
     return take!(io), arrays
 end
+
+mesh_bytes(mesh::SurfaceMesh) = array_bytes([name => getfield(mesh, name) for name in MESH_ARRAYS])

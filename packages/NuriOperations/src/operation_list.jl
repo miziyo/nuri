@@ -49,11 +49,14 @@ function register_run_operations!()
         [RUN_FIELD, InputField("wait_s", :number, "끝나기를 기다릴 시간 (s, $(LONGEST_WAIT_S)까지)"; default=0), InputField("log_lines", :integer, "보일 기록의 줄 수"; default=20)],
         run_status; read_only=true))
     register_operation!(Operation("run_stop", "도는 풀이를 멈춘다.", [RUN_FIELD], run_stop; read_only=false))
-    register_operation!(Operation("run_list", "실행 목록을 최근 것부터 본다.", [InputField("limit", :integer, "보일 개수"; default=20)], run_list; read_only=true))
-    register_operation!(Operation("result_read", "끝난 풀이의 결과를 읽는다: 값, 단위, 위치, 경고, 툴이 정한 설정과 이유, 결과 파일. 경고가 있으면 사용자에게 꼭 알린다.",
+    register_operation!(Operation("run_list", "실행 목록을 최근 것부터 본다. path를 주면 그 케이스의 실행만 보고, 지금 내용을 푼 것인지 (is_current)도 알린다.",
+        [InputField("path", :string, "케이스 파일의 경로"), InputField("limit", :integer, "보일 개수"; default=20)], run_list; read_only=true))
+    register_operation!(Operation("result_read", "끝난 풀이의 결과를 읽는다: 판정 (항복 강도와 견준 여유), 믿을 근거, 값, 단위, 위치, 경고, 툴이 정한 설정과 이유, 결과 파일. 경고가 있으면 사용자에게 꼭 알린다.",
         [RUN_FIELD, InputField("names", :strings, "이 이름의 값만"), InputField("series", :strings, "함께 볼 목록의 이름 (series_names에 있다)"),
          InputField("decisions", :boolean, "툴이 정한 설정과 이유도 보인다"; default=true), InputField("summary", :boolean, "사람이 읽는 요약 글도 보인다"; default=false)],
         result_read; read_only=true))
+    register_operation!(Operation("result_field", "표면의 응력과 변위를 화면에 그릴 배열로 준다. 큰 배열은 data_file (이진 파일)에 있다. 숫자를 알고 싶으면 result_read를 쓴다.",
+        [RUN_FIELD], result_field; read_only=true))
 end
 
 function register_model_operations!()

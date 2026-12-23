@@ -22,7 +22,7 @@ function result_record(case::NuriCore.Case, result)
     decisions = log isa NuriCore.DecisionLog ? log.decisions : NuriCore.SettingDecision[]
     quantities = result_quantities(result)
     set_pressure_units!(quantities, case.params)
-    return record("quantities" => quantities, "series" => result_series(result),
+    return record("quantities" => quantities, "series" => result_series(result), "checks" => result_checks(result),
                   "warnings" => [result_warnings(result); [warning_text(decision) for decision in decisions if is_warning(decision)]],
                   "decisions" => [decision_record(decision) for decision in decisions],
                   "summary" => NuriCore.result_summary(case, result))
