@@ -8,7 +8,7 @@
 |---|---|
 | 전체 블록 | 172 |
 | 끝난 블록 | 48 |
-| Simscape 비교 대기 | 502d (W1, W2), 502e (F1, F2) |
+| Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -20,7 +20,7 @@
 - 501b Pipe Bend (MA). 끝남 (미량 기체·물방울 없음).
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
-- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 5e-6). 502c: 복동 (G-IL, TL-G) 끝남 (Simscape 1e-8). 502d: 회전 단동 작동기, 회전 관, 원심 힘 (IL) 끝남 (Simscape 대기). 502e: 실린더 마찰 (IL, TL, IL-PB) 끝남 (Simscape 대기).
+- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 5e-6). 502c: 복동 (G-IL, TL-G) 끝남 (Simscape 1e-8). 502d: 회전 단동 작동기, 회전 관, 원심 힘 (IL) 끝남 (Simscape 1.4e-9). 502e: 실린더 마찰 (IL, TL, IL-PB) 끝남 (Simscape 1.2e-8).
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape J1–J3 3e-8). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k로 미룸.
@@ -99,27 +99,36 @@
 | 502 작동기 (IL) (단동, 복동, 단동·복동 회전) | 4 | 병합 | L1 5.8e-7, L2 2.3e-7, R1 1.8e-8, R2 7.9e-9 |
 | 502b 단동·복동 작동기 (TL, G, MA) | 6 | 병합 | T1 2.6e-7, T2 3.1e-9, G1 4.9e-8, G2 4.8e-8, M1 1.1e-8, M2 4.7e-6 |
 | 502c 복동 작동기 (G-IL, TL-G) | 2 | 병합 | X1 8.6e-10, X2 1.2e-8 |
-| 502d 회전 단동 작동기, 회전 관, 원심 힘 (IL) | 3 | 병합 | 대기 |
-| 502e 실린더 마찰 (IL, TL, IL-PB) | 3 | 병합 | 대기 |
+| 502d 회전 단동 작동기, 회전 관, 원심 힘 (IL) | 3 | 병합 | W1 1.4e-9, W2 1.1e-9 |
+| 502e 실린더 마찰 (IL, TL, IL-PB) | 3 | 병합 | F1 1.2e-8, F2 1.9e-9 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 502e 실린더 마찰 (IL, TL, IL-PB) 병합. 502d, 502e Simscape는 PC 대기.
+마지막 갱신: 2026-12-23, 502d, 502e Simscape 대조 끝 (회전 관 저항 위치, 마찰 게이지 압력 자르기, 마찰 (TL) 포트 고침).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
 
-1. 502d Simscape 대조: PC에서 `simscape_lib_fluid_systems_rotating_actuators()`를 돌린다. 추정: 포트 순서, 회전 관 오리피스 위치
-   (p_A와 p_B − P 사이), 원심 힘 방향과 크기 (문서 식이 압력 적분의 2배다), 매개변수 이름 (channel_area, r_B, area_fluid 등).
-   CSV가 오면 `bench_rotating_actuators.jl`의 `ROTATING_ACTUATORS_SIMSCAPE_LIMIT`를 정한다.
-   참고: G-IL 블록 경로는 Isothermal Liquid/Actuators, 포트 LConn [C p H], RConn [R A B].
-2. 502e Simscape 대조: PC에서 `simscape_lib_fluid_systems_cylinder_friction()`를 돌린다 (502 L2, 502b T2 모델에 마찰 블록을 더함).
-   추정: 마찰 블록 포트 순서 (LConn [A C], RConn [B R]), 매개변수 단위 이름. CSV가 오면 `bench_cylinder_friction.jl`의
-   `CYLINDER_FRICTION_SIMSCAPE_LIMITS`를 정한다.
-3. 작동기 나머지: Cylinder Cushion (IL, TL, IL-PB) (문서에 면적 식만 있다: S(x) = S_leak → S_max, 길이 L_plunger, 폭 D/4.
-   쿠션 오리피스·체크 밸브·틈 누설의 연결은 PC .ssc 확인), IL-PB 작동기 2종, Air Muscle Actuator (G).
-   PC에 IL-PB 작동기 내부 연결과 공압 근육 부피 식 조사를 맡겼다 (2026-12-23). 답이 오면 그 구조로 만든다.
+1. 502f IL-PB 작동기 2종: 초안이 있다 (아래 구조). 502 L1, L2와 같은 식이 되도록 시험 모델 P1, P2를 짠다.
+   주의: 열액체 포트가 있는 부품은 port_domains에 ThermalLiquidEnergy 칸과 port_node_suffixes (#T)를 함께 둔다.
+2. Cylinder Cushion (IL, TL, IL-PB) (PC 조사, 2026-12-23): A–B 사이 병렬 3개 (C_d 0.64, Re_c 150, 포트 면적 ∞, 회복 없음):
+   고정 Local Restriction (area_cushion_orifice), 플런저 틈 Orifice 선형 (S_leak = area_leak_plunger → area_plunger,
+   λ = (o x − L_plunger)/(D/4), D = √(4 area_plunger/π)), Check Valve A → B (λ = (p_A − p_B − p_crack)/(p_max − p_crack),
+   면적 check_valve_area_leak → max). x = x_R − x_C (시작 x0), 힘 없음. 포트 LConn [C A], RConn [R B].
+   λ_s는 Simscape 조각 다항식 (f = 매끈 계수, w = f/2: λ²/(2w(1−w)), (λ − w/2)/(1 − w), 1 − (1−λ)²/(2w(1−w))).
+   Nuri의 lib_fluid_valves smoothed_opening_fraction은 이 식과 다르다 (코디네이터를 거쳐 밸브 스레드에 알림). 쿠션은 이 폴더 안에
+   Simscape 식을 따로 둔다. 그다음 Air Muscle Actuator (G).
+   IL-PB 작동기 (PC 조사, 2026-12-23): casing Spacer (길이 stroke), rod Spacer (rod_length), 방 (단동 1, 복동 2),
+   Hard Stop (PB) 2개 (수축: 간격 x, 신장: 간격 stroke − x). L = x_F − x_B = x + rod_length, 0 ≤ x ≤ stroke.
+   부피 = 사체적 + 면적 × 방 길이. 복동 기본 (피스톤이 F 쪽): casing B ~ B + stroke, rod 피스톤 ~ F, 방 Af는 B와 피스톤 사이
+   (길이 x), 방 Bf는 피스톤과 casing F 끝 사이 (stroke − x). 피스톤이 B 쪽이면 뒤집힌다 (casing F − stroke ~ F, rod B ~ 피스톤).
+   단동 (피스톤 F 쪽): Extension 방 = Af 자리, Retraction 방 = Bf 자리. 단동 "피스톤 B 쪽"은 확인 못 함.
+   포트 단동 LConn [B Af], RConn [F], 복동 LConn [B Af Bf], RConn [F]. Hard Stop은 smooth, full_undamped, full_damped만.
+   Air Muscle (G) (PC 조사): D = √(l*² − L²)/(nπ), V = π D² L/4 (두께 빼지 않음), F = (π D_M² P/4)(3 (L/l*)² − 1)
+   + π P (t (2D − D_M²/D) − t²), D_M = l/(nπ) (l*가 아니라 l), 양수가 수축. L < l/√3에서 힘 0 (불연속).
+   행정 끝 수축 L = l/√3, 신장 L = l cos 20°, 멈춤 1e6 N/m, 1e4 N·s/m. 최소 부피는 신장 끝 부피의 10%로 보임.
+   포트 LConn [A C H], RConn [R]. 기본 l 0.65 m, n 4.7, t 0.75 mm, 길이 0.575 m (매개변수).
 3. 503 나머지 펌프 (원심, 제트, 사판 등), 505 유체 인터페이스·물성, 506 터보 기계, 507~ 열교환기.
 4. 미룸: 501k Pipe (TL) 다른 열전달·유연 벽·압축성 없음, Tank 표 부피·빈 탱크 Simscape 확인, Partially Filled Pipe,
    Hydraulics (SH) 블록 (PC의 .ssc 확인 필요), 500j 접합부, Receiver Accumulator (2P).

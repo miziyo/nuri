@@ -7,8 +7,8 @@ function simscape_lib_fluid_systems_cylinder_friction(output_folder)
 %   마찰 블록의 A, B, C, R은 작동기의 A, B, C, R 포트에 직접 잇는다.
 %   매개변수: 정지·쿨롱 비 1.5, 정지 속도 0.01 m/s, 예압 20 N, 쿨롱 계수 1e-4 N/Pa, 점성 100 N·s/m, 환경 압력 대기압.
 % 확인된 작동기 포트: 복동 (IL) LConn [C A], RConn [p R B]. 복동 (TL) LConn [HA C A], RConn [p HB R B].
-% 추정: 마찰 블록 포트 LConn [A C], RConn [B R] (문서 포트 목록 A, B, C, R에서 짐작), 블록 경로
-%   Actuators/Auxiliary Components. 틀리면 포트 수를 오류 문구에 넣는다.
+% R2026a 블록에서 확인: 마찰 블록 (IL), (TL) 포트는 LConn [A C], RConn [B R]다. 블록 경로는
+%   Actuators/Auxiliary Components이고 매개변수와 단위 이름은 아래와 같다.
 % 풀이기 설정과 출력은 두 원래 스크립트와 같다. 출력 F1: v, x, p_A, p_B. F2: v, x, p_A, T_A, p_B, T_B.
 
 if nargin < 1 || isempty(output_folder)
@@ -64,7 +64,8 @@ function blocks = find_actuator(model, name)
 blocks = {};
 candidates = find_system(model, 'SearchDepth', 1, 'Type', 'Block');
 for k = 1:numel(candidates)
-    reference = get_param(candidates{k}, 'ReferenceBlock');
+    % 라이브러리 블록 이름에는 줄바꿈이 들어 있다 (예: Double-Acting Actuator<줄바꿈>(IL)).
+    reference = strrep(get_param(candidates{k}, 'ReferenceBlock'), newline, ' ');
     if endsWith(reference, ['/' name])
         blocks{end + 1} = candidates{k}; %#ok<AGROW>
     end

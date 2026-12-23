@@ -59,9 +59,11 @@ cylinder_friction_outputs(name, outputs) = name == "F2" ? FluidActuatorsFixtures
 # ---------------------------------------------------------------------------
 
 # 마찰력 f(v; F_c): c_v v + √(2e) (R − 1) F_c (v/v_s) exp(−(v/v_s)²) + F_c tanh(v/v_C), v_s = √2 v_brk, v_C = v_brk/10.
+# F_c = F_pre + f_c (max(p_A − p_atm, 0) + max(p_B − p_atm, 0)).
 function friction_force(velocity, p_A, p_B)
     parameters = CYLINDER_FRICTION
-    coulomb = parameters.preload_N + parameters.coulomb_coefficient_N_Pa * (p_A - ATMOSPHERIC_PA + p_B - ATMOSPHERIC_PA)
+    gauge_sum = max(p_A - ATMOSPHERIC_PA, 0.0) + max(p_B - ATMOSPHERIC_PA, 0.0)
+    coulomb = parameters.preload_N + parameters.coulomb_coefficient_N_Pa * gauge_sum
     stribeck_velocity = sqrt(2) * parameters.breakaway_velocity_m_s
     ratio = velocity / stribeck_velocity
     stribeck = sqrt(2 * exp(1)) * (parameters.breakaway_ratio - 1) * coulomb * ratio * exp(-ratio^2)
