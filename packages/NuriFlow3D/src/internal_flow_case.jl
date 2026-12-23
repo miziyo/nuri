@@ -270,7 +270,7 @@ end
 
 `[[report.forces]]` 표 하나를 힘을 재는 조각 목록으로 바꾼다.
 """
-function force_from_table(simulation::InternalFlowSimulation, entry::AbstractDict, index::Integer)
+function force_from_table(simulation::AbstractInternalFlow, entry::AbstractDict, index::Integer)
     unknown = sort([key for key in keys(entry) if key ∉ FORCE_KEYS])
     if !isempty(unknown)
         throw(ArgumentError("report.forces $(index) has unknown keys $(join(unknown, ", ")); available: center, faces, name"))
@@ -340,7 +340,7 @@ function automatic_internal_cell_size(length_scale::Real, extent, has_ports::Boo
     return (wanted, "$(subject) $(round(length_scale; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_PORT)개 (곧은 관 압력 기울기 오차 0.2%)")
 end
 
-function internal_flow_report(simulation::InternalFlowSimulation, forces, table::AbstractDict)
+function internal_flow_report(simulation::AbstractInternalFlow, forces, table::AbstractDict)
     report = Pair{String, Float64}["max_divergence_1_per_s" => max_divergence(simulation)]
     append!(report, flow_quantities(simulation, forces))
     for probe in get(table, "probes", Any[])
@@ -360,7 +360,7 @@ function internal_flow_report(simulation::InternalFlowSimulation, forces, table:
 end
 
 # 벽 밖의 칸에는 압력과 속도가 없으므로, 유체 밖의 점은 오류를 낸다.
-function fluid_point(simulation::InternalFlowSimulation, entry, name)
+function fluid_point(simulation::AbstractInternalFlow, entry, name)
     point = (Float64(entry[1]), Float64(entry[2]), Float64(entry[3]))
     if signed_distance(simulation.region.shape, point) > 0
         throw(ArgumentError("report point $(repr(name)) at $(point) is outside the fluid"))

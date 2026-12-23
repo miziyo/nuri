@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, InternalFlowSimulation}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
