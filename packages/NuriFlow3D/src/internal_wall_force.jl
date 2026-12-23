@@ -36,8 +36,19 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
             throw(ArgumentError("face $(number) is a port, not a wall"))
         end
     end
+    pieces = wall_pieces(simulation, numbers)
+    solved = solved_faces(simulation)
+    patches = Vector{WallPatch{value_index_type(simulation)}}(undef, length(pieces))
+    Threads.@threads for index in eachindex(pieces)
+        patches[index] = wall_patch(simulation, solved, pieces[index])
+    end
+    return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
+end
+
+# 벽 면의 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다: (넓이 × 중심, 넓이 벡터, 넓이)의 목록
+function wall_pieces(simulation::AbstractInternalFlow, numbers)
+    catalog = simulation.region.wall_region.catalog
     chosen = Set(numbers)
-    # 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다.
     h = smallest_cell_size(simulation)
     groups = Dict{NTuple{8, Int}, Tuple{NTuple{3, Float64}, NTuple{3, Float64}, Float64}}()
     for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
@@ -45,13 +56,7 @@ function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; cente
             gather_triangle!(point -> local_cell_size(simulation, point), groups, map(vertex -> catalog.vertices[vertex], triangle), face, h)
         end
     end
-    pieces = [groups[key] for key in sort!(collect(keys(groups)))]
-    solved = solved_faces(simulation)
-    patches = Vector{WallPatch{value_index_type(simulation)}}(undef, length(pieces))
-    Threads.@threads for index in eachindex(pieces)
-        patches[index] = wall_patch(simulation, solved, pieces[index])
-    end
-    return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
+    return [groups[key] for key in sort!(collect(keys(groups)))]
 end
 
 # 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
@@ -113,8 +118,8 @@ function wall_patch(simulation::AbstractInternalFlow, solved, piece)
     wall_slope = ntuple(3) do d
         wall === nothing ? 0.0 : sum(weight * wall_velocity(wall, face_center(slopes[d].lookup.grid, cell, d))[d] for (cell, weight) in slopes[d].weights; init=0.0)
     end
-    pressure_values = [pressure.lookup.pressure_index(cell) => weight for (cell, weight) in pressure.weights]
-    velocity_values = ntuple(d -> [slopes[d].lookup.velocity_index(cell, d) => weight for (cell, weight) in slopes[d].weights], 3)
+    pressure_values = [pressure_index(pressure.lookup, cell) => weight for (cell, weight) in pressure.weights]
+    velocity_values = ntuple(d -> [velocity_index(slopes[d].lookup, cell, d) => weight for (cell, weight) in slopes[d].weights], 3)
     return WallPatch{value_index_type(simulation)}(center, area_vector, area, wall_slope, pressure_values, velocity_values)
 end
 
@@ -124,53 +129,66 @@ in_reach(height, distance, margin, h) = distance > 0 && height > 0 && abs(height
 # 벽에서의 속도 기울기. 모서리에서는 옆 벽에 더 가까운 점의 속도가 이 벽의 기울기를 흐리므로 더 좁은 한계를 쓴다.
 function fit_slope(lookup, center, frame, d::Integer)
     grid = lookup.grid
-    return fit_weights(grid, center, frame, grid.h, :slope) do cell
-        lookup.has_velocity(cell, d) || return nothing
-        position = face_center(grid, cell, d)
-        distance = lookup.distance(cell, d)
-        in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * grid.h, grid.h) ? (position, distance) : nothing
+    return fit_weights(cell -> face_center(grid, cell, d), grid, center, frame, grid.h, :slope) do cell, height
+        has_velocity(lookup, cell, d) || return NaN
+        distance = patch_distance(lookup, cell, d)
+        return in_reach(height, distance, 0.5 * grid.h, grid.h) ? distance : NaN
     end
 end
 
 # 벽 위의 압력
 function fit_pressure(lookup, center, frame)
     grid = lookup.grid
-    return fit_weights(grid, center, frame, grid.h, :value) do cell
-        lookup.has_pressure(cell) || return nothing
-        position = cell_center(grid, cell)
-        distance = sum(lookup.distance(cell, d) + lookup.distance(cell + unit_offset(d), d) for d in 1:3) / 6
-        in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * grid.h, grid.h) ? (position, distance) : nothing
+    return fit_weights(cell -> cell_center(grid, cell), grid, center, frame, grid.h, :value) do cell, height
+        has_pressure(lookup, cell) || return NaN
+        distance = center_distance(lookup, cell)
+        return in_reach(height, distance, 2 * grid.h, grid.h) ? distance : NaN
     end
 end
+
+# 칸 중심에서 벽까지의 거리. 여섯 면에서 잰 거리의 평균으로 어림한다.
+center_distance(lookup, cell) = sum(patch_distance(lookup, cell, d) + patch_distance(lookup, cell + unit_offset(d), d) for d in 1:3) / 6
 
 const EXACT_FIT_ERROR = 1e-6
 
 # 처음으로 점이 넉넉한 (1차식을 정확히 재는) 격자의 맞춤. 없으면 오차가 가장 작은 것.
 function best_fit(fit, lookups)
-    best = nothing
-    for lookup in lookups
-        weights, fit_error = fit(lookup)
-        if best === nothing || fit_error < best.fit_error
-            best = (lookup=lookup, weights=weights, fit_error=fit_error)
-        end
-        if best.fit_error < EXACT_FIT_ERROR
+    best_lookup = first(lookups)
+    best_weights, smallest_error = fit(best_lookup)
+    for lookup in Iterators.drop(lookups, 1)
+        if smallest_error < EXACT_FIT_ERROR
             break
         end
+        weights, fit_error = fit(lookup)
+        if fit_error < smallest_error
+            best_lookup, best_weights, smallest_error = lookup, weights, fit_error
+        end
     end
-    return best
+    return (lookup=best_lookup, weights=best_weights)
 end
 
-# 벽 조각이 읽을 격자들. 먼저 쓸 것부터 적는다. 격자마다 벽까지의 거리, 풀이 값이 있는지, 값의 번호를 준다.
-function patch_lookups(simulation::InternalFlowSimulation, solved, center)
-    active = simulation.poisson.levels[1].inverse_diagonal
-    return ((grid=simulation.grid, distance=(cell, d) -> simulation.cuts.distance[cell, d], has_velocity=(cell, d) -> cell in solved[d],
-             has_pressure=cell -> active[cell] != 0, velocity_index=(cell, d) -> cell, pressure_index=identity),)
+# 벽 조각이 읽는 격자. 벽까지의 거리 (`patch_distance`), 풀이 값이 있는지, 값의 번호를 준다.
+# 함수를 담은 묶음이 아니라 구조체로 둔다. 함수를 담으면 Julia가 번역하는 데 20초 가까이 쓴다.
+struct UniformLookup{S <: InternalFlowSimulation}
+    simulation::S
+    solved::NTuple{3, Set{CartesianIndex{3}}}
+    grid::StaggeredGrid
 end
+
+patch_distance(lookup::UniformLookup, cell, d::Integer) = lookup.simulation.cuts.distance[cell, d]
+has_velocity(lookup::UniformLookup, cell, d::Integer) = cell in lookup.solved[d]
+has_pressure(lookup::UniformLookup, cell) = lookup.simulation.poisson.levels[1].inverse_diagonal[cell] != 0
+velocity_index(::UniformLookup, cell, ::Integer) = cell
+pressure_index(::UniformLookup, cell) = cell
+
+# 읽을 격자들. 먼저 쓸 것부터 적는다.
+patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLookup(simulation, solved, simulation.grid)]
 
 # 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 y³을 뺀 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
-# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다.
-# `sample(cell)`은 (위치, 벽까지의 거리) 또는 `nothing`이다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
-function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
+# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다. `:wall_value`는 벽에서의 기울기가 0인 (또는 미리 뺀) 양의 벽 위의 값이다.
+# `place(cell)`은 값이 있는 위치다. `distance_at(cell, 평면에서 잰 높이)`는 벽까지의 거리이고, 쓰지 않을 점이면 NaN이다.
+# 거리를 찾는 데 시간이 많이 들므로 먼 점은 거리를 묻기 전에 뺀다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
+function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
     focus = sub3(center, scale3(frame[3], (quantity == :slope ? 1.0 : 1.5) * h))
     middle = ntuple(a -> clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
     cells = CartesianIndex{3}[]
@@ -178,34 +196,83 @@ function fit_weights(sample, grid::StaggeredGrid, center, frame, h::Real, quanti
     importance = Float64[]
     for shift in CartesianIndices((-2:2, -2:2, -2:2))
         cell = CartesianIndex(middle) + shift
-        found = sample(cell)
-        if found === nothing
-            continue
-        end
-        position, distance = found
+        position = place(cell)
         range = norm3(sub3(position, focus)) / h
         if range > 2.5
             continue
         end
-        y = distance / h
         offset = sub3(position, center)
+        distance = distance_at(cell, -dot3(offset, frame[3]))
+        if isnan(distance)
+            continue
+        end
+        y = distance / h
         s, t = dot3(offset, frame[1]) / h, dot3(offset, frame[2]) / h
         push!(cells, cell)
-        push!(rows, quantity == :slope ? (y, y^2, y^3, y * s, y * t) : (1.0, y, 0.0, s, t))
+        push!(rows, fit_terms(quantity, y, s, t))
         push!(importance, exp(-range^2 / 2))
     end
     if isempty(cells)
         return Pair{CartesianIndex{3}, Float64}[], 1.0
     end
     matrix = [rows[row][column] for row in eachindex(rows), column in 1:5]
-    # 좁은 틈에서 점이 모자라면 `pinv`가 가장 작은 계수를 고른다.
-    penalty = [0.0 0.0 CUBIC_PENALTY 0.0 0.0]
-    weights = view(pinv([sqrt.(importance) .* matrix; penalty]; rtol=1e-6), 1, 1:length(cells)) .* sqrt.(importance)
+    root = sqrt.(importance)
+    weights = first_coefficient_weights([root .* matrix; 0.0 0.0 CUBIC_PENALTY 0.0 0.0])[1:length(cells)] .* root
     fit_error = maximum(column -> abs(dot(weights, view(matrix, :, column)) - (column == 1)), (1, 2, 4, 5))
     if quantity == :slope
         weights = weights ./ h
     end
     return [cell => weight for (cell, weight) in zip(cells, weights)], fit_error
+end
+
+# 맞춤 식의 항. 첫 항의 계수가 찾는 값이다.
+function fit_terms(quantity::Symbol, y::Float64, s::Float64, t::Float64)
+    if quantity == :slope
+        return (y, y * y, y * y * y, y * s, y * t)
+    end
+    return (1.0, quantity == :value ? y : y * y, 0.0, s, t)
+end
+
+const WELL_CONDITIONED_LIMIT = 1e5
+
+"""
+    first_coefficient_weights(matrix) -> Vector{Float64}
+
+최소 제곱 해의 첫 계수를 재는 가중치. `pinv(matrix; rtol=1e-6)`의 첫 줄과 같다.
+열이 서로 독립이면 (조건수의 위 한계가 `WELL_CONDITIONED_LIMIT`보다 작으면) QR 분해로 더 빨리 구한다.
+좁은 틈에서 점이 모자라면 `pinv`가 가장 작은 계수를 고른다.
+"""
+function first_coefficient_weights(matrix::Matrix{Float64})
+    row_count, column_count = size(matrix)
+    basis = copy(matrix)
+    upper = zeros(column_count, column_count)
+    independent = row_count >= column_count
+    for column in 1:column_count
+        # 수정 그람-슈미트. 앞 열의 방향을 하나씩 뺀다.
+        for earlier in 1:(column - 1)
+            shared = sum(row -> basis[row, earlier] * basis[row, column], 1:row_count)
+            upper[earlier, column] = shared
+            for row in 1:row_count
+                basis[row, column] -= shared * basis[row, earlier]
+            end
+        end
+        size_left = sqrt(sum(row -> basis[row, column]^2, 1:row_count))
+        upper[column, column] = size_left
+        if size_left == 0
+            independent = false
+            break
+        end
+        for row in 1:row_count
+            basis[row, column] /= size_left
+        end
+    end
+    if independent
+        inverse = inv(UpperTriangular(upper))
+        if norm(upper) * norm(inverse) < WELL_CONDITIONED_LIMIT
+            return basis * inverse[1, :]
+        end
+    end
+    return pinv(matrix; rtol=1e-6)[1, :]
 end
 
 """

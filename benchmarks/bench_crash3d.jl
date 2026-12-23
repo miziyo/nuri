@@ -1,0 +1,37 @@
+# 130. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제를 바깥 솔버 OpenCourant로 푼다.
+# OpenCourant는 저장소에 없다. 환경 변수 NURI_OPENCOURANT_PATH가 없으면 풀지 않고, 풀지 않았다고 적는다.
+module Crash3DBenchmark
+
+using NuriCrash
+using Printf
+using Test
+
+# 60 × 60 × 150 mm, 두께 1.5 mm, 40 kg, 10 m/s. 재료 σ = 300 MPa + 200 MPa ε^0.5.
+function short_tube(element_size_m)
+    material = PowerLawPlastic(density_kg_m3=7800, youngs_modulus_Pa=205e9, poisson_ratio=0.3,
+                               yield_stress_Pa=300e6, hardening_coefficient_Pa=200e6, hardening_exponent=0.5)
+    return TubeImpact(width_m=0.06, height_m=0.06, length_m=0.15, thickness_m=0.0015, material=material,
+                      mass_kg=40.0, speed_m_s=10.0, element_size_m=element_size_m, end_time_s=0.018)
+end
+
+@testset "130. 각관 충돌" begin
+    if isempty(get(ENV, "NURI_OPENCOURANT_PATH", ""))
+        println("CRASH3D not run: NURI_OPENCOURANT_PATH is not set (docs/crash.md)")
+    else
+        # C1. 빠른 회귀 시험 (약 1분): 요소 5 mm. 이 격자는 거칠다. 정확도가 아니라 연결이 그대로인지 본다.
+        # 기준: 작업 130에서 같은 문제를 푼 값, 찌그러짐 55.61 mm (OpenCourant cb760c206e, 단정밀도).
+        # 허용: 3 % (스레드 수, 정밀도, 솔버 판에 따라 접힘이 조금 달라진다).
+        result = solve_crash(OpenCourant(precision="single"), short_tube(0.005))
+        @printf("CRASH3D C1 short_tube crush_mm=%.2f mean_force_kN=%.2f energy_drift=%.2e run_s=%.0f\n",
+                1e3 * result.crush_m, 1e-3 * result.mean_force_N, energy_drift(result.history), result.run_time_s)
+        @test result.crush_m ≈ 55.61e-3 rtol = 0.03
+        @test energy_drift(result.history) <= 0.01
+        @test isempty(result.warnings)
+        # 벽 충격량은 운동량 변화와 같아야 한다: J = (M + m) (v₀ + v_튐). 허용 1 %.
+        history = result.history
+        momentum_change = tube_impact_mass(result.problem) * (10.0 - history.mass_velocity_m_s[end])
+        @test history.wall_impulse_N_s[end] ≈ momentum_change rtol = 0.01
+    end
+end
+
+end

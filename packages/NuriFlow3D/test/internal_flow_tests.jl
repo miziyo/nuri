@@ -139,6 +139,12 @@ end
         @test sum(force.friction .* axis) ≈ drop * side^2 rtol = 0.03
         @test NuriFlow3D.norm3(force.pressure) < 0.02 * drop * side^2
         @test_throws ArgumentError WallForceSampler(simulation, [port_face(1)])
+        # 빠른 풀이는 pinv와 같다. 열이 겹치거나 점이 모자라면 pinv를 쓴다.
+        full = [sin(3 * row * column) + (row == column) for row in 1:12, column in 1:5]
+        repeated = [full[:, 1:4] full[:, 1]]
+        for matrix in (full, repeated, full[1:3, :], [full[:, 1:4] zeros(12)])
+            @test NuriFlow3D.first_coefficient_weights(matrix) ≈ NuriFlow3D.pinv(matrix; rtol=1e-6)[1, :] rtol = 1e-10
+        end
     end
 
     @testset "미끄러지는 벽: 격자에 맞춘 풀이와 비교" begin

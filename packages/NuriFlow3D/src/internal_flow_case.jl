@@ -9,7 +9,7 @@ const GRID_KEYS = Set(["type", "cell_size", "cells_across", "buffer_cells", "flo
 const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 # 둥근 관에서 난류가 생기기 시작하는 레이놀즈 수
 const PIPE_TRANSITION_REYNOLDS = 2300.0
-const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile"])
+const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile", "temperature"])
 const TIME_PROFILE_KEYS = Dict("sine" => Set(["type", "frequency_hz", "amplitude", "mean"]),
                                "table" => Set(["type", "times", "factors", "repeat"]))
 const FORCE_KEYS = Set(["name", "faces", "center"])
@@ -18,11 +18,11 @@ const SMALLEST_STEPS_PER_PERIOD = 100
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
-    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
+    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat) -> FlowCaseResult
 
 형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
-- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
+- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1). 온도도 풀려면 `conductivity` (W/(m K))와 `specific_heat` (J/(kg K)).
 - `[geometry]`: 유체가 차지하는 형상 (STEP 또는 STL). 면 번호는 `nuri.jl faces <파일>`로 본다.
 - `[[port]]`: 유체가 드나드는 면. `faces` (번호나 이름 목록), `name` (기본 port1, port2, …),
   `type = "inflow"` (`velocity`: 평균 속도 m/s, 또는 `flow_rate`: m³/s; `profile`: "auto", "developed", "uniform"),
@@ -32,6 +32,9 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
   `{type = "table", times, factors, repeat = false}`이면 표의 값 사이를 직선으로 잇는다.
 - `[[wall]]` (선택): 미끄러지는 벽. `faces`와 `velocity` (m/s), 또는 `angular_velocity` (rad/s)와 `center` (m).
   표에 없는 면은 모두 멈춘 벽이다.
+- `[[heat]]` (선택): 벽의 열 조건. `faces`, `name` (기본 heat1, heat2, …), `kind = "temperature"` (`temperature`: K),
+  `"heat_flux"` (`flux`: W/m², 유체로 들어가면 양수), `"convection"` (`h`: W/(m² K), `ambient`: K). 표에 없는 벽은 단열이다.
+  이 표가 있으면 정상 흐름의 온도를 푼다. 유체가 들어오는 `[[port]]`에는 `temperature` (K)를 준다. 온도는 흐름을 바꾸지 않는다.
 - `[grid]`: `cell_size` (m 또는 "auto"), `type` ("auto", "uniform", "octree"). "octree"에서는 `cell_size`가 가장 가는 칸이고,
   벽 사이의 폭에 칸이 `cells_across`개 (기본 16) 놓이게 칸 크기를 자리마다 정한다. `buffer_cells` (기본 4)는 크기가 다른
   칸 사이에 두는 겹 수다. `flow_refinement` ("auto", true, false)는 정상 해에서 속도가 급히 휘는 자리의 칸을 더 나눠
@@ -47,9 +50,12 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 첫 포트에서 다른 포트까지의 압력 강하 (`pressure_drop_<첫 포트>_to_<이름>_Pa`), 벽이 받는 힘 (`<이름>_force_x_N`),
 그 가운데 마찰 (`<이름>_friction_force_x_N`), 토크 (`<이름>_moment_x_N_m`). "transient"에서는 마지막 순간의 값이고,
 되풀이하는 흐름이면 마지막 한 주기의 평균, 최댓값, 최솟값 (`_mean`, `_max`, `_min`)을 더한다.
+온도를 풀면 포트의 온도 (`<이름>_temperature_K`, 유량으로 평균), `[[heat]]` 벽에서 유체로 들어간 열 (`<이름>_heat_W`)과
+벽 온도 (`<이름>_temperature_mean_K`, `_min_K`, `_max_K`), 열의 균형 (`heat_balance_W`, 0에 가까워야 한다)을 더한다.
+`solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
-                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing)
+                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat)
     check_internal_flow_tables(params)
     fluid = params["fluid"]
     nu = Float64(fluid["viscosity"])
@@ -77,14 +83,16 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     warn_turbulence!(log, reference_velocity, length_scale, nu)
     grid_table = get(params, "grid", Dict{String, Any}())
-    grid_type = internal_grid_type(grid_table, length_scale, extent, log)
+    heat = solves_heat(params) ? heat_settings(params, catalog, ports, log) : nothing
+    port_cells = heat === nothing ? AUTO_CELLS_ACROSS_PORT : thermal_cells_across(heat, reference_velocity, length_scale, maximum(extent), nu)
+    grid_type = internal_grid_type(grid_table, length_scale, extent, log; port_cells=port_cells)
     if grid_type == "octree"
-        octree = octree_from_table(region, grid_table, length_scale, extent, log)
+        octree = octree_from_table(region, grid_table, length_scale, extent, port_cells, log)
         cell_size = octree.cell_size
     else
         octree = nothing
         cell_size = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-            automatic_internal_cell_size(length_scale, extent, !isempty(ports))
+            automatic_internal_cell_size(length_scale, extent, !isempty(ports), port_cells)
         end
     end
 
@@ -99,6 +107,9 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
     end
     transient = internal_flow_is_transient(ports, time_table, log)
+    if transient && heat !== nothing
+        throw(ArgumentError("the temperature can be solved only for steady flow"))
+    end
     cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
         transient ? (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반") :
                     (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
@@ -159,10 +170,15 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if haskey(output, "history")
         write_internal_history(joinpath(base_directory, output["history"]), recorder)
     end
-    if haskey(output, "vtk")
-        write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
+    solution = nothing
+    if heat !== nothing
+        solution = solve_heat_case(solve_heat, simulation, heat, log)
+        append!(report, heat_report(solution, report_table))
     end
-    return FlowCaseResult(simulation, log, status, report, recorder)
+    if haskey(output, "vtk")
+        write_flow_vtk(joinpath(base_directory, output["vtk"]), solution === nothing ? simulation : solution)
+    end
+    return FlowCaseResult(simulation, log, status, report, recorder, solution)
 end
 
 # 내부 유동에서 쓸 수 없는 표는 조용히 무시하지 않고 오류를 낸다.
@@ -369,26 +385,28 @@ function warn_turbulence!(log::NuriCore.DecisionLog, velocity::Real, length_scal
     return log
 end
 
-function automatic_internal_cell_size(length_scale::Real, extent, has_ports::Bool)
-    wanted = length_scale / AUTO_CELLS_ACROSS_PORT
+# `port_cells`는 지름에 놓을 칸 수다. 온도를 풀면 `AUTO_CELLS_ACROSS_PORT`보다 많을 수 있다 (`thermal_cells_across`).
+function automatic_internal_cell_size(length_scale::Real, extent, has_ports::Bool, port_cells::Integer)
+    wanted = length_scale / port_cells
     smallest = cbrt(prod(extent) / LARGEST_AUTO_CELL_COUNT)
     subject = has_ports ? "가장 좁은 포트의 수력 지름" : "가장 짧은 변"
     if smallest > wanted
         return (smallest, "주의: 칸 수를 $(LARGEST_AUTO_CELL_COUNT)개로 제한함. $(subject) $(round(length_scale; sigdigits=4)) m에 칸 " *
-                          "$(round(length_scale / smallest; sigdigits=3))개뿐이라 (권장 $(AUTO_CELLS_ACROSS_PORT)개) 정확도가 낮다")
+                          "$(round(length_scale / smallest; sigdigits=3))개뿐이라 (권장 $(port_cells)개) 정확도가 낮다")
     end
-    return (wanted, "$(subject) $(round(length_scale; sigdigits=4)) m에 칸 $(AUTO_CELLS_ACROSS_PORT)개 (곧은 관 압력 기울기 오차 0.2%)")
+    reason = port_cells > AUTO_CELLS_ACROSS_PORT ? "벽 근처에서 온도가 변하는 얇은 층에 맞춤" : "곧은 관 압력 기울기 오차 0.2%"
+    return (wanted, "$(subject) $(round(length_scale; sigdigits=4)) m에 칸 $(port_cells)개 ($(reason))")
 end
 
 """
-    internal_grid_type(grid_table, length_scale, extent, log) -> "uniform" 또는 "octree"
+    internal_grid_type(grid_table, length_scale, extent, log; port_cells) -> "uniform" 또는 "octree"
 
 "auto"는 형상의 상자를 균일한 칸으로 덮을 때 칸이 `LARGEST_AUTO_CELL_COUNT`개를 넘으면 옥트리를 고른다.
 """
-function internal_grid_type(grid_table::AbstractDict, length_scale::Real, extent, log::NuriCore.DecisionLog)
+function internal_grid_type(grid_table::AbstractDict, length_scale::Real, extent, log::NuriCore.DecisionLog; port_cells::Integer=AUTO_CELLS_ACROSS_PORT)
     return NuriCore.decide_setting!(log, grid_table, "type"; name="grid.type") do
         asked = get(grid_table, "cell_size", "auto")
-        size = asked == "auto" ? length_scale / AUTO_CELLS_ACROSS_PORT : Float64(asked)
+        size = asked == "auto" ? length_scale / port_cells : Float64(asked)
         uniform_count = round(Int, prod(extent) / size^3)
         if uniform_count <= LARGEST_AUTO_CELL_COUNT
             ("uniform", "형상의 상자를 덮는 칸이 약 $(uniform_count)개라 균일 격자로 충분")
@@ -399,16 +417,16 @@ function internal_grid_type(grid_table::AbstractDict, length_scale::Real, extent
 end
 
 # 가장 가는 칸의 크기와 옥트리. 크기가 자동이면 유체 안의 칸 수가 한계를 넘지 않을 때까지 칸을 키운다.
-function octree_from_table(region::FluidRegion, grid_table::AbstractDict, length_scale::Real, extent, log::NuriCore.DecisionLog)
+function octree_from_table(region::FluidRegion, grid_table::AbstractDict, length_scale::Real, extent, port_cells::Integer, log::NuriCore.DecisionLog)
     across = NuriCore.decide_setting!(log, grid_table, "cells_across"; name="grid.cells_across") do
-        (AUTO_CELLS_ACROSS_PASSAGE, "벽에서 맞은편 벽까지의 폭에 놓는 칸 수")
+        (max(AUTO_CELLS_ACROSS_PASSAGE, port_cells), "벽에서 맞은편 벽까지의 폭에 놓는 칸 수")
     end
     buffer = NuriCore.decide_setting!(log, grid_table, "buffer_cells"; name="grid.buffer_cells") do
         (LEVEL_BUFFER_CELLS, "크기가 다른 칸 사이에 두는 겹 수")
     end
     tree = nothing
     cell_size = NuriCore.decide_setting!(log, grid_table, "cell_size"; name="grid.cell_size") do
-        wanted = length_scale / AUTO_CELLS_ACROSS_PORT
+        wanted = length_scale / port_cells
         # 형상의 상자가 옥트리 한계의 100배 칸을 넘으면 나무를 만드는 데만 메모리가 많이 든다.
         size = max(wanted, cbrt(prod(extent) / (100 * LARGEST_AUTO_OCTREE_CELL_COUNT)))
         tree = internal_octree(region, size; cells_across=across, buffer_cells=buffer)
@@ -418,7 +436,7 @@ function octree_from_table(region::FluidRegion, grid_table::AbstractDict, length
         end
         subject = isempty(region.ports) ? "가장 짧은 변" : "가장 좁은 포트의 수력 지름"
         text = "$(subject) $(round(length_scale; sigdigits=4)) m에 가장 가는 칸 $(round(length_scale / size; sigdigits=3))개"
-        size > wanted ? (size, "주의: $(text)뿐이라 (권장 $(AUTO_CELLS_ACROSS_PORT)개) 정확도가 낮다. 칸 수를 제한함") : (size, text)
+        size > wanted ? (size, "주의: $(text)뿐이라 (권장 $(port_cells)개) 정확도가 낮다. 칸 수를 제한함") : (size, text)
     end
     if tree === nothing
         tree = internal_octree(region, Float64(cell_size); cells_across=across, buffer_cells=buffer)

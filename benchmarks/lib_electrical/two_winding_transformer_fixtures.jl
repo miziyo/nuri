@@ -5,8 +5,9 @@
 # - X1: Yg–Yg, 3다리, 누설 0.02 pu·L_m 50 pu·R_m 100 pu 모두 포함, 불평형 부하 Z_b2 (1, 1.5, 2).
 # - X2: Δ1–Yg, 기본 (누설·L_m·R_m 제외 = 이상 변압기 + 권선 저항), 평형 부하 Z_b2.
 # - X3: Yg–Δ11, 5다리, 모두 포함 (X1과 같은 값), 불평형 부하.
+# - X4: X1을 5다리로 (영상 자속이 귀환 다리와 그 맴돌이 고리를 지난다).
 # 기록 (출력 순서): 1차 선전류 i_a1, i_b1, i_c1 (전원 → 변압기), 2차 상 전압 v_a2, v_b2, v_c2.
-# 기준해: X1·X3는 자기 회로에서 권선 (1차 3, 2차 3, 맴돌이 고리 3)의 인덕턴스 행렬 L을 수치로 세우고 L di/dt = v(i, t)를
+# 기준해: X1·X3·X4는 자기 회로에서 권선 (1차 3, 2차 3, 맴돌이 고리 3)의 인덕턴스 행렬 L을 수치로 세우고 L di/dt = v(i, t)를
 # NuriODE DOPRI5 (rtol 1e-12)로 푼다. X2는 영상분이 없는 평형 회로라 상마다 닫힌 식이다.
 module ElectricalTwoWindingTransformerFixtures
 
@@ -18,14 +19,14 @@ using NuriODE: DormandPrince, ODEProblem, solve_ode
 export TWO_WINDING_CASE_NAMES, TWO_WINDING_CASES, two_winding_case_system, two_winding_reference_outputs,
     two_winding_relative_error
 
-const TWO_WINDING_CASE_NAMES = ("X1", "X2", "X3")
+const TWO_WINDING_CASE_NAMES = ("X1", "X2", "X3", "X4")
 const TWO_WINDING_CASES = Dict(name => (stop_s=0.05, steps=300) for name in TWO_WINDING_CASE_NAMES)
 const POWER, FREQ, V1, V2 = 10e3, 60.0, 400.0, 200.0
 const OMEGA = 2pi * FREQ
 const LEAK_PU, LM_PU, RM_PU, R_PU, X0_PU = 0.02, 50.0, 100.0, 0.01, 0.5
 const PHASES = (0.0, -2pi / 3, 2pi / 3)
 
-connections(name) = name == "X1" ? (:wye_grounded, :wye_grounded) :
+connections(name) = name in ("X1", "X4") ? (:wye_grounded, :wye_grounded) :
     (name == "X2" ? (:delta1, :wye_grounded) : (:wye_grounded, :delta11))
 winding_voltage(V, c) = c in (:delta1, :delta11) ? V : V / sqrt(3)
 base(V, c) = winding_voltage(V, c)^2 / (POWER / 3)
@@ -123,15 +124,19 @@ function inductance_matrix(name)
     Lm = LM_PU * Zb1 / OMEGA
     R = n1^2 / Lm
     R0 = name == "X1" ? n1^2 / (3 * (X0_PU * Zb1 / OMEGA - Lp)) : R
-    # 마디: T = 1, m_k = 1 + k, l_k = 4 + k, e_k = 7 + k.
-    branches = Any[(1, 0, R0)]
+    # 마디: T = 1, m_k = 1 + k, l_k = 4 + k, e_k = 7 + k, (5다리 귀환 다리 e0 = 11).
+    five_limb = name != "X1"
+    branches = Any[five_limb ? (1, 11, R0) : (1, 0, R0)]
+    if five_limb
+        push!(branches, (11, 0, :source, 10))
+    end
     for k in 1:3
         m, l, e = 1 + k, 4 + k, 7 + k
         push!(branches, (1, m, :source, k), (m, l, :source, 3 + k), (e, 0, :source, 6 + k))
         push!(branches, (m, 1, n1^2 / Lp), (l, m, n2^2 / Ls), (l, e, R))
     end
-    P = flux_matrix(10, branches, 9)
-    turns = Diagonal(vcat(fill(n1, 3), fill(n2, 3), ones(3)))
+    P = flux_matrix(five_limb ? 11 : 10, branches, five_limb ? 10 : 9)
+    turns = Diagonal(vcat(fill(n1, 3), fill(n2, 3), ones(five_limb ? 4 : 3)))
     L = -turns * P * turns
     eddy_Ohm = 1 / (n1^2 / (RM_PU * Zb1))
     return Matrix(L), eddy_Ohm, n1, n2, Zb1, Zb2
@@ -143,10 +148,12 @@ function winding_voltages(name, i, t, eddy_Ohm, Zb1, Zb2)
     r1 = R_PU * Zb1
     r2 = R_PU * Zb2
     loads = load_scale(name) .* base(V2, :wye_grounded)
-    v = zeros(9)
+    v = zeros(length(i))
     for k in 1:3
         v[k] = source_voltage(k, t) - r1 * i[k]
-        v[6 + k] = -eddy_Ohm * i[6 + k]
+    end
+    for k in 7:length(i)
+        v[k] = -eddy_Ohm * i[k]
     end
     phase_V = zeros(3)
     if w2 === :wye_grounded
@@ -168,18 +175,23 @@ end
 
 function ode_reference(name, times_s)
     L, eddy_Ohm, _, _, Zb1, Zb2 = inductance_matrix(name)
-    factor = lu(L)
-    function rhs!(dx, x, t)
-        v, _ = winding_voltages(name, x, t, eddy_Ohm, Zb1, Zb2)
-        dx .= factor \ v
+    # 5다리는 네 맴돌이 고리 자속의 합이 0이라 L이 특이하다 (영공간 = 고리 전체를 도는 같은 mmf). 그 방향의 전류는
+    # 저항 식 nᵀ v = 0에서 0이므로 i = Q y (Q는 영공간의 직교 여공간)로 줄여 푼다.
+    decomposition = eigen(Symmetric((L + L') / 2))
+    keep = findall(value -> value > 1e-12 * maximum(decomposition.values), decomposition.values)
+    Q = decomposition.vectors[:, keep]
+    factor = lu(Q' * L * Q)
+    function rhs!(dy, y, t)
+        v, _ = winding_voltages(name, Q * y, t, eddy_Ohm, Zb1, Zb2)
+        dy .= factor \ (Q' * v)
         return nothing
     end
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-12)
-    state = zeros(9)
-    values = reduce(hcat, [winding_voltages(name, state, times_s[1], eddy_Ohm, Zb1, Zb2)[2]])
+    state = zeros(length(keep))
+    values = reduce(hcat, [winding_voltages(name, Q * state, times_s[1], eddy_Ohm, Zb1, Zb2)[2]])
     for k in 2:length(times_s)
         state = solve_ode(ODEProblem(rhs!, state, (times_s[k - 1], times_s[k])), method).x[:, end]
-        values = hcat(values, winding_voltages(name, state, times_s[k], eddy_Ohm, Zb1, Zb2)[2])
+        values = hcat(values, winding_voltages(name, Q * state, times_s[k], eddy_Ohm, Zb1, Zb2)[2])
     end
     return values
 end
