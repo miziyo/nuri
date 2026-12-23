@@ -59,7 +59,7 @@ export CentrifugalPumpIL, CentrifugalPumpTL, centrifugal_pump_curve, centrifugal
 export SwashPlate, ValvePlateOrificeIL, swash_plate_kinematics, swash_plate_loads, swash_plate_angle,
     valve_plate_orifice_area
 export PressureCompensatedPumpIL, pressure_compensated_displacement, pressure_compensated_flows
-export JetPumpIL, jet_pump_pressure_drops
+export JetPumpIL, JetPumpTL, jet_pump_pressure_drops
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
 export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
