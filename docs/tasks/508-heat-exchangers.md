@@ -79,6 +79,6 @@ R_wall 0.01, 오염 0, 역류, 작은 유량. 비소산은 표 안·밖, SD_max 
 ### 알려진 차이·미룸
 
 - 벽 열용량 (wall_thermal_mass = true, 벽 두 마디, mass_wall 1 kg, cp_wall 490 J/(kg·K))은 아직 없다.
-- Simscape가 끝내지 못한 행 (비교 자료에 없음): Nusselt 표 기체 쪽 1 (G-G, G-TL), HX (G) 셸 2 (긴 제한으로 PC 재실행 중),
+- Simscape가 끝내지 못한 행 (비교 자료에 없음): Nusselt 표 기체 쪽 1 (G-G, G-TL), HX (G) 셸 2 (두 번 모두 3000 s 제한에서 Simscape 적분이 멈춤),
   SD TL의 ṁ ≤ 1e-3 (√(ṁ² + ṁ_th²) 상한 때문에 흐르지 않는 쪽에서도 열이 빠져 물 표 범위 273.16 K 아래로 식어 Simscape가 멈춤),
   SD CP2 = 0 (Simscape가 받지 않음). Nuri는 이 경우도 식대로 푼다.
