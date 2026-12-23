@@ -141,6 +141,11 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     modal = run_solid3d_modal_case(plates_case("solid3d_modal"; analysis=Dict{String, Any}("mode_count" => 1)))
     @test modal.modal.rigid_mode_count == 0
     @test !isempty(reasons(modal, "bolt.bolt.loaded_force"))
+    # 하중에 곱하는 값도 쓴다: 0이면 조이기만 한 상태라 축력이 조인 힘 그대로다.
+    loaded_force(result) = only(decision.value for decision in result.decisions.decisions if decision.name == "bolt.bolt.loaded_force")
+    unloaded = run_solid3d_modal_case(plates_case("solid3d_modal"; analysis=Dict{String, Any}("mode_count" => 1, "load_factors" => [0.0])))
+    @test loaded_force(unloaded) ≈ FORCE_N rtol = 1e-6
+    @test abs(loaded_force(modal) / FORCE_N - 1) > 1e-5
 
     glued = run_solid3d_contact_case(plates_case(; contact=Any[]))
     @test any(contains("모든 부품이 붙어"), reasons(glued, "bolt.joint"))

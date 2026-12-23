@@ -80,12 +80,11 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     end
     tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
-    load_factors = Float64.(get(analysis, "load_factors", [1.0]))
     assembly = assembly_case!(log, params, max_dofs)
     function solution_with(sizes_m)
         parts, pairs, step_log = build_assembly(assembly, sizes_m)
         bolts = bolt_sections!(step_log, assembly, parts, pairs)
-        return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors), step_log
+        return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
     end
 
     history, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
@@ -163,6 +162,9 @@ function build_assembly(assembly::AssemblyCase, sizes_m)
     end
     return parts, pairs, log
 end
+
+# 하중에 차례로 곱할 값.
+load_factors_of(analysis) = Float64.(get(analysis, "load_factors", [1.0]))
 
 function bolt_requests(params, names)
     requests = BoltRequest[]

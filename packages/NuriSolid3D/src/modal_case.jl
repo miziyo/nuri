@@ -26,6 +26,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 `[analysis]`:
 - `mode_count`: 구할 진동수의 수 (기본 6).
+- `load_factors`: 조립품에서 하중에 차례로 곱할 값 (기본 `[1.0]`). 마지막 값의 상태에서 밀고 있는 자리를 잇는다.
 - `load_stress`: 하중이 만든 응력을 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 하중이나 정해진 변위가 있으면 넣는다).
 - `geometric_nonlinearity`, `nonlinearity_tolerance`: 하중을 받은 상태를 구하는 정적 해석의 설정 (`solve_static`).
 - `frequency_tolerance`: 진동수 변화의 한도 (기본 0.01).
@@ -106,7 +107,7 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_
     parts, pairs, log = build_assembly(assembly, sizes_m)
     contact_state = nothing
     if any(pair -> pair.kind != :bonded, pairs)
-        history = solve_contact_history(parts, pairs; bolts=bolt_sections!(log, assembly, parts, pairs))
+        history = solve_contact_history(parts, pairs; bolts=bolt_sections!(log, assembly, parts, pairs), load_factors=load_factors_of(analysis))
         contact_state = last(history.steps)
         record_contact_decisions!(log, contact_state, assembly.requests)
         record_motion_warnings!(log, history.steps)
