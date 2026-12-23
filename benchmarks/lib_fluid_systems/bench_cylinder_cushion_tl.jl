@@ -14,8 +14,8 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # 같은 회로 기준해 (BDF rtol 1e-12)와의 한계. 열은 DOPRI5, BDF, NDF, 각 열은 rtol 1e-6, 1e-8, 1e-10.
 # 측정 최대의 4배를 유효숫자 한 자리로 올림했다.
 const CYLINDER_CUSHION_TL_REFERENCE_LIMITS = (K3=((7e-5, 1e-6, 1e-8), (8e-6, 2e-7, 5e-9), (2e-5, 3e-7, 4e-9)),)
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생기면 측정 최대의 4배로 정한다.
-const CYLINDER_CUSHION_TL_SIMSCAPE_LIMITS = (K3=1e-5,)
+# Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대 2.7e-9의 4배를 올림했다.
+const CYLINDER_CUSHION_TL_SIMSCAPE_LIMITS = (K3=2e-8,)
 
 @testset "502h. 실린더 쿠션 (TL) K3" begin
     for name in CYLINDER_CUSHION_TL_MODELS
