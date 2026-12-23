@@ -71,7 +71,8 @@ end
 """
     bonded_pairs!(log, params, parts) -> Vector{Tuple{Int, Int}}
 
-붙일 부품 쌍을 정한다. `[[contact]]`에 적은 쌍은 `type`을 따른다: `"bonded"` (붙음), `"friction"` (밀고 미끄러짐).
+붙일 부품 쌍을 정한다. `[[contact]]`에 적은 쌍은 `type`을 따른다: `"bonded"` (붙음), `"friction"` (밀고 미끄러짐),
+`"spot_weld"` (`spot_welds_from_params`).
 적지 않은 쌍은 처음 속도가 같고 맞닿은 절점이 3개 이상이면 붙이고 기록한다. 맞닿은 거리는 `find_tie`의 d ≤ t_a/2 + t_b/2 + $(TIE_SEARCH_RATIO) h다.
 """
 function bonded_pairs!(log::NuriCore.DecisionLog, params::AbstractDict, parts::Vector{CrashPart})
@@ -79,14 +80,17 @@ function bonded_pairs!(log::NuriCore.DecisionLog, params::AbstractDict, parts::V
     requested = Dict{Tuple{Int, Int}, String}()
     for (index, entry) in enumerate(get(params, "contact", Any[]))
         place = "contact $(index)"
-        check_keys(entry, place, ("parts", "type"))
+        check_keys(entry, place, ("parts", "type", SPOT_WELD_KEYS...))
         pair = [findfirst(==(name), names) for name in required_value(entry, place, "parts")]
         if length(pair) != 2 || nothing in pair || pair[1] == pair[2]
             throw(ArgumentError("$(place): `parts` must name two different parts of $(join(repr.(names), ", "))"))
         end
         kind = required_value(entry, place, "type")
-        if kind != "bonded" && kind != "friction"
-            throw(ArgumentError("$(place): type must be \"bonded\" or \"friction\", got $(repr(kind))"))
+        if kind ∉ ("bonded", "friction", "spot_weld")
+            throw(ArgumentError("$(place): type must be \"bonded\", \"friction\" or \"spot_weld\", got $(repr(kind))"))
+        end
+        if kind != "spot_weld" && any(key -> haskey(entry, key), SPOT_WELD_KEYS)
+            throw(ArgumentError("$(place): $(join(SPOT_WELD_KEYS, ", ")) work with type = \"spot_weld\" only"))
         end
         key = minmax(pair[1], pair[2])
         if haskey(requested, key)
@@ -109,6 +113,45 @@ function bonded_pairs!(log::NuriCore.DecisionLog, params::AbstractDict, parts::V
         end
     end
     return pairs
+end
+
+const SPOT_WELD_KEYS = ("diameter", "points", "lines", "pitch", "tension_strength", "shear_strength")
+
+"""
+    spot_welds_from_params(params, parts) -> 점 용접 목록 (`assembly_impact`의 `spot_welds`)
+
+`type = "spot_weld"`인 `[[contact]]`를 읽는다. 좌표는 STEP 파일의 좌표를 m로 바꾼 값이고, 툴이 가까운 판의 가운데 면으로 옮긴다.
+- `diameter` (m).
+- `points` (`[[x, y, z], …]`), 또는 `lines` (`[[[x, y, z], [x, y, z]], …]`)와 `pitch` (m). 둘 다 적어도 된다.
+- `tension_strength`, `shear_strength` (N): 떨어지는 힘. (N / N_max)² + (S / S_max)² ≥ 1. 적지 않으면 그 힘으로는 떨어지지 않는다.
+"""
+function spot_welds_from_params(params::AbstractDict, parts::Vector{CrashPart})
+    names = [part.name for part in parts]
+    welds = []
+    for (index, entry) in enumerate(get(params, "contact", Any[]))
+        if entry["type"] != "spot_weld"
+            continue
+        end
+        place = "contact $(index)"
+        lines = get(entry, "lines", Any[])
+        if haskey(entry, "pitch") != !isempty(lines)
+            throw(ArgumentError("$(place): `lines` and `pitch` must be given together"))
+        end
+        columns = Vector{Float64}[collect(Float64, point) for point in get(entry, "points", Any[])]
+        for line in lines
+            if length(line) != 2
+                throw(ArgumentError("$(place): each spot weld line needs a start point and an end point"))
+            end
+            append!(columns, eachcol(weld_line_points(line[1], line[2], entry["pitch"])))
+        end
+        if isempty(columns) || any(column -> length(column) != 3, columns)
+            throw(ArgumentError("$(place): spot welds need `points` or `lines` with 3 coordinates per point"))
+        end
+        a, b = [findfirst(==(name), names) for name in entry["parts"]]
+        push!(welds, (a, b, reduce(hcat, columns), required_value(entry, place, "diameter"),
+                      get(entry, "tension_strength", Inf), get(entry, "shear_strength", Inf)))
+    end
+    return welds
 end
 
 """
@@ -153,8 +196,9 @@ function step_parts_from_params(params::AbstractDict; frame_count, base_director
         push!(imperfections, imperfection)
     end
     pairs = bonded_pairs!(log, params, parts)
+    spot_welds = spot_welds_from_params(params, parts)
     build(end_time_s) = assembly_impact(parts; direction=get(impact, "direction", [0.0, 0.0, -1.0]), end_time_s=end_time_s,
-                                        bonded_pairs=pairs, has_wall=has_wall, mass_kg=get(impact, "mass", 0.0),
+                                        bonded_pairs=pairs, spot_welds=spot_welds, has_wall=has_wall, mass_kg=get(impact, "mass", 0.0),
                                         mass_nodes=mass_nodes, imperfections=imperfections,
                                         friction=get(impact, "friction", 0.2), frame_count=frame_count,
                                         continue_until_stopped=is_automatic(impact, "end_time"))

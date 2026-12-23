@@ -10,7 +10,7 @@ using NuriSystem: BlockSystem, Constant, Step, add_block!, connect!
 export JUNCTION_AREA_MAIN_M2, JUNCTION_AREA_BRANCH_M2, JUNCTION_CUSTOM_LOSSES, JUNCTION_CONSTANT_LOSSES,
     junction_probe_component, build_junction_network, build_junction_system, junction_step_system,
     junction_reference_drops, read_junction_probe, junction_water, build_junction_network_tl, build_junction_system_tl,
-    build_junction_system_ma
+    build_junction_system_ma, CROSS_JUNCTION_PROBE_KEYWORDS, build_cross_junction_system
 
 # 탐침 회로의 면적 [m²]: 주관 0.01, 옆관 0.004 (지름 비가 1이 아니게).
 const JUNCTION_AREA_MAIN_M2 = 0.01
@@ -223,6 +223,40 @@ function build_junction_system_ma(junction, temperatures_K, humidities, flow_a, 
     add_block!(system, "net", NetworkBlock(network))
     connect!(system, ("flow_a", 1), ("net", 1))
     connect!(system, ("flow_b", 1), ("net", 2))
+    return system
+end
+
+# 509c Cross-Junction (IL) Custom 탐침 (probe_509c_cross_il_custom.csv)의 매개변수: 모드마다 다른 계수.
+const CROSS_JUNCTION_PROBE_KEYWORDS = (area_main_m2=0.01, area_side_m2=0.004, enable_perpendicular=true,
+    enable_colliding=true, diverging_straight_loss=[0.11, 0.12], diverging_turning_loss=[0.21, 0.22],
+    converging_straight_loss=[0.31, 0.32], converging_turning_loss=[0.41, 0.42],
+    perpendicular_straight_loss=[0.51, 0.52], perpendicular_turning_in_loss=[0.61, 0.62],
+    perpendicular_turning_out_loss=[0.71, 0.72], colliding_straight_loss=[0.81, 0.82],
+    colliding_turning_loss=[0.91, 0.92])
+
+"""
+    build_cross_junction_system(junction, flows)
+
+십자 접합부 회로다. A, B, C로 들어가는 ṁ (flows)을 유량원이 정하고, D는 대기압 저장조다.
+출력은 (p_A − p_D, p_B − p_D, p_C − p_D) [Pa]다.
+"""
+function build_cross_junction_system(junction, flows)
+    network = PhysicalNetwork()
+    add_component!(network, "reservoir", ReservoirIL(), "z")
+    for name in ("a", "b", "c")
+        add_component!(network, "source_$name", FlowRateSourceIL(), "z", name)
+    end
+    add_component!(network, "junction", junction, "a", "b", "c", "d")
+    add_component!(network, "reservoir_d", ReservoirIL(), "d")
+    for name in ("a", "b", "c")
+        add_component!(network, "sensor_$name", PressureSensorIL(), name, "d")
+    end
+    system = BlockSystem()
+    add_block!(system, "net", NetworkBlock(network))
+    for (index, flow) in enumerate(flows)
+        add_block!(system, "u$index", Constant(flow))
+        connect!(system, ("u$index", 1), ("net", index))
+    end
     return system
 end
 

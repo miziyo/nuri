@@ -222,9 +222,9 @@ end
 settled_mode(component::TJunctionIL, view, point, mode) = junction_point_mode(component, view, point, mode)
 next_mode(component::TJunctionIL, mode, guard, view, point) = junction_point_mode(component, view, point, mode)
 
-# 감시 함수 ṁ_X − ṁ_0, ṁ_X + ṁ_0 (X = A, B, C). 내부 미지수 1–3이 ṁ_A, ṁ_B, ṁ_C다.
-@inline function write_junction_guards!(values, view, point, threshold)
-    for port in 1:3
+# 감시 함수 ṁ_X − ṁ_0, ṁ_X + ṁ_0 (포트 port_count개). 내부 미지수 1–port_count가 포트 유량이다.
+@inline function write_junction_guards!(values, view, point, threshold, port_count=3)
+    for port in 1:port_count
         flow = internal(point, view, port)
         values[view.guards[2 * port - 1]] = flow - threshold
         values[view.guards[2 * port]] = flow + threshold
@@ -235,14 +235,26 @@ end
 # 접합부 법칙 (T, Y)의 공통 매개변수 (면적, Re, τ, 물성)를 가진 T-Junction (IL) 값이다.
 junction_base(law::TJunctionIL) = law
 
+# 접합부 법칙 (T, Y, Cross)의 공통 접근 함수. TL·MA 틀 (`JunctionTL`, `JunctionMA`)이 쓴다.
+junction_port_count(::TJunctionIL) = 3
+junction_critical_reynolds(law::TJunctionIL) = law.critical_reynolds
+junction_zero_flow_reynolds(law::TJunctionIL) = law.zero_flow_reynolds
+junction_time_constant(law::TJunctionIL) = law.time_constant_s
+junction_mode_from_flows(::TJunctionIL, flows, threshold, mode) = junction_flow_mode(flows, threshold, mode)
+
+# 레이놀즈 수 Re의 문턱 유량 Re ν ρ̄ √(π S_min/4) [kg/s] (S_min은 포트 면적의 최솟값).
+function junction_law_reynolds_flow(law, mean_density, kinematic_viscosity, reynolds)
+    return reynolds * kinematic_viscosity * mean_density * sqrt(π * minimum(junction_port_areas(law)) / 4)
+end
+
 # 모드 mode의 목표 손실 계수. T는 모드만, Y는 흐름 비 (threshold는 ṁ_B가 0에 가까울 때의 분모 하한)도 쓴다.
 junction_loss_targets(law::TJunctionIL, mode, view, point, threshold) = junction_target_losses(law, mode)
 
 # τ dK_X/dt = K*_X − K_X. 상태 1–3이 K_A, K_B, K_C다.
 @inline function write_junction_loss_derivatives!(dx, law, view, point, mode, threshold=0.0)
     targets = junction_loss_targets(law, mode, view, point, threshold)
-    time_constant_s = junction_base(law).time_constant_s
-    for port in 1:3
+    time_constant_s = junction_time_constant(law)
+    for port in 1:junction_port_count(law)
         dx[view.states[port]] = (targets[port] - state(point, view, port)) / time_constant_s
     end
     return nothing
@@ -322,11 +334,12 @@ end
 
 # 모드 꼴은 ṁ = 0 근처 기울기가 작아 첫 Newton 걸음이 아주 크다.
 # 새 |ṁ_X|을 max(2|ṁ_X|, 2 S_X √(2 ρ |Δp_X|/K_X), ṁ_th)로 자른다. Δp_X는 걸음 전후 중 큰 값이다.
-# pressures, pressure_steps는 세 포트의 p_X와 그 걸음, 내부 미지수 1–3은 ṁ_X, 4는 p_I다.
+# pressures, pressure_steps는 포트 (n = length(areas)개)의 p_X와 그 걸음, 내부 미지수 1–n은 ṁ_X, n + 1은 p_I다.
 function limit_junction_flow_steps!(step, view, point, areas, mean_density, threshold, pressures, pressure_steps)
-    old_center = internal(point, view, 4)
-    new_center = old_center - step[view.internals[4]]
-    for port in 1:3
+    center = length(areas) + 1
+    old_center = internal(point, view, center)
+    new_center = old_center - step[view.internals[center]]
+    for port in eachindex(areas)
         loss = state(point, view, port)
         if loss <= 0
             continue

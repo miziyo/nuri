@@ -28,7 +28,8 @@ function steady_history(; duration_s=0.02, drift_J=0.0, stop=true)
     internal = kinetic[1] .- kinetic .+ drift_J .* time_s ./ duration_s
     zero_record = zero(time_s)
     return CrashHistory(time_s, internal, kinetic, zero_record, zero_record, zero_record,
-                        80.0 .* (speed_m_s .- velocity), distance, velocity, reshape(internal, :, 1), reshape(distance, :, 1))
+                        80.0 .* (speed_m_s .- velocity), distance, velocity, reshape(internal, :, 1), reshape(distance, :, 1),
+                        zeros(101, 0), zeros(101, 0), Matrix{Bool}(undef, 101, 0))
 end
 
 @testset "NuriCrash" begin
@@ -181,6 +182,11 @@ end
         tie = only(assembly.ties)
         @test (tie.main, tie.secondary, length(tie.nodes)) == (1, 2, 45)
         @test minimum(tie.nodes) > node_count(lower.mesh)
+        # 두 판의 모서리가 함께 벽에 닿으면, 닿은 줄의 절점 5개는 붙이지 않고 벽이 받친다. 벽이 없으면 모두 붙인다.
+        edge_on(has_wall) = assembly_impact([lower, upper]; direction=[0, -1, 0], end_time_s=0.01, bonded_pairs=[(1, 2)],
+                                            has_wall=has_wall)
+        @test length(only(edge_on(true).ties).nodes) == 40
+        @test length(only(edge_on(false).ties).nodes) == 45
         mass_kg = 7800 * 0.04^2 * 0.001
         @test impact_mass(assembly) ≈ 2 * mass_kg
         @test initial_kinetic_energy(assembly) ≈ mass_kg * (10^2 + 10^2) / 2
@@ -222,6 +228,66 @@ end
             @test isempty(intersect(wall_nodes, tie.nodes))
             @test length(wall_nodes) == NuriCrash.total_node_count(assembly) - 45
         end
+
+        # 점 용접: 두 점을 적으면 양쪽 가운데 면 (z = 0과 1 mm)으로 옮긴다.
+        entry = Dict{String, Any}("parts" => ["lower", "upper"], "type" => "spot_weld", "diameter" => 0.006,
+                                  "points" => [[0.025, 0.01, 0.0005]], "lines" => [[[0.03, 0.0, 0.0], [0.03, 0.03, 0.0]]],
+                                  "pitch" => 0.011, "shear_strength" => 9000.0)
+        weld_params = Dict{String, Any}("contact" => [entry])
+        @test isempty(NuriCrash.bonded_pairs!(NuriCore.DecisionLog(), weld_params, [lower, upper]))
+        requests = NuriCrash.spot_welds_from_params(weld_params, [lower, upper])
+        joined = assembly_impact([lower, upper]; direction=[0, 0, -1], end_time_s=0.01, spot_welds=requests)
+        welds = only(joined.welds)
+        # 30 mm에 11 mm 간격이면 간격 3개, 용접점 4개다. 점 하나를 더해 5개다.
+        @test weld_count(welds) == 5
+        @test welds.first_points_m[:, 1] ≈ [0.025, 0.01, 0.0] atol = 1e-12
+        @test welds.second_points_m[:, 1] ≈ [0.025, 0.01, 0.001] atol = 1e-12
+        @test welds.first_points_m[2, 2:5] ≈ [0.0, 0.01, 0.02, 0.03] atol = 1e-12
+        @test NuriCrash.can_fail(welds)
+        stiffness = NuriCrash.weld_stiffness(0.006, 0.001, material)
+        @test stiffness.axial ≈ 205e9 * pi * 0.003^2 / 0.001
+        @test stiffness.shear / stiffness.axial ≈ 1 / 2.6
+        @test stiffness.bending / stiffness.torsion ≈ 1.3
+        mktempdir() do folder
+            lines = readlines(first(write_opencourant_input(folder, joined)))
+            # 접촉은 그대로 있고, 용접점의 두 끝을 각 부품의 면에 붙인다.
+            @test count(startswith("/INTER/TYPE7/"), lines) == 4
+            @test count(startswith("/INTER/TYPE2/"), lines) == 2
+            node_total, element_total = NuriCrash.total_node_count(joined), NuriCrash.total_element_count(joined)
+            first_weld = parse.(Int, split(lines[findfirst(==("/SPRING/3"), lines) + 1]))
+            @test first_weld[1:3] == [element_total + 1, node_total + 1, node_total + 6]
+            property = findfirst(==("/PROP/TYPE13/3"), lines)
+            # 떼는 힘의 한계는 적지 않았으므로 없고 (0), 미끄러뜨리는 힘의 한계는 ± 9 kN이다.
+            limits(direction) = parse.(Float64, split(lines[property + 6 + 4 * (direction - 1)])[6:7])
+            @test limits(1) == [0, 0]
+            @test limits(2) == limits(3) == [-9, 9]
+        end
+        # 용접점의 기록: OFF, FX, FY, FZ (kN)
+        elements = collect(Iterators.flatten(NuriCrash.weld_elements(joined)))
+        weld_names = ["nuri_welds  $(NuriCrash.weld_record(element))  var $(k)" for element in elements for k in 1:4]
+        tension_N, shear_N, is_intact = NuriCrash.weld_records([repeat([1, -2.0, 3.0, 4.0], 5), zeros(20)], weld_names, joined)
+        @test tension_N[1, :] == fill(-2000.0, 5)
+        @test shear_N == [fill(5000.0, 1, 5); zeros(1, 5)]
+        @test is_intact == [trues(1, 5); falses(1, 5)]
+
+        # 잘못 적은 용접은 거절한다.
+        reject(changes...) = @test_throws ArgumentError begin
+            changed = merge(entry, Dict{String, Any}(changes...))
+            requested = Dict{String, Any}("contact" => [filter(pair -> pair.second !== nothing, changed)])
+            NuriCrash.bonded_pairs!(NuriCore.DecisionLog(), requested, [lower, upper])
+            assembly_impact([lower, upper]; direction=[0, 0, -1], end_time_s=0.01,
+                            spot_welds=NuriCrash.spot_welds_from_params(requested, [lower, upper]))
+        end
+        reject("type" => "friction")
+        reject("pitch" => nothing)
+        reject("points" => nothing, "lines" => nothing, "pitch" => nothing)
+        reject("points" => [[0.025, 0.01]])
+        reject("diameter" => -0.006)
+        reject("shear_strength" => 0.0)
+        reject("points" => [[0.025, 0.01, 0.02]])   # 판에서 20 mm 떨어진 점
+        reject("points" => [[0.005, 0.01, 0.0]])    # 두 판이 겹치지 않는 자리
+        @test_throws ArgumentError assembly_impact([lower, separate]; direction=[0, 0, -1], end_time_s=0.01,
+                                                   spot_welds=[(1, 2, [0.02; 0.01; 0.0;;], 0.006, Inf, Inf)])
 
         # 사면체의 바깥 면: 요소 하나면 면 4개 × 작은 삼각형 4개이고, 넓이의 합은 0이 되는 닫힌 면이다.
         corners = 0.01 .* [0.0 1 0 0; 0 0 1 0; 0 0 0 1]

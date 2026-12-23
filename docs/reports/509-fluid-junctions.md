@@ -27,9 +27,16 @@
   `JunctionTL{L}`, `JunctionMA{L}`로 붙임 (YJunctionTL, YJunctionMA).
 - Simscape (IL, Idelchik): 넓은 기록 6.5e-6, 촘촘한 기록 1.8e-5, 매끄럽게 하기 0/0.01/0.1 8.2e-6. TL·MA 시험 8개 (야코비안, 보존).
 
+## 509c (Cross-Junction IL, TL, MA, Custom 꼴)
+
+- `fluid_junctions_cross.jl`: CrossJunctionIL (내부 5개: ṁ×4, p_I, 상태 K×4, 감시 함수 8개). 14 모드 부호 표와 계수 배정은
+  PC 탐침 (probe_509c_cross_il_custom.csv, 모드마다 다른 계수)으로 확인했다. Simscape 22점 최대 4.7e-11.
+- TL·MA 공통 틀을 포트 수에 대해 일반화하고 CrossJunctionTL (내부 14개), CrossJunctionMA (내부 15개)를 붙였다.
+  시험: IL 21개 (매개변수, 목표 계수, 모드, 야코비안, 정상 압력차), TL·MA 12개 (야코비안, 질량·에너지·수증기 보존).
+
 ## 명세와 다른 점
 
-- Rennels, 관성 항, Cross-Junction은 아직 없다. Y·T의 TL·MA Simscape 대조는 Custom T만 했다.
+- Rennels, 관성 항, Cross-Junction Idelchik 꼴은 아직 없다. Y·T의 TL·MA Simscape 대조는 Custom T만 했다.
 
 ## 겪은 문제
 
