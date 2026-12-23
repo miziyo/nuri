@@ -27,7 +27,10 @@ async function createCase(app, shapePath, name, solver) {
 // { element, show(형상 파일의 경로) }. 형상이 바뀔 때만 새로 그려서, 적던 이름이 지워지지 않는다.
 export function analysisStart(app) {
   const element = make('div', { className: 'group' }), made = make('div', {});
-  let shown = null, shownShape = null;
+  let shown = null, shownShape = null, shownSpace = null;
+
+  // 지금 형상이 쇠가 아니라 관의 속 공간인지. 끈 작업과, 돌아가서 아직 하지 않은 작업은 세지 않는다.
+  const isSpace = () => Boolean(app.shape.is_model) && (app.model.read?.features ?? []).some((feature) => feature.type === 'inner_space' && feature.state === 'on');
 
   // 같은 형상 파일을 쓰는 케이스
   async function readMade() {
@@ -47,15 +50,18 @@ export function analysisStart(app) {
     if (app.shape.shapes.some((shape) => new Set(shape.faces.map((face) => face.solid)).size > 1)) return element.replaceChildren(weak('입체가 여럿인 형상입니다. 화면에서는 아직 입체 하나의 해석만 만듭니다.'), made);
     const path = shown, stem = stemOf(path);
     const name = make('input', { type: 'text', value: `${stem}_해석`, maxLength: 60, className: 'grow', 'aria-label': '해석의 이름' });
-    const choices = Object.entries(ANALYSES).map(([solver, { title, about }]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, about),
+    const choices = Object.entries(ANALYSES).filter(([solver]) => !isSpace() || solver === 'flow3d').map(([solver, { title, about }]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, about),
       button(`${title} 만들기`, () => createCase(app, path, name.value.trim() || stem, solver), { className: 'main' })));
-    element.replaceChildren(weak('이 부품에서 무엇을 알고 싶은지 고르십시오.'), make('label', { className: 'row keep' }, '이름', name), ...choices, made);
+    // 관 속 흐름은 쇠가 아니라 유체가 채우는 공간을 푼다.
+    const pipe = isSpace() || !/\.(step|stp)$/i.test(path) ? [] : [weak('속이 빈 관이면 흐름을 풀기 전에 속 공간을 뽑으십시오. 통로의 끝은 스스로 찾습니다. 다른 통로를 원하면 끝 면을 먼저 고르십시오.'),
+      button('속 공간 뽑기', () => app.model.createInnerSpace(path), { title: '원본은 그대로 두고, 속 공간의 CAD 모델을 옆에 만듭니다.' })];
+    element.replaceChildren(weak(isSpace() ? '유체가 채우는 속 공간입니다. 흐름을 풉니다.' : '이 부품에서 무엇을 알고 싶은지 고르십시오.'), make('label', { className: 'row keep' }, '이름', name), ...choices, ...pipe, made);
   }
 
   function show(path) {
-    if (path === shown && app.shape === shownShape) return;
+    if (path === shown && app.shape === shownShape && isSpace() === shownSpace) return;
     const isNew = path !== shown;
-    [shown, shownShape] = [path, app.shape];
+    [shown, shownShape, shownSpace] = [path, app.shape, isSpace()];
     if (!path) return element.replaceChildren();
     if (isNew) made.replaceChildren();
     draw();

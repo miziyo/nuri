@@ -17,6 +17,7 @@
 - `shell`: `open`, `thickness_mm`.
 - `import`: `path` (절대 경로). `build_model`이 `faces` (면 번호 순서의 넓이와 중심)를 더한다.
 - `remove`: `faces`.
+- `inner_space`: `openings` (비어 있으면 엔진이 찾는다).
 - `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
 - `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
 """
@@ -74,7 +75,7 @@ function feature_uses(feature::AbstractDict)
     for key in ("profile", "profiles", "features")
         append!(uses, names(get(feature, key, nothing)))
     end
-    for key in ("face", "faces", "open", "between", "around")
+    for key in ("face", "faces", "open", "openings", "between", "around")
         append!(uses, [first(split(name, '.')) for name in names(get(feature, key, nothing))])
     end
     return unique!(uses)
@@ -551,6 +552,16 @@ function plan_feature(::Val{:remove}, feature, model::CadModel, is_first::Bool)
         throw(ModelError("bad_value", "`faces` needs a list of face names"; where=where))
     end
     return Dict{String, Any}("faces" => [face_name(entry, where) for entry in feature["faces"]])
+end
+
+function plan_feature(::Val{:inner_space}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "openings")
+    openings = get(feature, "openings", Any[])
+    if !isa(openings, AbstractVector) || !allunique(openings)
+        throw(ModelError("bad_value", "`openings` needs a list of different face names"; where=where))
+    end
+    return Dict{String, Any}("openings" => String[face_name(entry, where) for entry in openings])
 end
 
 function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)

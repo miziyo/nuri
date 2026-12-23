@@ -10,7 +10,7 @@ function tools = simscape_record_tools()
 %   options (선택): set_param에 줄 풀이기 설정 {이름, 값, ...}. 기본값 뒤에 적용한다.
 %   prepare (선택): 다 만든 모델의 이름을 받아 마지막으로 손보는 함수 핸들 (예: 고장 넣기).
 % 포트 'L1'은 LConn(1), 'R2'는 RConn(2)다. 절점 이름의 뜻:
-%   'y3' 또는 'y3@단위': 출력 3번 (물리 신호). 'ground': 전기 접지. 'mground', 'rground', 'tground': 기계 (병진, 회전), 열 기준점 (블록은 따로 넣는다).
+%   'y3' 또는 'y3@단위': 출력 3번 (물리 신호). 'ground': 전기 접지. 'mground', 'rground', 'tground', 'tank': 기계 (병진, 회전), 열, 유체 기준점 (블록은 따로 넣는다).
 % 라이브러리 경로의 '~'는 줄바꿈이다.
 %
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12, 가변 걸음 (최대 stop/4000). Simscape 지역 풀이기는 쓰지 않는다.
@@ -216,6 +216,8 @@ elseif isKey(nodes, 'tground')
     reference = 'tground';
 elseif isKey(nodes, 'rground')
     reference = 'rground';
+elseif isKey(nodes, 'tank')
+    reference = 'tank';
 else
     reference = 'mground';
 end
