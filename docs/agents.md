@@ -57,6 +57,9 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 |---|---|---|
 | `solver_list`, `solver_describe` | 솔버와 케이스 키 | 없음 |
 | `block_list`, `block_describe` | 1D 블록과 회로망 부품 | 없음 |
+| `block_catalog` | 1D 그림에 놓을 수 있는 모든 블록: 단자, 값, 기본값, 단위 | 없음 |
+| `diagram_create`, `diagram_edit` | 1D 회로를 만들고, 블록을 놓고 잇고 값을 바꾼다. 절점의 이름과 신호 번호를 직접 적지 않아도 된다 | 케이스 파일 |
+| `diagram_read` | 1D 회로의 블록, 선, 접지, 풀 수 없는 까닭 | 없음 |
 | `shape_inspect` | STEP, STL, 케이스의 형상: 크기, 부피, 면 | 없음 |
 | `feature_describe` | CAD 모델에 쓸 수 있는 작업과 예제 (`docs/cad.md`) | 없음 |
 | `model_create`, `parameter_set`, `feature_set`, `feature_remove` | CAD 모델을 쓰고, 치수와 작업을 고친다 | 모델 파일 |
@@ -79,6 +82,24 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 
 - 답은 JSON이다. 실패하면 표준 오류에 `{"error": {"code", "message", "where", "hint"}}`가 나오고 종료 코드가 1이다. `code`는 바뀌지 않는 이름이다.
 - 복잡한 입력은 `--input '{"path": …}'`나 `--input -` (표준 입력)로 준다.
+
+## 1D 회로 만들기
+
+블록을 놓고 단자끼리 잇는다. 사용자가 화면에서 그림을 열어 두었으면 바로 따라 바뀐다.
+
+```json
+{"path": "cases/rc.toml", "revision": "…", "changes": [
+  {"add": "dc_voltage_source", "name": "V", "values": {"v0": 5}},
+  {"add": "resistor", "name": "R", "values": {"R": 1000}},
+  {"connect": [{"block": "net/V", "side": "port", "index": 1}, {"block": "net/R", "side": "port", "index": 1}]},
+  {"connect": [{"block": "net/V", "side": "port", "index": 2}, "ground"]},
+  {"simulation": {"t_end": 0.005}}
+]}
+```
+
+- 차례: `diagram create`, `block catalog` (단자의 번호와 값), `diagram edit`, 답의 `problems`가 비었는지 확인, `run start`, `result read`.
+- 센서와 신호 블록의 출력은 결과의 `series`에 `블록 id:출력 번호` (`net/S:1`)로 나온다.
+- 바꾸기의 목록은 `docs/tasks/170-diagram-screen.md`에 있다.
 
 ## 화면 바꾸기
 
