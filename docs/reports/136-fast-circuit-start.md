@@ -37,8 +37,9 @@
 
 ## 시험
 
-- NuriODE 전체, 정리 규칙 시험: 통과.
-- BDF·NDF를 직접 쓰는 벤치마크 파일과 NuriSystem 전체 시험, NuriNetwork의 전기 시험 파일: 결과는 PR에 적는다.
+- NuriODE와 NuriSystem 전체 시험, 정리 규칙 시험: 통과.
+- NuriNetwork의 전기 시험 파일 (`assembly.jl`부터 `dependent_states.jl`까지 6개): 통과.
+- 풀이기 BDF·NDF를 직접 쓰는 벤치마크 35개 (`bench_ode_bdf.jl`, `lib_electrical` 27개 등): 한계를 바꾸지 않고 통과.
 - NuriNetwork 전체 시험은 돌리지 않았다 (1시간 넘음). 매일 도는 전체 시험에서 확인한다.
 
 ## 남은 한계
