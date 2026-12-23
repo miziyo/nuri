@@ -24,6 +24,7 @@ export KeySpec, CaseSchema, register_case_schemas!, case_schemas, case_schema, s
 export edit_toml, toml_line_of
 export check_case_text
 export result_record
+export SurfaceMesh, surface_mesh, mesh_bytes
 export Operation, InputField, register_operation!, available_operations, find_operation, call_operation, error_record
 export run_worker, operations_cli, mcp_cli, connect_cli, connect_agents
 
@@ -43,12 +44,15 @@ include("case_files.jl")
 include("case_history.jl")
 include("shape_ops.jl")
 include("material_ops.jl")
+include("surface_mesh.jl")
 include("model_ops.jl")
 include("solver_ops.jl")
 include("block_keys.jl")
 include("block_ops.jl")
 include("result_record.jl")
+include("judgement.jl")
 include("runs.jl")
+include("surface_field.jl")
 include("setting_ops.jl")
 include("run_worker.jl")
 include("operations.jl")

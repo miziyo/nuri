@@ -29,6 +29,9 @@ post(server, name, body; headers="Content-Type: application/json\r\n") = request
                 @test status == 200
                 status, head, _ = request(server, "GET", "/data/$(basename(mesh["data_file"]))")
                 @test status == 200 && occursin("Content-Length: $(filesize(joinpath(folder, mesh["data_file"])))", head)
+                mkpath(joinpath(folder, "runs", "a-1", "view"))
+                write(joinpath(folder, "runs", "a-1", "view", "surface.bin"), "12345678")
+                @test request(server, "GET", "/runs/a-1.bin")[[1, 3]] == (200, "12345678")
                 @test post(server, "ui_edit", "{\"theme\": {\"accent\": \"#010203\"}}")[1] == 200
                 @test occursin("#010203", request(server, "GET", "/ui/theme.css")[3])
                 status, _, body = post(server, "shape_mesh", "{\"path\": \"none.step\"}")
@@ -51,7 +54,7 @@ post(server, name, body; headers="Content-Type: application/json\r\n") = request
                 @test post(server, "ui_read", "{}"; headers="Content-Type: text/plain\r\n")[1] == 415
                 @test request(server, "GET", "/api/ui_read")[1] == 405
                 @test request(server, "PUT", "/")[1] == 405
-                for path in ("/../Project.toml", "/%2e%2e/Project.toml", "/..%2FProject.toml", "/data/../../parts/lap_joint.step", "/data/x.bin", "/look", "//etc/passwd")
+                for path in ("/../Project.toml", "/%2e%2e/Project.toml", "/..%2FProject.toml", "/data/../../parts/lap_joint.step", "/data/x.bin", "/runs/a-2.bin", "/runs/../runs/a-1.bin", "/runs/a%2F1.bin", "/look", "//etc/passwd")
                     @test request(server, "GET", path)[1] == 404
                 end
                 @test request(server, "GET", "/%00")[1] == 400

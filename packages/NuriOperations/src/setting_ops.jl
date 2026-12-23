@@ -71,13 +71,13 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
-# 이 내용 그대로 끝난 풀이 가운데 가장 최근 것. 없으면 nothing.
-function finished_run(project::Project, case_path, revision)
+# 지금 내용을 푼 가장 최근 풀이. 없으면 nothing.
+function finished_run(project::Project, case_path, params)
     folder = runs_folder(project)
     names = isdir(folder) ? sort!(readdir(folder); rev=true) : String[]
     for name in names
         status = isfile(joinpath(folder, name, "status.json")) ? read_record_file(joinpath(folder, name, "status.json")) : nothing
-        if status !== nothing && status["state"] == "done" && status["case"] == case_path && status["case_revision"] == revision
+        if status !== nothing && status["state"] == "done" && status["case"] == case_path && is_current(project, status, params)
             return joinpath(folder, name)
         end
     end
@@ -105,7 +105,7 @@ function case_settings(project::Project, input)
         note = "형상이나 값에 문제가 있어 자동 값을 미리 구하지 못했습니다: $(first(split(sprint(showerror, exception), '\n')))"
         Dict{String, NuriCore.SettingDecision}()
     end
-    run = finished_run(project, shown_path(project, full), revision_of(text))
+    run = finished_run(project, shown_path(project, full), params)
     decisions = run === nothing ? Any[] : read_record_file(joinpath(run, "result.json"))["decisions"]
     push!(object, "settings" => [setting_record(entry, params, known, decisions) for entry in automatic_keys!(AutomaticKey[], schema.root, params, CasePath())],
           "run_id" => run === nothing ? nothing : basename(run))

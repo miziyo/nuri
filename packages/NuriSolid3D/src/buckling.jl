@@ -1,5 +1,5 @@
 # 선형 좌굴 해석: 하중을 몇 배로 키우면 구조가 좌굴하는지 (좌굴 하중 계수 λ)를 구한다.
-# 선형 해의 응력으로 기하 (초기 응력) 강성 K_σ를 만들고, (K₀ + λ K_σ) φ = 0의 가장 작은 양의 λ를 부분 공간 반복으로 찾는다.
+# 선형 해의 응력으로 기하 (초기 응력) 강성 K_σ를 만들고, (K₀ + λ K_σ) φ = 0의 가장 작은 양의 λ를 블록 크릴로프 부분 공간에서 찾는다.
 
 """
     geometric_stiffness(problem, u_linear) -> SparseMatrixCSC
@@ -9,130 +9,190 @@
     K_σ[(a,i),(b,i)] = Σ_q w_q ∇N_a · S ∇N_b.
 
 압축 응력이 있으면 K_σ는 음의 방향 강성을 더한다 (좌굴을 부른다). 벌칙 항은 넣지 않는다.
+잘린 요소에서는 S를 형상 안의 평균으로 바꾼다. 줄인 적분점 (`fitted_quadrature`)은 ∇N_a ∇N_b까지만 정확해서,
+S가 요소 안에서 변하면 재료가 적은 요소에서 재료의 양보다 큰 오차가 남고, 그 오차도 가짜 모드를 만든다.
+형상 밖의 약한 가상 영역은 질량 행렬처럼 뺀다 (`shape_integral`). 넣으면 그곳만 좌굴하는 가짜 모드가 생긴다
+(강성과 기하 강성에 같은 α가 곱해져서 α가 아무리 작아도 그 모드의 λ는 커지지 않는다).
+걸린 절점을 없앤 행렬이고, 자리는 `assemble_reduced`의 강성과 같다.
 """
 function geometric_stiffness(problem::SolidProblem, u_linear::AbstractVector)
-    N = dof_count(problem)
-    rows = Int[]
-    columns = Int[]
-    entries = Float64[]
-    for (position, rule) in enumerate(problem.rules)
-        dofs = problem.element_dofs[position]
-        element_displacement = element_displacement_matrix(u_linear, dofs)
-        element_matrix = zeros(Q2_NODE_COUNT, Q2_NODE_COUNT)
-        for point in eachindex(rule.weights_m3)
-            gradients = rule.shape_gradients[point]
-            displacement_grad = displacement_gradient(element_displacement, gradients)
-            stress = second_piola_stress(problem.material, strain_measure(displacement_grad, false))
-            element_matrix .+= rule.weights_m3[point] .* (gradients * stress * transpose(gradients))
+    full_rules = full_element_rules(problem.mesh)
+    return assemble_component_matrix(problem) do position
+        element = problem.mesh.active_elements[position]
+        displacement = element_displacement_matrix(u_linear, problem.element_dofs[position])
+        stress_at(gradients) = second_piola_stress(problem.material, strain_measure(displacement_gradient(displacement, gradients), false))
+        if problem.mesh.state[element] == :inside
+            return stress_stiffness(stress_at, problem.rules[position])
         end
-        for b in 1:Q2_NODE_COUNT
-            for a in 1:Q2_NODE_COUNT
-                for i in 1:3
-                    push!(rows, dofs[3 * (a - 1) + i])
-                    push!(columns, dofs[3 * (b - 1) + i])
-                    push!(entries, element_matrix[a, b])
-                end
-            end
+        # 부피도 같은 적분점으로 재야 평균이 맞다. `volume_fraction`은 다른 방법으로 잰 값이라 요소 부피의 1 %까지 다르다.
+        volume_m3 = shape_integral(rule -> sum(rule.weights_m3), problem, full_rules, position)
+        if volume_m3 <= TOUCHING_VOLUME_FRACTION * element_size(problem.mesh, element)^3
+            return zeros(Q2_NODE_COUNT, Q2_NODE_COUNT)
         end
+        stress_sum = shape_integral(rule -> sum(rule.weights_m3 .* stress_at.(rule.shape_gradients)), problem, full_rules, position)
+        mean_stress = stress_sum ./ volume_m3
+        return shape_integral(rule -> stress_stiffness(_ -> mean_stress, rule), problem, full_rules, position)
     end
-    return sparse(rows, columns, entries, N, N)
+end
+
+# Σ_q w_q ∇N_a · S ∇N_b (한 성분, 27 × 27)
+function stress_stiffness(stress_at, rule::ElementQuadrature)
+    matrix = zeros(Q2_NODE_COUNT, Q2_NODE_COUNT)
+    for (weight_m3, gradients) in zip(rule.weights_m3, rule.shape_gradients)
+        matrix .+= weight_m3 .* (gradients * stress_at(gradients) * transpose(gradients))
+    end
+    return matrix
 end
 
 """
     BucklingResult
 
-- `load_factors`: 가장 작은 양의 좌굴 하중 계수 λ₁ ≤ λ₂ ≤ … (하중을 λ배하면 좌굴). 양의 λ가 없으면 빈 목록.
+- `load_factors`: 가장 작은 양의 좌굴 하중 계수 λ₁ ≤ λ₂ ≤ … (하중을 λ배하면 좌굴). `max_load_factor` 안에 없으면 빈 목록.
 - `modes`: 좌굴 모드 φ (열마다 하나, 최대 성분 1로 정규화).
-- `iterations`: 부분 공간 반복 수.
+- `iterations`: 부분 공간을 늘린 횟수.
+- `max_load_factor`: 찾은 범위의 위 끝. 이보다 큰 λ는 찾지 않는다.
 """
 struct BucklingResult
     load_factors::Vector{Float64}
     modes::Matrix{Float64}
     iterations::Int
+    max_load_factor::Float64
 end
 
+# 찾을 범위를 정하지 않으면, 가장 큰 |μ|의 이 비율보다 작은 양의 μ는 없는 것으로 본다
+# (반대 방향 하중의 좌굴 하중보다 100배 넘게 커야 좌굴한다). 당기는 기둥에도 재료가 몇십 % 늘어나는 하중에서는 양의 λ가 촘촘히 있다.
+const NEGLIGIBLE_BUCKLING_RATIO = 1e-2
+
 """
-    linear_buckling(linear_solution; mode_count=1, subspace_size=12, tolerance=1e-8,
-                    max_iterations=200, solver=MultifrontalLDLT()) -> BucklingResult
+    linear_buckling(linear_solution; mode_count=1, max_load_factor=Inf, tolerance=1e-6, max_iterations=300,
+                    solver=MultifrontalLDLT()) -> BucklingResult
 
 좌굴 고윳값 문제 (K₀ + λ K_σ) φ = 0을 μ = 1/λ로 바꾼다:
 
     −K₀⁻¹ K_σ φ = μ φ.
 
-가장 큰 양의 μ가 가장 작은 양의 λ다. 부분 공간 반복 (Bathe):
-1. Y = K₀⁻¹ (−K_σ X) (열 `subspace_size`개).
-2. 축소 행렬 A = Yᵀ K₀ Y, B = Yᵀ (−K_σ) Y로 B z = μ A z를 풀고 X = Y Z.
-3. 양의 μ 가운데 큰 쪽 `mode_count`개의 상대 변화가 `tolerance`보다 작으면 멈춘다.
-K_σ는 부호가 정해지지 않으므로 음의 μ (하중 방향을 바꾸면 좌굴)도 부분 공간에 함께 둔다.
-"""
-function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, subspace_size::Integer=12,
-                         tolerance::Real=1e-8, max_iterations::Integer=200,
-                         solver::AbstractLinearSolver=MultifrontalLDLT())
-    problem = linear_solution.problem
-    N = dof_count(problem)
-    subspace = min(subspace_size, N)
-    if mode_count > subspace
-        throw(ArgumentError("mode_count ($(mode_count)) must not exceed subspace_size ($(subspace))"))
-    end
-    stiffness, _ = assemble_system(problem, zeros(N), false)
-    factorization = factorize_system(solver, problem, stiffness)
-    negative_geometric = -geometric_stiffness(problem, linear_solution.u)
+가장 큰 양의 μ가 가장 작은 양의 λ다. K_σ는 부호가 정해지지 않으므로 K₀로 잰 안쪽곱을 쓴다 (블록 크릴로프 부분 공간):
 
-    # 정해진 시작 벡터 (난수 대신 서로 다른 진동수의 사인): 재현할 수 있게 한다.
-    vectors = zeros(N, subspace)
-    for column in 1:subspace
-        for row in 1:N
-            vectors[row, column] = sin(0.7 * column * row + 0.3 * column)
-        end
+1. 부분 공간 V (Vᵀ K₀ V = I)에 새 방향 −K₀⁻¹ K_σ V를 이어 붙인다.
+2. −Vᵀ K_σ V의 고윳값 분해로 μ와 φ = V z를 얻는다 (Rayleigh–Ritz).
+3. 필요한 μ마다 ‖−K₀⁻¹ K_σ φ − μ φ‖ ≤ `tolerance` μ (K₀로 잰 길이)이면 멈춘다. μ의 상대 오차는 `tolerance`보다 작다.
+4. K₀ + λ K_σ의 음의 피벗 수로 더 작은 양의 λ를 빠뜨리지 않았는지 확인한다 (`missing_eigenvalues`).
+
+`max_load_factor`가 유한하면 K₀ + λ K_σ의 음의 피벗 수로 그 안에 있는 양의 λ의 수를 먼저 센다. 없으면 되풀이하지 않고 끝낸다.
+`max_load_factor`가 `Inf`이면 반대 방향 하중의 좌굴 하중의 $(round(Int, 1 / NEGLIGIBLE_BUCKLING_RATIO))배보다 큰 λ를 없는 것으로 본다.
+두꺼운 부품은 재료가 크게 찌그러지는 변형률에서야 불안정해지고, 그런 모드는 λ가 촘촘해서 하나씩 구하면 아주 오래 걸린다.
+"""
+function linear_buckling(linear_solution::SolidSolution; mode_count::Integer=1, max_load_factor::Real=Inf, tolerance::Real=1e-6,
+                         max_iterations::Integer=300, solver::AbstractLinearSolver=MultifrontalLDLT())
+    if mode_count < 1
+        throw(ArgumentError("mode_count must be at least 1, got $(mode_count)"))
+    elseif max_load_factor <= 0
+        throw(ArgumentError("max_load_factor must be positive, got $(max_load_factor)"))
     end
-    previous = fill(Inf, mode_count)
-    ritz_values = Float64[]
-    iterations = 0
-    while iterations < max_iterations
-        iterations += 1
-        projected = zeros(N, subspace)
-        for column in 1:subspace
-            projected[:, column] = solve_factored(factorization, negative_geometric * vectors[:, column])
+    problem = linear_solution.problem
+    free_map = free_dof_map(problem)
+    stiffness = free_stiffness(problem, zeros(dof_count(problem)), false, free_map)
+    negative_geometric = geometric_stiffness(problem, linear_solution.u)
+    nonzeros(negative_geometric) .*= -1
+    if isfinite(max_load_factor)
+        below_limit = negative_pivot_count(factorize_stiffness(solver, shifted_matrix(stiffness, negative_geometric, -max_load_factor)))
+        if below_limit == 0
+            return BucklingResult(Float64[], zeros(dof_count(problem), 0), 0, max_load_factor)
         end
-        reduced_stiffness = Symmetric(transpose(projected) * (stiffness * projected))
-        reduced_geometric = Symmetric(transpose(projected) * (negative_geometric * projected))
-        decomposition = eigen(reduced_geometric, reduced_stiffness)
+        mode_count = min(mode_count, below_limit)
+    end
+    pairs = largest_positive_eigenpairs(solver, stiffness, negative_geometric, mode_count;
+                                        negligible=1 / max_load_factor, tolerance=tolerance, max_iterations=max_iterations)
+    modes = free_map === nothing ? pairs.vectors : free_map * pairs.vectors
+    for mode in eachcol(modes)
+        mode ./= maximum(abs, mode)
+    end
+    return BucklingResult(1 ./ pairs.values, modes, pairs.iterations, max_load_factor)
+end
+
+# B φ = μ K φ의 가장 큰 양의 μ를 많아야 `count`개 구한다 (큰 것부터). `negligible`보다 작은 μ는 없는 것으로 보고,
+# 0이면 가장 큰 |μ|의 `NEGLIGIBLE_BUCKLING_RATIO`배를 쓴다. K는 양의 정부호, B는 대칭이다. 두 행렬은 자리가 같다.
+function largest_positive_eigenpairs(solver::AbstractLinearSolver, stiffness::SparseMatrixCSC, load_matrix::SparseMatrixCSC, count::Integer;
+                                     negligible::Real, tolerance::Real, max_iterations::Integer)
+    N = size(stiffness, 1)
+    factorization = factorize_stiffness(solver, stiffness)
+    compact_load = dropzeros(load_matrix)
+    apply_operator(block) = solve_factored(factorization, compact_load * block)
+
+    start_count = 0
+    function start_block()
+        columns = start_count .+ (1:min(EIGEN_BLOCK_SIZE, N))
+        start_count += length(columns)
+        return apply_operator(sine_vectors(N, columns))
+    end
+
+    # `limit`보다 큰 μ의 수
+    count_above(limit) = negative_pivot_count(factorize_stiffness(solver, shifted_matrix(stiffness, load_matrix, -1 / limit)))
+
+    basis, stiffness_basis, images = zeros(N, 0), zeros(N, 0), zeros(N, 0)
+    block = start_block()
+    counted = false
+    for iteration in 1:max_iterations
+        block, stiffness_block = orthonormal_block(block, basis, stiffness_basis, stiffness)
+        closed = isempty(block)
+        if !closed
+            basis = hcat(basis, block)
+            stiffness_basis = hcat(stiffness_basis, stiffness_block)
+            images = hcat(images, apply_operator(block))
+        elseif isempty(basis)
+            return EigenPairs(Float64[], zeros(N, 0), iteration)
+        end
+        projected = transpose(stiffness_basis) * images
+        decomposition = eigen(Symmetric((projected + transpose(projected)) / 2))
         order = sortperm(decomposition.values; rev=true)
-        ritz_values = decomposition.values[order]
-        vectors = projected * decomposition.vectors[:, order]
-        for column in 1:subspace
-            vectors[:, column] ./= maximum(abs, vectors[:, column])
-        end
-        positive = [value for value in ritz_values if value > 0]
-        if length(positive) >= mode_count
-            current = positive[1:mode_count]
-            change = maximum(abs.(current .- previous) ./ current)
-            previous = current
-            if change < tolerance
-                break
+        values, combination = decomposition.values[order], decomposition.vectors[:, order]
+        smallest = negligible > 0 ? negligible : NEGLIGIBLE_BUCKLING_RATIO * maximum(abs, values)
+        # 셀 만한 μ가 아직 안 보이면 정말 없는지 음의 피벗 수로 한 번 센다.
+        if values[1] <= smallest && !counted
+            counted = true
+            if count_above(smallest) == 0
+                return EigenPairs(Float64[], zeros(N, 0), iteration)
             end
-        elseif all(<=(0), ritz_values) && iterations > 3
-            # 양의 μ가 없음: 이 하중 방향으로는 좌굴하지 않는다 (예: 인장만 있음).
-            break
+        end
+        checked = min(count, length(values))
+        residuals = eigen_residuals(basis, stiffness, images, combination, values, checked)
+        if closed || all(k -> residuals[k] <= tolerance * max(values[k], smallest), 1:checked)
+            found = findall(>(smallest), values[1:checked])
+            positive = filter(>(smallest), values)
+            missing_count = isempty(found) ? count_above(smallest) : missing_eigenvalues(solver, stiffness, load_matrix, 1 ./ positive, length(found))
+            if missing_count == 0 || size(basis, 2) >= N
+                return EigenPairs(values[found], basis * combination[:, found], iteration)
+            end
+            block = start_block()
+            continue
+        end
+        block = images[:, (end - size(block, 2) + 1):end]
+        kept = checked + 2 * EIGEN_BLOCK_SIZE
+        if size(basis, 2) >= 2 * kept + 4 * EIGEN_BLOCK_SIZE
+            block, _ = orthonormal_block(block, basis, stiffness_basis, stiffness)
+            basis = basis * combination[:, 1:kept]
+            stiffness_basis = stiffness_basis * combination[:, 1:kept]
+            images = images * combination[:, 1:kept]
         end
     end
-    positive_columns = [column for column in 1:subspace if ritz_values[column] > 0]
-    kept = positive_columns[1:min(mode_count, length(positive_columns))]
-    load_factors = [1 / ritz_values[column] for column in kept]
-    return BucklingResult(load_factors, vectors[:, kept], iterations)
+    throw(ErrorException("buckling iteration did not converge in $(max_iterations) steps; a finite max_load_factor limits the search"))
 end
 
 # 좌굴 하중 계수가 이보다 작으면 경고한다 (EN 1993-1-1 5.2.1: α_cr ≥ 10이면 1차 (선형) 해석으로 충분).
 const BUCKLING_WARNING_FACTOR = 10.0
+# 정적 해석은 이보다 작은 좌굴 하중 계수만 찾는다. 이보다 크면 값이 얼마든 걱정이 없다.
+const BUCKLING_SEARCH_LIMIT = 30.0
 
 """
     buckling_reason(result) -> (warning::Bool, reason::String)
 
 λ₁ ≤ 1: 주어진 하중에서 좌굴한다. 1 < λ₁ < 10: 결함 (초기 휨)이 있으면 변위가 선형 해의 약 1/(1 − 1/λ₁)배로
-커질 수 있다 (증폭 계수). λ₁ ≥ 10 또는 양의 λ가 없으면 좌굴 걱정이 없다.
+커질 수 있다 (증폭 계수). λ₁ ≥ 10이거나 찾은 범위에 양의 λ가 없으면 좌굴 걱정이 없다.
 """
 function buckling_reason(result::BucklingResult)
-    if isempty(result.load_factors)
+    if isempty(result.load_factors) && isfinite(result.max_load_factor)
+        return false, "하중을 $(result.max_load_factor)배로 키워도 좌굴하지 않음: 좌굴 걱정 없음"
+    elseif isempty(result.load_factors)
         return false, "이 하중 방향으로는 좌굴하지 않음 (압축이 좌굴을 부르지 않음)"
     end
     factor = result.load_factors[1]
