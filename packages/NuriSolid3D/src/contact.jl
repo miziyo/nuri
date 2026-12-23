@@ -306,7 +306,7 @@ end
 
 - `solutions`: 부품마다의 해 (`SolidSolution`). 응력과 변위는 이 해로 잰다.
 - `contacts`: 접촉마다의 결과.
-- `spring_force_ratio`: 부품마다, 떠다니지 않게 잡아 둔 약한 스프링이 받은 힘 / 전체 하중. 크면 부품이 떨어져 나간 것이다.
+- `spring_force_ratio`: 부품마다, 떠다니지 않게 잡아 둔 약한 스프링이 받은 힘 (또는 모멘트 / 가장 긴 변) / 전체 하중. 크면 부품이 떨어져 나간 것이다.
 - `iterations`: 뉴턴 반복 수.
 """
 struct ContactSolution
@@ -435,13 +435,43 @@ function contact_solution(parts, pairs, numberings, maps, contacts, springs, for
         reduced = u[dof_range(numbering)]
         push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations))
         pull = spring * reduced
-        push!(spring_forces, norm([sum(view(pull, i:3:length(pull))) for i in 1:3]))
+        push!(spring_forces, resultant_size(part, pull))
     end
     summaries = [contact_summary(pair, rows, u) for (pair, rows) in zip(pairs, contacts)]
-    # 힘의 기준: 부품마다의 하중 (고정한 자리의 벌칙 힘은 빼고)과 접촉력 가운데 가장 큰 것
-    load(part) = norm([sum(view(part.problem.external_force, i:3:length(part.problem.external_force))) for i in 1:3])
-    scale = max(maximum(load, parts), maximum(summary -> norm3(summary.force_n), summaries; init=0.0), floatmin())
+    # 힘의 기준: 하중, 접촉력, 정해진 변위가 만드는 힘 가운데 가장 큰 것. 서로 지워지는 힘도 세도록 크기를 더한다.
+    applied_n = maximum(part -> sum(norm, eachcol(reshape(part.problem.external_force, 3, :))), parts)
+    pressed_n = maximum(summary -> total_contact_force(summary), summaries; init=0.0)
+    scale = max(applied_n, pressed_n, maximum(prescribed_force_scale, parts), floatmin())
     return ContactSolution(parts, solutions, summaries, spring_forces ./ scale, iterations)
+end
+
+# 자유 절점의 힘이 만드는 합력과, 상자 중심에 대한 모멘트 / 가장 긴 변 가운데 큰 값 (N).
+# 부품이 제자리에서 돌기만 하면 합력은 0이고 모멘트만 남는다.
+function resultant_size(part::SolidPart, nodal_force)
+    mesh = part.problem.mesh
+    box = bounding_box(mesh.shape)
+    center = scale3(add3(box.lo, box.hi), 0.5)
+    coordinates = node_coordinates(mesh)
+    total = (0.0, 0.0, 0.0)
+    moment = (0.0, 0.0, 0.0)
+    free_nodes = Iterators.filter(node -> !haskey(mesh.hanging_nodes, node), 1:mesh.node_count)
+    for (k, node) in enumerate(free_nodes)
+        force = (nodal_force[3 * k - 2], nodal_force[3 * k - 1], nodal_force[3 * k])
+        arm = sub3((coordinates[node, 1], coordinates[node, 2], coordinates[node, 3]), center)
+        total = add3(total, force)
+        moment = add3(moment, cross3(arm, force))
+    end
+    return max(norm3(total), norm3(moment) / maximum(box_extent(box)))
+end
+
+# 접촉면이 주고받는 힘의 크기를 더한 값 ∫ |p| dA (N).
+total_contact_force(summary::ContactSummary) =
+    sum(sum(abs.(pressures) .* patch.weights_m2) for (patch, pressures) in zip(summary.pair.patches, summary.pressures_pa); init=0.0)
+
+# 정해진 변위 d가 만드는 힘의 아주 작은 어림 (E L d / 1000). 고정한 채 옮기기만 한 부품을 빠져나갔다고 보지 않게 한다.
+function prescribed_force_scale(part::SolidPart)
+    moved_m = maximum(support -> norm3(support.displacement_m), part.problem.supports; init=0.0)
+    return 1e-3 * part.problem.material.youngs_modulus_pa * maximum(box_extent(bounding_box(part.problem.mesh.shape))) * moved_m
 end
 
 function contact_summary(pair::ContactPair, all_rows::Vector{ContactRows}, u)
@@ -470,6 +500,6 @@ function contact_summary(pair::ContactPair, all_rows::Vector{ContactRows}, u)
         end
         push!(pressures, patch_pressures)
     end
-    return ContactSummary(pair, pressures, force_n, area_m2, max(maximum(maximum, pressures), 0.0),
-                          max(-minimum(minimum, pressures), 0.0), penetration_m)
+    return ContactSummary(pair, pressures, force_n, area_m2, maximum(maximum, pressures; init=0.0),
+                          -minimum(minimum, pressures; init=0.0), penetration_m)
 end

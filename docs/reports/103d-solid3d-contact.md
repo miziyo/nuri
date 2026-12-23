@@ -28,7 +28,7 @@
 
 | 시험 | 결과 |
 |---|---|
-| NuriSolid3D 시험 | 통과 (2169) |
+| NuriSolid3D 시험 | 통과 (2169). 자동 검토 뒤에 더한 시험 4개는 접촉 시험만 다시 돌려 통과 |
 | NuriGeometry 시험 | 통과 (692) |
 | 기존 구조 벤치마크 (`bench_solid3d`, `_buckling`, `_modal`) | 통과 (62, 15, 13) |
 | 정리 규칙 (`test/cleanup.jl`) | 통과 |

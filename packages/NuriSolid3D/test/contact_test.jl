@@ -58,6 +58,8 @@ end
         open = push_by(0.5e-4)
         @test open.contacts[1].area_m2 == 0
         @test open.contacts[1].max_pressure_pa == 0
+        # 고정한 채 옮긴 부품은 빠져나간 것이 아니다.
+        @test maximum(open.spring_force_ratio) < 1e-3
         closed = push_by(2e-4)
         @test closed.contacts[1].force_n[1] ≈ E * (2e-4 - gap_m) / 0.2 * 4e-4 rtol = 2e-3
         # 당기면 떨어진 채로 있다.
@@ -80,11 +82,29 @@ end
         @test solution.contacts[1].max_pressure_pa > 0
     end
 
+    # 마찰 없는 판 위의 블록을 누르면서 비튼다. 합력은 균형이 맞지만 비트는 힘을 막는 것이 없다.
+    @testset "제자리에서 도는 부품을 알아낸다" begin
+        plate = Box((0.05, 0.05, 0.05), (0.1, 0.1, 0.1))
+        block = Box((0.05, 0.05, 0.15), (0.1, 0.1, 0.1))
+        function largest_ratio(twist_pa)
+            side(m, face, sign) = SurfaceLoad(face_quadrature(m, bounding_face(block, face)), (0.0, sign * twist_pa, 0.0))
+            parts = [part("plate", plate, 0.05; supports=m -> [FixedSupport(face_quadrature(m, bounding_face(plate, "z_min")), [1, 2, 3], (0.0, 0.0, 0.0))]),
+                     part("block", block, 0.05; loads=m -> [surface_load_from_pressure(face_quadrature(m, bounding_face(block, "z_max")), 1e6),
+                                                            side(m, "x_max", 1.0), side(m, "x_min", -1.0)])]
+            return maximum(solve_contact(parts, [find_contact(parts, 1, 2; search_distance_m=0.01)]).spring_force_ratio)
+        end
+        @test largest_ratio(0.0) < 1e-6
+        @test largest_ratio(1e4) > 1e-3
+    end
+
     @testset "접촉 찾기의 오류" begin
         near = part("near", Box((0.0, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
         far = part("far", Box((0.3, 0.0, 0.0), (0.1, 0.1, 0.1)), 0.05)
         @test_throws ArgumentError find_contact([near, far], 1, 2; search_distance_m=0.01)
-        @test isempty(find_contact([near, far], 1, 2; search_distance_m=0.01, allow_empty=true).patches)
+        empty_pair = find_contact([near, far], 1, 2; search_distance_m=0.01, allow_empty=true)
+        @test isempty(empty_pair.patches)
+        summary = solve_contact([near, far], [empty_pair]).contacts[1]
+        @test summary.area_m2 == 0 && summary.max_pressure_pa == 0 && summary.max_tension_pa == 0
         @test_throws ArgumentError find_contact([near, far], 1, 1; search_distance_m=0.01)
         @test_throws ArgumentError find_contact([near, far], 1, 2; kind=:glued, search_distance_m=0.01)
     end
