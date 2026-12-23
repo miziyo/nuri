@@ -234,9 +234,9 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103h 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103i 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103i-solid3d-loaded-harmonic.md`, `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
@@ -250,18 +250,21 @@
 - 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
 - `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
 - 볼트를 정한 힘으로 조인 뒤 하중을 준다 (`[[bolt]]`). 하중을 차례로 바꿀 수 있고 (`[analysis] load_factors`), 되돌리면 마찰력이 남는다. 코드: `bolt.jl` (축과 자를 자리), `contact.jl`의 `solve_contact_history`. 예: `examples/solid3d/bolted_plates.toml`.
+- `solid3d_harmonic`에서 `[[load]]`나 `[body]`에 `steady = true`를 적으면 일정한 하중이다. 그 하중을 받은 상태에서 흔들고, 흔들리는 몫만 낸다. 예: `examples/solid3d/plate_hole_pushed_shake.toml`.
+- `solid3d_harmonic`이 볼트로 조이거나 눌러 이은 조립품을 흔든다. 흔들림이 이음을 떼거나 미끄러뜨릴 만큼 크면 경고한다 (`overloaded_contact_share`). 예: `examples/solid3d/bolted_plates_shake.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
+1. **무작위 진동.** 바닥 가속도나 힘의 세기 (PSD, 진동수마다)를 주고 변위와 응력의 1σ 값을 구한다. `vibration_at`이 진동수마다 복소 변위를 주므로, |응답|² × PSD를 진동수로 적분하면 된다. 공진 근처의 진동수 점은 `harmonic.jl`이 이미 촘촘히 놓는다. 기준: 자유도 하나의 식 (Miles 식), 막대의 모드 급수. 응력의 von Mises 1σ는 성분끼리의 상관을 넣어야 한다 (진동수마다의 최대 값을 제곱해 더하면 틀리다).
 2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
-3. **볼트로 조인 조립품의 흔들리는 응답.** `solid3d_harmonic`은 붙인 조립품만 푼다. 밀고 있는 자리만 잇는 것 (`SolidAssembly`의 `contact_state`)을 케이스에 연결하면 된다.
+3. **조립품에서 하중이 만든 응력의 효과.** 부품 하나는 접선 강성 `free_stiffness(problem, u, true, map)`을 쓴다. 조립품은 선형 강성만 쓴다 (`SolidAssembly`). 접촉 해의 부품 변위를 부품마다 넣으면 된다. 볼트는 변위가 탄성 변위 v인 것에 주의한다.
 
 주의점:
 
 - 공진에서는 고유 진동수가 0.03 %만 달라도 복소 변위가 약 1.6 % 바뀐다 (감쇠비 0.02). 다른 코드와 비교할 때는 크기 |u|도 함께 본다.
+- 응답의 하중은 흔들리는 크기다. `[body] gravity`도 `steady = true`가 없으면 흔들린다고 본다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.

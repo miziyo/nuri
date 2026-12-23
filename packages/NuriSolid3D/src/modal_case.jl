@@ -105,6 +105,15 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_
         throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; loads only decide which contacts are pressed"))
     end
     parts, pairs, log = build_assembly(assembly, sizes_m)
+    contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
+    if contact_state === nothing && !isempty(get(params, "load", Any[]))
+        push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
+    end
+    return solve_modes(SolidAssembly(parts, pairs; contact_state=contact_state); mode_count=mode_count), log
+end
+
+# 떨어질 수 있는 접촉이 있으면 볼트를 조이고 하중을 준 정적 해를 구해 이음의 상태를 정한다. 붙인 접촉뿐이면 `nothing`이다.
+function assembly_state!(log, assembly::AssemblyCase, parts, pairs, analysis)
     contact_state = nothing
     if any(pair -> pair.kind != :bonded, pairs)
         history = solve_contact_history(parts, pairs; bolts=bolt_sections!(log, assembly, parts, pairs), load_factors=load_factors_of(analysis))
@@ -117,11 +126,8 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_
     else
         record_found_pairs!(log, parts, pairs, assembly.requests)
         bolt_sections!(log, assembly, parts, pairs)
-        if !isempty(get(params, "load", Any[]))
-            push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
-        end
     end
-    return solve_modes(SolidAssembly(parts, pairs; contact_state=contact_state); mode_count=mode_count), log
+    return contact_state
 end
 
 # 정적 해 없이 붙이기만 한 조립품: 자동으로 붙인 쌍을 알린다.

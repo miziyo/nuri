@@ -1,0 +1,37 @@
+# 103i 예제: 구멍 뚫린 STEP 강철 판을 길이 방향으로 누른 채 (100 MPa) 끝을 위아래로 흔든다 (크기 100 N).
+# 누르면 물러진다: 첫 공진이 약 789 Hz에서 683 Hz로 내려간다 (벤치마크 103i V2와 같은 문제).
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_pushed_shake.toml
+[case]
+name = "plate_hole_pushed_shake"
+solver = "solid3d_harmonic"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+faces = [1]              # x = −0.05
+
+[[load]]
+face = "x_max"
+force = [-60e3, 0.0, 0.0]         # 일정하게 누르는 힘 (N). 단면 6 cm²에 100 MPa
+steady = true
+
+[[load]]
+face = "x_max"
+force = [0.0, 0.0, 100.0]         # 흔들리는 힘의 크기 (N)
+
+[[point]]
+name = "tip"
+position = [0.05, 0.0, 0.0]       # 고정하지 않은 끝의 가운데
+
+[analysis]
+frequency_range = [100.0, 3000.0] # Hz
+damping_ratio = 0.02

@@ -86,11 +86,12 @@ end
 `origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점). `mesh`를 주면 그 격자를 쓴다 (나눈 격자).
 `case_shape`를 주면 `[geometry]`를 다시 읽지 않는다. `previous`는 요소를 나누기 전의 문제다 (`SolidProblem`).
 `allow_free=true`면 `[[fixed]]`가 없어도 된다 (진동 해석).
+`uses_load`는 `[[load]]` 항목이나 `[body]` 표를 받아 그 하중을 넣을지 정하는 함수다 (기본: 모두 넣는다).
 """
 function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
                                    shape::Union{Nothing, Shape}=nothing, origin=nothing,
                                    mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing,
-                                   previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false)
+                                   previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false, uses_load=_ -> true)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
@@ -124,6 +125,9 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     end
     loads = SurfaceLoad[]
     for (index, entry) in enumerate(get(params, "load", Any[]))
+        if !uses_load(entry)
+            continue
+        end
         selector = face_selector_from_table(case_shape, entry, faces)
         record_faces!(log, "load.$(index).faces", entry, selector)
         face = face_quadrature(mesh, selector)
@@ -138,9 +142,10 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
         end
     end
     body = get(params, "body", Dict{String, Any}())
+    gravity = uses_load(body) ? get(body, "gravity", [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
     analysis = get(params, "analysis", Dict{String, Any}())
     return SolidProblem(mesh, material; supports=supports, loads=loads,
-                        gravity_m_s2=point3(get(body, "gravity", [0.0, 0.0, 0.0])),
+                        gravity_m_s2=point3(gravity),
                         penalty_factor=get(analysis, "penalty_factor", 1e4),
                         subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH),
                         previous=previous, allow_free=allow_free)

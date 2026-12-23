@@ -25,9 +25,9 @@ export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements
 export StressRefinement, StressRefinementStep, solve_stress_refined
 export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
-export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress
+export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
-export SolidAssembly, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export SolidAssembly, with_loads, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason

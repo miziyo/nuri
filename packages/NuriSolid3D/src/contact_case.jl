@@ -148,9 +148,11 @@ function assembly_case!(log::NuriCore.DecisionLog, params::AbstractDict, max_dof
 end
 
 # 정한 요소 크기로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
-function build_assembly(assembly::AssemblyCase, sizes_m)
+# `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`).
+function build_assembly(assembly::AssemblyCase, sizes_m; uses_load=_ -> true)
     log = NuriCore.DecisionLog()
-    parts = [solid_part!(log, part, size_m) for (part, size_m) in zip(assembly.parts, sizes_m)]
+    parts = [solid_part!(log, part, solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo); uses_load=uses_load)
+             for (part, size_m) in zip(assembly.parts, sizes_m)]
     pairs = ContactPair[]
     for request in assembly.requests
         pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
@@ -367,10 +369,10 @@ function part_case!(log, params, name, shape, table, fixed, load)
     return PartCase(name, shape, part_params, element_size_m, NuriCore.is_auto_value(get(mesh_table, "element_size", "auto")))
 end
 
-function solid_part!(log, part::PartCase, size_m)
+# `previous`는 같은 격자로 만든 문제다 (적분점을 다시 쓴다).
+function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, previous=nothing)
     part_log = NuriCore.DecisionLog()
-    mesh = solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo)
-    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true)
+    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true, uses_load=uses_load, previous=previous)
     for decision in part_log.decisions
         # 요소 크기는 부품의 이름으로 따로 적는다.
         if decision.name != "mesh.element_size"
