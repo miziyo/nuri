@@ -1082,7 +1082,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Two-Phase Fluid","Fluid Machines","Positive-Displacement Compressor (2P)","SimscapeFluids_lib/Two-Phase Fluid/Fluid Machines/Positive-Displacement Compressor (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Fluid Machines","Turbine (2P)","SimscapeFluids_lib/Two-Phase Fluid/Fluid Machines/Turbine (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Fluid Machines","Variable-Displacement Pump (2P)","SimscapeFluids_lib/Two-Phase Fluid/Fluid Machines/Variable-Displacement Pump (2P)",""
-"Simscape Fluids","Two-Phase Fluid","Pipes & Fittings","3-Zone Pipe (2P)","SimscapeFluids_lib/Two-Phase Fluid/Pipes & Fittings/3-Zone Pipe (2P)",""
+"Simscape Fluids","Two-Phase Fluid","Pipes & Fittings","3-Zone Pipe (2P)","SimscapeFluids_lib/Two-Phase Fluid/Pipes & Fittings/3-Zone Pipe (2P)","test three_zone_pipe_2p (501n Z1, Z2, 탐침 K1, G1, G2)"
 "Simscape Fluids","Two-Phase Fluid","Tanks & Accumulators","Receiver Accumulator (2P)","SimscapeFluids_lib/Two-Phase Fluid/Tanks & Accumulators/Receiver Accumulator (2P)","test receiver_accumulator_2p (504d RA1, RA2, 탐침 15개)"
 "Simscape Fluids","Two-Phase Fluid","Thermodynamic Cycles","System-Level Refrigeration Cycle (2P)","SimscapeFluids_lib/Two-Phase Fluid/Thermodynamic Cycles/System-Level Refrigeration Cycle (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Utilities","Two-Phase Fluid Predefined Properties (2P)","SimscapeFluids_lib/Two-Phase Fluid/Utilities/Two-Phase Fluid Predefined Properties (2P)",""
