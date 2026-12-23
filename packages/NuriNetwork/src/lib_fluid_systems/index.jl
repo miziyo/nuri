@@ -45,6 +45,7 @@ include("fluid_junctions_y.jl")
 include("fluid_junctions_cross.jl")
 include("fluid_junctions_tl.jl")
 include("fluid_junctions_ma.jl")
+include("two_phase_displacement_pumps.jl")
 include("case_registry_fluid_systems.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
@@ -87,3 +88,4 @@ export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, Isotherma
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
 export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA, CrossJunctionIL,
     CrossJunctionTL, CrossJunctionMA
+export FixedDisplacementPump2P, VariableDisplacementPump2P

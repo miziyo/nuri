@@ -23,7 +23,9 @@ const FLUID_CASE_KINDS = Dict(
     "cylinder_cushion_tl" => CylinderCushionTL, "air_muscle_actuator_g" => AirMuscleActuatorG,
     "t_junction_il" => TJunctionIL, "t_junction_tl" => TJunctionTL, "t_junction_ma" => TJunctionMA,
     "y_junction_il" => YJunctionIL, "y_junction_tl" => YJunctionTL, "y_junction_ma" => YJunctionMA,
-    "cross_junction_il" => CrossJunctionIL, "cross_junction_tl" => CrossJunctionTL, "cross_junction_ma" => CrossJunctionMA)
+    "cross_junction_il" => CrossJunctionIL, "cross_junction_tl" => CrossJunctionTL, "cross_junction_ma" => CrossJunctionMA,
+    "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
+    "variable_displacement_pump_2p" => VariableDisplacementPump2P)
 
 # 생성 함수로 회로망 묶음을 만드는 부품 (축압기, 작동기)은 같은 키워드의 API 결과와 비교한다.
 const FLUID_CASE_BUILDERS = ("gas_charged_accumulator_il", "spring_loaded_accumulator_il", "single_acting_actuator_il",

@@ -395,3 +395,15 @@ for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE
     register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
         symbol_keywords=(:loss_model, :initial_configuration))
 end
+
+# 작업 510 2상 유체 고정·가변 용량 펌프.
+const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
+    :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,
+    :speed_table_rad_s, :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+    :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits, :pressure_threshold_Pa,
+    :speed_threshold_rad_s)
+register_network_component!("fixed_displacement_pump_2p", fluid_case_constructor(FixedDisplacementPump2P),
+    identity_case_mapping((:displacement_m3_rad, DISPLACEMENT_PUMP_2P_CASE_KEYS...)); symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_pump_2p", fluid_case_constructor(VariableDisplacementPump2P),
+    identity_case_mapping((:nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :displacement_table_m3_rad,
+        DISPLACEMENT_PUMP_2P_CASE_KEYS...)); symbol_keywords=(:loss_model,))
