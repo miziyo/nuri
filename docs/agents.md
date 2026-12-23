@@ -76,7 +76,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태. `run_list`에 `path`를 주면 지금 내용을 푼 것인지 (`is_current`)도 준다 | 없음 |
-| `result_read` | 결과: 판정 (`judgement`), 믿을 근거 (`checks`), 값, 경고 | 없음 |
+| `result_read` | 결과: 판정 (`judgement`), 믿을 근거 (`checks`), 값, 경고, 자동으로 지운 작은 특징 (`features`) | 없음 |
 | `result_field` | 화면에 그릴 표면의 값 (응력과 변위, 온도, 진동 모양, 관 속 흐름의 3D 표본). 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
 | `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
 | `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
@@ -84,6 +84,17 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 
 - 답은 JSON이다. 실패하면 표준 오류에 `{"error": {"code", "message", "where", "hint"}}`가 나오고 종료 코드가 1이다. `code`는 바뀌지 않는 이름이다.
 - 복잡한 입력은 `--input '{"path": …}'`나 `--input -` (표준 입력)로 준다.
+
+## 자동으로 지운 특징 되살리기
+
+`[defeaturing]`과 `[goal]`이 있는 케이스는 작은 특징을 지우고 푼다. `result_read`의 `features`에 특징마다 상태 (`removed`, `candidate`, `kept`), 이유, 관심 값이 바뀌는 비율의 상한 (`change`)이 있다. 되살리려면 그 상자를 `[[protect]]`에 더하고 다시 푼다.
+
+```json
+{"append": "protect", "value": {"name": "되살린 특징 1", "type": "box", "center": [0.1, 0.062, 0.026], "size": [0.012, 0.024, 0.008]}}
+```
+
+- `center`는 `lower_m + size_m / 2`, `size`는 `size_m`이다.
+- 지운 특징이 있으면 판정은 `unknown`이다. 지운 자리의 응력과 온도를 모르기 때문이다. 사용자에게 무엇을 지웠는지 알린다.
 
 ## 1D 회로 만들기
 

@@ -104,6 +104,6 @@ function sections(app, redraw) {
   return () => {
     const cards = portsOf(app).map(drawEntry);
     return [group('들어오고 나가는 곳', ...cards, app.selected.length ? drawNew() : weak(cards.length ? '더하려면 3D에서 면을 고르십시오.' : '유체가 들어오는 끝 면을 3D에서 고르십시오.'),
-      weak('형상은 유체가 채우는 공간이어야 합니다. 관의 쇠 부분이 아니라 관의 속입니다. 정하지 않은 면은 멈춘 벽입니다.'))];
+      weak('형상은 유체가 채우는 공간이어야 합니다. 관의 쇠 형상이면 그 파일을 열고 "속 공간 뽑기"를 먼저 누르십시오. 정하지 않은 면은 멈춘 벽입니다.'))];
   };
 }

@@ -5,21 +5,22 @@
 
 """
     passive_harmonic_filter_values(filter_type, branch_voltage_V, branch_reactive_power_var, frequency_Hz,
-                                   quality_factor, tuned_order, tuned_order_1, tuned_order_2)
+                                   quality_factor, tuned_order, tuned_order_1, tuned_order_2; tuned_reactance=true)
 
 가지 하나의 소자 값 (R, L, C, L₂, C₂)을 구한다 (V = 가지 전압 실효값, Q_r = 가지 정격 무효 전력, ω₀ = 2π f₀):
 
-    단일 동조 (:single_tuned):   C = Q_r/(ω₀ V²) (n²−1)/n²,  L = 1/(C (n ω₀)²),  R = 1/(ω₀ C Q_f)
+    단일 동조 (:single_tuned):   C = Q_r/(ω₀ V²) (n²−1)/n²,  L = 1/(C (n ω₀)²),  R = 1/(n ω₀ C Q_f)
     2차 고역 (:high_pass):        C, L은 단일 동조와 같고 R = n ω₀ L Q_f
     이중 동조 (:double_tuned):    C = Q_r/(2 ω₀ V²) [(n₁²−1)/n₁² + (n₂²−1)/n₂²],  L = 2V²/(Q_r ω₀ (n₁² + n₂² − 2)),
                                   f_s = 1/(2π√(LC)),  f_p = f₁ f₂/f_s,  f_m = √(f₁ f₂),
                                   L₂ = (1 − f₁²/f_s²)(1 − f₁²/f_p²)/(C (2π f₁)²),  C₂ = 1/(L₂ (2π f_p)²),
                                   R = 2π f_m L₂ Q_f
 
-단일 동조와 2차 고역에서 L₂, C₂는 0이다.
+단일 동조와 2차 고역에서 L₂, C₂는 0이다. 단일 동조 R은 동조 주파수의 리액턴스를 Q_f로 나눈 값이다 (Simscape,
+docs/problems/173 25번). `tuned_reactance=false`면 예전 식 R = 1/(ω₀ C Q_f)다.
 """
 function passive_harmonic_filter_values(filter_type, branch_voltage_V, branch_reactive_power_var, frequency_Hz,
-                                        quality_factor, tuned_order, tuned_order_1, tuned_order_2)
+                                        quality_factor, tuned_order, tuned_order_1, tuned_order_2; tuned_reactance=true)
     omega = 2pi * frequency_Hz
     V2 = branch_voltage_V^2
     if filter_type === :single_tuned || filter_type === :high_pass
@@ -27,7 +28,7 @@ function passive_harmonic_filter_values(filter_type, branch_voltage_V, branch_re
         capacitance = branch_reactive_power_var / (omega * V2) * (n^2 - 1) / n^2
         inductance = 1 / (capacitance * (n * omega)^2)
         if filter_type === :single_tuned
-            resistance = 1 / (omega * capacitance * quality_factor)
+            resistance = 1 / ((tuned_reactance ? n : 1) * omega * capacitance * quality_factor)
         else
             resistance = n * omega * inductance * quality_factor
         end
@@ -56,7 +57,8 @@ end
     PassiveHarmonicFilterThreePhase(; rated_reactive_power_var=100e6, rated_voltage_V=4160, frequency_Hz=60,
                                     quality_factor=10, filter_type=:single_tuned, connection=:wye_floating,
                                     tuned_order=5, tuned_order_1=7, tuned_order_2=11,
-                                    capacitor_series_resistance_Ohm=1e-6, inductor_parallel_conductance_S=1e-9)
+                                    capacitor_series_resistance_Ohm=1e-4, inductor_parallel_conductance_S=1e-6,
+                                    tuned_reactance=true)
 
 Passive Harmonic Filter (Three-Phase)다. 포트 (a, b, c), `connection=:wye_neutral`이면 (a, b, c, n). 가지 전압은 Y 결선
 V_LL/√3, 델타 결선 V_LL이고, 가지 정격 무효 전력은 Q/3이다. 가지 회로:
@@ -67,7 +69,8 @@ V_LL/√3, 델타 결선 V_LL이고, 가지 정격 무효 전력은 Q/3이다. �
 
 소자 값은 `passive_harmonic_filter_values`. 결선: `:wye_floating` (중성점 안쪽), `:wye_neutral` (중성점 포트 n),
 `:wye_grounded` (중성점을 0 V에), `:delta` (ab, bc, ca 가지). C형 고역 필터는 없다 (문서 식이 서로 맞지 않는다).
-용량에는 직렬 기생 R, 인덕터에는 병렬 기생 G가 있다 (`Capacitor`, `Inductor` 기본값). 떠 있는 중성점과 델타 결선은
+용량에는 직렬 기생 R, 인덕터에는 병렬 기생 G가 있다. 기본값 1e-4 Ω, 1e-6 S는 Simscape 기록에 맞춘 추정이다
+(블록 안의 값을 알 수 없어 1e-4 정도 차이가 남는다, docs/reports/312h). 떠 있는 중성점과 델타 결선은
 바깥 회로에 접지로 가는 길 (원천 누설 등)이 있어야 공통 모드 전압이 정해진다.
 """
 struct PassiveHarmonicFilterThreePhase <: CompositeComponent
@@ -85,7 +88,8 @@ end
 function PassiveHarmonicFilterThreePhase(; rated_reactive_power_var=100e6, rated_voltage_V=4160, frequency_Hz=60,
                                          quality_factor=10, filter_type=:single_tuned, connection=:wye_floating,
                                          tuned_order=5, tuned_order_1=7, tuned_order_2=11,
-                                         capacitor_series_resistance_Ohm=1e-6, inductor_parallel_conductance_S=1e-9)
+                                         capacitor_series_resistance_Ohm=1e-4, inductor_parallel_conductance_S=1e-6,
+                                         tuned_reactance=true)
     if connection !== :wye_floating && connection !== :wye_neutral && connection !== :wye_grounded &&
             connection !== :delta
         throw(ArgumentError("connection must be :wye_floating, :wye_neutral, :wye_grounded or :delta"))
@@ -108,7 +112,7 @@ function PassiveHarmonicFilterThreePhase(; rated_reactive_power_var=100e6, rated
     end
     branch_voltage = connection === :delta ? line_voltage : line_voltage / sqrt(3)
     values = passive_harmonic_filter_values(filter_type, branch_voltage, reactive_power / 3, frequency, quality,
-        tuned_order, tuned_order_1, tuned_order_2)
+        tuned_order, tuned_order_1, tuned_order_2; tuned_reactance=Bool(tuned_reactance))
     return PassiveHarmonicFilterThreePhase(filter_type, connection, values.resistance_Ohm, values.inductance_H,
         values.capacitance_F, values.inductance_2_H, values.capacitance_2_F,
         ee_nonnegative_parameter(capacitor_series_resistance_Ohm, :capacitor_series_resistance_Ohm),

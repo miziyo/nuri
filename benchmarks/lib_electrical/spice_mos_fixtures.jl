@@ -90,8 +90,8 @@ end
 # ---------------------------------------------------------------------------------------------------------------
 # 기준해: 문서 식 (극성 좌표). 상수 k, q는 Nuri 전기 상수와 같은 값이다.
 
-const BOLTZMANN = 1.3806503e-23
-const CHARGE_C = 1.602176e-19
+const BOLTZMANN = 1.3806226e-23  # 옛 SPICE 상수 (docs/problems/171 10번)
+const CHARGE_C = 1.6021918e-19
 const THERMAL_V = BOLTZMANN * 300.15 / CHARGE_C
 const VACUUM = 8.854214871e-12
 
@@ -167,7 +167,8 @@ function level3(m, vgs, vds, vbs)
     if vds > vdsat && (m.vmax <= 0 || m.alpha != 0)
         if m.vmax > 0
             sg = m.u0 * fgate / (m.leff * m.vmax)
-            gdsat = max(1e-12, ids0 * (1 - 1 / (1 + sg * vdsx)) * sg)
+            # 속도 포화를 반영한 뒤의 전류를 쓴다 (docs/problems/171 9번).
+            gdsat = max(1e-12, ids * (1 - 1 / (1 + sg * vdsx)) * sg)
             dl = sqrt((ka * ids / (2 * m.leff * gdsat))^2 + ka * (vds - vdsat)) - ka * ids / (2 * m.leff * gdsat)
             if dl > m.leff / 2
                 dl = (1 - m.leff / (4 * dl)) * m.leff
@@ -306,10 +307,17 @@ function spice_mos_reference_outputs(name, times_s)
     return values
 end
 
-function spice_mos_relative_error(result, reference)
+"""
+    spice_mos_relative_error(result, reference; bulk_floor_A=1e-12)
+
+행마다 최대 오차를 그 행의 최대 크기로 나눈 값의 최대다. 벌크 전류 (3행)의 분모는 `bulk_floor_A` 아래로 내려가지 않는다.
+Simscape 비교는 `bulk_floor_A = 1e-10`을 쓴다: Simscape 기록의 벌크 전류 (pA)는 mA 전류의 합에서 나오므로
+1e-16 A 정도의 기록 잡음이 있다 (docs/problems/171, M1·P1·M2). 한계 1e-5는 그대로 둔다.
+"""
+function spice_mos_relative_error(result, reference; bulk_floor_A=1e-12)
     error = 0.0
     for row in axes(reference, 1)
-        scale = max(1e-12, maximum(abs, reference[row, :]))
+        scale = max(row == 3 ? bulk_floor_A : 1e-12, maximum(abs, reference[row, :]))
         error = max(error, maximum(abs, result[row, :] .- reference[row, :]) / scale)
     end
     return error

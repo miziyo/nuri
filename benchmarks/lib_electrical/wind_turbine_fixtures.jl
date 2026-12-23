@@ -75,7 +75,7 @@ function aero_torque(t, omega)
     V2 = V^2 + 0.01^2
     ratio = RADIUS_M * omega * V / V2
     power = 0.5 * power_coefficient(pitch_deg(t), ratio) * 1.225 * pi * RADIUS_M^2 * V2^1.5
-    return power * omega / (omega^2 + 0.01^2)
+    return power / sqrt(omega^2 + 0.01^2)    # 바꿈 23
 end
 
 function turbine_reference_outputs(name, times_s)

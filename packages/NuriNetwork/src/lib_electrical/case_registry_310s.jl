@@ -5,7 +5,7 @@ const EE_MACHINE_MECHANICAL_POWER_CASE_KEYS = (; convention=:convention, rated_p
     peak_torque_ratio=:peak_torque_ratio, inertia=:inertia, inertia_constant_s=:inertia_constant_s,
     inertia_kg_m2=:inertia_kg_m2, damping=:damping, damping_pu=:damping_pu, damping_N_m_s_rad=:damping_N_m_s_rad,
     initialization=:initialization, initial_electrical_frequency_Hz=:initial_electrical_frequency_Hz,
-    initial_mechanical_frequency_Hz=:initial_mechanical_frequency_Hz)
+    initial_mechanical_frequency_Hz=:initial_mechanical_frequency_Hz, block_negative_power=:block_negative_power)
 
 register_network_component!("machine_mechanical_power", MachineMechanicalPower,
     EE_MACHINE_MECHANICAL_POWER_CASE_KEYS;

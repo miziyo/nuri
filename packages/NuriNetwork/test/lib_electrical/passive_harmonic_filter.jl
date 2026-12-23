@@ -10,7 +10,11 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "passive_harmonic_filter_
         @test 1 / (2pi * sqrt(single.inductance_H * single.capacitance_F)) ≈ 300
         reactance = 1 / (omega * single.capacitance_F) - omega * single.inductance_H
         @test (4160 / sqrt(3))^2 / reactance ≈ 1e6 / 3
-        @test single.resistance_Ohm ≈ 1 / (5 * omega * single.capacitance_F) * 5 / 10
+        # 312h: R = X_C(nω₀)/Q_f = 1/(n ω₀ C Q_f) (Simscape). 예전 식 1/(ω₀ C Q_f)은 tuned_reactance=false.
+        @test single.resistance_Ohm ≈ 1 / (5 * omega * single.capacitance_F * 10)
+        old = passive_harmonic_filter_values(:single_tuned, 4160 / sqrt(3), 1e6 / 3, 60, 10, 5, 7, 11;
+            tuned_reactance=false)
+        @test old.resistance_Ohm ≈ 1 / (omega * old.capacitance_F * 10)
         high = passive_harmonic_filter_values(:high_pass, 4160 / sqrt(3), 1e6 / 3, 60, 10, 5, 7, 11)
         @test high.capacitance_F ≈ single.capacitance_F
         @test high.resistance_Ohm ≈ 5 * omega * high.inductance_H * 10

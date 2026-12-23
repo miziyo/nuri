@@ -50,10 +50,11 @@
         difference = (wind_turbine_torque(turbine, 1.3 + step, 10.0)[1] -
             wind_turbine_torque(turbine, 1.3 - step, 10.0)[1]) / (2 * step)
         @test isapprox(slope, difference; rtol=1e-6)
-        # λ = 8에서 τ Ω = P = ½ ρ π R² V³ C_P(8).
+        # λ ≈ 8 (λ = Ω R V/V_s², 8보다 1e-6 작다)에서 τ Ω_s = P = ½ ρ π R² V_s³ C_P(λ), V_s² = V² + 0.01², Ω_s = √(Ω² + 0.01²).
         rotor_rad_s = 8 * 10.0 / 40.0
-        power_W = wind_turbine_torque(turbine, rotor_rad_s, 10.0)[1] * rotor_rad_s
-        @test power_W ≈ 0.5 * 1.225 * pi * 40.0^2 * 10.0^3 * 0.45
+        wind_squared = 10.0^2 + 0.01^2
+        power_W = wind_turbine_torque(turbine, rotor_rad_s, 10.0)[1] * sqrt(rotor_rad_s^2 + 0.01^2)
+        @test power_W ≈ 0.5 * 1.225 * pi * 40.0^2 * wind_squared^1.5 * 0.45 rtol = 1e-6
         @test wind_turbine_torque(turbine, 1.0, 0.0) == (0.0, 0.0)
     end
 

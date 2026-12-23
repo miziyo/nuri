@@ -15,7 +15,7 @@ export FD_CLOSED_CASES, FD_OPEN_CASES, FD_CSV_NAMES, FD_COMPARED_CASES, fd_case_
 
 # 비교하는 사례. G1b, G1d, G2b, G2c, G4는 시작 상태가 0이고 시작 기울기가 커서 NuriODE BDF 시작 걸음이 1e-15 s로
 # 잡혀 첫 걸음에서 멈춘다 (공통 풀이기 문제, 코디네이터에 보고). 고쳐지면 더한다.
-const FD_COMPARED_CASES = ("G1", "G1c", "G2", "G3", "G5", "G6")
+const FD_COMPARED_CASES = ("G1", "G1b", "G1c", "G1d", "G2", "G2b", "G2c", "G3", "G4", "G5", "G6")
 
 const FD_CLOSED_CASES = ("G1", "G1b", "G1c", "G1d")
 const FD_OPEN_CASES = ("G2", "G2b", "G2c", "G3", "G4", "G5", "G6")

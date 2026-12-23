@@ -92,7 +92,15 @@ STEP을 다시 읽어 면마다 이름, 넓이, 중심이 엔진의 값과 같�
 이름이 빠지거나 다른 면에 붙으면 해석 조건이 틀린 자리에 걸리므로, 이때는 오류를 낸다.
 """
 function check_step_file(step_path::AbstractString, report::EngineReport)
-    model = read_step_model(step_path)
+    model = try
+        read_step_model(step_path)
+    catch exception
+        if !isa(exception, Union{ArgumentError, ErrorException})
+            rethrow()
+        end
+        throw(ModelError("step_check", "Nuri cannot read the STEP file that the engine wrote: $(sprint(showerror, exception))";
+                         hint="Turn the last features off one by one to find the feature that makes this shape."))
+    end
     catalog = boundary_faces(step_shape(model))
     diagonal_mm = sqrt(sum(abs2, report.upper_mm .- report.lower_mm))
     if length(catalog.faces) != length(report.faces)

@@ -1,46 +1,19 @@
-// 패널 "조건": 형상에서 해석 케이스를 만들고, 재질과 조건을 정한다. 값은 모두 케이스 파일에 적는다.
+// 패널 "조건": 재질과 조건을 정한다. 값은 모두 케이스 파일에 적는다. 형상만 열었으면 new_analysis.js로 해석을 만든다.
 // 해석마다 다른 조건은 structure_conditions.js, heat_conditions.js, flow_conditions.js에 있다.
 
 import { call } from '../operations.js';
 import { make, refill } from '../dom.js';
 import { button, group, numberInput, numberRow, weak } from '../condition_cards.js';
+import { canRemoveFeatures, featureSettings } from '../small_features.js';
+import { analysisStart } from '../new_analysis.js';
 import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
 
 export function show(body, app) {
   const substances = { material: [], fluid: [] };
   call('material_list').then((found) => { substances.material = found.materials; draw(); }, (error) => app.fail(error));
   call('fluid_list').then((found) => { substances.fluid = found.fluids; draw(); }, (error) => app.fail(error));
-  const file = app.case;
+  const file = app.case, start = analysisStart(app);
   const drawSections = Object.fromEntries(Object.entries(ANALYSES).map(([solver, analysis]) => [solver, analysis.sections(app, () => draw())]));
-
-  // ---- 케이스 만들기 ----
-
-  function drawStart() {
-    const path = app.shape.path, stem = path.split('/').at(-1).replace(/\.[^.]*$/, '');
-    if (path.toLowerCase().endsWith('.toml')) return [weak('이 파일은 해석 케이스가 아닙니다. STEP이나 STL 파일을 여십시오.')];
-    if (app.shape.shapes.some((shape) => new Set(shape.faces.map((face) => face.solid)).size > 1)) return [weak('입체가 여럿인 파일입니다. 화면에서는 아직 입체 하나의 해석만 만듭니다.')];
-    const name = make('input', { type: 'text', value: `${stem}_해석`, maxLength: 60, className: 'grow', 'aria-label': '해석의 이름' });
-    const choices = Object.entries(ANALYSES).map(([solver, { title, about }]) => make('div', { className: 'row keep' }, make('span', { className: 'grow' }, about),
-      button(`${title} 만들기`, () => create(path, name.value.trim() || stem, solver), { className: 'main' })));
-    return [weak('이 부품에서 무엇을 알고 싶은지 고르십시오.'), make('label', { className: 'row keep' }, '이름', name), ...choices];
-  }
-
-  async function create(shapePath, name, solver) {
-    const plain = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '_'), quoted = JSON.stringify;
-    const key = shapePath.toLowerCase().endsWith('.stl') ? 'stl' : 'step';
-    const text = `[case]\nname = ${quoted(name)}\nsolver = "${solver}"\n\n[geometry]\n${key} = ${quoted(shapePath)}\n${key === 'stl' ? 'stl_scale = 1.0   # STL을 mm로 썼으면 0.001\n' : ''}`;
-    for (let number = 1; number < 100; number++) {
-      const path = `cases/${plain}${number > 1 ? `-${number}` : ''}.toml`;
-      try {
-        await call('case_create', { path, text, author: 'gui' });
-        await app.open(path);
-        app.tell('files');
-        return;
-      } catch (error) {
-        if (error.code !== 'already_exists') return app.fail(error);
-      }
-    }
-  }
 
   // ---- 재질이나 유체 ----
 
@@ -83,10 +56,14 @@ export function show(body, app) {
 
   function draw() {
     if (!app.shape) return refill(body, weak('먼저 부품을 여십시오.'));
-    if (!file.data) return refill(body, ...drawStart());
+    if (!file.data) {
+      if (app.shape.path.toLowerCase().endsWith('.toml')) return refill(body, weak('이 파일은 해석 케이스가 아닙니다. STEP이나 STL 파일을 여십시오.'));
+      start.show(app.shape.path);
+      return refill(body, start.element);
+    }
     const analysis = analysisOf(app);
     if (!analysis) return refill(body, weak(`이 케이스의 해석 (${file.solver})은 아직 화면에서 고치지 못합니다. 파일을 직접 고치거나 에이전트에게 맡기면 화면이 따라 바뀝니다.`));
-    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections[file.solver]());
+    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections[file.solver](), canRemoveFeatures(app) ? featureSettings(app) : null);
   }
 
   app.on('shape', draw);

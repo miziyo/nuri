@@ -4,16 +4,26 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312d PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312h PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
 - Electrical 237/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
   benchmark 칸이 빈 행 (50개).
-- 마지막 묶음 312d: `fully_differential_op_amp.jl` (PC 보고 식, Simscape 6사례 통과). 5사례 (G1b, G1d, G2b, G2c, G4)는
-  NuriODE BDF 첫 걸음 문제 (공통, "시간에 따라 변하는 1D-3D 잇기" 스레드가 고침) 대기. 고쳐지면
-  `benchmarks/lib_electrical/fully_differential_op_amp_pending.jl`을 돌려 통과 사례를 `FD_COMPARED_CASES`로 옮기고 그 파일을 지운다.
-- 다음 작업 312e: 정확도 점검 스레드가 찾은 반도체 식 차이 19건 (docs/problems/171-pc-semiconductor-comparison.md,
-  브랜치 claude/project-thread-3vghyk 커밋 06b2aee9의 CSV·스크립트도 함께 병합). SRM처럼 Simscape 방식을 기본, 예전 방식은 선택지.
+- 마지막 묶음 312h (docs/tasks/312h-electrical-machines-lines-latch-simscape-fixes.md): 173 ④ 24~29번과 D Latch를 Simscape
+  방식 기본 + 예전 방식 키워드로 고침 (키워드 표는 작업 문서). 동기기 Model 2.1·GENTPJ와 단상 유도기 벤치가 Simscape 기록을
+  읽어 1e-5로 판정한다. 3상 선로 S1 C1은 0.013 µF/km. 176 Delta-Connected Load 병렬 RC 기생 r은 묶음 앞 직렬
+  (`RLCBranch` 공통이라 Wye·RLC (Three-Phase)도 같음, 이 둘은 Simscape 기록 없음).
+  남은 차이 (CSV 안 넣음): 고조파 필터 S1·N1·D1·H1 1e-4 (기생 값 추정), S-R Latch S4, D Flip-Flop S1·S2.
+- 앞 묶음 312g: 173 ①~③ 1~23번 (작업 문서 docs/tasks/312g). 남은 차이: Accelerometer (회로망에 속도 미분 없음),
+  Piezo Bender B1 1e-3.
+- 다음 작업 312i 후보:
+  1. S-R Latch S4: 연속 부분 (R ≤ V_IL이면 출력이 f(S)를 지연으로 따라감)은 기록과 맞다. 잡히는 순간의 규칙만 모른다
+     (두 사건 v_Q 2.08 V·2.13 V, f(S) 0.44·0.59). PC에 내부 신호 탐침 (S를 계단·경사로 바꿔 잡히는 v_Q, f(S) 측정)을
+     요청할 것. CSV는 점검 브랜치 claude/project-thread-3vghyk 커밋 283e215 (S1, S2, S4).
+  2. D Flip-Flop 클록 전환점 (173 15번): 같은 탐침으로 클록 하강·상승 전환점과 D 전압의 관계를 잴 것.
+  3. 아래 "그다음 후보" 블록.
+- 앞 묶음 312e·312f (PR #261): 반도체 13가지 (171), 배터리 (172). SPICE MOS Simscape 비교는 벌크 전류 행 분모 하한 1e-10 A.
+  냉각판 Simscape 비교는 t = 0 기록을 뺌 (공통 PipeTL이 압축성을 끌 수 없음).
 - 앞 묶음 312b·312c:
   - 312b `induction_machine_single_phase.jl` (`InductionMachineSinglePhase`, `winding_type` 4가지, 기동 가지 끊김은 상승 감시
     함수 1개 + 잠긴 모드). Simscape 측정은 아직 요청 안 함.
@@ -24,14 +34,14 @@
   Thyristor·N/P LDMOS (일부만 식별). 차동 Op-Amp는 312d에서 만듦.
 - PC 원격 세션이 실제로 푸시하는 브랜치 이름은 claude/project-thread-r267gv (요청 이름과 다름). 커밋을 병합한 뒤 PC PR은
   주석을 달고 닫는다.
-- 다음 PC 요청 후보 (한 번에 묶어서): Model 1.0, Model 2.1, GENTPJ, Induction Machine (Single-Phase) Simscape 기록,
+- 다음 PC 요청 후보 (한 번에 묶어서): S-R Latch·D Flip-Flop 탐침 (위), Model 1.0 Simscape 기록,
   Six-Phase 계자 pu 기준, Field Circuit, Thyristor·LDMOS 추가 탐침.
 - 312a: `synchronous_machines_subtransient.jl` (Model 2.1, GENTPJ). 고정자 전류가 단자 전압의 대수식이라 `LocalDual`로
   흐름 야코비안을 만든다 (같은 꼴 부품의 본보기).
 - 311y (식은 docs/tasks/311y): Round Rotor·Salient Pole은 pu 자속 상태 (`EEWoundSynchronousMachine`, 계자 기준
   i_fd,b = L_adu I_fd0), Model 1.0은 SI 전류 상태 + 관성.
   주의: 정확도 비교 점검 스레드가 기존 전동기·반도체 Simscape 비교를 맡는다. 겹치지 않게 한다.
-- 다음 작업 번호 312e (위). 그다음 후보: 위 PC 보고 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
+- 다음 작업 번호 312i (위). 그다음 후보: 위 PC 보고 블록, Synchronous Machine (Six-Phase) (문서 식 있음, 계자 pu 기준만 PC 확인),
   Field Circuit, Simplified Synchronous Machine Measurement, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를
   1차 지연 2πT로, 출력 v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
   Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),

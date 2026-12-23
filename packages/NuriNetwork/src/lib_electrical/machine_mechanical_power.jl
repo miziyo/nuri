@@ -8,7 +8,7 @@
                            input_unit=:si, peak_torque_ratio=2, inertia=:constant, inertia_constant_s=3.525,
                            inertia_kg_m2=27548, damping=:per_unit, damping_pu=0.01, damping_N_m_s_rad=39.0509,
                            initialization=:electrical, initial_electrical_frequency_Hz=60,
-                           initial_mechanical_frequency_Hz=60)
+                           initial_mechanical_frequency_Hz=60, block_negative_power=true)
 
 기계 축에 기계 전력을 넣거나 빼는 블록이다. 포트 (R, C)는 회전 기계 포트, 입력 1은 전력 P [W] (`input_unit=:si`) 또는
 [pu] (`:per_unit`, P = pu S_rated)다. 상태는 상대 각속도 ω = ω_R − ω_C, 내부 미지수는 축 토크 τ (R → C)다.
@@ -17,6 +17,9 @@
     J = 2 H S_rated/ω_base² (`inertia=:constant`) 또는 주어진 J,   D = D_pu D_base 또는 주어진 D
     T_m = s P/ω  (|P| < T_pk |ω|),  아니면 s T_pk sign(P) sign(ω)  (ω = 0이면 sign(ω) = 1)
     J dω/dt = T_m − D ω + τ
+
+`block_negative_power=true` (기본, Simscape, docs/problems/173 22번)면 P < 0일 때 T_m = 0이다 (관례와 상관없다).
+`false`면 예전처럼 음수 전력도 토크로 바꾼다.
 
 s는 발전기 관례 (입력 = 기계로 들어가는 전력) +1, 전동기 관례 (입력 = 기계가 내는 전력) −1이다. 처음 속도는
 2π f_e/N (`initialization=:electrical`) 또는 2π f_m (`:mechanical`)이다.
@@ -28,13 +31,14 @@ struct MachineMechanicalPower <: Component
     inertia_kg_m2::Float64
     damping_N_m_s_rad::Float64
     initial_speed_rad_s::Float64
+    block_negative_power::Bool
 end
 
 function MachineMechanicalPower(; convention=:generator, rated_power_VA=555e6, rated_frequency_Hz=60, pole_pairs=1,
                                 input_unit=:si, peak_torque_ratio=2, inertia=:constant, inertia_constant_s=3.525,
                                 inertia_kg_m2=27548, damping=:per_unit, damping_pu=0.01, damping_N_m_s_rad=39.0509,
                                 initialization=:electrical, initial_electrical_frequency_Hz=60,
-                                initial_mechanical_frequency_Hz=60)
+                                initial_mechanical_frequency_Hz=60, block_negative_power=true)
     if convention === :generator
         convention_sign = 1.0
     elseif convention === :motor
@@ -79,7 +83,7 @@ function MachineMechanicalPower(; convention=:generator, rated_power_VA=555e6, r
     end
     peak_torque_N_m = ee_positive_parameter(peak_torque_ratio, :peak_torque_ratio) * base_torque_N_m
     return MachineMechanicalPower(convention_sign, input_scale_W, peak_torque_N_m, inertia_kg_m2, damping_N_m_s_rad,
-        initial_speed_rad_s)
+        initial_speed_rad_s, Bool(block_negative_power))
 end
 
 port_domains(::MachineMechanicalPower) = (MechanicalRotational, MechanicalRotational)
@@ -94,6 +98,9 @@ initial_states(component::MachineMechanicalPower) = [component.initial_speed_rad
 전력 P [W]와 속도 ω [rad/s]에서 관성에 거는 토크 T_m = s P/ω [N·m]다. |P/ω| ≥ T_pk이면 s T_pk sign(P) sign(ω)다.
 """
 function machine_mechanical_torque_N_m(component::MachineMechanicalPower, power_W, speed_rad_s)
+    if component.block_negative_power && power_W < 0
+        return 0.0
+    end
     peak_N_m = component.peak_torque_N_m
     if abs(power_W) < peak_N_m * abs(speed_rad_s)
         return component.convention_sign * power_W / speed_rad_s

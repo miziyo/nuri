@@ -264,7 +264,7 @@ function hanging_node_weights(mesh::SolidMesh)
         key = mesh.elements[element]
         step = 2^(mesh.max_level - key.level)
         reference = position ./ step .- 2 .* (key.i, key.j, key.k) .- 1
-        values, _ = q2_shape(reference[1], reference[2], reference[3], 1.0)
+        values = q2_values(reference)
         direct[node] = [(mesh.nodes[a, element], values[a]) for a in 1:Q2_NODE_COUNT if values[a] != 0]
     end
     # 큰 요소의 절점은 더 큰 요소에만 걸릴 수 있으므로 되풀이가 끝난다.

@@ -1,0 +1,208 @@
+# 튜토리얼 도면: Too Tall Toby, SM Hanger (23-02-02). 정답 질량 1028 g ± 10 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 판금 기능이 없어서 굽은 단면을 돌출하고 자른다. 오른쪽 반을 만들어 비춘다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/sm_hanger.toml
+
+[model]
+name = "sm_hanger"
+
+[parameters]
+t = "4 mm"
+high = "65 mm"
+half = "85 mm"
+corner = "high * cos(30) - half * sin(30)"      # 다리 면의 세로 좌표에서 위쪽 꼭짓점
+leg = "high / sin(60)"         # 꼭짓점 사이의 다리 길이
+start = "8 mm / tan(60)"              # 굽힘이 끝나는 자리
+wide = "40 mm + (leg - start) * tan(13)"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "2 * wide"
+lines = [
+  { id = "top", to = ["half", "high"] },
+  { id = "leg", to = ["half + high / tan(60)", 0] },
+  { id = "foot", to = ["half", 0] },
+  { id = "tip", to = ["half", "t"] },
+  { id = "foot_in", to = ["half + (high - t) / tan(60) - 2 * t / tan(60)", "t"] },
+  { id = "leg_in", to = ["half + t / tan(60) - 2 * t / tan(60)", "high - t"] },
+  { id = "under", to = [0, "high - t"] },
+  { id = "middle", to = [0, "high"] },
+]
+
+[[feature]]
+id = "bend_in"
+type = "fillet"
+between = [["body.side.under", "body.side.leg_in"], ["body.side.leg_in", "body.side.foot_in"]]
+radius = "t"
+
+[[feature]]
+id = "bend_out"
+type = "fillet"
+between = [["body.side.top", "body.side.leg"], ["body.side.leg", "body.side.foot"]]
+radius = "2 * t"
+
+[[feature]]
+id = "tip"
+type = "fillet"
+between = [["body.side.tip", "body.start"], ["body.side.tip", "body.end"]]
+radius = "7 mm"
+
+[[feature]]
+id = "narrow"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "58 mm"
+rectangle = { corner = ["-1 mm", "40 mm"], size = ["100 mm", "30 mm"] }
+distance = "20 mm"
+
+[[feature]]
+id = "taper"
+type = "extrude"
+operation = "cut"
+face = "body.side.leg"
+distance = "t"
+lines = [
+  { id = "straight", to = ["40 mm", "corner - start"] },
+  { id = "slant", to = ["wide", "corner - leg"] },
+  { id = "a", to = ["wide + 10 mm", "corner - leg"] },
+  { id = "b", to = ["wide + 10 mm", "corner + 10 mm"] },
+  { id = "c", to = ["40 mm", "corner + 10 mm"] },
+]
+
+[[feature]]
+id = "far_side"
+type = "mirror"
+features = ["narrow", "taper"]
+plane = "xz"
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "t"
+distance = "high"
+lines = [
+  { id = "low", to = ["140 mm", "-10 mm"] },
+  { id = "end", to = ["140 mm", "10 mm"] },
+  { id = "up", to = ["77 mm", "10 mm"] },
+  { id = "round", to = ["77 mm", "-10 mm"], through = ["67 mm", 0] },
+]
+
+[[feature]]
+id = "notch"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "t"
+lines = [
+  { id = "low", to = ["140 mm", "-10 mm"] },
+  { id = "end", to = ["140 mm", "10 mm"] },
+  { id = "up", to = ["103 mm", "10 mm"] },
+  { id = "round", to = ["103 mm", "-10 mm"], through = ["93 mm", 0] },
+]
+
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "high - t"
+rectangle = { corner = ["20 mm", "-15 mm"], size = ["30 mm", "30 mm"] }
+distance = "t"
+
+[[feature]]
+id = "window_round"
+type = "fillet"
+between = [["window.side.right", "window.side.top"], ["window.side.right", "window.side.bottom"]]
+radius = "7 mm"
+
+[[feature]]
+id = "tab"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "26 mm"
+[feature.sketch]
+points = { a = ["20 mm", "61 mm"], b = ["28 mm", "69 mm"], c = ["28 mm", "88 mm"], d = ["24 mm", "88 mm"], e = ["24 mm", "69 mm"], f = ["20 mm", "65 mm"], m = ["20 mm", "69 mm"], g = ["15 mm", "65 mm"], h = ["15 mm", "61 mm"] }
+edges = [
+  { id = "outer", from = "a", to = "b", center = "m" },
+  { id = "out", from = "b", to = "c" },
+  { id = "crown", from = "c", to = "d" },
+  { id = "in", from = "d", to = "e" },
+  { id = "inner", from = "f", to = "e", center = "m" },
+  { id = "over", from = "f", to = "g" },
+  { id = "back", from = "g", to = "h" },
+  { id = "under", from = "h", to = "a" },
+]
+
+[[feature]]
+id = "tab_round"
+type = "fillet"
+between = [["tab.side.crown", "tab.start"], ["tab.side.crown", "tab.end"]]
+radius = "5 mm"
+
+[[feature]]
+id = "eye"
+type = "hole"
+face = "tab.side.out"
+at = [[0, "80 mm"]]
+diameter = "10 mm"
+depth = "t"
+
+[[feature]]
+id = "skirt"
+type = "extrude"
+plane = "yz"
+distance = "55 mm"
+[feature.sketch]
+points = { a = ["35 mm", "61 mm"], b = ["40 mm", "61 mm"], c = ["43.9 mm", "58 mm"], d = ["48 mm", "43.6 mm"], e = ["51.6 mm", "44.6 mm"], f = ["47.7 mm", "59 mm"], g = ["40 mm", "65 mm"], h = ["35 mm", "65 mm"], m = ["40 mm", "57 mm"] }
+edges = [
+  { id = "under", from = "a", to = "b" },
+  { id = "bend_in", from = "c", to = "b", center = "m" },
+  { id = "inside", from = "c", to = "d" },
+  { id = "tip", from = "d", to = "e" },
+  { id = "outside", from = "e", to = "f" },
+  { id = "bend_out", from = "f", to = "g", center = "m" },
+  { id = "over", from = "g", to = "h" },
+  { id = "back", from = "h", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "fixed", of = ["b"] },
+  { rule = "fixed", of = ["g"] },
+  { rule = "fixed", of = ["h"] },
+  { rule = "fixed", of = ["m"] },
+  { rule = "tangent", of = ["bend_in", "inside"] },
+  { rule = "tangent", of = ["bend_out", "outside"] },
+  { rule = "angle", of = ["under", "inside"], value = 75 },
+  { rule = "parallel", of = ["inside", "outside"] },
+  { rule = "perpendicular", of = ["inside", "tip"] },
+  { rule = "length", of = ["outside"], value = "15 mm" },
+]
+
+[[feature]]
+id = "skirt_round"
+type = "fillet"
+between = [["skirt.side.tip", "skirt.end"]]
+radius = "7 mm"
+
+[[feature]]
+id = "skirt_far"
+type = "mirror"
+features = ["skirt"]
+plane = "xz"
+
+[[feature]]
+id = "skirt_round_far"
+type = "fillet"
+between = [["skirt_far.skirt.side.tip", "skirt_far.skirt.end"]]
+radius = "7 mm"
+
+[[feature]]
+id = "other"
+type = "mirror"
+plane = "yz"

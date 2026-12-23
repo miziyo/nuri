@@ -22,15 +22,17 @@ const FACE_SHIFT_FRACTION = 1e-7
 const FACE_SIDE_FRACTION = 1e-6
 
 """
-    face_quadrature(mesh, selector::CadFaceSelector; max_depth=6) -> FaceQuadrature
+    face_quadrature(mesh, selector::CadFaceSelector; max_depth=6, is_untouched=false) -> FaceQuadrature
 
 고른 면의 삼각형을 요소마다 잘라 적분점을 놓는다. 넓이와 법선은 삼각형의 것이다.
 
 - 풀 형상에 남아 있는 부분만 쓴다. 점 p의 바로 뒤 p − δn이 형상 안이고 바로 앞 p + δn이 밖이어야 한다.
   일부만 남은 조각은 `max_depth`번까지 4개로 나눈다.
+- `is_untouched`: 풀 형상이 CAD 형상에서 작은 특징만 지운 것이고, 지운 특징이 고른 면에 닿지 않으면 참이다. 그러면 면이 그대로 남아 있으므로
+  CAD 형상을 그대로 푸는 것처럼 조각을 확인하지 않는다 (확인은 요소를 나눈 격자에서 풀이보다 오래 걸린다).
 - 큰 조각은 총차수 8까지 정확한 규칙을 쓴다 (평면에서 벌칙 항 N_a N_b가 정확함). 작은 조각은 낮은 차수를 쓴다.
 """
-function face_quadrature(mesh::SolidMesh, selector::CadFaceSelector; max_depth::Integer=6)
+function face_quadrature(mesh::SolidMesh, selector::CadFaceSelector; max_depth::Integer=6, is_untouched::Bool=false)
     # 형상 안쪽으로 옮기는 거리와 앞뒤를 보는 거리는 가장 작은 요소에 맞춘다.
     h = smallest_element_size(mesh)
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
@@ -40,7 +42,7 @@ function face_quadrature(mesh::SolidMesh, selector::CadFaceSelector; max_depth::
     end
     catalog = selector.region.catalog
     # 형상이 STEP·STL 하나뿐이면 조각이 작은 구멍을 품을 수 없으므로 미리 나누지 않는다.
-    whole_surface = mesh.shape === catalog.shape && catalog.shape isa Union{StepSolid, PlacedSolid, TriangleMesh}
+    whole_surface = (is_untouched || mesh.shape === catalog.shape) && catalog.shape isa Union{StepSolid, PlacedSolid, TriangleMesh}
     first_size_m = whole_surface ? Inf : h / 8
     if whole_surface && !(catalog.shape isa TriangleMesh)
         # STEP 입체 하나의 닫힌 표면은 모두 형상의 경계다. 조각마다 앞뒤를 확인하지 않는다 (`nothing`).
@@ -202,7 +204,7 @@ function add_surface_piece!(result::FaceQuadrature, mesh::SolidMesh, element, po
                 continue
             end
             point = add3(triangle_point(piece, u, v * (1 - u)), shift)
-            values, _ = q2_shape(physical_to_reference(mesh, element, point)..., h)
+            values = collect(q2_values(physical_to_reference(mesh, element, point)))
             push!(result.element_positions, position)
             push!(result.weights_m2, weight)
             push!(result.normals, normal)

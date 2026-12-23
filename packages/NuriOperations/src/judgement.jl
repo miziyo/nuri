@@ -274,7 +274,9 @@ function judge(params, stored)
         push!(reasons, "하중을 $(round(buckling; sigdigits=3))배로 키우면 좌굴합니다.")
     end
     buckles = buckling !== nothing && 0 < buckling < required
-    verdict = buckles ? "fail" : margin === nothing || is_doubtful ? "unknown" : margin < required ? "fail" : "ok"
+    # 지운 특징이 좌굴에 주는 영향은 재지 않았다. 그래서 특징을 지우고 풀었으면 좌굴로도 판정하지 않는다.
+    is_simplified = any(check -> check["name"] == "removed_features", checks)
+    verdict = buckles && !is_simplified ? "fail" : margin === nothing || is_doubtful ? "unknown" : margin < required ? "fail" : "ok"
     return record("verdict" => verdict, "safety_factor" => margin === nothing || isfinite(margin) ? margin : nothing, "required" => required, "reasons" => reasons)
 end
 

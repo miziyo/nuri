@@ -18,13 +18,18 @@
     end
 
     @testset "2. 매개변수 추출" begin
-        # LED 두 점: 추출한 (I_S, N)의 곡선이 두 점을 평균으로 지난다.
+        # LED 두 점: 단자 전압에서 R_S 강하를 뺀 접합 전압으로 (I_S, N)을 구한다 (Simscape).
         led = LightEmittingDiode()
         emission = led.emission_voltage_V / thermal_voltage_V
-        @test emission ≈ ((0.9 - 1.05) / thermal_voltage_V) / (log(0.0017) - log(0.003))
+        @test emission ≈ (((0.9 - 0.0017 * 0.1) - (1.05 - 0.003 * 0.1)) / thermal_voltage_V) / (log(0.0017) - log(0.003))
+        # 예전 방식: 두 점의 전압을 접합 전압으로 본다.
+        old_led = LightEmittingDiode(; iv_points_at_terminals=false)
+        @test old_led.emission_voltage_V / thermal_voltage_V ≈
+            ((0.9 - 1.05) / thermal_voltage_V) / (log(0.0017) - log(0.003))
         # Photodiode 순방향 점: N = V₁/(U_T ln(I₁/I_S + 1)).
         photodiode = Photodiode()
-        @test photodiode.emission_voltage_V ≈ 1.3 / log(0.1 / 5e-9 + 1)
+        @test photodiode.emission_voltage_V ≈ (1.3 - 0.1 * 0.1) / log(0.1 / 5e-9 + 1)
+        @test Photodiode(; iv_points_at_terminals=false).emission_voltage_V ≈ 1.3 / log(0.1 / 5e-9 + 1)
         @test photodiode.sensitivity_m2_A_W ≈ 5e-6
         @test Photodiode(; diode_parameterization=:is_n, emission_coefficient=2).emission_voltage_V ≈ 2 * thermal_voltage_V
     end
