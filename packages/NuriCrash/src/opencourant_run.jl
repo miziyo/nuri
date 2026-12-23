@@ -189,7 +189,7 @@ function run_opencourant(solver::OpenCourant, problem::WallImpact, folder, name,
         end
         push!(engine_logs, run_engine(solver, folder, basename(settings_path), environment))
         push!(histories, read_segment_history(solver, folder, name, segment, environment, problem))
-        if histories[end].mass_velocity_m_s[end] <= STOPPED_SPEED_FRACTION * problem.speed_m_s
+        if histories[end].mass_velocity_m_s[end] <= STOPPED_SPEED_FRACTION * impact_speed(problem)
             break
         end
     end

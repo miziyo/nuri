@@ -16,7 +16,7 @@ beside_port(port::FlowPort, place, margin_m::Real) = all(d -> port.lower[d] - ma
     PortFace
 
 비스듬한 포트의 칸 면 하나. `cell`과 `axis`는 속도 면의 번호, `side`는 유체에서 바깥으로 가는 방향 (+1 또는 −1),
-`velocity`는 유입 속도 (축의 양의 방향이 양수), `open_neighbors`, `friction`, `friction_source`는 `WallCuts`와 같다.
+`velocity`는 유입 속도 (축의 양의 방향이 양수), `open_neighbors`, `friction`, `friction_source`, `diffusion_scale`은 `WallCuts`와 같다.
 """
 struct PortFace
     cell::CartesianIndex{3}
@@ -26,6 +26,7 @@ struct PortFace
     open_neighbors::UInt8
     friction::Float64
     friction_source::Float64
+    diffusion_scale::NTuple{3, Float64}
 end
 
 # 바깥 칸의 속도 면. 유입이면 `velocity`를, 압력 포트면 안쪽 면 `donor`의 값을 쓴다.
@@ -102,11 +103,11 @@ function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCut
     faces = map(candidates) do (d, position, side)
         cell = cuts.faces[d][position]
         PortFace(cell, d, side, velocity_at_face(cell, d), cuts.open_neighbors[d][position], cuts.friction[d][position],
-                 cuts.friction_source[d][position])
+                 cuts.friction_source[d][position], cuts.diffusion_scale[d][position])
     end
     remaining = WallCuts(aperture, map(d -> cuts.faces[d][kept[d]], (1, 2, 3)), map(d -> cuts.open_neighbors[d][kept[d]], (1, 2, 3)),
                          map(d -> cuts.friction[d][kept[d]], (1, 2, 3)), map(d -> cuts.friction_source[d][kept[d]], (1, 2, 3)),
-                         cuts.distance)
+                         map(d -> cuts.diffusion_scale[d][kept[d]], (1, 2, 3)), cuts.distance)
     solved = map(Set, remaining.faces)
     ghosts = map(ghost_places) do (cell, d)
         donor = is_inflow(port) ? cell : ghost_donor(grid, port, solved[d], cell, d)
@@ -271,7 +272,7 @@ slanted_slope(face::PortFace, field, port_value::Real, h::Float64) = 2 * face.si
 function advance_port!(simulation::InternalFlowSimulation, opening::SlantedOpening, result, dt::Real)
     u, h, nu = simulation.u, simulation.grid.h, simulation.nu
     for face in opening.faces
-        force = open_acceleration(simulation.scheme, u, face.cell, face.axis, h, nu, array_size(simulation.grid), face.open_neighbors) +
+        force = open_acceleration(simulation.scheme, u, face.cell, face.axis, h, nu, array_size(simulation.grid), face.open_neighbors, face.diffusion_scale) +
                 nu * face.friction_source / h^2 - slanted_slope(face, simulation.pressure, opening.boundary_pressure, h)
         result[face.cell, face.axis] = (u[face.cell, face.axis] + dt * force) / (1 + dt * nu * face.friction / h^2)
     end

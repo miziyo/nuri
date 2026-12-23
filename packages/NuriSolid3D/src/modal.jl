@@ -90,12 +90,20 @@ function assemble_volume_matrix(problem::SolidProblem, coefficient::Real)
     return mass
 end
 
+check_loaded_state(::SolidSystem, ::Nothing) = nothing
+
+function check_loaded_state(problem::SolidSystem, loaded_state::SolidSolution)
+    if problem isa SolidAssembly || !is_same_structure(problem, loaded_state.problem)
+        throw(ArgumentError("loaded_state must be a static solution of the same mesh, material and supports (one part)"))
+    end
+end
+
 """
     solve_modes(problem; mode_count=6, loaded_state=nothing, solver=MultifrontalLDLT()) -> ModalResult
 
 `problem`은 부품 하나 (`SolidProblem`) 또는 이은 부품들 (`SolidAssembly`)이다. 고유 진동 문제 K φ = ω² M φ를 풀어 가장 낮은 진동수 `mode_count`개를 구한다 (강체 모드는 따로 센다).
 
-`loaded_state`에 같은 문제의 정적 해 (`SolidSolution`)를 주면, 그 변형 상태의 접선 강성 K_T(u)를 K로 쓴다.
+`loaded_state`에 같은 구조의 정적 해 (`SolidSolution`, 하중은 달라도 된다)를 주면, 그 변형 상태의 접선 강성 K_T(u)를 K로 쓴다.
 하중이 만든 응력이 진동수를 바꾸는 효과다. 누르는 하중이 좌굴 하중을 넘으면 `ArgumentError`를 던진다.
 
 방향 d의 유효 질량 비율은 (φᵀ M r_d)² / (φᵀ M φ · m)이다. r_d는 모든 절점이 d로 1만큼 움직이는 벡터, m은 전체 질량이다.
@@ -109,9 +117,7 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
     if any(material -> material.density_kg_m3 <= 0, materials)
         throw(ArgumentError("vibration analysis needs a positive material density (kg/m^3)"))
     end
-    if loaded_state !== nothing && loaded_state.problem !== problem
-        throw(ArgumentError("loaded_state must be a static solution of the same problem"))
-    end
+    check_loaded_state(problem, loaded_state)
     free_map = free_dof_map(problem)
     u = loaded_state === nothing ? zeros(dof_count(problem)) : loaded_state.u
     stiffness = free_stiffness(problem, u, loaded_state !== nothing, free_map)

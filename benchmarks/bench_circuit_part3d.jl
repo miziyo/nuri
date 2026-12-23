@@ -32,15 +32,16 @@ pump(nodes) = component("pump", "pressure_source_tl", nodes; source_type="consta
 tank(name, node) = component(name, "reservoir_tl", [node]; reservoir_temperature=INLET_K, area=AREA)
 part(nodes) = component("part", "external_part_tl", nodes; area=AREA)
 
-function case_params(components, heat, cells; velocity, temperature=INLET_K, reference="auto")
+function case_params(components, heat, cells; velocity, temperature=INLET_K, reference="auto", tolerance=1e-3, step_tolerance="auto")
     ports = Any[Dict{String, Any}("name" => "in", "type" => "inflow", "faces" => [3], "velocity" => velocity, "temperature" => temperature),
                 Dict{String, Any}("name" => "out", "type" => "pressure", "faces" => [2])]
-    flow = Dict{String, Any}("geometry" => Dict{String, Any}("step" => joinpath("examples", "step", "narrow_pipe.step")), "port" => ports,
+    flow = Dict{String, Any}("geometry" => Dict{String, Any}("step" => joinpath("examples", "step", "narrow_pipe.step"),
+                                                                "step_tolerance" => step_tolerance), "port" => ports,
                              "heat" => Any[merge(Dict{String, Any}("faces" => [1]), heat)],
                              "grid" => Dict{String, Any}("type" => "uniform", "cell_size" => DIAMETER / cells))
     block = Dict{String, Any}("name" => "net", "type" => "physical_network", "component" => components)
     return Dict{String, Any}("circuit" => Dict{String, Any}("block" => Any[block]), "part" => Dict{String, Any}("flow" => flow),
-                             "coupling" => Dict{String, Any}("reference_temperature" => reference))
+                             "coupling" => Dict{String, Any}("reference_temperature" => reference, "tolerance" => tolerance))
 end
 
 run_case(params) = run_circuit_part_case(params; base_directory=joinpath(@__DIR__, ".."))
@@ -56,7 +57,9 @@ closed_circuit(cells; options...) = case_params(
         component("ambient", "temperature_source", ["ambient"]; temperature=INLET_K)],
     Dict{String, Any}("kind" => "convection", "h" => 2000.0, "ambient" => 320.0), cells; options...)
 
-const RESOLUTIONS = (8, 12, 18)
+# 홀수를 쓴다. 관의 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 짝수 (8, 12, 18)는 오차가 0.1 %보다 작아 차수를 잴 수 없다 (작업 133).
+# 되풀이를 멈추는 한계 (0.1 %)와 원을 다각형으로 바꾼 오차 (0.1 %)도 유동의 오차와 비슷하므로 K1에서는 둘 다 줄인다.
+const RESOLUTIONS = (7, 11, 17)
 
 @testset "128. 1D 회로와 3D 부품" begin
     exact_flow = PUMP_PA * DENSITY * pi * DIAMETER^4 / (128 * VISCOSITY * 2 * PIPE_LENGTH)
@@ -64,7 +67,7 @@ const RESOLUTIONS = (8, 12, 18)
         flow_errors, rise_errors = Float64[], Float64[]
         local result
         for cells in RESOLUTIONS
-            seconds = @elapsed result = run_case(open_circuit(cells; velocity=0.03))
+            seconds = @elapsed result = run_case(open_circuit(cells; velocity=0.03, tolerance=1e-4, step_tolerance=1e-7))
             state = last(result.history).circuit
             push!(flow_errors, state.mass_flow_kg_s / exact_flow - 1)
             heat = last(result.history).part.heat_W
