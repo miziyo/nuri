@@ -189,6 +189,7 @@
 - 내부 유동과 고체의 열전도를 이어 푼다 (작업 126, 솔버 `conjugate_heat3d`). `[flow]`는 `flow3d`, `[solid]`는 `heat3d_steady`와 같은 표다. 닿는 면은 저절로 찾는다. 예: `examples/coupling3d/cooling_plate.toml`. 코드: `packages/NuriCoupling3D`, `packages/NuriHeat3D/src/surface_exchange.jl`.
 - 1D 회로와 3D 부품 하나를 이은 정상 상태를 푼다 (작업 128, 솔버 `circuit_part3d`). `[circuit]`은 `system`, `[part.flow]`는 `flow3d`, `[part.solid]`는 `heat3d_steady`와 같은 표다. 회로에서 3D로 풀 자리는 `type = "external_part_tl"`로 적는다. 예: `examples/coupling3d/cooling_circuit.toml`. 코드: `circuit_part.jl` (번갈아 풀기, 1D 정상 상태), `circuit_part_case.jl` (케이스), NuriNetwork의 `thermal_liquid_external_part.jl` (1D 부품).
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
+- 재료가 10 %보다 적게 든 요소의 응력은 재료가 많은 이웃 요소에서 잰다 (`stress_source_elements`, 작업 103j). 둥글기의 얇은 끝에서 최대 응력이 튀던 문제를 고쳤다.
 
 다음 작업 (이 순서를 추천한다):
 
@@ -276,6 +277,7 @@
 
 - 공진에서는 고유 진동수가 0.03 %만 달라도 복소 변위가 약 1.6 % 바뀐다 (감쇠비 0.02). 다른 코드와 비교할 때는 크기 |u|도 함께 본다.
 - 응답의 하중은 흔들리는 크기다. `[body] gravity`도 `steady = true`가 없으면 흔들린다고 본다.
+- 재료가 적은 요소는 변위는 맞지만 기울기 (응력)는 믿을 수 없다. 응력을 새로 재는 코드를 쓰면 `element_stress_peaks`를 거친다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.

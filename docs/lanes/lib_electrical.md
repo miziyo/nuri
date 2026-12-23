@@ -4,21 +4,32 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311w (Nonlinear Inductor·Transformer Smooth·히스테리시스) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311x (3상 변압기 포화, H-Bridge, Average-Value VSC 3상) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 227/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (60개).
-- 마지막 묶음 311w: 310g `NonlinearInductor`에 Smooth 보간 (`interpolation=:smooth`, makima, 표 밖은 끝 마디 기울기)과
+- Electrical 229/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (58개).
+- 마지막 묶음 311x (식은 docs/tasks/311x, PC 측정 스크립트 `lib_electrical_311x_probe.m`):
+  - 3상 변압기 (311p·311q) `saturation=true`: 다리 R = n₁²/L_m 자리를 φ–i 표 (pu 기준 i_b = √2 (S/3)/V_w1, φ_b = √2 V_w1/(ω n₁))로.
+    R_m이 있으면 포화 다리 + 맴돌이 고리를 자속 상태 부품 `EESaturableEddyLimb`로 묶는다 (기자력 미지수 `NonlinearReluctance`는
+    표 꺾임에서 Newton 실패). 5다리 귀환 다리도 포화.
+  - `h_bridge.jl` (`HBridge`): 모드 비트 (PWM 켜짐, 역방향, 제동)와 양방향 감시 함수 3개. 환류 막힘은 v 부호로 고르는 G_off.
+  - `average_value_vsc.jl` (`AverageValueVoltageSourceConverterThreePhase`): 내부 미지수 j_a, j_b, j_c, v_0.
+    주의: 중성점 누설 1e-6 S (Simscape)는 v_0 = Σj/G₀ 반올림 잡음 때문에 회로망 Newton (걸음 ≤ 1e-12 |z|)이 수렴하지 않아
+    기본 1e-5 S로 둔다 (Simscape와 상대 1e-5 차이). 아주 작은 컨덕턴스로 내부 전압을 정하는 식은 이 문제를 만든다.
+- 다음 작업 번호 311y. 남은 후보: H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를 1차 지연 2πT로, 출력
+  v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
+  Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),
+  Magnetic Core (자기 영역 Jiles-Atherton: mmf 시간 미분이 필요해 공통 지원이 먼저), 문서 식 없는 블록의 PC 블랙박스 측정
+  (Fully Differential Op-Amp, Simplified Generator, DC-DC Converter).
+- 앞 묶음 311w: 310g `NonlinearInductor`에 Smooth 보간 (`interpolation=:smooth`, makima, 표 밖은 끝 마디 기울기)과
   Jiles-Atherton 히스테리시스 (`parameterization=:hysteresis`, 상태 H, M)를 더했다. 311v 변압기도 같은 키워드로 쓴다.
   PC Simscape 기록과 5e-7~7e-6로 맞음 (docs/tasks/311w). 블록 수는 그대로.
 - 앞 묶음 311v: `nonlinear_transformers.jl` (`NonlinearTransformer`, `ThreeWindingNonlinearTransformer`, 합성).
   자화 가지는 310g `NonlinearInductor` (R_m 병렬, 1차 쪽), 권선 직렬은 R + (L ∥ G). 회로 연결은 PC 측정
   (`lib_electrical_nonlinear_transformer_probe.m`)으로 정했다 (docs/tasks/311v). 열린 권선은 L·G ≈ 1e-13 s라 BDF만 쓴다.
-- 다음 작업 번호 311x. 다음 할 일 후보: 3상 변압기 (311p·311q) 포화 선택지 (자화 가지에 `NonlinearInductor`를
-  같은 식으로 넣을 수 있는지 PC 측정 먼저), 문서 식 없는 블록의 PC 블랙박스 측정 (Fully Differential Op-Amp,
-  Simplified Generator, DC-DC Converter 행동 모델). 측정 요청은 PC 원격 세션에 start_remote_control instructions로 보내고
-  PC가 claude/pc-electrical-<작업> 브랜치에 스크립트·CSV를 올리면 그 커밋을 병합해 비교한다.
+- PC 측정 요청은 PC 원격 세션에 start_remote_control instructions로 보내고, PC가 claude/pc-electrical-<작업> 브랜치에
+  스크립트·CSV를 올리면 그 커밋을 병합해 비교한다.
 - 앞 묶음 311t·311u: `tap_changing_transformer.jl` (`TapChangingTransformer`, 단상, 제어 입력, 모드 = 탭 − 최소 탭,
   상승 감시 함수 2개), `phase_shifting_transformer.jl` (`PhaseShiftingTransformer`, 12/18/24/48펄스 단권 변압기, 합성).
   둘 다 PC 측정 (`lib_electrical_shifting_tap_probe.m`)으로 식을 찾았다 (docs/tasks/311t, 311u). PC 문장의 "ΣN²"처럼
@@ -315,6 +326,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311u Phase-Shifting Transformer | 1 | 어드미턴스 6.4e-11 (48펄스 7.5e-6) | 통과 |
 | 311v Nonlinear Transformer, Three-Winding Nonlinear Transformer | 2 | 어드미턴스 2.5e-15, 무부하 7사례 2.1e-5 | 통과 |
 | 311w Nonlinear Inductor·Transformer Smooth·히스테리시스 (선택지) | 0 | 무부하 5사례 7.0e-6 이하 | 통과 |
+| 311x 3상 변압기 포화 (선택지), H-Bridge, Average-Value VSC (Three-Phase) | 2 | 포화 3.1e-6, H-Bridge 1.0e-7, VSC 2.7e-6 | 통과 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 
@@ -336,6 +348,9 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- H-Bridge (311x): Unsmoothed 평균 모드, 외부 전원, 열 포트.
+- Average-Value VSC (Three-Phase) (311x): 크기·위상 입력, ENA (정류기) 모드, 손실 표 (Profile), 열 포트, 합성 3상 포트.
+- 3상 변압기 (311p·311q): 시험 자료 매개변수화, 열 포트. 포화는 311x에서 더함.
 - Busbar·Busbar (DC)·Cable and Connectors (311c): 측정 포트, 재료 표, 열, 고장, 배열 포트. 핀 누설 위치는 가정.
 - Buck·Boost·Buck-Boost Converter (311d): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드. 회로 연결은 표준 회로 가정.
 - Converter·Rectifier (Three-Phase) (311f): 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드. 게이트 순서는 Simscape로 확인.
