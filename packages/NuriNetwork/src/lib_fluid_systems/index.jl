@@ -24,6 +24,7 @@ include("ilpb_actuators.jl")
 include("cylinder_cushion.jl")
 include("cylinder_cushion_tl.jl")
 include("air_muscle.jl")
+include("centrifugal_pump.jl")
 include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
 include("turbomachinery_moist_air.jl")
@@ -45,6 +46,7 @@ export CylinderFrictionIL, CylinderFrictionTL, CylinderFrictionILPB
 export ILPBActuator, SingleActingActuatorILPB, DoubleActingActuatorILPB
 export CylinderCushionIL, CylinderCushionILPB, CylinderCushionTL, CushionOrificeTL
 export AirMuscleActuatorG, air_muscle_geometry, air_muscle_force_factor
+export CentrifugalPumpIL, CentrifugalPumpTL, centrifugal_pump_curve, centrifugal_pump_pressure_torque
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
