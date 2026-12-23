@@ -545,35 +545,38 @@ end
 """
     solve_factored(factorization::MultifrontalFactorization, f) -> u
 
-앞으로 대입 (잎 → 뿌리), 대각 나누기, 뒤로 대입 (뿌리 → 잎).
+앞으로 대입 (잎 → 뿌리), 대각 나누기, 뒤로 대입 (뿌리 → 잎). `f`가 행렬이면 열마다의 해를 한꺼번에 구한다.
 """
-function solve_factored(factorization::MultifrontalFactorization, rhs::AbstractVector)
+solve_factored(factorization::MultifrontalFactorization, rhs::AbstractVector) =
+    vec(solve_factored(factorization, reshape(rhs, :, 1)))
+
+function solve_factored(factorization::MultifrontalFactorization, rhs::AbstractMatrix)
     permutation = factorization.permutation
-    x = Vector{Float64}(rhs[permutation])
+    x = Matrix{Float64}(rhs[permutation, :])
     for front in factorization.fronts
         pivots = front.first_pivot:(front.first_pivot + front.pivot_count - 1)
         triangle = UnitLowerTriangular(view(front.factor, 1:front.pivot_count, :))
-        part = x[pivots]
+        part = x[pivots, :]
         ldiv!(triangle, part)
-        x[pivots] = part
+        x[pivots, :] = part
         if !isempty(front.boundary)
-            x[front.boundary] .-= view(front.factor, (front.pivot_count + 1):size(front.factor, 1), :) * part
+            x[front.boundary, :] .-= view(front.factor, (front.pivot_count + 1):size(front.factor, 1), :) * part
         end
     end
     for front in factorization.fronts, k in 1:front.pivot_count
-        x[front.first_pivot + k - 1] /= front.factor[k, k]
+        x[front.first_pivot + k - 1, :] ./= front.factor[k, k]
     end
     for front in Iterators.reverse(factorization.fronts)
         pivots = front.first_pivot:(front.first_pivot + front.pivot_count - 1)
-        part = x[pivots]
+        part = x[pivots, :]
         if !isempty(front.boundary)
-            part .-= transpose(view(front.factor, (front.pivot_count + 1):size(front.factor, 1), :)) * x[front.boundary]
+            part .-= transpose(view(front.factor, (front.pivot_count + 1):size(front.factor, 1), :)) * x[front.boundary, :]
         end
         ldiv!(transpose(UnitLowerTriangular(view(front.factor, 1:front.pivot_count, :))), part)
-        x[pivots] = part
+        x[pivots, :] = part
     end
-    u = Vector{Float64}(undef, length(x))
-    u[permutation] = x
+    u = similar(x)
+    u[permutation, :] = x
     return u
 end
 

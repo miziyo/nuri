@@ -156,6 +156,10 @@ function solve_factored(factorization::SkylineFactorization, rhs::AbstractVector
     return u
 end
 
+# 열마다 따로 푼다.
+solve_factored(factorization::SkylineFactorization, rhs::AbstractMatrix) =
+    reduce(hcat, [solve_factored(factorization, column) for column in eachcol(rhs)])
+
 """
     negative_pivot_count(factorization) -> Int
 

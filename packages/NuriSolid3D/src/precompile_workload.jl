@@ -14,6 +14,10 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
                                Dict{String, Any}("faces" => Any[5], "components" => Any["z"])],
                 "load" => Any[Dict{String, Any}("faces" => Any[6], "pressure" => -100e6)])
             solid3d_summary(run_solid3d_static_case(NuriCore.Case("precompile", "solid3d_static", params)))
+            # 진동 해석도 같은 판으로 번역해 둔다. 요소 크기는 정해 두어 다시 나누지 않는다.
+            params["material"]["density"] = 7800.0
+            params["mesh"] = Dict{String, Any}("element_size" => 0.01)
+            solid3d_modal_summary(run_solid3d_modal_case(NuriCore.Case("precompile", "solid3d_modal", params)))
         end
     end
 end
