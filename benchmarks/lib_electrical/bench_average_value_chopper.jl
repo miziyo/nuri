@@ -15,8 +15,8 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
 # 기준해 한계: 관측한 최대 오차는 2e-16 (반올림)이고 한계는 여유를 둔 값이다. 기준해는 닫힌 식이다
 # (fixture 주석).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 1e-12, "BDF" => 1e-12)
-# Simscape 기록은 아직 없다 (식은 PC 블랙박스 측정에서 정함).
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape (R2026a) 기록과의 최대 오차는 7.0e-15다 (PC 실행).
+const SIMSCAPE_LIMIT = 1e-13
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_average_value_chopper_$(name).csv")

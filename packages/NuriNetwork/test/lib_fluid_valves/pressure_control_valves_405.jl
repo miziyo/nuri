@@ -117,21 +117,30 @@ function domain_valve_point(valve, pressures)
     return view, vcat(port_values, initial_internals(valve))
 end
 
+# 시험 점 (p_A 4e5, p_B 2e5)이 열림 구간 가운데에 오도록 체크·감압 밸브 압력을 정한다 (끝에서는 기울기가 0이다).
 const DOMAIN_PRESSURE_VALVES = (
     ("relief G", PressureReliefValveG(; set_pressure_Pa=1e5, pressure_range_Pa=2e5, maximum_area_m2=1e-5)),
-    ("check G", CheckValveG(; maximum_area_m2=1e-5)),
-    ("reducing G", PressureReducingValveG(; maximum_area_m2=1e-5)),
+    ("check G", CheckValveG(; maximum_area_m2=1e-5, cracking_pressure_Pa=1e5,
+        maximum_opening_pressure_Pa=3e5)),
+    ("reducing G", PressureReducingValveG(; maximum_area_m2=1e-5, set_pressure_Pa=5e4,
+        pressure_range_Pa=1e5)),
     ("relief TL", PressureReliefValveTL(; set_pressure_Pa=1e5, pressure_range_Pa=2e5, maximum_area_m2=1e-5)),
-    ("check TL", CheckValveTL(; maximum_area_m2=1e-5)),
-    ("reducing TL", PressureReducingValveTL(; maximum_area_m2=1e-5)),
+    ("check TL", CheckValveTL(; maximum_area_m2=1e-5, cracking_pressure_Pa=1e5,
+        maximum_opening_pressure_Pa=3e5)),
+    ("reducing TL", PressureReducingValveTL(; maximum_area_m2=1e-5, set_pressure_Pa=5e4,
+        pressure_range_Pa=1e5)),
     ("compensator TL", PressureCompensatorValveTL(; maximum_area_m2=1e-5)),
     ("relief MA", PressureReliefValveMA(; set_pressure_Pa=1e5, pressure_range_Pa=2e5, maximum_area_m2=1e-5)),
-    ("check MA", CheckValveMA(; maximum_area_m2=1e-5)),
-    ("reducing MA", PressureReducingValveMA(; maximum_area_m2=1e-5)),
+    ("check MA", CheckValveMA(; maximum_area_m2=1e-5, cracking_pressure_Pa=1e5,
+        maximum_opening_pressure_Pa=3e5)),
+    ("reducing MA", PressureReducingValveMA(; maximum_area_m2=1e-5, set_pressure_Pa=5e4,
+        pressure_range_Pa=1e5)),
     ("compensator MA", PressureCompensatorValveMA(; maximum_area_m2=1e-5)),
     ("relief 2P", PressureReliefValve2P(; set_pressure_Pa=1e5, pressure_range_Pa=2e5, maximum_area_m2=1e-5)),
-    ("check 2P", CheckValve2P(; maximum_area_m2=1e-5)),
-    ("reducing 2P", PressureReducingValve2P(; maximum_area_m2=1e-5)),
+    ("check 2P", CheckValve2P(; maximum_area_m2=1e-5, cracking_pressure_Pa=1e5,
+        maximum_opening_pressure_Pa=3e5)),
+    ("reducing 2P", PressureReducingValve2P(; maximum_area_m2=1e-5, set_pressure_Pa=5e4,
+        pressure_range_Pa=1e5)),
 )
 
 @testset "405. 압력 제어 밸브 (G, TL, MA, 2P): 국부 조임 위임과 제어 압력 야코비안" begin
