@@ -3,6 +3,7 @@
 
 import { call } from './operations.js';
 
+const LARGEST_PROBE_COUNT = 200; // result_probe가 한 번에 받는 점의 수
 const dot = (one, other) => one[0] * other[0] + one[1] * other[1] + one[2] * other[2];
 
 // 화면의 (x, y)에 보이는 표면의 점을, 변형하기 전의 좌표 (m)로 준다. 표면이 없으면 null이다.
@@ -56,13 +57,19 @@ export class ResultPoints {
   // 다시 푼 결과에서 같은 자리의 값을 읽는다. 형상이 바뀌어 값이 없는 점은 뺀다.
   async renew(runId) {
     if (!this.list.length) return;
-    const turn = this.turn, before = this.list, renewed = await this.read(runId, before);
+    const turn = this.turn, before = this.list;
+    this.list = []; // 읽지 못하면 앞 실행의 값을 남기지 않는다.
+    const renewed = await this.read(runId, before);
     if (turn !== this.turn) return;
-    this.list = [...renewed.filter((entry) => Object.keys(entry.values).length), ...this.list.filter((entry) => !before.includes(entry))];
+    this.list = [...renewed.filter((entry) => Object.keys(entry.values).length), ...this.list];
   }
 
   async read(runId, entries) {
-    const { points } = await call('result_probe', { run_id: runId, points: entries.map(({ point }) => ({ point_m: point })) });
+    const points = [];
+    for (let start = 0; start < entries.length; start += LARGEST_PROBE_COUNT) {
+      const asked = entries.slice(start, start + LARGEST_PROBE_COUNT).map(({ point }) => ({ point_m: point }));
+      points.push(...(await call('result_probe', { run_id: runId, points: asked })).points);
+    }
     return points.map((reply, at) => ({ point: entries[at].isInside ? entries[at].point : reply.surface_point_m, isInside: entries[at].isInside,
       values: Object.fromEntries(reply.values.map((value) => [value.name, value])) }));
   }

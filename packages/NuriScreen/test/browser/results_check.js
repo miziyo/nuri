@@ -175,6 +175,8 @@ async function main() {
     await step('하중을 고치고 다시 풀면 점의 값도 새 값이다', async () => {
       await results.getByRole('button', { name: '응력' }).click();
       const before = (await valuesAt(0)).stress;
+      // result_probe가 한 번에 받는 200개보다 많아도 모두 새 값으로 바뀐다.
+      await page.evaluate(() => { const { points } = window.nuri.result; points.list = Array.from({ length: 205 }, () => ({ ...points.list[0] })); });
       const { revision } = await operation('case_read', { path: casePath });
       const changed = await operation('case_edit', { path: casePath, revision, edits: [{ set: 'load[1].pressure', value: -50e6 }, { set: 'mesh.element_size', value: 0.006 }, { set: 'analysis.buckling_check', value: 'off' }] });
       assert.ok(!changed.error, JSON.stringify(changed.error));
@@ -182,7 +184,8 @@ async function main() {
       await results.getByRole('button', { name: '다시 풀기' }).click();
       await page.locator('.legend').waitFor({ timeout: 240000 });
       await points.first().waitFor();
-      const after = (await valuesAt(0)).stress;
+      assert.equal(await points.count(), 205);
+      const after = (await valuesAt(204)).stress;
       assert.ok(Math.abs(after / before - 0.5) < 0.01, `응력 ${before} → ${after}`);
     });
     await step('다시 열어도 결과가 남아 있다. 휴대폰에서도 본다', async () => {
