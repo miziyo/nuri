@@ -64,6 +64,37 @@
     end
 end
 
+@testset "STEP을 가져오는 모델" begin
+    mktempdir() do folder
+        root = dirname(dirname(dirname(@__DIR__)))
+        inside = mkpath(joinpath(folder, "project"))
+        source = joinpath(root, "examples", "step", "plate_hole.step")
+        cp(source, joinpath(inside, "plate.step"))
+        cp(source, joinpath(folder, "secret.step"))
+        project = Project(inside)
+        call(name, input...) = call_operation(project, name, Dict{String, Any}(input...))
+        text(step) = "[model]\nname = \"plate\"\n[[feature]]\nid = \"part\"\ntype = \"import\"\nstep = \"$(step)\"\n"
+        mkpath(joinpath(inside, "parts"))
+        made = call("model_create", "path" => "parts/plate-edit.toml", "text" => text("plate.step"))
+        @test made["check"]["ok"]
+        # 프로젝트 폴더 밖의 파일은 읽지 않는다.
+        problem(step) = only(call("model_create", "path" => "bad.toml", "text" => text(step), "overwrite" => true)["check"]["errors"])
+        @test problem("../secret.step")["code"] == "outside_project"
+        @test problem("missing.step")["code"] == "no_file"
+        @test problem("missing.step")["where"] == "feature.part.step"
+        if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+            state() = call("model_read", "path" => "parts/plate-edit.toml")["step"]["state"]
+            @test state() == "missing"
+            @test call("model_build", "path" => "parts/plate-edit.toml")["face_count"] == 7
+            @test state() == "current"
+            # 가져온 파일이 바뀌면 결과는 오래된 것이 된다.
+            sleep(0.05)
+            touch(joinpath(inside, "plate.step"))
+            @test state() == "old"
+        end
+    end
+end
+
 @testset "스케치 조작" begin
     mktempdir() do folder
         project = Project(folder)

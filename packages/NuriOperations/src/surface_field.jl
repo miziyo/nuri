@@ -27,13 +27,13 @@ end
 grouped(values, count) = [ntuple(index -> values[start + index], count) for start in 0:count:(length(values) - count)]
 
 """
-    surface_field(catalog, sample; limit=Inf, smallest_m=0.0, starts_at_zero=true) -> SurfaceField
+    surface_field(catalog, sample; limit=Inf, smallest_m=0.0, starts_at_zero=true, refinements=8) -> SurfaceField
 
 면 목록 `catalog`의 표면을 나누며 `sample(point, normal)`로 `(변위, 값)`을 잰다. 잴 수 없으면 `nothing`이다. 먼저 고르게 나누고, 값이 급히 바뀌는 자리를 더 나눈다.
 `limit`보다 큰 값은 같은 값으로 본다 (이론 응력이 무한대인 자리만 끝없이 나누지 않게). `smallest_m`보다 짧은 변은 값 때문에 나누지 않는다.
-색 막대는 0에서 시작한다. `starts_at_zero=false`면 가장 작은 값에서 시작한다.
+색 막대는 0에서 시작한다. `starts_at_zero=false`면 가장 작은 값에서 시작한다. `refinements`는 값 때문에 나누는 횟수의 한도다.
 """
-function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=Inf, smallest_m::Real=0.0, starts_at_zero::Bool=true)
+function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=Inf, smallest_m::Real=0.0, starts_at_zero::Bool=true, refinements::Integer=8)
     mesh = surface_mesh(catalog)
     normals = [unit_vector(value[1:3]) for value in grouped(Float64.(mesh.normals), 4)]
     field = SurfaceField(mesh.origin_m, [point .+ mesh.origin_m for point in grouped(Float64.(mesh.positions), 3)], normals, copy(mesh.vertex_face),
@@ -44,7 +44,7 @@ function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=In
     while length(field.points) < LARGEST_FIELD_VERTICES && split_edges!((first, second) -> edge_length(first, second) > even_m, field)
     end
     sample_new_points!(field, sample)
-    for turn in 1:8
+    for turn in 1:refinements
         lowest, highest = value_range(field)
         span = min(highest, limit) - (starts_at_zero ? 0.0 : lowest)
         seen(vertex) = min(field.values[vertex], limit)
@@ -194,6 +194,35 @@ function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, ob
                          [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K)])
 end
 
+# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
+function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, object)
+    modal = result.modal
+    if !isa(modal.problem, NuriSolid3D.SolidProblem) # 부품이 여럿이면 아직 그리지 않는다.
+        return nothing
+    end
+    catalog = numbered_faces(case)
+    if catalog === nothing || isempty(modal.frequencies_hz)
+        return nothing
+    end
+    samplers = NuriSolid3D.mode_samplers(modal)
+    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
+    # 진동 모양은 완만하므로 표면을 고르게만 나눈다.
+    field = surface_field(catalog, sample_with(samplers[1]); refinements=0)
+    named_arrays = filter(entry -> entry.first ∉ ("von_mises", "displacement"), field_arrays(field, "von_mises"))
+    for (mode, sampler) in enumerate(samplers)
+        if mode > 1
+            empty!(field.values)
+            empty!(field.displacements_m)
+            sample_new_points!(field, sample_with(sampler))
+            move_with_nearest!(field)
+        end
+        largest = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
+        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in field.displacements_m for part in value])
+    end
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
+end
+
 # 형상의 면 목록. 기본 도형 (상자, 원기둥)에는 면 번호가 없어서 `nothing`이다.
 function numbered_faces(case)
     try
@@ -220,7 +249,7 @@ function result_field(project::Project, input)
     description = joinpath(folder, "view", "surface.json")
     if !isfile(description)
         throw(OperationError("no_result", "이 실행에는 화면에 그릴 표면의 값이 없습니다"; where="run_id",
-                             hint="끝난 구조 해석 (solid3d_static)과 열전도 (heat3d_steady, heat3d_transient)에만 있습니다. 숫자는 result_read로 보십시오."))
+                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 열전도 (heat3d_steady, heat3d_transient)에만 있습니다. 숫자는 result_read로 보십시오."))
     end
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),

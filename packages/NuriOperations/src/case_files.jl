@@ -91,7 +91,7 @@ function changed_case_record(project::Project, full, text)
 end
 
 # 케이스 파일과 CAD 모델 파일은 되돌리기와 기록을 함께 쓴다. 검사만 파일의 종류에 맞춘다.
-check_file_text(project::Project, text) = is_model_text(text) ? check_model_text(text) : check_case_text(project, text)
+check_file_text(project::Project, text) = is_model_text(text) ? check_model_text(project, text) : check_case_text(project, text)
 
 edits_text(edits) = join([join(["$(name) $(edit[name])" for name in ("set", "append", "remove") if haskey(edit, name)]) for edit in edits], ", ")
 

@@ -8,11 +8,12 @@ import sys
 import tomllib
 
 from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, \
-    BRepBuilderAPI_Transform
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid, \
+    BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
@@ -26,10 +27,11 @@ from OCP.gp import gp_Ax1, gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
 from OCP.IFSelect import IFSelect_RetDone
-from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp, TopExp_Explorer
-from OCP.TopoDS import TopoDS
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS, TopoDS_Compound
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_ListOfShape
 
 # 스케치 평면마다 (가로 축, 세로 축, 법선 축)의 번호. 면 위의 스케치도 법선 축이 같은 평면을 쓴다.
@@ -38,6 +40,8 @@ PLANE_OF_NORMAL = {2: "xy", 1: "xz", 0: "yz"}
 AXIS_ALIGNED = 1 - 1e-9
 COPLANAR_MM = 1e-6
 SMALLEST_CHANGE = 1e-12  # 이보다 작은 부피 변화 (앞 부피에 대한 비)는 바뀐 것이 없다고 본다
+SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
+MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
 
 
@@ -434,6 +438,83 @@ def shell(step, current, tools):
     return finish(step, result, [(face, lookup.name_of(face) or f"{step['id']}.rim") for face in faces_of(result)])
 
 
+def closed_solid(shape, where):
+    """흩어진 면을 꿰매어 닫힌 입체로 만든다. 새 면마다 원래 면의 번호를 함께 돌려준다."""
+    faces = faces_of(shape)
+    sewing = BRepBuilderAPI_Sewing(SEWING_MM)
+    for face in faces:
+        sewing.Add(face)
+    sewing.Perform()
+    shells = explore(sewing.SewedShape(), TopAbs_SHELL, TopoDS.Shell_s)
+    if len(shells) != 1 or not shells[0].Closed():
+        raise StepError("loose_faces", "the faces of the STEP file do not form one closed body", where, "Export the part as a solid body.")
+    solid = BRepBuilderAPI_MakeSolid(shells[0]).Solid()
+    if volume_of(solid) < 0:
+        solid.Reverse()
+    return solid, [(number, TopoDS.Face_s(sewing.ModifiedSubShape(face))) for number, face in enumerate(faces, start=1)]
+
+
+def separate_solids(shape):
+    """조립품에서 여러 번 놓인 부품은 면을 함께 쓴다. 놓인 자리마다 따로 복사해서 면마다 다른 이름을 붙일 수 있게 한다."""
+    placed = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(placed)
+    for solid in solids_of(shape):
+        transform = solid.Location().Transformation()
+        at_origin = solid.Located(TopLoc_Location())
+        builder.Add(placed, BRepBuilderAPI_Transform(at_origin, transform, True).Shape())
+    return placed
+
+
+def is_same_face(face, expected, size):
+    made = face_entry(face, "")
+    same_area = math.isclose(made["area_mm2"], expected["area_mm2"], rel_tol=MATCH)
+    return same_area and math.dist(made["center_mm"], expected["center_mm"]) <= MATCH * size
+
+
+def import_step(step, current, tools):
+    """STEP을 읽고, 면마다 "<id>.<번호>"라는 이름을 붙인다. 번호는 Nuri가 읽은 순서와 같아야 한다."""
+    where = f"feature.{step['id']}.step"
+    reader = STEPControl_Reader()
+    if reader.ReadFile(step["path"]) != IFSelect_RetDone or reader.TransferRoots() == 0:
+        raise StepError("step_read", "the shape engine could not read the STEP file", where)
+    shape = reader.OneShape()
+    if not solids_of(shape):
+        shape, numbered = closed_solid(shape, where)
+    else:
+        shape = separate_solids(shape)
+        numbered = list(enumerate(faces_of(shape), start=1))
+    expected = step["faces"]
+    size = math.dist(*bounds_of(shape))
+    is_same = len(numbered) == len(expected) and all(is_same_face(face, expected[number - 1], size) for number, face in numbered)
+    if not is_same:
+        raise StepError("import_differs", "the shape engine reads this STEP file differently from Nuri", where,
+                        f"The engine found {len(numbered)} faces, Nuri found {len(expected)}. Export the file again from the CAD program.")
+    shape = simplified(shape)
+    lookup = NamedShape(shape, [(face, f"{step['id']}.{number}") for number, face in numbered])
+    return finish(step, shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
+
+
+def remove(step, current, tools):
+    """면을 지우고 둘레의 면을 늘려 메운다."""
+    where = f"feature.{step['id']}.faces"
+    failure = StepError("remove_failed", "the shape engine could not close the gap after removing the faces", where,
+                        "Choose all faces of the hole, pocket or fillet, also the neighbouring fillets.")
+    operation = BRepAlgoAPI_Defeaturing()
+    operation.SetShape(current.shape)
+    for name in step["faces"]:
+        for face in current.find(name, where):
+            operation.AddFaceToRemove(face)
+    operation.Build()
+    if not operation.IsDone():
+        raise failure
+    result = simplified(operation.Shape())
+    names = carried_names(operation, current.names, result)
+    if any(name in step["faces"] for _, name in names) or not solids_of(result):
+        raise failure
+    return finish(step, result, names)
+
+
 def round_edges(step, current, tools):
     where = f"feature.{step['id']}"
     maker = BRepFilletAPI_MakeFillet(current.shape) if step["type"] == "fillet" else BRepFilletAPI_MakeChamfer(current.shape)
@@ -479,7 +560,7 @@ def round_edges(step, current, tools):
     return finish(step, result, names)
 
 
-BUILDERS = {"extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
+BUILDERS = {"import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
             "shell": shell, "pattern": pattern, "mirror": mirror}
 
 

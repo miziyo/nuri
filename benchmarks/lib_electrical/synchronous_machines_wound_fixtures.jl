@@ -7,16 +7,20 @@
 # - P1: Salient Pole 무부하, P2: Salient Pole Y 저항 부하 10 Ω.
 # 기록 (출력 순서): 상 a 전압, 상 a 전류 (기계 → 부하), 계자 전류 (fd+로 들어감), 회전자 토크 (센서 값).
 #
+# Simscape 비교 사례 (PC 측정, 같은 설정, 기록 1 ms, 출력 순서 같음): A1 (Round Rotor 무부하 3 s), A1s (무부하, 정상
+# 자속 시작), A2 (부하 10 Ω, 2 s), A2s (부하, 정상 자속 시작), B1, B1s, B2, B2s (Salient Pole). 정상 자속은
+# ψ_d = ψ_1d = 1, ψ_fd = (L_ad + L_fd)/L_ad다. 이 사례는 기준해만 Simscape 기록과 비교한다 (`SIMSCAPE_WOUND_CSV_NAMES`).
+#
 # 기준해는 블록 코드와 따로 쓴 회전자 좌표 pu 식이다. Y 저항 부하는 dq에서 e_dq = R_pu i_dq (R_pu = R/Z_b)라
-# 상태 식이 양함수가 된다. NuriODE DOPRI5 (rtol 1e-12)로 푼다.
+# 상태 식이 양함수가 된다. NuriODE DOPRI5 (rtol 1e-12)로 푼다 (긴 무부하 기록은 강성이라 BDF rtol 1e-11).
 module ElectricalSynchronousWoundFixtures
 
 using LinearAlgebra
 using NuriNetwork
-using NuriODE: DormandPrince, ODEProblem, solve_ode
+using NuriODE: BDF, DormandPrince, ODEProblem, solve_ode
 using NuriSystem
 
-export SYNCHRONOUS_WOUND_CASE_NAMES, SYNCHRONOUS_WOUND_CASES, synchronous_wound_case_system,
+export SYNCHRONOUS_WOUND_CASE_NAMES, SYNCHRONOUS_WOUND_CASES, SIMSCAPE_WOUND_CSV_NAMES, synchronous_wound_case_system,
     synchronous_wound_reference, synchronous_wound_relative_error
 
 const SYNCHRONOUS_WOUND_CASE_NAMES = ("G1", "G2", "P1", "P2")
@@ -24,8 +28,14 @@ const SYNCHRONOUS_WOUND_CASES = Dict(name => (stop_s=0.5, steps=500) for name in
 const POWER_VA, LINE_V, FREQ_HZ, POLE_PAIRS = 1e4, 400.0, 50.0, 2
 const OPEN_OHM, LOAD_OHM = 1e6, 10.0
 
-round_rotor(name) = name[1] == 'G'
+const SIMSCAPE_WOUND_CSV_NAMES = Dict("A1" => "A1_sm_round_open", "A1s" => "A1s_sm_round_open_steady_start",
+    "A2" => "A2_sm_round_load10", "A2s" => "A2s_sm_round_load10_steady_start", "B1" => "B1_sm_salient_open",
+    "B1s" => "B1s_sm_salient_open_steady_start", "B2" => "B2_sm_salient_load10",
+    "B2s" => "B2s_sm_salient_load10_steady_start")
+
+round_rotor(name) = name[1] == 'G' || name[1] == 'A'
 load_resistance(name) = name[2] == '1' ? OPEN_OHM : LOAD_OHM
+steady_start(name) = endswith(name, "s")
 
 # 블록 기본 pu 값 (문서).
 function machine_parameters(name)
@@ -125,8 +135,17 @@ function synchronous_wound_reference(name, times_s)
         return nothing
     end
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
+    if load_resistance(name) == OPEN_OHM && times_s[end] > 1
+        # 무부하 (R_pu ≈ 6e4)는 고정자 시간 상수가 μs라 강성이다. 긴 기록은 BDF로 푼다.
+        method = BDF(; relative_tolerance=1e-11, absolute_tolerance=1e-14)
+    end
     record = zeros(4, length(times_s))
     x = zeros(4 + dampers)
+    if steady_start(name)
+        x[1] = 1.0
+        x[2] = (p.Ladu + p.Lfd) / p.Ladu
+        x[3] = 1.0
+    end
     for (column, t) in enumerate(times_s)
         if column > 1
             problem = ODEProblem(rhs!, x, (times_s[column - 1], t))

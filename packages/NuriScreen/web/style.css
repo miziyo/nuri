@@ -29,7 +29,8 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .bar h1 { flex: 1 1 10em; font-size: 1.1em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; flex-wrap: wrap; gap: calc(var(--space) * .5); }
 .tools .gap { width: var(--space); }
-.notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border-bottom: 1px solid var(--line); }
+/* 알림은 화면 위에 뜬다. 자리를 차지하면 알림이 나올 때 단추가 밀려서 다른 것을 누르게 된다. */
+.notice { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--space) * 2); transform: translateX(-50%); width: max-content; max-width: min(640px, 94vw); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 6px 20px rgb(0 0 0 / .22); }
 
 .frame {
   flex: 1; min-height: 0; position: relative; display: grid;
@@ -181,6 +182,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
   .panel, .panel.sized, #panel-model:not(.sized), #panel-feature:not(.sized) { flex: none; }
   .panel > .body { max-height: 60vh; }
+  .notice { bottom: auto; top: var(--space); }
   .legend > .ramp { height: 90px; }
   .panel > header { cursor: default; touch-action: auto; }
   .grip, .panel.floating > .grip { display: none; }
