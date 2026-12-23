@@ -11,7 +11,7 @@
 
 옥트리 격자 유동 상태.
 
-- `mesh`, `boundaries`, `nu` (m²/s), `density` (kg/m³), `scheme` (`CentralScheme` 또는 `QuickScheme` = 선형 풍상)
+- `mesh`, `boundaries`, `nu` (m²/s), `density` (kg/m³), `scheme` (`CentralScheme` 또는 `QuickScheme`)
 - `u`: 칸 속도 (칸 수 × 3, m/s), `face_velocity`: 면 수직 속도 (m/s), `pressure`: 칸 운동학 압력 p/ρ (m²/s²)
 - BDIM: `fluid_fraction` (칸 μ₀), `first_moment` (칸 μ₁ n, m), `face_fraction` (면 μ₀, 압력 방정식 계수)
 - `time` (s), `steps`, `cfl`, `reference_velocity` (m/s), `poisson_tolerance` (m/s)
@@ -142,18 +142,46 @@ function boundary_face_info(simulation::OctreeFlowSimulation, f::Integer)
     return (inside, condition, outward)
 end
 
-# 경계 면의 속도 값 (3성분)과 확산 플럭스에 쓸 "벽 값이 있는지".
-function boundary_face_value(condition::VelocityBC, inside_value, position, axis, t)
-    value = condition.velocity(position, t)
-    return ((value[1], value[2], value[3]), true)
+# 면 평균에 쓰는 2점 Gauss 좌표 (면 반폭 단위): ±1/√3. 방향마다 3차식까지 정확하다.
+const FACE_GAUSS_POINT = 1 / sqrt(3.0)
+
+"""
+    face_average_velocity(velocity, position, axis, width, t) -> NTuple{3, Float64}
+
+축 `axis`에 수직이고 변 길이가 `width` (m)인 정사각형 면에서 경계 속도 `velocity(x, t)`의 평균 (2 × 2 Gauss 점).
+면 중심값 하나는 포물선 유량을 방향마다 h²/(2H²)배 크게 잰다 (H/8 칸 두 방향이면 1.6%, 항력 약 3%).
+"""
+function face_average_velocity(velocity, position, axis::Integer, width::Real, t::Real)
+    first = axis == 1 ? 2 : 1
+    second = axis == 3 ? 2 : 3
+    offset = FACE_GAUSS_POINT * width / 2
+    total = (0.0, 0.0, 0.0)
+    for first_sign in (-1, 1)
+        for second_sign in (-1, 1)
+            point = ntuple(3) do a
+                shift = a == first ? first_sign * offset : (a == second ? second_sign * offset : 0.0)
+                position[a] + shift
+            end
+            value = velocity(point, t)
+            total = (total[1] + value[1], total[2] + value[2], total[3] + value[3])
+        end
+    end
+    return (total[1] / 4, total[2] / 4, total[3] / 4)
 end
 
-function boundary_face_value(condition::SlipBC, inside_value, position, axis, t)
+face_average_velocity(velocity::ConstantVelocity, position, axis::Integer, width::Real, t::Real) = velocity(position, t)
+
+# 경계 면의 속도 값 (3성분)과 확산 플럭스에 쓸 "벽 값이 있는지". `width`는 면의 변 길이 (m)다.
+function boundary_face_value(condition::VelocityBC, inside_value, position, axis, width, t)
+    return (face_average_velocity(condition.velocity, position, axis, width, t), true)
+end
+
+function boundary_face_value(condition::SlipBC, inside_value, position, axis, width, t)
     value = ntuple(d -> d == axis ? 0.0 : inside_value[d], 3)
     return (value, false)
 end
 
-function boundary_face_value(condition::OutflowBC, inside_value, position, axis, t)
+function boundary_face_value(condition::OutflowBC, inside_value, position, axis, width, t)
     return (inside_value, false)
 end
 
@@ -181,7 +209,7 @@ function cell_gradients!(gradient, simulation::OctreeFlowSimulation, field)
         else
             inside, condition, outward = boundary_face_info(simulation, f)
             inside_value = (field[inside, 1], field[inside, 2], field[inside, 3])
-            value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, simulation.time)
+            value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, sqrt(mesh.face_area[f]), simulation.time)
             for d in 1:3
                 gradient[inside, d, axis] += outward * value[d] * area
             end
@@ -205,7 +233,8 @@ end
     F_f = u_f A_f φ_f − ν A_f (u_위 − u_아래) / d_f
 
 u_f는 면 수직 속도 (발산 0), φ_f는 면의 운동량 값이다. `CentralScheme`은 거리 가중 중심 보간,
-`QuickScheme`은 선형 풍상 φ_f = φ_U + ∇φ_U · (x_f − x_U) (옥트리 칸에서 QUICK의 자리를 대신한다).
+`QuickScheme`은 중심 보간과 선형 풍상 φ_U + ∇φ_U · (x_f − x_U)의 평균이다 (U는 상류 칸, D는 하류 칸).
+크기가 같은 칸에서는 φ_f = ¾ φ_U + ⅜ φ_D − ⅛ φ_UU로 균일 격자의 QUICK과 같다.
 경계 면: 속도 지정 경계는 확산 플럭스 −ν A (u_b − u_c)/(h/2), 미끄럼·유출은 확산 없음.
 """
 function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
@@ -232,6 +261,8 @@ function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
                     for e in 1:3
                         value += gradient[donor, d, e] * (mesh.face_center[f][e] - mesh.centers[donor][e])
                     end
+                    centered = weight * u[lower, d] + (1 - weight) * u[upper, d]
+                    value = 0.5 * (value + centered)
                 else
                     value = weight * u[lower, d] + (1 - weight) * u[upper, d]
                 end
@@ -241,7 +272,7 @@ function octree_momentum_rhs!(rhs, simulation::OctreeFlowSimulation, u, t::Real)
         else
             inside, condition, outward = boundary_face_info(simulation, f)
             inside_value = (u[inside, 1], u[inside, 2], u[inside, 3])
-            value, has_wall = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, t)
+            value, has_wall = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, sqrt(mesh.face_area[f]), t)
             for d in 1:3
                 # 바깥 법선 방향 플럭스를 위쪽 (+축) 방향 플럭스로 바꾼다: F_축 = outward × F_바깥
                 outward_flux = outward * normal_velocity * area * value[d]
@@ -319,7 +350,7 @@ function interpolate_face_velocity!(simulation::OctreeFlowSimulation, u, t::Real
         end
         inside, condition, outward = boundary_face_info(simulation, f)
         inside_value = (u[inside, 1], u[inside, 2], u[inside, 3])
-        value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, t)
+        value, _ = boundary_face_value(condition, inside_value, mesh.face_center[f], axis, sqrt(mesh.face_area[f]), t)
         simulation.face_velocity[f] = value[axis]
         net_outflow += outward * value[axis] * mesh.face_area[f]
         if condition isa OutflowBC
@@ -432,7 +463,12 @@ function step!(simulation::OctreeFlowSimulation; dt::Real=stable_time_step(simul
     @. simulation.u = simulation.u_start + dt * simulation.rhs
     apply_octree_bdim!(simulation, simulation.u, next_time)
     interpolate_face_velocity!(simulation, simulation.u, next_time)
-    simulation.potential_predictor .= simulation.pressure .* dt
+    # 초기 추정값: 지난 단계의 φ₁ (φ₁/dt는 2φ₂/dt와 조금 달라, 지난 압력에서 시작하면 반복이 두 배 든다)
+    if simulation.steps == 0
+        simulation.potential_predictor .= 0.0
+    else
+        simulation.potential_predictor .*= dt / simulation.last_dt
+    end
     project_octree!(simulation, simulation.potential_predictor, 1.0)
     # 2. 보정
     octree_momentum_rhs!(simulation.rhs, simulation, simulation.u, next_time)

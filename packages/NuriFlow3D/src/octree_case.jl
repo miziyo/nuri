@@ -101,7 +101,7 @@ function run_flow3d_octree(params::AbstractDict; base_directory::AbstractString=
     scheme_name = NuriCore.decide_setting!(log, time_table, "scheme"; name="time.scheme") do
         peclet = reference_velocity * fine_size / nu
         if peclet > 2
-            ("quick", "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)) > 2: 옥트리 격자에서는 선형 풍상 보간 (QUICK 자리)")
+            ("quick", "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)) > 2: QUICK (상류 쪽 3점 보간)")
         else
             ("central", "칸 Péclet 수 U h/ν = $(round(peclet; sigdigits=3)) ≤ 2: 중심 보간")
         end
