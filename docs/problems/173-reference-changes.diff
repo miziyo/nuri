@@ -1,4 +1,4 @@
-# 173 ①: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 173 문서의 차이 번호다.
+# 173 ①②③④: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 173 문서의 차이 번호다.
 --- a/benchmarks/lib_electrical/programmable_source_fixtures.jl
 +++ b/benchmarks/lib_electrical/programmable_source_fixtures.jl
 @@ -80,6 +80,11 @@
@@ -123,3 +123,302 @@
  end
  
  function solve_nodes(source, current_A, faulted)
+--- a/benchmarks/lib_electrical/drivers_limiters_fixtures.jl
++++ b/benchmarks/lib_electrical/drivers_limiters_fixtures.jl
+@@ -124,10 +124,13 @@
+ end
+ 
+ # 출력이 바뀌는 시각과 새 출력 (true = 높음)의 목록. 규칙은 GateDriver 설명과 같다.
+-function channel_events(on_margin, off_margin, on_delay_s, off_delay_s, stop_s)
++function channel_events(on_margin, off_margin, on_delay_s, off_delay_s, stop_s; initial_high=false)
+     events = Tuple{Float64, Bool}[]
+     time_s = 0.0
+-    high = false
++    high = initial_high
++    if initial_high
++        push!(events, (0.0, true))
++    end
+     while time_s < stop_s
+         if high
+             trigger_s = next_crossing(off_margin, time_s, stop_s)
+@@ -180,10 +183,10 @@
+ function b2_rows(times_s)
+     u(t) = 2.5 + 2.5 * sin(2pi * B2.frequency_Hz * t)
+     stop_s = last(times_s)
+-    high_events = channel_events(t -> u(t) - B2.logic1_V, t -> B2.logic0_V - u(t), B2.dead_time_s, B2.propagation_s,
+-        stop_s)
+-    low_events = channel_events(t -> B2.logic0_V - u(t), t -> u(t) - B2.logic1_V, B2.dead_time_s, B2.propagation_s,
+-        stop_s)
++    high_events = channel_events(t -> u(t) - B2.logic1_V, t -> B2.logic0_V - u(t),
++        B2.dead_time_s + B2.propagation_s, B2.propagation_s, stop_s; initial_high=u(0.0) > B2.logic1_V)
++    low_events = channel_events(t -> B2.logic0_V - u(t), t -> u(t) - B2.logic1_V,
++        B2.dead_time_s + B2.propagation_s, B2.propagation_s, stop_s)
+     high_V = gate_voltage(high_events, times_s, B2.on_V, 0.0, B2.drive_Ohm, B2.drive_Ohm, B2.gate_F)
+     low_V = gate_voltage(low_events, times_s, B2.on_V, 0.0, B2.drive_Ohm, B2.drive_Ohm, B2.gate_F)
+     return [high_V, low_V]
+@@ -217,7 +220,8 @@
+ function b4_rows(times_s)
+     thermal_voltage_V = 1.3806503e-23 * 298.15 / 1.602176e-19
+     first_A, second_A = B4.currents_A
+-    first_V, second_V = B4.voltages_V
++    # 바꿈 13: 두 I-V 점은 단자 전압이다 (R_S의 전압 강하를 뺀다).
++    first_V, second_V = B4.voltages_V .- B4.diode_series_Ohm .* B4.currents_A
+     emission = ((first_V - second_V) / thermal_voltage_V) / (log(first_A) - log(second_A))
+     emission_V = emission * thermal_voltage_V
+     saturation_A = (first_A / (exp(first_V / emission_V) - 1) + second_A / (exp(second_V / emission_V) - 1)) / 2
+--- a/benchmarks/lib_electrical/signal_sensors_fixtures.jl
++++ b/benchmarks/lib_electrical/signal_sensors_fixtures.jl
+@@ -123,13 +123,15 @@
+     elseif name == "S2"
+         sensitivity = 0.0125 * 180 / pi
+         speed(t) = deg2rad(S2.amplitude_deg_s) * sin(2pi * t)
+-        filtered = first_order_lag(speed, S2.bandwidth_Hz, times_s)
+-        return [mems_voltage.(speed.(times_s), sensitivity), mems_voltage.(filtered, sensitivity)]
++        # 바꿈 16: 먼저 자르고 그다음 1차 지연을 지난다 (지연의 상태는 출력 전압, 처음 2.5 V).
++        filtered = 2.5 .+ first_order_lag(t -> mems_voltage(speed(t), sensitivity) - 2.5, S2.bandwidth_Hz, times_s)
++        return [mems_voltage.(speed.(times_s), sensitivity), filtered]
+     elseif name == "S3"
+         sensitivity = 1 / 9.80665
+         acceleration(t) = S3.amplitude_m_s2 * cos(2pi * t)
+-        filtered = first_order_lag(acceleration, S3.bandwidth_Hz, times_s)
+-        return [mems_voltage.(filtered, sensitivity)]
++        # 바꿈 16
++        filtered = 2.5 .+ first_order_lag(t -> mems_voltage(acceleration(t), sensitivity) - 2.5, S3.bandwidth_Hz, times_s)
++        return [filtered]
+     elseif name == "S4"
+         open_A = Float64[]
+         closed_A = Float64[]
+--- a/benchmarks/lib_electrical/rotary_sensors_fixtures.jl
++++ b/benchmarks/lib_electrical/rotary_sensors_fixtures.jl
+@@ -125,10 +125,11 @@
+     z_V = Float64[]
+     for t in times_s
+         # 출력은 오른쪽 극한이다: t = 0에서 A는 sin(Nθ)이 바로 양수가 되므로 높다.
+-        angle_rad = R3.speed_rad_s * t + 1e-12
++        # 바꿈 17: 오프셋은 세 출력의 처음 축 각이다 (θ + θ_off).
++        angle_rad = R3.speed_rad_s * t + 1e-12 + R3.offset_rad
+         pulse_angle_rad = R3.pulses * angle_rad
+         # 색인 각도 φ = θ − θ_off를 [0, 2π)로 옮겨 (0, π/N) 안인지 본다.
+-        index_angle_rad = mod(angle_rad - R3.offset_rad, 2pi)
++        index_angle_rad = mod(angle_rad, 2pi)
+         push!(a_V, sin(pulse_angle_rad) > 0 ? R3.amplitude_V : 0.0)
+         push!(b_V, -cos(pulse_angle_rad) > 0 ? R3.amplitude_V : 0.0)
+         push!(z_V, 0 < index_angle_rad < pi / R3.pulses ? R3.amplitude_V : 0.0)
+@@ -145,7 +146,7 @@
+         tumbling_V = R4.inductive_tumbling_V * sin(angle_rad)
+         inductive_x = 2.5 * cos(R4.inductive_pole_pairs * angle_rad) + tumbling_V
+         inductive_y = 2.5 * cos(R4.inductive_pole_pairs * angle_rad - pi / 2) + tumbling_V
+-        push!(angle_out, atan(inductive_y, inductive_x))
++        push!(angle_out, mod(atan(inductive_y, inductive_x), 2pi))    # 바꿈 18: 각도 범위 [0, 2π)
+         push!(hall_x, R4.hall_x_offset_V + R4.hall_x_V * cos(angle_rad))
+         push!(hall_y, R4.hall_y_offset_V + R4.hall_y_V * cos(angle_rad - pi / 2 + R4.hall_beta_rad))
+     end
+--- a/benchmarks/lib_electrical/coupled_thermal_fixtures.jl
++++ b/benchmarks/lib_electrical/coupled_thermal_fixtures.jl
+@@ -208,10 +208,21 @@
+         else
+             heat_W = tabulated_heat(rise_K)
+         end
+-        dx[1] = (HEATSINK_W - heat_W) / capacity
++        # 바꿈 19: 저항 1/G의 0.1 %는 C와 질량 사이, 99.9 %는 질량과 공기 사이에 있다. 상태는 질량 온도다.
++        dx[1] = (HEATSINK_W - heat_W / 0.999) / capacity
+         return nothing
+     end
+-    output5(x, t) = [x[1]]
++    function output5(x, t)
++        rise_K = max(x[1] - AMBIENT_K, 1e-60)
++        if name == "H5"
++            heat_W = rectangular_heat(rise_K)
++        elseif name == "H6"
++            heat_W = datasheet_forced_heat(rise_K, abs(SPEED_AMPLITUDE_M_S * sin(2pi * t / 600)))
++        else
++            heat_W = tabulated_heat(rise_K)
++        end
++        return [x[1] + 1e-3 * HEATSINK_W * rise_K / heat_W]
++    end
+     return heatsink!, [AMBIENT_K], output5
+ end
+ 
+--- a/benchmarks/lib_electrical/solenoid_fixtures.jl
++++ b/benchmarks/lib_electrical/solenoid_fixtures.jl
+@@ -51,6 +51,7 @@
+     return alpha, beta
+ end
+ 
++# 바꿈 20: 상태는 [i, x, u]다. 멈춤 안 (x < 0)에서 L과 L'는 x = 0의 값이고, 운동 기전력 i L' u는 남는다.
+ # 상태 [Ψ, x, u]. 행정 방향 질량 = 플런저 + 바깥 질량 (부호 s로 위치 R = s (x − x₀)).
+ function solenoid_reference_outputs(name, times_s)
+     parameters = PARAMETERS[name]
+@@ -66,15 +67,16 @@
+         return 0.0
+     end
+     function rhs!(du, u, t)
+-        current = u[1] * (alpha + beta * u[2])
+-        du[1] = voltage(t) - resistance * current
+-        force = -0.5 * beta * u[1]^2 - 1.0 * u[3] - 200 * (u[2] - 5e-3) + contact(u[2], u[3]) -
++        inverse_H = alpha + beta * max(u[2], 0.0)
++        slope_H_m = -beta / inverse_H^2
++        du[1] = (voltage(t) - resistance * u[1] - u[1] * slope_H_m * u[3]) * inverse_H
++        force = 0.5 * u[1]^2 * slope_H_m - 1.0 * u[3] - 200 * (u[2] - 5e-3) + contact(u[2], u[3]) -
+             parameters.load_damping * u[3]
+         du[2] = u[3]
+         du[3] = force / (parameters.mass + parameters.load_mass)
+         return nothing
+     end
+-    output(t, u) = [u[1] * (alpha + beta * u[2]), parameters.sign * u[3], parameters.sign * (u[2] - 5e-3)]
++    output(t, u) = [u[1], parameters.sign * u[3], parameters.sign * (u[2] - 5e-3)]
+     state = [0.0, 5e-3, 0.0]
+     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-16)
+     values = zeros(3, length(times_s))
+--- a/benchmarks/lib_electrical/piezo_bender_fixtures.jl
++++ b/benchmarks/lib_electrical/piezo_bender_fixtures.jl
+@@ -64,7 +64,7 @@
+         N = 2
+     end
+     EI = E * w * d^3 / 12
+-    m = name == "B1" ? 1.855^4 * EI / ((2pi * 391)^2 * L^3) : 1.6e-3
++    m = name == "B1" ? 1.875^4 * EI / ((2pi * 391)^2 * L^3) : 1.6e-3
+     l = L / N
+     n = 2 * (N + 1)
+     K = zeros(n, n)
+--- a/benchmarks/lib_electrical/machine_mechanical_power_fixtures.jl
++++ b/benchmarks/lib_electrical/machine_mechanical_power_fixtures.jl
+@@ -59,6 +59,9 @@
+ 
+ # 문서 식: T_m = s P/ω, |P/ω| ≥ T_pk이면 s T_pk sign(P) sign(ω).
+ function applied_torque(parameters, power_W, omega)
++    if power_W < 0
++        return 0.0    # 바꿈 22: 음수 전력에서는 토크가 0이다.
++    end
+     peak = 2 * BASE_TORQUE
+     if abs(power_W / omega) >= peak
+         return parameters.sign * peak * sign(power_W) * sign(omega)
+--- a/benchmarks/lib_electrical/wind_turbine_fixtures.jl
++++ b/benchmarks/lib_electrical/wind_turbine_fixtures.jl
+@@ -75,7 +75,7 @@
+     V2 = V^2 + 0.01^2
+     ratio = RADIUS_M * omega * V / V2
+     power = 0.5 * power_coefficient(pitch_deg(t), ratio) * 1.225 * pi * RADIUS_M^2 * V2^1.5
+-    return power * omega / (omega^2 + 0.01^2)
++    return power / sqrt(omega^2 + 0.01^2)    # 바꿈 23
+ end
+ 
+ function turbine_reference_outputs(name, times_s)
+--- a/benchmarks/lib_electrical/average_converters_fixtures.jl
++++ b/benchmarks/lib_electrical/average_converters_fixtures.jl
+@@ -134,7 +134,7 @@
+ function inverter_reference(name, t)
+     dc = name == "I1" ? 300.0 : 120 - 3000 * t
+     if name == "I2" && dc < 75
+-        return [0.0, 0.0]
++        return [dc * 1e3 / 100^2, 0.0]    # 바꿈 24: 꺼지면 직류 쪽은 컨덕턴스 P_fixed/V_on²다.
+     end
+     peak = sqrt(2 / 3) * sqrt(6) / pi * dc
+     angles = (0.0, -2pi / 3, 2pi / 3)
+--- a/benchmarks/lib_electrical/passive_harmonic_filter_fixtures.jl
++++ b/benchmarks/lib_electrical/passive_harmonic_filter_fixtures.jl
+@@ -32,7 +32,7 @@
+ const NEUTRAL_OHM = 2.0
+ const REACTIVE_POWER_VAR = 1e6
+ const INDUCTOR_G = 1e-6
+-const CAPACITOR_R = 1e-3
++const CAPACITOR_R = 1e-4    # 바꿈 25: S1, D1 기록에 맞춘 추정값
+ 
+ const KEYWORDS = Dict(
+     "S1" => (; filter_type=:single_tuned, connection=:wye_floating, tuned_order=5, quality_factor=20),
+@@ -89,7 +89,7 @@
+     C = Q / (w * V^2) * (n^2 - 1) / n^2
+     L = 1 / (C * (2pi * n * FREQUENCY_HZ)^2)
+     if keywords.filter_type === :single_tuned
+-        R = 1 / (w * C * Qf)
++        R = 1 / (n * w * C * Qf)    # 바꿈 25: 동조 주파수의 리액턴스를 Q_f로 나눈다.
+     else
+         R = 2pi * n * FREQUENCY_HZ * L * Qf
+     end
+--- a/benchmarks/lib_electrical/transmission_line_three_phase_fixtures.jl
++++ b/benchmarks/lib_electrical/transmission_line_three_phase_fixtures.jl
+@@ -140,13 +140,18 @@
+         share = n == 0 || n == N ? 0.5 : 1.0
+         for k in 1:3
+             index = layout.ground + 3n + k
+-            current = (node_V[n + 1, k] - x[index]) / values.Rp
+-            dx[index] = current / (share * values.Cg)
++            current = (node_V[n + 1, k] - x[index]) / (share == 0.5 ? values.Rp : 2 * values.Rp)
++            dx[index] = current
+             leaving[n + 1, k] += current
+         end
++        # 바꿈 26: 상마다 저항 하나가 용량 행렬 (대지 + 선간)과 직렬이다. 끝 마디 R_p/N, 안쪽 마디 2 R_p/N.
++        self_F = share * (values.Cg + 2 * values.Cl)
++        mutual_F = -share * values.Cl
++        phases = layout.ground + 3n .+ (1:3)
++        dx[phases] = [self_F mutual_F mutual_F; mutual_F self_F mutual_F; mutual_F mutual_F self_F] \ dx[phases]
+         for (p, pair) in enumerate(PAIRS)
+             index = layout.line + 3n + p
+-            current = (node_V[n + 1, pair[1]] - node_V[n + 1, pair[2]] - x[index]) / values.Rp
++            current = 0.0    # 선간 용량은 위의 행렬에 있다.
+             dx[index] = current / (share * values.Cl)
+             leaving[n + 1, pair[1]] += current
+             leaving[n + 1, pair[2]] -= current
+--- a/benchmarks/lib_electrical/pmsm_multiphase_fixtures.jl
++++ b/benchmarks/lib_electrical/pmsm_multiphase_fixtures.jl
+@@ -307,7 +307,7 @@
+ 
+ function single_phase_reference_model()
+     function rhs!(dx, x, t)
+-        electrical = 2 * x[3] + pi / 4
++        electrical = 2 * (x[3] + pi / 4)    # 바꿈 27: 정지 위치 45°는 기계 각이다.
+         emf = 0.4 * x[2] * sin(electrical)
+         dx[1] = (230sqrt(2) * sin(2pi * SUPPLY_HZ * t) - 150 * x[1] - emf) / 1.15
+         dx[2] = (0.4 * x[1] * sin(electrical) - 1e-5 * x[2]) / 1e-3
+--- a/benchmarks/lib_electrical/synchronous_machines_subtransient_fixtures.jl
++++ b/benchmarks/lib_electrical/synchronous_machines_subtransient_fixtures.jl
+@@ -39,9 +39,18 @@
+             Ra=0.003)
+     end
+     w = 2pi * FREQ_HZ
++    # 바꿈 28: d축 과도 정수는 두 회전자 회로 식의 정확한 근이다.
++    parallel(values...) = 1 / sum(1 ./ values)
++    roots(total, product) = (total + sqrt(total^2 - 4 * product)) / 2, (total - sqrt(total^2 - 4 * product)) / 2
++    leakage = parallel(LADU, LL)
++    open_long, open_short = roots((LADU + LFD) / (w * RFD) + (LADU + L1D) / (w * R1D),
++        (LADU + LFD) / (w * RFD) * (L1D + parallel(LADU, LFD)) / (w * R1D))
++    short_long, short_short = roots((leakage + LFD) / (w * RFD) + (leakage + L1D) / (w * R1D),
++        (leakage + LFD) / (w * RFD) * (L1D + parallel(leakage, LFD)) / (w * R1D))
++    ratio = (1 - open_long / short_long) * (1 - open_short / short_long) / (1 - short_short / short_long)
+     Lfp = 1 / (1 / LADU + 1 / LFD)
+-    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=LL + Lfp, Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
+-        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=(LADU + LFD) / (w * RFD), Td02=(L1D + Lfp) / (w * R1D), Tq01=NaN,
++    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=(LL + LADU) / (1 - ratio), Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
++        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=open_long, Td02=open_short, Tq01=NaN,
+         Tq02=(LAQU + L1Q) / (w * R1Q), Ra=RA)
+ end
+ 
+--- a/benchmarks/lib_electrical/induction_machine_single_phase_fixtures.jl
++++ b/benchmarks/lib_electrical/induction_machine_single_phase_fixtures.jl
+@@ -107,6 +107,9 @@
+     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-12)
+     advance(x, mode, t0, t1) = solve_ode(ODEProblem(make_rhs(mode), x, (t0, t1)), method).x[:, end]
+     x = zeros(6)
++    # 바꿈 29: 속도가 문턱을 한 번 넘은 뒤, 분상은 보조 권선 고정자 자속이, 기동·운전 용량은 보조 전류가 0을 지날 때 전환한다.
++    waiting(x) = type == :split_phase ? d_matrix[1, 1] * x[2] + d_matrix[1, 2] * x[4] : x[2]
++    armed = false
+     mode = 0
+     record = zeros(2, length(times_s))
+     for (column, t) in enumerate(times_s)
+@@ -119,13 +122,14 @@
+             for k in 2:21
+                 t0 = substeps[k - 1]
+                 next = advance(x, mode, t0, substeps[k])
+-                if mode == 0 && next[6] > switch_speed
++                armed |= next[6] > switch_speed
++                if mode == 0 && armed && waiting(x) * waiting(next) <= 0
+                     # 끊기는 시각을 이분법으로 찾는다.
+                     low = t0
+                     high = substeps[k]
+                     while high - low > 1e-13
+                         middle = (low + high) / 2
+-                        if advance(x, mode, t0, middle)[6] > switch_speed
++                        if waiting(x) * waiting(advance(x, mode, t0, middle)) <= 0
+                             high = middle
+                         else
+                             low = middle

@@ -28,6 +28,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "cooling_plates_fixtures.
         parallel = cooling_pipe_layout("c", BatteryCoolingPlate(; kind=:parallel), "IN", "OUT")
         @test length(parallel) == 4 + 8 + 4
         @test parallel[end][2:3] == ("c/O1", "OUT")
+        @test_throws ArgumentError BatteryCoolingPlate(; sheet_temperatures=:both)
     end
 
     @testset "3. 매개변수 검사와 등록" begin

@@ -156,8 +156,18 @@ async function main() {
       await drawing();
       assert.equal(await page.evaluate(() => window.nuri.model.feature.values.face), 'extrude1.end');
       await sketch.getByRole('button', { name: '원', exact: true }).click();
-      await click([30, 20], [34, 20]);
-      await finish();
+      // 풀이가 늦어도 그린 직후의 "그리기 끝"을 받는다. locator.click()은 단추가 켜지기를 기다리므로 마우스로 누른다.
+      await page.route('**/api/sketch_solve', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await route.continue();
+      });
+      await click([30, 20]);
+      await clickSpace([0.034, 0.02, 0.02]);
+      const end = await sketch.getByRole('button', { name: '그리기 끝' }).boundingBox();
+      assert.equal(await page.evaluate(() => window.nuri.sketch.isEmpty), true);
+      await page.mouse.click(end.x + end.width / 2, end.y + end.height / 2);
+      await page.waitForFunction(() => !window.nuri.sketch.isOpen && window.nuri.model.feature && !window.nuri.model.feature.isNew);
+      await page.unroute('**/api/sketch_solve');
       await press('돌출');
       assert.equal(await field('profile').locator('select').inputValue(), 'sketch2');
       await panel('feature').getByRole('button', { name: '작업 더하기' }).click();
