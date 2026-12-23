@@ -56,6 +56,8 @@ end
 # 단자가 많은 블록은 화면에서 길다: 포트는 두 쪽에 나뉘고 단자마다 20 px다. 가운데가 격자에 오도록 40의 배수로 늘린다.
 function block_height(shape::BlockShape)
     longest_side = cld(length(shape.ports), 2) + max(length(shape.inputs), length(shape.outputs))
+    # 단자가 짝수면 가운데 격자점을 비운다 (packages/NuriScreen/web/diagram_shape.js와 같다).
+    longest_side += iseven(longest_side) ? 1 : 0
     return max(80, 40 * cld(GRID_PX * longest_side, 40))
 end
 
@@ -218,7 +220,8 @@ function place_group!(places, model::DiagramModel, graph::LayoutGraph, group, to
             y = top
             for position in column
                 height = block_height(model.blocks[position].shape)
-                places[position] = Place(x, y + height ÷ 2, 0)
+                turn = rank == 0 && is_grounded_on_right(model, position) ? 180 : 0
+                places[position] = Place(x, y + height ÷ 2, turn)
                 y += height + BLOCK_GAP_PX
             end
             bottom = max(bottom, y)
@@ -227,6 +230,16 @@ function place_group!(places, model::DiagramModel, graph::LayoutGraph, group, to
         union!(is_placed, members)
     end
     return bottom
+end
+
+# 왼쪽 끝의 원천은 이어진 단자가 오른쪽을 보게 돌린다. 신호가 드나드는 블록은 돌리지 않는다.
+function is_grounded_on_right(model::DiagramModel, position::Int)
+    shape = model.blocks[position].shape
+    if length(shape.ports) != 2 || !isempty(shape.inputs) || !isempty(shape.outputs)
+        return false
+    end
+    grounds = [terminal.index for network in model.networks for (node, ends) in node_ends(network) if node == GROUND_NODE for terminal in ends if model.positions[terminal.block] == position]
+    return grounds == [2]
 end
 
 function mean_height(places, neighbors, is_placed)

@@ -13,6 +13,11 @@
 .field.long > .field-name { grid-column: 1 / -1; }
 .field.long > .field-note { grid-column: 1 / -1; }
 
+/* 새 파일: 좁은 패널에서는 이름 칸이 한 줄을 다 쓴다. */
+.new-file { flex-wrap: wrap; }
+.new-file > input { flex: 1 1 100%; }
+.new-file > button { flex: 1; }
+
 /* 블록 목록 */
 #panel-blocks > .body { overflow: hidden; }
 .block-groups { flex: 1; min-height: 0; overflow: auto; margin-inline: calc(-1 * var(--space)); padding-inline: var(--space); }

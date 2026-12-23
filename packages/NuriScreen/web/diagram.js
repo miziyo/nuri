@@ -17,13 +17,14 @@ export class DiagramFile {
   // 블록의 목록. 처음 부를 때 한 번 읽는다.
   catalog() {
     this.catalogReply ??= call('block_catalog').then((reply) => {
-      this.entries = new Map(reply.groups.flatMap((group) => group.blocks.map((entry) => [`${entry.type}/${entry.model}`, entry])));
+      this.entries = new Map(reply.groups.flatMap((group) => group.blocks.map((entry) => [`${entry.kind}/${entry.type}/${entry.model}`, entry])));
       return reply;
     }, (error) => { this.catalogReply = null; throw error; });
     return this.catalogReply;
   }
 
-  entry(block) { return this.entries?.get(`${block.type}/${block.model}`) ?? null; }
+  // 블록의 목록 항목. 같은 이름의 신호 블록과 부품 (switch)이 있어 kind도 본다.
+  entry(block) { return this.entries?.get(`${block.kind}/${block.type}/${block.model}`) ?? null; }
 
   async read(path) {
     const data = await call('diagram_read', { path });
@@ -32,11 +33,22 @@ export class DiagramFile {
   }
 
   show(path, data) {
-    if (this.path !== path) this.selected = new Set();
+    if (this.path !== path) {
+      this.selected = new Set();
+      this.signatures = new Map();
+    }
     Object.assign(this, { path, data });
+    // 자리를 뺀 내용. 블록을 옮기기만 했으면 앞의 결과가 아직 맞다.
+    this.signatures.set(data.revision, JSON.stringify([data.blocks.map(({ id, type, model, values }) => [id, type, model, values]), data.wires, data.grounds, data.simulation]));
     this.selected = new Set([...this.selected].filter((id) => this.block(id)));
     this.app.tell('diagram');
     this.app.tell('diagram-selection');
+  }
+
+  // 결과를 낸 내용이 지금과 같은지.
+  isCurrent(result) {
+    const now = this.data.revision;
+    return result.revision === now || (this.signatures.has(result.revision) && this.signatures.get(result.revision) === this.signatures.get(now));
   }
 
   select(ids) {
@@ -80,7 +92,7 @@ export class DiagramFile {
 
   // 목록의 항목을 그림에 놓고 고른다.
   async addBlock(entry, place) {
-    const reply = await this.edit({ add: entry.type, model: entry.model, place });
+    const reply = await this.edit({ add: entry.type, model: entry.model, kind: entry.kind, place });
     if (reply?.added) this.select(reply.added);
     return reply;
   }

@@ -42,7 +42,7 @@ export function show(body, app) {
     const row = make('div', { className: 'block-item', role: 'button', tabIndex: 0, title: `${entry.text || entry.label}\n끌거나 눌러서 놓습니다.`, 'data-type': entry.type,
       onclick: () => add(entry),
       ondragstart: (event) => {
-        event.dataTransfer.setData(DRAG_KIND, JSON.stringify({ type: entry.type, model: entry.model }));
+        event.dataTransfer.setData(DRAG_KIND, JSON.stringify({ type: entry.type, model: entry.model, kind: entry.kind }));
         event.dataTransfer.effectAllowed = 'copy';
       } }, symbol(entry), make('span', { className: 'block-words' }, make('span', {}, entry.label || entry.type), make('small', { className: 'weak' }, type)));
     row.draggable = true;

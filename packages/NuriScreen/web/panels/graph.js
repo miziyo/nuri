@@ -162,7 +162,7 @@ export function show(body, app) {
     }
     const names = chosen(found);
     giveSlots(names);
-    old.hidden = found.revision === app.diagram.data.revision;
+    old.hidden = app.diagram.isCurrent(found);
     follow.hidden = !picked;
     save.disabled = !names.length;
     const on = found.series.filter((one) => names.includes(one.name));

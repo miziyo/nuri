@@ -7,7 +7,7 @@ import { parseNumber, whenReleased } from './block.js';
 const METHODS = [
   ['bdf', 'BDF', '대부분의 회로에 맞습니다. 빠른 변화와 느린 변화가 섞여도 잘 풉니다. 간격은 저절로 정합니다.'],
   ['ndf', 'NDF', 'BDF와 비슷하고 같은 정확도에서 조금 더 크게 나아갑니다. 간격은 저절로 정합니다.'],
-  ['dopri5', 'Dormand-Prince 5차', '부드러운 움직임에 빠르고 정확합니다. 빠른 변화가 섞이면 느려집니다. 간격은 저절로 정합니다.'],
+  ['dopri5', 'DOPRI5', 'Dormand-Prince 5차 방법입니다. 부드러운 움직임에 빠르고 정확합니다. 빠른 변화가 섞이면 느려집니다. 간격은 저절로 정합니다.'],
   ['rk4', 'Runge-Kutta 4차', '간격이 일정합니다. 간격 = 끝 시간 ÷ 출력 점의 수. 간격이 크면 값이 발산할 수 있습니다.'],
   ['heun', 'Heun 2차', '간격이 일정합니다. RK4보다 간단하지만 덜 정확합니다.'],
   ['euler', 'Euler 1차', '간격이 일정합니다. 가장 간단하고 오차가 큽니다. 비교할 때만 쓰십시오.'],
@@ -223,7 +223,7 @@ export function show(body, app) {
       isBusy && run.note ? weak(run.note) : null,
       run?.state === 'stopped' ? make('p', {}, '풀이를 멈췄습니다.') : null,
       run?.state === 'failed' ? make('div', { role: 'alert' }, make('p', { className: 'warning' }, run.problem), run.log ? make('details', { open: true }, make('summary', {}, '기록의 끝'), make('pre', { className: 'run-log', tabIndex: 0 }, run.log)) : null) : null,
-      !isBusy && result ? weak(result.revision === file.data.revision ? `풀이가 끝났습니다 (${seconds(result.elapsed_s ?? 0)}).` : '그래프는 그림을 고치기 전의 결과입니다. 다시 풀면 새 값이 나옵니다.') : null,
+      !isBusy && result ? weak(file.isCurrent(result) ? `풀이가 끝났습니다 (${seconds(result.elapsed_s ?? 0)}).` : '그래프는 그림을 고치기 전의 결과입니다. 다시 풀면 새 값이 나옵니다.') : null,
       ...(result?.warnings.map((text) => make('p', { className: 'warning' }, `주의: ${text}`)) ?? []));
     const log = state.querySelector('.run-log');
     if (log) log.scrollTop = log.scrollHeight;
