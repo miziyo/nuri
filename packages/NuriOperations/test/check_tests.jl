@@ -6,7 +6,8 @@ function checked_examples()
     found = String[]
     for (folder, _, files) in walkdir(joinpath(REPOSITORY, "examples")), file in files
         path = joinpath(folder, file)
-        if endswith(file, ".toml") && TOML.parsefile(path)["case"]["solver"] in CHECKED_SOLVERS
+        # examples/cad의 파일은 케이스가 아니라 CAD 모델이다.
+        if endswith(file, ".toml") && get(get(TOML.parsefile(path), "case", Dict()), "solver", "") in CHECKED_SOLVERS
             push!(found, path)
         end
     end

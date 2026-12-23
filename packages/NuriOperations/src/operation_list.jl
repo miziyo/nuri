@@ -50,6 +50,25 @@ function register_run_operations!()
         result_read; read_only=true))
 end
 
+function register_model_operations!()
+    model_field = InputField("path", :string, "CAD 모델 파일 (.toml)의 경로 (프로젝트 폴더 기준)"; required=true)
+    register_operation!(Operation("feature_describe", "CAD 모델에 쓸 수 있는 작업 (돌출, 구멍, 둥글기, 모따기)의 키와 만드는 면의 이름, 모델 예제를 본다. 형상을 만들기 전에 부른다.",
+        [InputField("type", :string, "작업 하나만 볼 때"; choices=[entry.name for entry in NuriCAD.feature_types()])], feature_describe; read_only=true))
+    register_operation!(Operation("model_create", "CAD 모델 파일을 새로 만들고 검사한다. 길이에는 단위를 쓴다 (\"80 mm\"). STEP은 model_build가 만든다.",
+        [model_field, InputField("text", :string, "파일에 쓸 TOML 글"; required=true),
+         InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD], model_create; read_only=false))
+    register_operation!(Operation("model_read", "CAD 모델 파일의 글, 계산한 치수 (mm), 작업의 순서, revision을 읽는다.", [model_field], model_read; read_only=true))
+    register_operation!(Operation("parameter_set", "CAD 모델의 치수 하나를 바꾼다. 없는 이름이면 새로 만든다. 형상은 model_build를 불러야 바뀐다.",
+        [model_field, InputField("name", :string, "치수의 이름"; required=true), InputField("value", :string, "값이나 식 (예: 90 mm, length / 2)"; required=true),
+         InputField("revision", :string, "이 내용일 때만 바꾼다"), AUTHOR_FIELD], parameter_set; read_only=false))
+    register_operation!(Operation("feature_set", "CAD 모델에 작업을 더한다. 같은 id가 있으면 그 작업을 통째로 바꾸고, 없으면 끝에 더한다.",
+        [model_field, REVISION_FIELD, InputField("feature", :object, "작업 하나 (feature_describe의 키)"; required=true), AUTHOR_FIELD], feature_set; read_only=false))
+    register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), AUTHOR_FIELD], feature_remove; read_only=false))
+    register_operation!(Operation("model_build", "CAD 모델로 STEP을 만든다. 부피, 크기, 면 이름을 돌려준다. 부피와 크기가 뜻한 값인지 꼭 확인한다. 실패하면 앞의 STEP을 그대로 둔다.",
+        [model_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 모델 파일 옆의 같은 이름")], model_build; read_only=false))
+end
+
 function __init__()
     empty!(OPERATIONS)
     empty!(CASE_SCHEMAS)
@@ -57,6 +76,7 @@ function __init__()
     register_heat_schemas!()
     register_flow_schemas!()
     register_solver_operations!()
+    register_model_operations!()
     register_case_operations!()
     register_run_operations!()
 end

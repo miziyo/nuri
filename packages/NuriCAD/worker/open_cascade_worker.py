@@ -1,0 +1,400 @@
+# NuriCAD의 형상 엔진 프로그램: 만드는 순서 (TOML, mm)를 읽어 OpenCASCADE로 형상을 만들고, 이름이 있는 STEP과 잰 값을 쓴다.
+# 실행: python open_cascade_worker.py <plan.toml> <결과.step> <report.toml>
+# 필요한 것: Python 3.11 이상, cadquery-ocp-novtk 7.9.3.1.1
+import json
+import math
+import re
+import sys
+import tomllib
+
+from OCP.Bnd import Bnd_Box
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
+from OCP.BRepGProp import BRepGProp
+from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+from OCP.GC import GC_MakeArcOfCircle
+from OCP.GeomAbs import GeomAbs_Plane
+from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Vec
+from OCP.GProp import GProp_GProps
+from OCP.Interface import Interface_Static
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.TopoDS import TopoDS
+from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+
+# 스케치 평면마다 (가로 축, 세로 축, 법선 축)의 번호. 면 위의 스케치도 법선 축이 같은 평면을 쓴다.
+PLANE_AXES = {"xy": (0, 1, 2), "xz": (0, 2, 1), "yz": (1, 2, 0)}
+PLANE_OF_NORMAL = {2: "xy", 1: "xz", 0: "yz"}
+AXIS_ALIGNED = 1 - 1e-9
+COPLANAR_MM = 1e-6
+
+
+class StepError(Exception):
+    """만들 수 없는 작업. where는 모델 파일의 자리다."""
+
+    def __init__(self, code, message, where, hint=""):
+        super().__init__(message)
+        self.code, self.message, self.where, self.hint = code, message, where, hint
+
+
+class NamedShape:
+    """형상과 그 면의 이름. names는 (면, 이름)의 목록이다."""
+
+    def __init__(self, shape, names):
+        self.shape = shape
+        self.names = names
+
+    def name_of(self, face):
+        for known, name in self.names:
+            if known.IsSame(face):
+                return name
+        return None
+
+    def find(self, name, where):
+        found = [face for face, known in self.names if known == name]
+        if not found:
+            available = ", ".join(sorted({known for _, known in self.names}))
+            raise StepError("no_face", f'no face is named "{name}" at this step', where, f"Available: {available}")
+        return found
+
+
+def explore(shape, kind, cast):
+    explorer = TopExp_Explorer(shape, kind)
+    found = []
+    while explorer.More():
+        found.append(cast(explorer.Current()))
+        explorer.Next()
+    return found
+
+
+def faces_of(shape):
+    return explore(shape, TopAbs_FACE, TopoDS.Face_s)
+
+
+def solids_of(shape):
+    return explore(shape, TopAbs_SOLID, TopoDS.Solid_s)
+
+
+def volume_of(shape):
+    properties = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, properties)
+    return properties.Mass()
+
+
+def bounds_of(shape):
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, box, False, False)
+    values = box.Get()
+    return list(values[:3]), list(values[3:])
+
+
+def carried_names(operation, sources, result):
+    """앞 형상의 면 이름을 연산의 이력 (Modified, IsDeleted)으로 새 형상에 옮긴다."""
+    carried = []
+    for face, name in sources:
+        if operation.IsDeleted(face):
+            continue
+        changed = list(operation.Modified(face)) or [face]
+        carried += [(TopoDS.Face_s(piece), name) for piece in changed]
+    lookup = NamedShape(result, carried)
+    return [(face, lookup.name_of(face)) for face in faces_of(result)]
+
+
+def simplified(shape):
+    """입체가 하나면 묶음 (compound)을 벗긴다."""
+    solids = solids_of(shape)
+    return solids[0] if len(solids) == 1 else shape
+
+
+def finish(step, shape, names):
+    """단계의 결과를 검사한다: 입체가 있는지, 형상이 올바른지, 이름 없는 면이 없는지."""
+    where = f"feature.{step['id']}"
+    if not solids_of(shape):
+        raise StepError("empty_shape", "nothing is left after this step", where)
+    if not BRepCheck_Analyzer(shape).IsValid():
+        raise StepError("invalid_shape", "the shape engine made an invalid shape", where, "Change the size or position a little.")
+    if any(name is None for _, name in names):
+        raise StepError("lost_name", "a face lost its name", where)
+    return NamedShape(shape, names)
+
+
+class Frame:
+    """스케치 평면: 2D 점을 3D로 옮긴다. outward는 면의 바깥 방향 (+1 또는 -1, 평면이면 +1)."""
+
+    def __init__(self, plane, offset, outward=1):
+        self.axes = PLANE_AXES[plane]
+        self.offset = offset
+        self.outward = outward
+
+    def point(self, pair, along=0.0):
+        values = [0.0, 0.0, 0.0]
+        values[self.axes[0]] = pair[0]
+        values[self.axes[1]] = pair[1]
+        values[self.axes[2]] = self.offset + along
+        return gp_Pnt(*values)
+
+    def vector(self, length):
+        values = [0.0, 0.0, 0.0]
+        values[self.axes[2]] = length
+        return gp_Vec(*values)
+
+
+def frame_on_face(current, name, where):
+    """이름이 같은 면들이 한 평면에 있고, 그 법선이 x, y, z 축 가운데 하나일 때만 스케치를 놓는다."""
+    frames = []
+    for face in current.find(name, where):
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() != GeomAbs_Plane:
+            raise StepError("not_flat", f'"{name}" is not flat', where)
+        direction = surface.Plane().Axis().Direction()
+        normal = [direction.X(), direction.Y(), direction.Z()]
+        if not surface.Plane().Direct():
+            normal = [-value for value in normal]
+        if face.Orientation() == TopAbs_REVERSED:
+            normal = [-value for value in normal]
+        axis = max(range(3), key=lambda index: abs(normal[index]))
+        if abs(normal[axis]) < AXIS_ALIGNED:
+            raise StepError("slanted_face", f'"{name}" is not parallel to the xy, xz or yz plane', where)
+        location = surface.Plane().Location()
+        offset = [location.X(), location.Y(), location.Z()][axis]
+        frames.append((axis, math.copysign(1, normal[axis]), offset))
+    first = frames[0]
+    if any(frame[:2] != first[:2] or abs(frame[2] - first[2]) > COPLANAR_MM for frame in frames):
+        raise StepError("not_flat", f'the pieces of "{name}" are not in one plane', where)
+    return Frame(PLANE_OF_NORMAL[first[0]], first[2], first[1])
+
+
+def profile_face(step, frame, along):
+    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다."""
+    maker = BRepBuilderAPI_MakeWire()
+    edges = []
+    where = f"feature.{step['id']}"
+    if "circle" in step:
+        circle = step["circle"]
+        normal = gp_Dir(frame.vector(1.0))
+        edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(frame.point(circle["center_mm"], along), normal), circle["radius_mm"])).Edge()
+        maker.Add(edge)
+        edges.append((maker.Edge(), circle["id"]))
+    else:
+        start = step["edges"][-1]["to"]
+        for entry in step["edges"]:
+            end = entry["to"]
+            line_where = f"{where}.lines.{entry['id']}"
+            if math.dist(start, end) < 1e-6:
+                raise StepError("short_line", f'the line "{entry["id"]}" has no length', line_where)
+            if "through" in entry:
+                arc = GC_MakeArcOfCircle(frame.point(start, along), frame.point(entry["through"], along), frame.point(end, along))
+                if not arc.IsDone():
+                    raise StepError("bad_arc", "the three points of the arc are on one line", line_where)
+                edge = BRepBuilderAPI_MakeEdge(arc.Value()).Edge()
+            else:
+                edge = BRepBuilderAPI_MakeEdge(frame.point(start, along), frame.point(end, along)).Edge()
+            maker.Add(edge)
+            if not maker.IsDone():
+                raise StepError("open_profile", "the profile does not connect", line_where)
+            edges.append((maker.Edge(), entry["id"]))
+            start = end
+    face = BRepBuilderAPI_MakeFace(maker.Wire(), True)
+    if not face.IsDone() or not BRepCheck_Analyzer(face.Face()).IsValid():
+        raise StepError("bad_profile", "the profile crosses itself or is not a closed outline", where)
+    return face.Face(), edges
+
+
+def prism(step, frame, begin, length):
+    """begin (법선 방향 자리)에서 length만큼 민 입체와 면 이름"""
+    base, edges = profile_face(step, frame, begin)
+    maker = BRepPrimAPI_MakePrism(base, frame.vector(length))
+    shape = maker.Shape()
+    known = [(TopoDS.Face_s(maker.Generated(edge).First()), f"{step['id']}.side.{name}") for edge, name in edges]
+    known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))
+    known.append((TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end"))
+    lookup = NamedShape(shape, known)
+    return NamedShape(shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
+
+
+def combine(kind, current, tool, step):
+    operation = kind(current.shape, tool.shape)
+    where = f"feature.{step['id']}"
+    if not operation.IsDone():
+        raise StepError("boolean_failed", "the shape engine could not combine the shapes", where)
+    result = simplified(operation.Shape())
+    return finish(step, result, carried_names(operation, current.names + tool.names, result))
+
+
+def past_everything(shape):
+    """형상을 끝까지 지나는 길이"""
+    lower, upper = bounds_of(shape)
+    return 2 * math.dist(lower, upper) + max(abs(value) for value in lower + upper)
+
+
+def extrude(step, current):
+    where = f"feature.{step['id']}"
+    if "face" in step:
+        frame = frame_on_face(current, step["face"], f"{where}.face")
+    else:
+        frame = Frame(step["plane"], step["offset_mm"])
+    sign = {"positive": 1, "negative": -1, "outward": frame.outward, "inward": -frame.outward, "both": 1}[step["direction"]]
+    if step["through"]:
+        reach = past_everything(current.shape) + abs(frame.offset)
+        begin, length = (-reach, 2 * reach) if step["direction"] == "both" else (0.0, sign * reach)
+    else:
+        distance = step["distance_mm"]
+        begin, length = (-distance / 2, distance) if step["direction"] == "both" else (0.0, sign * distance)
+    tool = prism(step, frame, begin, length)
+    if step["operation"] == "new":
+        return finish(step, tool.shape, tool.names)
+    before = volume_of(current.shape)
+    if step["operation"] == "add":
+        result = combine(BRepAlgoAPI_Fuse, current, tool, step)
+        if volume_of(result.shape) <= before * (1 + 1e-9):
+            raise StepError("no_effect", "this step adds nothing", where, "Check the position and direction.")
+    else:
+        result = combine(BRepAlgoAPI_Cut, current, tool, step)
+        if volume_of(result.shape) >= before * (1 - 1e-9):
+            raise StepError("no_effect", "this step removes nothing", where, "Check the position and direction.")
+    return result
+
+
+def hole(step, current):
+    where = f"feature.{step['id']}"
+    frame = frame_on_face(current, step["face"], f"{where}.face")
+    for number, center in enumerate(step["centers_mm"], start=1):
+        length = past_everything(current.shape) if step["through"] else step["depth_mm"]
+        name = f"{step['id']}.{number}"
+        tool_step = {"id": name, "circle": {"id": "wall", "center_mm": center, "radius_mm": step["radius_mm"]}}
+        tool = prism(tool_step, frame, 0.0, -frame.outward * length)
+        renamed = {f"{name}.side.wall": f"{name}.wall", f"{name}.end": f"{name}.floor", f"{name}.start": f"{name}.start"}
+        tool = NamedShape(tool.shape, [(face, renamed[known]) for face, known in tool.names])
+        before = volume_of(current.shape)
+        current = combine(BRepAlgoAPI_Cut, current, tool, step)
+        if volume_of(current.shape) >= before * (1 - 1e-12) or not any(known == f"{name}.wall" for _, known in current.names):
+            raise StepError("no_effect", f"hole {number} at {center} mm does not touch the part", f"{where}.at.{number}",
+                            "The two numbers are model coordinates on the face.")
+    return current
+
+
+def round_edges(step, current):
+    where = f"feature.{step['id']}"
+    maker = BRepFilletAPI_MakeFillet(current.shape) if step["type"] == "fillet" else BRepFilletAPI_MakeChamfer(current.shape)
+    neighbors = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(current.shape, TopAbs_EDGE, TopAbs_FACE, neighbors)
+    edges = []
+    for index in range(1, neighbors.Extent() + 1):
+        touching = {current.name_of(TopoDS.Face_s(face)) for face in neighbors.FindFromIndex(index)}
+        edges.append((TopoDS.Edge_s(neighbors.FindKey(index)), touching))
+    choices = [(f"{where}.between.{number}", set(pair)) for number, pair in enumerate(step["between"], start=1)]
+    choices += [(f"{where}.around.{number}", {name}) for number, name in enumerate(step["around"], start=1)]
+    # 접하며 이어지는 모서리는 엔진이 함께 고른다. 그래서 윤곽 (contour)마다 순서 번호를 적어 둔다.
+    number_of_contour = {}
+    for number, (choice_where, wanted) in enumerate(choices, start=1):
+        for name in wanted:
+            current.find(name, choice_where)
+        chosen = [edge for edge, touching in edges if len(touching) > 1 and wanted <= touching]
+        if not chosen:
+            raise StepError("no_edge", f"the faces {' and '.join(sorted(wanted))} share no edge", choice_where)
+        for edge in chosen:
+            if maker.Contour(edge) == 0:
+                maker.Add(step["size_mm"], edge)
+                number_of_contour[maker.Contour(edge)] = number
+    failure = StepError(f"{step['type']}_failed", f"the shape engine could not make a {step['type']} of {step['size_mm']} mm", where,
+                        "Use a smaller size, or put this step before the features that touch the edge.")
+    try:
+        maker.Build()
+        if not maker.IsDone():
+            raise failure
+        result = simplified(maker.Shape())
+    except StepError:
+        raise
+    except Exception as error:
+        raise failure from error
+    made = []
+    for contour, number in number_of_contour.items():
+        for index in range(1, maker.NbEdges(contour) + 1):
+            made += [(TopoDS.Face_s(face), f"{step['id']}.{number}.face")
+                     for face in maker.Generated(maker.Edge(contour, index)) if face.ShapeType() == TopAbs_FACE]
+    lookup = NamedShape(result, made)
+    names = [(face, name or lookup.name_of(face) or f"{step['id']}.corner")
+             for face, name in carried_names(maker, current.names, result)]
+    return finish(step, result, names)
+
+
+BUILDERS = {"extrude": extrude, "hole": hole, "fillet": round_edges, "chamfer": round_edges}
+
+
+def write_step(name, current, path):
+    """STEP을 쓴 뒤, 면의 이름을 파일에 적는다.
+
+    OpenCASCADE의 STEP 쓰기는 위치 변환이 붙은 면의 이름을 빠뜨린다. 파일의 ADVANCED_FACE 순서는 형상의 면 순서와 같으므로
+    순서대로 적는다. Nuri가 파일을 다시 읽어 면마다 넓이와 중심을 확인한다.
+    """
+    Interface_Static.SetCVal_s("write.step.unit", "MM")
+    Interface_Static.SetCVal_s("write.step.product.name", name)
+    writer = STEPControl_Writer()
+    if writer.Transfer(current.shape, STEPControl_AsIs) != IFSelect_RetDone or writer.Write(path) != IFSelect_RetDone:
+        raise StepError("step_write", "the shape engine could not write the STEP file", "")
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    names = [current.name_of(face) for face in faces_of(current.shape)]
+    pattern = r"ADVANCED_FACE\s*\(\s*'[^']*'"
+    if len(re.findall(pattern, text)) != len(names):
+        raise StepError("step_write", "the STEP file has a different number of faces", "")
+    remaining = iter(names)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(re.sub(pattern, lambda _: f"ADVANCED_FACE('{next(remaining)}'", text))
+
+
+def face_entry(face, name):
+    properties = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face, properties)
+    center = properties.CentreOfMass()
+    return {"name": name, "area_mm2": properties.Mass(), "center_mm": [center.X(), center.Y(), center.Z()]}
+
+
+def toml_value(value):
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{key} = {toml_value(entry)}" for key, entry in value.items()) + " }"
+    if isinstance(value, list):
+        return "[" + ", ".join(toml_value(entry) for entry in value) + "]"
+    if isinstance(value, str):
+        return json.dumps(value)
+    return repr(value)
+
+
+def write_report(path, report):
+    with open(path, "w", encoding="utf-8") as file:
+        for key, value in report.items():
+            file.write(f"{key} = {toml_value(value)}\n")
+
+
+def main(plan_path, step_path, report_path):
+    with open(plan_path, "rb") as file:
+        plan = tomllib.load(file)
+    current = None
+    try:
+        for step in plan["steps"]:
+            try:
+                current = BUILDERS[step["type"]](step, current)
+            except StepError:
+                raise
+            except Exception as error:
+                raise StepError("engine_error", f"the shape engine failed: {error}", f"feature.{step['id']}") from error
+        write_step(plan["name"], current, step_path)
+    except StepError as error:
+        write_report(report_path, {"status": "failed", "code": error.code, "message": error.message,
+                                   "where": error.where, "hint": error.hint})
+        return
+    lower, upper = bounds_of(current.shape)
+    write_report(report_path, {
+        "status": "ok", "volume_mm3": volume_of(current.shape), "lower_mm": lower, "upper_mm": upper,
+        "solid_count": len(solids_of(current.shape)),
+        "faces": [face_entry(face, current.name_of(face)) for face in faces_of(current.shape)]})
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
