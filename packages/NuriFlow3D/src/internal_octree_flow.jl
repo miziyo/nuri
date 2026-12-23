@@ -5,18 +5,24 @@
 """
     OctreeOpening
 
-옥트리 영역 경계에 놓인 포트. `faces`는 포트 면 번호, `inner_faces`는 바로 안쪽 면 번호, `velocities`는 유입 속도 (축의 양의 방향이 양수)다.
-`section_weights`는 포트 면의 평균 압력을 읽는 무게다. 다른 값은 `PortOpening`과 같다.
+포트의 칸 면. `faces`는 면 번호, `sides`는 유체에서 바깥으로 가는 방향 (+1 또는 −1), `cells`는 유체 쪽 칸,
+`velocities`는 유입 속도 (축의 양의 방향이 양수)다. `inner_faces`는 이웃 값을 빌려 읽는 면이다: 축에 수직인 포트는
+영역 경계에 있으므로 바로 안쪽 면, 비스듬한 포트는 자기 자신이다. `section_weights`는 포트 면의 평균 압력을 읽는 무게다.
+`ghosts`는 비스듬한 포트의 바깥 면이다. 유입이면 `ghost_velocities`를, 압력 포트면 안쪽 면 `donors`의 값을 쓴다.
 """
 mutable struct OctreeOpening <: FlowOpening
     port::FlowPort
     h::Float64
     faces::Vector{Int}
+    sides::Vector{Int}
     inner_faces::Vector{Int}
     cells::Vector{Int}
     velocities::Vector{Float64}
     section_weights::Vector{Pair{Int, Float64}}
     boundary_pressure::Float64
+    ghosts::Vector{Int}
+    ghost_velocities::Vector{Float64}
+    donors::Vector{Int}
 end
 
 """
@@ -62,19 +68,16 @@ end
 """
     InternalOctreeSimulation(region, tree; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length)
 
-옥트리 `tree`에서 정지 상태로 시작한다. 포트는 좌표축에 수직이어야 하고, 포트 옆의 칸은 모두 같은 크기여야 한다.
+옥트리 `tree`에서 정지 상태로 시작한다. 포트 둘레의 칸은 모두 같은 크기여야 한다.
 """
 function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
                                   cfl::Real=0.5, reference_velocity::Real, reference_length::Real)
-    for port in region.ports
-        if is_slanted(port)
-            throw(ArgumentError("port $(repr(port.name)) is not perpendicular to an axis; use grid.type = \"uniform\" for slanted ports"))
-        end
-    end
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
+    region = limit_slanted_reach(region, tree)
     grid = InternalOctreeGrid(tree, region)
-    check_port_paths(grid.grids[end], region)
-    openings = [octree_opening(grid, region, port) for port in region.ports]
+    check_port_paths(grid, region)
+    openings = [is_slanted(port) ? octree_slanted_opening(grid, region, port, region.slanted_reach_m[number] / WALL_REACH_CELLS) :
+                octree_opening(grid, region, port) for (number, port) in enumerate(region.ports)]
     port_faces = Set(face for opening in openings for face in opening.faces)
     is_boundary(f) = grid.lower_cells[f] == 0 || grid.upper_cells[f] == 0
     # 포트가 아닌 영역 경계의 면은 막는다.
@@ -88,7 +91,7 @@ function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, d
     rows, columns, entries = Int[], Int[], Float64[]
     connect(row, column, weight) = (push!(rows, row); push!(columns, column); push!(entries, weight))
     for f in eachindex(grid.faces)
-        if is_boundary(f)
+        if !grid.solved_faces[f] || grid.aperture[f] == 0
             continue
         end
         lower, upper = grid.lower_cells[f], grid.upper_cells[f]
@@ -116,7 +119,7 @@ function InternalOctreeSimulation(region::FluidRegion, tree::Octree; nu::Real, d
     for opening in openings
         set_inflow!(simulation.u, opening, 0.0)
     end
-    fill_interpolated!(simulation.u, length(grid.faces), grid.velocity_ghosts)
+    fill_ghosts!(simulation, simulation.u)
     project_internal!(simulation, simulation.u)
     simulation.potential .= 0.0
     return simulation
@@ -161,8 +164,122 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
         scale = port.velocity * port.area_m2 / sum(weights .* grid.aperture[faces] .* h^2)
         velocities = -port.side * scale .* weights
     end
-    return OctreeOpening(port, h, faces, inner_faces, cells, velocities, section_weights(grid, port, level, faces),
-                         is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0))
+    return OctreeOpening(port, h, faces, fill(port.side, length(faces)), inner_faces, cells, velocities, section_weights(grid, port, level, faces),
+                         is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0), Int[], Float64[], Int[])
+end
+
+# 비스듬한 포트를 잇는 길이를 포트가 놓인 칸 크기에 맞춘 영역. 크기가 다른 칸도 같은 곳까지 잇는다.
+function limit_slanted_reach(region::FluidRegion, tree::Octree)
+    if !any(is_slanted, region.ports)
+        return region
+    end
+    reaches = [is_slanted(port) ? WALL_REACH_CELLS * port_cell_size(region, tree, port) : Inf for port in region.ports]
+    return FluidRegion(region.shape, region.ports, region.walls, region.wall_region, region.other_shapes, region.nudge_m, reaches)
+end
+
+# 포트 면에 걸친 칸의 크기. 유체 안의 칸 크기가 서로 다르면 오류를 낸다.
+function port_cell_size(region::FluidRegion, tree::Octree, port::FlowPort)
+    sizes = Set{Float64}()
+    for key in tree.leaves
+        h = NuriGrid3D.cell_size(tree, key)
+        center = NuriGrid3D.cell_center(tree, key)
+        place = port_coordinates(port, center)
+        if abs(place[3]) <= h && beside_port(port, place, 0.0) && wall_distance(region, center, WALL_REACH_CELLS * h) > 0
+            push!(sizes, h)
+        end
+    end
+    if length(sizes) != 1
+        throw(ArgumentError("port $(repr(port.name)) must be covered by cells of one size, got $(sort!(collect(sizes)))"))
+    end
+    return only(sizes)
+end
+
+function check_port_paths(grid::InternalOctreeGrid, region::FluidRegion)
+    for (number, port) in enumerate(region.ports)
+        if is_slanted(port)
+            check_slanted_path(region, port, region.slanted_reach_m[number] / WALL_REACH_CELLS)
+        end
+    end
+    straight = filter(port -> !is_slanted(port), region.ports)
+    check_port_paths(grid.grids[end], FluidRegion(region.shape, straight, region.walls, region.wall_region, region.other_shapes, region.nudge_m,
+                                                  fill(Inf, length(straight))))
+    return nothing
+end
+
+# 비스듬한 포트 (`slanted_opening`과 같은 방법). 포트 바깥 `WALL_REACH_CELLS`칸보다 먼 칸을 떼어 내고, 그 경계 면을 포트로 삼는다.
+function octree_slanted_opening(grid::InternalOctreeGrid, region::FluidRegion, port::FlowPort, h::Real)
+    reach_m = WALL_REACH_CELLS * h
+    center_of(number) = cell_center(level_grid(grid, grid.cells[number][1]), grid.cells[number][2])
+    height(number) = port_coordinates(port, center_of(number))[3]
+    function is_outside(number)
+        place = port_coordinates(port, center_of(number))
+        return reach_m < place[3] <= SLANTED_ZONE * reach_m && beside_port(port, place, reach_m)
+    end
+    outside = BitVector(is_outside(number) for number in eachindex(grid.cells))
+    faces, sides, cells, ghosts = Int[], Int[], Int[], Int[]
+    for f in eachindex(grid.faces)
+        lower, upper = grid.lower_cells[f], grid.upper_cells[f]
+        lower_out, upper_out = lower > 0 && outside[lower], upper > 0 && outside[upper]
+        if !lower_out && !upper_out
+            continue
+        end
+        inner = lower_out ? upper : lower
+        if lower_out != upper_out && inner > 0 && height(inner) <= reach_m
+            push!(faces, f)
+            push!(sides, upper_out ? 1 : -1)
+            push!(cells, inner)
+        else
+            push!(ghosts, f)
+        end
+        grid.solved_faces[f] = false
+    end
+    if length(faces) < 4
+        throw(ArgumentError("port $(repr(port.name)) is covered by only $(length(faces)) cells; use a smaller cell size"))
+    end
+    if any(f -> !isapprox(face_size(grid, f), h), faces) || any(cell -> !isapprox(level_grid(grid, grid.cells[cell][1]).h, h), cells)
+        throw(ArgumentError("cells next to port $(repr(port.name)) have different sizes"))
+    end
+    position(f) = face_center(level_grid(grid, grid.faces[f][1]), grid.faces[f][2], grid.faces[f][3])
+    velocities, ghost_velocities, donors = Float64[], Float64[], Int[]
+    if is_inflow(port)
+        profile = slanted_inflow(region, port, h, ((position(f), grid.faces[f][3], side, grid.aperture[f]) for (f, side) in zip(faces, sides)))
+        velocities = [profile(position(f), grid.faces[f][3]) for f in faces]
+        ghost_velocities = [profile(position(f), grid.faces[f][3]) for f in ghosts]
+    else
+        level = grid.faces[faces[1]][1]
+        solved = [Set(cell for (f, (own, cell, d)) in enumerate(grid.faces) if own == level && d == axis && grid.solved_faces[f] && grid.aperture[f] > 0)
+                  for axis in 1:3]
+        # 크기가 다른 바깥 면은 풀이 면이 읽지 않으므로 값을 그대로 둔다.
+        donors = map(ghosts) do f
+            own, cell, d = grid.faces[f]
+            own == level ? grid.velocity_numbers[(level, ghost_donor(level_grid(grid, level), port, solved[d], cell, d), d)] : f
+        end
+    end
+    grid.aperture[ghosts] .= 0.0
+    for number in findall(outside)
+        grid.active_cells[number] = false
+        delete!(grid.pressure_numbers, grid.cells[number])
+    end
+    volumes = zeros(length(grid.cells))
+    for f in eachindex(grid.faces), number in (grid.lower_cells[f], grid.upper_cells[f])
+        if number > 0
+            volumes[number] += grid.aperture[f] / 6
+        end
+    end
+    weights = plane_weights(port, h, (number => (center_of(number), volumes[number]) for number in eachindex(grid.cells) if grid.active_cells[number]))
+    return OctreeOpening(port, h, faces, sides, faces, cells, velocities, weights, is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0),
+                         ghosts, ghost_velocities, donors)
+end
+
+# 비스듬한 압력 포트의 바깥 면에 안쪽 면의 값을 넣고, 보간한 값을 다시 채운다.
+function fill_ghosts!(simulation::InternalOctreeSimulation, u)
+    grid = simulation.grid
+    for opening in simulation.openings
+        for (ghost, donor) in zip(opening.ghosts, opening.donors)
+            u[ghost] = u[donor]
+        end
+    end
+    return fill_interpolated!(u, length(grid.faces), grid.velocity_ghosts)
 end
 
 # 포트 면의 평균 압력을 읽는 칸의 무게 (`section_pressure`와 같은 식)
@@ -186,7 +303,7 @@ end
 function octree_flux_shifts(grid::InternalOctreeGrid)
     shifts = Tuple{Int, NTuple{2, Int}, NTuple{2, Float64}}[]
     for (f, (level, cell, d)) in enumerate(grid.faces)
-        if grid.aperture[f] == 1 || grid.stencil[1, f] == 0 || grid.aperture[f] == 0
+        if grid.aperture[f] == 1 || !grid.solved_faces[f] || grid.aperture[f] == 0
             continue
         end
         part = open_part(grid.distances[level + 1], cell, d, face_size(grid, f))
@@ -270,7 +387,7 @@ function advance_stage!(simulation::InternalOctreeSimulation, result, dt::Real)
     fill_interpolated!(values, length(grid.cells), grid.pressure_ghosts)
     result .= u
     Threads.@threads for f in eachindex(grid.faces)
-        if grid.stencil[1, f] != 0
+        if grid.solved_faces[f]
             h = face_size(grid, f)
             force = octree_acceleration(simulation.scheme, u, grid, f, h, nu) -
                     (values[grid.pressure_cells[2, f]] - values[grid.pressure_cells[1, f]]) / h + nu * grid.friction_source[f] / h^2
@@ -283,8 +400,8 @@ function advance_stage!(simulation::InternalOctreeSimulation, result, dt::Real)
             continue
         end
         h = opening.h
-        for (face, inner, cell) in zip(opening.faces, opening.inner_faces, opening.cells)
-            slope = 2 * opening.port.side * (opening.boundary_pressure - simulation.pressure[cell]) / h
+        for (face, side, inner, cell) in zip(opening.faces, opening.sides, opening.inner_faces, opening.cells)
+            slope = 2 * side * (opening.boundary_pressure - simulation.pressure[cell]) / h
             force = octree_acceleration(simulation.scheme, u, grid, inner, h, nu) + nu * grid.friction_source[inner] / h^2 - slope
             result[face] = (u[face] + dt * force) / (1 + dt * nu * grid.friction[inner] / h^2)
         end
@@ -294,7 +411,9 @@ end
 
 function set_inflow!(u, opening::OctreeOpening, time::Real)
     if is_inflow(opening.port)
-        u[opening.faces] .= opening.port.time_factor(time) .* opening.velocities
+        factor = opening.port.time_factor(time)
+        u[opening.faces] .= factor .* opening.velocities
+        u[opening.ghosts] .= factor .* opening.ghost_velocities
     end
     return u
 end
@@ -307,7 +426,7 @@ function net_outflow!(source, simulation::InternalOctreeSimulation, u)
         d = grid.faces[f][3]
         mean = grid.aperture[f] * u[f]
         tangent_bits = 0x3f & ~(0x03 << (2 * (d - 1)))
-        if grid.aperture[f] == 1 && grid.stencil[1, f] != 0 && grid.open_neighbors[f] & tangent_bits == tangent_bits
+        if grid.aperture[f] == 1 && grid.solved_faces[f] && grid.open_neighbors[f] & tangent_bits == tangent_bits
             for axis in tangent_axes(d)
                 mean += (u[grid.stencil[8 * (axis - 1) + 6, f]] + u[grid.stencil[8 * (axis - 1) + 7, f]] - 2 * u[f]) / 24
             end
@@ -333,30 +452,30 @@ function project_internal!(simulation::InternalOctreeSimulation, u)
     grid = simulation.grid
     potential = simulation.potential
     # 유량 식이 옆 면의 보간한 값도 읽는다. 방금 전진한 속도로 다시 채우지 않으면 앞 단계의 값이 섞인다.
-    fill_interpolated!(u, length(grid.faces), grid.velocity_ghosts)
+    fill_ghosts!(simulation, u)
     source = net_outflow!(simulation.source, simulation, u)
     potential .= 0.0
     tolerance = simulation.poisson_tolerance * grid.grids[end].h^2
     iterations, _ = solve_octree_poisson!(simulation.poisson, potential, source; tolerance=tolerance)
     simulation.last_poisson_iterations += iterations
     Threads.@threads for f in eachindex(grid.faces)
-        if grid.stencil[1, f] != 0
+        if grid.solved_faces[f]
             u[f] -= (potential[grid.upper_cells[f]] - potential[grid.lower_cells[f]]) / face_spacing(grid, f)
         end
     end
     for opening in simulation.openings
         if !is_inflow(opening.port)
-            for (face, cell) in zip(opening.faces, opening.cells)
-                u[face] += 2 * opening.port.side * potential[cell] / opening.h
+            for (face, side, cell) in zip(opening.faces, opening.sides, opening.cells)
+                u[face] += 2 * side * potential[cell] / opening.h
             end
         end
     end
-    fill_interpolated!(u, length(grid.faces), grid.velocity_ghosts)
+    fill_ghosts!(simulation, u)
     return u
 end
 
 function inward_flow_rate(simulation::InternalOctreeSimulation, opening::OctreeOpening)
-    return -opening.port.side * sum(simulation.grid.aperture[f] * simulation.u[f] for f in opening.faces) * opening.h^2
+    return -sum(side * simulation.grid.aperture[f] * simulation.u[f] for (f, side) in zip(opening.faces, opening.sides)) * opening.h^2
 end
 
 opening_pressure(simulation::InternalOctreeSimulation, opening::OctreeOpening) =
@@ -435,7 +554,7 @@ function patch_lookup(simulation::InternalOctreeSimulation, solved, center)
     distance(cell, d) = get(() -> wall_distance(simulation.region, face_center(levels, cell, d), WALL_REACH_CELLS * levels.h),
                             known, CartesianIndex(Tuple(cell)..., d))
     return (grid=levels, distance=distance,
-            has_velocity=(cell, d) -> 0 < velocity_index(cell, d) <= length(grid.faces),
+            has_velocity=(cell, d) -> (f = velocity_index(cell, d); 0 < f <= length(grid.faces) && grid.aperture[f] > 0),
             has_pressure=cell -> 0 < pressure_index(cell) <= length(grid.cells), velocity_index=velocity_index, pressure_index=pressure_index)
 end
 

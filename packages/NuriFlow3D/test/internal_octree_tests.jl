@@ -81,6 +81,60 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         @test_throws ArgumentError internal_octree(region, 1e-3; buffer_cells=1)
     end
 
+    @testset "비스듬한 포트" begin
+        # 정육면체를 z축으로 30° 돌린 형상. 마주 보는 두 면이 격자에 비스듬한 포트다.
+        cube = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", 0.01; turn=pi / 6)))
+        toward = (cos(pi / 6), sin(pi / 6), 0.0)
+        face(sign) = findfirst(face -> sum(face.direction .* toward) * sign > 0.99, cube.faces)
+        region = FluidRegion(cube, [FlowPort("in", cube, [face(-1)]; velocity=velocity, profile=:developed), FlowPort("out", cube, [face(1)]; pressure=2e-6)])
+        uniform = InternalFlowSimulation(region, diameter / 8; settings...)
+        octree = InternalOctreeSimulation(region, NuriGrid3D.Octree(uniform.grid.origin, uniform.grid.h, uniform.grid.dims); settings...)
+        for _ in 1:40
+            step = stable_time_step(uniform)
+            step!(uniform; dt=step)
+            step!(octree; dt=step)
+        end
+        drops = map(simulation -> port_pressure(simulation, 1) - port_pressure(simulation, 2), (uniform, octree))
+        @test drops[2] ≈ drops[1] rtol = 1e-3
+        rates = map(simulation -> port_flow_rate(simulation, 2), (uniform, octree))
+        @test rates[1] ≈ -velocity * diameter^2 rtol = 0.02
+        @test rates[2] ≈ rates[1] rtol = 1e-4
+        forces = map(simulation -> wall_force(simulation, WallForceSampler(simulation)).friction[1], (uniform, octree))
+        @test forces[2] ≈ forces[1] rtol = 1e-3
+
+        # 폭으로 정한 칸: 포트 둘레는 모두 같은 크기다. 섞이면 오류를 낸다.
+        tree = internal_octree(region, diameter / 16; cells_across=8)
+        @test InternalOctreeSimulation(region, tree; settings...) isa InternalOctreeSimulation
+        refine_box!(tree, (-1.0, -1.0, -1.0), (1.0, 1.0, 0.004); level=2)
+        NuriGrid3D.balance!(tree)
+        @test_throws ArgumentError InternalOctreeSimulation(region, tree; settings...)
+    end
+
+    @testset "풀이 결과로 칸 나누기" begin
+        tank = boundary_faces(read_step(PIPE_TANK_STEP; tolerance_m=5e-6))
+        region = FluidRegion(tank, [FlowPort("in", tank, [7]; velocity=0.025, profile=:developed), FlowPort("out", tank, [6]; pressure=0.0)])
+        build(; options...) = InternalOctreeSimulation(region, internal_octree(region, 0.8e-3; cells_across=5, options...);
+                                                       nu=nu, density=density, reference_velocity=0.025, reference_length=0.004)
+        coarse = build()
+        foreach(_ -> step!(coarse), 1:200)
+        chosen = cells_to_refine(coarse, 5)
+        @test !isempty(chosen)
+        # 고른 칸은 제트가 지나는 통 안에 있다.
+        @test all(key -> 0.011 < NuriGrid3D.cell_center(coarse.grid.tree, key)[1] < 0.029, chosen)
+        finer = NuriFlow3D.start_from!(build(; more=chosen), coarse)
+        @test count(finer.grid.active_cells) > count(coarse.grid.active_cells)
+        @test all(key -> key ∉ finer.grid.tree.leaves, chosen)
+        @test velocity_at(finer, (0.006, 0.0, 0.0))[1] ≈ velocity_at(coarse, (0.006, 0.0, 0.0))[1] rtol = 0.01
+        @test port_pressure(finer, 1) ≈ port_pressure(coarse, 1) rtol = 0.05
+        result = solve_refined_octree(build(), 0.8e-3; cells_across=5, end_time=0.5, steady_tolerance=1e-2)
+        @test result.cell_counts[end] == count(result.simulation.grid.active_cells) > result.cell_counts[1]
+        stopped = solve_refined_octree(build(), 0.8e-3; cells_across=5, end_time=0.5, cell_limit=result.cell_counts[1])
+        @test length(stopped.cell_counts) == 1
+        @test stopped.complete == isempty(cells_to_refine(stopped.simulation, 5))
+        finest = NuriGrid3D.OctreeKey(maximum(key -> key.level, coarse.grid.tree.leaves), 0, 0, 0)
+        @test_throws ArgumentError internal_octree(region, 0.8e-3; cells_across=5, more=[finest])
+    end
+
     @testset "케이스 파일" begin
         table(pairs...) = Dict{String, Any}(pairs...)
         path = tempname() * ".vtk"
@@ -98,14 +152,18 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         chosen = Dict(decision.name => decision.value for decision in result.decisions)
         cells = chosen["grid.cells"]
         @test chosen["grid.buffer_cells"] == 4
+        @test chosen["grid.flow_refinement"]
+        @test "grid.refinement_rounds" in keys(chosen)
+        params["time"]["mode"] = "transient"
+        params["grid"]["flow_refinement"] = true
+        @test_throws ArgumentError run_flow3d(params)
         @test occursin("Grid: octree, $(cells) cells, h = 0.0008 … ", flow3d_summary(result))
         lines = readlines(path)
         @test "CELLS $(cells) $(9 * cells)" in lines
         @test "CELL_DATA $(cells)" in lines
 
         # 균일 격자의 칸이 너무 많을 때만 옥트리를 고른다.
-        ports = [FlowPort("in", pipe, [3]; velocity=velocity)]
-        choose(extent; grid=table()) = NuriFlow3D.internal_grid_type(grid, ports, 0.01, extent, NuriFlow3D.NuriCore.DecisionLog())
+        choose(extent; grid=table()) = NuriFlow3D.internal_grid_type(grid, 0.01, extent, NuriFlow3D.NuriCore.DecisionLog())
         @test choose((0.04, 0.01, 0.01)) == "uniform"
         @test choose((0.4, 0.4, 0.4)) == "octree"
         @test choose((0.4, 0.4, 0.4); grid=table("type" => "uniform")) == "uniform"

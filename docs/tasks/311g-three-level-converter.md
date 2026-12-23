@@ -14,7 +14,7 @@ MathWorks 문서 (threelevelconverterthreephase, twelvepulsegatemultiplexer). �
 ## 회로 (가정: 표준 NPC)
 
 상 k마다 안쪽 마디 u, l. S1 + → u, S2 u → k, S3 k → l, S4 l → −. 클램프 다이오드 0 → u, l → 0. 게이트 G_k(1)~G_k(4)가
-S1~S4다. 보호 다이오드 기본 있음, 꺼짐 컨덕턴스 기본 1e-6 S (문서 값).
+S1~S4다. 보호 다이오드 기본 있음 (Simscape 블록은 "없음" 선택지가 없다, PC 확인; `protection_diode=false`는 Nuri 확장), 꺼짐 컨덕턴스 기본 1e-6 S (문서 값).
 
 ## 없는 선택지
 

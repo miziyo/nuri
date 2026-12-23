@@ -16,7 +16,7 @@ Three-Level Converter (Three-Phase)다 (NPC). 포트 (a, b, c, +, 0, −), 입�
 (G_a(1), …, G_a(4), G_b(1), …, G_c(4))다. 상 k의 팔 (안쪽 마디 u, l):
 - S1: + → u, S2: u → k, S3: k → l, S4: l → − (G(1)~G(4) 순서, 가정).
 - 클램프 다이오드: 애노드 0, 캐소드 u와 애노드 l, 캐소드 0. 다이오드 값은 보호 다이오드와 같다.
-`protection_diode`면 S1~S4에 역병렬 다이오드를 붙인다 (문서 기본 있음). 출력 상 전압은 +, 0, − 세 준위다.
+`protection_diode`면 S1~S4에 역병렬 다이오드를 붙인다 (Simscape 블록은 항상 있음; `false`는 Nuri 확장). 출력 상 전압은 +, 0, − 세 준위다.
 """
 function ThreeLevelConverterThreePhase(; switching_device=:ideal, protection_diode=true, on_resistance_Ohm=1e-3,
                                        off_conductance_S=1e-6, threshold_V=6, forward_voltage_V=0.8,
