@@ -110,15 +110,17 @@ function wall_patch(simulation::AbstractInternalFlow, solved, piece)
     in_reach(height, distance, margin) = distance > 0 && height > 0 && abs(height - distance) < margin && distance < 4 * h
     slope_weights = ntuple(3) do d
         fit_weights(grid, center, frame, h, :slope) do cell
+            lookup.has_velocity(cell, d) || return nothing
             position = face_center(grid, cell, d)
             distance = lookup.distance(cell, d)
-            lookup.has_velocity(cell, d) && in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * h) ? (position, distance) : nothing
+            in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * h) ? (position, distance) : nothing
         end
     end
     pressure_weights = fit_weights(grid, center, frame, h, :value) do cell
+        lookup.has_pressure(cell) || return nothing
         position = cell_center(grid, cell)
         distance = sum(lookup.distance(cell, d) + lookup.distance(cell + unit_offset(d), d) for d in 1:3) / 6
-        lookup.has_pressure(cell) && in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * h) ? (position, distance) : nothing
+        in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * h) ? (position, distance) : nothing
     end
     wall = nearest_sliding_wall(simulation.region, sub3(center, scale3(frame[3], simulation.region.nudge_m)), WALL_REACH_CELLS * h)
     wall_slope = ntuple(3) do d

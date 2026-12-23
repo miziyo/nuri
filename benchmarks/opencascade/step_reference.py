@@ -7,7 +7,7 @@ import re
 import sys
 
 from OCP.BRep import BRep_Builder
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
                                 BRepBuilderAPI_MakeWire, BRepBuilderAPI_NurbsConvert, BRepBuilderAPI_Transform)
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
@@ -46,6 +46,15 @@ def cylinder(frame, radius, height):
 
 def cut(base, tool):
     return BRepAlgoAPI_Cut(base, tool).Shape()
+
+
+def pipe_tank():
+    # examples/flow3d/pipe_tank.toml: 가는 관 (지름 4 mm) - 통 (지름 16 mm, 길이 16 mm) - 가는 관, 축 x, 전체 길이 40 mm.
+    tank = cylinder(axes(12, 0, 0, 1, 0, 0), 8, 16)
+    pipe = cylinder(axes(0, 0, 0, 1, 0, 0), 2, 40)
+    fused = BRepAlgoAPI_Fuse(tank, pipe)
+    fused.SimplifyResult()
+    return fused.Shape()
 
 
 def parts_of(shape, kind):
@@ -210,6 +219,7 @@ def main():
     tube = cut(cut(cylinder(axes(0, 0, 0), 40, 10), cylinder(axes(0, 0, -10), 20, 30)), box(-50, -50, -10, 100, 50, 30))
     tube = cut(tube, box(-50, -50, -10, 50, 100, 30))
     write_step(example_directory + "/quarter_tube.step", tube, "MM", False)
+    write_step(example_directory + "/pipe_tank.step", pipe_tank(), "MM", False)
 
 
 main()

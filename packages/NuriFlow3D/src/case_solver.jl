@@ -559,11 +559,8 @@ run_flow3d_case(case::NuriCore.Case) = run_flow3d(case.params)
 """
 function flow3d_summary(result::FlowCaseResult)
     simulation = result.simulation
-    grid_line = simulation isa OctreeFlowSimulation ?
-        "Grid: octree, $(cell_count(simulation.mesh)) cells, h = $(round(minimum(simulation.mesh.sizes); sigdigits=4)) … $(round(maximum(simulation.mesh.sizes); sigdigits=4)) m" :
-        "Grid: $(simulation.grid.dims) cells, h = $(round(simulation.grid.h; sigdigits=4)) m"
     lines = String[
-        grid_line,
+        grid_summary(simulation),
         isnan(result.run_status.residual) ?
             "Transient: t = $(round(result.run_status.time; sigdigits=5)) s after $(result.run_status.steps) steps" :
             "Steady: $(result.run_status.steady) at t = $(round(result.run_status.time; sigdigits=5)) s after $(result.run_status.steps) steps (residual $(round(result.run_status.residual; sigdigits=3)))",
@@ -575,6 +572,14 @@ function flow3d_summary(result::FlowCaseResult)
     push!(lines, NuriCore.decision_report(result.decisions))
     return join(lines, "\n")
 end
+
+grid_summary(simulation) = "Grid: $(simulation.grid.dims) cells, h = $(round(simulation.grid.h; sigdigits=4)) m"
+grid_summary(simulation::OctreeFlowSimulation) = octree_summary(cell_count(simulation.mesh), extrema(simulation.mesh.sizes))
+grid_summary(simulation::InternalOctreeSimulation) =
+    octree_summary(count(simulation.grid.active_cells), extrema(level_grid(simulation.grid, cell[1]).h for cell in simulation.grid.cells))
+
+octree_summary(cells::Integer, (smallest, largest)) =
+    "Grid: octree, $(cells) cells, h = $(round(smallest; sigdigits=4)) … $(round(largest; sigdigits=4)) m"
 
 function __init__()
     NuriCore.register_solver!("flow3d", run_flow3d_case; summary=flow3d_summary)

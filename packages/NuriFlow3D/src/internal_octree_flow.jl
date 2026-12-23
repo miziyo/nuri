@@ -428,7 +428,57 @@ function patch_lookup(simulation::InternalOctreeSimulation, solved, center)
     levels = level_grid(grid, level)
     velocity_index(cell, d) = get(grid.velocity_numbers, (level, cell, d), 0)
     pressure_index(cell) = get(grid.pressure_numbers, (level, cell), 0)
-    return (grid=levels, distance=(cell, d) -> wall_distance(simulation.region, face_center(levels, cell, d), WALL_REACH_CELLS * levels.h),
+    # 조각을 여러 스레드가 나눠 만드므로, 기억한 거리는 읽기만 하고 새로 넣지 않는다.
+    known = grid.distances[level + 1].values
+    distance(cell, d) = get(() -> wall_distance(simulation.region, face_center(levels, cell, d), WALL_REACH_CELLS * levels.h),
+                            known, CartesianIndex(Tuple(cell)..., d))
+    return (grid=levels, distance=distance,
             has_velocity=(cell, d) -> 0 < velocity_index(cell, d) <= length(grid.faces),
             has_pressure=cell -> 0 < pressure_index(cell) <= length(grid.cells), velocity_index=velocity_index, pressure_index=pressure_index)
+end
+
+"""
+    write_flow_vtk(path, simulation::InternalOctreeSimulation) -> path
+
+옥트리 칸을 크기 그대로 육면체로 쓴다. 칸 자료: `velocity` (m/s), `pressure` (p/ρ), `level` (0이 가장 큰 칸).
+유체가 없는 칸은 뺀다.
+"""
+function write_flow_vtk(path::AbstractString, simulation::InternalOctreeSimulation)
+    grid = simulation.grid
+    selected = findall(grid.active_cells)
+    corner_offsets = ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))
+    open(path, "w") do io
+        println(io, "# vtk DataFile Version 3.0")
+        println(io, "NuriFlow3D result t=$(simulation.time)")
+        println(io, "ASCII")
+        println(io, "DATASET UNSTRUCTURED_GRID")
+        println(io, "POINTS $(8 * length(selected)) double")
+        for number in selected
+            level, cell = grid.cells[number]
+            h = level_grid(grid, level).h
+            center = cell_center(level_grid(grid, level), cell)
+            for offset in corner_offsets
+                println(io, join((center[a] + (offset[a] - 0.5) * h for a in 1:3), " "))
+            end
+        end
+        println(io, "CELLS $(length(selected)) $(9 * length(selected))")
+        for position in 0:(length(selected) - 1)
+            println(io, "8 ", join((8 * position):(8 * position + 7), " "))
+        end
+        println(io, "CELL_TYPES $(length(selected))")
+        foreach(_ -> println(io, 12), selected)
+        println(io, "CELL_DATA $(length(selected))")
+        println(io, "VECTORS velocity double")
+        for number in selected
+            level, cell = grid.cells[number]
+            println(io, join(velocity_at(simulation, cell_center(level_grid(grid, level), cell)), " "))
+        end
+        println(io, "SCALARS pressure double 1")
+        println(io, "LOOKUP_TABLE default")
+        foreach(number -> println(io, simulation.pressure[number]), selected)
+        println(io, "SCALARS level int 1")
+        println(io, "LOOKUP_TABLE default")
+        foreach(number -> println(io, grid.cells[number][1]), selected)
+    end
+    return path
 end
