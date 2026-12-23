@@ -7,6 +7,7 @@
 - `problem`: 푼 문제.
 - `frequencies_hz`: 고유 진동수 f (Hz), 작은 것부터. 강체 모드 (고정이 모자라 통째로 움직임)는 넣지 않는다.
 - `modes`: 모드 모양 φ (열마다 하나, 절점 자유도). 형상 안의 가장 큰 |φ|가 1이다.
+- `modal_masses_kg`: 모드마다 φᵀ M φ (kg).
 - `effective_mass_fraction`: 모드 × 방향 (x, y, z). 바닥을 그 방향으로 흔들 때 그 모드가 맡는 질량의 비율이다.
 - `mass_kg`: 전체 질량.
 - `rigid_mode_count`: 강체 모드의 수.
@@ -16,6 +17,7 @@ struct ModalResult
     problem::SolidProblem
     frequencies_hz::Vector{Float64}
     modes::Matrix{Float64}
+    modal_masses_kg::Vector{Float64}
     effective_mass_fraction::Matrix{Float64}
     mass_kg::Float64
     rigid_mode_count::Int
@@ -140,11 +142,13 @@ function solve_modes(problem::SolidProblem; mode_count::Integer=6, loaded_state:
     mass_kg = dot(view(directions, :, 1), view(mass_directions, :, 1))
     effective_fraction = (transpose(vectors) * mass_directions) .^ 2 ./ mass_kg
     modes = free_map === nothing ? vectors : free_map * vectors
+    modal_masses_kg = ones(size(modes, 2))
     for column in axes(modes, 2)
         amplitude, _ = largest_physical_displacement(problem, view(modes, :, column))
         modes[:, column] ./= amplitude
+        modal_masses_kg[column] = 1 / amplitude^2
     end
-    return ModalResult(problem, sqrt.(pairs.values[elastic]) ./ (2 * pi), modes, effective_fraction, mass_kg, rigid_count, pairs.iterations)
+    return ModalResult(problem, sqrt.(pairs.values[elastic]) ./ (2 * pi), modes, modal_masses_kg, effective_fraction, mass_kg, rigid_count, pairs.iterations)
 end
 
 const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness is not positive), so it has no natural frequencies; reduce the load"

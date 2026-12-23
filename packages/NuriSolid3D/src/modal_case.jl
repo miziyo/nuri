@@ -69,16 +69,8 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         return solve_modes(problem; mode_count=mode_count, loaded_state=state), step_log
     end
 
-    coarse, _ = modes_with(SIZE_CHECK_RATIO * element_size_m)
-    modal, step_log = modes_with(element_size_m)
-    change = frequency_change(coarse, modal)
-    # 요소를 줄이면 자유도가 약 1.5³배가 된다.
-    while is_auto_size && change > tolerance && dof_count(modal.problem) * SIZE_CHECK_RATIO^3 <= max_dofs
-        element_size_m /= SIZE_CHECK_RATIO
-        coarse = modal
-        modal, step_log = modes_with(element_size_m)
-        change = frequency_change(coarse, modal)
-    end
+    modal, step_log, change = solve_with_size_check(sizes_m -> modes_with(only(sizes_m)), frequency_change, modal -> dof_count(modal.problem),
+                                                    [element_size_m], [is_auto_size], tolerance, max_dofs)
     for decision in step_log.decisions
         # 요소 크기는 아래에서 최종 값으로 적고, 좌굴 확인을 끈 것은 사용자의 설정이 아니다.
         if decision.name ∉ ("mesh.element_size", "analysis.buckling_check")
@@ -91,6 +83,32 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         write_solid_vtk(output["vtk"], modal)
     end
     return ModalCaseResult(modal, change, log)
+end
+
+# 요소를 SIZE_CHECK_RATIO배 크게 한 해와 비교하고, 결과의 변화가 `tolerance`보다 크면 `adjustable`인 요소를 줄여 다시 푼다.
+# `solve(sizes_m)`는 (결과, 판단 기록)을, `change_between(굵은 결과, 고운 결과)`는 상대 변화를, `dofs_of(결과)`는 자유도를 돌려준다.
+function solve_with_size_check(solve, change_between, dofs_of, sizes_m, adjustable, tolerance, max_dofs)
+    coarse, _ = solve(SIZE_CHECK_RATIO .* sizes_m)
+    result, step_log = solve(sizes_m)
+    change = change_between(coarse, result)
+    # 요소를 줄이면 자유도가 약 1.5³배가 된다.
+    while any(adjustable) && change > tolerance && dofs_of(result) * SIZE_CHECK_RATIO^3 <= max_dofs
+        sizes_m = [is_adjustable ? size_m / SIZE_CHECK_RATIO : size_m for (size_m, is_adjustable) in zip(sizes_m, adjustable)]
+        coarse = result
+        result, step_log = solve(sizes_m)
+        change = change_between(coarse, result)
+    end
+    return result, step_log, change
+end
+
+# 요소 크기 확인의 결과를 기록한다. `quantity`는 비교한 값의 이름 (주어)이다.
+function record_size_check!(log, size, quantity, change, tolerance, is_auto_size)
+    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 $(quantity) 많아야 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
+    if change > tolerance
+        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
+        text = "경고: " * text * ". " * advice
+    end
+    return push!(log, NuriCore.SettingDecision("mesh.element_size.final", size, is_auto_size ? :auto : :user, text; estimate=change))
 end
 
 # 자유도의 합이 한도를 넘지 않는 요소 크기 (형상마다 하나). 넘으면 풀기 전에 `adjustable`인 요소를 같은 비율로 키운다 (자유도는 약 1/h³에 비례한다).
@@ -140,13 +158,7 @@ function frequency_change(coarse::ModalResult, fine::ModalResult)
 end
 
 function record_modal_decisions!(log, modal::ModalResult, change, tolerance, is_auto_size, has_supports)
-    size_m = modal.problem.mesh.element_size_m
-    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 진동수가 많아야 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
-    if change > tolerance
-        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
-        text = "경고: " * text * ". " * advice
-    end
-    push!(log, NuriCore.SettingDecision("mesh.element_size.final", size_m, is_auto_size ? :auto : :user, text; estimate=change))
+    record_size_check!(log, modal.problem.mesh.element_size_m, "진동수가", change, tolerance, is_auto_size)
     if modal.rigid_mode_count > 0
         reason = has_supports ? "경고: 고정이 모자라 물체가 통째로 움직일 수 있음. [[fixed]]를 확인해야 함" :
                  "고정이 없는 물체의 이동과 회전. 진동수 목록에서 뺌"
