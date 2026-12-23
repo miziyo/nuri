@@ -57,7 +57,7 @@ closed_circuit(cells; options...) = case_params(
         component("ambient", "temperature_source", ["ambient"]; temperature=INLET_K)],
     Dict{String, Any}("kind" => "convection", "h" => 2000.0, "ambient" => 320.0), cells; options...)
 
-# 홀수를 쓴다. 관의 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 짝수 (8, 12, 18)는 오차가 0.1 %보다 작아 차수를 잴 수 없다 (작업 132).
+# 홀수를 쓴다. 관의 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 짝수 (8, 12, 18)는 오차가 0.1 %보다 작아 차수를 잴 수 없다 (작업 133).
 # 되풀이를 멈추는 한계 (0.1 %)와 원을 다각형으로 바꾼 오차 (0.1 %)도 유동의 오차와 비슷하므로 K1에서는 둘 다 줄인다.
 const RESOLUTIONS = (7, 11, 17)
 

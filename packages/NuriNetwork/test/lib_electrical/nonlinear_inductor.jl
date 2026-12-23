@@ -24,7 +24,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "nonlinear_inductor_fixtu
         @test_throws ArgumentError NonlinearInductor(; parameterization=:flux_current, fluxes_Wb=[0, 2, 1, 3, 4, 5])
         @test_throws ArgumentError NonlinearInductor(; parameterization=:flux_current, currents_A=[1, 2, 3],
             fluxes_Wb=[1, 2, 3])
-        @test_throws ArgumentError NonlinearInductor(; parameterization=:hysteresis)
+        @test_throws ArgumentError NonlinearInductor(; parameterization=:preisach)
     end
 
     @testset "2. 케이스 파일 등록" begin

@@ -198,7 +198,7 @@ function rotating_cylinder(cells)
 end
 
 # I7: 가는 관 (지름 4 mm)이 큰 통 (지름 16 mm)을 지나는 형상, Re 10. 옥트리 답을 같은 칸 크기의 균일 격자와 비교한다.
-# 균일 격자 D/h = 12의 값을 적어 둔다 (작업 132의 식): 압력 강하 0.131920 Pa, 압력을 푸는 칸 101024개. 풀이 식을 고치면 다시 구한다.
+# 균일 격자 D/h = 12의 값을 적어 둔다 (작업 133의 식): 압력 강하 0.131920 Pa, 압력을 푸는 칸 101024개. 풀이 식을 고치면 다시 구한다.
 const TANK_UNIFORM_DROP = 0.131920
 const TANK_UNIFORM_CELLS = 101024
 
@@ -228,7 +228,7 @@ end
 @testset "115, 117, 120, 121. 내부 유동" begin
     # 유동의 오차가 0.1 % 아래다. 원을 다각형으로 바꾼 오차 (2 μm이면 압력 강하 약 0.05 %)가 섞이지 않게 형상을 더 곱게 읽는다.
     pipe = step_faces("straight_pipe.step"; tolerance_m=2e-7)
-    # 홀수이면 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 8, 12.3, 16개의 오차는 0.2 % 아래이고 부호가 바뀐다 (작업 132).
+    # 홀수이면 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 8, 12.3, 16개의 오차는 0.2 % 아래이고 부호가 바뀐다 (작업 133).
     errors = map((7.0, 11.0, 17.0)) do cells
         result = straight_pipe(pipe, cells)
         @printf("INTERNAL_FLOW I1 pipe D/h=%.1f pressure_drop_error=%.4f friction_error=%.4f\n", cells, result.error, result.friction_error)

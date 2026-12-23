@@ -1,6 +1,6 @@
-# 132. 칸이 굵을 때의 압력 강하 오차 줄이기: 결과
+# 133. 칸이 굵을 때의 압력 강하 오차 줄이기: 결과
 
-명세: `docs/tasks/132-coarse-pressure-drop.md`.
+명세: `docs/tasks/133-coarse-pressure-drop.md`.
 
 ## 원인
 

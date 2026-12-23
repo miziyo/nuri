@@ -7,9 +7,13 @@
 # - three_winding: 3권선, 포화점, 2·3차 열림.
 # - loaded_combined: 결합 모드 (R_eq 0.5 Ω, L_eq 2 mH), 포화점, 2차 부하 400 Ω.
 # - loaded_three: 3권선 포화점, 2차 부하 400 Ω, 3차 부하 300 Ω.
+# - 작업 311w: flux_current_smooth, bh_smooth (Smooth 보간), hysteresis (Jiles-Atherton 기본값),
+#   hysteresis_minor (9 V 60 Hz + 40 V 420 Hz, 작은 고리), hysteresis_other (α 2e-4, c 0.2, K 300, H₁ 600, B₁ 1.3,
+#   dB/dH(0) 0.008).
 # 0.05 s, 기록 250 구간. 기록 (출력 순서): 1차 전류 (센서), 2차 전압 (2+ − 2−), (3차 전압).
 # 기준해: 상태 (1차 누설 전류, 자속 Φ, 2차·3차 누설 전류)의 상미분 방정식을 자화 마디 전압 e에 대한 선형 식으로 닫아
 # NuriODE DOPRI5 (rtol 1e-12)로 푼다. 자화 전류 i_m(Φ)는 문서 식 (선형, 포화점, 표의 역보간, B-H)을 따로 쓴다.
+# Smooth는 makima 기울기와 Hermite 보간을 따로 쓰고, 히스테리시스는 상태 (H, M)의 Jiles-Atherton 식을 따로 쓴다.
 # 선형 단자 어드미턴스도 같은 등가 회로로 만든다 (Simscape 측정과 비교).
 module ElectricalNonlinearTransformerFixtures
 
@@ -21,9 +25,11 @@ export NONLINEAR_TRANSFORMER_CASE_NAMES, NONLINEAR_TRANSFORMER_CASES, nonlinear_
     nonlinear_transformer_reference, nonlinear_transformer_relative_error, nonlinear_transformer_admittance
 
 const NONLINEAR_TRANSFORMER_CASE_NAMES = ("linear", "saturation_point", "flux_current", "bh", "initial_current",
-    "initial_flux", "three_winding", "loaded_combined", "loaded_three")
+    "initial_flux", "three_winding", "loaded_combined", "loaded_three", "flux_current_smooth", "bh_smooth", "hysteresis",
+    "hysteresis_minor", "hysteresis_other")
 const NONLINEAR_TRANSFORMER_CASES = Dict(name => (stop_s=0.05, steps=250) for name in NONLINEAR_TRANSFORMER_CASE_NAMES)
 const AMPLITUDE_V, FREQ = 14.0, 60.0
+const MU0 = 4pi * 1e-7
 const N1, N2, N3 = 100.0, 200.0, 200.0
 const RM = 100.0
 const L_UNSAT, L_SAT, FLUX_SAT = 4e-2, 1e-2, 1.6e-4
@@ -35,13 +41,33 @@ const LENGTH_M, AREA_M2 = 0.2, 2e-4
 const PRIMARY = (R=0.5, L=2e-3, G=1e-9)
 const DEFAULT_WINDING = (R=0.01, L=1e-4, G=1e-9)
 
-parameterization(name) = name in ("linear", "flux_current", "bh") ? Symbol(name) : :saturation_point
+function parameterization(name)
+    if name in ("linear", "flux_current", "bh")
+        return Symbol(name)
+    elseif endswith(name, "_smooth")
+        return Symbol(replace(name, "_smooth" => ""))
+    end
+    return startswith(name, "hysteresis") ? :hysteresis : :saturation_point
+end
+smooth(name) = endswith(name, "_smooth")
+# Jiles-Atherton 매개변수 (dB/dH(0), B₁, H₁, c, K, α).
+hysteresis_values(name) = name == "hysteresis_other" ? (gradient=0.008, B1=1.3, H1=600.0, c=0.2, K=300.0, alpha=2e-4) :
+    (gradient=0.005, B1=1.49, H1=1000.0, c=0.1, K=200.0, alpha=1e-4)
+source_amplitudes(name) = name == "hysteresis_minor" ? (9.0, 40.0) : (AMPLITUDE_V, 0.0)
+source_voltage(name, t) = source_amplitudes(name)[1] * sin(2pi * FREQ * t) + source_amplitudes(name)[2] * sin(2pi * 7FREQ * t)
 three(name) = name in ("three_winding", "loaded_three")
 loads(name) = name == "loaded_combined" ? (400.0,) : name == "loaded_three" ? (400.0, 300.0) :
     three(name) ? (Inf, Inf) : (Inf,)
 
 function transformer_block(name)
-    magnetization = (; parameterization=parameterization(name), magnetizing_resistance_Ohm=RM)
+    magnetization = (; parameterization=parameterization(name), magnetizing_resistance_Ohm=RM,
+        interpolation=smooth(name) ? :smooth : :linear)
+    if name == "hysteresis_other"
+        values = hysteresis_values(name)
+        magnetization = merge(magnetization, (; anhysteretic_gradient_T_m_A=values.gradient,
+            anhysteretic_flux_density_T=values.B1, anhysteretic_field_strength_A_m=values.H1,
+            reversible_coefficient=values.c, bulk_coupling_A_m=values.K, interdomain_coupling=values.alpha))
+    end
     if name == "initial_current"
         magnetization = merge(magnetization, (; initial_current_A=0.3))
     elseif name == "initial_flux"
@@ -65,8 +91,14 @@ end
 """
 function nonlinear_transformer_case_system(name)
     network = PhysicalNetwork()
-    add_component!(network, "source", WaveformVoltageSource(SineWaveform(; amplitude=AMPLITUDE_V, frequency_Hz=FREQ)),
-        "s", "ground")
+    first_V, second_V = source_amplitudes(name)
+    lower = second_V > 0 ? "h" : "ground"
+    add_component!(network, "source", WaveformVoltageSource(SineWaveform(; amplitude=first_V, frequency_Hz=FREQ)),
+        "s", lower)
+    if second_V > 0
+        add_component!(network, "harmonic", WaveformVoltageSource(SineWaveform(; amplitude=second_V,
+            frequency_Hz=7FREQ)), "h", "ground")
+    end
     add_component!(network, "current", CurrentSensor(), "s", "p")
     nodes = ["p", "ground", "q2", "ground"]
     if three(name)
@@ -95,13 +127,78 @@ function table_value(x_table, y_table, x)
     return ys[k] + (ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]) * (x - xs[k])
 end
 
+# modified Akima 마디 기울기 (끝은 구간 기울기 두 개를 직선으로 늘림).
+function makima_slopes(x, y)
+    secants = diff(y) ./ diff(x)
+    left_end = 2secants[1] - secants[2]
+    right_end = 2secants[end] - secants[end - 1]
+    padded = [2left_end - secants[1]; left_end; secants; right_end; 2right_end - secants[end]]
+    slopes = similar(x)
+    for k in eachindex(x)
+        before, left, right, after = padded[k], padded[k + 1], padded[k + 2], padded[k + 3]
+        weight_left = abs(after - right) + abs(after + right) / 2
+        weight_right = abs(left - before) + abs(left + before) / 2
+        total = weight_left + weight_right
+        slopes[k] = total == 0 ? 0.0 : (weight_left * left + weight_right * right) / total
+    end
+    return slopes
+end
+
+# 원점 대칭으로 펼친 표의 makima 보간. 밖은 끝 마디 기울기로 늘린다.
+function smooth_value(x_table, y_table, x)
+    xs = vcat(-reverse(x_table[2:end]), x_table)
+    ys = vcat(-reverse(y_table[2:end]), y_table)
+    d = makima_slopes(xs, ys)
+    n = length(xs)
+    if x <= xs[1]
+        return ys[1] + d[1] * (x - xs[1])
+    elseif x >= xs[n]
+        return ys[n] + d[n] * (x - xs[n])
+    end
+    k = searchsortedlast(xs, x)
+    h = xs[k + 1] - xs[k]
+    u = (x - xs[k]) / h
+    return (1 + 2u) * (1 - u)^2 * ys[k] + u * (1 - u)^2 * h * d[k] + u^2 * (3 - 2u) * ys[k + 1] - u^2 * (1 - u) * h * d[k + 1]
+end
+
+langevin(x) = abs(x) < 1e-4 ? x / 3 - x^3 / 45 : coth(x) - 1 / x
+langevin_slope(x) = abs(x) < 1e-4 ? 1 / 3 - x^2 / 15 : 1 - coth(x)^2 + 1 / x^2
+
+# M_s, a 반복 (원점 기울기와 점 (H₁, B₁)).
+function anhysteretic(values)
+    chi = values.gradient / MU0 - 1
+    target = values.B1 / MU0 - values.H1
+    shape = values.H1 / 10
+    while abs(3chi * shape * langevin(values.H1 / shape) - target) >= 1e-3 * target
+        shape = target / (3chi * langevin(values.H1 / shape))
+    end
+    return 3chi * shape, shape
+end
+
+# Jiles-Atherton dM/dH (δ = dH/dt 부호).
+function ja_slope(values, saturation, shape, field, magnetization, direction)
+    effective = (field + values.alpha * magnetization) / shape
+    anhysteretic_M = saturation * langevin(effective)
+    derivative = saturation / shape * langevin_slope(effective)
+    irreversible = (magnetization - values.c * anhysteretic_M) / (1 - values.c)
+    gap = anhysteretic_M - irreversible
+    if gap * direction > 0
+        return (values.c * derivative + (1 - values.c) * gap / (values.K * direction - values.alpha * gap)) /
+            (1 - values.alpha * values.c * derivative)
+    end
+    return values.c * derivative
+end
+
 """
     magnetizing_current(mode, flux_Wb)
 
 자속 Φ에서 1차 쪽 자화 전류 i_m [A] (문서 식을 따로 씀).
 """
-function magnetizing_current(mode, flux_Wb)
-    if mode === :linear
+function magnetizing_current(mode, flux_Wb, interpolate_smooth=false)
+    if interpolate_smooth
+        return mode === :flux_current ? smooth_value(TABLE_PHI, TABLE_I, flux_Wb) :
+            LENGTH_M * smooth_value(TABLE_B, TABLE_H, flux_Wb / AREA_M2) / N1
+    elseif mode === :linear
         return N1 * flux_Wb / L_UNSAT
     elseif mode === :saturation_point
         if abs(flux_Wb) <= FLUX_SAT
@@ -146,10 +243,14 @@ function nonlinear_transformer_reference(name, times_s)
     mode = parameterization(name)
     sides = secondaries(name)
     primary = name == "loaded_combined" ? (R=PRIMARY.R, L=PRIMARY.L, G=1e-9) : PRIMARY
-    # x = [i_L1, Φ, i_L2, (i_L3)]. 자화 마디 전압 e는 선형 식 a e = b로 닫힌다.
+    # x = [i_L1, Φ (또는 H, M), i_L2, (i_L3)]. 자화 마디 전압 e는 선형 식 a e = b로 닫힌다.
+    hysteresis = mode === :hysteresis
+    core = hysteresis ? 2 : 1
+    coefficients = hysteresis_values(name)
+    saturation, shape = anhysteretic(coefficients)
     function closure(x, t)
-        source_V = AMPLITUDE_V * sin(2pi * FREQ * t)
-        magnetizing_A = magnetizing_current(mode, x[2])
+        source_V = source_voltage(name, t)
+        magnetizing_A = hysteresis ? x[2] * LENGTH_M / N1 : magnetizing_current(mode, x[2], smooth(name))
         # 1차: i₁ (1 + G₁R₁) = i_L1 + G₁ v₁ − G₁ e.
         scale = 1 + primary.G * primary.R
         a = 1 / RM + primary.G / scale
@@ -161,7 +262,7 @@ function nonlinear_transformer_reference(name, times_s)
                 c, d = 0.0, ratio / load_Ohm
             elseif isfinite(load_Ohm)
                 factor = 1 + G * (R + load_Ohm)
-                c, d = x[2 + j] / factor, G * ratio / factor
+                c, d = x[1 + core + j] / factor, G * ratio / factor
             else
                 c, d = 0.0, 0.0
             end
@@ -177,12 +278,18 @@ function nonlinear_transformer_reference(name, times_s)
         source_V, e, primary_A, _, terms = closure(x, t)
         leakage_V = source_V - primary.R * primary_A - e
         dx[1] = leakage_V / primary.L
-        dx[2] = e / N1
+        if hysteresis
+            slope = ja_slope(coefficients, saturation, shape, x[2], x[3], sign(e))
+            dx[2] = e / (N1 * MU0 * AREA_M2 * (1 + slope))
+            dx[3] = slope * dx[2]
+        else
+            dx[2] = e / N1
+        end
         for (j, (ratio, R, L, G, load_Ohm)) in enumerate(sides)
             if L > 0
                 secondary_A = terms[j][1] + terms[j][2] * e
                 # 열린 쪽은 누설 전류가 L·G (≈1e-13 s) 안에 0이 되므로 0으로 둔다.
-                dx[2 + j] = isfinite(load_Ohm) ? (ratio * e - (R + load_Ohm) * secondary_A) / L : 0.0
+                dx[1 + core + j] = isfinite(load_Ohm) ? (ratio * e - (R + load_Ohm) * secondary_A) / L : 0.0
             end
         end
         return nothing
@@ -194,9 +301,10 @@ function nonlinear_transformer_reference(name, times_s)
             secondary_A = terms[j][1] + terms[j][2] * e
             push!(voltages, isfinite(load_Ohm) ? load_Ohm * secondary_A : ratio * e)
         end
-        return vcat(primary_A, voltages, magnetizing_A, x[2])
+        flux_Wb = hysteresis ? MU0 * (x[2] + x[3]) * AREA_M2 : x[2]
+        return vcat(primary_A, voltages, magnetizing_A, flux_Wb)
     end
-    state = vcat(0.0, initial_flux(name), zeros(length(sides)))
+    state = vcat(0.0, hysteresis ? [0.0, 0.0] : initial_flux(name), zeros(length(sides)))
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-14)
     values = reshape(record(state, times_s[1]), :, 1)
     for k in 2:length(times_s)
