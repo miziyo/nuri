@@ -657,14 +657,30 @@ function add_tetrahedron!(quadrature::ElementQuadrature, p1, p2, p3, p4, h::Floa
 end
 
 # 경계 조건 영역 R의 경계가 크기 `size_m`인 조각 (중심 `center`, 꼭짓점 `corners`)을 나눌 수 있으면 참.
-# |φ_R(중심)| > 크기이면 경계가 멀다. 가까우면 꼭짓점들이 영역의 어느 쪽에 있는지 본다.
+# |φ_R(중심)| > 크기이면 경계가 멀다. 가까우면 원자마다 조각 전체가 한쪽에 있는지 본다 (`whole_side`).
 function partition_may_split(partitions, center, corners, size_m, snap_m)
     for partition in partitions
-        if abs(signed_distance(partition.shape, center)) <= size_m && side_of_points(partition, corners, snap_m) == :mixed
+        if abs(signed_distance(partition.shape, center)) > size_m
+            continue
+        end
+        atom_status = Symbol[whole_side(atom, center, corners, size_m, snap_m) for atom in partition.atoms]
+        if formula_status(partition.formula, atom_status) == :mixed
             return true
         end
     end
     return false
+end
+
+# 조각 전체가 원자의 한쪽에 있는지. 평면은 꼭짓점만 보면 정확하다.
+whole_side(atom::PlaneAtom, center, corners, size_m, snap_m) = atom_side(atom, corners, snap_m)
+
+# 굽은 원자는 꼭짓점이 모두 밖이어도 가운데를 지날 수 있다. |∇ψ| ≤ 1이므로 중심 값이 조각 크기보다 클 때만 한쪽으로 본다.
+function whole_side(atom::ImplicitAtom, center, corners, size_m, snap_m)
+    value = atom_value(atom, center)
+    if abs(value) <= size_m
+        return :mixed
+    end
+    return value < 0 ? :inside : :outside
 end
 
 """

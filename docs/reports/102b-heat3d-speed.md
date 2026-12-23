@@ -21,7 +21,7 @@
 
 ## 구현한 것
 
-- **자르지 않아도 되는 조각** (`side_of_points`, `cut_quadrature.jl`): 자르기는 꼭짓점 값만 본다. 원자마다 꼭짓점이 모두 한쪽이면 결과가 조각 전체이거나 없으므로 자르지 않는다. 칸 면 전체가 한쪽이면 삼각형 대신 2×2 가우스 점을 그대로 쓴다.
+- **자르지 않아도 되는 조각** (`side_of_points`, `cut_quadrature.jl`): 자르기는 꼭짓점 값만 본다. 원자마다 꼭짓점이 모두 한쪽이면 결과가 조각 전체이거나 없으므로 자르지 않는다. 칸 면 전체가 한쪽이면 (굽은 영역은 중심 거리로 확인한다) 삼각형 대신 2×2 가우스 점을 그대로 쓴다.
 - **배열 없는 자르기**: 꼭짓점과 값을 튜플로 넘긴다. 이 코드는 구조 해석도 쓴다.
 - **스레드**: 칸마다의 적분점을 `Threads.@threads`로 나눈다. 스레드가 1개이면 순서와 결과가 같다.
 - **요소 행렬**: 온전한 칸의 행렬은 K = k h K₁, M = ρc h³ M₁이므로 K₁, M₁을 한 번만 구한다. 정상 해석에서는 질량 행렬을 만들지 않는다.
@@ -47,7 +47,7 @@ CalculiX는 4 mm 격자 (2차 요소)로 0.7 s에 0.003 K다 (`docs/accuracy.md`
 
 | 시험 | 결과 |
 |---|---|
-| NuriGrid3D, NuriHeat3D, NuriSolid3D, NuriFlow3D | 통과 (10759, 146, 3228, 578) |
+| NuriGrid3D, NuriHeat3D, NuriSolid3D, NuriFlow3D | 통과 (10760, 146, 3228, 578) |
 | NuriCoupling3D, NuriOperations | 통과 (156, 1273) |
 | 벤치마크 `bench_heat3d`, `bench_heat3d_defeaturing`, `bench_step_import` | 통과 (17, 28, 40) |
 | 벤치마크 `bench_solid3d`, `bench_conjugate_heat3d`, `bench_circuit_part3d` | 통과 (70, 50, 14) |
