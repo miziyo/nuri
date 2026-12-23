@@ -71,7 +71,7 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
-function known_before_run(::Val{:solid3d_modal}, project::Project, params)
+function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmonic}}, project::Project, params)
     if NuriSolid3D.is_assembly_case(params)
         return Dict{String, NuriCore.SettingDecision}() # 부품이 여럿이면 부품마다 풀면서 정한다.
     end
@@ -83,13 +83,22 @@ function known_before_run(::Val{:solid3d_modal}, project::Project, params)
         size_m, reason = NuriSolid3D.automatic_element_size(shape)
         return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
     end
-    uses_load_stress = NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    is_shaking = solver isa Val{:solid3d_harmonic}
+    uses_load_stress = is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}()) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    if is_shaking
+        NuriCore.decide_setting!(NuriSolid3D.automatic_damping_ratio, log, Dict{String, Any}(), "damping_ratio"; name="analysis.damping_ratio")
+    end
     not_used(name, value, reason) = push!(log, NuriCore.SettingDecision(name, value, :auto, reason))
-    not_used("mesh.stress_refinement", false, "고유 진동에서는 쓰지 않음")
+    not_used("mesh.stress_refinement", false, is_shaking ? "흔들리는 하중의 응답에서는 쓰지 않음" : "고유 진동에서는 쓰지 않음")
     not_used("analysis.find_contacts", false, "부품이 하나라서 맞닿은 부품이 없음")
     if !uses_load_stress
-        not_used("analysis.geometric_nonlinearity", "off", "하중을 넣지 않아서 쓰지 않음")
+        not_used("analysis.geometric_nonlinearity", "off", is_shaking ? "일정한 하중이 없어서 쓰지 않음" : "하중을 넣지 않아서 쓰지 않음")
     end
+    return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+end
+
+function known_before_run(::Val{:solid3d_contact}, project::Project, params)
+    log = NuriSolid3D.contact_settings(with_full_paths(project, params))
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 

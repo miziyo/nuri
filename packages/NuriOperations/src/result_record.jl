@@ -143,12 +143,11 @@ function static_stress_quantities(solution, refinement)
         note *= ". 경고: 뺀 구역의 경계라서 뺀 거리에 따라 값이 달라진다"
     end
     found = [quantity("max_von_mises", stress_pa, "Pa"; location=point, note=note)]
-    for (position, spot) in enumerate(exclusion.spots)
-        push!(found, quantity("excluded_von_mises_$(position)", spot.stress_pa, "Pa"; location=spot.point,
-                              note="$(spot.description). 요소를 줄이면 더 커지므로 믿을 수 없는 값"))
-    end
-    return found
+    return append!(found, excluded_quantities(exclusion.spots))
 end
+
+excluded_quantities(spots) = [quantity("excluded_von_mises_$(position)", spot.stress_pa, "Pa"; location=spot.point, note="$(spot.description). 요소를 줄이면 더 커지므로 믿을 수 없는 값")
+                              for (position, spot) in enumerate(spots)]
 
 function result_warnings(result::NuriSolid3D.StaticResult)
     refinement = result.stress_refinement
@@ -174,25 +173,48 @@ function result_series(result::NuriSolid3D.ModalCaseResult)
 end
 
 function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
+    stress_pa, stress_point, stress_hz = judged_vibration_stress(result)
+    spots = result.stress_check === nothing ? NuriSolid3D.ExcludedStress[] : result.stress_check.exclusion.spots
+    note = isempty(spots) ? "" : "요소를 줄이면 끝없이 커지는 자리에서 $(result.stress_check.exclusion.distance_m) m 안을 뺀 값"
     found = [quantity("max_displacement", result.peak_displacement_m, "m"; location=result.peak_point),
              quantity("max_displacement_frequency", result.peak_frequency_hz, "Hz"),
-             quantity("max_von_mises", result.peak_stress_pa, "Pa"; location=result.stress_point),
-             quantity("max_von_mises_frequency", result.stress_frequency_hz, "Hz"),
+             quantity("max_von_mises", stress_pa, "Pa"; location=stress_point, note=note),
+             quantity("max_von_mises_frequency", stress_hz, "Hz"),
              quantity("response_change", result.response_change, ""; note="요소를 줄였을 때 응답이 바뀐 비율")]
     if result.response.loaded_state !== nothing
         push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
               stress_quantity("steady_max_von_mises", result.response.loaded_state))
     end
+    append!(found, excluded_quantities(spots))
     first_hz, last_hz = extrema(result.response.frequencies_hz)
     resonances = filter(frequency -> first_hz <= frequency <= last_hz, result.response.modal.frequencies_hz)
     append!(found, [quantity("resonance_$(position)", value, "Hz") for (position, value) in enumerate(resonances)])
     return found
 end
 
+# 판정하는 최대 응력, 자리, 진동수. 부품이 하나면 이론 응력이 무한대인 자리를 뺀 값이다.
+function judged_vibration_stress(result::NuriSolid3D.HarmonicCaseResult)
+    check = result.stress_check
+    return check === nothing ? (result.peak_stress_pa, result.stress_point, result.stress_frequency_hz) : (check.stress_pa, check.point, check.frequency_hz)
+end
+
+# 최대 응력이 나는 자리에서 진동수마다의 응력 (Pa).
+function stresses_at_peak(result::NuriSolid3D.HarmonicCaseResult)
+    response, point = result.response, result.stress_check.point
+    sampler = NuriSolid3D.vibration_sampler(response)
+    return map(response.frequencies_hz) do frequency_hz
+        u = NuriSolid3D.vibration_at(response, frequency_hz)
+        return NuriSolid3D.sample_vibration(response, sampler, u, point, (0.0, 0.0, 0.0))[2]
+    end
+end
+
 function result_series(result::NuriSolid3D.HarmonicCaseResult)
     frequencies_hz = result.response.frequencies_hz
     along = (along="frequency", along_unit="Hz", along_values=frequencies_hz)
     found = [one_series("max_displacement", "m", result.response.displacement_amplitudes_m; along...)]
+    if result.stress_check !== nothing
+        push!(found, one_series("peak_point_von_mises", "Pa", stresses_at_peak(result); along...))
+    end
     for point in result.points
         displacements_m = [NuriSolid3D.vector_amplitude(value...) for value in point.displacements_m]
         accelerations = [NuriSolid3D.acceleration_amplitude(result, frequency_hz, value)
@@ -204,7 +226,7 @@ end
 
 function result_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
-    found = JsonRecord[]
+    found = overall_contact_quantities(solution)
     for (part, part_solution) in zip(solution.parts, solution.solutions)
         push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
     end
@@ -212,6 +234,7 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
               quantity("$(name)_contact_area", contact.area_m2, "m²"),
+              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균"),
               quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
         if contact.pair.kind == :bonded
             push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
@@ -226,6 +249,20 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = solution.parts[section.part].name
         push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
               quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
+    end
+    return found
+end
+
+# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+function overall_contact_quantities(solution::NuriSolid3D.ContactSolution)
+    largest(measure) = argmax(first, measure.(solution.solutions))
+    displacement_m, displacement_point = largest(NuriSolid3D.max_displacement)
+    stress_pa, stress_point = largest(NuriSolid3D.largest_von_mises)
+    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point), quantity("max_von_mises", stress_pa, "Pa"; location=stress_point)]
+    pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
+    if !isempty(pressed)
+        contact = argmax(contact -> contact.max_pressure_pa, pressed)
+        push!(found, quantity("max_contact_pressure", contact.max_pressure_pa, "Pa"; location=NuriSolid3D.highest_pressure_point(contact)))
     end
     return found
 end

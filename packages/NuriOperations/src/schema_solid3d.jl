@@ -22,10 +22,10 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
 ], "재료"; required=required)
 
-solid_mesh_key(text="격자. 비워 두면 툴이 정한다") = table("mesh", [
+solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
-    key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
+    max_dofs_key,
     key("stress_refinement", :bool, "정적 해석에서만 켤 수 있다. 여기서는 false나 \"auto\"만 쓴다"; auto=true, default="auto"),
 ], text)
 
@@ -74,6 +74,8 @@ solid_goal_key() = table("goal", [
     number("exponent", "", "응력 평균의 지수"; default=8, positive=true),
 ], "특징을 지울 때 지킬 관심 값"; selector="type",
     variants=["displacement" => variant("direction"), "stress_pnorm" => variant(; optional=["exponent"])])
+
+solid_criteria_key() = table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다")
 
 on_off_key(name, text; default="auto") = choice(name, ["auto", "off", "on"], text; default=default)
 
@@ -125,8 +127,7 @@ function register_solid_schemas!()
     static_keys = [
         geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
-        table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
-        solid_goal_key(), defeaturing_key(), protect_key(), output,
+        solid_criteria_key(), solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
@@ -151,16 +152,19 @@ function register_solid_schemas!()
             number("response_tolerance", "", "요소를 줄였을 때 응답이 바뀌어도 되는 비율"; default=0.02, positive=true);
             load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
         ], "해석 방법"; required=true),
+        table("criteria", [number("safety_factor", "", "항복 강도가 흔들릴 때의 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("base", [vector3("acceleration", "m/s²", "바닥을 흔드는 가속도의 크기"; required=true)], "바닥 흔들기"),
         tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름")],
                "응답을 재는 점"),
         assembly_keys()...,
         table("output", [vtk_key(), key("csv", :string, "진동수마다의 응답을 적을 CSV의 경로")], "결과 파일"),
     ]
+    contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
+                           default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
-        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
-        assembly_keys()..., output,
+        solid_criteria_key(), assembly_keys()..., output,
     ]
     register_case_schemas!("solid3d_static", [CaseSchema("solid3d_static", "", "부품 하나의 정적 구조 해석: 변위, 응력, 좌굴, 큰 변형",
                                                          static_keys, "examples/solid3d/plate_hole_pull.toml")])

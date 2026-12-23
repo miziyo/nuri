@@ -54,5 +54,8 @@ with open(sys.argv[2], 'w') as out:
         out.write('*MODAL DAMPING\n1, %d, 0.02\n*CLOAD\n' % MODE_COUNT)
         for node, area in nodal_area.items():
             out.write('%d, 3, %.12g\n' % (node, FORCE_N * area / total))
-        out.write('*NODE PRINT, NSET=TIP\nU\n*END STEP\n')
+        out.write('*NODE PRINT, NSET=TIP\nU\n')
+        if frequency == 789.0:
+            out.write('*EL FILE\nS\n')  # read_stress.py가 읽는다.
+        out.write('*END STEP\n')
 print('tip node', tip, nodes[tip])

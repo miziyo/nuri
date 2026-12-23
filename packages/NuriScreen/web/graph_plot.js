@@ -1,4 +1,4 @@
-// 시간 그래프를 그린다. 단위가 다른 선은 위아래로 나누고 시간 축은 함께 쓴다. 축이 둘인 그래프는 만들지 않는다.
+// 시간 그래프를 그린다. 가로 축은 시간이 기본이고, 진동수처럼 다른 값일 수도 있다 (axis). 단위가 다른 선은 위아래로 나누고 시간 축은 함께 쓴다. 축이 둘인 그래프는 만들지 않는다.
 // 점이 많으면 화면의 세로줄 하나마다 처음, 최소, 최대, 마지막 점만 그린다. 그래서 뾰족한 값이 사라지지 않는다.
 // 선 하나는 { name, unit, slot, times, values }이다. times와 values는 Float64Array이고, 값이 없는 곳은 NaN이다.
 
@@ -72,14 +72,14 @@ function ticksOf(low, high, count) {
 
 export class TimePlot {
   // cursorMoved(시간 또는 null): 십자선이 움직였을 때. zoomed(확대했는지): 보는 범위가 바뀌었을 때
-  constructor({ cursorMoved = () => {}, zoomed = () => {} } = {}) {
-    Object.assign(this, { cursorMoved, zoomed, series: [], groups: [], full: null, range: null, cursor: null, drag: null });
+  constructor({ cursorMoved = () => {}, zoomed = () => {}, axis = { name: '시간', unit: 's' } } = {}) {
+    Object.assign(this, { cursorMoved, zoomed, axis, series: [], groups: [], full: null, range: null, cursor: null, drag: null });
     this.base = make('canvas', { className: 'plot-base' });
     this.over = make('canvas', { className: 'plot-over' });
     this.sheet = make('div', { className: 'plot-sheet' }, this.base, this.over);
     this.foot = make('canvas', { className: 'plot-foot' });
-    this.element = make('div', { className: 'time-plot', tabIndex: 0, role: 'application', 'aria-roledescription': '시간 그래프',
-      'aria-label': '시간 그래프. 왼쪽, 오른쪽 화살표로 십자선을 옮기고, 더하기와 빼기로 확대하고, 0으로 처음 범위를 봅니다.' }, this.sheet, this.foot);
+    this.element = make('div', { className: 'time-plot', tabIndex: 0, role: 'application', 'aria-roledescription': `${axis.name} 그래프`,
+      'aria-label': `${axis.name} 그래프. 왼쪽, 오른쪽 화살표로 십자선을 옮기고, 더하기와 빼기로 확대하고, 0으로 처음 범위를 봅니다.` }, this.sheet, this.foot);
     this.over.addEventListener('pointerdown', (event) => this.startDrag(event));
     this.over.addEventListener('pointermove', (event) => { if (!this.drag) this.setCursor(this.timeAt(event)); });
     this.over.addEventListener('pointerleave', () => { if (!this.drag) this.setCursor(null); });
@@ -207,7 +207,7 @@ export class TimePlot {
   }
 
   timeTicks() {
-    const [low, high] = this.range, { scale, unit } = scaleFor(Math.max(Math.abs(low), Math.abs(high)), 's');
+    const [low, high] = this.range, { scale, unit } = scaleFor(Math.max(Math.abs(low), Math.abs(high)), this.axis.unit);
     const ticks = ticksOf(low / scale, high / scale, Math.max(2, Math.floor((this.area.right - this.area.left) / 90)));
     return { unit, ticks: ticks.map((tick) => ({ ...tick, value: tick.value * scale })) };
   }
@@ -237,7 +237,7 @@ export class TimePlot {
     context.clearRect(0, 0, this.area.width, this.area.foot);
     context.font = this.look.font;
     Object.assign(context, { textBaseline: 'top', fillStyle: this.look.weak });
-    const unitText = `시간 (${unit})`, unitLeft = this.area.right - context.measureText(unitText).width;
+    const unitText = `${this.axis.name} (${unit})`, unitLeft = this.area.right - context.measureText(unitText).width;
     for (const tick of ticks) {
       const half = context.measureText(tick.text).width / 2, x = Math.max(this.x(tick.value), half + 2);
       context.textAlign = 'center';
@@ -318,7 +318,7 @@ export class TimePlot {
   // 십자선의 시간을 시간 축 위에 쓴다.
   drawMoment(x) {
     const context = this.foot.getContext('2d'), { left, right, foot } = this.area;
-    const text = siText(this.cursor, 's'), wide = context.measureText(text).width + 10;
+    const text = siText(this.cursor, this.axis.unit), wide = context.measureText(text).width + 10;
     const start = Math.min(Math.max(x - wide / 2, left - 4), right - wide);
     Object.assign(context, { fillStyle: this.look.text, textAlign: 'left', textBaseline: 'top' });
     context.fillRect(start, 0, wide, foot);
