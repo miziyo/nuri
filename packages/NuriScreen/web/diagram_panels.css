@@ -1,0 +1,77 @@
+/* 1D 그림 화면의 옆 패널: 블록 목록, 고른 블록, 풀이, 그래프. 색은 look/theme.css의 변수를 쓴다. */
+
+/* 값 한 줄: 이름, 칸, 단위. 알림은 칸의 아래에 둔다. */
+.field { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr) minmax(2.2em, auto); gap: 2px calc(var(--space) * .75); align-items: center; }
+.field-name { overflow-wrap: anywhere; line-height: 1.3; }
+.field > input, .field > select { width: 100%; }
+.field > input::placeholder { color: var(--text-weak); opacity: .85; }
+.field > input[aria-invalid="true"], .group input[aria-invalid="true"] { border-color: var(--warning); outline-color: var(--warning); }
+.field-unit { color: var(--text-weak); white-space: nowrap; }
+.field-note { grid-column: 2 / -1; font-size: .9em; }
+.field-note:empty { display: none; }
+.field.long { grid-template-columns: minmax(0, 1fr) auto; }
+.field.long > .field-name { grid-column: 1 / -1; }
+.field.long > .field-note { grid-column: 1 / -1; }
+
+/* 블록 목록 */
+#panel-blocks > .body { overflow: hidden; }
+.block-groups { flex: 1; min-height: 0; overflow: auto; margin-inline: calc(-1 * var(--space)); padding-inline: var(--space); }
+.block-groups summary { padding: calc(var(--space) * .5) 0; font-weight: 600; background: var(--panel); position: sticky; top: 0; z-index: 1; }
+.block-groups summary small { font-weight: 400; }
+.block-groups details > * + * { margin-top: 0; }
+.block-groups details + details { border-top: 1px solid var(--line); }
+.block-list { display: flex; flex-direction: column; padding-bottom: calc(var(--space) * .5); }
+.block-item { display: flex; align-items: center; gap: var(--space); padding: calc(var(--space) * .4) calc(var(--space) * .5); border-radius: var(--corner); cursor: grab; user-select: none; }
+.block-item:hover { background: var(--panel-title); }
+.block-item:focus-visible { outline-offset: -2px; }
+.block-symbol { flex: none; width: 34px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--corner); color: var(--text); overflow: hidden; }
+.block-symbol svg { max-width: 100%; max-height: 100%; }
+.block-words { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+
+/* 고른 블록의 단자 */
+.terminals { list-style: none; display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(0, 1fr); gap: 3px var(--space); }
+.terminals li { display: contents; }
+
+/* 풀이 */
+.simulation-rest { display: flex; flex-direction: column; gap: var(--space); }
+.simulation-rest .field > input, .simulation-rest .field > select { min-width: 0; }
+.run-progress { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+.run-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.run-log { margin: 0; max-height: 14em; overflow: auto; padding: calc(var(--space) * .75); background: var(--panel-title); border: 1px solid var(--line); border-radius: var(--corner); font: .85em/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.problem-list button { padding-inline: calc(var(--space) * .5); }
+.problem-list li > .warning { display: block; padding: calc(var(--space) * .4) calc(var(--space) * .5); }
+
+/* 그래프. 선의 색은 theme.css의 --series-1..8이 이긴다. */
+.graph-body {
+  --plot-1: var(--series-1, #257de0); --plot-2: var(--series-2, #f47230); --plot-3: var(--series-3, #00b894); --plot-4: var(--series-4, #f2a600);
+  --plot-5: var(--series-5, #ee7fac); --plot-6: var(--series-6, #008a17); --plot-7: var(--series-7, #6a4ce2); --plot-8: var(--series-8, #ec4647);
+}
+.panel > .graph-body { overflow: hidden; gap: calc(var(--space) * .5); padding-block: calc(var(--space) * .5); position: relative; }
+.graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space) * .25) var(--space); min-height: 1.9em; }
+.graph-bar button { padding-block: 0; }
+.graph-moment { color: var(--text-weak); font-variant-numeric: tabular-nums; }
+.graph-gap { flex: 1; }
+.graph-main { flex: 1; min-height: 0; display: flex; gap: var(--space); }
+.graph-list { flex: 0 1 250px; min-width: 150px; overflow: auto; }
+.graph-row { display: flex; gap: calc(var(--space) * .75); padding: 2px; }
+.graph-row > input { flex: none; }
+.graph-key { flex: none; width: 22px; height: 8px; }
+.graph-key path { fill: none; stroke-width: 3; }
+.graph-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.graph-list details > input { width: 100%; }
+.time-plot { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; border-radius: var(--corner); }
+.plot-sheet { position: relative; }
+.plot-sheet canvas { position: absolute; left: 0; top: 0; }
+.plot-foot { display: block; position: sticky; bottom: 0; background: var(--panel); }
+.plot-over { cursor: crosshair; touch-action: pan-y; }
+.graph-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 760px) {
+  .graph-main { flex: none; flex-direction: column-reverse; }
+  .graph-list { flex: none; max-height: 11em; }
+  .time-plot { flex: none; height: 260px; }
+  .panel > .graph-body { max-height: none; overflow: visible; }
+  .block-item { min-height: 40px; }
+  .graph-row { min-height: 36px; }
+}

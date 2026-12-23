@@ -5,19 +5,35 @@ module NuriDiagram
 import NuriCore
 import NuriNetwork
 import NuriOperations
-import NuriOperations: InputField, JsonRecord, Operation, OperationError, Project, record
+import NuriOperations: InputField, JsonRecord, Operation, OperationError, Project, edit_toml, json_text, record
 import NuriSystem
 import TOML
 
-export block_catalog, block_shape, DiagramTerminal, BlockShape
+export block_catalog, catalog_entry, block_shape, DiagramTerminal, BlockShape
 
 include("block_shape.jl")
+include("block_source.jl")
+include("block_choices.jl")
+include("block_units.jl")
+include("block_text.jl")
+include("block_values.jl")
+include("block_signals.jl")
+include("block_signal_names.jl")
 include("block_names.jl")
+include("block_labels.jl")
+include("block_groups.jl")
 include("block_catalog.jl")
+include("precompile_catalog.jl")
 include("diagram_model.jl")
+include("diagram_names.jl")
+include("diagram_layout.jl")
+include("diagram_problems.jl")
 include("diagram_read.jl")
+include("diagram_draft.jl")
+include("diagram_changes.jl")
 include("diagram_edit.jl")
 include("diagram_result.jl")
 include("operation_list.jl")
+include("precompile_diagram.jl")
 
 end
