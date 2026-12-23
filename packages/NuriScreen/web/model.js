@@ -103,7 +103,7 @@ export class ModelFile {
   async refresh() {
     const path = this.path;
     const before = this.read?.revision;
-    const stepBefore = this.read?.step.state;
+    const importsBefore = JSON.stringify(this.read?.step.imports);
     let read;
     try {
       read = await call('model_read', { path, data: true });
@@ -115,9 +115,10 @@ export class ModelFile {
     this.read = read;
     if (read.revision === before) {
       // 모델은 그대로인데 가져온 STEP이 바뀌었다.
-      if (stepBefore === 'current' && read.step.state === 'old' && !this.building) {
+      if (JSON.stringify(read.step.imports) !== importsBefore) {
+        this.problem = read.check.ok ? null : read.check.errors[0];
         this.tell();
-        if (this.buildsItself) await this.build();
+        if (this.buildsItself && read.check.ok) await this.build();
       }
       return;
     }

@@ -28,6 +28,7 @@ async function main() {
   const { server, address } = await start();
   const browser = await chromium.launch();
   const problems = [];
+  let failures = 0;
   const open = async (settings, query = '') => {
     const page = await browser.newPage(settings);
     page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
@@ -200,6 +201,20 @@ async function main() {
       await page.waitForFunction(() => window.nuri.model.building, null, { timeout: 30000 });
       await volume(100 * 60 * 10 - Math.PI * 100 * 10);
     });
+    await step('가져온 STEP이 깨지거나 없어졌다가 돌아오면 다시 만든다', async () => {
+      const source = path.join(project, 'plate_hole.step');
+      const text = fs.readFileSync(source, 'utf8');
+      const problem = (code) => page.waitForFunction((wanted) => !window.nuri.model.building && window.nuri.model.problem?.code === wanted, code, { timeout: 30000 });
+      fs.writeFileSync(source, text.slice(0, 2000));
+      await problem('step_read');
+      failures += 1;
+      fs.writeFileSync(source, text);
+      await volume(100 * 60 * 10 - Math.PI * 100 * 10);
+      fs.rmSync(source);
+      await problem('no_file');
+      fs.writeFileSync(source, text);
+      await volume(100 * 60 * 10 - Math.PI * 100 * 10);
+    });
     await step('다른 형상을 열면 CAD 패널이 사라진다', async () => {
       await panel('files').getByRole('button', { name: '새로 읽기' }).click();
       await panel('files').locator('[data-path="block.step"]').click();
@@ -213,9 +228,9 @@ async function main() {
       await phone.locator('#panel-model').scrollIntoViewIfNeeded();
       await picture(phone, 'phone');
     });
-    // 만들 수 없는 반지름을 넣은 한 번만 서버가 400을 답한다.
+    // 만들 수 없는 반지름을 넣은 한 번과 STEP을 깨뜨린 한 번만 서버가 400을 답한다.
     assert.deepEqual(problems.filter((text) => !text.includes('400 (Bad Request)')), []);
-    assert.equal(problems.length, 1);
+    assert.equal(problems.length, 1 + failures);
   } catch (error) {
     if (problems.length) console.error(problems);
     throw error;

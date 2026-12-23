@@ -159,11 +159,11 @@ function model_read(project::Project, input)
     return push!(result, "check" => check, "step" => step_record(project, full))
 end
 
-# 모델이 가져오는 STEP 가운데 프로젝트 폴더에 있는 것의 경로
+# 모델이 가져오는 STEP의 경로. 프로젝트 폴더 밖의 것은 뺀다. 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
 function imported_paths(project::Project, text)
     return filter(input_files(TOML.parse(text))) do path
         try
-            existing_file(project, path)
+            project_path(project, path)
             return true
         catch exception
             if !isa(exception, OperationError)
@@ -177,10 +177,13 @@ end
 # 모델 옆의 STEP과 그 상태. 모델이나 가져온 STEP이 더 새것이면 "old"다. 고친 시각만 보므로, 복사하거나 내려받은 파일은 "old"로 나올 수 있다.
 function step_record(project::Project, full)
     step = splitext(full)[1] * ".step"
-    imported = [project_path(project, path) for path in imported_paths(project, read_case_text(full))]
+    paths = imported_paths(project, read_case_text(full))
+    imported = [project_path(project, path) for path in paths]
     newest = maximum(mtime, [full; imported])
     state = !isfile(step) ? "missing" : mtime(step) < newest ? "old" : "current"
-    return record("path" => shown_path(project, step), "state" => state)
+    # 가져온 파일이 바뀌었는지는 고친 시각으로 안다.
+    imports = [record("path" => path, "modified_s" => mtime(file)) for (path, file) in zip(paths, imported)]
+    return record("path" => shown_path(project, step), "state" => state, "imports" => imports)
 end
 
 function parameter_record(name, quantity::NuriCAD.Quantity)
