@@ -102,9 +102,17 @@ end
 max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u)
 
 """
+    vector_amplitude(x, y, z)
+
+벡터 a = (x, y, z)의 크기. 복소수면 흔들리는 벡터 Re(a e^{iθ})의 한 주기 최대 크기 √((|a|² + |a·a|) / 2)다.
+"""
+vector_amplitude(x::Real, y::Real, z::Real) = sqrt(x^2 + y^2 + z^2)
+vector_amplitude(x::Complex, y::Complex, z::Complex) = sqrt((abs2(x) + abs2(y) + abs2(z) + abs(x^2 + y^2 + z^2)) / 2)
+
+"""
     largest_physical_displacement(problem, u) -> (magnitude_m, point)
 
-형상 안의 절점과 적분점에서 |u|가 가장 큰 값과 그 자리.
+형상 안의 절점과 적분점에서 |u|가 가장 큰 값과 그 자리. `u`가 복소수면 한 주기에서 가장 큰 |Re(u e^{iθ})|를 본다 (`vector_amplitude`).
 잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다.
 """
 function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
@@ -113,7 +121,7 @@ function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
     best = 0.0
     best_point = (coordinates[1, 1], coordinates[1, 2], coordinates[1, 3])
     for node in 1:mesh.node_count
-        magnitude = sqrt(u[3 * node - 2]^2 + u[3 * node - 1]^2 + u[3 * node]^2)
+        magnitude = vector_amplitude(u[3 * node - 2], u[3 * node - 1], u[3 * node])
         point = (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3])
         # 큰 값만 형상 거리를 계산한다.
         if magnitude > best && signed_distance(mesh.shape, point) <= 1e-9 * mesh.element_size_m
@@ -126,7 +134,7 @@ function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
             if !rule.is_physical[point]
                 continue
             end
-            magnitude = norm(transpose(element_displacement) * rule.shape_values[point])
+            magnitude = vector_amplitude((transpose(element_displacement) * rule.shape_values[point])...)
             if magnitude > best
                 best = magnitude
                 best_point = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
@@ -218,11 +226,16 @@ const SURFACE_SEARCH_FRACTION = 0.5
 """
 function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = solution.problem
-    mesh = problem.mesh
-    corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
     displacements = [element_displacement_matrix(solution.u, dofs) for dofs in problem.element_dofs]
     stress_at(position, gradients) = von_mises_stress(cauchy_stress(problem.material,
         displacement_gradient(displacements[position], gradients), solution.nonlinear))
+    return element_stress_peaks(problem, stress_at, exclusion)
+end
+
+# `stress_at(요소 위치, 모양 함수 기울기)`가 돌려주는 응력 크기의 요소별 최대값.
+function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion})
+    mesh = problem.mesh
+    corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
     reference_stress(position, element, reference) =
         stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
     corner_peak(position, element) = maximum(reference -> reference_stress(position, element, reference), corners)
