@@ -12,6 +12,7 @@ NuriHeat3D = "61436670-e6c8-4ba2-814d-64a8ca6f7b3e"
 NuriNetwork = "1de34a24-f584-4080-a300-36c73388fcb3"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 
 [sources]
 NuriCore = {path = "../NuriCore"}

@@ -438,7 +438,8 @@ port_face_temperature(problem::HeatProblem, face::HeatPortFace, temperature, gra
 
 # 칸마다 나가는 열 − 들어오는 열 (W). 온도에 대해 1차식이다. 온전하지 않은 칸의 열은 합친 칸에 더하고 0으로 둔다.
 # 유량의 균형이 정확히 0이 아니어도 고른 온도가 바뀌지 않게, 남는 유량 × 칸의 온도를 뺀다.
-function heat_residual!(result, problem::HeatProblem, temperature, gradients)
+# `storage` (`HeatStorage`)가 있으면 칸이 저장하는 열도 더한다.
+function heat_residual!(result, problem::HeatProblem, temperature, gradients, storage=nothing)
     mesh = problem.mesh
     fill_gradients!(gradients, mesh, temperature)
     result .= 0.0
@@ -456,6 +457,7 @@ function heat_residual!(result, problem::HeatProblem, temperature, gradients)
         flux, _ = patch_heat(patch, problem.boundaries[patch.boundary].condition, problem.conductivity, temperature)
         result[patch.cell] -= flux * patch.area_m2
     end
+    add_storage!(result, storage, temperature)
     for (cell, owner) in enumerate(mesh.owners)
         if owner != cell
             result[owner] += result[cell]

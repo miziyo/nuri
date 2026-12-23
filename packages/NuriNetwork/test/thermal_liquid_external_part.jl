@@ -48,4 +48,31 @@
         @test_throws ArgumentError set_external_part!(part; changed..., pressure_drop_Pa=70, inlet_temperature_K=-1)
         check(; changed...)
     end
+
+    @testset "시간에 따라 정한 나가는 온도" begin
+        network = part_block(; law...)
+        block = NetworkBlock(network)
+        system = BlockSystem()
+        add_block!(system, "net", block)
+        _, part = only(external_parts(block))
+        ramp = (pressure_drop_Pa=80, mass_flow_kg_s=1e-3, resistance_Pa_s_kg=8e4, start_s=0.0, end_s=20.0, inlet_temperatures_K=(299.0, 298.0),
+            outlet_temperatures_K=(300.0, 320.0), outlet_slope=0.25, specific_heat_J_kgK=4180.0, volume_m3=1e-9)
+        ramp_external_part!(part; ramp...)
+        outputs = simulate(system, BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-10); t_end=20.0, n_steps=4).outputs["net"]
+        # 들어오는 온도 300 K는 짐작보다 1 + t/20 K 높으므로, 나가는 온도는 정한 값보다 그 1/4만큼 높다.
+        for (column, time_s) in enumerate((0.0, 5.0, 10.0, 15.0, 20.0))
+            flow, inlet, outlet, _, _, heat = outputs[:, column]
+            wanted = 300 + time_s + 0.25 * (1 + time_s / 20)
+            @test flow ≈ 1e-3 + (pump_Pa - 80) / 8e4 rtol = 1e-5
+            @test heat ≈ flow * 4180 * (wanted - inlet) rtol = 1e-4
+            if column > 1
+                @test outlet ≈ wanted atol = 0.05
+            end
+        end
+        @test_throws ArgumentError ramp_external_part!(part; ramp..., end_s=0.0)
+        @test_throws ArgumentError ramp_external_part!(part; ramp..., volume_m3=0.0)
+        # 정상 상태의 식을 다시 주면 정한 온도는 지워진다.
+        set_external_part!(part; law...)
+        @test part.law.ramp === nothing
+    end
 end
