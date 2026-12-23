@@ -27,6 +27,8 @@ mutable struct BDFIntegrator{Problem, Method, Work}
     previous_time_s::Float64
     last_time_s::Float64
     state_peak::Vector{Float64}
+    tiny_step_score::Int
+    checked_failures::Int
 end
 
 function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_s=last(problem.t_span))
@@ -34,6 +36,34 @@ function BDFIntegrator(problem::ODEProblem, method::Union{BDF, NDF}, first_stop_
     jacobian, linear_system = newton_storage(problem.jacobian_pattern, N, problem.jacobian!)
     work = BDFWork(N, jacobian, linear_system)
     return initialize_bdf(problem, method, first_stop_s, work)
+end
+
+# t + h가 t와 구별되는 가장 작은 걸음 (s). 시각의 반올림 크기만 따르므로 t = 0에서는 0에 가깝다.
+# 1초 같은 절대 시간 척도를 넣으면 시간 상수가 1e-10 s보다 짧은 회로가 t = 0에서 시작하지 못한다.
+smallest_step(t) = 16 * eps(abs(t))
+
+const TINY_STEP_FAILURE = 10
+const TINY_STEP_LIMIT = 2000
+
+"""
+    check_step_size!(integrator, step_s)
+
+걸음이 시각의 반올림보다 작거나, 아주 작은 걸음 (16 eps(1 s) ≈ 3.6e-15 s 미만)이 자꾸 실패하면 `ConvergenceError`를 던진다.
+빠른 변화를 따라가는 작은 걸음은 거의 실패하지 않는다 (5 % 아래). 허용 오차가 상태의 반올림보다 작으면 걸음을 줄여도
+네 번에 한 번쯤 실패하고 걸음이 커지지 않는다. 실패는 `TINY_STEP_FAILURE`점을 더하고 성공은 1점을 빼서 둘을 가른다.
+"""
+function check_step_size!(integrator, step_s)
+    t = integrator.time_s
+    if step_s < smallest_step(max(abs(t), 1.0))
+        failures = integrator.failed_steps - integrator.checked_failures
+        integrator.tiny_step_score = max(0, integrator.tiny_step_score + (failures > 0 ? TINY_STEP_FAILURE : -1))
+    end
+    integrator.checked_failures = integrator.failed_steps
+    # 우변이 NaN을 주면 첫 걸음도 NaN이 된다. 비교가 모두 거짓이라 따로 걸러야 끝없이 돌지 않는다.
+    if isnan(step_s) || step_s < smallest_step(t) || integrator.tiny_step_score > TINY_STEP_LIMIT
+        throw(NuriCore.ConvergenceError("BDF step size too small at t = $t"))
+    end
+    return nothing
 end
 
 function initialize_bdf(problem, method, first_stop_s, work)
@@ -55,7 +85,7 @@ function initialize_bdf(problem, method, first_stop_s, work)
         [predictor_coefficients(q) for q in 1:k], kappa_gamma, error_scales, history,
         similar(history), zeros(N),
         work, 2, 1, t, step_s, 0, 0, 0, true, 0.0, 0,
-        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t, abs.(problem.x0))
+        Matrix{Float64}(undef, N, k + 1), 0, 0.0, t, t, abs.(problem.x0), 0, 0)
 end
 
 function change_step!(integrator, step_s, ratio, q)
@@ -142,9 +172,7 @@ function advance_bdf_step!(integrator::BDFIntegrator, stop_s)
             end
             change_step!(integrator, step_s, step_s / integrator.step_s, q)
         end
-        if step_s < 16 * eps(max(abs(t), 1.0))
-            throw(NuriCore.ConvergenceError("BDF step size too small at t = $t"))
-        end
+        check_step_size!(integrator, step_s)
         next_time_s = reaches_stop ? stop_s : t + step_s
 
         coefficients = integrator.coefficients[q]

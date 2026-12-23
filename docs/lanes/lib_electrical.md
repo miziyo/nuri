@@ -92,8 +92,8 @@
   효율 규칙을 PC 블랙박스 측정으로 정했다. 같은 PR에서 311h 이중 능동 브리지 (2차 d → c, 직렬 L·R_l은 1차와 직렬,
   L은 L₁에 더함)와 311i 기생 컨덕턴스 (교류 포트)를 고쳤다.
 - 앞 묶음 311l: `src/lib_electrical/switch_selector.jl` (고른 기존 부품을 돌려주는 생성 함수, 자기 식 없음).
-- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성). 주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라
-  ns 시간 척도에서 rtol 1e-10이면 t = 0에서 실패한다. 시험은 시간 척도를 늘리거나 0에서 시작하는 사인 원천을 쓴다.
+- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성). BDF 최소 걸음 때문에 시험의 시간 척도를 1000배
+  늘렸다. 작업 136부터 최소 걸음은 16 eps(|t|)라 t = 0에서 시작하는 ns·ps 척도 회로도 BDF·NDF로 풀린다. 새 시험은 척도를 늘리지 않는다.
 - 앞 묶음 311j: `src/lib_electrical/power_loads_three_phase.jl` (두 블록 같은 식, P·Q를 매개변수 또는 입력으로).
   전압 측정 d·q 거르기와 전류 식은 311i와 같은 꼴 (가정). 같은 PR에서 PC 311g Simscape 기록 (T1 2.2e-10, T2 4.7e-10) 병합,
   한계 1e-9. Simscape 블록에는 보호 다이오드 "없음" 선택지가 없다 (`protection_diode=false`는 Nuri 확장).
@@ -162,7 +162,7 @@
 - 앞 묶음 310p: `src/lib_electrical/spice_bjt.jl` (합성 `SpiceBipolarTransistor` = rc, re + 핵심 `SpiceBipolarCore`).
   핵심은 비선형 베이스 저항 (내부 미지수 i_rb)과 접합 전하 (상태 = 접합 전압, 내부 미지수 = 전하 전류, 제약
   p (V_+ − V_−) − u = 0)를 가진다. 다른 SPICE 반도체 (JFET, MOS, IGBT)도 이 틀 (정적 전류 + 전하 상태)을 쓰면 된다.
-  주의: 전하 모드에서는 pnjlim 걸음 제한을 끈다. pF 용량 + 작은 저항은 BDF 최소 걸음보다 빨라 시험은 µF 용량을 쓴다.
+  주의: 전하 모드에서는 pnjlim 걸음 제한을 끈다. 시험은 µF 용량을 쓴다 (작업 136 앞에는 pF 용량이 BDF 최소 걸음보다 빨랐다. 기준해 DOPRI5에는 지금도 느린 용량이 필요하다).
   기준해 Newton은 수렴 실패 시 NuriCore.ConvergenceError를 던져 DOPRI5 시험 걸음을 거부하게 한다.
 - 앞 묶음 310o: `src/lib_electrical/pmsm_multiphase.jl` (공통 부품 `EEMultiphasePMSM` = 회전 짝 + 고정 행 변환,
   별·다각·개방 끝 결선). 4상·5상·6상 PMSM, PMLSM은 이 부품의 생성자다. 다른 다상 기계 (Synchronous Machine
@@ -401,7 +401,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - Programmable Voltage Source (310u): External 입력, 잡음, Expanded 포트. 변화 함수 꼴은 가정 (보고서).
 - SPICE NMOS·PMOS (310r): Meyer·전하 보존 내재 용량, 매개변수 온도식, NSUB·TOX 유도 매개변수, 잡음, 열 포트. 기본값은 SPICE3 값 (보고서).
 - SPICE NJFET·PJFET (310q): 잡음, 열 포트. RD·RS 연결 위치는 SPICE 관례 (보고서).
-- SPICE NPN·PNP (310p): 잡음, 열 포트. 기판 전하 위치, τ_F의 VTF·I_be 해석은 가정 (보고서). pF 용량 기본값은 NuriODE BDF 최소 걸음보다 빠름.
+- SPICE NPN·PNP (310p): 잡음, 열 포트. 기판 전하 위치, τ_F의 VTF·I_be 해석은 가정 (보고서). pF 용량 기본값은 작업 136 뒤로 시험하지 않았다.
 - 다상·선형·dq0·단상 PMSM (310o): 표 선택지, 철손, 열 포트, 합성 포트. 4상 오프셋, 6상 z 행, DQ0 포트 전류, 단상 정지 위치는 가정 (보고서).
 - PMSM·Synchronous Reluctance Machine·BLDC: 표 Ld·Lq·PM, 철손, 열 포트, 개방 끝 권선, 델타 권선 배치 확인.
 - 유도 기계: per-unit 매개변수, 포화, 열 포트, pu 출력, 부하 조류 시작, 영상 자속 식 확인.
