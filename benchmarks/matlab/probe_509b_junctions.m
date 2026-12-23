@@ -9,6 +9,7 @@ function probe_509b_junctions(steps, output_folder)
 % 단계 2: Rennels T-Junction (IL)의 흐름 비 0.05–0.95 스윕. radius와 smoothing_factor를 바꾼다.
 % 단계 3: Rennels T-Junction (IL), inertia 켬. A 유량 1 -> 1.5 kg/s 계단.
 % 단계 5 (509c): Y-Junction (IL) Idelchik 45°, 비 0.10–0.90 (0.02 간격), smoothing_factor 변경. Y, Cross 대화 상자 목록.
+% 단계 6 (509c): Cross-Junction (IL). Idelchik C 공통 모드, Custom 14 모드 (모든 모드 켬).
 % 단계 4: Custom T-Junction (MA) 밀도 진단. simlog와 운전점 변수 목록, 같은 저장조와 다른 저장조, 1과 0.2 kg/s.
 % 회로와 정상 스윕 방법은 probe_509_junctions.m과 같다.
 %   유량을 주는 포트마다 저장조 -> Flow Rate Source -> 접합부 포트. 남은 C 포트는 저장조에 바로 붙인다.
@@ -38,6 +39,9 @@ if any(steps == 4)
 end
 if any(steps == 5)
     step5_y_fine(output_folder);
+end
+if any(steps == 6)
+    step6_cross(output_folder);
 end
 end
 
@@ -139,6 +143,84 @@ for inertia = {'true', 'false'}
 end
 write_table(fullfile(output_folder, 'probe_509b_t_il_rennels_inertia_step.csv'), ...
     [{'t_s', 't_after_step_s'}, all_names], {}, [times, times - step_time, all_values]);
+end
+
+% ---------------------------------------------------------------- 단계 6 (509c)
+function step6_cross(output_folder)
+% Cross-Junction (IL). 포트: A = LConn 1 (왼쪽), B = LConn 2 (위), C = RConn 1 (오른쪽), D = RConn 2 (아래).
+% area_main 0.01 m² (A, C), area_side 0.004 m² (B, D). 유량원 값 > 0은 접합부로 들어가는 유량이다.
+base = {'area_main', '0.01', 'area_main_unit', 'm^2', 'area_side', '0.004', 'area_side_unit', 'm^2'};
+% 1. Idelchik, C가 공통 포트. C는 저장조, A, B, D는 유량원.
+%    가지 합 비 r = (ṁ_B + ṁ_D) / 1 kg/s, q = ṁ_B / ṁ_D.
+%    DivergingFromC: A = -(1 - r), B = -r·q/(1 + q), D = -r/(1 + q). ConvergingToC는 부호가 반대다.
+cases = [];
+for r = 0.1:0.05:0.9
+    cases(end + 1, :) = [r, 1]; %#ok<AGROW>
+end
+for q = [0.25 0.5 2 4]
+    cases(end + 1, :) = [0.5, q]; %#ok<AGROW>
+end
+points = [];
+labels = {};
+descriptions = [];
+for mode = {'DivergingFromC', 'ConvergingToC'}
+    direction = -1;
+    if strcmp(mode{1}, 'ConvergingToC')
+        direction = 1;
+    end
+    for k = 1:size(cases, 1)
+        r = cases(k, 1);
+        q = cases(k, 2);
+        points(end + 1, :) = direction * [1 - r, r * q / (1 + q), r / (1 + q)]; %#ok<AGROW>
+        labels(end + 1, :) = {'Idelchik', mode{1}}; %#ok<AGROW>
+        descriptions(end + 1, :) = [r, q]; %#ok<AGROW>
+    end
+end
+[values, var_names] = sweep('IL', 'Cross', base, {'A', 'B', 'D'}, 'C', points, struct());
+write_table(fullfile(output_folder, 'probe_509c_cross_il_idelchik.csv'), ...
+    [{'model', 'mode', 'side_ratio_1', 'B_to_D_ratio_1', 'mdot_A_in_kg_s', 'mdot_B_in_kg_s', 'mdot_D_in_kg_s'}, var_names], ...
+    labels, [descriptions, points, values]);
+% 2. Custom, 모든 모드 켬, 계수 벡터를 서로 다르게. D는 저장조, A, B, C는 유량원.
+%    14 모드마다 한 점. 들어오는 유량 합은 1 kg/s다. 크기를 서로 다르게 둔다.
+custom = [base, {'junction_spec', 'fluids.isothermal_liquid.pipes_fittings.enum.CrossLossCoefficientModel.Custom', ...
+    'enable_diverging', 'true', 'enable_converging', 'true', 'enable_perpendicular', 'true', 'enable_colliding', 'true', ...
+    'k_diverging_straight', '[0.11 0.12]', 'k_diverging_turning', '[0.21 0.22]', ...
+    'k_converging_straight', '[0.31 0.32]', 'k_converging_turning', '[0.41 0.42]', ...
+    'k_perpendicular_straight', '[0.51 0.52]', 'k_perpendicular_turning_in', '[0.61 0.62]', ...
+    'k_perpendicular_turning_out', '[0.71 0.72]', 'k_colliding_straight', '[0.81 0.82]', ...
+    'k_colliding_turning', '[0.91 0.92]'}];
+% 열: 부호 꼴 이름, 포트 A, B, C, D로 들어가는 유량 [kg/s]. D 값은 저장조가 맞춘다 (검산용).
+patterns = {
+    'DivergingFromA', [1, -0.6, -0.3, -0.1]
+    'DivergingFromB', [-0.1, 1, -0.6, -0.3]
+    'DivergingFromC', [-0.3, -0.1, 1, -0.6]
+    'DivergingFromD', [-0.6, -0.3, -0.1, 1]
+    'ConvergingToA', [-1, 0.6, 0.3, 0.1]
+    'ConvergingToB', [0.1, -1, 0.6, 0.3]
+    'ConvergingToC', [0.3, 0.1, -1, 0.6]
+    'ConvergingToD', [0.6, 0.3, 0.1, -1]
+    'in_A_B_out_C_D', [0.7, 0.3, -0.6, -0.4]
+    'in_B_C_out_D_A', [-0.4, 0.7, 0.3, -0.6]
+    'in_C_D_out_A_B', [-0.6, -0.4, 0.7, 0.3]
+    'in_D_A_out_B_C', [0.3, -0.6, -0.4, 0.7]
+    'in_A_C_out_B_D', [0.7, -0.6, 0.3, -0.4]
+    'in_B_D_out_A_C', [-0.6, 0.7, -0.4, 0.3]
+    % 계수 벡터의 두 번째 값을 찾으려고 같은 모드를 다른 크기로 더 잰다.
+    'DivergingFromA', [1, -0.45, -0.1, -0.45]
+    'DivergingFromA', [1, -0.05, -0.9, -0.05]
+    'DivergingFromA', [1, -0.1, -0.3, -0.6]
+    'ConvergingToA', [-1, 0.1, 0.3, 0.6]
+    'in_A_B_out_C_D', [0.3, 0.7, -0.4, -0.6]
+    'in_A_B_out_C_D', [0.7, 0.3, -0.4, -0.6]
+    'in_A_C_out_B_D', [0.3, -0.4, 0.7, -0.6]
+    'in_B_D_out_A_C', [-0.4, 0.3, -0.6, 0.7]
+    };
+points = cell2mat(patterns(:, 2));
+labels = [repmat({'Custom'}, size(patterns, 1), 1), patterns(:, 1)];
+[values, var_names] = sweep('IL', 'Cross', custom, {'A', 'B', 'C'}, 'D', points(:, 1:3), struct());
+write_table(fullfile(output_folder, 'probe_509c_cross_il_custom.csv'), ...
+    [{'model', 'sign_pattern', 'mdot_A_in_kg_s', 'mdot_B_in_kg_s', 'mdot_C_in_kg_s', 'mdot_D_in_expected_kg_s'}, var_names], ...
+    labels, [points, values]);
 end
 
 % ---------------------------------------------------------------- 단계 5 (509c)
