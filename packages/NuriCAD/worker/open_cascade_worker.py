@@ -134,29 +134,53 @@ def finish(step, shape, names):
     return NamedShape(shape, names)
 
 
-class Frame:
-    """스케치 평면: 2D 점을 3D로 옮긴다. outward는 면의 바깥 방향 (+1 또는 -1, 평면이면 +1)."""
+def unit_axis(axis):
+    return [1.0 if index == axis else 0.0 for index in range(3)]
 
-    def __init__(self, plane, offset, outward=1):
-        self.axes = PLANE_AXES[plane]
+
+def dot(first, second):
+    return sum(a * b for a, b in zip(first, second))
+
+
+def cross(first, second):
+    return [first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0]]
+
+
+class Frame:
+    """스케치 평면: 2D 점 (a, b)를 3D 점 offset·normal + a·across + b·up으로 옮긴다.
+
+    outward는 면의 바깥 방향이다 (normal의 +1 또는 -1, 평면이면 +1).
+    """
+
+    def __init__(self, across, up, normal, offset, outward=1):
+        self.across, self.up, self.normal = across, up, normal
         self.offset = offset
         self.outward = outward
+        # xz 평면은 가로 × 세로가 법선 (y)의 반대 방향이다.
+        self.turn = math.copysign(1.0, dot(cross(across, up), normal))
+
+    @classmethod
+    def on_plane(cls, plane, offset, outward=1):
+        return cls(*[unit_axis(axis) for axis in PLANE_AXES[plane]], offset, outward)
+
+    @classmethod
+    def on_slope(cls, normal, offset):
+        """x, y, z에 나란하지 않은 면. 가로는 수평이고 (z × normal), 세로는 비탈을 올라간다 (normal × 가로)."""
+        level = math.hypot(normal[0], normal[1])
+        across = [-normal[1] / level, normal[0] / level, 0.0]
+        return cls(across, cross(normal, across), normal, offset)
 
     def point(self, pair, along=0.0):
-        values = [0.0, 0.0, 0.0]
-        values[self.axes[0]] = pair[0]
-        values[self.axes[1]] = pair[1]
-        values[self.axes[2]] = self.offset + along
-        return gp_Pnt(*values)
+        height = self.offset + along
+        return gp_Pnt(*[pair[0] * a + pair[1] * b + height * c for a, b, c in zip(self.across, self.up, self.normal)])
 
     def vector(self, length):
-        values = [0.0, 0.0, 0.0]
-        values[self.axes[2]] = length
-        return gp_Vec(*values)
+        return gp_Vec(*[length * value for value in self.normal])
 
 
 def frame_on_face(current, name, where):
-    """이름이 같은 면들이 한 평면에 있고, 그 법선이 x, y, z 축 가운데 하나일 때만 스케치를 놓는다."""
+    """이름이 같은 면들이 한 평면에 있을 때만 스케치를 놓는다."""
     frames = []
     for face in current.find(name, where):
         surface = BRepAdaptor_Surface(face)
@@ -168,16 +192,17 @@ def frame_on_face(current, name, where):
             normal = [-value for value in normal]
         if face.Orientation() == TopAbs_REVERSED:
             normal = [-value for value in normal]
-        axis = max(range(3), key=lambda index: abs(normal[index]))
-        if abs(normal[axis]) < AXIS_ALIGNED:
-            raise StepError("slanted_face", f'"{name}" is not parallel to the xy, xz or yz plane', where)
         location = surface.Plane().Location()
-        offset = [location.X(), location.Y(), location.Z()][axis]
-        frames.append((axis, math.copysign(1, normal[axis]), offset))
-    first = frames[0]
-    if any(frame[:2] != first[:2] or abs(frame[2] - first[2]) > COPLANAR_MM for frame in frames):
-        raise StepError("not_flat", f'the pieces of "{name}" are not in one plane', where)
-    return Frame(PLANE_OF_NORMAL[first[0]], first[2], first[1])
+        frames.append((normal, [location.X(), location.Y(), location.Z()]))
+    normal, location = frames[0]
+    for other, place in frames[1:]:
+        height = dot(normal, place) - dot(normal, location)
+        if dot(normal, other) < AXIS_ALIGNED or abs(height) > COPLANAR_MM:
+            raise StepError("not_flat", f'the pieces of "{name}" are not in one plane', where)
+    axis = max(range(3), key=lambda index: abs(normal[index]))
+    if abs(normal[axis]) < AXIS_ALIGNED:
+        return Frame.on_slope(normal, dot(normal, location))
+    return Frame.on_plane(PLANE_OF_NORMAL[axis], location[axis], math.copysign(1, normal[axis]))
 
 
 def profile_wire(loop, frame, along, where):
@@ -186,8 +211,7 @@ def profile_wire(loop, frame, along, where):
     edges = []
     if "circle" in loop:
         circle = loop["circle"]
-        # 2D에서 시계 반대 방향으로 돌게 한다. xz 평면은 가로 × 세로가 법선 (y)의 반대 방향이다.
-        normal = gp_Dir(frame.vector(-1.0 if frame.axes == PLANE_AXES["xz"] else 1.0))
+        normal = gp_Dir(frame.vector(frame.turn))  # 2D에서 시계 반대 방향으로 돌게 한다.
         edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(frame.point(circle["center_mm"], along), normal), circle["radius_mm"])).Edge()
         maker.Add(edge)
         edges.append((maker.Edge(), circle["id"]))
@@ -268,12 +292,24 @@ def apply_tool(step, current, operation, tool, tools, where, message, hint="Chec
     return result
 
 
+def frame_of(step, current, tools, where):
+    """스케치를 놓을 평면: 앞의 스케치 작업, 면, 또는 xy, xz, yz 평면"""
+    if "sketch" in step:
+        return tools[step["sketch"]]
+    if "face" in step:
+        return frame_on_face(current, step["face"], f"{where}.face")
+    return Frame.on_plane(step["plane"], step["offset_mm"])
+
+
+def sketch(step, current, tools):
+    """형상은 그대로 두고, 그린 평면만 적어 둔다."""
+    tools[step["id"]] = frame_of(step, current, tools, f"feature.{step['id']}")
+    return current
+
+
 def extrude(step, current, tools):
     where = f"feature.{step['id']}"
-    if "face" in step:
-        frame = frame_on_face(current, step["face"], f"{where}.face")
-    else:
-        frame = Frame(step["plane"], step["offset_mm"])
+    frame = frame_of(step, current, tools, where)
     sign = {"positive": 1, "negative": -1, "outward": frame.outward, "inward": -frame.outward, "both": 1}[step["direction"]]
     if step["through"]:
         reach = past_everything(current.shape) + abs(frame.offset)
@@ -317,12 +353,14 @@ def touches(face, point):
 
 def revolve(step, current, tools):
     where = f"feature.{step['id']}"
-    frame = Frame(step["plane"], step["offset_mm"])
+    frame = frame_of(step, current, tools, where)
     axis = "xyz".index(step["axis"])
-    across = next(index for index in frame.axes[:2] if index != axis)
-    point = [0.0, 0.0, 0.0]
+    sideways = [way for way in (frame.across, frame.up) if way != unit_axis(axis)]
+    if len(sideways) != 1 or 1.0 not in sideways[0]:
+        raise StepError("bad_value", f"the {step['axis']} axis is not in the plane of the sketch", f"{where}.axis")
+    across = sideways[0].index(1.0)
+    point = [frame.offset * value for value in frame.normal]
     point[across] = step["axis_at_mm"]
-    point[frame.axes[2]] = frame.offset
     base, edges = profile_face(step, frame, 0.0)
     lower, upper = bounds_of(base)
     if lower[across] < point[across] - COPLANAR_MM and upper[across] > point[across] + COPLANAR_MM:
@@ -398,7 +436,7 @@ def pattern(step, current, tools):
 
 
 def mirror(step, current, tools):
-    frame = Frame(step["plane"], step["offset_mm"])
+    frame = Frame.on_plane(step["plane"], step["offset_mm"])
     transform = gp_Trsf()
     transform.SetMirror(gp_Ax2(frame.point([0.0, 0.0]), gp_Dir(frame.vector(1.0))))
     if step["features"]:
@@ -560,7 +598,7 @@ def round_edges(step, current, tools):
     return finish(step, result, names)
 
 
-BUILDERS = {"import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
+BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
             "shell": shell, "pattern": pattern, "mirror": mirror}
 
 
@@ -613,7 +651,7 @@ def main(plan_path, step_path, report_path):
     with open(plan_path, "rb") as file:
         plan = tomllib.load(file)
     current = None
-    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록
+    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록. 스케치이면 평면 (Frame)
     try:
         for step in plan["steps"]:
             try:

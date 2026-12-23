@@ -480,3 +480,8 @@ register_network_component!("fixed_displacement_pump_2p", fluid_case_constructor
 register_network_component!("variable_displacement_pump_2p", fluid_case_constructor(VariableDisplacementPump2P),
     identity_case_mapping((:nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :displacement_table_m3_rad,
         DISPLACEMENT_PUMP_2P_CASE_KEYS...)); symbol_keywords=(:loss_model,))
+register_network_component!("centrifugal_pump_2p", fluid_case_constructor(CentrifugalPump2P), identity_case_mapping((
+        :area_m2, :parameterization, :nominal_flow_m3_s, :nominal_head_m, :nominal_power_W, :shutoff_head_m,
+        :maximum_flow_m3_s, :reference_speed_rad_s, :threshold_fraction, :reference_density_kg_m3, :flows_m3_s,
+        :heads_m, :powers_W, :speeds_rad_s, :diameter_ratio, :orientation));
+    symbol_keywords=(:parameterization, :orientation))

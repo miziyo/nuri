@@ -159,7 +159,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         end
         return run_flow3d_free_surface(params; base_directory=base_directory, log=log, monitor=monitor)
     end
-    if haskey(params, "port") || haskey(params, "wall")
+    if is_internal_flow_case(params)
         if initial_field !== nothing
             throw(ArgumentError("initial_field is not available for internal flow"))
         end

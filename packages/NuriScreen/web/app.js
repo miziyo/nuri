@@ -10,6 +10,7 @@ import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
 import { ResultView } from './result_view.js';
+import { ModelGuide } from './model_guide.js';
 import { DiagramFile } from './diagram.js';
 import { DiagramView } from './diagram_view.js';
 
@@ -284,13 +285,14 @@ class App extends EventTarget {
   }
 
   async start() {
-    const pick = (face, event) => { if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
+    const pick = (face, event) => { if (this.guide.pick(face, event)) return; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
     this.messageBox = make('p', { className: 'message' });
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
     byId('view').append(this.messageBox);
     this.diagramView = new DiagramView(byId('view'), this);
     this.sketch = new SketchEditor(this); // 3D 보기 위에서 그리는 스케치
+    this.guide = new ModelGuide(this); // 평면 고르기와 그려 둔 스케치
     this.message('왼쪽 목록에서 부품이나 1D 회로를 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
     const look = await call('ui_read', { default: this.opensDefaultLook });

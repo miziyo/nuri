@@ -117,6 +117,33 @@ end
 
 known_before_run(::Val{:heat3d_transient}, project::Project, params) = known_before_run(Val(:heat3d_steady), project, params)
 
+function known_before_run(::Val{:flow3d}, project::Project, params)
+    if !NuriFlow3D.is_internal_flow_case(params)
+        return Dict{String, NuriCore.SettingDecision}()
+    end
+    log = NuriCore.DecisionLog()
+    geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
+    NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
+    known = Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+    # 유체와 흐르게 하는 것 (들어오는 곳)을 아직 정하지 않았으면 칸을 고를 수 없다.
+    if !haskey(params, "fluid") || !(haskey(params, "port") || haskey(params, "wall"))
+        return known
+    end
+    function decide(table)
+        decisions = NuriCore.DecisionLog()
+        NuriFlow3D.plan_internal_flow(table; base_directory=project.root, log=decisions)
+        return Dict(decision.name => decision for decision in decisions.decisions if decision.mode == :auto)
+    end
+    # 사용자가 정한 키는 격자와 시간을 모두 자동으로 되돌렸을 때의 값을 보인다.
+    is_set(name) = any(value -> !NuriCore.is_auto_value(value), values(get(params, name, Dict{String, Any}())))
+    if is_set("grid") || is_set("time")
+        merge!(known, decide(Dict{String, Any}(name => value for (name, value) in params if name ∉ ("grid", "time"))))
+    end
+    merge!(known, decide(params))
+    known["time.steady_tolerance"] = NuriCore.SettingDecision("time.steady_tolerance", NuriFlow3D.AUTO_INTERNAL_STEADY_TOLERANCE, :auto, "속도 변화율을 U²/L로 나눈 값의 한계")
+    return known
+end
+
 # 지금 내용을 푼 가장 최근 풀이. 없으면 nothing.
 function finished_run(project::Project, case_path, params)
     folder = runs_folder(project)
@@ -162,11 +189,19 @@ written_value(params, path::CasePath) = foldl(path; init=params) do holder, part
     holder isa AbstractDict ? get(holder, part, nothing) : holder isa AbstractVector ? holder[part] : nothing
 end
 
+# 판단 기록의 이름은 목록의 번호를 점으로 적는다 (contact.1.search_distance). 유동의 포트는 번호 대신 포트의 이름을 적는다 (port.inlet.profile).
+function decision_name(params, path::CasePath)
+    parts = string.(path)
+    if parts[1] == "port"
+        parts[2] = get(params["port"][path[2]], "name", "port$(path[2])")
+    end
+    return join(parts, ".")
+end
+
 function setting_record(entry::AutomaticKey, params, known, decisions)
     written = written_value(params, entry.path)
     is_automatic = written === nothing || NuriCore.is_auto_value(written)
-    # 판단 기록의 이름은 목록의 번호를 점으로 적는다 (contact.1.search_distance).
-    name = join(string.(entry.path), ".")
+    name = decision_name(params, entry.path)
     used = [decision for decision in decisions if decision["name"] == name]
     settled = findlast(decision -> decision["mode"] != "suggest", used)
     advice = findlast(decision -> decision["mode"] == "suggest", used)

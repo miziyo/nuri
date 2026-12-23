@@ -1,4 +1,4 @@
-# 재질 표: 구조와 열전도 해석에 쓰는 값과 그 출처.
+# 재질 표와 유체 표: 구조, 열전도, 유동 해석에 쓰는 값과 그 출처.
 
 """
     Material(name, text, youngs_modulus_pa, poisson_ratio, density_kg_m3, yield_strength_pa, limits, source, conductivity_w_mk, specific_heat_j_kgk, heat_source)
@@ -47,4 +47,44 @@ function material_record(entry::Material)
                   "density" => entry.density_kg_m3, "yield_strength" => entry.yield_strength_pa)
     heat_keys = record("name" => entry.name, "conductivity" => entry.conductivity_w_mk, "density" => entry.density_kg_m3, "specific_heat" => entry.specific_heat_j_kgk)
     return record("name" => entry.name, "description" => entry.text, "case" => keys, "limits" => entry.limits, "source" => entry.source, "heat_case" => heat_keys, "heat_source" => entry.heat_source)
+end
+
+"""
+    Fluid(name, text, density_kg_m3, viscosity_m2_s, conductivity_w_mk, specific_heat_j_kgk, limits, source)
+
+유체 하나. `viscosity_m2_s`는 동점성 계수 (점성 계수 / 밀도)다. `limits`는 그 값이 맞는 온도와 압력이다.
+"""
+struct Fluid
+    name::String
+    text::String
+    density_kg_m3::Float64
+    viscosity_m2_s::Float64
+    conductivity_w_mk::Float64
+    specific_heat_j_kgk::Float64
+    limits::String
+    source::String
+end
+
+const FLUID_SOURCE = "Çengel, Heat and Mass Transfer의 물성표"
+
+# 점성은 온도에 크게 바뀐다 (물은 20 °C에서 60 °C로 가면 절반이 된다). 그래서 이름에 온도를 적는다.
+const FLUIDS = [
+    Fluid("water-20C", "물 20 °C", 998.0, 1.004e-6, 0.598, 4182.0, "20 °C, 1기압", "$(FLUID_SOURCE) A-9"),
+    Fluid("water-60C", "물 60 °C", 983.3, 4.749e-7, 0.654, 4185.0, "60 °C, 1기압", "$(FLUID_SOURCE) A-9"),
+    Fluid("air-20C", "공기 20 °C", 1.204, 1.516e-5, 0.02514, 1007.0, "20 °C, 1기압. 속도가 100 m/s보다 느릴 때", "$(FLUID_SOURCE) A-15"),
+    Fluid("engine-oil-20C", "엔진 오일 20 °C", 888.1, 9.429e-4, 0.145, 1881.0, "20 °C, 쓰지 않은 오일", "$(FLUID_SOURCE) A-13"),
+]
+
+function fluid_list(project::Project, input)
+    search = lowercase(get(input, "search", ""))
+    found = [entry for entry in FLUIDS if occursin(search, lowercase("$(entry.name) $(entry.text)"))]
+    return record("fluids" => [fluid_record(entry) for entry in found],
+                  "note" => "흐름만 풀 때는 case 칸을, 온도도 풀 때는 heat_case 칸을 케이스의 [fluid]에 그대로 적는다. 점성은 온도에 따라 크게 바뀐다.")
+end
+
+function fluid_record(entry::Fluid)
+    keys = record("name" => entry.name, "density" => entry.density_kg_m3, "viscosity" => entry.viscosity_m2_s)
+    heat_keys = record("name" => entry.name, "density" => entry.density_kg_m3, "viscosity" => entry.viscosity_m2_s,
+                       "conductivity" => entry.conductivity_w_mk, "specific_heat" => entry.specific_heat_j_kgk)
+    return record("name" => entry.name, "description" => entry.text, "case" => keys, "heat_case" => heat_keys, "limits" => entry.limits, "source" => entry.source)
 end
