@@ -414,7 +414,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Integrated Circuits","","Multiplier","ee_lib/Integrated Circuits/Multiplier","lib_electrical/bench_integrated_circuits (305a A3)"
 "Simscape Electrical","Integrated Circuits","","Operational Transconductance Amplifier","ee_lib/Integrated Circuits/Operational Transconductance Amplifier","lib_electrical/bench_signal_ics (305d O1, O2)"
 "Simscape Electrical","Integrated Circuits","","Push-Pull Output","ee_lib/Integrated Circuits/Push-Pull Output","benchmarks/lib_electrical/bench_push_pull_output.jl"
-"Simscape Electrical","Integrated Circuits","","Timer","ee_lib/Integrated Circuits/Timer",""
+"Simscape Electrical","Integrated Circuits","","Timer","ee_lib/Integrated Circuits/Timer","benchmarks/lib_electrical/bench_timer.jl"
 "Simscape Electrical","Integrated Circuits","","Voltage-Controlled Oscillator","ee_lib/Integrated Circuits/Voltage-Controlled Oscillator","lib_electrical/bench_signal_ics (305d V1~V3)"
 "Simscape Electrical","Passive","","Capacitor","ee_lib/Passive/Capacitor","Foundation Capacitor와 같은 식: bench_electrical_network (017b)"
 "Simscape Electrical","Passive","","Constant Current Load","ee_lib/Passive/Constant Current Load","lib_electrical/bench_passives (300 P4)"
