@@ -28,6 +28,7 @@ const FLUID_CASE_KINDS = Dict(
     "hydraulic_gradual_area_change" => HydraulicGradualAreaChange,
     "hydraulic_sudden_area_change" => HydraulicSuddenAreaChange, "hydraulic_t_junction" => HydraulicTJunction,
     "hydraulic_pipe_bend" => HydraulicPipeBend,
+    "receiver_accumulator_2p" => ReceiverAccumulator2P,
     "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
     "variable_displacement_pump_2p" => VariableDisplacementPump2P)
 

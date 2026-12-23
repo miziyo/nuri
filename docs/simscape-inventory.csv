@@ -1083,7 +1083,7 @@ library,section,group,block,path,benchmark
 "Simscape Fluids","Two-Phase Fluid","Fluid Machines","Turbine (2P)","SimscapeFluids_lib/Two-Phase Fluid/Fluid Machines/Turbine (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Fluid Machines","Variable-Displacement Pump (2P)","SimscapeFluids_lib/Two-Phase Fluid/Fluid Machines/Variable-Displacement Pump (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Pipes & Fittings","3-Zone Pipe (2P)","SimscapeFluids_lib/Two-Phase Fluid/Pipes & Fittings/3-Zone Pipe (2P)",""
-"Simscape Fluids","Two-Phase Fluid","Tanks & Accumulators","Receiver Accumulator (2P)","SimscapeFluids_lib/Two-Phase Fluid/Tanks & Accumulators/Receiver Accumulator (2P)",""
+"Simscape Fluids","Two-Phase Fluid","Tanks & Accumulators","Receiver Accumulator (2P)","SimscapeFluids_lib/Two-Phase Fluid/Tanks & Accumulators/Receiver Accumulator (2P)","test receiver_accumulator_2p (504d RA1, RA2, 탐침 15개)"
 "Simscape Fluids","Two-Phase Fluid","Thermodynamic Cycles","System-Level Refrigeration Cycle (2P)","SimscapeFluids_lib/Two-Phase Fluid/Thermodynamic Cycles/System-Level Refrigeration Cycle (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Utilities","Two-Phase Fluid Predefined Properties (2P)","SimscapeFluids_lib/Two-Phase Fluid/Utilities/Two-Phase Fluid Predefined Properties (2P)",""
 "Simscape Fluids","Two-Phase Fluid","Valves & Orifices / Directional Control Valves","4-Way 2-Position Directional Valve (2P)","SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Directional Control Valves/4-Way 2-Position Directional Valve (2P)","domain_spool_valves_403 (403, 국부 조임과 동치 시험)"
