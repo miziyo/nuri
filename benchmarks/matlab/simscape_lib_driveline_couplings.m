@@ -257,7 +257,8 @@ function blocks = rope_blocks(~, name)
 C = 'sdl_lib/Couplings & Drives/';
 switch name
     case 'R1'
-        values = [{'stiffness', '1e4', 'damping', '0', 'model_slack', 'true', 'slack_model', 'sdl.enum.SlackBoundary.fullundamped'}, start('s', 'm', -0.05)];
+        % 질량 모델을 꺼도 블록은 질량 매개변수 (기본 1 kg)의 절반을 몸체 끝에 붙인다. 시험 모델은 질량 없는 케이블이라 1e-9 kg으로 둔다.
+        values = [{'mass', '1e-9', 'stiffness', '1e4', 'damping', '0', 'model_slack', 'true', 'slack_model', 'sdl.enum.SlackBoundary.fullundamped'}, start('s', 'm', -0.05)];
         blocks = {linear_sensor('a', 'y1', 'y2'); mass('a', 1, 1); {'Cable', [C 'Cable'], values, {'L1', 'a', 'R1', 'mground'}}; wall()};
     case 'R2'
         values = {'b_drum', '0.01', 'model_inertia', 'sdl.enum.model_inertia.on', 'inertia', '0.02', 'initial_velocity', '5'};

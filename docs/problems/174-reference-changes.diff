@@ -67,14 +67,3 @@
  end
  
  # 다기관 유량: 아음속·층류·초크 (Air Intake 문서 식을 따로 적음).
---- a/benchmarks/lib_driveline/ropes_springs_fixtures.jl
-+++ b/benchmarks/lib_driveline/ropes_springs_fixtures.jl
-@@ -74,7 +74,7 @@
-         # 상태 (v, x, δ). δ = 케이블 늘어남 = x − 0.05.
-         function rhs_r1!(dx, x, t)
-             tension = 1e4 * max(x[3], 0.0)
--            dx[1] = -tension / 1.0
-+            dx[1] = -tension / (1.0 + 0.5)    # 바꿈 7: 케이블 질량 1 kg의 절반이 몸체 끝에 붙는다
-             dx[2] = x[1]
-             dx[3] = x[1]
-             return nothing
