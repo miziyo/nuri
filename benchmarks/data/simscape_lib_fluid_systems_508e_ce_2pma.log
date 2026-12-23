@@ -1,0 +1,48 @@
+row 1 nominal ok 19.1 s ReachedStopTime PS_L2=1 drift=1
+row 2 m2Px0.1 ok 12.0 s ReachedStopTime PS_L2=1 drift=0
+row 3 m2Px0.3 ok 11.8 s ReachedStopTime PS_L2=1 drift=0
+row 4 m2Px0.5 ok 12.7 s ReachedStopTime PS_L2=1 drift=1
+row 5 m2Px2 ok 12.1 s ReachedStopTime PS_L2=1 drift=1
+row 6 mMAx0.1 ok 10.8 s ReachedStopTime PS_L2=1 drift=0
+row 7 mMAx0.3 ok 11.6 s ReachedStopTime PS_L2=1 drift=1
+row 8 mMAx0.5 ok 11.6 s ReachedStopTime PS_L2=1 drift=1
+row 9 mMAx2 ok 11.2 s ReachedStopTime PS_L2=1 drift=1
+row 10 in2P_sub5K ok 10.9 s ReachedStopTime PS_L2=0 drift=0
+row 11 in2P_x0.1 ok 11.8 s ReachedStopTime PS_L2=0 drift=0
+row 12 in2P_x0.5 ok 10.1 s ReachedStopTime PS_L2=0 drift=0
+row 13 in2P_sup10K ok 9.7 s ReachedStopTime PS_L2=1 drift=1
+row 14 TMA=303.15 ok 9.9 s ReachedStopTime PS_L2=1 drift=1
+row 15 TMA=283.15 ok 10.2 s ReachedStopTime PS_L2=1 drift=0
+row 16 evap_nominal ok 9.5 s ReachedStopTime PS_L2=0 drift=0
+row 17 evap_m2Px0.5 ok 9.8 s ReachedStopTime PS_L2=0 drift=0
+row 18 evap_m2Px2 ok 9.8 s ReachedStopTime PS_L2=0 drift=0
+row 19 evap_mMAx0.3 ok 9.5 s ReachedStopTime PS_L2=0 drift=0
+row 20 evap_in2P_x0.1 ok 9.7 s ReachedStopTime PS_L2=0 drift=-1
+row 21 evap_in2P_x0.5 ok 10.0 s ReachedStopTime PS_L2=0 drift=0
+row 22 evap_in2P_sub5K ok 910.5 s Timeout PS_L2=0 drift=
+row 23 evap_RH=0.9 ok 8.2 s ReachedStopTime PS_L2=0 drift=0
+row 24 evap_RH=0.9_T=303.15 ok 8.2 s ReachedStopTime PS_L2=0 drift=-1
+row 25 RH=0 ok 8.3 s ReachedStopTime PS_L2=1 drift=1
+row 26 simscape_default_table_nominal ok 8.1 s ReachedStopTime PS_L2=1 drift=0
+row 27 reverse_MA FAILED 7.8 s: ['sl508e_m/S']: 시간 0.000000e+00에서 하나 이상의 어설션이 트리거됩니다. 구체적인 정보를 보려면 원인을 확인하십시오. | 포트 B2에서의 온도는 최대 유효 온도보다 작거나 같아야 합니다. 어설션 발생 위치:
+블록 경로: <a href="matlab:open_and_hilite_hyperlink ('sl508e_m/X','error')">sl508e_m/X</a>
+어설션 위치: 
+    o (위치 정보가 보호되어 있음)
+
+row 28 counter ok 8.5 s ReachedStopTime PS_L2=1 drift=1
+row 29 parallel ok 8.0 s ReachedStopTime PS_L2=1 drift=1
+row 30 cross_MixedMixed ok 7.9 s ReachedStopTime PS_L2=1 drift=1
+row 31 cross_UnmixedUnmixed ok 7.7 s ReachedStopTime PS_L2=1 drift=1
+row 32 cross_MixedUnmixed ok 8.2 s ReachedStopTime PS_L2=1 drift=0
+row 33 cross_UnmixedMixed ok 8.3 s ReachedStopTime PS_L2=1 drift=1
+row 34 evap_counter ok 8.6 s ReachedStopTime PS_L2=0 drift=0
+row 35 colburn_2P ok 8.1 s ReachedStopTime PS_L2=1 drift=1
+row 36 evap_colburn_2P ok 8.1 s ReachedStopTime PS_L2=0 drift=-1
+row 37 losscoeff_2P ok 8.2 s ReachedStopTime PS_L2=1 drift=1
+row 38 fouling_2P=0 ok 8.3 s ReachedStopTime PS_L2=1 drift=1
+row 39 wall_thermal_mass ok 8.5 s ReachedStopTime PS_L2=1 drift=1
+row 40 MA_inside_tubes ok 8.2 s ReachedStopTime PS_L2=1 drift=1
+row 41 MA_forward_euler ok 8.0 s ReachedStopTime PS_L2=1 drift=1
+row 42 MA_bank_colburn_euler ok 8.0 s ReachedStopTime PS_L2=1 drift=0
+# 2P 역류 행 (reverse_2P)은 따로 풀었다 (같은 허용오차):
+row 1 reverse_2P ok 18.1 s ReachedStopTime PS_L2=1 drift=1
