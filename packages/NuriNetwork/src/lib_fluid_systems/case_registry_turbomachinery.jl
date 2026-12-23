@@ -171,7 +171,12 @@ const HEAT_EXCHANGER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arran
     :initial_pressure_Pa, :initial_temperature_K, :humidity_spec, :initial_humidity)
 const HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES = ("tl_" => :liquid, "ma_" => :air)
 
-# 케이스 키워드 (tl_…, ma_… 포함)를 생성자 키워드로 나눈다.
+"""
+    heat_exchanger_tl_ma_from_case(; keywords...)
+
+열액체와 습공기 사이의 열교환기 (TL-MA)를 케이스 키워드로 만든다. 키워드 tl_…는 열액체 쪽, ma_…는 습공기 쪽
+기하 (`heat_exchanger_geometry`)로, 나머지는 `HeatExchangerTLMA`로 보낸다.
+"""
 function heat_exchanger_tl_ma_from_case(; keywords...)
     sides = Dict(:liquid => Pair{Symbol, Any}[], :air => Pair{Symbol, Any}[])
     top = Pair{Symbol, Any}[]
@@ -195,3 +200,16 @@ register_network_component!("heat_exchanger_tl_ma", heat_exchanger_tl_ma_from_ca
     symbol_keywords=(:flow_arrangement, :cross_flow_arrangement, :humidity_spec,
         (Symbol(prefix, keyword) for (prefix, _) in HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES
             for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
+
+const COOLING_TOWER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :capacity_spec, :nominal_mass_flow_kg_s,
+    :nominal_volumetric_flow_m3_h, :nominal_tower_heat_W, :nominal_evaporator_heat_W, :nominal_inlet_temperature_K,
+    :nominal_outlet_temperature_K, :basin, :basin_area_m2, :area_A1_m2, :area_B1_m2, :drift_fraction,
+    :auto_replenish, :makeup_temperature_K, :nominal_initial_temperature, :initial_temperature_K, :initial_level_m,
+    :gravity_m_s2, :air_flow_spec, :nominal_fan_power_W, :humidity_spec, :full_nominal_condition,
+    :nominal_air_flow_spec, :nominal_air_mass_flow_kg_s, :nominal_air_volumetric_flow_m3_s, :nominal_air_pressure_Pa,
+    :nominal_air_temperature_K, :nominal_humidity_spec, :nominal_humidity, :saturation_humidity)
+
+register_network_component!("cooling_tower_tl_ma", CoolingTowerTLMA,
+    identity_case_mapping(COOLING_TOWER_TL_MA_CASE_KEYWORDS);
+    symbol_keywords=(:flow_arrangement, :capacity_spec, :air_flow_spec, :humidity_spec, :nominal_air_flow_spec,
+        :nominal_humidity_spec))

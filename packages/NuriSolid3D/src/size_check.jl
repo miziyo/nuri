@@ -30,7 +30,8 @@ function record_size_check!(log, size, quantity, change, tolerance, is_auto_size
     return push!(log, NuriCore.SettingDecision("mesh.element_size.final", size, is_auto_size ? :auto : :user, text; estimate=change))
 end
 
-# 자유도의 합이 한도를 넘지 않는 요소 크기 (형상마다 하나). 넘으면 풀기 전에 `adjustable`인 요소를 같은 비율로 키운다 (자유도는 약 1/h³에 비례한다).
+# 자유도의 합이 한도를 넘지 않는 요소 크기 (형상마다 하나). 넘으면 풀기 전에 `adjustable`인 요소 가운데 가장 작은 것부터 키운다 (자유도는 약 1/h³에 비례한다).
+# 자동 요소는 부품의 길이에 비례해서, 큰 판을 조이는 작은 너트에 자유도가 몰린다. 작은 요소부터 키우면 맞닿은 부품의 요소가 비슷해진다.
 function sizes_within_dofs(shapes, sizes_m, adjustable, max_dofs)
     if max_dofs < 1
         throw(ArgumentError("max_dofs must be at least 1, got $(max_dofs)"))
@@ -43,6 +44,7 @@ function sizes_within_dofs(shapes, sizes_m, adjustable, max_dofs)
             return sizes_m
         end
         growth = max(cbrt(dofs / max_dofs), 1.05)
-        sizes_m = [can_grow(k, size_m) ? size_m * growth : size_m for (k, size_m) in enumerate(sizes_m)]
+        smallest_m = growth * minimum(size_m for (k, size_m) in enumerate(sizes_m) if can_grow(k, size_m))
+        sizes_m = [can_grow(k, size_m) ? max(size_m, smallest_m) : size_m for (k, size_m) in enumerate(sizes_m)]
     end
 end

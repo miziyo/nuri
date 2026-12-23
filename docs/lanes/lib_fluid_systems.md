@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 162 |
+| 끝난 블록 | 163 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -214,9 +214,14 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    습공기 쪽은 이 부품 안 체적. Simscape 41행: 마른 Q 2.8e-3, 젖은 Q 2.8e-2, 응결 3.2e-2 (알려진 차이 4가지는 문서).
    PC 탐침 기록: benchmarks/data/simscape_lib_fluid_systems_508d_{inventory.txt, hx_tlma.csv, cooling_tower.csv}.
    inventory.txt에 남은 9종의 포트·대화 상자 이름이 있다.
-   다음: Cooling Tower (TL-MA) (탐침 35행 있음, 명목 Q 979.41 kW, 증발 0.4068 kg/s, 출구 물 302.49 K;
-   공기 쪽은 입력 신호 R1 체적 유량 m³/s, R2 p, R3 T, R4 습구 온도; 출력 Q W, 증발 kg/s; 물 역류면 Q = 0;
-   용량 방식 CoolingTower·CoolingEvaporator 같은 결과). 그다음 2P 8종 (PC와 R-134a 표 맞춤 먼저).
+   508d Cooling Tower (TL-MA) 끝 (docs/tasks/508d-cooling-tower.md, cooling_tower_tl_ma.jl, 입력 신호 방식만).
+   Simscape 32행 Q·E 명목 4e-5, 대부분 1.3e-4, 냉각탑 열량 지정 4e-3 (알려진 차이 4가지는 문서).
+   요령: 입력 신호 방식은 Simscape 내장 기본 습공기 표를 쓴다 (Moist Air Properties 블록이 닿지 않음) → PC가 받아 적은
+   표 (benchmarks/data/simscape_lib_fluid_systems_simscape_default_moist_air.txt)를 벤치의 simscape_default_moist_air()로
+   읽어 비교한다. 같은 표로 바꾸자 c_s (입구·수조 온도 사이 포화 엔탈피 기울기)가 기록 CR과 1e-4로 맞았다.
+   남은 것: 습공기 포트 방식 (공기 체적 24 m³; Nuri 표 기록 508d_cooling_tower_nuri.csv 16행 있음).
+   다음: 2P 8종 (System-Level 2P-2P, SL Condenser Evaporator 2P-G/2P-MA/2P-TL, Condenser Evaporator 2P-G/2P-MA/TL-2P,
+   Plate Condenser Evaporator TL-2P). PC와 R-134a 표 맞춤 먼저.
    MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
    508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).

@@ -7,12 +7,14 @@
 - `solution`: 마지막 격자, 마지막 하중 단계의 접촉 해 (`ContactSolution`).
 - `history`: 마지막 격자의 모든 하중 단계와 볼트의 축력 (`ContactHistory`).
 - `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
+- `stress_changes`: 요소를 1.5배 크게 했을 때 부품마다 최대 von Mises 응력이 바뀐 비율.
 - `decisions`: 설정 판단 기록.
 """
 struct ContactCaseResult
     solution::ContactSolution
     history::ContactHistory
     displacement_change::Float64
+    stress_changes::Vector{Float64}
     decisions::NuriCore.DecisionLog
 end
 
@@ -33,6 +35,14 @@ const ROUNDING_GAP_RATIO = 1e-6
 const LOOSE_PART_RATIO = 1e-3
 # 회전이 이보다 크면 (rad) 작은 변형 가정이 맞지 않는다. 회전 θ가 만드는 길이 오차는 약 θ²/2다.
 const SMALL_ROTATION_LIMIT_RAD = 0.1
+# 모든 부품의 자유도 합의 기본 한도. 맞닿은 자리에서 부품이 이어져 분해의 메모리가 빨리 는다: 볼트로 조인 판은 22만에서 12 GB를 넘었다.
+const DEFAULT_ASSEMBLY_DOFS = 100_000
+# 마찰과 볼트는 분해를 수십 번 되풀이하므로 더 작게 둔다.
+const DEFAULT_FRICTION_DOFS = 40_000
+
+default_contact_dofs(params) =
+    haskey(params, "bolt") || any(entry -> get(entry, "type", "") == "friction", get(params, "contact", Any[])) ? DEFAULT_FRICTION_DOFS : DEFAULT_ASSEMBLY_DOFS
+
 # 자동으로 붙인 면에서 당겨지는 넓이의 비율이 이보다 크면 알린다.
 const BONDED_TENSION_SHARE = 0.1
 
@@ -52,7 +62,8 @@ const BONDED_TENSION_SHARE = 0.1
 - `parts`: 부품 이름 두 개.
 - `type`: `"frictionless"` (밀기만 함, 떨어질 수 있음), `"friction"` (밀기와 마찰, 떨어질 수 있음), `"bonded"` (붙어 있음), `"none"` (잇지 않음).
 - `friction_coefficient`: 마찰 계수 μ. `"friction"`에만 쓰고, 꼭 적는다.
-- `search_distance`: 이보다 먼 표면은 잇지 않는다 (m 또는 `"auto"`). 자동: 떨어질 수 있는 접촉은 작은 쪽 요소 크기, 붙임은 그 $(BONDED_SEARCH_RATIO)배.
+- `search_distance`: 이보다 멀거나 깊이 겹친 표면은 잇지 않는다 (m 또는 `"auto"`). 자동: 떨어질 수 있는 접촉은 작은 쪽 요소 크기, 붙임은 그 $(BONDED_SEARCH_RATIO)배.
+  붙임이 자동이면 작은 쪽 요소 크기까지 겹친 표면도 붙인다 (볼트와 너트의 나사처럼 일부러 겹쳐 그린 자리).
 - `gap_tolerance`: 이보다 작은 틈과 겹침은 0으로 본다 (m 또는 `"auto"`). 자동: 작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배.
 - `penalty_factor`: 벌칙 강성의 계수 (`CONTACT_PENALTY_FACTORS`).
 
@@ -65,7 +76,7 @@ const BONDED_TENSION_SHARE = 0.1
 `[analysis]`: `load_factors` (하중에 차례로 곱할 값, 기본 `[1.0]`. 예: `[1.0, 0.0]`은 하중을 주었다가 뺀다. 마찰의 미끄러짐이 이어진다),
 `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
-`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 300000).
+`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
 
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
@@ -79,7 +90,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         throw(ArgumentError("solid3d_contact does not support [defeaturing] or stress_refinement"))
     end
     tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
-    max_dofs = get(mesh_table, "max_dofs", 300_000)
+    max_dofs = get(mesh_table, "max_dofs", default_contact_dofs(params))
     assembly = assembly_case!(log, params, max_dofs)
     function solution_with(sizes_m)
         parts, pairs, step_log = build_assembly(assembly, sizes_m)
@@ -87,7 +98,13 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
     end
 
-    history, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
+    stress_changes = Float64[]
+    function change_between(coarse, fine)
+        copy!(stress_changes, part_stress_changes(last(coarse.steps), last(fine.steps)))
+        return displacement_change(coarse, fine)
+    end
+
+    history, step_log, change = solve_with_size_check(solution_with, change_between, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
     append!(log.decisions, step_log.decisions)
     solution = last(history.steps)
     record_contact_decisions!(log, solution, assembly.requests)
@@ -100,7 +117,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
             write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
-    return ContactCaseResult(solution, history, change, log)
+    return ContactCaseResult(solution, history, change, stress_changes, log)
 end
 
 # 부품마다 쓰는 파일의 이름: "이름.vtk"의 1번 부품은 "이름_1.vtk".
@@ -115,6 +132,7 @@ struct ContactRequest
     b::Int
     kind::Symbol
     search_distance_m::Float64
+    overlap_distance_m::Float64
     gap_tolerance_m::Float64
     friction_coefficient::Float64
     penalty_factor::Union{Nothing, Float64}
@@ -156,7 +174,7 @@ function build_assembly(assembly::AssemblyCase, sizes_m; uses_load=_ -> true)
     pairs = ContactPair[]
     for request in assembly.requests
         pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
-                            search_distance_m=request.search_distance_m, gap_tolerance_m=request.gap_tolerance_m,
+                            search_distance_m=request.search_distance_m, overlap_distance_m=request.overlap_distance_m, gap_tolerance_m=request.gap_tolerance_m,
                             penalty_factor=request.penalty_factor, allow_empty=request.is_found)
         if !isempty(pair.patches)
             push!(pairs, pair)
@@ -217,6 +235,14 @@ total_dofs(history::ContactHistory) = total_dofs(first(history.steps))
 function displacement_change(coarse::ContactHistory, fine::ContactHistory)
     coarse_m, fine_m = largest_part_displacement.(coarse.steps), largest_part_displacement.(fine.steps)
     return maximum(fine_m) > 0 ? maximum(abs, coarse_m .- fine_m) / maximum(fine_m) : 0.0
+end
+
+# 부품마다 최대 von Mises 응력의 차이 / 요소가 작은 쪽의 값.
+function part_stress_changes(coarse::ContactSolution, fine::ContactSolution)
+    return map(coarse.solutions, fine.solutions) do coarse_part, fine_part
+        coarse_pa, fine_pa = largest_von_mises(coarse_part)[1], largest_von_mises(fine_part)[1]
+        fine_pa > 0 ? abs(coarse_pa - fine_pa) / fine_pa : 0.0
+    end
 end
 
 # 부품의 형상과 표를 모은다. 조립품의 입체가 먼저이고, 자기 형상이 있는 [[part]]가 뒤에 온다.
@@ -385,14 +411,16 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
         end
         friction_coefficient = Float64(get(entry, "friction_coefficient", 0.0))
         distance_m = NuriCore.decide_setting!(log, entry, "search_distance"; name="contact.$(index).search_distance") do
-            is_bonded ? (bonded_distance_m(a, b), "작은 쪽 요소 크기의 $(BONDED_SEARCH_RATIO)배 + 표면 오차. 이보다 먼 면은 붙이지 않음") :
+            is_bonded ? (bonded_distance_m(a, b), "작은 쪽 요소 크기의 $(BONDED_SEARCH_RATIO)배 + 표면 오차. 이보다 먼 면은 붙이지 않음. 겹친 면은 작은 쪽 요소 크기까지 붙임") :
             (min(sizes_m[a], sizes_m[b]), "작은 쪽 요소 크기. 이보다 먼 면은 닿지 않는 것으로 봄")
         end
+        takes_overlap = is_bonded && NuriCore.is_auto_value(get(entry, "search_distance", "auto"))
+        overlap_m = takes_overlap ? min(sizes_m[a], sizes_m[b]) : distance_m
         tolerance_m = NuriCore.decide_setting!(log, entry, "gap_tolerance"; name="contact.$(index).gap_tolerance") do
             rounding_gap_m(a, b), "작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배. CAD 좌표의 반올림이 만든 틈과 겹침을 0으로 봄"
         end
         factor = haskey(entry, "penalty_factor") ? Float64(entry["penalty_factor"]) : nothing
-        push!(requests, ContactRequest(a, b, Symbol(contact_type), distance_m, tolerance_m, friction_coefficient, factor, false))
+        push!(requests, ContactRequest(a, b, Symbol(contact_type), distance_m, overlap_m, tolerance_m, friction_coefficient, factor, false))
     end
     finds_contacts = NuriCore.decide_setting!(log, analysis, "find_contacts"; name="analysis.find_contacts") do
         true, "[[contact]]에 없는 부품 쌍도 맞닿아 있으면 붙임"
@@ -403,7 +431,7 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
     if finds_contacts
         for a in eachindex(parts), b in (a + 1):length(parts)
             if (a, b) ∉ listed
-                push!(requests, ContactRequest(a, b, :bonded, bonded_distance_m(a, b), rounding_gap_m(a, b), 0.0, nothing, true))
+                push!(requests, ContactRequest(a, b, :bonded, bonded_distance_m(a, b), min(sizes_m[a], sizes_m[b]), rounding_gap_m(a, b), 0.0, nothing, true))
             end
         end
     end

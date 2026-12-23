@@ -68,19 +68,19 @@ const SAME_FACE_COSINE = 0.9
 const CONTACT_SUBDIVISION_DEPTH = 1
 
 """
-    find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, gap_tolerance_m=0,
+    find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, overlap_distance_m=search_distance_m, gap_tolerance_m=0,
                  penalty_factor=nothing, allow_empty=false) -> ContactPair
 
 부품 a와 b의 마주 보는 표면을 찾는다. 접촉면의 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
 
 A의 표면 점 x마다 A의 바깥 법선 n을 따라 B의 표면까지 잰 거리가 처음 틈 g₀이고 (B 안에 있으면 음수), 짝이 되는 B의 점은 y = x + g₀ n이다.
-|g₀| ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
+−`overlap_distance_m` ≤ g₀ ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
 (CAD 좌표의 반올림이 만든 가짜 틈을 없앤다). STEP 표면은 삼각형이 아니라 CAD 곡면에서 잰다 (`exact_surface_plane`).
 마주 보는 표면이 없으면 오류를 내고, `allow_empty=true`면 조각이 없는 접촉을 돌려준다. `penalty_factor`의 기본값은 종류마다 다르다 (`CONTACT_PENALTY_FACTORS`).
 `kind=:friction`이면 `friction_coefficient`를 0보다 크게 적는다.
 """
 function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Symbol=:frictionless,
-                      friction_coefficient::Real=0.0, search_distance_m::Real, gap_tolerance_m::Real=0.0,
+                      friction_coefficient::Real=0.0, search_distance_m::Real, overlap_distance_m::Real=search_distance_m, gap_tolerance_m::Real=0.0,
                       penalty_factor::Union{Nothing, Real}=nothing, allow_empty::Bool=false)
     if kind ∉ CONTACT_KINDS
         throw(ArgumentError("contact kind must be one of $(CONTACT_KINDS), got $(repr(kind))"))
@@ -95,11 +95,12 @@ function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Sy
         mesh_a = parts[a].problem.mesh
         locator_b = FieldLocator(parts[b].problem)
         region = shape_region(mesh_a)
-        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), search_distance_m)
+        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), max(search_distance_m, overlap_distance_m))
         # A의 요소마다 (B의 요소 위치 → 점 목록)
         found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
         Threads.@threads :greedy for position in eachindex(found)
-            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m), kind)
+            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(overlap_distance_m),
+                                              Float64(gap_tolerance_m), kind)
         end
         return reduce(vcat, found)
     end
@@ -132,7 +133,7 @@ function touching_element_size(part::SolidPart, patches::Vector{ContactPatch}, s
     return minimum(patch -> element_size(mesh, mesh.active_elements[getfield(patch, side)]), patches)
 end
 
-function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m, kind)
+function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, overlap_distance_m, gap_tolerance_m, kind)
     mesh_b = locator_b.problem.mesh
     element = mesh_a.active_elements[position]
     h = element_size(mesh_a, element)
@@ -146,13 +147,14 @@ function contact_patches(mesh_a, position, region, locator_b, box_b, search_dist
     end
     cut = NuriGrid3D.element_quadrature(region, corner, h; subdivisions=CONTACT_SUBDIVISION_DEPTH)
     step_m = FACE_SIDE_FRACTION * smallest_element_size(mesh_b)
+    limit_m = max(search_distance_m, overlap_distance_m)
     points_of = Dict{Int, Vector{NamedTuple{(:x, :normal, :gap_m, :weight_m2, :values_a, :values_b),
                                             Tuple{Point3, Point3, Float64, Float64, Vector{Float64}, Vector{Float64}}}}}()
     for (xi, weight_m2, outward) in zip(cut.surface_points, cut.surface_weights, cut.surface_normals)
         flat = add3(corner, scale3(xi, h))
         x, normal = point_on_surface(mesh_a.shape, flat, outward, h, step_m)
-        gap_m = gap_along(mesh_b.shape, x, normal, search_distance_m, step_m)
-        if gap_m === nothing
+        gap_m = gap_along(mesh_b.shape, x, normal, limit_m, step_m)
+        if gap_m === nothing || !(-overlap_distance_m <= gap_m <= search_distance_m)
             continue
         end
         gap_m += exact_surface_shift(mesh_b.shape, add3(x, scale3(normal, gap_m)), normal)

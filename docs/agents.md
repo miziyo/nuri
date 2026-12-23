@@ -69,6 +69,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `assembly_describe`, `assembly_create`, `assembly_read` | 조립품 파일의 키와 예제를 보고, 만들고, 부품의 자리를 읽는다 | 만들 때 파일 |
 | `part_set`, `mate_set`, `assembly_remove` | 부품과 맞춤을 넣고, 바꾸고, 지운다 | 조립품 파일 |
 | `assembly_build` | 맞춤을 풀어 STEP을 만들고, 겹친 부품을 찾는다 (OpenCASCADE 필요) | STEP 파일 |
+| `contact_find` | 조립품의 STEP이나 케이스에서 맞닿거나, 겹치거나, 가까운 부품의 쌍과 그 면을 찾는다. `[[contact]]`를 적기 전에 본다 | 없음 |
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
 | `case_create`, `case_edit`, `case_undo`, `case_redo` | 케이스 파일을 쓰고, 고치고, 되돌리고, 다시 한다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다. 형상이 CAD 모델보다 오래되면 경고 `old_shape`와, 차례로 부를 조작 (`old_shapes`)을 준다 | 없음 |
