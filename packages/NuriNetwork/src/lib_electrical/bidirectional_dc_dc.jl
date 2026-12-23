@@ -17,8 +17,10 @@
 Bidirectional DC-DC Converter다. 포트 (1+, 1−, 2+, 2−), 입력은 게이트 벡터 [V]다. C1은 1+ → 1−, C2는 2+ → 2−다.
 - `:nonisolated` (게이트 2개): S1 1+ → a, S2 a → 1−, L a → 2+, 1−와 2−는 같은 마디. 1쪽이 고전압이다.
 - `:dual_active_bridge` (게이트 8개): 1쪽 브리지 S1 1+ → a, S2 a → 1−, S3 1+ → b, S4 b → 1−. 변압기
-  (`MutualInductor` L₁, L₂, k) 1차 a → b, 2차 c → d. 2쪽 브리지 S5 2+ → c, S6 c → 2−, S7 2+ → d, S8 d → 2−.
-  두 쪽은 전기적으로 떨어져 있다. 직렬 L은 쓰지 않는다 (변압기 누설 인덕턴스가 그 역할).
+  (`MutualInductor`) 1차 a → b (직렬 R_l이 있으면 a → R_l → t → b), 2차 d → c. 2쪽 브리지 S5 2+ → c, S6 c → 2−,
+  S7 2+ → d, S8 d → 2−. 두 쪽은 전기적으로 떨어져 있다. 직렬 L (`inductance_H`)은 1차 권선과 직렬이고 상태를 늘리지
+  않게 1차 자기 인덕턴스에 더한다: L₁' = L₁ + L, M = k √(L₁ L₂)는 그대로 (k' = M/√(L₁' L₂)).
+  2차 극성과 직렬 L·R_l 위치는 PC Simscape (R2026a) 비교로 확인했다 (S1, S4, S5, S8을 켜면 2+에 음의 전압).
 `protection_diode`면 모든 스위치에 역병렬 다이오드를 붙인다. 스위칭 소자 선택지는 `BuckConverter`와 같다.
 """
 function BidirectionalDCDCConverter(; modeling=:nonisolated, switching_device=:ideal, protection_diode=true,
@@ -46,7 +48,13 @@ function BidirectionalDCDCConverter(; modeling=:nonisolated, switching_device=:i
         push!(parts, ("inductor", inductor, ("a", 3)))
         push!(parts, ("common", ElectricalShort(), (2, 4)))
     elseif modeling === :dual_active_bridge
-        transformer = MutualInductor(; L1_H, L2_H, coupling)
+        if abs(coupling) >= 1
+            throw(ArgumentError("coupling must have magnitude less than 1"))
+        end
+        # 직렬 L은 1차 자기 인덕턴스에 더하고 상호 인덕턴스는 그대로 둔다.
+        mutual_H = coupling * sqrt(L1_H * L2_H)
+        primary_H = L1_H + inductance_H
+        transformer = MutualInductor(; L1_H=primary_H, L2_H, coupling=mutual_H / sqrt(primary_H * L2_H))
         push_converter_switch!(parts, settings, "switch_1", 1, "a", protection_diode)
         push_converter_switch!(parts, settings, "switch_2", "a", 2, protection_diode)
         push_converter_switch!(parts, settings, "switch_3", 1, "b", protection_diode)
@@ -55,7 +63,12 @@ function BidirectionalDCDCConverter(; modeling=:nonisolated, switching_device=:i
         push_converter_switch!(parts, settings, "switch_6", "c", 4, protection_diode)
         push_converter_switch!(parts, settings, "switch_7", 3, "d", protection_diode)
         push_converter_switch!(parts, settings, "switch_8", "d", 4, protection_diode)
-        push!(parts, ("transformer", transformer, ("a", "b", "c", "d")))
+        primary_start = "a"
+        if inductor_resistance_Ohm > 0
+            push!(parts, ("series_resistor", Resistor(; resistance_Ohm=inductor_resistance_Ohm), ("a", "t")))
+            primary_start = "t"
+        end
+        push!(parts, ("transformer", transformer, (primary_start, "b", "d", "c")))
     else
         throw(ArgumentError("modeling must be :nonisolated or :dual_active_bridge"))
     end

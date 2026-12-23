@@ -35,8 +35,8 @@
     @test residual[3] ≈ -expected_il_orifice_flow(relief_area, pressure_a, pressure_r) rtol = 1e-10
     check_valve_jacobian(PressureCompensatedThreeWayFlowControlValveIL(), [pressure_a, pressure_b, pressure_r];
         inputs=[position], rtol=1e-5)
-    check_valve_jacobian(PressureCompensatedFlowControlValveH(), [5e6, 1e6]; inputs=[position], rtol=1e-5)
-    check_valve_jacobian(PressureCompensatedThreeWayFlowControlValveH(), [5e6, 4.35e6, 0.0]; inputs=[position],
+    check_valve_jacobian(PressureCompensatedFlowControlValveH(), [5e6, 4e6]; inputs=[position], rtol=1e-5)
+    check_valve_jacobian(PressureCompensatedThreeWayFlowControlValveH(), [5e6, 4.37e6, 0.0]; inputs=[position],
         rtol=1e-5)
     @test_throws ArgumentError PressureCompensatedFlowControlValveIL(; pressure_range_Pa=0)
     @test_throws ArgumentError PressureCompensatedFlowControlValveIL(; maximum_area_m2=1e-12)

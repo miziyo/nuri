@@ -27,10 +27,11 @@ struct PressurePath
 end
 
 """
-    PressurePathValve(paths, port_count, controlled_set, opening_dynamics, time_constant_s, flow)
+    PressurePathValve(paths, port_count, controlled_set, opening_dynamics, time_constant_s, flow, locate_kinks)
 
 경로 여러 개의 압력 제어 밸브. `flow`는 `LiquidOrificeFlow`, `HydraulicOrificeFlow`, 또는 국부 조임 틀이다.
 열림 동역학이 있으면 경로마다 상태 S_dyn,k가 dS_dyn/dt = (S_k − S_dyn,k)/τ를 따른다.
+`locate_kinks`가 참이면 열림 비 λ가 매끈하게 하기 이음점을 지나는 순간을 감시 함수로 찾아 적분 걸음을 그 점에 맞춘다.
 """
 struct PressurePathValve{F} <: Component
     paths::Vector{PressurePath}
@@ -39,6 +40,7 @@ struct PressurePathValve{F} <: Component
     opening_dynamics::Bool
     time_constant_s::Float64
     flow::F
+    locate_kinks::Bool
 end
 
 function with_domain_parameters(component::PressurePathValve, port_parameters)
@@ -50,7 +52,7 @@ function with_domain_parameters(component::PressurePathValve, port_parameters)
         flow = flow_with_domain_parameters(flow, port_parameters)
     end
     return PressurePathValve(component.paths, component.port_count, component.controlled_set,
-        component.opening_dynamics, component.time_constant_s, flow)
+        component.opening_dynamics, component.time_constant_s, flow, component.locate_kinks)
 end
 
 """
@@ -211,7 +213,8 @@ end
         path = component.paths[k]
         sub_view = pressure_path_view(component, view, k)
         area_m2, area_slope = path_valve_area(component, k, view, point)
-        evaluate!(residual, jacobian, fixed_area_restriction(component.flow, area_m2), sub_view, point, mode)
+        # 국부 조임에는 밸브의 이음점 모드를 넘기지 않는다 (밸브 모드는 이음점 수일 뿐이다).
+        evaluate!(residual, jacobian, fixed_area_restriction(component.flow, area_m2), sub_view, point, 0)
         if area_slope == 0 || jacobian isa NoJacobian
             continue
         end
@@ -220,9 +223,9 @@ end
         upper = zeros(length(residual))
         lower = zeros(length(residual))
         evaluate!(upper, NoJacobian(), fixed_area_restriction(component.flow, area_m2 + step_m2), sub_view, point,
-            mode)
+            0)
         evaluate!(lower, NoJacobian(), fixed_area_restriction(component.flow, area_m2 - step_m2), sub_view, point,
-            mode)
+            0)
         for row in vcat(collect(sub_view.nodes), collect(sub_view.internals))
             if row == 0
                 continue
@@ -246,18 +249,62 @@ end
 end
 
 """
-    pressure_path_valve(kind, paths, port_count; set_pressure_control=:constant, opening_dynamics=false,
-        time_constant_s=0.1, flow...)
+    path_kink_count(rule)
 
-경로 목록으로 밸브를 만든다. 유량 설정은 경로 규칙의 가장 큰 최대 면적으로 검사한다.
+면적 규칙의 열림 비 이음점 수다. 표 규칙은 없다 (0).
+"""
+path_kink_count(rule::PressureOpeningArea) = rule.table_area ? 0 : length(opening_kink_points(rule.smoothing_factor))
+
+function component_guards(component::PressurePathValve)
+    if !component.locate_kinks
+        return 0
+    end
+    return sum(path_kink_count(path.rule) for path in component.paths)
+end
+
+guard_directions(component::PressurePathValve) = ntuple(_ -> 0, component_guards(component))
+
+"""
+    guards!(g, component::PressurePathValve, view, point, mode)
+
+경로마다 g = λ − λ_이음점이다. λ = (p_c − p_set)/Δp_range는 `pressure_opening_area`와 같은 열림 비다.
+"""
+@inline function guards!(g, component::PressurePathValve, view, point, mode)
+    if !component.locate_kinks
+        return nothing
+    end
+    index = 0
+    for path in component.paths
+        set_Pa = path.set_Pa
+        if component.controlled_set
+            set_Pa += input(point, view, 1)
+        end
+        if path.rule.table_area
+            continue
+        end
+        fraction = (path_control_pressure(component, path.control, view, point) - set_Pa) / path.rule.range_Pa
+        index = write_opening_kink_guards!(g, view, index, fraction, path.rule.smoothing_factor)
+    end
+    return nothing
+end
+
+# 모드는 지난 이음점 수다. 식은 모드를 쓰지 않는다. 모드가 바뀌면 적분기가 그 점에서 다시 시작한다.
+next_mode(component::PressurePathValve, mode, guard) = mode + 1
+
+"""
+    pressure_path_valve(kind, paths, port_count; set_pressure_control=:constant, opening_dynamics=false,
+        time_constant_s=0.1, locate_kinks=false, flow...)
+
+경로 목록으로 밸브를 만든다. `locate_kinks=true`는 열림 식 이음점에서 적분 걸음을 맞춘다 (`kink_guards!`). 유량 설정은 경로 규칙의 가장 큰 최대 면적으로 검사한다.
 """
 function pressure_path_valve(kind, paths, port_count; set_pressure_control=:constant, opening_dynamics=false,
-        time_constant_s=0.1, flow...)
+        time_constant_s=0.1, locate_kinks=false, flow...)
     set_pressure_control = liquid_choice(set_pressure_control, :set_pressure_control, (:constant, :controlled))
     opening_dynamics = liquid_flag(opening_dynamics, :opening_dynamics)
     time_constant_s = positive_valve_parameter(time_constant_s, :time_constant_s)
+    locate_kinks = liquid_flag(locate_kinks, :locate_kinks)
     largest_area_m2 = maximum(path.rule.maximum_area_m2 for path in paths)
     valve_flow = pressure_valve_flow(Val(kind), largest_area_m2; flow...)
     return PressurePathValve(paths, port_count, set_pressure_control === :controlled, opening_dynamics,
-        time_constant_s, valve_flow)
+        time_constant_s, valve_flow, locate_kinks)
 end
