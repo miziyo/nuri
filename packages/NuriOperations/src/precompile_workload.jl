@@ -13,6 +13,7 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
                 call("solver_describe", "solver" => "solid3d_static")
                 call("block_list", "search" => "resistor")
                 call("block_describe", "name" => "resistor")
+                call("block_describe", "name" => "integrator")
                 call("shape_inspect", "path" => "examples/step/plate_hole.step")
                 created = call("case_create", "path" => "plate.toml", "text" => read(example, String))
                 edits = Any[Dict{String, Any}("set" => "mesh.element_size", "value" => 0.004), Dict{String, Any}("remove" => "analysis")]

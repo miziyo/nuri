@@ -315,7 +315,36 @@ end
             [0.3, 0.4, 0.5, 0.6]))
     end
 
-    @testset "3. 정상 압력차" begin
+    @testset "3. Idelchik 목표 계수" begin
+        @test_throws ArgumentError CrossJunctionIL(; loss_model=:crane)
+        @test_throws ArgumentError CrossJunctionIL(; saturation_ratio=0.5)
+        @test_throws ArgumentError CrossJunctionIL(; smoothing_factor=1)
+        junction = CrossJunctionIL(; area_main_m2=0.01, area_side_m2=0.004, loss_model=:idelchik)
+        @test NuriNetwork.initial_states(junction) == [1.0, 1.0, 1.0, 1.0]
+        losses(mode, flows) = NuriNetwork.cross_junction_idelchik_losses(junction, mode, flows, 1e-3)
+        # C로 모임: A 0.5, B = D 0.25. q = 0.5, 가지 비 0.25 → 0.5 + (0.25 − 0.5)/0.995, D/B 비 1 → 0.8.
+        q = 0.5
+        main_converging = (1 + q^2 - q^2 * (1 + q) / (0.75 + 0.25q)^2) / q^2
+        side = 0.5 - 0.25 / 0.995
+        converging_side(r, g) = (1 + (2.5r)^2 - 8r^2 * (1 / r - g)^2 / (4 - g * r)) / (2.5r)^2
+        converging = losses(7, (0.5, 0.25, -1.0, 0.25))
+        @test converging[1] ≈ main_converging rtol = 1e-12
+        @test converging[2] ≈ converging_side(side, 1.8) rtol = 1e-12
+        @test converging[4] ≈ converging_side(side, 1 + 1 / 0.8) rtol = 1e-12
+        @test converging[3] == 0
+        # C에서 나뉨: 같은 비. A′(R)(1 + R²)/R², R = 2.5 x′.
+        velocity_ratio = 2.5side
+        blend = tanh(4 * (velocity_ratio - 0.8) / 0.8)
+        diverging = losses(3, (-0.5, -0.25, 1.0, -0.25))
+        @test diverging[1] ≈ 0.4 rtol = 1e-12
+        @test diverging[2] ≈ (0.5 * (1 + blend) + 0.45 * (1 - blend)) * (1 + velocity_ratio^2) / velocity_ratio^2 rtol = 1e-12
+        @test diverging[2] == diverging[4]
+        # 흐름 비 포화 (0.2)와 유효하지 않은 모드.
+        @test losses(3, (-0.9, -0.05, 1.0, -0.05)) == losses(3, (-0.8, -0.1, 1.0, -0.1))
+        @test losses(1, (1.0, -0.5, -0.25, -0.25)) == (1.0, 1.0, 1.0, 1.0)
+    end
+
+    @testset "4. 정상 압력차" begin
         # D로 모임: A 0.5, B 0.2, C 0.3 kg/s. 정상에서 K = 목표 계수 (기준 D, 맞은편 B 직진, A·C 꺾임).
         junction = CrossJunctionIL(; CROSS_JUNCTION_PROBE_KEYWORDS...)
         system = build_cross_junction_system(junction, (0.5, 0.2, 0.3))
@@ -390,5 +419,11 @@ end
         @test outputs[11] ≈ outputs[2] + outputs[5] + outputs[8] rtol = 1e-8
         @test outputs[12] ≈ outputs[3] + outputs[6] + outputs[9] rtol = 1e-8
         @test outputs[12] / outputs[10] ≈ (0.05 * 0.01 + 0.02 * 0.005 + 0.03 * 0.008) / 0.1 rtol = 1e-4
+        # Idelchik 꼴 (C로 모임): 열액체 보존.
+        idelchik = CrossJunctionTL(; area_main_m2=0.01, area_side_m2=0.004, loss_model=:idelchik)
+        outputs = cross_junction_outputs(idelchik, (0.5, 0.2, -1.0), reservoir_tl, FlowRateSensorTL,
+            () -> FlowRateSourceTL(; area_m2=0.01))
+        @test outputs[7] ≈ outputs[1] + outputs[3] + outputs[5] atol = 1e-12
+        @test outputs[8] ≈ outputs[2] + outputs[4] + outputs[6] atol = 1e-6 * abs(outputs[6])
     end
 end

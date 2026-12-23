@@ -54,8 +54,12 @@ function main(args)
         return screen_cli(args[2:end])
     elseif length(args) == 2 && args[1] == "worker"
         return run_worker(args[2]) # run_start가 켠 풀이 프로세스
+    elseif !isempty(args) && args[1] == "mcp"
+        return mcp_cli(args[2:end])
+    elseif !isempty(args) && args[1] == "connect"
+        return connect_cli(args[2:end])
     else
-        println(stderr, "Usage: nuri.jl version | solvers | run <case.toml> | faces <file.step | file.stl | case.toml> | gui [folder] | operations | <target> <action> ...")
+        println(stderr, "Usage: nuri.jl version | solvers | run <case.toml> | faces <file.step | file.stl | case.toml> | gui [folder] | connect [folder] | mcp | operations | <target> <action> ...")
         return 1
     end
     return 0
