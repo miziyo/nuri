@@ -1,6 +1,6 @@
 # 화면 쓰기
 
-형상을 열고, 면을 눌러 구조 해석이나 열전도 해석의 조건을 정하고, 풀고, 결과를 3D로 본다. CAD 모델을 만들고 고친다. 화면의 모양도 바꾼다.
+형상을 열고, 면을 눌러 구조 해석이나 열전도 해석의 조건을 정하고, 풀고, 결과를 3D로 본다. CAD 모델을 만들고 고친다. 1D 회로를 블록으로 만들어 풀고 그래프를 본다. 화면의 모양도 바꾼다.
 
 ## 켜기
 
@@ -112,7 +112,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 
 OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정한 창에서 화면을 켠다.
 
-1. "부품" 패널의 아래에 새 부품의 이름을 적고 "새 CAD 모델"을 누른다. 상자 하나가 나온다. 있는 모델 파일을 눌러 열어도 된다.
+1. "부품" 패널의 위쪽에 새 부품의 이름을 적고 "새 CAD 모델"을 누른다. 상자 하나가 나온다. 있는 모델 파일을 눌러 열어도 된다.
 2. "CAD 모델" 패널에서 치수를 고친다. Enter를 누르면 형상이 다시 그려진다.
 3. 3D에서 면을 누른다. "CAD 모델" 패널에 그 면에 할 수 있는 일 (구멍, 살 더하기, 파내기, 둥글기, 껍질)이 나온다. 모서리는 Shift로 두 면을 골라 정한다.
 4. "작업 고치기" 패널에 값을 적고 "작업 더하기"를 누른다. 앞에 만든 작업을 누르면 그 작업의 칸이 나온다.
@@ -136,6 +136,33 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - 앞의 조건과 맞지 않는 조건이나 치수는 넣지 않고 알린다.
 - "보조선"은 윤곽에 넣지 않고 조건에만 쓴다.
 - 키: Esc는 이어 그리기를 끝낸다. Delete는 고른 것을 지운다. Ctrl+Z는 되돌린다. 빈 곳을 끌면 화면이 움직이고, 휠은 크기를 바꾼다.
+
+## 1D 회로 만들기
+
+1. "부품" 패널에 이름을 적고 "새 1D 회로"를 누른다. `cases/<이름>.toml`이 생긴다. 있는 1D 케이스를 눌러 열어도 된다. 자리가 없는 케이스는 저절로 늘어놓는다.
+2. "블록" 패널에서 블록을 그림으로 끈다. 누르면 빈자리에 놓인다. 한국어나 영어 이름으로 찾는다.
+3. 단자에서 단자로 선을 끈다. 단자를 누르고 다음 단자를 눌러도 된다. 같은 색 (분야)의 단자끼리만 이어진다.
+4. 단자를 누르고 "접지에 잇기"를 누른다. 전기 회로에는 접지가 하나 있어야 한다.
+5. 블록을 누르고 "고른 블록" 패널에 값을 적는다. `1k`, `4.7u`, `2M`처럼 적어도 된다. 칸을 비우면 기본값이다.
+6. 보고 싶은 곳에 센서를 놓는다. 센서와 신호 블록의 출력이 그래프로 나온다.
+7. "풀이" 패널에서 끝 시간을 정하고 "풀기"를 누른다. "그래프" 패널에 결과가 나온다. "CSV 저장"은 Excel에서 열 수 있는 파일을 준다.
+
+| 하는 일 | 마우스 | 키 (그림을 한 번 누른 뒤) |
+|---|---|---|
+| 옮기기 | 블록을 끌기 | 화살표 |
+| 돌리기 | "고른 블록"의 "돌리기" | R |
+| 여럿 고르기 | 빈 곳에서 끌기, Shift로 누르기 | Ctrl+A |
+| 지우기 | 블록이나 선을 누르고 Delete | Delete |
+| 되돌리기 | 위쪽 단추 "되돌리기" | Ctrl+Z |
+| 복사 (선은 빼고) | | Ctrl+D |
+| 그림 옮기기, 크기 | 오른쪽 단추로 끌기, 휠 | `+`, `-`, `0` (맞추기) |
+| 풀기 | "풀기" | Ctrl+Enter |
+
+- 풀 수 없는 까닭 (이어지지 않은 입력, 틀린 값)은 "풀이" 패널에 나오고 그 블록의 테두리가 점선이 된다. 접지가 없는 것 같은 문제는 풀 때 안다.
+- 값을 바꾸면 그래프가 앞의 내용의 결과라고 알린다. 블록을 옮기기만 하면 결과는 그대로다.
+- 에이전트가 같은 케이스를 고치면 그림이 따라 바뀐다.
+- 휴대폰에서는 블록을 누르면 놓이고, 단자를 차례로 누르면 이어진다.
+- 블록 이름에 `/`와 `:`는 쓸 수 없다.
 
 ## 화면 바꾸기
 
@@ -172,6 +199,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
 - `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분)다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
