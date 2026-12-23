@@ -84,13 +84,26 @@ const FIELDS = {
   sketch: (value, label, { app, placeNow, sketchRules }) => {
     let now = value, isMine = false;
     const count = make('span', { className: 'weak grow' });
-    const show = () => { count.textContent = now ? `변 ${(now.edges?.length ?? 0) + (now.circles?.length ?? 0)}개, 조건 ${now.rules?.length ?? 0}개` : '아직 그리지 않았습니다.'; };
-    const read = () => { if (isMine && app.sketch.isOpen) now = app.sketch.take(); isMine = false; return now; };
+    const show = () => {
+      const edges = (now?.edges?.length ?? 0) + (now?.circles?.length ?? 0);
+      count.textContent = now ? `변 ${edges}개, 조건 ${now.rules?.length ?? 0}개` : '아직 그리지 않았습니다.';
+    };
+    // 그리는 중이면 그린 데까지 가져오고 그리기를 닫는다.
+    const read = () => {
+      if (isMine && app.sketch.isOpen) now = app.sketch.take();
+      isMine = false;
+      show();
+      return now;
+    };
+    const cancel = () => {
+      isMine = false;
+      app.sketch.close();
+    };
     const draw = (event) => {
       const place = placeNow();
       if ('face' in place && !place.face) return app.notice('그릴 면을 먼저 고르십시오.', true);
       isMine = true;
-      app.sketch.start({ table: now, place, kinds: sketchRules, finish: () => event.target.form.requestSubmit(), cancel: () => { isMine = false; app.sketch.close(); } });
+      app.sketch.start({ table: now, place, kinds: sketchRules, finish: () => event.target.form.requestSubmit(), cancel });
     };
     show();
     return { element: make('div', { className: 'row tight' }, count, button('그리기', draw, { className: 'main', 'aria-label': '스케치 그리기' })), read };
@@ -236,7 +249,15 @@ export function show(body, app) {
       save.disabled = false;
     } }, make('div', { className: 'row tight' }, make('strong', {}, TYPE_TEXTS[type.type] ?? type.type), id), ...elements,
       make('div', { className: 'row' }, save, button('닫기', () => model.choose(null))));
-    form.addEventListener('change', () => { if (app.sketch.isOpen) { app.sketch.setPlace(placeNow()); app.sketch.fit(); } });
+    form.addEventListener('change', () => {
+      if (!app.sketch.isOpen) return;
+      if (!active.has('sketch')) { // 윤곽을 사각형 같은 다른 종류로 바꾸었다. 그린 것은 칸에 남겨 두고 그리기를 닫는다.
+        fields.get('sketch').read();
+        return;
+      }
+      app.sketch.setPlace(placeNow());
+      app.sketch.fit();
+    });
     body.replaceChildren(make('p', { className: 'weak' }, '길이에는 단위를 씁니다 ("8 mm"). 치수 이름과 + - * / ( )도 됩니다. 좌표는 부품의 좌표입니다.'), form);
   }
 

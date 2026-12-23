@@ -531,15 +531,22 @@ export class View3D {
       if (!pointers.size) travelled = 0;
       pointers.set(event.pointerId, at(event));
       this.setHover(null);
-      if (grabbed !== null) { this.flat?.release(); grabbed = null; } // 두 번째 손가락은 크기를 바꾼다.
-      else if (pointers.size === 1 && event.button === 0 && this.flat?.press(at(event), event)) grabbed = event.pointerId;
+      if (grabbed !== null) { // 두 번째 손가락은 크기를 바꾼다.
+        this.flat?.release();
+        grabbed = null;
+      } else if (pointers.size === 1 && event.button === 0 && this.flat?.press(at(event), event)) grabbed = event.pointerId;
     });
     canvas.addEventListener('pointermove', (event) => {
       const now = at(event), before = pointers.get(event.pointerId);
       if (!before) {
         if (event.pointerType === 'mouse' && !hoverWaiting) {
           hoverWaiting = true;
-          requestAnimationFrame(() => { hoverWaiting = false; if (pointers.size) return; if (this.flat) this.flat.hover(now); else this.setHover(this.faceAt(...now)); });
+          requestAnimationFrame(() => {
+            hoverWaiting = false;
+            if (pointers.size) return;
+            if (this.flat) this.flat.hover(now);
+            else this.setHover(this.faceAt(...now));
+          });
         }
         return;
       }
@@ -565,13 +572,20 @@ export class View3D {
       const alone = pointers.size === 1 && pointers.delete(event.pointerId);
       pointers.delete(event.pointerId);
       const isClick = alone && travelled <= 4 && event.type === 'pointerup' && event.button === 0;
-      if (grabbed === event.pointerId) { grabbed = null; this.flat?.release(at(event)); }
+      if (grabbed === event.pointerId) {
+        grabbed = null;
+        this.flat?.release(at(event));
+      }
       if (isClick && this.flat) this.flat.click(at(event), event);
       else if (isClick) this.events.pick?.(this.faceAt(...at(event)), event);
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
-    canvas.addEventListener('pointerleave', () => { if (pointers.size) return; this.setHover(null); this.flat?.hover(null); });
+    canvas.addEventListener('pointerleave', () => {
+      if (pointers.size) return;
+      this.setHover(null);
+      this.flat?.hover(null);
+    });
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
       this.zoomAt(Math.exp(-Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 100) * 0.0018), ...at(event));

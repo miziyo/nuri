@@ -209,6 +209,43 @@ async function main() {
       assert.equal(await page.evaluate(() => window.nuri.sketch.isOpen), false);
       await panel('feature').getByText('변 4개').waitFor();
     });
+    await step('그리는 동안 윤곽의 종류를 바꾸면 닫히고, 돌아오면 그린 것이 남아 있다', async () => {
+      await panel('feature').getByRole('button', { name: '스케치 그리기' }).click();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen && Object.keys(window.nuri.sketch.seen.points).length === 5);
+      await tool('원');
+      await click([14, 14], [18, 14]);
+      await panel('feature').getByLabel('윤곽', { exact: true }).selectOption('rectangle');
+      assert.equal(await page.evaluate(() => window.nuri.sketch.isOpen), false);
+      await panel('feature').getByLabel('윤곽', { exact: true }).selectOption('sketch');
+      await panel('feature').getByText('변 5개').waitFor();
+    });
+    await step('되돌리기의 답이 늦게 오면 다른 스케치를 바꾸지 않는다', async () => {
+      await panel('feature').getByRole('button', { name: '스케치 그리기' }).click();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen && Object.keys(window.nuri.sketch.seen.points).length === 6);
+      await tool('원');
+      await click([50, 20], [56, 20]);
+      let release;
+      const held = new Promise((go) => { release = go; });
+      const asked = page.waitForRequest('**/api/sketch_solve');
+      let count = 0; // 되돌리기의 첫 물음만 붙잡는다.
+      await page.route('**/api/sketch_solve', async (route) => {
+        count += 1;
+        if (count === 1) await held;
+        await route.continue();
+      });
+      await tool('선');
+      await sketch.getByRole('button', { name: '스케치 되돌리기' }).click({ force: true });
+      await asked;
+      await panel('model').locator('[data-feature="body"]').click();
+      await page.waitForFunction(() => document.querySelector('#panel-feature [aria-label="작업의 이름"]')?.value === 'body');
+      await panel('feature').getByRole('button', { name: '스케치 그리기' }).click();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen && window.nuri.sketch.table.circles.length === 1);
+      release();
+      await page.waitForTimeout(500);
+      assert.deepEqual(Object.keys((await state()).table.points).length, 5);
+      await page.unroute('**/api/sketch_solve');
+      await sketch.getByRole('button', { name: '그리기 취소' }).click();
+    });
     await step('조건이 많은 스케치의 점을 끌어도 치수가 지켜진다', async () => {
       await panel('files').getByRole('button', { name: '새로 읽기' }).click();
       await panel('files').locator('[data-path="rocker.toml"]').click();
