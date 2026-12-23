@@ -38,6 +38,7 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
   다시 푼다 (넓은 곳을 지나는 제트). 정상 흐름에서 자동으로 켜진다. "auto"는 균일 격자의 칸이 너무 많을 때만 "octree"를 고른다.
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
+  "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
 - `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `[[report.forces]]` (`name`, `faces`: 벽 면 목록, 기본 모든 벽, `center`: 토크를 재는 점, 기본 원점).
 - `[output]` (선택): `vtk`, `history` ("transient"에서 단계마다 유량, 압력, 힘을 적는 CSV).
@@ -97,10 +98,11 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if !haskey(schemes, scheme_name)
         throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
     end
-    cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
-        (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반")
-    end
     transient = internal_flow_is_transient(ports, time_table, log)
+    cfl = NuriCore.decide_setting!(log, time_table, "cfl"; name="time.cfl") do
+        transient ? (AUTO_CFL, "명시적 2단 전진의 대류·확산 안정 한계의 절반") :
+                    (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
+    end
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "history") && !transient
         throw(ArgumentError("output.history needs time.mode = \"transient\" or a port with a time_profile"))
@@ -135,7 +137,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
             (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
         end
-        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), monitor=monitor)
+        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
         if refines
             simulation, status = refined_solution(simulation, octree, limits, log)
             forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]

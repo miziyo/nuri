@@ -906,36 +906,72 @@ function step!(simulation::AbstractInternalFlow; dt::Real=stable_time_step(simul
     return simulation
 end
 
+const STEADY_CFL = 0.9
+steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, STEADY_CFL)
+
 """
-    run_until_steady!(simulation::AbstractInternalFlow; end_time, steady_tolerance=1e-4, check_every=20, monitor=nothing)
+    run_until_steady!(simulation::AbstractInternalFlow; end_time, steady_tolerance=1e-4, check_every=10, cfl, accelerate=true, confirm=true, monitor=nothing)
 
 정상 상태 또는 `end_time`까지 전진한다. `check_every` 단계 사이의 속도 변화율을 max(U²/L, ν U/L²)로 나눈 값이
 `steady_tolerance`보다 작으면 정상이다. 결과: (steady, time, steps, residual).
+
+`accelerate`이면 `check_every` 단계마다 앞의 상태들을 섞어 정상 해로 건너뛴다 (`mix_states!`). 그러면 중간 상태는 실제 시간의
+흐름이 아니다. `confirm`이면, 정상이 된 뒤에 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
+시간에 따라 흔들리는 흐름으로 보고, 그 뒤로는 섞지 않는다.
+정상 해는 시간 단계와 관계없으므로 `cfl`은 `simulation.cfl`과 $(STEADY_CFL) 가운데 큰 값이다. 풀이가 끝나면 `simulation.cfl`은 그대로다.
 """
 function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, steady_tolerance::Real=1e-4,
-                           check_every::Integer=20, monitor=nothing)
-    U, L = simulation.reference_velocity, simulation.reference_length
-    rate_scale = max(U^2 / L, simulation.nu * U / L^2)
-    residual = Inf
-    snapshot = copy(simulation.u)
-    snapshot_time = simulation.time
+                           check_every::Integer=10, cfl::Real=steady_cfl(simulation), accelerate::Bool=true, confirm::Bool=true, monitor=nothing)
+    transient_cfl = simulation.cfl
+    simulation.cfl = cfl
+    try
+        return march_to_steady!(simulation, Float64(end_time), Float64(steady_tolerance), check_every, accelerate, confirm, monitor)
+    finally
+        simulation.cfl = transient_cfl
+    end
+end
+
+function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, steady_tolerance::Float64, check_every::Integer,
+                          accelerate::Bool, confirm::Bool, monitor)
     if any(opening -> !isa(opening.port.time_factor, ConstantSignal), simulation.openings)
         throw(ArgumentError("a port changes with time, so the flow has no steady state; use run_internal_transient!"))
     end
+    U, L = simulation.reference_velocity, simulation.reference_length
+    rate_scale = max(U^2 / L, simulation.nu * U / L^2)
+    confirmation_time = min(L / U, L^2 / (100 * simulation.nu))
+    mixer = accelerate ? SteadyMixer(simulation) : nothing
+    confirmed_at = Inf
+    residual = Inf
     while simulation.time < end_time * (1 - 1e-12)
-        step!(simulation; dt=min(stable_time_step(simulation), end_time - simulation.time))
-        check_divergence(simulation)
-        if simulation.steps % check_every == 0
-            residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
-                       (simulation.time - snapshot_time) / rate_scale
-            snapshot .= simulation.u
-            snapshot_time = simulation.time
-            if monitor !== nothing
-                monitor(simulation, residual)
+        snapshot = copy(simulation.u)
+        snapshot_time = simulation.time
+        if mixer !== nothing
+            mixer.start = flow_state(simulation, mixer.speed)
+        end
+        for _ in 1:check_every
+            if simulation.time < end_time * (1 - 1e-12)
+                step!(simulation; dt=min(stable_time_step(simulation), end_time - simulation.time))
+                check_divergence(simulation)
             end
+        end
+        residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
+                   (simulation.time - snapshot_time) / rate_scale
+        if monitor !== nothing
+            monitor(simulation, residual)
+        end
+        if simulation.time >= confirmed_at
             if residual < steady_tolerance
                 return (steady=true, time=simulation.time, steps=simulation.steps, residual=residual)
             end
+            mixer, confirmed_at = nothing, Inf
+        elseif residual < steady_tolerance && confirmed_at == Inf
+            # 이미 가속한 해에서 시작했을 수도 있으므로, 이번에 섞지 않았어도 확인한다.
+            if !confirm || mixer === nothing
+                return (steady=true, time=simulation.time, steps=simulation.steps, residual=residual)
+            end
+            confirmed_at = simulation.time + confirmation_time
+        elseif mixer !== nothing && confirmed_at == Inf
+            mix_states!(simulation, mixer, residual)
         end
     end
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
