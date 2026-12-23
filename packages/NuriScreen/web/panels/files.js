@@ -49,17 +49,31 @@ export function show(body, app) {
     for (const button of list.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.path === (app.diagram.path || app.shape?.path)));
   }
 
+  // 연 형상이나 케이스의 STEP을 고치는 단추. STEP을 만든 CAD 모델이 옆에 있으면 그 모델을 연다.
+  async function offerModel() {
+    const { shape } = app, step = [shape.path, ...shape.shapes.flatMap((mesh) => mesh.files)].find((file) => /\.(step|stp)$/i.test(file));
+    if (shape.is_model || !step) return;
+    const beside = step.replace(/\.[^.]*$/, '.toml');
+    try {
+      const { files } = await call('file_list', { kind: 'model', search: beside });
+      if (shape !== app.shape) return;
+      if (files.some((file) => file.path === beside)) {
+        opened.append(make('button', { type: 'button', textContent: 'CAD 모델 고치기', title: `${beside}을 엽니다. 형상을 고치면 이 해석에도 새 형상이 쓰입니다.`, onclick: () => app.open(beside) }));
+      } else if (shape.path === step) {
+        opened.append(make('button', { type: 'button', textContent: '이 부품 고치기', title: '원본은 그대로 두고, 고치는 CAD 모델을 옆에 만듭니다.', onclick: () => app.model.createFrom(step) }));
+      }
+    } catch (error) {
+      app.fail(error);
+    }
+  }
+
   search.addEventListener('input', () => { clearTimeout(waiting); waiting = setTimeout(read, 200); });
   app.on('shape', () => {
     mark();
     opened.hidden = false;
     opened.replaceChildren(facts([['파일', app.shape.path], ...app.shape.shapes.flatMap((shape) => [
       [shape.name.replace(/^part /, '').replace(/^geometry$/, '') || '크기', `${shape.size_m.map((size) => short(size * 1000)).join(' × ')} mm`], ['면', `${shape.faces.length}개`]])]));
-    if (/\.(step|stp)$/i.test(app.shape.path)) {
-      const edit = make('button', { type: 'button', textContent: '이 부품 고치기', title: '원본은 그대로 두고, 고치는 CAD 모델을 옆에 만듭니다.' });
-      edit.addEventListener('click', () => app.model.createFrom(app.shape.path));
-      opened.append(edit);
-    }
+    offerModel();
   });
   app.on('diagram', () => {
     if (app.diagram.data) opened.hidden = true;

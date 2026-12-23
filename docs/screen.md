@@ -132,6 +132,18 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "믿을 근거"는 네 가지다. 층류인지, 흐름이 더 바뀌지 않을 때까지 풀었는지, 들어온 유량과 나간 유량이 같은지, 칸의 크기를 두 배로 해서 다시 풀면 압력 강하와 유량이 얼마나 바뀌는지 본다 (5%를 넘으면 판정하지 않는다).
 - 단면의 색은 고른 간격의 점을 직선으로 이어 그린다. 숫자는 "값"의 표를 쓴다.
 
+## CAD 모델에서 해석으로
+
+1. CAD 모델을 열면 "CAD 모델" 패널에 "해석하기"가 있다. 누르면 해석의 목록으로 내려간다. 알고 싶은 것의 단추를 누르면 해석이 만들어진다.
+2. 조건을 정하고 푼다.
+3. 형상을 바꾸려면 "부품" 패널의 "CAD 모델 고치기"를 누른다. 치수를 고치면 STEP도 바로 바뀐다.
+4. "해석하기"의 "이 형상으로 만든 해석"에서 앞의 해석을 누른다. 다시 풀면 새 형상의 답이 나온다.
+
+- CAD에서 만든 면에는 이름이 있다. 고정과 하중은 그 이름으로 적히므로, 치수를 고쳐도 같은 면에 남는다.
+- 면이 달린 작업을 지우면 그 면의 이름도 없어진다. 그러면 "남은 일"에 없는 면이라고 나온다. 면을 다시 고른다.
+- 이름 하나를 여러 면이 나눠 쓸 때 그 일부만 고르면 면 번호로 적힌다 (`면 7`). 번호는 형상을 고치면 바뀔 수 있다. 다시 풀기 전에 3D에서 자리를 확인한다.
+- 형상을 만들지 못했거나 입체가 여럿이면 해석을 만들지 못한다.
+
 ## 작은 특징을 지우고 풀기
 
 작은 구멍이나 돌기를 지우고 풀 수 있다. 처음에는 꺼져 있다. 구조 해석과 정상 열전도에 있다.
@@ -257,7 +269,8 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
 - `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
+- `web/new_analysis.js`: 형상에서 해석을 만드는 단추와, 같은 형상으로 만든 해석의 목록. 조건 패널과 CAD 모델 패널이 함께 쓴다.
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분)다.
