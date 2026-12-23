@@ -1,0 +1,44 @@
+# 125 예제: 벽에서 더운 관을 지나며 데워지는 물 (층류). 출구 온도와 벽에서 받은 열을 구한다.
+# 관 지름 10 mm, 길이 40 mm, 축 x. Re 100, Pr 7. 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/straight_pipe.step
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/heated_pipe.toml (약 1분)
+[case]
+name = "heated_pipe"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6        # 물 (m²/s)
+density = 1000.0        # kg/m³
+conductivity = 0.6      # W/(m K)
+specific_heat = 4200.0  # J/(kg K)
+
+[geometry]
+step = "examples/step/straight_pipe.step"
+
+[[port]]
+name = "inlet"
+faces = [3]
+type = "inflow"
+velocity = 0.01         # 평균 속도 (m/s)
+temperature = 293.15    # 들어오는 물의 온도 (K)
+
+[[port]]
+name = "outlet"
+faces = [2]
+type = "outflow"
+
+[[heat]]
+name = "wall"
+faces = [1]
+kind = "convection"     # "temperature" (temperature), "heat_flux" (flux), "convection" (h, ambient)
+h = 240.0               # W/(m² K)
+ambient = 353.15        # 바깥 온도 (K)
+
+[time]
+steady_tolerance = 1e-3
+
+[[report.probes]]
+name = "center"
+point = [0.02, 0.0, 0.0]
+
+[output]
+vtk = "heated_pipe.vtk"
