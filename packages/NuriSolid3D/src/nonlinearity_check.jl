@@ -73,14 +73,12 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
     end
     problem = linear_solution.problem
     u_linear = linear_solution.u
-    tangent_stiffness, nonlinear_internal_force = assemble_system(problem, u_linear, true)
-    residual = nonlinear_internal_force .- problem.external_force
     tangent_lost_stability = false
     correction = zeros(length(u_linear))
     try
-        factorization = factorize_system(solver, problem, tangent_stiffness)
+        factorization, nonlinear_internal_force = assemble_and_factorize(solver, problem, u_linear, true)
         tangent_lost_stability = negative_pivot_count(factorization) > 0
-        correction = solve_factored(factorization, -residual)
+        correction = solve_factored(factorization, problem.external_force .- nonlinear_internal_force)
     catch exception
         # 특이 행렬은 factorize_stiffness가 ArgumentError로 알린다. 그 밖의 오류는 다시 던진다.
         if exception isa ArgumentError

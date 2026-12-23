@@ -30,9 +30,9 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
 
 """
     solve_static(problem; geometric_nonlinearity="auto", tolerance=0.01, buckling_check="auto",
-                 solver=MultifrontalLDLT(), log=DecisionLog()) -> StaticResult
+                 solver=MultifrontalLDLT(), linear_solution=nothing, log=DecisionLog()) -> StaticResult
 
-1. 선형 해 K₀ u = f를 푼다.
+1. 선형 해 K₀ u = f를 푼다. 같은 문제의 선형 해가 이미 있으면 `linear_solution`으로 준다.
 2. `assess_geometric_nonlinearity`로 큰 변형의 영향 η를 추정한다.
 3. 설정값에 따라 큰 변형 해석을 한다:
    - `"auto"`: η > `tolerance`이면 켠다. 고른 값과 이유를 `analysis.geometric_nonlinearity`로 기록한다.
@@ -44,6 +44,7 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
                       buckling_check="auto", solver::AbstractLinearSolver=MultifrontalLDLT(),
+                      linear_solution::Union{Nothing, SolidSolution}=nothing,
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))
@@ -51,7 +52,11 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
     if buckling_check ∉ BUCKLING_CHECK_VALUES
         throw(ArgumentError("buckling_check must be one of $(BUCKLING_CHECK_VALUES), got $(repr(buckling_check))"))
     end
-    linear_solution, _ = solve_linear(problem; solver=solver)
+    if linear_solution === nothing
+        linear_solution = solve_linear(problem; solver=solver)[1]
+    elseif linear_solution.problem !== problem || linear_solution.nonlinear
+        throw(ArgumentError("linear_solution must be the linear solution of the same problem"))
+    end
     assessment = assess_geometric_nonlinearity(linear_solution; tolerance=tolerance, solver=solver)
     settings = Dict{String, Any}("geometric_nonlinearity" => geometric_nonlinearity)
     choice = NuriCore.decide_setting!(log, settings, "geometric_nonlinearity";

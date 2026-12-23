@@ -115,28 +115,169 @@ function breadth_first_levels(neighbors, region, label, level, start)
     return order, level_starts
 end
 
+# 분리 집합을 찾는 동안의 꼭짓점 표시: 앞쪽, 사이의 띠, 뒤쪽 (0은 이 부분 그래프 밖)
+const SOURCE_SIDE = 1
+const BAND = 2
+const SINK_SIDE = 3
+
+"""
+    smallest_separator(neighbors, side, band, source_front, number) -> (separator, reached)
+
+앞쪽과 뒤쪽을 끊는 띠 안의 꼭짓점 집합 가운데 가장 작은 것. 앞쪽과 뒤쪽은 서로 닿지 않아야 한다.
+`band`는 띠의 꼭짓점, `source_front`는 띠와 닿을 수 있는 앞쪽 꼭짓점이다.
+
+꼭짓점이 겹치지 않는 길의 최대 수가 가장 작은 분리 집합의 크기와 같다 (Menger 1927). 길은 가장 짧은 것부터
+한꺼번에 늘린다 (Dinic 1970). 꼭짓점 v를 들어오는 자리 2v − 1과 나가는 자리 2v로 나눠 생각하고,
+이미 길이 지나는 꼭짓점에 들어가면 그 길을 거꾸로만 갈 수 있다. 더 늘릴 길이 없을 때
+들어갈 수는 있고 나올 수는 없는 꼭짓점이 분리 집합이다. `reached`는 띠에서 앞쪽에 남는 꼭짓점이다.
+`number`는 꼭짓점 수만큼의 작업 배열이다.
+"""
+function smallest_separator(neighbors, side, band, source_front, number)
+    for (k, vertex) in enumerate(band)
+        number[vertex] = k
+    end
+    count = length(band)
+    # 띠 안의 이웃 (작은 번호)과 뒤쪽에 닿는지
+    inner = [[number[other] for other in neighbors[vertex] if side[other] == BAND] for vertex in band]
+    touches_sink = [any(other -> side[other] == SINK_SIDE, neighbors[vertex]) for vertex in band]
+    is_start = falses(count)
+    for vertex in source_front, other in neighbors[vertex]
+        if side[other] == BAND
+            is_start[number[other]] = true
+        end
+    end
+    starts = findall(is_start)
+    previous = zeros(Int, count)   # 길에서 앞 꼭짓점 (PATH_START: 앞쪽에서 바로 옴, 0: 지나는 길이 없음)
+    distance = zeros(Int, 2 * count)
+    queue = Int[]
+    while reach_sink!(distance, queue, inner, touches_sink, starts, previous)
+        for start in starts
+            if distance[2 * start - 1] == 1 && extend_path!(distance, inner, touches_sink, previous, 2 * start - 1)
+                previous[start] = PATH_START
+            end
+        end
+    end
+    separator = [band[k] for k in 1:count if distance[2 * k - 1] > 0 && distance[2 * k] == 0]
+    reached = [band[k] for k in 1:count if distance[2 * k] > 0]
+    return separator, reached
+end
+
+const PATH_START = -1
+
+# 앞쪽에서 자리마다의 거리 (1부터, 0은 못 감)를 매기고, 뒤쪽에 닿는지 돌려준다.
+function reach_sink!(distance, queue, inner, touches_sink, starts, previous)
+    fill!(distance, 0)
+    empty!(queue)
+    for start in starts
+        distance[2 * start - 1] = 1
+        push!(queue, 2 * start - 1)
+    end
+    found = false
+    position = 1
+    while position <= length(queue)
+        place = queue[position]
+        position += 1
+        vertex = (place + 1) >> 1
+        is_entry = isodd(place)
+        if is_entry
+            before = previous[vertex]
+            target = before == 0 ? 2 * vertex : 2 * before
+            if before != PATH_START && distance[target] == 0
+                distance[target] = distance[place] + 1
+                push!(queue, target)
+            end
+        else
+            found |= touches_sink[vertex]
+            for other in inner[vertex]
+                if distance[2 * other - 1] == 0 && previous[other] != vertex
+                    distance[2 * other - 1] = distance[place] + 1
+                    push!(queue, 2 * other - 1)
+                end
+            end
+            # 길이 지나는 꼭짓점의 나가는 자리에서는 들어오는 자리로 되돌아갈 수 있다.
+            if previous[vertex] != 0 && distance[place - 1] == 0
+                distance[place - 1] = distance[place] + 1
+                push!(queue, place - 1)
+            end
+        end
+    end
+    return found
+end
+
+# 거리가 하나씩 커지는 자리를 따라 뒤쪽까지 길을 잇는다. 이으면 지나온 꼭짓점의 `previous`를 고치고 true를 돌려준다.
+# 한 번 들른 자리는 거리를 0으로 지워 다시 들르지 않는다 (자리마다 길 하나만 지난다).
+function extend_path!(distance, inner, touches_sink, previous, place)
+    next_distance = distance[place] + 1
+    distance[place] = 0
+    vertex = (place + 1) >> 1
+    if isodd(place)
+        before = previous[vertex]
+        if before == PATH_START
+            return false
+        end
+        target = before == 0 ? 2 * vertex : 2 * before
+        return distance[target] == next_distance && extend_path!(distance, inner, touches_sink, previous, target)
+    end
+    if touches_sink[vertex]
+        return true
+    end
+    for other in inner[vertex]
+        entry = 2 * other - 1
+        if distance[entry] == next_distance && previous[other] != vertex &&
+           extend_path!(distance, inner, touches_sink, previous, entry)
+            previous[other] = vertex
+            return true
+        end
+    end
+    if previous[vertex] != 0 && distance[place - 1] == next_distance &&
+       extend_path!(distance, inner, touches_sink, previous, place - 1)
+        previous[vertex] = 0
+        return true
+    end
+    return false
+end
+
+# 나눌 때 양쪽에 적어도 남기는 비율. 좁은 목을 찾을 수 있게 작게 잡고, 치우친 나눔은 값 (`split_cost`)으로 가린다.
+const SMALLEST_SIDE = 0.1
+
+# 이 수보다 큰 부분 그래프는 네 방향, 작은 부분 그래프는 두 방향에서 시작해 본다.
+const LARGE_REGION = 3000
+
+# 나눔의 값: 분리 집합이 작을수록, 양쪽이 고를수록 작다. 지수 0.3은 채움 수를 비교해 정했다 (보고서 116).
+split_cost(separator_size, smaller_side, total) = separator_size * (total / max(smaller_side, 0.01 * total))^0.3
+
+# 나무를 만드는 동안 함께 쓰는 배열 (꼭짓점 수 길이)
+struct DissectionWorkspace
+    region::Vector{Int}   # 지금 속한 부분 그래프의 표시
+    level::Vector{Int}    # 너비 우선 층, 분리 집합을 찾을 때는 SOURCE_SIDE 등
+    nearest::Vector{Int}  # 이미 쓴 시작점까지의 가장 짧은 층 수
+    number::Vector{Int}   # 띠 안의 번호
+end
+
 """
     dissection_tree(neighbors, sizes, leaf_size) -> Vector{DissectionNode}
 
-그래프를 되풀이해 둘로 나눈다. 가장 먼 꼭짓점에서 시작한 너비 우선 층 가운데, 양쪽에 30 % 넘게 남기는 가장 작은 층이
-분리 집합이다. 분리 집합은 양쪽보다 뒤에 소거한다. 마디는 자식이 부모보다 먼저 온다.
+그래프를 되풀이해 둘로 나눈다. 서로 먼 꼭짓점 몇 개에서 너비 우선 층을 매기고, 층 순서로 양쪽 끝 10 %씩을 뺀
+띠에서 가장 작은 분리 집합을 찾는다 (`smallest_separator`). 그 가운데 `split_cost`가 가장 작은 것을 쓴다.
+분리 집합은 양쪽보다 뒤에 소거한다. 마디는 자식이 부모보다 먼저 온다.
 """
 function dissection_tree(neighbors, sizes, leaf_size::Integer)
     nodes = DissectionNode[]
-    region = ones(Int, length(neighbors))
-    level = zeros(Int, length(neighbors))
+    count = length(neighbors)
+    workspace = DissectionWorkspace(ones(Int, count), zeros(Int, count), zeros(Int, count), zeros(Int, count))
     next_label = Ref(1)
     for vertex in eachindex(neighbors)
-        if region[vertex] == 1
-            component, _ = breadth_first_levels(neighbors, region, 1, level, vertex)
-            dissect!(nodes, neighbors, sizes, region, level, next_label, component, leaf_size)
+        if workspace.region[vertex] == 1
+            component, _ = breadth_first_levels(neighbors, workspace.region, 1, workspace.level, vertex)
+            dissect!(nodes, neighbors, sizes, workspace, next_label, component, leaf_size)
         end
     end
     return nodes
 end
 
 # 이어진 꼭짓점 집합을 나누고, 만든 마디 번호 (하나)를 돌려준다. 다룬 꼭짓점은 새 표시를 받는다.
-function dissect!(nodes, neighbors, sizes, region, level, next_label, component, leaf_size)
+function dissect!(nodes, neighbors, sizes, workspace, next_label, component, leaf_size)
+    region = workspace.region
     next_label[] += 1
     label = next_label[]
     for vertex in component
@@ -144,56 +285,75 @@ function dissect!(nodes, neighbors, sizes, region, level, next_label, component,
     end
     total = sum(vertex -> sizes[vertex], component)
     children = Int[]
-    separator = component
-    if total > leaf_size
-        order, level_starts = breadth_first_levels(neighbors, region, label, level, component[1])
-        for _ in 1:3
-            farther, farther_starts = breadth_first_levels(neighbors, region, label, level, order[end])
-            is_longer = length(farther_starts) > length(level_starts)
-            order, level_starts = farther, farther_starts
-            if !is_longer
-                break
-            end
+    separator = total > leaf_size ? best_separator(neighbors, sizes, workspace, label, component, total) : Int[]
+    if isempty(separator)
+        separator = component
+    else
+        for vertex in separator
+            region[vertex] = 0
         end
-        level_count = length(level_starts) - 1
-        level_sizes = [sum(vertex -> sizes[vertex], view(order, level_starts[k]:(level_starts[k + 1] - 1))) for k in 1:level_count]
-        before = 0
-        best_level = 0
-        best_size = typemax(Int)
-        for k in 1:level_count
-            after = total - before - level_sizes[k]
-            if before >= 0.3 * total && after >= 0.3 * total && level_sizes[k] < best_size
-                best_level, best_size = k, level_sizes[k]
-            end
-            before += level_sizes[k]
-        end
-        if best_level == 0 && level_count >= 3
-            # 큰 층이 있어 30 %를 지킬 수 없으면 가운데를 지나는 층을 쓴다.
-            best_level = clamp(searchsortedfirst(cumsum(level_sizes), total / 2), 2, level_count - 1)
-        end
-        if best_level > 0
-            candidate = order[level_starts[best_level]:(level_starts[best_level + 1] - 1)]
-            for vertex in view(order, level_starts[best_level + 1]:length(order))
-                level[vertex] = 2
-            end
-            # 다음 층과 닿지 않는 꼭짓점은 앞쪽에 남겨 분리 집합을 줄인다.
-            separator = [vertex for vertex in candidate if any(other -> level[other] == 2, neighbors[vertex])]
-            for vertex in view(order, level_starts[best_level + 1]:length(order))
-                level[vertex] = 0
-            end
-            for vertex in separator
-                region[vertex] = 0
-            end
-            for vertex in order
-                if region[vertex] == label
-                    part, _ = breadth_first_levels(neighbors, region, label, level, vertex)
-                    push!(children, dissect!(nodes, neighbors, sizes, region, level, next_label, part, leaf_size))
-                end
+        for vertex in component
+            if region[vertex] == label
+                part, _ = breadth_first_levels(neighbors, region, label, workspace.level, vertex)
+                push!(children, dissect!(nodes, neighbors, sizes, workspace, next_label, part, leaf_size))
             end
         end
     end
     push!(nodes, DissectionNode(separator, children))
     return length(nodes)
+end
+
+# 여러 시작점의 나눔 가운데 값이 가장 작은 분리 집합. 나눌 수 없으면 (모두 서로 이웃) 빈 목록
+function best_separator(neighbors, sizes, workspace, label, component, total)
+    region, level, nearest = workspace.region, workspace.level, workspace.nearest
+    order, _ = breadth_first_levels(neighbors, region, label, level, component[1])
+    start = order[end]
+    for vertex in component
+        nearest[vertex] = typemax(Int)
+    end
+    best = Int[]
+    best_cost = Inf
+    for _ in 1:(total > LARGE_REGION ? 4 : 2)
+        order, level_starts = breadth_first_levels(neighbors, region, label, level, start)
+        separator, cost = level_separator(neighbors, sizes, workspace, order, level_starts, total)
+        if cost < best_cost
+            best, best_cost = separator, cost
+        end
+        # 다음 시작점: 지금까지의 시작점 모두에서 가장 먼 꼭짓점
+        for k in 1:(length(level_starts) - 1), position in level_starts[k]:(level_starts[k + 1] - 1)
+            nearest[order[position]] = min(nearest[order[position]], k)
+        end
+        start = order[argmax(view(nearest, order))]
+    end
+    return best
+end
+
+# 너비 우선 층의 가운데 띠에서 찾은 가장 작은 분리 집합과 그 값
+function level_separator(neighbors, sizes, workspace, order, level_starts, total)
+    level = workspace.level
+    level_count = length(level_starts) - 1
+    if level_count < 3
+        return Int[], Inf
+    end
+    reached = cumsum(sum(vertex -> sizes[vertex], view(order, level_starts[k]:(level_starts[k + 1] - 1))) for k in 1:level_count)
+    first_level = searchsortedfirst(reached, SMALLEST_SIDE * total) + 1
+    last_level = searchsortedlast(reached, (1 - SMALLEST_SIDE) * total)
+    if first_level > last_level
+        # 큰 층이 있어 비율을 지킬 수 없으면 가운데를 지나는 층을 쓴다.
+        first_level = last_level = clamp(searchsortedfirst(reached, total / 2), 2, level_count - 1)
+    end
+    for k in 1:level_count, position in level_starts[k]:(level_starts[k + 1] - 1)
+        level[order[position]] = k < first_level ? SOURCE_SIDE : k > last_level ? SINK_SIDE : BAND
+    end
+    band = view(order, level_starts[first_level]:(level_starts[last_level + 1] - 1))
+    source_front = view(order, level_starts[first_level - 1]:(level_starts[first_level] - 1))
+    separator, front_part = smallest_separator(neighbors, level, band, source_front, workspace.number)
+    for vertex in order
+        level[vertex] = 0
+    end
+    separator_size = sum(vertex -> sizes[vertex], separator)
+    front_size = reached[first_level - 1] + sum(vertex -> sizes[vertex], front_part; init=0)
+    return separator, split_cost(separator_size, min(front_size, total - front_size - separator_size), total)
 end
 
 function factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC)
@@ -214,15 +374,63 @@ function factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCS
 
     rows = rowvals(stiffness)
     matrix_values = nonzeros(stiffness)
+    boundaries = front_boundaries(stiffness, tree, sizes, permutation, new_number)
     fronts = Vector{FrontNode}(undef, length(tree))
-    updates = Vector{Matrix{Float64}}(undef, length(tree))
+    # 부모에게 넘길 부분 행렬은 배열 하나에 차례로 쌓는다. 자식이 부모보다 먼저 오므로 자식의 행렬은 언제나 맨 위에 있다.
+    update_stack = zeros(update_stack_length(tree, boundaries))
+    stack_top = 0
     local_index = zeros(Int, N)
-    marker = zeros(Int, N)
     first_pivot = 1
     for (number, node) in enumerate(tree)
         pivot_count = sum(group -> sizes[group], node.vertices)
         last_pivot = first_pivot + pivot_count - 1
-        # 이 마디의 소거가 닿는 뒤쪽 번호: 행렬의 원래 값과 자식이 넘긴 부분
+        boundary = boundaries[number]
+        for pivot in first_pivot:last_pivot
+            local_index[pivot] = pivot - first_pivot + 1
+        end
+        for (index, row) in enumerate(boundary)
+            local_index[row] = pivot_count + index
+        end
+        # 프런트 = 피벗 열 (왼쪽)과 부모에게 넘길 부분 (오른쪽 아래). 아래 삼각만 쓴다.
+        update_size = length(boundary)
+        factor = zeros(pivot_count + update_size, pivot_count)
+        update_range = (stack_top + 1):(stack_top + update_size^2)
+        update = reshape(view(update_stack, update_range), update_size, update_size)
+        fill!(update, 0.0)
+        for pivot in first_pivot:last_pivot
+            column = local_index[pivot]
+            for entry in nzrange(stiffness, permutation[pivot])
+                row = new_number[rows[entry]]
+                if row >= pivot
+                    factor[local_index[row], column] += matrix_values[entry]
+                end
+            end
+        end
+        for child in Iterators.reverse(node.children)
+            child_boundary = boundaries[child]
+            child_size = length(child_boundary)
+            stack_top -= child_size^2
+            child_update = reshape(view(update_stack, (stack_top + 1):(stack_top + child_size^2)), child_size, child_size)
+            add_child_update!(factor, update, child_update, child_boundary, local_index, pivot_count)
+        end
+        eliminate_front!(factor, update, pivot_count, view(permutation, first_pivot:last_pivot))
+        # 다 쓴 자식의 자리로 내린다.
+        copyto!(update_stack, stack_top + 1, update_stack, first(update_range), length(update_range))
+        stack_top += length(update_range)
+        fronts[number] = FrontNode(first_pivot, pivot_count, boundary, factor)
+        first_pivot = last_pivot + 1
+    end
+    return MultifrontalFactorization(permutation, fronts)
+end
+
+# 마디마다 소거가 닿는 뒤쪽 새 번호 (오름차순): 행렬의 원래 값과 자식이 넘긴 부분
+function front_boundaries(stiffness::SparseMatrixCSC, tree, sizes, permutation, new_number)
+    rows = rowvals(stiffness)
+    boundaries = Vector{Vector{Int}}(undef, length(tree))
+    marker = zeros(Int, length(permutation))
+    first_pivot = 1
+    for (number, node) in enumerate(tree)
+        last_pivot = first_pivot + sum(group -> sizes[group], node.vertices) - 1
         boundary = Int[]
         for pivot in first_pivot:last_pivot
             for entry in nzrange(stiffness, permutation[pivot])
@@ -233,42 +441,28 @@ function factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCS
                 end
             end
         end
-        for child in node.children, row in fronts[child].boundary
+        for child in node.children, row in boundaries[child]
             if row > last_pivot && marker[row] != number
                 marker[row] = number
                 push!(boundary, row)
             end
         end
-        sort!(boundary)
-        for pivot in first_pivot:last_pivot
-            local_index[pivot] = pivot - first_pivot + 1
-        end
-        for (index, row) in enumerate(boundary)
-            local_index[row] = pivot_count + index
-        end
-        front_size = pivot_count + length(boundary)
-        # 프런트 = 피벗 열 (왼쪽)과 부모에게 넘길 부분 (오른쪽 아래). 아래 삼각만 쓴다.
-        factor = zeros(front_size, pivot_count)
-        update = zeros(length(boundary), length(boundary))
-        for pivot in first_pivot:last_pivot
-            column = local_index[pivot]
-            for entry in nzrange(stiffness, permutation[pivot])
-                row = new_number[rows[entry]]
-                if row >= pivot
-                    factor[local_index[row], column] += matrix_values[entry]
-                end
-            end
-        end
-        for child in node.children
-            add_child_update!(factor, update, updates[child], fronts[child].boundary, local_index, pivot_count)
-            updates[child] = zeros(0, 0)
-        end
-        eliminate_front!(factor, update, pivot_count, view(permutation, first_pivot:last_pivot))
-        fronts[number] = FrontNode(first_pivot, pivot_count, boundary, factor)
-        updates[number] = update
+        boundaries[number] = sort!(boundary)
         first_pivot = last_pivot + 1
     end
-    return MultifrontalFactorization(permutation, fronts)
+    return boundaries
+end
+
+# 넘길 행렬을 쌓는 데 필요한 가장 큰 길이. 부모의 행렬을 만드는 동안은 자식의 행렬도 남아 있다.
+function update_stack_length(tree, boundaries)
+    current = 0
+    largest = 0
+    for (number, node) in enumerate(tree)
+        current += length(boundaries[number])^2
+        largest = max(largest, current)
+        current -= sum(child -> length(boundaries[child])^2, node.children; init=0)
+    end
+    return largest
 end
 
 # 자식이 넘긴 대칭 행렬 (아래 삼각)을 부모 프런트의 자리에 더한다. 번호가 오름차순이라 아래 삼각이 그대로 아래 삼각이 된다.
@@ -297,7 +491,7 @@ const FRONT_BLOCK_SIZE = 64
 프런트 [A₁₁ ·; A₂₁ A₂₂]의 앞 `pivot_count`열을 블록으로 분해한다: A₁₁ = L₁₁ D L₁₁ᵀ, L₂₁ = A₂₁ L₁₁⁻ᵀ D⁻¹.
 `update`는 A₂₂ − L₂₁ D L₂₁ᵀ가 된다 (아래 삼각). `equations`는 오류에 적을 원래 방정식 번호다.
 """
-function eliminate_front!(factor::Matrix{Float64}, update::Matrix{Float64}, pivot_count::Int, equations)
+function eliminate_front!(factor::Matrix{Float64}, update::AbstractMatrix{Float64}, pivot_count::Int, equations)
     front_size = size(factor, 1)
     for block_start in 1:FRONT_BLOCK_SIZE:pivot_count
         block_end = min(block_start + FRONT_BLOCK_SIZE - 1, pivot_count)

@@ -20,9 +20,7 @@ end
 작은 변형 평형식 K₀ u = f_ext + f_pen을 푼다. 분해는 자동 판단 (`assess_geometric_nonlinearity`)에서 다시 쓴다.
 """
 function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT())
-    zero_displacement = zeros(dof_count(problem))
-    stiffness, _ = assemble_system(problem, zero_displacement, false)
-    factorization = factorize_system(solver, problem, stiffness)
+    factorization, _ = assemble_and_factorize(solver, problem, zeros(dof_count(problem)), false)
     u = solve_factored(factorization, problem.external_force .+ problem.penalty_force)
     return SolidSolution(problem, u, false, 1, 1), factorization
 end
@@ -40,6 +38,7 @@ end
 function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT(),
                          initial_steps::Integer=1, max_iterations::Integer=20,
                          residual_tolerance::Real=1e-8, max_cuts::Integer=10)
+    free_map = free_dof_map(problem)
     u = zeros(dof_count(problem))
     load_factor = 0.0
     step_size = 1.0 / initial_steps
@@ -53,7 +52,7 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
         converged = false
         iterations = 0
         while iterations < max_iterations
-            stiffness, internal_force = assemble_system(problem, trial, true)
+            reduced, internal_force = assemble_reduced(problem, trial, true, free_map)
             residual = internal_force .- target_factor .* problem.external_force
             residual_norm = norm(free_residual(problem, residual))
             if !isfinite(residual_norm)
@@ -64,7 +63,7 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
                 break
             end
             iterations += 1
-            correction = solve_factored(factorize_system(solver, problem, stiffness), -residual)
+            correction = solve_factored(factorize_reduced(solver, reduced, free_map), -residual)
             trial .+= correction
         end
         total_iterations += iterations
@@ -228,7 +227,9 @@ function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing,
         stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
     corner_peak(position, element) = maximum(reference -> reference_stress(position, element, reference), corners)
 
-    peaks = map(enumerate(mesh.active_elements)) do (position, element)
+    peaks = Vector{Tuple{Float64, Point3}}(undef, length(mesh.active_elements))
+    Threads.@threads :greedy for position in eachindex(peaks)
+        element = mesh.active_elements[position]
         rule = problem.rules[position]
         best = 0.0
         best_reference = (0.0, 0.0, 0.0)
@@ -238,14 +239,18 @@ function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing,
                 best, best_reference = value, rule.reference_points[point]
             end
         end
-        return best, reference_to_physical(mesh, element, best_reference)
+        peaks[position] = (best, reference_to_physical(mesh, element, best_reference))
     end
     if exclusion !== nothing
-        bounds = [max(peaks[position][1], corner_peak(position, element)) for (position, element) in enumerate(mesh.active_elements)]
+        bounds = zeros(length(peaks))
+        Threads.@threads :greedy for position in eachindex(peaks)
+            bounds[position] = max(peaks[position][1], corner_peak(position, mesh.active_elements[position]))
+        end
         return peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
     end
     threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
-    for (position, element) in enumerate(mesh.active_elements)
+    Threads.@threads :greedy for position in eachindex(peaks)
+        element = mesh.active_elements[position]
         if corner_peak(position, element) < threshold
             continue
         end
@@ -264,15 +269,24 @@ function peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
     mesh = problem.mesh
     peaks = [(0.0, reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) for element in mesh.active_elements]
     largest = 0.0
-    for position in sortperm(bounds; rev=true)
+    order = sortperm(bounds; rev=true)
+    # 표면 점 찾기가 가장 오래 걸리므로 다음 요소 몇 개를 스레드로 미리 찾는다. 스레드가 하나면 필요한 요소만 본다.
+    batch_size = Threads.nthreads() == 1 ? 1 : 4 * Threads.nthreads()
+    surface_points = Vector{Vector{NTuple{3, Float64}}}(undef, length(order))
+    for (index, position) in enumerate(order)
         if bounds[position] < REFINED_STRESS_FRACTION * largest
             break
+        end
+        if (index - 1) % batch_size == 0
+            Threads.@threads :greedy for next in index:min(index + batch_size - 1, length(order))
+                surface_points[next] = surface_reference_points(mesh, mesh.active_elements[order[next]])
+            end
         end
         element = mesh.active_elements[position]
         rule = problem.rules[position]
         samples = [(stress_at(position, rule.shape_gradients[point]), rule.reference_points[point])
                    for point in eachindex(rule.weights_m3) if rule.is_physical[point]]
-        for reference in surface_reference_points(mesh, element)
+        for reference in surface_points[index]
             push!(samples, (reference_stress(position, element, reference), reference))
         end
         for (value, reference) in sort!(samples; by=first, rev=true)

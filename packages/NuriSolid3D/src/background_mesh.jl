@@ -326,7 +326,7 @@ const NEGLIGIBLE_VOLUME_FRACTION = 1e-4
 """
 function classify_elements!(mesh::SolidMesh, elements)
     region = shape_region(mesh)
-    for element in elements
+    Threads.@threads :greedy for element in elements
         h = element_size(mesh, element)
         distance = signed_distance(mesh.shape, reference_to_physical(mesh, element, (0.0, 0.0, 0.0)))
         half_diagonal_m = sqrt(3.0) / 2 * h

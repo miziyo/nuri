@@ -84,11 +84,12 @@ end
 
 면 이름 (`face`)과 자동 요소 크기는 언제나 케이스의 원래 형상으로 정한다 (지운 형상도 같은 면과 격자를 쓰도록).
 `origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점). `mesh`를 주면 그 격자를 쓴다 (나눈 격자).
-`case_shape`를 주면 `[geometry]`를 다시 읽지 않는다.
+`case_shape`를 주면 `[geometry]`를 다시 읽지 않는다. `previous`는 요소를 나누기 전의 문제다 (`SolidProblem`).
 """
 function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
                                    shape::Union{Nothing, Shape}=nothing, origin=nothing,
-                                   mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing)
+                                   mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing,
+                                   previous::Union{Nothing, SolidProblem}=nothing)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
@@ -140,7 +141,8 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     return SolidProblem(mesh, material; supports=supports, loads=loads,
                         gravity_m_s2=point3(get(body, "gravity", [0.0, 0.0, 0.0])),
                         penalty_factor=get(analysis, "penalty_factor", 1e4),
-                        subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH))
+                        subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH),
+                        previous=previous)
 end
 
 """
@@ -261,9 +263,9 @@ end
 const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 
 """
-    case_problem!(log, params, shape) -> (SolidProblem, Union{Nothing, StressRefinement})
+    case_problem!(log, params, shape) -> (SolidProblem, Union{Nothing, StressRefinement}, Union{Nothing, SolidSolution})
 
-케이스의 문제. `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
+케이스의 문제, 요소를 나눈 기록, 마지막 격자의 선형 해 (나누지 않으면 `nothing`). `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
 `[mesh]`: `stress_tolerance` (최대 응력의 변화 한도, 기본 0.03), `max_refinements` (기본 4), `max_dofs` (기본 300000),
 `singular_distance` (응력이 무한대인 자리에서 뺄 거리, m 또는 `"auto"`, 기본 `"auto"`: `automatic_singular_distance`).
 `shape`는 defeaturing으로 지운 형상이다 (없으면 `nothing`).
@@ -271,15 +273,21 @@ const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::Union{Nothing, Shape})
     mesh_table = get(params, "mesh", Dict{String, Any}())
     if !wants_stress_refinement!(log, mesh_table)
-        return solid_problem_from_params(params; log=log, shape=shape), nothing
+        return solid_problem_from_params(params; log=log, shape=shape), nothing, nothing
     end
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
     case_shape = shape_from_table(params["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)
     first_problem = solid_problem_from_params(params; log=log, shape=shape, case_shape=case_shape)
-    problem_for(mesh) = mesh === first_problem.mesh ? first_problem :
-        solid_problem_from_params(params; shape=shape, case_shape=case_shape, mesh=mesh)
+    last_problem = Ref(first_problem)
+    function problem_for(mesh)
+        if mesh === first_problem.mesh
+            return first_problem
+        end
+        last_problem[] = solid_problem_from_params(params; shape=shape, case_shape=case_shape, mesh=mesh, previous=last_problem[])
+        return last_problem[]
+    end
     singular_distance_m = NuriCore.decide_setting!(log, mesh_table, "singular_distance"; name="mesh.singular_distance") do
         automatic_singular_distance(case_shape)
     end
@@ -295,7 +303,7 @@ function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::U
         push!(log, NuriCore.SettingDecision("result.excluded_stress", spot.description, :auto,
                                             excluded_stress_reason(refinement.exclusion, spot)))
     end
-    return solution.problem, refinement
+    return solution.problem, refinement, solution
 end
 
 """
@@ -310,11 +318,11 @@ function run_solid3d_static_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
     plan = solid_defeaturing!(log, case.params)
     shape = plan !== nothing && plan.applied ? plan.shape : nothing
-    problem, refinement = case_problem!(log, case.params, shape)
+    problem, refinement, linear_solution = case_problem!(log, case.params, shape)
     analysis = get(case.params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
-                          buckling_check=get(analysis, "buckling_check", "auto"), log=log)
+                          buckling_check=get(analysis, "buckling_check", "auto"), linear_solution=linear_solution, log=log)
     output = get(case.params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
@@ -349,11 +357,14 @@ end
 # 최대 응력. 응력이 무한대인 자리를 뺐으면 나머지의 최대 응력과 뺀 자리의 값을 따로 적는다.
 function stress_summary(solution::SolidSolution, refinement::Union{Nothing, StressRefinement})
     line(name, stress_pa, point) = "$(name): $(round(stress_pa; sigdigits=6)) Pa at $(point_text_m(point)) m"
-    if refinement === nothing || isempty(refinement.exclusion.spots)
+    if refinement === nothing || (solution.nonlinear && isempty(refinement.exclusion.spots))
         return line("Max von Mises stress", largest_von_mises(solution)...)
+    elseif isempty(refinement.exclusion.spots)
+        return line("Max von Mises stress", refinement.steps[end].stress_pa, refinement.steps[end].point)
     end
     exclusion = refinement.exclusion
-    stress_pa, point = largest_von_mises(solution, exclusion)
+    # 선형 해면 마지막 단계에서 이미 잰 값이다.
+    stress_pa, point = solution.nonlinear ? largest_von_mises(solution, exclusion) : (refinement.steps[end].stress_pa, refinement.steps[end].point)
     note = depends_on_distance(exclusion, point) ? " (경고: 뺀 영역의 경계라서 뺀 거리에 따라 값이 달라짐)" : ""
     lines = [line("Max von Mises stress (뺀 자리 밖)", stress_pa, point) * note]
     for spot in exclusion.spots
