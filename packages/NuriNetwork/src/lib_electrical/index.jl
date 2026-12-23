@@ -427,3 +427,9 @@ include("power_loads_three_phase.jl")
 include("case_registry_311j.jl")
 
 export ConstantPowerLoadThreePhase, DynamicLoadThreePhase
+
+# 작업 311k: Push-Pull Output.
+include("push_pull_output.jl")
+include("case_registry_311k.jl")
+
+export PushPullOutput, PushPullDrive
