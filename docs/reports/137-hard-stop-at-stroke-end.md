@@ -30,7 +30,8 @@
 - 새 시험: `packages/NuriNetwork/test/hard_stop_boundary_start.jl`, `packages/NuriODE/test/state_events.jl`의 "정확히 0에서 커지는 감시 함수".
 - NuriODE와 NuriSystem 시험, 정리 규칙 시험: 통과.
 - 정지면, 작동기, 클러치, 기어, 변속기, 사건을 쓰는 기존 벤치마크 59개: 58개가 한계를 바꾸지 않고 통과. `bench_drivers_limiters.jl`의 B4 (Optocoupler)는 고치기 전 코드에서도 같은 값 (6.3e-4)으로 실패한다. `docs/lanes/lib_electrical.md`에 고칠 일로 적혀 있다.
-- NETWORK_PLACEHOLDER
+- NuriNetwork 시험: 정지면, 작동기, 마찰·도그·콘 클러치, 브레이크, 디텐트, 기어, 유체 기본 부품, 전기 (`lib_electrical`), 유체 밸브 (`lib_fluid_valves`), 구동계 (`lib_driveline`) 시험이 통과. 정지면·클러치·기어 시험은 마지막 코드로 돌렸다. 나머지는 규칙을 모든 부품에 쓰던 앞선 코드로 돌렸다.
+- `sparse_network.jl`, `magnetic.jl`은 돌리지 못했다. `lib_fluid_systems`는 병합할 때 도는 중이었다. 매일 도는 전체 시험에서 확인한다.
 
 ## 남은 한계
 
