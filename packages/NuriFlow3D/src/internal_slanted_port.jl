@@ -93,7 +93,12 @@ function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCut
         throw(ArgumentError("port $(repr(port.name)) is covered by only $(length(candidates)) cells; use a smaller cell size"))
     end
 
-    velocity_at_face = is_inflow(port) ? slanted_inflow(grid, region, cuts, port, candidates) : (cell, d) -> 0.0
+    velocity_at_face(cell, d) = 0.0
+    if is_inflow(port)
+        profile = slanted_inflow(region, port, h, ((face_center(grid, cuts.faces[d][position], d), d, side, cuts.aperture[cuts.faces[d][position], d])
+                                                   for (d, position, side) in candidates))
+        velocity_at_face = (cell, d) -> profile(face_center(grid, cell, d), d)
+    end
     faces = map(candidates) do (d, position, side)
         cell = cuts.faces[d][position]
         PortFace(cell, d, side, velocity_at_face(cell, d), cuts.open_neighbors[d][position], cuts.friction[d][position],
@@ -108,7 +113,8 @@ function slanted_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCut
         PortGhost(cell, d, velocity_at_face(cell, d), donor)
     end
     pressure = is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0)
-    return SlantedOpening(port, faces, ghosts, plane_weights(grid, port, remaining, outside), pressure), remaining
+    return SlantedOpening(port, faces, ghosts, plane_weights(port, h, (cell => (cell_center(grid, cell), open_volume(remaining, cell))
+                                                               for cell in interior_cells(grid) if cell ∉ outside)), pressure), remaining
 end
 
 # 바깥 면의 속도로 쓸 안쪽 면: 법선을 따라 이은 부분의 안쪽 두 칸 자리로 옮긴 점에서 가장 가까운 풀이 면
@@ -132,21 +138,17 @@ function ghost_donor(grid::StaggeredGrid, port::FlowPort, solved, cell::Cartesia
 end
 
 """
-    slanted_inflow(grid, region, cuts, port, candidates) -> (칸 번호, 축) -> 속도
+    slanted_inflow(region, port, h, openings) -> (면 중심, 축) -> 속도
 
-단면 위의 속도 모양에 안쪽 법선을 곱한 유입 속도. 포트 면을 지나는 유량이 (평균 속도) × (면의 실제 넓이)와 같게 맞춘다.
+`openings`는 포트의 칸 면마다 (면 중심, 축, 바깥 방향, 열린 넓이 비율)이다. 단면 위의 속도 모양에 안쪽 법선을 곱한 유입 속도. 포트 면을 지나는 유량이 (평균 속도) × (면의 실제 넓이)와 같게 맞춘다.
 """
-function slanted_inflow(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort, candidates)
-    shape_at = port.profile == :uniform ? place -> 1.0 : developed_section(region, port, grid.h / 2)
+function slanted_inflow(region::FluidRegion, port::FlowPort, h::Real, openings)
+    shape_at = port.profile == :uniform ? place -> 1.0 : developed_section(region, port, h / 2)
     inward = scale3(port.frame[3], -1.0)
-    raw(cell, d) = inward[d] * shape_at(port_coordinates(port, face_center(grid, cell, d)))
-    total = 0.0
-    for (d, position, side) in candidates
-        cell = cuts.faces[d][position]
-        total -= side * cuts.aperture[cell, d] * grid.h^2 * raw(cell, d)
-    end
+    raw(center, d) = inward[d] * shape_at(port_coordinates(port, center))
+    total = -sum(side * aperture * h^2 * raw(center, d) for (center, d, side, aperture) in openings)
     scale = port.velocity * port.area_m2 / total
-    return (cell, d) -> scale * raw(cell, d)
+    return (center, d) -> scale * raw(center, d)
 end
 
 """
@@ -190,18 +192,18 @@ function developed_section(region::FluidRegion, port::FlowPort, spacing::Real)
     end
 end
 
+# 칸의 열린 부피 비율 (면의 열린 넓이 비율의 평균)
+open_volume(cuts::WallCuts, cell) = sum(cuts.aperture[cell, d] + cuts.aperture[cell + unit_offset(d), d] for d in 1:3) / 6
+
 # 포트 면의 평균 압력을 만드는 칸 가중치. 면에서 두 칸 안의 칸 압력을 법선 방향 1차식으로 맞춰 면 위의 값을 읽는다.
-function plane_weights(grid::StaggeredGrid, port::FlowPort, cuts::WallCuts, outside)
-    cells = CartesianIndex{3}[]
+# `candidates`는 칸 번호 => (칸 중심, 열린 부피 비율) 목록이다.
+function plane_weights(port::FlowPort, h::Real, candidates)
+    cells = typeof(first(candidates).first)[]
     heights = Float64[]
     volumes = Float64[]
-    for cell in interior_cells(grid)
-        place = port_coordinates(port, cell_center(grid, cell))
-        if abs(place[3]) > 2 * grid.h || !beside_port(port, place, grid.h) || cell in outside
-            continue
-        end
-        volume = sum(cuts.aperture[cell, d] + cuts.aperture[cell + unit_offset(d), d] for d in 1:3) / 6
-        if volume > 0
+    for (cell, (center, volume)) in candidates
+        place = port_coordinates(port, center)
+        if volume > 0 && abs(place[3]) <= 2 * h && beside_port(port, place, h)
             push!(cells, cell)
             push!(heights, place[3])
             push!(volumes, volume)
