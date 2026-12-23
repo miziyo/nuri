@@ -15,16 +15,20 @@ function file_list(project::Project, input)
         for name in names
             path = NuriOperations.shown_path(project, joinpath(folder, name))
             file_kind = get(FILE_KINDS, lowercase(splitext(name)[2]), "")
-            if isempty(file_kind) || (!isempty(kind) && file_kind != kind) || !occursin(search, lowercase(path))
+            if isempty(file_kind) || !occursin(search, lowercase(path))
                 continue
             end
             text = file_kind == "case" ? short_text(joinpath(folder, name)) : ""
             if file_kind == "case" && !occursin(r"^\s*\[case\]"m, text)
-                continue # Project.toml 같은 다른 TOML
+                # [case]도 [model]도 없으면 Project.toml 같은 다른 TOML이다.
+                file_kind = NuriOperations.is_model_text(text) ? "model" : ""
+            end
+            if isempty(file_kind) || (!isempty(kind) && file_kind != kind)
+                continue
             end
             total += 1
             if total <= limit
-                push!(found, record("path" => path, "kind" => file_kind, "has_shape" => file_kind == "shape" || occursin(r"^\s*\[+(geometry|part)\b"m, text),
+                push!(found, record("path" => path, "kind" => file_kind, "has_shape" => file_kind in ("shape", "model") || occursin(r"^\s*\[+(geometry|part)\b"m, text),
                                     "size_bytes" => filesize(joinpath(folder, name))))
             end
         end
