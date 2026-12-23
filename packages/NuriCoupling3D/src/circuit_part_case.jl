@@ -153,7 +153,8 @@ end
 
 function PartSolver(simulation, settings, solid, depends::Bool, tolerance::Float64)
     inlet = findfirst(NuriFlow3D.is_inflow, simulation.region.ports)
-    first_flow = simulation.density * NuriFlow3D.port_flow_rate(simulation, inlet)
+    # 처음 흐름이 정상에 닿지 않았으면 다시 쓰지 않는다. 유량이 같아도 이어서 풀고 정상인지 확인한다.
+    first_flow = settings.steady ? simulation.density * NuriFlow3D.port_flow_rate(simulation, inlet) : Inf
     return PartSolver(simulation, settings, solid, depends, tolerance, inlet, first_flow, nothing, nothing)
 end
 

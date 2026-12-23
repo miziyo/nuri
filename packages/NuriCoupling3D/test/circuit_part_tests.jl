@@ -67,6 +67,12 @@ end
     @test report["pressure_drop_Pa"] < 0.05 * pump_pressure
     @test occursin("Coupling: $(length(result.history)) solves", circuit_part_summary(result))
 
+    # 처음 흐름이 정상에 닿지 않으면, 유량의 어긋남이 허용 안이어도 그 흐름을 답으로 쓰지 않는다.
+    unsteady = closed_circuit()
+    unsteady["part"]["flow"]["time"] = Dict{String, Any}("end_time" => 0.05)
+    unsteady["coupling"] = Dict{String, Any}("tolerance" => 1e3)
+    @test_throws ErrorException run_circuit_part_case(unsteady; base_directory=folder)
+
     function wrong_case(change!)
         params = closed_circuit()
         change!(params)

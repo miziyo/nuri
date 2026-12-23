@@ -7,6 +7,8 @@
 #     3D 관의 벽은 대류 조건이라서 열이 들어오는 온도에 따라 바뀐다.
 #
 # 쓰임: julia -t 4 --project=. benchmarks/bench_circuit_part3d.jl
+module CircuitPartBenchmark
+
 using Test
 using Printf
 using NuriCoupling3D
@@ -104,4 +106,6 @@ const RESOLUTIONS = (8, 12, 18)
         @test return_flow ≈ part_flow rtol = 1e-5
         @test step.part.heat_slope_W_K < 0
     end
+end
+
 end

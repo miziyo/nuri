@@ -54,7 +54,7 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 벽 온도 (`<이름>_temperature_mean_K`, `_min_K`, `_max_K`), 열의 균형 (`heat_balance_W`, 0에 가까워야 한다)을 더한다.
 `solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
 `adjustable_inflow`이면 `solve_heat` 안에서 유입 포트의 유량을 `set_port!`으로 바꾸고 흐름을 다시 풀 수 있다. 1D 회로와 이어 풀 때 쓴다.
-다시 풀 때의 한계 (`end_time`, `steady_tolerance`, `cfl`, `monitor`)는 `settings.limits`에 있다. 보고값은 마지막 흐름의 값이다.
+다시 풀 때의 한계 (`end_time`, `steady_tolerance`, `cfl`, `monitor`)는 `settings.limits`에, 처음 흐름이 정상에 닿았는지는 `settings.steady`에 있다. 보고값은 마지막 흐름의 값이다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
@@ -167,7 +167,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
     end
     # 온도를 풀면서 유량을 바꿀 수도 있으므로 보고값은 그 뒤에 읽는다.
-    solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits,)), log)
+    solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits, steady=!transient && status.steady)), log)
     report = internal_flow_report(simulation, forces, report_table)
     if transient && period > 0 && simulation.time >= period
         append!(report, period_statistics(recorder, period))
