@@ -4,7 +4,7 @@
 # 셀은 열 질량 0.5 kg × 900 J/(kg·K), 300 K에서 시작하고 20 W를 받는다. 물 (기본 열액체)은 300 K 저장조에서
 # 질량 유량 원천 2e-3 kg/s로 fluid_in에 들어가 fluid_out에서 대기압 저장조로 나간다. 0~200 s.
 # - Q1: Edge Cooling, alongX0, 한 면.
-# - Q2: Parallel Channels, alongX, 채널 4, 두 면 (면 2 셀도 같은 자리, 열 질량 0.3 kg, 10 W).
+# - Q2: Parallel Channels, alongX, 채널 4, 두 면 (면 2 셀도 같은 자리, 열 질량 0.3 kg, 10 W). 판 온도는 두 시트 평균.
 # - Q3: U-shaped Channels, alongX, n_p 1 (채널 2의 요소 2는 원본대로 막힌 관).
 # 기준 망은 PC 원본 명세의 연결표 (관 → 마디, 판 요소 번호)를 글자 그대로 적어 기본 부품으로 손수 짓는다.
 # 기준 망과 조립 블록은 같은 식이므로 차이는 부품 순서에 따른 풀이 반올림 수준이어야 한다.
@@ -154,9 +154,14 @@ function cooling_reference_system(name)
         wall = element > 0 ? node(1, element) : "$(pipe_name)_wall"
         add_component!(network, pipe_name, component, left, right, wall)
     end
-    for s in 1:(double ? 2 : 1)
+    if double
+        # 두 면은 Simscape처럼 두 시트의 평균 온도를 내보낸다 (docs/problems/172 3번).
         for j in 1:(NX * NY)
-            add_component!(network, "T$(s)_$j", TemperatureSensor(), node(s, j), "ground")
+            add_component!(network, "T_$j", EEMeanTemperatureSensor(), node(1, j), node(2, j))
+        end
+    else
+        for j in 1:(NX * NY)
+            add_component!(network, "T1_$j", TemperatureSensor(), node(1, j), "ground")
         end
     end
     add_component!(network, "dT", PressureTemperatureSensorTL(; reference=:difference, pressure=false,

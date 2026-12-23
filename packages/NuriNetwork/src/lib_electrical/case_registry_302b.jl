@@ -13,5 +13,5 @@ register_network_component!("battery_electrical", EEBattery,
         R_charge=:charge_resistance_Ohm, R_discharge=:discharge_resistance_Ohm, AH=:capacity_Ah, V1=:voltage_V1,
         AH1=:charge_AH1, self_discharge=:self_discharge, R_self=:self_discharge_resistance_Ohm,
         R_rc=:rc_resistances_Ohm, tau_rc=:rc_time_constants_s, expose_charge=:expose_charge,
-        AH0=:initial_charge_Ah, v_rc0=:initial_rc_voltages_V);
-    symbol_keywords=(:capacity,))
+        AH0=:initial_charge_Ah, v_rc0=:initial_rc_voltages_V, self_discharge_location=:self_discharge_location);
+    symbol_keywords=(:capacity, :self_discharge_location))

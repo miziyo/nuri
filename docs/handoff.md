@@ -429,6 +429,8 @@
 - 면의 가로와 세로는 세 곳에 같은 식이 있다: `face_axes.jl`, `open_cascade_worker.py`의 `Frame`, `web/face_frame.js`. 하나를 고치면 모두 고친다.
 - 다시 하기의 내용은 `.nuri/history/<케이스>/undone`에 있다. 새로 고치면 지워진다.
 - 스케치 화면은 세 파일이다: `web/sketch_data.js` (표를 고치는 함수, 화면 없음), `web/sketch_marks.js` (치수선의 자리), `web/sketch_editor.js` (도구, 끌기, 풀기). 그리는 동안 `view3d.js`의 `flat`이 마우스를 받는다. 자리는 늘 조작 `sketch_solve`가 정한다. 고침은 `change(edit)`로 하나씩 차례로 하고, 조건이 맞지 않으면 넣지 않는다. 시험은 `test/browser/sketch_check.js`를 손으로 돌린다.
+- 스케치의 "그리기 끝"과 "되돌리기"는 풀이를 기다리는 동안에도 켜 둔다 (`queue`, `showEnd`). 끄면 그린 직후의 누르기가 사라진다. Playwright의 `locator.click()`은 단추가 켜지기를 기다려서 이 문제를 숨긴다. 그래서 `history_check.js`는 이 단추를 `page.mouse.click`으로 누른다.
+- 작업 157의 차례 (평면, 스케치, 돌출, 다시 열기, Ctrl+Z, Ctrl+Y, 끄기)는 리눅스의 Firefox 162에서도 확인했다 (Selenium).
 - 다 정해진 점은 끌지 않는다. 풀게 하면 조건은 맞지만 뒤집힌 다른 답으로 옮겨 갔다.
 - 케이스는 만들어진 STEP을 읽는다. 모델 파일을 고친 뒤 `model_build`를 부르지 않으면 앞의 형상을 푼다. 케이스에서 모델 파일을 바로 읽는 것은 아직 없다.
 - OpenCASCADE의 STEP 쓰기는 위치 변환이 붙은 면의 이름을 빠뜨린다. 그래서 파일의 `ADVANCED_FACE`에 순서대로 다시 적고, 읽어서 확인한다.

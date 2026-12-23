@@ -11,7 +11,6 @@ const COMPRESSOR_MAP_SPEED_SMOOTHING = 0.01
 const COMPRESSOR_EXPONENT_CEILING = 30.0
 const COMPRESSOR_CHOKE_LOG_FLOOR = 1e-3
 # 효율 지도 X의 유량 어긋남 κ [-] (PC 탐침으로 맞춘 값, 정확한 꼴 미확인: 점마다 0.0089~0.0098).
-const COMPRESSOR_EFFICIENCY_FLOW_OFFSET = 0.00974
 const COMPRESSOR_INLET_TEMPERATURE_STEP_K = 5.0
 const FAN_TORQUE_SMOOTHING_FACTOR = 0.1
 
@@ -526,26 +525,27 @@ e > 30이면 exp를 접선으로 늘인다. 회로망 식은 압력 꼴 `compres
     speed = sqrt(normalized_speed^2 + COMPRESSOR_MAP_SPEED_SMOOTHING^2)
     spread = compressor.speed_line_spread
     roundness = compressor.speed_line_roundness
-    spine = speed^(compressor.spine_shape * spread)
+    spine = compressor_speed_power(normalized_speed, compressor.spine_shape * spread)
     exponent = (normalized_pressure - spine) / (2 * speed * roundness)
     largest = COMPRESSOR_EXPONENT_CEILING
     # 접선 연장: exp e ≈ exp(e_max) (1 + e − e_max).
     growth = dual_value(exponent) < largest ? exp(exponent) : exp(largest) * (1 + exponent - largest)
-    return speed^spread + roundness * (1 - growth)
+    return compressor_speed_power(normalized_speed, spread) + roundness * (1 - growth)
 end
 
 """
     compressor_map_pressure(compressor, normalized_speed, normalized_flow)
 
-속도선 p̃ = Ñ_e^(a b) + 2 Ñ_e k ln z, z = 1 − (m̃ − Ñ_e^b) / k, Ñ_e = √(Ñ² + 0.01²)다.
+속도선 p̃ = P(Ñ, a b) + 2 Ñ_e k ln z, z = 1 − (m̃ − P(Ñ, b)) / k, Ñ_e = √(Ñ² + 0.01²),
+P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n − 1)/2)다 (`compressor_speed_power`).
 초크 너머 (z < z_min = 1e-3)에서는 ln z를 접선 ln z_min + (z − z_min) / z_min으로 늘인다.
 """
 @inline function compressor_map_pressure(compressor::CompressorG, normalized_speed, normalized_flow)
     speed = sqrt(normalized_speed^2 + COMPRESSOR_MAP_SPEED_SMOOTHING^2)
     spread = compressor.speed_line_spread
     roundness = compressor.speed_line_roundness
-    spine = speed^(compressor.spine_shape * spread)
-    log_argument = 1 - (normalized_flow - speed^spread) / roundness
+    spine = compressor_speed_power(normalized_speed, compressor.spine_shape * spread)
+    log_argument = 1 - (normalized_flow - compressor_speed_power(normalized_speed, spread)) / roundness
     smallest = COMPRESSOR_CHOKE_LOG_FLOOR
     log_value = dual_value(log_argument) > smallest ? log(log_argument) :
                 log(smallest) + (log_argument - smallest) / smallest
@@ -556,8 +556,8 @@ end
     compressor_efficiency(compressor, normalized_flow, normalized_pressure)
 
 등엔트로피 효율 η다 (상수 또는 해석식, η_min 아래로 자름).
-해석식: η = η_max (1 − C|X|^c − D|m̃/m̃₀ − 1|^d), X = p̃ (m̃ − κ) m̃^(−e) − m̃, κ = 0.00974.
-κ는 PC Simscape 격자 탐침 (매개변수 묶음 20개, 108점)에서 맞춘 값이다 (κ = 0이면 η 오차 4e-2, κ를 쓰면 9.5e-4).
+해석식: η = η_max (1 − C|X|^c − D|m̃/m̃₀ − 1|^d), X = p̃ / ((m̃ + 0.01)(m̃² + 0.01²)^((e − 2)/2)) − m̃.
+이 꼴은 2P 압축기 PC Simscape 탐침 (PR 256, 41점 2e-15)에서 찾았다. 예전의 맞춘 꼴 p̃ (m̃ − 0.00974) m̃^(−e)를 대신한다.
 """
 @inline function compressor_efficiency(compressor::CompressorG, normalized_flow, normalized_pressure)
     if !compressor.analytical_efficiency
@@ -566,8 +566,9 @@ end
     if dual_value(normalized_flow) <= 0
         return one(normalized_flow) * compressor.minimum_efficiency
     end
-    offset = normalized_pressure * (normalized_flow - COMPRESSOR_EFFICIENCY_FLOW_OFFSET) /
-             normalized_flow^compressor.efficiency_exponent - normalized_flow
+    smoothing = COMPRESSOR_MAP_SPEED_SMOOTHING
+    offset = normalized_pressure / ((normalized_flow + smoothing) *
+             (normalized_flow^2 + smoothing^2)^((compressor.efficiency_exponent - 2) / 2)) - normalized_flow
     along = normalized_flow / compressor.best_mass_flow - 1
     value = compressor.maximum_efficiency * (1 - compressor.orthogonal_gradient * abs(offset)^compressor.orthogonal_flatness -
                                              compressor.spine_gradient * abs(along)^compressor.spine_flatness)
@@ -575,6 +576,16 @@ end
         return one(normalized_flow) * compressor.minimum_efficiency
     end
     return value
+end
+
+"""
+    compressor_speed_power(normalized_speed, n)
+
+매끈한 거듭제곱 P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n − 1)/2)다 (Ñ ≫ 0.01이면 Ñ^n). 2P 압축기 PC Simscape 탐침
+(PR 256, 160점 5e-12)에서 찾은 꼴이다.
+"""
+@inline function compressor_speed_power(normalized_speed, n)
+    return normalized_speed * (normalized_speed^2 + COMPRESSOR_MAP_SPEED_SMOOTHING^2)^((n - 1) / 2)
 end
 
 # 압축기 보정값 (Ñ, m̃, p̃)과 압력비 π = p_B / p_A.

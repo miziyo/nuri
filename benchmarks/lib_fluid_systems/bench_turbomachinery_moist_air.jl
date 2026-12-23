@@ -11,8 +11,8 @@ include("turbomachinery_moist_air_fixtures.jl")
 using .TurbomachineryMoistAirFixtures
 
 # 상대 오차 한계. 측정 최대 (괄호)를 올림했다.
-# 압축기: 기체 압축기와 같은 효율 지도 차이 (κ 맞춘 값)가 남는다.
-const MA_COMPRESSOR_LIMITS = (pressure=3e-4, temperature=2e-4, torque=5e-4)   # (1.6e-4, 8.6e-5, 2.4e-4)
+# 압축기: 기체 압축기와 같은 정확한 지도·효율 꼴 (예전 κ 꼴은 p_B 1.6e-4).
+const MA_COMPRESSOR_LIMITS = (pressure=5e-11, temperature=1e-11, torque=5e-11) # (9.3e-12, 2.2e-12, 7.4e-12)
 # 터빈·팬·용적형: 습도 보정 θ, 혼합 엔트로피 표, 공칭 습도로 정한 C가 Simscape와 같다.
 const MA_TURBINE_LIMITS = (mass_flow=3e-14, torque=3e-14)                     # (7.6e-15, 7.0e-15)
 const MA_FAN_LIMITS = (pressure=1e-12, temperature=5e-12, torque=3e-11)       # (2.7e-13, 1.2e-12, 8.7e-12)

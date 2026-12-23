@@ -11,11 +11,12 @@ using .ElectricalSpiceMOSFixtures
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 # 기준해 한계: rtol 1e-10, atol 1e-14에서 관측한 최대 오차의 약 2배. 정적 경우 (M1, M2, P1)는 4e-16, 전하 경우는
-# 1.1e-9 (P2 BDF)다. M4 DOPRI5만 6.8e-8 (벌크 전류 행, t ≈ 1.5 ms)이다: Level 3 식은 영역 경계 (약반전, V_dsat,
+# 1.1e-9 (P2 BDF)다. M4 DOPRI5만 1.0e-7 (벌크 전류 행, t ≈ 1.5 ms)이다: Level 3 식은 영역 경계 (약반전, V_dsat,
 # 속도 포화)에서 미분이 끊겨 DOPRI5가 그 근처에서 큰 오차를 남긴다 (같은 경우 BDF는 2.4e-9). 기준해는 따로 쓴 문서 식과
 # 회로 식, 전하 경우는 DOPRI5 rtol 1e-12다 (fixture 주석).
 const REFERENCE_LIMIT = 2.5e-9
 const LEVEL3_DOPRI_LIMIT = 1.5e-7
+# Simscape 한계는 1e-5다. 벌크 전류 행은 분모 하한 1e-10 A를 쓴다 (기록 잡음, docs/problems/171).
 const SIMSCAPE_LIMIT = 1e-5
 
 function simscape_outputs(name, times_s)
@@ -48,7 +49,7 @@ end
                 limit = name == "M4" && label == "DOPRI5" ? LEVEL3_DOPRI_LIMIT : REFERENCE_LIMIT
                 @test reference_error <= limit
                 if simscape !== nothing
-                    simscape_error = spice_mos_relative_error(outputs, simscape)
+                    simscape_error = spice_mos_relative_error(outputs, simscape; bulk_floor_A=1e-10)
                     @printf("ELECTRICAL_SPICE_MOS %s %s simscape=%.3e\n", name, label, simscape_error)
                     @test simscape_error <= SIMSCAPE_LIMIT
                 end

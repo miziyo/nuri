@@ -5,7 +5,8 @@ const COOLING_PLATE_CASE_KEYS = (; NumElementsX=:nx, NumElementsY=:ny, PlateThic
     PlateThermalConductivity=:conductivity_W_mK, PlateDensity=:density_kg_m3, PlateSpecificHeat=:specific_heat_J_kgK,
     InitialTemperature=:initial_temperature_K, DoubleSided=:double_sided, Side1Locations=:side1_centers_m,
     Side1Dimensions=:side1_sizes_m, Side2Locations=:side2_centers_m, Side2Dimensions=:side2_sizes_m,
-    Direction=:direction, roughness=:roughness_m, InitialPressure=:initial_pressure_Pa, sensors=:sensors)
+    Direction=:direction, roughness=:roughness_m, InitialPressure=:initial_pressure_Pa, sensors=:sensors,
+    sheet_temperatures=:sheet_temperatures)
 
 battery_edge_cooling(; keywords...) = BatteryCoolingPlate(; kind=:edge, keywords...)
 battery_parallel_channels(; keywords...) = BatteryCoolingPlate(; kind=:parallel, keywords...)

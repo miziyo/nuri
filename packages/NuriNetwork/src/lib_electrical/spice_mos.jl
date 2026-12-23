@@ -11,7 +11,7 @@
 const EE_SPICE_MOS_VACUUM_F_M = 8.854214871e-12
 const EE_SPICE_MOS_OXIDE_F_M = 3.9 * EE_SPICE_MOS_VACUUM_F_M
 const EE_SPICE_MOS_SILICON_F_M = 11.7 * EE_SPICE_MOS_VACUUM_F_M
-const EE_SPICE_MOS_CHARGE_C = 1.602176e-19
+const EE_SPICE_MOS_CHARGE_C = EE_SPICE_CHARGE_C
 
 """
     SpiceMOSCapacitor
@@ -143,7 +143,7 @@ function SpiceNMOS(; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VT
     else
         throw(ArgumentError("temperature must be :device or :fixed"))
     end
-    thermal_V = ee_thermal_voltage_V(device_K)
+    thermal_V = ee_spice_thermal_voltage_V(device_K)
     L = positive_electrical_parameter(L, :L)
     W = positive_electrical_parameter(W, :W)
     LD = ee_nonnegative_parameter(LD, :LD)
@@ -335,7 +335,8 @@ function spice_mos_level3_forward(component::SpiceMOSCore, gate_source, drain_so
     if drain_source > saturation && (velocity <= 0 || component.depletion_m2_V != 0)
         if velocity > 0
             gdsat_scale = component.mobility_m2_V_s * gate_factor / (effective_m * velocity)
-            gdsat = current0 * (1 - 1 / (1 + gdsat_scale * drain_x)) * gdsat_scale
+            # 포화 컨덕턴스는 속도 포화를 반영한 뒤의 전류로 계산한다 (SPICE3, docs/problems/171 9번).
+            gdsat = current * (1 - 1 / (1 + gdsat_scale * drain_x)) * gdsat_scale
             gdsat = gdsat < 1e-12 ? 1e-12 + 0 * gdsat : gdsat
             field = kappa_area * current / (2 * effective_m * gdsat)
             shortening = sqrt(field^2 + kappa_area * (drain_source - saturation)) - field

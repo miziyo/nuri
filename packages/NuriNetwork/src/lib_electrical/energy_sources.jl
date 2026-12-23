@@ -130,7 +130,7 @@ end
               charge_resistance_Ohm=2, discharge_resistance_Ohm=2, capacity_Ah=50, voltage_V1=11.5, charge_AH1=25,
               self_discharge=false, self_discharge_resistance_Ohm=2000, rc_resistances_Ohm=Float64[],
               rc_time_constants_s=Float64[], expose_charge=false, initial_charge_Ah=nothing,
-              initial_rc_voltages_V=nothing)
+              initial_rc_voltages_V=nothing, self_discharge_location=:source)
 
 Simscape Electrical Battery (Sources)다. 포트 (+, −). + 단자에서 나가는 방전 전류 i (내부 변수)로
 
@@ -138,7 +138,9 @@ Simscape Electrical Battery (Sources)다. 포트 (+, −). + 단자에서 나가
 
 이다. `capacity=:infinite`면 V_oc = V₀이고 q가 없다. `:finite`면 SOC = q/(3600 AH), V_oc = V₀ SOC/(1 − β(1 − SOC)),
 β = (1 − V₀ s₁/V₁)/(1 − s₁), s₁ = AH1/AH다 (V_oc(AH1) = V₁). `directional=true`면 R₀은 방전 (i > 0) 때 R_dis,
-충전 때 R_ch다. 자가 방전 저항은 단자 사이에 있다 (가정). `expose_charge`면 출력 q [C]가 있다.
+충전 때 R_ch다. 자가 방전 저항 R₂는 Simscape처럼 내부 전원 (V_oc) 양단에 있다 (`self_discharge_location=:source`,
+PC 측정 docs/problems/172 1번): 단자 식에는 없고 유한 용량이면 dq/dt = −i − V_oc/R₂다.
+`:terminals`면 예전 Nuri처럼 두 단자 사이에 둔다. `expose_charge`면 출력 q [C]가 있다.
 처음 전하 기본값은 AH (완충, 가정)다. 온도, 노화, 달력 노화 선택지는 없다.
 """
 struct EEBattery <: Component
@@ -156,13 +158,17 @@ struct EEBattery <: Component
     expose_charge::Bool
     initial_charge_C::Float64
     initial_rc_voltages_V::Vector{Float64}
+    self_discharge_at_terminals::Bool
 end
 
 function EEBattery(; capacity=:infinite, nominal_voltage_V=12, internal_resistance_Ohm=2, directional=false,
                    charge_resistance_Ohm=2, discharge_resistance_Ohm=2, capacity_Ah=50, voltage_V1=11.5, charge_AH1=25,
                    self_discharge=false, self_discharge_resistance_Ohm=2000, rc_resistances_Ohm=Float64[],
                    rc_time_constants_s=Float64[], expose_charge=false, initial_charge_Ah=nothing,
-                   initial_rc_voltages_V=nothing)
+                   initial_rc_voltages_V=nothing, self_discharge_location=:source)
+    if self_discharge_location ∉ (:source, :terminals)
+        throw(ArgumentError("self_discharge_location must be :source or :terminals"))
+    end
     if capacity ∉ (:infinite, :finite)
         throw(ArgumentError("capacity must be :infinite or :finite"))
     end
@@ -214,7 +220,8 @@ function EEBattery(; capacity=:infinite, nominal_voltage_V=12, internal_resistan
         ee_nonnegative_parameter(internal_resistance_Ohm, :internal_resistance_Ohm),
         ee_nonnegative_parameter(charge_resistance_Ohm, :charge_resistance_Ohm),
         ee_nonnegative_parameter(discharge_resistance_Ohm, :discharge_resistance_Ohm), self_discharge_S,
-        rc_resistances, rc_capacitances, expose_charge, initial_charge_C, rc_voltages)
+        rc_resistances, rc_capacitances, expose_charge, initial_charge_C, rc_voltages,
+        self_discharge_location === :terminals)
 end
 
 port_domains(::EEBattery) = (Electrical, Electrical)
@@ -257,11 +264,11 @@ end
 @inline function evaluate!(residual, jacobian, component::EEBattery, view, point, mode)
     current_A = internal(point, view, 1)
     voltage_V = across_difference(point, view)
-    # 방전 전류 i는 + 단자에서 나간다: + 로 들어가는 흐름량은 −i. 자가 방전은 단자 사이 G v.
+    # 방전 전류 i는 + 단자에서 나간다: + 로 들어가는 흐름량은 −i. 예전 방식이면 자가 방전은 단자 사이 G v.
     add_flow!(residual, view, 1, -current_A)
     add_flow!(residual, view, 2, current_A)
     stamp_internal_flow!(jacobian, view, 1, 2, 1, -1.0)
-    if component.self_discharge_conductance_S > 0
+    if component.self_discharge_at_terminals && component.self_discharge_conductance_S > 0
         ee_stamp_branch!(residual, jacobian, view, point, 1, 2, component.self_discharge_conductance_S)
     end
     # v − V_oc(q) + R₀ i + Σ v_k = 0.
@@ -281,7 +288,10 @@ end
 @inline function state_derivatives!(dx, component::EEBattery, view, point, mode)
     current_A = internal(point, view, 1)
     if component.finite
-        dx[view.states[1]] = -current_A
+        charge_C = state(point, view, 1)
+        self_A = component.self_discharge_at_terminals ? 0.0 :
+            component.self_discharge_conductance_S * battery_open_circuit_voltage_V(component, charge_C)
+        dx[view.states[1]] = -current_A - self_A
     end
     for k in eachindex(component.rc_resistances_Ohm)
         index = battery_rc_state(component, k)

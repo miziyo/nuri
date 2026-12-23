@@ -1,11 +1,12 @@
 # 3D 해석의 시간을 OpenFOAM, CalculiX와 같은 컴퓨터에서 비교한다 (작업 170). CPU 1개, 컴파일 시간은 뺀다. 같은 계산을 두 번 하고 두 번째를 잰다.
 # 쓰임: JULIA_NUM_THREADS=1 julia --project=. benchmarks/compare/speed_3d.jl <사례> ...
-#   사례: cavity, column, plate, contact
+#   사례: cavity, column, plate, contact, heat, modal, tee
 # 상대의 시간은 benchmarks/openfoam, benchmarks/calculix의 스크립트를 OMP_NUM_THREADS=1로 돌려 잰다. 결과는 docs/accuracy.md의 "속도"에 적는다.
 # 다른 계산이 돌지 않을 때 잰다.
 using LinearAlgebra
 using NuriFlow3D
 using NuriGeometry
+using NuriHeat3D
 using NuriSolid3D
 using Printf
 
@@ -82,5 +83,63 @@ function contact()
     end
 end
 
-const CASES = Dict("cavity" => cavity, "column" => column, "plate" => plate, "contact" => contact)
+# 구멍 난 판의 정상 열전도 (벤치마크 H4). 상대: calculix/heat3d_plate_hole. 오차는 같은 폴더의 1.2 mm 격자와의 차이다.
+function heat()
+    hole = Cylinder((-0.02, 0.005, 0.0), (0.0, 0.0, 1.0), 0.008, 0.02)
+    shape = ShapeDifference(Box((0.0, 0.0, 0.0), (0.1, 0.06, 0.01)), hole)
+    problem = HeatProblem3D(shape; conductivity_W_mK=200.0, boundary_conditions=[
+        TemperatureBC(RegionSelector(Cylinder((-0.02, 0.005, 0.0), (0.0, 0.0, 1.0), 0.0081, 0.02)), 400.0),
+        ConvectionBC(RegionSelector(Box((0.0, 0.0, 0.005), (1.0, 1.0, 1e-9))), 200.0, 300.0),
+        ConvectionBC(RegionSelector(Box((0.0, 0.0, -0.005), (1.0, 1.0, 1e-9))), 200.0, 300.0)])
+    probes = [(0.03, 0.0, 0.0), (0.0, 0.02, 0.0), (0.04, -0.02, 0.004), (-0.02, -0.02, -0.004)]
+    reference_K = [366.3493, 381.5493, 363.8920, 384.6070]
+    for surface_level in (2, 3, 4)
+        error_K = 0.0
+        seconds = second_run() do
+            tree = heat_octree(shape; root_size_m=0.01, interior_level=surface_level - 1, surface_level=surface_level, max_level=surface_level + 1)
+            space = Q1Space(problem, tree)
+            solution = solve_steady(problem, space)
+            error_K = maximum(abs(evaluate_field(space, solution.temperature_K, probe)[1] - value) for (probe, value) in zip(probes, reference_K))
+        end
+        report("heat surface_level=$(surface_level)", seconds, @sprintf("max_error=%.4f K", error_K))
+    end
+end
+
+# 한쪽을 고정한 구멍 난 판의 진동수 6개 (벤치마크 V3). 상대: calculix/solid3d_modal. 오차는 같은 폴더의 1.2 mm 격자와의 차이다.
+function modal()
+    shape = read_step(joinpath(@__DIR__, "..", "..", "examples", "step", "plate_hole.step"))
+    steel = LinearElastic(200e9, 0.3; density_kg_m3=7800.0)
+    reference_hz = [789.4203, 2719.659, 3811.705, 4949.595, 9068.663, 11768.71]
+    for h in (0.01, 0.005)
+        largest = 0.0
+        seconds = second_run() do
+            mesh = solid_mesh(shape, h)
+            support = FixedSupport(face_quadrature(mesh, bounding_face(shape, "x_min")), [1, 2, 3], (0.0, 0.0, 0.0))
+            result = solve_modes(SolidProblem(mesh, steel; supports=[support]); mode_count=6)
+            largest = maximum(abs.(result.frequencies_hz ./ reference_hz .- 1))
+        end
+        report("modal h=$(h)", seconds, @sprintf("max_error=%.2e", largest))
+    end
+end
+
+# 갈라진 관 Re 100 (벤치마크 I3). 상대: openfoam/tee.sh. 오차는 칸 0.33 mm의 OpenFOAM과의 차이다.
+function tee()
+    catalog = boundary_faces(read_step(joinpath(@__DIR__, "..", "..", "examples", "step", "pipe_tee.step"); tolerance_m=2e-6))
+    velocity = 0.01
+    ports = [FlowPort("in", catalog, [2]; velocity=velocity, profile=:developed), FlowPort("main", catalog, [3]; pressure=0.0),
+             FlowPort("branch", catalog, [5]; pressure=0.0)]
+    for cells in (8, 12)
+        drop_Pa = 0.0
+        seconds = second_run() do
+            simulation = InternalFlowSimulation(FluidRegion(catalog, ports), 0.01 / cells; nu=1e-6, density=1000.0,
+                                                reference_velocity=velocity, reference_length=0.01)
+            run_until_steady!(simulation; end_time=400.0)
+            drop_Pa = port_pressure(simulation, 1) - port_pressure(simulation, 2)
+        end
+        report("tee D/h=$(cells)", seconds, @sprintf("drop_error=%+.4f", drop_Pa / 0.10933 - 1))
+    end
+end
+
+const CASES = Dict("cavity" => cavity, "column" => column, "plate" => plate, "contact" => contact,
+                   "heat" => heat, "modal" => modal, "tee" => tee)
 foreach(name -> CASES[name](), ARGS)

@@ -66,21 +66,22 @@ end
     SpiceNJFET(; area=1, scale=1, VTO=-2, BETA=1e-4, LAMBDA=0, IS=1e-14, RD=0.01, RS=1e-4, N=1,
                junction_capacitance=false, CGS=0, CGD=0, VJ=1, M=0.5, FC=0.5, initial_condition=false, ICVDS=0,
                ICVGS=0, temperature=:device, XTI=0, EG=1.11, TFIXED=300.15, TMEAS=300.15, TOFFSET=0,
-               circuit_temperature_K=300.15, GMIN=1e-12, polarity=:n)
+               circuit_temperature_K=300.15, GMIN=1e-12, polarity=:n, beta_temperature_scaling=false)
 
 SPICE NJFET이다. 포트 (G, D, S). 식은 `SpiceJFETCore`를 본다. 면적: BETA, IS, CGS, CGD는 ×AREA·SCALE, RD, RS는
 ÷AREA·SCALE. 온도 T = T_C + TOFFSET (`:device`) 또는 TFIXED (`:fixed`), r = T/TMEAS:
 
-    IS(T) = IS r^(XTI/N) exp((r − 1) EG/U),   β(T) = β r (문서 식),   VJ(T)는 `spice_junction_potential_V`,
+    IS(T) = IS r^(XTI/N) exp((r − 1) EG/U),   β(T) = β,   VJ(T)는 `spice_junction_potential_V`,
     C(T) = C (1 + M (400e-6 (T − TMEAS) − (VJ(T) − VJ)/VJ))
 
-접합 용량을 켜면 CGS, CGD가 양수여야 한다. `initial_condition`이 true면 처음 v_gs = ICVGS, v_gd = ICVGS − ICVDS이고
+β에는 온도 보정이 없다 (Simscape, PC 측정 docs/problems/171 8번). `beta_temperature_scaling=true`면 문서 식 β r을 쓴다.
+U는 옛 SPICE 상수로 계산한다 (같은 문서 10번). 접합 용량을 켜면 CGS, CGD가 양수여야 한다. `initial_condition`이 true면 처음 v_gs = ICVGS, v_gd = ICVGS − ICVDS이고
 아니면 0이다. 잡음, 열 포트는 없다.
 """
 function SpiceNJFET(; area=1, scale=1, VTO=-2, BETA=1e-4, LAMBDA=0, IS=1e-14, RD=0.01, RS=1e-4, N=1,
                     junction_capacitance=false, CGS=0, CGD=0, VJ=1, M=0.5, FC=0.5, initial_condition=false, ICVDS=0,
                     ICVGS=0, temperature=:device, XTI=0, EG=1.11, TFIXED=300.15, TMEAS=300.15, TOFFSET=0,
-                    circuit_temperature_K=300.15, GMIN=1e-12, polarity=:n)
+                    circuit_temperature_K=300.15, GMIN=1e-12, polarity=:n, beta_temperature_scaling=false)
     p = ee_polarity_sign(polarity)
     factor = positive_electrical_parameter(area, :area) * positive_electrical_parameter(scale, :scale)
     if temperature === :device
@@ -94,10 +95,10 @@ function SpiceNJFET(; area=1, scale=1, VTO=-2, BETA=1e-4, LAMBDA=0, IS=1e-14, RD
     measurement_K = positive_electrical_parameter(TMEAS, :TMEAS)
     ratio = device_K / measurement_K
     N = positive_electrical_parameter(N, :N)
-    emission_V = N * ee_thermal_voltage_V(device_K)
+    emission_V = N * ee_spice_thermal_voltage_V(device_K)
     saturation_A = ee_nonnegative_parameter(IS, :IS) * factor * ratio^(finite_electrical_parameter(XTI, :XTI) / N) *
         exp((ratio - 1) * positive_electrical_parameter(EG, :EG) / emission_V)
-    beta = positive_electrical_parameter(BETA, :BETA) * factor * ratio
+    beta = positive_electrical_parameter(BETA, :BETA) * factor * (beta_temperature_scaling ? ratio : 1.0)
     VJ = positive_electrical_parameter(VJ, :VJ)
     M = spice_grading_check(finite_electrical_parameter(M, :M), :M)
     FC = finite_electrical_parameter(FC, :FC)
