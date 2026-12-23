@@ -5,7 +5,7 @@ import { make } from '../dom.js';
 import { TYPE_TEXTS } from './model.js';
 
 const KEY_TEXTS = {
-  operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', distance: '길이', direction: '방향',
+  operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', sketch: '스케치', distance: '길이', direction: '방향',
   axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', thickness: '두께',
   at: '구멍의 중심', diameter: '지름', depth: '깊이', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
 };
@@ -14,13 +14,13 @@ const CHOICE_TEXTS = {
   xy: 'xy (위에서 봄)', xz: 'xz (앞에서 봄)', yz: 'yz (옆에서 봄)', x: 'x축', y: 'y축', z: 'z축',
 };
 // 함께 쓸 수 없는 키. 하나를 고르면 그 칸만 보인다.
-const PROFILE = ['윤곽', { rectangle: ['rectangle'], circle: ['circle'], lines: ['lines'] }];
+const PROFILE = ['윤곽', { rectangle: ['rectangle'], circle: ['circle'], lines: ['lines'], sketch: ['sketch'] }];
 const EITHER = {
   extrude: [['그릴 자리', { plane: ['plane', 'offset'], face: ['face'] }], PROFILE],
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', lines: '선', move: '곧게', axis: '축 둘레로' };
+const EITHER_TEXTS = { plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', lines: '선', sketch: '스케치', move: '곧게', axis: '축 둘레로' };
 const DEFAULTS = {
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
   revolve: { plane: 'xz', axis: 'z', rectangle: { corner: ['10 mm', '0'], size: ['10 mm', '10 mm'] } },
@@ -81,6 +81,7 @@ const FIELDS = {
     const diameter = textBox(value?.diameter ?? '10 mm', `${label} 지름`);
     return parts([['중심', 'center', numbers(value?.center ?? faceCenter(app, faceNow()), `${label} 중심`, ['가로', '세로'])], ['지름', 'diameter', { element: diameter, read: () => written(diameter) }]]);
   },
+  sketch: (value) => ({ element: make('p', { className: 'weak' }, value ? `변 ${(value.edges?.length ?? 0) + (value.circles?.length ?? 0)}개, 조건 ${value.rules?.length ?? 0}개` : '아직 그리지 않았습니다.'), read: () => value }),
   lines: (value, label) => table(value ?? [['bottom', '20 mm', '0'], ['slope', '0', '20 mm'], ['left', '0', '0']].map(([id, ...to]) => ({ id, to })), (line, index) => {
     const id = textBox(line.id, `${label} ${index + 1} 이름`), to = numbers(line.to, `${label} ${index + 1} 끝점`, ['가로', '세로']);
     const through = numbers(line.through, `${label} ${index + 1} 지나는 점`, ['원호: 가로', '세로']);

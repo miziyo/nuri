@@ -82,15 +82,18 @@ function start_event_modes!(rhs, ranges, state, t, t_end)
     return nothing
 end
 
-function event_ode_problem(method::Union{BDF, NDF}, rhs, x, times)
+function event_ode_problem(method::Union{BDF, NDF}, rhs, x, times; clock=identity)
     pattern = system_jacobian_pattern(rhs.system, rhs.groups, rhs.ranges, rhs.input_sources)
-    return NuriODE.ODEProblem(rhs, x, (first(times), last(times));
+    return NuriODE.ODEProblem(clocked_rhs(rhs, clock), x, (first(times), last(times));
         jacobian_pattern=pattern, state_constraints=SystemStateConstraints(rhs))
 end
 
-function event_ode_problem(method::DormandPrince, rhs, x, times)
-    return NuriODE.ODEProblem(rhs, x, (first(times), last(times)))
+function event_ode_problem(method::DormandPrince, rhs, x, times; clock=identity)
+    return NuriODE.ODEProblem(clocked_rhs(rhs, clock), x, (first(times), last(times)))
 end
+
+clocked_rhs(rhs, ::typeof(identity)) = rhs
+clocked_rhs(rhs, clock) = (dx, state, t) -> rhs(dx, state, clock(t))
 
 function copy_event_outputs(rhs)
     return Dict(name => copy(values) for (name, values) in zip(rhs.system.names, rhs.y))
@@ -149,13 +152,36 @@ function simulate_events(system, method; t_end, n_steps)
         throw(ArgumentError("state events cannot be combined with co-simulation blocks"))
     end
     rhs, x = prepare_simulation(system)
-    entries, ranges, directions, terminal = system_event_layout(system)
+    _, ranges, _, _ = system_event_layout(system)
     initialize_from_inputs!(rhs, x, 0.0, ranges)
     times = collect(range(0.0, Float64(t_end); length=n_steps + 1))
+    integrator, event_log = event_integrator(system, method, rhs, x, times)
+    recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
+    indexed_sources = findall(block -> block isa IndexedSignalSource, system.blocks)
+    if isempty(indexed_sources)
+        record_dense_outputs!(recorded, rhs, integrator, x, times)
+    else
+        record_dense_outputs!(recorded, rhs, integrator, x, times, indexed_sources)
+    end
+    # 거의 동시에 일어난 사건은 처리 순서와 기록 시각 순서가 다를 수 있다.
+    sort!(event_log; by=event -> event.time_s)
+    result = SimulationResult(times, recorded, copy(system.names), event_log)
+    return result, integrator.statistics
+end
+
+"""
+    event_integrator(system, method, rhs, x, times; clock=identity) -> (integrator, event_log)
+
+사건을 찾는 적분기와, 적분하는 동안 채워지는 사건 기록. `x`는 `times[1]`의 상태이고, 첫 걸음은 `times[2]`를 넘지 않는다.
+블록에는 적분 시각 t 대신 `clock(t)`를 준다. 입력 신호를 한 시각으로 고정할 때 쓴다.
+"""
+function event_integrator(system, method, rhs, x, times; clock=identity)
+    entries, ranges, directions, terminal = system_event_layout(system)
     event_log = SimulationEvent[]
     check_edges = any(checks_edges, system.blocks)
 
-    function guards!(g, state, t)
+    function guards!(g, state, solver_time_s)
+        t = clock(solver_time_s)
         # 기록만 하는 블록도 감시 함수와 사건 출력에 필요하다.
         evaluate_all_outputs!(rhs, state, t)
         for (i, guard_range) in ranges
@@ -166,7 +192,8 @@ function simulate_events(system, method; t_end, n_steps)
         return nothing
     end
 
-    function affect!(state, t, indices)
+    function affect!(state, solver_time_s, indices)
+        t = clock(solver_time_s)
         evaluate_all_outputs!(rhs, state, t)
         # 동시 사건의 상태를 바꾸기 전에 모든 리셋 입력과 출력을 따로 보관한다.
         held_inputs = Vector{Float64}[]
@@ -188,26 +215,17 @@ function simulate_events(system, method; t_end, n_steps)
         return nothing
     end
 
-    function observe!(state, t, index)
+    function observe!(state, solver_time_s, index)
+        t = clock(solver_time_s)
         evaluate_all_outputs!(rhs, state, t)
         block_number, local_index = entries[index]
         push!(event_log, SimulationEvent(t, system.names[block_number], local_index, false, copy_event_outputs(rhs)))
         return nothing
     end
 
-    start_event_modes!(rhs, ranges, x, first(times), last(times))
-    problem = event_ode_problem(method, rhs, x, times)
+    start_s = clock(first(times))
+    start_event_modes!(rhs, ranges, x, start_s, start_s + last(times) - first(times))
+    problem = event_ode_problem(method, rhs, x, times; clock)
     events = NuriODE.StateEvents(guards!, directions; terminal, affect!, observe!)
-    integrator = NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2])
-    recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
-    indexed_sources = findall(block -> block isa IndexedSignalSource, system.blocks)
-    if isempty(indexed_sources)
-        record_dense_outputs!(recorded, rhs, integrator, x, times)
-    else
-        record_dense_outputs!(recorded, rhs, integrator, x, times, indexed_sources)
-    end
-    # 거의 동시에 일어난 사건은 처리 순서와 기록 시각 순서가 다를 수 있다.
-    sort!(event_log; by=event -> event.time_s)
-    result = SimulationResult(times, recorded, copy(system.names), event_log)
-    return result, integrator.statistics
+    return NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2]), event_log
 end

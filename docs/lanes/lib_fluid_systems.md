@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 109 |
+| 끝난 블록 | 117 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -115,6 +115,7 @@
 | 503h 제트 펌프 (TL) | 1 | 병합 | 탐침 250행 3.4e-5 (Simscape 기본 물 표 차이), J4 7.3e-12 |
 | 501l 부분 충전 관 (IL) | 1 | 병합 | 탐침 11개 운동량 식 6e-6 Pa, PF1 5.1e-12, PF2 2.3e-8 |
 | 501m 부분 충전 관 (TL) | 1 | 병합 | 탐침 5개 재현 3.4e-9, TPF1 4.6e-9, TPF2 3.7e-8 (온도 3.2e-6 K) |
+| 505h SH 국부 저항 (Elbow, Local Resistance, Gradual·Sudden Area Change, T-junction, Pipe Bend) | 6 | 병합 | 탐침 129 변형 유량 3.9e-14, 표 1.4e-15, Pipe Bend 9.1e-11, 압축성 p_A 2.6e-5 Pa |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
@@ -126,7 +127,8 @@
 | 509b T-Junction (TL, MA) | 2 | 병합 | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
 | 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
-| 509c Cross-Junction Idelchik 꼴 | 0 | PR | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
+| 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
+| 510a 고정·가변 용량 펌프 (2P) | 2 | PR | 기준해 Q1 2.6e-10, Q2 3.6e-10; Simscape는 PC 큐 대기 |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -142,7 +144,10 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 508b System-Level 열교환기 3종 (Driveline 스레드), 501m 부분 충전 관 (TL) 병합 (Simscape TPF2 3.7e-8, 온도 3.2e-6 K). 그 전: 케이스 파일 (CLI) 등록, 501l 부분 충전 관 (IL). 503 펌프 묶음도 Simscape 대조까지 끝났다.
+마지막 갱신: 2026-12-23, 505h SH 국부 저항 6종 병합 (sh_local_resistances.jl, sh_pipe_bend.jl, 식은 docs/tasks/505h, Simscape 탐침과 1e-10 안).
+SH 블록 공통: 유체는 회로망의 Custom Hydraulic Fluid (`with_domain_parameters`), 압력은 게이지, 층류 경계는 압력비 (p_avg + p_atm 사용) 또는 Re_cr.
+다음 SH 블록도 PC 탐침 (압력 강제 곡선) → 식 맞추기 순서가 빠르다 (원본 모두 .sscp, 문서 식은 그림).
+그 전: 508b System-Level 열교환기 3종 (Driveline 스레드), 501m 부분 충전 관 (TL) (Simscape TPF2 3.7e-8), 케이스 파일 (CLI) 등록, 501l 부분 충전 관 (IL). 503 펌프 묶음도 Simscape 대조까지 끝났다.
 CLI 등록 (Codex 검토 지적 반영): case_registry_fluid_systems.jl이 이 폴더 부품 62종을 케이스 파일 type으로 등록한다 (터보·열교환기는
 case_registry_turbomachinery.jl). 케이스 키 = 생성자 키워드, type = 타입 이름의 snake_case (예: jet_pump_tl, tank_g_il, double_acting_actuator_il_pb).
 숫자 배열은 Vector{Float64}, 행 배열은 행렬로 바꾼다. 습공기 묶음 (moist_air)은 아직 케이스 키가 없다. 새 부품을 만들면 이 파일에 한 줄 더하고
@@ -193,6 +198,11 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    모임 가지의 D/B 비 y = x′(|ṁ_D|/|ṁ_B|) 하나를 B (g = 1 + y), D (g = 1 + 1/y)가 함께 쓴다; 나뉨 가지는 A′(R)(1 + R²)/R²
    (문서 (1/R + 1)²와 다름). 다른 모드는 K = 1 (탐침 없음, 추정).
    다음 509 일: Rennels (위 "풀지 못한 문제" 표).
+510 2상 유체 기계 (밸브 작업 폴더 스레드 담당, 2026-12-23): 명세 docs/tasks/510-two-phase-machines.md, 보고서 docs/reports/510-two-phase-machines.md.
+   510a 용량 펌프 2종 (two_phase_displacement_pumps.jl): IL 기계 식 + 점성 배율 + 2P 포트 대류. 포트 밀도·점성은 ũ ≤ 0으로 잘라 읽는다
+   (자르지 않으면 2상 절점 시작값에서 t = 0 Newton이 수렴하지 않는다). Simscape Q1, Q2는 PC 큐 (포트 순서 추정).
+   다음 510 일: Centrifugal Pump (2P) (503e 곡선 식 + 2P 포트), Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
+   (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
@@ -218,7 +228,8 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
      initial_pressure_Pa (Simscape는 시작 평균 압력). 부분 충전인 채 잠기면 Simscape처럼 Φ_A를 관 에너지에서 뺀다 (물리적으로는 틀림).
      확인 못 한 것: 빈 관 다시 채우기 (Simscape도 못 풂), 짧은 관 포트 길이 척도 (Nuri는 L/2, 5 D_h 한계).
 4. 다음 (분담 2026-12-23: 509 접합부 9개는 밸브 스레드): 2상 기계 6종 (고정·가변 용량 펌프, 원심 펌프, 압축기, 용적형 압축기, 터빈 (2P)),
-   3-Zone Pipe (2P), Receiver Accumulator (2P), Hydraulics (SH) 블록, 501k.
+   3-Zone Pipe (2P), Receiver Accumulator (2P) (PC 탐침 docs/reports/504d-receiver-accumulator-2p-probe.md 있음),
+   Hydraulics (SH) 나머지 블록 (국부 저항 6종은 505h로 끝), 501k. 3-Zone Pipe (2P) 탐침은 PC에 맡김 (501n).
    2상 용량 펌프 초안이 프로젝트 파일 lib_fluid_systems/wip/two_phase_displacement_pumps.jl에 있다 (저장소 밖. 식은 TL 기계와 같고 ρ̄ = 포트 절점 밀도 평균). 막힌 곳: 시험 회로 시작 Newton이
    "증기, ṁ → 0" 가짜 해로 끌려간다 (2상 영역 시작값 u = 1.5e6에서 ρ(u)가 작아 ṁ = ρ̄ D ω가 0으로 감).
    포트 절점 u 걸음 위한도 (포화 액체), ṁ 부호 뒤집힘 제한을 넣어도 아직 수렴하지 않았다. 다음 시도: 공통 시작값 대신

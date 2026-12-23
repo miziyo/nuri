@@ -63,3 +63,41 @@
         end
     end
 end
+
+@testset "스케치 조작" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name, input...) = call_operation(project, name, Dict{String, Any}(input...))
+        example = call("feature_describe")["sketch_example"]
+        made = call("model_create", "path" => "arm.toml", "text" => "[model]\nname = \"arm\"\n[parameters]\nspan = \"60 mm\"\n" * example)
+        @test made["check"]["ok"]
+        sketch() = deepcopy(call("model_read", "path" => "arm.toml", "data" => true)["data"]["feature"][1]["sketch"])
+        solved = call("sketch_solve", "path" => "arm.toml", "sketch" => sketch())
+        @test solved["freedom"] == 0 && isempty(solved["loose_points"]) && solved["outline"]["ok"] && solved["outline"]["hole_count"] == 1
+        @test solved["points_mm"]["right"] ≈ [60, 0] && solved["radii_mm"]["bore"] ≈ 5
+
+        # 조건을 치수 이름으로 바꾸고 하나를 뺀 스케치를 넣어도 표가 그대로 남는다.
+        changed = sketch()
+        changed["rules"][8]["value"] = "span"
+        pop!(changed["rules"])
+        loose = call("sketch_solve", "path" => "arm.toml", "sketch" => changed)
+        @test loose["freedom"] == 1 && loose["outline"]["ok"]
+        feature = call("model_read", "path" => "arm.toml", "data" => true)["data"]["feature"][1]
+        feature["sketch"] = changed
+        saved = call("feature_set", "path" => "arm.toml", "revision" => made["revision"], "feature" => feature)
+        @test saved["check"]["ok"] && sketch() == changed
+
+        # 닫히지 않은 윤곽은 답에 적고, 맞지 않는 조건은 오류로 알린다.
+        pop!(changed["edges"])
+        filter!(rule -> "tail" ∉ rule["of"], changed["rules"])
+        open_outline = call("sketch_solve", "path" => "arm.toml", "sketch" => changed)["outline"]
+        @test !open_outline["ok"] && open_outline["error"]["code"] == "open_profile"
+        push!(changed["rules"], Dict("rule" => "distance", "of" => ["left", "right"], "value" => "70 mm"))
+        try
+            call("sketch_solve", "path" => "arm.toml", "sketch" => changed)
+            @test false
+        catch exception
+            @test exception isa OperationError && exception.code == "rule_conflict" && exception.where == "sketch.rules.$(length(changed["rules"]))"
+        end
+    end
+end

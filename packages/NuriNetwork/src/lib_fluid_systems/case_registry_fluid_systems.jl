@@ -395,3 +395,35 @@ for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE
     register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
         symbol_keywords=(:loss_model, :initial_configuration))
 end
+
+# 작업 505h Hydraulics (SH) 국부 저항.
+const SH_LAMINAR_CASE_KEYS = (:laminar_spec, :laminar_pressure_ratio, :critical_reynolds)
+const SH_TABLE_CASE_KEYS = (:model, :reynolds_table, :loss_table, :interpolation, :extrapolation)
+const SH_CASE_SYMBOLS = (:elbow_type, :laminar_spec, :model, :interpolation, :extrapolation)
+for (kind, constructor, keys) in (
+        ("hydraulic_elbow", HydraulicElbow, (:elbow_type, :diameter_m, :angle_deg, SH_LAMINAR_CASE_KEYS...)),
+        ("hydraulic_local_resistance", HydraulicLocalResistance, (:area_m2, :forward_loss, :reverse_loss,
+            SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_gradual_area_change", HydraulicGradualAreaChange, (:small_diameter_m, :large_diameter_m,
+            :cone_angle_deg, :correction_factor, SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_sudden_area_change", HydraulicSuddenAreaChange, (:small_diameter_m, :large_diameter_m,
+            :correction_factor, SH_LAMINAR_CASE_KEYS..., SH_TABLE_CASE_KEYS...)),
+        ("hydraulic_t_junction", HydraulicTJunction, (:main_diameter_m, :branch_diameter_m, SH_LAMINAR_CASE_KEYS...,
+            :loss_ab, :loss_ba, :loss_aa1, :loss_a1a, :loss_a1b, :loss_ba1)),
+        ("hydraulic_pipe_bend", HydraulicPipeBend, (:diameter_m, :bend_radius_m, :angle_deg, :roughness_m,
+            :critical_reynolds, :compressibility, :initial_pressure_Pa)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_CASE_SYMBOLS)
+end
+
+# 작업 510 2상 유체 고정·가변 용량 펌프.
+const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
+    :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,
+    :speed_table_rad_s, :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+    :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits, :pressure_threshold_Pa,
+    :speed_threshold_rad_s)
+register_network_component!("fixed_displacement_pump_2p", fluid_case_constructor(FixedDisplacementPump2P),
+    identity_case_mapping((:displacement_m3_rad, DISPLACEMENT_PUMP_2P_CASE_KEYS...)); symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_pump_2p", fluid_case_constructor(VariableDisplacementPump2P),
+    identity_case_mapping((:nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :displacement_table_m3_rad,
+        DISPLACEMENT_PUMP_2P_CASE_KEYS...)); symbol_keywords=(:loss_model,))

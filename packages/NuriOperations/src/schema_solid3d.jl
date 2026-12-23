@@ -125,6 +125,7 @@ function register_solid_schemas!()
     static_keys = [
         geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
+        table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [

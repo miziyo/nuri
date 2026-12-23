@@ -7,13 +7,15 @@ using SHA
 using Sockets
 import NuriGeometry
 import NuriOperations
-import NuriOperations: InputField, JsonRecord, Operation, OperationError, Project, record
+import NuriOperations: InputField, JsonRecord, Operation, OperationError, Project, mesh_bytes, record, surface_mesh
 
-export SurfaceMesh, surface_mesh, mesh_bytes
 export ScreenServer, start_screen, stop_screen, screen_url, screen_cli
 
-include("surface_mesh.jl")
 include("shape_mesh.jl")
+include("png_file.jl")
+include("small_text.jl")
+include("shape_drawing.jl")
+include("shape_image.jl")
 include("project_files.jl")
 include("theme_text.jl")
 include("look_layout.jl")

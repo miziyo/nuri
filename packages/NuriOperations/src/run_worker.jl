@@ -52,6 +52,12 @@ function solve_run(folder::AbstractString)
     flush(stdout)
     push!(object, "method" => record("name" => "default", "solver" => case.solver, "nuri_version" => string(pkgversion(NuriCore))),
           "files" => ["fields/$(name)" for name in sort!(readdir(fields))])
+    try
+        write_result_view(folder, case, result, object)
+    catch exception
+        # 숫자는 나왔으므로 그림이 없어도 풀이는 성공이다.
+        println("화면에 그릴 값을 쓰지 못했습니다: ", sprint(showerror, exception))
+    end
     write_whole(joinpath(folder, "result.json"), json_text(object; indent=1))
 end
 
