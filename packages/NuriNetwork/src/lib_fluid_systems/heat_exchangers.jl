@@ -347,8 +347,12 @@ function evaluate!(residual, jacobian, component::TwoFluidHeatExchanger, view, p
     columns = (side_1.nodes[5], side_2.nodes[5])
     add_heat_exchanger_transfer!(residual, jacobian, columns, columns, (point.z[columns[1]], point.z[columns[2]]),
         conductance, (slopes_1, slopes_2))
+    add_heat_exchanger_conduction!(residual, jacobian, transfer, component, (side_1, side_2), point)
     return nothing
 end
+
+# 노드 사이 전도 같은 추가 열전달. 판 열교환기 (`PlateHeatTransfer`)만 쓴다.
+add_heat_exchanger_conduction!(residual, jacobian, transfer, component, side_views, point) = nothing
 
 function evaluate!(residual, jacobian, component::SingleFluidHeatExchanger, view, point, mode)
     side = heat_exchanger_single_side_view(view)
