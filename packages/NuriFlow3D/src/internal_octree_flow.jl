@@ -332,6 +332,8 @@ end
 function project_internal!(simulation::InternalOctreeSimulation, u)
     grid = simulation.grid
     potential = simulation.potential
+    # 유량 식이 옆 면의 보간한 값도 읽는다. 방금 전진한 속도로 다시 채우지 않으면 앞 단계의 값이 섞인다.
+    fill_interpolated!(u, length(grid.faces), grid.velocity_ghosts)
     source = net_outflow!(simulation.source, simulation, u)
     potential .= 0.0
     tolerance = simulation.poisson_tolerance * grid.grids[end].h^2

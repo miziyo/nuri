@@ -51,6 +51,11 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         flow_rate = velocity * pi * diameter^2 / 4
         @test port_flow_rate(simulation, 1) + port_flow_rate(simulation, 2) ≈ 0 atol = 1e-5 * flow_rate
         @test wall_force(simulation, WallForceSampler(simulation)).friction[1] ≈ exact * pi * diameter^2 / 4 rtol = 0.05
+        # 압력 보정은 옛 보간 값을 읽지 않고 새로 채운다.
+        velocities = copy(simulation.u)
+        velocities[(length(simulation.grid.faces) + 1):end] .= NaN
+        NuriFlow3D.project_internal!(simulation, velocities)
+        @test all(isfinite, velocities)
     end
 
     @testset "폭으로 정한 칸 크기" begin
