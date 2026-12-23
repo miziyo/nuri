@@ -1,4 +1,4 @@
-# 작업 502g 실린더 쿠션 (IL)의 시험 모델 K1과 독립 기준해다.
+# 작업 502g 실린더 쿠션 (IL, IL-PB)의 시험 모델 K1, K2와 독립 기준해다.
 # 회로: 502 L1 (단동 작동기 (IL), 질량·스프링·감쇠기)의 공급 쪽에 쿠션을 넣는다.
 #   대기 저장조 n0 → 질량 유량 원천 (0.15 sin(2πt) + 0.15 kg/s) → s, s → 층류 누설 → n0,
 #   쿠션 A = s, B = a (작동기 방 A), C = 바닥, R = 피스톤 r. a → 층류 누설 → n0.
@@ -17,9 +17,13 @@ using .ILActuatorsFixtures
 export CYLINDER_CUSHION_MODELS, CYLINDER_CUSHION_STEPS, CYLINDER_CUSHION_END_S, CYLINDER_CUSHION, build_cylinder_cushion_system,
     cylinder_cushion_reference, cylinder_cushion_simscape, cylinder_cushion_relative_error
 
-const CYLINDER_CUSHION_MODELS = ("K1",)
+const CYLINDER_CUSHION_MODELS = ("K1", "K2")
+# K2의 막대 길이 [m]. 위치 기반 쿠션의 플런저 위치는 블록 길이 L = x + L_rod라 플런저 길이에 L_rod를 더한다.
+const ROD_LENGTH_M = 0.1
 const CYLINDER_CUSHION_STEPS = IL_ACTUATORS_STEPS
 const CYLINDER_CUSHION_END_S = IL_ACTUATORS_END_S
+# K2: K1과 같은 회로를 위치 기반 부품 (Single-Acting Actuator (IL-PB), Cylinder Cushion (IL-PB), Mass·Spring·Damper (PB))으로 잇는다.
+# 바깥 응답은 K1과 같고 변위 출력만 L = x + L_rod다.
 # 쿠션 매개변수. 플런저 길이와 쿠션 오리피스 면적만 Simscape 기본값과 다르다.
 const CYLINDER_CUSHION = (plunger_area_m2=1e-4, plunger_length_m=0.05, initial_position_m=0.02,
     cushion_orifice_area_m2=1e-5, plunger_leakage_area_m2=1e-7, cracking_pressure_Pa=1e4, maximum_pressure_Pa=1e5,
@@ -49,19 +53,54 @@ function build_cylinder_cushion_network()
     return network
 end
 
+function build_cylinder_cushion_pb_network()
+    p_A = ILActuatorsFixtures.start_pressure_A(SPEC)
+    network = PhysicalNetwork()
+    add_component!(network, "properties", IsothermalLiquidPropertiesIL(; ILActuatorsFixtures.IL_ACTUATORS_FLUID...), "n0")
+    add_component!(network, "atmosphere", ReservoirIL(), "n0")
+    add_component!(network, "source", FlowRateSourceIL(), "n0", "s")
+    add_component!(network, "leakage_S", LaminarLeakageIL(; ILActuatorsFixtures.LEAKAGE...), "s", "n0")
+    pb_cushion = CylinderCushionILPB(; plunger_area_m2=CYLINDER_CUSHION.plunger_area_m2,
+        plunger_length_m=CYLINDER_CUSHION.plunger_length_m + ROD_LENGTH_M,
+        cushion_orifice_area_m2=CYLINDER_CUSHION.cushion_orifice_area_m2,
+        plunger_leakage_area_m2=CYLINDER_CUSHION.plunger_leakage_area_m2,
+        cracking_pressure_Pa=CYLINDER_CUSHION.cracking_pressure_Pa, maximum_pressure_Pa=CYLINDER_CUSHION.maximum_pressure_Pa,
+        check_valve_maximum_area_m2=CYLINDER_CUSHION.check_valve_maximum_area_m2,
+        check_valve_leakage_area_m2=CYLINDER_CUSHION.check_valve_leakage_area_m2,
+        smoothing_factor=CYLINDER_CUSHION.smoothing_factor)
+    add_component!(network, "cushion", pb_cushion, "s", "a", "ground", "f")
+    add_component!(network, "leakage_A", LaminarLeakageIL(; ILActuatorsFixtures.LEAKAGE...), "a", "n0")
+    actuator = SingleActingActuatorILPB(; piston_area_m2=SPEC.factor_A, dead_volume_m3=SPEC.dead_A, initial_pressure_Pa=p_A,
+        stiffness_N_m=SPEC.stop_stiffness, damping_N_s_m=SPEC.stop_damping, transition_m=SPEC.transition,
+        stroke_m=SPEC.stroke, rod_length_m=ROD_LENGTH_M)
+    add_component!(network, "actuator", actuator, "a", "ground", "f")
+    add_component!(network, "load", MassPB(; mass_kg=SPEC.inertia), "f")
+    add_component!(network, "spring", TranslationalSpringPB(; stiffness_N_m=SPEC.spring, rest_length_m=ROD_LENGTH_M,
+        initial_length_m=ROD_LENGTH_M + SPEC.start), "ground", "f")
+    add_component!(network, "damper", TranslationalDamperPB(; damping_N_s_m=SPEC.damping), "ground", "f")
+    add_component!(network, "motion", TranslationalMotionSensorPB(), "ground", "f")
+    add_component!(network, "pressure_A", PressureSensorIL(; pressure_measure=:absolute), "a")
+    add_component!(network, "pressure_S", PressureSensorIL(; pressure_measure=:absolute), "s")
+    return network
+end
+
 """
     build_cylinder_cushion_system(name)
 
-입력 ṁ(t)를 원천에 넣은 K1 시스템이다. 출력: v, x, p_A, p_s (절대 압력).
+입력 ṁ(t)를 원천에 넣은 K1 (IL) 또는 K2 (IL-PB) 시스템이다. 출력: v, x (K2는 L = x + L_rod), p_A, p_s (절대 압력).
 """
 function build_cylinder_cushion_system(name)
-    if name != "K1"
+    if name == "K1"
+        network = build_cylinder_cushion_network()
+    elseif name == "K2"
+        network = build_cylinder_cushion_pb_network()
+    else
         throw(ArgumentError("unknown model $name"))
     end
     amplitude, bias, frequency_Hz = ILActuatorsFixtures.INFLOW
     system = BlockSystem()
     add_block!(system, "u", SineWave(; amplitude, bias, frequency_Hz, phase_rad=0.0))
-    add_block!(system, "net", NetworkBlock(build_cylinder_cushion_network()))
+    add_block!(system, "net", NetworkBlock(network))
     connect!(system, ("u", 1), ("net", 1))
     return system
 end
@@ -160,7 +199,7 @@ end
 """
     cylinder_cushion_reference(name)
 
-출력 시각 101개의 (v, x, p_A, p_s). NuriODE DOPRI5 rtol 1e-12.
+출력 시각 101개의 (v, x, p_A, p_s). NuriODE DOPRI5 rtol 1e-12. K2는 x 대신 L = x + L_rod다.
 """
 function cylinder_cushion_reference(name)
     times_s = collect(range(0.0, CYLINDER_CUSHION_END_S; length=CYLINDER_CUSHION_STEPS + 1))
@@ -171,7 +210,11 @@ function cylinder_cushion_reference(name)
     for t in times_s[2:end]
         push!(columns, cushion_outputs(copy(advance_dopri5_to!(integrator, t)), t))
     end
-    return (times_s=times_s, outputs=reduce(hcat, columns))
+    outputs = reduce(hcat, columns)
+    if name == "K2"
+        outputs[2, :] .+= ROD_LENGTH_M
+    end
+    return (times_s=times_s, outputs=outputs)
 end
 
 """

@@ -22,8 +22,10 @@ include("rotating_actuators.jl")
 include("cylinder_friction.jl")
 include("ilpb_actuators.jl")
 include("cylinder_cushion.jl")
+include("cylinder_cushion_tl.jl")
 include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
+include("turbomachinery_moist_air.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -40,7 +42,8 @@ export FluidActuator, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActi
 export RotatingChannelIL, RotatingCylinderForceIL, RotatingSingleActingActuatorIL
 export CylinderFrictionIL, CylinderFrictionTL, CylinderFrictionILPB
 export ILPBActuator, SingleActingActuatorILPB, DoubleActingActuatorILPB
-export CylinderCushionIL
+export CylinderCushionIL, CylinderCushionILPB, CylinderCushionTL, CushionOrificeTL
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
+export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work

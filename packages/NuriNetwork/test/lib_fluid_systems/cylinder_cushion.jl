@@ -2,7 +2,7 @@
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "cylinder_cushion_fixtures.jl"))
 using .CylinderCushionFixtures
 
-@testset "502g. 실린더 쿠션 (IL)" begin
+@testset "502g. 실린더 쿠션 (IL, IL-PB)" begin
     @testset "1. 매개변수" begin
         @test_throws ArgumentError CylinderCushionIL(; plunger_leakage_area_m2=1e-3)
         @test_throws ArgumentError CylinderCushionIL(; maximum_pressure_Pa=1e3)
@@ -52,7 +52,19 @@ using .CylinderCushionFixtures
             (fluid, fluid, nothing, nothing))
         @test first(NuriNetwork.cylinder_cushion_flow(negative, 0.06, 3e5 - 5e3, 3e5)) ≈ closed
     end
-    @testset "4. 기준해 대조 (K1)" begin
+    @testset "4. 위치 기반 (IL-PB)" begin
+        pb = CylinderCushionILPB(; plunger_length_m=0.15)
+        @test pb.cushion.plunger_length_m == 0.15
+        @test pb.cushion.orientation == 1.0
+        @test NuriNetwork.initial_states(pb, (0.0, 0.0, 0.25, 0.375)) == [0.125]
+        @test_throws ArgumentError CylinderCushionILPB(; smoothing_factor=-1)
+        # K2 (IL-PB 회로)는 K1과 같은 식이고 변위 출력만 L = x + L_rod다.
+        method = DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
+        result = simulate(build_cylinder_cushion_system("K2"), method; t_end=CYLINDER_CUSHION_END_S,
+            n_steps=CYLINDER_CUSHION_STEPS)
+        @test cylinder_cushion_relative_error(result.outputs["net"], cylinder_cushion_reference("K2").outputs) < 1e-8
+    end
+    @testset "5. 기준해 대조 (K1)" begin
         method = DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
         result = simulate(build_cylinder_cushion_system("K1"), method; t_end=CYLINDER_CUSHION_END_S,
             n_steps=CYLINDER_CUSHION_STEPS)
