@@ -253,7 +253,7 @@ end
         @test_throws ArgumentError HydraulicGasChargedAccumulator(; dead_volume_m3=1)
         @test_throws ArgumentError HydraulicSpringLoadedAccumulator(; maximum_pressure_Pa=1e5)
         @test_throws ArgumentError HydraulicReservoir(; loss_coefficient=0)
-        @test HydraulicDoubleActingCylinder(; hard_stop_model=2).actuator.hard_stop.stop.model === :full_undamped
+        @test HydraulicDoubleActingCylinder(; hard_stop_model=2).actuator.hard_stop.model === :full_undamped
         net = PhysicalNetwork()
         indices = add_component!(net, "x", HydraulicSingleActingRotaryActuator(), "a", "s")
         @test length(indices) == 3
@@ -462,7 +462,7 @@ end
     @testset "5. 케이스 파일" begin
         cylinder = NuriNetwork.network_component_from_params(Dict("type" => "hydraulic_double_acting_cylinder",
             "hard_stop_model" => "full_damped", "orientation" => "negative", "initial_position_m" => 0.02))
-        @test cylinder.actuator.hard_stop.stop.model === :full_damped
+        @test cylinder.actuator.hard_stop.model === :full_damped
         cushion = NuriNetwork.network_component_from_params(Dict("type" => "hydraulic_cylinder_cushion",
             "interpolation" => "smooth", "opening_table_m" => [0.0, 0.01, 0.02], "area_table_m2" => [1e-6, 1e-5, 2e-5]))
         @test cushion.area_curve isa SmoothCurve
