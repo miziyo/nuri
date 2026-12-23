@@ -14,11 +14,13 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # 독립 기준해 (DOPRI5 rtol 1e-12, 공급 마디는 이분법)와의 한계. 열은 DOPRI5, BDF, NDF, 각 열은 rtol 1e-6, 1e-8, 1e-10.
 # 측정 최대의 4배를 유효숫자 한 자리로 올림했다. BDF, NDF는 행정 끝의 꺾인 힘과 플런저 틈의 빠른 면적 변화 때문에 천천히 준다.
 const CYLINDER_CUSHION_REFERENCE_LIMITS = (
-    K1=((2e-6, 2e-8, 2e-10), (2e-4, 2e-6, 6e-9), (2e-5, 3e-6, 2e-8)),)
+    K1=((2e-6, 2e-8, 2e-10), (2e-4, 2e-6, 6e-9), (2e-5, 3e-6, 2e-8)),
+    K2=((4e-6, 2e-8, 4e-10), (3e-5, 2e-6, 8e-9), (4e-5, 2e-6, 2e-8)))
 # Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대 9.3e-9의 4배를 올림했다.
+# K2 (IL-PB)는 Simscape 모델을 따로 만들지 않았다: PC가 강제 기록으로 같은 식 (1.2e-13)임을 확인했다.
 const CYLINDER_CUSHION_SIMSCAPE_LIMITS = (K1=4e-8,)
 
-@testset "502g. 실린더 쿠션 (IL) K1" begin
+@testset "502g. 실린더 쿠션 (IL, IL-PB) K1, K2" begin
     for name in CYLINDER_CUSHION_MODELS
         system = build_cylinder_cushion_system(name)
         reference = cylinder_cushion_reference(name)
