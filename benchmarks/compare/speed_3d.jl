@@ -1,6 +1,6 @@
 # 3D 해석의 시간을 OpenFOAM, CalculiX와 같은 컴퓨터에서 비교한다 (작업 170). CPU 1개, 컴파일 시간은 뺀다. 같은 계산을 두 번 하고 두 번째를 잰다.
 # 쓰임: JULIA_NUM_THREADS=1 julia --project=. benchmarks/compare/speed_3d.jl <사례> ...
-#   사례: cavity, column, plate, plate_auto, contact, heat, heat_auto, modal, tee
+#   사례: cavity, column, plate, plate_auto, contact, heat, heat_auto, heat_transient, modal, tee, sphere
 # 상대의 시간은 benchmarks/openfoam, benchmarks/calculix의 스크립트를 OMP_NUM_THREADS=1로 돌려 잰다. 결과는 docs/accuracy.md의 "속도"에 적는다.
 # 다른 계산이 돌지 않을 때 잰다.
 using LinearAlgebra
@@ -183,6 +183,43 @@ function tee()
     end
 end
 
+# 같은 판의 비정상 열전도 (벤치마크 H7), 30 s까지. 상대: calculix/heat3d_plate_hole의 "비정상". 기준은 간격 0으로 외삽한 값이다.
+function heat_transient()
+    steady = heat_problem()
+    problem = HeatProblem3D(steady.shape; conductivity_W_mK=200.0, density_heat_capacity_J_m3K=2.43e6,
+        initial_temperature_K=300.0, boundary_conditions=steady.boundary_conditions)
+    probes = [(0.03, 0.0, 0.0), (0.0, 0.02, 0.0), (0.04, -0.02, 0.004), (-0.02, -0.02, -0.004)]
+    reference_K = [319.367 357.464 313.357 362.393; 338.863 368.562 333.898 375.739; 350.652 374.214 346.762 380.102]
+    for (surface_level, time_step_s) in ((3, 0.1), (3, 0.5), (4, 0.1))
+        error_K = 0.0
+        seconds = second_run() do
+            tree = heat_octree(problem.shape; root_size_m=0.01, interior_level=surface_level - 1, surface_level, max_level=surface_level + 1)
+            space = Q1Space(problem, tree)
+            history = solve_transient(problem, space; end_time_s=30.0, time_step_s, save_every=round(Int, 10 / time_step_s))
+            values = [evaluate_field(space, history.temperatures_K[n + 1], probe)[1] for n in 1:3, probe in probes]
+            error_K = maximum(abs.(values .- reference_K))
+        end
+        report("heat_transient surface_level=$(surface_level) dt=$(time_step_s)", seconds, @sprintf("max_error=%.4f K", error_K))
+    end
+end
+
+# 구 Re 100의 정상 항력 (옥트리 D/16, long_flow3d_octree.jl과 같은 설정). 상대: openfoam/sphere.sh 0.01. 길어서 한 번만 잰다.
+function sphere()
+    params = Dict{String, Any}(
+        "fluid" => Dict{String, Any}("viscosity" => 0.01),
+        "domain" => Dict{String, Any}("lower" => [-4.0, -4.0, -4.0], "upper" => [12.0, 4.0, 4.0]),
+        "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "sphere", "center" => [0.0, 0.0, 0.0], "radius" => 0.5)]),
+        "boundary" => Dict{String, Any}("x_min" => Dict{String, Any}("type" => "inflow", "velocity" => [1.0, 0.0, 0.0]),
+            "x_max" => "outflow", "y_min" => "slip", "y_max" => "slip", "z_min" => "slip", "z_max" => "slip"),
+        "grid" => Dict{String, Any}("type" => "octree", "cell_size" => 1 / 16, "levels" => 3,
+            "refine_boxes" => Any[Dict{String, Any}("lower" => [-1.0, -1.0, -1.0], "upper" => [4.0, 1.0, 1.0], "cell_size" => 0.125)]),
+        "time" => Dict{String, Any}("end_time" => 60.0, "steady_tolerance" => 1e-4),
+        "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => pi / 4))
+    seconds = @elapsed result = run_flow3d(params)
+    drag = Dict(result.report)["force_coefficient_x"]
+    report("sphere", seconds, @sprintf("Cd=%.4f steady=%s steps=%d", drag, result.run_status.steady, result.run_status.steps))
+end
+
 const CASES = Dict("cavity" => cavity, "column" => column, "plate" => plate, "plate_auto" => plate_auto, "contact" => contact,
-                   "heat" => heat, "heat_auto" => heat_auto, "modal" => modal, "tee" => tee)
+                   "heat" => heat, "heat_auto" => heat_auto, "heat_transient" => heat_transient, "modal" => modal, "tee" => tee, "sphere" => sphere)
 foreach(name -> CASES[name](), ARGS)
