@@ -1,11 +1,13 @@
 # 고유 진동 입력 파일 (`../solid3d_modal/make_inp.py`가 만든 clamped.inp)에 흔들리는 힘의 응답 단계를 붙인다.
-# 실행: python3 make_inp.py clamped.inp 출력.inp
+# 실행: python3 make_inp.py clamped.inp 출력.inp [당기는 응력 (Pa)]
 #   x = 0.05 면에 z 방향 100 N (크기)을 고르게 준다. 감쇠비 0.02. 면 가운데에 가장 가까운 절점의 변위를 적는다.
+#   당기는 응력이 0이 아니면 큰 변형 정적 해석 (NLGEOM) 뒤에 그 상태에서 흔든다.
 import sys
 
 FORCE_N = 100.0
 MODE_COUNT = 40
-FREQUENCIES_HZ = [400.0, 789.0, 1500.0, 2720.0]
+pull_pa = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
+FREQUENCIES_HZ = [400.0, 683.0 if pull_pa < 0 else 789.0, 1500.0, 2720.0]
 TOLERANCE = 1e-8
 
 text = open(sys.argv[1]).read()
@@ -38,10 +40,17 @@ tip = min(nodal_area, key=lambda n: (nodes[n][1]) ** 2 + (nodes[n][2]) ** 2)
 with open(sys.argv[2], 'w') as out:
     out.write(head)
     out.write('*NSET, NSET=TIP\n%d\n' % tip)
-    out.write('*STEP\n*FREQUENCY, STORAGE=YES\n%d\n*END STEP\n' % MODE_COUNT)
+    perturbation = ''
+    if pull_pa != 0:
+        out.write('*STEP, NLGEOM\n*STATIC\n1., 1.\n*CLOAD\n')
+        for node, area in nodal_area.items():
+            out.write('%d, 1, %.12g\n' % (node, pull_pa * area))
+        out.write('*NODE PRINT, NSET=TIP\nU\n*END STEP\n')
+        perturbation = ', PERTURBATION'
+    out.write('*STEP%s\n*FREQUENCY, STORAGE=YES\n%d\n*END STEP\n' % (perturbation, MODE_COUNT))
     # 진동수 하나에 단계 하나. 점 수 2는 구간의 양 끝만 뜻한다.
     for frequency in FREQUENCIES_HZ:
-        out.write('*STEP\n*STEADY STATE DYNAMICS\n%g, %g, 2, 1.\n' % (frequency, frequency + 0.001))
+        out.write('*STEP%s\n*STEADY STATE DYNAMICS\n%g, %g, 2, 1.\n' % (perturbation, frequency, frequency + 0.001))
         out.write('*MODAL DAMPING\n1, %d, 0.02\n*CLOAD\n' % MODE_COUNT)
         for node, area in nodal_area.items():
             out.write('%d, 3, %.12g\n' % (node, FORCE_N * area / total))

@@ -1,0 +1,129 @@
+# 103i 예제: 볼트로 조인 강철판 두 장을 일정한 힘으로 당긴 채 위아래로 흔든다 (bolted_plates.toml과 같은 판. y ≥ 0인 절반만 푼다).
+# 볼트를 조이고 일정한 하중 (steady = true)을 준 상태에서 밀고 있는 자리만 이어서 흔든다.
+# 흔드는 힘을 100배로 키우면 접촉이 떨어지거나 미끄러진다는 경고가 나온다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/bolted_plates_shake.toml
+[case]
+name = "bolted_plates_shake"
+solver = "solid3d_harmonic"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = 0.004
+
+[[part]]
+name = "lower"           # 두께 10 mm, 구멍 지름 11 mm
+[[part.geometry.shapes]]
+type = "box"
+center = [0.02, 0.01, 0.005]
+size = [0.08, 0.02, 0.01]
+[[part.geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.0, 0.0, 0.005]
+axis = [0.0, 0.0, 1.0]
+radius = 0.0055
+length = 0.03
+
+[[part]]
+name = "upper"
+[[part.geometry.shapes]]
+type = "box"
+center = [-0.02, 0.01, 0.015]
+size = [0.08, 0.02, 0.01]
+[[part.geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.0, 0.0, 0.015]
+axis = [0.0, 0.0, 1.0]
+radius = 0.0055
+length = 0.03
+
+[[part]]
+name = "bolt"            # 몸통, 머리 (위), 너트 (아래)를 한 덩어리로 만든다
+[part.mesh]
+element_size = 0.003
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.01]
+axis = [0.0, 0.0, 1.0]
+radius = 0.005
+length = 0.036
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.024]
+axis = [0.0, 0.0, 1.0]
+radius = 0.008
+length = 0.008
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, -0.004]
+axis = [0.0, 0.0, 1.0]
+radius = 0.008
+length = 0.008
+[[part.geometry.shapes]]
+type = "box"
+operation = "intersection"
+center = [0.0, 0.05, 0.01]
+size = [0.1, 0.1, 0.1]
+
+[[bolt]]
+part = "bolt"
+force = 10000.0          # 절반 모형의 조이는 힘 (N). 볼트 전체는 20 kN
+
+[[fixed]]
+part = "lower"
+face = "x_max"
+
+[[fixed]]
+part = "lower"
+face = "y_min"           # 대칭면
+components = ["y"]
+
+[[fixed]]
+part = "upper"
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+part = "bolt"
+face = "y_min"
+components = ["y"]
+
+[[load]]
+part = "upper"
+face = "x_min"
+force = [-1000.0, 0.0, 0.0]   # 일정하게 당기는 힘 (N, 절반 모형)
+steady = true
+
+[[load]]
+part = "upper"
+face = "x_min"
+force = [0.0, 0.0, 1.0]       # 흔들리는 힘의 크기 (N, 절반 모형)
+
+[[point]]
+name = "tip"
+part = "upper"
+position = [-0.06, 0.0, 0.01]
+
+[analysis]
+frequency_range = [100.0, 3000.0] # Hz
+damping_ratio = 0.02
+
+[[contact]]
+parts = ["lower", "upper"]
+type = "friction"
+friction_coefficient = 0.2
+
+[[contact]]
+parts = ["lower", "bolt"]
+type = "friction"
+friction_coefficient = 0.2
+
+[[contact]]
+parts = ["upper", "bolt"]
+type = "friction"
+friction_coefficient = 0.2
