@@ -1,5 +1,5 @@
 function model = lib_electrical_converters_simscape(output_folder, selected)
-% 작업 311d~311j, 311m, 311n: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+% 작업 311d~311j, 311m~311o: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
 %   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
 %   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
 %   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
@@ -9,16 +9,19 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 %   P1~P3 Constant Power Load, Dynamic Load            -> simscape_lib_electrical_power_loads_three_phase_P1.csv ...
 %   H1~H5 Average-Value Chopper (Class A~E)            -> simscape_lib_electrical_average_value_chopper_H1.csv ...
 %   M1, M2 Timer (311n의 T1, T2)                       -> simscape_lib_electrical_timer_T1.csv, _T2.csv
+%   S1, S2 Battery Single Particle                     -> simscape_lib_electrical_battery_single_particle_S1.csv, _S2.csv
 % 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
 %       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
 %       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
 %       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
 % 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter,
-% bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase,average_value_chopper,timer}_fixtures.jl과 같다.
+% bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase,average_value_chopper,timer,
+% battery_single_particle}_fixtures.jl과 같다.
 % 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
 %   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
 %   T: [a상 부하 전류, + 원천 전류], B: [출력 쪽 전압, 원천 전류], A: [a상 전류, V_DC, 부하 전류], P: [a상, b상 전류],
-%   H: [1쪽 전류, 2쪽 전압], M: [커패시터 전압, OUT 전압]
+%   H: [1쪽 전류, 2쪽 전압], M: [커패시터 전압, OUT 전압],
+%   S: [단자 전압, 온도 K]
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000),
 % A·P 50 µs. B3·B4만 ode23t, RelTol 1e-8, MaxStep 30 ns다.
 %
@@ -49,7 +52,7 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 
 names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2', ...
     'B1', 'B2', 'B3', 'B4', 'A1', 'A2', 'P1', 'P2', 'P3', ...
-    'H1', 'H2', 'H3', 'H4', 'H5', 'M1', 'M2'};
+    'H1', 'H2', 'H3', 'H4', 'H5', 'M1', 'M2', 'S1', 'S2'};
 if nargin >= 2
     names = cellstr(selected);
 end
@@ -93,6 +96,8 @@ elseif name(1) == 'A'
     group = 'ac_dc_converter';
 elseif name(1) == 'P'
     group = 'power_loads_three_phase';
+elseif name(1) == 'S'
+    group = 'battery_single_particle';
 elseif name(1) == 'H'
     group = 'average_value_chopper';
 else
@@ -145,6 +150,12 @@ elseif name(1) == 'M'
     stop_s = 5e-3 * str2double(name(2));
     steps = 500 * str2double(name(2));
     maximum_step_s = 5e-7;
+elseif name(1) == 'S'
+    load_system('batt_lib');
+    blocks = battery_blocks(name);
+    stop_s = 600;
+    steps = 300;
+    maximum_step_s = 1;
 else
     if name(1) == 'T'
         blocks = three_level_blocks(name);
@@ -593,6 +604,43 @@ blocks = [{
     {'CapacitorVoltage', [M 'Voltage Sensor'], {}, {'L1', 'c', 'R2', 'ground', 'R1', 'y1'}}
     {'OutVoltage', [M 'Voltage Sensor'], {}, {'L1', 'out', 'R2', 'ground', 'R1', 'y2'}}
     }; extra];
+end
+
+% Battery Single Particle: LConn = [+], RConn = [−, H]. 전위 표는 fixture의 Nuri 곡선 39점이다 (블록 기본 표를 쓰지 않는다).
+% Temperature Sensor: LConn = [A], RConn = [B, 신호]. Convective Heat Transfer: LConn = [A], RConn = [B].
+function blocks = battery_blocks(name)
+S = 'fl_lib/Electrical/Electrical Sources/';
+H = 'fl_lib/Thermal/';
+enum = 'simscape.battery.enum.cells.electrochemical.';
+z = 'linspace(0, 1, 39)';
+parameters = {'NormalizedStoichiometryBreakpoints', z, ...
+    'OpenCircuitPotentialAnode', ['(0.08 + 0.9*exp(-20*' z ') + 0.05*(1 - ' z '))'''], ...
+    'OpenCircuitPotentialCathode', ['(4.3 - 0.6*' z ' - 0.3*' z '.^8)''']};
+amplitude_A = '3';
+if strcmp(name, 'S2')
+    amplitude_A = '8';
+    parameters = [parameters, {'InnerSEIMethod', [enum 'InnerSEIMethod.diffusionLimitedSEIGrowth'], ...
+        'PlatingMethod', [enum 'PlatingMethod.fractionalReversiblePlating']}];
+end
+blocks = {
+    {'Current', 'fl_lib/Physical Signals/Sources/PS Sine Wave', sine_parameters(amplitude_A, '0', '1/300', '0.2'), ...
+        {'R1', 'current'}}
+    {'Source', [S 'Controlled Current Source'], {}, {'L1', 'p', 'R1', 'current', 'R2', 'ground'}}
+    {'Battery', battery_library(), parameters, {'L1', 'p', 'R1', 'ground', 'R2', 'h'}}
+    {'Convection', [H 'Thermal Elements/Convective Heat Transfer'], ...
+        {'area', '1', 'area_unit', 'm^2', 'heat_tr_coeff', '0.5', 'heat_tr_coeff_unit', 'W/(m^2*K)'}, {'L1', 'h', 'R1', 'ambient'}}
+    {'Ambient', [H 'Thermal Sources/Temperature Source'], {'temperature', '298.15', 'temperature_unit', 'K'}, ...
+        {'L1', 'ambient'}}
+    {'ThermalReference', [H 'Thermal Elements/Thermal Reference'], {}, {'L1', 'hground'}}
+    {'Voltage', 'fl_lib/Electrical/Electrical Sensors/Voltage Sensor', {}, {'L1', 'p', 'R2', 'ground', 'R1', 'y1'}}
+    {'Temperature', [H 'Thermal Sensors/Temperature Sensor'], {}, {'L1', 'h', 'R1', 'hground', 'R2', 'y2'}}
+    };
+end
+
+function path = battery_library()
+found = find_system('batt_lib', 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'SourceFile', ...
+    'batt.cells.electrochemical.batterySingleParticle');
+path = found{1};
 end
 
 % ---------------------------------------------------------------------------------------------------------------
