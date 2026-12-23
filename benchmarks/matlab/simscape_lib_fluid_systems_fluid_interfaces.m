@@ -7,8 +7,8 @@ function model = simscape_lib_fluid_systems_fluid_interfaces(output_folder, name
 %   -> 오른쪽 저장조 (압력 입력 p_L + 200 + 1500 sin(2πt) Pa). 모든 포트 면적 0.01 m², 저항 Δp_nom 1000 Pa, ṁ_nom 0.1 kg/s.
 % 물성: TL은 Nuri 기본 물 표 (섞인 공기 0.5 %), IL과 G는 물성 블록 없이 기본값,
 %   2P는 two_phase_basic_models('P1')의 Two-Phase Fluid Properties (2P), MA는 moist_air_basic_models('P0')의 Moist Air Properties (MA).
-% 인터페이스 포트 (추정): 왼쪽 분야가 LConn 1, 오른쪽 분야가 RConn 1. 매개변수 이름은 PC의 대화 상자 이름 확인 결과다
-%   (TL-IL: interface_domain_spec, temperature_spec, T_interface, area_TL; 나머지: area, humidity_spec, RH, x_w).
+% 인터페이스 포트 (PC 확인): 왼쪽 분야가 LConn 1, 오른쪽 분야가 RConn 1. 매개변수 이름은 PC의 대화 상자 이름 확인 결과다
+%   (TL-IL: interface_domain_spec, temperature_spec, T_interface, area_TL; 나머지: area, humidity_spec, RH_interface, x_w_interface).
 %   이름이나 포트가 틀리면 실패 파일에 남으므로 고친다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: I1 mdot [kg/s], Phi [W], p_l [Pa], T_l [K]; I2, I3 mdot, Phi, p_r, T_r; I4, I5는 여기에 mdot_w [kg/s]를 더한다.
@@ -119,7 +119,7 @@ switch name
                 {'l0'}, {'L1'}, '', [], {}, {}}
             {[G 'Sensors/Flow Rate Sensor (G)'], {}, {'l0', 'l'}, {'L1', 'R1'}, '', [1 2], {'R2', 'R3'}, {'kg/s', 'W'}}
             {[I 'Interface (G-MA)'], {'area', S, 'area_unit', 'm^2', ...
-                'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'RH', num(0.5)}, {'l', 'r'}, {'L1', 'R1'}, '', [], {}, {}}
+                'humidity_spec', 'foundation.enum.HumiditySpec.RelativeHumidity', 'RH_interface', num(0.5)}, {'l', 'r'}, {'L1', 'R1'}, '', [], {}, {}}
             air_properties
             air_right(300)
             }; air_tail];
@@ -131,7 +131,7 @@ switch name
             two_phase_left(left_Pa, 420)
             two_phase_sensor
             {[I 'Interface (2P-MA)'], {'area', S, 'area_unit', 'm^2', ...
-                'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'x_w', num(0.02)}, {'l', 'r'}, {'L1', 'R1'}, '', [], {}, {}}
+                'humidity_spec', 'foundation.enum.HumiditySpec.SpecificHumidity', 'x_w_interface', num(0.02)}, {'l', 'r'}, {'L1', 'R1'}, '', [], {}, {}}
             air_properties
             air_right(410)
             }; air_tail];
