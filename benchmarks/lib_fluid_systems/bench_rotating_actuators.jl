@@ -12,14 +12,15 @@ using .RotatingActuatorsFixtures
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # 독립 기준해 (DOPRI5 rtol 1e-12)와의 한계. 열은 DOPRI5, BDF, NDF, 각 열은 rtol 1e-6, 1e-8, 1e-10.
-# 측정 최대의 4배를 유효숫자 한 자리로 올림했다. W1, W2는 같은 식이라 한계가 같다.
+# 측정 최대의 4배를 유효숫자 한 자리로 올림했다. W1 (누설이 축 쪽)과 W2 (누설이 방 쪽)의 큰 값을 쓴다.
 const ROTATING_ACTUATORS_REFERENCE_LIMITS = ((6e-5, 5e-7, 5e-10), (9e-6, 1e-7, 2e-9), (9e-6, 2e-7, 2e-9))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값의 4배로 정한다.
-const ROTATING_ACTUATORS_SIMSCAPE_LIMIT = 1e-6
+# Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10).
+# 측정: W1 1.4e-9, W2 1.1e-9. 측정 최대의 4배를 올림했다.
+const ROTATING_ACTUATORS_SIMSCAPE_LIMIT = 6e-9
 
 @testset "502d. 회전 단동 작동기 (IL) W1, W2" begin
-    reference = rotating_actuators_reference()
     for name in ROTATING_ACTUATORS_MODELS
+        reference = rotating_actuators_reference(name)
         system = build_rotating_actuators_system(name)
         simscape = rotating_actuators_simscape(name)
         if isnothing(simscape)

@@ -29,7 +29,7 @@ end
     CylinderFrictionParameters
 
 Cylinder Friction 블록들이 함께 쓰는 매개변수다. 쿨롱 힘 F_c = F_pre + f_c (p_A,g + p_B,g) [N],
-p_g = p − p_env (게이지 압력). p_env는 `:atmospheric`이면 포트 유체의 대기압, `:specified`이면 지정값이다.
+p_g = max(p − p_env, 0) (게이지 압력을 포트마다 0에서 자른다, Simscape 원본으로 확인). p_env는 `:atmospheric`이면 포트 유체의 대기압, `:specified`이면 지정값이다.
 """
 struct CylinderFrictionParameters
     breakaway_ratio::Float64
@@ -41,8 +41,48 @@ struct CylinderFrictionParameters
     environment_pressure_Pa::Float64
 end
 
-function CylinderFrictionParameters(breakaway_ratio, breakaway_velocity_m_s, preload_N, coulomb_coefficient_N_Pa,
-        viscous_N_s_m, environment_spec, environment_pressure_Pa)
+function friction_environment_pressure(parameters::CylinderFrictionParameters, atmospheric_pressure_Pa)
+    if parameters.environment_spec === :atmospheric
+        return atmospheric_pressure_Pa
+    end
+    return parameters.environment_pressure_Pa
+end
+
+# 압력 슬롯 (pressure_a, pressure_b)과 기계 슬롯 (positive, negative)에 마찰을 더한다.
+# positive에서 negative로 흐르는 힘은 f(v_positive − v_negative)다 (f는 v의 홀함수).
+@inline function add_cylinder_friction!(residual, jacobian, parameters, environment_a, environment_b, view, point,
+        pressure_a, pressure_b, positive, negative)
+    # 게이지 압력은 포트마다 0에서 자른다. 잘린 포트의 압력 기울기는 0이다.
+    gauge_a = across(point, view, pressure_a) - environment_a
+    gauge_b = across(point, view, pressure_b) - environment_b
+    gauge_sum = max(gauge_a, 0.0) + max(gauge_b, 0.0)
+    coulomb_N = parameters.preload_N + parameters.coulomb_coefficient_N_Pa * gauge_sum
+    relative_velocity = across(point, view, positive) - across(point, view, negative)
+    force, velocity_slope, per_coulomb = cylinder_friction_force(relative_velocity, coulomb_N,
+        parameters.breakaway_ratio, parameters.breakaway_velocity_m_s, parameters.viscous_N_s_m)
+    add_flow!(residual, view, positive, force)
+    add_flow!(residual, view, negative, -force)
+    stamp_conductance!(jacobian, view, positive, negative, velocity_slope)
+    pressure_slope = per_coulomb * parameters.coulomb_coefficient_N_Pa
+    for (slot, gauge) in ((pressure_a, gauge_a), (pressure_b, gauge_b))
+        if gauge > 0
+            column = port_node(view, slot)
+            add_jacobian!(jacobian, port_node(view, positive), column, pressure_slope)
+            add_jacobian!(jacobian, port_node(view, negative), column, -pressure_slope)
+        end
+    end
+    return nothing
+end
+
+"""
+    cylinder_friction_parameters(; breakaway_ratio=1.2, breakaway_velocity_m_s=0.1, preload_N=20,
+        coulomb_coefficient_N_Pa=1e-6, viscous_N_s_m=100, environment_spec=:atmospheric, environment_pressure_Pa=101325)
+
+매개변수를 검사해 `CylinderFrictionParameters`를 만든다. 기본값은 Simscape 대화 상자 값이다.
+검사: R ≥ 1, v_brk > 0, F_pre, f_c, f_v ≥ 0, 환경 압력 > 0.
+"""
+function cylinder_friction_parameters(; breakaway_ratio=1.2, breakaway_velocity_m_s=0.1, preload_N=20,
+        coulomb_coefficient_N_Pa=1e-6, viscous_N_s_m=100, environment_spec=:atmospheric, environment_pressure_Pa=101325)
     breakaway_ratio = positive_liquid_parameter(breakaway_ratio, :breakaway_ratio)
     if breakaway_ratio < 1
         throw(ArgumentError("breakaway_ratio must be at least 1"))
@@ -64,40 +104,6 @@ function CylinderFrictionParameters(breakaway_ratio, breakaway_velocity_m_s, pre
         throw(ArgumentError("environment_spec must be :atmospheric or :specified"))
     end
     environment_pressure_Pa = positive_liquid_parameter(environment_pressure_Pa, :environment_pressure_Pa)
-    return CylinderFrictionParameters(breakaway_ratio, breakaway_velocity_m_s, preload_N, coulomb_coefficient_N_Pa,
-        viscous_N_s_m, environment_spec, environment_pressure_Pa)
-end
-
-function friction_environment_pressure(parameters::CylinderFrictionParameters, atmospheric_pressure_Pa)
-    if parameters.environment_spec === :atmospheric
-        return atmospheric_pressure_Pa
-    end
-    return parameters.environment_pressure_Pa
-end
-
-# 압력 슬롯 (pressure_a, pressure_b)과 기계 슬롯 (positive, negative)에 마찰을 더한다.
-# positive에서 negative로 흐르는 힘은 f(v_positive − v_negative)다 (f는 v의 홀함수).
-@inline function add_cylinder_friction!(residual, jacobian, parameters, environment_a, environment_b, view, point,
-        pressure_a, pressure_b, positive, negative)
-    gauge_sum = across(point, view, pressure_a) - environment_a + across(point, view, pressure_b) - environment_b
-    coulomb_N = parameters.preload_N + parameters.coulomb_coefficient_N_Pa * gauge_sum
-    relative_velocity = across(point, view, positive) - across(point, view, negative)
-    force, velocity_slope, per_coulomb = cylinder_friction_force(relative_velocity, coulomb_N,
-        parameters.breakaway_ratio, parameters.breakaway_velocity_m_s, parameters.viscous_N_s_m)
-    add_flow!(residual, view, positive, force)
-    add_flow!(residual, view, negative, -force)
-    stamp_conductance!(jacobian, view, positive, negative, velocity_slope)
-    pressure_slope = per_coulomb * parameters.coulomb_coefficient_N_Pa
-    for column in (port_node(view, pressure_a), port_node(view, pressure_b))
-        add_jacobian!(jacobian, port_node(view, positive), column, pressure_slope)
-        add_jacobian!(jacobian, port_node(view, negative), column, -pressure_slope)
-    end
-    return nothing
-end
-
-# 키워드 기본값은 Simscape 대화 상자 값이다.
-function cylinder_friction_parameters(; breakaway_ratio=1.2, breakaway_velocity_m_s=0.1, preload_N=20,
-        coulomb_coefficient_N_Pa=1e-6, viscous_N_s_m=100, environment_spec=:atmospheric, environment_pressure_Pa=101325)
     return CylinderFrictionParameters(breakaway_ratio, breakaway_velocity_m_s, preload_N, coulomb_coefficient_N_Pa,
         viscous_N_s_m, environment_spec, environment_pressure_Pa)
 end
@@ -153,10 +159,12 @@ function with_domain_parameters(component::CylinderFrictionTL, port_parameters)
     parameters = component.parameters
     return CylinderFrictionTL(parameters,
         friction_environment_pressure(parameters, port_parameters[1].atmospheric_pressure_Pa),
-        friction_environment_pressure(parameters, port_parameters[2].atmospheric_pressure_Pa))
+        friction_environment_pressure(parameters, port_parameters[3].atmospheric_pressure_Pa))
 end
 
-port_domains(::CylinderFrictionTL) = (ThermalLiquid, ThermalLiquid, MechanicalTranslational, MechanicalTranslational)
+# 열액체 포트는 압력 마디와 에너지 마디 (이름 끝 #T) 두 칸이다. 사용자는 A, B, C, R 네 마디를 준다.
+port_domains(::CylinderFrictionTL) = (TL_TWO_PORTS..., MechanicalTranslational, MechanicalTranslational)
+port_node_suffixes(::CylinderFrictionTL) = (TL_TWO_PORT_SUFFIXES..., "", "")
 is_linear(::CylinderFrictionTL) = false
 
 @inline function evaluate!(residual, jacobian, component::CylinderFrictionTL, view, point, mode)
