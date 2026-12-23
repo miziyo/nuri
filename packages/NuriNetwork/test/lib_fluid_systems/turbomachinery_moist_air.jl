@@ -49,6 +49,18 @@ end
         # 등엔트로피 용적형의 C: 공칭 습공기 (RH 0.5, 293.15 K)로 정한 값 (PC 탐침 0.030210).
         machine = PositiveDisplacementCompressorMA(; thermodynamic_model=:isentropic).machine
         @test machine.volumetric_coefficient ≈ 0.030210 atol = 1e-6
+        # 건공기 공칭 (RH 0)도 받는다. 범위 밖 RH는 오류다.
+        dry = PositiveDisplacementCompressorMA(; thermodynamic_model=:isentropic, nominal_inlet_relative_humidity=0)
+        @test dry.machine.volumetric_coefficient > 0
+        @test_throws ArgumentError PositiveDisplacementCompressorMA(; nominal_inlet_relative_humidity=1.5)
+        # 다른 습공기 물성에 연결하면 C를 그 물성으로 다시 정한다 (같은 물성이면 같은 C).
+        bound = NuriNetwork.with_domain_parameters(PositiveDisplacementCompressorMA(; thermodynamic_model=:isentropic),
+            (air,))
+        @test bound.machine.volumetric_coefficient == machine.volumetric_coefficient
+        heavier = MoistAirProperties(; vapor_gas_constant_J_kgK=2 * air.vapor_gas_constant_J_kgK)
+        rebound = NuriNetwork.with_domain_parameters(PositiveDisplacementCompressorMA(; thermodynamic_model=:isentropic),
+            (heavier,))
+        @test rebound.machine.volumetric_coefficient != machine.volumetric_coefficient
     end
 
     @testset "2. 해석 야코비안" begin
