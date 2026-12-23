@@ -12,8 +12,8 @@ using .ElectricalSwitchedReluctanceFixtures
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 # 기준해 한계: 기준해는 따로 쓴 상태 식의 DOPRI5 rtol 1e-12. 관측 최대 1.04e-8 (S1 BDF)의 약 5배.
 const REFERENCE_LIMIT = 5e-8
-# Simscape 한계: 표 보간과 상태 식이 같으면 풀이기 허용 오차 수준이어야 한다 (CSV 아직 없음).
-const SIMSCAPE_LIMIT = 1e-5
+# Simscape 한계 (R2026a, 정확도 점검 170의 CSV): 음 전류를 Simscape처럼 이어 쓴 뒤 관측 최대 9.5e-9 (S1 BDF).
+const SIMSCAPE_LIMIT = 1e-7
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_switched_reluctance_$(name).csv")

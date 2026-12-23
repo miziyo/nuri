@@ -4,7 +4,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { errorTexts } from './model.js';
-import { DIRECTIONS } from './view3d.js';
+import { DIRECTIONS, axesOf } from './view3d.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
 
@@ -113,7 +113,7 @@ export class SketchEditor {
   // 점과 부품이 모두 보이는 크기로 곧게 본다.
   fit() {
     const { view } = this, seen = Object.values(this.seen.points), places = seen.map((point) => this.space(point));
-    [view.yaw, view.pitch] = DIRECTIONS[this.direction];
+    view.axesNow = axesOf(DIRECTIONS[this.direction]);
     for (const circle of this.table.circles) for (const point of data.trace(this.table, circle.id, this.seen)) places.push(this.space(point));
     if (view.shapes?.length) places.push(...view.box);
     if (!places.length) places.push([0, 0, 0], [0.1, 0.1, 0.1]);

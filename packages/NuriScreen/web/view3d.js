@@ -31,8 +31,51 @@ void main() {
 const ARROW_LENGTH = 60; // 화면을 보는 방향에 수직일 때의 길이 (px)
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const moved = (point, direction, amount) => point.map((value, axis) => value + direction[axis] * amount);
+// 보는 자리의 [가로 각, 세로 각] (rad).
 export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
 const RESULT_COLORS = ['--result-1', '--result-2', '--result-3', '--result-4', '--result-5']; // 0에서 한계까지
+// 가로 각과 세로 각에서 보는 방향의 세 축을 구한다: 화면의 오른쪽, 위, 사용자 쪽.
+export function axesOf([yaw, pitch]) {
+  const cosYaw = Math.cos(yaw);
+  const sinYaw = Math.sin(yaw);
+  const cosPitch = Math.cos(pitch);
+  const sinPitch = Math.sin(pitch);
+  return {
+    right: [-sinYaw, cosYaw, 0],
+    up: [-sinPitch * cosYaw, -sinPitch * sinYaw, cosPitch],
+    back: [cosPitch * cosYaw, cosPitch * sinYaw, sinPitch],
+  };
+}
+
+function cross(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function unit(vector) {
+  const length = Math.hypot(...vector);
+  return vector.map((value) => value / length);
+}
+
+// 벡터 v를 길이 1인 축 k를 중심으로 각 θ만큼 돌린다 (Rodrigues 회전 식).
+//   v cosθ + (k × v) sinθ + k (k·v)(1 − cosθ)
+// 축에 나란한 성분은 그대로 있고, 축에 수직인 성분만 원을 그리며 돈다.
+function rotated(vector, axis, angle) {
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const sideways = cross(axis, vector);
+  const alongAxis = dot(axis, vector);
+  return vector.map((value, at) => {
+    const turning = value * cosine + sideways[at] * sine;
+    const kept = axis[at] * alongAxis * (1 - cosine);
+    return turning + kept;
+  });
+}
+
+const TURN_SPEED = 0.008; // rad/px
 const FACE_ATTRIBUTES = [['place', 'positions'], ['normal', 'normals'], ['face', 'vertex_face'], ['travel', 'displacement'], ['amount', 'values']];
 const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Array };
 
@@ -51,14 +94,14 @@ export class View3D {
     this.shown = { edges: true, axes: true };
     this.labels = [];
     this.flat = null; // 스케치를 그리는 동안의 처리기 { press, drag, release, click, hover, draw }. 있으면 돌지 않는다.
-    [this.yaw, this.pitch] = DIRECTIONS.corner;
+    this.axesNow = axesOf(DIRECTIONS.corner);
     this.zoom = 1;
     this.target = [0, 0, 0];
     this.middle = [0, 0, 0];
     this.reach = 1;
     this.canvas = document.createElement('canvas');
     this.canvas.tabIndex = 0;
-    this.canvas.setAttribute('aria-label', '형상. 끌면 돌고, 화살표 키로도 돈다. +와 -는 크기, 0은 맞추기다.');
+    this.canvas.setAttribute('aria-label', '형상. 끌면 어느 방향으로든 돌고, 화살표 키로도 돈다. +와 -는 크기, 0은 맞추기다.');
     this.axes = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.axes.setAttribute('class', 'axes');
     this.axes.setAttribute('viewBox', '-36 -36 72 72');
@@ -178,14 +221,8 @@ export class View3D {
     this.reach = Math.hypot(...this.box[0].map((value, axis) => this.box[1][axis] - value)) / 2 * 1.02 || 1;
   }
 
-  // 화면의 오른쪽, 위, 사용자 쪽 방향.
-  axesNow() {
-    const [cy, sy, cp, sp] = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(this.pitch), Math.sin(this.pitch)];
-    return { right: [-sy, cy, 0], up: [-sp * cy, -sp * sy, cp], back: [cp * cy, cp * sy, sp] };
-  }
-
   fit() {
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     const spread = (direction) => direction.reduce((sum, value, axis) => sum + Math.abs(value) * (this.box[1][axis] - this.box[0][axis]), 0);
     const { width, height } = this.container.getBoundingClientRect();
     this.zoom = 0.82 * Math.min(Math.max(width, 1) / (spread(right) || 1), Math.max(height, 1) / (spread(up) || 1));
@@ -195,7 +232,7 @@ export class View3D {
 
   look(name) {
     if (this.flat) return this.flat.fit();
-    [this.yaw, this.pitch] = DIRECTIONS[name];
+    this.axesNow = axesOf(DIRECTIONS[name]);
     this.fit();
   }
 
@@ -286,7 +323,7 @@ export class View3D {
   }
 
   camera(mode) {
-    const gl = this.gl, u = this.uniforms, { right, up, back } = this.axesNow();
+    const gl = this.gl, u = this.uniforms, { right, up, back } = this.axesNow;
     gl.useProgram(this.program);
     gl.uniform3fv(u.right, right);
     gl.uniform3fv(u.up, up);
@@ -356,18 +393,18 @@ export class View3D {
 
   // 점 (m)이 화면의 어디에 보이는지 (px).
   project(point) {
-    const { right, up } = this.axesNow(), seen = point.map((value, axis) => value - this.target[axis]);
+    const { right, up } = this.axesNow, seen = point.map((value, axis) => value - this.target[axis]);
     return [this.width / 2 + dot(right, seen) * this.zoom, this.height / 2 - dot(up, seen) * this.zoom];
   }
 
   // 화면의 한 점 (px)을 지나는 점 (m). 화면에 수직인 방향의 자리는 정해지지 않는다.
   placeAt(x, y) {
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     return moved(moved(this.target, right, (x - this.width / 2) / this.zoom), up, (this.height / 2 - y) / this.zoom);
   }
 
   placeLabels() {
-    const { right, up, back } = this.axesNow();
+    const { right, up, back } = this.axesNow;
     for (const { point, element, direction, arrow, line, text, move } of this.labels) {
       const isBehind = Boolean(direction) && dot(direction, back) < 0;
       element.classList.toggle('behind', isBehind);
@@ -391,7 +428,7 @@ export class View3D {
 
   drawAxes() {
     this.axes.style.display = this.shown.axes ? '' : 'none';
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     this.axes.replaceChildren(...['x', 'y', 'z'].flatMap((name, axis) => {
       const [x, y] = [right[axis] * 24, -up[axis] * 24], color = ['#c0392b', '#2e8b57', '#2f6fd0'][axis];
       const add = (tag, settings, text = '') => {
@@ -433,15 +470,43 @@ export class View3D {
     this.events.hover?.(face);
   }
 
+  // 화면의 축으로 돌린다. 부품의 앞쪽이 끄는 쪽으로 따라온다. 위아래의 끝이 없어서 어느 방향으로든 계속 돈다.
   turn(across, down) {
     if (this.flat) return this.slide(across, down);
-    this.yaw -= across * 0.008;
-    this.pitch = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.pitch + down * 0.008));
+    const distance = Math.hypot(across, down);
+    if (distance === 0) return;
+    const { right, up } = this.axesNow;
+    // 부품은 끄는 방향에 수직인 화면 안의 축으로 돈다.
+    // 옆으로 끌면 화면의 위 방향, 아래로 끌면 화면의 오른쪽 방향이 축이다.
+    const axis = unit([
+      right[0] * down + up[0] * across,
+      right[1] * down + up[1] * across,
+      right[2] * down + up[2] * across,
+    ]);
+    // 부품은 그대로 두고 보는 축을 반대쪽으로 돌린다. 화면에는 부품이 도는 것으로 보인다.
+    this.turnAxes(axis, -distance * TURN_SPEED);
+  }
+
+  // 부품을 화면 안에서 시계 방향으로 angle (rad)만큼 돌린다. 축은 사용자 쪽 방향이다.
+  roll(angle) {
+    if (this.flat) return;
+    this.turnAxes(this.axesNow.back, angle);
+  }
+
+  // 보는 세 축을 axis를 중심으로 angle (rad)만큼 돌린다.
+  turnAxes(axis, angle) {
+    const turnedRight = rotated(this.axesNow.right, axis, angle);
+    const turnedUp = rotated(this.axesNow.up, axis, angle);
+    // 반올림 오차가 쌓이면 세 축이 비뚤어진다. 외적으로 다시 서로 수직이고 길이가 1인 축을 만든다.
+    const back = unit(cross(turnedRight, turnedUp));
+    const right = unit(cross(turnedUp, back));
+    const up = cross(back, right);
+    this.axesNow = { right, up, back };
     this.redraw();
   }
 
   slide(across, down) {
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     this.target = moved(moved(this.target, right, -across / this.zoom), up, down / this.zoom);
     this.redraw();
   }
@@ -460,6 +525,8 @@ export class View3D {
     const at = (event) => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
+      event.preventDefault(); // 브라우저의 글 고르기, 끌어 놓기, 가운데 단추 스크롤이 돌리기를 가로채지 않게 한다.
+      canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
       if (!pointers.size) travelled = 0;
       pointers.set(event.pointerId, at(event));
@@ -481,12 +548,15 @@ export class View3D {
       if (pointers.size === 2) {
         const other = [...pointers].find(([id]) => id !== event.pointerId)[1];
         const apart = (point) => Math.hypot(point[0] - other[0], point[1] - other[1]) || 1;
+        const tilt = (point) => Math.atan2(point[1] - other[1], point[0] - other[0]);
         this.slide(across / 2, down / 2);
+        this.roll(tilt(now) - tilt(before));
         this.zoomAt(apart(now) / apart(before), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
       } else if (grabbed === event.pointerId) {
         if (travelled > 4) this.flat?.drag(now, event);
       } else if (pointers.size === 1 && travelled > 4) {
-        if (event.buttons & 6 || event.shiftKey) this.slide(across, down);
+        if (event.buttons & 2 || event.shiftKey) this.slide(across, down);
+        else if (event.altKey || event.ctrlKey) this.roll(across * TURN_SPEED);
         else this.turn(across, down);
       }
       pointers.set(event.pointerId, now);
@@ -515,6 +585,7 @@ export class View3D {
       else return;
       event.preventDefault();
     });
+    canvas.addEventListener('mousedown', (event) => event.preventDefault());
     canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
     canvas.addEventListener('webglcontextrestored', () => { this.meshes = []; this.result = null; this.ramp = undefined; this.prepare(); this.events.restored?.(); });
   }

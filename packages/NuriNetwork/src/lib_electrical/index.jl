@@ -505,3 +505,9 @@ include("average_value_vsc.jl")
 include("case_registry_311x.jl")
 
 export HBridge, AverageValueVoltageSourceConverterThreePhase
+
+# 작업 311y: Synchronous Machine Round Rotor, Salient Pole, Model 1.0.
+include("synchronous_machines_wound.jl")
+include("case_registry_311y.jl")
+
+export SynchronousMachineRoundRotor, SynchronousMachineSalientPole, SynchronousMachineModel1
