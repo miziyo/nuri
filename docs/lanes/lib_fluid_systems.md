@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 86 |
+| 끝난 블록 | 87 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -118,6 +118,7 @@
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
+| 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
@@ -140,6 +141,11 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    IL·TL은 물만, 2P는 물 + 냉매 12종. 남은 것: R454B (CoolProp에 없음), 기름·글리콜·바닷물 (CoolProp 비압축 자료로 가능), Simscape 대조 스크립트.
    주의: 2P와 기체 포트 대류의 역류 문턱 유량이 커서 (2P q_rev, 기체 Mach_rev ρ a S) 작은 유량에서 전엔탈피가 섞인다.
    기준해는 그 섞임을 식에 넣거나 저장조 온도를 같게 둔다.
+509 접합부 (밸브 작업 폴더 스레드 담당, 2026-12-23): T-Junction (IL) 병합 (docs/tasks/509-fluid-junctions.md, 파일 fluid_junctions.jl).
+   원본 9개 모두 .sscp. PC 탐침 CSV benchmarks/data/probe_509_*.csv (T IL 4모델, 계단·증가, T TL·MA Custom, Y·Cross IL).
+   찾은 규칙: ρ̄ = 세 포트 밀도 평균, 손실 문턱 Re_c, 모드 문턱 Re_0, K는 τ 1차 필터, Crane 20/60 f_T, Constant = 국부 저항 셋.
+   다음 509b: T-Junction (TL, MA) (TL 탐침은 Simscape 기본 물 표라 Nuri 표로 다시 재야 정확), Rennels (흐름 비 포화 매끄럽게 하기 식 미확인).
+   509c: Y-Junction (Idelchik, B 공통 포트 두 모드), Cross-Junction (14 모드, 두 원소 계수).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
