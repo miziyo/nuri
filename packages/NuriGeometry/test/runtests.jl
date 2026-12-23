@@ -74,6 +74,13 @@ using NuriCore
         corner_overlap = joined(outer, box_triangle_mesh((0.9, 0.9, 0.9), (1, 1, 1)))
         touching = joined(outer, box_triangle_mesh((1.0, 0.0, 0.0), (1, 1, 1)))
         separate = joined(outer, box_triangle_mesh((1.3, 0.2, 0.0), (1, 1, 1)))
+        # 꼭짓점 번호 하나를 함께 쓰는 껍데기 두 개: 둘 다 바깥을 보는 것과 하나가 뒤집힌 것
+        function sharing_corner(first, second)
+            mesh = joined(first, second)
+            pair = findall(vertex -> all(isapprox.(vertex, 0.5; atol=1e-12)), mesh.vertices)
+            return TriangleMesh(mesh.vertices, [map(vertex -> vertex == pair[2] ? pair[1] : vertex, triangle) for triangle in mesh.triangles])
+        end
+        diagonal = box_triangle_mesh((1, 1, 1), (1, 1, 1))
         # 오목한 모서리와 꼭짓점이 있는 ㄱ자 기둥
         corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.3), (0.3, 0.3), (0.3, 1.0), (0.0, 1.0)]
         caps = [(1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 6)]
@@ -88,6 +95,8 @@ using NuriCore
         @test corner_overlap.normals === nothing
         @test touching.normals === nothing
         @test separate.normals !== nothing
+        @test sharing_corner(outer, diagonal).normals === nothing
+        @test sharing_corner(outer, flipped(diagonal)).normals === nothing
         @test flipped(outer).normals === nothing
         @test TriangleMesh(outer.vertices, outer.triangles[1:11]).normals === nothing
         for mesh in (outer, hollow, prism, overlapping, corner_overlap, touching, separate)

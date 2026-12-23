@@ -17,7 +17,7 @@ end
 corner_angle(a::Point3, b::Point3, c::Point3) = atan(norm3(cross3(sub3(b, a), sub3(c, a))), dot3(sub3(b, a), sub3(c, a)))
 
 # 법선으로 부호를 정할 수 있으면 `SurfaceNormals`, 아니면 `nothing`.
-# 모서리마다 삼각형 두 개가 서로 반대 방향으로 지나고 넓이가 0인 삼각형이 없어야 한다.
+# 모서리마다 삼각형 두 개가 서로 반대 방향으로 지나고, 꼭짓점마다 삼각형이 한 바퀴로 이어지고, 넓이가 0인 삼각형이 없어야 한다.
 function surface_normals(vertices::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
     owner = Dict{Tuple{Int, Int}, Int}()
     face = Vector{Point3}(undef, length(triangles))
@@ -43,9 +43,45 @@ function surface_normals(vertices::Vector{Point3}, triangles::Vector{NTuple{3, I
     if !all(edge -> haskey(owner, (edge[2], edge[1])), keys(owner))
         return nothing
     end
+    if !has_one_fan_per_vertex(triangles, owner, length(vertices))
+        return nothing
+    end
     edge = [ntuple(k -> add3(face[number], face[owner[(triangle[mod1(k + 1, 3)], triangle[k])]]), 3)
             for (number, triangle) in enumerate(triangles)]
     return SurfaceNormals(face, edge, vertex)
+end
+
+# 꼭짓점마다 둘레의 삼각형이 모서리를 거쳐 한 바퀴로 이어지는지. 두 껍데기가 꼭짓점 하나만 함께 쓰면 거짓이다.
+# `owner`는 방향이 있는 모서리 (a, b)를 가진 삼각형의 번호다.
+function has_one_fan_per_vertex(triangles, owner, vertex_count::Int)
+    around = zeros(Int, vertex_count)
+    for triangle in triangles, vertex in triangle
+        around[vertex] += 1
+    end
+    is_visited = falses(vertex_count)
+    for triangle in triangles, k in 1:3
+        vertex = triangle[k]
+        if is_visited[vertex]
+            continue
+        end
+        is_visited[vertex] = true
+        start = triangle[mod1(k + 1, 3)]
+        neighbor = start
+        visited = 0
+        while true
+            # 삼각형 (vertex, neighbor, third)에서 모서리 (vertex, third)를 넘어 다음 삼각형으로 간다.
+            current = triangles[owner[(vertex, neighbor)]]
+            neighbor = current[mod1(findfirst(==(vertex), current) + 2, 3)]
+            visited += 1
+            if neighbor == start
+                break
+            end
+        end
+        if visited != around[vertex]
+            return false
+        end
+    end
+    return true
 end
 
 # 두 점이 이 비율 × 표면 상자의 가장 긴 변보다 가까우면 닿은 것으로 본다.
@@ -72,7 +108,7 @@ end
 
 centroid_of(a::Point3, b::Point3, c::Point3) = scale3(add3(add3(a, b), c), 1 / 3)
 
-# 꼭짓점을 거쳐 이어진 껍데기마다 삼각형 번호 하나
+# 이어진 껍데기마다 삼각형 번호 하나. 꼭짓점마다 삼각형이 한 바퀴이므로 꼭짓점으로 이어지면 모서리로도 이어진다.
 function shell_representatives(vertices, triangles)
     parent = collect(eachindex(vertices))
     function root_of(vertex)
