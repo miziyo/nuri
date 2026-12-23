@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 147 |
+| 끝난 블록 | 159 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -120,6 +120,7 @@
 | 501n 3-Zone Pipe (2P) | 1 | 병합 | Simscape Z1 1.3e-5, 탐침 K1·G1·G2·E1·C1·W1·N1 1.8e-4 안, Z2 9.5e-3 (기체 영역이 생기는 순간) |
 | 505i SH Pumps and Motors (고정·가변 용량, 압력 보상, 원심, 제트, 사판, 포트판, 각 센서) | 10 | 병합 | 정적 탐침 1.2e-12, 동적 기록 9개 회로망 1e-8 (사판 4.9e-7) |
 | 505j SH 실린더 10종 (단동·복동, 회전, H-G, 단순, 쿠션, 마찰, 원심력), 축압기 2종, Reservoir | 13 | 병합 | 식 탐침 4.8e-14, 속도 강제 회로 3.6e-7, 동적 기록 9개 회로망 4.2e-7 |
+| 505k SH Low-Pressure 8종 (관 LP 5, 탱크 2, 수직관), Pipelines 3종 (관로 2, 회전 관), Hydraulic Fluid | 12 | PR | 식 탐침 5.4e-12, 동적 기록 8개 회로망 2.7e-8 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
@@ -151,8 +152,14 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-24, 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
-SH 남은 블록 (12종): Hydraulic Fluid (Hydraulic Utilities), Low-Pressure Blocks 8, Pipelines 3. 다음은 PC에 Low-Pressure 8종 탐침을 맡긴다.
+마지막 갱신: 2026-12-24, 505k SH 저압 블록 8종·관로 3종·Hydraulic Fluid (sh_low_pressure.jl, 식은 docs/tasks/505k와 PC 탐침 보고, Simscape 2.7e-8 안).
+SH (Hydraulics) 블록은 이것으로 모두 끝났다. 관 7종은 한 부품 `SHPipe{E}` (저항 관 N + 1개, 체적실 N개, 구간 관만 관성)이고 생성 함수로 나눈다.
+505k 주의: Hydraulic Fluid의 유체 24가지 물성 표는 MathWorks 자료라 저장소에 없다 (공개 저장소). `HydraulicFluidSH`는 ρ, ν, β를 사용자가 준다.
+PC MATLAB의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 표를 만든다 (local/에만 둔다). 공개 자료로 표를 새로 만들지는 사용자 결정 대기.
+505k 주의: 탱크 포트 유량은 국부 저항 식을 거꾸로 푼 닫힌 식 (`tank_port_pressure`)이다. 유량 식 q(p)로 두면 탱크와 유량 원천만 있는 회로에서 시작 Newton이 √ 꼴 때문에 오간다.
+505k에 없는 것: 탱크 표의 Simscape 기본 16점 (끝점만 앎, 표 방식은 사용자가 표를 줘야 함), fluid_level_check, 구간 4개 이상 관의 Simscape 기록.
+다음 할 일: 501k (관 쪽 미룬 선택지), PR #229 (PC 탐침 브랜치)를 가져올 파일이 더 없으면 닫기.
+그 전: 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
 505j 주의: 공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. Hard Stop이 경계 위 (시작 위치 0)에서 시작하면
 접촉 모드에서 벗어나지 못해 반대쪽 끝을 지나친다. SH는 작업 폴더 안 SHHardStop (벗어나는 감시 함수를 1e-12 늦춤)으로 우회했다.
 IL 작동기 (502)도 시작 위치 0이면 같을 수 있다 (공통 hard_stops.jl 또는 NuriODE를 고칠 때 전체 시험 2시간).

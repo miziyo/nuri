@@ -1,0 +1,6548 @@
+[
+ {
+  "name": "il_2way",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/2-Way Directional~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "TwoWayDirectionalValveIL(;maximum_area_m2=1e-4)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_3way",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/3-Way Directional~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "ThreeWayDirectionalValveIL(;maximum_area_m2=1e-4,offset_PA_m=5e-4,offset_AT_m=5e-4)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "il_4way2",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/4-Way 2-Position~Directional Valve~(IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayTwoPositionValveIL(;maximum_area_m2=1e-4,offset_PB_m=0,offset_AT_m=0)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "il_4way3",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/4-Way 3-Position~Directional Valve~(IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0085,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayThreePositionValveIL(;maximum_area_m2=1e-4,offset_PA_m=-2.5e-3,offset_PB_m=-2.5e-3,offset_AT_m=-2.5e-3,offset_BT_m=-2.5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "il_check",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/Check Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValveIL(;leakage_area_m2=1e-10)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_pilot_check",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/Pilot-Operated Check~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     80000.0,
+     140000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PilotOperatedCheckValveIL(;pilot_ratio=1)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "il_shuttle",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/Shuttle Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A1",
+    "as_signal": false,
+    "wave": [
+     70000.0,
+     140000.0,
+     1.9,
+     2.2
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "ShuttleValveIL()",
+  "nuri_ports": [
+   "A",
+   "A1",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "A1",
+   "B"
+  ]
+ },
+ {
+  "name": "il_solenoid",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/Solenoid Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "1",
+    "wave": [
+     1,
+     0.45,
+     1.3,
+     0.2
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "SolenoidValveIL(;maximum_area_m2=1e-4,opening_time_constant_s=0.05)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_ball",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Ball Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "rad",
+    "wave": [
+     1.0,
+     0.8,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "BallValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_gate",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Gate Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "GateValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_needle",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Needle Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "NeedleValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_poppet",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Poppet Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PoppetValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_cartridge",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Cartridge Valve~Insert (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     800000.0,
+     1400000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CartridgeValveInsertIL(;opening_dynamics=true)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "il_flow_control",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Pressure-Compensated~Flow Control Valve~(IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     1350000.0,
+     2250000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1950000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PressureCompensatedFlowControlValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_flow_control3",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Flow Control Valves/Pressure-Compensated~3-Way Flow Control~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     1350000.0,
+     2250000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1950000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "R",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1200000.0,
+     0.9,
+     0.1
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PressureCompensatedThreeWayFlowControlValveIL()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "R"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "R"
+  ]
+ },
+ {
+  "name": "il_orifice",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Orifices/Orifice (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeIL(;maximum_area_m2=1e-4)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_spool",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Orifices/Spool Orifice (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "SpoolOrificeIL(;hole_count=6)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_overlap",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Orifices/Variable Overlapping~Orifice (IL)",
+  "parameters": [
+   "diameter_case",
+   "5e-3"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "VariableOverlappingOrificeIL(;closed_position_m=-5e-3)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_annular",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Orifices/Annular Leakage (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "AnnularLeakageIL(;inner_diameter_m=2*9.8e-3,outer_diameter_m=2e-2,length_m=1e-3)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_counterbalance",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Pressure Control~Valves/Counterbalance Valve~(IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "L",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4800000.0,
+     1.1,
+     0.3
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CounterbalanceValveIL()",
+  "nuri_ports": [
+   "L",
+   "B",
+   "P"
+  ],
+  "outputs": [
+   "L",
+   "B",
+   "P"
+  ]
+ },
+ {
+  "name": "il_compensator",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure Compensator~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     80000.0,
+     140000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     50000.0,
+     120000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureCompensatorValveIL()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "il_relief",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure Relief~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValveIL()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_reducing3",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure-Reducing~3-Way Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingThreeWayValveIL()",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "il_reducing",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure-Reducing~Valve (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValveIL(;set_pressure_Pa=2e5)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "il_cartridge_actuator",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Valve Actuators &~Forces/Cartridge Valve~Actuator (IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     800000.0,
+     1400000.0,
+     2.3,
+     0.5
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "CartridgeValveActuatorIL()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "il_pilot_actuator",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Valve Actuators &~Forces/Pilot Valve Actuator~(IL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     400000.0,
+     700000.0,
+     2.3,
+     0.5
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "PilotValveActuatorIL()",
+  "nuri_ports": [
+   "X"
+  ],
+  "outputs": [
+   "X"
+  ]
+ },
+ {
+  "name": "il_mway",
+  "domain": "IL",
+  "block": "SimscapeFluids_lib/Isothermal Liquid/Valves & Orifices/Directional Control~Valves/M-Way N-Position~Directional Valve~(IL)",
+  "parameters": [
+   "num_ports",
+   "~Three",
+   "num_positions",
+   "~Three",
+   "spool_position_displacements",
+   "[-2, 0, 2]",
+   "num_orifices",
+   "~Two",
+   "OR1_ports",
+   "[1, 2]",
+   "OR1_open_pos",
+   "3",
+   "OR2_ports",
+   "[1, 3]",
+   "OR2_open_pos",
+   "1"
+  ],
+  "pressures": [
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0024,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "MWayNPositionValveIL(;maximum_area_m2=1e-4,port_count=3,maximum_opening_m=2e-4,paths=[(1,2,-0.8e-3,1.0),(1,3,-0.8e-3,-1.0)])",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_2way",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/2-Way Directional~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "TwoWayDirectionalValveH(;maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_3way",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/3-Way Directional~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "ThreeWayDirectionalValveH(;maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveH(;maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_A",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve A",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:A,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_B",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve B",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:B,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_C",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve C",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:C,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_D",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve D",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:D,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_E",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve E",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:E,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_F",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve F",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:F,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_G",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve G",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:G,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_H",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve H",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:H,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_K",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Directional~Valve K",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayDirectionalValveVariantH(;variant=:K,maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "h_4way_ideal",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/4-Way Ideal Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": true,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "",
+    "port": "0",
+    "as_signal": false,
+    "wave": [
+     0.0,
+     0.0,
+     1,
+     0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayIdealValveH(;maximum_opening_m=5e-3,leakage_area_m2=1e-15)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "0"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_6way",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/6-Way Directional~Valve A",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "C",
+    "as_signal": false,
+    "wave": [
+     1500000.0,
+     3300000.0000000005,
+     1.5,
+     0.9
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T1",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R4",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1800000.0,
+     0.7,
+     1.5
+    ]
+   },
+   {
+    "handle": "",
+    "port": "P2",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.009,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "SixWayDirectionalValveAH(;maximum_opening_m=5e-3,initial_opening_PA_m=-2.5e-3,initial_opening_PB_m=-2.5e-3,initial_opening_AT_m=-2.5e-3,initial_opening_BT_m=-2.5e-3,initial_opening_bypass_m=2.5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T",
+   "P2",
+   "C"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "C"
+  ]
+ },
+ {
+  "name": "h_cartridge",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/Cartridge Valve~Insert",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     800000.0,
+     1400000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CartridgeValveInsertH()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "h_cartridge_conical",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/Cartridge Valve~Insert with Conical~Seat",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     800000.0,
+     1400000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CartridgeValveInsertConicalH()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "h_check",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/Check Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_pilot_check",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/Pilot-Operated Check~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PilotOperatedCheckValveH()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "h_shuttle",
+  "domain": "H",
+  "block": "sh_lib/Valves/Directional Valves/Shuttle Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A1",
+    "as_signal": false,
+    "wave": [
+     70000.0,
+     140000.0,
+     1.9,
+     2.2
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "ShuttleValveH()",
+  "nuri_ports": [
+   "A",
+   "A1",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "A1",
+   "B"
+  ]
+ },
+ {
+  "name": "h_ball",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Ball Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "BallValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_gate",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Gate Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0.005,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "GateValveH(;orifice_diameter_m=0.01)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_needle",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Needle Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "NeedleValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_poppet",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Poppet Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PoppetValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_counterbalance",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Counterbalance Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "L",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4800000.0,
+     1.1,
+     0.3
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CounterbalanceValveH(;leakage_area_m2=1e-9)",
+  "nuri_ports": [
+   "L",
+   "B",
+   "P"
+  ],
+  "outputs": [
+   "L",
+   "B",
+   "P"
+  ]
+ },
+ {
+  "name": "h_flow_control",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Pressure-Compensated~Flow Control Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     1350000.0,
+     2250000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1950000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PressureCompensatedFlowControlValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_flow_control3",
+  "domain": "H",
+  "block": "sh_lib/Valves/Flow Control Valves/Pressure-Compensated~3-Way Flow Control~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     1350000.0,
+     2250000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1950000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "R",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1200000.0,
+     0.9,
+     0.1
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PressureCompensatedThreeWayFlowControlValveH(;leakage_area_m2=1e-9,discharge_coefficient=0.6)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "R"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "R"
+  ]
+ },
+ {
+  "name": "h_compensator",
+  "domain": "H",
+  "block": "sh_lib/Valves/Pressure Control~Valves/Pressure Compensator",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     3600000.0,
+     6000000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     3200000.0,
+     5600000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     2400000.0,
+     5200000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     2000000.0,
+     4800000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureCompensatorH()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "h_reducing3",
+  "domain": "H",
+  "block": "sh_lib/Valves/Pressure Control~Valves/Pressure Reducing~3-Way Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingThreeWayValveH()",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "h_reducing",
+  "domain": "H",
+  "block": "sh_lib/Valves/Pressure Control~Valves/Pressure Reducing~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2250000.0,
+     3750000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1500000.0,
+     3250000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_relief",
+  "domain": "H",
+  "block": "sh_lib/Valves/Pressure Control~Valves/Pressure Relief~Valve",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     3600000.0,
+     6000000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     2400000.0,
+     5200000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValveH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_actuator_da",
+  "domain": "H",
+  "block": "sh_lib/Valves/Valve Actuators/Hydraulic~Double-Acting Valve~Actuator",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     100000.0,
+     240000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "HydraulicDoubleActingValveActuator(;area_x_m2=2e-4,area_y_m2=2e-4,preload_N=0,preload_y_N=0,stiffness_N_m=1e4,stiffness_y_N_m=1e4)",
+  "nuri_ports": [
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "h_actuator_sa",
+  "domain": "H",
+  "block": "sh_lib/Valves/Valve Actuators/Hydraulic~Single-Acting Valve~Actuator",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     128000.0,
+     224000.0,
+     2.3,
+     0.5
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "HydraulicSingleActingValveActuator(;area_x_m2=2e-4,preload_N=20,stiffness_N_m=1e4)",
+  "nuri_ports": [
+   "X"
+  ],
+  "outputs": [
+   "X"
+  ]
+ },
+ {
+  "name": "h_cartridge_actuator4",
+  "domain": "H",
+  "block": "sh_lib/Valves/Valve Actuators/Hydraulic 4-Port~Cartridge Valve~Actuator",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "L4",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     100000.0,
+     240000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "HydraulicFourPortCartridgeValveActuator(;area_a_m2=3.3e-4,area_ratio=0.66,area_y_m2=1.65e-4,preload_N=26,stiffness_N_m=14e3,actuator_dynamics=true,time_constant_s=0.01)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "h_cartridge_actuator",
+  "domain": "H",
+  "block": "sh_lib/Valves/Valve Actuators/Hydraulic Cartridge~Valve Actuator",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [
+   {
+    "handle": "R1",
+    "unit": "m"
+   }
+  ],
+  "nuri": "HydraulicCartridgeValveActuator(;area_a_m2=3.3e-4,area_ratio=0.66,preload_N=26,stiffness_N_m=14e3,actuator_dynamics=true,time_constant_s=0.01)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "h_annular",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Annular Orifice",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0
+   }
+  ],
+  "positions": [],
+  "nuri": "AnnularOrificeH(;clearance_m=2e-4,length_m=3e-3)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_fixed",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Fixed Orifice",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "FixedOrificeH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_empirical",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Fixed Orifice~Empirical",
+  "parameters": [
+   "pressure_tab_unit",
+   "Pa",
+   "pressure_tab",
+   "[-4e6, -1e6, 0, 2e6, 5e6]",
+   "flow_rate_tab",
+   "[-2e-3, -9e-4, 0, 1.5e-3, 2.6e-3]"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "FixedOrificeEmpiricalH(;pressure_drop_table_Pa=[-4e6,-1e6,0,2e6,5e6],flow_table_m3_s=[-2e-3,-9e-4,0,1.5e-3,2.6e-3])",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_inertia",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Fixed Orifice with~Fluid Inertia",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "FixedOrificeWithFluidInertiaH(;discharge_coefficient=0.6)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_journal",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Journal Bearing~Pressure-Fed",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0
+   }
+  ],
+  "positions": [],
+  "nuri": "JournalBearingPressureFedH(;diameter_m=0.1,clearance_m=2e-4,length_m=0.05,groove_width_m=0)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_round_holes",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Orifice with~Variable Area Round~Holes",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeVariableAreaRoundHolesH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_slot",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Orifice with~Variable Area Slot",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeVariableAreaSlotH()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_variable",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Variable Orifice",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "VariableOrificeH(;maximum_opening_m=5e-3)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "h_between_holes",
+  "domain": "H",
+  "block": "sh_lib/Orifices/Variable Orifice~Between Round Holes",
+  "parameters": [
+   "d_case",
+   "0.005"
+  ],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "VariableOrificeBetweenRoundHolesH(;initial_opening_m=5e-3,discharge_coefficient=0.7)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_2way",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Directional Control~Valves/2-Way Directional~Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "1",
+    "wave": [
+     0.65,
+     0.5,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.005
+   }
+  ],
+  "positions": [],
+  "nuri": "TwoWayDirectionalValveG()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_3way",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Directional Control~Valves/3-Way Directional~Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     140000.0,
+     400000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     120000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "1",
+    "wave": [
+     1.2,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.005
+   }
+  ],
+  "positions": [],
+  "nuri": "ThreeWayDirectionalValveG()",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "g_4way3",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Directional Control~Valves/4-Way 3-Position~Directional Valve~(G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     140000.0,
+     400000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     120000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "1",
+    "wave": [
+     1.2,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.005
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayThreePositionValveG()",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "g_check",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Directional Control~Valves/Check Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValveG(;leakage_area_m2=1e-10)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_pilot_check",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Directional Control~Valves/Pilot-Operated Check~Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PilotOperatedCheckValveG(;pilot_ratio=1,maximum_opening_pressure_Pa=1e5)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "g_ball",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Flow Control Valves/Ball Valve (G)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "rad",
+    "wave": [
+     1.0,
+     0.8,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "BallValveG()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_gate",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Flow Control Valves/Gate Valve (G)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "1",
+    "wave": [
+     0.65,
+     0.5,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.01
+   }
+  ],
+  "positions": [],
+  "nuri": "GateValveG(;orifice_diameter_m=0.01)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_poppet",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Flow Control Valves/Poppet Valve (G)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "1",
+    "wave": [
+     0.65,
+     0.5,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.0025461409898236455
+   }
+  ],
+  "positions": [],
+  "nuri": "PoppetValveG(;poppet_geometry=:round_ball)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_orifice",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Orifice (G)",
+  "parameters": [
+   "orifice_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "1",
+    "wave": [
+     0.65,
+     0.5,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 0.005
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeG()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_reducing",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Pressure Control~Valves/Pressure Reducing~Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValveG(;pressure_range_Pa=1e5)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "g_relief",
+  "domain": "G",
+  "block": "SimscapeFluids_lib/Gas/Valves & Orifices/Pressure Control~Valves/Pressure Relief~Valve (G)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValveG()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_2way",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/2-Way Directional~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "TwoWayDirectionalValveMA()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_3way",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/3-Way Directional~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     140000.0,
+     400000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     120000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "ThreeWayDirectionalValveMA(;offset_PA_m=5e-4,offset_AT_m=5e-4)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "ma_4way2",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/4-Way 2-Position~Directional Valve~(MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     140000.0,
+     400000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     120000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayTwoPositionValveMA(;offset_PB_m=0,offset_AT_m=0)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "ma_4way3",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/4-Way 3-Position~Directional Valve~(MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     140000.0,
+     400000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     120000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0085,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayThreePositionValveMA(;offset_PA_m=-2.5e-3,offset_PB_m=-2.5e-3,offset_AT_m=-2.5e-3,offset_BT_m=-2.5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "ma_check",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/Check Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValveMA(;leakage_area_m2=1e-10)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_pilot_check",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Directional Control~Valves/Pilot-Operated Check~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PilotOperatedCheckValveMA(;pilot_ratio=1,maximum_opening_pressure_Pa=1e5)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "ma_ball",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Flow Control Valves/Ball Valve (MA)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "rad",
+    "wave": [
+     1.0,
+     0.8,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "BallValveMA()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_gate",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Flow Control Valves/Gate Valve (MA)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0.005,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "GateValveMA(;orifice_diameter_m=0.01)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_poppet",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Flow Control Valves/Poppet Valve (MA)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PoppetValveMA()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_orifice",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Orifice (MA)",
+  "parameters": [
+   "orifice_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeMA()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_compensator",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Pressure Control~Valves/Pressure Compensator~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     160000.0,
+     280000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     100000.0,
+     240000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureCompensatorValveMA()",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "ma_reducing",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Pressure Control~Valves/Pressure Reducing~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValveMA(;pressure_range_Pa=1e5)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "ma_relief",
+  "domain": "MA",
+  "block": "SimscapeFluids_lib/Moist Air/Valves & Orifices/Pressure Control~Valves/Pressure Relief~Valve (MA)",
+  "parameters": [
+   "valve_parameterization",
+   "~Area"
+  ],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValveMA()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_2way",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/2-Way Directional~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "TwoWayDirectionalValveTL(;pressure_recovery=false)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_3way",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/3-Way Directional~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "ThreeWayDirectionalValveTL(;pressure_recovery=false,offset_PA_m=5e-4,offset_AT_m=5e-4)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "T"
+  ]
+ },
+ {
+  "name": "tl_4way2",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/4-Way 2-Position~Directional Valve~(TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayTwoPositionValveTL(;pressure_recovery=false,offset_PB_m=0,offset_AT_m=0)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "tl_4way3",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/4-Way 3-Position~Directional Valve~(TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "R1",
+    "unit": "m",
+    "wave": [
+     0.0085,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayThreePositionValveTL(;pressure_recovery=false,offset_PA_m=-2.5e-3,offset_PB_m=-2.5e-3,offset_AT_m=-2.5e-3,offset_BT_m=-2.5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "tl_check",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/Check Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValveTL(;pressure_recovery=false,leakage_area_m2=1e-10,maximum_opening_pressure_Pa=2e4)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_pilot_check",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Directional Control~Valves/Pilot-Operated Check~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L2",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     80000.0,
+     140000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PilotOperatedCheckValveTL(;pilot_ratio=1,smoothing_factor=0)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X"
+  ]
+ },
+ {
+  "name": "tl_gate",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Flow Control Valves/Gate Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0.005,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "GateValveTL(;orifice_diameter_m=0.01,leakage_fraction=1e-10/(pi*0.01^2/4))",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_poppet",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Flow Control Valves/Poppet Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "PoppetValveTL(;poppet_geometry=:round_ball,leakage_fraction=1e-10/(pi*0.007^2/4))",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_orifice",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Orifice (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "OrificeTL(;pressure_recovery=false)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_counterbalance",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Pressure Control~Valves/Counterbalance Valve~(TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "L",
+    "as_signal": false,
+    "wave": [
+     2700000.0,
+     4800000.0,
+     1.1,
+     0.3
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     2100000.0,
+     6000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     1800000.0,
+     3900000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CounterbalanceValveTL(;pressure_recovery=false)",
+  "nuri_ports": [
+   "L",
+   "B",
+   "P"
+  ],
+  "outputs": [
+   "L",
+   "B",
+   "P"
+  ]
+ },
+ {
+  "name": "tl_compensator",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure Compensator~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     150000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "X",
+    "as_signal": false,
+    "wave": [
+     80000.0,
+     140000.0,
+     2.3,
+     0.5
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     60000.0,
+     130000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R3",
+    "port": "Y",
+    "as_signal": false,
+    "wave": [
+     50000.0,
+     120000.0,
+     2.9,
+     2
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureCompensatorValveTL(;pressure_recovery=false)",
+  "nuri_ports": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ],
+  "outputs": [
+   "A",
+   "B",
+   "X",
+   "Y"
+  ]
+ },
+ {
+  "name": "tl_reducing",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure Reducing~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     135000.0,
+     225000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     195000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValveTL(;pressure_recovery=false,pressure_range_Pa=1e4)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "tl_relief",
+  "domain": "TL",
+  "block": "SimscapeFluids_lib/Thermal Liquid/Valves & Orifices/Pressure Control~Valves/Pressure Relief~Valve (TL)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     135000.0,
+     225000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     90000.0,
+     195000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValveTL(;pressure_recovery=false,pressure_spec=:port_a,pressure_range_Pa=1.5e5)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "p2_4way2",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Directional Control~Valves/4-Way 2-Position~Directional Valve~(2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.006,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayTwoPositionValve2P(;offset_PB_m=0,offset_AT_m=0)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "p2_4way3",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Directional Control~Valves/4-Way 3-Position~Directional Valve~(2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L2",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "L3",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "P",
+    "as_signal": false,
+    "wave": [
+     700000.0,
+     2000000.0,
+     1.3,
+     0.7
+    ]
+   },
+   {
+    "handle": "R2",
+    "port": "T",
+    "as_signal": false,
+    "wave": [
+     300000.0,
+     600000.0,
+     0.7,
+     1.5
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L1",
+    "unit": "m",
+    "wave": [
+     0.0085,
+     0,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "FourWayThreePositionValve2P(;offset_PA_m=-2.5e-3,offset_PB_m=-2.5e-3,offset_AT_m=-2.5e-3,offset_BT_m=-2.5e-3)",
+  "nuri_ports": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ],
+  "outputs": [
+   "P",
+   "A",
+   "B",
+   "T"
+  ]
+ },
+ {
+  "name": "p2_check",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Directional Control~Valves/Check Valve (2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "CheckValve2P(;leakage_area_m2=1e-10)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "p2_orifice",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Orifice (2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     900000.0,
+     1500000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     600000.0,
+     1300000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [
+   {
+    "handle": "L2",
+    "unit": "m",
+    "wave": [
+     0.0032,
+     0.0025,
+     2.1,
+     0.4
+    ],
+    "nuri_scale": 1.0
+   }
+  ],
+  "positions": [],
+  "nuri": "Orifice2P()",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "p2_relief",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Pressure Control~Valves/Pressure Relief~Valve (2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReliefValve2P(;set_pressure_Pa=1e4)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "p2_reducing",
+  "domain": "P2",
+  "block": "SimscapeFluids_lib/Two-Phase Fluid/Valves & Orifices/Pressure Control~Valves/Pressure-Reducing~Valve (2P)",
+  "parameters": [],
+  "pressures": [
+   {
+    "handle": "L1",
+    "port": "A",
+    "as_signal": false,
+    "wave": [
+     180000.0,
+     300000.0,
+     1,
+     0
+    ]
+   },
+   {
+    "handle": "R1",
+    "port": "B",
+    "as_signal": false,
+    "wave": [
+     120000.0,
+     260000.0,
+     1.7,
+     1.0
+    ]
+   }
+  ],
+  "signals": [],
+  "positions": [],
+  "nuri": "PressureReducingValve2P(;pressure_range_Pa=1e5)",
+  "nuri_ports": [
+   "A",
+   "B"
+  ],
+  "outputs": [
+   "A",
+   "B"
+  ]
+ }
+]
