@@ -32,13 +32,14 @@ const TWO_PHASE_TURBOMACHINES_CASES = (
         bias=300.0, chamber_Pa=1.37e5, chamber_K=406.0))
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-# 측정값 (2026-12-23)의 4배를 유효숫자 한 자리로 올림했다.
-const TWO_PHASE_TURBOMACHINES_REFERENCE_LIMITS = (K1=((3e-5, 7e-6, 6e-8), (3e-5, 2e-7, 8e-9), (2e-4, 3e-7, 6e-9)),
-    K2=((2e-3, 8e-5, 3e-7), (9e-5, 2e-6, 4e-8), (1e-4, 2e-6, 2e-8)),
-    K3=((2e-3, 2e-5, 2e-7), (2e-5, 4e-8, 2e-9), (2e-6, 2e-7, 8e-9)))
+# 측정값 (2026-12-23, 블록 안 입구 상태와 압축기 지도·효율 꼴을 Simscape에 맞춘 뒤)의 4배를 유효숫자 한 자리로 올림했다.
 # K3은 출력 변동 폭이 작아 (거의 정상 상태) 상대 오차가 크게 보인다.
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 아직 없어 쓰이지 않는다. 기록이 오면 측정값의 4배로 정한다.
-const TWO_PHASE_TURBOMACHINES_SIMSCAPE_LIMITS = (K1=1.0, K2=1.0, K3=1.0)
+const TWO_PHASE_TURBOMACHINES_REFERENCE_LIMITS = (K1=((3e-5, 2e-5, 3e-7), (2e-4, 2e-7, 2e-8), (1e-4, 3e-7, 6e-9)),
+    K2=((5e-4, 6e-5, 3e-7), (6e-5, 1e-6, 1e-8), (8e-5, 3e-6, 3e-8)),
+    K3=((2e-3, 2e-5, 2e-7), (2e-5, 4e-8, 2e-9), (2e-6, 2e-7, 8e-9)))
+# Simscape 기록 (PC R2026a, PR 256)과 비교하는 한계 (rtol 1e-10, 세 풀이기 공통).
+# 측정 최대 K1 5.3e-8, K2 7.4e-8, K3 3.9e-8 (모두 DOPRI5, BDF·NDF는 5e-10~6e-9)의 4배를 올림했다.
+const TWO_PHASE_TURBOMACHINES_SIMSCAPE_LIMITS = (K1=3e-7, K2=3e-7, K3=2e-7)
 
 """
     build_two_phase_turbomachines_network(name="K1")

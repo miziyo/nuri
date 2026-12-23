@@ -102,6 +102,10 @@ end
     return two_phase_temperature(fluid, unorm, p)
 end
 
+# 블록 안 입구 상태 u_in [J/kg]의 시작값 (과열 증기). PC simlog (PR 256): 2P 터보 기계 식은 포트 A 절점 u가 아니라
+# 블록 안 입구 상태 u_in을 쓴다. u_in은 ht(u_in, p_A) + w = ht_I로 정해진다 (포트 A 대류 식만 절점 u를 쓴다).
+const TWO_PHASE_MACHINE_INLET_ENERGY_START = 2.7e6
+
 """
     Turbine2P(; nominal_mass_flow_kg_s=0.48, nominal_pressure_ratio=2, efficiency=0.8, mechanical_efficiency=0.9,
               reference_pressure_Pa=101325, reference_temperature_K=373.15, area_A_m2=0.01, area_B_m2=0.01)
@@ -109,7 +113,8 @@ end
 Simscape Turbine (2P), 해석 맵과 상수 효율. 포트는 (A 질량, A 에너지, B 질량, B 에너지, R, C)다
 (Simscape LConn [A R], RConn [B C]). 식은 PC 탐침 24점 (PR 242)으로 확인했다.
 
-- 보정 유량: ṁ_c = ṁ √(T_A / T_ref) / (p_A / p_ref), T_A는 포트 A 절점 (p_A, u_A)의 온도다.
+- 입구 상태: 기계 식은 블록 안 입구 상태 u_in을 쓴다 (내부 미지수, ht(u_in, p_A) + w = ht_I, PC simlog PR 256).
+- 보정 유량: ṁ_c = ṁ √(T_in / T_ref) / (p_A / p_ref), T_in은 (p_A, u_in)의 온도다.
 - 유량 지도: ṁ_c = ṁ_n u / ((u² + ε²)^(1/4) √u_n), u = 1 − r⁻², u_n = 1 − r_n⁻², r = p_A / p_B, ε = 1e-3
   (터빈 (G)와 같은 매끈하게 하기, 탐침 r = 1.02에서 1.7e-4 차이로 확인).
 - 일: w = η Δh_s (`two_phase_isentropic_total_work`, 팽창이라 음수). 에너지 Φ_A + Φ_B + ṁ w = 0.
@@ -159,18 +164,25 @@ end
 
 port_domains(::Turbine2P) = (TWO_PHASE_TWO_PORTS..., MechanicalRotational, MechanicalRotational)
 port_node_suffixes(::Turbine2P) = (TWO_PHASE_TWO_PORT_SUFFIXES..., "", "")
-component_internals(::Turbine2P) = 4
+component_internals(::Turbine2P) = 5
 is_linear(::Turbine2P) = false
 
-# 시작값: ṁ = 공칭 유량, ht_I는 2상 공통 시작값.
+# 시작값: ṁ = 공칭 유량, ht_I는 2상 공통 시작값, u_in은 과열 증기.
 function initial_internals(component::Turbine2P)
     start = two_phase_two_port_start(component.fluid)
     start[1] = component.nominal_mass_flow_kg_s
-    return start
+    return [start; TWO_PHASE_MACHINE_INLET_ENERGY_START]
+end
+
+# 2상 터보 기계 공통 Newton 걸음 한도: 두 포트 공통 한도에 입구 u_in (내부 미지수 inlet) 한도를 더한다.
+@inline function limit_two_phase_machine_step!(step, view, inlet)
+    limit_two_phase_two_port_step!(step, view)
+    clip_newton_step!(step, view.internals[inlet], TWO_PHASE_NEWTON_ENERGY_STEP_J_KG)
+    return nothing
 end
 
 function limit_newton_step!(component::Turbine2P, view, p, step)
-    limit_two_phase_two_port_step!(step, view)
+    limit_two_phase_machine_step!(step, view, 5)
     return nothing
 end
 
@@ -178,17 +190,17 @@ end
     fluid = component.fluid
     add_two_phase_two_port_flows!(residual, jacobian, view, point)
     columns = (port_node(view, 1), port_node(view, 2), port_node(view, 3), port_node(view, 4), view.internals[1],
-        view.internals[2], view.internals[3], view.internals[4], port_node(view, 5), port_node(view, 6))
+        view.internals[2], view.internals[3], view.internals[4], view.internals[5], port_node(view, 5), port_node(view, 6))
     variables = seed_duals((across(point, view, 1), across(point, view, 2), across(point, view, 3),
         across(point, view, 4), internal(point, view, 1), internal(point, view, 2), internal(point, view, 3),
-        internal(point, view, 4), across(point, view, 5), across(point, view, 6)))
+        internal(point, view, 4), internal(point, view, 5), across(point, view, 5), across(point, view, 6)))
     pressure_a = variables[1]
-    energy_a = variables[2]
+    energy_a = variables[9]
     pressure_b = variables[3]
     mass_flow = variables[5]
 
     # 식 1: (ṁ_c − ṁ_c(r)) / ṁ_n = 0.
-    temperature_a = two_phase_port_temperature(fluid, pressure_a, energy_a)
+    temperature_a = two_phase_port_temperature(fluid, pressure_a, energy_a)  # (p_A, u_in)
     corrected_flow = mass_flow * sqrt(temperature_a / component.reference_temperature_K) *
         component.reference_pressure_Pa / pressure_a
     u = 1 - (pressure_b / pressure_a)^2
@@ -200,14 +212,17 @@ end
         pressure_a, energy_a, pressure_b, mass_flow)
     fluid_power = mass_flow * work
     balance = variables[6] + variables[7] + fluid_power
-    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, energy_a, mass_flow, variables[6],
-        variables[8])
+    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, variables[2], mass_flow,
+        variables[6], variables[8])
     energy_port_b = two_phase_port_convection(fluid, component.area_b_m2, pressure_b, variables[4], -mass_flow,
         variables[7], variables[8])
-    stamp_dual_rows!(residual, jacobian, view.internals, columns, (flow_law, balance, energy_port_a, energy_port_b))
+    # 식 5: 블록 안 입구 상태 ht(u_in, p_A) + w − ht_I = 0.
+    inlet_law = two_phase_total_enthalpy(fluid, energy_a, pressure_a, mass_flow, component.area_a_m2) + work - variables[8]
+    stamp_dual_rows!(residual, jacobian, view.internals, columns,
+        (flow_law, balance, energy_port_a, energy_port_b, inlet_law))
 
     # 축: R이 받는 토크 τ (터빈이 축을 돌리면 음수), 케이스 C는 −τ.
-    speed = variables[9] - variables[10]
+    speed = variables[10] - variables[11]
     shaft_power = -component.mechanical_efficiency * fluid_power
     torque = -2 * shaft_power / (speed + sqrt(speed^2 + 4 * TURBINE_TORQUE_SPEED_RAD_S^2))
     for (port, flow) in ((5, torque), (6, -torque))
@@ -229,10 +244,12 @@ Simscape Positive-Displacement Compressor (2P), 배제 부피 지정, 해석 체
 포트는 (A 질량, A 에너지, B 질량, B 에너지, R, C)다 (Simscape LConn [A C], RConn [B R]).
 식은 PC 탐침 (PR 242, 배제 부피 ×100, 입구 1 MPa 520 K 과열 증기)으로 확인했다 (유량 2e-5, 출구 온도 0.05 K).
 
-- 유량: ṁ v_A = η_v V ω / (2π), v_A는 포트 A 절점 (p_A, u_A)의 비체적. r = p_B / p_A.
+- 입구 상태: 기계 식은 블록 안 입구 상태 u_in을 쓴다 (내부 미지수, ht(u_in, p_A) + w = ht_I, PC simlog PR 256).
+  아래 v_A, T_A는 (p_A, u_in)의 값이다.
+- 유량: ṁ v_A = η_v V ω / (2π). r = p_B / p_A.
 - 체적 효율: η_v = 1 + C − C r^(1/n), C = (1 − η_v,n) / (r_n^(1/n) − 1).
 - 출구 상태: T_2 = T_A r^((n−1)/n), u_2는 T(u_2, p_B) = T_2를 푸는 내부 미지수다.
-- 일: w = ht(u_2, p_B) − ht(u_A, p_A), ht = u + p v + (v ṁ / S)² / 2. 에너지 Φ_A + Φ_B + ṁ w = 0.
+- 일: w = ht(u_2, p_B) − ht(u_in, p_A), ht = u + p v + (v ṁ / S)² / 2. 에너지 Φ_A + Φ_B + ṁ w = 0.
 - 축: R이 받는 부하 토크 τ = n / (n − 1) η_v p_A V (r^((n−1)/n) − 1) / (2π η_m) (기체 (G)와 같은 꼴).
 없음: 공칭 유량으로 배제 부피 주기, 등엔트로피 모델, 표 효율, 증발·응축 온도 공칭 조건.
 """
@@ -274,7 +291,7 @@ end
 
 port_domains(::PositiveDisplacementCompressor2P) = (TWO_PHASE_TWO_PORTS..., MechanicalRotational, MechanicalRotational)
 port_node_suffixes(::PositiveDisplacementCompressor2P) = (TWO_PHASE_TWO_PORT_SUFFIXES..., "", "")
-component_internals(::PositiveDisplacementCompressor2P) = 5
+component_internals(::PositiveDisplacementCompressor2P) = 6
 is_linear(::PositiveDisplacementCompressor2P) = false
 
 # 출구 u_2의 시작값 [J/kg] (과열 증기). 2상 영역에서는 T(u, p)가 u에 따라 변하지 않아 온도 식이 특이해진다.
@@ -283,11 +300,11 @@ const POSITIVE_DISPLACEMENT_2P_OUTLET_ENERGY_START = 3e6
 # 시작값: 2상 공통 (ṁ = 0, ht_I), 출구 u_2는 과열 증기.
 function initial_internals(component::PositiveDisplacementCompressor2P)
     start = two_phase_two_port_start(component.fluid)
-    return [start; POSITIVE_DISPLACEMENT_2P_OUTLET_ENERGY_START]
+    return [start; POSITIVE_DISPLACEMENT_2P_OUTLET_ENERGY_START; TWO_PHASE_MACHINE_INLET_ENERGY_START]
 end
 
 function limit_newton_step!(component::PositiveDisplacementCompressor2P, view, p, step)
-    limit_two_phase_two_port_step!(step, view)
+    limit_two_phase_machine_step!(step, view, 6)
     return nothing
 end
 
@@ -295,17 +312,18 @@ end
     fluid = component.fluid
     add_two_phase_two_port_flows!(residual, jacobian, view, point)
     columns = (port_node(view, 1), port_node(view, 2), port_node(view, 3), port_node(view, 4), view.internals[1],
-        view.internals[2], view.internals[3], view.internals[4], view.internals[5], port_node(view, 5),
-        port_node(view, 6))
+        view.internals[2], view.internals[3], view.internals[4], view.internals[5], view.internals[6],
+        port_node(view, 5), port_node(view, 6))
     variables = seed_duals((across(point, view, 1), across(point, view, 2), across(point, view, 3),
         across(point, view, 4), internal(point, view, 1), internal(point, view, 2), internal(point, view, 3),
-        internal(point, view, 4), internal(point, view, 5), across(point, view, 5), across(point, view, 6)))
+        internal(point, view, 4), internal(point, view, 5), internal(point, view, 6), across(point, view, 5),
+        across(point, view, 6)))
     pressure_a = variables[1]
-    energy_a = variables[2]
+    energy_a = variables[10]
     pressure_b = variables[3]
     mass_flow = variables[5]
     outlet_energy = variables[9]
-    speed = variables[10] - variables[11]
+    speed = variables[11] - variables[12]
 
     unorm_a, _, _ = two_phase_normalized_energy(fluid, energy_a, pressure_a)
     volume_a = two_phase_specific_volume(fluid, unorm_a, pressure_a)
@@ -330,12 +348,14 @@ end
     outlet_total = outlet_energy + pressure_b * volume_2 + (mass_flow * volume_2 / component.area_b_m2)^2 / 2
     fluid_power = mass_flow * (outlet_total - inlet_total)
     balance = variables[6] + variables[7] + fluid_power
-    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, energy_a, mass_flow, variables[6],
-        variables[8])
+    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, variables[2], mass_flow,
+        variables[6], variables[8])
     energy_port_b = two_phase_port_convection(fluid, component.area_b_m2, pressure_b, variables[4], -mass_flow,
         variables[7], variables[8])
+    # 식 6: 블록 안 입구 상태 ht(u_in, p_A) + w − ht_I = 0 (w = outlet_total − inlet_total).
+    inlet_law = outlet_total - variables[8]
     stamp_dual_rows!(residual, jacobian, view.internals, columns,
-        (flow_law, balance, energy_port_a, energy_port_b, temperature_law))
+        (flow_law, balance, energy_port_a, energy_port_b, temperature_law, inlet_law))
 
     # 축: R이 받는 부하 토크, 케이스 C는 반대.
     torque = exponent / (exponent - 1) * volumetric_efficiency * pressure_a * displacement * (compression - 1) /
@@ -350,6 +370,59 @@ end
     return nothing
 end
 
+# 2P 압축기 지도의 속도 매끈하게 하기 폭 ε (PC 탐침 PR 256).
+const TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING = 0.01
+
+# P(Ñ, n) = Ñ (Ñ² + ε²)^((n − 1)/2): Ñ^n을 Ñ = 0 근처에서 매끈하게 한 것 (PC 탐침 PR 256).
+@inline two_phase_compressor_speed_power(speed, exponent) =
+    speed * (speed^2 + TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING^2)^((exponent - 1) / 2)
+
+"""
+    two_phase_compressor_map_pressure(compressor, normalized_speed, normalized_flow)
+
+2P 압축기 속도선 p̃ = P(Ñ, a b) + 2 Ñ_e k ln z, z = 1 − (m̃ − P(Ñ, b)) / k다.
+P(Ñ, n) = Ñ (Ñ² + 0.01²)^((n − 1)/2), 기울기의 Ñ_e = √(Ñ² + 0.01²)다 (PC 탐침 PR 256, 160점 5e-12).
+초크 너머 (z < 1e-3)는 기체 압축기처럼 ln z를 접선으로 늘인다.
+"""
+@inline function two_phase_compressor_map_pressure(compressor::CompressorG, normalized_speed, normalized_flow)
+    smoothed_speed = sqrt(normalized_speed^2 + TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING^2)
+    spread = compressor.speed_line_spread
+    roundness = compressor.speed_line_roundness
+    spine = two_phase_compressor_speed_power(normalized_speed, compressor.spine_shape * spread)
+    log_argument = 1 - (normalized_flow - two_phase_compressor_speed_power(normalized_speed, spread)) / roundness
+    smallest = COMPRESSOR_CHOKE_LOG_FLOOR
+    log_value = dual_value(log_argument) > smallest ? log(log_argument) :
+                log(smallest) + (log_argument - smallest) / smallest
+    return spine + 2 * smoothed_speed * roundness * log_value
+end
+
+"""
+    two_phase_compressor_efficiency(compressor, normalized_flow, normalized_pressure)
+
+2P 압축기 등엔트로피 효율이다. 해석식 η = η_max (1 − C|X|^c − D|m̃/m̃₀ − 1|^d) ≥ η_min,
+X = p̃ / ((m̃ + 0.01) (m̃² + 0.01²)^((e − 2)/2)) − m̃, e = a + Δa (PC 탐침 PR 256, 41점 2e-15).
+m̃ ≤ 0이면 η_min이다.
+"""
+@inline function two_phase_compressor_efficiency(compressor::CompressorG, normalized_flow, normalized_pressure)
+    if !compressor.analytical_efficiency
+        return one(normalized_flow) * compressor.efficiency
+    end
+    if dual_value(normalized_flow) <= 0
+        return one(normalized_flow) * compressor.minimum_efficiency
+    end
+    smoothing = TWO_PHASE_COMPRESSOR_SPEED_SMOOTHING
+    denominator = (normalized_flow + smoothing) *
+                  (normalized_flow^2 + smoothing^2)^((compressor.efficiency_exponent - 2) / 2)
+    offset = normalized_pressure / denominator - normalized_flow
+    along = normalized_flow / compressor.best_mass_flow - 1
+    value = compressor.maximum_efficiency * (1 - compressor.orthogonal_gradient * abs(offset)^compressor.orthogonal_flatness -
+                                             compressor.spine_gradient * abs(along)^compressor.spine_flatness)
+    if dual_value(value) < compressor.minimum_efficiency
+        return one(normalized_flow) * compressor.minimum_efficiency
+    end
+    return value
+end
+
 """
     Compressor2P(; design_speed_rpm=25000, design_pressure_ratio=2.2, design_mass_flow_kg_s=0.2,
                  efficiency_spec=:analytical, efficiency=0.8, maximum_efficiency=0.887, minimum_efficiency=0.5,
@@ -359,14 +432,15 @@ end
                  reference_temperature_K=373.15, mechanical_efficiency=0.9, area_A_m2=0.01, area_B_m2=0.01)
 
 Simscape Compressor (2P), 해석 지도. 포트는 (A 질량, A 에너지, B 질량, B 에너지, R, C)다
-(Simscape LConn [A C], RConn [B R]). 지도와 효율 식은 [`CompressorG`](@ref)와 같다 (같은 함수를 부른다).
-PC 탐침 (PR 242, 130점 중 초크 밖)에서 지도 p̃ 잔차 3e-4, 효율 1e-4로 맞았다.
+(Simscape LConn [A C], RConn [B R]). 매개변수는 [`CompressorG`](@ref)와 같다.
+지도와 효율 식은 PC Simscape 탐침 (PR 256)에서 찾은 꼴이다 (`two_phase_compressor_map_pressure`,
+`two_phase_compressor_efficiency`: 탐침 160점 유량 잔차 5e-12, 41점 효율 2e-15).
 
-- 보정값: T_A는 포트 A 절점 (p_A, u_A)의 온도, ṁ_c = ṁ √(T_A / T_ref) p_ref / p_A, N_c = N / √(T_A / T_ref).
-  (Simscape 블록 안 입구 온도는 절점보다 0.0005~0.05 K 낮다. 이 차이가 보정 유량 9e-5를 남긴다.)
+- 입구 상태: 기계 식은 블록 안 입구 상태 u_in을 쓴다 (내부 미지수, ht(u_in, p_A) + w = ht_I, PC simlog PR 256).
+- 보정값: T_in은 (p_A, u_in)의 온도, ṁ_c = ṁ √(T_in / T_ref) p_ref / p_A, N_c = N / √(T_in / T_ref).
 - 일: w = Δh_s / η (`two_phase_isentropic_total_work`). 에너지 Φ_A + Φ_B + ṁ w = 0.
 - 축: τ = ṁ w / (η_m ω), N_c < 0.03 N_D이면 τ = 0.
-없음: 표 지도, 서지 검사, 증기 검사. 초크 너머 (지도에서 유량이 더 늘지 않는 곳)는 탐침과 다르다.
+없음: 표 지도, 서지 검사, 증기 검사.
 """
 struct Compressor2P <: Component
     map::CompressorG
@@ -394,18 +468,18 @@ end
 
 port_domains(::Compressor2P) = (TWO_PHASE_TWO_PORTS..., MechanicalRotational, MechanicalRotational)
 port_node_suffixes(::Compressor2P) = (TWO_PHASE_TWO_PORT_SUFFIXES..., "", "")
-component_internals(::Compressor2P) = 4
+component_internals(::Compressor2P) = 5
 is_linear(::Compressor2P) = false
 
 # 시작값: ṁ = 설계 유량.
 function initial_internals(component::Compressor2P)
     start = two_phase_two_port_start(component.fluid)
     start[1] = component.map.design_mass_flow_kg_s
-    return start
+    return [start; TWO_PHASE_MACHINE_INLET_ENERGY_START]
 end
 
 function limit_newton_step!(component::Compressor2P, view, p, step)
-    limit_two_phase_two_port_step!(step, view)
+    limit_two_phase_machine_step!(step, view, 5)
     return nothing
 end
 
@@ -414,34 +488,37 @@ end
     map = component.map
     add_two_phase_two_port_flows!(residual, jacobian, view, point)
     columns = (port_node(view, 1), port_node(view, 2), port_node(view, 3), port_node(view, 4), view.internals[1],
-        view.internals[2], view.internals[3], view.internals[4], port_node(view, 5), port_node(view, 6))
+        view.internals[2], view.internals[3], view.internals[4], view.internals[5], port_node(view, 5), port_node(view, 6))
     variables = seed_duals((across(point, view, 1), across(point, view, 2), across(point, view, 3),
         across(point, view, 4), internal(point, view, 1), internal(point, view, 2), internal(point, view, 3),
-        internal(point, view, 4), across(point, view, 5), across(point, view, 6)))
+        internal(point, view, 4), internal(point, view, 5), across(point, view, 5), across(point, view, 6)))
     pressure_a = variables[1]
-    energy_a = variables[2]
+    energy_a = variables[9]
     pressure_b = variables[3]
     mass_flow = variables[5]
-    speed = variables[9] - variables[10]
+    speed = variables[10] - variables[11]
 
     # 식 1: p̃ − p̃(m̃, Ñ).
     temperature_ratio = sqrt(two_phase_port_temperature(fluid, pressure_a, energy_a) / map.reference_temperature_K)
     normalized_speed = speed / temperature_ratio / map.design_speed_rad_s
     normalized_flow = mass_flow * temperature_ratio * map.reference_pressure_Pa / pressure_a / map.design_mass_flow_kg_s
     normalized_pressure = (pressure_b / pressure_a - 1) / (map.design_pressure_ratio - 1)
-    flow_law = normalized_pressure - compressor_map_pressure(map, normalized_speed, normalized_flow)
+    flow_law = normalized_pressure - two_phase_compressor_map_pressure(map, normalized_speed, normalized_flow)
 
     # 식 2–4: w = Δh_s / η, 에너지 수지, 포트 대류.
-    efficiency = compressor_efficiency(map, normalized_flow, normalized_pressure)
+    efficiency = two_phase_compressor_efficiency(map, normalized_flow, normalized_pressure)
     work = two_phase_isentropic_total_work(fluid, component.area_a_m2, component.area_b_m2, pressure_a, energy_a,
         pressure_b, mass_flow) / efficiency
     fluid_power = mass_flow * work
     balance = variables[6] + variables[7] + fluid_power
-    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, energy_a, mass_flow, variables[6],
-        variables[8])
+    energy_port_a = two_phase_port_convection(fluid, component.area_a_m2, pressure_a, variables[2], mass_flow,
+        variables[6], variables[8])
     energy_port_b = two_phase_port_convection(fluid, component.area_b_m2, pressure_b, variables[4], -mass_flow,
         variables[7], variables[8])
-    stamp_dual_rows!(residual, jacobian, view.internals, columns, (flow_law, balance, energy_port_a, energy_port_b))
+    # 식 5: 블록 안 입구 상태 ht(u_in, p_A) + w − ht_I = 0.
+    inlet_law = two_phase_total_enthalpy(fluid, energy_a, pressure_a, mass_flow, component.area_a_m2) + work - variables[8]
+    stamp_dual_rows!(residual, jacobian, view.internals, columns,
+        (flow_law, balance, energy_port_a, energy_port_b, inlet_law))
 
     # 축: R이 받는 부하 토크, 케이스 C는 반대.
     torque = zero(fluid_power)

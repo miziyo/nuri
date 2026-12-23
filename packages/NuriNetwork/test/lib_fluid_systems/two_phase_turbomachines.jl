@@ -28,8 +28,20 @@ function two_phase_machine_jacobian_mismatches(component, z)
         difference_jacobian[:, k] = (residual_plus - residual_minus) / (2h)
     end
     row_scale = maximum(abs.(difference_jacobian), dims=2)
-    allowed = 1e-5 .* (abs.(difference_jacobian) .+ 1e-3 .* row_scale) .+ 1e-6 .* row_scale
+    # 차분 반올림 잡음: 행은 크기 max|z| (J/kg, Pa)인 항의 차이라 h가 작은 열 (ṁ)에서 잡음 ≈ ε max|z| / h다.
+    steps = [1e-7 * max(1.0, abs(value)) for value in z]
+    noise = 4e-16 * maximum(abs, z) ./ (2 .* steps')
+    allowed = 1e-5 .* (abs.(difference_jacobian) .+ 1e-3 .* row_scale) .+ 1e-6 .* row_scale .+ noise
     return findall(abs.(jacobian - difference_jacobian) .> allowed)
+end
+
+# 탐침 점에서 ht_I (포트 B 대류 행 10)와 블록 안 상태 (u_2, u_in)를 Newton으로 푼다. 행과 열 번호는 같다.
+function solve_machine_internals!(component, z, indices)
+    for _ in 1:40
+        residual, jacobian = two_phase_machine_residual(component, z)
+        z[indices] -= jacobian[indices, indices] \ residual[indices]
+    end
+    return two_phase_machine_residual(component, z)[1]
 end
 
 # PC Simscape 탐침 기록 (PR 242)을 열 이름 → 값 벡터로 읽는다.
@@ -57,7 +69,9 @@ probe_510_ports(d, i) = [d["A_p_[Pa]"][i], 1e3 * d["A_u_[kJ/kg]"][i], d["B_p_[Pa
             @test NuriNetwork.port_domains(component) == (TwoPhase, TwoPhaseEnergy, TwoPhase, TwoPhaseEnergy,
                 MechanicalRotational, MechanicalRotational)
         end
-        @test NuriNetwork.component_internals(PositiveDisplacementCompressor2P()) == 5
+        @test NuriNetwork.component_internals(PositiveDisplacementCompressor2P()) == 6
+        @test NuriNetwork.component_internals(Turbine2P()) == 5
+        @test NuriNetwork.component_internals(Compressor2P()) == 5
         @test NuriNetwork.initial_internals(Turbine2P())[1] == 0.48
         @test NuriNetwork.initial_internals(Compressor2P())[1] == 0.2
     end
@@ -81,17 +95,18 @@ probe_510_ports(d, i) = [d["A_p_[Pa]"][i], 1e3 * d["A_u_[kJ/kg]"][i], d["B_p_[Pa
         for name in ("turbine_default", "turbine_low")
             d = read_probe_510(name)
             for i in eachindex(d["mdot_A_[kg/s]"])
-                z = [probe_510_ports(d, i); d["mdot_A_[kg/s]"][i]; d["Phi_A_[W]"][i]; d["Phi_B_[W]"][i]; 2.6e6]
-                residual, _ = two_phase_machine_residual(Turbine2P(), z)
+                z = [probe_510_ports(d, i); d["mdot_A_[kg/s]"][i]; d["Phi_A_[W]"][i]; d["Phi_B_[W]"][i]; 2.6e6;
+                    1e3 * d["A_u_[kJ/kg]"][i]]
+                residual = solve_machine_internals!(Turbine2P(), z, [10, 11])
                 worst[1] = max(worst[1], abs(residual[7]))
                 worst[2] = max(worst[2], abs(residual[8]) / d["fluid_power_[W]"][i])
                 worst[3] = max(worst[3], abs(abs(residual[5]) - d["torque_[N*m]"][i]) / d["torque_[N*m]"][i])
             end
         end
-        # 측정 (2026-12-23): 유량 1.2e-7, 일률 1.5e-6, 토크 1.5e-6.
-        @test worst[1] < 5e-7
-        @test worst[2] < 6e-6
-        @test worst[3] < 6e-6
+        # 측정 (2026-12-23, 블록 안 입구 상태 u_in을 푼 뒤): 유량 1.0e-15, 일률 7.0e-13, 토크 5.3e-13.
+        @test worst[1] < 5e-15
+        @test worst[2] < 3e-12
+        @test worst[3] < 3e-12
     end
 
     @testset "4. 용적형 압축기 (2P): 탐침 20점" begin
@@ -101,26 +116,21 @@ probe_510_ports(d, i) = [d["A_p_[Pa]"][i], 1e3 * d["A_u_[kJ/kg]"][i], d["B_p_[Pa
         worst = zeros(3)
         for i in eachindex(d["mdot_A_[kg/s]"])
             z = [probe_510_ports(d, i); d["mdot_A_[kg/s]"][i]; d["Phi_A_[W]"][i]; d["Phi_B_[W]"][i]; 3e6;
-                1e3 * d["B_u_[kJ/kg]"][i]]
-            # 출구 u_2는 온도 식 (행 11)만 Newton으로 푼다.
-            for _ in 1:30
-                residual, jacobian = two_phase_machine_residual(component, z)
-                z[11] -= residual[11] / jacobian[11, 11]
-            end
-            residual, _ = two_phase_machine_residual(component, z)
-            unorm_a, _, _ = NuriNetwork.two_phase_normalized_energy(fluid, z[2], z[1])
+                1e3 * d["B_u_[kJ/kg]"][i]; 1e3 * d["A_u_[kJ/kg]"][i]]
+            residual = solve_machine_internals!(component, z, [10, 11, 12])
+            unorm_a, _, _ = NuriNetwork.two_phase_normalized_energy(fluid, z[12], z[1])
             volume_a = NuriNetwork.two_phase_specific_volume(fluid, unorm_a, z[1])
             worst[1] = max(worst[1], abs(residual[7]) * 130e-4 / (d["mdot_A_[kg/s]"][i] * volume_a))
             worst[2] = max(worst[2], abs(residual[8]) / d["fluid_power_[W]"][i])
             worst[3] = max(worst[3], abs(residual[5] - d["torque_[N*m]"][i]) / d["torque_[N*m]"][i])
         end
-        # 측정 (2026-12-23): 유량 2.0e-5, 일률 3.1e-5, 토크 1e-15.
-        @test worst[1] < 9e-5
-        @test worst[2] < 2e-4
-        @test worst[3] < 1e-12
+        # 측정 (2026-12-23, 블록 안 입구 상태 u_in을 푼 뒤): 유량 1.1e-15, 일률 1.8e-14, 토크 7.9e-16.
+        @test worst[1] < 5e-15
+        @test worst[2] < 8e-14
+        @test worst[3] < 4e-15
     end
 
-    @testset "5. 압축기 (2P): 탐침 (초크 밖)" begin
+    @testset "5. 압축기 (2P): 탐침" begin
         worst = zeros(2)
         for (name, kwargs) in (("compressor_default", (;)), ("compressor_efficiency", (efficiency_spec=:constant,)),
                 ("compressor_hot", (;)))
@@ -131,9 +141,10 @@ probe_510_ports(d, i) = [d["A_p_[Pa]"][i], 1e3 * d["A_u_[kJ/kg]"][i], d["B_p_[Pa
                 if d["mdot_A_[kg/s]"][i] < 0.02
                     continue
                 end
-                z = [probe_510_ports(d, i); d["mdot_A_[kg/s]"][i]; d["Phi_A_[W]"][i]; d["Phi_B_[W]"][i]; 3e6]
-                residual, _ = two_phase_machine_residual(component, z)
-                # 초크 너머 (지도 잔차가 큰 점)는 뺀다.
+                z = [probe_510_ports(d, i); d["mdot_A_[kg/s]"][i]; d["Phi_A_[W]"][i]; d["Phi_B_[W]"][i]; 3e6;
+                    1e3 * d["A_u_[kJ/kg]"][i]]
+                residual = solve_machine_internals!(component, z, [10, 11])
+                # 초크 너머 (지도 잔차가 큰 점)는 뺀다. Simscape의 초크 처리는 아직 모른다.
                 if abs(residual[7]) > 1e-3
                     continue
                 end
@@ -141,17 +152,17 @@ probe_510_ports(d, i) = [d["A_p_[Pa]"][i], 1e3 * d["A_u_[kJ/kg]"][i], d["B_p_[Pa
                 worst[2] = max(worst[2], abs(abs(residual[5]) - abs(d["torque_[N*m]"][i])) / abs(d["torque_[N*m]"][i]))
             end
         end
-        # 측정 (2026-12-23): 지도 p̃ 9.0e-4 (거르는 문턱 1e-3 안), 토크 6.7e-4.
-        @test worst[1] < 1e-3
-        @test worst[2] < 3e-3
+        # 측정 (2026-12-23, u_in과 PR 256 지도·효율 꼴): 지도 p̃ 2.2e-5, 토크 3.0e-12.
+        @test worst[1] < 9e-5
+        @test worst[2] < 2e-11
     end
 
     @testset "6. 야코비안" begin
-        turbine_z = [4e5, 2.69e6, 2e5, 2.6e6, 300.0, 0.0, 1.6, 4.8e6, -4.6e6, 2.95e6]
+        turbine_z = [4e5, 2.69e6, 2e5, 2.6e6, 300.0, 0.0, 1.6, 4.8e6, -4.6e6, 2.95e6, 2.69e6]
         @test isempty(two_phase_machine_jacobian_mismatches(Turbine2P(), turbine_z))
-        displacement_z = [1e6, 2.7e6, 2e6, 2.8e6, 150.0, 0.0, 0.013, 3.8e4, -4e4, 3.05e6, 2.8e6]
+        displacement_z = [1e6, 2.7e6, 2e6, 2.8e6, 150.0, 0.0, 0.013, 3.8e4, -4e4, 3.05e6, 2.8e6, 2.7e6]
         @test isempty(two_phase_machine_jacobian_mismatches(PositiveDisplacementCompressor2P(), displacement_z))
-        compressor_z = [2e5, 2.62e6, 2.8e5, 2.68e6, 2500.0, 0.0, 0.18, 5.1e5, -5.2e5, 2.9e6]
+        compressor_z = [2e5, 2.62e6, 2.8e5, 2.68e6, 2500.0, 0.0, 0.18, 5.1e5, -5.2e5, 2.9e6, 2.62e6]
         @test isempty(two_phase_machine_jacobian_mismatches(Compressor2P(), compressor_z))
     end
 
