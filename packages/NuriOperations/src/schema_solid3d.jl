@@ -1,0 +1,166 @@
+# 구조 해석 (정적, 고유 진동, 흔들림, 접촉)의 케이스 키.
+
+const SOLID_FACES = ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]
+
+solid_selector_keys() = [
+    faces_key(),
+    choice("face", SOLID_FACES, "형상을 감싼 상자의 면에 닿은 표면"),
+    choice("axis", ["x", "y", "z"], "면을 자르는 축. `value`와 함께 쓴다"),
+    number("value", "m", "그 축의 좌표"),
+    vector3("region_min", "m", "면에서 쓸 구역의 작은 쪽 꼭짓점 (`face`나 `axis`와 함께)"),
+    vector3("region_max", "m", "면에서 쓸 구역의 큰 쪽 꼭짓점"),
+    key("part", :string, "부품 이름 (부품이 여럿일 때)"),
+]
+
+const SOLID_SELECTOR_NEEDS = ["axis" => ["value"], "value" => ["axis"], "region_min" => ["region_max"], "region_max" => ["region_min"]]
+
+solid_material_key(; density_required=false, required=true) = table("material", [
+    number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
+    number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
+    number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력이나 진동에 필요)"; required=required && density_required, positive=true),
+], "재료"; required=required)
+
+solid_mesh_key(text="격자. 비워 두면 툴이 정한다") = table("mesh", [
+    number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
+    key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
+    key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
+    key("stress_refinement", :bool, "정적 해석에서만 켤 수 있다. 여기서는 false나 \"auto\"만 쓴다"; auto=true, default="auto"),
+], text)
+
+refined_mesh_key() = table("mesh", [
+    number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
+    key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
+    key("stress_refinement", :bool, "최대 응력 근처를 나눠 다시 푼다. 자동: 요소 크기가 자동이면 켠다"; auto=true, default="auto"),
+    number("stress_tolerance", "", "최대 응력이 이 비율보다 적게 바뀌면 멈춘다"; default=0.03, positive=true),
+    key("max_refinements", :integer, "나누는 횟수의 한도"; default=4),
+    key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
+    number("singular_distance", "m", "응력이 끝없이 커지는 자리에서 뺄 거리"; auto=true, default="auto", positive=true),
+], "격자. 비워 두면 툴이 정한다")
+
+solid_fixed_key() = tables("fixed", [
+    solid_selector_keys();
+    key("components", :strings, "묶을 방향"; default=["x", "y", "z"], choices=["x", "y", "z"]);
+    vector3("displacement", "m", "묶은 방향의 정해진 변위"; default=[0.0, 0.0, 0.0])
+], "고정한 면"; exactly_one=[["faces", "face", "axis"]], needs=SOLID_SELECTOR_NEEDS)
+
+function solid_load_key(; with_steady=false)
+    keys = [
+        solid_selector_keys();
+        vector3("force", "N", "면 전체에 고르게 주는 힘");
+        vector3("traction", "Pa", "면적당 힘");
+        number("pressure", "Pa", "누르는 압력. 음수면 당긴다")
+    ]
+    if with_steady
+        push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 하중"; default=false))
+    end
+    return tables("load", keys, "하중"; exactly_one=[["faces", "face", "axis"], ["force", "traction", "pressure"]], needs=SOLID_SELECTOR_NEEDS)
+end
+
+function solid_body_key(; with_steady=false)
+    keys = [vector3("gravity", "m/s²", "중력 가속도"; default=[0.0, 0.0, 0.0])]
+    if with_steady
+        push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 중력"; default=false))
+    end
+    return table("body", keys, "몸 전체에 주는 힘")
+end
+
+solid_goal_key() = table("goal", [
+    choice("type", ["displacement", "stress_pnorm"], "관심 값의 종류"; default="displacement"),
+    region_key("값을 재는 구역"; required=true),
+    key("name", :string, "이름"),
+    vector3("direction", "", "변위를 재는 방향"),
+    number("exponent", "", "응력 평균의 지수"; default=8, positive=true),
+], "특징을 지울 때 지킬 관심 값"; selector="type",
+    variants=["displacement" => variant("direction"), "stress_pnorm" => variant(; optional=["exponent"])])
+
+on_off_key(name, text; default="auto") = choice(name, ["auto", "off", "on"], text; default=default)
+
+nonlinear_keys() = [
+    on_off_key("geometric_nonlinearity", "큰 변형 해석. 자동: 선형 해로 판정한다"),
+    number("nonlinearity_tolerance", "", "선형 해의 오차가 이보다 크면 큰 변형으로 푼다"; default=0.01, positive=true),
+]
+
+penalty_key() = number("penalty_factor", "", "고정 면을 붙잡는 벌칙 계수"; default=1e4, positive=true)
+
+assembly_keys() = [
+    tables("part", [
+        key("name", :string, "부품 이름. geometry를 적으면 꼭 적는다"),
+        key("solid", :name_or_number, "[geometry]의 STEP에 든 솔리드의 이름이나 번호"),
+        geometry_key(; required=false, text="이 부품의 형상"),
+        solid_material_key(; required=false),
+        solid_mesh_key("이 부품의 격자"),
+    ], "부품. STEP 하나에 솔리드가 여럿이면 생략할 수 있다"; exactly_one=[["geometry", "solid"]], needs=["geometry" => ["name"]]),
+    tables("contact", [
+        key("parts", :strings, "맞닿은 두 부품의 이름"; required=true, count=2),
+        choice("type", ["frictionless", "friction", "bonded", "none"],
+               "frictionless: 밀기만, friction: 밀기와 마찰, bonded: 붙음, none: 잇지 않음"; required=true),
+        number("friction_coefficient", "", "마찰 계수"),
+        number("search_distance", "m", "이보다 먼 표면은 잇지 않는다"; auto=true, default="auto", positive=true),
+        number("gap_tolerance", "m", "이보다 작은 틈은 0으로 본다"; auto=true, default="auto"),
+        number("penalty_factor", "", "접촉 벌칙 계수"; positive=true),
+    ], "부품 사이의 접촉. 적지 않은 맞닿은 부품은 붙인다"; selector="type",
+        variants=["frictionless" => variant(), "friction" => variant("friction_coefficient"), "bonded" => variant(), "none" => variant()]),
+    tables("bolt", [
+        key("part", :string, "볼트인 부품"; required=true),
+        number("force", "N", "조이는 힘"; required=true),
+        vector3("axis", "", "볼트 축의 방향"; auto=true, default="auto"),
+        vector3("section_point", "m", "볼트를 자를 면 위의 점"; auto=true, default="auto"),
+    ], "볼트"),
+]
+
+contact_analysis_keys() = [
+    key("load_factors", :vector, "하중을 나눠 주는 차례 (마지막 값이 결과다)"; default=[1.0]),
+    key("find_contacts", :bool, "적지 않은 맞닿은 부품을 찾아 붙인다"; auto=true, default="auto"),
+    number("displacement_tolerance", "", "요소를 줄였을 때 변위가 바뀌어도 되는 비율"; default=0.02, positive=true),
+]
+
+load_stress_key() = on_off_key("load_stress", "하중의 응력이 진동수를 바꾸는 효과")
+
+const SOLID_NEEDS_SHAPE = "형상. 부품을 [[part]]로 모두 적으면 생략한다"
+
+function register_solid_schemas!()
+    output = table("output", [vtk_key()], "결과 파일")
+    static_keys = [
+        geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
+        solid_goal_key(), defeaturing_key(), protect_key(), output,
+    ]
+    modal_keys = [
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
+        solid_fixed_key(), solid_load_key(), solid_body_key(),
+        table("analysis", [
+            key("mode_count", :integer, "구할 진동수의 개수"; default=6, positive=true);
+            number("frequency_tolerance", "", "요소를 줄였을 때 진동수가 바뀌어도 되는 비율"; default=0.01, positive=true);
+            load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
+        ], "해석 방법"),
+        assembly_keys()..., output,
+    ]
+    harmonic_keys = [
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(; density_required=true), solid_mesh_key(),
+        solid_fixed_key(), solid_load_key(; with_steady=true), solid_body_key(; with_steady=true),
+        table("analysis", [
+            key("frequency_range", :vector, "흔드는 진동수의 범위 [처음, 끝]"; unit="Hz", count=2, required=true);
+            number("damping_ratio", "", "감쇠비. 자동: 0.02"; auto=true, default="auto", positive=true);
+            number("response_tolerance", "", "요소를 줄였을 때 응답이 바뀌어도 되는 비율"; default=0.02, positive=true);
+            load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
+        ], "해석 방법"; required=true),
+        table("base", [vector3("acceleration", "m/s²", "바닥을 흔드는 가속도의 크기"; required=true)], "바닥 흔들기"),
+        tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름")],
+               "응답을 재는 점"),
+        assembly_keys()...,
+        table("output", [vtk_key(), key("csv", :string, "진동수마다의 응답을 적을 CSV의 경로")], "결과 파일"),
+    ]
+    contact_keys = [
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), solid_material_key(), solid_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        table("analysis", [contact_analysis_keys(); penalty_key()], "해석 방법"),
+        assembly_keys()..., output,
+    ]
+    register_case_schemas!("solid3d_static", [CaseSchema("solid3d_static", "", "부품 하나의 정적 구조 해석: 변위, 응력, 좌굴, 큰 변형",
+                                                         static_keys, "examples/solid3d/plate_hole_pull.toml")])
+    register_case_schemas!("solid3d_modal", [CaseSchema("solid3d_modal", "", "고유 진동수와 진동 모양 (부품 하나 또는 여럿)",
+                                                        modal_keys, "examples/solid3d/plate_hole_vibration.toml")])
+    register_case_schemas!("solid3d_harmonic", [CaseSchema("solid3d_harmonic", "", "일정한 진동수로 흔들 때의 변위와 응력 (부품 하나 또는 여럿)",
+                                                           harmonic_keys, "examples/solid3d/plate_hole_shake.toml")])
+    register_case_schemas!("solid3d_contact", [CaseSchema("solid3d_contact", "", "맞닿은 부품 여럿의 정적 구조 해석: 접촉, 마찰, 볼트, 억지 끼움",
+                                                          contact_keys, "examples/solid3d/bolted_plates.toml")])
+end
