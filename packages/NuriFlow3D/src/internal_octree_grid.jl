@@ -38,6 +38,7 @@ end
     InternalOctreeGrid
 
 - `grids[단계 + 1]`: 단계마다 영역 전체를 덮는 균일 격자 (좌표와 번호만 쓴다).
+- `distances`, `center_distances`: 이미 잰 벽까지의 거리 (면 중심, 잎 칸의 중심). 칸을 더 나눈 격자가 다시 쓴다.
 - `cells`: 유체가 있을 수 있는 잎 칸. `cell_numbers`는 칸 → 번호.
 - 면 (번호 f): `faces[f]` = (단계, 칸 번호, 축), `aperture[f]`, `lower_cells[f]`, `upper_cells[f]` (영역 경계는 0),
   `open_neighbors[f]`, `friction[f]`, `friction_source[f]` (`WallCuts`와 같은 뜻).
@@ -53,6 +54,7 @@ struct InternalOctreeGrid
     region::FluidRegion
     grids::Vector{StaggeredGrid}
     distances::Vector{LevelDistance}
+    center_distances::Dict{OctreeKey, Float64}
     cells::Vector{CellKey}
     cell_numbers::Dict{CellKey, Int}
     active_cells::BitVector
@@ -90,21 +92,27 @@ end
 is_coarser(leaf, level::Integer) = leaf isa Tuple && leaf[1] < level
 
 """
-    InternalOctreeGrid(tree, region) -> InternalOctreeGrid
+    InternalOctreeGrid(tree, region; previous=nothing) -> InternalOctreeGrid
 
-2:1 균형을 맞춘 옥트리로 면 목록과 이웃 표를 만든다.
+2:1 균형을 맞춘 옥트리로 면 목록과 이웃 표를 만든다. `previous`는 같은 형상을 덜 나눈 격자다. 거기서 잰 벽까지의 거리를 다시 쓴다.
 """
-function InternalOctreeGrid(tree::Octree, region::FluidRegion)
+function InternalOctreeGrid(tree::Octree, region::FluidRegion; previous=nothing)
     keys = leaf_keys(tree)
     deepest = maximum(key.level for key in keys)
     grids = [StaggeredGrid(tree.origin, tree.root_size_m / 2^level, tree.root_dims .* 2^level) for level in 0:deepest]
-    distances = [LevelDistance(region, grid) for grid in grids]
+    reuses = previous !== nothing && shares_distances(previous, tree, region)
+    distances = map(eachindex(grids)) do number
+        known = reuses && number <= length(previous.grids) ? copy(previous.distances[number].values) : Dict{CartesianIndex{4}, Float64}()
+        LevelDistance(region, grids[number], known)
+    end
+    known_centers = reuses ? previous.center_distances : Dict{OctreeKey, Float64}()
 
     # 벽에서 먼 칸은 거리를 한 번만 잰다. 벽 속 깊은 칸은 뺀다.
     middle_distance = zeros(length(keys))
     Threads.@threads for number in eachindex(keys)
-        h = NuriGrid3D.cell_size(tree, keys[number])
-        middle_distance[number] = wall_distance(region, NuriGrid3D.cell_center(tree, keys[number]), WALL_REACH_CELLS * h)
+        middle_distance[number] = get(known_centers, keys[number]) do
+            wall_distance(region, NuriGrid3D.cell_center(tree, keys[number]), WALL_REACH_CELLS * NuriGrid3D.cell_size(tree, keys[number]))
+        end
     end
     sizes = [NuriGrid3D.cell_size(tree, key) for key in keys]
     kept = findall(number -> middle_distance[number] > -sizes[number], eachindex(keys))
@@ -146,7 +154,7 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion)
     count = length(faces)
     velocity_numbers = Dict(face => f for (f, face) in enumerate(faces))
     pressure_numbers = Dict(cells[number] => number for number in eachindex(cells) if active[number])
-    grid = InternalOctreeGrid(tree, region, grids, distances, cells, cell_numbers, active, (lower_cells .> 0) .& (upper_cells .> 0), faces, velocity_numbers, aperture, lower_cells, upper_cells,
+    grid = InternalOctreeGrid(tree, region, grids, distances, Dict(zip(keys, middle_distance)), cells, cell_numbers, active, (lower_cells .> 0) .& (upper_cells .> 0), faces, velocity_numbers, aperture, lower_cells, upper_cells,
                               zeros(UInt8, count), zeros(count), zeros(count), InterpolatedValue[], pressure_numbers, InterpolatedValue[],
                               zeros(Int32, 24, count), zeros(UInt8, count), zeros(Int32, 2, count))
     for f in eachindex(faces)
@@ -163,6 +171,11 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion)
     end
     return grid
 end
+
+# 잰 거리는 칸 번호로 기억한다. 원점과 칸 크기가 같고, 비스듬한 포트를 이은 길이도 같아야 다시 쓸 수 있다.
+shares_distances(previous::InternalOctreeGrid, tree::Octree, region::FluidRegion) =
+    previous.tree.origin == tree.origin && previous.tree.root_size_m == tree.root_size_m && previous.tree.root_dims == tree.root_dims &&
+    previous.region.wall_region === region.wall_region && previous.region.slanted_reach_m == region.slanted_reach_m
 
 function fill_stencil!(grid::InternalOctreeGrid, f::Integer)
     level, cell, d = grid.faces[f]
