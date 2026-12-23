@@ -385,3 +385,9 @@ include("connectors.jl")
 include("case_registry_311c.jl")
 
 export BusbarThreePhase, BusbarDC, CableAndConnectors, awg_diameter_m, cable_conductor_values
+
+# 작업 311d: Buck Converter, Boost Converter, Buck-Boost Converter.
+include("dc_dc_converters.jl")
+include("case_registry_311d.jl")
+
+export DCDCConverter, BuckConverter, BoostConverter, BuckBoostConverter
