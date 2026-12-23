@@ -81,6 +81,7 @@
 | 126 | 유체와 고체를 이은 열전달 (2026-12-23) | NuriCoupling3D (새 패키지), NuriFlow3D, NuriHeat3D | 두꺼운 벽을 가진 관: 출구 온도 오차 Pe 20에서 0.5 %, Pe 200에서 2 % 안. 냉각판 예제 `examples/coupling3d/cooling_plate.toml` |
 | 127 | 벽 힘 재는 시간 줄이기, 냉각판 예제의 열 줄이기 (2026-12-23) | NuriFlow3D | 옥트리 (지름에 칸 16개)에서 1.77 → 0.91초, 가중치는 5e-14 안에서 같음. 예제의 물길 벽 약 61 °C |
 | 130 | 충돌 해석: 따로 설치한 바깥 솔버 OpenCourant 연결, 솔버 `crash3d` (2026-12-23) | NuriCrash (새 패키지) | 각관 격자 확인: 요소 2.5 mm와 2 mm의 평균 힘 0.5 % 차이. 실험 US-1의 평균 힘과 +6 % (시편 하나) |
+| 131 | 충돌 해석: STEP 부품의 격자 (Gmsh를 바깥 프로그램으로)와 벽 충돌 (2026-12-23) | NuriCrash | 구리 막대가 짧아진 길이 13.0 mm (Abaqus 문서 12.71 ~ 13.18). STEP 각관과 내장 각관의 평균 힘 차이 1.5 % |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -227,9 +228,9 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103d 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103g 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
@@ -237,34 +238,48 @@
 - 하중이 있으면 하중을 받은 상태의 진동수를 구한다 (`[analysis] load_stress`). 고정이 없으면 강체 모드를 따로 센다.
 - 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
 - 진동 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
+- 케이스 솔버 `solid3d_harmonic`이 흔들리는 하중이나 바닥 진동의 변위와 응력을 진동수마다 낸다. 예: `examples/solid3d/plate_hole_shake.toml`. 코드: `harmonic.jl` (모드를 더함), `harmonic_case.jl` (케이스).
+- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`modal_case.jl`의 `solve_with_size_check`).
 - 케이스 솔버 `solid3d_contact`가 여러 부품의 접촉 (떨어질 수 있음)과 붙임을 푼다. STEP 조립품의 입체마다 부품 하나를 만든다. 예: `examples/solid3d/press_fit.toml`.
+- 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
+- `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **주파수 응답.** 흔들리는 하중이나 바닥 진동에 대한 변위와 응력. 모드를 더해서 구한다 (`ModalResult`의 유효 질량을 쓴다). 합격 기준 제안: 감쇠가 있는 외팔보의 공진 크기가 1자유도 이론과 2 % 안.
-2. **마찰.** 지금 접촉은 미끄러지는 데 힘이 들지 않는다. 쿨롱 마찰을 넣는다. 접선 강성이 대칭이 아니게 되므로 대칭 풀이기를 계속 쓸 방법을 먼저 정한다. 합격 기준 제안: 눌린 블록이 미끄러지기 시작하는 힘이 μN과 1 % 안.
-3. **조립품의 진동.** 붙인 부품을 함께 흔든다 (접촉 행렬을 `solve_modes`에 더한다).
+1. **볼트 조임.** 볼트를 정한 힘으로 조인 뒤 하중을 준다. 하중을 순서대로 주는 단계 (조임, 하중)가 필요하다. 마찰의 미끄러진 위치를 단계 사이에 넘긴다 (지금은 하중을 한 번에 준다).
+2. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
+3. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다.
 
 주의점:
 
+- 공진에서는 고유 진동수가 0.03 %만 달라도 복소 변위가 약 1.6 % 바뀐다 (감쇠비 0.02). 다른 코드와 비교할 때는 크기 |u|도 함께 본다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
 - 벌칙 강성의 계수는 접촉 20, 붙임 1000이다 (`CONTACT_PENALTY_FACTORS`). 접촉에서 키우면 경계 근처의 압력이 흔들리고, 줄이면 더 파고든다.
+- 접촉의 적분점은 접촉면에서 요소가 작은 쪽에 놓는다. 큰 쪽에 놓으면 작은 요소가 덜 이어져 진동수가 0.8 %까지 낮아졌다.
+- 마찰은 한도 τ = μp를 고정하고 푼 뒤 한도를 바꾸는 것을 되풀이한다 (보통 4번 안팎). 한도를 고정하면 접선 강성이 대칭이고 에너지가 아래로 볼록해서 지금의 풀이기와 걸음 찾기를 그대로 쓴다.
+- 0이 아닌 자리가 같은 행렬을 여러 번 분해하면 `elimination_plan`을 한 번 만들어 `factorize_stiffness`에 준다. 소거 순서 찾기가 분해 시간의 절반까지 든다.
 - 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.
 
-#### 충돌 해석 이어서 하기 (작업 130 다음, 2026-12-23)
+#### 충돌 해석 이어서 하기 (작업 131 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/130-crash-opencourant.md`.
+먼저 읽을 것: `docs/crash.md` (설치, 케이스 표, 라이선스), `docs/reports/131-crash-step-parts.md`.
 
-- 지금 되는 것: 각관이 벽에 부딪히는 문제 하나. 예: `examples/crash3d/box_tube_impact.toml`. 코드: `packages/NuriCrash/`.
-- 클라우드 준비: GitHub 릴리스의 `OpenCourant_linux64.zip`을 저장소 밖에 풀고, `exec/*`에 실행 권한을 주고, `NURI_OPENCOURANT_PATH`를 정한다. opencourant.org는 클라우드에서 막힐 수 있다. GitHub 릴리스는 받아진다.
-- OpenCourant, hm_reader, h3d 파일과 OpenCourant의 시험 모델을 저장소에 넣지 않는다.
+- 지금 되는 것: 각관이나 STEP 부품 하나가 벽에 부딪히는 문제. 얇은 판은 셸, 두꺼운 부품은 솔리드다. 예제는 `examples/crash3d/`에 세 개 있다. 코드: `packages/NuriCrash/`.
+- 코드가 흐르는 순서: `case_solver.jl` (케이스 표) → `step_part.jl` (자동 설정) → `thin_wall.jl` (판 찾기) → `gmsh_mesh.jl` (격자) → `wall_impact.jl` (문제) → `opencourant_*.jl` (입력, 실행, 읽기) → `crash_result.jl` (검사).
+- 클라우드 준비:
+  1. GitHub 릴리스의 `OpenCourant_linux64.zip`을 저장소 밖에 풀고, `exec/*`에 실행 권한을 주고, `NURI_OPENCOURANT_PATH`를 정한다. opencourant.org는 막힐 수 있다.
+  2. `apt-get install gmsh`. pip의 gmsh는 libGLU가 없어 돌지 않는다.
+- OpenCourant, hm_reader, h3d, Gmsh 파일과 OpenCourant의 시험 모델을 저장소에 넣지 않는다.
 - 요소는 접힘 하나 (1.966 t^(1/3) b^(2/3))에 12개를 쓴다. 7개면 힘이 19 % 크게 나온다.
+- 셸의 앞 끝에 처음 휨을 넣는다. 휨이 없으면 각관의 접히는 모양이 달라져 힘이 약 50 % 크다.
+- Gmsh 4.12.1의 사각형용 방법 8은 각관에서 죽는다. 방법 6으로 삼각형을 만들고 합친다.
+- 접촉 카드의 Inacti는 6이다. 0이면 고르지 않은 격자에서 처음에 없던 에너지가 14 % 생겼다.
 - 카드의 칸 형식은 배포의 `hm_cfg_files/config/CFG/radioss*/`에 있다.
-- 다음 작업: 1) STEP 부품의 충돌용 격자 (Gmsh를 바깥 프로그램으로), 2) 다른 실험과 비교, 3) Windows 실행.
+- 다음 작업: 1) 여러 부품의 충돌 (STEP 입체 여러 개, 부품 사이의 붙임과 접촉), 2) 빠른 충돌 실험과 비교, 3) T자로 만나는 판의 셸 격자, 4) Windows 실행.
 - 솔버를 더하고 바꾸는 공통 틀은 아직 설계하지 않았다. 지금은 `AbstractCrashSolver`의 아래 형 하나다.
 
 ### 열린 질문

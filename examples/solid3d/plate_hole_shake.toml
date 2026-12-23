@@ -1,0 +1,31 @@
+# 103e 예제: 구멍 뚫린 STEP 강철 판의 왼쪽 면을 고정한 채 위아래로 흔든다 (가속도 크기 10 m/s², 100~3000 Hz).
+# 첫 고유 진동수 (약 789 Hz)에서 공진한다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_shake.toml
+[case]
+name = "plate_hole_shake"
+solver = "solid3d_harmonic"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+faces = [1]              # x = −0.05
+
+[base]
+acceleration = [0.0, 0.0, 10.0]   # 고정한 면을 흔드는 가속도의 크기 (m/s²)
+
+[[point]]
+name = "tip"
+position = [0.05, 0.0, 0.0]       # 고정하지 않은 끝의 가운데
+
+[analysis]
+frequency_range = [100.0, 3000.0] # Hz
+damping_ratio = 0.02
