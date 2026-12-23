@@ -22,3 +22,9 @@ const EE_MODEL1_KEYS = (:zero_sequence, :pole_pairs, :stator_spec, :d_inductance
 
 register_network_component!("synchronous_machine_model_1", SynchronousMachineModel1,
     NamedTuple{EE_MODEL1_KEYS}(EE_MODEL1_KEYS); symbol_keywords=(:zero_sequence, :stator_spec, :rotor_angle))
+
+const EE_SIMPLIFIED_SM_KEYS = (:rated_power_VA, :rated_voltage_V, :frequency_Hz, :pole_pairs, :parameterization,
+    :resistance_Ohm, :inductance_H, :resistance_pu, :inductance_pu, :initial_currents_A, :initial_angle_rad)
+
+register_network_component!("simplified_synchronous_machine", SimplifiedSynchronousMachine,
+    NamedTuple{EE_SIMPLIFIED_SM_KEYS}(EE_SIMPLIFIED_SM_KEYS); symbol_keywords=(:parameterization,))
