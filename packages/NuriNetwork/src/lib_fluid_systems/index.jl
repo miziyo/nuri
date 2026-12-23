@@ -34,6 +34,7 @@ include("receiver_accumulator_2p.jl")
 include("three_zone_pipe_2p.jl")
 include("sh_pumps_motors.jl")
 include("sh_cylinders.jl")
+include("sh_low_pressure.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -80,6 +81,12 @@ export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSi
     HydraulicCylinderFriction, HydraulicRotatingCylinderForce, HydraulicAccumulator, HydraulicGasChargedAccumulator,
     HydraulicSpringLoadedAccumulator, HydraulicReservoir, simple_cylinder_stop_force, cylinder_cushion_flows,
     cylinder_friction_force, sh_rotating_cylinder_force, accumulator_pressure, reservoir_return_flow
+export SHPipe, HydraulicResistivePipeLP, HydraulicResistivePipeLPVariableElevation, HydraulicPipeLP,
+    HydraulicPipeLPVariableElevation, HydraulicPipeline, HydraulicSegmentedPipeLP, HydraulicSegmentedPipeline,
+    HydraulicRotatingPipe, SHTank, HydraulicConstantHeadTank, HydraulicTank, SHVerticalPipe,
+    HydraulicPartiallyFilledVerticalPipeLP, HydraulicFluidSH, sh_pipe_tube_drop, sh_pipe_elevation_head,
+    rotating_pipe_pressure, rotating_pipe_flow, tank_level, tank_port_pressure, vertical_pipe_friction,
+    vertical_pipe_minimum_level
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL

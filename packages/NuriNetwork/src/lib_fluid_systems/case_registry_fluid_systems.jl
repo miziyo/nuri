@@ -514,6 +514,41 @@ for (kind, constructor, keys) in (
         symbol_keywords=SH_CYLINDER_CASE_SYMBOLS)
 end
 
+# 작업 505k SH 저압 블록, 관로, Hydraulic Fluid. 관 7종과 탱크 2종은 생성 함수다.
+const SH_PIPE_TUBE_KEYS = (:cross_section, :diameter_m, :area_m2, :hydraulic_diameter_m, :shape_factor, :length_m,
+    :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds)
+const SH_PIPE_WALL_KEYS = (:wall_type, :pressure_diameter_coefficient_m_Pa, :time_constant_s, :specific_heat_ratio)
+const SH_SEGMENTED_PIPE_KEYS = (:segments, :diameter_m, :length_m, :added_length_m, :roughness_m, :laminar_reynolds,
+    :turbulent_reynolds, SH_PIPE_WALL_KEYS..., :initial_pressure_Pa, :initial_flow_rate_m3_s)
+const SH_LOW_PRESSURE_CASE_SYMBOLS = (:cross_section, :wall_type, :level_spec, :interpolation, :extrapolation)
+for (kind, constructor, keys) in (
+        ("hydraulic_resistive_pipe_lp", HydraulicResistivePipeLP, (SH_PIPE_TUBE_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2)),
+        ("hydraulic_resistive_pipe_lp_variable_elevation", HydraulicResistivePipeLPVariableElevation,
+            (SH_PIPE_TUBE_KEYS..., :gravity_m_s2)),
+        ("hydraulic_pipe_lp", HydraulicPipeLP, (SH_PIPE_TUBE_KEYS..., SH_PIPE_WALL_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2, :initial_pressure_Pa)),
+        ("hydraulic_pipe_lp_variable_elevation", HydraulicPipeLPVariableElevation, (SH_PIPE_TUBE_KEYS...,
+            SH_PIPE_WALL_KEYS..., :gravity_m_s2, :initial_pressure_Pa)),
+        ("hydraulic_pipeline", HydraulicPipeline, (SH_PIPE_TUBE_KEYS..., SH_PIPE_WALL_KEYS..., :initial_pressure_Pa)),
+        ("hydraulic_segmented_pipe_lp", HydraulicSegmentedPipeLP, (SH_SEGMENTED_PIPE_KEYS..., :elevation_A_m,
+            :elevation_B_m, :gravity_m_s2)),
+        ("hydraulic_segmented_pipeline", HydraulicSegmentedPipeline, SH_SEGMENTED_PIPE_KEYS),
+        ("hydraulic_rotating_pipe", HydraulicRotatingPipe, (:area_m2, :radius_m, :discharge_coefficient)),
+        ("hydraulic_constant_head_tank", HydraulicConstantHeadTank, (:pressure_Pa, :fluid_level_m, :pipe_diameter_m,
+            :loss_coefficient, :gravity_m_s2, :initial_volume_m3)),
+        ("hydraulic_tank", HydraulicTank, (:pressure_Pa, :level_spec, :tank_area_m2, :volume_table_m3,
+            :level_table_m, :interpolation, :extrapolation, :pipe_diameter_m, :loss_coefficient, :gravity_m_s2,
+            :minimum_level_m, :initial_volume_m3)),
+        ("hydraulic_partially_filled_vertical_pipe_lp", HydraulicPartiallyFilledVerticalPipeLP, (:cross_section,
+            :diameter_m, :area_m2, :hydraulic_diameter_m, :shape_factor, :length_m, :added_length_m,
+            :minimum_volume_m3, :laminar_reynolds, :turbulent_reynolds, :roughness_m, :elevation_A_m, :elevation_B_m)),
+        ("hydraulic_fluid_sh", HydraulicFluidSH, (:density_kg_m3, :kinematic_viscosity_m2_s, :bulk_modulus_Pa,
+            :trapped_air_fraction, :viscosity_derating_factor)))
+    register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
+        symbol_keywords=SH_LOW_PRESSURE_CASE_SYMBOLS)
+end
+
 # 작업 510 2상 유체 고정·가변 용량 펌프.
 const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
     :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,
