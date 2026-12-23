@@ -158,6 +158,38 @@ end
     end
 end
 
+@testset "406. 경로 압력 밸브: 열림 식 이음점 감시 함수 (locate_kinks)" begin
+    # 기본은 꺼져 있어 감시 함수가 없다.
+    @test NuriNetwork.component_guards(ShuttleValveH()) == 0
+    @test NuriNetwork.component_guards(CounterbalanceValveIL(; smoothing_factor=0)) == 0
+    # 켜면 경로마다 이음점 (0, w, 1 − w, 1), f = 0이면 (0, 1)이다.
+    valve = CounterbalanceValveH(; smoothing_factor=0.2, locate_kinks=true)
+    @test NuriNetwork.component_guards(valve) == 8
+    @test NuriNetwork.guard_directions(valve) == ntuple(_ -> 0, 8)
+    @test NuriNetwork.component_guards(CounterbalanceValveH(; smoothing_factor=0, locate_kinks=true)) == 4
+    view = valve_local_view(valve)
+    pressures = [5.8e6, 2e5, 1e5]
+    point = NetworkPoint(pressures, Float64[], Float64[], 0.0)
+    g = zeros(8)
+    NuriNetwork.guards!(g, valve, view, point, 0)
+    for (k, path) in enumerate(valve.paths)
+        fraction = (NuriNetwork.path_control_pressure(valve, path.control, view, point) - path.set_Pa) /
+            path.rule.range_Pa
+        @test g[4 * (k - 1) + 1:4 * k] ≈ fraction .- [0.0, 0.1, 0.9, 1.0]
+    end
+    # 식은 모드를 쓰지 않는다: 모드가 달라도 잔차와 야코비안이 같다.
+    residual = zeros(3)
+    jacobian = zeros(3, 3)
+    evaluate!(residual, jacobian, valve, view, point, 0)
+    shifted_residual = zeros(3)
+    shifted_jacobian = zeros(3, 3)
+    evaluate!(shifted_residual, shifted_jacobian, valve, view, point, 5)
+    @test residual == shifted_residual
+    @test jacobian == shifted_jacobian
+    @test NuriNetwork.next_mode(valve, 2, 3) == 3
+    @test_throws ArgumentError ShuttleValveH(; locate_kinks=1)
+end
+
 @testset "406. 경로 압력 밸브: 매개변수 검사" begin
     @test_throws ArgumentError PilotOperatedCheckValveIL(; pilot_ratio=0)
     @test_throws ArgumentError PilotOperatedCheckValveIL(; cracking_pressure_Pa=3e4)

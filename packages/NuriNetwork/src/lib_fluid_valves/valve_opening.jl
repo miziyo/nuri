@@ -42,6 +42,33 @@ function orientation_sign(value)
 end
 
 """
+    opening_kink_points(smoothing_factor)
+
+`smoothed_opening_fraction`의 이음점 λ다. f = 0이면 (0, 1), f > 0이면 (0, w, 1 − w, 1)이고 w = f/2다.
+이음점에서 λ_s의 2차 미분이 끊긴다. 밸브의 `locate_kinks`는 이 점에 감시 함수를 둔다.
+"""
+function opening_kink_points(smoothing_factor)
+    if smoothing_factor == 0
+        return (0.0, 1.0)
+    end
+    width = smoothing_factor / 2
+    return (0.0, width, 1 - width, 1.0)
+end
+
+"""
+    write_opening_kink_guards!(g, view, index, fraction, smoothing_factor)
+
+감시 함수 g[view.guards[index + i]] = λ − λ_이음점,i를 쓰고 마지막으로 쓴 번호를 반환한다.
+"""
+function write_opening_kink_guards!(g, view, index, fraction, smoothing_factor)
+    for kink in opening_kink_points(smoothing_factor)
+        index += 1
+        g[view.guards[index]] = fraction - kink
+    end
+    return index
+end
+
+"""
     smoothed_opening_fraction(fraction, smoothing_factor)
 
 정규화 열림 λ를 [0, 1]로 자른다. 매끈하게 하는 계수 f > 0이면 양 끝을 2차 다항식으로 잇는다

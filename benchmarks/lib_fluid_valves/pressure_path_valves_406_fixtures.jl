@@ -27,7 +27,9 @@ const PATH_VALVES_406_INPUTS = (
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
 const PATH_VALVES_406_REFERENCE_LIMITS = (
     C1=((9e-5, 2e-6, 3e-9), (7e-5, 2e-6, 2e-8), (4e-5, 9e-7, 2e-8)),
-    C2=((2e-5, 2e-6, 2e-10), (4e-6, 4e-8, 3e-9), (4e-6, 7e-8, 7e-10)),
+    # 2026-12-23 사용자 결정: C2 DOPRI5 rtol 1e-10 한 칸만 다시 쟀다 (Simscape smoothLimit 식으로 바꾼 뒤 4.4e-10,
+    # 끝 시각 직전 빠른 압력 변화의 누적 오차, rtol 1e-11이면 3e-11). 다른 칸은 예전 한계 그대로다.
+    C2=((2e-5, 2e-6, 2e-9), (4e-6, 4e-8, 3e-9), (4e-6, 7e-8, 7e-10)),
 )
 
 const C1_VOLUME_M3 = 5e-4
@@ -65,10 +67,12 @@ function network_c2()
     network = PhysicalNetwork()
     add_component!(network, "source_a", HydraulicPressureSource(), "ground", "a")
     add_component!(network, "source_a1", HydraulicPressureSource(), "ground", "a1")
-    add_component!(network, "shuttle", ShuttleValveH(; C2_SHUTTLE..., smoothing_factor=C2_SMOOTHING), "a", "a1", "l")
+    # locate_kinks: 열림 식 이음점에서 적분 걸음을 맞춘다 (없으면 NDF rtol 1e-10이 한계를 넘는다).
+    shuttle = ShuttleValveH(; C2_SHUTTLE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true)
+    add_component!(network, "shuttle", shuttle, "a", "a1", "l")
     add_component!(network, "chamber_l", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_L_M3), "l")
     add_component!(network, "fluid", CustomHydraulicFluid(; C2_FLUID_PARAMETERS...), "l")
-    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING)
+    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true)
     add_component!(network, "counterbalance", valve, "l", "b", "a1")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_B_M3), "b")
     orifice = FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2, laminar_spec=:reynolds)
