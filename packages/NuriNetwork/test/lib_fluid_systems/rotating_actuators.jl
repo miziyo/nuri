@@ -12,6 +12,8 @@ using .RotatingActuatorsFixtures
         force = RotatingCylinderForceIL(; orientation=:negative)
         @test force.orientation == -1.0
         @test_throws ArgumentError RotatingCylinderForceIL(; fluid_radius_m=0.2)
+        # r_p는 √((r_i² + r_o²)/2) ≈ 0.0791 m보다 작아야 한다.
+        @test_throws ArgumentError RotatingCylinderForceIL(; fluid_radius_m=0.08)
         @test_throws ArgumentError RotatingCylinderForceIL(; inner_radius_m=0.1)
         actuator = RotatingSingleActingActuatorIL(; stroke_m=0.2)
         @test actuator.actuator.chambers[1].displacement_factor ≈ π * (0.1^2 - 0.05^2)
@@ -20,7 +22,7 @@ using .RotatingActuatorsFixtures
     end
 
     @testset "2. 식" begin
-        # 흐름이 없으면 B 압력은 A보다 ρ(p_A) W² r_B²/2 높다.
+        # 흐름이 없으면 B 압력은 A보다 ρ(p_A) W² r_B²/2 높다. 저항은 p_A + P와 p_B 사이다.
         speed = 200.0
         radius = 0.05
         p_a = 2e5
@@ -45,9 +47,9 @@ using .RotatingActuatorsFixtures
     end
 
     @testset "4. 독립 기준해" begin
-        reference = rotating_actuators_reference()
         method = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
         for name in ROTATING_ACTUATORS_MODELS
+            reference = rotating_actuators_reference(name)
             result = simulate(build_rotating_actuators_system(name), method; t_end=ROTATING_ACTUATORS_END_S,
                 n_steps=ROTATING_ACTUATORS_STEPS)
             @test rotating_actuators_relative_error(result.outputs["net"], reference.outputs) < 2e-9

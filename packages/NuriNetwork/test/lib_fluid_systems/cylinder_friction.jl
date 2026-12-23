@@ -1,6 +1,7 @@
 # 작업 502e: 실린더 마찰 (IL, TL, IL-PB)의 매개변수, 식, 위치 기반 포트 부호, 기준해 대조.
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "cylinder_friction_fixtures.jl"))
 using .CylinderFrictionFixtures
+using .CylinderFrictionFixtures: FluidActuatorsFixtures
 
 # IL 유체 저장조 n0 하나에 A, B를 잇고 질량을 시작 속도 1 m/s로 미끄러뜨린다. pb이면 위치 기반 부품을 쓴다.
 function sliding_mass_system(pb, friction)
@@ -32,6 +33,7 @@ end
         # 지정 환경 압력은 포트 유체와 상관없이 쓴다.
         fluid = NuriNetwork.DEFAULT_ISOTHERMAL_LIQUID
         bound = NuriNetwork.with_domain_parameters(friction, (fluid, fluid, nothing, nothing))
+        # 게이지 압력은 포트마다 0에서 자른다 (대기압보다 낮은 방은 쿨롱 힘을 줄이지 않는다).
         @test bound.environment_A_Pa == 2e5
         default = NuriNetwork.with_domain_parameters(CylinderFrictionIL(), (fluid, fluid, nothing, nothing))
         @test default.environment_B_Pa == fluid.atmospheric_pressure_Pa
@@ -73,5 +75,11 @@ end
             outputs = cylinder_friction_outputs(name, result.outputs["net"])
             @test cylinder_friction_relative_error(outputs, reference.outputs) < 1e-8
         end
+        # 마찰 (TL)이 실제로 작용한다: 마찰 없는 502b T2와 피스톤 속도가 다르다.
+        friction_free = simulate(FluidActuatorsFixtures.build_fluid_actuators_system("T2"), method;
+            t_end=CYLINDER_FRICTION_END_S, n_steps=CYLINDER_FRICTION_STEPS).outputs["net"]
+        with_friction = simulate(build_cylinder_friction_system("F2"), method; t_end=CYLINDER_FRICTION_END_S,
+            n_steps=CYLINDER_FRICTION_STEPS).outputs["net"]
+        @test maximum(abs, with_friction[1, :] .- friction_free[1, :]) > 1e-3
     end
 end

@@ -18,7 +18,8 @@
 ## 명세와 다른 점
 
 - 포트는 펼친 꼴 (a, b, c)만 있다. 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드는 없다.
-- 게이트 벡터 순서는 문서에 없어 Six-Pulse Gate Multiplexer 입력 목록 순서로 가정했다.
+- 게이트 벡터 순서는 문서에 없어 Six-Pulse Gate Multiplexer 입력 목록 순서로 가정했다. 311g에서 Simscape 비교로
+  aH, aL, bH, bL, cH, cL임을 확인해 고쳤고, 꺼짐 컨덕턴스 기본값도 1e-6 S로 고쳤다.
 
 ## 겪은 문제
 

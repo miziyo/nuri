@@ -15,7 +15,7 @@ F_viscous = f_v v. 합은 Foundation Translational Friction처럼 세 항의 합
 
 1. 마찰력은 세 항의 합이고 R에서 C로 (IL-PB는 F의 움직임을 막는 쪽으로) 흐른다.
 2. 환경 압력 :atmospheric은 각 포트 유체 (IL 물성, TL 설정)의 대기압이다.
-3. F_c는 음수로 자르지 않는다.
+3. 게이지 압력은 포트마다 0에서 자른다 (Simscape 원본으로 확인).
 
 ## 범위 밖
 

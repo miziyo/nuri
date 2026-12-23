@@ -8,8 +8,9 @@ bridge_part(bridge, name) = only(filter(part -> part[1] == name, NuriNetwork.com
     @testset "1. 회로 배치" begin
         converter = ConverterThreePhase()
         parts = NuriNetwork.composite_parts(converter)
-        # 문서 기본은 보호 다이오드 없음: 소자 6개뿐이다. 부품 순서가 게이트 순서 (위 a, b, c, 아래 a, b, c)다.
-        @test [part[1] for part in parts] == ["upper_a", "upper_b", "upper_c", "lower_a", "lower_b", "lower_c"]
+        # 문서 기본은 보호 다이오드 없음: 소자 6개뿐이다. 부품 순서가 게이트 순서 (aH, aL, bH, bL, cH, cL)다.
+        @test [part[1] for part in parts] == ["upper_a", "lower_a", "upper_b", "lower_b", "upper_c", "lower_c"]
+        @test bridge_part(converter, "upper_a")[2].off_conductance_S == 1e-6
         @test bridge_part(converter, "upper_b")[3] == (4, 2)
         @test bridge_part(converter, "lower_c")[3] == (3, 5)
         @test length(NuriNetwork.composite_port_domains(converter)) == 5

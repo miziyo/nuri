@@ -15,11 +15,10 @@ Rotating Channel (IL), Rotating Cylinder Force (IL), Rotating Single-Acting Actu
 
 ## 추정
 
-1. 회전 관의 오리피스는 p_A와 p_B − P 사이에 있다 (포트 면적 ∞, 압력 회복 없음, 고정 면적 = 관 면적).
+1. 회전 관의 저항은 p_A + P와 p_B 사이에 있다 (포트 면적 ∞, 압력 회복 없음, 고정 면적 = 관 면적). Simscape 원본으로 확인.
 2. 원심 힘은 압력과 같은 방향이다 (방향 s로 R을 C에 대해 민다).
 3. 작동기 피스톤 면적은 π (r_o² − r_i²)다.
-4. 문서 힘 식을 그대로 쓴다. 고리 면에 p(r) = p_p + ρ W² (r² − r_p²)/2를 적분하면 문서 식의 절반이 나온다.
-   Simscape 기록으로 어느 쪽인지 확인한다.
+4. 문서 힘 식을 그대로 쓴다 (고리 면 적분의 2배). Simscape 원본이 문서 식과 같다.
 
 ## 범위 밖
 
@@ -28,5 +27,5 @@ Rotating Channel (IL), Rotating Cylinder Force (IL), Rotating Single-Acting Actu
 ## 시험 모델
 
 W1 (회전 단동 작동기)과 W2 (같은 회로를 세 블록으로 이음). 대기 → 유량 원천 (0.03 sin(2πt) + 0.03 kg/s) → 축 a →
-회전 관 → 방 c → 층류 누설 → 대기. W(t) = 100 sin(2πt) + 300 rad/s. 출력 v, x, p_a, p_c.
+회전 관 → 방 c, 층류 누설은 W1에서 a → 대기 (Simscape 작동기의 방에는 밖에서 이을 수 없다), W2에서 c → 대기. W(t) = 100 sin(2πt) + 300 rad/s. 출력 v, x, p_a, p_c.
 독립 기준해는 상태 [p_c, x, v]의 식 (a는 이분법)을 DOPRI5 rtol 1e-12로 푼다.

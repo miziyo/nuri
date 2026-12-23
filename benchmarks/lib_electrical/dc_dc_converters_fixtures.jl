@@ -90,15 +90,16 @@ end
 # 연결표. 마디 0 = 접지 (1−, 2−), 1 = 원천 + (고정 전압), 2 = 1+ (센서 뒤, 원천과 같은 전압), 3 = 2+, 4 = a, 5 = b.
 # 원천 전류 센서는 0 Ω이므로 1+를 원천 마디 1로 두고 원천 전류는 마디 1의 KCL로 구한다.
 # 소자: (:R, R, n₊, n₋), (:L, n₊, n₋), (:C, n₊, n₋), (:S, 게이트 번호, n₊, n₋, V_f), (:D, 애노드, 캐소드).
+# 모든 스위치에는 역병렬 보호 다이오드가 있다 (블록 기본값).
 
 function converter_netlist(name)
     elements = Any[(:R, SETUP[name].load_Ohm, 3, 0)]
     if name == "K1"
-        append!(elements, [(:S, 1, 1, 4, 0.0), (:D, 0, 4), (:L, 4, 3), (:C, 3, 0)])
+        append!(elements, [(:S, 1, 1, 4, 0.0), (:D, 4, 1), (:D, 0, 4), (:L, 4, 3), (:C, 3, 0)])
     elseif name == "K2"
-        append!(elements, [(:L, 1, 4), (:S, 1, 4, 0, 0.8), (:D, 4, 3), (:C, 3, 0)])
+        append!(elements, [(:L, 1, 4), (:S, 1, 4, 0, 0.8), (:D, 0, 4), (:D, 4, 3), (:C, 3, 0)])
     elseif name == "K3"
-        append!(elements, [(:S, 1, 1, 4, 0.0), (:L, 4, 0), (:D, 3, 4), (:C, 3, 0)])
+        append!(elements, [(:S, 1, 1, 4, 0.0), (:D, 4, 1), (:L, 4, 0), (:D, 3, 4), (:C, 3, 0)])
     elseif name == "K4"
         append!(elements, [(:S, 1, 1, 4, 0.0), (:D, 4, 1), (:S, 2, 4, 0, 0.0), (:D, 0, 4), (:L, 4, 3), (:C, 3, 0)])
     else
