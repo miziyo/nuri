@@ -56,7 +56,8 @@ end
 
 Simscape Single-Acting Actuator (IL-PB)이다. 포트 순서 (Af, B, F). `orientation=:extension`이면 Af의 압력이 L을 늘리고
 (방이 수축 쪽 자리), `:retraction`이면 줄인다 (방이 신장 쪽 자리). 시작 길이 L₀를 주면 B–F 시작 길이 연결을 만든다.
-`piston_side=:B`는 복동처럼 뒤집었다고 둔 추정이다 (Simscape 기록에서 확인하지 못했다).
+Simscape R2026a 단동 블록은 `piston_side=:B`여도 안쪽 배치를 뒤집지 않는다 (PC 확인). 그래서 단동은 값만 검사하고
+피스톤이 F 쪽인 배치를 쓴다. casing과 rod에 질량이 없으므로 바깥 응답은 어느 배치든 같다.
 """
 function SingleActingActuatorILPB(; piston_side=:F, orientation=:extension, piston_area_m2=0.01, stroke_m=0.1,
         rod_length_m=0.1, dead_volume_m3=1e-5, environment_spec=:atmospheric, environment_pressure_Pa=101325,
@@ -64,7 +65,9 @@ function SingleActingActuatorILPB(; piston_side=:F, orientation=:extension, pist
         dynamic_compressibility=true, initial_pressure_Pa=101325, nominal_pressure_Pa=101325, initial_length_m=nothing)
     stroke_m = positive_liquid_parameter(stroke_m, :stroke_m)
     rod_length_m = pb_parameter(rod_length_m, :rod_length_m)
-    spacers, contraction, extension = ilpb_layout(piston_side, stroke_m, rod_length_m)
+    # 값 검사만 하고 배치는 피스톤이 F 쪽인 것을 쓴다 (Simscape 단동과 같다).
+    ilpb_layout(piston_side, stroke_m, rod_length_m)
+    spacers, contraction, extension = ilpb_layout(:F, stroke_m, rod_length_m)
     if orientation === :extension
         nodes = contraction
     elseif orientation === :retraction

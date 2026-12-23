@@ -2,9 +2,9 @@
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "ilpb_actuators_fixtures.jl"))
 using .ILPBActuatorsFixtures
 
-# 마지막 기록 시각의 길이 L = x_F − x_B [m].
-function ilpb_final_length(actuator)
-    system = build_ilpb_actuators_system("P1"; actuator)
+# 모델 name의 회로에 작동기 actuator를 넣어 푼 출력 (v_F, L, p_A, (p_B)).
+function ilpb_outputs(name, actuator)
+    system = build_ilpb_actuators_system(name; actuator)
     result = simulate(system, DormandPrince(; relative_tolerance=1e-8, absolute_tolerance=1e-11);
         t_end=ILPB_ACTUATORS_END_S, n_steps=ILPB_ACTUATORS_STEPS)
     return result.outputs["net"]
@@ -19,6 +19,8 @@ end
         single = SingleActingActuatorILPB()
         @test length(single.chambers) == 1
         @test single.chambers[1][2] == ("B", "piston")
+        # 단동은 피스톤 쪽을 B로 줘도 Simscape처럼 배치를 뒤집지 않는다.
+        @test SingleActingActuatorILPB(; piston_side=:B).chambers[1][2] == ("B", "piston")
         retraction = SingleActingActuatorILPB(; orientation=:retraction)
         @test retraction.chambers[1][2] == ("piston", "casing_end")
         double = DoubleActingActuatorILPB(; piston_side=:B)
@@ -39,14 +41,15 @@ end
         end
     end
     @testset "3. 피스톤 쪽과 방향" begin
-        base = ilpb_final_length(ilpb_actuator("P1"))
-        # 피스톤이 B 쪽이어도 L = x + L_rod라 결과가 같다 (풀이기 허용 오차 안에서).
-        flipped = ilpb_final_length(SingleActingActuatorILPB(; piston_side=:B, piston_area_m2=1e-3, dead_volume_m3=1e-5,
-            stroke_m=0.1, rod_length_m=0.1, stiffness_N_m=1e7, damping_N_s_m=1e3, transition_m=1e-4,
-            initial_pressure_Pa=101325 + 2e3 * 0.02 / 1e-3))
-        @test ilpb_actuators_relative_error(flipped, base) < 1e-6
+        base = ilpb_outputs("P1", ilpb_actuator("P1"))
+        double_base = ilpb_outputs("P2", ilpb_actuator("P2"))
+        # 복동은 피스톤이 B 쪽이면 배치가 뒤집히지만 L = x + L_rod라 결과가 같다 (풀이기 허용 오차 안에서).
+        flipped = ilpb_outputs("P2", DoubleActingActuatorILPB(; piston_side=:B, piston_area_A_m2=1e-3,
+            piston_area_B_m2=6e-4, dead_volume_A_m3=1e-5, dead_volume_B_m3=2e-5, stroke_m=0.1, rod_length_m=0.1,
+            stiffness_N_m=1e7, damping_N_s_m=1e3, transition_m=1e-4, initial_pressure_A_Pa=101325 + 2e3 * 0.02 / 1e-3))
+        @test ilpb_actuators_relative_error(flipped, double_base) < 1e-6
         # 수축 방향이면 방 압력이 L을 줄여 수축 멈춤 (L = L_rod) 쪽으로 간다.
-        retraction = ilpb_final_length(SingleActingActuatorILPB(; orientation=:retraction, piston_area_m2=1e-3,
+        retraction = ilpb_outputs("P1", SingleActingActuatorILPB(; orientation=:retraction, piston_area_m2=1e-3,
             dead_volume_m3=1e-5, stroke_m=0.1, rod_length_m=0.1, stiffness_N_m=1e7, damping_N_s_m=1e3,
             transition_m=1e-4))
         @test minimum(retraction[2, :]) < 0.1 + 1e-3

@@ -21,8 +21,10 @@ Simscape 포트: 단동 LConn [B Af], RConn [F], 복동 LConn [B Af Bf], RConn [
 
 ## 추정
 
-1. 단동 "피스톤이 B 쪽" 배치는 복동처럼 뒤집었다고 둔다 (PC에서 확인하지 못했다).
-2. Simscape 매개변수 이름은 IL 작동기와 같다고 두었다 (MATLAB 스크립트에서 확인).
+1. 단동 "피스톤이 B 쪽"은 Simscape R2026a에서 배치가 뒤집히지 않는다 (PC 확인, 출력 차이 0). Nuri도 뒤집지 않는다.
+   복동은 뒤집힌다 (rod B ~ 피스톤, casing F 쪽). 바깥 응답은 어느 배치든 같다 (casing, rod에 질량 없음).
+2. Simscape 이름 (PC 확인): 단동 piston_area, dead_volume, p_init, 복동 piston_area_Af/Bf, dead_volume_Af/Bf, p_init_Af/Bf,
+   공통 stroke, rod_length (기본 0.1 m), stiff_coeff, damping_coeff, transition, hardstop_model (기본 Smooth).
 
 ## 범위 밖
 

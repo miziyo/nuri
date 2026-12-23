@@ -16,8 +16,9 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 const ILPB_ACTUATORS_REFERENCE_LIMITS = (
     P1=((8e-7, 6e-9, 7e-11), (1e-4, 5e-6, 2e-7), (3e-4, 5e-6, 2e-7)),
     P2=((6e-6, 6e-8, 5e-10), (7e-4, 2e-5, 6e-8), (2e-3, 1e-5, 3e-7)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 생기면 측정 최대의 4배로 정한다.
-const ILPB_ACTUATORS_SIMSCAPE_LIMITS = (P1=1e-5, P2=1e-5)
+# Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대의 4배를 올림했다.
+# 측정: P1 2.6e-7, P2 3.2e-7. Simscape의 502 L1, L2 기록 (+ 막대 길이)과 P1, P2 기록끼리도 2.6e-7, 9.2e-8 다르다.
+const ILPB_ACTUATORS_SIMSCAPE_LIMITS = (P1=2e-6, P2=2e-6)
 
 @testset "502f. 위치 기반 작동기 (IL-PB) P1, P2" begin
     for name in ILPB_ACTUATORS_MODELS
