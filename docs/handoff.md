@@ -126,7 +126,7 @@
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
 3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달, 1D 회로와 3D 부품 잇기 (정상 상태, 층류), 칸이 굵을 때의 압력 강하는 끝났다 (작업 109~128, 133). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
-5. 그 밖: 6단계 연성 (0D-1D, FSI. 정상 유체-고체 열전달은 작업 126, 정상 1D 회로–3D 부품은 작업 128에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
+5. 그 밖: 6단계 연성 (0D-1D, FSI. 정상 유체-고체 열전달은 작업 126, 층류의 1D 회로–3D 부품은 작업 128과 135에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
 #### 자유 수면 이어서 하기 (작업 108e 다음, 2026-12-22)
 
@@ -165,9 +165,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 133 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 135 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/128-circuit-with-3d-part.md` (다음 작업 1), `133-coarse-pressure-drop.md`와 `122-jet-openfoam-comparison.md` (다음 작업 2), `126-conjugate-heat-transfer.md`, `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md`, `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/135-transient-circuit-with-3d-part.md`와 `128-circuit-with-3d-part.md` (다음 작업 1), `133-coarse-pressure-drop.md`와 `122-jet-openfoam-comparison.md` (다음 작업 2), `126-conjugate-heat-transfer.md`, `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md`, `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -186,14 +186,16 @@
 - 정상 내부 유동의 온도를 푼다 (작업 125). `[fluid]`에 `conductivity`, `specific_heat`, `[[port]]`에 `temperature`, `[[heat]]`에 벽의 조건 (온도, 열유속, 대류)을 쓴다. 예: `examples/flow3d/heated_pipe.toml`. 코드: `internal_heat.jl` (풀이), `internal_heat_case.jl` (케이스), `krylov.jl` (GMRES).
 - 내부 유동과 고체의 열전도를 이어 푼다 (작업 126, 솔버 `conjugate_heat3d`). `[flow]`는 `flow3d`, `[solid]`는 `heat3d_steady`와 같은 표다. 닿는 면은 저절로 찾는다. 예: `examples/coupling3d/cooling_plate.toml`. 코드: `packages/NuriCoupling3D`, `packages/NuriHeat3D/src/surface_exchange.jl`.
 - 1D 회로와 3D 부품 하나를 이은 정상 상태를 푼다 (작업 128, 솔버 `circuit_part3d`). `[circuit]`은 `system`, `[part.flow]`는 `flow3d`, `[part.solid]`는 `heat3d_steady`와 같은 표다. 회로에서 3D로 풀 자리는 `type = "external_part_tl"`로 적는다. 예: `examples/coupling3d/cooling_circuit.toml`. 코드: `circuit_part.jl` (번갈아 풀기, 1D 정상 상태), `circuit_part_case.jl` (케이스), NuriNetwork의 `thermal_liquid_external_part.jl` (1D 부품).
+- 1D 회로와 3D 부품을 시간에 따라 푼다 (작업 135). 같은 솔버 `circuit_part3d`에 `[time]` (`end_time`, `step`)을 쓰면 켜진다. 펌프 신호는 회로의 신호 블록으로, 열은 `time_profile`로 바꾼다. `[output] history`가 시각마다의 값을 CSV로 쓴다. 예: `examples/coupling3d/cooling_circuit_pulse.toml`. 코드: `circuit_part_transient.jl` (1D와 3D를 번갈아 전진), `transient_heat.jl` (유체와 고체의 온도), `packages/NuriFlow3D/src/internal_heat_transient.jl` (칸이 저장하는 열, 유량마다의 흐름), `packages/NuriSystem/src/system_stepper.jl` (1D를 조금씩 풀기).
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **1D-3D 잇기 넓히기.** 사용자는 층류의 정상 상태로 되는지 먼저 보기로 했다. 그다음 후보:
-   - 난류: 냉각판의 실제 유량은 난류일 때가 많다. 3D 내부 유동에 난류 모형이 없다. 큰 일이므로 시작하기 전에 사용자에게 계획을 보여 준다.
-   - 시간에 따라 변하는 회로 (펌프를 켤 때, 열이 바뀔 때). 3D의 온도를 시간에 따라 푸는 코드가 아직 없다.
-   - 3D 부품 여러 개, 온도에 따라 변하는 3D 물성.
+1. **1D-3D 잇기 넓히기.** 층류의 정상 상태 (작업 128)와 시간 변화 (작업 135)가 끝났다. 남은 후보:
+   - 3D 부품 여러 개. 시작할 곳: `circuit_part_case.jl`이 `[part]` 하나만 받는다. `advance_circuit_part!`도 부품 하나를 가정한다.
+   - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
+   - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
+   - 난류: 다른 스레드 ("관과 부품 안의 난류 풀기")가 `internal_turbulence.jl`로 시작했다 (2026-12-23). 끝나면 유체 온도와 잇는다.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:
@@ -207,8 +209,13 @@
 - 벽 옆 면의 점성 항은 간격이 다른 세 점의 2계 미분이다 (`diffusion_scale`, 작업 133). 벽 쪽 항만 1/θ로 키우고 전체를 2/(θ₋+θ₊)로 키우지 않으면 마찰이 작아져 굵은 칸에서 압력 강하가 모자란다.
 - 내부 유동의 오차는 이제 형상을 다각형으로 읽는 오차 (자동 설정에서 약 0.1 %)와 비슷하다. 수렴 차수를 잴 때는 `step_tolerance`를 줄이고, 지름의 칸 수를 홀수로 고른다 (축이 칸 가운데에 놓여 오차가 크다). 도는 벽이나 굽은 벽의 마찰이 틀리면 이론 속도를 넣고 읽어 봐서, 속도가 틀린지 읽는 식 (`fit_slope`)이 틀린지 먼저 나눈다 (작업 133).
 - 내부 유동에서 한 면만 열린 칸은 막는다 (`close_dead_ends!`, 옥트리는 `dead_end_faces`). 벽이 격자 면에 접하는 자리에서 생기고, 그대로 두면 압력이 단계마다 커져 발산한다 (작업 128).
+- 시간에 따라 풀 때 부품의 열은 3D만 저장한다. 1D 부품에는 부피의 1 %만 남긴다 (`CIRCUIT_VOLUME_SHARE`). 둘 다 저장하면 회로가 데워지는 빠르기가 틀린다.
+- 3D 풀이는 관을 포트 바깥으로 몇 칸 잇는다. 그 칸이 열을 저장하면 부피가 20 %쯤 커진다. `heat_cell_volumes`가 뺀다.
+- `SystemStepper`는 시각을 넘어서 사건 (꺾임)을 찾는다. 시각 0의 정상 상태는 신호를 시각 0에 멈춰서 구한다 (`frozen_time_s`).
+- 1D 탱크의 입구로 열이 전도된다 (k A/D). 열을 버리지 않는 회로의 이론값과 비교할 때는 탱크의 넓이를 아주 작게 한다.
+- 시간에 따라 푸는 온도의 격자 오차를 잴 때는 시간 간격을 충분히 줄인다. 벽 온도가 갑자기 바뀐 직후에는 시간 간격의 오차가 더 커서 차수가 틀리게 나온다.
 - 번갈아 풀기만 하면 고체의 열저항이 클 때 발산할 수 있다. 그래서 GMRES로 푼다 (`solve_conjugate_heat`).
-- NuriFlow3D나 NuriHeat3D를 고치면 NuriCoupling3D의 시험과 `benchmarks/bench_conjugate_heat3d.jl` (약 1분 45초), `benchmarks/bench_circuit_part3d.jl` (약 5분)도 돌린다. NuriNetwork의 열액체를 고쳐도 NuriCoupling3D의 시험을 돌린다.
+- NuriFlow3D나 NuriHeat3D를 고치면 NuriCoupling3D의 시험과 `benchmarks/bench_conjugate_heat3d.jl` (약 1분 45초), `benchmarks/bench_circuit_part3d.jl` (약 5분), `benchmarks/bench_circuit_transient3d.jl` (약 9분)도 돌린다. NuriSystem의 사건 풀이 (`simulate_events.jl`)를 고쳐도 마지막 것을 돌린다. NuriNetwork의 열액체를 고쳐도 NuriCoupling3D의 시험을 돌린다.
 - 새 패키지를 만들면 루트 `Project.toml`을 고친 뒤 `Pkg.offline(true); Pkg.resolve()`로 `Manifest.toml`을 고친다.
 - 함수를 담은 NamedTuple을 여러 단계로 넘기지 않는다. Julia가 번역하는 데 20초 넘게 쓴 적이 있다. 구조체와 보통 함수를 쓴다 (`UniformLookup`, `LevelLookup`).
 - CAD에서 형상을 고쳐 다시 내보내면 면 번호가 바뀔 수 있다. 파일에 면 이름이 있으면 `faces = ["이름"]`을 쓴다.

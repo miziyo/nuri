@@ -1,4 +1,4 @@
-# 134. 시간에 따라 변하는 1D 회로와 3D 부품.
+# 135. 시간에 따라 변하는 1D 회로와 3D 부품.
 #
 # T1: 두꺼운 벽을 가진 관. 온도가 고른 관의 바깥 면이 시각 0에 뜨거워진 뒤, 출구와 안쪽 벽의 온도를 2차원 축대칭 기준해의 시간 변화와 비교한다.
 #     격자 3개에서 오차가 줄고, 시간 간격 3개에서 2차에 가까워야 한다.
@@ -90,7 +90,9 @@ flux(watts) = watts / (pi * DIAMETER * PIPE_LENGTH)
 # 펌프 → 3D 관 → 1D 관 → 펌프. 1D 관의 벽은 단열이거나 `INLET_K`다. 탱크는 압력만 정한다. `signal`은 펌프 압력을 주는 블록이다.
 function closed_circuit(cells; heat_W, signal, cooled, profile=nothing, time=nothing, line_m=0.1)
     pump = component("pump", "pressure_source_tl", ["n1", "n2"]; source_type="controlled", power_spec="none", area=AREA)
-    components = Any[component("tank", "reservoir_tl", ["n1"]; reservoir_temperature=INLET_K, area=AREA), pump, component("part", "external_part_tl", ["n2", "n3"]; area=AREA),
+    # 탱크의 입구로 열이 전도된다 (k A/D, 넓이의 제곱근에 비례). 열을 버리지 않는 회로에서는 입구를 아주 좁게 해서 이 열을 없앤다.
+    tank_area = cooled ? AREA : 1e-10
+    components = Any[component("tank", "reservoir_tl", ["n1"]; reservoir_temperature=INLET_K, area=tank_area), pump, component("part", "external_part_tl", ["n2", "n3"]; area=AREA),
                      pipe("line", ["n3", "n1", "wall"], line_m)]
     append!(components, cooled ? [component("ambient", "temperature_source", ["wall"]; temperature=INLET_K)] : [component("insulation", "perfect_insulator", ["wall"])])
     ports = Any[Dict{String, Any}("name" => "in", "type" => "inflow", "faces" => [3], "velocity" => 0.05, "temperature" => INLET_K),
@@ -113,7 +115,7 @@ end
 
 constant_signal(value) = Dict{String, Any}("name" => "signal", "type" => "constant", "value" => value)
 
-@testset "134. 시간에 따라 변하는 1D 회로와 3D 부품" begin
+@testset "135. 시간에 따라 변하는 1D 회로와 3D 부품" begin
     @testset "T1. 뜨거워지는 두꺼운 관" begin
         times = 0.5:0.5:8.0         # D/U. 유체는 4 D/U에 관을 지난다
         grids = ((8, 2), (12, 3), (16, 4))

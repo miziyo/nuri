@@ -369,7 +369,8 @@ function circuit_part_summary(result::CircuitPartCaseResult)
     lines = ["Part in the circuit"]
     append!(lines, [@sprintf("%s = %.6g", name, value) for (name, value) in result.report])
     if !isempty(result.steps)
-        push!(lines, "Time: $(length(result.steps) - 1) steps to $(last(result.steps).time_s) s from the steady state at t = 0")
+        push!(lines, "Time: $(length(result.steps) - 1) steps to $(round(last(result.steps).time_s; sigdigits=6)) s from the steady state at t = 0",
+              "  (in a run over time, the heat balances below are not zero: they are the heat stored or released at the end time)")
         append!(lines, [@sprintf("  t = %.4g s: %.6g kg/s, in %.3f K, out %.3f K, hottest wall %.3f K", step.time_s, step.mass_flow_kg_s, step.inlet_temperature_K,
                                  step.outlet_temperature_K, step.wall_temperature_max_K) for step in result.steps[shown_steps(length(result.steps))]])
     end
