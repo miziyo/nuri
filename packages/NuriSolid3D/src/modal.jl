@@ -57,7 +57,10 @@ end
 
 질량 행렬 M (kg). 걸린 절점을 없앤 행렬 Tᵀ M T이고, 자리는 `assemble_reduced`의 강성과 같다.
 """
-function assemble_mass(problem::SolidProblem)
+assemble_mass(problem::SolidProblem) = assemble_volume_matrix(problem, problem.material.density_kg_m3)
+
+# ∫_Ω c N_a N_b dV를 세 성분에 똑같이 넣은 행렬. c가 밀도면 질량, 단위 부피마다의 스프링 상수면 약한 스프링이다.
+function assemble_volume_matrix(problem::SolidProblem, coefficient::Real)
     mesh = problem.mesh
     element_nodes_of, couplings, free_count = free_element_nodes(mesh)
     mass = stiffness_pattern(element_nodes_of, free_count)
@@ -74,7 +77,7 @@ function assemble_mass(problem::SolidProblem)
             element = mesh.active_elements[position]
             full_rule = mesh.state[element] == :inside ? nothing : full_rules[mesh.elements[element].level]
             # 질량은 세 성분에 똑같이 들어가고 성분끼리는 섞이지 않는다.
-            block = kron(element_mass(problem.rules[position], full_rule, problem.material.density_kg_m3, alpha), Matrix{Float64}(I, 3, 3))
+            block = kron(element_mass(problem.rules[position], full_rule, coefficient, alpha), Matrix{Float64}(I, 3, 3))
             coupling = couplings[position]
             blocks[slot] = coupling === nothing ? block : transpose(coupling) * block * coupling
         end
