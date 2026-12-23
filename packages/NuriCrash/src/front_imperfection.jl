@@ -50,8 +50,7 @@ function front_imperfection(mesh::CrashMesh, imperfection_m::Real, fold_length_m
             nodes_m[:, node] += shift_m / length_m2 * normals[:, node]
         end
     end
-    return CrashMesh(nodes_m, mesh.quads, mesh.triangles, mesh.tetrahedra, mesh.quad_section, mesh.triangle_section,
-                     mesh.thicknesses_m)
+    return with_nodes(mesh, nodes_m)
 end
 
 # 모서리에서 부호가 갑자기 바뀌지 않게 고르는 횟수. 요소 약 3개에 걸쳐 0에서 1로 바뀐다.

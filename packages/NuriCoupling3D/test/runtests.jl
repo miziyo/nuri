@@ -127,4 +127,6 @@ const STEP_FOLDER = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
             @test_throws ArgumentError run_conjugate_heat_case(wrong; base_directory=folder)
         end
     end
+
+    include("circuit_part_tests.jl")
 end

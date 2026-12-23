@@ -56,7 +56,7 @@ end
 
 contact_area(pair::ContactPair) = sum(patch -> sum(patch.weights_m2), pair.patches; init=0.0)
 
-# 벌칙 강성 ε = 계수 × (무른 쪽 E) / (요소 크기). 파고든 깊이는 (p / E) h / 계수다.
+# 벌칙 강성 ε = 계수 × (무른 쪽 E) / (접촉면의 요소 크기). 파고든 깊이는 (p / E) h / 계수다.
 # 떨어질 수 있는 접촉: 계수가 크면 접촉 경계 근처의 압력이 흔들린다 (공과 판에서 100이면 최대 압력이 이론의 1.6배, 20이면 1% 안).
 # 붙임: 계수가 작으면 이음매가 무르다 (이은 외팔보의 처짐 오차: 100이면 5e-4, 1000이면 4e-5~4e-4).
 const CONTACT_PENALTY_FACTORS = Dict(:frictionless => 20.0, :friction => 20.0, :bonded => 1000.0)
@@ -71,7 +71,7 @@ const CONTACT_SUBDIVISION_DEPTH = 1
     find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, gap_tolerance_m=0,
                  penalty_factor=nothing, allow_empty=false) -> ContactPair
 
-부품 a와 b의 마주 보는 표면을 찾는다. 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
+부품 a와 b의 마주 보는 표면을 찾는다. 접촉면의 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
 
 A의 표면 점 x마다 A의 바깥 법선 n을 따라 B의 표면까지 잰 거리가 처음 틈 g₀이고 (B 안에 있으면 음수), 짝이 되는 B의 점은 y = x + g₀ n이다.
 |g₀| ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
@@ -91,30 +91,48 @@ function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Sy
     if a == b
         throw(ArgumentError("contact needs two different parts"))
     end
+    function patches_between(a, b)
+        mesh_a = parts[a].problem.mesh
+        locator_b = FieldLocator(parts[b].problem)
+        region = shape_region(mesh_a)
+        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), search_distance_m)
+        # A의 요소마다 (B의 요소 위치 → 점 목록)
+        found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
+        Threads.@threads :greedy for position in eachindex(found)
+            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m), kind)
+        end
+        return reduce(vcat, found)
+    end
     if smallest_element_size(parts[b].problem.mesh) < smallest_element_size(parts[a].problem.mesh)
         a, b = b, a
     end
-    mesh_a = parts[a].problem.mesh
-    mesh_b = parts[b].problem.mesh
-    locator_b = FieldLocator(parts[b].problem)
-    region = shape_region(mesh_a)
-    box_b = expand_box(bounding_box(mesh_b.shape), search_distance_m)
-    # A의 요소마다 (B의 요소 위치 → 점 목록)
-    found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
-    Threads.@threads :greedy for position in eachindex(found)
-        found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m))
+    patches = patches_between(a, b)
+    # 다른 자리의 요소만 나눈 부품은 접촉면에서는 요소가 더 클 수 있다. 큰 쪽에 적분점을 놓으면 작은 요소가 덜 이어진다.
+    if !isempty(patches) && touching_element_size(parts[b], patches, :position_b) < touching_element_size(parts[a], patches, :position_a)
+        swapped = patches_between(b, a)
+        if !isempty(swapped)
+            a, b, patches = b, a, swapped
+        end
     end
-    patches = reduce(vcat, found)
     if isempty(patches) && !allow_empty
         throw(ArgumentError("parts $(repr(parts[a].name)) and $(repr(parts[b].name)) have no facing surfaces within $(search_distance_m) m"))
     end
-    softness(part) = part.problem.material.youngs_modulus_pa / smallest_element_size(part.problem.mesh)
+    if isempty(patches)
+        return ContactPair(a, b, kind, 0.0, Float64(friction_coefficient), patches)
+    end
+    softness(part, side) = part.problem.material.youngs_modulus_pa / touching_element_size(part, patches, side)
     factor = penalty_factor === nothing ? CONTACT_PENALTY_FACTORS[kind] : Float64(penalty_factor)
-    stiffness_pa_m = factor * min(softness(parts[a]), softness(parts[b]))
+    stiffness_pa_m = factor * min(softness(parts[a], :position_a), softness(parts[b], :position_b))
     return ContactPair(a, b, kind, stiffness_pa_m, Float64(friction_coefficient), patches)
 end
 
-function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m)
+# 접촉면에 닿은 요소 가운데 가장 작은 크기. `side`는 `:position_a` 또는 `:position_b`다.
+function touching_element_size(part::SolidPart, patches::Vector{ContactPatch}, side::Symbol)
+    mesh = part.problem.mesh
+    return minimum(patch -> element_size(mesh, mesh.active_elements[getfield(patch, side)]), patches)
+end
+
+function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m, kind)
     mesh_b = locator_b.problem.mesh
     element = mesh_a.active_elements[position]
     h = element_size(mesh_a, element)
@@ -144,9 +162,11 @@ function contact_patches(mesh_a, position, region, locator_b, box_b, search_dist
         if position_b == 0
             continue
         end
+        # 붙임은 B의 변위도 x에서 읽는다 (요소의 식을 틈만큼 늘린다). 그러면 틈이 있어도 함께 도는 물체에 힘이 생기지 않는다.
+        joined = kind == :bonded ? x : on_b
         push!(get!(() -> valtype(points_of)(), points_of, position_b),
               (x=x, normal=normal, gap_m=abs(gap_m) <= gap_tolerance_m ? 0.0 : gap_m, weight_m2=weight_m2,
-               values_a=shape_values_at(mesh_a, element, x), values_b=shape_values_at(mesh_b, mesh_b.active_elements[position_b], on_b)))
+               values_a=shape_values_at(mesh_a, element, x), values_b=shape_values_at(mesh_b, mesh_b.active_elements[position_b], joined)))
     end
     return [ContactPatch(position, position_b, points_of[position_b]) for position_b in sort!(collect(keys(points_of)))]
 end
@@ -225,7 +245,25 @@ function shape_values_at(mesh::SolidMesh, element, x)
     return q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[1]
 end
 
-# 조각 하나의 식을 걸린 절점이 없는 번호로 쓴 것. 행마다 g = gaps + rows · û (틈 또는 벌어진 변위의 한 성분)다.
+"""
+    BoltSection(part, axis, position_m, force_n)
+
+조일 볼트. `part`는 부품 번호, `axis`는 볼트 축의 단위 벡터 a, `position_m`은 자르는 면의 자리 (x · a, m),
+`force_n`은 조이는 힘 (N, 당기는 쪽이 양수)이다. x · a > `position_m`인 쪽이 조인 쪽이다.
+
+축과 자리를 찾으려면 `bolt_section`을 쓴다.
+"""
+struct BoltSection
+    part::Int
+    axis::Point3
+    position_m::Float64
+    force_n::Float64
+end
+
+is_pulled_side(section::BoltSection, x) = dot3(point3(x), section.axis) > section.position_m
+
+# 조각 하나의 식을 걸린 절점이 없는 번호로 쓴 것. 행마다 g = gaps + rows · û + shifts · δ (틈 또는 벌어진 변위의 한 성분)다.
+# δ는 볼트마다 조인 길이다 (`bolt.jl`).
 struct ContactRows
     nodes::Vector{Int}
     rows::Matrix{Float64}
@@ -234,6 +272,8 @@ struct ContactRows
     springs::Vector{Float64}
     kind::Symbol
     friction_coefficient::Float64
+    # 볼트마다, 조인 길이 δ가 행의 틈을 바꾸는 비율 (행 × 볼트. 볼트가 없으면 열이 없다)
+    shifts::Matrix{Float64}
 end
 
 # 적분점 하나의 행 수. 접촉은 법선 한 방향, 마찰은 법선과 접선 두 방향, 붙임은 x, y, z 세 방향을 본다.
@@ -273,16 +313,17 @@ function part_numberings(parts::Vector{SolidPart})
     return numberings
 end
 
-function contact_rows(pair::ContactPair, numberings::Vector{PartNumbering})
-    return [patch_rows(pair, patch, numberings[pair.part_a], numberings[pair.part_b]) for patch in pair.patches]
+function contact_rows(pair::ContactPair, numberings::Vector{PartNumbering}, sections::Vector{BoltSection}=BoltSection[])
+    return [patch_rows(pair, patch, numberings[pair.part_a], numberings[pair.part_b], sections) for patch in pair.patches]
 end
 
-function patch_rows(pair::ContactPair, patch::ContactPatch, numbering_a::PartNumbering, numbering_b::PartNumbering)
+function patch_rows(pair::ContactPair, patch::ContactPatch, numbering_a::PartNumbering, numbering_b::PartNumbering, sections::Vector{BoltSection})
     row_count = rows_per_point(pair.kind)
     full_a = zeros(row_count * length(patch.points), 3 * Q2_NODE_COUNT)
     full_b = zeros(row_count * length(patch.points), 3 * Q2_NODE_COUNT)
     gaps_m = zeros(row_count * length(patch.points))
     springs = zeros(row_count * length(patch.points))
+    shifts = zeros(row_count * length(patch.points), length(sections))
     for point in eachindex(patch.points), (k, direction) in enumerate(row_directions(pair.kind, patch.normals[point]))
         row = row_count * (point - 1) + k
         for a in 1:Q2_NODE_COUNT, i in 1:3
@@ -292,16 +333,24 @@ function patch_rows(pair::ContactPair, patch::ContactPatch, numbering_a::PartNum
         # 처음 틈은 법선 방향에만 있다. 붙임은 처음 틈을 그대로 둔 채 붙인다.
         gaps_m[row] = pair.kind != :bonded && k == 1 ? patch.gaps_m[point] : 0.0
         springs[row] = pair.stiffness_pa_m * patch.weights_m2[point]
+        # 볼트의 조인 쪽은 축을 따라 −δ만큼 옮겨진다.
+        for (bolt, section) in enumerate(sections)
+            pull = is_pulled_side(section, patch.points[point]) ? dot3(section.axis, direction) : 0.0
+            shifts[row, bolt] = pull * ((section.part == pair.part_a) - (section.part == pair.part_b))
+        end
     end
     coupled(full, numbering, position) =
         numbering.couplings[position] === nothing ? full : full * numbering.couplings[position]
     rows = hcat(coupled(full_a, numbering_a, patch.position_a), coupled(full_b, numbering_b, patch.position_b))
     nodes = vcat(numbering_a.element_nodes_of[patch.position_a], numbering_b.element_nodes_of[patch.position_b])
-    return ContactRows(nodes, rows, gaps_m, springs, pair.kind, pair.friction_coefficient)
+    return ContactRows(nodes, rows, gaps_m, springs, pair.kind, pair.friction_coefficient, shifts)
 end
 
 patch_dofs(contact::ContactRows) = [3 * (node - 1) + i for node in contact.nodes for i in 1:3]
-gaps_at(rows::ContactRows, u) = rows.gaps_m .+ rows.rows * u[patch_dofs(rows)]
+# `state`는 걸리지 않은 자유도의 변위 û 뒤에 볼트마다의 조인 길이 δ를 붙인 벡터다. `gap_changes`는 상태가 바뀔 때 틈이 바뀌는 양이다.
+gap_changes(rows::ContactRows, state) =
+    rows.rows * state[patch_dofs(rows)] .+ rows.shifts * state[(end - size(rows.shifts, 2) + 1):end]
+gaps_at(rows::ContactRows, state) = rows.gaps_m .+ gap_changes(rows, state)
 is_pressed(rows::ContactRows, gaps) = [gaps[rows_per_point(rows.kind) * (point - 1) + 1] < 0 for point in 1:point_count(rows)]
 
 # 틈 g에서 행마다의 힘 ∂Π/∂g (N). `limits_n`은 점마다 마찰력의 한도다 (마찰이 아니면 쓰지 않는다).
@@ -326,9 +375,9 @@ function row_forces(rows::ContactRows, gaps, limits_n)
     return forces
 end
 
-# 힘의 변화율 D = ∂(힘)/∂g를 곱한 D B. 한도가 정해져 있으면 D는 대칭이고 음이 아니다.
-function weighted_rows(rows::ContactRows, gaps, pressed, limits_n)
-    weighted = rows.springs .* rows.rows
+# 힘의 변화율 D = ∂(힘)/∂g를 `matrix` (행이 `rows`와 같음)에 곱한 것. 한도가 정해져 있으면 D는 대칭이고 음이 아니다.
+function weighted_rows(rows::ContactRows, matrix, gaps, pressed, limits_n)
+    weighted = rows.springs .* matrix
     if rows.kind == :bonded
         return weighted
     end
@@ -346,7 +395,7 @@ function weighted_rows(rows::ContactRows, gaps, pressed, limits_n)
                 weighted[tangent_rows, :] .= 0.0
             elseif rows.springs[normal_row] * slip_m > limits_n[point]
                 across = [-slip[2], slip[1]] ./ slip_m
-                weighted[tangent_rows, :] = (limits_n[point] / slip_m) .* across .* (transpose(across) * rows.rows[tangent_rows, :])
+                weighted[tangent_rows, :] = (limits_n[point] / slip_m) .* across .* (transpose(across) * matrix[tangent_rows, :])
             end
         end
     end
@@ -367,7 +416,7 @@ friction_limits(rows::ContactRows, gaps) =
 - `area_m2`: 밀고 있는 넓이. `max_pressure_pa`, `max_tension_pa`: 가장 큰 미는 압력과 당기는 응력.
 - `max_penetration_m`: 벌칙법이 남긴 가장 깊은 파고듦.
 - `shear_pa`: 조각마다, 점마다 A가 B를 끄는 접선 응력 벡터 (마찰 없는 접촉이면 0).
-- `slipping_area_m2`, `max_slip_m`: 밀고 있으면서 미끄러지는 넓이와 가장 많이 미끄러진 길이 (마찰만. 아니면 0).
+- `slipping_area_m2`, `max_slip_m`: 이 하중 단계에서 밀고 있으면서 미끄러지는 넓이와 가장 많이 미끄러진 길이 (마찰만. 아니면 0).
 """
 struct ContactSummary
     pair::ContactPair
@@ -415,53 +464,147 @@ const WEAK_SPRING_RATIO = 1e-7
 그래서 τ를 고정하고 뉴턴 반복으로 푼 뒤 τ = μ p로 바꾸는 것을 되풀이한다 (마찰 응력이 `friction_tolerance`만큼만 바뀔 때까지).
 뉴턴 반복마다 밀고 있는 점만 강성에 넣고, 그 방향에서 Π가 가장 작은 곳까지 움직인다.
 
-하중은 한 번에 준다. 미끄러짐은 처음 자리에서 잰 전체 이동이므로, 되돌아가는 하중에서 남는 마찰력은 나오지 않는다.
+하중은 한 번에 준다. 볼트를 조인 뒤 하중을 주거나 하중을 되돌리려면 `solve_contact_history`를 쓴다.
 """
-function solve_contact(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; solver::AbstractLinearSolver=MultifrontalLDLT(),
-                       max_iterations::Integer=60, max_friction_updates::Integer=100, tolerance::Real=1e-9, friction_tolerance::Real=1e-5)
+solve_contact(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; options...) = last(solve_contact_history(parts, pairs; options...).steps)
+
+"""
+    ContactHistory
+
+하중을 차례로 준 결과.
+
+- `steps`: 단계마다의 해. 볼트가 있으면 첫 단계는 조이기만 한 상태다.
+- `load_factors`: 단계마다 하중과 정해진 변위에 곱한 값 (조이는 단계는 0).
+- `bolts`: 볼트. `shortenings_m`: 볼트마다 조인 길이 δ. `bolt_forces_n[k][j]`: k번 단계에서 볼트 j의 축력 (당기면 양수).
+"""
+struct ContactHistory
+    steps::Vector{ContactSolution}
+    load_factors::Vector{Float64}
+    bolts::Vector{BoltSection}
+    shortenings_m::Vector{Float64}
+    bolt_forces_n::Vector{Vector{Float64}}
+end
+
+"""
+    solve_contact_history(parts, pairs; bolts=BoltSection[], load_factors=[1.0], ...) -> ContactHistory
+
+볼트를 조인 뒤 하중을 차례로 준다. 단계마다 `solve_contact`의 평형을 푼다.
+
+1. 조이기 (볼트가 있을 때만): 하중 없이, 볼트마다 축력이 `force_n`이 되는 조인 길이 δ를 u와 함께 찾는다 (Π − Σ F δ를 가장 작게 한다).
+2. 하중: δ를 고정하고 하중에 `load_factors`의 값을 차례로 곱해 준다. 볼트의 축력은 하중을 따라 바뀐다.
+
+마찰은 앞 단계에서 미끄러진 자리에서 이어서 간다: 접선 스프링은 앞 단계가 끝났을 때의 마찰력을 그대로 지닌다.
+한 단계 안에서는 하중이 곧게 늘어난다고 본다. 하중의 방향이 바뀌는 자리마다 단계를 나눈다.
+나머지 설정은 `solve_contact`와 같다.
+"""
+function solve_contact_history(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; bolts::Vector{BoltSection}=BoltSection[],
+                               load_factors::AbstractVector{<:Real}=[1.0], solver::AbstractLinearSolver=MultifrontalLDLT(),
+                               max_iterations::Integer=60, max_friction_updates::Integer=100, tolerance::Real=1e-9, friction_tolerance::Real=1e-5)
+    if isempty(load_factors) || !all(isfinite, load_factors)
+        throw(ArgumentError("load_factors needs at least one finite number, got $(load_factors)"))
+    end
     numberings = part_numberings(parts)
-    node_count = sum(numbering -> numbering.node_count, numberings)
-    contacts = [contact_rows(pair, numberings) for pair in pairs]
+    contacts = [contact_rows(pair, numberings, bolts) for pair in pairs]
     all_rows = reduce(vcat, contacts; init=ContactRows[])
-    # 행렬의 자리: 부품의 요소와, 접촉이 잇는 두 요소의 절점 묶음
-    groups = vcat(reduce(vcat, [numbering.element_nodes_of for numbering in numberings]), [rows.nodes for rows in all_rows])
-    base = stiffness_pattern(groups, node_count)
     springs = [weak_springs(part) for part in parts]
     maps = [free_dof_map(part.problem) for part in parts]
     part_stiffness = [assemble_reduced(part.problem, zeros(dof_count(part.problem)), false, free_map)[1]
                       for (part, free_map) in zip(parts, maps)]
-    add_sparse_entries!(base, blockdiag(part_stiffness...))
+    base = coupled_matrix(numberings, all_rows, part_stiffness)
     add_sparse_entries!(base, blockdiag(springs...))
-    force = zeros(3 * node_count)
+    system = ContactSystem(base, bolt_terms(parts, numberings, maps, bolts)..., all_rows)
+    force = zeros(size(base, 1))
     for (part, free_map, numbering) in zip(parts, maps, numberings)
         applied = part.problem.external_force .+ part.problem.penalty_force
         force[dof_range(numbering)] = free_map === nothing ? applied : transpose(free_map) * applied
     end
+    bolt_loads_n = [pulled_side_load(parts[section.part].problem, section) for section in bolts]
 
     # 반복마다 값만 바뀌고 0이 아닌 자리는 그대로이므로 소거 순서는 한 번만 정한다.
     plan = elimination_plan(solver, base)
-    u = zeros(3 * node_count)
+    state = zeros(size(base, 1) + length(bolts))
     # 처음에는 맞닿은 점이 미끄러지지 않는다고 보고 압력을 구한다.
     limits_n = [[gap_m <= 0 ? Inf : 0.0 for gap_m in rows.gaps_m[1:rows_per_point(rows.kind):end]] for rows in all_rows]
-    has_friction = any(pair -> pair.kind == :friction, pairs)
+    steps = ContactSolution[]
+    bolt_forces_n = Vector{Float64}[]
+    factors = isempty(bolts) ? Float64.(load_factors) : [0.0; load_factors]
+    for (number, factor) in enumerate(factors)
+        is_tightening = number == 1 && !isempty(bolts)
+        # 조일 때는 볼트의 축력이 정해지고, 그 뒤에는 조인 길이가 정해진다.
+        full_force = [factor .* force; is_tightening ? [section.force_n for section in bolts] : zeros(length(bolts))]
+        limits_n, iterations = solve_load_step!(state, system, full_force, is_tightening, limits_n, solver, plan,
+                                                max_iterations, max_friction_updates, tolerance, friction_tolerance)
+        push!(steps, contact_solution(parts, pairs, numberings, maps, contacts, springs, factor, state, iterations))
+        push!(bolt_forces_n, bolt_forces(system, state, limits_n) .+ factor .* bolt_loads_n)
+        carry_friction!(all_rows, state, limits_n)
+    end
+    return ContactHistory(steps, factors, bolts, state[(end - length(bolts) + 1):end], bolt_forces_n)
+end
+
+# 변위 û와 조인 길이 δ의 선형 항: Π_선형 = ½ ûᵀ K û + ûᵀ G δ + ½ δᵀ C δ. G와 C는 볼트의 고정 면에서만 나온다.
+struct ContactSystem
+    base::SparseMatrixCSC{Float64, Int}
+    bolt_couplings::Matrix{Float64}
+    bolt_stiffness::Matrix{Float64}
+    rows::Vector{ContactRows}
+end
+
+function linear_product(system::ContactSystem, state)
+    size_u = size(system.base, 1)
+    u, shortenings = view(state, 1:size_u), view(state, (size_u + 1):length(state))
+    return [system.base * u .+ system.bolt_couplings * shortenings;
+            transpose(system.bolt_couplings) * u .+ system.bolt_stiffness * shortenings]
+end
+
+# 볼트마다 ∂Π/∂δ (하중 몫을 뺀 것). 평형에서 볼트의 축력이다.
+function bolt_forces(system::ContactSystem, state, limits_n)
+    size_u = size(system.base, 1)
+    forces_n = linear_product(system, state)[(size_u + 1):end]
+    for (rows, limits) in zip(system.rows, limits_n)
+        forces_n .+= transpose(rows.shifts) * row_forces(rows, gaps_at(rows, state), limits)
+    end
+    return forces_n
+end
+
+# 접선 스프링이 지금의 마찰력만큼만 늘어나 있도록 스프링의 처음 자리를 옮긴다. 다음 단계의 마찰은 여기서 이어진다.
+function carry_friction!(all_rows, state, limits_n)
+    for (rows, limits) in zip(all_rows, limits_n)
+        if rows.kind != :friction
+            continue
+        end
+        gaps = gaps_at(rows, state)
+        forces = row_forces(rows, gaps, limits)
+        for row in eachindex(gaps)
+            is_normal = (row - 1) % rows_per_point(rows.kind) == 0
+            if !is_normal
+                rows.gaps_m[row] += forces[row] / rows.springs[row] - gaps[row]
+            end
+        end
+    end
+end
+
+# 하중 한 단계를 풀어 `state`를 바꾼다. (마찰력의 한도, 뉴턴 반복 수)를 돌려준다.
+function solve_load_step!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, max_friction_updates,
+                          tolerance, friction_tolerance)
+    has_friction = any(rows -> rows.kind == :friction, system.rows)
     # 마찰의 한도를 바꿀 때마다 다시 풀므로, 한 번의 풀이는 한도의 오차보다 100배만 정확하면 된다.
     newton_tolerance = has_friction ? max(tolerance, 0.01 * friction_tolerance) : tolerance
     iterations = 0
     for _ in 1:(has_friction ? max_friction_updates : 1)
-        iterations += minimize_contact_energy!(u, base, force, all_rows, limits_n, solver, plan, max_iterations, newton_tolerance)
+        iterations += minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, newton_tolerance)
         if !has_friction
-            return contact_solution(parts, pairs, numberings, maps, contacts, springs, force, u, iterations)
+            return limits_n, iterations
         end
-        next_limits_n = [friction_limits(rows, gaps_at(rows, u)) for rows in all_rows]
+        next_limits_n = [friction_limits(rows, gaps_at(rows, state)) for rows in system.rows]
         # 한도가 바뀐 양 가운데 마찰력에 드러나는 만큼만 센다 (붙어 있는 점의 한도는 답을 바꾸지 않는다).
-        changed_n = sum(zip(all_rows, limits_n, next_limits_n); init=0.0) do (rows, old, new)
-            gaps = gaps_at(rows, u)
+        changed_n = sum(zip(system.rows, limits_n, next_limits_n); init=0.0) do (rows, old, new)
+            gaps = gaps_at(rows, state)
             return rows.kind == :friction ? sum(abs, row_forces(rows, gaps, old) .- row_forces(rows, gaps, new)) : 0.0
         end
         total_n = sum(sum, next_limits_n; init=0.0)
         limits_n = next_limits_n
         if changed_n <= friction_tolerance * total_n
-            return contact_solution(parts, pairs, numberings, maps, contacts, springs, force, u, iterations)
+            return limits_n, iterations
         end
     end
     throw(ErrorException("friction forces did not settle in $(max_friction_updates) updates"))
@@ -470,26 +613,38 @@ end
 # 뉴턴 반복의 상대 변화가 이보다 작은데 더 줄지 않으면 반올림 오차에 닿은 것으로 본다.
 const ROUNDOFF_CHANGE = 1e-6
 
-# 마찰력의 한도를 고정하고 Π(u)를 가장 작게 하는 u를 찾는다. 뉴턴 반복 수를 돌려준다.
-function minimize_contact_energy!(u, base, force, all_rows, limits_n, solver, plan, max_iterations, tolerance)
+# 마찰력의 한도를 고정하고 Π를 가장 작게 하는 상태를 찾는다. `bolts_are_free`가 아니면 조인 길이는 그대로 둔다. 뉴턴 반복 수를 돌려준다.
+function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, solver, plan, max_iterations, tolerance)
+    base = system.base
     # 첫 반복에서는 막 닿은 점 (틈 0)도 미는 것으로 본다.
-    pressed = [is_pressed(rows, gaps_at(rows, u) .- eps()) for rows in all_rows]
+    pressed = [is_pressed(rows, gaps_at(rows, state) .- eps()) for rows in system.rows]
     previous_change = Inf
     for iteration in 1:max_iterations
         tangent = SparseMatrixCSC(size(base)..., base.colptr, rowvals(base), copy(nonzeros(base)))
-        rhs = force .- base * u
-        for (rows, is_active, limits) in zip(all_rows, pressed, limits_n)
-            gaps = gaps_at(rows, u)
-            add_element_stiffness!(tangent, rows.nodes, transpose(rows.rows) * weighted_rows(rows, gaps, is_active, limits))
-            view(rhs, patch_dofs(rows)) .-= transpose(rows.rows) * row_forces(rows, gaps, limits)
+        couplings = copy(system.bolt_couplings)
+        bolt_stiffness = copy(system.bolt_stiffness)
+        rhs = force .- linear_product(system, state)
+        bolt_range = (size(base, 1) + 1):length(state)
+        for (rows, is_active, limits) in zip(system.rows, pressed, limits_n)
+            gaps = gaps_at(rows, state)
+            dofs = patch_dofs(rows)
+            forces = row_forces(rows, gaps, limits)
+            add_element_stiffness!(tangent, rows.nodes, transpose(rows.rows) * weighted_rows(rows, rows.rows, gaps, is_active, limits))
+            view(rhs, dofs) .-= transpose(rows.rows) * forces
+            if bolts_are_free
+                weighted_shifts = weighted_rows(rows, rows.shifts, gaps, is_active, limits)
+                view(couplings, dofs, :) .+= transpose(rows.rows) * weighted_shifts
+                bolt_stiffness .+= transpose(rows.shifts) * weighted_shifts
+                view(rhs, bolt_range) .-= transpose(rows.shifts) * forces
+            end
         end
-        direction = solve_factored(factorize_stiffness(solver, tangent, plan), rhs)
-        step = energy_minimizing_step(base, force, all_rows, limits_n, u, direction)
-        u .+= step .* direction
-        next_pressed = [is_pressed(rows, gaps_at(rows, u)) for rows in all_rows]
+        direction = newton_direction(factorize_stiffness(solver, tangent, plan), couplings, bolt_stiffness, rhs, bolts_are_free)
+        step = energy_minimizing_step(system, force, limits_n, state, direction)
+        state .+= step .* direction
+        next_pressed = [is_pressed(rows, gaps_at(rows, state)) for rows in system.rows]
         # 마찰이 없으면, 밀고 있는 점이 그대로이고 끝까지 움직인 자리가 정확한 해다.
-        is_exact = next_pressed == pressed && step == 1 && all(rows -> rows.kind != :friction, all_rows)
-        change = norm(step .* direction) / norm(u)
+        is_exact = next_pressed == pressed && step == 1 && all(rows -> rows.kind != :friction, system.rows)
+        change = norm(step .* direction) / norm(state)
         # 부품이 약한 스프링만으로 멀리 미끄러지면 반올림 오차 때문에 변화가 작은 값에서 더 줄지 않는다.
         is_stalled = change <= ROUNDOFF_CHANGE && change > previous_change / 2
         if is_exact || is_stalled || !(change > tolerance)
@@ -501,6 +656,19 @@ function minimize_contact_energy!(u, base, force, all_rows, limits_n, solver, pl
     throw(ErrorException("contact iteration did not converge in $(max_iterations) steps"))
 end
 
+# [K G; Gᵀ C] [d_u; d_δ] = [r_u; r_δ]를 K의 분해로 푼다 (d_δ를 먼저 구한다). 조인 길이가 고정이면 d_δ = 0이다.
+function newton_direction(factorization, couplings, bolt_stiffness, rhs, bolts_are_free)
+    size_u = size(couplings, 1)
+    if !bolts_are_free
+        return [solve_factored(factorization, rhs[1:size_u]); zeros(size(couplings, 2))]
+    end
+    solved = solve_factored(factorization, [rhs[1:size_u] couplings])
+    from_force, from_bolts = solved[:, 1], solved[:, 2:end]
+    condensed = Symmetric(bolt_stiffness .- transpose(couplings) * from_bolts)
+    shortenings = condensed \ (rhs[(size_u + 1):end] .- transpose(couplings) * from_force)
+    return [from_force .- from_bolts * shortenings; shortenings]
+end
+
 # 부품을 약하게 잡는 스프링: 단위 부피마다 WEAK_SPRING_RATIO E / L². 질량 행렬과 같은 모양이다.
 function weak_springs(part::SolidPart)
     problem = part.problem
@@ -508,12 +676,12 @@ function weak_springs(part::SolidPart)
     return assemble_volume_matrix(problem, WEAK_SPRING_RATIO * problem.material.youngs_modulus_pa / longest_m^2)
 end
 
-# Π(u + s d)를 가장 작게 하는 s ∈ (0, 1]. 기울기 Π'(s)는 늘어나기만 하므로 이분법으로 0을 찾는다.
+# Π(상태 + s d)를 가장 작게 하는 s ∈ (0, 1]. 기울기 Π'(s)는 늘어나기만 하므로 이분법으로 0을 찾는다.
 # s = 1에서도 기울기가 0 이하 (반올림 오차 안)이면 1을 돌려준다.
-function energy_minimizing_step(base, force, all_rows, limits_n, u, direction)
-    linear_slope = dot(direction, base * u .- force)
-    linear_curvature = dot(direction, base * direction)
-    local_parts = [(rows, limits, gaps_at(rows, u), rows.rows * direction[patch_dofs(rows)]) for (rows, limits) in zip(all_rows, limits_n)]
+function energy_minimizing_step(system, force, limits_n, state, direction)
+    linear_slope = dot(direction, linear_product(system, state) .- force)
+    linear_curvature = dot(direction, linear_product(system, direction))
+    local_parts = [(rows, limits, gaps_at(rows, state), gap_changes(rows, direction)) for (rows, limits) in zip(system.rows, limits_n)]
     function slope(s)
         total = linear_slope + s * linear_curvature
         for (rows, limits, gaps, changes) in local_parts
@@ -537,20 +705,20 @@ function energy_minimizing_step(base, force, all_rows, limits_n, u, direction)
     return (low + high) / 2
 end
 
-function contact_solution(parts, pairs, numberings, maps, contacts, springs, force, u, iterations)
+function contact_solution(parts, pairs, numberings, maps, contacts, springs, load_factor, state, iterations)
     solutions = SolidSolution[]
     spring_forces = Float64[]
     for (part, numbering, free_map, spring) in zip(parts, numberings, maps, springs)
-        reduced = u[dof_range(numbering)]
+        reduced = state[dof_range(numbering)]
         push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations))
         pull = spring * reduced
         push!(spring_forces, resultant_size(part, pull))
     end
-    summaries = [contact_summary(pair, rows, u) for (pair, rows) in zip(pairs, contacts)]
+    summaries = [contact_summary(pair, rows, state) for (pair, rows) in zip(pairs, contacts)]
     # 힘의 기준: 하중, 접촉력, 정해진 변위가 만드는 힘 가운데 가장 큰 것. 서로 지워지는 힘도 세도록 크기를 더한다.
-    applied_n = maximum(part -> sum(norm, eachcol(reshape(part.problem.external_force, 3, :))), parts)
+    applied_n = abs(load_factor) * maximum(part -> sum(norm, eachcol(reshape(part.problem.external_force, 3, :))), parts)
     pressed_n = maximum(summary -> total_contact_force(summary), summaries; init=0.0)
-    scale = max(applied_n, pressed_n, maximum(prescribed_force_scale, parts), floatmin())
+    scale = max(applied_n, pressed_n, abs(load_factor) * maximum(prescribed_force_scale, parts), floatmin())
     return ContactSolution(parts, solutions, summaries, spring_forces ./ scale, iterations)
 end
 
@@ -583,7 +751,7 @@ function prescribed_force_scale(part::SolidPart)
     return 1e-3 * part.problem.material.youngs_modulus_pa * maximum(box_extent(bounding_box(part.problem.mesh.shape))) * moved_m
 end
 
-function contact_summary(pair::ContactPair, all_rows::Vector{ContactRows}, u)
+function contact_summary(pair::ContactPair, all_rows::Vector{ContactRows}, state)
     pressures = Vector{Float64}[]
     shears = Vector{Point3}[]
     force_n = (0.0, 0.0, 0.0)
@@ -592,7 +760,7 @@ function contact_summary(pair::ContactPair, all_rows::Vector{ContactRows}, u)
     max_slip_m = 0.0
     row_count = rows_per_point(pair.kind)
     for (patch, rows) in zip(pair.patches, all_rows)
-        gaps = gaps_at(rows, u)
+        gaps = gaps_at(rows, state)
         limits_n = friction_limits(rows, gaps)
         forces = row_forces(rows, gaps, limits_n)
         patch_pressures = zeros(length(patch.points))

@@ -8,6 +8,7 @@ using SparseArrays
 using NuriGeometry
 import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3, dot3
 import NuriGeometry: StepSolid, PlacedSolid, TriangleMesh, move_point
+import NuriGeometry: assembly_solids, unique_solid_names, solid_number, step_solid
 using NuriGrid3D: Octree, OctreeKey, balance!, leaf_keys
 # 잘린 칸의 정확한 자르기는 열전도와 함께 쓴다.
 import NuriGrid3D
@@ -27,7 +28,8 @@ export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
-export SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export SolidAssembly, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
@@ -59,14 +61,17 @@ include("nonlinearity_check.jl")
 include("buckling.jl")
 include("static_analysis.jl")
 include("eigen_solver.jl")
+include("contact.jl")
+include("bolt.jl")
+include("assembly.jl")
 include("modal.jl")
 include("harmonic.jl")
-include("contact.jl")
 include("case_solver.jl")
 include("vtk.jl")
+include("size_check.jl")
+include("contact_case.jl")
 include("modal_case.jl")
 include("harmonic_case.jl")
-include("contact_case.jl")
 include("precompile_workload.jl")
 
 end

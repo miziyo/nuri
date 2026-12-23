@@ -75,9 +75,9 @@ function read_gmsh_mesh(path::AbstractString)
     return GmshElements(nodes_m, kinds, entities, corners)
 end
 
-# Gmsh를 켜서 STEP 파일의 격자를 만든다. dimension 2: 모든 면의 사각형 위주 격자, 3: 절점 10개 사면체.
+# Gmsh를 켜서 STEP 파일의 `solid`번째 입체 (모두 `solid_total`개)의 격자를 만든다. dimension 2: 모든 면의 사각형 위주 격자, 3: 절점 10개 사면체.
 function run_gmsh(gmsh::AbstractString, step_path::AbstractString, element_size_m::Real, dimension::Integer,
-                  folder::AbstractString)
+                  folder::AbstractString; solid::Integer=1, solid_total::Integer=1)
     source = abspath(step_path)
     if !isfile(source)
         throw(ArgumentError("STEP file not found: $(step_path)"))
@@ -85,8 +85,15 @@ function run_gmsh(gmsh::AbstractString, step_path::AbstractString, element_size_
     # 경로의 특수 문자가 Gmsh 명령 글에 들지 않게, 파일을 정한 이름으로 복사한다.
     cp(source, joinpath(folder, "part.step"); force=true)
     size_mm = element_size_m * MM_PER_M
-    script = ["Geometry.OCCTargetUnit = \"MM\";", "Merge \"part.step\";",
+    script = ["SetFactory(\"OpenCASCADE\");", "Geometry.OCCTargetUnit = \"MM\";", "Merge \"part.step\";",
               "Mesh.MeshSizeMax = $(size_mm);", "Mesh.MeshSizeExtendFromBoundary = 0;", "Mesh.MeshSizeFromPoints = 0;"]
+    if solid_total > 1
+        # 다른 입체를 지우고 하나만 남긴다. Gmsh의 목록은 0부터 센다.
+        append!(script, ["v() = Volume \"*\";",
+                         "If (#v() != $(solid_total))", "  Error(\"found %g solids\", #v());", "  Abort;", "EndIf",
+                         "For i In {0:#v()-1}", "  If (i != $(solid - 1))", "    Recursive Delete { Volume{v(i)}; }",
+                         "  EndIf", "EndFor"])
+    end
     if dimension == 2
         # 방법 6 (Frontal-Delaunay)으로 삼각형을 만들고 둘씩 합쳐 사각형으로 만든다.
         # 사각형용 방법 8은 Gmsh 4.12.1에서 각관을 만들다가 죽는다.

@@ -42,6 +42,7 @@ const DEFAULT_DAMPING_RATIO = 0.02
     run_solid3d_harmonic_case(case) -> HarmonicCaseResult
 
 형상, 재료 (`density` 필수), 격자, `[[fixed]]`, `[[load]]`, `[body]`는 정적 해석과 같다 (`solid_problem_from_params`).
+`[[part]]`나 `[[contact]]`가 있으면 조립품으로 보고 부품을 붙여서 푼다 (`run_solid3d_contact_case`의 부품과 접촉 설정. 붙임만 된다).
 하중의 값은 흔들리는 크기다. 모든 하중은 같은 박자로 흔들린다.
 
 `[analysis]`:
@@ -60,7 +61,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     analysis = get(params, "analysis", Dict{String, Any}())
     if haskey(params, "defeaturing") || get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
         throw(ArgumentError("solid3d_harmonic does not support [defeaturing] or stress_refinement"))
-    elseif !haskey(params, "geometry")
+    elseif !haskey(params, "geometry") && !is_assembly_case(params)
         throw(ArgumentError("solid3d_harmonic needs a [geometry] table"))
     elseif !haskey(analysis, "frequency_range") || length(analysis["frequency_range"]) != 2
         throw(ArgumentError("solid3d_harmonic needs [analysis] frequency_range = [f1, f2] in Hz"))
@@ -71,26 +72,38 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     damping_ratio = NuriCore.decide_setting!(log, analysis, "damping_ratio"; name="analysis.damping_ratio") do
         DEFAULT_DAMPING_RATIO, "주의: 가정한 값. 용접하거나 볼트로 조인 강철 구조는 보통 0.01~0.05임. 공진의 크기는 감쇠비에 반비례하므로 잰 값이 있으면 적어야 함"
     end
-    shape = shape_from_table(params["geometry"]; log=log)
-    element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
-                                                      name="mesh.element_size"))
-    is_auto_size = NuriCore.is_auto_value(get(mesh_table, "element_size", "auto"))
-    if is_auto_size
-        element_size_m = only(sizes_within_dofs([shape], [element_size_m], [true], max_dofs))
+    response_of(system) = solve_harmonic(system, analysis["frequency_range"]; damping_ratio=damping_ratio, base_acceleration_m_s2=base_acceleration)
+    if is_assembly_case(params)
+        assembly = assembly_case!(log, params, max_dofs)
+        if any(request -> request.kind != :bonded, assembly.requests)
+            throw(ArgumentError("solid3d_harmonic supports only bonded contacts in an assembly"))
+        elseif !isempty(assembly.bolts)
+            throw(ArgumentError("solid3d_harmonic does not support [[bolt]]; bonded parts do not depend on the bolt force"))
+        end
+        sizes_m, adjustable = assembly.sizes_m, assembly.adjustable
+    else
+        shape = shape_from_table(params["geometry"]; log=log)
+        element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
+                                                          name="mesh.element_size"))
+        adjustable = [NuriCore.is_auto_value(get(mesh_table, "element_size", "auto"))]
+        sizes_m = sizes_within_dofs([shape], [element_size_m], adjustable, max_dofs)
     end
 
     function response_with(sizes_m)
+        if is_assembly_case(params)
+            parts, pairs, step_log = build_assembly(assembly, sizes_m)
+            record_found_pairs!(step_log, parts, pairs, assembly.requests)
+            return response_of(SolidAssembly(parts, pairs)), step_log
+        end
         step_log = NuriCore.DecisionLog()
         mesh = solid_mesh(shape, only(sizes_m); origin=bounding_box(shape).lo)
-        problem = solid_problem_from_params(params; log=step_log, case_shape=shape, mesh=mesh)
-        response = solve_harmonic(problem, analysis["frequency_range"]; damping_ratio=damping_ratio, base_acceleration_m_s2=base_acceleration)
-        return response, step_log
+        return response_of(solid_problem_from_params(params; log=step_log, case_shape=shape, mesh=mesh)), step_log
     end
 
     response, step_log, change = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
-                                                       [element_size_m], [is_auto_size], tolerance, max_dofs)
+                                                       sizes_m, adjustable, tolerance, max_dofs)
     append!(log.decisions, filter(decision -> decision.name != "mesh.element_size", step_log.decisions))
-    record_harmonic_decisions!(log, response, change, tolerance, is_auto_size)
+    record_harmonic_decisions!(log, response, change, tolerance, any(adjustable))
     points = map(enumerate(get(params, "point", Any[]))) do (index, entry)
         if !haskey(entry, "position")
             throw(ArgumentError("point $(index) needs `position`"))
@@ -130,7 +143,7 @@ function record_harmonic_decisions!(log, response::HarmonicResult, change, toler
                "높은 진동수의 응답이 부정확할 수 있음"
     end
     push!(log, NuriCore.SettingDecision("analysis.mode_count", length(modal.frequencies_hz), :auto, text))
-    return record_size_check!(log, modal.problem.mesh.element_size_m, "공진 진동수와 가장 큰 변위가", change, tolerance, is_auto_size)
+    return record_size_check!(log, system_size(modal.problem), "공진 진동수와 가장 큰 변위가", change, tolerance, is_auto_size)
 end
 
 # 점의 가속도 크기 (m/s²): 바닥 가속도 a에 상대 가속도 −ω² u를 더한다.
@@ -165,12 +178,11 @@ end
 function solid3d_harmonic_summary(result::HarmonicCaseResult)
     response = result.response
     modal = response.modal
-    mesh = modal.problem.mesh
     number(value) = string(round(value; sigdigits=5))
     first_hz, last_hz = response.frequencies_hz[1], response.frequencies_hz[end]
     resonances = filter(frequency -> first_hz <= frequency <= last_hz, modal.frequencies_hz)
     lines = String[
-        "Elements: $(length(mesh.active_elements)), nodes: $(mesh.node_count), h = $(element_size_text(mesh)) m, damping ratio: $(response.damping_ratio)",
+        mesh_text(modal.problem) * ", damping ratio: $(response.damping_ratio)",
         "Range: $(number(first_hz)) to $(number(last_hz)) Hz, resonances: " * (isempty(resonances) ? "none" : join(number.(resonances), ", ") * " Hz"),
         "Max displacement: $(number(result.peak_displacement_m)) m at $(point_text_m(result.peak_point)) m, $(number(result.peak_frequency_hz)) Hz" *
             (all(iszero, result.base_acceleration_m_s2) ? "" : " (바닥에 대한 상대 변위)"),

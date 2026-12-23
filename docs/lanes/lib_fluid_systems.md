@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 87 |
+| 끝난 블록 | 103 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -118,8 +118,25 @@
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
+| 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | 병합 | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
+| 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
+| 509b T-Junction (TL, MA) | 2 | PR | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
+| 509c Y-Junction (IL, TL, MA) | 3 | PR | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
+
+## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
+
+| 문제 | 크기 | 아는 것 | 다음 할 일 |
+|---|---|---|---|
+| T-Junction (MA) 큰 유량 압력 차이 | 1 kg/s에서 상대 1.6e-2 (0.2 kg/s는 7.8e-4) | 유량 제곱에 비례. ρ̄는 부품 안 상태 p̄/(R_I T_I)일 때 작은 유량에서 0.1 % 안. simlog에 내부 변수 없음 | 운동 에너지·압축성 항이 ρ̄ 정의에 들어가는지 PC 탐침 (속도 바꾸기) |
+| T-Junction (MA) 포트 온도 차이 | 1 kg/s에서 1.05 K (0.2 kg/s 0.042 K) | 유량 제곱에 비례. 접합부보다 유량원·저장조 포트의 운동 에너지 관례 차이로 보임 | 유량원 + 저장조만 있는 MA 회로를 Simscape와 비교 |
+| T-Junction (MA) B_0 기본값 | 모름 (0.999995로 추정) | 탐침 점은 모두 모드가 분명해 영향 없음 | PC 대화 상자 목록에서 확인 |
+| T-Junction (MA) Constant 꼴 | 탐침 없음 | 국부 저항 (MA) 꼴로 추정 | PC 탐침 |
+| T-Junction (TL) 합류 모드 압력 | 손실 2.5–40 Pa에 0.012 Pa | 분기 모드는 1e-6 Pa. ρ̄ 후보 4가지 모두 같은 크기 | 포트 온도를 같게 한 합류 탐침 |
+| Rennels 계수 | K가 문서 식과 x의 2차식만큼 다름 (최대 ±0.013) | 흐름 비 0.2 포화는 맞음. Y의 비 늘임 식으로는 설명 안 됨. 관성 I = L/S (L = 다른 관 지름/2) | probe_509b_t_il_rennels_fine.csv로 계수 맞추기, smoothing_factor 바꾼 탐침 |
+| Cross-Junction Idelchik | 미구현 | C 공통 탐침 probe_509c_cross_il_idelchik.csv: 가지 K는 자기 비, 0.2 포화. 모임은 B, D 비대칭 (계산 순서 추정). A 공통은 C 공통과 다른 식 | 탐침으로 식 맞추기 |
+| Cross Custom 두 번째 계수 | 쓰이는 조건 모름 | 22점 모두 첫 원소만 씀 | 문서 다시 읽기 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
@@ -129,8 +146,14 @@ case_registry_turbomachinery.jl). 케이스 키 = 생성자 키워드, type = �
 숫자 배열은 Vector{Float64}, 행 배열은 행렬로 바꾼다. 습공기 묶음 (moist_air)은 아직 케이스 키가 없다. 새 부품을 만들면 이 파일에 한 줄 더하고
 test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
-506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
-1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.
+506·507·508 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합, 508a 열교환기 10종 (docs/tasks/506b-*, 507-*, 508-heat-exchangers.md). 다음 순서:
+1. 508a 열교환기·비소산 열교환기 10종 끝 (docs/tasks/508-heat-exchangers.md, heat_exchangers.jl). 조립은 한 부품
+   (`TwoFluidHeatExchanger`, `SingleFluidHeatExchanger`) 안에서 507 인터페이스 식을 부분 LocalView로 부른다 (회로망에 신호 연결이 없음).
+   T_H는 부모 내부 미지수, 두 유체의 물성 묶음은 공통 훅 `port_parameter_group`으로 나눈다.
+   508b 다음 (16종): System-Level Heat Exchanger 7종 (G-G, MA-MA, TL-TL, TL-MA, TL-G, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate HX (TL-TL), Plate Condenser Evaporator (TL-2P).
+   MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
+   508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
    표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
 2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
@@ -142,6 +165,18 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    IL·TL은 물만, 2P는 물 + 냉매 12종. 남은 것: R454B (CoolProp에 없음), 기름·글리콜·바닷물 (CoolProp 비압축 자료로 가능), Simscape 대조 스크립트.
    주의: 2P와 기체 포트 대류의 역류 문턱 유량이 커서 (2P q_rev, 기체 Mach_rev ρ a S) 작은 유량에서 전엔탈피가 섞인다.
    기준해는 그 섞임을 식에 넣거나 저장조 온도를 같게 둔다.
+509 접합부 (밸브 작업 폴더 스레드 담당, 2026-12-23): T-Junction (IL) 병합 (명세 docs/tasks/509-fluid-junctions.md, 탐침으로 찾은 식과 명세 수정 제안은 docs/reports/509-fluid-junctions.md, 파일 fluid_junctions.jl).
+   원본 9개 모두 .sscp. PC 탐침 CSV benchmarks/data/probe_509_*.csv (T IL 4모델, 계단·증가, T TL·MA Custom, Y·Cross IL).
+   찾은 규칙: ρ̄ = 세 포트 밀도 평균, 손실 문턱 Re_c, 모드 문턱 Re_0, K는 τ 1차 필터, Crane 20/60 f_T, Constant = 국부 저항 셋.
+   509b: TJunctionTL (fluid_junctions_tl.jl), TJunctionMA (fluid_junctions_ma.jl). 탐침 probe_509b_*.csv (Nuri 물 표 공기 0, Nuri 습공기 표).
+   MA 문턱은 S_min √(2ρ̄p̄(1−B_lam)), ρ̄ = p̄/(R_I T_I) (PC 진단). 큰 유량 (1 kg/s)에서 압력 1.6 %, 포트 온도 1 K 차이가 남는다
+   (둘 다 유량 제곱에 비례, 원인 미확인: 운동 에너지 관례 추정). B_0 기본 0.999995는 추정. MA Constant는 탐침 없음.
+   남은 509 일: Rennels (문서 식과 K가 x의 2차식만큼 다름, ±0.013; probe_509b_t_il_rennels_fine.csv로 맞출 수 있음, 관성 I = L/S),
+   케이스 파일 type: t_junction_il/tl/ma, y_junction_il/tl/ma (case_registry_fluid_systems.jl 끝).
+   509c: Y-Junction (IL·TL·MA) 병합 대기. TL·MA는 `JunctionTL{L}`, `JunctionMA{L}` (L = TJunctionIL 또는 YJunctionIL)로 공통.
+   Y 흐름 비 x′ = clamp(½ + (x − ½)/(1 − f/2), s, 1 − s) (f = smoothing_factor 0.01, s = saturation_ratio 0.2, PC 탐침).
+   다음: Cross-Junction (14 모드, 계수 벡터 [주관, 가지], Idelchik은 C 모임·나뉨만; 문서 식은 docs/tasks/509).
+   탐침 probe_509_cross_il_sweep.csv는 A 공통 두 모드만 (A를 C와 대칭으로 다룸). 대화 상자 이름 probe_509c_dialog_parameters.csv.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:

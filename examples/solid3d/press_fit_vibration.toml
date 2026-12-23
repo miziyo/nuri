@@ -1,0 +1,42 @@
+# 103g 예제: 억지로 끼운 두 고리가 한 덩어리로 흔들리는 진동수 (STEP 조립품, 1/4 대칭, 부품 두 개).
+# 먼저 끼운 상태의 압력을 구하고, 밀고 있는 자리만 이어서 진동수를 구한다.
+# 대칭면을 두었으므로 두 대칭면에 대칭인 모드만 나온다.
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/press_fit_vibration.toml
+[case]
+name = "press_fit_vibration"
+solver = "solid3d_modal"
+
+[geometry]
+step = "examples/step/press_fit.step"   # 입체 하나가 부품 하나
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = 0.004
+
+[[part]]
+solid = 1
+name = "inner"
+
+[[part]]
+solid = 2
+name = "outer"
+
+[[fixed]]
+faces = [3, 9]           # 대칭면 x = 0
+components = ["x"]
+
+[[fixed]]
+faces = [5, 11]          # 대칭면 y = 0
+components = ["y"]
+
+[[contact]]
+parts = ["inner", "outer"]
+type = "friction"        # 눌린 자리는 작은 진동에서 미끄러지지 않는다
+friction_coefficient = 0.15
+
+[analysis]
+mode_count = 4
