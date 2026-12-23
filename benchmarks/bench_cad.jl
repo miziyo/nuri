@@ -1,4 +1,4 @@
-# 150. CAD 만들기: 부품 5개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
+# 150, 151. CAD 만들기: 부품 7개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
 # 형상 엔진 (OpenCASCADE)은 저장소에 없다. 환경 변수 NURI_CAD_PYTHON이 없으면 돌리지 않고, 돌리지 않았다고 적는다.
 module CadBenchmark
 
@@ -34,6 +34,12 @@ function rounded_box_volume_mm3(radius)
     a, b, c = 50 - 2radius, 40 - 2radius, 30 - 2radius
     return a * b * c + 2radius * (a * b + b * c + c * a) + pi * radius^2 * (a + b + c) + 4 / 3 * pi * radius^3
 end
+
+# 풀리: 고리 (반지름 10 ~ 40, 폭 20) − 홈 (삼각형 12 × 8 / 2를 무게중심 반지름 40 − 8/3으로 돌린 것) − 구멍 6개
+pulley_volume_mm3() = pi * (40^2 - 10^2) * 20 - 48 * 2pi * (40 - 8 / 3) - 6 * pi * 4^2 * 20
+
+# 상자: 바깥 − 속 + 나사 기둥 4개
+housing_volume_mm3() = 80 * 60 * 30 - 74 * 54 * 27 + 4 * (pi * 4^2 * 20 - pi * 1.5^2 * 15)
 
 function build_example(name, directory, engine)
     return build_model(joinpath(EXAMPLES, "$(name).toml"); step_path=joinpath(directory, "$(name).step"), engine=engine)
@@ -72,6 +78,31 @@ function random_bracket(number, directory, engine)
     return (volume_error=abs(build.volume_mm3 / expected - 1), names_right=names_right, face_order=face_order)
 end
 
+# 치수와 구멍 수를 마음대로 고른 풀리. 되풀이한 구멍마다 이름의 순서대로 각도가 맞는지 본다.
+function random_pulley(number, directory, engine)
+    random = Xoshiro(1000 + number)
+    pick(low, high) = low + (high - low) * rand(random)
+    outer, bore, width, groove = pick(70, 160), pick(8, 20), pick(18, 40), pick(4, 10)
+    holes = rand(random, 2:8)
+    table = TOML.parsefile(joinpath(EXAMPLES, "pulley.toml"))
+    for (name, value) in (("outer", outer), ("bore", bore), ("width", width), ("groove", groove))
+        table["parameters"][name] = "$(value) mm"
+    end
+    table["parameters"]["holes"] = holes
+    path = joinpath(directory, "pulley_$(number).toml")
+    open(io -> TOML.print(io, table), path, "w")
+    build = build_model(path; engine=engine)
+    ring = pi * ((outer / 2)^2 - (bore / 2)^2) * width
+    groove_ring = 1.5 * groove^2 / 2 * 2pi * (outer / 2 - groove / 3)
+    expected = ring - groove_ring - holes * pi * 4^2 * width
+    hole_radius = (outer / 2 - groove + bore / 2) / 2
+    names_right = is_face_at(build, "light.1.wall", (hole_radius, 0, width / 2)) && all(2:holes) do copy
+        angle = 2pi * (copy - 1) / holes
+        return is_face_at(build, "ring.$(copy).light.1.wall", (hole_radius * cos(angle), hole_radius * sin(angle), width / 2))
+    end
+    return (volume_error=abs(build.volume_mm3 / expected - 1), names_right=names_right)
+end
+
 @testset "150. CAD 만들기" begin
     if isempty(get(ENV, "NURI_CAD_PYTHON", ""))
         println("CAD not run: NURI_CAD_PYTHON is not set (docs/cad.md)")
@@ -83,7 +114,9 @@ end
                      ("flange", flange_volume_mm3()),
                      ("slotted_block", slotted_block_volume_mm3()),
                      ("ribbed_plate", ribbed_plate_volume_mm3()),
-                     ("rounded_box", rounded_box_volume_mm3(4))]
+                     ("rounded_box", rounded_box_volume_mm3(4)),
+                     ("pulley", pulley_volume_mm3()),
+                     ("housing", housing_volume_mm3())]
             for (name, expected) in parts
                 build = build_example(name, directory, engine)
                 @printf("CAD C1 %s volume_mm3=%.6f relative_error=%.2e faces=%d\n", name, build.volume_mm3,
@@ -97,6 +130,11 @@ end
                     maximum(result.volume_error for result in results), count(result.names_right for result in results), orders)
             @test all(result.names_right for result in results)
             @test all(result.volume_error <= 1e-9 for result in results)
+            pulleys = asyncmap(number -> random_pulley(number, directory, engine), 1:30; ntasks=4)
+            @printf("CAD C3 pulleys=30 worst_volume_error=%.2e names_right=%d\n",
+                    maximum(result.volume_error for result in pulleys), count(result.names_right for result in pulleys))
+            @test all(result.names_right for result in pulleys)
+            @test all(result.volume_error <= 1e-9 for result in pulleys)
         end
     end
 end

@@ -10,7 +10,11 @@
 - `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`,
   `direction`, `distance_mm` (끝까지면 `through = true`).
 - `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`).
+- `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
+- `shell`: `open`, `thickness_mm`.
+- `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
+- `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
 """
 struct BuildPlan
     name::String
@@ -56,6 +60,15 @@ function length_mm(value, model::CadModel, where::AbstractString)
     return quantity.value
 end
 
+# 단위가 없는 숫자 (각도, 개수)
+function plain_number(value, model::CadModel, where::AbstractString)
+    quantity = evaluate_expression(value, parameter_lookup(model, where); where=where)
+    if quantity.power != 0
+        throw(ModelError("bad_value", "$(repr(value)) must be a number without a unit"; where=where))
+    end
+    return quantity.value
+end
+
 function positive_length_mm(value, model::CadModel, where::AbstractString)
     result = length_mm(value, model, where)
     if result <= 0
@@ -65,21 +78,21 @@ function positive_length_mm(value, model::CadModel, where::AbstractString)
 end
 
 function point_mm(value, model::CadModel, where::AbstractString)
-    if !(value isa AbstractVector) || length(value) != 2
+    if !isa(value, AbstractVector) || length(value) != 2
         throw(ModelError("bad_value", "expected two lengths [a, b], got $(repr(value))"; where=where))
     end
     return [length_mm(value[1], model, where), length_mm(value[2], model, where)]
 end
 
 function face_name(value, where::AbstractString)
-    if !(value isa AbstractString) || isempty(value)
+    if !isa(value, AbstractString) || isempty(value)
         throw(ModelError("bad_value", "expected a face name, got $(repr(value))"; where=where))
     end
     return String(value)
 end
 
 function required_table(value, allowed, where::AbstractString)
-    if !(value isa AbstractDict)
+    if !isa(value, AbstractDict)
         throw(ModelError("bad_value", "expected a table, got $(repr(value))"; where=where))
     end
     check_keys(value, allowed, where)
@@ -105,6 +118,34 @@ function add_depth!(step, value, key::AbstractString, model::CadModel, where::Ab
 end
 
 function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
+    step = plan_sketch(feature, model, is_first)
+    if feature["distance"] == "through" && step["operation"] != "cut"
+        throw(ModelError("bad_value", "only a cut can use \"through\""; where=place(feature, "distance")))
+    end
+    return add_depth!(step, feature["distance"], "distance_mm", model, place(feature, "distance"))
+end
+
+const PLANE_AXIS_NAMES = Dict("xy" => ("x", "y"), "xz" => ("x", "z"), "yz" => ("y", "z"))
+
+function plan_feature(::Val{:revolve}, feature, model::CadModel, is_first::Bool)
+    step = plan_sketch(feature, model, is_first)
+    axes = PLANE_AXIS_NAMES[step["plane"]]
+    if feature["axis"] ∉ axes
+        throw(ModelError("bad_value", "axis must be $(join(repr.(axes), " or ")), because the sketch is on the $(step["plane"]) plane";
+                         where=place(feature, "axis")))
+    end
+    angle = plain_number(get(feature, "angle", 360), model, place(feature, "angle"))
+    if !(0 < angle <= 360)
+        throw(ModelError("bad_value", "angle must be larger than 0 and at most 360 degrees, got $(angle)"; where=place(feature, "angle")))
+    end
+    step["axis"] = feature["axis"]
+    step["axis_at_mm"] = length_mm(get(feature, "axis_at", 0), model, place(feature, "axis_at"))
+    step["angle_deg"] = Float64(angle)
+    return step
+end
+
+# 돌출과 회전의 공통 부분: 더하기와 파내기, 스케치 평면, 윤곽
+function plan_sketch(feature, model::CadModel, is_first::Bool)
     step = Dict{String, Any}()
     operation = get(feature, "operation", "add")
     if operation ∉ ("add", "cut")
@@ -115,11 +156,7 @@ function plan_feature(::Val{:extrude}, feature, model::CadModel, is_first::Bool)
     end
     step["operation"] = is_first ? "new" : operation
     add_sketch_plane!(step, feature, model, is_first)
-    add_profile!(step, feature, model)
-    if feature["distance"] == "through" && operation != "cut"
-        throw(ModelError("bad_value", "only a cut can use \"through\""; where=place(feature, "distance")))
-    end
-    return add_depth!(step, feature["distance"], "distance_mm", model, place(feature, "distance"))
+    return add_profile!(step, feature, model)
 end
 
 function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
@@ -184,7 +221,7 @@ function add_profile!(step, feature, model::CadModel)
 end
 
 function profile_edges(lines, model::CadModel, where::AbstractString)
-    if !(lines isa AbstractVector) || length(lines) < 2
+    if !isa(lines, AbstractVector) || length(lines) < 2
         throw(ModelError("profile", "`lines` needs at least two entries"; where=where))
     end
     edges = Dict{String, Any}[]
@@ -207,7 +244,7 @@ end
 function plan_feature(::Val{:hole}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
     centers = feature["at"]
-    if !(centers isa AbstractVector) || isempty(centers)
+    if !isa(centers, AbstractVector) || isempty(centers)
         throw(ModelError("bad_value", "`at` needs a list of centers [[a, b], ...]"; where=place(feature, "at")))
     end
     step = Dict{String, Any}(
@@ -224,19 +261,19 @@ function plan_edges(feature, size_key::AbstractString, model::CadModel, is_first
     reject_first(feature, is_first)
     pairs = Vector{String}[]
     between = get(feature, "between", Any[])
-    if !(between isa AbstractVector)
+    if !isa(between, AbstractVector)
         throw(ModelError("bad_value", "`between` needs a list of face pairs"; where=place(feature, "between")))
     end
     for (number, pair) in enumerate(between)
         where = "$(place(feature, "between")).$(number)"
-        if !(pair isa AbstractVector) || length(pair) != 2 || pair[1] == pair[2]
+        if !isa(pair, AbstractVector) || length(pair) != 2 || pair[1] == pair[2]
             throw(ModelError("bad_value", "expected two different face names, got $(repr(pair))"; where=where,
                              hint="Write between = [[\"body.side.top\", \"body.end\"]]."))
         end
         push!(pairs, [face_name(entry, where) for entry in pair])
     end
     around = get(feature, "around", Any[])
-    if !(around isa AbstractVector)
+    if !isa(around, AbstractVector)
         throw(ModelError("bad_value", "`around` needs a list of face names"; where=place(feature, "around")))
     end
     if isempty(pairs) && isempty(around)
@@ -247,8 +284,94 @@ function plan_edges(feature, size_key::AbstractString, model::CadModel, is_first
                              "size_mm" => positive_length_mm(feature[size_key], model, place(feature, size_key)))
 end
 
+function plan_feature(::Val{:shell}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "open")
+    if !isa(feature["open"], AbstractVector) || isempty(feature["open"])
+        throw(ModelError("bad_value", "`open` needs a list of face names"; where=where))
+    end
+    return Dict{String, Any}("open" => [face_name(entry, where) for entry in feature["open"]],
+                             "thickness_mm" => positive_length_mm(feature["thickness"], model, place(feature, "thickness")))
+end
+
+function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    count = plain_number(feature["count"], model, place(feature, "count"))
+    if !isinteger(count) || count < 2
+        throw(ModelError("bad_value", "count must be a whole number of at least 2, got $(count)"; where=place(feature, "count")))
+    end
+    step = Dict{String, Any}("features" => source_features(feature, model), "count" => Int(count))
+    if haskey(feature, "move") == haskey(feature, "axis")
+        throw(ModelError("pattern_kind", "give exactly one of `move` and `axis`"; where=place(feature, "move")))
+    end
+    if haskey(feature, "move")
+        for key in ("center", "angle")
+            if haskey(feature, key)
+                throw(ModelError("bad_value", "`$(key)` works only with `axis`"; where=place(feature, key)))
+            end
+        end
+        move = feature["move"]
+        where = place(feature, "move")
+        if !isa(move, AbstractVector) || length(move) != 3
+            throw(ModelError("bad_value", "expected three lengths [x, y, z], got $(repr(move))"; where=where))
+        end
+        step["move_mm"] = [length_mm(entry, model, where) for entry in move]
+        if all(iszero, step["move_mm"])
+            throw(ModelError("bad_value", "the move has no length"; where=where))
+        end
+        return step
+    end
+    if feature["axis"] ∉ ("x", "y", "z")
+        throw(ModelError("bad_value", "axis must be \"x\", \"y\" or \"z\", got $(repr(feature["axis"]))"; where=place(feature, "axis")))
+    end
+    angle = haskey(feature, "angle") ? plain_number(feature["angle"], model, place(feature, "angle")) : 360 / count
+    if angle == 0 || abs(angle) * (count - 1) >= 360 * (1 - 1e-12)
+        throw(ModelError("bad_value", "$(Int(count)) copies at $(angle) degrees overlap"; where=place(feature, "angle"),
+                         hint="`angle` is the angle between two neighbours."))
+    end
+    step["axis"] = feature["axis"]
+    step["center_mm"] = point_mm(get(feature, "center", [0, 0]), model, place(feature, "center"))
+    step["angle_deg"] = Float64(angle)
+    return step
+end
+
+function plan_feature(::Val{:mirror}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    if feature["plane"] ∉ ("xy", "xz", "yz")
+        throw(ModelError("bad_value", "plane must be \"xy\", \"xz\" or \"yz\", got $(repr(feature["plane"]))"; where=place(feature, "plane")))
+    end
+    return Dict{String, Any}("plane" => feature["plane"],
+                             "offset_mm" => length_mm(get(feature, "offset", 0), model, place(feature, "offset")),
+                             "features" => haskey(feature, "features") ? source_features(feature, model) : String[])
+end
+
+# 되풀이하거나 비출 작업의 id. 앞에 있고, 더하거나 파낸 입체가 있는 작업만 된다.
+function source_features(feature, model::CadModel)
+    where = place(feature, "features")
+    names = feature["features"]
+    if !isa(names, AbstractVector) || isempty(names) || !allunique(names)
+        throw(ModelError("bad_value", "`features` needs a list of different feature ids"; where=where))
+    end
+    position = findfirst(entry -> entry["id"] == feature["id"], model.features)
+    earlier = model.features[1:(position - 1)]
+    for name in names
+        index = findfirst(entry -> entry["id"] == name, earlier)
+        if index === nothing
+            throw(ModelError("no_feature", "no earlier feature is named $(repr(name))"; where=where,
+                             hint="Available: $(join([entry["id"] for entry in earlier], ", "))"))
+        end
+        source = earlier[index]
+        is_whole_mirror = source["type"] == "mirror" && !haskey(source, "features")
+        if source["type"] ∉ ("extrude", "revolve", "hole", "pattern", "mirror") || is_whole_mirror
+            throw(ModelError("bad_source", "$(repr(name)) ($(source["type"])) cannot be copied"; where=where,
+                             hint="Copy the extrudes, revolves and holes first, and put the $(source["type"]) after the copies."))
+        end
+    end
+    return String[name for name in names]
+end
+
 function reject_first(feature, is_first::Bool)
     if is_first
-        throw(ModelError("first_feature", "the first feature must be an extrude"; where="feature.$(feature["id"])"))
+        throw(ModelError("first_feature", "the first feature must be an extrude or a revolve"; where="feature.$(feature["id"])"))
     end
 end
