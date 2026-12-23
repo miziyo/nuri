@@ -7,6 +7,8 @@
 const BEARING_COSINE = 0.5
 # 축을 찾을 때, 축에 수직인 두 방향의 법선 넓이가 전체의 이 비율 안에서 같아야 한다.
 const AXIS_SYMMETRY_TOLERANCE = 0.05
+# 쌍마다 찾은 축이 이 비율 이상 같은 방향이어야 한다 (넓이로 무게를 준다).
+const AXIS_AGREEMENT = 0.8
 # 축의 이보다 작은 성분은 반올림 오차로 보고 0으로 둔다.
 const AXIS_ROUNDOFF = 1e-6
 
@@ -48,35 +50,52 @@ function unit_axis(name, axis)
     return scale3(direction, 1 / length_of_axis)
 end
 
-# 닿은 면의 ∫ n nᵀ dA. 축을 중심으로 고르면 고윳값 두 개가 같고, 나머지 하나의 방향이 축이다.
+# 부품 쌍마다 닿은 면의 ∫ n nᵀ dA를 본다. 축을 중심으로 고르면 고윳값 두 개가 같고, 나머지 하나의 방향이 축이다.
+# 쌍을 섞어서 더하면 안 된다. 머리 밑면과 나사 원통의 넓이가 비슷하면 세 고윳값이 모두 같아져서 축이 사라진다.
 # 구멍 벽처럼 틈이 있는 면은 빼고 센다. 닿은 면이 하나도 없으면 마주 보는 면을 모두 센다.
 function bolt_axis(name, pairs, part)
-    touching, facing = zeros(3, 3), zeros(3, 3)
+    touching, facing = Matrix{Float64}[], Matrix{Float64}[]
     for pair in pairs
         if part ∉ (pair.part_a, pair.part_b)
             continue
         end
+        push!(touching, zeros(3, 3))
+        push!(facing, zeros(3, 3))
         for patch in pair.patches, (normal, weight_m2, gap_m) in zip(patch.normals, patch.weights_m2, patch.gaps_m)
             n = collect(normal)
             spread = weight_m2 .* n .* transpose(n)
-            facing .+= spread
+            facing[end] .+= spread
             if gap_m <= 0 || pair.kind == :bonded
-                touching .+= spread
+                touching[end] .+= spread
             end
         end
     end
-    spread = tr(touching) > 0 ? touching : facing
+    spreads = any(spread -> tr(spread) > 0, touching) ? touching : facing
+    found = filter(!isnothing, clear_axis.(spreads))
+    # 쌍 하나로 알 수 없으면 (육각 머리의 옆면 등) 모두 더해서 본다.
+    if isempty(found)
+        found = filter(!isnothing, [clear_axis(sum(spreads; init=zeros(3, 3)))])
+    end
+    votes = eigen(Symmetric(sum(strength .* axis .* transpose(axis) for (axis, strength) in found; init=zeros(3, 3))))
+    if isempty(found) || votes.values[3] < AXIS_AGREEMENT * sum(votes.values)
+        throw(ArgumentError("bolt $(repr(name)): cannot tell the axis from its contacts; give `axis`"))
+    end
+    vector = votes.vectors[:, 3]
+    vector[abs.(vector) .< AXIS_ROUNDOFF] .= 0.0
+    # 방향은 가장 큰 성분이 양수인 쪽으로 정한다.
+    return unit_axis(name, Tuple(vector .* sign(vector[argmax(abs.(vector))])))
+end
+
+# ∫ n nᵀ dA의 고윳값 가운데 둘만 같으면 (나머지 하나의 방향, 다른 정도), 아니면 `nothing`.
+function clear_axis(spread)
     values, vectors = eigen(Symmetric(spread))
     limit = AXIS_SYMMETRY_TOLERANCE * sum(values)
     # 고윳값은 작은 것부터 온다.
     low_gap, high_gap = values[2] - values[1], values[3] - values[2]
     if max(low_gap, high_gap) <= limit || min(low_gap, high_gap) > limit
-        throw(ArgumentError("bolt $(repr(name)): cannot tell the axis from its contacts; give `axis`"))
+        return nothing
     end
-    vector = vectors[:, high_gap > low_gap ? 3 : 1]
-    vector[abs.(vector) .< AXIS_ROUNDOFF] .= 0.0
-    # 방향은 가장 큰 성분이 양수인 쪽으로 정한다.
-    return unit_axis(name, Tuple(vector .* sign(vector[argmax(abs.(vector))])))
+    return vectors[:, high_gap > low_gap ? 3 : 1], max(low_gap, high_gap)
 end
 
 # 고정 면이 축 방향으로 잡는 힘: 볼트 전체를 축 방향으로 1만큼 옮길 때의 절점 힘.

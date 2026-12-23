@@ -204,7 +204,7 @@ end
 
 function result_quantities(result::NuriSolid3D.ContactCaseResult)
     solution = result.solution
-    found = JsonRecord[]
+    found = overall_contact_quantities(solution)
     for (part, part_solution) in zip(solution.parts, solution.solutions)
         push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
     end
@@ -212,6 +212,7 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
               quantity("$(name)_contact_area", contact.area_m2, "m²"),
+              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균"),
               quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
         if contact.pair.kind == :bonded
             push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
@@ -226,6 +227,20 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = solution.parts[section.part].name
         push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
               quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
+    end
+    return found
+end
+
+# 모든 부품에서 가장 큰 변위, 응력, 접촉 압력.
+function overall_contact_quantities(solution::NuriSolid3D.ContactSolution)
+    largest(measure) = argmax(first, measure.(solution.solutions))
+    displacement_m, displacement_point = largest(NuriSolid3D.max_displacement)
+    stress_pa, stress_point = largest(NuriSolid3D.largest_von_mises)
+    found = [quantity("max_displacement", displacement_m, "m"; location=displacement_point), quantity("max_von_mises", stress_pa, "Pa"; location=stress_point)]
+    pressed = filter(contact -> contact.max_pressure_pa > 0, solution.contacts)
+    if !isempty(pressed)
+        contact = argmax(contact -> contact.max_pressure_pa, pressed)
+        push!(found, quantity("max_contact_pressure", contact.max_pressure_pa, "Pa"; location=NuriSolid3D.highest_pressure_point(contact)))
     end
     return found
 end

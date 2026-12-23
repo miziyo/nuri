@@ -270,6 +270,7 @@ faces = ["box/body.end", "cover/part.1"]   # "부품/면 이름". STEP의 면은
 - 모델인 부품을 고치면 `assembly build`가 그 부품의 STEP도 다시 만든다.
 - `assembly build`는 서로 파고든 부품과 겹친 부피를 `overlaps`에 적는다. 억지 끼움이면 겹치는 것이 맞다.
 - 결과에서 입체의 이름은 부품의 `id`, 면의 이름은 `부품/면 이름`이다. 접촉 해석의 `parts`와 `faces`에 그대로 쓴다.
+- 조작 `contact_find`가 만든 STEP에서 맞닿거나 겹친 부품과 그 면을 찾는다. 화면에서는 "접촉 해석 만들기"를 누른다 (`docs/screen.md`의 "접촉 해석").
 - 부품 파일에는 입체가 하나만 있어야 한다.
 
 ## 6. 아직 안 되는 것

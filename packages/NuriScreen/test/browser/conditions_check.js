@@ -166,9 +166,10 @@ async function main() {
       await conditions.getByRole('button', { name: /고정하기/ }).click();
       await page.waitForFunction((wanted) => window.nuri.case.data.fixed?.[0].faces[0] === wanted, name);
     });
-    await step('입체가 여럿이면 만들 수 없는 이유를 보인다', async () => {
+    await step('입체가 여럿이면 접촉 해석만 만들 수 있다', async () => {
       await page.click('[data-path="parts/lap_joint.step"]');
-      await conditions.getByText('입체가 여럿인 형상입니다').waitFor();
+      await conditions.getByRole('button', { name: '접촉 해석 만들기' }).waitFor();
+      assert.equal(await conditions.getByRole('button', { name: '구조 해석 만들기' }).count(), 0);
     });
     await step('휴대폰에서도 조건을 본다', async () => {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();
