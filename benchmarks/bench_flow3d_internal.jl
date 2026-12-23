@@ -1,4 +1,4 @@
-# 115, 117, 119. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
+# 115, 117, 119, 120. 내부 유동: 관의 압력 강하, 벽 마찰력, 맥동 흐름, 도는 축의 토크를 해석해와, 갈라진 관을 OpenFOAM과 비교한다.
 # 관의 벽은 격자와 맞지 않는다. 포트는 STEP 면 번호로 고른다.
 module InternalFlowBenchmark
 
@@ -188,7 +188,27 @@ function rotating_cylinder(cells)
     return (inner=-torque(curved[1]) / exact - 1, outer=torque(curved[2]) / exact - 1)
 end
 
-@testset "115, 117. 내부 유동" begin
+# I7: 가는 관 (지름 4 mm)이 큰 통 (지름 16 mm)을 지나는 형상, Re 10. 옥트리 답을 같은 칸 크기의 균일 격자와 비교한다.
+# 균일 격자 D/h = 12는 약 8분 걸리므로 값을 적어 둔다: 압력 강하 0.130514 Pa, 유체가 있는 칸 104677개.
+const TANK_UNIFORM_DROP = 0.130514
+const TANK_UNIFORM_CELLS = 104677
+
+function pipe_tank_octree(catalog, cells)
+    diameter = 0.004
+    velocity = 10 * VISCOSITY / diameter
+    ports = [FlowPort("in", catalog, [7]; velocity=velocity, profile=:developed), FlowPort("out", catalog, [6]; pressure=0.0)]
+    region = FluidRegion(catalog, ports)
+    simulation = InternalOctreeSimulation(region, internal_octree(region, diameter / cells; cells_across=cells); nu=VISCOSITY, density=DENSITY,
+                                          reference_velocity=velocity, reference_length=diameter)
+    status = run_until_steady!(simulation; end_time=30.0, steady_tolerance=1e-3)
+    drop = port_pressure(simulation, 1) - port_pressure(simulation, 2)
+    force = wall_force(simulation, WallForceSampler(simulation))
+    # 두 포트의 속도 분포가 같으므로 벽이 받는 힘은 압력 강하 × 관의 넓이다.
+    return (steady=status.steady, drop=drop, cells=count(simulation.grid.active_cells),
+            force_error=(force.pressure[1] + force.friction[1]) / (drop * ports[1].area_m2) - 1)
+end
+
+@testset "115, 117, 120. 내부 유동" begin
     pipe = step_faces("straight_pipe.step")
     errors = map((8.0, 12.3, 16.0)) do cells
         result = straight_pipe(pipe, cells)
@@ -239,6 +259,15 @@ end
         @test abs(result.inner) < 0.03
         @test abs(result.outer) < 0.03
     end
+
+    result = pipe_tank_octree(step_faces("pipe_tank.step"), 12)
+    drop_error = result.drop / TANK_UNIFORM_DROP - 1
+    @printf("INTERNAL_FLOW I7 pipe and tank octree D/h=12 cells=%d (uniform %d) drop_error=%.4f force_error=%.4f\n",
+            result.cells, TANK_UNIFORM_CELLS, drop_error, result.force_error)
+    @test result.steady
+    @test abs(drop_error) < 0.03
+    @test abs(result.force_error) < 0.03
+    @test result.cells < TANK_UNIFORM_CELLS / 4
 end
 
 end

@@ -356,7 +356,6 @@ function distance_slope(distance, cell, d, axis, h)
 end
 
 function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture, d::Integer, reach_m::Real)
-    h = grid.h
     faces = CartesianIndex{3}[]
     open_neighbors = UInt8[]
     friction = Float64[]
@@ -365,25 +364,7 @@ function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture,
         if cell[d] == 2 || aperture[cell, d] == 0
             continue
         end
-        own_distance = distance[cell, d]
-        # 중심이 벽 안에 있는 면은 열린 부분의 가운데를 벽까지의 거리로 쓴다.
-        gap_m = own_distance > 0 ? own_distance : aperture[cell, d] * h / 4
-        bits = 0x00
-        total = 0.0
-        source = 0.0
-        for axis in 1:3, side in (-1, 1)
-            offset = side * unit_offset(axis)
-            neighbor_distance = distance[cell + offset, d]
-            if neighbor_distance > 0
-                bits |= 0x01 << (2 * (axis - 1) + (side > 0 ? 1 : 0))
-                continue
-            end
-            theta = max(gap_m / (gap_m - neighbor_distance), SMALLEST_WALL_GAP)
-            total += 1 / theta
-            position = face_center(grid, cell, d)
-            hit = ntuple(a -> position[a] + (a == axis ? side * theta * h : 0.0), 3)
-            source += wall_velocity(region, hit, reach_m)[d] / theta
-        end
+        bits, total, source = wall_friction(grid, region, distance, aperture[cell, d], cell, d, reach_m)
         push!(faces, cell)
         push!(open_neighbors, bits)
         push!(friction, total)
@@ -439,6 +420,30 @@ function fill_wall_velocity!(u, grid::StaggeredGrid, region::FluidRegion, cuts::
     return u
 end
 
+# 면 하나의 (막히지 않은 이웃의 비트, 마찰 계수 Σ 1/θ, Σ u_벽/θ). 뜻은 `WallCuts`에 있다.
+function wall_friction(grid::StaggeredGrid, region::FluidRegion, distance, open_fraction::Real, cell::CartesianIndex{3}, d::Integer, reach_m::Real)
+    h = grid.h
+    own_distance = distance[cell, d]
+    # 중심이 벽 안에 있는 면은 열린 부분의 가운데를 벽까지의 거리로 쓴다.
+    gap_m = own_distance > 0 ? own_distance : open_fraction * h / 4
+    bits = 0x00
+    total = 0.0
+    source = 0.0
+    for axis in 1:3, side in (-1, 1)
+        neighbor_distance = distance[cell + side * unit_offset(axis), d]
+        if neighbor_distance > 0
+            bits |= 0x01 << (2 * (axis - 1) + (side > 0 ? 1 : 0))
+            continue
+        end
+        theta = max(gap_m / (gap_m - neighbor_distance), SMALLEST_WALL_GAP)
+        total += 1 / theta
+        position = face_center(grid, cell, d)
+        hit = ntuple(a -> position[a] + (a == axis ? side * theta * h : 0.0), 3)
+        source += wall_velocity(region, hit, reach_m)[d] / theta
+    end
+    return bits, total, source
+end
+
 # 포트가 열린 칸 면. 축에 수직인 포트는 `PortOpening`, 비스듬한 포트는 `SlantedOpening` (`internal_slanted_port.jl`)이다.
 abstract type FlowOpening end
 
@@ -457,13 +462,16 @@ mutable struct PortOpening <: FlowOpening
     boundary_pressure::Float64
 end
 
+# 내부 유동 풀이: 균일 격자 (`InternalFlowSimulation`)와 옥트리 (`InternalOctreeSimulation`)
+abstract type AbstractInternalFlow end
+
 """
     InternalFlowSimulation
 
 내부 유동의 상태. `u`는 면 속도 (m/s), `pressure`는 p/ρ (m²/s²), `aperture`는 면의 열린 넓이 비율이다.
 `body.fluid_fraction`은 같은 비율이다 (결과 파일 쓰기가 읽는다).
 """
-mutable struct InternalFlowSimulation{S <: ConvectionScheme}
+mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternalFlow
     grid::StaggeredGrid
     region::FluidRegion
     cuts::WallCuts
@@ -639,7 +647,7 @@ end
 단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0. 단면이 어떤 모양이어도 된다.
 벽 마찰은 풀이와 같은 계수를 쓴다.
 """
-function developed_profile(cuts::WallCuts, axis::Integer, inner_faces, faces)
+function developed_profile(cuts, axis::Integer, inner_faces, faces)
     number_of = Dict(face => number for (number, face) in enumerate(faces))
     rows, columns, entries = Int[], Int[], Float64[]
     for (number, face) in enumerate(faces)
@@ -799,7 +807,7 @@ const PORT_PRESSURE_RELAXATION = 0.2
 
 # 압력을 주는 면은 포트 면보다 몇 칸 바깥이다. 그 사이의 마찰만큼 그 압력을 옮겨 포트 면의 평균 압력을 맞춘다.
 # 정한 압력이 이번 단계에 바뀐 만큼은 (`dt`) 바로 더한다.
-function match_port_pressures!(simulation::InternalFlowSimulation, dt::Real)
+function match_port_pressures!(simulation::AbstractInternalFlow, dt::Real)
     for opening in simulation.openings
         if is_inflow(opening.port)
             continue
@@ -860,14 +868,14 @@ function correct_port!(simulation::InternalFlowSimulation, opening::PortOpening,
 end
 
 """
-    step!(simulation::InternalFlowSimulation; dt=stable_time_step(simulation)) -> simulation
+    step!(simulation::AbstractInternalFlow; dt=stable_time_step(simulation)) -> simulation
 
 두 단계 전진 (Heun). 단계마다 투영하고 φ로 압력을 고친다.
 
 1. u¹ = P[E(u⁰)],  p ← p + φ/dt
 2. u = P[(u⁰ + E(u¹)) / 2],  p ← p + 2 φ/dt
 """
-function step!(simulation::InternalFlowSimulation; dt::Real=stable_time_step(simulation))
+function step!(simulation::AbstractInternalFlow; dt::Real=stable_time_step(simulation))
     simulation.last_poisson_iterations = 0
     simulation.u_start .= simulation.u
     advance_stage!(simulation, simulation.u_next, dt)
@@ -890,12 +898,12 @@ function step!(simulation::InternalFlowSimulation; dt::Real=stable_time_step(sim
 end
 
 """
-    run_until_steady!(simulation::InternalFlowSimulation; end_time, steady_tolerance=1e-4, check_every=20, monitor=nothing)
+    run_until_steady!(simulation::AbstractInternalFlow; end_time, steady_tolerance=1e-4, check_every=20, monitor=nothing)
 
 정상 상태 또는 `end_time`까지 전진한다. `check_every` 단계 사이의 속도 변화율을 max(U²/L, ν U/L²)로 나눈 값이
 `steady_tolerance`보다 작으면 정상이다. 결과: (steady, time, steps, residual).
 """
-function run_until_steady!(simulation::InternalFlowSimulation; end_time::Real, steady_tolerance::Real=1e-4,
+function run_until_steady!(simulation::AbstractInternalFlow; end_time::Real, steady_tolerance::Real=1e-4,
                            check_every::Integer=20, monitor=nothing)
     U, L = simulation.reference_velocity, simulation.reference_length
     rate_scale = max(U^2 / L, simulation.nu * U / L^2)
@@ -924,7 +932,7 @@ function run_until_steady!(simulation::InternalFlowSimulation; end_time::Real, s
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
 end
 
-function check_divergence(simulation::InternalFlowSimulation)
+function check_divergence(simulation::AbstractInternalFlow)
     largest = maximum(abs, simulation.u)
     if !isfinite(largest) || largest > 1e3 * simulation.reference_velocity
         throw(ErrorException("internal flow diverged at t = $(simulation.time) s; use a smaller cell size or cfl"))
@@ -937,7 +945,7 @@ end
 
 포트로 들어오는 부피 유량 (m³/s). 나가면 음수다.
 """
-function port_flow_rate(simulation::InternalFlowSimulation, number::Integer)
+function port_flow_rate(simulation::AbstractInternalFlow, number::Integer)
     return inward_flow_rate(simulation, simulation.openings[number])
 end
 
@@ -952,7 +960,7 @@ end
 
 포트 면 위 정압의 넓이 평균 (Pa). 압력은 칸 중심 값을 축 방향 1차식으로 잇는다.
 """
-function port_pressure(simulation::InternalFlowSimulation, number::Integer)
+function port_pressure(simulation::AbstractInternalFlow, number::Integer)
     return simulation.density * opening_pressure(simulation, simulation.openings[number])
 end
 

@@ -16,7 +16,7 @@ InternalFlowRecorder(forces=Pair{String, WallForceSampler}[]) =
     InternalFlowRecorder(collect(Pair{String, WallForceSampler}, forces), String[], Float64[], Vector{Float64}[])
 
 # 지금 상태의 (이름 => 값): 포트마다 유량과 압력, 첫 포트에서 다른 포트까지의 압력 강하, 벽의 힘과 토크
-function flow_quantities(simulation::InternalFlowSimulation, forces)
+function flow_quantities(simulation::AbstractInternalFlow, forces)
     quantities = Pair{String, Float64}[]
     names = [opening.port.name for opening in simulation.openings]
     pressures = [port_pressure(simulation, number) for number in eachindex(names)]
@@ -42,7 +42,7 @@ function flow_quantities(simulation::InternalFlowSimulation, forces)
     return quantities
 end
 
-function record!(recorder::InternalFlowRecorder, simulation::InternalFlowSimulation)
+function record!(recorder::InternalFlowRecorder, simulation::AbstractInternalFlow)
     quantities = flow_quantities(simulation, recorder.forces)
     if isempty(recorder.names)
         append!(recorder.names, first.(quantities))
@@ -53,12 +53,12 @@ function record!(recorder::InternalFlowRecorder, simulation::InternalFlowSimulat
 end
 
 """
-    run_internal_transient!(simulation::InternalFlowSimulation; end_time, recorder=nothing, largest_step=Inf, monitor=nothing)
+    run_internal_transient!(simulation::AbstractInternalFlow; end_time, recorder=nothing, largest_step=Inf, monitor=nothing)
 
 `end_time` (s)까지 전진하며 단계마다 `recorder`에 적는다. 시간 간격은 안정 한계와 `largest_step` (s) 가운데 작은 값이다.
 마지막 단계 몇 개는 같은 크기로 나눠 `end_time`에 맞춘다.
 """
-function run_internal_transient!(simulation::InternalFlowSimulation; end_time::Real, recorder=nothing, largest_step::Real=Inf, monitor=nothing)
+function run_internal_transient!(simulation::AbstractInternalFlow; end_time::Real, recorder=nothing, largest_step::Real=Inf, monitor=nothing)
     first_step = simulation.steps
     while simulation.time < end_time * (1 - 1e-12)
         dt = min(stable_time_step(simulation), largest_step)
