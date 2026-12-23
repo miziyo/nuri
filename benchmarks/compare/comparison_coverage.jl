@@ -15,12 +15,28 @@ const FOLDERS = ("", "lib_driveline", "lib_electrical", "lib_fluid_systems", "li
 const RECORDS = readdir(joinpath(BENCHMARKS, "data"))
 const KINDS = ("Simscape와 맞음", "비교했고 다름", "맞춘 블록과 같은 식", "기준식만", "만들지 않음")
 
-# Simscape와 비교했지만 아직 1e-5 안에 들지 않는 블록 (docs/problems/173, 174). 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
+# Simscape와 비교했지만 아직 1e-5 안에 들지 않는 블록 (docs/problems/173, 174, 176).
+# Absolute Reference (2P)는 물 물성 표의 차이다. 3-Zone Pipe (2P)는 Z2의 영역 전환 순간에 9.5e-3까지 다르다. 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
 const STILL_DIFFERENT = Dict(
+    "Simscape Foundation" => ["Absolute Reference (2P)"],
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "D Flip-Flop", "D Latch", "S-R Latch",
         "Average-Value Inverter (Three-Phase)", "Passive Harmonic Filter (Three-Phase)", "Transmission Line (Three-Phase)",
-        "PMSM (Single-Phase)", "Synchronous Machine Model 2.1", "Induction Machine (Single-Phase)"],
+        "PMSM (Single-Phase)", "Synchronous Machine Model 2.1", "Induction Machine (Single-Phase)", "Delta-Connected Load"],
+    "Simscape Fluids" => ["Spool Orifice Flow Force (IL)", "3-Zone Pipe (2P)"],
     "Simscape Driveline" => ["Transmission"])
+
+# 재고표의 벤치마크 이름으로는 찾지 못하지만 Simscape와 맞은 기록이 있는 블록 → 그 기록의 이름 앞부분 (docs/problems/176).
+const RECORDED_ELSEWHERE = Dict(
+    "Absolute Reference (G)" => "simscape_lib_absolute_reference_G1",
+    "Absolute Reference (MA)" => "simscape_lib_absolute_reference_MA1",
+    "Rotational World (AB)" => "simscape_ab_rotational_",
+    "Translational World (PB)" => "simscape_pb_translational_",
+    "Translational Spacer (PB)" => "simscape_ab_pb_friction_stop_",
+    "Neutral Port (Three-Phase)" => "simscape_lib_electrical_three_phase_N1",
+    "Synchronous Machine GENTPJ" => "simscape_lib_electrical_synchronous_machines_subtransient_J",
+    "Loaded-Contact Rotational Friction" => "simscape_clutch_C5",
+    "Receiver Accumulator (2P)" => "simscape_lib_fluid_systems_receiver_accumulator_2p_RA",
+    "Proportional Valve Actuator" => "simscape_lib_valve_actuators_PA")
 
 # 두 프로그램의 난수 열이 달라 값을 비교할 수 없는 블록. 벤치마크 파일에는 다른 블록의 기록이 있다.
 const NOT_COMPARABLE = ["Force Noise Source", "Rotational Velocity Noise Source", "Torque Noise Source", "Translational Velocity Noise Source"]
@@ -75,7 +91,9 @@ function comparison_kind(library, block, path, benchmark)
     haskey(VALVES, path) && return VALVES[path] ? "Simscape와 맞음" : "비교했고 다름"
     block in NOT_COMPARABLE && return "기준식만"
     block in get(STILL_DIFFERENT, library, String[]) && return "비교했고 다름"
-    occursin("reference only", benchmark) && startswith(block, "Loaded-Contact Rotational") && return "기준식만"
+    if haskey(RECORDED_ELSEWHERE, block)
+        return any(startswith(RECORDED_ELSEWHERE[block]), RECORDS) ? "Simscape와 맞음" : "기준식만"
+    end
     occursin(r"Foundation .*같은 식|Foundation Resistor|국부 조임|IL과 같음", benchmark) && return "맞춘 블록과 같은 식"
     occursin(r"Simscape (수치|탐침|스윕)", benchmark) && return "Simscape와 맞음"
     names = [m.match for m in eachmatch(r"bench_\w+", benchmark)]
