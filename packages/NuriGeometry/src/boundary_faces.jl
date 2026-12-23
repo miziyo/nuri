@@ -96,7 +96,7 @@ end
 function add_step_faces!(catalog::FaceCatalog, solid::StepSolid, motion::RigidMotion, flipped::Bool)
     vertices = [move_point(motion, vertex) for vertex in solid.mesh.vertices]
     first_number = length(catalog.faces)
-    add_triangles!(catalog, vertices, solid.mesh.triangles, solid.triangle_face .+ first_number, flipped)
+    add_triangles!(catalog, vertices, solid.mesh.triangles, solid.triangle_face .+ first_number, flipped != is_mirrored(motion))
     measures = face_measures(catalog, first_number + 1, first_number + length(solid.faces))
     scale = norm3(motion.columns[1])
     for (index, face) in enumerate(solid.faces)

@@ -1,0 +1,38 @@
+# 117 예제: 맥동 흐름. 곧은 관 (STEP)의 유량이 sin 함수로 변한다. 관 벽이 받는 힘을 함께 잰다.
+# 관 지름 10 mm, 길이 40 mm. 평균 Re 50, 진동수 0.1 Hz (Womersley 수 4).
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/straight_pipe.step
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/pulsating_pipe.toml
+[case]
+name = "pulsating_pipe"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6      # 물 (m²/s)
+density = 1000.0      # kg/m³
+
+[geometry]
+step = "examples/step/straight_pipe.step"
+
+[[port]]
+name = "inlet"
+faces = [3]
+type = "inflow"
+velocity = 0.005      # 평균 속도 (m/s)
+profile = "developed"
+time_profile = {type = "sine", frequency_hz = 0.1, amplitude = 0.5}   # 속도 = 0.005 (1 + 0.5 sin(2π f t))
+
+[[port]]
+name = "outlet"
+faces = [2]
+type = "pressure"
+pressure = 0.0        # Pa
+
+[grid]
+cell_size = 1.25e-3   # 지름에 칸 8개. "auto"는 16개
+
+[[report.forces]]
+name = "pipe_wall"    # faces를 쓰지 않으면 모든 벽
+center = [0.0, 0.0, 0.0]
+
+[output]
+history = "pulsating_pipe.csv"   # 단계마다 유량, 압력, 힘

@@ -26,8 +26,8 @@ const FLUID_ACTUATORS_REFERENCE_LIMITS = (
 # Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대의 4배를 올림했다.
 # 측정: T1 2.6e-7, T2 3.1e-9, G1 4.9e-8, G2 4.8e-8, M1 1.1e-8, M2 4.7e-6. M2는 t = 0.49 s의 T_B 한 점이다
 # (방 B 유량이 뒤집혀 포트 온도가 1 ms에 37 K 바뀐다). Nuri BDF rtol을 1e-12로 줄이면 Simscape 값에 수렴한다.
-# X1, X2는 Simscape 기록 대기 (자리표시 1e-6).
-const FLUID_ACTUATORS_SIMSCAPE_LIMITS = (T1=2e-6, T2=2e-8, G1=2e-7, G2=2e-7, M1=5e-8, M2=2e-5, X1=1e-6, X2=1e-6)
+# X1 8.6e-10, X2 1.2e-8.
+const FLUID_ACTUATORS_SIMSCAPE_LIMITS = (T1=2e-6, T2=2e-8, G1=2e-7, G2=2e-7, M1=5e-8, M2=2e-5, X1=4e-9, X2=5e-8)
 
 function run_outputs(name, method; foundation=false)
     result = simulate(build_fluid_actuators_system(name; foundation), method; t_end=FLUID_ACTUATORS_END_S,

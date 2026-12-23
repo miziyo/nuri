@@ -397,3 +397,39 @@ include("choppers.jl")
 include("case_registry_311e.jl")
 
 export OneQuadrantChopper, TwoQuadrantChopper, FourQuadrantChopper
+
+# 작업 311f: Converter (Three-Phase), Rectifier (Three-Phase).
+include("three_phase_converters.jl")
+include("case_registry_311f.jl")
+
+export ConverterThreePhase, RectifierThreePhase
+
+# 작업 311g: Three-Level Converter (Three-Phase).
+include("three_level_converter.jl")
+include("case_registry_311g.jl")
+
+export ThreeLevelConverterThreePhase
+
+# 작업 311h: Bidirectional DC-DC Converter.
+include("bidirectional_dc_dc.jl")
+include("case_registry_311h.jl")
+
+export BidirectionalDCDCConverter
+
+# 작업 311i: AC-DC Converter (Three-Phase).
+include("ac_dc_converter.jl")
+include("case_registry_311i.jl")
+
+export ACDCConverterThreePhase
+
+# 작업 311j: Constant Power Load (Three-Phase), Dynamic Load (Three-Phase).
+include("power_loads_three_phase.jl")
+include("case_registry_311j.jl")
+
+export ConstantPowerLoadThreePhase, DynamicLoadThreePhase
+
+# 작업 311k: Push-Pull Output.
+include("push_pull_output.jl")
+include("case_registry_311k.jl")
+
+export PushPullOutput, PushPullDrive

@@ -4,9 +4,10 @@
 """
     StepFile
 
-읽은 STEP 파일. `instances`는 번호 → 기록 목록이다.
+읽은 STEP 파일. `instances`는 번호 → 기록 목록, `path`는 파일의 자리다 (다른 파일을 가리키는 조립품이 쓴다).
 """
 struct StepFile
+    path::String
     instances::Dict{Int, Vector{StepRecord}}
 end
 
@@ -153,7 +154,7 @@ end
 """
     read_curve(file, units, reference) -> StepCurve
 
-STEP 곡선. 직선, 원, 타원, 쌍곡선, 포물선, B-스플라인 (유리 포함), 꺾은선을 읽는다.
+STEP 곡선. 직선, 원, 타원, 쌍곡선, 포물선, B-스플라인 (유리 포함), 꺾은선, 이어 붙인 곡선, 간격 띄운 곡선을 읽는다.
 TRIMMED_CURVE는 바탕 곡선, SURFACE_CURVE 류는 3차원 곡선을 쓴다 (모서리 끝은 꼭짓점이 정한다).
 """
 function read_curve(file::StepFile, units::StepUnits, reference::StepReference)
@@ -180,10 +181,87 @@ function read_curve(file::StepFile, units::StepUnits, reference::StepReference)
         return PolylineCurve([read_point(file, units, point) for point in arguments[2]])
     elseif record.name in ("TRIMMED_CURVE", "SURFACE_CURVE", "SEAM_CURVE", "INTERSECTION_CURVE")
         return read_curve(file, units, arguments[2])
+    elseif record.name in COMPOSITE_CURVE_TYPES
+        return CompositeCurve(composite_pieces(file, units, reference))
+    elseif record.name == "OFFSET_CURVE_3D"
+        base = read_curve(file, units, arguments[2])
+        return OffsetCurve(base, step_number(arguments[3]) * units.length_m, unit3(read_direction(file, arguments[5])))
     elseif any(part -> occursin("B_SPLINE_CURVE", part.name), records) || record.name in ("BEZIER_CURVE", "UNIFORM_CURVE", "QUASI_UNIFORM_CURVE")
         return read_bspline_curve(file, units, reference, records)
     end
     unsupported_entity("curve", reference, records)
+end
+
+const COMPOSITE_CURVE_TYPES = ("COMPOSITE_CURVE", "COMPOSITE_CURVE_ON_SURFACE", "BOUNDARY_CURVE", "OUTER_BOUNDARY_CURVE")
+
+# COMPOSITE_CURVE(이름, 조각 목록, 교차 여부). 조각은 COMPOSITE_CURVE_SEGMENT(이음, 같은 방향, 바탕 곡선)이다.
+function composite_pieces(file::StepFile, units::StepUnits, reference::StepReference)
+    pieces = CurvePiece[]
+    for segment in main_record(file, reference).arguments[2]
+        records = step_records(file, segment)
+        record = something(find_record(records, "COMPOSITE_CURVE_SEGMENT"), records[1])
+        parent = bounded_pieces(file, units, record.arguments[3])
+        append!(pieces, is_true(record.arguments[2]) ? parent : reverse!(map(reverse_piece, parent)))
+    end
+    if isempty(pieces)
+        throw(ArgumentError("STEP composite curve #$(reference.id) has no segments"))
+    end
+    return pieces
+end
+
+"""
+    bounded_pieces(file, units, reference) -> Vector{CurvePiece}
+
+시작과 끝이 정해진 곡선을 조각 목록으로 읽는다. 끝이 없는 곡선은 TRIMMED_CURVE로 잘려 있어야 한다.
+"""
+function bounded_pieces(file::StepFile, units::StepUnits, reference::StepReference)
+    record = main_record(file, reference)
+    if record.name in COMPOSITE_CURVE_TYPES
+        return composite_pieces(file, units, reference)
+    elseif record.name in ("SURFACE_CURVE", "SEAM_CURVE", "INTERSECTION_CURVE")
+        return bounded_pieces(file, units, record.arguments[2])
+    elseif record.name == "TRIMMED_CURVE"
+        return [trimmed_piece(file, units, record)]
+    end
+    curve = read_curve(file, units, reference)
+    if curve isa PolylineCurve
+        return [CurvePiece(curve, 0.0, Float64(length(curve.points) - 1))]
+    elseif curve isa BSplineCurve
+        return [CurvePiece(curve, curve.first_parameter, curve.last_parameter)]
+    end
+    unsupported_entity("unbounded curve segment", reference, [record])
+end
+
+# TRIMMED_CURVE(이름, 바탕, 시작, 끝, 같은 방향, 우선 표현)
+function trimmed_piece(file::StepFile, units::StepUnits, record::StepRecord)
+    curve = read_curve(file, units, record.arguments[2])
+    t0, t1 = map(trim -> trim_parameter(file, units, curve, record.arguments[2], trim), (record.arguments[3], record.arguments[4]))
+    period = curve_period(curve)
+    if period > 0
+        turn = mod(is_true(record.arguments[5]) ? t1 - t0 : t0 - t1, period)
+        turn = turn <= 1e-9 * period ? period : turn
+        t1 = is_true(record.arguments[5]) ? t0 + turn : t0 - turn
+    end
+    if t0 == t1
+        throw(ArgumentError("STEP trimmed curve has zero length"))
+    end
+    return CurvePiece(curve, t0, t1)
+end
+
+# 자르는 자리의 매개변수. 점이 있으면 점으로, 없으면 PARAMETER_VALUE로 정한다.
+function trim_parameter(file::StepFile, units::StepUnits, curve::StepCurve, basis::StepReference, trim)
+    for item in trim
+        if item isa StepReference
+            return curve_parameter(curve, read_point(file, units, item))
+        end
+    end
+    value = step_number(trim[1])
+    if curve isa LineCurve
+        # 직선의 매개변수는 VECTOR 크기의 배수다.
+        vector = main_record(file, main_record(file, basis).arguments[3])
+        return value * step_number(vector.arguments[3]) * units.length_m
+    end
+    return curve isa EllipseCurve ? value * units.angle_rad : value
 end
 
 # 매듭을 따로 적지 않는 종류의 매듭 벡터

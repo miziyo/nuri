@@ -496,6 +496,8 @@ end
 curve_search_samples(curve::BSplineCurve, p::Point3) = curve.sample_parameters
 curve_search_samples(::EllipseCurve, p::Point3) = [2 * pi * index / 32 for index in 0:32]
 curve_search_samples(curve::PolylineCurve, p::Point3) = [Float64(index) for index in 0:(length(curve.points) - 1)]
+curve_search_samples(curve::CompositeCurve, p::Point3) = [index / 16 for index in 0:(16 * length(curve.pieces))]
+curve_search_samples(curve::OffsetCurve, p::Point3) = curve_search_samples(curve.base, p)
 function curve_search_samples(curve::StepCurve, p::Point3)
     # 끝이 없는 곡선 (직선, 포물선, 쌍곡선)은 p의 투영 근처를 넓게 본다.
     center = curve_parameter(curve, p)
@@ -580,6 +582,8 @@ parameter_limits(surface::StepSurface) = ((-Inf, -Inf), (Inf, Inf), surface_peri
 
 curve_limits(::StepCurve) = (-Inf, Inf)
 curve_limits(curve::BSplineCurve) = (curve.first_parameter, curve.last_parameter)
+curve_limits(curve::CompositeCurve) = (0.0, Float64(length(curve.pieces)))
+curve_limits(curve::OffsetCurve) = curve_limits(curve.base)
 
 function parameter_limits(surface::ExtrusionSurface)
     lo, hi = curve_limits(surface.curve)

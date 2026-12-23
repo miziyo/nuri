@@ -109,6 +109,13 @@ end
 
 # --- 위상 → 삼각형 --------------------------------------------------------------
 
+# 곡면 모형이 닫혀 있지 않다. 허용 오차를 줄여도 닫히지 않으므로 다시 하지 않는다.
+struct OpenSurfaceError <: Exception
+    message::String
+end
+
+Base.showerror(io::IO, error::OpenSurfaceError) = print(io, "OpenSurfaceError: ", error.message)
+
 # 입체 하나를 만드는 동안의 상태. 모서리 꺾은선은 한 번만 만들어 이웃 면이 같이 쓴다.
 struct SolidBuilder
     file::StepFile
@@ -122,9 +129,13 @@ struct SolidBuilder
     polylines_between::Dict{NTuple{2, Int}, Vector{Vector{Int}}}
 end
 
-function SolidBuilder(file::StepFile, units::StepUnits, tolerance_m::Float64, size_m::Float64)
+# 꼭짓점을 합치는 거리 (크기에 대한 비율). 곡면 모형은 면마다 꼭짓점을 따로 적어 어긋남이 더 크다.
+const VERTEX_MERGE_RATIO = 1e-7
+const SURFACE_MERGE_RATIO = 1e-5
+
+function SolidBuilder(file::StepFile, units::StepUnits, tolerance_m::Float64, merge_distance_m::Float64)
     return SolidBuilder(file, units, tolerance_m, MeshVertices(Point3[]), Dict{Int, Int}(), Dict{NTuple{3, Int}, Int}(),
-                        1e-7 * size_m, Dict{Int, Vector{Int}}(), Dict{NTuple{2, Int}, Vector{Vector{Int}}}())
+                        merge_distance_m, Dict{Int, Vector{Int}}(), Dict{NTuple{2, Int}, Vector{Vector{Int}}}())
 end
 
 # 같은 자리의 꼭짓점은 하나로 합친다 (면마다 꼭짓점을 따로 적는 파일이 있다).
@@ -164,7 +175,7 @@ function edge_polyline!(builder::SolidBuilder, reference::StepReference)
     end
     first_vertex = vertex_index!(builder, record.arguments[2])
     last_vertex = vertex_index!(builder, record.arguments[3])
-    curve = read_curve(builder.file, builder.units, record.arguments[4])
+    curve = curve_through(read_curve(builder.file, builder.units, record.arguments[4]), builder.vertices.points[first_vertex])
     same_sense = is_true(record.arguments[5])
     # 곡선 방향이 모서리와 반대면 거꾸로 만든 뒤 뒤집는다.
     from = same_sense ? first_vertex : last_vertex
@@ -181,6 +192,14 @@ function edge_polyline!(builder::SolidBuilder, reference::StepReference)
     end
     builder.edge_polylines[reference.id] = polyline
     return polyline
+end
+
+# 간격 띄운 곡선을 반대쪽으로 쓰는 파일이 있다. 모서리의 꼭짓점이 놓인 쪽을 고른다.
+curve_through(curve::StepCurve, point::Point3) = curve
+function curve_through(curve::OffsetCurve, point::Point3)
+    opposite = OffsetCurve(curve.base, -curve.distance_m, curve.reference_direction)
+    miss(candidate) = norm3(sub3(curve_point(candidate, curve_parameter(candidate, point)), point))
+    return miss(opposite) < miss(curve) ? opposite : curve
 end
 
 function find_same_polyline(builder::SolidBuilder, first_vertex::Int, last_vertex::Int, points::Vector{Point3})
@@ -405,8 +424,6 @@ function solid_shells(file::StepFile, reference::StepReference)
         return [record.arguments[2], record.arguments[3]...]
     elseif record.name in ("MANIFOLD_SOLID_BREP", "FACETED_BREP")
         return [record.arguments[2]]
-    elseif record.name == "SHELL_BASED_SURFACE_MODEL"
-        return collect(record.arguments[2])
     end
     # 복합 기록: 바깥 껍질은 MANIFOLD_SOLID_BREP, 속 빈 껍질은 BREP_WITH_VOIDS에 있다.
     manifold = find_record(records, "MANIFOLD_SOLID_BREP")
@@ -442,19 +459,23 @@ end
 const TOLERANCE_RETRIES = 4
 
 """
-    build_step_solid(file, units, reference, name, tolerance_m, tolerance_ratio) -> StepSolid
+    build_step_solid(file, units, references, name, tolerance_m, tolerance_ratio) -> StepSolid
 
 입체 하나를 만든다. `tolerance_m`이 `nothing`이면 허용 오차는 `tolerance_ratio` × 상자 대각선이다. 면의 경계 꺾은선이 서로 만나면 (아주 좁은 면) 허용 오차를 1/4로 줄여 다시 한다.
 만든 표면이 닫혀 있지 않으면 `ArgumentError`를 던진다: 닫히지 않으면 안과 밖을 정할 수 없다.
+`references`는 입체 기록 하나 또는 함께 입체를 이루는 곡면 모형들이다. 곡면 모형이 닫혀 있지 않으면 `OpenSurfaceError`를 던진다.
 """
-function build_step_solid(file::StepFile, units::StepUnits, reference::StepReference, name::AbstractString,
+function build_step_solid(file::StepFile, units::StepUnits, references::Vector{StepReference}, name::AbstractString,
                           tolerance_m::Union{Nothing, Float64}, tolerance_ratio::Float64)
-    size_m = solid_size(file, units, reference)
+    size_m = solid_size(file, units, references)
     used_tolerance = tolerance_m === nothing ? tolerance_ratio * size_m : tolerance_m
     last_error = nothing
     for _ in 0:TOLERANCE_RETRIES
         try
-            return build_solid_once(file, units, reference, name, used_tolerance, size_m)
+            if main_record(file, references[1]).name in SURFACE_MODEL_TYPES
+                return build_surface_once(file, units, references, name, used_tolerance, size_m)
+            end
+            return build_solid_once(file, units, references[1], name, used_tolerance, size_m)
         catch error
             if error isa FaceMeshError
                 last_error = error
@@ -464,11 +485,11 @@ function build_step_solid(file::StepFile, units::StepUnits, reference::StepRefer
             end
         end
     end
-    throw(ArgumentError("STEP solid #$(reference.id) could not be converted: $(last_error.message)"))
+    throw(ArgumentError("STEP solid #$(references[1].id) could not be converted: $(last_error.message)"))
 end
 
 function build_solid_once(file, units, reference, name, tolerance_m, size_m)
-    builder = SolidBuilder(file, units, tolerance_m, size_m)
+    builder = SolidBuilder(file, units, tolerance_m, VERTEX_MERGE_RATIO * size_m)
     faces = StepFace[]
     triangles = NTuple{3, Int}[]
     parameters = NTuple{3, Point2}[]
@@ -498,6 +519,102 @@ function build_solid_once(file, units, reference, name, tolerance_m, size_m)
     return StepSolid(String(name), mesh, faces, triangle_face, parameters, tolerance_m)
 end
 
+"""
+    build_surface_once(file, units, references, name, tolerance_m, size_m) -> StepSolid
+
+곡면 모형 (껍질 목록)으로 입체를 만든다. 껍질과 면의 방향 표시는 믿지 않는다.
+
+1. 모든 면을 삼각형으로 나누고, 같은 자리의 모서리를 합친다.
+2. 모서리로 이어진 덩어리마다 삼각형의 방향을 맞춘다. 짝 없는 변이 있으면 닫히지 않은 것이다.
+3. 다른 덩어리 안에 홀수 번 들어 있는 덩어리는 속 빈 곳이다.
+"""
+function build_surface_once(file, units, references, name, tolerance_m, size_m)
+    builder = SolidBuilder(file, units, tolerance_m, SURFACE_MERGE_RATIO * size_m)
+    faces = StepFace[]
+    triangles = NTuple{3, Int}[]
+    parameters = NTuple{3, Point2}[]
+    triangle_face = Int[]
+    shells = reduce(vcat, collect(StepReference, main_record(file, reference).arguments[2]) for reference in references)
+    for shell in shells
+        shell_data = build_shell!(builder, shell)
+        append!(triangle_face, shell_data[4] .+ length(faces))
+        append!(faces, shell_data[1])
+        append!(triangles, shell_data[2])
+        append!(parameters, shell_data[3])
+    end
+    component, flipped = orient_surface(builder.vertices.points, triangles)
+    pieces = [findall(==(number), component) for number in 1:maximum(component)]
+    turn(index) = flipped[index] ? (triangles[index][1], triangles[index][3], triangles[index][2]) : triangles[index]
+    meshes = [compact_mesh(builder.vertices.points, turn.(piece)) for piece in pieces]
+    for (number, piece) in enumerate(pieces)
+        probe = meshes[number].vertices[1]
+        depth = count(other -> other != number && abs(winding_number(meshes[other], probe)) > 0.5, eachindex(meshes))
+        if (enclosed_volume(meshes[number]) > 0) != iseven(depth)
+            flipped[piece] .= .!flipped[piece]
+        end
+    end
+    for index in findall(flipped)
+        triangles[index] = turn(index)
+        a, b, c = parameters[index]
+        parameters[index] = (a, c, b)
+    end
+    # 면 하나의 삼각형은 모두 한 덩어리에 있으므로 방향도 같이 뒤집힌다.
+    for number in unique(triangle_face[flipped])
+        face = faces[number]
+        faces[number] = StepFace(face.id, face.surface, !face.same_normal, face.name)
+    end
+    mesh = compact_mesh(builder.vertices.points, triangles)
+    return StepSolid(String(name), mesh, faces, triangle_face, parameters, tolerance_m)
+end
+
+"""
+    orient_surface(points, triangles) -> (component, flipped)
+
+변으로 이어진 덩어리의 번호와, 이웃과 방향을 맞추려면 뒤집어야 하는 삼각형. 변마다 삼각형이 정확히 둘이어야 한다.
+"""
+function orient_surface(points::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
+    neighbors = Dict{NTuple{2, Int}, Vector{Int}}()
+    for (index, triangle) in enumerate(triangles), corner in 1:3
+        push!(get!(neighbors, minmax(triangle[corner], triangle[next_corner(corner)]), Int[]), index)
+    end
+    unpaired = [edge for (edge, users) in neighbors if length(users) != 2]
+    if !isempty(unpaired)
+        kind = any(edge -> length(neighbors[edge]) > 2, unpaired) ? "more than two faces meet" : "a face is missing or a gap is open"
+        place = points[minimum(unpaired)[1]]
+        throw(OpenSurfaceError("STEP surface model is not closed: $(kind) at $(length(unpaired)) mesh edges, for example near " *
+                               "$(round.(place; sigdigits=4)) m; close the surface or export the part as a solid"))
+    end
+    component = zeros(Int, length(triangles))
+    flipped = falses(length(triangles))
+    has_directed_edge(triangle, a, b) = any(corner -> triangle[corner] == a && triangle[next_corner(corner)] == b, 1:3)
+    for start in eachindex(triangles)
+        if component[start] != 0
+            continue
+        end
+        component[start] = maximum(component) + 1
+        stack = [start]
+        while !isempty(stack)
+            current = pop!(stack)
+            triangle = triangles[current]
+            for corner in 1:3
+                a, b = triangle[corner], triangle[next_corner(corner)]
+                first_user, second_user = neighbors[minmax(a, b)]
+                other = first_user == current ? second_user : first_user
+                # 방향이 맞은 두 삼각형은 같은 변을 반대로 지난다.
+                other_flipped = flipped[current] != has_directed_edge(triangles[other], a, b)
+                if component[other] == 0
+                    component[other] = component[start]
+                    flipped[other] = other_flipped
+                    push!(stack, other)
+                elseif flipped[other] != other_flipped
+                    throw(OpenSurfaceError("STEP surface model is one-sided (like a Moebius strip), so it has no inside"))
+                end
+            end
+        end
+    end
+    return component, flipped
+end
+
 # 삼각형이 쓰는 꼭짓점만 남긴다. 쓰지 않는 꼭짓점이 상자를 키우지 않게 한다.
 function compact_mesh(points::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
     new_index = zeros(Int, length(points))
@@ -518,18 +635,18 @@ end
 const AUTO_TOLERANCE_RATIO = 1e-4
 
 """
-    solid_size(file, units, reference) -> Float64
+    solid_size(file, units, references) -> Float64
 
 입체 크기 (m): 꼭짓점과 굽은 모서리를 거칠게 나눈 점을 담는 상자의 대각선.
 모서리가 없는 온전한 구와 원환은 반지름으로 잰다. 그래도 크기가 없으면 제어점으로 정한다.
 자동 허용 오차와 꼭짓점 합치기 거리를 정하는 데 쓴다.
 """
-function solid_size(file::StepFile, units::StepUnits, reference::StepReference)
+function solid_size(file::StepFile, units::StepUnits, references::Vector{StepReference})
     points = Point3[]
     control_points = Point3[]
     largest_extent = 0.0
     visited = Set{Int}()
-    stack = [reference]
+    stack = copy(references)
     while !isempty(stack)
         current = pop!(stack)
         if current.id in visited
@@ -558,7 +675,7 @@ function solid_size(file::StepFile, units::StepUnits, reference::StepReference)
         size_m = points_diagonal(control_points)
     end
     if size_m <= 0
-        throw(ArgumentError("STEP solid #$(reference.id) has zero size"))
+        throw(ArgumentError("STEP solid #$(references[1].id) has zero size"))
     end
     return size_m
 end

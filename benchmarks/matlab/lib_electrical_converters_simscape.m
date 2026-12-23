@@ -1,0 +1,456 @@
+function model = lib_electrical_converters_simscape(output_folder, selected)
+% 작업 311d·311e·311f·311g: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+%   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
+%   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
+%   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
+%   T1, T2 Three-Level Converter (Three-Phase)         -> simscape_lib_electrical_three_level_converter_T1.csv, _T2.csv
+% 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
+%       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
+%       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
+%       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
+% 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter}_fixtures.jl과 같다.
+% 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
+%   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
+%   T: [a상 부하 전류, + 원천 전류]
+% 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000).
+%
+% 포트 (R2026a 아이콘으로 확인):
+%   변환기·초퍼: LConn = [G, 1+, 1−], RConn = [2+, 2−]. 게이트가 2개 이상이면 G는 Gate Multiplexer의 묶음 포트다.
+%   Rectifier (펼친 포트): LConn = [a, b, c], RConn = [+, −]. Converter (펼친 포트): LConn = [G, a, b, c], RConn = [+, −].
+%   Two-Pulse: LConn = [G1, G2]. Four-Pulse: LConn = [G1, G2, G3, G4].
+%   Six-Pulse: LConn = [Ga(H), Ga(L), Gb(H), Gb(L), Gc(H), Gc(L)]. Nuri 입력 순서 (위 a, b, c, 아래 a, b, c)와 다르다.
+%   Three-Level Converter (펼친 포트): LConn = [G, a, b, c], RConn = [+, 0, −].
+%   Twelve-Pulse: LConn = [Ga(1)~Ga(4), Gb(1)~Gb(4), Gc(1)~Gc(4)].
+%   Voltage Source (Three-Phase): LConn = [n], RConn = [~]. Phase Splitter: LConn = [~], RConn = [a, b, c].
+%
+% 단자 직류 측정으로 확인한 점: 비동기형 Buck, Boost와 반전 Buck-Boost도 스위치에 역병렬 다이오드 (diode_* 값)가 있다.
+% One-Quadrant Chopper에는 없다. 이 다이오드의 꺼짐 누설 때문에 K2, K3에서 다이오드가 없는 Nuri 모델과 약 4e-5 차이가 난다.
+% Three-Level Converter: G(1) + → u, G(2) u → 상, G(3) 상 → l, G(4) l → −. 클램프 다이오드는 0 → u, l → 0이다.
+% 이 블록의 diode_param에는 "없음"이 없다. protectiondiode.none을 억지로 넣으면 클램프 다이오드가 전하 동특성 모델로
+% 바뀐다. 그래서 T2 (보호 다이오드 없음)는 블록이 아니라 Foundation Switch 12개와 Diode 6개로 같은 회로를 조립한다.
+
+names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2'};
+if nargin >= 2
+    names = cellstr(selected);
+end
+if nargout > 0
+    model = build_case(names{1});
+    return
+end
+if nargin < 1 || isempty(output_folder)
+    output_folder = fullfile(fileparts(mfilename('fullpath')), '..', 'data');
+end
+for k = 1:numel(names)
+    name = names{k};
+    case_model = build_case(name);
+    cleanup = onCleanup(@() close_system(case_model, 0));
+    out = sim(case_model);
+    data = [out.tout(:), out.yout];
+    file_id = fopen(fullfile(output_folder, csv_name(name)), 'w');
+    fprintf(file_id, 't_s,y1,y2\n');
+    fprintf(file_id, '%.17e,%.17e,%.17e\n', data');
+    fclose(file_id);
+    fprintf('%s: %d점을 썼다.\n', name, size(data, 1));
+    clear cleanup
+end
+end
+
+function file = csv_name(name)
+if name(1) == 'K'
+    group = 'dc_dc_converters';
+elseif name(1) == 'C'
+    group = 'choppers';
+elseif name(1) == 'T'
+    group = 'three_level_converter';
+else
+    group = 'three_phase_converters';
+end
+file = ['simscape_lib_electrical_' group '_' name '.csv'];
+end
+
+function model = build_case(name)
+model = ['lib_electrical_converters_' name];
+if bdIsLoaded(model)
+    close_system(model, 0);
+end
+load_system('fl_lib');
+load_system('ee_lib');
+load_system('nesl_utility');
+new_system(model);
+if name(1) == 'K'
+    blocks = dc_dc_blocks(name);
+    stop_s = 3e-3;
+    steps = 60;
+    maximum_step_s = 1e-6;
+elseif name(1) == 'C'
+    blocks = chopper_blocks(name);
+    stop_s = 3e-3;
+    steps = 60;
+    maximum_step_s = 1e-6;
+else
+    if name(1) == 'T'
+        blocks = three_level_blocks(name);
+    else
+        blocks = three_phase_blocks(name);
+    end
+    stop_s = 0.04;
+    steps = 80;
+    maximum_step_s = 2e-5;
+end
+connect_blocks(model, blocks);
+set_param(model, 'StopTime', num2str(stop_s, 17), 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol', '1e-12', ...
+    'MaxStep', num2str(maximum_step_s, 17), 'OutputOption', 'SpecifiedOutputTimes', ...
+    'OutputTimes', sprintf('linspace(0, %.17g, %d)', stop_s, steps + 1), 'SaveOutput', 'on', ...
+    'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', 'TimeSaveName', 'tout', ...
+    'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
+end
+
+% ---------------------------------------------------------------------------------------------------------------
+% 블록 표: {이름, 라이브러리 경로, 매개변수 {이름, 값, ...}, 포트 {포트, 절점, ...}}
+% 포트 L1 = LConn(1), R2 = RConn(2). 절점 'y2'는 출력 2번 (PS-Simulink 변환기와 Outport를 만든다).
+
+function blocks = dc_dc_blocks(name)
+supply_V = struct('K1', '24', 'K2', '12', 'K3', '12', 'K4', '24', 'K5', '12');
+load_Ohm = struct('K1', '2', 'K2', '10', 'K3', '5', 'K4', '20', 'K5', '5');
+package = 'ee.semiconductors.converters.dcdc_converters.';
+filter = {'Lf', '1e-3', 'Rl', '0.05', 'Cf', '1e-4', 'Rf', '0.01', 'iL_specify', 'on', 'iL_priority', 'High', ...
+    'iL', '0', 'vc_specify', 'on', 'vc_priority', 'High', 'vc', '0'};
+switch name
+    case 'K1'
+        library = 'Buck Converter';
+        component = [package 'buck.nonsynchronous'];
+        gates = {'gate'};
+    case 'K2'
+        library = 'Boost Converter';
+        component = [package 'boost.nonsynchronous'];
+        gates = {'complement'};
+    case 'K3'
+        library = 'Buck-Boost Converter';
+        component = [package 'buck_boost.inverting'];
+        gates = {'gate'};
+    case 'K4'
+        library = 'Buck Converter';
+        component = [package 'buck.synchronous'];
+        gates = {'gate', 'complement'};
+    case 'K5'
+        library = 'Buck-Boost Converter';
+        component = [package 'buck_boost.four_switch'];
+        gates = {'gate', 'complement', 'gate', 'complement'};
+end
+device = 'ideal';
+if strcmp(name, 'K2')
+    device = 'igbt';
+end
+parameters = [{'SourceFile', component}, switch_parameters(device), diode_parameters(), filter];
+E = 'fl_lib/Electrical/Electrical Elements/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+blocks = [gate_blocks(gates); {
+    {'Supply', 'fl_lib/Electrical/Electrical Sources/DC Voltage Source', {'v0', supply_V.(name)}, ...
+        {'L1', 's', 'R1', 'ground'}}
+    {'InputCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p1', 'R1', 'y2'}}
+    {'Converter', converter_library(library), parameters, ...
+        {'L1', 'G', 'L2', 'p1', 'L3', 'ground', 'R1', 'p2', 'R2', 'ground'}}
+    {'Load', [E 'Resistor'], {'R', load_Ohm.(name)}, {'L1', 'p2', 'R1', 'ground'}}
+    {'OutputVoltage', [M 'Voltage Sensor'], {}, {'L1', 'p2', 'R2', 'ground', 'R1', 'y1'}}
+    }];
+end
+
+function blocks = chopper_blocks(name)
+% 부하 저항 [Ω], 인덕턴스 [H], 기전력 [V].
+load_R = struct('C1', '2', 'C2', '0.5', 'C3', '1', 'C4', '1', 'C5', '1');
+load_L = struct('C1', '5e-3', 'C2', '5e-3', 'C3', '5e-3', 'C4', '20e-3', 'C5', '20e-3');
+load_emf_V = struct('C2', '24', 'C3', '30');
+package = 'ee.semiconductors.converters.choppers.';
+negative = 'ground';
+switch name
+    case 'C1'
+        library = 'One-Quadrant Chopper';
+        special = {'chopper_type', 'ee.enum.converters.choppertype.firstquadrant'};
+        gates = {'gate'};
+    case 'C2'
+        library = 'One-Quadrant Chopper';
+        special = {'chopper_type', 'ee.enum.converters.choppertype.secondquadrant'};
+        gates = {'gate'};
+    case 'C3'
+        library = 'Two-Quadrant Chopper';
+        special = {'SourceFile', [package 'two_quadrant.quadrant12']};
+        gates = {'gate', 'complement'};
+    case 'C4'
+        library = 'Two-Quadrant Chopper';
+        special = {'SourceFile', [package 'two_quadrant.quadrant14']};
+        gates = {'gate', 'gate'};
+        negative = 'n2';
+    case 'C5'
+        library = ['Four-Quadrant' newline 'Chopper'];
+        special = {};
+        gates = {'gate', 'complement', 'complement', 'gate'};
+        negative = 'n2';
+end
+parameters = [special, switch_parameters('ideal'), diode_parameters()];
+E = 'fl_lib/Electrical/Electrical Elements/';
+S = 'fl_lib/Electrical/Electrical Sources/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+inductor_end = negative;
+if isfield(load_emf_V, name)
+    inductor_end = 'e';
+end
+blocks = [gate_blocks(gates); {
+    {'Supply', [S 'DC Voltage Source'], {'v0', '48'}, {'L1', 's', 'R1', 'ground'}}
+    {'InputCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p1', 'R1', 'y2'}}
+    {'Chopper', converter_library(library), parameters, ...
+        {'L1', 'G', 'L2', 'p1', 'L3', 'ground', 'R1', 'p2', 'R2', negative}}
+    {'LoadCurrent', [M 'Current Sensor'], {}, {'L1', 'p2', 'R2', 'q', 'R1', 'y1'}}
+    {'LoadR', [E 'Resistor'], {'R', load_R.(name)}, {'L1', 'q', 'R1', 'm'}}
+    {'LoadL', [E 'Inductor'], inductor_parameters(load_L.(name)), {'L1', 'm', 'R1', inductor_end}}
+    }];
+if isfield(load_emf_V, name)
+    blocks = [blocks; {{'Emf', [S 'DC Voltage Source'], {'v0', load_emf_V.(name)}, {'L1', 'e', 'R1', 'ground'}}}];
+end
+end
+
+function blocks = three_phase_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+S = 'fl_lib/Electrical/Electrical Sources/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+P = 'fl_lib/Physical Signals/Sources/';
+connectors = ['ee_lib/Connectors &' newline 'References/'];
+multiplexer = converter_library(['Six-Pulse Gate' newline 'Multiplexer']);
+converter = converter_library(['Converter' newline '(Three-Phase)']);
+expanded = {'port_option', 'ee.enum.threePhasePort.expanded'};
+converter_parameters = [expanded, switch_parameters('ideal'), diode_parameters()];
+if strcmp(name, 'V1')
+    offsets = {'0', '-2*pi/3', '2*pi/3'};
+    phases = {'a', 'b', 'c'};
+    blocks = {
+        {'Supply', [S 'DC Voltage Source'], {'v0', '400'}, {'L1', 's', 'R1', 'ground'}}
+        {'SupplyCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p', 'R1', 'y2'}}
+        {'Gates', multiplexer, {}, ...
+            {'L1', 'upper_a', 'L2', 'lower_a', 'L3', 'upper_b', 'L4', 'lower_b', 'L5', 'upper_c', 'L6', 'lower_c', 'R1', 'G'}}
+        {'Converter', converter, converter_parameters, ...
+            {'L1', 'G', 'L2', 'a', 'L3', 'b', 'L4', 'c', 'R1', 'p', 'R2', 'ground'}}
+        {'LoadCurrent', [M 'Current Sensor'], {}, {'L1', 'a', 'R2', 'qa', 'R1', 'y1'}}
+        };
+    tops = {'qa', 'b', 'c'};
+    for k = 1:3
+        phase = phases{k};
+        blocks = [blocks; {
+            {['Upper_' phase], [P 'PS Sine Wave'], sine_parameters('10', '7', '50', offsets{k}), {'R1', ['upper_' phase]}}
+            {['Lower_' phase], [P 'PS Sine Wave'], sine_parameters('-10', '5', '50', offsets{k}), {'R1', ['lower_' phase]}}
+            {['LoadR_' phase], [E 'Resistor'], {'R', '10'}, {'L1', tops{k}, 'R1', ['m' phase]}}
+            {['LoadL_' phase], [E 'Inductor'], inductor_parameters('20e-3'), {'L1', ['m' phase], 'R1', 'ground'}}
+            }]; %#ok<AGROW>
+    end
+    return
+end
+% 소스 임피던스 선택지 4 = 직렬 RL. 기생 컨덕턴스는 L 누설이다.
+source = {'vline_rms', '400', 'shift', '0', 'freq', '50', 'impedance_option', '4', 'R', '0.1', 'L', '1e-3', ...
+    'G_parasitic', '1e-6', 'I_specify', 'on', 'I_priority', 'High', 'I', '[0, 0, 0]'};
+if strcmp(name, 'R1')
+    rectifier_parameters = [expanded, {'Vf', '0.8', 'Ron', '1e-3', 'Goff', '1e-5'}];
+    bridge = {{'Bridge', converter_library(['Rectifier' newline '(Three-Phase)']), rectifier_parameters, ...
+        {'L1', 'a', 'L2', 'b', 'L3', 'c', 'R1', 'p', 'R2', 'n'}}};
+else
+    bridge = {
+        {'GateZero', [P 'PS Constant'], {'constant', '0'}, {'R1', 'zero'}}
+        {'Gates', multiplexer, {}, ...
+            {'L1', 'zero', 'L2', 'zero', 'L3', 'zero', 'L4', 'zero', 'L5', 'zero', 'L6', 'zero', 'R1', 'G'}}
+        {'Bridge', converter, converter_parameters, ...
+            {'L1', 'G', 'L2', 'a', 'L3', 'b', 'L4', 'c', 'R1', 'p', 'R2', 'n'}}
+        };
+end
+capacitor = {'c', '1e-3', 'r', '0.01', 'g', '0', 'vc_specify', 'on', 'vc_priority', 'High', 'vc', '0'};
+blocks = [{
+    {'Grid', ['ee_lib/Sources/Voltage' newline 'Source' newline '(Three-Phase)'], source, {'L1', 'ground', 'R1', 'abc'}}
+    {'Splitter', [connectors 'Phase Splitter'], {}, {'L1', 'abc', 'R1', 'ga', 'R2', 'b', 'R3', 'c'}}
+    {'PhaseCurrent', [M 'Current Sensor'], {}, {'L1', 'ga', 'R2', 'a', 'R1', 'y1'}}
+    {'Capacitor', [E 'Capacitor'], capacitor, {'L1', 'p', 'R1', 'n'}}
+    {'Load', [E 'Resistor'], {'R', '50'}, {'L1', 'p', 'R1', 'n'}}
+    {'DcVoltage', [M 'Voltage Sensor'], {}, {'L1', 'p', 'R2', 'n', 'R1', 'y2'}}
+    }; bridge];
+end
+
+function blocks = three_level_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+S = 'fl_lib/Electrical/Electrical Sources/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+sine = 'fl_lib/Physical Signals/Sources/PS Sine Wave';
+parameters = {'port_option', 'ee.enum.threePhasePort.expanded', ...
+    'device_type', 'ee.enum.converters.switchingdevicethreelevel.ideal', 'Ron', '1e-3', 'Rds', '1e-3', ...
+    'Goff', '1e-6', 'Vth', '6', 'diode_param', 'nodynamics', 'diode_Vf', '0.8', 'diode_Ron', '1e-3', ...
+    'diode_Goff', '1e-5'};
+phases = {'a', 'b', 'c'};
+offsets = {'0', '-2*pi/3', '2*pi/3'};
+load_tops = {'qa', 'b', 'c'};
+% 게이트 (진폭, 치우침): S1, S2, S3, S4.
+amplitudes = {'10', '10', '-10', '-10'};
+biases = {'1.5', '10.5', '10.5', '1.5'};
+gate_ports = {'R1', 'G'};
+for k = 1:3
+    for j = 1:4
+        gate_ports = [gate_ports, {sprintf('L%d', 4 * (k - 1) + j), sprintf('gate_%s%d', phases{k}, j)}]; %#ok<AGROW>
+    end
+end
+blocks = {
+    {'UpperSupply', [S 'DC Voltage Source'], {'v0', '200'}, {'L1', 's', 'R1', 'z'}}
+    {'LowerSupply', [S 'DC Voltage Source'], {'v0', '200'}, {'L1', 'z', 'R1', 'ground'}}
+    {'SupplyCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p', 'R1', 'y2'}}
+    {'LoadCurrent', [M 'Current Sensor'], {}, {'L1', 'a', 'R2', 'qa', 'R1', 'y1'}}
+    };
+if strcmp(name, 'T1')
+    blocks = [blocks; {
+        {'Gates', converter_library(['Twelve-Pulse Gate' newline 'Multiplexer']), {}, gate_ports}
+        {'Converter', converter_library(['Three-Level' newline 'Converter' newline '(Three-Phase)']), parameters, ...
+            {'L1', 'G', 'L2', 'a', 'L3', 'b', 'L4', 'c', 'R1', 'p', 'R2', 'z', 'R3', 'ground'}}
+        }];
+else
+    blocks = [blocks; discrete_three_level_blocks()];
+end
+for k = 1:3
+    phase = phases{k};
+    for j = 1:4
+        blocks = [blocks; {{sprintf('Gate_%s%d', phase, j), sine, ...
+            sine_parameters(amplitudes{j}, biases{j}, '50', offsets{k}), {'R1', sprintf('gate_%s%d', phase, j)}}}]; %#ok<AGROW>
+    end
+    blocks = [blocks; {
+        {['LoadR_' phase], [E 'Resistor'], {'R', '10'}, {'L1', load_tops{k}, 'R1', ['m' phase]}}
+        {['LoadL_' phase], [E 'Inductor'], inductor_parameters('20e-3'), {'L1', ['m' phase], 'R1', 'z'}}
+        }]; %#ok<AGROW>
+end
+end
+
+% 보호 다이오드 없는 3준위 브리지. 상 k의 안쪽 마디는 u_k (위)와 l_k (아래)다.
+% Foundation Switch: LConn = [+], RConn = [신호, −]. Diode: LConn = [애노드], RConn = [캐소드].
+function blocks = discrete_three_level_blocks()
+E = 'fl_lib/Electrical/Electrical Elements/';
+switch_values = {'R_closed', '1e-3', 'G_open', '1e-6', 'Threshold', '6'};
+diode_values = {'Vf', '0.8', 'Ron', '1e-3', 'Goff', '1e-5'};
+phases = {'a', 'b', 'c'};
+blocks = {};
+for k = 1:3
+    phase = phases{k};
+    upper = ['u_' phase];
+    lower = ['l_' phase];
+    chain = {'p', upper, phase, lower, 'ground'};
+    for j = 1:4
+        blocks = [blocks; {{sprintf('Switch_%s%d', phase, j), [E 'Switch'], switch_values, ...
+            {'L1', chain{j}, 'R1', sprintf('gate_%s%d', phase, j), 'R2', chain{j + 1}}}}]; %#ok<AGROW>
+    end
+    blocks = [blocks; {
+        {['ClampUpper_' phase], [E 'Diode'], diode_values, {'L1', 'z', 'R1', upper}}
+        {['ClampLower_' phase], [E 'Diode'], diode_values, {'L1', lower, 'R1', 'z'}}
+        }]; %#ok<AGROW>
+end
+end
+
+% ---------------------------------------------------------------------------------------------------------------
+% 공통 부품.
+
+function path = converter_library(block)
+path = ['ee_lib/Semiconductors &' newline 'Converters/Converters/' block];
+end
+
+function parameters = switch_parameters(device)
+parameters = {'device_type', ['ee.enum.converters.switchingdevice.' device], 'Vf', '0.8', 'Ron', '1e-3', ...
+    'Rds', '1e-3', 'Goff', '1e-5', 'Vth', '6'};
+end
+
+function parameters = diode_parameters()
+% diode_param의 열거형은 블록마다 다르다 (protectiondiode 또는 diode). apply_parameters가 블록에 맞는 이름을 고른다.
+parameters = {'diode_param', 'nodynamics', 'diode_Vf', '0.8', 'diode_Ron', '1e-3', 'diode_Goff', '1e-5'};
+end
+
+function parameters = inductor_parameters(inductance_H)
+parameters = {'l', inductance_H, 'r', '0', 'g', '0', 'i_L_specify', 'on', 'i_L_priority', 'High', 'i_L', '0'};
+end
+
+function parameters = sine_parameters(amplitude, bias, frequency_Hz, phase_rad)
+parameters = {'amplitude', amplitude, 'bias', bias, 'frequency_SI', frequency_Hz, 'frequency_SI_unit', 'Hz', ...
+    'phase', phase_rad, 'phase_unit', 'rad'};
+end
+
+% 게이트 G = 10 sin(2π 10⁴ t) + 7 [V]와 반대 게이트 −10 sin(2π 10⁴ t) + 5 [V]. 게이트가 둘 이상이면 묶는다.
+function blocks = gate_blocks(gates)
+sine = 'fl_lib/Physical Signals/Sources/PS Sine Wave';
+blocks = {};
+if numel(gates) == 1
+    signal_nodes = struct('gate', 'G', 'complement', 'G');
+else
+    signal_nodes = struct('gate', 'gate', 'complement', 'complement');
+end
+if any(strcmp(gates, 'gate'))
+    blocks = [blocks; {{'Gate', sine, sine_parameters('10', '7', '1e4', '0'), {'R1', signal_nodes.gate}}}];
+end
+if any(strcmp(gates, 'complement'))
+    blocks = [blocks; {{'Complement', sine, sine_parameters('-10', '5', '1e4', '0'), {'R1', signal_nodes.complement}}}];
+end
+if numel(gates) == 1
+    return
+end
+ports = {'R1', 'G'};
+for k = 1:numel(gates)
+    ports = [ports, {sprintf('L%d', k), gates{k}}]; %#ok<AGROW>
+end
+if numel(gates) == 2
+    multiplexer = ['Two-Pulse Gate' newline 'Multiplexer'];
+else
+    multiplexer = ['Four-Pulse Gate' newline 'Multiplexer'];
+end
+blocks = [blocks; {{'Gates', converter_library(multiplexer), {}, ports}}];
+end
+
+function apply_parameters(path, parameters)
+for p = 1:2:numel(parameters)
+    value = parameters{p + 1};
+    if strcmp(parameters{p}, 'diode_param')
+        current = get_param(path, 'diode_param');
+        value = [current(1:find(current == '.', 1, 'last')) value]; %#ok<AGROW>
+    end
+    set_param(path, parameters{p}, value);
+end
+end
+
+function connect_blocks(model, blocks)
+add_block('nesl_utility/Solver Configuration', [model '/Solver']);
+nodes = containers.Map();
+for b = 1:numel(blocks)
+    spec = blocks{b};
+    path = [model '/' spec{1}];
+    add_block(spec{2}, path, 'Position', [100 + 160 * b, 100, 180 + 160 * b, 220]);
+    apply_parameters(path, spec{3});
+    handles = get_param(path, 'PortHandles');
+    ports = spec{4};
+    for p = 1:2:numel(ports)
+        port = ports{p};
+        index = str2double(port(2:end));
+        if port(1) == 'L'
+            handle = handles.LConn(index);
+        else
+            handle = handles.RConn(index);
+        end
+        node = ports{p + 1};
+        if node(1) == 'y'
+            add_output(model, handle, str2double(node(2:end)));
+        elseif isKey(nodes, node)
+            add_line(model, nodes(node), handle, 'autorouting', 'on');
+        else
+            nodes(node) = handle;
+        end
+    end
+end
+add_block('fl_lib/Electrical/Electrical Elements/Electrical Reference', [model '/Ground']);
+ground = get_param([model '/Ground'], 'PortHandles');
+add_line(model, ground.LConn(1), nodes('ground'), 'autorouting', 'on');
+solver = get_param([model '/Solver'], 'PortHandles');
+add_line(model, solver.RConn(1), nodes('ground'), 'autorouting', 'on');
+end
+
+function add_output(model, handle, index)
+converter = sprintf('%s/y%d_ps', model, index);
+outport = sprintf('%s/y%d', model, index);
+add_block('nesl_utility/PS-Simulink Converter', converter);
+add_block('simulink/Sinks/Out1', outport, 'Port', num2str(index));
+converter_ports = get_param(converter, 'PortHandles');
+outport_ports = get_param(outport, 'PortHandles');
+add_line(model, handle, converter_ports.LConn(1), 'autorouting', 'on');
+add_line(model, converter_ports.Outport(1), outport_ports.Inport(1), 'autorouting', 'on');
+end
