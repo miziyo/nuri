@@ -88,6 +88,76 @@ h = 1000.0
 ambient = 300.0
 faces = [COLD]"""
 
+@testset "고유 진동의 판정" begin
+    modes(values...) = [record("name" => "frequency_$(mode)", "value" => value) for (mode, value) in enumerate(values)]
+    checks(status) = [record("name" => "frequency_convergence", "status" => status, "text" => "이유", "change" => 0.01)]
+    stored(status="ok") = Dict("quantities" => [modes(100.0, 300.0); record("name" => "frequency_change", "value" => 0.01)], "checks" => checks(status))
+    params(criteria...) = Dict("case" => Dict("solver" => "solid3d_modal"), "criteria" => Dict{String, Any}(criteria...))
+    @test judge(params(), stored())["verdict"] == "unknown"
+    far = judge(params("avoid_frequency" => 200.0), stored())
+    @test far["verdict"] == "ok" && far["nearest_mode"] == 2
+    @test far["distance"] ≈ (100 - 3) / 200 # 진동수의 오차 1%만큼 가깝게 본다.
+    @test judge(params("avoid_frequency" => 110.0), stored())["verdict"] == "fail"
+    @test judge(params("avoid_frequency" => 110.0, "frequency_margin" => 0.05), stored())["verdict"] == "ok"
+    @test judge(params("avoid_frequency" => 200.0), stored("warning"))["verdict"] == "unknown"
+    # 구한 것보다 높은 진동수는 판정하지 않는다. 구하지 않은 모드가 가까이 있을 수 있다.
+    high = judge(params("avoid_frequency" => 1000.0), stored())
+    @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])
+end
+
+const SHAKEN_PLATE = """
+[case]
+name = "떨리는 판"
+solver = "solid3d_modal"
+[geometry]
+step = "plate.step"
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+density = 7800.0
+[mesh]
+element_size = 0.01
+[[fixed]]
+face = "x_min"
+[analysis]
+mode_count = 2
+frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 했다."""
+
+@testset "진동 모양과 믿을 근거" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        write(joinpath(folder, "a.toml"), SHAKEN_PLATE)
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["mesh.element_size"]["automatic_value"] ≈ 0.005
+        @test settings["analysis.load_stress"]["value"] == "off"
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        @test result["judgement"]["verdict"] == "unknown" && first(result["checks"])["name"] == "frequency_convergence"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function triples(name)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return eachcol(reshape(Float64.(ltoh.(reinterpret(Float32, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))), 3, :))
+        end
+        x_m = [point[1] + field["origin_m"][1] for point in triples("positions")]
+        for name in ("mode_1", "mode_2")
+            sizes = [sqrt(sum(abs2, move)) for move in triples(name)]
+            @test maximum(sizes) ≈ 1 atol=1e-6
+            @test maximum(sizes[x_m .< -0.0499]) < 1e-3 # 고정한 면은 움직이지 않는다.
+        end
+        # 첫 모드는 판의 두께 방향 굽힘이다. 끝이 가장 크게 움직인다.
+        first_mode = collect(triples("mode_1"))
+        @test all(abs(move[3]) > 0.95 for (move, x) in zip(first_mode, x_m) if x > 0.0499)
+        call("case_edit"; path="a.toml", revision=call("case_read"; path="a.toml")["revision"], edits=Any[Dict{String, Any}("set" => "criteria.avoid_frequency", "value" => 760.0)])
+        again = call("result_read"; run_id=run_id)
+        @test again["is_current"] && again["judgement"]["verdict"] == "fail" # 답을 바꾸지 않고 판정만 바꾼다.
+    end
+end
+
 @testset "열전도의 표면 온도와 믿을 근거" begin
     mktempdir() do folder
         project = Project(folder)
