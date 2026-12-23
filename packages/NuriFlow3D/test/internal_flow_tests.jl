@@ -220,7 +220,9 @@ end
             return params
         end
         for change! in (params -> params["domain"] = table("lower" => [0, 0, 0], "upper" => [1, 1, 1]),
-                        params -> params["grid"]["type"] = "octree",
+                        params -> params["grid"]["type"] = "tetrahedra",
+                        params -> params["grid"]["cells_across"] = 8,
+                        params -> params["grid"]["levels"] = 2,
                         params -> params["time"]["mode"] = "frequency",
                         params -> params["port"][1]["time_profile"] = table("type" => "square"),
                         params -> params["port"][1]["time_profile"] = table("type" => "sine", "frequency_hz" => 1.0),

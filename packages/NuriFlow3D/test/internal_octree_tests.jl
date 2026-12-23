@@ -1,0 +1,113 @@
+# 내부 유동의 옥트리 시험: 균일 격자와 같은 답, 칸 크기가 바뀌는 관, 폭으로 정한 칸 크기, 케이스 파일.
+using NuriFlow3D: NuriGrid3D
+
+const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "pipe_tank.step")
+
+@testset "내부 유동의 옥트리" begin
+    diameter = 0.01
+    nu = 1e-6
+    density = 1000.0
+    velocity = 5 * nu / diameter
+    settings = (nu=nu, density=density, reference_velocity=velocity, reference_length=diameter)
+    pipe = boundary_faces(read_step(PIPE_STEP; tolerance_m=5e-6))
+    outlet = FlowPort("out", pipe, [2]; pressure=2e-6)
+    exact = 32 * density * nu * velocity * 0.04 / diameter^2
+
+    @testset "모든 칸이 같은 크기이면 균일 격자와 같다" begin
+        # 시간에 따라 변하는 유입으로 몇 단계를 풀어 시간 전진까지 비교한다.
+        inlet = FlowPort("in", pipe, [3]; velocity=velocity, profile=:developed, time_factor=SineSignal(0.05, 0.5))
+        region = FluidRegion(pipe, [inlet, outlet])
+        uniform = InternalFlowSimulation(region, diameter / 6; settings...)
+        octree = InternalOctreeSimulation(region, NuriGrid3D.Octree(uniform.grid.origin, uniform.grid.h, uniform.grid.dims); settings...)
+        for _ in 1:20
+            step = stable_time_step(uniform)
+            step!(uniform; dt=step)
+            step!(octree; dt=step)
+        end
+        difference = maximum(eachindex(octree.grid.faces)) do f
+            _, cell, d = octree.grid.faces[f]
+            abs(octree.u[f] - uniform.u[cell, d])
+        end
+        @test difference < 1e-4 * velocity
+        drop(simulation) = port_pressure(simulation, 1) - port_pressure(simulation, 2)
+        @test drop(octree) ≈ drop(uniform) rtol = 1e-4
+        @test port_flow_rate(octree, 1) ≈ port_flow_rate(uniform, 1) rtol = 1e-4
+        point = (0.021, 0.0012, -0.0007)
+        @test collect(velocity_at(octree, point)) ≈ collect(velocity_at(uniform, point)) atol = 1e-4 * velocity
+        @test pressure_at(octree, point) ≈ pressure_at(uniform, point) rtol = 1e-4
+        forces = map(simulation -> wall_force(simulation, WallForceSampler(simulation)), (uniform, octree))
+        @test forces[2].friction[1] ≈ forces[1].friction[1] rtol = 1e-4
+    end
+
+    @testset "길이 방향으로 칸 크기가 바뀌는 관" begin
+        region = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=velocity, profile=:developed), outlet])
+        h = diameter / 8
+        base = NuriFlow3D.internal_flow_grid(region, h)
+        tree = NuriGrid3D.Octree(base.origin, base.h, base.dims)
+        refine_box!(tree, (0.02, -1.0, -1.0), (1.0, 1.0, 1.0); level=1)
+        simulation = InternalOctreeSimulation(region, tree; settings...)
+        @test run_until_steady!(simulation; end_time=400.0, steady_tolerance=1e-3).steady
+        @test port_pressure(simulation, 1) - port_pressure(simulation, 2) ≈ exact rtol = 0.03
+        flow_rate = velocity * pi * diameter^2 / 4
+        @test port_flow_rate(simulation, 1) + port_flow_rate(simulation, 2) ≈ 0 atol = 1e-5 * flow_rate
+        @test wall_force(simulation, WallForceSampler(simulation)).friction[1] ≈ exact * pi * diameter^2 / 4 rtol = 0.05
+        # 압력 보정은 옛 보간 값을 읽지 않고 새로 채운다.
+        velocities = copy(simulation.u)
+        velocities[(length(simulation.grid.faces) + 1):end] .= NaN
+        NuriFlow3D.project_internal!(simulation, velocities)
+        @test all(isfinite, velocities)
+    end
+
+    @testset "폭으로 정한 칸 크기" begin
+        tank = boundary_faces(read_step(PIPE_TANK_STEP; tolerance_m=5e-6))
+        region = FluidRegion(tank, [FlowPort("in", tank, [7]; velocity=0.0025), FlowPort("out", tank, [6]; pressure=0.0)])
+        # 관 지름 4 mm와 통 지름 16 mm에 칸이 8개씩 놓인다.
+        tree = internal_octree(region, 0.5e-3; cells_across=8)
+        function size_at(x, y)
+            holds(key) = all(abs.((x, y, 1e-6) .- NuriGrid3D.cell_center(tree, key)) .<= NuriGrid3D.cell_size(tree, key) / 2)
+            return NuriGrid3D.cell_size(tree, first(Iterators.filter(holds, tree.leaves)))
+        end
+        @test size_at(0.0061, 0.0) ≈ 0.5e-3
+        @test size_at(0.0131, 0.0) ≈ 0.5e-3      # 관이 통으로 열리는 자리
+        @test size_at(0.0201, 0.0) ≈ 2e-3
+        @test size_at(0.0201, 0.0078) ≈ 2e-3
+        copy_of_tree = deepcopy(tree)
+        NuriGrid3D.balance!(copy_of_tree)
+        @test copy_of_tree.leaves == tree.leaves
+        # 폭이 고른 관은 모두 같은 크기의 칸이다.
+        plain = internal_octree(FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=velocity), outlet]), diameter / 8; cells_across=8)
+        @test all(key -> key.level == 0, plain.leaves)
+        @test_throws ArgumentError internal_octree(region, 0.0)
+        @test_throws ArgumentError internal_octree(region, 1e-3; buffer_cells=1)
+    end
+
+    @testset "케이스 파일" begin
+        table(pairs...) = Dict{String, Any}(pairs...)
+        path = tempname() * ".vtk"
+        params = table("fluid" => table("viscosity" => nu, "density" => density), "geometry" => table("step" => PIPE_TANK_STEP),
+            "port" => Any[table("name" => "in", "faces" => [7], "type" => "inflow", "velocity" => 0.0025),
+                          table("name" => "out", "faces" => [6], "type" => "outflow")],
+            "grid" => table("type" => "octree", "cell_size" => 0.8e-3, "cells_across" => 5), "time" => table("end_time" => 0.1),
+            "report" => table("probes" => Any[table("name" => "middle", "point" => [0.02, 0.0, 0.0])], "forces" => Any[table("name" => "all")]),
+            "output" => table("vtk" => path))
+        result = run_flow3d(params)
+        report = Dict(result.report)
+        @test report["in_flow_rate_m3_s"] ≈ 0.0025 * pi * 0.004^2 / 4 rtol = 0.01
+        @test report["pressure_drop_in_to_out_Pa"] > 0
+        @test report["middle_ux"] > 0
+        chosen = Dict(decision.name => decision.value for decision in result.decisions)
+        cells = chosen["grid.cells"]
+        @test chosen["grid.buffer_cells"] == 4
+        @test occursin("Grid: octree, $(cells) cells, h = 0.0008 … ", flow3d_summary(result))
+        lines = readlines(path)
+        @test "CELLS $(cells) $(9 * cells)" in lines
+        @test "CELL_DATA $(cells)" in lines
+
+        # 균일 격자의 칸이 너무 많을 때만 옥트리를 고른다.
+        ports = [FlowPort("in", pipe, [3]; velocity=velocity)]
+        choose(extent; grid=table()) = NuriFlow3D.internal_grid_type(grid, ports, 0.01, extent, NuriFlow3D.NuriCore.DecisionLog())
+        @test choose((0.04, 0.01, 0.01)) == "uniform"
+        @test choose((0.4, 0.4, 0.4)) == "octree"
+        @test choose((0.4, 0.4, 0.4); grid=table("type" => "uniform")) == "uniform"
+    end
+end

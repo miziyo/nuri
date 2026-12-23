@@ -65,12 +65,14 @@ end
 
 옥트리 압력 풀이기: 가는 층 행렬과 집합 다중격자 층, 가장 거친 층의 밀집 분해, 켤레 기울기법 작업 배열.
 `active[c]`는 칸 c가 다른 칸과 이어졌는지 (몸 안에 갇힌 칸은 거짓)다.
+`singular`는 상수를 더해도 식이 맞는지다 (모든 경계가 Neumann이면 참, 압력을 정한 면이 있으면 거짓).
 """
 struct OctreePoisson
     levels::Vector{AggregationLevel}
     coarsest_factor::Any
     active::BitVector
     smoothing::Int
+    singular::Bool
 end
 
 """
@@ -84,12 +86,22 @@ end
 칸 수가 `coarsest_size` 이하가 되거나 더 묶이지 않으면 멈추고, 가장 거친 층은 밀집 분해로 푼다.
 """
 function OctreePoisson(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; smoothing::Integer=2, coarsest_size::Integer=400)
-    matrix = assemble_octree_laplacian(mesh, face_fraction)
+    return OctreePoisson(assemble_octree_laplacian(mesh, face_fraction), mesh.keys; smoothing=smoothing, coarsest_size=coarsest_size)
+end
+
+"""
+    OctreePoisson(matrix, keys; smoothing=2, coarsest_size=400, singular=true) -> OctreePoisson
+
+대칭 행렬 `matrix`와 칸 번호 `keys`로 만든다. 대각이 0인 칸은 풀지 않는다.
+압력을 정한 면의 계수를 대각에 뺀 행렬이면 `singular=false`를 준다.
+"""
+function OctreePoisson(matrix::SparseMatrixCSC{Float64, Int}, keys::Vector{OctreeKey}; smoothing::Integer=2, coarsest_size::Integer=400,
+                       singular::Bool=true)
     diagonal = Vector(diag(matrix))
-    active = BitVector(abs.(diagonal) .> 1e-14)
-    count = cell_count(mesh)
+    active = BitVector(abs.(diagonal) .> 1e-14 * (singular ? 1.0 : maximum(abs, diagonal)))
+    count = length(keys)
     levels = [AggregationLevel(matrix, diagonal, collect(1:count), zeros(count), zeros(count), zeros(count))]
-    node_keys = copy(mesh.keys)
+    node_keys = copy(keys)
     while length(node_keys) > coarsest_size
         # 뿌리 단계 (0) 아래로도 묶는다: 단계 −1, −2, …는 뿌리 칸 2 × 2 × 2 묶음이다.
         deepest = maximum(key.level for key in node_keys)
@@ -131,7 +143,7 @@ function OctreePoisson(mesh::OctreeFlowMesh, face_fraction::Vector{Float64}; smo
     if !issuccess(factor)
         factor = lu(dense)
     end
-    return OctreePoisson(levels, factor, active, Int(smoothing))
+    return OctreePoisson(levels, factor, active, Int(smoothing), singular)
 end
 
 # 대칭 Gauss–Seidel 한 번 (앞으로 또는 뒤로). 행렬이 대칭이라 열 c를 행 c로 읽는다.
@@ -163,10 +175,10 @@ function octree_v_cycle!(poisson::OctreePoisson, number::Integer)
     if number == length(poisson.levels)
         # A x = b ⇔ (−A) x = −b. 활성 칸 (대각 ≠ 0)의 오른쪽 평균을 빼고 풀고, 해의 평균도 뺀다.
         active = abs.(level.diagonal) .> 1e-14 * maximum(abs, level.diagonal)
-        source_mean = sum(level.source[active]) / max(count(active), 1)
+        source_mean = poisson.singular ? sum(level.source[active]) / max(count(active), 1) : 0.0
         right = [active[i] ? source_mean - level.source[i] : 0.0 for i in eachindex(level.source)]
         level.solution .= poisson.coarsest_factor \ right
-        solution_mean = sum(level.solution[active]) / max(count(active), 1)
+        solution_mean = poisson.singular ? sum(level.solution[active]) / max(count(active), 1) : 0.0
         for i in eachindex(level.solution)
             level.solution[i] = active[i] ? level.solution[i] - solution_mean : 0.0
         end
@@ -225,7 +237,7 @@ function solve_octree_poisson!(poisson::OctreePoisson, solution, source; toleran
             active_count += 1
         end
     end
-    mean = active_count > 0 ? total / active_count : 0.0
+    mean = active_count > 0 && poisson.singular ? total / active_count : 0.0
     for c in eachindex(source)
         source[c] = active[c] ? source[c] - mean : 0.0
     end
