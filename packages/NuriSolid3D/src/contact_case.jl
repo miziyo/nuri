@@ -92,15 +92,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         return solve_contact(solid_parts, pairs), step_log
     end
 
-    coarse, _ = solution_with(SIZE_CHECK_RATIO .* sizes_m)
-    solution, step_log = solution_with(sizes_m)
-    change = displacement_change(coarse, solution)
-    while any(adjustable) && change > tolerance && total_dofs(solution) * SIZE_CHECK_RATIO^3 <= max_dofs
-        sizes_m = [is_adjustable ? size_m / SIZE_CHECK_RATIO : size_m for (size_m, is_adjustable) in zip(sizes_m, adjustable)]
-        coarse = solution
-        solution, step_log = solution_with(sizes_m)
-        change = displacement_change(coarse, solution)
-    end
+    solution, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, sizes_m, adjustable, tolerance, max_dofs)
     append!(log.decisions, step_log.decisions)
     record_contact_decisions!(log, solution, requests, change, tolerance, any(adjustable))
     output = get(params, "output", Dict{String, Any}())
@@ -388,13 +380,7 @@ function record_contact_decisions!(log, solution::ContactSolution, requests, cha
         end
     end
     sizes = join(["$(part.name) $(element_size_text(part.problem.mesh))" for part in parts], ", ")
-    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 최대 변위가 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
-    if change > tolerance
-        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
-        text = "경고: " * text * ". " * advice
-    end
-    push!(log, NuriCore.SettingDecision("mesh.element_size.final", sizes, is_auto_size ? :auto : :user, text; estimate=change))
-    return log
+    return record_size_check!(log, sizes, "최대 변위가", change, tolerance, is_auto_size)
 end
 
 # 붙인 면에서 당겨지는 넓이 (m²).

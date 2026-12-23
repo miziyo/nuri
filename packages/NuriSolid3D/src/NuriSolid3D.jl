@@ -1,5 +1,5 @@
 # NuriSolid3D의 공개 API와 주제별 구현 파일을 연결한다.
-# 3D 구조 해석: 배경 격자 위 2차 요소 (유한 셀 방법), 선형 탄성과 큰 변형, 큰 변형 자동 판단, 고유 진동, 여러 부품의 접촉.
+# 3D 구조 해석: 배경 격자 위 2차 요소 (유한 셀 방법), 선형 탄성과 큰 변형, 큰 변형 자동 판단, 고유 진동, 흔들리는 하중의 응답, 여러 부품의 접촉.
 module NuriSolid3D
 
 import NuriCore
@@ -25,6 +25,8 @@ export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements
 export StressRefinement, StressRefinementStep, solve_stress_refined
 export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
+export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress
+export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
 export SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
@@ -58,10 +60,12 @@ include("buckling.jl")
 include("static_analysis.jl")
 include("eigen_solver.jl")
 include("modal.jl")
+include("harmonic.jl")
 include("contact.jl")
 include("case_solver.jl")
 include("vtk.jl")
 include("modal_case.jl")
+include("harmonic_case.jl")
 include("contact_case.jl")
 include("precompile_workload.jl")
 
