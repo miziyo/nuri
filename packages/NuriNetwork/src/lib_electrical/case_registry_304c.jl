@@ -12,5 +12,5 @@ register_network_component!("spice_diode", SpiceDiode,
         junction_capacitance=:junction_capacitance, CJO=:CJO, FC=:FC, TT=:TT, V0=:initial_voltage_V,
         breakdown=:breakdown, BV=:BV, IBV=:IBV, IBVL=:IBVL, NBV=:NBV, NBVL=:NBVL, temperature=:temperature, XTI=:XTI,
         EG=:EG, TIKF=:TIKF, TRS1=:TRS1, TRS2=:TRS2, TBV1=:TBV1, TBV2=:TBV2, TFIXED=:TFIXED, TMEAS=:TMEAS,
-        TOFFSET=:TOFFSET, GMIN=:GMIN);
+        TOFFSET=:TOFFSET, GMIN=:GMIN, capacitance_at_terminals=:capacitance_at_terminals);
     symbol_keywords=(:temperature,))

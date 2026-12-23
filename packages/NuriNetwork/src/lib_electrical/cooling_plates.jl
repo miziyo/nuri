@@ -62,6 +62,23 @@ struct BatteryCoolingPlate
     roughness_m::Float64
     initial_pressure_Pa::Float64
     sensors::Bool
+    mean_sheet_temperatures::Bool
+end
+
+"""
+    EEMeanTemperatureSensor()
+
+포트 (A, B) 두 열 마디의 평균 온도 (T_A + T_B)/2 [K]를 내보낸다. 열 흐름은 없다. 두 면 냉각판의 시트 평균 출력에 쓴다.
+"""
+struct EEMeanTemperatureSensor <: Component end
+
+port_domains(::EEMeanTemperatureSensor) = (Thermal, Thermal)
+component_outputs(::EEMeanTemperatureSensor) = 1
+evaluate!(residual, jacobian, ::EEMeanTemperatureSensor, view, point, mode) = nothing
+
+@inline function component_outputs!(y, ::EEMeanTemperatureSensor, view, point, mode)
+    y[view.outputs[1]] = (across(point, view, 1) + across(point, view, 2)) / 2
+    return nothing
 end
 
 """
@@ -115,7 +132,10 @@ function BatteryCoolingPlate(; kind=:edge, nx=2, ny=5, thickness_m=2e-3, conduct
         side1_sizes_m=[(1, 1)], side2_centers_m=nothing, side2_sizes_m=nothing, direction=nothing,
         channel_area_m2=2e-5, channel_diameter_m=5e-3, channel_count=4, distributor_diameter_m=5e-3,
         channel_thickness_m=5e-3, pass_count=1, barrier_width_m=5e-3, roughness_m=1.5e-5,
-        initial_pressure_Pa=101325, sensors=true)
+        initial_pressure_Pa=101325, sensors=true, sheet_temperatures=:mean)
+    if sheet_temperatures ∉ (:mean, :each)
+        throw(ArgumentError("sheet_temperatures must be :mean or :each"))
+    end
     if kind ∉ COOLING_PLATE_KINDS
         throw(ArgumentError("kind must be one of $(COOLING_PLATE_KINDS)"))
     end
@@ -174,7 +194,7 @@ function BatteryCoolingPlate(; kind=:edge, nx=2, ny=5, thickness_m=2e-3, conduct
         ee_positive_parameter(distributor_diameter_m, :distributor_diameter_m),
         ee_positive_parameter(channel_thickness_m, :channel_thickness_m), Int(pass_count),
         ee_nonnegative_parameter(barrier_width_m, :barrier_width_m), ee_positive_parameter(roughness_m, :roughness_m),
-        ee_positive_parameter(initial_pressure_Pa, :initial_pressure_Pa), Bool(sensors))
+        ee_positive_parameter(initial_pressure_Pa, :initial_pressure_Pa), Bool(sensors), sheet_temperatures === :mean)
     if kind == :flat
         if cooling_flat_channel_width_m(plate) <= 0
             throw(ArgumentError("barrier widths leave no room for the channels"))
@@ -349,8 +369,9 @@ end
     add_component!(network::PhysicalNetwork, name, plate::BatteryCoolingPlate, fluid_in, fluid_out, side1, side2=String[])
 
 냉각판을 기본 부품으로 펼쳐 더한다. `side1`, `side2`는 셀 열 마디 이름 목록이다 (면 2는 두 면일 때만).
-`sensors=true`이면 출력은 [시트 1 요소 온도 (n_x n_y), (두 면이면 시트 2 요소 온도), dT = T_out − T_in,
-dP = p_out − p_in] 순서다. 더한 부품 번호의 벡터를 반환한다.
+`sensors=true`이면 출력은 [판 요소 온도 (n_x n_y), dT = T_out − T_in, dP = p_out − p_in] 순서다.
+두 면이면 요소 온도는 Simscape처럼 두 시트의 평균이다 (`sheet_temperatures=:mean`, PC 측정 docs/problems/172 3번).
+`sheet_temperatures=:each`면 예전처럼 시트 1 요소 온도 다음에 시트 2 요소 온도를 둔다. 더한 부품 번호의 벡터를 반환한다.
 """
 function add_component!(network::PhysicalNetwork, name::AbstractString, plate::BatteryCoolingPlate,
         fluid_in::AbstractString, fluid_out::AbstractString, side1::AbstractVector, side2::AbstractVector=String[])
@@ -420,13 +441,21 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, plate::B
         wall = element > 0 ? cooling_element_node(name, plate, 1, element, merged) : "$pipe_name/wall"
         push!(indices, add_component!(network, pipe_name, pipe, left, right, wall))
     end
-    if plate.sensors
+    if plate.sensors && plate.double_sided && plate.mean_sheet_temperatures
+        for j in 1:(plate.nx * plate.ny)
+            first = cooling_element_node(name, plate, 1, j, merged)
+            second = cooling_element_node(name, plate, 2, j, merged)
+            push!(indices, add_component!(network, "$name/T_$j", EEMeanTemperatureSensor(), first, second))
+        end
+    elseif plate.sensors
         for sheet in 1:sheets
             for j in 1:(plate.nx * plate.ny)
                 node = cooling_element_node(name, plate, sheet, j, merged)
                 push!(indices, add_component!(network, "$name/T$(sheet)_$j", TemperatureSensor(), node, "ground"))
             end
         end
+    end
+    if plate.sensors
         temperature = PressureTemperatureSensorTL(; reference=:difference, pressure=false, temperature=true)
         push!(indices, add_component!(network, "$name/dT", temperature, String(fluid_out), String(fluid_in)))
         pressure = PressureTemperatureSensorTL(; reference=:difference, pressure=true)
