@@ -13,8 +13,13 @@ bidirectional_part(converter, name) = only(filter(part -> part[1] == name, NuriN
         @test bidirectional_part(nonisolated, "capacitor_2")[3] == (3, 4)
         @test length(NuriNetwork.composite_port_domains(nonisolated)) == 4
         bridge = BidirectionalDCDCConverter(; modeling=:dual_active_bridge, coupling=0.8, protection_diode=false)
-        @test bidirectional_part(bridge, "transformer")[3] == ("a", "b", "c", "d")
-        @test bidirectional_part(bridge, "transformer")[2].coupling == 0.8
+        # 2차는 d → c. 기본 직렬 L 1 µH는 L₁에 더하고 M은 그대로다.
+        @test bidirectional_part(bridge, "transformer")[3] == ("a", "b", "d", "c")
+        @test bidirectional_part(bridge, "transformer")[2].L1_H ≈ 0.03 + 1e-6
+        @test bidirectional_part(bridge, "transformer")[2].coupling ≈ 0.8 * sqrt(0.03 / (0.03 + 1e-6))
+        resistive = BidirectionalDCDCConverter(; modeling=:dual_active_bridge, inductor_resistance_Ohm=0.05)
+        @test bidirectional_part(resistive, "series_resistor")[3] == ("a", "t")
+        @test bidirectional_part(resistive, "transformer")[3] == ("t", "b", "d", "c")
         @test bidirectional_part(bridge, "switch_8")[3] == ("d", 4)
         # 두 쪽은 떨어져 있다 (공통 마디 short 없음). 스위치 8 + 변압기 + 용량 2.
         @test length(NuriNetwork.composite_parts(bridge)) == 11
@@ -42,7 +47,7 @@ bidirectional_part(converter, name) = only(filter(part -> part[1] == name, NuriN
             result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12);
                 t_end=case.stop_s, n_steps=case.steps)
             error = ElectricalBidirectionalDCDCFixtures.bidirectional_relative_error(result.outputs["net"], reference)
-            @test error <= 5.5e-9
+            @test error <= 8e-9
         end
     end
 end

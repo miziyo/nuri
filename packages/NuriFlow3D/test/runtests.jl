@@ -304,6 +304,38 @@ import NuriGrid3D
         @test all(orders .> 1.2)
     end
 
+    @testset "옥트리 유동: 굵은 유입 면의 유량과 QUICK 면값" begin
+        # 변마다 4칸뿐인 정사각 관로에 포물선 유입: 유량 = U_m (2/3)² H². 면 중심값만 쓰면 6.3% 크다.
+        width = 0.4
+        mesh = OctreeFlowMesh(NuriGrid3D.Octree((0.0, 0.0, 0.0), width / 4, (8, 4, 4)))
+        profile = ParabolicChannelProfile(1, (0.0, 0.0, 0.0), (0.8, width, width), 1.5, NuriFlow3D.SteadyFactor(), [2, 3])
+        wall = VelocityBC((0.0, 0.0, 0.0))
+        channel = DomainBoundaries((VelocityBC(profile), wall, wall), (OutflowBC(), wall, wall))
+        simulation = OctreeFlowSimulation(mesh, channel; nu=0.01)
+        inflow_faces = [f for f in 1:face_count(mesh) if mesh.face_axis[f] == 1 && mesh.face_lower[f] == 0]
+        flow_rate = sum(simulation.face_velocity[f] * mesh.face_area[f] for f in inflow_faces)
+        @test abs(flow_rate / (1.5 * (2 / 3)^2 * width^2) - 1) < 1e-12
+        # QUICK: 크기가 같은 칸, u_x = 1로 나르는 u_y = x³. 면값 차이 (φ_{i+½} − φ_{i−½})/h를 균일 격자 식과 비교한다.
+        h = 0.1
+        row = OctreeFlowMesh(NuriGrid3D.Octree((0.0, 0.0, 0.0), h, (10, 2, 2)))
+        inflow = VelocityBC((1.0, 0.0, 0.0))
+        open_channel = DomainBoundaries((inflow, SlipBC(), SlipBC()), (OutflowBC(), SlipBC(), SlipBC()))
+        nu = 1e-3
+        carried = OctreeFlowSimulation(row, open_channel; nu=nu, initial_velocity=(1.0, 0.0, 0.0))
+        field = [d == 1 ? 1.0 : (d == 2 ? row.centers[c][1]^3 : 0.0) for c in 1:cell_count(row), d in 1:3]
+        rate = NuriFlow3D.octree_momentum_rhs!(zeros(cell_count(row), 3), carried, field, 0.0)
+        quick(x) = (6 * x^3 + 3 * (x + h)^3 - (x - h)^3) / 8
+        largest_gap = 0.0
+        for c in 1:cell_count(row)
+            x = row.centers[c][1]
+            if 3 * h < x < 7 * h
+                diffusion = nu * ((x + h)^3 - 2 * x^3 + (x - h)^3) / h^2
+                largest_gap = max(largest_gap, abs(rate[c, 2] - (diffusion - (quick(x) - quick(x - h)) / h)))
+            end
+        end
+        @test largest_gap < 1e-10
+    end
+
     @testset "옥트리 유동: 자유 흐름 보존, 몸 주위 정상 흐름 케이스" begin
         tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (8, 4, 4))
         refine_box!(tree, (0.5, 0.25, 0.25), (1.0, 0.75, 0.75); level=1)

@@ -4,7 +4,7 @@
 #           기준: OpenFOAM 같은 영역 C_D (benchmarks/data/flow3d/openfoam_sphere_re100.csv). 판정 3% 안.
 #   dfg:    DFG 3D-1Z (examples/flow3d/dfg_3d_1z_octree.toml, 원기둥 둘레 H/64). 판정 c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175].
 #   dfg3z:  DFG 3D-3Z (examples/flow3d/dfg_3d_3z_octree.toml). 기준 c_D,max 3.2978 (Bayraktar·Mierka·Turek 2012). 판정 3% 안.
-#           `dfg3z 128`: 원기둥 둘레 H/128 (단계 4). c_D,max는 t ≈ 4 s에 오므로 end_time 5 s까지만 푼다.
+#           `dfg3z 128`: 원기둥 둘레 H/128 (단계 4). c_D,max는 t ≈ 4 s에 오므로 end_time 4.5 s까지만 푼다.
 module Flow3DOctreeBenchmark
 
 using NuriCore
@@ -62,7 +62,7 @@ else
         if resolution == 128
             params["grid"]["cell_size"] = 0.41 / 128
             params["grid"]["levels"] = 4
-            params["time"]["end_time"] = 5.0
+            params["time"]["end_time"] = 4.5
         elseif resolution != 64
             throw(ArgumentError("dfg3z resolution must be 64 or 128"))
         end
