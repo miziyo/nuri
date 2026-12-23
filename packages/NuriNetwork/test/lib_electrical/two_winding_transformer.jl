@@ -28,6 +28,11 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "two_winding_transformer_
         delta11 = NuriNetwork.composite_parts(TwoWindingTransformerThreePhase(; winding1=:delta11,
             primary_resistance_pu=0))
         @test delta11[findfirst(part -> part[1] == "winding1_a", delta11)][3][1:2] == (1, 3)
+        # 5다리 + R_m: 귀환 다리에도 맴돌이 고리 (T → R_0 → e0 → 고리 → core).
+        five = NuriNetwork.composite_parts(TwoWindingTransformerThreePhase(; core=:five_limb,
+            magnetizing_resistance=true))
+        @test five[findfirst(part -> part[1] == "zero_sequence", five)][3] == ("T", "e0")
+        @test five[findfirst(part -> part[1] == "eddy_return", five)][3] == ("e0", "core")
     end
 
     @testset "3. 입력 검사" begin
