@@ -75,6 +75,7 @@ export class ModelFile {
       this.close();
       this.path = path;
       this.showPanels();
+      this.app.tell('feature');
     }
     await this.refresh();
     if (isNew && this.path === path && this.read?.step.state === 'missing') await this.build();

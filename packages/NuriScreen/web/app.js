@@ -6,6 +6,7 @@ import { make } from './dom.js';
 import { Layout } from './layout.js';
 import { ModelFile } from './model.js';
 import { View3D } from './view3d.js';
+import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
 import { ResultView } from './result_view.js';
@@ -220,6 +221,7 @@ class App extends EventTarget {
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
     byId('view').append(this.messageBox);
+    this.sketch = new SketchEditor(this); // 3D 보기 위에서 그리는 스케치
     this.message('왼쪽 목록에서 부품을 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));
     const look = await call('ui_read', { default: this.opensDefaultLook });
