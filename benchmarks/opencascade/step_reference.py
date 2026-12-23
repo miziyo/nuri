@@ -57,6 +57,13 @@ def pipe_tank():
     return fused.Shape()
 
 
+def u_channel(start):
+    # examples/coupling3d/cooling_circuit.toml의 물길: 지름 4 mm. 곧은 관 (x = start ~ 40 mm, y = ±6 mm) 둘을 반지름 6 mm로 굽은 관이 잇는다.
+    legs = [cylinder(axes(start, y, 0, 1, 0, 0), 2, 40 - start) for y in (-6, 6)]
+    bend = BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(40, 0, 0), gp_Dir(0, 0, 1), gp_Dir(0, -1, 0)), 6, 2, math.pi).Shape()
+    return BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(legs[0], bend).Shape(), legs[1]).Shape()
+
+
 def parts_of(shape, kind):
     explorer = TopExp_Explorer(shape, kind)
     found = []
@@ -225,6 +232,10 @@ def main():
     wall = cut(cylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 8, 40), channel)
     write_step(example_directory + "/pipe_wall.step", wall, "MM", False)
     write_step(example_directory + "/cooling_plate.step", cut(box(0, -15, -8, 40, 30, 16), channel), "MM", False)
+    # 1D 회로에 잇는 부품 (작업 128): 가는 곧은 관 (지름 2 mm, 길이 40 mm, x축), U자 물길과 그 물길이 있는 판 52×28×10 mm.
+    write_step(example_directory + "/narrow_pipe.step", cylinder(axes(0, 0, 0, 1, 0, 0), 1, 40), "MM", False)
+    write_step(example_directory + "/u_channel.step", u_channel(0), "MM", False)
+    write_step(example_directory + "/u_channel_plate.step", cut(box(0, -14, -5, 52, 28, 10), u_channel(-5)), "MM", False)
 
 
 main()

@@ -55,6 +55,7 @@ include("thermal_liquid_elements.jl")
 include("thermal_liquid_sources_sensors.jl")
 include("thermal_liquid_pipe.jl")
 include("thermal_liquid_converters.jl")
+include("thermal_liquid_external_part.jl")
 include("local_dual.jl")
 include("gas_properties.jl")
 include("gas_convection.jl")
@@ -163,7 +164,8 @@ export ThermalLiquid, ThermalLiquidEnergy, THERMAL_LIQUID_ENERGY_SUFFIX, Thermal
     ReservoirTL, CapTL, InfiniteFlowResistanceTL, FlowResistanceTL, LocalRestrictionTL, ConstantVolumeChamberTL,
     PressureSourceTL, FlowRateSourceTL, FlowRateSensorTL, PressureTemperatureSensorTL,
     ThermodynamicPropertiesSensorTL, TransportPropertiesSensorTL, port_node_suffixes, initial_internals,
-    PipeTL, TranslationalMechanicalConverterTL, RotationalMechanicalConverterTL
+    PipeTL, TranslationalMechanicalConverterTL, RotationalMechanicalConverterTL,
+    ExternalPartTL, set_external_part!, external_parts
 export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, ReservoirG, CapG,
     InfiniteFlowResistanceG, FlowResistanceG, LocalRestrictionG, ConstantVolumeChamberG, PressureSourceG,
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,
