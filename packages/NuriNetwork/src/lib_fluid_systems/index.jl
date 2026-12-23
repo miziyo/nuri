@@ -25,6 +25,7 @@ include("cylinder_cushion.jl")
 include("turbomachinery_gas.jl")
 include("turbomachinery_ejector.jl")
 include("turbomachinery_moist_air.jl")
+include("heat_exchanger_heat_transfer.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -44,5 +45,6 @@ export ILPBActuator, SingleActingActuatorILPB, DoubleActingActuatorILPB
 export CylinderCushionIL, CylinderCushionILPB
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacementCompressorMA, EjectorMA
+export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
