@@ -531,3 +531,10 @@ include("synchronous_machine_six_phase.jl")
 include("case_registry_312i.jl")
 
 export SynchronousMachineSixPhase
+
+include("simplified_induction_motor.jl")
+include("synchronous_machine_field_circuit.jl")
+include("machine_measurement.jl")
+include("case_registry_312k.jl")
+
+export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement
