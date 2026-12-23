@@ -75,10 +75,10 @@ function thermal_cells_across(settings, velocity::Real, length_scale::Real, path
     return max(AUTO_CELLS_ACROSS_PORT, ceil(Int, THERMAL_LAYER_CELLS * nusselt))
 end
 
-function solve_heat_case(simulation::AbstractInternalFlow, settings, log::NuriCore.DecisionLog)
-    solution = solve_internal_heat(simulation, settings.boundaries; conductivity=settings.conductivity, specific_heat=settings.specific_heat,
-                                   port_temperatures=settings.temperatures)
-    for (index, boundary) in enumerate(settings.boundaries)
+# `solve(simulation, settings)`가 온도를 푼다. 고체와 이어 풀 때 바꾼다.
+function solve_heat_case(solve, simulation::AbstractInternalFlow, settings, log::NuriCore.DecisionLog)
+    solution = solve(simulation, settings)
+    for (index, boundary) in enumerate(solution.boundaries)
         cells = thermal_layer_cells(solution, index)
         if cells < SMALLEST_THERMAL_LAYER_CELLS
             size = smallest_cell_size(simulation) * cells / THERMAL_LAYER_CELLS
@@ -89,6 +89,10 @@ function solve_heat_case(simulation::AbstractInternalFlow, settings, log::NuriCo
     end
     return solution
 end
+
+solve_fluid_heat(simulation::AbstractInternalFlow, settings) =
+    solve_internal_heat(simulation, settings.boundaries; conductivity=settings.conductivity, specific_heat=settings.specific_heat,
+                        port_temperatures=settings.temperatures)
 
 function heat_report(solution::HeatSolution, table::AbstractDict)
     report = Pair{String, Float64}[]

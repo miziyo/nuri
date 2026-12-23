@@ -18,7 +18,7 @@ const SMALLEST_STEPS_PER_PERIOD = 100
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
-    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing) -> FlowCaseResult
+    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat) -> FlowCaseResult
 
 형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
@@ -52,9 +52,10 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 되풀이하는 흐름이면 마지막 한 주기의 평균, 최댓값, 최솟값 (`_mean`, `_max`, `_min`)을 더한다.
 온도를 풀면 포트의 온도 (`<이름>_temperature_K`, 유량으로 평균), `[[heat]]` 벽에서 유체로 들어간 열 (`<이름>_heat_W`)과
 벽 온도 (`<이름>_temperature_mean_K`, `_min_K`, `_max_K`), 열의 균형 (`heat_balance_W`, 0에 가까워야 한다)을 더한다.
+`solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
-                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing)
+                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat)
     check_internal_flow_tables(params)
     fluid = params["fluid"]
     nu = Float64(fluid["viscosity"])
@@ -171,7 +172,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     solution = nothing
     if heat !== nothing
-        solution = solve_heat_case(simulation, heat, log)
+        solution = solve_heat_case(solve_heat, simulation, heat, log)
         append!(report, heat_report(solution, report_table))
     end
     if haskey(output, "vtk")

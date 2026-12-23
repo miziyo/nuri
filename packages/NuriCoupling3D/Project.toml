@@ -1,0 +1,28 @@
+name = "NuriCoupling3D"
+uuid = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
+version = "0.1.0"
+
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriFlow3D = "5d1f6c2e-8a43-4b7e-9c1d-3f0a6e2b9d47"
+NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
+NuriGrid3D = "ad5b72ad-8c89-4c7a-8b41-90f9ed7089c4"
+NuriHeat3D = "61436670-e6c8-4ba2-814d-64a8ca6f7b3e"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+
+[sources]
+NuriCore = {path = "../NuriCore"}
+NuriFlow3D = {path = "../NuriFlow3D"}
+NuriGeometry = {path = "../NuriGeometry"}
+NuriGrid3D = {path = "../NuriGrid3D"}
+NuriHeat3D = {path = "../NuriHeat3D"}
+
+[compat]
+julia = "1.12"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
