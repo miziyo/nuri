@@ -158,11 +158,9 @@ SH (Hydraulics) 블록은 이것으로 모두 끝났다. 관 7종은 한 부품 
 PC MATLAB의 `simscape_lib_fluid_systems_sh_low_pressure_probe('fluids', 폴더)`가 표를 만든다 (local/에만 둔다). 공개 자료로 표를 새로 만들지는 사용자 결정 대기.
 505k 주의: 탱크 포트 유량은 국부 저항 식을 거꾸로 푼 닫힌 식 (`tank_port_pressure`)이다. 유량 식 q(p)로 두면 탱크와 유량 원천만 있는 회로에서 시작 Newton이 √ 꼴 때문에 오간다.
 505k에 없는 것: 탱크 표의 Simscape 기본 16점 (끝점만 앎, 표 방식은 사용자가 표를 줘야 함), fluid_level_check, 구간 4개 이상 관의 Simscape 기록.
-다음 할 일: 501k (관 쪽 미룬 선택지), PR #229 (PC 탐침 브랜치)를 가져올 파일이 더 없으면 닫기.
+다음 할 일: 501k (PC 탐침 요청함, 브랜치 claude/project-thread-5v666y), Hydraulic Fluid 유체 24가지 공개 물성 표 (사용자 결정 2026-12-24: 공개 자료로 만든다).
 그 전: 505j SH 실린더 10종·축압기 2종·Reservoir 병합 (sh_cylinders.jl, 식은 docs/tasks/505j와 탐침 보고, Simscape 4.2e-7 안).
-505j 주의: 공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. Hard Stop이 경계 위 (시작 위치 0)에서 시작하면
-접촉 모드에서 벗어나지 못해 반대쪽 끝을 지나친다. SH는 작업 폴더 안 SHHardStop (벗어나는 감시 함수를 1e-12 늦춤)으로 우회했다.
-IL 작동기 (502)도 시작 위치 0이면 같을 수 있다 (공통 hard_stops.jl 또는 NuriODE를 고칠 때 전체 시험 2시간).
+505j 정지 장치: 행정 끝에서 시작하는 Hard Stop 문제는 공통 코드에서 고쳐졌다 (PR 271, `crosses_from_rest`). SH 실린더의 감싸개 SHHardStop은 없앴다.
 505j에 없는 것: 완전한 실린더의 위치 입력 방식 (InputSignal).
 그 전: 505i SH Pumps and Motors 10종 병합 (sh_pumps_motors.jl, 식은 docs/tasks/505i와 탐침 보고, Simscape 1e-8).
 방법은 505i와 같다: PC에 블록 묶음 탐침 (포트·매개변수 이름, 강제 정적 탐침, 동적 모델)을 맡기고 식 함수 → 회로망 시험.

@@ -76,7 +76,7 @@ export HydraulicFixedDisplacementPump, HydraulicFixedDisplacementMotor, Hydrauli
     HydraulicSwashPlate, HydraulicPortingPlateOrifice, HydraulicAngleSensor, sh_displacement_machine_flows,
     pressure_compensated_pump_flows, centrifugal_pump_curve, jet_pump_flows, sh_swash_plate_loads, porting_plate_flow
 export HydraulicSingleActingCylinder, HydraulicDoubleActingCylinder, HydraulicSingleActingRotaryActuator,
-    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, SHHardStop, HydraulicSimpleCylinder,
+    HydraulicDoubleActingRotaryActuator, HydraulicGasActuator, SHCylinderAssembly, HydraulicSimpleCylinder,
     HydraulicSingleActingSimpleCylinder, HydraulicDoubleActingSimpleCylinder, HydraulicCylinderCushion,
     HydraulicCylinderFriction, HydraulicRotatingCylinderForce, HydraulicAccumulator, HydraulicGasChargedAccumulator,
     HydraulicSpringLoadedAccumulator, HydraulicReservoir, simple_cylinder_stop_force, cylinder_cushion_flows,

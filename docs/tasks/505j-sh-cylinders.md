@@ -53,9 +53,9 @@
 
 ## 추정과 수치 처리
 
-- `SHHardStop`: Foundation Hard Stop의 접촉에서 벗어나는 감시 함수를 1e-12 (m 또는 rad) 늦춘다.
-  공통 사건 처리는 처음 시작에서 0에서 커지는 감시 함수를 사건으로 보지 않는다. 그래서 행정 끝 (시작 위치 0)에서
-  시작한 피스톤이 접촉 모드에 남아 반대쪽 끝의 진입을 놓쳤다 (동적 모델 3에서 x 0.115, Simscape 0.102).
+- 정지 장치는 Foundation Hard Stop을 그대로 쓴다. 처음에는 행정 끝 (시작 위치 0)에서 시작한 피스톤이 접촉 모드에 남아
+  반대쪽 끝의 진입을 놓쳤다 (동적 모델 3에서 x 0.115, Simscape 0.102). 작업 폴더 안 감싸개 (SHHardStop)로 우회했다가,
+  공통 고침 (PR 271, `crosses_from_rest`) 뒤에 감싸개를 없앴다. Simscape 비교 결과는 같다.
   힘 차이는 k·1e-12 이하다. 같은 문제가 IL 작동기 (502)에도 있을 수 있다 (공통 사건 처리 확인 거리).
 - 가스 축압기는 V ≥ V_T이면 `ConvergenceError`를 던진다 (Simscape는 시뮬레이션을 멈춘다).
 - 위치 입력 방식 (`displacement_spec` = InputSignal)은 만들지 않았다.
