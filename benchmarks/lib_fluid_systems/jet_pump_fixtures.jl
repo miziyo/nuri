@@ -1,7 +1,7 @@
 # 작업 503h 제트 펌프의 시험 모델 J1 (IL 기본), J2 (IL 다른 기하·손실), J3 (IL 흡입 정방향), J4 (TL)이다.
 # 회로: 구동 저장조 n_a (압력 입력 p_A(t) = 2 MPa + 1 MPa sin(2πt)) → 유량 센서 → a → 펌프 A.
 #   흡입 대기 저장조 n_s → 유량 센서 → s → 펌프 S. 펌프 B → b. b에 체적실 1e-4 m³ (시작 1 atm)와
-#   고정 국부 조임 (면적 4e-5 m², C_d 0.64, Re_c 150) → 대기 저장조 n0. 물성 ρ 870, β 1.5e9, ν 2e-5, 공기 0.
+#   고정 국부 조임 (면적 4e-5 m², C_d 0.64, Re_c 150, 포트 면적 1 m²) → 대기 저장조 n0. 물성 ρ 870, β 1.5e9, ν 2e-5, 공기 0.
 #   J1, J2는 출구 압력이 높아 흡입이 거의 늘 역류한다. J3은 출구 조임을 3e-4 m²로 열어 흡입이 정방향이다 (0.76~3.97 kg/s).
 # 회로 (J4, TL, 물 표): 구동 저장조 (지정 압력 2.5 MPa, 313.15 K, 면적 0.01) → 유량 센서 → a → 펌프 A. 흡입 대기 저장조 (293.15 K)
 #   → 유량 센서 → s → 펌프 S. 펌프 B → b → 흐름 저항 (TL) (5e5 Pa에서 10 kg/s, 면적 0.01) → 다른 대기 저장조 n1.
@@ -66,7 +66,7 @@ function jet_pump_network(name)
     add_component!(network, "pump", JetPumpIL(; keywords...), "a", "s", "b")
     add_component!(network, "chamber", ConstantVolumeChamberIL(; volume_m3=1e-4, initial_pressure_Pa=101325), "b")
     add_component!(network, "load", LocalRestrictionIL(; restriction_type=:fixed,
-        restriction_area_m2=getproperty(LOAD_AREA, Symbol(name))), "b", "n0")
+        restriction_area_m2=getproperty(LOAD_AREA, Symbol(name)), port_area_m2=1), "b", "n0")
     add_component!(network, "atmosphere", ReservoirIL(), "n0")
     add_component!(network, "sensor", PressureSensorIL(; pressure_measure=:absolute), "b")
     return network

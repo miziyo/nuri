@@ -1,0 +1,368 @@
+# 작업 501–504 (Codex 검토 지적): 유체 이음·관·펌프·탱크·작동기 부품을 케이스 파일 (CLI) 부품 type으로 등록한다.
+# 케이스 키는 Julia 생성자의 키워드 이름과 같다 (대부분 Simscape 원본이 보호되어 내부 이름을 확인할 수 없다).
+# 값은 SI 단위다. 문자열 값을 받는 선택 키워드는 Symbol로 바꾼다. 숫자 배열은 Vector{Float64}로,
+# 같은 길이 행의 배열 (2-D 표)은 행렬 (행 = 첫 번째 축)로 바꿔 넘긴다.
+# 습공기 매개변수 묶음 (moist_air), 2상 부품, 밸브 작업 폴더 부품은 여기서 등록하지 않는다.
+
+"""
+    fluid_case_value(value)
+
+케이스 파일 값을 생성자 키워드 값으로 바꾼다. 숫자 배열은 Vector{Float64}, 행의 배열은 Matrix{Float64}다.
+"""
+function fluid_case_value(value)
+    if isa(value, AbstractVector)
+        if isempty(value)
+            return Float64[]
+        end
+        if all(item -> isa(item, AbstractVector), value)
+            column_count = length(first(value))
+            if any(row -> length(row) != column_count, value)
+                throw(ArgumentError("table rows must have equal lengths"))
+            end
+            matrix = Matrix{Float64}(undef, length(value), column_count)
+            for (i, row) in enumerate(value)
+                for (column, item) in enumerate(row)
+                    matrix[i, column] = fluid_case_number(item)
+                end
+            end
+            return matrix
+        end
+        return Float64[fluid_case_number(item) for item in value]
+    end
+    return value
+end
+
+function fluid_case_number(item)
+    if isa(item, Real)
+        return Float64(item)
+    end
+    throw(ArgumentError("table entries must be real numbers"))
+end
+
+"""
+    fluid_case_constructor(constructor)
+
+케이스 값을 `fluid_case_value`로 바꾼 뒤 `constructor`를 키워드로 부르는 함수를 만든다.
+"""
+function fluid_case_constructor(constructor)
+    function case_constructor(; keywords...)
+        values = Pair{Symbol, Any}[key => fluid_case_value(value) for (key, value) in pairs(keywords)]
+        return constructor(; values...)
+    end
+    return case_constructor
+end
+
+register_network_component!("local_resistance_il", fluid_case_constructor(LocalResistanceIL), identity_case_mapping((
+        :loss_spec, :forward_loss_coefficient, :reverse_loss_coefficient, :reynolds_table, :loss_table, :area_m2,
+        :critical_reynolds));
+    symbol_keywords=(:loss_spec,))
+register_network_component!("local_resistance_tl", fluid_case_constructor(LocalResistanceTL), identity_case_mapping((
+        :loss_spec, :forward_loss_coefficient, :reverse_loss_coefficient, :reynolds_table, :loss_table, :area_m2,
+        :critical_reynolds));
+    symbol_keywords=(:loss_spec,))
+register_network_component!("local_resistance_ma", fluid_case_constructor(LocalResistanceMA), identity_case_mapping((
+        :loss_spec, :forward_loss_coefficient, :reverse_loss_coefficient, :reynolds_table, :loss_table, :area_m2,
+        :laminar_pressure_ratio));
+    symbol_keywords=(:loss_spec,))
+register_network_component!("elbow_il", fluid_case_constructor(ElbowIL), identity_case_mapping((
+        :elbow_type, :diameter_m, :angle_deg, :critical_reynolds));
+    symbol_keywords=(:elbow_type,))
+register_network_component!("elbow_tl", fluid_case_constructor(ElbowTL), identity_case_mapping((
+        :elbow_type, :diameter_m, :angle_deg, :critical_reynolds));
+    symbol_keywords=(:elbow_type,))
+register_network_component!("elbow_g", fluid_case_constructor(ElbowG), identity_case_mapping((
+        :elbow_type, :diameter_m, :angle_deg, :laminar_pressure_ratio));
+    symbol_keywords=(:elbow_type,))
+register_network_component!("elbow_ma", fluid_case_constructor(ElbowMA), identity_case_mapping((
+        :elbow_type, :diameter_m, :angle_deg, :laminar_pressure_ratio));
+    symbol_keywords=(:elbow_type,))
+register_network_component!("area_change_il", fluid_case_constructor(AreaChangeIL), identity_case_mapping((
+        :loss_spec, :area_a_m2, :area_b_m2, :cone_angle_deg, :expansion_correction, :contraction_correction,
+        :reynolds_table, :contraction_loss_table, :expansion_loss_table, :critical_reynolds));
+    symbol_keywords=(:loss_spec,))
+register_network_component!("area_change_tl", fluid_case_constructor(AreaChangeTL), identity_case_mapping((
+        :loss_spec, :area_a_m2, :area_b_m2, :cone_angle_deg, :expansion_correction, :contraction_correction,
+        :reynolds_table, :contraction_loss_table, :expansion_loss_table, :critical_reynolds));
+    symbol_keywords=(:loss_spec,))
+register_network_component!("pipe_bend_il", fluid_case_constructor(PipeBendIL), identity_case_mapping((
+        :diameter_m, :bend_radius_m, :angle_deg, :elevation_gain_m, :gravity_m_s2, :roughness_m,
+        :dynamic_compressibility, :initial_pressure_Pa)))
+register_network_component!("pipe_bend_tl", fluid_case_constructor(PipeBendTL), identity_case_mapping((
+        :diameter_m, :bend_radius_m, :angle_deg, :elevation_gain_m, :gravity_m_s2, :roughness_m,
+        :dynamic_compressibility, :initial_pressure_Pa, :initial_temperature_K, :nominal_pressure_Pa,
+        :nominal_temperature_K)))
+register_network_component!("pipe_bend_g", fluid_case_constructor(PipeBendG), identity_case_mapping((
+        :diameter_m, :bend_radius_m, :angle_deg, :roughness_m, :dynamic_compressibility, :initial_pressure_Pa,
+        :initial_temperature_K, :nominal_pressure_Pa, :nominal_temperature_K)))
+register_network_component!("pipe_bend_ma", fluid_case_constructor(PipeBendMA), identity_case_mapping((
+        :diameter_m, :bend_radius_m, :angle_deg, :roughness_m, :initial_pressure_Pa, :initial_temperature_K,
+        :humidity_spec, :initial_humidity, :saturation_humidity, :condensation_time_constant_s));
+    symbol_keywords=(:humidity_spec,))
+register_network_component!("fluids_pipe_il", fluid_case_constructor(FluidsPipeIL), identity_case_mapping((
+        :segments, :length_m, :geometry, :diameter_m, :inner_diameter_m, :outer_diameter_m, :width_m, :height_m,
+        :major_axis_m, :minor_axis_m, :side_length_m, :vertex_angle_deg, :hydraulic_diameter_m, :area_m2,
+        :elevation_gain_m, :gravity_m_s2, :friction, :local_resistance, :added_length_m, :loss_coefficient,
+        :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :nominal_mass_flow_kg_s,
+        :nominal_pressure_drop_Pa, :reversal_mass_flow_kg_s, :reynolds_table, :friction_factor_table,
+        :dynamic_compressibility, :fluid_inertia, :initial_pressure_Pa, :initial_mass_flow_kg_s, :elevation_input,
+        :gravity_input, :wall, :area_gain_m2_Pa, :gauge_pressure_table_Pa, :area_gain_table_m2, :diameter_gain_m_Pa,
+        :wall_thickness_m, :youngs_modulus_Pa, :poisson_ratio, :stress_table_Pa, :strain_table,
+        :wall_time_constant_s, :environment_pressure_Pa));
+    symbol_keywords=(:geometry, :friction, :local_resistance, :elevation_input, :gravity_input, :wall))
+register_network_component!("fluids_pipe_tl", fluid_case_constructor(FluidsPipeTL), identity_case_mapping((
+        :segments, :length_m, :geometry, :diameter_m, :inner_diameter_m, :outer_diameter_m, :width_m, :height_m,
+        :major_axis_m, :minor_axis_m, :side_length_m, :vertex_angle_deg, :area_m2, :hydraulic_diameter_m,
+        :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :laminar_nusselt,
+        :elevation_gain_m, :gravity_m_s2, :friction, :local_resistance, :loss_coefficient, :nominal_mass_flow_kg_s,
+        :nominal_pressure_drop_Pa, :reversal_mass_flow_kg_s, :reynolds_table, :friction_factor_table,
+        :dynamic_compressibility, :fluid_inertia, :initial_pressure_Pa, :initial_temperature_K,
+        :initial_mass_flow_kg_s));
+    symbol_keywords=(:geometry, :friction, :local_resistance))
+register_network_component!("partially_filled_pipe_il", fluid_case_constructor(PartiallyFilledPipeIL), identity_case_mapping((
+        :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2,
+        :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :density_pressure_Pa)))
+register_network_component!("fixed_displacement_pump_il", fluid_case_constructor(FixedDisplacementPumpIL), identity_case_mapping((
+        :displacement_m3_rad, :loss_model, :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency,
+        :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s,
+        :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+        :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits,
+        :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("fixed_displacement_motor_il", fluid_case_constructor(FixedDisplacementMotorIL), identity_case_mapping((
+        :displacement_m3_rad, :loss_model, :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency,
+        :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s,
+        :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+        :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits,
+        :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_pump_il", fluid_case_constructor(VariableDisplacementPumpIL), identity_case_mapping((
+        :nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :loss_model, :nominal_speed_rad_s,
+        :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m,
+        :pressure_table_Pa, :speed_table_rad_s, :displacement_table_m3_rad, :volumetric_efficiency_table,
+        :mechanical_efficiency_table, :volumetric_loss_table_m3_s, :mechanical_loss_table_N_m,
+        :volumetric_efficiency_limits, :mechanical_efficiency_limits, :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_motor_il", fluid_case_constructor(VariableDisplacementMotorIL), identity_case_mapping((
+        :nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :loss_model, :nominal_speed_rad_s,
+        :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m,
+        :pressure_table_Pa, :speed_table_rad_s, :displacement_table_m3_rad, :volumetric_efficiency_table,
+        :mechanical_efficiency_table, :volumetric_loss_table_m3_s, :mechanical_loss_table_N_m,
+        :volumetric_efficiency_limits, :mechanical_efficiency_limits, :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("fixed_displacement_pump_tl", fluid_case_constructor(FixedDisplacementPumpTL), identity_case_mapping((
+        :nominal_viscosity_Pa_s, :area_m2, :displacement_m3_rad, :loss_model, :nominal_speed_rad_s,
+        :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m,
+        :pressure_table_Pa, :speed_table_rad_s, :volumetric_efficiency_table, :mechanical_efficiency_table,
+        :volumetric_loss_table_m3_s, :mechanical_loss_table_N_m, :volumetric_efficiency_limits,
+        :mechanical_efficiency_limits, :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("fixed_displacement_motor_tl", fluid_case_constructor(FixedDisplacementMotorTL), identity_case_mapping((
+        :nominal_viscosity_Pa_s, :area_m2, :displacement_m3_rad, :loss_model, :nominal_speed_rad_s,
+        :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m,
+        :pressure_table_Pa, :speed_table_rad_s, :volumetric_efficiency_table, :mechanical_efficiency_table,
+        :volumetric_loss_table_m3_s, :mechanical_loss_table_N_m, :volumetric_efficiency_limits,
+        :mechanical_efficiency_limits, :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_pump_tl", fluid_case_constructor(VariableDisplacementPumpTL), identity_case_mapping((
+        :nominal_viscosity_Pa_s, :area_m2, :nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :loss_model,
+        :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency,
+        :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s, :displacement_table_m3_rad,
+        :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+        :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits,
+        :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("variable_displacement_motor_tl", fluid_case_constructor(VariableDisplacementMotorTL), identity_case_mapping((
+        :nominal_viscosity_Pa_s, :area_m2, :nominal_displacement_m3_rad, :displacement_threshold_m3_rad, :loss_model,
+        :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency,
+        :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s, :displacement_table_m3_rad,
+        :volumetric_efficiency_table, :mechanical_efficiency_table, :volumetric_loss_table_m3_s,
+        :mechanical_loss_table_N_m, :volumetric_efficiency_limits, :mechanical_efficiency_limits,
+        :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("centrifugal_pump_il", fluid_case_constructor(CentrifugalPumpIL), identity_case_mapping((
+        :parameterization, :nominal_flow_m3_s, :nominal_head_m, :nominal_power_W, :shutoff_head_m,
+        :maximum_flow_m3_s, :reference_speed_rad_s, :threshold_fraction, :reference_density_kg_m3, :flows_m3_s,
+        :heads_m, :powers_W, :speeds_rad_s, :diameter_ratio, :orientation));
+    symbol_keywords=(:parameterization, :orientation))
+register_network_component!("centrifugal_pump_tl", fluid_case_constructor(CentrifugalPumpTL), identity_case_mapping((
+        :area_m2, :parameterization, :nominal_flow_m3_s, :nominal_head_m, :nominal_power_W, :shutoff_head_m,
+        :maximum_flow_m3_s, :reference_speed_rad_s, :threshold_fraction, :reference_density_kg_m3, :flows_m3_s,
+        :heads_m, :powers_W, :speeds_rad_s, :diameter_ratio, :orientation));
+    symbol_keywords=(:parameterization, :orientation))
+register_network_component!("jet_pump_il", fluid_case_constructor(JetPumpIL), identity_case_mapping((
+        :nozzle_area_m2, :nozzle_throat_ratio, :diffuser_ratio, :nozzle_loss, :suction_loss, :throat_loss,
+        :diffuser_loss, :minimum_nozzle_pressure_Pa)))
+register_network_component!("jet_pump_tl", fluid_case_constructor(JetPumpTL), identity_case_mapping((
+        :nozzle_area_m2, :nozzle_throat_ratio, :diffuser_ratio, :nozzle_loss, :suction_loss, :throat_loss,
+        :diffuser_loss, :minimum_nozzle_pressure_Pa)))
+register_network_component!("pressure_compensated_pump_il", fluid_case_constructor(PressureCompensatedPumpIL), identity_case_mapping((
+        :maximum_displacement_m3_rad, :minimum_displacement_m3_rad, :set_pressure_Pa, :pressure_range_Pa,
+        :smoothing_factor, :loss_model, :nominal_displacement_m3_rad, :nominal_speed_rad_s, :nominal_pressure_Pa,
+        :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s,
+        :displacement_table_m3_rad, :volumetric_efficiency_table, :mechanical_efficiency_table,
+        :volumetric_loss_table_m3_s, :mechanical_loss_table_N_m, :volumetric_efficiency_limits,
+        :mechanical_efficiency_limits, :pressure_threshold_Pa, :speed_threshold_rad_s));
+    symbol_keywords=(:loss_model,))
+register_network_component!("swash_plate", fluid_case_constructor(SwashPlate), identity_case_mapping((
+        :actuator_arm_m, :pitch_radius_m, :offset_m, :viscous_friction_N_s_m, :initial_rotor_angle_rad,
+        :initial_actuator_displacement_m)))
+register_network_component!("valve_plate_orifice_il", fluid_case_constructor(ValvePlateOrificeIL), identity_case_mapping((
+        :piston_pitch_radius_m, :orifice_diameter_m, :pressure_angle_rad, :phase_angle_rad, :leakage_area_m2,
+        :discharge_coefficient, :critical_reynolds, :smoothing_factor)))
+register_network_component!("gas_charged_accumulator_il", fluid_case_constructor(GasChargedAccumulatorIL), identity_case_mapping((
+        :capacity_m3, :dead_volume_m3, :precharge_pressure_Pa, :specific_heat_ratio, :stiffness_Pa_m3,
+        :dynamic_compressibility, :initial_liquid_volume_m3, :initial_pressure_Pa)))
+register_network_component!("spring_loaded_accumulator_il", fluid_case_constructor(SpringLoadedAccumulatorIL), identity_case_mapping((
+        :capacity_m3, :preload_pressure_Pa, :full_pressure_Pa, :stiffness_Pa_m3, :dynamic_compressibility,
+        :initial_liquid_volume_m3, :initial_pressure_Pa)))
+register_network_component!("tank_il", fluid_case_constructor(TankIL), identity_case_mapping((
+        :inlet_heights_m, :inlet_areas_m2, :pressure_spec, :tank_pressure_Pa, :volume_spec, :tank_area_m2,
+        :level_table_m, :volume_table_m3, :gravity_m_s2, :initial_volume_m3, :initial_pressure_Pa));
+    symbol_keywords=(:pressure_spec, :volume_spec))
+register_network_component!("gas_charged_accumulator_tl", fluid_case_constructor(GasChargedAccumulatorTL), identity_case_mapping((
+        :capacity_m3, :dead_volume_m3, :precharge_gauge_Pa, :specific_heat_ratio, :area_m2, :stiffness_Pa_m3,
+        :damping_Pa_s_m6, :initial_liquid_volume_m3, :initial_pressure_Pa, :initial_temperature_K)))
+register_network_component!("tank_tl", fluid_case_constructor(TankTL), identity_case_mapping((
+        :initial_temperature_K, :inlet_heights_m, :inlet_areas_m2, :pressure_spec, :tank_pressure_Pa, :volume_spec,
+        :tank_area_m2, :level_table_m, :volume_table_m3, :gravity_m_s2, :initial_volume_m3, :initial_pressure_Pa));
+    symbol_keywords=(:pressure_spec, :volume_spec))
+register_network_component!("tank_g_il", fluid_case_constructor(TankGIL), identity_case_mapping((
+        :total_volume_m3, :gas_inlet_areas_m2, :initial_pressure_Pa, :initial_temperature_K, :inlet_heights_m,
+        :inlet_areas_m2, :pressure_spec, :tank_pressure_Pa, :volume_spec, :tank_area_m2, :level_table_m,
+        :volume_table_m3, :gravity_m_s2, :initial_volume_m3));
+    symbol_keywords=(:pressure_spec, :volume_spec))
+register_network_component!("tank_g_tl", fluid_case_constructor(TankGTL), identity_case_mapping((
+        :initial_liquid_temperature_K, :total_volume_m3, :gas_inlet_areas_m2, :initial_pressure_Pa,
+        :initial_temperature_K, :inlet_heights_m, :inlet_areas_m2, :pressure_spec, :tank_pressure_Pa, :volume_spec,
+        :tank_area_m2, :level_table_m, :volume_table_m3, :gravity_m_s2, :initial_volume_m3));
+    symbol_keywords=(:pressure_spec, :volume_spec))
+register_network_component!("single_acting_actuator_il", fluid_case_constructor(SingleActingActuatorIL), identity_case_mapping((
+        :piston_area_m2, :stroke_m, :dead_volume_m3, :orientation, :environment_spec, :environment_pressure_Pa,
+        :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s,
+        :force_tolerance_N, :initial_displacement_m, :dynamic_compressibility, :initial_pressure_Pa,
+        :nominal_pressure_Pa));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_il", fluid_case_constructor(DoubleActingActuatorIL), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :stroke_m, :dead_volume_A_m3, :dead_volume_B_m3, :orientation,
+        :environment_spec, :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m,
+        :restitution, :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :dynamic_compressibility,
+        :initial_pressure_A_Pa, :initial_pressure_B_Pa, :nominal_pressure_A_Pa, :nominal_pressure_B_Pa));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("single_acting_rotary_actuator_il", fluid_case_constructor(SingleActingRotaryActuatorIL), identity_case_mapping((
+        :volume_displacement_m3_rad, :stroke_rad, :dead_volume_m3, :orientation, :environment_spec,
+        :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m_rad, :damping_N_m_s_rad, :transition_rad,
+        :restitution, :velocity_tolerance_rad_s, :torque_tolerance_N_m, :initial_angle_rad, :dynamic_compressibility,
+        :initial_pressure_Pa, :nominal_pressure_Pa));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_rotary_actuator_il", fluid_case_constructor(DoubleActingRotaryActuatorIL), identity_case_mapping((
+        :volume_displacement_A_m3_rad, :volume_displacement_B_m3_rad, :stroke_rad, :dead_volume_A_m3,
+        :dead_volume_B_m3, :orientation, :environment_spec, :environment_pressure_Pa, :hard_stop_model,
+        :stiffness_N_m_rad, :damping_N_m_s_rad, :transition_rad, :restitution, :velocity_tolerance_rad_s,
+        :torque_tolerance_N_m, :initial_angle_rad, :dynamic_compressibility, :initial_pressure_A_Pa,
+        :initial_pressure_B_Pa, :nominal_pressure_A_Pa, :nominal_pressure_B_Pa));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("single_acting_actuator_tl", fluid_case_constructor(SingleActingActuatorTL), identity_case_mapping((
+        :piston_area_m2, :stroke_m, :dead_volume_m3, :orientation, :environment_spec, :environment_pressure_Pa,
+        :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s,
+        :force_tolerance_N, :initial_displacement_m, :initial_pressure_Pa, :initial_temperature_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_tl", fluid_case_constructor(DoubleActingActuatorTL), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :stroke_m, :dead_volume_A_m3, :dead_volume_B_m3, :orientation,
+        :environment_spec, :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m,
+        :restitution, :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :initial_pressure_A_Pa,
+        :initial_pressure_B_Pa, :initial_temperature_A_K, :initial_temperature_B_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("single_acting_actuator_g", fluid_case_constructor(SingleActingActuatorG), identity_case_mapping((
+        :piston_area_m2, :area_A_m2, :stroke_m, :dead_volume_m3, :orientation, :environment_spec,
+        :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution,
+        :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :initial_pressure_Pa,
+        :initial_temperature_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_g", fluid_case_constructor(DoubleActingActuatorG), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :area_A_m2, :area_B_m2, :stroke_m, :dead_volume_A_m3,
+        :dead_volume_B_m3, :orientation, :environment_spec, :environment_pressure_Pa, :hard_stop_model,
+        :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s, :force_tolerance_N,
+        :initial_displacement_m, :initial_pressure_A_Pa, :initial_pressure_B_Pa, :initial_temperature_A_K,
+        :initial_temperature_B_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("single_acting_actuator_ma", fluid_case_constructor(SingleActingActuatorMA), identity_case_mapping((
+        :piston_area_m2, :area_A_m2, :stroke_m, :dead_volume_m3, :orientation, :environment_spec,
+        :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution,
+        :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :initial_pressure_Pa,
+        :initial_temperature_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_ma", fluid_case_constructor(DoubleActingActuatorMA), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :area_A_m2, :area_B_m2, :stroke_m, :dead_volume_A_m3,
+        :dead_volume_B_m3, :orientation, :environment_spec, :environment_pressure_Pa, :hard_stop_model,
+        :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s, :force_tolerance_N,
+        :initial_displacement_m, :initial_pressure_A_Pa, :initial_pressure_B_Pa, :initial_temperature_A_K,
+        :initial_temperature_B_K));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_g_il", fluid_case_constructor(DoubleActingActuatorGIL), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :area_B_m2, :stroke_m, :dead_volume_A_m3, :dead_volume_B_m3,
+        :orientation, :environment_spec_A, :environment_pressure_A_Pa, :environment_spec_B,
+        :environment_pressure_B_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution,
+        :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :dynamic_compressibility,
+        :initial_pressure_A_Pa, :nominal_pressure_A_Pa, :initial_pressure_B_Pa, :initial_temperature_B_K));
+    symbol_keywords=(:orientation, :environment_spec_A, :environment_spec_B, :hard_stop_model))
+register_network_component!("double_acting_actuator_tl_g", fluid_case_constructor(DoubleActingActuatorTLG), identity_case_mapping((
+        :piston_area_A_m2, :piston_area_B_m2, :area_B_m2, :stroke_m, :dead_volume_A_m3, :dead_volume_B_m3,
+        :orientation, :environment_spec_A, :environment_pressure_A_Pa, :environment_spec_B,
+        :environment_pressure_B_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution,
+        :velocity_tolerance_m_s, :force_tolerance_N, :initial_displacement_m, :initial_pressure_A_Pa,
+        :initial_temperature_A_K, :initial_pressure_B_Pa, :initial_temperature_B_K));
+    symbol_keywords=(:orientation, :environment_spec_A, :environment_spec_B, :hard_stop_model))
+register_network_component!("rotating_channel_il", fluid_case_constructor(RotatingChannelIL), identity_case_mapping((
+        :channel_area_m2, :radius_B_m, :discharge_coefficient, :critical_reynolds)))
+register_network_component!("rotating_cylinder_force_il", fluid_case_constructor(RotatingCylinderForceIL), identity_case_mapping((
+        :outer_radius_m, :inner_radius_m, :fluid_radius_m, :orientation));
+    symbol_keywords=(:orientation,))
+register_network_component!("rotating_single_acting_actuator_il", fluid_case_constructor(RotatingSingleActingActuatorIL), identity_case_mapping((
+        :outer_radius_m, :inner_radius_m, :fluid_radius_m, :channel_area_m2, :discharge_coefficient,
+        :critical_reynolds, :orientation, :stroke_m, :dead_volume_m3, :environment_spec, :environment_pressure_Pa,
+        :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m, :restitution, :velocity_tolerance_m_s,
+        :force_tolerance_N, :initial_displacement_m, :dynamic_compressibility, :initial_pressure_Pa,
+        :nominal_pressure_Pa));
+    symbol_keywords=(:orientation, :environment_spec, :hard_stop_model))
+register_network_component!("single_acting_actuator_il_pb", fluid_case_constructor(SingleActingActuatorILPB), identity_case_mapping((
+        :piston_side, :orientation, :piston_area_m2, :stroke_m, :rod_length_m, :dead_volume_m3, :environment_spec,
+        :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m, :damping_N_s_m, :transition_m,
+        :dynamic_compressibility, :initial_pressure_Pa, :nominal_pressure_Pa, :initial_length_m));
+    symbol_keywords=(:piston_side, :orientation, :environment_spec, :hard_stop_model))
+register_network_component!("double_acting_actuator_il_pb", fluid_case_constructor(DoubleActingActuatorILPB), identity_case_mapping((
+        :piston_side, :piston_area_A_m2, :piston_area_B_m2, :stroke_m, :rod_length_m, :dead_volume_A_m3,
+        :dead_volume_B_m3, :environment_spec, :environment_pressure_Pa, :hard_stop_model, :stiffness_N_m,
+        :damping_N_s_m, :transition_m, :dynamic_compressibility, :initial_pressure_A_Pa, :initial_pressure_B_Pa,
+        :nominal_pressure_A_Pa, :nominal_pressure_B_Pa, :initial_length_m));
+    symbol_keywords=(:piston_side, :environment_spec, :hard_stop_model))
+register_network_component!("cylinder_friction_il", fluid_case_constructor(CylinderFrictionIL), identity_case_mapping((
+        :breakaway_ratio, :breakaway_velocity_m_s, :preload_N, :coulomb_coefficient_N_Pa, :viscous_N_s_m,
+        :environment_spec, :environment_pressure_Pa));
+    symbol_keywords=(:environment_spec,))
+register_network_component!("cylinder_friction_tl", fluid_case_constructor(CylinderFrictionTL), identity_case_mapping((
+        :breakaway_ratio, :breakaway_velocity_m_s, :preload_N, :coulomb_coefficient_N_Pa, :viscous_N_s_m,
+        :environment_spec, :environment_pressure_Pa));
+    symbol_keywords=(:environment_spec,))
+register_network_component!("cylinder_friction_il_pb", fluid_case_constructor(CylinderFrictionILPB), identity_case_mapping((
+        :breakaway_ratio, :breakaway_velocity_m_s, :preload_N, :coulomb_coefficient_N_Pa, :viscous_N_s_m,
+        :environment_spec, :environment_pressure_Pa));
+    symbol_keywords=(:environment_spec,))
+register_network_component!("cylinder_cushion_il", fluid_case_constructor(CylinderCushionIL), identity_case_mapping((
+        :plunger_area_m2, :plunger_length_m, :initial_position_m, :orientation, :cushion_orifice_area_m2,
+        :plunger_leakage_area_m2, :cracking_pressure_Pa, :maximum_pressure_Pa, :check_valve_maximum_area_m2,
+        :check_valve_leakage_area_m2, :smoothing_factor));
+    symbol_keywords=(:orientation,))
+register_network_component!("cylinder_cushion_il_pb", fluid_case_constructor(CylinderCushionILPB), identity_case_mapping((
+        :plunger_area_m2, :plunger_length_m, :cushion_orifice_area_m2, :plunger_leakage_area_m2,
+        :cracking_pressure_Pa, :maximum_pressure_Pa, :check_valve_maximum_area_m2, :check_valve_leakage_area_m2,
+        :smoothing_factor)))
+register_network_component!("cylinder_cushion_tl", fluid_case_constructor(CylinderCushionTL), identity_case_mapping((
+        :piston_area_m2, :plunger_area_m2, :plunger_length_m, :initial_position_m, :orientation,
+        :cushion_orifice_area_m2, :plunger_leakage_area_m2, :cracking_pressure_Pa, :maximum_pressure_Pa,
+        :check_valve_maximum_area_m2, :check_valve_leakage_area_m2, :smoothing_factor));
+    symbol_keywords=(:orientation,))
+register_network_component!("air_muscle_actuator_g", fluid_case_constructor(AirMuscleActuatorG), identity_case_mapping((
+        :braid_length_m, :turn_count, :thickness_m, :initial_length_m, :area_A_m2, :environment_spec,
+        :environment_pressure_Pa, :stop_stiffness_N_m, :stop_damping_N_s_m, :initial_pressure_Pa,
+        :initial_temperature_K));
+    symbol_keywords=(:environment_spec,))

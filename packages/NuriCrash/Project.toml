@@ -3,11 +3,14 @@ uuid = "dea88340-e47e-4a93-af43-c24771591931"
 version = "0.1.0"
 
 [deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
+NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 
 [sources]
 NuriCore = {path = "../NuriCore"}
+NuriGeometry = {path = "../NuriGeometry"}
 
 [compat]
 julia = "1.12"
