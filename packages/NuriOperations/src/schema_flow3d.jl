@@ -49,7 +49,9 @@ function external_flow_keys()
         table("grid", [
             choice("type", ["uniform", "octree"], "uniform: 같은 칸, octree: 몸 근처만 가는 칸"; default="uniform"),
             number("cell_size", "m", "칸의 크기 (octree에서는 가장 가는 칸)"; auto=true, default="auto", positive=true),
-            key("levels", :integer, "octree: 가장 큰 칸 = cell_size × 2^levels"; default=3),
+            number("cells_across_body", "", "octree: 몸의 가장 얇은 변에 둘 칸의 수. cell_size가 자동일 때 쓴다"; auto=true, default="auto", positive=true),
+            number("max_hours", "h", "octree: 자동으로 칸을 고를 때 풀이 시간의 한도"; auto=true, default="auto", positive=true),
+            key("levels", :integer, "octree: 가장 큰 칸 = cell_size × 2^levels"; auto=true, default="auto"),
             key("band_cells", :integer, "octree: 몸 둘레에 두는 가는 칸의 겹 수"; auto=true, default="auto", positive=true),
             tables("refine_boxes", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true),
                                     number("cell_size", "m", "이 상자의 칸 크기"; required=true, positive=true)], "octree: 가는 칸을 둘 상자"),

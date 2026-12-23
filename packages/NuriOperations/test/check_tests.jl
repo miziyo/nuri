@@ -124,7 +124,7 @@ source_files(package, names) = [joinpath(REPOSITORY, "packages", package, "src",
     # assembly_faces는 접촉 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다.
     groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl"]), ["assembly_faces", "auto"]),
               (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl"]), String[]),
-              (CHECKED_SOLVERS[7:7], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
+              (CHECKED_SOLVERS[7:7], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "octree_resolution.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
               (CHECKED_SOLVERS, source_files("NuriGeometry", ["shape_table.jl"]), String[])]
     for (solvers, files, ignored) in groups
         reads = keys_read_by(files)
