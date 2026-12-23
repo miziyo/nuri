@@ -1,5 +1,5 @@
 function model = lib_electrical_converters_simscape(output_folder, selected)
-% 작업 311d~311j, 311m~311p: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+% 작업 311d~311j, 311m~311q: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
 %   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
 %   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
 %   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
@@ -11,18 +11,20 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 %   M1, M2 Timer (311n의 T1, T2)                       -> simscape_lib_electrical_timer_T1.csv, _T2.csv
 %   S1, S2 Battery Single Particle                     -> simscape_lib_electrical_battery_single_particle_S1.csv, _S2.csv
 %   X1~X4 Two-Winding Transformer (Three-Phase)        -> simscape_lib_electrical_two_winding_transformer_X1.csv ...
+%   W1~W3 Three-Winding Transformer (Three-Phase)      -> simscape_lib_electrical_three_winding_transformer_W1.csv ...
 % 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
 %       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
 %       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
 %       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
 % 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter,
 % bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase,average_value_chopper,timer,
-% battery_single_particle,two_winding_transformer}_fixtures.jl과 같다.
+% battery_single_particle,two_winding_transformer,three_winding_transformer}_fixtures.jl과 같다.
 % 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
 %   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
 %   T: [a상 부하 전류, + 원천 전류], B: [출력 쪽 전압, 원천 전류], A: [a상 전류, V_DC, 부하 전류], P: [a상, b상 전류],
 %   H: [1쪽 전류, 2쪽 전압], M: [커패시터 전압, OUT 전압],
-%   S: [단자 전압, 온도 K], X: [1차 선전류 a, b, c, 2차 상 전압 a, b, c]
+%   S: [단자 전압, 온도 K], X: [1차 선전류 a, b, c, 2차 상 전압 a, b, c],
+%   W: X와 같고 뒤에 둘째 2차 상 전압 a, b, c
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000),
 % A·P 50 µs. B3·B4만 ode23t, RelTol 1e-8, MaxStep 30 ns다.
 %
@@ -53,7 +55,7 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 
 names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2', ...
     'B1', 'B2', 'B3', 'B4', 'A1', 'A2', 'P1', 'P2', 'P3', ...
-    'H1', 'H2', 'H3', 'H4', 'H5', 'M1', 'M2', 'S1', 'S2', 'X1', 'X2', 'X3', 'X4'};
+    'H1', 'H2', 'H3', 'H4', 'H5', 'M1', 'M2', 'S1', 'S2', 'X1', 'X2', 'X3', 'X4', 'W1', 'W2', 'W3'};
 if nargin >= 2
     names = cellstr(selected);
 end
@@ -101,6 +103,8 @@ elseif name(1) == 'S'
     group = 'battery_single_particle';
 elseif name(1) == 'X'
     group = 'two_winding_transformer';
+elseif name(1) == 'W'
+    group = 'three_winding_transformer';
 elseif name(1) == 'H'
     group = 'average_value_chopper';
 else
@@ -164,6 +168,11 @@ elseif name(1) == 'X'
     stop_s = 0.05;
     steps = 300;
     maximum_step_s = 2e-5;
+elseif name(1) == 'W'
+    blocks = three_winding_blocks(name);
+    stop_s = 0.05;
+    steps = 300;
+    maximum_step_s = 5e-6;
 else
     if name(1) == 'T'
         blocks = three_level_blocks(name);
@@ -180,7 +189,7 @@ set_param(model, 'StopTime', num2str(stop_s, 17), 'Solver', 'ode15s', 'RelTol', 
     'OutputTimes', sprintf('linspace(0, %.17g, %d)', stop_s, steps + 1), 'SaveOutput', 'on', ...
     'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', 'TimeSaveName', 'tout', ...
     'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
-if strcmp(name, 'X3')
+if strcmp(name, 'X3') || name(1) == 'W'
     % 기본 설정 (RelTol 1e-10)에서는 걸음이 최소값에 자주 묶여 4분이 걸린다.
     set_param(model, 'RelTol', '1e-9', 'AbsTol', '1e-11', 'MaxStep', '5e-6');
 end
@@ -698,6 +707,54 @@ for k = 1:3
         {['Voltage_' phase], [M 'Voltage Sensor'], {}, ...
             {'L1', ['q' phase], 'R2', 'ground', 'R1', sprintf('y%d', 3 + k)}}
         }]; %#ok<AGROW>
+end
+end
+
+% Three-Winding Transformer (Three-Phase): LConn = [~1], RConn = [~2, ~3].
+% 10 kVA, 60 Hz, 400 / 200 / 100 V. 부하 기준 임피던스는 첫 2차 4 Ω, 둘째 2차 1 Ω이다.
+function blocks = three_winding_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+splitter = ['ee_lib/Connectors &' newline 'References/Phase Splitter'];
+winding = 'ee.enum.windingconnection.';
+connections = struct('W1', {{'Yg', 'Yg', 'Yg'}}, 'W2', {{'Yg', 'Yg', 'delta1'}}, 'W3', {{'Yg', 'delta11', 'Yg'}});
+load_Ohm = {{'4', '6', '8'}, {'2', '1', '1.5'}};
+parameters = {'SRated', '10', 'SRated_unit', 'kV*A', 'FRated', '60', 'pu_X0', '0.5', ...
+    'leakage_reactance_option', 'ee.enum.transformer_leakage.include', ...
+    'magnetizing_resistance_option', 'ee.enum.transformer_magnetizingResistance.include', 'pu_Rm', '100', ...
+    'magnetizing_reactance_option', 'ee.enum.transformer_magnetizingReactance.include', 'pu_Xm', '50', ...
+    'phi_specify', 'on', 'phi_priority', 'High', 'phi', '[0, 0, 0]'};
+voltages = {'400', '200', '100'};
+for j = 1:3
+    side = num2str(j);
+    parameters = [parameters, {['VRated' side], voltages{j}, ['VRated' side '_unit'], 'V', ...
+        ['Winding' side 'Connection'], [winding connections.(name){j}], ['pu_Rw' side], '0.01', ['pu_Xl' side], '0.02', ...
+        ['i' side '_specify'], 'on', ['i' side '_priority'], 'High', ['i' side], '[0, 0, 0]'}]; %#ok<AGROW>
+end
+if strcmp(name, 'W2')
+    parameters = [parameters, {'CoreType', 'ee.enum.coretype.fivelimb'}];
+end
+blocks = [balanced_source_blocks('400', '0'); {
+    {'PrimarySplitter', splitter, {}, {'L1', 'abc1', 'R1', 'pa', 'R2', 'pb', 'R3', 'pc'}}
+    {'Transformer', ['ee_lib/Passive/Transformers/Three-Winding' newline 'Transformer' newline '(Three-Phase)'], ...
+        parameters, {'L1', 'abc1', 'R1', 'abc2', 'R2', 'abc3'}}
+    {'SecondarySplitter', splitter, {}, {'L1', 'abc2', 'R1', 'q2a', 'R2', 'q2b', 'R3', 'q2c'}}
+    {'TertiarySplitter', splitter, {}, {'L1', 'abc3', 'R1', 'q3a', 'R2', 'q3b', 'R3', 'q3c'}}
+    }];
+phases = 'abc';
+for k = 1:3
+    phase = phases(k);
+    blocks = [blocks; {
+        {['Current_' phase], [M 'Current Sensor'], {}, {'L1', ['s' phase], 'R2', ['p' phase], 'R1', sprintf('y%d', k)}}
+        }]; %#ok<AGROW>
+    for j = 2:3
+        node = sprintf('q%d%s', j, phase);
+        blocks = [blocks; {
+            {sprintf('Load%d_%s', j, phase), [E 'Resistor'], {'R', load_Ohm{j - 1}{k}}, {'L1', node, 'R1', 'ground'}}
+            {sprintf('Voltage%d_%s', j, phase), [M 'Voltage Sensor'], {}, ...
+                {'L1', node, 'R2', 'ground', 'R1', sprintf('y%d', 3 * (j - 1) + k)}}
+            }]; %#ok<AGROW>
+    end
 end
 end
 
