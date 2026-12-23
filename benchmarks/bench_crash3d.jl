@@ -1,4 +1,4 @@
-# 130~132. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제, 구리 막대 (STEP)가 부딪혀 퍼지는 문제, 같은 막대 두 개의 정면 충돌, 점 용접을 바깥 솔버 OpenCourant로 푼다.
+# 130~134. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제, 구리 막대 (STEP)가 부딪혀 퍼지는 문제, 같은 막대 두 개의 정면 충돌, 점 용접을 바깥 솔버 OpenCourant로 푼다.
 # OpenCourant는 저장소에 없다. 환경 변수 NURI_OPENCOURANT_PATH가 없으면 풀지 않고, 풀지 않았다고 적는다.
 module Crash3DBenchmark
 
@@ -81,7 +81,7 @@ end
     end
 end
 
-@testset "133. 점 용접의 힘" begin
+@testset "134. 점 용접의 힘" begin
     if isempty(get(ENV, "NURI_OPENCOURANT_PATH", "")) || (Sys.which("gmsh") === nothing && !haskey(ENV, "NURI_GMSH_PATH"))
         println("CRASH3D C4 not run: it needs OpenCourant and Gmsh (docs/crash.md)")
     else

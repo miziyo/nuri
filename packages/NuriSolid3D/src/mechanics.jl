@@ -28,6 +28,11 @@ struct SolidProblem
     fictitious_weight::Float64
 end
 
+# 형상, 재료, 고정이 같은 문제인지. 하중만 다르면 한쪽의 정적 해를 다른 쪽의 하중을 받은 상태로 쓸 수 있다.
+is_same_structure(first::SolidProblem, second::SolidProblem) =
+    first === second || (first.mesh === second.mesh && first.material == second.material &&
+                         first.penalty_stiffness == second.penalty_stiffness && first.penalty_force == second.penalty_force)
+
 dof_count(problem::SolidProblem) = 3 * problem.mesh.node_count
 
 function element_dof_list(mesh::SolidMesh, element::Integer)

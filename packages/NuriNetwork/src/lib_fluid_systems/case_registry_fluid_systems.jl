@@ -121,6 +121,10 @@ register_network_component!("fluids_pipe_tl", fluid_case_constructor(FluidsPipeT
 register_network_component!("partially_filled_pipe_il", fluid_case_constructor(PartiallyFilledPipeIL), identity_case_mapping((
         :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2,
         :added_length_m, :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :density_pressure_Pa)))
+register_network_component!("partially_filled_pipe_tl", fluid_case_constructor(PartiallyFilledPipeTL), identity_case_mapping((
+        :length_m, :area_m2, :hydraulic_diameter_m, :elevation_drop_m, :initial_level_m, :gravity_m_s2, :added_length_m,
+        :roughness_m, :laminar_reynolds, :turbulent_reynolds, :shape_factor, :initial_temperature_K,
+        :initial_pressure_Pa)))
 register_network_component!("fixed_displacement_pump_il", fluid_case_constructor(FixedDisplacementPumpIL), identity_case_mapping((
         :displacement_m3_rad, :loss_model, :nominal_speed_rad_s, :nominal_pressure_Pa, :volumetric_efficiency,
         :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa, :speed_table_rad_s,

@@ -1,8 +1,8 @@
-# 133 보고서
+# 134 보고서
 
 ## 구현한 것
 
-명세: `docs/tasks/133-crash-spot-welds.md`. 사용법: `docs/crash.md`.
+명세: `docs/tasks/134-crash-spot-welds.md`. 사용법: `docs/crash.md`.
 
 - `spot_welds.jl`: 용접점의 위치를 두 판의 가운데 면으로 옮기고, 너깃을 짧은 원기둥으로 본 강성을 계산한다.
 - `step_assembly.jl`: `[[contact]]`의 `type = "spot_weld"`. 점의 목록이나 줄과 간격으로 적는다.

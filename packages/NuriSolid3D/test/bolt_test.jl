@@ -155,8 +155,16 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
                   Any[merge(entry, Dict("part" => "screw"))], Any[merge(entry, Dict("force" => -1.0))])
         @test_throws ArgumentError run_solid3d_contact_case(plates_case(; bolt=bolts))
     end
-    @test_throws ArgumentError run_solid3d_harmonic_case(plates_case("solid3d_harmonic"; contact=Any[],
-                                                                     analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0])))
+
+    # 조인 판을 흔든다: 공진은 고유 진동수에 있다. 조이는 힘이 작으면 미끄러진다고 알린다.
+    shaking = Dict{String, Any}("frequency_range" => [10.0, 1.2 * modal.modal.frequencies_hz[1]])
+    side_load(force_n) = Any[Dict{String, Any}("part" => "upper", "face" => "x_max", "force" => [0.0, 0.0, force_n])]
+    shaken = run_solid3d_harmonic_case(plates_case("solid3d_harmonic"; analysis=shaking, load=side_load(1.0)))
+    @test isempty(reasons(shaken, "result.overloaded_contact"))
+    @test !isempty(reasons(shaken, "bolt.bolt.loaded_force"))
+    loosened = run_solid3d_harmonic_case(plates_case("solid3d_harmonic"; analysis=shaking, load=side_load(2000.0)))
+    @test loosened.peak_frequency_hz ≈ shaken.peak_frequency_hz
+    @test !isempty(reasons(loosened, "result.overloaded_contact"))
 end
 
 end
