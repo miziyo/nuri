@@ -1,16 +1,21 @@
 # 3D 열전도 (정상, 비정상)의 케이스 키.
 
-heat_boundary_keys() = [
-    choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
-    faces_key(),
-    region_key("이 도형 안에 든 표면"),
-    number("temperature", "K", "정해진 온도"),
-    number("flux", "W/m²", "들어오는 열유속 (몸으로 들어가면 양수)"),
-    number("h", "W/(m² K)", "열전달 계수"),
-    number("ambient", "K", "주위 온도"),
+heat_boundary_keys(; transient::Bool) = [
+    [choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
+     faces_key(),
+     region_key("이 도형 안에 든 표면"),
+     number("temperature", "K", "정해진 온도"),
+     number("flux", "W/m²", "들어오는 열유속 (몸으로 들어가면 양수)"),
+     number("h", "W/(m² K)", "열전달 계수"),
+     number("ambient", "K", "주위 온도")];
+    transient ? [time_profile_key("시간에 따라 변하는 조건. 온도와 대류에는 temperature나 ambient 대신 values (K)로, 열유속에는 flux에 곱하는 factors로 적는다";
+                                  values_text="시각마다의 온도 (K)")] : KeySpec[]
 ]
 
-const HEAT_VARIANTS = ["temperature" => variant("temperature"), "heat_flux" => variant("flux"), "convection" => variant("h", "ambient")]
+heat_variants(; transient::Bool) = transient ?
+    ["temperature" => variant(; exactly_one=[["temperature", "time_profile"]]), "heat_flux" => variant("flux"; optional=["time_profile"]),
+     "convection" => variant("h"; exactly_one=[["ambient", "time_profile"]])] :
+    ["temperature" => variant("temperature"), "heat_flux" => variant("flux"), "convection" => variant("h", "ambient")]
 
 function heat_case_keys(; transient::Bool)
     material = [number("conductivity", "W/(m K)", "열전도율"; required=true, positive=true),
@@ -20,9 +25,10 @@ function heat_case_keys(; transient::Bool)
     keys = [
         geometry_key(),
         table("material", material, "재료"; required=true),
-        table("source", [number("volumetric", "W/m³", "몸 안에서 나는 열"; default=0.0)], "열원"),
-        tables("boundary", heat_boundary_keys(), "표면의 열 조건. 적지 않은 표면은 단열이다. 한 자리에 조건이 겹치면 앞의 것을 쓴다";
-               selector="kind", variants=HEAT_VARIANTS),
+        table("source", [number("volumetric", "W/m³", "몸 안에서 나는 열"; default=0.0);
+                         transient ? [time_profile_key("volumetric에 곱하는 시간의 함수")] : KeySpec[]], "열원"),
+        tables("boundary", heat_boundary_keys(; transient), "표면의 열 조건. 적지 않은 표면은 단열이다. 한 자리에 조건이 겹치면 앞의 것을 쓴다";
+               selector="kind", variants=heat_variants(; transient)),
         table("mesh", [
             key("root_cells", :integer, "가장 긴 변을 나누는 가장 큰 칸의 수"; auto=true, default="auto", positive=true),
             key("interior_level", :integer, "안쪽 칸을 나누는 횟수"; auto=true, default="auto"),

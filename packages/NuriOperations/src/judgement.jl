@@ -36,7 +36,11 @@ function time_step_check(change)
     end
     share = NuriHeat3D.change_share(change)
     text = "시간 간격 $(round(change.time_step_s; sigdigits=3))초를 두 배로 해서 다시 풀면 온도가 많아야 $(round(change.largest_K; sigdigits=2)) °C 바뀝니다 (온도 범위의 $(round(100 * share; sigdigits=2))%, 처음 10%의 시간은 뺌)."
-    is_small = share <= LARGEST_TEMPERATURE_CHANGE
+    is_missed = NuriHeat3D.misses_change(change)
+    is_small = share <= LARGEST_TEMPERATURE_CHANGE && !is_missed
+    if is_missed
+        text *= " 간격이 조건의 가장 짧은 변화 ($(round(change.shortest_change_s; sigdigits=3))초)의 절반보다 길어서 그 변화를 놓쳤을 수 있습니다."
+    end
     if !is_small
         text *= " 자동 설정에서 time.time_step을 줄여 다시 푸십시오."
     end

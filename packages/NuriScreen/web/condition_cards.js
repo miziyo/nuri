@@ -1,12 +1,12 @@
 // 면에 거는 조건의 카드와 칸. 구조의 고정과 하중, 열전도의 열 조건이 함께 쓴다. 값은 모두 케이스 파일에 적는다.
 
-import { make } from './dom.js';
+import { exact, make } from './dom.js';
+export { exact };
 import { facesOf, facesText } from './conditions.js';
 
 export const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 export const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 export const weak = (text) => make('p', { className: 'weak' }, text);
-export const exact = (value) => Number(value.toPrecision(12)); // 단위를 바꿀 때 생기는 끝자리를 지운다.
 
 // 숫자 칸. 케이스의 값은 화면의 값 × scale + offset이다. 비우면 save(null)을 부른다.
 export function numberInput(label, value, { scale = 1, offset = 0, ...settings }, save) {
