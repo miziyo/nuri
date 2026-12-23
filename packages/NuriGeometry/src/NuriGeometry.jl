@@ -39,5 +39,6 @@ include("step/step_model.jl")
 include("smooth_patches.jl")
 include("boundary_faces.jl")
 include("shape_table.jl")
+include("precompile_workload.jl")
 
 end

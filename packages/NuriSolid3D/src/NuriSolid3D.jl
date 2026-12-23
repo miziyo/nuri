@@ -55,5 +55,6 @@ include("buckling.jl")
 include("static_analysis.jl")
 include("case_solver.jl")
 include("vtk.jl")
+include("precompile_workload.jl")
 
 end

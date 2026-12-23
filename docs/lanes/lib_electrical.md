@@ -4,12 +4,16 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311p (Two-Winding Transformer (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311q (Three-Winding Transformer (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 220/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (67개).
-- 마지막 묶음 311p: `src/lib_electrical/transformers_three_phase.jl` (`TwoWindingTransformerThreePhase`, 합성 부품).
+- Electrical 221/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (66개).
+- 마지막 묶음 311q: 같은 파일에 `ThreeWindingTransformerThreePhase`. 자기 회로는 공통 `ee_transformer_parts(transformer, windings)`
+  (권선 목록 사슬: T → 권선1 → m → 권선2 → l → 권선3 → s → 다리). 누설은 권선마다 변환기와 병렬 (사슬 꼴 가정, 문서 그림 못 읽음).
+  기준해 W1~W3 6.1e-8 이하. PC Simscape 기록 대기 (누설 꼴 확인이 핵심). 다른 변압기도 `ee_transformer_windings`와
+  `ee_transformer_parts`를 재사용한다.
+- 앞 묶음 311p: `src/lib_electrical/transformers_three_phase.jl` (`TwoWindingTransformerThreePhase`, 합성 부품).
   상마다 다리: T → 1차 변환기 → m → 2차 변환기 → l → R = n₁²/L_m → e → 맴돌이 `EddyCurrent`(G = n₁²/R_m) → 아래 요크 "core"
   (`EECoreReference`로 mmf 0). 누설 R_l1 (m–T), R_l2 (l–m), 영상 R_0 (T–core). 접지 Y는 내부 "earth" + `ElectricalReference`.
   주의: 합성 부품 안의 "ground"는 전역 기준이 아니라 내부 마디 이름이 된다 (분야가 섞이면 오류). 기준 부품을 따로 둔다.
@@ -19,9 +23,11 @@
   (요약은 프로젝트 메모리 battery-single-particle-spec.md). OCV 기본 표는 Nuri 곡선. 같은 PR에서 Timer 게이트 식을 고쳤다
   (q = min(1, c(A) + c(u)), Simscape T1 2.0e-8, T2 1.2e-8).
 - Battery Single Particle Simscape S1·S2 통과 (DOPRI5 2.2e-9, CSV는 PR #152의 커밋, 이 PR에서 병합).
-- PC에 맡긴 일 (2026-12-23): 변압기 X1~X3 Simscape 기록 (이 PR 병합 뒤).
+- 변압기 Simscape (PR #157의 기록): X1~X4 통과. PC가 찾은 차이: 5다리 + R_m이면 귀환 다리 (R_0 가지)에도 맴돌이
+  고리가 직렬로 있다 (`eddy_return`). Δ 방향, pu 기준, 영상 릴럭턴스, 권선 수 가정은 맞음. Simscape 비교 때 시작 자속·전류는
+  0으로 지정해야 한다 (블록 기본은 지정 안 함). 기준해 주의: 5다리 + R_m이면 L이 특이 → 영공간을 뺀 좌표로 푼다.
   기록이 오면 CSV를 병합하고 bench의 SIMSCAPE_LIMIT을 좁힌다. 차이가 나면 PC 보고의 원인대로 고친다.
-- 다음 작업 번호 311q. 다음 할 일: 같은 자기 회로 틀로 Three-Winding Transformer (Three-Phase), Zigzag-Delta-Wye,
+- 다음 작업 번호 311r. 다음 할 일: 같은 자기 회로 틀로 Zigzag-Delta-Wye,
   Earthing Transformer, Phase-Shifting, Tap-Changing 변압기 (문서 식 먼저 WebFetch:
   https://www.mathworks.com/help/sps/ref/<블록 이름 소문자 붙임>.html). 변압기 부품은 `composite_parts`에 상마다 다리를 더한다.
   Battery 남은 2개는 Array of Electrical/Thermal Nodes Connector (벡터 포트라 Gate Multiplexer와 함께 미룸).
@@ -145,7 +151,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2, 311p X1~X3 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -282,7 +288,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 320d Fuel Cell Equivalent Circuit | 1 | 대기 | 대기 |
 | 320e Edge Cooling, Parallel Channels, U-shaped Channels | 3 | 대기 | 대기 |
 | 311o Battery Single Particle (batt_lib) | 1 | PR #150 | 통과 (2.2e-9, 도금 전환 4가지 확인) |
-| 311p Two-Winding Transformer (Three-Phase) | 1 | 대기 | 대기 |
+| 311p Two-Winding Transformer (Three-Phase) | 1 | PR #155 | 통과 (X1~X4, 5.7e-8 이하, 5다리 귀환 다리 맴돌이 고리 추가 뒤) |
+| 311q Three-Winding Transformer (Three-Phase) | 1 | 대기 | 대기 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 

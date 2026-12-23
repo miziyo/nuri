@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 72 |
-| Simscape 비교 대기 | 없음 |
+| 끝난 블록 | 79 |
+| Simscape 비교 대기 | 503f, 505 (PC 큐) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -107,13 +107,15 @@
 | 502h 실린더 쿠션 (TL) | 1 | 병합 | K3 2.7e-9 |
 | 502i Air Muscle Actuator (G) | 1 | 병합 | U1 3.6e-9, U2 5.0e-9 |
 | 503e 원심 펌프 (IL, TL) | 2 | 병합 | 탐침 19개 1.3e-12, C1 4e-10, C2 2.5e-9, C3 1.1e-8, C4 3.6e-10 |
+| 503f 사판, 밸브판 오리피스 (IL) | 2 | 병합 | 탐침 7개 (사판 1e-14, 오리피스 면적 3e-9), 동적 기록 대기 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
+| 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | 대기 (PC 큐), 기준해 I1 4.7e-7, I2–I5 ≤ 7e-10 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 503e 원심 펌프 (IL, TL) 병합, Simscape 대조 끝 (C1–C4 최대 1.1e-8).
+마지막 갱신: 2026-12-23, 503f 사판·밸브판 오리피스 (IL) 병합. 식은 PC 탐침으로 확인, 동적 기록 S1, S2, V1, V2는 PC 큐 대기.
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
 1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.
@@ -121,6 +123,11 @@
    표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
 2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
 3. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
+505 (밸브 작업 폴더 스레드 담당, 2026-12-23): 인터페이스 5종 병합 (docs/tasks/505-fluid-interfaces.md, 파일 fluid_interfaces.jl).
+   Simscape 대조는 PC 큐 대기 (인터페이스 포트 순서와 humidity_spec 열거형, 2P 물성 블록 매개변수 전달은 추정).
+   다음 505b: Isothermal Liquid Predefined Properties (IL), Thermal Liquid Properties (TL), Two-Phase Fluid Predefined Properties (2P).
+   주의: 2P와 기체 포트 대류의 역류 문턱 유량이 커서 (2P q_rev, 기체 Mach_rev ρ a S) 작은 유량에서 전엔탈피가 섞인다.
+   기준해는 그 섞임을 식에 넣거나 저장조 온도를 같게 둔다.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
@@ -130,8 +137,13 @@
    그러면 펌프 일 P = ṁΔp/ρ가 저장조 포트 열전도 (G = k/c·A/L ≈ 1.3e-5 kg/s)로만 빠져 ΔT = P/(G c_v)가 된다.
    C4 운전점 (약 200 W)에서는 수천 K라 Newton이 멈춘다. 낮은 속도 재현에서 이 식과 4e-4 안에서 맞아 공통 코드는 맞다.
    TL 시험 회로는 출구를 다른 저장조로 보내거나 열용량 있는 체적실을 둔다.
-2. 503 남은 펌프: Jet Pump (IL, TL) (문서 식 모호: 노즐 Δp에 ṁ², 역류 처리 → PC 탐침 필요),
-   Swash Plate·Valve Plate Orifice (IL) (판 각도 γ의 출처 불명 → PC 탐침), Pressure-Compensated Pump (IL).
+2. 503 남은 펌프 (식은 PC 탐침으로 모두 확인됨, PR 158의 탐침 스크립트 머리 주석과 기록 CSV에 있다):
+   - 503f 사판·밸브판 오리피스: 동적 기록 (simscape_lib_fluid_systems_pump_auxiliary.m) 받아 bench_pump_auxiliary.jl 한계를 정한다.
+   - 503g Pressure-Compensated Pump (IL): 손실은 VariableDisplacementPumpIL과 같다 (용량 문턱 D_min/2). 용량 D = D_max − (D_max − D_min) σ(l),
+     l = (p_X − p_Y − p_set)/p_range를 0~1로 자름, σ는 pump_smooth_fraction (pump_auxiliary.jl). 포트 LConn [X Y B], RConn [R C A].
+     displacement_dynamics는 제어 압력에 1차 지연 (tau).
+   - 503h Jet Pump (IL, TL): 포트 LConn [A S], RConn [B]. 모든 식이 ρ̄ = (ρ_A + ρ_N)/2. 노즐·흡입·혼합관 식과 노즐 압력 하한은
+     simscape_lib_fluid_systems_jet_pump_probe.m 머리 주석. TL은 T_N을 h(T_N, p_N) = h_A로 정하고, 나가는 포트끼리 u가 같다.
 3. 505 유체 인터페이스·물성 (Predefined Properties)은 밸브 작업 폴더 스레드가 맡는다 (코디네이터 배정, 2026-12-23).
    작동기 묶음 (502–502i)은 끝났다. Air Muscle 짧은 끝 Simscape 확인은 미룸.
    밸브 공용 smoothed_opening_fraction이 Simscape 식으로 바뀌었다 (PR #132). 쿠션의 같은 식을 그 함수로 바꿀 수 있다 (미룸).
