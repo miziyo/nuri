@@ -37,6 +37,7 @@ include("heat_exchanger_interface_tl.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
+include("fluid_junctions.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -72,3 +73,4 @@ export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_powe
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
 export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, IsothermalLiquidPredefinedPropertiesIL,
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
+export TJunctionIL
