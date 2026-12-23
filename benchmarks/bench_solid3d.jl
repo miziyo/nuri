@@ -251,4 +251,28 @@ end
     end
 end
 
+@testset "S12 얇은 끝을 담은 요소가 있는 둥근 모서리의 최대 응력 (CalculiX)" begin
+    # 기준: benchmarks/calculix/solid3d_bracket/README.md. h = 6 mm면 둥글기의 얇은 끝이 재료가 거의 없는 요소에 들어간다.
+    # 그 요소의 변위를 그대로 쓰면 최대 응력이 108 MPa로 나오고, 요소를 나누어도 정해지지 않았다.
+    bracket = read_step(joinpath(@__DIR__, "..", "examples", "step", "bracket.step"); tolerance_m=1.43e-6)
+    catalog = boundary_faces(bracket)
+    face(mesh, numbers) = face_quadrature(mesh, CadFaceSelector(catalog, numbers))
+    problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3);
+        supports=[FixedSupport(face(mesh, [12]), [1, 2, 3], (0.0, 0.0, 0.0))],
+        loads=[surface_load_from_force(face(mesh, [7, 8]), (0.0, -500.0, 0.0))])
+    for h in (0.006, 0.005)
+        solution, refinement = solve_stress_refined(problem_for, solid_mesh(bracket, h))
+        final = refinement.steps[end]
+        stress_error = final.stress_pa / 3.211e7 - 1
+        displacement_error = max_displacement(solution)[1] / 7.314e-5 - 1
+        @printf("SOLID3D S12 bracket h=%.4f refinements=%d dof=%d first_stress_error=%+.4f stress_error=%+.4f displacement_error=%+.2e status=%s\n", h,
+                length(refinement.steps) - 1, final.dof_count, refinement.steps[1].stress_pa / 3.211e7 - 1, stress_error, displacement_error, refinement.status)
+        @test refinement.status == :converged
+        @test abs(stress_error) <= 0.03
+        @test abs(displacement_error) <= 2e-3
+        # 최대 응력은 둥글기 위에 있다.
+        @test hypot(final.point[1] - 0.02, final.point[2] - 0.02) ≈ 0.008 rtol = 1e-2
+    end
+end
+
 end

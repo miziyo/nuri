@@ -221,6 +221,7 @@ const SURFACE_SEARCH_FRACTION = 0.5
     element_stress_peaks(solution, exclusion=nothing) -> Vector{Tuple{Float64, Point3}}
 
 `mesh.active_elements` 순서로 요소마다 최대 von Mises 응력 (Pa)과 그 자리. 재는 점은 `largest_von_mises`와 같다.
+재료가 조금만 든 요소의 점은 재료가 많은 이웃 요소의 변위를 늘여서 잰다 (`stress_source_elements`).
 요소의 27 절점 (형상 밖도 포함) 응력이 모두 작으면 그 요소에서는 적분점만 본다.
 `exclusion`을 주면 뺀 영역 밖의 점만 센다. 이때 나눌 요소가 될 수 없는 요소 (최대값의 `REFINED_STRESS_FRACTION`배보다 작음)는 0으로 둔다.
 """
@@ -232,13 +233,68 @@ function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing,
     return element_stress_peaks(problem, stress_at, exclusion)
 end
 
+# 재료가 이 비율보다 적은 요소의 변위 기울기는 믿지 않는다. 그 요소의 자유도는 대부분 약한 가상 영역이 정하기 때문이다.
+const POOR_VOLUME_FRACTION = 0.1
+# 형상에 닿기만 한 요소로 보는 비율. 응력을 재지 않는다.
+const TOUCHING_VOLUME_FRACTION = 1e-6
+
+"""
+    stress_source_elements(mesh) -> Dict{Int, Vector{Int}}
+
+재료가 `POOR_VOLUME_FRACTION`보다 적은 요소마다 응력을 대신 잴 이웃 요소들 (둘 다 `mesh.active_elements`의 위치).
+이웃이 모두 재료가 적으면 넣지 않는다. 그때는 그 요소에서 그대로 잰다.
+"""
+function stress_source_elements(mesh::SolidMesh)
+    position_of = Dict(element => position for (position, element) in enumerate(mesh.active_elements))
+    sources = Dict{Int, Vector{Int}}()
+    for (position, element) in enumerate(mesh.active_elements)
+        if mesh.volume_fraction[element] >= POOR_VOLUME_FRACTION
+            continue
+        end
+        # 이웃이 반만 한 요소여도 모두 찾도록 요소 둘레의 점 4³ − 2³개를 본다.
+        offsets = (-1.25, -0.5, 0.5, 1.25)
+        neighbors = Int[]
+        for z in offsets, y in offsets, x in offsets
+            neighbor = get(position_of, element_containing(mesh, reference_to_physical(mesh, element, (x, y, z))), 0)
+            if neighbor > 0 && neighbor != position && mesh.volume_fraction[mesh.active_elements[neighbor]] >= POOR_VOLUME_FRACTION
+                push!(neighbors, neighbor)
+            end
+        end
+        if !isempty(neighbors)
+            sources[position] = unique!(neighbors)
+        end
+    end
+    return sources
+end
+
+# 점에서 가장 가까운 요소. 거리가 같으면 재료가 많은 요소를 고른다.
+function nearest_source(mesh::SolidMesh, candidates, point::Point3)
+    return argmin(candidates) do position
+        element = mesh.active_elements[position]
+        outside = maximum(value -> max(abs(value) - 1, 0.0), physical_to_reference(mesh, element, point)) * element_size(mesh, element)
+        return (round(outside / smallest_element_size(mesh); digits=6), -mesh.volume_fraction[element])
+    end
+end
+
 # `stress_at(요소 위치, 모양 함수 기울기)`가 돌려주는 응력 크기의 요소별 최대값.
 function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion})
     mesh = problem.mesh
     corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
-    reference_stress(position, element, reference) =
-        stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
-    corner_peak(position, element) = maximum(reference -> reference_stress(position, element, reference), corners)
+    sources = stress_source_elements(mesh)
+    function reference_stress(position, element, reference)
+        if haskey(sources, position)
+            point = reference_to_physical(mesh, element, reference)
+            position = nearest_source(mesh, sources[position], point)
+            element = mesh.active_elements[position]
+            reference = physical_to_reference(mesh, element, point)
+        end
+        return stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
+    end
+    rule_stress(position, point) = haskey(sources, position) ?
+        reference_stress(position, mesh.active_elements[position], problem.rules[position].reference_points[point]) :
+        stress_at(position, problem.rules[position].shape_gradients[point])
+    is_touching(element) = mesh.volume_fraction[element] < TOUCHING_VOLUME_FRACTION
+    corner_peak(position, element) = is_touching(element) ? 0.0 : maximum(reference -> reference_stress(position, element, reference), corners)
 
     peaks = Vector{Tuple{Float64, Point3}}(undef, length(mesh.active_elements))
     Threads.@threads :greedy for position in eachindex(peaks)
@@ -247,7 +303,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
         best = 0.0
         best_reference = (0.0, 0.0, 0.0)
         for point in eachindex(rule.weights_m3)
-            value = rule.is_physical[point] ? stress_at(position, rule.shape_gradients[point]) : 0.0
+            value = rule.is_physical[point] && !is_touching(element) ? rule_stress(position, point) : 0.0
             if value > best
                 best, best_reference = value, rule.reference_points[point]
             end
@@ -259,12 +315,12 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
         Threads.@threads :greedy for position in eachindex(peaks)
             bounds[position] = max(peaks[position][1], corner_peak(position, mesh.active_elements[position]))
         end
-        return peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
+        return peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress)
     end
     threshold = SURFACE_SEARCH_FRACTION * maximum(first, peaks)
     Threads.@threads :greedy for position in eachindex(peaks)
         element = mesh.active_elements[position]
-        if corner_peak(position, element) < threshold
+        if is_touching(element) || corner_peak(position, element) < threshold
             continue
         end
         for reference in surface_reference_points(mesh, element)
@@ -278,7 +334,7 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
 end
 
 # 뺀 영역 밖의 요소별 최대 응력. 뺀 영역 검사가 오래 걸리므로 응력이 큰 요소부터, 큰 점부터 본다.
-function peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
+function peaks_outside(problem, exclusion, bounds, rule_stress, reference_stress)
     mesh = problem.mesh
     peaks = [(0.0, reference_to_physical(mesh, element, (0.0, 0.0, 0.0))) for element in mesh.active_elements]
     largest = 0.0
@@ -297,7 +353,7 @@ function peaks_outside(problem, exclusion, bounds, stress_at, reference_stress)
         end
         element = mesh.active_elements[position]
         rule = problem.rules[position]
-        samples = [(stress_at(position, rule.shape_gradients[point]), rule.reference_points[point])
+        samples = [(rule_stress(position, point), rule.reference_points[point])
                    for point in eachindex(rule.weights_m3) if rule.is_physical[point]]
         for reference in surface_points[index]
             push!(samples, (reference_stress(position, element, reference), reference))
