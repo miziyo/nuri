@@ -3,6 +3,7 @@
 using Test
 using TOML
 import NuriCore
+import NuriFlow3D
 import NuriGeometry
 import NuriSystem
 using NuriOperations

@@ -428,6 +428,16 @@ function internal_reference_velocity(catalog::FaceCatalog, ports, walls, length_
     return velocity
 end
 
+# 층류로 푼 뒤에 유량이 바뀌었을 때 (1D 회로와 이은 부품) 난류 범위에 들었는지 본다.
+function warn_turbulence!(log::NuriCore.DecisionLog, velocity::Real, length_scale::Real, nu::Real)
+    reynolds = velocity * length_scale / nu
+    if reynolds > PIPE_TRANSITION_REYNOLDS
+        push!(log, NuriCore.SettingDecision("flow.reynolds_number", round(reynolds; sigdigits=3), :auto,
+            "주의: 관에서 난류가 생기는 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크다. 층류로 풀었으므로 압력 강하를 믿기 어렵다"))
+    end
+    return log
+end
+
 # 난류 모형을 쓸 수 없는 까닭. 쓸 수 있으면 `nothing`이다.
 function turbulence_obstacle(; heat::Bool, transient::Bool, octree::Bool)
     if heat
@@ -507,9 +517,9 @@ end
 
 # 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 OpenFOAM과 10 % 넘게 달랐다 (보고서 137).
 function warn_sudden_expansion!(log::NuriCore.DecisionLog, simulation::InternalFlowSimulation)
-    if any(simulation.turbulence.is_area_jump)
+    if has_sudden_expansion(simulation)
         push!(log, NuriCore.SettingDecision("turbulence.sudden_expansion", true, :auto,
-            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 20 % 안팎 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
+            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 16~26 % 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
     end
     return log
 end

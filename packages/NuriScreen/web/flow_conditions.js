@@ -43,7 +43,7 @@ function cautions(app) {
   const found = [], seen = new Set(), repeated = new Set();
   const largest = Math.max(0, ...portsOf(app).map((entry) => reynoldsOf(app, entry)).filter(Number.isFinite));
   if (largest > TURBULENT_REYNOLDS) {
-    found.push(`난류일 수 있습니다 (레이놀즈 수 약 ${short(largest, 2)}, ${TURBULENT_REYNOLDS}보다 큼). 이 풀이에는 난류 모형이 없어서 결과를 믿기 어렵습니다. 유량이 맞는지 확인하십시오.`);
+    found.push(`난류일 수 있습니다 (레이놀즈 수 약 ${short(largest, 2)}, ${TURBULENT_REYNOLDS}보다 큼). 난류 모형을 쓰는지는 자동 설정의 turbulence.model에서 보십시오. 유량이 맞는지 확인하십시오.`);
   }
   for (const place of portsOf(app).flatMap((entry) => facesOf(app, entry))) (seen.has(place.number) ? repeated : seen).add(place.number);
   if (repeated.size) found.push(`면 ${[...repeated].join(', ')}이 두 곳에 들어 있습니다. 한 곳만 남기십시오.`);

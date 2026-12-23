@@ -174,6 +174,21 @@ end
 # ---- 칸을 키워 다시 풀기 ----
 
 """
+    solves_turbulence(simulation) -> Bool
+
+난류 모형을 켜고 푸는 내부 유동인가.
+"""
+solves_turbulence(simulation::InternalFlowSimulation) = simulation.turbulence !== nothing
+solves_turbulence(simulation::AbstractInternalFlow) = false
+
+"""
+    has_sudden_expansion(simulation) -> Bool
+
+난류로 푼 형상에 단면이 날카롭게 바뀌는 자리가 있는가. 그런 형상은 압력 강하의 오차가 크다 (보고서 137).
+"""
+has_sudden_expansion(simulation::AbstractInternalFlow) = solves_turbulence(simulation) && any(simulation.turbulence.is_area_jump)
+
+"""
     coarser_flow_change(result; ratio=2) -> (pressure, flow_rate)
 
 정상 내부 유동 `result`를 칸이 `ratio`배 큰 격자로 다시 풀어, 포트 압력의 차이와 포트 유량이 바뀐 비율을 잰다.
@@ -210,7 +225,8 @@ same_flow_settings(simulation::AbstractInternalFlow) =
      reference_velocity=simulation.reference_velocity, reference_length=simulation.reference_length)
 
 function solve_coarser(simulation::InternalFlowSimulation, ratio::Real, limits, decided)
-    coarse = InternalFlowSimulation(simulation.region, ratio * simulation.grid.h; same_flow_settings(simulation)...)
+    coarse = InternalFlowSimulation(simulation.region, ratio * simulation.grid.h; turbulence=solves_turbulence(simulation),
+                                    turbulence_intensity=solves_turbulence(simulation) ? simulation.turbulence.intensity : nothing, same_flow_settings(simulation)...)
     return coarse, run_until_steady!(coarse; limits...)
 end
 
