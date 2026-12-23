@@ -459,7 +459,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Passive","Transformers","Phase-Shifting Transformer","ee_lib/Passive/Transformers/Phase-Shifting Transformer",""
 "Simscape Electrical","Passive","Transformers","Tap-Changing Transformer","ee_lib/Passive/Transformers/Tap-Changing Transformer",""
 "Simscape Electrical","Passive","Transformers","Three-Winding Nonlinear Transformer","ee_lib/Passive/Transformers/Three-Winding Nonlinear Transformer",""
-"Simscape Electrical","Passive","Transformers","Three-Winding Transformer (Three-Phase)","ee_lib/Passive/Transformers/Three-Winding Transformer (Three-Phase)",""
+"Simscape Electrical","Passive","Transformers","Three-Winding Transformer (Three-Phase)","ee_lib/Passive/Transformers/Three-Winding Transformer (Three-Phase)","benchmarks/lib_electrical/bench_three_winding_transformer.jl"
 "Simscape Electrical","Passive","Transformers","Three-Winding Mutual Inductor","ee_lib/Passive/Transformers/Three-Winding Mutual Inductor","lib_electrical/bench_coupled_thermal (306a H2)"
 "Simscape Electrical","Passive","Transformers","Two-Winding Transformer (Three-Phase)","ee_lib/Passive/Transformers/Two-Winding Transformer (Three-Phase)","benchmarks/lib_electrical/bench_two_winding_transformer.jl"
 "Simscape Electrical","Passive","Transformers","Zigzag-Delta-Wye Transformer","ee_lib/Passive/Transformers/Zigzag-Delta-Wye Transformer",""
