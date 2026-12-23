@@ -1,0 +1,45 @@
+# 스케치로 그린 흔들 팔. 두 원을 접하는 선으로 이었다. 점의 자리는 대충 적었고, 크기는 rules가 정한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/rocker.toml
+
+[model]
+name = "rocker"
+
+[parameters]
+span = "60 mm"
+thickness = "8 mm"
+pivot = "10 mm"
+pin = "6 mm"
+wall = "7 mm"
+
+[[feature]]
+id = "arm"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+
+[feature.sketch]
+points = { a = [0, "-10 mm"], b = ["50 mm", "-10 mm"], c = ["50 mm", "10 mm"], d = [0, "10 mm"], left = [0, 0], right = ["50 mm", 0] }
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "nose", from = "b", to = "c", center = "right" },
+  { id = "up", from = "c", to = "d" },
+  { id = "tail", from = "d", to = "a", center = "left" },
+]
+circles = [
+  { id = "pivot_hole", center = "left", radius = "4 mm" },
+  { id = "pin_hole", center = "right", radius = "2 mm" },
+]
+rules = [
+  { rule = "tangent", of = ["low", "nose"] },
+  { rule = "tangent", of = ["nose", "up"] },
+  { rule = "tangent", of = ["up", "tail"] },
+  { rule = "tangent", of = ["tail", "low"] },
+  { rule = "x", of = ["left"], value = 0 },
+  { rule = "y", of = ["left"], value = 0 },
+  { rule = "horizontal", of = ["left", "right"] },
+  { rule = "distance", of = ["left", "right"], value = "span" },
+  { rule = "radius", of = ["tail"], value = "pivot / 2 + wall" },
+  { rule = "radius", of = ["nose"], value = "pin / 2 + wall" },
+  { rule = "diameter", of = ["pivot_hole"], value = "pivot" },
+  { rule = "diameter", of = ["pin_hole"], value = "pin" },
+]

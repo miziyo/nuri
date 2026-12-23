@@ -74,11 +74,42 @@ async function main() {
       assert.deepEqual(await selected(), [top.number, side.number]);
       await picture(page, 'faces');
     });
+    await step('위아래로도 막히지 않고 한 바퀴를 돈다', async () => {
+      const axes = () => page.evaluate(() => window.nuri.view.axesNow);
+      const far = (one, other) => Math.max(...['right', 'up', 'back'].flatMap((name) => one[name].map((value, at) => Math.abs(value - other[name][at]))));
+      const start = await axes();
+      // 한 바퀴는 2π / 0.008 = 785.4 px다. 왼쪽 단추로 반, 가운데 단추로 나머지를 돈다.
+      const seen = [];
+      for (const [button, share] of [['left', 0.25], ['left', 0.25], ['middle', 0.25], ['middle', 0.25]]) {
+        const length = 2 * Math.PI / 0.008 * share;
+        await page.mouse.move(700, 600);
+        await page.mouse.down({ button });
+        for (let at = 1; at <= 10; at++) await page.mouse.move(700, 600 + length * at / 10);
+        await page.mouse.up({ button });
+        seen.push(await axes());
+      }
+      assert.ok(far(seen[1], start) > 1.5, '반 바퀴를 돌면 뒤집혀 보인다');
+      assert.ok(seen[1].up[2] < -0.5);
+      assert.ok(far(seen[3], start) < 0.01, JSON.stringify([start, seen[3]]));
+      // 비스듬히 여러 번 돌려도 세 축은 서로 수직이고 길이가 1이다.
+      const worst = await page.evaluate(() => {
+        const { view } = window.nuri, dot = (a, b) => a.reduce((sum, value, at) => sum + value * b[at], 0);
+        for (let count = 0; count < 5000; count++) view.turn(7 - count % 13, count % 11 - 4);
+        const { right, up, back } = view.axesNow;
+        return Math.max(...[dot(right, up), dot(up, back), dot(back, right), dot(right, right) - 1, dot(up, up) - 1, dot(back, back) - 1].map(Math.abs));
+      });
+      assert.ok(worst < 1e-12);
+      await page.getByRole('button', { name: '비스듬히' }).click();
+      assert.ok(far(await axes(), start) < 1e-12);
+    });
     await step('돌린 뒤에도 보이는 면을 고른다', async () => {
-      const before = await page.evaluate(() => window.nuri.view.yaw);
-      await drag([700, 700], [500, 640]);
+      const before = await page.evaluate(() => window.nuri.view.axesNow);
+      await drag([700, 700], [500, 740]);
       await page.mouse.up();
-      assert.notEqual(await page.evaluate(() => window.nuri.view.yaw), before);
+      const after = await page.evaluate(() => window.nuri.view.axesNow);
+      const along = (one, other) => one.reduce((sum, value, at) => sum + value * other[at], 0);
+      assert.ok(along(after.back, before.up) > 0.1, '아래로 끌면 위쪽이 보인다');
+      assert.ok(along(after.back, before.right) > 0.5, '왼쪽으로 끌면 오른쪽이 보인다');
       assert.equal((await selected()).length, 2);
       const top = await spot('face.normal && face.normal[2] > 0.9');
       await page.mouse.click(top.x, top.y);
@@ -176,6 +207,21 @@ async function main() {
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await phone.evaluate(() => Math.round(document.getElementById('panel-faces').getBoundingClientRect().width) === document.documentElement.clientWidth), true);
       await picture(phone, 'phone');
+      // 한 손가락으로 돌리고, 두 손가락을 비틀어 기울인다.
+      const touch = await phone.context().newCDPSession(phone);
+      const send = (type, ...points) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: box.x + x, y: box.y + y, id })) });
+      const axes = () => phone.evaluate(() => window.nuri.view.axesNow);
+      await send('touchStart', [100, 100]);
+      for (let down = 20; down <= 220; down += 20) await send('touchMove', [100, 100 + down]);
+      await send('touchEnd');
+      const turned = await axes();
+      assert.ok(turned.up[2] < -0.9, `위에서 본 뒤 더 끌면 윗면 너머로 돈다: ${JSON.stringify(turned)}`);
+      await send('touchStart', [100, 150], [250, 150]);
+      for (let part = 1; part <= 10; part++) await send('touchMove', [100, 150], [100 + 150 * Math.cos(part * 0.1), 150 + 150 * Math.sin(part * 0.1)]);
+      await send('touchEnd');
+      const tilted = await axes(), along = (one, other) => one.reduce((sum, value, at) => sum + value * other[at], 0);
+      assert.ok(Math.abs(along(tilted.back, turned.back) - 1) < 1e-9);
+      assert.ok(Math.abs(Math.acos(along(tilted.up, turned.up)) - 1) < 0.12);
     });
     // 없는 부품을 열면 화면에 이유가 나온다. 그때의 콘솔 오류는 위의 목록에 넣지 않는다.
     assert.deepEqual(problems, []);

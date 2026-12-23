@@ -1,0 +1,159 @@
+// 계단 판을 화면에서만 푼다: 조건을 정하고, 풀고, 멈추고, 판정과 숫자를 읽고, 3D에서 응력과 변형을 본다.
+// 사용: node packages/NuriScreen/test/browser/results_check.js [화면 사진을 둘 폴더]. 풀이 때문에 1~2분 걸린다.
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium, devices } = require('playwright');
+
+const root = path.resolve(__dirname, '../../../..');
+const pictures = process.argv[2];
+const project = fs.mkdtempSync(path.join(os.tmpdir(), 'nuri-results-'));
+const casePath = 'cases/판 당기기.toml';
+// 같은 조건의 예제 examples/solid3d/stepped_plate_pull.toml을 명령줄로 푼 값. 예제의 영률은 200 GPa, S355는 210 GPa다.
+const EXPECTED = { stress_pa: 212.71e6, displacement_m: 5.4851e-5 * 200 / 210 };
+
+async function main() {
+  fs.copyFileSync(path.join(root, 'examples/step/stepped_plate.step'), path.join(project, 'plate.step'));
+  const server = spawn('julia', ['--startup-file=no', `--project=${root}`, path.join(root, 'bin/nuri.jl'), 'gui', project, '--port', '8746', '--no-browser'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const address = await new Promise((found, failed) => {
+    let text = '';
+    server.stdout.on('data', (part) => { text += part; const line = text.match(/http:\S+/); if (line) found(line[0]); });
+    server.on('exit', () => failed(new Error('서버가 켜지지 않았습니다')));
+  });
+  const browser = await chromium.launch();
+  const problems = [];
+  const listen = (page) => {
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    page.on('pageerror', (error) => problems.push(error.stack));
+  };
+  const step = async (name, work) => { await work(); console.log('통과:', name); };
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    listen(page);
+    await page.goto(address);
+    await page.waitForFunction(() => window.nuri?.look);
+    const conditions = page.locator('#panel-conditions'), results = page.locator('#panel-results'), notice = page.locator('#notice');
+    const operation = (name, input) => page.evaluate(async ([name, input]) => { const reply = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }); return reply.json(); }, [name, input]);
+    const read = async () => (await operation('case_read', { path: casePath })).data;
+    const written = async (test) => { for (let turn = 0; turn < 100; turn++) { if (test(await read())) return; await page.waitForTimeout(50); } assert.fail(`${test}: ${JSON.stringify(await read())}`); };
+    const select = (test) => page.evaluate((source) => window.nuri.select(window.nuri.shape.shapes[0].faces.filter(new Function('face', `return ${source}`)).map((face) => ({ shape: 0, number: face.number }))), test);
+    const picture = (name, from = page) => pictures && from.screenshot({ path: path.join(pictures, `${name}.png`) });
+    // 3D에 보이는 색의 종류를 센다. 결과를 그리면 색이 많아진다.
+    const colorCount = () => page.evaluate(async () => {
+      const { view } = window.nuri;
+      view.draw();
+      const gl = view.gl, cells = new Uint8Array(4 * view.canvas.width * view.canvas.height), seen = new Set();
+      gl.readPixels(0, 0, view.canvas.width, view.canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+      for (let at = 0; at < cells.length; at += 4) if (cells[at + 3] === 255) seen.add((cells[at] >> 4) * 256 + (cells[at + 1] >> 4) * 16 + (cells[at + 2] >> 4));
+      return seen.size;
+    });
+
+    await step('조건이 모자라면 풀지 않는다', async () => {
+      await page.click('[data-path="plate.step"]');
+      await conditions.getByLabel('해석의 이름').fill('판 당기기');
+      await conditions.getByRole('button', { name: '구조 해석 만들기' }).click();
+      await results.getByText('남은 일을 먼저').waitFor();
+      assert.equal(await results.getByRole('button', { name: '풀기' }).isDisabled(), true);
+    });
+    await step('재질, 고정, 하중을 정한다', async () => {
+      await conditions.getByLabel('재질', { exact: true }).selectOption('S355');
+      await written((data) => data.material?.name === 'S355');
+      await select('face.normal && face.normal[0] < -0.9');
+      await conditions.getByRole('button', { name: /고정하기/ }).click();
+      await written((data) => data.fixed?.length === 1);
+      await select('face.normal && face.normal[0] > 0.9 && face.center_m[0] > window.nuri.shape.shapes[0].upper_m[0] - 1e-6');
+      await conditions.getByLabel('하중의 종류').selectOption('pressure');
+      await conditions.getByLabel('하중의 크기').fill('-100');
+      await conditions.getByRole('button', { name: '하중 더하기' }).click();
+      await written((data) => data.load?.length === 1);
+    });
+    await step('푸는 중에 멈춘다', async () => {
+      await results.getByRole('button', { name: '풀기' }).click();
+      await results.getByRole('status').waitFor();
+      await results.getByRole('button', { name: '멈추기' }).click();
+      await results.getByText('풀이를 멈췄습니다').waitFor({ timeout: 30000 });
+    });
+    await step('풀면 판정과 숫자가 나오고 3D에 응력이 보인다', async () => {
+      const plain = await colorCount();
+      await results.getByRole('button', { name: '풀기' }).click();
+      await results.getByLabel('풀이 기록').waitFor({ timeout: 30000 });
+      await picture('running');
+      await page.locator('.legend').waitFor({ timeout: 240000 });
+      await results.getByText('기준을 만족합니다').waitFor();
+      const { runs } = await operation('run_list', { path: casePath });
+      assert.deepEqual(runs.map((run) => [run.state, run.is_current]), [['done', true], ['stopped', true]]);
+      const stored = await operation('result_read', { run_id: runs[0].run_id });
+      const amount = (name) => stored.quantities.find((entry) => entry.name === name).value;
+      assert.ok(Math.abs(amount('max_von_mises') / EXPECTED.stress_pa - 1) < 1e-3, `최대 응력 ${amount('max_von_mises')}`);
+      assert.ok(Math.abs(amount('max_displacement') / EXPECTED.displacement_m - 1) < 1e-3, `최대 변위 ${amount('max_displacement')}`);
+      await results.getByText(`${(amount('max_von_mises') / 1e6).toPrecision(4)} MPa`, { exact: true }).waitFor();
+      assert.ok(await colorCount() > 3 * plain);
+      // 표면에 그린 값의 가장 큰 자리도 같은 값이다 (뺀 자리 밖).
+      assert.ok((await page.locator('.view .label:visible').allTextContents()).some((text) => text === `최대 ${(amount('max_von_mises') / 1e6).toPrecision(4)} MPa`));
+      await picture('results');
+    });
+    await step('잰 값이 없는 자리는 면의 색으로 보인다', async () => {
+      const [shown, face] = await page.evaluate(() => {
+        const { view, result } = window.nuri, { arrays, origin_m } = result.loaded;
+        view.setResult({ arrays, origin_m, values: new Float32Array(arrays.vertex_face.length).fill(-1), limit: 1, swell: 0 });
+        view.draw();
+        const gl = view.gl, cell = new Uint8Array(4), [x, y] = view.project([0.05, 0, 0.005]), ratio = view.canvas.width / view.width;
+        gl.readPixels(Math.round(x * ratio), Math.round(view.canvas.height - y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, cell);
+        const seen = [[...cell], view.themeColor('--face')];
+        result.draw();
+        return seen;
+      });
+      // 빛 때문에 조금 어두울 수 있지만 색의 비율은 같다.
+      const share = shown[1] / face[1];
+      assert.ok(share > 0.6 && [0, 1, 2].every((part) => Math.abs(shown[part] - share * face[part]) < 4), `${shown} ${face}`);
+    });
+    await step('변위로 바꾸고 변형의 크기를 고친다', async () => {
+      await results.getByRole('button', { name: '변위' }).click();
+      await page.locator('.legend').getByText('변위').waitFor();
+      await picture('displacement');
+      await results.getByRole('button', { name: '실제 크기' }).click();
+      assert.equal(await page.evaluate(() => window.nuri.view.result.swell), 1);
+      await results.getByLabel('변형을 키우는 배수').fill('0');
+      assert.equal(await page.evaluate(() => window.nuri.view.result.swell), 0);
+    });
+    await step('안전 기준을 바꾸면 다시 풀지 않고 판정이 바뀐다', async () => {
+      await results.getByLabel('안전 기준').fill('2');
+      await page.keyboard.press('Enter');
+      await results.getByText('기준보다 약합니다').waitFor();
+      assert.equal(await page.evaluate(() => window.nuri.result.isShown), true);
+      assert.equal((await read()).criteria.safety_factor, 2);
+    });
+    await step('조건을 고치면 앞의 결과라고 알리고 3D는 조건으로 돌아간다', async () => {
+      await conditions.getByLabel('하중 1의 압력').fill('-120');
+      await page.keyboard.press('Enter');
+      await results.getByText('조건을 고치기 전의 결과').waitFor();
+      await page.locator('.legend').waitFor({ state: 'hidden' });
+      await conditions.getByRole('button', { name: '되돌리기' }).click();
+      await results.getByText('조건을 고치기 전의 결과').waitFor({ state: 'detached' });
+    });
+    await step('다시 열어도 결과가 남아 있다. 휴대폰에서도 본다', async () => {
+      const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();
+      listen(phone);
+      await phone.goto(`${address}?file=${encodeURIComponent(casePath)}`);
+      await phone.locator('#panel-results').getByRole('button', { name: '응력' }).click();
+      await phone.locator('.legend').waitFor();
+      await picture('phone-results', phone);
+      await context.close();
+    });
+    assert.deepEqual(problems, []);
+    assert.equal(await notice.isVisible(), false);
+    console.log('결과 시험을 모두 통과했습니다.');
+  } catch (error) {
+    if (problems.length) console.error(problems);
+    throw error;
+  } finally {
+    await browser.close();
+    server.kill();
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => { console.error(error); process.exit(1); });
