@@ -1,0 +1,133 @@
+# 175: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 175 문서의 식 번호다.
+--- a/benchmarks/lib_fluid_valves/directional_valves_402_fixtures.jl
++++ b/benchmarks/lib_fluid_valves/directional_valves_402_fixtures.jl
+@@ -152,10 +152,12 @@
+     u = spool_position("D2", t)
+     # 변형 K: 가운데에서 P→A와 B→T가 열린다 (x₀ = h_max/2), P→B와 A→T는 닫힌다 (x₀ = 0).
+     half = D2_STROKE_M / 2
+-    flow_pa = reference_h_flow(half + u, D2_SUPPLY_PA - pressure_a)
+-    flow_pb = reference_h_flow(-u, D2_SUPPLY_PA - pressure_b)
+-    flow_at = reference_h_flow(-u, pressure_a)
+-    flow_bt = reference_h_flow(half + u, pressure_b)
++    # 바꿈 4: Simscape K형의 유로는 P→A 둘 (x₀ = −h/2, 방향 +와 −), P→B (−h/2, −), B→T (−h/2, +)이고 A→T는 없다.
++    # P→T1→T 우회 유로는 압력이 정해진 P와 탱크 사이라서 체적실 압력에 들어오지 않는다.
++    flow_pa = reference_h_flow(-half + u, D2_SUPPLY_PA - pressure_a) + reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_a)
++    flow_pb = reference_h_flow(-half - u, D2_SUPPLY_PA - pressure_b)
++    flow_at = 0.0
++    flow_bt = reference_h_flow(-half + u, pressure_b)
+     leak = (pressure_a - pressure_b) / D2_LEAK_RESISTANCE
+     fluid = DEFAULT_HYDRAULIC_FLUID
+     dx[1] = hydraulic_bulk_modulus(fluid, pressure_a, 1.4) / D2_VOLUME_M3 * (flow_pa - flow_at - leak)
+--- a/benchmarks/lib_fluid_valves/flow_control_valves_404_fixtures.jl
++++ b/benchmarks/lib_fluid_valves/flow_control_valves_404_fixtures.jl
+@@ -52,7 +52,7 @@
+ const F2_NEEDLE = (orifice_diameter_m=2e-3, cone_angle_deg=90, leakage_area_m2=1e-12)
+ const F2_BALL = (seat=:conical, ball_diameter_m=4e-3, orifice_diameter_m=2.5e-3, cone_angle_deg=90,
+     leakage_area_m2=1e-12)
+-const F2_SMOOTHING = 0.01
++const F2_SMOOTHING = 0.0
+ # 기준해는 C_d 0.7, 임계 레이놀즈 수 12의 층류 전이로 쓴다 (Simscape 기본은 C_d 0.65, 압력비 방식).
+ const F2_FLOW = (discharge_coefficient=0.7, laminar_spec=:reynolds, critical_reynolds=12)
+ 
+@@ -111,6 +111,9 @@
+ 
+ # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
+ function reference_fraction(fraction, factor)
++    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
++        return clamp(fraction, 0.0, 1.0)
++    end
+     width = factor / 2
+     if fraction <= 0
+         return 0.0
+@@ -137,6 +140,15 @@
+     return π * diameter^2 / 4 - (diameter^2 / 2 * acos(lift / diameter) - lift / 2 * sqrt(max(diameter^2 - lift^2, 0.0)))
+ end
+ 
++# 바꿈 3: 유압 게이트는 지름이 같은 두 원의 겹친 면적이다 (중심 거리 |d − h|).
++function reference_hydraulic_gate_area(diameter, opening)
++    distance = abs(diameter - max(opening, 0.0))
++    if distance >= diameter
++        return 0.0
++    end
++    return diameter^2 / 2 * acos(distance / diameter) - distance / 2 * sqrt(diameter^2 - distance^2)
++end
++
+ # 니들: h_max = d (1 − √(1 − cos(θ/2)))/sin θ, S = π h sin(θ/2) (d − h/2 sin θ).
+ function reference_needle_area(diameter, angle_deg, opening, factor)
+     angle = deg2rad(angle_deg)
+@@ -178,8 +190,8 @@
+ function reference_rotary_ball_area(port_area, bore_area, angle, factor)
+     port = sqrt(port_area / π)
+     bore = sqrt(bore_area / π)
+-    phi = reference_clip(angle, π / 2, factor)
+-    distance = (port + bore) * cos(phi)
++    phi = clamp(angle, 0.0, π / 2)    # 바꿈 2: 각은 매끈하게 하지 않고 바로 자른다
++    distance = (port + bore) * (1 - 2 * phi / π)    # 바꿈 2: 두 원의 중심 거리는 각에 비례해 준다
+     if distance <= port - bore
+         return sin(phi) * π * bore^2
+     end
+@@ -234,7 +246,7 @@
+     supply_Pa = sine_input("F2", 1, t)
+     poppet_area = reference_stem_area(F2_POPPET.stem_diameter_m, F2_POPPET.cone_angle_deg, sine_input("F2", 2, t),
+         F2_SMOOTHING) + F2_POPPET.leakage_area_m2
+-    gate_area = reference_gate_area(F2_GATE.orifice_diameter_m, sine_input("F2", 3, t), F2_SMOOTHING) +
++    gate_area = reference_hydraulic_gate_area(F2_GATE.orifice_diameter_m, sine_input("F2", 3, t)) +
+         F2_GATE.leakage_area_m2
+     needle_area = reference_needle_area(F2_NEEDLE.orifice_diameter_m, F2_NEEDLE.cone_angle_deg, sine_input("F2", 4, t),
+         F2_SMOOTHING) + F2_NEEDLE.leakage_area_m2
+--- a/benchmarks/lib_fluid_valves/pressure_control_valves_405_fixtures.jl
++++ b/benchmarks/lib_fluid_valves/pressure_control_valves_405_fixtures.jl
+@@ -47,7 +47,7 @@
+     leakage_area_m2=1e-12)
+ const P2_RELIEF = (set_pressure_Pa=4.5e6, pressure_range_Pa=5e5, maximum_area_m2=2e-5, leakage_area_m2=1e-12)
+ const P2_ORIFICE_AREA_M2 = 1e-6
+-const P2_SMOOTHING = 0.01
++const P2_SMOOTHING = 0.0
+ 
+ function network_p1()
+     network = PhysicalNetwork()
+@@ -103,6 +103,9 @@
+ 
+ # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
+ function reference_fraction(fraction, factor)
++    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
++        return clamp(fraction, 0.0, 1.0)
++    end
+     width = factor / 2
+     if fraction <= 0
+         return 0.0
+--- a/benchmarks/lib_fluid_valves/pressure_path_valves_406_fixtures.jl
++++ b/benchmarks/lib_fluid_valves/pressure_path_valves_406_fixtures.jl
+@@ -48,7 +48,7 @@
+ # C2 유체: 기준 오차 한도를 정할 때 쓴 옛 기본 유체 (850 kg/m³, 18e-6 m²/s)로 고정한다.
+ const C2_FLUID_PARAMETERS = (density_kg_m3=850, kinematic_viscosity_m2_s=18e-6)
+ const C2_FLUID = HydraulicFluid(; C2_FLUID_PARAMETERS...)
+-const C2_SMOOTHING = 0.01
++const C2_SMOOTHING = 0.0
+ 
+ function network_c1()
+     network = PhysicalNetwork()
+@@ -108,6 +108,9 @@
+ 
+ # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
+ function reference_fraction(fraction, factor)
++    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
++        return clamp(fraction, 0.0, 1.0)
++    end
+     width = factor / 2
+     if fraction <= 0
+         return 0.0
+@@ -173,9 +176,10 @@
+     supply_a1 = sine_input("C2", 2, t)
+     # 셔틀: p̂ = (p_A − p_A1 + 1e4)/2e4, A→B는 p̂₀ = 1 − 1/1.9에서 열리고 A1→B는 p̂₁ = 1/1.9에서 닫힌다.
+     difference = supply_a - supply_a1
+-    zero_ab = 1 - 1 / 1.9
+-    zero_a1b = 1 / 1.9
+-    ab_area = reference_area(difference, -1e4 + zero_ab * 2e4, (1 - zero_ab) * 2e4, C2_SHUTTLE.maximum_area_m2,
++    # 바꿈 5: 유압 셔틀은 p_A − p_A1이 −1e4에서 0까지 갈 때 한 경로의 면적이 다른 경로로 옮겨 간다.
++    zero_ab = 0.0
++    zero_a1b = 0.5
++    ab_area = reference_area(difference, -1e4, 1e4, C2_SHUTTLE.maximum_area_m2,
+         C2_SHUTTLE.leakage_area_m2, C2_SMOOTHING)
+     a1b_area = reference_area(difference, -1e4, zero_a1b * 2e4, C2_SHUTTLE.maximum_area_m2,
+         C2_SHUTTLE.leakage_area_m2, C2_SMOOTHING; normally_open=true)
