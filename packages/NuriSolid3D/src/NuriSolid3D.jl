@@ -38,6 +38,7 @@ export automatic_element_size, solid_problem_from_params, solid_goal_from_table,
 export write_solid_vtk
 export SolidGoal, RegionAverageDisplacement, RegionStressPNorm, SolidGoalEvaluation, evaluate_solid_goal
 export FieldLocator, field_at
+export SurfaceSampler, sample_surface
 export SolidFeatureImpact, solid_feature_impact, SOLID_AUTO_DEFEATURING_VALIDATED
 export SolidDefeaturingPlan, plan_solid_defeaturing!
 
@@ -55,6 +56,7 @@ include("static_solve.jl")
 include("stress_refinement.jl")
 include("goals.jl")
 include("field_evaluation.jl")
+include("surface_fields.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")

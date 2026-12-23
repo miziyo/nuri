@@ -53,8 +53,7 @@ element_size = "auto"
         @testset "풀이가 쓴 값과 이유" begin
             run = joinpath(folder, "runs", "20260101-000000-a-abcd")
             mkpath(run)
-            revision = call("case_read"; path="a.toml")["revision"]
-            write(joinpath(run, "status.json"), json_text(record("state" => "done", "case" => "a.toml", "case_revision" => revision)))
+            write(joinpath(run, "status.json"), json_text(record("state" => "done", "case" => "a.toml", "solved_content" => NuriOperations.solved_content(project, call("case_read"; path="a.toml")["data"]))))
             decision(name, value, mode, reason) = record("name" => name, "value" => value, "mode" => mode, "reason" => reason)
             write(joinpath(run, "result.json"), json_text(record("decisions" => [decision("analysis.buckling_check", "on", "auto", "얇은 판"),
                 decision("analysis.geometric_nonlinearity", "off", "user", "사용자가 직접 정한 값"), decision("analysis.geometric_nonlinearity", "on", "suggest", "켜는 것이 좋다")])))

@@ -1,6 +1,6 @@
 # 화면 쓰기
 
-형상을 열고, 면을 눌러 구조 해석의 조건을 정하고, 화면의 모양을 바꾼다. CAD 모델을 만들고 고친다. 풀이와 결과 화면은 아직 없다 (`handoff.md` "해석 화면 이어서 하기").
+형상을 열고, 면을 눌러 구조 해석의 조건을 정하고, 풀고, 결과를 3D로 본다. CAD 모델을 만들고 고친다. 화면의 모양도 바꾼다.
 
 ## 켜기
 
@@ -38,6 +38,27 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 에이전트가 같은 파일을 고치면 화면이 따라 바뀌고 고친 내용을 알린다.
 - 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`)이다. 다른 해석은 자동 설정과 형상만 보인다.
 - 재질 표의 항복 강도는 규격의 최소값이고 상온의 값이다. 제품의 성적서가 있으면 그 값을 적는다.
+
+## 풀고 결과 보기
+
+1. "결과" 패널에서 "풀기"를 누른다. 걸린 시간과 풀이 기록이 나온다. "멈추기"로 멈춘다. 화면을 닫아도 풀이는 끝까지 간다.
+2. 풀이가 끝나면 3D에 응력이 색으로 나온다. "변위"를 누르면 변위의 색으로 바뀐다. "조건"을 누르면 고정과 하중으로 돌아간다.
+3. 막대로 변형을 키워 본다. 처음에는 가장 큰 변위가 형상 크기의 약 5%로 보이는 배수다. "실제 크기"는 1배다.
+
+판정은 셋 가운데 하나다.
+
+| 판정 | 뜻 |
+|---|---|
+| 기준을 만족합니다 | 항복 강도 / 최대 응력이 안전 기준 이상이다 |
+| 기준보다 약합니다 | 안전 기준보다 작다. 또는 안전 기준보다 작은 배수의 하중에서 좌굴한다 |
+| 판정하지 못합니다 | 항복 강도가 없거나, 최대 응력을 확인하지 못했다. 이유가 아래에 나온다 |
+
+- 여유는 응력의 오차 (마지막으로 요소를 줄였을 때의 변화)를 더해서 잰다.
+- 안전 기준은 1.5로 시작한다. 바꾸면 다시 풀지 않고 판정만 바뀐다. 분야의 규정이 있으면 그 값을 적는다.
+- 둥글기가 없는 오목한 모서리처럼 이론 응력이 무한대인 자리는 판정에서 뺀다. 3D에 다른 색과 이름표로 나온다. 그 자리는 실제 둥글기를 넣어 따로 확인한다.
+- 판정은 상온에서 한 번 거는 하중의 항복만 본다. 피로와 접합부의 강도는 보지 않는다.
+- 조건이나 형상 파일을 고치면 앞의 결과라고 알리고 3D는 조건으로 돌아간다. 되돌리면 앞의 결과가 다시 지금의 결과가 된다.
+- 풀기와 숫자는 모든 솔버에서 된다. 판정과 3D 색은 `solid3d_static`에만 있다.
 
 ## CAD 모델 만들기
 
@@ -86,6 +107,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/conditions.js`: 고정과 하중이 어느 면인지, 3D의 색과 이름표가 무엇인지 정한다.
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
+- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises' 또는 'displacement')`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 풀이와 결과 시험은 `results_check.js` (1~2분)다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
