@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 122 |
+| 끝난 블록 | 123 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -132,7 +132,8 @@
 | 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
 | 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
 | 509c Cross-Junction Idelchik 꼴 | 0 | 병합 | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
-| 510a 고정·가변 용량 펌프 (2P) | 2 | PR | 기준해 Q1 2.6e-10, Q2 3.6e-10; Simscape는 PC 큐 대기 |
+| 510a 고정·가변 용량 펌프 (2P) | 2 | 병합 | 기준해 Q1 2.6e-10, Q2 3.9e-10; Simscape Q1 5.0e-7, Q2 4.8e-7 (평균 꼴은 PR 237에서 고침) |
+| 510b 원심 펌프 (2P) | 1 | PR | 기준해 Q3 6.7e-10 (BDF, NDF); Simscape Q3 1.2e-6 |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -224,7 +225,16 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 510 2상 유체 기계 (밸브 작업 폴더 스레드 담당, 2026-12-23): 명세 docs/tasks/510-two-phase-machines.md, 보고서 docs/reports/510-two-phase-machines.md.
    510a 용량 펌프 2종 (two_phase_displacement_pumps.jl): IL 기계 식 + 점성 배율 + 2P 포트 대류. 포트 밀도·점성은 ũ ≤ 0으로 잘라 읽는다
    (자르지 않으면 2상 절점 시작값에서 t = 0 Newton이 수렴하지 않는다). Simscape Q1, Q2는 PC 큐 (포트 순서 추정).
-   다음 510 일: Centrifugal Pump (2P) (503e 곡선 식 + 2P 포트), Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
+   510b 원심 펌프 (two_phase_centrifugal_pump.jl, 명세 docs/tasks/510b): 503e 곡선 + ρ_A. 체적실 없는 회로는 시작 Newton 실패
+   (명세 "알려진 한계"), 시험 회로는 b에 체적실. Q3 DOPRI5는 특이 행렬이라 BDF·NDF만.
+   510a 평균 꼴 (PC simlog): ρ̄ = 1/((v_A+v_B)/2), μ̄ = (μ_A+μ_B)/2 (μ 표 = 격자점 ν/v). Simscape 2P 펌프 포트는 IL 펌프 꼴 LConn [(D) B], RConn [R C A].
+   510c 탐침 (PR 242, benchmarks/data/probe_510_*.csv, 대화 상자 probe_510_dialogs.txt): 압축기·터빈 Δh_s = ht(u_s, p_B) − ht(u_A, p_A),
+   s(u_s, p_B) = s(u_A, p_A) (물성표 엔트로피), ht = u + p v + (v ṁ/S)²/2, 출구 속도는 등엔트로피 상태의 v (터빈 1.5e-6, 압축기 7e-5).
+   압축기 축 일 = fluid_power/η_m, 터빈 = fluid_power·η_m. 보정 ṁ_c = ṁ√(T_A/T_ref)/(p_A/p_ref), ω_c = ω/√(T_A/T_ref) (기준 0.101325 MPa, 373.15 K).
+   터빈 ṁ_c = ṁ_nom √((1 − 1/r²)/(1 − 1/r_nom²)), r = p_A/p_B (두 점 확인). 용적형 압축기 ṁ = D ω η_v/v_A, η_v = 1 + c − c r^(1/n),
+   T_B = T_A r^((n−1)/n), 축 일 = 폴리트로프 일 n/(n−1) p_A v_A (r^((n−1)/n) − 1)/η_m. 압축기 해석 지도·효율은 아직 맞추지 않음.
+   포트: 압축기·용적형 LConn [A C], RConn [B R], 터빈 LConn [A R], RConn [B C]. 등엔트로피 도구는 아직 브랜치에 없음 (two_phase_turbomachines.jl 초안).
+   다음 510 일: Compressor (2P), Positive-Displacement Compressor (2P), Turbine (2P)
    (506 기체 식이 출발점, 2P는 등엔트로피 대신 물성표 h(s, p)가 필요할 수 있어 PC 탐침 먼저).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
