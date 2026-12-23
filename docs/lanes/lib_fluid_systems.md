@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 64 |
+| 끝난 블록 | 70 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -27,7 +27,7 @@
 - 504 탱크·축압기. 504: 기체 충전·스프링 축압기 (IL), Tank (IL) 끝남 (Simscape A1 2e-8, T1 1.5e-9). 504b: 기체 충전 축압기 (TL), Tank (TL) 끝남 (Simscape C1 5e-8). 504c: Tank (G-IL), Tank (G-TL) 끝남 (Simscape GL1 2e-9, GL2 6e-9).
 - 505 유체 인터페이스 5개, 물성 블록 (Predefined Properties).
 - 506 터보 기계 (압축기, 터빈, 팬, 이젝터) G, MA, 2P. 506: G 5종 끝남 (Simscape 압축기 6e-4, 이젝터 2e-6, 나머지 1e-11 이하). 506b: MA 5종 끝남 (Simscape 압축기 2.4e-4, 이젝터 1.5e-5, 나머지 1e-8 이하).
-- 507 열교환기 기본 부품 (E-NTU, Specific Dissipation, 인터페이스) → 508~ 열교환기 26개, 냉동 사이클.
+- 507 열교환기 기본 부품 6종 끝남 (docs/tasks/507-heat-exchanger-fundamentals.md) → 508~ 열교환기 26개 (기본 부품 조립), 냉동 사이클.
 
 작업 폴더 스레드가 식을 보고 묶음을 더 나누거나 합쳐도 된다. 바꾸면 이 목록을 고친다.
 
@@ -108,14 +108,18 @@
 | 502i Air Muscle Actuator (G) | 1 | 병합 | U1 3.6e-9, U2 5.0e-9 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
+| 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
 마지막 갱신: 2026-12-23, 502i Air Muscle Actuator (G) 병합, Simscape 대조 끝 (U1 3.6e-9, U2 5.0e-9).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
-506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종 병합 (docs/tasks/506b-turbomachinery-moist-air.md). 다음 순서:
-1. 507 열교환기 기본 부품 6종 (E-NTU, Specific Dissipation, 인터페이스 G·TL). 원본 6개 모두 보호 .sscp라 PC 블랙박스 탐침으로 식을 맞춘다 (보호 블록 내부를 여는 길은 쓰지 않음). E-NTU·SD 열전달 진행 중.
-2. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
+506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
+1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.
+   주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
+   표 열전달: Colburn Nu = j(Re) Re* Pr^(1/3), Nusselt Nu(Re, Pr) (Re*는 곱하는 수에만). HX (TL) 풍상 문턱은 숨은 2 μ_I S/D_h.
+2. 507 남은 것: E-NTU 벽 열용량, TL 압축성 없음 모드, SD 인터페이스 ṁ ≈ 0 근처 (탐침 안 함).
+3. 506 남은 차이: 압축기 κ 정확한 꼴, 이젝터 혼합 속도 전환 구간 (506 문서 "알려진 차이"), Turbine (MA) 응결 모델 (자료 ma_turbine_condensation.csv 있음).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
