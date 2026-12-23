@@ -5,6 +5,7 @@ import { call, watch } from './operations.js';
 import { make } from './dom.js';
 import { Layout } from './layout.js';
 import { ModelFile } from './model.js';
+import { AssemblyFile } from './assembly.js';
 import { View3D } from './view3d.js';
 import { SketchEditor } from './sketch_editor.js';
 import { CaseFile } from './case_file.js';
@@ -30,6 +31,7 @@ class App extends EventTarget {
     this.featureLabels = [];    // 작은 특징의 이름표 (결과 패널이 정한다)
     this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델
+    this.assembly = new AssemblyFile(this); // 연 조립품
     this.diagram = new DiagramFile(this); // 연 1D 케이스. 다른 파일이면 this.diagram.data가 null이다.
   }
 
@@ -79,11 +81,11 @@ class App extends EventTarget {
       this.view.setShapes(parts, keepsView);
       this.marks = conditionMarks(this);
       this.closeDiagram();
-      this.showPanels(CASE_PANELS, !shape.is_model);
+      this.showPanels(CASE_PANELS, !shape.is_model && !shape.is_assembly);
       this.showTools();
       this.select(keepCamera ? this.sameFaces(before) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
-      this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
+      this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : shape.is_assembly ? '왼쪽 "조립품"에서 부품을 더하십시오.' : notes.join('\n'));
       this.showName(path);
       this.stopShapeWatch?.();
       const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...(shape.imports ?? []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
@@ -91,6 +93,7 @@ class App extends EventTarget {
       this.tell('shape');
       this.tell('case');
       await this.model.follow(shape.is_model ? path : null);
+      await this.assembly.follow(shape.is_assembly ? path : null);
       if (parts.length && notes.length) this.notice(notes.join(' '));
     } catch (error) {
       if (turn !== this.opening) return;
@@ -127,6 +130,7 @@ class App extends EventTarget {
     this.stopShapeWatch?.();
     this.stopShapeWatch = watch([path], () => this.diagramChanged(path));
     await this.model.follow(null);
+    await this.assembly.follow(null);
     if (turn !== this.opening) return;
     this.showPanels([...CASE_PANELS, ...SHAPE_PANELS], false);
     this.showPanels(DIAGRAM_PANELS, true);
@@ -301,7 +305,7 @@ class App extends EventTarget {
   }
 
   async start() {
-    const pick = (face, event) => { if (this.guide.pick(face, event)) return; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
+    const pick = (face, event) => { if (this.guide.pick(face, event)) return; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces || this.assembly.isSecond(face)); else if (!event.shiftKey) this.select([]); };
     this.messageBox = make('p', { className: 'message' });
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
@@ -318,6 +322,7 @@ class App extends EventTarget {
     }));
     this.showLook(look);
     this.model.showPanels();
+    this.assembly.showPanels();
     this.showPanels(DIAGRAM_PANELS, false);
     if (this.opensDefaultLook) {
       this.notice('처음 모양으로 열었습니다. 바꾼 모양은 그대로 남아 있습니다.', false,

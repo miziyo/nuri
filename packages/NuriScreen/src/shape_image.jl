@@ -29,8 +29,9 @@ function shape_image(project::Project, input)
         push!(result, "note" => "그림의 번호는 faces의 label이다. 보이지 않거나 좁은 면에는 번호가 없다. 반대쪽은 view = \"opposite\"로 본다.")
     end
     warnings = String[shape["faces_note"] for shape in mesh["shapes"] if haskey(shape, "faces_note")]
-    if get(mesh, "is_model", false) && NuriOperations.step_record(project, NuriOperations.existing_file(project, input["path"]))["state"] == "old"
-        push!(warnings, "모델 파일을 고친 뒤 STEP을 다시 만들지 않았습니다. 그림은 앞의 형상입니다. model_build를 부르십시오.")
+    builder = get(mesh, "is_model", false) ? "model_build" : get(mesh, "is_assembly", false) ? "assembly_build" : ""
+    if !isempty(builder) && NuriOperations.step_record(project, NuriOperations.existing_file(project, input["path"]))["state"] == "old"
+        push!(warnings, "파일을 고친 뒤 STEP을 다시 만들지 않았습니다. 그림은 앞의 형상입니다. $(builder)를 부르십시오.")
     end
     return push!(result, "warnings" => warnings)
 end
