@@ -371,6 +371,7 @@
 - 새 패널은 `web/panels/<이름>.js` 하나와 `web/look/layout.json`의 한 줄이다. 색은 `web/look/theme.css`의 변수만 쓴다. 3D의 색도 같은 변수에서 읽는다.
 - 화면에서만 되는 일을 만들지 않는다. 모든 일은 등록된 조작으로 한다. 그래야 에이전트도 같은 일을 한다.
 - 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분)가 본다. Julia 시험에는 들어 있지 않다.
+- 3D의 보는 방향은 `view3d.js`의 `axesNow` (화면의 오른쪽, 위, 사용자 쪽 벡터)다. 가로 각과 세로 각으로 되돌리지 않는다. 그러면 위아래에서 막힌다 (2026-12-23 사용자가 회전이 막힌다고 해서 고쳤다). 사용자는 Firefox를 쓴다. 클라우드에서 Firefox로 시험하려면 conda-forge의 `firefox`, `geckodriver`와 apt의 `libegl1`, `libgl1-mesa-dri`, `xvfb`를 설치한다.
 - 답이 늦게 오는 일은 `app.target` (지금 여는 파일)과 비교하고 다르면 버린다. 지금 값에서 새 값을 만드는 고치기는 `app.case.edit`에 함수로 준다.
 - 결과가 지금 케이스의 것인지는 `runs.jl`의 `solved_content` (이름과 판정 기준을 뺀 케이스와 형상 파일의 지문)로 안다. 풀이에 쓰지 않는 키를 더하면 여기에서도 뺀다.
 - 기본 도형 (상자, 원기둥)만 있는 케이스는 아직 그리지 못한다. 면 번호가 없기 때문이다.
