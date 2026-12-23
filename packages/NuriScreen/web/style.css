@@ -1,0 +1,111 @@
+/* 화면의 뼈대. 색, 글자, 간격은 모두 look/theme.css의 변수를 쓴다. 패널의 자리는 layout.js가 정한다. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; overflow: hidden;
+  font: var(--font-size)/1.45 var(--font-family); color: var(--text); background: var(--background);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, input, textarea { border: 1px solid var(--line); border-radius: var(--corner); background: var(--panel); }
+button { padding: calc(var(--space) * .4) calc(var(--space) * 1.1); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"], button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+input, select, textarea { padding: calc(var(--space) * .4) calc(var(--space) * .75); min-width: 0; }
+input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 1.1em; height: 1.1em; }
+input[type="color"] { padding: 2px; width: 2.6em; height: 2em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+.weak { color: var(--text-weak); }
+.warning { color: var(--warning); }
+
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space);
+  padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.bar h1 { flex: 1 1 10em; font-size: 1.1em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools { display: flex; flex-wrap: wrap; gap: calc(var(--space) * .5); }
+.tools .gap { width: var(--space); }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border-bottom: 1px solid var(--line); }
+
+.frame {
+  flex: 1; min-height: 0; position: relative; display: grid;
+  grid-template: "top top top" auto "left view right" minmax(0, 1fr) "bottom bottom bottom" auto / auto minmax(0, 1fr) auto;
+}
+.view { grid-area: view; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: linear-gradient(var(--view-top), var(--view-bottom)); }
+.view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.view .message { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; pointer-events: none; }
+.view .label { position: absolute; left: 0; top: 0; padding: 0 .5em; border-radius: var(--corner); background: var(--panel); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; font-size: .9em; }
+.view .label.behind { opacity: .65; border-style: dashed; }
+.view .label.behind::after { content: " (뒤쪽)"; }
+.view .axes { position: absolute; left: var(--space); bottom: var(--space); width: 72px; height: 72px; pointer-events: none; font-size: 12px; }
+
+.area { position: relative; display: flex; min-width: 0; min-height: 0; background: var(--panel); }
+.area.empty { display: none; }
+.area[data-area="left"], .area[data-area="right"] { flex-direction: column; width: var(--area-size); }
+.area[data-area="top"], .area[data-area="bottom"] { height: var(--area-size); }
+.area[data-area="left"] { grid-area: left; border-right: 1px solid var(--line); }
+.area[data-area="right"] { grid-area: right; border-left: 1px solid var(--line); }
+.area[data-area="top"] { grid-area: top; border-bottom: 1px solid var(--line); }
+.area[data-area="bottom"] { grid-area: bottom; border-top: 1px solid var(--line); }
+
+.grip { position: absolute; z-index: 3; touch-action: none; }
+.grip:hover, .grip.moving, .grip:focus-visible { background: var(--accent); opacity: .5; }
+.area > .grip { inset: 0; }
+.area[data-area="left"] > .grip { left: auto; right: -4px; width: 7px; cursor: ew-resize; }
+.area[data-area="right"] > .grip { right: auto; left: -4px; width: 7px; cursor: ew-resize; }
+.area[data-area="top"] > .grip { top: auto; bottom: -4px; height: 7px; cursor: ns-resize; }
+.area[data-area="bottom"] > .grip { bottom: auto; top: -4px; height: 7px; cursor: ns-resize; }
+
+.panel { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--panel); }
+.panel.sized { flex: 0 1 var(--panel-size); }
+.panel + .panel { border-top: 1px solid var(--line); }
+.area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-top: 0; border-left: 1px solid var(--line); }
+.panel > header { display: flex; align-items: center; gap: var(--space); padding: calc(var(--space) * .4) var(--space); background: var(--panel-title); border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; user-select: none; }
+.panel > header h2 { flex: 1; font-size: 1em; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel > header button { padding: 0 calc(var(--space) * .75); border-color: transparent; background: none; }
+.panel > .body { flex: 1; min-height: 0; overflow: auto; padding: var(--space); display: flex; flex-direction: column; gap: var(--space); }
+.panel > .grip { left: 0; right: 0; bottom: -4px; height: 7px; cursor: ns-resize; }
+.area[data-area="top"] > .panel > .grip, .area[data-area="bottom"] > .panel > .grip { left: auto; right: -4px; top: 0; bottom: 0; width: 7px; height: auto; cursor: ew-resize; }
+.panel.last > .grip { display: none; }
+.panel.floating { position: absolute; z-index: 5; border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 6px 20px rgb(0 0 0 / .22); overflow: hidden; }
+.panel.floating > .grip { display: block; left: auto; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.panel.floating > .grip::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border: solid var(--text-weak); border-width: 0 2px 2px 0; }
+.panel.moving { opacity: .6; }
+.drop-mark { position: absolute; z-index: 9; pointer-events: none; background: var(--accent); opacity: .35; border-radius: var(--corner); }
+
+.list { list-style: none; display: flex; flex-direction: column; }
+.list button { width: 100%; display: flex; gap: var(--space); align-items: baseline; text-align: left; border-color: transparent; background: none; }
+.list button span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.list button > .weak { margin-left: auto; white-space: nowrap; }
+.list button small { display: block; }
+.list button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.list button[aria-pressed="true"] .weak { color: inherit; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space) * .75); }
+.row.tight { flex-wrap: nowrap; }
+.row.tight button { padding-inline: calc(var(--space) * .6); }
+.row > .grow { flex: 1 1 8em; min-width: 0; }
+.group { display: flex; flex-direction: column; gap: calc(var(--space) * .75); padding-bottom: var(--space); border-bottom: 1px solid var(--line); }
+.group:last-child { border-bottom: 0; }
+.group h3 { font-size: 1em; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space); }
+.facts dt { color: var(--text-weak); }
+.facts dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+textarea { width: 100%; min-height: 7em; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
+
+/* 휴대폰: 3D 보기를 위에 두고 패널을 아래로 늘어놓는다. 저장한 배치는 바꾸지 않는다. */
+@media (max-width: 760px) {
+  body { overflow: auto; height: auto; }
+  .frame { display: flex; flex-direction: column; flex: none; }
+  .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
+  .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+  .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
+  .panel, .panel.sized { flex: none; }
+  .panel > .body { max-height: 60vh; }
+  .panel > header { cursor: default; touch-action: auto; }
+  .grip, .panel.floating > .grip { display: none; }
+  .area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-left: 0; border-top: 1px solid var(--line); }
+  button { min-height: 40px; }
+}

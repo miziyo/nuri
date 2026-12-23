@@ -1,0 +1,23 @@
+name = "NuriScreen"
+uuid = "c3b1f6a2-7d4e-4c58-9e0b-5a2f8d61e947"
+version = "0.1.0"
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
+NuriOperations = "7c0d3f1e-52b8-4e0a-9a67-1f8b6c2d4e35"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+Sockets = "6462fe0b-24de-5631-8697-dd941f90decc"
+
+[sources]
+NuriGeometry = {path = "../NuriGeometry"}
+NuriOperations = {path = "../NuriOperations"}
+
+[compat]
+julia = "1.12"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
