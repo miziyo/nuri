@@ -204,6 +204,27 @@ end
         @test_throws ArgumentError NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}("stress_refinement" => "yes"))
     end
 
+    @testset "재료가 조금만 든 요소의 응력은 이웃 요소에서 잰다" begin
+        # 안쪽을 둥글린 L자 (두께 12, 반지름 8 mm). h = 6 mm면 둥글기의 끝 (x = 18~20 mm)이 재료가 거의 없는 요소에 든다.
+        corner = ShapeDifference(Box((0.016, 0.016, 0.006), (0.008, 0.008, 0.012)), Cylinder((0.02, 0.02, 0.006), (0.0, 0.0, 1.0), 0.008, 0.024))
+        bracket = ShapeUnion([Box((0.06, 0.006, 0.006), (0.12, 0.012, 0.012)), Box((0.006, 0.03, 0.006), (0.012, 0.06, 0.012)), corner])
+        mesh = solid_mesh(bracket, 0.006)
+        sources = NuriSolid3D.stress_source_elements(mesh)
+        fraction(position) = mesh.volume_fraction[mesh.active_elements[position]]
+        @test !isempty(sources)
+        @test all(position -> fraction(position) < 0.1, keys(sources))
+        @test all(position -> fraction(position) >= 0.1, Iterators.flatten(values(sources)))
+        problem_for(mesh) = SolidProblem(mesh, LinearElastic(200e9, 0.3); supports=[FixedSupport(plane(mesh, 1, 0.0), [1, 2, 3], (0.0, 0.0, 0.0))],
+                                         loads=[surface_load_from_force(plane(mesh, 1, 0.12), (0.0, -100.0, 0.0))])
+        _, refinement = solve_stress_refined(problem_for, mesh)
+        @test refinement.status == :converged
+        # 처음 격자의 값도 크게 벗어나지 않는다 (고치기 전에는 세 배가 넘었다).
+        @test refinement.steps[1].stress_pa ≈ refinement.steps[end].stress_pa rtol = 0.15
+        # 이웃이 모두 재료가 적으면 그 요소에서 그대로 잰다.
+        sheet = solid_mesh(Box((0.05, 0.05, 0.0002), (0.1, 0.1, 0.0004)), 0.01)
+        @test isempty(NuriSolid3D.stress_source_elements(sheet))
+    end
+
     @testset "케이스 파일: 한쪽을 고정한 계단 모양 판 (CalculiX)" begin
         root = joinpath(@__DIR__, "..", "..", "..")
         case = NuriCore.load_case(joinpath(root, "examples", "solid3d", "stepped_plate_pull.toml"))

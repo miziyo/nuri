@@ -2,7 +2,7 @@
 
 julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "0a83743e0fbd6e7e24f4f6d94180bc9b98ddccb8"
+project_hash = "84895a47c5ac278d1ff213e95a1bb7aea3c460fd"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -51,9 +51,15 @@ uuid = "d6f4376e-aef5-505a-96c1-9c027394607a"
 version = "1.11.0"
 
 [[deps.Nuri]]
-deps = ["LinearAlgebra", "NuriCore", "NuriCoupling3D", "NuriCrash", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat", "NuriHeat3D", "NuriMultibody", "NuriNetwork", "NuriODE", "NuriSolid3D", "NuriSystem", "Printf", "Random", "SparseArrays", "Test"]
+deps = ["LinearAlgebra", "NuriCAD", "NuriCore", "NuriCoupling3D", "NuriCrash", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat", "NuriHeat3D", "NuriMultibody", "NuriNetwork", "NuriODE", "NuriOperations", "NuriSolid3D", "NuriSystem", "Printf", "Random", "SparseArrays", "Test"]
 path = "."
 uuid = "ca642944-703a-46bb-90a8-bd859336be83"
+version = "0.1.0"
+
+[[deps.NuriCAD]]
+deps = ["NuriGeometry", "TOML"]
+path = "packages/NuriCAD"
+uuid = "4b923922-50a9-4338-9d0f-95fa2a4433e7"
 version = "0.1.0"
 
 [[deps.NuriCore]]
@@ -120,6 +126,12 @@ version = "0.1.0"
 deps = ["NuriCore", "SparseArrays"]
 path = "packages/NuriODE"
 uuid = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
+version = "0.1.0"
+
+[[deps.NuriOperations]]
+deps = ["Dates", "LinearAlgebra", "NuriCAD", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriHeat3D", "NuriNetwork", "NuriSolid3D", "NuriSystem", "Random", "SHA", "TOML"]
+path = "packages/NuriOperations"
+uuid = "7c0d3f1e-52b8-4e0a-9a67-1f8b6c2d4e35"
 version = "0.1.0"
 
 [[deps.NuriSolid3D]]

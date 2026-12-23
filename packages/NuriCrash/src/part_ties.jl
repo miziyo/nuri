@@ -3,6 +3,9 @@
 # 맞닿은 것으로 보는 여유 거리 / 작은 쪽 요소 크기. 굽은 면의 격자는 서로 이만큼 어긋날 수 있다.
 const TIE_SEARCH_RATIO = 0.05
 
+# 처음부터 벽에 닿은 것으로 보는 높이 / 요소 크기
+const WALL_TOUCH_RATIO = 0.1
+
 # 부품의 바깥 표면 (사면체는 한 번만 쓰인 면, 셸은 요소 전체)의 삼각형. 절점 번호는 부품 안의 번호다.
 function surface_triangles(mesh::CrashMesh)
     triangles = NTuple{3, Int}[]
@@ -70,16 +73,23 @@ tie_reach(first_part::CrashPart, second_part::CrashPart) =
     TIE_SEARCH_RATIO * min(first_part.element_size_m, second_part.element_size_m)
 
 """
-    find_tie(parts, offsets, a, b, mass_nodes) -> PartTie
+    find_tie(parts, offsets, a, b, mass_nodes, has_wall) -> PartTie
 
 부품 a와 b가 맞닿은 자리를 찾는다. 요소가 작은 쪽의 절점을 큰 쪽의 면에 붙인다.
 찾는 거리는 t_a/2 + t_b/2 + $(TIE_SEARCH_RATIO) h다. 단 질량에 묶인 절점은 이미 강체이므로 뺀다.
+처음부터 벽에 닿은 절점 (z ≤ $(WALL_TOUCH_RATIO) h)도 뺀다. 붙인 절점은 벽이 받칠 수 없어서, 앞 끝까지 붙이면 그 판의 끝이 받쳐지지 않는다.
 """
-function find_tie(parts::Vector{CrashPart}, offsets, a::Integer, b::Integer, mass_nodes=Int[])
+function find_tie(parts::Vector{CrashPart}, offsets, a::Integer, b::Integer, mass_nodes=Int[], has_wall::Bool=false)
     main, secondary = parts[a].element_size_m >= parts[b].element_size_m ? (a, b) : (b, a)
     reach_m = tie_reach(parts[a], parts[b])
     nodes = offsets[secondary] .+ touching_nodes(parts[secondary].mesh, parts[main].mesh, reach_m)
     nodes = setdiff(nodes, mass_nodes)
+    if has_wall
+        heights_m = parts[secondary].mesh.nodes_m[3, :]
+        above_wall = filter(node -> heights_m[node - offsets[secondary]] > WALL_TOUCH_RATIO * parts[secondary].element_size_m, nodes)
+        # 판 전체가 벽에 누워 있으면 뺄 수 없다. 이때는 상대 부품이 벽과 이 판 사이의 힘을 받는다.
+        nodes = length(above_wall) >= 3 ? above_wall : nodes
+    end
     if length(nodes) < 3
         throw(ArgumentError("parts $(repr(parts[a].name)) and $(repr(parts[b].name)) do not touch: only $(length(nodes)) nodes are within $(reach_m) m"))
     end
