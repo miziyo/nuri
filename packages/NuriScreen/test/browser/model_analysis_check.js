@@ -135,6 +135,12 @@ async function main() {
       await conditions.getByText('이 형상에 없는 면에 조건이 있습니다: rib1.end').waitFor();
       assert.equal(await results.getByRole('button', { name: /풀기$/ }).isDisabled(), true);
     });
+    await step('이름만 같은 .stp는 모델이 만든 파일로 보지 않는다', async () => {
+      fs.copyFileSync(path.join(project, 'bar.step'), path.join(project, 'bar.stp'));
+      await page.evaluate(() => window.nuri.open('bar.stp'));
+      await files.getByRole('button', { name: '이 부품 고치기' }).waitFor();
+      assert.equal(await files.getByRole('button', { name: 'CAD 모델 고치기' }).count(), 0);
+    });
     assert.deepEqual(problems, []);
     console.log('CAD에서 해석으로 가는 시험을 모두 통과했습니다.');
   } catch (error) {

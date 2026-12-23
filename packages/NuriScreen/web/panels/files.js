@@ -57,7 +57,7 @@ export function show(body, app) {
     try {
       const { files } = await call('file_list', { kind: 'model', search: beside });
       if (shape !== app.shape) return;
-      if (files.some((file) => file.path === beside)) {
+      if (step.endsWith('.step') && files.some((file) => file.path === beside)) { // 모델은 늘 <이름>.step에 쓴다. 이름이 같은 .stp는 그 모델이 만든 파일이 아니다.
         opened.append(make('button', { type: 'button', textContent: 'CAD 모델 고치기', title: `${beside}을 엽니다. 형상을 고치면 이 해석에도 새 형상이 쓰입니다.`, onclick: () => app.open(beside) }));
       } else if (shape.path === step) {
         opened.append(make('button', { type: 'button', textContent: '이 부품 고치기', title: '원본은 그대로 두고, 고치는 CAD 모델을 옆에 만듭니다.', onclick: () => app.model.createFrom(step) }));
