@@ -225,4 +225,17 @@ end
         @test abs(result.events[1].time_s - 0.5) <= 1e-3
         @test result.events[2].time_s ≈ 0.5 + sqrt(2e-3) atol=1e-7
     end
+
+    # x' = ∓1: 0에서 떨어지거나 커지는 감시 함수의 사건 시각은 출발 시각이다.
+    for method in (DormandPrince(), BDF(), NDF()), direction in (-1, 1)
+        function leaving_rhs!(dx, x, t)
+            dx[1] = direction
+            return nothing
+        end
+        leaving_guards!(g, x, t) = (g[1] = NuriODE.before_crossing(x[1], direction); nothing)
+        events = StateEvents(leaving_guards!, [direction]; terminal=[false])
+        result = solve_events(EventProblem(ODEProblem(leaving_rhs!, [0.0], (0.0, 1.0)), events), method)
+        @test length(result.events) == 1
+        @test result.events[1].time_s <= 1e-12
+    end
 end

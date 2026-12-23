@@ -84,6 +84,8 @@ function locate_event!(integrator, index, left_s, right_s)
         # 보간의 반올림이 0에서 출발한 값의 부호를 바꾸지 않게 걸음 왼쪽 끝의 값을 쓴다.
         left_value = integrator.g_left[index]
     end
+    # Illinois 법의 가중치가 `before_crossing`의 값을 0으로 만들 수 있으므로 왼쪽의 부호를 따로 둔다.
+    left_positive = left_value > 0
     updated_side = 0
     for iteration in 1:200
         if right_s - left_s <= 4 * eps(right_s)
@@ -97,7 +99,7 @@ function locate_event!(integrator, index, left_s, right_s)
         probe_guards!(integrator, integrator.g_probe, t)
         value = integrator.g_probe[index]
         # Illinois 법은 같은 끝점이 연속으로 남으면 그 함수값만 절반으로 줄인다.
-        if (value > 0) == (left_value > 0)
+        if (value > 0) == left_positive
             left_s = t
             left_value = value
             if updated_side == 1
