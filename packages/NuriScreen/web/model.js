@@ -127,7 +127,7 @@ export class ModelFile {
     this.building = null;
     this.read = { ...this.read, step: { ...this.read.step, state: problem ? 'old' : 'current' } };
     this.tell();
-    if (!problem) await this.app.open(path, true);
+    if (!problem && this.app.target === path) await this.app.open(path, true); // 다른 파일을 여는 중이면 그대로 둔다.
   }
 
   // 고치는 조작 하나를 부르고 다시 읽는다. 성공하면 true.

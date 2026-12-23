@@ -27,6 +27,7 @@ void main() {
   color = vec4(base * light, 1.);
 }`;
 
+const ARROW_LENGTH = 60; // 화면을 보는 방향에 수직일 때의 길이 (px)
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const moved = (point, direction, amount) => point.map((value, axis) => value + direction[axis] * amount);
 export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
@@ -54,7 +55,9 @@ export class View3D {
     this.axes = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.axes.setAttribute('class', 'axes');
     this.axes.setAttribute('viewBox', '-36 -36 72 72');
-    container.append(this.canvas, this.axes);
+    this.arrows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.arrows.setAttribute('class', 'arrows');
+    container.append(this.canvas, this.arrows, this.axes);
     this.prepare();
     this.listen();
     this.sizes = new ResizeObserver(() => this.redraw());
@@ -205,15 +208,22 @@ export class View3D {
     this.redraw();
   }
 
-  // labels: [{ point: [x, y, z] (m), text, direction: 평면의 바깥 방향 (있을 때) }]. 뒤를 보는 평면의 이름표는 흐리게 보인다.
+  // labels: [{ point: [x, y, z] (m), text, direction: 평면의 바깥 방향, arrow: 힘의 방향 (단위 벡터), color: CSS 이름 }]. 뒤의 셋은 있을 때만 적는다.
+  // 뒤를 보는 평면의 이름표는 흐리게 보인다. 화살표는 미는 힘이면 바깥에서 면으로, 당기는 힘이면 면에서 바깥으로 그린다. text가 비면 화살표만 그린다.
   setLabels(labels) {
-    this.labels.forEach((label) => label.element.remove());
-    this.labels = labels.map(({ point, text, direction }) => {
+    this.labels.forEach((label) => [label.element, label.line].forEach((element) => element?.remove()));
+    this.labels = labels.map((label) => {
       const element = document.createElement('div');
       element.className = 'label';
-      element.textContent = text;
+      element.textContent = label.text;
       this.container.append(element);
-      return { point, element, direction };
+      let line;
+      if (label.arrow) {
+        line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        line.style.stroke = `var(${label.color})`;
+        this.arrows.append(line);
+      }
+      return { ...label, element, line };
     });
     this.redraw();
   }
@@ -288,11 +298,24 @@ export class View3D {
   }
 
   placeLabels() {
-    const { back } = this.axesNow();
-    for (const { point, element, direction } of this.labels) {
-      element.classList.toggle('behind', Boolean(direction) && dot(direction, back) < 0);
-      const [x, y] = this.project(point);
-      element.hidden = x < 0 || y < 0 || x > this.width || y > this.height;
+    const { right, up, back } = this.axesNow();
+    for (const { point, element, direction, arrow, line, text } of this.labels) {
+      const isBehind = Boolean(direction) && dot(direction, back) < 0;
+      element.classList.toggle('behind', isBehind);
+      let [x, y] = this.project(point);
+      const isOutside = x < 0 || y < 0 || x > this.width || y > this.height;
+      element.hidden = isOutside || !text;
+      if (line) {
+        const [across, down] = [dot(right, arrow) * ARROW_LENGTH, -dot(up, arrow) * ARROW_LENGTH], length = Math.hypot(across, down) || 1;
+        const pushes = Boolean(direction) && dot(direction, arrow) < 0;
+        const tip = pushes ? [x, y] : [x + across, y + down], tail = pushes ? [x - across, y - down] : [x, y];
+        const head = Math.min(9, length / 2), [ux, uy] = [across / length * head, down / length * head];
+        line.setAttribute('d', `M${tail} L${tip} M${tip[0] - ux - uy / 2},${tip[1] - uy + ux / 2} L${tip} L${tip[0] - ux + uy / 2},${tip[1] - uy - ux / 2}`);
+        line.classList.toggle('behind', isBehind);
+        line.style.display = isOutside ? 'none' : '';
+        const far = pushes ? tail : tip, beyond = pushes ? -14 : 14;
+        [x, y] = [far[0] + across / length * beyond, far[1] + down / length * beyond];
+      }
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     }
   }
