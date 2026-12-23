@@ -18,8 +18,8 @@
   --face: #b9c3cc; /* 면 */
   --face-hover: #8fb9d0; /* 가리킨 면 */
   --face-selected: #f0941f; /* 고른 면 */
-  --face-fixed: #5b8fd6; /* 고정한 면, 온도를 정한 면 */
-  --face-load: #d65b7a; /* 하중을 준 면, 열이 들어오는 면 */
+  --face-fixed: #5b8fd6; /* 고정한 면, 온도를 정한 면, 유체가 나가는 면 */
+  --face-load: #d65b7a; /* 하중을 준 면, 열이나 유체가 들어오는 면 */
   --face-cooled: #35a39b; /* 공기나 물로 식는 면 */
   --result-1: #26408b; /* 결과 색: 막대의 처음 */
   --result-2: #3f8fc4; /* 결과 색: 막대의 1/4 */

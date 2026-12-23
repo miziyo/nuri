@@ -4,7 +4,7 @@ import { call } from '../operations.js';
 import { make, refill, short } from '../dom.js';
 
 const UNITS = { m: ['mm', 1e-3], Pa: ['MPa', 1e6] };
-const CHOICE_TEXTS = { on: '켬', off: '끔' };
+const CHOICE_TEXTS = { on: '켬', off: '끔', uniform: '고르게', developed: '발달한 층류', octree: '자리마다 다른 칸', steady: '멈춘 흐름 (정상)', transient: '시간에 따라 바뀜', quick: 'QUICK', central: '중심 차분' };
 const exact = (value) => Number(value.toPrecision(12));
 
 export function show(body, app) {

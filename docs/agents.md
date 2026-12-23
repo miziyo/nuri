@@ -63,19 +63,21 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `shape_inspect` | STEP, STL, 케이스의 형상: 크기, 부피, 면 | 없음 |
 | `feature_describe` | CAD 모델에 쓸 수 있는 작업과 예제 (`docs/cad.md`) | 없음 |
 | `model_create`, `parameter_set`, `feature_set`, `feature_remove` | CAD 모델을 쓰고, 치수와 작업을 고친다 | 모델 파일 |
+| `feature_switch`, `feature_move`, `model_rewind` | CAD 작업을 끄고 켜고, 차례를 바꾸고, 고른 작업까지만 만든다 | 모델 파일 |
 | `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
 | `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
-| `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
+| `case_create`, `case_edit`, `case_undo`, `case_redo` | 케이스 파일을 쓰고, 고치고, 되돌리고, 다시 한다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
 | `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도, 열전도율, 비열과 출처 | 없음 |
+| `fluid_list` | 유체 표: 밀도, 동점성 계수, 열전도율, 비열과 출처 | 없음 |
 | `case_settings` | 자동으로 둘 수 있는 설정: 툴이 고른 값, 이유, 사용자가 정했는지 | 없음 |
 | `case_history` | 케이스를 누가 언제 어떻게 고쳤는지 | 없음 |
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태. `run_list`에 `path`를 주면 지금 내용을 푼 것인지 (`is_current`)도 준다 | 없음 |
 | `result_read` | 결과: 판정 (`judgement`), 믿을 근거 (`checks`), 값, 경고 | 없음 |
-| `result_field` | 화면에 그릴 표면의 값 (응력과 변위, 온도, 진동 모양). 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
+| `result_field` | 화면에 그릴 표면의 값 (응력과 변위, 온도, 진동 모양, 관 속 흐름의 3D 표본). 숫자가 필요하면 `result_read`를 쓴다 | 없음 |
 | `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
 | `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
 | `file_watch`, `shape_mesh` | 화면이 쓰는 조작: 파일이 바뀌기를 기다리고, 형상을 삼각형으로 바꾼다 | 없음 (`.nuri/view/`에 사본) |
@@ -129,7 +131,7 @@ nuri.jl ui edit --undo
 ```
 
 - 여러 에이전트가 함께 고쳐도 된다. 고치는 동안 다른 조작을 막는다 (`.nuri/change.lock`). 같은 내용을 읽고 함께 고치면 하나만 되고 나머지는 `conflict`를 받는다.
-- 고치기 전의 내용은 `.nuri/history/`에 남는다 (케이스마다 200개까지). `case_undo`가 하나씩 되돌린다. 마지막 고치기 뒤에 다른 프로그램이 파일을 바꿨으면 되돌리지 않는다.
+- 고치기 전의 내용은 `.nuri/history/`에 남는다 (케이스마다 200개까지). `case_undo`가 하나씩 되돌리고 `case_redo`가 다시 한다. 되돌린 뒤 새로 고치면 다시 할 것은 없어진다. 마지막 고치기 뒤에 다른 프로그램이 파일을 바꿨으면 되돌리지 않는다.
 
 ## 케이스 검사
 
