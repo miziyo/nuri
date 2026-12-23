@@ -21,7 +21,7 @@ const STILL_DIFFERENT = Dict(
     "Simscape Foundation" => ["Absolute Reference (2P)"],
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "D Flip-Flop",
         "Passive Harmonic Filter (Three-Phase)"],
-    "Simscape Fluids" => ["Spool Orifice Flow Force (IL)", "3-Zone Pipe (2P)"],
+    "Simscape Fluids" => ["3-Zone Pipe (2P)"],
     "Simscape Driveline" => ["Transmission"])
 
 # 재고표의 벤치마크 이름으로는 찾지 못하지만 Simscape와 맞은 기록이 있는 블록 → 그 기록의 이름 앞부분 (docs/problems/176).

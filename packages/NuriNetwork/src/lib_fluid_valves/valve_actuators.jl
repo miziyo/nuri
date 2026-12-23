@@ -11,7 +11,7 @@
     F = −ṁ²/(ρ(p_A) S) cos α ε
     α = 0.3663 + 0.8373 (1 − exp(−h/(1.848 c)))
 
-S는 Spool Orifice (IL)와 같은 면적 (`spool_orifice_area`), h = ε (u − u_closed)를 [0, h_max]로 자른 열림,
+S는 Spool Orifice (IL)와 같은 면적 (`spool_orifice_area`), h는 ε (u − u_closed)를 [0, h_max]로 매끈하게 자른 열림,
 c는 반지름 틈새, ε = ±1은 열림 방향이다. 양의 힘은 오리피스를 닫는 쪽이다.
 """
 struct SpoolOrificeFlowForceIL <: Component
@@ -52,12 +52,13 @@ end
 """
     spool_force_opening(orifice, position_m)
 
-분류 각에 쓰는 열림 h [m]이다. h = ε (u − u_closed)를 [0, h_max]로 자른다 (둥근 구멍은 h_max = d).
+분류 각에 쓰는 열림 h [m]이다. h = ε (u − u_closed)를 면적과 같은 식으로 [0, h_max]에 매끈하게 자른다
+(둥근 구멍은 h_max = d, PC Simscape 비교, 작업 176).
 """
 function spool_force_opening(orifice::SpoolOrificeIL, position_m)
     opening_m = orifice.orientation * (position_m - orifice.closed_position_m)
     largest_m = orifice.round_holes ? orifice.hole_diameter_m : orifice.maximum_opening_m
-    return min(max(opening_m, 0.0), largest_m)
+    return largest_m * smoothed_opening_fraction(opening_m / largest_m, orifice.smoothing_factor)
 end
 
 @inline function component_outputs!(y, component::SpoolOrificeFlowForceIL, view, point, mode)
