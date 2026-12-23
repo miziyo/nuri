@@ -113,8 +113,8 @@ function wall_patch(simulation::AbstractInternalFlow, solved, piece)
     wall_slope = ntuple(3) do d
         wall === nothing ? 0.0 : sum(weight * wall_velocity(wall, face_center(slopes[d].lookup.grid, cell, d))[d] for (cell, weight) in slopes[d].weights; init=0.0)
     end
-    pressure_values = [pressure.lookup.pressure_index(cell) => weight for (cell, weight) in pressure.weights]
-    velocity_values = ntuple(d -> [slopes[d].lookup.velocity_index(cell, d) => weight for (cell, weight) in slopes[d].weights], 3)
+    pressure_values = [pressure_index(pressure.lookup, cell) => weight for (cell, weight) in pressure.weights]
+    velocity_values = ntuple(d -> [velocity_index(slopes[d].lookup, cell, d) => weight for (cell, weight) in slopes[d].weights], 3)
     return WallPatch{value_index_type(simulation)}(center, area_vector, area, wall_slope, pressure_values, velocity_values)
 end
 
@@ -125,9 +125,9 @@ in_reach(height, distance, margin, h) = distance > 0 && height > 0 && abs(height
 function fit_slope(lookup, center, frame, d::Integer)
     grid = lookup.grid
     return fit_weights(grid, center, frame, grid.h, :slope) do cell
-        lookup.has_velocity(cell, d) || return nothing
+        has_velocity(lookup, cell, d) || return nothing
         position = face_center(grid, cell, d)
-        distance = lookup.distance(cell, d)
+        distance = patch_distance(lookup, cell, d)
         in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * grid.h, grid.h) ? (position, distance) : nothing
     end
 end
@@ -136,9 +136,9 @@ end
 function fit_pressure(lookup, center, frame)
     grid = lookup.grid
     return fit_weights(grid, center, frame, grid.h, :value) do cell
-        lookup.has_pressure(cell) || return nothing
+        has_pressure(lookup, cell) || return nothing
         position = cell_center(grid, cell)
-        distance = sum(lookup.distance(cell, d) + lookup.distance(cell + unit_offset(d), d) for d in 1:3) / 6
+        distance = sum(patch_distance(lookup, cell, d) + patch_distance(lookup, cell + unit_offset(d), d) for d in 1:3) / 6
         in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * grid.h, grid.h) ? (position, distance) : nothing
     end
 end
@@ -147,25 +147,36 @@ const EXACT_FIT_ERROR = 1e-6
 
 # 처음으로 점이 넉넉한 (1차식을 정확히 재는) 격자의 맞춤. 없으면 오차가 가장 작은 것.
 function best_fit(fit, lookups)
-    best = nothing
-    for lookup in lookups
-        weights, fit_error = fit(lookup)
-        if best === nothing || fit_error < best.fit_error
-            best = (lookup=lookup, weights=weights, fit_error=fit_error)
-        end
-        if best.fit_error < EXACT_FIT_ERROR
+    best_lookup = first(lookups)
+    best_weights, smallest_error = fit(best_lookup)
+    for lookup in Iterators.drop(lookups, 1)
+        if smallest_error < EXACT_FIT_ERROR
             break
         end
+        weights, fit_error = fit(lookup)
+        if fit_error < smallest_error
+            best_lookup, best_weights, smallest_error = lookup, weights, fit_error
+        end
     end
-    return best
+    return (lookup=best_lookup, weights=best_weights)
 end
 
-# 벽 조각이 읽을 격자들. 먼저 쓸 것부터 적는다. 격자마다 벽까지의 거리, 풀이 값이 있는지, 값의 번호를 준다.
-function patch_lookups(simulation::InternalFlowSimulation, solved, center)
-    active = simulation.poisson.levels[1].inverse_diagonal
-    return ((grid=simulation.grid, distance=(cell, d) -> simulation.cuts.distance[cell, d], has_velocity=(cell, d) -> cell in solved[d],
-             has_pressure=cell -> active[cell] != 0, velocity_index=(cell, d) -> cell, pressure_index=identity),)
+# 벽 조각이 읽는 격자. 벽까지의 거리 (`patch_distance`), 풀이 값이 있는지, 값의 번호를 준다.
+# 함수를 담은 묶음이 아니라 구조체로 둔다. 함수를 담으면 Julia가 번역하는 데 20초 가까이 쓴다.
+struct UniformLookup{S <: InternalFlowSimulation}
+    simulation::S
+    solved::NTuple{3, Set{CartesianIndex{3}}}
+    grid::StaggeredGrid
 end
+
+patch_distance(lookup::UniformLookup, cell, d::Integer) = lookup.simulation.cuts.distance[cell, d]
+has_velocity(lookup::UniformLookup, cell, d::Integer) = cell in lookup.solved[d]
+has_pressure(lookup::UniformLookup, cell) = lookup.simulation.poisson.levels[1].inverse_diagonal[cell] != 0
+velocity_index(::UniformLookup, cell, ::Integer) = cell
+pressure_index(::UniformLookup, cell) = cell
+
+# 읽을 격자들. 먼저 쓸 것부터 적는다.
+patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLookup(simulation, solved, simulation.grid)]
 
 # 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 y³을 뺀 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
 # `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다.
