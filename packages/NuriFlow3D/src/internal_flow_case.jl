@@ -18,7 +18,7 @@ const SMALLEST_STEPS_PER_PERIOD = 100
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
-    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat) -> FlowCaseResult
+    run_flow3d_internal(params; base_directory=".", log=DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false) -> FlowCaseResult
 
 형상 안쪽을 흐르는 유동 (관, 밸브, 매니폴드). 정상 흐름과 시간에 따라 변하는 흐름을 푼다. 표:
 
@@ -53,9 +53,11 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 온도를 풀면 포트의 온도 (`<이름>_temperature_K`, 유량으로 평균), `[[heat]]` 벽에서 유체로 들어간 열 (`<이름>_heat_W`)과
 벽 온도 (`<이름>_temperature_mean_K`, `_min_K`, `_max_K`), 열의 균형 (`heat_balance_W`, 0에 가까워야 한다)을 더한다.
 `solve_heat(simulation, settings)`는 온도를 푸는 함수다 (`HeatSolution`을 돌려준다). 고체와 이어 풀 때 바꾼다.
+`adjustable_inflow`이면 `solve_heat` 안에서 유입 포트의 유량을 `set_port!`으로 바꾸고 흐름을 다시 풀 수 있다. 1D 회로와 이어 풀 때 쓴다.
+다시 풀 때의 한계 (`end_time`, `steady_tolerance`, `cfl`, `monitor`)는 `settings.limits`에, 처음 흐름이 정상에 닿았는지는 `settings.steady`에 있다. 보고값은 마지막 흐름의 값이다.
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
-                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat)
+                             log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
     check_internal_flow_tables(params)
     fluid = params["fluid"]
     nu = Float64(fluid["viscosity"])
@@ -65,7 +67,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     end
     shape = shape_from_table(params["geometry"]; base_directory=base_directory, log=log)
     catalog = boundary_faces(shape)
-    ports = FlowPort[port_from_table(catalog, entry, index, nu, density, log) for (index, entry) in enumerate(get(params, "port", Any[]))]
+    ports = FlowPort[port_from_table(catalog, entry, index, nu, density, log; adjustable=adjustable_inflow) for (index, entry) in enumerate(get(params, "port", Any[]))]
     if !allunique(port.name for port in ports)
         throw(ArgumentError("port names must be different, got $([port.name for port in ports])"))
     end
@@ -141,6 +143,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     report_table = get(params, "report", Dict{String, Any}())
     forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
     recorder = transient ? InternalFlowRecorder(forces) : nothing
+    limits = nothing
     if transient
         largest_step = period > 0 ? period / SMALLEST_STEPS_PER_PERIOD : Inf
         status = run_internal_transient!(simulation; end_time=Float64(end_time), recorder=recorder, largest_step=largest_step, monitor=monitor)
@@ -163,6 +166,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if octree !== nothing
         push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
     end
+    # 온도를 풀면서 유량을 바꿀 수도 있으므로 보고값은 그 뒤에 읽는다.
+    solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits, steady=!transient && status.steady)), log)
     report = internal_flow_report(simulation, forces, report_table)
     if transient && period > 0 && simulation.time >= period
         append!(report, period_statistics(recorder, period))
@@ -170,9 +175,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     if haskey(output, "history")
         write_internal_history(joinpath(base_directory, output["history"]), recorder)
     end
-    solution = nothing
-    if heat !== nothing
-        solution = solve_heat_case(solve_heat, simulation, heat, log)
+    if solution !== nothing
         append!(report, heat_report(solution, report_table))
     end
     if haskey(output, "vtk")
@@ -225,11 +228,12 @@ function check_entry_keys(entry::AbstractDict, allowed, label)
 end
 
 """
-    port_from_table(catalog, entry, index, nu, density, log) -> FlowPort
+    port_from_table(catalog, entry, index, nu, density, log; adjustable=false) -> FlowPort
 
 `[[port]]` 표 하나를 포트로 바꾸고, 고른 면과 유입 모양을 판단 기록에 남긴다.
 """
-function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, nu::Real, density::Real, log::NuriCore.DecisionLog)
+function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integer, nu::Real, density::Real,
+                         log::NuriCore.DecisionLog; adjustable::Bool=false)
     name = String(get(entry, "name", "port$(index)"))
     label = "port $(repr(name))"
     check_entry_keys(entry, PORT_KEYS, label)
@@ -259,7 +263,14 @@ function port_from_table(catalog::FaceCatalog, entry::AbstractDict, index::Integ
                 ("uniform", "$(text): 난류 범위라 층류의 발달한 속도를 쓰지 않고 고른 속도를 준다")
             end
         end
-        port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile), time_factor=time_factor)
+        if adjustable
+            if haskey(entry, "time_profile")
+                throw(ArgumentError("$(label): time_profile cannot be used when the flow rate comes from outside"))
+            end
+            port = adjustable_port(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile))
+        else
+            port = FlowPort(name, catalog, entry["faces"]; velocity=velocity, profile=Symbol(profile), time_factor=time_factor)
+        end
     else
         throw(ArgumentError("$(label): unknown type $(repr(kind)); available: inflow, pressure, outflow"))
     end
@@ -292,7 +303,7 @@ function signal_from_table(entry, label::AbstractString)
     return TableSignal(entry["times"], entry["factors"]; repeat=get(entry, "repeat", false))
 end
 
-is_time_dependent(port::FlowPort) = !isa(port.time_factor, ConstantSignal)
+is_time_dependent(port::FlowPort) = !is_steady_signal(port.time_factor)
 
 function internal_flow_is_transient(ports, time_table::AbstractDict, log::NuriCore.DecisionLog)
     changing = [port.name for port in ports if is_time_dependent(port)]

@@ -42,6 +42,14 @@ has_domain_parameters(::Type{MechanicalTranslationalPB}) = true
 parameter_domain(domain::Type{<:Domain}) = domain
 
 """
+    port_parameter_group(component, port)
+
+한 부품 안에서 영역 매개변수를 함께 쓰는 포트 무리 번호다. 기본은 모든 포트가 1이다 (같은 무리 분야의 포트는
+한 연결 묶음). 두 유체 열교환기처럼 같은 분야의 서로 다른 유체가 지나가는 부품은 유체마다 다른 번호를 준다.
+"""
+port_parameter_group(::Component, port) = 1
+
+"""
     default_domain_parameters(domain::Type{<:Domain})
 
 출처가 없는 연결 묶음의 매개변수를 반환한다. 위치 기반 병진 분야의 기본값은

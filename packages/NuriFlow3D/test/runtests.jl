@@ -336,6 +336,29 @@ import NuriGrid3D
         @test largest_gap < 1e-10
     end
 
+    @testset "옥트리 유동: 정상 해는 시간 간격과 무관하다" begin
+        # 얇은 관로 안 원기둥 (지름에 칸 6개, Re 15). 전에는 CFL 0.5와 0.125의 항력이 9% 달랐다 (작업 107c).
+        h = 0.05
+        drags = Float64[]
+        for cfl in (0.5, 0.125)
+            params = Dict{String, Any}(
+                "fluid" => Dict{String, Any}("viscosity" => 0.02),
+                "domain" => Dict{String, Any}("lower" => [0.0, 0.0, 0.0], "upper" => [2.0, 1.0, 2 * h]),
+                "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "cylinder",
+                    "center" => [0.6, 0.5, h], "axis" => [0.0, 0.0, 1.0], "radius" => 0.15, "length" => 4.0)]),
+                "boundary" => Dict{String, Any}(
+                    "x_min" => Dict{String, Any}("type" => "inflow", "velocity" => [1.0, 0.0, 0.0]),
+                    "x_max" => "outflow", "y_min" => "slip", "y_max" => "slip", "z_min" => "slip", "z_max" => "slip"),
+                "grid" => Dict{String, Any}("type" => "octree", "cell_size" => h, "levels" => 1),
+                "time" => Dict{String, Any}("end_time" => 2.0, "cfl" => cfl, "steady_tolerance" => 1e-9),
+                "report" => Dict{String, Any}("reference_velocity" => 1.0, "reference_area" => 0.3 * 2 * h),
+            )
+            result = NuriFlow3D.run_flow3d(params)
+            push!(drags, Dict(result.report)["force_coefficient_x"])
+        end
+        @test abs(drags[2] / drags[1] - 1) < 0.01
+    end
+
     @testset "옥트리 유동: 자유 흐름 보존, 몸 주위 정상 흐름 케이스" begin
         tree = NuriGrid3D.Octree((0.0, 0.0, 0.0), 0.25, (8, 4, 4))
         refine_box!(tree, (0.5, 0.25, 0.25), (1.0, 0.75, 0.75); level=1)
