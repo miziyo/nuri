@@ -21,7 +21,7 @@ Codex, Claude, agy 같은 에이전트가 Nuri를 조작하는 방법이다. 저
 | agy (Antigravity) | `.agents/mcp_config.json` |
 
 - 한 에이전트만 연결하려면 `--agents codex`처럼 적는다. 이미 있는 설정 파일의 다른 내용은 바꾸지 않는다.
-- 설정 파일에는 이 컴퓨터의 경로가 들어간다. Nuri 폴더나 프로젝트 폴더를 옮기면 `connect`를 다시 친다. 다른 사람과 함께 쓰는 저장소에는 넣지 않는다.
+- 설정 파일에는 이 컴퓨터의 경로가 들어간다. Nuri 폴더나 프로젝트 폴더를 옮기거나 Julia의 판을 바꾸면 `connect`를 다시 친다. 다른 사람과 함께 쓰는 저장소에는 넣지 않는다.
 - Nuri를 새로 받은 뒤에도 `connect`를 한 번 친다. 에이전트가 켜지기 전에 미리 컴파일이 끝난다.
 - 바깥 프로그램의 자리 (`NURI_CAD_PYTHON`, `NURI_GMSH_PATH`, `NURI_OPENCOURANT_PATH`)와 `JULIA_DEPOT_PATH`가 정해져 있으면 설정 파일에 함께 적는다. Codex는 다른 환경 변수를 서버에 넘기지 않기 때문이다. 이 값을 바꾸면 `connect`를 다시 친다.
 - 다른 MCP 프로그램에서는 `julia --startup-file=no --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl mcp --project <프로젝트 폴더>`를 stdio 서버로 적는다.

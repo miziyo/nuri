@@ -107,7 +107,7 @@ function signal_block_record(name)
                   "keys_note" => "required: always는 늘 필요하고, sometimes는 다른 키에 따라 필요하다. 목록에 없는 키는 reading_code에서 본다.",
                   "reading_code" => join(reading.sources, "\n\n"),
                   "usage" => "[[block]]에 name, type과 블록의 키를 적고 [[connection]]으로 잇는다.",
-                  "examples" => examples_with_block(name))
+                  "example_text" => shortest_example("type = \"$(name)\""))
 end
 
 component_keys(mapping) = [record("name" => String(name), "field" => String(field)) for (name, field) in pairs(mapping)]
@@ -116,12 +116,4 @@ component_keys(mapping) = [record("name" => String(name), "field" => String(fiel
 function short_name_hint(name, candidates)
     nearest = first(sort(candidates; by=candidate -> edit_distance(lowercase(name), candidate)), 5)
     return "비슷한 이름: $(join(nearest, ", "))"
-end
-
-# 이 블록을 쓰는 예제 (처음 세 개).
-function examples_with_block(name)
-    folder = joinpath(code_root(), "examples", "system")
-    files = isdir(folder) ? sort!(readdir(folder)) : String[]
-    used = filter(file -> endswith(file, ".toml") && occursin("type = \"$(name)\"", read(joinpath(folder, file), String)), files)
-    return ["examples/system/$(file)" for file in first(used, 3)]
 end

@@ -165,3 +165,24 @@ end
     @test params["export"]["motion_csv"] == joinpath("fields", "motion.csv")
     @test params["part"][1]["output"] == Dict("vtk" => joinpath("fields", "a.vtk"), "frames" => 3)
 end
+
+# 당기면 좌굴이 없다. 좌굴 계수의 목록이 비어도 나머지 결과를 써야 한다.
+@testset "당기는 하중의 결과" begin
+    params = TOML.parse(SOLID_CASE)
+    params["fixed"] = [Dict{String, Any}("face" => "$(axis)_min", "components" => [axis]) for axis in ("x", "y", "z")]
+    params["load"] = [Dict{String, Any}("face" => "x_max", "pressure" => -1e8)]
+    delete!(params, "output")
+    mktempdir() do folder
+        path = joinpath(folder, "pull.toml")
+        open(io -> TOML.print(io, params), path, "w")
+        case = NuriCore.load_case(path)
+        result = NuriCore.run_case(case)
+        @test isempty(result.buckling.load_factors)
+        values = Dict(entry["name"] => entry["value"] for entry in result_record(case, result)["quantities"])
+        @test !haskey(values, "buckling_load_factor")
+        # 고르게 당긴 막대: 응력은 압력과 같고, 늘어난 길이는 σL/E다. 옆으로 줄어든 길이를 합친 값이 최대 변위다.
+        # 고정은 아주 단단한 스프링 (벌칙 항)이라 면이 조금 따라온다 (여기서는 상대 5e-6).
+        @test values["max_von_mises"] ≈ 1e8 rtol=1e-6
+        @test values["max_displacement"] ≈ 1e8 / 200e9 * hypot(0.1, 0.3 * 0.01, 0.3 * 0.01) rtol=2e-5
+    end
+end

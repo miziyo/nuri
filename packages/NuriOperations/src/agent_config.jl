@@ -11,11 +11,8 @@ const PASSED_VARIABLES = ("NURI_CAD_PYTHON", "NURI_GMSH_PATH", "NURI_OPENCOURANT
 
 passed_environment() = Dict{String, Any}(name => ENV[name] for name in PASSED_VARIABLES if !isempty(get(ENV, name, "")))
 
-# juliaup의 julia는 판이 바뀌어도 자리가 같으므로, 지금 도는 실행 파일보다 먼저 쓴다.
-function julia_path()
-    found = Sys.which("julia")
-    return found === nothing ? joinpath(Sys.BINDIR, Base.julia_exename()) : found
-end
+# 지금 도는 Julia를 쓴다. juliaup이면 경로에 Julia의 판이 들어가므로, 그 판을 지우면 `connect`를 다시 쳐야 한다.
+julia_path() = joinpath(Sys.BINDIR, Base.julia_exename())
 
 function mcp_command(folder::AbstractString)
     root = code_root()

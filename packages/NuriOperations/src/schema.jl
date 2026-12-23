@@ -125,7 +125,7 @@ const KIND_TEXTS = Dict(:number => "number", :integer => "integer", :string => "
 키 표를 에이전트에게 보일 JSON으로 바꾼다. 기본값인 칸은 뺀다.
 """
 function schema_record(schema::CaseSchema)
-    return record("solver" => schema.solver, "variant" => schema.variant, "description" => schema.text, "example" => schema.example,
+    return record("solver" => schema.solver, "variant" => schema.variant, "description" => schema.text,
                   "keys" => [schema_record(spec) for spec in schema.root.keys if spec.name != "case"],
                   "rules" => rule_texts(schema.root))
 end

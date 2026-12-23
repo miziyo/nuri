@@ -13,6 +13,13 @@
         # 예제가 정말 그 갈래로 검사된다.
         @test check_case_text(EXAMPLES, description["example_text"])["variant"] == variant
     end
+    # 에이전트는 저장소의 파일을 읽을 수 없으므로, 답에 예제의 글이 통째로 든다.
+    for solver in ("multibody", "system", "conjugate_heat3d")
+        if solver in NuriCore.available_solvers()
+            @test occursin("solver = \"$(solver)\"", call("solver_describe"; solver=solver)["example_text"])
+        end
+    end
+    @test occursin("type = \"gain\"", call("block_describe"; name="gain")["example_text"])
     @test !call("solver_describe"; solver="echo")["keys_checked"]
     @test failure_code(EXAMPLES, "solver_describe", Dict("solver" => "없음")) == "not_found"
 

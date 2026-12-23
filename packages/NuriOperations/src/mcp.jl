@@ -13,7 +13,7 @@ const MCP_CACHE_MS = 3_600_000
 const MCP_CLOSING_WAIT_S = 2.0
 
 const MCP_INSTRUCTIONS = """
-Nuri는 형상을 만들고 구조, 열, 유동 해석을 하는 툴이다. 저장소의 코드를 읽을 필요가 없다. 단위는 모두 SI다. 경로는 프로젝트 폴더를 기준으로 쓴다.
+Nuri는 형상을 만들고 구조, 열, 유동 해석을 하는 툴이다. 저장소의 코드를 읽을 필요가 없다. 단위는 모두 SI다. 경로는 프로젝트 폴더를 기준으로 쓴다. 이 서버에는 도구만 있고 resource와 prompt는 없다.
 차례:
 1. solver_list로 해석을 고르고, solver_describe로 케이스에 적을 키와 예제를 본다.
 2. 형상 파일이 없으면 feature_describe를 보고 model_create와 model_build로 STEP을 만든다. shape_inspect로 형상의 크기와 면 번호, 면 이름을 본다.
