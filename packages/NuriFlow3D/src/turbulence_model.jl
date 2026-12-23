@@ -83,7 +83,9 @@ Realizable k-ε의 칸마다의 값. `intensity`는 고른 속도로 들어오�
 - `side_area[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이가 열린 넓이 비율.
 - `side_viscosity[칸, d, e]`: 속도 면 (칸, d)와 e 방향 아래 이웃 면 사이의 점성 (ν + ν_t)에 두 면의 칸 사이가 열린 넓이 비율을 곱한 값.
 - `wall_viscosity[칸, d]`: 속도 면과 벽 사이의 점성. 벽 응력이 u_τ²이 되게 정한다.
-- `inlets`: 포트마다 바깥 칸에 줄 k와 ε (`inlet_turbulence`). `flux`: 칸 면마다 유량 A ū (m/s). 대류가 읽는다. `is_fluid`: 속도 면에 유체가 있는가. `is_center_fluid`: 면의 중심이 유체 속인가.
+- `inlets`: 포트마다 바깥 칸에 줄 k와 ε (`inlet_turbulence`). `flux`: 칸 면마다 유량 A ū (m/s). 대류가 읽는다. `is_fluid`: 속도 면에 유체가 있는가. `is_blocked`: 면의 중심이 벽 속인가.
+- `is_near_edge`: 유체 쪽으로 튀어나온 날카로운 모서리의 둘레인가 (`near_sharp_edges`).
+- `pockets`: 막힌 속도 면 가운데 옆으로 유체가 지나갈 수 있는 것. `pocket_velocity`: 그곳을 지나는 유체의 속도 (`mix_pockets!`), 다른 면은 NaN이다.
 """
 mutable struct TurbulenceModel
     intensity::Union{Nothing, Float64}
@@ -102,7 +104,10 @@ mutable struct TurbulenceModel
     inlets::Vector{Vector{Tuple{CartesianIndex{3}, CartesianIndex{3}, Float64, Float64}}}
     flux::Array{Float64, 4}
     is_fluid::BitArray{4}
-    is_center_fluid::BitArray{4}
+    is_blocked::BitArray{4}
+    is_near_edge::BitArray{4}
+    pockets::Vector{CartesianIndex{4}}
+    pocket_velocity::Array{Float64, 4}
 end
 
 # 층류에서는 어디서나 같은 점성 (수)이고, 난류에서는 `TurbulenceModel`이다.
@@ -147,29 +152,38 @@ end
 end
 
 # 난류의 e 방향 대류. 속도 면을 둘러싼 칸의 옆면을 지나는 유량은 압력 식이 맞춘 칸 면의 유량 (`flux`) 두 개의 평균이다.
-# 그래서 옆 칸이 받은 운동량은 이 칸이 준 것과 같고, 벽을 지나는 운동량은 0이다. 벽 옆의 큰 속도가 가짜 저항을 만들지 않는다.
+# 그래서 옆 칸이 받은 운동량은 이 칸이 준 것과 같다. 이웃 면이 막혀 있으면 그곳을 지나는 유체의 섞인 속도 (`pocket_velocity`)를 쓴다.
+# 벽 속의 속도 0이나 자기 속도를 쓰면 비스듬한 관에서 운동량이 저절로 생기거나 사라진다.
 @inline function side_convection(model::TurbulenceModel, scheme, u, cell, d, e, h, upper, neighbors::UInt8, scale::NTuple{3, Float64})
     @inbounds begin
         offset, back = unit_offset(e), unit_offset(d)
         flux = model.flux
         lower_flux = 0.5 * (flux[cell, e] + flux[cell - back, e])
         upper_flux = 0.5 * (flux[cell + offset, e] + flux[cell + offset - back, e])
-        total = 0.0
-        if neighbors & (0x01 << (2 * (e - 1))) != 0
-            total += lower_flux * (fluid_face_value(model, scheme, u, cell, d, e, lower_flux, upper[e]) - u[cell, d])
-        end
-        if neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
-            total -= upper_flux * (fluid_face_value(model, scheme, u, cell + offset, d, e, upper_flux, upper[e]) - u[cell, d])
-        end
-        return total * scale[e] / h
+        lower_open = neighbors & (0x01 << (2 * (e - 1))) != 0
+        upper_open = neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
+        lower_value = lower_open ? fluid_face_value(model, scheme, u, cell, d, e, lower_flux, upper[e]) :
+                      closed_value(model, u, cell - offset, cell, d, lower_flux > 0)
+        upper_value = upper_open ? fluid_face_value(model, scheme, u, cell + offset, d, e, upper_flux, upper[e]) :
+                      closed_value(model, u, cell + offset, cell, d, upper_flux < 0)
+        return (lower_flux * lower_value - upper_flux * upper_value) * scale[e] / h
     end
 end
 
-# `face_value`와 같다. 바람 위쪽의 먼 점이 벽 속에 있으면 가까운 두 점의 평균을 쓴다. 두 점 가운데 하나라도 중심이 벽 속이면
-# 바람 위쪽 값을 쓴다. 그런 작은 칸에 평균을 쓰면 날카로운 모서리에서 속도가 끝없이 커진다.
+# 막힌 옆면을 지나는 유체의 속도. 나갈 때는 자기 속도이고, 막힌 이웃 `pocket`에서 들어올 때는 그곳의 섞인 속도다.
+# 비스듬한 포트의 바깥처럼 섞인 속도가 없는 곳에서는 자기 속도를 쓴다.
+@inline function closed_value(model::TurbulenceModel, u, pocket, cell, d, entering)
+    own = @inbounds u[cell, d]
+    mixed = @inbounds model.pocket_velocity[pocket, d]
+    return entering && !isnan(mixed) ? mixed : own
+end
+
+# `face_value`와 같다. 바람 위쪽의 먼 점이 벽 속에 있으면 가까운 두 점의 평균을 쓴다. 날카로운 모서리의 둘레에서는
+# 두 점 가운데 하나라도 중심이 벽 속이면 바람 위쪽 값을 쓴다. 평균을 쓰면 작은 칸의 속도가 끝없이 커진다. 매끈한 벽에서도 바람 위쪽 값을
+# 쓰면 비스듬한 관의 압력 강하가 40 % 커진다.
 @inline function fluid_face_value(model::TurbulenceModel, scheme, u, cell, d, e, advecting, upper_index)
     offset = unit_offset(e)
-    if !model.is_center_fluid[cell, d] || !model.is_center_fluid[cell - offset, d]
+    if model.is_near_edge[cell, d] && (model.is_blocked[cell, d] || model.is_blocked[cell - offset, d])
         return advecting > 0 ? u[cell - offset, d] : u[cell, d]
     end
     far = advecting > 0 ? cell - 2 * offset : cell + offset

@@ -293,9 +293,78 @@ function cut_walls(grid::StaggeredGrid, region::FluidRegion; turbulent::Bool=fal
     for d in 1:3, cell in all_cells
         aperture[cell, d] = open_fraction(distance, cell, d, h)
     end
+    if turbulent
+        measure_cut_faces!(aperture, distance, grid, region)
+    end
     close_dead_ends!(aperture, grid)
     lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m; turbulent=turbulent), (1, 2, 3))
     return WallCuts(aperture, ntuple(part -> map(list -> list[part], lists), 5)..., distance)
+end
+
+# 이웃한 거리의 꺾임 d₊ + d₋ − 2d가 이 범위를 벗어나면 (칸 크기의 배수) 날카로운 모서리 옆이다.
+# 유체 쪽으로 튀어나온 모서리에서 양수이고, 둥근 관의 벽 (지름에 칸 10개)에서 −0.2이다.
+const SMOOTH_WALL_BEND = (-0.25, 0.05)
+# 꺾임이 이보다 작으면 평평한 벽이라 더 재지 않는다.
+const FLAT_WALL_BEND = 0.001
+const SHARP_FACE_SAMPLES = 16
+const SMOOTH_FACE_PARTS = 4
+# 이보다 좁게 열린 면은 막는다. 난류에서는 `SMALLEST_APERTURE`까지 막으면 매끈한 벽이 흐름을 방해해서 압력 강하가 커진다.
+const SMALLEST_MEASURED_APERTURE = 0.005
+
+wall_bends(distance, cell, d::Integer, h::Float64) =
+    map(axis -> (distance[cell + unit_offset(axis), d] + distance[cell - unit_offset(axis), d] - 2 * distance[cell, d]) / h, tangent_axes(d))
+
+"""
+    measure_cut_faces!(aperture, distance, grid, region) -> aperture
+
+벽에 잘린 면의 열린 넓이를 면 안에서 거리를 더 재서 구한다. `open_fraction`은 벽을 평면으로 보고 이웃한 거리만 쓴다.
+
+- 굽은 벽: 면을 4×4로 나누고 조각마다 벽을 평면으로 본다. 나누지 않으면 지름에 칸 10개인 관에서 넓이가 1.4 % (작은 면은 2.4 %) 틀린다.
+  그러면 칸을 둘러싼 넓이가 닫히지 않아서 매끈한 벽이 울퉁불퉁한 벽처럼 흐름을 막는다. 비스듬한 관의 압력 강하가 약 13 % 커졌다.
+- 날카로운 모서리 옆: 점 16×16개로 센다. 관이 통으로 나오는 평면이 격자 면과 겹치면, `open_fraction`은 관 바깥의 막힌 면을 절반 열린 것으로 센다.
+  지름에 칸 16개일 때 관 끝의 넓이가 9 % 커졌다.
+"""
+function measure_cut_faces!(aperture::Array{Float64, 4}, distance, grid::StaggeredGrid, region::FluidRegion)
+    h = grid.h
+    threaded_slabs(CartesianIndices(ntuple(a -> 2:(array_size(grid)[a] - 1), 3))) do cell
+        for d in 1:3
+            middle = face_center(grid, cell, d)
+            if abs(distance[cell, d]) >= h || near_port_plane(region, middle, 2 * h)
+                continue
+            end
+            bends = wall_bends(distance, cell, d, h)
+            if all(bend -> abs(bend) < FLAT_WALL_BEND, bends)
+                continue
+            end
+            is_smooth = all(bend -> SMOOTH_WALL_BEND[1] <= bend <= SMOOTH_WALL_BEND[2], bends)
+            aperture[cell, d] = is_smooth ? smooth_face_fraction(region, middle, d, h) : sharp_face_fraction(region, middle, d, h)
+        end
+    end
+    return aperture
+end
+
+# 면의 가운데에서 접선 축 방향으로 (first_shift, second_shift)칸 옮긴 점
+function face_point(middle, d::Integer, h::Float64, first_shift::Float64, second_shift::Float64)
+    first_axis, second_axis = tangent_axes(d)
+    return ntuple(a -> middle[a] + h * (a == first_axis ? first_shift : (a == second_axis ? second_shift : 0.0)), 3)
+end
+
+function sharp_face_fraction(region::FluidRegion, middle, d::Integer, h::Float64)
+    positions = ((1:SHARP_FACE_SAMPLES) .- 0.5) ./ SHARP_FACE_SAMPLES .- 0.5
+    return count(shifts -> signed_distance(region.shape, face_point(middle, d, h, shifts...)) < 0, Iterators.product(positions, positions)) / SHARP_FACE_SAMPLES^2
+end
+
+function smooth_face_fraction(region::FluidRegion, middle, d::Integer, h::Float64)
+    parts = SMOOTH_FACE_PARTS
+    # 조각 가운데의 거리 (조각 크기의 배수). 기울기를 구하려고 바깥으로 한 줄 더 잰다.
+    gaps = [wall_distance(region, face_point(middle, d, h, (i - 1.5) / parts - 0.5, (j - 1.5) / parts - 0.5), WALL_REACH_CELLS * h) * parts / h
+            for i in 1:(parts + 2), j in 1:(parts + 2)]
+    total = sum(CartesianIndices((2:(parts + 1), 2:(parts + 1)))) do part
+        i, j = Tuple(part)
+        return open_square(gaps[i, j], (gaps[i + 1, j] - gaps[i - 1, j]) / 2, (gaps[i, j + 1] - gaps[i, j - 1]) / 2).fraction
+    end
+    fraction = total / parts^2
+    return fraction < SMALLEST_MEASURED_APERTURE ? 0.0 : fraction
 end
 
 # 한쪽 면만 열린 칸은 흐름이 지나갈 수 없다. 벽에 접하는 얇은 칸에서 생기며, 그대로 두면 압력이 단계마다 커져 발산한다. 그 면을 막는다.
@@ -430,7 +499,8 @@ function flux_shifts(grid::StaggeredGrid, cuts::WallCuts)
         solved = Set(cuts.faces[d])
         for cell in cuts.faces[d]
             part = open_part(cuts.distance, cell, d, grid.h)
-            if part.fraction == 1
+            # 날카로운 모서리 옆의 면 (`measure_cut_faces!`)은 거리로 구한 치우침을 쓸 수 없다.
+            if part.fraction == 1 || abs(part.fraction - cuts.aperture[cell, d]) > 0.1
                 continue
             end
             neighbors = map((axis, shift) -> cell + (shift > 0 ? 1 : -1) * unit_offset(axis), tangent_axes(d), part.shift)

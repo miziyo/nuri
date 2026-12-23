@@ -43,9 +43,14 @@ function start_turbulence!(simulation, intensity)
             epsilon[cell] = LOG_LAYER_CMU * k[cell]^2 / (0.0025 * speed * length_scale)
         end
     end
+    pockets = side_pockets(grid, cuts)
+    pocket_velocity = fill(NaN, (array_size(grid)..., 3))
+    pocket_velocity[pockets] .= 0.0
     model = TurbulenceModel(intensity, k, epsilon, copy(k), copy(epsilon), zeros(array_size(grid)), zeros(array_size(grid)), distance,
                             free_cells, wall_cells, side_areas(grid, cuts), fill(simulation.nu, (array_size(grid)..., 3, 3)), fill(simulation.nu, (array_size(grid)..., 3)),
-                            [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), cuts.distance .> 0)
+                            [], copy(simulation.u), (cuts.aperture .> 0) .| (cuts.distance .> 0), cuts.distance .<= 0,
+                            near_sharp_edges(grid, simulation.region, cuts.distance),
+                            pockets, pocket_velocity)
     for opening in simulation.openings
         push!(model.inlets, is_inflow(opening.port) ? inlet_turbulence(simulation, opening, model) : open_turbulence(simulation, opening))
     end
@@ -80,7 +85,7 @@ function side_areas(grid::StaggeredGrid, cuts::WallCuts)
 end
 
 # 이보다 작은 운동량 칸은 이 부피로 센다.
-const SMALLEST_VOLUME = 0.05
+const SMALLEST_VOLUME = 0.005
 
 """
     wall_balance(grid, region, distance, aperture, cell, d, reach_m) -> (비트, 마찰 계수, Σ w u_벽, 축마다의 w)
@@ -89,7 +94,9 @@ const SMALLEST_VOLUME = 0.05
 
     V ∂u/∂t = Σ_옆면 A τ/h − A_벽 τ_벽/h + V × (압력 힘)
 
-V는 유체의 부피 비율이고, 벽의 넓이 A_벽은 옆면의 열린 넓이 차이로 정한다 (가우스 정리). 그래서 압력 힘의 합과 벽 마찰의 합이 맞는다.
+벽의 넓이 A_벽은 옆면의 열린 넓이 차이로 정한다 (가우스 정리). 유체의 부피 V로는 면의 열린 넓이 비율을 쓴다.
+그러면 압력이 하는 일의 합이 (유량) × (압력 강하)와 정확히 같아서, 벽에 잘린 칸이 흐름의 에너지를 늘리거나 줄이지 않는다.
+부피를 따로 재서 쓰면 비스듬한 관의 압력 강하가 11 % 커진다.
 """
 function wall_balance(grid::StaggeredGrid, region::FluidRegion, distance, aperture, cell::CartesianIndex{3}, d::Integer, reach_m::Real)
     h = grid.h
@@ -109,11 +116,7 @@ function wall_balance(grid::StaggeredGrid, region::FluidRegion, distance, apertu
         return bits, 0.0, 0.0, (1.0, 1.0, 1.0)
     end
     slopes = ntuple(axis -> distance_slope(distance, cell, d, axis, h), 3)
-    slices = 4
-    volume = sum(1:slices) do slice
-        open_square(own_distance / h + slopes[3] * ((slice - 0.5) / slices - 0.5), slopes[1], slopes[2]).fraction
-    end / slices
-    scale = 1 / max(volume, SMALLEST_VOLUME)
+    scale = 1 / max(aperture[cell, d], SMALLEST_VOLUME)
     gap_m = own_distance > 0 ? own_distance : aperture[cell, d] * h / 4
     friction = norm3(wall_area) * scale / max(gap_m / h, SMALLEST_WALL_GAP)
     touching = sub3(face_center(grid, cell, d), scale3(slopes, gap_m))
@@ -256,7 +259,71 @@ function measure_flux!(model::TurbulenceModel, simulation)
             end
         end
     end
+    mix_pockets!(model, simulation.u)
     return nothing
+end
+
+# 유체 쪽으로 튀어나온 날카로운 모서리에서 두 칸 안에 있는 속도 면
+const SHARP_EDGE_BEND = 0.3
+const SHARP_EDGE_REACH = 2
+# 비스듬한 포트의 계단 모양 끝에서 이 칸 수 안에 있는 면도 모서리로 본다.
+const SLANTED_PORT_REACH = 4
+near_slanted_plane(port::FlowPort, x, margin_m::Real) = abs(port_coordinates(port, x)[3]) < margin_m
+function near_sharp_edges(grid::StaggeredGrid, region::FluidRegion, distance)
+    h = grid.h
+    found = falses(array_size(grid)..., 3)
+    limits = CartesianIndices(array_size(grid))
+    for d in 1:3, cell in interior_cells(grid)
+        if abs(distance[cell, d]) < h && maximum(wall_bends(distance, cell, d, h)) > SHARP_EDGE_BEND && !near_port_plane(region, face_center(grid, cell, d), 2 * h)
+            found[intersect(limits, cell - SHARP_EDGE_REACH * oneunit(cell):cell + SHARP_EDGE_REACH * oneunit(cell)), :] .= true
+        end
+        if any(port -> is_slanted(port) && near_slanted_plane(port, face_center(grid, cell, d), SLANTED_PORT_REACH * h), region.ports)
+            found[cell, d] = true
+        end
+    end
+    return found
+end
+
+# 막힌 속도 면 가운데 둘러싼 칸의 옆면으로 유체가 지나갈 수 있는 것
+function side_pockets(grid::StaggeredGrid, cuts::WallCuts)
+    aperture = cuts.aperture
+    return filter(vec(collect(CartesianIndices((interior_cells(grid).indices..., 1:3))))) do index
+        cell, d = CartesianIndex(index[1], index[2], index[3]), index[4]
+        if aperture[index] > 0
+            return false
+        end
+        back = unit_offset(d)
+        return any(1:3) do e
+            offset = unit_offset(e)
+            any(>(0), (aperture[cell, e], aperture[cell - back, e], aperture[cell + offset, e], aperture[cell + offset - back, e]))
+        end
+    end
+end
+
+"""
+    mix_pockets!(model, u) -> model
+
+막힌 속도 면 (`pockets`)을 부피가 없는 칸으로 보고, 들어온 유체가 섞여 그대로 나간다고 본다. 섞인 속도는 들어온 유량으로 무게를 준 평균이다.
+막힌 면이 이어져 있으면 앞 단계의 섞인 속도를 읽으므로, 정상 해에서 받은 운동량과 준 운동량이 같다.
+"""
+function mix_pockets!(model::TurbulenceModel, u)
+    flux, mixed = model.flux, model.pocket_velocity
+    for index in model.pockets
+        cell, d = CartesianIndex(index[1], index[2], index[3]), index[4]
+        back = unit_offset(d)
+        inflow, momentum = 0.0, 0.0
+        @inbounds for e in 1:3, side in (0, 1)
+            face = cell + side * unit_offset(e)
+            entering = (1 - 2 * side) * 0.5 * (flux[face, e] + flux[face - back, e])
+            if entering > 0
+                neighbor = CartesianIndex(cell + (2 * side - 1) * unit_offset(e), d)
+                inflow += entering
+                momentum += entering * (isnan(mixed[neighbor]) ? u[neighbor] : mixed[neighbor])
+            end
+        end
+        mixed[index] = inflow > 0 ? momentum / inflow : 0.0
+    end
+    return model
 end
 
 """
@@ -382,15 +449,23 @@ function stress_viscosity(friction::Float64, gap::Float64, speed::Float64, nu::F
     return friction^2 * gap / clamp(speed, expected / 2, 2 * expected)
 end
 
-# 속도 면 (cell, d)의 가운데에서 벽에 대한 속도의 크기
+# 속도 면 (cell, d)의 가운데에서 벽에 대한 속도의 크기. 다른 방향의 속도는 둘레의 열린 면에서 평균한다.
+# 막힌 면의 0을 넣으면 속도가 작게, 벽 응력이 크게 나온다 (비스듬한 관에서 10 %).
 function face_speed(simulation, cell::CartesianIndex{3}, d::Integer)
-    u, region, grid = simulation.u, simulation.region, simulation.grid
+    u, region, grid, aperture = simulation.u, simulation.region, simulation.grid, simulation.cuts.aperture
     velocity = ntuple(3) do e
         if e == d
             return u[cell, d]
         end
         across, along = unit_offset(e), unit_offset(d)
-        return (u[cell, e] + u[cell + across, e] + u[cell - along, e] + u[cell - along + across, e]) / 4
+        total, count_open = 0.0, 0
+        for face in (cell, cell + across, cell - along, cell - along + across)
+            if aperture[face, e] > 0
+                total += u[face, e]
+                count_open += 1
+            end
+        end
+        return count_open > 0 ? total / count_open : 0.0
     end
     if !isempty(region.walls)
         velocity = sub3(velocity, wall_velocity(region, face_center(grid, cell, d), 2 * WALL_REACH_CELLS * grid.h))

@@ -2,7 +2,7 @@
 # 오래 걸리므로 benchmarks/run.jl에 들어가지 않는다 (이름이 bench_로 시작하지 않음).
 # 쓰임: julia -t 4 --project=. benchmarks/long_flow3d_turbulence.jl [straight | fine | slanted | tank ...]   (기본은 모두)
 #
-# 기준: 매끈한 관의 Prandtl 마찰 식. 관-통-관 (pipe_tank.step)은 축대칭 5° 쐐기 격자의 simpleFoam realizableKE (OpenFOAM 2412).
+# 기준: 매끈한 관의 Prandtl 마찰 식. 관-통-관 (pipe_tank.step)은 축대칭 5° 쐐기 격자의 simpleFoam realizableKE (Ubuntu 24.04의 OpenFOAM 1912).
 # 다시 만드는 명령: python3 benchmarks/openfoam/turbulent_pipe_tank.py <작업 폴더> 1e5 [격자 배율, 기본 1]
 # 판정 (구현 전에 정함, docs/tasks/136-internal-turbulence.md): 곧은 관 6 % (24칸은 4 %), 비스듬한 관 8 %, 관-통-관의 압력 강하 10 %.
 module TurbulentInternalFlowBenchmark
@@ -15,8 +15,8 @@ using Test
 const VELOCITY = 1.0
 const PIPE_DIAMETER = 0.01
 const TANK_PIPE_DIAMETER = 0.004
-# OpenFOAM의 유입 압력 / (ρ U²). 관 지름에 120칸
-const TANK_PRESSURE_DROP = 0.2998
+# OpenFOAM의 유입 압력 / (ρ U²). 관 지름에 120칸 (격자 배율 1.5). 80칸 (배율 1)에서는 0.2531이다.
+const TANK_PRESSURE_DROP = 0.2516
 step_faces(name; tolerance_m) = boundary_faces(read_step(joinpath(@__DIR__, "..", "examples", "step", name); tolerance_m=tolerance_m))
 
 function solve(catalog, ports, diameter, cells, reynolds; end_time)
