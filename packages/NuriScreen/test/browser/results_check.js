@@ -64,6 +64,9 @@ async function main() {
       await select('face.normal && face.normal[0] < -0.9');
       await conditions.getByRole('button', { name: /고정하기/ }).click();
       await written((data) => data.fixed?.length === 1);
+      // 하중이 남아 있으면 아직 풀 수 없다.
+      await conditions.getByText('하중을 정하십시오').waitFor();
+      assert.equal(await results.getByRole('button', { name: '풀기' }).isDisabled(), true);
       await select('face.normal && face.normal[0] > 0.9 && face.center_m[0] > window.nuri.shape.shapes[0].upper_m[0] - 1e-6');
       await conditions.getByLabel('하중의 종류').selectOption('pressure');
       await conditions.getByLabel('하중의 크기').fill('-100');

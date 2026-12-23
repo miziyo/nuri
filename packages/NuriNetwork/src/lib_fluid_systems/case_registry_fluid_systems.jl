@@ -416,6 +416,15 @@ for (kind, constructor, keys) in (
         symbol_keywords=SH_CASE_SYMBOLS)
 end
 
+# 작업 504d Receiver Accumulator (2P).
+register_network_component!("receiver_accumulator_2p", fluid_case_constructor(ReceiverAccumulator2P),
+    identity_case_mapping((:volume_m3, :tank_area_m2, :port_areas_m2, :smoothing_fraction, :vapor_heat_coefficient,
+        :liquid_heat_coefficient, :phase_change_time_s, :initial_pressure_Pa, :fraction_spec, :initial_liquid_fraction,
+        :saturated_init, :energy_spec, :initial_subcooling_K, :initial_superheating_K, :initial_liquid_temperature_K,
+        :initial_vapor_temperature_K, :initial_liquid_enthalpy_J_kg, :initial_vapor_enthalpy_J_kg,
+        :initial_liquid_energy_J_kg, :initial_vapor_energy_J_kg));
+    symbol_keywords=(:fraction_spec, :energy_spec))
+
 # 작업 510 2상 유체 고정·가변 용량 펌프.
 const DISPLACEMENT_PUMP_2P_CASE_KEYS = (:nominal_viscosity_Pa_s, :area_m2, :loss_model, :nominal_speed_rad_s,
     :nominal_pressure_Pa, :volumetric_efficiency, :mechanical_efficiency, :no_load_torque_N_m, :pressure_table_Pa,

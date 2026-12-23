@@ -29,6 +29,7 @@ function file_list(project::Project, input)
             total += 1
             if total <= limit
                 push!(found, record("path" => path, "kind" => file_kind, "has_shape" => file_kind in ("shape", "model") || occursin(r"^\s*\[+(geometry|part)\b"m, text),
+                                    "is_diagram" => file_kind == "case" && occursin(r"^\s*solver\s*=\s*[\"']system[\"']"m, text),
                                     "size_bytes" => filesize(joinpath(folder, name))))
             end
         end
