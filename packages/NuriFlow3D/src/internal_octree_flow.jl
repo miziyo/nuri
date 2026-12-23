@@ -356,6 +356,14 @@ end
 
 @inline convected_value(::CentralScheme, far_lower, lower, upper, far_upper, speed, usable::Bool) = 0.5 * (lower + upper)
 
+# 폴더에서 더한 방법 (`upwind_value`).
+@inline function convected_value(scheme::ConvectionScheme, far_lower, lower, upper, far_upper, speed, usable::Bool)
+    if !usable
+        return 0.5 * (lower + upper)
+    end
+    return speed > 0 ? upwind_value(scheme, far_lower, lower, upper) : upwind_value(scheme, far_upper, upper, lower)
+end
+
 # `open_acceleration`과 같은 식. 이웃 값을 `stencil`의 번호로 읽는다.
 @inline function octree_acceleration(scheme, u, grid::InternalOctreeGrid, f::Integer, h::Float64, nu::Float64)
     total = 0.0

@@ -5,6 +5,7 @@
     ConvectionScheme
 
 대류 면값 보간 방법. `QuickScheme` (기본) 또는 `CentralScheme`.
+새 방법은 `ConvectionScheme`의 하위 타입을 만들고 `upwind_value` 하나만 정의한다. 모든 격자가 그 함수로 면값을 구한다.
 """
 abstract type ConvectionScheme end
 
@@ -38,6 +39,26 @@ function face_value(::QuickScheme, u, cell, d, e, advecting, upper_index)
 end
 
 face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[cell - unit_offset(e), d] + u[cell, d])
+
+"""
+    upwind_value(scheme, far_upwind, upwind, downwind) -> Float64
+
+바람 위쪽 두 점 φ_UU, φ_U와 아래쪽 한 점 φ_D (같은 간격)로 U와 D 가운데 면의 값을 정한다. 새 대류 계산식이 정의하는 함수다.
+"""
+function upwind_value end
+
+upwind_value(::QuickScheme, far_upwind, upwind, downwind) = (6 * upwind + 3 * downwind - far_upwind) / 8
+upwind_value(::CentralScheme, far_upwind, upwind, downwind) = 0.5 * (upwind + downwind)
+
+# 폴더에서 더한 방법의 면값. 경계 바로 옆처럼 점이 모자란 면은 QUICK과 같이 중심 보간을 쓴다.
+@inline function face_value(scheme::ConvectionScheme, u, cell, d, e, advecting, upper_index)
+    offset = unit_offset(e)
+    lower, upper = u[cell - offset, d], u[cell, d]
+    if cell[e] <= 2 || cell[e] >= upper_index
+        return 0.5 * (lower + upper)
+    end
+    return advecting > 0 ? upwind_value(scheme, u[cell - 2 * offset, d], lower, upper) : upwind_value(scheme, u[cell + offset, d], upper, lower)
+end
 
 """
     momentum_flux(scheme, u, cell, d, e, h, nu, upper_index) -> Float64

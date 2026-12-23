@@ -16,7 +16,7 @@ export cell_center, face_center, domain_upper
 export BoundaryCondition, VelocityBC, SlipBC, OutflowBC, DomainBoundaries, closed_box_boundaries
 export apply_velocity_bc!, boundary_net_outflow
 export BodyCoefficients, empty_body, measure_body, apply_bdim!, smoothing_kernel_zero, smoothing_kernel_first
-export ConvectionScheme, QuickScheme, CentralScheme, momentum_rhs!
+export ConvectionScheme, QuickScheme, CentralScheme, upwind_value, momentum_rhs!
 export MultigridPoisson, solve_poisson!, apply_operator!
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
 export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, surface_pressure, write_flow_vtk
@@ -73,6 +73,8 @@ include("internal_transient.jl")
 include("krylov.jl")
 include("internal_heat.jl")
 include("port_state.jl")
+include("convection_slot.jl")
+include("convection_problems.jl")
 include("case_solver.jl")
 include("octree_resolution.jl")
 include("octree_case.jl")
