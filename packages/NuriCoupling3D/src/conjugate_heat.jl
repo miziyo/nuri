@@ -123,9 +123,9 @@ end
 # 유체와 닿는 고체 표면에 다른 경계 조건이 있으면 열을 두 번 센다.
 function check_free_surface(problem::NuriHeat3D.HeatProblem3D, space::NuriHeat3D.Q1Space, points)
     h = minimum(space.element_sizes)
-    covered = count(point -> NuriHeat3D.boundary_condition_at(problem, point, h) !== nothing, points)
-    if covered > length(points) / 2
-        throw(ArgumentError("a solid boundary condition covers the wall that touches the fluid; choose the solid faces with `faces`"))
+    covered = findfirst(point -> NuriHeat3D.boundary_condition_at(problem, point, h) !== nothing, points)
+    if covered !== nothing
+        throw(ArgumentError("a solid boundary condition covers the wall that touches the fluid at $(points[covered]); choose the solid faces with `faces`"))
     end
     return nothing
 end

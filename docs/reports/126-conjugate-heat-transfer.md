@@ -35,7 +35,7 @@
 
 ## 시험
 
-NuriCoupling3D 46개 (새 시험), NuriFlow3D 475개, NuriHeat3D 131개, `benchmarks/bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl` 47개, `bench_flow3d_internal.jl` 50개, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
+NuriCoupling3D 47개 (새 시험), NuriFlow3D 475개, NuriHeat3D 131개, `benchmarks/bench_conjugate_heat3d.jl` 38개, `bench_flow3d_heat.jl` 47개, `bench_flow3d_internal.jl` 50개, 정리 규칙이 통과했다. 기존 한계는 바꾸지 않았다.
 
 ## 알려진 한계
 

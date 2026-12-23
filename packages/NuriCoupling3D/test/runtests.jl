@@ -85,6 +85,9 @@ const STEP_FOLDER = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
     @testset "잘못된 입력" begin
         # 고체의 조건이 유체와 닿는 면을 덮는다.
         @test_throws ArgumentError solve(uniform, problem_with(NuriHeat3D.TemperatureBC(NuriHeat3D.AllBoundary(), 400.0)))
+        # 일부만 덮어도 안 된다.
+        part = NuriHeat3D.RegionSelector(NuriGeometry.Box((0.004, 0.0, 0.0), (0.008, 0.012, 0.012)))
+        @test_throws ArgumentError solve(uniform, problem_with(NuriHeat3D.HeatFluxBC(part, 10.0)))
         far = NuriGeometry.Box((1.0, 1.0, 1.0), (0.1, 0.1, 0.1))
         @test_throws ArgumentError touching_faces(uniform, far)
         half = ShapeDifference(NuriGeometry.Box((0.01, 0.0, 0.0), (0.02, 0.1, 0.1)), NuriGeometry.Cylinder((0.02, 0.0, 0.0), (1.0, 0.0, 0.0), 0.005, 0.1))
