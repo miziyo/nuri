@@ -1,4 +1,4 @@
-# 130, 131. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제와, 구리 막대 (STEP)가 부딪혀 퍼지는 문제를 바깥 솔버 OpenCourant로 푼다.
+# 130~132. 충돌 해석: 각관이 벽에 부딪혀 접히는 문제, 구리 막대 (STEP)가 부딪혀 퍼지는 문제, 같은 막대 두 개의 정면 충돌을 바깥 솔버 OpenCourant로 푼다.
 # OpenCourant는 저장소에 없다. 환경 변수 NURI_OPENCOURANT_PATH가 없으면 풀지 않고, 풀지 않았다고 적는다.
 module Crash3DBenchmark
 
@@ -54,6 +54,30 @@ end
         history = result.history
         momentum_change = impact_mass(problem) * (227.0 - history.mass_velocity_m_s[end])
         @test history.wall_impulse_N_s[end] ≈ momentum_change rtol = 0.01
+    end
+end
+
+@testset "132. 구리 막대 두 개의 정면 충돌" begin
+    if isempty(get(ENV, "NURI_OPENCOURANT_PATH", "")) || (Sys.which("gmsh") === nothing && !haskey(ENV, "NURI_GMSH_PATH"))
+        println("CRASH3D C3 not run: it needs OpenCourant and Gmsh (docs/crash.md)")
+    else
+        # C3. 454 m/s로 날아온 막대가 서 있는 같은 막대에 부딪힌다 (약 6분). 두 막대의 가운데 면은 대칭면이므로
+        # 각 막대는 227 m/s로 벽에 부딪힌 C2와 같다. 허용: 짧아진 길이 13.1 mm에서 7 %, 두 막대의 차이 3 %.
+        root = joinpath(@__DIR__, "..")
+        case = NuriCore.load_case(joinpath(root, "examples", "crash3d", "two_copper_rods.toml"))
+        problem = cd(() -> wall_impact_from_params(case.params), root)
+        history = solve_crash(OpenCourant(), problem).history
+        shortening_mm = 1e3 .* vec(maximum(history.part_shortening_m; dims=1))
+        absorbed_J = history.part_energy_J[end, :]
+        @printf("CRASH3D C3 two_rods shortening_mm=%.2f,%.2f absorbed_J=%.1f,%.1f energy_drift=%.2e\n",
+                shortening_mm..., absorbed_J..., energy_drift(history))
+        @test all(value -> isapprox(value, 13.1; rtol=0.07), shortening_mm)
+        @test shortening_mm[1] ≈ shortening_mm[2] rtol = 0.03
+        @test absorbed_J[1] ≈ absorbed_J[2] rtol = 0.02
+        @test sum(absorbed_J) ≈ history.internal_energy_J[end] rtol = 0.001
+        @test energy_drift(history) <= 0.01
+        # 벽이 없으므로 운동량이 보존된다: 전체 평균 속도는 454 / 2 m/s 그대로다. 허용 0.1 %.
+        @test history.mass_velocity_m_s[end] ≈ 227.0 rtol = 0.001
     end
 end
 

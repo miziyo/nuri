@@ -161,5 +161,10 @@ function step_parts_from_params(params::AbstractDict; frame_count, base_director
     end_time_s = NuriCore.decide_setting!(log, impact, "end_time"; name="impact.end_time") do
         automatic_part_end_time(build(1.0))
     end
-    return build(end_time_s)
+    problem = build(end_time_s)
+    if any(number -> meets_solid(problem, number), eachindex(parts))
+        push!(log, NuriCore.SettingDecision("solid contact: element formulation", "small strain when crushed", :auto,
+            "솔리드끼리 부딪히면 눌린 요소가 계산을 멈추게 해서 이 식을 쓴다. 구리 막대 시험에서 짧아진 길이가 비교 값보다 3~7% 컸다"))
+    end
+    return problem
 end
