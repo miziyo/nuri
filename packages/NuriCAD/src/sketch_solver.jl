@@ -186,8 +186,12 @@ function add_rule!(residuals, system::SketchSystem, x, rule::SketchRule, target,
     elseif kind in ("parallel", "perpendicular", "angle")
         first_way, second_way = line_of(system, x, names[1])[2], line_of(system, x, names[2])[2]
         across, along = (cross2(first_way, second_way), dot2(first_way, second_way)) ./ (norm2(first_way) * norm2(second_way))
-        turn = kind == "parallel" ? 0.0 : kind == "perpendicular" ? 90.0 : target
-        push!(residuals, across * cosd(turn) - along * sind(turn))
+        if kind == "angle"
+            # 2 tan(차이 / 2)는 차이가 0일 때만 0이다. sin(차이)를 쓰면 180도 뒤집힌 방향도 답이 된다.
+            push!(residuals, 2 * (across * cosd(target) - along * sind(target)) / (1 + along * cosd(target) + across * sind(target)))
+        else
+            push!(residuals, kind == "parallel" ? across : along)
+        end
     elseif kind == "equal"
         sizes = haskey(system.lines, names[1]) ? [norm2(line_of(system, x, name)[2]) for name in names] : [x[system.radius_at[name]] for name in names]
         push!(residuals, sizes[1] - sizes[2])
@@ -315,7 +319,14 @@ end
 """
     solve_sketch(sketch; held="") -> SolvedSketch
 
-조건을 모두 만족하면서 그린 자리에 가까운 자리를 찾는다. `held`는 되도록 움직이지 않을 점이다 (화면에서 끌고 있는 점).
+조건을 모두 만족하면서 그린 자리에 가까운 자리를 찾는다. 미지수 `x`는 점의 좌표와 반지름이고, 조건마다 식 `r(x)`가 있다.
+그린 자리 `x0`에서 시작해 `r(x) = 0`이 될 때까지 Levenberg–Marquardt 걸음을 되풀이한다:
+
+    x ← x - W V (S / (S² + λ|r|)) Uᵀ r,   U S Vᵀ = J W,   J = ∂r/∂x
+
+이 걸음은 `|r - J d|² + λ|r| |W⁻¹ d|²`이 가장 작은 `d`다. 그래서 조건이 정하지 않은 방향으로는 움직이지 않는다.
+`W`는 대각 행렬이고 1이다. `held` (화면에서 끌고 있는 점)의 좌표만 1e-3이라서 그 점은 되도록 움직이지 않는다.
+치수가 그린 크기와 많이 다르면 바라는 값을 나누어 옮긴다: `r(x; p) = m(x) - (m(x0) + p (m* - m(x0)))`, `p = 1/n, …, 1`.
 조건이 서로 맞지 않으면, 앞의 조건들과 함께 풀 수 없는 첫 조건을 `rule_conflict` 오류로 알린다.
 """
 function solve_sketch(sketch::Sketch; held::AbstractString="")

@@ -13,13 +13,19 @@ function arc_point(from, to, center, part)
     return center .+ (cosine * spoke[1] - sine * spoke[2], sine * spoke[1] + cosine * spoke[2])
 end
 
-# 닫힌 윤곽 하나. outline은 안팎을 가리는 데 쓰는 다각형이다.
-struct SketchLoop
-    step::Dict{String, Any}
-    outline::Vector{NTuple{2, Float64}}
+# 윤곽의 한 변. 윤곽을 따라 from에서 to로 간다. center가 있으면 원호다.
+struct LoopSide
+    from::NTuple{2, Float64}
+    to::NTuple{2, Float64}
+    center::Union{Nothing, NTuple{2, Float64}}
+    is_clockwise::Bool
 end
 
-const ARC_PIECES = 48
+# 닫힌 윤곽 하나. step은 형상 엔진에 넘길 표이고, 넓이와 안팎은 sides로 정확하게 셈한다.
+struct SketchLoop
+    step::Dict{String, Any}
+    sides::Vector{LoopSide}
+end
 
 """
     sketch_loops(sketch, solved) -> (outer, inner)
@@ -31,20 +37,21 @@ function sketch_loops(sketch::Sketch, solved::SolvedSketch)
     if isempty(loops)
         throw(ModelError("open_profile", "the sketch has no closed outline"; where=sketch.where))
     end
-    outer = argmax(index -> abs(outline_area(loops[index].outline)), eachindex(loops))
+    outer = argmax(index -> abs(loop_area(loops[index])), eachindex(loops))
     inner = [loop for (index, loop) in enumerate(loops) if index != outer]
-    if !all(loop -> is_inside(loop.outline[1], loops[outer].outline), inner)
+    if !all(loop -> is_inside(loop.sides[1].from, loops[outer]), inner)
         throw(ModelError("many_outlines", "the sketch has outlines beside each other"; where=sketch.where, hint="Draw one outline with holes, and use another feature for the next one."))
-    elseif any(first(pair) !== last(pair) && is_inside(first(pair).outline[1], last(pair).outline) for pair in Iterators.product(inner, inner))
+    elseif any(first(pair) !== last(pair) && is_inside(first(pair).sides[1].from, last(pair)) for pair in Iterators.product(inner, inner))
         throw(ModelError("many_outlines", "the sketch has an outline inside a hole"; where=sketch.where))
     end
-    return turned(loops[outer], true).step, [turned(loop, false).step for loop in inner]
+    return turned_step(loops[outer], true), [turned_step(loop, false) for loop in inner]
 end
 
 function circle_loop(circle, solved)
     center, radius = solved.points[circle.center], solved.radii[circle.id]
-    outline = [center .+ radius .* reverse(sincos(2pi * piece / ARC_PIECES)) for piece in 0:(ARC_PIECES - 1)]
-    return SketchLoop(Dict{String, Any}("circle" => Dict{String, Any}("id" => circle.id, "center_mm" => collect(center), "radius_mm" => radius)), outline)
+    right, left = center .+ (radius, 0.0), center .- (radius, 0.0) # 반원 둘로 나눈다.
+    return SketchLoop(Dict{String, Any}("circle" => Dict{String, Any}("id" => circle.id, "center_mm" => collect(center), "radius_mm" => radius)),
+                      [LoopSide(right, left, center, false), LoopSide(left, right, center, false)])
 end
 
 # 끝점이 이어진 변을 따라가 고리를 만든다. 점마다 변이 꼭 둘이어야 한다.
@@ -66,44 +73,70 @@ function chained_loops(sketch, solved)
         if start.id in used
             continue
         end
-        entries, outline = Dict{String, Any}[], NTuple{2, Float64}[]
+        entries, sides = Dict{String, Any}[], LoopSide[]
         edge, from = start, start.from
         while edge.id ∉ used
             push!(used, edge.id)
             to = edge.from == from ? edge.to : edge.from
             entry = Dict{String, Any}("id" => edge.id, "to" => collect(solved.points[to]))
-            push!(outline, solved.points[from])
+            push!(sides, LoopSide(solved.points[from], solved.points[to], is_arc(edge) ? solved.points[edge.center] : nothing, edge.from != from))
             if is_arc(edge)
                 ends = (solved.points[edge.from], solved.points[edge.to], solved.points[edge.center])
                 entry["through"] = collect(arc_point(ends..., 0.5))
-                pieces = [arc_point(ends..., piece / ARC_PIECES) for piece in 1:(ARC_PIECES - 1)]
-                append!(outline, edge.from == from ? pieces : reverse!(pieces))
             end
             push!(entries, entry)
             edge, from = only(other for other in meeting[to] if other.id != edge.id), to
         end
-        push!(loops, SketchLoop(Dict{String, Any}("edges" => entries), outline))
+        push!(loops, SketchLoop(Dict{String, Any}("edges" => entries), sides))
     end
     return loops
 end
 
-outline_area(outline) = sum(cross2(outline[index], outline[mod1(index + 1, length(outline))]) for index in eachindex(outline)) / 2
+# 원호의 두 끝을 시계 반대 방향의 순서로
+counterclockwise_ends(side) = side.is_clockwise ? (side.to, side.from) : (side.from, side.to)
 
-# 점에서 오른쪽으로 그은 선이 다각형을 홀수 번 지나면 안이다.
-function is_inside(point, outline)
-    crossings = count(eachindex(outline)) do index
-        (x1, y1), (x2, y2) = outline[index], outline[mod1(index + 1, length(outline))]
-        (y1 > point[2]) != (y2 > point[2]) && point[1] < x1 + (point[2] - y1) * (x2 - x1) / (y2 - y1)
+# 넓이 (시계 반대 방향이면 양수): 끝점을 이은 다각형에 원호마다 활꼴 r² (θ - sin θ) / 2를 더한다.
+function loop_area(loop)
+    return sum(loop.sides) do side
+        area = cross2(side.from, side.to) / 2
+        if side.center === nothing
+            return area
+        end
+        turn = arc_turn(counterclockwise_ends(side)..., side.center)
+        return area + (side.is_clockwise ? -1 : 1) * sum(abs2, side.from .- side.center) * (turn - sin(turn)) / 2
     end
-    return isodd(crossings)
 end
 
-# 도는 방향을 맞춘다. 변의 목록은 끝점만 적으므로, 뒤집으면 변마다 앞 변의 끝점으로 간다.
-function turned(loop::SketchLoop, is_counterclockwise)
-    if haskey(loop.step, "circle") || (outline_area(loop.outline) > 0) == is_counterclockwise
-        return loop
+# 점에서 오른쪽으로 그은 선이 변을 지나는 횟수
+function crossings(point, side)
+    is_between(y1, y2) = (y1 > point[2]) != (y2 > point[2])
+    if side.center === nothing
+        (x1, y1), (x2, y2) = side.from, side.to
+        return Int(is_between(y1, y2) && point[1] < x1 + (point[2] - y1) * (x2 - x1) / (y2 - y1))
+    end
+    # 원호를 맨 위와 맨 아래에서 나누면, 조각마다 원의 오른쪽 반이나 왼쪽 반에 있고 한 번만 지난다.
+    from, to = counterclockwise_ends(side)
+    center, radius = side.center, distance2(from, side.center)
+    start = atan(from[2] - center[2], from[1] - center[1])
+    stop = start + arc_turn(from, to, center)
+    tops = [angle for angle in (-pi / 2, pi / 2, 3pi / 2, 5pi / 2) if start < angle < stop]
+    angles, heights = [start; tops; stop], [from[2]; [center[2] + radius * sin(angle) for angle in tops]; to[2]]
+    return count(1:(length(angles) - 1)) do piece
+        is_right = cos((angles[piece] + angles[piece + 1]) / 2) > 0
+        half_width = sqrt(max(radius^2 - (point[2] - center[2])^2, 0.0))
+        is_between(heights[piece], heights[piece + 1]) && point[1] < center[1] + (is_right ? half_width : -half_width)
+    end
+end
+
+# 홀수 번 지나면 윤곽의 안이다.
+is_inside(point, loop) = isodd(sum(side -> crossings(point, side), loop.sides))
+
+# 도는 방향을 맞춘 표. 변의 목록은 끝점만 적으므로, 뒤집으면 변마다 앞 변의 끝점으로 간다.
+function turned_step(loop::SketchLoop, is_counterclockwise)
+    if haskey(loop.step, "circle") || (loop_area(loop) > 0) == is_counterclockwise
+        return loop.step
     end
     entries = loop.step["edges"]
     backwards = [merge(entries[index], Dict{String, Any}("to" => entries[mod1(index - 1, length(entries))]["to"])) for index in reverse(eachindex(entries))]
-    return SketchLoop(Dict{String, Any}("edges" => backwards), reverse(loop.outline))
+    return Dict{String, Any}("edges" => backwards)
 end

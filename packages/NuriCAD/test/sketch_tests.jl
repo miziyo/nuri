@@ -134,7 +134,7 @@ end
     @test Set(loop["circle"]["id"] for loop in step["inner"]) == Set(["bore", "pin"])
     outer, _ = NuriCAD.sketch_loops(sketch, solve_sketch(sketch))
     outline = [Tuple(edge["to"]) for edge in outer["edges"]]
-    @test NuriCAD.outline_area(outline) > 0
+    @test sum(NuriCAD.cross2(outline[index], outline[mod1(index + 1, end)]) for index in eachindex(outline)) > 0 # 시계 반대 방향
     changed(from, to) = caught_error(() -> plan_text(model_text(replace(BELT, from => to); parameters=BELT_SIZES)))
     at = "feature.belt.sketch"
     @test changed("{ id = \"up\", from = \"c\", to = \"d\" },", "") == ("no_point", "$(at).rules.2.of")
@@ -154,4 +154,35 @@ end
     @test loops([("one", "o", 10), ("two", "o", 5), ("three", "o", 2)]) == "many_outlines"
     @test loops([("one", "o", 10), ("two", "o", 5)]) == "no error"
     @test loops([]) == "open_profile"
+end
+
+@testset "스케치: 각도는 반대 방향을 답으로 삼지 않는다" begin
+    turned(x, y) = sketch_of(["a" => (0, 0), "b" => (10, 0), "c" => (8, 5)]; lines=[("base", "a", "b"), ("arm", "a", "c")],
+                             rules=[("fixed", ["a"]), ("fixed", ["b"]), ("x", ["c"], x), ("y", ["c"], y), ("angle", ["base", "arm"], 30)])
+    @test close_to(solve_sketch(turned(10cosd(30), 5)).points["c"], (10cosd(30), 5))
+    # 끝점을 -150도로 보내면 sin(차이)는 0이지만 각도는 30도가 아니다.
+    @test caught_error(() -> solve_sketch(turned(-10cosd(30), -5))) == ("rule_conflict", "sketch.rules.5")
+end
+
+@testset "스케치: 굽은 윤곽의 안팎과 넓이" begin
+    circle(id, center, radius) = NuriCAD.circle_loop(NuriCAD.SketchCircle(id, center, radius, false), (points=Dict("o" => (0.0, 0.0), "p" => (9.86882475082979, 0.6468369480861149)), radii=Dict(id => radius)))
+    outer = circle("outer", "o", 10.0)
+    @test NuriCAD.loop_area(outer) ≈ 100pi
+    # 바깥 원과 0.01 mm 떨어진 작은 구멍과, 중심이 같은 구멍 (현 위의 점)
+    @test NuriCAD.is_inside(circle("hole", "p", 0.1).sides[1].from, outer)
+    @test NuriCAD.is_inside(circle("hole", "o", 3.0).sides[1].from, outer)
+    # 원호가 270도인 부채꼴을 앞으로 가나 거꾸로 가나 안팎이 같고 넓이의 부호만 다르다. 식으로 구한 안팎과 비교한다.
+    side(from, to, center=nothing, is_clockwise=false) = NuriCAD.LoopSide(from, to, center, is_clockwise)
+    o, a, b = (1.0, 2.0), (4.0, 2.0), (1.0, -1.0)
+    forward = NuriCAD.SketchLoop(Dict{String, Any}(), [side(o, a), side(a, b, o), side(b, o)])
+    backward = NuriCAD.SketchLoop(Dict{String, Any}(), [side(o, b), side(b, a, o, true), side(a, o)])
+    @test NuriCAD.loop_area(forward) ≈ 27pi / 4 && NuriCAD.loop_area(backward) ≈ -27pi / 4
+    random = MersenneTwister(7)
+    for _ in 1:2000
+        point = (o[1] + 8rand(random) - 4, o[2] + 8rand(random) - 4)
+        expected = hypot((point .- o)...) < 3 && !(point[1] > o[1] && point[2] < o[2])
+        if NuriCAD.is_inside(point, forward) != expected || NuriCAD.is_inside(point, backward) != expected
+            @test point == "안팎이 틀렸다"
+        end
+    end
 end
