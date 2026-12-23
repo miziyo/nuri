@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 85 |
-| Simscape 비교 대기 | 503h J3·J4 |
+| 끝난 블록 | 86 |
+| Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -24,6 +24,7 @@
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape J1–J3 3e-8). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k로 미룸.
+- 501l: Partially Filled Pipe (IL) 끝남 (식은 PC 탐침 12개, docs/reports/501l-partially-filled-pipe-probe.md; Simscape PF1 5e-12, PF2 2.3e-8).
 - 504 탱크·축압기. 504: 기체 충전·스프링 축압기 (IL), Tank (IL) 끝남 (Simscape A1 2e-8, T1 1.5e-9). 504b: 기체 충전 축압기 (TL), Tank (TL) 끝남 (Simscape C1 5e-8). 504c: Tank (G-IL), Tank (G-TL) 끝남 (Simscape GL1 2e-9, GL2 6e-9).
 - 505 유체 인터페이스 5개, 물성 블록 (Predefined Properties).
 - 506 터보 기계 (압축기, 터빈, 팬, 이젝터) G, MA, 2P. 506: G 5종 끝남 (Simscape 압축기 6e-4, 이젝터 2e-6, 나머지 1e-11 이하). 506b: MA 5종 끝남 (Simscape 압축기 2.4e-4, 이젝터 1.5e-5, 나머지 1e-8 이하).
@@ -109,8 +110,9 @@
 | 503e 원심 펌프 (IL, TL) | 2 | 병합 | 탐침 19개 1.3e-12, C1 4e-10, C2 2.5e-9, C3 1.1e-8, C4 3.6e-10 |
 | 503f 사판, 밸브판 오리피스 (IL) | 2 | 병합 | 탐침 7개 (사판 1e-14, 오리피스 면적 3e-9), S1 1.6e-8, S2 1.2e-8, V1 5.2e-11, V2 5.2e-11 |
 | 503g 압력 보상 펌프 (IL) | 1 | 병합 | 탐침 8개 (D 6e-12, ṁ 7e-12), P1 1.1e-9, P2 5.0e-10, P3 1.2e-9 |
-| 503h 제트 펌프 (IL) | 1 | 병합 | 탐침 392행 (하한 포함) 1.1e-10, J1 2.5e-10, J2 1.5e-10 (J3 기록 대기) |
-| 503h 제트 펌프 (TL) | 1 | 병합 | 탐침 250행 3.4e-5 (Simscape 기본 물 표 차이), J4 기록 대기 |
+| 503h 제트 펌프 (IL) | 1 | 병합 | 탐침 392행 (하한 포함) 1.1e-10, J1 1.1e-10, J2 5.2e-11, J3 2.3e-10 |
+| 503h 제트 펌프 (TL) | 1 | 병합 | 탐침 250행 3.4e-5 (Simscape 기본 물 표 차이), J4 7.3e-12 |
+| 501l 부분 충전 관 (IL) | 1 | 병합 | 탐침 11개 운동량 식 6e-6 Pa, PF1 5.1e-12, PF2 2.3e-8 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
@@ -119,7 +121,7 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 503h 제트 펌프 (TL) 병합. 503 펌프 묶음 블록은 모두 만들었다 (J3·J4 Simscape 기록 대기).
+마지막 갱신: 2026-12-23, 501l 부분 충전 관 (IL) 병합 (Simscape PF2 2.3e-8). 503 펌프 묶음도 Simscape 대조까지 끝났다.
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
 1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.
@@ -149,11 +151,19 @@
    - 503g Pressure-Compensated Pump (IL): 끝났다 (VariableDisplacementPumpIL 감싸기, 문턱 D_min/2). Simscape P1–P3 1.2e-9.
      미룬 것: displacement_dynamics (제어 압력 1차 지연, 정상 상태 시작; 탐침 기록 dynamics*.csv 있음), 입력 효율·손실 방식.
    - 503h Jet Pump (IL)는 끝났다 (jet_pump.jl, 식은 docs/tasks/503h). Newton은 p_N 하한과 유량 보정량 한도가 있어야 수렴한다.
-     J1, J2 동적 기록은 흡입이 거의 늘 역류한다 (PC 관찰). 흡입 정방향 모델 J3을 TL 묶음에 더한다.
+     J1, J2 동적 기록은 흡입이 거의 늘 역류한다 (PC 관찰). 흡입 정방향은 J3이 확인한다.
      Simscape Pressure Source (IL) 포트는 LConn [A 신호], RConn [B].
    - Jet Pump (TL)도 만들었다 (JetPumpTL, 내부 미지수 12개). 물성은 표 밖에서 선형 외삽 (`tl_extrapolated_property_dual`).
-     ν̄ = (ν_A + ν_N)/2는 추정이다 (PC 탐침이 구별하지 못함). J3, J4 Simscape 기록을 받아 bench_jet_pump.jl 한계를 정한다.
+     ν̄ = (ν_A + ν_N)/2는 추정이다 (PC 탐침과 J4가 구별하지 못함, 점성 보정이 약 4e-9).
    - 503 펌프 묶음에서 미룬 것: 압력 보상 펌프 용량 동특성·입력 손실 방식, Air Muscle 짧은 끝 확인.
+   - 501l Partially Filled Pipe (IL) 끝 (partially_filled_pipe.jl). ρ₀ 압력은 매개변수 density_pressure_Pa (Simscape는 시작 평균 압력).
+     Partially Filled Pipe (TL)은 같은 식에 에너지를 더하면 된다 (탐침 필요: 에너지 저장, 포트 대류).
+4. 다음 (분담 2026-12-23: 509 접합부 9개는 밸브 스레드): 2상 기계 6종 (고정·가변 용량 펌프, 원심 펌프, 압축기, 용적형 압축기, 터빈 (2P)),
+   3-Zone Pipe (2P), Receiver Accumulator (2P), Hydraulics (SH) 블록, 501k.
+   2상 용량 펌프 초안이 프로젝트 파일 lib_fluid_systems/wip/two_phase_displacement_pumps.jl에 있다 (저장소 밖. 식은 TL 기계와 같고 ρ̄ = 포트 절점 밀도 평균). 막힌 곳: 시험 회로 시작 Newton이
+   "증기, ṁ → 0" 가짜 해로 끌려간다 (2상 영역 시작값 u = 1.5e6에서 ρ(u)가 작아 ṁ = ρ̄ D ω가 0으로 감).
+   포트 절점 u 걸음 위한도 (포화 액체), ṁ 부호 뒤집힘 제한을 넣어도 아직 수렴하지 않았다. 다음 시도: 공통 시작값 대신
+   부품이 액체 쪽 시작을 주는 방법, 또는 펌프 입구를 체적실 (상태)로 두는 시험 회로.
 3. 505 유체 인터페이스·물성 (Predefined Properties)은 밸브 작업 폴더 스레드가 맡는다 (코디네이터 배정, 2026-12-23).
    작동기 묶음 (502–502i)은 끝났다. Air Muscle 짧은 끝 Simscape 확인은 미룸.
    밸브 공용 smoothed_opening_fraction이 Simscape 식으로 바뀌었다 (PR #132). 쿠션의 같은 식을 그 함수로 바꿀 수 있다 (미룸).
