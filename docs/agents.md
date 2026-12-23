@@ -65,6 +65,9 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
 | `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
+| `material_list` | 재질 표: 영률, 푸아송 비, 밀도, 항복 강도와 출처 | 없음 |
+| `case_settings` | 자동으로 둘 수 있는 설정: 툴이 고른 값, 이유, 사용자가 정했는지 | 없음 |
+| `case_history` | 케이스를 누가 언제 어떻게 고쳤는지 | 없음 |
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태 | 없음 |

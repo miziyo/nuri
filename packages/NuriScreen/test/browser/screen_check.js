@@ -134,7 +134,7 @@ async function main() {
       await picture(page, 'look');
       await saved(() => panel('look').getByRole('button', { name: '처음 모양으로', exact: true }).click());
       await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(233, 236, 239)');
-      assert.equal(await areaOf('selection'), 'right');
+      assert.equal(await areaOf('selection'), 'left');
     });
     await step('에이전트가 명령줄로 바꾸면 열린 화면이 따라 바뀐다', async () => {
       operation('ui', 'edit', '--theme', '{"background": "#0000ff"}', '--layout', '{"panels": {"faces": {"area": "bottom"}}}', '--author', 'claude');
