@@ -188,3 +188,49 @@ end
     dx[view.states[1]] = across(point, view, 4) - across(point, view, 3)
     return nothing
 end
+
+"""
+    CylinderCushionILPB(; plunger_area_m2=1e-4, plunger_length_m=1e-3, cushion_orifice_area_m2=1e-6,
+        plunger_leakage_area_m2=1e-7, cracking_pressure_Pa=1e4, maximum_pressure_Pa=1e5,
+        check_valve_maximum_area_m2=1e-4, check_valve_leakage_area_m2=1e-10, smoothing_factor=0.01)
+
+Simscape Cylinder Cushion (IL-PB)이다. 포트 순서 (Af, Bf, B, F). 식은 `CylinderCushionIL`과 같고 A, B 자리에 Af, Bf가 온다
+(체크 밸브는 Af → Bf로 열린다). 플런저 위치는 블록 길이 x = x_F − x_B [m]이고 (PC 확인: 피스톤 쪽 배치와 상관없이 같은 부호),
+상태 x는 망의 시작 길이에서 시작한다. 시작 위치와 방향 매개변수는 없다.
+"""
+struct CylinderCushionILPB <: Component
+    cushion::CylinderCushionIL
+end
+
+function CylinderCushionILPB(; plunger_area_m2=1e-4, plunger_length_m=1e-3, cushion_orifice_area_m2=1e-6,
+        plunger_leakage_area_m2=1e-7, cracking_pressure_Pa=1e4, maximum_pressure_Pa=1e5,
+        check_valve_maximum_area_m2=1e-4, check_valve_leakage_area_m2=1e-10, smoothing_factor=0.01)
+    cushion = CylinderCushionIL(; plunger_area_m2, plunger_length_m, cushion_orifice_area_m2, plunger_leakage_area_m2,
+        cracking_pressure_Pa, maximum_pressure_Pa, check_valve_maximum_area_m2, check_valve_leakage_area_m2,
+        smoothing_factor)
+    return CylinderCushionILPB(cushion)
+end
+
+with_domain_parameters(component::CylinderCushionILPB, port_parameters) =
+    CylinderCushionILPB(replace_valve_fluid(component.cushion, port_parameters[1]))
+port_domains(::CylinderCushionILPB) =
+    (IsothermalLiquid, IsothermalLiquid, MechanicalTranslationalPB, MechanicalTranslationalPB)
+component_states(::CylinderCushionILPB) = 1
+is_linear(::CylinderCushionILPB) = false
+
+# 시작 길이 x(0) = s_F − s_B (포트 3 = B, 4 = F).
+initial_states(::CylinderCushionILPB, port_displacements) = [port_displacements[4] - port_displacements[3]]
+
+limit_newton_step!(component::CylinderCushionILPB, view, p, step) = limit_newton_step!(component.cushion, view, p, step)
+
+@inline function evaluate!(residual, jacobian, component::CylinderCushionILPB, view, point, mode)
+    mass_flow_kg_s, slope_a, slope_b = cylinder_cushion_flow(component.cushion, state(point, view, 1),
+        across(point, view, 1), across(point, view, 2))
+    return evaluate_liquid_flow!(residual, jacobian, view, mass_flow_kg_s, slope_a, slope_b)
+end
+
+@inline function state_derivatives!(dx, component::CylinderCushionILPB, view, point, mode)
+    # dx/dt = v_F − v_B
+    dx[view.states[1]] = across(point, view, 4) - across(point, view, 3)
+    return nothing
+end

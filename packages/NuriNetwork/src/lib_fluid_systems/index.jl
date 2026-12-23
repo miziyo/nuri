@@ -40,7 +40,7 @@ export FluidActuator, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActi
 export RotatingChannelIL, RotatingCylinderForceIL, RotatingSingleActingActuatorIL
 export CylinderFrictionIL, CylinderFrictionTL, CylinderFrictionILPB
 export ILPBActuator, SingleActingActuatorILPB, DoubleActingActuatorILPB
-export CylinderCushionIL
+export CylinderCushionIL, CylinderCushionILPB
 export CompressorG, TurbineG, FanG, PositiveDisplacementCompressorG, EjectorG
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
