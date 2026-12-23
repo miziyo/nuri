@@ -8,6 +8,7 @@ function probe_509b_junctions(steps, output_folder)
 %   MA는 Nuri 습공기 표 (moist_air_basic_models('P0')의 매개변수)를 Moist Air Properties (MA)에 넣는다.
 % 단계 2: Rennels T-Junction (IL)의 흐름 비 0.05–0.95 스윕. radius와 smoothing_factor를 바꾼다.
 % 단계 3: Rennels T-Junction (IL), inertia 켬. A 유량 1 -> 1.5 kg/s 계단.
+% 단계 4: Custom T-Junction (MA) 밀도 진단. simlog와 운전점 변수 목록, 같은 저장조와 다른 저장조, 1과 0.2 kg/s.
 % 회로와 정상 스윕 방법은 probe_509_junctions.m과 같다.
 %   유량을 주는 포트마다 저장조 -> Flow Rate Source -> 접합부 포트. 남은 C 포트는 저장조에 바로 붙인다.
 %   유량원 ṁ > 0은 접합부 안으로 들어가는 유량이다. 점마다 0.1 s 동안 유량을 두고 구간 끝 값을 읽는다.
@@ -30,6 +31,9 @@ if any(steps == 2)
 end
 if any(steps == 3)
     step3_rennels_inertia(output_folder);
+end
+if any(steps == 4)
+    step4_ma_diagnosis(output_folder);
 end
 end
 
@@ -131,6 +135,81 @@ for inertia = {'true', 'false'}
 end
 write_table(fullfile(output_folder, 'probe_509b_t_il_rennels_inertia_step.csv'), ...
     [{'t_s', 't_after_step_s'}, all_names], {}, [times, times - step_time, all_values]);
+end
+
+% ---------------------------------------------------------------- 단계 4
+function step4_ma_diagnosis(output_folder)
+% Custom T-Junction (MA), Nuri 습공기 표. 모드 DivergingFromA, ConvergingToC, 비 0.1/0.5/0.9.
+% 경우: same (세 저장조 310 K, x_w 0.008) × 총유량 1과 0.2 kg/s, mixed (A 320 K 0.01, B 300 K 0.005, C 310 K 0.008) × 0.2 kg/s.
+params = [{'area_main', '0.01', 'area_main_unit', 'm^2', 'area_branch', '0.004', 'area_branch_unit', 'm^2', ...
+    'junction_spec', 'fluids.moist_air.pipes_fittings.enum.TLossCoefficientModel.Custom'}, custom_t()];
+same = struct('A', [310 0.008], 'B', [310 0.008], 'C', [310 0.008]);
+mixed = struct('A', [320 0.01], 'B', [300 0.005], 'C', [310 0.008]);
+cases = {'same', same, 1; 'same', same, 0.2; 'mixed', mixed, 0.2};
+modes = {'DivergingFromA', 'ConvergingToC'};
+ratios = [0.1 0.5 0.9];
+rows = [];
+labels = {};
+var_names = {};
+for c = 1:size(cases, 1)
+    options = struct('states', cases{c, 2}, 'nuri_properties', true);
+    total = cases{c, 3};
+    points = [];
+    names = {};
+    for mode = modes
+        for r = ratios
+            [mA, mB] = t_flows(mode{1}, r, total);
+            points(end + 1, :) = [mA, mB]; %#ok<AGROW>
+            names{end + 1} = mode{1}; %#ok<AGROW>
+        end
+    end
+    [values, var_names] = sweep('MA', 'T', params, {'A', 'B'}, 'C', points, options);
+    ratio_column = repmat(ratios', numel(modes), 1);
+    for k = 1:size(points, 1)
+        rows(end + 1, :) = [total, ratio_column(k), points(k, :), values(k, :)]; %#ok<AGROW>
+        labels(end + 1, :) = {cases{c, 1}, names{k}}; %#ok<AGROW>
+    end
+end
+write_table(fullfile(output_folder, 'probe_509b_t_ma_diag.csv'), ...
+    [{'reservoirs', 'mode', 'mdot_total_kg_s', 'side_ratio_1', 'mdot_A_in_kg_s', 'mdot_B_in_kg_s'}, var_names], labels, rows);
+% 변수 목록: simlog 잎 변수와 운전점 (simscape.op.create) 변수. 운전점에는 내부 변수가 보일 수 있다.
+flows = struct('A', [0 1; 1 1], 'B', [0 -0.5; 1 -0.5]);
+[model, junction] = build_model('MA', 'T', params, flows, 'C', 1e-3, struct('states', mixed, 'nuri_properties', true));
+set_param(model, 'StopTime', '0.1');
+out = sim(model, 'TimeOut', 600);
+file_id = fopen(fullfile(output_folder, 'probe_509b_t_ma_variables.csv'), 'w');
+fprintf(file_id, 'source,variable,unit,final_value_in_unit\n');
+node = out.simlog.(junction);
+leaves = leaf_names(node, '');
+for j = 1:numel(leaves)
+    series = get_series(node, leaves{j});
+    fprintf(file_id, 'simlog,%s,%s,%.17g\n', leaves{j}, series.unit, series.values(end));
+end
+try
+    op = simscape.op.create(out.simlog, 0.1);
+    write_op_items(file_id, op.get(junction), '');
+catch failure
+    fprintf(file_id, 'op_error,%s,,\n', strrep(failure.message, ',', ';'));
+end
+fclose(file_id);
+close_system(model, 0);
+end
+
+function write_op_items(file_id, op, prefix)
+% 운전점 트리의 모든 변수를 쓴다.
+ids = op.ChildIds;
+for k = 1:numel(ids)
+    item = op.get(ids{k});
+    path = ids{k};
+    if ~isempty(prefix)
+        path = [prefix '.' ids{k}];
+    end
+    if isa(item, 'simscape.op.Target')
+        fprintf(file_id, 'op,%s,%s,%.17g\n', path, char(unit(item.Value)), double(value(item.Value)));
+    else
+        write_op_items(file_id, item, path);
+    end
+end
 end
 
 % ---------------------------------------------------------------- 단계 1, 2의 유량
