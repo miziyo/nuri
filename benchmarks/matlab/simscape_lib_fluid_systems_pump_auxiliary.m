@@ -12,7 +12,7 @@ function model = simscape_lib_fluid_systems_pump_auxiliary(output_folder, name)
 %     (V2는 −0.7 rad에서 시작). V2는 piston_pitch_radius 0.04, orifice_diameter 0.006, press_angle 0.1, phase_angle 0.7,
 %     area_leak 1e-8, smoothing_factor 0.2. 출력: ṁ (n0에서 a로) [kg/s], p_b [Pa].
 % 포트 (PC 탐침에서 확인): 사판 LConn [A P], RConn [S]. 오리피스 LConn [G A], RConn [B].
-%   각속도 원천은 토크 원천과 같은 꼴 LConn [구동 쪽], RConn [신호 S, 기준]으로 추정했다.
+%   각속도 원천은 토크 원천과 같은 꼴 LConn [구동 쪽], RConn [신호 S, 기준]이다 (R2026a에서 확인).
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 2, 101).
 
 names = {'S1', 'S2', 'V1', 'V2'};
@@ -222,7 +222,7 @@ for t = 1:numel(targets)
     chosen{end + 1} = found; %#ok<AGROW>
 end
 others = erase(names(endsWith(names, '_priority')), '_priority');
-for other = setdiff(others, chosen)'
+for other = reshape(setdiff(others, chosen), 1, [])   % 남은 변수가 없으면 (사판) 한 번도 돌지 않는다.
     set_param(block, [other{1} '_specify'], 'on', [other{1} '_priority'], 'None');
 end
 end
