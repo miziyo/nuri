@@ -144,6 +144,8 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion; previous=nothing)
         push!(upper_cells, side > 0 ? other : number)
         push!(from_far, is_far[number])
     end
+    dead = dead_end_faces(length(cells), lower_cells, upper_cells, faces)
+    foreach(list -> deleteat!(list, dead), (faces, aperture, lower_cells, upper_cells, from_far))
     active = falses(length(cells))
     for f in eachindex(faces), cell in (lower_cells[f], upper_cells[f])
         if cell > 0
@@ -170,6 +172,26 @@ function InternalOctreeGrid(tree::Octree, region::FluidRegion; previous=nothing)
         end
     end
     return grid
+end
+
+# 한쪽만 열린 칸 (`close_dead_ends!`)의 면을 모두 찾는다. 결과: 막을 면마다 참.
+function dead_end_faces(cell_count::Integer, lower_cells, upper_cells, faces)
+    dead = falses(length(faces))
+    while true
+        open_sides = zeros(UInt8, cell_count)
+        mark(cell, bit) = cell > 0 && (open_sides[cell] |= 0x01 << bit)
+        for f in findall(!, dead)
+            d = faces[f][3]
+            mark(lower_cells[f], 2 * d - 1)
+            mark(upper_cells[f], 2 * d - 2)
+        end
+        is_dead_end(cell) = cell > 0 && count_ones(open_sides[cell]) == 1
+        found = [f for f in findall(!, dead) if is_dead_end(lower_cells[f]) || is_dead_end(upper_cells[f])]
+        if isempty(found)
+            return dead
+        end
+        dead[found] .= true
+    end
 end
 
 # 잰 거리는 칸 번호로 기억한다. 원점과 칸 크기가 같고, 비스듬한 포트를 이은 길이도 같아야 다시 쓸 수 있다.
