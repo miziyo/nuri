@@ -78,6 +78,23 @@ end
                                     loads=[surface_load_from_force(thin_face("x_max"), (0.0, 0.0, 1.0))])
         thin_response = solve_harmonic(thin_problem, (0.0, 100.0); damping_ratio=0.01)
         @test thin_response.displacement_amplitudes_m[1] ≈ max_displacement(solve_linear(thin_problem)[1])[1] rtol = 1e-6
+
+        # 조립품에서는 절점이 없는 부품만 적분점에서 찾는다. 가장 크게 흔들리는 끝이 그런 부품이다.
+        block = Box((0.03, 0.005, 0.005), (0.06, 0.02, 0.02))
+        block_mesh = solid_mesh(block, 0.02; origin=bounding_box(block).lo)
+        block_support = FixedSupport(face_quadrature(block_mesh, bounding_face(block, "x_min")), [1, 2, 3], (0.0, 0.0, 0.0))
+        strip = Box((0.108, 0.005, 0.005), (0.096, 0.006, 0.006))
+        strip_mesh = solid_mesh(strip, 0.02; origin=(0.0, 0.0, 0.0))
+        @test isempty(NuriSolid3D.physical_nodes(strip_mesh))
+        strip_load = surface_load_from_force(face_quadrature(strip_mesh, bounding_face(strip, "x_max")), (0.0, 0.0, 1.0))
+        parts = [SolidPart("block", SolidProblem(block_mesh, STEEL; supports=[block_support])),
+                 SolidPart("strip", SolidProblem(strip_mesh, STEEL; loads=[strip_load], allow_free=true))]
+        # 띠의 단면이 요소보다 작으므로 띠의 표면에 적분점을 놓는다.
+        pairs = [find_contact(parts, 2, 1; kind=:bonded, search_distance_m=1e-4)]
+        joined_response = solve_harmonic(SolidAssembly(parts, pairs), (0.0, 100.0); damping_ratio=0.01)
+        # 접촉 풀이에는 부품을 잡는 약한 스프링이 있어 2e-5쯤 다르다.
+        strip_solution = solve_contact(parts, pairs).solutions[2]
+        @test joined_response.displacement_amplitudes_m[1] ≈ max_displacement(strip_solution)[1] rtol = 1e-4
     end
 
     @testset "잘못된 입력" begin

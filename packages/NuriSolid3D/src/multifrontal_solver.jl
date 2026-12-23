@@ -356,7 +356,20 @@ function level_separator(neighbors, sizes, workspace, order, level_starts, total
     return separator, split_cost(separator_size, min(front_size, total - front_size - separator_size), total)
 end
 
-function factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC)
+"""
+    EliminationPlan
+
+행렬의 0이 아닌 자리만으로 정하는 것: 소거 순서와 프런트의 크기. 자리가 같고 값만 바뀌는 행렬들은 이것을 함께 쓴다.
+"""
+struct EliminationPlan
+    tree::Vector{DissectionNode}
+    group_starts::Vector{Int}
+    permutation::Vector{Int}
+    new_number::Vector{Int}
+    boundaries::Vector{Vector{Int}}
+end
+
+function elimination_plan(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC)
     N = size(stiffness, 1)
     if size(stiffness, 2) != N
         throw(ArgumentError("stiffness matrix must be square"))
@@ -371,15 +384,22 @@ function factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCS
     end
     new_number = zeros(Int, N)
     new_number[permutation] = 1:N
+    return EliminationPlan(tree, starts, permutation, new_number, front_boundaries(stiffness, tree, sizes, permutation, new_number))
+end
 
+factorize_stiffness(solver::MultifrontalLDLT, stiffness::SparseMatrixCSC) =
+    factorize_stiffness(solver, stiffness, elimination_plan(solver, stiffness))
+
+function factorize_stiffness(::MultifrontalLDLT, stiffness::SparseMatrixCSC, plan::EliminationPlan)
+    (; tree, permutation, new_number, boundaries) = plan
+    sizes = diff(plan.group_starts)
     rows = rowvals(stiffness)
     matrix_values = nonzeros(stiffness)
-    boundaries = front_boundaries(stiffness, tree, sizes, permutation, new_number)
     fronts = Vector{FrontNode}(undef, length(tree))
     # 부모에게 넘길 부분 행렬은 배열 하나에 차례로 쌓는다. 자식이 부모보다 먼저 오므로 자식의 행렬은 언제나 맨 위에 있다.
     update_stack = zeros(update_stack_length(tree, boundaries))
     stack_top = 0
-    local_index = zeros(Int, N)
+    local_index = zeros(Int, length(permutation))
     first_pivot = 1
     for (number, node) in enumerate(tree)
         pivot_count = sum(group -> sizes[group], node.vertices)

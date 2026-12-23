@@ -38,9 +38,16 @@ end
 
 """
     factorize_stiffness(solver, K) -> 분해
+    factorize_stiffness(solver, K, plan) -> 분해
 
-`K`는 대칭 희소 행렬 (SparseMatrixCSC)이다.
+`K`는 대칭 희소 행렬 (SparseMatrixCSC)이다. 0이 아닌 자리가 같은 행렬을 여러 번 분해하면
+`plan = elimination_plan(solver, K)`를 한 번 만들어 함께 쓴다. 소거 순서를 다시 찾지 않는다.
 """
+factorize_stiffness(solver::AbstractLinearSolver, stiffness::SparseMatrixCSC, ::Nothing) = factorize_stiffness(solver, stiffness)
+
+# 미리 정할 것이 없는 풀이기는 `nothing`을 쓴다.
+elimination_plan(::AbstractLinearSolver, ::SparseMatrixCSC) = nothing
+
 function factorize_stiffness(::SkylineLDLT, stiffness::SparseMatrixCSC)
     N = size(stiffness, 1)
     if size(stiffness, 2) != N
