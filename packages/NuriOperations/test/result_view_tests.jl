@@ -51,7 +51,7 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
-    @test judge(Dict("case" => Dict("solver" => "heat3d_transient")), stored(1.0, checked("ok"))) === nothing
+    @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 
 @testset "온도의 판정" begin
@@ -230,6 +230,44 @@ end
         @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "시간에 따라 변하는 온도" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "stepped_plate.step"), joinpath(folder, "plate.step"))
+        # 좁은 쪽 끝을 갑자기 400 K로 만든다. 열이 넓은 쪽에 닿기 전에는 끝없이 긴 막대와 같다: T = T₀ + (T₁ − T₀) erfc(x / (2√(αt))).
+        faces = call("shape_inspect"; path="plate.step")["faces"]
+        hot = argmax(face -> haskey(face, "normal") ? face["center_m"][1] : -Inf, faces)
+        case = replace(split(HEATED_BLOCK, "[[boundary]]")[1], "heat3d_steady" => "heat3d_transient", "root_cells = 4" => "root_cells = 8", "conductivity = 50.0" => "conductivity = 50.0\ndensity = 7850.0\nspecific_heat = 480.0") *
+               "[[boundary]]\nkind = \"temperature\"\ntemperature = 400.0\nfaces = [$(hot["number"])]\n[time]\nend_time = 20.0\ninitial_temperature = 300.0\n[criteria]\nmax_temperature = 390.0\n" *
+               "[[probe]]\nname = \"끝 옆\"\npoint = [$(hot["center_m"][1] - 0.01), 0.0, 0.0]\n"
+        write(joinpath(folder, "a.toml"), case)
+        @test call("case_check"; path="a.toml")["ok"]
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["time.time_step"]["automatic"] && !haskey(settings, "time.save_every")
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["max_temperature", "끝 옆"])
+        @test all(check -> check["status"] == "ok", result["checks"]) && length(result["checks"]) == 2
+        @test result["judgement"]["verdict"] == "fail"
+        series = Dict(entry["name"] => entry for entry in result["series"])
+        @test issorted(series["끝 옆"]["values"]) && series["끝 옆"]["along_values"][end] == 20.0
+
+        point = [hot["center_m"][1] - 0.01, 0.0, 0.0]
+        probed = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => point)])
+        inner = only(value for value in only(probed["points"])["values"] if value["name"] == "temperature_inside")
+        @test length(inner["history"]) == length(probed["times_s"]) == 51 && inner["history"][end] ≈ inner["value"]
+        # erfc(0.01 / (2√(αt)))의 값, α = 50 / (7850 · 480)
+        for (time_s, share) in ((4.0, 0.3319), (10.0, 0.5394), (20.0, 0.6642))
+            number = findfirst(value -> isapprox(value, time_s), probed["times_s"])
+            @test inner["history"][number] ≈ 300 + 100 * share atol = 1.0
+            @test series["끝 옆"]["values"][number] ≈ 300 + 100 * share atol = 1.0
+        end
+        @test only(inner["history"][1:1]) ≈ 300.0 atol = 0.01
     end
 end
 

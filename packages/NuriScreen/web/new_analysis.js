@@ -10,7 +10,7 @@ const stemOf = (path) => path.split('/').at(-1).replace(/\.[^.]*$/, '');
 async function createCase(app, shapePath, name, solver) {
   const plain = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '_'), quoted = JSON.stringify;
   const key = shapePath.toLowerCase().endsWith('.stl') ? 'stl' : 'step';
-  const text = `[case]\nname = ${quoted(name)}\nsolver = "${solver}"\n\n[geometry]\n${key} = ${quoted(shapePath)}\n${key === 'stl' ? 'stl_scale = 1.0   # STL을 mm로 썼으면 0.001\n' : ''}`;
+  const text = `[case]\nname = ${quoted(name)}\nsolver = "${solver}"\n\n[geometry]\n${key} = ${quoted(shapePath)}\n${key === 'stl' ? 'stl_scale = 1.0   # STL을 mm로 썼으면 0.001\n' : ''}${ANALYSES[solver].firstLines ?? ''}`;
   for (let number = 1; number < 100; number++) {
     const path = `cases/${plain}${number > 1 ? `-${number}` : ''}.toml`;
     try {

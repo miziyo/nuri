@@ -2,7 +2,7 @@
 
 import { call } from './operations.js';
 import { make, short } from './dom.js';
-import { KELVIN } from './conditions.js';
+import { KELVIN, timeText } from './conditions.js';
 import { cutVolume, outlineOf, sectionArrays } from './section.js';
 import { readArrays } from './view3d.js';
 import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
@@ -35,6 +35,11 @@ export class ResultView {
 
   get canSwell() { return Boolean(this.travel); }
 
+  // 시간에 따라 변하는 값이면 시각의 목록 (s).
+  get times() { return this.loaded?.times_s ?? null; }
+
+  get isLastTime() { return !this.times || this.moment === this.times.length - 1; }
+
   get isMode() { return isMode(this.name); }
 
   get isSection() { return SECTION_FIELDS.includes(this.name); }
@@ -56,6 +61,7 @@ export class ResultView {
       // 같은 케이스를 다시 풀면 자른 자리를 지킨다.
       if (field.volume && this.sectionPath !== path) [this.section, this.sectionPath] = [{ axis: field.volume.axis - 1, place: field.volume.place_m }, path];
       this.loaded = { ...field, arrays, outline: field.volume ? outlineOf(arrays, field.volume, field.origin_m) : null };
+      this.moment = field.times_s ? field.times_s.length - 1 : 0;
       const largest = field.fields.find((entry) => entry.name === 'displacement')?.limit ?? 0;
       const seen_m = SEEN_SHARE * 2 * this.app.view.reach;
       this.automaticSwell = isMode(name) ? seen_m : largest > 0 ? Math.max(rounded(seen_m / largest), 1) : 1;
@@ -96,6 +102,12 @@ export class ResultView {
     this.draw();
   }
 
+  // 몇 번째 시각의 값을 그릴지 정한다.
+  setMoment(moment) {
+    this.moment = moment;
+    this.draw();
+  }
+
   setSwell(swell) {
     this.swell = swell;
     this.app.view.setSwell(swell);
@@ -115,7 +127,8 @@ export class ResultView {
   }
 
   valuesOf(name) {
-    const { arrays } = this.loaded, stored = arrays[name];
+    const { arrays } = this.loaded, stored = arrays[name], everyTime = arrays[`${name}_times`];
+    if (everyTime) return everyTime.subarray(this.moment * stored.length, (this.moment + 1) * stored.length); // 시각마다의 값을 차례로 이은 배열이다.
     if (plainName(name) !== 'displacement' && !isMode(name)) return stored;
     return Float32Array.from({ length: stored.length / 3 }, (_, at) => Math.hypot(stored[3 * at], stored[3 * at + 1], stored[3 * at + 2]));
   }
@@ -152,7 +165,7 @@ export class ResultView {
     const found = entry.values[name], [, unit, scale, zero] = isMode(name) ? MODE : FIELDS[name];
     if (!found) return null;
     if (found.value === null) return '값이 없음';
-    return `${short((found.value - zero) / scale, this.digitsOf(name, 4))}${unit ? ` ${unit}` : ''}${found.message ? ' (판정에서 뺀 자리)' : ''}`;
+    return `${short(((found.history?.[this.moment] ?? found.value) - zero) / scale, this.digitsOf(name, 4))}${unit ? ` ${unit}` : ''}${found.message ? ' (판정에서 뺀 자리)' : ''}`;
   }
 
   // 차이가 작은 값도 서로 다르게 보이는 자릿수.
@@ -174,6 +187,18 @@ export class ResultView {
   spotText({ name, value }, unit, shownValue) {
     if (name.startsWith('excluded_')) return '판정에서 뺀 자리';
     return `${name.startsWith('max_') ? '최대' : '최소'} ${short(shownValue(value))} ${unit}`;
+  }
+
+  // 지금 시각에 그린 값의 가장 높은 자리와 낮은 자리. values는 lowest를 뺀 값이고, 음수면 값이 없다.
+  spotsNow({ positions, triangles }, values, lowest) {
+    let high = -1, low = -1;
+    for (const at of triangles) { // 자른 면의 배열에는 테두리 선만 쓰는 꼭짓점도 있다.
+      if (values[at] < 0) continue;
+      if (high < 0 || values[at] > values[high]) high = at;
+      if (low < 0 || values[at] < values[low]) low = at;
+    }
+    const { origin_m: origin } = this.loaded, spot = (name, at) => ({ name, value: values[at] + lowest, location_m: origin.map((value, axis) => value + positions[3 * at + axis]) });
+    return high < 0 || values[high] - values[low] < 1e-3 ? [] : [spot('max_temperature', high), spot('min_temperature', low)];
   }
 
   // 그릴 표면이나 단면: { arrays, values }.
@@ -198,10 +223,10 @@ export class ResultView {
     const hasOver = values.some((value) => value > limit * 1.01);
     const shownValue = (value) => (value - zero) / scale;
     const digits = this.digitsOf(name, 3); // 온도 차이가 작아도 눈금이 서로 다르게 보인다.
-    const spots = shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
+    const spots = this.times ? this.spotsNow(arrays, values, lowest) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || Math.abs(entry.location_m[this.section.axis] - this.section.place) <= loaded.volume.spacing_m));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
-    this.legend.replaceChildren(make('strong', {}, title), make('span', { className: 'ramp' }),
+    this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), make('span', { className: 'ramp' }),
       make('span', { className: 'ticks' }, ...[1, 0.75, 0.5, 0.25, 0].map((share) => make('span', {}, `${short(shownValue(lowest + share * limit), digits)}${share === 1 ? ` ${unit}` : ''}`))),
       ...(hasOver ? [make('span', { className: 'over' }), make('span', {}, '판정에서 뺀 자리')] : []),
       ...(values.some((value) => value < 0) ? [make('span', { className: 'missing' }), make('span', {}, '값이 없음 (지운 특징)')] : []));

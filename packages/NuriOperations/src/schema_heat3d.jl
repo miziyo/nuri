@@ -35,14 +35,12 @@ function heat_case_keys(; transient::Bool)
         tables("probe", probe_keys(), "온도를 재는 점"),
         defeaturing_key(), protect_key(),
     ]
-    if !transient
-        push!(keys, table("criteria", [number("max_temperature", "K", "부품의 어느 곳도 넘으면 안 되는 온도"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"))
-    end
+    push!(keys, table("criteria", [number("max_temperature", "K", "부품의 어느 곳도 넘으면 안 되는 온도"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"))
     if transient
         push!(keys, table("time", [
             number("end_time", "s", "끝 시각"; required=true, positive=true),
-            number("time_step", "s", "시간 간격"; required=true, positive=true),
-            key("save_every", :integer, "몇 단계마다 남길지"; default=1, positive=true),
+            number("time_step", "s", "시간 간격. 자동이면 온도가 1%보다 적게 바뀔 때까지 줄인다"; auto=true, default="auto", positive=true),
+            key("save_every", :integer, "몇 단계마다 남길지. time_step을 직접 정했을 때만 적는다. 적지 않으면 50개까지 남긴다"; positive=true),
             number("initial_temperature", "K", "처음 온도"; default=0.0),
         ], "시간"; required=true))
     end

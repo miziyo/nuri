@@ -26,10 +26,21 @@ const LARGEST_TEMPERATURE_CHANGE = 0.02
 const LARGEST_HEAT_IMBALANCE = 1e-3
 
 function result_checks(result::NuriHeat3D.Heat3DCaseResult)
-    if result.steady === nothing
-        return [record("name" => "temperature_convergence", "status" => "unknown", "text" => "칸과 시간 간격을 바꿔 다시 풀어 보지 않았습니다.")]
+    last_check = result.steady === nothing ? time_step_check(result.time_step_change) : heat_balance_check(result.steady)
+    return [temperature_check(result), last_check]
+end
+
+function time_step_check(change)
+    if change === nothing
+        return record("name" => "time_step", "status" => "unknown", "text" => "시간 간격을 바꿔 다시 풀어 보지 않았습니다. time.time_step을 자동으로 두면 확인합니다.")
     end
-    return [temperature_check(result), heat_balance_check(result.steady)]
+    share = NuriHeat3D.change_share(change)
+    text = "시간 간격 $(round(change.time_step_s; sigdigits=3))초를 두 배로 해서 다시 풀면 온도가 많아야 $(round(change.largest_K; sigdigits=2)) °C 바뀝니다 (온도 범위의 $(round(100 * share; sigdigits=2))%, 처음 10%의 시간은 뺌)."
+    is_small = share <= LARGEST_TEMPERATURE_CHANGE
+    if !is_small
+        text *= " 자동 설정에서 time.time_step을 줄여 다시 푸십시오."
+    end
+    return record("name" => "time_step", "status" => is_small ? "ok" : "warning", "text" => text, "highest_change_K" => change.largest_K)
 end
 
 function temperature_check(result::NuriHeat3D.Heat3DCaseResult)
@@ -57,7 +68,7 @@ end
 """
     judge_temperature(params, stored) -> JsonRecord
 
-가장 높은 온도를 케이스의 `criteria.max_temperature` (K)와 견준다. 칸을 키웠을 때의 변화만큼 온도를 높여서 본다.
+가장 높은 온도 (비정상이면 전체 시간에서)를 케이스의 `criteria.max_temperature` (K)와 견준다. 칸과 시간 간격을 키웠을 때의 변화만큼 온도를 높여서 본다.
 
 - `verdict`: `"ok"`, `"fail"`, `"unknown"` (허용 온도가 없거나 온도를 확인하지 못함).
 - `limit_K`: 허용 온도. `margin_K`: 허용 온도까지 남은 온도. 없으면 `nothing`이다.
@@ -71,9 +82,11 @@ function judge_temperature(params, stored)
     end
     highest_K = stored["quantities"][position]["value"]
     checks = get(stored, "checks", Any[])
-    error_K = maximum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
+    error_K = sum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
     doubts = [check["text"] for check in checks if check["status"] != "ok"]
-    reasons = ["가장 뜨거운 곳은 $(celsius_text(highest_K)) °C입니다."]
+    moment = findfirst(entry -> entry["name"] == "max_temperature_time", stored["quantities"])
+    when = moment === nothing ? "" : " ($(round(stored["quantities"][moment]["value"]; sigdigits=4))초일 때)"
+    reasons = ["가장 뜨거운 곳은 $(celsius_text(highest_K)) °C입니다$(when)."]
     if limit_K === nothing
         push!(reasons, "허용 온도를 적으면 판정합니다 (criteria.max_temperature).")
         return record("verdict" => "unknown", "limit_K" => nothing, "margin_K" => nothing, "reasons" => reasons)
@@ -228,8 +241,8 @@ celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 정상 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
-정상 열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석, 열전도, 고유 진동, 내부 유동이 아니면 `nothing`이다.
+열전도는 `judge_temperature`가, 고유 진동은 `judge_vibration`이, 내부 유동은 `judge_pressure_drop`이 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
@@ -237,7 +250,7 @@ celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
 """
 function judge(params, stored)
     solver = get(get(params, "case", Dict()), "solver", "")
-    if solver == "heat3d_steady"
+    if solver in ("heat3d_steady", "heat3d_transient")
         return judge_temperature(params, stored)
     elseif solver == "solid3d_modal"
         return judge_vibration(params, stored)
