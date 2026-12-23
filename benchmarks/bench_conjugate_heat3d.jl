@@ -20,6 +20,14 @@ const VELOCITY = REYNOLDS * VISCOSITY / DIAMETER
 
 include("thick_pipe_reference.jl")
 
+# 열전도율 비, 페클레 수, 출구의 섞인 온도, 안쪽 벽의 평균 온도
+const OPENFOAM_THICK_PIPE = ((0.3, 20.0, 0.54441, 0.46579),
+                             (0.3, 200.0, 0.08170, 0.19953),
+                             (3.0, 20.0, 0.91323, 0.91020),
+                             (3.0, 200.0, 0.28085, 0.72495),
+                             (300.0, 20.0, 0.95579, 0.99906),
+                             (300.0, 200.0, 0.37241, 0.99635))
+
 step_file(name) = read_step(joinpath(@__DIR__, "..", "examples", "step", name); tolerance_m=2e-6)
 
 function solve_flow(cells)
@@ -58,6 +66,15 @@ end
 
 @testset "126. 유체와 고체를 이은 열전달" begin
     @test thick_pipe_reference(1.0, 200.0)[1] ≈ thick_pipe_reference(1.0, 200.0; fluid_rings=70, solid_rings=30, smallest=0.0028)[1] rtol = 2e-3
+
+    # 기준해 자체의 확인: OpenFOAM 1912 chtMultiRegionSimpleFoam (benchmarks/openfoam/thick_pipe.sh, 칸 0.25 mm)과 0.5 % 안.
+    for (ratio, peclet, openfoam_outlet, openfoam_wall) in OPENFOAM_THICK_PIPE
+        outlet, wall = thick_pipe_reference(ratio, peclet)
+        @printf("CONJUGATE_HEAT reference ks/kf=%g Pe=%g outlet=%.5f openfoam=%.5f wall=%.5f openfoam=%.5f\n",
+                ratio, peclet, outlet, openfoam_outlet, wall, openfoam_wall)
+        @test abs(outlet - openfoam_outlet) <= 0.005 * openfoam_outlet
+        @test abs(wall - openfoam_wall) <= 0.005 * openfoam_wall
+    end
 
     # 합격 기준: 지름에 칸 16개일 때 출구 온도 오차 Pe 20에서 0.5 %, Pe 200에서 2 % 안, 격자 3개의 관측 차수 1.5 이상,
     # 안쪽 벽의 평균 온도 오차가 전체 온도 차이의 1 % 안, 고체의 열 균형 1e-6 안, 벽에서 두 온도의 차이 1e-4 안.
