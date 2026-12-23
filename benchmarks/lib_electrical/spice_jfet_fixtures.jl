@@ -75,8 +75,8 @@ end
 # ---------------------------------------------------------------------------------------------------------------
 # 기준해: 극성 좌표의 매개변수 (면적·온도 반영 뒤)와 문서 식. 상수 k, q는 Nuri 전기 상수와 같은 값이다.
 
-const BOLTZMANN = 1.3806503e-23
-const CHARGE_C = 1.602176e-19
+const BOLTZMANN = 1.3806226e-23  # 옛 SPICE 상수 (docs/problems/171 10번)
+const CHARGE_C = 1.6021918e-19
 
 function model_parameters(name)
     p = polarity(name)
@@ -85,7 +85,8 @@ function model_parameters(name)
         ratio = T / 300.15
         Vt = J2.N * BOLTZMANN * T / CHARGE_C
         IS = J2.IS * J2.area * ratio^(J2.XTI / J2.N) * exp((ratio - 1) * 1.11 / Vt)
-        return (p=p, beta=J2.BETA * J2.area * ratio, VTO=J2.VTO, LAMBDA=J2.LAMBDA, IS=IS, Vt=Vt, RD=J2.RD / J2.area,
+        # BETA에는 온도 보정이 없다 (docs/problems/171 8번).
+        return (p=p, beta=J2.BETA * J2.area, VTO=J2.VTO, LAMBDA=J2.LAMBDA, IS=IS, Vt=Vt, RD=J2.RD / J2.area,
             RS=J2.RS / J2.area, capacitance=false, CGS=0.0, CGD=0.0, VJ=1.0, M=0.5, FC=0.5)
     end
     Vt = BOLTZMANN * 300.15 / CHARGE_C

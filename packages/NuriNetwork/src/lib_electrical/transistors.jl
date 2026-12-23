@@ -275,18 +275,26 @@ end
 
 """
     BipolarTransistor(; polarity=:n, parameterization=:datasheet, hfe=100, hoe_S=50e-6, collector_current_A=1e-3,
-                      base_emitter_voltage_V=0.55, base_current_A=0.5e-3, BF=100, IS=1e-14, VAF=200, BR=1,
+                      collector_emitter_voltage_V=5, base_emitter_voltage_V=0.55, base_current_A=0.5e-3,
+                      datasheet_method=:simscape, BF=100, IS=1e-14, VAF=200, BR=1,
                       measurement_temperature_K=298.15, RC=0.01, RE=1e-4, RB=1, CBC=5e-12, CBE=5e-12, TF=0, TR=0,
                       temperature=:none, XTB=0, EG=1.11, XTI=3, simulation_temperature_K=298.15)
 
-`parameterization=:datasheet`이면 β_F = h_fe, V_A = |I_c|/h_oe, I_S = β_F I_b / (e^{V_be/U_T} − 1)이다
-(I_b, V_be는 극성 값, U_T = k T_m1/q). `:equation`이면 IS, BF, VAF를 그대로 쓴다.
+`parameterization=:datasheet`이면 (Simscape 방식, PC 측정 docs/problems/171 1번; 극성 값, U = k T_m1/q)
+
+    I_S/β_F = I_b / (e^{(V_be − I_b RB)/U} − 1),   V_be,h = U ln((I_c/h_fe)/(I_S/β_F) + 1)
+    V_A = I_c/h_oe − V_ce + V_be,h,   β_F = h_fe / (1 + (V_ce − V_be,h − U)/V_A)
+
+이다 (I_c, V_ce는 h 매개변수를 잰 점, `collector_emitter_voltage_V`). `datasheet_method=:simple`이면 예전 식
+β_F = h_fe, V_A = I_c/h_oe, I_S = β_F I_b / (e^{V_be/U} − 1)을 쓴다. `:equation`이면 IS, BF, VAF를 그대로 쓴다.
+온도 모델을 켜면 열전압도 모의 온도 T_s로 계산한다 (Simscape, docs/problems/171 2번).
 `temperature=:equation`이면 I_S(T_s) = I_S (T_s/T_m1)^XTI exp(−(EG q/(k T_s))(1 − T_s/T_m1)),
 β_F,R(T_s) = β_F,R (T_s/T_m1)^XTB다. 전송 시간 TF, TR은 0만 받는다 (전하 동특성 없음).
 P형 값 (V_be, I_b, I_c)은 물리 부호 그대로 준다.
 """
 function BipolarTransistor(; polarity=:n, parameterization=:datasheet, hfe=100, hoe_S=50e-6,
-                           collector_current_A=1e-3, base_emitter_voltage_V=0.55, base_current_A=0.5e-3, BF=100,
+                           collector_current_A=1e-3, collector_emitter_voltage_V=5, base_emitter_voltage_V=0.55,
+                           base_current_A=0.5e-3, datasheet_method=:simscape, BF=100,
                            IS=1e-14, VAF=200, BR=1, measurement_temperature_K=298.15, RC=0.01, RE=1e-4, RB=1,
                            CBC=5e-12, CBE=5e-12, TF=0, TR=0, temperature=:none, XTB=0, EG=1.11, XTI=3,
                            simulation_temperature_K=298.15)
@@ -302,7 +310,25 @@ function BipolarTransistor(; polarity=:n, parameterization=:datasheet, hfe=100, 
         if polarized_base_A <= 0 || polarized_base_V <= 0
             throw(ArgumentError("datasheet base current and voltage must be forward biased for the polarity"))
         end
-        saturation_A = forward_beta * polarized_base_A / expm1(polarized_base_V / Vt)
+        if datasheet_method == :simscape
+            collector_A = abs(finite_electrical_parameter(collector_current_A, :collector_current_A))
+            collector_V = p * finite_electrical_parameter(collector_emitter_voltage_V, :collector_emitter_voltage_V)
+            if collector_V <= 0
+                throw(ArgumentError("collector_emitter_voltage_V must be forward biased for the polarity"))
+            end
+            ratio_A = polarized_base_A / expm1((polarized_base_V - polarized_base_A * ee_nonnegative_parameter(RB, :RB)) / Vt)
+            h_point_V = Vt * log(collector_A / forward_beta / ratio_A + 1)
+            early_V = collector_A / positive_electrical_parameter(hoe_S, :hoe_S) - collector_V + h_point_V
+            if early_V <= 0
+                throw(ArgumentError("datasheet values give a nonpositive Early voltage"))
+            end
+            forward_beta = forward_beta / (1 + (collector_V - h_point_V - Vt) / early_V)
+            saturation_A = forward_beta * ratio_A
+        elseif datasheet_method == :simple
+            saturation_A = forward_beta * polarized_base_A / expm1(polarized_base_V / Vt)
+        else
+            throw(ArgumentError("datasheet_method must be :simscape or :simple"))
+        end
     elseif parameterization == :equation
         forward_beta = positive_electrical_parameter(BF, :BF)
         early_V = ee_positive_or_infinite_parameter(VAF, :VAF)
@@ -311,8 +337,10 @@ function BipolarTransistor(; polarity=:n, parameterization=:datasheet, hfe=100, 
         throw(ArgumentError("parameterization must be :datasheet or :equation"))
     end
     reverse_beta = positive_electrical_parameter(BR, :BR)
+    junction_K = measurement_K
     if ee_transistor_temperature_option(temperature) == :equation
         simulation_K = positive_electrical_parameter(simulation_temperature_K, :simulation_temperature_K)
+        junction_K = simulation_K
         ratio = simulation_K / measurement_K
         gap_eV = finite_electrical_parameter(EG, :EG)
         saturation_A *= ratio^finite_electrical_parameter(XTI, :XTI) *
@@ -325,7 +353,7 @@ function BipolarTransistor(; polarity=:n, parameterization=:datasheet, hfe=100, 
         throw(ArgumentError("nonzero transit times TF, TR are not supported (no charge dynamics)"))
     end
     junction = BipolarJunction(; polarity, saturation_current_A=saturation_A, forward_beta, reverse_beta,
-        forward_early_voltage_V=early_V, measurement_temperature_K=measurement_K)
+        forward_early_voltage_V=early_V, measurement_temperature_K=junction_K)
     return BipolarTransistor(junction, ee_nonnegative_parameter(RB, :RB), ee_nonnegative_parameter(RC, :RC),
         ee_nonnegative_parameter(RE, :RE), ee_nonnegative_parameter(CBE, :CBE), ee_nonnegative_parameter(CBC, :CBC))
 end
@@ -342,9 +370,10 @@ NPNBipolarTransistor(; kwargs...) = BipolarTransistor(; polarity=:n, kwargs...)
 
 Simscape PNP Bipolar Transistor다. 데이터시트 기본값은 NPN 값의 부호를 바꾼 것이다 (가정).
 """
-function PNPBipolarTransistor(; collector_current_A=-1e-3, base_emitter_voltage_V=-0.55, base_current_A=-0.5e-3,
-                              kwargs...)
-    return BipolarTransistor(; polarity=:p, collector_current_A, base_emitter_voltage_V, base_current_A, kwargs...)
+function PNPBipolarTransistor(; collector_current_A=-1e-3, collector_emitter_voltage_V=-5, base_emitter_voltage_V=-0.55,
+                              base_current_A=-0.5e-3, kwargs...)
+    return BipolarTransistor(; polarity=:p, collector_current_A, collector_emitter_voltage_V, base_emitter_voltage_V,
+        base_current_A, kwargs...)
 end
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -360,8 +389,10 @@ JFET 핵심 부품이다. 포트 (G, D, S). 극성 전압 V_GS, V_GD, V_DS (u = 
     V_DS < 0:  y = V_GD − V_t0,  y ≤ 0: 0,  −V_DS < y: β V_DS (2y + V_DS)(1 − λ V_DS),  그 밖: −β y² (1 − λ V_DS)
 
 이다 (역방향 포화의 음 부호는 선형 구간과 이어지도록 정했다). 게이트 접합 I_GD = I_S (e^{V_GD/U_T} − 1),
-I_GS = I_S (e^{V_GS/U_T} − 1), U_T = k T_m1/q. 단자 전류는 D: p (I_D − I_GD), G: p (I_GD + I_GS),
-S: 나머지다.
+I_GS = I_S (e^{V_GS/U_T} − 1), U_T = k T/q (T는 `measurement_temperature_K`로 받는 접합 온도). 단자 전류는
+D: p (I_D − m I_GD), G: p (I_GD + I_GS), S: 나머지다. m = 2 (`gate_drain_leakage=:simscape`, 기본)는 Simscape처럼
+게이트–드레인 접합 전류를 드레인에 두 번 넣고 소스에서 그만큼 뺀다 (PC 측정 docs/problems/171 3번, 세 전류 합은 0).
+`:physical`이면 m = 1 (접합 전류가 게이트와 드레인 사이만 흐름)이다.
 """
 struct JFETChannel <: Component
     polarity::Float64
@@ -370,16 +401,24 @@ struct JFETChannel <: Component
     channel_modulation_1_V::Float64
     saturation_current_A::Float64
     thermal_voltage_V::Float64
+    drain_leakage_factor::Float64
 end
 
 function JFETChannel(; polarity=:n, beta_A_V2=6.2e-4, threshold_voltage_V=-2.3, channel_modulation_1_V=0.003,
-                     saturation_current_A=5e-10, measurement_temperature_K=298.15)
+                     saturation_current_A=5e-10, measurement_temperature_K=298.15, gate_drain_leakage=:simscape)
     measurement_K = positive_electrical_parameter(measurement_temperature_K, :measurement_temperature_K)
+    if gate_drain_leakage == :simscape
+        factor = 2.0
+    elseif gate_drain_leakage == :physical
+        factor = 1.0
+    else
+        throw(ArgumentError("gate_drain_leakage must be :simscape or :physical"))
+    end
     return JFETChannel(ee_polarity_sign(polarity), positive_electrical_parameter(beta_A_V2, :beta_A_V2),
         finite_electrical_parameter(threshold_voltage_V, :threshold_voltage_V),
         ee_nonnegative_parameter(channel_modulation_1_V, :channel_modulation_1_V),
         positive_electrical_parameter(saturation_current_A, :saturation_current_A),
-        ee_thermal_voltage_V(measurement_K))
+        ee_thermal_voltage_V(measurement_K), factor)
 end
 
 port_domains(::JFETChannel) = (Electrical, Electrical, Electrical)
@@ -446,11 +485,12 @@ end
     gd_conductance = IS * gd_slope / Vt
     gs_conductance = IS * gs_slope / Vt
     ports = (1, 2, 3)
-    drain_gradients = (c_g - gd_conductance, c_d + gd_conductance, c_s)
+    m = component.drain_leakage_factor
+    drain_gradients = (c_g - m * gd_conductance, c_d + m * gd_conductance, c_s)
     gate_gradients = (gd_conductance + gs_conductance, -gd_conductance, -gs_conductance)
     source_gradients = (-drain_gradients[1] - gate_gradients[1], -drain_gradients[2] - gate_gradients[2],
         -drain_gradients[3] - gate_gradients[3])
-    drain_A = p * (channel_A - gate_drain_A)
+    drain_A = p * (channel_A - m * gate_drain_A)
     gate_A = p * (gate_drain_A + gate_source_A)
     ee_add_port_current!(residual, jacobian, view, 2, drain_A, ports, drain_gradients)
     ee_add_port_current!(residual, jacobian, view, 1, gate_A, ports, gate_gradients)
@@ -514,19 +554,20 @@ end
          small_signal_S=(3000e-6, 10e-6), small_signal_point_V=(0, 15), beta_A_V2=6.2e-4, IS=5e-10, Vt0=-2.3,
          lambda_1_V=0.003, measurement_temperature_K=298.15, capacitance=:datasheet, Ciss=4.5e-12, Crss=1.5e-12,
          Cgs=3e-12, Cgd=1.5e-12, RS=1e-4, RD=0.01, temperature=:none, EG=1.11, XTI=3, dVt0_dT=-2e-3, BEX=-1.5,
-         simulation_temperature_K=298.15)
+         simulation_temperature_K=298.15, gate_drain_leakage=:simscape)
 
 `parameterization=:datasheet`이면 두 측정점 [V_GS, V_DS]가 같아야 하고 (포화 구간) 극성 값으로
 x = 2 I_dss / g_fs, V_t0 = V_GS − x, λ = (g_os/I_dss) / (1 − V_DS g_os/I_dss), β = I_dss / (x² (1 + λ V_DS)),
 I_S = −I_gss / 2 (게이트 두 접합이 모두 역방향인 누설로 가정)이다. 용량은 `:datasheet`면 C_GD = C_rss,
 C_GS = C_iss − C_rss, `:equation`이면 Cgs, Cgd다. `temperature=:equation`이면 β (T_s/T_m1)^BEX,
-V_t0 + α (T_s − T_m1), I_S (T_s/T_m1)^XTI exp(−(EG q/(k T_s))(1 − T_s/T_m1))다.
+V_t0 + α (T_s − T_m1), I_S (T_s/T_m1)^XTI exp(−(EG q/(k T_s))(1 − T_s/T_m1))이고 열전압도 T_s로 계산한다
+(Simscape, docs/problems/171 2번). `gate_drain_leakage`는 [`JFETChannel`](@ref)을 본다.
 """
 function JFET(; polarity=:n, parameterization=:datasheet, Igss_A=-1e-9, Idss_A=3e-3, Idss_point_V=(0, 15),
               small_signal_S=(3000e-6, 10e-6), small_signal_point_V=(0, 15), beta_A_V2=6.2e-4, IS=5e-10,
               Vt0=-2.3, lambda_1_V=0.003, measurement_temperature_K=298.15, capacitance=:datasheet, Ciss=4.5e-12,
               Crss=1.5e-12, Cgs=3e-12, Cgd=1.5e-12, RS=1e-4, RD=0.01, temperature=:none, EG=1.11, XTI=3,
-              dVt0_dT=-2e-3, BEX=-1.5, simulation_temperature_K=298.15)
+              dVt0_dT=-2e-3, BEX=-1.5, simulation_temperature_K=298.15, gate_drain_leakage=:simscape)
     p = ee_polarity_sign(polarity)
     measurement_K = positive_electrical_parameter(measurement_temperature_K, :measurement_temperature_K)
     if parameterization == :datasheet
@@ -565,8 +606,10 @@ function JFET(; polarity=:n, parameterization=:datasheet, Igss_A=-1e-9, Idss_A=3
     else
         throw(ArgumentError("parameterization must be :datasheet or :equation"))
     end
+    junction_K = measurement_K
     if ee_transistor_temperature_option(temperature) == :equation
         simulation_K = positive_electrical_parameter(simulation_temperature_K, :simulation_temperature_K)
+        junction_K = simulation_K
         ratio = simulation_K / measurement_K
         beta *= ratio^finite_electrical_parameter(BEX, :BEX)
         threshold_V += p * finite_electrical_parameter(dVt0_dT, :dVt0_dT) * (simulation_K - measurement_K)
@@ -587,7 +630,7 @@ function JFET(; polarity=:n, parameterization=:datasheet, Igss_A=-1e-9, Idss_A=3
         throw(ArgumentError("capacitance must be :datasheet or :equation"))
     end
     channel = JFETChannel(; polarity, beta_A_V2=beta, threshold_voltage_V=threshold_V, channel_modulation_1_V=lambda,
-        saturation_current_A=saturation_A, measurement_temperature_K=measurement_K)
+        saturation_current_A=saturation_A, measurement_temperature_K=junction_K, gate_drain_leakage)
     return FieldEffectTransistor(channel, ee_nonnegative_parameter(RD, :RD), ee_nonnegative_parameter(RS, :RS),
         gate_source_F, gate_drain_F, 0.0)
 end
@@ -683,16 +726,19 @@ end
 end
 
 """
-    MOSFET(; polarity=:n, parameterization=:datasheet, Rds_on_Ohm=0.025, drain_current_A=6, gate_source_V=10,
-           Vth=1.7, K=4.86, lambda_1_V=0, measurement_temperature_K=298.15, Ciss=350e-12, Crss=80e-12, Coss=0,
+    MOSFET(; polarity=:n, parameterization=:datasheet, Rds_on_Ohm=0.025, rds_on_includes_terminals=true,
+           drain_current_A=6, gate_source_V=10, Vth=1.7, K=4.86, lambda_1_V=0, measurement_temperature_K=298.15, Ciss=350e-12, Crss=80e-12, Coss=0,
            RS=1e-4, RD=0.01, temperature=:none, dVth_dT=0, BEX=-1.5, simulation_temperature_K=298.15)
 
-임계 전압 기반 3단자 MOSFET이다. `parameterization=:datasheet`이면 극성 값으로 V_DS = I_D R_DS(on)이고
-K = I_D / ((V_GS − V_th) V_DS − V_DS²/2)다 (λ 무시, 선형 구간 정확식으로 가정). `:equation`이면 K를 그대로 쓴다.
+임계 전압 기반 3단자 MOSFET이다. `parameterization=:datasheet`이면 극성 값으로 채널 전압 V_DS = I_D (R_DS(on) − RS − RD)이고
+K = I_D / ((V_GS − V_th) V_DS − V_DS²/2)다 (λ 무시). 데이터시트 R_DS(on)은 단자 저항을 포함한다 (Simscape, PC 측정
+docs/problems/171 4번). 채널 게이트 전압도 V_GS − I_D RS다. `rds_on_includes_terminals=false`이면 예전처럼
+V_DS = I_D R_DS(on)으로 둔다. `:equation`이면 K를 그대로 쓴다.
 용량은 C_GD = C_rss, C_GS = C_iss − C_rss, C_DS = max(C_oss − C_rss, 0)이다 (C_oss < C_rss면 0으로 가정).
 `temperature=:equation`이면 K (T_s/T_m1)^BEX, V_th + α (T_s − T_m1)다. 몸체 다이오드, 4단자, 표 용량은 없다.
 """
-function MOSFET(; polarity=:n, parameterization=:datasheet, Rds_on_Ohm=0.025, drain_current_A=6, gate_source_V=10,
+function MOSFET(; polarity=:n, parameterization=:datasheet, Rds_on_Ohm=0.025, rds_on_includes_terminals=true,
+                drain_current_A=6, gate_source_V=10,
                 Vth=1.7, K=4.86, lambda_1_V=0, measurement_temperature_K=298.15, Ciss=350e-12, Crss=80e-12, Coss=0,
                 RS=1e-4, RD=0.01, temperature=:none, dVth_dT=0, BEX=-1.5, simulation_temperature_K=298.15)
     p = ee_polarity_sign(polarity)
@@ -700,8 +746,17 @@ function MOSFET(; polarity=:n, parameterization=:datasheet, Rds_on_Ohm=0.025, dr
     if parameterization == :datasheet
         polarized_drain_A = p * finite_electrical_parameter(drain_current_A, :drain_current_A)
         polarized_gate_V = p * finite_electrical_parameter(gate_source_V, :gate_source_V)
-        drain_source_V = polarized_drain_A * positive_electrical_parameter(Rds_on_Ohm, :Rds_on_Ohm)
-        overdrive_V = polarized_gate_V - threshold_V
+        channel_Ohm = positive_electrical_parameter(Rds_on_Ohm, :Rds_on_Ohm)
+        source_drop_V = 0.0
+        if rds_on_includes_terminals
+            channel_Ohm -= ee_nonnegative_parameter(RS, :RS) + ee_nonnegative_parameter(RD, :RD)
+            if channel_Ohm <= 0
+                throw(ArgumentError("Rds_on_Ohm must exceed RS + RD"))
+            end
+            source_drop_V = polarized_drain_A * RS
+        end
+        drain_source_V = polarized_drain_A * channel_Ohm
+        overdrive_V = polarized_gate_V - source_drop_V - threshold_V
         if polarized_drain_A <= 0 || drain_source_V >= overdrive_V
             throw(ArgumentError("datasheet Rds_on point must be in the linear region for the polarity"))
         end
