@@ -321,8 +321,9 @@ def revolve(step, current, tools):
     for edge, name in edges:
         made = [TopoDS.Face_s(face) for face in maker.Generated(edge) if face.ShapeType() == TopAbs_FACE]
         # 한 바퀴를 돌리면 엔진의 이력에 축에 수직인 평면이 빠진다. 그 면은 선의 가운데 점이 놓인 면이다.
-        # 회전축 위의 선은 면을 만들지 않으므로 아무 면에도 놓이지 않는다.
-        made = made or [face for face in faces_of(shape) if touches(face, middle_of(edge))]
+        # 회전축 위의 선은 면을 만들지 않는다. 한 바퀴가 아니면 그 선이 시작 면과 끝 면에 놓이므로 찾지 않는다.
+        if is_full and not made:
+            made = [face for face in faces_of(shape) if touches(face, middle_of(edge))]
         known += [(face, f"{step['id']}.side.{name}") for face in made]
     if not is_full:
         known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))

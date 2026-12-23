@@ -13,7 +13,7 @@
 
 클라우드 (Linux), `NURI_CAD_PYTHON`을 준 상태.
 
-- `packages/NuriCAD/test/runtests.jl`: 121개 통과. 엔진 없이 도는 것이 69개다.
+- `packages/NuriCAD/test/runtests.jl`: 124개 통과. 엔진 없이 도는 것이 69개다.
 - `packages/NuriOperations/test/model_tests.jl`: 27개 통과.
 - `test/cleanup.jl`: 통과.
 - `benchmarks/bench_cad.jl`: 11개 통과 (약 60초).
@@ -38,6 +38,7 @@
 | 문제 | 원인 | 해결 방법 | 상태 |
 |---|---|---|---|
 | 한 바퀴 돌린 풀리의 평평한 면에 이름이 없었다 | 한 바퀴일 때 OpenCASCADE의 이력에 축에 수직인 평면이 빠진다 | 선의 가운데 점이 놓인 면을 찾아 이름을 붙인다 | 해결 |
+| 윤곽이 회전축에 닿고 한 바퀴가 아니면 시작 면과 끝 면에 옆면의 이름이 붙었다 (자동 검토가 찾음) | 위의 찾기가 축 위의 선에도 돌았다 | 한 바퀴일 때만 찾고 시험을 더했다 | 해결 |
 | `test/cleanup.jl`이 작업 150의 코드에서 실패했다 (다른 스레드가 알려 줌) | `!(x isa T)` 표기는 정리 규칙에 어긋난다 | `!isa(x, T)`로 바꿨다 | 해결 |
 
 ## 질문

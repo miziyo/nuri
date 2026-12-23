@@ -212,6 +212,13 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
             ball = build(""; first=feature("ball", "revolve", half_disk))
             @test ball.volume_mm3 ≈ 4 / 3 * pi * 6^3
             @test names(ball) == ["ball.side.arc"]
+            # 윤곽이 회전축에 닿는 1/4 원기둥: 축 위의 선 (left)의 이름이 끝 면에 붙지 않는다.
+            touching = replace(section, "\"10 mm\", 0" => "0, 0")
+            wedge = build(""; first=feature("ring", "revolve", touching * "angle = 90"))
+            @test wedge.volume_mm3 ≈ pi * 100 * 5 / 4
+            @test names(wedge) == ["ring.end", "ring.side.bottom", "ring.side.right", "ring.side.top", "ring.start"]
+            disk = build(""; first=feature("ring", "revolve", touching))
+            @test names(disk) == ["ring.side.bottom", "ring.side.right", "ring.side.top"]
             crossing = replace(section, "\"10 mm\", 0" => "\"-2 mm\", 0")
             @test code_and_place(""; first=feature("ring", "revolve", crossing)) == ("crosses_axis", "feature.ring.axis_at")
             # 블록의 위쪽에 회전으로 홈을 판다: 반지름 5, 깊이 4
