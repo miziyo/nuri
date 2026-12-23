@@ -307,7 +307,7 @@ end
 
 function single_phase_reference_model()
     function rhs!(dx, x, t)
-        electrical = 2 * x[3] + pi / 4
+        electrical = 2 * (x[3] + pi / 4)    # 바꿈 27: 정지 위치 45°는 기계 각이다.
         emf = 0.4 * x[2] * sin(electrical)
         dx[1] = (230sqrt(2) * sin(2pi * SUPPLY_HZ * t) - 150 * x[1] - emf) / 1.15
         dx[2] = (0.4 * x[1] * sin(electrical) - 1e-5 * x[2]) / 1e-3

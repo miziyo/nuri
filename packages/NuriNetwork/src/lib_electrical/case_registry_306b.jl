@@ -20,11 +20,12 @@ register_network_component!("controlled_source_three_phase", ControlledThreePhas
     symbol_keywords=(:quantity, :input_type))
 register_network_component!("rlc_three_phase", RLCThreePhase,
     (; structure=:structure, R=:resistance_Ohm, L=:inductance_H, C=:capacitance_F,
-        r_C=:capacitor_series_resistance_Ohm, g_L=:inductor_parallel_conductance_S);
+        r_C=:capacitor_series_resistance_Ohm, g_L=:inductor_parallel_conductance_S,
+        r_C_bundle=:bundle_series_resistance);
     symbol_keywords=(:structure,))
 register_network_component!("three_phase_load", ThreePhaseLoad,
     (; connection=:connection, parameterization=:parameterization, structure=:structure, V=:rated_voltage_V,
         P=:real_power_W, f=:frequency_Hz, QL=:inductive_power_var, QC=:capacitive_power_var, R=:resistance_Ohm,
         L=:inductance_H, C=:capacitance_F, r_C=:capacitor_series_resistance_Ohm,
-        g_L=:inductor_parallel_conductance_S);
+        g_L=:inductor_parallel_conductance_S, r_C_bundle=:bundle_series_resistance);
     symbol_keywords=(:connection, :parameterization, :structure))

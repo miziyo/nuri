@@ -115,6 +115,10 @@ const REMOVE_KEYS = [
     FeatureKey("faces", "faces", true, "", "지울 면의 이름 [면, ...]. 구멍은 벽과 바닥을, 둥글기는 둥근 면을 모두 적는다"),
 ]
 
+const INNER_SPACE_KEYS = [
+    FeatureKey("openings", "faces", false, "", "통로가 끝나는 평평한 면의 이름 [면, ...]. 면 안의 구멍을 막는다. 없으면 끝이 둘 이상인 통로 가운데 가장 큰 것을 스스로 찾는다"),
+]
+
 const SKETCH_KEYS = [filter(key -> key.name in ("plane", "offset", "face"), EXTRUDE_KEYS);
                      FeatureKey("sketch", "sketch", true, "", only(key.description for key in PROFILE_KEYS if key.name == "sketch"))]
 
@@ -135,6 +139,7 @@ const FEATURE_TYPES = [
                 [EDGE_KEYS; FeatureKey("distance", "length", true, "", "모서리에서 깎는 거리")], ["<id>.<순서>.face", "<id>.corner"]),
     FeatureType("shell", "속을 파내어 두께가 같은 벽만 남긴다", SHELL_KEYS, ["<id>.inner.<바깥 면의 이름>", "<id>.rim"]),
     FeatureType("remove", "면을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다", REMOVE_KEYS, ["없다"]),
+    FeatureType("inner_space", "관의 열린 끝을 막고, 살 대신 유체가 채우는 속 공간을 형상으로 삼는다", INNER_SPACE_KEYS, ["<id>.open.<순서> (막은 끝)", "벽은 원래 이름"]),
     FeatureType("pattern", "앞 작업을 같은 간격으로 되풀이한다", PATTERN_KEYS, ["<id>.<순서>.<원래 이름> (순서는 2부터)"]),
     FeatureType("mirror", "앞 작업이나 형상 전체를 거울에 비춰 더한다", MIRROR_KEYS, ["<id>.<원래 이름>"]),
 ]

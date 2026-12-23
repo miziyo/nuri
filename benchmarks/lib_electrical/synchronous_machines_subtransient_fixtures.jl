@@ -39,9 +39,18 @@ function standard_parameters(name)
             Ra=0.003)
     end
     w = 2pi * FREQ_HZ
+    # 바꿈 28: d축 과도 정수는 두 회전자 회로 식의 정확한 근이다.
+    parallel(values...) = 1 / sum(1 ./ values)
+    roots(total, product) = (total + sqrt(total^2 - 4 * product)) / 2, (total - sqrt(total^2 - 4 * product)) / 2
+    leakage = parallel(LADU, LL)
+    open_long, open_short = roots((LADU + LFD) / (w * RFD) + (LADU + L1D) / (w * R1D),
+        (LADU + LFD) / (w * RFD) * (L1D + parallel(LADU, LFD)) / (w * R1D))
+    short_long, short_short = roots((leakage + LFD) / (w * RFD) + (leakage + L1D) / (w * R1D),
+        (leakage + LFD) / (w * RFD) * (L1D + parallel(leakage, LFD)) / (w * R1D))
+    ratio = (1 - open_long / short_long) * (1 - open_short / short_long) / (1 - short_short / short_long)
     Lfp = 1 / (1 / LADU + 1 / LFD)
-    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=LL + Lfp, Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
-        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=(LADU + LFD) / (w * RFD), Td02=(L1D + Lfp) / (w * R1D), Tq01=NaN,
+    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=(LL + LADU) / (1 - ratio), Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
+        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=open_long, Td02=open_short, Tq01=NaN,
         Tq02=(LAQU + L1Q) / (w * R1Q), Ra=RA)
 end
 

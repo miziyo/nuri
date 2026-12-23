@@ -257,7 +257,7 @@ end
 
 """
     AverageValueInverter(; frequency_Hz=60, phase_shift_deg=0, voltage_ratio=sqrt(6)/pi, fixed_loss_W=1e3,
-                         turn_on_V=100, turn_off_V=75)
+                         turn_on_V=100, turn_off_V=75, off_state_conductance=true)
 
 Average-Value Inverter (Three-Phase)다. 포트 (+, −, a, b, c).
 
@@ -268,8 +268,9 @@ Average-Value Inverter (Three-Phase)다. 포트 (+, −, a, b, c).
 i_k는 상 포트로 들어가는 전류 (내부 미지수), i는 +로 들어가 −로 나오는 직류 전류다. 상 전압은 기준 (0 V)에 대한
 값이다. 모드 1 (켜짐)은 v_DC가 turn_on_V 위로 오를 때, 모드 0 (꺼짐)은 turn_off_V 아래로 내릴 때 바뀐다.
 
-가정: 꺼지면 상 전류 0 (상 포트 열림)이고 직류 전류도 0이다. 처음 모드는 꺼짐이고 시작 정리에서 v_DC > turn_on_V이면
-켜진다.
+꺼지면 상 전류는 0 (상 포트 열림)이다. `off_state_conductance=true` (기본, Simscape, docs/problems/173 24번)면 직류 쪽은
+컨덕턴스 P_fixed/V_on²로 전류 i = v_DC P_fixed/V_on²를 받는다. `false`면 예전처럼 직류 전류도 0이다.
+처음 모드는 꺼짐이고 시작 정리에서 v_DC > turn_on_V이면 켜진다.
 """
 struct AverageValueInverter <: Component
     angular_frequency_rad_s::Float64
@@ -278,9 +279,10 @@ struct AverageValueInverter <: Component
     fixed_loss_W::Float64
     turn_on_V::Float64
     turn_off_V::Float64
+    off_state_conductance::Bool
 
     function AverageValueInverter(; frequency_Hz=60, phase_shift_deg=0, voltage_ratio=sqrt(6) / pi, fixed_loss_W=1e3,
-            turn_on_V=100, turn_off_V=75)
+            turn_on_V=100, turn_off_V=75, off_state_conductance=true)
         on_V = positive_electrical_parameter(turn_on_V, :turn_on_V)
         off_V = positive_electrical_parameter(turn_off_V, :turn_off_V)
         if off_V >= on_V
@@ -289,7 +291,7 @@ struct AverageValueInverter <: Component
         return new(2pi * positive_electrical_parameter(frequency_Hz, :frequency_Hz),
             deg2rad(finite_electrical_parameter(phase_shift_deg, :phase_shift_deg)),
             sqrt(2 / 3) * positive_electrical_parameter(voltage_ratio, :voltage_ratio),
-            ee_nonnegative_parameter(fixed_loss_W, :fixed_loss_W), on_V, off_V)
+            ee_nonnegative_parameter(fixed_loss_W, :fixed_loss_W), on_V, off_V, Bool(off_state_conductance))
     end
 end
 
@@ -318,10 +320,17 @@ end
         add_jacobian!(jacobian, port_node(view, k + 2), view.internals[k], 1.0)
     end
     if mode != 1
-        # 꺼짐: 상 전류 0, 직류 전류 0.
+        # 꺼짐: 상 전류 0. 직류 쪽은 컨덕턴스 P_fixed/V_on² (off_state_conductance) 또는 열림.
         for k in 1:3
             add_equation!(residual, view, k, internal(point, view, k))
             add_jacobian!(jacobian, view.internals[k], view.internals[k], 1.0)
+        end
+        if component.off_state_conductance
+            conductance_S = component.fixed_loss_W / component.turn_on_V^2
+            dc_A = conductance_S * (across(point, view, 1) - across(point, view, 2))
+            add_flow!(residual, view, 1, dc_A)
+            add_flow!(residual, view, 2, -dc_A)
+            stamp_conductance!(jacobian, view, 1, 2, conductance_S)
         end
         return nothing
     end
