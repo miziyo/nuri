@@ -27,7 +27,7 @@
 
 | 시험 | 결과 |
 |---|---|
-| NuriSolid3D 시험 | 통과 (2203) |
+| NuriSolid3D 시험 | 통과 (2203). 자동 검토 뒤에 시험 2개를 더하고 응답 시험 32개를 다시 통과 |
 | 기존 구조 벤치마크 (`bench_solid3d`, `_buckling`, `_modal`, `_contact`) | 통과 (62, 15, 13, 13) |
 | 정리 규칙 (`test/cleanup.jl`) | 통과 |
 

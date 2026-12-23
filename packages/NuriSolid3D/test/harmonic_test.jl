@@ -68,6 +68,18 @@ end
         @test vibration_at(shaken, 0.0, TIP)[3] ≈ displacement_at(solve_linear(weight)[1], TIP)[3] rtol = 1e-3
     end
 
+    @testset "형상 안에 절점이 없는 격자" begin
+        # 요소 0.02 m의 절점은 0.01 m마다 있다. 막대의 단면을 절점 사이에 둔다.
+        thin = Box((0.05, 0.005, 0.005), (0.096, 0.006, 0.006))
+        thin_mesh = solid_mesh(thin, 0.02; origin=(0.0, 0.0, 0.0))
+        @test isempty(NuriSolid3D.physical_nodes(thin_mesh))
+        thin_face(name) = face_quadrature(thin_mesh, bounding_face(thin, name))
+        thin_problem = SolidProblem(thin_mesh, STEEL; supports=[FixedSupport(thin_face("x_min"), [1, 2, 3], (0.0, 0.0, 0.0))],
+                                    loads=[surface_load_from_force(thin_face("x_max"), (0.0, 0.0, 1.0))])
+        thin_response = solve_harmonic(thin_problem, (0.0, 100.0); damping_ratio=0.01)
+        @test thin_response.displacement_amplitudes_m[1] ≈ max_displacement(solve_linear(thin_problem)[1])[1] rtol = 1e-6
+    end
+
     @testset "잘못된 입력" begin
         @test_throws ArgumentError solve_harmonic(problem, (800.0, 0.0); damping_ratio=0.01)
         @test_throws ArgumentError solve_harmonic(problem, (0.0, 800.0); damping_ratio=0.0)

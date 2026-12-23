@@ -139,10 +139,13 @@ function vibrations_at_point(result::HarmonicResult, frequencies_hz, point)
     end
 end
 
-# 진동수마다 형상 안 절점의 가장 큰 변위 크기.
+# 진동수마다 형상 안 절점의 가장 큰 변위 크기. 형상이 절점 사이에 들어가 안쪽 절점이 없으면 적분점에서 찾는다.
 function nodal_amplitudes(result::HarmonicResult)
-    mesh = result.modal.problem.mesh
-    dofs = [3 * (node - 1) + i for node in physical_nodes(mesh) for i in 1:3]
+    problem = result.modal.problem
+    dofs = [3 * (node - 1) + i for node in physical_nodes(problem.mesh) for i in 1:3]
+    if isempty(dofs)
+        return [largest_physical_displacement(problem, vibration_at(result, frequency_hz))[1] for frequency_hz in result.frequencies_hz]
+    end
     static_values = result.static_displacement[dofs]
     mode_values = result.modal.modes[dofs, :]
     amplitudes = zeros(length(result.frequencies_hz))
