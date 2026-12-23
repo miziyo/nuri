@@ -1,15 +1,17 @@
 function model = lib_electrical_converters_simscape(output_folder, selected)
-% 작업 311d·311e·311f: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+% 작업 311d·311e·311f·311g: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
 %   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
 %   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
 %   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
+%   T1, T2 Three-Level Converter (Three-Phase)         -> simscape_lib_electrical_three_level_converter_T1.csv, _T2.csv
 % 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
 %       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
 %       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
 %       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
-% 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters}_fixtures.jl과 같다.
+% 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter}_fixtures.jl과 같다.
 % 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
 %   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
+%   T: [a상 부하 전류, + 원천 전류]
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000).
 %
 % 포트 (R2026a 아이콘으로 확인):
@@ -17,12 +19,17 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 %   Rectifier (펼친 포트): LConn = [a, b, c], RConn = [+, −]. Converter (펼친 포트): LConn = [G, a, b, c], RConn = [+, −].
 %   Two-Pulse: LConn = [G1, G2]. Four-Pulse: LConn = [G1, G2, G3, G4].
 %   Six-Pulse: LConn = [Ga(H), Ga(L), Gb(H), Gb(L), Gc(H), Gc(L)]. Nuri 입력 순서 (위 a, b, c, 아래 a, b, c)와 다르다.
+%   Three-Level Converter (펼친 포트): LConn = [G, a, b, c], RConn = [+, 0, −].
+%   Twelve-Pulse: LConn = [Ga(1)~Ga(4), Gb(1)~Gb(4), Gc(1)~Gc(4)].
 %   Voltage Source (Three-Phase): LConn = [n], RConn = [~]. Phase Splitter: LConn = [~], RConn = [a, b, c].
 %
 % 단자 직류 측정으로 확인한 점: 비동기형 Buck, Boost와 반전 Buck-Boost도 스위치에 역병렬 다이오드 (diode_* 값)가 있다.
 % One-Quadrant Chopper에는 없다. 이 다이오드의 꺼짐 누설 때문에 K2, K3에서 다이오드가 없는 Nuri 모델과 약 4e-5 차이가 난다.
+% Three-Level Converter: G(1) + → u, G(2) u → 상, G(3) 상 → l, G(4) l → −. 클램프 다이오드는 0 → u, l → 0이다.
+% 이 블록의 diode_param에는 "없음"이 없다. protectiondiode.none을 억지로 넣으면 클램프 다이오드가 전하 동특성 모델로
+% 바뀐다. 그래서 T2 (보호 다이오드 없음)는 블록이 아니라 Foundation Switch 12개와 Diode 6개로 같은 회로를 조립한다.
 
-names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1'};
+names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2'};
 if nargin >= 2
     names = cellstr(selected);
 end
@@ -53,6 +60,8 @@ if name(1) == 'K'
     group = 'dc_dc_converters';
 elseif name(1) == 'C'
     group = 'choppers';
+elseif name(1) == 'T'
+    group = 'three_level_converter';
 else
     group = 'three_phase_converters';
 end
@@ -79,7 +88,11 @@ elseif name(1) == 'C'
     steps = 60;
     maximum_step_s = 1e-6;
 else
-    blocks = three_phase_blocks(name);
+    if name(1) == 'T'
+        blocks = three_level_blocks(name);
+    else
+        blocks = three_phase_blocks(name);
+    end
     stop_s = 0.04;
     steps = 80;
     maximum_step_s = 2e-5;
@@ -254,6 +267,79 @@ blocks = [{
     {'Load', [E 'Resistor'], {'R', '50'}, {'L1', 'p', 'R1', 'n'}}
     {'DcVoltage', [M 'Voltage Sensor'], {}, {'L1', 'p', 'R2', 'n', 'R1', 'y2'}}
     }; bridge];
+end
+
+function blocks = three_level_blocks(name)
+E = 'fl_lib/Electrical/Electrical Elements/';
+S = 'fl_lib/Electrical/Electrical Sources/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+sine = 'fl_lib/Physical Signals/Sources/PS Sine Wave';
+parameters = {'port_option', 'ee.enum.threePhasePort.expanded', ...
+    'device_type', 'ee.enum.converters.switchingdevicethreelevel.ideal', 'Ron', '1e-3', 'Rds', '1e-3', ...
+    'Goff', '1e-6', 'Vth', '6', 'diode_param', 'nodynamics', 'diode_Vf', '0.8', 'diode_Ron', '1e-3', ...
+    'diode_Goff', '1e-5'};
+phases = {'a', 'b', 'c'};
+offsets = {'0', '-2*pi/3', '2*pi/3'};
+load_tops = {'qa', 'b', 'c'};
+% 게이트 (진폭, 치우침): S1, S2, S3, S4.
+amplitudes = {'10', '10', '-10', '-10'};
+biases = {'1.5', '10.5', '10.5', '1.5'};
+gate_ports = {'R1', 'G'};
+for k = 1:3
+    for j = 1:4
+        gate_ports = [gate_ports, {sprintf('L%d', 4 * (k - 1) + j), sprintf('gate_%s%d', phases{k}, j)}]; %#ok<AGROW>
+    end
+end
+blocks = {
+    {'UpperSupply', [S 'DC Voltage Source'], {'v0', '200'}, {'L1', 's', 'R1', 'z'}}
+    {'LowerSupply', [S 'DC Voltage Source'], {'v0', '200'}, {'L1', 'z', 'R1', 'ground'}}
+    {'SupplyCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p', 'R1', 'y2'}}
+    {'LoadCurrent', [M 'Current Sensor'], {}, {'L1', 'a', 'R2', 'qa', 'R1', 'y1'}}
+    };
+if strcmp(name, 'T1')
+    blocks = [blocks; {
+        {'Gates', converter_library(['Twelve-Pulse Gate' newline 'Multiplexer']), {}, gate_ports}
+        {'Converter', converter_library(['Three-Level' newline 'Converter' newline '(Three-Phase)']), parameters, ...
+            {'L1', 'G', 'L2', 'a', 'L3', 'b', 'L4', 'c', 'R1', 'p', 'R2', 'z', 'R3', 'ground'}}
+        }];
+else
+    blocks = [blocks; discrete_three_level_blocks()];
+end
+for k = 1:3
+    phase = phases{k};
+    for j = 1:4
+        blocks = [blocks; {{sprintf('Gate_%s%d', phase, j), sine, ...
+            sine_parameters(amplitudes{j}, biases{j}, '50', offsets{k}), {'R1', sprintf('gate_%s%d', phase, j)}}}]; %#ok<AGROW>
+    end
+    blocks = [blocks; {
+        {['LoadR_' phase], [E 'Resistor'], {'R', '10'}, {'L1', load_tops{k}, 'R1', ['m' phase]}}
+        {['LoadL_' phase], [E 'Inductor'], inductor_parameters('20e-3'), {'L1', ['m' phase], 'R1', 'z'}}
+        }]; %#ok<AGROW>
+end
+end
+
+% 보호 다이오드 없는 3준위 브리지. 상 k의 안쪽 마디는 u_k (위)와 l_k (아래)다.
+% Foundation Switch: LConn = [+], RConn = [신호, −]. Diode: LConn = [애노드], RConn = [캐소드].
+function blocks = discrete_three_level_blocks()
+E = 'fl_lib/Electrical/Electrical Elements/';
+switch_values = {'R_closed', '1e-3', 'G_open', '1e-6', 'Threshold', '6'};
+diode_values = {'Vf', '0.8', 'Ron', '1e-3', 'Goff', '1e-5'};
+phases = {'a', 'b', 'c'};
+blocks = {};
+for k = 1:3
+    phase = phases{k};
+    upper = ['u_' phase];
+    lower = ['l_' phase];
+    chain = {'p', upper, phase, lower, 'ground'};
+    for j = 1:4
+        blocks = [blocks; {{sprintf('Switch_%s%d', phase, j), [E 'Switch'], switch_values, ...
+            {'L1', chain{j}, 'R1', sprintf('gate_%s%d', phase, j), 'R2', chain{j + 1}}}}]; %#ok<AGROW>
+    end
+    blocks = [blocks; {
+        {['ClampUpper_' phase], [E 'Diode'], diode_values, {'L1', 'z', 'R1', upper}}
+        {['ClampLower_' phase], [E 'Diode'], diode_values, {'L1', lower, 'R1', 'z'}}
+        }]; %#ok<AGROW>
+end
 end
 
 % ---------------------------------------------------------------------------------------------------------------
