@@ -14,7 +14,7 @@ using Printf
 export CrashMesh, shell_mesh, solid_tetra_mesh, box_tube_mesh, node_count, element_count, is_shell
 export PowerLawPlastic, plastic_stress, mean_flow_stress
 export box_tube_mean_crush_force, box_tube_fold_length
-export CrashPart, PartTie, WallImpact, box_tube_impact, part_impact, assembly_impact, impact_mass, initial_kinetic_energy
+export CrashPart, PartTie, SpotWelds, weld_count, WallImpact, box_tube_impact, part_impact, assembly_impact, impact_mass, initial_kinetic_energy
 export ThinWall, find_thin_wall, find_gmsh, read_gmsh_mesh, shell_mesh_from_gmsh, tetra_mesh_from_gmsh, step_crash_mesh
 export AbstractCrashSolver, OpenCourant, find_opencourant, solve_crash
 export write_opencourant_input, read_opencourant_history
@@ -25,6 +25,8 @@ include("crash_mesh.jl")
 include("material.jl")
 include("tube_theory.jl")
 include("front_imperfection.jl")
+include("crash_part.jl")
+include("spot_welds.jl")
 include("wall_impact.jl")
 include("part_ties.jl")
 include("crash_result.jl")
