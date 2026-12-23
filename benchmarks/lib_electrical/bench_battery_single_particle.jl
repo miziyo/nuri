@@ -15,8 +15,8 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
 # 기준해 한계: 관측한 최대 오차는 DOPRI5 1.4e-10, BDF 3.7e-7 (S1 온도 상승분 기준, 전압은 4.2e-9)이다.
 # 기준해는 같은 식을 따로 쓴 상미분 방정식의 DOPRI5 (rtol 1e-12) 풀이다 (fixture 주석).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 1e-9, "BDF" => 1e-6)
-# Simscape 기록은 아직 없다 (PC가 같은 사양의 독립 풀이로 블록과 2.5e-8 V 안에서 맞음을 확인함).
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape (R2026a) 기록과의 최대 오차는 DOPRI5 2.2e-9, BDF 3.7e-7이다 (PC 실행, OCV는 fixture 표).
+const SIMSCAPE_LIMIT = 1e-6
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_battery_single_particle_$(name).csv")

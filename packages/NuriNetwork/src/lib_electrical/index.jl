@@ -457,3 +457,9 @@ include("battery_single_particle.jl")
 include("case_registry_311o.jl")
 
 export BatterySingleParticle
+
+# 작업 311p: Two-Winding Transformer (Three-Phase).
+include("transformers_three_phase.jl")
+include("case_registry_311p.jl")
+
+export TwoWindingTransformerThreePhase
