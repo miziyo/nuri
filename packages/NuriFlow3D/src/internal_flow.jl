@@ -303,31 +303,49 @@ function near_port_plane(region::FluidRegion, x, margin_m::Real)
     end
 end
 
-# 면의 열린 넓이 비율. 거리를 면 안에서 1차식으로 보고, 가는 띠마다 열린 길이를 더한다.
-function open_fraction(distance, cell::CartesianIndex{3}, d::Integer, h::Float64)
+# 면의 열린 넓이 비율
+open_fraction(distance, cell::CartesianIndex{3}, d::Integer, h::Float64) = open_part(distance, cell, d, h).fraction
+
+# d 방향 면의 접선 축 두 개
+tangent_axes(d::Integer) = d == 1 ? (2, 3) : (d == 2 ? (1, 3) : (1, 2))
+
+# 면의 열린 부분: 넓이 비율 `fraction`과, 면 중심에서 열린 부분의 가운데까지 접선 축 방향 거리 `shift` (칸 크기의 비율).
+# 거리를 면 안에서 1차식으로 보고, 가는 띠마다 열린 길이를 더한다.
+function open_part(distance, cell::CartesianIndex{3}, d::Integer, h::Float64)
     center = distance[cell, d]
     if center >= h
-        return 1.0
+        return (fraction=1.0, shift=(0.0, 0.0))
     elseif center <= -h
-        return 0.0
+        return (fraction=0.0, shift=(0.0, 0.0))
     end
-    first_axis, second_axis = d == 1 ? (2, 3) : (d == 2 ? (1, 3) : (1, 2))
+    first_axis, second_axis = tangent_axes(d)
     slope_first = distance_slope(distance, cell, d, first_axis, h)
     slope_second = distance_slope(distance, cell, d, second_axis, h)
-    if abs(slope_first) < abs(slope_second)
+    swapped = abs(slope_first) < abs(slope_second)
+    if swapped
         slope_first, slope_second = slope_second, slope_first
     end
     if abs(slope_first) < 1e-9
-        return center > 0 ? 1.0 : 0.0
+        return (fraction=center > 0 ? 1.0 : 0.0, shift=(0.0, 0.0))
     end
     strips = 8
     total = 0.0
+    first_moment = 0.0
+    second_moment = 0.0
     for strip in 1:strips
-        offset = ((strip - 0.5) / strips - 0.5) * h
-        total += clamp(0.5 + (center + slope_second * offset) / (abs(slope_first) * h), 0.0, 1.0)
+        offset = (strip - 0.5) / strips - 0.5
+        width = clamp(0.5 + (center / h + slope_second * offset) / abs(slope_first), 0.0, 1.0)
+        total += width
+        # 띠의 열린 부분은 거리가 커지는 쪽 끝에 붙어 있다.
+        first_moment += width * sign(slope_first) * (1 - width) / 2
+        second_moment += width * offset
     end
     fraction = total / strips
-    return fraction < SMALLEST_APERTURE ? 0.0 : fraction
+    if fraction < SMALLEST_APERTURE
+        return (fraction=0.0, shift=(0.0, 0.0))
+    end
+    shift = (first_moment / total, second_moment / total)
+    return (fraction=fraction, shift=swapped ? (shift[2], shift[1]) : shift)
 end
 
 function distance_slope(distance, cell, d, axis, h)
@@ -374,6 +392,53 @@ function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture,
     return faces, open_neighbors, friction, friction_source
 end
 
+"""
+    FluxShift
+
+벽에 잘린 면 (`cell`, `axis`)의 유량을 열린 부분의 가운데 속도로 고치는 항.
+면 중심 속도로 센 유량에 Σ `weights` · (u[`neighbors`] − u[`cell`])를 더한다. `weights`는 열린 넓이 비율 × 가운데까지의 거리다.
+"""
+struct FluxShift
+    cell::CartesianIndex{3}
+    axis::Int
+    neighbors::NTuple{2, CartesianIndex{3}}
+    weights::NTuple{2, Float64}
+end
+
+# 잘린 면마다 열린 부분의 가운데 쪽 이웃 면을 찾는다. 이웃을 풀지 않으면 그 방향은 고치지 않는다.
+function flux_shifts(grid::StaggeredGrid, cuts::WallCuts)
+    shifts = FluxShift[]
+    for d in 1:3
+        solved = Set(cuts.faces[d])
+        for cell in cuts.faces[d]
+            part = open_part(cuts.distance, cell, d, grid.h)
+            if part.fraction == 1
+                continue
+            end
+            neighbors = map((axis, shift) -> cell + (shift > 0 ? 1 : -1) * unit_offset(axis), tangent_axes(d), part.shift)
+            weights = map((neighbor, shift) -> neighbor in solved ? part.fraction * abs(shift) : 0.0, neighbors, part.shift)
+            if any(>(0), weights)
+                push!(shifts, FluxShift(cell, d, neighbors, weights))
+            end
+        end
+    end
+    return shifts
+end
+
+# 벽 속 면에 벽의 속도를 넣는다. 대류 계산은 벽 너머 면의 속도도 읽는다. 0을 두면 움직이는 벽 옆에서 가짜 힘이 생긴다.
+function fill_wall_velocity!(u, grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts)
+    if isempty(region.walls)
+        return u
+    end
+    reach_m = WALL_REACH_CELLS * grid.h
+    for d in 1:3, cell in interior_cells(grid)
+        if cuts.aperture[cell, d] == 0 && -reach_m < cuts.distance[cell, d] <= 0
+            u[cell, d] = wall_velocity(region, face_center(grid, cell, d), 2 * reach_m)[d]
+        end
+    end
+    return u
+end
+
 # 포트가 열린 칸 면. 축에 수직인 포트는 `PortOpening`, 비스듬한 포트는 `SlantedOpening` (`internal_slanted_port.jl`)이다.
 abstract type FlowOpening end
 
@@ -402,6 +467,7 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
     region::FluidRegion
     cuts::WallCuts
+    flux_shifts::Vector{FluxShift}
     openings::Vector{FlowOpening}
     body::@NamedTuple{fluid_fraction::Array{Float64, 4}}
     nu::Float64
@@ -413,6 +479,7 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme}
     pressure::Array{Float64, 3}
     potential::Array{Float64, 3}
     divergence_source::Array{Float64, 3}
+    face_flux::Array{Float64, 4}
     poisson::MultigridPoisson
     time::Float64
     steps::Int
@@ -473,7 +540,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
             push!(openings, port_opening(grid, region, cuts, port))
         end
     end
-    u = vector_field(grid)
+    u = fill_wall_velocity!(vector_field(grid), grid, region, cuts)
     for opening in openings
         set_inflow!(u, opening, 0.0)
     end
@@ -498,8 +565,8 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     end
     poisson = MultigridPoisson(grid, coefficient; fixed_pressure_sides=unique(pressure_sides),
                                anchors=sort!(collect(anchors); by=first))
-    simulation = InternalFlowSimulation(grid, region, cuts, openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
-        scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), poisson, 0.0, 0,
+    simulation = InternalFlowSimulation(grid, region, cuts, flux_shifts(grid, cuts), openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
+        scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), vector_field(grid), poisson, 0.0, 0,
         Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0)
     fill_port_ghosts!(simulation, u)
     project_internal!(simulation, u)
@@ -758,22 +825,14 @@ end
 """
     project_internal!(simulation, u)
 
-∇·(A ∇φ) = ∇·(A u)를 풀고 u ← u − ∇φ. A는 면의 열린 넓이 비율이다. φ는 `simulation.potential`에 남는다.
+∇·(A ∇φ) = ∇·(A ū)를 풀고 u ← u − ∇φ. A는 면의 열린 넓이 비율이다. φ는 `simulation.potential`에 남는다.
+ū는 면의 열린 부분에서 평균한 속도다 (`face_flux!`). 정상 해에서는 φ = 0이므로 ∇·(A ū) = 0이 정확히 맞는다.
 """
 function project_internal!(simulation::InternalFlowSimulation, u)
     grid = simulation.grid
     h = grid.h
-    aperture = simulation.cuts.aperture
     potential = simulation.potential
-    source = simulation.divergence_source
-    threaded_slabs(interior_cells(grid)) do cell
-        total = 0.0
-        @inbounds for d in 1:3
-            upper = cell + unit_offset(d)
-            total += aperture[upper, d] * u[upper, d] - aperture[cell, d] * u[cell, d]
-        end
-        @inbounds source[cell] = h * total
-    end
+    source = net_outflow!(simulation.divergence_source, simulation, u)
     potential .= 0.0
     iterations, _ = solve_poisson!(simulation.poisson, potential, source; tolerance=simulation.poisson_tolerance * h)
     simulation.last_poisson_iterations += iterations
@@ -918,14 +977,48 @@ function section_pressure(simulation::InternalFlowSimulation, axis::Integer, coo
     return total / area
 end
 
+# 면마다 유량 A ū (칸 면의 넓이로 나눈 값, m/s)를 `flux`에 쓴다. ū는 면의 열린 부분에서 평균한 속도다.
+# 벽에 잘린 면은 열린 부분 가운데의 속도를 쓰고 (`FluxShift`), 온전한 면은 접선 방향의 휨을 더한다: ū = u + h²/24 ∇²u.
+function face_flux!(flux, simulation::InternalFlowSimulation, u)
+    cuts = simulation.cuts
+    aperture = cuts.aperture
+    flux .= aperture .* u
+    for d in 1:3
+        faces = cuts.faces[d]
+        neighbors = cuts.open_neighbors[d]
+        first_offset, second_offset = map(unit_offset, tangent_axes(d))
+        tangent_bits = 0x3f & ~(0x03 << (2 * (d - 1)))
+        Threads.@threads for position in eachindex(faces)
+            @inbounds begin
+                cell = faces[position]
+                if aperture[cell, d] == 1 && neighbors[position] & tangent_bits == tangent_bits
+                    flux[cell, d] += (u[cell - first_offset, d] + u[cell + first_offset, d] +
+                                      u[cell - second_offset, d] + u[cell + second_offset, d] - 4 * u[cell, d]) / 24
+                end
+            end
+        end
+    end
+    for shift in simulation.flux_shifts
+        cell, d = shift.cell, shift.axis
+        flux[cell, d] += sum(shift.weights[k] * (u[shift.neighbors[k], d] - u[cell, d]) for k in 1:2)
+    end
+    return flux
+end
+
+# 칸마다 나가는 유량에서 들어오는 유량을 뺀 값 / h (m²/s)를 `source`에 쓴다.
+function net_outflow!(source, simulation::InternalFlowSimulation, u)
+    grid = simulation.grid
+    flux = face_flux!(simulation.face_flux, simulation, u)
+    threaded_slabs(interior_cells(grid)) do cell
+        @inbounds source[cell] = grid.h * sum(flux[cell + unit_offset(d), d] - flux[cell, d] for d in 1:3)
+    end
+    return source
+end
+
 # 열린 넓이를 넣은 발산의 최댓값 (1/s)
 function max_divergence(simulation::InternalFlowSimulation)
-    grid = simulation.grid
-    aperture = simulation.cuts.aperture
     active = simulation.poisson.levels[1].inverse_diagonal
-    return maximum(interior_cells(grid)) do cell
-        # 압력을 풀지 않는 칸 (벽 속, 비스듬한 포트의 바깥)은 세지 않는다.
-        active[cell] == 0 ? 0.0 : abs(sum(aperture[cell + unit_offset(d), d] * simulation.u[cell + unit_offset(d), d] - aperture[cell, d] * simulation.u[cell, d]
-                for d in 1:3)) / grid.h
-    end
+    outflow = net_outflow!(simulation.divergence_source, simulation, simulation.u)
+    # 압력을 풀지 않는 칸 (벽 속, 비스듬한 포트의 바깥)은 세지 않는다.
+    return maximum(cell -> active[cell] == 0 ? 0.0 : abs(outflow[cell]), interior_cells(simulation.grid)) / simulation.grid.h^2
 end

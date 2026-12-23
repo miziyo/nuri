@@ -72,8 +72,29 @@ end
         flow_rate = velocity * pi * diameter^2 / 4
         @test port_flow_rate(simulation, 1) ≈ flow_rate rtol = 3e-3
         @test port_flow_rate(simulation, 1) + port_flow_rate(simulation, 2) ≈ 0 atol = 1e-6 * flow_rate
-        @test velocity_at(simulation, (0.02, 0.0, 0.0))[1] ≈ 2 * velocity rtol = 0.02
+        # 가운데 둘레 네 면의 속도와 이론 2U (1 − 4r²/D²). 보간한 값은 포물선을 깎아 읽으므로 면 값을 바로 본다.
+        grid = simulation.grid
+        for cell in NuriFlow3D.interior_cells(grid)
+            position = NuriFlow3D.face_center(grid, cell, 1)
+            if maximum(abs, position .- (0.02, 0.0, 0.0)) <= 0.51 * grid.h
+                radius = hypot(position[2], position[3])
+                @test simulation.u[cell, 1] ≈ 2 * velocity * (1 - (2 * radius / diameter)^2) rtol = 0.01
+            end
+        end
         @test maximum(abs, velocity_at(simulation, (0.02, 0.0, 0.0))[2:3]) < 1e-3 * velocity
+    end
+
+    @testset "잘린 면의 유량과 벽 속의 속도" begin
+        # 벽 y = 0.3 h 위의 면: 거리가 y 방향 1차식이면 열린 비율과 가운데가 정확하다.
+        distance = [0.2 - 1.0 * (3 - j) for i in 1:5, j in 1:5, k in 1:5, d in 1:3]
+        part = NuriFlow3D.open_part(distance, CartesianIndex(3, 3, 3), 1, 1.0)
+        @test part.fraction ≈ 0.7
+        @test part.shift[1] ≈ 0.15
+        @test part.shift[2] ≈ 0.0 atol = 1e-12
+        # z 방향으로 기울면 둘째 접선 축으로 옮긴다.
+        turned = [0.2 - 1.0 * (k - 3) for i in 1:5, j in 1:5, k in 1:5, d in 1:3]
+        part = NuriFlow3D.open_part(turned, CartesianIndex(3, 3, 3), 1, 1.0)
+        @test all(isapprox.(part.shift, (0.0, -0.15); atol=1e-12))
     end
 
     @testset "시간의 함수" begin
