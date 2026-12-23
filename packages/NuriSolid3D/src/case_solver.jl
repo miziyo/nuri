@@ -85,11 +85,12 @@ end
 면 이름 (`face`)과 자동 요소 크기는 언제나 케이스의 원래 형상으로 정한다 (지운 형상도 같은 면과 격자를 쓰도록).
 `origin`은 격자 원점이다 (기본: 원래 형상 경계 상자의 최소점). `mesh`를 주면 그 격자를 쓴다 (나눈 격자).
 `case_shape`를 주면 `[geometry]`를 다시 읽지 않는다. `previous`는 요소를 나누기 전의 문제다 (`SolidProblem`).
+`allow_free=true`면 `[[fixed]]`가 없어도 된다 (진동 해석).
 """
 function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
                                    shape::Union{Nothing, Shape}=nothing, origin=nothing,
                                    mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing,
-                                   previous::Union{Nothing, SolidProblem}=nothing)
+                                   previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
@@ -142,7 +143,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
                         gravity_m_s2=point3(get(body, "gravity", [0.0, 0.0, 0.0])),
                         penalty_factor=get(analysis, "penalty_factor", 1e4),
                         subdivision_depth=get(mesh_table, "subdivision_depth", DEFAULT_SUBDIVISION_DEPTH),
-                        previous=previous)
+                        previous=previous, allow_free=allow_free)
 end
 
 """
@@ -393,4 +394,5 @@ end
 
 function __init__()
     NuriCore.register_solver!("solid3d_static", run_solid3d_static_case; summary=solid3d_summary)
+    NuriCore.register_solver!("solid3d_modal", run_solid3d_modal_case; summary=solid3d_modal_summary)
 end
