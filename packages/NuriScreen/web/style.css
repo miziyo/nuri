@@ -5,6 +5,7 @@ html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column; overflow: hidden;
   font: var(--font-size)/1.45 var(--font-family); color: var(--text); background: var(--background);
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, input, textarea { border: 1px solid var(--line); border-radius: var(--corner); background: var(--panel); }
@@ -14,9 +15,10 @@ button:disabled { opacity: .45; cursor: default; }
 button[aria-pressed="true"], button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 input, select, textarea { padding: calc(var(--space) * .4) calc(var(--space) * .75); min-width: 0; }
 input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 1.1em; height: 1.1em; }
+label { display: inline-flex; align-items: center; gap: .4em; }
 input[type="color"] { padding: 2px; width: 2.6em; height: 2em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .weak { color: var(--text-weak); }
 .warning { color: var(--warning); }
 
@@ -39,6 +41,9 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .view .label { position: absolute; left: 0; top: 0; padding: 0 .5em; border-radius: var(--corner); background: var(--panel); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; font-size: .9em; }
 .view .label.behind { opacity: .65; border-style: dashed; }
 .view .label.behind::after { content: " (뒤쪽)"; }
+.view .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.view .arrows path { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)); fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.view .arrows path.behind { opacity: .4; stroke-dasharray: 5 5; }
 .view .axes { position: absolute; left: var(--space); bottom: var(--space); width: 72px; height: 72px; pointer-events: none; font-size: 12px; }
 
 .area { position: relative; display: flex; min-width: 0; min-height: 0; background: var(--panel); }
@@ -59,6 +64,9 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .area[data-area="bottom"] > .grip { bottom: auto; top: -4px; height: 7px; cursor: ns-resize; }
 
 .panel { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--panel); }
+#panel-model:not(.sized) { flex-grow: 2; }
+#panel-feature:not(.sized) { flex-grow: 3; }
+#panel-model .state { position: sticky; top: calc(-1 * var(--space)); z-index: 1; padding-top: var(--space); margin-top: calc(-1 * var(--space)); background: var(--panel); }
 .panel.sized { flex: 0 1 var(--panel-size); }
 .panel + .panel { border-top: 1px solid var(--line); }
 .area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-top: 0; border-left: 1px solid var(--line); }
@@ -76,19 +84,41 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .drop-mark { position: absolute; z-index: 9; pointer-events: none; background: var(--accent); opacity: .35; border-radius: var(--corner); }
 
 .list { list-style: none; display: flex; flex-direction: column; }
+.list li.row { gap: 0; }
+.list li.row > button:last-child { width: auto; }
 .list button { width: 100%; display: flex; gap: var(--space); align-items: baseline; text-align: left; border-color: transparent; background: none; }
 .list button span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .list button > .weak { margin-left: auto; white-space: nowrap; }
 .list button small { display: block; }
 .list button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
-.list button[aria-pressed="true"] .weak { color: inherit; }
+.list button[aria-pressed="true"] .weak, .list button[aria-pressed="true"] .warning { color: inherit; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space) * .75); }
+.row > button { white-space: nowrap; }
+.row.keep { flex-wrap: nowrap; }
+.row input[type="number"] { flex: 1 1 4em; width: 4em; }
 .row.tight { flex-wrap: nowrap; }
 .row.tight button { padding-inline: calc(var(--space) * .6); }
 .row > .grow { flex: 1 1 8em; min-width: 0; }
 .group { display: flex; flex-direction: column; gap: calc(var(--space) * .75); padding-bottom: var(--space); border-bottom: 1px solid var(--line); }
-.group:last-child { border-bottom: 0; }
+.group:last-child, .group .group { border-bottom: 0; }
+.group .group { padding-bottom: 0; }
+.row.tight > .name { flex: 0 1 7em; overflow-wrap: anywhere; }
+.row.tight > input.grow { flex: 1 1 4em; }
+.line { display: grid; grid-template-columns: 6em 1fr; gap: calc(var(--space) * .4); }
+.line > :last-child { grid-column: 2; }
 .group h3 { font-size: 1em; }
+.theme-row { display: flex; align-items: center; gap: calc(var(--space) * .5); }
+.theme-row > span { flex: 1 1 7em; min-width: 0; }
+.theme-row > input[type="text"] { flex: 1 1 5em; width: 5em; }
+.theme-row > button { white-space: nowrap; padding-inline: calc(var(--space) * .6); }
+.card { display: flex; flex-direction: column; gap: calc(var(--space) * .5); padding: calc(var(--space) * .75); border: 1px solid var(--line); border-left: 4px solid var(--card-color, var(--line)); border-radius: var(--corner); }
+.card.fixed { --card-color: var(--face-fixed); }
+.card.load { --card-color: var(--face-load); }
+.todo { padding-left: 1.2em; }
+summary { cursor: pointer; }
+details > * + * { margin-top: calc(var(--space) * .5); }
+.changed { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+.changed.removed { color: var(--text-weak); text-decoration: line-through; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space); }
 .facts dt { color: var(--text-weak); }
 .facts dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -102,7 +132,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
   .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
   .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
-  .panel, .panel.sized { flex: none; }
+  .panel, .panel.sized, #panel-model:not(.sized), #panel-feature:not(.sized) { flex: none; }
   .panel > .body { max-height: 60vh; }
   .panel > header { cursor: default; touch-action: auto; }
   .grip, .panel.floating > .grip { display: none; }

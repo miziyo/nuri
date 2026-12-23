@@ -1,14 +1,17 @@
-# 케이스 파일로 1D 회로와 3D 부품을 이은 정상 상태를 푼다 (솔버 이름 "circuit_part3d").
+# 케이스 파일로 1D 회로와 3D 부품을 이은 정상 상태나 시간 변화를 푼다 (솔버 이름 "circuit_part3d").
 
 const CIRCUIT_KEYS = Set(["block", "connection", "simulation"])
 const PART_KEYS = Set(["component", "flow", "solid", "interface"])
 const COUPLING_KEYS = Set(["tolerance", "max_iterations", "reference_temperature"])
+const TIME_KEYS = Set(["end_time", "step"])
+const OUTPUT_KEYS = Set(["history"])
 
 """
     CircuitPartCaseResult
 
 `circuit_part3d` 솔버의 결과: 유동 `flow` (`NuriFlow3D.FlowCaseResult`), 고체와 이은 온도 `heat` (고체가 없으면 `nothing`), 고체의 보고값 `solid_report`,
 회로의 마지막 풀이 `circuit` (`NuriSystem.SimulationResult`), 번갈아 풀기의 기록 `history` (`CouplingStep` 목록), 부품의 보고값 `report`, 판단 기록 `decisions`.
+`[time]`이 있으면 `history`는 시각 0의 정상 상태를 찾은 기록, `steps`는 시각마다의 값 (`TransientPartStep` 목록), 나머지는 끝 시각의 값이다. 없으면 `steps`는 비어 있다.
 """
 struct CircuitPartCaseResult
     flow::NuriFlow3D.FlowCaseResult
@@ -16,6 +19,7 @@ struct CircuitPartCaseResult
     solid_report::Vector{Pair{String, Float64}}
     circuit::NuriSystem.SimulationResult
     history::Vector{CouplingStep}
+    steps::Vector{TransientPartStep}
     report::Vector{Pair{String, Float64}}
     decisions::NuriCore.DecisionLog
 end
@@ -30,8 +34,12 @@ end
   `[part.solid]`와 `[part.interface]` (선택)는 `conjugate_heat3d` 케이스와 같다. `component` (선택)는 회로 안 부품의 이름이다.
 - `[coupling]` (선택): `tolerance` (기본 1e-3), `max_iterations` (기본 12),
   `reference_temperature` (K): 3D의 밀도와 점성을 정하는 온도. 기본 "auto"는 유입 포트의 처음 짐작이다.
+- `[time]` (선택): 있으면 시각 0의 입력으로 정상 상태를 찾고, 거기서 `end_time` (s)까지 시간에 따라 푼다. `step` (s)은 1D와 3D가 값을 주고받는 간격이다
+  (기본 "auto"). 회로의 신호 블록 (예: `step`, `ramp`)으로 펌프 등을 바꾼다. 열은 `[[part.solid.boundary]]`와 `[[part.flow.heat]]`의 `kind = "heat_flux"`,
+  `[part.solid.source]`에 `time_profile`을 써서 바꾼다 (`flow3d` 포트의 `time_profile`과 같은 표). `[part.solid.material]`에 `density`와 `specific_heat`가 있어야 한다.
+- `[output]` (선택): `history`: 시각마다의 값을 쓸 CSV 파일.
 
-정상 상태의 층류만 푼다. 난류와 끓음은 계산하지 않는다.
+층류만 푼다. 난류와 끓음은 계산하지 않는다. 시간에 따라 풀 때 3D의 흐름은 그 순간의 유량에 맞는 정상 흐름이다.
 """
 function run_circuit_part_case(params::AbstractDict; base_directory::AbstractString=".", monitor=nothing)
     circuit_table, part_table = check_circuit_part_tables(params)
@@ -39,7 +47,9 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     log = NuriCore.DecisionLog()
     system = NuriSystem.system_from_case(NuriCore.Case(circuit_case_name(params), "system", circuit_table))
     tolerance = Float64(get(coupling, "tolerance", 1e-3))
-    circuit = SteadyCircuit(system, get(part_table, "component", nothing); method=circuit_method(circuit_table), tolerance=tolerance / 100)
+    transient = haskey(params, "time")
+    circuit = SteadyCircuit(system, get(part_table, "component", nothing); method=circuit_method(circuit_table), tolerance=tolerance / 100,
+                            frozen_time_s=transient ? 0.0 : nothing)
     fluid = circuit.part.fluid
 
     flow_table = Dict{String, Any}(part_table["flow"])
@@ -56,14 +66,22 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     foreach(key -> push!(log, NuriCore.SettingDecision("part.fluid.$(key)", flow_table["fluid"][key], :auto, "회로의 액체, $(reference) K, $(pressure) Pa")),
             ("density", "viscosity", "conductivity", "specific_heat"))
 
-    solid = haskey(part_table, "solid") ? solid_part_from_case(part_table, base_directory, log) : nothing
+    solid = haskey(part_table, "solid") ? solid_part_from_case(part_table, base_directory, log; transient=transient) : nothing
+    heat_factors = take_time_profiles!(flow_table, "heat", "part.flow.heat", transient)
     history = CouplingStep[]
+    steps = TransientPartStep[]
+    last_circuit = Ref{Any}(nothing)
     coupled = Ref{Union{Nothing, ConjugateHeatSolution}}(nothing)
     function solve_heat(simulation, settings)
-        solver = PartSolver(simulation, settings, solid, depends_on_inlet(part_table), tolerance)
+        solver = PartSolver(simulation, merge(settings, (boundaries=conditions_at(settings.boundaries, heat_factors, 0.0),)), solid, depends_on_inlet(part_table), tolerance)
         append!(history, couple_circuit((flow, temperature) -> solve_part!(solver, flow, temperature), (; law...) -> solve_steady_circuit!(circuit; law...),
                                         density * NuriFlow3D.port_flow_rate(simulation, solver.inlet), settings.temperatures[solver.inlet];
                                         tolerance=tolerance, max_iterations=Int(get(coupling, "max_iterations", 12))))
+        last_circuit[] = circuit.result
+        if transient
+            passed, last_circuit[] = run_transient_part!(solver, circuit, last(history).circuit, settings.boundaries, heat_factors, params["time"], log)
+            append!(steps, passed)
+        end
         coupled[] = solver.conjugate
         return solver.solution
     end
@@ -72,9 +90,67 @@ function run_circuit_part_case(params::AbstractDict; base_directory::AbstractStr
     if heat !== nothing
         write_solid_part(solid, heat, base_directory)
     end
-    warn_part_limits!(log, flow, last(history), fluid, reference, density)
-    return CircuitPartCaseResult(flow, heat, heat === nothing ? Pair{String, Float64}[] : solid_report(heat, solid.solid), circuit.result, history,
-                                 part_report(flow, history, density), log)
+    inlet = findfirst(NuriFlow3D.is_inflow, flow.simulation.region.ports)
+    final_state = transient ? circuit_state(circuit, last_circuit[].outputs[circuit.block_name][:, end]) : last(history).circuit
+    largest_flow = maximum(step -> step.mass_flow_kg_s, steps; init=final_state.mass_flow_kg_s)
+    hottest = maximum(step -> step.wall_temperature_max_K, steps; init=maximum(values -> values[3], flow.heat.wall_temperatures_K))
+    warn_part_limits!(log, flow, final_state, largest_flow, hottest, fluid, reference, density)
+    report = part_report(flow, final_state, transient ? sum(flow.heat.wall_heat_W) : last(history).part.heat_W, density)
+    if transient
+        warn_fast_flow!(log, steps, flow.simulation, inlet)
+        append!(report, transient_report(steps, flow_table["fluid"]["specific_heat"]))
+        output = get(params, "output", Dict{String, Any}())
+        if haskey(output, "history")
+            write_part_history(joinpath(base_directory, output["history"]), steps, probe_names(part_table))
+        end
+    end
+    return CircuitPartCaseResult(flow, heat, heat === nothing ? Pair{String, Float64}[] : solid_report(heat, solid.solid), last_circuit[], history, steps,
+                                 report, log)
+end
+
+# 열유속에 시각 `time_s`의 계수를 곱한 벽 조건
+conditions_at(boundaries, factors::AbstractDict, time_s::Float64) =
+    [haskey(factors, index) ? NuriFlow3D.HeatBoundary(boundary.name, boundary.faces, scaled_condition(boundary.condition, 1.0, factors[index](time_s))) : boundary
+     for (index, boundary) in enumerate(boundaries)]
+
+probe_names(part_table::AbstractDict) =
+    [String(get(entry, "name", "probe$(index)")) for (index, entry) in enumerate(get(get(part_table, "solid", Dict{String, Any}()), "probe", Any[]))]
+
+const AUTO_STEPS_PER_RUN = 200
+const AUTO_STEPS_PER_PASSING = 4
+
+# 시각 0의 정상 상태에서 시작해 끝 시각까지 푼다. 끝나면 `solver`의 온도와 흐름은 끝 시각의 값이다.
+function run_transient_part!(solver, circuit::SteadyCircuit, start::CircuitState, boundaries, heat_factors, time_table::AbstractDict, log::NuriCore.DecisionLog)
+    simulation, settings, solid = solver.simulation, solver.settings, solver.solid
+    density = simulation.density
+    heat = TransientHeat(simulation, boundaries, solver.inlet; conductivity=settings.conductivity, specific_heat=settings.specific_heat, factors_of_time=heat_factors,
+                         solid=solid === nothing ? nothing : (faces=interface_faces!(solid, simulation), problem=solid.problem, space=solid.space,
+                                                              changes_with_time=solid.changes_with_time))
+    end_time = Float64(time_table["end_time"])
+    passing = sum(heat.capacities_J_K) / heat.heat_capacity * density / start.mass_flow_kg_s
+    step = Float64(NuriCore.decide_setting!(log, time_table, "step"; name="time.step") do
+        largest = min(end_time / AUTO_STEPS_PER_RUN, passing / AUTO_STEPS_PER_PASSING)
+        (end_time / ceil(Int, end_time / largest), "끝 시각의 1/$(AUTO_STEPS_PER_RUN)과, 유체가 부품을 지나는 시간 $(round(passing; sigdigits=3)) s의 1/$(AUTO_STEPS_PER_PASSING) 중 짧은 쪽")
+    end)
+
+    solver_flow = solver.mass_flow_kg_s
+    pattern = NuriFlow3D.flow_pattern(simulation, solver.inlet)
+    port = simulation.region.ports[solver.inlet]
+    lowest = LOWEST_REYNOLDS * simulation.nu * density * port.area_m2 / NuriFlow3D.hydraulic_diameter(port)
+    flow_map = FlowMap(solver_flow, pattern; lowest_flow_kg_s=lowest) do flow
+        solve_part_flow!(solver, flow)
+        NuriFlow3D.flow_pattern(simulation, solver.inlet)
+    end
+    first_pattern, _ = flow_at!(flow_map, start.mass_flow_kg_s)
+    start_steady!(heat, first_pattern, start.mass_flow_kg_s / density, start.inlet_temperature_K)
+    probes = solid === nothing ? NTuple{3, Float64}[] : [Tuple(Float64.(NuriHeat3D.required_entry(entry, "point"))) for entry in get(solid.solid, "probe", Any[])]
+    steps, result = advance_circuit_part!(circuit, heat, flow_map, start; end_time_s=end_time, step_s=step, probes=probes)
+    push!(log, NuriCore.SettingDecision("result.steady_flows", length(flow_map.nodes), :auto,
+        "3D 흐름을 푼 유량의 수: $(join([@sprintf("%.3g", node_flow(flow_map, number)) for number in sort(collect(keys(flow_map.nodes)))], ", ")) kg/s"))
+    # 보고값과 결과 파일의 흐름이 끝 시각의 유량과 맞게 한다.
+    solve_part_flow!(solver, last(steps).mass_flow_kg_s)
+    solver.solution, solver.conjugate = heat_solutions(heat, last(steps).inlet_temperature_K)
+    return steps, result
 end
 
 function check_circuit_part_tables(params::AbstractDict)
@@ -83,10 +159,19 @@ function check_circuit_part_tables(params::AbstractDict)
             throw(ArgumentError("circuit_part3d needs a [$(name)] table"))
         end
     end
-    for (name, allowed) in (("circuit", CIRCUIT_KEYS), ("part", PART_KEYS), ("coupling", COUPLING_KEYS))
+    for (name, allowed) in (("circuit", CIRCUIT_KEYS), ("part", PART_KEYS), ("coupling", COUPLING_KEYS), ("time", TIME_KEYS), ("output", OUTPUT_KEYS))
         unknown = sort([key for key in keys(get(params, name, Dict{String, Any}())) if key ∉ allowed])
         if !isempty(unknown)
             throw(ArgumentError("[$(name)] has unknown keys $(join(unknown, ", ")); available: $(join(sort(collect(allowed)), ", "))"))
+        end
+    end
+    if haskey(params, "output") && !haskey(params, "time")
+        throw(ArgumentError("[output] history needs a [time] table"))
+    end
+    if haskey(params, "time")
+        end_time = get(params["time"], "end_time", nothing)
+        if !isa(end_time, Real) || !isfinite(end_time) || end_time <= 0
+            throw(ArgumentError("[time] needs a positive end_time (s), got $(repr(end_time))"))
         end
     end
     part = params["part"]
@@ -113,7 +198,7 @@ function circuit_method(circuit_table::AbstractDict)
     given = get(circuit_table, "simulation", Dict{String, Any}())
     for key in ("t_end", "n_steps")
         if haskey(given, key)
-            throw(ArgumentError("[circuit.simulation] $(key) cannot be used; the circuit runs until it is steady"))
+            throw(ArgumentError("[circuit.simulation] $(key) cannot be used; the circuit runs until it is steady, or until [time] end_time"))
         end
     end
     return NuriSystem.simulation_method(merge(settings, given))
@@ -160,7 +245,8 @@ end
 
 const INLET_TEMPERATURE_STEP_K = 10.0
 
-function solve_part!(solver::PartSolver, mass_flow::Float64, inlet_temperature::Float64)
+# 유량이 `mass_flow` (kg/s)인 정상 흐름을 푼다. 유량이 거의 같으면 지금 흐름을 그대로 쓴다.
+function solve_part_flow!(solver::PartSolver, mass_flow::Float64)
     simulation = solver.simulation
     if abs(mass_flow - solver.mass_flow_kg_s) > 0.1 * solver.tolerance * mass_flow
         NuriFlow3D.set_port!(simulation, solver.inlet; flow_rate=mass_flow / simulation.density)
@@ -171,6 +257,11 @@ function solve_part!(solver::PartSolver, mass_flow::Float64, inlet_temperature::
         end
         solver.mass_flow_kg_s = mass_flow
     end
+    return simulation
+end
+
+function solve_part!(solver::PartSolver, mass_flow::Float64, inlet_temperature::Float64)
+    simulation = solve_part_flow!(solver, mass_flow)
     # 온도는 들어오는 온도에 대해 1차식이므로, 다른 온도에서 한 번 더 풀면 기울기를 정확히 안다.
     slope = 0.0
     if solver.depends_on_inlet
@@ -198,12 +289,13 @@ end
 const LARGEST_VISCOSITY_CHANGE = 0.05
 
 # 답이 모델의 한계를 넘으면 판단 기록에 적는다: 난류, 물성의 변화, 끓음.
-function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseResult, step::CouplingStep, fluid, reference::Float64, density::Float64)
-    simulation, solution, circuit = flow.simulation, flow.heat, step.circuit
+function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseResult, circuit::CircuitState, largest_flow::Float64, hottest::Float64, fluid,
+                           reference::Float64, density::Float64)
+    simulation = flow.simulation
     inlet = findfirst(NuriFlow3D.is_inflow, simulation.region.ports)
     port = simulation.region.ports[inlet]
     diameter = NuriFlow3D.hydraulic_diameter(port)
-    NuriFlow3D.warn_turbulence!(log, step.mass_flow_kg_s / (density * port.area_m2), diameter, simulation.nu)
+    NuriFlow3D.warn_turbulence!(log, largest_flow / (density * port.area_m2), diameter, simulation.nu)
     viscosity(temperature) = NuriNetwork.tl_dynamic_viscosity(fluid, temperature, circuit.inlet_pressure_Pa).value
     mean_temperature = (circuit.inlet_temperature_K + circuit.outlet_temperature_K) / 2
     change = viscosity(mean_temperature) / viscosity(reference) - 1
@@ -212,7 +304,6 @@ function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseR
             "주의: 부품 안 액체의 평균 온도 $(round(mean_temperature; digits=1)) K에서 점성이 기준 온도의 값과 다르다. " *
             "coupling.reference_temperature를 $(round(mean_temperature; digits=1))로 바꾸면 압력 강하가 더 정확하다"))
     end
-    hottest = maximum(values -> values[3], solution.wall_temperatures_K)
     if fluid === NuriNetwork.DEFAULT_THERMAL_LIQUID && circuit.outlet_pressure_Pa < 2e7
         boiling = NuriNetwork.if97_saturation_temperature(circuit.outlet_pressure_Pa)
         if hottest > boiling
@@ -223,14 +314,50 @@ function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseR
     return log
 end
 
-function part_report(flow::NuriFlow3D.FlowCaseResult, history::Vector{CouplingStep}, density::Float64)
-    step = last(history)
+# 유량이 이보다 빠르게 변하면 (점성 시간마다의 비율) 3D의 흐름이 정상 흐름과 다르다.
+const LARGEST_FLOW_CHANGE_RATE = 0.1
+
+function warn_fast_flow!(log::NuriCore.DecisionLog, steps, simulation, inlet::Integer)
+    rate = flow_change_rate(steps, NuriFlow3D.hydraulic_diameter(simulation.region.ports[inlet]), simulation.nu)
+    if rate > LARGEST_FLOW_CHANGE_RATE
+        push!(log, NuriCore.SettingDecision("result.flow_change_rate", round(rate; sigdigits=2), :auto,
+            "주의: 유량이 유체의 점성 시간보다 빠르게 변하는 때가 있다. 3D의 흐름은 그 순간의 정상 흐름으로 보므로, 그때의 압력 강하와 유량은 실제와 다르다"))
+    end
+    return log
+end
+
+function part_report(flow::NuriFlow3D.FlowCaseResult, circuit::CircuitState, heat_W::Float64, density::Float64)
     port = flow.simulation.region.ports[findfirst(NuriFlow3D.is_inflow, flow.simulation.region.ports)]
-    reynolds = step.mass_flow_kg_s / (density * port.area_m2) * NuriFlow3D.hydraulic_diameter(port) / flow.simulation.nu
-    return Pair{String, Float64}["mass_flow_kg_s" => step.circuit.mass_flow_kg_s, "inlet_temperature_K" => step.circuit.inlet_temperature_K,
-        "outlet_temperature_K" => step.circuit.outlet_temperature_K, "pressure_drop_Pa" => step.part.pressure_drop_Pa,
-        "heat_to_fluid_W" => step.part.heat_W, "wall_temperature_max_K" => maximum(values -> values[3], flow.heat.wall_temperatures_K),
-        "reynolds_number" => reynolds]
+    reynolds = circuit.mass_flow_kg_s / (density * port.area_m2) * NuriFlow3D.hydraulic_diameter(port) / flow.simulation.nu
+    return Pair{String, Float64}["mass_flow_kg_s" => circuit.mass_flow_kg_s, "inlet_temperature_K" => circuit.inlet_temperature_K,
+        "outlet_temperature_K" => circuit.outlet_temperature_K, "pressure_drop_Pa" => circuit.inlet_pressure_Pa - circuit.outlet_pressure_Pa,
+        "heat_to_fluid_W" => heat_W, "wall_temperature_max_K" => maximum(values -> values[3], flow.heat.wall_temperatures_K), "reynolds_number" => reynolds]
+end
+
+# 시간에 따라 푼 동안의 최댓값과 최솟값, 저장된 열의 오차
+function transient_report(steps::Vector{TransientPartStep}, specific_heat::Float64)
+    hottest = argmax(step -> step.wall_temperature_max_K, steps)
+    flows = [step.mass_flow_kg_s for step in steps]
+    return Pair{String, Float64}["time_s" => last(steps).time_s, "highest_wall_temperature_K" => hottest.wall_temperature_max_K,
+        "highest_wall_temperature_time_s" => hottest.time_s, "mass_flow_min_kg_s" => minimum(flows), "mass_flow_max_kg_s" => maximum(flows),
+        "stored_heat_error" => stored_heat_error(steps, specific_heat)]
+end
+
+"""
+    write_part_history(path, steps, probe_names) -> path
+
+시각마다의 값을 CSV로 쓴다. 첫 열은 `time_s`, 마지막 열들은 고체 측정점의 온도다.
+"""
+function write_part_history(path::AbstractString, steps::Vector{TransientPartStep}, probe_names::AbstractVector)
+    names = collect(String.(fieldnames(TransientPartStep)[1:(end - 1)]))
+    open(path, "w") do io
+        println(io, join([names; ["$(name)_temperature_K" for name in probe_names]], ","))
+        for step in steps
+            values = [getfield(step, field) for field in fieldnames(TransientPartStep)[1:(end - 1)]]
+            println(io, join([@sprintf("%.9g", value) for value in [values; step.probe_temperatures_K]], ","))
+        end
+    end
+    return path
 end
 
 """
@@ -241,6 +368,12 @@ end
 function circuit_part_summary(result::CircuitPartCaseResult)
     lines = ["Part in the circuit"]
     append!(lines, [@sprintf("%s = %.6g", name, value) for (name, value) in result.report])
+    if !isempty(result.steps)
+        push!(lines, "Time: $(length(result.steps) - 1) steps to $(round(last(result.steps).time_s; sigdigits=6)) s from the steady state at t = 0",
+              "  (in a run over time, the heat balances below are not zero: they are the heat stored or released at the end time)")
+        append!(lines, [@sprintf("  t = %.4g s: %.6g kg/s, in %.3f K, out %.3f K, hottest wall %.3f K", step.time_s, step.mass_flow_kg_s, step.inlet_temperature_K,
+                                 step.outlet_temperature_K, step.wall_temperature_max_K) for step in result.steps[shown_steps(length(result.steps))]])
+    end
     push!(lines, "Coupling: $(length(result.history)) solves of the 3D part")
     for (number, step) in enumerate(result.history)
         push!(lines, @sprintf("  %d: %.6g kg/s, %.3f K -> %.6g Pa, %.6g W; mismatch flow %.1e, temperature %.1e", number, step.mass_flow_kg_s,
@@ -254,5 +387,8 @@ function circuit_part_summary(result::CircuitPartCaseResult)
     push!(lines, "Decisions:", NuriCore.decision_report(result.decisions))
     return join(lines, "\n")
 end
+
+# 요약에 보일 시각: 처음부터 끝까지 고르게 11개 이하
+shown_steps(count::Integer) = unique(round.(Int, range(1, count; length=min(count, 11))))
 
 run_circuit_part(case::NuriCore.Case) = run_circuit_part_case(case.params)

@@ -14,6 +14,20 @@
         @test call(project, "file_list"; kind="case", limit=1)["total"] == 2
         @test length(call(project, "file_list"; kind="case", limit=1)["files"]) == 1
 
+        # CAD 모델 파일도 목록에 나오고, 옆에 만든 STEP으로 보인다.
+        write(joinpath(folder, "plate.toml"), call(project, "feature_describe")["example"])
+        listed = call(project, "file_list"; kind="model")["files"]
+        @test [(file["path"], file["kind"], file["has_shape"]) for file in listed] == [("plate.toml", "model", true)]
+        @test call(project, "file_list"; kind="case")["total"] == 2
+        unbuilt = call(project, "shape_mesh"; path="plate.toml")
+        @test unbuilt["is_model"] && unbuilt["step"] == "plate.step" && isempty(unbuilt["shapes"])
+        @test call(project, "model_read"; path="plate.toml")["step"]["state"] == "missing"
+        cp(joinpath(folder, "parts", "lap_joint.step"), joinpath(folder, "plate.step"))
+        @test call(project, "shape_mesh"; path="plate.toml")["shapes"][1]["files"] == ["plate.step"]
+        @test call(project, "model_read"; path="plate.toml")["step"]["state"] == "current"
+        read_data = call(project, "model_read"; path="plate.toml", data=true)["data"]
+        @test read_data["parameters"]["length"] == "80 mm" && read_data["feature"][2]["face"] == "body.end"
+
         seen = call(project, "file_watch"; paths=["ui/theme.css", "flat.toml"])
         @test !seen["changed"] && seen["files"][1]["mark"] == "missing"
         @test !call(project, "file_watch"; paths=["ui/theme.css", "flat.toml"], token=seen["token"], wait_s=0)["changed"]
