@@ -1,11 +1,11 @@
-# 작업 509 접합부 (T-Junction IL·TL·MA, Y-Junction IL)를 독립 기준해와 Simscape 탐침 기록 (PC R2026a, ode23t RelTol 1e-9)으로 검증한다.
+# 작업 509 접합부 (T-Junction IL·TL·MA, Y-Junction IL, Cross-Junction IL)를 독립 기준해와 Simscape 탐침 기록 (PC R2026a, ode23t RelTol 1e-9)으로 검증한다.
 module FluidJunctionsBenchmark
 
 using NuriODE: BDF
 using NuriSystem: simulate
 using Printf
 using Test
-using NuriNetwork: TJunctionTL, TJunctionMA, YJunctionIL
+using NuriNetwork: TJunctionTL, TJunctionMA, YJunctionIL, CrossJunctionIL
 
 include("fluid_junctions_fixtures.jl")
 using .FluidJunctionsFixtures
@@ -201,6 +201,35 @@ const Y_LIMIT = 8e-5
         @printf("FLUID_JUNCTIONS %s simscape=%.3e\n", name, worst)
         @test worst <= Y_LIMIT
     end
+end
+
+# Cross-Junction (IL) Custom 꼴: 14 모드 22점 (모드마다 다른 계수, A, B, C 유량 강제, D 대기압).
+# 오차 = max |Δp − Δp*| / max |Δp*|. 측정값 4.7e-11 (2026-12-23), 한계는 4배를 올린 값.
+const CROSS_LIMIT = 2e-10
+
+@testset "509c. Cross-Junction (IL)" begin
+    probe = read_junction_probe("cross_il_custom"; task="509c")
+    if isnothing(probe)
+        println("FLUID_JUNCTIONS cross_il_custom simscape=없음")
+    else
+        header, rows = probe
+        cross_column(column_name) = findfirst(==(column_name), header)
+        junction = CrossJunctionIL(; CROSS_JUNCTION_PROBE_KEYWORDS...)
+        worst = 0.0
+        for row in rows
+            value(column_name) = parse(Float64, row[cross_column(column_name)])
+            system = build_cross_junction_system(junction,
+                (value("mdot_A_in_kg_s"), value("mdot_B_in_kg_s"), value("mdot_C_in_kg_s")))
+            drops = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end=0.05,
+                n_steps=2).outputs["net"][:, end]
+            p_d = value("D__p_MPa") * 1e6
+            expected = [value("$(port)__p_MPa") * 1e6 - p_d for port in ("A", "B", "C")]
+            worst = max(worst, relative_drop_error(drops, expected))
+        end
+        @printf("FLUID_JUNCTIONS cross_il_custom simscape=%.3e\n", worst)
+        @test worst <= CROSS_LIMIT
+    end
+    # Idelchik 꼴은 아직 없다 (probe_509c_cross_il_idelchik.csv는 식 맞추기용, docs/reports/509).
 end
 
 end

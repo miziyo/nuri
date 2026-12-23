@@ -374,12 +374,20 @@ const T_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :loss_model, :main
 const Y_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :angle_deg, :loss_model, :main_converging_loss,
     :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :saturation_ratio, :smoothing_factor,
     :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
+const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :enable_diverging, :enable_converging,
+    :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
+    :converging_straight_loss, :converging_turning_loss, :perpendicular_straight_loss, :perpendicular_turning_in_loss,
+    :perpendicular_turning_out_loss, :colliding_straight_loss, :colliding_turning_loss, :critical_reynolds,
+    :zero_flow_reynolds, :time_constant_s, :initial_configuration)
 const JUNCTION_MA_CASE_KEYS = (:laminar_pressure_ratio, :zero_flow_pressure_ratio)
 for (kind, constructor, keys) in (("t_junction_il", TJunctionIL, T_JUNCTION_CASE_KEYS),
         ("t_junction_tl", TJunctionTL, T_JUNCTION_CASE_KEYS),
         ("t_junction_ma", TJunctionMA, (T_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)),
         ("y_junction_il", YJunctionIL, Y_JUNCTION_CASE_KEYS), ("y_junction_tl", YJunctionTL, Y_JUNCTION_CASE_KEYS),
-        ("y_junction_ma", YJunctionMA, (Y_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)))
+        ("y_junction_ma", YJunctionMA, (Y_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)),
+        ("cross_junction_il", CrossJunctionIL, CROSS_JUNCTION_CASE_KEYS),
+        ("cross_junction_tl", CrossJunctionTL, CROSS_JUNCTION_CASE_KEYS),
+        ("cross_junction_ma", CrossJunctionMA, (CROSS_JUNCTION_CASE_KEYS..., JUNCTION_MA_CASE_KEYS...)))
     register_network_component!(kind, fluid_case_constructor(constructor), identity_case_mapping(keys);
         symbol_keywords=(:loss_model, :initial_configuration))
 end

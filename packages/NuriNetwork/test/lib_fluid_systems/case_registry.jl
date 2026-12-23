@@ -21,7 +21,8 @@ const FLUID_CASE_KINDS = Dict(
     "cylinder_cushion_il" => CylinderCushionIL, "cylinder_cushion_il_pb" => CylinderCushionILPB,
     "cylinder_cushion_tl" => CylinderCushionTL, "air_muscle_actuator_g" => AirMuscleActuatorG,
     "t_junction_il" => TJunctionIL, "t_junction_tl" => TJunctionTL, "t_junction_ma" => TJunctionMA,
-    "y_junction_il" => YJunctionIL, "y_junction_tl" => YJunctionTL, "y_junction_ma" => YJunctionMA)
+    "y_junction_il" => YJunctionIL, "y_junction_tl" => YJunctionTL, "y_junction_ma" => YJunctionMA,
+    "cross_junction_il" => CrossJunctionIL, "cross_junction_tl" => CrossJunctionTL, "cross_junction_ma" => CrossJunctionMA)
 
 # 생성 함수로 회로망 묶음을 만드는 부품 (축압기, 작동기)은 같은 키워드의 API 결과와 비교한다.
 const FLUID_CASE_BUILDERS = ("gas_charged_accumulator_il", "spring_loaded_accumulator_il", "single_acting_actuator_il",
@@ -161,6 +162,10 @@ end
         @test fluid_case_same(pipe, PartiallyFilledPipeIL(; length_m=2, initial_level_m=0.5))
         junction = from_case(Dict("type" => "y_junction_tl", "angle_deg" => 60, "initial_configuration" => "diverging_from_b"))
         @test fluid_case_same(junction, YJunctionTL(; angle_deg=60, initial_configuration=:diverging_from_b))
+        junction = from_case(Dict("type" => "cross_junction_ma", "enable_colliding" => true,
+            "converging_turning_loss" => [0.4, 0.5], "initial_configuration" => "converging_to_d"))
+        @test fluid_case_same(junction, CrossJunctionMA(; enable_colliding=true, converging_turning_loss=[0.4, 0.5],
+            initial_configuration=:converging_to_d))
         @test_throws ArgumentError from_case(Dict("type" => "jet_pump_il", "unknown_key" => 1))
         @test_throws ArgumentError from_case(Dict("type" => "elbow_il", "elbow_type" => 1))
         @test_throws ArgumentError from_case(Dict("type" => "fixed_displacement_pump_il",
