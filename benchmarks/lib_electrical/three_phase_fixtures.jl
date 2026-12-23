@@ -5,7 +5,7 @@
 # - T1: Voltage Source (Three-Phase) 기본값 (선간 122.5 V, 60 Hz, X/R 15, S_sc 1 MVA) → Y 부하 직렬 RL (10 Ω, 20 mH),
 #       두 중성점 접지. 출력 상 전류. 0.1 s.
 # - T2: 원천 고조파 (5차 0.1, 7차 0.05), 직렬 RL 0.5 Ω·2 mH, 선간 400 V 50 Hz → Δ 부하 병렬 RC (20 Ω, 100 µF,
-#       축전기 직렬 0.1 Ω) + Delta Reference. 출력 상 전류. 0.05 s.
+#       기생 0.1 Ω은 R·C 병렬 묶음 앞에 직렬 (312h, Simscape)) + Delta Reference. 출력 상 전류. 0.05 s.
 # - T3: Current Source (Three-Phase) 10 A 실효 50 Hz → RLC (Three-Phase) 병렬 RL (5 Ω, 10 mH) → Grounded Neutral.
 #       출력 상 전압. 0.1 s.
 # - T4: Controlled Voltage Source (Three-Phase) 사인 입력 (V_t 400 V, φ = 0.5 sin(4π t), 50 Hz) → RLC (Three-Phase) R 1 Ω
@@ -169,7 +169,7 @@ end
 function t2_nodes(x)
     line = x[1:3]
     capacitor = x[4:6]
-    g = 1 / T2.R + 1 / T2.r
+    g = 1 / T2.r    # 기생 저항은 병렬 묶음 (R, C) 전체와 직렬이다: I_ab = (e_a − e_b − v_ab)/r
     # 가지 ab: I_ab = g (e_a − e_b) − v_ab/r. 마디 a: i_a = I_ab − I_ca + i_ref.
     matrix = zeros(4, 4)
     rhs = zeros(4)
@@ -200,7 +200,8 @@ function t2_reference(times_s)
         end
         branches = ((1, 2), (2, 3), (3, 1))
         for (index, (from, to)) in enumerate(branches)
-            dx[3 + index] = (nodes[from] - nodes[to] - x[3 + index]) / (T2.r * T2.C)
+            branch_current = (nodes[from] - nodes[to] - x[3 + index]) / T2.r
+            dx[3 + index] = (branch_current - x[3 + index] / T2.R) / T2.C
         end
         return nothing
     end

@@ -66,6 +66,9 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `feature_switch`, `feature_move`, `model_rewind` | CAD 작업을 끄고 켜고, 차례를 바꾸고, 고른 작업까지만 만든다 | 모델 파일 |
 | `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
 | `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
+| `assembly_describe`, `assembly_create`, `assembly_read` | 조립품 파일의 키와 예제를 보고, 만들고, 부품의 자리를 읽는다 | 만들 때 파일 |
+| `part_set`, `mate_set`, `assembly_remove` | 부품과 맞춤을 넣고, 바꾸고, 지운다 | 조립품 파일 |
+| `assembly_build` | 맞춤을 풀어 STEP을 만들고, 겹친 부품을 찾는다 (OpenCASCADE 필요) | STEP 파일 |
 | `shape_image` | 형상을 면 번호가 적힌 그림 (PNG)으로 그린다. MCP에서는 그림이 답에 함께 온다 | 없음 |
 | `case_create`, `case_edit`, `case_undo`, `case_redo` | 케이스 파일을 쓰고, 고치고, 되돌리고, 다시 한다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |

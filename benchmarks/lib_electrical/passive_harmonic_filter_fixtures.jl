@@ -32,7 +32,7 @@ const SOURCE_G = 1e-4
 const NEUTRAL_OHM = 2.0
 const REACTIVE_POWER_VAR = 1e6
 const INDUCTOR_G = 1e-6
-const CAPACITOR_R = 1e-3
+const CAPACITOR_R = 1e-4    # 바꿈 25: S1, D1 기록에 맞춘 추정값
 
 const KEYWORDS = Dict(
     "S1" => (; filter_type=:single_tuned, connection=:wye_floating, tuned_order=5, quality_factor=20),
@@ -89,7 +89,7 @@ function branch_values(keywords, V, Q)
     C = Q / (w * V^2) * (n^2 - 1) / n^2
     L = 1 / (C * (2pi * n * FREQUENCY_HZ)^2)
     if keywords.filter_type === :single_tuned
-        R = 1 / (w * C * Qf)
+        R = 1 / (n * w * C * Qf)    # 바꿈 25: 동조 주파수의 리액턴스를 Q_f로 나눈다.
     else
         R = 2pi * n * FREQUENCY_HZ * L * Qf
     end
@@ -182,16 +182,17 @@ end
 
 # 마디 전압과 상태로 (전류 법칙 잔차, 상태 미분, 원천 전류, a상 전압).
 function circuit(m, x, unknown_V)
-    voltage = Dict{Int, Float64}(0 => 0.0)
+    T = promote_type(eltype(x), eltype(unknown_V))
+    voltage = Dict{Int, T}(0 => zero(T))
     for k in 1:3
         voltage[EMF_NODES[k]] = emf(m, x, k)
     end
     for (index, node) in enumerate(m.unknown)
         voltage[node] = unknown_V[index]
     end
-    leaving = Dict{Int, Float64}(node => 0.0 for node in keys(voltage))
-    dx = zeros(m.size)
-    source_current = zeros(3)
+    leaving = Dict{Int, T}(node => zero(T) for node in keys(voltage))
+    dx = zeros(T, m.size)
+    source_current = zeros(T, 3)
     for (index, element) in enumerate(m.elements)
         kind = element[1]
         value = element[2]
@@ -229,15 +230,16 @@ function evaluate(m, x)
     # 전류 법칙은 마디 전압에 선형이고 계수는 상태와 무관하다. 큰 상태 값에서 차분하면 1e-9 S 항이 반올림에 묻히므로
     # 계수 행렬은 상태 0에서 만든다.
     count = length(m.unknown)
-    zero_state = zeros(m.size)
-    zero_base = circuit(m, zero_state, zeros(count))[1]
-    matrix = zeros(count, count)
+    T = eltype(x)
+    zero_state = zeros(T, m.size)
+    zero_base = circuit(m, zero_state, zeros(T, count))[1]
+    matrix = zeros(T, count, count)
     for j in 1:count
-        unit = zeros(count)
+        unit = zeros(T, count)
         unit[j] = 1.0
         matrix[:, j] = circuit(m, zero_state, unit)[1] .- zero_base
     end
-    base = circuit(m, x, zeros(count))[1]
+    base = circuit(m, x, zeros(T, count))[1]
     unknown_V = -(matrix \ base)
     _, dx, source_current, va = circuit(m, x, unknown_V)
     return dx, [source_current; va]
@@ -245,11 +247,13 @@ end
 
 function filter_reference_outputs(name, times_s)
     m = model(name)
+    # 마디 행렬은 기생 값 (1e-4 Ω, 1e-6 S)과 원천 누설 때문에 조건수가 커서 Float64로 풀면 A가 1e-7 정도 틀린다.
+    # A는 BigFloat (256 비트)로 만들고 Float64로 바꾼다. 출력도 BigFloat 상태에서 마디 전압을 풀어 구한다.
     A = zeros(m.size, m.size)
     for j in 1:m.size
-        unit = zeros(m.size)
-        unit[j] = 1.0
-        A[:, j] = evaluate(m, unit)[1]
+        unit = zeros(BigFloat, m.size)
+        unit[j] = 1
+        A[:, j] = Float64.(evaluate(m, unit)[1])
     end
     state = zeros(m.size)
     # t = 0: sin 0 = 0, cos 0 = 1.
@@ -257,10 +261,10 @@ function filter_reference_outputs(name, times_s)
         state[m.size - 8 + 2 * index] = 1.0
     end
     outputs = zeros(4, length(times_s))
-    outputs[:, 1] = evaluate(m, state)[2]
+    outputs[:, 1] = Float64.(evaluate(m, BigFloat.(state))[2])
     for k in 2:length(times_s)
         state = exp(A * (times_s[k] - times_s[k - 1])) * state
-        outputs[:, k] = evaluate(m, state)[2]
+        outputs[:, k] = Float64.(evaluate(m, BigFloat.(state))[2])
     end
     return outputs
 end

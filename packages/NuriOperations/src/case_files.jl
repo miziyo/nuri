@@ -90,8 +90,15 @@ function changed_case_record(project::Project, full, text)
     return record("path" => shown_path(project, full), "revision" => revision_of(text), "check" => check_file_text(project, text))
 end
 
-# 케이스 파일과 CAD 모델 파일은 되돌리기와 기록을 함께 쓴다. 검사만 파일의 종류에 맞춘다.
-check_file_text(project::Project, text) = is_model_text(text) ? check_model_text(project, text) : check_case_text(project, text)
+# 케이스, CAD 모델, 조립품 파일은 되돌리기와 기록을 함께 쓴다. 검사만 파일의 종류에 맞춘다.
+function check_file_text(project::Project, text)
+    if is_model_text(text)
+        return check_model_text(project, text)
+    elseif is_assembly_text(text)
+        return check_assembly_text(project, text)
+    end
+    return check_case_text(project, text)
+end
 
 edits_text(edits) = join([join(["$(name) $(edit[name])" for name in ("set", "append", "remove") if haskey(edit, name)]) for edit in edits], ", ")
 

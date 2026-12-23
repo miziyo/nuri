@@ -123,7 +123,7 @@ export MechanicalTranslationalPB, has_domain_parameters, default_domain_paramete
        with_domain_parameters
 export port_domains, component_states, component_internals, component_inputs, component_outputs, component_guards,
        is_linear, has_state_dependent_coefficients, initial_states, evaluate!, state_derivatives!,
-       component_outputs!, guards!, guard_directions,
+       component_outputs!, guards!, guard_directions, crosses_from_rest,
        initial_mode, next_mode, settled_mode, newton_step_scale, limit_newton_step!, time_derivative!
 export velocity_reset, reset_free_mode, reset_probe_mode, reset_channel_velocity, reset_channel_state,
        momentum_states, mode_after_reset, resolves_after_reset, resets_while_settling,

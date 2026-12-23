@@ -226,9 +226,55 @@ rules = [
 - `at`이나 `between`의 순서를 바꾸면 이름의 번호도 바뀐다. 새 구멍은 목록의 끝에 더한다.
 - STEP을 쓴 뒤 Nuri가 다시 읽어, 면마다 이름, 넓이, 중심이 엔진의 값과 같은지 확인한다. 다르면 파일을 남기지 않고 오류를 낸다.
 
-## 5. 아직 안 되는 것
+## 5. 조립품
 
-- 조립품 만들기, 가져온 STEP의 치수 바꾸기.
+부품 여러 개를 면끼리 맞춰 놓고, 부품마다 입체가 하나씩 있는 STEP을 만든다. 접촉 해석 (`solid3d_contact`)이 이 STEP을 읽는다. 예제: `examples/cad/bolted_plates.toml` (판 두 장, 볼트 두 개, 너트 두 개).
+
+```
+julia --project=. bin/nuri.jl assembly describe
+julia --project=. bin/nuri.jl assembly build examples/cad/bolted_plates.toml
+julia --project=. bin/nuri.jl assembly read examples/cad/bolted_plates.toml
+```
+
+```toml
+[assembly]
+name = "covered_box"
+
+[[part]]
+id = "box"
+file = "box.toml"          # CAD 모델이나 STEP. 프로젝트 폴더에서 본 경로
+fixed = true               # 고정한 부품이 없으면 첫 부품을 고정한다
+
+[[part]]
+id = "cover"
+file = "cover.step"
+at = [0, 0, "80 mm"]       # 맞추기 전의 자리. turn = [x, y, z] (도)도 쓴다
+
+[[mate]]
+id = "seat"
+type = "contact"
+faces = ["box/body.end", "cover/part.1"]   # "부품/면 이름". STEP의 면은 part.<면 번호>
+```
+
+| `type` | 면 | 되는 일 |
+|---|---|---|
+| `contact` | 평면 둘 | 마주 보고 닿는다. `distance`를 적으면 그만큼 띄운다 |
+| `flush` | 평면 둘 | 같은 쪽을 보고 한 평면에 놓인다. `distance`만큼 옮긴다 |
+| `coaxial` | 둥근 면 둘 | 중심선이 겹친다 |
+| `angle` | 평면 둘 | 바깥 방향 사이의 각이 `angle` (도)이다. 0은 같은 쪽, 180은 마주 봄 |
+
+- 맞춤이 모자라도 만든다. 지금 자리에서 조금만 움직인 답을 쓴다. `freedom`은 부품이 아직 움직일 수 있는 방향의 수다 (6은 자유, 0은 다 정해짐).
+- 맞춤끼리 어긋나면 `mate_conflict` 오류를 낸다. 어느 맞춤과 어긋나는지 적는다. `mate set`은 이때 파일을 바꾸지 않는다.
+- 맞춤 하나를 잠시 끄려면 `off = true`를 적는다.
+- `[parameters]`의 치수를 `at`, `turn`, `distance`, `angle`의 식에 쓴다.
+- 모델인 부품을 고치면 `assembly build`가 그 부품의 STEP도 다시 만든다.
+- `assembly build`는 서로 파고든 부품과 겹친 부피를 `overlaps`에 적는다. 억지 끼움이면 겹치는 것이 맞다.
+- 결과에서 입체의 이름은 부품의 `id`, 면의 이름은 `부품/면 이름`이다. 접촉 해석의 `parts`와 `faces`에 그대로 쓴다.
+- 부품 파일에는 입체가 하나만 있어야 한다.
+
+## 6. 아직 안 되는 것
+
+- 화면에서 조립품 만들기 (명령으로는 된다), 부품을 움직여 보기, 조립품 안에 조립품 넣기, 가져온 STEP의 치수 바꾸기.
 - 굽은 면 위의 스케치와 구멍.
 - 마음대로 기울인 평면. 스케치는 xy, xz, yz에 나란한 평면이나 부품의 평평한 면에만 그린다.
 - 셋 이상의 스케치 잇기, 굽은 길을 따라 밀기, 판금, 재질의 밀도로 질량 보이기.

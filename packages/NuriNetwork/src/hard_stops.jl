@@ -173,6 +173,8 @@ function component_guards(component::MechanicalHardStop)
     return 2
 end
 
+crosses_from_rest(::MechanicalHardStop) = true
+
 function guard_directions(component::MechanicalHardStop)
     if component.model == :smooth
         return (1, 1, 1)
@@ -234,6 +236,17 @@ function next_mode(component::MechanicalHardStop, mode, guard)
     end
     # 비활성 감시 함수는 모드를 바꾸지 않는다.
     return mode
+end
+
+# 두 감시 함수가 거의 같은 때 지나면 (예: 경계에서 쉬던 물체가 떠나며 속도와 위치가 함께 0을 지남) 먼저 처리한 사건이
+# 접촉 모드를 고르는 동안 물체가 이미 경계 안쪽에 있을 수 있다. 그때는 자유 모드로 간다.
+function next_mode(component::MechanicalHardStop, mode, guard, view, point)
+    new_mode = next_mode(component, mode, guard)
+    if component.model != :impact && new_mode != 0 &&
+            component.lower_bound < state(point, view, 1) < component.upper_bound
+        return 0
+    end
+    return new_mode
 end
 
 # 전이 구간의 무차원 삼차 가중치다. 시험 단계에서도 같은 다항식을 쓴다.

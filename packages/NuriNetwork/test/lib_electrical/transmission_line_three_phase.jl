@@ -24,8 +24,18 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "transmission_line_three_
         @test line.line_ground_F ≈ 0.5e-6
         @test line.line_line_F ≈ 1.5e-6
         @test line.capacitor_resistance_Ohm ≈ 0.5e-6
-        parts = NuriNetwork.composite_parts(line)
-        # 직렬 2 + 마디 3개 × (대지 3 + 선간 3).
+        # 312h 기본: 마디마다 용량 행렬 하나와 공유 기생 저항 (끝 R_p/N, 가운데 2R_p/N).
+        shared = NuriNetwork.composite_parts(line)
+        @test length(shared) == 2 + 3
+        shunt_names = [part[1] for part in shared]
+        end_shunt = shared[findfirst(==("shunt_0"), shunt_names)][2]
+        @test inv(end_shunt.inverse_capacitance)[1, 1] ≈ 0.5 * (0.5e-6 + 2 * 1.5e-6)
+        @test inv(end_shunt.inverse_capacitance)[1, 2] ≈ -0.5 * 1.5e-6
+        @test end_shunt.conductance_S ≈ 1 / 0.5e-6
+        @test shared[findfirst(==("shunt_1"), shunt_names)][2].conductance_S ≈ 1 / 1e-6
+        # 예전 방식: 직렬 2 + 마디 3개 × (대지 3 + 선간 3).
+        parts = NuriNetwork.composite_parts(TransmissionLineThreePhase(; length_km=10, segments=2,
+            shared_parasitic_resistance=false))
         @test length(parts) == 2 + 3 * 6
         names = [part[1] for part in parts]
         ground = parts[findfirst(==("ground_capacitor_0_1"), names)]
@@ -62,8 +72,9 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "transmission_line_three_
             system = ElectricalTransmissionLineThreePhaseFixtures.line_case_system(name)
             result = simulate(system, DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-12);
                 t_end=case.stop_s, n_steps=case.steps)
+            # 312h: 마디 용량 행렬 (공유 기생 저항)은 적분 오차가 1.2e-9까지 난다 (벤치마크와 같은 이유).
             @test ElectricalTransmissionLineThreePhaseFixtures.line_relative_error(result.outputs["net"], reference) <=
-                1e-10
+                3e-9
         end
     end
 
