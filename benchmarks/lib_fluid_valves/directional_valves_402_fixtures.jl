@@ -20,8 +20,9 @@ const DIRECTIONAL_402_END_S = (D1=1.0, D2=0.5)
 const DIRECTIONAL_402_INPUT = (D1=(3e-3, 0.5e-3, 1.0), D2=(4e-4, 0.0, 2.0))
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다 (검수 에이전트 측정값 (2026-12-17)의 약 4배).
+# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const DIRECTIONAL_402_REFERENCE_LIMITS = (
-    D1=((3e-6, 3e-8, 2e-10), (8e-6, 2e-7, 3e-9), (2e-5, 2e-7, 2e-9)),
+    D1=((3e-6, 2e-7, 8e-9), (8e-6, 2e-7, 3e-9), (2e-5, 2e-7, 2e-9)),
     D2=((7e-6, 3e-8, 3e-10), (2e-6, 3e-8, 5e-10), (3e-6, 3e-8, 5e-10)),
 )
 
@@ -87,11 +88,25 @@ function spool_position(name, t)
     return amplitude * sin(2π * frequency_Hz * t) + bias
 end
 
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
+function reference_fraction(fraction, factor)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
+end
+
 # 손으로 다시 쓴 IL 경로 유량 (C_d 0.64, Re_c 150, 압력 회복 없음).
 function reference_il_flow(opening_m, pressure_from_Pa, pressure_to_Pa)
     fraction = opening_m / D1_VALVE.maximum_opening_m
-    width = D1_VALVE.smoothing_factor / 4
-    smoothed = 0.5 + 0.5 * sqrt(fraction^2 + width^2) - 0.5 * sqrt((fraction - 1)^2 + width^2)
+    smoothed = reference_fraction(fraction, D1_VALVE.smoothing_factor)
     area_m2 = D1_VALVE.leakage_area_m2 + smoothed * (D1_VALVE.maximum_area_m2 - D1_VALVE.leakage_area_m2)
     fluid = DEFAULT_ISOTHERMAL_LIQUID
     density = (liquid_density(fluid, pressure_from_Pa) + liquid_density(fluid, pressure_to_Pa)) / 2

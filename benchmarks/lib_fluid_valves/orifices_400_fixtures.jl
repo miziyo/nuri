@@ -26,8 +26,9 @@ const ORIFICES_400_INPUTS = (
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다.
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
+# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const ORIFICES_400_REFERENCE_LIMITS = (
-    V1=((2e-5, 2e-7, 3e-10), (8e-6, 1e-7, 2e-9), (3e-5, 3e-7, 3e-9)),
+    V1=((2e-5, 2e-7, 6e-9), (8e-6, 1e-7, 2e-9), (3e-5, 3e-7, 3e-9)),
     V2=((9e-7, 4e-8, 2e-9), (9e-6, 2e-7, 2e-8), (2e-5, 2e-7, 2e-8)),
 )
 
@@ -99,9 +100,19 @@ function sine_input(name, k, t)
     return amplitude * sin(2π * frequency_Hz * t + phase_rad) + bias
 end
 
-# 손으로 다시 쓴 매끈한 열림 비: λ_s = 1/2 + 1/2 √(λ² + (f/4)²) − 1/2 √((λ − 1)² + (f/4)²).
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
-    return 0.5 + 0.5 * sqrt(fraction^2 + (factor / 4)^2) - 0.5 * sqrt((fraction - 1)^2 + (factor / 4)^2)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
 end
 
 # 손으로 다시 쓴 IL 오리피스 질량 유량 (압력 회복 없음, A_port = ∞).

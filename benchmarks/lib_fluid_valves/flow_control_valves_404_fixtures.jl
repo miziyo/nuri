@@ -29,9 +29,10 @@ const FLOW_VALVES_404_INPUTS = (
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다.
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
+# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const FLOW_VALVES_404_REFERENCE_LIMITS = (
     F1=((1e-5, 1e-7, 4e-10), (5e-6, 7e-8, 2e-9), (9e-6, 9e-8, 3e-9)),
-    F2=((2e-5, 4e-8, 2e-10), (2e-5, 3e-7, 8e-9), (2e-5, 4e-7, 6e-9)),
+    F2=((2e-5, 4e-7, 2e-9), (2e-5, 3e-7, 8e-9), (2e-5, 4e-7, 6e-9)),
 )
 
 const F1_VOLUME_M3 = 1e-3
@@ -105,10 +106,25 @@ function sine_input(name, k, t)
     return amplitude * sin(2π * frequency_Hz * t + phase_rad) + bias
 end
 
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
+function reference_fraction(fraction, factor)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
+end
+
 # 손으로 다시 쓴 매끈한 자르기: h_s = h_max λ_s(h/h_max).
 function reference_clip(opening, travel, factor)
     fraction = opening / travel
-    smoothed = 0.5 + 0.5 * sqrt(fraction^2 + (factor / 4)^2) - 0.5 * sqrt((fraction - 1)^2 + (factor / 4)^2)
+    smoothed = reference_fraction(fraction, factor)
     return travel * smoothed
 end
 

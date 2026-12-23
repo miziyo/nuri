@@ -45,7 +45,7 @@ end
     expected = expected_il_orifice_flow(relief_area, load, back) - expected_il_orifice_flow(check_area, back, load)
     @test residual[1] ≈ expected rtol = 1e-10
     @test residual[3] == 0
-    check_valve_jacobian(CounterbalanceValveIL(), [5.5e6, 2e5, 1e5]; rtol=1e-5)
+    check_valve_jacobian(CounterbalanceValveIL(), [5.8e6, 2e5, 1e5]; rtol=1e-5)
     # 체크 쪽: 배압이 부하보다 크면 B→L로 흐른다.
     reverse, _ = valve_residual(valve, [1e5, 1.6e5, 1e5])
     reverse_area = expected_linear_area(6e4, 1e4, 9e4, 1e-4, 1e-10)
@@ -89,7 +89,7 @@ end
 
 @testset "406. 유압 (H)과 열림 동역학" begin
     check_valve_jacobian(PilotOperatedCheckValveH(), [2e5, 1.9e5, 1e6]; rtol=1e-5)
-    check_valve_jacobian(CounterbalanceValveH(), [5.5e6, 2e5, 1e5]; rtol=1e-5)
+    check_valve_jacobian(CounterbalanceValveH(), [5.8e6, 2e5, 1e5]; rtol=1e-5)
     check_valve_jacobian(PressureReducingThreeWayValveH(), [2e6, 6.1e5, 0.0]; rtol=1e-5)
     check_valve_jacobian(ShuttleValveH(), [3.002e6, 3e6, 1e6]; rtol=1e-5)
     @test port_domains(ShuttleValveH()) == (Hydraulic, Hydraulic, Hydraulic)
@@ -109,11 +109,11 @@ end
 
 @testset "406. 분야별 파일럿 체크, 카운터밸런스 (G, TL, MA): 국부 조임 위임" begin
     cases = (
-        ("pilot G", PilotOperatedCheckValveG(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 2.8e5]),
-        ("pilot TL", PilotOperatedCheckValveTL(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 2.8e5]),
-        ("pilot MA", PilotOperatedCheckValveMA(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 2.8e5]),
+        ("pilot G", PilotOperatedCheckValveG(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
+        ("pilot TL", PilotOperatedCheckValveTL(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
+        ("pilot MA", PilotOperatedCheckValveMA(; maximum_area_m2=1e-5, pilot_ratio=0.5), [3e5, 2.9e5, 1.35e5]),
         ("counterbalance TL", CounterbalanceValveTL(; maximum_area_m2=1e-5, check_maximum_area_m2=1e-5),
-            [5.5e6, 2e5, 1e5]),
+            [5.8e6, 2e5, 1e5]),
     )
     for (label, valve, pressures) in cases
         view = valve_local_view(valve)

@@ -50,7 +50,18 @@ const IL_LOW_PA = 101325.0
     @test NuriNetwork.smoothed_opening_fraction(-0.3, 0.0) == 0.0
     @test NuriNetwork.smoothed_opening_fraction(1.4, 0.0) == 1.0
     @test NuriNetwork.smoothed_opening_fraction(0.5, 0.01) ≈ 0.5 rtol = 1e-14
-    @test 0 < NuriNetwork.smoothed_opening_fraction(0.0, 0.1) < 0.02
+    # Simscape smoothLimit (w = f/2): 닫힘에서 정확히 0, 양 끝 2차식, 이음점에서 값과 기울기가 이어진다.
+    @test NuriNetwork.smoothed_opening_fraction(0.0, 0.1) == 0.0
+    @test NuriNetwork.smoothed_opening_fraction(-1e-3, 0.1) == 0.0
+    @test NuriNetwork.smoothed_opening_fraction(0.002, 0.01) ≈ 0.002^2 / (2 * 0.005 * 0.995) rtol = 1e-14
+    @test NuriNetwork.smoothed_opening_fraction(0.999, 0.01) ≈ 1 - 0.001^2 / (2 * 0.005 * 0.995) rtol = 1e-14
+    for joint in (0.05, 0.95)
+        below = NuriNetwork.smoothed_opening_fraction(joint - 1e-9, 0.1)
+        above = NuriNetwork.smoothed_opening_fraction(joint + 1e-9, 0.1)
+        @test abs(above - below) < 1e-8
+        slope_below = NuriNetwork.smoothed_opening_slope(joint - 1e-12, 0.1)
+        @test NuriNetwork.smoothed_opening_slope(joint + 1e-12, 0.1) ≈ slope_below rtol = 1e-9
+    end
     value, slope = NuriNetwork.table_value([0.0, 1.0, 2.0], [0.0, 2.0, 3.0], 3.0, :linear)
     @test value ≈ 4.0
     @test slope ≈ 1.0

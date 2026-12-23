@@ -8,7 +8,7 @@
 
 제어 압력에서 면적을 정하는 규칙이다.
 
-- 선형: p̂ = (p_c − p_set)/Δp_range, p̂_s = `smoothed_opening_fraction`(p̂, f).
+- 선형: p̂ = (p_c − p_set)/Δp_range, p̂_s = `smoothed_opening_fraction`(p̂, f) (조각 2차식).
   상시 닫힘 (릴리프, 체크): S = S_leak + p̂_s (S_max − S_leak). 상시 열림 (감압): S = S_max − p̂_s (S_max − S_leak).
 - 표: S = max(T(p_c − p_set + p₁), S_leak), p₁은 표의 첫 압력이다 (선형 보간, 끝값 밖은 끝값).
 """
@@ -26,9 +26,9 @@ end
 """
     smoothed_opening_slope(fraction, smoothing_factor)
 
-`smoothed_opening_fraction`의 λ에 대한 기울기 dλ_s/dλ이다.
+`smoothed_opening_fraction`의 λ에 대한 기울기 dλ_s/dλ이다 (w = f/2).
 
-    dλ_s/dλ = λ/(2√(λ² + w²)) − (λ − 1)/(2√((λ − 1)² + w²)),  w = f/4
+    0 < λ < w: λ/(w(1 − w)),  w ≤ λ ≤ 1 − w: 1/(1 − w),  1 − w < λ < 1: (1 − λ)/(w(1 − w)),  밖: 0
 
 f = 0이면 0 < λ < 1에서 1, 밖에서 0이다.
 """
@@ -36,8 +36,15 @@ function smoothed_opening_slope(fraction, smoothing_factor)
     if smoothing_factor == 0
         return 0 < fraction < 1 ? 1.0 : 0.0
     end
-    width = smoothing_factor / 4
-    return fraction / (2 * sqrt(fraction^2 + width^2)) - (fraction - 1) / (2 * sqrt((fraction - 1)^2 + width^2))
+    width = smoothing_factor / 2
+    if fraction <= 0 || fraction >= 1
+        return 0.0
+    elseif fraction < width
+        return fraction / (width * (1 - width))
+    elseif fraction <= 1 - width
+        return 1 / (1 - width)
+    end
+    return (1 - fraction) / (width * (1 - width))
 end
 
 """

@@ -25,9 +25,10 @@ const PATH_VALVES_406_INPUTS = (
 
 # 열은 DOPRI5, BDF, NDF 순이고, 각 열은 rtol 1e-6, 1e-8, 1e-10의 상대 오차 한계다.
 # 한계는 검수 에이전트 측정값 (2026-12-17)의 약 4배를 유효 숫자 1개로 올린 값이다.
+# 2026-12-23: 열림 매끈하게 하기를 Simscape 조각 2차식 (2차 미분 불연속)으로 바꾼 뒤 넘친 한계만 다시 재서 약 4배로 올렸다.
 const PATH_VALVES_406_REFERENCE_LIMITS = (
     C1=((9e-5, 2e-6, 3e-9), (7e-5, 2e-6, 2e-8), (4e-5, 9e-7, 2e-8)),
-    C2=((2e-5, 2e-6, 2e-10), (4e-6, 4e-8, 3e-9), (4e-6, 7e-8, 7e-10)),
+    C2=((2e-5, 2e-6, 2e-9), (4e-6, 4e-8, 3e-9), (4e-6, 7e-8, 6e-9)),
 )
 
 const C1_VOLUME_M3 = 5e-4
@@ -102,9 +103,19 @@ function sine_input(name, k, t)
     return amplitude * sin(2π * frequency_Hz * t + phase_rad) + bias
 end
 
-# 손으로 다시 쓴 매끈한 열림 비.
+# 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
-    return 0.5 + 0.5 * sqrt(fraction^2 + (factor / 4)^2) - 0.5 * sqrt((fraction - 1)^2 + (factor / 4)^2)
+    width = factor / 2
+    if fraction <= 0
+        return 0.0
+    elseif fraction < width
+        return fraction^2 / (2 * width * (1 - width))
+    elseif fraction <= 1 - width
+        return (fraction - width / 2) / (1 - width)
+    elseif fraction < 1
+        return 1 - (1 - fraction)^2 / (2 * width * (1 - width))
+    end
+    return 1.0
 end
 
 # 선형 면적: 상시 닫힘 S = S_leak + λ_s ΔS, 상시 열림 S = S_max − λ_s ΔS.
