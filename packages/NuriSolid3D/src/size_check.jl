@@ -5,6 +5,7 @@ const SIZE_CHECK_RATIO = 1.5
 
 # 요소를 SIZE_CHECK_RATIO배 크게 한 해와 비교하고, 결과의 변화가 `tolerance`보다 크면 `adjustable`인 요소를 줄여 다시 푼다.
 # `solve(sizes_m)`는 (결과, 판단 기록)을, `change_between(굵은 결과, 고운 결과)`는 상대 변화를, `dofs_of(결과)`는 자유도를 돌려준다.
+# 답은 (고운 결과, 판단 기록, 변화, 한 단계 굵은 결과)다.
 function solve_with_size_check(solve, change_between, dofs_of, sizes_m, adjustable, tolerance, max_dofs)
     coarse, _ = solve(SIZE_CHECK_RATIO .* sizes_m)
     result, step_log = solve(sizes_m)
@@ -16,7 +17,7 @@ function solve_with_size_check(solve, change_between, dofs_of, sizes_m, adjustab
         result, step_log = solve(sizes_m)
         change = change_between(coarse, result)
     end
-    return result, step_log, change
+    return result, step_log, change, coarse
 end
 
 # 요소 크기 확인의 결과를 기록한다. `quantity`는 비교한 값의 이름 (주어)이다.

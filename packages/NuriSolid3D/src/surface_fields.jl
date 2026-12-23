@@ -54,17 +54,26 @@ end
 표면의 점 (m)과 그 자리의 바깥 방향 (단위 벡터)을 받는다. 둘레에 재료가 든 요소가 없으면 (지운 특징의 면 등) `nothing`이다.
 """
 function sample_surface(sampler::SurfaceSampler, point::Point3, normal::Point3)
+    solution = sampler.solution
+    material = solution.problem.material
+    return sample_with(sampler, solution.u, point, normal) do gradient, _
+        von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear))
+    end
+end
+
+# 절점 변위 `u` (진동이면 복소수)의 변위와 응력. 응력은 `stress_of(변위 기울기, 기울기를 읽는 함수)`로 잰다. 그 함수는 다른 절점 변위의 기울기를 같은 자리에서 읽는다.
+function sample_with(stress_of, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
     problem = sampler.solution.problem
     mesh = problem.mesh
     position = surface_position(sampler, point, normal)
     if position == 0
         return nothing
     end
-    displacement = transpose(element_displacement_matrix(sampler.solution.u, problem.element_dofs[position])) * shape_at(mesh, position, point)[1]
+    displacement = transpose(element_displacement_matrix(u, problem.element_dofs[position])) * shape_at(mesh, position, point)[1]
     source = haskey(sampler.sources, position) ? nearest_source(mesh, sampler.sources[position], point) : position
-    gradient = displacement_gradient(element_displacement_matrix(sampler.solution.u, problem.element_dofs[source]), shape_at(mesh, source, point)[2])
-    stress_pa = von_mises_stress(cauchy_stress(problem.material, gradient, sampler.solution.nonlinear))
-    return (displacement[1], displacement[2], displacement[3]), stress_pa
+    gradients = shape_at(mesh, source, point)[2]
+    gradient_of(values) = displacement_gradient(element_displacement_matrix(values, problem.element_dofs[source]), gradients)
+    return (displacement[1], displacement[2], displacement[3]), stress_of(gradient_of(u), gradient_of)
 end
 
 function shape_at(mesh::SolidMesh, position::Integer, point::Point3)

@@ -1,0 +1,153 @@
+// 구멍 뚫린 판을 화면에서만 흔든다: 고정한 면을 흔들거나 힘을 주고, 풀고, 떨리는 모양과 진동수마다의 그래프를 보고, 판정한다.
+// 사용: node packages/NuriScreen/test/browser/shake_check.js [화면 사진을 둘 폴더]. 풀이 때문에 1~2분 걸린다.
+
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium, devices } = require('playwright');
+
+const root = path.resolve(__dirname, '../../../..');
+const pictures = process.argv[2];
+const project = fs.mkdtempSync(path.join(os.tmpdir(), 'nuri-shake-'));
+const casePath = 'cases/흔들리는 판.toml';
+// 끝에 z 방향 100 N을 789 Hz로 줄 때 끝 가운데의 변위 (m). benchmarks/calculix/solid3d_harmonic/README.md의 h = 1.2 mm.
+const CALCULIX_M = Math.hypot(2.4364e-5, 8.7597e-4);
+
+async function main() {
+  fs.copyFileSync(path.join(root, 'examples/step/plate_hole.step'), path.join(project, 'plate.step'));
+  const server = spawn('julia', ['--startup-file=no', `--project=${root}`, path.join(root, 'bin/nuri.jl'), 'gui', project, '--port', '8752', '--no-browser'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const address = await new Promise((found, failed) => {
+    let text = '';
+    server.stdout.on('data', (part) => { text += part; const line = text.match(/http:\S+/); if (line) found(line[0]); });
+    server.on('exit', () => failed(new Error('서버가 켜지지 않았습니다')));
+  });
+  const browser = await chromium.launch();
+  const problems = [];
+  const listen = (page) => {
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    page.on('pageerror', (error) => problems.push(error.stack));
+  };
+  const step = async (name, work) => { await work(); console.log('통과:', name); };
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    listen(page);
+    await page.goto(address);
+    await page.waitForFunction(() => window.nuri?.look);
+    const conditions = page.locator('#panel-conditions'), results = page.locator('#panel-results'), notice = page.locator('#notice');
+    const operation = (name, input) => page.evaluate(async ([name, input]) => { const reply = await fetch(`/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }); return reply.json(); }, [name, input]);
+    const read = async () => (await operation('case_read', { path: casePath })).data;
+    const written = async (test) => { for (let turn = 0; turn < 100; turn++) { if (test(await read())) return; await page.waitForTimeout(50); } assert.fail(`${test}: ${JSON.stringify(await read())}`); };
+    const select = (test) => page.evaluate((source) => window.nuri.select(window.nuri.shape.shapes[0].faces.filter(new Function('face', `return ${source}`)).map((face) => ({ shape: 0, number: face.number }))), test);
+    const picture = (name, from = page) => pictures && from.screenshot({ path: path.join(pictures, `${name}.png`) });
+
+    const solve = async () => {
+      await results.getByRole('button', { name: /풀기$/ }).click();
+      await page.waitForFunction((before) => window.nuri.result.isShown && window.nuri.result.shown.run_id !== before, await page.evaluate(() => window.nuri.result.shown?.run_id ?? ''), { timeout: 270000 });
+      return page.evaluate(() => Object.fromEntries(window.nuri.result.shown.quantities.map((entry) => [entry.name, entry.value])));
+    };
+
+    await step('흔들기 해석을 만들고 조건을 정한다', async () => {
+      await page.click('[data-path="plate.step"]');
+      await conditions.getByLabel('해석의 이름').fill('흔들리는 판');
+      await conditions.getByRole('button', { name: '흔들기 해석 만들기' }).click();
+      await conditions.getByText('흔드는 진동수의 범위를 적으십시오.').waitFor();
+      await conditions.getByText('고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.').waitFor();
+      await conditions.getByLabel('재질', { exact: true }).selectOption('S355');
+      await written((data) => data.material?.density > 7000);
+      if (!await conditions.getByLabel('영률').isVisible()) await conditions.getByText('값 보기와 고치기').click();
+      for (const [label, value] of [['영률', '200'], ['밀도', '7800']]) {
+        await conditions.getByLabel(label).fill(value);
+        await page.keyboard.press('Enter');
+      }
+      await written((data) => data.material.youngs_modulus === 200e9 && data.material.density === 7800);
+      for (const [label, value] of [['처음 진동수', '100'], ['끝 진동수', '3000']]) {
+        await conditions.getByLabel(label).fill(value);
+        await page.keyboard.press('Enter');
+      }
+      await written((data) => String(data.analysis?.frequency_range) === '100,3000');
+      await select('face.normal && face.normal[0] < -0.9');
+      await conditions.getByRole('button', { name: '고정하기' }).click();
+      await conditions.getByLabel('고정한 면을 흔들기').check();
+      await conditions.getByLabel('흔드는 방향').selectOption('y');
+      await written((data) => data.base?.acceleration[1] === 9.81);
+      await conditions.getByLabel('흔드는 방향').selectOption('z');
+      await written((data) => data.base.acceleration[2] === 9.81);
+      await conditions.getByLabel('흔드는 크기').fill('10');
+      await page.keyboard.press('Enter');
+      await written((data) => String(data.base.acceleration) === '0,0,98.1');
+      await conditions.getByText('빠진 조건이 없습니다').waitFor();
+      await page.locator('#panel-settings').getByText('가정한 값').waitFor();
+      await picture('shake-conditions');
+    });
+    await step('풀면 가장 크게 떨리는 모양이 움직이고 진동수마다의 그래프가 나온다', async () => {
+      const found = await solve();
+      console.log(`  변위 ${(1000 * found.max_displacement).toFixed(4)} mm, 응력 ${(found.max_von_mises / 1e6).toFixed(2)} MPa, ${found.max_displacement_frequency.toFixed(1)} Hz`);
+      assert.ok(Math.abs(found.max_displacement_frequency / 789.42 - 1) < 2e-3); // CalculiX의 첫 고유 진동수
+      await page.locator('.legend').getByText('Hz로 흔들 때').waitFor();
+      assert.equal(await page.evaluate(() => window.nuri.result.isSwinging), true);
+      const swells = [];
+      for (let turn = 0; turn < 12; turn++) { swells.push(await page.evaluate(() => window.nuri.view.result.swell)); await page.waitForTimeout(140); }
+      assert.ok(Math.min(...swells) < 0 && Math.max(...swells) > 0, `${swells}`);
+      await results.getByRole('button', { name: '멈추기' }).click();
+      await results.getByRole('heading', { name: '흔드는 진동수마다' }).waitFor();
+      await results.getByText('최대 응력이 나는 자리의 응력').waitFor();
+      assert.equal(await page.evaluate(() => window.nuri.result.isSwinging), false);
+      await picture('shake-stress');
+      await results.getByRole('button', { name: '변위', exact: true }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'displacement');
+      const [x, y] = await page.evaluate(() => { const { view, result } = window.nuri, place = [0.045, 0, 0.005]; const box = view.canvas.getBoundingClientRect(), [across, down] = view.project(place.map((part, axis) => part + result.moveAt(place)[axis] * result.swell)); return [box.left + across, box.top + down]; });
+      await page.mouse.click(x, y);
+      await results.getByText(/^변위 0\.\d+ mm/).waitFor();
+      await picture('shake-displacement');
+      await results.getByRole('button', { name: '단면의 응력' }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'von_mises_inside');
+    });
+    await step('감쇠비를 가정했으면 절반일 때도 견뎌야 만족한다', async () => {
+      const verdict = results.locator('.verdict'), factor = results.getByLabel('안전 기준');
+      await verdict.getByText('기준을 만족합니다').waitFor();
+      await results.getByText('피로는 따로 확인하십시오').waitFor();
+      for (const [value, text] of [['4', '판정하지 못합니다'], ['8', '기준보다 약합니다']]) {
+        await factor.fill(value);
+        await page.keyboard.press('Enter');
+        await verdict.getByText(text).waitFor();
+      }
+    });
+    await step('흔드는 힘을 주면 가장 큰 변위가 CalculiX와 같다', async () => {
+      await results.getByRole('button', { name: '조건', exact: true }).click();
+      await conditions.getByLabel('고정한 면을 흔들기').uncheck();
+      await written((data) => data.base === undefined);
+      await select('face.normal && face.normal[0] > 0.9');
+      await conditions.getByLabel('힘의 방향').selectOption('4');
+      await conditions.getByLabel('하중의 크기').fill('100');
+      await conditions.getByRole('button', { name: '하중 더하기' }).click();
+      await written((data) => String(data.load?.[0]?.force) === '0,0,100');
+      const found = await solve();
+      console.log(`  변위 ${(1000 * found.max_displacement).toFixed(4)} mm / CalculiX ${(1000 * CALCULIX_M).toFixed(4)} mm`);
+      assert.ok(Math.abs(found.max_displacement / CALCULIX_M - 1) < 5e-3);
+    });
+    await step('움직임을 줄인 휴대폰에서는 멈춘 모양을 보인다', async () => {
+      const context = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }), phone = await context.newPage();
+      listen(phone);
+      await phone.goto(`${address}?file=${encodeURIComponent(casePath)}`);
+      await phone.locator('#panel-results').getByRole('button', { name: '변위', exact: true }).click();
+      await phone.locator('.legend').waitFor();
+      assert.equal(await phone.evaluate(() => window.nuri.result.isSwinging), false);
+      await picture('shake-phone', phone);
+      await context.close();
+    });
+    assert.deepEqual(problems, []);
+    console.log('흔들기 시험을 모두 통과했습니다.');
+  } catch (error) {
+    if (problems.length) console.error(problems);
+    if (pictures) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: path.join(pictures, 'shake-failed.png') });
+    throw error;
+  } finally {
+    await browser.close();
+    server.kill();
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => { console.error(error); process.exit(1); });

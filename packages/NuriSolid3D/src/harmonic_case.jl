@@ -20,6 +20,7 @@ end
 - `peak_displacement_m`, `peak_point`, `peak_frequency_hz`: 가장 큰 변위, 자리, 진동수.
 - `peak_stress_pa`, `stress_point`, `stress_frequency_hz`: 가장 큰 von Mises 응력, 자리, 진동수.
 - `response_change`: 요소를 $(SIZE_CHECK_RATIO)배 크게 했을 때 진동수와 가장 큰 변위가 바뀐 비율 가운데 큰 값.
+- `stress_check`: 최대 응력을 얼마나 믿을 수 있는지 (`VibrationStressCheck`). 부품이 여럿이면 `nothing`.
 - `decisions`: 설정 판단 기록.
 """
 struct HarmonicCaseResult
@@ -33,10 +34,14 @@ struct HarmonicCaseResult
     stress_point::Point3
     stress_frequency_hz::Float64
     response_change::Float64
+    stress_check::Union{Nothing, VibrationStressCheck}
     decisions::NuriCore.DecisionLog
 end
 
 const DEFAULT_DAMPING_RATIO = 0.02
+
+automatic_damping_ratio() =
+    (DEFAULT_DAMPING_RATIO, "주의: 가정한 값. 용접하거나 볼트로 조인 강철 구조는 보통 0.01~0.05임. 공진의 크기는 감쇠비에 반비례하므로 잰 값이 있으면 적어야 함")
 
 """
     run_solid3d_harmonic_case(case) -> HarmonicCaseResult
@@ -77,9 +82,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     tolerance = Float64(get(analysis, "response_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
     base_acceleration = point3(get(get(params, "base", Dict{String, Any}()), "acceleration", [0.0, 0.0, 0.0]))
-    damping_ratio = NuriCore.decide_setting!(log, analysis, "damping_ratio"; name="analysis.damping_ratio") do
-        DEFAULT_DAMPING_RATIO, "주의: 가정한 값. 용접하거나 볼트로 조인 강철 구조는 보통 0.01~0.05임. 공진의 크기는 감쇠비에 반비례하므로 잰 값이 있으면 적어야 함"
-    end
+    damping_ratio = NuriCore.decide_setting!(automatic_damping_ratio, log, analysis, "damping_ratio"; name="analysis.damping_ratio")
     response_of(system; loaded_state=nothing) = solve_harmonic(system, analysis["frequency_range"]; damping_ratio=damping_ratio,
                                                                base_acceleration_m_s2=base_acceleration, loaded_state=loaded_state)
     uses_load_stress = wants_steady_stress!(log, params, analysis)
@@ -113,7 +116,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         return response_of(problem; loaded_state=state), step_log
     end
 
-    response, step_log, change = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
+    response, step_log, change, coarse = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
                                                        sizes_m, adjustable, tolerance, max_dofs)
     append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
     record_harmonic_decisions!(log, response, change, tolerance, any(adjustable))
@@ -127,7 +130,13 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
     peak_m, peak_point = largest_physical_displacement(response.modal.problem, vibration_at(response, peak_hz))
     stress_pa, stress_point, stress_hz = largest_vibration_stress(response)
-    result = HarmonicCaseResult(response, points, base_acceleration, peak_m, peak_point, peak_hz, stress_pa, stress_point, stress_hz, change, log)
+    stress_check = is_assembly_case(params) ? nothing : check_vibration_stress(coarse, response)
+    if stress_check !== nothing
+        for spot in stress_check.exclusion.spots
+            push!(log, NuriCore.SettingDecision("result.excluded_stress", spot.stress_pa, :auto, excluded_stress_reason(stress_check.exclusion, spot)))
+        end
+    end
+    result = HarmonicCaseResult(response, points, base_acceleration, peak_m, peak_point, peak_hz, stress_pa, stress_point, stress_hz, change, stress_check, log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "csv")
         write_response_csv(output["csv"], result)

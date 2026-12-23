@@ -110,6 +110,25 @@ faces = [COLD]"""
     @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])
 end
 
+@testset "흔들리는 하중의 판정" begin
+    function stored(stress_pa; half_pa=nothing, status="ok")
+        damping = record("name" => "damping", "status" => half_pa === nothing ? "ok" : "unknown", "text" => "감쇠", "half_damping_stress_Pa" => half_pa)
+        return Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa)],
+                    "checks" => [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => 0.1), damping])
+    end
+    params = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 330e6))
+    good = judge(params, stored(100e6))
+    @test good["verdict"] == "ok" && good["safety_factor"] ≈ 3.0
+    @test any(occursin("피로", reason) for reason in good["reasons"])
+    @test judge(params, stored(250e6))["verdict"] == "fail"
+    # 감쇠비를 가정했으면 절반일 때의 응력으로도 견뎌야 한다.
+    @test judge(params, stored(100e6; half_pa=190e6))["verdict"] == "ok"
+    @test judge(params, stored(100e6; half_pa=250e6))["verdict"] == "unknown"
+    @test judge(params, stored(250e6; half_pa=500e6))["verdict"] == "fail"
+    @test judge(params, stored(100e6; status="warning"))["verdict"] == "unknown"
+    @test judge(Dict("case" => Dict("solver" => "solid3d_harmonic")), stored(100e6))["verdict"] == "unknown"
+end
+
 const SHAKEN_PLATE = """
 [case]
 name = "떨리는 판"
@@ -160,6 +179,37 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
         call("case_edit"; path="a.toml", revision=call("case_read"; path="a.toml")["revision"], edits=Any[Dict{String, Any}("set" => "criteria.avoid_frequency", "value" => 760.0)])
         again = call("result_read"; run_id=run_id)
         @test again["is_current"] && again["judgement"]["verdict"] == "fail" # 답을 바꾸지 않고 판정만 바꾼다.
+    end
+end
+
+@testset "흔들리는 부품의 표면 값" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        shaken = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\n[base]\nacceleration = [0.0, 0.0, 10.0]")
+        write(joinpath(folder, "a.toml"), shaken)
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["analysis.damping_ratio"]["value"] == 0.02 && occursin("가정", settings["analysis.damping_ratio"]["reason"])
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["max_displacement", "peak_point_von_mises"])
+        amount(name) = only(entry for entry in result["quantities"] if entry["name"] == name)
+        @test [check["name"] for check in result["checks"]] == ["response_convergence", "stress_convergence", "damping"]
+        # 그래프의 가장 큰 값이 표의 값과 같다.
+        for (series, name) in zip(result["series"], ("max_displacement", "max_von_mises"))
+            @test maximum(series["values"]) ≈ amount(name)["value"] rtol = 1e-3
+        end
+        field = call("result_field"; run_id=run_id)
+        @test all(entry["frequency_Hz"] > 700 for entry in field["fields"])
+        probed(name, place) = only(entry for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => place)])["points"])["values"] if entry["name"] == name)
+        @test probed("displacement", amount("max_displacement")["location_m"])["value"] ≈ amount("max_displacement")["value"] rtol = 1e-3
+        @test probed("von_mises", amount("max_von_mises")["location_m"])["value"] ≈ amount("max_von_mises")["value"] rtol = 0.05
+    end
+    # 두 방향이 90° 어긋나 돌면서 떨리는 점도 가장 멀리 간 순간을 찾는다.
+    for displacement in ((1.0 + 2.0im, 0.5im, -1.0 + 0.0im), (0.0im, 3.0 + 0.0im, 1.0im))
+        size_at(turn) = sqrt(sum(value -> abs2(real(value * turn)), displacement))
+        @test size_at(NuriOperations.farthest_turn(displacement)) ≈ maximum(size_at(cispi(step / 1000)) for step in 0:2000) rtol = 1e-5
     end
 end
 

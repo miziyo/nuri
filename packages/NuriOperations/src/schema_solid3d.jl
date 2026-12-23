@@ -151,6 +151,7 @@ function register_solid_schemas!()
             number("response_tolerance", "", "요소를 줄였을 때 응답이 바뀌어도 되는 비율"; default=0.02, positive=true);
             load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
         ], "해석 방법"; required=true),
+        table("criteria", [number("safety_factor", "", "항복 강도가 흔들릴 때의 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("base", [vector3("acceleration", "m/s²", "바닥을 흔드는 가속도의 크기"; required=true)], "바닥 흔들기"),
         tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름")],
                "응답을 재는 점"),

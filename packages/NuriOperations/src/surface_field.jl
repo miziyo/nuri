@@ -279,6 +279,53 @@ function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, ob
                          [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
 end
 
+# 흔들리는 하중의 응답: 변위는 변위가 가장 큰 진동수에서, 응력은 응력이 가장 큰 진동수에서 쓴다 (`frequency_Hz`).
+# 변위는 가장 큰 자리가 가장 멀리 간 순간의 값이고, 응력은 한 주기의 최대다. `von_mises_motion`은 응력의 진동수에서 가장 멀리 간 순간의 변위다.
+function write_result_view(folder, case, result::NuriSolid3D.HarmonicCaseResult, object)
+    catalog = result.stress_check === nothing ? nothing : numbered_faces(case)
+    if catalog === nothing
+        return nothing
+    end
+    response = result.response
+    sampler = NuriSolid3D.vibration_sampler(response)
+    limit_pa, _, stress_hz = judged_vibration_stress(result)
+    motion_hz = result.peak_frequency_hz
+    # 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 가장 멀리 간 순간의 변위로 바꾼다.
+    function sample_at(frequency_hz)
+        u = NuriSolid3D.vibration_at(response, frequency_hz)
+        _, place = NuriSolid3D.largest_physical_displacement(response.modal.problem, u)
+        turn = farthest_turn(NuriSolid3D.vibration_at(response, frequency_hz, place))
+        return function (point, normal)
+            found = NuriSolid3D.sample_vibration(response, sampler, u, point, normal)
+            return found === nothing ? nothing : (real.(found[1] .* turn), found[2])
+        end
+    end
+    sample_stress, sample_motion = sample_at(stress_hz), sample_at(motion_hz)
+    field = surface_field(catalog, sample_stress; limit=limit_pa, smallest_m=NuriSolid3D.smallest_element_size(response.modal.problem.mesh) / 2)
+    named_arrays = field_arrays(field, "von_mises")
+    if motion_hz != stress_hz
+        push!(named_arrays, "von_mises_motion" => pop!(named_arrays).second)
+        sample_again!(field, sample_motion)
+        move_with_nearest!(field)
+        push!(named_arrays, "displacement" => Float32[part for value in field.displacements_m for part in value])
+    end
+    shape = case_shape(case)
+    none = (0.0, 0.0, 0.0)
+    inner = inner_samples(shape, function (point)
+        stress, motion = sample_stress(point, none), sample_motion(point, none)
+        return stress === nothing || motion === nothing ? nothing : (stress[2], motion[1]...)
+    end, 4)
+    append!(named_arrays, ["wall_distance" => vec(inner.distance_m), "von_mises_inside" => inner_part(inner, 1), "displacement_inside" => inner_part(inner, 2:4)])
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
+                          for (name, unit, limit, frequency_hz) in (("von_mises", "Pa", limit_pa, stress_hz), ("displacement", "m", result.peak_displacement_m, motion_hz),
+                                                                    ("von_mises_inside", "Pa", limit_pa, stress_hz), ("displacement_inside", "m", result.peak_displacement_m, motion_hz))];
+                         volume=volume_record(inner, shape))
+end
+
+# 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.
+farthest_turn(displacement) = cis(-angle(sum(value -> value^2, displacement)) / 2)
+
 # 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
 function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
     simulation = result.simulation
@@ -349,7 +396,7 @@ function result_field(project::Project, input)
     description = joinpath(folder, "view", "surface.json")
     if !isfile(description)
         throw(OperationError("no_result", "이 실행에는 화면에 그릴 표면의 값이 없습니다"; where="run_id",
-                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
+                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 흔들리는 하중의 응답 (solid3d_harmonic), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
     end
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),
