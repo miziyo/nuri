@@ -65,6 +65,7 @@
 | 114 | 구조: 응력이 무한대인 자리를 빼고 진짜 최대 응력 찾기 (2026-12-22) | NuriSolid3D | 한쪽을 고정한 계단 모양 판의 구멍 응력: CalculiX와 −0.6 % (시작 요소 6 mm), +0.4 % (5 mm). 외팔보는 굽힘 이론과 1 % 안 |
 | 115 | 유동: STEP 면 번호로 유입과 유출 주기, 형상 안쪽의 흐름 (2026-12-22) | NuriFlow3D | 관 압력 강하: 이론과 −0.2 % (지름에 칸 16개). 갈라진 관: OpenFOAM과 압력 강하 −1.4 %, 가지 유량 비율 +1.1 % |
 | 116 | 구조: 요소 자동 나누기의 시간과 메모리 줄이기 (2026-12-22) | NuriSolid3D | 계단 판 예제 (14만 자유도): 시간 208 s → 85 s, 최대 메모리 6.1 GB → 2.9 GB (스레드 4개). 최대 응력과 변위는 6자리까지 같음 |
+| 117 | 유동: 비스듬한 포트 면, 시간에 따라 변하는 유입과 압력, 벽이 받는 힘과 토크 (2026-12-23) | NuriFlow3D | 45° 관 압력 강하 −0.4 %, 관 마찰력 +1.5~2.3 %, 맥동 유량 +0.3 %, 도는 원통 토크 −1~−6 % |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -92,7 +93,7 @@
 
 1. 유동 정확도: DFG 3D-3Z c_D,max +6.1%. 1차 수렴이라 3% 안에 넣으려면 H/256 또는 몸 근처 2차 정확도 개선이 필요하다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기는 끝났다 (작업 109~116). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기는 끝났다 (작업 109~117). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, 1D 배관–3D 유동, 유체-고체 열전달, FSI), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -133,9 +134,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 116 다음, 2026-12-22)
+#### STEP CAD 이어서 하기 (작업 117 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `109-step-import.md`, `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/109-step-import.md` (다음 작업 1), `117-wider-internal-flow.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -148,15 +149,17 @@
 - 구조는 최대 응력 근처의 요소를 스스로 나누며 다시 푼다 (`[mesh] stress_refinement`). 요소 크기가 자동이면 켜진다. 예: `examples/solid3d/plate_hole_pull.toml`.
 - 이론 응력이 무한대인 자리 (둥글기가 없는 오목한 모서리, 완전히 고정한 면)는 둘레를 빼고 나머지의 최대 응력을 찾는다. 결과에 두 값을 모두 적는다. 예: `examples/solid3d/stepped_plate_pull.toml`.
 - 유동은 STEP 형상의 안쪽 흐름을 푼다 (관, 매니폴드). `[[port]]`에 면 번호와 속도, 유량, 압력을 쓰고, `[[wall]]`에 움직이는 벽을 쓴다. 예: `examples/flow3d/pipe_tee.toml`. 코드: `internal_flow.jl`, `internal_flow_case.jl`.
+- 내부 유동의 포트 면은 비스듬해도 된다 (`internal_slanted_port.jl`). `[[port]]`의 `time_profile`로 속도나 압력을 시간에 따라 바꾼다 (`internal_signals.jl`, `internal_transient.jl`). `[[report.forces]]`로 벽이 받는 힘과 토크를 낸다 (`internal_wall_force.jl`). 예: `examples/flow3d/pulsating_pipe.toml`.
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 
 다음 작업 (이 순서를 추천한다):
 
-1. **내부 유동 넓히기.** 비스듬한 포트 면, 시간에 따라 변하는 유입, 벽이 받는 힘과 토크, 가는 관과 큰 통이 같이 있을 때의 옥트리.
-   - 시작할 곳: `internal_flow.jl`의 `port_opening` (포트), `cut_walls` (벽), `internal_flow_grid` (격자).
-   - 옥트리는 유동 항력 정확도 스레드가 고치는 파일과 겹친다. 시작하기 전에 `docs/reports`에서 그 작업이 끝났는지 본다.
-   - 합격 기준 제안: 45° 기울어진 관에 비스듬한 포트를 주면 압력 강하가 이론과 3 % 안, 곧은 관 벽의 마찰력이 이론과 3 % 안이다.
-2. 남은 형식: 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
+1. **남은 STEP 형식.** 거울 배치, `COMPOSITE_CURVE`·간격 띄운 곡선, 곡면만 있는 모형, 다른 파일을 가리키는 조립품. 지금은 이유를 적은 오류를 낸다.
+   - 시작할 곳: `packages/NuriGeometry/src/step/`. 오류 문구를 찾으면 멈추는 자리가 나온다.
+   - 순서 추천: 거울 배치 → `COMPOSITE_CURVE` → 간격 띄운 곡선 → 다른 파일 조립품 → 곡면만 있는 모형.
+   - 합격 기준 제안: 형식마다 작은 STEP 파일을 직접 만들어 부피와 넓이가 OpenCASCADE와 0.1 % 안이다.
+2. 도는 벽의 토크 정확도. 고리 틈의 안쪽 원통에서 −3~−7 %이고, 칸을 줄여도 고르게 줄지 않는다. 보고서 117 "겪은 문제"에 확인한 것이 있다. 벤치마크는 I6이다.
+3. 내부 유동의 옥트리 (가는 관과 큰 통이 같이 있을 때). 유동 항력 정확도 스레드가 고치는 파일과 겹친다. 시작하기 전에 `docs/reports`에서 그 작업이 끝났는지 본다.
 
 주의점:
 
@@ -176,6 +179,9 @@
 - Gmsh로 STEP을 만들 때 좌표를 mm로 쓴다. Gmsh는 단위를 mm로 적는다. `Dilate`로 키우면 모든 면이 스플라인이 되므로 좌표에 배율을 곱한다.
 - 내부 유동의 압력 포트는 격자 끝이 아니라 포트 면의 평균 압력을 맞춘다 (`match_port_pressures!`). 격자 끝에 바로 주면 유량 배분이 틀린다.
 - 내부 유동에서 벽까지의 거리에 하한을 크게 두지 않는다 (`cut_faces`). 마찰이 작아져서 칸을 줄여도 압력 강하 오차가 남는다.
+- 도는 벽의 마찰은 벽과 함께 도는 강체의 속도를 뺀 뒤 기울기를 구한다 (`wall_patch`). 안 빼면 안쪽 원통의 토크가 37 % 작다.
+- 벽 힘의 최소 제곱에서 `CUBIC_PENALTY`를 줄이면 정상 흐름의 마찰력이 커지고, 키우면 맥동 흐름의 마찰력이 늦어진다. 고치면 I1, I4, I5를 모두 다시 돌린다.
+- 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 2개로 약 4~5분이다.
 - 내부 유동의 OpenFOAM 기준은 icoFoam으로 만든다 (`benchmarks/openfoam/tee.sh`). simpleFoam은 곧은 관의 압력 기울기가 해석해보다 25 % 컸다.
 - 자유도 10만이 넘는 구조 해석을 넷 이상 같이 돌리지 않는다. 메모리 (하나에 약 3 GB)가 모자랄 수 있다.
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
