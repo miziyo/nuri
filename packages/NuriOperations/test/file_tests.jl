@@ -100,3 +100,36 @@ point = [0.0, 0.0, 0.0049]
         end
     end
 end
+
+# 여러 에이전트가 같은 내용을 읽고 함께 고치면 하나만 성공하고 나머지는 conflict다.
+@testset "함께 고치기" begin
+    mktempdir() do folder
+        project = Project(folder)
+        text = "[case]\nname = \"a\"\nsolver = \"echo\"\n"
+        revision = call_operation(project, "case_create", Dict("path" => "a.toml", "text" => text))["revision"]
+        edit(number) = failure_code(project, "case_edit", Dict("path" => "a.toml", "revision" => revision,
+                                    "edits" => [Dict("set" => "case.name", "value" => "name $(number)")]))
+        codes = fetch.([Threads.@spawn edit(number) for number in 1:8])
+        @test sort(codes) == [fill("conflict", 7); "no error"]
+        restored = call_operation(project, "case_undo", Dict("path" => "a.toml", "revision" => call_operation(project, "case_read", Dict("path" => "a.toml"))["revision"]))
+        @test restored["revision"] == revision
+        @test !ispath(joinpath(folder, ".nuri", "change.lock"))
+    end
+end
+
+@testset "Nuri의 폴더가 밖을 가리키는 링크이면 쓰지 않는다" begin
+    if !Sys.iswindows()
+        mktempdir() do outside
+            mktempdir() do folder
+                project = Project(folder)
+                symlink(outside, joinpath(folder, "runs"))
+                write(joinpath(folder, "a.toml"), "[case]\nname = \"a\"\nsolver = \"echo\"\n")
+                @test failure_code(project, "run_start", Dict("path" => "a.toml")) == "outside_project"
+                @test failure_code(project, "run_list", Dict{String, Any}()) == "outside_project"
+                symlink(outside, joinpath(folder, ".nuri"))
+                @test failure_code(project, "case_create", Dict("path" => "b.toml", "text" => "a = 1\n")) == "outside_project"
+                @test isempty(readdir(outside)) && !ispath(joinpath(folder, "b.toml"))
+            end
+        end
+    end
+end

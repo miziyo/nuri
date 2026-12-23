@@ -25,7 +25,7 @@ function read_case_text(full::AbstractString)
 end
 
 function case_check(project::Project, input)
-    return check_case_text(project, read_case_text(case_file(project, input["path"])))
+    return check_file_text(project, read_case_text(case_file(project, input["path"])))
 end
 
 function case_read(project::Project, input)
@@ -46,6 +46,10 @@ function case_create(project::Project, input)
     if isa(parsed, TOML.ParserError)
         throw(OperationError("invalid_toml", sprint(showerror, parsed); where="text"))
     end
+    return change_files(() -> write_case(project, input, full, text), project)
+end
+
+function write_case(project::Project, input, full, text)
     author = get(input, "author", "")
     if ispath(full)
         if !get(input, "overwrite", false)
@@ -83,8 +87,11 @@ function check_revision(text, revision, path)
 end
 
 function changed_case_record(project::Project, full, text)
-    return record("path" => shown_path(project, full), "revision" => revision_of(text), "check" => check_case_text(project, text))
+    return record("path" => shown_path(project, full), "revision" => revision_of(text), "check" => check_file_text(project, text))
 end
+
+# 케이스 파일과 CAD 모델 파일은 되돌리기와 기록을 함께 쓴다. 검사만 파일의 종류에 맞춘다.
+check_file_text(project::Project, text) = is_model_text(text) ? check_model_text(text) : check_case_text(project, text)
 
 edits_text(edits) = join([join(["$(name) $(edit[name])" for name in ("set", "append", "remove") if haskey(edit, name)]) for edit in edits], ", ")
 

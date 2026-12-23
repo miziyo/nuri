@@ -2,7 +2,35 @@
 
 Codex, Claude, agy 같은 에이전트가 Nuri를 조작하는 방법이다. 저장소의 코드를 읽을 필요가 없다. 사람이 명령줄에서 써도 된다.
 
+## 연결하기 (MCP)
+
+1. 명령줄에서 프로젝트 폴더 (형상 파일과 케이스를 둘 폴더)로 간다.
+2. 다음을 친다. 처음에는 미리 컴파일하느라 몇 분 걸린다.
+
+   ```
+   julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl connect
+   ```
+
+3. 그 폴더에서 에이전트를 새로 켠다. 폴더와 `nuri` 서버를 허락할지 물으면 허락한다.
+4. 부탁한다. 예: "plate.step의 왼쪽 면을 잡고 오른쪽 면을 100 MPa로 당길 때 최대 응력을 알려 줘."
+
+| 에이전트 | `connect`가 쓰는 파일 |
+|---|---|
+| Claude Code | `.mcp.json` |
+| Codex | `.codex/config.toml` |
+| agy (Antigravity) | `.agents/mcp_config.json` |
+
+- 한 에이전트만 연결하려면 `--agents codex`처럼 적는다. 이미 있는 설정 파일의 다른 내용은 바꾸지 않는다.
+- 설정 파일에는 이 컴퓨터의 경로가 들어간다. Nuri 폴더나 프로젝트 폴더를 옮기거나 Julia의 판을 바꾸면 `connect`를 다시 친다. 다른 사람과 함께 쓰는 저장소에는 넣지 않는다.
+- Nuri를 새로 받은 뒤에도 `connect`를 한 번 친다. 에이전트가 켜지기 전에 미리 컴파일이 끝난다.
+- 바깥 프로그램의 자리 (`NURI_CAD_PYTHON`, `NURI_GMSH_PATH`, `NURI_OPENCOURANT_PATH`)와 `JULIA_DEPOT_PATH`가 정해져 있으면 설정 파일에 함께 적는다. Codex는 다른 환경 변수를 서버에 넘기지 않기 때문이다. 이 값을 바꾸면 `connect`를 다시 친다.
+- 다른 MCP 프로그램에서는 `julia --startup-file=no --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl mcp --project <프로젝트 폴더>`를 stdio 서버로 적는다.
+
 ## 차례
+
+MCP에서는 이름이 `solver_list`처럼 붙는다. 명령줄에서는 `solver list`처럼 띄어 쓴다.
+
+형상부터 만들려면 `docs/cad.md`의 차례를 먼저 따른다.
 
 1. `solver list`로 풀 수 있는 해석을 본다.
 2. `solver describe <솔버>`로 케이스에 적을 키, 단위, 기본값, 예제를 본다.
@@ -30,15 +58,35 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 | `solver_list`, `solver_describe` | 솔버와 케이스 키 | 없음 |
 | `block_list`, `block_describe` | 1D 블록과 회로망 부품 | 없음 |
 | `shape_inspect` | STEP, STL, 케이스의 형상: 크기, 부피, 면 | 없음 |
+| `feature_describe` | CAD 모델에 쓸 수 있는 작업과 예제 (`docs/cad.md`) | 없음 |
+| `model_create`, `parameter_set`, `feature_set`, `feature_remove` | CAD 모델을 쓰고, 치수와 작업을 고친다 | 모델 파일 |
+| `model_read` | CAD 모델의 치수와 작업 순서 | 없음 |
+| `model_build` | CAD 모델로 STEP을 만든다 (OpenCASCADE 필요) | STEP 파일 |
 | `case_create`, `case_edit`, `case_undo` | 케이스 파일을 쓰고, 고치고, 되돌린다 | 케이스 파일 |
 | `case_read`, `case_check` | 케이스를 읽고 검사한다 | 없음 |
 | `case_watch` | 케이스나 형상 파일이 바뀔 때까지 기다린다 (화면용) | 없음 |
 | `run_start`, `run_stop` | 풀이를 켜고 멈춘다 | `runs/` |
 | `run_status`, `run_list` | 풀이의 상태 | 없음 |
 | `result_read` | 결과 | 없음 |
+| `ui_read`, `ui_edit` | 사용자가 보는 화면의 배치, 색, 글자를 읽고 바꾼다 | `ui/` |
+| `file_list` | 프로젝트 폴더의 형상 파일과 케이스 파일을 찾는다 | 없음 |
+| `file_watch`, `shape_mesh` | 화면이 쓰는 조작: 파일이 바뀌기를 기다리고, 형상을 삼각형으로 바꾼다 | 없음 (`.nuri/view/`에 사본) |
 
 - 답은 JSON이다. 실패하면 표준 오류에 `{"error": {"code", "message", "where", "hint"}}`가 나오고 종료 코드가 1이다. `code`는 바뀌지 않는 이름이다.
 - 복잡한 입력은 `--input '{"path": …}'`나 `--input -` (표준 입력)로 준다.
+
+## 화면 바꾸기
+
+사용자는 `nuri.jl gui`로 화면을 연다. 사용자가 "면 목록을 오른쪽으로 옮겨 줘"나 "글자를 키워 줘"라고 하면 `ui_edit`을 부른다. 열린 화면이 바로 따라 바뀐다.
+
+```
+nuri.jl ui read
+nuri.jl ui edit --layout '{"panels": {"faces": {"area": "right"}}}' --author claude
+nuri.jl ui edit --theme '{"font-size": "16px", "accent": "#0a7a55"}' --author claude
+nuri.jl ui edit --undo
+```
+
+자세한 것은 `docs/screen.md`에 있다.
 
 ## 케이스 파일이 원본이다
 
@@ -54,6 +102,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 ]
 ```
 
+- 여러 에이전트가 함께 고쳐도 된다. 고치는 동안 다른 조작을 막는다 (`.nuri/change.lock`). 같은 내용을 읽고 함께 고치면 하나만 되고 나머지는 `conflict`를 받는다.
 - 고치기 전의 내용은 `.nuri/history/`에 남는다 (케이스마다 200개까지). `case_undo`가 하나씩 되돌린다. 마지막 고치기 뒤에 다른 프로그램이 파일을 바꿨으면 되돌리지 않는다.
 
 ## 케이스 검사
@@ -65,10 +114,10 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl run start plate.toml
 ## 풀이
 
 - 풀이는 따로 켠 프로세스에서 돈다. 에이전트가 꺼져도 계속 돈다.
-- 실행 폴더 `runs/<번호>/`에 `case.toml` (풀 때의 사본), `status.json`, `result.json`, `log.txt`, `fields/`가 있다. `[output]`에 적은 파일은 이름만 지켜 `fields/`에 쓴다.
+- 실행 폴더 `runs/<번호>/`에 `case.toml` (풀 때의 사본), `status.json`, `result.json`, `log.txt`, `fields/`가 있다. `[output]`과 `[export]`에 적은 파일은 이름만 지켜 `fields/`에 쓴다.
 - 여러 개를 함께 돌릴 수 있지만 서로 느려진다.
 - 아직 없는 것: 풀이가 얼마나 남았는지. `run_status`는 걸린 시간만 보인다.
 
 ## 조작 더하기
 
-다른 패키지는 `NuriOperations.register_operation!`으로 조작을 더한다. 이름은 `대상_동작`이다. 명령줄 (그리고 MCP)은 등록표를 읽어 저절로 만들어진다. 솔버에 새 케이스 키를 더하면 `packages/NuriOperations/src/schema_*.jl`에도 더한다. 빠뜨리면 시험 "솔버가 읽는 키가 키 표에 모두 있다"가 알려 준다.
+다른 패키지는 `NuriOperations.register_operation!`으로 조작을 더한다. 이름은 `대상_동작`이다. 명령줄과 MCP는 등록표를 읽어 저절로 만들어진다. 솔버에 새 케이스 키를 더하면 `packages/NuriOperations/src/schema_*.jl`에도 더한다. 빠뜨리면 시험 "솔버가 읽는 키가 키 표에 모두 있다"가 알려 준다.

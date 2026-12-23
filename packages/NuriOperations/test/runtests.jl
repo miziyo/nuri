@@ -4,8 +4,9 @@ using Test
 using TOML
 import NuriCore
 import NuriGeometry
+import NuriSystem
 using NuriOperations
-import NuriOperations: toml_statements, parse_path, path_text, edit_distance, redirect_output!, KeySpec
+import NuriOperations: toml_statements, parse_path, path_text, edit_distance, redirect_output!, KeySpec, serve_mcp, mcp_tool
 
 const REPOSITORY = normpath(joinpath(@__DIR__, "..", "..", ".."))
 const EXAMPLES = Project(REPOSITORY)
@@ -28,3 +29,5 @@ include("check_tests.jl")
 include("file_tests.jl")
 include("describe_tests.jl")
 include("run_tests.jl")
+include("mcp_tests.jl")
+include("model_tests.jl")

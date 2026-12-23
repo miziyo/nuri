@@ -3,10 +3,12 @@
 module NuriOperations
 
 using Dates
+using FileWatching.Pidfile: mkpidlock
 using LinearAlgebra
 using Random
 using SHA
 using TOML
+import NuriCAD
 import NuriCore
 import NuriFlow3D
 import NuriGeometry
@@ -22,7 +24,7 @@ export edit_toml, toml_line_of
 export check_case_text
 export result_record
 export Operation, InputField, register_operation!, available_operations, find_operation, call_operation, error_record
-export run_worker, operations_cli
+export run_worker, operations_cli, mcp_cli, connect_cli, connect_agents
 
 include("errors.jl")
 include("json.jl")
@@ -39,7 +41,9 @@ include("case_faces.jl")
 include("case_files.jl")
 include("case_history.jl")
 include("shape_ops.jl")
+include("model_ops.jl")
 include("solver_ops.jl")
+include("block_keys.jl")
 include("block_ops.jl")
 include("result_record.jl")
 include("runs.jl")
@@ -47,6 +51,8 @@ include("run_worker.jl")
 include("operations.jl")
 include("operation_list.jl")
 include("cli.jl")
+include("mcp.jl")
+include("agent_config.jl")
 include("precompile_workload.jl")
 
 end

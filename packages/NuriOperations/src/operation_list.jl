@@ -27,8 +27,8 @@ function register_case_operations!()
     register_operation!(Operation("case_read", "케이스 파일의 글, 내용, revision을 읽는다.", [PATH_FIELD], case_read; read_only=true))
     register_operation!(Operation("case_edit", "케이스 파일의 일부를 고치고 검사한다. 주석과 순서는 그대로 둔다. $(EDIT_HINT). 경로의 번호는 1부터다.",
         [PATH_FIELD, REVISION_FIELD, InputField("edits", :objects, "차례대로 적용할 고치기. 하나라도 틀리면 아무것도 바꾸지 않는다"; required=true), AUTHOR_FIELD],
-        case_edit; read_only=false))
-    register_operation!(Operation("case_undo", "마지막 고치기를 되돌린다. 여러 번 부르면 더 앞으로 간다.", [PATH_FIELD, REVISION_FIELD], case_undo; read_only=false))
+        one_at_a_time(case_edit); read_only=false))
+    register_operation!(Operation("case_undo", "마지막 고치기를 되돌린다. 여러 번 부르면 더 앞으로 간다.", [PATH_FIELD, REVISION_FIELD], one_at_a_time(case_undo); read_only=false))
     register_operation!(Operation("case_check", "풀지 않고 케이스를 검사한다: 모르는 키, 빠진 키, 값의 종류와 범위, 없는 파일, 없는 면.", [PATH_FIELD], case_check; read_only=true))
     register_operation!(Operation("case_watch", "케이스나 그 형상 파일이 바뀔 때까지 기다린다. 처음에는 token 없이 불러 token을 받는다.",
         [PATH_FIELD, InputField("token", :string, "앞에서 받은 token"), InputField("wait_s", :number, "기다릴 시간 (s, $(LONGEST_WAIT_S)까지)"; default=20)],
@@ -50,6 +50,25 @@ function register_run_operations!()
         result_read; read_only=true))
 end
 
+function register_model_operations!()
+    model_field = InputField("path", :string, "CAD 모델 파일 (.toml)의 경로 (프로젝트 폴더 기준)"; required=true)
+    register_operation!(Operation("feature_describe", "CAD 모델에 쓸 수 있는 작업 (돌출, 구멍, 둥글기, 모따기)의 키와 만드는 면의 이름, 모델 예제를 본다. 형상을 만들기 전에 부른다.",
+        [InputField("type", :string, "작업 하나만 볼 때"; choices=[entry.name for entry in NuriCAD.feature_types()])], feature_describe; read_only=true))
+    register_operation!(Operation("model_create", "CAD 모델 파일을 새로 만들고 검사한다. 길이에는 단위를 쓴다 (\"80 mm\"). STEP은 model_build가 만든다.",
+        [model_field, InputField("text", :string, "파일에 쓸 TOML 글"; required=true),
+         InputField("overwrite", :boolean, "있는 파일을 통째로 바꾼다"; default=false), AUTHOR_FIELD], model_create; read_only=false))
+    register_operation!(Operation("model_read", "CAD 모델 파일의 글, 계산한 치수 (mm), 작업의 순서, revision을 읽는다.", [model_field], model_read; read_only=true))
+    register_operation!(Operation("parameter_set", "CAD 모델의 치수 하나를 바꾼다. 없는 이름이면 새로 만든다. 형상은 model_build를 불러야 바뀐다.",
+        [model_field, InputField("name", :string, "치수의 이름"; required=true), InputField("value", :string, "값이나 식 (예: 90 mm, length / 2)"; required=true),
+         InputField("revision", :string, "이 내용일 때만 바꾼다"), AUTHOR_FIELD], one_at_a_time(parameter_set); read_only=false))
+    register_operation!(Operation("feature_set", "CAD 모델에 작업을 더한다. 같은 id가 있으면 그 작업을 통째로 바꾸고, 없으면 끝에 더한다.",
+        [model_field, REVISION_FIELD, InputField("feature", :object, "작업 하나 (feature_describe의 키)"; required=true), AUTHOR_FIELD], one_at_a_time(feature_set); read_only=false))
+    register_operation!(Operation("feature_remove", "CAD 모델에서 작업 하나를 지운다.",
+        [model_field, REVISION_FIELD, InputField("id", :string, "지울 작업의 id"; required=true), AUTHOR_FIELD], one_at_a_time(feature_remove); read_only=false))
+    register_operation!(Operation("model_build", "CAD 모델로 STEP을 만든다. 부피, 크기, 면 이름을 돌려준다. 부피와 크기가 뜻한 값인지 꼭 확인한다. 실패하면 앞의 STEP을 그대로 둔다.",
+        [model_field, InputField("output", :string, "STEP 파일의 경로. 적지 않으면 모델 파일 옆의 같은 이름")], model_build; read_only=false))
+end
+
 function __init__()
     empty!(OPERATIONS)
     empty!(CASE_SCHEMAS)
@@ -57,6 +76,7 @@ function __init__()
     register_heat_schemas!()
     register_flow_schemas!()
     register_solver_operations!()
+    register_model_operations!()
     register_case_operations!()
     register_run_operations!()
 end

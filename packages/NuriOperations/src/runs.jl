@@ -9,10 +9,10 @@ const SILENT_LIMIT_S = 30.0
 # 첫 실행은 패키지를 미리 컴파일하느라 오래 걸릴 수 있다.
 const START_LIMIT_S = 900.0
 
-runs_folder(project::Project) = joinpath(project.root, "runs")
+runs_folder(project::Project) = own_path(project, "runs")
 
 function run_folder(project::Project, run_id::AbstractString)
-    if !occursin(r"^[A-Za-z0-9_-]+$", run_id) || !isfile(joinpath(runs_folder(project), run_id, "status.json"))
+    if !occursin(r"^[A-Za-z0-9_-]+$", run_id) || !isfile(joinpath(runs_folder(project), run_id, "status.json")) || islink(joinpath(runs_folder(project), run_id))
         throw(OperationError("not_found", "그 실행이 없습니다"; where="run_id", hint="run_list로 실행 번호를 보십시오."))
     end
     return joinpath(runs_folder(project), run_id)
@@ -184,7 +184,7 @@ end
 function run_records(project::Project)
     folder = runs_folder(project)
     names = isdir(folder) ? sort!(readdir(folder); rev=true) : String[]
-    return [status_record(current_status(joinpath(folder, name))) for name in names if isfile(joinpath(folder, name, "status.json"))]
+    return [status_record(current_status(joinpath(folder, name))) for name in names if isfile(joinpath(folder, name, "status.json")) && !islink(joinpath(folder, name))]
 end
 
 function run_list(project::Project, input)

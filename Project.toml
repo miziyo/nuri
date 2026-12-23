@@ -3,10 +3,11 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [workspace]
-projects = ["packages/NuriCore", "packages/NuriCoupling3D", "packages/NuriCrash", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriHeat3D", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriOperations", "packages/NuriSolid3D", "packages/NuriSystem"]
+projects = ["packages/NuriCAD", "packages/NuriCore", "packages/NuriCoupling3D", "packages/NuriCrash", "packages/NuriFlow3D", "packages/NuriGeometry", "packages/NuriGrid3D", "packages/NuriHeat", "packages/NuriHeat3D", "packages/NuriMultibody", "packages/NuriNetwork", "packages/NuriODE", "packages/NuriOperations", "packages/NuriScreen", "packages/NuriSolid3D", "packages/NuriSystem"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+NuriCAD = "4b923922-50a9-4338-9d0f-95fa2a4433e7"
 NuriCore = "11c32240-d171-489d-b209-046746e512f6"
 NuriCoupling3D = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
 NuriCrash = "dea88340-e47e-4a93-af43-c24771591931"
@@ -19,6 +20,7 @@ NuriMultibody = "6b8b97e5-2f25-4e84-b0a3-c8bb86b6cf6d"
 NuriNetwork = "1de34a24-f584-4080-a300-36c73388fcb3"
 NuriODE = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 NuriOperations = "7c0d3f1e-52b8-4e0a-9a67-1f8b6c2d4e35"
+NuriScreen = "c3b1f6a2-7d4e-4c58-9e0b-5a2f8d61e947"
 NuriSolid3D = "6387428b-3c18-421b-ad66-70bb2f4b4659"
 NuriSystem = "8ab48054-6c8e-48ab-af00-72aafc23d004"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
@@ -27,6 +29,7 @@ SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
+NuriCAD = {path = "packages/NuriCAD"}
 NuriCore = {path = "packages/NuriCore"}
 NuriCoupling3D = {path = "packages/NuriCoupling3D"}
 NuriCrash = {path = "packages/NuriCrash"}
@@ -39,6 +42,7 @@ NuriMultibody = {path = "packages/NuriMultibody"}
 NuriNetwork = {path = "packages/NuriNetwork"}
 NuriODE = {path = "packages/NuriODE"}
 NuriOperations = {path = "packages/NuriOperations"}
+NuriScreen = {path = "packages/NuriScreen"}
 NuriSolid3D = {path = "packages/NuriSolid3D"}
 NuriSystem = {path = "packages/NuriSystem"}
 
