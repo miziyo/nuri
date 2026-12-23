@@ -3,6 +3,8 @@
 # 마디 연결표 (PC MATLAB에서 뽑은 Simscape 변속기 연결망)로 따로 세워 푼다. 입력 ω = 1일 때
 # 출력 각속도의 역수가 기어비다. 모의는 입력 토크 1 N·m, 입력 관성 0.1, 출력 관성 1 kg·m²,
 # 두 축 감쇠 0.05 N·m·s/rad로 20 s를 돌리고 끝 시각의 ω_B/ω_F를 쓴다 (모든 클러치가 잠긴 뒤).
+# 작업 174: 같은 회로의 처음 5 s (0.05 s마다 두 축의 속도와 각)를 Simscape 기록과도 비교한다. 기록이 없는 사례는 건너뛴다.
+# T3 4단과 T4 6단의 기록은 아직 없다: 겹쳐 잠긴 클러치를 잠깐 풀어 1e-5를 넘는다 (docs/problems/174, 8번).
 module DrivelineTransmissionsBenchmark
 
 using LinearAlgebra
@@ -15,6 +17,7 @@ using Test
 # 잠긴 클러치는 정확한 구속식이라 기어비 오차는 반올림 수준이다 (관측 최대 7.5e-13, T2 DOPRI5).
 const RATIO_LIMIT = 1e-10
 const STOP_S = 20.0
+const SIMSCAPE_LIMIT = 1e-5
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF))
 
 # 연결표: 마디 이름, 유성 기어 (운반대, 링, 해, 링–해 비), 클러치 (기준, 반대, "case"는 케이스),
@@ -160,12 +163,29 @@ function transmission_system(transmission, gear)
     return system
 end
 
+# simscape_lib_driveline_transmissions.m이 PC에서 쓴 기록 (열: t, ω_F, θ_F, ω_B, θ_B). 없으면 nothing.
+function simscape_outputs(name, gear)
+    gear_name = gear == -1 ? "R" : string(gear)
+    path = joinpath(@__DIR__, "..", "data", "simscape_lib_driveline_transmissions_$(first(name, 2))_g$(gear_name).csv")
+    isfile(path) || return nothing
+    rows = [parse.(Float64, split(line, ',')) for line in readlines(path)[2:end]]
+    return reduce(hcat, rows)
+end
+
+# 열마다 최대 차이를 그 열의 최댓값으로 나눈 값 가운데 가장 큰 것.
+function largest_relative_error(outputs, records)
+    return maximum(axes(records, 1)) do row
+        maximum(abs.(outputs[row, :] .- records[row, :])) / max(maximum(abs, records[row, :]), 1e-12)
+    end
+end
+
 @testset "205 Driveline 변속기 기어비 T1~T7" begin
     for (name, constructor, layout, gears) in CASES
         @testset "$name" begin
             for gear in gears
                 expected = willis_ratio(layout, gear)
                 system = transmission_system(constructor(), gear)
+                simscape = simscape_outputs(name, gear)
                 for (label, method_type) in METHODS
                     method = method_type(; relative_tolerance=1e-10, absolute_tolerance=1e-13)
                     result = simulate(system, method; t_end=STOP_S, n_steps=20)
@@ -176,6 +196,13 @@ end
                     @printf("DRIVELINE_TRANSMISSIONS %s gear %d %s ratio=%.6f expected=%.6f error=%.3e\n",
                         name, gear, label, ratio, expected, ratio_error)
                     @test ratio_error <= RATIO_LIMIT
+                    if simscape !== nothing
+                        transient = simulate(system, method; t_end=simscape[1, end], n_steps=size(simscape, 2) - 1)
+                        @test transient.t ≈ simscape[1, :]
+                        simscape_error = largest_relative_error(transient.outputs["net"], simscape[2:end, :])
+                        @printf("DRIVELINE_TRANSMISSIONS %s gear %d %s simscape=%.3e\n", name, gear, label, simscape_error)
+                        @test simscape_error <= SIMSCAPE_LIMIT
+                    end
                 end
             end
         end

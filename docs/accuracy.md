@@ -14,20 +14,20 @@
 |---|---|---|---|---|
 | Foundation | 288 | 0 | 6 | 0 |
 | Electrical | 204 | 7 | 27 | 48 |
-| Driveline | 50 | 0 | 146 | 0 |
-| Fluids (Hydraulics) | 26 | 0 | 43 | 25 |
+| Driveline | 195 | 0 | 1 | 0 |
+| Fluids (Hydraulics) | 39 | 0 | 43 | 12 |
 | Battery | 14 | 0 | 0 | 2 |
 | Fluids | 91 | 22 | 57 | 40 |
-| **합계** | **673** | **29** | **279** | 115 |
+| **합계** | **831** | **29** | **134** | 102 |
 
-끝난 981개 가운데 **308개는 Simscape와 직접 비교하지 않았다.** 비교가 전혀 없는 블록은 없다. 기준식이나 이미 맞춘 블록이 있다.
+끝난 994개 가운데 **163개는 Simscape와 직접 비교하지 않았다.** 비교가 전혀 없는 블록은 없다. 기준식이나 이미 맞춘 블록이 있다.
 
 읽을 때 주의:
 
 - **기록이 없으면 건너뛴다.** `lib_*` 벤치마크는 Simscape 기록 (CSV)이 없으면 그 비교를 건너뛰고 통과한다. 재고표의 `benchmark` 칸이 차 있어도 Simscape 비교가 끝났다는 뜻이 아니다. 위 표는 기록이 있을 때만 직접 비교로 센다.
 - 벤치마크 파일 단위로 센다. 블록의 선택 사항마다 비교했다는 뜻은 아니다.
-- "직접 비교"는 합격과 다르다. 작업 173에서 비교했지만 식이 다른 블록 (Circuit Breaker, Fuse, SPDT Relay, Potentiometer, Constant Current Load, Constant Power Load, Supercapacitor, Diffusion Resistor, Half-Bridge Driver, Optocoupler, 느린 입력을 받는 CMOS 게이트, Gyro, Accelerometer, Incremental Shaft Encoder, Inductive Rotor Position Sensor, Heatsink, Solenoid, Piezo Bender, Average-Value Inverter, PMSM (Single-Phase))도 같은 벤치마크의 다른 기록 때문에 직접 비교로 센다. 맞지 않는 기록은 고친 뒤에 넣는다. 원인은 `problems/173-pc-electrical-rest-comparison.md`에 있다.
-- Driveline 146개 가운데 85개는 변속기 안의 부품이다. 변속비는 Willis 식으로 확인했고, 동적 응답은 비교하지 않았다.
+- "직접 비교"는 합격과 다르다. 작업 173에서 비교했지만 식이 다른 블록 (Circuit Breaker, Fuse, SPDT Relay, Potentiometer, Constant Current Load, Constant Power Load, Supercapacitor, Diffusion Resistor, Half-Bridge Driver, Optocoupler, 느린 입력을 받는 CMOS 게이트, Gyro, Accelerometer, Incremental Shaft Encoder, Inductive Rotor Position Sensor, Heatsink, Solenoid, Piezo Bender, Average-Value Inverter, PMSM (Single-Phase))과 작업 174에서 다른 블록 (마찰 타이어, 세 축 차체, 토크 컨버터 연속형, 기어 변속기, 피스톤, 피스톤 엔진, 풍력 터빈, 케이블)도 같은 벤치마크의 다른 기록 때문에 직접 비교로 센다. 맞지 않는 기록은 고친 뒤에 넣는다. 원인은 `problems/173-pc-electrical-rest-comparison.md`와 `174-pc-driveline-comparison.md`에 있다.
+- Driveline의 변속기 안 부품 85개 (클러치, 관성, 유성 기어)는 변속기 7종 전체의 동적 응답으로 비교했다 (작업 174). 부품 하나하나의 토크는 비교하지 않았다.
 - Fluids 두 라이브러리의 기준식 98개는 모두 밸브와 오리피스 (작업 400~408)다.
 - Foundation 6개는 기준점 블록 5개와 Translational Spacer (PB)다.
 - 작업 509의 접합부 9행과 508b의 System-Level 열교환기 3행은 끝났고 Simscape와 비교했지만, 재고표의 `benchmark` 칸이 비어 위 표에서 "만들지 않음"이다.
@@ -84,6 +84,7 @@
 | 충돌, 각관 | 느린 압축 실험 4개 | +6, +4, +7, +17% | 앞의 하나만 보고서의 판정. 나머지는 기록만 |
 | 충돌, 점 용접 | — | — | 실험 비교 없음 |
 | CAD 부피 | 손 계산 | 6e-16 | 합격 |
+| CAD 연습 도면 13개의 질량 (Too Tall Toby) | 도면의 정답 | 11개는 0.13 g 안, 종이관 −0.35 g (0.6 %), 걸이 +0.88 g, 완충기 받침 +1.30 g. 모두 도면의 허용차 안 | 합격 |
 | STEP 가져오기 | OpenCASCADE | 시험의 한계 안 | 합격 |
 
 충돌 계산 자체는 OpenCourant가 한다. 그래서 위 차이는 우리가 만든 격자와 입력의 정확도다. OpenCourant가 없는 환경에서는 벤치마크가 충돌을 풀지 않는다. Windows에서는 한 번도 돌리지 않았다.
@@ -147,9 +148,9 @@
 | 1 | 전동기 (동기, 유도, 브러시, 스테핑, 스위치드 릴럭턴스) | PC Simscape | 끝남 (작업 170). 다상 PMSM, 솔레노이드, 피에조, 풍력 터빈은 작업 173에서 비교함. 열 포트와 철손은 남음 |
 | 2 | 트랜지스터, SPICE 소자, 그 밖의 반도체 | PC Simscape | 끝남 (작업 171, 고침 312e): 35개 사례 모두 한계 1e-5 안. 처음에는 19개의 식이 달랐다 (최대 0.25). SPICE MOS의 벌크 전류 (pA)는 기록 잡음 때문에 분모 하한 1e-10 A로 비교한다 |
 | 3 | 배터리, 연료 전지, 냉각판, 그다음 나머지 Electrical | PC Simscape | 배터리 묶음 끝남 (작업 172, 고침 312f): 24개 사례 모두 한계 안. 냉각판 3종은 t = 0의 압력이 달라 그 시각을 빼고 비교한다 (1.7e-4, 한계 1e-3). 나머지 Electrical은 비교 거의 끝남 (작업 173): 전원, 스위치, 수동 소자, 부하, 고장은 41개 사례 가운데 25개 합격. 아크 차단기, 연결자, 구동기, 집적 회로, 논리는 41개 가운데 27개 합격. 센서, 열, 자기 소자, 액추에이터는 42개 가운데 30개 합격. 변환기, 선로, 필터, 다상 PMSM, 동기기 2종, 단상 유도기는 34개 가운데 22개 합격. 모두 158개 가운데 104개 합격. 불합격의 원인 29가지는 전기 작업이 고칠 것 |
-| 4 | 타이어, 차체, 엔진 | PC Simscape | |
+| 4 | 타이어, 차체, 엔진 | PC Simscape | 비교 끝남 (작업 174): 연결 부품, 스프링, 원천과 함께 63개 사례 가운데 55개 합격. 8개의 원인은 Driveline 작업이 고칠 것. 잡음 원천 4종은 난수 열이 달라 비교할 수 없음 |
 | 5 | 밸브와 오리피스 400~408 | PC Simscape | |
-| 6 | 변속기의 동적 응답 | PC Simscape | |
+| 6 | 변속기의 동적 응답 | PC Simscape | 비교 끝남 (작업 174): 26개 사례 가운데 24개 합격. T3 4단과 T4 6단은 변속 직후 클러치 하나를 잠깐 풀어 출력축이 약 1e-4 rad 돈다 (2.5e-5, 1.8e-5) |
 | 7 | 내부 열, 고체와 유체 함께 | OpenFOAM | 끝남 (`openfoam/thick_pipe.sh`) |
 | 8 | 접촉과 마찰 | CalculiX | 끝남 (`calculix/solid3d_contact.jl`) |
 | 9 | 3D 속도 | OpenFOAM, CalculiX | 일곱 문제 끝남 (3절) |

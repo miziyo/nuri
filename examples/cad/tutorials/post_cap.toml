@@ -1,0 +1,59 @@
+# 튜토리얼 도면: Too Tall Toby, Post Cap (PPP0102). 정답 질량 43.09 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/post_cap.toml
+
+[model]
+name = "post_cap"
+
+[parameters]
+outer = "49 mm"
+height = "48 mm"
+dome = "8 mm"
+
+[[feature]]
+id = "body"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "bottom", to = ["outer / 2", 0] },
+  { id = "wall", to = ["outer / 2", "height - dome"] },
+  { id = "dome", to = ["outer / 2 - 20 mm", "height"], ellipse = ["outer / 2 - 20 mm", "height - dome"] },
+  { id = "top", to = [0, "height"] },
+  { id = "axis", to = [0, 0] },
+]
+
+[[feature]]
+id = "handle"
+type = "revolve"
+plane = "xy"
+offset = "20 mm"
+axis = "y"
+axis_at = "-15 mm"
+angle = 180
+direction = "both"
+ellipse = { center = ["-15 mm - 17 mm", 0], size = ["4 mm", "10 mm"] }
+
+[[feature]]
+id = "cavity"
+type = "revolve"
+operation = "cut"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "mouth", to = ["21 mm", 0] },
+  { id = "wall", to = ["21 mm - 37 mm * tan(4)", "37 mm"] },
+  { id = "roof", to = [0, "37 mm"] },
+  { id = "axis", to = [0, 0] },
+]
+
+[[feature]]
+id = "inside"
+type = "fillet"
+between = [["cavity.side.wall", "cavity.side.roof"]]
+radius = "3 mm"
+
+[[feature]]
+id = "root"
+type = "fillet"
+between = [["body.side.wall", "handle.side.round"]]
+radius = "1 mm"

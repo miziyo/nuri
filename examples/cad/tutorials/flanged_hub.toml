@@ -1,0 +1,98 @@
+# 튜토리얼 도면: Too Tall Toby, Flanged Hub (PPP0107). 정답 질량 372.99 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 갈비는 비스듬한 평면에 그려야 한다. 비스듬한 면이 있는 작은 조각 (seed)을 먼저 만들고, 나중에 몸통 속에 묻는다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/flanged_hub.toml
+
+[model]
+name = "flanged_hub"
+
+[parameters]
+r = "3 mm"
+q = "sin(45)"
+
+[[feature]]
+id = "seed"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "2 mm"
+lines = [
+  { id = "low", to = ["37 mm", "21 mm"] },
+  { id = "back", to = ["37 mm", "24 mm"] },
+  { id = "slope", to = ["34 mm", "21 mm"] },
+]
+
+[[feature]]
+id = "rib"
+type = "extrude"
+face = "seed.side.slope"
+distance = "29 mm"
+lines = [
+  { id = "deep", to = ["1.5 mm + 12 mm * tan(10)", "59 mm * q - 12 mm"] },
+  { id = "one", to = ["1.5 mm", "59 mm * q"] },
+  { id = "edge", to = ["-1.5 mm", "59 mm * q"] },
+  { id = "two", to = ["-1.5 mm - 12 mm * tan(10)", "59 mm * q - 12 mm"] },
+]
+
+[[feature]]
+id = "ribs"
+type = "pattern"
+features = ["seed", "rib"]
+axis = "z"
+count = 3
+
+[[feature]]
+id = "hub"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "flange_under", to = ["65 mm", 0] },
+  { id = "rim", to = ["65 mm", "8 mm - r"] },
+  { id = "rim_round", to = ["65 mm - r", "8 mm"], through = ["65 mm - r + r * q", "8 mm - r + r * q"] },
+  { id = "flange_top", to = ["42 mm + r", "8 mm"] },
+  { id = "foot_round", to = ["42 mm", "8 mm + r"], through = ["42 mm + r - r * q", "8 mm + r - r * q"] },
+  { id = "wall", to = ["42 mm", "25 mm - r"] },
+  { id = "edge_round", to = ["42 mm - r", "25 mm"], through = ["42 mm - r + r * q", "25 mm - r + r * q"] },
+  { id = "deck", to = ["17.5 mm + r", "25 mm"] },
+  { id = "neck_round", to = ["17.5 mm", "25 mm + r"], through = ["17.5 mm + r - r * q", "25 mm + r - r * q"] },
+  { id = "neck", to = ["17.5 mm", "52 mm"] },
+  { id = "top", to = [0, "52 mm"] },
+  { id = "axis", to = [0, 0] },
+]
+
+[[feature]]
+id = "cavity"
+type = "revolve"
+operation = "cut"
+plane = "xz"
+axis = "z"
+lines = [
+  { id = "mouth", to = ["36.5 mm", 0] },
+  { id = "wall", to = ["36.5 mm", "18 mm - r"] },
+  { id = "round", to = ["36.5 mm - r", "18 mm"], through = ["36.5 mm - r + r * q", "18 mm - r + r * q"] },
+  { id = "ceiling", to = [0, "18 mm"] },
+  { id = "axis", to = [0, 0] },
+]
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "hub.side.top"
+at = [[0, 0]]
+diameter = "20 mm"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "hub.side.flange_top"
+at = [["107.95 mm / 2", 0]]
+diameter = "6 mm"
+counterbore = "13 mm"
+counterbore_depth = "4 mm"
+
+[[feature]]
+id = "bolts"
+type = "pattern"
+features = ["bolt"]
+axis = "z"
+count = 6
