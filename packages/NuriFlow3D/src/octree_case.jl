@@ -185,12 +185,13 @@ function octree_fine_size!(log::NuriCore.DecisionLog, params::AbstractDict, shap
         NuriCore.decide_setting!(log, grid_table, "cells_across_body"; name="grid.cells_across_body") do
             chosen, hours, skipped = choose_cells_across(hours_for, max_hours)
             reason = "예상 계산 시간 약 $(duration_text(hours))"
-            if skipped !== nothing
-                reason *= ". 칸 $(skipped[1])개는 약 $(duration_text(skipped[2]))이 걸려 한계 ($(duration_text(max_hours)))보다 길다"
-            elseif hours > max_hours
-                reason *= ". 한계 ($(duration_text(max_hours)))보다 길지만 이보다 굵게 하지 않는다"
-            else
+            if skipped === nothing
                 reason *= ". 원기둥에서 항력과 양력을 확인한 칸 수다"
+            else
+                reason *= ". 칸 $(skipped[1])개는 약 $(duration_text(skipped[2]))이 걸려 한계 ($(duration_text(max_hours)))보다 길다"
+            end
+            if hours > max_hours
+                reason *= ". 고른 칸도 한계보다 길지만 이보다 굵게 하지 않는다"
             end
             (chosen, reason)
         end

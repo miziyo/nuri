@@ -370,8 +370,12 @@ import NuriGrid3D
         @test NuriFlow3D.choose_cells_across(hours_for, 0.5) == (24, 0.4, (32, 1.0))
         @test NuriFlow3D.choose_cells_across(hours_for, 0.2) == (16, 0.1, (24, 0.4))
         empty!(measured)
-        @test NuriFlow3D.choose_cells_across(hours_for, 0.01) == (16, 0.1, nothing)
-        @test measured == [16]    # 한계를 넘으면 더 가는 격자는 만들지 않는다
+        empty!(measured)
+        @test NuriFlow3D.choose_cells_across(hours_for, 0.01) == (16, 0.1, (24, 0.4))
+        @test !(32 in measured)    # 24개가 한계를 넘으면 32개 격자는 만들지 않는다
+        # 24개가 16개보다 빠른 경우 (먼 칸이 많은 영역): 한계 안인 24개를 고른다
+        hours[16] = 0.6
+        @test NuriFlow3D.choose_cells_across(hours_for, 0.5) == (24, 0.4, (32, 1.0))
         @test NuriFlow3D.duration_text(0.001) == "4초"
         @test NuriFlow3D.duration_text(0.2) == "12분"
         @test NuriFlow3D.duration_text(3.24) == "3.2시간"

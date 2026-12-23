@@ -54,25 +54,21 @@ end
     choose_cells_across(hours_for, max_hours) -> (cells_across, hours, skipped)
 
 예상 시간이 `max_hours` 안인 가장 큰 칸 수를 고른다. 모두 넘으면 가장 작은 16이다.
-굵은 것부터 재고, 한계를 넘으면 더 가는 격자는 만들지 않는다. `skipped`는 처음 한계를 넘은 (칸 수, 시간) 또는 `nothing`이다.
+24개부터 잰다. 24개는 16개보다 층이 하나 많아 먼 칸이 커지므로 16개보다 빠를 수도 있다.
+24개가 한계를 넘으면 32개는 만들지 않는다 (층수가 같아 늘 더 오래 걸린다). `skipped`는 처음 한계를 넘은 (칸 수, 시간) 또는 `nothing`이다.
 `hours_for(cells_across)`가 예상 시간을 준다.
 """
 function choose_cells_across(hours_for, max_hours::Real)
-    ascending = reverse(RESOLUTION_CHOICES)
-    chosen = first(ascending)
-    chosen_hours = hours_for(chosen)
-    if chosen_hours > max_hours
-        return (chosen, chosen_hours, nothing)
+    finest, middle, coarsest = RESOLUTION_CHOICES
+    middle_hours = hours_for(middle)
+    if middle_hours > max_hours
+        return (coarsest, hours_for(coarsest), (middle, middle_hours))
     end
-    for across in ascending[2:end]
-        hours = hours_for(across)
-        if hours > max_hours
-            return (chosen, chosen_hours, (across, hours))
-        end
-        chosen = across
-        chosen_hours = hours
+    finest_hours = hours_for(finest)
+    if finest_hours > max_hours
+        return (middle, middle_hours, (finest, finest_hours))
     end
-    return (chosen, chosen_hours, nothing)
+    return (finest, finest_hours, nothing)
 end
 
 """
