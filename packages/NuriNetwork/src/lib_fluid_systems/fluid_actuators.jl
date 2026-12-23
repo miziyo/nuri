@@ -15,8 +15,8 @@
 - 행정 끝: s = +1이면 x ∈ [0, L_s], s = −1이면 x ∈ [−L_s, 0]. 벽 힘은 Hard Stop 식이다.
 - R에서 C로 흐르는 힘 (토크)은 방마다 S s_k (p_env − p_k)의 합에 벽 힘을 더한 값이다.
 """
-struct FluidActuator{D, N, C, H}
-    chambers::NTuple{N, C}
+struct FluidActuator{D, N, C <: Tuple, H}
+    chambers::C
     hard_stop::H
 end
 
@@ -39,7 +39,7 @@ function fluid_actuator(make_chamber, chamber_count, stroke, orientation, initia
     end
     lower, upper = actuator_bounds(sign, stroke)
     stop = make_stop(lower, upper)
-    return FluidActuator{domain_of(chamber_a), chamber_count, typeof(chamber_a), typeof(stop)}(chambers, stop)
+    return FluidActuator{domain_of(chamber_a), chamber_count, typeof(chambers), typeof(stop)}(chambers, stop)
 end
 
 domain_of(::MechanicalConverterIL{D}) where {D} = D
@@ -106,7 +106,7 @@ function SingleActingActuatorIL(; piston_area_m2=0.01, stroke_m=0.1, dead_volume
         upper_stiffness_N_m=stiffness_N_m, lower_stiffness_N_m=stiffness_N_m, upper_damping_N_s_m=damping_N_s_m,
         lower_damping_N_s_m=damping_N_s_m, transition_m, initial_position_m=initial_displacement_m, restitution,
         velocity_tolerance_m_s, force_tolerance_N)
-    return FluidActuator{MechanicalTranslational, 1, typeof(chamber), TranslationalHardStop}((chamber,), stop)
+    return FluidActuator{MechanicalTranslational, 1, typeof((chamber,)), TranslationalHardStop}((chamber,), stop)
 end
 
 """
@@ -141,7 +141,7 @@ function DoubleActingActuatorIL(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, 
         upper_stiffness_N_m=stiffness_N_m, lower_stiffness_N_m=stiffness_N_m, upper_damping_N_s_m=damping_N_s_m,
         lower_damping_N_s_m=damping_N_s_m, transition_m, initial_position_m=initial_displacement_m, restitution,
         velocity_tolerance_m_s, force_tolerance_N)
-    return FluidActuator{MechanicalTranslational, 2, typeof(chamber_a), TranslationalHardStop}((chamber_a, chamber_b), stop)
+    return FluidActuator{MechanicalTranslational, 2, typeof((chamber_a, chamber_b)), TranslationalHardStop}((chamber_a, chamber_b), stop)
 end
 
 """
@@ -169,7 +169,7 @@ function SingleActingRotaryActuatorIL(; volume_displacement_m3_rad=1e-4, stroke_
         upper_stiffness_N_m_rad=stiffness_N_m_rad, lower_stiffness_N_m_rad=stiffness_N_m_rad,
         upper_damping_N_m_s_rad=damping_N_m_s_rad, lower_damping_N_m_s_rad=damping_N_m_s_rad, transition_rad,
         initial_angle_rad, restitution, velocity_tolerance_rad_s, torque_tolerance_N_m)
-    return FluidActuator{MechanicalRotational, 1, typeof(chamber), RotationalHardStop}((chamber,), stop)
+    return FluidActuator{MechanicalRotational, 1, typeof((chamber,)), RotationalHardStop}((chamber,), stop)
 end
 
 """
@@ -204,7 +204,7 @@ function DoubleActingRotaryActuatorIL(; volume_displacement_A_m3_rad=1e-4, volum
         upper_stiffness_N_m_rad=stiffness_N_m_rad, lower_stiffness_N_m_rad=stiffness_N_m_rad,
         upper_damping_N_m_s_rad=damping_N_m_s_rad, lower_damping_N_m_s_rad=damping_N_m_s_rad, transition_rad,
         initial_angle_rad, restitution, velocity_tolerance_rad_s, torque_tolerance_N_m)
-    return FluidActuator{MechanicalRotational, 2, typeof(chamber_a), RotationalHardStop}((chamber_a, chamber_b), stop)
+    return FluidActuator{MechanicalRotational, 2, typeof((chamber_a, chamber_b)), RotationalHardStop}((chamber_a, chamber_b), stop)
 end
 
 # ---------------------------------------------------------------------------
@@ -374,16 +374,86 @@ function DoubleActingActuatorMA(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, 
 end
 
 """
+    DoubleActingActuatorGIL(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, area_B_m2=1e-3, stroke_m=0.1,
+        dead_volume_A_m3=1e-5, dead_volume_B_m3=1e-5, orientation=:positive, environment_spec_A=:atmospheric,
+        environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
+        hard_stop_model=:smooth, stiffness_N_m=1e10, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,
+        velocity_tolerance_m_s=0.001, force_tolerance_N=0.001, initial_displacement_m=0, dynamic_compressibility=true,
+        initial_pressure_A_Pa=101325, nominal_pressure_A_Pa=101325, initial_pressure_B_Pa=101325,
+        initial_temperature_B_K=293.15)
+
+Simscape Double-Acting Actuator (G-IL)이다. 방 A는 등온 액체, 방 B는 기체다. 포트 순서 (A, B, R, C, H) (H는 기체 방).
+"""
+function DoubleActingActuatorGIL(; piston_area_A_m2=0.01, piston_area_B_m2=0.01, area_B_m2=1e-3, stroke_m=0.1,
+        dead_volume_A_m3=1e-5, dead_volume_B_m3=1e-5, orientation=:positive, environment_spec_A=:atmospheric,
+        environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
+        hard_stop_model=:smooth, stiffness_N_m=1e10, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,
+        velocity_tolerance_m_s=0.001, force_tolerance_N=0.001, initial_displacement_m=0, dynamic_compressibility=true,
+        initial_pressure_A_Pa=101325, nominal_pressure_A_Pa=101325, initial_pressure_B_Pa=101325,
+        initial_temperature_B_K=293.15)
+    function make_chamber(k, chamber_orientation, displacement)
+        if k == 1
+            return TranslationalMechanicalConverterIL(; interface_area_m2=piston_area_A_m2, dead_volume_m3=dead_volume_A_m3,
+                orientation=chamber_orientation, initial_displacement_m=displacement, environment_spec=environment_spec_A,
+                environment_pressure_Pa=environment_pressure_A_Pa, dynamic_compressibility,
+                initial_pressure_Pa=initial_pressure_A_Pa, nominal_pressure_Pa=nominal_pressure_A_Pa)
+        end
+        return TranslationalMechanicalConverterG(; interface_area_m2=piston_area_B_m2, dead_volume_m3=dead_volume_B_m3,
+            area_A_m2=area_B_m2, orientation=chamber_orientation, initial_displacement_m=displacement,
+            environment_spec=environment_spec_B, environment_pressure_Pa=environment_pressure_B_Pa,
+            initial_pressure_Pa=initial_pressure_B_Pa, initial_temperature_K=initial_temperature_B_K)
+    end
+    make_stop = linear_stop_maker(hard_stop_model, stiffness_N_m, damping_N_s_m, transition_m, initial_displacement_m,
+        restitution, velocity_tolerance_m_s, force_tolerance_N)
+    return fluid_actuator(make_chamber, 2, stroke_m, orientation, initial_displacement_m, make_stop)
+end
+
+"""
+    DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=1e-3, area_B_m2=1e-3, stroke_m=0.2,
+        dead_volume_A_m3=1e-4, dead_volume_B_m3=1e-4, orientation=:positive, environment_spec_A=:atmospheric,
+        environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
+        hard_stop_model=:smooth, stiffness_N_m=1e6, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,
+        velocity_tolerance_m_s=0.001, force_tolerance_N=0.001, initial_displacement_m=0, initial_pressure_A_Pa=101325,
+        initial_temperature_A_K=293.15, initial_pressure_B_Pa=101325, initial_temperature_B_K=293.15)
+
+Simscape Double-Acting Actuator (TL-G)이다. 방 A는 열액체, 방 B는 기체다. 포트 순서 (A, B, R, C, HA, HB).
+기본값 (행정 0.2 m, 사체적 1e-4 m³, S_B 1e-3 m², 멈춤 강성 1e6 N/m)은 문서 값이다.
+"""
+function DoubleActingActuatorTLG(; piston_area_A_m2=0.01, piston_area_B_m2=1e-3, area_B_m2=1e-3, stroke_m=0.2,
+        dead_volume_A_m3=1e-4, dead_volume_B_m3=1e-4, orientation=:positive, environment_spec_A=:atmospheric,
+        environment_pressure_A_Pa=101325, environment_spec_B=:atmospheric, environment_pressure_B_Pa=101325,
+        hard_stop_model=:smooth, stiffness_N_m=1e6, damping_N_s_m=150, transition_m=1e-4, restitution=0.7,
+        velocity_tolerance_m_s=0.001, force_tolerance_N=0.001, initial_displacement_m=0, initial_pressure_A_Pa=101325,
+        initial_temperature_A_K=293.15, initial_pressure_B_Pa=101325, initial_temperature_B_K=293.15)
+    function make_chamber(k, chamber_orientation, displacement)
+        if k == 1
+            return TranslationalMechanicalConverterTL(; interface_area_m2=piston_area_A_m2, dead_volume_m3=dead_volume_A_m3,
+                orientation=chamber_orientation, initial_displacement_m=displacement, environment_spec=environment_spec_A,
+                environment_pressure_Pa=environment_pressure_A_Pa, initial_pressure_Pa=initial_pressure_A_Pa,
+                initial_temperature_K=initial_temperature_A_K)
+        end
+        return TranslationalMechanicalConverterG(; interface_area_m2=piston_area_B_m2, dead_volume_m3=dead_volume_B_m3,
+            area_A_m2=area_B_m2, orientation=chamber_orientation, initial_displacement_m=displacement,
+            environment_spec=environment_spec_B, environment_pressure_Pa=environment_pressure_B_Pa,
+            initial_pressure_Pa=initial_pressure_B_Pa, initial_temperature_K=initial_temperature_B_K)
+    end
+    make_stop = linear_stop_maker(hard_stop_model, stiffness_N_m, damping_N_s_m, transition_m, initial_displacement_m,
+        restitution, velocity_tolerance_m_s, force_tolerance_N)
+    return fluid_actuator(make_chamber, 2, stroke_m, orientation, initial_displacement_m, make_stop)
+end
+
+"""
     add_component!(network::PhysicalNetwork, name, actuator::FluidActuator, ports...)
 
 작동기를 방 변환기 `name/A` (`name/B`)와 행정 끝 `name/stop`으로 펼쳐 더한다. ports는
 IL 단동 (a, r, c), IL 복동 (a, b, r, c), 열 포트가 있는 단동 (a, r, c, h), 복동 (a, b, r, c, ha, hb)다.
+방마다 열 포트가 있으면 그 방의 열 마디를 r, c 뒤에 방 순서로 준다 (G-IL은 (a, b, r, c, h)).
 더한 부품 번호의 벡터를 반환한다.
 """
 function add_component!(network::PhysicalNetwork, name::AbstractString, actuator::FluidActuator{D, N},
         ports::AbstractString...) where {D, N}
-    heat = actuator_heat_port(actuator.chambers[1])
-    expected = heat ? 2N + 2 : N + 2
+    heat = map(actuator_heat_port, actuator.chambers)
+    expected = N + 2 + count(heat)
     if length(ports) != expected
         throw(ArgumentError("actuator with $N chamber(s) needs $expected port nodes"))
     end
@@ -391,10 +461,12 @@ function add_component!(network::PhysicalNetwork, name::AbstractString, actuator
     c = ports[N + 2]
     labels = ("A", "B")
     indices = Int[]
+    heat_index = N + 2
     for k in 1:N
         chamber_name = "$name/$(labels[k])"
-        if heat
-            push!(indices, add_component!(network, chamber_name, actuator.chambers[k], ports[k], r, c, ports[N + 2 + k]))
+        if heat[k]
+            heat_index += 1
+            push!(indices, add_component!(network, chamber_name, actuator.chambers[k], ports[k], r, c, ports[heat_index]))
         else
             push!(indices, add_component!(network, chamber_name, actuator.chambers[k], ports[k], r, c))
         end

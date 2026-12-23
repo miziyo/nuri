@@ -7,8 +7,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 40 |
-| Simscape 비교 대기 | 502b (T1, T2, G1, G2, M1, M2) |
+| 끝난 블록 | 42 |
+| Simscape 비교 대기 | 502c (X1, X2) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -20,7 +20,7 @@
 - 501b Pipe Bend (MA). 끝남 (미량 기체·물방울 없음).
 - 501c Pipe (IL) 강체 벽, 501d 유연 벽과 EL, G 입력. 끝남.
 - 501e~ 관 (Pipe (IL/TL), Partially Filled Pipe, 3-Zone Pipe, Hydraulics 관, 저압 블록). 원문이 암호화라 문서 식 + Simscape 비교.
-- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 대기).
+- 502 작동기 (단동·복동·회전, 쿠션, 마찰), 모든 분야. 502: 작동기 (IL) 4종 (단동, 복동, 단동·복동 회전) 끝남 (Simscape 6e-7). 502b: 단동·복동 (TL, G, MA) 6종 끝남 (Simscape 5e-6). 502c: 복동 (G-IL, TL-G) 끝남 (Simscape 대기).
 - 503 펌프·모터 (고정·가변 용량, 원심, 제트, 사판). 503: 고정 용량 펌프·모터 (IL) 끝남 (Simscape M1 1e-12, M2 9e-9). 503b: 가변 용량 펌프·모터 (IL) 끝남 (Simscape V1 2e-11, V2 5e-7). 503c: 고정 용량 펌프·모터 (TL) 끝남 (Simscape H1 1e-12, H2 3e-9). 503d: 가변 용량 펌프·모터 (TL) 끝남 (Simscape W1 2e-12, W2 1e-8).
 - 501h: Pipe (IL) Simscape 대조 끝 (P1 7.5e-10, P2 1.6e-9). 표 마찰은 국부 저항 없음, 유연 벽은 변형 단면으로 마찰.
 - 501i: Fluids Pipe (TL) 1차 (분할 = Foundation 관 연결, Simscape 1e-8). 501j: 공칭·표 마찰, 손실 계수, 높이 (Simscape J1–J3 3e-8). 남은 선택지 (다른 열전달, 유연 벽, 압축성 없음)는 501k로 미룸.
@@ -97,21 +97,24 @@
 | 504c Tank (G-IL), Tank (G-TL) | 2 | 병합 | GL1 2.1e-9, GL2 5.8e-9 (1 mm 열용량 항 2개 추가) |
 | 501j Pipe (TL) 선택지 (공칭·표 마찰, 손실 계수, 높이) | 0 (Pipe (TL)은 501i에서 셈) | 병합 | J1 2.1e-8, J2 2.5e-10, J3 3.2e-8 |
 | 502 작동기 (IL) (단동, 복동, 단동·복동 회전) | 4 | 병합 | L1 5.8e-7, L2 2.3e-7, R1 1.8e-8, R2 7.9e-9 |
-| 502b 단동·복동 작동기 (TL, G, MA) | 6 | 병합 | 대기 |
+| 502b 단동·복동 작동기 (TL, G, MA) | 6 | 병합 | T1 2.6e-7, T2 3.1e-9, G1 4.9e-8, G2 4.8e-8, M1 1.1e-8, M2 4.7e-6 |
+| 502c 복동 작동기 (G-IL, TL-G) | 2 | 병합 | 대기 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-22, 502 Simscape 대조 끝 (추정 모두 맞음), 502b 단동·복동 작동기 (TL, G, MA) 6종 병합. 502b Simscape는 PC 대기.
+마지막 갱신: 2026-12-23, 502b Simscape 대조 끝 (식 맞음, 포트 순서만 다름), 502c 복동 작동기 (G-IL, TL-G) 병합. 502c Simscape는 PC 대기.
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
 
-1. 502b Simscape 대조: PC에서 `simscape_lib_fluid_systems_fluid_actuators()`를 돌린다. 포트 순서 (열 포트 위치),
-   G·MA 포트 면적·시작 온도 이름, 원천 일률 열거, G·MA 물성 (Nuri 기본 GasPropertiesG(), MoistAirPropertiesMA()와
-   Simscape 기본값이 같은지)은 추정이다. CSV가 오면 `bench_fluid_actuators.jl`의 `FLUID_ACTUATORS_SIMSCAPE_LIMIT`를 정한다.
-2. 작동기 나머지: Double-Acting Actuator (G-IL, TL-G), IL-PB 작동기 2종, Rotating Single-Acting Actuator (IL),
-   Air Muscle Actuator (G). 그다음 Cylinder Cushion, Cylinder Friction (IL, TL, IL-PB), Rotating Channel, Rotating Cylinder Force.
-   `FluidActuator`의 `fluid_actuator(make_chamber, …)`에 방 변환기 생성 함수만 주면 된다 (방마다 다른 매질도 가능).
+1. 502c Simscape 대조: PC에서 `simscape_lib_fluid_systems_fluid_actuators([], 'X1')` 식으로 X1, X2만 돌려도 된다
+   (스크립트는 8 모델 모두 돈다). 추정은 포트 순서뿐이다 (G-IL LConn [H C A], RConn [p R B]). CSV가 오면
+   `bench_fluid_actuators.jl`의 `FLUID_ACTUATORS_SIMSCAPE_LIMITS`의 X1, X2를 측정값의 4배로 정한다.
+   주의: Simscape 작동기 (TL, G, MA)는 열 포트가 LConn 맨 앞이다. MA 시작값 이름은 p_init, T_init. G·MA 저장조 면적은 area_A.
+   습공기 비교는 Simscape에 Nuri 기본 표를 Moist Air Properties (MA)로 준다 (기본 표가 달라 1e-3 차이).
+2. 작동기 나머지: IL-PB 작동기 2종, Rotating Single-Acting Actuator (IL), Air Muscle Actuator (G).
+   그다음 Cylinder Cushion, Cylinder Friction (IL, TL, IL-PB), Rotating Channel, Rotating Cylinder Force.
+   `FluidActuator`의 `fluid_actuator(make_chamber, …)`에 방 변환기 생성 함수만 주면 된다 (502c처럼 방마다 다른 매질 가능).
 3. 503 나머지 펌프 (원심, 제트, 사판 등), 505 유체 인터페이스·물성, 506 터보 기계, 507~ 열교환기.
 4. 미룸: 501k Pipe (TL) 다른 열전달·유연 벽·압축성 없음, Tank 표 부피·빈 탱크 Simscape 확인, Partially Filled Pipe,
    Hydraulics (SH) 블록 (PC의 .ssc 확인 필요), 500j 접합부, Receiver Accumulator (2P).

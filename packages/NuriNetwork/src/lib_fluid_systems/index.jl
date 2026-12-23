@@ -30,4 +30,4 @@ export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPu
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
 export FluidActuator, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActingRotaryActuatorIL,
     DoubleActingRotaryActuatorIL, SingleActingActuatorTL, DoubleActingActuatorTL, SingleActingActuatorG,
-    DoubleActingActuatorG, SingleActingActuatorMA, DoubleActingActuatorMA
+    DoubleActingActuatorG, SingleActingActuatorMA, DoubleActingActuatorMA, DoubleActingActuatorGIL, DoubleActingActuatorTLG
