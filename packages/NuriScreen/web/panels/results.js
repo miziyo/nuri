@@ -3,7 +3,7 @@
 import { call } from '../operations.js';
 import { facts, make, refill, short } from '../dom.js';
 import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText } from '../conditions.js';
-import { numberInput } from '../condition_cards.js';
+import { numberInput, oldShapeNote } from '../condition_cards.js';
 import { featureLabels, featureList } from '../small_features.js';
 import { missingOf } from '../analyses.js';
 
@@ -130,8 +130,9 @@ export function show(body, app) {
     const isRunning = status && ['starting', 'running'].includes(status.state);
     const problems = file.check.errors.length + missingOf(app).length;
     const button = isRunning ? make('button', { type: 'button', onclick: stop }, '멈추기')
-      : make('button', { type: 'button', className: 'main', onclick: start, disabled: isStarting || problems > 0 }, result ? '다시 풀기' : '풀기');
+      : make('button', { type: 'button', className: 'main', onclick: start, disabled: isStarting || file.isRebuilding || problems > 0 }, result ? '다시 풀기' : '풀기');
     return make('div', { className: 'group' }, make('div', { className: 'row' }, button, isRunning ? make('span', { role: 'status' }, `${STATE_TEXTS[status.state]} (${Math.round(status.elapsed_s ?? 0)}초)`) : null),
+      file.oldShapes.length && !isRunning ? oldShapeNote(file) : null,
       problems && !isRunning ? weak('"조건" 패널의 남은 일을 먼저 끝내십시오.') : null,
       status && !isRunning ? make('p', { className: 'warning' }, `${STATE_TEXTS[status.state] ?? status.state}. ${status.message ?? ''}`) : null,
       status?.log_tail ? make('div', { className: 'log', tabIndex: 0, 'aria-label': '풀이 기록' }, status.log_tail) : null,
