@@ -23,6 +23,13 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
                 call("case_read", "path" => "plate.toml")
                 call("case_check", "path" => "plate.toml")
                 call("run_list")
+                # 스케치를 그릴 때마다 부른다. 번역해 두지 않으면 처음 그은 선이 몇 초 뒤에 나온다.
+                corners = Dict{String, Any}("p1" => ["0 mm", "0 mm"], "p2" => ["40 mm", "0 mm"], "p3" => ["40 mm", "20 mm"], "p4" => ["0 mm", "20 mm"])
+                edges = Any[Dict{String, Any}("id" => "l$number", "from" => "p$number", "to" => "p$(mod1(number + 1, 4))") for number in 1:4]
+                rules = Any[Dict{String, Any}("rule" => "horizontal", "of" => ["l1"]), Dict{String, Any}("rule" => "vertical", "of" => ["l2"])]
+                sketch = Dict{String, Any}("points" => corners, "edges" => edges, "circles" => Any[], "rules" => rules)
+                call("model_create", "path" => "sketch.toml", "text" => "[model]\nname = \"sketch\"\n")
+                call("sketch_solve", "path" => "sketch.toml", "sketch" => sketch)
                 parse_cli_input(find_operation("case_check"), ["plate.toml"], folder)
                 # 틀린 케이스와 오류의 길도 번역해 둔다.
                 write(joinpath(folder, "wrong.toml"), "[case]\nname = \"x\"\nsolver = \"heat3d_steady\"\n[mash]\n")
