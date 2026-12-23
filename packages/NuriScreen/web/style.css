@@ -5,6 +5,7 @@ html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column; overflow: hidden;
   font: var(--font-size)/1.45 var(--font-family); color: var(--text); background: var(--background);
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, input, textarea { border: 1px solid var(--line); border-radius: var(--corner); background: var(--panel); }
@@ -14,6 +15,7 @@ button:disabled { opacity: .45; cursor: default; }
 button[aria-pressed="true"], button.main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 input, select, textarea { padding: calc(var(--space) * .4) calc(var(--space) * .75); min-width: 0; }
 input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 1.1em; height: 1.1em; }
+label { display: inline-flex; align-items: center; gap: .4em; }
 input[type="color"] { padding: 2px; width: 2.6em; height: 2em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
@@ -39,6 +41,9 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .view .label { position: absolute; left: 0; top: 0; padding: 0 .5em; border-radius: var(--corner); background: var(--panel); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; font-size: .9em; }
 .view .label.behind { opacity: .65; border-style: dashed; }
 .view .label.behind::after { content: " (뒤쪽)"; }
+.view .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.view .arrows path { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)); fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.view .arrows path.behind { opacity: .4; stroke-dasharray: 5 5; }
 .view .axes { position: absolute; left: var(--space); bottom: var(--space); width: 72px; height: 72px; pointer-events: none; font-size: 12px; }
 
 .area { position: relative; display: flex; min-width: 0; min-height: 0; background: var(--panel); }
@@ -83,12 +88,27 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .list button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 .list button[aria-pressed="true"] .weak { color: inherit; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--space) * .75); }
+.row > button { white-space: nowrap; }
+.row.keep { flex-wrap: nowrap; }
+.row input[type="number"] { flex: 1 1 4em; width: 4em; }
 .row.tight { flex-wrap: nowrap; }
 .row.tight button { padding-inline: calc(var(--space) * .6); }
 .row > .grow { flex: 1 1 8em; min-width: 0; }
 .group { display: flex; flex-direction: column; gap: calc(var(--space) * .75); padding-bottom: var(--space); border-bottom: 1px solid var(--line); }
 .group:last-child { border-bottom: 0; }
 .group h3 { font-size: 1em; }
+.theme-row { display: flex; align-items: center; gap: calc(var(--space) * .5); }
+.theme-row > span { flex: 1 1 7em; min-width: 0; }
+.theme-row > input[type="text"] { flex: 1 1 5em; width: 5em; }
+.theme-row > button { white-space: nowrap; padding-inline: calc(var(--space) * .6); }
+.card { display: flex; flex-direction: column; gap: calc(var(--space) * .5); padding: calc(var(--space) * .75); border: 1px solid var(--line); border-left: 4px solid var(--card-color, var(--line)); border-radius: var(--corner); }
+.card.fixed { --card-color: var(--face-fixed); }
+.card.load { --card-color: var(--face-load); }
+.todo { padding-left: 1.2em; }
+summary { cursor: pointer; }
+details > * + * { margin-top: calc(var(--space) * .5); }
+.changed { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+.changed.removed { color: var(--text-weak); text-decoration: line-through; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space); }
 .facts dt { color: var(--text-weak); }
 .facts dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

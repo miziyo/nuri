@@ -53,3 +53,39 @@ function case_undo(project::Project, input)
     push!(result, "undone" => record("change" => entry["change"], "author" => entry["author"], "time" => entry["time"]))
     return result
 end
+
+# ---- 기록 보기 ----
+
+const LONGEST_CHANGE = 40
+
+# 앞뒤의 같은 줄을 뺀 가운데. 바뀐 자리가 하나면 바뀐 줄만 남는다.
+function changed_lines(before::AbstractString, after::AbstractString)
+    old_lines, new_lines = split(before, '\n'), split(after, '\n')
+    first_change = something(findfirst(((old, new),) -> old != new, collect(zip(old_lines, new_lines))), min(length(old_lines), length(new_lines)) + 1)
+    same_end = 0
+    while same_end < min(length(old_lines), length(new_lines)) - first_change + 1 && old_lines[end - same_end] == new_lines[end - same_end]
+        same_end += 1
+    end
+    kept(lines) = [String(rstrip(line)) for line in lines[first_change:(end - same_end)] if !isempty(strip(line))]
+    return first(kept(old_lines), LONGEST_CHANGE), first(kept(new_lines), LONGEST_CHANGE)
+end
+
+function case_history(project::Project, input)
+    full = case_file(project, input["path"])
+    current = read_case_text(full)
+    files = history_files(project, full)
+    changes = JsonRecord[]
+    entries = [parse_json(read(joinpath(history_folder(project, full), name), String)) for name in last(files, get(input, "limit", 20))]
+    for (position, entry) in enumerate(entries)
+        # 고친 뒤의 글은 다음 기록이나 지금 파일에 있다. 다른 프로그램이 사이에 고쳤으면 모른다.
+        after = position == length(entries) ? current : entries[position + 1]["text"]
+        change = record("time" => entry["time"], "author" => entry["author"], "change" => entry["change"], "revision" => entry["after"])
+        if revision_of(after) == entry["after"]
+            removed, added = changed_lines(entry["text"], after)
+            push!(change, "removed" => removed, "added" => added)
+        end
+        pushfirst!(changes, change)
+    end
+    return record("path" => shown_path(project, full), "revision" => revision_of(current), "count" => length(files), "changes" => changes,
+                  "can_undo" => !isempty(entries) && entries[end]["after"] == revision_of(current))
+end

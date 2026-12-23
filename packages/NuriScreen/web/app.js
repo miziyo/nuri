@@ -5,6 +5,8 @@ import { call, watch } from './operations.js';
 import { make } from './dom.js';
 import { Layout } from './layout.js';
 import { View3D } from './view3d.js';
+import { CaseFile } from './case_file.js';
+import { conditionMarks } from './conditions.js';
 
 const byId = (id) => document.getElementById(id);
 export const faceKey = (face) => `${face.shape}:${face.number}`;
@@ -15,6 +17,8 @@ class App extends EventTarget {
     this.opensDefaultLook = new URLSearchParams(location.search).get('look') === 'default';
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
+    this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
   }
 
   on(name, handler) { this.addEventListener(name, (event) => handler(event.detail)); }
@@ -47,8 +51,11 @@ class App extends EventTarget {
         return { mesh: { ...mesh, index }, buffer: await reply.arrayBuffer() };
       }));
       if (turn !== this.opening) return;
+      await this.case.read(shape.path);
+      if (turn !== this.opening) return;
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
       this.view.setShapes(parts, keepCamera);
+      this.marks = conditionMarks(this);
       this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
       this.message(parts.length ? '' : notes.join('\n'));
@@ -58,14 +65,33 @@ class App extends EventTarget {
       history.replaceState(null, '', address);
       this.stopShapeWatch?.();
       const files = [...new Set([path, ...shape.shapes.flatMap((mesh) => mesh.files)])];
-      this.stopShapeWatch = watch(files, () => this.open(path, true));
+      this.stopShapeWatch = watch(files, (changed) => this.filesChanged(path, changed));
       this.tell('shape');
+      this.tell('case');
       if (parts.length && notes.length) this.notice(notes.join(' '));
     } catch (error) {
       if (turn !== this.opening) return;
       if (!keepCamera) this.message('형상을 열지 못했습니다.');
       this.fail(error);
     }
+  }
+
+  // 케이스의 조건만 바뀌었으면 형상을 다시 읽지 않는다.
+  async filesChanged(path, changed) {
+    if (changed.every((file) => file === path) && this.case.data) {
+      const before = this.case.shapeText();
+      await this.case.follow();
+      if (this.case.data && this.case.shapeText() === before) return;
+    }
+    await this.open(path, true);
+  }
+
+  // 케이스를 다시 읽었거나 고쳤을 때.
+  caseChanged() {
+    this.marks = conditionMarks(this);
+    this.paintFaces();
+    this.showLabels();
+    this.tell('case');
   }
 
   message(text) {
@@ -85,10 +111,14 @@ class App extends EventTarget {
 
   select(faces) {
     this.selected = faces;
-    const keys = new Set(faces.map(faceKey));
-    this.view.colorFaces((face) => (keys.has(faceKey(face)) ? '--face-selected' : null));
+    this.paintFaces();
     this.showLabels();
     this.tell('selection');
+  }
+
+  paintFaces() {
+    const keys = new Set(this.selected.map(faceKey));
+    this.view.colorFaces((face) => (keys.has(faceKey(face)) ? '--face-selected' : this.marks.colors.get(faceKey(face)) ?? null));
   }
 
   toggleFace(face, adds) {
@@ -99,8 +129,10 @@ class App extends EventTarget {
   }
 
   showLabels() {
-    const shows = this.look?.layout.view.labels;
-    this.view.setLabels(shows ? this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` })) : []);
+    const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
+    const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
+    // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
+    this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
   }
 
   // ---- 화면 모양 ----

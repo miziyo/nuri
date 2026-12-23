@@ -1,0 +1,150 @@
+# 자동 설정의 목록: 어떤 키를 툴이 정하는지, 지금 값과 이유가 무엇인지. 솔버마다 따로 적지 않고 키 표에서 찾는다.
+
+"""
+    AutomaticKey(spec, path, group)
+
+자동으로 둘 수 있는 케이스 키 하나와 그 자리. `group`은 그 키가 든 표의 설명이다.
+"""
+struct AutomaticKey
+    spec::KeySpec
+    path::CasePath
+    group::String
+end
+
+can_be_automatic(spec::KeySpec) = spec.auto || (spec.default == "auto" && "auto" in spec.choices)
+
+# 표를 적는 것 자체가 기능을 켜는 표. 없으면 그 안의 설정을 보이지 않는다.
+const SWITCHING_TABLES = ("defeaturing", "goal")
+
+function automatic_keys!(found, spec::KeySpec, table::AbstractDict, path::CasePath)
+    allowed = usable_keys(spec, table)
+    for inner in spec.keys
+        inner_path = CasePath([path; inner.name])
+        value = get(table, inner.name, nothing)
+        if inner.name ∉ allowed
+            continue
+        elseif inner.kind == :table && (value isa AbstractDict || (value === nothing && inner.name ∉ SWITCHING_TABLES))
+            automatic_keys!(found, inner, value === nothing ? Dict{String, Any}() : value, inner_path)
+        elseif inner.kind == :tables && value isa AbstractVector
+            for (position, item) in enumerate(value)
+                if item isa AbstractDict
+                    automatic_keys!(found, inner, item, CasePath([inner_path; position]))
+                end
+            end
+        elseif can_be_automatic(inner)
+            push!(found, AutomaticKey(inner, inner_path, spec.text))
+        end
+    end
+    return found
+end
+
+# 고른 갈래 (예: type)에서 쓸 수 없는 키를 뺀다. STEP이 없으면 STEP의 오차도 뺀다.
+function usable_keys(spec::KeySpec, table::AbstractDict)
+    names = [inner.name for inner in spec.keys]
+    if !isempty(spec.variants)
+        selector = only(filter(inner -> inner.name == spec.selector, spec.keys))
+        chosen = get(table, spec.selector, selector.default)
+        for (value, choice) in spec.variants
+            if value != chosen
+                position = findfirst(entry -> entry.first == chosen, spec.variants)
+                kept = position === nothing ? String[] : variant_keys(spec.variants[position].second)
+                setdiff!(names, setdiff(variant_keys(choice), kept))
+            end
+        end
+    end
+    return haskey(table, "step") ? names : setdiff(names, ["step_tolerance"])
+end
+
+# 툴이 풀기 전에 아는 값과 이유. 자리의 글 (예: "mesh.element_size") → SettingDecision. 규칙이 없는 솔버는 빈 표를 준다.
+known_before_run(::Val, project::Project, params) = Dict{String, NuriCore.SettingDecision}()
+
+function known_before_run(::Val{:solid3d_static}, project::Project, params)
+    log = NuriCore.DecisionLog()
+    automatic_params = Dict{String, Any}("geometry" => merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto")))
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    refines = NuriSolid3D.wants_stress_refinement!(NuriCore.DecisionLog(), mesh_table)
+    ratio = refines ? (step_tolerance_ratio=NuriSolid3D.REFINED_STEP_TOLERANCE_RATIO,) : NamedTuple()
+    shape = NuriGeometry.shape_from_table(automatic_params["geometry"]; log=log, base_directory=project.root, ratio...)
+    NuriCore.decide_setting!(() -> NuriSolid3D.automatic_element_size(shape), log, Dict{String, Any}(), "element_size"; name="mesh.element_size")
+    NuriCore.decide_setting!(() -> NuriSolid3D.automatic_singular_distance(shape), log, Dict{String, Any}(), "singular_distance"; name="mesh.singular_distance")
+    NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}(name => value for (name, value) in mesh_table if name != "stress_refinement"))
+    return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+end
+
+# 이 내용 그대로 끝난 풀이 가운데 가장 최근 것. 없으면 nothing.
+function finished_run(project::Project, case_path, revision)
+    folder = runs_folder(project)
+    names = isdir(folder) ? sort!(readdir(folder); rev=true) : String[]
+    for name in names
+        status = isfile(joinpath(folder, name, "status.json")) ? read_record_file(joinpath(folder, name, "status.json")) : nothing
+        if status !== nothing && status["state"] == "done" && status["case"] == case_path && status["case_revision"] == revision
+            return joinpath(folder, name)
+        end
+    end
+    return nothing
+end
+
+function case_settings(project::Project, input)
+    full = case_file(project, input["path"])
+    text = read_case_text(full)
+    params = TOML.tryparse(text)
+    if !isa(params, AbstractDict)
+        throw(OperationError("invalid_toml", "케이스 파일의 문법이 틀렸습니다"; where=input["path"], hint="case_check로 틀린 줄을 보십시오."))
+    end
+    solver = check_case_table!(CaseIssue[], params)
+    schema = solver === nothing ? nothing : case_schema(solver, params)
+    object = record("path" => shown_path(project, full), "revision" => revision_of(text), "solver" => solver)
+    if schema === nothing
+        return push!(object, "settings" => JsonRecord[], "note" => "이 솔버의 자동 설정은 아직 목록으로 보일 수 없습니다.")
+    end
+    note = ""
+    known = try
+        known_before_run(Val(Symbol(solver)), project, params)
+    catch exception
+        # 고치는 중인 케이스에서는 형상이 없거나 값이 틀릴 수 있다. 목록은 보이고 값만 비운다.
+        note = "형상이나 값에 문제가 있어 자동 값을 미리 구하지 못했습니다: $(first(split(sprint(showerror, exception), '\n')))"
+        Dict{String, NuriCore.SettingDecision}()
+    end
+    run = finished_run(project, shown_path(project, full), revision_of(text))
+    decisions = run === nothing ? Any[] : read_record_file(joinpath(run, "result.json"))["decisions"]
+    push!(object, "settings" => [setting_record(entry, params, known, decisions) for entry in automatic_keys!(AutomaticKey[], schema.root, params, CasePath())],
+          "run_id" => run === nothing ? nothing : basename(run))
+    return isempty(note) ? object : push!(object, "note" => note)
+end
+
+written_value(params, path::CasePath) = foldl(path; init=params) do holder, part
+    holder isa AbstractDict ? get(holder, part, nothing) : holder isa AbstractVector ? holder[part] : nothing
+end
+
+function setting_record(entry::AutomaticKey, params, known, decisions)
+    written = written_value(params, entry.path)
+    is_automatic = written === nothing || NuriCore.is_auto_value(written)
+    # 판단 기록의 이름은 목록의 번호를 점으로 적는다 (contact.1.search_distance).
+    name = join(string.(entry.path), ".")
+    used = [decision for decision in decisions if decision["name"] == name]
+    settled = findlast(decision -> decision["mode"] != "suggest", used)
+    advice = findlast(decision -> decision["mode"] == "suggest", used)
+    planned = get(known, name, nothing)
+    spec = entry.spec
+    object = record("path" => path_text(entry.path), "description" => spec.text, "group" => entry.group, "type" => KIND_TEXTS[spec.kind], "unit" => spec.unit)
+    if !isempty(spec.choices)
+        push!(object, "choices" => filter(!=("auto"), spec.choices))
+    end
+    push!(object, "automatic" => is_automatic)
+    if !is_automatic
+        push!(object, "value" => written, "reason" => "사용자가 정한 값")
+    elseif settled !== nothing
+        push!(object, "value" => used[settled]["value"], "reason" => used[settled]["reason"])
+    elseif planned !== nothing
+        push!(object, "value" => planned.value, "reason" => planned.reason)
+    else
+        push!(object, "value" => nothing, "reason" => "풀면서 정한다. 풀이가 끝나면 값과 이유가 여기에 나온다")
+    end
+    if !is_automatic && planned !== nothing
+        push!(object, "automatic_value" => planned.value, "automatic_reason" => planned.reason)
+    end
+    if advice !== nothing
+        push!(object, "advice" => used[advice]["reason"])
+    end
+    return object
+end
