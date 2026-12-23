@@ -71,6 +71,30 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
+function known_before_run(::Val{:heat3d_steady}, project::Project, params)
+    log = NuriCore.DecisionLog()
+    geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
+    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    known = Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+    function decide(table)
+        decisions = NuriCore.DecisionLog()
+        NuriHeat3D.decide_heat3d_mesh!(decisions, shape, table)
+        return Dict(decision.name => decision for decision in decisions.decisions)
+    end
+    merge!(known, decide(mesh_table))
+    # 사용자가 정한 키는 그 키만 자동으로 되돌렸을 때의 값을 보인다.
+    for (name, value) in mesh_table
+        if haskey(known, "mesh.$(name)") && !NuriCore.is_auto_value(value)
+            without = Dict{String, Any}(key => other for (key, other) in mesh_table if key != name)
+            known["mesh.$(name)"] = decide(without)["mesh.$(name)"]
+        end
+    end
+    return known
+end
+
+known_before_run(::Val{:heat3d_transient}, project::Project, params) = known_before_run(Val(:heat3d_steady), project, params)
+
 # 지금 내용을 푼 가장 최근 풀이. 없으면 nothing.
 function finished_run(project::Project, case_path, params)
     folder = runs_folder(project)

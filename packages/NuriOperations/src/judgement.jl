@@ -1,4 +1,4 @@
-# 구조 해석의 판정: 최대 응력이 항복 강도에 견주어 얼마나 여유가 있는지, 그 값을 얼마나 믿을 수 있는지.
+# 결과의 판정: 구조는 최대 응력을 항복 강도와, 열전도는 가장 높은 온도를 허용 온도와 견준다. 그 값을 얼마나 믿을 수 있는지도 본다.
 
 const DEFAULT_SAFETY_FACTOR = 1.5
 
@@ -20,17 +20,84 @@ function result_checks(result::NuriSolid3D.StaticResult)
     return found
 end
 
+# 칸을 두 배로 키웠을 때 온도가 온도 범위의 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
+const LARGEST_TEMPERATURE_CHANGE = 0.02
+# 들어온 열과 나간 열의 차이가 오간 열의 이 비율보다 크면 알린다.
+const LARGEST_HEAT_IMBALANCE = 1e-3
+
+function result_checks(result::NuriHeat3D.Heat3DCaseResult)
+    if result.steady === nothing
+        return [record("name" => "temperature_convergence", "status" => "unknown", "text" => "칸과 시간 간격을 바꿔 다시 풀어 보지 않았습니다.")]
+    end
+    return [temperature_check(result), heat_balance_check(result.steady)]
+end
+
+function temperature_check(result::NuriHeat3D.Heat3DCaseResult)
+    change = NuriHeat3D.coarser_temperature_change(result)
+    share = change.span_K > 0 ? change.largest_K / change.span_K : 0.0
+    text = "칸의 크기를 두 배로 해서 다시 풀면 온도가 가장 많이 바뀐 곳에서 $(round(change.largest_K; sigdigits=2)) °C 바뀝니다 (온도 범위의 $(round(100 * share; sigdigits=2))%)."
+    is_small = share <= LARGEST_TEMPERATURE_CHANGE
+    if !is_small
+        place_mm = join((string(round(1000 * value; digits=1)) for value in change.point), ", ")
+        text *= " 그 자리는 ($(place_mm)) mm입니다. 자동 설정에서 mesh.surface_level을 1 늘려 다시 푸십시오."
+    end
+    return record("name" => "temperature_convergence", "status" => is_small ? "ok" : "warning", "text" => text, "highest_change_K" => change.highest_K)
+end
+
+function heat_balance_check(solution::NuriHeat3D.HeatSolution)
+    heat_W, source_W = NuriHeat3D.boundary_heat(solution)
+    flows_W = [heat_W; source_W]
+    entering_W = sum(value for value in flows_W if value > 0; init=0.0)
+    is_balanced = abs(sum(flows_W)) <= LARGEST_HEAT_IMBALANCE * max(entering_W, sum(abs, flows_W) / 2)
+    text = is_balanced ? "들어온 열과 나간 열이 같습니다 ($(round(entering_W; sigdigits=4)) W)." :
+           "들어온 열과 나간 열이 $(round(abs(sum(flows_W)); sigdigits=2)) W 다릅니다."
+    return record("name" => "heat_balance", "status" => is_balanced ? "ok" : "warning", "text" => text)
+end
+
+"""
+    judge_temperature(params, stored) -> JsonRecord
+
+가장 높은 온도를 케이스의 `criteria.max_temperature` (K)와 견준다. 칸을 키웠을 때의 변화만큼 온도를 높여서 본다.
+
+- `verdict`: `"ok"`, `"fail"`, `"unknown"` (허용 온도가 없거나 온도를 확인하지 못함).
+- `limit_K`: 허용 온도. `margin_K`: 허용 온도까지 남은 온도. 없으면 `nothing`이다.
+"""
+function judge_temperature(params, stored)
+    limit_K = get(get(params, "criteria", Dict()), "max_temperature", nothing)
+    highest_K = only(entry["value"] for entry in stored["quantities"] if entry["name"] == "max_temperature")
+    checks = get(stored, "checks", Any[])
+    error_K = maximum((something(get(check, "highest_change_K", nothing), 0.0) for check in checks); init=0.0)
+    doubts = [check["text"] for check in checks if check["status"] != "ok"]
+    reasons = ["가장 뜨거운 곳은 $(celsius_text(highest_K)) °C입니다."]
+    if limit_K === nothing
+        push!(reasons, "허용 온도를 적으면 판정합니다 (criteria.max_temperature).")
+        return record("verdict" => "unknown", "limit_K" => nothing, "margin_K" => nothing, "reasons" => reasons)
+    end
+    margin_K = limit_K - (highest_K + error_K)
+    push!(reasons, margin_K >= 0 ? "허용 온도 $(celsius_text(limit_K)) °C까지 $(round(margin_K; sigdigits=3)) °C 남습니다 (온도의 오차를 더해서 잼)." :
+                                   "허용 온도 $(celsius_text(limit_K)) °C를 $(round(-margin_K; sigdigits=3)) °C 넘습니다 (온도의 오차를 더해서 잼).")
+    append!(reasons, ["온도를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    verdict = !isempty(doubts) ? "unknown" : margin_K >= 0 ? "ok" : "fail"
+    return record("verdict" => verdict, "limit_K" => limit_K, "margin_K" => margin_K, "reasons" => reasons)
+end
+
+celsius_text(value_K) = string(round(value_K - 273.15; digits=1))
+
 """
     judge(params, stored) -> JsonRecord 또는 nothing
 
-케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석이 아니면 `nothing`이다.
+케이스 `params`와 저장한 결과 `stored` (`result.json`)로 판정한다. 구조 정적 해석과 정상 열전도가 아니면 `nothing`이다.
+정상 열전도는 `judge_temperature`가 판정한다.
 
 - `verdict`: `"ok"` (여유가 기준보다 큼), `"fail"` (작음), `"unknown"` (항복 강도가 없거나, 최대 응력을 확인하지 못함).
 - `safety_factor`: 항복 강도 / 최대 응력. 마지막으로 요소를 줄였을 때의 변화만큼 응력을 키워서 잰다.
 - `required`: 케이스의 `criteria.safety_factor` (없으면 $(DEFAULT_SAFETY_FACTOR)).
 """
 function judge(params, stored)
-    if get(get(params, "case", Dict()), "solver", "") != "solid3d_static"
+    solver = get(get(params, "case", Dict()), "solver", "")
+    if solver == "heat3d_steady"
+        return judge_temperature(params, stored)
+    elseif solver != "solid3d_static"
         return nothing
     end
     amount(name) = (position = findfirst(entry -> entry["name"] == name, stored["quantities"]); position === nothing ? nothing : stored["quantities"][position]["value"])
