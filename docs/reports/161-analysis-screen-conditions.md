@@ -25,7 +25,7 @@
 | 확인 | 결과 |
 |---|---|
 | `NuriOperations`의 새 시험 | 39개 통과 |
-| `NuriOperations`, `NuriScreen`의 나머지 시험 | 모두 통과 |
+| `NuriOperations`, `NuriScreen`의 나머지 시험 (MCP가 든 main과 합친 뒤) | 모두 통과 |
 | 브라우저 시험 `conditions_check.js` | 12가지 통과, 콘솔 오류 0개 |
 | 브라우저 시험 `screen_check.js` | 14가지 통과 |
 

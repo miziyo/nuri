@@ -55,10 +55,10 @@ function solve_run(folder::AbstractString)
     write_whole(joinpath(folder, "result.json"), json_text(object; indent=1))
 end
 
-# `[output]` 표가 적은 결과 파일을 실행 폴더로 옮긴다 (실행마다 따로 남고, 프로젝트의 다른 파일을 덮어쓰지 않는다).
+# `[output]`과 `[export]` 표가 적은 결과 파일을 실행 폴더로 옮긴다 (실행마다 따로 남고, 프로젝트의 다른 파일을 덮어쓰지 않는다).
 function redirect_output!(params, fields::AbstractString)
     for (name, value) in params
-        if name == "output" && value isa AbstractDict
+        if name in ("output", "export") && value isa AbstractDict
             for (kind, path) in value
                 if path isa AbstractString
                     value[kind] = joinpath(fields, basename(replace(path, '\\' => '/')))

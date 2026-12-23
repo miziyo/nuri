@@ -378,8 +378,8 @@ const T_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :loss_model, :main
 const Y_JUNCTION_CASE_KEYS = (:area_main_m2, :area_branch_m2, :angle_deg, :loss_model, :main_converging_loss,
     :main_diverging_loss, :branch_converging_loss, :branch_diverging_loss, :saturation_ratio, :smoothing_factor,
     :critical_reynolds, :zero_flow_reynolds, :time_constant_s, :initial_configuration)
-const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :enable_diverging, :enable_converging,
-    :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
+const CROSS_JUNCTION_CASE_KEYS = (:area_main_m2, :area_side_m2, :loss_model, :saturation_ratio, :smoothing_factor,
+    :enable_diverging, :enable_converging, :enable_perpendicular, :enable_colliding, :diverging_straight_loss, :diverging_turning_loss,
     :converging_straight_loss, :converging_turning_loss, :perpendicular_straight_loss, :perpendicular_turning_in_loss,
     :perpendicular_turning_out_loss, :colliding_straight_loss, :colliding_turning_loss, :critical_reynolds,
     :zero_flow_reynolds, :time_constant_s, :initial_configuration)
