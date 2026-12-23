@@ -32,6 +32,7 @@ include("sh_local_resistances.jl")
 include("sh_pipe_bend.jl")
 include("receiver_accumulator_2p.jl")
 include("three_zone_pipe_2p.jl")
+include("sh_pumps_motors.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -65,6 +66,10 @@ export HydraulicElbow, HydraulicLocalResistance, HydraulicGradualAreaChange, Hyd
     HydraulicPipeBend, sh_resistance_flow, sh_table_pressure_drop, sh_pipe_bend_friction, sh_bulk_modulus
 export ReceiverAccumulator2P, receiver_accumulator_rates
 export ThreeZonePipe2P, three_zone_rates
+export HydraulicFixedDisplacementPump, HydraulicFixedDisplacementMotor, HydraulicVariableDisplacementPump,
+    HydraulicVariableDisplacementMotor, HydraulicPressureCompensatedPump, HydraulicCentrifugalPump, HydraulicJetPump,
+    HydraulicSwashPlate, HydraulicPortingPlateOrifice, HydraulicAngleSensor, sh_displacement_machine_flows,
+    pressure_compensated_pump_flows, centrifugal_pump_curve, jet_pump_flows, sh_swash_plate_loads, porting_plate_flow
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
