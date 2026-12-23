@@ -11,8 +11,8 @@ function model = simscape_lib_fluid_systems_two_phase_pumps(output_folder, name)
 %   축: 각속도 원천 ω(t) = 150 + 60 sin(2πt) rad/s (s와 바닥 사이), 토크 센서 s -> r, 펌프 R = r, C = 바닥.
 %   Q2 용량 입력 D(t) = 4e-6 + 2e-6 sin(4πt) m^3/rad. Q3 (원심 펌프, 기본 해석 곡선)는 ω(t) = 185 + 60 sin(2πt) rad/s,
 %   조임 면적 1e-4 m^2다.
-% 추정 (PC 실행으로 확인 필요): 펌프 포트는 TL 펌프처럼 LConn [A B (D)], RConn [R C]다. 각속도 원천과 토크 센서는
-%   토크 원천처럼 LConn [R], RConn [신호, C]다. 블록 경로는 라이브러리에서 이름으로 찾는다. 틀리면 오류 문구에 포트 수가 남는다.
+% 포트 (R2026a에서 확인): 펌프는 IL 펌프처럼 LConn [(D) B], RConn [R C A]다. 각속도 원천과 토크 센서는
+%   각각 LConn [R], RConn [신호 C]와 LConn [R], RConn [C 신호]다. 블록 경로는 라이브러리에서 이름으로 찾는다. 틀리면 오류 문구에 포트 수가 남는다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: ṁ [kg/s], Φ [W] (n0 -> a), τ [N*m] (s -> r), p_a [Pa], u_a [J/kg], p_b [Pa], T_b [K], u_b [J/kg].
 
@@ -59,6 +59,7 @@ reservoir = [{'pressure_spec', 'foundation.enum.ReservoirPressureSpec2P.Specifie
 properties = two_phase_basic_models('P1');
 speed_bias = 150;
 restriction_area = 2e-5;
+top_port = 'L1';
 if strcmp(name, 'Q1')
     pump_name = 'Fixed-Displacement Pump (2P)';
     pump_inputs = {};
@@ -70,17 +71,18 @@ elseif strcmp(name, 'Q3')
 else
     pump_name = 'Variable-Displacement Pump (2P)';
     pump_inputs = {'u2'};
+    top_port = 'L2';
 end
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택, 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
 blocks = {
     {[MO 'Ideal Angular Velocity Source'], {}, {'s', 'g'}, {'L1', 'R2'}, {'u1'}, [], {}, {}}
     {[TR 'Mechanical Rotational Reference'], {}, {'g'}, {'X1'}, {}, [], {}, {}}
-    {[MS 'Ideal Torque Sensor'], {}, {'s', 'r'}, {'L1', 'R2'}, {}, 3, {'N*m'}, {}}
+    {[MS 'Ideal Torque Sensor'], {}, {'s', 'r'}, {'L1', 'R1'}, {}, 3, {'N*m'}, {}}
     {'fl_lib/Two-Phase Fluid/Utilities/Two-Phase Fluid Properties (2P)', properties.blocks{1}.params, {'n0'}, {'R1'}, {}, ...
         [], {}, {}}
     {[E 'Reservoir (2P)'], reservoir, {'n0'}, {'L1'}, {}, [], {}, {}}
     {[N 'Flow Rate Sensor (2P)'], {}, {'n0', 'a'}, {'L1', 'R1'}, {}, [1 2], {'kg/s', 'W'}, {}}
-    {library_block(pump_name), area('area'), {'a', 'b', 'r', 'g'}, {'L1', 'L2', 'R1', 'R2'}, pump_inputs, [], {}, {}}
+    {library_block(pump_name), area('area'), {'a', 'b', 'r', 'g'}, {'R3', top_port, 'R1', 'R2'}, pump_inputs, [], {}, {}}
     {[N 'Pressure, Temperature & Internal Energy Sensor (2P)'], {'internal_energy', 'true'}, {'a'}, {'L1'}, {}, [4 5], ...
         {'Pa', 'J/kg'}, {}}
     {[E 'Constant Volume Chamber (2P)'], [{'num_ports', 'foundation.enum.num_ports.one', 'volume', num(1e-4), ...
@@ -152,6 +154,7 @@ end
 
 function path = library_block(block_name)
 % Simscape Fluids 라이브러리에서 이름이 같은 블록의 경로를 찾는다.
+load_system('SimscapeFluids_lib');
 found = find_system('SimscapeFluids_lib', 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'Name', block_name);
 if isempty(found)
     error('SimscapeFluids_lib에 %s 블록이 없다.', block_name);
