@@ -6,12 +6,15 @@
 """
     FlowPort(name, catalog, faces; velocity=nothing, pressure=nothing, profile=:uniform)
 
-유체가 드나드는 면. 좌표축에 수직인 한 평면 위에 있어야 한다.
+유체가 드나드는 면. 한 평면 위에 있어야 한다.
 
 - `velocity`: 평균 유입 속도 (m/s, 안으로 들어오는 쪽이 양수). `profile`은 `:uniform` (고른 속도) 또는
   `:developed` (긴 관을 지나 완전히 발달한 속도).
 - `pressure`: 면의 압력 p/ρ (m²/s²). 유량은 풀이가 정한다. 둘 가운데 하나만 준다.
-- `axis`, `side`: 면의 바깥 법선 방향 (축 번호와 +1 또는 −1). `plane_m`: 면의 좌표. `lower`, `upper`: 면의 상자.
+- `time_factor`: 시간 t (s)의 함수. 속도나 압력에 곱한다 (`SineSignal`, `TableSignal`). 기본은 늘 1이다.
+- `axis`, `side`: 면이 좌표축에 수직이면 바깥 법선의 축 번호와 방향 (+1 또는 −1). 비스듬하면 축 번호가 0이다.
+- `frame`: 면의 접선 두 개와 바깥 법선. `center`: 면의 넓이 중심.
+- `plane_m`, `lower`, `upper`: 축에 수직인 면의 좌표와 상자. 비스듬하면 상자는 `center`에서 잰 `frame` 좌표다.
 """
 struct FlowPort
     name::String
@@ -19,6 +22,7 @@ struct FlowPort
     velocity::Union{Nothing, Float64}
     pressure::Union{Nothing, Float64}
     profile::Symbol
+    time_factor::Any
     axis::Int
     side::Int
     plane_m::Float64
@@ -26,9 +30,12 @@ struct FlowPort
     upper::NTuple{3, Float64}
     area_m2::Float64
     perimeter_m::Float64
+    center::NTuple{3, Float64}
+    frame::NTuple{3, NTuple{3, Float64}}
 end
 
-function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile::Symbol=:uniform)
+function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile::Symbol=:uniform,
+                  time_factor=ConstantSignal())
     if (velocity === nothing) == (pressure === nothing)
         throw(ArgumentError("port $(repr(name)) needs either a velocity or a pressure"))
     end
@@ -40,22 +47,42 @@ function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocit
     if first_face.kind != "plane"
         throw(ArgumentError("port $(repr(name)): face $(first_face.number) is not a plane"))
     end
-    axis = argmax(abs.(first_face.direction))
-    side = first_face.direction[axis] > 0 ? 1 : -1
+    normal = first_face.direction
     vertices = [catalog.vertices[vertex] for (triangle, face) in zip(catalog.triangles, catalog.triangle_face) if face in numbers for vertex in triangle]
     lower = reduce((a, b) -> min.(a, b), vertices)
     upper = reduce((a, b) -> max.(a, b), vertices)
     size_m = maximum(upper .- lower)
-    if any(number -> catalog.faces[number].kind != "plane" || catalog.faces[number].direction[axis] * side < 1 - 1e-6, numbers) ||
-       upper[axis] - lower[axis] > 1e-6 * size_m
-        throw(ArgumentError("port $(repr(name)): faces $(numbers) must lie in one plane normal to the x, y or z axis; rotate the model"))
-    end
     area = sum(catalog.faces[number].area_m2 for number in numbers)
+    center = ntuple(d -> sum(catalog.faces[number].area_m2 * catalog.faces[number].center[d] for number in numbers) / area, 3)
+    heights = [dot3(sub3(vertex, center), normal) for vertex in vertices]
+    if any(number -> catalog.faces[number].kind != "plane" || dot3(catalog.faces[number].direction, normal) < 1 - 1e-6, numbers) ||
+       maximum(heights) - minimum(heights) > 1e-6 * size_m
+        throw(ArgumentError("port $(repr(name)): faces $(numbers) must lie in one plane"))
+    end
+    axis = argmax(abs.(normal))
+    side = normal[axis] > 0 ? 1 : -1
+    plane_m = (lower[axis] + upper[axis]) / 2
+    frame = plane_frame(normal)
+    if abs(normal[axis]) < 1 - 1e-6
+        axis, side, plane_m = 0, 1, 0.0
+        places = [ntuple(d -> dot3(sub3(vertex, center), frame[d]), 3) for vertex in vertices]
+        lower = reduce((a, b) -> min.(a, b), places)
+        upper = reduce((a, b) -> max.(a, b), places)
+    end
     return FlowPort(name, numbers, velocity === nothing ? nothing : Float64(velocity), pressure === nothing ? nothing : Float64(pressure),
-                    profile, axis, side, (lower[axis] + upper[axis]) / 2, lower, upper, area, face_perimeter(catalog, numbers))
+                    profile, time_factor, axis, side, plane_m, lower, upper, area, face_perimeter(catalog, numbers), center, frame)
+end
+
+# 법선 n에 수직인 두 방향과 n
+function plane_frame(normal)
+    reference = ntuple(d -> d == argmin(abs.(normal)) ? 1.0 : 0.0, 3)
+    first_tangent = cross3(reference, normal)
+    first_tangent = scale3(first_tangent, 1 / norm3(first_tangent))
+    return (first_tangent, cross3(normal, first_tangent), (Float64(normal[1]), Float64(normal[2]), Float64(normal[3])))
 end
 
 is_inflow(port::FlowPort) = port.velocity !== nothing
+is_slanted(port::FlowPort) = port.axis == 0
 
 """
     hydraulic_diameter(port) -> Float64
@@ -121,7 +148,7 @@ wall_velocity(wall::SlidingWall, x) = add3(wall.velocity, cross3(wall.angular_ve
 
 형상 안쪽의 유체 영역. `wall_distance`는 벽까지의 거리다 (유체 쪽 양수). 포트 면은 벽이 아니다.
 포트 바깥으로는 포트의 단면이 그대로 이어진 것으로 본다. 그래서 격자가 포트 면에 맞지 않아도 되고,
-포트 면이 영역 끝이 아니어도 된다.
+포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트는 몇 칸만 잇는다.
 """
 struct FluidRegion
     shape::Shape
@@ -151,6 +178,13 @@ end
 # 포트 평면 바깥의 점을 포트 평면 바로 안쪽으로 옮긴다. `reach_m`은 단면 상자 둘레로 더 보는 폭이다.
 function inside_port_plane(region::FluidRegion, x, reach_m::Real)
     for port in region.ports
+        if is_slanted(port)
+            place = port_coordinates(port, x)
+            if -region.nudge_m < place[3] <= SLANTED_ZONE * reach_m && beside_port(port, place, reach_m)
+                return add3(x, scale3(port.frame[3], -place[3] - region.nudge_m))
+            end
+            continue
+        end
         if port.side * (x[port.axis] - port.plane_m) <= -region.nudge_m
             continue
         end
@@ -177,17 +211,23 @@ end
 
 # 벽 위 점의 속도. 가장 가까운 벽이 미끄러지는 벽이면 그 속도, 아니면 0.
 function wall_velocity(region::FluidRegion, x, reach_m::Real)
+    wall = nearest_sliding_wall(region, x, reach_m)
+    return wall === nothing ? (0.0, 0.0, 0.0) : wall_velocity(wall, inside_port_plane(region, x, reach_m))
+end
+
+# 점 x에서 가장 가까운 벽이 미끄러지는 벽이면 그 벽, 아니면 `nothing`
+function nearest_sliding_wall(region::FluidRegion, x, reach_m::Real)
     if isempty(region.walls)
-        return (0.0, 0.0, 0.0)
+        return nothing
     end
     point = inside_port_plane(region, x, reach_m)
     distance = NuriGeometry.surface_distance(region.wall_region.selected, point)
     for wall in region.walls
         if NuriGeometry.surface_distance(wall.region.selected, point) <= distance * (1 + 1e-9) + 1e-12
-            return wall_velocity(wall, point)
+            return wall
         end
     end
-    return (0.0, 0.0, 0.0)
+    return nothing
 end
 
 """
@@ -198,6 +238,7 @@ end
 - `aperture`: 속도 면마다 유체에 열린 넓이 비율 (0에서 1).
 - `faces[d]`: 유체가 지나는 d 방향 면 (영역 경계 면은 뺀다).
 - `open_neighbors[d]`: `faces[d]` 순서로, 이웃 6개 (−x, +x, −y, +y, −z, +z) 가운데 벽에 막히지 않은 것의 비트.
+- `distance`: 속도 면의 중심에서 벽까지의 거리 (m). 벽에서 먼 면은 어림값이다.
 - `friction[d]`: 막힌 이웃 쪽 벽 마찰 계수 Σ 1/θ (θ h는 벽까지의 거리). `friction_source[d]`: Σ u_벽/θ.
 """
 struct WallCuts
@@ -206,12 +247,15 @@ struct WallCuts
     open_neighbors::NTuple{3, Vector{UInt8}}
     friction::NTuple{3, Vector{Float64}}
     friction_source::NTuple{3, Vector{Float64}}
+    distance::Array{Float64, 4}
 end
 
 # 이보다 좁게 열린 면은 막는다. 아주 작은 칸에서 속도가 튀지 않게 한다.
 const SMALLEST_APERTURE = 0.05
 # 벽까지의 거리 θ (칸 크기의 비율)의 하한
 const SMALLEST_WALL_GAP = 0.01
+# 포트를 바깥으로 이을 때 단면 상자 둘레로 더 보는 칸 수
+const WALL_REACH_CELLS = 3
 
 """
     cut_walls(grid, region) -> WallCuts
@@ -221,7 +265,7 @@ const SMALLEST_WALL_GAP = 0.01
 """
 function cut_walls(grid::StaggeredGrid, region::FluidRegion)
     h = grid.h
-    reach_m = 3 * h
+    reach_m = WALL_REACH_CELLS * h
     distance = fill(-Inf, (array_size(grid)..., 3))
     all_cells = CartesianIndices(array_size(grid))
     block = 8
@@ -245,11 +289,15 @@ function cut_walls(grid::StaggeredGrid, region::FluidRegion)
         aperture[cell, d] = open_fraction(distance, cell, d, h)
     end
     lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m), (1, 2, 3))
-    return WallCuts(aperture, map(list -> list[1], lists), map(list -> list[2], lists), map(list -> list[3], lists), map(list -> list[4], lists))
+    return WallCuts(aperture, map(list -> list[1], lists), map(list -> list[2], lists), map(list -> list[3], lists), map(list -> list[4], lists), distance)
 end
 
 function near_port_plane(region::FluidRegion, x, margin_m::Real)
     return any(region.ports) do port
+        if is_slanted(port)
+            place = port_coordinates(port, x)
+            return -margin_m < place[3] < 2 * margin_m && beside_port(port, place, margin_m)
+        end
         port.side * (x[port.axis] - port.plane_m) > -margin_m &&
             all(d -> d == port.axis || port.lower[d] - margin_m <= x[d] <= port.upper[d] + margin_m, 1:3)
     end
@@ -326,6 +374,9 @@ function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture,
     return faces, open_neighbors, friction, friction_source
 end
 
+# 포트가 열린 칸 면. 축에 수직인 포트는 `PortOpening`, 비스듬한 포트는 `SlantedOpening` (`internal_slanted_port.jl`)이다.
+abstract type FlowOpening end
+
 """
     PortOpening
 
@@ -333,7 +384,7 @@ end
 `velocities`는 유입 속도 (축의 양의 방향이 양수, m/s; 압력 포트는 빈 목록)다.
 `boundary_pressure`는 영역 경계에 주는 압력 (m²/s²)이다. 포트 면의 평균 압력이 `port.pressure`가 되게 풀이가 고친다.
 """
-mutable struct PortOpening
+mutable struct PortOpening <: FlowOpening
     port::FlowPort
     faces::Vector{CartesianIndex{3}}
     inner_faces::Vector{Int}
@@ -351,7 +402,7 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
     region::FluidRegion
     cuts::WallCuts
-    openings::Vector{PortOpening}
+    openings::Vector{FlowOpening}
     body::@NamedTuple{fluid_fraction::Array{Float64, 4}}
     nu::Float64
     density::Float64
@@ -376,14 +427,23 @@ end
     internal_flow_grid(region, h) -> StaggeredGrid
 
 유체 영역의 상자를 두 칸 넘게 넓혀 덮는 격자. 칸 수는 다중격자에 맞게 8의 배수다.
-포트도 상자 밖으로 이어지므로 모든 포트가 영역 경계에 닿는다.
+축에 수직인 포트는 상자 밖으로 이어지므로 영역 경계에 닿는다. 비스듬한 포트를 이은 몇 칸은 상자에 넣는다.
 """
 function internal_flow_grid(region::FluidRegion, h::Real)
     box = bounding_box(region.shape)
-    dims = ntuple(3) do a
-        MULTIGRID_BLOCK * ceil(Int, ((box.hi[a] - box.lo[a]) / h + 4) / MULTIGRID_BLOCK)
+    lower, upper = box.lo, box.hi
+    for port in region.ports
+        if is_slanted(port)
+            for first_place in (port.lower[1], port.upper[1]), second_place in (port.lower[2], port.upper[2])
+                corner = port_point(port, (first_place, second_place, SLANTED_ZONE * WALL_REACH_CELLS * h))
+                lower, upper = min.(lower, corner), max.(upper, corner)
+            end
+        end
     end
-    origin = ntuple(a -> (box.lo[a] + box.hi[a] - dims[a] * h) / 2, 3)
+    dims = ntuple(3) do a
+        MULTIGRID_BLOCK * ceil(Int, ((upper[a] - lower[a]) / h + 4) / MULTIGRID_BLOCK)
+    end
+    origin = ntuple(a -> (lower[a] + upper[a] - dims[a] * h) / 2, 3)
     return StaggeredGrid(origin, h, dims)
 end
 
@@ -404,12 +464,18 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     grid = internal_flow_grid(region, Float64(h))
     check_port_paths(grid, region)
     cuts = cut_walls(grid, region)
-    openings = [port_opening(grid, region, cuts, port) for port in region.ports]
+    openings = FlowOpening[]
+    for port in region.ports
+        if is_slanted(port)
+            opening, cuts = slanted_opening(grid, region, cuts, port)
+            push!(openings, opening)
+        else
+            push!(openings, port_opening(grid, region, cuts, port))
+        end
+    end
     u = vector_field(grid)
     for opening in openings
-        for (face, velocity) in zip(opening.faces, opening.velocities)
-            u[face, opening.port.axis] = velocity
-        end
+        set_inflow!(u, opening, 0.0)
     end
     # 압력 포트가 닿은 경계만 압력을 정한다. 칸 중심에서 면까지 반 칸이므로 계수는 2배다.
     coefficient = copy(cuts.aperture)
@@ -417,8 +483,12 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     for axis in 1:3, side in (:lower, :upper)
         selectdim(selectdim(coefficient, 4, axis), axis, boundary_face_index(grid, axis, side)) .= 0.0
     end
+    anchors = Dict{CartesianIndex{3}, Float64}()
     for opening in openings
-        if is_inflow(opening.port)
+        if is_slanted(opening.port)
+            close_slanted_faces!(coefficient, anchors, opening, cuts)
+            continue
+        elseif is_inflow(opening.port)
             continue
         end
         push!(pressure_sides, (opening.port.axis, opening.port.side < 0 ? :lower : :upper))
@@ -426,7 +496,8 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
             coefficient[face, opening.port.axis] = 2 * cuts.aperture[face, opening.port.axis]
         end
     end
-    poisson = MultigridPoisson(grid, coefficient; fixed_pressure_sides=unique(pressure_sides))
+    poisson = MultigridPoisson(grid, coefficient; fixed_pressure_sides=unique(pressure_sides),
+                               anchors=sort!(collect(anchors); by=first))
     simulation = InternalFlowSimulation(grid, region, cuts, openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
         scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), poisson, 0.0, 0,
         Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0)
@@ -440,6 +511,10 @@ end
 # 포트에서 영역 경계까지 이은 길에 형상의 다른 부분이 있으면 풀 수 없다.
 function check_port_paths(grid::StaggeredGrid, region::FluidRegion)
     for port in region.ports
+        if is_slanted(port)
+            check_slanted_path(region, port, grid.h)
+            continue
+        end
         limit = port.side < 0 ? grid.origin[port.axis] : domain_upper(grid)[port.axis]
         samples = 9
         for first_index in 1:samples, second_index in 1:samples
@@ -488,7 +563,7 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
         scale = port.velocity * port.area_m2 / sum(weights .* open_area)
         velocities = -port.side * scale .* weights
     end
-    return PortOpening(port, faces, inner_faces, velocities, is_inflow(port) ? 0.0 : port.pressure)
+    return PortOpening(port, faces, inner_faces, velocities, is_inflow(port) ? 0.0 : port.pressure * port.time_factor(0.0))
 end
 
 """
@@ -524,25 +599,29 @@ end
 
 # 포트 바깥 유령 칸. 접선 속도는 유입면에서 0, 압력 포트에서 안쪽 값과 같다. 법선 속도는 바깥으로 그대로 잇는다.
 function fill_port_ghosts!(simulation::InternalFlowSimulation, u)
-    grid = simulation.grid
     for opening in simulation.openings
-        axis = opening.port.axis
-        side = opening.port.side < 0 ? :lower : :upper
-        sign = is_inflow(opening.port) ? -1.0 : 1.0
-        ghost_index = ghost_cell_index(grid, axis, side)
-        inner_index = adjacent_cell_index(grid, axis, side)
-        for face in opening.faces
-            if side == :lower
-                u[replace_index(face, axis, 1), axis] = u[face, axis]
+        fill_ghosts!(simulation.grid, opening, u)
+    end
+    return u
+end
+
+function fill_ghosts!(grid::StaggeredGrid, opening::PortOpening, u)
+    axis = opening.port.axis
+    side = opening.port.side < 0 ? :lower : :upper
+    sign = is_inflow(opening.port) ? -1.0 : 1.0
+    ghost_index = ghost_cell_index(grid, axis, side)
+    inner_index = adjacent_cell_index(grid, axis, side)
+    for face in opening.faces
+        if side == :lower
+            u[replace_index(face, axis, 1), axis] = u[face, axis]
+        end
+        for d in 1:3
+            if d == axis
+                continue
             end
-            for d in 1:3
-                if d == axis
-                    continue
-                end
-                # 칸의 두 접선 면을 모두 채운다.
-                for shift in (CartesianIndex(0, 0, 0), unit_offset(d))
-                    u[replace_index(face, axis, ghost_index) + shift, d] = sign * u[replace_index(face, axis, inner_index) + shift, d]
-                end
+            # 칸의 두 접선 면을 모두 채운다.
+            for shift in (CartesianIndex(0, 0, 0), unit_offset(d))
+                u[replace_index(face, axis, ghost_index) + shift, d] = sign * u[replace_index(face, axis, inner_index) + shift, d]
             end
         end
     end
@@ -618,15 +697,32 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real)
     end
     for opening in simulation.openings
         if is_inflow(opening.port)
-            continue
+            set_inflow!(result, opening, simulation.time + dt)
+        else
+            advance_port!(simulation, opening, result, dt)
         end
-        d = opening.port.axis
-        for (face, position) in zip(opening.faces, opening.inner_faces)
-            inner = cuts.faces[d][position]
-            force = open_acceleration(simulation.scheme, u, inner, d, h, nu, upper, cuts.open_neighbors[d][position]) +
-                    nu * cuts.friction_source[d][position] / h^2 - port_pressure_slope(opening, pressure, opening.boundary_pressure, face, h)
-            result[face, d] = (u[face, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)
-        end
+    end
+    return result
+end
+
+# 유입 면의 속도를 시각 `time`의 값으로 정한다.
+function set_inflow!(u, opening::PortOpening, time::Real)
+    factor = opening.port.time_factor(time)
+    for (face, velocity) in zip(opening.faces, opening.velocities)
+        u[face, opening.port.axis] = factor * velocity
+    end
+    return u
+end
+
+function advance_port!(simulation::InternalFlowSimulation, opening::PortOpening, result, dt::Real)
+    cuts, u, h, nu = simulation.cuts, simulation.u, simulation.grid.h, simulation.nu
+    d = opening.port.axis
+    for (face, position) in zip(opening.faces, opening.inner_faces)
+        inner = cuts.faces[d][position]
+        force = open_acceleration(simulation.scheme, u, inner, d, h, nu, array_size(simulation.grid), cuts.open_neighbors[d][position]) +
+                nu * cuts.friction_source[d][position] / h^2 -
+                port_pressure_slope(opening, simulation.pressure, opening.boundary_pressure, face, h)
+        result[face, d] = (u[face, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)
     end
     return result
 end
@@ -634,14 +730,18 @@ end
 # 한 단계에 고치는 포트 압력 차이의 비율
 const PORT_PRESSURE_RELAXATION = 0.2
 
-# 영역 경계는 포트 면보다 몇 칸 바깥이다. 그 사이의 마찰만큼 경계 압력을 옮겨 포트 면의 평균 압력을 맞춘다.
-function match_port_pressures!(simulation::InternalFlowSimulation)
+# 압력을 주는 면은 포트 면보다 몇 칸 바깥이다. 그 사이의 마찰만큼 그 압력을 옮겨 포트 면의 평균 압력을 맞춘다.
+# 정한 압력이 이번 단계에 바뀐 만큼은 (`dt`) 바로 더한다.
+function match_port_pressures!(simulation::InternalFlowSimulation, dt::Real)
     for opening in simulation.openings
         if is_inflow(opening.port)
             continue
         end
-        measured = section_pressure(simulation, opening.port.axis, opening.port.plane_m, opening.faces)
-        opening.boundary_pressure += PORT_PRESSURE_RELAXATION * (opening.port.pressure - measured)
+        port = opening.port
+        middle = simulation.time + dt / 2
+        wanted = port.pressure * port.time_factor(middle)
+        opening.boundary_pressure += PORT_PRESSURE_RELAXATION * (wanted - opening_pressure(simulation, opening)) +
+                                     port.pressure * (port.time_factor(middle + dt) - port.time_factor(middle))
     end
     return nothing
 end
@@ -687,11 +787,16 @@ function project_internal!(simulation::InternalFlowSimulation, u)
         if is_inflow(opening.port)
             continue
         end
-        for face in opening.faces
-            u[face, opening.port.axis] -= port_pressure_slope(opening, potential, 0.0, face, h)
-        end
+        correct_port!(simulation, opening, u)
     end
     fill_port_ghosts!(simulation, u)
+    return u
+end
+
+function correct_port!(simulation::InternalFlowSimulation, opening::PortOpening, u)
+    for face in opening.faces
+        u[face, opening.port.axis] -= port_pressure_slope(opening, simulation.potential, 0.0, face, simulation.grid.h)
+    end
     return u
 end
 
@@ -712,9 +817,14 @@ function step!(simulation::InternalFlowSimulation; dt::Real=stable_time_step(sim
     simulation.u .= simulation.u_next
     advance_stage!(simulation, simulation.u_next, dt)
     @. simulation.u = 0.5 * (simulation.u_start + simulation.u_next)
+    for opening in simulation.openings
+        if is_inflow(opening.port)
+            set_inflow!(simulation.u, opening, simulation.time + dt)
+        end
+    end
     project_internal!(simulation, simulation.u)
     simulation.pressure .+= simulation.potential .* (2 / dt)
-    match_port_pressures!(simulation)
+    match_port_pressures!(simulation, dt)
     simulation.time += dt
     simulation.steps += 1
     return simulation
@@ -733,11 +843,12 @@ function run_until_steady!(simulation::InternalFlowSimulation; end_time::Real, s
     residual = Inf
     snapshot = copy(simulation.u)
     snapshot_time = simulation.time
+    if any(opening -> !isa(opening.port.time_factor, ConstantSignal), simulation.openings)
+        throw(ArgumentError("a port changes with time, so the flow has no steady state; use run_internal_transient!"))
+    end
     while simulation.time < end_time * (1 - 1e-12)
         step!(simulation; dt=min(stable_time_step(simulation), end_time - simulation.time))
-        if !isfinite(simulation.u[simulation.cuts.faces[1][1], 1]) || maximum(abs, simulation.u) > 1e3 * U
-            throw(ErrorException("internal flow diverged at t = $(simulation.time) s; use a smaller cell size or cfl"))
-        end
+        check_divergence(simulation)
         if simulation.steps % check_every == 0
             residual = maximum(index -> abs(simulation.u[index] - snapshot[index]), eachindex(snapshot)) /
                        (simulation.time - snapshot_time) / rate_scale
@@ -754,13 +865,24 @@ function run_until_steady!(simulation::InternalFlowSimulation; end_time::Real, s
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
 end
 
+function check_divergence(simulation::InternalFlowSimulation)
+    largest = maximum(abs, simulation.u)
+    if !isfinite(largest) || largest > 1e3 * simulation.reference_velocity
+        throw(ErrorException("internal flow diverged at t = $(simulation.time) s; use a smaller cell size or cfl"))
+    end
+    return nothing
+end
+
 """
     port_flow_rate(simulation, number) -> Float64
 
 포트로 들어오는 부피 유량 (m³/s). 나가면 음수다.
 """
 function port_flow_rate(simulation::InternalFlowSimulation, number::Integer)
-    opening = simulation.openings[number]
+    return inward_flow_rate(simulation, simulation.openings[number])
+end
+
+function inward_flow_rate(simulation::InternalFlowSimulation, opening::PortOpening)
     axis = opening.port.axis
     total = sum(simulation.cuts.aperture[face, axis] * simulation.u[face, axis] for face in opening.faces)
     return -opening.port.side * total * simulation.grid.h^2
@@ -772,10 +894,11 @@ end
 포트 면 위 정압의 넓이 평균 (Pa). 압력은 칸 중심 값을 축 방향 1차식으로 잇는다.
 """
 function port_pressure(simulation::InternalFlowSimulation, number::Integer)
-    opening = simulation.openings[number]
-    port = opening.port
-    return simulation.density * section_pressure(simulation, port.axis, port.plane_m, opening.faces)
+    return simulation.density * opening_pressure(simulation, simulation.openings[number])
 end
+
+opening_pressure(simulation::InternalFlowSimulation, opening::PortOpening) =
+    section_pressure(simulation, opening.port.axis, opening.port.plane_m, opening.faces)
 
 # 축에 수직인 단면의 평균 압력 p/ρ. `faces`는 단면의 접선 칸 번호를 정한다.
 function section_pressure(simulation::InternalFlowSimulation, axis::Integer, coordinate::Real, faces)
@@ -799,8 +922,10 @@ end
 function max_divergence(simulation::InternalFlowSimulation)
     grid = simulation.grid
     aperture = simulation.cuts.aperture
+    active = simulation.poisson.levels[1].inverse_diagonal
     return maximum(interior_cells(grid)) do cell
-        abs(sum(aperture[cell + unit_offset(d), d] * simulation.u[cell + unit_offset(d), d] - aperture[cell, d] * simulation.u[cell, d]
+        # 압력을 풀지 않는 칸 (벽 속, 비스듬한 포트의 바깥)은 세지 않는다.
+        active[cell] == 0 ? 0.0 : abs(sum(aperture[cell + unit_offset(d), d] * simulation.u[cell + unit_offset(d), d] - aperture[cell, d] * simulation.u[cell, d]
                 for d in 1:3)) / grid.h
     end
 end

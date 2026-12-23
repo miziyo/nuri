@@ -76,6 +76,48 @@ end
         @test maximum(abs, velocity_at(simulation, (0.02, 0.0, 0.0))[2:3]) < 1e-3 * velocity
     end
 
+    @testset "시간의 함수" begin
+        sine = SineSignal(2.0, 0.5)
+        @test sine(0.125) ≈ 1.5
+        @test NuriFlow3D.factor_range(sine) == (0.5, 1.5)
+        table = TableSignal([0.0, 1.0, 3.0], [1.0, 2.0, 0.0])
+        @test table.([-1.0, 0.5, 2.0, 5.0]) ≈ [1.0, 1.5, 1.0, 0.0]
+        repeating = TableSignal([0.0, 1.0, 2.0], [0.0, 1.0, 0.0]; repeat=true)
+        @test repeating(2.5) ≈ 0.5
+        @test NuriFlow3D.signal_period(repeating) == 2.0
+        @test_throws ArgumentError TableSignal([0.0, 0.0], [1.0, 1.0])
+    end
+
+    @testset "비스듬한 포트와 벽의 힘" begin
+        # 축이 (1, 1, 0) 방향인 네모 관 (한 변 10 mm, 길이 20 mm)
+        side = 0.01
+        turn(p) = ((p[1] - p[2]) / sqrt(2), (p[1] + p[2]) / sqrt(2), p[3])
+        path = write_cube_stl(tempname() * ".stl", side)
+        text = replace(read(path, String), r"vertex (\S+) (\S+) (\S+)" => function (line)
+            x, y, z = parse.(Float64, split(line)[2:4])
+            "vertex " * join(turn((2 * x, y, z)), " ")
+        end)
+        write(path, text)
+        duct = boundary_faces(read_stl(path))
+        axis = (1 / sqrt(2), 1 / sqrt(2), 0.0)
+        port_face(sign) = findfirst(face -> sign * sum(face.direction .* axis) > 0.99, duct.faces)
+        velocity = 5e-4
+        ports = [FlowPort("in", duct, [port_face(-1)]; velocity=velocity, profile=:developed), FlowPort("out", duct, [port_face(1)]; pressure=0.0)]
+        @test all(NuriFlow3D.is_slanted, ports)
+        simulation = InternalFlowSimulation(FluidRegion(duct, ports), side / 10; nu=nu, density=density, reference_velocity=velocity, reference_length=side)
+        @test run_until_steady!(simulation; end_time=400.0).steady
+        flow_rate = velocity * side^2
+        @test port_flow_rate(simulation, 1) ≈ flow_rate rtol = 1e-6
+        @test port_flow_rate(simulation, 1) + port_flow_rate(simulation, 2) ≈ 0 atol = 1e-5 * flow_rate
+        # 네모 관의 압력 기울기: f Re = 56.91 (지름 = 한 변), Δp = f Re μ U L/(2 a²)
+        drop = 56.908 * density * nu * velocity * 2 * side / (2 * side^2)
+        @test port_pressure(simulation, 1) - port_pressure(simulation, 2) ≈ drop rtol = 0.03
+        force = wall_force(simulation, WallForceSampler(simulation))
+        @test sum(force.friction .* axis) ≈ drop * side^2 rtol = 0.03
+        @test NuriFlow3D.norm3(force.pressure) < 0.02 * drop * side^2
+        @test_throws ArgumentError WallForceSampler(simulation, [port_face(1)])
+    end
+
     @testset "미끄러지는 벽: 격자에 맞춘 풀이와 비교" begin
         side = 0.01
         velocity = 0.01
@@ -132,6 +174,24 @@ end
         NuriFlow3D.warn_turbulence!(log, 1.0, diameter, nu)
         @test "flow.reynolds_number" in [decision.name for decision in log.decisions]
 
+        # 되풀이하는 흐름: 마지막 한 주기의 통계와 CSV 기록
+        pulsating = case()
+        pulsating["port"][1]["time_profile"] = table("type" => "sine", "frequency_hz" => 5.0, "amplitude" => 0.5)
+        pulsating["time"] = table("end_time" => 0.4)
+        pulsating["report"] = table("forces" => [table("name" => "pipe", "center" => [0.02, 0.0, 0.0])])
+        pulsating["output"] = table("history" => tempname() * ".csv")
+        result = run_flow3d(pulsating)
+        report = Dict(result.report)
+        @test result.run_status.time ≈ 0.4
+        @test Dict(decision.name => decision.value for decision in result.decisions)["time.mode"] == "transient"
+        drop = "pressure_drop_high_to_low_Pa"
+        @test report["$(drop)_mean"] ≈ pressure_drop rtol = 0.02
+        @test report["$(drop)_max"] - report["$(drop)_min"] ≈ pressure_drop rtol = 0.05
+        lines = readlines(pulsating["output"]["history"])
+        @test startswith(lines[1], "time_s,high_flow_rate_m3_s,high_pressure_Pa")
+        @test length(lines) == result.run_status.steps + 1
+        @test abs(report["pipe_moment_x_N_m"]) < 1e-3 * abs(report["pipe_force_x_N"]) * diameter
+
         # 잘못 쓴 표는 오류를 낸다.
         function broken(change!)
             params = case()
@@ -140,7 +200,19 @@ end
         end
         for change! in (params -> params["domain"] = table("lower" => [0, 0, 0], "upper" => [1, 1, 1]),
                         params -> params["grid"]["type"] = "octree",
-                        params -> params["time"]["mode"] = "transient",
+                        params -> params["time"]["mode"] = "frequency",
+                        params -> params["port"][1]["time_profile"] = table("type" => "square"),
+                        params -> params["port"][1]["time_profile"] = table("type" => "sine", "frequency_hz" => 1.0),
+                        params -> params["port"][1]["time_profile"] = table("type" => "sine", "frequency_hz" => 0.0, "amplitude" => 1.0),
+                        params -> params["port"][1]["time_profile"] = table("type" => "table", "times" => [0.0, 1.0], "factors" => [1.0]),
+                        params -> params["port"][1]["time_profile"] = table("type" => "table", "times" => [0.0, 1.0], "factors" => [1.0, 2.0], "repeat" => true),
+                        params -> begin
+                            params["time"]["mode"] = "steady"
+                            params["port"][1]["time_profile"] = table("type" => "sine", "frequency_hz" => 1.0, "amplitude" => 0.1)
+                        end,
+                        params -> params["output"] = table("history" => "history.csv"),
+                        params -> params["report"]["forces"] = [table("name" => "f", "faces" => [2])],
+                        params -> params["report"]["forces"] = [table("name" => "f", "axis" => 1)],
                         params -> delete!(params, "geometry"),
                         params -> params["port"][1]["pressure"] = 0.0,
                         params -> params["port"][1]["type"] = "inlet",

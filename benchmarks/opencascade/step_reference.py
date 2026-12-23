@@ -1,14 +1,15 @@
-# STEP 가져오기 (작업 109)의 시험 파일과 기준값을 OpenCASCADE로 만든다.
+# STEP 가져오기 (작업 109, 118)의 시험 파일과 기준값을 OpenCASCADE로 만든다.
 # 실행: pip install cadquery-ocp==7.9.3.1.1 && python benchmarks/opencascade/step_reference.py <시험 자료 폴더> <기준값 파일> <예제 폴더>
 # 기준값 파일 한 줄: 이름 | 부피 (m³) | 점 (x y z, m)과 부호 거리 (m, 안 음수) 되풀이
 import math
 import random
+import re
 import sys
 
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
-                                BRepBuilderAPI_MakeWire, BRepBuilderAPI_NurbsConvert)
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
+                                BRepBuilderAPI_MakeWire, BRepBuilderAPI_NurbsConvert, BRepBuilderAPI_Transform)
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
@@ -23,7 +24,7 @@ from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Dir, gp_Dir2d, gp_Pnt, gp_Pnt2d, g
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller, STEPControl_Writer
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound
@@ -99,6 +100,47 @@ def assembly():
     return compound
 
 
+def bracket():
+    # 거울에 비추면 달라지는 부품: 한 모서리를 둥글린 상자에 비스듬한 구멍
+    base = box(0, 0, 0, 40, 25, 15)
+    maker = BRepFilletAPI_MakeFillet(base)
+    maker.Add(6, TopoDS.Edge_s(parts_of(base, TopAbs_EDGE)[0]))
+    return cut(maker.Shape(), cylinder(axes(28, 8, -10, 0.2, 0.1, 1), 4, 40))
+
+
+def mirrored(shape):
+    # 평면 x = 50 mm에 비춘다.
+    mirror = gp_Trsf()
+    mirror.SetMirror(gp_Ax2(gp_Pnt(50, 0, 0), gp_Dir(1, 0, 0)))
+    return BRepBuilderAPI_Transform(shape, mirror, True).Shape()
+
+
+def add_mirrored_copy(path):
+    # OpenCASCADE는 거울 배치를 쓰지 않으므로 MAPPED_ITEM을 손으로 붙인다: x → 100 − x
+    text = open(path).read()
+    representation, context = re.search(r"#(\d+) = ADVANCED_BREP_SHAPE_REPRESENTATION\('',\([^)]*\),#(\d+)\);", text).groups()
+    records = """#9001=CARTESIAN_POINT('',(0.,0.,0.)); #9002=DIRECTION('',(0.,0.,1.)); #9003=DIRECTION('',(1.,0.,0.));
+#9004=AXIS2_PLACEMENT_3D('',#9001,#9002,#9003); #9005=REPRESENTATION_MAP(#9004,#%s);
+#9006=CARTESIAN_POINT('',(100.,0.,0.)); #9007=DIRECTION('',(-1.,0.,0.)); #9008=DIRECTION('',(0.,1.,0.));
+#9009=CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',#9007,#9008,#9006,1.,#9002);
+#9010=MAPPED_ITEM('',#9005,#9004); #9011=MAPPED_ITEM('',#9005,#9009);
+#9012=SHAPE_REPRESENTATION('',(#9004,#9010,#9011),#%s);
+""" % (representation, context)
+    head, tail = text.rsplit("ENDSEC;", 1)
+    open(path, "w").write(head + records + "ENDSEC;" + tail)
+
+
+def separate_faces(shape):
+    # 면마다 꼭짓점과 모서리를 따로 가진 곡면 모음
+    compound = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(compound)
+    for index, face in enumerate(parts_of(shape, TopAbs_FACE)):
+        copied = BRepBuilderAPI_Copy(face).Shape()
+        builder.Add(compound, copied.Reversed() if index % 2 else copied)
+    return compound
+
+
 def write_step(path, shape, unit="MM", as_assembly=False):
     if not Interface_Static.SetCVal_s("write.step.unit", unit):
         raise RuntimeError("STEP unit was not set")
@@ -146,6 +188,19 @@ def main():
     for name, (shape, box_lo, box_hi, unit) in shapes.items():
         write_step(data_directory + "/" + name + ".step", shape, unit, name == "assembly")
         lines.append(reference_line(name, shape, box_lo, box_hi))
+    # 부품과 거울에 비춘 부품
+    write_step(data_directory + "/mirrored_pair.step", bracket())
+    add_mirrored_copy(data_directory + "/mirrored_pair.step")
+    pair = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(pair)
+    builder.Add(pair, bracket())
+    builder.Add(pair, mirrored(bracket()))
+    lines.append(reference_line("mirrored_pair", pair, (-5, -5, -5), (105, 30, 20), 24))
+    # 곡면만 있는 모형: 면이 모두 떨어져 있고 방향이 섞여 있다. 안에 빈 곳이 있다.
+    hollow = cut(bracket(), box(4, 10, 4, 10, 8, 6))
+    write_step(data_directory + "/loose_faces.step", separate_faces(hollow))
+    lines.append(reference_line("loose_faces", hollow, (-5, -5, -5), (45, 30, 20), 24))
     with open(reference_path, "w") as output:
         output.write("\n".join(lines) + "\n")
     # examples/heat3d/plate_hole.toml과 같은 판: 100×60×10 mm, 구멍 반지름 8 mm.
