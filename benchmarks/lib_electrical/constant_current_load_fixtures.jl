@@ -56,10 +56,11 @@ end
 function load_currents(voltages, current_A, faulted)
     deviations = voltages .- sum(voltages) / 3
     if faulted
-        return OPEN_S .* deviations
+        return OPEN_S .* voltages
     end
     line_voltage = norm(deviations)
-    return deviations .* (sqrt(3) * current_A / max(line_voltage, MINIMUM_V))
+    # Y 중성점은 접지다 (docs/problems/173 10번): 전류는 접지 기준 상 전압에 비례한다.
+    return voltages .* (sqrt(3) * current_A / max(line_voltage, MINIMUM_V))
 end
 
 function solve_nodes(source, current_A, faulted)
