@@ -137,6 +137,10 @@ function sequential_reference_outputs(name, times_s)
             target_V = (highs[m] ? HIGH_V : LOW_V) * divider
             values[m, column] = target_V + (starts[j][m] - target_V) * exp(-(t - edges[j]) / tau_s)
         end
+        if count == 2
+            # 312h: !Q는 이상 전압 clamp(V_OL + V_OH − v_Q, V_OL, V_OH)다 (Simscape, docs/problems/173).
+            values[2, column] = clamp(LOW_V + HIGH_V - values[1, column], LOW_V, HIGH_V)
+        end
     end
     return values
 end

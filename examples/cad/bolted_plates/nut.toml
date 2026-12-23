@@ -1,0 +1,18 @@
+# 조립품 예제 bolted_plates.toml의 너트. 나사산 대신 볼트와 0.05 mm 겹친다.
+
+[model]
+name = "nut"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "17 mm" }
+distance = "8 mm"
+
+[[feature]]
+id = "thread"
+type = "hole"
+face = "body.end"
+at = [[0, 0]]
+diameter = "9.9 mm"

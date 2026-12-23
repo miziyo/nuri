@@ -8,7 +8,7 @@
         main_leakage_H=0.0067, rotor_resistance_Ohm=3.708, rotor_leakage_H=0.005, magnetizing_H=0.1595,
         auxiliary_resistance_Ohm=6.426, auxiliary_leakage_H=0.0077, turns_ratio=1.1, start_resistance_Ohm=3,
         start_capacitance_F=1.8e-4, run_resistance_Ohm=9, run_capacitance_F=1.5e-5, switching_speed_fraction=0.8,
-        inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_speed_rad_s=0)
+        inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_speed_rad_s=0, zero_crossing_switch=true)
 
 Simscape Electrical Induction Machine (Single-Phase)다. 상태는 자속 ψ_qs, ψ_ds, ψ'_qr, ψ'_dr, (보조 가지 용량 전압 v_C),
 회전자 기계 각속도 ω_m. ω_r = p ω_m (p: 극쌍 수):
@@ -23,7 +23,9 @@ Simscape Electrical Induction Machine (Single-Phase)다. 상태는 자속 ψ_qs,
 - `:main_auxiliary`: 포트 (a1, a2, b1, b2, R, C). 두 권선 전압 v_qs = v_a1 − v_a2, v_ds = v_b1 − v_b2.
 - `:split_phase`, `:capacitor_start`, `:capacitor_start_run`: 포트 (a1, a2, R, C). 보조 권선은 직렬 가지
   (분상: 없음, 기동 용량: R_s + C_s)를 거쳐 주 권선과 병렬이다. ω_m이 동기 속도 2π f/p의 `switching_speed_fraction`
-  배를 넘으면 기동 가지가 끊긴다 (다시 붙지 않음): 분상·기동 용량은 i_ds = 0, 기동·운전 용량은 R_r + C_r 가지로
+  배를 넘으면 전환을 준비하고, 그 뒤 분상은 보조 권선 고정자 자속 ψ_ds가, 기동·운전 용량은 보조 전류 i_ds가
+  0을 지날 때 기동 가지가 끊긴다 (다시 붙지 않음; Simscape, docs/problems/173 29번). `zero_crossing_switch=false`면
+  예전처럼 속도가 문턱을 넘는 순간 끊긴다. 끊기면 분상·기동 용량은 i_ds = 0, 기동·운전 용량은 R_r + C_r 가지로
   바뀐다. 가지 식 v_ds = v_a1 − v_a2 − R_x i_ds − v_C, dv_C/dt = i_ds/C_x. 이 회로와 전환 규칙은 문서 그림에서 읽은
   가정이다 (PC 확인 대기).
 Per-unit 매개변수, 열 포트, pu 출력은 없다.
@@ -45,6 +47,7 @@ struct InductionMachineSinglePhase <: Component
     run_resistance_Ohm::Float64
     run_capacitance_F::Float64
     switching_speed_rad_s::Float64
+    zero_crossing_switch::Bool
     inertia_kg_m2::Float64
     damping_N_m_s_rad::Float64
     initial_states::Vector{Float64}
@@ -54,7 +57,7 @@ function InductionMachineSinglePhase(; winding_type=:split_phase, frequency_Hz=6
         main_leakage_H=0.0067, rotor_resistance_Ohm=3.708, rotor_leakage_H=0.005, magnetizing_H=0.1595,
         auxiliary_resistance_Ohm=6.426, auxiliary_leakage_H=0.0077, turns_ratio=1.1, start_resistance_Ohm=3,
         start_capacitance_F=1.8e-4, run_resistance_Ohm=9, run_capacitance_F=1.5e-5, switching_speed_fraction=0.8,
-        inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_speed_rad_s=0)
+        inertia_kg_m2=0.01, damping_N_m_s_rad=0, initial_speed_rad_s=0, zero_crossing_switch=true)
     if winding_type ∉ (:split_phase, :capacitor_start, :capacitor_start_run, :main_auxiliary)
         throw(ArgumentError("winding_type must be :split_phase, :capacitor_start, :capacitor_start_run or :main_auxiliary"))
     end
@@ -81,7 +84,7 @@ function InductionMachineSinglePhase(; winding_type=:split_phase, frequency_Hz=6
         ee_nonnegative_parameter(run_resistance_Ohm, :run_resistance_Ohm),
         ee_positive_parameter(run_capacitance_F, :run_capacitance_F),
         ee_positive_parameter(switching_speed_fraction, :switching_speed_fraction) * synchronous_rad_s,
-        ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad,
+        Bool(zero_crossing_switch), ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2), ee_nonnegative_parameter(damping_N_m_s_rad,
             :damping_N_m_s_rad), states)
 end
 
@@ -105,27 +108,35 @@ ee_single_phase_speed_state(component::InductionMachineSinglePhase) = component_
 momentum_states(component::InductionMachineSinglePhase) = (ee_single_phase_speed_state(component),)
 has_state_dependent_coefficients(::InductionMachineSinglePhase) = true
 
-# 기동 가지 전환: 모드 0 = 기동, 1 = 끊긴 뒤. 보조 권선을 따로 쓰는 형식은 전환이 없다.
-component_guards(component::InductionMachineSinglePhase) = ee_single_phase_auxiliary_ports(component) ? 0 : 1
-guard_directions(component::InductionMachineSinglePhase) = ee_single_phase_auxiliary_ports(component) ? () : (1,)
-next_mode(::InductionMachineSinglePhase, mode, guard) = 1
+# 기동 가지 전환: 모드 0 = 기동, 1 = 끊긴 뒤, 2·3 = 속도 문턱을 넘어 0 지남을 기다리는 기동 (전환 시각의 기다리는 값이
+# 2는 0 이상, 3은 음수). 감시 함수 1은 속도 문턱, 2는 기다리는 값이 0을 지나는 것이다 (모두 상승 방향: 양수면 바뀐다).
+# 보조 권선을 따로 쓰는 형식은 전환이 없다.
+component_guards(component::InductionMachineSinglePhase) = ee_single_phase_auxiliary_ports(component) ? 0 : 2
+guard_directions(component::InductionMachineSinglePhase) = ee_single_phase_auxiliary_ports(component) ? () : (1, 1)
+
+function next_mode(component::InductionMachineSinglePhase, mode, guard, view, point)
+    if mode == 0 && guard == 1 && component.zero_crossing_switch
+        return ee_single_phase_waiting_value(component, view, point, mode) >= 0 ? 2 : 3
+    end
+    return 1
+end
+
+# 0 지남을 기다리는 값: 분상은 ψ_ds, 기동·운전 용량은 i_ds.
+@inline function ee_single_phase_waiting_value(component::InductionMachineSinglePhase, view, point, mode)
+    if component.winding_type == :split_phase
+        return state(point, view, 2)
+    end
+    return ee_single_phase_currents(component, view, point, mode)[3]
+end
 
 @inline function guards!(values, component::InductionMachineSinglePhase, view, point, mode)
     if !ee_single_phase_auxiliary_ports(component)
         speed_rad_s = state(point, view, ee_single_phase_speed_state(component))
-        values[view.guards[1]] = speed_rad_s - component.switching_speed_rad_s
+        values[view.guards[1]] = mode == 0 ? speed_rad_s - component.switching_speed_rad_s : -1.0
+        waiting = mode == 2 || mode == 3 ? ee_single_phase_waiting_value(component, view, point, mode) : 0.0
+        values[view.guards[2]] = mode == 2 ? -waiting : mode == 3 ? waiting : -1.0
     end
     return nothing
-end
-
-function settled_mode(component::InductionMachineSinglePhase, view, point, mode)
-    if ee_single_phase_auxiliary_ports(component)
-        return 0
-    end
-    if mode == 1 || state(point, view, ee_single_phase_speed_state(component)) > component.switching_speed_rad_s
-        return 1
-    end
-    return 0
 end
 
 # 보조 권선이 끊겼는지 (분상·기동 용량, 모드 1).

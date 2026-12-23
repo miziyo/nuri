@@ -1,7 +1,7 @@
 # 중앙 BDF·NDF 적분기는 매크로 구간 사이에 과거 상태와 분해를 이어서 쓴다.
 
 import NuriODE
-using NuriODE: BDF, NDF
+using NuriODE: BDF, NDF, before_crossing
 
 function simulation_integrator(method::Union{BDF, NDF}, rhs, x, times)
     pattern = system_jacobian_pattern(rhs.system, rhs.groups, rhs.ranges, rhs.input_sources)

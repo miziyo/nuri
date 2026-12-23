@@ -198,19 +198,46 @@ function sketch_records(model)
     end
 end
 
-# 모델이 가져오는 STEP의 경로. 프로젝트 폴더 밖의 것은 뺀다. 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
+# 모델이 가져오는 STEP이나 조립품의 부품 파일 (부품이 가져오는 STEP까지)의 경로. 프로젝트 폴더 밖의 것은 뺀다.
+# 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
 function imported_paths(project::Project, text)
-    return filter(input_files(TOML.parse(text))) do path
-        try
-            project_path(project, path)
-            return true
-        catch exception
-            if !isa(exception, OperationError)
-                rethrow()
+    if !is_assembly_text(text)
+        return filter(path -> inside_path(project, path) !== nothing, input_files(TOML.parse(text)))
+    end
+    found = String[]
+    for part in tables_named(text, "part")
+        file = get(part, "file", nothing)
+        full = file isa AbstractString ? inside_path(project, file) : nothing
+        if full === nothing
+            continue
+        end
+        push!(found, file)
+        if lowercase(splitext(full)[2]) == ".toml" && isfile(full)
+            part_text = read_case_text(full)
+            if is_model_text(part_text)
+                append!(found, imported_paths(project, part_text))
             end
-            return false
         end
     end
+    return unique!(found)
+end
+
+# 프로젝트 폴더 안의 경로. 밖이면 nothing.
+function inside_path(project::Project, path)
+    try
+        return project_path(project, path)
+    catch exception
+        if !isa(exception, OperationError)
+            rethrow()
+        end
+        return nothing
+    end
+end
+
+# [[name]] 표의 목록. 검사하지 않은 글이므로 표가 아닌 것은 뺀다.
+function tables_named(text, name)
+    listed = get(TOML.parse(text), name, [])
+    return listed isa AbstractVector ? filter(entry -> entry isa AbstractDict, listed) : []
 end
 
 # 모델 옆의 STEP과 그 상태. 모델이나 가져온 STEP이 더 새것이면 "old"다. 고친 시각만 보므로, 복사하거나 내려받은 파일은 "old"로 나올 수 있다.
@@ -252,9 +279,12 @@ function parameter_set(project::Project, input)
 end
 
 # 작업의 번호 (1부터). 없으면 nothing.
-function feature_number(text, id)
-    features = get(TOML.parse(text), "feature", Any[])
-    return findfirst(feature -> feature isa AbstractDict && get(feature, "id", nothing) == id, features)
+feature_number(text, id) = table_number(text, "feature", id)
+
+# [[name]] 표 가운데 그 id의 번호 (1부터). 없으면 nothing.
+function table_number(text, name, id)
+    entries = get(TOML.parse(text), name, Any[])
+    return findfirst(entry -> entry isa AbstractDict && get(entry, "id", nothing) == id, entries)
 end
 
 function feature_set(project::Project, input)
@@ -377,21 +407,33 @@ end
 
 function model_build(project::Project, input)
     full, text = model_text(project, input["path"])
+    output = build_output(project, full, input)
+    build = with_model_errors(() -> NuriCAD.build_model(full; step_path=output, find_file=imported_file(project)))
+    return push!(build_record(project, output, text, build), "warnings" => build.warnings)
+end
+
+# 만들 STEP의 경로. 적지 않으면 파일 옆의 같은 이름이다.
+function build_output(project::Project, full, input)
     output = project_path(project, get(input, "output", splitext(shown_path(project, full))[1] * ".step"))
     if lowercase(splitext(output)[2]) ∉ (".step", ".stp")
         throw(OperationError("invalid_path", "만들 파일의 이름은 .step으로 끝납니다"; where="output"))
     end
-    build = with_model_errors(() -> NuriCAD.build_model(full; step_path=output, find_file=imported_file(project)))
-    return record("path" => shown_path(project, output), "model_revision" => revision_of(text), "volume_mm3" => build.volume_mm3,
-                  "size_mm" => build.upper_mm .- build.lower_mm, "lower_mm" => build.lower_mm, "upper_mm" => build.upper_mm,
-                  "face_count" => length(build.faces),
-                  "faces" => [record("number" => number, "name" => face.name, "area_mm2" => face.area_mm2, "center_mm" => face.center_mm)
-                              for (number, face) in enumerate(build.faces)],
-                  "warnings" => build.warnings)
+    return output
 end
+
+# 만든 STEP의 크기와 면. 모델과 조립품이 함께 쓴다.
+build_record(project::Project, output, text, build) =
+    record("path" => shown_path(project, output), "model_revision" => revision_of(text), "volume_mm3" => build.volume_mm3,
+           "size_mm" => build.upper_mm .- build.lower_mm, "lower_mm" => build.lower_mm, "upper_mm" => build.upper_mm,
+           "face_count" => length(build.faces),
+           "faces" => [record("number" => number, "name" => face.name, "area_mm2" => face.area_mm2, "center_mm" => face.center_mm)
+                       for (number, face) in enumerate(build.faces)])
 
 # 모델이 입체를 만드는지. 읽지 못하는 파일이면 앞에 만든 형상을 보이도록 true다.
 function makes_shape(text)
+    if is_assembly_text(text)
+        return !isempty(tables_named(text, "part"))
+    end
     try
         return NuriCAD.has_shape(NuriCAD.model_from_text(text))
     catch exception

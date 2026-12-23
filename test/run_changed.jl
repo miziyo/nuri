@@ -13,6 +13,8 @@
 # 3. 패키지 `test/`의 파일이 바뀌면 그 파일만 돈다 (`runtests.jl`이면 패키지 전체).
 # 4. 바뀐 `bench_*.jl`과, 바뀐 고정값 파일 (`*_fixtures.jl`)을 쓰는 `bench_*.jl`을 돈다.
 # 5. 정리 규칙 검사 (`test/cleanup.jl`)는 늘 돈다.
+# 6. NuriNetwork `src/`의 파일 (작업 폴더와 새 파일 포함)이 바뀌면 NuriDiagram의 블록 목록 시험 (`catalog_tests.jl`)도 돈다.
+#    블록 목록은 케이스 파일 등록 (`register_network_component!`)과 생성자 키워드에서 만들어지기 때문이다.
 
 using Test
 
@@ -107,6 +109,10 @@ function select_runs(files::Vector{String}, added::Set{String})
                 push!(changed_fixtures, parts[end])
             end
         end
+    end
+    # 블록 등록과 생성자 키워드는 NuriDiagram 블록 목록이 된다.
+    if any(path -> startswith(path, "packages/NuriNetwork/src/"), files)
+        push!(get!(test_files, "NuriDiagram", Set{String}()), "catalog_tests.jl")
     end
     # 바뀐 고정값 파일을 include하는 벤치마크도 돈다.
     for (directory, _, names) in walkdir(joinpath(ROOT, "benchmarks"))

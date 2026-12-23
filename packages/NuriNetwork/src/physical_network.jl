@@ -108,6 +108,7 @@ function network_layout(network::PhysicalNetwork)
     views = LocalView[]
     initial = Float64[]
     directions = Int[]
+    rest_directions = Int[]
     owners = Int[]
     modes = Int[]
     internal_end = length(network.nodes)
@@ -126,6 +127,7 @@ function network_layout(network::PhysicalNetwork)
         port_displacements = [displacements[node + 1] for node in nodes]
         append!(initial, initial_states(component, port_displacements))
         append!(directions, guard_directions(component))
+        append!(rest_directions, crosses_from_rest(component) ? guard_directions(component) : fill(0, length(guards)))
         append!(owners, fill(i, length(guards)))
         push!(modes, initial_mode(component, port_displacements))
         internal_end = last(internals)
@@ -134,5 +136,5 @@ function network_layout(network::PhysicalNetwork)
         output_end = last(outputs)
         guard_end = last(guards)
     end
-    return (; views, initial, directions, owners, modes, internal_end, input_end, output_end)
+    return (; views, initial, directions, rest_directions, owners, modes, internal_end, input_end, output_end)
 end

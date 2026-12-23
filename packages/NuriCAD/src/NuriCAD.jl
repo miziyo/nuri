@@ -2,8 +2,8 @@
 # 형상 만들기: 치수와 만드는 순서를 적은 모델 파일을 읽고, 형상 엔진 (지금은 OpenCASCADE)으로 STEP을 만들고, 결과를 검사한다.
 module NuriCAD
 
-using NuriGeometry: boundary_faces, enclosed_volume, read_step_model, step_shape
-using LinearAlgebra: I, norm, nullspace, rank, svd
+using NuriGeometry: BoundaryFace, StepModel, boundary_faces, bounding_box, enclosed_volume, read_step_model, step_shape
+using LinearAlgebra: I, cross, dot, norm, nullspace, rank, svd, tr
 import TOML
 
 export ModelError, Quantity, evaluate_expression, evaluate_parameters
@@ -15,6 +15,9 @@ export face_axes
 export has_shape, active_features, feature_users, sketch_curves
 export AbstractShapeEngine, OpenCascade, find_cad_python, run_engine
 export ModelFace, ModelBuild, build_model
+export MateType, mate_types, AssemblyPart, Mate, CadAssembly, read_assembly, assembly_from_text
+export MateFace, MatePart, MateEquation, PartPose, solve_mates
+export PlacedPart, AssemblyPlan, AssemblyBuild, PartOverlap, place_parts, build_assembly
 
 include("model_error.jl")
 include("expressions.jl")
@@ -25,8 +28,12 @@ include("sketch_table.jl")
 include("sketch_solver.jl")
 include("sketch_profile.jl")
 include("face_axes.jl")
+include("assembly_file.jl")
+include("mate_solver.jl")
 include("shape_engine.jl")
+include("place_parts.jl")
 include("open_cascade.jl")
 include("build_model.jl")
+include("build_assembly.jl")
 
 end
