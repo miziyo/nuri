@@ -15,12 +15,22 @@ function shape_mesh(project::Project, input)
         ["" => Dict{String, Any}("step" => shown)]
     elseif extension == ".stl"
         ["" => Dict{String, Any}("stl" => shown, "stl_scale" => get(input, "stl_scale", 1.0))]
+    elseif extension == ".toml" && NuriOperations.is_model_text(file_text(full))
+        return model_mesh(project, full)
     elseif extension == ".toml"
         NuriOperations.case_shape_tables(project, full)
     else
         throw(OperationError("invalid_path", ".step, .stp, .stl, .toml 파일만 볼 수 있습니다"; where=path))
     end
     return record("path" => shown, "shapes" => [stored_mesh(project, name, table) for (name, table) in tables])
+end
+
+# CAD 모델 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았으면 형상이 없다.
+function model_mesh(project::Project, full)
+    step = splitext(NuriOperations.shown_path(project, full))[1] * ".step"
+    is_built = isfile(NuriOperations.project_path(project, step))
+    shapes = is_built ? [stored_mesh(project, "", Dict{String, Any}("step" => step))] : JsonRecord[]
+    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step, "shapes" => shapes)
 end
 
 function stored_mesh(project::Project, name, table)

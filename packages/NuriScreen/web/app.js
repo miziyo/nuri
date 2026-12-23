@@ -4,6 +4,7 @@
 import { call, watch } from './operations.js';
 import { make } from './dom.js';
 import { Layout } from './layout.js';
+import { ModelFile } from './model.js';
 import { View3D } from './view3d.js';
 
 const byId = (id) => document.getElementById(id);
@@ -15,6 +16,7 @@ class App extends EventTarget {
     this.opensDefaultLook = new URLSearchParams(location.search).get('look') === 'default';
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
+    this.model = new ModelFile(this); // 연 CAD 모델
   }
 
   on(name, handler) { this.addEventListener(name, (event) => handler(event.detail)); }
@@ -47,19 +49,21 @@ class App extends EventTarget {
         return { mesh: { ...mesh, index }, buffer: await reply.arrayBuffer() };
       }));
       if (turn !== this.opening) return;
+      const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
-      this.view.setShapes(parts, keepCamera);
+      this.view.setShapes(parts, keepsView);
       this.select(keepCamera ? this.selected.filter((face) => this.face(face)) : []);
       const notes = shape.shapes.map((mesh) => mesh.faces_note).filter(Boolean);
-      this.message(parts.length ? '' : notes.join('\n'));
+      this.message(parts.length ? '' : shape.is_model ? '형상을 아직 만들지 않았습니다.' : notes.join('\n'));
       byId('file-title').textContent = document.title = path.split('/').at(-1);
       const address = new URL(location);
       address.searchParams.set('file', path);
       history.replaceState(null, '', address);
       this.stopShapeWatch?.();
-      const files = [...new Set([path, ...shape.shapes.flatMap((mesh) => mesh.files)])];
+      const files = [...new Set([path, ...(shape.step ? [shape.step] : []), ...shape.shapes.flatMap((mesh) => mesh.files)])];
       this.stopShapeWatch = watch(files, () => this.open(path, true));
       this.tell('shape');
+      await this.model.follow(shape.is_model ? path : null);
       if (parts.length && notes.length) this.notice(notes.join(' '));
     } catch (error) {
       if (turn !== this.opening) return;
@@ -161,7 +165,7 @@ class App extends EventTarget {
     const { panels, view } = this.look.layout, tools = byId('tools');
     const button = (text, onclick, pressed) => make('button', { type: 'button', textContent: text, onclick, 'aria-pressed': pressed });
     const toggle = (text, name) => button(text, () => this.editLook({ layout: { view: { [name]: !view[name] } } }), String(view[name]));
-    const hidden = Object.entries(panels).filter(([name, panel]) => panel.hidden && name !== 'look');
+    const hidden = Object.entries(panels).filter(([name, panel]) => panel.hidden && name !== 'look' && !this.layout.absent.has(name));
     tools.replaceChildren(
       button('맞추기', () => this.view.fit()),
       ...[['비스듬히', 'corner'], ['앞', 'front'], ['오른쪽', 'right'], ['위', 'top']].map(([text, name]) => button(text, () => this.view.look(name))),
@@ -183,6 +187,7 @@ class App extends EventTarget {
       panel.show(this.layout.add(name), this);
     }));
     this.showLook(look);
+    this.model.showPanels();
     if (this.opensDefaultLook) {
       this.notice('처음 모양으로 열었습니다. 바꾼 모양은 그대로 남아 있습니다.', false,
         make('button', { type: 'button', textContent: '내 모양으로 열기', onclick: () => this.leaveDefaultLook() }),
