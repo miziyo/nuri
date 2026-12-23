@@ -20,11 +20,20 @@
 - 다른 브라우저 시험 10개 통과: history, model, sketch, tutorial, screen, features, conditions, results, model_analysis, inner_space. 이 작업에서는 diagram, heat, flow, vibration을 돌리지 않았다.
 - NuriScreen과 NuriOperations의 시험, `test/cleanup.jl` 통과.
 
-## 문제와 원인
+## 명세와 다른 점
+
+없음.
+
+## 겪은 문제
 
 | 문제 | 원인 | 해결 방법 | 상태 |
 |---|---|---|---|
 | 맞춘 바로 뒤에 누른 면이 골라지지 않는다 | STEP을 다 만든 뒤에 고르기를 지워서, 그동안 누른 면도 지워졌다 | 조작을 부르기 전에 지운다 | 해결 |
+| 관을 고친 뒤 속 공간 모델을 열어도 새로 만들지 않는다 (`inner_space_check.js` 실패) | 코드를 `built_file.js`로 옮길 때 그사이 main에 들어온 네 줄을 빠뜨렸다 | 네 줄을 되살리고, main의 `model.js`와 줄마다 비교했다 | 해결 |
+
+## 질문
+
+없음.
 
 ## 남은 일
 
