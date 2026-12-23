@@ -98,7 +98,7 @@ function faceBoxes({ origin_m: origin, faces }, { positions, vertex_face: owners
 }
 
 export class View3D {
-  // events: pick(face 또는 null, 마우스 사건), hover(face 또는 null)
+  // events: pick(face 또는 null, 마우스 사건, 보기 안의 자리 [x, y]), hover(face 또는 null)
   constructor(container, events = {}) {
     this.container = container;
     this.events = events;
@@ -336,12 +336,12 @@ export class View3D {
   }
 
   // labels: [{ point: [x, y, z] (m), text, direction: 평면의 바깥 방향, arrow: 힘의 방향 (단위 벡터), color: CSS 이름 }]. 뒤의 셋은 있을 때만 적는다.
-  // 뒤를 보는 평면의 이름표는 흐리게 보인다. 화살표는 미는 힘이면 바깥에서 면으로, 당기는 힘이면 면에서 바깥으로 그린다. text가 비면 화살표만 그린다. move (변위, m)가 있으면 변형과 함께 움직인다.
+  // 뒤를 보는 평면의 이름표는 흐리게 보인다. 화살표는 미는 힘이면 바깥에서 면으로, 당기는 힘이면 면에서 바깥으로 그린다. text가 비면 화살표만 그린다. move (변위, m)가 있으면 변형과 함께 움직인다. isPin이면 점을 찍고 글은 그 위에 둔다.
   setLabels(labels) {
     this.labels.forEach((label) => [label.element, label.line].forEach((element) => element?.remove()));
     this.labels = labels.map((label) => {
       const element = document.createElement('div');
-      element.className = 'label';
+      element.className = label.isPin ? 'label pin' : 'label';
       element.textContent = label.text;
       this.container.append(element);
       let line;
@@ -443,7 +443,7 @@ export class View3D {
 
   placeLabels() {
     const { right, up, back } = this.axesNow;
-    for (const { point, element, direction, arrow, line, text, move } of this.labels) {
+    for (const { point, element, direction, arrow, line, text, move, isPin } of this.labels) {
       const isBehind = Boolean(direction) && dot(direction, back) < 0;
       element.classList.toggle('behind', isBehind);
       let [x, y] = this.project(move ? point.map((value, axis) => value + move[axis] * (this.result?.swell ?? 0)) : point);
@@ -460,7 +460,7 @@ export class View3D {
         const far = pushes ? tail : tip, beyond = pushes ? -14 : 14;
         [x, y] = [far[0] + across / length * beyond, far[1] + down / length * beyond];
       }
-      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${isPin ? 'calc(-100% - 9px)' : '-50%'})`;
     }
   }
 
@@ -615,7 +615,7 @@ export class View3D {
         this.flat?.release(at(event));
       }
       if (isClick && this.flat) this.flat.click(at(event), event);
-      else if (isClick) this.events.pick?.(this.faceAt(...at(event)), event);
+      else if (isClick) this.events.pick?.(this.faceAt(...at(event)), event, at(event));
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);

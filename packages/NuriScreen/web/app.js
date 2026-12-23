@@ -305,7 +305,7 @@ class App extends EventTarget {
   }
 
   async start() {
-    const pick = (face, event) => { if (this.guide.pick(face, event)) return; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces || this.assembly.isSecond(face)); else if (!event.shiftKey) this.select([]); };
+    const pick = (face, event, place) => { if (this.guide.pick(face, event)) return; if (this.result.pick(place)) return face && !this.result.isSection ? this.select([face]) : null; if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces || this.assembly.isSecond(face)); else if (!event.shiftKey) this.select([]); };
     this.messageBox = make('p', { className: 'message' });
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
     this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
