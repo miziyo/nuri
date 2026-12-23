@@ -91,6 +91,7 @@
 | 141 | MCP 서버와 에이전트 설정 파일 (2026-12-23) | NuriOperations | Claude Code, Codex, agy가 PC에서 저장소를 읽지 않고 구멍 뚫린 STEP 판의 최대 응력 324.69 MPa를 얻음. 서버는 약 4 s에 켜짐 |
 | 150 | CAD 만들기: 모델 파일, 돌출, 구멍, 둥글기, 모따기, 면 이름 (2026-12-23) | NuriCAD (새 패키지), NuriOperations | 부품 5개의 부피가 손 계산과 1e-15 안. 치수를 100번 바꾼 브래킷의 면 이름이 모두 맞는 자리에 있음 |
 | 151 | CAD 만들기: 회전, 껍질, 되풀이, 거울 (2026-12-23) | NuriCAD | 풀리와 상자의 부피가 손 계산과 1e-15 안. 구멍 수와 치수를 바꾼 풀리 30개의 구멍 이름이 모두 맞는 자리에 있음 |
+| 152 | CAD 화면: 치수와 작업 고치기, 면을 눌러 작업 더하기 (2026-12-23) | NuriScreen, NuriOperations, NuriCAD | 새 부품 만들기, 치수 고치기, 면을 눌러 구멍과 둥글기 넣기, 되돌리기를 브라우저 시험 14가지로 확인 (부피는 손 계산과 1e-9 안) |
 | 160 | 해석 화면 1단계: 형상을 3D로 보고 면을 고른다. 배치, 색, 글자를 사용자와 에이전트가 바꾼다. 결과 뷰어 `viewer/` 병합 (2026-12-23) | NuriScreen (새 패키지), viewer | Julia 시험 395개, 브라우저 시험 14가지 통과. 화면 파일 69 KB, 켜는 시간 2.4초 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -359,16 +360,16 @@
 - 기본 도형 (상자, 원기둥)만 있는 케이스는 아직 그리지 못한다. 면 번호가 없기 때문이다.
 - 조작은 `:default` 스레드에서 돈다. 스레드가 하나면 오래 걸리는 조작이 다른 조작을 막는다. 45초 안에 끝내지 못하는 일은 따로 켠 프로세스로 돌린다.
 
-#### CAD 만들기 이어서 하기 (작업 151 다음, 2026-12-23)
+#### CAD 만들기 이어서 하기 (작업 152 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
 다음 작업 (이 순서를 추천한다):
 
 1. **그림 (`model_image`).** 에이전트가 만든 형상을 눈으로 확인하게 한다. 해석 화면의 3D 보기나 결과 그림 (`result_image`)과 같은 그리기 코드를 쓴다. MCP 서버가 들어온 뒤, Claude Code, Codex, agy가 각각 글로 된 설명만 보고 브래킷을 만들고 해석하는지 본다.
-2. **화면.** 해석 화면의 3D 보기에 작업 목록, 치수 칸, 면을 눌러 구멍과 둥글기 넣기, 스케치를 더한다. 스케치의 구속 조건 (평행, 같은 길이, 접함) 풀이는 Julia로 직접 만들고 planegcs와 비교한다.
+2. **마우스로 그리는 스케치.** 지금 화면은 윤곽을 숫자로 적는다. 면이나 평면 위에 선과 원을 그리게 한다. 작업의 차례를 바꾸거나 가운데에 끼우는 것도 없다. 스케치의 구속 조건 (평행, 같은 길이, 접함) 풀이는 Julia로 직접 만들고 planegcs와 비교한다.
 3. **작업 더하기.** 가져온 STEP 고치기, 조립품, 비스듬한 면 위의 스케치. 새 작업은 `feature_types.jl` (키 표), `build_plan.jl` (`plan_feature`), `open_cascade_worker.py` (`BUILDERS`)에 더한다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
 
@@ -379,6 +380,8 @@
 - 맞닿은 두 면이 한 평면에 있어도 합치지 않는다. 합치면 면 하나에 이름이 둘이 된다. 그 이음매에 닿는 둥글기는 실패할 수 있다.
 - 한 바퀴 돌린 회전에서는 엔진의 이력 (`Generated`)에 축에 수직인 평면이 빠진다. 선의 가운데 점이 놓인 면을 찾아 이름을 붙인다.
 - 되풀이와 거울은 앞 작업의 입체를 `tools`에서 꺼내 옮긴다. 새 작업이 살을 더하거나 파내면 `apply_tool`을 부른다. 그러면 되풀이할 수 있다.
+- 새 작업이나 키를 더할 때는 `FeatureKey`의 `kind`를 정한다. 화면은 `kind`로 칸을 만든다. 새 `kind`면 `web/panels/feature.js`의 `FIELDS`에 칸을 더하고, 키의 한국어 이름은 `KEY_TEXTS`에 적는다.
+- 화면을 고치면 `node packages/NuriScreen/test/browser/model_check.js`를 돌린다 (약 1분).
 - 엔진 시험은 `NURI_CAD_PYTHON`이 있을 때만 돈다. 매일 전체 시험에도 이 변수를 주어야 한다.
 - Windows에서는 실행해 보지 않았다.
 

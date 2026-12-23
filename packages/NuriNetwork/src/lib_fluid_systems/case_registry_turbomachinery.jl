@@ -125,3 +125,12 @@ register_heat_exchanger!("specific_dissipation_heat_exchanger_g", SpecificDissip
     (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS,), SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
 register_heat_exchanger!("specific_dissipation_heat_exchanger_tl", SpecificDissipationHeatExchangerTL,
     (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS,), SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
+
+# 508b System-Level 열교환기: 키워드는 Julia 생성자와 같다 (쪽 번호가 이름 안에 있다, 예 mdot_nominal_1_kg_s).
+const SYSTEM_LEVEL_CASE_KEYWORDS = Tuple(sort(collect(SYSTEM_LEVEL_KEYWORDS)))
+register_network_component!("system_level_heat_exchanger_g_g", SystemLevelHeatExchangerGG,
+    identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+register_network_component!("system_level_heat_exchanger_tl_tl", SystemLevelHeatExchangerTLTL,
+    identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+register_network_component!("system_level_heat_exchanger_tl_g", SystemLevelHeatExchangerTLG,
+    identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
