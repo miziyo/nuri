@@ -11,7 +11,7 @@ using Test
 const DIAMETER = 0.01
 const VISCOSITY = 1e-6
 const DENSITY = 1000.0
-step_faces(name) = boundary_faces(read_step(joinpath(@__DIR__, "..", "examples", "step", name); tolerance_m=2e-6))
+step_faces(name; tolerance_m=2e-6) = boundary_faces(read_step(joinpath(@__DIR__, "..", "examples", "step", name); tolerance_m=tolerance_m))
 
 # 원형 관의 압력 기울기 dp/ds = 32 μ U/D² (Pa/m)
 poiseuille_gradient(velocity) = 32 * DENSITY * VISCOSITY * velocity / DIAMETER^2
@@ -226,8 +226,10 @@ function pipe_tank_octree(catalog, cells, reynolds; refine)
 end
 
 @testset "115, 117, 120, 121. 내부 유동" begin
-    pipe = step_faces("straight_pipe.step")
-    errors = map((8.0, 12.3, 16.0)) do cells
+    # 유동의 오차가 0.1 % 아래다. 원을 다각형으로 바꾼 오차 (2 μm이면 압력 강하 약 0.05 %)가 섞이지 않게 형상을 더 곱게 읽는다.
+    pipe = step_faces("straight_pipe.step"; tolerance_m=2e-7)
+    # 홀수이면 축이 칸 가운데에 놓여서 오차가 가장 큰 쪽이다. 8, 12.3, 16개의 오차는 0.2 % 아래이고 부호가 바뀐다 (작업 132).
+    errors = map((7.0, 11.0, 17.0)) do cells
         result = straight_pipe(pipe, cells)
         @printf("INTERNAL_FLOW I1 pipe D/h=%.1f pressure_drop_error=%.4f friction_error=%.4f\n", cells, result.error, result.friction_error)
         @test result.steady

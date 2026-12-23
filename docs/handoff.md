@@ -83,6 +83,7 @@
 | 128 | 1D 회로와 3D 부품 잇기: 정상 상태, 층류 (2026-12-23) | NuriCoupling3D, NuriNetwork, NuriFlow3D | 1D 관 + 3D 관의 유량 오차 1.2, 0.4, 0.1 % (지름에 칸 8, 12, 18개). 닫힌 회로의 열 균형 0.03 %. 예제 `examples/coupling3d/cooling_circuit.toml` |
 | 130 | 충돌 해석: 따로 설치한 바깥 솔버 OpenCourant 연결, 솔버 `crash3d` (2026-12-23) | NuriCrash (새 패키지) | 각관 격자 확인: 요소 2.5 mm와 2 mm의 평균 힘 0.5 % 차이. 실험 US-1의 평균 힘과 +6 % (시편 하나) |
 | 131 | 충돌 해석: STEP 부품의 격자 (Gmsh를 바깥 프로그램으로)와 벽 충돌 (2026-12-23) | NuriCrash | 구리 막대가 짧아진 길이 13.0 mm (Abaqus 문서 12.71 ~ 13.18). STEP 각관과 내장 각관의 평균 힘 차이 1.5 % |
+| 132 | 유동: 칸이 굵을 때의 압력 강하 오차 줄이기 (2026-12-23) | NuriFlow3D | 관과 통, 지름에 칸 8개: icoFoam과 Re 100에서 −4.9 → −1.7 %, Re 300에서 −7.8 → −3.6 %. 칸 12개로 두 경우 모두 3 % 안 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
 - 결과 뷰어 `viewer/` (그래프 + 3D 기구 장면, 빌드 없는 HTML + uPlot + three.js)는 PR #2에 열려 있다 (아직 병합 안 됨).
@@ -117,7 +118,7 @@
    - DFG 2D-2 양력 진폭 −14% (균일 H/64)는 아직 그대로다.
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
-3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달, 1D 회로와 3D 부품 잇기 (정상 상태, 층류)는 끝났다 (작업 109~128). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
+3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달, 1D 회로와 3D 부품 잇기 (정상 상태, 층류), 칸이 굵을 때의 압력 강하는 끝났다 (작업 109~128, 132). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
 4. GUI: 같은 API를 부르는 화면. 먼저 PR #2 뷰어를 정리해 병합한다.
 5. 그 밖: 6단계 연성 (0D-1D, FSI. 정상 유체-고체 열전달은 작업 126, 정상 1D 회로–3D 부품은 작업 128에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
@@ -158,9 +159,9 @@
 - OpenFOAM interFoam과 비교할 때 벽 조건을 맞춘다. 점착 벽 interFoam은 바닥 첫 칸 전체가 느려져 상자 앞 압력 분포가 달라진다.
 - 다시 계산하는 시간: 장애물 벤치마크는 스레드 4개로 약 6분, 뜬 공 (`heave`)은 약 5분, interFoam은 한 프로세스로 약 25분이다.
 
-#### STEP CAD 이어서 하기 (작업 128 다음, 2026-12-23)
+#### STEP CAD 이어서 하기 (작업 132 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/122-jet-openfoam-comparison.md` (다음 작업 1), `128-circuit-with-3d-part.md` (다음 작업 2), `126-conjugate-heat-transfer.md`, `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md`, `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
+먼저 읽을 것: `docs/reports/128-circuit-with-3d-part.md` (다음 작업 1), `132-coarse-pressure-drop.md`와 `122-jet-openfoam-comparison.md` (다음 작업 2), `126-conjugate-heat-transfer.md`, `125-internal-flow-heat.md`, `124-shorter-first-run.md`, `123-faster-steady-flow.md`, `121-octree-slanted-ports-and-jets.md`, `120-internal-flow-octree.md`, `117-wider-internal-flow.md`, `119-rotating-wall-torque.md`, `118-remaining-step-forms.md`, `109-step-import.md`, `115-internal-flow-ports.md`, `docs/reports/116-solid-solve-cost.md`, `docs/reports/114-true-peak-stress.md`, `113-local-solid-refinement.md`, `112-stress-near-cut-elements.md`, `111-cad-face-conditions.md`. 배경이 필요하면 `110-cut-mesh-edges.md`.
 
 지금 되는 것:
 
@@ -183,11 +184,11 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **칸이 굵을 때의 압력 강하 오차 줄이기.** 지름에 칸 8개이면 Re 100에서 −4.9 %, Re 300에서 −7.8 %다 (보고서 122). icoFoam도 같은 칸 수에서 Re 100이 약 −4 %다. 1D-3D 잇기의 시간은 거의 모두 3D 유동에 든다. 칸이 적어도 정확하면 시간이 크게 준다.
-2. **1D-3D 잇기 넓히기.** 사용자는 층류의 정상 상태로 되는지 먼저 보기로 했다. 그다음 후보:
+1. **1D-3D 잇기 넓히기.** 사용자는 층류의 정상 상태로 되는지 먼저 보기로 했다. 그다음 후보:
    - 난류: 냉각판의 실제 유량은 난류일 때가 많다. 3D 내부 유동에 난류 모형이 없다. 큰 일이므로 시작하기 전에 사용자에게 계획을 보여 준다.
    - 시간에 따라 변하는 회로 (펌프를 켤 때, 열이 바뀔 때). 3D의 온도를 시간에 따라 푸는 코드가 아직 없다.
    - 3D 부품 여러 개, 온도에 따라 변하는 3D 물성.
+2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 132). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:
 
@@ -197,6 +198,8 @@
 - 유체와 고체를 이을 때 열은 유체의 벽 조각에서 고체로 그대로 넣는다 (`SurfaceExchange`). 고체 쪽 적분점에서 열유속을 읽는 방식으로 바꾸면 두 격자의 넓이가 달라 열이 맞지 않는다.
 - 1D-3D 잇기에서 회로에는 값과 기울기를 함께 준다 (`set_external_part!`). 값만 주면 여러 번 되풀이하거나 발산할 수 있다. 열이 회로에서 나갈 곳이 없으면 정상 상태가 없어 오류를 낸다.
 - 회로의 `heat_slope`는 3D 열 풀이를 한 번 더 해서 구한다. 3D의 모든 경계가 열유속이면 기울기는 0이라 풀지 않는다 (`depends_on_inlet`).
+- 벽 옆 면의 점성 항은 간격이 다른 세 점의 2계 미분이다 (`diffusion_scale`, 작업 132). 벽 쪽 항만 1/θ로 키우고 전체를 2/(θ₋+θ₊)로 키우지 않으면 마찰이 작아져 굵은 칸에서 압력 강하가 모자란다.
+- 내부 유동의 오차는 이제 형상을 다각형으로 읽는 오차 (자동 설정에서 약 0.1 %)와 비슷하다. 수렴 차수를 잴 때는 `step_tolerance`를 줄이고, 지름의 칸 수를 홀수로 고른다 (축이 칸 가운데에 놓여 오차가 크다). 도는 벽이나 굽은 벽의 마찰이 틀리면 이론 속도를 넣고 읽어 봐서, 속도가 틀린지 읽는 식 (`fit_slope`)이 틀린지 먼저 나눈다 (작업 132).
 - 내부 유동에서 한 면만 열린 칸은 막는다 (`close_dead_ends!`, 옥트리는 `dead_end_faces`). 벽이 격자 면에 접하는 자리에서 생기고, 그대로 두면 압력이 단계마다 커져 발산한다 (작업 128).
 - 번갈아 풀기만 하면 고체의 열저항이 클 때 발산할 수 있다. 그래서 GMRES로 푼다 (`solve_conjugate_heat`).
 - NuriFlow3D나 NuriHeat3D를 고치면 NuriCoupling3D의 시험과 `benchmarks/bench_conjugate_heat3d.jl` (약 1분 45초), `benchmarks/bench_circuit_part3d.jl` (약 5분)도 돌린다. NuriNetwork의 열액체를 고쳐도 NuriCoupling3D의 시험을 돌린다.
@@ -223,7 +226,7 @@
 - 벽 힘의 최소 제곱에서 `CUBIC_PENALTY`를 줄이면 정상 흐름의 마찰력이 커지고, 키우면 맥동 흐름의 마찰력이 늦어진다. 고치면 I1, I4, I5를 모두 다시 돌린다.
 - 내부 유동의 옥트리에서 크기가 다른 칸의 값은 `InterpolatedValue`로 읽는다. 압력 풀이는 간단한 두 점 기울기를 쓰고, 운동량은 보간한 압력을 쓴다. 정상 해에서는 압력 보정이 0이라 두 점 기울기의 오차가 남지 않는다. 식을 고치면 "모든 칸이 같은 크기이면 균일 격자와 같다" 시험을 먼저 돌린다.
 - 옥트리의 칸을 손으로 만들 때는 포트 둘레의 칸을 모두 같은 크기로 둔다. 다르면 오류를 낸다.
-- 내부 유동의 제트 (Re 100 이상)는 폭에 칸 16개를 쓴다. 12개이면 Re 300의 압력 강하가 3.5 % 작다. 풀이 식을 고치면 `benchmarks/long_flow3d_pipe_tank.jl`도 돌린다 (약 20분).
+- 내부 유동의 제트 (Re 100 이상)는 폭에 칸 12개 이상을 쓴다. 8개이면 Re 300의 압력 강하가 3.6 % 작다 (작업 132). 식을 고치면 `bench_flow3d_internal.jl`의 I7, I9에 적어 둔 균일 격자 값도 다시 구한다. 풀이 식을 고치면 `benchmarks/long_flow3d_pipe_tank.jl`도 돌린다 (약 20분).
 - 벽 힘을 압력 강하 × 넓이와 비교할 때는 두 포트의 속도 분포가 같은지 본다. 다르면 포트의 운동량을 넣는다.
 - 옥트리의 벽 힘은 조각마다 점이 넉넉한 크기의 칸을 고른다 (`best_fit`). 조각과 같은 크기의 칸만 쓰면 칸 크기가 바뀌는 자리에서 압력을 작게 읽는다 (작업 122).
 - 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 1개로 약 4~5분이다.
