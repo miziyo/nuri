@@ -92,15 +92,17 @@ function gather_triangle!(size_at, groups, triangle, face::Integer, h::Real)
 end
 
 const CUBIC_PENALTY = 3.0
+const BEND_PENALTY = 1.0
 
 """
     wall_patch(simulation, solved, piece) -> WallPatch
 
 벽 조각에서 유체 쪽 2칸 안의 값에 최소 제곱으로 맞춘다. y는 벽까지의 거리, (s, t)는 조각 중심에서 잰 접선 좌표다.
 
-- 속도: u − v = y (a + b y + c y² + e s + f t). a가 벽에서의 기울기다. 벽에서 늘 u = v다.
+- 속도: u − v = y (a + b y + c y² + e s + f t + g s² + k s t + l t²). a가 벽에서의 기울기다. 벽에서 늘 u = v다.
   y³ 항은 맥동 흐름처럼 벽 근처에서 급히 휘는 속도에 필요하다. 그러나 매끈한 흐름에서는 잡음을 키운다.
   그래서 c에 작은 벌칙 `CUBIC_PENALTY`를 준다.
+  s², s t, t² 항은 굽은 벽에 필요하다. 벽을 따라 가면 벽에 나란한 속도의 방향이 돌아간다. 벌칙은 `BEND_PENALTY`다.
 - 압력: p = p₀ + p₁ y + p₂ s + p₃ t. p₀가 벽 위의 압력이다.
 
 옥트리에서는 벽 조각이 있는 칸과 그 안쪽 칸의 크기가 다를 수 있다. 그러면 조각과 같은 크기의 칸이 모자란다.
@@ -129,7 +131,7 @@ in_reach(height, distance, margin, h) = distance > 0 && height > 0 && abs(height
 # 벽에서의 속도 기울기. 모서리에서는 옆 벽에 더 가까운 점의 속도가 이 벽의 기울기를 흐리므로 더 좁은 한계를 쓴다.
 function fit_slope(lookup, center, frame, d::Integer)
     grid = lookup.grid
-    return fit_weights(cell -> face_center(grid, cell, d), grid, center, frame, grid.h, :slope) do cell, height
+    return fit_weights(cell -> face_center(grid, cell, d), grid, center, frame, grid.h, :shear) do cell, height
         has_velocity(lookup, cell, d) || return NaN
         distance = patch_distance(lookup, cell, d)
         return in_reach(height, distance, 0.5 * grid.h, grid.h) ? distance : NaN
@@ -184,15 +186,16 @@ pressure_index(::UniformLookup, cell) = cell
 # 읽을 격자들. 먼저 쓸 것부터 적는다.
 patch_lookups(simulation::InternalFlowSimulation, solved, center) = [UniformLookup(simulation, solved, simulation.grid)]
 
-# 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 y³을 뺀 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
-# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다. `:wall_value`는 벽에서의 기울기가 0인 (또는 미리 뺀) 양의 벽 위의 값이다.
+# 최소 제곱 첫 계수의 가중치와 그 오차. 오차는 벌칙이 없는 항들을 가중치가 얼마나 틀리게 재는지다 (0이면 정확하다).
+# `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기다. 기울기는 스칼라 (`:slope`, 온도)와 벡터의 성분 (`:shear`, 속도)이 있다. 굽은 벽의 항은 `:shear`에만 쓴다. `:wall_value`는 벽에서의 기울기가 0인 (또는 미리 뺀) 양의 벽 위의 값이다.
 # `place(cell)`은 값이 있는 위치다. `distance_at(cell, 평면에서 잰 높이)`는 벽까지의 거리이고, 쓰지 않을 점이면 NaN이다.
 # 거리를 찾는 데 시간이 많이 들므로 먼 점은 거리를 묻기 전에 뺀다. 벽에서 1칸 (기울기)이나 1.5칸 (값) 떨어진 점 둘레를 무겁게 센다.
 function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::Real, quantity::Symbol)
-    focus = sub3(center, scale3(frame[3], (quantity == :slope ? 1.0 : 1.5) * h))
+    is_slope = quantity in (:slope, :shear)
+    focus = sub3(center, scale3(frame[3], (is_slope ? 1.0 : 1.5) * h))
     middle = ntuple(a -> clamp(round(Int, (focus[a] - grid.origin[a]) / h + 1.5), 4, grid.dims[a] - 1), 3)
     cells = CartesianIndex{3}[]
-    rows = NTuple{5, Float64}[]
+    rows = NTuple{8, Float64}[]
     importance = Float64[]
     for shift in CartesianIndices((-2:2, -2:2, -2:2))
         cell = CartesianIndex(middle) + shift
@@ -215,11 +218,14 @@ function fit_weights(distance_at, place, grid::StaggeredGrid, center, frame, h::
     if isempty(cells)
         return Pair{CartesianIndex{3}, Float64}[], 1.0
     end
-    matrix = [rows[row][column] for row in eachindex(rows), column in 1:5]
+    penalties = quantity == :shear ? [3 => CUBIC_PENALTY, 6 => BEND_PENALTY, 7 => BEND_PENALTY, 8 => BEND_PENALTY] : [3 => CUBIC_PENALTY]
+    column_count = quantity == :shear ? 8 : 5
+    matrix = [rows[row][column] for row in eachindex(rows), column in 1:column_count]
+    penalty_rows = [column == penalized ? penalty : 0.0 for (penalized, penalty) in penalties, column in 1:column_count]
     root = sqrt.(importance)
-    weights = first_coefficient_weights([root .* matrix; 0.0 0.0 CUBIC_PENALTY 0.0 0.0])[1:length(cells)] .* root
+    weights = first_coefficient_weights([root .* matrix; penalty_rows])[1:length(cells)] .* root
     fit_error = maximum(column -> abs(dot(weights, view(matrix, :, column)) - (column == 1)), (1, 2, 4, 5))
-    if quantity == :slope
+    if is_slope
         weights = weights ./ h
     end
     return [cell => weight for (cell, weight) in zip(cells, weights)], fit_error
@@ -227,10 +233,10 @@ end
 
 # 맞춤 식의 항. 첫 항의 계수가 찾는 값이다.
 function fit_terms(quantity::Symbol, y::Float64, s::Float64, t::Float64)
-    if quantity == :slope
-        return (y, y * y, y * y * y, y * s, y * t)
+    if quantity in (:slope, :shear)
+        return (y, y * y, y * y * y, y * s, y * t, y * s * s, y * s * t, y * t * t)
     end
-    return (1.0, quantity == :value ? y : y * y, 0.0, s, t)
+    return (1.0, quantity == :value ? y : y * y, 0.0, s, t, 0.0, 0.0, 0.0)
 end
 
 const WELL_CONDITIONED_LIMIT = 1e5

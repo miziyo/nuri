@@ -242,7 +242,8 @@ end
 - `faces[d]`: 유체가 지나는 d 방향 면 (영역 경계 면은 뺀다).
 - `open_neighbors[d]`: `faces[d]` 순서로, 이웃 6개 (−x, +x, −y, +y, −z, +z) 가운데 벽에 막히지 않은 것의 비트.
 - `distance`: 속도 면의 중심에서 벽까지의 거리 (m). 벽에서 먼 면은 어림값이다.
-- `friction[d]`: 막힌 이웃 쪽 벽 마찰 계수 Σ 1/θ (θ h는 벽까지의 거리). `friction_source[d]`: Σ u_벽/θ.
+- `friction[d]`: 막힌 이웃 쪽 벽 마찰 계수 Σ w/θ (θ h는 벽까지의 거리). `friction_source[d]`: Σ w u_벽/θ.
+- `diffusion_scale[d]`: 축마다의 w = 2 / (θ₋ + θ₊). 벽이 가까우면 이웃까지의 평균 거리가 한 칸보다 짧다. 막히지 않은 쪽은 θ = 1이다.
 """
 struct WallCuts
     aperture::Array{Float64, 4}
@@ -250,6 +251,7 @@ struct WallCuts
     open_neighbors::NTuple{3, Vector{UInt8}}
     friction::NTuple{3, Vector{Float64}}
     friction_source::NTuple{3, Vector{Float64}}
+    diffusion_scale::NTuple{3, Vector{NTuple{3, Float64}}}
     distance::Array{Float64, 4}
 end
 
@@ -291,8 +293,34 @@ function cut_walls(grid::StaggeredGrid, region::FluidRegion)
     for d in 1:3, cell in all_cells
         aperture[cell, d] = open_fraction(distance, cell, d, h)
     end
+    close_dead_ends!(aperture, grid)
     lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m), (1, 2, 3))
-    return WallCuts(aperture, map(list -> list[1], lists), map(list -> list[2], lists), map(list -> list[3], lists), map(list -> list[4], lists), distance)
+    return WallCuts(aperture, ntuple(part -> map(list -> list[part], lists), 5)..., distance)
+end
+
+# 한쪽 면만 열린 칸은 흐름이 지나갈 수 없다. 벽에 접하는 얇은 칸에서 생기며, 그대로 두면 압력이 단계마다 커져 발산한다. 그 면을 막는다.
+# 면을 막으면 옆 칸도 한쪽만 열린 칸이 될 수 있으므로 더 없을 때까지 되풀이한다.
+function close_dead_ends!(aperture::Array{Float64, 4}, grid::StaggeredGrid)
+    waiting = vec(collect(interior_cells(grid)))
+    while !isempty(waiting)
+        cell = pop!(waiting)
+        open_count, last_face, last_shift = 0, CartesianIndex(cell, 1), 0
+        for d in 1:3, shift in 0:1
+            face = CartesianIndex(cell + shift * unit_offset(d), d)
+            if aperture[face] > 0
+                open_count, last_face, last_shift = open_count + 1, face, shift
+            end
+        end
+        if open_count != 1
+            continue
+        end
+        aperture[last_face] = 0.0
+        neighbor = cell + (2 * last_shift - 1) * unit_offset(last_face[4])
+        if neighbor in interior_cells(grid)
+            push!(waiting, neighbor)
+        end
+    end
+    return aperture
 end
 
 function near_port_plane(region::FluidRegion, x, margin_m::Real)
@@ -363,17 +391,19 @@ function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture,
     open_neighbors = UInt8[]
     friction = Float64[]
     friction_source = Float64[]
+    diffusion_scale = NTuple{3, Float64}[]
     for cell in interior_cells(grid)
         if cell[d] == 2 || aperture[cell, d] == 0
             continue
         end
-        bits, total, source = wall_friction(grid, region, distance, aperture[cell, d], cell, d, reach_m)
+        bits, total, source, scale = wall_friction(grid, region, distance, aperture[cell, d], cell, d, reach_m)
         push!(faces, cell)
         push!(open_neighbors, bits)
         push!(friction, total)
         push!(friction_source, source)
+        push!(diffusion_scale, scale)
     end
-    return faces, open_neighbors, friction, friction_source
+    return faces, open_neighbors, friction, friction_source, diffusion_scale
 end
 
 """
@@ -423,15 +453,25 @@ function fill_wall_velocity!(u, grid::StaggeredGrid, region::FluidRegion, cuts::
     return u
 end
 
-# 면 하나의 (막히지 않은 이웃의 비트, 마찰 계수 Σ 1/θ, Σ u_벽/θ). 뜻은 `WallCuts`에 있다.
+# 면 하나의 (막히지 않은 이웃의 비트, 마찰 계수 Σ w/θ, Σ w u_벽/θ, 축마다의 w). 뜻은 `WallCuts`에 있다.
+# 간격이 다른 세 점의 2계 미분이다 (Shortley–Weller): 2 / (θ₋ + θ₊) × ((u₊ − u) / θ₊ + (u₋ − u) / θ₋) / h².
 function wall_friction(grid::StaggeredGrid, region::FluidRegion, distance, open_fraction::Real, cell::CartesianIndex{3}, d::Integer, reach_m::Real)
     h = grid.h
     own_distance = distance[cell, d]
     # 중심이 벽 안에 있는 면은 열린 부분의 가운데를 벽까지의 거리로 쓴다.
     gap_m = own_distance > 0 ? own_distance : open_fraction * h / 4
+    position = face_center(grid, cell, d)
     bits = 0x00
     total = 0.0
     source = 0.0
+    scale = ntuple(3) do axis
+        offset = unit_offset(axis)
+        gaps = map((-1, 1)) do side
+            neighbor_distance = distance[cell + side * offset, d]
+            return neighbor_distance > 0 ? 1.0 : max(gap_m / (gap_m - neighbor_distance), SMALLEST_WALL_GAP)
+        end
+        return 2 / sum(gaps)
+    end
     for axis in 1:3, side in (-1, 1)
         neighbor_distance = distance[cell + side * unit_offset(axis), d]
         if neighbor_distance > 0
@@ -439,12 +479,11 @@ function wall_friction(grid::StaggeredGrid, region::FluidRegion, distance, open_
             continue
         end
         theta = max(gap_m / (gap_m - neighbor_distance), SMALLEST_WALL_GAP)
-        total += 1 / theta
-        position = face_center(grid, cell, d)
+        total += scale[axis] / theta
         hit = ntuple(a -> position[a] + (a == axis ? side * theta * h : 0.0), 3)
-        source += wall_velocity(region, hit, reach_m)[d] / theta
+        source += scale[axis] * wall_velocity(region, hit, reach_m)[d] / theta
     end
-    return bits, total, source
+    return bits, total, source, scale
 end
 
 # 포트가 열린 칸 면. 축에 수직인 포트는 `PortOpening`, 비스듬한 포트는 `SlantedOpening` (`internal_slanted_port.jl`)이다.
@@ -670,10 +709,11 @@ function developed_profile(cuts, axis::Integer, inner_faces, faces)
             if cuts.open_neighbors[axis][inner] & bit == 0
                 continue
             end
-            diagonal += 1
+            weight = cuts.diffusion_scale[axis][inner][other]
+            diagonal += weight
             neighbor = get(number_of, face + side * unit_offset(other), 0)
             if neighbor != 0
-                push!(rows, number); push!(columns, neighbor); push!(entries, -1.0)
+                push!(rows, number); push!(columns, neighbor); push!(entries, -weight)
             end
         end
         push!(rows, number); push!(columns, number); push!(entries, diagonal)
@@ -729,7 +769,7 @@ end
 # 면 하나의 가속도 (압력과 벽 마찰은 뺀다): 대류와, 벽에 막히지 않은 이웃과의 확산.
 # 벽에 잘린 칸에서는 열린 넓이를 넣은 발산만 0이다. 넓이를 넣지 않은 발산이 가짜 힘이 되지 않게
 # 대류를 ∇·(u u) − u ∇·u 꼴로 쓴다. 벽에서 먼 칸에서는 보존 꼴과 같다.
-@inline function open_acceleration(scheme, u, cell, d, h, nu, upper, neighbors::UInt8)
+@inline function open_acceleration(scheme, u, cell, d, h, nu, upper, neighbors::UInt8, scale::NTuple{3, Float64})
     total = 0.0
     @inbounds for e in 1:3
         offset = unit_offset(e)
@@ -739,10 +779,10 @@ end
         upper_flux = upper_speed * face_value(scheme, u, cell + offset, d, e, upper_speed, upper[e])
         total += (lower_flux - upper_flux + u[cell, d] * (upper_speed - lower_speed)) / h
         if neighbors & (0x01 << (2 * (e - 1))) != 0
-            total += nu * (u[cell - offset, d] - u[cell, d]) / h^2
+            total += nu * scale[e] * (u[cell - offset, d] - u[cell, d]) / h^2
         end
         if neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
-            total += nu * (u[cell + offset, d] - u[cell, d]) / h^2
+            total += nu * scale[e] * (u[cell + offset, d] - u[cell, d]) / h^2
         end
     end
     return total
@@ -773,7 +813,7 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real)
         Threads.@threads for position in eachindex(faces)
             @inbounds begin
                 cell = faces[position]
-                force = open_acceleration(simulation.scheme, u, cell, d, h, nu, upper, cuts.open_neighbors[d][position]) -
+                force = open_acceleration(simulation.scheme, u, cell, d, h, nu, upper, cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) -
                         (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2
                 result[cell, d] = (u[cell, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)
             end
@@ -803,7 +843,7 @@ function advance_port!(simulation::InternalFlowSimulation, opening::PortOpening,
     d = opening.port.axis
     for (face, position) in zip(opening.faces, opening.inner_faces)
         inner = cuts.faces[d][position]
-        force = open_acceleration(simulation.scheme, u, inner, d, h, nu, array_size(simulation.grid), cuts.open_neighbors[d][position]) +
+        force = open_acceleration(simulation.scheme, u, inner, d, h, nu, array_size(simulation.grid), cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) +
                 nu * cuts.friction_source[d][position] / h^2 -
                 port_pressure_slope(opening, simulation.pressure, opening.boundary_pressure, face, h)
         result[face, d] = (u[face, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)

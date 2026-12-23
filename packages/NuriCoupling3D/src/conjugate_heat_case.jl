@@ -28,10 +28,37 @@ end
 두 형상은 같은 좌표에 있어야 하고, 닿는 면의 모양이 같아야 한다.
 """
 function run_conjugate_heat_case(params::AbstractDict; base_directory::AbstractString=".", monitor=nothing)
-    for name in ("flow", "solid")
-        if !haskey(params, name)
-            throw(ArgumentError("conjugate_heat3d needs a [$(name)] table"))
-        end
+    if !haskey(params, "flow")
+        throw(ArgumentError("conjugate_heat3d needs a [flow] table"))
+    end
+    log = NuriCore.DecisionLog()
+    part = solid_part_from_case(params, base_directory, log)
+    coupled = Ref{Union{Nothing, ConjugateHeatSolution}}(nothing)
+    function solve_heat(simulation, fluid)
+        coupled[] = solve_solid_part(part, simulation, fluid, fluid.temperatures)
+        return coupled[].fluid
+    end
+    flow = NuriFlow3D.run_flow3d_internal(params["flow"]; base_directory=base_directory, monitor=monitor, solve_heat=solve_heat)
+    if coupled[] === nothing
+        throw(ArgumentError("[flow.fluid] needs conductivity and specific_heat"))
+    end
+    write_solid_part(part, coupled[], base_directory)
+    return ConjugateHeatCaseResult(flow, coupled[], solid_report(coupled[], part.solid), log)
+end
+
+# 케이스 파일의 `[solid]`와 `[interface]`로 만든 고체. `interface_faces`는 흐름을 한 번 푼 뒤에 채운다.
+struct SolidPart{P <: NuriHeat3D.HeatProblem3D, S <: NuriHeat3D.Q1Space}
+    solid::Dict{String, Any}
+    problem::P
+    space::S
+    interface::Dict{String, Any}
+    interface_faces::Vector{Int}
+    log::NuriCore.DecisionLog
+end
+
+function solid_part_from_case(params::AbstractDict, base_directory::AbstractString, log::NuriCore.DecisionLog)
+    if !haskey(params, "solid")
+        throw(ArgumentError("the coupled temperature needs a [solid] table"))
     end
     unknown = sort([key for key in keys(params["solid"]) if key ∉ SOLID_KEYS])
     if !isempty(unknown)
@@ -43,32 +70,32 @@ function run_conjugate_heat_case(params::AbstractDict; base_directory::AbstractS
     if any(key -> key != "flow_faces", keys(get(params, "interface", Dict{String, Any}())))
         throw(ArgumentError("[interface] has only the key flow_faces"))
     end
-    log = NuriCore.DecisionLog()
     solid = located_geometry(params["solid"], base_directory)
     problem, _, _ = NuriHeat3D.heat3d_problem_from_case(solid; log=log)
     settings = NuriHeat3D.decide_heat3d_mesh!(log, problem.shape, get(solid, "mesh", Dict{String, Any}()))
     space = NuriHeat3D.Q1Space(problem, NuriHeat3D.initial_heat_octree(problem.shape, settings))
 
-    coupled = Ref{Union{Nothing, ConjugateHeatSolution}}(nothing)
-    function solve_heat(simulation, fluid)
-        faces = NuriCore.decide_setting!(log, get(params, "interface", Dict{String, Any}()), "flow_faces"; name="interface.flow_faces") do
-            (touching_faces(simulation, problem.shape), "고체 표면에 닿는 유체 벽 면")
+    return SolidPart(solid, problem, space, Dict{String, Any}(get(params, "interface", Dict{String, Any}())), Int[], log)
+end
+
+# 풀어 둔 흐름 `simulation`에서 포트로 들어오는 온도가 `port_temperatures`일 때 유체와 고체의 온도
+function solve_solid_part(part::SolidPart, simulation, fluid, port_temperatures)
+    if isempty(part.interface_faces)
+        faces = NuriCore.decide_setting!(part.log, part.interface, "flow_faces"; name="interface.flow_faces") do
+            (touching_faces(simulation, part.problem.shape), "고체 표면에 닿는 유체 벽 면")
         end
-        numbers = NuriGeometry.face_numbers(simulation.region.wall_region.catalog, faces)
-        coupled[] = solve_conjugate_heat(simulation, fluid.boundaries, numbers, problem, space; conductivity=fluid.conductivity,
-                                         specific_heat=fluid.specific_heat, port_temperatures=fluid.temperatures)
-        return coupled[].fluid
+        append!(part.interface_faces, NuriGeometry.face_numbers(simulation.region.wall_region.catalog, faces))
     end
-    flow = NuriFlow3D.run_flow3d_internal(params["flow"]; base_directory=base_directory, monitor=monitor, solve_heat=solve_heat)
-    if coupled[] === nothing
-        throw(ArgumentError("[flow.fluid] needs conductivity and specific_heat"))
-    end
-    heat = coupled[]
-    output = get(solid, "output", Dict{String, Any}())
+    return solve_conjugate_heat(simulation, fluid.boundaries, part.interface_faces, part.problem, part.space; conductivity=fluid.conductivity,
+                                specific_heat=fluid.specific_heat, port_temperatures=port_temperatures)
+end
+
+function write_solid_part(part::SolidPart, heat::ConjugateHeatSolution, base_directory::AbstractString)
+    output = get(part.solid, "output", Dict{String, Any}())
     if haskey(output, "vtk")
-        NuriHeat3D.write_heat_vtk(joinpath(base_directory, output["vtk"]), space, heat.solid.temperature_K)
+        NuriHeat3D.write_heat_vtk(joinpath(base_directory, output["vtk"]), part.space, heat.solid.temperature_K)
     end
-    return ConjugateHeatCaseResult(flow, heat, solid_report(heat, solid), log)
+    return nothing
 end
 
 # 고체의 형상 파일도 유체와 같은 폴더를 기준으로 찾는다.
@@ -139,4 +166,5 @@ run_conjugate_heat(case::NuriCore.Case) = run_conjugate_heat_case(case.params)
 
 function __init__()
     NuriCore.register_solver!("conjugate_heat3d", run_conjugate_heat; summary=conjugate_heat_summary)
+    NuriCore.register_solver!("circuit_part3d", run_circuit_part; summary=circuit_part_summary)
 end

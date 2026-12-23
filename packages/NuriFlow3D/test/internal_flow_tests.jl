@@ -99,6 +99,65 @@ end
         @test all(isapprox.(part.shift, (0.0, -0.15); atol=1e-12))
     end
 
+    @testset "벽 옆 칸의 마찰 식" begin
+        # 벽이 y = 2.3과 y = 4.6 또는 y = 6.2에 있는 틈의 포물선 속도. 두 벽이 칸 사이 어디에 있어도 2계 미분이 정확하다.
+        region = FluidRegion(pipe, [FlowPort("in", pipe, [3]; velocity=0.01), FlowPort("out", pipe, [2]; pressure=0.0)])
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1.0, (6, 6, 6))
+        for upper_wall in (4.6, 6.2)
+            distance = [min(j - 2.3, upper_wall - j) for i in 1:8, j in 1:8, k in 1:8, d in 1:3]
+            velocity(j) = (j - 2.3) * (upper_wall - j)
+            for j in 3:floor(Int, upper_wall)
+                bits, friction, source, scale = NuriFlow3D.wall_friction(grid, region, distance, 1.0, CartesianIndex(4, j, 4), 1, 1.0)
+                diffusion = -friction * velocity(j)
+                for (side, bit) in ((-1, 0x04), (1, 0x08))
+                    if bits & bit != 0
+                        diffusion += scale[2] * (velocity(j + side) - velocity(j))
+                    end
+                end
+                @test diffusion ≈ -2.0 rtol = 1e-12
+                @test source == 0
+                @test scale[1] == scale[3] == 1
+            end
+        end
+    end
+
+    @testset "한쪽 면만 열린 칸" begin
+        # U자 물길의 굽은 끝이 격자 면에 접한다 (칸 0.5 mm). 접하는 곳의 얇은 칸은 한 면만 열려서, 막지 않으면 40단계 안에 발산했다.
+        channel = boundary_faces(read_step(joinpath(dirname(PIPE_STEP), "u_channel.step"); tolerance_m=5e-6))
+        region = FluidRegion(channel, [FlowPort("in", channel, [5]; velocity=0.05, profile=:developed), FlowPort("out", channel, [2]; pressure=0.0)])
+        settings = (nu=8.6e-7, density=992.0, reference_velocity=0.05, reference_length=0.004)
+        simulation = InternalFlowSimulation(region, 5e-4; settings...)
+        aperture = simulation.cuts.aperture
+        open_faces(cell) = count(aperture[cell + shift * NuriFlow3D.unit_offset(d), d] > 0 for d in 1:3, shift in 0:1)
+        counts = map(open_faces, NuriFlow3D.interior_cells(simulation.grid))
+        @test count(==(1), counts) == 0
+        @test count(>(1), counts) * 5e-4^3 ≈ pi * 0.002^2 * (0.084 + pi * 0.006) rtol = 0.3
+        for _ in 1:50
+            NuriFlow3D.step!(simulation)
+        end
+        @test maximum(abs, simulation.u) < 0.15
+
+        # 3 → 2 → 1처럼 이어진 막다른 칸은 끝에서부터 모두 막힌다. 고리는 그대로 둔다.
+        grid = NuriFlow3D.StaggeredGrid((0.0, 0.0, 0.0), 1.0, (4, 3, 3))
+        chain = zeros((NuriFlow3D.array_size(grid)..., 3))
+        chain[3:5, 3, 3, 1] .= 0.5
+        @test all(==(0), NuriFlow3D.close_dead_ends!(chain, grid))
+        loop = zeros((NuriFlow3D.array_size(grid)..., 3))
+        loop[3, 2:3, 3, 1] .= 1.0
+        loop[2:3, 3, 3, 2] .= 1.0
+        loop[4, 2, 3, 1] = 0.5
+        NuriFlow3D.close_dead_ends!(loop, grid)
+        @test count(>(0), loop) == 4
+        # 옥트리도 같은 규칙을 쓴다.
+        octree = NuriFlow3D.InternalOctreeGrid(NuriFlow3D.internal_octree(region, 5e-4; cells_across=8), region)
+        sides = [Set{Tuple{Int, Bool}}() for _ in octree.cells]
+        for (f, (_, _, d)) in enumerate(octree.faces)
+            octree.lower_cells[f] > 0 && push!(sides[octree.lower_cells[f]], (d, true))
+            octree.upper_cells[f] > 0 && push!(sides[octree.upper_cells[f]], (d, false))
+        end
+        @test count(side -> length(side) == 1, sides) == 0
+    end
+
     @testset "시간의 함수" begin
         sine = SineSignal(2.0, 0.5)
         @test sine(0.125) ≈ 1.5
