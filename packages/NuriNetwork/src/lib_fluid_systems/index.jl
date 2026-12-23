@@ -18,6 +18,7 @@ include("il_accumulators.jl")
 include("tl_accumulators.jl")
 include("gas_liquid_tanks.jl")
 include("fluid_actuators.jl")
+include("rotating_actuators.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
 export LocalResistanceTL, ElbowTL, AreaChangeTL
@@ -31,3 +32,4 @@ export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAcc
 export FluidActuator, SingleActingActuatorIL, DoubleActingActuatorIL, SingleActingRotaryActuatorIL,
     DoubleActingRotaryActuatorIL, SingleActingActuatorTL, DoubleActingActuatorTL, SingleActingActuatorG,
     DoubleActingActuatorG, SingleActingActuatorMA, DoubleActingActuatorMA, DoubleActingActuatorGIL, DoubleActingActuatorTLG
+export RotatingChannelIL, RotatingCylinderForceIL, RotatingSingleActingActuatorIL

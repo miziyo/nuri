@@ -12,7 +12,7 @@ Ideal Translational Motion Sensor를 묶은 것이다. TL-G는 (TL) (방 A)과 (
 
 포트: G-IL (A 액체, B 기체, R, C, H 기체 방 열 포트), TL-G (A, B, R, C, HA, HB).
 문서 기본값: G-IL 행정 0.1 m, 피스톤 면적 0.01 m², 사체적 1e-5 m³, 멈춤 강성 1e10 N/m.
-TL-G 행정 0.2 m, S_A 0.01 m², S_B 1e-3 m², 사체적 1e-4 m³, 멈춤 강성 1e6 N/m. 감쇠 150 N·s/m, 전이 1e-4 m.
+TL-G 행정 0.1 m, S_A 0.01 m², S_B 0.01 m² (R2026a 대화 상자, 문서는 0.2 m, 1e-3 m²), 사체적 1e-4 m³, 멈춤 강성 1e6 N/m. 감쇠 150 N·s/m, 전이 1e-4 m.
 
 ## 추정
 
