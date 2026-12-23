@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 119 |
+| 끝난 블록 | 121 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -123,6 +123,7 @@
 | 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | 병합 | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
 | 508b System-Level Heat Exchanger (G-G, TL-TL, TL-G) | 3 | 병합 | Simscape 107행: 명목 G-G 9.1e-5, TL-TL 1.5e-5; 탈명목 G-G 8.2e-3, TL-TL 2.3e-2 (낮은 유량 Nu 추정) |
 | 508c Plate Heat Exchanger (TL-TL) | 1 | 병합 | Simscape 70행 Q 최대 1.8e-5, 포트 압력 손실 5.1e-6 |
+| 508c System-Level Heat Exchanger (MA-MA, TL-MA) | 2 | 병합 | Simscape 66행: 명목 Q 4.6e-5; 탈명목 MA-MA 4.4e-3, TL-MA 1.9e-2; 응결 W 5.3e-2 |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
 | 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
@@ -175,11 +176,16 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    두 노드 사이 전도는 TwoFluid 훅 `add_heat_exchanger_conduction!`. ENTU 배열에 :counter, :parallel (방향 무관) 추가.
    Simscape 70행 Q 1.8e-5, Δp 5.1e-6. 식 찾는 요령: 정상 상태 CSV의 T_in, T_out, p로 평균 물성을 만들어 f·Re를 역산하면
    층류 (상수), 섞음, 난류 구간이 바로 보인다 (몇 초).
-   PC 기록 (2026-12-23)은 MA-MA·TL-MA System-Level도 있다: benchmarks/data/simscape_lib_fluid_systems_508c_sl_{MAMA,TLMA}.csv,
-   메모는 프로젝트 파일 fluid-hx508/508c-notes.md (문서 식: N = 3 구간, Q_seg = (UA/c̄_p)(h̄_wall − h̄_MA) + ṁ_cond h_l,
-   W_wall = min(W_MA, W_s(T_wall)), ṁ_cond = (UA/c̄_p)(W_MA − W_wall)).
-   남은 12종: System-Level 4종 (MA-MA, TL-MA, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   508c System-Level MA-MA, TL-MA 끝 (docs/tasks/508c-system-level-moist-air.md, system_level_heat_exchangers_ma.jl).
+   508b 회로망 부분을 쪽 종류별 함수 (system_level_side_rows!, system_level_side_derivatives!, system_level_side_heats,
+   system_level_offsets 등)로 나누었다. 새 쪽 종류 (2P)는 SystemLevelSide{매질}에 이 함수들과 정상 모델
+   (system_level_steady_side!), 맞춤 (system_level_unit_conductance)만 더하면 된다. 508b 결과는 같다.
+   식 찾는 요령: 정상 3구간 모델을 따로 써서 (몇 초) 구간 식 변형을 CSV 전 행과 비교한 뒤 부품으로 옮겼다.
+   주의: 습공기 벽 식은 이슬점에서 꺾여 시작 Newton이 두 값을 오간다 → 이슬점 건너는 벽 걸음을 반씩 줄이는 제한
+   (system_level_limit_walls!). 2P 응축·증발 쪽도 같은 꺾임이 있을 수 있다.
+   남은 10종: System-Level 4종 (2P-2P, Condenser Evaporator 2P-G/2P-MA/2P-TL),
    HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate Condenser Evaporator (TL-2P).
+   다음 추천: HX (TL-MA) (508a 조립 + MA 인터페이스, PC 탐침 필요) 또는 System-Level 2P-2P (PC 기록 필요).
    MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
    508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
    주의 (507에서 배움): Simscape 비교 회로의 저장조·유량원 면적은 100 m²로 둔다 (기본 0.01이면 포트 마디 온도가 블록 안쪽에 끌려 T_H가 수십 K 틀림). 열액체는 Nuri 물 표 (IF97, 공기 0)를 Thermal Liquid Settings에 넣어 돌린다 (기본 물 표는 c_p 5e-4 다름). 벤치는 노드 상태를 기록값에 두고 시작 시각 대수 해로 비교한다 (bench_heat_exchanger_interfaces.jl의 air_free_water, interface_outputs).
