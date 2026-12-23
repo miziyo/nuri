@@ -4,15 +4,16 @@ function model = simscape_lib_fluid_systems_rotating_actuators(output_folder, na
 % 사용: simscape_lib_fluid_systems_rotating_actuators()          -> benchmarks/data/simscape_lib_fluid_systems_rotating_actuators_*.csv
 %       model = simscape_lib_fluid_systems_rotating_actuators([], name) -> 모델만 만든다.
 % 모델은 benchmarks/lib_fluid_systems/rotating_actuators_fixtures.jl과 같다.
-%   대기 저장조 n0 → 질량 유량 원천 (0.03 sin(2πt) + 0.03 kg/s) → a (축) → 회전 관 → c (방), c → 층류 누설 → n0.
+%   대기 저장조 n0 → 질량 유량 원천 (0.03 sin(2πt) + 0.03 kg/s) → a (축) → 회전 관 → c (방), c → 층류 누설 → n0.  (W1의 누설은 아래 참고)
 %   축 각속도 W(t) = 100 sin(2πt) + 300 rad/s. 피스톤 R에 질량 5 kg, R–바닥에 스프링 2e4 N/m (시작 변형 0.02 m),
 %   감쇠기 500 N·s/m, 운동 센서 (offset 0.02 m). 케이스 C는 바닥.
 %   피스톤 r_o 0.05, r_i 0.02 m, 유체 반지름 r_p 0.03 m, 관 면적 1e-5 m^2, C_d 0.64, Re_c 150, 행정 0.1 m,
 %   사체적 1e-5 m^3, 멈춤 강성 1e7, 감쇠 1e3, 전이 1e-4 m, x0 0.02 m, 방 시작 압력 p_atm + 2e4*0.02/S.
 %   W2의 회전 관은 r_B = r_p, 작동기 피스톤 면적 S = π (r_o^2 − r_i^2).
-% 추정: 포트 순서. 작동기 LConn [C A], RConn [W p R] (IL 단동에서 옮김, 신호 W가 p보다 앞),
-%   회전 관 LConn [A], RConn [B W], 원심 힘 LConn [X C], RConn [R W]. 블록 경로는 Isothermal Liquid/Actuators와
-%   Actuators/Auxiliary Components. 틀리면 대화 상자 이름 목록을 오류 문구에 넣는다.
+% R2026a 블록에서 확인: 포트는 회전 작동기 LConn [W C A], RConn [p R], 회전 관 LConn [W B], RConn [A],
+%   원심 힘 LConn [W C X], RConn [R]이다. 틀리면 대화 상자 이름 목록을 오류 문구에 넣는다.
+%   W1의 방은 블록 안에 있어 밖에서 이을 수 없다. 그래서 W1만 누설을 축 a → n0에 두고, p_c는 simlog
+%   (작동기 블록의 actuator.A.p)에서 읽는다. W2는 방 c에서 누설하고 p_c를 센서로 잰다. 두 모델의 회로가 다르다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: v [m/s], x [m], p_a [Pa], p_c [Pa].
 
@@ -31,6 +32,11 @@ for n = 1:numel(names)
         error('기록이 %d줄이다. 101줄이어야 한다 (제한 시간 초과).', numel(out.tout));
     end
     data = [out.tout(:), out.yout];
+    if strcmp(names{n}, 'W1')
+        % 작동기는 b10이다. 기록 시각은 출력 시각과 같다.
+        chamber_pressure = out.simlog.b10.actuator.A.p.series;
+        data = [data, interp1(chamber_pressure.time, chamber_pressure.values('Pa'), out.tout(:), 'linear')];
+    end
     header = cell(1, size(data, 2));
     header{1} = 't_s';
     for k = 2:size(data, 2)
@@ -61,6 +67,10 @@ r_inner = 0.02;
 r_fluid = 0.03;
 area = pi * (r_outer^2 - r_inner^2);
 spring_k = 2e4;
+leakage_node = 'c';
+if strcmp(name, 'W1')
+    leakage_node = 'a';
+end
 p_c = p_atm + spring_k * start / area;
 stop = {'stroke', num(0.1), 'stroke_unit', 'm', 'stiff_coeff', num(1e7), 'damping_coeff', num(1e3), ...
     'transition', num(1e-4), 'transition_unit', 'm', 'dead_volume', num(1e-5), 'dead_volume_unit', 'm^3', ...
@@ -74,7 +84,7 @@ blocks = {
     {[IL 'Utilities/Isothermal Liquid Properties (IL)'], properties, {'n0'}, {'R1'}, {}, [], {}, {}, 0}
     {[IL 'Elements/Reservoir (IL)'], {}, {'n0'}, {'L1'}, {}, [], {}, {}, 0}
     {[IL 'Sources/Flow Rate Source (IL)'], {}, {'n0', 'a'}, {'L1', 'R1'}, {'u1'}, [], {}, {}, 0}
-    {[IL 'Elements/Laminar Leakage (IL)'], leakage, {'c', 'n0'}, {'L1', 'R1'}, {}, [], {}, {}, 0}
+    {[IL 'Elements/Laminar Leakage (IL)'], leakage, {leakage_node, 'n0'}, {'L1', 'R1'}, {}, [], {}, {}, 0}
     {[TM 'Mass'], {'mass', num(5), 'mass_unit', 'kg'}, {'r'}, {'X1'}, {}, [], {}, {}, 0}
     {[TM 'Translational Spring'], {'spr_rate', num(spring_k), 'spr_rate_unit', 'N/m'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, ...
         {{{'x'}, start, 'm'}}, 0}
@@ -85,17 +95,19 @@ blocks = {
     };
 if strcmp(name, 'W1')
     actuator = [radii, {'area_fluid', num(1e-5), 'area_fluid_unit', 'm^2'}, orifice, stop];
-    blocks{end + 1} = {[F 'Rotating Single-Acting Actuator (IL)'], actuator, {'a', 'r', 'g'}, {'L2', 'R3', 'L1'}, ...
+    blocks{end + 1} = {[F 'Rotating Single-Acting Actuator (IL)'], actuator, {'a', 'r', 'g'}, {'L3', 'R2', 'L2'}, ...
         {'w1'}, [], {}, {}, 1};
 else
     channel = [{'channel_area', num(1e-5), 'channel_area_unit', 'm^2', 'r_B', num(r_fluid), 'r_B_unit', 'm'}, orifice];
-    blocks{end + 1} = {[AUX 'Rotating Channel (IL)'], channel, {'a', 'c'}, {'L1', 'R1'}, {'w1'}, [], {}, {}, 0};
-    blocks{end + 1} = {[AUX 'Rotating Cylinder Force (IL)'], radii, {'c', 'g', 'r'}, {'L1', 'L2', 'R1'}, {'w1'}, [], {}, {}, 0};
+    blocks{end + 1} = {[AUX 'Rotating Channel (IL)'], channel, {'a', 'c'}, {'R1', 'L2'}, {'w1'}, [], {}, {}, 0};
+    blocks{end + 1} = {[AUX 'Rotating Cylinder Force (IL)'], radii, {'c', 'g', 'r'}, {'L3', 'L2', 'R1'}, {'w1'}, [], {}, {}, 0};
     actuator = [{'piston_area', num(area), 'piston_area_unit', 'm^2'}, stop];
     blocks{end + 1} = {[F 'Single-Acting Actuator (IL)'], actuator, {'c', 'r', 'g'}, {'L2', 'R2', 'L1'}, {}, [], {}, {}, 1};
 end
 blocks{end + 1} = {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'a'}, {'L1'}, {}, 3, {'Pa'}, {}, 0};
-blocks{end + 1} = {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'c'}, {'L1'}, {}, 4, {'Pa'}, {}, 0};
+if strcmp(name, 'W2')
+    blocks{end + 1} = {[IL 'Sensors/Pressure Sensor (IL)'], absolute, {'c'}, {'L1'}, {}, 4, {'Pa'}, {}, 0};
+end
 
 model = ['lib_fluid_systems_rotating_actuators_' name];
 if bdIsLoaded(model)
@@ -148,6 +160,9 @@ set_param(model, 'StopTime', '1', 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol
     'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 'linspace(0, 1, 101)', ...
     'SaveOutput', 'on', 'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', ...
     'TimeSaveName', 'tout', 'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
+if strcmp(name, 'W1')
+    set_param(model, 'SimscapeLogType', 'all', 'SimscapeLogName', 'simlog');
+end
 end
 
 function handle = select_port(block, ports, selector)

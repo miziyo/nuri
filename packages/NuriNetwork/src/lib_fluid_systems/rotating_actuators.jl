@@ -1,23 +1,24 @@
 # 작업 502d (lib_fluid_systems): 회전하는 실린더의 등온 액체 부품. Rotating Channel (IL), Rotating Cylinder Force (IL),
 # Rotating Single-Acting Actuator (IL). 축이 각속도 W [rad/s]로 돌 때 원심 효과를 더한다.
-# 문서에 식이 하나씩만 있어 나머지 (오리피스 위치, 밀도를 재는 곳, 힘의 방향)는 추정이다. Simscape 기록으로 확인한다.
+# 문서에 식이 하나씩만 있다. 나머지 (오리피스 위치, 밀도를 재는 곳, 힘의 방향·크기)는 Simscape 블록 원본과 기록으로 확인했다.
 
 """
     rotating_channel_flow(fluid, area_m2, discharge_coefficient, critical_reynolds, radius_m, pressure_a_Pa,
         pressure_b_Pa, speed_rad_s)
 
 A (축, 반지름 0)에서 B (반지름 r_B)로 가는 질량 유량 ṁ [kg/s]과 (∂ṁ/∂p_A, ∂ṁ/∂p_B)를 반환한다.
-원심 압력 상승 P = ρ(p_A) W² r_B² / 2 (문서 식)를 B 쪽에 두고, 입구 오리피스 (Orifice (IL), 고정 면적,
-포트 면적 ∞, 압력 회복 없음)가 p_A와 p_B − P 사이에 있다고 둔다 (추정).
+압력원 P = ρ(p_A) W² r_B² / 2 (A 쪽)와 국부 저항 (고정 면적, 포트 면적 ∞, 압력 회복 없음)의 직렬이다.
+저항은 p_A + P와 p_B 사이에 있다 (Simscape 원본으로 확인).
 """
 function rotating_channel_flow(fluid, area_m2, discharge_coefficient, critical_reynolds, radius_m, pressure_a_Pa,
         pressure_b_Pa, speed_rad_s)
     lift_factor = speed_rad_s^2 * radius_m^2 / 2
     lift_Pa = liquid_density(fluid, pressure_a_Pa) * lift_factor
     lift_slope = liquid_density_slope(fluid, pressure_a_Pa) * lift_factor
-    mass_flow_kg_s, slope_a, slope_inner = liquid_orifice_mass_flow(fluid, area_m2, Inf, discharge_coefficient,
-        critical_reynolds, false, pressure_a_Pa, pressure_b_Pa - lift_Pa)
-    return mass_flow_kg_s, slope_a - slope_inner * lift_slope, slope_inner
+    mass_flow_kg_s, slope_inner, slope_b = liquid_orifice_mass_flow(fluid, area_m2, Inf, discharge_coefficient,
+        critical_reynolds, false, pressure_a_Pa + lift_Pa, pressure_b_Pa)
+    # 저항 입구 압력 p_A + P(p_A)의 p_A 미분은 1 + P′이다.
+    return mass_flow_kg_s, slope_inner * (1 + lift_slope), slope_b
 end
 
 """
@@ -27,7 +28,7 @@ end
 
     F = ρ π W² / 4 (r_o⁴ − r_i⁴ − 2 r_p² (r_o² − r_i²))
 
-ρ는 포트 X의 압력에서 잰 밀도다.
+ρ는 포트 X의 압력에서 잰 밀도다. 크기는 문서 식 그대로이고 방향은 방 압력이 미는 쪽이다 (Simscape 원본으로 확인).
 """
 function rotating_cylinder_force(fluid, outer_radius_m, inner_radius_m, fluid_radius_m, pressure_Pa, speed_rad_s)
     geometry = outer_radius_m^4 - inner_radius_m^4 - 2 * fluid_radius_m^2 * (outer_radius_m^2 - inner_radius_m^2)
@@ -42,8 +43,12 @@ function rotating_radii(outer_radius_m, inner_radius_m, fluid_radius_m)
     if inner_radius_m >= outer_radius_m
         throw(ArgumentError("inner_radius_m must be less than outer_radius_m"))
     end
-    if fluid_radius_m < inner_radius_m || fluid_radius_m > outer_radius_m
-        throw(ArgumentError("fluid_radius_m must be between inner_radius_m and outer_radius_m"))
+    # Simscape 검사: r_i ≤ r_p < √((r_i² + r_o²)/2) (원심 힘이 양수인 범위).
+    if fluid_radius_m < inner_radius_m
+        throw(ArgumentError("fluid_radius_m must be at least inner_radius_m"))
+    end
+    if fluid_radius_m >= sqrt((inner_radius_m^2 + outer_radius_m^2) / 2)
+        throw(ArgumentError("fluid_radius_m must be less than sqrt((inner_radius_m^2 + outer_radius_m^2)/2)"))
     end
     return outer_radius_m, inner_radius_m, fluid_radius_m
 end
@@ -86,7 +91,7 @@ end
     RotatingCylinderForceIL(; outer_radius_m=0.1, inner_radius_m=0.05, fluid_radius_m=0.06, orientation=:positive)
 
 Simscape Rotating Cylinder Force (IL)이다. 포트 순서 (X, R, C), 입력 W [rad/s]. X로는 유량이 흐르지 않고 압력만 읽는다.
-힘 F (`rotating_cylinder_force`)는 방향 s로 R을 C에 대해 민다 (압력과 같은 방향, 추정): R에서 C로 흐르는 힘은 −s F다.
+힘 F (`rotating_cylinder_force`)는 방향 s로 R을 C에 대해 민다 (압력과 같은 방향): R에서 C로 흐르는 힘은 −s F다.
 """
 struct RotatingCylinderForceIL <: Component
     outer_radius_m::Float64

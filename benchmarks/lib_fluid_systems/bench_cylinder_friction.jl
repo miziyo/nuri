@@ -14,10 +14,11 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 # 기준해 (F1 독립 식 DOPRI5 rtol 1e-12, F2 같은 회로 BDF rtol 1e-12)와의 한계. 열은 DOPRI5, BDF, NDF,
 # 각 열은 rtol 1e-6, 1e-8, 1e-10. 측정 최대의 4배를 유효숫자 한 자리로 올림했다.
 const CYLINDER_FRICTION_REFERENCE_LIMITS = (
-    F1=((6e-6, 6e-8, 4e-10), (3e-6, 6e-8, 2e-9), (3e-6, 7e-8, 2e-9)),
-    F2=((1e-5, 7e-8, 2e-9), (3e-5, 5e-7, 9e-9), (3e-5, 5e-7, 9e-9)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). Simscape 기록이 생기면 측정값의 4배로 정한다.
-const CYLINDER_FRICTION_SIMSCAPE_LIMITS = (F1=1e-6, F2=1e-6)
+    F1=((6e-6, 6e-8, 4e-10), (3e-5, 7e-7, 2e-8), (6e-5, 2e-6, 8e-9)),
+    F2=((6e-6, 7e-8, 9e-10), (2e-5, 3e-7, 6e-9), (2e-5, 3e-7, 6e-9)))
+# Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대의 4배를 올림했다.
+# 측정: F1 1.2e-8, F2 1.9e-9.
+const CYLINDER_FRICTION_SIMSCAPE_LIMITS = (F1=5e-8, F2=8e-9)
 
 @testset "502e. 실린더 마찰 (IL, TL) F1, F2" begin
     for name in CYLINDER_FRICTION_MODELS
