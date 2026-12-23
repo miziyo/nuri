@@ -43,8 +43,38 @@ function feature_describe(project::Project, input)
                   "notes" => ["모든 작업에는 id와 type이 필요합니다. 적은 순서대로 만듭니다.",
                               "길이에는 단위를 씁니다: mm, cm, m, um, in. 0에는 단위가 없어도 됩니다. 식에는 치수 이름과 + - * / ( )를 씁니다.",
                               "둘로 나뉜 면은 같은 이름을 씁니다. 해석 케이스에는 faces = [\"면 이름\"]으로 적습니다."],
-                  "example" => MODEL_EXAMPLE)
+                  "sketch_rules" => [record("rule" => rule.name, "of" => rule.forms, "value" => rule.value, "text" => rule.description) for rule in NuriCAD.sketch_rules()],
+                  "example" => MODEL_EXAMPLE, "sketch_example" => SKETCH_EXAMPLE)
 end
+
+const SKETCH_EXAMPLE = """
+[[feature]]
+id = "arm"
+type = "extrude"
+plane = "xy"
+distance = "8 mm"
+[feature.sketch]
+points = { a = [0, "-10 mm"], b = ["50 mm", "-10 mm"], c = ["50 mm", "10 mm"], d = [0, "10 mm"], left = [0, 0], right = ["50 mm", 0] }
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "nose", from = "b", to = "c", center = "right" },
+  { id = "up", from = "c", to = "d" },
+  { id = "tail", from = "d", to = "a", center = "left" },
+]
+circles = [{ id = "bore", center = "left", radius = "4 mm" }]
+rules = [
+  { rule = "tangent", of = ["low", "nose"] },
+  { rule = "tangent", of = ["nose", "up"] },
+  { rule = "tangent", of = ["up", "tail"] },
+  { rule = "tangent", of = ["tail", "low"] },
+  { rule = "x", of = ["left"], value = 0 },
+  { rule = "y", of = ["left"], value = 0 },
+  { rule = "horizontal", of = ["left", "right"] },
+  { rule = "distance", of = ["left", "right"], value = "60 mm" },
+  { rule = "radius", of = ["nose"], value = "9 mm" },
+  { rule = "radius", of = ["tail"], value = "12 mm" },
+  { rule = "diameter", of = ["bore"], value = "10 mm" },
+]"""
 
 function feature_key_record(key::NuriCAD.FeatureKey)
     result = record("name" => key.name, "kind" => key.kind, "required" => key.required, "default" => key.default, "text" => key.description)
@@ -172,6 +202,34 @@ function feature_remove(project::Project, input)
         throw(OperationError("not_found", "그 id의 작업이 없습니다"; where="id"))
     end
     return edit_model(project, full, text, Dict("remove" => "feature[$(number)]"), input)
+end
+
+# 스케치의 자리를 푼다. 파일은 바꾸지 않는다. 치수 이름은 모델 파일에서 찾는다.
+function sketch_solve(project::Project, input)
+    _, text = model_text(project, input["path"])
+    return with_model_errors() do
+        model = NuriCAD.model_from_text(text)
+        sketch = NuriCAD.read_sketch(input["sketch"], model, "sketch")
+        solved = NuriCAD.solve_sketch(sketch; held=get(input, "held", ""))
+        names = first.(sketch.points)
+        result = record("points_mm" => JsonRecord([name => collect(solved.points[name]) for name in names]),
+                        "radii_mm" => JsonRecord([id => solved.radii[id] for id in sort!(collect(keys(solved.radii)))]),
+                        "freedom" => solved.freedom, "loose_points" => solved.loose_points, "extra_rules" => solved.extra_rules)
+        return push!(result, "outline" => outline_record(sketch, solved))
+    end
+end
+
+# 돌출하거나 돌릴 수 있는 닫힌 윤곽인지. 그리는 중에는 닫히지 않은 것이 보통이라 오류로 던지지 않는다.
+function outline_record(sketch, solved)
+    try
+        _, inner = NuriCAD.sketch_loops(sketch, solved)
+        return record("ok" => true, "hole_count" => length(inner))
+    catch exception
+        if exception isa NuriCAD.ModelError
+            return record("ok" => false, "error" => error_record(operation_error(exception)))
+        end
+        rethrow()
+    end
 end
 
 function model_build(project::Project, input)

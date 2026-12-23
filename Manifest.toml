@@ -2,7 +2,7 @@
 
 julia_version = "1.13.3"
 manifest_format = "2.1"
-project_hash = "5588a83ff67b2992a1817c41f81b9e679d0323a6"
+project_hash = "a8d125a29bfdc8febfa7c9191cbb7a03cdfa5aa8"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -61,7 +61,7 @@ uuid = "ca642944-703a-46bb-90a8-bd859336be83"
 version = "0.1.0"
 
 [[deps.NuriCAD]]
-deps = ["NuriGeometry", "TOML"]
+deps = ["LinearAlgebra", "NuriGeometry", "TOML"]
 path = "packages/NuriCAD"
 uuid = "4b923922-50a9-4338-9d0f-95fa2a4433e7"
 version = "0.1.0"
@@ -73,7 +73,7 @@ uuid = "11c32240-d171-489d-b209-046746e512f6"
 version = "0.1.0"
 
 [[deps.NuriCoupling3D]]
-deps = ["LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat3D", "NuriNetwork", "NuriSystem", "Printf"]
+deps = ["LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat3D", "NuriNetwork", "NuriSystem", "Printf", "SparseArrays"]
 path = "packages/NuriCoupling3D"
 uuid = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
 version = "0.1.0"
@@ -133,7 +133,7 @@ uuid = "a354fa4e-469e-4dbb-bdde-36a16bcc287a"
 version = "0.1.0"
 
 [[deps.NuriOperations]]
-deps = ["Dates", "FileWatching", "LinearAlgebra", "NuriCAD", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriHeat3D", "NuriNetwork", "NuriSolid3D", "NuriSystem", "Random", "SHA", "TOML"]
+deps = ["Base64", "Dates", "FileWatching", "LinearAlgebra", "NuriCAD", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriHeat3D", "NuriNetwork", "NuriSolid3D", "NuriSystem", "Random", "SHA", "TOML"]
 path = "packages/NuriOperations"
 uuid = "7c0d3f1e-52b8-4e0a-9a67-1f8b6c2d4e35"
 version = "0.1.0"

@@ -3,13 +3,17 @@
     "files": {"title": "부품", "area": "left", "order": 1, "hidden": false, "size": 0, "x": 40, "y": 90, "width": 300, "height": 360},
     "model": {"title": "CAD 모델", "area": "left", "order": 2, "hidden": false, "size": 0, "x": 50, "y": 100, "width": 320, "height": 480},
     "faces": {"title": "면 목록", "area": "left", "order": 3, "hidden": false, "size": 0, "x": 60, "y": 120, "width": 300, "height": 360},
-    "selection": {"title": "고른 면", "area": "right", "order": 1, "hidden": false, "size": 0, "x": 80, "y": 150, "width": 300, "height": 300},
-    "feature": {"title": "작업 고치기", "area": "right", "order": 2, "hidden": false, "size": 0, "x": 90, "y": 120, "width": 340, "height": 520},
-    "look": {"title": "화면 바꾸기", "area": "right", "order": 3, "hidden": true, "size": 0, "x": 100, "y": 90, "width": 320, "height": 520}
+    "selection": {"title": "고른 면", "area": "left", "order": 4, "hidden": false, "size": 0, "x": 80, "y": 150, "width": 300, "height": 300},
+    "conditions": {"title": "조건", "area": "right", "order": 1, "hidden": false, "size": 0, "x": 90, "y": 90, "width": 320, "height": 520},
+    "settings": {"title": "자동 설정", "area": "right", "order": 2, "hidden": false, "size": 300, "x": 110, "y": 120, "width": 320, "height": 420},
+    "results": {"title": "결과", "area": "right", "order": 3, "hidden": false, "size": 0, "x": 130, "y": 90, "width": 330, "height": 520},
+    "history": {"title": "고친 기록", "area": "right", "order": 5, "hidden": true, "size": 0, "x": 120, "y": 150, "width": 320, "height": 360},
+    "feature": {"title": "작업 고치기", "area": "right", "order": 4, "hidden": false, "size": 0, "x": 90, "y": 120, "width": 340, "height": 520},
+    "look": {"title": "화면 바꾸기", "area": "float", "order": 1, "hidden": true, "size": 0, "x": 660, "y": 20, "width": 340, "height": 620}
   },
   "areas": {
     "left": {"size": 280},
-    "right": {"size": 300},
+    "right": {"size": 330},
     "top": {"size": 180},
     "bottom": {"size": 200}
   },

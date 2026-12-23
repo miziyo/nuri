@@ -41,7 +41,8 @@ export function show(body, app) {
     mark();
     opened.hidden = false;
     opened.replaceChildren(facts([['파일', app.shape.path], ...app.shape.shapes.flatMap((shape) => [
-      [shape.name.replace(/^part /, '') || '크기', `${shape.size_m.map((size) => short(size * 1000)).join(' × ')} mm`], ['면', `${shape.faces.length}개`]])]));
+      [shape.name.replace(/^part /, '').replace(/^geometry$/, '') || '크기', `${shape.size_m.map((size) => short(size * 1000)).join(' × ')} mm`], ['면', `${shape.faces.length}개`]])]));
   });
+  app.on('files', read);
   read();
 }

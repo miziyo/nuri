@@ -18,6 +18,8 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     number("youngs_modulus", "Pa", "영률 E"; required=required, positive=true),
     number("poisson_ratio", "", "푸아송 비 ν (0.5 미만)"; required=required),
     number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력이나 진동에 필요)"; required=required && density_required, positive=true),
+    key("name", :string, "재질의 이름. 풀이에는 쓰지 않는다"),
+    number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
 ], "재료"; required=required)
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다") = table("mesh", [
@@ -123,6 +125,7 @@ function register_solid_schemas!()
     static_keys = [
         geometry_key(), solid_material_key(), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
         table("analysis", [nonlinear_keys(); on_off_key("buckling_check", "좌굴 하중 계수를 구한다"); penalty_key()], "해석 방법"),
+        table("criteria", [number("safety_factor", "", "항복 강도가 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         solid_goal_key(), defeaturing_key(), protect_key(), output,
     ]
     modal_keys = [

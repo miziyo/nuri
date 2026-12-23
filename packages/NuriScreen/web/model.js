@@ -23,6 +23,7 @@ distance = "height"
 // 형상 엔진과 검사의 오류를 사람이 읽는 글로 바꾼다. 없는 종류는 영어 글을 그대로 보인다.
 const ERROR_TEXTS = {
   bad_arc: '원호의 세 점이 한 직선 위에 있습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
+  rule_conflict: '이 조건은 앞의 조건과 함께 맞출 수 없습니다. 이 조건이나 같은 자리의 다른 조건을 바꾸십시오.', many_outlines: '바깥 윤곽이 하나가 아닙니다. 구멍은 바깥 윤곽 안에 그리고, 다른 덩어리는 다른 작업으로 만드십시오.', no_point: '스케치에 없는 점이나 변의 이름을 썼습니다.',
   bad_source: '이 작업은 되풀이하거나 비출 수 없습니다.', bad_value: '값이 맞지 않습니다.', boolean_failed: '형상을 더하거나 파내지 못했습니다.', chamfer_failed: '이 크기로는 모따기를 할 수 없습니다.',
   crosses_axis: '윤곽이 회전축을 넘습니다.', duplicate_id: '같은 이름의 작업이나 선이 이미 있습니다.', empty_shape: '형상이 남지 않습니다.', engine_error: '형상 엔진이 실패했습니다.',
   fillet_failed: '이 반지름으로는 둥글게 할 수 없습니다.', first_feature: '첫 작업은 평면에서 살을 더하는 돌출이나 회전이어야 합니다.', invalid_shape: '올바른 형상이 되지 않습니다. 크기나 자리를 조금 바꾸십시오.',
@@ -127,7 +128,7 @@ export class ModelFile {
     this.building = null;
     this.read = { ...this.read, step: { ...this.read.step, state: problem ? 'old' : 'current' } };
     this.tell();
-    if (!problem) await this.app.open(path, true);
+    if (!problem && this.app.target === path) await this.app.open(path, true); // 다른 파일을 여는 중이면 그대로 둔다.
   }
 
   // 고치는 조작 하나를 부르고 다시 읽는다. 성공하면 true.

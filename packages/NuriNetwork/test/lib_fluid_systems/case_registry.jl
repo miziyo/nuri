@@ -24,6 +24,10 @@ const FLUID_CASE_KINDS = Dict(
     "t_junction_il" => TJunctionIL, "t_junction_tl" => TJunctionTL, "t_junction_ma" => TJunctionMA,
     "y_junction_il" => YJunctionIL, "y_junction_tl" => YJunctionTL, "y_junction_ma" => YJunctionMA,
     "cross_junction_il" => CrossJunctionIL, "cross_junction_tl" => CrossJunctionTL, "cross_junction_ma" => CrossJunctionMA,
+    "hydraulic_elbow" => HydraulicElbow, "hydraulic_local_resistance" => HydraulicLocalResistance,
+    "hydraulic_gradual_area_change" => HydraulicGradualAreaChange,
+    "hydraulic_sudden_area_change" => HydraulicSuddenAreaChange, "hydraulic_t_junction" => HydraulicTJunction,
+    "hydraulic_pipe_bend" => HydraulicPipeBend,
     "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
     "variable_displacement_pump_2p" => VariableDisplacementPump2P)
 

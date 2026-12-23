@@ -129,4 +129,5 @@ const STEP_FOLDER = joinpath(@__DIR__, "..", "..", "..", "examples", "step")
     end
 
     include("circuit_part_tests.jl")
+    include("transient_tests.jl")
 end

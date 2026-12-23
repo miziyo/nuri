@@ -16,7 +16,7 @@ const MCP_INSTRUCTIONS = """
 Nuri는 형상을 만들고 구조, 열, 유동 해석을 하는 툴이다. 저장소의 코드를 읽을 필요가 없다. 단위는 모두 SI다. 경로는 프로젝트 폴더를 기준으로 쓴다. 이 서버에는 도구만 있고 resource와 prompt는 없다.
 차례:
 1. solver_list로 해석을 고르고, solver_describe로 케이스에 적을 키와 예제를 본다.
-2. 형상 파일이 없으면 feature_describe를 보고 model_create와 model_build로 STEP을 만든다. shape_inspect로 형상의 크기와 면 번호, 면 이름을 본다.
+2. 형상 파일이 없으면 feature_describe를 보고 model_create와 model_build로 STEP을 만들고, shape_image로 눈으로 확인한다. shape_inspect로 형상의 크기와 면 번호, 면 이름을 본다.
 3. case_create로 케이스 파일을 쓴다. 답의 check에 문제가 있으면 case_edit로 고친다.
 4. run_start로 풀이를 시작하고, run_status에 wait_s = 30을 주어 끝날 때까지 되풀이해 부른다.
 5. result_read로 값, 단위, 경고, 툴이 정한 설정과 이유를 읽는다. 경고는 사용자에게 꼭 알린다."""
@@ -296,8 +296,8 @@ end
 function mcp_call_result(server::McpServer, name, input)
     try
         value = call_operation(server.project, name, input)
-        text = json_text(value)
-        return record("content" => [record("type" => "text", "text" => text)], "structuredContent" => value, "isError" => false)
+        content = [record("type" => "text", "text" => json_text(value)); image_contents(server.project, value)]
+        return record("content" => content, "structuredContent" => value, "isError" => false)
     catch exception
         if !isa(exception, OperationError)
             @error "$(name) 조작이 뜻밖에 실패했습니다" exception = (exception, catch_backtrace())
@@ -305,4 +305,13 @@ function mcp_call_result(server::McpServer, name, input)
         value = record("error" => error_record(exception))
         return record("content" => [record("type" => "text", "text" => json_text(value))], "structuredContent" => value, "isError" => true)
     end
+end
+
+# 답에 image_file (PNG의 경로)이 있으면 에이전트가 바로 보게 그림도 함께 보낸다.
+function image_contents(project::Project, value)
+    if !isa(value, JsonRecord) || !haskey(value, "image_file")
+        return JsonRecord[]
+    end
+    bytes = read(existing_file(project, value["image_file"]))
+    return [record("type" => "image", "data" => base64encode(bytes), "mimeType" => "image/png")]
 end

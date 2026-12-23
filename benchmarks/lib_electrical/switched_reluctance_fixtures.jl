@@ -5,6 +5,7 @@
 # - S1: 3상, N_r 4, B 0.002. a 상 DC 30 V, b 상 사인 60 V 15 Hz, c 상은 5 Ω 저항으로 닫음. 처음 θ 0.4 rad.
 # - S2: 4상, N_r 8. 네 상에 사인 80 V 25 Hz (90°씩 늦음). 처음 θ 0.1 rad.
 # - S3: 5상, N_r 6. a, c, e 상에 사인 70 V 20 Hz (144°씩 늦음), b, d 상은 2 Ω 저항. 처음 θ −0.2 rad.
+# 음 전류는 Simscape와 같이 λ = λ_sat (1 − exp(−i f))를 그대로 쓴다 (포화 안 함, PC 비교 170).
 # 기준해는 상 전류를 상태로 쓴 따로 쓴 식 L_t di/dt = v − R i − (∂λ/∂θ) ω (L_t = ∂λ/∂i)과
 # 토크 T = ∫₀ⁱ ∂λ/∂θ di (Gauss-Legendre 20점 적분)를 NuriODE DOPRI5 (rtol 1e-12)로 기록 점 사이마다 푼 것이다.
 module ElectricalSwitchedReluctanceFixtures
@@ -84,8 +85,8 @@ function srm_case_system(name)
             push!(negative_nodes, "ground")
         end
     end
-    machine = SwitchedReluctanceMachine(; phases=setup.phases, rotor_poles=setup.poles, damping_N_m_s_rad=setup.damping,
-        initial_angle_rad=setup.angle0)
+    machine = SwitchedReluctanceMachine(; phases=setup.phases, rotor_poles=setup.poles, inertia_kg_m2=INERTIA,
+        damping_N_m_s_rad=setup.damping, initial_angle_rad=setup.angle0)
     add_component!(network, "machine", machine, positive_nodes..., negative_nodes..., "r", "ground")
     add_component!(network, "load", RotationalDamper(; damping_N_m_s_rad=LOAD_DAMPING), "r", "ground")
     add_component!(network, "speed", RotationalMotionSensor(; initial_angle_rad=setup.angle0), "r", "ground")
@@ -120,8 +121,8 @@ function srm_reference_outputs(name, times_s)
     ripple = (ALIGNED_H - UNALIGNED_H) / (2 * SATURATED_WB)
     shape(angle) = mean + ripple * cos(poles * angle)
     shape_slope(angle) = -ripple * poles * sin(poles * angle)
-    # λ(i, θ) = λ_sat sign(i) (1 − exp(−|i| f)).
-    flux_angle_slope(current, angle) = SATURATED_WB * current * exp(-abs(current) * shape(angle)) * shape_slope(angle)
+    # λ(i, θ) = λ_sat (1 − exp(−i f)).
+    flux_angle_slope(current, angle) = SATURATED_WB * current * exp(-current * shape(angle)) * shape_slope(angle)
     function phase_torque(current, angle)
         half = current / 2
         total = 0.0
@@ -146,7 +147,7 @@ function srm_reference_outputs(name, times_s)
         for k in 1:phases
             phase_angle = angle - (k - 1) * stroke
             current = x[k]
-            incremental_H = SATURATED_WB * shape(phase_angle) * exp(-abs(current) * shape(phase_angle))
+            incremental_H = SATURATED_WB * shape(phase_angle) * exp(-current * shape(phase_angle))
             emf = flux_angle_slope(current, phase_angle) * speed
             dx[k] = (drive_voltage(k, current, t) - RESISTANCE_OHM * current - emf) / incremental_H
             torque += phase_torque(current, phase_angle)
