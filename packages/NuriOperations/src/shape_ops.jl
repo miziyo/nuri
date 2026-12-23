@@ -16,6 +16,16 @@ end
 
 # 케이스 파일이면 [geometry]와 [[part]]의 형상을 모두 본다.
 function case_shapes_record(project::Project, full, limit)
+    return record("shapes" => [shape_record(name, NuriGeometry.shape_from_table(table; base_directory=project.root), limit)
+                               for (name, table) in case_shape_tables(project, full)])
+end
+
+"""
+    case_shape_tables(project, full) -> Vector{Pair{String, Any}}
+
+케이스 파일에 적힌 형상 표를 이름과 함께 돌려준다: `[geometry]`는 `"geometry"`, `[[part]]`는 `"part 이름"`. 형상 파일이 없으면 오류를 던진다.
+"""
+function case_shape_tables(project::Project, full::AbstractString)
     params = TOML.tryparse(read_case_text(full))
     if !isa(params, AbstractDict)
         throw(OperationError("invalid_toml", "케이스 파일의 문법이 틀렸습니다"; where=shown_path(project, full), hint="case_check로 틀린 줄을 보십시오."))
@@ -33,7 +43,7 @@ function case_shapes_record(project::Project, full, limit)
         throw(OperationError("not_found", "이 케이스에는 형상이 없습니다"; where=shown_path(project, full)))
     end
     foreach(entry -> check_shape_files(project, entry.second), tables)
-    return record("shapes" => [shape_record(name, NuriGeometry.shape_from_table(table; base_directory=project.root), limit) for (name, table) in tables])
+    return tables
 end
 
 check_shape_files(project::Project, table) = foreach(file -> existing_file(project, file), input_files(table))
