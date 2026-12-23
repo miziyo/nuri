@@ -1,7 +1,7 @@
 # 120 예제: 가는 관이 큰 통을 지나는 형상 (STEP)의 층류. 관은 가는 칸, 통은 굵은 칸으로 푼다 (옥트리).
 # 관 지름 4 mm, 전체 길이 40 mm. 가운데에 지름 16 mm, 길이 16 mm의 통이 있다. Re 10.
 # 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/pipe_tank.step
-# 실행: julia --project=. bin/nuri.jl run examples/flow3d/pipe_tank.toml (약 1분)
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/pipe_tank.toml (약 1~2분)
 [case]
 name = "pipe_tank"
 solver = "flow3d"
