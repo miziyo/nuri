@@ -75,7 +75,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 
 관, 밸브, 매니폴드 같은 통로를 흐를 때의 압력 강하와 속도를 구한다.
 
-1. 유체가 채우는 공간의 STEP이나 STL을 연다. 관의 쇠 부분이 아니라 관의 속이다. "조건" 패널에서 "관 속 흐름 해석 만들기"를 누른다.
+1. 유체가 채우는 공간의 STEP이나 STL을 연다. 관의 쇠 형상이면 그 파일을 열고 "속 공간 뽑기"를 누른다 (아래 "관의 속 공간 뽑기"). "조건" 패널에서 "관 속 흐름 해석 만들기"를 누른다.
 2. 유체를 고른다. 표에 없으면 "값 보기와 고치기"에 밀도와 동점성 계수를 적는다.
 3. 유체가 들어오는 끝 면을 누르고 유량 (L/min)이나 평균 속도 (m/s)를 적는다. "더하기"를 누른다.
 4. 나가는 끝 면을 누르고 "더하기"를 누른다. 압력 강하만 알고 싶으면 압력은 0으로 둔다. 나가는 곳은 여럿이어도 된다.
@@ -143,6 +143,17 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 면이 달린 작업을 지우면 그 면의 이름도 없어진다. 그러면 "남은 일"에 없는 면이라고 나온다. 면을 다시 고른다.
 - 이름 하나를 여러 면이 나눠 쓸 때 그 일부만 고르면 면 번호로 적힌다 (`면 7`). 번호는 형상을 고치면 바뀔 수 있다. 다시 풀기 전에 3D에서 자리를 확인한다.
 - 형상을 만들지 못했거나 입체가 여럿이면 해석을 만들지 못한다.
+
+## 관의 속 공간 뽑기
+
+1. 관의 STEP이나 CAD 모델을 연다.
+2. "속 공간 뽑기"를 누른다. STEP이면 "조건" 패널에, CAD 모델이면 "해석하기"에 있다.
+3. 옆에 `<이름>-fluid.toml`이 생기고 속 공간이 보인다. 원본은 바뀌지 않는다.
+4. "관 속 흐름 해석 만들기"를 누른다. 막은 끝 면을 들어오는 곳과 나가는 곳으로 고른다.
+
+- 통로의 끝은 스스로 찾는다. 다른 통로를 원하면 끝 면을 모두 고른 뒤에 누른다.
+- 관을 고친 뒤에는 `<이름>-fluid.toml`을 연다. 속 공간이 새 형상으로 다시 만들어진다. 열지 않고 풀면 앞의 속 공간을 푼다.
+- 규칙과 한계는 `docs/cad.md` "관의 속 공간"에 있다.
 
 ## 작은 특징을 지우고 풀기
 
@@ -275,4 +286,4 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.

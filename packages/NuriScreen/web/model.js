@@ -17,6 +17,13 @@ type = "import"
 step = ${JSON.stringify(step)}
 `;
 
+// 가져온 관의 속 공간만 남기는 모델. openings가 비어 있으면 통로를 스스로 찾는다.
+const FLUID_MODEL = (name, step, openings) => `${IMPORTED_MODEL(name, step)}
+[[feature]]
+id = "space"
+type = "inner_space"
+${openings.length ? `openings = ${JSON.stringify(openings)}\n` : ''}`;
+
 // 형상 엔진과 검사의 오류를 사람이 읽는 글로 바꾼다. 없는 종류는 영어 글을 그대로 보인다.
 const ERROR_TEXTS = {
   bad_arc: '이 점들로는 원호나 타원의 호를 하나로 정할 수 없습니다.', bad_expression: '식을 읽지 못했습니다.', bad_name: '이 이름은 쓸 수 없습니다.', bad_profile: '윤곽이 스스로 겹치거나 닫히지 않았습니다.',
@@ -37,6 +44,8 @@ const ERROR_TEXTS = {
   no_file: '가져올 STEP 파일이 없습니다.',
   outside_project: '프로젝트 폴더 밖의 파일입니다. 파일을 이 폴더 안에 두십시오.',
   overwrites_input: '결과가 가져온 STEP을 덮어쓰게 됩니다. 모델 파일의 이름을 바꾸십시오.',
+  no_opening: '평평한 면에 막을 구멍이 없습니다. 통로의 입구를 둘러싼 평평한 끝 면을 고르십시오.',
+  space_open: '막은 끝이 하나의 속 공간을 이루지 않습니다. 통로의 끝 면을 빠짐없이 고르십시오.',
   remove_failed: '면을 지운 자리를 메우지 못했습니다. 구멍이나 둥글기의 면을 모두 고르십시오.',
   unknown_parameter: '없는 치수 이름을 썼습니다.', parameter_loop: '치수가 서로를 부릅니다.',
 };
@@ -85,7 +94,10 @@ export class ModelFile {
       this.app.tell('feature');
     }
     await this.refresh();
-    if (isNew && this.path === path && this.read?.step.state === 'missing' && this.read.check.ok) await this.build();
+    if (!isNew || this.path !== path || !this.read?.check.ok) return;
+    const { state, imports } = this.read.step;
+    // 가져온 STEP이 그사이 바뀌었으면 새 형상으로 다시 만든다.
+    if (state === 'missing' || (state === 'old' && imports?.length && this.buildsItself)) await this.build();
   }
 
   tell() { this.app.tell('model'); this.app.showTools(); }
@@ -255,14 +267,22 @@ export class ModelFile {
   }
 
   // STEP을 가져와 고치는 모델을 그 옆에 만든다. 원본 STEP은 바꾸지 않는다.
-  async createFrom(step) {
+  createFrom(step) { return this.createBeside(step, 'edit', IMPORTED_MODEL); }
+
+  // 관의 속 공간을 만드는 모델을 STEP 옆에 만든다. 고른 면이 있으면 그 면들을 통로의 끝으로 삼는다.
+  createInnerSpace(step) {
+    const openings = this.app.selected.map(({ number }) => `part.${number}`); // 가져온 면의 이름은 면 번호다.
+    return this.createBeside(step, 'fluid', (name) => FLUID_MODEL(name, step, openings));
+  }
+
+  async createBeside(step, ending, textOf) {
     const base = step.replace(/\.[^./]+$/, '');
     const plain = base.split('/').at(-1).replace(/[^A-Za-z0-9_-]/g, '_');
     const name = /^[A-Za-z]/.test(plain) ? plain : `part_${plain}`;
     for (let number = 1; ; number += 1) {
-      const path = `${base}-edit${number > 1 ? number : ''}.toml`;
+      const path = `${base}-${ending}${number > 1 ? number : ''}.toml`;
       try {
-        await call('model_create', { path, text: IMPORTED_MODEL(name, step), author: 'gui' });
+        await call('model_create', { path, text: textOf(name, step), author: 'gui' });
       } catch (error) {
         if (error.code === 'already_exists') continue;
         return this.app.fail(error);

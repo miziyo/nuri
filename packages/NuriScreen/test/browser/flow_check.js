@@ -80,6 +80,7 @@ async function main() {
       await conditions.getByText('유체가 나가는 면을 정하십시오').waitFor();
       await conditions.getByRole('button', { name: '포트 1 지우기' }).click();
       await written((data) => !data.port?.length);
+      await page.waitForFunction(() => !window.nuri.case.data.port?.length); // 새 이름은 화면이 읽은 목록에서 정한다.
       await pick(2);
       await conditions.getByLabel('드나드는 곳의 종류').selectOption('inflow');
       await conditions.getByLabel('흐름을 정하는 값').selectOption('velocity');
