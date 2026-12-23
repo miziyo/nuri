@@ -229,7 +229,34 @@ const CROSS_LIMIT = 2e-10
         @printf("FLUID_JUNCTIONS cross_il_custom simscape=%.3e\n", worst)
         @test worst <= CROSS_LIMIT
     end
-    # Idelchik 꼴은 아직 없다 (probe_509c_cross_il_idelchik.csv는 식 맞추기용, docs/reports/509).
+end
+
+# Cross-Junction (IL) Idelchik 꼴: C 공통 (저장조), A, B, D 유량 강제. 모임·나뉨 각 21점 (가지 비, B/D 비).
+# 측정값 4.4e-6 (2026-12-23, 작은 가지 유량 점의 ṁ_th 영향). 한계는 측정값의 4배를 올린 값.
+const CROSS_IDELCHIK_LIMIT = 2e-5
+
+@testset "509c. Cross-Junction (IL) Idelchik" begin
+    probe = read_junction_probe("cross_il_idelchik"; task="509c")
+    if isnothing(probe)
+        println("FLUID_JUNCTIONS cross_il_idelchik simscape=없음")
+    else
+        header, rows = probe
+        idelchik_column(column_name) = findfirst(==(column_name), header)
+        junction = CrossJunctionIL(; area_main_m2=0.01, area_side_m2=0.004, loss_model=:idelchik)
+        worst = 0.0
+        for row in rows
+            value(column_name) = parse(Float64, row[idelchik_column(column_name)])
+            system = build_cross_junction_system(junction,
+                (value("mdot_A_in_kg_s"), value("mdot_B_in_kg_s"), value("mdot_D_in_kg_s")); reservoir_port=3)
+            drops = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end=0.05,
+                n_steps=2).outputs["net"][:, end]
+            p_c = value("C__p_MPa") * 1e6
+            expected = [value("$(port)__p_MPa") * 1e6 - p_c for port in ("A", "B", "D")]
+            worst = max(worst, relative_drop_error(drops, expected))
+        end
+        @printf("FLUID_JUNCTIONS cross_il_idelchik simscape=%.3e\n", worst)
+        @test worst <= CROSS_IDELCHIK_LIMIT
+    end
 end
 
 end
