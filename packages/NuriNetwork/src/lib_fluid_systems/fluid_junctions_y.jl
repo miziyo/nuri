@@ -139,6 +139,12 @@ evaluate!(residual, jacobian, component::YJunctionIL, view, point, mode) =
 limit_newton_step!(component::YJunctionIL, view, point, step) = limit_newton_step!(component.base, view, point, step)
 
 junction_base(law::YJunctionIL) = law.base
+junction_port_count(::YJunctionIL) = 3
+junction_port_areas(law::YJunctionIL) = junction_port_areas(law.base)
+junction_critical_reynolds(law::YJunctionIL) = law.base.critical_reynolds
+junction_zero_flow_reynolds(law::YJunctionIL) = law.base.zero_flow_reynolds
+junction_time_constant(law::YJunctionIL) = law.base.time_constant_s
+junction_mode_from_flows(::YJunctionIL, flows, threshold, mode) = junction_flow_mode(flows, threshold, mode)
 
 function junction_loss_targets(law::YJunctionIL, mode, view, point, threshold)
     return y_junction_target_losses(law, mode, y_junction_flow_ratios(view, point, threshold)...)

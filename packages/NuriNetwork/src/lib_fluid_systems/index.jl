@@ -42,6 +42,7 @@ include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
 include("fluid_junctions.jl")
 include("fluid_junctions_y.jl")
+include("fluid_junctions_cross.jl")
 include("fluid_junctions_tl.jl")
 include("fluid_junctions_ma.jl")
 include("case_registry_fluid_systems.jl")
@@ -84,4 +85,5 @@ export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_powe
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
 export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, IsothermalLiquidPredefinedPropertiesIL,
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
-export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA
+export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA, CrossJunctionIL,
+    CrossJunctionTL, CrossJunctionMA
