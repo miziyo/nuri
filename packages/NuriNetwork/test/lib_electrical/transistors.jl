@@ -23,9 +23,19 @@
 
     @testset "2. 데이터시트 매개변수" begin
         npn = NPNBipolarTransistor()
-        @test npn.junction.forward_beta == 100
-        @test npn.junction.forward_early_voltage_V ≈ 1e-3 / 50e-6
-        @test npn.junction.saturation_current_A ≈ 100 * 0.5e-3 / expm1(0.55 / thermal_V)
+        # Simscape 방식 (docs/problems/171 1번): RB 전압 강하, h 측정점 V_ce = 5 V.
+        ratio_A = 0.5e-3 / expm1((0.55 - 0.5e-3) / thermal_V)
+        vbe_h = thermal_V * log(1e-3 / 100 / ratio_A + 1)
+        early_V = 1e-3 / 50e-6 - 5 + vbe_h
+        beta = 100 / (1 + (5 - vbe_h - thermal_V) / early_V)
+        @test npn.junction.forward_early_voltage_V ≈ early_V
+        @test npn.junction.forward_beta ≈ beta
+        @test npn.junction.saturation_current_A ≈ beta * ratio_A
+        simple = NPNBipolarTransistor(; datasheet_method=:simple)
+        @test simple.junction.forward_beta == 100
+        @test simple.junction.forward_early_voltage_V ≈ 1e-3 / 50e-6
+        @test simple.junction.saturation_current_A ≈ 100 * 0.5e-3 / expm1(0.55 / thermal_V)
+        @test_throws ArgumentError NPNBipolarTransistor(; datasheet_method=:other)
         pnp = PNPBipolarTransistor()
         @test pnp.junction.polarity == -1
         @test pnp.junction.saturation_current_A ≈ npn.junction.saturation_current_A
@@ -43,9 +53,16 @@
         pjfet = PChannelJFET()
         @test pjfet.channel.threshold_voltage_V ≈ jfet.channel.threshold_voltage_V
         mosfet = NChannelMOSFET()
-        vds = 6 * 0.025
-        @test mosfet.channel.gain_A_V2 ≈ 6 / ((10 - 1.7) * vds - vds^2 / 2)
-        @test mosfet_channel_current_A(mosfet.channel, 10.0, 10.0 - vds)[1] ≈ 6
+        # R_DS(on)은 RS + RD를 포함하고 채널 V_GS는 I_D RS만큼 낮다 (docs/problems/171 4번).
+        vds = 6 * (0.025 - 1e-4 - 0.01)
+        vgs = 10 - 6 * 1e-4
+        @test mosfet.channel.gain_A_V2 ≈ 6 / ((vgs - 1.7) * vds - vds^2 / 2)
+        @test mosfet_channel_current_A(mosfet.channel, vgs, vgs - vds)[1] ≈ 6
+        old = NChannelMOSFET(; rds_on_includes_terminals=false)
+        @test old.channel.gain_A_V2 ≈ 6 / ((10 - 1.7) * 0.15 - 0.15^2 / 2)
+        @test NChannelJFET(; gate_drain_leakage=:physical).channel.drain_leakage_factor == 1
+        @test jfet.channel.drain_leakage_factor == 2
+        @test_throws ArgumentError NChannelJFET(; gate_drain_leakage=:other)
         @test mosfet.drain_source_capacitance_F == 0
         @test PChannelMOSFET().channel.gain_A_V2 ≈ mosfet.channel.gain_A_V2
     end

@@ -55,8 +55,8 @@ function capacitance_function(name)
         phi = BOLTZMANN_J_K * T / CHARGE_C * log((Tm / T)^3) + T / Tm * phi + 1.12 * (1 - T / Tm)
         Vth = Vfb + phi + gamma * sqrt(phi)
     end
-    depletion_th = Cox / sqrt(1 + 4 * (Vth - Vfb) / gamma^2)
-    series_th = Cox * depletion_th / (Cox + depletion_th)
+    # 고주파 반전 용량은 V_th에서의 전체 용량 그대로 (docs/problems/171 5번).
+    series_th = Cox / sqrt(1 + 4 * (Vth - Vfb) / gamma^2)
     function capacitance(V)
         if V < Vfb
             return Cox

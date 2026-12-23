@@ -291,7 +291,7 @@ export FuelCellEquivalentCircuit, fuel_cell_lambda_from_humidity, fuel_cell_cond
 include("cooling_plates.jl")
 include("case_registry_320e.jl")
 
-export BatteryCoolingPlate, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
+export BatteryCoolingPlate, EEMeanTemperatureSensor, cooling_plate_weights, cooling_channel_rows, cooling_pipe_layout
 
 # 작업 310o: 다상·선형·dq0·단상 PMSM (Four-Phase, Five-Phase, Six-Phase, PMLSM, PMSM (DQ0), Single-Phase).
 include("pmsm_multiphase.jl")

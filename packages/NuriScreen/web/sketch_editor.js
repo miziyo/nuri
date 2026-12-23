@@ -4,7 +4,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { errorTexts } from './model.js';
-import { DIRECTIONS, axesOf } from './view3d.js';
+import { dot, faceFrame, planeFrame } from './face_frame.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
 
@@ -16,13 +16,6 @@ const HINTS = {
   circle: ['원의 중심을 누르십시오.', '원이 지나는 점을 누르십시오.'],
   rectangle: ['한 모퉁이를 누르십시오.', '맞은편 모퉁이를 누르십시오.'],
 };
-// 평면마다 가로, 세로 좌표의 축과 곧게 보는 방향
-const PLANES = { xy: [[0, 1], 'top'], xz: [[0, 2], 'front'], yz: [[1, 2], 'right'] };
-const FACE_LOOKS = [
-  ['left', 'right'],
-  ['front', 'back'],
-  ['bottom', 'top'],
-];
 
 const svg = (tag, settings) => {
   const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -30,6 +23,9 @@ const svg = (tag, settings) => {
   return element;
 };
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
+// 상자의 두 모퉁이에서 여덟 모퉁이를 만든다.
+const corners = ([lower, upper]) =>
+  [0, 1, 2, 3, 4, 5, 6, 7].map((number) => lower.map((value, axis) => ((number >> axis) & 1 ? upper[axis] : value)));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 export class SketchEditor {
@@ -42,13 +38,15 @@ export class SketchEditor {
     this.tools = make('div', { className: 'sketch-bar', role: 'toolbar', 'aria-label': '스케치 도구' });
     this.actions = make('div', { className: 'sketch-bar', role: 'toolbar', 'aria-label': '고른 것에 할 일' });
     this.state = make('div', { className: 'sketch-state', role: 'status' });
-    this.end = make('div', { className: 'row keep' });
+    this.undoButton = button('되돌리기', () => this.undo(), { 'aria-label': '스케치 되돌리기' });
+    this.endButton = button('그리기 끝', () => this.end(), { className: 'main' });
+    const buttons = make('div', { className: 'row keep' }, this.undoButton, button('그리기 취소', () => this.cancel()), this.endButton);
     this.names = make('datalist', { id: 'sketch-parameters' });
     this.drawing.append(
       this.lines,
       this.chips,
       make('div', { className: 'sketch-top' }, this.tools, this.actions),
-      make('div', { className: 'sketch-bottom' }, this.state, this.end),
+      make('div', { className: 'sketch-bottom' }, this.state, buttons),
       this.names,
     );
     this.view.container.append(this.drawing);
@@ -79,7 +77,9 @@ export class SketchEditor {
     this.hovering = null;
     this.moving = null;
     this.work = Promise.resolve();
+    this.isWaiting = false;
     this.setPlace(place);
+    this.viewBefore = { axesNow: this.view.axesNow, zoom: this.view.zoom, target: this.view.target };
     this.drawing.hidden = false;
     this.view.container.classList.add('is-sketching');
     this.view.flat = this;
@@ -102,12 +102,7 @@ export class SketchEditor {
 
   setPlace({ plane, face }) {
     const normal = face && this.app.shape?.shapes[0]?.faces.find((entry) => entry.name === face)?.normal;
-    if (normal) {
-      const sizes = normal.map(Math.abs);
-      const axis = sizes.indexOf(Math.max(...sizes));
-      this.axes = [0, 1, 2].filter((other) => other !== axis);
-      this.direction = FACE_LOOKS[axis][normal[axis] > 0 ? 1 : 0];
-    } else [this.axes, this.direction] = PLANES[plane] ?? PLANES.xy;
+    this.frame = normal ? faceFrame(normal) : planeFrame(plane);
   }
 
   close() {
@@ -115,6 +110,7 @@ export class SketchEditor {
     this.drawing.hidden = true;
     this.view.container.classList.remove('is-sketching');
     this.view.flat = null;
+    Object.assign(this.view, this.viewBefore); // 그리기 전에 보던 방향으로 돌아간다.
     this.view.redraw();
   }
 
@@ -129,35 +125,36 @@ export class SketchEditor {
     const { view } = this;
     const seen = Object.values(this.seen.points);
     const places = seen.map((point) => this.space(point));
-    view.axesNow = axesOf(DIRECTIONS[this.direction]);
+    view.axesNow = this.frame.look;
     for (const circle of this.table.circles)
       for (const point of data.trace(this.table, circle.id, this.seen)) places.push(this.space(point));
-    if (view.shapes?.length) places.push(...view.box);
+    if (view.shapes?.length) places.push(...corners(view.box));
     if (!places.length) places.push([0, 0, 0], [0.1, 0.1, 0.1]);
-    const [lower, upper] = [Math.min, Math.max].map((pick) =>
-      [0, 1, 2].map((axis) => pick(...places.map((place) => place[axis]))),
-    );
-    const sizes = this.axes.map((axis) => Math.max(upper[axis] - lower[axis], 1e-3));
+    const { across, up, look } = this.frame;
+    const ranges = [across, up, look.back].map((way) => {
+      const along = places.map((place) => dot(place, way));
+      return [Math.min(...along), Math.max(...along)];
+    });
+    const sizes = ranges.map(([least, most]) => Math.max(most - least, 1e-3));
+    const middle = ranges.map(([least, most]) => (least + most) / 2);
     view.measure();
-    view.target = lower.map((value, axis) => (value + upper[axis]) / 2);
+    view.target = [0, 1, 2].map((axis) => middle[0] * across[axis] + middle[1] * up[axis] + middle[2] * look.back[axis]);
     view.zoom = 0.6 * Math.min(view.width / sizes[0], view.height / sizes[1]);
     view.redraw();
   }
 
   // ---- 자리 바꾸기 ----
 
-  space([across, up]) {
-    const place = [0, 0, 0];
-    place[this.axes[0]] = across / 1000;
-    place[this.axes[1]] = up / 1000;
-    return place;
+  space([a, b]) {
+    const { across, up } = this.frame;
+    return across.map((value, axis) => (a * value + b * up[axis]) / 1000);
   }
   pixel(point) {
     return this.view.project(this.space(point));
   }
   flatPlace([x, y]) {
     const place = this.view.placeAt(x, y);
-    return this.axes.map((axis) => place[axis] * 1000);
+    return [this.frame.across, this.frame.up].map((way) => dot(place, way) * 1000);
   }
 
   get gridStep() {
@@ -269,13 +266,44 @@ export class SketchEditor {
         this.app.fail(error);
         return false;
       });
-    this.work = job;
-    return job;
+    return this.queue(job);
   }
 
   // 다시 적은 자리는 보이는 자리이고, 그대로 둔 식은 앞에서 셈한 값이다. 둘은 1e-6 mm 안에서 같다.
   drawnNow(table, solved) {
     return solved.error ? solved.drawn : structuredClone(solved.seen);
+  }
+
+  // job을 마지막 고침으로 적는다. 끝날 때까지 기다리는 중으로 본다.
+  queue(job) {
+    this.work = job;
+    this.isWaiting = true;
+    this.showEnd();
+    const settle = () => {
+      if (this.work !== job) return; // 뒤에 다른 고침이 기다리거나 다른 스케치를 열었다.
+      this.isWaiting = false;
+      this.showEnd();
+    };
+    job.then(settle, settle);
+    return job;
+  }
+
+  get isEmpty() {
+    return !this.table.edges.length && !this.table.circles.length;
+  }
+
+  // 풀이를 기다리는 동안에도 단추를 켜 둔다. 끄면 그린 직후의 누르기가 사라진다.
+  // 단추는 새로 만들지 않는다. 누르는 사이에 바뀌면 브라우저가 누르기로 보지 않는다.
+  showEnd() {
+    this.undoButton.disabled = !this.past.length && !this.isWaiting;
+    this.endButton.disabled = this.isEmpty && !this.isWaiting;
+  }
+
+  // 앞의 고침이 끝난 뒤에 닫는다. 그 고침을 넣지 못해 빈 스케치로 남았으면 닫지 않는다.
+  async end() {
+    const session = this.session;
+    await this.work;
+    if (session === this.session && !this.isEmpty) this.finish();
   }
 
   has(table, name) {
@@ -291,7 +319,7 @@ export class SketchEditor {
 
   undo() {
     const session = this.session;
-    this.work = this.work.then(async () => {
+    const job = this.work.then(async () => {
       if (session !== this.session) return;
       const before = this.past.pop();
       if (!before) return;
@@ -302,6 +330,7 @@ export class SketchEditor {
       this.selected = this.selected.filter((name) => this.has(before.table, name));
       this.accept(before.table, { ...solved, drawn: before.drawn });
     });
+    this.queue(job);
   }
 
   // ---- 마우스와 손가락 (view3d.js가 부른다) ----
@@ -371,13 +400,14 @@ export class SketchEditor {
     this.moving = null;
     if (!moving?.before) return;
     const session = this.session;
-    this.work = (moving.solving ?? Promise.resolve()).then(() => {
+    const job = (moving.solving ?? Promise.resolve()).then(() => {
       if (session !== this.session || moving.before.table === this.table) return;
       this.past.push(moving.before);
       this.isChanged = true;
       this.warning = '';
       this.show();
     });
+    this.queue(job);
     const other = at && moving.isPoint && this.pointNear(at, moving.isTouch, moving.name);
     if (other)
       this.change((table) => data.merge(table, moving.name, other), '두 점을 합칠 수 없습니다. 앞의 조건과 맞지 않습니다.');
@@ -570,7 +600,7 @@ export class SketchEditor {
     );
     this.showActions();
     const hint = this.tool === 'select' ? HINTS.select : HINTS[this.tool][this.pending.length];
-    const isEmpty = !table.edges.length && !table.circles.length;
+    const { isEmpty } = this;
     const lines = [];
     if (this.warning) lines.push(make('span', { className: 'warning', role: 'alert' }, this.warning));
     else if (this.error) lines.push(make('span', { className: 'warning', role: 'alert' }, this.conflictText()));
@@ -597,11 +627,7 @@ export class SketchEditor {
     }
     lines.push(make('span', { className: 'weak' }, hint));
     this.state.replaceChildren(...lines);
-    this.end.replaceChildren(
-      button('되돌리기', () => this.undo(), { 'aria-label': '스케치 되돌리기', disabled: !this.past.length }),
-      button('그리기 취소', () => this.cancel()),
-      button('그리기 끝', () => this.work.then(() => this.finish()), { className: 'main', disabled: isEmpty }),
-    );
+    this.showEnd();
     this.makeChips();
     this.view.redraw();
   }
