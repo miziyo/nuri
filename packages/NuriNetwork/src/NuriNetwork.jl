@@ -168,7 +168,7 @@ export Gas, GasEnergy, GasModel, PerfectGas, GasProperties, GasPropertiesG, Rese
     InfiniteFlowResistanceG, FlowResistanceG, LocalRestrictionG, ConstantVolumeChamberG, PressureSourceG,
     FlowRateSourceG, FlowRateSensorG, MachNumberSensorG, PressureTemperatureSensorG, ThermodynamicPropertiesSensorG,
     TransportPropertiesSensorG, PipeG, TranslationalMechanicalConverterG, RotationalMechanicalConverterG
-export MoistAirSourceEnergy, MoistAirSourceWater, parameter_domain
+export MoistAirSourceEnergy, MoistAirSourceWater, parameter_domain, port_parameter_group
 export TwoPhase, TwoPhaseEnergy, TWO_PHASE_ENERGY_SUFFIX, TwoPhaseFluid, DEFAULT_TWO_PHASE_FLUID,
     water_two_phase_raw_tables, two_phase_density_derivatives, TwoPhaseFluidProperties2P, Reservoir2P, Cap2P,
     InfiniteFlowResistance2P, FlowResistance2P, LocalRestriction2P, ConstantVolumeChamber2P, FlowRateSensor2P,
