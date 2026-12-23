@@ -1,0 +1,105 @@
+# 튜토리얼 도면: Too Tall Toby, Corner Tie (PPP0109). 정답 질량 307.23 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/corner_tie.toml
+
+[model]
+name = "corner_tie"
+
+[parameters]
+width = "75 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "width"
+lines = [
+  { id = "bottom", to = ["69 mm", 0] },
+  { id = "under", to = ["114 mm", "-45 mm"] },
+  { id = "tip", to = ["114 mm + 6 mm * sin(45)", "-45 mm + 6 mm * sin(45)"] },
+  { id = "slope", to = ["69 mm", "6 mm * sqrt(2)"] },
+  { id = "front", to = ["69 mm", "60 mm"] },
+  { id = "crown", to = ["56 mm", "60 mm"] },
+  { id = "back", to = ["56 mm", "13 mm"] },
+  { id = "top", to = [0, "13 mm"] },
+  { id = "end", to = [0, 0] },
+]
+
+[[feature]]
+id = "bend"
+type = "fillet"
+between = [["body.side.front", "body.side.slope"]]
+radius = "16 mm"
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.end", "body.start"], ["body.side.end", "body.end"]]
+radius = "17 mm"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "body.side.top"
+at = [["17 mm", "width / 2 - 17 mm"], ["17 mm", "17 mm - width / 2"]]
+diameter = "8 mm"
+counterbore = "15 mm"
+counterbore_depth = "4 mm"
+
+[[feature]]
+id = "crown"
+type = "extrude"
+operation = "cut"
+face = "body.side.back"
+distance = "13 mm"
+[feature.sketch]
+points = { a = ["-37.5 mm", "22 mm"], b = ["-12 mm", "54 mm"], c = ["12 mm", "54 mm"], d = ["37.5 mm", "22 mm"], m = [0, "45 mm"], e = ["37.5 mm", "70 mm"], f = ["-37.5 mm", "70 mm"], u = [0, "80 mm"] }
+edges = [
+  { id = "left", from = "a", to = "b" },
+  { id = "round", from = "c", to = "b", center = "m" },
+  { id = "right", from = "d", to = "c" },
+  { id = "side", from = "d", to = "e" },
+  { id = "over", from = "e", to = "f" },
+  { id = "far", from = "f", to = "a" },
+]
+rules = [
+  { rule = "fixed", of = ["m"] },
+  { rule = "fixed", of = ["e"] },
+  { rule = "fixed", of = ["f"] },
+  { rule = "vertical", of = ["side"] },
+  { rule = "vertical", of = ["far"] },
+  { rule = "tangent", of = ["left", "round"] },
+  { rule = "tangent", of = ["right", "round"] },
+  { rule = "radius", of = ["round"], value = "15 mm" },
+  { rule = "angle", of = ["side", "right"], value = 37.5 },
+  { rule = "horizontal", of = ["a", "d"] },
+]
+
+[[feature]]
+id = "eye"
+type = "hole"
+face = "body.side.back"
+at = [[0, "45 mm"]]
+diameter = "12 mm"
+
+[[feature]]
+id = "ring"
+type = "hole"
+face = "body.side.slope"
+at = [[0, "-159 mm * sin(45) + width / 2"]]
+diameter = "33 mm"
+
+[[feature]]
+id = "nose"
+type = "extrude"
+operation = "cut"
+face = "body.side.slope"
+distance = "6 mm"
+lines = [
+  { id = "round", to = ["width / 2", "-159 mm * sin(45) + width / 2"], through = [0, "-159 mm * sin(45)"] },
+  { id = "a", to = ["width / 2 + 5 mm", "-159 mm * sin(45) + width / 2"] },
+  { id = "b", to = ["width / 2 + 5 mm", "-120 mm"] },
+  { id = "c", to = ["-width / 2 - 5 mm", "-120 mm"] },
+  { id = "d", to = ["-width / 2 - 5 mm", "-159 mm * sin(45) + width / 2"] },
+  { id = "e", to = ["-width / 2", "-159 mm * sin(45) + width / 2"] },
+]
