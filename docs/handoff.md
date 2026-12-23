@@ -47,6 +47,7 @@
 | 101 | 공통 기반: 자동 설정 기록 (`"auto"`와 이유), SDF 형상·CSG·STL, 옥트리, 잘린 칸, 특징 찾기 | NuriCore, NuriGeometry, NuriGrid3D | |
 | 060, 060b | 3D 기구 동역학 (Featherstone 상대 좌표, 닫힌 고리) 첫 묶음과 1D 연결 | NuriMultibody | Simscape MB4 2.0e-8, MB5 5.7e-7 (열마다 상대 1e-6 한계) |
 | 102 | 3D 열전도 (잘린 칸 Q1, Nitsche), 영향 기준 defeaturing | NuriHeat3D | 함정 벤치마크 통과, 자동 지우기 켬 |
+| 102b | 열전도: 적분, 조립, 자동 격자를 빠르고 정확하게 (2026-12-23) | NuriGrid3D, NuriHeat3D | 구멍 난 판, 자동 설정: 3.4 → 1.9 s, CalculiX와의 차이 0.074 → 0.018 K |
 | 103 | 구조 선형·큰 변형, 큰 변형 자동 판단 (문턱 1%) | NuriSolid3D | CalculiX 대조 |
 | 103b | 구조 영향 기준 defeaturing (쌍대 해) | NuriSolid3D | 함정 벤치마크 통과, 자동 지우기 켬 |
 | 103c | 구조: 고유 진동 해석 (2026-12-23) | NuriSolid3D | 상자의 정확한 해와 7e-5, 누르는 기둥의 보 이론과 4e-4, 구멍 뚫린 판은 CalculiX와 0.08 % 안 |
@@ -208,6 +209,7 @@
 - 재료가 10 %보다 적게 든 요소의 응력은 재료가 많은 이웃 요소에서 잰다 (`stress_source_elements`, 작업 103j). 둥글기의 얇은 끝에서 최대 응력이 튀던 문제를 고쳤다.
 - 자동 좌굴 확인은 하중의 30배까지만 찾는다 (`BUCKLING_SEARCH_LIMIT`, 작업 103k). 그 안에 없으면 분해 한 번으로 끝난다. 기하 강성은 형상 안에서만 적분한다.
 - 자동 나누기와 직접 풀이가 빨라졌다 (작업 103l). STEP·STL의 안팎은 가장 가까운 점의 법선으로 정하고 (`surface_signs.jl`), 소거 순서는 좁은 띠에서 찾는다. 속도는 `benchmarks/compare/speed_3d.jl plate_auto`로 잰다. 남은 시간은 잘린 요소의 적분점 (약 30 %)과 풀이 (약 35 %)다.
+- 열전도의 자동 격자는 안쪽과 표면의 칸 크기가 같다 (작업 102b). 표면만 잘게 나누면 온도 오차가 거의 줄지 않는다. 속도는 `benchmarks/compare/speed_3d.jl heat heat_auto`로 잰다. 더 빠르게 하려면 2차 요소와 다중 격자 전처리가 다음 후보다 (보고서 102b).
 
 다음 작업 (이 순서를 추천한다):
 

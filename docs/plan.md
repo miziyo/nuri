@@ -50,6 +50,7 @@
 | 101 | 공통 기반: 자동 설정 기록 (`"auto"`와 이유), SDF 형상·CSG·STL, 옥트리 배경 격자, 잘린 칸, 특징 찾기 | NuriCore, NuriGeometry, NuriGrid3D |
 | 060, 060b | 3D 기구 동역학 첫 묶음과 1D 연결 (Multibody Interface) | NuriMultibody |
 | 102 | 3D 열전도 (잘린 칸 Q1, Nitsche), 영향 기준 defeaturing. 함정 벤치마크 통과로 자동 지우기 켬 | NuriHeat3D |
+| 102b | 열전도: 적분, 조립, 자동 격자를 빠르고 정확하게 (2026-12-23) | NuriGrid3D, NuriHeat3D |
 | 103 | 구조 선형·큰 변형, 큰 변형 자동 판단 | NuriSolid3D |
 | 103b | 구조 영향 기준 defeaturing (쌍대 해). 함정 벤치마크 통과로 자동 지우기 켬 | NuriSolid3D |
 | 103c | 구조: 고유 진동 해석, 하중을 받는 상태의 진동수 포함 (2026-12-23) | NuriSolid3D |
