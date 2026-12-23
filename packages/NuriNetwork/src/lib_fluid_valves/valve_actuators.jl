@@ -241,11 +241,12 @@ end
         stiffness_N_m=15e3, stroke_m=5e-3, opening_orientation=:positive, smoothing_factor=0.01,
         actuator_dynamics=false, time_constant_s=0.1)
 
-카트리지 밸브 작동기, 포트 (A, B, X) 또는 (A, B, X, Y). A_X = A_A/비, A_B = A_X − A_A (+ A_Y).
+카트리지 밸브 작동기, 포트 (A, B, X) 또는 (A, B, X, Y). A_X = A_A/비, A_B = A_X − A_A (4포트에서도 같다,
+PC Simscape 비교, 작업 175).
 
     F = p_A A_A + p_B A_B − p_X A_X (− p_Y A_Y),  x_steady = ε s λ_s((F − F_pre)/(K s))
 
-면적 합이 0이라 대기압은 힘에서 지워진다.
+3포트는 면적 합이 0이라 대기압이 힘에서 지워진다. 4포트 (IL, 절대 압력)는 −A_Y p_atm을 기준 힘으로 뺀다.
 """
 function cartridge_valve_actuator(domain; port_count=3, area_a_m2=1e-4, area_ratio=0.5, area_y_m2=1.5e-4, preload_N=25,
         stiffness_N_m=15e3, stroke_m=5e-3, opening_orientation=:positive, smoothing_factor=0.01,
@@ -264,13 +265,15 @@ function cartridge_valve_actuator(domain; port_count=3, area_a_m2=1e-4, area_rat
     ports = [1, 2, 3]
     areas = [area_a_m2, area_b_m2, -area_x_m2]
     if port_count == 4
-        area_b_m2 += area_y_m2
+        # 포트 B의 힘 면적은 4포트에서도 A_X − A_A다 (PC Simscape 비교, 작업 175).
         areas = [area_a_m2, area_b_m2, -area_x_m2, -area_y_m2]
         ports = [1, 2, 3, 4]
     end
     orientation, smoothing_factor, actuator_dynamics, time_constant_s =
         actuator_settings(opening_orientation, smoothing_factor, actuator_dynamics, time_constant_s)
-    return PressureForceActuator(port_count, ports, areas, 0.0, valve_parameter(preload_N, :preload_N),
+    atmospheric_pressure_Pa = domain === Hydraulic ? 0.0 : 101325.0
+    reference_N = sum(areas) * atmospheric_pressure_Pa
+    return PressureForceActuator(port_count, ports, areas, reference_N, valve_parameter(preload_N, :preload_N),
         positive_valve_parameter(stiffness_N_m, :stiffness_N_m), positive_valve_parameter(stroke_m, :stroke_m), false,
         0.0, 1.0, 1.0, orientation, smoothing_factor, actuator_dynamics, time_constant_s, domain)
 end

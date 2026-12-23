@@ -207,12 +207,15 @@ PressureCompensatedThreeWayFlowControlValveIL(; keywords...) = compensated_flow_
 
 """
     PressureCompensatedFlowControlValveH(; maximum_area_m2=5e-5, pressure_range_Pa=5e4, leakage_area_m2=1e-10,
-        keywords...)
+        compensator_maximum_area_m2=1.5maximum_area_m2, smoothing_factor=0, keywords...)
 
 압력 보상 유량 제어 밸브 (H). IL 구조와 식을 가정한다. 기본값은 Simscape 블록 매개변수표를 따른다.
+보상기의 최대 면적은 오리피스 최대 면적의 1.5배다 (PC Simscape 비교, 작업 175).
 """
 PressureCompensatedFlowControlValveH(; maximum_area_m2=5e-5, pressure_range_Pa=5e4, leakage_area_m2=1e-10,
-    keywords...) = compensated_flow_valve(:H; maximum_area_m2, pressure_range_Pa, leakage_area_m2, keywords...)
+    compensator_maximum_area_m2=1.5maximum_area_m2, smoothing_factor=0, keywords...) =
+    compensated_flow_valve(:H; maximum_area_m2, pressure_range_Pa, leakage_area_m2, compensator_maximum_area_m2,
+        smoothing_factor, keywords...)
 
 """
     PressureCompensatedThreeWayFlowControlValveH(; maximum_area_m2=1e-4, pressure_range_Pa=5e4,

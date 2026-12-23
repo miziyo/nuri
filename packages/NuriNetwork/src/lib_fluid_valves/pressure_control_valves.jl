@@ -11,6 +11,7 @@
 - 선형: p̂ = (p_c − p_set)/Δp_range, p̂_s = `smoothed_opening_fraction`(p̂, f) (조각 2차식).
   상시 닫힘 (릴리프, 체크): S = S_leak + p̂_s (S_max − S_leak). 상시 열림 (감압): S = S_max − p̂_s (S_max − S_leak).
 - 표: S = max(T(p_c − p_set + p₁), S_leak), p₁은 표의 첫 압력이다 (선형 보간, 끝값 밖은 끝값).
+- 로지스틱 (`logistic`): p̂_s 자리에 λ = 1/(1 + exp(−4(p̂ − 1/2)))를 쓴다 (유압 3방향 감압, PC Simscape 비교, 작업 175).
 """
 struct PressureOpeningArea
     normally_open::Bool
@@ -21,7 +22,12 @@ struct PressureOpeningArea
     smoothing_factor::Float64
     pressure_table_Pa::Vector{Float64}
     area_table_m2::Vector{Float64}
+    logistic::Bool
 end
+
+PressureOpeningArea(normally_open, table_area, maximum_area_m2, leakage_area_m2, range_Pa, smoothing_factor,
+    pressure_table_Pa, area_table_m2) = PressureOpeningArea(normally_open, table_area, maximum_area_m2,
+    leakage_area_m2, range_Pa, smoothing_factor, pressure_table_Pa, area_table_m2, false)
 
 """
     smoothed_opening_slope(fraction, smoothing_factor)
@@ -62,10 +68,15 @@ function pressure_opening_area(rule::PressureOpeningArea, control_Pa, set_Pa)
         return area_m2, slope
     end
     fraction = (control_Pa - set_Pa) / rule.range_Pa
-    smoothed = smoothed_opening_fraction(fraction, rule.smoothing_factor)
-    # dS/dp_c = (S_max − S_leak) (dλ_s/dλ)/Δp_range, 상시 열림이면 부호가 바뀐다.
     span_m2 = rule.maximum_area_m2 - rule.leakage_area_m2
-    slope = span_m2 * smoothed_opening_slope(fraction, rule.smoothing_factor) / rule.range_Pa
+    if rule.logistic
+        smoothed = 1 / (1 + exp(-4 * (fraction - 0.5)))
+        slope = span_m2 * 4 * smoothed * (1 - smoothed) / rule.range_Pa
+    else
+        smoothed = smoothed_opening_fraction(fraction, rule.smoothing_factor)
+        # dS/dp_c = (S_max − S_leak) (dλ_s/dλ)/Δp_range, 상시 열림이면 부호가 바뀐다.
+        slope = span_m2 * smoothed_opening_slope(fraction, rule.smoothing_factor) / rule.range_Pa
+    end
     if rule.normally_open
         return rule.maximum_area_m2 - smoothed * span_m2, -slope
     end
@@ -111,8 +122,9 @@ end
 이다 (예: 릴리프 차압 p_A − p_B, 포트 A 계기압 p_A − p_atm, 감압 p_B − p_atm, 보상 p_X − p_Y).
 `controlled_set`이면 p_set은 입력 1 (Ps) [Pa]이다.
 `opening_dynamics`이면 상태 S_dyn이 dS_dyn/dt = (S(p_c) − S_dyn)/τ를 따르고 유량은 S_dyn을 쓴다.
-`lag_opening`이면 (표 규칙만) 면적 대신 열림을 늦춘다: 상태 q는 압력 단위 열림이고
-dq/dt = (clamp(p_c − p_set, 0, q_max) − q)/τ, S = T(q + p₁)이다. q_max는 표 면적이 처음 최대가 되는 압력이다.
+`lag_limit_Pa` > 0이면 (표 규칙만) 면적 대신 열림을 늦춘다: 상태 q는 압력 단위 열림이고
+dq/dt = (clamp(p_c − p_set, 0, q_max) − q)/τ, S = T(q + p₁)이다. q_max = `lag_limit_Pa`.
+0이면 면적을 늦춘다.
 `flow`는 `LiquidOrificeFlow`, `HydraulicOrificeFlow`, 또는 국부 조임 (G, TL, MA, 2P)이다.
 """
 struct PressureControlledValve{F} <: Component
@@ -126,12 +138,12 @@ struct PressureControlledValve{F} <: Component
     time_constant_s::Float64
     port_count::Int
     flow::F
-    lag_opening::Bool
+    lag_limit_Pa::Float64
 end
 
 PressureControlledValve(rule, control_ports, control_signs, reference_Pa, set_Pa, controlled_set, opening_dynamics,
     time_constant_s, port_count, flow) = PressureControlledValve(rule, control_ports, control_signs, reference_Pa,
-    set_Pa, controlled_set, opening_dynamics, time_constant_s, port_count, flow, false)
+    set_Pa, controlled_set, opening_dynamics, time_constant_s, port_count, flow, 0.0)
 
 const PressureValveRestriction = Union{LocalRestrictionG, LocalRestrictionTL, LocalRestrictionMA, LocalRestriction2P}
 
@@ -146,7 +158,7 @@ function with_domain_parameters(component::PressureControlledValve, port_paramet
     end
     return PressureControlledValve(component.rule, component.control_ports, component.control_signs,
         component.reference_Pa, component.set_Pa, component.controlled_set, component.opening_dynamics,
-        component.time_constant_s, component.port_count, flow, component.lag_opening)
+        component.time_constant_s, component.port_count, flow, component.lag_limit_Pa)
 end
 
 """
@@ -186,7 +198,7 @@ function initial_states(component::PressureControlledValve)
     if component.opening_dynamics
         # 상시 닫힘은 누설 면적, 상시 열림은 최대 면적에서 시작한다. 열림을 늦추면 닫힌 열림 0에서 시작한다.
         rule = component.rule
-        if component.lag_opening
+        if component.lag_limit_Pa > 0
             return [0.0]
         end
         return [rule.normally_open ? rule.maximum_area_m2 : rule.leakage_area_m2]
@@ -247,7 +259,7 @@ end
 밸브 면적 S [m²]와 dS/dp_c를 반환한다. 열림 동역학이 있으면 S = S_dyn (상태)이고 기울기는 0이다.
 """
 function pressure_valve_area(component::PressureControlledValve, view, point)
-    if component.lag_opening
+    if component.lag_limit_Pa > 0
         rule = component.rule
         area_m2, _ = table_value(rule.pressure_table_Pa, rule.area_table_m2,
             state(point, view, 1) + first(rule.pressure_table_Pa), :nearest)
@@ -341,9 +353,8 @@ end
         return nothing
     end
     set_Pa = component.controlled_set ? input(point, view, 1) : component.set_Pa
-    if component.lag_opening
-        target_Pa = min(max(control_pressure(component, view, point) - set_Pa, 0.0),
-            lagged_opening_limit(component.rule))
+    if component.lag_limit_Pa > 0
+        target_Pa = min(max(control_pressure(component, view, point) - set_Pa, 0.0), component.lag_limit_Pa)
         dx[view.states[1]] = (target_Pa - state(point, view, 1)) / component.time_constant_s
         return nothing
     end

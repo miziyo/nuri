@@ -72,7 +72,9 @@ function network_c2()
     add_component!(network, "shuttle", shuttle, "a", "a1", "l")
     add_component!(network, "chamber_l", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_L_M3), "l")
     add_component!(network, "fluid", CustomHydraulicFluid(; C2_FLUID_PARAMETERS...), "l")
-    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true)
+    # 기준식은 열림 지연이 없는 정적 열림이다 (Simscape 기본 지연 0.06 s는 끈다).
+    valve = CounterbalanceValveH(; C2_COUNTERBALANCE..., smoothing_factor=C2_SMOOTHING, locate_kinks=true,
+        opening_dynamics=false)
     add_component!(network, "counterbalance", valve, "l", "b", "a1")
     add_component!(network, "chamber_b", ConstantVolumeHydraulicChamber(; volume_m3=C2_VOLUME_B_M3), "b")
     orifice = FixedOrificeH(; area_m2=C2_ORIFICE_AREA_M2, laminar_spec=:reynolds)

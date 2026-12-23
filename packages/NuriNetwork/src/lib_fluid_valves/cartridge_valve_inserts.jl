@@ -50,14 +50,16 @@ end
 """
     cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3,
         maximum_area_m2=1e-4, poppet_area_A_m2=1e-4, pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3,
-        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1,
+        clip_lagged_opening=true)
 
 포트 (A, B, X)의 카트리지 밸브 삽입체를 만든다. 유량은 A → B다.
 검사: 면적, 비, 강성, 행정 > 0, 비 < 1 (A_B > 0), F_pre ≥ 0.
 """
 function cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, cone_angle_deg=120, stroke_m=5e-3,
         maximum_area_m2=1e-4, poppet_area_A_m2=1e-4, pilot_area_ratio=0.5, preload_N=25, stiffness_N_m=15e3,
-        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1)
+        leakage_area_m2=1e-10, smoothing_factor=0.01, opening_dynamics=false, time_constant_s=0.1,
+        clip_lagged_opening=true)
     seat = liquid_choice(seat, :seat, (:linear, :conical))
     stroke_m = positive_valve_parameter(stroke_m, :stroke_m)
     area_a_m2 = positive_valve_parameter(poppet_area_A_m2, :poppet_area_A_m2)
@@ -79,9 +81,13 @@ function cartridge_valve_insert(flow; seat=:conical, poppet_diameter_m=0.01, con
     time_constant_s = positive_valve_parameter(time_constant_s, :time_constant_s)
     signs = [1.0, area_b_m2 / area_a_m2, -area_x_m2 / area_a_m2]
     # 원뿔 자리는 면적이 아니라 열림 h에 지연을 건다 (PC Simscape 비교, 작업 175).
-    lag_opening = opening_dynamics && seat === :conical
+    # IL은 h를 자리 면적이 최대가 되는 열림에서 자르고, H는 행정 끝에서 자른다.
+    lag_limit_Pa = 0.0
+    if opening_dynamics && seat === :conical
+        lag_limit_Pa = clip_lagged_opening ? lagged_opening_limit(rule) : range_Pa
+    end
     return PressureControlledValve(rule, [1, 2, 3], signs, 0.0, set_Pa, false, opening_dynamics, time_constant_s, 3,
-        flow, lag_opening)
+        flow, lag_limit_Pa)
 end
 
 """
@@ -128,5 +134,5 @@ function CartridgeValveInsertConicalH(; poppet_area_A_m2=2e-4, pilot_area_ratio=
         laminar_pressure_ratio=0.999, critical_reynolds=12, opening_dynamics=true, time_constant_s=0.01, kwargs...)
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     return cartridge_valve_insert(flow; seat=:conical, poppet_area_A_m2, pilot_area_ratio, preload_N, stiffness_N_m,
-        leakage_area_m2, opening_dynamics, time_constant_s, kwargs...)
+        leakage_area_m2, opening_dynamics, time_constant_s, clip_lagged_opening=false, kwargs...)
 end
