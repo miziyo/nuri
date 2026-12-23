@@ -28,7 +28,7 @@ export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
-export SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export SolidAssembly, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
@@ -60,14 +60,16 @@ include("nonlinearity_check.jl")
 include("buckling.jl")
 include("static_analysis.jl")
 include("eigen_solver.jl")
+include("contact.jl")
+include("assembly.jl")
 include("modal.jl")
 include("harmonic.jl")
-include("contact.jl")
 include("case_solver.jl")
 include("vtk.jl")
+include("size_check.jl")
+include("contact_case.jl")
 include("modal_case.jl")
 include("harmonic_case.jl")
-include("contact_case.jl")
 include("precompile_workload.jl")
 
 end

@@ -56,7 +56,7 @@ end
 
 contact_area(pair::ContactPair) = sum(patch -> sum(patch.weights_m2), pair.patches; init=0.0)
 
-# 벌칙 강성 ε = 계수 × (무른 쪽 E) / (요소 크기). 파고든 깊이는 (p / E) h / 계수다.
+# 벌칙 강성 ε = 계수 × (무른 쪽 E) / (접촉면의 요소 크기). 파고든 깊이는 (p / E) h / 계수다.
 # 떨어질 수 있는 접촉: 계수가 크면 접촉 경계 근처의 압력이 흔들린다 (공과 판에서 100이면 최대 압력이 이론의 1.6배, 20이면 1% 안).
 # 붙임: 계수가 작으면 이음매가 무르다 (이은 외팔보의 처짐 오차: 100이면 5e-4, 1000이면 4e-5~4e-4).
 const CONTACT_PENALTY_FACTORS = Dict(:frictionless => 20.0, :friction => 20.0, :bonded => 1000.0)
@@ -71,7 +71,7 @@ const CONTACT_SUBDIVISION_DEPTH = 1
     find_contact(parts, a, b; kind=:frictionless, friction_coefficient=0, search_distance_m, gap_tolerance_m=0,
                  penalty_factor=nothing, allow_empty=false) -> ContactPair
 
-부품 a와 b의 마주 보는 표면을 찾는다. 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
+부품 a와 b의 마주 보는 표면을 찾는다. 접촉면의 요소가 작은 부품의 표면에 적분점을 놓는다 (그 부품이 `part_a`가 된다).
 
 A의 표면 점 x마다 A의 바깥 법선 n을 따라 B의 표면까지 잰 거리가 처음 틈 g₀이고 (B 안에 있으면 음수), 짝이 되는 B의 점은 y = x + g₀ n이다.
 |g₀| ≤ `search_distance_m`이고 두 표면이 마주 보는 점만 쓴다. |g₀| ≤ `gap_tolerance_m`이면 0으로 본다
@@ -91,30 +91,48 @@ function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Sy
     if a == b
         throw(ArgumentError("contact needs two different parts"))
     end
+    function patches_between(a, b)
+        mesh_a = parts[a].problem.mesh
+        locator_b = FieldLocator(parts[b].problem)
+        region = shape_region(mesh_a)
+        box_b = expand_box(bounding_box(parts[b].problem.mesh.shape), search_distance_m)
+        # A의 요소마다 (B의 요소 위치 → 점 목록)
+        found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
+        Threads.@threads :greedy for position in eachindex(found)
+            found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m), kind)
+        end
+        return reduce(vcat, found)
+    end
     if smallest_element_size(parts[b].problem.mesh) < smallest_element_size(parts[a].problem.mesh)
         a, b = b, a
     end
-    mesh_a = parts[a].problem.mesh
-    mesh_b = parts[b].problem.mesh
-    locator_b = FieldLocator(parts[b].problem)
-    region = shape_region(mesh_a)
-    box_b = expand_box(bounding_box(mesh_b.shape), search_distance_m)
-    # A의 요소마다 (B의 요소 위치 → 점 목록)
-    found = Vector{Vector{ContactPatch}}(undef, length(mesh_a.active_elements))
-    Threads.@threads :greedy for position in eachindex(found)
-        found[position] = contact_patches(mesh_a, position, region, locator_b, box_b, Float64(search_distance_m), Float64(gap_tolerance_m))
+    patches = patches_between(a, b)
+    # 다른 자리의 요소만 나눈 부품은 접촉면에서는 요소가 더 클 수 있다. 큰 쪽에 적분점을 놓으면 작은 요소가 덜 이어진다.
+    if !isempty(patches) && touching_element_size(parts[b], patches, :position_b) < touching_element_size(parts[a], patches, :position_a)
+        swapped = patches_between(b, a)
+        if !isempty(swapped)
+            a, b, patches = b, a, swapped
+        end
     end
-    patches = reduce(vcat, found)
     if isempty(patches) && !allow_empty
         throw(ArgumentError("parts $(repr(parts[a].name)) and $(repr(parts[b].name)) have no facing surfaces within $(search_distance_m) m"))
     end
-    softness(part) = part.problem.material.youngs_modulus_pa / smallest_element_size(part.problem.mesh)
+    if isempty(patches)
+        return ContactPair(a, b, kind, 0.0, Float64(friction_coefficient), patches)
+    end
+    softness(part, side) = part.problem.material.youngs_modulus_pa / touching_element_size(part, patches, side)
     factor = penalty_factor === nothing ? CONTACT_PENALTY_FACTORS[kind] : Float64(penalty_factor)
-    stiffness_pa_m = factor * min(softness(parts[a]), softness(parts[b]))
+    stiffness_pa_m = factor * min(softness(parts[a], :position_a), softness(parts[b], :position_b))
     return ContactPair(a, b, kind, stiffness_pa_m, Float64(friction_coefficient), patches)
 end
 
-function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m)
+# 접촉면에 닿은 요소 가운데 가장 작은 크기. `side`는 `:position_a` 또는 `:position_b`다.
+function touching_element_size(part::SolidPart, patches::Vector{ContactPatch}, side::Symbol)
+    mesh = part.problem.mesh
+    return minimum(patch -> element_size(mesh, mesh.active_elements[getfield(patch, side)]), patches)
+end
+
+function contact_patches(mesh_a, position, region, locator_b, box_b, search_distance_m, gap_tolerance_m, kind)
     mesh_b = locator_b.problem.mesh
     element = mesh_a.active_elements[position]
     h = element_size(mesh_a, element)
@@ -144,9 +162,11 @@ function contact_patches(mesh_a, position, region, locator_b, box_b, search_dist
         if position_b == 0
             continue
         end
+        # 붙임은 B의 변위도 x에서 읽는다 (요소의 식을 틈만큼 늘린다). 그러면 틈이 있어도 함께 도는 물체에 힘이 생기지 않는다.
+        joined = kind == :bonded ? x : on_b
         push!(get!(() -> valtype(points_of)(), points_of, position_b),
               (x=x, normal=normal, gap_m=abs(gap_m) <= gap_tolerance_m ? 0.0 : gap_m, weight_m2=weight_m2,
-               values_a=shape_values_at(mesh_a, element, x), values_b=shape_values_at(mesh_b, mesh_b.active_elements[position_b], on_b)))
+               values_a=shape_values_at(mesh_a, element, x), values_b=shape_values_at(mesh_b, mesh_b.active_elements[position_b], joined)))
     end
     return [ContactPatch(position, position_b, points_of[position_b]) for position_b in sort!(collect(keys(points_of)))]
 end
@@ -423,14 +443,11 @@ function solve_contact(parts::Vector{SolidPart}, pairs::Vector{ContactPair}; sol
     node_count = sum(numbering -> numbering.node_count, numberings)
     contacts = [contact_rows(pair, numberings) for pair in pairs]
     all_rows = reduce(vcat, contacts; init=ContactRows[])
-    # 행렬의 자리: 부품의 요소와, 접촉이 잇는 두 요소의 절점 묶음
-    groups = vcat(reduce(vcat, [numbering.element_nodes_of for numbering in numberings]), [rows.nodes for rows in all_rows])
-    base = stiffness_pattern(groups, node_count)
     springs = [weak_springs(part) for part in parts]
     maps = [free_dof_map(part.problem) for part in parts]
     part_stiffness = [assemble_reduced(part.problem, zeros(dof_count(part.problem)), false, free_map)[1]
                       for (part, free_map) in zip(parts, maps)]
-    add_sparse_entries!(base, blockdiag(part_stiffness...))
+    base = coupled_matrix(numberings, all_rows, part_stiffness)
     add_sparse_entries!(base, blockdiag(springs...))
     force = zeros(3 * node_count)
     for (part, free_map, numbering) in zip(parts, maps, numberings)

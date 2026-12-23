@@ -121,7 +121,11 @@
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 501l 부분 충전 관 (IL) 병합 (Simscape PF2 2.3e-8). 503 펌프 묶음도 Simscape 대조까지 끝났다.
+마지막 갱신: 2026-12-23, 케이스 파일 (CLI) 등록 추가. 501l 부분 충전 관 (IL) 병합 (Simscape PF2 2.3e-8). 503 펌프 묶음도 Simscape 대조까지 끝났다.
+CLI 등록 (Codex 검토 지적 반영): case_registry_fluid_systems.jl이 이 폴더 부품 62종을 케이스 파일 type으로 등록한다 (터보·열교환기는
+case_registry_turbomachinery.jl). 케이스 키 = 생성자 키워드, type = 타입 이름의 snake_case (예: jet_pump_tl, tank_g_il, double_acting_actuator_il_pb).
+숫자 배열은 Vector{Float64}, 행 배열은 행렬로 바꾼다. 습공기 묶음 (moist_air)은 아직 케이스 키가 없다. 새 부품을 만들면 이 파일에 한 줄 더하고
+test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종, 507 열교환기 기본 부품 6종 병합 (docs/tasks/506b-*, 507-heat-exchanger-fundamentals.md). 다음 순서:
 1. 508~ 열교환기 블록 (G, TL, G-G, TL-TL, G-TL 등 26개): 507 부품 조립이다. 인터페이스 두 개 (출력 C·HC 또는 CP·M) → E-NTU/SD 열전달 입력, H끼리 연결. 원본은 보호 .sscp라 조립 결과를 PC Simscape와 비교한다.

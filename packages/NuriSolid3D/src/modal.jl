@@ -4,17 +4,17 @@
 """
     ModalResult
 
-- `problem`: 푼 문제.
+- `problem`: 푼 문제 (`SolidProblem`) 또는 조립품 (`SolidAssembly`).
 - `frequencies_hz`: 고유 진동수 f (Hz), 작은 것부터. 강체 모드 (고정이 모자라 통째로 움직임)는 넣지 않는다.
-- `modes`: 모드 모양 φ (열마다 하나, 절점 자유도). 형상 안의 가장 큰 |φ|가 1이다.
+- `modes`: 모드 모양 φ (열마다 하나, 절점 자유도. 조립품은 부품의 자유도를 차례로 이어 붙인다). 형상 안의 가장 큰 |φ|가 1이다.
 - `modal_masses_kg`: 모드마다 φᵀ M φ (kg).
 - `effective_mass_fraction`: 모드 × 방향 (x, y, z). 바닥을 그 방향으로 흔들 때 그 모드가 맡는 질량의 비율이다.
 - `mass_kg`: 전체 질량.
 - `rigid_mode_count`: 강체 모드의 수.
 - `iterations`: 고윳값 풀이의 반복 수.
 """
-struct ModalResult
-    problem::SolidProblem
+struct ModalResult{S <: SolidSystem}
+    problem::S
     frequencies_hz::Vector{Float64}
     modes::Matrix{Float64}
     modal_masses_kg::Vector{Float64}
@@ -93,20 +93,20 @@ end
 """
     solve_modes(problem; mode_count=6, loaded_state=nothing, solver=MultifrontalLDLT()) -> ModalResult
 
-고유 진동 문제 K φ = ω² M φ를 풀어 가장 낮은 진동수 `mode_count`개를 구한다 (강체 모드는 따로 센다).
+`problem`은 부품 하나 (`SolidProblem`) 또는 이은 부품들 (`SolidAssembly`)이다. 고유 진동 문제 K φ = ω² M φ를 풀어 가장 낮은 진동수 `mode_count`개를 구한다 (강체 모드는 따로 센다).
 
 `loaded_state`에 같은 문제의 정적 해 (`SolidSolution`)를 주면, 그 변형 상태의 접선 강성 K_T(u)를 K로 쓴다.
 하중이 만든 응력이 진동수를 바꾸는 효과다. 누르는 하중이 좌굴 하중을 넘으면 `ArgumentError`를 던진다.
 
 방향 d의 유효 질량 비율은 (φᵀ M r_d)² / (φᵀ M φ · m)이다. r_d는 모든 절점이 d로 1만큼 움직이는 벡터, m은 전체 질량이다.
 """
-function solve_modes(problem::SolidProblem; mode_count::Integer=6, loaded_state::Union{Nothing, SolidSolution}=nothing,
+function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::Union{Nothing, SolidSolution}=nothing,
                      solver::AbstractLinearSolver=MultifrontalLDLT())
     if mode_count < 1
         throw(ArgumentError("mode_count must be at least 1, got $(mode_count)"))
     end
-    density = problem.material.density_kg_m3
-    if density <= 0
+    materials = [part.material for part in system_problems(problem)]
+    if any(material -> material.density_kg_m3 <= 0, materials)
         throw(ArgumentError("vibration analysis needs a positive material density (kg/m^3)"))
     end
     if loaded_state !== nothing && loaded_state.problem !== problem
@@ -114,11 +114,10 @@ function solve_modes(problem::SolidProblem; mode_count::Integer=6, loaded_state:
     end
     free_map = free_dof_map(problem)
     u = loaded_state === nothing ? zeros(dof_count(problem)) : loaded_state.u
-    stiffness, _ = assemble_reduced(problem, u, loaded_state !== nothing, free_map)
+    stiffness = free_stiffness(problem, u, loaded_state !== nothing, free_map)
     mass = assemble_mass(problem)
 
-    longest_m = maximum(box_extent(bounding_box(problem.mesh.shape)))
-    unit = problem.material.youngs_modulus_pa / (density * longest_m^2)
+    unit = maximum(material -> material.youngs_modulus_pa / material.density_kg_m3, materials) / longest_extent(problem)^2
     is_rigid(value) = abs(value) <= RIGID_MODE_RATIO * unit
     wanted(values) = mode_count + count(is_rigid, values)
     pairs = try

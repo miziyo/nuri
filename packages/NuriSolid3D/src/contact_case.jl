@@ -71,41 +71,77 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     end
     tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
-    parts = part_cases!(log, params)
-    shapes = [part.shape for part in parts]
-    adjustable = [part.is_auto_size for part in parts]
-    sizes_m = sizes_within_dofs(shapes, [part.element_size_m for part in parts], adjustable, max_dofs)
-    # 접촉을 찾는 거리는 처음 요소 크기로 정한다. 요소를 줄여도 같은 면을 잇는다.
-    requests = contact_requests!(log, params, analysis, parts, sizes_m)
-
-    function solution_with(part_sizes_m)
-        step_log = NuriCore.DecisionLog()
-        solid_parts = [solid_part!(step_log, part, size_m) for (part, size_m) in zip(parts, part_sizes_m)]
-        pairs = ContactPair[]
-        for request in requests
-            pair = find_contact(solid_parts, request.a, request.b; kind=request.kind,
-                                friction_coefficient=request.friction_coefficient, search_distance_m=request.search_distance_m,
-                                gap_tolerance_m=request.gap_tolerance_m, penalty_factor=request.penalty_factor,
-                                allow_empty=request.is_found)
-            if !isempty(pair.patches)
-                push!(pairs, pair)
-            end
-        end
-        return solve_contact(solid_parts, pairs), step_log
+    assembly = assembly_case!(log, params, max_dofs)
+    function solution_with(sizes_m)
+        parts, pairs, step_log = build_assembly(assembly, sizes_m)
+        return solve_contact(parts, pairs), step_log
     end
 
-    solution, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, sizes_m, adjustable, tolerance, max_dofs)
+    solution, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
     append!(log.decisions, step_log.decisions)
-    record_contact_decisions!(log, solution, requests, change, tolerance, any(adjustable))
+    record_contact_decisions!(log, solution, assembly.requests)
+    record_size_check!(log, part_sizes_text(solution.parts), "최대 변위가", change, tolerance, any(assembly.adjustable))
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
-        base, extension = splitext(output["vtk"])
         for (number, part_solution) in enumerate(solution.solutions)
-            write_solid_vtk("$(base)_$(number)$(extension)", part_solution)
+            write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
     return ContactCaseResult(solution, change, log)
 end
+
+# 부품마다 쓰는 파일의 이름: "이름.vtk"의 1번 부품은 "이름_1.vtk".
+function part_path(path, number)
+    base, extension = splitext(path)
+    return "$(base)_$(number)$(extension)"
+end
+
+# 찾을 접촉 하나. `is_found`면 사용자가 적지 않은 쌍이라 맞닿지 않아도 된다.
+struct ContactRequest
+    a::Int
+    b::Int
+    kind::Symbol
+    search_distance_m::Float64
+    gap_tolerance_m::Float64
+    friction_coefficient::Float64
+    penalty_factor::Union{Nothing, Float64}
+    is_found::Bool
+end
+
+# 케이스 파일의 조립품: 부품, 찾을 접촉, 부품마다의 처음 요소 크기와 그것을 바꿔도 되는지.
+struct AssemblyCase
+    parts::Vector{PartCase}
+    requests::Vector{ContactRequest}
+    sizes_m::Vector{Float64}
+    adjustable::Vector{Bool}
+end
+
+function assembly_case!(log::NuriCore.DecisionLog, params::AbstractDict, max_dofs)
+    parts = part_cases!(log, params)
+    adjustable = [part.is_auto_size for part in parts]
+    sizes_m = sizes_within_dofs([part.shape for part in parts], [part.element_size_m for part in parts], adjustable, max_dofs)
+    # 접촉을 찾는 거리는 처음 요소 크기로 정한다. 요소를 줄여도 같은 면을 잇는다.
+    requests = contact_requests!(log, params, get(params, "analysis", Dict{String, Any}()), parts, sizes_m)
+    return AssemblyCase(parts, requests, sizes_m, adjustable)
+end
+
+# 정한 요소 크기로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
+function build_assembly(assembly::AssemblyCase, sizes_m)
+    log = NuriCore.DecisionLog()
+    parts = [solid_part!(log, part, size_m) for (part, size_m) in zip(assembly.parts, sizes_m)]
+    pairs = ContactPair[]
+    for request in assembly.requests
+        pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
+                            search_distance_m=request.search_distance_m, gap_tolerance_m=request.gap_tolerance_m,
+                            penalty_factor=request.penalty_factor, allow_empty=request.is_found)
+        if !isempty(pair.patches)
+            push!(pairs, pair)
+        end
+    end
+    return parts, pairs, log
+end
+
+part_sizes_text(parts::Vector{SolidPart}) = join(["$(part.name) $(element_size_text(part.problem.mesh))" for part in parts], ", ")
 
 total_dofs(solution::ContactSolution) = sum(part -> dof_count(part.problem), solution.parts)
 
@@ -142,7 +178,7 @@ function part_cases!(log::NuriCore.DecisionLog, params::AbstractDict)
         end
     end
     if length(shapes) < 2
-        throw(ArgumentError("solid3d_contact needs at least two parts, got $(length(shapes))"))
+        throw(ArgumentError("an assembly needs at least two parts, got $(length(shapes))"))
     elseif !allunique(names)
         throw(ArgumentError("part names must differ, got $(names)"))
     end
@@ -244,18 +280,6 @@ function solid_part!(log, part::PartCase, size_m)
     return SolidPart(part.name, problem)
 end
 
-# 찾을 접촉 하나. `is_found`면 사용자가 적지 않은 쌍이라 맞닿지 않아도 된다.
-struct ContactRequest
-    a::Int
-    b::Int
-    kind::Symbol
-    search_distance_m::Float64
-    gap_tolerance_m::Float64
-    friction_coefficient::Float64
-    penalty_factor::Union{Nothing, Float64}
-    is_found::Bool
-end
-
 surface_tolerance_m(shape::Shape) = 0.0
 surface_tolerance_m(solid::StepSolid) = solid.tolerance_m
 surface_tolerance_m(placed::PlacedSolid) = placed.solid.tolerance_m * placed.scale
@@ -318,9 +342,12 @@ function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes
     return requests
 end
 
+const FOUND_PAIR_TEXT = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 " *
+                        "[[contact]]에 type = \"frictionless\"나 \"friction\"으로 적어야 함"
+
 contact_text(pair::ContactPair, parts) = "$(parts[pair.part_a].name) - $(parts[pair.part_b].name)"
 
-function record_contact_decisions!(log, solution::ContactSolution, requests, change, tolerance, is_auto_size)
+function record_contact_decisions!(log, solution::ContactSolution, requests)
     parts = solution.parts
     found = Set(minmax(request.a, request.b) for request in requests if request.is_found)
     for summary in solution.contacts
@@ -328,7 +355,7 @@ function record_contact_decisions!(log, solution::ContactSolution, requests, cha
         name = "contact.$(contact_text(pair, parts))"
         is_found = minmax(pair.part_a, pair.part_b) in found
         if is_found
-            text = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 [[contact]]에 type = \"frictionless\"나 \"friction\"으로 적어야 함"
+            text = FOUND_PAIR_TEXT
             tension_share = tension_area(summary) / contact_area(pair)
             if tension_share > BONDED_TENSION_SHARE
                 text = "주의: 붙인 넓이의 $(solid_percent_text(tension_share))가 당겨짐 (실제로는 떨어질 수 있음). " * text
@@ -354,8 +381,7 @@ function record_contact_decisions!(log, solution::ContactSolution, requests, cha
                 "경고: 최대 회전 $(round(rad2deg(rotation_rad); sigdigits=2))°. 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있음"; estimate=rotation_rad))
         end
     end
-    sizes = join(["$(part.name) $(element_size_text(part.problem.mesh))" for part in parts], ", ")
-    return record_size_check!(log, sizes, "최대 변위가", change, tolerance, is_auto_size)
+    return log
 end
 
 # 붙인 면에서 당겨지는 넓이 (m²).
