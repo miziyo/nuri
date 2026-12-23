@@ -1,0 +1,40 @@
+# 151 예제: V 홈 풀리. 단면을 z축 둘레로 돌리고, 구멍 하나를 둥글게 되풀이한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/pulley.toml
+[model]
+name = "pulley"
+
+[parameters]
+outer = "80 mm"       # 바깥 지름
+bore = "20 mm"        # 축 구멍 지름
+width = "20 mm"
+groove = "8 mm"       # 홈의 깊이. 홈의 폭은 깊이의 1.5배다
+holes = 6             # 무게를 줄이는 구멍의 수
+
+[[feature]]
+id = "body"
+type = "revolve"
+plane = "xz"
+axis = "z"
+lines = [
+    { id = "lower", to = ["outer / 2", 0] },
+    { id = "rim_low", to = ["outer / 2", "width / 2 - 0.75 * groove"] },
+    { id = "belt_low", to = ["outer / 2 - groove", "width / 2"] },
+    { id = "belt_high", to = ["outer / 2", "width / 2 + 0.75 * groove"] },
+    { id = "rim_high", to = ["outer / 2", "width"] },
+    { id = "upper", to = ["bore / 2", "width"] },
+    { id = "bore", to = ["bore / 2", 0] },
+]
+
+[[feature]]
+id = "light"
+type = "hole"
+face = "body.side.upper"
+at = [["(outer / 2 - groove + bore / 2) / 2", 0]]
+diameter = "8 mm"
+
+[[feature]]
+id = "ring"
+type = "pattern"
+features = ["light"]
+axis = "z"
+count = "holes"

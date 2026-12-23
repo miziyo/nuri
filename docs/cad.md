@@ -14,6 +14,8 @@ export NURI_CAD_PYTHON=$PWD/nuri-cad/bin/python
 
 Windows에서는 `nuri-cad\Scripts\python.exe`를 `NURI_CAD_PYTHON`에 적는다. Windows에서는 아직 실행해 보지 않았다.
 
+에이전트를 연결할 때는 `NURI_CAD_PYTHON`을 정한 뒤 `nuri.jl connect`를 친다. 그러면 이 값이 에이전트 설정에 들어간다.
+
 OpenCASCADE의 라이선스는 LGPL 2.1과 예외 조항이다. Nuri는 따로 켠 프로그램으로 부르고, 코드를 섞지 않는다.
 
 ## 2. 차례
@@ -67,10 +69,18 @@ diameter = "9 mm"
 | 작업 | 하는 일 | 만드는 면의 이름 |
 |---|---|---|
 | `extrude` | 윤곽 (`lines`, `rectangle`, `circle`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
+| `revolve` | 윤곽을 스케치 평면 안의 축 (`axis`) 둘레로 `angle`도만큼 돌린다. 더하거나 파낸다 | `<id>.side.<선 id>`, 360도가 아니면 `<id>.start`, `<id>.end` |
 | `hole` | 면에 둥근 구멍을 뚫는다 | `<id>.<순서>.wall`, `<id>.<순서>.floor` |
 | `fillet`, `chamfer` | 모서리를 둥글게 하거나 비스듬히 깎는다. 모서리는 두 면 (`between`)이나 한 면의 둘레 (`around`)로 고른다 | `<id>.<순서>.face`, `<id>.corner` |
+| `shell` | `open`의 면을 없애고 속을 파내어 두께 `thickness`의 벽만 남긴다 | `<id>.inner.<바깥 면의 이름>`, `<id>.rim` |
+| `pattern` | 앞 작업 (`features`)을 곧게 (`move`) 또는 축 둘레로 (`axis`) 되풀이한다 | `<id>.<순서>.<원래 이름>`. 순서는 2부터다 |
+| `mirror` | 앞 작업 (`features`)을 거울에 비춰 더한다. `features`가 없으면 형상 전체를 비춘다 | `<id>.<원래 이름>` |
 
-예제는 `examples/cad/`에 다섯 개 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
+`pattern`과 `mirror`의 `features`에는 둥글기, 모따기, 껍질을 적을 수 없다. 먼저 되풀이하고 그다음에 둥글게 한다. 형상 전체를 비추면 둥글기도 함께 비춘다.
+
+각도는 도로 적고 단위를 붙이지 않는다. 도는 방향은 축의 + 방향에 대한 오른손 방향이다.
+
+예제는 `examples/cad/`에 일곱 개 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
 
 ## 4. 면 이름
 
@@ -81,7 +91,7 @@ diameter = "9 mm"
 
 ## 5. 아직 안 되는 것
 
-- 회전, 껍질, 반복, 대칭, 조립품, 가져온 STEP 고치기.
+- 조립품, 가져온 STEP 고치기.
 - 비스듬한 면이나 굽은 면 위의 스케치와 구멍.
 - 스케치의 구속 조건 (평행, 접함). 점의 좌표를 식으로 적는다.
 - 그림과 화면.

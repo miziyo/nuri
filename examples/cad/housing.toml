@@ -1,0 +1,53 @@
+# 151 예제: 나사 기둥이 네 개 있는 상자. 껍질, 곧은 반복, 거울을 쓴다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/housing.toml
+[model]
+name = "housing"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+height = "30 mm"
+wall = "3 mm"
+inset = "12 mm"       # 바깥 벽에서 나사 기둥의 중심까지
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["length", "width"] }
+distance = "height"
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["body.end"]
+thickness = "wall"
+
+[[feature]]
+id = "post"
+type = "extrude"
+face = "hollow.inner.body.start"
+circle = { center = ["inset", "inset"], diameter = "8 mm" }
+distance = "20 mm"
+
+[[feature]]
+id = "screw"
+type = "hole"
+face = "post.end"
+at = [["inset", "inset"]]
+diameter = "3 mm"
+depth = "15 mm"
+
+[[feature]]
+id = "row"
+type = "pattern"
+features = ["post", "screw"]
+move = ["length - 2 * inset", 0, 0]
+count = 2
+
+[[feature]]
+id = "far"
+type = "mirror"
+features = ["post", "screw", "row"]
+plane = "xz"
+offset = "width / 2"
