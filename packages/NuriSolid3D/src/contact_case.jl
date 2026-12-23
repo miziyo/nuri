@@ -1,0 +1,418 @@
+# 케이스 파일로 여러 부품의 접촉 해석을 실행한다 (솔버 이름 "solid3d_contact").
+# STEP 조립품의 입체마다 부품을 만들고, 맞닿은 부품을 찾아 잇는다.
+
+"""
+    ContactCaseResult
+
+- `solution`: 마지막 격자의 접촉 해 (`ContactSolution`).
+- `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
+- `decisions`: 설정 판단 기록.
+"""
+struct ContactCaseResult
+    solution::ContactSolution
+    displacement_change::Float64
+    decisions::NuriCore.DecisionLog
+end
+
+# 케이스의 부품 하나: 형상, 케이스 표 (재료, 격자, 고정, 하중), 요소 크기.
+struct PartCase
+    name::String
+    shape::Shape
+    params::Dict{String, Any}
+    element_size_m::Float64
+    is_auto_size::Bool
+end
+
+# 붙일 면을 찾는 거리 / 요소 크기. 이보다 큰 틈은 진짜 틈으로 본다.
+const BONDED_SEARCH_RATIO = 0.02
+# CAD 좌표의 반올림이 만든 틈 / 요소 크기. 이보다 작은 틈은 0으로 본다.
+const ROUNDING_GAP_RATIO = 1e-6
+# 약한 스프링이 받은 힘이 전체 하중의 이 비율을 넘으면 부품이 접촉에서 빠져나간 것으로 본다.
+const LOOSE_PART_RATIO = 1e-3
+# 회전이 이보다 크면 (rad) 작은 변형 가정이 맞지 않는다. 회전 θ가 만드는 길이 오차는 약 θ²/2다.
+const SMALL_ROTATION_LIMIT_RAD = 0.1
+# 자동으로 붙인 면에서 당겨지는 넓이의 비율이 이보다 크면 알린다.
+const BONDED_TENSION_SHARE = 0.1
+
+"""
+    run_solid3d_contact_case(case) -> ContactCaseResult
+
+부품:
+- `[geometry]`: STEP 조립품. 입체 하나가 부품 하나다. 부품 이름은 파일의 입체 이름이다 (`nuri.jl faces <파일>`이 보인다. 겹치면 번호를 붙인다).
+- `[[part]]`: `solid` (조립품의 입체 번호 또는 이름)를 적으면 그 입체의 `name`, `[part.material]`, `[part.mesh]`를 바꾼다.
+  `[part.geometry]`를 적으면 새 부품을 더한다 (`name` 필수).
+- `[material]`, `[mesh]`, `[body]`, `[analysis]`의 `penalty_factor`는 모든 부품의 기본값이다.
+
+고정과 하중: `[[fixed]]`, `[[load]]`는 정적 해석과 같고 (`solid_problem_from_params`) `part` (부품 이름)를 더 적는다.
+조립품의 `faces` 번호는 조립품 전체의 번호 (`nuri.jl faces <파일>`)이고 `part`를 적지 않아도 된다.
+
+`[[contact]]`:
+- `parts`: 부품 이름 두 개.
+- `type`: `"frictionless"` (밀기만 함, 떨어질 수 있음), `"bonded"` (붙어 있음), `"none"` (잇지 않음).
+- `search_distance`: 이보다 먼 표면은 잇지 않는다 (m 또는 `"auto"`). 자동: 떨어질 수 있는 접촉은 작은 쪽 요소 크기, 붙임은 그 $(BONDED_SEARCH_RATIO)배.
+- `gap_tolerance`: 이보다 작은 틈과 겹침은 0으로 본다 (m 또는 `"auto"`). 자동: 작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배.
+- `penalty_factor`: 벌칙 강성의 계수 (`CONTACT_PENALTY_FACTORS`).
+
+`[analysis]`: `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
+`displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
+`[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 300000).
+`[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
+
+요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
+"""
+function run_solid3d_contact_case(case::NuriCore.Case)
+    params = case.params
+    log = NuriCore.DecisionLog()
+    analysis = get(params, "analysis", Dict{String, Any}())
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    if haskey(params, "defeaturing") || get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
+        throw(ArgumentError("solid3d_contact does not support [defeaturing] or stress_refinement"))
+    end
+    tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
+    max_dofs = get(mesh_table, "max_dofs", 300_000)
+    parts = part_cases!(log, params)
+    shapes = [part.shape for part in parts]
+    adjustable = [part.is_auto_size for part in parts]
+    sizes_m = sizes_within_dofs(shapes, [part.element_size_m for part in parts], adjustable, max_dofs)
+    # 접촉을 찾는 거리는 처음 요소 크기로 정한다. 요소를 줄여도 같은 면을 잇는다.
+    requests = contact_requests!(log, params, analysis, parts, sizes_m)
+
+    function solution_with(part_sizes_m)
+        step_log = NuriCore.DecisionLog()
+        solid_parts = [solid_part!(step_log, part, size_m) for (part, size_m) in zip(parts, part_sizes_m)]
+        pairs = ContactPair[]
+        for request in requests
+            pair = find_contact(solid_parts, request.a, request.b; kind=request.kind, search_distance_m=request.search_distance_m,
+                                gap_tolerance_m=request.gap_tolerance_m, penalty_factor=request.penalty_factor,
+                                allow_empty=request.is_found)
+            if !isempty(pair.patches)
+                push!(pairs, pair)
+            end
+        end
+        return solve_contact(solid_parts, pairs), step_log
+    end
+
+    solution, step_log, change = solve_with_size_check(solution_with, displacement_change, total_dofs, sizes_m, adjustable, tolerance, max_dofs)
+    append!(log.decisions, step_log.decisions)
+    record_contact_decisions!(log, solution, requests, change, tolerance, any(adjustable))
+    output = get(params, "output", Dict{String, Any}())
+    if haskey(output, "vtk")
+        base, extension = splitext(output["vtk"])
+        for (number, part_solution) in enumerate(solution.solutions)
+            write_solid_vtk("$(base)_$(number)$(extension)", part_solution)
+        end
+    end
+    return ContactCaseResult(solution, change, log)
+end
+
+total_dofs(solution::ContactSolution) = sum(part -> dof_count(part.problem), solution.parts)
+
+largest_part_displacement(solution::ContactSolution) = maximum(part -> max_displacement(part)[1], solution.solutions)
+
+function displacement_change(coarse::ContactSolution, fine::ContactSolution)
+    largest_m = largest_part_displacement(fine)
+    return largest_m > 0 ? abs(largest_part_displacement(coarse) / largest_m - 1) : 0.0
+end
+
+# 부품의 형상과 표를 모은다. 조립품의 입체가 먼저이고, 자기 형상이 있는 [[part]]가 뒤에 온다.
+function part_cases!(log::NuriCore.DecisionLog, params::AbstractDict)
+    solids = haskey(params, "geometry") ? assembly_solids(shape_from_table(params["geometry"]; log=log,
+                                                          step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)) : Shape[]
+    names = unique_solid_names(solids)
+    shapes = copy(solids)
+    tables = [Dict{String, Any}() for _ in solids]
+    is_named = falses(length(solids))
+    for (index, entry) in enumerate(get(params, "part", Any[]))
+        if haskey(entry, "geometry") == haskey(entry, "solid")
+            throw(ArgumentError("part $(index) needs either `solid` (a solid of the STEP assembly) or [part.geometry]"))
+        elseif haskey(entry, "geometry")
+            push!(names, string(required_entry(entry, "name", "part $(index)")))
+            push!(shapes, shape_from_table(entry["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO))
+            push!(tables, entry)
+        else
+            number = solid_number(entry["solid"], unique_solid_names(solids))
+            if is_named[number]
+                throw(ArgumentError("solid $(repr(entry["solid"])) is listed in two [[part]] entries"))
+            end
+            is_named[number] = true
+            tables[number] = entry
+            names[number] = string(get(entry, "name", names[number]))
+        end
+    end
+    if length(shapes) < 2
+        throw(ArgumentError("solid3d_contact needs at least two parts, got $(length(shapes))"))
+    elseif !allunique(names)
+        throw(ArgumentError("part names must differ, got $(names)"))
+    end
+    fixed = entries_by_part(get(params, "fixed", Any[]), "fixed", names, solids)
+    load = entries_by_part(get(params, "load", Any[]), "load", names, solids)
+    return [part_case!(log, params, names[k], shapes[k], tables[k], fixed[k], load[k]) for k in eachindex(shapes)]
+end
+
+function required_entry(table::AbstractDict, key::AbstractString, place::AbstractString)
+    if !haskey(table, key)
+        throw(ArgumentError("$(place) needs `$(key)`"))
+    end
+    return table[key]
+end
+
+# 조립품의 입체 목록.
+assembly_solids(shape::Union{StepSolid, PlacedSolid}) = Shape[shape]
+
+function assembly_solids(shape::Shape)
+    is_step_assembly = shape isa ShapeUnion && all(solid -> solid isa Union{StepSolid, PlacedSolid}, shape.shapes)
+    if !is_step_assembly
+        throw(ArgumentError("[geometry] of solid3d_contact must be a STEP file alone; give other parts their own [part.geometry]"))
+    end
+    return copy(shape.shapes)
+end
+
+step_solid(solid::StepSolid) = solid
+step_solid(placed::PlacedSolid) = placed.solid
+
+# 입체 이름 (`nuri.jl faces`가 보이는 이름). 같은 이름이 여럿이면 "bolt 1", "bolt 2"처럼 번호를 붙인다.
+function unique_solid_names(solids)
+    raw = [step_solid(solid).name for solid in solids]
+    names = String[]
+    for (number, name) in enumerate(raw)
+        if count(==(name), raw) == 1
+            push!(names, name)
+        else
+            push!(names, "$(name) $(count(==(name), raw[1:number]))")
+        end
+    end
+    return names
+end
+
+function solid_number(solid, names)
+    number = solid isa Integer ? Int(solid) : findfirst(==(solid), names)
+    if number === nothing || number ∉ eachindex(names)
+        throw(ArgumentError("no solid $(repr(solid)) in the STEP file; solids: $(join(["$(k) = $(repr(name))" for (k, name) in enumerate(names)], ", "))"))
+    end
+    return number
+end
+
+function part_number(name, names)
+    number = findfirst(==(name), names)
+    if number === nothing
+        throw(ArgumentError("no part is named $(repr(name)); parts: $(join(repr.(names), ", "))"))
+    end
+    return number
+end
+
+# 고정이나 하중 항목을 부품마다 나눈다. 조립품 전체의 면 번호는 부품 안의 번호로 바꾼다.
+function entries_by_part(entries, label, names, solids)
+    by_part = [Any[] for _ in names]
+    if isempty(entries)
+        return by_part
+    end
+    # 앞 입체들의 면 수의 합 (조립품의 면 번호는 입체 순서대로 이어진다).
+    has_numbers = !isempty(solids) && any(entry -> haskey(entry, "faces"), entries)
+    catalog = has_numbers ? boundary_faces(length(solids) == 1 ? solids[1] : ShapeUnion(solids)) : nothing
+    last_face = has_numbers ? cumsum([length(boundary_faces(solid).faces) for solid in solids]) : Int[]
+    for (index, entry) in enumerate(entries)
+        place = "$(label) $(index)"
+        named = haskey(entry, "part") ? part_number(entry["part"], names) : nothing
+        if !haskey(entry, "faces") || (named !== nothing && named > length(solids))
+            if named === nothing
+                throw(ArgumentError("$(place) needs `part` (one of $(join(repr.(names), ", ")))"))
+            end
+            push!(by_part[named], entry)
+            continue
+        elseif isempty(solids)
+            throw(ArgumentError("$(place) needs `part` (one of $(join(repr.(names), ", ")))"))
+        end
+        numbers = NuriGeometry.face_numbers(catalog, entry["faces"])
+        # 이름으로 고른 면은 `part`가 있으면 그 부품의 면만 쓴다.
+        owners = [searchsortedfirst(last_face, number) for number in numbers]
+        if named !== nothing
+            if any(!=(named), owners[[number in entry["faces"] for number in numbers]])
+                throw(ArgumentError("$(place): some faces are not on part $(repr(entry["part"]))"))
+            end
+            numbers, owners = numbers[owners .== named], owners[owners .== named]
+            if isempty(numbers)
+                throw(ArgumentError("$(place): no such face on part $(repr(entry["part"]))"))
+            end
+        end
+        if haskey(entry, "force") && !allequal(owners)
+            throw(ArgumentError("$(place): `force` must act on one part; use one entry for each part"))
+        end
+        for owner in unique(owners)
+            local_entry = Dict{String, Any}(entry)
+            local_entry["faces"] = numbers[owners .== owner] .- (owner == 1 ? 0 : last_face[owner - 1])
+            # 판단 기록에는 사용자가 아는 조립품 전체의 번호를 적는다.
+            local_entry["assembly_faces"] = numbers[owners .== owner]
+            push!(by_part[owner], local_entry)
+        end
+    end
+    return by_part
+end
+
+function part_case!(log, params, name, shape, table, fixed, load)
+    merged(key) = merge(Dict{String, Any}(get(params, key, Dict{String, Any}())), get(table, key, Dict{String, Any}()))
+    material = merged("material")
+    if isempty(material)
+        throw(ArgumentError("part $(repr(name)) needs a [material] or [part.material] table"))
+    end
+    mesh_table = merged("mesh")
+    element_size_m = Float64(NuriCore.decide_setting!(() -> automatic_element_size(shape), log, mesh_table, "element_size";
+                                                      name="part.$(name).element_size"))
+    # solid_problem_from_params는 [geometry]가 있는지만 본다. 형상은 `case_shape`로 준다.
+    part_params = Dict{String, Any}("geometry" => Dict{String, Any}(), "material" => material, "mesh" => mesh_table,
+                                    "fixed" => fixed, "load" => load, "body" => get(params, "body", Dict{String, Any}()),
+                                    "analysis" => get(params, "analysis", Dict{String, Any}()))
+    return PartCase(name, shape, part_params, element_size_m, NuriCore.is_auto_value(get(mesh_table, "element_size", "auto")))
+end
+
+function solid_part!(log, part::PartCase, size_m)
+    part_log = NuriCore.DecisionLog()
+    mesh = solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo)
+    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true)
+    for decision in part_log.decisions
+        # 요소 크기는 부품의 이름으로 따로 적는다.
+        if decision.name != "mesh.element_size"
+            push!(log, NuriCore.SettingDecision("part.$(part.name).$(decision.name)", decision.value, decision.mode, decision.reason;
+                                                estimate=decision.estimate))
+        end
+    end
+    return SolidPart(part.name, problem)
+end
+
+# 찾을 접촉 하나. `is_found`면 사용자가 적지 않은 쌍이라 맞닿지 않아도 된다.
+struct ContactRequest
+    a::Int
+    b::Int
+    kind::Symbol
+    search_distance_m::Float64
+    gap_tolerance_m::Float64
+    penalty_factor::Union{Nothing, Float64}
+    is_found::Bool
+end
+
+surface_tolerance_m(shape::Shape) = 0.0
+surface_tolerance_m(solid::StepSolid) = solid.tolerance_m
+surface_tolerance_m(placed::PlacedSolid) = placed.solid.tolerance_m * placed.scale
+surface_tolerance_m(union::ShapeUnion) = maximum(surface_tolerance_m, union.shapes)
+surface_tolerance_m(difference::ShapeDifference) = max(surface_tolerance_m(difference.base), surface_tolerance_m(difference.removed))
+surface_tolerance_m(intersection::ShapeIntersection) = maximum(surface_tolerance_m, intersection.shapes)
+
+function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes_m)
+    names = [part.name for part in parts]
+    requests = ContactRequest[]
+    listed = Set{NTuple{2, Int}}()
+    facet_error_m(a, b) = surface_tolerance_m(parts[a].shape) + surface_tolerance_m(parts[b].shape)
+    bonded_distance_m(a, b) = BONDED_SEARCH_RATIO * min(sizes_m[a], sizes_m[b]) + facet_error_m(a, b)
+    rounding_gap_m(a, b) = ROUNDING_GAP_RATIO * min(sizes_m[a], sizes_m[b])
+    for (index, entry) in enumerate(get(params, "contact", Any[]))
+        pair_names = required_entry(entry, "parts", "contact $(index)")
+        is_name_pair = pair_names isa AbstractVector && length(pair_names) == 2 && pair_names[1] != pair_names[2]
+        if !is_name_pair
+            throw(ArgumentError("contact $(index): parts must be two different part names, got $(repr(pair_names))"))
+        end
+        a, b = minmax(part_number(pair_names[1], names), part_number(pair_names[2], names))
+        if (a, b) in listed
+            throw(ArgumentError("contact $(index): parts $(pair_names) are already listed"))
+        end
+        push!(listed, (a, b))
+        contact_type = required_entry(entry, "type", "contact $(index)")
+        if contact_type == "none"
+            continue
+        elseif contact_type ∉ string.(CONTACT_KINDS)
+            throw(ArgumentError("contact $(index): type must be \"frictionless\", \"bonded\" or \"none\", got $(repr(contact_type))"))
+        end
+        is_bonded = contact_type == "bonded"
+        distance_m = NuriCore.decide_setting!(log, entry, "search_distance"; name="contact.$(index).search_distance") do
+            is_bonded ? (bonded_distance_m(a, b), "작은 쪽 요소 크기의 $(BONDED_SEARCH_RATIO)배 + 표면 오차. 이보다 먼 면은 붙이지 않음") :
+            (min(sizes_m[a], sizes_m[b]), "작은 쪽 요소 크기. 이보다 먼 면은 닿지 않는 것으로 봄")
+        end
+        tolerance_m = NuriCore.decide_setting!(log, entry, "gap_tolerance"; name="contact.$(index).gap_tolerance") do
+            rounding_gap_m(a, b), "작은 쪽 요소 크기의 $(ROUNDING_GAP_RATIO)배. CAD 좌표의 반올림이 만든 틈과 겹침을 0으로 봄"
+        end
+        factor = haskey(entry, "penalty_factor") ? Float64(entry["penalty_factor"]) : nothing
+        push!(requests, ContactRequest(a, b, Symbol(contact_type), distance_m, tolerance_m, factor, false))
+    end
+    finds_contacts = NuriCore.decide_setting!(log, analysis, "find_contacts"; name="analysis.find_contacts") do
+        true, "[[contact]]에 없는 부품 쌍도 맞닿아 있으면 붙임"
+    end
+    if finds_contacts ∉ (true, false)
+        throw(ArgumentError("find_contacts must be true, false or \"auto\", got $(repr(finds_contacts))"))
+    end
+    if finds_contacts
+        for a in eachindex(parts), b in (a + 1):length(parts)
+            if (a, b) ∉ listed
+                push!(requests, ContactRequest(a, b, :bonded, bonded_distance_m(a, b), rounding_gap_m(a, b), nothing, true))
+            end
+        end
+    end
+    return requests
+end
+
+contact_text(pair::ContactPair, parts) = "$(parts[pair.part_a].name) - $(parts[pair.part_b].name)"
+
+function record_contact_decisions!(log, solution::ContactSolution, requests, change, tolerance, is_auto_size)
+    parts = solution.parts
+    found = Set(minmax(request.a, request.b) for request in requests if request.is_found)
+    for summary in solution.contacts
+        pair = summary.pair
+        name = "contact.$(contact_text(pair, parts))"
+        is_found = minmax(pair.part_a, pair.part_b) in found
+        if is_found
+            text = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 [[contact]]에 type = \"frictionless\"로 적어야 함"
+            tension_share = tension_area(summary) / contact_area(pair)
+            if tension_share > BONDED_TENSION_SHARE
+                text = "주의: 붙인 넓이의 $(solid_percent_text(tension_share))가 당겨짐 (실제로는 떨어질 수 있음). " * text
+            end
+            push!(log, NuriCore.SettingDecision(name, "bonded", :auto, text))
+        elseif pair.kind == :frictionless && summary.area_m2 == 0
+            push!(log, NuriCore.SettingDecision(name, "open", :auto, "경고: 두 부품이 서로 밀지 않음. 하중 방향과 틈을 확인해야 함"))
+        end
+    end
+    for (part, part_solution, ratio) in zip(parts, solution.solutions, solution.spring_force_ratio)
+        if ratio > LOOSE_PART_RATIO
+            push!(log, NuriCore.SettingDecision("result.loose_part", part.name, :auto,
+                "경고: 고정이나 접촉이 막지 않는 방향으로 부품이 움직임. 이 결과의 변위는 쓸 수 없음. [[fixed]]나 [[contact]]를 더해야 함"; estimate=ratio))
+            continue
+        end
+        rotation_rad, _ = linear_kinematics_extremes(part_solution)
+        if rotation_rad > SMALL_ROTATION_LIMIT_RAD
+            push!(log, NuriCore.SettingDecision("result.large_rotation", part.name, :auto,
+                "경고: 최대 회전 $(round(rad2deg(rotation_rad); sigdigits=2))°. 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있음"; estimate=rotation_rad))
+        end
+    end
+    sizes = join(["$(part.name) $(element_size_text(part.problem.mesh))" for part in parts], ", ")
+    return record_size_check!(log, sizes, "최대 변위가", change, tolerance, is_auto_size)
+end
+
+# 붙인 면에서 당겨지는 넓이 (m²).
+tension_area(summary::ContactSummary) =
+    sum(sum(patch.weights_m2[pressures .< 0]; init=0.0) for (patch, pressures) in zip(summary.pair.patches, summary.pressures_pa))
+
+"""
+    solid3d_contact_summary(result) -> String
+
+부품마다 최대 변위와 최대 응력, 접촉마다 힘·넓이·압력, 판단 기록을 사람이 읽는 문자열로 만든다.
+"""
+function solid3d_contact_summary(result::ContactCaseResult)
+    solution = result.solution
+    number(value) = string(round(value; sigdigits=5))
+    lines = String["Parts: $(length(solution.parts)), dofs: $(total_dofs(solution)), contact iterations: $(solution.iterations)"]
+    for (part, part_solution) in zip(solution.parts, solution.solutions)
+        displacement_m, displacement_point = max_displacement(part_solution)
+        stress_pa, stress_point = largest_von_mises(part_solution)
+        push!(lines, "  $(part.name): max displacement $(number(displacement_m)) m at $(point_text_m(displacement_point)) m, " *
+                     "max von Mises stress $(number(stress_pa)) Pa at $(point_text_m(stress_point)) m")
+    end
+    push!(lines, "Contacts (힘: 앞 부품이 뒤 부품을 미는 힘. 접촉 끝 모서리의 최대 압력은 요소를 줄이면 커질 수 있음):")
+    for summary in solution.contacts
+        text = "  $(contact_text(summary.pair, solution.parts)) ($(summary.pair.kind)): force ($(join(number.(summary.force_n), ", "))) N, " *
+               "pressed area $(number(summary.area_m2)) of $(number(contact_area(summary.pair))) m², max pressure $(number(summary.max_pressure_pa)) Pa"
+        if summary.pair.kind == :bonded
+            text *= ", max tension $(number(summary.max_tension_pa)) Pa"
+        else
+            text *= ", max penetration $(number(summary.max_penetration_m)) m"
+        end
+        push!(lines, text)
+    end
+    push!(lines, "Decisions:", NuriCore.decision_report(result.decisions))
+    return join(lines, "\n")
+end

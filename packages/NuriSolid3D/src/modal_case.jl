@@ -15,7 +15,7 @@ struct ModalCaseResult
 end
 
 # 오차를 어림할 때 바꾸는 요소 크기의 비율.
-const FREQUENCY_CHECK_RATIO = 1.5
+const SIZE_CHECK_RATIO = 1.5
 const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 """
@@ -31,7 +31,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 - `frequency_tolerance`: 진동수 변화의 한도 (기본 0.01).
 `[mesh]`의 `max_dofs`: 요소 크기가 자동일 때의 자유도 한도 (기본 300000). `[output]`의 `vtk`: 모드 모양 파일.
 
-요소 크기 h와 $(FREQUENCY_CHECK_RATIO)h에서 진동수를 구해 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
+요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 진동수를 구해 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
 """
 function run_solid3d_modal_case(case::NuriCore.Case)
     params = case.params
@@ -52,7 +52,7 @@ function run_solid3d_modal_case(case::NuriCore.Case)
                                                       name="mesh.element_size"))
     is_auto_size = NuriCore.is_auto_value(get(mesh_table, "element_size", "auto"))
     if is_auto_size
-        element_size_m = size_within_dofs(shape, element_size_m, max_dofs)
+        element_size_m = only(sizes_within_dofs([shape], [element_size_m], [true], max_dofs))
     end
     uses_load_stress = wants_load_stress!(log, params, analysis)
 
@@ -69,16 +69,8 @@ function run_solid3d_modal_case(case::NuriCore.Case)
         return solve_modes(problem; mode_count=mode_count, loaded_state=state), step_log
     end
 
-    coarse, _ = modes_with(FREQUENCY_CHECK_RATIO * element_size_m)
-    modal, step_log = modes_with(element_size_m)
-    change = frequency_change(coarse, modal)
-    # 요소를 줄이면 자유도가 약 1.5³배가 된다.
-    while is_auto_size && change > tolerance && dof_count(modal.problem) * FREQUENCY_CHECK_RATIO^3 <= max_dofs
-        element_size_m /= FREQUENCY_CHECK_RATIO
-        coarse = modal
-        modal, step_log = modes_with(element_size_m)
-        change = frequency_change(coarse, modal)
-    end
+    modal, step_log, change = solve_with_size_check(sizes_m -> modes_with(only(sizes_m)), frequency_change, modal -> dof_count(modal.problem),
+                                                    [element_size_m], [is_auto_size], tolerance, max_dofs)
     for decision in step_log.decisions
         # 요소 크기는 아래에서 최종 값으로 적고, 좌굴 확인을 끈 것은 사용자의 설정이 아니다.
         if decision.name ∉ ("mesh.element_size", "analysis.buckling_check")
@@ -93,19 +85,46 @@ function run_solid3d_modal_case(case::NuriCore.Case)
     return ModalCaseResult(modal, change, log)
 end
 
-# 자유도가 한도를 넘지 않는 요소 크기. 넘으면 풀기 전에 요소를 키운다 (자유도는 약 1/h³에 비례한다).
-function size_within_dofs(shape, element_size_m, max_dofs)
+# 요소를 SIZE_CHECK_RATIO배 크게 한 해와 비교하고, 결과의 변화가 `tolerance`보다 크면 `adjustable`인 요소를 줄여 다시 푼다.
+# `solve(sizes_m)`는 (결과, 판단 기록)을, `change_between(굵은 결과, 고운 결과)`는 상대 변화를, `dofs_of(결과)`는 자유도를 돌려준다.
+function solve_with_size_check(solve, change_between, dofs_of, sizes_m, adjustable, tolerance, max_dofs)
+    coarse, _ = solve(SIZE_CHECK_RATIO .* sizes_m)
+    result, step_log = solve(sizes_m)
+    change = change_between(coarse, result)
+    # 요소를 줄이면 자유도가 약 1.5³배가 된다.
+    while any(adjustable) && change > tolerance && dofs_of(result) * SIZE_CHECK_RATIO^3 <= max_dofs
+        sizes_m = [is_adjustable ? size_m / SIZE_CHECK_RATIO : size_m for (size_m, is_adjustable) in zip(sizes_m, adjustable)]
+        coarse = result
+        result, step_log = solve(sizes_m)
+        change = change_between(coarse, result)
+    end
+    return result, step_log, change
+end
+
+# 요소 크기 확인의 결과를 기록한다. `quantity`는 비교한 값의 이름 (주어)이다.
+function record_size_check!(log, size, quantity, change, tolerance, is_auto_size)
+    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 $(quantity) 많아야 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
+    if change > tolerance
+        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
+        text = "경고: " * text * ". " * advice
+    end
+    return push!(log, NuriCore.SettingDecision("mesh.element_size.final", size, is_auto_size ? :auto : :user, text; estimate=change))
+end
+
+# 자유도의 합이 한도를 넘지 않는 요소 크기 (형상마다 하나). 넘으면 풀기 전에 `adjustable`인 요소를 같은 비율로 키운다 (자유도는 약 1/h³에 비례한다).
+function sizes_within_dofs(shapes, sizes_m, adjustable, max_dofs)
     if max_dofs < 1
         throw(ArgumentError("max_dofs must be at least 1, got $(max_dofs)"))
     end
-    longest_m = maximum(box_extent(bounding_box(shape)))
+    # 요소 하나가 형상 전체를 덮으면 더 줄일 자유도가 없다.
+    can_grow(k, size_m) = adjustable[k] && size_m < maximum(box_extent(bounding_box(shapes[k])))
     while true
-        dofs = 3 * solid_mesh(shape, element_size_m).node_count
-        # 요소 하나가 형상 전체를 덮으면 더 줄일 자유도가 없다.
-        if dofs <= max_dofs || element_size_m >= longest_m
-            return element_size_m
+        dofs = sum(3 * solid_mesh(shape, size_m).node_count for (shape, size_m) in zip(shapes, sizes_m))
+        if dofs <= max_dofs || !any(can_grow(k, size_m) for (k, size_m) in enumerate(sizes_m))
+            return sizes_m
         end
-        element_size_m *= max(cbrt(dofs / max_dofs), 1.05)
+        growth = max(cbrt(dofs / max_dofs), 1.05)
+        sizes_m = [can_grow(k, size_m) ? size_m * growth : size_m for (k, size_m) in enumerate(sizes_m)]
     end
 end
 
@@ -139,13 +158,7 @@ function frequency_change(coarse::ModalResult, fine::ModalResult)
 end
 
 function record_modal_decisions!(log, modal::ModalResult, change, tolerance, is_auto_size, has_supports)
-    size_m = modal.problem.mesh.element_size_m
-    text = "요소를 $(FREQUENCY_CHECK_RATIO)배 크게 하면 진동수가 많아야 $(solid_percent_text(change)) 바뀜 (한도 $(solid_percent_text(tolerance)))"
-    if change > tolerance
-        advice = is_auto_size ? "자유도 한도에서 멈춤. [mesh] max_dofs를 키우면 더 정확함" : "요소 크기를 줄여야 함"
-        text = "경고: " * text * ". " * advice
-    end
-    push!(log, NuriCore.SettingDecision("mesh.element_size.final", size_m, is_auto_size ? :auto : :user, text; estimate=change))
+    record_size_check!(log, modal.problem.mesh.element_size_m, "진동수가", change, tolerance, is_auto_size)
     if modal.rigid_mode_count > 0
         reason = has_supports ? "경고: 고정이 모자라 물체가 통째로 움직일 수 있음. [[fixed]]를 확인해야 함" :
                  "고정이 없는 물체의 이동과 회전. 진동수 목록에서 뺌"

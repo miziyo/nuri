@@ -19,6 +19,18 @@ write_solid_vtk(path::AbstractString, result::ModalResult) =
     write_nodal_vectors(path, result.problem.mesh, "Nuri solid3d_modal",
                         ["mode_$(mode)" => result.modes[:, mode] for mode in axes(result.modes, 2)])
 
+"""
+    write_solid_vtk(path, result::HarmonicResult, frequency_hz) -> path
+
+진동수 `frequency_hz`의 복소 변위 u를 점 자료 `displacement_real`, `displacement_imaginary` (m)로 쓴다.
+시간에 따른 변위는 `displacement_real` cos(ωt) − `displacement_imaginary` sin(ωt)다.
+"""
+function write_solid_vtk(path::AbstractString, result::HarmonicResult, frequency_hz::Real)
+    u = vibration_at(result, frequency_hz)
+    return write_nodal_vectors(path, result.modal.problem.mesh, "Nuri solid3d_harmonic",
+                               ["displacement_real" => real(u), "displacement_imaginary" => imag(u)])
+end
+
 # `fields`는 (이름 => 절점 자유도 벡터) 목록이다.
 function write_nodal_vectors(path::AbstractString, mesh::SolidMesh, title::AbstractString, fields)
     coordinates = node_coordinates(mesh)

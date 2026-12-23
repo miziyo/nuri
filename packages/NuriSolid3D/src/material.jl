@@ -54,7 +54,13 @@ end
     von_mises_stress(stress) -> Float64
 
 σ_vm = √(3/2 s:s), s = σ − (tr σ / 3) I (Pa).
+응력이 복소수면 흔들리는 응력 Re(σ e^{iθ})의 한 주기 최대 σ_vm = √(3/4 (Σ|s_ij|² + |Σ s_ij²|))이다.
 """
+function von_mises_stress(stress::AbstractMatrix{<:Complex})
+    deviator = stress - sum(diag(stress)) / 3 * I
+    return sqrt(0.75 * (sum(abs2, deviator) + abs(sum(value -> value^2, deviator))))
+end
+
 function von_mises_stress(stress::AbstractMatrix)
     mean_stress = (stress[1, 1] + stress[2, 2] + stress[3, 3]) / 3
     sum_squares = 0.0

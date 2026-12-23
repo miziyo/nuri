@@ -49,6 +49,7 @@
 | 103 | 구조 선형·큰 변형, 큰 변형 자동 판단 (문턱 1%) | NuriSolid3D | CalculiX 대조 |
 | 103b | 구조 영향 기준 defeaturing (쌍대 해) | NuriSolid3D | 함정 벤치마크 통과, 자동 지우기 켬 |
 | 103c | 구조: 고유 진동 해석 (2026-12-23) | NuriSolid3D | 상자의 정확한 해와 7e-5, 누르는 기둥의 보 이론과 4e-4, 구멍 뚫린 판은 CalculiX와 0.08 % 안 |
+| 103d | 구조: 여러 부품의 접촉과 붙임, STEP 조립품 (2026-12-23) | NuriSolid3D, NuriGeometry | 억지 끼움 압력은 라메 식과 0.1 % 안, 공과 판의 최대 압력은 헤르츠 식과 0.5 % 안 |
 | 105 | 선형 좌굴 하중 계수, 자동 좌굴 검사 (λ < 10 경고) | NuriSolid3D | |
 | 104 | 비압축성 유동 (균일 MAC 격자 + BDIM) | NuriFlow3D | 공동 OpenFOAM과 0.5%, 구 Re 100 C_D +2.6%, DFG 3D-1Z c_D −2.0% |
 | 106 | 비정상 힘 기록, 움직이는 몸 (자동 CFL 0.125) | NuriFlow3D | |
@@ -223,26 +224,35 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103c 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103e 다음, 2026-12-23)
 
-먼저 읽을 것: `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
+먼저 읽을 것: `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
 지금 되는 것:
 
 - 케이스 솔버 `solid3d_modal`이 고유 진동수, 방향마다 유효 질량 비율, 모드 모양 (VTK)을 낸다. 예: `examples/solid3d/plate_hole_vibration.toml`.
 - 하중이 있으면 하중을 받은 상태의 진동수를 구한다 (`[analysis] load_stress`). 고정이 없으면 강체 모드를 따로 센다.
 - 요소 크기를 1.5배로 한 해와 비교해 진동수의 오차를 어림하고, 크면 요소를 줄인다.
-- 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
+- 진동 코드: `modal.jl` (질량, 풀이), `eigen_solver.jl` (고윳값), `modal_case.jl` (케이스).
+- 케이스 솔버 `solid3d_harmonic`이 흔들리는 하중이나 바닥 진동의 변위와 응력을 진동수마다 낸다. 예: `examples/solid3d/plate_hole_shake.toml`. 코드: `harmonic.jl` (모드를 더함), `harmonic_case.jl` (케이스).
+- 요소 크기 자동 확인은 진동, 응답, 접촉 케이스가 함께 쓴다 (`modal_case.jl`의 `solve_with_size_check`).
+- 케이스 솔버 `solid3d_contact`가 여러 부품의 접촉 (떨어질 수 있음)과 붙임을 푼다. STEP 조립품의 입체마다 부품 하나를 만든다. 예: `examples/solid3d/press_fit.toml`.
+- 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
+- 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
 
 다음 작업 (이 순서를 추천한다):
 
-1. **접촉 (작업 103d).** 부품마다 격자를 따로 두고, 맞닿은 면에서 서로 밀기만 하게 한다.
-2. **주파수 응답.** 흔들리는 하중이나 바닥 진동에 대한 변위와 응력. 모드를 더해서 구한다 (`ModalResult`의 유효 질량을 쓴다). 합격 기준 제안: 감쇠가 있는 외팔보의 공진 크기가 1자유도 이론과 2 % 안.
+1. **마찰.** 지금 접촉은 미끄러지는 데 힘이 들지 않는다. 쿨롱 마찰을 넣는다. 접선 강성이 대칭이 아니게 되므로 대칭 풀이기를 계속 쓸 방법을 먼저 정한다. 합격 기준 제안: 눌린 블록이 미끄러지기 시작하는 힘이 μN과 1 % 안.
+2. **조립품의 진동과 응답.** 붙인 부품을 함께 흔든다 (접촉 행렬을 `solve_modes`에 더한다).
+3. **하중을 받은 상태의 응답, 무작위 진동.** `ModalResult`는 하중을 받은 모드를 이미 준다. 응답의 정적 몫에 기하 강성을 더하면 된다.
 
 주의점:
 
+- 공진에서는 고유 진동수가 0.03 %만 달라도 복소 변위가 약 1.6 % 바뀐다 (감쇠비 0.02). 다른 코드와 비교할 때는 크기 |u|도 함께 본다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
+- 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
+- 벌칙 강성의 계수는 접촉 20, 붙임 1000이다 (`CONTACT_PENALTY_FACTORS`). 접촉에서 키우면 경계 근처의 압력이 흔들리고, 줄이면 더 파고든다.
 - 오른쪽 변이 여러 개면 `solve_factored`에 행렬로 한 번에 준다. 스레드마다 따로 풀면 BLAS 스레드와 서로 막아 아주 느려진다.
 
 #### 충돌 해석 이어서 하기 (작업 130 다음, 2026-12-23)

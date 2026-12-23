@@ -64,7 +64,7 @@ record_faces!(log::NuriCore.DecisionLog, name, entry, selector::FaceSelector) = 
 
 function record_faces!(log::NuriCore.DecisionLog, name, entry, selector::CadFaceSelector)
     region = selector.region
-    return push!(log, NuriCore.SettingDecision(name, entry["faces"], :user, faces_text(region.catalog, region.numbers)))
+    return push!(log, NuriCore.SettingDecision(name, get(entry, "assembly_faces", entry["faces"]), :user, faces_text(region.catalog, region.numbers)))
 end
 
 """
@@ -395,4 +395,6 @@ end
 function __init__()
     NuriCore.register_solver!("solid3d_static", run_solid3d_static_case; summary=solid3d_summary)
     NuriCore.register_solver!("solid3d_modal", run_solid3d_modal_case; summary=solid3d_modal_summary)
+    NuriCore.register_solver!("solid3d_harmonic", run_solid3d_harmonic_case; summary=solid3d_harmonic_summary)
+    NuriCore.register_solver!("solid3d_contact", run_solid3d_contact_case; summary=solid3d_contact_summary)
 end

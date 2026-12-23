@@ -1,0 +1,125 @@
+# 흔들리는 하중의 응답 시험: 복소 크기, 1자유도 공진, 정적 한계, 나눈 격자, 바닥 진동, 케이스 파일.
+module HarmonicTest
+
+using Test
+using LinearAlgebra
+using NuriCore
+using NuriGeometry
+using NuriSolid3D
+
+const STEEL = LinearElastic(200e9, 0.3; density_kg_m3=7800.0)
+const BEAM = Box((0.2, 0.02, 0.01), (0.4, 0.04, 0.02))
+const TIP = (0.4, 0.02, 0.01)
+
+function beam_problem(mesh; force_n=(0.0, 0.0, 10.0), displacement_m=(0.0, 0.0, 0.0), supported=true)
+    face(name) = face_quadrature(mesh, bounding_face(BEAM, name))
+    supports = supported ? [FixedSupport(face("x_min"), [1, 2, 3], displacement_m)] : FixedSupport[]
+    loads = all(iszero, force_n) ? SurfaceLoad[] : [surface_load_from_force(face("x_max"), force_n)]
+    return SolidProblem(mesh, STEEL; supports=supports, loads=loads, allow_free=!supported)
+end
+
+@testset "흔들리는 하중의 응답" begin
+    @testset "한 주기의 최대 크기" begin
+        phases = range(0, 2 * pi; length=20_001)
+        a = (1.0 + 2.0im, -0.5im, 0.3 - 1.0im)
+        @test NuriSolid3D.vector_amplitude(a...) ≈ maximum(norm(real.(collect(a) .* cis(phase))) for phase in phases) rtol = 1e-7
+        stress = [1.0+2im 0.3 0.1im; 0.3 -1.0im 0.5-0.2im; 0.1im 0.5-0.2im 2.0]
+        @test von_mises_stress(stress) ≈ maximum(von_mises_stress(real.(stress .* cis(phase))) for phase in phases) rtol = 1e-7
+        @test NuriSolid3D.vector_amplitude(1.0, 2.0, 2.0) == 3.0
+    end
+
+    mesh = solid_mesh(BEAM, 0.02)
+    problem = beam_problem(mesh)
+    static_solution, _ = solve_linear(problem)
+    static_m = displacement_at(static_solution, TIP)[3]
+    response = solve_harmonic(problem, (0.0, 800.0); damping_ratio=0.01)
+
+    @testset "천천히 흔들면 정적 해와 같다" begin
+        @test vibration_at(response, 0.0, TIP)[3] ≈ static_m rtol = 1e-9
+        @test norm(vibration_at(response, 0.0) - static_solution.u) <= 1e-9 * norm(static_solution.u)
+        @test largest_vibration_stress(solve_harmonic(problem, (0.0, 1e-3); damping_ratio=0.01))[1] ≈ max_von_mises(static_solution) rtol = 1e-6
+    end
+
+    @testset "공진의 크기와 위상" begin
+        first_hz = response.modal.frequencies_hz[1]
+        # 첫 모드의 몫만 남기면 1자유도 식 1 / (2ζ)다. 다른 모드의 몫은 정적 변위의 약 3 %다.
+        modal = response.modal
+        shape = displacement_at(SolidSolution(problem, modal.modes[:, 1], false, 1, 1), TIP)[3]
+        single_m = shape * response.modal_loads_n[1] / (modal.modal_masses_kg[1] * (2 * pi * first_hz)^2)
+        @test single_m ≈ static_m rtol = 0.05
+        resonance = vibration_at(response, first_hz, TIP)[3]
+        @test imag(resonance) ≈ -single_m / (2 * 0.01) rtol = 1e-3
+        # 봉우리는 진동수 목록 안에 있고, 형상 전체의 가장 큰 변위는 끝에 있다.
+        @test response.frequencies_hz[argmax(response.displacement_amplitudes_m)] ≈ first_hz rtol = 1e-6
+        @test maximum(response.displacement_amplitudes_m) ≈ abs(resonance) rtol = 0.01
+        # 감쇠를 두 배로 하면 공진이 절반이 된다.
+        damped = solve_harmonic(problem, (0.0, 800.0); damping_ratio=0.02)
+        @test maximum(damped.displacement_amplitudes_m) ≈ maximum(response.displacement_amplitudes_m) / 2 rtol = 2e-3
+    end
+
+    @testset "나눈 격자와 바닥 진동" begin
+        refined = refine_elements(mesh, [element for element in mesh.active_elements if reference_to_physical(mesh, element, (0.0, 0.0, 0.0))[1] < 0.05])
+        fine = solve_harmonic(beam_problem(refined), (0.0, 800.0); damping_ratio=0.01)
+        @test fine.modal_loads_n ≈ [sum(beam_problem(refined).external_force .* fine.modal.modes[:, mode]) for mode in axes(fine.modal.modes, 2)] rtol = 1e-6
+        @test vibration_at(fine, 40.0, TIP)[3] ≈ vibration_at(response, 40.0, TIP)[3] rtol = 0.01
+        # 바닥을 천천히 가속하면 반대 방향 중력을 받는 것과 같다.
+        shaken = solve_harmonic(beam_problem(refined; force_n=(0.0, 0.0, 0.0)), (0.0, 800.0); damping_ratio=0.01, base_acceleration_m_s2=(0.0, 0.0, 9.81))
+        weight = SolidProblem(refined, STEEL; supports=beam_problem(refined).supports, gravity_m_s2=(0.0, 0.0, -9.81))
+        @test vibration_at(shaken, 0.0, TIP)[3] ≈ displacement_at(solve_linear(weight)[1], TIP)[3] rtol = 1e-3
+    end
+
+    @testset "형상 안에 절점이 없는 격자" begin
+        # 요소 0.02 m의 절점은 0.01 m마다 있다. 막대의 단면을 절점 사이에 둔다.
+        thin = Box((0.05, 0.005, 0.005), (0.096, 0.006, 0.006))
+        thin_mesh = solid_mesh(thin, 0.02; origin=(0.0, 0.0, 0.0))
+        @test isempty(NuriSolid3D.physical_nodes(thin_mesh))
+        thin_face(name) = face_quadrature(thin_mesh, bounding_face(thin, name))
+        thin_problem = SolidProblem(thin_mesh, STEEL; supports=[FixedSupport(thin_face("x_min"), [1, 2, 3], (0.0, 0.0, 0.0))],
+                                    loads=[surface_load_from_force(thin_face("x_max"), (0.0, 0.0, 1.0))])
+        thin_response = solve_harmonic(thin_problem, (0.0, 100.0); damping_ratio=0.01)
+        @test thin_response.displacement_amplitudes_m[1] ≈ max_displacement(solve_linear(thin_problem)[1])[1] rtol = 1e-6
+    end
+
+    @testset "잘못된 입력" begin
+        @test_throws ArgumentError solve_harmonic(problem, (800.0, 0.0); damping_ratio=0.01)
+        @test_throws ArgumentError solve_harmonic(problem, (0.0, 800.0); damping_ratio=0.0)
+        @test_throws ArgumentError solve_harmonic(beam_problem(mesh; force_n=(0.0, 0.0, 0.0)), (0.0, 800.0); damping_ratio=0.01)
+        @test_throws ArgumentError solve_harmonic(beam_problem(mesh; supported=false), (0.0, 800.0); damping_ratio=0.01)
+        @test_throws ArgumentError solve_harmonic(beam_problem(mesh; displacement_m=(0.0, 0.0, 1e-3)), (0.0, 800.0); damping_ratio=0.01)
+    end
+end
+
+@testset "응답 케이스 파일" begin
+    params = Dict{String, Any}(
+        "geometry" => Dict{String, Any}("shapes" => Any[Dict{String, Any}("type" => "box", "center" => [0.2, 0.02, 0.01], "size" => [0.4, 0.04, 0.02])]),
+        "material" => Dict{String, Any}("youngs_modulus" => 200e9, "poisson_ratio" => 0.3, "density" => 7800.0),
+        "mesh" => Dict{String, Any}("element_size" => 0.02),
+        "fixed" => Any[Dict{String, Any}("face" => "x_min")],
+        "base" => Dict{String, Any}("acceleration" => [0.0, 0.0, 10.0]),
+        "point" => Any[Dict{String, Any}("name" => "tip", "position" => collect(TIP)), Dict{String, Any}("position" => [0.01, 0.02, 0.01])],
+        "analysis" => Dict{String, Any}("frequency_range" => [10.0, 800.0]))
+    run_case(; changes...) = run_solid3d_harmonic_case(NuriCore.Case("beam", "solid3d_harmonic",
+        merge(params, Dict{String, Any}(string(key) => value for (key, value) in changes))))
+    mktempdir() do directory
+        csv = joinpath(directory, "response.csv")
+        vtk = joinpath(directory, "peak.vtk")
+        result = run_case(; output=Dict{String, Any}("csv" => csv, "vtk" => vtk))
+        lines = readlines(csv)
+        @test lines[1] == "frequency_hz,max_displacement_m,tip_displacement_m,tip_acceleration_m_s2,point 2_displacement_m,point 2_acceleration_m_s2"
+        @test length(lines) == 1 + length(result.response.frequencies_hz)
+        # 고정한 자리 가까이는 바닥과 함께 움직인다.
+        near_base = [parse(Float64, split(line, ",")[6]) for line in lines[2:end]]
+        @test near_base[1] ≈ 10.0 rtol = 1e-3
+        @test occursin("displacement_imaginary", read(vtk, String))
+        @test result.peak_frequency_hz ≈ result.response.modal.frequencies_hz[1] rtol = 1e-6
+        @test result.stress_point[1] < 0.03
+        @test any(decision -> decision.name == "analysis.damping_ratio" && occursin("가정", decision.reason), result.decisions.decisions)
+        text = solid3d_harmonic_summary(result)
+        @test occursin("Point tip", text) && occursin("상대 변위", text)
+    end
+    @test_throws ArgumentError run_case(; analysis=Dict{String, Any}())
+    @test_throws ArgumentError run_case(; point=Any[Dict{String, Any}("name" => "a")])
+    @test_throws ArgumentError run_case(; mesh=Dict{String, Any}("stress_refinement" => true))
+end
+
+end
