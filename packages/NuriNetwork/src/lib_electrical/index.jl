@@ -517,3 +517,9 @@ include("synchronous_machines_subtransient.jl")
 include("case_registry_312a.jl")
 
 export SynchronousMachineModel21, SynchronousMachineGENTPJ
+
+# 작업 312b: Induction Machine (Single-Phase).
+include("induction_machine_single_phase.jl")
+include("case_registry_312b.jl")
+
+export InductionMachineSinglePhase

@@ -341,7 +341,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Connectors & References","","Phase Splitter","ee_lib/Connectors & References/Phase Splitter","lib_electrical/bench_three_phase (306b T6)"
 "Simscape Electrical","Electromechanical","Asynchronous","FEM-Parameterized Induction Machine (Squirrel Cage)","ee_lib/Electromechanical/Asynchronous/FEM-Parameterized Induction Machine (Squirrel Cage)",""
 "Simscape Electrical","Electromechanical","Asynchronous","FEM-Parameterized Induction Machine (Wound Rotor)","ee_lib/Electromechanical/Asynchronous/FEM-Parameterized Induction Machine (Wound Rotor)",""
-"Simscape Electrical","Electromechanical","Asynchronous","Induction Machine (Single-Phase)","ee_lib/Electromechanical/Asynchronous/Induction Machine (Single-Phase)",""
+"Simscape Electrical","Electromechanical","Asynchronous","Induction Machine (Single-Phase)","ee_lib/Electromechanical/Asynchronous/Induction Machine (Single-Phase)","lib_electrical/bench_induction_machine_single_phase (312b U1~U3)"
 "Simscape Electrical","Electromechanical","Asynchronous","Induction Machine Measurement","ee_lib/Electromechanical/Asynchronous/Induction Machine Measurement",""
 "Simscape Electrical","Electromechanical","Asynchronous","Induction Machine Squirrel Cage","ee_lib/Electromechanical/Asynchronous/Induction Machine Squirrel Cage","lib_electrical/bench_induction_machines (310c I1~I3)"
 "Simscape Electrical","Electromechanical","Asynchronous","Induction Machine Wound Rotor","ee_lib/Electromechanical/Asynchronous/Induction Machine Wound Rotor","lib_electrical/bench_induction_machines (310c I4)"
