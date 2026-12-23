@@ -20,8 +20,9 @@ const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 �
 const PART_NAME = new RegExp(`^(.+)_(${Object.keys(PART_TEXTS).join('|')})$`);
 const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
-const TEMPERATURE = [['온도', 'temperature']];
-const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement']], solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
+const FIELDS_OF = { solid3d_static: [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']],
+  solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
 const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`) };
@@ -227,7 +228,7 @@ export function show(body, app) {
   function drawPoints() {
     if (!view.isShown) return null;
     const { list } = view.points, names = isVibration() ? [[null, view.name]] : FIELDS_OF[file.solver];
-    const valuesOf = (entry) => names.map(([text, name]) => [text, view.pointText(entry, name), entry.values[name]?.vector]).filter(([, shown]) => shown !== null);
+    const valuesOf = (entry) => names.filter(([, name]) => view.isSectionField(name) === entry.isInside).map(([text, name]) => [text, view.pointText(entry, name), entry.values[name]?.vector]).filter(([, shown]) => shown !== null);
     const rows = list.map((entry, at) => make('li', {}, make('div', { className: 'row keep' }, make('strong', { className: 'grow' }, `점 ${at + 1}`),
       make('button', { type: 'button', 'aria-label': `점 ${at + 1} 빼기`, onclick: () => { view.points.remove(entry); view.pointsChanged(); } }, '빼기')),
       ...valuesOf(entry).map(([text, shown, vector]) => make('p', {}, `${text ? `${text} ` : ''}${shown}`, text && vector ? make('span', { className: 'weak' }, ` (${AXES.map((axis, way) => `${axis} ${short(1000 * vector[way], 3)}`).join(', ')})`) : null)),

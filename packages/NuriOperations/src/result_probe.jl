@@ -4,7 +4,9 @@
 const PROBE_REACH = 0.01
 const LARGEST_PROBE_COUNT = 200
 const PROBE_TYPES = Dict(text => type for (type, text) in ARRAY_TYPES)
-const OUTSIDE_TEXT = "형상의 표면에서 멀어서 값이 없습니다. 고체의 값은 표면에만 있습니다."
+# 3D 표본에서 읽는 값. 나머지는 표면의 값이다.
+const INNER_FIELDS = ("speed", "pressure", "von_mises_inside", "displacement_inside", "temperature_inside")
+const OUTSIDE_TEXT = "형상의 바깥이고 표면에서 멀어서 값이 없습니다"
 
 function result_probe(project::Project, input)
     points = probe_points(input["points"])
@@ -38,7 +40,7 @@ function read_arrays(file, entries)
     end for entry in entries)
 end
 
-# 한 자리의 값: 표면에서 가장 가까운 점의 값과, 유체 안이면 3D 표본의 값.
+# 한 자리의 값: 표면에서 가장 가까운 점의 값과, 형상 안이면 3D 표본의 값.
 function probe_one(field, arrays, corners, reach_m, point)
     distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point)
     volume = field["volume"]
@@ -47,11 +49,9 @@ function probe_one(field, arrays, corners, reach_m, point)
     entries = JsonRecord[]
     for described in field["fields"]
         name = described["name"]
-        if name in ("speed", "pressure")
+        if name in INNER_FIELDS
             if is_inside
-                value = blend(arrays[name], inner...) + get(described, "base", 0.0)
-                # 벽 바깥의 표본에서 이어 온 값이 섞이면 속도가 0보다 조금 작을 수 있다.
-                push!(entries, record("name" => name, "value" => name == "speed" ? max(value, 0.0) : value, "unit" => described["unit"]))
+                push!(entries, inner_value(described, arrays[name], inner, length(arrays["wall_distance"])))
             end
         elseif distance_m <= reach_m
             push!(entries, surface_value(described, arrays, vertices, weights))
@@ -60,6 +60,25 @@ function probe_one(field, arrays, corners, reach_m, point)
     location = ntuple(axis -> sum(weights[corner] * corners[vertices[corner]][axis] for corner in 1:3), 3)
     return record("point_m" => point, "surface_point_m" => location, "surface_distance_m" => distance_m, "face" => Int(arrays["vertex_face"][vertices[1]]),
                   "values" => entries, "message" => isempty(entries) ? OUTSIDE_TEXT : nothing)
+end
+
+# 3D 표본에서 읽은 값 하나. 표본의 점마다 수가 셋이면 변위다.
+function inner_value(described, stored, (numbers, weights), count)
+    name = described["name"]
+    if length(stored) == 3 * count
+        parts = ntuple(axis -> blend(stored, 3 .* (numbers .- 1) .+ axis, weights), 3)
+        return record("name" => name, "value" => sqrt(sum(abs2, parts)), "vector" => parts, "unit" => described["unit"])
+    end
+    value = blend(stored, numbers, weights) + get(described, "base", 0.0)
+    # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도와 응력이 0보다 조금 작을 수 있다.
+    return with_note(described, name in ("speed", "von_mises_inside") ? max(value, 0.0) : value)
+end
+
+# 판정에서 뺀 자리의 응력은 요소를 줄이면 끝없이 커진다.
+function with_note(described, value)
+    is_excluded = startswith(described["name"], "von_mises") && value > 1.01 * described["limit"]
+    return record("name" => described["name"], "value" => value, "unit" => described["unit"],
+                  "message" => is_excluded ? "이론 응력이 무한대인 자리 가까이라서 판정에서 뺀 값입니다" : nothing)
 end
 
 # 표면의 값 하나. 변위와 진동 모양은 방향도 준다 (`vector`). 값은 그 크기다.
@@ -75,9 +94,7 @@ function surface_value(described, arrays, vertices, weights)
         return record("name" => name, "value" => nothing, "unit" => described["unit"], "message" => message)
     end
     value = sum(weights[corner] * stored[vertices[corner]] for corner in 1:3) + something(base, 0.0)
-    # 판정에서 뺀 자리의 응력은 요소를 줄이면 끝없이 커진다.
-    message = name == "von_mises" && value > 1.01 * described["limit"] ? "이론 응력이 무한대인 자리 가까이라서 판정에서 뺀 값입니다" : nothing
-    return record("name" => name, "value" => value, "unit" => described["unit"], "message" => message)
+    return with_note(described, value)
 end
 
 # 표면에서 `point`에 가장 가까운 점: (거리, 삼각형의 꼭짓점 번호, 꼭짓점마다의 몫).

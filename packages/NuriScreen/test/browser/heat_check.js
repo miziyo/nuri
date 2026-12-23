@@ -147,6 +147,20 @@ async function main() {
       assert.ok(near[3] === 255 && far[3] === 255 && near[0] > near[2] && far[2] > far[0], `${near} / ${far}`);
       await picture('heat-results');
     });
+    await step('부품을 자른 면의 온도를 본다', async () => {
+      await results.getByRole('button', { name: '단면의 온도' }).click();
+      await page.locator('.legend').getByText('단면의 온도').waitFor();
+      await picture('heat-section');
+      const [lowest, highest, limits] = await page.evaluate(() => {
+        const { result } = window.nuri, { arrays, values } = result.meshOf('temperature_inside'), shown = [...arrays.triangles].map((vertex) => values[vertex]);
+        const { lowest, limit } = result.loaded.fields.find((entry) => entry.name === 'temperature');
+        return [shown.reduce((one, other) => Math.min(one, other)), shown.reduce((one, other) => Math.max(one, other)), [lowest, limit]];
+      });
+      // 부품 안에서 나는 열이 없으면 안쪽의 온도는 표면의 온도 사이에 있다.
+      const near = 0.02 * (limits[1] - limits[0]);
+      assert.ok(lowest > limits[0] - near && highest < limits[1] + near, `${lowest} ${highest} ${limits}`);
+      await results.getByRole('button', { name: '온도', exact: true }).click();
+    });
     await step('허용 온도를 적으면 다시 풀지 않고 판정한다', async () => {
       const limit = results.getByLabel('허용 온도');
       for (const [value, text] of [['150', '허용 온도보다 낮습니다'], ['120', '허용 온도를 넘습니다']]) {
@@ -164,7 +178,7 @@ async function main() {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();
       listen(phone);
       await phone.goto(`${address}?file=${encodeURIComponent(casePath)}`);
-      await phone.locator('#panel-results').getByRole('button', { name: '온도' }).click();
+      await phone.locator('#panel-results').getByRole('button', { name: '온도', exact: true }).click();
       await phone.locator('.legend').waitFor();
       await picture('heat-phone', phone);
       await context.close();

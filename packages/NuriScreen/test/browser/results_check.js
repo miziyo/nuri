@@ -149,13 +149,45 @@ async function main() {
       await page.getByRole('button', { name: '비스듬히' }).click();
     });
     await step('변위로 바꾸고 변형의 크기를 고친다', async () => {
-      await results.getByRole('button', { name: '변위' }).click();
+      await results.getByRole('button', { name: '변위', exact: true }).click();
       await page.locator('.legend').getByText('변위').waitFor();
       await picture('displacement');
       await results.getByRole('button', { name: '실제 크기' }).click();
       assert.equal(await page.evaluate(() => window.nuri.view.result.swell), 1);
       await results.getByLabel('변형을 키우는 배수').fill('0');
       assert.equal(await page.evaluate(() => window.nuri.view.result.swell), 0);
+    });
+    await step('부품을 자른 면의 응력을 보고, 안쪽의 점을 누른다', async () => {
+      await results.getByRole('button', { name: '단면의 응력' }).click();
+      await page.locator('.legend').getByText('단면의 응력').waitFor();
+      await picture('section');
+      // 단면에 수직인 힘: 응력이 고른 곳을 x에 수직으로 자르면 어디나 100 MPa다.
+      await results.getByRole('button', { name: 'x에 수직으로 자르기' }).click();
+      await results.getByLabel('자른 면의 자리').fill('0.875');
+      const cut = await page.evaluate(() => {
+        const { result } = window.nuri, { arrays, values } = result.meshOf('von_mises_inside'), { positions: at, triangles } = arrays;
+        let area = 0, force = 0;
+        for (let t = 0; t < triangles.length; t += 3) {
+          const [a, b, c] = triangles.slice(t, t + 3), side = (p, q, axis) => at[3 * q + axis] - at[3 * p + axis];
+          const part = Math.abs(side(a, b, 1) * side(a, c, 2) - side(a, b, 2) * side(a, c, 1)) / 2;
+          area += part;
+          force += part * (values[a] + values[b] + values[c]) / 3;
+        }
+        return { area, force };
+      });
+      console.log(`  자른 넓이 ${(cut.area * 1e6).toFixed(1)} mm² (치수 300), 평균 응력 ${(cut.force / cut.area / 1e6).toFixed(2)} MPa (이론 100)`);
+      assert.ok(Math.abs(cut.area / 300e-6 - 1) < 0.02 && Math.abs(cut.force / cut.area / 100e6 - 1) < 0.02);
+      await page.getByRole('button', { name: '오른쪽', exact: true }).click();
+      const place = await page.evaluate(() => window.nuri.result.section.place);
+      await press([place, 0.004, 0.001]);
+      await points.nth(1).waitFor();
+      const inner = await page.evaluate(() => window.nuri.result.points.list[1]);
+      assert.ok(inner.isInside && Math.abs(inner.values.von_mises_inside.value / 100e6 - 1) < 0.02, JSON.stringify(inner));
+      await points.nth(1).getByText(/^단면의 응력 .* MPa$/).waitFor();
+      await picture('section-across');
+      await results.getByRole('button', { name: '점 2 빼기' }).click();
+      await results.getByRole('button', { name: '변위', exact: true }).click();
+      await page.getByRole('button', { name: '비스듬히' }).click();
     });
     await step('안전 기준을 바꾸면 다시 풀지 않고 판정이 바뀐다', async () => {
       await results.getByLabel('안전 기준').fill('2');
@@ -173,7 +205,7 @@ async function main() {
       await results.getByText('조건을 고치기 전의 결과').waitFor({ state: 'detached' });
     });
     await step('하중을 고치고 다시 풀면 점의 값도 새 값이다', async () => {
-      await results.getByRole('button', { name: '응력' }).click();
+      await results.getByRole('button', { name: '응력', exact: true }).click();
       const before = (await valuesAt(0)).stress;
       // result_probe가 한 번에 받는 200개보다 많아도 모두 새 값으로 바뀐다.
       await page.evaluate(() => { const { points } = window.nuri.result; points.list = Array.from({ length: 205 }, () => ({ ...points.list[0] })); });
@@ -192,7 +224,7 @@ async function main() {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();
       listen(phone);
       await phone.goto(`${address}?file=${encodeURIComponent(casePath)}`);
-      await phone.locator('#panel-results').getByRole('button', { name: '응력' }).click();
+      await phone.locator('#panel-results').getByRole('button', { name: '응력', exact: true }).click();
       await phone.locator('.legend').waitFor();
       await picture('phone-results', phone);
       await context.close();

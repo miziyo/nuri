@@ -173,9 +173,18 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
     field = surface_field(catalog, (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal);
                           limit=limit_pa, smallest_m=NuriSolid3D.smallest_element_size(result.solution.problem.mesh) / 2)
     largest_m = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
-    return write_surface(folder, field, field_arrays(field, "von_mises"),
-                         [record("name" => "von_mises", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
-                          record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => largest_m)])
+    shape = case_shape(case)
+    function sample_inside(point)
+        found = NuriSolid3D.sample_surface(sampler, point, (0.0, 0.0, 0.0))
+        return found === nothing ? nothing : (found[2], found[1]...)
+    end
+    inner = inner_samples(shape, sample_inside, 4)
+    named_arrays = [field_arrays(field, "von_mises");
+                    ["wall_distance" => vec(inner.distance_m), "von_mises_inside" => inner_part(inner, 1), "displacement_inside" => inner_part(inner, 2:4)]]
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit)
+                          for (name, unit, limit) in (("von_mises", "Pa", limit_pa), ("displacement", "m", largest_m), ("von_mises_inside", "Pa", limit_pa), ("displacement_inside", "m", largest_m))];
+                         volume=volume_record(inner, shape))
 end
 
 # 접촉 해석: 부품마다 표면의 응력과 변위와 접촉 압력을 재고 이어 붙인다. 맞닿은 두 면은 같은 자리에 있으므로 부품을 섞어서 재면 안 된다.
@@ -235,8 +244,17 @@ function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, ob
     smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
     field = surface_field(catalog, sample; smallest_m=smallest_m, starts_at_zero=false)
     lowest_K, highest_K = value_range(field)
-    return write_surface(folder, field, field_arrays(field, "temperature"; moves=false),
-                         [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K)])
+    shape = case_shape(case)
+    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperature(space, result.temperature_K, point), 1)
+    temperatures_K = inner_part(inner, 1)
+    is_inside = vec(inner.distance_m) .<= 0
+    # 부품 안에서 열이 나면 안쪽이 표면보다 뜨겁다.
+    inner_lowest_K = min(lowest_K, minimum(temperatures_K[is_inside]; init=lowest_K))
+    inner_highest_K = max(highest_K, maximum(temperatures_K[is_inside]; init=highest_K))
+    return write_surface(folder, field, [field_arrays(field, "temperature"; moves=false); ["wall_distance" => vec(inner.distance_m), "temperature_inside" => temperatures_K]],
+                         [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K),
+                          record("name" => "temperature_inside", "unit" => "K", "lowest" => inner_lowest_K, "limit" => inner_highest_K)];
+                         volume=volume_record(inner, shape))
 end
 
 # 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
@@ -310,16 +328,18 @@ function first_section(simulation)
     return axis, centers[1][axis]
 end
 
+case_shape(case) = NuriGeometry.shape_from_table(case.params["geometry"])
+
 # 형상의 면 목록. 기본 도형 (상자, 원기둥)에는 면 번호가 없어서 `nothing`이다.
 function numbered_faces(case)
     try
-        return NuriGeometry.boundary_faces(NuriGeometry.shape_from_table(case.params["geometry"]))
+        return NuriGeometry.boundary_faces(case_shape(case))
     catch exception
         exception isa ArgumentError ? (return nothing) : rethrow()
     end
 end
 
-# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (내부 유동에만 있다).
+# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (진동 모양에는 없다).
 function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing)
     bytes, arrays = array_bytes(named_arrays)
     write_whole(joinpath(folder, "view", "surface.bin"), bytes)
