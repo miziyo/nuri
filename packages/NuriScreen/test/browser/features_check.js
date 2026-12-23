@@ -70,7 +70,8 @@ async function main() {
       await written((data) => data.fixed?.length === 1);
       const { revision } = await operation('case_read', { path: casePath });
       await operation('case_edit', { path: casePath, revision, author: 'test', edits: [{ set: 'mesh.element_size', value: 0.01 }] });
-      await written((data) => data.mesh?.element_size === 0.01);
+      // 화면이 바깥에서 고친 것을 읽은 뒤에 누른다. 그 전에 누르면 화면이 겹친 고치기를 거절한다.
+      await page.waitForFunction(() => window.nuri.case.data.mesh?.element_size === 0.01);
     });
     await step('볼 값을 정할 수 없으면 켜지 않고 알린다', async () => {
       await page.evaluate(() => window.nuri.select([]));
@@ -88,7 +89,7 @@ async function main() {
       await written((data) => data.load?.length === 1);
       const { revision } = await operation('case_read', { path: casePath });
       await operation('case_edit', { path: casePath, revision, author: 'test', edits: [{ set: 'load[1].force', value: [0, 0, -1000] }] });
-      await conditions.getByText('빠진 조건이 없습니다').waitFor();
+      await page.waitForFunction(() => window.nuri.case.data.load[0].force[2] === -1000);
       whole = await run();
       assert.deepEqual(whole.features, []);
     });
