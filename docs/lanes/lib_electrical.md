@@ -4,23 +4,31 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311g (Three-Level Converter (Three-Phase)) + 변환기 Simscape 비교 PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311i (AC-DC Converter (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 211/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (77개).
-- 마지막 묶음 311g: `src/lib_electrical/three_level_converter.jl` (NPC = 311d `DCDCConverter`, 포트 6개 a, b, c, +, 0, −,
-  상마다 S1~S4 + 클램프 다이오드 2). 팔 안 게이트 순서 (S1 바깥 위 … S4 바깥 아래)는 가정 → Simscape 비교 대기.
-  주의: 게이트 전환 시각이 기록 시각과 겹치면 기록 값이 전환 앞뒤로 갈린다 (문턱 ±0.5 → ±0.45로 피함).
-- 같은 PR에서 PC Simscape (R2026a) 비교로 311d·311e·311f 13개 사례를 확인했다 (`benchmarks/matlab/lib_electrical_converters_simscape.m`,
+- Electrical 213/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (75개).
+- 마지막 묶음 311i: `src/lib_electrical/ac_dc_converter.jl` (행동 모델, 문서 식 그대로: 직류 droop + 1차 지연, 전력 지연,
+  Park 변환 거르기). 상태 [v_dx, v_qx, (P_AC), (V_DC)]. 기준해는 닫힌 식 (`ac_dc_converter_fixtures.jl`).
+  가정: 최소 교류 전압은 분모 하한, 기생 컨덕턴스는 +, −에서 접지. Simscape 비교로 확인할 것.
+  다음 작업 번호 311j. 다음 후보: Constant Power Load (Three-Phase), Dynamic Load (단상·3상), DC Cable,
+  Average-Value Chopper·VSC (문서 식 확인), DC-DC Converter (행동 모델, R_out 식 확인 필요).
+  Gate Multiplexer 5종은 벡터 포트라 미룸.
+  PC에서 311g Three-Level Converter Simscape 비교가 진행 중이었다 (브랜치 `claude/pc-electrical-three-level`, 초안 PR).
+  결과가 오면 CSV를 병합하고 차이를 고친다. 311h, 311i도 같은 방식으로 비교를 맡기면 된다.
+- 앞 묶음 311h: `src/lib_electrical/bidirectional_dc_dc.jl` (비절연형 + 이중 능동 브리지, `MutualInductor` 변압기).
+  절연형 6스위치는 회로를 알 수 없어 없음. 기준해 = 311f 엔진 + 변압기 상태 (:M1, :M2).
+  주의: 변압기 1차와 직렬 인덕터를 두면 전류 상태 두 개가 같아야 하는 제약이 생기므로 넣지 않았다.
+- 앞 묶음 311g: `src/lib_electrical/three_level_converter.jl` (NPC, 포트 6개 a, b, c, +, 0, −, 상마다 S1~S4 + 클램프 2).
+  팔 안 게이트 순서는 가정. 주의: 게이트 전환 시각이 기록 시각과 겹치면 기록 값이 갈린다 (문턱 ±0.45로 피함).
+- 311g PR에서 PC Simscape (R2026a) 비교로 311d·311e·311f 13개 사례를 확인했다 (`benchmarks/matlab/lib_electrical_converters_simscape.m`,
   CSV는 `benchmarks/data/simscape_lib_electrical_{dc_dc_converters,choppers,three_phase_converters}_*.csv`, 열 순서는 기준해 행 순서).
   찾아서 고친 것: (1) 비동기형 Buck·Boost·반전 Buck-Boost 스위치에도 역병렬 보호 다이오드가 있다 (One-Quadrant Chopper는 없음).
   (2) Six-Pulse Gate Multiplexer 순서는 aH, aL, bH, bL, cH, cL. (3) Converter (Three-Phase) 꺼짐 컨덕턴스 기본 1e-6 S.
   나머지 회로 가정 (반전 출력 음수, 동기형·초퍼 다이오드 위치, class B, 기본 보호 다이오드 유무)은 맞았다.
   PC 세션 사용법: start_remote_control (C:\Users\miziyo\Desktop\julia)에 fixture 경로와 CSV 형식을 주면 worktree
   `Desktop\nuri_ee`에서 스크립트를 쓰고 브랜치를 push한다. 문서 회로가 그림뿐인 블록은 이렇게 일찍 확인한다.
-  다음 작업 번호 311h. 다음 후보: Bidirectional DC-DC Converter, DC-DC Converter, AC-DC Converter (Three-Phase),
-  Average-Value Chopper·VSC (평균 모델, 문서 식 확인). Gate Multiplexer 5종은 벡터 포트라 미룸.
 - 앞 묶음 311f: `src/lib_electrical/three_phase_converters.jl` (3상 브리지 2종, 포트 5개). 기준해
   `three_phase_converters_fixtures.jl`은 가장 일반적인 꼴 (여러 L·C 상태 + 원천 진동자 + 스위치·다이오드 사건).
   주의: 정류기 마디는 다이오드가 다 꺼지면 접지 경로가 없다 → 시험 원천 L 누설 1e-6 S. 기준해 다이오드 감시 값 여유
@@ -116,7 +124,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311g T1·T2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311g T1·T2, 311h B1~B3, 311i A1·A2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -239,7 +247,9 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311d Buck, Boost, Buck-Boost Converter | 3 | PR #103 | 통과 (최대 7.8e-9, 비동기형 보호 다이오드 추가 뒤) |
 | 311e One-, Two-, Four-Quadrant Chopper | 3 | PR #107 | 통과 (최대 3.3e-9) |
 | 311f Converter (Three-Phase), Rectifier (Three-Phase) | 2 | PR #114 | 통과 (정류기 1.9e-6, 인버터 5.9e-10) |
-| 311g Three-Level Converter (Three-Phase) | 1 | 대기 | 대기 |
+| 311g Three-Level Converter (Three-Phase) | 1 | PR #122 | 대기 |
+| 311h Bidirectional DC-DC Converter | 1 | PR #125 | 대기 |
+| 311i AC-DC Converter (Three-Phase) | 1 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -269,6 +279,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - Busbar·Busbar (DC)·Cable and Connectors (311c): 측정 포트, 재료 표, 열, 고장, 배열 포트. 핀 누설 위치는 가정.
 - Buck·Boost·Buck-Boost Converter (311d): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드. 회로 연결은 표준 회로 가정.
 - Converter·Rectifier (Three-Phase) (311f): 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드. 게이트 순서는 Simscape로 확인.
+- AC-DC Converter (Three-Phase) (311i): 합성 3상 포트, 주파수-시간 모의. 최소 교류 전압 동작 가정.
+- Bidirectional DC-DC Converter (311h): 절연형 6스위치, 등가 PWM 모델, Averaged Switch, 전하 동특성 다이오드. 회로 가정.
 - Three-Level Converter (311g): 합성 3상 포트, Averaged Switch, 열 포트, 전하 동특성 다이오드. 팔 안 게이트 순서 가정.
 - 초퍼 3종 (311e): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드, PWM 등가 모델, 열 포트. 회로 연결 가정.
 - Solenoid (311b): 열 포트. 멈춤 힘 식, 인덕턴스 상수 항 없음은 가정 (보고서).

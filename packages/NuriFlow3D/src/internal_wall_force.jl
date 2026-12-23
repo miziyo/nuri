@@ -3,17 +3,17 @@
 """
     WallPatch
 
-벽 조각 하나. `center` (m), `area_vector` = Σ 넓이 × 유체 바깥 법선 (m²), `area_m2` = Σ 넓이.
+벽 조각 하나. K는 칸 번호의 형식이다 (균일 격자는 `CartesianIndex{3}`, 옥트리는 풀이 값의 번호 `Int`). `center` (m), `area_vector` = Σ 넓이 × 유체 바깥 법선 (m²), `area_m2` = Σ 넓이.
 벽 위의 압력은 Σ `pressure_weights` · p, 벽에서 잰 속도 기울기 ∂(u − v)_d/∂y는 Σ `slope_weights[d]` · u_d − `wall_slope[d]`다.
 v는 벽과 함께 움직이는 강체의 속도 U + Ω × (x − c)다. v에는 변형이 없으므로 도는 굽은 벽의 마찰도 이 기울기 하나로 정해진다.
 """
-struct WallPatch
+struct WallPatch{K}
     center::NTuple{3, Float64}
     area_vector::NTuple{3, Float64}
     area_m2::Float64
     wall_slope::NTuple{3, Float64}
-    pressure_weights::Vector{Pair{CartesianIndex{3}, Float64}}
-    slope_weights::NTuple{3, Vector{Pair{CartesianIndex{3}, Float64}}}
+    pressure_weights::Vector{Pair{K, Float64}}
+    slope_weights::NTuple{3, Vector{Pair{K, Float64}}}
 end
 
 """
@@ -22,12 +22,12 @@ end
 벽 면 `faces` (번호나 이름 목록, `nothing`이면 모든 벽)가 받는 힘을 재는 조각 목록. 토크는 점 `center` (m) 둘레로 잰다.
 포트 면은 벽이 아니므로 고를 수 없다.
 """
-struct WallForceSampler
-    patches::Vector{WallPatch}
+struct WallForceSampler{K}
+    patches::Vector{WallPatch{K}}
     center::NTuple{3, Float64}
 end
 
-function WallForceSampler(simulation::InternalFlowSimulation, faces=nothing; center=(0.0, 0.0, 0.0))
+function WallForceSampler(simulation::AbstractInternalFlow, faces=nothing; center=(0.0, 0.0, 0.0))
     region = simulation.region
     catalog = region.wall_region.catalog
     numbers = faces === nothing ? region.wall_region.numbers : NuriGeometry.face_numbers(catalog, faces)
@@ -38,31 +38,39 @@ function WallForceSampler(simulation::InternalFlowSimulation, faces=nothing; cen
     end
     chosen = Set(numbers)
     # 삼각형을 칸보다 작게 나누고, 같은 칸에 있고 방향이 비슷한 조각을 하나로 모은다.
-    h = simulation.grid.h
-    groups = Dict{NTuple{7, Int}, Tuple{NTuple{3, Float64}, NTuple{3, Float64}, Float64}}()
+    h = smallest_cell_size(simulation)
+    groups = Dict{NTuple{8, Int}, Tuple{NTuple{3, Float64}, NTuple{3, Float64}, Float64}}()
     for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
         if face in chosen
-            gather_triangle!(groups, map(vertex -> catalog.vertices[vertex], triangle), face, h)
+            gather_triangle!(point -> local_cell_size(simulation, point), groups, map(vertex -> catalog.vertices[vertex], triangle), face, h)
         end
     end
     pieces = [groups[key] for key in sort!(collect(keys(groups)))]
-    solved = map(Set, simulation.cuts.faces)
-    patches = Vector{WallPatch}(undef, length(pieces))
+    solved = solved_faces(simulation)
+    patches = Vector{WallPatch{value_index_type(simulation)}}(undef, length(pieces))
     Threads.@threads for index in eachindex(pieces)
         patches[index] = wall_patch(simulation, solved, pieces[index])
     end
-    return WallForceSampler(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
+    return WallForceSampler{value_index_type(simulation)}(patches, (Float64(center[1]), Float64(center[2]), Float64(center[3])))
 end
 
+# 격자 종류마다 다른 것: 가장 작은 칸, 어떤 자리의 칸, 풀이 면의 집합, 값의 번호와 읽기
+smallest_cell_size(simulation::InternalFlowSimulation) = simulation.grid.h
+local_cell_size(simulation::InternalFlowSimulation, point) = simulation.grid.h
+solved_faces(simulation::InternalFlowSimulation) = map(Set, simulation.cuts.faces)
+value_index_type(::InternalFlowSimulation) = CartesianIndex{3}
+read_velocity(simulation::InternalFlowSimulation, cell::CartesianIndex{3}, d::Integer) = simulation.u[cell, d]
+
 # 가장 긴 변이 칸보다 짧아질 때까지 삼각형을 반으로 나누며 묶음마다 (넓이 × 중심, 넓이 벡터, 넓이)를 더한다.
-function gather_triangle!(groups, triangle, face::Integer, h::Real)
+# `size_at(점)`은 그 자리의 칸 크기다.
+function gather_triangle!(size_at, groups, triangle, face::Integer, h::Real)
     lengths = ntuple(k -> norm3(sub3(triangle[mod1(k + 1, 3)], triangle[k])), 3)
     longest = argmax(lengths)
     if lengths[longest] > h
         a, b, c = triangle[longest], triangle[mod1(longest + 1, 3)], triangle[mod1(longest + 2, 3)]
         middle = scale3(add3(a, b), 0.5)
-        gather_triangle!(groups, (a, middle, c), face, h)
-        gather_triangle!(groups, (middle, b, c), face, h)
+        gather_triangle!(size_at, groups, (a, middle, c), face, h)
+        gather_triangle!(size_at, groups, (middle, b, c), face, h)
         return groups
     end
     vector = scale3(cross3(sub3(triangle[2], triangle[1]), sub3(triangle[3], triangle[1])), 0.5)
@@ -71,7 +79,8 @@ function gather_triangle!(groups, triangle, face::Integer, h::Real)
         return groups
     end
     center = scale3(add3(add3(triangle[1], triangle[2]), triangle[3]), 1 / 3)
-    key = (Int(face), ntuple(d -> floor(Int, center[d] / h), 3)..., ntuple(d -> round(Int, 2 * vector[d] / area), 3)...)
+    local_h = size_at(center)
+    key = (Int(face), round(Int, log2(local_h / h)), ntuple(d -> floor(Int, center[d] / local_h), 3)..., ntuple(d -> round(Int, 2 * vector[d] / area), 3)...)
     moment, total, total_area = get(groups, key, ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0))
     groups[key] = (add3(moment, scale3(center, area)), add3(total, vector), total_area + area)
     return groups
@@ -89,33 +98,44 @@ const CUBIC_PENALTY = 3.0
   그래서 c에 작은 벌칙 `CUBIC_PENALTY`를 준다.
 - 압력: p = p₀ + p₁ y + p₂ s + p₃ t. p₀가 벽 위의 압력이다.
 """
-function wall_patch(simulation::InternalFlowSimulation, solved, piece)
-    grid = simulation.grid
-    h = grid.h
+function wall_patch(simulation::AbstractInternalFlow, solved, piece)
     moment, area_vector, area = piece
     center = scale3(moment, 1 / area)
+    lookup = patch_lookup(simulation, solved, center)
+    grid = lookup.grid
+    h = grid.h
     frame = plane_frame(scale3(area_vector, 1 / norm3(area_vector)))
     # 칸이 벽 너머 다른 통로에 있지 않게, 평면에서 잰 높이가 벽까지의 거리와 비슷한 것만 쓴다.
     # 모서리에서는 옆 벽에 더 가까운 점의 속도가 이 벽의 기울기를 흐리므로, 속도에는 더 좁은 한계를 쓴다.
     in_reach(height, distance, margin) = distance > 0 && height > 0 && abs(height - distance) < margin && distance < 4 * h
     slope_weights = ntuple(3) do d
         fit_weights(grid, center, frame, h, :slope) do cell
+            lookup.has_velocity(cell, d) || return nothing
             position = face_center(grid, cell, d)
-            distance = simulation.cuts.distance[cell, d]
-            cell in solved[d] && in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * h) ? (position, distance) : nothing
+            distance = lookup.distance(cell, d)
+            in_reach(-dot3(sub3(position, center), frame[3]), distance, 0.5 * h) ? (position, distance) : nothing
         end
     end
-    active = simulation.poisson.levels[1].inverse_diagonal
     pressure_weights = fit_weights(grid, center, frame, h, :value) do cell
+        lookup.has_pressure(cell) || return nothing
         position = cell_center(grid, cell)
-        distance = sum(simulation.cuts.distance[cell, d] + simulation.cuts.distance[cell + unit_offset(d), d] for d in 1:3) / 6
-        active[cell] != 0 && in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * h) ? (position, distance) : nothing
+        distance = sum(lookup.distance(cell, d) + lookup.distance(cell + unit_offset(d), d) for d in 1:3) / 6
+        in_reach(-dot3(sub3(position, center), frame[3]), distance, 2 * h) ? (position, distance) : nothing
     end
     wall = nearest_sliding_wall(simulation.region, sub3(center, scale3(frame[3], simulation.region.nudge_m)), WALL_REACH_CELLS * h)
     wall_slope = ntuple(3) do d
         wall === nothing ? 0.0 : sum(weight * wall_velocity(wall, face_center(grid, cell, d))[d] for (cell, weight) in slope_weights[d]; init=0.0)
     end
-    return WallPatch(center, area_vector, area, wall_slope, pressure_weights, slope_weights)
+    pressure_values = [lookup.pressure_index(cell) => weight for (cell, weight) in pressure_weights]
+    velocity_values = ntuple(d -> [lookup.velocity_index(cell, d) => weight for (cell, weight) in slope_weights[d]], 3)
+    return WallPatch{value_index_type(simulation)}(center, area_vector, area, wall_slope, pressure_values, velocity_values)
+end
+
+# 벽 조각이 읽을 격자와, 칸마다 벽까지의 거리, 풀이 값이 있는지, 값의 번호
+function patch_lookup(simulation::InternalFlowSimulation, solved, center)
+    active = simulation.poisson.levels[1].inverse_diagonal
+    return (grid=simulation.grid, distance=(cell, d) -> simulation.cuts.distance[cell, d], has_velocity=(cell, d) -> cell in solved[d],
+            has_pressure=cell -> active[cell] != 0, velocity_index=(cell, d) -> cell, pressure_index=identity)
 end
 
 # 최소 제곱 첫 계수의 가중치. `quantity`는 벽 위의 값 (`:value`) 또는 벽에서의 기울기 (`:slope`)다.
@@ -164,7 +184,7 @@ end
 
     F_압력 = Σ p n A,   F_마찰 = Σ μ ∂(u − v)_접선/∂y A   (n은 유체 바깥 법선, y는 벽에서 유체 쪽 거리)
 """
-function wall_force(simulation::InternalFlowSimulation, sampler::WallForceSampler)
+function wall_force(simulation::AbstractInternalFlow, sampler::WallForceSampler)
     pressure_force = (0.0, 0.0, 0.0)
     friction_force = (0.0, 0.0, 0.0)
     moment = (0.0, 0.0, 0.0)
@@ -172,7 +192,7 @@ function wall_force(simulation::InternalFlowSimulation, sampler::WallForceSample
     for patch in sampler.patches
         normal = scale3(patch.area_vector, 1 / norm3(patch.area_vector))
         pressure = simulation.density * sum(weight * simulation.pressure[cell] for (cell, weight) in patch.pressure_weights; init=0.0)
-        slope = ntuple(d -> sum(weight * simulation.u[cell, d] for (cell, weight) in patch.slope_weights[d]; init=0.0) - patch.wall_slope[d], 3)
+        slope = ntuple(d -> sum(weight * read_velocity(simulation, cell, d) for (cell, weight) in patch.slope_weights[d]; init=0.0) - patch.wall_slope[d], 3)
         tangential = sub3(slope, scale3(normal, dot3(slope, normal)))
         push_force = scale3(patch.area_vector, pressure)
         drag_force = scale3(tangential, viscosity * patch.area_m2)
