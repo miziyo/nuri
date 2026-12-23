@@ -1,0 +1,48 @@
+/* Nuri 결과 뷰어: 휴대폰 화면을 먼저 생각한 가벼운 스타일 */
+:root {
+  --fg: #1d2330;
+  --muted: #667085;
+  --line: #d0d5dd;
+  --accent: #2563eb;
+  --bg: #ffffff;
+  --panel: #f5f7fa;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 12px; }
+h1 { font-size: 18px; margin: 12px 0 8px; }
+.pickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.pickers label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); flex: 1 1 200px; }
+select { font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.tabs { display: flex; gap: 4px; margin: 10px 0 6px; border-bottom: 1px solid var(--line); }
+.tabs button {
+  font: inherit; padding: 6px 14px; border: 0; background: none; color: var(--muted);
+  border-bottom: 2px solid transparent; cursor: pointer;
+}
+.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tabs button:disabled { opacity: 0.35; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips button {
+  font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--panel); color: var(--fg); cursor: pointer;
+}
+.chips button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.summary { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.summary b { color: var(--fg); }
+.status { font-size: 13px; color: var(--muted); }
+#plot-values, #plot-diff { margin-bottom: 8px; }
+#table-view { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { border: 1px solid var(--line); padding: 2px 6px; text-align: right; white-space: nowrap; }
+th { background: var(--panel); }
+#scene-canvas { width: 100%; height: min(62vh, 520px); background: var(--panel); border-radius: 8px; overflow: hidden; touch-action: none; }
+.player { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.player input[type=range] { flex: 1; }
+.player button { font: inherit; width: 40px; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; }
+#time-label { font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; font-size: 13px; }
+footer { font-size: 12px; color: var(--muted); margin: 16px auto 24px; }

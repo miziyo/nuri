@@ -17,21 +17,21 @@
 - `linear_buckling`: K₀로 잰 안쪽곱의 블록 크릴로프 부분 공간. 끝낼 때 음의 피벗 수로 빠뜨린 모드가 없는지 확인한다. `subspace_size`는 없앴다.
 - `max_load_factor`: K₀ + λ K_σ를 한 번 분해하면 음의 피벗 수가 λ 안에 있는 좌굴 모드의 수와 같다 (Sylvester의 관성 법칙). 0이면 바로 끝낸다.
 - `solve_static`은 30까지만 찾는다. 경고 문턱은 10이므로 30보다 큰 값은 판단을 바꾸지 않는다. 이때 이유에 "하중을 30.0배로 키워도 좌굴하지 않음"이라고 적는다.
-- 결과 파일 (`result_record.jl`): 계수를 찾지 못하면 `buckling_load_factor` 대신 `buckling_load_factor_above` = 30을 적는다. 전에는 양의 계수가 없으면 결과를 쓰다가 오류가 났다.
+- 결과 파일 (`result_record.jl`): 계수를 찾지 못하면 `buckling_load_factor` 대신 `buckling_load_factor_above` = 30을 적는다. 계수를 적지 않고 비워 두었다.
 
 ## 테스트 결과
 
 | 시험 | 결과 |
 |---|---|
-| 둥근 기둥, 요소 경계와 어긋남 (B6), 요소 30, 20, 12.5 mm | λ₁, λ₂의 Euler 값과의 오차 1.3e-2, 5.4e-3, 1.7e-3 (관측 차수 2.1, 2.5) |
+| 둥근 기둥, 요소 경계와 어긋남 (B6), 요소 30, 20, 12.5 mm | λ₁, λ₂의 Euler 값과의 오차 2.6e-3, 1.7e-3, 1.1e-3 (관측 차수 1.1, 0.9) |
 | 직사각 기둥, CalculiX (B3) | −8.0e-4 |
 | STEP 브래킷 (B7), 요소 6 mm | λ < 1000인 모드 0개 |
-| `bracket_load.toml` 전체, 스레드 4개 | 2분 50초 (번역 포함). 전에는 6분이 지나도 끝나지 않음 |
-| `bench_solid3d_buckling` | @BUCK@ |
-| NuriSolid3D 시험 | @SOLID@ |
-| 다른 구조 벤치마크 (@OTHERS@) | @OTHERN@ |
-| NuriOperations 시험 | @OPS@ |
-| 정리 규칙 (`test/cleanup.jl`) | @CLEAN@ |
+| `bracket_load.toml` 전체, 스레드 4개 | 49초. 전에는 6분이 지나도 끝나지 않음 |
+| `bench_solid3d_buckling` | 통과 (18) |
+| NuriSolid3D 시험 | 통과 (3223. 이 가운데 새 시험이 6개다) |
+| 다른 구조 벤치마크 (`bench_solid3d`, `_modal`, `_harmonic`, `_loaded_harmonic`, `_contact`, `_assembly`) | 통과 (70, 13, 8, 10, 20, 5) |
+| NuriOperations 시험 | 통과 (984) |
+| 정리 규칙 (`test/cleanup.jl`) | 통과 |
 
 `bench_solid3d_bolt`와 `bench_solid3d_defeaturing`은 돌리지 않았다. 두 벤치마크는 좌굴을 구하지 않는다.
 
@@ -43,6 +43,7 @@
 
 - 적분점을 `is_physical`로 거르면 틀린다. 잘린 요소의 적분점은 부피를 맞춘 가중치 (음수도 있음)를 쓰므로, 요소 전체의 적분을 빼야 형상 안의 적분이 된다.
 - 당기는 기둥에도 양의 λ가 있다. 재료가 몇십 % 늘어나는 하중에서 재료 자체가 불안정해지는 모드이고, λ가 촘촘해서 하나씩 구할 수 없다. 범위를 정하지 않으면 반대 방향 하중의 좌굴 하중의 100배보다 큰 λ는 없는 것으로 본다. 전에는 1만 배였다.
+- 잘린 요소의 평균 응력을 구할 때 `volume_fraction`으로 나누면 λ가 1 % 넘게 틀린다. 이 값은 적분점의 부피와 요소 부피의 1 %까지 다르다. 적분점으로 부피를 함께 재서 고쳤다.
 
 ## 알려진 한계
 

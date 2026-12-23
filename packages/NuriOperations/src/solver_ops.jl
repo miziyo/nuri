@@ -32,8 +32,10 @@ function solver_describe(project::Project, input)
     end
     schemas = case_schemas(name)
     if isempty(schemas)
-        return record("solver" => name, "description" => get(OTHER_SOLVER_TEXTS, name, ""), "keys_checked" => false,
-                      "hint" => "이 솔버에는 아직 키 표가 없습니다. 저장소의 examples 폴더에서 solver = \"$(name)\"인 파일을 보십시오.")
+        result = record("solver" => name, "description" => get(OTHER_SOLVER_TEXTS, name, ""), "keys_checked" => false,
+                        "hint" => "이 솔버에는 아직 키 표가 없습니다. example_text를 따라 쓰십시오.")
+        example_text = shortest_example("solver = \"$(name)\"")
+        return isempty(example_text) ? result : push!(result, "example_text" => example_text)
     end
     wanted = get(input, "variant", "")
     variants = [schema.variant for schema in schemas]
@@ -52,4 +54,22 @@ function solver_describe(project::Project, input)
         push!(result, "example_text" => read(example, String))
     end
     return result
+end
+
+"""
+    shortest_example(wanted) -> String
+
+`wanted`라는 글이 든 가장 짧은 예제 케이스의 글. 없으면 빈 글이다. 에이전트는 저장소의 파일을 읽을 수 없으므로 글을 통째로 준다.
+"""
+function shortest_example(wanted::AbstractString)
+    texts = String[]
+    for (folder, _, files) in walkdir(joinpath(code_root(), "examples")), file in files
+        if endswith(file, ".toml")
+            text = read(joinpath(folder, file), String)
+            if occursin(wanted, text)
+                push!(texts, text)
+            end
+        end
+    end
+    return isempty(texts) ? "" : argmin(length, texts)
 end

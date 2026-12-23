@@ -34,9 +34,15 @@
 - TL·MA 공통 틀을 포트 수에 대해 일반화하고 CrossJunctionTL (내부 14개), CrossJunctionMA (내부 15개)를 붙였다.
   시험: IL 21개 (매개변수, 목표 계수, 모드, 야코비안, 정상 압력차), TL·MA 12개 (야코비안, 질량·에너지·수증기 보존).
 
+- Idelchik 꼴 (`loss_model=:idelchik`): PC 탐침 C 공통 42점 (모임·나뉨, 가지 비 0.1–0.9, B/D 비 0.25–4) 최대 4.4e-6.
+  남은 차이는 작은 가지 유량 점의 ṁ_th 영향이다.
+
 ## 명세와 다른 점
 
-- Rennels, 관성 항, Cross-Junction Idelchik 꼴은 아직 없다. Y·T의 TL·MA Simscape 대조는 Custom T만 했다.
+- Rennels, 관성 항은 아직 없다.
+- Cross Idelchik은 문서 식과 두 곳이 다르다 (탐침으로 찾음). 모임 가지 계수의 ṁ_D/ṁ_B 항은 포화한 비 y = x′(|ṁ_D|/|ṁ_B|)
+  하나로 B는 1 + y, D는 1 + 1/y를 쓴다. 나뉨 가지 계수는 문서의 A′(ṁ_C/ṁ_B · S_B/S_C + 1)²이 아니라 A′(R)(1 + R²)/R²
+  (R = 포화한 |ṁ_B/ṁ_C| · S_C/S_B, A′는 Y-Junction과 같은 tanh 꼴)다. C 공통이 아닌 모드는 탐침이 없어 K = 1로 둔다. Y·T의 TL·MA Simscape 대조는 Custom T만 했다.
 
 ## 겪은 문제
 

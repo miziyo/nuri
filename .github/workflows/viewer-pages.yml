@@ -1,0 +1,36 @@
+# 결과 뷰어 (viewer/)와 결과 CSV (benchmarks/data/)를 GitHub Pages에 올린다.
+# Actions 화면에서 손으로 켤 때만 돈다. 저장소 Settings > Pages > Source를 "GitHub Actions"로 한 번 정해야 동작한다.
+# Pages를 켠 뒤에 저절로 올리려면 on에 push (main, viewer/**, benchmarks/data/**)를 더한다.
+name: viewer-pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: viewer-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}viewer/
+    steps:
+      - uses: actions/checkout@v4
+      - name: 사이트 폴더 만들기
+        run: |
+          mkdir -p _site/benchmarks
+          cp -r viewer _site/viewer
+          cp -r benchmarks/data _site/benchmarks/data
+          printf '<meta http-equiv="refresh" content="0; url=viewer/">\n' > _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
