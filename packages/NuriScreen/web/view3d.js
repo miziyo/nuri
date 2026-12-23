@@ -1,0 +1,419 @@
+// 3D 보기. 해석 화면과 CAD 화면이 함께 쓴다. WebGL2만 쓰고 다른 라이브러리는 없다.
+// 형상은 조작 shape_mesh의 배열 그대로다. 면은 { shape: 형상의 차례, number: 면 번호 }로 가리킨다.
+
+const VERTEX = `#version 300 es
+precision highp float;
+in vec3 place; in vec4 normal; in uint face;
+uniform vec3 right, up, back, target, middle, offset; uniform vec2 scale, shift, grow; uniform float reach;
+flat out uint faceNumber; out vec3 direction;
+void main() {
+  vec3 at = place + offset;
+  vec3 seen = at - target;
+  gl_Position = vec4((vec2(dot(right, seen), dot(up, seen)) * scale - shift) * grow, -dot(back, at - middle) / reach, 1.);
+  faceNumber = face; direction = normal.xyz;
+}`;
+const FRAGMENT = `#version 300 es
+precision highp float; precision highp int; precision mediump sampler2D;
+flat in uint faceNumber; in vec3 direction;
+uniform vec3 right, up, back; uniform int mode; uniform uint firstId; uniform vec4 lineColor; uniform sampler2D faceColors;
+out vec4 color;
+void main() {
+  if (mode == 1) { uint id = firstId + faceNumber; color = vec4(uvec4(id & 255u, (id >> 8) & 255u, (id >> 16) & 255u, 255u)) / 255.; return; }
+  if (mode == 2) { color = lineColor; return; }
+  int cell = int(faceNumber);
+  vec3 base = texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
+  vec3 facing = normalize(direction);
+  float light = .62 + .30 * abs(dot(facing, normalize(back + .5 * up - .35 * right))) + .10 * max(dot(facing, up), 0.);
+  color = vec4(base * light, 1.);
+}`;
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const moved = (point, direction, amount) => point.map((value, axis) => value + direction[axis] * amount);
+export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
+const FACE_ATTRIBUTES = [['place', 'positions'], ['normal', 'normals'], ['face', 'vertex_face']];
+const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Array };
+
+export class View3D {
+  // events: pick(face 또는 null, 마우스 사건), hover(face 또는 null)
+  constructor(container, events = {}) {
+    this.container = container;
+    this.events = events;
+    this.meshes = [];
+    this.hovered = null;
+    this.faceColor = () => null;
+    this.shown = { edges: true, axes: true };
+    this.labels = [];
+    [this.yaw, this.pitch] = DIRECTIONS.corner;
+    this.zoom = 1;
+    this.target = [0, 0, 0];
+    this.middle = [0, 0, 0];
+    this.reach = 1;
+    this.canvas = document.createElement('canvas');
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('aria-label', '형상. 끌면 돌고, 화살표 키로도 돈다. +와 -는 크기, 0은 맞추기다.');
+    this.axes = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.axes.setAttribute('class', 'axes');
+    this.axes.setAttribute('viewBox', '-36 -36 72 72');
+    container.append(this.canvas, this.axes);
+    this.prepare();
+    this.listen();
+    this.sizes = new ResizeObserver(() => this.redraw());
+    this.sizes.observe(container);
+  }
+
+  prepare() {
+    const gl = this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, preserveDrawingBuffer: true });
+    if (!gl) throw new Error('이 브라우저는 3D (WebGL2)를 그리지 못합니다.');
+    const program = this.program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
+    this.uniforms = Object.fromEntries(['right', 'up', 'back', 'target', 'middle', 'offset', 'scale', 'shift', 'grow', 'reach', 'mode', 'firstId', 'lineColor', 'faceColors'].map((name) => [name, gl.getUniformLocation(program, name)]));
+    // 면 고르기: 마우스 아래 한 점만 면 번호의 색으로 그려 읽는다.
+    this.pickBuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickBuffer);
+    for (const [place, format] of [[gl.COLOR_ATTACHMENT0, gl.RGBA8], [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24]]) {
+      const store = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, store);
+      gl.renderbufferStorage(gl.RENDERBUFFER, format, 1, 1);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, store);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // shapes: [{ mesh: shape_mesh의 형상 하나, buffer: data_file의 내용 }]. keepCamera이면 보던 자리를 지킨다.
+  setShapes(shapes, keepCamera = false) {
+    const gl = this.gl;
+    for (const mesh of this.meshes) {
+      gl.deleteVertexArray(mesh.vertexArray);
+      mesh.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
+      gl.deleteTexture(mesh.colors);
+    }
+    let firstId = 1;
+    this.shapes = shapes.map(({ mesh }) => mesh);
+    this.bound(this.shapes);
+    this.meshes = shapes.map(({ mesh, buffer }, shape) => {
+      const arrays = Object.fromEntries(mesh.arrays.map(({ name, type, offset, length }) => [name, new ARRAY_TYPES[type](buffer, offset, length)]));
+      const made = { shape, firstId, faceCount: mesh.faces.length, offset: mesh.origin_m, buffers: [], triangles: arrays.triangles.length, edges: arrays.edges.length };
+      firstId += made.faceCount + 1;
+      const store = (kind, values) => {
+        const stored = gl.createBuffer();
+        gl.bindBuffer(kind, stored);
+        gl.bufferData(kind, values, gl.STATIC_DRAW);
+        made.buffers.push(stored);
+        return stored;
+      };
+      made.vertexArray = gl.createVertexArray();
+      gl.bindVertexArray(made.vertexArray);
+      for (const [attribute, name] of FACE_ATTRIBUTES) {
+        const place = gl.getAttribLocation(this.program, attribute);
+        store(gl.ARRAY_BUFFER, arrays[name]);
+        gl.enableVertexAttribArray(place);
+        if (name === 'vertex_face') gl.vertexAttribIPointer(place, 1, gl.UNSIGNED_INT, 0, 0);
+        else if (name === 'normals') gl.vertexAttribPointer(place, 4, gl.BYTE, true, 0, 0);
+        else gl.vertexAttribPointer(place, 3, gl.FLOAT, false, 0, 0);
+      }
+      gl.bindVertexArray(null);
+      made.triangleBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.triangles);
+      made.edgeBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.edges);
+      made.colors = gl.createTexture();
+      made.colorCells = new Uint8Array(4 * 1024 * Math.ceil((made.faceCount + 1) / 1024));
+      return made;
+    });
+    this.hovered = null;
+    this.recolor();
+    if (!keepCamera) this.fit();
+    this.redraw();
+  }
+
+  bound(shapes) {
+    const lower = [0, 1, 2].map((axis) => Math.min(...shapes.map((shape) => shape.lower_m[axis])));
+    const upper = [0, 1, 2].map((axis) => Math.max(...shapes.map((shape) => shape.upper_m[axis])));
+    this.box = shapes.length ? [lower, upper] : [[-1, -1, -1], [1, 1, 1]];
+    this.middle = this.box[0].map((value, axis) => (value + this.box[1][axis]) / 2);
+    this.reach = Math.hypot(...this.box[0].map((value, axis) => this.box[1][axis] - value)) / 2 * 1.02 || 1;
+  }
+
+  // 화면의 오른쪽, 위, 사용자 쪽 방향.
+  axesNow() {
+    const [cy, sy, cp, sp] = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(this.pitch), Math.sin(this.pitch)];
+    return { right: [-sy, cy, 0], up: [-sp * cy, -sp * sy, cp], back: [cp * cy, cp * sy, sp] };
+  }
+
+  fit() {
+    const { right, up } = this.axesNow();
+    const spread = (direction) => direction.reduce((sum, value, axis) => sum + Math.abs(value) * (this.box[1][axis] - this.box[0][axis]), 0);
+    const { width, height } = this.container.getBoundingClientRect();
+    this.zoom = 0.82 * Math.min(Math.max(width, 1) / (spread(right) || 1), Math.max(height, 1) / (spread(up) || 1));
+    this.target = [...this.middle];
+    this.redraw();
+  }
+
+  look(name) {
+    [this.yaw, this.pitch] = DIRECTIONS[name];
+    this.fit();
+  }
+
+  show(settings) {
+    Object.assign(this.shown, settings);
+    this.redraw();
+  }
+
+  // colorOf(face): 면의 색을 CSS 이름 (--face 등)으로 돌려주는 함수. null이면 기본 색이다.
+  colorFaces(colorOf) {
+    this.faceColor = colorOf;
+    this.recolor();
+    this.redraw();
+  }
+
+  // 색은 CSS 변수에서 읽는다. 그래서 화면의 색을 바꾸면 3D도 바뀐다.
+  themeColor(name) {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    this.known ??= new Map();
+    if (!this.known.has(value)) {
+      const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      pen.fillStyle = value;
+      pen.fillRect(0, 0, 1, 1);
+      this.known.set(value, [...pen.getImageData(0, 0, 1, 1).data]);
+    }
+    return this.known.get(value);
+  }
+
+  recolor() {
+    const gl = this.gl, colors = new Map();
+    const read = (name) => colors.get(name) ?? colors.set(name, this.themeColor(name)).get(name);
+    for (const mesh of this.meshes) {
+      for (let number = 1; number <= mesh.faceCount; number++) {
+        const face = { shape: mesh.shape, number };
+        const hovered = this.hovered && this.hovered.shape === face.shape && this.hovered.number === number;
+        mesh.colorCells.set(read(this.faceColor(face) ?? (hovered ? '--face-hover' : '--face')), 4 * number);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, mesh.colors);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1024, mesh.colorCells.length / 4096, 0, gl.RGBA, gl.UNSIGNED_BYTE, mesh.colorCells);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    }
+  }
+
+  refreshTheme() {
+    this.recolor();
+    this.redraw();
+  }
+
+  // labels: [{ point: [x, y, z] (m), text }]
+  setLabels(labels) {
+    this.labels.forEach((label) => label.element.remove());
+    this.labels = labels.map(({ point, text }) => {
+      const element = document.createElement('div');
+      element.className = 'label';
+      element.textContent = text;
+      this.container.append(element);
+      return { point, element };
+    });
+    this.redraw();
+  }
+
+  redraw() {
+    this.waiting ??= requestAnimationFrame(() => { this.waiting = undefined; this.draw(); });
+  }
+
+  camera(mode) {
+    const gl = this.gl, u = this.uniforms, { right, up, back } = this.axesNow();
+    gl.useProgram(this.program);
+    gl.uniform3fv(u.right, right);
+    gl.uniform3fv(u.up, up);
+    gl.uniform3fv(u.back, back);
+    // 큰 좌표에서도 떨리지 않게 가운데를 뺀 값만 보낸다.
+    gl.uniform3fv(u.target, this.target.map((value, axis) => value - this.middle[axis]));
+    gl.uniform3fv(u.middle, [0, 0, 0]);
+    gl.uniform2f(u.scale, 2 * this.zoom / this.width, 2 * this.zoom / this.height);
+    gl.uniform2f(u.shift, 0, 0);
+    gl.uniform2f(u.grow, 1, 1);
+    gl.uniform1f(u.reach, this.reach);
+    gl.uniform1i(u.mode, mode);
+    gl.uniform1i(u.faceColors, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+  }
+
+  measure() {
+    const { width, height } = this.container.getBoundingClientRect();
+    this.width = Math.max(width, 1);
+    this.height = Math.max(height, 1);
+  }
+
+  draw() {
+    const gl = this.gl, ratio = Math.min(devicePixelRatio || 1, 2);
+    this.measure();
+    const [across, down] = [Math.round(this.width * ratio), Math.round(this.height * ratio)];
+    if (this.canvas.width !== across || this.canvas.height !== down) Object.assign(this.canvas, { width: across, height: down });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, across, down);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.camera(0);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 2);
+    this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    if (this.shown.edges) {
+      gl.uniform1i(this.uniforms.mode, 2);
+      gl.uniform4fv(this.uniforms.lineColor, this.themeColor('--edge').map((value) => value / 255));
+      this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.LINES));
+    }
+    this.placeLabels();
+    this.drawAxes();
+  }
+
+  drawMesh(mesh, kind) {
+    const gl = this.gl;
+    gl.bindVertexArray(mesh.vertexArray);
+    gl.uniform3fv(this.uniforms.offset, mesh.offset.map((value, axis) => value - this.middle[axis]));
+    gl.uniform1ui(this.uniforms.firstId, mesh.firstId);
+    gl.bindTexture(gl.TEXTURE_2D, mesh.colors);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, kind === gl.LINES ? mesh.edgeBuffer : mesh.triangleBuffer);
+    gl.drawElements(kind, kind === gl.LINES ? mesh.edges : mesh.triangles, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(null);
+  }
+
+  // 점 (m)이 화면의 어디에 보이는지 (px).
+  project(point) {
+    const { right, up } = this.axesNow(), seen = point.map((value, axis) => value - this.target[axis]);
+    return [this.width / 2 + dot(right, seen) * this.zoom, this.height / 2 - dot(up, seen) * this.zoom];
+  }
+
+  placeLabels() {
+    for (const { point, element } of this.labels) {
+      const [x, y] = this.project(point);
+      element.hidden = x < 0 || y < 0 || x > this.width || y > this.height;
+      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+  }
+
+  drawAxes() {
+    this.axes.style.display = this.shown.axes ? '' : 'none';
+    const { right, up } = this.axesNow();
+    this.axes.replaceChildren(...['x', 'y', 'z'].flatMap((name, axis) => {
+      const [x, y] = [right[axis] * 24, -up[axis] * 24], color = ['#c0392b', '#2e8b57', '#2f6fd0'][axis];
+      const add = (tag, settings, text = '') => {
+        const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.entries(settings).forEach(([key, value]) => element.setAttribute(key, value));
+        element.textContent = text;
+        return element;
+      };
+      return [add('line', { x1: 0, y1: 0, x2: x, y2: y, stroke: color, 'stroke-width': 2 }),
+        add('text', { x: x * 1.3, y: y * 1.3 + 4, fill: color, 'text-anchor': 'middle' }, name)];
+    }));
+  }
+
+  // 화면의 한 점 (px, 보기의 왼쪽 위에서)에 보이는 면.
+  faceAt(x, y) {
+    const gl = this.gl;
+    this.measure();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickBuffer);
+    gl.viewport(0, 0, 1, 1);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.camera(1);
+    gl.uniform2f(this.uniforms.shift, 2 * x / this.width - 1, 1 - 2 * y / this.height);
+    gl.uniform2f(this.uniforms.grow, this.width, this.height);
+    this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
+    const pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const id = pixel[0] + 256 * pixel[1] + 65536 * pixel[2];
+    const mesh = id ? this.meshes.findLast((candidate) => id >= candidate.firstId) : null;
+    return mesh ? { shape: mesh.shape, number: id - mesh.firstId } : null;
+  }
+
+  setHover(face) {
+    if (face?.shape === this.hovered?.shape && face?.number === this.hovered?.number) return;
+    this.hovered = face;
+    this.recolor();
+    this.redraw();
+    this.events.hover?.(face);
+  }
+
+  turn(across, down) {
+    this.yaw -= across * 0.008;
+    this.pitch = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.pitch + down * 0.008));
+    this.redraw();
+  }
+
+  slide(across, down) {
+    const { right, up } = this.axesNow();
+    this.target = moved(moved(this.target, right, -across / this.zoom), up, down / this.zoom);
+    this.redraw();
+  }
+
+  // (x, y)에 보이는 점을 그 자리에 두고 크기를 바꾼다.
+  zoomAt(factor, x, y) {
+    const limited = Math.min(1e4, Math.max(0.05, this.zoom * factor * this.reach / 200)) * 200 / this.reach / this.zoom;
+    this.slide(x - this.width / 2, y - this.height / 2);
+    this.zoom *= limited;
+    this.slide(this.width / 2 - x, this.height / 2 - y);
+  }
+
+  listen() {
+    const canvas = this.canvas, pointers = new Map();
+    let travelled = 0, hoverWaiting = false;
+    const at = (event) => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    canvas.addEventListener('pointerdown', (event) => {
+      canvas.setPointerCapture(event.pointerId);
+      if (!pointers.size) travelled = 0;
+      pointers.set(event.pointerId, at(event));
+      this.setHover(null);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      const now = at(event), before = pointers.get(event.pointerId);
+      if (!before) {
+        if (event.pointerType === 'mouse' && !hoverWaiting) {
+          hoverWaiting = true;
+          requestAnimationFrame(() => { hoverWaiting = false; if (!pointers.size) this.setHover(this.faceAt(...now)); });
+        }
+        return;
+      }
+      const [across, down] = [now[0] - before[0], now[1] - before[1]];
+      travelled += Math.abs(across) + Math.abs(down);
+      if (pointers.size === 2) {
+        const other = [...pointers].find(([id]) => id !== event.pointerId)[1];
+        const apart = (point) => Math.hypot(point[0] - other[0], point[1] - other[1]) || 1;
+        this.slide(across / 2, down / 2);
+        this.zoomAt(apart(now) / apart(before), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+      } else if (pointers.size === 1 && travelled > 4) {
+        if (event.buttons & 6 || event.shiftKey) this.slide(across, down);
+        else this.turn(across, down);
+      }
+      pointers.set(event.pointerId, now);
+    });
+    const release = (event) => {
+      const alone = pointers.size === 1 && pointers.delete(event.pointerId);
+      pointers.delete(event.pointerId);
+      if (alone && travelled <= 4 && event.type === 'pointerup' && event.button === 0) this.events.pick?.(this.faceAt(...at(event)), event);
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('pointerleave', () => { if (!pointers.size) this.setHover(null); });
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.zoomAt(Math.exp(-Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 100) * 0.0018), ...at(event));
+    }, { passive: false });
+    canvas.addEventListener('keydown', (event) => {
+      const turns = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+      if (turns) event.shiftKey ? this.slide(...turns) : this.turn(...turns);
+      else if (event.key === '+' || event.key === '=') this.zoomAt(1.2, this.width / 2, this.height / 2);
+      else if (event.key === '-') this.zoomAt(1 / 1.2, this.width / 2, this.height / 2);
+      else if (event.key === '0') this.fit();
+      else return;
+      event.preventDefault();
+    });
+    canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
+    canvas.addEventListener('webglcontextrestored', () => { this.meshes = []; this.prepare(); this.events.restored?.(); });
+  }
+}
