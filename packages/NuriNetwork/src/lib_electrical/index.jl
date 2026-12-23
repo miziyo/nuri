@@ -433,3 +433,9 @@ include("push_pull_output.jl")
 include("case_registry_311k.jl")
 
 export PushPullOutput, PushPullDrive
+
+# 작업 311l: Semiconductor Switch Selector (Switch).
+include("switch_selector.jl")
+include("case_registry_311l.jl")
+
+export SemiconductorSwitchSelector
