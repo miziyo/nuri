@@ -124,11 +124,7 @@ end
 """
 patched_surface(solid::StepSolid) = patched_by_labels(solid.mesh, solid.triangle_face)
 
-function patched_surface(placed::PlacedSolid)
-    solid = placed.solid
-    vertices = Point3[move_point(placed.motion, vertex) for vertex in solid.mesh.vertices]
-    return patched_by_labels(TriangleMesh(vertices, solid.mesh.triangles), solid.triangle_face)
-end
+patched_surface(placed::PlacedSolid) = patched_by_labels(placed_mesh(placed), placed.solid.triangle_face)
 
 function patched_surface(shape::Translated)
     surface = patched_surface(shape.shape)
