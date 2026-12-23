@@ -217,6 +217,17 @@ async function main() {
       await history.getByLabel('작업 hole1 켜기').click();
       await volume(block + boss - Math.PI * 16 * 20);
     });
+    await step('기대는 작업을 두고 스케치만 끄면 이유를 보이고, 다시 켤 수 있다', async () => {
+      const before = block + boss - Math.PI * 16 * 20;
+      const box = history.getByLabel('작업 sketch2 켜기');
+      await box.click();
+      await model.getByRole('button', { name: '이것만 끄기' }).click();
+      await page.waitForFunction(() => window.nuri.model.problem);
+      await box.click();
+      await page.waitForFunction(() => !window.nuri.model.problem);
+      await volume(before);
+      assert.deepEqual(await states(), ['on', 'on', 'on', 'on', 'on']);
+    });
     await step('고른 작업까지 돌아가서 보고, 그 자리에 작업을 끼운다', async () => {
       await row('extrude1').click();
       await press('여기까지 돌아가기');

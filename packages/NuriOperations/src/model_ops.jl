@@ -150,11 +150,14 @@ function model_read(project::Project, input)
         model = NuriCAD.model_from_text(text)
         names = sort!(collect(keys(model.parameters)))
         push!(result, "name" => model.name, "parameters" => [parameter_record(name, model.parameters[name]) for name in names],
-              "features" => feature_records(model), "until" => model.until, "has_shape" => NuriCAD.has_shape(model))
+              "has_shape" => NuriCAD.has_shape(model))
         if get(input, "data", false)
             push!(result, "sketches" => sketch_records(model))
         end
     end
+    # 만들 수 없는 모델도 이력은 준다. 끈 작업을 다시 켜서 고칠 수 있어야 한다.
+    features, until = written_features(text)
+    push!(result, "features" => feature_records(features, until), "until" => until)
     if get(input, "data", false)
         # 검사를 통과하지 못한 파일도 화면에서 고칠 수 있게, 적힌 그대로 준다.
         push!(result, "data" => TOML.parse(text))
@@ -163,13 +166,23 @@ function model_read(project::Project, input)
                  "can_undo" => can_undo(project, full, text), "can_redo" => next_redo(project, full, text) !== nothing)
 end
 
+# 파일에 적힌 작업과 `until`. 검사하지 않은 글이므로 id가 없는 작업은 뺀다.
+function written_features(text)
+    data = TOML.parse(text)
+    listed = get(data, "feature", [])
+    features = listed isa AbstractVector ? filter(entry -> entry isa AbstractDict && get(entry, "id", nothing) isa AbstractString, listed) : []
+    heading = get(data, "model", Dict())
+    until = heading isa AbstractDict ? get(heading, "until", "") : ""
+    return features, until isa AbstractString ? until : ""
+end
+
 # state: "on", "off" (꺼 둠), "later" (돌아간 자리보다 뒤라서 만들지 않음). used_by: 이 작업에 기대는 뒤 작업
-function feature_records(model)
-    last_number = isempty(model.until) ? length(model.features) : findfirst(feature -> feature["id"] == model.until, model.features)
-    return map(enumerate(model.features)) do (number, feature)
+function feature_records(features, until)
+    last_number = something(findfirst(feature -> feature["id"] == until, features), length(features))
+    return map(enumerate(features)) do (number, feature)
         state = number > last_number ? "later" : get(feature, "off", false) ? "off" : "on"
-        return record("id" => feature["id"], "type" => feature["type"], "state" => state,
-                      "used_by" => NuriCAD.feature_users(model.features[(number + 1):end], feature["id"]))
+        return record("id" => feature["id"], "type" => get(feature, "type", ""), "state" => state,
+                      "used_by" => NuriCAD.feature_users(features[(number + 1):end], feature["id"]))
     end
 end
 

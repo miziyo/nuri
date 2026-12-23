@@ -97,7 +97,7 @@
 | 154 | CAD 스케치: 점, 선, 원호, 원의 자리를 조건과 치수로 정한다 (2026-12-23) | NuriCAD, NuriOperations | 마음대로 만든 스케치 300개에서 공개 풀이기 planegcs와 296개가 같은 답. 흔들 팔의 부피가 손 계산과 1e-13 안 |
 | 155 | 화면에서 마우스로 스케치 그리기: 선, 원호, 원, 사각형, 조건, 치수, 점 끌기 (2026-12-23) | NuriScreen | 브라우저 시험 12가지 통과. 마우스로 그린 판과 파낸 자리의 부피가 손 계산과 1e-6 안 |
 | 156 | 가져온 STEP 고치기: STEP을 첫 작업으로 읽기, 면 지우기 (2026-12-23) | NuriCAD, NuriOperations, NuriScreen | 손 계산 부피와 1e-9 안. 저장소의 STEP 33개 가운데 30개를 읽고, 3개는 이유를 알리고 멈춤 |
-| 157 | CAD 화면: 평면 고르기 → 스케치 → 돌출의 차례, 작업 이력, 끄기, 돌아가기, 다시 하기, 비스듬한 면 (2026-12-24) | NuriCAD, NuriOperations, NuriScreen | 브라우저 시험 13단계의 부피가 손 계산과 1e-6 안 |
+| 157 | CAD 화면: 평면 고르기 → 스케치 → 돌출의 차례, 작업 이력, 끄기, 돌아가기, 다시 하기, 비스듬한 면 (2026-12-24) | NuriCAD, NuriOperations, NuriScreen | 브라우저 시험 14단계의 부피가 손 계산과 1e-6 안 |
 | 160 | 해석 화면 1단계: 형상을 3D로 보고 면을 고른다. 배치, 색, 글자를 사용자와 에이전트가 바꾼다. 결과 뷰어 `viewer/` 병합 (2026-12-23) | NuriScreen (새 패키지), viewer | Julia 시험 395개, 브라우저 시험 14가지 통과. 화면 파일 69 KB, 켜는 시간 2.4초 |
 | 161 | 해석 화면 2단계: 재질, 고정, 하중, 자동 설정을 화면에서 정한다 (2026-12-23) | NuriScreen, NuriOperations | 화면에서 만든 계단 판의 케이스가 예제와 같은 면과 값을 가짐 |
 | 162 | 해석 화면 3단계: 풀기, 판정, 3D에 응력과 변위 (2026-12-23) | NuriScreen, NuriOperations, NuriSolid3D | 계단 판을 화면에서만 풀어 최대 응력 212.8 MPa (명령줄 212.7, CalculiX 214.4) |
@@ -415,8 +415,9 @@
 
 1. **에이전트로 해 보기.** 그림 조작 `shape_image`는 작업 153으로 끝났다. 이제 Claude Code, Codex, agy가 각각 글로 된 설명만 보고 브래킷을 만들고, 그림으로 확인하고, 해석하는지 본다. 에이전트가 로그인된 PC에서 해야 한다.
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
-3. **조립품.** 부품 여러 개를 놓고 맞춘다. 새 작업은 `feature_types.jl` (키 표), `build_plan.jl` (`plan_feature`), `open_cascade_worker.py` (`BUILDERS`)에 더한다.
-4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
+3. **디피처링을 화면에서 보고 되살리기.** CAD의 "면 지우기" (`remove`)는 작업 이력에 남아 하나씩 끄고 켠다. 해석의 자동 디피처링 (케이스의 `[defeaturing]`, 구조와 열전도)은 화면에 목록이 없다. 솔버가 지운 특징과 까닭 (`SettingDecision`)을 3D와 목록에 보이고, 되살리면 `[[protect]]`를 적게 한다. 해석 화면 쪽 코드와 함께 고친다.
+4. **조립품.** 부품 여러 개를 놓고 맞춘다. 새 작업은 `feature_types.jl` (키 표), `build_plan.jl` (`plan_feature`), `open_cascade_worker.py` (`BUILDERS`)에 더한다.
+5. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
 
 주의:
 

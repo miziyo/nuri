@@ -122,7 +122,7 @@ export function show(body, app) {
   }
 
   function askThenSwitch(id, off) {
-    const states = new Map(model.read.features.map((entry) => [entry.id, entry.state]));
+    const states = new Map((model.read.features ?? []).map((entry) => [entry.id, entry.state]));
     const users = usersOf(id).filter((user) => (states.get(user) === 'off') !== off);
     if (off) ask(`${textOf(id)}을(를) 끄면 이 작업도 만들 수 없습니다.`, users, '함께 끄기', '이것만 끄기', (withUsers) => model.switchFeature(id, true, withUsers));
     else ask(`${textOf(id)}에 기대는 작업도 꺼져 있습니다.`, users, '함께 켜기', '이것만 켜기', (withUsers) => model.switchFeature(id, false, withUsers));

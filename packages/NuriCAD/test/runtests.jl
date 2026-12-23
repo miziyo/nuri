@@ -483,6 +483,11 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
                                         split(SQUARE, "\n")[2] * "\n")
             turned(axis) = other_feature("knob", "revolve", "profile = \"side\"\naxis = \"$(axis)\"\naxis_at = \"15 mm\"")
             @test build(drawn * body * side * turned("z")).volume_mm3 ≈ 24000 + pi * 9 * 4 / 2 # 반은 부품 안이다.
+            # 오른손 방향으로 반 바퀴는 부품 안이고, 반대 방향은 밖이다.
+            half(direction) = turned("z") * "angle = 180\ndirection = \"$(direction)\"\n"
+            @test caught_error(() -> build(drawn * body * side * half("positive")))[1] == "no_effect"
+            @test build(drawn * body * side * half("negative")).volume_mm3 ≈ 24000 + pi * 9 * 4 / 2
+            @test caught_error(() -> build(drawn * body * side * half("outward"))) == ("bad_value", "feature.knob.direction")
             @test caught_error(() -> build(drawn * body * side * turned("x"))) == ("bad_value", "feature.knob.axis")
         end
     end

@@ -206,6 +206,13 @@ async function main() {
       await panel('model').getByRole('button', { name: '면 지우기' }).click();
       await panel('feature').getByRole('button', { name: '작업 더하기' }).click();
       await volume(plate);
+      // 지운 구멍은 이력에 남는다. 끄면 구멍이 돌아오고, 켜면 다시 메워진다.
+      const removed = await page.evaluate(() => window.nuri.model.features.at(-1).id);
+      const box = panel('model').getByLabel(`작업 ${removed} 켜기`);
+      await box.click();
+      await volume(plate - Math.PI * 64 * 10);
+      await box.click();
+      await volume(plate);
       await pickFaces('part.3');
       await panel('model').getByRole('button', { name: '구멍', exact: true }).click();
       await field('diameter').locator('input').fill('20 mm');

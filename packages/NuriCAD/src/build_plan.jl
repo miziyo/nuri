@@ -298,10 +298,11 @@ function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
     return step
 end
 
+# 평면의 돌출과 모든 회전은 축의 + 방향이 기준이고, 면의 돌출은 부품의 바깥이 기준이다.
 function add_direction!(step, feature)
-    is_on_plane = haskey(step, "plane")
-    choices = is_on_plane ? ("positive", "negative", "both") : ("outward", "inward", "both")
-    automatic = is_on_plane ? "positive" : step["operation"] == "cut" ? "inward" : "outward"
+    follows_axis = haskey(step, "plane") || feature["type"] == "revolve"
+    choices = follows_axis ? ("positive", "negative", "both") : ("outward", "inward", "both")
+    automatic = follows_axis ? "positive" : step["operation"] == "cut" ? "inward" : "outward"
     direction = get(feature, "direction", "auto")
     if direction != "auto" && direction ∉ choices
         throw(ModelError("bad_value", "direction must be one of $(join(choices, ", ")), got $(repr(direction))"; where=place(feature, "direction")))

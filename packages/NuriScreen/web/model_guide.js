@@ -111,7 +111,7 @@ export class ModelGuide {
 
   refresh() {
     if (!this.model.path) this.isPicking = false;
-    if (this.model.read && !this.model.read.has_shape) {
+    if (this.model.read?.has_shape === false) {
       this.app.message('');
       this.frameEmpty();
     }

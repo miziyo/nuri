@@ -110,6 +110,13 @@ end
         @test states() == ["on", "on", "off", "off"]
         edit("feature_switch", "id" => "pin", "off" => false, "with_users" => true)
         @test states() == ["on", "on", "on", "on"]
+        # 기대는 작업을 두고 하나만 끄면 만들 수 없다. 그래도 이력은 읽히고 다시 켤 수 있다.
+        edit("feature_switch", "id" => "base", "off" => true)
+        @test !read()["check"]["ok"]
+        @test states() == ["off", "on", "on", "on"]
+        @test read()["features"][1]["used_by"] == ["body", "pin", "soft"]
+        edit("feature_switch", "id" => "base", "off" => false)
+        @test read()["check"]["ok"]
         @test !occursin("off", read()["text"])
 
         # 돌아간 자리에서 더하면 가운데에 들어간다.
