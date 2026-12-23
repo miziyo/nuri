@@ -9,8 +9,7 @@ function model = simscape_lib_fluid_systems_air_muscle(output_folder, name)
 %   U1: 질량 2 kg, 시작 압력 5e5 Pa, U = 300 N. U2: 질량 20 kg, 시작 압력 3e5 Pa, U = 1500 N (긴 끝 정지 장치에 닿는다).
 %   근육: braid_length_nom 0.65 m, turn_count 4.7, t_k 0.75 mm, actuator_length_init 0.575 m, area_A 0.01 m^2,
 %   braid_stiff 1e6 N/m, braid_damp 1e4 N·s/m, 망 신축 Inelastic, 시작 온도 293.15 K. 기체 물성은 블록 없이 기본값.
-% 포트 (PC 조사): 근육 LConn [A C H], RConn [R]. 힘 원천과 온도원의 포트 순서는 추정이다 (틀리면 포트 수를 오류 문구에 넣는다).
-%   힘 원천 방향이 Nuri와 반대이면 U1의 x가 처음에 커진다 (Nuri는 근육이 당겨 x가 줄어든다). 그때는 R, C 선택을 바꾼다.
+% 포트 (PC 조사): 근육 LConn [A C H], RConn [R]. 힘 원천과 온도원은 둘 다 LConn [구동 쪽], RConn [신호 S, 기준]이다 (R2026a에서 확인).
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 1, 101).
 % 출력: v [m/s], x [m], p [Pa], T [K].
 
@@ -68,7 +67,7 @@ conduction = {'area', num(0.05), 'area_unit', 'm^2', 'thickness', num(1e-3), 'th
     'th_cond_unit', 'W/(m*K)'};
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1, R2), 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
 blocks = {
-    {[MO 'Ideal Force Source'], {}, {'g', 'r'}, {'L2', 'R1'}, {'u1'}, [], {}, {}}
+    {[MO 'Ideal Force Source'], {}, {'r', 'g'}, {'L1', 'R2'}, {'u1'}, [], {}, {}}
     {[TM 'Mass'], {'mass', num(mass), 'mass_unit', 'kg'}, {'r'}, {'X1'}, {}, [], {}, {}}
     {[TM 'Translational Spring'], {'spr_rate', num(1e4), 'spr_rate_unit', 'N/m'}, {'r', 'g'}, {'X1', 'X2'}, {}, [], {}, ...
         {{{'x'}, 0, 'm'}}}
@@ -78,7 +77,7 @@ blocks = {
     {'SimscapeFluids_lib/Gas/Actuators/Air Muscle Actuator (G)', muscle, {'a', 'g', 'h', 'r'}, {'L1', 'L2', 'L3', 'R1'}, ...
         {}, [], {}, initials}
     {[TH 'Thermal Elements/Conductive Heat Transfer'], conduction, {'h', 'amb'}, {'L1', 'R1'}, {}, [], {}, {}}
-    {[TH 'Thermal Sources/Ideal Temperature Source'], {}, {'tg', 'amb'}, {'L2', 'R1'}, {'t1'}, [], {}, {}}
+    {[TH 'Thermal Sources/Ideal Temperature Source'], {}, {'amb', 'tg'}, {'L1', 'R2'}, {'t1'}, [], {}, {}}
     {[TH 'Thermal Elements/Thermal Reference'], {}, {'tg'}, {'X1'}, {}, [], {}, {}}
     {[G 'Sensors/Pressure & Temperature Sensor (G)'], {'temperature', 'true'}, {'a'}, {'L1'}, {}, [3 4], {'Pa', 'K'}, {}}
     };

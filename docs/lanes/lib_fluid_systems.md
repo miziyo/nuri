@@ -105,13 +105,13 @@
 | 502g 실린더 쿠션 (IL) | 1 | 병합 | K1 9.3e-9 |
 | 502g 실린더 쿠션 (IL-PB) | 1 | 병합 | 강제 기록으로 식 확인 (1.2e-13), K2 기준해 9.7e-11 |
 | 502h 실린더 쿠션 (TL) | 1 | 병합 | K3 2.7e-9 |
-| 502i Air Muscle Actuator (G) | 1 | 병합 | 기준해 U1 5.5e-11, U2 2.2e-9 (DOPRI5 1e-10), Simscape 대기 |
+| 502i Air Muscle Actuator (G) | 1 | 병합 | U1 3.6e-9, U2 5.0e-9 |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 502i Air Muscle Actuator (G) 병합, Simscape 기록은 PC 큐 대기 (simscape_lib_fluid_systems_air_muscle).
+마지막 갱신: 2026-12-23, 502i Air Muscle Actuator (G) 병합, Simscape 대조 끝 (U1 3.6e-9, U2 5.0e-9).
 분담 (2026-12-23, 코디네이터): 506 터보 기계 10종과 507 열교환기 기본 부품 6종은 Driveline 스레드가 맡는다. 이 스레드는 작동기, 실린더 쿠션·마찰, 그 밖의 나머지.
 506·507 (Driveline 스레드 담당, 2026-12-23 갱신): 506 G 5종, 506b MA 5종 병합 (docs/tasks/506b-turbomachinery-moist-air.md). 다음 순서:
 1. 507 열교환기 기본 부품 6종 (E-NTU, Specific Dissipation, 인터페이스 G·TL). 원본 6개 모두 보호 .sscp라 PC 블랙박스 탐침으로 식을 맞춘다 (보호 블록 내부를 여는 길은 쓰지 않음). E-NTU·SD 열전달 진행 중.
@@ -120,10 +120,9 @@
 
 다음 작업 순서:
 
-1. Air Muscle Actuator (G) (502i) Simscape 대조: PC에서 simscape_lib_fluid_systems_air_muscle.m을 돌려 U1, U2 CSV를 받는다.
-   힘 원천·온도원 포트 순서와 힘 원천 방향은 추정이다 (스크립트 머리 주석). 정지 장치 감쇠가 침투 중에만 켜지는지 확인한다.
-   맞으면 bench_air_muscle.jl의 Simscape 한계를 측정 최대의 4배로 정한다. 근육 식 자체는 PC 강제 기록으로 이미 맞췄다.
-   Simscape 이름: actuator_length_init, braid_length_nom, turn_count, model_stretch, t_k, area_A, braid_stiff, braid_damp, 시작값 p_I, T_I.
+1. 작동기 묶음 (502–502i)은 모두 끝났다. Air Muscle (G)의 짧은 끝 (L < l*/√3) 정지 장치·힘 0은 Simscape로 아직 확인하지 않았다
+   (미룸, 필요하면 더 세게 줄이는 시험 모델 U3). 다음은 3번 (503 나머지 펌프).
+   Simscape 메모: 힘 원천 (Ideal Force Source)과 이상 온도원은 LConn [구동 쪽], RConn [신호 S, 기준]이다.
    쿠션 (IL, IL-PB, TL)은 모두 끝났다. 아래 TL·IL-PB 메모는 참고용이다.
    IL-PB (참고): 경로 .../Auxiliary Components/Cylinder Cushion (IL-PB). 포트 피스톤 F 쪽 (기본) LConn [B Af Bf], RConn [F], 피스톤 B 쪽이면
    LConn [B Bf Af] (Af, Bf 순서가 바뀜). 배치는 ComponentPath와 SourceFile을 둘 다 ...cylinder_cushion_F_IL_PB / _B_IL_PB로.

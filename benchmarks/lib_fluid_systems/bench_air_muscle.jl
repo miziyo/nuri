@@ -17,8 +17,9 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
 const AIR_MUSCLE_REFERENCE_LIMITS = (
     U1=((3e-6, 3e-8, 3e-10), (2e-5, 4e-7, 9e-9), (2e-5, 4e-7, 9e-9)),
     U2=((5e-5, 4e-7, 9e-9), (6e-5, 2e-6, 3e-8), (6e-5, 2e-6, 3e-8)))
-# Simscape 기록과 비교하는 한계 (rtol 1e-10). 기록이 오면 측정 최대의 4배로 정한다.
-const AIR_MUSCLE_SIMSCAPE_LIMITS = (U1=1e-6, U2=1e-6)
+# Simscape 기록 (R2026a, ode15s rtol 1e-10, MaxStep 0.01 s)과 비교하는 한계 (rtol 1e-10). 측정 최대의 4배를 올림했다.
+# 측정: U1 3.6e-9, U2 5.0e-9 (U2는 긴 끝 정지 장치에 101점 가운데 13점 닿는다).
+const AIR_MUSCLE_SIMSCAPE_LIMITS = (U1=2e-8, U2=2e-8)
 
 @testset "502i. Air Muscle Actuator (G) U1, U2" begin
     for name in AIR_MUSCLE_MODELS
