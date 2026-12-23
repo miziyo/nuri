@@ -468,3 +468,15 @@ export TwoWindingTransformerThreePhase
 include("case_registry_311q.jl")
 
 export ThreeWindingTransformerThreePhase
+
+# 작업 311r: Earthing Transformer.
+include("earthing_transformer.jl")
+include("case_registry_311r.jl")
+
+export EarthingTransformer
+
+# 작업 311s: Zigzag-Delta-Wye Transformer.
+include("zigzag_transformer.jl")
+include("case_registry_311s.jl")
+
+export ZigzagDeltaWyeTransformer
