@@ -1,6 +1,6 @@
 # 화면 쓰기
 
-형상을 열고, 면을 눌러 구조 해석의 조건을 정하고, 풀고, 결과를 3D로 본다. CAD 모델을 만들고 고친다. 화면의 모양도 바꾼다.
+형상을 열고, 면을 눌러 구조 해석이나 열전도 해석의 조건을 정하고, 풀고, 결과를 3D로 본다. CAD 모델을 만들고 고친다. 화면의 모양도 바꾼다.
 
 ## 켜기
 
@@ -38,8 +38,27 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "자동 설정" 패널은 툴이 고른 값과 이유를 보인다. "자동"을 끄면 값을 직접 적는다. 풀어야 정해지는 설정은 풀이 뒤에 값이 나온다.
 - 조건을 고칠 때마다 케이스 파일에 저장된다. "되돌리기"로 되돌린다. "고친 기록" 패널은 누가 무엇을 고쳤는지 보인다.
 - 에이전트가 같은 파일을 고치면 화면이 따라 바뀌고 고친 내용을 알린다.
-- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`)이다. 다른 해석은 자동 설정과 형상만 보인다.
+- 화면에서 고칠 수 있는 해석은 입체 하나의 구조 해석 (`solid3d_static`)과 정상 열전도 (`heat3d_steady`)다. 다른 해석은 자동 설정과 형상만 보인다.
 - 재질 표의 항복 강도는 규격의 최소값이고 상온의 값이다. 제품의 성적서가 있으면 그 값을 적는다.
+
+## 열전도 해석의 조건 정하기
+
+1. STEP이나 STL을 열고 "조건" 패널에서 "열전도 해석 만들기"를 누른다.
+2. 재질을 고른다. 표에 없으면 "값 보기와 고치기"에 열전도율을 적는다.
+3. 3D에서 면을 누르고 열 조건의 종류를 고른다. 값을 적고 "열 조건 더하기"를 누른다.
+
+| 종류 | 적는 값 |
+|---|---|
+| 정해진 온도 | 온도 (°C) |
+| 들어오는 열 | 고른 면 전체에 들어오는 열 (W). 음수는 빠져나가는 열이다 |
+| 공기나 물로 식음 | 주위 온도 (°C)와 식히는 것. 직접 적을 때는 열전달 계수 (W/m²K) |
+
+- 화면은 °C로 보이고 케이스 파일에는 K로 적는다. 들어오는 열은 면적으로 나눠 W/m²로 적는다.
+- 가만있는 공기 (10), 선풍기 바람 (50), 흐르는 물 (1000 W/m²K)은 어림값이다. 실제 값은 모양과 속도에 따라 몇 배까지 다르다. 결과가 중요하면 값을 바꿔 가며 풀어 본다.
+- 조건을 정하지 않은 면으로는 열이 드나들지 않는다.
+- 온도를 정한 면이나 식는 면이 하나는 있어야 한다. 들어오는 열만 있으면 온도가 끝없이 올라가므로 답이 없다.
+- 면 하나에 조건이 둘이면 앞의 것만 쓴다. 화면이 겹친 면을 알린다.
+- 시간에 따라 변하는 열전도 (`heat3d_transient`)의 조건은 파일에서 고친다. 결과는 화면에서 본다 (끝 시각의 온도).
 
 ## 풀고 결과 보기
 
@@ -60,7 +79,14 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 둥글기가 없는 오목한 모서리처럼 이론 응력이 무한대인 자리는 판정에서 뺀다. 3D에 다른 색과 이름표로 나온다. 그 자리는 실제 둥글기를 넣어 따로 확인한다.
 - 판정은 상온에서 한 번 거는 하중의 항복만 본다. 피로와 접합부의 강도는 보지 않는다.
 - 조건이나 형상 파일을 고치면 앞의 결과라고 알리고 3D는 조건으로 돌아간다. 되돌리면 앞의 결과가 다시 지금의 결과가 된다.
-- 풀기와 숫자는 모든 솔버에서 된다. 판정과 3D 색은 `solid3d_static`에만 있다.
+- 풀기와 숫자는 모든 솔버에서 된다. 판정은 `solid3d_static`과 `heat3d_steady`에, 3D 색은 여기에 `heat3d_transient`를 더한 셋에 있다.
+
+열전도의 결과:
+
+- 3D에 온도가 색으로 나온다. 가장 뜨거운 자리와 가장 찬 자리에 이름표가 붙는다.
+- "허용 온도"를 적으면 판정한다. 가장 높은 온도에 온도의 오차를 더해서 견준다. 바꿔도 다시 풀지 않는다.
+- "믿을 근거"는 두 가지다. 칸의 크기를 두 배로 해서 다시 풀었을 때 온도가 얼마나 바뀌는지 본다 (온도 범위의 2%를 넘으면 판정하지 않는다). 들어온 열과 나간 열이 같은지도 본다.
+- 열 조건마다 부품으로 들어온 열 (W)이 나온다. 음수는 나간 열이다.
 
 ## CAD 모델 만들기
 
@@ -121,10 +147,11 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/view3d.js`: 3D 보기 (WebGL2). CAD 화면도 이것을 쓴다. `new View3D(요소, { pick, hover })`, `setShapes`, `colorFaces`, `setLabels`, `look`, `fit`.
 - `web/panels/<이름>.js`: 패널 하나. `show(body, app)`를 내보낸다. 이름을 `web/look/layout.json`에 적으면 나타난다.
 - `web/case_file.js`: 연 케이스 파일. `app.case.data`로 읽고 `app.case.edit(고치기…)`로 고친다. 바뀌면 `case` 사건이 온다.
-- `web/conditions.js`: 고정과 하중이 어느 면인지, 3D의 색과 이름표가 무엇인지 정한다.
+- `web/conditions.js`: 고정, 하중, 열 조건이 어느 면인지, 3D의 색과 이름표가 무엇인지 정한다.
+- `web/analyses.js`: 조건 패널이 만들고 고치는 해석의 목록. 해석마다 파일 하나 (`structure_conditions.js`, `heat_conditions.js`)가 재질의 칸, 꼭 정할 것 (`missing`), 조건의 칸 (`sections`)을 준다. 카드와 숫자 칸은 `condition_cards.js`를 함께 쓴다.
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
-- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises' 또는 'displacement')`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 풀이와 결과 시험은 `results_check.js` (1~2분)다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분)다. CAD 화면은 `model_check.js`다 (`NURI_CAD_PYTHON` 필요).
