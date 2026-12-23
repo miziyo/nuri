@@ -62,7 +62,8 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     solution = result.solution
     found = JsonRecord[displacement_quantity("max_displacement", solution)]
     append!(found, static_stress_quantities(solution, result.stress_refinement))
-    if result.buckling !== nothing
+    # 당기는 하중에는 좌굴이 없어 목록이 비어 있다. 그 사실은 툴이 정한 설정의 이유에 나온다.
+    if result.buckling !== nothing && !isempty(result.buckling.load_factors)
         push!(found, quantity("buckling_load_factor", result.buckling.load_factors[1], ""; note="하중을 이 배수로 키우면 좌굴한다"))
     end
     mesh = solution.problem.mesh
