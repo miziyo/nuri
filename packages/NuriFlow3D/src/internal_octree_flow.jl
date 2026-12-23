@@ -548,21 +548,36 @@ read_velocity(simulation::InternalOctreeSimulation, number::Integer, ::Integer) 
 function patch_lookups(simulation::InternalOctreeSimulation, solved, center)
     level = local_level(simulation.grid, center)
     finest = length(simulation.grid.grids) - 1
-    return (level_lookup(simulation, near) for near in (level, level + 1, level - 1) if 0 <= near <= finest)
+    return [LevelLookup(simulation, near, level_grid(simulation.grid, near)) for near in (level, level + 1, level - 1) if 0 <= near <= finest]
 end
 
-function level_lookup(simulation::InternalOctreeSimulation, level::Integer)
-    grid = simulation.grid
-    levels = level_grid(grid, level)
-    velocity_index(cell, d) = get(grid.velocity_numbers, (level, cell, d), 0)
-    pressure_index(cell) = get(grid.pressure_numbers, (level, cell), 0)
-    # 조각을 여러 스레드가 나눠 만드므로, 기억한 거리는 읽기만 하고 새로 넣지 않는다.
-    known = grid.distances[level + 1].values
-    distance(cell, d) = get(() -> wall_distance(simulation.region, face_center(levels, cell, d), WALL_REACH_CELLS * levels.h),
-                            known, CartesianIndex(Tuple(cell)..., d))
-    return (grid=levels, distance=distance,
-            has_velocity=(cell, d) -> (f = velocity_index(cell, d); 0 < f <= length(grid.faces) && grid.aperture[f] > 0),
-            has_pressure=cell -> (c = pressure_index(cell); 0 < c <= length(grid.cells) && grid.active_cells[c]), velocity_index=velocity_index, pressure_index=pressure_index)
+struct LevelLookup{S <: InternalOctreeSimulation}
+    simulation::S
+    level::Int
+    grid::StaggeredGrid
+end
+
+velocity_index(lookup::LevelLookup, cell, d::Integer) = get(lookup.simulation.grid.velocity_numbers, (lookup.level, cell, d), 0)
+pressure_index(lookup::LevelLookup, cell) = get(lookup.simulation.grid.pressure_numbers, (lookup.level, cell), 0)
+
+function has_velocity(lookup::LevelLookup, cell, d::Integer)
+    grid = lookup.simulation.grid
+    number = velocity_index(lookup, cell, d)
+    return 0 < number <= length(grid.faces) && grid.aperture[number] > 0
+end
+
+function has_pressure(lookup::LevelLookup, cell)
+    grid = lookup.simulation.grid
+    number = pressure_index(lookup, cell)
+    return 0 < number <= length(grid.cells) && grid.active_cells[number]
+end
+
+# 조각을 여러 스레드가 나눠 만드므로, 기억한 거리는 읽기만 하고 새로 넣지 않는다.
+function patch_distance(lookup::LevelLookup, cell, d::Integer)
+    known = lookup.simulation.grid.distances[lookup.level + 1].values
+    return get(known, CartesianIndex(Tuple(cell)..., d)) do
+        wall_distance(lookup.simulation.region, face_center(lookup.grid, cell, d), WALL_REACH_CELLS * lookup.grid.h)
+    end
 end
 
 """

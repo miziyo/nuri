@@ -21,7 +21,7 @@ Y보다 30° 늦음), `:delta11` (권선 k가 상 k → 앞 상, 30° 빠름). �
 
     T → 1차 변환기 (n₁) → m_k → 2차 변환기 (n₂) → l_k → R = n₁²/L_m → e_k → 맴돌이 G = n₁²/R_m → 아래 요크 (기준)
     누설: R_l1 = n₁²/L_p (m_k–T, 1차 변환기와 병렬), R_l2 = n₂²/L_s (l_k–m_k, 2차와 병렬)
-    영상: T → 기준 R_0 = (1/3) n₁²/(L_0 − L_p) (3다리), R_0 = n₁²/L_m (5다리)
+    영상: T → 기준 R_0 = (1/3) n₁²/(L_0 − L_p) (3다리), R_0 = n₁²/L_m (5다리, R_m이 있으면 맴돌이 고리가 직렬로 더 있음)
 
 Exclude인 항목은 빠진다: 누설이 없으면 R_l 가지가 없고, L_m이 없으면 R = 0 (5다리는 R_0 = 0), R_m이 없으면 맴돌이 고리가 없다.
 L_m, L_p, L_s, R_m은 1차 (L_s는 2차) 기준값이다. 권선 저항 r Z_b는 권선과 직렬이다.
@@ -183,7 +183,15 @@ function composite_parts(transformer::TwoWindingTransformerThreePhase)
     else
         zero_reluctance = limb_reluctance
     end
-    push!(parts, ("zero_sequence", FundamentalReluctance(; reluctance_1_H=zero_reluctance), ("T", "core")))
+    # 5다리 철심은 귀환 다리에도 같은 맴돌이 고리가 직렬로 있다 (PC Simscape 비교로 확인).
+    return_eddy = transformer.core === :five_limb && transformer.magnetizing_resistance
+    zero_bottom = return_eddy ? "e0" : "core"
+    push!(parts, ("zero_sequence", FundamentalReluctance(; reluctance_1_H=zero_reluctance), ("T", zero_bottom)))
+    if return_eddy
+        conductance_S = turns1^2 / (transformer.magnetizing_resistance_pu * base1)
+        push!(parts, ("eddy_return", EddyCurrent(; conductance_S=conductance_S, series_reluctance_1_H=0,
+            parallel_permeance_H=0), ("e0", "core")))
+    end
     push!(parts, ("core_reference", EECoreReference(), ("core",)))
     if :wye_grounded in (transformer.winding1, transformer.winding2)
         push!(parts, ("earth", ElectricalReference(), ("earth",)))
