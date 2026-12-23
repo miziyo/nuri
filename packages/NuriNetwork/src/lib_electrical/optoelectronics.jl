@@ -6,6 +6,12 @@ const EE_BOLTZMANN_J_K = 1.3806503e-23
 
 ee_thermal_voltage_V(temperature_K) = EE_BOLTZMANN_J_K * temperature_K / EE_ELEMENTARY_CHARGE_C
 
+# SPICE 소자 (SPICE Diode, BJT, JFET, MOS)는 옛 SPICE 상수를 쓴다 (Simscape, PC 측정 docs/problems/171 10번).
+const EE_SPICE_CHARGE_C = 1.6021918e-19
+const EE_SPICE_BOLTZMANN_J_K = 1.3806226e-23
+
+ee_spice_thermal_voltage_V(temperature_K) = EE_SPICE_BOLTZMANN_J_K * temperature_K / EE_SPICE_CHARGE_C
+
 """
     ee_junction_exponential(x)
 
@@ -31,7 +37,7 @@ end
 포트 (+ 양극, − 음극)인 지수 다이오드다. 내부 미지수는 접합 전압 v_j [V]다.
 i = I_S (exp(v_j/(N U_T)) − 1) − I_p,  e₊ − e₋ = v_j + R_S i,  U_T = k T_m/q.
 
-- `:led` (Light-Emitting Diode): I_p = 0. 출력은 광 출력 W = k_W i [W]다.
+- `:led` (Light-Emitting Diode): I_p = 0. 출력은 광 출력 W = k_W max(i, 0) [W]다 (Simscape처럼 음수가 되지 않는다).
 - `:photodiode` (Photodiode): 입력은 입사 광속 밀도 Φ [W/m²]이고 광전류 I_p = S Φ [A]다.
 
 접합 용량은 0으로 둔다 (Simscape 기본값은 고정 용량 20 pF·60 pF다). 온도 의존성은 "None"이다.
@@ -69,21 +75,27 @@ end
 """
     LightEmittingDiode(; parameterization=:iv_points, currents_A=(0.0017, 0.003), voltages_V=(0.9, 1.05),
                        saturation_current_A=5e-5, emission_coefficient=10, series_resistance_Ohm=0.1,
-                       measurement_temperature_K=298.15, optical_power_W_A=0.005)
+                       measurement_temperature_K=298.15, optical_power_W_A=0.005, iv_points_at_terminals=true)
 
 Light-Emitting Diode다. `:iv_points`이면 두 점 (I₁, V₁), (I₂, V₂)에서
 N = ((V₁ − V₂)/U_T)/(ln I₁ − ln I₂), I_S = (I₁/(exp(V₁/(N U_T)) − 1) + I₂/(exp(V₂/(N U_T)) − 1))/2다.
+`iv_points_at_terminals = true` (기본, Simscape)이면 V는 단자 전압이라 먼저 직렬 저항의 강하를 뺀다 (V − I R_S).
+`false`면 V를 접합 전압으로 본다 (예전 Nuri). 근거는 PC 측정 docs/problems/171 11번이다.
 `:is_n`이면 I_S와 N을 그대로 쓴다.
 """
 function LightEmittingDiode(; parameterization=:iv_points, currents_A=(0.0017, 0.003), voltages_V=(0.9, 1.05),
                             saturation_current_A=5e-5, emission_coefficient=10, series_resistance_Ohm=0.1,
-                            measurement_temperature_K=298.15, optical_power_W_A=0.005)
+                            measurement_temperature_K=298.15, optical_power_W_A=0.005, iv_points_at_terminals=true)
     if parameterization === :iv_points
         thermal_voltage_V = ee_thermal_voltage_V(measurement_temperature_K)
         first_current_A, second_current_A = currents_A
         first_voltage_V, second_voltage_V = voltages_V
         if first_current_A <= 0 || second_current_A <= first_current_A || second_voltage_V <= first_voltage_V
             throw(ArgumentError("currents_A and voltages_V must be positive and increasing"))
+        end
+        if iv_points_at_terminals
+            first_voltage_V -= first_current_A * series_resistance_Ohm
+            second_voltage_V -= second_current_A * series_resistance_Ohm
         end
         emission_coefficient = ((first_voltage_V - second_voltage_V) / thermal_voltage_V) /
             (log(first_current_A) - log(second_current_A))
@@ -102,15 +114,16 @@ end
     Photodiode(; sensitivity_parameterization=:measured, measured_current_A=25e-6, flux_density_W_m2=5,
                sensitivity_m2_A_W=5e-6, diode_parameterization=:forward_point, forward_current_A=0.1,
                forward_voltage_V=1.3, dark_current_A=5e-9, emission_coefficient=3, series_resistance_Ohm=0.1,
-               measurement_temperature_K=298.15)
+               measurement_temperature_K=298.15, iv_points_at_terminals=true)
 
 Photodiode다. `:measured`이면 S = I_m/Φ_m이다. `:forward_point`이면 N = V₁/(U_T ln(I₁/I_S + 1))이다
-(I_S는 암전류). `:is_n`이면 N을 그대로 쓴다.
+(I_S는 암전류). `iv_points_at_terminals = true` (기본, Simscape)이면 V₁은 단자 전압이라 V₁ − I₁ R_S를 쓴다
+(docs/problems/171 12번). `:is_n`이면 N을 그대로 쓴다.
 """
 function Photodiode(; sensitivity_parameterization=:measured, measured_current_A=25e-6, flux_density_W_m2=5,
                     sensitivity_m2_A_W=5e-6, diode_parameterization=:forward_point, forward_current_A=0.1,
                     forward_voltage_V=1.3, dark_current_A=5e-9, emission_coefficient=3, series_resistance_Ohm=0.1,
-                    measurement_temperature_K=298.15)
+                    measurement_temperature_K=298.15, iv_points_at_terminals=true)
     if sensitivity_parameterization === :measured
         measured_current_A = ee_nonnegative_parameter(measured_current_A, :measured_current_A)
         flux_density_W_m2 = positive_electrical_parameter(flux_density_W_m2, :flux_density_W_m2)
@@ -123,6 +136,9 @@ function Photodiode(; sensitivity_parameterization=:measured, measured_current_A
         forward_current_A = positive_electrical_parameter(forward_current_A, :forward_current_A)
         forward_voltage_V = positive_electrical_parameter(forward_voltage_V, :forward_voltage_V)
         thermal_voltage_V = ee_thermal_voltage_V(measurement_temperature_K)
+        if iv_points_at_terminals
+            forward_voltage_V -= forward_current_A * series_resistance_Ohm
+        end
         emission_coefficient = forward_voltage_V / (thermal_voltage_V * log(forward_current_A / dark_current_A + 1))
     elseif diode_parameterization !== :is_n
         throw(ArgumentError("diode_parameterization must be :forward_point or :is_n"))
@@ -175,7 +191,7 @@ end
 @inline function component_outputs!(y, component::JunctionDiode, view, point, mode)
     if component.kind === :led
         current_A, _ = junction_current_A(component, internal(point, view, 1), 0.0)
-        y[view.outputs[1]] = component.optical_power_W_A * current_A
+        y[view.outputs[1]] = component.optical_power_W_A * max(current_A, 0.0)
     end
     return nothing
 end
@@ -213,11 +229,13 @@ const EE_PRESSURE_PORT_DOMAINS = Dict(:gas => Gas, :thermal_liquid => ThermalLiq
 """
     PressureTransducer(; fluid=:gas, pressure_range_Pa=1e6, operation_mode=:absolute, reference_pressure_Pa=101325,
                        atmospheric_pressure_Pa=101325, full_scale_V=5, output_resistance_Ohm=200, dynamics=false,
-                       bandwidth_Hz=5000, initial_pressure_Pa=101325)
+                       bandwidth_Hz=5000, initial_pressure_Pa=101325, clamp_before_filter=true)
 
 포트 (A, +, −)이다. A는 `fluid` 분야의 압력 절점 p_A [Pa]다 (유량은 0이다).
 측정 압력 p_m은 `:absolute`이면 p_A, `:gauge`이면 p_A − p_atm, `:sealed_gauge`이면 p_A − p_ref다.
-`dynamics = true`이면 상태 p_f로 dp_f/dt = 2π f_b (p_m − p_f)를 두고 p_f를 쓴다 (시작값 initial_pressure_Pa).
+`dynamics = true`이면 상태 p_f로 dp_f/dt = 2π f_b (max(p_m, 0) − p_f)를 두고 p_f를 쓴다 (시작값 initial_pressure_Pa).
+Simscape처럼 음의 압력을 필터 앞에서 0으로 자른다 (PC 측정 docs/problems/171 13번).
+`clamp_before_filter=false`면 예전 Nuri처럼 p_m을 그대로 필터에 넣고 뒤에서만 자른다.
 출력 전압 V = V_fs clamp(p/p_range, 0, 1)이고 전기 식은 e₊ − e₋ = V + R_out i다 (i는 + 포트로 들어가는 전류).
 """
 struct PressureTransducer <: Component
@@ -229,11 +247,12 @@ struct PressureTransducer <: Component
     dynamics::Bool
     bandwidth_Hz::Float64
     initial_pressure_Pa::Float64
+    clamp_before_filter::Bool
 
     function PressureTransducer(; fluid=:gas, pressure_range_Pa=1e6, operation_mode=:absolute,
                                 reference_pressure_Pa=101325, atmospheric_pressure_Pa=101325, full_scale_V=5,
                                 output_resistance_Ohm=200, dynamics=false, bandwidth_Hz=5000,
-                                initial_pressure_Pa=101325)
+                                initial_pressure_Pa=101325, clamp_before_filter=true)
         if !haskey(EE_PRESSURE_PORT_DOMAINS, fluid)
             throw(ArgumentError("fluid must be :gas, :thermal_liquid, :moist_air, :two_phase or :isothermal_liquid"))
         end
@@ -252,7 +271,7 @@ struct PressureTransducer <: Component
         bandwidth_Hz = positive_electrical_parameter(bandwidth_Hz, :bandwidth_Hz)
         initial_pressure_Pa = finite_electrical_parameter(initial_pressure_Pa, :initial_pressure_Pa)
         return new(fluid, pressure_range_Pa, offset_Pa, full_scale_V, output_resistance_Ohm, Bool(dynamics),
-            bandwidth_Hz, initial_pressure_Pa)
+            bandwidth_Hz, initial_pressure_Pa, Bool(clamp_before_filter))
     end
 end
 
@@ -303,6 +322,9 @@ end
 @inline function state_derivatives!(dx, component::PressureTransducer, view, point, mode)
     if component.dynamics
         measured_Pa = across(point, view, 1) - component.offset_Pa
+        if component.clamp_before_filter
+            measured_Pa = max(measured_Pa, 0.0)
+        end
         filtered_Pa = state(point, view, 1)
         dx[view.states[1]] = 2pi * component.bandwidth_Hz * (measured_Pa - filtered_Pa)
     end

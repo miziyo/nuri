@@ -15,6 +15,7 @@ end
 @testset "NuriSolid3D" begin
     @testset "Q2 형상 함수" begin
         values, gradients = q2_shape(0.3, -0.7, 0.45, 0.2)
+        @test collect(NuriSolid3D.q2_values((0.3, -0.7, 0.45))) ≈ values atol = 1e-15
         @test sum(values) ≈ 1.0 atol = 1e-14
         @test maximum(abs, sum(gradients; dims=1)) < 1e-12
         # 절점에서 크로네커 성질: N_a(ξ_b) = δ_ab.
@@ -207,7 +208,38 @@ end
         @test skipped.buckling === nothing
         @test isempty(filter(decision -> decision.name == "analysis.buckling_load_factor", skipped.decisions.decisions))
         @test_throws ArgumentError solve_static(compressed; buckling_check="maybe")
-        @test_throws ArgumentError linear_buckling(linear_solution; mode_count=20)
+        @test_throws ArgumentError linear_buckling(linear_solution; mode_count=0)
+        # 범위를 정하면 그 안의 λ만 찾는다.
+        @test isempty(linear_buckling(linear_solution; max_load_factor=1.9).load_factors)
+        @test length(linear_buckling(linear_solution; mode_count=5, max_load_factor=3.0).load_factors) == 2
+        @test occursin("1.9배", buckling_reason(linear_buckling(linear_solution; max_load_factor=1.9))[2])
+    end
+
+    @testset "좌굴: 첫 블록에 음의 모드만 있어도 양의 모드를 찾는다" begin
+        first_block = Matrix(qr(NuriSolid3D.sine_vectors(16, 1:8)).Q)
+        load_matrix = sparse(Symmetric(2.0 * I(16) - 3.0 * first_block * transpose(first_block)))
+        rows, columns, _ = findnz(load_matrix)
+        stiffness = SparseMatrixCSC(16, 16, load_matrix.colptr, rows, Float64.(rows .== columns))
+        for negligible in (0.0, 1.0)
+            pairs = NuriSolid3D.largest_positive_eigenpairs(MultifrontalLDLT(), stiffness, load_matrix, 2;
+                                                            negligible=negligible, tolerance=1e-6, max_iterations=20)
+            @test pairs.values ≈ [2.0, 2.0]
+        end
+    end
+
+    @testset "좌굴: 잘린 요소의 빈 자리에 가짜 모드가 없다" begin
+        # 요소 경계와 어긋난 둥근 기둥. P = P_cr / 2이면 λ = 2이고, 셋째 모드는 약 9배인 18이다.
+        column = Cylinder((0.0, 0.0, 0.5), (0.0, 0.0, 1.0), 0.025, 1.0)
+        mesh = solid_mesh(column, 0.03; origin=(-0.0371, -0.0313, 0.0))
+        E = 1e9
+        force_n = pi^2 * E * (pi * 0.025^4 / 4) / 4 / 2
+        end_face(value) = face_quadrature(mesh, FaceSelector(3, value))
+        problem = SolidProblem(mesh, LinearElastic(E, 0.3); supports=[FixedSupport(end_face(0.0), [1, 2, 3], (0.0, 0.0, 0.0))],
+                               loads=[surface_load_from_force(end_face(1.0), (0.0, 0.0, -force_n))])
+        factors = linear_buckling(solve_linear(problem)[1]; mode_count=3).load_factors
+        @test factors[1] ≈ 2.0 rtol = 5e-3
+        @test factors[2] ≈ 2.0 rtol = 5e-3
+        @test factors[3] ≈ 18.0 rtol = 0.02
     end
 
     # 외팔보 0.2 × 0.05 × 0.05 m (끝 하중), 끝 근처의 옆 탭 (돌기)과 가로 구멍 (구멍).

@@ -64,7 +64,7 @@ function matrices(name)
         N = 2
     end
     EI = E * w * d^3 / 12
-    m = name == "B1" ? 1.855^4 * EI / ((2pi * 391)^2 * L^3) : 1.6e-3
+    m = name == "B1" ? 1.875^4 * EI / ((2pi * 391)^2 * L^3) : 1.6e-3
     l = L / N
     n = 2 * (N + 1)
     K = zeros(n, n)

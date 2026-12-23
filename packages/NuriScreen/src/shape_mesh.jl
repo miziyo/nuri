@@ -25,12 +25,14 @@ function shape_mesh(project::Project, input)
     return record("path" => shown, "shapes" => [stored_mesh(project, name, table) for (name, table) in tables])
 end
 
-# CAD 모델 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았으면 형상이 없다.
+# CAD 모델 파일은 옆에 만든 STEP으로 보인다. 아직 만들지 않았거나 입체가 없는 모델이면 형상이 없다.
 function model_mesh(project::Project, full)
     step = splitext(NuriOperations.shown_path(project, full))[1] * ".step"
-    is_built = isfile(NuriOperations.project_path(project, step))
+    # 스케치만 있는 모델 옆에 앞의 STEP이 남아 있어도 보이지 않는다.
+    is_built = isfile(NuriOperations.project_path(project, step)) && NuriOperations.makes_shape(file_text(full))
     shapes = is_built ? [stored_mesh(project, "", Dict{String, Any}("step" => step))] : JsonRecord[]
-    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step, "shapes" => shapes)
+    return record("path" => NuriOperations.shown_path(project, full), "is_model" => true, "step" => step,
+                  "imports" => NuriOperations.imported_paths(project, file_text(full)), "shapes" => shapes)
 end
 
 function stored_mesh(project::Project, name, table)

@@ -2,12 +2,15 @@
 
 """
     Relay(; contact=:spst, coil_resistance_Ohm=100, coil_inductance_H=1e-3, pull_in_current_A=0.05,
-          drop_out_current_A=0.02, closed_resistance_Ohm=0.01, open_conductance_S=1e-8, initial_current_A=0)
+          drop_out_current_A=0.02, closed_resistance_Ohm=0.01, open_conductance_S=1e-8, initial_current_A=0,
+          signed_coil_current=true)
 
 포트는 (코일+, 코일−, 접점…)이다. 접점은 `:spst`이면 (a, b), `:spdt`이면 (공통, 상시 열림, 상시 닫힘)이다.
 코일은 R_c i + L_c di/dt = v_coil이고 상태는 코일 전류 i [A]다.
-열린 모드 0에서 |i| ≥ I_pull이면 모드 1 (끌림), 모드 1에서 |i| ≤ I_drop이면 모드 0이다 (I_drop < I_pull).
-모드 1에서 a–b (또는 공통–상시 열림)가, 모드 0에서 공통–상시 닫힘이 닫힌다. 감시 함수는 |i| − I_pull, |i| − I_drop이다.
+열린 모드 0에서 i ≥ I_pull이면 모드 1 (끌림), 모드 1에서 i ≤ I_drop이면 모드 0이다 (I_drop < I_pull).
+Simscape처럼 코일 전류의 부호를 본다 (PC 측정 docs/problems/173 5번): 교류 코일은 음의 반주기에 떨어진다.
+`signed_coil_current=false`면 예전처럼 |i|를 쓴다. 모드 1에서 a–b (또는 공통–상시 열림)가, 모드 0에서 공통–상시 닫힘이
+닫힌다. 감시 함수는 i − I_pull, i − I_drop이다.
 """
 struct Relay <: Component
     contact::Symbol
@@ -18,9 +21,11 @@ struct Relay <: Component
     closed_resistance_Ohm::Float64
     open_conductance_S::Float64
     initial_current_A::Float64
+    signed_coil_current::Bool
 
     function Relay(; contact=:spst, coil_resistance_Ohm=100, coil_inductance_H=1e-3, pull_in_current_A=0.05,
-                   drop_out_current_A=0.02, closed_resistance_Ohm=0.01, open_conductance_S=1e-8, initial_current_A=0)
+                   drop_out_current_A=0.02, closed_resistance_Ohm=0.01, open_conductance_S=1e-8, initial_current_A=0,
+                   signed_coil_current=true)
         if contact !== :spst && contact !== :spdt
             throw(ArgumentError("contact must be :spst or :spdt"))
         end
@@ -35,7 +40,7 @@ struct Relay <: Component
         open_conductance_S = positive_electrical_parameter(open_conductance_S, :open_conductance_S)
         initial_current_A = finite_electrical_parameter(initial_current_A, :initial_current_A)
         return new(contact, coil_resistance_Ohm, coil_inductance_H, pull_in_current_A, drop_out_current_A,
-            closed_resistance_Ohm, open_conductance_S, initial_current_A)
+            closed_resistance_Ohm, open_conductance_S, initial_current_A, Bool(signed_coil_current))
     end
 end
 
@@ -44,10 +49,14 @@ component_states(::Relay) = 1
 component_guards(::Relay) = 2
 guard_directions(::Relay) = (0, 0)
 initial_states(component::Relay) = [component.initial_current_A]
-initial_mode(component::Relay) = abs(component.initial_current_A) >= component.pull_in_current_A ? 1 : 0
+# 끌림·떨어짐을 판단하는 코일 전류 (Simscape는 부호 그대로, 예전 방식은 절댓값).
+@inline relay_coil_measure(component::Relay, current_A) = component.signed_coil_current ? current_A : abs(current_A)
+
+initial_mode(component::Relay) =
+    relay_coil_measure(component, component.initial_current_A) >= component.pull_in_current_A ? 1 : 0
 
 function settled_mode(component::Relay, view, point, mode)
-    coil_current_A = abs(state(point, view, 1))
+    coil_current_A = relay_coil_measure(component, state(point, view, 1))
     if mode == 0
         return coil_current_A >= component.pull_in_current_A ? 1 : 0
     end
@@ -55,7 +64,7 @@ function settled_mode(component::Relay, view, point, mode)
 end
 
 @inline function guards!(values, component::Relay, view, point, mode)
-    coil_current_A = abs(state(point, view, 1))
+    coil_current_A = relay_coil_measure(component, state(point, view, 1))
     values[view.guards[1]] = coil_current_A - component.pull_in_current_A
     values[view.guards[2]] = coil_current_A - component.drop_out_current_A
     return nothing

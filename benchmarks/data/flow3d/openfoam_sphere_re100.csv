@@ -1,3 +1,3 @@
-# OpenFOAM 2412 simpleFoam + snappyHexMesh, sphere D=1 Re=100, domain x[-4,12] y,z[-4,4] slip sides, 285643 cells, surface h=D/32, linearUpwind; iterations 520
+# OpenFOAM 1912 (Ubuntu 24.04) simpleFoam + snappyHexMesh, sphere D=1 Re=100, domain x[-4,12] y,z[-4,4] slip sides, 285643 cells, surface h=D/32, linearUpwind; iterations 392
 quantity,value
-drag_coefficient,1.1022705
+drag_coefficient,1.1002938

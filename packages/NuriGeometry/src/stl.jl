@@ -1,16 +1,18 @@
 # STL 삼각형 표면을 읽어 부호 거리 도형으로 쓴다.
-# 거리는 가장 가까운 삼각형까지의 거리, 부호는 일반화 감김수로 정한다. 둘 다 상자 트리로 빨리 구한다.
+# 거리는 가장 가까운 삼각형까지의 거리다. 부호는 가장 가까운 점의 법선으로 정한다. 표면이 닫히지 않았거나 겹치면 일반화 감김수로 정한다.
 
 """
     TriangleMesh(vertices, triangles)
 
 닫힌 삼각형 표면. `vertices`는 꼭짓점 좌표 (m), `triangles`는 꼭짓점 번호 세 개의 목록이다.
+`normals`는 안팎을 정하는 법선이다. 틈이 있거나 스스로 겹친 표면이면 `nothing`이다.
 """
 struct TriangleMesh <: Shape
     vertices::Vector{Point3}
     triangles::Vector{NTuple{3, Int}}
     box::BoundingBox
     tree::TriangleTree
+    normals::Union{Nothing, SurfaceNormals}
     function TriangleMesh(vertices::Vector{Point3}, triangles::Vector{NTuple{3, Int}})
         if isempty(triangles)
             throw(ArgumentError("triangle mesh needs at least one triangle"))
@@ -28,7 +30,12 @@ struct TriangleMesh <: Shape
             lo = min.(lo, vertex)
             hi = max.(hi, vertex)
         end
-        return new(vertices, triangles, BoundingBox(lo, hi), TriangleTree(vertices, triangles))
+        tree = TriangleTree(vertices, triangles)
+        normals = surface_normals(vertices, triangles)
+        if normals !== nothing && !encloses_once(tree, vertices, triangles, normals)
+            normals = nothing
+        end
+        return new(vertices, triangles, BoundingBox(lo, hi), tree, normals)
     end
 end
 
@@ -131,45 +138,48 @@ end
 
 삼각형 abc 위에서 x에 가장 가까운 점. 무게중심 영역 판정 (Ericson, Real-Time Collision Detection 5.1.5).
 """
-function closest_point_on_triangle(x::Point3, a::Point3, b::Point3, c::Point3)
+closest_point_on_triangle(x::Point3, a::Point3, b::Point3, c::Point3) = closest_feature_on_triangle(x, a, b, c)[1]
+
+# 가장 가까운 점과 그 자리의 번호: 0은 안쪽, 1~3은 꼭짓점 a, b, c, 4~6은 모서리 ab, bc, ca
+function closest_feature_on_triangle(x::Point3, a::Point3, b::Point3, c::Point3)
     ab = sub3(b, a)
     ac = sub3(c, a)
     ax = sub3(x, a)
     d1 = dot3(ab, ax)
     d2 = dot3(ac, ax)
     if d1 <= 0 && d2 <= 0
-        return a
+        return a, 1
     end
     bx = sub3(x, b)
     d3 = dot3(ab, bx)
     d4 = dot3(ac, bx)
     if d3 >= 0 && d4 <= d3
-        return b
+        return b, 2
     end
     edge_ab = d1 * d4 - d3 * d2
     if edge_ab <= 0 && d1 >= 0 && d3 <= 0
-        return add3(a, scale3(ab, d1 / (d1 - d3)))
+        return add3(a, scale3(ab, d1 / (d1 - d3))), 4
     end
     cx = sub3(x, c)
     d5 = dot3(ab, cx)
     d6 = dot3(ac, cx)
     if d6 >= 0 && d5 <= d6
-        return c
+        return c, 3
     end
     edge_ac = d5 * d2 - d1 * d6
     if edge_ac <= 0 && d2 >= 0 && d6 <= 0
-        return add3(a, scale3(ac, d2 / (d2 - d6)))
+        return add3(a, scale3(ac, d2 / (d2 - d6))), 6
     end
     edge_bc = d3 * d6 - d5 * d4
     if edge_bc <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0
         weight = (d4 - d3) / ((d4 - d3) + (d5 - d6))
-        return add3(b, scale3(sub3(c, b), weight))
+        return add3(b, scale3(sub3(c, b), weight)), 5
     end
     # 삼각형 안쪽 영역
     denominator = 1 / (edge_bc + edge_ac + edge_ab)
     weight_b = edge_ac * denominator
     weight_c = edge_ab * denominator
-    return add3(a, add3(scale3(ab, weight_b), scale3(ac, weight_c)))
+    return add3(a, add3(scale3(ab, weight_b), scale3(ac, weight_c))), 0
 end
 
 """
@@ -200,16 +210,23 @@ fast_winding_number(mesh::TriangleMesh, x) = solid_angle_of_node(mesh.tree, mesh
     signed_distance(mesh::TriangleMesh, x)
 
 φ(x) = ±min_t |x − p_t(x)|. p_t는 삼각형 t 위의 가장 가까운 점이다.
-감김수가 1/2보다 크면 안 (음수)이다. 상자 트리로 가까운 삼각형만 본다 (평균 O(log 삼각형 수)).
+가장 가까운 점의 법선 n과 (x − p)·n < 0이면 안 (음수)이다. 모서리와 꼭짓점에서는 둘레 삼각형의 법선을 더해 쓴다
+(`SurfaceNormals`). 닫히지 않았거나 겹친 표면에서는 감김수가 1/2보다 크면 안이다.
+상자 트리로 가까운 삼각형만 본다 (평균 O(log 삼각형 수)).
 """
 function signed_distance(mesh::TriangleMesh, x)
     point = point3(x)
-    _, _, closest_squared = closest_triangle(mesh.tree, mesh.vertices, mesh.triangles, point)
+    number, closest, closest_squared = closest_triangle(mesh.tree, mesh.vertices, mesh.triangles, point)
     distance = sqrt(closest_squared)
-    if fast_winding_number(mesh, point) > 0.5
-        return -distance
+    normals = mesh.normals
+    if normals === nothing
+        is_inside = fast_winding_number(mesh, point) > 0.5
+    else
+        a, b, c = mesh.triangles[number]
+        feature = closest_feature_on_triangle(point, mesh.vertices[a], mesh.vertices[b], mesh.vertices[c])[2]
+        is_inside = dot3(sub3(point, closest), normal_at_closest(normals, mesh.triangles, number, feature)) < 0
     end
-    return distance
+    return is_inside ? -distance : distance
 end
 
 """

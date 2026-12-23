@@ -12,9 +12,9 @@ include("turbomachinery_gas_fixtures.jl")
 using .TurbomachineryGasFixtures
 
 # 상대 오차 한계. 측정 최대 (괄호)를 올림했다.
-# 압축기: 효율 지도의 X에 PC 탐침으로 맞춘 유량 어긋남 κ = 0.00974를 쓴다 (κ 없이는 T_B 1.4e-2, 토크 2.7e-2).
+# 압축기: 지도 거듭제곱 P(Ñ, n)과 효율 X는 2P 압축기 PC 탐침 (PR 256)의 정확한 꼴이다 (예전 맞춘 κ 꼴은 π 6.0e-4).
 # π는 속도선 Ñ_e = √(Ñ² + 0.01²)로 6.0e-4 (34 kg/s 초크 근처).
-const COMPRESSOR_LIMITS = (pressure_ratio=1e-3, temperature=5e-4, torque=6e-4)     # (6.0e-4, 2.6e-4, 4.4e-4)
+const COMPRESSOR_LIMITS = (pressure_ratio=1e-10, temperature=1e-12, torque=1e-13)  # (2.2e-11, 1.4e-13, 2.5e-14)
 # 터빈·팬·용적형은 PC 탐침으로 찾은 식이 Simscape와 반올림 수준으로 같다. 측정의 약 4배로 둔다.
 const TURBINE_LIMITS = (mass_flow=2e-14, torque=1e-11)                             # (5.0e-15, 2.2e-12)
 const FAN_LIMITS = (pressure_rise=3e-11, temperature=1e-14, torque=3e-12)          # (5.2e-12, 2.2e-15, 6.1e-13)

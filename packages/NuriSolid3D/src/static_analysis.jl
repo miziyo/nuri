@@ -38,7 +38,8 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    - `"auto"`: η > `tolerance`이면 켠다. 고른 값과 이유를 `analysis.geometric_nonlinearity`로 기록한다.
    - `"off"`: 선형 해를 쓴다. η > `tolerance`이면 켜기를 추천 (`:suggest`)으로 기록한다.
    - `"on"`: 큰 변형으로 푼다.
-4. `buckling_check`가 `"auto"` 또는 `"on"`이면 선형 좌굴 하중 계수 λ₁을 구해 `analysis.buckling_load_factor`로 기록한다
+4. `buckling_check`가 `"auto"` 또는 `"on"`이면 선형 좌굴 하중 계수 λ₁을 구해 `analysis.buckling_load_factor`로 기록한다.
+   $(BUCKLING_SEARCH_LIMIT)보다 크면 값을 구하지 않고 `Inf`로 적는다
    (`buckling_reason`: λ₁ < 10이면 경고). 큰 변형 판단은 완전한 형상의 평형만 보므로, 좌굴 하중 아래에서
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
 """
@@ -79,7 +80,7 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
         ("on", "압축이 있으면 좌굴할 수 있으므로 좌굴 하중 계수를 계산함")
     end
     if check == "on"
-        buckling = linear_buckling(linear_solution; solver=solver)
+        buckling = linear_buckling(linear_solution; max_load_factor=BUCKLING_SEARCH_LIMIT, solver=solver)
         warning, reason = buckling_reason(buckling)
         factor = isempty(buckling.load_factors) ? Inf : buckling.load_factors[1]
         push!(log, NuriCore.SettingDecision("analysis.buckling_load_factor", factor, :auto,

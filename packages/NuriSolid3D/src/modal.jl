@@ -31,21 +31,33 @@ const RIGID_MODE_RATIO = 1e-7
 const EIGEN_SHIFT_RATIO = 1e-4
 
 """
-    element_mass(rule, full_rule, density_kg_m3, fictitious_weight) -> Matrix{Float64}
+    shape_integral(integral_over, problem, full_rules, position) -> Matrix{Float64}
 
-요소의 질량 행렬 (한 성분, 27 × 27) M_ab = ρ ∫_{Ω ∩ K} N_a N_b dV.
-잘린 요소의 적분점은 형상 밖에 α를 곱한 (1 − α) ∫_{Ω ∩ K} + α ∫_K이므로, 요소 전체의 적분 (`full_rule`)으로 형상 밖을 뺀다:
+형상 안의 적분 ∫_{Ω ∩ K} g dV. `integral_over(rule)`은 적분점 목록에서 Σ_q w_q g(ξ_q)를 구하는 함수다.
+잘린 요소의 적분점은 형상 밖에 α를 곱한 (1 − α) ∫_{Ω ∩ K} + α ∫_K이므로, 요소 전체의 적분 (`full_rules`)으로 형상 밖을 뺀다:
 
-    ∫_{Ω ∩ K} N_a N_b dV = (∫_rule N_a N_b − α ∫_K N_a N_b) / (1 − α).
+    ∫_{Ω ∩ K} g dV = (∫_rule g dV − α ∫_K g dV) / (1 − α).
 
-형상 밖에 질량을 남기면 그곳만 흔들리는 가짜 모드가 생길 수 있다. 안 요소는 `full_rule`에 `nothing`을 준다.
+형상 밖에 질량을 남기면 그곳만 흔들리는 가짜 모드가 생길 수 있다.
 """
-function element_mass(rule::ElementQuadrature, full_rule::Union{Nothing, ElementQuadrature}, density_kg_m3::Real, fictitious_weight::Real)
-    integral = shape_product_integral(rule)
-    if full_rule !== nothing
-        integral = (integral .- fictitious_weight .* shape_product_integral(full_rule)) ./ (1 - fictitious_weight)
+function shape_integral(integral_over, problem::SolidProblem, full_rules, position::Integer)
+    mesh = problem.mesh
+    element = mesh.active_elements[position]
+    integral = integral_over(problem.rules[position])
+    if mesh.state[element] == :inside
+        return integral
     end
-    return density_kg_m3 .* integral
+    alpha = problem.fictitious_weight
+    return (integral .- alpha .* integral_over(full_rules[mesh.elements[element].level])) ./ (1 - alpha)
+end
+
+# 크기 (수준)마다 요소 전체의 적분점
+function full_element_rules(mesh::SolidMesh)
+    rules = Dict{Int, ElementQuadrature}()
+    for element in mesh.active_elements
+        get!(() -> add_gauss_box!(ElementQuadrature(), mesh, element), rules, mesh.elements[element].level)
+    end
+    return rules
 end
 
 # Σ_q w_q N_a(ξ_q) N_b(ξ_q)
@@ -63,31 +75,30 @@ assemble_mass(problem::SolidProblem) = assemble_volume_matrix(problem, problem.m
 
 # ∫_Ω c N_a N_b dV를 세 성분에 똑같이 넣은 행렬. c가 밀도면 질량, 단위 부피마다의 스프링 상수면 약한 스프링이다.
 function assemble_volume_matrix(problem::SolidProblem, coefficient::Real)
-    mesh = problem.mesh
-    element_nodes_of, couplings, free_count = free_element_nodes(mesh)
-    mass = stiffness_pattern(element_nodes_of, free_count)
-    alpha = problem.fictitious_weight
-    full_rules = Dict{Int, ElementQuadrature}()
-    for element in mesh.active_elements
-        get!(() -> add_gauss_box!(ElementQuadrature(), mesh, element), full_rules, mesh.elements[element].level)
+    full_rules = full_element_rules(problem.mesh)
+    return assemble_component_matrix(problem) do position
+        return coefficient .* shape_integral(shape_product_integral, problem, full_rules, position)
     end
-    positions = eachindex(problem.rules)
+end
+
+# 세 성분에 똑같이 들어가고 성분끼리는 섞이지 않는 행렬. `element_block(요소 위치)`는 한 성분의 요소 행렬 (27 × 27)이다.
+# 걸린 절점을 없앤 행렬이고, 자리는 `assemble_reduced`의 강성과 같다.
+function assemble_component_matrix(element_block, problem::SolidProblem)
+    element_nodes_of, couplings, free_count = free_element_nodes(problem.mesh)
+    matrix = stiffness_pattern(element_nodes_of, free_count)
     blocks = Vector{Matrix{Float64}}(undef, ASSEMBLY_BATCH)
-    for batch in Iterators.partition(positions, ASSEMBLY_BATCH)
+    for batch in Iterators.partition(eachindex(problem.rules), ASSEMBLY_BATCH)
         Threads.@threads :greedy for slot in eachindex(batch)
             position = batch[slot]
-            element = mesh.active_elements[position]
-            full_rule = mesh.state[element] == :inside ? nothing : full_rules[mesh.elements[element].level]
-            # 질량은 세 성분에 똑같이 들어가고 성분끼리는 섞이지 않는다.
-            block = kron(element_mass(problem.rules[position], full_rule, coefficient, alpha), Matrix{Float64}(I, 3, 3))
+            block = kron(element_block(position), Matrix{Float64}(I, 3, 3))
             coupling = couplings[position]
             blocks[slot] = coupling === nothing ? block : transpose(coupling) * block * coupling
         end
         for (slot, position) in enumerate(batch)
-            add_element_stiffness!(mass, element_nodes_of[position], blocks[slot])
+            add_element_stiffness!(matrix, element_nodes_of[position], blocks[slot])
         end
     end
-    return mass
+    return matrix
 end
 
 check_loaded_state(::SolidSystem, ::Nothing) = nothing
@@ -157,3 +168,14 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
 end
 
 const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness is not positive), so it has no natural frequencies; reduce the load"
+
+"""
+    mode_samplers(modal) -> Vector{SurfaceSampler}
+
+고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 부품 하나의 결과에만 쓴다.
+"""
+function mode_samplers(modal::ModalResult{SolidProblem})
+    solution_of(mode) = SolidSolution(modal.problem, modal.modes[:, mode], false, 1, 1)
+    first_sampler = SurfaceSampler(solution_of(1))
+    return [SurfaceSampler(solution_of(mode), first_sampler.position_of, first_sampler.sources) for mode in axes(modal.modes, 2)]
+end

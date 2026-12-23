@@ -168,7 +168,7 @@ async function main() {
     });
     await step('입체가 여럿이면 만들 수 없는 이유를 보인다', async () => {
       await page.click('[data-path="parts/lap_joint.step"]');
-      await conditions.getByText('입체가 여럿인 파일입니다').waitFor();
+      await conditions.getByText('입체가 여럿인 형상입니다').waitFor();
     });
     await step('휴대폰에서도 조건을 본다', async () => {
       const context = await browser.newContext(devices['iPhone 13']), phone = await context.newPage();

@@ -6,15 +6,20 @@
     "selection": {"title": "고른 면", "area": "left", "order": 4, "hidden": false, "size": 0, "x": 80, "y": 150, "width": 300, "height": 300},
     "conditions": {"title": "조건", "area": "right", "order": 1, "hidden": false, "size": 0, "x": 90, "y": 90, "width": 320, "height": 520},
     "settings": {"title": "자동 설정", "area": "right", "order": 2, "hidden": false, "size": 300, "x": 110, "y": 120, "width": 320, "height": 420},
-    "history": {"title": "고친 기록", "area": "right", "order": 3, "hidden": true, "size": 0, "x": 120, "y": 150, "width": 320, "height": 360},
+    "results": {"title": "결과", "area": "right", "order": 3, "hidden": false, "size": 0, "x": 130, "y": 90, "width": 330, "height": 520},
+    "history": {"title": "고친 기록", "area": "right", "order": 5, "hidden": true, "size": 0, "x": 120, "y": 150, "width": 320, "height": 360},
     "feature": {"title": "작업 고치기", "area": "right", "order": 4, "hidden": false, "size": 0, "x": 90, "y": 120, "width": 340, "height": 520},
+    "blocks": {"title": "블록", "area": "left", "order": 5, "hidden": false, "size": 0, "x": 40, "y": 90, "width": 300, "height": 560},
+    "simulation": {"title": "풀이", "area": "right", "order": 6, "hidden": false, "size": 300, "x": 120, "y": 130, "width": 340, "height": 420},
+    "block": {"title": "고른 블록", "area": "right", "order": 7, "hidden": false, "size": 0, "x": 100, "y": 100, "width": 340, "height": 480},
+    "graph": {"title": "그래프", "area": "bottom", "order": 1, "hidden": false, "size": 0, "x": 80, "y": 200, "width": 720, "height": 320},
     "look": {"title": "화면 바꾸기", "area": "float", "order": 1, "hidden": true, "size": 0, "x": 660, "y": 20, "width": 340, "height": 620}
   },
   "areas": {
     "left": {"size": 280},
     "right": {"size": 330},
     "top": {"size": 180},
-    "bottom": {"size": 200}
+    "bottom": {"size": 240}
   },
   "view": {"edges": true, "labels": true, "axes": true}
 }

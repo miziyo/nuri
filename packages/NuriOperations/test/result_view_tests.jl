@@ -1,0 +1,278 @@
+# 결과의 판정, 지금 케이스의 결과인지, 화면에 그릴 표면의 값.
+
+import NuriOperations: judge
+
+const PULLED_PLATE = """
+[case]
+name = "당긴 판"
+solver = "solid3d_static"
+[geometry]
+step = "plate.step"
+[material]
+name = "S355"
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+yield_strength = 355e6
+[mesh]
+element_size = 0.006
+[[fixed]]
+face = "x_min"
+[[load]]
+face = "x_max"
+pressure = -100e6
+[analysis]
+buckling_check = "off"
+"""
+
+@testset "판정" begin
+    quantity(name, value) = record("name" => name, "value" => value)
+    checked(status; change=0.0) = [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => change)]
+    stored(stress_pa, checks; more=JsonRecord[]) = Dict("quantities" => [quantity("max_von_mises", stress_pa); more], "checks" => checks)
+    params = Dict("case" => Dict("solver" => "solid3d_static"), "material" => Dict("yield_strength" => 300e6))
+    with(changes...) = merge(params, Dict(changes...))
+    good = judge(params, stored(100e6, checked("ok"; change=0.02)))
+    @test good["verdict"] == "ok" && good["required"] == 1.5
+    @test good["safety_factor"] ≈ 300 / (100 * 1.02)
+    # 응력의 오차까지 더하면 기준에 못 미친다.
+    @test judge(params, stored(199e6, checked("ok")))["verdict"] == "ok"
+    @test judge(params, stored(199e6, checked("ok"; change=0.02)))["verdict"] == "fail"
+    @test judge(with("criteria" => Dict("safety_factor" => 4)), stored(100e6, checked("ok")))["verdict"] == "fail"
+    # 응력을 확인하지 못했거나 항복 강도를 모르면 만족한다고도, 약하다고도 하지 않는다.
+    for (case, checks) in ((params, checked("unknown")), (params, checked("warning")), (params, JsonRecord[]), (with("material" => Dict()), checked("ok")))
+        @test judge(case, stored(100e6, checks))["verdict"] == "unknown"
+        @test judge(case, stored(900e6, checks))["verdict"] == "unknown"
+    end
+    @test judge(with("material" => Dict()), stored(100e6, checked("ok")))["safety_factor"] === nothing
+    # 좌굴은 응력과 따로 본다.
+    @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", 1.2)]))["verdict"] == "fail"
+    # 특징을 지우고 풀었으면 좌굴로도 판정하지 않는다.
+    simplified = [checked("ok"); record("name" => "removed_features", "status" => "unknown", "text" => "특징을 지우고 풀었습니다.")]
+    @test judge(params, stored(1e6, simplified; more=[quantity("buckling_load_factor", 1.2)]))["verdict"] == "unknown"
+    @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
+    excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
+    @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
+    @test judge(Dict("case" => Dict("solver" => "heat3d_transient")), stored(1.0, checked("ok"))) === nothing
+end
+
+@testset "온도의 판정" begin
+    checks(status) = [record("name" => "temperature_convergence", "status" => status, "text" => "이유", "highest_change_K" => 2.0)]
+    stored(status) = Dict("quantities" => [record("name" => "max_temperature", "value" => 350.0)], "checks" => checks(status))
+    params(criteria...) = Dict("case" => Dict("solver" => "heat3d_steady"), "criteria" => Dict{String, Any}(criteria...))
+    @test judge(params(), stored("ok"))["verdict"] == "unknown"
+    good = judge(params("max_temperature" => 360.0), stored("ok"))
+    @test good["verdict"] == "ok" && good["margin_K"] ≈ 8.0
+    # 온도의 오차를 더하면 넘는다.
+    @test judge(params("max_temperature" => 351.0), stored("ok"))["verdict"] == "fail"
+    @test judge(params("max_temperature" => 360.0), stored("warning"))["verdict"] == "unknown"
+    # 가장 높은 온도를 재지 않던 때의 결과도 읽는다.
+    old = Dict("quantities" => [record("name" => "A", "value" => 350.0)])
+    @test judge(params("max_temperature" => 360.0), old)["verdict"] == "unknown"
+    @test judge(params("max_temperature" => 360.0), old)["limit_K"] == 360.0
+end
+
+const HEATED_BLOCK = """
+[case]
+name = "데운 블록"
+solver = "heat3d_steady"
+[geometry]
+step = "plate.step"
+[material]
+name = "S355"
+conductivity = 50.0
+[mesh]
+root_cells = 4
+[[boundary]]
+kind = "temperature"
+temperature = 400.0
+faces = [HOT]
+[[boundary]]
+kind = "convection"
+h = 1000.0
+ambient = 300.0
+faces = [COLD]"""
+
+@testset "고유 진동의 판정" begin
+    modes(values...) = [record("name" => "frequency_$(mode)", "value" => value) for (mode, value) in enumerate(values)]
+    checks(status) = [record("name" => "frequency_convergence", "status" => status, "text" => "이유", "change" => 0.01)]
+    stored(status="ok") = Dict("quantities" => [modes(100.0, 300.0); record("name" => "frequency_change", "value" => 0.01)], "checks" => checks(status))
+    params(criteria...) = Dict("case" => Dict("solver" => "solid3d_modal"), "criteria" => Dict{String, Any}(criteria...))
+    @test judge(params(), stored())["verdict"] == "unknown"
+    far = judge(params("avoid_frequency" => 200.0), stored())
+    @test far["verdict"] == "ok" && far["nearest_mode"] == 2
+    @test far["distance"] ≈ (100 - 3) / 200 # 진동수의 오차 1%만큼 가깝게 본다.
+    @test judge(params("avoid_frequency" => 110.0), stored())["verdict"] == "fail"
+    @test judge(params("avoid_frequency" => 110.0, "frequency_margin" => 0.05), stored())["verdict"] == "ok"
+    @test judge(params("avoid_frequency" => 200.0), stored("warning"))["verdict"] == "unknown"
+    # 근거를 적지 않던 때의 결과는 판정하지 않는다.
+    @test judge(params("avoid_frequency" => 200.0), Dict("quantities" => modes(100.0, 300.0)))["verdict"] == "unknown"
+    # 구한 것보다 높은 진동수는 판정하지 않는다. 구하지 않은 모드가 가까이 있을 수 있다.
+    high = judge(params("avoid_frequency" => 1000.0), stored())
+    @test high["verdict"] == "unknown" && any(occursin("mode_count", reason) for reason in high["reasons"])
+end
+
+const SHAKEN_PLATE = """
+[case]
+name = "떨리는 판"
+solver = "solid3d_modal"
+[geometry]
+step = "plate.step"
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+density = 7800.0
+[mesh]
+element_size = 0.01
+[[fixed]]
+face = "x_min"
+[analysis]
+mode_count = 2
+frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 했다."""
+
+@testset "진동 모양과 믿을 근거" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        write(joinpath(folder, "a.toml"), SHAKEN_PLATE)
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["mesh.element_size"]["automatic_value"] ≈ 0.005
+        @test settings["analysis.load_stress"]["value"] == "off"
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        @test result["judgement"]["verdict"] == "unknown" && first(result["checks"])["name"] == "frequency_convergence"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function triples(name)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return eachcol(reshape(Float64.(ltoh.(reinterpret(Float32, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))), 3, :))
+        end
+        x_m = [point[1] + field["origin_m"][1] for point in triples("positions")]
+        for name in ("mode_1", "mode_2")
+            sizes = [sqrt(sum(abs2, move)) for move in triples(name)]
+            @test maximum(sizes) ≈ 1 atol=1e-6
+            @test maximum(sizes[x_m .< -0.0499]) < 1e-3 # 고정한 면은 움직이지 않는다.
+        end
+        # 첫 모드는 판의 두께 방향 굽힘이다. 끝이 가장 크게 움직인다.
+        first_mode = collect(triples("mode_1"))
+        @test all(abs(move[3]) > 0.95 for (move, x) in zip(first_mode, x_m) if x > 0.0499)
+        call("case_edit"; path="a.toml", revision=call("case_read"; path="a.toml")["revision"], edits=Any[Dict{String, Any}("set" => "criteria.avoid_frequency", "value" => 760.0)])
+        again = call("result_read"; run_id=run_id)
+        @test again["is_current"] && again["judgement"]["verdict"] == "fail" # 답을 바꾸지 않고 판정만 바꾼다.
+    end
+end
+
+@testset "열전도의 표면 온도와 믿을 근거" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "stepped_plate.step"), joinpath(folder, "plate.step"))
+        faces = call("shape_inspect"; path="plate.step")["faces"]
+        ends = [face["number"] for face in faces if haskey(face, "normal") && abs(face["normal"][1]) > 0.9]
+        x_of(number) = only(face["center_m"][1] for face in faces if face["number"] == number)
+        hot, cold = argmin(x_of, ends), argmax(x_of, ends)
+        write(joinpath(folder, "a.toml"), replace(HEATED_BLOCK, "HOT" => hot, "COLD" => cold))
+
+        settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="a.toml")["settings"])
+        @test settings["mesh.root_cells"]["value"] == 4 && settings["mesh.root_cells"]["automatic_value"] == 8
+        @test settings["mesh.surface_level"]["automatic"] && settings["mesh.surface_level"]["value"] isa Integer
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id)
+        amount(name) = only(entry["value"] for entry in result["quantities"] if entry["name"] == name)
+        @test amount("max_temperature") ≈ 400.0 atol = 0.1
+        @test amount("heat_in_1") ≈ -amount("heat_in_2") rtol = 1e-6
+        @test only(check["status"] for check in result["checks"] if check["name"] == "heat_balance") == "ok"
+        @test result["judgement"]["verdict"] == "unknown"
+
+        field = call("result_field"; run_id=run_id)
+        bytes = read(joinpath(folder, field["data_file"]))
+        read_floats(name) = (entry = only(item for item in field["arrays"] if item["name"] == name);
+                             ltoh.(reinterpret(Float32, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]])))
+        x = read_floats("positions")[1:3:end] .+ field["origin_m"][1]
+        temperatures = read_floats("temperature")
+        @test length(x) == length(temperatures) == field["vertex_count"]
+        @test all(item -> item["name"] != "displacement", field["arrays"])
+        only_field = only(field["fields"])
+        @test only_field["lowest"] ≈ minimum(temperatures) atol = 1e-3
+        @test only_field["limit"] ≈ maximum(temperatures) atol = 1e-3
+        # 뜨거운 끝은 400 K다. 식는 끝은 나간 열 / (h A)만큼 주위보다 뜨겁다.
+        @test all(isapprox(400.0; atol=0.5), temperatures[x .< minimum(x) + 1e-6])
+        cold_ends = temperatures[x .> maximum(x) - 1e-6]
+        area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
+        @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "표면의 값과 지금 케이스의 결과" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "stepped_plate.step"), joinpath(folder, "plate.step"))
+        write(joinpath(folder, "a.toml"), PULLED_PLATE)
+        write(joinpath(folder, "box.toml"), SOLID_CASE)
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        box = call("run_start"; path="box.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        @test wait_for_run(project, box)["state"] == "done"
+
+        field = call("result_field"; run_id=run_id)
+        bytes = read(joinpath(folder, field["data_file"]))
+        types = Dict("float32" => Float32, "int8" => Int8, "uint32" => UInt32)
+        arrays = Dict(entry["name"] => ltoh.(reinterpret(types[entry["type"]], bytes[entry["offset"]+1:entry["offset"]+entry["length"]*sizeof(types[entry["type"]])])) for entry in field["arrays"])
+        triples(name) = eachcol(reshape(Float64.(arrays[name]), 3, :))
+        points, moves, stresses = collect(triples("positions")), collect(triples("displacement")), Float64.(arrays["von_mises"])
+        @test length(points) == length(moves) == length(stresses) == field["vertex_count"]
+        @test maximum(arrays["triangles"]) < field["vertex_count"]
+
+        @testset "당긴 쪽의 응력은 100 MPa, 늘어난 길이도 맞다" begin
+            far = [stress for (point, stress) in zip(points, stresses) if 0.035 < point[1] + field["origin_m"][1] < 0.055]
+            @test length(far) > 50
+            @test all(stress -> isapprox(stress, 100e6; rtol=0.03), far)
+            at(x) = [move[1] for (point, move) in zip(points, moves) if abs(point[1] + field["origin_m"][1] - x) < 1e-6]
+            # 고르게 당긴 곳의 변형률은 σ / E다.
+            @test sum(at(0.06)) / length(at(0.06)) > 100e6 / 210e9 * 0.06
+            @test maximum(abs, at(-0.06)) < 1e-7
+        end
+        @testset "면이 만나는 모서리가 벌어지지 않는다" begin
+            groups = Dict{NTuple{3, Int}, Vector{Int}}()
+            for (vertex, point) in enumerate(points)
+                push!(get!(groups, Tuple(round.(Int, point .* 1e7)), Int[]), vertex)
+            end
+            shared = [group for group in values(groups) if length(group) > 1]
+            @test length(shared) > 100
+            largest = maximum(move -> sqrt(sum(abs2, move)), moves)
+            @test all(group -> all(vertex -> maximum(abs, moves[vertex] .- moves[group[1]]) < 1e-3 * largest, group), shared)
+        end
+        @testset "판정과 근거" begin
+            result = call("result_read"; run_id=run_id)
+            @test result["is_current"]
+            @test result["judgement"]["verdict"] == "unknown" # 요소 크기를 직접 정해서 최대 응력을 확인하지 않았다.
+            @test only(result["checks"])["status"] == "unknown"
+        end
+        @testset "답을 바꾸지 않는 고치기 뒤에도 지금 결과다" begin
+            edit(path, value) = call("case_edit"; path="a.toml", revision=call("case_read"; path="a.toml")["revision"], edits=Any[Dict{String, Any}("set" => path, "value" => value)])
+            now() = call("result_read"; run_id=run_id)
+            edit("criteria.safety_factor", 2.5)
+            edit("material.yield_strength", 200e6)
+            edit("case.name", "새 이름")
+            @test now()["is_current"] && now()["judgement"]["required"] == 2.5
+            @test occursin("200.0 MPa", now()["judgement"]["reasons"][1])
+            listed = call("run_list"; path="a.toml")
+            @test listed["count"] == 1 && only(listed["runs"])["is_current"]
+            edit("load[1].pressure", -120e6)
+            @test !now()["is_current"] && now()["judgement"]["required"] == 1.5 # 그때의 케이스로 판정한다.
+            @test !only(call("run_list"; path="a.toml")["runs"])["is_current"]
+            edit("load[1].pressure", -100e6)
+            @test now()["is_current"]
+            write(joinpath(folder, "plate.step"), read(joinpath(REPOSITORY, "examples", "step", "bracket.step")))
+            @test !now()["is_current"]
+        end
+        @testset "그릴 값이 없는 실행" begin
+            @test failure_code(project, "result_field", Dict("run_id" => box)) == "no_result" # 기본 도형에는 면 번호가 없다.
+            @test failure_code(project, "result_field", Dict("run_id" => "none")) == "not_found"
+        end
+    end
+end

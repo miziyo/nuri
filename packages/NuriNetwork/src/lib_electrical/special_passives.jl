@@ -99,7 +99,8 @@ end
 
 """
     Supercapacitor(; resistances_Ohm=[0.2, 90, 1000], capacitances_F=[2.5, 1.5, 4.0], voltage_gain_F_V=0.95,
-                   self_discharge_resistance_Ohm=Inf, series_cells=1, parallel_cells=1, initial_voltage_V=0)
+                   self_discharge_resistance_Ohm=Inf, series_cells=1, parallel_cells=1, initial_voltage_V=0,
+                   discharge_across_string=true)
 
 Supercapacitor다. 포트 (+, −). 셀 하나는 RC 가지 셋 (R_n, C_n)과 자가 방전 저항 R_d가 나란하다. 상태는 가지
 축전기 전압 V_cn이다. v는 블록 전압, N_s, N_p는 직렬·병렬 셀 수다.
@@ -107,9 +108,10 @@ Supercapacitor다. 포트 (+, −). 셀 하나는 RC 가지 셋 (R_n, C_n)과 �
     i_n = (v/N_s − V_cn)/R_n
     i₁ = (C₁ + K_v V_c1) dV_c1/dt (V_c1 > 0),   i₁ = C₁ dV_c1/dt (그 밖)
     i_n = C_n dV_cn/dt (n = 2, 3)
-    i = N_p (i₁ + i₂ + i₃ + (v/N_s)/R_d)
+    i = N_p (i₁ + i₂ + i₃ + v/R_d)
 
-가정: 문서 식의 v/R_d는 셀 전압으로 읽는다 (셀 하나의 자가 방전 저항). 처음 V_cn = initial_voltage_V/N_s.
+자가 방전 저항 R_d는 Simscape처럼 직렬 셀 줄 전체의 양단에 하나다 (PC 측정 docs/problems/173 8번).
+`discharge_across_string=false`면 예전처럼 셀마다 하나 (전류 N_p (v/N_s)/R_d)다. 처음 V_cn = initial_voltage_V/N_s.
 """
 struct Supercapacitor <: Component
     resistances_Ohm::NTuple{3, Float64}
@@ -121,7 +123,8 @@ struct Supercapacitor <: Component
     initial_voltage_V::Float64
 
     function Supercapacitor(; resistances_Ohm=[0.2, 90, 1000], capacitances_F=[2.5, 1.5, 4.0], voltage_gain_F_V=0.95,
-            self_discharge_resistance_Ohm=Inf, series_cells=1, parallel_cells=1, initial_voltage_V=0)
+            self_discharge_resistance_Ohm=Inf, series_cells=1, parallel_cells=1, initial_voltage_V=0,
+            discharge_across_string=true)
         if length(resistances_Ohm) != 3 || length(capacitances_F) != 3
             throw(ArgumentError("resistances_Ohm and capacitances_F need three values"))
         end
@@ -137,6 +140,10 @@ struct Supercapacitor <: Component
             discharge_S = 1 / positive_electrical_parameter(self_discharge_resistance_Ohm,
                 :self_discharge_resistance_Ohm)
         end
+        # 셀 전압 기준 컨덕턴스로 바꿔 둔다: 줄 양단이면 셀 전압으로 본 값은 N_s G_d다.
+        if discharge_across_string
+            discharge_S *= positive_electrical_parameter(series_cells, :series_cells)
+        end
         return new(resistances, capacitances, ee_nonnegative_parameter(voltage_gain_F_V, :voltage_gain_F_V),
             discharge_S, positive_electrical_parameter(series_cells, :series_cells),
             positive_electrical_parameter(parallel_cells, :parallel_cells),
@@ -150,6 +157,7 @@ initial_states(component::Supercapacitor) = fill(component.initial_voltage_V / c
 
 @inline function evaluate!(residual, jacobian, component::Supercapacitor, view, point, mode)
     # + 포트로 들어가는 전류 i = G v + i₀: G = N_p (Σ 1/R_n + G_d)/N_s, i₀ = −N_p Σ V_cn/R_n.
+    # G_d는 셀 전압 기준 값이다 (줄 양단 저항이면 생성자에서 N_s를 곱해 둠).
     conductance_S = component.discharge_conductance_S
     offset_A = 0.0
     for n in 1:3
@@ -195,7 +203,7 @@ end
                       linear_coefficient=0.25, linear_inverse_V=0.25)
 
 Diffusion Resistor다. 포트 (+, −). i = v/R(v), R은 `diffusion_resistance_Ohm`이다. :simplified이면
-p₂ = p₃ = v_co/(2 v_crit), θ₂ = θ₃ = 1/(2 v_co)다 (v_co < v_crit). 공차 적용 :max이면 R₀ (1 + tol),
+p₂ = p₃ = v_co/(2 v_crit), θ₂ = θ₃ = 1/v_co다 (v_co < v_crit, Simscape 기록으로 확인, docs/problems/173 9번). 공차 적용 :max이면 R₀ (1 + tol),
 :min이면 R₀ (1 − tol), :none이면 R₀다.
 
 빠진 선택지: 열 포트 (온도 계수, 열 질량), 무작위 공차, 동작 한계, 고장, 열 잡음.
@@ -226,7 +234,7 @@ struct DiffusionResistor <: Component
                 throw(ArgumentError("corner_voltage_V must be less than critical_voltage_V"))
             end
             coefficient = corner_V / (2 * critical_V)
-            inverse_V = 1 / (2 * corner_V)
+            inverse_V = 1 / corner_V
             return new(nominal, coefficient, inverse_V, coefficient, inverse_V)
         elseif parameterization != :coefficients
             throw(ArgumentError("parameterization must be :simplified or :coefficients"))

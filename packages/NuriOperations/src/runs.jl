@@ -39,6 +39,44 @@ function read_record_file(path::AbstractString)
     end
 end
 
+"""
+    solved_content(project, params) -> String
+
+답을 바꾸는 내용의 지문: 이름과 판정 기준을 뺀 케이스와, 형상 파일의 내용. 이것이 같으면 다시 풀 필요가 없다.
+"""
+function solved_content(project::Project, params::AbstractDict)
+    solved = deepcopy(params)
+    for (group, name) in (("case", "name"), ("material", "name"), ("material", "yield_strength"), ("fluid", "name"))
+        if get(solved, group, nothing) isa AbstractDict
+            delete!(solved[group], name)
+        end
+    end
+    delete!(solved, "criteria")
+    shapes = [try_revision(project, file) for file in input_files(params)]
+    return revision_of(join([sprint(io -> TOML.print(io, solved; sorted=true)); shapes], "\n"))
+end
+
+try_revision(project::Project, file) = try
+    revision_of(read(existing_file(project, file)))
+catch exception
+    exception isa OperationError ? "missing" : rethrow()
+end
+
+# 케이스 파일의 지금 내용. 없거나 문법이 틀렸으면 nothing.
+function current_params(project::Project, case_path)
+    params = try
+        TOML.tryparse(read_case_text(case_file(project, case_path)))
+    catch exception
+        exception isa OperationError ? nothing : rethrow()
+    end
+    return params isa AbstractDict ? params : nothing
+end
+
+# 이 실행이 케이스 파일의 지금 내용을 푼 것인지.
+function is_current(project::Project, status, params=current_params(project, status["case"]))
+    return params !== nothing && haskey(status, "solved_content") && status["solved_content"] == solved_content(project, params)
+end
+
 utc_text() = string(floor(now(UTC), Second)) * "Z"
 
 # status.json의 몇 칸을 바꿔 다시 쓴다.
@@ -79,7 +117,7 @@ function run_start(project::Project, input)
     ignore_own_folder(runs_folder(project))
     mkpath(joinpath(folder, "fields"))
     write(joinpath(folder, "case.toml"), text)
-    status = record("run_id" => run_id, "state" => "starting", "case" => shown_path(project, full), "case_revision" => revision_of(text),
+    status = record("run_id" => run_id, "state" => "starting", "case" => shown_path(project, full), "case_revision" => revision_of(text), "solved_content" => solved_content(project, TOML.parse(text)),
                     "solver" => check["solver"], "threads" => threads, "created_at" => utc_text(), "message" => "")
     write_whole(joinpath(folder, "status.json"), json_text(status; indent=1))
     start_worker(project, folder, threads)
@@ -189,6 +227,16 @@ end
 
 function run_list(project::Project, input)
     records = run_records(project)
+    if haskey(input, "path")
+        shown = shown_path(project, case_file(project, input["path"]))
+        params = current_params(project, shown)
+        content = params === nothing ? nothing : solved_content(project, params)
+        filter!(entry -> entry["case"] == shown, records)
+        for entry in records
+            status = read_record_file(joinpath(run_folder(project, entry["run_id"]), "status.json"))
+            push!(entry, "is_current" => content !== nothing && get(status, "solved_content", nothing) == content)
+        end
+    end
     limit = get(input, "limit", 20)
     return record("count" => length(records), "runs" => first(records, limit))
 end
@@ -219,6 +267,11 @@ function result_read(project::Project, input)
         throw(OperationError("not_found", "그런 이름의 목록이 없습니다: $(join(unknown, ", "))"; where="series", hint="있는 이름: $(join(series_names, ", "))"))
     end
     object = status_record(status)
+    # 지금 케이스와 답이 같으면 판정 기준은 지금 파일의 것을 쓴다 (다시 풀지 않고 기준만 바꿀 수 있게).
+    params = current_params(project, status["case"])
+    matches_now = is_current(project, status, params)
+    judgement = judge(matches_now ? params : TOML.parsefile(joinpath(folder, "case.toml")), stored)
+    push!(object, "is_current" => matches_now, "judgement" => judgement, "checks" => get(stored, "checks", Any[]), "features" => get(stored, "features", Any[]))
     push!(object, "quantities" => [ordered_quantity(entry) for entry in quantities], "warnings" => stored["warnings"], "method" => stored["method"],
           "series_names" => series_names, "files" => stored["files"])
     if !isempty(wanted_series)

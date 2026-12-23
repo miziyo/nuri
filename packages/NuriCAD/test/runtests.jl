@@ -86,7 +86,7 @@ end
     @test code_and_place(changed("\"body\"", "\"body one\""))[1] == "bad_name"
     @test code_and_place(BLOCK * BLOCK) == ("duplicate_id", "feature.2.id")
     @test code_and_place(BLOCK * "[[feature]]\nid = \"r\"\ntype = \"fillet\"\nradius = \"1 mm\"\n") == ("missing_key", "feature.r.between")
-    @test code_and_place("")[1] == "no_feature"
+    @test !has_shape(NuriCAD.model_from_text(model_text("")))
     @test caught_error(() -> plan_text("[model\n"))[1] == "bad_toml"
     @test caught_error(() -> read_model("no_such_file.toml"))[1] == "no_file"
 end
@@ -114,19 +114,118 @@ end
     @test plan.steps[2]["angle_deg"] == 90
 end
 
+@testset "STEP 가져오기의 오류" begin
+    code_and_place(features) = caught_error(() -> plan_text(model_text(features)))
+    feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+    @test code_and_place(feature("part", "import", "step = \"no_such_file.step\"")) == ("no_file", "feature.part.step")
+    @test code_and_place(feature("part", "import", "step = \"part.stl\"")) == ("bad_value", "feature.part.step")
+    @test code_and_place(BLOCK * feature("part", "import", "step = \"part.step\"")) == ("import_first", "feature.part")
+    @test code_and_place(BLOCK * feature("close", "remove", "faces = []")) == ("bad_value", "feature.close.faces")
+    @test code_and_place(feature("close", "remove", "faces = [\"part.1\"]")) == ("first_feature", "feature.close")
+end
+
+const SQUARE = """
+points = {a = [0, 0], b = ["40 mm", 0], c = ["40 mm", "30 mm"], d = [0, "30 mm"]}
+edges = [{id = "low", from = "a", to = "b"}, {id = "right", from = "b", to = "c"}, {id = "up", from = "c", to = "d"}, {id = "left", from = "d", to = "a"}]"""
+sketch_feature(id, place; table=SQUARE) = "[[feature]]\nid = \"$(id)\"\ntype = \"sketch\"\n$(place)\n[feature.sketch]\n$(table)\n"
+other_feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+
+@testset "스케치 작업, 끄기, 돌아가기" begin
+    model(features; header="") = NuriCAD.model_from_text("[model]\nname = \"part\"\n$(header)\n$(features)")
+    code_and_place(features; header="") = caught_error(() -> plan_model(model(features; header=header)))
+    drawn = sketch_feature("base", "plane = \"xy\"\noffset = \"2 mm\"")
+    body = other_feature("body", "extrude", "profile = \"base\"\ndistance = \"20 mm\"")
+    pin = other_feature("pin", "hole", "face = \"body.end\"\nat = [[0, 0]]\ndiameter = \"4 mm\"")
+    # 빈 모델과 스케치만 있는 모델은 입체가 없다. 오류는 아니다.
+    @test isempty(plan_model(model("")).steps)
+    @test !has_shape(model(drawn))
+    steps = plan_model(model(drawn * body * pin)).steps
+    @test steps[2]["operation"] == "new"
+    @test steps[2]["sketch"] == "base"
+    @test length(steps[2]["edges"]) == 4
+    # 끈 작업과, 돌아간 자리보다 뒤의 작업은 만들지 않는다.
+    off = replace(pin, "type" => "off = true\ntype")
+    @test [step["id"] for step in plan_model(model(drawn * body * off)).steps] == ["base", "body"]
+    @test [step["id"] for step in plan_model(model(drawn * body * pin; header="until = \"body\"")).steps] == ["base", "body"]
+    @test !has_shape(model(drawn * body; header="until = \"base\""))
+    @test code_and_place(drawn * body; header="until = \"gone\"") == ("no_feature", "model.until")
+    @test code_and_place(replace(drawn, "type =" => "off = true\ntype =") * body) == ("no_feature", "feature.body.profile")
+    @test code_and_place(body * drawn) == ("no_feature", "feature.body.profile")
+    @test code_and_place(drawn * replace(body, "distance" => "plane = \"xy\"\ndistance")) == ("profile", "feature.body.plane")
+    @test code_and_place(drawn * body * other_feature("more", "extrude", "profile = \"body\"\ndistance = \"1 mm\"")) == ("bad_source", "feature.more.profile")
+    # 닫히지 않은 스케치도 저장할 수 있다. 쓰는 작업에서 오류가 난다.
+    open_sketch = sketch_feature("base", "plane = \"xy\""; table="points = {a = [0, 0], b = [\"9 mm\", 0]}\nedges = [{id = \"low\", from = \"a\", to = \"b\"}]\n")
+    @test code_and_place(open_sketch) == ("no error", "")
+    @test code_and_place(open_sketch * body)[1] == "open_profile"
+    # 기대는 작업: 스케치 → 돌출 → 구멍 → 되풀이
+    row = other_feature("row", "pattern", "features = [\"pin\"]\ncount = 2\nmove = [\"5 mm\", 0, 0]")
+    features = model(drawn * body * pin * row).features
+    @test feature_users(features, "base") == ["body", "pin", "row"]
+    @test feature_users(features, "pin") == ["row"]
+    @test isempty(feature_users(features, "row"))
+end
+
+@testset "면 위의 가로와 세로" begin
+    @test face_axes((0, 0, -1)) == ((1, 0, 0), (0, 1, 0))
+    @test face_axes((0, 1, 0)) == ((1, 0, 0), (0, 0, 1))
+    @test face_axes((1, 0, 0)) == ((0, 1, 0), (0, 0, 1))
+    # 법선이 x와 z의 가운데인 면: 가로는 y, 세로는 위로 올라가며 뒤로 물러난다.
+    across, up = face_axes((1 / sqrt(2), 0, 1 / sqrt(2)))
+    @test all(across .≈ (0, 1, 0))
+    @test all(up .≈ (-1 / sqrt(2), 0, 1 / sqrt(2)))
+end
+
 @testset "작업 안내" begin
     for feature_type in feature_types()
         text = feature_description(feature_type.name)
         @test all(key -> occursin(key.name, text), feature_type.keys)
         @test all(key -> (key.kind == "choice") == !isempty(key.choices), feature_type.keys)
     end
-    @test caught_error(() -> feature_description("loft"))[1] == "unknown_feature_type"
+    @test caught_error(() -> feature_description("sweep"))[1] == "unknown_feature_type"
     @test caught_error(() -> find_cad_python("no_such_python"))[1] == "no_engine"
 end
+
+include("sketch_tests.jl")
 
 if isempty(get(ENV, "NURI_CAD_PYTHON", ""))
     println("NuriCAD engine tests not run: NURI_CAD_PYTHON is not set (docs/cad.md)")
 else
+    @testset "형상 엔진: 스케치" begin
+        mktempdir() do directory
+            belt(change=identity; sizes=BELT_SIZES) = build_model(write_model(directory, change(BELT); parameters=sizes))
+            for (span, big, small) in ((50, 12, 8), (90, 10, 25), (40, 9, 9))
+                build = belt(; sizes="span = \"$(span) mm\"\nbig = \"$(big) mm\"\nsmall = \"$(small) mm\"")
+                @test build.volume_mm3 ≈ 5 * (belt_area(span, big, small) - 2pi * (big / 2)^2) rtol = 1e-9
+                @test Set(face.name for face in build.faces) == Set(["belt.start", "belt.end", ("belt.side.$(id)" for id in ("low", "nose", "up", "tail", "bore", "pin"))...])
+            end
+            # 다른 평면에 그리고, 반대로 밀고, 돌린다. 안쪽 윤곽은 여전히 구멍이다.
+            area = belt_area(50, 12, 8) - 2pi * 6^2
+            for plane in ("xz", "yz")
+                @test belt(text -> replace(text, "\"xy\"" => "\"$(plane)\"\ndirection = \"negative\"")).volume_mm3 ≈ 5 * area rtol = 1e-9
+            end
+            ring = belt(text -> replace(text, "\"extrude\"" => "\"revolve\"", "distance = \"5 mm\"" => "axis = \"x\"\naxis_at = \"-30 mm\""))
+            @test ring.volume_mm3 ≈ 2pi * 30 * area rtol = 1e-9
+            # 변으로 된 네모 구멍
+            square = """
+                [[feature]]
+                id = "frame"
+                type = "extrude"
+                plane = "xy"
+                distance = "2 mm"
+                [feature.sketch]
+                points = { o = [0, 0], a = ["-5 mm", "-5 mm"], b = ["5 mm", "-5 mm"], c = ["5 mm", "5 mm"], d = ["-5 mm", "5 mm"] }
+                edges = [{ id = "s1", from = "a", to = "b" }, { id = "s2", from = "c", to = "b" }, { id = "s3", from = "c", to = "d" }, { id = "s4", from = "d", to = "a" }]
+                circles = [{ id = "rim", center = "o", radius = "10 mm" }]
+                """
+            frame = build_model(write_model(directory, square))
+            @test frame.volume_mm3 ≈ 2 * (100pi - 100) rtol = 1e-9
+            center = only(face.center_mm for face in frame.faces if face.name == "frame.side.s2")
+            @test all(isapprox.(center, (5, 0, 1); atol=1e-9))
+            crossing = replace(square, "\"-5 mm\", \"-5 mm\"" => "\"-15 mm\", \"-5 mm\"")
+            @test caught_error(() -> build_model(write_model(directory, crossing)))[1] in ("bad_profile", "many_outlines")
+        end
+    end
+
     @testset "형상 엔진" begin
         mktempdir() do directory
             engine = OpenCascade()
@@ -157,10 +256,6 @@ else
             @test code_and_place(crossing) == ("bad_profile", "feature.body")
             @test read(step_path) == first_file
             @test sort(readdir(directory)) == ["part.step", "part.toml"]
-
-            # 비스듬한 면에는 아직 스케치를 놓지 않는다.
-            chamfer = "[[feature]]\nid = \"c\"\ntype = \"chamfer\"\nbetween = [[\"body.side.right\", \"body.end\"]]\ndistance = \"5 mm\"\n"
-            @test code_and_place(BLOCK * chamfer * hole("c.1.face", "[0, 0]")) == ("slanted_face", "feature.h.face")
 
             # 홈이 부품을 둘로 자르면 경고한다. 나뉜 면은 같은 이름을 쓴다.
             cut = "[[feature]]\nid = \"cut\"\ntype = \"extrude\"\noperation = \"cut\"\nplane = \"xy\"\ndirection = \"both\"\ndistance = \"through\"\n" *
@@ -259,3 +354,142 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
         end
     end
 end
+
+if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+    @testset "STEP 가져와 고치기" begin
+        mktempdir() do directory
+            engine = OpenCascade()
+            examples = joinpath(dirname(dirname(dirname(@__DIR__))), "examples", "step")
+            feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+            function build(source, features="")
+                imported = feature("part", "import", "step = $(repr(source))")
+                return build_model(write_model(directory, imported * features); engine=engine, find_file=(path, where) -> path)
+            end
+            # 판 100 × 60 × 10, 지름 8인 구멍이 (−20, 5)에 있다.
+            plate = joinpath(examples, "plate_hole.step")
+            whole = 100 * 60 * 10
+            old_hole = pi * 8^2 * 10
+            untouched = build(plate)
+            @test untouched.volume_mm3 ≈ whole - old_hole
+            # 면 번호는 Nuri가 STEP에서 읽는 번호와 같다.
+            @test [face.name for face in untouched.faces] == ["part.$(number)" for number in 1:7]
+            drill = feature("h", "hole", "face = \"part.3\"\nat = [[\"20 mm\", \"5 mm\"]]\ndiameter = \"10 mm\"")
+            @test build(plate, drill).volume_mm3 ≈ whole - old_hole - pi * 5^2 * 10
+            pad = feature("pad", "extrude", "face = \"part.3\"\ncircle = {center = [\"20 mm\", \"5 mm\"], diameter = \"10 mm\"}\ndistance = \"4 mm\"")
+            @test build(plate, pad).volume_mm3 ≈ whole - old_hole + pi * 5^2 * 4
+
+            # 면 지우기: 가져온 구멍과 새로 뚫은 구멍을 메운다.
+            closing(faces) = feature("close", "remove", "faces = $(faces)")
+            closed = build(plate, drill * closing(["part.7", "h.1.wall"]))
+            @test closed.volume_mm3 ≈ whole
+            @test length(closed.faces) == 6
+            @test caught_error(() -> build(plate, closing(["part.1"]))) == ("remove_failed", "feature.close.faces")
+            @test caught_error(() -> build(plate, closing(["part.8"]))) == ("no_face", "feature.close.faces")
+
+            # 같은 부품이 여러 번 놓인 조립품에서도 면마다 이름이 다르다.
+            geometry_data = joinpath(dirname(dirname(@__DIR__)), "NuriGeometry", "test", "data")
+            assembly = build(joinpath(geometry_data, "assembly.step"))
+            @test allunique([face.name for face in assembly.faces])
+
+            # 입체가 아니라 면의 묶음으로 적힌 STEP도 닫혀 있으면 입체로 만든다.
+            surfaces = replace(read(plate, String), r"MANIFOLD_SOLID_BREP\('([^']*)',(#\d+)\)" => s"SHELL_BASED_SURFACE_MODEL('\1',(\2))",
+                               "ADVANCED_BREP_SHAPE_REPRESENTATION" => "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+            surface_path = joinpath(directory, "surfaces.step")
+            write(surface_path, surfaces)
+            @test build(surface_path).volume_mm3 ≈ whole - old_hole
+
+            # 엔진과 Nuri가 다르게 읽는 파일은 고치지 않는다 (엔진은 거울에 비춘 둘째 입체를 읽지 못한다).
+            mirrored = joinpath(geometry_data, "mirrored_pair.step")
+            @test caught_error(() -> build(mirrored)) == ("import_differs", "feature.part.step")
+
+            # 결과가 원본을 덮어쓰지 않는다.
+            own = joinpath(directory, "part.step")
+            cp(plate, own; force=true)
+            before = read(own)
+            @test caught_error(() -> build(own)) == ("overwrites_input", "feature.part.step")
+            @test read(own) == before
+            write(own, "이것은 STEP이 아니다")
+            @test caught_error(() -> build_model(joinpath(directory, "part.toml"); step_path=joinpath(directory, "out.step"),
+                                                 engine=engine, find_file=(path, where) -> path)) == ("step_read", "feature.part.step")
+        end
+    end
+end
+
+if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+    @testset "비스듬한 면" begin
+        mktempdir() do directory
+            engine = OpenCascade()
+            build(features) = build_model(write_model(directory, features); engine=engine)
+            feature(id, type, keys) = "[[feature]]\nid = \"$(id)\"\ntype = \"$(type)\"\n$(keys)\n"
+            chamfer(side) = feature("c", "chamfer", "between = [[\"$(side)\", \"body.end\"]]\ndistance = \"5 mm\"")
+            dot(a, b) = sum(a .* b)
+            face_named(built, name) = only(filter(face -> face.name == name, built.faces))
+            # 비스듬한 면의 가운데에 구멍과 기둥을 놓고, 부피와 끝 면의 자리를 본다.
+            function check_slope(body, side, normal)
+                plain = build(body * chamfer(side))
+                center = face_named(plain, "c.1.face").center_mm
+                across, up = face_axes(normal)
+                a, b = dot(center, across), dot(center, up)
+                drill = feature("h", "hole", "face = \"c.1.face\"\nat = [[\"$(a) mm\", \"$(b) mm\"]]\ndiameter = \"2 mm\"\ndepth = \"3 mm\"")
+                drilled = build(body * chamfer(side) * drill)
+                @test drilled.volume_mm3 ≈ plain.volume_mm3 - pi * 3
+                @test all(isapprox.(face_named(drilled, "h.1.floor").center_mm, center .- 3 .* normal; atol=1e-9))
+                # 가로 6, 세로 2인 기둥. 오른쪽 변의 면은 가로 방향으로 3만큼 떨어져 있다.
+                rectangle = "rectangle = {corner = [\"$(a - 3) mm\", \"$(b - 1) mm\"], size = [\"6 mm\", \"2 mm\"]}"
+                post = build(body * chamfer(side) * feature("post", "extrude", "face = \"c.1.face\"\ndistance = \"4 mm\"\n$(rectangle)"))
+                @test post.volume_mm3 ≈ plain.volume_mm3 + 6 * 2 * 4
+                @test all(isapprox.(face_named(post, "post.side.right").center_mm, center .+ 3 .* across .+ 2 .* normal; atol=1e-9))
+                @test all(isapprox.(face_named(post, "post.side.top").center_mm, center .+ up .+ 2 .* normal; atol=1e-9))
+            end
+            check_slope(BLOCK, "body.side.right", (1, 0, 1) ./ sqrt(2))
+            check_slope(BLOCK, "body.side.left", (-1, 0, 1) ./ sqrt(2))
+            check_slope(BLOCK, "body.side.bottom", (0, -1, 1) ./ sqrt(2))
+            # 세 축 어느 것에도 나란하지 않은 면: 빗변의 바깥 방향은 (4, 3) / 5
+            wedge = feature("body", "extrude", "plane = \"xy\"\ndistance = \"20 mm\"\n" *
+                            "lines = [{id = \"low\", to = [\"30 mm\", 0]}, {id = \"slope\", to = [0, \"40 mm\"]}, {id = \"left\", to = [0, 0]}]")
+            check_slope(wedge, "body.side.slope", (0.8, 0.6, 1) ./ sqrt(2))
+            # 끝까지 뚫은 구멍은 빗면에서 반대쪽 면까지 간다. 되풀이하면 옮긴 자리에도 뚫린다.
+            through = feature("h", "hole", "face = \"body.side.slope\"\nat = [[0, \"10 mm\"]]\ndiameter = \"2 mm\"")
+            again = feature("row", "pattern", "features = [\"h\"]\ncount = 2\nmove = [0, 0, \"5 mm\"]")
+            once = 30 * 40 / 2 * 20 - build(wedge * through).volume_mm3
+            twice = 30 * 40 / 2 * 20 - build(wedge * through * again).volume_mm3
+            @test once > pi * 24 * 0.9
+            @test twice ≈ 2 * once
+        end
+    end
+end
+
+if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+    @testset "스케치 작업으로 만들기" begin
+        mktempdir() do directory
+            engine = OpenCascade()
+            build(features) = build_model(write_model(directory, features); engine=engine)
+            drawn = sketch_feature("base", "plane = \"xy\"\noffset = \"2 mm\"")
+            body = other_feature("body", "extrude", "profile = \"base\"\ndistance = \"20 mm\"")
+            @test caught_error(() -> build(drawn))[1] == "no_shape"
+            block = build(drawn * body)
+            @test block.volume_mm3 ≈ 40 * 30 * 20
+            @test block.lower_mm[3] ≈ 2 atol = 1e-6
+            # 면 위의 스케치로 파낸다. 그 사이에 면을 없애는 작업이 있어도 그린 자리에서 파낸다.
+            hole_sketch = "points = {m = [\"20 mm\", \"15 mm\"]}\ncircles = [{id = \"bore\", center = \"m\", radius = \"3 mm\"}]\n"
+            top = sketch_feature("top", "face = \"body.end\""; table=hole_sketch)
+            pocket = other_feature("pocket", "extrude", "profile = \"top\"\noperation = \"cut\"\ndistance = \"5 mm\"")
+            @test build(drawn * body * top * pocket).volume_mm3 ≈ 24000 - pi * 9 * 5
+            slab = other_feature("slab", "extrude", "plane = \"xy\"\noffset = \"22 mm\"\nrectangle = {corner = [0, 0], size = [\"40 mm\", \"30 mm\"]}\ndistance = \"10 mm\"")
+            @test build(drawn * body * top * slab * pocket).volume_mm3 ≈ 24000 + 12000 - pi * 9 * 5
+            # 면 위의 스케치를 돌린다: x = 40인 면의 스케치를 그 면 안의 z축 둘레로
+            side = sketch_feature("side", "face = \"body.side.right\"";
+                                  table="points = {a = [\"15 mm\", \"5 mm\"], b = [\"18 mm\", \"5 mm\"], c = [\"18 mm\", \"9 mm\"], d = [\"15 mm\", \"9 mm\"]}\n" *
+                                        split(SQUARE, "\n")[2] * "\n")
+            turned(axis) = other_feature("knob", "revolve", "profile = \"side\"\naxis = \"$(axis)\"\naxis_at = \"15 mm\"")
+            @test build(drawn * body * side * turned("z")).volume_mm3 ≈ 24000 + pi * 9 * 4 / 2 # 반은 부품 안이다.
+            # 오른손 방향으로 반 바퀴는 부품 안이고, 반대 방향은 밖이다.
+            half(direction) = turned("z") * "angle = 180\ndirection = \"$(direction)\"\n"
+            @test caught_error(() -> build(drawn * body * side * half("positive")))[1] == "no_effect"
+            @test build(drawn * body * side * half("negative")).volume_mm3 ≈ 24000 + pi * 9 * 4 / 2
+            @test caught_error(() -> build(drawn * body * side * half("outward"))) == ("bad_value", "feature.knob.direction")
+            @test caught_error(() -> build(drawn * body * side * turned("x"))) == ("bad_value", "feature.knob.axis")
+        end
+    end
+end
+include("tutorial_feature_tests.jl")

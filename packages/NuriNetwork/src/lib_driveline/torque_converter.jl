@@ -7,11 +7,12 @@
 Simscape Driveline Torque Converter. 포트는 (I 임펠러, T 터빈)이고 하우징은 기준에 고정한다.
 속도비 SR = ω_T / ω_I [무차원], 용량 계수 K(SR) [rad/s/√(N·m)], 토크비 TR(SR) [무차원]는 표의 구간 선형 함수다.
 
-    τ_I = ω_I |ω_I| / K(SR)²       (I로 들어가는 토크)
+    τ_I = ω_I |ω_I| tanh((1 − SR)/0.0025) / K(SR)²       (I로 들어가는 토크)
     τ_T = −TR(SR) τ_I              (T로 들어가는 토크. 음수는 터빈을 미는 토크)
 
 |ω_I| < ω_th에서는 SR = ω_T ω_I / ω_th²로 바꿔 ω_I = 0의 0 나눗셈을 피한다 (|ω_I| = ω_th에서 연속).
-하우징 반력 τ_I + τ_T는 기준이 받는다. K는 양수다.
+하우징 반력 τ_I + τ_T는 기준이 받는다. K는 양수다. tanh 인자는 SR = 1 근처에서 토크를 0으로 보낸다
+(Simscape 기록, PC 2026-12-24, docs/problems/174-pc-driveline-comparison.md).
 """
 struct TorqueConverter <: Component
     capacity_curve::TabulatedCurve
@@ -53,6 +54,8 @@ is_linear(::TorqueConverter) = false
     return speed_ratio, turbine_rad_s / threshold_rad_s^2, impeller_rad_s / threshold_rad_s^2
 end
 
+const TORQUE_CONVERTER_LOCKUP_WIDTH = 0.0025
+
 """
     torque_converter_torques(component, impeller_rad_s, turbine_rad_s)
 
@@ -63,12 +66,14 @@ end
         torque_converter_speed_ratio(component, impeller_rad_s, turbine_rad_s)
     capacity, capacity_slope = curve_value_slope(component.capacity_curve, speed_ratio)
     torque_ratio, torque_ratio_slope = curve_value_slope(component.torque_ratio_curve, speed_ratio)
-    # τ_I = g / K², g = ω_I |ω_I|.
+    # τ_I = g s / K², g = ω_I |ω_I|, s = tanh((1 − SR)/w).
     signed_square = impeller_rad_s * abs(impeller_rad_s)
-    impeller_torque_N_m = signed_square / capacity^2
-    # ∂τ_I/∂SR = −2 g K' / K³.
-    impeller_by_ratio = -2 * signed_square * capacity_slope / capacity^3
-    impeller_by_impeller = 2 * abs(impeller_rad_s) / capacity^2 + impeller_by_ratio * ratio_by_impeller
+    lockup = tanh((1 - speed_ratio) / TORQUE_CONVERTER_LOCKUP_WIDTH)
+    lockup_slope = -(1 - lockup^2) / TORQUE_CONVERTER_LOCKUP_WIDTH
+    impeller_torque_N_m = signed_square * lockup / capacity^2
+    # ∂τ_I/∂SR = g (s' K − 2 s K') / K³.
+    impeller_by_ratio = signed_square * (lockup_slope * capacity - 2 * lockup * capacity_slope) / capacity^3
+    impeller_by_impeller = 2 * abs(impeller_rad_s) * lockup / capacity^2 + impeller_by_ratio * ratio_by_impeller
     impeller_by_turbine = impeller_by_ratio * ratio_by_turbine
     # τ_T = −TR τ_I.
     turbine_torque_N_m = -torque_ratio * impeller_torque_N_m

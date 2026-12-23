@@ -400,69 +400,113 @@ with_side_fluid(side::SystemLevelSide, fluid) = SystemLevelSide(side.volume_m3, 
     side.laminar_nusselt, side.blend_exponent, side.geometry_factor, side.initial_pressure_Pa,
     side.initial_temperature_K, fluid)
 
-with_domain_parameters(component::SystemLevelHeatExchanger, port_parameters) =
-    SystemLevelHeatExchanger(with_side_fluid(component.side_1, port_parameters[1]),
-        with_side_fluid(component.side_2, port_parameters[5]))
+# ---- 회로망 배치. 쪽마다 포트 절점, 내부 미지수, 상태, 출력의 수가 다르다 (습공기 쪽은 비습도가 더 있다).
+
+# 쪽 하나의 포트 절점 수, 내부 미지수 수, 상태 수, 출력 수.
+system_level_side_nodes(::SystemLevelSide) = 4
+system_level_side_internals(::SystemLevelSide) = SYSTEM_LEVEL_SIDE_INTERNALS
+system_level_side_states(::SystemLevelSide) = SYSTEM_LEVEL_SEGMENTS + 1
+system_level_side_outputs(::SystemLevelSide) = 0
 
 system_level_port_domains(::SystemLevelSideG) = GAS_TWO_PORTS
 system_level_port_domains(::SystemLevelSideTL) = TL_TWO_PORTS
 system_level_port_suffixes(::SystemLevelSideG) = GAS_TWO_PORT_SUFFIXES
 system_level_port_suffixes(::SystemLevelSideTL) = TL_TWO_PORT_SUFFIXES
 
+"""
+    system_level_offsets(component, index)
+
+쪽 `index`의 (포트 절점, 내부 미지수, 상태, 추가 출력) 앞 칸 수다. 쪽 2는 쪽 1 뒤에 온다.
+"""
+@inline function system_level_offsets(component::SystemLevelHeatExchanger, index)
+    if index == 1
+        return (0, 0, 0, 0)
+    end
+    side = component.side_1
+    return (system_level_side_nodes(side), system_level_side_internals(side), system_level_side_states(side),
+        system_level_side_outputs(side))
+end
+
+system_level_node_count(component::SystemLevelHeatExchanger) =
+    system_level_side_nodes(component.side_1) + system_level_side_nodes(component.side_2)
+system_level_wall_offset(component::SystemLevelHeatExchanger) =
+    system_level_side_internals(component.side_1) + system_level_side_internals(component.side_2)
+
+with_domain_parameters(component::SystemLevelHeatExchanger, port_parameters) =
+    SystemLevelHeatExchanger(with_side_fluid(component.side_1, port_parameters[1]),
+        with_side_fluid(component.side_2, port_parameters[system_level_side_nodes(component.side_1) + 1]))
+
 port_domains(component::SystemLevelHeatExchanger) =
     (system_level_port_domains(component.side_1)..., system_level_port_domains(component.side_2)...)
 port_node_suffixes(component::SystemLevelHeatExchanger) =
     (system_level_port_suffixes(component.side_1)..., system_level_port_suffixes(component.side_2)...)
-port_parameter_group(::SystemLevelHeatExchanger, port) = port <= 4 ? 1 : 2
-component_states(::SystemLevelHeatExchanger) = 2 * (SYSTEM_LEVEL_SEGMENTS + 1)
-component_internals(::SystemLevelHeatExchanger) = 2 * SYSTEM_LEVEL_SIDE_INTERNALS + SYSTEM_LEVEL_SEGMENTS
-component_outputs(::SystemLevelHeatExchanger) = 2
+port_parameter_group(component::SystemLevelHeatExchanger, port) =
+    port <= system_level_side_nodes(component.side_1) ? 1 : 2
+component_states(component::SystemLevelHeatExchanger) =
+    system_level_side_states(component.side_1) + system_level_side_states(component.side_2)
+component_internals(component::SystemLevelHeatExchanger) =
+    system_level_wall_offset(component) + SYSTEM_LEVEL_SEGMENTS
+component_outputs(component::SystemLevelHeatExchanger) =
+    2 + system_level_side_outputs(component.side_1) + system_level_side_outputs(component.side_2)
 has_state_dependent_coefficients(::SystemLevelHeatExchanger) = true
 is_linear(::SystemLevelHeatExchanger) = false
 
-function initial_states(component::SystemLevelHeatExchanger)
-    n = SYSTEM_LEVEL_SEGMENTS
-    states = Float64[]
-    for side in (component.side_1, component.side_2)
-        append!(states, [side.initial_pressure_Pa; fill(side.initial_temperature_K, n)])
-    end
-    return states
+system_level_initial_states(side::SystemLevelSide) =
+    [side.initial_pressure_Pa; fill(side.initial_temperature_K, SYSTEM_LEVEL_SEGMENTS)]
+
+function system_level_initial_internals(side::SystemLevelSide)
+    T = side.initial_temperature_K
+    return [0.0, 0.0, T, 0.0, 0.0, T, T, T]
 end
+
+initial_states(component::SystemLevelHeatExchanger) =
+    vcat(system_level_initial_states(component.side_1), system_level_initial_states(component.side_2))
 
 function initial_internals(component::SystemLevelHeatExchanger)
-    internals = Float64[]
-    for side in (component.side_1, component.side_2)
-        T = side.initial_temperature_K
-        append!(internals, [0.0, 0.0, T, 0.0, 0.0, T, T, T])
-    end
     wall = (component.side_1.initial_temperature_K + component.side_2.initial_temperature_K) / 2
-    append!(internals, fill(wall, SYSTEM_LEVEL_SEGMENTS))
-    return internals
+    return vcat(system_level_initial_internals(component.side_1), system_level_initial_internals(component.side_2),
+        fill(wall, SYSTEM_LEVEL_SEGMENTS))
 end
 
-function limit_newton_step!(component::SystemLevelHeatExchanger, view, point, step)
-    clip_port_temperature_steps!(step, view, 4)
-    for index in 0:1
-        offset = index * SYSTEM_LEVEL_SIDE_INTERNALS
-        for k in (3, 6, 7, 8)
-            clip_newton_step!(step, view.internals[offset + k], TL_NEWTON_TEMPERATURE_STEP_K)
-        end
+# 쪽 하나의 Newton 보정량 한도 (포트 절점 온도, 나가는 온도, 포트 안쪽 온도).
+function system_level_limit_side!(side::SystemLevelSide, view, step, node_offset, internal_offset)
+    for k in 1:2
+        clip_newton_step!(step, port_node(view, node_offset + 2k), TL_NEWTON_TEMPERATURE_STEP_K)
     end
-    for segment in 1:SYSTEM_LEVEL_SEGMENTS
-        clip_newton_step!(step, view.internals[2 * SYSTEM_LEVEL_SIDE_INTERNALS + segment],
-            TL_NEWTON_TEMPERATURE_STEP_K)
+    for k in (3, 6, 7, 8)
+        clip_newton_step!(step, view.internals[internal_offset + k], TL_NEWTON_TEMPERATURE_STEP_K)
     end
     return nothing
 end
 
+function limit_newton_step!(component::SystemLevelHeatExchanger, view, point, step)
+    for (index, side) in enumerate((component.side_1, component.side_2))
+        node_offset, internal_offset, _, _ = system_level_offsets(component, index)
+        system_level_limit_side!(side, view, step, node_offset, internal_offset)
+    end
+    wall_offset = system_level_wall_offset(component)
+    for segment in 1:SYSTEM_LEVEL_SEGMENTS
+        clip_newton_step!(step, view.internals[wall_offset + segment], TL_NEWTON_TEMPERATURE_STEP_K)
+    end
+    for (index, side) in enumerate((component.side_1, component.side_2))
+        system_level_limit_walls!(side, view, point, step, system_level_offsets(component, index), wall_offset)
+    end
+    return nothing
+end
+
+# 쪽이 벽 온도 보정량에 더하는 한도 (기체·열액체는 없음).
+system_level_limit_walls!(side::SystemLevelSide, view, point, step, offsets, wall_offset) = nothing
+
 # 포트 유량 걸음의 한도 [kg/s]: 기체는 음속 유량의 2배, 열액체는 명목 유량의 4배.
-function system_level_flow_limit(side::SystemLevelSideG, pressure, temperature)
+function system_level_flow_limit(side::SystemLevelSideG, view, point, state_offset)
     gas = side.fluid
+    pressure = state(point, view, state_offset + 1)
+    temperature = state(point, view, state_offset + 2)
     choked = gas_density(gas, temperature, pressure) * gas_sound_speed(gas, temperature) *
              max(side.area_A_m2, side.area_B_m2)
     return 2 * choked
 end
-system_level_flow_limit(side::SystemLevelSideTL, pressure, temperature) = 4 * side.nominal_mass_flow_kg_s
+system_level_flow_limit(side::SystemLevelSideTL, view, point, state_offset) = 4 * side.nominal_mass_flow_kg_s
 
 """
     newton_step_scale(component::SystemLevelHeatExchanger, view, p, step)
@@ -471,13 +515,11 @@ system_level_flow_limit(side::SystemLevelSideTL, pressure, temperature) = 4 * si
 """
 @inline function newton_step_scale(component::SystemLevelHeatExchanger, view, p, step)
     scale = 1.0
-    n = SYSTEM_LEVEL_SEGMENTS
     for (index, side) in enumerate((component.side_1, component.side_2))
-        pressure = state(p, view, (index - 1) * (n + 1) + 1)
-        temperature = state(p, view, (index - 1) * (n + 1) + 2)
-        flow_limit = system_level_flow_limit(side, pressure, temperature)
-        offset = (index - 1) * SYSTEM_LEVEL_SIDE_INTERNALS
-        for column in (view.internals[offset + 1], view.internals[offset + 4])
+        node_offset, internal_offset, state_offset, _ = system_level_offsets(component, index)
+        flow_limit = system_level_flow_limit(side, view, p, state_offset)
+        # 포트 유량은 쪽 내부 미지수의 1번과 (기체·열액체 4번, 습공기 4번) 칸이다.
+        for column in (view.internals[internal_offset + 1], view.internals[internal_offset + 4])
             mass_flow = p.z[column]
             flow_step = step[column]
             limit = max(flow_limit, 2 * abs(mass_flow))
@@ -487,9 +529,13 @@ system_level_flow_limit(side::SystemLevelSideTL, pressure, temperature) = 4 * si
                 scale = min(scale, (mass_flow - target) / flow_step)
             end
         end
+        scale = min(scale, system_level_pressure_step_scale(side, view, p, step, node_offset))
     end
     return scale
 end
+
+# 포트 절점 압력의 걸음 비율 한도 (기체·열액체는 없음).
+system_level_pressure_step_scale(side::SystemLevelSide, view, p, step, node_offset) = 1.0
 
 # ---- 포트 식 (이중수)
 
@@ -541,65 +587,82 @@ function system_level_port_rows(side::SystemLevelSideTL, area, node_pressure, no
     return energy, outlet, port
 end
 
-@inline function evaluate!(residual, jacobian, component::SystemLevelHeatExchanger, view, point, mode)
-    n = SYSTEM_LEVEL_SEGMENTS
-    side_internals = SYSTEM_LEVEL_SIDE_INTERNALS
-    columns = gas_local_columns(view, Val(8), Val(2 * SYSTEM_LEVEL_SIDE_INTERNALS + SYSTEM_LEVEL_SEGMENTS))
-    variables = seed_duals(gas_local_values(point, view, Val(8),
-        Val(2 * SYSTEM_LEVEL_SIDE_INTERNALS + SYSTEM_LEVEL_SEGMENTS)))
-    walls = ntuple(segment -> variables[8 + 2side_internals + segment], Val(SYSTEM_LEVEL_SEGMENTS))
-    wall_rows = map(_ -> zero(variables[1]), walls)
+"""
+    system_level_side_rows!(residual, jacobian, side, view, point, columns, variables, offsets, walls)
 
-    for (index, side) in enumerate((component.side_1, component.side_2))
-        state_offset = (index - 1) * (n + 1)
-        pressure = state(point, view, state_offset + 1)
-        temperatures = ntuple(segment -> state(point, view, state_offset + 1 + segment), Val(SYSTEM_LEVEL_SEGMENTS))
-        densities = map(T -> dual_value(side_density(side, T, pressure)), temperatures)
-        port = 4 * (index - 1)
-        local_offset = 8 + side_internals * (index - 1)
-        values = ntuple(k -> variables[local_offset + k], Val(SYSTEM_LEVEL_SIDE_INTERNALS))
-        # 손실 밀도 ρ̄ = (ρ(T_A, p) + ρ(T_B, p)) / 2 (포트 안쪽 온도).
-        mean_density = (side_density(side, values[7], pressure) + side_density(side, values[8], pressure)) / 2
-        threshold = 1e-4 * side.nominal_mass_flow_kg_s
-        rows = Vector{typeof(variables[1])}(undef, side_internals)
-        for (k, area, end_segment) in ((1, side.area_A_m2, 1), (2, side.area_B_m2, n))
-            mass_flow = values[3k - 2]
-            add_dual_port_flow!(residual, jacobian, view, port + 2k - 1, columns, mass_flow)
-            add_dual_port_flow!(residual, jacobian, view, port + 2k, columns, values[3k - 1])
-            # 반쪽 손실: p_X − p = K ṁ √(ṁ² + ṁ_th²) / (4 ρ̄).
-            loss = side.loss_coefficient * mass_flow * sqrt(mass_flow^2 + threshold^2) / (4 * mean_density)
-            node_pressure = variables[port + 2k - 1]
-            rows[3k - 2] = node_pressure - pressure - loss
-            energy, outlet, port_row = system_level_port_rows(side, area, node_pressure, variables[port + 2k],
-                mass_flow, values[3k - 1], values[3k], values[6 + k], pressure, temperatures[end_segment],
-                densities[end_segment])
-            rows[3k - 1] = energy
-            rows[3k] = outlet
-            rows[6 + k] = port_row
-        end
-        segments = system_level_segments(side, values[1], values[4], values[7], values[8], temperatures, pressure)
-        wall_rows = ntuple(segment -> wall_rows[segment] + segments[segment][1] * (walls[segment] - segments[segment][2]),
-            Val(SYSTEM_LEVEL_SEGMENTS))
-        internal_rows = ntuple(k -> view.internals[side_internals * (index - 1) + k], Val(SYSTEM_LEVEL_SIDE_INTERNALS))
-        stamp_dual_rows!(residual, jacobian, internal_rows, columns, Tuple(rows))
+쪽 하나의 포트 식을 내부 미지수 행에 넣고, 구간 열 Q_j (이중수, 유체로 들어가는 열)를 돌려준다.
+`variables`는 부품 전체의 이중수 (포트 절점 다음 내부 미지수), `offsets`는 `system_level_offsets` 값이다.
+"""
+function system_level_side_rows!(residual, jacobian, side::SystemLevelSide, view, point, columns, variables,
+        offsets, walls)
+    n = SYSTEM_LEVEL_SEGMENTS
+    node_offset, internal_offset, state_offset, _ = offsets
+    pressure = state(point, view, state_offset + 1)
+    temperatures = ntuple(segment -> state(point, view, state_offset + 1 + segment), Val(SYSTEM_LEVEL_SEGMENTS))
+    densities = map(T -> dual_value(side_density(side, T, pressure)), temperatures)
+    local_offset = length(columns) - length(view.internals) + internal_offset
+    values = ntuple(k -> variables[local_offset + k], Val(SYSTEM_LEVEL_SIDE_INTERNALS))
+    # 손실 밀도 ρ̄ = (ρ(T_A, p) + ρ(T_B, p)) / 2 (포트 안쪽 온도).
+    mean_density = (side_density(side, values[7], pressure) + side_density(side, values[8], pressure)) / 2
+    threshold = 1e-4 * side.nominal_mass_flow_kg_s
+    rows = Vector{eltype(variables)}(undef, SYSTEM_LEVEL_SIDE_INTERNALS)
+    for (k, area, end_segment) in ((1, side.area_A_m2, 1), (2, side.area_B_m2, n))
+        mass_flow = values[3k - 2]
+        add_dual_port_flow!(residual, jacobian, view, node_offset + 2k - 1, columns, mass_flow)
+        add_dual_port_flow!(residual, jacobian, view, node_offset + 2k, columns, values[3k - 1])
+        # 반쪽 손실: p_X − p = K ṁ √(ṁ² + ṁ_th²) / (4 ρ̄).
+        loss = side.loss_coefficient * mass_flow * sqrt(mass_flow^2 + threshold^2) / (4 * mean_density)
+        node_pressure = variables[node_offset + 2k - 1]
+        rows[3k - 2] = node_pressure - pressure - loss
+        energy, outlet, port_row = system_level_port_rows(side, area, node_pressure, variables[node_offset + 2k],
+            mass_flow, values[3k - 1], values[3k], values[6 + k], pressure, temperatures[end_segment],
+            densities[end_segment])
+        rows[3k - 1] = energy
+        rows[3k] = outlet
+        rows[6 + k] = port_row
     end
-    wall_columns = ntuple(segment -> view.internals[2side_internals + segment], Val(SYSTEM_LEVEL_SEGMENTS))
+    internal_rows = ntuple(k -> view.internals[internal_offset + k], Val(SYSTEM_LEVEL_SIDE_INTERNALS))
+    stamp_dual_rows!(residual, jacobian, internal_rows, columns, Tuple(rows))
+    segments = system_level_segments(side, values[1], values[4], values[7], values[8], temperatures, pressure)
+    return ntuple(segment -> segments[segment][1] * (walls[segment] - segments[segment][2]),
+        Val(SYSTEM_LEVEL_SEGMENTS))
+end
+
+@inline function evaluate!(residual, jacobian, component::SystemLevelHeatExchanger, view, point, mode)
+    node_count = Val(system_level_node_count(component))
+    internal_count = Val(component_internals(component))
+    columns = gas_local_columns(view, node_count, internal_count)
+    variables = seed_duals(gas_local_values(point, view, node_count, internal_count))
+    wall_offset = system_level_node_count(component) + system_level_wall_offset(component)
+    walls = ntuple(segment -> variables[wall_offset + segment], Val(SYSTEM_LEVEL_SEGMENTS))
+    heats_1 = system_level_side_rows!(residual, jacobian, component.side_1, view, point, columns, variables,
+        system_level_offsets(component, 1), walls)
+    heats_2 = system_level_side_rows!(residual, jacobian, component.side_2, view, point, columns, variables,
+        system_level_offsets(component, 2), walls)
+    # 벽: 구간마다 Q₁,j + Q₂,j = 0.
+    wall_rows = ntuple(segment -> heats_1[segment] + heats_2[segment], Val(SYSTEM_LEVEL_SEGMENTS))
+    wall_columns = ntuple(segment -> view.internals[system_level_wall_offset(component) + segment],
+        Val(SYSTEM_LEVEL_SEGMENTS))
     stamp_dual_rows!(residual, jacobian, wall_columns, columns, wall_rows)
     return nothing
 end
 
-# 쪽 하나의 구간 열 Q_j [W] (실수).
-function system_level_side_heats(component::SystemLevelHeatExchanger, index, view, point)
-    n = SYSTEM_LEVEL_SEGMENTS
-    side_internals = SYSTEM_LEVEL_SIDE_INTERNALS
-    side = index == 1 ? component.side_1 : component.side_2
-    state_offset = (index - 1) * (n + 1)
+# 벽 온도 T_w,j (실수).
+system_level_walls(component::SystemLevelHeatExchanger, view, point) =
+    ntuple(segment -> internal(point, view, system_level_wall_offset(component) + segment), Val(SYSTEM_LEVEL_SEGMENTS))
+
+"""
+    system_level_side_heats(side, view, point, offsets, walls)
+
+쪽 하나의 구간 열 Q_j [W] (실수, 유체로 들어가는 열)다.
+"""
+function system_level_side_heats(side::SystemLevelSide, view, point, offsets, walls)
+    _, internal_offset, state_offset, _ = offsets
     pressure = state(point, view, state_offset + 1)
     temperatures = ntuple(segment -> state(point, view, state_offset + 1 + segment), Val(SYSTEM_LEVEL_SEGMENTS))
-    walls = ntuple(segment -> internal(point, view, 2side_internals + segment), Val(SYSTEM_LEVEL_SEGMENTS))
-    offset = side_internals * (index - 1)
-    segments = system_level_segments(side, internal(point, view, offset + 1), internal(point, view, offset + 4),
-        internal(point, view, offset + 7), internal(point, view, offset + 8), temperatures, pressure)
+    segments = system_level_segments(side, internal(point, view, internal_offset + 1),
+        internal(point, view, internal_offset + 4), internal(point, view, internal_offset + 7),
+        internal(point, view, internal_offset + 8), temperatures, pressure)
     return ntuple(segment -> segments[segment][1] * (walls[segment] - segments[segment][2]), Val(SYSTEM_LEVEL_SEGMENTS))
 end
 
@@ -666,34 +729,51 @@ function system_level_rates(side::SystemLevelSideTL, energies, temperatures, pre
     return pressure_rate, rates
 end
 
-@inline function state_derivatives!(dx, component::SystemLevelHeatExchanger, view, point, mode)
+# 쪽 하나의 상태 미분을 dx에 쓴다.
+function system_level_side_derivatives!(dx, side::SystemLevelSide, view, point, offsets, walls)
     n = SYSTEM_LEVEL_SEGMENTS
-    for (index, side) in enumerate((component.side_1, component.side_2))
-        state_offset = (index - 1) * (n + 1)
-        offset = SYSTEM_LEVEL_SIDE_INTERNALS * (index - 1)
-        pressure = state(point, view, state_offset + 1)
-        temperatures = ntuple(segment -> state(point, view, state_offset + 1 + segment), Val(SYSTEM_LEVEL_SEGMENTS))
-        flow_A = internal(point, view, offset + 1)
-        flow_B = internal(point, view, offset + 4)
-        heats = system_level_side_heats(component, index, view, point)
-        interfaces = system_level_interfaces(side, flow_A, flow_B, temperatures, pressure)
-        # E_j = 들어옴 − 나감 + Q_j.
-        energies = ntuple(Val(SYSTEM_LEVEL_SEGMENTS)) do segment
-            inflow = segment == 1 ? internal(point, view, offset + 2) : interfaces[segment - 1]
-            outflow = segment == n ? -internal(point, view, offset + 5) : interfaces[segment]
-            inflow - outflow + heats[segment]
-        end
-        pressure_rate, rates = system_level_rates(side, energies, temperatures, pressure, flow_A + flow_B)
-        dx[view.states[state_offset + 1]] = pressure_rate
-        for segment in 1:n
-            dx[view.states[state_offset + 1 + segment]] = rates[segment]
-        end
+    _, internal_offset, state_offset, _ = offsets
+    pressure = state(point, view, state_offset + 1)
+    temperatures = ntuple(segment -> state(point, view, state_offset + 1 + segment), Val(SYSTEM_LEVEL_SEGMENTS))
+    flow_A = internal(point, view, internal_offset + 1)
+    flow_B = internal(point, view, internal_offset + 4)
+    heats = system_level_side_heats(side, view, point, offsets, walls)
+    interfaces = system_level_interfaces(side, flow_A, flow_B, temperatures, pressure)
+    # E_j = 들어옴 − 나감 + Q_j.
+    energies = ntuple(Val(SYSTEM_LEVEL_SEGMENTS)) do segment
+        inflow = segment == 1 ? internal(point, view, internal_offset + 2) : interfaces[segment - 1]
+        outflow = segment == n ? -internal(point, view, internal_offset + 5) : interfaces[segment]
+        inflow - outflow + heats[segment]
+    end
+    pressure_rate, rates = system_level_rates(side, energies, temperatures, pressure, flow_A + flow_B)
+    dx[view.states[state_offset + 1]] = pressure_rate
+    for segment in 1:n
+        dx[view.states[state_offset + 1 + segment]] = rates[segment]
     end
     return nothing
 end
 
+@inline function state_derivatives!(dx, component::SystemLevelHeatExchanger, view, point, mode)
+    walls = system_level_walls(component, view, point)
+    system_level_side_derivatives!(dx, component.side_1, view, point, system_level_offsets(component, 1), walls)
+    system_level_side_derivatives!(dx, component.side_2, view, point, system_level_offsets(component, 2), walls)
+    return nothing
+end
+
+# 쪽의 추가 출력 (습공기 쪽은 응결 유량)을 y에 쓴다.
+system_level_side_outputs!(y, side::SystemLevelSide, view, point, offsets, walls, column) = nothing
+
+"""
+    component_outputs!(y, component::SystemLevelHeatExchanger, view, point, mode)
+
+출력은 (Q₁, Q₂) [W] (유체로 들어가는 열)이고, 습공기 쪽이 있으면 그 뒤에 쪽 순서대로 응결 유량 [kg/s]이 온다.
+"""
 @inline function component_outputs!(y, component::SystemLevelHeatExchanger, view, point, mode)
-    y[view.outputs[1]] = sum(system_level_side_heats(component, 1, view, point))
-    y[view.outputs[2]] = sum(system_level_side_heats(component, 2, view, point))
+    walls = system_level_walls(component, view, point)
+    for (index, side) in enumerate((component.side_1, component.side_2))
+        offsets = system_level_offsets(component, index)
+        y[view.outputs[index]] = sum(system_level_side_heats(side, view, point, offsets, walls))
+        system_level_side_outputs!(y, side, view, point, offsets, walls, 2 + offsets[4] + 1)
+    end
     return nothing
 end

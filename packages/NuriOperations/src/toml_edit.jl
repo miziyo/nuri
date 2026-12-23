@@ -169,6 +169,44 @@ function trailing_comment(line::AbstractString)
     return ""
 end
 
+"""
+    move_section(text, name, from, to) -> String
+
+배열 표 `[[name]]`의 `from`번째 원소를 `to`번째로 옮긴다. 바로 위의 주석도 함께 옮긴다.
+"""
+function move_section(text::AbstractString, name::AbstractString, from::Integer, to::Integer)
+    if from == to
+        return String(text)
+    end
+    expected = TOML.parse(text)
+    items = expected[name]
+    insert!(items, to, popat!(items, from))
+    newline = occursin("\r\n", text) ? "\r\n" : "\n"
+    lines = String[chomp_return(line) for line in split(text, '\n')]
+    statements = toml_statements(lines)
+    result = if any(statement -> statement.kind == :value && statement.path == CasePath([name]), statements)
+        edit_toml(text, [Dict("set" => name, "value" => items)]) # `name = [ … ]`으로 적은 목록
+    else
+        # 원소마다 차지하는 줄: 머리말 위의 주석부터 다음 원소 앞까지
+        starts = map(eachindex(items)) do number
+            line = statements[first(section_statements(statements, CasePath([name, number])))].first_line
+            while line > 1 && startswith(lstrip(lines[line - 1]), '#')
+                line -= 1
+            end
+            return line
+        end
+        stops = [starts[2:end] .- 1; statements[last(section_statements(statements, CasePath([name, length(items)])))].last_line]
+        blocks = [rstrip(join(lines[start:stop], "\n")) for (start, stop) in zip(starts, stops)]
+        insert!(blocks, to, popat!(blocks, from))
+        moved_lines = split(join(blocks, "\n\n"), '\n')
+        join([lines[1:(starts[1] - 1)]; moved_lines; lines[(stops[end] + 1):end]], newline)
+    end
+    if !isequal(TOML.tryparse(result), expected)
+        throw(OperationError("edit_failed", "차례를 자동으로 바꿀 수 없습니다"; where=name, hint="case_create에 overwrite를 써서 파일 전체를 다시 쓰십시오."))
+    end
+    return result
+end
+
 # 표 하나가 차지하는 문장의 범위: 머리말부터 그 표에 딸린 마지막 문장까지.
 section_statements(statements, path::CasePath) = findall(statement -> starts_with_path(statement.path, path), statements)
 

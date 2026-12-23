@@ -15,6 +15,20 @@ const TIME_PROFILE_KEYS = Dict("sine" => Set(["type", "frequency_hz", "amplitude
 const FORCE_KEYS = Set(["name", "faces", "center"])
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
 const SMALLEST_STEPS_PER_PERIOD = 100
+"""
+    is_internal_flow_case(params) -> Bool
+
+형상 안쪽의 흐름을 푸는 케이스인지. `[[port]]`나 `[[wall]]`이 있거나, 계산할 상자 (`[domain]`, `[boundary]`) 없이 STEP이나 STL만 있으면 그렇다.
+"""
+function is_internal_flow_case(params::AbstractDict)
+    if haskey(params, "port") || haskey(params, "wall")
+        return true
+    end
+    geometry = get(params, "geometry", nothing)
+    has_file = geometry isa AbstractDict && any(key -> haskey(geometry, key), ("step", "stl"))
+    return has_file && !any(key -> haskey(params, key), ("domain", "boundary", "free_surface"))
+end
+
 const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"])
 
 """
@@ -58,6 +72,72 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 """
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
+    plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow)
+    (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme, transient, cfl, period, end_time) = plan
+    grid_table = get(params, "grid", Dict{String, Any}())
+    time_table = get(params, "time", Dict{String, Any}())
+    output = get(params, "output", Dict{String, Any}())
+    settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
+                reference_velocity=reference_velocity, reference_length=length_scale)
+    if octree === nothing
+        simulation = InternalFlowSimulation(region, Float64(cell_size); settings...)
+        push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
+            "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
+    else
+        simulation = InternalOctreeSimulation(region, octree.tree; settings...)
+    end
+    refines = octree !== nothing && octree_refines(grid_table, transient, log)
+    report_table = get(params, "report", Dict{String, Any}())
+    forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+    recorder = transient ? InternalFlowRecorder(forces) : nothing
+    limits = nothing
+    if transient
+        largest_step = period > 0 ? period / SMALLEST_STEPS_PER_PERIOD : Inf
+        status = run_internal_transient!(simulation; end_time=Float64(end_time), recorder=recorder, largest_step=largest_step, monitor=monitor)
+    else
+        steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
+            (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
+        end
+        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
+        if refines
+            simulation, status = refined_solution(simulation, octree, limits, log)
+            forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
+        else
+            status = run_until_steady!(simulation; limits...)
+        end
+        if !status.steady
+            push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
+                "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
+        end
+    end
+    if octree !== nothing
+        push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
+    end
+    # 온도를 풀면서 유량을 바꿀 수도 있으므로 보고값은 그 뒤에 읽는다.
+    solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits, steady=!transient && status.steady)), log)
+    report = internal_flow_report(simulation, forces, report_table)
+    if transient && period > 0 && simulation.time >= period
+        append!(report, period_statistics(recorder, period))
+    end
+    if haskey(output, "history")
+        write_internal_history(joinpath(base_directory, output["history"]), recorder)
+    end
+    if solution !== nothing
+        append!(report, heat_report(solution, report_table))
+    end
+    if haskey(output, "vtk")
+        write_flow_vtk(joinpath(base_directory, output["vtk"]), solution === nothing ? simulation : solution)
+    end
+    return FlowCaseResult(simulation, log, status, report, recorder, solution)
+end
+
+"""
+    plan_internal_flow(params; base_directory=".", log=DecisionLog(), adjustable_inflow=false) -> NamedTuple
+
+풀기 전에 정하는 것: 포트와 벽, 격자의 종류와 칸 크기, 시간 단계와 끝 시각. 고른 값과 이유를 `log`에 적는다.
+화면은 이 함수로 풀기 전에 자동 설정의 값을 보인다.
+"""
+function plan_internal_flow(params::AbstractDict; base_directory::AbstractString=".", log::NuriCore.DecisionLog=NuriCore.DecisionLog(), adjustable_inflow=false)
     check_internal_flow_tables(params)
     fluid = params["fluid"]
     nu = Float64(fluid["viscosity"])
@@ -129,59 +209,7 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
         value = max(5 * passing, min(length_scale^2 / nu, 20 * passing))
         (value, "통과 시간 L/U = $(round(passing; sigdigits=3)) s의 5배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
     end
-
-    settings = (nu=nu, density=density, scheme=schemes[scheme_name], cfl=Float64(cfl),
-                reference_velocity=reference_velocity, reference_length=length_scale)
-    if octree === nothing
-        simulation = InternalFlowSimulation(region, Float64(cell_size); settings...)
-        push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
-            "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
-    else
-        simulation = InternalOctreeSimulation(region, octree.tree; settings...)
-    end
-    refines = octree !== nothing && octree_refines(grid_table, transient, log)
-    report_table = get(params, "report", Dict{String, Any}())
-    forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
-    recorder = transient ? InternalFlowRecorder(forces) : nothing
-    limits = nothing
-    if transient
-        largest_step = period > 0 ? period / SMALLEST_STEPS_PER_PERIOD : Inf
-        status = run_internal_transient!(simulation; end_time=Float64(end_time), recorder=recorder, largest_step=largest_step, monitor=monitor)
-    else
-        steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
-            (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
-        end
-        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
-        if refines
-            simulation, status = refined_solution(simulation, octree, limits, log)
-            forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
-        else
-            status = run_until_steady!(simulation; limits...)
-        end
-        if !status.steady
-            push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
-                "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
-        end
-    end
-    if octree !== nothing
-        push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
-    end
-    # 온도를 풀면서 유량을 바꿀 수도 있으므로 보고값은 그 뒤에 읽는다.
-    solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits, steady=!transient && status.steady)), log)
-    report = internal_flow_report(simulation, forces, report_table)
-    if transient && period > 0 && simulation.time >= period
-        append!(report, period_statistics(recorder, period))
-    end
-    if haskey(output, "history")
-        write_internal_history(joinpath(base_directory, output["history"]), recorder)
-    end
-    if solution !== nothing
-        append!(report, heat_report(solution, report_table))
-    end
-    if haskey(output, "vtk")
-        write_flow_vtk(joinpath(base_directory, output["vtk"]), solution === nothing ? simulation : solution)
-    end
-    return FlowCaseResult(simulation, log, status, report, recorder, solution)
+    return (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme=schemes[scheme_name], transient, cfl, period, end_time)
 end
 
 # 내부 유동에서 쓸 수 없는 표는 조용히 무시하지 않고 오류를 낸다.

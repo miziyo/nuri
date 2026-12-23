@@ -134,3 +134,64 @@ register_network_component!("system_level_heat_exchanger_tl_tl", SystemLevelHeat
     identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
 register_network_component!("system_level_heat_exchanger_tl_g", SystemLevelHeatExchangerTLG,
     identity_case_mapping(SYSTEM_LEVEL_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+
+# 508c System-Level 열교환기 (MA-MA, TL-MA): 508b 키워드 + 습공기 쪽 키워드 (RH_in_nominal_2 등).
+const SYSTEM_LEVEL_MA_CASE_KEYWORDS = Tuple(sort(collect(SYSTEM_LEVEL_MA_KEYWORDS)))
+register_network_component!("system_level_heat_exchanger_ma_ma", SystemLevelHeatExchangerMAMA,
+    identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+register_network_component!("system_level_heat_exchanger_tl_ma", SystemLevelHeatExchangerTLMA,
+    identity_case_mapping(SYSTEM_LEVEL_MA_CASE_KEYWORDS); symbol_keywords=(:flow_arrangement,))
+
+# 508c 판 열교환기 (TL-TL): 판 키워드 + 쪽 키워드 (side_1_…, side_2_…).
+const PLATE_CASE_KEYWORDS = (:flow_arrangement, :plate_count, :plate_length_m, :plate_width_m, :plate_spacing_m,
+    :corrugation, :enlargement_factor, :chevron_angle_deg, :depth_pitch_ratio, :plate_resistance,
+    :plate_thickness_m, :plate_conductivity_W_mK, :port_area_m2)
+const PLATE_SIDE_CASE_KEYWORDS = (:loss_spec, :friction_factor, :manifold_loss_coefficient, :heat_spec,
+    :colburn_coefficients, :martin_coefficients, :fouling_m2K_W, :initial_pressure_Pa, :initial_temperature_K)
+register_network_component!("plate_heat_exchanger_tl_tl", PlateHeatExchangerTLTL,
+    identity_case_mapping((PLATE_CASE_KEYWORDS..., side_case_keywords(1, PLATE_SIDE_CASE_KEYWORDS)...,
+        side_case_keywords(2, PLATE_SIDE_CASE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :corrugation, side_case_keywords(1, (:loss_spec, :heat_spec))...,
+        side_case_keywords(2, (:loss_spec, :heat_spec))...))
+
+# 508d 열교환기 (TL-MA): 쪽 기하 키워드는 앞에 tl_ (열액체 쪽 liquid), ma_ (습공기 쪽 air)를 붙인다.
+const HEAT_EXCHANGER_GEOMETRY_CASE_KEYWORDS = (:flow_geometry, :tube_count, :tube_length_m, :tube_cross_section,
+    :tube_diameter_m, :tube_flow_area_m2, :tube_wetted_perimeter_m, :tube_heat_perimeter_m, :pressure_loss_spec,
+    :loss_coefficient, :local_loss_spec, :added_length_m, :local_loss_coefficient, :roughness_m, :laminar_reynolds,
+    :turbulent_reynolds, :shape_factor, :heat_spec, :colburn_coefficients, :heat_roughness_m, :heat_laminar_reynolds,
+    :heat_turbulent_reynolds, :laminar_nusselt, :bank_arrangement, :bank_rows, :bank_tubes_per_row, :bank_width_m,
+    :bank_tube_diameter_m, :bank_longitudinal_pitch_m, :bank_transverse_pitch_m, :bank_loss_spec, :euler_number,
+    :bank_heat_spec, :bank_colburn_coefficients, :generic_flow_area_m2, :generic_heat_area_m2, :generic_volume_m3,
+    :generic_loss_coefficient, :generic_colburn_coefficients, :fouling_m2K_W, :fin_area_m2, :fin_efficiency,
+    :port_area_m2)
+const HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS = (:flow_geometry, :tube_cross_section, :pressure_loss_spec,
+    :local_loss_spec, :heat_spec, :bank_arrangement, :bank_loss_spec, :bank_heat_spec)
+const HEAT_EXCHANGER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arrangement, :wall_resistance_K_W,
+    :liquid_initial_pressure_Pa, :liquid_initial_temperature_K, :saturation_humidity, :condensation_time_constant_s,
+    :initial_pressure_Pa, :initial_temperature_K, :humidity_spec, :initial_humidity)
+const HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES = ("tl_" => :liquid, "ma_" => :air)
+
+# 케이스 키워드 (tl_…, ma_… 포함)를 생성자 키워드로 나눈다.
+function heat_exchanger_tl_ma_from_case(; keywords...)
+    sides = Dict(:liquid => Pair{Symbol, Any}[], :air => Pair{Symbol, Any}[])
+    top = Pair{Symbol, Any}[]
+    for (keyword, value) in keywords
+        name = String(keyword)
+        index = findfirst(prefix -> startswith(name, first(prefix)), HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES)
+        if index === nothing
+            push!(top, keyword => value)
+        else
+            prefix, side = HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES[index]
+            push!(sides[side], Symbol(name[(length(prefix) + 1):end]) => value)
+        end
+    end
+    return HeatExchangerTLMA(; top..., liquid=(; sides[:liquid]...), air=(; sides[:air]...))
+end
+
+register_network_component!("heat_exchanger_tl_ma", heat_exchanger_tl_ma_from_case,
+    identity_case_mapping((HEAT_EXCHANGER_TL_MA_CASE_KEYWORDS...,
+        (Symbol(prefix, keyword) for (prefix, _) in HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_CASE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :cross_flow_arrangement, :humidity_spec,
+        (Symbol(prefix, keyword) for (prefix, _) in HEAT_EXCHANGER_TL_MA_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))

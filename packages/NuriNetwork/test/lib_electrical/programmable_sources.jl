@@ -7,11 +7,15 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "programmable_source_fixt
         ramp = ProgrammableVariation(; mode=:ramp, base=10, rate=4, start_s=1, stop_s=2)
         @test programmable_value_rate(ramp, 0.5) == (10.0, 0.0)
         @test programmable_value_rate(ramp, 1.5) == (12.0, 4.0)
-        # 정지 뒤에는 처음 값.
-        @test programmable_value_rate(ramp, 2.5) == (10.0, 0.0)
-        # ∫₀ᵗ: 10 t + 4 τ²/2.
+        # 정지 뒤에는 마지막 값을 지킨다 (기본, Simscape).
+        @test programmable_value_rate(ramp, 2.5) == (14.0, 0.0)
+        # ∫₀ᵗ: 10 t + 4 τ²/2, 정지 뒤 4 (t − 2).
         @test programmable_integral(ramp, 1.5) ≈ 15 + 0.5
-        @test programmable_integral(ramp, 3.0) ≈ 30 + 2
+        @test programmable_integral(ramp, 3.0) ≈ 30 + 2 + 4
+        # 예전 방식: 정지 뒤에는 처음 값.
+        dropping = ProgrammableVariation(; mode=:ramp, base=10, rate=4, start_s=1, stop_s=2, ramp_hold=false)
+        @test programmable_value_rate(dropping, 2.5) == (10.0, 0.0)
+        @test programmable_integral(dropping, 3.0) ≈ 30 + 2
         step = ProgrammableVariation(; mode=:step, base=1, step=2, start_s=0, stop_s=1)
         @test programmable_integral(step, 2.0) ≈ 2 + 2
         modulation = ProgrammableVariation(; mode=:modulation, base=0, modulation_magnitude=3,
@@ -28,7 +32,7 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "programmable_source_fixt
         # 미분: 중심 차분과 같다 (변조·고조파 포함).
         varied = ProgrammableVoltageSource(; magnitude_mode=:modulation, magnitude_start_s=0, frequency_mode=:ramp,
             frequency_start_s=0, phase_mode=:ramp, phase_start_s=0, harmonics=true).waveform
-        h = 1e-7
+        h = 1e-8
         for t in (0.13, 0.77, 1.41)
             difference = (NuriNetwork.waveform_value(varied, t + h) - NuriNetwork.waveform_value(varied, t - h)) / (2h)
             @test NuriNetwork.waveform_rate(varied, t) ≈ difference rtol = 1e-6

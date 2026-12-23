@@ -4,7 +4,8 @@
     ThreeAxleVehicleBody(; mass_kg=5000, wheels_per_axle=(2, 4, 4), cg_distance_m=3, middle_distance_m=4,
                          rear_distance_m=5, cg_height_m=1.5, pitch_inertia_kg_m2=15000, frontal_area_m2=8,
                          drag_coefficient=0.6, air_density_kg_m3=1.18, gravity_m_s2=9.81,
-                         stiffness_N_m=1e5, damping_N_s_m=1e4, initial_velocity_m_s=0)
+                         stiffness_N_m=1e5, damping_N_s_m=1e4, initial_velocity_m_s=0, initial_incline_rad=0,
+                         initial_traction_N=0)
 
 Simscape Driveline Three-Axle Vehicle Body (선형 현가, 하드 스톱 없음). 포트 H, 입력 (바람 V_w [m/s],
 경사각 β [rad]), 출력 (V, N_F, N_M, N_R)이다. 길이는 앞축에서 잰다: 무게중심 L_cg, 가운데 축 L_m, 뒤축 L_r.
@@ -13,9 +14,11 @@ Simscape Driveline Three-Axle Vehicle Body (선형 현가, 하드 스톱 없음)
 
     m dV/dt = q − ½ C_d ρ A (V + V_w) |V + V_w| − m g sin β
     m z'' = F_F + F_M + F_R − m g cos β
-    J θ'' = h q + L_cg F_F − (L_m − L_cg) F_M − (L_r − L_cg) F_R
+    J θ'' = (h + z) q + L_cg F_F − (L_m − L_cg) F_M − (L_r − L_cg) F_R
 
-이다 (q는 H에서 들어오는 견인력). 처음 (z, θ)는 β = 0의 정적 평형이다. 바퀴 하나의 하중은 N_i = F_i / n_i다.
+이다 (q는 H에서 들어오는 견인력, 팔은 지금의 무게중심 높이 h + z). 처음 (z, θ)는 경사 β₀ = `initial_incline_rad`,
+견인력 q₀ = `initial_traction_N`의 상하·피치 평형이다. Simscape는 처음 입력으로 이 평형을 스스로 푼다
+(PC 기록 2026-12-24, docs/problems/174). Nuri 부품은 처음 입력을 모르므로 두 값을 매개변수로 받는다. 바퀴 하나의 하중은 N_i = F_i / n_i다.
 `.ssc`의 m V dβ/dt 항 (경사 변화율)은 아직 없다.
 """
 struct ThreeAxleVehicleBody <: Component
@@ -33,7 +36,8 @@ struct ThreeAxleVehicleBody <: Component
     function ThreeAxleVehicleBody(; mass_kg=5000, wheels_per_axle=(2, 4, 4), cg_distance_m=3, middle_distance_m=4,
                                   rear_distance_m=5, cg_height_m=1.5, pitch_inertia_kg_m2=15000, frontal_area_m2=8,
                                   drag_coefficient=0.6, air_density_kg_m3=1.18, gravity_m_s2=9.81,
-                                  stiffness_N_m=1e5, damping_N_s_m=1e4, initial_velocity_m_s=0)
+                                  stiffness_N_m=1e5, damping_N_s_m=1e4, initial_velocity_m_s=0,
+                                  initial_incline_rad=0, initial_traction_N=0)
         mass_kg = checked_positive_parameter(mass_kg, :mass_kg)
         if length(wheels_per_axle) != 3 || any(count -> !(count isa Integer) || count < 1, wheels_per_axle)
             throw(ArgumentError("wheels_per_axle must be three positive integers"))
@@ -55,7 +59,10 @@ struct ThreeAxleVehicleBody <: Component
         initial_velocity_m_s = finite_mechanical_parameter(initial_velocity_m_s, :initial_velocity_m_s)
         # 축의 앞쪽 팔 길이 (앞축 +, 가운데·뒤 −).
         arms_m = (cg_distance_m, cg_distance_m - middle_distance_m, cg_distance_m - rear_distance_m)
-        heave_m, pitch_rad = three_axle_equilibrium(arms_m, stiffness_N_m, mass_kg * gravity_m_s2)
+        incline_rad = finite_mechanical_parameter(initial_incline_rad, :initial_incline_rad)
+        traction_N = finite_mechanical_parameter(initial_traction_N, :initial_traction_N)
+        heave_m, pitch_rad = three_axle_equilibrium(arms_m, stiffness_N_m, mass_kg * gravity_m_s2 * cos(incline_rad),
+            cg_height_m, traction_N)
         drag_factor = 0.5 * drag_coefficient * frontal_area_m2 * air_density_kg_m3
         return new(mass_kg, Tuple(Int(count) for count in wheels_per_axle), arms_m, cg_height_m,
             pitch_inertia_kg_m2, drag_factor, gravity_m_s2, stiffness_N_m, damping_N_s_m,
@@ -63,12 +70,13 @@ struct ThreeAxleVehicleBody <: Component
     end
 end
 
-# 정적 평형: Σ k (z + aᵢ θ) = −W, Σ k aᵢ (z + aᵢ θ) = 0.
-function three_axle_equilibrium(arms_m, stiffness_N_m, weight_N)
+# 정적 평형: Σ k (z + aᵢ θ) = −W cos β, Σ k aᵢ (z + aᵢ θ) − q z = h q.
+function three_axle_equilibrium(arms_m, stiffness_N_m, weight_N, cg_height_m=0.0, traction_N=0.0)
     first_moment = sum(arms_m)
     second_moment = sum(arm^2 for arm in arms_m)
-    matrix = stiffness_N_m * [3.0 first_moment; first_moment second_moment]
-    solution = matrix \ [-weight_N, 0.0]
+    matrix = [3stiffness_N_m stiffness_N_m*first_moment;
+              stiffness_N_m*first_moment-traction_N stiffness_N_m*second_moment]
+    solution = matrix \ [-weight_N, cg_height_m * traction_N]
     return solution[1], solution[2]
 end
 
@@ -109,7 +117,7 @@ end
     weight_N = body.mass_kg * body.gravity_m_s2
     resistance_N = body.drag_factor * air_speed_m_s * abs(air_speed_m_s) + weight_N * sin(incline_rad)
     forces = three_axle_forces(body, view, point)
-    moment_N_m = body.cg_height_m * traction_N + sum(body.arms_m[i] * forces[i] for i in 1:3)
+    moment_N_m = (body.cg_height_m + state(point, view, 2)) * traction_N + sum(body.arms_m[i] * forces[i] for i in 1:3)
     dx[view.states[1]] = (traction_N - resistance_N) / body.mass_kg
     dx[view.states[2]] = state(point, view, 3)
     dx[view.states[3]] = (sum(forces) - weight_N * cos(incline_rad)) / body.mass_kg

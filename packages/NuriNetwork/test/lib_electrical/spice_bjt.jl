@@ -17,10 +17,10 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "spice_bjt_fixtures.jl"))
         hot = SpiceNPN(; TOFFSET=30, XTB=2)
         ratio = 330.15 / 300.15
         @test hot.core.saturation_current_A ≈ 1e-16 * ratio^3 * exp((ratio - 1) * 1.11 /
-            NuriNetwork.ee_thermal_voltage_V(330.15))
+            NuriNetwork.ee_spice_thermal_voltage_V(330.15))
         @test hot.core.forward_beta ≈ 100 * ratio^2
         @test SpiceNPN(; temperature=:fixed, TFIXED=350).core.forward_emission_V ≈
-            NuriNetwork.ee_thermal_voltage_V(350)
+            NuriNetwork.ee_spice_thermal_voltage_V(350)
         # 합성 부품: RE = RC = 0이면 저항 부품이 없다.
         @test length(NuriNetwork.composite_parts(SpiceNPN(; RE=0, RC=0))) == 1
         @test length(NuriNetwork.composite_parts(npn)) == 3

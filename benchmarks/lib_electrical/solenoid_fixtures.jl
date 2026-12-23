@@ -51,6 +51,7 @@ function constants()
     return alpha, beta
 end
 
+# 바꿈 20: 상태는 [i, x, u]다. 멈춤 안 (x < 0)에서 L과 L'는 x = 0의 값이고, 운동 기전력 i L' u는 남는다.
 # 상태 [Ψ, x, u]. 행정 방향 질량 = 플런저 + 바깥 질량 (부호 s로 위치 R = s (x − x₀)).
 function solenoid_reference_outputs(name, times_s)
     parameters = PARAMETERS[name]
@@ -66,15 +67,16 @@ function solenoid_reference_outputs(name, times_s)
         return 0.0
     end
     function rhs!(du, u, t)
-        current = u[1] * (alpha + beta * u[2])
-        du[1] = voltage(t) - resistance * current
-        force = -0.5 * beta * u[1]^2 - 1.0 * u[3] - 200 * (u[2] - 5e-3) + contact(u[2], u[3]) -
+        inverse_H = alpha + beta * max(u[2], 0.0)
+        slope_H_m = -beta / inverse_H^2
+        du[1] = (voltage(t) - resistance * u[1] - u[1] * slope_H_m * u[3]) * inverse_H
+        force = 0.5 * u[1]^2 * slope_H_m - 1.0 * u[3] - 200 * (u[2] - 5e-3) + contact(u[2], u[3]) -
             parameters.load_damping * u[3]
         du[2] = u[3]
         du[3] = force / (parameters.mass + parameters.load_mass)
         return nothing
     end
-    output(t, u) = [u[1] * (alpha + beta * u[2]), parameters.sign * u[3], parameters.sign * (u[2] - 5e-3)]
+    output(t, u) = [u[1], parameters.sign * u[3], parameters.sign * (u[2] - 5e-3)]
     state = [0.0, 5e-3, 0.0]
     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-16)
     values = zeros(3, length(times_s))
