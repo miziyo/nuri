@@ -113,6 +113,8 @@ async function main() {
       await page.waitForFunction(() => !window.nuri.model.building);
       await panel('model').getByRole('button', { name: '되돌리기' }).click();
       await volume(60 * 40 * 30 - Math.PI * 25 * 30 - (1 - Math.PI / 4) * 16 * 30 + Math.PI * 36 * 15);
+      // 고르고 있던 작업의 칸도 되돌린 값이 된다.
+      assert.equal(await field('radius').locator('input').inputValue(), '4 mm');
     });
     await step('단위를 빠뜨리면 만들기 전에 알린다', async () => {
       await panel('model').getByLabel('치수 width', { exact: true }).fill('40');
@@ -130,6 +132,31 @@ async function main() {
       fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"60 mm"', '"80 mm"'));
       await volume(80 * 40 * 30 - Math.PI * 25 * 30 - (1 - Math.PI / 4) * 16 * 30);
       assert.equal(await panel('model').getByLabel('치수 length', { exact: true }).inputValue(), '80 mm');
+    });
+    await step('만드는 동안 다른 모델을 열면 앞의 결과를 버리고, 새 모델은 한 번만 만든다', async () => {
+      fs.copyFileSync(path.join(project, 'bracket.toml'), path.join(project, 'other.toml'));
+      const asked = [], held = {};
+      await page.route('**/api/model_build', async (route) => {
+        const name = route.request().postDataJSON().path;
+        asked.push(name);
+        await new Promise((go) => { held[name] = go; });
+        await route.continue();
+      });
+      const until = async (ready) => { for (let tries = 0; !ready(); tries += 1) { assert.ok(tries < 200, '기다리던 만들기가 없습니다'); await page.waitForTimeout(50); } };
+      await panel('model').getByLabel('치수 length', { exact: true }).fill('70 mm');
+      await page.keyboard.press('Enter');
+      await until(() => held['block.toml']);
+      await page.evaluate(() => { window.nuri.open('other.toml'); });
+      await until(() => held['other.toml']);
+      const finished = page.waitForResponse((response) => response.url().endsWith('/api/model_build'));
+      held['block.toml']();
+      await finished;
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => Boolean(window.nuri.model.building) && !window.nuri.model.built), true);
+      held['other.toml']();
+      await page.waitForFunction(() => window.nuri.model.path === 'other.toml' && !window.nuri.model.building && window.nuri.model.built);
+      assert.deepEqual(asked, ['block.toml', 'other.toml']);
+      await page.unroute('**/api/model_build');
     });
     await step('되풀이, 회전, 선 윤곽이 있는 부품의 칸은 고치지 않고 적용해도 형상이 같다', async () => {
       for (const [name, expected] of [['pulley', Math.PI * 1500 * 20 - 96 * Math.PI * (40 - 8 / 3) - 6 * Math.PI * 16 * 20], ['housing', 80 * 60 * 30 - 74 * 54 * 27 + 4 * (Math.PI * 320 - Math.PI * 2.25 * 15)]]) {

@@ -50,7 +50,7 @@ export class ModelFile {
   close() {
     this.path = null;
     this.read = null;       // model_read의 답
-    this.building = false;
+    this.building = null;   // 지금 만드는 일 { again: 끝난 뒤 한 번 더 만든다 }
     this.built = null;      // model_build의 답
     this.problem = null;    // 만들지 못한 이유
     this.feature = null;    // 고치는 작업 { id, values, isNew }
@@ -94,34 +94,40 @@ export class ModelFile {
     this.read = read;
     if (read.revision === before) return;
     this.problem = read.check.ok ? null : read.check.errors[0];
-    if (this.feature && !this.feature.isNew && !this.features.some((feature) => feature.id === this.feature.id)) this.choose(null);
+    this.followFeature();
     this.tell();
     if (before && this.buildsItself && read.check.ok) await this.build();
   }
 
-  // 만드는 동안 또 바뀌면, 끝난 뒤에 한 번 더 만든다.
+  // 고르고 있는 작업이 파일에서 바뀌면 (되돌리기, 에이전트) 칸도 새 값으로 바꾼다. 옛 값을 다시 적용하지 않게 한다.
+  followFeature() {
+    if (!this.feature || this.feature.isNew) return;
+    const saved = this.features.find((feature) => feature.id === this.feature.id);
+    if (!saved) this.choose(null);
+    else if (JSON.stringify(saved) !== JSON.stringify(this.feature.values)) this.choose({ id: saved.id, values: saved, isNew: false });
+  }
+
+  // 만드는 동안 또 바뀌면, 끝난 뒤에 한 번 더 만든다. 그 사이에 다른 모델을 열었으면 이 일의 결과를 버린다.
   async build() {
-    if (this.building) { this.buildsAgain = true; return; }
-    const path = this.path;
-    this.building = true;
+    if (this.building) { this.building.again = true; return; }
+    const path = this.path, job = this.building = { again: false };
     this.tell();
-    try {
-      do {
-        this.buildsAgain = false;
-        try {
-          const built = await call('model_build', { path });
-          if (path === this.path) [this.built, this.problem] = [built, null];
-        } catch (error) {
-          if (path === this.path) [this.built, this.problem] = [null, error];
-        }
-      } while (this.buildsAgain && path === this.path);
-    } finally {
-      this.building = false;
-    }
-    if (path !== this.path) return this.path && this.read?.step.state === 'missing' ? this.build() : undefined;
-    this.read = { ...this.read, step: { ...this.read.step, state: this.problem ? 'old' : 'current' } };
+    let built, problem;
+    do {
+      job.again = false;
+      [built, problem] = [null, null];
+      try {
+        built = await call('model_build', { path });
+      } catch (error) {
+        problem = error;
+      }
+      if (this.building !== job) return;
+      [this.built, this.problem] = [built, problem];
+    } while (job.again);
+    this.building = null;
+    this.read = { ...this.read, step: { ...this.read.step, state: problem ? 'old' : 'current' } };
     this.tell();
-    if (!this.problem) await this.app.open(path, true);
+    if (!problem) await this.app.open(path, true);
   }
 
   // 고치는 조작 하나를 부르고 다시 읽는다. 성공하면 true.
@@ -152,13 +158,11 @@ export class ModelFile {
   }
 
   async saveFeature(values) {
-    const wasNew = this.feature?.isNew;
-    if (await this.change('feature_set', { feature: values })) {
-      // 만들다가 실패해도 칸을 그대로 두어 고칠 수 있게 한다.
-      if (wasNew || this.feature?.id === values.id) this.choose({ id: values.id, values, isNew: false });
-      return true;
-    }
-    return false;
+    const chosen = this.feature;
+    if (!await this.change('feature_set', { feature: values })) return false;
+    // 더한 작업은 이제 고치는 작업이 된다. 만들다가 실패해도 칸을 그대로 두어 고칠 수 있게 한다.
+    if (chosen?.isNew && this.feature === chosen) this.chooseSaved(values.id);
+    return true;
   }
 
   choose(feature) {
@@ -166,9 +170,14 @@ export class ModelFile {
     this.app.tell('feature');
   }
 
+  chooseSaved(id) {
+    const values = this.features.find((feature) => feature.id === id);
+    this.choose(values ? { id, values, isNew: false } : null);
+  }
+
   // 작업을 고르면 그 작업이 만든 면을 3D에서 보인다.
   chooseFeature(id) {
-    this.choose({ id, values: this.features.find((feature) => feature.id === id), isNew: false });
+    this.chooseSaved(id);
     const faces = this.app.shape?.shapes[0]?.faces ?? [];
     this.app.select(faces.filter((face) => face.name.startsWith(`${id}.`)).map((face) => ({ shape: 0, number: face.number })));
   }
