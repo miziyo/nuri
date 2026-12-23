@@ -10,6 +10,7 @@
 다중격자 한 층. `factor`는 바로 위 (가는) 층에서 방향마다 칸을 몇 개씩 묶었는지 (1 또는 2)이다.
 `face_coefficient` L (무차원), `inverse_diagonal` 1/D (D = −Σ L, 고립 칸은 0),
 풀이 배열 `solution`, 오른쪽 `source`, 잔차 `residual`.
+`anchors`는 영역 안쪽에서 φ = 0인 면에 닿은 칸과 그 면의 계수다 (비스듬한 압력 포트). A에 −(계수) φ를 더한다.
 """
 struct PoissonLevel
     dims::NTuple{3, Int}
@@ -19,11 +20,12 @@ struct PoissonLevel
     solution::Array{Float64, 3}
     source::Array{Float64, 3}
     residual::Array{Float64, 3}
+    anchors::Vector{Pair{CartesianIndex{3}, Float64}}
 end
 
-function PoissonLevel(dims::NTuple{3, Int}, factor::NTuple{3, Int}=(1, 1, 1))
+function PoissonLevel(dims::NTuple{3, Int}, factor::NTuple{3, Int}=(1, 1, 1); anchors=Pair{CartesianIndex{3}, Float64}[])
     size3 = (dims[1] + 2, dims[2] + 2, dims[3] + 2)
-    return PoissonLevel(dims, factor, zeros((size3..., 3)), zeros(size3), zeros(size3), zeros(size3), zeros(size3))
+    return PoissonLevel(dims, factor, zeros((size3..., 3)), zeros(size3), zeros(size3), zeros(size3), zeros(size3), anchors)
 end
 
 level_cells(level::PoissonLevel) = CartesianIndices((2:level.dims[1] + 1, 2:level.dims[2] + 1, 2:level.dims[3] + 1))
@@ -54,10 +56,11 @@ end
 
 거친 층 계수 (유한 체적 전도도 G = L A / d의 병렬 합): L_c = (1/f_d) Σ (거친 면에 닿는 가는 면의 L).
 f_d는 d 방향 묶음 수다. 등방 묶음 (f = 2)이면 가는 면 4개의 합의 절반이다.
+`anchors`는 φ = 0인 안쪽 면에 닿은 칸 => 계수 목록이다 (칸마다 하나, `PoissonLevel`).
 """
 function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}; minimum_cells::Integer=2, smoothing::Integer=2,
-                          fixed_pressure_sides=Tuple{Int, Symbol}[])
-    finest = PoissonLevel(grid.dims)
+                          fixed_pressure_sides=Tuple{Int, Symbol}[], anchors=Pair{CartesianIndex{3}, Float64}[])
+    finest = PoissonLevel(grid.dims; anchors=anchors)
     set_finest_coefficients!(finest, fluid_fraction, fixed_pressure_sides)
     levels = [finest]
     while true
@@ -72,7 +75,7 @@ function MultigridPoisson(grid::StaggeredGrid, fluid_fraction::Array{Float64, 4}
             break
         end
         coarse_dims = (current[1] ÷ factor[1], current[2] ÷ factor[2], current[3] ÷ factor[3])
-        coarse = PoissonLevel(coarse_dims, Tuple(factor))
+        coarse = PoissonLevel(coarse_dims, Tuple(factor); anchors=coarse_anchors(levels[end], factor))
         restrict_coefficients!(coarse, levels[end])
         push!(levels, coarse)
     end
@@ -115,6 +118,16 @@ function update_coefficients!(poisson::MultigridPoisson, fluid_fraction::Array{F
         update_inverse_diagonal!(level)
     end
     return poisson
+end
+
+# 거친 층의 φ = 0 면 계수. 면 계수와 같이 자식의 합을 묶음 수로 나눈다.
+function coarse_anchors(fine::PoissonLevel, factor)
+    totals = Dict{CartesianIndex{3}, Float64}()
+    for (cell, coefficient) in fine.anchors
+        parent = CartesianIndex(ntuple(d -> factor[d] == 2 ? (cell[d] + 2) ÷ 2 : cell[d], 3))
+        totals[parent] = get(totals, parent, 0.0) + coefficient / maximum(factor)
+    end
+    return sort!(collect(totals); by=first)
 end
 
 # 거친 칸 Ic의 첫 자식 칸 번호 (가는 층): 묶는 방향은 2 Ic − 2, 아니면 Ic.
@@ -167,6 +180,10 @@ function update_inverse_diagonal!(level::PoissonLevel)
             level.inverse_diagonal[cell] = 1 / diagonal
         end
     end
+    for (cell, coefficient) in level.anchors
+        inverse = level.inverse_diagonal[cell]
+        level.inverse_diagonal[cell] = 1 / ((inverse == 0 ? 0.0 : 1 / inverse) - coefficient)
+    end
     return level
 end
 
@@ -185,6 +202,9 @@ function apply_operator!(result, level::PoissonLevel, field)
             total += coefficient[cell, d] * (field[cell - offset] - field[cell])
         end
         @inbounds result[cell] = total
+    end
+    for (cell, anchor) in level.anchors
+        result[cell] -= anchor * field[cell]
     end
     return result
 end
@@ -315,7 +335,7 @@ end
 
 모든 경계가 Neumann이면 A는 상수 φ를 0으로 보낸다. 풀이가 있으려면 Σ b = 0이어야 한다.
 활성 칸 (D ≠ 0)의 평균을 빼고, 고립 칸 (몸 안, D = 0)의 b는 0으로 둔다.
-압력을 정한 경계가 있으면 영공간이 없으므로 평균을 빼지 않는다.
+압력을 정한 경계나 안쪽 면 (`anchors`)이 있으면 영공간이 없으므로 평균을 빼지 않는다.
 """
 function remove_null_space!(poisson::MultigridPoisson, source)
     finest = poisson.levels[1]
@@ -327,7 +347,7 @@ function remove_null_space!(poisson::MultigridPoisson, source)
             active += 1
         end
     end
-    mean = active > 0 && isempty(poisson.fixed_pressure_sides) ? total / active : 0.0
+    mean = active > 0 && isempty(poisson.fixed_pressure_sides) && isempty(finest.anchors) ? total / active : 0.0
     for cell in level_cells(finest)
         if finest.inverse_diagonal[cell] != 0.0
             source[cell] -= mean

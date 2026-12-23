@@ -33,6 +33,7 @@ export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_
 export FreeSurfaceRecorder, record!, recorded_column, run_free_surface!, run_flow3d_free_surface
 export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_flow3d, run_flow3d_case, flow3d_summary
 export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
+export ConstantSignal, SineSignal, TableSignal, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!
 
 include("grid.jl")
 include("boundary.jl")
@@ -55,7 +56,11 @@ include("octree_mesh.jl")
 include("octree_poisson.jl")
 include("octree_flow.jl")
 include("octree_forces.jl")
+include("internal_signals.jl")
 include("internal_flow.jl")
+include("internal_slanted_port.jl")
+include("internal_wall_force.jl")
+include("internal_transient.jl")
 include("case_solver.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
