@@ -916,7 +916,7 @@ steady_cfl(simulation::AbstractInternalFlow) = max(simulation.cfl, STEADY_CFL)
 `steady_tolerance`보다 작으면 정상이다. 결과: (steady, time, steps, residual).
 
 `accelerate`이면 `check_every` 단계마다 앞의 상태들을 섞어 정상 해로 건너뛴다 (`mix_states!`). 그러면 중간 상태는 실제 시간의
-흐름이 아니다. `confirm`이면, 섞은 뒤 정상이 되면 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
+흐름이 아니다. `confirm`이면, 정상이 된 뒤에 섞지 않고 min(L/U, L²/(100 ν)) 동안 더 전진한다. 그동안 변화율이 다시 커지면
 시간에 따라 흔들리는 흐름으로 보고, 그 뒤로는 섞지 않는다.
 정상 해는 시간 단계와 관계없으므로 `cfl`은 `simulation.cfl`과 $(STEADY_CFL) 가운데 큰 값이다. 풀이가 끝나면 `simulation.cfl`은 그대로다.
 """
@@ -965,7 +965,8 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
             end
             mixer, confirmed_at = nothing, Inf
         elseif residual < steady_tolerance && confirmed_at == Inf
-            if !confirm || mixer === nothing || isempty(mixer.state_changes)
+            # 이미 가속한 해에서 시작했을 수도 있으므로, 이번에 섞지 않았어도 확인한다.
+            if !confirm || mixer === nothing
                 return (steady=true, time=simulation.time, steps=simulation.steps, residual=residual)
             end
             confirmed_at = simulation.time + confirmation_time

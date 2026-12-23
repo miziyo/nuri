@@ -146,6 +146,10 @@ const PIPE_TANK_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", 
         @test slow_status.steady && fast_status.steady
         @test fast_status.steps < slow_status.steps / 3
         @test fast.cfl == 0.5
+        # 이미 가속해서 정상이 된 해에서 다시 시작해도, 섞지 않고 전진하는 확인을 거친다.
+        start_time = fast.time
+        @test run_until_steady!(fast; end_time=200.0, steady_tolerance=1e-5).steady
+        @test fast.time - start_time > 0.004^2 / (100 * nu)
         @test port_pressure(fast, 1) - port_pressure(fast, 2) ≈ port_pressure(plain, 1) - port_pressure(plain, 2) rtol = 1e-3
         @test maximum(abs, fast.u .- plain.u) < 1e-3 * 0.0025
         @test NuriFlow3D.max_divergence(fast) < 1e-3 * 0.0025 / 0.004
