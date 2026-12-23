@@ -1,7 +1,7 @@
 # 색과 글자를 담은 CSS (theme.css)를 읽고 고친다. 첫 `:root { … }`의 변수가 값이고, 나머지는 자유롭게 쓴 CSS다.
 
 const THEME_BLOCK = r":root\s*\{([^{}]*)\}"
-const THEME_LINE = r"--([a-z0-9-]+)\s*:\s*([^;{}]*?)\s*;[ \t]*(?:/\*\s*(.*?)\s*\*/)?"
+const THEME_LINE = r"--([a-z0-9-]+)\s*:\s*([^;{}]*?)\s*(?:;|$)[ \t]*(?:/\*\s*(.*?)\s*\*/)?"
 
 """
     theme_values(css) -> Vector{NamedTuple}
@@ -28,13 +28,17 @@ function change_theme(css::AbstractString, changes::AbstractDict)
     block = match(THEME_BLOCK, css)
     body = String(block[1])
     for name in sort!(collect(keys(changes)))
-        pattern = Regex("[ \\t]*--$(name)\\s*:[^;{}]*;[^\\n]*\\n?")
+        # 같은 줄에 있는 다른 변수와 주석은 건드리지 않는다.
+        declaration = "(?<![a-z0-9-])--$(name)\\s*:[^;{}]*(?:;|$)"
         value = changes[name]
-        line = value === nothing ? "" : "  --$(name): $(value);\n"
-        if occursin(pattern, body)
-            body = replace(body, pattern => Returns(line); count=1)
+        if value === nothing
+            body = replace(body, Regex("[ \\t]*$(declaration)(?:[ \\t]*/\\*[^\\n]*?\\*/)?(?:[ \\t]*\\n)?") => ""; count=1)
+        elseif occursin(Regex(declaration), body)
+            body = replace(body, Regex(declaration) => Returns("--$(name): $(value);"); count=1)
         else
-            body = rstrip(body) * "\n" * line
+            kept = rstrip(body)
+            ending = isempty(kept) || endswith(kept, ';') || endswith(kept, "*/") ? "" : ";"
+            body = "$(kept)$(ending)\n  --$(name): $(value);\n"
         end
     end
     head = css[1:prevind(css, block.offset)]

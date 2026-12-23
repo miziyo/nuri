@@ -101,6 +101,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflo
   .frame { display: flex; flex-direction: column; flex: none; }
   .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
   .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+  .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
   .panel, .panel.sized { flex: none; }
   .panel > .body { max-height: 60vh; }
   .panel > header { cursor: default; touch-action: auto; }

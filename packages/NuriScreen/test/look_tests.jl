@@ -30,6 +30,18 @@ object(pairs...) = Dict{String, Any}(pairs...)
         @test theme(edit(; theme=object("accent" => nothing)), "accent") == theme(first_look, "accent")
         @test occursin("--font-size: 16px;", read(file("theme.css"), String))
 
+        @testset "한 줄에 여러 변수를 적은 CSS" begin
+            css = ":root { --accent: #123456; --background: #0000ff; /* 바탕 */ --accent-text: #eee }\n.x { color: red; }"
+            values(text) = Dict(entry.name => entry.value for entry in NuriScreen.theme_values(text))
+            @test values(css) == Dict("accent" => "#123456", "background" => "#0000ff", "accent-text" => "#eee")
+            @test values(NuriScreen.change_theme(css, object("accent" => "#fff"))) == merge(values(css), Dict("accent" => "#fff"))
+            @test values(NuriScreen.change_theme(css, object("accent" => nothing))) == Dict("background" => "#0000ff", "accent-text" => "#eee")
+            @test values(NuriScreen.change_theme(css, object("accent-text" => "#000"))) == merge(values(css), Dict("accent-text" => "#000"))
+            added = NuriScreen.change_theme(css, object("line" => "#111"))
+            @test values(added) == merge(values(css), Dict("line" => "#111")) && occursin("/* 바탕 */", added)
+            @test NuriScreen.free_css(added) == ".x { color: red; }"
+        end
+
         @testset "틀린 값은 아무것도 바꾸지 않는다" begin
             before = (read(file("layout.json")), read(file("theme.css")))
             @test failure(project, "ui_edit"; layout=object("panels" => object("facs" => object("hidden" => true)))) == ("invalid_input", "layout.panels.facs")

@@ -3,7 +3,8 @@
 const MESH_FORMAT = 1 # 저장하는 배열의 꼴이 바뀌면 올린다.
 const LONGEST_MESH_CACHE = 60
 
-mesh_folder(project::Project) = joinpath(project.root, ".nuri", "view")
+# 링크를 따라가면 프로젝트 밖인 폴더에는 쓰거나 지우지 않는다.
+mesh_folder(project::Project) = NuriOperations.project_path(project, ".nuri/view")
 
 function shape_mesh(project::Project, input)
     path = input["path"]
@@ -29,7 +30,7 @@ function stored_mesh(project::Project, name, table)
     description = joinpath(folder, "$(key).json")
     if !isfile(description) || !isfile(joinpath(folder, "$(key).bin"))
         shape = NuriGeometry.shape_from_table(table; base_directory=project.root)
-        NuriOperations.ignore_own_folder(joinpath(project.root, ".nuri"))
+        NuriOperations.ignore_own_folder(NuriOperations.project_path(project, ".nuri"))
         drop_old_meshes(folder)
         write_mesh(folder, key, shape)
     end

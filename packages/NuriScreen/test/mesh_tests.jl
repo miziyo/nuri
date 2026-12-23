@@ -54,6 +54,19 @@ end
             @test haskey(shapes[1], "data_file") && !haskey(shapes[2], "data_file")
             @test occursin("그리지 못합니다", shapes[2]["faces_note"])
         end
+        @testset "프로젝트 밖을 가리키는 링크에는 쓰지 않는다" begin
+            mktempdir() do outside
+                write(joinpath(outside, "keep.json"), "{}")
+                rm(joinpath(folder, ".nuri"); recursive=true)
+                mkpath(joinpath(folder, ".nuri"))
+                symlink(outside, joinpath(folder, ".nuri", "view"))
+                symlink(outside, joinpath(folder, ".nuri", "ui_history"))
+                @test failure(project, "shape_mesh"; path="parts/lap_joint.step")[1] == "outside_project"
+                @test failure(project, "ui_edit"; theme=Dict{String, Any}("accent" => "#fff"))[1] == "outside_project"
+                @test readdir(outside) == ["keep.json"] && !ispath(joinpath(folder, "ui"))
+                rm(joinpath(folder, ".nuri"); recursive=true)
+            end
+        end
         @test failure(project, "shape_mesh"; path="../x.step")[1] == "outside_project"
         @test failure(project, "shape_mesh"; path="none.step")[1] == "not_found"
         write(joinpath(folder, "a.txt"), "x")

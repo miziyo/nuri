@@ -73,7 +73,7 @@ layout_text(layout) = isempty(layout) ? "" : NuriOperations.json_text(layout; in
 
 # ---- 되돌리기 ----
 
-look_history_folder(project::Project) = joinpath(project.root, ".nuri", "ui_history")
+look_history_folder(project::Project) = NuriOperations.project_path(project, ".nuri/ui_history")
 
 function look_history(project::Project)
     folder = look_history_folder(project)
@@ -87,7 +87,7 @@ function keep_look(project::Project, look::LookText, after::LookText, author, ch
     number = isempty(names) ? 1 : parse(Int, splitext(names[end])[1]) + 1
     entry = record("time" => string(now(UTC)) * "Z", "author" => author, "change" => change, "after" => look_mark(after),
                    "layout" => look.layout, "theme" => look.theme)
-    NuriOperations.ignore_own_folder(joinpath(project.root, ".nuri"))
+    NuriOperations.ignore_own_folder(NuriOperations.project_path(project, ".nuri"))
     NuriOperations.write_whole(joinpath(look_history_folder(project), lpad(number, 8, '0') * ".json"), NuriOperations.json_text(entry; indent=1))
     for old in names[1:max(0, length(names) + 1 - LONGEST_LOOK_HISTORY)]
         rm(joinpath(look_history_folder(project), old); force=true)

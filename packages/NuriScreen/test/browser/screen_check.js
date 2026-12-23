@@ -165,6 +165,7 @@ async function main() {
       assert.equal(operation('ui', 'read').css, '');
     });
     await step('휴대폰에서 면을 고른다', async () => {
+      operation('ui', 'edit', '--layout', '{"panels": {"faces": {"area": "float", "width": 900}}}');
       const phone = await open(devices['iPhone 13'], '?file=parts/stepped_plate.step');
       await phone.waitForFunction(() => window.nuri.shape);
       const box = await phone.locator('.view canvas').boundingBox();
@@ -173,6 +174,7 @@ async function main() {
       await phone.touchscreen.tap(box.x + box.width * 0.2, box.y + box.height / 2);
       await phone.waitForFunction(() => window.nuri.selected.length === 1);
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      assert.equal(await phone.evaluate(() => Math.round(document.getElementById('panel-faces').getBoundingClientRect().width) === document.documentElement.clientWidth), true);
       await picture(phone, 'phone');
     });
     // 없는 부품을 열면 화면에 이유가 나온다. 그때의 콘솔 오류는 위의 목록에 넣지 않는다.
