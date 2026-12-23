@@ -186,7 +186,24 @@ function run_crash3d_case(case::NuriCore.Case)
     return solve_crash(solver, problem; directory=get(output, "directory", nothing), decisions=log)
 end
 
-rounded(value) = string(round(value; sigdigits=4))
+# 용접점 묶음마다 한 줄: 수, 떨어진 수, 가장 큰 힘.
+function weld_summary(problem::WallImpact, history::CrashHistory)
+    lines = String[]
+    last_weld = 0
+    for welds in problem.welds
+        columns = last_weld+1:last_weld+weld_count(welds)
+        last_weld += weld_count(welds)
+        text = "Spot welds, $(problem.parts[welds.first].name) and $(problem.parts[welds.second].name): $(weld_count(welds))"
+        if can_fail(welds)
+            text *= ", $(count(!, history.weld_is_intact[end, columns])) failed"
+        else
+            text *= ", cannot fail (no strength given)"
+        end
+        push!(lines, text * ", largest tension $(rounded(1e-3 * maximum(history.weld_tension_N[:, columns]))) kN, " *
+                     "largest shear $(rounded(1e-3 * maximum(history.weld_shear_N[:, columns]))) kN")
+    end
+    return lines
+end
 
 """
     crash3d_summary(result) -> String
@@ -209,6 +226,7 @@ function crash3d_summary(result::CrashResult)
     for tie in problem.ties
         push!(lines, "Bonded: $(problem.parts[tie.main].name) and $(problem.parts[tie.secondary].name), $(length(tie.nodes)) nodes")
     end
+    append!(lines, weld_summary(problem, history))
     push!(lines, "Impact energy: $(rounded(initial_kinetic_energy(problem))) J")
     crush_name = problem.has_wall ? "Largest crush" : "Largest part shortening"
     push!(lines, "$(crush_name): $(rounded(1e3 * result.crush_m)) mm at $(rounded(1e3 * result.crush_time_s)) ms")

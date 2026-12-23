@@ -1,4 +1,4 @@
-# 작업 509 T-Junction (IL), 509b T-Junction (TL, MA)의 매개변수, 모드 판정, 야코비안, 정상 압력차, 에너지 보존을 검증한다.
+# 작업 509 접합부 (T, Y, Cross의 IL, TL, MA)의 매개변수, 모드 판정, 야코비안, 정상 압력차, 에너지 보존을 검증한다.
 
 include(joinpath(REPO, "benchmarks", "lib_fluid_systems", "fluid_junctions_fixtures.jl"))
 using .FluidJunctionsFixtures
@@ -281,4 +281,149 @@ end
     @test outputs[7] ≈ outputs[1] + outputs[4] atol = 1e-12
     @test outputs[8] ≈ outputs[2] + outputs[5] atol = 1e-6 * abs(outputs[5])
     @test outputs[9] ≈ outputs[3] + outputs[6] atol = 1e-12
+end
+
+@testset "509c. Cross-Junction (IL)" begin
+    @testset "1. 매개변수와 모드" begin
+        @test_throws ArgumentError CrossJunctionIL(; initial_configuration=:converging)
+        @test_throws ArgumentError CrossJunctionIL(; diverging_straight_loss=[0.1, 0.2, 0.3])
+        @test_throws ArgumentError CrossJunctionIL(; converging_turning_loss=-0.1)
+        @test_throws ArgumentError CrossJunctionIL(; area_side_m2=0)
+        junction = CrossJunctionIL(; CROSS_JUNCTION_PROBE_KEYWORDS...)
+        @test NuriNetwork.component_states(junction) == 4
+        @test NuriNetwork.initial_states(junction) == [1.0, 1.0, 1.0, 1.0]
+        # 기준 포트 K = 0, 맞은편 직진, 다음 포트 (순환 A → B → C → D)와 앞 포트는 꺾임.
+        targets(mode) = NuriNetwork.cross_junction_target_losses(junction, mode)
+        @test targets(1) == (0.0, 0.21, 0.11, 0.21)
+        @test targets(6) == (0.41, 0.0, 0.41, 0.31)
+        @test targets(10) == (0.71, 0.0, 0.61, 0.51)
+        @test targets(13) == (0.0, 0.91, 0.81, 0.91)
+        @test targets(14) == (0.91, 0.0, 0.91, 0.81)
+        # 흐름 부호 (들어옴 양)로 모드를 고른다. 꺼진 무리 (수직)는 앞 모드를 유지한다.
+        @test NuriNetwork.cross_junction_flow_mode(junction, (1.0, 1.0, -1.0, -1.0), 1e-3, 0) == 9
+        @test NuriNetwork.cross_junction_flow_mode(junction, (-1.0, 1.0, -1.0, 1.0), 1e-3, 0) == 14
+        @test NuriNetwork.cross_junction_flow_mode(CrossJunctionIL(), (1.0, 1.0, -1.0, -1.0), 1e-3, 3) == 3
+        @test NuriNetwork.cross_junction_flow_mode(CrossJunctionIL(), (1.0, 1e-4, -1.0, 0.0), 1e-3, 5) == 5
+        @test NuriNetwork.initial_mode(CrossJunctionIL(; initial_configuration=:converging_to_c)) == 7
+    end
+
+    @testset "2. 야코비안" begin
+        junction = CrossJunctionIL(; CROSS_JUNCTION_PROBE_KEYWORDS...)
+        z = [2.02e5, 2.01e5, 2.0e5, 1.99e5, 0.6, 0.3, -0.5, -0.4, 2.005e5]
+        @test isempty(junction_jacobian_mismatches(junction, z, [0.0, 0.21, 0.11, 0.21]))
+        @test isempty(junction_jacobian_mismatches(junction, [z[1:4]; 1e-4; -2e-4; 3e-5; 7e-5; z[9]],
+            [0.3, 0.4, 0.5, 0.6]))
+    end
+
+    @testset "3. Idelchik 목표 계수" begin
+        @test_throws ArgumentError CrossJunctionIL(; loss_model=:crane)
+        @test_throws ArgumentError CrossJunctionIL(; saturation_ratio=0.5)
+        @test_throws ArgumentError CrossJunctionIL(; smoothing_factor=1)
+        junction = CrossJunctionIL(; area_main_m2=0.01, area_side_m2=0.004, loss_model=:idelchik)
+        @test NuriNetwork.initial_states(junction) == [1.0, 1.0, 1.0, 1.0]
+        losses(mode, flows) = NuriNetwork.cross_junction_idelchik_losses(junction, mode, flows, 1e-3)
+        # C로 모임: A 0.5, B = D 0.25. q = 0.5, 가지 비 0.25 → 0.5 + (0.25 − 0.5)/0.995, D/B 비 1 → 0.8.
+        q = 0.5
+        main_converging = (1 + q^2 - q^2 * (1 + q) / (0.75 + 0.25q)^2) / q^2
+        side = 0.5 - 0.25 / 0.995
+        converging_side(r, g) = (1 + (2.5r)^2 - 8r^2 * (1 / r - g)^2 / (4 - g * r)) / (2.5r)^2
+        converging = losses(7, (0.5, 0.25, -1.0, 0.25))
+        @test converging[1] ≈ main_converging rtol = 1e-12
+        @test converging[2] ≈ converging_side(side, 1.8) rtol = 1e-12
+        @test converging[4] ≈ converging_side(side, 1 + 1 / 0.8) rtol = 1e-12
+        @test converging[3] == 0
+        # C에서 나뉨: 같은 비. A′(R)(1 + R²)/R², R = 2.5 x′.
+        velocity_ratio = 2.5side
+        blend = tanh(4 * (velocity_ratio - 0.8) / 0.8)
+        diverging = losses(3, (-0.5, -0.25, 1.0, -0.25))
+        @test diverging[1] ≈ 0.4 rtol = 1e-12
+        @test diverging[2] ≈ (0.5 * (1 + blend) + 0.45 * (1 - blend)) * (1 + velocity_ratio^2) / velocity_ratio^2 rtol = 1e-12
+        @test diverging[2] == diverging[4]
+        # 흐름 비 포화 (0.2)와 유효하지 않은 모드.
+        @test losses(3, (-0.9, -0.05, 1.0, -0.05)) == losses(3, (-0.8, -0.1, 1.0, -0.1))
+        @test losses(1, (1.0, -0.5, -0.25, -0.25)) == (1.0, 1.0, 1.0, 1.0)
+    end
+
+    @testset "4. 정상 압력차" begin
+        # D로 모임: A 0.5, B 0.2, C 0.3 kg/s. 정상에서 K = 목표 계수 (기준 D, 맞은편 B 직진, A·C 꺾임).
+        junction = CrossJunctionIL(; CROSS_JUNCTION_PROBE_KEYWORDS...)
+        system = build_cross_junction_system(junction, (0.5, 0.2, 0.3))
+        drops = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-13); t_end=0.05,
+            n_steps=2).outputs["net"][:, end]
+        density = 993.22
+        drop(loss, flow, area) = loss * flow^2 / (2 * density * area^2)
+        @test drops[1] ≈ drop(0.41, 0.5, 0.01) rtol = 1e-3
+        @test drops[2] ≈ drop(0.31, 0.2, 0.004) rtol = 1e-3
+        @test drops[3] ≈ drop(0.41, 0.3, 0.01) rtol = 1e-3
+    end
+end
+
+# 십자 접합부 열액체·습공기 회로: A, B, C로 저장조에서 유량원이 넣고 D에서 저장조로 나간다.
+# 출력: A, B, C, D 유량 센서 (A–C는 접합부로 들어가는 쪽, D는 나가는 쪽이 양).
+function cross_junction_outputs(junction, flows, reservoir, sensor, source)
+    network = PhysicalNetwork()
+    for (index, name) in enumerate(("a", "b", "c"))
+        add_component!(network, "reservoir_$name", reservoir(index), "$(name)0")
+        add_component!(network, "source_$name", source(), "$(name)0", "$(name)1")
+        add_component!(network, "sensor_$name", sensor(), "$(name)1", name)
+    end
+    add_component!(network, "junction", junction, "a", "b", "c", "d")
+    add_component!(network, "sensor_d", sensor(), "d", "d1")
+    add_component!(network, "reservoir_d", reservoir(4), "d1")
+    system = BlockSystem()
+    add_block!(system, "net", NetworkBlock(network))
+    for (index, flow) in enumerate(flows)
+        add_block!(system, "u$index", NuriSystem.Constant(flow))
+        connect!(system, ("u$index", 1), ("net", index))
+    end
+    result = simulate(system, BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-12); t_end=0.05, n_steps=2)
+    return result.outputs["net"][:, end]
+end
+
+@testset "509c. Cross-Junction (TL, MA)" begin
+    temperatures = (320.0, 300.0, 310.0, 305.0)
+    humidities = (0.01, 0.005, 0.008, 0.006)
+    @testset "1. 포트와 야코비안" begin
+        liquid = NuriNetwork.DEFAULT_THERMAL_LIQUID
+        component = NuriNetwork.with_domain_parameters(CrossJunctionTL(; CROSS_JUNCTION_PROBE_KEYWORDS...),
+            ntuple(_ -> liquid, 8))
+        @test length(NuriNetwork.port_domains(component)) == 8
+        @test NuriNetwork.component_internals(component) == 14
+        energy = NuriNetwork.tl_internal_energy(liquid, 310.0, 2e5).value
+        z = [2.02e5, 320.0, 2.01e5, 300.0, 2.0e5, 310.0, 1.99e5, 305.0, 0.5, 0.2, 0.3, -1.0, 2.005e5,
+            7e4, 2.5e4, 4e4, -1.35e5, energy, 320.0, 300.0, 310.0, 311.0]
+        @test isempty(junction_jacobian_mismatches(component, z, [0.41, 0.31, 0.41, 0.0]))
+        air = NuriNetwork.DEFAULT_MOIST_AIR
+        component = NuriNetwork.with_domain_parameters(CrossJunctionMA(; CROSS_JUNCTION_PROBE_KEYWORDS...),
+            ntuple(_ -> air, 12))
+        @test length(NuriNetwork.port_domains(component)) == 12
+        @test NuriNetwork.component_internals(component) == 15
+        z = [2.02e5, 320.0, 0.01, 2.01e5, 300.0, 0.005, 2.0e5, 310.0, 0.008, 1.99e5, 305.0, 0.006,
+            0.05, 0.02, 0.03, -0.1, 2.005e5, 1.6e4, 6e3, 9e3, -3.1e4, 5e-4, 1e-4, 2.4e-4, -8.4e-4, 312.0, 0.0084]
+        @test isempty(junction_jacobian_mismatches(component, z, [0.41, 0.31, 0.41, 0.0]))
+    end
+
+    @testset "2. 혼합과 보존" begin
+        supply = (pressure_spec=:specified, reservoir_pressure_Pa=2e5, area_m2=100.0)
+        reservoir_tl(index) = ReservoirTL(; supply..., reservoir_temperature_K=temperatures[index])
+        outputs = cross_junction_outputs(CrossJunctionTL(; CROSS_JUNCTION_PROBE_KEYWORDS...), (0.5, 0.2, 0.3),
+            reservoir_tl, FlowRateSensorTL, () -> FlowRateSourceTL(; area_m2=0.01))
+        @test outputs[7] ≈ outputs[1] + outputs[3] + outputs[5] rtol = 1e-12
+        @test outputs[8] ≈ outputs[2] + outputs[4] + outputs[6] rtol = 1e-9
+        reservoir_ma(index) = ReservoirMA(; supply..., temperature_spec=:specified,
+            reservoir_temperature_K=temperatures[index], humidity_spec=:specific_humidity,
+            humidity_value=humidities[index])
+        outputs = cross_junction_outputs(CrossJunctionMA(; CROSS_JUNCTION_PROBE_KEYWORDS...), (0.05, 0.02, 0.03),
+            reservoir_ma, () -> FlowRateSensorMA(; energy_flow=true, vapor_flow=true), FlowRateSourceMA)
+        @test outputs[10] ≈ outputs[1] + outputs[4] + outputs[7] rtol = 1e-10
+        @test outputs[11] ≈ outputs[2] + outputs[5] + outputs[8] rtol = 1e-8
+        @test outputs[12] ≈ outputs[3] + outputs[6] + outputs[9] rtol = 1e-8
+        @test outputs[12] / outputs[10] ≈ (0.05 * 0.01 + 0.02 * 0.005 + 0.03 * 0.008) / 0.1 rtol = 1e-4
+        # Idelchik 꼴 (C로 모임): 열액체 보존.
+        idelchik = CrossJunctionTL(; area_main_m2=0.01, area_side_m2=0.004, loss_model=:idelchik)
+        outputs = cross_junction_outputs(idelchik, (0.5, 0.2, -1.0), reservoir_tl, FlowRateSensorTL,
+            () -> FlowRateSourceTL(; area_m2=0.01))
+        @test outputs[7] ≈ outputs[1] + outputs[3] + outputs[5] atol = 1e-12
+        @test outputs[8] ≈ outputs[2] + outputs[4] + outputs[6] atol = 1e-6 * abs(outputs[6])
+    end
 end

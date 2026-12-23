@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 172 |
-| 끝난 블록 | 103 |
+| 끝난 블록 | 115 |
 | Simscape 비교 대기 | 없음 |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -27,8 +27,6 @@
 - 501l: Partially Filled Pipe (IL) 끝남 (식은 PC 탐침 12개, docs/reports/501l-partially-filled-pipe-probe.md; Simscape PF1 5e-12, PF2 2.3e-8).
 - 501m: Partially Filled Pipe (TL) 끝남 (식은 PC 탐침 12개, docs/reports/501m-partially-filled-pipe-tl-probe.md; Simscape TPF1 4.6e-9, TPF2 3.7e-8, 온도 3.2e-6 K).
 - 504 탱크·축압기. 504: 기체 충전·스프링 축압기 (IL), Tank (IL) 끝남 (Simscape A1 2e-8, T1 1.5e-9). 504b: 기체 충전 축압기 (TL), Tank (TL) 끝남 (Simscape C1 5e-8). 504c: Tank (G-IL), Tank (G-TL) 끝남 (Simscape GL1 2e-9, GL2 6e-9).
-- 504d: Receiver Accumulator (2P) 식은 PC 탐침으로 찾음 (docs/reports/504d-receiver-accumulator-2p-probe.md, Simscape 기록 RA1, RA2). 구현 대기.
-- 505h: Hydraulics 이음 6개 식은 PC 탐침으로 찾음 (docs/reports/505h-sh-local-resistances-probe.md). 구현 대기.
 - 505 유체 인터페이스 5개, 물성 블록 (Predefined Properties).
 - 506 터보 기계 (압축기, 터빈, 팬, 이젝터) G, MA, 2P. 506: G 5종 끝남 (Simscape 압축기 6e-4, 이젝터 2e-6, 나머지 1e-11 이하). 506b: MA 5종 끝남 (Simscape 압축기 2.4e-4, 이젝터 1.5e-5, 나머지 1e-8 이하).
 - 507 열교환기 기본 부품 6종 끝남 (docs/tasks/507-heat-exchanger-fundamentals.md) → 508~ 열교환기 26개 (기본 부품 조립), 냉동 사이클.
@@ -117,15 +115,19 @@
 | 503h 제트 펌프 (TL) | 1 | 병합 | 탐침 250행 3.4e-5 (Simscape 기본 물 표 차이), J4 7.3e-12 |
 | 501l 부분 충전 관 (IL) | 1 | 병합 | 탐침 11개 운동량 식 6e-6 Pa, PF1 5.1e-12, PF2 2.3e-8 |
 | 501m 부분 충전 관 (TL) | 1 | 병합 | 탐침 5개 재현 3.4e-9, TPF1 4.6e-9, TPF2 3.7e-8 (온도 3.2e-6 K) |
+| 505h SH 국부 저항 (Elbow, Local Resistance, Gradual·Sudden Area Change, T-junction, Pipe Bend) | 6 | 병합 | 탐침 129 변형 유량 3.9e-14, 표 1.4e-15, Pipe Bend 9.1e-11, 압축성 p_A 2.6e-5 Pa |
 | 506 기체 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (G)) | 5 | 병합 | 압축기 π 6.0e-4, τ 4.4e-4, 터빈 2.2e-12, 팬 5.2e-12, 용적형 7e-15, 이젝터 2.0e-6 |
 | 506b 습공기 터보 기계 (Compressor, Turbine, Fan, PD Compressor, Ejector (MA)) | 5 | 병합 | 압축기 p_B 1.6e-4, τ 2.4e-4, 터빈 8e-15, 팬 9e-12, 용적형 8e-9, 이젝터 ṁ_S 1.5e-5 |
 | 507 열교환기 기본 부품 (E-NTU, Specific Dissipation 열전달, HX·SD 인터페이스 G·TL) | 6 | 병합 | 열전달 Q 3e-14, 인터페이스 G C 3.2e-6·T_H 5e-9 K, TL C 9.1e-6·T_H 8e-11 K, SD 1e-10 (아주 작은 유량 행 3e-3) |
 | 508a 열교환기·비소산 열교환기 (G-G, TL-TL, G-TL, G, TL) | 10 | 병합 | Simscape 170행 Q 최대 6.9e-6 (SD G-TL 작은 유량), 나머지 3e-7 이하 |
+| 508b System-Level Heat Exchanger (G-G, TL-TL, TL-G) | 3 | 병합 | Simscape 107행: 명목 G-G 9.1e-5, TL-TL 1.5e-5; 탈명목 G-G 8.2e-3, TL-TL 2.3e-2 (낮은 유량 Nu 추정) |
 | 505 유체 망 인터페이스 (TL-IL, 2P-TL, 2P-G, G-MA, 2P-MA) | 5 | 병합 | I1 2.9e-11, I2 8.2e-14, I3 2.9e-11, I4 2.9e-11, I5 6.6e-14 (추정 모두 맞음) |
 | 505b 미리 정한 물성 (IL, TL, 2P) | 3 | 병합 | 없음 (MathWorks 표 대신 독립 자료: 냉매 12종 CoolProp, 물 IAPWS-IF97), CoolProp T_sat 0.094 K |
 | 509 T-Junction (IL) (Crane, Custom, Constant) | 1 | 병합 | 탐침 60점 난류 1.6e-11, 층류 8.4e-8 (Constant 3.6e-4), τ 전환 8.7e-6 |
-| 509b T-Junction (TL, MA) | 2 | PR | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
-| 509c Y-Junction (IL, TL, MA) | 3 | PR | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
+| 509b T-Junction (TL, MA) | 2 | 병합 | TL 온도 2.3e-9 K, 압력 0.012 Pa; MA 0.2 kg/s 압력 7.8e-4, 1 kg/s 1.6e-2 (원인 미확인) |
+| 509c Y-Junction (IL, TL, MA) | 3 | 병합 | IL 촘촘한 탐침 1.8e-5 (TL·MA는 T와 같은 틀, 시험만) |
+| 509c Cross-Junction (IL, TL, MA) Custom 꼴 | 3 | 병합 | IL 14 모드 22점 4.7e-11 (TL·MA는 같은 틀, 시험만) |
+| 509c Cross-Junction Idelchik 꼴 | 0 | PR | C 공통 42점 4.4e-6 (흐름 비 처리 두 곳이 문서와 다름) |
 
 ## 509 접합부의 풀지 못한 문제 (2026-12-23 기록, 밸브 스레드)
 
@@ -136,13 +138,15 @@
 | T-Junction (MA) B_0 기본값 | 모름 (0.999995로 추정) | 탐침 점은 모두 모드가 분명해 영향 없음 | PC 대화 상자 목록에서 확인 |
 | T-Junction (MA) Constant 꼴 | 탐침 없음 | 국부 저항 (MA) 꼴로 추정 | PC 탐침 |
 | T-Junction (TL) 합류 모드 압력 | 손실 2.5–40 Pa에 0.012 Pa | 분기 모드는 1e-6 Pa. ρ̄ 후보 4가지 모두 같은 크기 | 포트 온도를 같게 한 합류 탐침 |
-| Rennels 계수 | K가 문서 식과 x의 2차식만큼 다름 (최대 ±0.013) | 흐름 비 0.2 포화는 맞음. Y의 비 늘임 식으로는 설명 안 됨. 관성 I = L/S (L = 다른 관 지름/2) | probe_509b_t_il_rennels_fine.csv로 계수 맞추기, smoothing_factor 바꾼 탐침 |
-| Cross-Junction Idelchik | 미구현 | C 공통 탐침 probe_509c_cross_il_idelchik.csv: 가지 K는 자기 비, 0.2 포화. 모임은 B, D 비대칭 (계산 순서 추정). A 공통은 C 공통과 다른 식 | 탐침으로 식 맞추기 |
+| Rennels 계수 | 문서 식에 0.2 하한만 둔 비를 넣으면 K 차이 최대 0.04 (f = 0.01), 0.34 (f = 0.1) | 촘촘한 탐침 (나뉨 A): 비마다 자기 하한 0.2에서만 포화한다 (주관 ṁ2/ṁ1, 가지 ṁ3/ṁ1, 위쪽 0.8 포화 없음). 식에 넣는 비 R′ = g_f(R)는 R ≤ 0.2에서 0.2, 위에서는 R과 다르고 f에 비선형이다 (f = 0.1: 0.25 → 0.2467, 0.5 → 0.5135, 0.8 → 0.8636, 0.95 → 0.9927). Y의 비 늘임 식과 다름. 관성 I = L/S (L = 다른 관 지름/2) | g_f 꼴 찾기 (f를 0, 0.05, 0.2로 바꾼 탐침이 있으면 좋음) |
 | Cross Custom 두 번째 계수 | 쓰이는 조건 모름 | 22점 모두 첫 원소만 씀 | 문서 다시 읽기 |
 
 ## 인수인계 (다음 AI가 이것만 읽고 시작한다)
 
-마지막 갱신: 2026-12-23, 501m 부분 충전 관 (TL) 병합 (Simscape TPF2 3.7e-8, 온도 3.2e-6 K). 그 전: 케이스 파일 (CLI) 등록, 501l 부분 충전 관 (IL). 503 펌프 묶음도 Simscape 대조까지 끝났다.
+마지막 갱신: 2026-12-23, 505h SH 국부 저항 6종 병합 (sh_local_resistances.jl, sh_pipe_bend.jl, 식은 docs/tasks/505h, Simscape 탐침과 1e-10 안).
+SH 블록 공통: 유체는 회로망의 Custom Hydraulic Fluid (`with_domain_parameters`), 압력은 게이지, 층류 경계는 압력비 (p_avg + p_atm 사용) 또는 Re_cr.
+다음 SH 블록도 PC 탐침 (압력 강제 곡선) → 식 맞추기 순서가 빠르다 (원본 모두 .sscp, 문서 식은 그림).
+그 전: 508b System-Level 열교환기 3종 (Driveline 스레드), 501m 부분 충전 관 (TL) (Simscape TPF2 3.7e-8), 케이스 파일 (CLI) 등록, 501l 부분 충전 관 (IL). 503 펌프 묶음도 Simscape 대조까지 끝났다.
 CLI 등록 (Codex 검토 지적 반영): case_registry_fluid_systems.jl이 이 폴더 부품 62종을 케이스 파일 type으로 등록한다 (터보·열교환기는
 case_registry_turbomachinery.jl). 케이스 키 = 생성자 키워드, type = 타입 이름의 snake_case (예: jet_pump_tl, tank_g_il, double_acting_actuator_il_pb).
 숫자 배열은 Vector{Float64}, 행 배열은 행렬로 바꾼다. 습공기 묶음 (moist_air)은 아직 케이스 키가 없다. 새 부품을 만들면 이 파일에 한 줄 더하고
@@ -152,7 +156,14 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
 1. 508a 열교환기·비소산 열교환기 10종 끝 (docs/tasks/508-heat-exchangers.md, heat_exchangers.jl). 조립은 한 부품
    (`TwoFluidHeatExchanger`, `SingleFluidHeatExchanger`) 안에서 507 인터페이스 식을 부분 LocalView로 부른다 (회로망에 신호 연결이 없음).
    T_H는 부모 내부 미지수, 두 유체의 물성 묶음은 공통 훅 `port_parameter_group`으로 나눈다.
-   508b 다음 (16종): System-Level Heat Exchanger 7종 (G-G, MA-MA, TL-TL, TL-MA, TL-G, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
+   508b System-Level G-G, TL-TL, TL-G 끝 (docs/tasks/508b-system-level-heat-exchangers.md, system_level_heat_exchangers.jl).
+   한 부품 `SystemLevelHeatExchanger{S1, S2}`, 쪽 타입 `SystemLevelSide{F}` (F = GasProperties 또는 ThermalLiquidFluid)로 물성 함수만 나눈다.
+   MA 쪽은 side_density/side_enthalpy/… 와 포트 행 (`system_level_port_rows`), 저장 (`system_level_rates`)을 더하면 된다.
+   G 맞춤은 정상 3구간 모델 (`system_level_steady_heat`)로 한다. 그 모델은 회로망 정상 상태와 TL 1e-5 안에서 같아서 Nu 꼴을 빨리 고르는 데 쓴다
+   (탈명목 행 Q를 몇 초 만에 다시 셈). 기체 큰 유량 (ṁ = 10)은 운동 에너지 때문에 정상 모델이 틀리니 회로망으로 본다.
+   남은 것 (docs/tasks/508b "알려진 차이"): 낮은 유량 Nu 꼴 (TL 탈명목 2.3%), 교차 흐름 배치, 벽 열용량, TL-G Simscape 기록.
+   비교 자료 원본 (PC 기록)과 분석 메모: 프로젝트 파일 fluid-hx508/ (저장소 밖).
+   508b 다음 (13종): System-Level 4종 (MA-MA, TL-MA, 2P-2P, 2P-G/2P-MA/2P-TL Condenser Evaporator),
    HX (TL-MA), Cooling Tower (TL-MA), Condenser Evaporator (2P-G, 2P-MA, TL-2P), Plate HX (TL-TL), Plate Condenser Evaporator (TL-2P).
    MA·2P 쪽은 507에 인터페이스가 없다 → PC 탐침으로 MA·2P 인터페이스 구조부터 (응결, 상변화). System-Level은 명목 운전점에서 맞추는 꼴이라 따로 탐침.
    508a 남은 것: 벽 열용량 (wall_thermal_mass, 벽 두 마디 mass_wall 1 kg, cp_wall 490). Nusselt 표 기체 쪽·HX (G) 셸 2 행은 Simscape가 끝내지 못해 비교 자료에 없다.
@@ -174,11 +185,18 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
    MA 문턱은 S_min √(2ρ̄p̄(1−B_lam)), ρ̄ = p̄/(R_I T_I) (PC 진단). 큰 유량 (1 kg/s)에서 압력 1.6 %, 포트 온도 1 K 차이가 남는다
    (둘 다 유량 제곱에 비례, 원인 미확인: 운동 에너지 관례 추정). B_0 기본 0.999995는 추정. MA Constant는 탐침 없음.
    남은 509 일: Rennels (문서 식과 K가 x의 2차식만큼 다름, ±0.013; probe_509b_t_il_rennels_fine.csv로 맞출 수 있음, 관성 I = L/S),
-   케이스 파일 type: t_junction_il/tl/ma, y_junction_il/tl/ma (case_registry_fluid_systems.jl 끝).
-   509c: Y-Junction (IL·TL·MA) 병합 대기. TL·MA는 `JunctionTL{L}`, `JunctionMA{L}` (L = TJunctionIL 또는 YJunctionIL)로 공통.
+   케이스 파일 type: t_junction_il/tl/ma, y_junction_il/tl/ma, cross_junction_il/tl/ma (case_registry_fluid_systems.jl 끝).
+   509c: Y-Junction (IL·TL·MA) 병합. TL·MA는 `JunctionTL{L}`, `JunctionMA{L}` (L = T/Y/CrossJunctionIL)로 공통이고
+   포트 수 n (`junction_port_count`)에 대해 일반이다. 새 접합부 법칙은 junction_port_count, junction_port_areas,
+   junction_critical_reynolds, junction_zero_flow_reynolds, junction_time_constant, junction_mode_from_flows,
+   junction_loss_targets, junction_has_modes를 정의하면 TL·MA가 붙는다.
    Y 흐름 비 x′ = clamp(½ + (x − ½)/(1 − f/2), s, 1 − s) (f = smoothing_factor 0.01, s = saturation_ratio 0.2, PC 탐침).
-   다음: Cross-Junction (14 모드, 계수 벡터 [주관, 가지], Idelchik은 C 모임·나뉨만; 문서 식은 docs/tasks/509).
-   탐침 probe_509_cross_il_sweep.csv는 A 공통 두 모드만 (A를 C와 대칭으로 다룸). 대화 상자 이름 probe_509c_dialog_parameters.csv.
+   509c Cross: CrossJunctionIL/TL/MA (fluid_junctions_cross.jl) Custom 꼴만. 14 모드: 기준 포트 K = 0, 맞은편 직진, 나머지 꺾임
+   (수직은 X+1 꺾여 들어옴, X+3 꺾여 나감). 계수 벡터 [주관, 가지]는 탐침에서 첫 원소만 쓰여 첫 원소를 쓴다.
+   Cross Idelchik (`loss_model=:idelchik`, C 공통 모임·나뉨만): 식은 CrossJunctionIL docstring. 문서와 다른 점 (탐침으로 찾음):
+   모임 가지의 D/B 비 y = x′(|ṁ_D|/|ṁ_B|) 하나를 B (g = 1 + y), D (g = 1 + 1/y)가 함께 쓴다; 나뉨 가지는 A′(R)(1 + R²)/R²
+   (문서 (1/R + 1)²와 다름). 다른 모드는 K = 1 (탐침 없음, 추정).
+   다음 509 일: Rennels (위 "풀지 못한 문제" 표).
 방침 (2026-12-22, 코디네이터 제안, 사용자 방침 "일단 만들고 최적화"): 끝난 블록의 추가 선택지 (501k 등)는 미루고 아직 없는 블록을 먼저 만든다.
 
 다음 작업 순서:
@@ -204,7 +222,8 @@ test/lib_fluid_systems/case_registry.jl 표에도 더한다.
      initial_pressure_Pa (Simscape는 시작 평균 압력). 부분 충전인 채 잠기면 Simscape처럼 Φ_A를 관 에너지에서 뺀다 (물리적으로는 틀림).
      확인 못 한 것: 빈 관 다시 채우기 (Simscape도 못 풂), 짧은 관 포트 길이 척도 (Nuri는 L/2, 5 D_h 한계).
 4. 다음 (분담 2026-12-23: 509 접합부 9개는 밸브 스레드): 2상 기계 6종 (고정·가변 용량 펌프, 원심 펌프, 압축기, 용적형 압축기, 터빈 (2P)),
-   3-Zone Pipe (2P), Receiver Accumulator (2P), Hydraulics (SH) 블록, 501k.
+   3-Zone Pipe (2P), Receiver Accumulator (2P) (PC 탐침 docs/reports/504d-receiver-accumulator-2p-probe.md 있음),
+   Hydraulics (SH) 나머지 블록 (국부 저항 6종은 505h로 끝), 501k. 3-Zone Pipe (2P) 탐침은 PC에 맡김 (501n).
    2상 용량 펌프 초안이 프로젝트 파일 lib_fluid_systems/wip/two_phase_displacement_pumps.jl에 있다 (저장소 밖. 식은 TL 기계와 같고 ρ̄ = 포트 절점 밀도 평균). 막힌 곳: 시험 회로 시작 Newton이
    "증기, ṁ → 0" 가짜 해로 끌려간다 (2상 영역 시작값 u = 1.5e6에서 ρ(u)가 작아 ṁ = ρ̄ D ω가 0으로 감).
    포트 절점 u 걸음 위한도 (포화 액체), ṁ 부호 뒤집힘 제한을 넣어도 아직 수렴하지 않았다. 다음 시도: 공통 시작값 대신

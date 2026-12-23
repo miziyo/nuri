@@ -9,9 +9,10 @@ const EE_WINDING_CONNECTIONS = (:wye_floating, :wye_neutral, :wye_grounded, :del
         primary_voltage_V=4160, winding2=:wye_floating, secondary_voltage_V=24e3, core=:three_limb,
         primary_resistance_pu=0.01, secondary_resistance_pu=0.01, leakage=false, primary_leakage_pu=0.001,
         secondary_leakage_pu=0.001, magnetizing_resistance=false, magnetizing_resistance_pu=500,
-        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5)
+        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5, saturation=false,
+        saturation_currents_pu=[0, 0.002, 1, 2], saturation_fluxes_pu=[0, 1.2, 1.5, 1.51])
 
-Simscape Two-Winding Transformer (Three-Phase)의 선형 모델 (회로 임피던스 매개변수화, 포화 없음)이다.
+Simscape Two-Winding Transformer (Three-Phase)다 (회로 임피던스 매개변수화, 선택적 포화).
 포트는 (a1, b1, c1, [n1], a2, b2, c2, [n2])다. n은 결선이 `:wye_neutral`일 때만 있다.
 결선: `:wye_floating` (내부 중성점), `:wye_neutral` (중성점 포트), `:wye_grounded` (접지), `:delta1` (권선 k가 상 k → 다음 상,
 Y보다 30° 늦음), `:delta11` (권선 k가 상 k → 앞 상, 30° 빠름). 전압은 선간 실효값이다.
@@ -22,6 +23,10 @@ Y보다 30° 늦음), `:delta11` (권선 k가 상 k → 앞 상, 30° 빠름). �
     T → 1차 변환기 (n₁) → m_k → 2차 변환기 (n₂) → l_k → R = n₁²/L_m → e_k → 맴돌이 G = n₁²/R_m → 아래 요크 (기준)
     누설: R_l1 = n₁²/L_p (m_k–T, 1차 변환기와 병렬), R_l2 = n₂²/L_s (l_k–m_k, 2차와 병렬)
     영상: T → 기준 R_0 = (1/3) n₁²/(L_0 − L_p) (3다리), R_0 = n₁²/L_m (5다리, R_m이 있으면 맴돌이 고리가 직렬로 더 있음)
+
+포화 (`saturation=true`, 작업 311x, PC Simscape 측정으로 정함): 다리 릴럭턴스 R = n₁²/L_m 자리를 표 φ/φ_b → i/i_b로
+바꾼다. 기자력 F = n₁ i_b 표(φ/φ_b), i_b = √2 (S/3)/V_w1, φ_b = √2 V_w1/(ω n₁). 표는 선형 보간, 밖은 끝 구간 기울기,
+원점 대칭이다. 이때 L_m은 쓰지 않는다. 5다리 귀환 다리도 같은 표로 포화하고, 3다리 영상 가지는 선형 그대로다.
 
 Exclude인 항목은 빠진다: 누설이 없으면 R_l 가지가 없고, L_m이 없으면 R = 0 (5다리는 R_0 = 0), R_m이 없으면 맴돌이 고리가 없다.
 L_m, L_p, L_s, R_m은 1차 (L_s는 2차) 기준값이다. 권선 저항 r Z_b는 권선과 직렬이다.
@@ -44,6 +49,9 @@ struct TwoWindingTransformerThreePhase <: CompositeComponent
     magnetizing_reactance::Bool
     magnetizing_reactance_pu::Float64
     zero_sequence_reactance_pu::Float64
+    # 포화 표 φ(i) (pu, 원점 대칭으로 펼침). 비어 있으면 포화 없음.
+    saturation_currents_pu::Vector{Float64}
+    saturation_fluxes_pu::Vector{Float64}
 end
 
 function ee_winding_connection(value, name)
@@ -57,7 +65,8 @@ function TwoWindingTransformerThreePhase(; rated_power_VA=100e6, rated_frequency
         primary_voltage_V=4160, winding2=:wye_floating, secondary_voltage_V=24e3, core=:three_limb,
         primary_resistance_pu=0.01, secondary_resistance_pu=0.01, leakage=false, primary_leakage_pu=0.001,
         secondary_leakage_pu=0.001, magnetizing_resistance=false, magnetizing_resistance_pu=500,
-        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5)
+        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5, saturation=false,
+        saturation_currents_pu=[0, 0.002, 1, 2], saturation_fluxes_pu=[0, 1.2, 1.5, 1.51])
     if core ∉ (:three_limb, :five_limb)
         throw(ArgumentError("core must be :three_limb or :five_limb"))
     end
@@ -71,7 +80,8 @@ function TwoWindingTransformerThreePhase(; rated_power_VA=100e6, rated_frequency
         ee_positive_parameter(secondary_leakage_pu, :secondary_leakage_pu), Bool(magnetizing_resistance),
         ee_positive_parameter(magnetizing_resistance_pu, :magnetizing_resistance_pu), Bool(magnetizing_reactance),
         ee_positive_parameter(magnetizing_reactance_pu, :magnetizing_reactance_pu),
-        ee_positive_parameter(zero_sequence_reactance_pu, :zero_sequence_reactance_pu))
+        ee_positive_parameter(zero_sequence_reactance_pu, :zero_sequence_reactance_pu),
+        ee_saturation_table(saturation, saturation_currents_pu, saturation_fluxes_pu)...)
     leakage_pu = transformer.leakage ? transformer.primary_leakage_pu : 0.0
     if core === :three_limb && transformer.zero_sequence_reactance_pu <= leakage_pu
         throw(ArgumentError("zero_sequence_reactance_pu must exceed primary_leakage_pu"))
@@ -143,6 +153,84 @@ ee_limb_node(index, phase) = index == 1 ? "T" : EE_LIMB_NODES[index] * phase
 composite_parts(transformer::TwoWindingTransformerThreePhase) =
     ee_transformer_parts(transformer, ee_transformer_windings(transformer))
 
+# 포화 표 (pu) 검사: 꺼져 있으면 빈 표.
+function ee_saturation_table(saturation, currents_pu, fluxes_pu)
+    if Bool(saturation)
+        currents = Float64.(collect(currents_pu))
+        fluxes = Float64.(collect(fluxes_pu))
+        if length(currents) != length(fluxes) || length(currents) < 2 || currents[1] != 0 || fluxes[1] != 0
+            throw(ArgumentError("saturation tables need the same length (at least 2) and must start at 0"))
+        end
+        if any(diff(currents) .<= 0) || any(diff(fluxes) .<= 0)
+            throw(ArgumentError("saturation tables must be strictly increasing"))
+        end
+        return currents, fluxes
+    end
+    return Float64[], Float64[]
+end
+
+"""
+    EESaturableEddyLimb(flux_table_Wb, mmf_table_A, conductance_S)
+
+포화 다리 릴럭턴스와 맴돌이 고리를 직렬로 묶은 자기 부품 (포트 N, S)이다. 상태는 다리 자속 φ다:
+
+    F = G dφ/dt + F_sat(φ),   F_sat = 표 (선형 보간, 끝 구간 기울기 연장)
+
+자속이 상태라서 회로망 Newton은 선형 식만 푼다 (포화 표의 급한 꺾임에서 기자력으로 푸는 Newton이 수렴하지 않는 것을 피함).
+"""
+struct EESaturableEddyLimb <: Component
+    flux_table_Wb::Vector{Float64}
+    mmf_table_A::Vector{Float64}
+    conductance_S::Float64
+end
+
+port_domains(::EESaturableEddyLimb) = (Magnetic, Magnetic)
+component_states(::EESaturableEddyLimb) = 1
+initial_states(::EESaturableEddyLimb) = [0.0]
+
+@inline function evaluate!(residual, jacobian, component::EESaturableEddyLimb, view, point, mode)
+    ee_stamp_branch!(residual, jacobian, view, point, 1, 2, 0.0, state(point, view, 1))
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::EESaturableEddyLimb, view, point, mode)
+    mmf_A = across(point, view, 1) - across(point, view, 2)
+    saturation_A = ee_linear_extrapolate(component.flux_table_Wb, component.mmf_table_A, state(point, view, 1))
+    dx[view.states[1]] = (mmf_A - saturation_A) / component.conductance_S
+    return nothing
+end
+
+# 포화 표를 자속 [Wb]·기자력 [A] 표로 바꾼다: F = n₁ i_b 표(φ/φ_b), 원점 대칭.
+function ee_saturation_mmf_table(transformer, turns1, winding_voltage_V)
+    omega = 2pi * transformer.rated_frequency_Hz
+    current_base_A = sqrt(2) * (transformer.rated_power_VA / 3) / winding_voltage_V
+    flux_base_Wb = sqrt(2) * winding_voltage_V / (omega * turns1)
+    return ee_symmetric_table(transformer.saturation_currents_pu .* (turns1 * current_base_A),
+        transformer.saturation_fluxes_pu .* flux_base_Wb)
+end
+
+# 다리 (릴럭턴스 + 맴돌이 고리)를 parts에 넣는다. 포화이고 맴돌이 고리가 있으면 한 부품 (자속 상태)으로 묶는다.
+function ee_push_limb!(parts, transformer, name, linear_reluctance, eddy_conductance_S, top, middle, bottom, turns1)
+    saturated = !isempty(transformer.saturation_currents_pu)
+    if saturated && eddy_conductance_S > 0
+        mmf, flux = ee_saturation_mmf_table(transformer, turns1, turns1)
+        push!(parts, (name, EESaturableEddyLimb(flux, mmf, eddy_conductance_S), (top, bottom)))
+        return parts
+    end
+    lower = eddy_conductance_S > 0 ? middle : bottom
+    if saturated
+        mmf, flux = ee_saturation_mmf_table(transformer, turns1, turns1)
+        push!(parts, (name, NonlinearReluctance(mmf, flux), (top, lower)))
+    else
+        push!(parts, (name, FundamentalReluctance(; reluctance_1_H=linear_reluctance), (top, lower)))
+    end
+    if eddy_conductance_S > 0
+        push!(parts, ("eddy_" * name, EddyCurrent(; conductance_S=eddy_conductance_S, series_reluctance_1_H=0,
+            parallel_permeance_H=0), (middle, bottom)))
+    end
+    return parts
+end
+
 function ee_transformer_parts(transformer, windings)
     parts = Tuple{String, Component, Tuple}[]
     omega = 2pi * transformer.rated_frequency_Hz
@@ -186,14 +274,9 @@ function ee_transformer_parts(transformer, windings)
                     (lower, upper)))
             end
         end
-        bottom = transformer.magnetizing_resistance ? "e$phase" : "core"
-        push!(parts, ("limb_$phase", FundamentalReluctance(; reluctance_1_H=limb_reluctance),
-            (ee_limb_node(last, phase), bottom)))
-        if transformer.magnetizing_resistance
-            conductance_S = turns[1]^2 / (transformer.magnetizing_resistance_pu * base1)
-            push!(parts, ("eddy_$phase", EddyCurrent(; conductance_S=conductance_S, series_reluctance_1_H=0,
-                parallel_permeance_H=0), ("e$phase", "core")))
-        end
+        eddy_S = transformer.magnetizing_resistance ? turns[1]^2 / (transformer.magnetizing_resistance_pu * base1) : 0.0
+        ee_push_limb!(parts, transformer, "limb_$phase", limb_reluctance, eddy_S, ee_limb_node(last, phase), "e$phase",
+            "core", turns[1])
     end
     if transformer.core === :three_limb
         zero_sequence_H = transformer.zero_sequence_reactance_pu * base1 / omega
@@ -201,14 +284,12 @@ function ee_transformer_parts(transformer, windings)
     else
         zero_reluctance = limb_reluctance
     end
-    # 5다리 철심은 귀환 다리에도 같은 맴돌이 고리가 직렬로 있다 (PC Simscape 비교로 확인).
-    return_eddy = transformer.core === :five_limb && transformer.magnetizing_resistance
-    zero_bottom = return_eddy ? "e0" : "core"
-    push!(parts, ("zero_sequence", FundamentalReluctance(; reluctance_1_H=zero_reluctance), ("T", zero_bottom)))
-    if return_eddy
-        conductance_S = turns[1]^2 / (transformer.magnetizing_resistance_pu * base1)
-        push!(parts, ("eddy_return", EddyCurrent(; conductance_S=conductance_S, series_reluctance_1_H=0,
-            parallel_permeance_H=0), ("e0", "core")))
+    if transformer.core === :three_limb
+        push!(parts, ("zero_sequence", FundamentalReluctance(; reluctance_1_H=zero_reluctance), ("T", "core")))
+    else
+        # 5다리 철심은 귀환 다리에도 같은 맴돌이 고리가 직렬로 있다 (PC Simscape 비교로 확인). 포화도 같은 표다.
+        eddy_S = transformer.magnetizing_resistance ? turns[1]^2 / (transformer.magnetizing_resistance_pu * base1) : 0.0
+        ee_push_limb!(parts, transformer, "zero_sequence", zero_reluctance, eddy_S, "T", "e0", "core", turns[1])
     end
     push!(parts, ("core_reference", EECoreReference(), ("core",)))
     if any(winding -> winding.connection === :wye_grounded, windings)
@@ -225,9 +306,10 @@ end
         tertiary_voltage_V=24e3, core=:three_limb, primary_resistance_pu=0.01, secondary_resistance_pu=0.01,
         tertiary_resistance_pu=0.01, leakage=false, primary_leakage_pu=0.001, secondary_leakage_pu=0.001,
         tertiary_leakage_pu=0.001, magnetizing_resistance=false, magnetizing_resistance_pu=500,
-        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5)
+        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5, saturation=false,
+        saturation_currents_pu=[0, 0.002, 1, 2], saturation_fluxes_pu=[0, 1.2, 1.5, 1.51])
 
-Simscape Three-Winding Transformer (Three-Phase)의 선형 모델 (포화 없음)이다. 포트는 (a1, b1, c1, [n1], a2, b2, c2, [n2],
+Simscape Three-Winding Transformer (Three-Phase)다. 포화 (`saturation`)는 2권선과 같다. 포트는 (a1, b1, c1, [n1], a2, b2, c2, [n2],
 a3, b3, c3, [n3])다. 결선, pu 기준, 권선 수는 [`TwoWindingTransformerThreePhase`](@ref)와 같다 (권선마다 자기 기준).
 다리 자기 회로는 T → 1차 (n₁) → m_k → 첫 2차 (n₂) → l_k → 둘째 2차 (n₃) → s_k → R = n₁²/L_m → (맴돌이) → 기준이다.
 누설 R_lj = n_j²/L_j는 권선 j 변환기와 병렬이다. 영상 가지와 5다리 귀환 다리는 2권선과 같다.
@@ -255,6 +337,9 @@ struct ThreeWindingTransformerThreePhase <: CompositeComponent
     magnetizing_reactance::Bool
     magnetizing_reactance_pu::Float64
     zero_sequence_reactance_pu::Float64
+    # 포화 표 φ(i) (pu, 원점 대칭으로 펼침). 비어 있으면 포화 없음.
+    saturation_currents_pu::Vector{Float64}
+    saturation_fluxes_pu::Vector{Float64}
 end
 
 function ThreeWindingTransformerThreePhase(; rated_power_VA=100e6, rated_frequency_Hz=60, winding1=:wye_floating,
@@ -262,7 +347,8 @@ function ThreeWindingTransformerThreePhase(; rated_power_VA=100e6, rated_frequen
         tertiary_voltage_V=24e3, core=:three_limb, primary_resistance_pu=0.01, secondary_resistance_pu=0.01,
         tertiary_resistance_pu=0.01, leakage=false, primary_leakage_pu=0.001, secondary_leakage_pu=0.001,
         tertiary_leakage_pu=0.001, magnetizing_resistance=false, magnetizing_resistance_pu=500,
-        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5)
+        magnetizing_reactance=false, magnetizing_reactance_pu=500, zero_sequence_reactance_pu=0.5, saturation=false,
+        saturation_currents_pu=[0, 0.002, 1, 2], saturation_fluxes_pu=[0, 1.2, 1.5, 1.51])
     if core ∉ (:three_limb, :five_limb)
         throw(ArgumentError("core must be :three_limb or :five_limb"))
     end
@@ -279,7 +365,8 @@ function ThreeWindingTransformerThreePhase(; rated_power_VA=100e6, rated_frequen
         ee_positive_parameter(tertiary_leakage_pu, :tertiary_leakage_pu), Bool(magnetizing_resistance),
         ee_positive_parameter(magnetizing_resistance_pu, :magnetizing_resistance_pu), Bool(magnetizing_reactance),
         ee_positive_parameter(magnetizing_reactance_pu, :magnetizing_reactance_pu),
-        ee_positive_parameter(zero_sequence_reactance_pu, :zero_sequence_reactance_pu))
+        ee_positive_parameter(zero_sequence_reactance_pu, :zero_sequence_reactance_pu),
+        ee_saturation_table(saturation, saturation_currents_pu, saturation_fluxes_pu)...)
     leakage_pu = transformer.leakage ? transformer.primary_leakage_pu : 0.0
     if core === :three_limb && transformer.zero_sequence_reactance_pu <= leakage_pu
         throw(ArgumentError("zero_sequence_reactance_pu must exceed primary_leakage_pu"))

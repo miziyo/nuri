@@ -11,6 +11,8 @@ julia --project=. bin/nuri.jl solvers
 julia --project=. bin/nuri.jl run case.toml
 julia -t auto --project=. bin/nuri.jl run case.toml   # CPU 여러 개로 계산 (3D 구조, 3D 유동)
 julia --project=. bin/nuri.jl faces part.step   # STEP·STL 면 번호 보기 (경계 조건의 faces = [3])
+julia --project=. bin/nuri.jl connect <폴더>   # 에이전트 (Claude Code, Codex, agy) 연결 (docs/agents.md)
+julia --project=. bin/nuri.jl operations   # 에이전트가 부르는 조작 (docs/agents.md)
 ```
 
 `case.toml` 예시:

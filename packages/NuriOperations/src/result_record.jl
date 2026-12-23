@@ -1,0 +1,235 @@
+# 솔버의 결과를 이름, 값, 단위, 위치가 있는 표로 바꾼다. 값은 요약 글과 같은 함수로 잰다.
+
+quantity(name, value, unit; location=nothing, note="") = begin
+    entry = record("name" => name, "value" => value, "unit" => unit)
+    if location !== nothing
+        push!(entry, "location_m" => location)
+    end
+    if !isempty(note)
+        push!(entry, "note" => note)
+    end
+    return entry
+end
+
+"""
+    result_record(case, result) -> JsonRecord
+
+솔버의 결과를 `quantities` (이름, 값, 단위, 위치), `series` (여러 값의 목록), `decisions` (자동 설정과 이유),
+`warnings`, `summary` (사람이 읽는 글)로 바꾼다. 모르는 결과 타입이면 `summary`만 채운다.
+"""
+function result_record(case::NuriCore.Case, result)
+    log = hasproperty(result, :decisions) ? result.decisions : nothing
+    decisions = log isa NuriCore.DecisionLog ? log.decisions : NuriCore.SettingDecision[]
+    quantities = result_quantities(result)
+    set_pressure_units!(quantities, case.params)
+    return record("quantities" => quantities, "series" => result_series(result),
+                  "warnings" => [result_warnings(result); [warning_text(decision) for decision in decisions if is_warning(decision)]],
+                  "decisions" => [decision_record(decision) for decision in decisions],
+                  "summary" => NuriCore.result_summary(case, result))
+end
+
+is_warning(decision::NuriCore.SettingDecision) = occursin(r"(경고|주의):", decision.reason)
+warning_text(decision::NuriCore.SettingDecision) = "$(decision.name): $(decision.reason)"
+
+function decision_record(decision::NuriCore.SettingDecision)
+    entry = record("name" => decision.name, "value" => decision.value, "mode" => decision.mode, "reason" => decision.reason)
+    if decision.estimate !== nothing
+        push!(entry, "estimate" => decision.estimate)
+    end
+    return entry
+end
+
+result_quantities(result) = JsonRecord[]
+result_series(result) = JsonRecord[]
+result_warnings(result) = String[]
+
+one_series(name, unit, values; along="", along_unit="", along_values=Float64[]) =
+    record("name" => name, "unit" => unit, "values" => values, "along" => along, "along_unit" => along_unit, "along_values" => along_values)
+
+# ---- 구조 ----
+
+function displacement_quantity(name, solution)
+    value_m, point = NuriSolid3D.max_displacement(solution)
+    return quantity(name, value_m, "m"; location=point)
+end
+
+function stress_quantity(name, solution)
+    value_pa, point = NuriSolid3D.largest_von_mises(solution)
+    return quantity(name, value_pa, "Pa"; location=point)
+end
+
+function result_quantities(result::NuriSolid3D.StaticResult)
+    solution = result.solution
+    found = JsonRecord[displacement_quantity("max_displacement", solution)]
+    append!(found, static_stress_quantities(solution, result.stress_refinement))
+    # 당기는 하중에는 좌굴이 없어 목록이 비어 있다. 그 사실은 툴이 정한 설정의 이유에 나온다.
+    if result.buckling !== nothing && !isempty(result.buckling.load_factors)
+        push!(found, quantity("buckling_load_factor", result.buckling.load_factors[1], ""; note="하중을 이 배수로 키우면 좌굴한다"))
+    end
+    mesh = solution.problem.mesh
+    push!(found, quantity("element_count", length(mesh.active_elements), ""), quantity("node_count", mesh.node_count, ""))
+    return found
+end
+
+function static_stress_quantities(solution, refinement)
+    if refinement === nothing || (solution.nonlinear && isempty(refinement.exclusion.spots))
+        return [stress_quantity("max_von_mises", solution)]
+    end
+    last_step = refinement.steps[end]
+    if isempty(refinement.exclusion.spots)
+        return [quantity("max_von_mises", last_step.stress_pa, "Pa"; location=last_step.point)]
+    end
+    exclusion = refinement.exclusion
+    stress_pa, point = solution.nonlinear ? NuriSolid3D.largest_von_mises(solution, exclusion) : (last_step.stress_pa, last_step.point)
+    note = "요소를 줄이면 끝없이 커지는 자리에서 $(exclusion.distance_m) m 안을 뺀 값"
+    if NuriSolid3D.depends_on_distance(exclusion, point)
+        note *= ". 경고: 뺀 구역의 경계라서 뺀 거리에 따라 값이 달라진다"
+    end
+    found = [quantity("max_von_mises", stress_pa, "Pa"; location=point, note=note)]
+    for (position, spot) in enumerate(exclusion.spots)
+        push!(found, quantity("excluded_von_mises_$(position)", spot.stress_pa, "Pa"; location=spot.point,
+                              note="$(spot.description). 요소를 줄이면 더 커지므로 믿을 수 없는 값"))
+    end
+    return found
+end
+
+function result_warnings(result::NuriSolid3D.StaticResult)
+    refinement = result.stress_refinement
+    if refinement === nothing || isempty(refinement.exclusion.spots) || !NuriSolid3D.depends_on_distance(refinement.exclusion, refinement.steps[end].point)
+        return String[]
+    end
+    return ["max_von_mises: 뺀 구역의 경계라서 뺀 거리에 따라 값이 달라진다"]
+end
+
+function result_quantities(result::NuriSolid3D.ModalCaseResult)
+    modal = result.modal
+    found = [quantity("frequency_$(mode)", value, "Hz") for (mode, value) in enumerate(modal.frequencies_hz)]
+    push!(found, quantity("mass", modal.mass_kg, "kg"), quantity("rigid_mode_count", modal.rigid_mode_count, ""),
+          quantity("frequency_change", result.frequency_change, ""; note="요소를 줄였을 때 진동수가 바뀐 비율"))
+    return found
+end
+
+function result_series(result::NuriSolid3D.ModalCaseResult)
+    modal = result.modal
+    modes = collect(1:length(modal.frequencies_hz))
+    return [one_series("effective_mass_fraction_$(axis)", "", modal.effective_mass_fraction[:, number]; along="mode", along_values=modes)
+            for (number, axis) in enumerate(("x", "y", "z"))]
+end
+
+function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
+    found = [quantity("max_displacement", result.peak_displacement_m, "m"; location=result.peak_point),
+             quantity("max_displacement_frequency", result.peak_frequency_hz, "Hz"),
+             quantity("max_von_mises", result.peak_stress_pa, "Pa"; location=result.stress_point),
+             quantity("max_von_mises_frequency", result.stress_frequency_hz, "Hz"),
+             quantity("response_change", result.response_change, ""; note="요소를 줄였을 때 응답이 바뀐 비율")]
+    if result.response.loaded_state !== nothing
+        push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
+              stress_quantity("steady_max_von_mises", result.response.loaded_state))
+    end
+    first_hz, last_hz = extrema(result.response.frequencies_hz)
+    resonances = filter(frequency -> first_hz <= frequency <= last_hz, result.response.modal.frequencies_hz)
+    append!(found, [quantity("resonance_$(position)", value, "Hz") for (position, value) in enumerate(resonances)])
+    return found
+end
+
+function result_series(result::NuriSolid3D.HarmonicCaseResult)
+    frequencies_hz = result.response.frequencies_hz
+    along = (along="frequency", along_unit="Hz", along_values=frequencies_hz)
+    found = [one_series("max_displacement", "m", result.response.displacement_amplitudes_m; along...)]
+    for point in result.points
+        displacements_m = [NuriSolid3D.vector_amplitude(value...) for value in point.displacements_m]
+        accelerations = [NuriSolid3D.acceleration_amplitude(result, frequency_hz, value)
+                         for (frequency_hz, value) in zip(frequencies_hz, point.displacements_m)]
+        push!(found, one_series("$(point.name)_displacement", "m", displacements_m; along...), one_series("$(point.name)_acceleration", "m/s²", accelerations; along...))
+    end
+    return found
+end
+
+function result_quantities(result::NuriSolid3D.ContactCaseResult)
+    solution = result.solution
+    found = JsonRecord[]
+    for (part, part_solution) in zip(solution.parts, solution.solutions)
+        push!(found, displacement_quantity("$(part.name)_max_displacement", part_solution), stress_quantity("$(part.name)_max_von_mises", part_solution))
+    end
+    for contact in solution.contacts
+        name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
+        push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
+              quantity("$(name)_contact_area", contact.area_m2, "m²"),
+              quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
+        if contact.pair.kind == :bonded
+            push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
+        else
+            push!(found, quantity("$(name)_max_penetration", contact.max_penetration_m, "m"))
+        end
+        if contact.pair.kind == :friction
+            push!(found, quantity("$(name)_slipping_area", contact.slipping_area_m2, "m²"), quantity("$(name)_max_slip", contact.max_slip_m, "m"))
+        end
+    end
+    for (bolt, section) in enumerate(result.history.bolts)
+        name = solution.parts[section.part].name
+        push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
+              quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
+    end
+    return found
+end
+
+function result_series(result::NuriSolid3D.ContactCaseResult)
+    history = result.history
+    return [one_series("$(result.solution.parts[section.part].name)_bolt_force", "N", [forces[bolt] for forces in history.bolt_forces_n];
+                       along="load_factor", along_values=history.load_factors[1:length(history.bolt_forces_n)])
+            for (bolt, section) in enumerate(history.bolts)]
+end
+
+# ---- 열 ----
+
+function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
+    found = [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)]
+    if result.goal !== nothing
+        push!(found, quantity("goal", result.goal.value_K, "K"))
+    end
+    if result.transient !== nothing
+        push!(found, quantity("time", result.transient.times_s[end], "s"))
+    end
+    push!(found, quantity("element_count", NuriHeat3D.element_count(result.space), ""), quantity("unknown_count", NuriHeat3D.free_count(result.space), ""))
+    return found
+end
+
+# ---- 유동 ----
+
+# 보고 이름의 끝에 붙은 단위. 긴 것부터 견준다.
+const NAME_UNITS = ["cell_size" => "m", "_1_per_s" => "1/s", "_m3_per_s" => "m³/s", "_m3_s" => "m³/s", "_kg_per_s" => "kg/s", "_m_per_s" => "m/s", "_N_m" => "N m", "_pressure" => "Pa",
+                    "_pressure_Pa" => "Pa", "_Pa" => "Pa", "_hz" => "Hz", "_m3" => "m³", "_m2" => "m²", "_kg" => "kg", "_deg" => "deg", "_rad" => "rad",
+                    "_ux" => "m/s", "_uy" => "m/s", "_uz" => "m/s", "_W" => "W", "_K" => "K", "_N" => "N", "_m" => "m", "_s" => "s"]
+
+function unit_of_name(name::AbstractString)
+    # 비정상 통계는 이름 뒤에 _max, _mean, _min, _peak가 붙는다.
+    plain = replace(name, r"_(max|mean|min|peak)$" => "")
+    position = findfirst(entry -> endswith(plain, entry.first), NAME_UNITS)
+    return position === nothing ? "" : NAME_UNITS[position].second
+end
+
+function result_quantities(result::NuriFlow3D.FlowCaseResult)
+    found = [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]
+    push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
+    return found
+end
+
+function result_warnings(result::NuriFlow3D.FlowCaseResult)
+    status = result.run_status
+    if isnan(status.residual) || status.steady
+        return String[]
+    end
+    return ["정상 상태에 닿지 못했습니다 (남은 변화 $(status.residual)). time.end_time을 늘리십시오."]
+end
+
+# 압력 차의 이름은 사용자가 지으므로 이름에 단위가 없다. 케이스를 보고 Pa를 적는다.
+function set_pressure_units!(quantities, params)
+    report = get(params, "report", Dict{String, Any}())
+    names = report isa AbstractDict ? [entry["name"] for entry in get(report, "pressure_differences", Any[])] : String[]
+    for entry in quantities
+        position = findfirst(pair -> pair.first == "unit", entry.entries)
+        if isempty(entry["unit"]) && replace(entry["name"], r"_(max|mean|min|peak)$" => "") in names
+            entry.entries[position] = "unit" => "Pa"
+        end
+    end
+end

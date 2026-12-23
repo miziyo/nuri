@@ -36,6 +36,7 @@ export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_dia
 export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_refine, solve_refined_octree
 export PortState, port_states, adjustable_port, set_port!
 export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!
+export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
 export InternalHeatSolver, WallTemperatureField, wall_patches
 export FixedWallTemperature, WallHeatFlux, WallConvection, HeatBoundary, HeatSolution, solve_internal_heat, temperature_at, thermal_layer_cells
 
@@ -72,8 +73,10 @@ include("internal_octree_refinement.jl")
 include("internal_transient.jl")
 include("krylov.jl")
 include("internal_heat.jl")
+include("internal_heat_transient.jl")
 include("port_state.jl")
 include("case_solver.jl")
+include("octree_resolution.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
 include("internal_flow_case.jl")

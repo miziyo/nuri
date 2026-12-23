@@ -87,12 +87,12 @@ end
 exchange_temperatures(exchange::SurfaceExchange, solution::HeatSolution) = exchange.weights' * solution.free_temperature_K
 
 """
-    boundary_heat(solution) -> (conditions_W, source_W)
+    boundary_heat(solution, t=0) -> (conditions_W, source_W)
 
-경계 조건마다 물체로 들어오는 열 (W)과 열원의 열 (W). 온도 경계의 열은 ∫ [k ∂T/∂n + (β k/h)(T_D − T)]이다.
+시각 `t` (s)에 경계 조건마다 물체로 들어오는 열 (W)과 열원의 열 (W). 온도 경계의 열은 ∫ [k ∂T/∂n + (β k/h)(T_D − T)]이다.
 이 식으로 세면 정상 해에서 모든 열의 합이 풀이 오차 안에서 0이다.
 """
-function boundary_heat(solution::HeatSolution)
+function boundary_heat(solution::HeatSolution, t::Real=0.0)
     operator = solution.operator
     problem, space = operator.problem, operator.space
     heat = zeros(length(problem.boundary_conditions))
@@ -102,7 +102,7 @@ function boundary_heat(solution::HeatSolution)
         quadrature = space.quadratures[element_number]
         nodal = element_values(space, solution.temperature_K, element_number)
         for (xi, weight) in zip(quadrature.volume_points, quadrature.volume_weights)
-            source += weight * evaluate_data(problem.source_W_m3, add3(corner, scale3(xi, h)), 0.0)
+            source += weight * evaluate_data(problem.source_W_m3, add3(corner, scale3(xi, h)), t)
         end
         for (point_number, number) in enumerate(operator.surface_conditions[element_number])
             if number != 0
@@ -111,7 +111,7 @@ function boundary_heat(solution::HeatSolution)
                 gradient = reduce(add3, scale3(slope, value) for (slope, value) in zip(q1_shape_gradients(xi, h), nodal))
                 slope = dot3(gradient, quadrature.surface_normals[point_number])
                 flux = inward_flux(problem.boundary_conditions[number], add3(corner, scale3(xi, h)), temperature, slope, h,
-                                   problem.conductivity_W_mK, operator.nitsche_penalty)
+                                   problem.conductivity_W_mK, operator.nitsche_penalty, t)
                 heat[number] += quadrature.surface_weights[point_number] * flux
             end
         end
@@ -119,11 +119,11 @@ function boundary_heat(solution::HeatSolution)
     return heat, source
 end
 
-inward_flux(condition::HeatFluxBC, x, temperature, slope, h, k, penalty) = evaluate_data(condition.flux_in_W_m2, x, 0.0)
-inward_flux(condition::ConvectionBC, x, temperature, slope, h, k, penalty) =
-    evaluate_data(condition.coefficient_W_m2K, x, 0.0) * (evaluate_data(condition.ambient_K, x, 0.0) - temperature)
-inward_flux(condition::TemperatureBC, x, temperature, slope, h, k, penalty) =
-    k * slope + penalty * k / h * (evaluate_data(condition.temperature_K, x, 0.0) - temperature)
+inward_flux(condition::HeatFluxBC, x, temperature, slope, h, k, penalty, t) = evaluate_data(condition.flux_in_W_m2, x, t)
+inward_flux(condition::ConvectionBC, x, temperature, slope, h, k, penalty, t) =
+    evaluate_data(condition.coefficient_W_m2K, x, 0.0) * (evaluate_data(condition.ambient_K, x, t) - temperature)
+inward_flux(condition::TemperatureBC, x, temperature, slope, h, k, penalty, t) =
+    k * slope + penalty * k / h * (evaluate_data(condition.temperature_K, x, t) - temperature)
 
 """
     write_heat_vtk(path, space, temperature_K) -> path

@@ -1,0 +1,25 @@
+# 150 예제: 모든 모서리를 둥글게 한 상자. 세 둥글기가 만나는 꼭짓점은 구면이다 (이름 round.corner).
+[model]
+name = "rounded_box"
+
+[parameters]
+radius = "4 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["50 mm", "40 mm"] }
+distance = "30 mm"
+
+[[feature]]
+id = "round"
+type = "fillet"
+radius = "radius"
+around = ["body.start", "body.end"]
+between = [
+  ["body.side.bottom", "body.side.right"],
+  ["body.side.right", "body.side.top"],
+  ["body.side.top", "body.side.left"],
+  ["body.side.left", "body.side.bottom"],
+]

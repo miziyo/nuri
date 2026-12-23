@@ -47,16 +47,18 @@ function run_conjugate_heat_case(params::AbstractDict; base_directory::AbstractS
 end
 
 # 케이스 파일의 `[solid]`와 `[interface]`로 만든 고체. `interface_faces`는 흐름을 한 번 푼 뒤에 채운다.
+# `changes_with_time`은 `time_profile`이 있는 열유속이나 열원이 있는지다.
 struct SolidPart{P <: NuriHeat3D.HeatProblem3D, S <: NuriHeat3D.Q1Space}
     solid::Dict{String, Any}
     problem::P
     space::S
     interface::Dict{String, Any}
     interface_faces::Vector{Int}
+    changes_with_time::Bool
     log::NuriCore.DecisionLog
 end
 
-function solid_part_from_case(params::AbstractDict, base_directory::AbstractString, log::NuriCore.DecisionLog)
+function solid_part_from_case(params::AbstractDict, base_directory::AbstractString, log::NuriCore.DecisionLog; transient::Bool=false)
     if !haskey(params, "solid")
         throw(ArgumentError("the coupled temperature needs a [solid] table"))
     end
@@ -71,23 +73,73 @@ function solid_part_from_case(params::AbstractDict, base_directory::AbstractStri
         throw(ArgumentError("[interface] has only the key flow_faces"))
     end
     solid = located_geometry(params["solid"], base_directory)
-    problem, _, _ = NuriHeat3D.heat3d_problem_from_case(solid; log=log)
+    boundary_factors = take_time_profiles!(solid, "boundary", "solid.boundary", transient)
+    source_factors = take_time_profiles!(solid, "source", "solid.source", transient)
+    if transient
+        # 처음 온도는 시각 0의 정상 온도로 바뀌므로 여기의 값은 쓰이지 않는다.
+        solid["time"] = Dict{String, Any}("initial_temperature" => 0.0)
+    end
+    problem, _, _ = NuriHeat3D.heat3d_problem_from_case(solid; log=log, transient=transient)
+    problem = with_time_factors(problem, boundary_factors, get(source_factors, 1, nothing))
     settings = NuriHeat3D.decide_heat3d_mesh!(log, problem.shape, get(solid, "mesh", Dict{String, Any}()))
     space = NuriHeat3D.Q1Space(problem, NuriHeat3D.initial_heat_octree(problem.shape, settings))
 
-    return SolidPart(solid, problem, space, Dict{String, Any}(get(params, "interface", Dict{String, Any}())), Int[], log)
+    return SolidPart(solid, problem, space, Dict{String, Any}(get(params, "interface", Dict{String, Any}())), Int[],
+                     !isempty(boundary_factors) || !isempty(source_factors), log)
 end
+
+# 표 `table[key]`의 항목마다 `time_profile`을 꺼내 지우고, 항목의 번호 → 시간의 함수를 돌려준다. 열유속과 열원에만 쓸 수 있다.
+function take_time_profiles!(table::AbstractDict, key::AbstractString, label::AbstractString, transient::Bool)
+    factors = Dict{Int, Any}()
+    given = get(table, key, Any[])
+    entries = given isa AbstractDict ? Any[given] : given
+    kept = Any[]
+    for (index, entry) in enumerate(entries)
+        if haskey(entry, "time_profile")
+            if !transient
+                throw(ArgumentError("$(label) $(index): time_profile needs a [time] table in a circuit_part3d case"))
+            elseif key != "source" && get(entry, "kind", nothing) != "heat_flux"
+                throw(ArgumentError("$(label) $(index): time_profile needs kind = \"heat_flux\""))
+            end
+            factors[index] = NuriFlow3D.signal_from_table(entry["time_profile"], "$(label) $(index)")
+        end
+        push!(kept, Dict{String, Any}(name => value for (name, value) in entry if name != "time_profile"))
+    end
+    if haskey(table, key)
+        table[key] = given isa AbstractDict ? only(kept) : kept
+    end
+    return factors
+end
+
+function with_time_factors(problem::NuriHeat3D.HeatProblem3D, boundary_factors::AbstractDict, source_factor)
+    if isempty(boundary_factors) && source_factor === nothing
+        return problem
+    end
+    conditions = map(enumerate(problem.boundary_conditions)) do (index, condition)
+        haskey(boundary_factors, index) ? NuriHeat3D.HeatFluxBC(condition.selector, timed_value(condition.flux_in_W_m2, boundary_factors[index])) : condition
+    end
+    source = source_factor === nothing ? problem.source_W_m3 : timed_value(problem.source_W_m3, source_factor)
+    return NuriHeat3D.HeatProblem3D(problem.shape; conductivity_W_mK=problem.conductivity_W_mK, source_W_m3=source, boundary_conditions=conditions,
+                                    density_heat_capacity_J_m3K=problem.density_heat_capacity_J_m3K, initial_temperature_K=problem.initial_temperature_K)
+end
+
+timed_value(value::Real, factor) = (x, t) -> value * factor(t)
 
 # 풀어 둔 흐름 `simulation`에서 포트로 들어오는 온도가 `port_temperatures`일 때 유체와 고체의 온도
 function solve_solid_part(part::SolidPart, simulation, fluid, port_temperatures)
+    return solve_conjugate_heat(simulation, fluid.boundaries, interface_faces!(part, simulation), part.problem, part.space; conductivity=fluid.conductivity,
+                                specific_heat=fluid.specific_heat, port_temperatures=port_temperatures)
+end
+
+# 고체와 닿는 유체 벽 면의 번호. 처음 부를 때 찾는다.
+function interface_faces!(part::SolidPart, simulation)
     if isempty(part.interface_faces)
         faces = NuriCore.decide_setting!(part.log, part.interface, "flow_faces"; name="interface.flow_faces") do
             (touching_faces(simulation, part.problem.shape), "고체 표면에 닿는 유체 벽 면")
         end
         append!(part.interface_faces, NuriGeometry.face_numbers(simulation.region.wall_region.catalog, faces))
     end
-    return solve_conjugate_heat(simulation, fluid.boundaries, part.interface_faces, part.problem, part.space; conductivity=fluid.conductivity,
-                                specific_heat=fluid.specific_heat, port_temperatures=port_temperatures)
+    return part.interface_faces
 end
 
 function write_solid_part(part::SolidPart, heat::ConjugateHeatSolution, base_directory::AbstractString)

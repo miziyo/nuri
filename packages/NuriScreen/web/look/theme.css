@@ -1,0 +1,24 @@
+/* 처음 색과 글자. 이 파일은 고치지 않는다. 프로젝트의 ui/theme.css에 같은 이름을 적으면 그 값이 이긴다. */
+:root {
+  --font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; /* 글꼴 */
+  --font-size: 14px; /* 글자 크기 */
+  --space: 8px; /* 간격 */
+  --corner: 4px; /* 모서리 둥글기 */
+  --background: #e9ecef; /* 바탕 */
+  --panel: #ffffff; /* 패널 */
+  --panel-title: #f4f6f8; /* 패널 이름 줄 */
+  --text: #1b2430; /* 글자 */
+  --text-weak: #5a6675; /* 덧붙인 글자 */
+  --line: #ccd3da; /* 나누는 선 */
+  --accent: #0b6e99; /* 단추와 강조 */
+  --accent-text: #ffffff; /* 강조 위의 글자 */
+  --warning: #a13d00; /* 경고 글자 */
+  --view-top: #f7f9fa; /* 3D 배경 위 */
+  --view-bottom: #d5dce2; /* 3D 배경 아래 */
+  --face: #b9c3cc; /* 면 */
+  --face-hover: #8fb9d0; /* 가리킨 면 */
+  --face-selected: #f0941f; /* 고른 면 */
+  --face-fixed: #5b8fd6; /* 고정한 면 */
+  --face-load: #d65b7a; /* 하중을 준 면 */
+  --edge: #26323d; /* 모서리 선 */
+}
