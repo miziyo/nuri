@@ -71,13 +71,59 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
     return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
 end
 
-# 이 내용 그대로 끝난 풀이 가운데 가장 최근 것. 없으면 nothing.
-function finished_run(project::Project, case_path, revision)
+function known_before_run(::Val{:solid3d_modal}, project::Project, params)
+    if NuriSolid3D.is_assembly_case(params)
+        return Dict{String, NuriCore.SettingDecision}() # 부품이 여럿이면 부품마다 풀면서 정한다.
+    end
+    log = NuriCore.DecisionLog()
+    geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
+    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
+    max_dofs = get(get(params, "mesh", Dict{String, Any}()), "max_dofs", 300_000)
+    NuriCore.decide_setting!(log, Dict{String, Any}(), "element_size"; name="mesh.element_size") do
+        size_m, reason = NuriSolid3D.automatic_element_size(shape)
+        return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
+    end
+    uses_load_stress = NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    not_used(name, value, reason) = push!(log, NuriCore.SettingDecision(name, value, :auto, reason))
+    not_used("mesh.stress_refinement", false, "고유 진동에서는 쓰지 않음")
+    not_used("analysis.find_contacts", false, "부품이 하나라서 맞닿은 부품이 없음")
+    if !uses_load_stress
+        not_used("analysis.geometric_nonlinearity", "off", "하중을 넣지 않아서 쓰지 않음")
+    end
+    return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+end
+
+function known_before_run(::Val{:heat3d_steady}, project::Project, params)
+    log = NuriCore.DecisionLog()
+    geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
+    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    known = Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in log.decisions)
+    function decide(table)
+        decisions = NuriCore.DecisionLog()
+        NuriHeat3D.decide_heat3d_mesh!(decisions, shape, table)
+        return Dict(decision.name => decision for decision in decisions.decisions)
+    end
+    merge!(known, decide(mesh_table))
+    # 사용자가 정한 키는 그 키만 자동으로 되돌렸을 때의 값을 보인다.
+    for (name, value) in mesh_table
+        if haskey(known, "mesh.$(name)") && !NuriCore.is_auto_value(value)
+            without = Dict{String, Any}(key => other for (key, other) in mesh_table if key != name)
+            known["mesh.$(name)"] = decide(without)["mesh.$(name)"]
+        end
+    end
+    return known
+end
+
+known_before_run(::Val{:heat3d_transient}, project::Project, params) = known_before_run(Val(:heat3d_steady), project, params)
+
+# 지금 내용을 푼 가장 최근 풀이. 없으면 nothing.
+function finished_run(project::Project, case_path, params)
     folder = runs_folder(project)
     names = isdir(folder) ? sort!(readdir(folder); rev=true) : String[]
     for name in names
         status = isfile(joinpath(folder, name, "status.json")) ? read_record_file(joinpath(folder, name, "status.json")) : nothing
-        if status !== nothing && status["state"] == "done" && status["case"] == case_path && status["case_revision"] == revision
+        if status !== nothing && status["state"] == "done" && status["case"] == case_path && is_current(project, status, params)
             return joinpath(folder, name)
         end
     end
@@ -105,7 +151,7 @@ function case_settings(project::Project, input)
         note = "형상이나 값에 문제가 있어 자동 값을 미리 구하지 못했습니다: $(first(split(sprint(showerror, exception), '\n')))"
         Dict{String, NuriCore.SettingDecision}()
     end
-    run = finished_run(project, shown_path(project, full), revision_of(text))
+    run = finished_run(project, shown_path(project, full), params)
     decisions = run === nothing ? Any[] : read_record_file(joinpath(run, "result.json"))["decisions"]
     push!(object, "settings" => [setting_record(entry, params, known, decisions) for entry in automatic_keys!(AutomaticKey[], schema.root, params, CasePath())],
           "run_id" => run === nothing ? nothing : basename(run))

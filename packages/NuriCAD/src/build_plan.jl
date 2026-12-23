@@ -7,12 +7,14 @@
 형상 엔진에 넘기는 만드는 순서. 단계는 글자, 숫자 (mm), 목록으로만 된 표다.
 
 - 공통: `id`, `type`.
-- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`,
+- `extrude`: `operation` (`"new"`, `"add"`, `"cut"`), `plane`과 `offset_mm` 또는 `face`, `edges` 또는 `circle`, 구멍이 있으면 `inner` (같은 꼴의 목록),
   `direction`, `distance_mm` (끝까지면 `through = true`).
 - `hole`: `face`, `centers_mm`, `radius_mm`, `depth_mm` (끝까지면 `through = true`).
 - `revolve`: `extrude`와 같은 스케치, `axis`, `axis_at_mm`, `angle_deg`, `direction`.
 - `fillet`, `chamfer`: `between`, `around`, `size_mm`.
 - `shell`: `open`, `thickness_mm`.
+- `import`: `path` (절대 경로). `build_model`이 `faces` (면 번호 순서의 넓이와 중심)를 더한다.
+- `remove`: `faces`.
 - `pattern`: `features`, `count`, `move_mm` 또는 `axis`와 `center_mm`와 `angle_deg`.
 - `mirror`: `plane`, `offset_mm`, `features` (비어 있으면 형상 전체).
 """
@@ -22,19 +24,35 @@ struct BuildPlan
 end
 
 """
-    plan_model(model) -> BuildPlan
+    plan_model(model; find_file=find_step_file) -> BuildPlan
 
 모든 치수를 계산하고 검사한다. 형상 엔진이 없어도 된다.
+`find_file`은 모델에 적힌 STEP의 경로를 절대 경로로 바꾸는 함수다.
 """
-function plan_model(model::CadModel)
+function plan_model(model::CadModel; find_file=find_step_file)
     steps = Dict{String, Any}[]
     for feature in model.features
         step = plan_feature(Val(Symbol(feature["type"])), feature, model, isempty(steps))
         step["id"] = feature["id"]
         step["type"] = feature["type"]
+        if step["type"] == "import"
+            step["path"] = find_file(step["path"], place(feature, "step"))
+        end
         push!(steps, step)
     end
     return BuildPlan(model.name, steps)
+end
+
+"""
+    find_step_file(path, where) -> String
+
+지금 폴더에서 본 STEP 파일의 절대 경로. 없으면 `where`의 자리를 담은 `ModelError`를 던진다.
+"""
+function find_step_file(path::AbstractString, where::AbstractString)
+    if !isfile(path)
+        throw(ModelError("no_file", "no STEP file at $(repr(path))"; where=where, hint="The path starts at the project folder ($(pwd()))."))
+    end
+    return abspath(path)
 end
 
 place(feature, key) = "feature.$(feature["id"]).$(key)"
@@ -190,11 +208,11 @@ function add_sketch_plane!(step, feature, model::CadModel, is_first::Bool)
     return step
 end
 
-# 윤곽: 선과 원호의 목록 (`edges`) 또는 원 (`circle`)
+# 윤곽: 선과 원호의 목록 (`edges`) 또는 원 (`circle`). 스케치이면 안쪽 윤곽의 목록 (`inner`)도 있다.
 function add_profile!(step, feature, model::CadModel)
-    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle"])
+    given = filter(key -> haskey(feature, key), ["lines", "rectangle", "circle", "sketch"])
     if length(given) != 1
-        throw(ModelError("profile", "give exactly one of `lines`, `rectangle` and `circle`"; where=place(feature, "lines")))
+        throw(ModelError("profile", "give exactly one of `lines`, `rectangle`, `circle` and `sketch`"; where=place(feature, "lines")))
     end
     where = place(feature, given[1])
     if given[1] == "lines"
@@ -211,6 +229,11 @@ function add_profile!(step, feature, model::CadModel)
                          Dict{String, Any}("id" => "right", "to" => [far[1], far[2]]),
                          Dict{String, Any}("id" => "top", "to" => [corner[1], far[2]]),
                          Dict{String, Any}("id" => "left", "to" => [corner[1], corner[2]])]
+    elseif given[1] == "sketch"
+        sketch = read_sketch(feature["sketch"], model, where)
+        outer, inner = sketch_loops(sketch, solve_sketch(sketch))
+        merge!(step, outer)
+        step["inner"] = inner
     else
         table = required_table(feature["circle"], ("center", "diameter"), where)
         center = point_mm(required_entry(table, "center", where), model, "$(where).center")
@@ -294,6 +317,26 @@ function plan_feature(::Val{:shell}, feature, model::CadModel, is_first::Bool)
                              "thickness_mm" => positive_length_mm(feature["thickness"], model, place(feature, "thickness")))
 end
 
+function plan_feature(::Val{:import}, feature, model::CadModel, is_first::Bool)
+    where = place(feature, "step")
+    if !is_first
+        throw(ModelError("import_first", "a STEP file can only be the first feature"; where="feature.$(feature["id"])"))
+    end
+    if !isa(feature["step"], AbstractString) || lowercase(splitext(feature["step"])[2]) ∉ (".step", ".stp")
+        throw(ModelError("bad_value", "expected the path of a .step or .stp file, got $(repr(feature["step"]))"; where=where))
+    end
+    return Dict{String, Any}("path" => String(feature["step"]))
+end
+
+function plan_feature(::Val{:remove}, feature, model::CadModel, is_first::Bool)
+    reject_first(feature, is_first)
+    where = place(feature, "faces")
+    if !isa(feature["faces"], AbstractVector) || isempty(feature["faces"])
+        throw(ModelError("bad_value", "`faces` needs a list of face names"; where=where))
+    end
+    return Dict{String, Any}("faces" => [face_name(entry, where) for entry in feature["faces"]])
+end
+
 function plan_feature(::Val{:pattern}, feature, model::CadModel, is_first::Bool)
     reject_first(feature, is_first)
     count = plain_number(feature["count"], model, place(feature, "count"))
@@ -372,6 +415,6 @@ end
 
 function reject_first(feature, is_first::Bool)
     if is_first
-        throw(ModelError("first_feature", "the first feature must be an extrude or a revolve"; where="feature.$(feature["id"])"))
+        throw(ModelError("first_feature", "the first feature must be an extrude, a revolve or an import"; where="feature.$(feature["id"])"))
     end
 end

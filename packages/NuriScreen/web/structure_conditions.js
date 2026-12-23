@@ -1,0 +1,125 @@
+// 구조 해석과 진동 해석의 조건: 고정, 하중, 부품의 무게, 구할 진동수의 개수.
+
+import { make, short } from './dom.js';
+import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
+import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+
+const GRAVITY = 9.81;
+const DEFAULT_MODES = 6; // 조작 solver_describe의 analysis.mode_count와 같다.
+const directions = AXES.flatMap((axis, index) => [1, -1].map((sign) => ({ text: `${sign > 0 ? '+' : '−'}${axis} 방향`, vector: AXES.map((_, other) => (other === index ? sign : 0)) })));
+
+export const structure = {
+  title: '구조 해석',
+  about: '힘을 받을 때의 변형과 응력',
+  materialCase: 'case',       // 조작 material_list의 답에서 [material]에 적을 칸
+  materialSource: 'source',
+  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1], ['yield_strength', '항복 강도', 'MPa', 1e6]],
+  materialNote: '항복 강도는 풀이에는 쓰지 않고 결과를 판정할 때 씁니다.',
+  materialLimits: (entry) => entry.limits,
+  missing,
+  sections,
+};
+
+// 고유 진동. 고정은 구조 해석과 같다. 하중은 없어도 풀 수 있다.
+export const vibration = {
+  title: '진동 해석',
+  about: '크게 떨리는 진동수 (고유 진동수)',
+  materialCase: 'case',
+  materialSource: 'source',
+  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1]],
+  materialNote: '단단하고 가벼울수록 진동수가 높습니다.',
+  materialLimits: () => '20 °C의 값',
+  missing: () => [],
+  cautions: (app) => (fixedOf(app).length ? [] : ['고정한 면이 없습니다. 이대로 풀면 공중에 뜬 부품의 진동수가 나옵니다. 어딘가에 붙어 있는 부품이면 그 면을 고정하십시오.']),
+  sections: (app, redraw) => sections(app, redraw, { isVibration: true }),
+};
+
+// 풀기 전에 꼭 정할 것
+function missing(app) {
+  const { data } = app.case, found = [];
+  const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
+  if (!fixedOf(app).length) found.push('고정할 면을 정하십시오.');
+  if (!loadsOf(app).length && !isMoved) found.push('하중을 정하십시오.');
+  return found;
+}
+
+// 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
+function sections(app, redraw, { isVibration = false } = {}) {
+  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
+
+  function drawFixed() {
+    const cards = fixedOf(app).map((entry, index) => {
+      const held = entry.components ?? AXES;
+      const toggle = (axis) => editEntry('fixed', entry, index, (current) => {
+        const value = AXES.filter((other) => (other === axis) !== (current.components ?? AXES).includes(other));
+        return value.length ? [{ set: `fixed[${index + 1}].components`, value }] : [];
+      });
+      const moves = entry.displacement?.some((value) => value) ? weak(`정해진 변위: ${entry.displacement.map((value) => short(value * 1000)).join(', ')} mm`) : null;
+      return card({ kind: 'fixed', entry, index, name: '고정' }, make('div', { className: 'row' }, make('span', { className: 'weak' }, '묶을 방향'), ...AXES.map((axis) => make('label', {},
+        make('input', { type: 'checkbox', checked: held.includes(axis), disabled: held.length === 1 && held[0] === axis, 'aria-label': `고정 ${index + 1}의 ${axis} 방향`, onchange: () => toggle(axis) }), axis))), moves);
+    });
+    return group('고정', ...cards, app.selected.length ? button(`고른 면 ${app.selected.length}개 고정하기`, () => append('fixed', {}), { className: 'main' })
+      : weak(cards.length ? '더 고정하려면 3D에서 면을 고르십시오.' : '벽이나 볼트에 붙어 움직이지 않는 면을 3D에서 고르십시오.'));
+  }
+
+  function loadValue(entry, index) {
+    const place = `load[${index + 1}]`;
+    for (const [key, text, unit, scale] of [['force', '힘', 'N', 1], ['traction', '면적당 힘', 'MPa', 1e6]]) {
+      if (Array.isArray(entry[key])) {
+        return AXES.map((axis, at) => numberRow(`${text} ${axis} (${unit})`,
+          numberInput(`하중 ${index + 1}의 ${axis} 방향 ${text}`, entry[key][at], { scale }, (value) => editEntry('load', entry, index, (current) => [{ set: `${place}.${key}`, value: current[key].map((old, other) => (other === at ? value ?? 0 : old)) }]))));
+      }
+    }
+    return [numberRow('압력 (MPa, 음수는 당김)', numberInput(`하중 ${index + 1}의 압력`, entry.pressure, { scale: 1e6 }, (value) => value !== null && editEntry('load', entry, index, () => [{ set: `${place}.pressure`, value }])))];
+  }
+
+  // 새 하중의 값은 케이스에 적기 전까지 여기에 둔다.
+  const draft = { kind: 'force', size: '', way: 'in' };
+
+  function drawNewLoad() {
+    const normal = commonNormal(chosenFaces()), isForce = draft.kind === 'force';
+    const ways = [...(normal ? [{ value: 'in', text: '면을 누르는 방향', vector: normal.map((value) => -value) }, { value: 'out', text: '면을 당기는 방향', vector: normal }] : []),
+      ...directions.map((direction, index) => ({ value: String(index), ...direction }))];
+    if (isForce && !ways.some((way) => way.value === draft.way)) draft.way = '5'; // −z 방향
+    const add = async (event) => {
+      event.preventDefault();
+      const amount = Number(draft.size);
+      if (draft.size === '' || !amount) return app.notice('하중의 크기를 적으십시오.', true);
+      const vector = ways.find((way) => way.value === draft.way)?.vector;
+      const value = isForce ? { force: vector.map((part) => (part ? exact(part * amount) : 0)) } : { pressure: exact(amount * 1e6) };
+      draft.size = '';
+      if (!await append('load', value)) draft.size = String(amount);
+    };
+    return make('form', { className: 'card load', onsubmit: add }, make('strong', {}, `고른 면 ${app.selected.length}개에 하중 주기`),
+      make('div', { className: 'row' },
+        make('select', { 'aria-label': '하중의 종류', onchange: (event) => { draft.kind = event.target.value; redraw(); } }, make('option', { value: 'force', selected: isForce }, '힘 (면 전체의 합)'), make('option', { value: 'pressure', selected: !isForce }, '압력 (양수는 누름)')),
+        isForce ? make('select', { 'aria-label': '힘의 방향', onchange: (event) => { draft.way = event.target.value; } }, ...ways.map((way) => make('option', { value: way.value, selected: way.value === draft.way }, way.text))) : null),
+      make('div', { className: 'row keep' }, make('input', { type: 'number', step: 'any', value: draft.size, 'aria-label': '하중의 크기', className: 'grow', oninput: (event) => { draft.size = event.target.value; } }), make('span', {}, isForce ? 'N' : 'MPa'),
+        make('button', { type: 'submit', className: 'main' }, '하중 더하기')));
+  }
+
+  function drawLoads() {
+    const cards = loadsOf(app).map((entry, index) => card({ kind: 'load', entry, index, name: '하중' }, make('span', {}, loadText(entry)), ...loadValue(entry, index)));
+    return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak(cards.length ? '하중을 더하려면 3D에서 면을 고르십시오.' : '힘이나 압력을 받는 면을 3D에서 고르십시오.'), drawGravity());
+  }
+
+  function drawGravity() {
+    const gravity = file.data.body?.gravity ?? [0, 0, 0], isOn = gravity.some((value) => value);
+    const way = directions.findIndex(({ vector }) => vector.every((part, axis) => Math.sign(gravity[axis]) === part));
+    const save = (vector) => file.edit({ set: 'body.gravity', value: vector.map((part) => part * GRAVITY) });
+    return make('div', { className: 'group' }, make('div', { className: 'row' }, make('label', {}, make('input', { type: 'checkbox', checked: isOn, 'aria-label': '부품의 무게', onchange: (event) => (event.target.checked ? save([0, 0, -1]) : file.edit({ remove: 'body.gravity' })) }), '부품의 무게도 넣기'),
+      isOn ? make('select', { 'aria-label': '중력의 방향', onchange: (event) => save(directions[Number(event.target.value)].vector) }, way < 0 ? make('option', { selected: true, disabled: true }, gravity.map((value) => short(value)).join(', ')) : null,
+        ...directions.map((direction, index) => make('option', { value: String(index), selected: index === way }, direction.text))) : null),
+      isOn && file.data.material && !file.data.material.density ? make('p', { className: 'warning' }, '무게를 넣으려면 재질의 밀도가 필요합니다.') : null);
+  }
+
+  function drawModeCount() {
+    const count = file.data.analysis?.mode_count ?? DEFAULT_MODES;
+    const save = (value) => (Number.isInteger(value) && value > 0 ? file.edit({ set: 'analysis.mode_count', value }) : app.notice('개수는 1 이상의 정수로 적으십시오.', true));
+    return group('구할 진동수', numberRow('낮은 것부터 몇 개', numberInput('구할 진동수의 개수', count, { step: 1, min: 1 }, save)));
+  }
+
+  // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 화면에서는 정하지 않고, 파일에 있으면 보인다.
+  if (isVibration) return () => [drawFixed(), ...(loadsOf(app).length ? [drawLoads()] : []), drawModeCount()];
+  return () => [drawFixed(), drawLoads()];
+}

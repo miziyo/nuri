@@ -18,7 +18,34 @@
   --face: #b9c3cc; /* 면 */
   --face-hover: #8fb9d0; /* 가리킨 면 */
   --face-selected: #f0941f; /* 고른 면 */
-  --face-fixed: #5b8fd6; /* 고정한 면 */
-  --face-load: #d65b7a; /* 하중을 준 면 */
+  --face-fixed: #5b8fd6; /* 고정한 면, 온도를 정한 면 */
+  --face-load: #d65b7a; /* 하중을 준 면, 열이 들어오는 면 */
+  --face-cooled: #35a39b; /* 공기나 물로 식는 면 */
+  --result-1: #26408b; /* 결과 색: 막대의 처음 */
+  --result-2: #3f8fc4; /* 결과 색: 막대의 1/4 */
+  --result-3: #8fd0a5; /* 결과 색: 막대의 1/2 */
+  --result-4: #f6d55c; /* 결과 색: 막대의 3/4 */
+  --result-5: #cf3a24; /* 결과 색: 막대의 끝 */
+  --result-over: #7d4a9c; /* 결과 색: 막대의 끝을 넘은 자리 */
+  --good: #1f7a45; /* 기준을 만족함 */
   --edge: #26323d; /* 모서리 선 */
+  --sketch: #1b2430; /* 다 정해진 스케치 선 */
+  --sketch-free: #1769c2; /* 아직 움직이는 스케치 선 */
+  --sketch-rule: #2a6f45; /* 스케치의 치수와 조건 */
+  --diagram: #f7f9fa; /* 1D 그림의 바탕 */
+  --wire-electrical: #1f5fbf; /* 선: 전기 */
+  --wire-mechanical: #2f7d32; /* 선: 기계 */
+  --wire-thermal: #c2410c; /* 선: 열 */
+  --wire-magnetic: #7a4bb0; /* 선: 자기 */
+  --wire-liquid: #0e7c86; /* 선: 액체 */
+  --wire-gas: #9a6a00; /* 선: 기체와 2상 유체 */
+  --wire-signal: #4a5563; /* 선: 신호 */
+  --series-1: #257de0; /* 그래프 선 1 */
+  --series-2: #f47230; /* 그래프 선 2 */
+  --series-3: #00b894; /* 그래프 선 3 */
+  --series-4: #f2a600; /* 그래프 선 4 */
+  --series-5: #ee7fac; /* 그래프 선 5 */
+  --series-6: #008a17; /* 그래프 선 6 */
+  --series-7: #6a4ce2; /* 그래프 선 7 */
+  --series-8: #ec4647; /* 그래프 선 8 */
 }

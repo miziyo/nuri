@@ -8,7 +8,8 @@
 - `"length"`, `"number"`: 식 하나. `"depth"`: 길이나 `"through"`. `"choice"`: `choices` 가운데 하나.
 - `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
-- `"rectangle"`, `"circle"`, `"lines"`: 윤곽의 표.
+- `"rectangle"`, `"circle"`, `"lines"`, `"sketch"`: 윤곽의 표.
+- `"file"`: STEP 파일의 경로.
 """
 struct FeatureKey
     name::String
@@ -41,12 +42,13 @@ const EXTRUDE_KEYS = [
     FeatureKey("lines", "lines", false, "", "닫힌 윤곽. 선마다 {id, to = [가로, 세로]}. 첫 선은 마지막 선의 끝에서 시작한다. 원호는 지나는 점 `through`를 더한다"),
     FeatureKey("rectangle", "rectangle", false, "", "{corner = [가로, 세로], size = [가로, 세로]}. 변의 id는 bottom, right, top, left"),
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
+    FeatureKey("sketch", "sketch", false, "", "점, 변, 원과 조건으로 그린 윤곽. {points = {이름 = [가로, 세로]}, edges = [{id, from, to, center}], circles = [{id, center, radius}], rules = [{rule, of, value}]}. 자리는 그린 대로 대충 적고, 정확한 크기는 rules에 적는다. `center`가 있는 변은 from에서 to까지 시계 반대 방향의 원호다. 안쪽의 닫힌 윤곽은 구멍이 된다. `helper = true`인 변은 조건에만 쓴다"),
     FeatureKey("distance", "depth", true, "", "돌출 길이. 파낼 때는 \"through\" (끝까지)도 된다"),
     FeatureKey("direction", "choice", false, "\"auto\"", "`plane`: \"positive\", \"negative\", \"both\" (양쪽 절반씩). `face`: \"outward\", \"inward\", \"both\". 자동: 평면은 positive, 면에 더하면 outward, 면을 파내면 inward"; choices=["positive", "negative", "outward", "inward", "both"]),
 ]
 
 # 돌출과 회전이 같이 쓰는 윤곽의 키
-const PROFILE_KEYS = filter(key -> key.name in ("lines", "rectangle", "circle"), EXTRUDE_KEYS)
+const PROFILE_KEYS = filter(key -> key.name in ("lines", "rectangle", "circle", "sketch"), EXTRUDE_KEYS)
 
 const REVOLVE_KEYS = [
     FeatureKey("operation", "choice", false, "\"add\"", "\"add\": 살을 더한다. \"cut\": 파낸다"; choices=["add", "cut"]),
@@ -91,7 +93,16 @@ const EDGE_KEYS = [
     FeatureKey("around", "faces", false, "", "둘레의 모서리를 모두 고를 면의 이름 [면, ...]"),
 ]
 
+const IMPORT_KEYS = [
+    FeatureKey("step", "file", true, "", "가져올 STEP 파일. 해석 케이스처럼 프로젝트 폴더에서 본 경로를 적는다"),
+]
+
+const REMOVE_KEYS = [
+    FeatureKey("faces", "faces", true, "", "지울 면의 이름 [면, ...]. 구멍은 벽과 바닥을, 둥글기는 둥근 면을 모두 적는다"),
+]
+
 const FEATURE_TYPES = [
+    FeatureType("import", "STEP 파일의 형상을 가져온다. 첫 작업으로만 쓴다", IMPORT_KEYS, ["<id>.<면 번호> (번호는 명령 faces와 화면에 나오는 것)"]),
     FeatureType("extrude", "윤곽을 그려 곧게 밀어 낸다. 살을 더하거나 파낸다", EXTRUDE_KEYS,
                 ["<id>.side.<선 id>", "<id>.start", "<id>.end"]),
     FeatureType("revolve", "윤곽을 그려 축 둘레로 돌린다. 살을 더하거나 파낸다", REVOLVE_KEYS,
@@ -102,6 +113,7 @@ const FEATURE_TYPES = [
     FeatureType("chamfer", "모서리를 비스듬히 깎는다",
                 [EDGE_KEYS; FeatureKey("distance", "length", true, "", "모서리에서 깎는 거리")], ["<id>.<순서>.face", "<id>.corner"]),
     FeatureType("shell", "속을 파내어 두께가 같은 벽만 남긴다", SHELL_KEYS, ["<id>.inner.<바깥 면의 이름>", "<id>.rim"]),
+    FeatureType("remove", "면을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다", REMOVE_KEYS, ["없다"]),
     FeatureType("pattern", "앞 작업을 같은 간격으로 되풀이한다", PATTERN_KEYS, ["<id>.<순서>.<원래 이름> (순서는 2부터)"]),
     FeatureType("mirror", "앞 작업이나 형상 전체를 거울에 비춰 더한다", MIRROR_KEYS, ["<id>.<원래 이름>"]),
 ]

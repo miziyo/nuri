@@ -1,0 +1,30 @@
+# 가져온 STEP 고치기: 구멍을 지우고, 다른 자리에 뚫고, 둥근 받침을 더한다. STEP의 경로는 프로젝트 폴더에서 본 것이다.
+[model]
+name = "changed_plate"
+
+[parameters]
+bolt = "12 mm"
+
+[[feature]]
+id = "plate"
+type = "import"
+step = "examples/step/plate_hole.step"
+
+[[feature]]
+id = "close"
+type = "remove"
+faces = ["plate.7"]
+
+[[feature]]
+id = "pad"
+type = "extrude"
+face = "plate.3"
+circle = { center = ["-25 mm", 0], diameter = "20 mm" }
+distance = "6 mm"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "plate.3"
+at = [["25 mm", "10 mm"]]
+diameter = "bolt"

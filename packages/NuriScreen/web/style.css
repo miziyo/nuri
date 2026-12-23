@@ -29,7 +29,8 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .bar h1 { flex: 1 1 10em; font-size: 1.1em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; flex-wrap: wrap; gap: calc(var(--space) * .5); }
 .tools .gap { width: var(--space); }
-.notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border-bottom: 1px solid var(--line); }
+/* 알림은 화면 위에 뜬다. 자리를 차지하면 알림이 나올 때 단추가 밀려서 다른 것을 누르게 된다. */
+.notice { position: fixed; z-index: 20; left: 50%; bottom: calc(var(--space) * 2); transform: translateX(-50%); width: max-content; max-width: min(640px, 94vw); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); padding: calc(var(--space) * .75) calc(var(--space) * 1.5); background: var(--panel-title); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 6px 20px rgb(0 0 0 / .22); }
 
 .frame {
   flex: 1; min-height: 0; position: relative; display: grid;
@@ -52,6 +53,40 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .area[data-area="top"], .area[data-area="bottom"] { height: var(--area-size); }
 .area[data-area="left"] { grid-area: left; border-right: 1px solid var(--line); }
 .area[data-area="right"] { grid-area: right; border-left: 1px solid var(--line); }
+/* 스케치: 3D 보기 위에 겹친다. 이름표와 단추 말고는 누르는 것을 3D 보기로 보낸다. */
+.is-sketching canvas { opacity: .45; }
+.is-sketching .axes, .is-sketching > .label, .is-sketching .arrows, .is-sketching .message { display: none; }
+.sketch { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sketch-lines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 1; }
+.sketch-lines .grid { stroke: var(--text-weak); opacity: .12; }
+.sketch-lines .grid.strong { opacity: .28; }
+.sketch-lines .axis { stroke: var(--accent); opacity: .55; }
+.sketch-lines .edge { stroke: var(--sketch); stroke-width: 2.5; stroke-linejoin: round; }
+.sketch-lines .edge.free { stroke: var(--sketch-free); }
+.sketch-lines .edge.helper { stroke-width: 1.5; stroke-dasharray: 7 5; }
+.sketch-lines .edge.near { stroke-width: 4; }
+.sketch-lines .edge.chosen { stroke: var(--face-selected); stroke-width: 4; }
+.sketch-lines .point { fill: var(--sketch); stroke: var(--panel); stroke-width: 1.5; }
+.sketch-lines .point.free { fill: var(--sketch-free); }
+.sketch-lines .point.chosen { fill: var(--face-selected); }
+.sketch-lines .draft { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.sketch-lines .point.draft { fill: var(--accent); stroke-dasharray: none; }
+.sketch-lines .measure { stroke: var(--sketch-rule); }
+.sketch-lines .measure.chosen { stroke-width: 2; }
+.sketch-lines .reading { fill: var(--text); stroke: var(--panel); stroke-width: 3; paint-order: stroke; }
+.chip { position: absolute; left: 0; top: 0; display: flex; gap: 2px; pointer-events: auto; white-space: nowrap; }
+.chip button { min-height: 0; padding: 0 .4em; color: var(--sketch-rule); }
+.chip.rules button { font-size: .8em; border-color: transparent; }
+.chip button[aria-pressed="true"] { color: var(--accent-text); }
+.chip.editing { z-index: 2; }
+.is-drawing .chip { pointer-events: none; opacity: .6; }
+.chip input { width: 9em; }
+.sketch-top, .sketch-bottom { position: absolute; left: var(--space); right: var(--space); display: flex; gap: calc(var(--space) * .5); pointer-events: none; }
+.sketch-top { top: var(--space); flex-direction: column; align-items: flex-start; }
+.sketch-bottom { bottom: var(--space); flex-wrap: wrap; align-items: flex-end; justify-content: space-between; }
+.sketch-bar, .sketch-state, .sketch-bottom .row { display: flex; flex-wrap: wrap; gap: calc(var(--space) * .5); padding: calc(var(--space) * .5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--corner); pointer-events: auto; }
+.sketch-state { flex: 0 1 auto; flex-direction: column; gap: 0; max-width: 46em; pointer-events: none; }
+
 .area[data-area="top"] { grid-area: top; border-bottom: 1px solid var(--line); }
 .area[data-area="bottom"] { grid-area: bottom; border-top: 1px solid var(--line); }
 
@@ -112,8 +147,9 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .theme-row > input[type="text"] { flex: 1 1 5em; width: 5em; }
 .theme-row > button { white-space: nowrap; padding-inline: calc(var(--space) * .6); }
 .card { display: flex; flex-direction: column; gap: calc(var(--space) * .5); padding: calc(var(--space) * .75); border: 1px solid var(--line); border-left: 4px solid var(--card-color, var(--line)); border-radius: var(--corner); }
-.card.fixed { --card-color: var(--face-fixed); }
-.card.load { --card-color: var(--face-load); }
+.card.fixed, .card.temperature { --card-color: var(--face-fixed); }
+.card.load, .card.heat_flux { --card-color: var(--face-load); }
+.card.convection { --card-color: var(--face-cooled); }
 .todo { padding-left: 1.2em; }
 summary { cursor: pointer; }
 details > * + * { margin-top: calc(var(--space) * .5); }
@@ -125,15 +161,29 @@ details > * + * { margin-top: calc(var(--space) * .5); }
 textarea { width: 100%; min-height: 7em; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; overflow-wrap: anywhere; }
 
+.verdict { font-size: 1.25em; font-weight: 700; }
+.verdict.ok { color: var(--good); }
+.verdict.fail, .verdict.unknown { color: var(--warning); }
+.log { max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
+.legend { position: absolute; left: var(--space); top: var(--space); z-index: 2; display: grid; grid-template-columns: 14px auto; gap: 4px calc(var(--space) * .75); padding: var(--space); background: var(--panel); border: 1px solid var(--line); border-radius: var(--corner); font-size: .9em; font-variant-numeric: tabular-nums; pointer-events: none; }
+.legend > strong, .legend > .weak { grid-column: 1 / 3; }
+.legend > .ramp { height: 150px; background: linear-gradient(to top, var(--result-1), var(--result-2), var(--result-3), var(--result-4), var(--result-5)); }
+.legend > .ticks { display: flex; flex-direction: column; justify-content: space-between; }
+.legend > .over { height: 14px; background: var(--result-over); }
+.legend > .missing { height: 14px; background: var(--face); }
+
 /* 휴대폰: 3D 보기를 위에 두고 패널을 아래로 늘어놓는다. 저장한 배치는 바꾸지 않는다. */
 @media (max-width: 760px) {
   body { overflow: auto; height: auto; }
   .frame { display: flex; flex-direction: column; flex: none; }
   .view { order: -1; height: 55vh; position: sticky; top: 0; z-index: 6; }
+  .view.is-sketching { height: 80vh; }
   .frame > .area, .frame > .panel.floating { position: static; width: auto; height: auto; flex-direction: column; border: 0; border-top: 1px solid var(--line); box-shadow: none; border-radius: 0; }
   .frame > .panel.floating { width: auto !important; height: auto !important; } /* 끌어서 정한 크기는 요소에 직접 적혀 있다. */
   .panel, .panel.sized, #panel-model:not(.sized), #panel-feature:not(.sized) { flex: none; }
   .panel > .body { max-height: 60vh; }
+  .notice { bottom: auto; top: var(--space); }
+  .legend > .ramp { height: 90px; }
   .panel > header { cursor: default; touch-action: auto; }
   .grip, .panel.floating > .grip { display: none; }
   .area[data-area="top"] > .panel + .panel, .area[data-area="bottom"] > .panel + .panel { border-left: 0; border-top: 1px solid var(--line); }

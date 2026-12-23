@@ -98,6 +98,11 @@ function answer(server::ScreenServer, request::HttpRequest)
         name = request.path[7:end]
         path = joinpath(mesh_folder(server.project), name)
         return occursin(r"^[0-9a-f]{16}\.bin$", name) && isfile(path) ? (200, CONTENT_TYPES[".bin"], read(path)) : plain(404, "없는 파일입니다")
+    elseif startswith(request.path, "/runs/")
+        # 실행 하나의 표면 값: /runs/<실행 번호>.bin
+        run_id = replace(request.path[7:end], r"\.bin$" => "")
+        path = occursin(r"^[A-Za-z0-9_-]+$", run_id) ? NuriOperations.project_path(server.project, "runs/$(run_id)/view/surface.bin") : ""
+        return isfile(path) ? (200, CONTENT_TYPES[".bin"], read(path)) : plain(404, "없는 파일입니다")
     end
     return answer_web_file(request.path == "/" ? "/index.html" : request.path)
 end
