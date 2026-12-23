@@ -1,4 +1,4 @@
-# 작업 311v: Nonlinear Transformer (2권선·3권선)를 기준해와 Simscape 측정 (단자 어드미턴스, 무부하 시간 기록)에 비교한다.
+# 작업 311v·311w: Nonlinear Transformer (2권선·3권선)를 기준해와 Simscape 측정 (단자 어드미턴스, 무부하 시간 기록)에 비교한다.
 module ElectricalNonlinearTransformerBenchmark
 
 using NuriNetwork
@@ -16,13 +16,15 @@ const REFERENCE_LIMIT = 5e-7
 # Simscape (R2026a) 단자 어드미턴스 (PC linmod, 결합·분리·3권선, 60·600 Hz)와의 차이는 2.5e-15 이하다.
 const ADMITTANCE_LIMIT = 1e-12
 # Simscape 무부하 기록 (ode23t, rtol 1e-9, 기록 시각은 풀이기 점)과 기준해의 차이: 관측 최대 2.1e-5 (표 방식의 2차 전압).
+# 311w Smooth 7.0e-6, 히스테리시스 5.0e-7.
 const NO_LOAD_LIMIT = 1e-4
-const NO_LOAD_CASES = ("linear", "saturation_point", "flux_current", "bh", "initial_current", "initial_flux", "three_winding")
+const NO_LOAD_CASES = ("linear", "saturation_point", "flux_current", "bh", "initial_current", "initial_flux", "three_winding",
+    "flux_current_smooth", "bh_smooth", "hysteresis", "hysteresis_minor", "hysteresis_other")
 
 data_path(name) = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_nonlinear_transformer_$(name).csv")
 csv_rows(name) = [split(line, ',') for line in readlines(data_path(name))[2:end]]
 
-@testset "311v Electrical Nonlinear Transformer" begin
+@testset "311v·311w Electrical Nonlinear Transformer" begin
     @testset "Simscape 단자 어드미턴스" begin
         rows = csv_rows("admittance")
         for kind in unique(String(row[1]) for row in rows), frequency_Hz in unique(parse(Float64, row[2]) for row in rows)
