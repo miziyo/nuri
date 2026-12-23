@@ -20,7 +20,8 @@ MathWorks 문서 (buckconverter, boostconverter, buckboostconverter). 문서는 
 - Buck-Boost 반전: 스위치 1+ → a, L a → 1−, 다이오드 2+ → a (출력 음수), C. 4스위치: S1 1+ → a, S2 a → 1−,
   L a → b, S3 b → 1−, S4 2+ → b.
 - 스위칭 소자: 이상 스위치·MOSFET (G > V_th), IGBT (V_f), GTO·사이리스터 (V_gt, V_gt_off, I_hold) = `SwitchingDevice`.
-- 다이오드: 동특성 없는 구간 선형 다이오드 (`PiecewiseLinearDiode`). 동기형은 `protection_diode`면 모든 스위치에 역병렬.
+- 다이오드: 동특성 없는 구간 선형 다이오드 (`PiecewiseLinearDiode`). `protection_diode`면 모든 스위치에 역병렬
+  (비동기형 포함, 311g Simscape 비교로 확인).
 - 선택 RC 스너버: 스위치마다 직렬 R·C.
 - 기본값은 문서 값: R_on 1 mΩ, G_off 1e-5 S, V_th 6 V, V_f 0.8 V, L 1 µH, C 0.1 µF, ESR 1 µΩ, 스너버 0.1 Ω·0.1 µF.
 
