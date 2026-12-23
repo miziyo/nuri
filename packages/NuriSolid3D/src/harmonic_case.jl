@@ -100,7 +100,8 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         end
         step_log = NuriCore.DecisionLog()
         mesh = solid_mesh(shape, only(sizes_m); origin=bounding_box(shape).lo)
-        problem = solid_problem_from_params(params; log=step_log, case_shape=shape, mesh=mesh, uses_load=!is_steady_load)
+        problem = solid_problem_from_params(params; log=step_log, case_shape=shape, mesh=mesh, uses_load=!is_steady_load,
+                                            uses_displacement=uses_load_stress)
         if !uses_load_stress
             return response_of(problem), step_log
         end
@@ -182,10 +183,14 @@ function assembly_response(assembly::AssemblyCase, sizes_m, analysis, response_o
     parts, pairs, log = build_assembly(assembly, sizes_m; uses_load=is_steady_load)
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
     shaking_log = NuriCore.DecisionLog()
-    shaking_parts = [solid_part!(shaking_log, part_case, part.problem.mesh; uses_load=!is_steady_load, previous=part.problem)
+    shaking_parts = [solid_part!(shaking_log, part_case, part.problem.mesh; uses_load=!is_steady_load,
+                                  uses_displacement=contact_state !== nothing, previous=part.problem)
                      for (part_case, part) in zip(assembly.parts, parts)]
     add_new_decisions!(log, shaking_log)
-    response = response_of(with_loads(SolidAssembly(parts, pairs; contact_state=contact_state), shaking_parts))
+    # 붙임뿐이면 일정한 하중은 이음에 영향이 없다.
+    joined = contact_state === nothing ? SolidAssembly(shaking_parts, pairs) :
+             with_loads(SolidAssembly(parts, pairs; contact_state=contact_state), shaking_parts)
+    response = response_of(joined)
     if contact_state !== nothing
         peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
         share = overloaded_contact_share(response, contact_state, peak_hz)

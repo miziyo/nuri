@@ -69,6 +69,15 @@ end
     @test overloaded_contact_share(response(side_n), contact_state, 0.0) < 0.1
     # 한도 30 kN을 넘는 옆 힘이면 접촉 전체가 미끄러진다.
     @test overloaded_contact_share(response(3.5e4), contact_state, 0.0) == 1.0
+    # 일정한 옆 힘이 한도의 0.8배일 때 누르는 힘이 0.5배까지 줄면 미끄러진다. 옆 힘이 없으면 버틴다.
+    shares = map((0.0, 8e3)) do steady_side_n
+        parts = blocks((steady_side_n, 0.0, -1e5))
+        smooth_pairs = [find_contact(parts, 1, 2; kind=:friction, friction_coefficient=0.1, search_distance_m=1e-3)]
+        state = solve_contact(parts, smooth_pairs)
+        assembly = with_loads(SolidAssembly(parts, smooth_pairs; contact_state=state), blocks((0.0, 0.0, 5e4)))
+        return overloaded_contact_share(solve_harmonic(assembly, (0.0, 100.0); damping_ratio=0.02), state, 0.0)
+    end
+    @test shares[1] < 0.1 && shares[2] == 1.0
     @test_throws ArgumentError with_loads(joined, steady_parts[1:1])
     @test_throws ArgumentError with_loads(joined, reverse(steady_parts))
 end
@@ -89,6 +98,11 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     @test occursin("Steady state", solid3d_harmonic_summary(pulled)) && !occursin("Steady state", solid3d_harmonic_summary(shaken))
     ignored = run_solid3d_harmonic_case(beam_case(analysis=table(frequency_range=[10.0, 600.0], load_stress="off")))
     @test ignored.peak_frequency_hz ≈ shaken.peak_frequency_hz
+    # 정해진 변위는 일정한 하중이다. 응력의 효과를 끄면 답에 영향이 없다.
+    stretched(load_stress) = run_solid3d_harmonic_case(beam_case(fixed=Any[table(face="x_min", displacement=[1e-5, 0.0, 0.0])],
+        load=Any[table(face="x_max", force=[0.0, 0.0, 10.0])], analysis=table(frequency_range=[10.0, 600.0], load_stress=load_stress)))
+    @test stretched("off").peak_displacement_m ≈ shaken.peak_displacement_m
+    @test stretched("auto").peak_displacement_m ≈ shaken.peak_displacement_m rtol = 1e-3
     # 무게는 일정한 하중으로 적는다. 적지 않으면 흔들리는 것으로 보고 알린다.
     @test !isempty(reasons(run_solid3d_harmonic_case(beam_case(body=table(gravity=[0.0, 0.0, -9.81]))), "body.gravity"))
     @test isempty(reasons(run_solid3d_harmonic_case(beam_case(body=table(gravity=[0.0, 0.0, -9.81], steady=true))), "body.gravity"))
@@ -109,6 +123,9 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     gentle = run_solid3d_harmonic_case(pressed_case(100.0))
     @test isempty(reasons(gentle, "result.overloaded_contact"))
     @test !isempty(reasons(gentle, "analysis.contact_state"))
+    glued(moved_m) = run_solid3d_harmonic_case(pressed_case(100.0; contact=Any[table(parts=["lower", "upper"], type="bonded")],
+                                                           fixed=Any[table(part="lower", face="z_min", displacement=[moved_m, 0.0, 0.0])]))
+    @test glued(1e-5).peak_displacement_m ≈ glued(0.0).peak_displacement_m
     strong = run_solid3d_harmonic_case(pressed_case(3.5e4))
     @test any(contains("미끄러질"), reasons(strong, "result.overloaded_contact"))
     @test_throws ArgumentError run_solid3d_harmonic_case(pressed_case(100.0; analysis=table(frequency_range=[10.0, 1000.0], load_stress="on")))

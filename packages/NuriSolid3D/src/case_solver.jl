@@ -87,11 +87,13 @@ end
 `case_shape`를 주면 `[geometry]`를 다시 읽지 않는다. `previous`는 요소를 나누기 전의 문제다 (`SolidProblem`).
 `allow_free=true`면 `[[fixed]]`가 없어도 된다 (진동 해석).
 `uses_load`는 `[[load]]` 항목이나 `[body]` 표를 받아 그 하중을 넣을지 정하는 함수다 (기본: 모두 넣는다).
+`uses_displacement=false`면 `[[fixed]]`의 `displacement`를 0으로 본다 (흔들리는 몫만 푸는 문제).
 """
 function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionLog=NuriCore.DecisionLog(),
                                    shape::Union{Nothing, Shape}=nothing, origin=nothing,
                                    mesh::Union{Nothing, SolidMesh}=nothing, case_shape::Union{Nothing, Shape}=nothing,
-                                   previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false, uses_load=_ -> true)
+                                   previous::Union{Nothing, SolidProblem}=nothing, allow_free::Bool=false, uses_load=_ -> true,
+                                   uses_displacement::Bool=true)
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
@@ -121,7 +123,8 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
         record_faces!(log, "fixed.$(index).faces", entry, selector)
         face = face_quadrature(mesh, selector)
         components = [axis_number(name) for name in get(entry, "components", ["x", "y", "z"])]
-        push!(supports, FixedSupport(face, components, point3(get(entry, "displacement", [0.0, 0.0, 0.0]))))
+        displacement = uses_displacement ? get(entry, "displacement", [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
+        push!(supports, FixedSupport(face, components, point3(displacement)))
     end
     loads = SurfaceLoad[]
     for (index, entry) in enumerate(get(params, "load", Any[]))

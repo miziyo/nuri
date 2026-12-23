@@ -334,9 +334,10 @@ function part_case!(log, params, name, shape, table, fixed, load)
 end
 
 # `previous`는 같은 격자로 만든 문제다 (적분점을 다시 쓴다).
-function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, previous=nothing)
+function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, uses_displacement=true, previous=nothing)
     part_log = NuriCore.DecisionLog()
-    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true, uses_load=uses_load, previous=previous)
+    problem = solid_problem_from_params(part.params; log=part_log, case_shape=part.shape, mesh=mesh, allow_free=true, uses_load=uses_load,
+                                        uses_displacement=uses_displacement, previous=previous)
     for decision in part_log.decisions
         # 요소 크기는 부품의 이름으로 따로 적는다.
         if decision.name != "mesh.element_size"

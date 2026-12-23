@@ -240,8 +240,9 @@ end
 진동수 `frequency_hz`에서 다음 가운데 하나면 센다.
 
 - 흔들리는 법선 응력의 크기가 누르는 압력보다 크다 (한 주기에 한 번 떨어진다).
-- 마찰: 흔들리는 접선 응력의 크기가 한도 μp보다 크다.
-- 마찰: 접촉 전체의 접선 힘 (일정한 몫 + 흔들리는 몫)이 μ × 누르는 힘보다 크다. 이때는 비율이 1이다.
+- 마찰: 흔들리는 접선 응력이 한 주기의 어느 순간에 그때의 한도 μp보다 크다 (p도 흔들린다). 일정한 접선 응력은 넣지 않는다.
+  누르기만 해도 가장자리는 한도에 닿아 있어서, 넣으면 멀쩡한 이음도 넘는 것으로 센다.
+- 마찰: 접촉 전체의 접선 힘 (일정한 몫 + 흔들리는 몫)이 어느 순간에 μ × 그때 누르는 힘보다 크다. 이때는 비율이 1이다.
 """
 function overloaded_contact_share(result::HarmonicResult{SolidAssembly}, contact_state::ContactSolution, frequency_hz::Real)
     assembly = result.modal.problem
@@ -252,8 +253,20 @@ function overloaded_contact_share(result::HarmonicResult{SolidAssembly}, contact
     return maximum(shares; init=0.0)
 end
 
+# 한 주기를 나누어 보는 위상의 수. 진폭의 오차는 많아야 1 − cos(π/72) ≈ 0.1 %다.
+const CYCLE_PHASE_COUNT = 72
+
+# 접선 힘이 한 주기의 어느 순간에 그때의 마찰 한도를 넘는지. `shaking_*`은 복소 진폭이다.
+function slips_in_cycle(friction_coefficient, pressing, shaking_pressing, shear, shaking_shear)
+    return any(1:CYCLE_PHASE_COUNT) do step
+        turn = cispi(2 * step / CYCLE_PHASE_COUNT)
+        return norm(shear .+ real.(shaking_shear .* turn)) > friction_coefficient * max(pressing + real(shaking_pressing * turn), 0.0)
+    end
+end
+
 function overloaded_share(pair::ContactPair, all_rows, connected, summary::ContactSummary, u)
     overloaded_m2, pressed_m2, pressed_n = 0.0, 0.0, 0.0
+    shaking_pressed_n = 0.0im
     steady_shear_n, shaking_shear_n = zeros(3), zeros(ComplexF64, 3)
     row_count = rows_per_point(pair.kind)
     for (patch, rows, is_joined, pressures, shears) in zip(pair.patches, all_rows, connected, summary.pressures_pa, summary.shear_pa)
@@ -261,16 +274,18 @@ function overloaded_share(pair::ContactPair, all_rows, connected, summary::Conta
         for point in findall(is_joined)
             weight_m2 = patch.weights_m2[point]
             point_rows = (row_count * (point - 1) + 1):(row_count * point)
-            is_overloaded = abs(tractions[point_rows[1]]) > pressures[point]
+            # A가 B를 미는 힘과 끄는 힘은 벌어진 변위를 되돌리는 쪽이다.
+            shaking_pressure = -tractions[point_rows[1]]
+            is_overloaded = abs(shaking_pressure) > pressures[point]
             if pair.kind == :friction
                 directions = row_directions(pair.kind, patch.normals[point])
-                shaking = sum(tractions[point_rows[k]] .* collect(directions[k]) for k in 2:3)
-                is_overloaded |= vector_amplitude(shaking...) > pair.friction_coefficient * pressures[point]
-                # A가 B를 끄는 힘은 벌어진 변위를 되돌리는 쪽이다.
-                shaking_shear_n .-= weight_m2 .* shaking
+                shaking_shear = -sum(tractions[point_rows[k]] .* collect(directions[k]) for k in 2:3)
+                is_overloaded |= slips_in_cycle(pair.friction_coefficient, pressures[point], shaking_pressure, zeros(3), shaking_shear)
+                shaking_shear_n .+= weight_m2 .* shaking_shear
                 steady_shear_n .+= weight_m2 .* collect(shears[point])
             end
             pressed_n += weight_m2 * pressures[point]
+            shaking_pressed_n += weight_m2 * shaking_pressure
             pressed_m2 += weight_m2
             overloaded_m2 += is_overloaded ? weight_m2 : 0.0
         end
@@ -278,6 +293,7 @@ function overloaded_share(pair::ContactPair, all_rows, connected, summary::Conta
     if pressed_m2 == 0
         return 0.0
     end
-    slides = pair.kind == :friction && norm(steady_shear_n) + vector_amplitude(shaking_shear_n...) > pair.friction_coefficient * pressed_n
+    slides = pair.kind == :friction &&
+             slips_in_cycle(pair.friction_coefficient, pressed_n, shaking_pressed_n, steady_shear_n, shaking_shear_n)
     return slides ? 1.0 : overloaded_m2 / pressed_m2
 end
