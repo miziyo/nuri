@@ -80,7 +80,7 @@ function initial_internals(component::EjectorG)
     gas = component.gas
     temperature = gas.atmospheric_temperature_K
     enthalpy = gas_enthalpy(gas, temperature)
-    critical = ejector_critical_ratio(gas)
+    critical = ejector_critical_ratio(ejector_stream(gas))
     flow = component.throat_area_m2 * sqrt(gas.atmospheric_pressure_Pa * gas_density(gas, temperature,
         gas.atmospheric_pressure_Pa))
     return [flow, flow, critical * gas.atmospheric_pressure_Pa, flow * enthalpy, -2 * flow * enthalpy,
@@ -101,26 +101,31 @@ function limit_newton_step!(component::EjectorG, view, point, step)
     return nothing
 end
 
+# a^b = exp(b ln a) (a > 0). 습공기에서는 지수 γ도 이중수다.
+@inline ejector_power(base, exponent) = exp(exponent * log(base))
+
+# 흐름 하나의 물성 (R [J/(kg·K)], c_p [J/(kg·K)]). 기체는 상수, 습공기는 입구 (T, x_w)의 혼합 값 (실수 또는 이중수).
+ejector_stream(gas::GasProperties) = (gas_constant=specific_gas_constant(gas.model), specific_heat=gas_specific_heat(gas))
+
 # γ = c_p / (c_p − R).
-@inline function ejector_heat_ratio(gas)
-    specific_heat = gas_specific_heat(gas)
-    return specific_heat / (specific_heat - specific_gas_constant(gas.model))
+@inline function ejector_heat_ratio(stream)
+    return stream.specific_heat / (stream.specific_heat - stream.gas_constant)
 end
 
 # 임계 압력비 B_c = (2/(γ+1))^(γ/(γ−1)).
-@inline function ejector_critical_ratio(gas)
-    gamma = ejector_heat_ratio(gas)
-    return (2 / (gamma + 1))^(gamma / (gamma - 1))
+@inline function ejector_critical_ratio(stream)
+    gamma = ejector_heat_ratio(stream)
+    return ejector_power(2 / (gamma + 1), gamma / (gamma - 1))
 end
 
 # 노즐 유량 함수 √(2γ/(γ−1) p_0 ρ_0 (r^(2/γ) − r^((γ+1)/γ))) [kg/(s m²)], r는 이미 [B_c, 1]로 자른 값.
 @inline function ejector_flux(gamma, pressure, density, ratio)
-    bracket = ratio^(2 / gamma) - ratio^((gamma + 1) / gamma)
+    bracket = ejector_power(ratio, 2 / gamma) - ejector_power(ratio, (gamma + 1) / gamma)
     return sqrt(2 * gamma / (gamma - 1) * pressure * density * bracket)
 end
 
 """
-    ejector_nozzle_flow(gas, area_m2, loss, inlet_pressure, inlet_temperature, mixing_pressure)
+    ejector_nozzle_flow(stream, area_m2, loss, inlet_pressure, inlet_temperature, mixing_pressure)
 
 노즐 유량 ṁ = ± S √η √(2γ/(γ−1) p_up ρ_ref F(r)) g(1 − r)다 (PC 탐침 2026-12-23).
 - 순방향 (p_m < p_0): p_up = p_0, ρ_ref = ρ(p_0, T_0), r = p_m / p_0.
@@ -128,10 +133,10 @@ end
 F(r) = r^(2/γ) − r^((γ+1)/γ)이고 r < B_c이면 r = B_c (막힘).
 g(x) = (x² / (x² + δ²))^(1/4), δ = 1e-3 (x = 1 − r, 자르기 전 r)는 r → 1에서 ṁ을 (1 − r)에 비례하게 만든다.
 """
-@inline function ejector_nozzle_flow(gas, area_m2, loss, inlet_pressure, inlet_temperature, mixing_pressure)
-    gamma = ejector_heat_ratio(gas)
-    critical = ejector_critical_ratio(gas)
-    density = gas_density(gas, inlet_temperature, inlet_pressure)
+@inline function ejector_nozzle_flow(stream, area_m2, loss, inlet_pressure, inlet_temperature, mixing_pressure)
+    gamma = ejector_heat_ratio(stream)
+    critical = ejector_critical_ratio(stream)
+    density = inlet_pressure / (stream.gas_constant * inlet_temperature)
     reverse = dual_value(mixing_pressure) > dual_value(inlet_pressure)
     upstream_pressure = reverse ? mixing_pressure : inlet_pressure
     ratio = reverse ? inlet_pressure / mixing_pressure : mixing_pressure / inlet_pressure
@@ -145,24 +150,24 @@ g(x) = (x² / (x² + δ²))^(1/4), δ = 1e-3 (x = 1 − r, 자르기 전 r)는 r
 end
 
 # 노즐 출구 속도 √(2γ/(γ−1) R T_0 (1 − r^((γ−1)/γ))), r ≥ 1이면 0.
-@inline function ejector_jet_velocity(gas, inlet_temperature, ratio)
+@inline function ejector_jet_velocity(stream, inlet_temperature, ratio)
     if dual_value(ratio) >= 1
         return zero(ratio)
     end
-    gamma = ejector_heat_ratio(gas)
-    gas_constant = specific_gas_constant(gas.model)
-    return sqrt(2 * gamma / (gamma - 1) * gas_constant * inlet_temperature * (1 - ratio^((gamma - 1) / gamma)))
+    gamma = ejector_heat_ratio(stream)
+    gas_constant = stream.gas_constant
+    return sqrt(2 * gamma / (gamma - 1) * gas_constant * inlet_temperature * (1 - ejector_power(ratio, (gamma - 1) / gamma)))
 end
 
 # 1차 분류 팽창 면적비 S_pe / S_pt = ψ_e (S / S*)(r) (등엔트로피 면적비, r < B_c), r ≥ B_c이면 AR_n.
-@inline function ejector_expansion_area_ratio(ejector::EjectorG, ratio)
-    gamma = ejector_heat_ratio(ejector.gas)
+@inline function ejector_expansion_area_ratio(ejector::EjectorG, stream, ratio)
+    gamma = ejector_heat_ratio(stream)
     # 아음속 분류 (r ≥ B_c)는 노즐 밖에서 팽창하지 않는다 (등엔트로피 면적비의 초음속 가지만 쓴다).
-    if dual_value(ratio) >= ejector_critical_ratio(ejector.gas)
+    if dual_value(ratio) >= ejector_critical_ratio(stream)
         return zero(ratio) + ejector.nozzle_area_ratio
     end
-    bracket = ratio^(2 / gamma) - ratio^((gamma + 1) / gamma)
-    throat_term = ((gamma + 1) / 2)^(1 / (gamma - 1)) * sqrt((gamma + 1) / (gamma - 1))
+    bracket = ejector_power(ratio, 2 / gamma) - ejector_power(ratio, (gamma + 1) / gamma)
+    throat_term = ejector_power((gamma + 1) / 2, 1 / (gamma - 1)) * sqrt((gamma + 1) / (gamma - 1))
     return ejector.expansion_loss / (throat_term * sqrt(bracket))
 end
 
@@ -170,17 +175,21 @@ end
     ejector_flows(ejector, p_A, T_A, p_S, T_S, p_m)
 
 (ṁ_A, ṁ_S, 디퓨저 출구 정체압 p_d [Pa])를 반환한다. 인수는 실수 또는 이중수다.
+`ejector_stream_flows(ejector, stream_A, stream_S, …)`는 흐름마다 물성 (R, c_p)을 따로 받는다 (습공기 이젝터).
+혼합 흐름의 R, c_p는 질량 가중 평균이다.
 """
-@inline function ejector_flows(ejector::EjectorG, pressure_a, temperature_a, pressure_s, temperature_s,
-        mixing_pressure)
-    gas = ejector.gas
-    gamma = ejector_heat_ratio(gas)
-    critical = ejector_critical_ratio(gas)
+@inline ejector_flows(ejector::EjectorG, pressure_a, temperature_a, pressure_s, temperature_s, mixing_pressure) =
+    ejector_stream_flows(ejector, ejector_stream(ejector.gas), ejector_stream(ejector.gas), pressure_a,
+        temperature_a, pressure_s, temperature_s, mixing_pressure)
+
+@inline function ejector_stream_flows(ejector::EjectorG, stream_a, stream_s, pressure_a, temperature_a, pressure_s,
+        temperature_s, mixing_pressure)
     throat = ejector.throat_area_m2
-    primary_flow = ejector_nozzle_flow(gas, throat, ejector.primary_loss, pressure_a, temperature_a, mixing_pressure)
+    primary_flow = ejector_nozzle_flow(stream_a, throat, ejector.primary_loss, pressure_a, temperature_a,
+        mixing_pressure)
     # 2차 목 면적: (AR_m − max(S_pe/S_pt, AR_n)) S_pt, 아래 한계 AR_min S_pt.
     primary_ratio = mixing_pressure / pressure_a
-    expansion_ratio = ejector_expansion_area_ratio(ejector, primary_ratio)
+    expansion_ratio = ejector_expansion_area_ratio(ejector, stream_a, primary_ratio)
     if dual_value(expansion_ratio) < ejector.nozzle_area_ratio
         expansion_ratio = zero(expansion_ratio) + ejector.nozzle_area_ratio
     end
@@ -189,15 +198,16 @@ end
     if dual_value(secondary_area) < smallest_area
         secondary_area = zero(secondary_area) + smallest_area
     end
-    secondary_flow = ejector_nozzle_flow(gas, secondary_area, ejector.secondary_loss, pressure_s, temperature_s,
+    secondary_flow = ejector_nozzle_flow(stream_s, secondary_area, ejector.secondary_loss, pressure_s, temperature_s,
         mixing_pressure)
     # 혼합 속도와 온도.
-    primary_velocity = ejector_jet_velocity(gas, temperature_a, primary_ratio)
+    primary_velocity = ejector_jet_velocity(stream_a, temperature_a, primary_ratio)
     secondary_ratio = mixing_pressure / pressure_s
-    if dual_value(secondary_ratio) < critical
-        secondary_ratio = zero(secondary_ratio) + critical
+    secondary_critical = ejector_critical_ratio(stream_s)
+    if dual_value(secondary_ratio) < secondary_critical
+        secondary_ratio = zero(secondary_ratio) + secondary_critical
     end
-    secondary_velocity = ejector_jet_velocity(gas, temperature_s, secondary_ratio)
+    secondary_velocity = ejector_jet_velocity(stream_s, temperature_s, secondary_ratio)
     # 2차 역류 (ṁ_S < 0)는 혼합에 들어가지 않는다 (PC 탐침: 강한 역류에서 v_m ≈ ψ_m v_pe).
     entrained_flow = dual_value(secondary_flow) > 0 ? secondary_flow : zero(secondary_flow)
     mixed_flow = primary_flow + entrained_flow
@@ -208,15 +218,18 @@ end
     mixed_velocity = ejector.mixing_loss * (primary_flow * primary_velocity + entrained_flow * secondary_velocity) /
                      mixed_flow
     stagnation_temperature = (primary_flow * temperature_a + entrained_flow * temperature_s) / mixed_flow
-    mixed_temperature = stagnation_temperature - mixed_velocity^2 / (2 * gas_specific_heat(gas))
-    mach_squared = mixed_velocity^2 / (gamma * specific_gas_constant(gas.model) * mixed_temperature)
+    mixed_heat = (primary_flow * stream_a.specific_heat + entrained_flow * stream_s.specific_heat) / mixed_flow
+    mixed_gas_constant = (primary_flow * stream_a.gas_constant + entrained_flow * stream_s.gas_constant) / mixed_flow
+    gamma = mixed_heat / (mixed_heat - mixed_gas_constant)
+    mixed_temperature = stagnation_temperature - mixed_velocity^2 / (2 * mixed_heat)
+    mach_squared = mixed_velocity^2 / (gamma * mixed_gas_constant * mixed_temperature)
     exponent = gamma / (gamma - 1)
     if dual_value(mach_squared) <= 1
-        diffuser_pressure = mixing_pressure * (1 + (gamma - 1) / 2 * mach_squared)^exponent
+        diffuser_pressure = mixing_pressure * ejector_power(1 + (gamma - 1) / 2 * mach_squared, exponent)
     else
         # 수직 충격파 뒤 정체압.
-        diffuser_pressure = mixing_pressure * ((gamma + 1) / 2 * mach_squared)^exponent *
-                            (2 * gamma / (gamma + 1) * (mach_squared - 1) + 1)^(-1 / (gamma - 1))
+        diffuser_pressure = mixing_pressure * ejector_power((gamma + 1) / 2 * mach_squared, exponent) *
+                            ejector_power(2 * gamma / (gamma + 1) * (mach_squared - 1) + 1, -1 / (gamma - 1))
     end
     return primary_flow, secondary_flow, diffuser_pressure
 end
@@ -229,14 +242,24 @@ end
 인수가 이중수이면 음함수 미분 ∂p_m/∂q = −(∂p_d/∂q)/(∂p_d/∂p_m)을 이중수로 돌려준다 (∂p_d/∂p_m은 중앙 차분).
 p_m을 Newton 미지수의 식으로 직접 풀면 혼합 속도가 2차 유량 0 근처에서 가파르게 바뀌어 Newton이 두 값 사이를 돈다.
 """
-function ejector_mixing_pressure(ejector::EjectorG, pressure_a, temperature_a, pressure_s, temperature_s, pressure_b)
+ejector_mixing_pressure(ejector::EjectorG, pressure_a, temperature_a, pressure_s, temperature_s, pressure_b) =
+    ejector_mixing_pressure(ejector, ejector_stream(ejector.gas), ejector_stream(ejector.gas), pressure_a,
+        temperature_a, pressure_s, temperature_s, pressure_b)
+
+function ejector_mixing_pressure(ejector::EjectorG, stream_a, stream_s, pressure_a, temperature_a, pressure_s,
+        temperature_s, pressure_b)
     values = dual_value.((pressure_a, temperature_a, pressure_s, temperature_s, pressure_b))
+    stream_a_values = map(dual_value, stream_a)
+    stream_s_values = map(dual_value, stream_s)
     outlet = values[5]
-    diffuser(mixing) = ejector_flows(ejector, values[1], values[2], values[3], values[4], mixing)[3] - outlet
-    lower_inlet = values[1] < values[3] ? pressure_a : pressure_s
-    lower = dual_value(lower_inlet) * ejector_critical_ratio(ejector.gas)
+    diffuser(mixing) = ejector_stream_flows(ejector, stream_a_values, stream_s_values, values[1], values[2],
+        values[3], values[4], mixing)[3] - outlet
+    lower_is_primary = values[1] < values[3]
+    lower_inlet = lower_is_primary ? pressure_a : pressure_s
+    lower_critical = lower_is_primary ? ejector_critical_ratio(stream_a) : ejector_critical_ratio(stream_s)
+    lower = dual_value(lower_inlet) * dual_value(lower_critical)
     if diffuser(lower) >= 0
-        return lower_inlet * ejector_critical_ratio(ejector.gas)
+        return lower_inlet * lower_critical
     end
     low = lower
     high = max(outlet, lower)
@@ -252,12 +275,14 @@ function ejector_mixing_pressure(ejector::EjectorG, pressure_a, temperature_a, p
         end
     end
     root = (low + high) / 2
-    if all(value -> value isa Float64, (pressure_a, temperature_a, pressure_s, temperature_s, pressure_b))
+    arguments = (pressure_a, temperature_a, pressure_s, temperature_s, pressure_b, stream_a..., stream_s...)
+    if all(value -> value isa Float64, arguments)
         return root
     end
     step = 1e-7 * root
     slope = (diffuser(root + step) - diffuser(root - step)) / (2 * step)
-    residual = ejector_flows(ejector, pressure_a, temperature_a, pressure_s, temperature_s, root)[3] - pressure_b
+    residual = ejector_stream_flows(ejector, stream_a, stream_s, pressure_a, temperature_a, pressure_s,
+        temperature_s, root)[3] - pressure_b
     return root - residual / slope
 end
 
