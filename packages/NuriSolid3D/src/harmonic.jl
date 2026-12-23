@@ -192,13 +192,14 @@ end
 const STRESS_PEAK_COUNT = 5
 
 """
-    largest_vibration_stress(result) -> (stress_pa, point, frequency_hz)
+    largest_vibration_stress(result, exclusion=nothing) -> (stress_pa, point, frequency_hz)
 
 진동수 범위 안에서 한 주기의 최대 von Mises 응력이 가장 큰 값, 자리, 진동수.
 변형 에너지가 큰 봉우리 $(STRESS_PEAK_COUNT)개까지 응력을 재서 가장 큰 것을 고른다. 응력은 변위보다 높은 진동수에서 클 수 있기 때문이다.
 흔들림이 만든 응력만 잰다. 일정한 하중의 응력은 더하지 않는다.
+부품 하나의 결과에는 `exclusion` (`StressExclusion`)을 줄 수 있다. 그러면 뺀 자리 밖의 가장 큰 응력이다.
 """
-function largest_vibration_stress(result::HarmonicResult)
+function largest_vibration_stress(result::HarmonicResult, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = result.modal.problem
     frequencies = result.frequencies_hz
     natural = 2 * pi .* result.modal.frequencies_hz
@@ -211,26 +212,48 @@ function largest_vibration_stress(result::HarmonicResult)
     peaks = sort!(filter(is_peak, eachindex(energies)); by=k -> energies[k], rev=true)
     candidates = map(first(peaks, STRESS_PEAK_COUNT)) do k
         u = vibration_at(result, frequencies[k])
-        stress_pa, point = argmax(first, [largest_amplitude_stress(part, u[range], result.loaded_state)
+        stress_pa, point = argmax(first, [largest_amplitude_stress(part, u[range], result.loaded_state, exclusion)
                                           for (part, range) in zip(system_problems(problem), part_dof_ranges(problem))])
         return stress_pa, point, frequencies[k]
     end
     return argmax(first, candidates)
 end
 
+# 복소 변위 기울기 ∇u가 만드는, 한 주기의 최대 von Mises 응력. `steady_gradient`는 일정한 하중의 ∇u₀이다 (없으면 `nothing`).
+function amplitude_stress(material::LinearElastic, gradient, steady_gradient)
+    shaking = steady_gradient === nothing ? gradient : gradient + transpose(steady_gradient) * gradient
+    return von_mises_stress(linear_stress(material, shaking))
+end
+
+"""
+    vibration_sampler(result) -> SurfaceSampler
+
+`sample_vibration`이 쓰는 도구. 부품 하나의 결과에만 쓴다.
+"""
+vibration_sampler(result::HarmonicResult{SolidProblem}) = SurfaceSampler(SolidSolution(result.modal.problem, result.static_displacement, false, 1, 1))
+
+"""
+    sample_vibration(result, sampler, u, point, normal) -> (displacement_m, von_mises_pa) 또는 nothing
+
+`u` (`vibration_at(result, 진동수)`)로 흔들릴 때 표면의 점 (m)의 복소 변위와, 한 주기의 최대 von Mises 응력. `normal`은 바깥 방향이고, 안쪽의 점이면 (0, 0, 0)이다.
+"""
+function sample_vibration(result::HarmonicResult{SolidProblem}, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
+    material, state = result.modal.problem.material, result.loaded_state
+    return sample_with(sampler, u, point, normal) do gradient, gradient_of
+        amplitude_stress(material, gradient, state === nothing ? nothing : gradient_of(state.u))
+    end
+end
+
 # 복소 변위 u가 만드는, 한 주기의 최대 von Mises 응력이 가장 큰 값과 자리.
 # 하중을 받은 상태 (변위 u₀, F = I + ∇u₀)에서 더 움직이면 둘째 피올라 응력이 C : sym(Fᵀ ∇u)만큼 바뀐다. 재료와 함께 도는 좌표에서 잰 응력이다.
-function largest_amplitude_stress(problem::SolidProblem, u::AbstractVector, loaded_state::Union{Nothing, SolidSolution})
+function largest_amplitude_stress(problem::SolidProblem, u::AbstractVector, loaded_state::Union{Nothing, SolidSolution},
+                                  exclusion::Union{Nothing, StressExclusion}=nothing)
     displacements = [element_displacement_matrix(u, dofs) for dofs in problem.element_dofs]
     steady = loaded_state === nothing ? nothing : [element_displacement_matrix(loaded_state.u, dofs) for dofs in problem.element_dofs]
-    function stress_at(position, gradients)
-        gradient = displacement_gradient(displacements[position], gradients)
-        if steady !== nothing
-            gradient += transpose(displacement_gradient(steady[position], gradients)) * gradient
-        end
-        return von_mises_stress(linear_stress(problem.material, gradient))
-    end
-    return argmax(first, element_stress_peaks(problem, stress_at, nothing))
+    stress_at(position, gradients) =
+        amplitude_stress(problem.material, displacement_gradient(displacements[position], gradients),
+                         steady === nothing ? nothing : displacement_gradient(steady[position], gradients))
+    return argmax(first, element_stress_peaks(problem, stress_at, exclusion))
 end
 
 """

@@ -4,19 +4,19 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312i PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312j PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
 - Electrical 238/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
   benchmark 칸이 빈 행 (49개).
-- 마지막 묶음 312i (docs/tasks/312i-electrical-sr-latch-six-phase-machine.md):
-  - S-R Latch 되먹임 모델 (`output_feedback=true` 기본, 예전 이산 모델은 false). Simscape S4 2.6e-8.
-  - 새 블록 Synchronous Machine (Six-Phase). 기준 전력은 묶음마다 S/2. Simscape S1 8e-10, S2 1.2e-7.
-  - PC 측정 docs/problems/312i-pc-latch-probe.md (6상 기준값, D Flip-Flop 규칙, S-R Latch 확인). PC PR #295는 커밋을 넣고 닫음.
-- 다음 작업 312j 후보:
-  1. D Flip-Flop Simscape 규칙 (작업 문서 312i 3절, PC 측정 2절). 기준 전압 C₀, D₀ 상태와 유지 시간 시각 사건이 필요하다.
-     기록 40개 simscape_lib_electrical_312i_probe_dff_*.csv. 점검 스레드는 "차이 인정"으로 둠. Simscape 방식을 키워드로 먼저 넣는다.
-  2. 아래 "그다음 후보" 블록 (Field Circuit, H-Bridge Unsmoothed 등).
+- 마지막 묶음 312j (docs/tasks/312j-electrical-d-flip-flop-simscape-rule.md): D Flip-Flop Simscape 전환 규칙
+  (`edge_rule=:simscape` 기본, 예전 문턱 모델은 `:threshold`, 유지 시간 `hold_time_s` 기본 min(5 ns, t_pd)).
+  173 S1·S2 Simscape 8.9e-7, PC 탐침 39개 1e-5 안. 모드 = 붙잡은 값 기록 번호 (부품의 memory 벡터): 연속값을 붙잡아야
+  하는 다른 블록의 본보기.
+- 앞 묶음 312i: S-R Latch 되먹임 모델 (`output_feedback=true`), Synchronous Machine (Six-Phase) (기준 전력 묶음마다 S/2).
+  PC 측정 docs/problems/312i-pc-latch-probe.md.
+- 다음 작업 312k 후보: 아래 "그다음 후보" 블록 (Field Circuit, H-Bridge Unsmoothed, Simplified Synchronous Machine
+  Measurement 등). 정확도 점검의 남은 차이는 고조파 필터 1e-4 (기생 값 추정), Accelerometer, Piezo Bender.
 - 앞 묶음 312h: 173 ④ 24~29번과 D Latch (docs/tasks/312h). 남은 차이: 고조파 필터 1e-4 (기생 값 추정).
 - 앞 묶음 312g: 173 ①~③ 1~23번 (작업 문서 docs/tasks/312g). 남은 차이: Accelerometer (회로망에 속도 미분 없음),
   Piezo Bender B1 1e-3.
@@ -45,7 +45,7 @@
 - 311y (식은 docs/tasks/311y): Round Rotor·Salient Pole은 pu 자속 상태 (`EEWoundSynchronousMachine`, 계자 기준
   i_fd,b = L_adu I_fd0), Model 1.0은 SI 전류 상태 + 관성.
   주의: 정확도 비교 점검 스레드가 기존 전동기·반도체 Simscape 비교를 맡는다. 겹치지 않게 한다.
-- 다음 작업 번호 312j (위). 그다음 후보: 위 PC 보고 블록,
+- 다음 작업 번호 312k (위). 그다음 후보: 위 PC 보고 블록,
   Field Circuit, Simplified Synchronous Machine Measurement, H-Bridge Unsmoothed (PC 보고: PWM 한 주기 정상 해 f(D, i)를
   1차 지연 2πT로, 출력 v = u − (R_on/100) i, u(0) = 1 V; Simscape 표 결함 때문에 듀티 0.1·0.6 정상값만 비교 가능, CSV 있음),
   Average-Value VSC (단상) (I_dc = 지난 1/F 주기 평균 전력/V_dc: 회로망 부품에 지연 기억이 없어 공통 지원이 먼저; CSV 있음),

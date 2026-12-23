@@ -19,8 +19,7 @@ const KINDS = ("Simscape와 맞음", "비교했고 다름", "맞춘 블록과 �
 # Absolute Reference (2P)는 물 물성 표의 차이다. 3-Zone Pipe (2P)는 Z2의 영역 전환 순간에 9.5e-3까지 다르다. 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
 const STILL_DIFFERENT = Dict(
     "Simscape Foundation" => ["Absolute Reference (2P)"],
-    "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "D Flip-Flop",
-        "Passive Harmonic Filter (Three-Phase)"],
+    "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "Passive Harmonic Filter (Three-Phase)"],
     "Simscape Fluids" => ["Spool Orifice Flow Force (IL)", "3-Zone Pipe (2P)"],
     "Simscape Driveline" => ["Transmission"])
 
