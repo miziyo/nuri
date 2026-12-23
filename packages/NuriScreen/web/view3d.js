@@ -82,6 +82,20 @@ const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Arra
 // 이진 파일 하나를 이름마다의 배열로 나눈다.
 export const readArrays = (arrays, buffer) => Object.fromEntries(arrays.map(({ name, type, offset, length }) => [name, new ARRAY_TYPES[type](buffer, offset, length)]));
 
+// 면 번호마다 면을 담는 상자 [아래, 위] (m).
+function faceBoxes({ origin_m: origin, faces }, { positions, vertex_face: owners }) {
+  const boxes = Array.from({ length: faces.length + 1 }, () => [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]);
+  owners.forEach((number, vertex) => {
+    const [lower, upper] = boxes[number];
+    for (let axis = 0; axis < 3; axis++) {
+      const value = positions[3 * vertex + axis] + origin[axis];
+      lower[axis] = Math.min(lower[axis], value);
+      upper[axis] = Math.max(upper[axis], value);
+    }
+  });
+  return boxes;
+}
+
 export class View3D {
   // events: pick(face 또는 null, 마우스 사건), hover(face 또는 null)
   constructor(container, events = {}) {
@@ -149,6 +163,7 @@ export class View3D {
     this.bound(this.shapes);
     this.meshes = shapes.map(({ mesh, buffer }, shape) => {
       const made = this.upload(readArrays(mesh.arrays, buffer), { shape, firstId, faceCount: mesh.faces.length, offset: mesh.origin_m });
+      made.boxes = faceBoxes(mesh, readArrays(mesh.arrays, buffer));
       firstId += made.faceCount + 1;
       return made;
     });
@@ -209,6 +224,9 @@ export class View3D {
     this.recolor(); // 잰 값이 없는 자리는 면의 색으로 그린다.
     this.redraw();
   }
+
+  // 면 하나를 담는 상자 [아래, 위] (m).
+  faceBox({ shape, number }) { return this.meshes.find((mesh) => mesh.shape === shape).boxes[number]; }
 
   setSwell(swell) {
     if (this.result) this.result.swell = swell;

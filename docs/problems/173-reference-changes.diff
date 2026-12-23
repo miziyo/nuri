@@ -1,4 +1,4 @@
-# 173 ①②③: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 173 문서의 차이 번호다.
+# 173 ①②③④: Simscape 기록과 맞은 기준식 사본의 변경. 적용하지 않은 참고 자료다 (fixture는 그대로). 번호는 173 문서의 차이 번호다.
 --- a/benchmarks/lib_electrical/programmable_source_fixtures.jl
 +++ b/benchmarks/lib_electrical/programmable_source_fixtures.jl
 @@ -80,6 +80,11 @@
@@ -304,3 +304,121 @@
  end
  
  function turbine_reference_outputs(name, times_s)
+--- a/benchmarks/lib_electrical/average_converters_fixtures.jl
++++ b/benchmarks/lib_electrical/average_converters_fixtures.jl
+@@ -134,7 +134,7 @@
+ function inverter_reference(name, t)
+     dc = name == "I1" ? 300.0 : 120 - 3000 * t
+     if name == "I2" && dc < 75
+-        return [0.0, 0.0]
++        return [dc * 1e3 / 100^2, 0.0]    # 바꿈 24: 꺼지면 직류 쪽은 컨덕턴스 P_fixed/V_on²다.
+     end
+     peak = sqrt(2 / 3) * sqrt(6) / pi * dc
+     angles = (0.0, -2pi / 3, 2pi / 3)
+--- a/benchmarks/lib_electrical/passive_harmonic_filter_fixtures.jl
++++ b/benchmarks/lib_electrical/passive_harmonic_filter_fixtures.jl
+@@ -32,7 +32,7 @@
+ const NEUTRAL_OHM = 2.0
+ const REACTIVE_POWER_VAR = 1e6
+ const INDUCTOR_G = 1e-6
+-const CAPACITOR_R = 1e-3
++const CAPACITOR_R = 1e-4    # 바꿈 25: S1, D1 기록에 맞춘 추정값
+ 
+ const KEYWORDS = Dict(
+     "S1" => (; filter_type=:single_tuned, connection=:wye_floating, tuned_order=5, quality_factor=20),
+@@ -89,7 +89,7 @@
+     C = Q / (w * V^2) * (n^2 - 1) / n^2
+     L = 1 / (C * (2pi * n * FREQUENCY_HZ)^2)
+     if keywords.filter_type === :single_tuned
+-        R = 1 / (w * C * Qf)
++        R = 1 / (n * w * C * Qf)    # 바꿈 25: 동조 주파수의 리액턴스를 Q_f로 나눈다.
+     else
+         R = 2pi * n * FREQUENCY_HZ * L * Qf
+     end
+--- a/benchmarks/lib_electrical/transmission_line_three_phase_fixtures.jl
++++ b/benchmarks/lib_electrical/transmission_line_three_phase_fixtures.jl
+@@ -140,13 +140,18 @@
+         share = n == 0 || n == N ? 0.5 : 1.0
+         for k in 1:3
+             index = layout.ground + 3n + k
+-            current = (node_V[n + 1, k] - x[index]) / values.Rp
+-            dx[index] = current / (share * values.Cg)
++            current = (node_V[n + 1, k] - x[index]) / (share == 0.5 ? values.Rp : 2 * values.Rp)
++            dx[index] = current
+             leaving[n + 1, k] += current
+         end
++        # 바꿈 26: 상마다 저항 하나가 용량 행렬 (대지 + 선간)과 직렬이다. 끝 마디 R_p/N, 안쪽 마디 2 R_p/N.
++        self_F = share * (values.Cg + 2 * values.Cl)
++        mutual_F = -share * values.Cl
++        phases = layout.ground + 3n .+ (1:3)
++        dx[phases] = [self_F mutual_F mutual_F; mutual_F self_F mutual_F; mutual_F mutual_F self_F] \ dx[phases]
+         for (p, pair) in enumerate(PAIRS)
+             index = layout.line + 3n + p
+-            current = (node_V[n + 1, pair[1]] - node_V[n + 1, pair[2]] - x[index]) / values.Rp
++            current = 0.0    # 선간 용량은 위의 행렬에 있다.
+             dx[index] = current / (share * values.Cl)
+             leaving[n + 1, pair[1]] += current
+             leaving[n + 1, pair[2]] -= current
+--- a/benchmarks/lib_electrical/pmsm_multiphase_fixtures.jl
++++ b/benchmarks/lib_electrical/pmsm_multiphase_fixtures.jl
+@@ -307,7 +307,7 @@
+ 
+ function single_phase_reference_model()
+     function rhs!(dx, x, t)
+-        electrical = 2 * x[3] + pi / 4
++        electrical = 2 * (x[3] + pi / 4)    # 바꿈 27: 정지 위치 45°는 기계 각이다.
+         emf = 0.4 * x[2] * sin(electrical)
+         dx[1] = (230sqrt(2) * sin(2pi * SUPPLY_HZ * t) - 150 * x[1] - emf) / 1.15
+         dx[2] = (0.4 * x[1] * sin(electrical) - 1e-5 * x[2]) / 1e-3
+--- a/benchmarks/lib_electrical/synchronous_machines_subtransient_fixtures.jl
++++ b/benchmarks/lib_electrical/synchronous_machines_subtransient_fixtures.jl
+@@ -39,9 +39,18 @@
+             Ra=0.003)
+     end
+     w = 2pi * FREQ_HZ
++    # 바꿈 28: d축 과도 정수는 두 회전자 회로 식의 정확한 근이다.
++    parallel(values...) = 1 / sum(1 ./ values)
++    roots(total, product) = (total + sqrt(total^2 - 4 * product)) / 2, (total - sqrt(total^2 - 4 * product)) / 2
++    leakage = parallel(LADU, LL)
++    open_long, open_short = roots((LADU + LFD) / (w * RFD) + (LADU + L1D) / (w * R1D),
++        (LADU + LFD) / (w * RFD) * (L1D + parallel(LADU, LFD)) / (w * R1D))
++    short_long, short_short = roots((leakage + LFD) / (w * RFD) + (leakage + L1D) / (w * R1D),
++        (leakage + LFD) / (w * RFD) * (L1D + parallel(leakage, LFD)) / (w * R1D))
++    ratio = (1 - open_long / short_long) * (1 - open_short / short_long) / (1 - short_short / short_long)
+     Lfp = 1 / (1 / LADU + 1 / LFD)
+-    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=LL + Lfp, Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
+-        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=(LADU + LFD) / (w * RFD), Td02=(L1D + Lfp) / (w * R1D), Tq01=NaN,
++    return (Xd=LL + LADU, Xq=LL + LAQU, Xd1=(LL + LADU) / (1 - ratio), Xq1=NaN, Xd2=LL + 1 / (1 / LADU + 1 / LFD + 1 / L1D),
++        Xq2=LL + 1 / (1 / LAQU + 1 / L1Q), Td01=open_long, Td02=open_short, Tq01=NaN,
+         Tq02=(LAQU + L1Q) / (w * R1Q), Ra=RA)
+ end
+ 
+--- a/benchmarks/lib_electrical/induction_machine_single_phase_fixtures.jl
++++ b/benchmarks/lib_electrical/induction_machine_single_phase_fixtures.jl
+@@ -107,6 +107,9 @@
+     method = DormandPrince(; relative_tolerance=1e-12, absolute_tolerance=1e-12)
+     advance(x, mode, t0, t1) = solve_ode(ODEProblem(make_rhs(mode), x, (t0, t1)), method).x[:, end]
+     x = zeros(6)
++    # 바꿈 29: 속도가 문턱을 한 번 넘은 뒤, 분상은 보조 권선 고정자 자속이, 기동·운전 용량은 보조 전류가 0을 지날 때 전환한다.
++    waiting(x) = type == :split_phase ? d_matrix[1, 1] * x[2] + d_matrix[1, 2] * x[4] : x[2]
++    armed = false
+     mode = 0
+     record = zeros(2, length(times_s))
+     for (column, t) in enumerate(times_s)
+@@ -119,13 +122,14 @@
+             for k in 2:21
+                 t0 = substeps[k - 1]
+                 next = advance(x, mode, t0, substeps[k])
+-                if mode == 0 && next[6] > switch_speed
++                armed |= next[6] > switch_speed
++                if mode == 0 && armed && waiting(x) * waiting(next) <= 0
+                     # 끊기는 시각을 이분법으로 찾는다.
+                     low = t0
+                     high = substeps[k]
+                     while high - low > 1e-13
+                         middle = (low + high) / 2
+-                        if advance(x, mode, t0, middle)[6] > switch_speed
++                        if waiting(x) * waiting(advance(x, mode, t0, middle)) <= 0
+                             high = middle
+                         else
+                             low = middle

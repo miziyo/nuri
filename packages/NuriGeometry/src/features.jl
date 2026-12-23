@@ -10,7 +10,7 @@
 - `kind`: `:protrusion` (얇은 돌기·리브. 지우면 깎음) 또는 `:cavity` (작은 구멍·홈. 지우면 메움).
 - `volume_m3`: 특징 부피 (표본 점 수 × h³).
 - `depth_m`: 특징의 깊이 (지운 뒤 남는 형상에서 가장 먼 특징 점까지의 거리).
-- `centroid`, `box`: 무게중심과 담는 상자 (m).
+- `centroid`, `box`: 무게중심과 담는 상자 (m). 표본 점의 자리로 재므로 실제보다 한 방향에 h까지 작다.
 - `protected`: 보호 규칙에 걸렸으면 참. 보호된 특징은 지우지 않는다.
 - `protection_reason`: 보호 이유 (없으면 빈 문자열).
 """
@@ -135,12 +135,15 @@ function thin_parts(set_a::BitArray{3}, set_b::BitArray{3}, threshold_m::Float64
     return candidates, depth
 end
 
+# 면으로 맞닿은 이웃 6개와, 모서리와 꼭짓점으로 맞닿은 것까지 26개
+const FACE_NEIGHBORS = (CartesianIndex(1, 0, 0), CartesianIndex(-1, 0, 0), CartesianIndex(0, 1, 0),
+                        CartesianIndex(0, -1, 0), CartesianIndex(0, 0, 1), CartesianIndex(0, 0, -1))
+const ALL_NEIGHBORS = Tuple(step for step in CartesianIndices((-1:1, -1:1, -1:1)) if step != CartesianIndex(0, 0, 0))
+
 function connected_components(mask::BitArray{3})
     dims = size(mask)
     visited = falses(dims)
     components = Vector{Vector{CartesianIndex{3}}}()
-    neighbor_steps = (CartesianIndex(1, 0, 0), CartesianIndex(-1, 0, 0), CartesianIndex(0, 1, 0),
-                      CartesianIndex(0, -1, 0), CartesianIndex(0, 0, 1), CartesianIndex(0, 0, -1))
     bounds = CartesianIndices(dims)
     for start in bounds
         if !mask[start] || visited[start]
@@ -152,7 +155,7 @@ function connected_components(mask::BitArray{3})
         while !isempty(queue)
             current = pop!(queue)
             push!(component, current)
-            for step in neighbor_steps
+            for step in FACE_NEIGHBORS
                 neighbor = current + step
                 if neighbor in bounds && mask[neighbor] && !visited[neighbor]
                     visited[neighbor] = true
@@ -236,22 +239,21 @@ function defeature(scan::FeatureScan, feature_ids)
     end
     result = scan.shape
     if any(protrusion_mask)
-        region = grow_into(protrusion_mask, .!scan.inside)
+        # 모서리 옆의 밖 점까지 더한다. 면으로 맞닿은 점만 더하면 돌기의 모서리에 가는 조각이 떠 있는 채로 남는다.
+        region = grow_into(protrusion_mask, .!scan.inside, ALL_NEIGHBORS)
         result = ShapeDifference(result, shape_from_mask(scan.grid, region))
     end
     if any(cavity_mask)
-        region = grow_into(cavity_mask, scan.inside)
+        region = grow_into(cavity_mask, scan.inside, FACE_NEIGHBORS)
         result = ShapeUnion(result, shape_from_mask(scan.grid, region))
     end
     return result
 end
 
-# mask에 6-이웃 가운데 allowed인 점을 한 겹 더한다.
-function grow_into(mask::BitArray{3}, allowed::BitArray{3})
+# mask에 이웃 (`steps`) 가운데 allowed인 점을 한 겹 더한다.
+function grow_into(mask::BitArray{3}, allowed::BitArray{3}, steps)
     grown = copy(mask)
     bounds = CartesianIndices(mask)
-    steps = (CartesianIndex(1, 0, 0), CartesianIndex(-1, 0, 0), CartesianIndex(0, 1, 0),
-             CartesianIndex(0, -1, 0), CartesianIndex(0, 0, 1), CartesianIndex(0, 0, -1))
     for index in bounds
         if !mask[index]
             continue
