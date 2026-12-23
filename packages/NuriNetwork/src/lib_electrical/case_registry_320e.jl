@@ -14,10 +14,10 @@ battery_flat_channels(; keywords...) = BatteryCoolingPlate(; kind=:flat, keyword
 
 register_network_component!("battery_edge_cooling", battery_edge_cooling,
     merge(COOLING_PLATE_CASE_KEYS, (; ChannelArea=:channel_area_m2, ChannelDiameter=:channel_diameter_m));
-    symbol_keywords=(:direction,))
+    symbol_keywords=(:direction, :sheet_temperatures))
 register_network_component!("battery_parallel_channels", battery_parallel_channels,
     merge(COOLING_PLATE_CASE_KEYS, (; NumChannels=:channel_count, ChannelDiameter=:channel_diameter_m,
-        DistributorDiameter=:distributor_diameter_m)); symbol_keywords=(:direction,))
+        DistributorDiameter=:distributor_diameter_m)); symbol_keywords=(:direction, :sheet_temperatures))
 register_network_component!("battery_flat_channels", battery_flat_channels,
     merge(COOLING_PLATE_CASE_KEYS, (; ChannelThickness=:channel_thickness_m, NumPasses=:pass_count,
-        BarrierWidth=:barrier_width_m)); symbol_keywords=(:direction,))
+        BarrierWidth=:barrier_width_m)); symbol_keywords=(:direction, :sheet_temperatures))
