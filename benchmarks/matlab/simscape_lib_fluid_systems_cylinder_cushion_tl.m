@@ -188,7 +188,7 @@ for k = 1:numel(blocks)
     signals = setdiff(handles, conserving, 'stable');
     % 작동기만 위치 출력 하나를 잇지 않고 남긴다.
     spare = 0;
-    if contains(item{1}, '/Actuators/')
+    if contains(item{1}, '-Acting Actuator')
         spare = 1;
     end
     if numel(signals) ~= numel(item{5}) + numel(item{6}) + spare
