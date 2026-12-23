@@ -62,13 +62,22 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     solution = result.solution
     found = JsonRecord[displacement_quantity("max_displacement", solution)]
     append!(found, static_stress_quantities(solution, result.stress_refinement))
-    # 당기는 하중에는 좌굴이 없어 목록이 비어 있다. 그 사실은 툴이 정한 설정의 이유에 나온다.
-    if result.buckling !== nothing && !isempty(result.buckling.load_factors)
-        push!(found, quantity("buckling_load_factor", result.buckling.load_factors[1], ""; note="하중을 이 배수로 키우면 좌굴한다"))
+    if result.buckling !== nothing
+        append!(found, buckling_quantities(result.buckling))
     end
     mesh = solution.problem.mesh
     push!(found, quantity("element_count", length(mesh.active_elements), ""), quantity("node_count", mesh.node_count, ""))
     return found
+end
+
+# 좌굴 하중 계수를 찾지 못했으면 (좌굴하지 않거나 찾은 범위보다 크면) 아래쪽 한계를 적는다. JSON에는 무한대를 적을 수 없다.
+function buckling_quantities(buckling)
+    if !isempty(buckling.load_factors)
+        return [quantity("buckling_load_factor", buckling.load_factors[1], ""; note="하중을 이 배수로 키우면 좌굴한다")]
+    elseif isfinite(buckling.max_load_factor)
+        return [quantity("buckling_load_factor_above", buckling.max_load_factor, ""; note="하중을 이 배수로 키워도 좌굴하지 않는다")]
+    end
+    return JsonRecord[]
 end
 
 function static_stress_quantities(solution, refinement)

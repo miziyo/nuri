@@ -194,6 +194,7 @@
 - 1D 회로와 3D 부품을 시간에 따라 푼다 (작업 135). 같은 솔버 `circuit_part3d`에 `[time]` (`end_time`, `step`)을 쓰면 켜진다. 펌프 신호는 회로의 신호 블록으로, 열은 `time_profile`로 바꾼다. `[output] history`가 시각마다의 값을 CSV로 쓴다. 예: `examples/coupling3d/cooling_circuit_pulse.toml`. 코드: `circuit_part_transient.jl` (1D와 3D를 번갈아 전진), `transient_heat.jl` (유체와 고체의 온도), `packages/NuriFlow3D/src/internal_heat_transient.jl` (칸이 저장하는 열, 유량마다의 흐름), `packages/NuriSystem/src/system_stepper.jl` (1D를 조금씩 풀기).
 - 까닭을 모르는 자리에서 응력이 계속 커지면 "최대 응력을 믿을 수 없음"이라고 경고한다.
 - 재료가 10 %보다 적게 든 요소의 응력은 재료가 많은 이웃 요소에서 잰다 (`stress_source_elements`, 작업 103j). 둥글기의 얇은 끝에서 최대 응력이 튀던 문제를 고쳤다.
+- 자동 좌굴 확인은 하중의 30배까지만 찾는다 (`BUCKLING_SEARCH_LIMIT`, 작업 103k). 그 안에 없으면 분해 한 번으로 끝난다. 기하 강성은 형상 안에서만 적분한다.
 
 다음 작업 (이 순서를 추천한다):
 
@@ -256,7 +257,7 @@
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
 - 희소 행렬 덧셈 (`A + B`)은 값이 0인 자리를 지운다. 강성 행렬에 쓰면 한 절점의 세 성분이 다른 자리를 갖게 되어 분해가 느려진다 (`column_groups`).
 
-#### 구조 이어서 하기 (작업 103i 다음, 2026-12-23)
+#### 구조 이어서 하기 (작업 103k 다음, 2026-12-23)
 
 먼저 읽을 것: `docs/reports/103i-solid3d-loaded-harmonic.md`, `docs/reports/103h-solid3d-bolt-preload.md`, `docs/reports/103g-solid3d-assembly-vibration.md`, `docs/reports/103f-solid3d-friction.md`, `docs/reports/103e-solid3d-harmonic.md`, `docs/reports/103d-solid3d-contact.md`, `docs/reports/103c-solid3d-modal.md`, `docs/reports/116-solid-solve-cost.md`.
 
@@ -289,6 +290,7 @@
 - 응답의 하중은 흔들리는 크기다. `[body] gravity`도 `steady = true`가 없으면 흔들린다고 본다.
 - 재료가 적은 요소는 변위는 맞지만 기울기 (응력)는 믿을 수 없다. 응력을 새로 재는 코드를 쓰면 `element_stress_peaks`를 거친다.
 - 질량은 형상 안에만 준다. 형상 밖 가상 영역에 질량을 주면 가짜 모드가 생길 수 있다.
+- 기하 강성 K_σ도 형상 안에서만 적분한다 (`shape_integral`). 가상 영역을 넣으면 부품 밖의 빈 자리만 좌굴하는 모드가 수십 개 생긴다. 두꺼운 부품의 좌굴은 `max_load_factor`를 정해서 찾는다.
 - CalculiX의 압력 하중 (`*DLOAD`)은 큰 변형에서 면을 따라 방향이 돈다. Nuri의 하중은 방향이 변하지 않는다. 비교할 때는 절점 힘 (`*CLOAD`)을 쓴다.
 - 접촉 압력 p = ε × 파고든 깊이다. 표면 위치가 0.5 µm만 틀려도 강철에서 압력이 수백 MPa 흔들린다. 그래서 STEP은 삼각형이 아니라 CAD 곡면에서 틈을 잰다. STL 곡면에는 이 방법이 없다.
 - 벌칙 강성의 계수는 접촉 20, 붙임 1000이다 (`CONTACT_PENALTY_FACTORS`). 접촉에서 키우면 경계 근처의 압력이 흔들리고, 줄이면 더 파고든다.

@@ -65,7 +65,7 @@ end
             case = NuriCore.Case("외팔보", "solid3d_static", params)
             direct = result_record(case, NuriCore.run_case(case))
             value_of(object, name) = only(entry for entry in object["quantities"] if entry["name"] == name)["value"]
-            for name in ("max_displacement", "max_von_mises", "buckling_load_factor", "node_count")
+            for name in ("max_displacement", "max_von_mises", "buckling_load_factor_above", "node_count")
                 @test value_of(result, name) ≈ value_of(direct, name) rtol=1e-9
             end
             # 외팔보의 처짐 P L³ / (3 E I)과 견준다 (굵은 격자라 5% 안).
