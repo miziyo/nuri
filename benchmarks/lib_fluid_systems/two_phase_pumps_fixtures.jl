@@ -30,9 +30,10 @@ const TWO_PHASE_PUMP_DISPLACEMENT = (2e-6, 4e-6, 2.0)
 const CENTRIFUGAL_PUMP_SPEED = (60.0, 185.0, 1.0)
 
 # 열은 DOPRI5, BDF, NDF 순이다. 각 열은 rtol 1e-6, 1e-8, 1e-10의 한계다.
-# 측정값 (2026-12-23, 밀도·점성 평균을 Simscape 꼴로 고친 뒤)의 4배를 유효숫자 한 자리로 올림했다.
-const TWO_PHASE_PUMPS_REFERENCE_LIMITS = (Q1=((7e-6, 5e-8, 2e-9), (4e-6, 5e-8, 2e-9), (8e-6, 4e-7, 2e-9)),
-    Q2=((5e-6, 4e-8, 2e-9), (5e-6, 7e-8, 2e-9), (7e-6, 9e-8, 2e-9)),
+# Q1, Q2는 PR 224 (main)의 한계다 (AGENTS.md: 허용 오차를 바꾸지 않는다). 평균 꼴을 고친 뒤 측정값도 모두 이 안이다.
+# Q3은 새 모델이라 측정값의 4배를 유효숫자 한 자리로 올림했다.
+const TWO_PHASE_PUMPS_REFERENCE_LIMITS = (Q1=((7e-6, 5e-8, 2e-9), (4e-6, 4e-8, 2e-9), (7e-6, 2e-7, 2e-9)),
+    Q2=((5e-6, 4e-8, 2e-9), (2e-6, 8e-8, 2e-9), (2e-5, 2e-7, 2e-9)),
     Q3=(nothing, (2e-5, 3e-7, 3e-9), (3e-5, 3e-7, 3e-9)))
 # Simscape 기록 (PC R2026a, PR 242)과 비교하는 한계 (rtol 1e-10). 측정 최대 Q1 5.0e-7, Q2 4.8e-7, Q3 1.2e-6의 4배를 올림했다.
 # 남은 최대 차이는 모두 u_b 행이다 (절대 2.4e-6 J/kg 이하, 변동 폭이 작아 상대값이 커진다).
