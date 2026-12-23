@@ -1,5 +1,5 @@
 function model = lib_electrical_converters_simscape(output_folder, selected)
-% 작업 311d~311j: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
+% 작업 311d~311j, 311m: 전력 변환기 시험 모델을 Simscape Electrical (ee_lib)로 풀어 CSV로 쓴다.
 %   K1~K5 Buck, Boost, Buck-Boost Converter            -> simscape_lib_electrical_dc_dc_converters_K1.csv ...
 %   C1~C5 One-, Two-, Four-Quadrant Chopper            -> simscape_lib_electrical_choppers_C1.csv ...
 %   R1, V2, V1 Rectifier, Converter (Three-Phase)      -> simscape_lib_electrical_three_phase_converters_R1.csv ...
@@ -7,15 +7,17 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 %   B1~B4 Bidirectional DC-DC Converter                -> simscape_lib_electrical_bidirectional_dc_dc_B1.csv ...
 %   A1, A2 AC-DC Converter (Three-Phase)               -> simscape_lib_electrical_ac_dc_converter_A1.csv, _A2.csv
 %   P1~P3 Constant Power Load, Dynamic Load            -> simscape_lib_electrical_power_loads_three_phase_P1.csv ...
+%   H1~H5 Average-Value Chopper (Class A~E)            -> simscape_lib_electrical_average_value_chopper_H1.csv ...
 % 사용: lib_electrical_converters_simscape()                     -> 모든 사례를 benchmarks/data/에 쓴다
 %       lib_electrical_converters_simscape(output_folder)        -> 그 폴더에 쓴다
 %       lib_electrical_converters_simscape(output_folder, names) -> 고른 사례만 (예: {'K1', 'C3'})
 %       model = lib_electrical_converters_simscape([], name)     -> 출력 인수가 있으면 모델만 만들고 이름을 돌려준다
 % 회로와 값은 benchmarks/lib_electrical/{dc_dc_converters,choppers,three_phase_converters,three_level_converter,
-% bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase}_fixtures.jl과 같다.
+% bidirectional_dc_dc,ac_dc_converter,power_loads_three_phase,average_value_chopper}_fixtures.jl과 같다.
 % 열은 [t, 출력 1, 출력 2]다. 출력 순서는 Nuri 기준해의 행 순서와 같다 (*_relative_error의 reference 인수):
 %   K: [출력 전압, 원천 전류], C: [부하 전류, 원천 전류], R1·V2: [a상 전류, 직류 전압], V1: [a상 부하 전류, 직류 원천 전류]
-%   T: [a상 부하 전류, + 원천 전류], B: [출력 쪽 전압, 원천 전류], A: [a상 전류, V_DC, 부하 전류], P: [a상, b상 전류]
+%   T: [a상 부하 전류, + 원천 전류], B: [출력 쪽 전압, 원천 전류], A: [a상 전류, V_DC, 부하 전류], P: [a상, b상 전류],
+%   H: [1쪽 전류, 2쪽 전압]
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-12. MaxStep은 K·C 1 µs (스위칭 주기의 1/100), 3상 20 µs (전원 주기의 1/1000),
 % A·P 50 µs. B3·B4만 ode23t, RelTol 1e-8, MaxStep 30 ns다.
 %
@@ -43,7 +45,8 @@ function model = lib_electrical_converters_simscape(output_folder, selected)
 % Eight-Pulse: LConn = [G1~G8]. AC-DC: LConn = [Vref, a, b, c], RConn = [+, −]. Dynamic Load: LConn = [a, b, c, P, Q].
 
 names = {'K1', 'K2', 'K3', 'K4', 'K5', 'C1', 'C2', 'C3', 'C4', 'C5', 'R1', 'V2', 'V1', 'T1', 'T2', ...
-    'B1', 'B2', 'B3', 'B4', 'A1', 'A2', 'P1', 'P2', 'P3'};
+    'B1', 'B2', 'B3', 'B4', 'A1', 'A2', 'P1', 'P2', 'P3', ...
+    'H1', 'H2', 'H3', 'H4', 'H5'};
 if nargin >= 2
     names = cellstr(selected);
 end
@@ -82,6 +85,8 @@ elseif name(1) == 'A'
     group = 'ac_dc_converter';
 elseif name(1) == 'P'
     group = 'power_loads_three_phase';
+elseif name(1) == 'H'
+    group = 'average_value_chopper';
 else
     group = 'three_phase_converters';
 end
@@ -122,6 +127,11 @@ elseif name(1) == 'P'
     stop_s = 0.06;
     steps = 300;
     maximum_step_s = 5e-5;
+elseif name(1) == 'H'
+    blocks = average_chopper_blocks(name);
+    stop_s = 0.1;
+    steps = 200;
+    maximum_step_s = 1e-4;
 else
     if name(1) == 'T'
         blocks = three_level_blocks(name);
@@ -507,6 +517,33 @@ blocks = [blocks; {
     {'Load', ['ee_lib/Passive/Dynamic Load' newline '(Three-Phase)'], [common, {'gmin', '0'}], ...
         {'L1', 'a', 'L2', 'b', 'L3', 'sc', 'L4', 'active', 'L5', 'reactive'}}
     }];
+end
+
+% chopper_type 1~5가 Class A~E다. LConn = [D, 1+, 1−], RConn = [2+, 2−].
+% Controlled Current Source: LConn = [+], RConn = [신호, −]. 양의 신호는 +에서 회로로 나오므로 (+ = 접지, − = 2+)이면
+% 2+에서 전류를 끌어간다.
+function blocks = average_chopper_blocks(name)
+S = 'fl_lib/Electrical/Electrical Sources/';
+M = 'fl_lib/Electrical/Electrical Sensors/';
+sine = 'fl_lib/Physical Signals/Sources/PS Sine Wave';
+parameters = {'chopper_type', name(2)};
+if strcmp(name, 'H2') || strcmp(name, 'H4')
+    parameters = [parameters, {'efficiency_option', 'ee.enum.converters.efficiencyOption.tabulated', ...
+        'i_vec', '[0, 2, 5]', 'efficiency_vec', '[90, 95, 98]'}];
+else
+    parameters = [parameters, {'efficiency_option', 'ee.enum.converters.efficiencyOption.constant', ...
+        'efficiency_fixed', '90'}];
+end
+blocks = {
+    {'Duty', sine, sine_parameters('0.3', '0.5', '7', '0'), {'R1', 'duty'}}
+    {'Current', sine, sine_parameters('3', '0', '50', '0'), {'R1', 'current'}}
+    {'Supply', [S 'DC Voltage Source'], {'v0', '100'}, {'L1', 's', 'R1', 'ground'}}
+    {'InputCurrent', [M 'Current Sensor'], {}, {'L1', 's', 'R2', 'p1', 'R1', 'y1'}}
+    {'Chopper', converter_library('Average-Value Chopper'), parameters, ...
+        {'L1', 'duty', 'L2', 'p1', 'L3', 'ground', 'R1', 'p2', 'R2', 'ground'}}
+    {'Load', [S 'Controlled Current Source'], {}, {'L1', 'ground', 'R1', 'current', 'R2', 'p2'}}
+    {'OutputVoltage', [M 'Voltage Sensor'], {}, {'L1', 'p2', 'R2', 'ground', 'R1', 'y2'}}
+    };
 end
 
 % ---------------------------------------------------------------------------------------------------------------
