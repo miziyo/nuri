@@ -1,0 +1,94 @@
+# 튜토리얼 도면: Too Tall Toby, Bearing Bracket (PPP0101). 정답 질량 797.15 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/bearing_bracket.toml
+
+[model]
+name = "bearing_bracket"
+
+[parameters]
+length = "115 mm"
+width = "50 mm"
+base = "15 mm"
+lug = "12 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, "-width / 2"], size = ["length", "width"] }
+distance = "68 mm"
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.left", "body.side.bottom"], ["body.side.right", "body.side.top"], ["body.side.right", "body.side.bottom"]]
+radius = "6 mm"
+
+[[feature]]
+id = "outline"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+distance = "width + 10 mm"
+direction = "both"
+lines = [
+  { id = "base_top", to = ["61 mm", "base"] },
+  { id = "bend", to = ["52 mm", "24 mm"], through = ["61 mm - 9 mm * sin(45)", "24 mm - 9 mm * sin(45)"] },
+  { id = "back", to = ["52 mm", "42 mm"] },
+  { id = "round", to = [0, "42 mm"], through = ["26 mm", "68 mm"] },
+  { id = "a", to = ["-5 mm", "42 mm"] },
+  { id = "b", to = ["-5 mm", "80 mm"] },
+  { id = "c", to = ["length + 5 mm", "80 mm"] },
+  { id = "d", to = ["length + 5 mm", "base"] },
+]
+
+[[feature]]
+id = "gap"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "base"
+rectangle = { corner = ["-5 mm", "-width / 2 + lug"], size = ["80 mm", "width - 2 * lug"] }
+distance = "60 mm"
+
+[[feature]]
+id = "dovetail"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+distance = "length"
+lines = [
+  { id = "low", to = ["9 mm", 0] },
+  { id = "right", to = ["9 mm + 8 mm / tan(60)", "8 mm"] },
+  { id = "roof", to = ["-9 mm - 8 mm / tan(60)", "8 mm"] },
+  { id = "left", to = ["-9 mm", 0] },
+]
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "base"
+lines = [
+  { id = "low", to = ["99 mm", "-6 mm"] },
+  { id = "nose", to = ["99 mm", "6 mm"], through = ["105 mm", 0] },
+  { id = "up", to = ["21 mm", "6 mm"] },
+  { id = "tail", to = ["21 mm", "-6 mm"], through = ["15 mm", 0] },
+]
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.side.top"
+at = [["26 mm", "42 mm"]]
+diameter = "24 mm"
+counterbore = "34 mm"
+counterbore_depth = "4 mm"
+
+[[feature]]
+id = "seat_far"
+type = "hole"
+face = "body.side.bottom"
+at = [["26 mm", "42 mm"]]
+diameter = "34 mm"
+depth = "4 mm"

@@ -4,12 +4,13 @@ import { call } from '../operations.js';
 import { facts, make, refill, short } from '../dom.js';
 import { AXES, isInternalFlow, KELVIN, LITER_PER_MINUTE, temperatureText } from '../conditions.js';
 import { numberInput } from '../condition_cards.js';
+import { featureLabels, featureList } from '../small_features.js';
 import { missingOf } from '../analyses.js';
 
 const STATE_TEXTS = { starting: '풀이를 준비하는 중입니다', running: '푸는 중입니다', failed: '풀이가 실패했습니다', stopped: '풀이를 멈췄습니다' };
 const VERDICT_TEXTS = { ok: '기준을 만족합니다', fail: '기준보다 약합니다', unknown: '판정하지 못합니다' };
 const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지 않음' };
-const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
+const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', heat_source: '부품 안에서 나는 열',
   max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
@@ -46,6 +47,7 @@ export function show(body, app) {
   const file = app.case, view = app.result;
   let status = null;  // 가장 최근 실행의 상태 (도는 중이거나 실패함)
   let result = null;  // 가장 최근에 끝난 실행의 result_read
+  let picked = new Set(), pickedRun = null; // 3D에 이름표를 보일 작은 특징
   let turn = 0, path = '', isStarting = false, showsWhenDone = null;
 
   async function start() {
@@ -234,10 +236,18 @@ export function show(body, app) {
       make('p', { className: 'weak' }, `풀이 시간 ${Math.round(result.elapsed_s ?? 0)}초, 실행 ${result.run_id}`));
   }
 
+  // 새 결과에서는 지운 특징의 자리를 처음부터 보인다.
+  function showFeatures() {
+    if (result?.run_id !== pickedRun) [picked, pickedRun] = [new Set((result?.features ?? []).filter((feature) => feature.state === 'removed').map((feature) => feature.number)), result?.run_id];
+    app.featureLabels = featureLabels(result?.features, picked);
+    app.showLabels();
+  }
+
   function draw() {
+    showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);

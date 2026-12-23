@@ -124,6 +124,17 @@
         @test displacement_at(solution, (0.05, 0.03, 0.005))[1] ≈ 5.53255e-5 rtol=1e-3
     end
 
+    @testset "특징을 지운 형상에서 지우지 않은 면" begin
+        # 고정이나 하중을 준 면에 닿은 특징은 지우지 않는다. 그 면은 원래 모형의 면 전체를 그대로 적분한다.
+        beam = read_step(joinpath(examples, "step", "beam_tabs.step"))
+        catalog = boundary_faces(beam)
+        scan = NuriGeometry.detect_features(beam; feature_radius_m=0.012)
+        mesh = solid_mesh(NuriGeometry.defeature(scan, [feature.id for feature in scan.features]), 0.01)
+        checked, whole = [face_quadrature(mesh, CadFaceSelector(catalog, [6]); is_untouched=known) for known in (false, true)]
+        @test face_area(whole) ≈ 0.0025 rtol=1e-9
+        @test face_area(checked) ≈ face_area(whole) rtol=1e-3
+    end
+
     @testset "케이스 파일의 faces" begin
         step_path = joinpath(examples, "step", "quarter_tube.step")
         params() = Dict{String, Any}(
