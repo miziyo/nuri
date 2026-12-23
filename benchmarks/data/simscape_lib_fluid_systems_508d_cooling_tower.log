@@ -1,0 +1,38 @@
+row 1 nominal ok 6.8 s ReachedStopTime PS3=979405.267 drift=0
+row 2 m1x0.3 ok 3.6 s ReachedStopTime PS3=470797.185 drift=0.000367
+row 3 m1x0.5 ok 3.7 s ReachedStopTime PS3=705638.625 drift=-4.07e-09
+row 4 m1x2 ok 3.4 s ReachedStopTime PS3=1136963.67 drift=-7.92e-09
+row 5 m1x3 ok 3.9 s ReachedStopTime PS3=1190517.04 drift=0
+row 6 qair_x0.3 ok 3.3 s ReachedStopTime PS3=394426.498 drift=5.82e-11
+row 7 qair_x0.5 ok 3.3 s ReachedStopTime PS3=600550.412 drift=0
+row 8 qair_x2 ok 3.3 s ReachedStopTime PS3=1363199.75 drift=-6.05e-09
+row 9 qair_x3 ok 3.4 s ReachedStopTime PS3=1509884.14 drift=0
+row 10 T1in=313.15 ok 3.3 s ReachedStopTime PS3=1599171.31 drift=0
+row 11 T1in=303.15 ok 3.3 s ReachedStopTime PS3=434406.679 drift=0
+row 12 Tair=300_Tw=290 ok 3.3 s ReachedStopTime PS3=1675261.17 drift=0
+row 13 Tw=303 ok 3.3 s ReachedStopTime PS3=562193.047 drift=0
+row 14 RH=0 ok 3.0 s ReachedStopTime PS3=1932075.39 drift=0
+row 15 RH=0.5 ok 2.9 s ReachedStopTime PS3=979205.205 drift=0
+row 16 RH=0.9 ok 3.0 s ReachedStopTime PS3=258013.283 drift=0
+row 17 reverse_m1<0 ok 3.3 s ReachedStopTime PS3=0 drift=0
+row 18 cross ok 3.3 s ReachedStopTime PS3=977612.111 drift=0
+row 19 capacity_MassFlow ok 3.3 s ReachedStopTime PS3=979721.684 drift=-2.33e-10
+row 20 capacity_CoolingTower ok 3.3 s ReachedStopTime PS3=984226.816 drift=-3.61e-09
+row 21 capacity_CoolingEvaporator ok 3.3 s ReachedStopTime PS3=984226.816 drift=-3.61e-09
+row 22 q_nominal_TL=200 ok 3.3 s ReachedStopTime PS3=998707.367 drift=0
+row 23 T_out_nominal_TL=31 ok 3.3 s ReachedStopTime PS3=722023.118 drift=0
+row 24 air_MassFlow ok 3.1 s ReachedStopTime PS3=979401.064 drift=0
+row 25 air_FanPower ok 3.3 s ReachedStopTime PS3=934776.381 drift=1.26e-08
+row 26 output_power ok 3.3 s ReachedStopTime PS3=979405.267 drift=0
+row 27 full_nominal_condition ok 3.2 s ReachedStopTime PS3=934746.649 drift=6.4e-09
+row 28 RH_ws=0.9 ok 3.3 s ReachedStopTime PS3=927740.26 drift=0
+row 29 basin_off ok 3.0 s ReachedStopTime PS3=978638.254 drift=0
+row 30 T_makeup=25 ok 3.3 s ReachedStopTime PS3=978864.491 drift=0
+row 31 drift_rate=0.002 ok 3.3 s ReachedStopTime PS3=979635.374 drift=0
+row 32 auto_replenish_off_makeup0_600s ok 3.4 s ReachedStopTime PS3=978625.909 drift=-6.61e-05
+row 33 auto_replenish_off_makeup1L_600s ok 3.4 s ReachedStopTime PS3=980549.86 drift=0.00278
+row 34 MA_ports_mair_x1 ok 4.6 s ReachedStopTime PS3=984051.06 drift=5.24e-09
+row 35 MA_ports_mair_x0.5 ok 4.4 s ReachedStopTime PS3=600196.352 drift=8.15e-10
+skipped cond_T1=288_air313_RH0.9: did not finish (step shrank to 1e-18 s at t = 2.25e-4 s; stopped after 30 min)
+skipped cond_T1=303_air313_RH0.9: did not finish in 7 min
+skipped cond_T1=295_air313_RH0.9: did not finish in 7 min
