@@ -10,7 +10,8 @@ function model = simscape_lib_fluid_systems_centrifugal_pump(output_folder, name
 %     면적 0.01) → 다른 저장조 n1. 펌프 포트 면적 0.01 m^2.
 %   토크: C1, C4 (4, 2), C2 (6, 2), C3 (9, 2) N*m.
 % 포트 (PC 탐침에서 확인): IL 펌프 LConn [B], RConn [R C A]. TL 펌프 LConn [A B], RConn [R C].
-%   토크 원천은 힘 원천과 같은 꼴 LConn [구동 쪽], RConn [신호 S, 기준]으로 추정했다. 유량 센서 포트·출력 순서는 추정이다.
+%   토크 원천은 힘 원천과 같은 꼴 LConn [구동 쪽], RConn [신호 S, 기준]이다 (R2026a에서 확인). 유량 센서 (TL)는
+%   에너지 유량 출력이 기본으로 켜져 있어 끈다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 2, 101).
 % 출력: ω [rad/s], θ [rad], ṁ (n0에서 a로) [kg/s], p_b [Pa], (TL) T_b [K].
 
@@ -94,7 +95,7 @@ else
         {[TL 'Utilities/Thermal Liquid Settings (TL)'], water_settings(0.005), {'n0'}, {'R1'}, {}, [], {}, {}}
         {[TL 'Elements/Reservoir (TL)'], {'area', num(0.01)}, {'n0'}, {'L1'}, {}, [], {}, {}}
         {[TL 'Elements/Reservoir (TL)'], {'area', num(0.01)}, {'n1'}, {'L1'}, {}, [], {}, {}}
-        {[TL 'Sensors/Flow Rate Sensor (TL)'], {}, {'n0', 'a'}, {'L1', 'R1'}, {}, 3, {'kg/s'}, {}}
+        {[TL 'Sensors/Flow Rate Sensor (TL)'], {'energy_flow_measure', 'false'}, {'n0', 'a'}, {'L1', 'R1'}, {}, 3, {'kg/s'}, {}}
         {'SimscapeFluids_lib/Thermal Liquid/Pumps & Motors/Centrifugal Pump (TL)', pump, {'a', 'b', 'r', 'g'}, ...
             {'L1', 'L2', 'R1', 'R2'}, {}, [], {}, {}}
         {[TL 'Elements/Flow Resistance (TL)'], resistance, {'b', 'n1'}, {'L1', 'R1'}, {}, [], {}, {}}
