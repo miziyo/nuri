@@ -543,9 +543,15 @@ solved_faces(::InternalOctreeSimulation) = nothing
 value_index_type(::InternalOctreeSimulation) = Int
 read_velocity(simulation::InternalOctreeSimulation, number::Integer, ::Integer) = simulation.u[number]
 
-function patch_lookup(simulation::InternalOctreeSimulation, solved, center)
+# 조각이 있는 칸의 크기, 그다음 절반 크기, 두 배 크기의 순서다. 이웃한 칸의 크기는 두 배까지만 다르다.
+function patch_lookups(simulation::InternalOctreeSimulation, solved, center)
+    level = local_level(simulation.grid, center)
+    finest = length(simulation.grid.grids) - 1
+    return (level_lookup(simulation, near) for near in (level, level + 1, level - 1) if 0 <= near <= finest)
+end
+
+function level_lookup(simulation::InternalOctreeSimulation, level::Integer)
     grid = simulation.grid
-    level = local_level(grid, center)
     levels = level_grid(grid, level)
     velocity_index(cell, d) = get(grid.velocity_numbers, (level, cell, d), 0)
     pressure_index(cell) = get(grid.pressure_numbers, (level, cell), 0)
@@ -555,7 +561,7 @@ function patch_lookup(simulation::InternalOctreeSimulation, solved, center)
                             known, CartesianIndex(Tuple(cell)..., d))
     return (grid=levels, distance=distance,
             has_velocity=(cell, d) -> (f = velocity_index(cell, d); 0 < f <= length(grid.faces) && grid.aperture[f] > 0),
-            has_pressure=cell -> 0 < pressure_index(cell) <= length(grid.cells), velocity_index=velocity_index, pressure_index=pressure_index)
+            has_pressure=cell -> (c = pressure_index(cell); 0 < c <= length(grid.cells) && grid.active_cells[c]), velocity_index=velocity_index, pressure_index=pressure_index)
 end
 
 """
