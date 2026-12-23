@@ -4,18 +4,27 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311j (Constant Power Load·Dynamic Load (Three-Phase)) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311l (Semiconductor Switch Selector) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 215/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (73개).
-- 마지막 묶음 311j: `src/lib_electrical/power_loads_three_phase.jl` (두 블록 같은 식, P·Q를 매개변수 또는 입력으로).
-  전압 측정 d·q 거르기와 전류 식은 311i와 같은 꼴 (가정, 문서의 일정 전력·일정 임피던스 두 영역과 맞음). 기준해는 닫힌 식.
-  같은 PR에서 PC 311g Simscape 기록 (T1 2.2e-10, T2 4.7e-10)을 병합하고 한계를 1e-9로 줄였다. Simscape 블록에는 보호
-  다이오드 "없음" 선택지가 없어 T2는 Foundation 소자 회로로 비교했다 (`protection_diode=false`는 Nuri 확장).
-  다음 작업 번호 311k. 다음 후보: Dynamic Load (단상, DC·AC; DC는 3차 스플라인 계수가 문서에 없음), DC Cable,
-  AC Cable (Three-Phase), Average-Value Chopper·VSC (문서 식 확인), DC-DC Converter (행동 모델, R_out 식 확인 필요).
-  Gate Multiplexer 5종은 벡터 포트라 미룸. 311h, 311i, 311j는 PC Simscape 비교를 맡기면 된다 (311g와 같은 방식).
+- Electrical 217/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (71개).
+- 마지막 묶음 311l: `src/lib_electrical/switch_selector.jl` (고른 기존 부품을 돌려주는 생성 함수, 자기 식 없음).
+  N-Channel IGBT, Thyristor (높은 충실도)는 Nuri에 없어 고를 수 없다 (그 두 블록이 생기면 선택지에 더한다).
+- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성: 잘린·뒤집힌 제어 원천 + R_out + C_out + 보호 다이오드 2).
+  가정: 원천 = V₊ + V₋ − clamp(k (X + c)), 다이오드 꺼짐 컨덕턴스 1e-8 S.
+  주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라 ns 시간 척도에서 rtol 1e-10이면 t = 0에서 실패한다.
+  시험은 시간 척도를 늘리거나 0에서 시작하는 사인 원천을 쓴다.
+- 다음 작업 번호 311m. 남은 블록 대부분은 문서에 식이 없다 (Timer: 555 꼴 글 설명뿐, Fully Differential Op-Amp: 그림뿐,
+  Simplified Generator: 식 없음, DC·AC Cable: 주파수 의존 Dommel 모델, Average-Value Chopper: 표가 깨짐,
+  DC-DC Converter 행동 모델: R_out 식 없음). PC 블랙박스 확인 (계단·직류 시험 → 관계식 정리)이 먼저 필요하다.
+  Battery Single Particle은 PC `local/ssc/battery`에 평문 .ssc가 있다: PC가 자기 말로 사양을 `local\ssc\battery_specs`
+  (gitignore)에 쓰고 메시지로 보내게 한다 (원문 커밋 금지). Gate Multiplexer 5종은 벡터 포트라 미룸.
+  PC (브랜치 `claude/pc-electrical-311h-j`)가 311h·311i·311j Simscape 비교와 Average-Value Chopper·AC-DC 최소 전압 확인 중.
+  결과가 오면 CSV를 병합하고 차이를 고친다.
+- 앞 묶음 311j: `src/lib_electrical/power_loads_three_phase.jl` (두 블록 같은 식, P·Q를 매개변수 또는 입력으로).
+  전압 측정 d·q 거르기와 전류 식은 311i와 같은 꼴 (가정). 같은 PR에서 PC 311g Simscape 기록 (T1 2.2e-10, T2 4.7e-10) 병합,
+  한계 1e-9. Simscape 블록에는 보호 다이오드 "없음" 선택지가 없다 (`protection_diode=false`는 Nuri 확장).
 - 앞 묶음 311i: `src/lib_electrical/ac_dc_converter.jl` (행동 모델, 문서 식 그대로). 상태 [v_dx, v_qx, (P_AC), (V_DC)].
   가정: 최소 교류 전압은 분모 하한, 기생 컨덕턴스는 +, −에서 접지.
 - 앞 묶음 311h: `src/lib_electrical/bidirectional_dc_dc.jl` (비절연형 + 이중 능동 브리지, `MutualInductor` 변압기).
@@ -125,7 +134,7 @@
 |---|---|
 | 전체 블록 | 301 |
 | 끝난 블록 | 193 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311h B1~B3, 311i A1·A2, 311j P1~P3 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311h B1~B3, 311i A1·A2, 311j P1~P3, 311k U1·U2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -251,7 +260,9 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311g Three-Level Converter (Three-Phase) | 1 | PR #122 | 통과 (최대 5.1e-10, T2는 Foundation 소자 회로) |
 | 311h Bidirectional DC-DC Converter | 1 | PR #125 | 대기 |
 | 311i AC-DC Converter (Three-Phase) | 1 | PR #127 | 대기 |
-| 311j Constant Power Load·Dynamic Load (Three-Phase) | 2 | 대기 | 대기 |
+| 311j Constant Power Load·Dynamic Load (Three-Phase) | 2 | PR #131 | 대기 |
+| 311k Push-Pull Output | 1 | PR #134 | 대기 |
+| 311l Semiconductor Switch Selector (Switch) | 1 | 대기 | 해당 없음 (기존 블록을 고름) |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -281,6 +292,7 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - Busbar·Busbar (DC)·Cable and Connectors (311c): 측정 포트, 재료 표, 열, 고장, 배열 포트. 핀 누설 위치는 가정.
 - Buck·Boost·Buck-Boost Converter (311d): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드. 회로 연결은 표준 회로 가정.
 - Converter·Rectifier (Three-Phase) (311f): 합성 3상 포트, 등가 PWM 모델, Averaged Switch, 열 포트, 전하 동특성 다이오드. 게이트 순서는 Simscape로 확인.
+- Push-Pull Output (311k): Quadratic 출력 모델. 원천 뒤집기·다이오드 꺼짐 컨덕턴스 가정.
 - Constant Power Load·Dynamic Load (Three-Phase) (311j): 개방 고장, 합성 3상 포트. 전압 측정 거르기 가정.
 - AC-DC Converter (Three-Phase) (311i): 합성 3상 포트, 주파수-시간 모의. 최소 교류 전압 동작 가정.
 - Bidirectional DC-DC Converter (311h): 절연형 6스위치, 등가 PWM 모델, Averaged Switch, 전하 동특성 다이오드. 회로 가정.
