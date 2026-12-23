@@ -71,7 +71,7 @@ end
     solid_problem_from_params(params; log=DecisionLog(), shape=nothing, origin=nothing) -> SolidProblem
 
 케이스 표:
-- `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상).
+- `[geometry]`: `NuriGeometry.shape_from_table`. `shape`를 주면 그 형상을 쓴다 (defeaturing으로 지운 형상. 고정과 하중을 준 STEP·STL 면에 닿는 특징은 지우지 않은 것이어야 한다).
 - `[material]`: `youngs_modulus` (Pa), `poisson_ratio`, `density` (kg/m³, 선택).
 - `[mesh]`: `element_size` (m 또는 `"auto"`, 기본 `"auto"`), `subdivision_depth` (기본 2).
   최대 응력 근처의 요소를 나누는 설정은 `refined_problem`이 읽는다.
@@ -117,11 +117,13 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     end
 
     faces = face_catalog_reader(case_shape)
+    # 작은 특징을 지운 형상 (`shape`)에서도 고정과 하중을 준 면은 그대로다: 그 면에 닿는 특징은 보호하므로 지우지 않는다.
+    quadrature_on(selector) = selector isa CadFaceSelector ? face_quadrature(mesh, selector; is_untouched=shape !== nothing) : face_quadrature(mesh, selector)
     supports = FixedSupport[]
     for (index, entry) in enumerate(get(params, "fixed", Any[]))
         selector = face_selector_from_table(case_shape, entry, faces)
         record_faces!(log, "fixed.$(index).faces", entry, selector)
-        face = face_quadrature(mesh, selector)
+        face = quadrature_on(selector)
         components = [axis_number(name) for name in get(entry, "components", ["x", "y", "z"])]
         displacement = uses_displacement ? get(entry, "displacement", [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0]
         push!(supports, FixedSupport(face, components, point3(displacement)))
@@ -133,7 +135,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
         end
         selector = face_selector_from_table(case_shape, entry, faces)
         record_faces!(log, "load.$(index).faces", entry, selector)
-        face = face_quadrature(mesh, selector)
+        face = quadrature_on(selector)
         if haskey(entry, "force")
             push!(loads, surface_load_from_force(face, entry["force"]))
         elseif haskey(entry, "traction")

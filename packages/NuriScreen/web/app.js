@@ -27,6 +27,7 @@ class App extends EventTarget {
     this.shape = null;          // shape_mesh의 답
     this.selected = [];         // [{ shape, number }]
     this.case = new CaseFile(this); // 연 케이스 파일. 형상만 열었으면 this.case.data가 null이다.
+    this.featureLabels = [];    // 작은 특징의 이름표 (결과 패널이 정한다)
     this.marks = { colors: new Map(), labels: [] }; // 고정과 하중의 색과 이름표
     this.model = new ModelFile(this); // 연 CAD 모델
     this.diagram = new DiagramFile(this); // 연 1D 케이스. 다른 파일이면 this.diagram.data가 null이다.
@@ -206,10 +207,10 @@ class App extends EventTarget {
 
   showLabels() {
     const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
-    if (this.result.shown) return this.view.setLabels(shows ? this.result.labels : []);
+    if (this.result.shown) return this.view.setLabels(shows ? [...this.result.labels, ...this.featureLabels] : []);
     const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
     // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
-    this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
+    this.view.setLabels(shows ? [...chosen, ...this.featureLabels, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
   }
 
   // ---- 화면 모양 ----
