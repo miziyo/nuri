@@ -120,7 +120,7 @@ function case_system(name)
         connect!(system, ("normal", 1), ("net", 1))
         connect!(system, ("torque", 1), ("net", 2))
     elseif name == "L9"
-        add_component!(network, "body", ThreeAxleVehicleBody(), "h")
+        add_component!(network, "body", ThreeAxleVehicleBody(; initial_incline_rad=0.05, initial_traction_N=5000.0), "h")
         add_component!(network, "force", ControlledForceSource(), "h", "ground")
         add_block!(system, "wind", Constant(3.0))
         add_block!(system, "incline", Constant(0.05))
@@ -238,10 +238,12 @@ function case_equations(name)
             dx[2] = x[3]
             dx[3] = (sum(f) - weight * cos(0.05)) / mass
             dx[4] = x[5]
-            dx[5] = (1.5 * 5000.0 + sum(arms .* f)) / 15000.0
+            dx[5] = ((1.5 + x[2]) * 5000.0 + sum(arms .* f)) / 15000.0    # 바꿈 3: 견인력의 팔은 지금의 무게중심 높이다
             return nothing
         end
-        initial = [0.0, -weight / (3k), 0.0, 0.0, 0.0]
+        # 바꿈 3: 처음 평형은 경사와 처음 견인력을 넣어 푼다 (팔 길이 합이 0이라 상하와 피치가 따로 풀린다).
+        heave = -weight * cos(0.05) / (3k)
+        initial = [0.0, heave, 0.0, (1.5 + heave) * 5000.0 / (k * sum(abs2, arms)), 0.0]
         return initial, rhs_l9!, (x, t) -> vcat(x[1], forces(x) ./ collect(wheels))
     end
     throw(ArgumentError("unknown case $name"))
@@ -256,7 +258,7 @@ function reference_outputs(name, times_s)
     if name == "L8"
         # 운동 마찰 토크 μ_k (N − N_min) r가 일정하다: 두 쪽 모두 등가속도.
         friction = 0.7 * (1000.0 - 10.0) * 0.3
-        axle_acceleration = 400.0 - friction
+        axle_acceleration = (400.0 - friction) / (1.0 + 0.3)    # 바꿈 2: 휠 관성 1과 벨트 관성 0.3의 합
         hub_acceleration = friction / 0.3 / 100.0
         outputs = zeros(5, length(times_s))
         for (k, t) in enumerate(times_s)

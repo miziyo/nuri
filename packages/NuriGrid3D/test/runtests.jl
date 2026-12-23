@@ -4,6 +4,7 @@ using Test
 using NuriGrid3D
 using NuriGeometry
 using NuriCore
+import NuriGrid3D: ImplicitRegion, element_quadrature, surface_measure
 
 @testset "NuriGrid3D" begin
     @testset "옥트리 이웃과 2:1 균형" begin
@@ -180,4 +181,33 @@ using NuriCore
             @test occursin("Volume:", text)
         end
     end
+end
+
+@testset "경계 조건 영역으로 나누는 적분점" begin
+    # 칸 [0, 1]³의 아래 반이 형상이다. 윗면 z = 0.5와 옆면을 영역이 나눈다.
+    region = ImplicitRegion(Box((0.5, 0.5, 0.25), (1.0, 1.0, 0.5)))
+    whole = element_quadrature(region, (0.0, 0.0, 0.0), 1.0)
+    # 경계 전체를 덮는 영역은 적분점을 바꾸지 않는다.
+    covering = ImplicitRegion(Box((0.5, 0.5, 0.5), (3.0, 3.0, 3.0)))
+    covered = element_quadrature(region, (0.0, 0.0, 0.0), 1.0; partitions=[covering])
+    @test covered.surface_points == whole.surface_points
+    @test covered.surface_weights == whole.surface_weights
+    # 영역 경계가 칸을 지나면 영역 안의 넓이가 정확하다: 윗면의 0.3 × 1과 옆면의 두께 5e-10인 띠 (둘레 1.6).
+    part = Box((0.0, 0.5, 0.5), (0.6, 3.0, 1e-9))
+    divided = element_quadrature(region, (0.0, 0.0, 0.0), 1.0; partitions=[ImplicitRegion(part)])
+    chosen = [signed_distance(part, point) <= 1e-12 for point in divided.surface_points]
+    @test sum(divided.surface_weights[chosen]) ≈ 0.3 + 1.6 * 5e-10 atol=1e-12
+    @test surface_measure(divided) ≈ surface_measure(whole) atol=1e-12
+    # 칸 면의 가운데만 덮는 둥근 영역: 면의 꼭짓점은 모두 밖이지만 넓이가 0이 되면 안 된다 (참 넓이 0.283).
+    disk = Cylinder((0.5, 0.5, 0.5), (0.0, 0.0, 1.0), 0.3, 0.2)
+    rounded = element_quadrature(region, (0.0, 0.0, 0.0), 1.0; partitions=[ImplicitRegion(disk)])
+    is_top = [normal[3] > 0.5 for normal in rounded.surface_normals]
+    in_disk = [signed_distance(disk, point) <= 0 for point in rounded.surface_points]
+    @test 0.15 < sum(rounded.surface_weights[is_top .& in_disk]) < 0.35
+    # 조각이 영역의 어느 쪽에 있는지: 안, 밖, 걸침, 경계에 닿음 (걸침으로 본다)
+    side(points) = NuriGrid3D.side_of_points(ImplicitRegion(Box((0.0, 0.0, 0.0), (2.0, 2.0, 2.0))), points, 1e-12)
+    @test side(((0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (0.0, 0.5, 0.0))) == :inside
+    @test side(((1.5, 0.0, 0.0), (2.5, 0.0, 0.0), (1.5, 0.5, 0.0))) == :outside
+    @test side(((0.5, 0.0, 0.0), (1.5, 0.0, 0.0), (0.5, 0.5, 0.0))) == :mixed
+    @test side(((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (0.5, 0.5, 0.0))) == :mixed
 end

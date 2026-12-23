@@ -50,6 +50,16 @@ function q2_shape(xi::Real, eta::Real, zeta::Real, element_size_m::Real)
 end
 
 """
+    q2_values(reference) -> NTuple{27, Float64}
+
+기준 좌표 (ξ, η, ζ)의 형상 함수 값 N. 기울기가 필요 없을 때 쓴다. `q2_shape`와 달리 배열을 만들지 않는다.
+"""
+function q2_values(reference)
+    x, y, z = lagrange_quadratic(reference[1])[1], lagrange_quadratic(reference[2])[1], lagrange_quadratic(reference[3])[1]
+    return ntuple(a -> x[(a - 1) % 3 + 1] * y[((a - 1) ÷ 3) % 3 + 1] * z[(a - 1) ÷ 9 + 1], Val(Q2_NODE_COUNT))
+end
+
+"""
     gauss_legendre(order) -> (points, weights)
 
 [−1, 1]의 가우스–르장드르 적분점 (2점: 3차까지 정확, 3점: 5차까지, 5점: 9차까지 정확).

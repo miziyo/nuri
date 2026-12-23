@@ -87,7 +87,13 @@ export class SketchEditor {
     this.app.select([]); // 고른 면의 색이 스케치를 가리지 않게 한다.
     this.choose(Object.keys(opened.points).length ? 'select' : 'line');
     this.names.replaceChildren(...Object.keys(this.app.model.parameters).map((name) => make('option', { value: name })));
-    const session = (this.session = {});
+    this.opened = opened;
+    this.session = {};
+    // 여는 풀이도 차례에 넣는다. 열자마자 한 고침과 "그리기 끝"이 빈 표를 고치지 않고, 연 스케치를 기다린다.
+    await this.queue(this.showOpened(opened, this.session));
+  }
+
+  async showOpened(opened, session) {
     const solved = await this.solve(opened);
     if (session !== this.session) return;
     if (solved.error && !solved.seen.points[Object.keys(opened.points)[0]]) {
@@ -117,7 +123,7 @@ export class SketchEditor {
   // 그린 표를 주고 닫는다.
   take() {
     this.close();
-    return this.table;
+    return this.opened ?? this.table; // 아직 여는 중이면 연 그대로다.
   }
 
   // 점과 부품이 모두 보이는 크기로 곧게 본다.
@@ -222,6 +228,7 @@ export class SketchEditor {
   }
 
   accept(table, solved) {
+    this.opened = null;
     this.table = table;
     this.seen = solved.seen;
     this.drawn = solved.drawn;

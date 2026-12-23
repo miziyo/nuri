@@ -174,8 +174,19 @@ async function main() {
       await volume(block + boss);
     });
     await step('만든 뒤에 스케치를 다시 열어 고치면 3D가 따라 바뀐다', async () => {
+      // 여는 풀이가 늦어도 스케치를 잃지 않는다. 다 열리기 전에 칸을 적용하고, 다시 열어서 고친다.
+      await page.route('**/api/sketch_solve', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await route.continue();
+      });
+      await row('sketch1').dblclick();
+      await page.waitForFunction(() => window.nuri.sketch.isOpen);
+      assert.equal(await page.evaluate(() => window.nuri.sketch.isEmpty), true);
+      assert.ok(await page.evaluate(() => JSON.stringify(window.nuri.sketch.take())).then((text) => text.includes('60 mm')));
+      await page.evaluate(() => window.nuri.model.choose(null));
       await row('sketch1').dblclick();
       await drawing();
+      await page.unroute('**/api/sketch_solve');
       const value = await page.evaluate(() => window.nuri.sketch.table.rules.findIndex((rule) => rule.value === '60 mm'));
       assert.ok(value >= 0);
       await sketch.locator('.chip').getByText('60', { exact: true }).click();

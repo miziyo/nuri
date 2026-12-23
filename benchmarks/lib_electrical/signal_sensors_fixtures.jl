@@ -123,8 +123,9 @@ function signal_rows(name, times_s)
     elseif name == "S2"
         sensitivity = 0.0125 * 180 / pi
         speed(t) = deg2rad(S2.amplitude_deg_s) * sin(2pi * t)
-        filtered = first_order_lag(speed, S2.bandwidth_Hz, times_s)
-        return [mems_voltage.(speed.(times_s), sensitivity), mems_voltage.(filtered, sensitivity)]
+        # 바꿈 16: 먼저 자르고 그다음 1차 지연을 지난다 (지연의 상태는 출력 전압, 처음 2.5 V).
+        filtered = 2.5 .+ first_order_lag(t -> mems_voltage(speed(t), sensitivity) - 2.5, S2.bandwidth_Hz, times_s)
+        return [mems_voltage.(speed.(times_s), sensitivity), filtered]
     elseif name == "S3"
         sensitivity = 1 / 9.80665
         acceleration(t) = S3.amplitude_m_s2 * cos(2pi * t)

@@ -2,8 +2,9 @@
 
 import { facts, make, short } from '../dom.js';
 import { errorTexts } from '../model.js';
+import { analysisStart } from '../new_analysis.js';
 
-export const TYPE_TEXTS = { sketch: '스케치', import: 'STEP 가져오기', extrude: '돌출', revolve: '회전', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울', remove: '면 지우기' };
+export const TYPE_TEXTS = { sketch: '스케치', import: 'STEP 가져오기', extrude: '돌출', revolve: '회전', loft: '두 스케치 잇기', hole: '구멍', fillet: '둥글기', chamfer: '모따기', shell: '껍질', pattern: '되풀이', mirror: '거울', remove: '면 지우기' };
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 
@@ -22,6 +23,8 @@ export function show(body, app) {
   const model = app.model;
   const state = make('div', { className: 'group state' }), parameters = make('div', { className: 'group' }), features = make('ol', { className: 'list' });
   const onFaces = make('div', { className: 'group' });
+  const start = analysisStart(app), analyses = make('div', { className: 'group' }, make('h3', {}, '해석하기'), start.element);
+  const toAnalyses = button('해석하기', () => analyses.scrollIntoView({ block: 'nearest' }), { title: '이 형상으로 해석을 만들거나 엽니다' }); // 패널이 길어서 바로 내려간다.
   const automatic = make('input', { type: 'checkbox', id: 'builds-itself', checked: true, onchange: () => { model.buildsItself = automatic.checked; if (automatic.checked && model.read?.step.state !== 'current') model.build(); } });
   const name = make('input', { type: 'text', placeholder: '이름 (영문)', className: 'grow', 'aria-label': '새 치수의 이름', required: true, maxLength: 60 });
   const value = make('input', { type: 'text', placeholder: '10 mm', className: 'grow', 'aria-label': '새 치수의 값', required: true });
@@ -47,11 +50,11 @@ export function show(body, app) {
     app.notice('먼저 스케치를 그리십시오. 그린 뒤에 돌출이나 회전을 누릅니다.');
     app.guide.startSketch();
   }
-  body.append(state, make('div', { className: 'row' }, undo, redo),
+  body.append(state, make('div', { className: 'row' }, undo, redo, toAnalyses),
     group('만들기', make('div', { className: 'row' }, button('스케치', () => app.guide.startSketch(), { className: 'main' }), button('돌출', () => makeSolid('extrude')), button('회전', () => makeSolid('revolve'))),
       make('div', { className: 'row tight' }, types, button('작업 더하기', () => model.startFeature(types.value)))),
     group('작업 이력 (위에서 아래로 만듭니다)', question, features, make('div', { className: 'row' }, removeLast)), onFaces, group('치수', parameters, add),
-    make('div', { className: 'row' }, build, make('span', { className: 'row' }, automatic, make('label', { htmlFor: 'builds-itself' }, '고치면 바로 만들기'))));
+    make('div', { className: 'row' }, build, make('span', { className: 'row' }, automatic, make('label', { htmlFor: 'builds-itself' }, '고치면 바로 만들기'))), analyses);
 
   function drawState() {
     const { built, problem, building, read } = model;
@@ -86,6 +89,14 @@ export function show(body, app) {
         button('×', () => model.removeParameter(name), { title: '지우기', 'aria-label': `치수 ${name} 지우기` }));
     }));
     if (!parameters.children.length) parameters.append(make('p', { className: 'weak' }, '아직 치수가 없습니다.'));
+  }
+
+  // 만든 STEP이 지금의 모델일 때만 해석을 만든다.
+  function drawAnalyses() {
+    const { step, is_model: isModel, shapes } = app.shape ?? {};
+    const isReady = Boolean(isModel && shapes.length && model.read?.has_shape && model.read.step.state === 'current' && !model.building && !model.problem);
+    analyses.hidden = toAnalyses.hidden = !isReady;
+    if (isReady) start.show(step);
   }
 
   // ---- 작업 이력 ----
@@ -186,11 +197,13 @@ export function show(body, app) {
     drawState();
     drawFeatures();
     drawActions();
+    drawAnalyses();
     isWaiting = parameters.contains(document.activeElement) && document.activeElement.value !== document.activeElement.defaultValue;
     if (!isWaiting) drawParameters();
   }
 
   parameters.addEventListener('focusout', () => { if (isWaiting) setTimeout(draw); });
+  app.on('shape', drawAnalyses);
   app.on('model', draw);
   app.on('feature', drawFeatures);
   app.on('selection', showActions);

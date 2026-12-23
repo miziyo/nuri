@@ -5,11 +5,11 @@ const EE_DRIVER_KEYS = (input=:input, logic1=:logic1, logic0=:logic0, logic1_V=:
     R_off=:off_resistance_Ohm, rise_time=:rise_time_s, fall_time=:fall_time_s, C_load=:load_capacitance_F)
 
 register_network_component!("gate_driver", GateDriver,
-    (; EE_DRIVER_KEYS..., delay_on=:turn_on_delay_s, delay_off=:turn_off_delay_s);
+    (; EE_DRIVER_KEYS..., delay_on=:turn_on_delay_s, delay_off=:turn_off_delay_s, start_active=:start_active);
     symbol_keywords=(:input, :parameterization))
 register_network_component!("half_bridge_driver", HalfBridgeDriver,
     (; EE_DRIVER_KEYS..., tpLH=:low_side_delay_s, tdLH=:high_side_dead_time_s, tpHL=:high_side_delay_s,
-        tdHL=:low_side_dead_time_s);
+        tdHL=:low_side_dead_time_s, dead_time_after_delay=:dead_time_after_delay);
     symbol_keywords=(:input, :parameterization))
 register_network_component!("current_limiter", CurrentLimiter,
     (; limiter=:limiter, i_lim=:current_limit_A, i_lim_reverse=:reverse_current_limit_A, v_lim=:limit_voltage_V,

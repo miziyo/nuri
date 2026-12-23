@@ -17,5 +17,6 @@ register_network_component!("heatsink", Heatsink,
         h=:heat_transfer_coefficients_W_m2_K, h_forced=:heat_transfer_coefficients_forced_W_m2_K,
         h_eff=:efficiency_coefficients_W_m2_K, eff=:fin_efficiencies_percent, A=:total_area_m2,
         nu=:kinematic_viscosity_m2_s, alpha=:thermal_diffusivity_m2_s, k_fluid=:fluid_conductivity_W_m_K,
-        beta=:expansion_coefficient_1_K, mass=:mass_kg, cp=:specific_heat_J_kg_K, T0=:initial_temperature_K);
+        beta=:expansion_coefficient_1_K, mass=:mass_kg, cp=:specific_heat_J_kg_K, T0=:initial_temperature_K,
+        split_resistance=:split_resistance);
     symbol_keywords=(:parameterization, :convection))

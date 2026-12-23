@@ -134,7 +134,8 @@ function supercapacitor_voltage(name, x, t)
     R = (0.2, 90.0, 1000.0)
     series = 2.0
     parallel = 3.0
-    discharge = 1 / 500
+    # 자가 방전 저항 하나가 직렬 셀 줄 전체의 양단에 있다 (docs/problems/173 8번).
+    discharge = series / 500
     source = name == "S1" ? 2 * sin(2pi * 0.5 * t) : 0.0
     load = name == "S1" ? 0.0 : 1 / 5
     # source = v load + N_p (Σ (v/N_s − V_n)/R_n + (v/N_s)/R_d).
@@ -174,7 +175,7 @@ function diffusion_current(name, v)
     if name == "D1"
         R0 = 100.0
         p2 = p3 = 2 / (2 * 4)
-        theta2 = theta3 = 1 / (2 * 2)
+        theta2 = theta3 = 1 / 2    # θ = 1/v_co (docs/problems/173 9번)
     else
         R0 = 100.0 * 1.05
         p2, theta2, p3, theta3 = 0.1, 0.5, 0.3, 0.2

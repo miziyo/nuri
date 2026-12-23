@@ -71,6 +71,12 @@ export const boundariesOf = (app) => (app.case.solver.startsWith('heat3d_') ? li
 export const isInternalFlow = (app) => app.case.solver === 'flow3d' && app.case.check?.variant === 'internal';
 export const portsOf = (app) => (isInternalFlow(app) ? list(app.case.data?.port) : []);
 
+// 조건이 고른 면 가운데 지금 형상에 없는 것. CAD에서 작업을 지우거나 STEP을 바꾸면 생긴다.
+export function lostFaces(app) {
+  const entries = [...fixedOf(app), ...loadsOf(app), ...boundariesOf(app), ...portsOf(app)].filter((entry) => Array.isArray(entry.faces));
+  return [...new Set(entries.flatMap((entry) => entry.faces.filter((face) => !facesOf(app, { part: entry.part, faces: [face] }).length)))];
+}
+
 // 3D에 보일 색과 이름표.
 export function conditionMarks(app) {
   const colors = new Map(), labels = [];

@@ -181,3 +181,17 @@ include("mesh_region_test.jl")
 include("cad_face_test.jl")
 include("surface_exchange_test.jl")
 include("temperature_check_test.jl")
+
+@testset "온전한 칸의 요소 행렬" begin
+    # 변 h, 전도도 k인 칸: K = k h K₁, M = ρc h³ M₁. 적분점에서 바로 더한 값과 같아야 한다.
+    h, k, rho_c = 0.02, 45.0, 3.6e6
+    stiffness, mass = zeros(8, 8), zeros(8, 8)
+    cube = NuriHeat3D.element_quadrature(Box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)), (0.0, 0.0, 0.0), h)
+    NuriHeat3D.add_volume_matrices!(stiffness, mass, cube, h, k, rho_c)
+    unit_stiffness, unit_mass = NuriHeat3D.unit_cube_matrices()
+    @test stiffness ≈ k * h * unit_stiffness rtol=1e-13
+    @test mass ≈ rho_c * h^3 * unit_mass rtol=1e-13
+    # 해석해: K₁의 대각 1/3, 질량의 합 1
+    @test unit_stiffness[1, 1] ≈ 1 / 3 rtol=1e-13
+    @test sum(unit_mass) ≈ 1 rtol=1e-13
+end

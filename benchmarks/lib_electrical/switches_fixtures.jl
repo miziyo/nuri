@@ -152,6 +152,11 @@ function x1_reference(times_s)
                         branch_Ohm = k == selected ? CLOSED_OHM : 1 / OPEN_S
                     else
                         mode = selector > 0.5 ? 1 : 0
+                        if label == "breaker"
+                            # 차단기는 문턱 아래에서 닫히고, 문턱을 넘으면 전류 영점에서 연다 (docs/problems/173 3번).
+                            # 직류라 영점이 없어 계속 닫혀 있다.
+                            mode = 1
+                        end
                         branch_Ohm = throw_resistances(length(group), mode)[k]
                     end
                     push!(values, divider_voltage(SUPPLY_V, branch_Ohm))
@@ -165,8 +170,9 @@ end
 
 function fuse_blow_time_s()
     closed_current_A = FUSE.supply_V / (FUSE.load_Ohm + CLOSED_OHM)
-    blow_energy_A2s = (FUSE.multiple^2 - 1) * FUSE.rated_A^2 * FUSE.blow_s
-    return blow_energy_A2s / (closed_current_A^2 - FUSE.rated_A^2)
+    # I²t: |i| > I_r이면 ∫ i² dt = k² I_r² t_b에서 끊어진다 (docs/problems/173 4번).
+    blow_energy_A2s = FUSE.multiple^2 * FUSE.rated_A^2 * FUSE.blow_s
+    return blow_energy_A2s / closed_current_A^2
 end
 
 function x2_reference(times_s)
@@ -211,7 +217,8 @@ end
 
 function x3_reference(times_s)
     currents_A = coil_current_A.(times_s)
-    modes = hysteresis_modes(t -> abs(coil_current_A(t)), times_s, RELAY.pull_A, RELAY.drop_A, 0)
+    # 코일 전류의 부호를 본다 (docs/problems/173 5번).
+    modes = hysteresis_modes(t -> coil_current_A(t), times_s, RELAY.pull_A, RELAY.drop_A, 0)
     open_Ohm = 1 / OPEN_S
     normally_open = [divider_voltage(RELAY.contact_V, mode == 1 ? CLOSED_OHM : open_Ohm) for mode in modes]
     normally_closed = [divider_voltage(RELAY.contact_V, mode == 1 ? open_Ohm : CLOSED_OHM) for mode in modes]

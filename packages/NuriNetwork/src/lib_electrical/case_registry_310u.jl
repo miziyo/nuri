@@ -8,7 +8,7 @@ const EE_PROGRAMMABLE_SOURCE_KEYS =
     :frequency_start_s, :frequency_stop_s, :phase_mode, :phase_deg, :phase_rate_deg_s, :phase_step_deg,
     :phase_modulation_deg, :phase_modulation_Hz, :phase_start_s, :phase_stop_s, :dc_mode, :dc_V, :dc_rate_V_s,
     :dc_step_V, :dc_modulation_V, :dc_modulation_Hz, :dc_start_s, :dc_stop_s, :harmonics, :harmonic_orders,
-    :harmonic_ratios, :harmonic_phases_deg, :harmonic_start_s, :harmonic_stop_s)
+    :harmonic_ratios, :harmonic_phases_deg, :harmonic_start_s, :harmonic_stop_s, :ramp_hold, :harmonics_follow_phase)
 const EE_PROGRAMMABLE_THREE_PHASE_KEYS =
     (:magnitude_mode, :line_voltage_rms_V, :magnitude_rate_V_s, :magnitude_step_V, :magnitude_modulation_V,
     :magnitude_modulation_Hz, :magnitude_start_s, :magnitude_stop_s, :frequency_mode, :frequency_Hz,
@@ -17,7 +17,7 @@ const EE_PROGRAMMABLE_THREE_PHASE_KEYS =
     :phase_modulation_deg, :phase_modulation_Hz, :phase_start_s, :phase_stop_s, :impedance,
     :short_circuit_power_VA, :xr_ratio, :resistance_Ohm, :inductance_H, :parasitic_conductance_S, :harmonics,
     :harmonic_orders, :harmonic_ratios, :harmonic_phases_deg, :harmonic_sequences, :harmonic_start_s,
-    :harmonic_stop_s)
+    :harmonic_stop_s, :ramp_hold, :harmonics_follow_phase)
 
 register_network_component!("programmable_voltage_source", ProgrammableVoltageSource,
     NamedTuple{EE_PROGRAMMABLE_SOURCE_KEYS}(EE_PROGRAMMABLE_SOURCE_KEYS);
