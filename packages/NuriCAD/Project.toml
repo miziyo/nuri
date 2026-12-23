@@ -1,0 +1,20 @@
+name = "NuriCAD"
+uuid = "4b923922-50a9-4338-9d0f-95fa2a4433e7"
+version = "0.1.0"
+
+[deps]
+NuriGeometry = "255c0f7d-96fd-4173-8e5c-a9835ca1d654"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
+[sources]
+NuriGeometry = {path = "../NuriGeometry"}
+
+[compat]
+julia = "1.12"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

@@ -1,0 +1,45 @@
+# 135 예제: 원판에 보스를 더하고, 가운데와 볼트 자리를 뚫고, 바깥 모서리를 깎은 플랜지.
+[model]
+name = "flange"
+
+[parameters]
+diameter = "100 mm"
+thickness = "12 mm"
+boss_diameter = "50 mm"
+boss_height = "20 mm"
+bore = "30 mm"
+bolt_radius = "37.5 mm"
+
+[[feature]]
+id = "disk"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "diameter" }
+distance = "thickness"
+
+[[feature]]
+id = "boss"
+type = "extrude"
+face = "disk.end"
+circle = { center = [0, 0], diameter = "boss_diameter" }
+distance = "boss_height"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "boss.end"
+at = [[0, 0]]
+diameter = "bore"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "disk.end"
+diameter = "9 mm"
+at = [["bolt_radius", 0], [0, "bolt_radius"], ["-bolt_radius", 0], [0, "-bolt_radius"]]
+
+[[feature]]
+id = "rim"
+type = "chamfer"
+between = [["disk.side.round", "disk.start"]]
+distance = "2 mm"

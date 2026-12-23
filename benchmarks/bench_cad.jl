@@ -1,0 +1,102 @@
+# 135. CAD 만들기: 부품 5개의 부피를 손 계산과 비교하고, 치수를 100번 바꿔도 면 이름이 맞는 자리에 있는지 본다.
+# 형상 엔진 (OpenCASCADE)은 저장소에 없다. 환경 변수 NURI_CAD_PYTHON이 없으면 돌리지 않고, 돌리지 않았다고 적는다.
+module CadBenchmark
+
+using NuriCAD
+using Printf
+using Random
+using Test
+
+const EXAMPLES = joinpath(dirname(@__DIR__), "examples", "cad")
+
+# L자 단면의 넓이 (안쪽 둥글기 포함) × 폭 − 구멍 2개
+function bracket_volume_mm3(; length, height, width, thickness, bolt, radius)
+    section = length * thickness + (height - thickness) * thickness + (1 - pi / 4) * radius^2
+    return section * width - 2 * pi * bolt^2 / 4 * thickness
+end
+
+# 원판 + 보스 − 가운데 구멍 − 볼트 구멍 4개 − 모따기 고리 (삼각형 c²/2를 무게중심 반지름 R − c/3으로 돌린 것)
+flange_volume_mm3() = pi * 50^2 * 12 + pi * 25^2 * 20 - pi * 15^2 * 32 - 4 * pi * 4.5^2 * 12 - 2^2 / 2 * 2pi * (50 - 2 / 3)
+
+# 블록 − 홈 (30 × 12 사각형과 반원 두 개, 깊이 10) − 구멍
+slotted_block_volume_mm3() = 80 * 40 * 25 - (30 * 12 + pi * 6^2) * 10 - pi * 2.5^2 * 8
+
+# 판 + 갈비 (삼각형 25 × 40 / 2, 두께 6) − 홈 (z = 25 ~ 30, y = 8 이상).
+# 갈비의 홈: 빗변의 높이는 y − 10 = 25 (z − 10) / 40이므로 z = 25 ~ 30에서 넓이는 ∫ 25 (z − 10) / 40 dz
+function ribbed_plate_volume_mm3()
+    rib_in_groove = 25 / 40 * ((30 - 10)^2 - (25 - 10)^2) / 2
+    return 100 * 60 * 10 + 25 * 40 / 2 * 6 - 100 * 2 * 5 - rib_in_groove * 6
+end
+
+# 둥근 상자 = 안쪽 상자 + 여섯 판 + 원기둥 1/4 열두 개 + 구 하나
+function rounded_box_volume_mm3(radius)
+    a, b, c = 50 - 2radius, 40 - 2radius, 30 - 2radius
+    return a * b * c + 2radius * (a * b + b * c + c * a) + pi * radius^2 * (a + b + c) + 4 / 3 * pi * radius^3
+end
+
+function build_example(name, directory, engine)
+    return build_model(joinpath(EXAMPLES, "$(name).toml"); step_path=joinpath(directory, "$(name).step"), engine=engine)
+end
+
+# 이름이 name인 면이 하나이고 그 중심이 center (mm)인지
+function is_face_at(build, name, center)
+    found = filter(face -> face.name == name, build.faces)
+    return length(found) == 1 && all(isapprox.(found[1].center_mm, center; atol=1e-6))
+end
+
+# 치수를 마음대로 고른 브래킷 하나를 만들어, 이름마다 있어야 할 자리에 있는지 본다.
+function random_bracket(number, directory, engine)
+    random = Xoshiro(number)
+    pick(low, high) = low + (high - low) * rand(random)
+    thickness = pick(3, 15)
+    length_mm = pick(70, 200)
+    height = thickness + pick(20, 80)
+    width = pick(40, 120)
+    bolt = pick(3, 11)
+    path = joinpath(directory, "bracket_$(number).toml")
+    cp(joinpath(EXAMPLES, "bracket.toml"), path)
+    for (name, value) in (("length", length_mm), ("height", height), ("width", width), ("thickness", thickness), ("bolt", bolt))
+        set_parameter!(path, name, "$(value) mm")
+    end
+    build = build_model(path; engine=engine)
+    expected = bracket_volume_mm3(length=length_mm, height=height, width=width, thickness=thickness, bolt=bolt, radius=5)
+    names_right = is_face_at(build, "body.side.toe", (length_mm, thickness / 2, width / 2)) &&
+                  is_face_at(build, "body.side.upper", (thickness / 2, height, width / 2)) &&
+                  is_face_at(build, "body.side.back", (0, height / 2, width / 2)) &&
+                  is_face_at(build, "body.side.inner", (thickness, (height + thickness + 5) / 2, width / 2)) &&
+                  is_face_at(build, "bolt.1.wall", (0.65 * length_mm, thickness / 2, width / 3)) &&
+                  is_face_at(build, "bolt.2.wall", (0.65 * length_mm, thickness / 2, 2 * width / 3))
+    face_order = [face.name for face in build.faces]
+    return (volume_error=abs(build.volume_mm3 / expected - 1), names_right=names_right, face_order=face_order)
+end
+
+@testset "135. CAD 만들기" begin
+    if isempty(get(ENV, "NURI_CAD_PYTHON", ""))
+        println("CAD not run: NURI_CAD_PYTHON is not set (docs/cad.md)")
+    else
+        engine = OpenCascade()
+        mktempdir() do directory
+            # 기준: 위의 손 계산. 허용 1e-9 (엔진의 부피 적분은 배정밀도다).
+            parts = [("bracket", bracket_volume_mm3(length=80, height=40, width=50, thickness=8, bolt=9, radius=5)),
+                     ("flange", flange_volume_mm3()),
+                     ("slotted_block", slotted_block_volume_mm3()),
+                     ("ribbed_plate", ribbed_plate_volume_mm3()),
+                     ("rounded_box", rounded_box_volume_mm3(4))]
+            for (name, expected) in parts
+                build = build_example(name, directory, engine)
+                @printf("CAD C1 %s volume_mm3=%.6f relative_error=%.2e faces=%d\n", name, build.volume_mm3,
+                        build.volume_mm3 / expected - 1, length(build.faces))
+                @test build.volume_mm3 ≈ expected rtol = 1e-9
+            end
+            # 치수 100벌. 네 개씩 함께 돌린다 (엔진은 따로 켠 프로그램이다).
+            results = asyncmap(number -> random_bracket(number, directory, engine), 1:100; ntasks=4)
+            orders = length(unique(result.face_order for result in results))
+            @printf("CAD C2 brackets=100 worst_volume_error=%.2e names_right=%d face_orders=%d\n",
+                    maximum(result.volume_error for result in results), count(result.names_right for result in results), orders)
+            @test all(result.names_right for result in results)
+            @test all(result.volume_error <= 1e-9 for result in results)
+        end
+    end
+end
+
+end
