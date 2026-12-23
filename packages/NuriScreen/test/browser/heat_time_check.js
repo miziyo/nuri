@@ -122,6 +122,10 @@ async function main() {
     });
     await step('움직이면 끝까지 가고 멈춘다', async () => {
       await results.getByRole('button', { name: '움직이기' }).click();
+      // 움직이는 동안에도 목록의 값이 이름표의 값과 같다.
+      await page.waitForFunction(() => window.nuri.result.moment > 5);
+      const [shown, listed, isMoving] = await page.evaluate(() => [document.querySelector('.view .label.pin').textContent.split(': ')[1], document.querySelector('.points > li p').textContent, !window.nuri.result.isLastTime]);
+      assert.ok(isMoving && listed.includes(shown), `${shown} / ${listed}`);
       await page.waitForFunction(() => window.nuri.result.isLastTime, null, { timeout: 20000 });
       await results.getByRole('button', { name: '움직이기' }).waitFor();
       await picture('heat-time-last');
@@ -129,6 +133,13 @@ async function main() {
       await results.getByLabel('보는 시각').fill('5');
       await page.locator('.legend').getByText('단면의 온도').waitFor();
       await picture('heat-time-section');
+      // 표면 가까이의 안쪽 점도 그래프에는 안쪽의 온도가 나온다.
+      await results.getByRole('button', { name: '점 1 빼기' }).click();
+      const inner = await page.evaluate(() => { const { view } = window.nuri, box = view.canvas.getBoundingClientRect(), [x, y] = view.project([0.0495, 0, 0]); return [box.left + x, box.top + y]; });
+      await page.mouse.click(...inner);
+      await points.first().waitFor();
+      await results.locator('.curve-names').getByText('점 1').waitFor();
+      assert.ok(await page.evaluate(() => { const [entry] = window.nuri.result.points.list; return entry.isInside && 'temperature' in entry.values && entry.values.temperature_inside.history.length > 1; }));
       // 이름표의 온도는 그 자리의 색과 같은 값이다: 구멍에서 먼 끝이 가장 차다.
       const coldest = await page.evaluate(() => window.nuri.result.labels.find((label) => label.text.startsWith('최소')).point);
       assert.ok(coldest[0] > 0.045, String(coldest));

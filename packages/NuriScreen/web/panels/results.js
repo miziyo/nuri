@@ -238,7 +238,7 @@ export function show(body, app) {
     }, PLAY_MS);
   }
 
-  let showMoment = () => {};
+  let showMoment = () => {}, pointGroup = null; // 누른 점의 값을 보이는 자리
 
   // 시간에 따라 변하는 결과: 시각을 고르는 막대와 온도의 변화.
   function drawTime() {
@@ -249,8 +249,8 @@ export function show(body, app) {
     const toggle = make('button', { type: 'button', onclick: () => { play(!playing); draw(); } }, playing ? '멈추기' : '움직이기');
     const names = { max_temperature: '가장 뜨거운 곳', min_temperature: '가장 찬 곳' };
     const lines = (result.series ?? []).filter(({ name }) => name in names).map(({ name, values, along_values: at }) => [names[name], at, values]);
-    view.points.list.forEach((entry, at) => { const found = Object.values(entry.values).find((value) => value.history); if (found) lines.push([`점 ${at + 1}`, times, found.history]); });
-    showMoment = () => { shown.textContent = timeText(times[view.moment]); slider.value = view.moment; curves.mark(times[view.moment]); };
+    view.points.list.forEach((entry, at) => { const found = entry.values[entry.isInside ? 'temperature_inside' : 'temperature']; if (found?.history) lines.push([`점 ${at + 1}`, times, found.history]); });
+    showMoment = () => { shown.textContent = timeText(times[view.moment]); slider.value = view.moment; curves.mark(times[view.moment]); const old = pointGroup; old?.replaceWith(pointGroup = drawPoints()); };
     curves.show(lines.map(([name, at, values]) => ({ name, unit: '°C', times: at, values: values.map((value) => value - KELVIN) })));
     showMoment();
     return make('div', { className: 'group' }, make('h3', {}, '시간'), make('div', { className: 'row' }, toggle, slider, shown), curves.element);
@@ -301,7 +301,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTime(), drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTime(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);
