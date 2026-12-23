@@ -18,8 +18,12 @@ struct DCDCConverter <: CompositeComponent
     parts::Vector{Tuple{String, Component, Tuple}}
 end
 
-# 3상 브리지 (311f)는 포트 (a, b, c, +, −) 5개, 나머지는 (1+, 1−, 2+, 2−) 4개다.
+# 3상 브리지 (311f)는 포트 (a, b, c, +, −) 5개, 3준위 변환기 (311g)는 (a, b, c, +, 0, −) 6개, 나머지는
+# (1+, 1−, 2+, 2−) 4개다.
 function composite_port_domains(converter::DCDCConverter)
+    if converter.topology === :three_level_converter
+        return ntuple(_ -> Electrical, 6)
+    end
     if converter.topology === :converter_three_phase || converter.topology === :rectifier_three_phase
         return (Electrical, Electrical, Electrical, Electrical, Electrical)
     end
@@ -110,8 +114,8 @@ end
 
 Buck Converter다. 포트 (1+, 1−, 2+, 2−), 1−와 2−는 같은 마디다.
 - `:nonsynchronous`: 스위치 1+ → a, 환류 다이오드 (애노드 1−, 캐소드 a), L a → 2+, C 2+ → 2−. 입력 게이트 1개.
-- `:synchronous`: 위 스위치 S1 1+ → a, 아래 스위치 S2 a → 1−. 입력 (S1, S2) 게이트. `protection_diode`면 두 스위치에
-  역병렬 다이오드를 붙인다.
+- `:synchronous`: 위 스위치 S1 1+ → a, 아래 스위치 S2 a → 1−. 입력 (S1, S2) 게이트.
+`protection_diode`면 모든 스위치에 역병렬 다이오드를 붙인다 (Simscape 단자 측정으로 비동기형에도 있음을 확인).
 스위칭 소자는 `:ideal`·`:mosfet` (G > V_th), `:igbt`, `:gto`, `:thyristor` (켜는 문턱 V_gt)다 (`SwitchingDevice`).
 """
 function BuckConverter(; modeling=:nonsynchronous, protection_diode=true, switching_device=:ideal,
@@ -129,7 +133,7 @@ function BuckConverter(; modeling=:nonsynchronous, protection_diode=true, switch
     inductor, capacitor = converter_filter(settings)
     parts = Tuple{String, Component, Tuple}[]
     if modeling === :nonsynchronous
-        push_converter_switch!(parts, settings, "switch", 1, "a", false)
+        push_converter_switch!(parts, settings, "switch", 1, "a", protection_diode)
         push!(parts, ("diode", settings.diode, (2, "a")))
     elseif modeling === :synchronous
         push_converter_switch!(parts, settings, "switch_1", 1, "a", protection_diode)
@@ -165,7 +169,7 @@ function BoostConverter(; modeling=:nonsynchronous, protection_diode=true, switc
     inductor, capacitor = converter_filter(settings)
     parts = Tuple{String, Component, Tuple}[("inductor", inductor, (1, "a"))]
     if modeling === :nonsynchronous
-        push_converter_switch!(parts, settings, "switch", "a", 2, false)
+        push_converter_switch!(parts, settings, "switch", "a", 2, protection_diode)
         push!(parts, ("diode", settings.diode, ("a", 3)))
     elseif modeling === :synchronous
         push_converter_switch!(parts, settings, "switch_1", "a", 2, protection_diode)
@@ -200,7 +204,7 @@ function BuckBoostConverter(; modeling=:inverting, protection_diode=true, switch
     inductor, capacitor = converter_filter(settings)
     parts = Tuple{String, Component, Tuple}[]
     if modeling === :inverting
-        push_converter_switch!(parts, settings, "switch", 1, "a", false)
+        push_converter_switch!(parts, settings, "switch", 1, "a", protection_diode)
         push!(parts, ("inductor", inductor, ("a", 2)))
         push!(parts, ("diode", settings.diode, (3, "a")))
     elseif modeling === :four_switch
