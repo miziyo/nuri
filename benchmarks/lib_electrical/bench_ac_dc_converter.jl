@@ -15,7 +15,8 @@ const METHODS = (("DOPRI5", () -> DormandPrince(; relative_tolerance=1e-10, abso
 # 기준해 한계: 관측한 최대 오차는 DOPRI5 1.0e-11 (A1), BDF 2.5e-10 (A1)이고 한계는 그 약 2배다. 기준해는 닫힌 식이다
 # (fixture 주석).
 const REFERENCE_LIMITS = Dict("DOPRI5" => 2e-11, "BDF" => 5e-10)
-const SIMSCAPE_LIMIT = 1e-4
+# Simscape (R2026a) 기록 (PC): 관측 최대 2.5e-10 (A1 BDF).
+const SIMSCAPE_LIMIT = 5e-10
 
 function simscape_outputs(name, times_s)
     path = joinpath(@__DIR__, "..", "data", "simscape_lib_electrical_ac_dc_converter_$(name).csv")

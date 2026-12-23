@@ -7,6 +7,8 @@
 #       출력 [v(2+), 1쪽 원천 전류].
 # - B2: 비절연형 승압 (2 → 1). 2쪽 12 V + 0.1 Ω, 1쪽 부하 20 Ω, 같은 게이트. 출력 [v(1+), 2쪽 원천 전류].
 # - B3: 이중 능동 브리지. 1쪽 48 V + 0.1 Ω, 변압기 L₁ = L₂ = 1 mH, k = 0.95, 2쪽 부하 5 Ω, 두 쪽 −를 모두 접지.
+#       변압기 2차는 d → c (Simscape 극성).
+# - B4: B3에 1차 직렬 L = 0.5 mH, R_l = 0.05 Ω을 더한 것.
 #       게이트 1쪽 [G, 반대, 반대, G], 2쪽은 위상을 0.6 rad 늦춘 [G', 반대', 반대', G']. 출력 [v(2+), 1쪽 원천 전류].
 # 기준해는 311f 연결표 엔진에 변압기 (상태 i₁, i₂)를 더한 것이다 (구간 아핀 식 + 행렬 지수 + 다이오드 사건 이분법).
 module ElectricalBidirectionalDCDCFixtures
@@ -18,7 +20,9 @@ using NuriSystem
 export BIDIRECTIONAL_CASE_NAMES, BIDIRECTIONAL_CASES, bidirectional_case_system, bidirectional_reference_outputs,
     bidirectional_relative_error
 
-const BIDIRECTIONAL_CASE_NAMES = ("B1", "B2", "B3")
+const BIDIRECTIONAL_CASE_NAMES = ("B1", "B2", "B3", "B4")
+
+is_bridge(name) = name == "B3" || name == "B4"
 const BIDIRECTIONAL_CASES = Dict(name => (stop_s=3e-3, steps=60) for name in BIDIRECTIONAL_CASE_NAMES)
 
 const FREQUENCY_HZ = 1e4
@@ -28,21 +32,38 @@ const SWITCH = (on_Ohm=1e-3, off_S=1e-5, threshold_V=6.0)
 const FILTER = (L=1e-3, inductor_Ohm=0.05, C=1e-4, esr_Ohm=0.01)
 const TRANSFORMER = (L1=1e-3, L2=1e-3, k=0.95)
 const SOURCE_OHM = 0.1
+# B4의 1차 직렬 L과 R_l.
+const SERIES = (L=0.5e-3, Ohm=0.05)
 
 function bidirectional_block(name)
-    modeling = name == "B3" ? :dual_active_bridge : :nonisolated
+    modeling = is_bridge(name) ? :dual_active_bridge : :nonisolated
+    # 블록 직렬 L은 1차 자기 인덕턴스에 더해지고 M은 그대로다. B3은 블록 L을 0으로 둘 수 없어 (Simscape) L₁의 0.05 mH를
+    # 직렬 L로 옮긴다 (L₁ 0.95 mH, k = 0.95/√0.95 → 1차 합 1 mH, M 0.95 mH로 기준해와 같은 회로).
+    inductance_H = FILTER.L
+    resistance_Ohm = FILTER.inductor_Ohm
+    L1_H = TRANSFORMER.L1
+    coupling = TRANSFORMER.k
+    if name == "B3"
+        inductance_H = 0.05e-3
+        resistance_Ohm = 0.0
+        L1_H = 0.95e-3
+        coupling = TRANSFORMER.k / sqrt(0.95)
+    elseif name == "B4"
+        inductance_H = SERIES.L
+        resistance_Ohm = SERIES.Ohm
+    end
     return BidirectionalDCDCConverter(; modeling, on_resistance_Ohm=SWITCH.on_Ohm, off_conductance_S=SWITCH.off_S,
         threshold_V=SWITCH.threshold_V, diode_forward_voltage_V=DIODE.forward_V, diode_on_resistance_Ohm=DIODE.on_Ohm,
-        diode_off_conductance_S=DIODE.off_S, inductance_H=FILTER.L, inductor_resistance_Ohm=FILTER.inductor_Ohm,
+        diode_off_conductance_S=DIODE.off_S, inductance_H, inductor_resistance_Ohm=resistance_Ohm,
         capacitance_1_F=FILTER.C, capacitor_1_esr_Ohm=FILTER.esr_Ohm, capacitance_2_F=FILTER.C,
-        capacitor_2_esr_Ohm=FILTER.esr_Ohm, L1_H=TRANSFORMER.L1, L2_H=TRANSFORMER.L2, coupling=TRANSFORMER.k)
+        capacitor_2_esr_Ohm=FILTER.esr_Ohm, L1_H, L2_H=TRANSFORMER.L2, coupling)
 end
 
 # 게이트 (진폭, 치우침, 위상 [rad]) 목록. 부품 순서 = 입력 순서.
 function gate_shapes(name)
     forward = (10.0, 7.0, 0.0)
     reverse = (-10.0, 5.0, 0.0)
-    if name == "B3"
+    if is_bridge(name)
         shifted = (10.0, 7.0, -SHIFT_RAD)
         shifted_reverse = (-10.0, 5.0, -SHIFT_RAD)
         return [forward, reverse, reverse, forward, shifted, shifted_reverse, shifted_reverse, shifted]
@@ -129,7 +150,7 @@ function BridgeCircuit(name)
     end
     push!(elements, (:C, FILTER.C, FILTER.esr_Ohm, 1, 0))
     push!(elements, (:C, FILTER.C, FILTER.esr_Ohm, 3, 0))
-    if name == "B3"
+    if is_bridge(name)
         push_switch!(elements, 1, 1, 4)
         push_switch!(elements, 2, 4, 0)
         push_switch!(elements, 3, 1, 5)
@@ -138,9 +159,15 @@ function BridgeCircuit(name)
         push_switch!(elements, 6, 6, 0)
         push_switch!(elements, 7, 3, 7)
         push_switch!(elements, 8, 7, 0)
+        # 2차는 d → c (Simscape 극성, PC 확인). B4는 1차에 직렬 L, R_l을 더한다 (L₁ 합, M은 그대로).
         mutual = TRANSFORMER.k * sqrt(TRANSFORMER.L1 * TRANSFORMER.L2)
-        push!(elements, (:M1, TRANSFORMER.L1, 4, 5, mutual))
-        push!(elements, (:M2, TRANSFORMER.L2, 6, 7))
+        if name == "B4"
+            push!(elements, (:R, SERIES.Ohm, 4, 10))
+            push!(elements, (:M1, TRANSFORMER.L1 + SERIES.L, 10, 5, mutual))
+        else
+            push!(elements, (:M1, TRANSFORMER.L1, 4, 5, mutual))
+        end
+        push!(elements, (:M2, TRANSFORMER.L2, 7, 6))
     else
         push_switch!(elements, 1, 1, 4)
         push_switch!(elements, 2, 4, 0)
@@ -322,7 +349,7 @@ end
 function gate_crossings(name, stop_s)
     omega = 2pi * FREQUENCY_HZ
     base = asin(-0.1)
-    offsets = name == "B3" ? (0.0, -SHIFT_RAD) : (0.0,)
+    offsets = is_bridge(name) ? (0.0, -SHIFT_RAD) : (0.0,)
     times = Float64[]
     for offset in offsets
         for n in -1:ceil(Int, stop_s * FREQUENCY_HZ) + 1
