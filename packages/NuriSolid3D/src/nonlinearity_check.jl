@@ -49,7 +49,7 @@ function linear_kinematics_extremes(solution::SolidSolution)
 end
 
 """
-    assess_geometric_nonlinearity(linear_solution; tolerance=0.01, solver=SkylineLDLT()) -> NonlinearityAssessment
+    assess_geometric_nonlinearity(linear_solution; tolerance=0.01, solver=MultifrontalLDLT()) -> NonlinearityAssessment
 
 선형 해 u_lin은 K₀ u_lin = f를 만족한다. 큰 변형 평형식의 잔차
 
@@ -58,7 +58,7 @@ end
 는 선형 이론이 빠뜨린 힘 (회전에 따른 변형률의 2차 항, 응력 강화)이다. u_lin에서의 접선 강성 K_T로
 뉴턴 반복을 한 번 하면
 
-    Δu = −K_T(u_lin)⁻¹ r,   η = max_n |Δu_n| / max_n |u_lin,n|
+    Δu = −K_T(u_lin)⁻¹ r,   η = max_x |Δu(x)| / max_x |u_lin(x)|   (x는 형상 안의 점)
 
 이고, η를 큰 변형의 영향 추정으로 쓴다. K₀를 쓰지 않는 까닭: 회전한 보에서 2차 항이 만드는 큰 축력을
 K₀는 원래 축 방향으로만 받아서, 가는 보의 영향을 수천 배 부풀린다. K_T는 회전한 축 방향 강성을 가지므로 이 문제가 없다.
@@ -67,20 +67,18 @@ K₀는 원래 축 방향으로만 받아서, 가는 보의 영향을 수천 배
 (선형 해의 하중이 좌굴·뜀 좌굴 하중을 넘음) η와 관계없이 필요하다고 판단하고 경고를 붙인다.
 """
 function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance::Real=0.01,
-                                       solver::AbstractLinearSolver=SkylineLDLT())
+                                       solver::AbstractLinearSolver=MultifrontalLDLT())
     if linear_solution.nonlinear
         throw(ArgumentError("assessment needs a linear solution"))
     end
     problem = linear_solution.problem
     u_linear = linear_solution.u
-    tangent_stiffness, nonlinear_internal_force = assemble_system(problem, u_linear, true)
-    residual = nonlinear_internal_force .- problem.external_force
     tangent_lost_stability = false
     correction = zeros(length(u_linear))
     try
-        factorization = factorize_stiffness(solver, tangent_stiffness)
+        factorization, nonlinear_internal_force = assemble_and_factorize(solver, problem, u_linear, true)
         tangent_lost_stability = negative_pivot_count(factorization) > 0
-        correction = solve_factored(factorization, -residual)
+        correction = solve_factored(factorization, problem.external_force .- nonlinear_internal_force)
     catch exception
         # 특이 행렬은 factorize_stiffness가 ArgumentError로 알린다. 그 밖의 오류는 다시 던진다.
         if exception isa ArgumentError
@@ -90,14 +88,8 @@ function assess_geometric_nonlinearity(linear_solution::SolidSolution; tolerance
         end
     end
 
-    max_linear = 0.0
-    max_correction = 0.0
-    for node in 1:problem.mesh.node_count
-        linear_magnitude = sqrt(u_linear[3 * node - 2]^2 + u_linear[3 * node - 1]^2 + u_linear[3 * node]^2)
-        correction_magnitude = sqrt(correction[3 * node - 2]^2 + correction[3 * node - 1]^2 + correction[3 * node]^2)
-        max_linear = max(max_linear, linear_magnitude)
-        max_correction = max(max_correction, correction_magnitude)
-    end
+    max_linear, _ = largest_physical_displacement(problem, u_linear)
+    max_correction, _ = largest_physical_displacement(problem, correction)
     estimate = max_linear > 0 ? max_correction / max_linear : 0.0
     max_rotation, max_strain = linear_kinematics_extremes(linear_solution)
 

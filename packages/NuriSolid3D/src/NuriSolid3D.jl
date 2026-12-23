@@ -6,18 +6,24 @@ import NuriCore
 using LinearAlgebra
 using SparseArrays
 using NuriGeometry
-import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3
-using NuriGrid3D: Octree, cut_cell_grid
+import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3, dot3
+import NuriGeometry: StepSolid, PlacedSolid, TriangleMesh, move_point
+using NuriGrid3D: Octree, OctreeKey, balance!, leaf_keys
+# 잘린 칸의 정확한 자르기는 열전도와 함께 쓴다.
+import NuriGrid3D
+import NuriGrid3D: ImplicitRegion
 
 export LinearElastic, second_piola_stress, von_mises_stress
 export lagrange_quadratic, q2_shape, gauss_legendre, Q2_NODE_COUNT
-export AbstractLinearSolver, SkylineLDLT, factorize_stiffness, solve_factored, negative_pivot_count
-export SolidMesh, solid_mesh, element_nodes, node_coordinates, reference_to_physical
+export AbstractLinearSolver, SkylineLDLT, MultifrontalLDLT, factorize_stiffness, solve_factored, negative_pivot_count
+export SolidMesh, solid_mesh, refine_elements, element_size, element_nodes, node_coordinates, reference_to_physical
 export ElementQuadrature, element_quadrature, mesh_quadrature
-export FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
+export SurfaceSelector, CadFaceSelector, FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
 export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pressure
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
-export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises
+export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises, largest_von_mises
+export StressRefinement, StressRefinementStep, solve_stress_refined
+export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
@@ -31,11 +37,15 @@ export SolidDefeaturingPlan, plan_solid_defeaturing!
 include("material.jl")
 include("q2_element.jl")
 include("skyline_solver.jl")
+include("multifrontal_solver.jl")
 include("background_mesh.jl")
 include("quadrature.jl")
 include("boundary.jl")
+include("cad_face_quadrature.jl")
 include("mechanics.jl")
+include("stress_exclusion.jl")
 include("static_solve.jl")
+include("stress_refinement.jl")
 include("goals.jl")
 include("field_evaluation.jl")
 include("defeaturing_impact.jl")

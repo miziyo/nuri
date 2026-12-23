@@ -1,0 +1,53 @@
+# 넓은 마루 위어: 왼쪽에서 물이 들어와 둑을 넘고 오른쪽 끝에서 허공으로 떨어진다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/broad_crested_weir.toml
+# 이론 (마찰 없음): 마루 위 전체 수두 H = (q/√g)^(2/3) × 3/2. q = 0.1525 m²/s이면 H = 0.200 m, 위쪽 물 깊이 0.392 m.
+[case]
+name = "broad_crested_weir"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.0, 0.1, 0.5]
+
+[[free_surface.shapes]]
+type = "box"
+center = [0.5, 0.05, 0.195]
+size = [1.0, 0.2, 0.39]
+
+[[geometry.shapes]]   # 둑의 몸통
+type = "box"
+center = [2.1, 0.05, 0.0]
+size = [2.0, 1.0, 0.4]
+
+[[geometry.shapes]]   # 둥근 앞 모서리 아래
+type = "box"
+center = [2.0, 0.05, -0.05]
+size = [2.0, 1.0, 0.3]
+
+[[geometry.shapes]]   # 둥근 앞 모서리
+type = "cylinder"
+center = [1.1, 0.05, 0.1]
+axis = [0.0, 1.0, 0.0]
+radius = 0.1
+length = 1.0
+
+[boundary]            # 위쪽 면은 툴이 자동으로 연다.
+x_min = {type = "liquid_inflow", flow_rate = 0.01525, level = 0.39}
+x_max = "open"
+y_min = "slip"
+y_max = "slip"
+z_min = "slip"
+
+[time]
+end_time = 10.0
+
+[grid]
+cell_size = 0.025
+
+[[report.gauges]]
+name = "upstream"
+point = [0.3, 0.05, 0.0]
+
+[[report.gauges]]
+name = "brink"
+point = [1.98, 0.05, 0.0]

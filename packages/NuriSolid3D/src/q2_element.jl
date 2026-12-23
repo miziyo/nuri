@@ -52,7 +52,7 @@ end
 """
     gauss_legendre(order) -> (points, weights)
 
-[−1, 1]의 가우스–르장드르 적분점 (2점: 3차까지 정확, 3점: 5차까지 정확).
+[−1, 1]의 가우스–르장드르 적분점 (2점: 3차까지 정확, 3점: 5차까지, 5점: 9차까지 정확).
 """
 function gauss_legendre(order::Integer)
     if order == 2
@@ -63,5 +63,12 @@ function gauss_legendre(order::Integer)
         point = sqrt(0.6)
         return (-point, 0.0, point), (5 / 9, 8 / 9, 5 / 9)
     end
-    throw(ArgumentError("Gauss order must be 2 or 3, got $(order)"))
+    if order == 5
+        inner = sqrt(5 - 2 * sqrt(10 / 7)) / 3
+        outer = sqrt(5 + 2 * sqrt(10 / 7)) / 3
+        inner_weight = (322 + 13 * sqrt(70)) / 900
+        outer_weight = (322 - 13 * sqrt(70)) / 900
+        return (-outer, -inner, 0.0, inner, outer), (outer_weight, inner_weight, 128 / 225, inner_weight, outer_weight)
+    end
+    throw(ArgumentError("Gauss order must be 2, 3 or 5, got $(order)"))
 end

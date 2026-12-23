@@ -118,18 +118,22 @@ function initial_heat_octree(shape::Shape, settings::Heat3DMeshSettings)
 end
 
 """
-    boundary_condition_from_table(entry) -> ThermalBoundaryCondition
+    boundary_condition_from_table(entry; faces=nothing) -> ThermalBoundaryCondition
 
 `[[boundary]]` 표 하나. `kind`:
 - `"temperature"`: `temperature` (K).
 - `"heat_flux"`: `flux` (W/m², 몸으로 들어가는 방향이 양).
 - `"convection"`: `h` (W/m²K), `ambient` (K).
 
-`region`은 기본 도형 표 (`type`, `center`, `size` …)이고, 없으면 모든 경계다.
+자리는 둘 가운데 하나로 고른다. 둘 다 없으면 모든 경계다.
+- `region`: 기본 도형 표 (`type`, `center`, `size` …).
+- `faces`: STEP·STL 면의 번호나 이름 목록 (예 `[1, 4]`). 번호는 `nuri.jl faces <파일>`로 본다.
+  인수 `faces`는 면 목록 (`FaceCatalog`)을 돌려주는 함수다.
+
 경계 점은 적힌 순서대로 처음 맞는 조건을 쓴다. 어느 조건에도 맞지 않는 경계는 단열이다.
 """
-function boundary_condition_from_table(entry::AbstractDict)
-    selector = haskey(entry, "region") ? RegionSelector(NuriGeometry.primitive_from_table(entry["region"])) : AllBoundary()
+function boundary_condition_from_table(entry::AbstractDict; faces=nothing)
+    selector = boundary_selector_from_table(entry, faces)
     kind = get(entry, "kind", nothing)
     if kind == "temperature"
         return TemperatureBC(selector, Float64(required_entry(entry, "temperature")))
@@ -139,6 +143,21 @@ function boundary_condition_from_table(entry::AbstractDict)
         return ConvectionBC(selector, Float64(required_entry(entry, "h")), Float64(required_entry(entry, "ambient")))
     end
     throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection"))
+end
+
+function boundary_selector_from_table(entry::AbstractDict, faces)
+    if haskey(entry, "faces")
+        if haskey(entry, "region")
+            throw(ArgumentError("boundary entry can use `faces` or `region`, not both"))
+        end
+        if faces === nothing
+            throw(ArgumentError("`faces` needs a STEP or STL geometry"))
+        end
+        return RegionSelector(FaceRegion(faces(), entry["faces"]); tolerance_cells=0.0)
+    elseif haskey(entry, "region")
+        return RegionSelector(NuriGeometry.primitive_from_table(entry["region"]))
+    end
+    return AllBoundary()
 end
 
 function required_entry(table::AbstractDict, key::AbstractString)
@@ -167,7 +186,18 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
         initial_temperature = Float64(get(required_entry(params, "time"), "initial_temperature", 0.0))
     end
     source = Float64(get(get(params, "source", Dict{String, Any}()), "volumetric", 0.0))
-    conditions = ThermalBoundaryCondition[boundary_condition_from_table(entry) for entry in get(params, "boundary", Any[])]
+    # 면 목록은 `faces`를 쓰는 경계 조건이 있을 때 한 번만 만든다.
+    catalog = nothing
+    faces = () -> catalog === nothing ? (catalog = boundary_faces(shape)) : catalog
+    conditions = ThermalBoundaryCondition[]
+    for (index, entry) in enumerate(get(params, "boundary", Any[]))
+        condition = boundary_condition_from_table(entry; faces=faces)
+        push!(conditions, condition)
+        if haskey(entry, "faces")
+            push!(log, NuriCore.SettingDecision("boundary.$(index).faces", entry["faces"], :user,
+                faces_text(faces(), condition.selector.region.numbers)))
+        end
+    end
     problem = HeatProblem3D(shape; conductivity_W_mK=conductivity, source_W_m3=source,
                             boundary_conditions=conditions, density_heat_capacity_J_m3K=density_heat_capacity,
                             initial_temperature_K=initial_temperature)

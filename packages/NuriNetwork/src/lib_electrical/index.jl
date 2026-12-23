@@ -312,3 +312,82 @@ include("spice_jfet.jl")
 include("case_registry_310q.jl")
 
 export SpiceJFETCore, SpiceJFET, SpiceNJFET, SpicePJFET, spice_jfet_channel_A
+
+# 작업 310r: SPICE NMOS, SPICE PMOS (Level 1, Level 3).
+include("spice_mos.jl")
+include("case_registry_310r.jl")
+
+export SpiceMOSCapacitor, SpiceMOSCore, SpiceMOS, SpiceNMOS, SpicePMOS, spice_mos_channel_A
+
+# 작업 310s: Machine Mechanical Power.
+include("machine_mechanical_power.jl")
+include("case_registry_310s.jl")
+
+export MachineMechanicalPower, machine_mechanical_torque_N_m
+
+# 작업 310t: Variable Gap Capacitor.
+include("variable_gap_capacitor.jl")
+include("case_registry_310t.jl")
+
+export VariableGapCapacitor, variable_gap_capacitance_F, variable_gap_force_N
+
+# 작업 310u: Programmable Voltage Source, Programmable Voltage Source (Three-Phase).
+include("programmable_sources.jl")
+include("case_registry_310u.jl")
+
+export ProgrammableVariation, ProgrammableWaveform, ProgrammableVoltageSource, ProgrammableVoltageSourceThreePhase,
+    programmable_value_rate, programmable_integral
+
+# 작업 310v: Load Flow Source (Swing, 직렬 임피던스 원천).
+include("load_flow_source.jl")
+include("case_registry_310v.jl")
+
+export LoadFlowSource
+
+# 작업 310w: Transmission Line (Three-Phase).
+include("transmission_line_three_phase.jl")
+include("case_registry_310w.jl")
+
+export TransmissionLineThreePhase, transmission_line_sequence_to_physical
+
+# 작업 310x: Passive Harmonic Filter (Three-Phase).
+include("passive_harmonic_filter.jl")
+include("case_registry_310x.jl")
+
+export PassiveHarmonicFilterThreePhase, passive_harmonic_filter_values
+
+# 작업 310y: Wind Turbine (Mechanical).
+include("wind_turbine.jl")
+include("case_registry_310y.jl")
+
+export WindTurbineMechanical, wind_turbine_power_coefficient, wind_turbine_torque_N_m
+
+# 작업 310z: Piezo Stack.
+include("piezo_stack.jl")
+include("case_registry_310z.jl")
+
+export PiezoStack, PiezoStackCore, piezo_stack_coefficients
+
+# 작업 311a: Piezo Bender.
+include("piezo_bender.jl")
+include("case_registry_311a.jl")
+
+export PiezoBender, piezo_bender_material
+
+# 작업 311b: Solenoid.
+include("solenoid.jl")
+include("case_registry_311b.jl")
+
+export Solenoid, solenoid_inductance_constants, solenoid_plunger_force_N
+
+# 작업 311c: Busbar, Busbar (DC), Cable and Connectors.
+include("connectors.jl")
+include("case_registry_311c.jl")
+
+export BusbarThreePhase, BusbarDC, CableAndConnectors, awg_diameter_m, cable_conductor_values
+
+# 작업 311d: Buck Converter, Boost Converter, Buck-Boost Converter.
+include("dc_dc_converters.jl")
+include("case_registry_311d.jl")
+
+export DCDCConverter, BuckConverter, BoostConverter, BuckBoostConverter

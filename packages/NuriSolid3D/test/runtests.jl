@@ -29,13 +29,34 @@ end
         pattern = sprand(N, N, 0.08) + sparse(1.0I, N, N)
         matrix = pattern + transpose(pattern) + N * sparse(1.0I, N, N)
         rhs = collect(range(-1.0, 1.0; length=N))
-        factorization = factorize_stiffness(SkylineLDLT(), matrix)
-        @test solve_factored(factorization, rhs) ≈ Matrix(matrix) \ rhs rtol = 1e-12
-        @test negative_pivot_count(factorization) == 0
         indefinite = matrix - (N + 40) * sparse(1.0I, N, N)
-        factorization = factorize_stiffness(SkylineLDLT(), indefinite)
-        @test negative_pivot_count(factorization) == count(<(0), eigvals(Symmetric(Matrix(indefinite))))
-        @test_throws ArgumentError factorize_stiffness(SkylineLDLT(), spzeros(3, 3))
+        for solver in (SkylineLDLT(), MultifrontalLDLT(leaf_size=10), MultifrontalLDLT())
+            factorization = factorize_stiffness(solver, matrix)
+            @test solve_factored(factorization, rhs) ≈ Matrix(matrix) \ rhs rtol = 1e-12
+            @test negative_pivot_count(factorization) == 0
+            factorization = factorize_stiffness(solver, indefinite)
+            @test negative_pivot_count(factorization) == count(<(0), eigvals(Symmetric(Matrix(indefinite))))
+            @test_throws ArgumentError factorize_stiffness(solver, spzeros(3, 3))
+        end
+    end
+
+    @testset "다중 프런트 분해: 격자 행렬과 떨어진 덩어리" begin
+        # 3차원 7점 라플라스 두 덩어리 (서로 이어지지 않음), 성분 2개씩: 분리 집합, 여러 뿌리, 열 묶음을 모두 지난다.
+        line(n) = spdiagm(0 => fill(2.0, n), 1 => fill(-1.0, n - 1), -1 => fill(-1.0, n - 1))
+        unit(n) = sparse(1.0I, n, n)
+        laplace(a, b, c) = kron(line(a), unit(b), unit(c)) + kron(unit(a), line(b), unit(c)) + kron(unit(a), unit(b), line(c))
+        grid = blockdiag(laplace(9, 8, 7), laplace(6, 5, 4))
+        matrix = kron(grid, sparse([2.0 0.5; 0.5 1.0]))
+        exact = sin.(1:size(matrix, 1))
+        for leaf_size in (1, 20, 96, 10_000)
+            factorization = factorize_stiffness(MultifrontalLDLT(leaf_size=leaf_size), matrix)
+            @test sort(factorization.permutation) == 1:size(matrix, 1)
+            @test solve_factored(factorization, matrix * exact) ≈ exact rtol = 1e-10
+        end
+        shifted = matrix - 1.5 * sparse(1.0I, size(matrix)...)
+        @test negative_pivot_count(factorize_stiffness(MultifrontalLDLT(leaf_size=20), shifted)) ==
+              negative_pivot_count(factorize_stiffness(SkylineLDLT(), shifted))
+        @test_throws ArgumentError MultifrontalLDLT(leaf_size=0)
     end
 
     @testset "배경 격자와 부피 적분" begin
@@ -388,3 +409,7 @@ end
         end
     end
 end
+
+include("cad_face_test.jl")
+include("stress_refinement_test.jl")
+include("solve_cost_test.jl")

@@ -10,6 +10,7 @@
 - `buckling`: 선형 좌굴 해석 결과 (`BucklingResult`). 좌굴 확인을 끄면 `nothing`.
 - `decisions`: 설정 판단 기록 (`NuriCore.DecisionLog`).
 - `defeaturing`: 영향 기준 defeaturing 판단 (`SolidDefeaturingPlan`). 케이스에 목표와 `[defeaturing]`이 없으면 `nothing`.
+- `stress_refinement`: 최대 응력 근처의 요소를 나눈 기록 (`StressRefinement`). 나누지 않았으면 `nothing`.
 """
 struct StaticResult
     solution::SolidSolution
@@ -18,19 +19,20 @@ struct StaticResult
     buckling::Union{Nothing, BucklingResult}
     decisions::NuriCore.DecisionLog
     defeaturing::Union{Nothing, SolidDefeaturingPlan}
+    stress_refinement::Union{Nothing, StressRefinement}
 end
 
 StaticResult(solution, linear_solution, assessment, buckling, decisions) =
-    StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing)
+    StaticResult(solution, linear_solution, assessment, buckling, decisions, nothing, nothing)
 
 const GEOMETRIC_NONLINEARITY_VALUES = ("auto", "off", "on")
 const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
 
 """
     solve_static(problem; geometric_nonlinearity="auto", tolerance=0.01, buckling_check="auto",
-                 solver=SkylineLDLT(), log=DecisionLog()) -> StaticResult
+                 solver=MultifrontalLDLT(), linear_solution=nothing, log=DecisionLog()) -> StaticResult
 
-1. 선형 해 K₀ u = f를 푼다.
+1. 선형 해 K₀ u = f를 푼다. 같은 문제의 선형 해가 이미 있으면 `linear_solution`으로 준다.
 2. `assess_geometric_nonlinearity`로 큰 변형의 영향 η를 추정한다.
 3. 설정값에 따라 큰 변형 해석을 한다:
    - `"auto"`: η > `tolerance`이면 켠다. 고른 값과 이유를 `analysis.geometric_nonlinearity`로 기록한다.
@@ -41,7 +43,8 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
-                      buckling_check="auto", solver::AbstractLinearSolver=SkylineLDLT(),
+                      buckling_check="auto", solver::AbstractLinearSolver=MultifrontalLDLT(),
+                      linear_solution::Union{Nothing, SolidSolution}=nothing,
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))
@@ -49,7 +52,11 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
     if buckling_check ∉ BUCKLING_CHECK_VALUES
         throw(ArgumentError("buckling_check must be one of $(BUCKLING_CHECK_VALUES), got $(repr(buckling_check))"))
     end
-    linear_solution, _ = solve_linear(problem; solver=solver)
+    if linear_solution === nothing
+        linear_solution = solve_linear(problem; solver=solver)[1]
+    elseif linear_solution.problem !== problem || linear_solution.nonlinear
+        throw(ArgumentError("linear_solution must be the linear solution of the same problem"))
+    end
     assessment = assess_geometric_nonlinearity(linear_solution; tolerance=tolerance, solver=solver)
     settings = Dict{String, Any}("geometric_nonlinearity" => geometric_nonlinearity)
     choice = NuriCore.decide_setting!(log, settings, "geometric_nonlinearity";

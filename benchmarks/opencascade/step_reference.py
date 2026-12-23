@@ -151,6 +151,10 @@ def main():
     # examples/heat3d/plate_hole.toml과 같은 판: 100×60×10 mm, 구멍 반지름 8 mm.
     plate = cut(box(-50, -30, -5, 100, 60, 10), cylinder(axes(-20, 5, -10), 8, 20))
     write_step(example_directory + "/plate_hole.step", plate, "MM", False)
+    # examples/solid3d/pressure_tube.toml의 1/4 관: 안 반지름 20 mm, 바깥 반지름 40 mm, 길이 10 mm.
+    tube = cut(cut(cylinder(axes(0, 0, 0), 40, 10), cylinder(axes(0, 0, -10), 20, 30)), box(-50, -50, -10, 100, 50, 30))
+    tube = cut(tube, box(-50, -50, -10, 50, 100, 30))
+    write_step(example_directory + "/quarter_tube.step", tube, "MM", False)
 
 
 main()

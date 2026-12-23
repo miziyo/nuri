@@ -1,0 +1,30 @@
+# 114 예제: 한쪽 끝을 완전히 고정한 계단 모양 STEP 판을 100 MPa로 당긴다. 넓은 부분에 구멍이 있다.
+# 폭이 바뀌는 오목한 모서리는 둥글기가 없어서 이론 응력이 무한대다. 프로그램이 이 자리를 빼고 구멍의 최대 응력을 찾는다.
+# 기준: CalculiX 구멍 최대 von Mises 214.4 MPa (`benchmarks/calculix/solid3d_stepped_plate/`).
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/stepped_plate.step
+# 실행: julia -t auto --project=. bin/nuri.jl run examples/solid3d/stepped_plate_pull.toml (스레드 4개로 약 1분 30초, 메모리 약 3 GB)
+[case]
+name = "stepped_plate_pull"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/step/stepped_plate.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = "auto"
+stress_refinement = "auto"
+singular_distance = "auto"   # 응력이 무한대인 자리에서 이 거리 (m) 안은 최대 응력에서 뺀다
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "x_max"
+pressure = -100e6        # 음수는 당김 (Pa)
+
+[analysis]
+buckling_check = "off"

@@ -1,5 +1,12 @@
-# 평면 면 위의 경계 조건이다: 고정 (벌칙법), 면 힘 (전체 힘, 표면력, 압력), 그리고 체적력 (중력).
+# 면 위의 경계 조건이다: 고정 (벌칙법), 면 힘 (전체 힘, 표면력, 압력), 그리고 체적력 (중력).
 # 배경 격자는 형상 면에 맞지 않으므로, 면 적분점은 평면 위에서 형상 거리로 찾는다.
+
+"""
+    SurfaceSelector
+
+경계 조건을 줄 면을 고르는 방법. `FaceSelector` (좌표축에 수직인 평면) 또는 `CadFaceSelector` (STEP·STL 면 번호).
+"""
+abstract type SurfaceSelector end
 
 """
     FaceSelector(axis, value_m; region=nothing)
@@ -8,7 +15,7 @@
 `region`(BoundingBox)이 있으면 그 상자 안의 점만 쓴다.
 평면 위 점 p가 경계면이려면 p − δeₐ와 p + δeₐ 가운데 하나만 형상 안이어야 한다 (δ = 10⁻⁶ h).
 """
-struct FaceSelector
+struct FaceSelector <: SurfaceSelector
     axis::Int
     value_m::Float64
     region::Union{Nothing, BoundingBox}
@@ -42,14 +49,14 @@ end
     FaceQuadrature
 
 면 적분점. `element_positions`는 `mesh.active_elements`에서의 위치, `weights_m2`는 면적 가중치,
-`normals`는 바깥 법선, `shape_values`는 점마다 N (27), `selector`는 면을 고른 평면이다.
+`normals`는 바깥 법선, `shape_values`는 점마다 N (27), `selector`는 면을 고른 방법이다.
 """
 struct FaceQuadrature
     element_positions::Vector{Int}
     weights_m2::Vector{Float64}
     normals::Vector{Point3}
     shape_values::Vector{Vector{Float64}}
-    selector::FaceSelector
+    selector::SurfaceSelector
 end
 
 face_area(face::FaceQuadrature) = sum(face.weights_m2; init=0.0)
@@ -103,7 +110,7 @@ end
 # 네 꼭짓점과 중심의 판정이 같으면 2×2 가우스, 가장 깊은 단계에서는 중점 하나, 그 밖에는 4개로 나눈다.
 function collect_face_points!(points, context, u0, v0, span, depth)
     mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth = context
-    h = mesh.element_size_m
+    h = element_size(mesh, element)
     side_at(u, v) = face_side(mesh, axis, reference_to_physical(mesh, element, face_reference(axis, tangent_axes, normal_reference, u, v)), nudge_m)
     sides = (side_at(u0, v0), side_at(u0 + span, v0), side_at(u0, v0 + span), side_at(u0 + span, v0 + span),
              side_at(u0 + span / 2, v0 + span / 2))
@@ -150,28 +157,40 @@ w_q = Σ_f w_f ℓ_i(u_f) ℓ_j(v_f). 벌칙 항 N_a N_b (성분마다 4차)를 
 function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::Integer=8, max_depth::Integer=6)
     axis = selector.axis
     tangent_axes = axis == 1 ? (2, 3) : (axis == 2 ? (1, 3) : (1, 2))
-    h = mesh.element_size_m
-    tolerance_m = 1e-9 * h
-    nudge_m = 1e-6 * h
     span = 2 / subdivisions
     fitting_count = length(FITTING_NODES)
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
+    # 평면과 만나는 요소
+    positions = Int[]
     for (position, element) in enumerate(mesh.active_elements)
+        h = element_size(mesh, element)
+        lower = element_lower_corner(mesh, element)[axis]
+        if lower - 1e-9 * h <= selector.value_m <= lower + h + 1e-9 * h
+            push!(positions, position)
+        end
+    end
+    # 경계면 점 찾기 (형상까지의 거리 계산이 대부분)는 요소마다 따로 할 수 있다.
+    points_of = Vector{Vector{Tuple{Float64, Float64, Float64, Int}}}(undef, length(positions))
+    Threads.@threads :greedy for k in eachindex(positions)
+        element = mesh.active_elements[positions[k]]
+        h = element_size(mesh, element)
+        normal_reference = clamp(2 * (selector.value_m - element_lower_corner(mesh, element)[axis]) / h - 1, -1.0, 1.0)
+        context = (mesh, element, axis, tangent_axes, normal_reference, 1e-6 * h, max_depth)
+        points = Tuple{Float64, Float64, Float64, Int}[]
+        for sub_v in 0:(subdivisions - 1), sub_u in 0:(subdivisions - 1)
+            collect_face_points!(points, context, -1 + span * sub_u, -1 + span * sub_v, span, 0)
+        end
+        points_of[k] = points
+    end
+    for (position, points) in zip(positions, points_of)
+        element = mesh.active_elements[position]
+        h = element_size(mesh, element)
+        tolerance_m = 1e-9 * h
         lower = element_lower_corner(mesh, element)[axis]
         upper = lower + h
-        if selector.value_m < lower - tolerance_m || selector.value_m > upper + tolerance_m
-            continue
-        end
         on_lower_face = abs(selector.value_m - lower) <= tolerance_m
         on_upper_face = abs(selector.value_m - upper) <= tolerance_m
         normal_reference = clamp(2 * (selector.value_m - lower) / h - 1, -1.0, 1.0)
-        context = (mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth)
-        points = Tuple{Float64, Float64, Float64, Int}[]
-        for sub_v in 0:(subdivisions - 1)
-            for sub_u in 0:(subdivisions - 1)
-                collect_face_points!(points, context, -1 + span * sub_u, -1 + span * sub_v, span, 0)
-            end
-        end
         for body_side in (-1, 1)
             # 요소 경계의 평면: 형상이 이 요소 쪽에 있을 때만 센다.
             if on_lower_face && body_side < 0
@@ -236,13 +255,16 @@ end
 """
     SurfaceLoad(face, traction_pa)
 
-면에 일정한 표면력 t (Pa)를 준다. 방향은 변형 전 상태로 고정한다 (보존 하중, dead load).
+면에 표면력 t (Pa)를 준다. `traction_pa`는 벡터 하나 (면 전체에 일정) 또는 적분점마다의 벡터 목록이다.
+방향은 변형 전 상태로 고정한다 (보존 하중, dead load).
 `surface_load_from_force`와 `surface_load_from_pressure`로 전체 힘과 압력을 표면력으로 바꾼다.
 """
 struct SurfaceLoad
     face::FaceQuadrature
-    traction_pa::Point3
+    traction_pa::Vector{Point3}
 end
+
+SurfaceLoad(face::FaceQuadrature, traction_pa::Point3) = SurfaceLoad(face, fill(traction_pa, length(face.weights_m2)))
 
 """
     surface_load_from_force(face, force_n) -> SurfaceLoad
@@ -250,17 +272,14 @@ end
 전체 힘 F를 면에 고르게 나눈다: t = F / A.
 """
 function surface_load_from_force(face::FaceQuadrature, force_n)
-    area_m2 = face_area(face)
-    force = point3(force_n)
-    return SurfaceLoad(face, (force[1] / area_m2, force[2] / area_m2, force[3] / area_m2))
+    return SurfaceLoad(face, scale3(point3(force_n), 1 / face_area(face)))
 end
 
 """
     surface_load_from_pressure(face, pressure_pa) -> SurfaceLoad
 
-면을 미는 압력 p > 0: t = −p n. 평면 면이므로 n은 일정하다 (첫 적분점의 법선).
+면을 미는 압력 p > 0: t = −p n. n은 적분점마다의 바깥 법선이다.
 """
 function surface_load_from_pressure(face::FaceQuadrature, pressure_pa::Real)
-    normal = face.normals[1]
-    return SurfaceLoad(face, (-pressure_pa * normal[1], -pressure_pa * normal[2], -pressure_pa * normal[3]))
+    return SurfaceLoad(face, [scale3(normal, -Float64(pressure_pa)) for normal in face.normals])
 end

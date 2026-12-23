@@ -1,0 +1,38 @@
+# 물방울이 물에 떨어진다: 지름 4 mm 물방울이 초속 1.8 m로 깊이 6 mm 물에 닿아 구덩이와 물 왕관을 만든다.
+# 실행: julia -t 4 --project=. bin/nuri.jl run examples/flow3d/drop_splash.toml
+# 크기가 작아서 (Bond 수 < 1000) 툴이 표면 장력을 저절로 켠다. 대칭이라 1/4만 푼다 (물방울 중심이 x = 0, y = 0).
+# 왕관 끝에서 떨어지는 칸보다 작은 물방울은 이 격자로 풀 수 없다.
+[case]
+name = "drop_splash"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.012, 0.012, 0.018]
+
+[[free_surface.shapes]]   # 물
+type = "box"
+center = [0.006, 0.006, 0.0]
+size = [0.1, 0.1, 0.012]
+
+[[free_surface.shapes]]   # 떨어지는 물방울
+type = "sphere"
+center = [0.0, 0.0, 0.0084]
+radius = 0.002
+velocity = [0.0, 0.0, -1.8]
+
+[boundary]
+x_min = "slip"
+x_max = "slip"
+y_min = "slip"
+y_max = "slip"
+
+[time]
+end_time = 0.016   # 그 뒤 구덩이가 바닥에 닿아 물 막이 칸보다 얇아진다
+
+[grid]
+cell_size = 0.00025
+
+[output]
+history = "drop_splash.csv"
+vtk = "drop_splash.vtk"

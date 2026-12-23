@@ -4,12 +4,53 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-22, 310q (SPICE NJFET·PJFET) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-22, 311d (Buck·Boost·Buck-Boost Converter) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 186/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (102개).
-- 마지막 묶음 310q: `src/lib_electrical/spice_jfet.jl` (합성 `SpiceJFET` = rd, rs + 핵심 `SpiceJFETCore`). 310p 틀을
+- Electrical 205/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (83개).
+- 마지막 묶음 311d: `src/lib_electrical/dc_dc_converters.jl` (공통 합성 `DCDCConverter` = `SwitchingDevice` +
+  `PiecewiseLinearDiode` + `Inductor` + `Capacitor` + 선택 RC 스너버). 문서 회로가 그림뿐이라 표준 회로 가정. 다음 작업 번호
+  311e. 다음 후보: 같은 틀로 One-/Two-/Four-Quadrant Chopper, H-Bridge, Bidirectional DC-DC, DC-DC Converter (문서부터 확인).
+  기준해 틀 `dc_dc_converters_fixtures.jl`은 스위치·다이오드가 있는 구간 선형 회로 (게이트 시각 해석해 + 다이오드 사건
+  이분법 + 행렬 지수)에 그대로 쓸 수 있다. 주의: 스위칭 회로는 DOPRI5 최대 걸음을 주기의 1/10로 둔다 (보호 다이오드
+  짧은 사건을 놓침). IGBT는 v > V_f일 때만 켜지므로 t = 0에 i_L = 0이면 게이트만으로 모드를 정할 수 없다.
+- 앞 묶음 311c: `src/lib_electrical/connectors.jl` (Busbar 두 종 = `ElectricalShort` 조립, 측정 포트 없음;
+  `CableAndConnectors` = 접점 R + 도체 R·L + 핀 누설). 기준해 틀 `connectors_fixtures.jl`은 연결표 + 원천 상태 (진동자,
+  상수) + 행렬 지수의 일반 꼴이라 다른 선형 회로 블록에 그대로 쓸 수 있다.
+- 앞 묶음 311b: `src/lib_electrical/solenoid.jl` (`Solenoid`, 상태 Ψ = L i, 행정 x, 질량 있으면 u). 질량이 0이면
+  힘이 축 속도의 함수라 `is_linear = false`와 감쇠 야코비안을 준다. 멈춤 힘 식은 가정.
+- 앞 묶음 311a: `src/lib_electrical/piezo_bender.jl` (`PiezoBender`, Euler-Bernoulli 유한 요소, 상태 q, q̇, v + 포트
+  힘 내부 미지수). 포트를 접지하면 숨은 상태 제약은 공통 dependent_states가 처리한다 (외팔보 시험 통과). 문서 ε 역산
+  식 계수 오타 (4 → 4/3)는 보고서.
+- 앞 묶음 310z: `src/lib_electrical/piezo_stack.jl` (`PiezoStackCore` 집중 모델 α, k, C_S + 조립 `PiezoStack`).
+  Piezo Linear/Rotary Actuator, Piezo Bender는 이 핵심을 재사용할 수 있는지 문서부터 본다. 다음 작업 번호는 310z 다음이라
+  311a부터 쓴다.
+- 앞 묶음 310y: `src/lib_electrical/wind_turbine.jl` (`WindTurbineMechanical`, 포트 R 하나 + 입력 V, β). 관성이 없으면
+  토크가 축 속도의 비선형 함수라 `is_linear = false`와 ∂T/∂ω 야코비안을 준다. 토크 매끄럽게 하기 꼴과 기본 C_p 가운데
+  행은 가정 (보고서).
+- 앞 묶음 310x: `src/lib_electrical/passive_harmonic_filter.jl` (조립 블록 `PassiveHarmonicFilterThreePhase` = 가지마다
+  Resistor·Inductor·Capacitor, 결선 4가지). C형은 문서 식 모순으로 없음. 주의: 떠 있는 중성점·델타 필터는 바깥에 접지
+  경로가 없으면 공통 모드가 안 정해진다 (원천 L 누설 0이면 DOPRI5가 틀린 답, BDF는 t = 0 실패). 시험 원천에 누설 1e-4 S.
+  기준해는 R·L·C 연결표 + 마디 전류 법칙 + 행렬 지수 (fixture의 `netlist`, `circuit`) → 다른 수동 회로 블록에 그대로 쓸 수 있다.
+- 앞 묶음 310w: `src/lib_electrical/transmission_line_three_phase.jl` (조립 블록 `TransmissionLineThreePhase` = 구간마다
+  `CoupledLinesThreePhase` + 끝 마디 `Capacitor` 대지·선간, 구간 사이 마디는 반 용량 합). 주의: 기본 기생 직렬 R 1e-6 Ω은
+  시간 상수가 매우 짧아 DOPRI5로는 못 풀고 BDF만 된다. 임피던스 없는 원천에 바로 이으면 t = 0에 BDF 첫 걸음이 실패하므로
+  원천 직렬 L을 둔다. 고장·두 구간 선택지는 없다.
+- 앞 묶음 310v: `src/lib_electrical/load_flow_source.jl` (`LoadFlowSource` → `ThreePhaseVoltageSource`). Swing (위상 0,
+  임피던스 없음)과 직렬 임피던스 원천만. PV·PQ는 회로망 load-flow 초기화가 생기면 추가.
+- 앞 묶음 310u: `src/lib_electrical/programmable_sources.jl` (`ProgrammableWaveform`을 기존 `WaveformVoltageSource`,
+  `ThreePhaseVoltageSource`에 넣는다). 변화 함수 꼴은 Specialized Power Systems 방식 가정 (보고서). External 입력은 없다.
+- 앞 묶음 310t: `src/lib_electrical/variable_gap_capacitor.jl` (상태 Q, x, 내부 미지수 전류, 힘은 상태의 함수로
+  R → C 흐름). 문서 주소는 uk.mathworks.com/help//simscape/ref/variablegapcapacitor.html만 열렸다. 변위·힘 부호는
+  가정 (보고서), Simscape 비교로 확인할 것.
+- 앞 묶음 310s: `src/lib_electrical/machine_mechanical_power.jl` (`MachineMechanicalPower`, 입력 전력/속도 토크 +
+  관성·감쇠, `ee_stamp_rotor!` 사용). 기본 D_pu가 문서의 SI 기본값과 맞고, H는 반올림 차이 6e-4다.
+- 앞 묶음 310r: `src/lib_electrical/spice_mos.jl` (합성 `SpiceMOS` = rd, rs + 핵심 `SpiceMOSCore`). 채널 전류는
+  `LocalDual` 이중수로 미분한다 (Level 3 식이 길어서). 용량 가지가 고리를 만들기 때문에 "용량으로 이어진 마디 묶음의
+  뿌리 기준 전압"을 상태로, dv/dt를 내부 미지수로 둔다 (`spice_mos_charge_nodes`). 고리가 생기는 다른 블록에도 쓸 수 있다.
+  빠진 것: 내재 게이트 용량 (Meyer, 전하 보존), 매개변수 온도식 (문서 절을 못 읽음).
+- 앞 묶음 310q: `src/lib_electrical/spice_jfet.jl` (합성 `SpiceJFET` = rd, rs + 핵심 `SpiceJFETCore`). 310p 틀을
   그대로 썼다 (채널 전류 + 게이트 접합 2개, 전하 상태 v_gs, v_gd). PJFET 문서는 v_sg로 쓰고 VTO 기본값도 −2 V라
   극성만 바꾼다 (VTO 부호를 뒤집지 않는다). MOS도 P형 문서의 부호 관례부터 확인할 것.
 - 앞 묶음 310p: `src/lib_electrical/spice_bjt.jl` (합성 `SpiceBipolarTransistor` = rc, re + 핵심 `SpiceBipolarCore`).
@@ -22,9 +63,19 @@
   (Six-Phase) 등)도 이 틀로 만들 수 있다.
 
 ### 다음 작업 (추천 순서)
-1. 310r SPICE NMOS·PMOS: 문서 www.mathworks.com/help/sps/ref/spicenmos.html (120k 글자라 WebFetch offset 100000으로
-   뒷부분도 읽는다). Level 1과 Level 3, 겹침 전하 (CGSO, CGDO, CGBO), 벌크 접합 (CBD, CBS 또는 CJ·AD, CJSW 측벽),
-   RSH·NRD 저항, GAMMA·PHI·VTO의 유도 식 (NSUB, TOX). 포트 G, D, S, B. 그다음 310s SPICE NIGBT.
+1. 남은 것 중 문서 식이 분명한 것부터. 확인한 결과: Piezo Linear·Rotary Actuator (등가 회로 그림만, 초기화 식 없음),
+   Generic Linear/Rotary Actuator (PWM 모드 식, V = 0 전류 식 없음), Simplified Induction Motor (토크 식만, 정격 값 대응·
+   P·Q 식 없음)는 식이 모자라 미룸. Generic Linear/Rotary Actuator,
+   Simplified Induction Motor (문서 식 확인부터). 변압기 (Two-Winding Transformer (Three-Phase) 등)는 자기 저항 회로망
+   그림과 pu 기준이 문서에 없어 뒤로 (twowindingtransformerthreephase 문서는 자기 저항 식 R = n₁²/L_m 등만 있다).
+   변환기는 Buck·Boost·Buck-Boost·H-Bridge를 304a 이상 스위치로 조립하는 방향. Constant Power Load (Three-Phase)·Dynamic Load는 한 주기 전압 위상 추정기와
+   전압 시간 상수 식이 문서에 없어 미룸. Environment Parameters는
+   SPICE 블록이 온도·GMIN을 생성 때 상수로 접어 넣기 때문에 회로망 영역 매개변수 (domain_parameters.jl)로 다시 짜야 해서
+   미룸 (공통 파일 변경). Simplified Generator는 문서에 식이 없다 (전원 뒤 임피던스 + 처짐 제어라고만 씀).
+   미룬 것: SPICE NIGBT (Hefner 모델, 문서에 정의 없는 기호 μn, μp, μc, Q, Cmin, Cbcj → Hefner & Diebolt, IEEE TPEL
+   9(5), 1994 함께 봐야 함). N-Channel IGBT (데이터시트 값에서 Is, K를 푸는 식이 문서에서 깨져 읽힘). Gate Multiplexer
+   5종 (벡터 전기 포트 G와 순서가 문서에 없음 → Converter (Three-Phase)와 함께). 310r Meyer·전하 보존 용량
+   (spicenmos 문서 offset 100000 이후).
 2. 변환기 24개: 평균값 Chopper는 전류 부호 대응, Gate Multiplexer는 순서, Average-Value VSC는 식이 문서에 없다
    (확인 필요). Buck·Boost·Buck-Boost·H-Bridge는 304a 이상 스위치로 조립하는 방향.
 3. 변압기 8개 (Two-Winding Transformer (Three-Phase)는 pu 기준이 문서에 없다), 선로 4개.
@@ -48,8 +99,8 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 186 (Electrical) + Battery 13 |
-| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
+| 끝난 블록 | 193 (Electrical) + Battery 13 |
+| Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311d K1~K5 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
 
@@ -157,6 +208,19 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 310o PMSM Four·Five·Six-Phase, PMLSM, PMSM (DQ0), PMSM (Single-Phase) | 6 | 대기 | 대기 |
 | 310p SPICE NPN, SPICE PNP | 2 | 대기 | 대기 |
 | 310q SPICE NJFET, SPICE PJFET | 2 | 대기 | 대기 |
+| 310r SPICE NMOS, SPICE PMOS | 2 | 대기 | 대기 |
+| 310s Machine Mechanical Power | 1 | 대기 | 대기 |
+| 310t Variable Gap Capacitor | 1 | 대기 | 대기 |
+| 310u Programmable Voltage Source, (Three-Phase) | 2 | 대기 | 대기 |
+| 310v Load Flow Source | 1 | 대기 | 대기 |
+| 310w Transmission Line (Three-Phase) | 1 | 대기 | 대기 |
+| 310x Passive Harmonic Filter (Three-Phase) | 1 | 대기 | 대기 |
+| 310y Wind Turbine (Mechanical) | 1 | 대기 | 대기 |
+| 310z Piezo Stack | 1 | 대기 | 대기 |
+| 311a Piezo Bender | 1 | 대기 | 대기 |
+| 311b Solenoid | 1 | 대기 | 대기 |
+| 311c Busbar, Busbar (DC), Cable and Connectors | 3 | 대기 | 대기 |
+| 311d Buck, Boost, Buck-Boost Converter | 3 | 대기 | 대기 |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
@@ -183,6 +247,17 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 - 3상 원천·부하: 고장, 정격 전력 모드의 정상 상태 시작, 직렬 구조 정격 전력.
 - Op-Amp·Comparator: 잡음, Comparator 입력 용량·전파 지연.
 - Average-Value DC-DC Converter: Average value 구현 (LC 동특성).
+- Busbar·Busbar (DC)·Cable and Connectors (311c): 측정 포트, 재료 표, 열, 고장, 배열 포트. 핀 누설 위치는 가정.
+- Buck·Boost·Buck-Boost Converter (311d): Averaged Switch, 전기 게이트 포트, 전하 동특성 다이오드. 회로 연결은 표준 회로 가정.
+- Solenoid (311b): 열 포트. 멈춤 힘 식, 인덕턴스 상수 항 없음은 가정 (보고서).
+- Piezo Bender (311a): 관성 끈 준정적 모델, 에너지 정보. ε 역산 계수와 부호 관례는 보고서.
+- Piezo Stack (310z): 히스테리시스 (문서도 없음). 적층 집중 계수 유도와 데이터시트 용량 = 자유 용량은 가정 (보고서).
+- Wind Turbine (Mechanical) (310y): 추력, case 포트. 토크 매끄럽게 하기 꼴, 기본 C_p 가운데 행은 가정 (보고서).
+- Passive Harmonic Filter (Three-Phase) (310x): C형 고역, 복합 3상 포트. 가지 배치와 가지 전압 V 해석은 가정 (보고서).
+- Transmission Line (Three-Phase) (310w): 고장, 두 구간 모델, 복합 3상 포트. 가운데 마디 대지 용량은 g1 (가정).
+- Load Flow Source (310v): PV·PQ 모선, 임피던스 있는 Swing (load-flow 초기화 필요), Expanded 포트.
+- Programmable Voltage Source (310u): External 입력, 잡음, Expanded 포트. 변화 함수 꼴은 가정 (보고서).
+- SPICE NMOS·PMOS (310r): Meyer·전하 보존 내재 용량, 매개변수 온도식, NSUB·TOX 유도 매개변수, 잡음, 열 포트. 기본값은 SPICE3 값 (보고서).
 - SPICE NJFET·PJFET (310q): 잡음, 열 포트. RD·RS 연결 위치는 SPICE 관례 (보고서).
 - SPICE NPN·PNP (310p): 잡음, 열 포트. 기판 전하 위치, τ_F의 VTF·I_be 해석은 가정 (보고서). pF 용량 기본값은 NuriODE BDF 최소 걸음보다 빠름.
 - 다상·선형·dq0·단상 PMSM (310o): 표 선택지, 철손, 열 포트, 합성 포트. 4상 오프셋, 6상 z 행, DQ0 포트 전류, 단상 정지 위치는 가정 (보고서).

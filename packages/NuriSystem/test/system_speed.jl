@@ -165,10 +165,18 @@ end
 
 @testset "격자 회로망의 조립 시간" begin
     speed_test_grid_assembly_time(2)
-    small_s = minimum(speed_test_grid_assembly_time(50) for repeat in 1:3)
-    large_s = minimum(speed_test_grid_assembly_time(100) for repeat in 1:3)
-    println("격자 회로망 조립 시간 [s] 50×50 = $small_s, 100×100 = $large_s, 비 = $(large_s / small_s)")
-    @test large_s / small_s < 8
+    # CPU 속도가 도중에 바뀌어도 비가 흔들리지 않게, 두 격자를 번갈아 재고 짝마다 구한 비의 중앙값을 쓴다.
+    # 부품 수는 4배다. 조립이 선형이면 비는 약 4, 제곱이면 약 16이다.
+    ratios = Float64[]
+    for repeat in 1:15
+        small_s = speed_test_grid_assembly_time(50)
+        large_s = speed_test_grid_assembly_time(100)
+        push!(ratios, large_s / small_s)
+    end
+    sort!(ratios)
+    median_ratio = ratios[8]
+    println("격자 회로망 조립 시간의 비 (100×100 / 50×50) 중앙값 = $median_ratio, 범위 = $(ratios[1]) ~ $(ratios[end])")
+    @test median_ratio < 8
 end
 
 @testset "실패한 열 부품과 출력 등록의 원자성" begin

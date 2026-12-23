@@ -114,11 +114,15 @@
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
 |---|---|---|---|
 | 외팔보 끝 하중 선형 (ν = 0), 허용 1e-3 (S1) | 해석해 | Timoshenko 보 | 해석해 |
-| 둥근 막대 외팔보, 잘린 요소, 격자 3개, 오차 감소와 최종 ≤ 2e-3 (S2) | 해석해 | Timoshenko 보 (κ = 6/7) | 해석해 |
+| 둥근 막대 외팔보, 잘린 요소, 격자 3개, 모두 ≤ 2e-4 (S2, 작업 112에서 바꿈) | 해석해 | Timoshenko 보 (κ = 6/7) | 해석해 |
 | 큰 처짐 외팔보 elastica PL²/EI = 1, 3, 허용 1e-2 (S3) | 해석해 | Mattiasson 1981 표, 사격법 | 해석해 |
 | 선형 외팔보 ν = 0.3 (S4), 큰 처짐 외팔보 PL²/EI = 2 (S5), 양끝 고정 보 막 효과 (S6), 허용 5e-3 | 상용·공개 코드 | CalculiX 2.24 C3D20 | 클라우드에서 실행함 |
 | 큰 변형 자동 판단 함정 8경우: 판단이 모두 맞음, 추정/참값 비 [0.3, 3] (S7) | 자체 기준 | 작업 103 | 큰 변형 해와 선형 해의 실제 차이 |
 | 좌굴 하중을 넘은 완전한 기둥 (1.5 P_cr 켬, 0.3 P_cr 끔) (S8) | 해석해 | Euler 좌굴 하중 | 해석해 |
+| 구멍 뚫린 STEP 판 당기기: 모서리 변위 1e-3 안, 최대 von Mises 6 % 안 (요소 5 mm), 3 % 안 (2 mm) (S9, 작업 112) | 상용·공개 코드 | CalculiX 2.24 C3D10 (`benchmarks/calculix/solid3d_plate_hole/`) | 클라우드에서 실행함, 두 격자 차이 0.05 % |
+| 같은 판, 최대 응력 근처의 요소를 자동으로 나누기: 시작 요소 8 mm와 5 mm, 최대 von Mises 3 % 안, 모서리 변위 2e-3 안, 자유도 6.5만 미만 (S10, 작업 113) | 상용·공개 코드 | S9와 같은 기준값 | 클라우드에서 실행함 |
+| 한쪽을 완전히 고정한 계단 모양 STEP 판: 응력이 무한대인 오목한 모서리를 빼고 구멍의 최대 von Mises 3 % 안, 모서리 변위 1 % 안, 시작 요소 6 mm와 5 mm (S11, 작업 114) | 상용·공개 코드 | CalculiX 2.24 C3D10 (`benchmarks/calculix/solid3d_stepped_plate/`) | 클라우드에서 실행함, 두 격자 차이 0.3 % |
+| 두꺼운 관 (STEP): 안쪽 압력 변위 0.3 % 안, 안쪽 벽 고정·바깥 압력 1 % 안 (작업 111, 단위 시험 `cad_face_test.jl`) | 해석해 | Lamé 해 (평면 변형률) | 해석해 |
 
 ## 3D 열전도 (작업 102, 2026-12-17)
 
@@ -142,6 +146,16 @@
 | 구 Re 100: C_D 차이 ≤ 3% (`long_flow3d_sphere.jl`) | 코드 간 비교 + 문헌 | OpenFOAM 2412 snappyHexMesh 같은 영역 (`benchmarks/openfoam/sphere.sh`); Johnson·Patel (1999) C_D = 1.087 (출력만) | 2026-12-17 |
 | DFG 3D-1Z (Re 20): c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175] Pa (`long_flow3d_dfg.jl`) | 표준 | Schäfer·Turek (1996) 표 7; Bayraktar·Mierka·Turek (2012) c_D = 6.18533, Δp = 0.17121 | 2026-12-17 (Hron 강의 자료의 표 7 사본) |
 
+## 3D 내부 유동 (작업 115, 2026-12-22)
+
+`benchmarks/bench_flow3d_internal.jl`.
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| STEP 원형 관 (Re 5, 지름에 칸 8, 12.3, 16개): 압력 강하 3 % 안, 칸을 줄이면 오차 감소, 가장 가는 격자 1 % 안 (I1) | 해석해 | Hagen-Poiseuille, Δp = 32 μ U L/D² | 해석해 |
+| 기울어진 STEP 관 (Re 2): 압력 기울기 3 % 안 (I2) | 해석해 | I1과 같음 | 해석해 |
+| 갈라진 STEP 관 (Re 100, 두 출구 압력 같음): 압력 강하와 가지 유량 비율 3 % 안, 유량 합 1e-5 안 (I3) | 코드 간 비교 | OpenFOAM 2412 icoFoam (`benchmarks/openfoam/tee.sh`) | 2026-12-22 클라우드에서 계산 (칸 0.5 mm와 0.33 mm) |
+
 ## 3D 자유 수면 (작업 108, 2026-12-22)
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
@@ -149,6 +163,10 @@
 | 닫힌 수조의 작은 정상파, 물 깊이 0.5·0.33 m, 칸 1/16, 1/32, 1/64: 가장 가는 격자 주기 오차 ≤ 1%, 세 주기 뒤 진폭 5% 안 (`bench_flow3d_free_surface.jl`) | 해석해 | 두 유체 선형 파동 (Lamb, Hydrodynamics) | 해석해 |
 | 물기둥 붕괴 (a = 0.146 m, 칸 a/16, a/32), t ≤ 0.25 s: 앞끝 ≤ 수조 길이의 3%, 남은 높이 ≤ 처음 높이의 3% (`long_flow3d_free_surface.jl column`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자 (`benchmarks/openfoam/dambreak3d.sh`) | 2026-12-22 클라우드에서 계산 |
 | 상자 장애물 3D 댐 붕괴 (MARIN 수조, 칸 3.22/128 m), t ≤ 1.2 s: 수위 제곱 평균 오차 ≤ 처음 깊이의 5%, P1 충격량 10% 안 (`long_flow3d_free_surface.jl obstacle`) | 코드 간 비교 | OpenFOAM 2412 interFoam, 같은 격자, 두 코드 모두 미끄럼 벽 (이유: 보고서 108). 형상은 Kleefsman 외 (2005) | 2026-12-22. 실험 원자료 파일은 링크가 끊겨 비교하지 못했다 |
+| 앞이 둥근 넓은 마루 위어 (H = 0.2 m, 칸 H/8, H/16): 유량 계수 C = 1과 5% 안, 마루 끝 깊이/임계 깊이 0.715와 5% 안, 물 부피 수지 1e-6 (`long_flow3d_free_surface.jl weir`, 작업 108b) | 이론 + 문헌 | 임계 흐름 이론 q = √g (2H/3)^1.5 (마찰 없음); 끝 깊이 비 0.715는 Rouse의 실험값 | 2026-12-22 ([NPTEL 강의 자료](https://archive.nptel.ac.in/content/storage2/courses/105106114/pdfs/Unit10/10_2.pdf)에서 확인. 같은 자료에 2차원 흐름은 0.705라고 적혀 있다) |
+| 뜬 공의 상하 자유 감쇠 (지름 0.3 m, 7.056 kg, 물 깊이 0.9 m, 처음 높이 0.03 m, 칸 D/16, D/24): 주기 5% 안, 첫 골과 첫 마루가 처음 높이의 5% 안, 물 부피 변화 1e-6 (`long_flow3d_free_surface.jl heave`, 작업 108c) | 이론 (경계 요소 코드) | 선형 퍼텐셜 이론의 Cummins 식, 계수는 Capytaine (`benchmarks/capytaine/heave_decay_reference.py`). 주기는 Kramer 외 2021 표 A2의 LPF0 (ω 8.30 rad/s)와도 비교 | 2026-12-22 ([Kramer 외 2021](https://www.mdpi.com/1996-1073/14/2/269)에서 조건과 계수 확인) |
+| 떨리는 물방울 (반지름 2 mm, 칸 R/8, R/12)과 중력 없는 잔물결 (길이 20 mm, 칸 L/16, L/32): 주기 5% 안, 물 부피 변화 1e-6 (`long_flow3d_free_surface.jl capillary`, 작업 108d) | 이론 | 물방울은 Lamb의 2차 진동, 잔물결은 ω² = σk³ tanh(kd)/ρ | 2026-12-22 |
+| 규칙파 수조 (깊이 0.5 m, 높이 0.04 m, 주기 1.2 s와 2.0 s): 파도 높이와 파장 5% 안, 반사율 10% 안, 물 부피 수지 1e-6 (`long_flow3d_free_surface.jl waves`, 작업 108e) | 이론 | Stokes 2차 파, 분산식 ω² = g k tanh(kd) | 2026-12-22 |
 
 ## 3D 선형 좌굴 (작업 105, 2026-12-17)
 
