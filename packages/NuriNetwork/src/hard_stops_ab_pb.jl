@@ -141,6 +141,7 @@ function component_guards(component::ABPBHardStop)
     return 1
 end
 
+crosses_from_rest(::ABPBHardStop) = true
 guard_directions(component::ABPBHardStop) = ntuple(i -> 1, component_guards(component))
 
 # 0은 자유 구간이다. 매끄러운 모델에서 1·2는 전이 구간, 3·4는 전이 폭 바깥이다.

@@ -173,6 +173,8 @@ function component_guards(component::MechanicalHardStop)
     return 2
 end
 
+crosses_from_rest(::MechanicalHardStop) = true
+
 function guard_directions(component::MechanicalHardStop)
     if component.model == :smooth
         return (1, 1, 1)

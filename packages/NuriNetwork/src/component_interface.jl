@@ -212,11 +212,12 @@ guard_directions(::Component) = ()
 """
     crosses_from_rest(component)
 
-방향이 있는 감시 함수가 정확히 0에 머물다가 커질 때 교차로 볼지 반환한다. 기본값은 true다.
-위치 감시 함수 (예: 행정 끝에서 쉬는 물체)는 힘이 걸려도 사건 순간의 모드 정리에서 아직 0이라 이 교차가 필요하다.
-전압과 전류가 바로 정하는 감시 함수 (예: 이상 다이오드)는 모드 정리가 이미 맞추므로 false로 둔다.
+방향이 있는 감시 함수가 정확히 0에 머물다가 커질 때 교차로 볼지 반환한다. 기본값은 false다.
+위치 정지면 부품 (Hard Stop, 틈새 기어)은 true다. 행정 끝에서 쉬는 물체는 힘이 걸린 순간의 모드 정리에서
+위치가 아직 정확히 0이라 이 교차가 필요하다.
+전류와 전압, 미끄럼 속도의 감시 함수에는 쓰지 않는다. 모드 정리가 이미 맞추며, 클러치에서는 사건이 끝없이 생긴다.
 """
-crosses_from_rest(::Component) = true
+crosses_from_rest(::Component) = false
 
 """
     initial_mode(component)
