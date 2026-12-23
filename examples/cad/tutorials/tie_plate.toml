@@ -1,0 +1,94 @@
+# 튜토리얼 도면: Too Tall Toby, Tie Plate (PPP0108). 정답 질량 3387.06 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/tie_plate.toml
+
+[model]
+name = "tie_plate"
+
+[parameters]
+thick = "16 mm"
+top = "35 mm"
+
+[[feature]]
+id = "wide"
+type = "extrude"
+plane = "xy"
+offset = "top - thick"
+rectangle = { corner = ["-94 mm", "-62 mm"], size = ["188 mm", "124 mm"] }
+distance = "thick"
+
+[[feature]]
+id = "tall"
+type = "extrude"
+plane = "xy"
+offset = "top - thick"
+rectangle = { corner = ["-61 mm", "-81 mm"], size = ["122 mm", "162 mm"] }
+distance = "thick"
+
+[[feature]]
+id = "ear"
+type = "extrude"
+plane = "xy"
+offset = "top - thick"
+circle = { center = ["61 mm", "62 mm"], diameter = "66 mm" }
+distance = "thick"
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "ear.end"
+at = [["61 mm", "62 mm"]]
+diameter = "29 mm"
+
+[[feature]]
+id = "ears_x"
+type = "mirror"
+features = ["ear", "bolt"]
+plane = "yz"
+
+[[feature]]
+id = "ears_y"
+type = "mirror"
+features = ["ear", "bolt", "ears_x"]
+plane = "xz"
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "top - thick"
+circle = { center = [0, 0], diameter = "84 mm" }
+distance = "thick"
+
+[[feature]]
+id = "tab"
+type = "extrude"
+plane = "xz"
+direction = "both"
+rectangle = { corner = ["85 mm", 0], size = ["40 mm", "30 mm"] }
+distance = "20 mm"
+
+[[feature]]
+id = "rib"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "8 mm"
+lines = [
+  { id = "slope", to = ["85 mm", 0] },
+  { id = "end", to = ["85 mm", "top - thick"] },
+  { id = "top", to = ["45 mm", "top - thick"] },
+]
+
+[[feature]]
+id = "pin"
+type = "hole"
+face = "tab.start"
+at = [["111 mm", "14 mm"]]
+diameter = "11 mm"
+
+[[feature]]
+id = "other"
+type = "mirror"
+features = ["tab", "rib", "pin"]
+plane = "yz"

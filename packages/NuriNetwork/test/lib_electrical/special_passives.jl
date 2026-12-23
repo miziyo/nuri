@@ -29,15 +29,14 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "special_passives_fixture
         @test Supercapacitor(; self_discharge_resistance_Ohm=100).discharge_conductance_S == 0.01
         @test_throws ArgumentError Supercapacitor(; resistances_Ohm=[1, 2])
         resistor = DiffusionResistor(; resistance_Ohm=10)
-        # 단순 매개변수화: p = v_co/(2 v_crit) = 0.25, θ = 1/(2 v_co) = 0.25.
-        # 낮은 전압 R ≈ R₀ (1 + p₂ θ₂² v²/2 + p₃ |θ₃ v|³/3).
+        # 단순 매개변수화: p = v_co/(2 v_crit) = 0.25, θ = 1/v_co = 0.5 (Simscape, docs/problems/173 9번).
+        # 낮은 전압 R ≈ R₀ (1 + p₂ θ₂² v²/2 + p₃ |θ₃ v|³/3). 다음 차수 항이 상대 2e-11이라 rtol 1e-10이다.
         @test diffusion_resistance_Ohm(resistor, 0.0) == 10
         @test isapprox(diffusion_resistance_Ohm(resistor, 0.01),
-            10 * (1 + 0.25 * 0.25^2 * 0.01^2 / 2 + 0.25 * (0.25 * 0.01)^3 / 3); rtol=1e-11)
-        # 높은 전압 기울기 dR/dv ≈ R₀ (p₂ θ₂ + p₃ θ₃) = R₀/(2 v_crit). 문서 글은 R₀/v_crit라고 하지만 문서의 p, θ 식과
-        # 맞지 않는다 (보고서 307a). 식을 따른다.
+            10 * (1 + 0.25 * 0.5^2 * 0.01^2 / 2 + 0.25 * (0.5 * 0.01)^3 / 3); rtol=1e-10)
+        # 높은 전압 기울기 dR/dv ≈ R₀ (p₂ θ₂ + p₃ θ₃) = R₀/v_crit (문서 글과 같다).
         slope = (diffusion_resistance_Ohm(resistor, 1001.0) - diffusion_resistance_Ohm(resistor, 1000.0))
-        @test isapprox(slope, 10 / (2 * 4); rtol=1e-3)
+        @test isapprox(slope, 10 / 4; rtol=1e-3)
         @test DiffusionResistor(; tolerance_application=:min).resistance_Ohm ≈ 0.95
         @test_throws ArgumentError DiffusionResistor(; corner_voltage_V=5)
     end

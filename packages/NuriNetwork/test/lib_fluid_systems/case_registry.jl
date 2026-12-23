@@ -31,7 +31,18 @@ const FLUID_CASE_KINDS = Dict(
     "receiver_accumulator_2p" => ReceiverAccumulator2P,
     "fixed_displacement_pump_2p" => FixedDisplacementPump2P,
     "variable_displacement_pump_2p" => VariableDisplacementPump2P, "centrifugal_pump_2p" => CentrifugalPump2P,
-    "three_zone_pipe_2p" => ThreeZonePipe2P)
+    "three_zone_pipe_2p" => ThreeZonePipe2P,
+    "hydraulic_fixed_displacement_pump" => HydraulicFixedDisplacementPump,
+    "hydraulic_fixed_displacement_motor" => HydraulicFixedDisplacementMotor,
+    "hydraulic_variable_displacement_pump" => HydraulicVariableDisplacementPump,
+    "hydraulic_variable_displacement_motor" => HydraulicVariableDisplacementMotor,
+    "hydraulic_pressure_compensated_pump" => HydraulicPressureCompensatedPump,
+    "hydraulic_centrifugal_pump" => HydraulicCentrifugalPump, "hydraulic_jet_pump" => HydraulicJetPump,
+    "hydraulic_swash_plate" => HydraulicSwashPlate, "hydraulic_porting_plate_orifice" => HydraulicPortingPlateOrifice,
+    "hydraulic_angle_sensor" => HydraulicAngleSensor,
+    "hydraulic_cylinder_cushion" => HydraulicCylinderCushion, "hydraulic_cylinder_friction" => HydraulicCylinderFriction,
+    "hydraulic_rotating_cylinder_force" => HydraulicRotatingCylinderForce, "hydraulic_reservoir" => HydraulicReservoir,
+    "hydraulic_rotating_pipe" => HydraulicRotatingPipe)
 
 # 생성 함수로 회로망 묶음을 만드는 부품 (축압기, 작동기)은 같은 키워드의 API 결과와 비교한다.
 const FLUID_CASE_BUILDERS = ("gas_charged_accumulator_il", "spring_loaded_accumulator_il", "single_acting_actuator_il",
@@ -39,7 +50,13 @@ const FLUID_CASE_BUILDERS = ("gas_charged_accumulator_il", "spring_loaded_accumu
     "single_acting_actuator_tl", "double_acting_actuator_tl", "single_acting_actuator_g", "double_acting_actuator_g",
     "single_acting_actuator_ma", "double_acting_actuator_ma", "double_acting_actuator_g_il",
     "double_acting_actuator_tl_g", "rotating_single_acting_actuator_il", "single_acting_actuator_il_pb",
-    "double_acting_actuator_il_pb")
+    "double_acting_actuator_il_pb", "hydraulic_single_acting_cylinder", "hydraulic_double_acting_cylinder",
+    "hydraulic_single_acting_rotary_actuator", "hydraulic_double_acting_rotary_actuator", "hydraulic_gas_actuator",
+    "hydraulic_single_acting_simple_cylinder", "hydraulic_double_acting_simple_cylinder",
+    "hydraulic_gas_charged_accumulator", "hydraulic_spring_loaded_accumulator", "hydraulic_resistive_pipe_lp",
+    "hydraulic_resistive_pipe_lp_variable_elevation", "hydraulic_pipe_lp", "hydraulic_pipe_lp_variable_elevation",
+    "hydraulic_pipeline", "hydraulic_segmented_pipe_lp", "hydraulic_segmented_pipeline", "hydraulic_constant_head_tank",
+    "hydraulic_tank", "hydraulic_partially_filled_vertical_pipe_lp")
 
 const FLUID_CASE_COMPONENTS = """
     [[block.component]]
@@ -165,6 +182,18 @@ end
         tank = from_case(Dict("type" => "tank_g_tl", "inlet_heights_m" => [0.1, 0.2], "inlet_areas_m2" => [0.01, 0.02],
             "initial_liquid_temperature_K" => 300))
         @test fluid_case_same(tank, TankGTL(; inlet_heights_m=[0.1, 0.2], inlet_areas_m2=[0.01, 0.02], initial_liquid_temperature_K=300))
+        segmented = from_case(Dict("type" => "hydraulic_segmented_pipeline", "segments" => 3, "wall_type" => "compliant",
+            "initial_pressure_Pa" => [1e5, 2e5, 1e5]))
+        @test fluid_case_same(segmented, HydraulicSegmentedPipeline(; segments=3, wall_type=:compliant,
+            initial_pressure_Pa=[1e5, 2e5, 1e5]))
+        level = from_case(Dict("type" => "hydraulic_tank", "level_spec" => "table", "volume_table_m3" => [0, 1, 2],
+            "level_table_m" => [0, 0.5, 0.8], "interpolation" => "smooth"))
+        @test fluid_case_same(level, HydraulicTank(; level_spec=:table, volume_table_m3=[0, 1, 2],
+            level_table_m=[0, 0.5, 0.8], interpolation=:smooth))
+        sh_fluid = from_case(Dict("type" => "hydraulic_fluid_sh", "density_kg_m3" => 900,
+            "kinematic_viscosity_m2_s" => 1e-5, "bulk_modulus_Pa" => 1e9))
+        @test fluid_case_same(sh_fluid, HydraulicFluidSH(; density_kg_m3=900, kinematic_viscosity_m2_s=1e-5,
+            bulk_modulus_Pa=1e9))
         jet = from_case(Dict("type" => "jet_pump_tl", "nozzle_area_m2" => 2e-4))
         @test fluid_case_same(jet, JetPumpTL(; nozzle_area_m2=2e-4))
         pipe = from_case(Dict("type" => "partially_filled_pipe_il", "length_m" => 2, "initial_level_m" => 0.5))

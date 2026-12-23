@@ -59,6 +59,9 @@ end
 
 # 문서 식: T_m = s P/ω, |P/ω| ≥ T_pk이면 s T_pk sign(P) sign(ω).
 function applied_torque(parameters, power_W, omega)
+    if power_W < 0
+        return 0.0    # 바꿈 22: 음수 전력에서는 토크가 0이다.
+    end
     peak = 2 * BASE_TORQUE
     if abs(power_W / omega) >= peak
         return parameters.sign * peak * sign(power_W) * sign(omega)

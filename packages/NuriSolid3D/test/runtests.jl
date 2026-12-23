@@ -15,6 +15,7 @@ end
 @testset "NuriSolid3D" begin
     @testset "Q2 형상 함수" begin
         values, gradients = q2_shape(0.3, -0.7, 0.45, 0.2)
+        @test collect(NuriSolid3D.q2_values((0.3, -0.7, 0.45))) ≈ values atol = 1e-15
         @test sum(values) ≈ 1.0 atol = 1e-14
         @test maximum(abs, sum(gradients; dims=1)) < 1e-12
         # 절점에서 크로네커 성질: N_a(ξ_b) = δ_ab.

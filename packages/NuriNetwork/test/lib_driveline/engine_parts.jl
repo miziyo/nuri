@@ -37,10 +37,11 @@
         @test torque ≈ 0.002 * 10 * 0.03
         @test bearing_torque(bearing, -10.0, 10.0)[1] ≈ -torque
         @test bearing_friction(Bearing(; friction=:table), 5000 * pi / 30, 10.0)[1] ≈ 0.0005
-        # 압력 토크: 상사점 (θ = 0)과 하사점 (θ = π)에서 팔이 0이다.
+        # 압력 토크: 표의 각마다 p A c 팔을 구해 보간한다. 표의 각 10°에서는 그 값 그대로다.
         piston = Piston()
-        @test abs(piston_torque(piston, 0.0, 1.0)) < 1e-9
-        @test abs(piston_torque(piston, pi, 1.0)) < 1e-9
+        arm = NuriNetwork.piston_arm(deg2rad(10), 0.1 / 0.03)
+        @test piston_torque(piston, deg2rad(10), 1.0) ≈ 50e5 * pi * 0.1^2 / 4 * 0.03 * arm
+        @test piston_torque(piston, deg2rad(10), 0.5) ≈ 0.5 * piston_torque(piston, deg2rad(10), 1.0)
         @test piston_torque(piston, deg2rad(10), 1.0) > 0
         @test piston_torque(piston, deg2rad(-30), 1.0) < 0
     end

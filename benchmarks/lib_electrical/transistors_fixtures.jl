@@ -156,7 +156,8 @@ function jfet_currents(device, vg, vd, vs)
     channel = jfet_channel(device, vgs, vgs - vgd)
     igd = device.IS * (limited_exp(vgd / device.Vt) - 1)
     igs = device.IS * (limited_exp(vgs / device.Vt) - 1)
-    id = p * (channel - igd)
+    # Simscape: 게이트–드레인 접합 전류가 드레인에 두 번 들어가고 소스에서 그만큼 빠진다 (docs/problems/171 3번).
+    id = p * (channel - 2 * igd)
     ig = p * (igd + igs)
     return ig, id, -ig - id
 end
@@ -217,8 +218,13 @@ end
 function reference_netlist(name)
     Vt = thermal_voltage(MEASUREMENT_K)
     if name == "Q1"
-        # 데이터시트: β_F = h_fe = 100, V_A = I_c/h_oe = 20 V, I_S = β_F I_b / (e^{V_be/U_T} − 1).
-        device = (p=1.0, IS=100 * 0.5e-3 / (exp(0.55 / Vt) - 1), BF=100.0, BR=1.0, VA=1e-3 / 50e-6, Vt=Vt)
+        # 데이터시트 (Simscape 방식, docs/problems/171 1번): I_S/β_F = I_b/(e^{(V_be − I_b RB)/U} − 1),
+        # V_be,h = U ln((I_c/h_fe)/(I_S/β_F) + 1), V_A = I_c/h_oe − V_ce + V_be,h, β_F = h_fe/(1 + (V_ce − V_be,h − U)/V_A).
+        ratio = 0.5e-3 / (exp((0.55 - 0.5e-3 * 1.0) / Vt) - 1)
+        vbe_h = Vt * log(1e-3 / 100 / ratio + 1)
+        VA = 1e-3 / 50e-6 - 5 + vbe_h
+        BF = 100 / (1 + (5 - vbe_h - Vt) / VA)
+        device = (p=1.0, IS=BF * ratio, BF=BF, BR=1.0, VA=VA, Vt=Vt)
         elements = Any[(:V, "vcc", "0", sine(10.0, SUPPLY_HZ)), (:R, "vcc", "c", 2000.0), (:V, "in", "0", sine(1.0, INPUT_HZ)),
             (:R, "in", "b", 10e3)]
         append!(elements, bjt_netlist(device, "b", "c", "0"))
@@ -226,7 +232,8 @@ function reference_netlist(name)
     elseif name == "Q2"
         ratio = 350 / MEASUREMENT_K
         IS = 1e-14 * ratio^3 * exp(-(1.11 * CHARGE_C / (BOLTZMANN_J_K * 350)) * (1 - ratio))
-        device = (p=-1.0, IS=IS, BF=50 * ratio^1.5, BR=ratio^1.5, VA=100.0, Vt=Vt)
+        # 온도 모델을 켜면 열전압도 모의 온도로 계산한다 (docs/problems/171 2번).
+        device = (p=-1.0, IS=IS, BF=50 * ratio^1.5, BR=ratio^1.5, VA=100.0, Vt=thermal_voltage(350.0))
         elements = Any[(:V, "ve", "0", sine(5.0, SUPPLY_HZ)), (:R, "c", "0", 1000.0), (:V, "in", "ve", sine(1.0, INPUT_HZ; shift_rad=pi)),
             (:R, "in", "b", 20e3)]
         append!(elements, bjt_netlist(device, "b", "c", "ve"))
@@ -247,15 +254,16 @@ function reference_netlist(name)
         IS = 5e-10 * ratio^3 * exp(-(1.11 * CHARGE_C / (BOLTZMANN_J_K * T)) * (1 - ratio))
         # 극성 문턱: p (V_t0 + α ΔT) = −(2.3 − 2e-3 ΔT).
         Vt0 = -(2.3 - 2e-3 * (T - MEASUREMENT_K))
-        device = (p=-1.0, beta=6.2e-4 * ratio^-1.5, Vt0=Vt0, lambda=0.003, IS=IS, Vt=Vt)
+        device = (p=-1.0, beta=6.2e-4 * ratio^-1.5, Vt0=Vt0, lambda=0.003, IS=IS, Vt=thermal_voltage(T))
         elements = Any[(:V, "in", "0", sine(3.0, INPUT_HZ)), (:R, "in", "g", 1000.0), (:V, "vd", "0", sine(5.0, DRAIN_HZ)),
             (:R, "vd", "d", 500.0)]
         append!(elements, fet_netlist(jfet_currents, device, "g", "d", "0"; CGS=3e-12, CGD=1.5e-12))
         return elements, "d"
     elseif name == "Q5"
-        # 데이터시트: V_DS = I_D R_DS(on) = 0.15 V, K = I_D/((V_GS − V_th) V_DS − V_DS²/2).
-        vds = 6 * 0.025
-        device = (p=1.0, K=6 / ((10 - 1.7) * vds - vds^2 / 2), Vth=1.7, lambda=0.0)
+        # 데이터시트: R_DS(on)은 RS + RD를 포함한다 (docs/problems/171 4번). 채널 V_DS = I_D (R_DS(on) − RS − RD),
+        # 채널 V_GS = V_GS − I_D RS, K = I_D/((V_GS − I_D RS − V_th) V_DS − V_DS²/2).
+        vds = 6 * (0.025 - 1e-4 - 0.01)
+        device = (p=1.0, K=6 / ((10 - 6 * 1e-4 - 1.7) * vds - vds^2 / 2), Vth=1.7, lambda=0.0)
         elements = Any[(:V, "vdd", "0", sine(20.0, SUPPLY_HZ)), (:R, "vdd", "d", 10.0), (:V, "in", "0", sine(12.0, INPUT_HZ)),
             (:R, "in", "g", 10.0)]
         append!(elements, fet_netlist(mosfet_currents, device, "g", "d", "0"; CGS=270e-12, CGD=80e-12))

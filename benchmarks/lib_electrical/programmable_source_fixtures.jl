@@ -80,6 +80,11 @@ function varied(keywords, prefix, base, t, window_time)
     mode = get(keywords, Symbol(prefix, "_mode"), :constant)
     start = get(keywords, Symbol(prefix, "_start_s"), 1.0)
     stop = get(keywords, Symbol(prefix, "_stop_s"), 2.0)
+    if mode === :ramp && window_time >= stop
+        # 경사는 정지 시각 뒤에도 마지막 값을 지킨다 (docs/problems/173 1번).
+        rate_unit = prefix == "phase" ? "deg" : (prefix == "frequency" ? "Hz" : "V")
+        return base + get(keywords, Symbol(prefix, "_rate_", rate_unit, "_s"), 1.0) * (stop - start)
+    end
     if mode === :constant || window_time < start || window_time >= stop
         return base
     end
@@ -123,8 +128,9 @@ function source_voltage(name, t, frequency_angle, window_time, k)
         sequences = get(keywords, :harmonic_sequences, ones(length(orders)))
         for n in eachindex(orders)
             sequence_sign = sequences[n] == 1 ? 1.0 : (sequences[n] == 2 ? -1.0 : 0.0)
-            shape += keywords.harmonic_ratios[n] * sin(orders[n] * theta + deg2rad(keywords.harmonic_phases_deg[n]) +
-                sequence_sign * offset)
+            # 고조파 각에는 위상 변화를 넣지 않는다 (docs/problems/173 2번).
+            shape += keywords.harmonic_ratios[n] * sin(orders[n] * frequency_angle +
+                deg2rad(keywords.harmonic_phases_deg[n]) + sequence_sign * offset)
         end
     end
     return dc + magnitude * shape

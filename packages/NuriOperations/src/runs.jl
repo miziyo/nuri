@@ -271,7 +271,7 @@ function result_read(project::Project, input)
     params = current_params(project, status["case"])
     matches_now = is_current(project, status, params)
     judgement = judge(matches_now ? params : TOML.parsefile(joinpath(folder, "case.toml")), stored)
-    push!(object, "is_current" => matches_now, "judgement" => judgement, "checks" => get(stored, "checks", Any[]))
+    push!(object, "is_current" => matches_now, "judgement" => judgement, "checks" => get(stored, "checks", Any[]), "features" => get(stored, "features", Any[]))
     push!(object, "quantities" => [ordered_quantity(entry) for entry in quantities], "warnings" => stored["warnings"], "method" => stored["method"],
           "series_names" => series_names, "files" => stored["files"])
     if !isempty(wanted_series)

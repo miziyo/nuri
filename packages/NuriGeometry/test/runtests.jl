@@ -63,6 +63,53 @@ using NuriCore
         @test patch_curvature(box_triangle_mesh((0, 0, 0), (1, 1, 1)), (0.5, 0.0, 0.0), 0.01) === nothing
     end
 
+    @testset "삼각형 표면의 안팎: 법선과 감김수" begin
+        joined(first, second) = TriangleMesh(vcat(first.vertices, second.vertices),
+                                             vcat(first.triangles, [triangle .+ length(first.vertices) for triangle in second.triangles]))
+        flipped(mesh) = TriangleMesh(mesh.vertices, [(a, c, b) for (a, b, c) in mesh.triangles])
+        outer = box_triangle_mesh((0, 0, 0), (1, 1, 1))
+        hollow = joined(outer, flipped(box_triangle_mesh((0, 0, 0), (0.4, 0.4, 0.4))))
+        overlapping = joined(outer, box_triangle_mesh((0.5, 0.1, 0.0), (0.6, 0.6, 0.6)))
+        # 어느 삼각형의 가운데도 겹친 곳에 있지 않은 껍데기 두 개, 면이 닿은 껍데기 두 개, 떨어진 껍데기 두 개
+        corner_overlap = joined(outer, box_triangle_mesh((0.9, 0.9, 0.9), (1, 1, 1)))
+        touching = joined(outer, box_triangle_mesh((1.0, 0.0, 0.0), (1, 1, 1)))
+        separate = joined(outer, box_triangle_mesh((1.3, 0.2, 0.0), (1, 1, 1)))
+        # 꼭짓점 번호 하나를 함께 쓰는 껍데기 두 개: 둘 다 바깥을 보는 것과 하나가 뒤집힌 것
+        function sharing_corner(first, second)
+            mesh = joined(first, second)
+            pair = findall(vertex -> all(isapprox.(vertex, 0.5; atol=1e-12)), mesh.vertices)
+            return TriangleMesh(mesh.vertices, [map(vertex -> vertex == pair[2] ? pair[1] : vertex, triangle) for triangle in mesh.triangles])
+        end
+        diagonal = box_triangle_mesh((1, 1, 1), (1, 1, 1))
+        # 오목한 모서리와 꼭짓점이 있는 ㄱ자 기둥
+        corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.3), (0.3, 0.3), (0.3, 1.0), (0.0, 1.0)]
+        caps = [(1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 6)]
+        prism = TriangleMesh([(x, y, z) for z in (0.0, 0.5) for (x, y) in corners],
+                             vcat([(a, c, b) for (a, b, c) in caps], [triangle .+ 6 for triangle in caps],
+                                  [triangle for k in 1:6 for next in mod1(k + 1, 6) for triangle in ((k, next, next + 6), (k, next + 6, k + 6))]))
+        @test outer.normals !== nothing
+        @test hollow.normals !== nothing
+        @test prism.normals !== nothing
+        # 겹친 껍데기, 열린 표면, 뒤집힌 표면은 법선으로 정하지 않는다.
+        @test overlapping.normals === nothing
+        @test corner_overlap.normals === nothing
+        @test touching.normals === nothing
+        @test separate.normals !== nothing
+        @test sharing_corner(outer, diagonal).normals === nothing
+        @test sharing_corner(outer, flipped(diagonal)).normals === nothing
+        @test flipped(outer).normals === nothing
+        @test TriangleMesh(outer.vertices, outer.triangles[1:11]).normals === nothing
+        for mesh in (outer, hollow, prism, overlapping, corner_overlap, touching, separate)
+            points = [(x, y, z) for x in -0.93:0.17:1.3 for y in -0.91:0.17:1.3 for z in -0.83:0.17:0.9]
+            @test all(point -> (signed_distance(mesh, point) < 0) == (winding_number(mesh, point) > 0.5), points)
+        end
+        solid = read_step(joinpath(@__DIR__, "..", "..", "..", "examples", "step", "bracket.step"))
+        @test solid.mesh.normals !== nothing
+        box = bounding_box(solid)
+        points = [box.lo .+ (box.hi .- box.lo) .* (x, y, z) for x in -0.1:0.083:1.1 for y in -0.1:0.083:1.1 for z in -0.1:0.083:1.1]
+        @test all(point -> (signed_distance(solid, point) < 0) == (winding_number(solid.mesh, point) > 0.5), points)
+    end
+
     @testset "STL 읽기와 거리" begin
         mesh = box_triangle_mesh((0.1, 0.2, 0.3), (1.0, 0.6, 0.4))
         exact = Box((0.1, 0.2, 0.3), (1.0, 0.6, 0.4))
@@ -146,6 +193,17 @@ using NuriCore
         @test signed_distance(defeatured, (0.0, 0.3, 0.2)) > 0
         @test signed_distance(defeatured, (0.3, 0.3, 0.0)) < 0
         @test signed_distance(defeatured, (-0.2, 0.0, 0.0)) > 0
+
+        # 돌기의 겉면이 표본 점 사이에 있어도, 깎은 자리에 떠 있는 조각이 남지 않는다.
+        slab = Box((0.0, 0.0, -0.05), (0.2, 0.2, 0.1))
+        for shift in (0.0, 0.001, 0.002, 0.003)
+            tab = Box((shift, 0.0, 0.0125), (0.008, 0.008, 0.025))
+            tab_scan = detect_features(ShapeUnion(slab, tab); feature_radius_m=0.012)
+            without_tab = defeature(tab_scan, [feature.id for feature in tab_scan.features])
+            @test length(tab_scan.features) == 1
+            @test all(signed_distance(without_tab, (shift + x, y, z)) > 0
+                      for x in -0.004:0.0005:0.004, y in -0.004:0.0005:0.004, z in 0.003:0.002:0.027)
+        end
 
         # 보호: 작은 구멍 옆에 하중 면이 있으면 그 구멍은 지우지 않는다 (함정 경우).
         load_face = ProtectedRegion("하중 면", Box((0.35, 0.0, 0.1), (0.05, 0.1, 0.01)))

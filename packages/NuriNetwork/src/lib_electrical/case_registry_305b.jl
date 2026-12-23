@@ -2,9 +2,11 @@
 
 register_network_component!("cmos_logic_gate", CMOSLogicGate,
     (; logic=:logic, VIL=:low_input_V, VIH=:high_input_V, Cin=:input_capacitance_F, VOL=:low_output_V,
-        VOH=:high_output_V, Rout=:output_resistance_Ohm, Tpd=:propagation_delay_s, initial_output=:initial_output);
-    symbol_keywords=(:logic, :initial_output))
+        VOH=:high_output_V, Rout=:output_resistance_Ohm, Tpd=:propagation_delay_s, initial_output=:initial_output,
+        input_model=:input_model);
+    symbol_keywords=(:logic, :initial_output, :input_model))
 register_network_component!("schmitt_trigger", SchmittTrigger,
     (; VIL=:low_input_V, VIH=:high_input_V, Cin=:input_capacitance_F, VOL=:low_output_V, VOH=:high_output_V,
-        Rout=:output_resistance_Ohm, Tpd=:propagation_delay_s, initial_output=:initial_output);
+        Rout=:output_resistance_Ohm, Tpd=:propagation_delay_s, initial_output=:initial_output,
+        hold_initial_output=:hold_initial_output);
     symbol_keywords=(:initial_output,))

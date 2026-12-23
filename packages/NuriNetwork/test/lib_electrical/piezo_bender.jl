@@ -33,12 +33,12 @@ end
         bender = PiezoBender(; elements=6)
         @test size(bender.stiffness) == (14, 14)
         @test sum(bender.coupling_N_V) ≈ 0 atol = 1e-12
-        # 외팔보 첫 고유 진동수 (요소 6개, 고정 자유도 1, 2를 뺌). 질량은 문서 상수 1.855로 구하고, 실제 외팔보 첫 고유값은
-        # β₁L = 1.8751이라 고유 진동수는 391 (1.8751/1.855)² Hz다.
+        # 외팔보 첫 고유 진동수 (요소 6개, 고정 자유도 1, 2를 뺌). 질량은 외팔보 상수 1.875 (Simscape 기본)로 구하고,
+        # 실제 외팔보 첫 고유값은 β₁L = 1.8751이라 고유 진동수는 391 (1.8751/1.875)² Hz다.
         free = 3:14
         mass = inv(bender.inverse_mass)
         frequencies = sqrt.(sort(real(eigvals(bender.stiffness[free, free], mass[free, free])))) / (2pi)
-        @test frequencies[1] ≈ 391 * (1.8751 / 1.855)^2 rtol = 1e-3
+        @test frequencies[1] ≈ 391 * (1.8751 / 1.875)^2 rtol = 1e-3
     end
 
     @testset "3. 정적 자유 처짐과 막힘 힘" begin

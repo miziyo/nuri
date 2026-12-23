@@ -37,6 +37,20 @@
         @test_throws ArgumentError EEBattery(; capacity=:finite, charge_AH1=60)
         @test_throws ArgumentError EEBattery(; expose_charge=true)
         @test_throws ArgumentError EEBattery(; rc_resistances_Ohm=[1.0], rc_time_constants_s=Float64[])
+        @test_throws ArgumentError EEBattery(; self_discharge_location=:cell)
+        # 자가 방전은 내부 전원 양단 (Simscape): 단자를 열어 두어도 dq/dt = −V_oc/R₂로 전하가 준다.
+        battery = EEBattery(; capacity=:finite, self_discharge=true, self_discharge_resistance_Ohm=2000,
+            expose_charge=true)
+        network = PhysicalNetwork()
+        add_component!(network, "battery", battery, "p", "ground")
+        add_component!(network, "voltage", VoltageSensor(), "p", "ground")
+        system = BlockSystem()
+        add_block!(system, "net", NetworkBlock(network))
+        outputs = simulate(system, DormandPrince(; relative_tolerance=1e-10, absolute_tolerance=1e-8);
+            t_end=3600.0, n_steps=4).outputs["net"]
+        @test 50 * 3600 - outputs[1, end] ≈ 12 * 3600 / 2000 rtol = 1e-3
+        # 열린 단자 전압은 V_oc다 (단자 사이 저항이 없다).
+        @test outputs[2, end] ≈ battery_open_circuit_voltage_V(battery, outputs[1, end]) rtol = 1e-9
     end
 
     @testset "3. 케이스 파일 등록" begin

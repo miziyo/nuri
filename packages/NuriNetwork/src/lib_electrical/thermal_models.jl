@@ -225,7 +225,8 @@ end
              efficiency_coefficients_W_m2_K=[5, 10, 15, 20, 25, 30],
              fin_efficiencies_percent=[96.97, 94.16, 91.53, 89.08, 86.78, 84.62], total_area_m2=0.1171,
              kinematic_viscosity_m2_s=1.51e-5, thermal_diffusivity_m2_s=2.07e-5, fluid_conductivity_W_m_K=25e-3,
-             expansion_coefficient_1_K=3.3e-3, mass_kg=0.35, specific_heat_J_kg_K=437, initial_temperature_K=298.15)
+             expansion_coefficient_1_K=3.3e-3, mass_kg=0.35, specific_heat_J_kg_K=437, initial_temperature_K=298.15,
+             split_resistance=true)
 
 Simscape Heatsink다. 포트 (A 주변, C 케이스), `convection=:forced`면 입력 v [m/s]가 있다. 방열판 온도는 C 마디 온도이고
 상태다: m c dT_C/dt = Q_C − Q_diss, Q_diss는 A로 나간다. ΔT = T_C − T_A일 때
@@ -240,6 +241,11 @@ Pr = ν/α, A_total = (2H(d + t) + d t) N, Eff = 100 tanh(mH)/(mH), m = √(2h/(
 `:tabulated`: h = h_TLU(|ΔT|[, |v|]), Eff = eff_TLU(h), A_total는 매개변수다.
 표 보간 (가정): Q_TLU는 (0, 0) 점을 앞에 더하고 ΔT 방향 범위 밖은 직선 연장, h_TLU와 eff_TLU는 끝 값으로 자르고,
 v 방향은 끝 값으로 자른다.
+
+`split_resistance=true` (기본, Simscape, docs/problems/173 19번)면 열저항 1/G를 둘로 나눈다. 상태는 질량 온도 T_m이고
+G = Q_diss(ΔT_m)/ΔT_m (ΔT_m = T_m − T_A, ΔT_m → 0이면 dQ_diss/dΔT)다. 0.1 %는 C와 질량 사이 (Q_C = G (T_C − T_m)/0.001),
+99.9 %는 질량과 공기 사이 (A로 Q_diss/0.999)다: m c dT_m/dt = Q_C − Q_diss/0.999. C 마디 온도는 대수 미지수다.
+`false`면 예전 식이다 (질량이 C에 바로 붙는다).
 """
 struct Heatsink <: Component
     parameterization::Symbol
@@ -260,6 +266,7 @@ struct Heatsink <: Component
     fin_efficiencies_percent::Vector{Float64}
     heat_capacity_J_K::Float64
     initial_temperature_K::Float64
+    split_resistance::Bool
 end
 
 const EE_HEATSINK_FORCED_HEAT_W = [6.1 18.8 22.8 25.7; 23.6 61.1 73 81.5; 44.5 106.4 125.9 140.1;
@@ -277,7 +284,8 @@ function Heatsink(; parameterization=:rectangular_fins, convection=:natural, fin
                   efficiency_coefficients_W_m2_K=[5, 10, 15, 20, 25, 30],
                   fin_efficiencies_percent=[96.97, 94.16, 91.53, 89.08, 86.78, 84.62], total_area_m2=0.1171,
                   kinematic_viscosity_m2_s=1.51e-5, thermal_diffusivity_m2_s=2.07e-5, fluid_conductivity_W_m_K=25e-3,
-                  expansion_coefficient_1_K=3.3e-3, mass_kg=0.35, specific_heat_J_kg_K=437, initial_temperature_K=298.15)
+                  expansion_coefficient_1_K=3.3e-3, mass_kg=0.35, specific_heat_J_kg_K=437, initial_temperature_K=298.15,
+                  split_resistance=true)
     if parameterization ∉ (:rectangular_fins, :datasheet, :tabulated)
         throw(ArgumentError("parameterization must be :rectangular_fins, :datasheet or :tabulated"))
     end
@@ -347,13 +355,13 @@ function Heatsink(; parameterization=:rectangular_fins, convection=:natural, fin
     return Heatsink(parameterization, forced, fluid_conductivity / height_m, natural_coefficient,
         fluid_conductivity / gap_m, gap_m^2 / (viscosity * depth_m), prandtl, height_m, fin_parameter, area_m2, rises,
         speeds, heat_table, coefficient_table, efficiency_points, efficiencies, capacity,
-        positive_electrical_parameter(initial_temperature_K, :initial_temperature_K))
+        positive_electrical_parameter(initial_temperature_K, :initial_temperature_K), Bool(split_resistance))
 end
 
 port_domains(::Heatsink) = (Thermal, Thermal)
 component_inputs(component::Heatsink) = component.forced ? 1 : 0
 component_states(::Heatsink) = 1
-component_internals(::Heatsink) = 1
+component_internals(component::Heatsink) = component.split_resistance ? 0 : 1
 initial_states(component::Heatsink) = [component.initial_temperature_K]
 is_linear(::Heatsink) = false
 
@@ -435,7 +443,24 @@ function heatsink_heat_flow_W(component::Heatsink, rise_K, speed_m_s)
     return heat_W, slope
 end
 
+# 0.1 % 저항 쪽 컨덕턴스 G/0.001과 질량–공기 방열 Q_diss, ∂Q_diss/∂ΔT_m.
+@inline function heatsink_split_flows(component::Heatsink, view, point)
+    rise_K = state(point, view, 1) - across(point, view, 1)
+    heat_W, slope = heatsink_heat_flow_W(component, rise_K, heatsink_speed_m_s(component, view, point))
+    conductance_W_K = abs(rise_K) > 1e-12 ? heat_W / rise_K : slope
+    return conductance_W_K / 0.001, heat_W, slope
+end
+
 @inline function evaluate!(residual, jacobian, component::Heatsink, view, point, mode)
+    if component.split_resistance
+        case_conductance, heat_W, slope = heatsink_split_flows(component, view, point)
+        # C로 들어가는 흐름량 Q_C = G_C (T_C − T_m), A로 Q_diss/0.999가 나간다.
+        add_flow!(residual, view, 2, case_conductance * (across(point, view, 2) - state(point, view, 1)))
+        add_jacobian!(jacobian, port_node(view, 2), port_node(view, 2), case_conductance)
+        add_flow!(residual, view, 1, -heat_W / 0.999)
+        add_jacobian!(jacobian, port_node(view, 1), port_node(view, 1), slope / 0.999)
+        return nothing
+    end
     # C 마디 온도를 상태 T에 묶는다 (내부 1 = C로 들어가는 열유량).
     ee_stamp_thermal_body!(residual, jacobian, view, point, 2, 1)
     rise_K = state(point, view, 1) - across(point, view, 1)
@@ -447,6 +472,12 @@ end
 end
 
 @inline function state_derivatives!(dx, component::Heatsink, view, point, mode)
+    if component.split_resistance
+        case_conductance, heat_W, _ = heatsink_split_flows(component, view, point)
+        case_W = case_conductance * (across(point, view, 2) - state(point, view, 1))
+        dx[view.states[1]] = (case_W - heat_W / 0.999) / component.heat_capacity_J_K
+        return nothing
+    end
     rise_K = state(point, view, 1) - across(point, view, 1)
     heat_W, _ = heatsink_heat_flow_W(component, rise_K, heatsink_speed_m_s(component, view, point))
     dx[view.states[1]] = (internal(point, view, 1) - heat_W) / component.heat_capacity_J_K

@@ -1,0 +1,108 @@
+# 튜토리얼 도면: Too Tall Toby, Angle Bracket (PPP0104). 정답 질량 310.00 g. 도면: https://build123d.readthedocs.io/en/v0.11.1/tttt.html
+# 팔을 넓게 만들어 둥글린 뒤 폭에 맞춰 자른다. 원기둥이 평평한 옆면과 매끄럽게 만나는 자리에서는 엔진이 둥글기를 끝내지 못한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/angle_bracket.toml
+
+[model]
+name = "angle_bracket"
+
+[parameters]
+width = "38 mm"
+plate = "7 mm"
+drop = "30 mm"
+reach = "61 mm"
+
+[[feature]]
+id = "arm"
+type = "extrude"
+plane = "xz"
+direction = "both"
+distance = "width + 20 mm"
+lines = [
+  { id = "under", to = ["reach - 10 mm", "drop - plate"] },
+  { id = "inside", to = ["reach - 10 mm", 0] },
+  { id = "foot", to = ["reach", 0] },
+  { id = "outside", to = ["reach", "drop"] },
+  { id = "top", to = [0, "drop"] },
+  { id = "tail", to = [0, "drop - plate"] },
+]
+
+[[feature]]
+id = "bend_out"
+type = "fillet"
+between = [["arm.side.outside", "arm.side.top"]]
+radius = "10 mm"
+
+[[feature]]
+id = "bend_in"
+type = "fillet"
+between = [["arm.side.under", "arm.side.inside"]]
+radius = "5 mm"
+
+[[feature]]
+id = "hub"
+type = "extrude"
+plane = "xy"
+offset = "drop - plate"
+circle = { center = [0, 0], diameter = "width" }
+distance = "20 mm"
+
+[[feature]]
+id = "blend"
+type = "fillet"
+between = [["hub.side.round", "arm.side.top"]]
+radius = "4 mm"
+
+[[feature]]
+id = "trim"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "-1 mm"
+rectangle = { corner = [0, "width / 2"], size = ["reach + 1 mm", "20 mm"] }
+distance = "60 mm"
+
+[[feature]]
+id = "trim_far"
+type = "mirror"
+features = ["trim"]
+plane = "xz"
+
+[[feature]]
+id = "boss"
+type = "extrude"
+face = "hub.end"
+circle = { center = [0, 0], diameter = "26 mm" }
+distance = "8 mm"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "boss.end"
+at = [[0, 0]]
+diameter = "16 mm"
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+face = "arm.side.outside"
+distance = "10 mm"
+lines = [
+  { id = "low", to = ["6 mm", 0] },
+  { id = "right", to = ["6 mm", "8 mm"] },
+  { id = "round", to = ["-6 mm", "8 mm"], through = [0, "14 mm"] },
+  { id = "left", to = ["-6 mm", 0] },
+]
+
+[[feature]]
+id = "wide"
+type = "extrude"
+operation = "cut"
+face = "arm.side.outside"
+distance = "5 mm"
+lines = [
+  { id = "low", to = ["9 mm", 0] },
+  { id = "right", to = ["9 mm", "8 mm"] },
+  { id = "round", to = ["-9 mm", "8 mm"], through = [0, "17 mm"] },
+  { id = "left", to = ["-9 mm", 0] },
+]

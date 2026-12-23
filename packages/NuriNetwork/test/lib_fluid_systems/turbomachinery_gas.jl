@@ -58,10 +58,13 @@ end
             flow = compressor_map_flow(compressor, speed, pressure)
             @test compressor_map_pressure(compressor, speed, flow) ≈ pressure atol = 1e-12
         end
-        # 최고 효율점 (m̃₀, p̃₀)에서 X = −κ이므로 η = η_max (1 − C κ^c), η_max = 0.887, C = 15, c = 3.
+        # 최고 효율점 (m̃₀, p̃₀)에서 η = η_max (1 − C |X₀|^c), η_max = 0.887, C = 15, c = 3,
+        # X₀ = p̃₀ / ((m̃₀ + 0.01)(m̃₀² + 0.01²)^((e − 2)/2)) − m̃₀, e = ln p̃₀ / ln m̃₀.
         best_flow = 30 / 33
         best_pressure = (7 - 1) / (7.5 - 1)
-        @test compressor_efficiency(compressor, best_flow, best_pressure) ≈ 0.887 * (1 - 15 * 0.00974^3) atol = 1e-12
+        exponent = log(best_pressure) / log(best_flow)
+        best_offset = best_pressure / ((best_flow + 0.01) * (best_flow^2 + 0.01^2)^((exponent - 2) / 2)) - best_flow
+        @test compressor_efficiency(compressor, best_flow, best_pressure) ≈ 0.887 * (1 - 15 * abs(best_offset)^3) atol = 1e-12
         @test compressor_efficiency(CompressorG(; efficiency_spec=:constant, efficiency=0.7), 0.5, 0.5) == 0.7
 
         # 터빈: 공칭 압력비에서 ṁ_c = ṁ_n (u_n² / (u_n² + ε²))^(1/4), 역류는 홀함수.

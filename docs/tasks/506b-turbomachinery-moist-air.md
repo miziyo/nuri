@@ -38,7 +38,7 @@ G 블록 (506, `turbomachinery_gas.jl`, `turbomachinery_ejector.jl`)의 식을 �
 
 | 블록 | 결과 |
 |---|---|
-| Compressor (MA) | p_B 1.6e-4, T_B 8.6e-5, τ 2.4e-4 (G와 같은 효율 지도 κ 차이) |
+| Compressor (MA) | p_B 9.3e-12, T_B 2.2e-12, τ 7.4e-12 (정확한 지도·효율 꼴, 예전 κ 꼴은 1.6e-4) |
 | Turbine (MA) | ṁ 7.5e-15, τ 7.0e-15 |
 | Fan (MA) | p_B 2.7e-13, T_B 1.2e-12, τ 8.7e-12 |
 | PD Compressor (MA) | 폴리트로픽 ṁ 4.5e-9, 등엔트로피 ṁ 8.0e-9, τ 3.0e-10 |
@@ -47,5 +47,5 @@ G 블록 (506, `turbomachinery_gas.jl`, `turbomachinery_ejector.jl`)의 식을 �
 ## 알려진 차이와 남은 일
 
 - Turbine (MA) 응결 모델 (`ma_turbine_condensation.csv` 자료 있음)은 만들지 않았다. 지금은 응결 없는 터빈뿐이다.
-- 압축기 효율 지도 κ와 이젝터 전환 구간은 506 G와 같은 차이다 (docs/tasks/506-turbomachinery-gas.md).
+- 이젝터 전환 구간은 506 G와 같은 차이다 (docs/tasks/506-turbomachinery-gas.md).
 - 이젝터 2차 역류 (ṁ_S < 0) 점은 MA로 탐침하지 않았다. 혼합 상태 가중에는 ṁ_S⁺를 쓴다.

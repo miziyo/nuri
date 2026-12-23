@@ -4,17 +4,18 @@
 
 """
     ConstantCurrentLoadThreePhase(; current_rms_A=1, minimum_line_voltage_V=10, fault_time_s=nothing,
-                                  open_circuit_conductance_S=1e-4)
+                                  open_circuit_conductance_S=1e-4, neutral=:ground)
 
 Simscape Electrical Constant Current Load (Three-Phase)다. 포트 (a, b, c), 중성점 없음.
 
     v_dc = (v_a + v_b + v_c)/3,   w_k = v_k − v_dc,   V = √(w_a² + w_b² + w_c²)   (평형이면 선간 실효값)
-    R_eq = max(V, V_min)/(√3 I_rms),   i_k = w_k / R_eq
+    R_eq = max(V, V_min)/(√3 I_rms),   i_k = v_k / R_eq
 
 이다 (i_k는 상 k 포트로 들어가는 전류). V ≥ V_min이면 R_eq = (v_pk/√2)/I_rms (v_pk = √(2/3) V)라 상 실효
-전류가 I_rms이고, V < V_min이면 R_eq = (V_min/√3)/I_rms로 고정된다. 문서의 i_k = v_k/R_eq는 중성점 포트가
-없으므로 떠 있는 Y 중성점 (= v_dc) 기준으로 읽었다 (가정).
-`fault_time_s`를 주면 그 시각부터 개방 고장으로 i_k = G_oc w_k다 (시간 고장). 행동 (전력) 고장은 없다.
+전류가 I_rms이고, V < V_min이면 R_eq = (V_min/√3)/I_rms로 고정된다. Y 결선의 중성점은 Simscape처럼 전기 접지다
+(`neutral=:ground`, PC 측정 docs/problems/173 10번): 전류는 접지 기준 상 전압 v_k에 비례한다. `neutral=:floating`이면
+예전처럼 떠 있는 중성점 (v_dc) 기준 i_k = w_k/R_eq다.
+`fault_time_s`를 주면 그 시각부터 개방 고장으로 i_k = G_oc v_k (떠 있으면 G_oc w_k)다 (시간 고장). 행동 (전력) 고장은 없다.
 """
 struct ConstantCurrentLoadThreePhase <: Component
     current_rms_A::Float64
@@ -22,15 +23,19 @@ struct ConstantCurrentLoadThreePhase <: Component
     has_fault::Bool
     fault_time_s::Float64
     open_circuit_conductance_S::Float64
+    grounded_neutral::Bool
 end
 
 function ConstantCurrentLoadThreePhase(; current_rms_A=1, minimum_line_voltage_V=10, fault_time_s=nothing,
-                                       open_circuit_conductance_S=1e-4)
+                                       open_circuit_conductance_S=1e-4, neutral=:ground)
+    if neutral !== :ground && neutral !== :floating
+        throw(ArgumentError("neutral must be :ground or :floating"))
+    end
     has_fault = fault_time_s !== nothing
     fault_time = has_fault ? finite_electrical_parameter(fault_time_s, :fault_time_s) : Inf
     return ConstantCurrentLoadThreePhase(ee_positive_parameter(current_rms_A, :current_rms_A),
         ee_positive_parameter(minimum_line_voltage_V, :minimum_line_voltage_V), has_fault, fault_time,
-        ee_positive_parameter(open_circuit_conductance_S, :open_circuit_conductance_S))
+        ee_positive_parameter(open_circuit_conductance_S, :open_circuit_conductance_S), neutral === :ground)
 end
 
 port_domains(::ConstantCurrentLoadThreePhase) = (Electrical, Electrical, Electrical)
@@ -71,14 +76,16 @@ end
         conductance_S = constant_current_load_conductance(component, line_voltage_V)
         constant_conductance = line_voltage_V < component.minimum_line_voltage_V
     end
+    grounded = component.grounded_neutral
     for k in 1:3
-        # 포트 k로 들어가는 전류 i_k = G w_k.
-        add_flow!(residual, view, k, conductance_S * deviations_V[k])
+        # 포트 k로 들어가는 전류 i_k = G u_k (u_k = 접지 기준 v_k, 떠 있는 중성점이면 w_k).
+        driving_V = grounded ? across(point, view, k) : deviations_V[k]
+        add_flow!(residual, view, k, conductance_S * driving_V)
         for j in 1:3
-            # ∂i_k/∂v_j = G (δ_kj − 1/3) − G w_k w_j / V² (V ≥ V_min일 때 G가 V에 달린 항).
-            derivative = conductance_S * ((k == j ? 1.0 : 0.0) - 1 / 3)
+            # ∂i_k/∂v_j = G ∂u_k/∂v_j − G u_k w_j / V² (V ≥ V_min일 때 G가 V에 달린 항).
+            derivative = conductance_S * ((k == j ? 1.0 : 0.0) - (grounded ? 0.0 : 1 / 3))
             if !constant_conductance
-                derivative -= conductance_S * deviations_V[k] * deviations_V[j] / line_voltage_V^2
+                derivative -= conductance_S * driving_V * deviations_V[j] / line_voltage_V^2
             end
             add_jacobian!(jacobian, port_node(view, k), port_node(view, j), derivative)
         end

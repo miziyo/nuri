@@ -1,0 +1,876 @@
+# 508d inventory: Simscape Fluids Heat Exchangers, remaining 10 blocks (R2026a).
+# Ports: side L or R, number, domain found by connecting a reservoir of each domain (TL, MA, 2P, G) or a PS converter.
+# PS direction: "in" if a Simulink-PS converter output can be connected to it, else "out".
+# Parameters: name = default [visible on/off] {enum options}. Unit and _conf entries are left out.
+
+=== SimscapeFluids_lib/Heat Exchangers/Thermal Liquid - Moist Air/Heat Exchanger (TL-MA)
+  port L1: TL
+  port L2: TL
+  port L3: PS out
+  port L4: PS out
+  port L5: PS out
+  port R1: MA
+  port R2: MA
+  flow_arrangement = fluids.heat_exchangers.enum.FlowArrangementTLMA.Cross [on] {Parallel | Counter | Cross}
+  cross_flow_arrangement = fluids.heat_exchangers.enum.CrossFlowArrangementTLMA.UnmixedMixed [on] {MixedMixed | UnmixedUnmixed | MixedUnmixed | UnmixedMixed}
+  R_wall = 0 [on]
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  flow_geometry_TL = fluids.heat_exchangers.enum.FlowGeometryTL.InsideTubes [on] {InsideTubes | AcrossTubeBank | Generic}
+  tube_num_TL = 25 [on]
+  tube_length_TL = 1 [on]
+  tube_cross_section_TL = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_TL = 0.05 [on]
+  tube_width_TL = 0.05 [off]
+  tube_height_TL = 0.05 [off]
+  tube_inner_diameter_TL = 0.05 [off]
+  tube_outer_diameter_TL = 0.1 [off]
+  tube_flow_area_TL = 0.002 [off]
+  tube_wetted_perimeter_TL = 0.15 [off]
+  tube_heat_perimeter_TL = 0.15 [off]
+  tube_pressure_loss_spec_TL = fluids.heat_exchangers.enum.TubePressureLossSpec.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_TL = 10 [off]
+  tube_local_pressure_loss_spec_TL = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_TL = 0.1 [on]
+  tube_local_loss_coefficient_TL = 0.1 [off]
+  tube_roughness_pressure_TL = 15e-6 [on]
+  tube_Re_lam_pressure_TL = 2000 [on]
+  tube_Re_tur_pressure_TL = 4000 [on]
+  tube_shape_factor_generic_TL = 64 [off]
+  tube_heat_coeff_spec_TL = fluids.heat_exchangers.enum.TubeHeatCoeffSpec.Gneilinski [on] {Colburn | Gneilinski}
+  tube_colburn_coeff_TL = [.023, .8, .33] [off]
+  tube_roughness_heat_TL = 15e-6 [off]
+  tube_Re_lam_heat_TL = 2000 [off]
+  tube_Re_tur_heat_TL = 4000 [off]
+  tube_Nu_lam_generic_TL = 3.66 [off]
+  bank_arrangement_TL = fluids.heat_exchangers.enum.BankArrangement.Inline [off] {Inline | Staggered}
+  bank_num_rows_TL = 5 [off]
+  bank_tubes_per_row_TL = 5 [off]
+  bank_width_TL = 1 [off]
+  bank_tube_diameter_TL = 0.05 [off]
+  bank_longitudinal_pitch_TL = 0.15 [off]
+  bank_transverse_pitch_TL = 0.15 [off]
+  bank_pressure_loss_spec_TL = fluids.heat_exchangers.enum.BankPressureLossSpec.Martin [off] {Euler | Martin}
+  bank_euler_TL = 10 [off]
+  bank_heat_coeff_spec_TL = fluids.heat_exchangers.enum.BankHeatCoeffSpec.Martin [off] {Colburn | Martin}
+  bank_colburn_coeff_TL = [.27, .63, .36] [off]
+  generic_flow_area_TL = 0.01 [off]
+  generic_heat_area_TL = 2 [off]
+  generic_volume_TL = 0.05 [off]
+  generic_loss_coeff_TL = 10 [off]
+  generic_colburn_coeff_TL = [.023, .8, .33] [off]
+  fouling_factor_TL = 0.1 [on]
+  fin_area_TL = 0 [on]
+  fin_efficiency_TL = 0.5 [on]
+  p_init_TL = 0.101325 [on]
+  T_init_TL = 293.15 [on]
+  flow_geometry_MA = fluids.heat_exchangers.enum.FlowGeometryMA.AcrossTubeBank [on] {InsideTubes | AcrossTubeBank | Generic}
+  tube_num_MA = 25 [off]
+  tube_length_MA = 1 [off]
+  tube_cross_section_MA = fluids.heat_exchangers.enum.TubeCrossSection.Circular [off] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_MA = 0.05 [off]
+  tube_width_MA = 0.05 [off]
+  tube_height_MA = 0.05 [off]
+  tube_inner_diameter_MA = 0.05 [off]
+  tube_outer_diameter_MA = 0.1 [off]
+  tube_flow_area_MA = 0.002 [off]
+  tube_wetted_perimeter_MA = 0.15 [off]
+  tube_heat_perimeter_MA = 0.15 [off]
+  tube_pressure_loss_spec_MA = fluids.heat_exchangers.enum.TubePressureLossSpec.Haaland [off] {LossCoeff | Haaland}
+  tube_loss_coeff_MA = 10 [off]
+  tube_local_pressure_loss_spec_MA = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [off] {AggregateLength | LossCoefficient}
+  tube_length_add_MA = 0.1 [off]
+  tube_local_loss_coefficient_MA = 0.1 [off]
+  tube_roughness_pressure_MA = 15e-6 [off]
+  tube_Re_lam_pressure_MA = 2000 [off]
+  tube_Re_tur_pressure_MA = 4000 [off]
+  tube_shape_factor_generic_MA = 64 [off]
+  tube_heat_coeff_spec_MA = fluids.heat_exchangers.enum.TubeHeatCoeffSpec.Gneilinski [off] {Colburn | Gneilinski}
+  tube_colburn_coeff_MA = [.023, .8, .33] [off]
+  tube_roughness_heat_MA = 15e-6 [off]
+  tube_Re_lam_heat_MA = 2000 [off]
+  tube_Re_tur_heat_MA = 4000 [off]
+  tube_Nu_lam_generic_MA = 3.66 [off]
+  bank_arrangement_MA = fluids.heat_exchangers.enum.BankArrangement.Inline [on] {Inline | Staggered}
+  bank_num_rows_MA = 5 [on]
+  bank_tubes_per_row_MA = 5 [on]
+  bank_width_MA = 1 [on]
+  bank_tube_diameter_MA = 0.05 [on]
+  bank_longitudinal_pitch_MA = 0.15 [on]
+  bank_transverse_pitch_MA = 0.15 [on]
+  bank_pressure_loss_spec_MA = fluids.heat_exchangers.enum.BankPressureLossSpec.Martin [on] {Euler | Martin}
+  bank_euler_MA = 10 [off]
+  bank_heat_coeff_spec_MA = fluids.heat_exchangers.enum.BankHeatCoeffSpec.Martin [on] {Colburn | Martin}
+  bank_colburn_coeff_MA = [.27, .63, .36] [off]
+  generic_flow_area_MA = 0.01 [off]
+  generic_heat_area_MA = 2 [off]
+  generic_volume_MA = 0.05 [off]
+  generic_loss_coeff_MA = 10 [off]
+  generic_colburn_coeff_MA = [.023, .8, .33] [off]
+  fouling_factor_MA = 0.1 [on]
+  fin_area_MA = 0 [on]
+  fin_efficiency_MA = 0.5 [on]
+  p_init_MA = 0.101325 [on]
+  T_init_MA = 293.15 [on]
+  humidity_spec_MA = foundation.enum.HumiditySpec.RelativeHumidity [on] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_init_MA = 0.5 [on]
+  x_w_init_MA = 0.01 [off]
+  y_w_init_MA = 0.01 [off]
+  HR_init_MA = 0.01 [off]
+  Tw_init_MA = 287 [off]
+  trace_gas_spec_MA = foundation.enum.trace_gas_spec.mass_fraction [on] {mass_fraction | mole_fraction}
+  x_g_init_MA = 0.001 [on]
+  y_g_init_MA = 0.001 [off]
+  r_d_init_MA = 0 [on]
+  RH_ws_MA = 1 [on]
+  time_constant_cond_MA = 1e-3 [on]
+  time_constant_evap_MA = 1e-3 [on]
+  fraction_entrained_MA = 1 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Thermal Liquid - Moist Air/Cooling Tower (TL-MA)
+  port L1: TL
+  port L2: TL
+  port L3: PS out
+  port L4: PS out
+  port R1: PS in
+  port R2: PS in
+  port R3: PS in
+  port R4: PS in
+  flow_arrangement = fluids.heat_exchangers.enum.CoolingTowerFlowArrangement.Counter [on] {Counter | Cross}
+  capacity_spec_nominal_TL = fluids.heat_exchangers.enum.CoolingTowerCapacitySpecTL.VolumetricFlow [on] {MassFlow | VolumetricFlow | CoolingTower | CoolingEvaporator}
+  mdot_nominal_TL = 42.7 [off]
+  q_nominal_TL = 154 [on]
+  Q_tower_nominal = 1000 [off]
+  Q_evap_nominal = 800 [off]
+  T_in_nominal_TL = 35 [on]
+  T_out_nominal_TL = 29.44 [on]
+  basin_model_TL = true [on]
+  basin_area_TL = 8 [on]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  drift_rate_TL = 0 [on]
+  auto_replenish_TL = true [on]
+  T_makeup_TL = 15 [on]
+  nominal_init_TL = true [on]
+  T_init_TL = 29.44 [off]
+  level_init_TL = 0.2 [on]
+  g_TL = 9.81 [on]
+  operating_conditions_MA = fluids.heat_exchangers.enum.CoolingTowerOperatingConditionsMA.InputSignals [on] {InputSignals | MoistAirPorts}
+  flow_rate_spec_MA = fluids.heat_exchangers.enum.CoolingTowerFlowRateSpecMA.VolumetricFlow [on] {MassFlow | VolumetricFlow | FanPower}
+  output_power_MA = false [on]
+  power_nominal_MA = 7.5 [off]
+  humidity_spec_MA = foundation.enum.HumiditySpec.WetBulbTemperature [on] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  input_error_spec_MA = foundation.enum.input_range_error.warn [on] {limit | warn | error}
+  full_nominal_condition_MA = false [on]
+  flow_rate_spec_nominal_MA = foundation.enum.mass_volumetric_flow.volumetric [off] {mass | volumetric}
+  mdot_nominal_MA = 36 [off]
+  q_nominal_MA = 30 [off]
+  delta_p_nominal_MA = 250 [off]
+  p_in_nominal_MA = 0.101325 [off]
+  T_in_nominal_MA = 34.28 [off]
+  humidity_spec_nominal_MA = foundation.enum.HumiditySpec.WetBulbTemperature [off] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_in_nominal_MA = 0.5 [off]
+  x_w_in_nominal_MA = 0.0167 [off]
+  y_w_in_nominal_MA = 0.0266 [off]
+  HR_in_nominal_MA = 0.017 [off]
+  Tw_in_nominal_MA = 25.56 [on]
+  trace_gas_spec_nominal_MA = foundation.enum.trace_gas_spec.mass_fraction [off] {mass_fraction | mole_fraction}
+  x_g_in_nominal_MA = 6e-4 [off]
+  y_g_in_nominal_MA = 4e-4 [off]
+  volume_MA = 24 [off]
+  area_A2 = 4 [off]
+  area_B2 = 4 [off]
+  nominal_init_MA = true [off]
+  p_init_MA = 0.101325 [off]
+  T_init_MA = 34.28 [off]
+  humidity_spec_init_MA = foundation.enum.HumiditySpec.WetBulbTemperature [off] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_init_MA = 0.5 [off]
+  x_w_init_MA = 0.0167 [off]
+  y_w_init_MA = 0.0266 [off]
+  HR_init_MA = 0.017 [off]
+  Tw_init_MA = 25.56 [off]
+  trace_gas_spec_init_MA = foundation.enum.trace_gas_spec.mass_fraction [off] {mass_fraction | mole_fraction}
+  x_g_init_MA = 6e-4 [off]
+  y_g_init_MA = 4e-4 [off]
+  r_d_init_MA = 0 [off]
+  RH_ws_MA = 1 [on]
+  time_constant_cond_MA = 1e-3 [off]
+  time_constant_evap_MA = 1e-3 [off]
+  fraction_entrained_MA = 1 [off]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid/System-Level Heat Exchanger (2P-2P)
+  port L1: 2P
+  port L2: 2P
+  port L3: PS out
+  port L4: PS out
+  port R1: 2P
+  port R2: 2P
+  flow_arrangement = fluids.heat_exchangers.enum.SystemLevelFlowArrangement2P2P.Counter [on] {Parallel | Counter | Cross}
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  nominal_init_wall = true [off]
+  T_wall_init = 293.15 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  operating_condition_2P1 = fluids.heat_exchangers.enum.SystemLevelOperatingCondition2P2P.Cooling [on] {Cooling | Heating}
+  mdot_nominal_2P1 = 0.001 [on]
+  delta_p_nominal_2P1 = 0.001 [on]
+  pressure_spec_2P1 = fluids.heat_exchangers.enum.SystemLevelPressureSpec2P.InletPressure [on] {InletPressure | SaturationTemperature}
+  p_in_nominal_2P1 = 1 [on]
+  T_sat_nominal_2P1 = 313.15 [off]
+  inlet_spec_2P1 = fluids.heat_exchangers.enum.SystemLevelInletSpec2P.Enthalpy [on] {Temperature | Enthalpy | Quality}
+  T_in_nominal_2P1 = 333.15 [off]
+  h_in_nominal_2P1 = 440 [on]
+  x_in_nominal_2P1 = 1 [off]
+  capacity_spec_2P1 = fluids.heat_exchangers.enum.SystemLevelCapacitySpec.HeatTransfer [on] {HeatTransfer | OutletCondition}
+  Q_nominal = 0.1 [on]
+  outlet_spec_cool_2P1 = fluids.heat_exchangers.enum.SystemLevelOutletSpecCondenser2P.Enthalpy [off] {Subcooling | Enthalpy | Quality}
+  outlet_spec_heat_2P1 = fluids.heat_exchangers.enum.SystemLevelOutletSpecEvaporator2P.Enthalpy [off] {Superheating | Enthalpy | Quality}
+  delta_T_sub_nominal_2P1 = 5 [off]
+  delta_T_sup_nominal_2P1 = 5 [off]
+  h_out_nominal_2P1 = 250 [off]
+  x_out_nominal_2P1 = 0 [off]
+  volume_2P1 = 0.001 [on]
+  nominal_init_2P1 = true [on]
+  energy_spec_2P1 = foundation.enum.energy_spec.enthalpy [off] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P1 = 0.101325 [off]
+  T_init_2P1 = 293.15 [off]
+  x_init_2P1 = 0.5 [off]
+  alpha_init_2P1 = 0.5 [off]
+  h_init_2P1 = 1500 [off]
+  u_init_2P1 = 1500 [off]
+  mdot_nominal_2P2 = 0.001 [on]
+  delta_p_nominal_2P2 = 0.001 [on]
+  pressure_spec_2P2 = fluids.heat_exchangers.enum.SystemLevelPressureSpec2P.InletPressure [on] {InletPressure | SaturationTemperature}
+  p_in_nominal_2P2 = 0.1 [on]
+  T_sat_nominal_2P2 = 243.15 [off]
+  inlet_spec_2P2 = fluids.heat_exchangers.enum.SystemLevelInletSpec2P.Enthalpy [on] {Temperature | Enthalpy | Quality}
+  T_in_nominal_2P2 = 237.15 [off]
+  h_in_nominal_2P2 = 230 [on]
+  x_in_nominal_2P2 = 0.1 [off]
+  volume_2P2 = 0.001 [on]
+  nominal_init_2P2 = true [on]
+  energy_spec_2P2 = foundation.enum.energy_spec.enthalpy [off] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P2 = 0.101325 [off]
+  T_init_2P2 = 293.15 [off]
+  x_init_2P2 = 0.5 [off]
+  alpha_init_2P2 = 0.5 [off]
+  h_init_2P2 = 1500 [off]
+  u_init_2P2 = 1500 [off]
+  a_liq_2P1 = 0.023 [on]
+  a_mix_2P1 = 0.05 [on]
+  a_vap_2P1 = 0.023 [on]
+  b_2P1 = 0.8 [on]
+  c_2P1 = 0.33 [on]
+  a_liq_2P2 = 0.023 [on]
+  a_mix_2P2 = 0.05 [on]
+  a_vap_2P2 = 0.023 [on]
+  b_2P2 = 0.8 [on]
+  c_2P2 = 0.33 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Gas/System-Level Condenser Evaporator (2P-G)
+  port L1: 2P
+  port L2: 2P
+  port L3: PS out
+  port L4: PS out
+  port R1: G
+  port R2: G
+  flow_arrangement = fluids.heat_exchangers.enum.SystemLevelFlowArrangement2PG.Counter [on] {Parallel | Counter | Cross}
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  nominal_init_wall = true [off]
+  T_wall_init = 293.15 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  operating_condition_2P = fluids.heat_exchangers.enum.SystemLevelOperatingCondition2PG.Condenser [on] {Condenser | Evaporator}
+  mdot_nominal_2P = 0.001 [on]
+  delta_p_nominal_2P = 0.001 [on]
+  pressure_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecCondenser2P.InletPressure [on] {InletPressure | CondensingTemperature}
+  pressure_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecEvaporator2P.InletPressure [off] {InletPressure | EvaporatingTemperature}
+  p_in_nominal_2P = 1 [on]
+  T_cond_nominal_2P = 313.15 [off]
+  T_evap_nominal_2P = 243.15 [off]
+  inlet_spec_2P = fluids.heat_exchangers.enum.SystemLevelInletSpec2P.Enthalpy [on] {Temperature | Enthalpy | Quality}
+  T_in_nominal_2P = 333.15 [off]
+  h_in_nominal_2P = 440 [on]
+  x_in_nominal_2P = 1 [off]
+  capacity_spec_2P = fluids.heat_exchangers.enum.SystemLevelCapacitySpec.HeatTransfer [on] {HeatTransfer | OutletCondition}
+  Q_nominal = 0.1 [on]
+  outlet_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecCondenser2P.Enthalpy [off] {Subcooling | Enthalpy | Quality}
+  outlet_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecEvaporator2P.Enthalpy [off] {Superheating | Enthalpy | Quality}
+  delta_T_sub_nominal_2P = 5 [off]
+  delta_T_sup_nominal_2P = 5 [off]
+  h_out_nominal_2P = 250 [off]
+  x_out_nominal_2P = 0 [off]
+  volume_2P = 0.001 [on]
+  nominal_init_2P = true [on]
+  energy_spec_2P = foundation.enum.energy_spec.enthalpy [off] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [off]
+  T_init_2P = 293.15 [off]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+  mdot_nominal_G = 0.1 [on]
+  delta_p_nominal_G = 0.001 [on]
+  p_in_nominal_G = 0.101325 [on]
+  T_in_nominal_G = 293.15 [on]
+  volume_G = 0.1 [on]
+  nominal_init_G = true [on]
+  p_init_G = 0.101325 [off]
+  T_init_G = 293.15 [off]
+  a_liq_2P = 0.023 [on]
+  a_mix_2P = 0.05 [on]
+  a_vap_2P = 0.023 [on]
+  b_2P = 0.8 [on]
+  c_2P = 0.33 [on]
+  a_G = 0.023 [on]
+  b_G = 0.8 [on]
+  c_G = 0.33 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Moist Air/System-Level Condenser Evaporator (2P-MA)
+  port L1: 2P
+  port L2: 2P
+  port L3: PS out
+  port L4: PS out
+  port L5: PS out
+  port R1: MA
+  port R2: MA
+  flow_arrangement = fluids.heat_exchangers.enum.SystemLevelFlowArrangement2PMA.Counter [on] {Parallel | Counter | Cross}
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  nominal_init_wall = true [off]
+  T_wall_init = 293.15 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  operating_condition_2P = fluids.heat_exchangers.enum.SystemLevelOperatingCondition2PMA.Condenser [on] {Condenser | Evaporator}
+  mdot_nominal_2P = 0.001 [on]
+  delta_p_nominal_2P = 0.001 [on]
+  pressure_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecCondenser2P.InletPressure [on] {InletPressure | CondensingTemperature}
+  pressure_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecEvaporator2P.InletPressure [off] {InletPressure | EvaporatingTemperature}
+  p_in_nominal_2P = 1 [on]
+  T_cond_nominal_2P = 313.15 [off]
+  T_evap_nominal_2P = 243.15 [off]
+  inlet_spec_2P = fluids.heat_exchangers.enum.SystemLevelInletSpec2P.Enthalpy [on] {Temperature | Enthalpy | Quality}
+  T_in_nominal_2P = 333.15 [off]
+  h_in_nominal_2P = 440 [on]
+  x_in_nominal_2P = 1 [off]
+  capacity_spec_2P = fluids.heat_exchangers.enum.SystemLevelCapacitySpec.HeatTransfer [on] {HeatTransfer | OutletCondition}
+  Q_nominal = 0.1 [on]
+  outlet_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecCondenser2P.Enthalpy [off] {Subcooling | Enthalpy | Quality}
+  outlet_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecEvaporator2P.Enthalpy [off] {Superheating | Enthalpy | Quality}
+  delta_T_sub_nominal_2P = 5 [off]
+  delta_T_sup_nominal_2P = 5 [off]
+  h_out_nominal_2P = 250 [off]
+  x_out_nominal_2P = 0 [off]
+  volume_2P = 0.001 [on]
+  nominal_init_2P = true [on]
+  energy_spec_2P = foundation.enum.energy_spec.enthalpy [off] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [off]
+  T_init_2P = 293.15 [off]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+  mdot_nominal_MA = 0.1 [on]
+  delta_p_nominal_MA = 0.001 [on]
+  p_in_nominal_MA = 0.101325 [on]
+  T_in_nominal_MA = 293.15 [on]
+  inlet_humidity_spec_MA = foundation.enum.HumiditySpec.RelativeHumidity [on] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_in_nominal_MA = 0.5 [on]
+  x_w_in_nominal_MA = 0.01 [off]
+  y_w_in_nominal_MA = 0.01 [off]
+  HR_in_nominal_MA = 0.01 [off]
+  Tw_in_nominal_MA = 287 [off]
+  inlet_trace_gas_spec_MA = foundation.enum.trace_gas_spec.mass_fraction [on] {mass_fraction | mole_fraction}
+  x_g_in_nominal_MA = 0.001 [on]
+  y_g_in_nominal_MA = 0.001 [off]
+  volume_MA = 0.1 [on]
+  nominal_init_MA = true [on]
+  p_init_MA = 0.101325 [off]
+  T_init_MA = 293.15 [off]
+  humidity_spec_MA = foundation.enum.HumiditySpec.RelativeHumidity [off] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_init_MA = 0.5 [off]
+  x_w_init_MA = 0.01 [off]
+  y_w_init_MA = 0.01 [off]
+  HR_init_MA = 0.01 [off]
+  Tw_init_MA = 287 [off]
+  trace_gas_spec_MA = foundation.enum.trace_gas_spec.mass_fraction [off] {mass_fraction | mole_fraction}
+  x_g_init_MA = 0.001 [off]
+  y_g_init_MA = 0.001 [off]
+  r_d_init_MA = 0 [off]
+  RH_ws_MA = 1 [on]
+  time_constant_cond_MA = 1e-3 [on]
+  time_constant_evap_MA = 1e-3 [on]
+  fraction_entrained_MA = 1 [on]
+  a_liq_2P = 0.023 [on]
+  a_mix_2P = 0.05 [on]
+  a_vap_2P = 0.023 [on]
+  b_2P = 0.8 [on]
+  c_2P = 0.33 [on]
+  a_MA = 0.023 [on]
+  b_MA = 0.8 [on]
+  c_MA = 0.33 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Thermal Liquid/System-Level Condenser Evaporator (2P-TL)
+  port L1: 2P
+  port L2: 2P
+  port L3: PS out
+  port L4: PS out
+  port R1: TL
+  port R2: TL
+  flow_arrangement = fluids.heat_exchangers.enum.SystemLevelFlowArrangement2PTL.Counter [on] {Parallel | Counter | Cross}
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  nominal_init_wall = true [off]
+  T_wall_init = 293.15 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  operating_condition_2P = fluids.heat_exchangers.enum.SystemLevelOperatingCondition2PTL.Condenser [on] {Condenser | Evaporator}
+  mdot_nominal_2P = 0.001 [on]
+  delta_p_nominal_2P = 0.001 [on]
+  pressure_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecCondenser2P.InletPressure [on] {InletPressure | CondensingTemperature}
+  pressure_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelPressureSpecEvaporator2P.InletPressure [off] {InletPressure | EvaporatingTemperature}
+  p_in_nominal_2P = 1 [on]
+  T_cond_nominal_2P = 313.15 [off]
+  T_evap_nominal_2P = 243.15 [off]
+  inlet_spec_2P = fluids.heat_exchangers.enum.SystemLevelInletSpec2P.Enthalpy [on] {Temperature | Enthalpy | Quality}
+  T_in_nominal_2P = 333.15 [off]
+  h_in_nominal_2P = 440 [on]
+  x_in_nominal_2P = 1 [off]
+  capacity_spec_2P = fluids.heat_exchangers.enum.SystemLevelCapacitySpec.HeatTransfer [on] {HeatTransfer | OutletCondition}
+  Q_nominal = 0.1 [on]
+  outlet_spec_cond_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecCondenser2P.Enthalpy [off] {Subcooling | Enthalpy | Quality}
+  outlet_spec_evap_2P = fluids.heat_exchangers.enum.SystemLevelOutletSpecEvaporator2P.Enthalpy [off] {Superheating | Enthalpy | Quality}
+  delta_T_sub_nominal_2P = 5 [off]
+  delta_T_sup_nominal_2P = 5 [off]
+  h_out_nominal_2P = 250 [off]
+  x_out_nominal_2P = 0 [off]
+  volume_2P = 0.001 [on]
+  nominal_init_2P = true [on]
+  energy_spec_2P = foundation.enum.energy_spec.enthalpy [off] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [off]
+  T_init_2P = 293.15 [off]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+  mdot_nominal_TL = 0.1 [on]
+  delta_p_nominal_TL = 0.01 [on]
+  p_in_nominal_TL = 0.101325 [on]
+  T_in_nominal_TL = 293.15 [on]
+  volume_TL = 0.001 [on]
+  nominal_init_TL = true [on]
+  p_init_TL = 0.101325 [off]
+  T_init_TL = 293.15 [off]
+  a_liq_2P = 0.023 [on]
+  a_mix_2P = 0.05 [on]
+  a_vap_2P = 0.023 [on]
+  b_2P = 0.8 [on]
+  c_2P = 0.33 [on]
+  a_TL = 0.023 [on]
+  b_TL = 0.8 [on]
+  c_TL = 0.33 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Gas/Condenser Evaporator (2P-G)
+  port L1: 2P
+  port L2: 2P
+  port L3: PS out
+  port L4: PS out
+  port L5: PS out
+  port R1: G
+  port R2: G
+  flow_arrangement = fluids.heat_exchangers.enum.FlowArrangement2PG.Cross [on] {Parallel | Counter | Cross}
+  cross_flow_arrangement = fluids.heat_exchangers.enum.CrossFlowArrangement2PG.UnmixedUnmixed [on] {MixedMixed | UnmixedUnmixed | MixedUnmixed | UnmixedMixed}
+  R_wall = 0 [on]
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  tube_num_2P = 25 [on]
+  tube_length_2P = 1 [on]
+  tube_cross_section_2P = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_2P = 0.05 [on]
+  tube_width_2P = 0.05 [off]
+  tube_height_2P = 0.05 [off]
+  tube_inner_diameter_2P = 0.05 [off]
+  tube_outer_diameter_2P = 0.1 [off]
+  tube_flow_area_2P = 0.002 [off]
+  tube_wetted_perimeter_2P = 0.15 [off]
+  tube_heat_perimeter_2P = 0.15 [off]
+  tube_pressure_loss_spec_2P = fluids.heat_exchangers.enum.TubePressureLossSpec2P.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_2P = 10 [off]
+  tube_local_pressure_loss_spec_2P = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_2P = 0.1 [on]
+  tube_local_loss_coefficient_2P = 0.1 [off]
+  tube_roughness_pressure_2P = 15e-6 [on]
+  tube_Re_lam_pressure_2P = 2000 [on]
+  tube_Re_tur_pressure_2P = 4000 [on]
+  tube_shape_factor_generic_2P = 64 [off]
+  tube_heat_coeff_spec_2P = fluids.heat_exchangers.enum.TubeHeatCoeffSpec2P.GneilinskiCavalliniZecchin [on] {Colburn | GneilinskiCavalliniZecchin}
+  tube_colburn_coeff_liq_2P = [.023, .8, .33] [off]
+  tube_colburn_coeff_mix_2P = [.05, .8, .33] [off]
+  tube_colburn_coeff_vap_2P = [.023, .8, .33] [off]
+  tube_roughness_heat_2P = 15e-6 [off]
+  tube_Re_lam_heat_2P = 2000 [off]
+  tube_Re_tur_heat_2P = 4000 [off]
+  tube_Nu_lam_generic_2P = 3.66 [off]
+  fouling_factor_2P = 0.1 [on]
+  fin_area_2P = 0 [on]
+  fin_efficiency_2P = 0.5 [on]
+  energy_spec_2P = foundation.enum.energy_spec.temperature [on] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [on]
+  T_init_2P = 293.15 [on]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+  flow_geometry_G = fluids.heat_exchangers.enum.FlowGeometryG.InsideTubes [on] {InsideTubes | AcrossTubeBank | Generic}
+  tube_num_G = 25 [on]
+  tube_length_G = 1 [on]
+  tube_cross_section_G = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_G = 0.05 [on]
+  tube_width_G = 0.05 [off]
+  tube_height_G = 0.05 [off]
+  tube_inner_diameter_G = 0.05 [off]
+  tube_outer_diameter_G = 0.1 [off]
+  tube_flow_area_G = 0.002 [off]
+  tube_wetted_perimeter_G = 0.15 [off]
+  tube_heat_perimeter_G = 0.15 [off]
+  tube_pressure_loss_spec_G = fluids.heat_exchangers.enum.TubePressureLossSpec.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_G = 10 [off]
+  tube_local_pressure_loss_spec_G = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_G = 0.1 [on]
+  tube_local_loss_coefficient_G = 0.1 [off]
+  tube_roughness_pressure_G = 15e-6 [on]
+  tube_Re_lam_pressure_G = 2000 [on]
+  tube_Re_tur_pressure_G = 4000 [on]
+  tube_shape_factor_generic_G = 64 [off]
+  tube_heat_coeff_spec_G = fluids.heat_exchangers.enum.TubeHeatCoeffSpec.Gneilinski [on] {Colburn | Gneilinski}
+  tube_colburn_coeff_G = [.023, .8, .33] [off]
+  tube_roughness_heat_G = 15e-6 [off]
+  tube_Re_lam_heat_G = 2000 [off]
+  tube_Re_tur_heat_G = 4000 [off]
+  tube_Nu_lam_generic_G = 3.66 [off]
+  bank_arrangement_G = fluids.heat_exchangers.enum.BankArrangement.Inline [off] {Inline | Staggered}
+  bank_num_rows_G = 5 [off]
+  bank_tubes_per_row_G = 5 [off]
+  bank_width_G = 1 [off]
+  bank_tube_diameter_G = 0.05 [off]
+  bank_longitudinal_pitch_G = 0.15 [off]
+  bank_transverse_pitch_G = 0.15 [off]
+  bank_pressure_loss_spec_G = fluids.heat_exchangers.enum.BankPressureLossSpec.Martin [off] {Euler | Martin}
+  bank_euler_G = 10 [off]
+  bank_heat_coeff_spec_G = fluids.heat_exchangers.enum.BankHeatCoeffSpec.Martin [off] {Colburn | Martin}
+  bank_colburn_coeff_G = [.27, .63, .36] [off]
+  generic_flow_area_G = 0.01 [off]
+  generic_heat_area_G = 2 [off]
+  generic_volume_G = 0.05 [off]
+  generic_loss_coeff_G = 10 [off]
+  generic_colburn_coeff_G = [.023, .8, .33] [off]
+  fouling_factor_G = 0.1 [on]
+  fin_area_G = 0 [on]
+  fin_efficiency_G = 0.5 [on]
+  p_init_G = 0.101325 [on]
+  T_init_G = 293.15 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Moist Air/Condenser Evaporator (2P-MA)
+  port L1: 2P
+  port L2: PS out
+  port L3: 2P
+  port L4: PS out
+  port L5: PS out
+  port R1: MA
+  port R2: PS out
+  port R3: MA
+  flow_arrangement = fluids.heat_exchangers.enum.FlowArrangement2PMA.Cross [on] {Parallel | Counter | Cross}
+  cross_flow_arrangement = fluids.heat_exchangers.enum.CrossFlowArrangement2PMA.UnmixedMixed [on] {MixedMixed | UnmixedUnmixed | MixedUnmixed | UnmixedMixed}
+  R_wall = 0 [on]
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  tube_num_2P = 25 [on]
+  tube_length_2P = 1 [on]
+  tube_cross_section_2P = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_2P = 0.05 [on]
+  tube_width_2P = 0.05 [off]
+  tube_height_2P = 0.05 [off]
+  tube_inner_diameter_2P = 0.05 [off]
+  tube_outer_diameter_2P = 0.1 [off]
+  tube_flow_area_2P = 0.002 [off]
+  tube_wetted_perimeter_2P = 0.15 [off]
+  tube_heat_perimeter_2P = 0.15 [off]
+  tube_pressure_loss_spec_2P = fluids.heat_exchangers.enum.TubePressureLossSpec2P.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_2P = 10 [off]
+  tube_local_pressure_loss_spec_2P = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_2P = 0.1 [on]
+  tube_local_loss_coefficient_2P = 0.1 [off]
+  tube_roughness_pressure_2P = 15e-6 [on]
+  tube_Re_lam_pressure_2P = 2000 [on]
+  tube_Re_tur_pressure_2P = 4000 [on]
+  tube_shape_factor_generic_2P = 64 [off]
+  tube_heat_coeff_spec_2P = fluids.heat_exchangers.enum.TubeHeatCoeffSpec2P.GneilinskiCavalliniZecchin [on] {Colburn | GneilinskiCavalliniZecchin}
+  tube_colburn_coeff_liq_2P = [.023, .8, .33] [off]
+  tube_colburn_coeff_mix_2P = [.05, .8, .33] [off]
+  tube_colburn_coeff_vap_2P = [.023, .8, .33] [off]
+  tube_roughness_heat_2P = 15e-6 [off]
+  tube_Re_lam_heat_2P = 2000 [off]
+  tube_Re_tur_heat_2P = 4000 [off]
+  tube_Nu_lam_generic_2P = 3.66 [off]
+  fouling_factor_2P = 0.1 [on]
+  fin_area_2P = 0 [on]
+  fin_efficiency_2P = 0.5 [on]
+  energy_spec_2P = foundation.enum.energy_spec.temperature [on] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [on]
+  T_init_2P = 293.15 [on]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+  flow_geometry_MA = fluids.heat_exchangers.enum.FlowGeometryMA.AcrossTubeBank [on] {InsideTubes | AcrossTubeBank | Generic}
+  tube_num_MA = 25 [off]
+  tube_length_MA = 1 [off]
+  tube_cross_section_MA = fluids.heat_exchangers.enum.TubeCrossSection.Circular [off] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_MA = 0.05 [off]
+  tube_width_MA = 0.05 [off]
+  tube_height_MA = 0.05 [off]
+  tube_inner_diameter_MA = 0.05 [off]
+  tube_outer_diameter_MA = 0.1 [off]
+  tube_flow_area_MA = 0.002 [off]
+  tube_wetted_perimeter_MA = 0.15 [off]
+  tube_heat_perimeter_MA = 0.15 [off]
+  tube_pressure_loss_spec_MA = fluids.heat_exchangers.enum.TubePressureLossSpec.Haaland [off] {LossCoeff | Haaland}
+  tube_loss_coeff_MA = 10 [off]
+  tube_local_pressure_loss_spec_MA = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [off] {AggregateLength | LossCoefficient}
+  tube_length_add_MA = 0.1 [off]
+  tube_local_loss_coefficient_MA = 0.1 [off]
+  tube_roughness_pressure_MA = 15e-6 [off]
+  tube_Re_lam_pressure_MA = 2000 [off]
+  tube_Re_tur_pressure_MA = 4000 [off]
+  tube_shape_factor_generic_MA = 64 [off]
+  tube_heat_coeff_spec_MA = fluids.heat_exchangers.enum.TubeHeatCoeffSpec.Gneilinski [off] {Colburn | Gneilinski}
+  tube_colburn_coeff_MA = [.023, .8, .33] [off]
+  tube_roughness_heat_MA = 15e-6 [off]
+  tube_Re_lam_heat_MA = 2000 [off]
+  tube_Re_tur_heat_MA = 4000 [off]
+  tube_Nu_lam_generic_MA = 3.66 [off]
+  bank_arrangement_MA = fluids.heat_exchangers.enum.BankArrangement.Inline [on] {Inline | Staggered}
+  bank_num_rows_MA = 5 [on]
+  bank_tubes_per_row_MA = 5 [on]
+  bank_width_MA = 1 [on]
+  bank_tube_diameter_MA = 0.05 [on]
+  bank_longitudinal_pitch_MA = 0.15 [on]
+  bank_transverse_pitch_MA = 0.15 [on]
+  bank_pressure_loss_spec_MA = fluids.heat_exchangers.enum.BankPressureLossSpec.Martin [on] {Euler | Martin}
+  bank_euler_MA = 10 [off]
+  bank_heat_coeff_spec_MA = fluids.heat_exchangers.enum.BankHeatCoeffSpec.Martin [on] {Colburn | Martin}
+  bank_colburn_coeff_MA = [.27, .63, .36] [off]
+  generic_flow_area_MA = 0.01 [off]
+  generic_heat_area_MA = 2 [off]
+  generic_volume_MA = 0.05 [off]
+  generic_loss_coeff_MA = 10 [off]
+  generic_colburn_coeff_MA = [.023, .8, .33] [off]
+  fouling_factor_MA = 0.1 [on]
+  fin_area_MA = 0 [on]
+  fin_efficiency_MA = 0.5 [on]
+  p_init_MA = 0.101325 [on]
+  T_init_MA = 293.15 [on]
+  humidity_spec_MA = foundation.enum.HumiditySpec.RelativeHumidity [on] {RelativeHumidity | SpecificHumidity | MoleFraction | HumidityRatio | WetBulbTemperature}
+  RH_init_MA = 0.5 [on]
+  x_w_init_MA = 0.01 [off]
+  y_w_init_MA = 0.01 [off]
+  HR_init_MA = 0.01 [off]
+  Tw_init_MA = 287 [off]
+  trace_gas_spec_MA = foundation.enum.trace_gas_spec.mass_fraction [on] {mass_fraction | mole_fraction}
+  x_g_init_MA = 0.001 [on]
+  y_g_init_MA = 0.001 [off]
+  r_d_init_MA = 0 [on]
+  RH_ws_MA = 1 [on]
+  time_constant_cond_MA = 1e-3 [on]
+  time_constant_evap_MA = 1e-3 [on]
+  fraction_entrained_MA = 1 [on]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Thermal Liquid/Condenser Evaporator (TL-2P)
+  port L1: TL
+  port L2: TL
+  port L3: PS out
+  port L4: PS out
+  port L5: PS out
+  port R1: 2P
+  port R2: 2P
+  flow_arrangement = fluids.heat_exchangers.enum.FlowArrangementTL2P.Cross [on] {Parallel | Counter | Cross}
+  cross_flow_arrangement = fluids.heat_exchangers.enum.CrossFlowArrangementTL2P.UnmixedUnmixed [on] {MixedMixed | UnmixedUnmixed | MixedUnmixed | UnmixedMixed}
+  R_wall = 0 [on]
+  wall_thermal_mass = false [on]
+  mass_wall = 1 [off]
+  cp_wall = 490 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  flow_geometry_TL = fluids.heat_exchangers.enum.FlowGeometryTL.InsideTubes [on] {InsideTubes | AcrossTubeBank | Generic}
+  tube_num_TL = 25 [on]
+  tube_length_TL = 1 [on]
+  tube_cross_section_TL = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_TL = 0.05 [on]
+  tube_width_TL = 0.05 [off]
+  tube_height_TL = 0.05 [off]
+  tube_inner_diameter_TL = 0.05 [off]
+  tube_outer_diameter_TL = 0.1 [off]
+  tube_flow_area_TL = 0.002 [off]
+  tube_wetted_perimeter_TL = 0.15 [off]
+  tube_heat_perimeter_TL = 0.15 [off]
+  tube_pressure_loss_spec_TL = fluids.heat_exchangers.enum.TubePressureLossSpec.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_TL = 10 [off]
+  tube_local_pressure_loss_spec_TL = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_TL = 0.1 [on]
+  tube_local_loss_coefficient_TL = 0.1 [off]
+  tube_roughness_pressure_TL = 15e-6 [on]
+  tube_Re_lam_pressure_TL = 2000 [on]
+  tube_Re_tur_pressure_TL = 4000 [on]
+  tube_shape_factor_generic_TL = 64 [off]
+  tube_heat_coeff_spec_TL = fluids.heat_exchangers.enum.TubeHeatCoeffSpec.Gneilinski [on] {Colburn | Gneilinski}
+  tube_colburn_coeff_TL = [.023, .8, .33] [off]
+  tube_roughness_heat_TL = 15e-6 [off]
+  tube_Re_lam_heat_TL = 2000 [off]
+  tube_Re_tur_heat_TL = 4000 [off]
+  tube_Nu_lam_generic_TL = 3.66 [off]
+  bank_arrangement_TL = fluids.heat_exchangers.enum.BankArrangement.Inline [off] {Inline | Staggered}
+  bank_num_rows_TL = 5 [off]
+  bank_tubes_per_row_TL = 5 [off]
+  bank_width_TL = 1 [off]
+  bank_tube_diameter_TL = 0.05 [off]
+  bank_longitudinal_pitch_TL = 0.15 [off]
+  bank_transverse_pitch_TL = 0.15 [off]
+  bank_pressure_loss_spec_TL = fluids.heat_exchangers.enum.BankPressureLossSpec.Martin [off] {Euler | Martin}
+  bank_euler_TL = 10 [off]
+  bank_heat_coeff_spec_TL = fluids.heat_exchangers.enum.BankHeatCoeffSpec.Martin [off] {Colburn | Martin}
+  bank_colburn_coeff_TL = [.27, .63, .36] [off]
+  generic_flow_area_TL = 0.01 [off]
+  generic_heat_area_TL = 2 [off]
+  generic_volume_TL = 0.05 [off]
+  generic_loss_coeff_TL = 10 [off]
+  generic_colburn_coeff_TL = [.023, .8, .33] [off]
+  fouling_factor_TL = 0.1 [on]
+  fin_area_TL = 0 [on]
+  fin_efficiency_TL = 0.5 [on]
+  p_init_TL = 0.101325 [on]
+  T_init_TL = 293.15 [on]
+  tube_num_2P = 25 [on]
+  tube_length_2P = 1 [on]
+  tube_cross_section_2P = fluids.heat_exchangers.enum.TubeCrossSection.Circular [on] {Circular | Rectangular | Annular | Generic}
+  tube_diameter_2P = 0.05 [on]
+  tube_width_2P = 0.05 [off]
+  tube_height_2P = 0.05 [off]
+  tube_inner_diameter_2P = 0.05 [off]
+  tube_outer_diameter_2P = 0.1 [off]
+  tube_flow_area_2P = 0.002 [off]
+  tube_wetted_perimeter_2P = 0.15 [off]
+  tube_heat_perimeter_2P = 0.15 [off]
+  tube_pressure_loss_spec_2P = fluids.heat_exchangers.enum.TubePressureLossSpec2P.Haaland [on] {LossCoeff | Haaland}
+  tube_loss_coeff_2P = 10 [off]
+  tube_local_pressure_loss_spec_2P = fluids.heat_exchangers.enum.LocalLossSpec.AggregateLength [on] {AggregateLength | LossCoefficient}
+  tube_length_add_2P = 0.1 [on]
+  tube_local_loss_coefficient_2P = 0.1 [off]
+  tube_roughness_pressure_2P = 15e-6 [on]
+  tube_Re_lam_pressure_2P = 2000 [on]
+  tube_Re_tur_pressure_2P = 4000 [on]
+  tube_shape_factor_generic_2P = 64 [off]
+  tube_heat_coeff_spec_2P = fluids.heat_exchangers.enum.TubeHeatCoeffSpec2P.GneilinskiCavalliniZecchin [on] {Colburn | GneilinskiCavalliniZecchin}
+  tube_colburn_coeff_liq_2P = [.023, .8, .33] [off]
+  tube_colburn_coeff_mix_2P = [.05, .8, .33] [off]
+  tube_colburn_coeff_vap_2P = [.023, .8, .33] [off]
+  tube_roughness_heat_2P = 15e-6 [off]
+  tube_Re_lam_heat_2P = 2000 [off]
+  tube_Re_tur_heat_2P = 4000 [off]
+  tube_Nu_lam_generic_2P = 3.66 [off]
+  fouling_factor_2P = 0.1 [on]
+  fin_area_2P = 0 [on]
+  fin_efficiency_2P = 0.5 [on]
+  energy_spec_2P = foundation.enum.energy_spec.temperature [on] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [on]
+  T_init_2P = 293.15 [on]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+
+=== SimscapeFluids_lib/Heat Exchangers/Two-Phase Fluid - Thermal Liquid/Plate Condenser Evaporator (TL-2P)
+  port L1: TL
+  port L2: TL
+  port L3: PS out
+  port L4: PS out
+  port L5: PS out
+  port R1: 2P
+  port R2: 2P
+  flow_arrangement = fluids.heat_exchangers.enum.PlateFlowArrangement.Counter [on] {Parallel | Counter}
+  plate_num = 25 [on]
+  plate_length = 1 [on]
+  plate_width = 0.5 [on]
+  plate_spacing = 5e-3 [on]
+  plate_corrugation_spec = fluids.heat_exchangers.enum.PlateCorrugationSpec.EnlargementFactor [on] {EnlargementFactor | ChevronGeometry}
+  plate_enlargement_factor = 1.17 [on]
+  plate_chevron_angle = 60 [off]
+  plate_depth_pitch_ratio = 0.28 [off]
+  plate_thermal_resistance = false [on]
+  plate_thermal_mass = false [on]
+  plate_thickness = 5e-4 [off]
+  plate_thermal_conductivity = 15 [off]
+  plate_density = 7800 [off]
+  plate_specific_heat = 490 [off]
+  area_A1 = 0.01 [on]
+  area_B1 = 0.01 [on]
+  area_A2 = 0.01 [on]
+  area_B2 = 0.01 [on]
+  plate_pressure_loss_spec_TL = fluids.heat_exchangers.enum.PlatePressureLossSpec.Martin [on] {FrictionFactor | Martin}
+  plate_friction_factor_TL = 1.7 [off]
+  plate_manifold_loss_coeff_TL = 1.5 [on]
+  plate_heat_coeff_spec_TL = fluids.heat_exchangers.enum.PlateHeatCoeffSpec.Martin [on] {Colburn | Martin}
+  plate_colburn_coeff_TL = [.141, .748, .333] [off]
+  plate_martin_coeff_TL = [.122, .374, .333] [on]
+  fouling_factor_TL = 0.1 [on]
+  p_init_TL = 0.101325 [on]
+  T_init_TL = 293.15 [on]
+  plate_pressure_loss_spec_2P = fluids.heat_exchangers.enum.PlatePressureLossSpec2P.Martin [on] {FrictionFactor | Martin}
+  plate_friction_factor_2P = 1.7 [off]
+  plate_manifold_loss_coeff_2P = 1.5 [on]
+  plate_heat_coeff_spec_2P = fluids.heat_exchangers.enum.PlateHeatCoeffSpec2P.MartinLongo [on] {Colburn | MartinLongo}
+  plate_colburn_coeff_liq_2P = [.141, .748, .333] [off]
+  plate_colburn_coeff_mix_2P = [1.875, .445, .333] [off]
+  plate_colburn_coeff_vap_2P = [.141, .748, .333] [off]
+  plate_martin_longo_coeff_liq_2P = [.122, .374, .333] [on]
+  plate_martin_longo_coeff_mix_2P = [1.875, .445, .333] [on]
+  plate_martin_longo_coeff_vap_2P = [.122, .374, .333] [on]
+  fouling_factor_2P = 0.1 [on]
+  energy_spec_2P = foundation.enum.energy_spec.temperature [on] {temperature | quality | void_fraction | enthalpy | internal_energy}
+  p_init_2P = 0.101325 [on]
+  T_init_2P = 293.15 [on]
+  x_init_2P = 0.5 [off]
+  alpha_init_2P = 0.5 [off]
+  h_init_2P = 1500 [off]
+  u_init_2P = 1500 [off]
+
