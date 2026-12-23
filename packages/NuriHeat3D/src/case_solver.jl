@@ -2,36 +2,6 @@
 # 격자, 목표 기준 세분화, defeaturing 설정마다 "auto"를 쓸 수 있고, 툴이 고른 값과 이유를 기록한다.
 
 """
-    Heat3DCaseResult
-
-`heat3d_steady`, `heat3d_transient` 솔버의 결과.
-
-- `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
-- `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
-- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`.
-- `goal`: 목표값 계산 (목표가 없으면 `nothing`). `adaptive_steps`: 목표 기준 세분화 단계 기록.
-- `defeaturing`: `DefeaturingPlan` (목표가 없거나 꺼졌으면 `nothing`).
-- `probe_names`, `probe_values_K`: 측정점 이름과 온도.
-- `decisions`: 판단 기록.
-"""
-struct Heat3DCaseResult
-    problem::HeatProblem3D
-    space::Q1Space
-    temperature_K::Vector{Float64}
-    transient::Union{Nothing, TransientHeatResult}
-    goal::Union{Nothing, GoalEvaluation}
-    adaptive_steps::Vector{AdaptiveStep}
-    defeaturing::Union{Nothing, DefeaturingPlan}
-    probe_names::Vector{String}
-    probe_values_K::Vector{Float64}
-    decisions::NuriCore.DecisionLog
-end
-
-const HEAT3D_ROOT_CELLS = 8
-const HEAT3D_SURFACE_CELLS_ACROSS = 4
-const HEAT3D_EXTRA_LEVELS = 3
-
-"""
     Heat3DMeshSettings
 
 격자 설정: 뿌리 칸 크기 (m), 몸 안 단계, 경계 단계, 최대 단계.
@@ -42,6 +12,39 @@ struct Heat3DMeshSettings
     surface_level::Int
     max_level::Int
 end
+
+"""
+    Heat3DCaseResult
+
+`heat3d_steady`, `heat3d_transient` 솔버의 결과.
+
+- `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
+- `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
+- `steady`: 정상이면 `HeatSolution`, 비정상이면 `nothing`. `mesh_settings`: 처음 격자의 설정.
+- `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`.
+- `goal`: 목표값 계산 (목표가 없으면 `nothing`). `adaptive_steps`: 목표 기준 세분화 단계 기록.
+- `defeaturing`: `DefeaturingPlan` (목표가 없거나 꺼졌으면 `nothing`).
+- `probe_names`, `probe_values_K`: 측정점 이름과 온도.
+- `decisions`: 판단 기록.
+"""
+struct Heat3DCaseResult
+    problem::HeatProblem3D
+    space::Q1Space
+    temperature_K::Vector{Float64}
+    steady::Union{Nothing, HeatSolution}
+    transient::Union{Nothing, TransientHeatResult}
+    goal::Union{Nothing, GoalEvaluation}
+    adaptive_steps::Vector{AdaptiveStep}
+    defeaturing::Union{Nothing, DefeaturingPlan}
+    probe_names::Vector{String}
+    probe_values_K::Vector{Float64}
+    mesh_settings::Heat3DMeshSettings
+    decisions::NuriCore.DecisionLog
+end
+
+const HEAT3D_ROOT_CELLS = 8
+const HEAT3D_SURFACE_CELLS_ACROSS = 4
+const HEAT3D_EXTRA_LEVELS = 3
 
 """
     decide_heat3d_mesh!(log, shape, params) -> Heat3DMeshSettings
@@ -217,6 +220,9 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     return problem, protected, goal
 end
 
+# 들어오는 열만 정하면 온도의 높이가 정해지지 않는다. 온도나 대류 경계가 하나는 있어야 정상 상태의 답이 하나다.
+fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa Union{TemperatureBC, ConvectionBC}, problem.boundary_conditions)
+
 """
     run_heat3d_case(params; transient=false) -> Heat3DCaseResult
 
@@ -232,6 +238,9 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     log = NuriCore.DecisionLog()
     problem, protected, goal = heat3d_problem_from_case(params; transient=transient, log=log)
     mesh_params = get(params, "mesh", Dict{String, Any}())
+    if !transient && !fixes_temperature_level(problem)
+        throw(ArgumentError("steady heat conduction needs a temperature or convection boundary; heat flux alone does not fix the temperature level"))
+    end
     settings = decide_heat3d_mesh!(log, problem.shape, mesh_params)
 
     plan = nothing
@@ -261,6 +270,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     tree = initial_heat_octree(problem.shape, settings)
     steps = AdaptiveStep[]
     evaluation = nothing
+    solution = nothing
     transient_result = nothing
     if transient
         push!(log, NuriCore.SettingDecision("mesh.goal_refinement", false, :auto,
@@ -283,8 +293,9 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
         if refine_enabled
             tolerance = Float64(get(mesh_params, "goal_tolerance", 0.01))
             adaptive = solve_goal_adaptive(problem, goal, tree; tolerance=tolerance, max_level=settings.max_level, log=log)
-            space = adaptive.solution.operator.space
-            temperature = adaptive.solution.temperature_K
+            solution = adaptive.solution
+            space = solution.operator.space
+            temperature = solution.temperature_K
             evaluation = adaptive.goal
             steps = adaptive.steps
         else
@@ -309,7 +320,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
         push!(names, name)
         push!(values, field[1])
     end
-    return Heat3DCaseResult(problem, space, temperature, transient_result, evaluation, steps, plan, names, values, log)
+    return Heat3DCaseResult(problem, space, temperature, solution, transient_result, evaluation, steps, plan, names, values, settings, log)
 end
 
 run_heat3d_steady_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=false)

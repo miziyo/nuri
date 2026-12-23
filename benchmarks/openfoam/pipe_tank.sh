@@ -6,6 +6,7 @@
 # 걸리는 시간: 칸 0.125 mm는 몇 분, 0.0833 mm는 20분쯤이다. 정상에 닿는 시각은 Re 100에서 2.5 s, Re 300에서 1.5 s쯤이다.
 # 결과: 압력 강하 / 밀도 (m²/s²)와 축 위의 속도를 표준 출력에 쓴다.
 set -euo pipefail
+TOOLS=$(cd "$(dirname "$0")" && pwd)
 CASE=$1
 RE=$2
 H=${3:-0.125}
@@ -59,13 +60,6 @@ writeFormat ascii;
 writePrecision 10;
 timeFormat general;
 runTimeModifiable false;
-functions
-{
-    inletPressure { type surfaceFieldValue; libs (fieldFunctionObjects); writeControl timeStep; writeInterval 50; log false; writeFields false; regionType patch; name inlet; operation areaAverage; fields (p); }
-    inletFlow { type surfaceFieldValue; libs (fieldFunctionObjects); writeControl timeStep; writeInterval 50; log false; writeFields false; regionType patch; name inlet; operation sum; fields (phi); }
-    axisVelocity { type probes; libs (sampling); writeControl timeStep; writeInterval 50; interpolationScheme cellPoint; fields (U);
-        probeLocations ((0.013 1e-5 0) (0.016 1e-5 0) (0.02 1e-5 0) (0.024 1e-5 0) (0.027 1e-5 0)); }
-}
 EOT
 } > "$CASE/system/controlDict"
 
@@ -126,6 +120,6 @@ icoFoam > log.icoFoam
 # 유입 면의 압력은 첫 칸 중심의 값이다. 발달한 흐름의 기울기 32 ν U/D²로 반 칸을 더한다.
 CORRECTION=$(awk -v u="$U" -v h="$H" 'BEGIN { print 32 * 1e-6 * u / 0.004^2 * h * 1e-3 / 2 }')
 echo "Re $RE h $H mm shape $SHAPE cells $(grep -m1 "cells:" log.checkMesh | awk '{print $2}')"
-awk -v c="$CORRECTION" '!/^#/ { t[n] = $1; p[n++] = $2 + c } END { printf "pressure_drop_m2_s2 %.8g (끝 시각 %g s, 1 s 전 %.8g)\n", p[n-1], t[n-1], p[int((n - 1) * (1 - 1 / t[n-1]))] }' postProcessing/inletPressure/0/surfaceFieldValue.dat
-awk -v u="$U" -v t=$TILT '!/^#/ { q = $2 } END { printf "inlet_mean_velocity_over_U %.6f\n", -q / (4e-6 * t) / u }' postProcessing/inletFlow/0/surfaceFieldValue.dat
-tail -1 postProcessing/axisVelocity/0/U | tr -d '()' | awk -v u="$U" '{ printf "axis_velocity_over_U"; for (i = 2; i <= NF; i += 3) printf " %.4f", $i / u; print "" }'
+julia "$TOOLS/patch_values.jl" . 1e-6 | awk -v c="$CORRECTION" '$1 == "inlet" { printf "pressure_drop_m2_s2 %.8g\n", $5 + c }'
+# 축 위의 속도: 축 옆 첫 칸 층의 값을 x로 선형 보간한다.
+julia "$TOOLS/axis_velocity.jl" . "$H" "$U"

@@ -8,11 +8,12 @@ import sys
 import tomllib
 
 from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, \
-    BRepBuilderAPI_Transform
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid, \
+    BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
@@ -26,10 +27,11 @@ from OCP.gp import gp_Ax1, gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
 from OCP.IFSelect import IFSelect_RetDone
-from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp, TopExp_Explorer
-from OCP.TopoDS import TopoDS
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS, TopoDS_Compound
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape, TopTools_ListOfShape
 
 # 스케치 평면마다 (가로 축, 세로 축, 법선 축)의 번호. 면 위의 스케치도 법선 축이 같은 평면을 쓴다.
@@ -38,6 +40,8 @@ PLANE_OF_NORMAL = {2: "xy", 1: "xz", 0: "yz"}
 AXIS_ALIGNED = 1 - 1e-9
 COPLANAR_MM = 1e-6
 SMALLEST_CHANGE = 1e-12  # 이보다 작은 부피 변화 (앞 부피에 대한 비)는 바뀐 것이 없다고 본다
+SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
+MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
 
 
@@ -130,29 +134,53 @@ def finish(step, shape, names):
     return NamedShape(shape, names)
 
 
-class Frame:
-    """스케치 평면: 2D 점을 3D로 옮긴다. outward는 면의 바깥 방향 (+1 또는 -1, 평면이면 +1)."""
+def unit_axis(axis):
+    return [1.0 if index == axis else 0.0 for index in range(3)]
 
-    def __init__(self, plane, offset, outward=1):
-        self.axes = PLANE_AXES[plane]
+
+def dot(first, second):
+    return sum(a * b for a, b in zip(first, second))
+
+
+def cross(first, second):
+    return [first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0]]
+
+
+class Frame:
+    """스케치 평면: 2D 점 (a, b)를 3D 점 offset·normal + a·across + b·up으로 옮긴다.
+
+    outward는 면의 바깥 방향이다 (normal의 +1 또는 -1, 평면이면 +1).
+    """
+
+    def __init__(self, across, up, normal, offset, outward=1):
+        self.across, self.up, self.normal = across, up, normal
         self.offset = offset
         self.outward = outward
+        # xz 평면은 가로 × 세로가 법선 (y)의 반대 방향이다.
+        self.turn = math.copysign(1.0, dot(cross(across, up), normal))
+
+    @classmethod
+    def on_plane(cls, plane, offset, outward=1):
+        return cls(*[unit_axis(axis) for axis in PLANE_AXES[plane]], offset, outward)
+
+    @classmethod
+    def on_slope(cls, normal, offset):
+        """x, y, z에 나란하지 않은 면. 가로는 수평이고 (z × normal), 세로는 비탈을 올라간다 (normal × 가로)."""
+        level = math.hypot(normal[0], normal[1])
+        across = [-normal[1] / level, normal[0] / level, 0.0]
+        return cls(across, cross(normal, across), normal, offset)
 
     def point(self, pair, along=0.0):
-        values = [0.0, 0.0, 0.0]
-        values[self.axes[0]] = pair[0]
-        values[self.axes[1]] = pair[1]
-        values[self.axes[2]] = self.offset + along
-        return gp_Pnt(*values)
+        height = self.offset + along
+        return gp_Pnt(*[pair[0] * a + pair[1] * b + height * c for a, b, c in zip(self.across, self.up, self.normal)])
 
     def vector(self, length):
-        values = [0.0, 0.0, 0.0]
-        values[self.axes[2]] = length
-        return gp_Vec(*values)
+        return gp_Vec(*[length * value for value in self.normal])
 
 
 def frame_on_face(current, name, where):
-    """이름이 같은 면들이 한 평면에 있고, 그 법선이 x, y, z 축 가운데 하나일 때만 스케치를 놓는다."""
+    """이름이 같은 면들이 한 평면에 있을 때만 스케치를 놓는다."""
     frames = []
     for face in current.find(name, where):
         surface = BRepAdaptor_Surface(face)
@@ -164,16 +192,17 @@ def frame_on_face(current, name, where):
             normal = [-value for value in normal]
         if face.Orientation() == TopAbs_REVERSED:
             normal = [-value for value in normal]
-        axis = max(range(3), key=lambda index: abs(normal[index]))
-        if abs(normal[axis]) < AXIS_ALIGNED:
-            raise StepError("slanted_face", f'"{name}" is not parallel to the xy, xz or yz plane', where)
         location = surface.Plane().Location()
-        offset = [location.X(), location.Y(), location.Z()][axis]
-        frames.append((axis, math.copysign(1, normal[axis]), offset))
-    first = frames[0]
-    if any(frame[:2] != first[:2] or abs(frame[2] - first[2]) > COPLANAR_MM for frame in frames):
-        raise StepError("not_flat", f'the pieces of "{name}" are not in one plane', where)
-    return Frame(PLANE_OF_NORMAL[first[0]], first[2], first[1])
+        frames.append((normal, [location.X(), location.Y(), location.Z()]))
+    normal, location = frames[0]
+    for other, place in frames[1:]:
+        height = dot(normal, place) - dot(normal, location)
+        if dot(normal, other) < AXIS_ALIGNED or abs(height) > COPLANAR_MM:
+            raise StepError("not_flat", f'the pieces of "{name}" are not in one plane', where)
+    axis = max(range(3), key=lambda index: abs(normal[index]))
+    if abs(normal[axis]) < AXIS_ALIGNED:
+        return Frame.on_slope(normal, dot(normal, location))
+    return Frame.on_plane(PLANE_OF_NORMAL[axis], location[axis], math.copysign(1, normal[axis]))
 
 
 def profile_wire(loop, frame, along, where):
@@ -182,8 +211,7 @@ def profile_wire(loop, frame, along, where):
     edges = []
     if "circle" in loop:
         circle = loop["circle"]
-        # 2D에서 시계 반대 방향으로 돌게 한다. xz 평면은 가로 × 세로가 법선 (y)의 반대 방향이다.
-        normal = gp_Dir(frame.vector(-1.0 if frame.axes == PLANE_AXES["xz"] else 1.0))
+        normal = gp_Dir(frame.vector(frame.turn))  # 2D에서 시계 반대 방향으로 돌게 한다.
         edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(frame.point(circle["center_mm"], along), normal), circle["radius_mm"])).Edge()
         maker.Add(edge)
         edges.append((maker.Edge(), circle["id"]))
@@ -264,12 +292,24 @@ def apply_tool(step, current, operation, tool, tools, where, message, hint="Chec
     return result
 
 
+def frame_of(step, current, tools, where):
+    """스케치를 놓을 평면: 앞의 스케치 작업, 면, 또는 xy, xz, yz 평면"""
+    if "sketch" in step:
+        return tools[step["sketch"]]
+    if "face" in step:
+        return frame_on_face(current, step["face"], f"{where}.face")
+    return Frame.on_plane(step["plane"], step["offset_mm"])
+
+
+def sketch(step, current, tools):
+    """형상은 그대로 두고, 그린 평면만 적어 둔다."""
+    tools[step["id"]] = frame_of(step, current, tools, f"feature.{step['id']}")
+    return current
+
+
 def extrude(step, current, tools):
     where = f"feature.{step['id']}"
-    if "face" in step:
-        frame = frame_on_face(current, step["face"], f"{where}.face")
-    else:
-        frame = Frame(step["plane"], step["offset_mm"])
+    frame = frame_of(step, current, tools, where)
     sign = {"positive": 1, "negative": -1, "outward": frame.outward, "inward": -frame.outward, "both": 1}[step["direction"]]
     if step["through"]:
         reach = past_everything(current.shape) + abs(frame.offset)
@@ -313,12 +353,14 @@ def touches(face, point):
 
 def revolve(step, current, tools):
     where = f"feature.{step['id']}"
-    frame = Frame(step["plane"], step["offset_mm"])
+    frame = frame_of(step, current, tools, where)
     axis = "xyz".index(step["axis"])
-    across = next(index for index in frame.axes[:2] if index != axis)
-    point = [0.0, 0.0, 0.0]
+    sideways = [way for way in (frame.across, frame.up) if way != unit_axis(axis)]
+    if len(sideways) != 1 or 1.0 not in sideways[0]:
+        raise StepError("bad_value", f"the {step['axis']} axis is not in the plane of the sketch", f"{where}.axis")
+    across = sideways[0].index(1.0)
+    point = [frame.offset * value for value in frame.normal]
     point[across] = step["axis_at_mm"]
-    point[frame.axes[2]] = frame.offset
     base, edges = profile_face(step, frame, 0.0)
     lower, upper = bounds_of(base)
     if lower[across] < point[across] - COPLANAR_MM and upper[across] > point[across] + COPLANAR_MM:
@@ -394,7 +436,7 @@ def pattern(step, current, tools):
 
 
 def mirror(step, current, tools):
-    frame = Frame(step["plane"], step["offset_mm"])
+    frame = Frame.on_plane(step["plane"], step["offset_mm"])
     transform = gp_Trsf()
     transform.SetMirror(gp_Ax2(frame.point([0.0, 0.0]), gp_Dir(frame.vector(1.0))))
     if step["features"]:
@@ -432,6 +474,83 @@ def shell(step, current, tools):
     lookup = NamedShape(result, inner + kept)
     # 남은 면은 연 자리의 벽 두께 면이다.
     return finish(step, result, [(face, lookup.name_of(face) or f"{step['id']}.rim") for face in faces_of(result)])
+
+
+def closed_solid(shape, where):
+    """흩어진 면을 꿰매어 닫힌 입체로 만든다. 새 면마다 원래 면의 번호를 함께 돌려준다."""
+    faces = faces_of(shape)
+    sewing = BRepBuilderAPI_Sewing(SEWING_MM)
+    for face in faces:
+        sewing.Add(face)
+    sewing.Perform()
+    shells = explore(sewing.SewedShape(), TopAbs_SHELL, TopoDS.Shell_s)
+    if len(shells) != 1 or not shells[0].Closed():
+        raise StepError("loose_faces", "the faces of the STEP file do not form one closed body", where, "Export the part as a solid body.")
+    solid = BRepBuilderAPI_MakeSolid(shells[0]).Solid()
+    if volume_of(solid) < 0:
+        solid.Reverse()
+    return solid, [(number, TopoDS.Face_s(sewing.ModifiedSubShape(face))) for number, face in enumerate(faces, start=1)]
+
+
+def separate_solids(shape):
+    """조립품에서 여러 번 놓인 부품은 면을 함께 쓴다. 놓인 자리마다 따로 복사해서 면마다 다른 이름을 붙일 수 있게 한다."""
+    placed = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(placed)
+    for solid in solids_of(shape):
+        transform = solid.Location().Transformation()
+        at_origin = solid.Located(TopLoc_Location())
+        builder.Add(placed, BRepBuilderAPI_Transform(at_origin, transform, True).Shape())
+    return placed
+
+
+def is_same_face(face, expected, size):
+    made = face_entry(face, "")
+    same_area = math.isclose(made["area_mm2"], expected["area_mm2"], rel_tol=MATCH)
+    return same_area and math.dist(made["center_mm"], expected["center_mm"]) <= MATCH * size
+
+
+def import_step(step, current, tools):
+    """STEP을 읽고, 면마다 "<id>.<번호>"라는 이름을 붙인다. 번호는 Nuri가 읽은 순서와 같아야 한다."""
+    where = f"feature.{step['id']}.step"
+    reader = STEPControl_Reader()
+    if reader.ReadFile(step["path"]) != IFSelect_RetDone or reader.TransferRoots() == 0:
+        raise StepError("step_read", "the shape engine could not read the STEP file", where)
+    shape = reader.OneShape()
+    if not solids_of(shape):
+        shape, numbered = closed_solid(shape, where)
+    else:
+        shape = separate_solids(shape)
+        numbered = list(enumerate(faces_of(shape), start=1))
+    expected = step["faces"]
+    size = math.dist(*bounds_of(shape))
+    is_same = len(numbered) == len(expected) and all(is_same_face(face, expected[number - 1], size) for number, face in numbered)
+    if not is_same:
+        raise StepError("import_differs", "the shape engine reads this STEP file differently from Nuri", where,
+                        f"The engine found {len(numbered)} faces, Nuri found {len(expected)}. Export the file again from the CAD program.")
+    shape = simplified(shape)
+    lookup = NamedShape(shape, [(face, f"{step['id']}.{number}") for number, face in numbered])
+    return finish(step, shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
+
+
+def remove(step, current, tools):
+    """면을 지우고 둘레의 면을 늘려 메운다."""
+    where = f"feature.{step['id']}.faces"
+    failure = StepError("remove_failed", "the shape engine could not close the gap after removing the faces", where,
+                        "Choose all faces of the hole, pocket or fillet, also the neighbouring fillets.")
+    operation = BRepAlgoAPI_Defeaturing()
+    operation.SetShape(current.shape)
+    for name in step["faces"]:
+        for face in current.find(name, where):
+            operation.AddFaceToRemove(face)
+    operation.Build()
+    if not operation.IsDone():
+        raise failure
+    result = simplified(operation.Shape())
+    names = carried_names(operation, current.names, result)
+    if any(name in step["faces"] for _, name in names) or not solids_of(result):
+        raise failure
+    return finish(step, result, names)
 
 
 def round_edges(step, current, tools):
@@ -479,7 +598,7 @@ def round_edges(step, current, tools):
     return finish(step, result, names)
 
 
-BUILDERS = {"extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
+BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
             "shell": shell, "pattern": pattern, "mirror": mirror}
 
 
@@ -532,7 +651,7 @@ def main(plan_path, step_path, report_path):
     with open(plan_path, "rb") as file:
         plan = tomllib.load(file)
     current = None
-    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록
+    tools = {}  # 작업의 id마다 (더하기 또는 파내기, 입체)의 목록. 스케치이면 평면 (Frame)
     try:
         for step in plan["steps"]:
             try:

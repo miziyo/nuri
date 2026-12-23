@@ -4,6 +4,7 @@
 const FLOW_SIDES = ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]
 
 fluid_key(; auto=false, required=true, with_heat=false) = table("fluid", [
+    key("name", :string, "유체의 이름 (fluid_list의 이름). 풀이에는 쓰지 않는다");
     number("viscosity", "m²/s", auto ? "동점성 계수. 자동: 물" : "동점성 계수 (점성 계수 / 밀도)"; required=!auto, auto=auto, positive=true);
     number("density", "kg/m³", auto ? "밀도. 자동: 물" : "밀도"; auto=auto, default=auto ? "auto" : 1.0, positive=true);
     with_heat ? [number("conductivity", "W/(m K)", "열전도율. 적으면 온도도 푼다"; positive=true),
@@ -114,6 +115,7 @@ function internal_flow_keys()
             report_point_keys();
             tables("forces", [key("name", :string, "이름"), faces_key(), vector3("center", "m", "토크의 중심"; default=[0.0, 0.0, 0.0])], "벽이 받는 힘과 토크")
         ], "보고할 값"),
+        table("criteria", [number("max_pressure_drop", "Pa", "압력 강하가 넘으면 안 되는 값"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("output", [vtk_key(), history_key("단계마다 유량, 압력, 힘을 적을 CSV의 경로 (transient에서만)")], "결과 파일"),
     ]
 end
@@ -161,7 +163,7 @@ end
 function choose_flow_schema(params::AbstractDict)
     if haskey(params, "free_surface")
         return 3
-    elseif haskey(params, "port") || haskey(params, "wall")
+    elseif NuriFlow3D.is_internal_flow_case(params)
         return 2
     end
     return 1
@@ -170,7 +172,7 @@ end
 function register_flow_schemas!()
     register_case_schemas!("flow3d", [
         CaseSchema("flow3d", "external", "상자 안에 놓인 몸 둘레의 층류. 힘과 압력을 잰다", external_flow_keys(), "examples/flow3d/dfg_3d_1z.toml"),
-        CaseSchema("flow3d", "internal", "형상 안을 흐르는 층류 (관, 탱크, 냉각판). [[port]]나 [[wall]]을 적으면 이 갈래다. 온도도 풀 수 있다",
+        CaseSchema("flow3d", "internal", "형상 안을 흐르는 층류 (관, 탱크, 냉각판). [[port]]나 [[wall]]을 적거나, STEP이나 STL만 적고 [domain]과 [boundary]를 적지 않으면 이 갈래다. 온도도 풀 수 있다",
                    internal_flow_keys(), "examples/flow3d/pipe_tee.toml"),
         CaseSchema("flow3d", "free_surface", "물과 공기의 경계가 움직이는 흐름 (파도, 탱크, 떠 있는 몸). [free_surface]를 적으면 이 갈래다",
                    free_surface_keys(), "examples/flow3d/dam_break_obstacle.toml"),

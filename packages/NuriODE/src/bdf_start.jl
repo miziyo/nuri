@@ -35,5 +35,6 @@ function starting_step!(work, problem, method, first_stop_s)
     d2 = weighted_maximum(work.rhs, work.weights) / h0_s
     derivative_scale = max(d1, d2)
     h1_s = derivative_scale <= 1e-15 ? max(1e-6, 1e-3 * h0_s) : sqrt(0.01 / derivative_scale)
-    return min(100 * h0_s, h1_s, duration_s)
+    # 사건 뒤처럼 t > 0에서 시작하면 시각의 반올림보다 짧은 걸음은 뜻이 없다.
+    return min(max(min(100 * h0_s, h1_s), smallest_step(t_start_s)), duration_s)
 end

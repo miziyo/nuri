@@ -35,7 +35,7 @@ const moved = (point, direction, amount) => point.map((value, axis) => value + d
 export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
 const RESULT_COLORS = ['--result-1', '--result-2', '--result-3', '--result-4', '--result-5']; // 0에서 한계까지
 // 가로 각과 세로 각에서 보는 방향의 세 축을 구한다: 화면의 오른쪽, 위, 사용자 쪽.
-function axesOf([yaw, pitch]) {
+export function axesOf([yaw, pitch]) {
   const cosYaw = Math.cos(yaw);
   const sinYaw = Math.sin(yaw);
   const cosPitch = Math.cos(pitch);
@@ -93,6 +93,8 @@ export class View3D {
     this.faceColor = () => null;
     this.shown = { edges: true, axes: true };
     this.labels = [];
+    this.overlays = []; // 그릴 때마다 부르는 함수. 3D 위에 겹쳐 그리는 것이 쓴다.
+    this.flat = null; // 스케치를 그리는 동안의 처리기 { press, drag, release, click, hover, draw }. 있으면 돌지 않는다.
     this.axesNow = axesOf(DIRECTIONS.corner);
     this.zoom = 1;
     this.target = [0, 0, 0];
@@ -191,17 +193,18 @@ export class View3D {
     this.gl.deleteTexture(mesh.colors);
   }
 
-  // 형상 대신 결과를 그린다. field: { arrays: 조작 result_field의 배열 (readArrays로 읽음), origin_m, values: 점마다의 값, limit: 색 막대의 끝, swell: 변형을 키우는 배수 }.
+  // 형상 대신 결과를 그린다. field: { arrays: 조작 result_field의 배열 (readArrays로 읽음), origin_m, values: 점마다의 값 (색 막대의 처음이 0), limit: 색 막대의 끝, swell: 변형을 키우는 배수 }.
   // null이면 형상으로 돌아간다. 한계를 넘는 값은 --result-over 색, 0보다 작은 값 (잰 값이 없음)은 면의 색이다.
   setResult(field) {
     if (this.result) this.drop(this.result.mesh);
     this.result = null;
     if (field) {
-      const { arrays, origin_m: offset, values, limit, swell } = field, travel = arrays.displacement;
+      const { arrays, origin_m: offset, values, limit, swell } = field;
+      const travel = arrays.displacement ?? new Float32Array(arrays.positions.length); // 열전도에는 변위가 없다.
       let largest = 0, faceCount = 0;
       for (let at = 0; at < travel.length; at += 3) largest = Math.max(largest, Math.hypot(travel[at], travel[at + 1], travel[at + 2]));
       for (const number of arrays.vertex_face) faceCount = Math.max(faceCount, number);
-      this.result = { mesh: this.upload({ ...arrays, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
+      this.result = { mesh: this.upload({ ...arrays, displacement: travel, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
     }
     this.recolor(); // 잰 값이 없는 자리는 면의 색으로 그린다.
     this.redraw();
@@ -215,7 +218,13 @@ export class View3D {
   bound(shapes) {
     const lower = [0, 1, 2].map((axis) => Math.min(...shapes.map((shape) => shape.lower_m[axis])));
     const upper = [0, 1, 2].map((axis) => Math.max(...shapes.map((shape) => shape.upper_m[axis])));
-    this.box = shapes.length ? [lower, upper] : [[-1, -1, -1], [1, 1, 1]];
+    if (shapes.length) this.setBox(lower, upper);
+    else this.setBox([-1, -1, -1], [1, 1, 1]);
+  }
+
+  // 화면에 담을 자리 (m)
+  setBox(lower, upper) {
+    this.box = [lower, upper];
     this.middle = this.box[0].map((value, axis) => (value + this.box[1][axis]) / 2);
     this.reach = Math.hypot(...this.box[0].map((value, axis) => this.box[1][axis] - value)) / 2 * 1.02 || 1;
   }
@@ -230,6 +239,7 @@ export class View3D {
   }
 
   look(name) {
+    if (this.flat) return this.flat.fit();
     this.axesNow = axesOf(DIRECTIONS[name]);
     this.fit();
   }
@@ -333,7 +343,7 @@ export class View3D {
     gl.uniform2f(u.shift, 0, 0);
     gl.uniform2f(u.grow, 1, 1);
     const { swell, limit, largest } = this.result ?? { swell: 0, limit: 1, largest: 0 };
-    gl.uniform1f(u.reach, this.reach + swell * largest);
+    gl.uniform1f(u.reach, this.reach + Math.abs(swell) * largest);
     gl.uniform1f(u.swell, swell);
     gl.uniform1f(u.limit, limit);
     gl.uniform1i(u.ramp, 1);
@@ -375,6 +385,8 @@ export class View3D {
     }
     this.placeLabels();
     this.drawAxes();
+    this.flat?.draw();
+    this.overlays.forEach((draw) => draw());
   }
 
   drawMesh(mesh, kind) {
@@ -392,6 +404,12 @@ export class View3D {
   project(point) {
     const { right, up } = this.axesNow, seen = point.map((value, axis) => value - this.target[axis]);
     return [this.width / 2 + dot(right, seen) * this.zoom, this.height / 2 - dot(up, seen) * this.zoom];
+  }
+
+  // 화면의 한 점 (px)을 지나는 점 (m). 화면에 수직인 방향의 자리는 정해지지 않는다.
+  placeAt(x, y) {
+    const { right, up } = this.axesNow;
+    return moved(moved(this.target, right, (x - this.width / 2) / this.zoom), up, (this.height / 2 - y) / this.zoom);
   }
 
   placeLabels() {
@@ -450,7 +468,7 @@ export class View3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const id = pixel[0] + 256 * pixel[1] + 65536 * pixel[2];
     const mesh = id ? this.drawn.findLast((candidate) => id >= candidate.firstId) : null;
-    return mesh ? { shape: mesh.shape, number: id - mesh.firstId } : null;
+    return mesh && id > mesh.firstId ? { shape: mesh.shape, number: id - mesh.firstId } : null;
   }
 
   setHover(face) {
@@ -463,6 +481,7 @@ export class View3D {
 
   // 화면의 축으로 돌린다. 부품의 앞쪽이 끄는 쪽으로 따라온다. 위아래의 끝이 없어서 어느 방향으로든 계속 돈다.
   turn(across, down) {
+    if (this.flat) return this.slide(across, down);
     const distance = Math.hypot(across, down);
     if (distance === 0) return;
     const { right, up } = this.axesNow;
@@ -479,6 +498,7 @@ export class View3D {
 
   // 부품을 화면 안에서 시계 방향으로 angle (rad)만큼 돌린다. 축은 사용자 쪽 방향이다.
   roll(angle) {
+    if (this.flat) return;
     this.turnAxes(this.axesNow.back, angle);
   }
 
@@ -510,7 +530,7 @@ export class View3D {
 
   listen() {
     const canvas = this.canvas, pointers = new Map();
-    let travelled = 0, hoverWaiting = false;
+    let travelled = 0, hoverWaiting = false, grabbed = null; // grabbed: 스케치의 점을 끌고 있는 손가락
     const at = (event) => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
@@ -520,13 +540,22 @@ export class View3D {
       if (!pointers.size) travelled = 0;
       pointers.set(event.pointerId, at(event));
       this.setHover(null);
+      if (grabbed !== null) { // 두 번째 손가락은 크기를 바꾼다.
+        this.flat?.release();
+        grabbed = null;
+      } else if (pointers.size === 1 && event.button === 0 && this.flat?.press(at(event), event)) grabbed = event.pointerId;
     });
     canvas.addEventListener('pointermove', (event) => {
       const now = at(event), before = pointers.get(event.pointerId);
       if (!before) {
         if (event.pointerType === 'mouse' && !hoverWaiting) {
           hoverWaiting = true;
-          requestAnimationFrame(() => { hoverWaiting = false; if (!pointers.size) this.setHover(this.faceAt(...now)); });
+          requestAnimationFrame(() => {
+            hoverWaiting = false;
+            if (pointers.size) return;
+            if (this.flat) this.flat.hover(now);
+            else this.setHover(this.faceAt(...now));
+          });
         }
         return;
       }
@@ -539,6 +568,8 @@ export class View3D {
         this.slide(across / 2, down / 2);
         this.roll(tilt(now) - tilt(before));
         this.zoomAt(apart(now) / apart(before), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+      } else if (grabbed === event.pointerId) {
+        if (travelled > 4) this.flat?.drag(now, event);
       } else if (pointers.size === 1 && travelled > 4) {
         if (event.buttons & 2 || event.shiftKey) this.slide(across, down);
         else if (event.altKey || event.ctrlKey) this.roll(across * TURN_SPEED);
@@ -549,11 +580,21 @@ export class View3D {
     const release = (event) => {
       const alone = pointers.size === 1 && pointers.delete(event.pointerId);
       pointers.delete(event.pointerId);
-      if (alone && travelled <= 4 && event.type === 'pointerup' && event.button === 0) this.events.pick?.(this.faceAt(...at(event)), event);
+      const isClick = alone && travelled <= 4 && event.type === 'pointerup' && event.button === 0;
+      if (grabbed === event.pointerId) {
+        grabbed = null;
+        this.flat?.release(at(event));
+      }
+      if (isClick && this.flat) this.flat.click(at(event), event);
+      else if (isClick) this.events.pick?.(this.faceAt(...at(event)), event);
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
-    canvas.addEventListener('pointerleave', () => { if (!pointers.size) this.setHover(null); });
+    canvas.addEventListener('pointerleave', () => {
+      if (pointers.size) return;
+      this.setHover(null);
+      this.flat?.hover(null);
+    });
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
       this.zoomAt(Math.exp(-Math.sign(event.deltaY) * Math.min(Math.abs(event.deltaY), 100) * 0.0018), ...at(event));

@@ -192,7 +192,18 @@ end
 # ---- 열 ----
 
 function result_quantities(result::NuriHeat3D.Heat3DCaseResult)
-    found = [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)]
+    extremes = NuriHeat3D.temperature_extremes(result.space, result.temperature_K)
+    found = [quantity("max_temperature", extremes.highest[1], "K"; location=extremes.highest[2]),
+             quantity("min_temperature", extremes.lowest[1], "K"; location=extremes.lowest[2])]
+    append!(found, [quantity(name, value, "K") for (name, value) in zip(result.probe_names, result.probe_values_K)])
+    if result.steady !== nothing
+        heat_W, source_W = NuriHeat3D.boundary_heat(result.steady)
+        append!(found, [quantity("heat_in_$(number)", value, "W"; note="$(number)번째 경계 조건에서 부품으로 들어오는 열. 음수는 나가는 열이다")
+                        for (number, value) in enumerate(heat_W)])
+        if source_W != 0
+            push!(found, quantity("heat_source", source_W, "W"; note="부품 안에서 나는 열"))
+        end
+    end
     if result.goal !== nothing
         push!(found, quantity("goal", result.goal.value_K, "K"))
     end
@@ -218,9 +229,21 @@ function unit_of_name(name::AbstractString)
 end
 
 function result_quantities(result::NuriFlow3D.FlowCaseResult)
-    found = [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]
+    found = [internal_flow_extremes(result.simulation); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
     push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
     return found
+end
+
+internal_flow_extremes(simulation) = JsonRecord[]
+
+function internal_flow_extremes(simulation::NuriFlow3D.AbstractInternalFlow)
+    speed_m_s, point = NuriFlow3D.fastest_point(simulation)
+    fastest = quantity("max_speed", speed_m_s, "m/s"; location=point)
+    if length(simulation.openings) < 2
+        return [fastest]
+    end
+    pressures_pa = [NuriFlow3D.port_pressure(simulation, number) for number in eachindex(simulation.openings)]
+    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note="포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"), fastest]
 end
 
 function result_warnings(result::NuriFlow3D.FlowCaseResult)

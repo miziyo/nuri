@@ -21,15 +21,26 @@ struct ModelBuild
 end
 
 """
-    build_model(path; step_path=nothing, engine=OpenCascade()) -> ModelBuild
+    build_model(path; step_path=nothing, engine=OpenCascade(), find_file=find_step_file) -> ModelBuild
 
 모델 파일로 STEP을 만든다. `step_path`가 없으면 모델 파일 옆에 같은 이름의 `.step`을 쓴다.
+모델이 가져오는 STEP의 경로는 `find_file`이 찾는다 (`plan_model`과 같다).
 실패하면 앞에 만든 STEP 파일을 그대로 두고 `ModelError`를 던진다.
 """
-function build_model(path::AbstractString; step_path=nothing, engine::Union{Nothing, AbstractShapeEngine}=nothing)
+function build_model(path::AbstractString; step_path=nothing, engine::Union{Nothing, AbstractShapeEngine}=nothing,
+                     find_file=find_step_file)
     model = read_model(path)
-    plan = plan_model(model)
+    plan = plan_model(model; find_file=find_file)
+    if !has_shape(plan.steps)
+        throw(ModelError("no_shape", "the model has no solid yet"; hint="Add an extrude, a revolve or an import."))
+    end
     target = step_path === nothing ? splitext(path)[1] * ".step" : String(step_path)
+    for step in plan.steps
+        if step["type"] == "import"
+            protect_input(step, target)
+            step["faces"] = numbered_faces(step)
+        end
+    end
     shape_engine = engine === nothing ? OpenCascade() : engine
     # 같은 폴더에 새 파일로 만들고, 검사를 통과한 뒤에 바꾼다.
     temporary = tempname(dirname(abspath(target))) * ".step"
@@ -45,6 +56,28 @@ function build_model(path::AbstractString; step_path=nothing, engine::Union{Noth
     finally
         rm(temporary; force=true)
     end
+end
+
+# 가져온 파일 위에 결과를 쓰면 원본이 사라진다.
+function protect_input(step, target::AbstractString)
+    if ispath(target) && samefile(step["path"], target)
+        throw(ModelError("overwrites_input", "the result would replace the imported file $(repr(step["path"]))"; where="feature.$(step["id"]).step",
+                         hint="Give the model file another name than the STEP file."))
+    end
+end
+
+# 가져올 STEP의 면. Nuri의 면 번호 순서대로 넓이와 중심을 적는다. 엔진은 이 값으로 같은 면에 같은 번호를 붙였는지 확인한다.
+function numbered_faces(step)
+    model = try
+        read_step_model(step["path"])
+    catch exception
+        if !isa(exception, Union{ArgumentError, ErrorException})
+            rethrow()
+        end
+        throw(ModelError("step_read", sprint(showerror, exception); where="feature.$(step["id"]).step"))
+    end
+    faces = boundary_faces(step_shape(model)).faces
+    return [Dict{String, Any}("area_mm2" => 1e6 * face.area_m2, "center_mm" => collect(1e3 .* Tuple(face.center))) for face in faces]
 end
 
 # 엔진이 잰 값과 Nuri가 읽은 값의 차이 한계. Nuri는 곡면을 삼각형으로 재므로 정확히 같지는 않다.

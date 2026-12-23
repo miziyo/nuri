@@ -30,6 +30,8 @@ include("partially_filled_pipe.jl")
 include("partially_filled_pipe_tl.jl")
 include("sh_local_resistances.jl")
 include("sh_pipe_bend.jl")
+include("receiver_accumulator_2p.jl")
+include("three_zone_pipe_2p.jl")
 include("pressure_compensated_pump.jl")
 include("jet_pump.jl")
 include("turbomachinery_gas.jl")
@@ -40,6 +42,8 @@ include("heat_exchanger_interface_gas.jl")
 include("heat_exchanger_interface_tl.jl")
 include("heat_exchangers.jl")
 include("system_level_heat_exchangers.jl")
+include("system_level_heat_exchangers_ma.jl")
+include("plate_heat_exchangers.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
@@ -48,6 +52,8 @@ include("fluid_junctions_y.jl")
 include("fluid_junctions_cross.jl")
 include("fluid_junctions_tl.jl")
 include("fluid_junctions_ma.jl")
+include("two_phase_displacement_pumps.jl")
+include("two_phase_centrifugal_pump.jl")
 include("case_registry_fluid_systems.jl")
 
 export LocalResistanceIL, ElbowIL, AreaChangeIL, PipeBendIL
@@ -59,6 +65,8 @@ export FluidsPipeIL, FluidsPipeTL, FluidsPipeSegmentTL
 export PartiallyFilledPipeIL, PartiallyFilledPipeTL, partially_filled_pipe_friction
 export HydraulicElbow, HydraulicLocalResistance, HydraulicGradualAreaChange, HydraulicSuddenAreaChange, HydraulicTJunction,
     HydraulicPipeBend, sh_resistance_flow, sh_table_pressure_drop, sh_pipe_bend_friction, sh_bulk_modulus
+export ReceiverAccumulator2P, receiver_accumulator_rates
+export ThreeZonePipe2P, three_zone_rates
 export FixedDisplacementPumpIL, FixedDisplacementMotorIL, VariableDisplacementPumpIL, VariableDisplacementMotorIL
 export FixedDisplacementPumpTL, FixedDisplacementMotorTL, VariableDisplacementPumpTL, VariableDisplacementMotorTL
 export GasChargedAccumulatorIL, SpringLoadedAccumulatorIL, TankIL, GasChargedAccumulatorTL, TankTL, TankGIL, TankGTL
@@ -84,9 +92,11 @@ export TwoFluidHeatExchanger, SingleFluidHeatExchanger, HeatExchangerGG, HeatExc
     HeatExchangerTL, SpecificDissipationHeatExchangerGG, SpecificDissipationHeatExchangerTLTL,
     SpecificDissipationHeatExchangerGTL, SpecificDissipationHeatExchangerG, SpecificDissipationHeatExchangerTL
 export SystemLevelSide, SystemLevelHeatExchanger, SystemLevelHeatExchangerGG, SystemLevelHeatExchangerTLTL,
-    SystemLevelHeatExchangerTLG, system_level_steady_heat, system_level_fit_geometry
+    SystemLevelHeatExchangerTLG, system_level_steady_heat, system_level_fit_geometry, SystemLevelMoistAir,
+    SystemLevelHeatExchangerMAMA, SystemLevelHeatExchangerTLMA
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
+export PlateFlowModel, PlateHeatExchangerTLTL, plate_geometry
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
     compressor_map_pressure, compressor_efficiency, turbine_corrected_flow, gas_isentropic_total_work
 export InterfaceTLIL, Interface2PTL, Interface2PG, InterfaceGMA, Interface2PMA
@@ -94,3 +104,4 @@ export TwoPhaseFluidPredefinedProperties2P, ThermalLiquidPropertiesTL, Isotherma
     two_phase_predefined_fluid, water_thermal_liquid_predefined, water_isothermal_liquid
 export TJunctionIL, TJunctionTL, TJunctionMA, YJunctionIL, YJunctionTL, YJunctionMA, CrossJunctionIL,
     CrossJunctionTL, CrossJunctionMA
+export FixedDisplacementPump2P, VariableDisplacementPump2P, CentrifugalPump2P
