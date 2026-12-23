@@ -68,6 +68,12 @@
             seat = Dict("id" => "block_seat", "type" => "contact", "faces" => ["upper/part.$(top)", "block/body.start"])
             @test edit("mate_set", "mate" => seat)["parts"][3]["shift_mm"][3] ≈ 2 * height_mm + 1e3 * call("shape_inspect", "path" => "plate.step")["lower_m"][3]
             @test read()["placement"]["state"] == "placed"
+            # 모델 옆의 STEP이 프로젝트 밖을 가리키는 링크면 읽지 않는다.
+            step = joinpath(inside, "block.step")
+            outside = joinpath(mktempdir(), "block.step")
+            mv(step, outside)
+            symlink(outside, step)
+            @test failure_code(project, "assembly_build", Dict("path" => "pair.toml")) == "outside_project"
         end
     end
 end

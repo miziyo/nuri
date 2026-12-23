@@ -32,6 +32,11 @@ const HAND_DEFAULTS = Dict{String, Dict{Symbol, Any}}(
     "specific_dissipation_heat_exchanger_g_tl" => Dict{Symbol, Any}(:threshold_mass_flow_kg_s => 1e-6),
     "specific_dissipation_heat_exchanger_tl" => Dict{Symbol, Any}(:threshold_mass_flow_kg_s => 1e-3),
     "specific_dissipation_heat_exchanger_tl_tl" => Dict{Symbol, Any}(:threshold_mass_flow_kg_s => 1e-3),
+    # 케이스를 읽는 함수가 키를 두 쪽으로 나누어 넘긴다. 쪽마다의 형상 (tl_, ma_)은 기본값을 적지 않는다.
+    "heat_exchanger_tl_ma" => Dict{Symbol, Any}(:flow_arrangement => :cross, :cross_flow_arrangement => :unmixed_mixed,
+        :wall_resistance_K_W => 0, :liquid_initial_pressure_Pa => 101325, :liquid_initial_temperature_K => 293.15,
+        :saturation_humidity => 1, :condensation_time_constant_s => 1e-3, :initial_pressure_Pa => 101325,
+        :initial_temperature_K => 293.15, :humidity_spec => :relative_humidity, :initial_humidity => 0.5),
     # 처음 고른 이상 스위치가 받지 않는 키다. 다른 소자를 고를 때만 적는다.
     "semiconductor_switch_selector" => Dict{Symbol, Any}(:forward_voltage_V => nothing, :turn_off_threshold_V => nothing,
         :holding_current_A => nothing),
@@ -45,8 +50,10 @@ const CASE_READER_DEFAULTS = Dict{Symbol, Any}(
     :thermal_mass_J_K => 50, :initial_temperature_K => 300,
 )
 
-# 꼭 적어야 하는 값이 있는 부품을 새로 놓을 때 쓸 값 (examples/system/thermal_liquid_basic.toml의 물성).
+# 꼭 적어야 하는 값이 있는 부품을 새로 놓을 때 쓸 값.
+# 열액체는 examples/system/thermal_liquid_basic.toml의 물성이고, 유압유는 40 °C의 ISO VG 32 광유에 가까운 값이다.
 const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
+    "hydraulic_fluid_sh" => Dict{String, Any}("density_kg_m3" => 860.0, "kinematic_viscosity_m2_s" => 3.2e-5, "bulk_modulus_Pa" => 1.4e9),
     "thermal_liquid_settings_tl" => Dict{String, Any}(
         "T_TLU" => [250.0, 350.0, 450.0],
         "p_TLU" => [1.0e5, 1.5e6, 5.0e7],

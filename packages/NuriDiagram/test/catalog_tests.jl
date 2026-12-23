@@ -74,6 +74,8 @@ const RANDOM_BLOCKS = ["force_noise_source", "torque_noise_source", "translation
 
 # 다른 값도 함께 바꿔야 하는 선택지: (종류, 키) ⇒ 기본값과 함께는 만들 수 없는 값.
 const CHOICES_NEEDING_OTHER_VALUES = Dict(
+    # 부피와 수위의 표를 적어야 한다.
+    ("hydraulic_tank", "level_spec") => ["table"],
     # 한계 값 xu와 xl을 적어야 한다.
     ("integrator", "saturation_spec") => ["Upper", "Lower", "Both"],
     # 점이 셋 이상인 1차원 표만 매끄럽게 보간한다.
@@ -103,6 +105,7 @@ const CHOICES_NEEDING_OTHER_VALUES = Dict(
 )
 
 @testset "등록된 블록이 모두 한 번씩 있다" begin
+    @test NuriDiagram.SKIPPED_COMPONENTS == String[]
     registered = Set{NTuple{3, String}}()
     for (type, models) in NuriOperations.network_parts()
         for part in models

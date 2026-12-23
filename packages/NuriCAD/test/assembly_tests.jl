@@ -130,6 +130,10 @@ else
             write(path("block.toml"), block("25 mm"))
             made = build(find_overlaps=false)
             @test maximum(abs, center("top/body.end") - place(20, 19, 50)) < 1e-6
+            # 꺼 둔 가져오기의 STEP은 없어도 된다.
+            unused = "[[feature]]\nid = \"old\"\ntype = \"import\"\nstep = \"gone.step\"\noff = true\n[[feature]]"
+            write(path("block.toml"), replace(block("25 mm"), "[[feature]]" => unused; count=1))
+            @test build(find_overlaps=false).volume_mm3 ≈ made.volume_mm3 rtol = 1e-12
 
             problem(before, after) = (write(path("stack.toml"), replace(text, before => after)); caught_error(build))
             @test problem("top/body.end", "top/body.lid") == ("no_face", "mate.m4.faces.1")

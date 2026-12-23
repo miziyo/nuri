@@ -97,10 +97,12 @@ function built_step(path, part::AssemblyPart, engine, find_file)
     step_path = splitext(path)[1] * ".step"
     try
         model = read_model(path)
-        imported = [find_file(feature["step"], "feature.$(feature["id"]).step") for feature in model.features if feature["type"] == "import"]
+        imported = [find_file(feature["step"], "feature.$(feature["id"]).step") for feature in active_features(model) if feature["type"] == "import"]
         if !isfile(step_path) || mtime(step_path) < maximum(mtime, [path; imported])
             build_model(path; step_path=step_path, engine=engine, find_file=find_file)
         end
+        # 옆의 STEP이 링크일 수 있으므로 부품 파일처럼 확인한다.
+        step_path = find_file(step_path, "")
     catch exception
         if !isa(exception, ModelError) || exception.code == "no_engine"
             rethrow()
