@@ -144,7 +144,7 @@ register_network_component!("three_axle_vehicle_body", ThreeAxleVehicleBody,
     (; mass=:mass_kg, n_w=:wheels_per_axle, L_cg=:cg_distance_m, L_m=:middle_distance_m, L_r=:rear_distance_m,
         y_c=:cg_height_m, inertia=:pitch_inertia_kg_m2, area=:frontal_area_m2, Cd=:drag_coefficient,
         rho=:air_density_kg_m3, g=:gravity_m_s2, k_f=:stiffness_N_m, b_f=:damping_N_s_m,
-        v=:initial_velocity_m_s))
+        v=:initial_velocity_m_s, initial_incline=:initial_incline_rad, initial_traction=:initial_traction_N))
 
 # 엔진·전동기·전지
 register_network_component!("generic_engine", GenericEngine,

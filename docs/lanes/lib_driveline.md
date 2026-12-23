@@ -39,6 +39,9 @@
    남은 것: SI 엔진 2~4기통·분사 시간 입력 비교, Transmission 시간 전환 모델, CLI 케이스 type (변속기 7종, SI 엔진,
    타이어), Belt Pulley 원심력·V 벨트, K10·C8 Simscape 기록.
 3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
+4. (219에서 일부 끝남, 2026-12-24) 정확도 점검 174의 Simscape 직접 비교 차이 10건 중 6건 (E4, L8, L9, C3, G5, G6)을
+   블록 식으로 고쳤다 (`docs/tasks/219-driveline-simscape-fixes.md`). 남은 것: C7 기어 변속기 축 강성 (3e5, 감쇠 3e4),
+   R1 케이블 숨은 질량 (블록은 그대로, PC에서 질량 1e-9 kg 기록 필요), T3·T4 변속 직후 겹친 클러치 사건 처리.
 
 ### PC 자료 받는 법
 

@@ -232,7 +232,8 @@ function case_equations(name)
         function impeller_torque(turbine)
             speed_ratio = turbine / C3_IMPELLER_RAD_S
             capacity = table_value(C3_SPEED_RATIO, C3_CAPACITY, speed_ratio)
-            return C3_IMPELLER_RAD_S^2 / capacity^2, speed_ratio
+            # 바꿈 4: 속도비가 1에 가까우면 토크가 tanh((1 − SR) / 0.0025)로 0에 다가간다.
+            return C3_IMPELLER_RAD_S^2 / capacity^2 * tanh((1 - speed_ratio) / 0.0025), speed_ratio
         end
         function rhs_c3!(dx, x, t)
             torque_i, speed_ratio = impeller_torque(x[1])
