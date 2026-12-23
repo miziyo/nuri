@@ -160,25 +160,37 @@ function face_quadrature(mesh::SolidMesh, selector::FaceSelector; subdivisions::
     span = 2 / subdivisions
     fitting_count = length(FITTING_NODES)
     result = FaceQuadrature(Int[], Float64[], Point3[], Vector{Float64}[], selector)
+    # 평면과 만나는 요소
+    positions = Int[]
     for (position, element) in enumerate(mesh.active_elements)
         h = element_size(mesh, element)
+        lower = element_lower_corner(mesh, element)[axis]
+        if lower - 1e-9 * h <= selector.value_m <= lower + h + 1e-9 * h
+            push!(positions, position)
+        end
+    end
+    # 경계면 점 찾기 (형상까지의 거리 계산이 대부분)는 요소마다 따로 할 수 있다.
+    points_of = Vector{Vector{Tuple{Float64, Float64, Float64, Int}}}(undef, length(positions))
+    Threads.@threads :greedy for k in eachindex(positions)
+        element = mesh.active_elements[positions[k]]
+        h = element_size(mesh, element)
+        normal_reference = clamp(2 * (selector.value_m - element_lower_corner(mesh, element)[axis]) / h - 1, -1.0, 1.0)
+        context = (mesh, element, axis, tangent_axes, normal_reference, 1e-6 * h, max_depth)
+        points = Tuple{Float64, Float64, Float64, Int}[]
+        for sub_v in 0:(subdivisions - 1), sub_u in 0:(subdivisions - 1)
+            collect_face_points!(points, context, -1 + span * sub_u, -1 + span * sub_v, span, 0)
+        end
+        points_of[k] = points
+    end
+    for (position, points) in zip(positions, points_of)
+        element = mesh.active_elements[position]
+        h = element_size(mesh, element)
         tolerance_m = 1e-9 * h
-        nudge_m = 1e-6 * h
         lower = element_lower_corner(mesh, element)[axis]
         upper = lower + h
-        if selector.value_m < lower - tolerance_m || selector.value_m > upper + tolerance_m
-            continue
-        end
         on_lower_face = abs(selector.value_m - lower) <= tolerance_m
         on_upper_face = abs(selector.value_m - upper) <= tolerance_m
         normal_reference = clamp(2 * (selector.value_m - lower) / h - 1, -1.0, 1.0)
-        context = (mesh, element, axis, tangent_axes, normal_reference, nudge_m, max_depth)
-        points = Tuple{Float64, Float64, Float64, Int}[]
-        for sub_v in 0:(subdivisions - 1)
-            for sub_u in 0:(subdivisions - 1)
-                collect_face_points!(points, context, -1 + span * sub_u, -1 + span * sub_v, span, 0)
-            end
-        end
         for body_side in (-1, 1)
             # 요소 경계의 평면: 형상이 이 요소 쪽에 있을 때만 센다.
             if on_lower_face && body_side < 0

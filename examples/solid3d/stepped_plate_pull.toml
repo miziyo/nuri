@@ -2,7 +2,7 @@
 # 폭이 바뀌는 오목한 모서리는 둥글기가 없어서 이론 응력이 무한대다. 프로그램이 이 자리를 빼고 구멍의 최대 응력을 찾는다.
 # 기준: CalculiX 구멍 최대 von Mises 214.4 MPa (`benchmarks/calculix/solid3d_stepped_plate/`).
 # 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/stepped_plate.step
-# 실행: julia --project=. bin/nuri.jl run examples/solid3d/stepped_plate_pull.toml (약 4분, 메모리 약 6 GB)
+# 실행: julia -t auto --project=. bin/nuri.jl run examples/solid3d/stepped_plate_pull.toml (스레드 4개로 약 1분 30초, 메모리 약 3 GB)
 [case]
 name = "stepped_plate_pull"
 solver = "solid3d_static"
