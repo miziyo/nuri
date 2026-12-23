@@ -12,7 +12,12 @@
 Foundation 직접 연결 (BDF rtol 1e-10)과의 차이 (rtol 1e-6, 1e-8, 1e-10):
 X1 DOPRI5 7.5e-6, 5.6e-9, 5.2e-10. BDF 1.8e-6, 2.0e-8, 0. NDF 1.9e-6, 3.5e-8, 4.7e-11.
 X2 DOPRI5 1.0e-5, 3.9e-8, 7.2e-9. BDF 1.4e-4, 2.0e-6, 0. NDF 1.5e-4, 1.4e-6, 2.2e-9.
-Simscape 기록은 PC 대기다.
+Simscape 기록 (R2026a, ode15s rtol 1e-10)과의 차이 (rtol 1e-10): X1 8.6e-10, X2 1.2e-8. 한계 X1 4e-9, X2 5e-8.
+X2는 위 행정 끝에 닿는다. X1은 0.058 m까지만 가므로 G-IL의 행정 끝은 이 기록으로 확인되지 않는다.
+
+Simscape에서 확인한 것 (PC): G-IL 블록 경로는 Isothermal Liquid/Actuators, 포트 LConn [C p H], RConn [R A B].
+TL-G 포트는 TL 복동과 같다 (LConn [HA C A], RConn [p HB R B]). 대화 상자 기본값은 TL-G 방 B 피스톤 면적 0.01 m²,
+행정 0.1 m로 문서 값 (1e-3 m², 0.2 m)과 달라 Nuri 기본값을 대화 상자에 맞췄다.
 
 ## 명세와 다른 점
 
