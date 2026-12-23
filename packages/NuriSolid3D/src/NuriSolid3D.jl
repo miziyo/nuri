@@ -1,5 +1,5 @@
 # NuriSolid3D의 공개 API와 주제별 구현 파일을 연결한다.
-# 3D 정적 구조 해석: 배경 격자 위 2차 요소 (유한 셀 방법), 선형 탄성과 큰 변형, 큰 변형 자동 판단.
+# 3D 구조 해석: 배경 격자 위 2차 요소 (유한 셀 방법), 선형 탄성과 큰 변형, 큰 변형 자동 판단, 고유 진동.
 module NuriSolid3D
 
 import NuriCore
@@ -27,6 +27,7 @@ export StressExclusion, ExcludedStress, is_excluded, automatic_singular_distance
 export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_extremes
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
+export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
 export SolidGoal, RegionAverageDisplacement, RegionStressPNorm, SolidGoalEvaluation, evaluate_solid_goal
@@ -53,8 +54,11 @@ include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")
 include("buckling.jl")
 include("static_analysis.jl")
+include("eigen_solver.jl")
+include("modal.jl")
 include("case_solver.jl")
 include("vtk.jl")
+include("modal_case.jl")
 include("precompile_workload.jl")
 
 end

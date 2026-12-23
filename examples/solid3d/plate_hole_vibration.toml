@@ -1,0 +1,23 @@
+# 103c 예제: 구멍 뚫린 STEP 강철 판의 왼쪽 면을 고정하고 고유 진동수 6개를 구한다.
+# 기준: CalculiX 789.4, 2719.7, 3811.7, 4949.6, 9068.7, 11768.7 Hz (`benchmarks/calculix/solid3d_modal/`).
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/plate_hole_vibration.toml
+[case]
+name = "plate_hole_vibration"
+solver = "solid3d_modal"
+
+[geometry]
+step = "examples/step/plate_hole.step"
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+density = 7800.0         # kg/m³
+
+[mesh]
+element_size = "auto"
+
+[[fixed]]
+faces = [1]              # x = −0.05
+
+[analysis]
+mode_count = 6
