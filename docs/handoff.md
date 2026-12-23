@@ -411,6 +411,7 @@
 주의:
 
 - 블록의 크기와 단자의 자리는 두 곳에 있다: `web/diagram_shape.js`와 `diagram_layout.jl`의 `block_height`. 함께 고친다.
+- 1D 블록을 등록하거나 키를 더하면 `packages/NuriDiagram/test/runtests.jl` (약 3분)을 돌린다. 꼭 적는 값이 있는 블록은 `block_values.jl`의 `INITIAL_VALUES`에 처음 값을 적는다. 2026-12-24에 이 값이 빠진 `hydraulic_fluid_sh`가 병합되어 화면이 켜지지 않았다. 이제는 그 블록만 목록에서 빠지고 경고가 나온다.
 - 새 1D 블록을 등록하면 목록에 저절로 나온다. 묶음, 이름, 기호가 어색하면 `packages/NuriDiagram/src/`의 목록 파일과 `web/diagram_symbols.js`를 고친다. 시험이 포트의 수를 견준다.
 - 지금 값에서 새 값을 만드는 고치기 (돌리기, 옮기기)는 `app.diagram.edit`에 함수로 준다. 목록으로 주면 빨리 두 번 눌렀을 때 한 번만 된다.
 - 브라우저의 끌어 놓기 (HTML5 drag)를 쓰지 않는다. 자동 시험의 Firefox에서 되지 않았다. 포인터 사건으로 끈다.

@@ -29,8 +29,8 @@ export function analysisStart(app) {
   const element = make('div', { className: 'group' }), made = make('div', {});
   let shown = null, shownShape = null, shownSpace = null;
 
-  // 지금 모델이 쇠가 아니라 관의 속 공간인지
-  const isSpace = () => Boolean(app.shape.is_model) && app.model.features.some((feature) => feature.type === 'inner_space' && !feature.off);
+  // 지금 형상이 쇠가 아니라 관의 속 공간인지. 끈 작업과, 돌아가서 아직 하지 않은 작업은 세지 않는다.
+  const isSpace = () => Boolean(app.shape.is_model) && (app.model.read?.features ?? []).some((feature) => feature.type === 'inner_space' && feature.state === 'on');
 
   // 같은 형상 파일을 쓰는 케이스
   async function readMade() {

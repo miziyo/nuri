@@ -112,12 +112,20 @@ async function main() {
 
     await step('관의 쇠 형상에서 속 공간을 뽑는다', async () => {
       await openPipe();
-      await model.getByRole('button', { name: '속 공간 뽑기' }).click();
+      await model.getByRole('button', { name: '속 공간 뽑기', exact: true }).click();
       await volume(10);
       assert.deepEqual(await page.evaluate(() => window.nuri.shape.shapes[0].faces.map((face) => face.name).filter((name) => name.startsWith('space.')).sort()), ['space.open.1', 'space.open.2']);
       await model.getByRole('button', { name: '관 속 흐름 해석 만들기' }).scrollIntoViewIfNeeded();
       assert.equal(await model.getByRole('button', { name: '구조 해석 만들기' }).count(), 0); // 유체의 형상이므로 흐름만 푼다.
       await picture('inner-space');
+    });
+    await step('속 공간을 뽑기 전으로 돌아가면 쇠 형상의 해석을 만든다', async () => {
+      await page.evaluate(() => window.nuri.model.rewind('part'));
+      await model.getByRole('button', { name: '구조 해석 만들기' }).waitFor();
+      await model.getByRole('button', { name: '속 공간 뽑기', exact: true }).waitFor();
+      await page.evaluate(() => window.nuri.model.rewind(''));
+      await volume(10);
+      await model.getByRole('button', { name: '구조 해석 만들기' }).waitFor({ state: 'detached' });
     });
     await step('속 공간의 흐름을 푼다', async () => {
       await model.getByLabel('해석의 이름').fill('관 흐름');
@@ -153,7 +161,7 @@ async function main() {
     await step('끝 면이 아닌 면을 고르면 까닭을 알린다', async () => {
       await openPipe();
       await select('face.name === "bore.1.wall"');
-      await model.getByRole('button', { name: '속 공간 뽑기' }).click();
+      await model.getByRole('button', { name: '속 공간 뽑기', exact: true }).click();
       await page.waitForFunction(() => window.nuri.model.path === 'pipe-fluid2.toml' && window.nuri.model.problem?.code === 'no_opening');
       await model.getByText('평평한 면에 막을 구멍이 없습니다').first().waitFor();
     });

@@ -45,7 +45,7 @@ const CASE_READER_DEFAULTS = Dict{Symbol, Any}(
     :thermal_mass_J_K => 50, :initial_temperature_K => 300,
 )
 
-# 꼭 적어야 하는 값이 있는 부품을 새로 놓을 때 쓸 값 (examples/system/thermal_liquid_basic.toml의 물성).
+# 꼭 적어야 하는 값이 있는 부품을 새로 놓을 때 쓸 값. 열 액체는 examples/system/thermal_liquid_basic.toml의 물성이다.
 const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
     "thermal_liquid_settings_tl" => Dict{String, Any}(
         "T_TLU" => [250.0, 350.0, 450.0],
@@ -58,6 +58,8 @@ const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
         "nu_TLU" => [[0.0002, 0.000205, 0.0003], [1.2e-05, 1.22e-05, 1.6e-05], [2.5e-06, 2.55e-06, 3.2e-06]],
         "k_TLU" => [[0.14, 0.141, 0.15], [0.132, 0.133, 0.142], [0.124, 0.125, 0.134]],
     ),
+    # `custom_hydraulic_fluid`의 기본값과 같은 유체
+    "hydraulic_fluid_sh" => Dict{String, Any}("density_kg_m3" => 850.0, "kinematic_viscosity_m2_s" => 18e-6, "bulk_modulus_Pa" => 0.8e9),
 )
 
 # 키워드 이름에 단위가 없지만 뜻이 정해진 키.
@@ -76,6 +78,12 @@ function component_values(cache::SourceCache, type::String, part::NuriOperations
         backlash = keyword_defaults(cache, NuriNetwork.SimpleGearBacklash)
         merge!(defaults.values, merge(backlash.values, defaults.values))
         append!(defaults.methods, backlash.methods)
+    end
+    if type == "heat_exchanger_tl_ma"
+        # 케이스를 읽는 함수가 `tl_`과 `ma_`가 없는 키를 그대로 이 생성자에 넘긴다.
+        exchanger = keyword_defaults(cache, NuriNetwork.HeatExchangerTLMA)
+        merge!(defaults.values, exchanger.values)
+        append!(defaults.methods, exchanger.methods)
     end
     merge!(defaults.values, get(HAND_DEFAULTS, type, Dict{Symbol, Any}()))
     initial_values = get(INITIAL_VALUES, type, Dict{String, Any}())
