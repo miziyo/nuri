@@ -291,8 +291,34 @@ function cut_walls(grid::StaggeredGrid, region::FluidRegion)
     for d in 1:3, cell in all_cells
         aperture[cell, d] = open_fraction(distance, cell, d, h)
     end
+    close_dead_ends!(aperture, grid)
     lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m), (1, 2, 3))
     return WallCuts(aperture, map(list -> list[1], lists), map(list -> list[2], lists), map(list -> list[3], lists), map(list -> list[4], lists), distance)
+end
+
+# 한쪽 면만 열린 칸은 흐름이 지나갈 수 없다. 벽에 접하는 얇은 칸에서 생기며, 그대로 두면 압력이 단계마다 커져 발산한다. 그 면을 막는다.
+# 면을 막으면 옆 칸도 한쪽만 열린 칸이 될 수 있으므로 더 없을 때까지 되풀이한다.
+function close_dead_ends!(aperture::Array{Float64, 4}, grid::StaggeredGrid)
+    waiting = vec(collect(interior_cells(grid)))
+    while !isempty(waiting)
+        cell = pop!(waiting)
+        open_count, last_face, last_shift = 0, CartesianIndex(cell, 1), 0
+        for d in 1:3, shift in 0:1
+            face = CartesianIndex(cell + shift * unit_offset(d), d)
+            if aperture[face] > 0
+                open_count, last_face, last_shift = open_count + 1, face, shift
+            end
+        end
+        if open_count != 1
+            continue
+        end
+        aperture[last_face] = 0.0
+        neighbor = cell + (2 * last_shift - 1) * unit_offset(last_face[4])
+        if neighbor in interior_cells(grid)
+            push!(waiting, neighbor)
+        end
+    end
+    return aperture
 end
 
 function near_port_plane(region::FluidRegion, x, margin_m::Real)

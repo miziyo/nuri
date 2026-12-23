@@ -4,7 +4,10 @@
 #           기준: OpenFOAM 같은 영역 C_D (benchmarks/data/flow3d/openfoam_sphere_re100.csv). 판정 3% 안.
 #   dfg:    DFG 3D-1Z (examples/flow3d/dfg_3d_1z_octree.toml, 원기둥 둘레 H/64). 판정 c_D ∈ [6.05, 6.25], Δp ∈ [0.165, 0.175].
 #   dfg3z:  DFG 3D-3Z (examples/flow3d/dfg_3d_3z_octree.toml). 기준 c_D,max 3.2978 (Bayraktar·Mierka·Turek 2012). 판정 3% 안.
+#           c_L,min은 기준 −0.0110과 차이 0.02 안 (작업 107c. H/64는 −0.052로 불합격, H/128은 −0.0045).
 #           `dfg3z 128`: 원기둥 둘레 H/128 (단계 4). c_D,max는 t ≈ 4 s에 오므로 end_time 4.5 s까지만 푼다.
+#   dfg2d:  DFG 2D-1 (Re 20)을 z로 얇은 옥트리 격자로 푼다. 기준 c_D 5.5795 (판정 3% 안), c_L 0.0106 (차이 0.02 안).
+#           `dfg2d 128`: 원기둥 둘레 H/128. 둘 다 t = 4 s까지. H/64는 약 2분이다.
 module Flow3DOctreeBenchmark
 
 using NuriCore
@@ -55,6 +58,39 @@ elseif which == "dfg"
         @test 6.05 <= report["force_coefficient_x"] <= 6.25
         @test 0.165 <= report["delta_p_Pa"] <= 0.175
     end
+elseif which == "dfg2d"
+    @testset "107c. 옥트리 DFG 2D-1" begin
+        resolution = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 64
+        if resolution != 64 && resolution != 128
+            throw(ArgumentError("dfg2d resolution must be 64 or 128"))
+        end
+        levels = resolution == 64 ? 2 : 3
+        height = 0.41
+        cell_size = height / resolution
+        thickness = cell_size * 2^levels
+        params = TOML.parsefile(joinpath(ROOT, "examples", "flow3d", "dfg_3d_3z_octree.toml"))
+        params["domain"]["upper"] = [1.64, height, thickness]
+        params["geometry"]["shapes"][1]["center"] = [0.2, 0.2, thickness / 2]
+        params["boundary"]["x_min"] = Dict{String, Any}("type" => "inflow_parabolic", "peak_velocity" => 0.3, "profile_axes" => [2])
+        params["boundary"]["z_min"] = "slip"
+        params["boundary"]["z_max"] = "slip"
+        params["grid"]["cell_size"] = cell_size
+        params["grid"]["levels"] = levels
+        params["grid"]["refine_boxes"] = Any[Dict{String, Any}("lower" => [0.0, 0.0, 0.0], "upper" => [0.7, height, thickness], "cell_size" => height / 32)]
+        params["time"]["initial"] = "inflow"
+        params["time"]["end_time"] = 4.0
+        # c = 2F / (ρ Ū² D W), Ū = 2 U_m / 3 = 0.2 m/s
+        params["report"]["reference_velocity"] = 0.2
+        params["report"]["reference_area"] = 0.1 * thickness
+        elapsed = @elapsed result = run_flow3d(params; monitor=monitor)
+        report = Dict(result.report)
+        drag = report["force_coefficient_x"]
+        lift = report["force_coefficient_y"]
+        @printf("FLOW3D octree dfg2d1 H/%d cells=%d steps=%d cD=%.4f cL=%.5f wall=%.0fs\n",
+            resolution, Int(report["cells"]), result.run_status.steps, drag, lift, elapsed)
+        @test abs(drag / 5.5795 - 1) < 0.03
+        @test abs(lift - 0.0106) < 0.02
+    end
 else
     @testset "107. 옥트리 DFG 3D-3Z" begin
         params = TOML.parsefile(joinpath(ROOT, "examples", "flow3d", "dfg_3d_3z_octree.toml"))
@@ -74,6 +110,8 @@ else
             resolution, Int(report["cells"]), result.run_status.steps, report["force_coefficient_x_max"],
             report["force_coefficient_y_max"], report["force_coefficient_y_min"], report["delta_p_Pa"], history_path, elapsed)
         @test abs(report["force_coefficient_x_max"] / 3.2978 - 1) < 0.03
+        # 양력 판정 (작업 107c). H/64는 지금 −0.052로 불합격한다. 한계를 넓히지 않는다.
+        @test abs(report["force_coefficient_y_min"] + 0.0110) < 0.02
     end
 end
 

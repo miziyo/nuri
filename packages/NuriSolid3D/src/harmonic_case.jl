@@ -77,6 +77,8 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         assembly = assembly_case!(log, params, max_dofs)
         if any(request -> request.kind != :bonded, assembly.requests)
             throw(ArgumentError("solid3d_harmonic supports only bonded contacts in an assembly"))
+        elseif !isempty(assembly.bolts)
+            throw(ArgumentError("solid3d_harmonic does not support [[bolt]]; bonded parts do not depend on the bolt force"))
         end
         sizes_m, adjustable = assembly.sizes_m, assembly.adjustable
     else

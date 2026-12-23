@@ -1,0 +1,106 @@
+# 1D 냉각 회로와 3D 냉각판. 펌프가 물을 돌리고, 냉각판이 전자 부품의 열 24 W를 물에 주고, 열교환기가 그 열을 밖으로 버린다.
+# 펌프, 관, 열교환기는 1D로 풀고 냉각판은 3D로 푼다. 냉각판은 52×28×10 mm 알루미늄이고, 지름 4 mm의 U자 물길이 있다.
+# 두 풀이의 유량, 물 온도, 압력 강하, 열이 맞을 때까지 번갈아 푼다.
+# 정상 상태의 층류만 푼다. 난류와 끓음은 계산하지 않는다.
+# 실행: julia -t auto --project=. bin/nuri.jl run examples/coupling3d/cooling_circuit.toml
+[case]
+name = "cooling_circuit"
+solver = "circuit_part3d"
+
+[[circuit.block]]
+name = "loop"
+type = "physical_network"
+
+# 팽창 탱크. 회로의 압력을 정한다. 물은 여기로 드나들지 않는다 (정상 상태).
+[[circuit.block.component]]
+name = "expansion_tank"
+type = "reservoir_tl"
+nodes = ["return"]
+area = 1.2566e-5
+
+[[circuit.block.component]]
+name = "pump"
+type = "pressure_source_tl"
+nodes = ["return", "supply"]
+source_type = "constant"
+pressure_differential = 100.0   # Pa. 펌프를 빠르게 돌리면 커진다
+area = 1.2566e-5
+
+[[circuit.block.component]]
+name = "supply_pipe"
+type = "pipe_tl"
+nodes = ["supply", "plate_in", "supply_wall"]
+length = 0.3
+area = 1.2566e-5
+Dh = 0.004
+length_add = 0.0
+
+[[circuit.block.component]]
+name = "supply_insulation"      # 관은 열을 잃지 않는다
+type = "perfect_insulator"
+nodes = ["supply_wall"]
+
+# 이 자리를 3D로 푼다
+[[circuit.block.component]]
+name = "plate"
+type = "external_part_tl"
+nodes = ["plate_in", "plate_out"]
+area = 1.2566e-5
+
+# 열교환기: 벽이 293.15 K인 관
+[[circuit.block.component]]
+name = "exchanger"
+type = "pipe_tl"
+nodes = ["plate_out", "return", "exchanger_wall"]
+length = 1.0
+area = 2.8274e-5
+Dh = 0.006
+length_add = 0.0
+
+[[circuit.block.component]]
+name = "exchanger_heat"         # 출력: 열교환기가 버리는 열 (W)
+type = "heat_flow_rate_sensor"
+nodes = ["exchanger_wall", "ambient"]
+
+[[circuit.block.component]]
+name = "ambient"
+type = "temperature_source"
+nodes = ["ambient"]
+temperature = 293.15
+
+[part]
+component = "plate"
+
+[part.flow.geometry]
+step = "examples/step/u_channel.step"
+
+[[part.flow.port]]
+name = "inlet"
+faces = [5]
+type = "inflow"
+velocity = 0.05                 # 처음 짐작 (m/s). 답은 회로가 정한다
+temperature = 297.0             # 처음 짐작 (K). 물의 물성을 정하는 온도이기도 하다
+
+[[part.flow.port]]
+name = "outlet"
+faces = [2]
+type = "pressure"
+
+[part.flow.grid]
+type = "uniform"
+cell_size = 0.0005              # m. 물길 지름에 8칸. 빼면 더 가는 칸을 자동으로 고르고, 시간이 훨씬 오래 걸린다
+
+[part.solid.geometry]
+step = "examples/step/u_channel_plate.step"
+
+[part.solid.material]
+conductivity = 200.0            # 알루미늄 (W/(m K))
+
+[[part.solid.boundary]]
+kind = "heat_flux"
+flux = 16483.5                  # W/m². 아랫면 52×28 mm에서 모두 24 W
+faces = [4]
+
+[[part.solid.probe]]
+name = "bottom_center"
+point = [0.026, 0.0, -0.0049]
