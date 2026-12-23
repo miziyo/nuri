@@ -16,12 +16,15 @@ const SOLID_AUTO_DEFEATURING_VALIDATED = true
 
 판단 결과.
 
+- `features`: 찾은 특징 모두 (`NuriGeometry.FeatureRecord`). 번호는 목록의 차례다. `sample_spacing_m`: 특징을 찾은 표본 격자의 간격.
 - `removed`: 지운 특징 (추천만이면 지울 후보), `kept`: 남길 특징 번호 (보호된 특징 포함).
 - `impacts`: 마지막 반복에서 추정한 특징별 영향 (`SolidFeatureImpact`).
 - `shape`: 지운 형상 (지운 것이 없거나 추천만이면 원래 형상). `applied`: 실제로 지웠는지.
 - `iterations`: 지움 → 추정 → 되살림 반복 횟수. `total_relative_bound`: 지운 특징 상대 영향 상한의 합.
 """
 struct SolidDefeaturingPlan
+    features::Vector{FeatureRecord}
+    sample_spacing_m::Float64
     removed::Vector{Int}
     kept::Vector{Int}
     impacts::Dict{Int, SolidFeatureImpact}
@@ -137,7 +140,7 @@ function decide_solid_defeaturing!(log, problem_for, goal, scan, tolerance, mode
     kept = sort!(setdiff([feature.id for feature in scan.features], removed))
     final_shape = applied ? defeature(scan, removed) : original
     total_bound = isempty(removed) ? 0.0 : maximum(get(cumulative, feature_id, 0.0) for feature_id in removed)
-    return SolidDefeaturingPlan(sort(removed), kept, estimates, final_shape, applied, iterations, total_bound)
+    return SolidDefeaturingPlan(scan.features, scan.grid.spacing_m, sort(removed), kept, estimates, final_shape, applied, iterations, total_bound)
 end
 
 # 추천 모드의 기록: 영향 기준을 통과한 특징만 지울 후보로, 나머지는 남김과 이유를 적는다.

@@ -4,6 +4,7 @@
 import { call } from '../operations.js';
 import { make, refill } from '../dom.js';
 import { button, group, numberInput, numberRow, weak } from '../condition_cards.js';
+import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
 
 export function show(body, app) {
@@ -86,7 +87,7 @@ export function show(body, app) {
     if (!file.data) return refill(body, ...drawStart());
     const analysis = analysisOf(app);
     if (!analysis) return refill(body, weak(`이 케이스의 해석 (${file.solver})은 아직 화면에서 고치지 못합니다. 파일을 직접 고치거나 에이전트에게 맡기면 화면이 따라 바뀝니다.`));
-    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections[file.solver]());
+    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections[file.solver](), canRemoveFeatures(app) ? featureSettings(app) : null);
   }
 
   app.on('shape', draw);

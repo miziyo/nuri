@@ -147,6 +147,17 @@ using NuriCore
         @test signed_distance(defeatured, (0.3, 0.3, 0.0)) < 0
         @test signed_distance(defeatured, (-0.2, 0.0, 0.0)) > 0
 
+        # 돌기의 겉면이 표본 점 사이에 있어도, 깎은 자리에 떠 있는 조각이 남지 않는다.
+        slab = Box((0.0, 0.0, -0.05), (0.2, 0.2, 0.1))
+        for shift in (0.0, 0.001, 0.002, 0.003)
+            tab = Box((shift, 0.0, 0.0125), (0.008, 0.008, 0.025))
+            tab_scan = detect_features(ShapeUnion(slab, tab); feature_radius_m=0.012)
+            without_tab = defeature(tab_scan, [feature.id for feature in tab_scan.features])
+            @test length(tab_scan.features) == 1
+            @test all(signed_distance(without_tab, (shift + x, y, z)) > 0
+                      for x in -0.004:0.0005:0.004, y in -0.004:0.0005:0.004, z in 0.003:0.002:0.027)
+        end
+
         # 보호: 작은 구멍 옆에 하중 면이 있으면 그 구멍은 지우지 않는다 (함정 경우).
         load_face = ProtectedRegion("하중 면", Box((0.35, 0.0, 0.1), (0.05, 0.1, 0.01)))
         protected_scan = detect_features(part; feature_radius_m=0.05, spacing_m=0.0125, protected=[load_face])
