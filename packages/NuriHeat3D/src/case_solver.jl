@@ -53,7 +53,7 @@ const HEAT3D_EXTRA_LEVELS = 3
 
 - `root_cells`: 가장 긴 변의 뿌리 칸 수. 자동: 8.
 - `surface_level`: 몸 두께 t (상자의 가장 짧은 변과 2 × 가장 깊은 안 점 깊이 중 작은 값)에 칸이 4개 이상 들어가는 단계 h ≤ t / 4.
-- `interior_level`: 몸 안 단계. 자동: `surface_level − 1` (0 이상). 몸 안은 온도가 매끄러워 한 단계 굵게 둔다.
+- `interior_level`: 몸 안 단계. 자동: `surface_level`. 온도가 매끄러우면 오차는 가장 큰 칸이 정하므로 몸 안을 굵게 두지 않는다.
 - `max_level`: 곡률·목표 기준 세분화의 상한. 자동: `surface_level + 3`.
 """
 function decide_heat3d_mesh!(log::NuriCore.DecisionLog, shape::Shape, params::AbstractDict)
@@ -78,7 +78,7 @@ function decide_heat3d_mesh!(log::NuriCore.DecisionLog, shape::Shape, params::Ab
         (level, "몸 두께 $(round(thinnest_m; sigdigits=4)) m에 칸이 $(HEAT3D_SURFACE_CELLS_ACROSS)개 이상 (h = $(round(h; sigdigits=4)) m)")
     end
     interior_level = NuriCore.decide_setting!(log, params, "interior_level"; name="mesh.interior_level") do
-        (max(surface_level - 1, 0), "몸 안은 온도가 매끄러워 경계보다 한 단계 굵게 둠")
+        (surface_level, "온도 오차는 가장 큰 칸이 정하므로 몸 안도 경계와 같은 크기로 둠")
     end
     max_level = NuriCore.decide_setting!(log, params, "max_level"; name="mesh.max_level") do
         (surface_level + HEAT3D_EXTRA_LEVELS, "곡률·목표 기준 세분화는 경계 단계보다 $(HEAT3D_EXTRA_LEVELS)단계까지")
