@@ -397,3 +397,9 @@ include("choppers.jl")
 include("case_registry_311e.jl")
 
 export OneQuadrantChopper, TwoQuadrantChopper, FourQuadrantChopper
+
+# 작업 311f: Converter (Three-Phase), Rectifier (Three-Phase).
+include("three_phase_converters.jl")
+include("case_registry_311f.jl")
+
+export ConverterThreePhase, RectifierThreePhase
