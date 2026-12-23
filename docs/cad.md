@@ -12,7 +12,7 @@ nuri-cad/bin/pip install cadquery-ocp-novtk==7.9.3.1.1
 export NURI_CAD_PYTHON=$PWD/nuri-cad/bin/python
 ```
 
-Windows에서는 `nuri-cad\Scripts\python.exe`를 `NURI_CAD_PYTHON`에 적는다. Windows에서는 아직 실행해 보지 않았다.
+Windows에서는 `nuri-cad\Scripts\python.exe`를 `NURI_CAD_PYTHON`에 적는다. Windows 11 (Julia 1.13.5, Python 3.13.17)에서 화면 열기, STEP 보기, 새 CAD 모델 만들기, 치수 고치기를 확인했다.
 
 에이전트를 연결할 때는 `NURI_CAD_PYTHON`을 정한 뒤 `nuri.jl connect`를 친다. 그러면 이 값이 에이전트 설정에 들어간다.
 
@@ -86,7 +86,7 @@ diameter = "9 mm"
 
 ### 스케치
 
-좌표를 하나씩 계산하지 않고, 대충 그린 뒤 조건과 치수로 크기를 정한다. 예제: `examples/cad/rocker.toml`.
+좌표를 하나씩 계산하지 않고, 대충 그린 뒤 조건과 치수로 크기를 정한다. 화면에서는 마우스로 그린다 (`screen.md` "스케치 그리기"). 예제: `examples/cad/rocker.toml`.
 
 ```toml
 [feature.sketch]
@@ -120,4 +120,3 @@ rules = [
 
 - 조립품, 가져온 STEP 고치기.
 - 비스듬한 면이나 굽은 면 위의 스케치와 구멍.
-- 마우스로 그리는 스케치.

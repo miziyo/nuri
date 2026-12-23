@@ -29,6 +29,9 @@
   --result-over: #7d4a9c; /* 결과 색: 막대의 끝을 넘은 자리 */
   --good: #1f7a45; /* 기준을 만족함 */
   --edge: #26323d; /* 모서리 선 */
+  --sketch: #1b2430; /* 다 정해진 스케치 선 */
+  --sketch-free: #1769c2; /* 아직 움직이는 스케치 선 */
+  --sketch-rule: #2a6f45; /* 스케치의 치수와 조건 */
   --diagram: #f7f9fa; /* 1D 그림의 바탕 */
   --wire-electrical: #1f5fbf; /* 선: 전기 */
   --wire-mechanical: #2f7d32; /* 선: 기계 */

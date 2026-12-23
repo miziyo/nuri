@@ -15,6 +15,8 @@ julia --project=. bin/nuri.jl connect <폴더>   # 에이전트 (Claude Code, Co
 julia --project=. bin/nuri.jl operations   # 에이전트가 부르는 조작 (docs/agents.md)
 ```
 
+Windows에서는 여기서 "The project dependencies or compat requirements have changed since the manifest was last resolved" 경고가 나올 수 있다. 그대로 써도 된다. Pkg가 패키지 폴더의 경로를 `\`로 적어 확인 값을 셈하기 때문이고, 설치되는 것은 같다.
+
 `case.toml` 예시:
 
 ```toml
