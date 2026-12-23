@@ -3,7 +3,7 @@
 import { structure, vibration } from './structure_conditions.js';
 import { heat } from './heat_conditions.js';
 import { flow } from './flow_conditions.js';
-import { isInternalFlow } from './conditions.js';
+import { isInternalFlow, lostFaces } from './conditions.js';
 
 export const ANALYSES = { solid3d_static: structure, heat3d_steady: heat, solid3d_modal: vibration, flow3d: flow };
 
@@ -17,6 +17,7 @@ export const substanceTable = (analysis) => analysis.table ?? 'material';
 export function missingOf(app) {
   const analysis = analysisOf(app);
   if (!analysis) return [];
-  const table = substanceTable(analysis);
-  return [...(app.case.data[table] ? [] : [`${table === 'fluid' ? '유체를' : '재질을'} 고르십시오.`]), ...analysis.missing(app)];
+  const table = substanceTable(analysis), lost = lostFaces(app);
+  return [...(lost.length ? [`이 형상에 없는 면에 조건이 있습니다: ${lost.map((face) => (typeof face === 'number' ? `면 ${face}` : face)).join(', ')}. 그 조건의 면을 다시 고르거나 조건을 지우십시오.`] : []),
+    ...(app.case.data[table] ? [] : [`${table === 'fluid' ? '유체를' : '재질을'} 고르십시오.`]), ...analysis.missing(app)];
 }

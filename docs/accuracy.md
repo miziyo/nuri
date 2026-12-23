@@ -8,30 +8,33 @@
 
 ## 1. 1D 블록
 
-`julia benchmarks/compare/comparison_coverage.jl`로 센다 (`--list`는 기준식만 있는 블록의 이름을 적는다).
+`julia benchmarks/compare/comparison_coverage.jl`로 센다 (`--list`는 아직 다른 블록과 기준식만 있는 블록의 이름을 적는다).
 
-| 라이브러리 | Simscape 직접 비교 | 맞춘 블록과 같은 식 | 기준식만 | 만들지 않음 |
-|---|---|---|---|---|
-| Foundation | 288 | 0 | 6 | 0 |
-| Electrical | 208 | 7 | 23 | 48 |
-| Driveline | 195 | 0 | 1 | 0 |
-| Fluids (Hydraulics) | 39 | 0 | 43 | 12 |
-| Battery | 14 | 0 | 0 | 2 |
-| Fluids | 91 | 22 | 57 | 40 |
-| **합계** | **835** | **29** | **130** | 102 |
+| 라이브러리 | Simscape와 맞음 | 비교했고 다름 | 맞춘 블록과 같은 식 | 기준식만 | 만들지 않음 |
+|---|---|---|---|---|---|
+| Foundation | 293 | 1 | 0 | 0 | 0 |
+| Electrical | 219 | 12 | 7 | 0 | 48 |
+| Driveline | 191 | 1 | 0 | 4 | 0 |
+| Fluids (Hydraulics) | 62 | 31 | 0 | 1 | 0 |
+| Battery | 14 | 0 | 0 | 0 | 2 |
+| Fluids | 126 | 39 | 5 | 0 | 40 |
+| **합계** | **905** | **84** | **12** | **5** | 90 |
 
-끝난 994개 가운데 **159개는 Simscape와 직접 비교하지 않았다.** 비교가 전혀 없는 블록은 없다. 기준식이나 이미 맞춘 블록이 있다.
+끝난 1006개 가운데 **989개를 Simscape와 직접 비교했고, 그 가운데 84개는 아직 다르다.** 비교가 전혀 없는 블록은 없다. 나머지 17개에는 기준식이나 이미 맞춘 블록이 있다.
 
 읽을 때 주의:
 
 - **기록이 없으면 건너뛴다.** `lib_*` 벤치마크는 Simscape 기록 (CSV)이 없으면 그 비교를 건너뛰고 통과한다. 재고표의 `benchmark` 칸이 차 있어도 Simscape 비교가 끝났다는 뜻이 아니다. 위 표는 기록이 있을 때만 직접 비교로 센다.
 - 벤치마크 파일 단위로 센다. 블록의 선택 사항마다 비교했다는 뜻은 아니다.
-- "직접 비교"는 합격과 다르다. 아래 블록은 비교했지만 아직 다르다. 맞지 않는 기록은 고친 뒤에 넣는다. 원인은 `problems/173-pc-electrical-rest-comparison.md`와 `174-pc-driveline-comparison.md`에 있다.
+- **"비교했고 다름"의 원인:** `problems/173-pc-electrical-rest-comparison.md`, `174-pc-driveline-comparison.md`, `175-pc-valve-comparison.md`에 있다. 맞지 않는 기록은 저장소에 넣지 않고, 고친 뒤에 넣는다.
   - 전기 (작업 173): Accelerometer (먼저 자르고 지연하는 순서, 9.1e-2), Piezo Bender (요소 2개 이상, 1.0e-3), D Flip-Flop, D Latch, S-R Latch (느린 입력의 문턱), Average-Value Inverter, Passive Harmonic Filter, Transmission Line (Three-Phase), PMSM (Single-Phase), Synchronous Machine Model 2.1, Induction Machine (Single-Phase).
   - Driveline (작업 174): 기어 변속기 C7 (축 강성, 3.2e-5), T3 4단과 T4 6단 (겹쳐 잠긴 클러치의 사건 처리). 케이블은 Simscape에 숨은 질량 1 kg이 남아 0.35 달랐다. 그 질량을 1e-9 kg으로 두면 4.1e-9 안에서 같다.
+  - 밸브 (작업 175): 기체와 습공기 밸브 전부 (유량이 약 11% 크다), 유압 4방향 밸브의 변형 A~K (가운데 자리의 유로), 볼·게이트·셔틀·겹침 오리피스의 면적 식, 유압 밸브의 열림을 매끈하게 하는 기본값 (0.4% 안). 습공기 4개는 특이 행렬로, 습공기 볼과 2상 6개는 Newton 반복이 수렴하지 않아 Nuri가 풀지 못한다.
 - Driveline의 변속기 안 부품 85개 (클러치, 관성, 유성 기어)는 변속기 7종 전체의 동적 응답으로 비교했다 (작업 174). 부품 하나하나의 토크는 비교하지 않았다.
-- Fluids 두 라이브러리의 기준식 98개는 모두 밸브와 오리피스 (작업 400~408)다.
-- Foundation 6개는 기준점 블록 5개와 Translational Spacer (PB)다.
+- **비교할 수 없는 블록 4개:** Driveline의 잡음 원천 (Force, Torque, Rotational Velocity, Translational Velocity Noise Source). 두 프로그램의 난수 열이 다르다. 표에서는 "기준식만"으로 센다.
+- 남은 블록 (작업 176)도 비교했다. 새로 찾은 차이: Delta-Connected Load의 병렬 RC (기생 저항의 자리, 1.3e-2), Spool Orifice Flow Force (IL) (열리기 시작하는 곳, 1.7e-3). Absolute Reference (2P)의 6.8e-5는 물 물성 표의 차이 (온도로 1.4 mK)다. 원인은 `problems/176-pc-remaining-comparison.md`에 있다.
+- 3-Zone Pipe (2P)는 영역이 바뀌는 순간에만 9.5e-3까지 다르다 (`reports/501n-three-zone-pipe-2p-probe.md`).
+- Loaded-Contact Rotational Friction의 C6은 비교할 수 없다. 브레이크가 고정점에 잠기는 순간 Simscape의 초기화가 실패한다. 같은 블록을 C5가 비교한다.
 - 작업 509의 접합부 9행과 508b의 System-Level 열교환기 3행은 끝났고 Simscape와 비교했지만, 재고표의 `benchmark` 칸이 비어 위 표에서 "만들지 않음"이다.
 
 **기준식만으로는 부족하다는 증거:** 전기 작업 19개 (311d~j, m~x)를 뒤늦게 Simscape와 비교했더니 5개 (311d, h, i, n, p)는 식을 고쳐야 했다. 고치기 전에도 기준식 시험은 모두 통과했다. 작업 170에서는 전동기 24개 사례 가운데 21개가 처음부터 맞았고 (최대 2.1e-7), 스위치드 릴럭턴스 3개는 속도가 58~98% 달랐다. 음 전류의 자속 식을 고쳐 (311z) 지금은 9.5e-9 안이다. Driveline (206, 206b, 206d, 210)과 체크 밸브 매끄러움 식에서도 같은 일이 있었다.
@@ -151,7 +154,7 @@
 | 2 | 트랜지스터, SPICE 소자, 그 밖의 반도체 | PC Simscape | 끝남 (작업 171, 고침 312e): 35개 사례 모두 한계 1e-5 안. 처음에는 19개의 식이 달랐다 (최대 0.25). SPICE MOS의 벌크 전류 (pA)는 기록 잡음 때문에 분모 하한 1e-10 A로 비교한다 |
 | 3 | 배터리, 연료 전지, 냉각판, 그다음 나머지 Electrical | PC Simscape | 배터리 묶음 끝남 (작업 172, 고침 312f): 24개 사례 모두 한계 안. 냉각판 3종은 t = 0의 압력이 달라 그 시각을 빼고 비교한다 (1.7e-4, 한계 1e-3). 나머지 Electrical은 비교 거의 끝남 (작업 173): 전원, 스위치, 수동 소자, 부하, 고장은 41개 사례 가운데 25개 합격. 아크 차단기, 연결자, 구동기, 집적 회로, 논리는 41개 가운데 27개 합격. 센서, 열, 자기 소자, 액추에이터는 42개 가운데 30개 합격. 변환기, 선로, 필터, 다상 PMSM, 동기기 2종, 단상 유도기는 34개 가운데 22개 합격. 모두 158개 가운데 104개 합격. 불합격 54개 가운데 36개는 고쳐서 합격 (작업 312g). 남은 18개는 전기 작업이 고칠 것 |
 | 4 | 타이어, 차체, 엔진 | PC Simscape | 비교 끝남 (작업 174): 연결 부품, 스프링, 원천과 함께 63개 사례 가운데 55개 합격, 6개를 고치고 1개의 기록 조건을 바로잡아 지금 62개 합격 (작업 219). 잡음 원천 4종은 난수 열이 달라 비교할 수 없음 |
-| 5 | 밸브와 오리피스 400~408 | PC Simscape | |
+| 5 | 밸브와 오리피스 400~408 | PC Simscape | 비교 끝남 (작업 175): 123개 사례 가운데 50개 합격, 62개는 다름, 11개는 Nuri가 풀지 못함. `lib_fluid_valves/bench_valve_sweep.jl`이 맞는 사례를 지킨다. 다른 사례는 밸브 작업이 고칠 것 |
 | 6 | 변속기의 동적 응답 | PC Simscape | 비교 끝남 (작업 174): 26개 사례 가운데 24개 합격. T3 4단과 T4 6단은 변속 직후 클러치 하나를 잠깐 풀어 출력축이 약 1e-4 rad 돈다 (2.5e-5, 1.8e-5) |
 | 7 | 내부 열, 고체와 유체 함께 | OpenFOAM | 끝남 (`openfoam/thick_pipe.sh`) |
 | 8 | 접촉과 마찰 | CalculiX | 끝남 (`calculix/solid3d_contact.jl`) |

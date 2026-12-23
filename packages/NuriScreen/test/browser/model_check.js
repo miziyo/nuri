@@ -148,7 +148,9 @@ async function main() {
     });
     await step('에이전트가 파일을 고치면 화면이 따라 바뀐다', async () => {
       const file = path.join(project, 'block.toml');
-      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"60 mm"', '"80 mm"'));
+      // 조작처럼 다 쓴 뒤에 한 번에 바꾼다. 바로 덮어쓰면 화면이 비어 있는 순간의 파일을 읽을 수 있다.
+      fs.writeFileSync(`${file}.new`, fs.readFileSync(file, 'utf8').replace('"60 mm"', '"80 mm"'));
+      fs.renameSync(`${file}.new`, file);
       await volume(80 * 40 * 30 - Math.PI * 25 * 30 - (1 - Math.PI / 4) * 16 * 30);
       assert.equal(await panel('model').getByLabel('치수 length', { exact: true }).inputValue(), '80 mm');
     });
