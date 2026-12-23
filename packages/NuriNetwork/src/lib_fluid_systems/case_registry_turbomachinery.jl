@@ -69,3 +69,59 @@ register_network_component!("specific_dissipation_heat_exchanger_interface_g", S
 register_network_component!("specific_dissipation_heat_exchanger_interface_tl",
     SpecificDissipationHeatExchangerInterfaceTL,
     identity_case_mapping((INTERFACE_CASE_KEYWORDS..., :threshold_kg_s, SPECIFIC_DISSIPATION_FLOW_CASE_KEYWORDS...)))
+
+# 508a 열교환기: 쪽 키워드는 side_1_<키워드>, side_2_<키워드> 꼴, 나머지는 열전달 키워드다.
+side_case_keywords(side, keywords) = Tuple(Symbol("side_$(side)_", keyword) for keyword in keywords)
+
+const ENTU_TRANSFER_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arrangement, :shell_passes, :area_1_m2,
+    :area_2_m2, :fouling_1_m2K_W, :fouling_2_m2K_W, :wall_resistance_K_W, :minimum_coefficient_1_W_m2K,
+    :minimum_coefficient_2_W_m2K, :ntu_table, :ratio_table, :effectiveness_table)
+const SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS = (:mass_flow_1_table_kg_s, :mass_flow_2_table_kg_s,
+    :dissipation_table_kW_K, :threshold_mass_flow_kg_s)
+const HEAT_EXCHANGER_G_SIDE_CASE_KEYWORDS = (INTERFACE_CASE_KEYWORDS..., :threshold_kg_s,
+    HEAT_EXCHANGER_FLOW_CASE_KEYWORDS...)
+const HEAT_EXCHANGER_TL_SIDE_CASE_KEYWORDS = (INTERFACE_CASE_KEYWORDS..., HEAT_EXCHANGER_FLOW_CASE_KEYWORDS...)
+const SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS = (INTERFACE_CASE_KEYWORDS..., :threshold_kg_s,
+    SPECIFIC_DISSIPATION_FLOW_CASE_KEYWORDS...)
+
+function register_heat_exchanger!(kind, constructor, side_keywords, transfer_keywords, symbol_keywords)
+    keywords = transfer_keywords
+    for (side, side_keyword_list) in enumerate(side_keywords)
+        keywords = (keywords..., side_case_keywords(side, side_keyword_list)...)
+    end
+    side_symbols = Symbol[]
+    for side in eachindex(side_keywords)
+        append!(side_symbols, side_case_keywords(side, (:loss_spec, :heat_spec)))
+    end
+    register_network_component!(kind, constructor, identity_case_mapping(keywords);
+        symbol_keywords=(symbol_keywords..., side_symbols...))
+    return nothing
+end
+
+const ENTU_SYMBOLS = (:flow_arrangement, :cross_flow_arrangement)
+register_heat_exchanger!("heat_exchanger_g_g", HeatExchangerGG,
+    (HEAT_EXCHANGER_G_SIDE_CASE_KEYWORDS, HEAT_EXCHANGER_G_SIDE_CASE_KEYWORDS), ENTU_TRANSFER_CASE_KEYWORDS,
+    ENTU_SYMBOLS)
+register_heat_exchanger!("heat_exchanger_tl_tl", HeatExchangerTLTL,
+    (HEAT_EXCHANGER_TL_SIDE_CASE_KEYWORDS, HEAT_EXCHANGER_TL_SIDE_CASE_KEYWORDS), ENTU_TRANSFER_CASE_KEYWORDS,
+    ENTU_SYMBOLS)
+register_heat_exchanger!("heat_exchanger_g_tl", HeatExchangerGTL,
+    (HEAT_EXCHANGER_G_SIDE_CASE_KEYWORDS, HEAT_EXCHANGER_TL_SIDE_CASE_KEYWORDS), ENTU_TRANSFER_CASE_KEYWORDS,
+    ENTU_SYMBOLS)
+register_heat_exchanger!("heat_exchanger_g", HeatExchangerG, (HEAT_EXCHANGER_G_SIDE_CASE_KEYWORDS,),
+    ENTU_TRANSFER_CASE_KEYWORDS, ENTU_SYMBOLS)
+register_heat_exchanger!("heat_exchanger_tl", HeatExchangerTL, (HEAT_EXCHANGER_TL_SIDE_CASE_KEYWORDS,),
+    ENTU_TRANSFER_CASE_KEYWORDS, ENTU_SYMBOLS)
+register_heat_exchanger!("specific_dissipation_heat_exchanger_g_g", SpecificDissipationHeatExchangerGG,
+    (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS, SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS),
+    SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
+register_heat_exchanger!("specific_dissipation_heat_exchanger_tl_tl", SpecificDissipationHeatExchangerTLTL,
+    (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS, SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS),
+    SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
+register_heat_exchanger!("specific_dissipation_heat_exchanger_g_tl", SpecificDissipationHeatExchangerGTL,
+    (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS, SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS),
+    SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
+register_heat_exchanger!("specific_dissipation_heat_exchanger_g", SpecificDissipationHeatExchangerG,
+    (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS,), SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())
+register_heat_exchanger!("specific_dissipation_heat_exchanger_tl", SpecificDissipationHeatExchangerTL,
+    (SPECIFIC_DISSIPATION_SIDE_CASE_KEYWORDS,), SPECIFIC_DISSIPATION_TRANSFER_CASE_KEYWORDS, ())

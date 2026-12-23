@@ -63,7 +63,7 @@ uuid = "11c32240-d171-489d-b209-046746e512f6"
 version = "0.1.0"
 
 [[deps.NuriCoupling3D]]
-deps = ["LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat3D", "Printf"]
+deps = ["LinearAlgebra", "NuriCore", "NuriFlow3D", "NuriGeometry", "NuriGrid3D", "NuriHeat3D", "NuriNetwork", "NuriSystem", "Printf"]
 path = "packages/NuriCoupling3D"
 uuid = "29a63c77-4cfd-4f9b-9838-62036e587a6b"
 version = "0.1.0"

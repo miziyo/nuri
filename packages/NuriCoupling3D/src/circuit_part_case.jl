@@ -1,0 +1,258 @@
+# 케이스 파일로 1D 회로와 3D 부품을 이은 정상 상태를 푼다 (솔버 이름 "circuit_part3d").
+
+const CIRCUIT_KEYS = Set(["block", "connection", "simulation"])
+const PART_KEYS = Set(["component", "flow", "solid", "interface"])
+const COUPLING_KEYS = Set(["tolerance", "max_iterations", "reference_temperature"])
+
+"""
+    CircuitPartCaseResult
+
+`circuit_part3d` 솔버의 결과: 유동 `flow` (`NuriFlow3D.FlowCaseResult`), 고체와 이은 온도 `heat` (고체가 없으면 `nothing`), 고체의 보고값 `solid_report`,
+회로의 마지막 풀이 `circuit` (`NuriSystem.SimulationResult`), 번갈아 풀기의 기록 `history` (`CouplingStep` 목록), 부품의 보고값 `report`, 판단 기록 `decisions`.
+"""
+struct CircuitPartCaseResult
+    flow::NuriFlow3D.FlowCaseResult
+    heat::Union{Nothing, ConjugateHeatSolution}
+    solid_report::Vector{Pair{String, Float64}}
+    circuit::NuriSystem.SimulationResult
+    history::Vector{CouplingStep}
+    report::Vector{Pair{String, Float64}}
+    decisions::NuriCore.DecisionLog
+end
+
+"""
+    run_circuit_part_case(params; base_directory=".", monitor=nothing) -> CircuitPartCaseResult
+
+- `[circuit]`: 1D 회로. `[[circuit.block]]`, `[[circuit.connection]]`은 `system` 케이스와 같다. 회로 안에 `type = "external_part_tl"`인 부품이
+  하나 있어야 한다. 이 자리를 3D로 푼다. `[circuit.simulation]` (선택)은 `method`, `relative_tolerance`, `absolute_tolerance` 같은 적분 설정이다.
+- `[part]`: 3D 부품. `[part.flow]`는 `flow3d` 케이스와 같지만 `[part.flow.fluid]`는 쓰지 않는다. 물성은 회로의 액체에서 온다.
+  포트는 유입 하나와 압력 하나다. 유입 포트의 `velocity` (또는 `flow_rate`)와 `temperature`는 처음 짐작이다. 답은 회로가 정한다.
+  `[part.solid]`와 `[part.interface]` (선택)는 `conjugate_heat3d` 케이스와 같다. `component` (선택)는 회로 안 부품의 이름이다.
+- `[coupling]` (선택): `tolerance` (기본 1e-3), `max_iterations` (기본 12),
+  `reference_temperature` (K): 3D의 밀도와 점성을 정하는 온도. 기본 "auto"는 유입 포트의 처음 짐작이다.
+
+정상 상태의 층류만 푼다. 난류와 끓음은 계산하지 않는다.
+"""
+function run_circuit_part_case(params::AbstractDict; base_directory::AbstractString=".", monitor=nothing)
+    circuit_table, part_table = check_circuit_part_tables(params)
+    coupling = get(params, "coupling", Dict{String, Any}())
+    log = NuriCore.DecisionLog()
+    system = NuriSystem.system_from_case(NuriCore.Case(circuit_case_name(params), "system", circuit_table))
+    tolerance = Float64(get(coupling, "tolerance", 1e-3))
+    circuit = SteadyCircuit(system, get(part_table, "component", nothing); method=circuit_method(circuit_table), tolerance=tolerance / 100)
+    fluid = circuit.part.fluid
+
+    flow_table = Dict{String, Any}(part_table["flow"])
+    entry = inflow_entry(flow_table)
+    reference = Float64(NuriCore.decide_setting!(log, coupling, "reference_temperature"; name="coupling.reference_temperature") do
+        (Float64(entry["temperature"]), "유입 포트의 처음 짐작. 3D의 물성은 이 온도의 값으로 고정한다")
+    end)
+    pressure = circuit.part.initial_pressure_Pa
+    density = NuriNetwork.tl_density(fluid, reference, pressure).value
+    flow_table["fluid"] = Dict{String, Any}("density" => density,
+        "viscosity" => NuriNetwork.tl_dynamic_viscosity(fluid, reference, pressure).value / density,
+        "conductivity" => NuriNetwork.tl_conductivity(fluid, reference, pressure).value,
+        "specific_heat" => NuriNetwork.tl_specific_heat(fluid, reference, pressure).value)
+    foreach(key -> push!(log, NuriCore.SettingDecision("part.fluid.$(key)", flow_table["fluid"][key], :auto, "회로의 액체, $(reference) K, $(pressure) Pa")),
+            ("density", "viscosity", "conductivity", "specific_heat"))
+
+    solid = haskey(part_table, "solid") ? solid_part_from_case(part_table, base_directory, log) : nothing
+    history = CouplingStep[]
+    coupled = Ref{Union{Nothing, ConjugateHeatSolution}}(nothing)
+    function solve_heat(simulation, settings)
+        solver = PartSolver(simulation, settings, solid, depends_on_inlet(part_table), tolerance)
+        append!(history, couple_circuit((flow, temperature) -> solve_part!(solver, flow, temperature), (; law...) -> solve_steady_circuit!(circuit; law...),
+                                        density * NuriFlow3D.port_flow_rate(simulation, solver.inlet), settings.temperatures[solver.inlet];
+                                        tolerance=tolerance, max_iterations=Int(get(coupling, "max_iterations", 12))))
+        coupled[] = solver.conjugate
+        return solver.solution
+    end
+    flow = NuriFlow3D.run_flow3d_internal(flow_table; base_directory=base_directory, monitor=monitor, solve_heat=solve_heat, adjustable_inflow=true)
+    heat = coupled[]
+    if heat !== nothing
+        write_solid_part(solid, heat, base_directory)
+    end
+    warn_part_limits!(log, flow, last(history), fluid, reference, density)
+    return CircuitPartCaseResult(flow, heat, heat === nothing ? Pair{String, Float64}[] : solid_report(heat, solid.solid), circuit.result, history,
+                                 part_report(flow, history, density), log)
+end
+
+function check_circuit_part_tables(params::AbstractDict)
+    for name in ("circuit", "part")
+        if !haskey(params, name)
+            throw(ArgumentError("circuit_part3d needs a [$(name)] table"))
+        end
+    end
+    for (name, allowed) in (("circuit", CIRCUIT_KEYS), ("part", PART_KEYS), ("coupling", COUPLING_KEYS))
+        unknown = sort([key for key in keys(get(params, name, Dict{String, Any}())) if key ∉ allowed])
+        if !isempty(unknown)
+            throw(ArgumentError("[$(name)] has unknown keys $(join(unknown, ", ")); available: $(join(sort(collect(allowed)), ", "))"))
+        end
+    end
+    part = params["part"]
+    if !haskey(part, "flow")
+        throw(ArgumentError("circuit_part3d needs a [part.flow] table"))
+    end
+    if haskey(part["flow"], "fluid")
+        throw(ArgumentError("[part.flow.fluid] cannot be used; the 3D part takes the fluid of the circuit"))
+    end
+    if haskey(part, "interface") && !haskey(part, "solid")
+        throw(ArgumentError("[part.interface] needs [part.solid]"))
+    end
+    if !haskey(part, "solid") && !haskey(part["flow"], "heat")
+        throw(ArgumentError("the 3D part needs heat: give [part.solid] or [[part.flow.heat]]"))
+    end
+    return Dict{String, Any}(params["circuit"]), part
+end
+
+circuit_case_name(params::AbstractDict) = String(get(params, "name", "circuit"))
+
+# 회로를 푸는 적분기. 정상 상태의 답이 적분 오차로 흔들리지 않게 엄격한 값을 기본으로 쓴다.
+function circuit_method(circuit_table::AbstractDict)
+    settings = Dict{String, Any}("method" => "bdf", "relative_tolerance" => 1e-8, "absolute_tolerance" => 1e-10)
+    given = get(circuit_table, "simulation", Dict{String, Any}())
+    for key in ("t_end", "n_steps")
+        if haskey(given, key)
+            throw(ArgumentError("[circuit.simulation] $(key) cannot be used; the circuit runs until it is steady"))
+        end
+    end
+    return NuriSystem.simulation_method(merge(settings, given))
+end
+
+# 유입 포트의 표. 유입 하나와 압력 하나만 있어야 1D의 두 포트와 맞는다.
+function inflow_entry(flow_table::AbstractDict)
+    entries = get(flow_table, "port", Any[])
+    inflows = [entry for entry in entries if get(entry, "type", nothing) == "inflow"]
+    if length(entries) != 2 || length(inflows) != 1
+        throw(ArgumentError("the 3D part needs two ports: one with type = \"inflow\" and one with type = \"pressure\""))
+    end
+    entry = only(inflows)
+    if !haskey(entry, "temperature")
+        throw(ArgumentError("the inflow port needs a first guess of the temperature (K)"))
+    end
+    return entry
+end
+
+# 열유속만 준 부품은 들어오는 온도가 바뀌어도 열이 같다.
+depends_on_inlet(part_table::AbstractDict) =
+    any(entry -> get(entry, "kind", nothing) != "heat_flux", get(part_table["flow"], "heat", Any[])) ||
+    any(entry -> get(entry, "kind", nothing) != "heat_flux", get(get(part_table, "solid", Dict{String, Any}()), "boundary", Any[]))
+
+# 회로가 준 유량과 온도로 3D 부품을 푼다. 유량이 거의 같으면 흐름은 다시 풀지 않는다.
+mutable struct PartSolver{S, F}
+    simulation::S
+    settings::F
+    solid::Union{Nothing, SolidPart}
+    depends_on_inlet::Bool
+    tolerance::Float64
+    inlet::Int
+    mass_flow_kg_s::Float64
+    conjugate::Union{Nothing, ConjugateHeatSolution}
+    solution::Union{Nothing, NuriFlow3D.HeatSolution}
+end
+
+function PartSolver(simulation, settings, solid, depends::Bool, tolerance::Float64)
+    inlet = findfirst(NuriFlow3D.is_inflow, simulation.region.ports)
+    # 처음 흐름이 정상에 닿지 않았으면 다시 쓰지 않는다. 유량이 같아도 이어서 풀고 정상인지 확인한다.
+    first_flow = settings.steady ? simulation.density * NuriFlow3D.port_flow_rate(simulation, inlet) : Inf
+    return PartSolver(simulation, settings, solid, depends, tolerance, inlet, first_flow, nothing, nothing)
+end
+
+const INLET_TEMPERATURE_STEP_K = 10.0
+
+function solve_part!(solver::PartSolver, mass_flow::Float64, inlet_temperature::Float64)
+    simulation = solver.simulation
+    if abs(mass_flow - solver.mass_flow_kg_s) > 0.1 * solver.tolerance * mass_flow
+        NuriFlow3D.set_port!(simulation, solver.inlet; flow_rate=mass_flow / simulation.density)
+        limits = solver.settings.limits
+        status = NuriFlow3D.run_until_steady!(simulation; limits..., end_time=simulation.time + limits.end_time)
+        if !status.steady
+            throw(ErrorException("the 3D flow is not steady at $(mass_flow) kg/s (residual $(status.residual)); the coupling needs a steady laminar flow"))
+        end
+        solver.mass_flow_kg_s = mass_flow
+    end
+    # 온도는 들어오는 온도에 대해 1차식이므로, 다른 온도에서 한 번 더 풀면 기울기를 정확히 안다.
+    slope = 0.0
+    if solver.depends_on_inlet
+        warmer = sum(solve_part_heat(solver, inlet_temperature + INLET_TEMPERATURE_STEP_K)[1].wall_heat_W)
+    end
+    solver.solution, solver.conjugate = solve_part_heat(solver, inlet_temperature)
+    heat = sum(solver.solution.wall_heat_W)
+    if solver.depends_on_inlet
+        slope = (warmer - heat) / INLET_TEMPERATURE_STEP_K
+    end
+    drop = NuriFlow3D.port_pressure(simulation, solver.inlet) - NuriFlow3D.port_pressure(simulation, 3 - solver.inlet)
+    return PartState(drop, heat, slope)
+end
+
+function solve_part_heat(solver::PartSolver, inlet_temperature::Float64)
+    temperatures = copy(solver.settings.temperatures)
+    temperatures[solver.inlet] = inlet_temperature
+    if solver.solid === nothing
+        return NuriFlow3D.solve_fluid_heat(solver.simulation, merge(solver.settings, (temperatures=temperatures,))), nothing
+    end
+    conjugate = solve_solid_part(solver.solid, solver.simulation, solver.settings, temperatures)
+    return conjugate.fluid, conjugate
+end
+
+const LARGEST_VISCOSITY_CHANGE = 0.05
+
+# 답이 모델의 한계를 넘으면 판단 기록에 적는다: 난류, 물성의 변화, 끓음.
+function warn_part_limits!(log::NuriCore.DecisionLog, flow::NuriFlow3D.FlowCaseResult, step::CouplingStep, fluid, reference::Float64, density::Float64)
+    simulation, solution, circuit = flow.simulation, flow.heat, step.circuit
+    inlet = findfirst(NuriFlow3D.is_inflow, simulation.region.ports)
+    port = simulation.region.ports[inlet]
+    diameter = NuriFlow3D.hydraulic_diameter(port)
+    NuriFlow3D.warn_turbulence!(log, step.mass_flow_kg_s / (density * port.area_m2), diameter, simulation.nu)
+    viscosity(temperature) = NuriNetwork.tl_dynamic_viscosity(fluid, temperature, circuit.inlet_pressure_Pa).value
+    mean_temperature = (circuit.inlet_temperature_K + circuit.outlet_temperature_K) / 2
+    change = viscosity(mean_temperature) / viscosity(reference) - 1
+    if abs(change) > LARGEST_VISCOSITY_CHANGE
+        push!(log, NuriCore.SettingDecision("result.viscosity_change", round(change; sigdigits=2), :auto,
+            "주의: 부품 안 액체의 평균 온도 $(round(mean_temperature; digits=1)) K에서 점성이 기준 온도의 값과 다르다. " *
+            "coupling.reference_temperature를 $(round(mean_temperature; digits=1))로 바꾸면 압력 강하가 더 정확하다"))
+    end
+    hottest = maximum(values -> values[3], solution.wall_temperatures_K)
+    if fluid === NuriNetwork.DEFAULT_THERMAL_LIQUID && circuit.outlet_pressure_Pa < 2e7
+        boiling = NuriNetwork.if97_saturation_temperature(circuit.outlet_pressure_Pa)
+        if hottest > boiling
+            push!(log, NuriCore.SettingDecision("result.boiling", round(hottest; digits=1), :auto,
+                "주의: 벽 온도가 물의 끓는 온도 $(round(boiling; digits=1)) K보다 높다. 끓음은 계산하지 않으므로 실제와 다르다"))
+        end
+    end
+    return log
+end
+
+function part_report(flow::NuriFlow3D.FlowCaseResult, history::Vector{CouplingStep}, density::Float64)
+    step = last(history)
+    port = flow.simulation.region.ports[findfirst(NuriFlow3D.is_inflow, flow.simulation.region.ports)]
+    reynolds = step.mass_flow_kg_s / (density * port.area_m2) * NuriFlow3D.hydraulic_diameter(port) / flow.simulation.nu
+    return Pair{String, Float64}["mass_flow_kg_s" => step.circuit.mass_flow_kg_s, "inlet_temperature_K" => step.circuit.inlet_temperature_K,
+        "outlet_temperature_K" => step.circuit.outlet_temperature_K, "pressure_drop_Pa" => step.part.pressure_drop_Pa,
+        "heat_to_fluid_W" => step.part.heat_W, "wall_temperature_max_K" => maximum(values -> values[3], flow.heat.wall_temperatures_K),
+        "reynolds_number" => reynolds]
+end
+
+"""
+    circuit_part_summary(result) -> String
+
+부품의 보고값, 번갈아 풀기의 기록, 회로와 3D의 요약, 판단 기록을 사람이 읽는 문자열로 만든다.
+"""
+function circuit_part_summary(result::CircuitPartCaseResult)
+    lines = ["Part in the circuit"]
+    append!(lines, [@sprintf("%s = %.6g", name, value) for (name, value) in result.report])
+    push!(lines, "Coupling: $(length(result.history)) solves of the 3D part")
+    for (number, step) in enumerate(result.history)
+        push!(lines, @sprintf("  %d: %.6g kg/s, %.3f K -> %.6g Pa, %.6g W; mismatch flow %.1e, temperature %.1e", number, step.mass_flow_kg_s,
+                              step.inlet_temperature_K, step.part.pressure_drop_Pa, step.part.heat_W, step.flow_mismatch, step.temperature_mismatch))
+    end
+    push!(lines, "Circuit", NuriSystem.system_summary(result.circuit), "3D flow", NuriFlow3D.flow3d_summary(result.flow))
+    if result.heat !== nothing
+        push!(lines, "Solid")
+        append!(lines, [@sprintf("%s = %.6g", name, value) for (name, value) in result.solid_report])
+    end
+    push!(lines, "Decisions:", NuriCore.decision_report(result.decisions))
+    return join(lines, "\n")
+end
+
+run_circuit_part(case::NuriCore.Case) = run_circuit_part_case(case.params)

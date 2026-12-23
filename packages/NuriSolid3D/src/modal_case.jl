@@ -21,11 +21,12 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 형상, 재료 (`density` 필수), 격자, `[[fixed]]`, `[[load]]`, `[body]`는 정적 해석과 같다 (`solid_problem_from_params`).
 `[[fixed]]`가 없으면 떠 있는 물체로 보고 강체 모드를 따로 센다.
-`[[part]]`나 `[[contact]]`가 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품과 접촉 설정).
+`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉이 있으면 하중을 받은 정적 해에서 밀고 있는 자리만 잇는다 (`SolidAssembly`).
 
 `[analysis]`:
 - `mode_count`: 구할 진동수의 수 (기본 6).
+- `load_factors`: 조립품에서 하중에 차례로 곱할 값 (기본 `[1.0]`). 마지막 값의 상태에서 밀고 있는 자리를 잇는다.
 - `load_stress`: 하중이 만든 응력을 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 하중이나 정해진 변위가 있으면 넣는다).
 - `geometric_nonlinearity`, `nonlinearity_tolerance`: 하중을 받은 상태를 구하는 정적 해석의 설정 (`solve_static`).
 - `frequency_tolerance`: 진동수 변화의 한도 (기본 0.01).
@@ -96,7 +97,7 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
     return ModalCaseResult(modal, change, log)
 end
 
-is_assembly_case(params::AbstractDict) = haskey(params, "part") || haskey(params, "contact")
+is_assembly_case(params::AbstractDict) = any(key -> haskey(params, key), ("part", "contact", "bolt"))
 
 # 조립품의 고유 진동. 떨어질 수 있는 접촉이 있으면 먼저 정적 해를 구해 밀고 있는 자리를 찾는다.
 function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_count)
@@ -106,12 +107,16 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_
     parts, pairs, log = build_assembly(assembly, sizes_m)
     contact_state = nothing
     if any(pair -> pair.kind != :bonded, pairs)
-        contact_state = solve_contact(parts, pairs)
+        history = solve_contact_history(parts, pairs; bolts=bolt_sections!(log, assembly, parts, pairs), load_factors=load_factors_of(analysis))
+        contact_state = last(history.steps)
         record_contact_decisions!(log, contact_state, assembly.requests)
+        record_motion_warnings!(log, history.steps)
+        record_bolt_decisions!(log, history)
         push!(log, NuriCore.SettingDecision("analysis.contact_state", "pressed", :auto,
             "하중을 받은 정적 해에서 밀고 있는 자리만 이음. 진동이 작아서 떨어지거나 미끄러지지 않는다고 봄. 하중이 만든 응력의 효과는 넣지 않음"))
     else
         record_found_pairs!(log, parts, pairs, assembly.requests)
+        bolt_sections!(log, assembly, parts, pairs)
         if !isempty(get(params, "load", Any[]))
             push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
         end

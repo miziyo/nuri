@@ -35,6 +35,7 @@ include("turbomachinery_moist_air.jl")
 include("heat_exchanger_heat_transfer.jl")
 include("heat_exchanger_interface_gas.jl")
 include("heat_exchanger_interface_tl.jl")
+include("heat_exchangers.jl")
 include("case_registry_turbomachinery.jl")
 include("fluid_interfaces.jl")
 include("predefined_fluid_properties.jl")
@@ -69,6 +70,9 @@ export MoistAirTurbomachine, CompressorMA, TurbineMA, FanMA, PositiveDisplacemen
 export ENTUHeatTransfer, SpecificDissipationHeatTransfer, entu_conductance, specific_dissipation_conductance
 export GasHeatExchangerInterface, HeatExchangerInterfaceG, SpecificDissipationHeatExchangerInterfaceG
 export ThermalLiquidHeatExchangerInterface, HeatExchangerInterfaceTL, SpecificDissipationHeatExchangerInterfaceTL
+export TwoFluidHeatExchanger, SingleFluidHeatExchanger, HeatExchangerGG, HeatExchangerTLTL, HeatExchangerGTL, HeatExchangerG,
+    HeatExchangerTL, SpecificDissipationHeatExchangerGG, SpecificDissipationHeatExchangerTLTL,
+    SpecificDissipationHeatExchangerGTL, SpecificDissipationHeatExchangerG, SpecificDissipationHeatExchangerTL
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
 export ejector_flows, fan_reference_pressure, fan_efficiency, fan_reference_power, compressor_map_flow,
