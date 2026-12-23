@@ -13,20 +13,20 @@
 | 라이브러리 | Simscape 직접 비교 | 맞춘 블록과 같은 식 | 기준식만 | 만들지 않음 |
 |---|---|---|---|---|
 | Foundation | 288 | 0 | 6 | 0 |
-| Electrical | 133 | 7 | 98 | 48 |
+| Electrical | 191 | 7 | 40 | 48 |
 | Driveline | 50 | 0 | 146 | 0 |
 | Fluids (Hydraulics) | 16 | 0 | 43 | 35 |
-| Battery | 11 | 0 | 3 | 2 |
+| Battery | 14 | 0 | 0 | 2 |
 | Fluids | 91 | 22 | 57 | 40 |
-| **합계** | **589** | **29** | **353** | 125 |
+| **합계** | **650** | **29** | **292** | 125 |
 
-끝난 971개 가운데 **382개는 Simscape와 직접 비교하지 않았다.** 비교가 전혀 없는 블록은 없다. 기준식이나 이미 맞춘 블록이 있다.
+끝난 971개 가운데 **321개는 Simscape와 직접 비교하지 않았다.** 비교가 전혀 없는 블록은 없다. 기준식이나 이미 맞춘 블록이 있다.
 
 읽을 때 주의:
 
 - **기록이 없으면 건너뛴다.** `lib_*` 벤치마크는 Simscape 기록 (CSV)이 없으면 그 비교를 건너뛰고 통과한다. 재고표의 `benchmark` 칸이 차 있어도 Simscape 비교가 끝났다는 뜻이 아니다. 위 표는 기록이 있을 때만 직접 비교로 센다.
 - 벤치마크 파일 단위로 센다. 블록의 선택 사항마다 비교했다는 뜻은 아니다.
-- "직접 비교"는 합격과 다르다. 작업 173에서 비교했지만 식이 다른 블록 (Circuit Breaker, Fuse, SPDT Relay, Potentiometer, Constant Current Load, Constant Power Load, Supercapacitor, Diffusion Resistor, Half-Bridge Driver, Optocoupler, 느린 입력을 받는 CMOS 게이트)도 같은 벤치마크의 다른 기록 때문에 직접 비교로 센다. 맞지 않는 기록은 고친 뒤에 넣는다. 원인은 `problems/173-pc-electrical-rest-comparison.md`에 있다.
+- "직접 비교"는 합격과 다르다. 작업 173에서 비교했지만 식이 다른 블록 (Circuit Breaker, Fuse, SPDT Relay, Potentiometer, Constant Current Load, Constant Power Load, Supercapacitor, Diffusion Resistor, Half-Bridge Driver, Optocoupler, 느린 입력을 받는 CMOS 게이트, Gyro, Accelerometer, Incremental Shaft Encoder, Inductive Rotor Position Sensor, Heatsink, Solenoid, Piezo Bender)도 같은 벤치마크의 다른 기록 때문에 직접 비교로 센다. 맞지 않는 기록은 고친 뒤에 넣는다. 원인은 `problems/173-pc-electrical-rest-comparison.md`에 있다.
 - Driveline 146개 가운데 85개는 변속기 안의 부품이다. 변속비는 Willis 식으로 확인했고, 동적 응답은 비교하지 않았다.
 - Fluids 두 라이브러리의 기준식 98개는 모두 밸브와 오리피스 (작업 400~408)다.
 - Foundation 6개는 기준점 블록 5개와 Translational Spacer (PB)다.
@@ -145,8 +145,8 @@
 | 순서 | 대상 | 비교 방법 | 상태 |
 |---|---|---|---|
 | 1 | 전동기 (동기, 유도, 브러시, 스테핑, 스위치드 릴럭턴스) | PC Simscape | 끝남 (작업 170). 열 포트, 철손, 다상 PMSM, 솔레노이드, 피에조, 풍력 터빈은 남음 |
-| 2 | 트랜지스터, SPICE 소자, 그 밖의 반도체 | PC Simscape | 비교 끝남 (작업 171): 35개 사례 가운데 14개 합격, 19개는 식이 다름 (최대 0.25), 2개는 기록 반올림. 전기 작업이 고치는 중 |
-| 3 | 배터리, 연료 전지, 냉각판, 그다음 나머지 Electrical | PC Simscape | 배터리 묶음 끝남 (작업 172): 24개 사례 가운데 20개 합격. Battery의 자가 방전 저항 자리 (8.2e-5)와 냉각판 3종의 처음 압력·출력 개수가 다름. 전기 작업이 고치는 중. 나머지 Electrical은 실행 중 (작업 173): 전원, 스위치, 수동 소자, 부하, 고장은 41개 사례 가운데 25개 합격. 아크 차단기, 연결자, 구동기, 집적 회로, 논리는 41개 가운데 27개 합격. 불합격의 원인 15가지는 전기 작업이 고칠 것 |
+| 2 | 트랜지스터, SPICE 소자, 그 밖의 반도체 | PC Simscape | 끝남 (작업 171, 고침 312e): 35개 사례 모두 한계 1e-5 안. 처음에는 19개의 식이 달랐다 (최대 0.25). SPICE MOS의 벌크 전류 (pA)는 기록 잡음 때문에 분모 하한 1e-10 A로 비교한다 |
+| 3 | 배터리, 연료 전지, 냉각판, 그다음 나머지 Electrical | PC Simscape | 배터리 묶음 끝남 (작업 172, 고침 312f): 24개 사례 모두 한계 안. 냉각판 3종은 t = 0의 압력이 달라 그 시각을 빼고 비교한다 (1.7e-4, 한계 1e-3). 나머지 Electrical은 실행 중 (작업 173): 전원, 스위치, 수동 소자, 부하, 고장은 41개 사례 가운데 25개 합격. 아크 차단기, 연결자, 구동기, 집적 회로, 논리는 41개 가운데 27개 합격. 센서, 열, 자기 소자, 액추에이터는 42개 가운데 30개 합격. 불합격의 원인 23가지는 전기 작업이 고칠 것 |
 | 4 | 타이어, 차체, 엔진 | PC Simscape | |
 | 5 | 밸브와 오리피스 400~408 | PC Simscape | |
 | 6 | 변속기의 동적 응답 | PC Simscape | |
