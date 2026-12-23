@@ -4,18 +4,22 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-23, 311k (Push-Pull Output) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-23, 311l (Semiconductor Switch Selector) PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 216/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (72개).
-- 마지막 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성: 잘린·뒤집힌 제어 원천 + R_out + C_out + 보호 다이오드 2).
-  선형 출력만. 가정: 원천 = V₊ + V₋ − clamp(k (X + c)), 다이오드 꺼짐 컨덕턴스 1e-8 S.
-  주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라 ns 시간 척도 (기본 t_pd 25 ns)에서 rtol 1e-10이면 t = 0에서
-  실패한다. 시험은 시간 척도를 1000배 늘려 한다 (IC 블록 다음 묶음도 같음).
-  다음 작업 번호 311l. 다음 후보: Timer (555 꼴, 문서 확인), Fully Differential Op-Amp (문서 식 확인),
-  Dynamic Load 단상, Average-Value Chopper (PC가 class 매핑 확인 중), DC-DC Converter (행동 모델, R_out 식 확인 필요).
-  DC Cable·AC Cable은 주파수 의존 (Dommel) 모델이라 미룸. Gate Multiplexer 5종은 벡터 포트라 미룸.
+- Electrical 217/285, Battery 13/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (71개).
+- 마지막 묶음 311l: `src/lib_electrical/switch_selector.jl` (고른 기존 부품을 돌려주는 생성 함수, 자기 식 없음).
+  N-Channel IGBT, Thyristor (높은 충실도)는 Nuri에 없어 고를 수 없다 (그 두 블록이 생기면 선택지에 더한다).
+- 앞 묶음 311k: `src/lib_electrical/push_pull_output.jl` (합성: 잘린·뒤집힌 제어 원천 + R_out + C_out + 보호 다이오드 2).
+  가정: 원천 = V₊ + V₋ − clamp(k (X + c)), 다이오드 꺼짐 컨덕턴스 1e-8 S.
+  주의: BDF 최소 걸음은 16 eps(max(|t|, 1)) ≈ 3.6e-15 s라 ns 시간 척도에서 rtol 1e-10이면 t = 0에서 실패한다.
+  시험은 시간 척도를 늘리거나 0에서 시작하는 사인 원천을 쓴다.
+- 다음 작업 번호 311m. 남은 블록 대부분은 문서에 식이 없다 (Timer: 555 꼴 글 설명뿐, Fully Differential Op-Amp: 그림뿐,
+  Simplified Generator: 식 없음, DC·AC Cable: 주파수 의존 Dommel 모델, Average-Value Chopper: 표가 깨짐,
+  DC-DC Converter 행동 모델: R_out 식 없음). PC 블랙박스 확인 (계단·직류 시험 → 관계식 정리)이 먼저 필요하다.
+  Battery Single Particle은 PC `local/ssc/battery`에 평문 .ssc가 있다: PC가 자기 말로 사양을 `local\ssc\battery_specs`
+  (gitignore)에 쓰고 메시지로 보내게 한다 (원문 커밋 금지). Gate Multiplexer 5종은 벡터 포트라 미룸.
   PC (브랜치 `claude/pc-electrical-311h-j`)가 311h·311i·311j Simscape 비교와 Average-Value Chopper·AC-DC 최소 전압 확인 중.
   결과가 오면 CSV를 병합하고 차이를 고친다.
 - 앞 묶음 311j: `src/lib_electrical/power_loads_three_phase.jl` (두 블록 같은 식, P·Q를 매개변수 또는 입력으로).
@@ -257,7 +261,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 311h Bidirectional DC-DC Converter | 1 | PR #125 | 대기 |
 | 311i AC-DC Converter (Three-Phase) | 1 | PR #127 | 대기 |
 | 311j Constant Power Load·Dynamic Load (Three-Phase) | 2 | PR #131 | 대기 |
-| 311k Push-Pull Output | 1 | 대기 | 대기 |
+| 311k Push-Pull Output | 1 | PR #134 | 대기 |
+| 311l Semiconductor Switch Selector (Switch) | 1 | 대기 | 해당 없음 (기존 블록을 고름) |
 | 320a Battery Equivalent Circuit (batt_lib) | 1 | 대기 | 대기 |
 | 320b Charger, Discharger, Cycler | 3 | 대기 | 대기 |
 | 320c Active·Passive·Passive Balancing Interface | 3 | 대기 | 대기 |
