@@ -9,6 +9,7 @@
 - 계획표 (끝난 일과 남은 일 한 장): [`plan.md`](plan.md)
 - 진행 기록: [`progress.md`](progress.md)
 - 1D 작업 폴더 규칙과 진행: [`lanes/README.md`](lanes/README.md), `lanes/lib_*.md`
+- 다른 툴과의 정확도 비교 현황, 불합격 시험, 빠진 비교를 채우는 순서: [`accuracy.md`](accuracy.md). 비교를 끝낸 작업은 그 문서의 줄을 고친다.
 - 구현 규칙: [`AGENTS.md`](../AGENTS.md)
 - 작업별 문서: `docs/tasks|problems|reports/NNN-*.md`
 
