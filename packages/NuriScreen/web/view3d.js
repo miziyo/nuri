@@ -3,36 +3,84 @@
 
 const VERTEX = `#version 300 es
 precision highp float;
-in vec3 place; in vec4 normal; in uint face;
-uniform vec3 right, up, back, target, middle, offset; uniform vec2 scale, shift, grow; uniform float reach;
-flat out uint faceNumber; out vec3 direction;
+in vec3 place; in vec4 normal; in uint face; in vec3 travel; in float amount;
+uniform vec3 right, up, back, target, middle, offset; uniform vec2 scale, shift, grow; uniform float reach, swell;
+flat out uint faceNumber; out vec3 direction; out float level;
 void main() {
-  vec3 at = place + offset;
+  vec3 at = place + offset + travel * swell;
   vec3 seen = at - target;
   gl_Position = vec4((vec2(dot(right, seen), dot(up, seen)) * scale - shift) * grow, -dot(back, at - middle) / reach, 1.);
-  faceNumber = face; direction = normal.xyz;
+  faceNumber = face; direction = normal.xyz; level = amount;
 }`;
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp int; precision mediump sampler2D;
-flat in uint faceNumber; in vec3 direction;
-uniform vec3 right, up, back; uniform int mode; uniform uint firstId; uniform vec4 lineColor; uniform sampler2D faceColors;
+flat in uint faceNumber; in vec3 direction; in float level;
+uniform vec3 right, up, back; uniform int mode; uniform uint firstId; uniform vec4 lineColor; uniform sampler2D faceColors, ramp; uniform float limit;
 out vec4 color;
 void main() {
   if (mode == 1) { uint id = firstId + faceNumber; color = vec4(uvec4(id & 255u, (id >> 8) & 255u, (id >> 16) & 255u, 255u)) / 255.; return; }
   if (mode == 2) { color = lineColor; return; }
   int cell = int(faceNumber);
-  vec3 base = texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
+  // ramp의 마지막 칸은 한계를 넘은 값의 색이다. 점 사이를 이어서 생기는 1% 차이는 한계로 본다.
+  vec3 base = mode == 3 && level >= 0. ? texelFetch(ramp, ivec2(level > limit * 1.01 ? 256 : int(clamp(level / limit, 0., 1.) * 255.), 0), 0).rgb : texelFetch(faceColors, ivec2(cell % 1024, cell / 1024), 0).rgb;
   vec3 facing = normalize(direction);
   float light = .62 + .30 * abs(dot(facing, normalize(back + .5 * up - .35 * right))) + .10 * max(dot(facing, up), 0.);
-  color = vec4(base * light, 1.);
+  color = vec4(base * (mode == 3 ? .75 + .25 * light : light), 1.); // 결과의 색은 색 막대와 같아 보이게 덜 어둡게 한다.
 }`;
 
 const ARROW_LENGTH = 60; // 화면을 보는 방향에 수직일 때의 길이 (px)
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const moved = (point, direction, amount) => point.map((value, axis) => value + direction[axis] * amount);
+// 보는 자리의 [가로 각, 세로 각] (rad).
 export const DIRECTIONS = { corner: [-0.9, 0.55], front: [-Math.PI / 2, 0], right: [0, 0], top: [-Math.PI / 2, Math.PI / 2], back: [Math.PI / 2, 0], left: [Math.PI, 0], bottom: [-Math.PI / 2, -Math.PI / 2] };
-const FACE_ATTRIBUTES = [['place', 'positions'], ['normal', 'normals'], ['face', 'vertex_face']];
+const RESULT_COLORS = ['--result-1', '--result-2', '--result-3', '--result-4', '--result-5']; // 0에서 한계까지
+// 가로 각과 세로 각에서 보는 방향의 세 축을 구한다: 화면의 오른쪽, 위, 사용자 쪽.
+function axesOf([yaw, pitch]) {
+  const cosYaw = Math.cos(yaw);
+  const sinYaw = Math.sin(yaw);
+  const cosPitch = Math.cos(pitch);
+  const sinPitch = Math.sin(pitch);
+  return {
+    right: [-sinYaw, cosYaw, 0],
+    up: [-sinPitch * cosYaw, -sinPitch * sinYaw, cosPitch],
+    back: [cosPitch * cosYaw, cosPitch * sinYaw, sinPitch],
+  };
+}
+
+function cross(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function unit(vector) {
+  const length = Math.hypot(...vector);
+  return vector.map((value) => value / length);
+}
+
+// 벡터 v를 길이 1인 축 k를 중심으로 각 θ만큼 돌린다 (Rodrigues 회전 식).
+//   v cosθ + (k × v) sinθ + k (k·v)(1 − cosθ)
+// 축에 나란한 성분은 그대로 있고, 축에 수직인 성분만 원을 그리며 돈다.
+function rotated(vector, axis, angle) {
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const sideways = cross(axis, vector);
+  const alongAxis = dot(axis, vector);
+  return vector.map((value, at) => {
+    const turning = value * cosine + sideways[at] * sine;
+    const kept = axis[at] * alongAxis * (1 - cosine);
+    return turning + kept;
+  });
+}
+
+const TURN_SPEED = 0.008; // rad/px
+const FACE_ATTRIBUTES = [['place', 'positions'], ['normal', 'normals'], ['face', 'vertex_face'], ['travel', 'displacement'], ['amount', 'values']];
 const ARRAY_TYPES = { float32: Float32Array, int8: Int8Array, uint32: Uint32Array };
+
+// 이진 파일 하나를 이름마다의 배열로 나눈다.
+export const readArrays = (arrays, buffer) => Object.fromEntries(arrays.map(({ name, type, offset, length }) => [name, new ARRAY_TYPES[type](buffer, offset, length)]));
 
 export class View3D {
   // events: pick(face 또는 null, 마우스 사건), hover(face 또는 null)
@@ -40,18 +88,19 @@ export class View3D {
     this.container = container;
     this.events = events;
     this.meshes = [];
+    this.result = null;
     this.hovered = null;
     this.faceColor = () => null;
     this.shown = { edges: true, axes: true };
     this.labels = [];
-    [this.yaw, this.pitch] = DIRECTIONS.corner;
+    this.axesNow = axesOf(DIRECTIONS.corner);
     this.zoom = 1;
     this.target = [0, 0, 0];
     this.middle = [0, 0, 0];
     this.reach = 1;
     this.canvas = document.createElement('canvas');
     this.canvas.tabIndex = 0;
-    this.canvas.setAttribute('aria-label', '형상. 끌면 돌고, 화살표 키로도 돈다. +와 -는 크기, 0은 맞추기다.');
+    this.canvas.setAttribute('aria-label', '형상. 끌면 어느 방향으로든 돌고, 화살표 키로도 돈다. +와 -는 크기, 0은 맞추기다.');
     this.axes = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.axes.setAttribute('class', 'axes');
     this.axes.setAttribute('viewBox', '-36 -36 72 72');
@@ -76,7 +125,7 @@ export class View3D {
     }
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
-    this.uniforms = Object.fromEntries(['right', 'up', 'back', 'target', 'middle', 'offset', 'scale', 'shift', 'grow', 'reach', 'mode', 'firstId', 'lineColor', 'faceColors'].map((name) => [name, gl.getUniformLocation(program, name)]));
+    this.uniforms = Object.fromEntries(['right', 'up', 'back', 'target', 'middle', 'offset', 'scale', 'shift', 'grow', 'reach', 'mode', 'firstId', 'lineColor', 'faceColors', 'swell', 'ramp', 'limit'].map((name) => [name, gl.getUniformLocation(program, name)]));
     // 면 고르기: 마우스 아래 한 점만 면 번호의 색으로 그려 읽는다.
     this.pickBuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickBuffer);
@@ -91,46 +140,75 @@ export class View3D {
 
   // shapes: [{ mesh: shape_mesh의 형상 하나, buffer: data_file의 내용 }]. keepCamera이면 보던 자리를 지킨다.
   setShapes(shapes, keepCamera = false) {
-    const gl = this.gl;
-    for (const mesh of this.meshes) {
-      gl.deleteVertexArray(mesh.vertexArray);
-      mesh.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
-      gl.deleteTexture(mesh.colors);
-    }
+    this.meshes.forEach((mesh) => this.drop(mesh));
+    this.setResult(null);
     let firstId = 1;
     this.shapes = shapes.map(({ mesh }) => mesh);
     this.bound(this.shapes);
     this.meshes = shapes.map(({ mesh, buffer }, shape) => {
-      const arrays = Object.fromEntries(mesh.arrays.map(({ name, type, offset, length }) => [name, new ARRAY_TYPES[type](buffer, offset, length)]));
-      const made = { shape, firstId, faceCount: mesh.faces.length, offset: mesh.origin_m, buffers: [], triangles: arrays.triangles.length, edges: arrays.edges.length };
+      const made = this.upload(readArrays(mesh.arrays, buffer), { shape, firstId, faceCount: mesh.faces.length, offset: mesh.origin_m });
       firstId += made.faceCount + 1;
-      const store = (kind, values) => {
-        const stored = gl.createBuffer();
-        gl.bindBuffer(kind, stored);
-        gl.bufferData(kind, values, gl.STATIC_DRAW);
-        made.buffers.push(stored);
-        return stored;
-      };
-      made.vertexArray = gl.createVertexArray();
-      gl.bindVertexArray(made.vertexArray);
-      for (const [attribute, name] of FACE_ATTRIBUTES) {
-        const place = gl.getAttribLocation(this.program, attribute);
-        store(gl.ARRAY_BUFFER, arrays[name]);
-        gl.enableVertexAttribArray(place);
-        if (name === 'vertex_face') gl.vertexAttribIPointer(place, 1, gl.UNSIGNED_INT, 0, 0);
-        else if (name === 'normals') gl.vertexAttribPointer(place, 4, gl.BYTE, true, 0, 0);
-        else gl.vertexAttribPointer(place, 3, gl.FLOAT, false, 0, 0);
-      }
-      gl.bindVertexArray(null);
-      made.triangleBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.triangles);
-      made.edgeBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.edges);
-      made.colors = gl.createTexture();
-      made.colorCells = new Uint8Array(4 * 1024 * Math.ceil((made.faceCount + 1) / 1024));
       return made;
     });
     this.hovered = null;
     this.recolor();
     if (!keepCamera) this.fit();
+    this.redraw();
+  }
+
+  // 형상 하나의 배열을 그래픽 메모리에 올린다.
+  upload(arrays, made) {
+    const gl = this.gl;
+    Object.assign(made, { buffers: [], triangles: arrays.triangles.length, edges: arrays.edges.length, vertexArray: gl.createVertexArray() });
+    const store = (kind, values) => {
+      const stored = gl.createBuffer();
+      gl.bindBuffer(kind, stored);
+      gl.bufferData(kind, values, gl.STATIC_DRAW);
+      made.buffers.push(stored);
+      return stored;
+    };
+    gl.bindVertexArray(made.vertexArray);
+    for (const [attribute, name] of FACE_ATTRIBUTES) {
+      if (!arrays[name]) continue; // 결과가 없는 형상의 변위와 값은 0이다.
+      const place = gl.getAttribLocation(this.program, attribute);
+      store(gl.ARRAY_BUFFER, arrays[name]);
+      gl.enableVertexAttribArray(place);
+      if (name === 'vertex_face') gl.vertexAttribIPointer(place, 1, gl.UNSIGNED_INT, 0, 0);
+      else if (name === 'normals') gl.vertexAttribPointer(place, 4, gl.BYTE, true, 0, 0);
+      else gl.vertexAttribPointer(place, arrays[name].length / arrays.vertex_face.length, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindVertexArray(null);
+    made.triangleBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.triangles);
+    made.edgeBuffer = store(gl.ELEMENT_ARRAY_BUFFER, arrays.edges);
+    made.colors = gl.createTexture();
+    made.colorCells = new Uint8Array(4 * 1024 * Math.ceil((made.faceCount + 1) / 1024));
+    return made;
+  }
+
+  drop(mesh) {
+    this.gl.deleteVertexArray(mesh.vertexArray);
+    mesh.buffers.forEach((buffer) => this.gl.deleteBuffer(buffer));
+    this.gl.deleteTexture(mesh.colors);
+  }
+
+  // 형상 대신 결과를 그린다. field: { arrays: 조작 result_field의 배열 (readArrays로 읽음), origin_m, values: 점마다의 값, limit: 색 막대의 끝, swell: 변형을 키우는 배수 }.
+  // null이면 형상으로 돌아간다. 한계를 넘는 값은 --result-over 색, 0보다 작은 값 (잰 값이 없음)은 면의 색이다.
+  setResult(field) {
+    if (this.result) this.drop(this.result.mesh);
+    this.result = null;
+    if (field) {
+      const { arrays, origin_m: offset, values, limit, swell } = field, travel = arrays.displacement;
+      let largest = 0, faceCount = 0;
+      for (let at = 0; at < travel.length; at += 3) largest = Math.max(largest, Math.hypot(travel[at], travel[at + 1], travel[at + 2]));
+      for (const number of arrays.vertex_face) faceCount = Math.max(faceCount, number);
+      this.result = { mesh: this.upload({ ...arrays, values }, { shape: 0, firstId: 1, faceCount, offset }), limit, swell, largest };
+    }
+    this.recolor(); // 잰 값이 없는 자리는 면의 색으로 그린다.
+    this.redraw();
+  }
+
+  setSwell(swell) {
+    if (this.result) this.result.swell = swell;
     this.redraw();
   }
 
@@ -142,14 +220,8 @@ export class View3D {
     this.reach = Math.hypot(...this.box[0].map((value, axis) => this.box[1][axis] - value)) / 2 * 1.02 || 1;
   }
 
-  // 화면의 오른쪽, 위, 사용자 쪽 방향.
-  axesNow() {
-    const [cy, sy, cp, sp] = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(this.pitch), Math.sin(this.pitch)];
-    return { right: [-sy, cy, 0], up: [-sp * cy, -sp * sy, cp], back: [cp * cy, cp * sy, sp] };
-  }
-
   fit() {
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     const spread = (direction) => direction.reduce((sum, value, axis) => sum + Math.abs(value) * (this.box[1][axis] - this.box[0][axis]), 0);
     const { width, height } = this.container.getBoundingClientRect();
     this.zoom = 0.82 * Math.min(Math.max(width, 1) / (spread(right) || 1), Math.max(height, 1) / (spread(up) || 1));
@@ -158,7 +230,7 @@ export class View3D {
   }
 
   look(name) {
-    [this.yaw, this.pitch] = DIRECTIONS[name];
+    this.axesNow = axesOf(DIRECTIONS[name]);
     this.fit();
   }
 
@@ -187,10 +259,26 @@ export class View3D {
     return this.known.get(value);
   }
 
+  // 색 막대 256칸과, 한계를 넘은 값의 색 한 칸.
+  colorRamp() {
+    const gl = this.gl, stops = RESULT_COLORS.map((name) => this.themeColor(name)), cells = new Uint8Array(4 * 257);
+    for (let at = 0; at < 256; at++) {
+      const place = at / 255 * (stops.length - 1), below = Math.min(Math.floor(place), stops.length - 2);
+      cells.set(stops[below].map((value, part) => value + (stops[below + 1][part] - value) * (place - below)), 4 * at);
+    }
+    cells.set(this.themeColor('--result-over'), 4 * 256);
+    this.ramp ??= gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.ramp);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 257, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, cells);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+
   recolor() {
     const gl = this.gl, colors = new Map();
+    this.colorRamp();
     const read = (name) => colors.get(name) ?? colors.set(name, this.themeColor(name)).get(name);
-    for (const mesh of this.meshes) {
+    for (const mesh of this.result ? [...this.meshes, this.result.mesh] : this.meshes) {
       for (let number = 1; number <= mesh.faceCount; number++) {
         const face = { shape: mesh.shape, number };
         const hovered = this.hovered && this.hovered.shape === face.shape && this.hovered.number === number;
@@ -209,7 +297,7 @@ export class View3D {
   }
 
   // labels: [{ point: [x, y, z] (m), text, direction: 평면의 바깥 방향, arrow: 힘의 방향 (단위 벡터), color: CSS 이름 }]. 뒤의 셋은 있을 때만 적는다.
-  // 뒤를 보는 평면의 이름표는 흐리게 보인다. 화살표는 미는 힘이면 바깥에서 면으로, 당기는 힘이면 면에서 바깥으로 그린다. text가 비면 화살표만 그린다.
+  // 뒤를 보는 평면의 이름표는 흐리게 보인다. 화살표는 미는 힘이면 바깥에서 면으로, 당기는 힘이면 면에서 바깥으로 그린다. text가 비면 화살표만 그린다. move (변위, m)가 있으면 변형과 함께 움직인다.
   setLabels(labels) {
     this.labels.forEach((label) => [label.element, label.line].forEach((element) => element?.remove()));
     this.labels = labels.map((label) => {
@@ -233,7 +321,7 @@ export class View3D {
   }
 
   camera(mode) {
-    const gl = this.gl, u = this.uniforms, { right, up, back } = this.axesNow();
+    const gl = this.gl, u = this.uniforms, { right, up, back } = this.axesNow;
     gl.useProgram(this.program);
     gl.uniform3fv(u.right, right);
     gl.uniform3fv(u.up, up);
@@ -244,12 +332,21 @@ export class View3D {
     gl.uniform2f(u.scale, 2 * this.zoom / this.width, 2 * this.zoom / this.height);
     gl.uniform2f(u.shift, 0, 0);
     gl.uniform2f(u.grow, 1, 1);
-    gl.uniform1f(u.reach, this.reach);
+    const { swell, limit, largest } = this.result ?? { swell: 0, limit: 1, largest: 0 };
+    gl.uniform1f(u.reach, this.reach + swell * largest);
+    gl.uniform1f(u.swell, swell);
+    gl.uniform1f(u.limit, limit);
+    gl.uniform1i(u.ramp, 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.ramp);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(u.mode, mode);
     gl.uniform1i(u.faceColors, 0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
   }
+
+  get drawn() { return this.result ? [this.result.mesh] : this.meshes; }
 
   measure() {
     const { width, height } = this.container.getBoundingClientRect();
@@ -266,15 +363,15 @@ export class View3D {
     gl.viewport(0, 0, across, down);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.camera(0);
+    this.camera(this.result ? 3 : 0);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1, 2);
-    this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
+    this.drawn.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
     gl.disable(gl.POLYGON_OFFSET_FILL);
     if (this.shown.edges) {
       gl.uniform1i(this.uniforms.mode, 2);
       gl.uniform4fv(this.uniforms.lineColor, this.themeColor('--edge').map((value) => value / 255));
-      this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.LINES));
+      this.drawn.forEach((mesh) => this.drawMesh(mesh, gl.LINES));
     }
     this.placeLabels();
     this.drawAxes();
@@ -293,16 +390,16 @@ export class View3D {
 
   // 점 (m)이 화면의 어디에 보이는지 (px).
   project(point) {
-    const { right, up } = this.axesNow(), seen = point.map((value, axis) => value - this.target[axis]);
+    const { right, up } = this.axesNow, seen = point.map((value, axis) => value - this.target[axis]);
     return [this.width / 2 + dot(right, seen) * this.zoom, this.height / 2 - dot(up, seen) * this.zoom];
   }
 
   placeLabels() {
-    const { right, up, back } = this.axesNow();
-    for (const { point, element, direction, arrow, line, text } of this.labels) {
+    const { right, up, back } = this.axesNow;
+    for (const { point, element, direction, arrow, line, text, move } of this.labels) {
       const isBehind = Boolean(direction) && dot(direction, back) < 0;
       element.classList.toggle('behind', isBehind);
-      let [x, y] = this.project(point);
+      let [x, y] = this.project(move ? point.map((value, axis) => value + move[axis] * (this.result?.swell ?? 0)) : point);
       const isOutside = x < 0 || y < 0 || x > this.width || y > this.height;
       element.hidden = isOutside || !text;
       if (line) {
@@ -322,7 +419,7 @@ export class View3D {
 
   drawAxes() {
     this.axes.style.display = this.shown.axes ? '' : 'none';
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     this.axes.replaceChildren(...['x', 'y', 'z'].flatMap((name, axis) => {
       const [x, y] = [right[axis] * 24, -up[axis] * 24], color = ['#c0392b', '#2e8b57', '#2f6fd0'][axis];
       const add = (tag, settings, text = '') => {
@@ -347,12 +444,12 @@ export class View3D {
     this.camera(1);
     gl.uniform2f(this.uniforms.shift, 2 * x / this.width - 1, 1 - 2 * y / this.height);
     gl.uniform2f(this.uniforms.grow, this.width, this.height);
-    this.meshes.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
+    this.drawn.forEach((mesh) => this.drawMesh(mesh, gl.TRIANGLES));
     const pixel = new Uint8Array(4);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const id = pixel[0] + 256 * pixel[1] + 65536 * pixel[2];
-    const mesh = id ? this.meshes.findLast((candidate) => id >= candidate.firstId) : null;
+    const mesh = id ? this.drawn.findLast((candidate) => id >= candidate.firstId) : null;
     return mesh ? { shape: mesh.shape, number: id - mesh.firstId } : null;
   }
 
@@ -364,14 +461,41 @@ export class View3D {
     this.events.hover?.(face);
   }
 
+  // 화면의 축으로 돌린다. 부품의 앞쪽이 끄는 쪽으로 따라온다. 위아래의 끝이 없어서 어느 방향으로든 계속 돈다.
   turn(across, down) {
-    this.yaw -= across * 0.008;
-    this.pitch = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.pitch + down * 0.008));
+    const distance = Math.hypot(across, down);
+    if (distance === 0) return;
+    const { right, up } = this.axesNow;
+    // 부품은 끄는 방향에 수직인 화면 안의 축으로 돈다.
+    // 옆으로 끌면 화면의 위 방향, 아래로 끌면 화면의 오른쪽 방향이 축이다.
+    const axis = unit([
+      right[0] * down + up[0] * across,
+      right[1] * down + up[1] * across,
+      right[2] * down + up[2] * across,
+    ]);
+    // 부품은 그대로 두고 보는 축을 반대쪽으로 돌린다. 화면에는 부품이 도는 것으로 보인다.
+    this.turnAxes(axis, -distance * TURN_SPEED);
+  }
+
+  // 부품을 화면 안에서 시계 방향으로 angle (rad)만큼 돌린다. 축은 사용자 쪽 방향이다.
+  roll(angle) {
+    this.turnAxes(this.axesNow.back, angle);
+  }
+
+  // 보는 세 축을 axis를 중심으로 angle (rad)만큼 돌린다.
+  turnAxes(axis, angle) {
+    const turnedRight = rotated(this.axesNow.right, axis, angle);
+    const turnedUp = rotated(this.axesNow.up, axis, angle);
+    // 반올림 오차가 쌓이면 세 축이 비뚤어진다. 외적으로 다시 서로 수직이고 길이가 1인 축을 만든다.
+    const back = unit(cross(turnedRight, turnedUp));
+    const right = unit(cross(turnedUp, back));
+    const up = cross(back, right);
+    this.axesNow = { right, up, back };
     this.redraw();
   }
 
   slide(across, down) {
-    const { right, up } = this.axesNow();
+    const { right, up } = this.axesNow;
     this.target = moved(moved(this.target, right, -across / this.zoom), up, down / this.zoom);
     this.redraw();
   }
@@ -390,6 +514,8 @@ export class View3D {
     const at = (event) => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
+      event.preventDefault(); // 브라우저의 글 고르기, 끌어 놓기, 가운데 단추 스크롤이 돌리기를 가로채지 않게 한다.
+      canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
       if (!pointers.size) travelled = 0;
       pointers.set(event.pointerId, at(event));
@@ -409,10 +535,13 @@ export class View3D {
       if (pointers.size === 2) {
         const other = [...pointers].find(([id]) => id !== event.pointerId)[1];
         const apart = (point) => Math.hypot(point[0] - other[0], point[1] - other[1]) || 1;
+        const tilt = (point) => Math.atan2(point[1] - other[1], point[0] - other[0]);
         this.slide(across / 2, down / 2);
+        this.roll(tilt(now) - tilt(before));
         this.zoomAt(apart(now) / apart(before), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
       } else if (pointers.size === 1 && travelled > 4) {
-        if (event.buttons & 6 || event.shiftKey) this.slide(across, down);
+        if (event.buttons & 2 || event.shiftKey) this.slide(across, down);
+        else if (event.altKey || event.ctrlKey) this.roll(across * TURN_SPEED);
         else this.turn(across, down);
       }
       pointers.set(event.pointerId, now);
@@ -438,7 +567,8 @@ export class View3D {
       else return;
       event.preventDefault();
     });
+    canvas.addEventListener('mousedown', (event) => event.preventDefault());
     canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());
-    canvas.addEventListener('webglcontextrestored', () => { this.meshes = []; this.prepare(); this.events.restored?.(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.meshes = []; this.result = null; this.ramp = undefined; this.prepare(); this.events.restored?.(); });
   }
 }

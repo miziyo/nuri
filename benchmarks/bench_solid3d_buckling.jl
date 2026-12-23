@@ -67,6 +67,34 @@ euler_fixed_free(width_m, thickness_m) = pi^2 * 1e9 * width_m * thickness_m^3 / 
             @test occursin("좌굴함", reason)
         end
     end
+
+    # B6. 요소 경계와 어긋난 둥근 기둥 (지름 0.05 m), P = P_cr/2 → λ₁ = λ₂ = 2 (Euler). 잘린 요소만으로 단면을 나타낸다.
+    # 허용: 가장 고운 격자 상대 오차 2e-3 (Euler 식은 전단을 빼서 약 1e-3 크다), 오차가 줄어듦.
+    round_column = Cylinder((0.0, 0.0, 0.5), (0.0, 0.0, 1.0), 0.025, 1.0)
+    round_critical_n = pi^2 * 1e9 * (pi * 0.025^4 / 4) / 4
+    round_errors = map([0.03, 0.02, 0.0125]) do h
+        mesh = solid_mesh(round_column, h; origin=(-0.0371, -0.0313, 0.0))
+        end_face(value) = face_quadrature(mesh, FaceSelector(3, value))
+        problem = SolidProblem(mesh, LinearElastic(1e9, 0.3); supports=[FixedSupport(end_face(0.0), [1, 2, 3], (0.0, 0.0, 0.0))],
+                               loads=[surface_load_from_force(end_face(1.0), (0.0, 0.0, -0.5 * round_critical_n))])
+        return maximum(abs, linear_buckling(solve_linear(problem)[1]; mode_count=2).load_factors ./ 2 .- 1)
+    end
+    round_orders = log.(round_errors[1:2] ./ round_errors[2:3]) ./ log.([0.03, 0.02] ./ [0.02, 0.0125])
+    @printf("SOLID3D_BUCKLING B6 cut_round_column errors=%.3e,%.3e,%.3e observed_order=%.2f,%.2f\n", round_errors..., round_orders...)
+    @test round_errors[3] <= 2e-3
+    @test issorted(round_errors; rev=true)
+
+    # B7. 두꺼운 STEP 브래킷 (examples/step/bracket.step): 하중을 1000배로 키워도 좌굴하지 않는다.
+    # 형상 밖의 빈 자리에 기하 강성을 남기면 그곳만 좌굴하는 가짜 모드가 400~700배에 많이 생긴다.
+    bracket = read_step(joinpath(@__DIR__, "..", "examples", "step", "bracket.step"); tolerance_m=1.43e-6)
+    catalog = boundary_faces(bracket)
+    mesh = solid_mesh(bracket, 0.006)
+    face(numbers) = face_quadrature(mesh, CadFaceSelector(catalog, numbers))
+    bracket_problem = SolidProblem(mesh, LinearElastic(200e9, 0.3); supports=[FixedSupport(face([12]), [1, 2, 3], (0.0, 0.0, 0.0))],
+                                   loads=[surface_load_from_force(face([7, 8]), (0.0, -500.0, 0.0))])
+    bracket_buckling = linear_buckling(solve_linear(bracket_problem)[1]; max_load_factor=1000.0)
+    @printf("SOLID3D_BUCKLING B7 bracket factors_below_1000=%d\n", length(bracket_buckling.load_factors))
+    @test isempty(bracket_buckling.load_factors)
 end
 
 end

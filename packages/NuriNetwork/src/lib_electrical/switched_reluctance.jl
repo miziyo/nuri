@@ -5,11 +5,12 @@
 
 """
     SwitchedReluctanceMachine(; phases=3, rotor_poles=nothing, resistance_Ohm=3, saturated_flux_Wb=0.43,
-                              aligned_inductance_H=0.0046, unaligned_inductance_H=6.7e-4, inertia_kg_m2=0.01,
-                              damping_N_m_s_rad=0, initial_speed_rad_s=0, initial_angle_rad=0)
+                              aligned_inductance_H=0.0046, unaligned_inductance_H=6.7e-4, inertia_kg_m2=0.1,
+                              damping_N_m_s_rad=0, negative_current=:extend, initial_speed_rad_s=0,
+                              initial_angle_rad=0)
 
 Simscape Electrical Switched Reluctance Machine (`phases=3`, 회전자 극 기본 4)와
-Switched Reluctance Machine (Multi-Phase) (`phases` 4, 5, 6, 회전자 극 기본 8)다.
+Switched Reluctance Machine (Multi-Phase) (`phases` 4, 5, 6, 회전자 극 기본 6)다.
 포트 (a1, b1, …, a2, b2, …, R, C)로 상 k 권선은 k1에서 k2로 흐른다. 상 수 N, 회전자 극 N_r로
 
     θ_st = 2π/(N N_r),   θ_k = θ − (k − 1) θ_st   (θ = 0에서 a 상이 정렬)
@@ -19,12 +20,16 @@ Switched Reluctance Machine (Multi-Phase) (`phases` 4, 5, 6, 회전자 극 기�
     T_k = ∫₀^{i_k} ∂λ_k/∂θ di = ∂W'_k/∂θ,   W' = λ_sat i − (λ_sat/f)(1 − e^{−i f})
     J dω/dt = Σ T_k − B ω + τ,   dθ/dt = ω
 
-이다. 상태는 권선 쇄교 자속 λ_k, ω = ω_R − ω_C, θ다. 음의 전류는 λ(−i) = −λ(i)로 홀함수 확장한다 (가정).
-철손 (자화 저항, 철손 표), 열 포트, 기하·표 방식은 없다. |λ_k| ≥ λ_sat이면 전류가 정의되지 않아 오류다.
+이다. 상태는 권선 쇄교 자속 λ_k, ω = ω_R − ω_C, θ다. 음의 전류는 `negative_current`로 고른다:
+`:extend` (기본, Simscape R2026a와 같음, PC 비교 170)는 위 식을 i < 0에 그대로 써서 포화하지 않는다.
+`:mirror`는 λ(−i) = −λ(i)로 홀함수 확장한다 (철심 포화가 전류 방향과 무관한 물리 가정).
+철손 (자화 저항, 철손 표), 열 포트, 기하·표 방식은 없다. λ_k ≥ λ_sat (`:mirror`는 |λ_k| ≥ λ_sat)이면 전류가
+정의되지 않아 오류다.
 """
 struct SwitchedReluctanceMachine <: Component
     phases::Int
     rotor_poles::Int
+    mirror_negative::Bool
     resistance_Ohm::Float64
     saturated_flux_Wb::Float64
     mean_coefficient::Float64
@@ -36,13 +41,17 @@ struct SwitchedReluctanceMachine <: Component
 end
 
 function SwitchedReluctanceMachine(; phases=3, rotor_poles=nothing, resistance_Ohm=3, saturated_flux_Wb=0.43,
-                                   aligned_inductance_H=0.0046, unaligned_inductance_H=6.7e-4, inertia_kg_m2=0.01,
-                                   damping_N_m_s_rad=0, initial_speed_rad_s=0, initial_angle_rad=0)
+                                   aligned_inductance_H=0.0046, unaligned_inductance_H=6.7e-4, inertia_kg_m2=0.1,
+                                   damping_N_m_s_rad=0, negative_current=:extend, initial_speed_rad_s=0,
+                                   initial_angle_rad=0)
     if phases ∉ (3, 4, 5, 6)
         throw(ArgumentError("phases must be 3, 4, 5 or 6"))
     end
+    if negative_current ∉ (:extend, :mirror)
+        throw(ArgumentError("negative_current must be :extend or :mirror"))
+    end
     if rotor_poles === nothing
-        rotor_poles = phases == 3 ? 4 : 8
+        rotor_poles = phases == 3 ? 4 : 6
     end
     if rotor_poles < 1 || rotor_poles != round(rotor_poles)
         throw(ArgumentError("rotor_poles must be a positive integer"))
@@ -58,7 +67,7 @@ function SwitchedReluctanceMachine(; phases=3, rotor_poles=nothing, resistance_O
     stroke_rad = 2pi / (phases * rotor_poles)
     states = vcat(zeros(phases), finite_electrical_parameter(initial_speed_rad_s, :initial_speed_rad_s),
         finite_electrical_parameter(initial_angle_rad, :initial_angle_rad))
-    return SwitchedReluctanceMachine(Int(phases), Int(rotor_poles), ee_positive_parameter(resistance_Ohm, :resistance_Ohm),
+    return SwitchedReluctanceMachine(Int(phases), Int(rotor_poles), negative_current == :mirror, ee_positive_parameter(resistance_Ohm, :resistance_Ohm),
         flux_Wb, mean_coefficient, ripple_coefficient, stroke_rad, ee_positive_parameter(inertia_kg_m2, :inertia_kg_m2),
         ee_nonnegative_parameter(damping_N_m_s_rad, :damping_N_m_s_rad), states)
 end
@@ -88,23 +97,30 @@ end
 """
     srm_current(component, flux_Wb, shape)
 
-λ = λ_sat (1 − exp(−i f))의 역함수 i = −ln(1 − |λ|/λ_sat)/f (부호는 λ를 따른다).
+λ = λ_sat (1 − exp(−i f))의 역함수 i = −ln(1 − λ/λ_sat)/f. `:mirror`는 |λ|로 풀고 부호는 λ를 따른다.
 """
 function srm_current(component::SwitchedReluctanceMachine, flux_Wb, shape)
-    ratio = abs(flux_Wb) / component.saturated_flux_Wb
+    if component.mirror_negative
+        ratio = abs(flux_Wb) / component.saturated_flux_Wb
+    else
+        ratio = flux_Wb / component.saturated_flux_Wb
+    end
     if ratio >= 1
         throw(DomainError(flux_Wb, "flux linkage reached the saturated flux linkage"))
     end
-    return sign(flux_Wb) * (-log1p(-ratio) / shape)
+    if component.mirror_negative
+        return sign(flux_Wb) * (-log1p(-ratio) / shape)
+    end
+    return -log1p(-ratio) / shape
 end
 
 """
     srm_phase_torque(component, current_A, shape, slope)
 
-상 토크 T = ∂W'/∂θ = (∂f/∂θ) λ_sat [(1 − e^{−|i| f})/f² − |i| e^{−|i| f}/f] [N·m] (|i|로 짝함수).
+상 토크 T = ∂W'/∂θ = (∂f/∂θ) λ_sat [(1 − e^{−i f})/f² − i e^{−i f}/f] [N·m]. `:mirror`는 i 대신 |i| (짝함수)다.
 """
 function srm_phase_torque(component::SwitchedReluctanceMachine, current_A, shape, slope)
-    magnitude_A = abs(current_A)
+    magnitude_A = component.mirror_negative ? abs(current_A) : current_A
     decay = exp(-magnitude_A * shape)
     coenergy_slope = component.saturated_flux_Wb * ((1 - decay) / shape^2 - magnitude_A * decay / shape)
     return slope * coenergy_slope

@@ -8,9 +8,10 @@ import { ModelFile } from './model.js';
 import { View3D } from './view3d.js';
 import { CaseFile } from './case_file.js';
 import { conditionMarks } from './conditions.js';
+import { ResultView } from './result_view.js';
 
 const byId = (id) => document.getElementById(id);
-const CASE_PANELS = ['conditions', 'settings', 'history']; // CAD 모델을 열면 감추는 패널
+const CASE_PANELS = ['conditions', 'settings', 'results', 'history']; // CAD 모델을 열면 감추는 패널
 export const faceKey = (face) => `${face.shape}:${face.number}`;
 
 class App extends EventTarget {
@@ -60,6 +61,7 @@ class App extends EventTarget {
       if (turn !== this.opening) return;
       const keepsView = keepCamera && Boolean(this.shape?.shapes.length); // 비어 있던 화면에서는 새 형상에 맞춘다.
       this.shape = { ...shape, shapes: parts.map(({ mesh }) => mesh) };
+      this.result.hide();
       this.view.setShapes(parts, keepsView);
       this.marks = conditionMarks(this);
       for (const name of CASE_PANELS) this.layout.setAbsent(name, Boolean(shape.is_model));
@@ -139,6 +141,7 @@ class App extends EventTarget {
 
   showLabels() {
     const shows = this.look?.layout.view.labels, keys = new Set(this.selected.map(faceKey));
+    if (this.result.shown) return this.view.setLabels(shows ? this.result.labels : []);
     const chosen = this.selected.map((place) => ({ point: this.face(place).center_m, direction: this.face(place).normal, text: `면 ${this.face(place).name || place.number}` }));
     // 고른 면에는 고른 면의 이름표만 둔다. 화살표가 있는 이름표는 화살표 끝에 있어서 겹치지 않는다.
     this.view.setLabels(shows ? [...chosen, ...this.marks.labels.filter((label) => label.arrow || !keys.has(label.key))] : []);
@@ -215,6 +218,7 @@ class App extends EventTarget {
     const pick = (face, event) => { if (face) this.toggleFace(face, event.shiftKey || event.ctrlKey || event.metaKey || this.addsFaces); else if (!event.shiftKey) this.select([]); };
     this.messageBox = make('p', { className: 'message' });
     this.view = new View3D(byId('view'), { pick, hover: (face) => this.tell('hover', face), restored: () => this.shape && this.open(this.shape.path, true) });
+    this.result = new ResultView(this, byId('view')); // 3D에 그린 결과
     byId('view').append(this.messageBox);
     this.message('왼쪽 목록에서 부품을 고르십시오.');
     this.layout = new Layout(byId('frame'), (layout) => this.editLook({ layout }));

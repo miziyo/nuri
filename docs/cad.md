@@ -70,7 +70,7 @@ diameter = "9 mm"
 
 | 작업 | 하는 일 | 만드는 면의 이름 |
 |---|---|---|
-| `extrude` | 윤곽 (`lines`, `rectangle`, `circle`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
+| `extrude` | 윤곽 (`lines`, `rectangle`, `circle`, `sketch`)을 곧게 밀어 더하거나 (`operation = "add"`) 파낸다 (`"cut"`) | `<id>.side.<선 id>`, `<id>.start`, `<id>.end` |
 | `revolve` | 윤곽을 스케치 평면 안의 축 (`axis`) 둘레로 `angle`도만큼 돌린다. 더하거나 파낸다 | `<id>.side.<선 id>`, 360도가 아니면 `<id>.start`, `<id>.end` |
 | `hole` | 면에 둥근 구멍을 뚫는다 | `<id>.<순서>.wall`, `<id>.<순서>.floor` |
 | `fillet`, `chamfer` | 모서리를 둥글게 하거나 비스듬히 깎는다. 모서리는 두 면 (`between`)이나 한 면의 둘레 (`around`)로 고른다 | `<id>.<순서>.face`, `<id>.corner` |
@@ -84,6 +84,31 @@ diameter = "9 mm"
 
 예제는 `examples/cad/`에 일곱 개 있다. 키의 전체 목록은 `feature describe`가 보여 준다.
 
+### 스케치
+
+좌표를 하나씩 계산하지 않고, 대충 그린 뒤 조건과 치수로 크기를 정한다. 예제: `examples/cad/rocker.toml`.
+
+```toml
+[feature.sketch]
+points = { a = [0, 0], b = ["50 mm", "2 mm"], c = ["48 mm", "30 mm"] }   # 그린 자리 (대충)
+edges = [
+  { id = "low", from = "a", to = "b" },
+  { id = "right", from = "b", to = "c" },
+  { id = "bend", from = "c", to = "a", center = "m" },                    # center가 있으면 시계 반대 방향의 원호
+]
+circles = [{ id = "bore", center = "m", radius = "4 mm" }]                # 안쪽의 닫힌 윤곽은 구멍
+rules = [
+  { rule = "horizontal", of = ["low"] },
+  { rule = "length", of = ["low"], value = "span / 2" },                  # 치수 이름과 식을 쓴다
+]
+```
+
+- 점마다 윤곽의 변이 꼭 두 개 만난다. 조건에만 쓰는 변에는 `helper = true`를 적는다.
+- 조건이 모자라도 만든다. 그린 자리에서 가장 조금 움직인 답을 쓴다. 남은 자유도는 `sketch solve`가 알려 준다.
+- 조건이 서로 맞지 않으면 몇 번째 조건이 문제인지 알려 준다.
+- 조건의 목록은 `feature describe`의 `sketch_rules`에 있다: `horizontal`, `vertical`, `parallel`, `perpendicular`, `equal`, `tangent`, `on`, `midpoint`, `symmetric`, `fixed`, `x`, `y`, `length`, `distance`, `x_distance`, `y_distance`, `radius`, `diameter`, `angle`.
+- 거리와 각은 그린 쪽을 따른다. 점이 선의 왼쪽에 있으면 왼쪽에 남는다.
+
 ## 4. 면 이름
 
 - 홈이 면을 둘로 나누면 두 조각이 같은 이름을 쓴다. 조건은 두 조각에 모두 걸린다.
@@ -95,5 +120,4 @@ diameter = "9 mm"
 
 - 조립품, 가져온 STEP 고치기.
 - 비스듬한 면이나 굽은 면 위의 스케치와 구멍.
-- 스케치의 구속 조건 (평행, 접함). 점의 좌표를 식으로 적는다.
-- 마우스로 그리는 스케치, 형상의 그림을 에이전트에게 주는 조작.
+- 마우스로 그리는 스케치.
