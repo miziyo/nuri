@@ -1,5 +1,5 @@
 function model = simscape_lib_fluid_systems_jet_pump(output_folder, name)
-% 작업 503h (lib_fluid_systems): Jet Pump (IL) 시험 모델 J1, J2를 Simscape로 풀어 CSV로 쓴다.
+% 작업 503h (lib_fluid_systems): Jet Pump (IL) 시험 모델 J1–J3과 Jet Pump (TL) 시험 모델 J4를 Simscape로 풀어 CSV로 쓴다.
 % 사용: simscape_lib_fluid_systems_jet_pump()          -> benchmarks/data/simscape_lib_fluid_systems_jet_pump_*.csv
 %       model = simscape_lib_fluid_systems_jet_pump([], name) -> 모델만 만든다.
 % 모델은 benchmarks/lib_fluid_systems/jet_pump_fixtures.jl과 같다.
@@ -7,11 +7,15 @@ function model = simscape_lib_fluid_systems_jet_pump(output_folder, name)
 %   na → 유량 센서 → a → 펌프 A. 대기 저장조 ns → 유량 센서 → s → 펌프 S. 펌프 B = b.
 %   b: 체적실 1e-4 m^3 (시작 101325 Pa), 고정 국부 조임 (면적 4e-5 m^2, Cd 0.64, Re_c 150, 포트 면적 1 m^2) → n0.
 %   J1 기본값, J2 nozzle_area 2e-4, area_ratio_nozzle_throat 0.4, area_ratio_diffuser 0.3, K_N 0.2, K_S 0.3, K_T 0.45, K_D 0.25.
+%   J3은 J1과 같고 국부 조임 면적만 3e-4 m^2 (흡입 정방향).
 %   출력: ṁ_A, ṁ_S [kg/s], p_b [Pa].
+%   J4 (TL, Nuri 물 표, 섞인 공기 0.5 %): 구동 저장조 (지정 2.5 MPa, 313.15 K, 면적 0.01) → 유량 센서 → a → 펌프 A.
+%     흡입 대기 저장조 (293.15 K, 면적 0.01) → 유량 센서 → s → 펌프 S. 펌프 B → b → 흐름 저항 (TL) (5e5 Pa에서 10 kg/s,
+%     면적 0.01) → 다른 대기 저장조 n1. 입력이 없어 출력이 일정하다. 출력: ṁ_A, ṁ_S [kg/s], p_b [Pa], T_b [K].
 % 포트 (PC 탐침에서 확인): 펌프 LConn [A S], RConn [B]. 압력 원천은 LConn [A 신호], RConn [B]이고 신호는 p_B - p_A다.
 % 풀이기: ode15s, RelTol 1e-10, AbsTol 1e-13, MaxStep 0.01 s. 출력 시각은 linspace(0, 2, 101).
 
-names = {'J1', 'J2'};
+names = {'J1', 'J2', 'J3', 'J4'};
 if nargin >= 2 && ~isempty(name)
     model = build_model(name);
     return
@@ -42,6 +46,11 @@ end
 function model = build_model(name)
 num = @(value) num2str(value, 17);
 IL = 'fl_lib/Isothermal Liquid/';
+TL = 'fl_lib/Thermal Liquid/';
+area = 4e-5;
+if strcmp(name, 'J3')
+    area = 3e-4;
+end
 pump = {};
 if strcmp(name, 'J2')
     pump = {'nozzle_area', '2e-4', 'area_ratio_nozzle_throat', '0.4', 'area_ratio_diffuser', '0.3', 'loss_coeff_nozzle', '0.2', ...
@@ -49,7 +58,7 @@ if strcmp(name, 'J2')
 end
 properties = {'rho_L_atm', num(870), 'beta_L_atm', num(1.5e9), 'beta_L_atm_unit', 'Pa', 'nu_atm', num(2e-5), ...
     'air_fraction', '0'};
-load = {'restriction_type', 'foundation.enum.restriction_type.fixed', 'restriction_area', num(4e-5), ...
+load = {'restriction_type', 'foundation.enum.restriction_type.fixed', 'restriction_area', num(area), ...
     'restriction_area_unit', 'm^2', 'area', num(1), 'area_unit', 'm^2', 'Cd', '0.64', 'Re_c', '150'};
 % 항목: {라이브러리 경로, 매개변수, 절점, 보존 포트 선택 (L1, R2), 입력 원천 이름, 출력 번호, 출력 단위, 시작값 목록}.
 blocks = {
@@ -68,6 +77,27 @@ blocks = {
         {'L1'}, {}, 3, {'Pa'}, {}}
     };
 root = 'n0';
+if strcmp(name, 'J4')
+    drive = {'pressure_spec', 'foundation.enum.pressure_spec.specified', 'reservoir_pressure', num(2.5e6), ...
+        'reservoir_pressure_unit', 'Pa', 'reservoir_temperature', num(313.15), 'reservoir_temperature_unit', 'K', ...
+        'area', num(0.01)};
+    resistance = {'delta_p_nominal', num(5e5), 'delta_p_nominal_unit', 'Pa', 'mdot_nominal', num(10), 'area', num(0.01)};
+    sensor_off = {'energy_flow_measure', 'false'};
+    blocks = {
+        {[TL 'Utilities/Thermal Liquid Settings (TL)'], water_settings(0.005), {'ns'}, {'R1'}, {}, [], {}, {}}
+        {[TL 'Elements/Reservoir (TL)'], drive, {'na'}, {'L1'}, {}, [], {}, {}}
+        {[TL 'Sensors/Flow Rate Sensor (TL)'], sensor_off, {'na', 'a'}, {'L1', 'R1'}, {}, 1, {'kg/s'}, {}}
+        {[TL 'Elements/Reservoir (TL)'], {'area', num(0.01)}, {'ns'}, {'L1'}, {}, [], {}, {}}
+        {[TL 'Sensors/Flow Rate Sensor (TL)'], sensor_off, {'ns', 's'}, {'L1', 'R1'}, {}, 2, {'kg/s'}, {}}
+        {'SimscapeFluids_lib/Thermal Liquid/Pumps & Motors/Jet Pump (TL)', {}, {'a', 's', 'b'}, {'L1', 'L2', 'R1'}, ...
+            {}, [], {}, {}}
+        {[TL 'Elements/Flow Resistance (TL)'], resistance, {'b', 'n1'}, {'L1', 'R1'}, {}, [], {}, {}}
+        {[TL 'Elements/Reservoir (TL)'], {'area', num(0.01)}, {'n1'}, {'L1'}, {}, [], {}, {}}
+        {[TL 'Sensors/Pressure & Temperature Sensor (TL)'], {'temperature', 'true'}, {'b'}, {'L1'}, {}, [3 4], ...
+            {'Pa', 'K'}, {}}
+        };
+    root = 'ns';
+end
 
 model = ['lib_fluid_systems_jet_pump_' name];
 if bdIsLoaded(model)
@@ -78,8 +108,11 @@ load_system('fl_lib');
 load_system('SimscapeFluids_lib');
 load_system('nesl_utility');
 nodes = containers.Map('KeyType', 'char', 'ValueType', 'double');
-add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(1e6), 'bias', num(2e6 - 101325), ...
-    'amplitude_unit', 'Pa', 'bias_unit', 'Pa', 'frequency_SI', '1', 'frequency_SI_unit', 'Hz', 'phase', '0');
+if ~strcmp(name, 'J4')
+    add_block('fl_lib/Physical Signals/Sources/PS Sine Wave', [model '/u1'], 'amplitude', num(1e6), ...
+        'bias', num(2e6 - 101325), 'amplitude_unit', 'Pa', 'bias_unit', 'Pa', 'frequency_SI', '1', ...
+        'frequency_SI_unit', 'Hz', 'phase', '0');
+end
 for k = 1:numel(blocks)
     item = blocks{k};
     block_path = sprintf('%s/b%d', model, k);
@@ -118,6 +151,24 @@ set_param(model, 'StopTime', '2', 'Solver', 'ode15s', 'RelTol', '1e-10', 'AbsTol
     'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 'linspace(0, 2, 101)', ...
     'SaveOutput', 'on', 'OutputSaveName', 'yout', 'SaveFormat', 'Array', 'SaveTime', 'on', ...
     'TimeSaveName', 'tout', 'LimitDataPoints', 'off', 'ReturnWorkspaceOutputs', 'on', 'SimscapeLogType', 'none');
+end
+
+function params = water_settings(air_fraction)
+% 기본 물 물성표 (행: 온도, 열: 압력). thermal_liquid_basic_models.m의 water_fluid()와 같다.
+data = readmatrix(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'thermal_liquid_water_iapws.csv'));
+T = unique(data(:, 1))';
+p = unique(data(:, 2))';
+shape = @(column) reshape(data(:, column), numel(p), numel(T))';
+m = @(value) mat2str(value, 17);
+params = {'T_TLU', m(T), 'T_TLU_unit', 'K', 'p_TLU', m(p), 'p_TLU_unit', 'Pa', ...
+    'T_min', m(T(1)), 'T_min_unit', 'K', 'T_max', m(T(end)), 'T_max_unit', 'K', ...
+    'p_min', m(p(1)), 'p_min_unit', 'Pa', 'p_max', m(p(end)), 'p_max_unit', 'Pa', ...
+    'T_atm', m(293.15), 'T_atm_unit', 'K', 'p_atm', m(101325), 'p_atm_unit', 'Pa', ...
+    'rho_TLU', m(shape(3)), 'rho_TLU_unit', 'kg/m^3', 'beta_TLU', m(shape(4)), 'beta_TLU_unit', 'Pa', ...
+    'alpha_TLU', m(shape(5)), 'alpha_TLU_unit', '1/K', 'u_TLU', m(shape(6)), 'u_TLU_unit', 'J/kg', ...
+    'cp_TLU', m(shape(7)), 'cp_TLU_unit', 'J/(kg*K)', 'nu_TLU', m(shape(8)), 'nu_TLU_unit', 'm^2/s', ...
+    'k_TLU', m(shape(9)), 'k_TLU_unit', 'W/(m*K)', 'air_fraction', m(air_fraction), ...
+    'R_air', m(287), 'R_air_unit', 'J/kg/K', 'air_dissolution_model', 'false', 'p_crit', m(3e6), 'p_crit_unit', 'Pa'};
 end
 
 function handle = select_port(block, ports, selector)

@@ -347,7 +347,7 @@ function element_force_and_tangent(material::LinearElastic, rule::ElementQuadrat
 end
 
 function element_displacement_matrix(u::AbstractVector, dofs::Vector{Int})
-    element_displacement = zeros(Q2_NODE_COUNT, 3)
+    element_displacement = zeros(eltype(u), Q2_NODE_COUNT, 3)
     for a in 1:Q2_NODE_COUNT
         for i in 1:3
             element_displacement[a, i] = u[dofs[3 * (a - 1) + i]]

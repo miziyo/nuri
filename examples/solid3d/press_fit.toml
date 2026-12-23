@@ -1,0 +1,41 @@
+# 103d 예제: 안쪽 고리를 0.03 mm 작은 바깥 고리에 억지로 끼운다 (STEP 조립품, 1/4 대칭, 부품 두 개).
+# 기준: 라메 식의 접촉 압력 38.46 MPa, 안쪽 고리 안 면의 최대 von Mises 응력 138.5 MPa.
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/press_fit.step
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/press_fit.toml
+[case]
+name = "press_fit"
+solver = "solid3d_contact"
+
+[geometry]
+step = "examples/step/press_fit.step"   # 입체 하나가 부품 하나
+
+[material]
+youngs_modulus = 200e9   # 강철 (Pa)
+poisson_ratio = 0.3
+
+[mesh]
+element_size = "auto"
+
+[[part]]
+solid = 1
+name = "inner"
+
+[[part]]
+solid = 2
+name = "outer"
+
+[[fixed]]
+faces = [3, 9]           # 대칭면 x = 0
+components = ["x"]
+
+[[fixed]]
+faces = [5, 11]          # 대칭면 y = 0
+components = ["y"]
+
+[[fixed]]
+faces = [4, 10]          # 아래 면 z = 0
+components = ["z"]
+
+[[contact]]
+parts = ["inner", "outer"]
+type = "frictionless"    # 겹친 만큼 서로 민다
