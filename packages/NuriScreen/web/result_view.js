@@ -31,7 +31,17 @@ export class ResultView {
   }
 
   // 지금 그린 값과 함께 보일 움직임. 온도와 자른 면에는 없다.
-  get travel() { return this.isSection ? null : isMode(this.name) ? this.loaded?.arrays[this.name] : this.loaded?.arrays.displacement; }
+  get travel() {
+    const { arrays } = this.loaded ?? {};
+    if (this.isSection || !arrays) return null;
+    return isMode(this.name) ? arrays[this.name] : (this.name === 'von_mises' && arrays.von_mises_motion) || arrays.displacement; // 응력이 가장 큰 진동수가 변위와 다르면 움직임도 다르다.
+  }
+
+  // 흔들리는 하중의 응답이면 지금 그린 값의 진동수 (Hz).
+  get frequency() { return this.loaded?.fields.find((entry) => entry.name === this.name)?.frequency_Hz ?? null; }
+
+  // 움직여 볼 수 있는 값인지: 진동 모양과 흔들리는 하중의 응답.
+  get isMoving() { return this.isMode || (this.frequency !== null && this.canSwell); }
 
   get canSwell() { return Boolean(this.travel); }
 
@@ -73,11 +83,11 @@ export class ResultView {
     }
     if (!this.loaded.fields.some((entry) => entry.name === name)) throw new Error('이 실행의 결과에는 단면이 없습니다. 다시 풀면 나옵니다.');
     // 다른 모양으로 바꿔도 멈춘 것은 멈춘 대로 둔다. 처음에는 움직인다 (움직임을 줄이라고 정한 기기는 빼고).
-    const moves = this.isShown && this.isMode ? this.isSwinging : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const moves = this.isShown && this.isMoving ? this.isSwinging : !matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.shown = result;
     this.name = name;
     this.draw();
-    this.swing(isMode(name) && moves);
+    this.swing(this.isMoving && moves);
     return true;
   }
 
@@ -113,7 +123,7 @@ export class ResultView {
     this.app.view.setSwell(swell);
   }
 
-  // 진동 모양을 앞뒤로 흔든다. false면 가장 크게 움직인 모양에서 멈춘다.
+  // 진동 모양이나 흔들리는 부품을 앞뒤로 흔든다. false면 가장 크게 움직인 모양에서 멈춘다.
   swing(isOn) {
     cancelAnimationFrame(this.frame);
     this.isSwinging = isOn;
@@ -181,7 +191,7 @@ export class ResultView {
     const { section, name } = this;
     const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || Math.abs(point[section.axis] - section.place) <= this.loaded.volume.spacing_m);
     return this.points.list.map((entry, at) => ({ entry, at })).filter(({ entry }) => isSeen(entry)).map(({ entry, at }) => ({ point: entry.point, isPin: true,
-      move: entry.isInside ? undefined : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
+      move: entry.isInside ? undefined : name === 'von_mises' && this.loaded.arrays.von_mises_motion ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
   }
 
   spotText({ name, value }, unit, shownValue) {
@@ -226,7 +236,7 @@ export class ResultView {
     const spots = this.times ? this.spotsNow(arrays, values, lowest) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || Math.abs(entry.location_m[this.section.axis] - this.section.place) <= loaded.volume.spacing_m));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
-    this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), make('span', { className: 'ramp' }),
+    this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), ...(this.frequency === null ? [] : [make('span', { className: 'weak' }, `${short(this.frequency, 4)} Hz로 흔들 때`)]), make('span', { className: 'ramp' }),
       make('span', { className: 'ticks' }, ...[1, 0.75, 0.5, 0.25, 0].map((share) => make('span', {}, `${short(shownValue(lowest + share * limit), digits)}${share === 1 ? ` ${unit}` : ''}`))),
       ...(hasOver ? [make('span', { className: 'over' }), make('span', {}, '판정에서 뺀 자리')] : []),
       ...(values.some((value) => value < 0) ? [make('span', { className: 'missing' }), make('span', {}, name === 'contact_pressure' ? '맞닿지 않은 면' : '값이 없음 (지운 특징)')] : []));

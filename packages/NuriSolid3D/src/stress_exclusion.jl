@@ -116,18 +116,30 @@ function near_sharp_corner(exclusion::StressExclusion, point::Point3, distance_m
     return false
 end
 
+# 날카로운 모서리의 양 끝과 오목한지
+const SharpEdge = @NamedTuple{segment::NTuple{2, Point3}, is_concave::Bool}
+
 """
     concave_edges(shape) -> Union{Nothing, Vector{NTuple{2, Point3}}}
 
-삼각형 표면에서 오목하고 날카로운 모서리 (이웃한 두 삼각형의 법선 사이 각이 약 25°보다 큰 변)의 양 끝.
+삼각형 표면에서 오목하고 날카로운 모서리의 양 끝 (`sharp_edges`).
 삼각형 표면이 아닌 형상은 `nothing`이고, 이때는 `sharp_corner_points`로 찾는다.
 """
 concave_edges(shape::Shape) = nothing
-concave_edges(solid::StepSolid) = concave_edges(solid.mesh)
-concave_edges(placed::PlacedSolid) = [map(point -> move_point(placed.motion, point), edge) for edge in concave_edges(placed.solid)]
+concave_edges(shape::Union{StepSolid, PlacedSolid, TriangleMesh}) = [edge.segment for edge in sharp_edges(shape) if edge.is_concave]
 
-function concave_edges(mesh::TriangleMesh)
-    edges = NTuple{2, Point3}[]
+"""
+    sharp_edges(shape) -> Vector{SharpEdge}
+
+삼각형 표면의 날카로운 모서리 (이웃한 두 삼각형의 법선 사이 각이 약 25°보다 큰 변)의 양 끝과 오목한지. 삼각형 표면이 아닌 형상은 빈 목록이다.
+"""
+sharp_edges(shape::Shape) = SharpEdge[]
+sharp_edges(solid::StepSolid) = sharp_edges(solid.mesh)
+sharp_edges(placed::PlacedSolid) =
+    [SharpEdge((map(point -> move_point(placed.motion, point), edge.segment), edge.is_concave)) for edge in sharp_edges(placed.solid)]
+
+function sharp_edges(mesh::TriangleMesh)
+    edges = SharpEdge[]
     neighbors = Dict{NTuple{2, Int}, Int}()
     vertex(triangle, corner) = mesh.vertices[mesh.triangles[triangle][corner]]
     function normal_of(triangle)
@@ -150,9 +162,8 @@ function concave_edges(mesh::TriangleMesh)
         end
         # 이웃 삼각형의 맞은편 꼭짓점이 이 삼각형 평면의 바깥쪽에 있으면 오목하다.
         opposite = only(filter(v -> v ∉ key, collect(mesh.triangles[other])))
-        if dot3(sub3(mesh.vertices[opposite], mesh.vertices[first_vertex]), normal) > 0
-            push!(edges, (mesh.vertices[first_vertex], mesh.vertices[second_vertex]))
-        end
+        is_concave = dot3(sub3(mesh.vertices[opposite], mesh.vertices[first_vertex]), normal) > 0
+        push!(edges, SharpEdge(((mesh.vertices[first_vertex], mesh.vertices[second_vertex]), is_concave)))
     end
     return edges
 end

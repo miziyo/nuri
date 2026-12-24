@@ -7,14 +7,14 @@
 - `solution`: 마지막 격자, 마지막 하중 단계의 접촉 해 (`ContactSolution`).
 - `history`: 마지막 격자의 모든 하중 단계와 볼트의 축력 (`ContactHistory`).
 - `displacement_change`: 요소를 1.5배 크게 했을 때 최대 변위가 바뀐 비율 (오차 어림).
-- `stress_changes`: 요소를 1.5배 크게 했을 때 부품마다 최대 von Mises 응력이 바뀐 비율.
+- `stresses`: 부품마다 최대 von Mises 응력과, 요소를 1.5배 크게 했을 때의 값 (`PartStress`). 이론 응력이 무한대인 자리는 뺀다.
 - `decisions`: 설정 판단 기록.
 """
 struct ContactCaseResult
     solution::ContactSolution
     history::ContactHistory
     displacement_change::Float64
-    stress_changes::Vector{Float64}
+    stresses::Vector{PartStress}
     decisions::NuriCore.DecisionLog
 end
 
@@ -98,9 +98,9 @@ function run_solid3d_contact_case(case::NuriCore.Case)
         return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
     end
 
-    stress_changes = Float64[]
+    compared = ContactHistory[]
     function change_between(coarse, fine)
-        copy!(stress_changes, part_stress_changes(last(coarse.steps), last(fine.steps)))
+        copy!(compared, [coarse, fine])
         return displacement_change(coarse, fine)
     end
 
@@ -108,6 +108,10 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     append!(log.decisions, step_log.decisions)
     solution = last(history.steps)
     record_contact_decisions!(log, solution, assembly.requests)
+    stresses = contact_part_stresses(last.(getfield.(compared, :steps))...)
+    for (part, stress) in zip(solution.parts, stresses), spot in stress.exclusion.spots
+        push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(stress.exclusion, spot)))
+    end
     record_motion_warnings!(log, history.steps)
     record_bolt_decisions!(log, history)
     record_size_check!(log, part_sizes_text(solution.parts), "최대 변위가", change, tolerance, any(assembly.adjustable))
@@ -117,7 +121,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
             write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
-    return ContactCaseResult(solution, history, change, stress_changes, log)
+    return ContactCaseResult(solution, history, change, stresses, log)
 end
 
 # 부품마다 쓰는 파일의 이름: "이름.vtk"의 1번 부품은 "이름_1.vtk".
@@ -235,14 +239,6 @@ total_dofs(history::ContactHistory) = total_dofs(first(history.steps))
 function displacement_change(coarse::ContactHistory, fine::ContactHistory)
     coarse_m, fine_m = largest_part_displacement.(coarse.steps), largest_part_displacement.(fine.steps)
     return maximum(fine_m) > 0 ? maximum(abs, coarse_m .- fine_m) / maximum(fine_m) : 0.0
-end
-
-# 부품마다 최대 von Mises 응력의 차이 / 요소가 작은 쪽의 값.
-function part_stress_changes(coarse::ContactSolution, fine::ContactSolution)
-    return map(coarse.solutions, fine.solutions) do coarse_part, fine_part
-        coarse_pa, fine_pa = largest_von_mises(coarse_part)[1], largest_von_mises(fine_part)[1]
-        fine_pa > 0 ? abs(coarse_pa - fine_pa) / fine_pa : 0.0
-    end
 end
 
 # 부품의 형상과 표를 모은다. 조립품의 입체가 먼저이고, 자기 형상이 있는 [[part]]가 뒤에 온다.
@@ -514,11 +510,10 @@ function solid3d_contact_summary(result::ContactCaseResult)
     solution = result.solution
     number(value) = string(round(value; sigdigits=5))
     lines = String["Parts: $(length(solution.parts)), dofs: $(total_dofs(solution)), contact iterations: $(solution.iterations)"]
-    for (part, part_solution) in zip(solution.parts, solution.solutions)
+    for (part, part_solution, stress) in zip(solution.parts, solution.solutions, result.stresses)
         displacement_m, displacement_point = max_displacement(part_solution)
-        stress_pa, stress_point = largest_von_mises(part_solution)
         push!(lines, "  $(part.name): max displacement $(number(displacement_m)) m at $(point_text_m(displacement_point)) m, " *
-                     "max von Mises stress $(number(stress_pa)) Pa at $(point_text_m(stress_point)) m")
+                     "max von Mises stress $(number(stress.stress_pa)) Pa at $(point_text_m(stress.point)) m")
     end
     history = result.history
     for (bolt, section) in enumerate(history.bolts)

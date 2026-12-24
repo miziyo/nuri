@@ -1,6 +1,7 @@
 // 케이스의 고정, 하중, 열 조건, 유체가 드나드는 곳을 읽어, 어느 면인지와 화면에 쓸 글을 만든다.
 
 import { short } from './dom.js';
+import { profileRange } from './time_profile.js';
 
 export const AXES = ['x', 'y', 'z'];
 const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
@@ -53,6 +54,11 @@ export const timeText = (seconds) => { const [name, size] = timeUnitOf(seconds);
 export const temperatureText = (kelvin) => `${short(kelvin - KELVIN)} °C`;
 
 export function heatText(entry) {
+  if (entry.time_profile) {
+    const isHeat = entry.kind === 'heat_flux', [low, high] = profileRange(entry.time_profile, isHeat ? entry.flux ?? 0 : 1), offset = isHeat ? 0 : KELVIN;
+    const range = `${[...new Set([short(low - offset), short(high - offset)])].join('~')} ${isHeat ? 'W/m²' : '°C'} (시간에 따라)`;
+    return entry.kind === 'convection' && typeof entry.h === 'number' ? `${range}, ${short(entry.h)} W/m²K` : range;
+  }
   if (entry.kind === 'temperature') return typeof entry.temperature === 'number' ? temperatureText(entry.temperature) : '온도';
   if (entry.kind === 'heat_flux') return typeof entry.flux === 'number' ? `${short(entry.flux)} W/m²` : '열';
   return typeof entry.ambient === 'number' && typeof entry.h === 'number' ? `${temperatureText(entry.ambient)}, ${short(entry.h)} W/m²K` : '식음';

@@ -1,11 +1,11 @@
-// 결과 패널 안의 작은 시간 그래프: 선마다 이름을 붙이고, 3D에 보이는 시각을 십자선으로 보인다.
+// 결과 패널 안의 작은 시간 그래프 (axis를 주면 진동수처럼 다른 가로 축): 선마다 이름을 붙이고, 3D에 보이는 시각을 십자선으로 보인다.
 
 import { make } from './dom.js';
 import { colorName, TimePlot } from './graph_plot.js';
 
 export class TimeCurves {
-  constructor() {
-    this.plot = new TimePlot();
+  constructor(axis) {
+    this.plot = new TimePlot({ axis });
     this.names = make('div', { className: 'curve-names' });
     this.element = make('div', { className: 'curves' }, this.plot.element, this.names);
     this.plot.element.addEventListener('pointerleave', () => this.plot.setCursor(this.time));

@@ -76,7 +76,7 @@ const COMPARED_TIME_COUNT = 5
     coarser_temperature_change(result) -> TemperatureChange
 
 칸의 크기만 두 배로 한 격자에서 다시 풀어 견준다. 칸이 1/8이라서 시간은 조금만 더 든다.
-오차가 h²에 비례하면 원래 격자의 오차는 이 차이의 1/3쯤이다. 비정상이면 같은 시간 간격으로 다시 풀고, 처음 $(round(Int, 100 * COMPARED_FROM))%가 지난 뒤의 시각 $(COMPARED_TIME_COUNT)개를 견준다.
+오차가 h²에 비례하면 원래 격자의 오차는 이 차이의 1/3쯤이다. 비정상이면 같은 시간 간격으로 다시 풀고, 처음 $(round(Int, 100 * COMPARED_FROM))%가 지난 뒤의 시각 $(COMPARED_TIME_COUNT)개와 가장 뜨거운 때를 견준다.
 """
 function coarser_temperature_change(result::Heat3DCaseResult)
     settings = result.mesh_settings
@@ -91,10 +91,14 @@ function coarser_temperature_change(result::Heat3DCaseResult)
         span_K = maximum([given; highest_K[1]]) - minimum([given; lowest_K[1]])
     else
         end_time_s, time_step_s = transient.times_s[end], transient.time_step_s
-        coarse = solve_transient(result.problem, coarse_space; end_time_s=end_time_s, time_step_s=time_step_s, save_every=transient.save_every)
         first_number = findfirst(>=(COMPARED_FROM * end_time_s), transient.times_s)
         numbers = unique(round.(Int, range(first_number, length(transient.times_s); length=COMPARED_TIME_COUNT)))
-        temperatures_K, coarse_K = transient.temperatures_K[numbers], coarse.temperatures_K[numbers]
+        # 가장 뜨거운 때도 견준다. 판정이 그 온도를 쓴다.
+        hottest_number = argmax(number -> temperature_extremes(space, transient.temperatures_K[number]).highest[1], eachindex(transient.times_s))
+        numbers = hottest_number < first_number ? numbers : sort!(union(numbers, hottest_number))
+        steps = round.(Int, transient.times_s[numbers] ./ time_step_s)
+        coarse = solve_transient(assemble_operator(result.problem, coarse_space); end_time_s=end_time_s, time_step_s=time_step_s, save_every=steps[end], saved_steps=steps)
+        temperatures_K, coarse_K = transient.temperatures_K[numbers], coarse.temperatures_K[2:end]
         lowest_K, highest_K = temperature_range(transient)
         span_K = highest_K - lowest_K
     end
@@ -128,13 +132,14 @@ function largest_difference(space::Q1Space, temperatures_K, coarse_space::Q1Spac
     return largest_K, place
 end
 
-# 경계에 준 온도와 주위 온도 가운데 상수인 것 (K).
+# 경계에 준 온도와 주위 온도 (K). 시간에 따라 변하면 가장 낮은 값과 높은 값이다.
 function given_temperatures(problem::HeatProblem3D)
     found = Float64[]
     for condition in problem.boundary_conditions
         value = condition isa TemperatureBC ? condition.temperature_K : condition isa ConvectionBC ? condition.ambient_K : nothing
-        if value isa Real
-            push!(found, Float64(value))
+        range_K = value_range(value)
+        if range_K !== nothing
+            append!(found, range_K)
         end
     end
     return found

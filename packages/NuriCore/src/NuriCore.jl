@@ -12,6 +12,7 @@ export Case, l2_error, linf_error, observed_order, load_case,
 export maximum_matching, block_triangular_form, BlockTriangularLU,
        factorize_block_triangular!, block_triangular_solve!
 export SettingDecision, DecisionLog, is_auto_value, decide_setting!, decision_report
+export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, is_steady_signal, signal_period, factor_range, shortest_change, signal_from_table
 
 include("errors.jl")
 include("case.jl")
@@ -26,5 +27,6 @@ include("block_triangular.jl")
 include("nonlinear_solve.jl")
 include("finite_difference.jl")
 include("auto_settings.jl")
+include("time_signals.jl")
 
 end
