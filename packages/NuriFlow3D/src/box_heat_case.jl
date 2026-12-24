@@ -31,7 +31,7 @@ end
 
 # `temperature` (K)나 `heat_flux` (W/m²)를 읽는다. 둘 다 없으면 단열이다.
 function side_heat_from_table(entry, conductivity::Float64, label)
-    if !(entry isa AbstractDict)
+    if entry isa AbstractString
         return SideHeat(:gradient, 0.0)
     end
     if haskey(entry, "temperature") && haskey(entry, "heat_flux")
