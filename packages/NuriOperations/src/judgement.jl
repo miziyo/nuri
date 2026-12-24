@@ -398,11 +398,11 @@ function contact_pressure_margin(stored, strengths, change)
     lowest, text = Inf, ""
     for entry in stored["quantities"]
         name, pressure_pa = entry["name"], entry["value"]
-        sides = [part for part in keys(strengths) if startswith(name, "$(part)-") || endswith(name, "-$(part)$(ending)")]
-        if !endswith(name, ending) || isempty(sides) || pressure_pa <= 0
+        # 부품 이름에도 "-"가 있을 수 있어서, 값의 이름을 나누지 않고 적어 둔 두 부품을 읽는다.
+        if !endswith(name, ending) || !haskey(entry, "parts") || pressure_pa <= 0
             continue
         end
-        margin = minimum(part -> strengths[part], sides) / (pressure_pa * (1 + change))
+        margin = minimum(part -> strengths[part], entry["parts"]) / (pressure_pa * (1 + change))
         if margin < lowest
             lowest = margin
             text = "맞닿은 면 ($(chopsuffix(name, ending)))의 평균 압력이 $(megapascal(pressure_pa)) MPa라서, 항복 강도가 그 $(round(margin; sigdigits=3))배뿐입니다."

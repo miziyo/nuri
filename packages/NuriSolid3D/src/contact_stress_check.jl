@@ -62,14 +62,17 @@ function part_stress(coarse::SolidSolution, fine::SolidSolution, places, exclusi
     while !isempty(remaining)
         is_unsettled = abs(stress_pa - coarse_pa) > LARGEST_CONTACT_STRESS_CHANGE * stress_pa
         next = findfirst(place -> (place.is_always || is_unsettled) && is_near(place, point, exclusion.distance_m), remaining)
+        spot = (stress_pa, point)
         if next === nothing && is_unsettled
+            # 요소가 큰 해의 최대 응력만 그 자리에 있다. 고운 해의 최대 응력은 빼지 않으므로 큰 해의 값을 적는다.
             next = findfirst(place -> is_near(place, coarse_point, exclusion.distance_m), remaining)
+            spot = (coarse_pa, coarse_point)
         end
         if next === nothing
             break
         end
         place = popat!(remaining, next)
-        push_place!(exclusion, place, ExcludedStress(place.description, stress_pa, point))
+        push_place!(exclusion, place, ExcludedStress(place.description, spot...))
         next_fine, next_coarse = measured(fine), measured(coarse)
         # 남는 곳이 없으면 빼지 않는다.
         if next_fine[1] <= 0 || next_coarse[1] <= 0

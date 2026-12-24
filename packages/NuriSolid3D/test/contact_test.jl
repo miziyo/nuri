@@ -250,6 +250,10 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         # 응력이 정해졌으면 접촉이 끝나는 모서리는 빼지 않는다.
         kept = measured([place(point, false)])
         @test kept.stress_pa == stress_pa && isempty(kept.exclusion.spots)
+        # 요소가 큰 해에서만 최대 응력이 그 자리에 있으면, 뺀 값으로 큰 해의 응력을 적는다.
+        raised = SolidSolution(fine.problem, 2 .* fine.u, fine.nonlinear, fine.load_steps, fine.newton_iterations)
+        only_coarse = NuriSolid3D.part_stress(raised, fine, [place(point, false)], exclusion())
+        @test only(only_coarse.exclusion.spots).stress_pa ≈ stress_pa
         # 남는 곳이 없으면 빼지 않는다.
         everywhere = NuriSolid3D.SingularPlace("전체", [((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0))], nothing, true)
         wide = StressExclusion(solid, 1.0, SurfaceSelector[], false, NuriSolid3D.ExcludedStress[], NTuple{2, NuriSolid3D.Point3}[],

@@ -1,12 +1,15 @@
 # 솔버의 결과를 이름, 값, 단위, 위치가 있는 표로 바꾼다. 값은 요약 글과 같은 함수로 잰다.
 
-quantity(name, value, unit; location=nothing, note="") = begin
+quantity(name, value, unit; location=nothing, note="", parts=nothing) = begin
     entry = record("name" => name, "value" => value, "unit" => unit)
     if location !== nothing
         push!(entry, "location_m" => location)
     end
     if !isempty(note)
         push!(entry, "note" => note)
+    end
+    if parts !== nothing
+        push!(entry, "parts" => parts)
     end
     return entry
 end
@@ -233,10 +236,11 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
     append!(found, excluded_quantities([NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point)
                                         for (part, stress) in zip(solution.parts, result.stresses) for spot in stress.exclusion.spots]))
     for contact in solution.contacts
-        name = "$(solution.parts[contact.pair.part_a].name)-$(solution.parts[contact.pair.part_b].name)"
+        sides = [solution.parts[contact.pair.part_a].name, solution.parts[contact.pair.part_b].name]
+        name = join(sides, "-")
         push!(found, quantity("$(name)_contact_force", contact.force_n, "N"; note="앞 부품이 뒤 부품을 미는 힘"),
               quantity("$(name)_contact_area", contact.area_m2, "m²"),
-              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균"),
+              quantity("$(name)_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="밀고 있는 넓이의 평균", parts=sides),
               quantity("$(name)_max_pressure", contact.max_pressure_pa, "Pa"; note="접촉 끝 모서리의 압력은 요소를 줄이면 커질 수 있다"))
         if contact.pair.kind == :bonded
             push!(found, quantity("$(name)_max_tension", contact.max_tension_pa, "Pa"))
