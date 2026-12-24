@@ -1,0 +1,23 @@
+# OpenFOAM 튜토리얼 simpleFoam/backwardFacingStep2D의 유체 공간: 높이 12.7 mm (H)의 뒤로 꺼진 계단 (Driver와 Seegmiller 1985).
+# 유입 관로는 높이 8 H, 길이 110 H이고, 계단 뒤는 50 H다. 튜토리얼은 그 앞에 마찰 없는 20 H를 더 둔다. 들어오는 속도가 고르므로 여기서는 뺐다.
+# 2D 흐름이므로 두께는 흐름을 정하지 않는다. 칸 하나의 크기 (H / 8)에 맞춘다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/backward_step.toml
+[model]
+name = "backward_step"
+
+[parameters]
+thickness = "1.5875 mm"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+lines = [
+    { id = "inlet_floor", to = [0, "12.7 mm"] },
+    { id = "step", to = [0, 0] },
+    { id = "floor", to = ["635 mm", 0] },
+    { id = "outlet", to = ["635 mm", "114.3 mm"] },
+    { id = "roof", to = ["-1397 mm", "114.3 mm"] },
+    { id = "inlet", to = ["-1397 mm", "12.7 mm"] },
+]

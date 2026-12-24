@@ -28,13 +28,20 @@ function resolve_virtual(builder, path, port)
         throw(UnsupportedBlock(path, "이름이 같은 블록이 둘 이상"))
     end
     block = get(netlist.blocks, path, nothing)
+    # 변형 하위 시스템은 켜진 하위 시스템의 같은 번호 출력을 내보낸다.
+    active = get(netlist.settings, "변형 하위 시스템 $path", nothing)
+    if active !== nothing
+        return resolve_virtual(builder, chopprefix(active, "활성 = "), port)
+    end
     outport = port_block(netlist, path, "Outport", port)
     if outport !== nothing && (isnothing(block) || isempty(block.library) || !haskey(SIMULINK_LIBRARY, title(block)))
         return (:follow, outport.path, 1)
     elseif isnothing(block)
         throw(UnsupportedBlock(path, "블록을 찾지 못함"))
     elseif block.type in ("Inport", "InportShadow")
-        return (:follow, parent_path(path), parse(Int, get(block.parameters, "Port", "1")))
+        parent = parent_path(path)
+        variant = haskey(netlist.settings, "변형 하위 시스템 $(parent_path(parent))")
+        return (:follow, variant ? parent_path(parent) : parent, parse(Int, get(block.parameters, "Port", "1")))
     elseif block.type in ("RateTransition", "DataTypeConversion", "SignalConversion", "SignalSpecification", "Probe") ||
             title(block) == "Data Type Conversion Inherited"
         return (:follow, path, 1)
@@ -116,7 +123,9 @@ function output_width(builder, path, port, visited)
 end
 
 function physical_width(builder, driver)
-    if haskey(builder.outputs, driver)
+    if haskey(builder.vectors, driver)
+        return builder.vectors[driver]
+    elseif haskey(builder.outputs, driver)
         return length(builder.outputs[driver])
     end
     block = builder.netlist.blocks[first(driver)]
@@ -379,10 +388,21 @@ function polyval_block!(builder, block, name, inputs, value)
 end
 
 # 시각과 값의 표를 시간 신호로 만든다.
+# 같은 시각에 값이 둘이면 그 순간에 값이 뛴다. 뛰는 만큼을 계단 블록으로 나누고 나머지를 이어진 표로 만든다.
 function time_table!(builder, name, times, values, extrapolation)
     keep = [i == 1 || times[i] > times[i-1] for i in eachindex(times)]
-    return signal_block!(builder, name, "ps_lookup_table_1d", [time_signal!(builder)]; x=times[keep], f=values[keep],
+    jumps = [keep[i] ? 0.0 : values[i] - values[i-1] for i in eachindex(times)]
+    smooth = values .- cumsum(jumps)
+    steps = findall(!=(0), jumps)
+    table = isempty(steps) ? name : "$name table"
+    from = signal_block!(builder, table, "ps_lookup_table_1d", [time_signal!(builder)]; x=times[keep], f=smooth[keep],
         extrap_method=extrapolation)
+    if isempty(steps)
+        return from
+    end
+    inputs = [signal_block!(builder, "$name step $k", "step", []; t_step=times[k], before=0.0, after=jumps[k],
+        zero_crossing=true) for k in steps]
+    return signal_block!(builder, name, "sum", [from; inputs]; signs=ones(Int, length(inputs) + 1))
 end
 
 # 시각을 뺀 열의 수.
@@ -397,8 +417,28 @@ function table_signal_block!(builder, block, name, inputs, value)
     if block.type == "FromFile" && size(data, 1) < size(data, 2)
         data = permutedims(data)
     end
-    column = size(data, 2) == 2 ? 2 : parse(Int, last(split(name, ' '))) + 1
-    return time_table!(builder, name, data[:, 1], data[:, column], "linear")
+    return time_table!(builder, name, data[:, 1], data[:, table_column(name, data)], "linear")
+end
+
+table_column(name, data) = size(data, 2) == 2 ? 2 : parse(Int, last(split(name, ' '))) + 1
+
+# Signal Editor는 고른 시나리오의 표를 시각에 따라 내보낸다. 끝난 뒤의 값 (Extrapolation)은 끝 구간의 직선이다.
+function signal_editor!(builder, block, port)
+    scenario = block.parameters["ActiveScenario"]
+    file = last(only(filter(entry -> startswith(first(entry), "$(scenario)_$port"), block.tables)))
+    data = read_table(joinpath(builder.netlist.folder, file))
+    builder.outputs[(block.path, port)] =
+        [time_table!(builder, safe_name(builder, "$(block.path) $port"), data[:, 1], data[:, 2], "linear")]
+    return nothing
+end
+
+# Fcn은 `u > 20` 꼴의 비교만 읽는다.
+function comparison_function!(builder, block, name, inputs, value)
+    found = match(r"^u\s*(>|>=|<|<=)\s*([\d.eE+-]+)$", strip(block.parameters["Expr"]))
+    if found === nothing
+        throw(UnsupportedBlock(block.path, "Fcn 식 $(block.parameters["Expr"])"))
+    end
+    return comparison!(builder, name, found[1], only(inputs), parse(Float64, found[2]))
 end
 
 const SIMULINK_BLOCKS = Dict{String, Any}(
@@ -430,6 +470,7 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
     "Polyval" => polyval_block!,
     "FromWorkspace" => table_signal_block!,
     "FromFile" => table_signal_block!,
+    "Fcn" => comparison_function!,
     "Clock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
     "DigitalClock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
     "TransportDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant_delay", inputs;
@@ -517,4 +558,5 @@ function clamped_rate!(builder, name, rate)
 end
 
 const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
-    "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!)
+    "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!,
+    "Signal Editor" => signal_editor!)

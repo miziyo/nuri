@@ -59,6 +59,7 @@ end
 
 # 설명글이 없는 부품의 설명.
 const COMPONENT_TEXTS = Dict{String, String}(
+    "equation_component" => "식을 글로 적어 만드는 부품이다.",
     "battery_edge_cooling" => "가장자리로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_flat_channels" => "넓은 유로 하나로 냉각수가 지나는 배터리 냉각판이다.",
     "battery_parallel_channels" => "나란한 유로로 냉각수가 지나는 배터리 냉각판이다.",

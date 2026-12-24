@@ -100,7 +100,7 @@ const SERIAL_CELL_LIMIT = 16_384
     threaded_slabs(body, cells)
 
 `cells`의 세 번째 번호 (z 층)마다 작업을 나눠 스레드로 실행한다. `body(cell)`은 칸 하나를 처리한다.
-같은 층 안의 칸은 한 스레드가 차례로 처리한다. 칸이 적으면 (`SERIAL_CELL_LIMIT` 이하)
+같은 층 안의 칸은 한 스레드가 차례로 처리한다. 층이 스레드보다 적으면 (2D) 두 번째 번호마다 나눈다. 칸이 적으면 (`SERIAL_CELL_LIMIT` 이하)
 스레드를 나누는 비용이 더 크므로 한 스레드로 처리한다.
 """
 function threaded_slabs(body, cells::CartesianIndices{3})
@@ -113,6 +113,14 @@ function threaded_slabs(body, cells::CartesianIndices{3})
                 for ix in first_range
                     body(CartesianIndex(ix, iy, iz))
                 end
+            end
+        end
+        return nothing
+    end
+    if length(third_range) < Threads.nthreads()
+        Threads.@threads for iy in second_range
+            for iz in third_range, ix in first_range
+                body(CartesianIndex(ix, iy, iz))
             end
         end
         return nothing

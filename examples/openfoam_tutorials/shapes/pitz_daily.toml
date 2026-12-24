@@ -1,0 +1,24 @@
+# OpenFOAM 튜토리얼 simpleFoam/pitzDaily의 유체 공간: 뒤로 꺼진 계단 뒤에서 관로가 좁아진다 (Pitz와 Daily 1981).
+# 2D 흐름이므로 두께는 흐름을 정하지 않는다. 튜토리얼의 두께는 1 mm다. 여기서는 칸 하나의 크기에 맞춰 1.27 mm로 한다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/pitz_daily.toml
+[model]
+name = "pitz_daily"
+
+[parameters]
+thickness = "1.27 mm"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+lines = [
+    { id = "inlet_floor", to = [0, 0] },
+    { id = "step", to = [0, "-25.4 mm"] },
+    { id = "floor", to = ["206 mm", "-25.4 mm"] },
+    { id = "lower_nozzle", to = ["290 mm", "-16.6 mm"] },
+    { id = "outlet", to = ["290 mm", "16.6 mm"] },
+    { id = "upper_nozzle", to = ["206 mm", "25.4 mm"] },
+    { id = "roof", to = ["-20.6 mm", "25.4 mm"] },
+    { id = "inlet", to = ["-20.6 mm", 0] },
+]

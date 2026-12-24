@@ -47,6 +47,7 @@ const CASE_READER_DEFAULTS = Dict{Symbol, Any}(
 
 # 꼭 적어야 하는 값이 있는 부품을 새로 놓을 때 쓸 값. 열 액체는 examples/system/thermal_liquid_basic.toml의 물성이다.
 const INITIAL_VALUES = Dict{String, Dict{String, Any}}(
+    "equation_component" => Dict{String, Any}("ports" => ["u: signal_in", "y: signal_out"], "equations" => ["y == 2 * u"]),
     "thermal_liquid_settings_tl" => Dict{String, Any}(
         "T_TLU" => [250.0, 350.0, 450.0],
         "p_TLU" => [1.0e5, 1.5e6, 5.0e7],

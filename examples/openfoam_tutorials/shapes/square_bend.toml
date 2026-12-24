@@ -1,0 +1,32 @@
+# OpenFOAM 튜토리얼 simpleFoam/squareBend의 유체 공간: 50 mm 정사각 단면의 관이 180° 꺾인다. 흐름이 z = 0에서 대칭이므로 위쪽 절반만 만든다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/square_bend.toml
+[model]
+name = "square_bend"
+
+[[feature]]
+id = "inlet"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-50 mm", "25 mm"], size = ["50 mm", "50 mm"] }
+distance = "25 mm"
+
+[[feature]]
+id = "bend"
+type = "revolve"
+plane = "yz"
+axis = "z"
+lines = [
+    { id = "low", to = ["75 mm", 0] },
+    { id = "outer", to = ["75 mm", "25 mm"] },
+    { id = "high", to = ["25 mm", "25 mm"] },
+    { id = "inner", to = ["25 mm", 0] },
+]
+direction = "negative"
+angle = 180
+
+[[feature]]
+id = "outlet"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["-500 mm", "-75 mm"], size = ["500 mm", "50 mm"] }
+distance = "25 mm"
