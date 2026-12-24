@@ -8,7 +8,7 @@
 2차 요소의 가운데 절점은 쓰지 않는다 (보기용).
 """
 write_solid_vtk(path::AbstractString, solution::SolidSolution) =
-    write_nodal_vectors(path, solution.problem.mesh, "Nuri solid3d_static", ["displacement" => solution.u])
+    write_nodal_vectors(path, solution.problem.mesh, "Nuri solid3d_static", ["displacement" => visible_displacements(solution)])
 
 """
     write_solid_vtk(path, result::ModalResult) -> path

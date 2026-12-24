@@ -538,7 +538,7 @@ function solve_contact_history(parts::Vector{SolidPart}, pairs::Vector{ContactPa
             solve_load_step!(state, system, full_force, is_tightening, limits_n, tangent_solver,
                              max_iterations, max_friction_updates, tolerance, friction_tolerance)
         end
-        push!(steps, contact_solution(parts, pairs, numberings, maps, contacts, springs, factor, state, iterations))
+        push!(steps, contact_solution(parts, pairs, numberings, maps, contacts, springs, bolts, factor, state, iterations))
         push!(bolt_forces_n, bolt_forces(system, state, limits_n) .+ factor .* bolt_loads_n)
         carry_friction!(all_rows, state, limits_n)
     end
@@ -863,12 +863,15 @@ function energy_minimizing_step(system, force, limits_n, state, direction)
     return (low + high) / 2
 end
 
-function contact_solution(parts, pairs, numberings, maps, contacts, springs, load_factor, state, iterations)
+function contact_solution(parts, pairs, numberings, maps, contacts, springs, bolts, load_factor, state, iterations)
     solutions = SolidSolution[]
     spring_forces = Float64[]
-    for (part, numbering, free_map, spring) in zip(parts, numberings, maps, springs)
+    shortenings_m = state[(end - length(bolts) + 1):end]
+    for (number, (part, numbering, free_map, spring)) in enumerate(zip(parts, numberings, maps, springs))
         reduced = state[dof_range(numbering)]
-        push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations))
+        tightenings = BoltTightening[BoltTightening(section.axis, section.position_m, shortening_m)
+                                     for (section, shortening_m) in zip(bolts, shortenings_m) if section.part == number]
+        push!(solutions, SolidSolution(part.problem, free_map === nothing ? reduced : free_map * reduced, false, 1, iterations, tightenings))
         pull = spring * reduced
         push!(spring_forces, resultant_size(part, pull))
     end

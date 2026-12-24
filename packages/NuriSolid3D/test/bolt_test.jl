@@ -47,11 +47,22 @@ end
         # 하중이 없으므로 두 단계의 힘이 같다.
         @test all(forces -> forces[1] ≈ FORCE_N, history.bolt_forces_n)
         @test only(history.shortenings_m) > 0
-        # 볼트 허리의 늘어난 비율은 F / (E A)다.
-        stretch = map((0.007, 0.013)) do position_m
-            dot(collect(displacement_at(history.steps[1].solutions[1], Tuple(axis .* position_m))), axis)
+        # 볼트 허리의 늘어난 비율은 F / (E A)다. 변위에는 조인 길이가 들어 있으므로 도로 더한다.
+        bolt, tube = history.steps[1].solutions
+        along(solution, position) = dot(collect(displacement_at(solution, Tuple(position))), axis)
+        stretch = [along(bolt, axis .* position_m) for position_m in (0.007, 0.013)]
+        @test (stretch[2] - stretch[1] + only(history.shortenings_m)) / 0.006 ≈ FORCE_N / (200e9 * pi * 0.005^2) rtol = 0.03
+        # 머리와 너트는 눌린 관과 함께 움직인다 (겹침은 조인 길이의 1%보다 작다). 가장 큰 변위도 이 변위에서 찾는다.
+        side = 0.0075 .* normalize(cross(axis, [0.0, 0.0, 1.0]))
+        for end_m in (0.0, 0.02)
+            @test along(bolt, axis .* end_m .+ side) ≈ along(tube, axis .* end_m .+ side) atol = 0.01 * only(history.shortenings_m)
         end
-        @test (stretch[2] - stretch[1]) / 0.006 ≈ FORCE_N / (200e9 * pi * 0.005^2) rtol = 0.03
+        size_m, place = max_displacement(bolt)
+        @test norm(displacement_at(bolt, place)) ≈ size_m rtol = 1e-6
+        # 표면의 값과 절점의 값도 같은 변위다.
+        head = Tuple(axis .* 0.026)
+        @test all(isapprox.(sample_surface(SurfaceSampler(bolt), head, Tuple(axis))[1], displacement_at(bolt, head); atol=1e-9))
+        @test maximum(norm, eachrow(nodal_displacements(bolt))) >= 0.99 * size_m
         # 머리와 너트가 관을 미는 힘은 서로 지워진다.
         @test norm(history.steps[1].contacts[1].force_n) < 1e-3 * FORCE_N
     end
