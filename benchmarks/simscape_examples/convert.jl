@@ -388,7 +388,9 @@ function input_converter!(builder, block)
         if filtered
             constant = parameter(builder, block, "InputFilterTimeConstant")
             for order in 1:Int(parameter(builder, block, "SimscapeFilterOrder"))
-                from = signal_block!(builder, "$name $i filter$order", "transfer_function", [from]; T=constant)
+                # Simscape의 거름망은 시작 시각의 입력값에서 시작한다. 둘째 입력이 처음값이다.
+                from = signal_block!(builder, "$name $i filter$order", "transfer_function", [from, from];
+                    T=constant, initial_condition_spec="External")
             end
         end
         signal_block!(builder, "$name $i", "gain", [from]; k=unit_factor(unit))

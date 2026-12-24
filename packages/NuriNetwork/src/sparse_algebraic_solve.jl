@@ -219,17 +219,71 @@ end
 """
     solve_network!(work, block, x, u, t)
 
-F(z;x,u,t) = 0을 Newton으로 푼다. 상태가 없는 회로망은 앞 기록 시각의 해에서 시작한다.
-그 시작값에서 수렴하지 못하면 회로망의 처음 시작값 (`block.initial_algebraic`)에서 한 번 더 푼다.
+F(z;x,u,t) = 0을 Newton으로 푼다. 앞에서 푼 해에서 시작한다.
+상태가 없거나 처음 상태일 때 그 시작값에서 수렴하지 못하면 회로망의 처음 시작값 (`block.initial_algebraic`)에서 한 번 더 푼다.
+입력이 한순간에 크게 바뀌어 (밸브가 닫힘) 수렴하지 못하면 `follow_inputs!`로 앞 입력에서 새 입력까지 나누어 푼다.
 밸브 회로 (작업 175)는 앞 해에서 시작해야 수렴하고, 표 펌프 회로 (작업 503)는 처음 시작값에서 수렴한다.
 """
 function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, block, x, u, t)
     try
         return solve_network_once!(work, block, x, u, t)
     catch failure
-        retry = failure isa NuriCore.ConvergenceError && isempty(x) && work.z != block.initial_algebraic
+        if !isa(failure, Union{NuriCore.ConvergenceError, ArgumentError})
+            rethrow()
+        end
+        if !block.linear && follow_inputs!(work, block, x, u, t)
+            return nothing
+        end
+        retry = failure isa NuriCore.ConvergenceError && x == block.initial && work.z != block.initial_algebraic
+        if !retry && failure isa ArgumentError && !block.linear && work.modes == work.cache_modes
+            # 같은 모드에서 풀린 적이 있는 회로망이면 식의 구조가 아니라 시험 상태가 문제다. 적분기가 걸음을 줄이게 한다.
+            throw(NuriCore.ConvergenceError(failure.msg))
+        end
         retry || rethrow()
         copyto!(work.z, block.initial_algebraic)
         return solve_network_once!(work, block, x, u, t)
     end
+end
+
+const INPUT_FOLLOWING_SOLVES = 60
+
+"""
+    follow_inputs!(work, block, x, u, t) -> Bool
+
+마지막으로 푼 입력 u₀와 상태 x₀에서 새 값까지 u₀ + λ (u − u₀), x₀ + λ (x − x₀)로 λ를 0에서 1로 올리며 푼다.
+앞 λ의 해가 다음 풀이의 시작값이다. 실패하면 λ의 간격을 1/4로, 성공하면 두 배로 바꾼다.
+입력이 그대로이거나 λ = 1에 닿지 못하면 시작값을 되돌리고 `false`를 준다.
+"""
+function follow_inputs!(work, block, x, u, t)
+    if !isfinite(work.cache_time_s) || u == work.cache_u || !all(isfinite, work.z_start)
+        return false
+    end
+    first_u, first_x, first_z = copy(work.cache_u), copy(work.cache_x), copy(work.z_start)
+    copyto!(work.z, first_z)
+    fraction, increment = 0.0, 0.25
+    for _ in 1:INPUT_FOLLOWING_SOLVES
+        target = min(1.0, fraction + increment)
+        trial_u = target == 1 ? u : first_u .+ target .* (u .- first_u)
+        trial_x = target == 1 ? x : first_x .+ target .* (x .- first_x)
+        try
+            solve_network_once!(work, block, trial_x, trial_u, t)
+        catch failure
+            if !isa(failure, Union{NuriCore.ConvergenceError, ArgumentError})
+                rethrow()
+            end
+            copyto!(work.z, work.z_start)
+            increment /= 4
+            continue
+        end
+        if target == 1
+            return true
+        end
+        fraction = target
+        increment *= 2
+    end
+    copyto!(work.z, first_z)
+    copyto!(work.cache_u, first_u)
+    copyto!(work.cache_x, first_x)
+    work.cached = false
+    return false
 end
