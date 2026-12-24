@@ -9,7 +9,7 @@
 struct PhysicalSignal <: Domain end
 
 """
-    CustomDomain{name}
+    CustomDomain
 
 이름만 다른 일반 분야다. 위치량 e와 흐름량 q의 뜻은 식을 적는 사람이 정한다 (예: 화학 퍼텐셜과 몰 유량).
 이름이 다른 분야는 서로 이을 수 없다.
@@ -115,7 +115,7 @@ end
 
 function start_values(entries, label)
     return map(entries) do (name, value)
-        if !(value isa Real && isfinite(value))
+        if !isa(value, Real) || !isfinite(value)
             throw(ArgumentError("$label $name must have a finite start value"))
         end
         Float64(value)
@@ -202,7 +202,7 @@ end
 # `왼쪽 == 오른쪽`을 왼쪽 − 오른쪽으로 바꾼다.
 function equation_step!(builder, text)
     node = read_expression(string(text))
-    if !(node isa Expr && node.head === :call && node.args[1] === :(==) && length(node.args) == 3)
+    if !isa(node, Expr) || node.head !== :call || node.args[1] !== :(==) || length(node.args) != 3
         throw(ArgumentError("equation $(repr(text)) must look like \"left == right\""))
     end
     return add_step!(builder, :-, expression_step!(builder, node.args[2]), expression_step!(builder, node.args[3]))

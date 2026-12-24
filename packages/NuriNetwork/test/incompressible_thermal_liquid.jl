@@ -2,6 +2,7 @@
 # thermal_liquid_pipe.jl의 pipe_jacobian_mismatch_count를 쓴다.
 
 import NuriNetwork: fixed_density_rates, IncompressiblePipeTL, IncompressibleMechanicalConverterTL
+import NuriNetwork: tl_density, tl_internal_energy
 
 @testset "압축성을 끈 열액체 관과 변환기" begin
     fluid = DEFAULT_THERMAL_LIQUID

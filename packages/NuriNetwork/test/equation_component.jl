@@ -147,6 +147,15 @@ import NuriNetwork: EquationComponent, LocalView, NetworkPoint, evaluate!, compo
         @test contains(message(; equations=["p.v == lookup(g, g, i)"], parameters=Dict("g" => [1.0, 1.0])), "increasing")
     end
 
+    @testset "9. 지수가 1보다 작은 거듭제곱의 기울기는 밑이 0일 때도 유한하다" begin
+        value, slope, _ = NuriNetwork.apply_binary(:^, 0.0, 0.7)
+        @test value == 0 && isfinite(slope) && slope > 0
+        value, slope = NuriNetwork.apply_unary(:sqrt, 0.0)
+        @test value == 0 && isfinite(slope) && slope > 0
+        value, slope, _ = NuriNetwork.apply_binary(:^, 4.0, 0.5)
+        @test (value, slope) == (2.0, 0.25)
+    end
+
     @testset "8. 케이스 파일의 글로 같은 부품을 만든다" begin
         params = Dict{String, Any}("name" => "net", "type" => "physical_network", "component" => [
             Dict{String, Any}("name" => "C1", "type" => "equation_component", "nodes" => ["a", "ground"],

@@ -136,7 +136,7 @@ function domain_group(domains::Vector{String})
         return "driveline"
     end
     domain = domains[something(position, 1)]
-    renamed = Dict("moist_air_source" => "moist_air", "translational_position" => "translational", "rotational_angle" => "rotational")
+    renamed = Dict("physical_signal" => "signal_other", "moist_air_source" => "moist_air", "translational_position" => "translational", "rotational_angle" => "rotational")
     return get(renamed, domain, domain)
 end
 

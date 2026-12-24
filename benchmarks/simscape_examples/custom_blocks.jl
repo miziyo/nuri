@@ -19,7 +19,8 @@ function place_custom_blocks!(builder, groups, placed, used_blocks)
         block = netlist.blocks[path]
         component = get(block.parameters, "#ssc", "")
         custom = is_custom_block(block)
-        if !(custom || occursin(INLINE_LIBRARY, component)) || (!isempty(used_blocks) && path ∉ used_blocks)
+        inline = custom || occursin(INLINE_LIBRARY, component)
+        if !inline || (!isempty(used_blocks) && path ∉ used_blocks)
             continue
         end
         file = find_file(builder.library, component)
