@@ -23,6 +23,20 @@ step = "pipe.step"
     @test judge(params("max_pressure_drop" => 1.0), Dict("quantities" => [record("name" => "drag", "value" => 1.0)])) === nothing # 외부 유동
 end
 
+@testset "난류로 푼 흐름의 근거" begin
+    params = TOML.parsefile(joinpath(REPOSITORY, "examples", "flow3d", "turbulent_pipe.toml"))
+    params["grid"]["cell_size"] = 0.0015
+    params["time"]["steady_tolerance"] = 0.05
+    delete!(params, "output")
+    result = NuriFlow3D.run_flow3d_internal(params; base_directory=REPOSITORY)
+    check = NuriOperations.turbulence_check(result)
+    @test check["status"] == "ok" && occursin("난류 모형을 켜고", check["text"])
+    result.simulation.turbulence.friction_velocity ./= 100 # 벽 옆 칸이 벽 법칙이 맞는 층보다 가늘 때
+    @test NuriOperations.turbulence_check(result)["status"] == "warning"
+    coarse, _ = NuriFlow3D.solve_coarser(result.simulation, 1.2, (end_time=1e-4, steady_tolerance=0.05), nothing)
+    @test NuriFlow3D.solves_turbulence(coarse) # 층류로 견주면 칸의 오차가 아니라 모형의 차이가 나온다.
+end
+
 @testset "관 속 흐름: 유체 표, 자동 설정, 풀이, 단면" begin
     mktempdir() do folder
         project = Project(folder)
