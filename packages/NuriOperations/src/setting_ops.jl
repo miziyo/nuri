@@ -122,8 +122,9 @@ function known_before_run(::Val{:solid3d_contact}, project::Project, params)
 end
 
 function known_before_run(::Val{:heat3d_steady}, project::Project, params)
-    if NuriHeat3D.is_heat_assembly(params) # 부품마다 다르므로 풀고 나서 보인다.
-        return Dict{String, NuriCore.SettingDecision}()
+    full_params = with_full_paths(project, params)
+    if NuriHeat3D.is_heat_assembly(full_params)
+        return Dict{String, NuriCore.SettingDecision}(decision.name => decision for decision in NuriHeat3D.heat_assembly_settings(full_params).decisions)
     end
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
