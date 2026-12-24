@@ -85,7 +85,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     elseif !haskey(analysis, "frequency_range") || length(analysis["frequency_range"]) != 2
         throw(ArgumentError("solid3d_harmonic needs [analysis] frequency_range = [f1, f2] in Hz"))
     end
-    reject_rotation(params)
+    reject_rotation(params, "a harmonic response")
     if has_temperature(params)
         throw(ArgumentError("solid3d_harmonic does not support [temperature] yet"))
     end

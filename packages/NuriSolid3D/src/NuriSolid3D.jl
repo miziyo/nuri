@@ -38,7 +38,7 @@ export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, Tou
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
 export YieldCurve, solve_plastic, largest_plastic_strain
-export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
+export ModalResult, RotatingModes, whirl_direction, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
 export SolidGoal, RegionAverageDisplacement, RegionStressPNorm, SolidGoalEvaluation, evaluate_solid_goal
@@ -80,6 +80,7 @@ include("cut_ties.jl")
 include("moving_contact.jl")
 include("bolt.jl")
 include("assembly.jl")
+include("rotating_modes.jl")
 include("modal.jl")
 include("harmonic.jl")
 include("heat_case.jl")

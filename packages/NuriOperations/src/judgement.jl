@@ -140,6 +140,11 @@ function result_checks(result::NuriSolid3D.ModalCaseResult)
         push!(found, record("name" => "supports", "status" => "warning",
                             "text" => "$(places) 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향$(is_assembly ? ", 접촉의 종류" : "")를 확인하십시오."))
     end
+    unstable = decided("result.unstable_modes")
+    if !isempty(unstable)
+        push!(found, record("name" => "stability", "status" => "warning",
+                            "text" => "이 빠르기로 돌면 진동이 저절로 커지는 모드가 $(only(unstable).value)개 있습니다. 도는 빠르기를 바꾸거나 축의 두 방향 강성을 같게 하십시오."))
+    end
     if is_assembly
         append!(found, joint_checks(result.decisions.decisions))
     end
@@ -191,6 +196,7 @@ const DEFAULT_FREQUENCY_MARGIN = 0.2
     judge_vibration(params, stored) -> JsonRecord
 
 고유 진동수가 부품을 흔드는 진동수 `criteria.avoid_frequency` (Hz)에서 충분히 떨어져 있는지 본다. 진동수의 오차만큼 가깝게 본다.
+도는 부품은 서 있는 사람이 보는 진동수 (`standing_frequency_k`)를 쓴다. 이 값이 1초에 도는 횟수와 같으면 임계 속도다.
 
 - `verdict`: `"ok"`, `"fail"`, `"unknown"` (흔드는 진동수가 없거나, 진동수를 확인하지 못했거나, 그 진동수보다 높은 모드를 구하지 않음).
 - `avoid_Hz`: 흔드는 진동수. `required`: 떨어져야 하는 비율 (기본 $(DEFAULT_FREQUENCY_MARGIN)). `nearest_mode`: 가장 가까운 모드의 번호. `distance`: 그 모드까지의 비율.
@@ -199,20 +205,23 @@ function judge_vibration(params, stored)
     criteria = get(params, "criteria", Dict())
     avoid_hz = get(criteria, "avoid_frequency", nothing)
     required = get(criteria, "frequency_margin", DEFAULT_FREQUENCY_MARGIN)
-    frequencies_hz = [entry["value"] for entry in stored["quantities"] if occursin(r"^frequency_\d+$", entry["name"])]
+    values_of(pattern) = [entry["value"] for entry in stored["quantities"] if occursin(pattern, entry["name"])]
+    solved_hz = values_of(r"^frequency_\d+$")
+    turns_hz = sum(values_of(r"^turns$"); init=0.0)
+    frequencies_hz = turns_hz == 0 ? solved_hz : values_of(r"^standing_frequency_\d+$")
     if avoid_hz === nothing || isempty(frequencies_hz)
         reason = isempty(frequencies_hz) ? "구한 진동수가 없습니다." : "부품을 흔드는 진동수를 적으면 판정합니다 (criteria.avoid_frequency)."
         return record("verdict" => "unknown", "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nothing, "distance" => nothing, "reasons" => [reason])
     end
     checks = get(stored, "checks", Any[])
     change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
-    distances = [max(abs(value_hz - avoid_hz) - change * value_hz, 0.0) / avoid_hz for value_hz in frequencies_hz]
+    distances = [max(abs(value_hz - avoid_hz) - change * max(value_hz, turns_hz), 0.0) / avoid_hz for value_hz in frequencies_hz]
     distance, nearest = findmin(distances)
     reasons = ["가장 가까운 고유 진동수는 $(nearest)번 $(round(frequencies_hz[nearest]; sigdigits=4)) Hz입니다. 흔드는 진동수 $(round(avoid_hz; sigdigits=4)) Hz에서 $(round(100 * distance; sigdigits=3))% 떨어져 있습니다 (진동수의 오차를 뺌)."]
     doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok"]
     append!(reasons, ["진동수를 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
-    # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다.
-    is_covered = maximum(frequencies_hz) >= avoid_hz * (1 + required)
+    # 구한 것보다 높은 모드가 흔드는 진동수 가까이에 있을 수 있다. 축이 휘는 모드는 서 있는 사람에게 도는 횟수만큼 낮게 보일 수 있다.
+    is_covered = maximum(solved_hz) - turns_hz >= avoid_hz * (1 + required)
     verdict = !isempty(doubts) ? "unknown" : distance < required ? "fail" : is_covered ? "ok" : "unknown"
     if verdict == "unknown" && isempty(doubts)
         push!(reasons, "구한 진동수가 모두 흔드는 진동수보다 낮습니다. 그 근처의 모드를 보려면 구할 진동수의 개수 (analysis.mode_count)를 늘려 다시 푸십시오.")
