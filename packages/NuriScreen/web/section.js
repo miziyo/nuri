@@ -58,11 +58,36 @@ export function cutVolume({ lower_m: lower, spacing_m: spacing, counts }, distan
   return { positions, values: found, triangles, edges };
 }
 
+// 표본의 격자. 조립품이면 부품마다 하나다.
+export const gridsOf = (volume) => volume.grids ?? [volume];
+
+// 부품을 모두 자른다. 부품의 값은 격자의 순서대로 이어져 있다. 맞닿은 부품의 값을 섞지 않으려고 하나씩 자른다.
+export function cutParts(volume, distances, values, axis, place, origin) {
+  let start = 0;
+  return joined(gridsOf(volume).map((grid) => {
+    const { counts } = grid, end = start + counts[0] * counts[1] * counts[2];
+    const cut = cutVolume(grid, distances.subarray(start, end), values.subarray(start, end), axis, place, origin);
+    start = end;
+    return cut;
+  }));
+}
+
+// 단면이나 선 여럿을 하나로 잇는다.
+function joined(pieces) {
+  let shift = 0;
+  const moved = pieces.map(({ positions, values = [], triangles = [], edges }) => {
+    const by = shift, move = (vertex) => vertex + by;
+    shift += positions.length / 3;
+    return { positions, values, triangles: triangles.map(move), edges: edges.map(move) };
+  });
+  const all = (name) => moved.flatMap((piece) => piece[name]);
+  return { positions: all('positions'), values: all('values'), triangles: all('triangles'), edges: all('edges') };
+}
+
 // 자른 면과 함께 그릴 형상의 선: 표면의 모서리와, 처음 단면 (volume.axis, volume.place_m)의 테두리. 둥근 관은 모서리가 양 끝에만 있어서 테두리가 있어야 모양이 보인다.
 export function outlineOf(arrays, volume, origin) {
-  const first = cutVolume(volume, arrays.wall_distance, arrays.wall_distance, volume.axis - 1, volume.place_m, origin);
-  const lines = [compactLines(arrays), compactLines(first)], shift = lines[0].positions.length / 3;
-  return { positions: [...lines[0].positions, ...lines[1].positions], edges: [...lines[0].edges, ...lines[1].edges.map((vertex) => vertex + shift)] };
+  const first = cutParts(volume, arrays.wall_distance, arrays.wall_distance, volume.axis - 1, volume.place_m, origin);
+  return joined([compactLines(arrays), compactLines(first)]);
 }
 
 // 선이 쓰는 꼭짓점만 남긴다: { positions, edges }.
