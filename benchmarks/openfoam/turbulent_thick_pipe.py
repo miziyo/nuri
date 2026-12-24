@@ -90,7 +90,8 @@ def main():
     size = float(sys.argv[5]) if len(sys.argv) > 5 else 0.125
     tools = pathlib.Path(__file__).parent
     subprocess.run(["bash", tools / "thick_pipe.sh", case, "1", "1", str(size)], check=True, env={**os.environ, "PREPARE_ONLY": "1"})
-    rings, along, sleeve = round(5 / size), round(40 / size), round(3 / size)
+    # thick_pipe.sh와 같은 반올림 (절반은 올림)
+    rings, along, sleeve = (int(length / size + 0.5) for length in (5, 40, 3))
     write_fluid(case, reynolds, prandtl, ratio, rings)
     write_settings(case)
     for command in (["blockMesh"], ["splitMeshRegions", "-cellZones", "-overwrite"], ["chtMultiRegionSimpleFoam"]):
