@@ -22,6 +22,10 @@ if ccall(:jl_generating_output, Cint, ()) == 1 && Base.JLOptions().use_pkgimages
             params["analysis"] = Dict{String, Any}("frequency_range" => [10.0, 1000.0], "damping_ratio" => 0.02)
             params["point"] = Any[Dict{String, Any}("position" => [0.05, 0.0, 0.0])]
             solid3d_harmonic_summary(run_solid3d_harmonic_case(NuriCore.Case("precompile", "solid3d_harmonic", params)))
+            # 불규칙한 진동도 같은 판으로 번역해 둔다.
+            delete!(params["analysis"], "frequency_range")
+            params["base"] = Dict{String, Any}("direction" => [0.0, 0.0, 1.0], "acceleration_spectrum" => [[20.0, 1.0], [1000.0, 1.0]])
+            solid3d_random_summary(run_solid3d_random_case(NuriCore.Case("precompile", "solid3d_random", params)))
             # 접촉 해석: 억지 끼운 고리 두 개
             params = Dict{String, Any}(
                 "geometry" => Dict{String, Any}("step" => joinpath(dirname(step), "press_fit.step")),

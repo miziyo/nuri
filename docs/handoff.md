@@ -383,7 +383,7 @@
 
 다음 작업 (이 순서를 추천한다):
 
-1. **무작위 진동.** 바닥 가속도나 힘의 세기 (PSD, 진동수마다)를 주고 변위와 응력의 1σ 값을 구한다. `vibration_at`이 진동수마다 복소 변위를 주므로, |응답|² × PSD를 진동수로 적분하면 된다. 공진 근처의 진동수 점은 `harmonic.jl`이 이미 촘촘히 놓는다. 기준: 자유도 하나의 식 (Miles 식), 막대의 모드 급수. 응력의 von Mises 1σ는 성분끼리의 상관을 넣어야 한다 (진동수마다의 최대 값을 제곱해 더하면 틀리다).
+1. **조립품의 불규칙한 진동.** 부품 하나는 작업 230에서 끝났다 (`solid3d_random`, `random_vibration.jl`). 조립품은 부품마다 응력을 재는 `assembly_vibration_stress.jl`과 이어야 한다.
 2. **접촉 자리의 요소만 자동으로 나누기.** 지금은 요소 크기가 부품 전체에서 고르다. 볼트 머리 둘레의 응력을 믿을 만하게 구하려면 필요하다.
 3. **마찰 없는 접촉에서 하중이 만든 응력의 효과.** 붙임과 마찰은 된다 (작업 199, 보고서 199). 마찰 없는 접촉은 압력이 면을 따라 도는 항 (면의 기울기와 곡률)을 더해야 한다.
 
@@ -457,7 +457,7 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 225 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 230 다음, 2026-12-24)
 
 먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`, `docs/reports/195-shaken-assemblies.md`, `docs/reports/198-assembly-stress-refinement.md`, `docs/reports/199-assembly-load-stress.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
@@ -473,16 +473,19 @@
 
 금속의 영구 변형도 화면에서 푼다 (작업 225, `web/yielding.js`, `judge_yielding`, 보고서 `reports/225-yielding-screen.md`). 탄성 응력으로 요소를 나눈 뒤, 마지막보다 2단계 성긴 격자부터 소성을 푼다. 두 격자의 변위와 영구 변형률이 5% 안으로 같으면 멈춘다 (`solve_plastic_levels`). 그래서 `solution`의 격자가 `linear_solution`의 것보다 성길 수 있다.
 
+부품 하나의 불규칙한 진동과 피로도 화면에서 푼다 (작업 230, 보고서 `reports/230-random-vibration.md`). 풀이는 `random_vibration.jl` (응답의 1σ), `random_cycles.jl` (Dirlik의 되풀이 분포), `random_stress_check.jl` (최대 자리와 요소 나누기)이고, 판정은 `NuriOperations`의 `random_shaking.jl`이다. 비교 기준은 `benchmarks/calculix/solid3d_random/`과 NAFEMS 시험 5R이다.
+
 다음 후보 (순서는 추천이다):
 
 1. 마찰 없는 접촉에서도 일정한 하중의 응력을 강성에 넣기. 압력이 면을 따라 도는 항이 필요하다. 시작할 곳: `with_load_stress`, `geometric_stiffness`.
 2. 떨어질 수 있는 접촉이 있는 조립품에서 최대 응력 근처의 요소를 저절로 나누기.
-3. 불규칙한 진동 (주파수마다의 세기로 적은 진동)의 응답과 피로.
+3. 조립품의 불규칙한 진동. 지금은 부품 하나만 된다. 시작할 곳: `random_response`를 `SolidAssembly`로 넓히기, `assembly_vibration_stress.jl`.
 4. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
 5. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
 
 주의:
 
+- 3D에 쓰는 배열의 목록은 `Pair{String, Any}[]`로 만든다. 값의 형을 `Vector{Float32}`로 정하면 삼각형의 번호까지 실수로 저장되어 부품이 보이지 않는다 (작업 230). 새 3D 결과의 화면 시험은 색이 칠해진 넓이를 잰다 (`random_check.js`의 `coloredShare`).
 - 부품이 여럿인 형상의 해석은 `web/analyses.js`의 `ASSEMBLY_ANALYSES`에 있다. 솔버의 이름이 같아도 (`solid3d_harmonic`) 조건 패널이 다르다.
 - 새 해석은 `web/analyses.js`의 `ANALYSES`에 한 줄과 조건 파일 하나를 더한다. 본보기는 `web/heat_conditions.js`와 `web/flow_conditions.js`다. 풀기 전에 아는 값은 `setting_ops.jl`의 `known_before_run`에, 3D 색은 `surface_field.jl`의 `write_result_view`, `panels/results.js`의 `FIELDS_OF`, `result_view.js`의 `FIELDS`에, 판정은 `judgement.jl`의 `result_checks`와 `judge`에 더한다.
 - 시간에 따라 변하는 값은 `이름_times` 배열에 시각마다의 값을 차례로 잇고 `write_surface(…; times_s=…)`에 시각을 준다. `이름` 배열은 끝 시각의 값이다. `result_probe`는 이 배열이 있으면 `history`를 준다.

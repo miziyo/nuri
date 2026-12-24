@@ -133,10 +133,10 @@ function into_shape(shape::Shape, point::Point3, step_m::Real)
 end
 
 # 최대 응력의 자리를 빼야 하면 `exclusion`에 더하고 참을 준다. 빼고 남는 곳이 없으면 빼지 않는다.
-function exclude_vibration_spot!(exclusion::StressExclusion, response::HarmonicResult, stress_pa, point, growth)
+function exclude_vibration_spot!(exclusion::StressExclusion, response, stress_pa, point, growth)
     trigger_m = exclusion.distance_m / 2
     is_corner = !exclusion.sharp_corners && near_sharp_corner(exclusion, point, trigger_m)
-    supports = response.modal.problem.supports
+    supports = solved_problem(response).supports
     numbers = [number for (number, support) in enumerate(supports)
                if growth > FIXED_EDGE_GROWTH && restrains_tangent(support) && face_distance(support.face.selector, point) <= trigger_m]
     if !is_corner && isempty(numbers)
@@ -146,7 +146,7 @@ function exclude_vibration_spot!(exclusion::StressExclusion, response::HarmonicR
     description = is_corner ? "둥글기가 없는 오목한 모서리" : "고정 면 (fixed $(join(numbers, ", ")))"
     wider = StressExclusion(exclusion.shape, exclusion.distance_m, [exclusion.faces; is_corner ? SurfaceSelector[] : faces], exclusion.sharp_corners || is_corner,
                             exclusion.spots, exclusion.corner_segments, exclusion.corner_points)
-    if largest_vibration_stress(response, wider)[1] <= 0
+    if !anything_left(wider, response)
         return false
     end
     exclusion.faces, exclusion.sharp_corners = wider.faces, wider.sharp_corners

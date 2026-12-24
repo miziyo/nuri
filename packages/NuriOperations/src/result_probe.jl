@@ -7,7 +7,9 @@ const SAME_DISTANCE_M = 1e-12
 const LARGEST_PROBE_COUNT = 200
 const PROBE_TYPES = Dict(text => type for (type, text) in ARRAY_TYPES)
 # 3D 표본에서 읽는 값. 나머지는 표면의 값이다.
-const INNER_FIELDS = ("speed", "pressure", "von_mises_inside", "combined_von_mises_inside", "displacement_inside", "temperature_inside", "plastic_strain_inside")
+const INNER_FIELDS = ("speed", "pressure", "von_mises_inside", "combined_von_mises_inside", "displacement_inside", "temperature_inside", "plastic_strain_inside",
+                      "peak_von_mises_inside", "rms_von_mises_inside", "rms_displacement_inside")
+const NONNEGATIVE_FIELDS = filter(name -> name ∉ ("pressure", "displacement_inside", "temperature_inside"), INNER_FIELDS)
 const OUTSIDE_TEXT = "형상의 바깥이고 표면에서 멀어서 값이 없습니다"
 
 function result_probe(project::Project, input)
@@ -44,7 +46,7 @@ end
 
 # 한 자리의 값: 표면에서 가장 가까운 점의 값과, 형상 안이면 3D 표본의 값.
 function probe_one(field, arrays, corners, reach_m, point)
-    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point, get(arrays, "von_mises", nothing))
+    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point, get(arrays, "von_mises", get(arrays, "peak_von_mises", nothing)))
     volume = field["volume"]
     inner = volume === nothing ? nothing : inner_cell(volume, arrays["wall_distance"], point)
     is_inside = inner !== nothing
@@ -77,7 +79,7 @@ end
 function read_value(described, stored, numbers, weights)
     value = blend(stored, numbers, weights) + something(get(described, "base", nothing), 0.0)
     # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도, 응력, 영구 변형률이 0보다 조금 작을 수 있다.
-    return described["name"] in ("speed", "von_mises_inside", "combined_von_mises_inside", "plastic_strain_inside") ? max(value, 0.0) : value
+    return described["name"] in NONNEGATIVE_FIELDS ? max(value, 0.0) : value
 end
 
 # 3D 표본에서 읽은 값 하나. 표본의 점마다 수가 셋이면 변위다.
