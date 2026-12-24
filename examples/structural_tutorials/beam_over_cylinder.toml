@@ -1,0 +1,85 @@
+# 크게 움직이는 접촉의 확인 (다른 툴의 예제가 아니다)
+# 200 × 20 × 4 mm 외팔보의 끝을 눌러 반지름 20 mm의 원기둥 위로 감는다. y = 0에서 대칭인 반쪽만 푼다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/beam_over_cylinder.toml
+[case]
+name = "beam_over_cylinder"
+solver = "solid3d_contact"
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[[part]]
+name = "beam"
+
+[[part.geometry.shapes]]
+type = "box"
+center = [0.1, 0.005, 0.002]
+size = [0.2, 0.01, 0.004]
+
+[part.mesh]
+element_size = 0.002
+
+[[part]]
+name = "cylinder"
+
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.1, 0.005, -0.025]
+axis = [0.0, 1.0, 0.0]
+radius = 0.02
+length = 0.01
+
+[[part.geometry.shapes]]
+type = "box"
+operation = "intersection"
+center = [0.1, 0.005, -0.01]
+size = [0.05, 0.02, 0.03]
+
+[part.mesh]
+element_size = 0.0025
+
+[[fixed]]
+part = "beam"
+face = "x_min"
+
+[[fixed]]
+part = "beam"
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+part = "cylinder"
+face = "z_min"
+
+[[fixed]]
+part = "cylinder"
+face = "y_min"
+components = ["y"]
+
+[[load]]
+part = "beam"
+face = "x_max"
+force = [0.0, 0.0, -1000.0]
+
+[[contact]]
+parts = ["beam", "cylinder"]
+type = "frictionless"
+
+[[point]]
+name = "tip"
+part = "beam"
+position = [0.2, 0.005, 0.002]
+
+[[point]]
+name = "over"
+part = "beam"
+position = [0.1, 0.005, 0.002]
+
+[[point]]
+name = "root"
+part = "beam"
+position = [0.02, 0.005, 0.004]
+
+[analysis]
+geometric_nonlinearity = "on"

@@ -1,0 +1,30 @@
+# 튜토리얼: FreeCAD Tutorial_KinematicAssembly. https://wiki.freecad.org/Tutorial_KinematicAssembly
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/slider_crank/slider.toml
+# 튜토리얼은 부품의 크기를 적지 않는다. 크기는 Nuri가 정했다.
+
+[model]
+name = "slider"
+
+# 원점은 핀의 축과 막대의 축이 만나는 곳이다.
+[[feature]]
+id = "shaft"
+type = "extrude"
+plane = "yz"
+offset = "-100 mm"
+distance = "92 mm"
+circle = { center = [0, 0], diameter = "12 mm" }
+
+[[feature]]
+id = "tab"
+type = "extrude"
+plane = "xy"
+direction = "both"
+distance = "8 mm"
+rectangle = { corner = ["-10 mm", "-6 mm"], size = ["18 mm", "12 mm"] }
+
+[[feature]]
+id = "pin"
+type = "extrude"
+face = "tab.end"
+distance = "12 mm"
+circle = { center = [0, 0], diameter = "8 mm" }

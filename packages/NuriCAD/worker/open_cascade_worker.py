@@ -59,6 +59,7 @@ SMALLEST_OVERLAP = 1e-9  # 이보다 작은 겹침 (작은 부품의 부피에 �
 TOUCHING_MM = 1e-6  # 이보다 가까운 두 조각은 닿은 것으로 본다
 SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
 VOLUME_ERROR = 1e-6  # 부피를 적분할 때의 허용 오차 (비율)
+AREA_ERROR = 1e-9  # 평평한 면의 넓이를 적분할 때의 허용 오차 (비율)
 MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
 
@@ -110,10 +111,23 @@ def solids_of(shape):
 
 
 def exact_volume(shape):
-    """사용자에게 알리는 부피. 곡면의 조각마다 오차를 보며 나눠서 적분한다."""
-    properties = GProp_GProps()
-    BRepGProp.VolumePropertiesGK_s(shape, properties, VOLUME_ERROR, False, True, False, False, False)
-    return properties.Mass()
+    """사용자에게 알리는 부피. 면마다 z=0 평면까지의 부피를 부호와 함께 더한다.
+
+    GK 적분은 면의 안쪽만 나누고 테두리는 나누지 않는다. 테두리에 긴 곡선이 있는 평평한 면에서 0.01%까지 틀린다.
+    그래서 평평한 면은 테두리도 나누는 넓이 적분으로 셈한다.
+    """
+    ground = gp_Pln(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0))
+    total = 0.0
+    for face in faces_of(shape):
+        properties = GProp_GProps()
+        normal = flat_normal(face)
+        if normal is None:
+            BRepGProp.VolumePropertiesGK_s(face, properties, ground, VOLUME_ERROR, False, True, False, False, False)
+            total += properties.Mass()
+        else:
+            BRepGProp.SurfaceProperties_s(face, properties, AREA_ERROR)
+            total += properties.Mass() * properties.CentreOfMass().Z() * normal[2]
+    return total
 
 
 def volume_of(shape):
@@ -202,6 +216,14 @@ class Frame:
         level = math.hypot(normal[0], normal[1])
         across = [-normal[1] / level, normal[0] / level, 0.0]
         return cls(across, cross(normal, across), normal, offset)
+
+    @classmethod
+    def through(cls, first, second, third):
+        """세 점을 지나는 평면. 원점은 first, 가로는 second 쪽, 세로는 third가 있는 쪽이다."""
+        side = [b - a for a, b in zip(first, second)]
+        normal = cross(side, [b - a for a, b in zip(first, third)])
+        across, normal = [[value / math.hypot(*way) for value in way] for way in (side, normal)]
+        return cls(across, cross(normal, across), normal, 0.0, origin=list(first))
 
     def point(self, pair, along=0.0):
         return gp_Pnt(*[start + pair[0] * a + pair[1] * b + along * c
@@ -509,7 +531,7 @@ def flat_place(name, current, tools, where):
 
 def plane(step, current, tools):
     """형상은 그대로 두고 기준 평면을 적어 둔다: 띄운 뒤에 축 둘레로 돌린다."""
-    frame = frame_of(step, current, tools, f"feature.{step['id']}")
+    frame = Frame.through(*step["points_mm"]) if "points_mm" in step else frame_of(step, current, tools, f"feature.{step['id']}")
     frame = frame.lifted(step["lift_mm"])
     if "axis" in step:
         frame = frame.turned(rotation(axis_line("xyz".index(step["axis"]), step["through_mm"]), step["angle_deg"]))

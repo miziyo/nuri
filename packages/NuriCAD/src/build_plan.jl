@@ -12,7 +12,7 @@
   면의 테두리를 밀면 이것들 대신 `outline`, `direction`, `distance_mm` (끝까지면 `through = true`), 비틀면 `twist_deg`와 `twist_at_mm`.
   만나는 데까지 밀면 `through = true`와 `until` (`"next"`나 면 이름). 윤곽을 띄우면 `widen_mm`, 테두리의 띠만 쓰면 `band_mm`이고, 둘 다 `sharp_corners`가 함께 있다.
 - `split`: `plane`과 `offset_mm` 또는 `face`, 남길 쪽 `keep`.
-- `plane`: `extrude`와 같은 자리, 띄우는 거리 `lift_mm`, 돌리면 `axis`, `through_mm`, `angle_deg`. 뒤의 작업이 `face`에 이 `id`를 쓴다.
+- `plane`: `extrude`와 같은 자리나 지나는 세 점 `points_mm`, 띄우는 거리 `lift_mm`, 돌리면 `axis`, `through_mm`, `angle_deg`. 뒤의 작업이 `face`에 이 `id`를 쓴다.
 - `loft`: `operation`, `sections` (스케치마다 `sketch`와 `edges` 또는 `circle`), `smooth`.
 - `sweep`: `operation`, `sketch`와 윤곽, `path` (`sketch`, `start_mm`, `edges`) 또는 `helix`.
 - `draft`: `faces`, `from`, `angle_deg`. `text`: `text`, `at_mm`, `size_mm`, `depth_mm`, `turn_deg`, `font`, `bold`.
@@ -430,10 +430,29 @@ function point3_mm(value, model::CadModel, where::AbstractString)
     return [length_mm(entry, model, where) for entry in value]
 end
 
+const STRAIGHT_LINE_SINE = 1e-6  # 세 점이 이보다 곧게 놓이면 한 직선으로 본다
+
+function plane_through_points(feature, model::CadModel)
+    where = place(feature, "points")
+    if haskey(feature, "plane") || haskey(feature, "face")
+        throw(ModelError("sketch_plane", "give exactly one of `plane`, `face` and `points`"; where=where))
+    end
+    points = feature["points"]
+    if !isa(points, AbstractVector) || length(points) != 3
+        throw(ModelError("bad_value", "a plane goes through three points [[x, y, z], [x, y, z], [x, y, z]]"; where=where))
+    end
+    places = [point3_mm(point, model, "$(where)[$(number)]") for (number, point) in enumerate(points)]
+    first_side, second_side = places[2] - places[1], places[3] - places[1]
+    if norm(cross(first_side, second_side)) <= STRAIGHT_LINE_SINE * norm(first_side) * norm(second_side)
+        throw(ModelError("bad_value", "the three points lie on one line, so they do not give one plane"; where=where))
+    end
+    return Dict{String, Any}("points_mm" => places)
+end
+
 function plan_feature(::Val{:plane}, feature, model::CadModel, is_first::Bool)
     # 띄우는 거리는 `plane`과 `face`에 모두 쓰므로 따로 읽는다.
     base = filter(entry -> first(entry) != "offset", feature)
-    step = add_sketch_plane!(Dict{String, Any}(), base, model, is_first)
+    step = haskey(feature, "points") ? plane_through_points(base, model) : add_sketch_plane!(Dict{String, Any}(), base, model, is_first)
     step["lift_mm"] = length_mm(get(feature, "offset", 0), model, place(feature, "offset"))
     if haskey(feature, "axis") != haskey(feature, "angle") || (haskey(feature, "through") && !haskey(feature, "axis"))
         throw(ModelError("missing_key", "`axis` and `angle` go together"; where=place(feature, haskey(feature, "axis") ? "angle" : "axis")))

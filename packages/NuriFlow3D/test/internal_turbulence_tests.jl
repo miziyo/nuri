@@ -21,6 +21,12 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
             @test NuriFlow3D.friction_velocity(law_speed, 1e-3, nu) ≈ friction rtol = 1e-7
         end
         @test NuriFlow3D.friction_velocity(0.0, 1e-3, nu) == 0
+        # 난류 에너지가 고른 흐름의 값 (u_τ²/0.3)이면 응력은 u_τ²이다. 난류가 더 세면 같은 속도에서 응력이 크다. 난류가 없으면 층류의 응력이다.
+        friction = 0.05
+        speed_there = friction * NuriFlow3D.wall_law(1e-3 * friction / nu)
+        @test all(NuriFlow3D.wall_scales(speed_there, 1e-3, friction^2 / 0.3, nu) .≈ (friction, friction^2))
+        @test NuriFlow3D.wall_scales(speed_there, 1e-3, 4 * friction^2 / 0.3, nu)[2] > 1.5 * friction^2
+        @test NuriFlow3D.wall_scales(speed_there, 1e-3, 0.0, nu) == (0.0, nu * speed_there / 1e-3)
         # Moody 선도의 매끈한 관
         @test NuriFlow3D.smooth_pipe_friction(1e5) ≈ 0.0180 rtol = 0.01
         @test NuriFlow3D.smooth_pipe_friction(1e6) ≈ 0.0116 rtol = 0.01
@@ -154,7 +160,6 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
     @testset "모서리 옆의 열저항" begin
         # 옆벽이 더 가까워도 벽 조각의 열저항은 그 조각에서 읽는 점까지의 거리 (1.5칸)로 정한다.
         solved, numbers = NuriFlow3D.solved_faces(simulation), NuriFlow3D.heat_cells(simulation)[1]
-        inward = (0.0, 1.0, 0.0)
         for depth in (0.4, 1.0, 3.0)
             # 옆벽 (z 방향)에서 `depth`칸, 가상의 벽 조각에서 1.5칸 떨어진 점을 읽는다.
             center = (0.02, -1.5 * h, -diameter / 2 + depth * h)
@@ -162,10 +167,8 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
             cells = [(findfirst(==(number), numbers), weight) for (number, weight) in weights]
             distance = sum(weight * (NuriFlow3D.cell_center(grid, cell)[2] - center[2]) for (cell, weight) in cells)
             @test distance ≈ 1.5 * h rtol = 1e-6
-            sample = center .+ 1.5 * h .* inward
-            sliding = NuriFlow3D.norm3(NuriFlow3D.sliding_speed(simulation, inward, sample))
-            energy = sum(weight * simulation.turbulence.k[cell] for (cell, weight) in cells)
-            velocity = max(NuriFlow3D.friction_velocity(sliding, 1.5 * h, nu), 0.09^0.25 * sqrt(energy))
+            # 속도의 크기는 흐름의 벽 법칙이 같은 자리에서 쓰는 값과 같다.
+            velocity, _ = NuriFlow3D.wall_scales(speed, 1.5 * h, NuriFlow3D.wall_energy(simulation, center), nu)
             @test film ≈ nu / 7 * NuriFlow3D.thermal_wall_law(1.5 * h * velocity / nu, 7.0) / velocity rtol = 1e-6
         end
     end
@@ -265,6 +268,26 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
                             params["time"]["mode"] = "transient"
                         end)
             params = case(1e5)
+            change!(params)
+            @test_throws ArgumentError run_flow3d(params)
+        end
+        # 섞임 길이는 고른 속도로 들어오는 ε을 정한다: ε = C_μ^(3/4) k^(3/2) / l
+        uniform["turbulence"] = table("intensity" => 0.1, "mixing_length" => 1e-3)
+        short = run_flow3d(uniform).simulation.turbulence
+        @test short.inlets[1][1][4] ≈ 0.09^0.75 * (1.5 * 0.1^2)^1.5 / 1e-3
+        # 대칭면 두 개 사이의 칸 하나로 2D 난류를 푼다.
+        shape = joinpath(@__DIR__, "..", "..", "..", "examples", "openfoam_tutorials", "shapes", "cavity.step")
+        cavity = table("fluid" => table("viscosity" => 1e-5), "geometry" => table("step" => shape),
+                       "wall" => [table("faces" => ["flow.side.top"], "velocity" => [1.0, 0.0, 0.0])],
+                       "symmetry" => table("faces" => ["flow.start", "flow.end"]), "grid" => table("cell_size" => 0.0025),
+                       "time" => table("end_time" => 0.05))
+        flat = run_flow3d(cavity).simulation
+        @test flat.turbulence !== nothing
+        @test maximum(abs, flat.u[:, :, :, 1]) > 0.1
+        @test maximum(cell -> abs(flat.u[cell, 3]), NuriFlow3D.interior_cells(flat.grid)) < 1e-9
+        for change! in (params -> params["report"] = table("forces" => [table("name" => "all")]),
+                        params -> params["grid"] = table("type" => "octree"), params -> params["symmetry"] = table("faces" => [1], "side" => 1))
+            params = deepcopy(cavity)
             change!(params)
             @test_throws ArgumentError run_flow3d(params)
         end

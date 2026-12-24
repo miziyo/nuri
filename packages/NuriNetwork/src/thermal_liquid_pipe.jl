@@ -4,7 +4,7 @@
     PipeTL(; length_m=5, area_m2=0.01, hydraulic_diameter_m=0.1128, added_length_m=1, roughness_m=15e-6,
         laminar_reynolds=2000, turbulent_reynolds=4000, shape_factor=64, laminar_nusselt=3.66,
         dynamic_compressibility=true, fluid_inertia=false, initial_pressure_Pa=101325, initial_temperature_K=293.15,
-        initial_mass_flow_kg_s=0)
+        initial_mass_flow_kg_s=0, nominal_pressure_Pa=101325, nominal_temperature_K=293.15)
 
 길이 L, 단면적 S, 수력 직경 D_h인 관이다. 포트 순서는 (A, A 에너지, B, B 에너지, 열 포트 H)다.
 상태는 관 안 액체의 압력 p_I와 온도 T_I다. ṁ_A, ṁ_B, Φ_A, Φ_B는 포트에서 관으로 들어가는 질량·에너지 유량,
@@ -19,7 +19,8 @@ Q_H는 H에서 들어오는 열유량이다. ρ, μ, u는 (T_I, p_I)의 표 값�
   Q_conv는 `pipe_wall_convection`이다.
 각 포트의 대류는 관 안 내부 에너지 u_I와 길이 척도 L/2를 쓴다 (`port_conductance`).
 검사: L, S, D_h, ε, Re_lam, f_s, Nu_lam > 0, L_add ≥ 0, Re_tur > Re_lam, 시작 압력과 온도 > 0, 망에서 p0 ≥ p_min.
-압축성 없는 모드는 아직 없다 (옵션 목록).
+압축성을 끄면 (`dynamic_compressibility=false`) `IncompressiblePipeTL`을 만든다. 이때 명목 압력과 온도로 밀도를
+정하고, 시작 압력은 쓰지 않는다. 유체 관성은 켤 수 없다.
 """
 struct PipeTL <: Component
     length_m::Float64
@@ -41,7 +42,7 @@ end
 function PipeTL(; length_m=5, area_m2=0.01, hydraulic_diameter_m=0.1128, added_length_m=1, roughness_m=15e-6,
         laminar_reynolds=2000, turbulent_reynolds=4000, shape_factor=64, laminar_nusselt=3.66,
         dynamic_compressibility=true, fluid_inertia=false, initial_pressure_Pa=101325, initial_temperature_K=293.15,
-        initial_mass_flow_kg_s=0)
+        initial_mass_flow_kg_s=0, nominal_pressure_Pa=101325, nominal_temperature_K=293.15)
     length_m = positive_liquid_parameter(length_m, :length_m)
     area_m2 = positive_liquid_parameter(area_m2, :area_m2)
     hydraulic_diameter_m = positive_liquid_parameter(hydraulic_diameter_m, :hydraulic_diameter_m)
@@ -58,18 +59,25 @@ function PipeTL(; length_m=5, area_m2=0.01, hydraulic_diameter_m=0.1128, added_l
     shape_factor = positive_liquid_parameter(shape_factor, :shape_factor)
     laminar_nusselt = positive_liquid_parameter(laminar_nusselt, :laminar_nusselt)
     dynamic_compressibility = liquid_flag(dynamic_compressibility, :dynamic_compressibility)
-    if !dynamic_compressibility
-        throw(ArgumentError("PipeTL without dynamic_compressibility is not available yet"))
-    end
     fluid_inertia = liquid_flag(fluid_inertia, :fluid_inertia)
+    if !dynamic_compressibility && fluid_inertia
+        throw(ArgumentError("PipeTL fluid_inertia requires dynamic_compressibility"))
+    end
+    nominal_pressure_Pa = positive_liquid_parameter(nominal_pressure_Pa, :nominal_pressure_Pa)
+    nominal_temperature_K = positive_liquid_parameter(nominal_temperature_K, :nominal_temperature_K)
     initial_pressure_Pa = positive_liquid_parameter(initial_pressure_Pa, :initial_pressure_Pa)
     initial_temperature_K = positive_liquid_parameter(initial_temperature_K, :initial_temperature_K)
     initial_mass_flow_kg_s = liquid_parameter(initial_mass_flow_kg_s, :initial_mass_flow_kg_s)
     # Haaland 식의 거칠기 항 (ε/(3.7 D_h))^1.11.
     roughness_term = (roughness_m / hydraulic_diameter_m / 3.7)^1.11
-    return PipeTL(length_m, area_m2, hydraulic_diameter_m, added_length_m, roughness_term, laminar_reynolds,
-        turbulent_reynolds, shape_factor, laminar_nusselt, fluid_inertia, initial_pressure_Pa, initial_temperature_K,
+    used_pressure_Pa = dynamic_compressibility ? initial_pressure_Pa : nominal_pressure_Pa
+    pipe = PipeTL(length_m, area_m2, hydraulic_diameter_m, added_length_m, roughness_term, laminar_reynolds,
+        turbulent_reynolds, shape_factor, laminar_nusselt, fluid_inertia, used_pressure_Pa, initial_temperature_K,
         initial_mass_flow_kg_s, DEFAULT_THERMAL_LIQUID)
+    if dynamic_compressibility
+        return pipe
+    end
+    return IncompressiblePipeTL(pipe, nominal_pressure_Pa, nominal_temperature_K, 0.0)
 end
 
 function with_domain_parameters(component::PipeTL, port_parameters)

@@ -76,6 +76,9 @@ const BONDED_TENSION_SHARE = 0.1
 볼트 부품의 변위는 볼트가 늘어난 것만 담는다. 조인 길이 (너트가 나사를 따라 간 길이)는 따로 알린다.
 
 `[analysis]`: `load_factors` (하중에 차례로 곱할 값, 기본 `[1.0]`. 예: `[1.0, 0.0]`은 하중을 주었다가 뺀다. 마찰의 미끄러짐이 이어진다),
+`geometric_nonlinearity` (`"auto"`, `"off"`, `"on"`): `"on"`은 큰 변형으로 풀고, 마찰 없는 접촉을 변형한 자리에서 다시 찾는다 (`solve_moving_contact`).
+이때 `search_distance`와 `gap_tolerance`는 마찰 없는 접촉에 쓰지 않는다. 마찰이나 볼트가 있으면 쓸 수 없다. `"auto"`는 작은 변형으로 먼저 풀고,
+회전이 $(SMALL_ROTATION_LIMIT_RAD) rad보다 크거나 미끄러진 길이가 요소보다 길면 큰 변형으로 다시 푼다,
 `find_contacts` (`true`, `false`, `"auto"`, 기본 `"auto"`: `[[contact]]`에 없는 부품 쌍도 맞닿아 있으면 붙인다),
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
 `[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
@@ -95,11 +98,8 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     tolerance = Float64(get(analysis, "displacement_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", default_contact_dofs(params))
     assembly = assembly_case!(log, params, max_dofs)
-    function solution_with(sizes_m)
-        parts, pairs, step_log = build_assembly(assembly, even_meshes(assembly, sizes_m))
-        bolts = bolt_sections!(step_log, assembly, parts, pairs)
-        return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
-    end
+    motion = MotionChoice(assembly, get(analysis, "geometric_nonlinearity", "auto"))
+    solution_with(sizes_m) = solve_assembly!(motion, assembly, even_meshes(assembly, sizes_m), load_factors_of(analysis))
 
     compared = ContactHistory[]
     function change_between(coarse, fine)
@@ -110,12 +110,13 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     history, step_log, change = solve_with_size_check(solution_with, change_between, total_dofs, assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
     append!(log.decisions, step_log.decisions)
     solution = last(history.steps)
-    record_contact_decisions!(log, solution, assembly.requests)
+    record_motion_choice!(log, motion, assembly)
+    record_contact_decisions!(log, solution, assembly.requests, motion.is_large)
     stresses = contact_part_stresses(last.(getfield.(compared, :steps))...)
     for (part, stress) in zip(solution.parts, stresses), spot in stress.exclusion.spots
         push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(stress.exclusion, spot)))
     end
-    record_motion_warnings!(log, history.steps)
+    record_motion_warnings!(log, history.steps, motion.is_large)
     record_bolt_decisions!(log, history)
     record_size_check!(log, part_sizes_text(solution.parts), "최대 변위가", change, tolerance, any(assembly.adjustable))
     output = get(params, "output", Dict{String, Any}())
@@ -188,12 +189,15 @@ even_meshes(assembly::AssemblyCase, sizes_m) =
     [solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo) for (part, size_m) in zip(assembly.parts, sizes_m)]
 
 # 부품마다의 격자로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
-# `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`).
-function build_assembly(assembly::AssemblyCase, meshes::Vector{<:SolidMesh}; uses_load=_ -> true)
+# `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`). `skips_frictionless`면 마찰 없는 접촉을 찾지 않는다 (큰 변형은 풀면서 찾는다).
+function build_assembly(assembly::AssemblyCase, meshes::Vector{<:SolidMesh}; uses_load=_ -> true, skips_frictionless=false)
     log = NuriCore.DecisionLog()
     parts = [solid_part!(log, part, mesh; uses_load=uses_load) for (part, mesh) in zip(assembly.parts, meshes)]
     pairs = ContactPair[]
     for request in assembly.requests
+        if skips_frictionless && request.kind == :frictionless
+            continue
+        end
         pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
                             search_distance_m=request.search_distance_m, overlap_distance_m=request.overlap_distance_m, gap_tolerance_m=request.gap_tolerance_m,
                             penalty_factor=request.penalty_factor, allow_empty=request.is_found)
@@ -206,6 +210,91 @@ end
 
 # 하중에 차례로 곱할 값.
 load_factors_of(analysis) = Float64.(get(analysis, "load_factors", [1.0]))
+
+# 작은 변형으로 풀지 큰 변형으로 풀지. `setting`은 케이스의 값, `reason`은 자동으로 정한 까닭이다.
+mutable struct MotionChoice
+    const setting::String
+    is_large::Bool
+    is_decided::Bool
+    reason::String
+end
+
+is_small_motion_only(assembly::AssemblyCase) = !isempty(assembly.bolts) || any(request -> request.kind == :friction, assembly.requests)
+
+function MotionChoice(assembly::AssemblyCase, setting)
+    if setting ∉ GEOMETRIC_NONLINEARITY_VALUES
+        throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(setting))"))
+    end
+    if is_small_motion_only(assembly)
+        if setting == "on"
+            throw(ArgumentError("geometric_nonlinearity = \"on\" does not support contacts of type \"friction\" or [[bolt]]"))
+        end
+        return MotionChoice(setting, false, true, "마찰이나 볼트가 있으면 작은 변형으로만 풂")
+    end
+    return MotionChoice(setting, setting == "on", setting != "auto", "")
+end
+
+# 조립품을 한 번 푼다: (`ContactHistory`, 판단 기록). 자동이면 처음 푼 작은 변형의 해에서 부품이 많이 돌거나 미끄러졌을 때 큰 변형으로 바꾼다.
+function solve_assembly!(motion::MotionChoice, assembly::AssemblyCase, meshes, load_factors)
+    function solve_large()
+        parts, pairs, log = build_assembly(assembly, meshes; skips_frictionless=true)
+        contacts = [moving_contact(parts, request.a, request.b; penalty_factor=something(request.penalty_factor, CONTACT_PENALTY_FACTORS[:frictionless]))
+                    for request in assembly.requests if request.kind == :frictionless]
+        return solve_moving_contact(parts, contacts; bonded=pairs, load_factors=load_factors), log
+    end
+    if motion.is_large
+        return solve_large()
+    end
+    parts, pairs, log = build_assembly(assembly, meshes)
+    bolts = bolt_sections!(log, assembly, parts, pairs)
+    history = solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors)
+    if motion.is_decided
+        return history, log
+    end
+    motion.is_decided = true
+    motion.reason = large_motion_text(history)
+    if isempty(motion.reason)
+        motion.reason = "작은 변형의 해에서 회전이 $(SMALL_ROTATION_LIMIT_RAD) rad보다 작고 미끄러진 길이가 요소보다 짧음"
+        return history, log
+    end
+    try
+        large = solve_large()
+        motion.is_large = true
+        return large
+    catch failure
+        if failure isa ErrorException
+            motion.reason *= ". 경고: 큰 변형의 풀이가 수렴하지 않아서 작은 변형의 해를 냄"
+            return history, log
+        end
+        rethrow()
+    end
+end
+
+# 작은 변형의 해를 믿을 수 없는 까닭. 없으면 빈 문자열. 부품이 접촉에서 빠져나간 해는 큰 변형으로도 풀 수 없으므로 보지 않는다.
+function large_motion_text(history::ContactHistory)
+    if any(solution -> any(>(LOOSE_PART_RATIO), solution.spring_force_ratio), history.steps)
+        return ""
+    end
+    for solution in history.steps
+        rotation_rad, number = findmax(part_solution -> linear_kinematics_extremes(part_solution)[1], solution.solutions)
+        if rotation_rad > SMALL_ROTATION_LIMIT_RAD
+            return "작은 변형의 해에서 부품 $(solution.parts[number].name)이(가) $(round(rad2deg(rotation_rad); sigdigits=2))° 돌아감"
+        end
+        for summary in solution.contacts
+            if has_long_slip(summary, solution)
+                return "작은 변형의 해에서 $(contact_text(summary.pair, solution.parts))이(가) 요소보다 길게 미끄러짐 ($(round(slid_length(summary, solution); sigdigits=2)) m)"
+            end
+        end
+    end
+    return ""
+end
+
+function record_motion_choice!(log, motion::MotionChoice, assembly::AssemblyCase)
+    if motion.setting != "auto"
+        return push!(log, NuriCore.SettingDecision("analysis.geometric_nonlinearity", motion.setting, :user, "케이스에 적은 값"))
+    end
+    return push!(log, NuriCore.SettingDecision("analysis.geometric_nonlinearity", motion.is_large ? "on" : "off", :auto, motion.reason))
+end
 
 function bolt_requests(params, names)
     requests = BoltRequest[]
@@ -365,9 +454,36 @@ end
 const FOUND_PAIR_TEXT = "두 부품이 맞닿아 있고 [[contact]]에 없어서 붙임. 떨어지거나 미끄러질 수 있으면 " *
                         "[[contact]]에 type = \"frictionless\"나 \"friction\"으로 적어야 함"
 
+# 미끄러진 길이가 요소보다 길면 처음에 마주 보던 점이 더는 마주 보지 않는다.
+function has_long_slip(summary::ContactSummary, solution::ContactSolution)
+    size_m(part) = smallest_element_size(solution.parts[part].problem.mesh)
+    return slid_length(summary, solution) > min(size_m(summary.pair.part_a), size_m(summary.pair.part_b))
+end
+
+# 서로 미는 점이 표면을 따라 어긋난 길이 가운데 가장 큰 것 (m).
+function slid_length(summary::ContactSummary, solution::ContactSolution)
+    pair = summary.pair
+    if pair.kind == :bonded
+        return 0.0
+    elseif pair.kind == :friction
+        return summary.max_slip_m
+    end
+    values_at(part, position) = element_displacement_matrix(solution.solutions[part].u, solution.parts[part].problem.element_dofs[position])
+    longest_m = 0.0
+    for (patch, pressures) in zip(pair.patches, summary.pressures_pa)
+        values_a, values_b = values_at(pair.part_a, patch.position_a), values_at(pair.part_b, patch.position_b)
+        for point in findall(>(0), pressures)
+            apart = sub3(weighted_sum(view(patch.values_a, :, point), values_a), weighted_sum(view(patch.values_b, :, point), values_b))
+            normal = patch.normals[point]
+            longest_m = max(longest_m, norm3(sub3(apart, scale3(normal, dot3(apart, normal)))))
+        end
+    end
+    return longest_m
+end
+
 contact_text(pair::ContactPair, parts) = "$(parts[pair.part_a].name) - $(parts[pair.part_b].name)"
 
-function record_contact_decisions!(log, solution::ContactSolution, requests)
+function record_contact_decisions!(log, solution::ContactSolution, requests, is_large::Bool=false)
     parts = solution.parts
     found = Set(minmax(request.a, request.b) for request in requests if request.is_found)
     for summary in solution.contacts
@@ -383,16 +499,16 @@ function record_contact_decisions!(log, solution::ContactSolution, requests)
             push!(log, NuriCore.SettingDecision(name, "bonded", :auto, text))
         elseif pair.kind != :bonded && summary.area_m2 == 0
             push!(log, NuriCore.SettingDecision(name, "open", :auto, "경고: 두 부품이 서로 밀지 않음. 하중 방향과 틈을 확인해야 함"))
-        elseif summary.max_slip_m > min(smallest_element_size(parts[pair.part_a].problem.mesh), smallest_element_size(parts[pair.part_b].problem.mesh))
+        elseif !is_large && has_long_slip(summary, solution)
             push!(log, NuriCore.SettingDecision(name, "long_slip", :auto,
-                "경고: 미끄러진 길이가 요소보다 김. 접촉 해석은 처음 자리에서 마주 보던 점끼리만 밀므로 결과가 틀릴 수 있음"; estimate=summary.max_slip_m))
+                "경고: 미끄러진 길이가 요소보다 김. 접촉 해석은 처음 자리에서 마주 보던 점끼리만 밀므로 결과가 틀릴 수 있음"; estimate=slid_length(summary, solution)))
         end
     end
     return log
 end
 
 # 하중 단계 가운데 하나라도 부품이 빠져나가거나 많이 돌면 알린다 (부품마다 한 번).
-function record_motion_warnings!(log, steps::Vector{ContactSolution})
+function record_motion_warnings!(log, steps::Vector{ContactSolution}, is_large::Bool=false)
     warned = Set{String}()
     for solution in steps, (part, part_solution, ratio) in zip(solution.parts, solution.solutions, solution.spring_force_ratio)
         if part.name in warned
@@ -404,11 +520,14 @@ function record_motion_warnings!(log, steps::Vector{ContactSolution})
             push!(warned, part.name)
             continue
         end
+        if is_large
+            continue
+        end
         rotation_rad, _ = linear_kinematics_extremes(part_solution)
         if rotation_rad > SMALL_ROTATION_LIMIT_RAD
             push!(warned, part.name)
             push!(log, NuriCore.SettingDecision("result.large_rotation", part.name, :auto,
-                "경고: 최대 회전 $(round(rad2deg(rotation_rad); sigdigits=2))°. 접촉 해석은 작은 변형만 다루므로 결과가 틀릴 수 있음"; estimate=rotation_rad))
+                "경고: 최대 회전 $(round(rad2deg(rotation_rad); sigdigits=2))°. 작은 변형으로 풀었으므로 결과가 틀릴 수 있음"; estimate=rotation_rad))
         end
     end
     return log

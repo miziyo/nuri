@@ -1,0 +1,40 @@
+# OpenFOAM 튜토리얼 pimpleFoam/laminar/planarPoiseuille: 멈춰 있던 점탄성 유체를 두 판 사이에서 갑자기 민다.
+# 속도가 정상 값을 지나쳤다가 되돌아오며 흔들린다. 정확한 식이 있다 (Waters, King 1970).
+# 아래 면은 벽이고 위 면은 두 판의 가운데 (대칭면)다. x로는 되풀이된다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/planar_poiseuille.toml   (약 1분)
+[case]
+name = "planar_poiseuille"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.1   # 용매
+
+[polymer]
+viscosity = 1.0
+relaxation_time = 5.0
+
+[driving]
+acceleration = [5.0, 0.0, 0.0]
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.125, 1.0, 0.0625]
+
+[boundary]
+x_min = "periodic"
+x_max = "periodic"
+y_min = "wall"
+y_max = "slip"
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.03125
+
+[time]
+mode = "transient"
+end_time = 25.0
+
+[[report.probes]]
+name = "center"
+point = [0.0625, 1.0, 0.03125]

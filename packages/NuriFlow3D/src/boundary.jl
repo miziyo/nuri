@@ -44,6 +44,13 @@ struct SlipBC <: BoundaryCondition end
 struct OutflowBC <: BoundaryCondition end
 
 """
+    PeriodicBC()
+
+되풀이되는 경계: 한 면으로 나간 유체가 마주 보는 면으로 들어온다. 마주 보는 두 면에 함께 준다. 상자 유동 (`FlowSimulation`)에서만 쓴다.
+"""
+struct PeriodicBC <: BoundaryCondition end
+
+"""
     LiquidInflowBC(speed, window_lower, window_upper)
 
 자유 수면 유동의 액체 유입. 경계 면 가운데 창 (두 모서리 `window_lower`, `window_upper`, m)으로 액체가
@@ -97,6 +104,34 @@ function closed_box_boundaries(; lid_axis::Integer=0, lid_velocity=(0.0, 0.0, 0.
     return DomainBoundaries(lower, Tuple(upper_list))
 end
 
+# 되풀이되는 축의 목록. 마주 보는 두 면이 모두 `PeriodicBC`여야 한다.
+function periodic_axes(boundaries::DomainBoundaries)
+    axes = Int[]
+    for axis in 1:3
+        sides = (boundaries.lower[axis] isa PeriodicBC, boundaries.upper[axis] isa PeriodicBC)
+        if sides[1] != sides[2]
+            throw(ArgumentError("a periodic boundary needs both sides of axis $(axis)"))
+        elseif sides[1]
+            push!(axes, axis)
+        end
+    end
+    return axes
+end
+
+"""
+    wrap_layers!(field, grid, axis) -> field
+
+되풀이되는 축의 양 끝 층 (번호 1과 N+2)에 반대쪽 안쪽 층 (N+1과 2)을 옮긴다. 면 값이면 N+2는 면 2와 같은 면이다.
+"""
+wrap_layers!(field, grid::StaggeredGrid, axis::Integer) = wrap_layers!(field, grid.dims, axis)
+
+function wrap_layers!(field, dims::NTuple{3, Int}, axis::Integer)
+    count = dims[axis]
+    selectdim(field, axis, 1) .= selectdim(field, axis, count + 1)
+    selectdim(field, axis, count + 2) .= selectdim(field, axis, 2)
+    return field
+end
+
 # 경계 면 번호 (속도 성분 a의 면 번호)와 안쪽 칸, 유령 칸 번호.
 boundary_face_index(grid::StaggeredGrid, axis::Integer, side::Symbol) = side == :lower ? 2 : grid.dims[axis] + 2
 ghost_cell_index(grid::StaggeredGrid, axis::Integer, side::Symbol) = side == :lower ? 1 : grid.dims[axis] + 2
@@ -128,6 +163,13 @@ function apply_velocity_bc!(u::AbstractArray{Float64, 4}, grid::StaggeredGrid, b
     correct_outflow_mass!(u, grid, boundaries)
     return u
 end
+
+# 되풀이되는 축은 두 면을 한 번에 옮기므로 아래 면에서만 한다.
+function apply_side!(u, grid::StaggeredGrid, condition::PeriodicBC, axis::Integer, side::Symbol, t::Real)
+    return side == :lower ? wrap_layers!(u, grid, axis) : u
+end
+
+apply_tangential_side!(u, grid::StaggeredGrid, condition::PeriodicBC, axis::Integer, side::Symbol, t::Real) = apply_side!(u, grid, condition, axis, side, t)
 
 function apply_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis::Integer, side::Symbol, t::Real)
     face_index = boundary_face_index(grid, axis, side)

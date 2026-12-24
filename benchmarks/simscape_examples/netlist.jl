@@ -91,6 +91,8 @@ function read_block_line!(blocks, path, line)
         push!(block.ports, found[1] => found[2])
     elseif (found = match(r"^  자료 (.*?): (data/.*?\.csv)", line)) !== nothing
         push!(block.tables, found[1] => found[2])
+    elseif (found = match(r"^  \(ssc 부품: ([\w.]+)\)", line)) !== nothing
+        block.parameters["#ssc"] = found[1]
     elseif (found = match(r"^  (\w+): (.*)$", line)) !== nothing
         block.parameters[found[1]] = found[2]
     end

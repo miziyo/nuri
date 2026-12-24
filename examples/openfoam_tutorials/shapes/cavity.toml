@@ -1,0 +1,11 @@
+# OpenFOAM 튜토리얼 pisoFoam/RAS/cavity의 유체 공간: 한 변 100 mm의 정사각형 (2D). 두께는 칸 하나의 크기에 맞춘다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/cavity.toml
+[model]
+name = "cavity"
+
+[[feature]]
+id = "flow"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, 0], size = ["100 mm", "100 mm"] }
+distance = "2.5 mm"

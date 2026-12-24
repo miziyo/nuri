@@ -89,8 +89,9 @@
 | 132 | 충돌 해석: 여러 부품의 붙임과 접촉, 벽 없는 충돌 (2026-12-23) | NuriCrash, NuriGeometry | 구리 막대 두 개의 정면 충돌: 막대마다 13.5 ~ 13.7 mm (비교 값 13.1). 잘라 붙인 막대 13.0 mm |
 | 133 | 유동: 칸이 굵을 때의 압력 강하 오차 줄이기 (2026-12-23) | NuriFlow3D | 관과 통, 지름에 칸 8개: icoFoam과 Re 100에서 −4.9 → −1.7 %, Re 300에서 −7.8 → −3.6 %. 칸 12개로 두 경우 모두 3 % 안 |
 | 134 | 충돌 해석: 점 용접과 그 파손 (2026-12-23) | NuriCrash | 용접점의 힘과 운동량 변화의 차이 1.1 % (C4). 모자 모양 단면: 용접 14개 38 kN, 전체 붙임 49 kN |
-| 137 | 유동: 관과 부품 안의 난류 (Realizable k-ε + 벽 법칙), 자동으로 켜고 끄기 (2026-12-24) | NuriFlow3D | 관 마찰 식과 +3~5 % (지름에 칸 16개), 비스듬한 관 +0.1 %. **관-통-관은 불합격** (압력 강하 −16 %, 정상에 닿지 못함, 한계 10 %, 보고서 137) |
+| 137 | 유동: 관과 부품 안의 난류 (Realizable k-ε + 벽 법칙), 자동으로 켜고 끄기 (2026-12-24) | NuriFlow3D | 관 마찰 식과 +3~5 % (지름에 칸 16개), 비스듬한 관 +0.1 %. 관-통-관은 −16 %로 불합격이었고, 137c에서 줄었다 |
 | 137b | 유동: 난류와 온도를 함께 풀기, 고체와 이은 난류 열전달 (2026-12-24) | NuriFlow3D, NuriCoupling3D | 곧은 관의 누셀 수가 Gnielinski 식과 +0.4~+6.8 % (Re 2만~100만, 공기와 물), 비스듬한 관 +9.1 %, +3.7 %. 데워지기 시작하는 관의 출구 온도는 OpenFOAM과 +2.7 %, +9.3 % (한계 10 %). 두꺼운 벽과 함께 푼 관은 OpenFOAM과 출구 온도 −3.8~+3.0 % |
+| 137c | 유동: 난류가 필요한 OpenFOAM 튜토리얼 첫 묶음. 대칭면, 전압력 유입, 벽 옆 난류 에너지의 새 식 (2026-12-24) | NuriFlow3D | OpenFOAM과의 차이: `pitzDaily` 속도 2.1 %, 다시 붙는 자리 −5 %, 압력 회복 +9.3 %. 난류 `cavity` 속도 4.3 %. `TJunction` 유량 +3~+6 %. **`squareBend`는 불합격** (압력 강하 −35 %, 한계 10 %). 관-통-관은 −16 %에서 −9.5 %로 줄어 한계 (10 %) 안이다. 정상 판정은 아직 불합격 (한곳이 조금 흔들림). 난류 열전달 13개는 새 식으로 다시 재서 모두 한계 (10 %) 안이고, 가장 큰 것은 비스듬한 관의 공기 +9.9 % |
 | 140 | 에이전트용 조작 목록과 CLI (2026-12-23) | NuriOperations (새 패키지) | 조작으로 푼 예제 네 개의 출력이 `nuri.jl run`과 같음. 예제의 키를 하나씩 틀리면 모두 잡음 |
 | 141 | MCP 서버와 에이전트 설정 파일 (2026-12-23) | NuriOperations | Claude Code, Codex, agy가 PC에서 저장소를 읽지 않고 구멍 뚫린 STEP 판의 최대 응력 324.69 MPa를 얻음. 서버는 약 4 s에 켜짐 |
 | 150 | CAD 만들기: 모델 파일, 돌출, 구멍, 둥글기, 모따기, 면 이름 (2026-12-23) | NuriCAD (새 패키지), NuriOperations | 부품 5개의 부피가 손 계산과 1e-15 안. 치수를 100번 바꾼 브래킷의 면 이름이 모두 맞는 자리에 있음 |
@@ -132,6 +133,8 @@
 | 195c | 압축성 유동 (충격파), 축에 매인 뜬 몸, OpenFOAM 튜토리얼 9개 더 (2026-12-24) | NuriFlow3D, NuriHeat3D, NuriOperations | 비스듬한 충격파 뒤의 압력 0.1 % 안 (정확한 식), `forwardStep` 압력 4.2 % (가는 OpenFOAM). `weirOverflow`는 맞지 않음 (둑 위의 물 +21 %) (`long_openfoam_tutorials.jl`) |
 | 195d | 자유 수면의 흔들리는 수조 (`[tank_motion]`)와 접촉각 (`contact_angle_deg`), OpenFOAM 튜토리얼 2개 더 (2026-12-24) | NuriFlow3D, NuriOperations | `sloshingTank2D` 5초까지 물의 중심이 OpenFOAM과 5.8 cm 안 (±1.8 m 움직임), `capillaryRise` 높이가 이론과 3.7 % 안 (`long_openfoam_tutorials.jl`) |
 | 195e | 도는 몸과 멈춘 몸 함께 풀기 (`[fixed_geometry]`), 도는 몸의 모멘트 (`body_torque`), OpenFOAM 혼합기 (2026-12-24) | NuriFlow3D, NuriOperations | `mixerVesselAMI2D` 평균 속도 9.8 % (`long_openfoam_tutorials.jl mixer`), 통 안에서 도는 구의 모멘트 −9 %, 칸 크기 0으로 늘이면 −1.6 % (`long_flow3d_moving.jl rotation`) |
+| 195f | 물, 공기, 고체가 맞닿은 상자의 열전달 (`[[zone]]`), 온도에 따라 밀도가 변하는 기체, 접촉 열저항 (2026-12-25) | NuriFlow3D, NuriOperations | `multiRegionHeater`의 구역 평균 온도가 100초까지 OpenFOAM과 0.15 K 안 (온도 차이 200 K, 같은 칸) (`long_openfoam_tutorials.jl heater`) |
+| 195g | 점탄성 유체 (`[polymer]`), 되풀이되는 경계 (`"periodic"`), 유체를 미는 힘 (`[driving]`) (2026-12-25) | NuriFlow3D, NuriOperations | `planarPoiseuille`의 속도가 정확한 식과 0.03 % 안 (OpenFOAM은 1.3 %) (`long_openfoam_tutorials.jl polymer`) |
 | 196 | 구조 해석 툴의 기본 예제 43개를 CalculiX와 비교, 원심력, 법선 고정, 토크, 모서리와 점의 하중, 온도 변화 (2026-12-24) | NuriSolid3D, NuriOperations | 케이스 32개 가운데 27개가 1.5% 안, 가장 큰 차이 4.6% (I 단면 보의 좌굴) |
 | 197 | 3D 열전도에 주위로 나가는 복사열 (`kind = "radiation"`), 열전도 기본 예제 4개 (2026-12-24) | NuriHeat3D, NuriOperations | NAFEMS T2의 끝 온도 927.004 K (목표 927.0, CalculiX 927.004), 만든 해에서 격자의 2차 |
 | 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |
@@ -220,7 +223,7 @@
 
 목표 (사용자): OpenFOAM의 기본 열유체 튜토리얼을 Nuri가 모두 푼다. 튜토리얼마다의 상태와 만들 순서는 [`openfoam-tutorials.md`](openfoam-tutorials.md)에 있다.
 
-- 지금: 19개 맞음 (혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종), 2개 맞지 않거나 풀지 않음, 20개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`.
+- 지금: 24개 맞음 (점탄성 유체의 관로, 물·공기·고체의 히터, 혼합기, 공동 3종, Bénard 대류, 댐 붕괴 2종, 규칙파 2종, 흔들리는 수조, 모세관, 뜬 몸, 플랜지, 변하는 점성, 다공질 네모, 충격파 4종, 난류 3종), 2개 맞지 않음, 15개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `195b-viscosity-and-porous.md`, `195c-waves-flange-shocks.md`, `195d-sloshing-and-capillary.md`, `195e-turning-and-fixed-bodies.md`, `195f-water-air-solid-heat.md`, `195g-viscoelastic-fluid.md`.
 - 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
 - 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
@@ -228,7 +231,9 @@
 - 떠 있는 몸의 축 (`[floating] pivot`). 예: `examples/openfoam_tutorials/floating_object.toml`.
 - 흔들리는 닫힌 수조 (`[tank_motion]`, `tank_motion.jl`)와 접촉각 (`[free_surface] contact_angle_deg`, `"wall"` 면만). 예: `examples/openfoam_tutorials/sloshing_tank.toml`, `capillary_rise.toml`.
 - 움직이는 몸과 멈춘 몸 (`[motion]`과 `[fixed_geometry]`, `body.jl`의 `FixedBody`), 도는 몸의 모멘트 (`body_torque.jl`). 균일 격자만 된다. 예: `examples/openfoam_tutorials/mixer_vessel.toml`.
-- **다음 작업:** (1) `multiRegionHeater`: 층류다. 물길, 공기길, 고체 세 개가 한 상자에 있다. 고체와 유체의 열전달을 상자 유동에 넣고, 온도에 따라 변하는 공기의 밀도 (300~500 K라서 Boussinesq 근사가 맞지 않는다)와 접촉 열저항 (두께 1 mm, 5e-4 W/(m K))이 필요하다. `hotRadiationRoom`은 k-ε와 P1 복사가 필요하므로 난류 스레드와 나눈다. 그다음은 점탄성 (`planarPoiseuille`). 난류 (1~3번)는 작업 196이 한다. (2) `weirOverflow`: 둑 위의 물이 21 % 깊다. 난류 모형 탓이 아님을 확인했다. 둑 모서리에서 떨어지는 흐름을 볼 것. (3) 점성이 크거나 열이 빨리 퍼지는 문제의 속도: 확산을 명시적으로 풀어 시간 단계가 h²/ν에 묶인다. 시간의 4분의 3은 압력 풀이다.
+- 물, 공기, 고체가 맞닿은 상자의 열전달 (`[[zone]]`, `zone_heat.jl`, `zone_heat_case.jl`): 층류, 상자로 된 구역, 온도에 따라 밀도가 변하는 기체, 접촉 열저항. 고체의 전도도 명시적으로 풀어서 구리처럼 열이 빨리 퍼지는 재료에 가는 칸을 쓰면 느리다. 예: `examples/openfoam_tutorials/multi_region_heater.toml`.
+- 점탄성 유체 (`[polymer]`, `box_viscoelastic.jl`), 되풀이되는 경계 (`"periodic"`), 유체를 미는 힘 (`[driving]`): 균일 격자의 상자 유동만 된다. 몸, 온도와 함께 풀지 않는다. 예: `examples/openfoam_tutorials/planar_poiseuille.toml`.
+- **다음 작업:** (1) 옆면이 미끄럼인 2D 관로의 층류 (`icoFoam/elbow`). `hotRadiationRoom`은 k-ε와 P1 복사가 필요하므로 난류 스레드와 나눈다. 난류 (1~3번)는 작업 196이 한다. (2) `weirOverflow`: 둑 위의 물이 21 % 깊다. 난류 모형 탓이 아님을 확인했다. 둑 모서리에서 떨어지는 흐름을 볼 것. (3) 점성이 크거나 열이 빨리 퍼지는 문제의 속도: 확산을 명시적으로 풀어 시간 단계가 h²/ν에 묶인다. 시간의 4분의 3은 압력 풀이다.
 - 주의: 균일 격자의 몸 (BDIM)은 시간 간격이 짧을수록 두꺼워진다. 점성이 큰 흐름에서 차이가 난다 (`offsetCylinder` 압력 강하: 간격을 8분의 1로 하면 226 → 243). 옥트리는 `wall_share`로 이 문제를 없앴다. 균일 격자에는 아직 없다.
 - 방법: `benchmarks/openfoam/tutorials.sh`에 튜토리얼을 더하고, 칸을 나눈 OpenFOAM 풀이를 기준으로 `long_openfoam_tutorials.jl`에 비교를 더한다. 풀어 보지 않은 것을 "맞음"으로 적지 않는다.
 - 주의: 자연 대류는 정상 해가 여러 개일 수 있다. 소용돌이 수를 먼저 맞추고 비교한다.
@@ -268,7 +273,8 @@
    - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
    - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 고체의 열전도도 난류에서 풀린다 (작업 137b, `turbulent_heat.jl`). 1D 회로와 이은 부품은 아직 층류로만 푼다. 이으려면 유량마다 ν_t와 벽 막의 두께도 바꿔야 한다 (`with_flow`는 섞임을 그대로 둔다). 막는 곳: `turbulence_obstacle`의 `circuit`.
-   - **난류의 남은 불합격:** 관이 넓은 통으로 나오는 흐름 (Re 10만)의 압력 강하가 16 % 작다. 원인은 통 옆벽에 닿은 칸이다. 벽에 수직인 방향으로 네 배 가늘어야 흐름이 제자리에서 벽을 떠난다. 벽 옆 1차원 층의 식 세 가지는 0.216까지만 올라서 버렸다 (보고서 137의 "어느 칸이 중요한가"). 옥트리로 하면 칸이 약 200만 개다. 남은 후보는 벽에 맞춘 얇은 겹 격자다.
+   - **난류의 남은 불합격:** 180° 꺾인 관 (`squareBend`)의 압력 강하가 35 % 작다 (한계 10 %). 관-통-관은 압력 강하 −9.5 %로 한계 안이지만 정상 판정을 통과하지 못한다. 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. OpenFOAM도 칸에 따라 12 % 넘게 오르내린다. 남은 후보는 벽에 맞춘 얇은 겹 격자와 k-ω SST다 (보고서 137c).
+   - **난류가 필요한 튜토리얼의 다음 순서:** 긴 2D 관로 (`backwardFacingStep2D`, `turbulentFlatPlate`: 지금 기능으로 풀 수 있다) → 난류의 시간 변화 (`pimpleFoam/RAS/pitzDaily`) → 내부 유동의 부력 (`hotRoom` 3개, `buoyantCavity`, `circuitBoardCooling`) → 되풀이 경계 (`pipeCyclic`), 상자 유동의 난류 (`airFoil2D`). 표: `docs/openfoam-tutorials.md`.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:
@@ -319,6 +325,8 @@
 - 내부 유동의 정상 풀이는 중간 상태가 실제 시간의 흐름이 아니다 (`steady_acceleration.jl`). 과도 응답이 필요하면 `run_internal_transient!`을 쓰거나 `accelerate=false, cfl=0.5`로 부른다.
 - **OpenFOAM 기준값은 Ubuntu 24.04의 `openfoam` 1912 (apt)로 만든다** (`WM_PROJECT_DIR=/usr/share/openfoam`, `controlDict`에 `functions`를 쓰면 멈춘다). conda-forge의 2412는 simpleFoam, pisoFoam, interFoam의 점성 힘이 틀리다. 층류 관의 압력 기울기가 이론의 1.252배였고, Ubuntu 1912와 conda icoFoam은 1.004배다. 새 설치본은 먼저 층류 관으로 확인한다 (`turbulent_pipe_tank.py <폴더> 100 1 pipe`). 앞 작업의 기준값 가운데 구 Re 100 (1.1023 → 1.1003)과 물기둥 붕괴 (0.3 %)는 다시 풀어 판정이 그대로다 (보고서 137).
 - 내부 유동의 난류 (작업 137): 벽에 잘린 면의 열린 넓이 (`measure_cut_faces!`)와 유량을 넓이에 맞게 나누는 식 (`flux_shares`)이 정확도의 열쇠다. 이 식들이나 `mix_pockets!`, `wall_balance`를 고치면 `long_flow3d_turbulence.jl`의 비스듬한 관 16칸을 끝까지 푼다 (약 15분). 10칸에서 맞던 식이 16칸에서 발산한 적이 있다.
+- 난류의 OpenFOAM 기준값을 만들면 **난류가 살아 있는지 먼저 본다** (k의 크기, 관 마찰 식). `TJunction`의 처음 ε은 난류를 없애고, 칸이 가늘면 다시 살아나지 않는다. 관 마찰이 절반까지 줄어도 풀이는 조용히 끝난다 (작업 137c).
+- `advance_wall_energy!`를 고치면 `long_openfoam_turbulent.jl pitz cavity`와 `long_flow3d_turbulence.jl tank`를 돌린다. 흐름이 벽에서 떨어지는 문제가 이 식에 가장 민감하다.
 - 자유도 10만이 넘는 구조 해석을 넷 이상 같이 돌리지 않는다. 메모리 (하나에 약 3 GB)가 모자랄 수 있다.
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
@@ -328,7 +336,7 @@
 
 목표 (사용자): 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 푼다. 예제마다의 상태와 만들 순서는 [`structural-tutorials.md`](structural-tutorials.md)에 있다.
 
-- 지금: 51개 맞음, 3개 아직 풀지 않음, 10개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`.
+- 지금: 52개 맞음, 3개 아직 풀지 않음, 9개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`, `reports/197e-moving-contact.md`.
 - 복사열은 `NuriHeat3D/src/radiation.jl`이다. 뉴턴 방법으로 풀고, 쌍대 해는 푼 온도의 기울기를 쓴다. 유체와 이은 고체 (`SurfaceExchange`)의 복사는 아직 없다.
 - 면끼리 주고받는 복사는 `NuriHeat3D/src/cavity_radiation.jl`이다. 표면을 조각 (많아야 2000개)으로 나누고, 조각끼리 보는 비율을 재고, 되비친 열까지 푼다. 접선이 대칭이 아니라서 GMRES를 쓴다. 아직 안 되는 것: 공동과 함께 쓰는 목표 기준 세분화와 작은 특징 지우기, 흐르면서 데워지는 공기, 거울처럼 비추는 면.
 - 새 키: `[body] rotation_speed` (원심력), `components = ["normal"]`, `torque`, `edge`, `point`, `[temperature]`, `[[point]]`, `buckling_mode_count`, `[mesh] fictitious_weight`. 코드: `body_loads.jl`, `edge_quadrature.jl`, `point_values.jl`.
@@ -339,7 +347,9 @@
 - 재료가 다른 부품의 열전도는 `NuriHeat3D/src/heat_assembly.jl` (이음의 식)과 `heat_assembly_case.jl` (케이스)이다. 맞닿은 면은 `NuriGrid3D/src/touching_region.jl`이 찾는다. 아직 안 되는 것: 결과의 3D 그림, 관심 값 (`[goal]`), 작은 특징 지우기.
 - 열응력은 `NuriSolid3D/src/heat_case.jl`이다. NuriSolid3D는 NuriHeat3D를 모르고, 등록된 솔버를 `NuriCore.temperature_field`로 부른다. 그래서 스크립트에서 쓸 때는 `using NuriHeat3D`도 해야 한다.
 - 소성은 `NuriSolid3D/src/plasticity.jl` (재료), `plastic_solve.jl` (하중 단계, 평균 응력), `positive_quadrature.jl` (적분점)이다. 적분점마다의 이력은 저장한 변위 (`PlasticHistory`)를 다시 따라가서 얻는다. 아직 안 되는 것: 이동 경화, 접촉의 소성, 소성 변형률의 3D 그림. 속도가 CalculiX의 약 4분의 1이다. 시간의 대부분은 요소의 조립이다.
-- 다음: 크게 움직이는 접촉 (`constraint_contact_solid_solid`, `constraint_contact_shell_shell`) → 도는 상태의 진동 → 단면에 걸리는 힘. 시작할 곳: `NuriSolid3D/src`의 접촉 파일. 지금의 접촉은 처음 자리의 짝을 그대로 쓴다.
+- 크게 움직이는 접촉은 `NuriSolid3D/src/moving_contact.jl` (찾기, 식, 풀이)과 `cut_ties.jl` (잘린 요소를 이웃에 묶기)이다. 케이스에서는 `[analysis] geometric_nonlinearity`로 켠다. 자동이면 `contact_case.jl`의 `solve_assembly!`가 정한다. 아직 안 되는 것: 마찰, 볼트, 자기 자신과의 접촉, 조립품의 진동에서 쓰기.
+- 부품 하나의 큰 변형 (`solve_large_deformation`)은 아직 옛 접선 강성을 쓴다. `assemble_after_change`로 바꾸면 얇은 부품의 반복이 줄어들 것이다 (접촉 풀이에서 31번 → 14번). 아직 해 보지 않았다.
+- 다음: 도는 상태의 진동 (자이로 효과, CalculiX 5.3) → 단면에 걸리는 힘 (`constraint_section_print`) → 껍질과 보 요소. 시작할 곳: `NuriSolid3D/src/modal.jl`, `body_loads.jl` (회전).
 - 알려진 문제: `[goal]`이 없어도 작은 특징을 찾는다. 상자가 크고 칸이 작으면 찾는 점이 너무 많다는 오류로 멈춘다 (`sample grid would have ...`). `[defeaturing] mode = "off"`를 적으면 된다.
 - 화면 (NuriScreen)에는 복사열의 새 키가 아직 없다. 케이스 파일과 조작에서만 쓴다. 소성은 화면에서 푼다 (작업 225).
 
@@ -518,9 +528,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 227 다음, 2026-12-25)
+#### CAD 만들기 이어서 하기 (작업 229 다음, 2026-12-25)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/reports/222-draw-on-tilted-plane.md`, `docs/reports/223-last-missing-cad-features.md`, `docs/reports/226-solidworks-first-lessons.md`, `docs/reports/227-band-along-outline.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/reports/222-draw-on-tilted-plane.md`, `docs/reports/223-last-missing-cad-features.md`, `docs/reports/226-solidworks-first-lessons.md`, `docs/reports/227-band-along-outline.md`, `docs/reports/229-freecad-tutorials.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -530,12 +540,12 @@
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
 3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 볼트 머리 밑의 요소 나누기는 시험했다 (작업 191). 둥글기가 있으면 효과가 있지만 (541 MPa로 수렴), 접촉 전체를 다시 풀면 10분이 넘고, 볼트만 따로 풀면 자동 격자에서 15% 틀린다. 이어서 하려면 접촉 자리의 요소만 먼저 약 1.5 mm로 줄이고, 그 접촉 힘으로 볼트만 나눠 푼다. 둥글기가 없는 모서리는 나누어도 수렴하지 않는다. 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
-5. **남은 빈 기능.** `docs/cad-tutorials.md`의 "빠진 기능"은 모두 끝났다 (작업 199, 220, 222, 223, 227). 튜토리얼과 상관없이 남은 것의 순서: 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기, 식으로 정한 곡선을 `sketch`에도 넣기 (지금은 `lines`만), 안의 조립품의 치수를 쓰는 곳마다 다르게 하기.
-6. **아직 만들지 않은 튜토리얼 5개** (같은 문서). 모두 FreeCAD 위키에 있다. 위키가 자동 접속을 막는다. 이 확인 화면을 넘거나 거울 사이트로 돌아가지 않는다. 사람이 글과 그림을 저장해 주어야 한다. SolidWorks의 둘은 끝났다 (작업 226). 공식 도움말 (help.solidworks.com)은 Claude 앱의 브라우저로 읽을 수 있다. `tutor2`에서 찾은 빈 기능 (테두리의 띠)도 끝났다 (작업 227, `extrude`의 `band`).
+5. **남은 빈 기능.** `docs/cad-tutorials.md`의 "빠진 기능"은 모두 끝났다 (작업 199, 220, 222, 223, 227, 229). 튜토리얼과 상관없이 남은 것의 순서: 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기, 식으로 정한 곡선을 `sketch`에도 넣기 (지금은 `lines`만), 안의 조립품의 치수를 쓰는 곳마다 다르게 하기.
+6. **튜토리얼 더 넓히기 (원할 때).** 고른 기본 튜토리얼은 모두 만들었다 (작업 229). 더 하려면 `docs/cad-tutorials.md`의 "기본에서 뺀 것"을 본다. FreeCAD의 글과 그림은 공식 문서 저장소 (`FreeCAD/FreeCAD-documentation`)에 있다. 위키의 확인 화면을 넘지 않아도 된다. SolidWorks의 공식 도움말 (help.solidworks.com)은 Claude 앱의 브라우저로 읽을 수 있다.
 
 주의:
 
-- 새 기능을 더하면 `benchmarks/bench_cad_tool_tutorials.jl` (약 2분 30초, 모델 94개와 조립품 5개)과 `benchmarks/bench_cad_tutorials.jl` (약 40초)을, 조립품을 고치면 `benchmarks/bench_cad_assembly.jl` (약 30초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
+- 새 기능을 더하면 `benchmarks/bench_cad_tool_tutorials.jl` (약 2분 30초, 부품 비교 101개와 조립품 6개)과 `benchmarks/bench_cad_tutorials.jl` (약 40초)을, 조립품을 고치면 `benchmarks/bench_cad_assembly.jl` (약 30초)을 돌린다. 도면의 정답과 질량을 비교한다. 모델의 치수는 도면에서 읽은 것이고, 도면의 그림과 글은 저장소에 넣지 않는다 (주소만 적는다).
 - 엔진이 넓이가 음수인 면을 만들고도 올바르다고 답할 때가 있다 (이은 입체의 껍질). `finish()`가 면마다 넓이를 보고 `invalid_shape`를 낸다.
 - 다시 만들면 면 번호가 바뀐다. 화면은 고른 면을 이름으로 다시 찾는다 (`app.js`의 `sameFaces`). 번호를 오래 들고 있지 않는다.
 - 브라우저 시험에서 면을 고르기 전에 새 형상이 화면에 나올 때까지 기다린다. `model.building`이 끝난 뒤에도 형상은 조금 늦게 온다.
@@ -557,10 +567,10 @@
 - 한 바퀴 돌린 회전에서는 엔진의 이력 (`Generated`)에 축에 수직인 평면이 빠진다. 선의 가운데 점이 놓인 면을 찾아 이름을 붙인다.
 - 되풀이와 거울은 앞 작업의 입체를 `tools`에서 꺼내 옮긴다. 새 작업이 살을 더하거나 파내면 `apply_tool`을 부른다. 그러면 되풀이할 수 있다.
 - 새 작업이나 키를 더할 때는 `FeatureKey`의 `kind`를 정한다. 화면은 `kind`로 칸을 만든다. 새 `kind`면 `web/panels/feature.js`의 `FIELDS`에 칸을 더하고, 키의 한국어 이름은 `KEY_TEXTS`에 적는다.
-- 기준 평면 (`plane`)의 좌표는 처음 평면의 가로와 세로를 함께 돌린 것이다. 비스듬한 면의 좌표 (`Frame`)와 식이 다르다. `model_read`의 `planes`가 처음 자리, 띄우는 거리, 축과 각을 주고, 화면 (`web/face_frame.js`의 `placeFrame`)이 엔진의 `Frame`과 같은 식으로 자리를 셈한다. 하나를 고치면 다른 하나도 고친다. 면에서 시작한 평면은 지금 형상에 그 면이 있어야 화면에 보인다.
+- 기준 평면 (`plane`)의 좌표는 처음 평면의 가로와 세로를 함께 돌린 것이다. 비스듬한 면의 좌표 (`Frame`)와 식이 다르다. `model_read`의 `planes`가 처음 자리, 띄우는 거리, 축과 각을 주고, 화면 (`web/face_frame.js`의 `placeFrame`)이 엔진의 `Frame`과 같은 식으로 자리를 셈한다. 하나를 고치면 다른 하나도 고친다. 세 점을 지나는 평면 (`points_mm`)은 `Frame.through`와 `pointsFrame`이 같은 식이다. 면에서 시작한 평면은 지금 형상에 그 면이 있어야 화면에 보인다.
 - 매끈한 곡선의 식은 두 곳에 있다: `smooth_curve.jl`과 `web/sketch_data.js`의 `smoothCurve`. OpenCASCADE의 `GeomAPI_Interpolate`와 같은 곡선이다. 하나를 고치면 다른 하나도 고친다.
 - OpenCASCADE는 축의 밑동을 빙 두른 오목한 둥글기의 경계를 STEP에 거꾸로 적는다. NuriGeometry의 `turned_faces`가 이웃한 면과 방향을 견주어 고친다.
-- OpenCASCADE의 기본 부피 함수 (`VolumeProperties`)는 비튼 곡면에서 3.5%, 매끈한 곡선에서 민 면에서 0.5% 틀릴 수 있다. 오차를 정해 주는 같은 이름의 함수도 틀린다. 워커의 `exact_volume`은 `VolumePropertiesGK` (조각마다 적분)를 쓴다. 알리는 부피와 겹친 부피는 이것으로 잰다. 빠른 `volume_of`는 "형상이 바뀌었는가"를 볼 때만 쓴다. 기준값을 만들 때도 `VolumePropertiesGK`를 쓴다.
+- OpenCASCADE의 기본 부피 함수 (`VolumeProperties`)는 비튼 곡면에서 3.5%, 매끈한 곡선에서 민 면에서 0.5% 틀릴 수 있다. 오차를 정해 주는 같은 이름의 함수도 틀린다. 워커의 `exact_volume`은 굽은 면에 `VolumePropertiesGK` (조각마다 적분)를 쓴다. 이 함수는 면의 테두리를 나누지 않아서, 테두리가 긴 곡선인 평평한 면에서 틀린다 (부품 전체로 0.01%). 그래서 평평한 면은 오차를 정한 `SurfaceProperties`의 넓이로 셈한다 (작업 229). 알리는 부피와 겹친 부피는 이것으로 잰다. 빠른 `volume_of`는 "형상이 바뀌었는가"를 볼 때만 쓴다. 기준값을 만들 때도 `VolumePropertiesGK`를 쓴다.
 - STEP을 다시 읽은 넓이나 부피가 1% 넘게 다르면, 더 촘촘하게 (대각선의 2e-5) 한 번 더 읽는다 (`READING_TOLERANCES`). 큰 판의 작은 둥글기는 처음 촘촘함으로 1%를 넘는다. 그래도 다르면 `step_check` 오류다.
 - 식으로 정한 곡선 (`formula_curve.jl`)은 Julia가 점을 고르고 워커가 매끈한 곡선으로 맞춘다. 식을 아는 것은 Julia뿐이다. 엔진을 바꿔도 점의 목록만 받으면 된다.
 - 윤곽을 띄우는 일은 워커의 `moved_wire` 하나가 한다 (`widen`, `band`, `inset`이 쓴다). 원은 직접 만든다. OpenCASCADE의 `BRepOffsetAPI_MakeOffset`은 반지름 1 mm 이하의 원을 안으로 띄우면 프로그램째 죽는다 (실측).
