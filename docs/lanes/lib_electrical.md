@@ -4,13 +4,23 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312v·312w PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312x PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 265/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (20개: SPICE NIGBT, FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
-  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, LDMOS 2, Environment Parameters).
-- 마지막 묶음 312w (docs/reports/312w-electrical-igbt-table.md, 312v와 같은 PR): N-Channel IGBT 표 방식
+- Electrical 267/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (18개: SPICE NIGBT, FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
+  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, Environment Parameters).
+- 마지막 묶음 312x (docs/reports/312x-electrical-ldmos.md): N-Channel, P-Channel LDMOS FET (`LDMOSFET`, ldmos.jl, 표면
+  전위 모델, PC 측정 3절). Simscape 14사례: 정적 i_D 3.1e-3, i_G 6.2e-3, 스위칭·역회복 4.3e-2. 드리프트 산화막 전하는 PC 식
+  (V_DS ≈ 0만)을 넘어 Simscape i_G 기록에서 찾았다 (두 끝 평균, 바디 기준 정공 반전). 열린 것: ln_charge0 드레인 전류 4e-5 A
+  (원인 모름), 스위칭 꺼짐 1.7 % (문턱 근처 채널 식). 배운 것: (1) 전하 상태의 내부 변수는 C_ox를 곱해 A 크기로 (nF에서
+  V/s면 Newton 문턱을 못 넘음). (2) 내부 마디에 전하가 거의 없을 수 있으면 기생 용량을 넉넉히 (1 pF는 특이, 10 pF).
+  (3) Simscape 기록 t = 0이 다른 시작값이면 첫 변화 전 시작 과도는 빼고 판정 (`LDMOS_START_S`).
+  (4) 게이트 전류 기록 ig/(dV/dt)로 용량 곡선을 읽으면 숨은 전하 식을 찾을 수 있다.
+- **다음 작업 312y**: SPICE NIGBT (Hefner, docs/problems/312s-pc-probe.md 4절, 기록 312s CSV sn_*).
+  미룬 것: IGBT 열 포트 형태 (기록 ig_heat는 `:vcesat_eg`라 V_th(T) 규칙을 알아야 비교 가능), IGBT `:vcesat_eg` V_th 규칙,
+  2차원 표 V_CE 밖 규칙, LDMOS 위 열린 두 가지 (PC에 더 측정을 요청할 수 있다).
+- 앞 묶음 312w (docs/reports/312w-electrical-igbt-table.md, 312v와 같은 PR): N-Channel IGBT 표 방식
   (`parameterization=:table`, `EEIGBTTable`: 2·3차원 i_C 표, TT), 전압에 따라 변하는 용량 (`EEIGBTCapacitors`: C_ies·C_res·C_oes
   표, C_GE·C_GC·C_CE 표, 비선형 C_GC). Simscape 7사례: 표 안 2e-12, 용량 5.6e-4. 다른 것: 2차원 표 V_CE 끝 너머 Simscape
   규칙 (3.86 V 간격으로 기울기가 바뀜, 못 찾음). 배운 것: (1) 생성자에서 맞춤을 하는 부품은 NuriDiagram 블록 목록이
@@ -29,11 +39,6 @@
   (`zero_reference=:half`가 예전 동작), 상세 vc는 ESR 강하 없음 (`EEMMCCapacitor`). Simscape 24사례 2.4e-5 이하.
   배운 것: 하프 PWM 음의 게이트는 전류 방향마다 s가 다르다 (i > 0: |G|). 상세 모델 커패시터와 ESR을 따로 두고 모듈을
   2개 이상 이으면 t=0에서 "inconsistent dependent states" → 커패시터와 ESR을 한 부품으로.
-- **다음 작업 312x**: N-Channel LDMOS FET, P-Channel LDMOS FET (식은 docs/problems/312s-pc-probe.md 3절 표면 전위, 기록
-  312s CSV ln_*, lp_*), 그다음 SPICE NIGBT (Hefner, 4절, 기록 sn_*). 이미 정한 것 (Simscape 기본 원칙): LDMOS 저항 온도
-  방향은 Simscape대로 (실제와 반대, 문서에 적기). 주의: 생성자 맞춤은 빠르게 (위 312w 배운 것 1).
-  미룬 것: IGBT 열 포트 형태 (기록 ig_heat는 `:vcesat_eg`라 V_th(T) 규칙을 알아야 비교 가능), IGBT `:vcesat_eg` V_th 규칙,
-  2차원 표 V_CE 밖 규칙 (둘 다 PC에 더 측정을 요청할 수 있다: 다른 Vce,sat2·EG에서 V_th, 다른 표 끝 V_CE에서 꺾이는 간격).
 - 앞 묶음 312s (docs/reports/312s-electrical-magnetic-core-datasheet-mmc.md):
   (1) Magnetic Core `parameterization=:magnetic_characteristics` (B_r, H_c, B_m, H_m → JA, 고리가 B_r·H_c를 정확히 지남)와
   `:bh_curve` (내려가는 가지 표 → JA, 최소 제곱). Simscape 맞춤 기준은 알 수 없어 Simscape와 같은 JA 값은 안 나온다 (보고서).
