@@ -1,0 +1,38 @@
+# 열로 휘는 두 겹의 띠: 강과 알루미늄이 다르게 늘어나 강 쪽으로 휜다. 온도는 examples/heat3d/two_layer_strip.toml이 푼다. 20 °C에서 응력이 없다.
+# CalculiX로 푼 끝의 처짐은 −2.4486 mm다 (benchmarks/calculix/solid3d_heated_strip).
+# 실행: julia --project=. bin/nuri.jl run examples/solid3d/two_layer_strip_heat.toml
+[case]
+name = "two_layer_strip_heat"
+solver = "solid3d_contact"
+
+[geometry]
+step = "examples/step/two_layer_strip.step"
+
+[material]
+name = "S355"
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+thermal_expansion = 12e-6
+
+[[part]]
+solid = "solid #386"
+[part.material]
+name = "6061-T6"
+youngs_modulus = 68.9e9
+poisson_ratio = 0.33
+thermal_expansion = 23.6e-6
+
+[temperature]
+heat_case = "examples/heat3d/two_layer_strip.toml"
+reference = 293.15
+
+[[fixed]]
+faces = [1]
+
+[[fixed]]
+faces = [7]
+
+[[point]]
+name = "tip"
+part = "solid #386"
+position = [0.1, 0.005, 0.004]
