@@ -162,5 +162,12 @@ max_pressure_drop = 1.0"""
         @test length(speeds) == count
         @test speeds[1] ≈ 1e-3 rtol = 0.06 # 시각 0에는 정상 층류다: 가운데는 평균의 두 배
         @test maximum(speeds) <= amount("max_speed") * 1.001
+        # 압력은 나가는 곳의 1 MPa를 빼고 저장한다. 시각마다의 값에도 다시 더해야 한다.
+        on_wall = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.02, 0.005, 0.0])])["points"][1]["values"]
+        for (values, name) in ((probed["points"][1]["values"], "pressure"), (on_wall, "wall_pressure"))
+            found = only(value for value in values if value["name"] == name)
+            @test length(found["history"]) == count && found["history"][end] ≈ found["value"]
+            @test all(pressure -> abs(pressure - 1.0e6) < 1, found["history"])
+        end
     end
 end
