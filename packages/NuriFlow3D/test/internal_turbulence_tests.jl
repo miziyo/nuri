@@ -104,6 +104,53 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         @test all(cell -> model.k[cell] > 0 && model.epsilon[cell] > 0, model.free_cells)
     end
 
+    @testset "온도의 벽 법칙 (Kader)" begin
+        for prandtl in (0.7, 7.0)
+            law(y_plus) = NuriFlow3D.thermal_wall_law(y_plus, prandtl)
+            @test law(0.5) ≈ 0.5 * prandtl rtol = 0.01
+            @test law(2000.0) - law(200.0) ≈ 2.12 * log(10) rtol = 0.01
+            @test issorted(law.(range(0.0, 1000.0; length=500)))
+        end
+        # Pr = 1이면 로그 층의 온도 차이는 u⁺와 비슷하다.
+        @test NuriFlow3D.thermal_wall_law(200.0, 1.0) ≈ NuriFlow3D.wall_law(200.0) rtol = 0.1
+    end
+
+    @testset "난류의 열전달 (Gnielinski)" begin
+        prandtl, specific_heat = 7.0, 4200.0
+        conductivity = nu * simulation.density * specific_heat / prandtl
+        solve(condition) = solve_internal_heat(simulation, [HeatBoundary("wall", [1], condition)]; conductivity=conductivity,
+                                               specific_heat=specific_heat, port_temperatures=[300.0, nothing])
+        hot = solve(FixedWallTemperature(310.0))
+        @test abs(hot.balance_W) < 1e-3 * hot.wall_heat_W[1]      # 유량의 균형 오차 (10⁻⁷쯤) × 300 K
+        # 관 끝의 1 D에서 누셀 수
+        area = pi * diameter^2 / 4
+        last_part = [sample for sample in hot.wall if sample.center[1] > 0.03]
+        heat = sum(sample.flux_W_m2 * sample.area_m2 for sample in last_part)
+        bulk = 300 + (hot.wall_heat_W[1] - heat / 2) / (simulation.density * specific_heat * speed * area)
+        nusselt = heat / (pi * diameter * 0.01) * diameter / conductivity / (310 - bulk)
+        share = NuriFlow3D.smooth_pipe_friction(reynolds) / 8
+        @test nusselt ≈ share * (reynolds - 1000) * prandtl / (1 + 12.7 * sqrt(share) * (cbrt(prandtl)^2 - 1)) rtol = 0.05
+
+        # 같은 열을 열유속으로 주면 벽 온도가 비슷하고, 바깥 대류가 아주 세면 벽 온도를 준 것과 같다.
+        flux = solve(WallHeatFlux(hot.wall_heat_W[1] / (pi * diameter * 0.04)))
+        @test flux.wall_heat_W[1] ≈ hot.wall_heat_W[1] rtol = 0.01
+        @test flux.wall_temperatures_K[1][1] ≈ 310 atol = 0.3
+        @test solve(WallConvection(1e9, 310.0)).wall_heat_W[1] ≈ hot.wall_heat_W[1] rtol = 1e-3
+        # 나가는 포트의 가장자리로 조금 되돌아오는 유체는 온도를 거의 바꾸지 않는다. 많이 되돌아오면 온도를 달라고 한다.
+        edge = argmin(face -> cuts.aperture[face, 1], simulation.openings[2].faces)
+        leaving = simulation.u[edge, 1]
+        simulation.u[edge, 1] = -0.1 * speed
+        @test solve(FixedWallTemperature(310.0)).port_temperatures_K[2] ≈ hot.port_temperatures_K[2] atol = 0.02
+        simulation.u[edge, 1] = -1e3 * speed
+        @test_throws ArgumentError solve(FixedWallTemperature(310.0))
+        simulation.u[edge, 1] = leaving
+        # 섞임이 없으면 (층류) 훨씬 적은 열이 간다.
+        still = simulation.turbulence
+        simulation.turbulence = nothing
+        @test solve(FixedWallTemperature(310.0)).wall_heat_W[1] < 0.5 * hot.wall_heat_W[1]
+        simulation.turbulence = still
+    end
+
     @testset "비스듬한 벽의 열린 넓이" begin
         # 관축 방향의 고른 흐름은 벽에 잘린 칸에서도 새지 않는다.
         slanted = boundary_faces(read_step(joinpath(dirname(TURBULENT_PIPE_STEP), "slanted_pipe.step"); tolerance_m=5e-6))
@@ -204,8 +251,25 @@ const TURBULENT_PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "st
         end
         # 켤 수 없는 흐름에서는 까닭을 적고 끈다.
         log = NuriFlow3D.NuriCore.DecisionLog()
-        obstacle = NuriFlow3D.turbulence_obstacle(; heat=true, transient=false, octree=false)
+        obstacle = NuriFlow3D.turbulence_obstacle(; circuit=true, transient=false, octree=false)
         @test !NuriFlow3D.turbulence_from_table(table(), 1e5, obstacle, log).model
-        @test occursin("온도", log.decisions[end].reason)
+        @test occursin("1D 회로", log.decisions[end].reason)
+
+        # 온도를 풀어도 난류 모형을 켜고, 벽 법칙을 쓰므로 온도 때문에 칸을 늘리지 않는다.
+        heated = case(1e5)
+        merge!(heated["fluid"], table("density" => 1000.0, "conductivity" => 0.6, "specific_heat" => 4200.0))
+        heated["port"][1]["temperature"] = 300.0
+        heated["heat"] = [table("name" => "wall", "faces" => [1], "kind" => "temperature", "temperature" => 310.0)]
+        result = run_flow3d(heated)
+        chosen = settings(result)
+        @test chosen["turbulence.model"] == "realizable_k_epsilon"
+        @test !("heat.wall.layer_cells" in keys(chosen))
+        @test Dict(result.report)["wall_heat_W"] > 0
+        delete!(heated["grid"], "cell_size")
+        plan(; options...) = NuriFlow3D.plan_internal_flow(heated; options...)
+        @test plan().cell_size ≈ diameter / NuriFlow3D.AUTO_CELLS_ACROSS_PORT rtol = 1e-3
+        # 층류로 풀 때는 얇은 층에 맞춘 가는 칸을 쓴다.
+        @test !plan(; adjustable_inflow=true).turbulence.model
+        @test plan(; adjustable_inflow=true).cell_size < diameter / 40
     end
 end

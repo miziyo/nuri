@@ -1,0 +1,44 @@
+# 137b 예제: 뜨거운 관을 지나는 빠른 물 (난류). 벽에서 받은 열과 출구 온도를 구한다.
+# 관 지름 10 mm, 길이 40 mm, 평균 속도 2 m/s, Re 2만, Pr 7. 레이놀즈 수가 2300보다 크므로 난류 모형이 저절로 켜진다.
+# Gnielinski 식의 누셀 수 (긴 관에서 발달한 값)는 147쯤이다. 관이 짧으면 이보다 크다.
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/straight_pipe.step
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/turbulent_heated_pipe.toml (약 1분)
+[case]
+name = "turbulent_heated_pipe"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6      # 물 (m²/s)
+density = 1000.0      # kg/m³
+conductivity = 0.6    # W/(m K)
+specific_heat = 4200.0  # J/(kg K)
+
+[geometry]
+step = "examples/step/straight_pipe.step"
+
+[[port]]
+name = "inlet"
+faces = [3]
+type = "inflow"
+velocity = 2.0        # 평균 속도 (m/s)
+temperature = 293.15  # 들어오는 물의 온도 (K)
+
+[[port]]
+name = "outlet"
+faces = [2]
+type = "outflow"
+
+[[heat]]
+name = "wall"
+faces = [1]
+kind = "temperature"
+temperature = 333.15  # 벽의 온도 (K)
+
+[grid]
+cell_size = 0.001     # 관 지름에 칸 10개 (m)
+
+[time]
+steady_tolerance = 1e-3
+
+[output]
+vtk = "turbulent_heated_pipe.vtk"

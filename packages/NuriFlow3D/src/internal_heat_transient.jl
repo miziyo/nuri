@@ -123,10 +123,10 @@ end
 """
     with_flow(mesh::HeatMesh, pattern::FlowPattern, flow_rate_m3_s) -> HeatMesh
 
-칸과 벽은 그대로 두고 면의 유량만 바꾼 목록.
+칸과 벽은 그대로 두고 면의 유량만 바꾼 목록. 난류의 섞임은 유량에 따라 바뀌므로 층류에서만 맞다.
 """
 function with_flow(mesh::HeatMesh, pattern::FlowPattern, flow_rate_m3_s::Real)
-    faces = [HeatFace(face.lower, face.upper, face.axis, face.position, face.area_m2, share * flow_rate_m3_s) for (face, share) in zip(mesh.faces, pattern.face_shares)]
+    faces = [HeatFace(face.lower, face.upper, face.axis, face.position, face.area_m2, share * flow_rate_m3_s, face.mixing_m2_s) for (face, share) in zip(mesh.faces, pattern.face_shares)]
     port_faces = [HeatPortFace(face.port, face.cell, face.position, share * flow_rate_m3_s) for (face, share) in zip(mesh.port_faces, pattern.port_shares)]
     return HeatMesh(mesh.centers, mesh.sizes, mesh.owners, faces, port_faces, mesh.patches, mesh.gradient_start, mesh.gradient_cells, mesh.gradient_weights)
 end
