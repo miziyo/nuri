@@ -1,4 +1,4 @@
-# 작업 189: 위·아래 스위치가 같은 순간에 바뀔 때 한쪽의 전환을 놓치지 않는지 검증한다.
+# 작업 190: 위·아래 스위치가 같은 순간에 바뀔 때 한쪽의 전환을 놓치지 않는지 검증한다.
 
 using NuriODE: BDF, NDF
 
@@ -54,7 +54,7 @@ function output_voltage_error(system, threshold_V, method, n_steps)
     return error
 end
 
-@testset "189 같은 순간에 바뀌는 스위치" begin
+@testset "190 같은 순간에 바뀌는 스위치" begin
     @testset "1. 문턱 감시 함수" begin
         guard = NuriNetwork.threshold_guard
         @test guard(0.5, false) == 0.5
