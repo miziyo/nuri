@@ -28,12 +28,12 @@ const PORT_LAYOUTS = Dict(
     "reluctance_force_actuator" => "N R S C", "translational_hydro_mechanical_converter" => "C A R",
     "translational_mechanical_converter_il" => "A C R", "translational_mechanical_converter_tl" => "A C H R",
     "translational_mechanical_converter_g" => "A C H R", "translational_mechanical_converter_2p" => "A C H R",
-    "translational_mechanical_converter_ma" => "A C H S R > >F", "thermal_resistor" => "+ H −",
+    "translational_mechanical_converter_ma" => "A C H S < R > >F", "thermal_resistor" => "+ H −",
     "external_force_source_pb" => "< R", "external_torque_source_ab" => "< R",
     "external_angular_velocity_source_ab" => "< R", "external_translational_velocity_source_pb" => "< R",
     "pipe_g" => "A H B", "pipe_tl" => "A H B", "pipe_2p" => "A H B", "pipe_ma" => "A H S B > >F",
     "constant_volume_chamber_g" => "A H D B C", "constant_volume_chamber_tl" => "A H D B C",
-    "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A C S > >F H B D",
+    "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A B C D > >F H S",
     "moisture_separator_ma" => "A > > B", "current_sensor" => "+ > −", "voltage_sensor" => "+ > −",
     "heat_flow_rate_sensor" => "A > B", "heat_flow_rate_source" => "B A", "temperature_source" => "B A",
     "wheel_and_axle_ab_pb" => "Br Rt Fr", "cam_and_follower_ab_pb" => "Br Bt Fr Ft", "rotational_friction_ab" => "B < F",
@@ -233,6 +233,9 @@ function component_parameters(netlist, block, type, warnings)
     return params
 end
 
+# Simscape의 번호 차례가 Nuri가 받는 이름의 차례와 다른 선택값.
+const NUMBERED_CHOICES = Dict("volumetric_flow_conditions" => ["actual", "standard"])
+
 squashed(text) = replace(lowercase(string(text)), r"[^a-z0-9]" => "")
 
 """
@@ -264,6 +267,7 @@ function fit_component(params)
                 continue
             end
             if value isa Real && !isa(value, Bool)
+                choices = get(NUMBERED_CHOICES, name, choices)
                 choice = value == -1 && "negative" in choices ? "negative" : get(choices, Int(value), nothing)
             else
                 choice = matching_choice(value, choices)

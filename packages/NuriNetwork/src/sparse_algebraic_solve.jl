@@ -235,7 +235,7 @@ function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, b
             return nothing
         end
         retry = failure isa NuriCore.ConvergenceError && x == block.initial && work.z != block.initial_algebraic
-        if !retry && failure isa ArgumentError && !block.linear && work.modes == work.cache_modes
+        if !retry && is_singular_failure(failure) && !block.linear && work.modes == work.cache_modes
             # 같은 모드에서 풀린 적이 있는 회로망이면 식의 구조가 아니라 시험 상태가 문제다. 적분기가 걸음을 줄이게 한다.
             throw(NuriCore.ConvergenceError(failure.msg))
         end
@@ -244,6 +244,10 @@ function solve_network!(work::Union{NetworkWorkspace, SparseNetworkWorkspace}, b
         return solve_network_once!(work, block, x, u, t)
     end
 end
+
+# 행렬이 특이해서 실패했는가. 지원하지 않는 종속 상태의 오류는 걸음을 줄여도 풀리지 않으므로 그대로 알린다.
+is_singular_failure(failure) =
+    failure isa ArgumentError && startswith(failure.msg, "singular network equations")
 
 const INPUT_FOLLOWING_SOLVES = 60
 
