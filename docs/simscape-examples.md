@@ -17,7 +17,7 @@
   조절 원천도 Simscape 라이브러리의 `.ssc` 식으로 옮긴다. 그래서 이 예제들은 Nuri의 식 부품과 풀이를 검증하고, Nuri의 센서와
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
 - 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
-  `docs/reports/229-sampled-blocks-and-relay.md`.
+  `docs/reports/235-sampled-blocks-and-relay.md`.
 
 | 상태 | 수 |
 |---|---|
