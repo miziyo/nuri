@@ -107,7 +107,7 @@ h = h_c + 4εσT³이고, 주위 온도는 들어오는 열이 같도록 정한�
 """
 function with_linear_radiation(problem::HeatProblem3D, space::Q1Space, temperature_K::AbstractVector, step_m::Real)
     function linear(condition)
-        if !(condition isa RadiationBC)
+        if !isa(condition, RadiationBC)
             return condition
         end
         function surface_K(x)
