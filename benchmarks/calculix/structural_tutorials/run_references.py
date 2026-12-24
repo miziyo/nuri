@@ -14,6 +14,7 @@ import gmsh
 import numpy as np
 
 from ccx_model import MM, CcxModel
+from frame_model import solve_frame
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHAPES = HERE.parents[2] / "examples" / "structural_tutorials" / "shapes"
@@ -784,6 +785,49 @@ def beam_over_cylinder(work, scale):
     return points(model, fields, tip=((200, 5, 2), ("ux", "uz")), over=((100, 5, 2), ("ux", "uz")), root=((20, 5, 4), ("xx",)))
 
 
+def crane(work, pinned, divisions):
+    """FreeCAD의 크레인: 점 20개, 지름 25 mm의 막대 54개. 점 7과 8 (1부터 셈)에 30 kN씩 준다."""
+    places = [(2 * k + dx, y, z) for k in range(7) for dx, y, z in ((0, 2, 0), (0, 0, 0), (1, 1, 2)) if k < 6 or z == 0]
+    lines = [(3 * k, 3 * k + 1) for k in range(7)]
+    for k in range(6):
+        corner = 3 * k
+        lines += [(corner, corner + 3), (corner + 1, corner + 4), (corner + 1, corner + 3)]
+        lines += [(corner + 2, other) for other in (corner, corner + 1, corner + 3, corner + 4)]
+    lines += [(3 * k + 2, 3 * k + 5) for k in range(5)]
+    load = (0, 0, -30e3)
+    moved = solve_frame(work, places, lines, 0.025, (200e9, 0.3), (0, 1, 18, 19), {6: load, 7: load}, pinned, divisions)
+    return {"points": {name: {"position": [float(c) for c in places[k]]} | dict(zip(("ux", "uy", "uz"), map(float, moved[k])))
+                       for name, k in (("loaded", 7), ("top", 8))}}
+
+
+@case
+def crane_truss(work, scale):
+    return crane(work, True, 1)
+
+
+@case
+def crane_frame(work, scale):
+    return crane(work, False, round(12 / scale))
+
+
+@case
+def slender_beams(work, scale):
+    """보 요소가 아니라 입체로 푼 외팔보. 끝 면의 가장자리가 움직인 거리에서 회전을 잰다."""
+    record = {}
+    for name, place, build in (("square_end", 0, lambda: [(2, occ.addRectangle(-1, -1, 0, 2, 2))]), ("round_end", 10, lambda: [(2, occ.addDisk(0, 0, 0, 1, 1))])):
+        gmsh.clear()
+        extruded_quads(0.5 * scale, build(), 100, round(100 / scale))
+        occ.synchronize()
+        model = CcxModel(100e9, 0.3)
+        model.fix(model.pick(on(Z, 0)), (1, 2, 3))
+        model.add_force(flat(Z, 100), (1.0, 0, 0))
+        model.add_torque(flat(Z, 100), (0, 0, 1e-3), (0, 0, 0.1))
+        fields = model.solve_static(work)
+        middle, right, left = (model.at(fields, (x * MM, 0, 0.1)) for x in (0, 0.999, -0.999))
+        record[name] = {"position": [0.0, place * MM, 0.1], "ux": middle["ux"], "ry": (left["uz"] - right["uz"]) / (1.998 * MM), "rz": (right["uy"] - left["uy"]) / (1.998 * MM)}
+    return {"points": record}
+
+
 # ---------------------------------------------------------------- 실행과 기록
 
 SECTION_KINDS = {"area": "area", "normal_force": "force", "shear_force": "force", "torsion": "moment", "bending": "moment"}
@@ -799,7 +843,7 @@ def numbers(record):
 def change(fine, coarse):
     """두 격자의 값이 다른 비율 가운데 가장 큰 것. 점마다 작은 성분은 그 예제의 같은 종류 (변위, 응력)의 가장 큰 값에 견준다."""
     fine, coarse = numbers(fine), numbers(coarse)
-    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "s"
+    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "r" if str(key[1]).startswith("r") else "s"
     largest = {}
     for key, value in fine.items():
         largest[kind(key)] = max(largest.get(kind(key), 0.0), abs(value))

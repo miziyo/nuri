@@ -16,6 +16,7 @@ using NuriOperations
 using NuriScreen
 using NuriSolid3D
 using NuriSystem
+using NuriThin3D
 
 # 면 목록을 볼 형상: STEP·STL 파일 또는 케이스 파일의 [geometry]
 function shape_from_file(path)
