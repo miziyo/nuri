@@ -133,6 +133,22 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test isfile(joinpath(directory, "shake_2.vtk"))
         @test occursin("Parts: 2", solid3d_harmonic_summary(response))
     end
+    # 붙이기만 한 조립품을 당기면서 흔든다. 당기는 응력은 어디서나 F / A = 12.5 MPa이고, 고정한 끝에서 굽힘 응력에 더해진다.
+    loads = Any[Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [0.0, 0.0, 10.0]),
+                Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [1e4, 0.0, 0.0], "steady" => true)]
+    pulled = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; load=loads, analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0])))
+    tip = only(part for part in pulled.parts if part.name == "tip")
+    mean_pa = NuriSolid3D.sample_combined_stress(tip.response, NuriSolid3D.vibration_sampler(tip.response), NuriSolid3D.vibration_at(tip.response, 10.0),
+                                                 (0.3, 0.02, 0.01), (0.0, 0.0, 0.0)).mean_pa
+    @test mean_pa ≈ 12.5e6 rtol = 0.01
+    @test pulled.has_steady_load && all(part -> part.check.combined !== nothing, pulled.parts)
+    # 흔들리는 하중만 있으면 합칠 응력이 없다.
+    plain = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; load=loads[1:1], analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0])))
+    @test !plain.has_steady_load && all(part -> part.check.combined === nothing, plain.parts)
+    @test plain.peak_displacement_m ≈ pulled.peak_displacement_m rtol = 1e-6
+    # STEP에 입체가 여럿이면 [[part]]가 없어도 조립품이다.
+    step(name) = Dict{String, Any}("geometry" => Dict{String, Any}("step" => joinpath(@__DIR__, "..", "..", "..", "examples", "step", name)))
+    @test NuriSolid3D.is_assembly_case(step("lap_joint.step")) && !NuriSolid3D.is_assembly_case(step("plate_hole.step"))
     @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; analysis=Dict{String, Any}("load_stress" => "on")))
     # 누르는 하중이 일정하지 않고 흔들리면 누르는 접촉이 없다.
     @test_throws ArgumentError run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; contact=friction, load=press,

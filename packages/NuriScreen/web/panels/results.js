@@ -17,9 +17,9 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
-const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
+const PART_TEXTS = { max_von_mises: '최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
   slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', bolt_shortening: '볼트를 조인 길이' };
-const PART_NAME = new RegExp(`^(.+)_(${Object.keys(PART_TEXTS).join('|')})$`);
+const PART_NAME = new RegExp(`^(.+?)_(${Object.keys(PART_TEXTS).join('|')})$`);
 const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s': ['L/min', LITER_PER_MINUTE] };
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
@@ -178,11 +178,18 @@ export function show(body, app) {
     const required = make('input', { type: 'number', step: 'any', min: 0, value: String(judgement.required), 'aria-label': '안전 기준', disabled: !result.is_current,
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
+      judgement.parts ? facts(judgement.parts.map((part) => [part.name, partVerdictText(part)])) : null,
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
       judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'})`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
       judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
+  }
+
+  // 흔들리는 조립품의 부품 하나: 판정과 항복, 피로의 여유.
+  function partVerdictText({ verdict, safety_factor: margin, fatigue_safety_factor: fatigue }) {
+    const margins = [['항복', margin], ['피로', fatigue]].filter(([, value]) => value !== null).map(([text, value]) => `${text} ${short(value, 3)}배`);
+    return [{ ok: '만족', fail: '약함', unknown: '판정 못 함' }[verdict], ...margins].join(', ');
   }
 
   // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다.

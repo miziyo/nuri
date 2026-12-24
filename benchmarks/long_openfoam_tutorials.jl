@@ -1,0 +1,106 @@
+# 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam]   (인수가 없으면 모두, 약 7분)
+# 기준은 튜토리얼의 칸을 3~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
+using NuriFlow3D
+using Printf
+using Test
+
+include("openfoam_tutorial_fixtures.jl")
+using .OpenFOAMTutorialFixtures: read_cells, solve_tutorial, velocity_difference, liquid_difference, liquid_front_x
+
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam"] : ARGS
+
+# 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
+away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
+
+function compare_cavity()
+    @testset "공동 (icoFoam cavity, cavityGrade, cavityClipped)" begin
+        # 한계 3 %: 가는 OpenFOAM 풀이와의 속도 차이
+        for (name, fine, coarse) in (("cavity", "cavity_x4", ("cavity", "cavity_graded")), ("cavity_clipped", "cavity_clipped_x4", ("cavity_clipped",)))
+            simulation = solve_tutorial(name).simulation
+            difference = velocity_difference(simulation, read_cells(fine); keep=away_from_lid_corners)
+            @printf("OPENFOAM %s fine=%.4f", name, difference)
+            for reference in coarse
+                @printf(" %s=%.4f", reference, velocity_difference(simulation, read_cells(reference); keep=away_from_lid_corners))
+            end
+            println()
+            @test difference <= 0.03
+        end
+    end
+end
+
+# 정상 해가 하나가 아니다: 처음 흔들림에 따라 소용돌이가 12개나 13개가 된다. OpenFOAM과 같은 12개가 되게 온도를 물결 모양으로 시작한다.
+function twelve_rolls(cells_per_metre)
+    grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / cells_per_metre, (9 * cells_per_metre, cells_per_metre, 2))
+    insulated = SideHeat(:gradient, 0.0)
+    start(x) = 301 - x[2] - 0.3 * sin(pi * x[2]) * cos(11 * pi * x[1] / 9)
+    heat = BoxHeat(grid; diffusivity=1e-3, expansion=1e-3, reference_temperature=300.0, gravity=(0.0, -9.81, 0.0), initial_temperature=start,
+                   lower=(insulated, SideHeat(:temperature, 301.0), insulated), upper=(insulated, SideHeat(:temperature, 300.0), insulated))
+    wall, mirror = VelocityBC((0.0, 0.0, 0.0)), SlipBC()
+    simulation = FlowSimulation(grid, DomainBoundaries((wall, wall, mirror), (wall, wall, mirror)); nu=1e-3,
+                                reference_velocity=buoyant_speed(heat, grid), heat=heat)
+    run_until_steady!(simulation; end_time=300.0, steady_tolerance=1e-5, check_every=50)
+    return simulation
+end
+
+roll_count(speeds) = 1 + count(speeds[1:end-1] .* speeds[2:end] .< 0)
+
+# 바닥의 평균 Nusselt 수: 벽과 칸 두 개를 지나는 2차식의 기울기 (Nuri의 `side_heat_flow`와 같은 식).
+function floor_nusselt(cells)
+    rows = sort(unique(cell.y for cell in cells))
+    first_row = [cell.T for cell in cells if cell.y == rows[1]]
+    second_row = [cell.T for cell in cells if cell.y == rows[2]]
+    return sum(8 * 301 .- 9 .* first_row .+ second_row) / (6 * rows[1]) / length(first_row)
+end
+
+function middle_speeds(cells)
+    middle = argmin(y -> abs(y - 0.5), unique(cell.y for cell in cells))
+    return last.(sort([(cell.x, cell.U_y) for cell in cells if cell.y == middle]))
+end
+
+function compare_benard()
+    @testset "Bénard 대류 (buoyantBoussinesqPimpleFoam BenardCells)" begin
+        fine, coarse = read_cells("benard_cells_x3"), read_cells("benard_cells")
+        fine_speeds, coarse_speeds = middle_speeds(fine), middle_speeds(coarse)
+        @printf("OPENFOAM benard reference Nu fine=%.4f coarse=%.4f v_max %.5f %.5f rolls %d %d\n", floor_nusselt(fine), floor_nusselt(coarse),
+                maximum(abs, fine_speeds), maximum(abs, coarse_speeds), roll_count(fine_speeds), roll_count(coarse_speeds))
+        for (cells, limit) in ((16, 0.05), (32, 0.02))
+            simulation = twelve_rolls(cells)
+            nusselt = side_heat_flow(simulation, 2, :lower) / (1e-3 * 9 * 2 / cells)
+            speeds = [velocity_at(simulation, (x, 0.5, 1 / cells))[2] for x in 0.01:0.02:9]
+            @printf("OPENFOAM benard cells=%d Nu=%.4f v_max=%.5f rolls=%d\n", cells, nusselt, maximum(abs, speeds), roll_count(speeds))
+            @test roll_count(speeds) == roll_count(fine_speeds)
+            @test nusselt ≈ floor_nusselt(fine) rtol = limit
+            @test maximum(abs, speeds) ≈ maximum(abs, fine_speeds) rtol = limit
+        end
+    end
+end
+
+function compare_dam()
+    @testset "댐 붕괴 (interFoam damBreak)" begin
+        # 한계: 물 자리의 차이 0.2초 8 %, 0.4초 20 %. 앞끝은 0.2초에 기준 격자의 두 칸 (4 mm) 안
+        for (time, limit) in (("0.2", 0.08), ("0.4", 0.20))
+            simulation = solve_tutorial("dam_break"; time=Dict{String, Any}("end_time" => parse(Float64, time))).simulation
+            fine, coarse = read_cells("dam_break_x3_$(time)"), read_cells("dam_break_$(time)")
+            difference = liquid_difference(simulation, fine)
+            @printf("OPENFOAM dam t=%s fine=%.4f coarse=%.4f front nuri=%.4f fine=%.4f coarse=%.4f\n", time, difference,
+                    liquid_difference(simulation, coarse), liquid_front_x(simulation), liquid_front_x(fine), liquid_front_x(coarse))
+            @test difference <= limit
+            if time == "0.2"
+                @test abs(liquid_front_x(simulation) - liquid_front_x(fine)) <= 4e-3
+            end
+        end
+    end
+end
+
+@testset "195. OpenFOAM 튜토리얼" begin
+    if "cavity" in SELECTED
+        compare_cavity()
+    end
+    if "benard" in SELECTED
+        compare_benard()
+    end
+    if "dam" in SELECTED
+        compare_dam()
+    end
+end

@@ -184,13 +184,13 @@ function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
              quantity("max_von_mises", stress_pa, "Pa"; location=stress_point, note=note),
              quantity("max_von_mises_frequency", stress_hz, "Hz"),
              quantity("response_change", result.response_change, ""; note="요소를 줄였을 때 응답이 바뀐 비율")]
-    if result.response.loaded_state !== nothing
+    if !isempty(result.parts)
+        append!(found, shaken_part_quantities(result))
+    elseif result.response.loaded_state !== nothing
         push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
               stress_quantity("steady_max_von_mises", result.response.loaded_state))
-        if result.stress_check !== nothing
-            highest = result.stress_check.combined.highest
-            push!(found, quantity("combined_max_von_mises", highest.stress.total_pa, "Pa"; location=highest.point, note="일정한 하중과 흔들림을 합친 응력"))
-        end
+        highest = result.stress_check.combined.highest
+        push!(found, quantity("combined_max_von_mises", highest.stress.total_pa, "Pa"; location=highest.point, note="일정한 하중과 흔들림을 합친 응력"))
     end
     append!(found, excluded_quantities(spots))
     first_hz, last_hz = extrema(result.response.frequencies_hz)
@@ -199,15 +199,45 @@ function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
     return found
 end
 
-# 판정하는 최대 응력, 자리, 진동수. 부품이 하나면 이론 응력이 무한대인 자리를 뺀 값이다.
+# 흔들리는 조립품: 부품마다의 최대 응력과 뺀 자리, 조인 뒤 맞닿은 면의 평균 압력.
+function shaken_part_quantities(result::NuriSolid3D.HarmonicCaseResult)
+    found = JsonRecord[]
+    combined = [(part.name, part.check.combined.highest) for part in result.parts if part.check.combined !== nothing]
+    if !isempty(combined)
+        states = NuriSolid3D.part_states(result.response)
+        highest = argmax(pair -> pair.stress.total_pa, last.(combined))
+        steady_m, steady_point = argmax(first, NuriSolid3D.max_displacement.(states))
+        push!(found, quantity("steady_max_displacement", steady_m, "m"; location=steady_point),
+              quantity("combined_max_von_mises", highest.stress.total_pa, "Pa"; location=highest.point, note="일정한 하중과 흔들림을 합친 응력"))
+    end
+    append!(found, [quantity("$(part.name)_max_von_mises", part.check.stress_pa, "Pa"; location=part.check.point) for part in result.parts])
+    append!(found, [quantity("$(name)_combined_max_von_mises", pair.stress.total_pa, "Pa"; location=pair.point) for (name, pair) in combined])
+    append!(found, excluded_quantities(part_spots(result.parts)))
+    state = result.response.loaded_state
+    if state !== nothing
+        for contact in state.contacts
+            if contact.pair.kind != :bonded
+                sides = [state.parts[contact.pair.part_a].name, state.parts[contact.pair.part_b].name]
+                push!(found, quantity("$(join(sides, "-"))_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="일정한 하중만 받을 때 밀고 있는 넓이의 평균", parts=sides))
+            end
+        end
+    end
+    return found
+end
+
+part_spots(parts) = [NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point) for part in parts for spot in part.check.exclusion.spots]
+
+# 판정하는 최대 응력, 자리, 진동수. 이론 응력이 무한대인 자리를 뺀 값이다. 부품이 여럿이면 가장 큰 부품의 값이다.
 function judged_vibration_stress(result::NuriSolid3D.HarmonicCaseResult)
-    check = result.stress_check
-    return check === nothing ? (result.peak_stress_pa, result.stress_point, result.stress_frequency_hz) : (check.stress_pa, check.point, check.frequency_hz)
+    check = result.stress_check === nothing ? argmax(check -> check.stress_pa, [part.check for part in result.parts]) : result.stress_check
+    return check.stress_pa, check.point, check.frequency_hz
 end
 
 # 최대 응력이 나는 자리에서 진동수마다의 응력 (Pa).
 function stresses_at_peak(result::NuriSolid3D.HarmonicCaseResult)
-    response, point = result.response, result.stress_check.point
+    # 부품이 여럿이면 응력이 가장 큰 부품에서 읽는다.
+    part = isempty(result.parts) ? nothing : argmax(part -> part.check.stress_pa, result.parts)
+    response, point = part === nothing ? (result.response, result.stress_check.point) : (part.response, part.check.point)
     sampler = NuriSolid3D.vibration_sampler(response)
     return map(response.frequencies_hz) do frequency_hz
         u = NuriSolid3D.vibration_at(response, frequency_hz)
@@ -218,10 +248,8 @@ end
 function result_series(result::NuriSolid3D.HarmonicCaseResult)
     frequencies_hz = result.response.frequencies_hz
     along = (along="frequency", along_unit="Hz", along_values=frequencies_hz)
-    found = [one_series("max_displacement", "m", result.response.displacement_amplitudes_m; along...)]
-    if result.stress_check !== nothing
-        push!(found, one_series("peak_point_von_mises", "Pa", stresses_at_peak(result); along...))
-    end
+    found = [one_series("max_displacement", "m", result.response.displacement_amplitudes_m; along...),
+             one_series("peak_point_von_mises", "Pa", stresses_at_peak(result); along...)]
     for point in result.points
         displacements_m = [NuriSolid3D.vector_amplitude(value...) for value in point.displacements_m]
         accelerations = [NuriSolid3D.acceleration_amplitude(result, frequency_hz, value)

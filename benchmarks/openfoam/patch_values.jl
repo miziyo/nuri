@@ -59,7 +59,8 @@ function read_patches(path)
     return [(name=m[1], faces=(parse(Int, m[3]) + 1):(parse(Int, m[3]) + parse(Int, m[2]))) for m in eachmatch(pattern, text)]
 end
 
-function main(case, viscosity, time_name=nothing)
+# 격자의 면과 칸: 면의 넓이 벡터와 중심, 칸 중심, 면의 주인 칸.
+function read_mesh(case)
     mesh = joinpath(case, "constant", "polyMesh")
     points = [numbers(Float64, line) for line in list_lines(joinpath(mesh, "points"))]
     faces = [numbers(Int, last(split(line, '('))) .+ 1 for line in list_lines(joinpath(mesh, "faces"))]
@@ -68,6 +69,11 @@ function main(case, viscosity, time_name=nothing)
     geometry = [face_geometry(points[face]) for face in faces]
     areas, centers = first.(geometry), last.(geometry)
     cells = cell_centers(areas, centers, owner, neighbour)
+    return (mesh=mesh, areas=areas, centers=centers, cells=cells, owner=owner)
+end
+
+function main(case, viscosity, time_name=nothing)
+    (; mesh, areas, centers, cells, owner) = read_mesh(case)
     folder = time_name === nothing ? latest_time_directory(case) : joinpath(case, time_name)
     pressure = only.(read_internal_field(joinpath(folder, "p")))
     velocity = read_internal_field(joinpath(folder, "U"))
@@ -92,4 +98,7 @@ function main(case, viscosity, time_name=nothing)
     end
 end
 
-main(ARGS[1], parse(Float64, ARGS[2]), get(ARGS, 3, nothing))
+# 다른 스크립트가 함수만 쓰려고 include할 때는 실행하지 않는다.
+if abspath(PROGRAM_FILE) == @__FILE__
+    main(ARGS[1], parse(Float64, ARGS[2]), get(ARGS, 3, nothing))
+end

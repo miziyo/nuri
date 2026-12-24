@@ -1,0 +1,35 @@
+# OpenFOAM 튜토리얼 heatTransfer/buoyantBoussinesqPimpleFoam/BenardCells: 아래를 1 K 데운 납작한 층 (2D).
+# Rayleigh 수 g β ΔT H³ / (ν α) = 9810. 층이 여러 개의 소용돌이로 나뉘어 돈다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/benard_cells.toml (약 1분)
+[case]
+name = "benard_cells"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-3        # m²/s
+density = 1.0           # kg/m³
+conductivity = 1e-3     # W/(m K). 열확산율이 1e-3 m²/s가 되게 정했다 (Pr = 1)
+specific_heat = 1.0     # J/(kg K)
+expansion = 1e-3        # 부피 팽창률 (1/K)
+
+[temperature]
+initial = 300.0
+reference = 300.0
+gravity = [0.0, -9.81, 0.0]
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [9.0, 1.0, 0.125]
+
+[boundary]
+y_min = {type = "wall", temperature = 301.0}
+y_max = {type = "wall", temperature = 300.0}
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.0625
+
+[time]
+mode = "transient"
+end_time = 1000.0
