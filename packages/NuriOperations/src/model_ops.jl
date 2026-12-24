@@ -399,8 +399,8 @@ end
 # 돌출하거나 돌릴 수 있는 닫힌 윤곽인지. 그리는 중에는 닫히지 않은 것이 보통이라 오류로 던지지 않는다.
 function outline_record(sketch, solved)
     try
-        _, inner = NuriCAD.sketch_loops(sketch, solved)
-        return record("ok" => true, "hole_count" => length(inner))
+        loops = NuriCAD.sketch_loops(sketch, solved)
+        return record("ok" => true, "outline_count" => length(loops), "hole_count" => sum(length(inner) for (_, inner) in loops))
     catch exception
         if exception isa NuriCAD.ModelError
             return record("ok" => false, "error" => error_record(operation_error(exception)))

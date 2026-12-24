@@ -328,7 +328,32 @@ def profile_wire(loop, frame, along, where):
 
 
 def profile_face(step, frame, along):
-    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다. inner의 윤곽은 구멍이다."""
+    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다. 떨어진 윤곽 (others)이 있으면 면을 모은 형상이다."""
+    first, edges = outline_face(step, frame, along)
+    faces = [first]
+    for other in step.get("others", []):
+        face, more = outline_face({**{key: value for key, value in step.items() if key not in OUTLINE_KEYS}, **other}, frame, along)
+        # 겹치거나 닿은 윤곽은 살이 두 번 겹치거나 한 줄로 이어진다.
+        if any(BRepExtrema_DistShapeShape(face, known).Value() < TOUCHING_MM for known in faces):
+            raise StepError("bad_profile", "two outlines of the sketch touch or cross each other", f"feature.{step['id']}",
+                            "Keep a gap between the outlines, or draw them as one outline.")
+        faces.append(face)
+        edges += more
+    if len(faces) == 1:
+        return first, edges
+    together = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(together)
+    for face in faces:
+        builder.Add(together, face)
+    return together, edges
+
+
+OUTLINE_KEYS = ("edges", "circle", "ellipse", "inner", "others")
+
+
+def outline_face(step, frame, along):
+    """바깥 윤곽 하나의 면과, 변마다 (모서리, 선 id). inner의 윤곽은 구멍이다."""
     where = f"feature.{step['id']}"
     wire, edges = profile_wire(step, frame, along, where)
     face = BRepBuilderAPI_MakeFace(wire, True)
@@ -381,8 +406,8 @@ def prism(step, frame, begin, length):
     maker = BRepPrimAPI_MakePrism(base, frame.vector(length))
     shape = maker.Shape()
     known = [(TopoDS.Face_s(maker.Generated(edge).First()), f"{step['id']}.side.{name}") for edge, name in edges]
-    known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))
-    known.append((TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end"))
+    known += [(face, f"{step['id']}.start") for face in faces_of(maker.FirstShape())]
+    known += [(face, f"{step['id']}.end") for face in faces_of(maker.LastShape())]
     lookup = NamedShape(shape, known)
     return NamedShape(shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
 
@@ -687,8 +712,8 @@ def revolve(step, current, tools):
             made = [face for face in faces_of(shape) if touches(face, middle_of(edge))]
         known += [(face, f"{step['id']}.side.{name}") for face in made]
     if not is_full:
-        known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))
-        known.append((TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end"))
+        known += [(face, f"{step['id']}.start") for face in faces_of(maker.FirstShape())]
+        known += [(face, f"{step['id']}.end") for face in faces_of(maker.LastShape())]
     lookup = NamedShape(shape, known)
     tool = NamedShape(shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
     if volume_of(shape) <= 0:
