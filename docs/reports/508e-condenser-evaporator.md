@@ -1,9 +1,9 @@
-# 508e Condenser Evaporator (2P-G, TL-2P)
+# 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA)
 
 날짜: 2026-12-24. 파일: `packages/NuriNetwork/src/lib_fluid_systems/condenser_evaporators_2p.jl` (블록),
 `packages/NuriNetwork/src/lib_fluid_systems/heat_exchanger_interface_2p.jl` (2상 인터페이스).
-비교: `benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p}.csv`.
-두 블록은 한 타입 `CondenserEvaporator2P{O}` (O = 다른 쪽 인터페이스)다. TL-2P는 아래 "TL-2P" 절.
+비교: `benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p,2pma}.csv`.
+2P-G와 TL-2P는 한 타입 `CondenserEvaporator2P{O}` (O = 다른 쪽 인터페이스)다. TL-2P와 2P-MA는 아래 각 절.
 
 ## 무엇을 만들었나
 
@@ -94,10 +94,40 @@ Simscape 비교 (37행, 벽 열용량 1행 뺌, 물은 Nuri 물 표를 Simscape�
 2.4e-2라 회로망 차이가 아니다. Simscape가 TL 관군에서 쓰는 물성 또는 Nu 꼴이 다른 것으로 보이나 원인은 아직 모른다
 (같은 관군 식은 기체 쪽 2P-G에서 3.1e-3).
 
+## 2P-MA
+
+- `CondenserEvaporator2PMA(; flow_arrangement=:cross, cross_flow_arrangement=:unmixed_mixed, wall_resistance_K_W=0,
+  two_phase=(;), air=(;), mixture_coefficients, 2상 처음 상태, air_initial_pressure_Pa, air_initial_temperature_K,
+  humidity_spec=:relative_humidity, initial_humidity=0.5, saturation_humidity=1, condensation_time_constant_s=1e-3)`.
+  2상이 쪽 1, 습공기가 쪽 2다. 습공기 기본 기하는 정렬 관군 (5 × 5, 피치 0.15 m). 상태 (p₁, u₁, ρ_c, p₂, T₂, x_w,2).
+  출력 (Q1, Q2, z_L, z_M, z_V, 응결 [kg/s]).
+- 습공기 쪽은 HX (TL-MA)와 같은 부품 안 체적과 포트 두 개다. 이번에 TL-MA에서 `ma_side_*` 함수 (포트 식, 걸음 제한,
+  응결, 체적 미분)로 뽑아 두 블록이 같이 쓴다 (TL-MA 시험 40개, 벤치 그대로).
+- 열: 2P-G와 같은 영역 걷기 (`ce_2p_convection`)를 건조와 습윤으로 두 번 한다. 습윤은 입구 온도를 습구 온도 T_wb로,
+  열용량률을 ṁ c_eq (c_eq = ∂h_sat/∂T at T_wb)로, 대류를 U c_eq/c_p로 바꾼다. 습공기로 가는 열이 작은 쪽 (습공기 냉각이
+  큰 쪽)을 쓴다. 습윤이면 벽 응결 ṁ_cond = ṁ_dry (W_in − W_wall)(1 − e^(−NTU_MA)), T_wall = T̄_MA + Q (1/(U A) + F/A)_MA.
+- 케이스 파일 type `condenser_evaporator_2p_ma`. 쪽 기하 키 앞말은 `tp_` (2상), `ma_` (습공기).
+
+Simscape 비교 (39행. 뺀 행: 벽 열용량, Simscape 내장 습공기 표 행, PC 풀이 시간 제한에 걸린 과냉 증발 행):
+
+| 행 묶음 | 행 수 | 최대 상대 차이 |
+|---|---|---|
+| 마른 응축 (명목, 유량, 입구 상태, 공기 온도, RH 0, 배치 6종, Colburn, 손실 계수, 오염 0, 2상 역류) | 28 | 4.7e-3 (명목 2.6e-3) |
+| 습공기 관 안, 관군 Euler (공기 A2 입구), 관군 Colburn + Euler | 3 | 2.6e-3 |
+| 2상 유량 0.01 kg/s | 1 | 2.2e-2 |
+| 젖은 증발 (응결 있음, RH 0.5·0.9) | 10 | 1.4e-2 |
+
+젖은 행은 고르게 Nuri가 0.8~1.4 % 크다. 기록 상태로 식을 불러도 같다. 습윤 등가 비열 c_eq를 다르게 (2상 온도와의 할선,
+가운데 온도, 출구 온도) 잡으면 모두 더 나쁘다 (−10 % ~ +9 %). 원인은 아직 모른다.
+
+벤치 회로 주의: PC 기록 회로는 유량원이 언제나 A2 쪽에 있다. 공기가 B2로 들어가면 B2가 입구 저장조에 바로 붙는다.
+습공기 유량원은 등엔트로피 일을 더하므로 (압력차 1 kPa에서 약 0.8 K) 유량원을 입구 쪽에 두면 입구 온도가 달라져
+2~3 % 어긋난다. 벤치는 PC 회로 배치를 그대로 따른다.
+
 ## 테스트 결과
 
 - `packages/NuriNetwork/test/lib_fluid_systems/condenser_evaporators_2p.jl`: 매개변수, 열 부호·영역·배치, 야코비안 차분 비교
-  (응축·역류·증발 3점), 회로망 정상 (에너지 보존 Q1 + Q2 = 0, 영역), 케이스 파일. 2P-G 33개, TL-2P 25개 통과.
+  (응축·역류·증발 3점), 회로망 정상 (에너지 보존 Q1 + Q2 = 0, 영역, 응결), 케이스 파일. 2P-G 33개, TL-2P 25개, 2P-MA 30개 통과.
 - 벤치: 위 표.
 
 ## 명세와 다른 점
@@ -112,6 +142,8 @@ Simscape 비교 (37행, 벽 열용량 1행 뺌, 물은 Nuri 물 표를 Simscape�
 | 0.01 kg/s 행 2.3e-2 | 포트 역류 섞임 (위 표 아래 글) | 행 한계를 따로 둠 (3.5e-2) | 받아들임 |
 | TL-2P 2상 작은 유량 행 4.2e-2 (0.01 kg/s), 7.5e-3, 6.3e-3 | 같은 포트 역류 섞임 | 행 한계를 따로 둠 | 받아들임 |
 | TL-2P 열액체 관군 행 2.4e-2 | 모름 (기록 상태로 식을 불러도 같은 차이) | 행 한계를 따로 둠 (3.5e-2) | 미해결 |
+| 2P-MA 젖은 증발 행 +0.8~1.4 % | 모름 (c_eq 정의 후보 3개는 더 나쁨) | 행 한계 2e-2 | 미해결 |
+| 2P-MA 벤치 처음 2~3 % 어긋남 | 유량원을 입구 쪽에 둠 (습공기 유량원 등엔트로피 일) | PC 회로처럼 유량원을 A2 쪽에 | 해결 |
 | TL-2P 증기 영역 행 +0.4 % | 증기 영역 C_R (2P-G와 같은 미확인 c_p 평균) | 없음 | 미해결 |
 | 2상 관 (`Pipe2P`)을 2상 쪽으로 쓰면 0.01 kg/s 행이 0.3 s에 4분 | 관 손실이 ≈ 1e-3 Pa라 압력 상태 허용 오차 (0.1 Pa) 안의 흔들림이 포트 유량을 ±0.4 kg/s 흔든다. 관 혼자서도 같다 | 507 틀의 2상 인터페이스를 새로 만들고 (Simscape 인터페이스와 같은 꼴), 벤치 허용 오차를 1e-3으로 | 우회 |
 | 허용 오차 1e-5여도 0.01 kg/s 행 3000 s가 수십 분 | 같은 원인 (작은 포트 손실) | 벤치는 1e-3 (정상 Q 차이 1e-5 결과와 7e-4 안) | 받아들임 |

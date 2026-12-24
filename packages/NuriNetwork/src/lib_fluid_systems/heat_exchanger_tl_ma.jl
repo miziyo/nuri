@@ -418,14 +418,30 @@ function tl_ma_liquid_view(view)
     return LocalView(nodes, view.internals[1:7], view.states[1:2], 1:0, 1:2, 1:0)
 end
 
-# 습공기 포트 k (1 = A2, 2 = B2)의 내부 열 (ṁ, Φ, ṁ_w)의 offset 번째.
-tl_ma_air_column(view, k, offset) = view.internals[8 + 3 * (k - 1) + offset]
+# 습공기 쪽 LocalView: 포트 절점 6개 (A2 p, T, x_w, B2 p, T, x_w), 내부 7개 (포트마다 ṁ, Φ, ṁ_w, 그리고 Q),
+# 상태 3개 (p, T, x_w). 이 부품은 포트 5–10, 내부 9–15, 상태 3–5다.
+function tl_ma_air_view(view)
+    nodes = [port_node(view, 4 + k) for k in 1:6]
+    return LocalView(nodes, view.internals[9:15], view.states[3:5], 1:0, 1:0, 1:0)
+end
+
+# 습공기 쪽 뷰에서 포트 k (1 = A, 2 = B)의 내부 열 (ṁ, Φ, ṁ_w)의 offset 번째.
+ma_side_column(view, k, offset) = view.internals[3 * (k - 1) + offset]
+
+# 습공기 쪽 뷰의 열 Q 열 (습공기로 들어가는 열).
+ma_side_heat_column(view) = view.internals[7]
 
 function limit_newton_step!(component::HeatExchangerTLMA, view, point, step)
     limit_newton_step!(component.liquid, tl_ma_liquid_view(view), point, step)
+    ma_side_limit_step!(tl_ma_air_view(view), step)
+    return nothing
+end
+
+# 습공기 포트 절점의 온도와 습도 걸음을 자른다.
+function ma_side_limit_step!(view, step)
     for k in 1:2
-        clip_newton_step!(step, port_node(view, 4 + 3k - 1), TL_NEWTON_TEMPERATURE_STEP_K)
-        clip_newton_step!(step, port_node(view, 4 + 3k), MOIST_AIR_NEWTON_HUMIDITY_STEP)
+        clip_newton_step!(step, port_node(view, 3k - 1), TL_NEWTON_TEMPERATURE_STEP_K)
+        clip_newton_step!(step, port_node(view, 3k), MOIST_AIR_NEWTON_HUMIDITY_STEP)
     end
     return nothing
 end
@@ -438,15 +454,23 @@ end
 """
 function newton_step_scale(component::HeatExchangerTLMA, view, p, step)
     scale = newton_step_scale(component.liquid, tl_ma_liquid_view(view), p, step)
-    air = component.air
-    model = component.air_geometry
-    temperature = clamp(state(p, view, 4), air.minimum_temperature_K, air.maximum_temperature_K)
-    humidity = clamp(state(p, view, 5), 0.0, 1.0)
+    return min(scale, ma_side_step_scale(component.air, component.air_geometry, tl_ma_air_view(view), p, step))
+end
+
+"""
+    ma_side_step_scale(air, model, view, p, step)
+
+습공기 쪽 포트 유량 걸음을 |ṁ − s Δṁ| ≤ max(4|ṁ|, ṁ_ref)로 줄이는 비율이다 (ṁ_ref = Re_lam μ_I S/D).
+"""
+function ma_side_step_scale(air, model, view, p, step)
+    scale = 1.0
+    temperature = clamp(state(p, view, 2), air.minimum_temperature_K, air.maximum_temperature_K)
+    humidity = clamp(state(p, view, 3), 0.0, 1.0)
     viscosity = moist_air_transport_mixture(air, air.air_viscosity_Pa_s, air.vapor_viscosity_Pa_s, temperature,
         humidity)
     reference = model.laminar_reynolds * viscosity * model.area_m2 / model.hydraulic_diameter_m
     for k in 1:2
-        column = tl_ma_air_column(view, k, 1)
+        column = ma_side_column(view, k, 1)
         mass_flow = p.z[column]
         flow_step = step[column]
         limit = max(4 * abs(mass_flow), reference)
@@ -586,23 +610,23 @@ function tl_ma_heat(component::HeatExchangerTLMA, liquid_flow, liquid_inlet_K, l
 end
 
 # 풍상 무게와 습공기 입구 (T, x_w).
-function tl_ma_air_inlet(component::HeatExchangerTLMA, air_flow, temperature_a, humidity_a, temperature_b, humidity_b,
-        air_K, air_x)
-    air = component.air
-    model = component.air_geometry
+function ma_side_inlet(air, model, air_flow, temperature_a, humidity_a, temperature_b, humidity_b, air_K, air_x)
     viscosity = moist_air_transport_mixture(air, air.air_viscosity_Pa_s, air.vapor_viscosity_Pa_s, air_K, air_x)
     threshold = 2 * viscosity * model.area_m2 / model.hydraulic_diameter_m
     weight = heat_exchanger_upwind_weight(air_flow, threshold)
     return weight * temperature_a + (1 - weight) * temperature_b, weight * humidity_a + (1 - weight) * humidity_b
 end
 
+# 습공기 쪽 열 계산에 쓰는 z 열: ṁ_A, T_A, x_A, T_B, x_B.
+ma_side_heat_columns(view) = (ma_side_column(view, 1, 1), port_node(view, 2), port_node(view, 3), port_node(view, 5),
+    port_node(view, 6))
+
 # 열 계산에 쓰는 z 열: ṁ_A1, T_H1, ṁ_A2, T_A2, x_A2, T_B2, x_B2.
-tl_ma_heat_columns(view) = (view.internals[1], view.internals[8], tl_ma_air_column(view, 1, 1), port_node(view, 6),
-    port_node(view, 7), port_node(view, 9), port_node(view, 10))
+tl_ma_heat_columns(view) = (view.internals[1], view.internals[8], ma_side_heat_columns(tl_ma_air_view(view))...)
 
 function tl_ma_heat_at(component::HeatExchangerTLMA, view, point, values)
-    air_inlet_K, air_inlet_x = tl_ma_air_inlet(component, values[3], values[4], values[5], values[6], values[7],
-        state(point, view, 4), state(point, view, 5))
+    air_inlet_K, air_inlet_x = ma_side_inlet(component.air, component.air_geometry, values[3], values[4], values[5],
+        values[6], values[7], state(point, view, 4), state(point, view, 5))
     return tl_ma_heat(component, values[1], values[2], state(point, view, 2), state(point, view, 1), values[3],
         air_inlet_K, air_inlet_x, state(point, view, 4), state(point, view, 5), state(point, view, 3))
 end
@@ -612,23 +636,22 @@ function tl_ma_heat_result(component::HeatExchangerTLMA, view, point)
     return tl_ma_heat_at(component, view, point, map(column -> point.z[column], columns))
 end
 
-function evaluate!(residual, jacobian, component::HeatExchangerTLMA, view, point, mode)
-    liquid_view = tl_ma_liquid_view(view)
-    evaluate!(residual, jacobian, component.liquid, liquid_view, point, mode)
-    air = component.air
-    model = component.air_geometry
-    pressure_I = state(point, view, 3)
-    temperature_I = state(point, view, 4)
-    humidity_I = state(point, view, 5)
+"""
+    ma_side_ports!(residual, jacobian, air, model, view, point)
+
+습공기 쪽 포트 두 개의 식이다: 운동량 p_X − p_I − Δp(ṁ_X)/2 = 0, 포트 대류 (에너지, 수증기). view는 습공기 쪽 뷰다.
+"""
+function ma_side_ports!(residual, jacobian, air, model, view, point)
+    pressure_I = state(point, view, 1)
+    temperature_I = state(point, view, 2)
+    humidity_I = state(point, view, 3)
     density_I = pressure_I / (moist_air_gas_constant(air, humidity_I) * temperature_I)
     viscosity_I = moist_air_transport_mixture(air, air.air_viscosity_Pa_s, air.vapor_viscosity_Pa_s, temperature_I,
         humidity_I)
     port_area = model.port_area_m2
-
-    # 습공기 포트: 운동량 p_X − p_I − Δp(ṁ_X)/2 = 0, 포트 대류 (에너지, 수증기).
     for k in 1:2
-        first = 4 + 3k - 2
-        rows = (tl_ma_air_column(view, k, 1), tl_ma_air_column(view, k, 2), tl_ma_air_column(view, k, 3))
+        first = 3k - 2
+        rows = (ma_side_column(view, k, 1), ma_side_column(view, k, 2), ma_side_column(view, k, 3))
         columns = (port_node(view, first), port_node(view, first + 1), port_node(view, first + 2), rows...)
         values = (across(point, view, first), across(point, view, first + 1), across(point, view, first + 2),
             point.z[rows[1]], point.z[rows[2]], point.z[rows[3]])
@@ -647,6 +670,12 @@ function evaluate!(residual, jacobian, component::HeatExchangerTLMA, view, point
             variables[5], variables[6], inner_total_enthalpy, moist_air_fraction(humidity_I))
         stamp_dual_rows!(residual, jacobian, rows, columns, (momentum, energy, vapor))
     end
+    return nothing
+end
+
+function evaluate!(residual, jacobian, component::HeatExchangerTLMA, view, point, mode)
+    evaluate!(residual, jacobian, component.liquid, tl_ma_liquid_view(view), point, mode)
+    ma_side_ports!(residual, jacobian, component.air, component.air_geometry, tl_ma_air_view(view), point)
 
     # 열: T_H1 절점 행 (열액체로 들어가는 열 + Q = 0)과 Q 행 (Q_2 − Q = 0). 기울기는 중앙 차분.
     heat_columns = tl_ma_heat_columns(view)
@@ -672,35 +701,45 @@ function evaluate!(residual, jacobian, component::HeatExchangerTLMA, view, point
     return nothing
 end
 
-# 체적 응결과 벽 응결 [kg/s], 그 에너지 [W].
+# 체적 응결과 벽 응결 [kg/s], 그 에너지 [W]. view는 습공기 쪽 뷰, wall은 벽 응결 [kg/s]과 벽 온도 [K].
+function ma_side_condensation(air, model, saturation_humidity, time_constant_s, view, point, wall_kg_s, wall_K)
+    pressure_I = state(point, view, 1)
+    temperature_I = state(point, view, 2)
+    humidity_I = state(point, view, 3)
+    volume = moist_air_condensation_rate(air, model.volume_m3, saturation_humidity, time_constant_s, pressure_I,
+        temperature_I, humidity_I)
+    energy = volume * condensed_water_enthalpy(air, temperature_I) + wall_kg_s * condensed_water_enthalpy(air, wall_K)
+    return volume, wall_kg_s, energy
+end
+
 function tl_ma_condensation(component::HeatExchangerTLMA, view, point)
-    air = component.air
-    pressure_I = state(point, view, 3)
-    temperature_I = state(point, view, 4)
-    humidity_I = state(point, view, 5)
-    volume = moist_air_condensation_rate(air, component.air_geometry.volume_m3, component.saturation_humidity,
-        component.condensation_time_constant_s, pressure_I, temperature_I, humidity_I)
     result = tl_ma_heat_result(component, view, point)
-    wall = result.condensation_kg_s
-    energy = volume * condensed_water_enthalpy(air, temperature_I) +
-        wall * condensed_water_enthalpy(air, result.wall_temperature_K)
-    return volume, wall, energy
+    return ma_side_condensation(component.air, component.air_geometry, component.saturation_humidity,
+        component.condensation_time_constant_s, tl_ma_air_view(view), point, result.condensation_kg_s,
+        result.wall_temperature_K)
+end
+
+# 습공기 체적 (p, T, x_w)의 시간 미분. 응결 (체적 + 벽)과 그 에너지를 뺀다.
+function ma_side_derivatives!(dx, air, model, view, point, condensation)
+    volume_condensation, wall_condensation, removed_energy = condensation
+    removed = volume_condensation + wall_condensation
+    mass_inflow = point.z[ma_side_column(view, 1, 1)] + point.z[ma_side_column(view, 2, 1)]
+    energy_inflow = point.z[ma_side_column(view, 1, 2)] + point.z[ma_side_column(view, 2, 2)] +
+        point.z[ma_side_heat_column(view)]
+    vapor_inflow = point.z[ma_side_column(view, 1, 3)] + point.z[ma_side_column(view, 2, 3)]
+    pressure_rate, temperature_rate, humidity_rate = moist_air_volume_rates(air, model.volume_m3, state(point, view, 1),
+        state(point, view, 2), state(point, view, 3), mass_inflow - removed, energy_inflow - removed_energy,
+        vapor_inflow - removed)
+    dx[view.states[1]] = pressure_rate
+    dx[view.states[2]] = temperature_rate
+    dx[view.states[3]] = humidity_rate
+    return nothing
 end
 
 function state_derivatives!(dx, component::HeatExchangerTLMA, view, point, mode)
     state_derivatives!(dx, component.liquid, tl_ma_liquid_view(view), point, mode)
-    volume_condensation, wall_condensation, removed_energy = tl_ma_condensation(component, view, point)
-    removed = volume_condensation + wall_condensation
-    mass_inflow = point.z[tl_ma_air_column(view, 1, 1)] + point.z[tl_ma_air_column(view, 2, 1)]
-    energy_inflow = point.z[tl_ma_air_column(view, 1, 2)] + point.z[tl_ma_air_column(view, 2, 2)] +
-        point.z[view.internals[15]]
-    vapor_inflow = point.z[tl_ma_air_column(view, 1, 3)] + point.z[tl_ma_air_column(view, 2, 3)]
-    pressure_rate, temperature_rate, humidity_rate = moist_air_volume_rates(component.air,
-        component.air_geometry.volume_m3, state(point, view, 3), state(point, view, 4), state(point, view, 5),
-        mass_inflow - removed, energy_inflow - removed_energy, vapor_inflow - removed)
-    dx[view.states[3]] = pressure_rate
-    dx[view.states[4]] = temperature_rate
-    dx[view.states[5]] = humidity_rate
+    ma_side_derivatives!(dx, component.air, component.air_geometry, tl_ma_air_view(view), point,
+        tl_ma_condensation(component, view, point))
     return nothing
 end
 
