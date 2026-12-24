@@ -64,6 +64,7 @@ const COMPONENT_TEXTS = Dict{String, String}(
     "battery_parallel_channels" => "나란한 유로로 냉각수가 지나는 배터리 냉각판이다.",
     "heat_exchanger_tl_ma" => "열 액체와 습한 공기 사이의 열교환기다.",
     "condenser_evaporator_2p_g" => "2상 유체와 기체 사이의 응축기·증발기다.",
+    "condenser_evaporator_tl_2p" => "열액체와 2상 유체 사이의 응축기·증발기다.",
 )
 
 # 화면에 보일 글이므로 문서의 표시 (`코드`, [이름](@ref))를 뺀다.

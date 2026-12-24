@@ -249,6 +249,30 @@ register_network_component!("condenser_evaporator_2p_g", condenser_evaporator_2p
         (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_2PG_SIDE_PREFIXES
             for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
 
+const CONDENSER_EVAPORATOR_TL2P_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arrangement, :wall_resistance_K_W,
+    :mixture_coefficients, :liquid_initial_pressure_Pa, :liquid_initial_temperature_K, :energy_spec,
+    :initial_pressure_Pa, :initial_temperature_K, :initial_quality, :initial_enthalpy_J_kg)
+const CONDENSER_EVAPORATOR_TL2P_SIDE_PREFIXES = ("tl_" => :liquid, "tp_" => :two_phase)
+
+"""
+    condenser_evaporator_tl_2p_from_case(; keywords...)
+
+Condenser Evaporator (TL-2P)를 케이스 키워드로 만든다. 키워드 tl_…는 열액체 쪽, tp_…는 2상 쪽 기하
+(`heat_exchanger_geometry`)로, 나머지는 `CondenserEvaporatorTL2P`로 보낸다.
+"""
+function condenser_evaporator_tl_2p_from_case(; keywords...)
+    top, sides = split_side_keywords(keywords, CONDENSER_EVAPORATOR_TL2P_SIDE_PREFIXES)
+    return CondenserEvaporatorTL2P(; top..., liquid=(; sides[:liquid]...), two_phase=(; sides[:two_phase]...))
+end
+
+register_network_component!("condenser_evaporator_tl_2p", condenser_evaporator_tl_2p_from_case,
+    identity_case_mapping((CONDENSER_EVAPORATOR_TL2P_CASE_KEYWORDS...,
+        (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_TL2P_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_CASE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :cross_flow_arrangement, :energy_spec,
+        (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_TL2P_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
+
 const COOLING_TOWER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :capacity_spec, :nominal_mass_flow_kg_s,
     :nominal_volumetric_flow_m3_h, :nominal_tower_heat_W, :nominal_evaporator_heat_W, :nominal_inlet_temperature_K,
     :nominal_outlet_temperature_K, :basin, :basin_area_m2, :area_A1_m2, :area_B1_m2, :drift_fraction,

@@ -1,8 +1,9 @@
-# 508e Condenser Evaporator (2P-G)
+# 508e Condenser Evaporator (2P-G, TL-2P)
 
 날짜: 2026-12-24. 파일: `packages/NuriNetwork/src/lib_fluid_systems/condenser_evaporators_2p.jl` (블록),
 `packages/NuriNetwork/src/lib_fluid_systems/heat_exchanger_interface_2p.jl` (2상 인터페이스).
-비교: `benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_ce_2pg.csv`.
+비교: `benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl`, 기록 `benchmarks/data/simscape_lib_fluid_systems_508e_ce_{2pg,tl2p}.csv`.
+두 블록은 한 타입 `CondenserEvaporator2P{O}` (O = 다른 쪽 인터페이스)다. TL-2P는 아래 "TL-2P" 절.
 
 ## 무엇을 만들었나
 
@@ -65,10 +66,38 @@ System-Level 2P 보고서 (508e-two-phase-system-level.md)의 남은 문제 1과
 남은 약 2e-3은 기록 상태로 식을 직접 부른 값 (2상 행 3e-5, 증기 행 2e-3)과 같은 크기다.
 증기 영역의 남은 차이는 C_R이 0.2 % 크다 (c_p 평균 방식 미확인).
 
+## TL-2P
+
+- `CondenserEvaporatorTL2P(; flow_arrangement=:cross, cross_flow_arrangement=:unmixed_unmixed, wall_resistance_K_W=0,
+  liquid=(;), two_phase=(;), mixture_coefficients=(0.05, 0.8, 0.33), liquid_initial_pressure_Pa, liquid_initial_temperature_K,
+  2상 처음 상태 키워드)`. 열액체가 쪽 1 (A1, B1), 2상이 쪽 2 (A2, B2)다. 상태 (p₁, T₁, p₂, u₂, ρ_c).
+  출력 Q1은 열액체로, Q2는 2상으로 들어가는 열이다. 교차류 배치 이름의 첫 글자는 열액체 쪽이다.
+- 열액체 쪽 = 507 TL 인터페이스에 508d 쪽 기하. 열 식은 2P-G와 같고 다른 쪽 물성만 바뀐다:
+  열액체 μ, k, Pr, c_p는 입구 온도와 체적 온도에서 구한 값의 평균 (압력은 체적 압력).
+- 케이스 파일 type `condenser_evaporator_tl_2p`. 쪽 기하 키 앞말은 `tl_` (열액체), `tp_` (2상).
+
+Simscape 비교 (37행, 벽 열용량 1행 뺌, 물은 Nuri 물 표를 Simscape에 넣음, 정상 Q2):
+
+| 행 묶음 | 행 수 | 최대 상대 차이 |
+|---|---|---|
+| 명목 (2상 1 MPa 440 kJ/kg 응축 0.1 kg/s, 물 0.5 kg/s 293.15 K) | 1 | 3.9e-3 |
+| 응축 탈명목 (물 유량, 2상 0.2 kg/s, 입구 상태, 물 온도) | 10 | 4.5e-3 |
+| 2상 유량 0.01, 0.03, 0.05 kg/s | 3 | 4.2e-2, 7.5e-3, 6.3e-3 |
+| 증발 (0.3 MPa 250 kJ/kg, 유량·입구·대향·Colburn) | 9 | 2.5e-3 (2상 영역만인 행 1.5e-4) |
+| 배치 (대향, 병행, 교차 4종), 물 역류, 2상 역류 | 8 | 4.4e-3 |
+| 2상 Colburn, 손실 계수, 오염 0, 열액체 Colburn | 4 | 4.1e-3 |
+| 열액체 관군 (TL_across_tube_bank) | 1 | 2.4e-2 |
+
+전체 37행이 약 2분 20초 걸린다. 증기 영역이 있는 행은 고르게 Nuri가 0.4 % 크다 (2P-G는 0.25 %). 2상 영역만인
+증발 행은 1.5e-4라 2상 영역 식과 열액체 쪽 식은 맞고, 남은 차이는 2P-G와 같은 증기 영역 C_R 문제로 본다.
+2상 유량이 작은 행은 2P-G와 같은 포트 역류 섞임 차이다. 열액체 관군 행은 기록 상태 (T_in, T_out)로 식을 직접 불러도
+2.4e-2라 회로망 차이가 아니다. Simscape가 TL 관군에서 쓰는 물성 또는 Nu 꼴이 다른 것으로 보이나 원인은 아직 모른다
+(같은 관군 식은 기체 쪽 2P-G에서 3.1e-3).
+
 ## 테스트 결과
 
 - `packages/NuriNetwork/test/lib_fluid_systems/condenser_evaporators_2p.jl`: 매개변수, 열 부호·영역·배치, 야코비안 차분 비교
-  (응축·역류·증발 3점), 회로망 정상 (에너지 보존 Q1 + Q2 = 0, 영역), 케이스 파일. 33개 통과.
+  (응축·역류·증발 3점), 회로망 정상 (에너지 보존 Q1 + Q2 = 0, 영역), 케이스 파일. 2P-G 33개, TL-2P 25개 통과.
 - 벤치: 위 표.
 
 ## 명세와 다른 점
@@ -81,6 +110,9 @@ System-Level 2P 보고서 (508e-two-phase-system-level.md)의 남은 문제 1과
 | 문제 | 원인 | 해결 방법 | 상태 |
 |---|---|---|---|
 | 0.01 kg/s 행 2.3e-2 | 포트 역류 섞임 (위 표 아래 글) | 행 한계를 따로 둠 (3.5e-2) | 받아들임 |
+| TL-2P 2상 작은 유량 행 4.2e-2 (0.01 kg/s), 7.5e-3, 6.3e-3 | 같은 포트 역류 섞임 | 행 한계를 따로 둠 | 받아들임 |
+| TL-2P 열액체 관군 행 2.4e-2 | 모름 (기록 상태로 식을 불러도 같은 차이) | 행 한계를 따로 둠 (3.5e-2) | 미해결 |
+| TL-2P 증기 영역 행 +0.4 % | 증기 영역 C_R (2P-G와 같은 미확인 c_p 평균) | 없음 | 미해결 |
 | 2상 관 (`Pipe2P`)을 2상 쪽으로 쓰면 0.01 kg/s 행이 0.3 s에 4분 | 관 손실이 ≈ 1e-3 Pa라 압력 상태 허용 오차 (0.1 Pa) 안의 흔들림이 포트 유량을 ±0.4 kg/s 흔든다. 관 혼자서도 같다 | 507 틀의 2상 인터페이스를 새로 만들고 (Simscape 인터페이스와 같은 꼴), 벤치 허용 오차를 1e-3으로 | 우회 |
 | 허용 오차 1e-5여도 0.01 kg/s 행 3000 s가 수십 분 | 같은 원인 (작은 포트 손실) | 벤치는 1e-3 (정상 Q 차이 1e-5 결과와 7e-4 안) | 받아들임 |
 | 증발 행 시작 Newton이 두 점을 오가며 수렴하지 않음 | 2상 영역 건도 평균 식의 빼기: 입구·체적 건도 폭 3e-9에서 반올림 잡음이 Q 7e-6 W | 폭 < 1e-3이면 가운데 건도 전개식 g(x_m) + g''(x_m) Δx²/24 | 해결 |
