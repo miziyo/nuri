@@ -2,6 +2,7 @@
 
 include(joinpath(REPO, "benchmarks", "dependent_state_fixtures.jl"))
 using .DependentStateFixtures: dependent_case, traced_network, dependent_count
+using NuriODE: BDF
 
 @testset "019. 3. 종속 상태 회로 네 가지" begin
     method = electrical_method(ELECTRICAL_METHODS[1][2], 1e-10)
@@ -40,7 +41,8 @@ end
     driven = PhysicalNetwork()
     add_component!(driven, "V", ControlledVoltageSource(), "out", "ground")
     add_component!(driven, "C", Capacitor(; series_resistance_Ohm=0), "out", "ground")
-    @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown)") simulate(
+    @test_throws ArgumentError("dependent states driven by inputs are not supported (input derivatives are unknown); " *
+            "set input_filter on the component that receives the signal (for example 1e-3 s)") simulate(
         voltage_ramp_system(driven, 1.0), method; t_end, n_steps=100)
 
     # 044: 비선형 회로망 (지수 다이오드가 있는 RC)의 종속 상태를 지원한다. 두 커패시터 전압은 같다.
@@ -114,4 +116,30 @@ end
     work.modes[second_diode] = 0
     simulation_derivatives!(dx, block, x, u, 0.0, work, nothing)
     @test dx == expected
+end
+
+@testset "입력 필터" begin
+    source = ControlledVoltageSource()
+    @test_throws ArgumentError FilteredInputs(source, 0)
+    @test_throws ArgumentError FilteredInputs(Resistor(), 1e-3)
+    @test component_states(FilteredInputs(source, 1e-3)) == 1
+
+    # 전압 램프가 커패시터를 직접 몬다. 필터 출력 f는 t − τ(1 − exp(−t/τ))이고 전류는 C df/dt다.
+    time_constant_s = 0.05
+    for linear_solver in (:dense, :sparse)
+        network = PhysicalNetwork()
+        add_component!(network, "V", FilteredInputs(source, time_constant_s), "a", "ground")
+        add_component!(network, "I", CurrentSensor(), "a", "out")
+        add_component!(network, "C", Capacitor(; capacitance_F=2.0, series_resistance_Ohm=0), "out", "ground")
+        add_component!(network, "Vc", VoltageSensor(), "out", "ground")
+        system = BlockSystem()
+        add_block!(system, "ramp", Ramp(; slope=1.0))
+        add_block!(system, "net", NetworkBlock(network; linear_solver))
+        connect!(system, ("ramp", 1), ("net", 1))
+        method = BDF(; relative_tolerance=1e-9, absolute_tolerance=1e-12)
+        result = simulate(system, method; t_end=1.0, n_steps=20)
+        decay = exp.(-result.t ./ time_constant_s)
+        @test result.outputs["net"][1, :] ≈ 2 .* (1 .- decay) atol=1e-7
+        @test result.outputs["net"][2, :] ≈ result.t .- time_constant_s .* (1 .- decay) atol=1e-7
+    end
 end

@@ -4,22 +4,30 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312x PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312y PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 267/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (18개: SPICE NIGBT, FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
+- Electrical 268/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (17개: FEM 5, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
   PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, Environment Parameters).
-- 마지막 묶음 312x (docs/reports/312x-electrical-ldmos.md): N-Channel, P-Channel LDMOS FET (`LDMOSFET`, ldmos.jl, 표면
+- 마지막 묶음 312y (docs/reports/312y-electrical-spice-nigbt.md): SPICE NIGBT (`SpiceNIGBT`, spice_nigbt.jl, Hefner 모델,
+  PC 측정 4절). Simscape 8사례 1.5e-4 이하 (정적, 600 V 증배, 저항·유도 스위칭, TAU 2 µs). 증배 전류가 들어가는 곳
+  ((M−1)(I_mos + I_css), B → E)은 sn_high 기록에서 찾았다. 배운 것: (1) 베이스 전하 Q를 상태로 두면 Q ≈ 0에서 V_ebd 로그가
+  특이해 BDF가 실패 → 상태는 접합 전압 y (P₀ = n_i²/N_B (e^(y/φ_T) − 1)), ∂Q/∂y에 최소 1 pF. (2) Simscape는 시작 때 Q를
+  전도 상태로 맞춘다 (게이트가 꺼져 있어도) → `initial_charge_C`에 기록 t = 0의 Q를 넣어 비교.
+- **다음 작업 312z**: 남은 17블록은 모두 문서 식이 부족하다 → PC 측정 요청부터 (아래 "남은 선택지"와 블록 목록).
+  후보 순서: Average-Value VSC (변환기 평균 모델, 기존 311x 3상 VSC 재사용 가능), Simplified Generator, Hybrid Excitation
+  PMSM, Rotating Air Gap·Magnetic Rotor, 작동기 4, FEM 5, Motor & Drive, Environment Parameters (공통 domain_parameters 필요).
+  미룬 것: IGBT 열 포트 형태 (기록 ig_heat는 `:vcesat_eg`라 V_th(T) 규칙을 알아야 비교 가능), IGBT `:vcesat_eg` V_th 규칙,
+  2차원 표 V_CE 밖 규칙, LDMOS 열린 두 가지 (V_DS 0 드레인 전류, 문턱 근처 V_sat 평활), NIGBT 온도 의존 (PC에 더 측정을
+  요청할 수 있다).
+- 앞 묶음 312x (docs/reports/312x-electrical-ldmos.md): N-Channel, P-Channel LDMOS FET (`LDMOSFET`, ldmos.jl, 표면
   전위 모델, PC 측정 3절). Simscape 14사례: 정적 i_D 3.1e-3, i_G 6.2e-3, 스위칭·역회복 4.3e-2. 드리프트 산화막 전하는 PC 식
   (V_DS ≈ 0만)을 넘어 Simscape i_G 기록에서 찾았다 (두 끝 평균, 바디 기준 정공 반전). 열린 것: ln_charge0 드레인 전류 4e-5 A
   (원인 모름), 스위칭 꺼짐 1.7 % (문턱 근처 채널 식). 배운 것: (1) 전하 상태의 내부 변수는 C_ox를 곱해 A 크기로 (nF에서
   V/s면 Newton 문턱을 못 넘음). (2) 내부 마디에 전하가 거의 없을 수 있으면 기생 용량을 넉넉히 (1 pF는 특이, 10 pF).
   (3) Simscape 기록 t = 0이 다른 시작값이면 첫 변화 전 시작 과도는 빼고 판정 (`LDMOS_START_S`).
   (4) 게이트 전류 기록 ig/(dV/dt)로 용량 곡선을 읽으면 숨은 전하 식을 찾을 수 있다.
-- **다음 작업 312y**: SPICE NIGBT (Hefner, docs/problems/312s-pc-probe.md 4절, 기록 312s CSV sn_*).
-  미룬 것: IGBT 열 포트 형태 (기록 ig_heat는 `:vcesat_eg`라 V_th(T) 규칙을 알아야 비교 가능), IGBT `:vcesat_eg` V_th 규칙,
-  2차원 표 V_CE 밖 규칙, LDMOS 위 열린 두 가지 (PC에 더 측정을 요청할 수 있다).
 - 앞 묶음 312w (docs/reports/312w-electrical-igbt-table.md, 312v와 같은 PR): N-Channel IGBT 표 방식
   (`parameterization=:table`, `EEIGBTTable`: 2·3차원 i_C 표, TT), 전압에 따라 변하는 용량 (`EEIGBTCapacitors`: C_ies·C_res·C_oes
   표, C_GE·C_GC·C_CE 표, 비선형 C_GC). Simscape 7사례: 표 안 2e-12, 용량 5.6e-4. 다른 것: 2차원 표 V_CE 끝 너머 Simscape

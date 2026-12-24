@@ -7,8 +7,8 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 부품 튜토리얼 106개, 조립품 튜토리얼 2개 |
-| 아직 만들지 않음 (크기를 확인하지 못함) | 7개 |
+| 맞음 | 부품 튜토리얼 107개, 조립품 튜토리얼 3개 |
+| 아직 만들지 않음 (크기를 확인하지 못함) | 5개 |
 | 안 됨 (기능이 빠져서 만들 수 없음) | 0개 |
 
 ## 맞음
@@ -23,8 +23,10 @@
 | CadQuery "Examples" | 40 | 36 | 0.009% (`tagged_prism`) | `cadquery/` |
 | FreeCAD 위키의 첫 부품 튜토리얼 | 5 | 6 | 0.000% | `freecad/` |
 | SolidWorks Teacher Guide의 부품 실습 | 2 | 2 | 0.000% | `solidworks/` |
+| SolidWorks 도움말의 첫 부품 (Tutor1) | 1 | 1 | 0.000% | `solidworks/` |
 | 조립품: CadQuery 문틀 (부품 10개) | 1 | 부품 5종 + 조립품 | 자리 차이 0.0000 mm | `door/` |
 | 조립품: build123d 경첩 상자 (부품 5개, 닫힘, 110도 열림, 조립품 안의 조립품) | 1 | 부품 5종 + 조립품 3개 | 자리 차이 0.0000 mm | `hinged_box/` |
+| 조립품: SolidWorks 도움말의 첫 조립품 (Tutor1과 Tutor2) | 1 | 부품 2종 + 조립품 | 자리 차이 0.0000 mm | `solidworks/` |
 
 - 부품은 부피 (0.02%), 상자의 크기와 자리 (0.02 mm), 입체의 수를 본다. 조립품은 부품마다 겉면의 무게중심을 본다 (0.02 mm).
 - CadQuery "Examples"의 40개 가운데 4개는 build123d의 예제나 다른 모델과 같은 모양이라 따로 만들지 않았다: Plate with Hole (예제 2), Polylines (예제 8), Offsetting wires #1 (예제 25의 1/10 크기), Offsetting wires #2 (`counterbore`).
@@ -58,7 +60,7 @@
 | 겹친 곳만 남기기 | `operation = "common"` | `knob`, `whiffle_ball` |
 | 기울인 면에 비추기 | `mirror`의 `face` | `ex17_mirror_on_face`, `mirror_on_face` |
 
-## 작업 199, 220, 222, 223에서 채운 기능
+## 작업 199, 220, 222, 223, 227에서 채운 기능
 
 작업 197에서 돌아가는 방법으로 만들었던 튜토리얼을 새 기능으로 다시 만들었다. 부피, 크기, 자리는 기준값과 같다.
 
@@ -74,24 +76,23 @@
 | 구멍을 띄운 테두리의 모퉁이마다 뚫기 (작업 223) | `hole`의 `inset` | `counterbore` |
 | 둥글기까지 되풀이하기 (작업 223) | `pattern`과 `mirror`의 `features`에 `fillet`, `chamfer` | 없다. 손 계산과 비교한 시험이 있다 |
 | 조립품 안의 조립품 (작업 223) | `part`의 `file`에 조립품 | `hinged_box/assembly_nested` |
+| 면의 테두리와 그것을 띄운 선 사이의 띠 (작업 227) | `extrude`의 `band` | `tutor2` |
 
 - 앞의 문서는 둥글기 되풀이가 `lego_brick`에 필요하다고 적었다. 틀린 말이었다. 그 튜토리얼에는 둥글기가 없다.
 
 ## 빠진 기능
 
-작업 197에서 찾은 빠진 기능은 모두 채웠다. 아래의 만들지 않은 튜토리얼을 만들 때 새로 나올 수 있다.
+지금 알려진 것은 없다. 작업 197과 226에서 찾은 것은 모두 채웠다.
 
 ## 아직 만들지 않음
 
 | 튜토리얼 | 까닭 |
 |---|---|
-| FreeCAD Basic Part Design Tutorial, Basic Attachment Tutorial | 글에서 일부 자리를 하나로 정할 수 없다 |
+| FreeCAD Basic Part Design Tutorial, Basic Attachment Tutorial | 글에서 일부 자리를 하나로 정할 수 없다. 그림을 보아야 한다 |
 | FreeCAD PartDesign tutorial | 크기가 그림 안에만 있다 |
-| FreeCAD Bearing holder, Assembly 튜토리얼 | 이 작업의 환경에서 글을 읽을 수 없었다 |
-| SolidWorks Teacher Guide의 Tutor1 | 크기 일부를 확인하지 못했다 |
-| SolidWorks Teacher Guide의 조립품 실습 | Tutor1이 있어야 한다 |
+| FreeCAD Bearing holder, Assembly 튜토리얼 | 글을 읽지 못했다 |
 
-이 튜토리얼에 새 기능이 필요한지는 아직 모른다. 그림과 글을 볼 수 있는 PC에서 크기를 읽으면 이어서 만들 수 있다.
+다섯 개 모두 FreeCAD 위키에 있다. 위키는 사람인지 확인하는 화면으로 자동 접속을 막는다. 에이전트는 이 확인을 넘지 않는다. 사람이 위키에서 글과 그림을 저장해 주면 이어서 만들 수 있다. 새 기능이 필요한지는 아직 모른다.
 
 ## 기준값 다시 만들기
 

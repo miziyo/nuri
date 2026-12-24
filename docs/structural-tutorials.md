@@ -10,9 +10,9 @@
 
 | 상태 | 예제 수 |
 |---|---|
-| 맞음 | 49 (구조 케이스 34개, 열전도 케이스 4개) |
+| 맞음 | 51 (구조 케이스 34개, 열전도 케이스 7개) |
 | 아직 풀지 않음 (기능은 있다고 봄) | 3 |
-| 안 됨 (기능이 빠짐) | 12 |
+| 안 됨 (기능이 빠짐) | 10 |
 
 어느 예제가 "기본"인지는 이 표를 만든 AI가 정했다.
 
@@ -61,7 +61,7 @@
 | `thermomech_bimetal` | FreeCAD `thermomech_bimetal` | 구리와 인바를 붙인 띠를 데움. 온도는 `thermomech_bimetal_heat`가 푼다 | 0.06 % (끝의 처짐 5.698 mm) |
 | `plastic_plate_with_hole` | FreeCAD `material_nl_platewithhole` | 구멍 난 강판을 당겨 구멍 둘레가 항복함 | 변위 1.2 %, 응력 2.8 % (요소 10 mm). 요소 5 mm는 0.75 %, 1.7 % |
 
-열전도 (`benchmarks/bench_heat3d_tutorials.jl`, 기준은 CalculiX DC3D8 육면체 격자, `run_heat_references.py`). 차이는 경계에 준 온도의 범위에 견준다.
+열전도 (`benchmarks/bench_heat3d_tutorials.jl`, 기준은 CalculiX DC3D8 육면체 격자, `run_heat_references.py`, `run_cavity_references.py`). 차이는 경계에 준 온도의 범위에 견준다.
 
 | 케이스 | 예제 | 내용 | 차이 |
 |---|---|---|---|
@@ -69,6 +69,9 @@
 | `heat_cube` | FreeCAD `equation_flux_elmer`의 온도 부분 | 두 면의 온도가 다른 상자 | 1e-5 %보다 작음 |
 | `nafems_t3` | NAFEMS T3 | 한 면의 온도가 사인으로 변하는 벽 | 0.12 % (Nuri 36.72 °C, 목표 36.60 °C) |
 | `nafems_t4` | NAFEMS T4 | 두 면이 공기로 식는 단면 | 0.001 % (18.25 °C, 목표 18.3 °C) |
+| `cavity_radiation_plates` | FreeCAD `ccx_cavity_radiation` | 마주 본 두 판이 주고받는 복사열 | 1e-5 %보다 작음 (열 6.865 W/m², 이론과 5자리까지 같음) |
+| `furnace_steady` | CalculiX 5.4 | 안쪽 면이 복사열을 주고받는 가열로, 정상 상태 | 0.11 % (0.8 K. 기준도 격자에 따라 0.5 K 바뀜) |
+| `furnace_heating` | CalculiX 5.4 | 같은 가열로, 바닥을 1000 K로 올리고 200 s 뒤 | 0.15 % (1.0 K) |
 
 원본의 설명과 다른 것:
 
@@ -76,6 +79,8 @@
 
 원본과 다르게 푼 것:
 
+- `cavity_radiation_plates`: 원본은 5e6 s까지 푸는 비정상 해석이다. 그때는 온도가 더 변하지 않으므로 정상 해석으로 푼다.
+- `furnace_steady`, `furnace_heating`: 원본은 껍데기 요소이고 천장 위로 공기가 흐른다 (0.001 kg/s, 들어올 때 300 K). 여기서는 두께 10 mm의 덩어리이고 공기는 300 K로 멈춰 있다. 기준도 같은 조건으로 다시 만들었다. 흐르면서 데워지는 공기는 아직 넣지 못한다.
 - `cone_edge_force`: 원본은 1도 틈을 붙임 (tie)으로 잇는다. 여기서는 이어진 원뿔이다. 한 부품 안의 붙임은 아직 안 된다.
 - `rotating_ring`: 원본은 밀도가 다른 링 두 개다. 여기서는 하나만 푼다.
 - `loaded_beam_frequency`: 원본의 힘 (1011.3 N)은 좌굴 하중 (1008 N)을 조금 넘는다. 여기서는 절반을 쓴다.
@@ -96,11 +101,10 @@
 
 | 빠진 기능 | 이 기능이 필요한 예제 | 수 |
 |---|---|---|
-| 1. 면끼리 주고받는 복사열 | `ccx_cavity_radiation`, CalculiX 5.4 (화로) | 2 |
-| 2. 크게 움직이는 접촉 | `constraint_contact_solid_solid`, `constraint_contact_shell_shell` | 2 |
-| 3. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
-| 4. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
-| 5. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름) | 6 |
+| 1. 크게 움직이는 접촉 | `constraint_contact_solid_solid`, `constraint_contact_shell_shell` | 2 |
+| 2. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
+| 3. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
+| 4. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름) | 6 |
 
 ## 기준 자료 다시 만들기
 

@@ -40,7 +40,7 @@ end
 
 function check_assemblies(engine, directory)
     # 저장소에 STEP이 생기지 않게, 예제를 옮겨 만든다.
-    for folder in ("door", "hinged_box")
+    for folder in ("door", "hinged_box", "solidworks")
         target = joinpath(directory, "examples", "cad", "tutorials", folder)
         mkpath(dirname(target))
         cp(joinpath(TUTORIALS, folder), target)

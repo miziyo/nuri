@@ -1,0 +1,33 @@
+# 튜토리얼: SolidWorks Design Tutorials, Lesson 2 - Assemblies. https://help.solidworks.com/2026/english/swtutorialonline/c_tut_lesson2_start.htm
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/solidworks/tutor2.toml
+
+[model]
+name = "tutor2"
+
+[[feature]]
+id = "base"
+type = "extrude"
+plane = "xy"
+distance = "90 mm"
+rectangle = { corner = [0, 0], size = ["120 mm", "120 mm"] }
+
+[[feature]]
+id = "corners"
+type = "fillet"
+between = [["base.side.left", "base.side.bottom"], ["base.side.bottom", "base.side.right"], ["base.side.right", "base.side.top"], ["base.side.top", "base.side.left"]]
+radius = "10 mm"
+
+[[feature]]
+id = "room"
+type = "shell"
+open = ["base.end"]
+thickness = "4 mm"
+
+# 벽의 바깥쪽 2 mm를 깎아 턱을 만든다.
+[[feature]]
+id = "lip"
+type = "extrude"
+operation = "cut"
+outline = "room.rim"
+band = "2 mm"
+distance = "20 mm"
