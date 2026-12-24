@@ -330,6 +330,26 @@ function wants_stress_refinement!(log::NuriCore.DecisionLog, mesh_table::Abstrac
     return wanted
 end
 
+"""
+    wants_part_refinement!(log, params) -> Bool
+
+조립품에서 최대 응력 근처의 요소를 나눌지 정한다. `[mesh]`의 `stress_refinement`를 읽는다.
+자동: 모든 접촉이 붙임이고 모든 부품의 요소 크기가 자동이면 켠다. 떨어질 수 있는 접촉은 나눌 때마다 접촉의 반복 풀이를 다시 해야 해서 오래 걸린다.
+"""
+function wants_part_refinement!(log::NuriCore.DecisionLog, params::AbstractDict)
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    can_open = any(entry -> get(entry, "type", "bonded") ∉ ("bonded", "none"), get(params, "contact", Any[]))
+    if can_open && NuriCore.is_auto_value(get(mesh_table, "stress_refinement", "auto"))
+        push!(log, NuriCore.SettingDecision("mesh.stress_refinement", false, :auto,
+            "떨어지거나 미끄러질 수 있는 접촉이 있어서 요소를 나누지 않음. 나눌 때마다 접촉을 다시 풀어야 해서 오래 걸림. 그래도 나누려면 [mesh] stress_refinement = true"))
+        return false
+    end
+    has_size(table) = !NuriCore.is_auto_value(get(get(table, "mesh", Dict{String, Any}()), "element_size", "auto"))
+    sized = findfirst(has_size, get(params, "part", Any[]))
+    # 크기를 정한 부품이 하나라도 있으면 사용자가 정한 격자를 그대로 쓴다.
+    return wants_stress_refinement!(log, sized === nothing ? mesh_table : merge(mesh_table, params["part"][sized]["mesh"]))
+end
+
 # 요소를 나눌 때 STEP 곡면의 허용 오차 비율. 거친 다각형이면 작은 요소가 꼭짓점의 응력 집중을 보게 된다.
 const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 

@@ -285,6 +285,11 @@ end
     unsettled(mean_pa) = judge(params(), stored(part("plate", 20e6, 80e6), part("block", 1e6, mean_pa; change=0.3)))
     @test unsettled(20e6)["verdict"] == "ok" && unsettled(60e6)["verdict"] == "unknown"
     @test unsettled(20e6)["safety_factor"] ≈ 110 / (21 * 1.9)
+    # 요소를 나눠 수렴했으면 오차를 3%까지 줄여 본다. 한도에서 멈췄으면 마지막 변화의 3배로 본다.
+    with_refinement(is_settled) = record(part("block", 1e6, 44e6; change=0.01).entries..., "refinements" => 3, "is_settled" => is_settled)
+    refined(is_settled) = judge(params(), stored(part("plate", 20e6, 80e6), with_refinement(is_settled)))
+    @test refined(true)["safety_factor"] ≈ 110 / (45 * 1.03) && refined(false)["safety_factor"] ≈ 110 / (45 * 1.05)
+    @test NuriOperations.assembly_stress_error(Dict("refinements" => 2, "is_settled" => false), 0.04) ≈ 0.12
     # 조인 볼트는 나사가 모형에 없어 견딘다고 하지 않는다. 그래도 약하면 약하다고 한다.
     @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), calm)["verdict"] == "unknown"
     @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), stored(part("plate", 1e6, 1e6), part("block", 5e6, 100e6)))["verdict"] == "fail"

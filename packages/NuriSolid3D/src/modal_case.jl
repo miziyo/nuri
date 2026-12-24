@@ -119,7 +119,7 @@ function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_
     if get(analysis, "load_stress", "auto") == "on"
         throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; loads only decide which contacts are pressed"))
     end
-    parts, pairs, log = build_assembly(assembly, sizes_m)
+    parts, pairs, log = build_assembly(assembly, even_meshes(assembly, sizes_m))
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
     if contact_state === nothing && !isempty(get(params, "load", Any[]))
         push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))

@@ -96,7 +96,7 @@ function run_solid3d_contact_case(case::NuriCore.Case)
     max_dofs = get(mesh_table, "max_dofs", default_contact_dofs(params))
     assembly = assembly_case!(log, params, max_dofs)
     function solution_with(sizes_m)
-        parts, pairs, step_log = build_assembly(assembly, sizes_m)
+        parts, pairs, step_log = build_assembly(assembly, even_meshes(assembly, sizes_m))
         bolts = bolt_sections!(step_log, assembly, parts, pairs)
         return solve_contact_history(parts, pairs; bolts=bolts, load_factors=load_factors_of(analysis)), step_log
     end
@@ -183,12 +183,15 @@ function assembly_case!(log::NuriCore.DecisionLog, params::AbstractDict, max_dof
     return AssemblyCase(parts, requests, bolt_requests(params, [part.name for part in parts]), sizes_m, adjustable)
 end
 
-# 정한 요소 크기로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
+# 정한 요소 크기의 고른 격자 (부품마다 하나).
+even_meshes(assembly::AssemblyCase, sizes_m) =
+    [solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo) for (part, size_m) in zip(assembly.parts, sizes_m)]
+
+# 부품마다의 격자로 부품과 접촉을 만든다: (부품, 접촉, 판단 기록).
 # `uses_load`는 넣을 하중을 고르는 함수다 (`solid_problem_from_params`).
-function build_assembly(assembly::AssemblyCase, sizes_m; uses_load=_ -> true)
+function build_assembly(assembly::AssemblyCase, meshes::Vector{<:SolidMesh}; uses_load=_ -> true)
     log = NuriCore.DecisionLog()
-    parts = [solid_part!(log, part, solid_mesh(part.shape, size_m; origin=bounding_box(part.shape).lo); uses_load=uses_load)
-             for (part, size_m) in zip(assembly.parts, sizes_m)]
+    parts = [solid_part!(log, part, mesh; uses_load=uses_load) for (part, mesh) in zip(assembly.parts, meshes)]
     pairs = ContactPair[]
     for request in assembly.requests
         pair = find_contact(parts, request.a, request.b; kind=request.kind, friction_coefficient=request.friction_coefficient,
