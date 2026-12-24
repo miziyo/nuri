@@ -264,7 +264,8 @@ end
 
 mutable struct ThresholdSwitchMode
     region::Int
-    crossed_s::Float64  # 마지막으로 교차에서 모드를 바꾼 시각 [s]
+    crossed_s::Float64      # 마지막으로 교차에서 모드를 바꾼 시각 [s]
+    crossed_input::Float64  # 그때의 제어 입력
 end
 
 n_inputs(::ThresholdSwitch) = 3
@@ -273,7 +274,7 @@ has_direct_feedthrough(::ThresholdSwitch) = true
 n_events(block::ThresholdSwitch) = Int(block.zero_crossing)
 event_directions(block::ThresholdSwitch) = block.zero_crossing ? [0] : Int[]
 event_terminal(block::ThresholdSwitch) = fill(true, n_events(block))
-simulation_internal_state(block::ThresholdSwitch) = block.zero_crossing ? ThresholdSwitchMode(0, NaN) : nothing
+simulation_internal_state(block::ThresholdSwitch) = block.zero_crossing ? ThresholdSwitchMode(0, NaN, NaN) : nothing
 
 function outputs!(y, block::ThresholdSwitch, x, u, t)
     y[1] = u[2] >= block.threshold ? u[1] : u[3]
@@ -293,11 +294,15 @@ end
 function apply_event!(x, ::ThresholdSwitch, u, t, index, mode)
     mode.region = 1 - mode.region
     mode.crossed_s = t
+    mode.crossed_input = u[2]
     return nothing
 end
 
 function refresh_mode!(mode, block::ThresholdSwitch, x, u, t)
-    if u[2] > block.threshold
+    # 찾은 교차 시각은 반올림만큼 이를 수 있다. 입력이 그대로면 교차가 고른 모드를 지킨다.
+    if mode.crossed_s == t && mode.crossed_input == u[2]
+        return nothing
+    elseif u[2] > block.threshold
         mode.region = 1
     elseif u[2] < block.threshold
         mode.region = 0
@@ -308,7 +313,9 @@ function refresh_mode!(mode, block::ThresholdSwitch, x, u, t)
 end
 
 function start_mode!(mode, block::ThresholdSwitch, x, u, t, x_probe, u_probe, t_probe)
-    mode.region = u[2] >= block.threshold ? 1 : 0
+    # 문턱에서 시작하면 바로 다음 순간의 쪽을 고른다.
+    control = u[2] == block.threshold ? u_probe[2] : u[2]
+    mode.region = control >= block.threshold ? 1 : 0
     return nothing
 end
 

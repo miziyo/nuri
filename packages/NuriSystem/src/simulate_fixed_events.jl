@@ -251,6 +251,9 @@ function simulate_fixed_events(system, method::Union{Euler, Heun, RK4}; t_end, n
         zeros(guard_count), fill(Inf, guard_count), Int[], Int[], SimulationEvent[],
         any(checks_edges, system.blocks), true, 0, 0, 0, 0)
     start_event_modes!(rhs, ranges, x, first(times), last(times))
+    if work.check_edges
+        check_event_edges!(rhs, ranges, x, first(times), work.event_log)
+    end
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))
     indexed_sources = findall(block -> block isa IndexedSignalSource, system.blocks)
     for n in eachindex(times)

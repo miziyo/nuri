@@ -15,7 +15,7 @@ const KOREAN_LABELS = Dict{String, String}(
     "ps_lookup_table_4d" => "4차원 표", "ps_scattered_lookup_table_2d" => "흩어진 점의 표 (2차원)",
     "ps_scattered_lookup_table_3d" => "흩어진 점의 표 (3차원)", "ps_switch" => "신호 고르기 (이상)", "ramp" => "경사 신호",
     "random_number" => "정규 난수", "repeating_sequence" => "되풀이 신호", "rms_estimator" => "실효값 추정", "rope_pendulum" => "줄 진자",
-    "round" => "반올림", "sample_hold" => "표본 유지", "saturation" => "포화", "selector" => "신호 골라내기", "sign" => "부호",
+    "round" => "반올림", "sample_hold" => "표본 유지", "discrete_state_space" => "이산 상태 공간", "relay" => "계전기 (신호)", "saturation" => "포화", "selector" => "신호 골라내기", "sign" => "부호",
     "signal_specification" => "그대로 지나기", "sine_wave" => "사인파", "state_space" => "상태 공간", "step" => "계단 신호", "sum" => "더하기",
     "sum_of_elements" => "원소의 합", "terminator" => "신호 끝", "thermal_network" => "열 회로망", "three_element_demux" => "벡터 나누기",
     "toggle" => "0·1 바꾸기", "transfer_function" => "전달 함수", "uniform_random_number" => "고른 난수", "variable_delay" => "가변 지연",

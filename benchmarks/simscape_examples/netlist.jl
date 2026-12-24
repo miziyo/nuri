@@ -53,6 +53,17 @@ function read_netlist(folder)
         if startswith(line, "## ")
             section = startswith(line, "## 블록") ? "blocks" : startswith(line, "## 신호") ? "signals" :
                 startswith(line, "## 기본 작업") ? "workspace" : "other"
+            if startswith(line, "## MATLAB Function: ") && haskey(blocks, line[21:end])
+                section = "function"
+                block = blocks[line[21:end]]
+            end
+        elseif section == "function"
+            # MATLAB Function 블록의 표본 시각과 첫 줄 (이름, 입력, 매개변수)만 남긴다.
+            if (found = match(r"^sample time: ([\d.]+)", line)) !== nothing
+                block.parameters["SampleTime"] = found[1]
+            elseif startswith(line, "function ") && !haskey(block.parameters, "#function")
+                block.parameters["#function"] = strip(line)
+            end
         elseif section == "settings" && contains(line, ": ")
             key, value = split(line, ": "; limit=2)
             settings[key] = value
@@ -69,7 +80,9 @@ function read_netlist(folder)
             path = String(line[5:end])
             if haskey(blocks, path)
                 # 줄바꿈이나 빈칸만 다른 이름은 넷리스트에서 같아진다. 어느 블록의 신호인지 알 수 없다.
+                # Simscape 블록은 마디로 이어지므로 번호를 붙여 따로 둔다.
                 push!(duplicates, path)
+                path = "$path #$(count(==(path), order) + 1)"
             end
             block = NetlistBlock(path, "", "", Dict(), [], [])
             push!(order, path)
