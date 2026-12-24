@@ -34,6 +34,7 @@ struct SscFile
     sections::Vector{SscSection}
     functions::Vector{SscFile}  # 같은 파일 안의 함수
     imports::Vector{String}
+    separate_fluids::Bool       # 포트마다 유체가 다를 수 있는 부품 (Propagation = blocks)
 end
 
 # ---- 토큰 ----
@@ -340,9 +341,12 @@ function read_definition!(reader, imports)
     if kind ∉ ("component", "domain", "function")
         throw(ArgumentError(".ssc: '$kind'로 시작하는 파일은 읽지 않습니다"))
     end
+    separate_fluids = false
     if current(reader).text == "("
+        start = reader.position
         advance!(reader)
         read_arguments!(reader, ")")
+        separate_fluids = contains(join(token.text for token in reader.tokens[start:reader.position-1]), "Propagation=blocks")
     end
     header = read_line!(reader)
     texts = [token.text for token in header]
@@ -350,11 +354,11 @@ function read_definition!(reader, imports)
         equal = findfirst(==("="), texts)
         names(part) = [token.text for token in part if token.kind == :name]
         sections = read_sections!(reader)
-        return SscFile(kind, texts[equal+1], "", names(header[equal+2:end]), names(header[1:equal-1]), sections, [], imports)
+        return SscFile(kind, texts[equal+1], "", names(header[equal+2:end]), names(header[1:equal-1]), sections, [], imports, false)
     end
     marker = findfirst(==("<"), texts)
     base = marker === nothing ? "" : join(texts[marker+1:end])
-    return SscFile(kind, texts[1], base, String[], String[], read_sections!(reader), SscFile[], imports)
+    return SscFile(kind, texts[1], base, String[], String[], read_sections!(reader), SscFile[], imports, separate_fluids)
 end
 
 # end까지 절을 읽는다.

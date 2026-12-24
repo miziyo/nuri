@@ -59,6 +59,9 @@ end
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
 function port_roles(type, shape, count, block)
+    if type == "flow_rate_sensor_ma"
+        return flow_sensor_ma_roles(block)
+    end
     layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
     names = [port.name for port in shape.ports]
     if type in ("wheel_and_axle_ab_pb", "cam_and_follower_ab_pb") && count == length(names) - 1
@@ -99,6 +102,21 @@ function port_roles(type, shape, count, block)
         deleteat!(roles, reference)
     end
     return roles
+end
+
+# 습공기 유량 센서의 신호 포트는 켠 것만 있다. Nuri 출력도 켠 것만 (ṁ, V̇, Φ, ṁ_w, ṁ_g, ṁ_d) 차례로 있다.
+# Simscape의 포트는 A, ṁ_w, ṁ_g, B, ṁ, V̇, Φ, ṁ_d 차례다.
+function flow_sensor_ma_roles(block)
+    outputs = Dict{String, Int}()
+    for (key, default) in (("mass_flow", "true"), ("volumetric_flow", "false"), ("energy_flow", "false"),
+            ("vapor_flow", "false"), ("gas_flow", "false"), ("droplets_flow", "false"))
+        if startswith(get(block.parameters, key * "_measure", default), "true")
+            outputs[key] = length(outputs) + 1
+        end
+    end
+    measured(keys...) = Tuple{Symbol, Any}[(:output, outputs[key]:outputs[key]) for key in keys if haskey(outputs, key)]
+    return Tuple{Symbol, Any}[(:node, 1); measured("vapor_flow", "gas_flow"); (:node, 2);
+        measured("mass_flow", "volumetric_flow", "energy_flow", "droplets_flow")]
 end
 
 # 운동 센서의 신호 포트는 켠 것만 있다. Nuri 출력은 늘 (속도, 위치) 둘이다. 가속도는 없다.
