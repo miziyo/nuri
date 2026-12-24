@@ -176,6 +176,15 @@
 | 비스듬한 관 Re 10만 (칸 16개): 같은 값 8 % 안 | 경험식 | 같음 | 식 |
 | 관-통-관 Re 10만 (칸 16개): 전체 압력 강하 10 % 안 | 코드 간 비교 | Ubuntu OpenFOAM 1912 simpleFoam realizableKE, 5° 쐐기 (`benchmarks/openfoam/turbulent_pipe_tank.py`) | 2026-12-23 클라우드에서 계산. 관 지름에 80칸 0.2531, 120칸 0.2516 ρU². 설치본은 층류 관으로 확인 (1.004배) |
 
+## 날개 둘레의 난류와 도는 영역 (작업 195i, 2026-12-25)
+
+`benchmarks/long_openfoam_aerodynamic.jl` (오래 걸려서 `run.jl`에 넣지 않는다).
+
+| 벤치마크 | 종류 | 출처 | 기준값 확인 |
+|---|---|---|---|
+| 받음각 8°인 날개, Re 9천만 (시위에 칸 64개): 양력 5 % 안, 벽 압력 계수의 제곱 평균 차이 0.1 안 | 코드 간 비교 | OpenFOAM 튜토리얼 `simpleFoam/airFoil2D`, Ubuntu OpenFOAM 1912 realizableKE (`benchmarks/openfoam/aerodynamic_tutorials.sh`) | 2026-12-24 클라우드에서 계산. 10,720, 42,880, 171,520칸의 양력 0.945, 0.951, 0.943 |
+| 방해판이 있는 통에서 도는 날개, 도는 영역 (칸 1 mm): 토크 10 % 안, 평균 회전 속도 날개 끝 속도의 5 % 안 | 코드 간 비교 | OpenFOAM 튜토리얼 `simpleFoam/mixerVessel2D` (두께를 준 날개), 같은 설치본의 kEpsilon | 2026-12-24 클라우드에서 계산. 7,020, 28,080, 112,320칸의 토크 0.0052, 0.0051, 0.00565 N·m |
+
 ## 3D 내부 유동의 열전달 (작업 125, 2026-12-23)
 
 `benchmarks/bench_flow3d_heat.jl`. 원형 관, 길이 4 D, 층류, 지름에 칸 16개.

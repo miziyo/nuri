@@ -35,7 +35,7 @@ rm -r constant/polyMesh
 gmshToFoam fine.msh > log.mesh 2>&1
 change constant/polyMesh/boundary '/walls/,/\}/ s/type( +)patch/type\1wall/' '/frontAndBack/,/\}/ s/type( +)patch/type\1empty/'
 change constant/turbulenceProperties 's/(RASModel +)\w+;/\1realizableKE;/'
-change system/controlDict 's/^endTime .*/endTime 3000;/' 's/^writeInterval .*/writeInterval 1000;/'
+change system/controlDict 's/^endTime .*/endTime 4000;/' 's/^writeInterval .*/writeInterval 1000;/'
 change system/fvSchemes 's/^( *)div\(phi,nuTilda\).*/\1div(phi,k) bounded Gauss limitedLinear 1;\n\1div(phi,epsilon) bounded Gauss limitedLinear 1;/'
 change system/fvSolution 's/nuTilda/"(k|epsilon)"/'
 for entry in "k 0.1014 2 -2 kqRWallFunction" "epsilon 0.00661 2 -3 epsilonWallFunction"; do
