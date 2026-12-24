@@ -1,0 +1,67 @@
+# CalculiX 설명서 5.4 (가열로), 정상 상태
+# 안쪽이 0.3 m인 정육면체 가열로. 벽은 두께 10 mm의 강이다. 바닥 바깥이 1000 K다.
+# 안쪽 면끼리 복사열을 주고받는다 (방사율: 천장 0.8, 나머지 1). 천장 바깥은 300 K의 주위로 복사하고 (0.8) 공기로 식는다 (25 W/m²K).
+# 원본의 껍데기 요소는 덩어리로, 천장 위를 흐르는 공기는 300 K인 공기로 바꿨다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/furnace_steady.toml
+[case]
+name = "furnace_steady"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.15, 0.15, 0.15]
+size = [0.32, 0.32, 0.32]
+
+[[geometry.shapes]]
+type = "box"
+operation = "difference"
+center = [0.15, 0.15, 0.15]
+size = [0.3, 0.3, 0.3]
+
+[material]
+conductivity = 50.0
+
+[mesh]
+root_cells = 32
+surface_level = 1
+
+[[boundary]]
+kind = "temperature"
+temperature = 1000.0
+region = { type = "box", center = [0.0, 0.0, -0.01], size = [3.0, 3.0, 1e-09] }
+
+[[boundary]]
+kind = "cavity_radiation"
+emissivity = 0.8
+region = { type = "box", center = [0.15, 0.15, 0.3], size = [0.3, 0.3, 1e-09] }
+
+[[boundary]]
+kind = "cavity_radiation"
+emissivity = 1.0
+region = { type = "box", center = [0.15, 0.15, 0.15], size = [0.3, 0.3, 0.3] }
+
+[[boundary]]
+kind = "radiation"
+emissivity = 0.8
+h = 25.0
+ambient = 300.0
+region = { type = "box", center = [0.0, 0.0, 0.31], size = [3.0, 3.0, 1e-09] }
+
+[[probe]]
+name = "bottom"
+point = [0.15, 0.15, -1e-07]
+
+[[probe]]
+name = "side"
+point = [0.3099999, 0.15, 0.15]
+
+[[probe]]
+name = "top"
+point = [0.15, 0.15, 0.3099999]
+
+[[probe]]
+name = "top_corner"
+point = [0.3099999, 0.3099999, 0.3099999]
+
+[defeaturing]
+mode = "off"

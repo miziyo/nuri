@@ -106,6 +106,11 @@ end
         issue = only(check_case_text(EXAMPLES, replace(plain, r"(?m)^conductivity = .*$" => ""))["errors"])
         @test issue["code"] == "missing_key" && issue["where"] == "material.conductivity"
 
+        plates = example_text("structural_tutorials/cavity_radiation_plates.toml")
+        @test isempty(error_codes(plates)) && isempty(error_codes(example_text("structural_tutorials/furnace_heating.toml")))
+        @test isempty(error_codes(replace(plates, "emissivity = 0.02" => "emissivity = 0.02\ncavity = \"gap\"\nambient = 300.0")))
+        @test error_codes(replace(plates, "emissivity = 0.02" => ""; count=1)) == ["missing_key"]
+
         stress = example_text("structural_tutorials/thermomech_bimetal.toml")
         heat_file = "examples/structural_tutorials/thermomech_bimetal_heat.toml"
         change(file) = replace(stress, heat_file => file)

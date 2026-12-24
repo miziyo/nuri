@@ -8,10 +8,10 @@ import { readArrays } from './view3d.js';
 import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 
 // 이름: [제목, 화면의 단위, 단위의 크기, 화면의 0에 해당하는 값]
-const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises: ['일정한 하중과 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN],
+const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises: ['일정한 하중과 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN], plastic_strain: ['영구 변형률', '%', 0.01, 0], plastic_strain_inside: ['단면의 영구 변형률', '%', 0.01, 0],
   von_mises_inside: ['단면의 응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises_inside: ['단면의 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement_inside: ['단면의 변위', 'mm', 1e-3, 0], temperature_inside: ['단면의 온도', '°C', 1, KELVIN],
   speed: ['단면의 속도', 'm/s', 1, 0], pressure: ['단면의 압력', 'Pa', 1, 0], wall_pressure: ['벽의 압력', 'Pa', 1, 0] };
-const SECTION_FIELDS = ['speed', 'pressure', 'von_mises_inside', 'combined_von_mises_inside', 'displacement_inside', 'temperature_inside']; // 3D 표본을 잘라서 그리는 값
+const SECTION_FIELDS = ['speed', 'pressure', 'von_mises_inside', 'combined_von_mises_inside', 'displacement_inside', 'temperature_inside', 'plastic_strain_inside']; // 3D 표본을 잘라서 그리는 값
 const MODE = ['움직임 (가장 큰 곳이 1)', '', 1, 0]; // mode_1, mode_2, …: 진동 모양. 크기에는 뜻이 없다.
 const plainName = (name) => name.replace(/_inside$/, ''); // 단면과 표면이 함께 쓰는 값의 이름
 const largestOf = (name) => (plainName(name) === 'combined_von_mises' ? 'combined_max_von_mises' : `max_${plainName(name)}`); // 가장 큰 값의 이름

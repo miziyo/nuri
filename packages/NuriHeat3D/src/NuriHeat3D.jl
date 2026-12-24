@@ -21,7 +21,7 @@ export volume_measure, surface_measure
 export q1_shape_values, q1_shape_gradients, Q1Space, free_count, node_count, element_count
 export locate_element, evaluate_field, expand_solution
 export BoundarySelector, AllBoundary, RegionSelector, PredicateSelector
-export ThermalBoundaryCondition, TemperatureBC, HeatFluxBC, ConvectionBC, RadiationBC, STEFAN_BOLTZMANN
+export ThermalBoundaryCondition, TemperatureBC, HeatFluxBC, ConvectionBC, RadiationBC, CavityRadiationBC, STEFAN_BOLTZMANN
 export HeatProblem3D, with_shape, boundary_condition_at, reference_temperature, boundary_partitions
 export TimedValue, load_in_time
 export HeatAssembly, AssemblySpace, link_heat
@@ -45,6 +45,7 @@ include("heat_problem.jl")
 include("assembly.jl")
 include("heat_mesh.jl")
 include("time_values.jl")
+include("cavity_radiation.jl")
 include("radiation.jl")
 include("solvers.jl")
 include("surface_exchange.jl")

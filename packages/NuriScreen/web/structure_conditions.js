@@ -4,6 +4,7 @@ import { make, short } from './dom.js';
 import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
 import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 import { expansionKey, hasTemperature, missingTemperature, temperatureSection } from './temperature_change.js';
+import { missingYielding, yieldingSection } from './yielding.js';
 
 const GRAVITY = 9.81;
 const DEFAULT_MODES = 6; // 조작 solver_describe의 analysis.mode_count와 같다.
@@ -92,7 +93,7 @@ function missing(app) {
   const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
   if (!fixedOf(app).length) found.push('고정할 면을 정하십시오.');
   if (!loadsOf(app).length && !isMoved && !hasTemperature(app)) found.push('하중을 정하십시오.');
-  return [...found, ...missingTemperature(app)];
+  return [...found, ...missingTemperature(app), ...missingYielding(app)];
 }
 
 // 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
@@ -222,5 +223,6 @@ function sections(app, redraw, { isVibration = false, isShaking = false, hasLoad
   if (isShaking) return () => [drawRange(), drawFixed(), drawBase(), drawLoads()];
   // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 부품이 하나면 화면에서는 정하지 않고, 파일에 있으면 보인다.
   if (isVibration) return () => [drawFixed(), ...(hasLoads || loadsOf(app).length ? [drawLoads()] : []), ...(hasLoads || hasTemperature(app) ? [drawTemperature()] : []), drawModeCount()];
-  return () => [drawFixed(), drawLoads(), drawTemperature()];
+  const drawYielding = file.solver === 'solid3d_static' ? yieldingSection(app) : null; // 부품이 여럿인 접촉 해석에서는 아직 풀지 못한다.
+  return () => [drawFixed(), drawLoads(), drawTemperature(), ...(drawYielding ? [drawYielding()] : [])];
 }

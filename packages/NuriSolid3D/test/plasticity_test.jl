@@ -155,3 +155,59 @@ end
     @test_throws "plastic_stress" solve(Dict{String, Any}(), Dict{String, Any}("load_factors" => [1.0, 0.0]))
     @test_throws "solid3d_static" solve(merge(steel, Dict{String, Any}("density" => 7800.0)); solver="solid3d_modal")
 end
+
+@testset "소성의 격자 고르기" begin
+    # 굵기가 다른 막대: 답은 같고 격자만 다르다. `scale`로 하중을 바꾸면 답이 격자마다 달라진다.
+    function pulled(element_size_m, scale)
+        mesh = solid_mesh(Box((0.05, 0.01, 0.01), (0.1, 0.02, 0.02)), element_size_m; origin=(0.0, 0.0, 0.0))
+        supports = [FixedSupport(face_quadrature(mesh, FaceSelector(axis, 0.0)), [axis], (0.0, 0.0, 0.0)) for axis in 1:3]
+        loads = [surface_load_from_force(face_quadrature(mesh, FaceSelector(1, 0.1)), (scale * 255e6 * 4e-4, 0.0, 0.0))]
+        return SolidProblem(mesh, LinearElastic(210e9, 0.3); supports=supports, loads=loads, yield_curve=YieldCurve([(240e6, 0.0), (270e6, 0.025)]))
+    end
+    solved = NuriSolid3D.SolidProblem[]
+    function solve(problem)
+        push!(solved, problem)
+        return solve_plastic(problem; nonlinear=false)
+    end
+    # 답이 같으면 더 가는 격자는 풀지 않는다. 가장 성긴 것은 건너뛴다.
+    problems = pulled.([0.1, 0.02, 0.01, 0.005], 1.0)
+    log = NuriCore.DecisionLog()
+    solution = NuriSolid3D.solve_plastic_levels(solve, problems, nothing, log)
+    @test solved == problems[2:3] && solution.problem === problems[3]
+    @test log.decisions[end].name == "mesh.plastic_dofs" && log.decisions[end].estimate < 1e-3
+    # 끝까지 다르면 마지막 격자를 쓰고 경고한다.
+    empty!(solved)
+    problems = pulled.([0.02, 0.02, 0.01], [0.96, 0.98, 1.0])
+    solution = NuriSolid3D.solve_plastic_levels(solve, problems, nothing, log)
+    @test solution.problem === problems[3] && length(solved) == 3
+    # 소성 변형률 (0.98 · 255 − 240) / 1200 = 0.00825와 0.0125
+    @test log.decisions[end].estimate ≈ max((0.0125 - 0.00825) / (0.0125 + 240 / 210e3), (0.0125 - 0.00825 + 5.1 / 210e3) / (0.0125 + 255 / 210e3)) rtol = 2e-2
+    @test startswith(log.decisions[end].reason, "경고")
+    # 격자가 하나면 견줄 것이 없다.
+    count = length(log.decisions)
+    @test NuriSolid3D.solve_plastic_levels(solve, problems[1:1], nothing, log).problem === problems[1] && length(log.decisions) == count
+end
+
+@testset "소성의 격자 수렴" begin
+    # 몸 전체에 고르게 힘을 준 토막: 응력이 끝에서 0, 잡은 면에서 약 300 MPa라 절반쯤 항복한다. 하중은 그대로 두고 요소만 절반씩 줄인다.
+    function pulled(element_size_m)
+        params = Dict{String, Any}(
+            "geometry" => Dict{String, Any}("shapes" => [Dict{String, Any}("type" => "box", "center" => [0.05, 0.025, 0.025], "size" => [0.1, 0.05, 0.05])]),
+            "material" => Dict{String, Any}("youngs_modulus" => 210e9, "poisson_ratio" => 0.3, "density" => 7850.0, "plastic_stress" => [240e6, 340e6], "plastic_strain" => [0.0, 0.05]),
+            "mesh" => Dict{String, Any}("element_size" => element_size_m),
+            "body" => Dict{String, Any}("gravity" => [300e6 / 785, 0.0, 0.0]),
+            "fixed" => [Dict{String, Any}("face" => "$(axis)_min", "components" => [axis]) for axis in ("x", "y", "z")])
+        return NuriSolid3D.solid_problem_from_params(params; allows_plasticity=true)
+    end
+    solutions = [solve_plastic(pulled(size_m); nonlinear=false, first_step=0.05) for size_m in (0.05, 0.025, 0.0125)]
+    observed_order(values) = log2(abs((values[1] - values[2]) / (values[2] - values[3])))
+    strains = [largest_plastic_strain(solution)[1] for solution in solutions]
+    @test observed_order([displacement_at(solution, (0.1, 0.0, 0.0))[1] for solution in solutions]) > 2
+    # 항복한 곳의 경계에서 변형률이 꺾이므로 가장 큰 변형률은 1차로 줄어든다.
+    @test observed_order(strains) ≈ 1 atol = 0.3
+    # 다음 격자 (6.25 mm, 40초)의 값 0.0030575까지 남은 차이는 견준 차이보다 작다. 5%를 넘으므로 멈추지 않고 경고한다.
+    changes = [NuriSolid3D.plastic_change(solutions[level], solutions[level + 1], nothing) for level in 1:2]
+    remaining = abs(strains[3] - 0.0030575) / (0.0030575 + 240 / 210e3)
+    @test changes[1] > changes[2] > remaining
+    @test changes[2] > NuriSolid3D.PLASTIC_CHANGE_LIMIT
+end

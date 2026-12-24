@@ -1,0 +1,16 @@
+# run_cavity_references.py가 만든 CalculiX 2.21의 온도 (K). change_K는 칸을 두 배 크게 했을 때 (furnace_heating은 시간 간격을 두 배로 했을 때) 바뀐 온도다.
+
+[cavity_radiation_plates]
+change_K = 0.0e+00
+time_s = 0.8
+probes = { lower = 293.0032, upper = 372.9968 }
+
+[furnace_steady]
+change_K = 4.6e-01
+time_s = 47.6
+probes = { bottom = 995.4202, side = 892.0749, top = 707.6225, top_corner = 763.2288 }
+
+[furnace_heating]
+change_K = 8.7e-02
+time_s = 17.2
+probes = { bottom = 989.9935, side = 389.4217, top = 353.3585, top_corner = 326.8166 }

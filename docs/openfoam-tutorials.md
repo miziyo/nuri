@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 18 |
+| 맞음 | 19 |
 | 아직 풀지 않음, 또는 풀었으나 맞지 않음 | 2 |
-| 안 됨 (기능이 빠짐) | 21 |
+| 안 됨 (기능이 빠짐) | 20 |
 
 ## 맞음
 
@@ -30,6 +30,7 @@
 | `interFoam/RAS/floatingObject` | 수조 안의 축에 매인 토막이 출렁이는 물에 흔들림 | 2초까지 자리 3.8 mm 안 (26 mm 흔들림), 기울기 0.8도 안 (7도 흔들림). **난류 모형을 끈 풀이와의 비교다** | 4.1 mm, 0.8도. 난류 모형을 켠 풀이와는 7.0 mm, 1.4도 |
 | `laplacianFoam/flange` | 플랜지의 비정상 열전도 | 온도 2.1 % (0.5초), 1.8 % (3초). 온도 범위 300 K에 대한 제곱 평균 | 3.8 %, 2.4 % |
 | `nonNewtonianIcoFoam/offsetCylinder` | 빨리 변형될수록 점성이 커지는 유체가 원기둥을 지남 | 속도 4.9 % (원기둥에서 0.2 m 안은 뺌), 압력 강하 −10 % (칸 0.125 m, 원기둥 반지름에 8개) | 5.3 %, −8 % |
+| `pimpleFoam/laminar/mixerVesselAMI2D` | 방해판이 있는 통에서 날개 네 장이 도는 혼합기 (2D) | 1~5초의 평균 속도 9.8 % (칸 1.6 mm). 차이는 칸 크기에 비례해 준다 (2 mm에서 12.2 %) | 12.0 % |
 | `pisoFoam/laminar/porousBlockage` | 다공질 네모 뒤에서 떨어지는 소용돌이 | 진동수 +1.6 %, 평균 속도 3.4 %, 흔들리는 크기 −8.4 % (튜토리얼과 같은 칸) | +5.8 %, 3.4 %, +4.8 % |
 | `rhoCentralFoam/shockTube` | 막이 터진 관의 충격파 (1D) | 정확한 해와 밀도 0.6 %, 속도 1.1 %, 압력 0.4 % (평균). 같은 칸의 OpenFOAM은 0.5 %, 1.0 %, 0.4 % | |
 | `rhoCentralFoam/obliqueShock` | Mach 2.9, 벽에서 반사하는 비스듬한 충격파 | 밀도 1.1 %, 압력 1.4 %. 충격파 뒤의 압력은 정확한 식과 0.1 % 안 | 1.4 %, 1.7 % |
@@ -59,6 +60,9 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 `capillaryRise`의 이론은 틈의 너비로 평균한 운동량 식이다: H Ḧ = g (H₀ − H) − 12 ν H Ḣ/w². 평형 높이 H₀는 2 σ cos θ/(ρ g w) = 10.19 mm다.
 
+`mixerVesselAMI2D`의 날개 뒤 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균 속도를 반지름마다 비교했다.
+튜토리얼의 날개와 방해판은 두께가 0이고, Nuri에서는 칸 두 개의 두께 (3.25 mm)다. 날개가 받는 모멘트는 흔들림이 평균보다 훨씬 커서 판정하지 않았다 (Nuri −0.91e-5, OpenFOAM −1.15e-5 N m).
+
 파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
 
 ## 아직 풀지 않음, 또는 풀었으나 맞지 않음
@@ -78,10 +82,10 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 (옆면이 미끄럼) | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction`, 층류인 `icoFoam/elbow` | 9 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |
-| 5. 도는 영역 | `simpleFoam/mixerVessel2D`, `pimpleFoam/laminar/mixerVesselAMI2D` | 2 |
+| 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
 | 6. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
 
-1~3번과 `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
+1~3번, `simpleFoam/mixerVessel2D`, `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
 
 ## 기준 자료 다시 만들기
 

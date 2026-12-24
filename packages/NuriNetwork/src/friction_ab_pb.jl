@@ -26,6 +26,14 @@ function friction_normal_force(value, name)
     return normal_force_N
 end
 
+# normal_force_spec이 "variable"이면 법선력을 입력 신호로 받는다.
+function variable_normal_force(normal_force_spec)
+    if string(normal_force_spec) ∉ ("constant", "variable")
+        throw(ArgumentError("normal_force_spec must be one of constant, variable"))
+    end
+    return string(normal_force_spec) == "variable"
+end
+
 function rotational_friction_ab_parameters(normal_force_N, radius_m, breakaway_coefficient,
         breakaway_velocity_rad_s, coulomb_coefficient, viscous_coefficient_N_m_s_rad)
     normal_force_N = friction_normal_force(normal_force_N, :normal_force_N)
@@ -51,7 +59,7 @@ end
 """
     RotationalFrictionAB(; normal_force_N=10, radius_m=0.1, breakaway_coefficient=0.5,
                          breakaway_velocity_rad_s=0.1, coulomb_coefficient=0.25,
-                         viscous_coefficient_N_m_s_rad=0)
+                         viscous_coefficient_N_m_s_rad=0, normal_force_spec="constant")
 
 B에서 F로 흐르는 토크 [N·m]는 v = ω_F − ω_B [rad/s]에 대해
 f = −(c_v v + s r exp(−r²) + F_C tanh(v/v_C))이다.
@@ -59,6 +67,7 @@ r = v/(√2 v_brk), v_C = v_brk/10, s = √(2e)(F_brk − F_C)이다.
 F_brk = r_eff μ_brk N, F_C = r_eff μ_C N이고 N은 법선력 [N], r_eff는 반경 [m],
 v_brk는 정지 각속도 [rad/s], c_v는 점성 계수 [N·m·s/rad]다.
 상태와 시작 변위 연결은 없다.
+normal_force_spec이 "variable"이면 N은 입력 신호 [N]이고 normal_force_N은 쓰지 않는다. 음수 입력은 0으로 본다.
 """
 struct RotationalFrictionAB <: Component
     normal_force_N::Float64
@@ -67,12 +76,14 @@ struct RotationalFrictionAB <: Component
     breakaway_velocity_rad_s::Float64
     coulomb_coefficient::Float64
     viscous_coefficient_N_m_s_rad::Float64
+    variable_normal_force::Bool
 
     function RotationalFrictionAB(; normal_force_N=10, radius_m=0.1, breakaway_coefficient=0.5,
-            breakaway_velocity_rad_s=0.1, coulomb_coefficient=0.25, viscous_coefficient_N_m_s_rad=0)
+            breakaway_velocity_rad_s=0.1, coulomb_coefficient=0.25, viscous_coefficient_N_m_s_rad=0,
+            normal_force_spec="constant")
         parameters = rotational_friction_ab_parameters(normal_force_N, radius_m, breakaway_coefficient,
             breakaway_velocity_rad_s, coulomb_coefficient, viscous_coefficient_N_m_s_rad)
-        return new(parameters...)
+        return new(parameters..., variable_normal_force(normal_force_spec))
     end
 end
 
@@ -111,13 +122,14 @@ end
 
 """
     TranslationalFrictionPB(; normal_force_N=10, breakaway_coefficient=0.5, breakaway_velocity_m_s=0.1,
-                            coulomb_coefficient=0.25, viscous_coefficient_N_s_m=0)
+                            coulomb_coefficient=0.25, viscous_coefficient_N_s_m=0, normal_force_spec="constant")
 
 B에서 F로 흐르는 힘 [N]은 v = v_F − v_B [m/s]에 대해
 f = −(c_v v + s r exp(−r²) + F_C tanh(v/v_C))이다.
 r = v/(√2 v_brk), v_C = v_brk/10, s = √(2e)(F_brk − F_C)이다.
 F_brk = μ_brk N과 F_C = μ_C N에는 지정한 법선력 N [N]을 쓴다.
 정지 속도는 m/s, 점성 계수는 N·s/m다. 상태와 시작 변위 연결은 없다.
+normal_force_spec이 "variable"이면 N은 입력 신호 [N]이고 normal_force_N은 쓰지 않는다. 음수 입력은 0으로 본다.
 """
 struct TranslationalFrictionPB <: Component
     normal_force_N::Float64
@@ -125,13 +137,15 @@ struct TranslationalFrictionPB <: Component
     breakaway_velocity_m_s::Float64
     coulomb_coefficient::Float64
     viscous_coefficient_N_s_m::Float64
+    variable_normal_force::Bool
 
     function TranslationalFrictionPB(; normal_force_N=10, breakaway_coefficient=0.5,
-            breakaway_velocity_m_s=0.1, coulomb_coefficient=0.25, viscous_coefficient_N_s_m=0)
+            breakaway_velocity_m_s=0.1, coulomb_coefficient=0.25, viscous_coefficient_N_s_m=0,
+            normal_force_spec="constant")
         normal_force_N = friction_normal_force(normal_force_N, :normal_force_N)
         parameters = translational_friction_pb_parameters(breakaway_coefficient, breakaway_velocity_m_s,
             coulomb_coefficient, viscous_coefficient_N_s_m)
-        return new(normal_force_N, parameters...)
+        return new(normal_force_N, parameters..., variable_normal_force(normal_force_spec))
     end
 end
 
@@ -255,23 +269,26 @@ function with_domain_parameters(component::MassWithLengthFrictionPB, port_parame
         component.coulomb_coefficient, component.viscous_coefficient_N_s_m, forces...)
 end
 
-@inline function friction_ab_pb_law(component::ABRotationalFriction, velocity_rad_s)
-    breakaway_torque_N_m = component.radius_m * component.breakaway_coefficient * component.normal_force_N
-    coulomb_torque_N_m = component.radius_m * component.coulomb_coefficient * component.normal_force_N
+@inline function friction_ab_pb_law(component::ABRotationalFriction, velocity_rad_s, normal_force_N=component.normal_force_N)
+    breakaway_torque_N_m = component.radius_m * component.breakaway_coefficient * normal_force_N
+    coulomb_torque_N_m = component.radius_m * component.coulomb_coefficient * normal_force_N
     return stribeck_flow_and_slope(velocity_rad_s, breakaway_torque_N_m, component.breakaway_velocity_rad_s,
         coulomb_torque_N_m, component.viscous_coefficient_N_m_s_rad)
 end
 
-@inline function friction_ab_pb_law(component::PBTranslationalFriction, velocity_m_s)
-    breakaway_force_N = component.breakaway_coefficient * component.normal_force_N
-    coulomb_force_N = component.coulomb_coefficient * component.normal_force_N
+@inline function friction_ab_pb_law(component::PBTranslationalFriction, velocity_m_s, normal_force_N=component.normal_force_N)
+    breakaway_force_N = component.breakaway_coefficient * normal_force_N
+    coulomb_force_N = component.coulomb_coefficient * normal_force_N
     return stribeck_flow_and_slope(velocity_m_s, breakaway_force_N, component.breakaway_velocity_m_s,
         coulomb_force_N, component.viscous_coefficient_N_s_m)
 end
 
+component_inputs(component::ABPBFrictionPair) = Int(component.variable_normal_force)
+
 @inline function evaluate!(residual, jacobian, component::ABPBFrictionPair, view, point, mode)
     relative_velocity = across(point, view, 2) - across(point, view, 1)
-    flow, slope = friction_ab_pb_law(component, relative_velocity)
+    normal_force_N = component.variable_normal_force ? max(input(point, view, 1), 0.0) : component.normal_force_N
+    flow, slope = friction_ab_pb_law(component, relative_velocity, normal_force_N)
     evaluate_through_source!(residual, view, -flow)
     stamp_conductance!(jacobian, view, 1, 2, slope)
     return nothing
