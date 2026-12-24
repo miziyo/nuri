@@ -25,7 +25,7 @@ radius = 0.06                           # m
 cell_size = 0.001       # 두께에는 칸 하나
 
 [time]
-end_time = 0.8          # 13바퀴. 토크는 0.25초부터 천천히 5 %쯤 더 준다
+end_time = 0.8          # 13바퀴. 토크는 0.25초부터 천천히 7 %쯤 더 준다
 
 [[report.forces]]
 name = "tank"
