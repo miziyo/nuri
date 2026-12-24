@@ -14,7 +14,7 @@ const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
-  max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력',
+  max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
 const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
@@ -24,6 +24,9 @@ const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
 const STRESS = [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
+// 일정한 하중을 받으며 흔들릴 때. 항복은 합친 응력으로 판정한다.
+const LOADED_STRESS = [['합친 응력', 'combined_von_mises'], ['흔들리는 응력', 'von_mises'], ['변위', 'displacement'],
+  ['단면의 합친 응력', 'combined_von_mises_inside'], ['단면의 흔들리는 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
 const FIELDS_OF = { solid3d_static: STRESS, solid3d_harmonic: STRESS,
   solid3d_contact: [...STRESS, ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
@@ -32,7 +35,6 @@ const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass
 const PLAY_MS = 120; // 시간을 움직여 볼 때 한 시각을 보이는 시간
 const SMALL_SHARE = 0.1; // 유효 질량이 이보다 작으면 그 방향으로 흔들어도 잘 떨리지 않는다.
 const POLL_MS = 1000;
-const plainOf = (name) => name.replace(/_inside$/, '');
 const weak = (text) => make('p', { className: 'weak' }, text);
 
 function nameText(name, note = '') {
@@ -132,7 +134,9 @@ export function show(body, app) {
 
   const isVibration = () => file.solver === 'solid3d_modal';
   const canDraw = () => (file.solver in FIELDS_OF && (file.solver !== 'flow3d' || isInternalFlow(app))) || (isVibration() && modes().length > 0);
-  const firstField = () => (isVibration() ? 'mode_1' : FIELDS_OF[file.solver][0][1]);
+  const hasCombined = () => result.quantities.some(({ name }) => name === 'combined_max_von_mises');
+  const fields = () => (hasCombined() ? LOADED_STRESS : FIELDS_OF[file.solver]);
+  const firstField = () => (isVibration() ? 'mode_1' : fields()[0][1]);
   const modes = () => result.quantities.filter((entry) => /^frequency_\d+$/.test(entry.name));
 
   async function showView(name) {
@@ -175,7 +179,7 @@ export function show(body, app) {
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
-      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / 최대 응력)`) : null,
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'})`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
       judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
@@ -248,7 +252,7 @@ export function show(body, app) {
       oninput: (event) => { view.swell = Number(event.target.value); if (!view.isSwinging) view.setSwell(view.swell); shown.textContent = amount(); } }) : null;
     const real = view.isShown && view.canSwell ? make('button', { type: 'button', onclick: () => { view.swing(false); view.setSwell(1); draw(); } }, '실제 크기') : null;
     const swing = view.isShown && view.isMoving ? make('button', { type: 'button', onclick: () => { view.swing(!view.isSwinging); draw(); } }, view.isSwinging ? '멈추기' : '움직이기') : null;
-    return make('div', { className: 'group' }, make('h3', {}, '3D에 보이기'), make('div', { className: 'row' }, choice('조건', null), ...FIELDS_OF[file.solver].map(([text, name]) => choice(text, name))),
+    return make('div', { className: 'group' }, make('h3', {}, '3D에 보이기'), make('div', { className: 'row' }, choice('조건', null), ...fields().map(([text, name]) => choice(text, name))),
       view.isShown && view.canSwell ? make('div', { className: 'row' }, swing, shown, slider, real) : null,
       view.isShown && view.isMoving ? weak('움직임은 보기 좋게 느리게 보입니다. 실제로는 이 진동수로 떨립니다.') : null,
       file.data.base && file.solver === 'solid3d_harmonic' ? weak('변위는 흔들리는 바닥에서 잰 값입니다.') : null, ...(view.isShown && view.isSection ? drawSection() : []));
@@ -273,7 +277,7 @@ export function show(body, app) {
   function drawValues() {
     const names = new Set(result.quantities.map(({ name }) => name)), isChanging = isChangingFlow();
     const shown = result.quantities.filter((entry) => isListed(entry) && !(isChanging && names.has(`${entry.name}_mean`)));
-    const title = ({ name, note }) => `${isChanging && isPortValue(name) ? '끝날 때 ' : ''}${nameText(name, note)}`;
+    const title = ({ name, note }) => name === 'max_von_mises' && hasCombined() ? '흔들리는 응력의 최대 (von Mises)' : `${isChanging && isPortValue(name) ? '끝날 때 ' : ''}${nameText(name, note)}`;
     return make('div', { className: 'group' }, make('h3', {}, '값'), facts(shown.map((entry) => [title(entry), valueText(entry)])));
   }
 
@@ -312,14 +316,14 @@ export function show(body, app) {
     const lines = file.solver === 'solid3d_harmonic' ? (result.series ?? []).filter(({ name }) => name in names) : [];
     if (!lines.length) return null;
     responses.show(lines.map(({ name, values, along_values: at }) => { const [text, unit, scale] = names[name]; return { name: text, unit, times: at, values: values.map((value) => value / scale) }; }));
-    responses.mark(result.quantities.find(({ name }) => name === (view.isShown && plainOf(view.name) === 'displacement' ? 'max_displacement_frequency' : 'max_von_mises_frequency')).value);
+    responses.mark((view.isShown ? view.frequency : null) ?? result.quantities.find(({ name }) => name === 'max_von_mises_frequency').value);
     return make('div', { className: 'group' }, make('h3', {}, '흔드는 진동수마다'), responses.element);
   }
 
   // 3D에서 누른 점마다의 값.
   function drawPoints() {
     if (!view.isShown) return null;
-    const { list } = view.points, names = isVibration() ? [[null, view.name]] : FIELDS_OF[file.solver];
+    const { list } = view.points, names = isVibration() ? [[null, view.name]] : fields();
     const valuesOf = (entry) => names.filter(([, name]) => view.isSectionField(name) === entry.isInside).map(([text, name]) => [text, view.pointText(entry, name), entry.values[name]?.vector]).filter(([, shown]) => shown !== null);
     const rows = list.map((entry, at) => make('li', {}, make('div', { className: 'row keep' }, make('strong', { className: 'grow' }, `점 ${at + 1}`),
       make('button', { type: 'button', 'aria-label': `점 ${at + 1} 빼기`, onclick: () => { view.points.remove(entry); view.pointsChanged(); } }, '빼기')),

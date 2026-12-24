@@ -1,6 +1,7 @@
 # 하중을 받은 상태에서 흔들리는 응답: 정적 해의 차이와 비교, 볼트로 조인 조립품, 케이스 파일의 `steady`를 검사한다.
 module LoadedHarmonicTest
 
+using LinearAlgebra
 using NuriCore
 using NuriGeometry
 using NuriSolid3D
@@ -46,6 +47,58 @@ beam(mesh, force_n; supports=[clamp_face(mesh, "x_min")]) =
         moved_support = [FixedSupport(face(mesh, "x_min"), [1, 2, 3], (1e-5, 0.0, 0.0))]
         @test_throws ArgumentError solve_harmonic(beam(mesh, shake; supports=moved_support), (0.0, 600.0); damping_ratio=0.02)
     end
+end
+
+@testset "일정한 응력과 흔들리는 응력을 합치기" begin
+    combine = NuriSolid3D.combine_stress
+    tension(value) = [value 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0]
+    shear(value) = [0.0 value 0.0; value 0.0 0.0; 0.0 0.0 0.0]
+    # 당긴 채 같은 방향으로 흔들면 더하고, 누른 채 흔들어도 합친 응력은 더한다. 누르는 응력은 피로를 줄이지 않는다고 본다.
+    for (steady_pa, mean_pa) in ((60.0, 60.0), (-60.0, 0.0))
+        found = combine(tension(steady_pa), complex(tension(100.0)) * cis(0.7))
+        @test found.amplitude_pa ≈ 100
+        @test found.mean_pa ≈ mean_pa atol = 1e-9
+        @test found.total_pa ≈ 160 rtol = 2e-3
+    end
+    # 비틀면 von Mises 응력 √3 τ가 평균 응력이다. 당김과 비틂은 제곱의 합의 제곱근이다.
+    twisted = combine(shear(30.0), complex(tension(100.0)))
+    @test twisted.mean_pa ≈ sqrt(3) * 30
+    @test twisted.total_pa ≈ sqrt(100^2 + 3 * 30^2) rtol = 2e-3
+    # 비스듬한 응력과 위상이 다른 흔들림: 한 주기를 잘게 나누어 바로 잰 값과 같다.
+    steady = [50.0 -20.0 5.0; -20.0 10.0 30.0; 5.0 30.0 -40.0]
+    shaking = [30.0+10im 5.0-20im 0.0+8im; 5.0-20im -15.0+0im 12.0+3im; 0.0+8im 12.0+3im 4.0-25im]
+    direct_pa = maximum(NuriSolid3D.von_mises_stress(steady + real(shaking * cispi(2 * step / 5000))) for step in 1:5000)
+    @test combine(steady, shaking).total_pa ≈ direct_pa rtol = 2e-3
+    @test NuriSolid3D.largest_principal(steady) ≈ maximum(eigvals(Symmetric(steady))) rtol = 1e-12
+    alone = combine(zeros(3, 3), shaking)
+    @test alone.mean_pa == 0
+    @test alone.total_pa ≈ alone.amplitude_pa rtol = 2e-3
+end
+
+@testset "평균 응력을 넣은 크기는 FKM 식의 역수다" begin
+    for sensitivity in (0.0, 0.0645, 0.3), ratio in (0.0, 0.4, 1.0, 2.0, 3.0, 9.0)
+        factor = ratio <= 1 ? 1 / (1 + sensitivity * ratio) :
+                 ratio < 3 ? (3 + sensitivity) / ((1 + sensitivity) * (3 + sensitivity * ratio)) : (3 + sensitivity) / (3 * (1 + sensitivity)^2)
+        @test equivalent_amplitude(sensitivity, 50.0, 50.0 * ratio) ≈ 50 / factor rtol = 1e-12
+    end
+end
+
+@testset "당긴 채 흔든 막대의 합친 응력" begin
+    # 푸아송 비 0인 막대를 길이 방향으로 당기고 흔든다. 고정한 끝 한 자리에서 두 응력이 모두 가장 크다: 흔들리는 응력 + F / A.
+    bar_material = LinearElastic(200e9, 0.0; density_kg_m3=7800.0)
+    bar(h, force_n) = (mesh = solid_mesh(BEAM, h); SolidProblem(mesh, bar_material; supports=[clamp_face(mesh, "x_min")],
+                                                               loads=[surface_load_from_force(face(mesh, "x_max"), (force_n, 0.0, 0.0))]))
+    function response(h)
+        state = solve_linear(bar(h, 1e4))[1]
+        return solve_harmonic(SolidProblem(state.problem.mesh, bar_material; supports=[clamp_face(state.problem.mesh, "x_min")],
+                                           loads=[surface_load_from_force(face(state.problem.mesh, "x_max"), (200.0, 0.0, 0.0))]), (5000.0, 7000.0); damping_ratio=0.02, loaded_state=state)
+    end
+    check = NuriSolid3D.check_vibration_stress(response(0.02), response(0.01), 0.002)
+    pull_pa = 1e4 / (0.02 * 0.01)
+    @test length(check.combined.pairs) <= 2
+    @test all(pair -> isapprox(pair.stress.mean_pa, pull_pa; rtol=2e-3), check.combined.pairs)
+    @test check.combined.highest.stress.total_pa ≈ check.stress_pa + pull_pa rtol = 5e-3
+    @test check.combined.half_damping_highest.stress.total_pa ≈ check.half_damping_stress_pa + pull_pa rtol = 5e-3
 end
 
 # 볼트로 조인 판 두 장 대신, 바닥 블록에 누른 블록을 옆으로 흔든다.

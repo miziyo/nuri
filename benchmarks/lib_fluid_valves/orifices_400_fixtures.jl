@@ -11,7 +11,7 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 
 export ORIFICES_400_MODELS, ORIFICES_400_STEPS, ORIFICES_400_END_S,
     ORIFICES_400_MAXIMUM_STEP_S, ORIFICES_400_REFERENCE_LIMITS,
-    build_orifices_400_system, orifices_400_reference, orifices_400_relative_error, simscape_orifices_400_file
+    build_orifices_400_system, orifices_400_reference, orifices_400_relative_error
 
 const ORIFICES_400_MODELS = ("V1", "V2")
 const ORIFICES_400_STEPS = 200
@@ -275,12 +275,5 @@ function orifices_400_relative_error(outputs, reference)
     end
     return worst
 end
-
-"""
-    simscape_orifices_400_file(name)
-
-Simscape 기록 CSV 경로 (PC에서 만든다). 파일이 없으면 Simscape 비교를 건너뛴다.
-"""
-simscape_orifices_400_file(name) = joinpath(@__DIR__, "..", "data", "simscape_lib_fluid_valves_orifices_400_$name.csv")
 
 end

@@ -112,7 +112,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 정하지 않은 면은 멈춘 벽이다. 유체는 벽에서 멈춘다.
 - 드나드는 곳은 한 평면의 면이어야 한다.
 - 들어오는 곳 없이, 두 곳의 압력을 다르게 정해도 흐른다.
-- **층류만 푼다.** 레이놀즈 수가 2300보다 크면 난류일 수 있다고 알리고 판정하지 않는다. 난류 모형이 없어서 실제 압력 강하는 더 크다. 지름 10 mm 관의 물 (20 °C)은 유량이 약 1.1 L/min보다 작아야 층류다.
+- 레이놀즈 수가 2300보다 크면 난류일 수 있다고 알린다. 정상 흐름이고 격자가 균일하면 난류 모형을 저절로 켠다 (작업 137). 옥트리에서는 층류로 풀고 판정하지 않는다. 이때 실제 압력 강하는 더 크다. 단면이 날카롭게 넓어지는 형상은 난류 모형을 켜도 오차가 커서 판정하지 않는다. 지름 10 mm 관의 물 (20 °C)은 유량이 약 1.1 L/min보다 작아야 층류다.
 - 점성은 온도에 따라 크게 바뀐다. 물은 20 °C에서 60 °C로 가면 절반이 된다.
 - 온도와 움직이는 벽은 파일에서 정한다.
 
@@ -200,7 +200,11 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "흔드는 시간"을 비워 두면 끝없이 흔들어도 견뎌야 만족한다. 짧게만 흔들면 시간을 적는다. 견디지 못하면 안전 기준을 지키며 흔들 수 있는 시간이 나온다. 표면과 시간은 바꿔도 다시 풀지 않는다.
 - 티타늄은 이 식에 없다. 시험한 피로 강도를 적어야 판정한다.
 - 용접한 곳, 녹슨 곳, 볼트 자리처럼 비비는 곳, 100 °C가 넘는 곳의 피로는 보지 않는다. 건물과 다리는 Eurocode 3처럼 더 엄격한 규정을 따른다.
-- 케이스 파일에 일정한 하중 (`steady = true`)이 있으면 판정하지 않는다. 최대 응력에 그 하중의 응력이 없기 때문이다.
+- 늘 걸려 있는 하중도 넣는다. 하중을 더할 때 "흔들리지 않는 일정한 하중"을 고르거나, 하중 카드에서 켠다. "부품의 무게도 넣기"는 언제나 일정한 하중이다. 케이스 파일에는 `steady = true`로 적힌다.
+- 일정한 하중이 있으면 항복은 두 응력을 합친 최대 응력으로 판정한다. 피로는 일정하게 당기는 응력이 피로 강도를 줄이는 만큼 엄격하게 판정한다 (FKM 지침의 평균 응력 민감도). 누르기만 하는 응력은 피로에 도움이 된다고 보지 않는다.
+- 이때 3D에는 항복을 판정한 "합친 응력"이 먼저 나온다. "흔들리는 응력"을 누르면 일정한 하중을 뺀 응력만 보인다. 단면과 누른 점에서도 두 응력을 따로 읽는다. 움직임은 언제나 흔들리는 몫만이다.
+- 시험한 피로 강도만 적었으면 일정한 응력의 영향을 모른다. 인장 강도와 재질 묶음도 적어야 판정한다.
+- 조립품은 아직 이 판정을 하지 않는다. 자동 설정에서 `load_stress`를 "끔"으로 바꿔도 판정하지 않는다.
 
 관 속 흐름의 결과:
 
@@ -420,7 +424,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `web/model_guide.js`: 그릴 평면 고르기, 그려 둔 스케치의 선, 다음에 할 일의 단추, CAD의 단축키. 3D를 누르면 `app.js`가 여기에 먼저 묻는다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
-- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'combined_von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/result_points.js`: 3D에서 누른 자리를 형상의 점으로 바꾸고, 조작 `result_probe`로 값을 읽는다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/new_analysis.js`: 형상에서 해석을 만드는 단추와, 같은 형상으로 만든 해석의 목록. 조건 패널과 CAD 모델 패널이 함께 쓴다.

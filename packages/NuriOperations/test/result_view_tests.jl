@@ -209,6 +209,54 @@ end
         @test unknown["verdict"] == "unknown" && any(occursin("material.fatigue_strength", reason) for reason in unknown["reasons"])
         @test judge(params(), stored(300e6))["verdict"] == "fail"
     end
+    @testset "일정한 하중이 함께 있을 때" begin
+        # 강 470 MPa: M = 0.35 · 0.47 − 0.1 = 0.0645. 알루미늄 290 MPa: 1.0 · 0.29 − 0.04 = 0.25. 약한 강은 0이다.
+        sensitivity(tensile_pa, group) = NuriOperations.mean_stress_sensitivity(Dict{String, Any}("tensile_strength" => tensile_pa, "fatigue_group" => group))
+        @test sensitivity(470e6, "steel") ≈ 0.0645
+        @test sensitivity(290e6, "aluminium") ≈ 0.25
+        @test sensitivity(200e6, "steel") == 0
+        @test NuriOperations.mean_stress_sensitivity(Dict{String, Any}("fatigue_strength" => 1e8)) === nothing
+        pair(amplitude_pa, mean_pa, frequency_hz=100.0) = record("amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "frequency_Hz" => frequency_hz)
+        function stored(pairs, total_pa; half=nothing, change=0.0)
+            half_pairs, half_total_pa = half === nothing ? (pairs, total_pa) : half
+            return Dict("quantities" => [record("name" => "max_von_mises", "value" => pairs[1]["amplitude_Pa"]), record("name" => "max_von_mises_frequency", "value" => 100.0)],
+                "checks" => [record("name" => "stress_convergence", "status" => "ok", "text" => "이유", "change" => change),
+                             record("name" => "damping", "status" => "ok", "text" => "감쇠", "half_damping_stress_Pa" => half === nothing ? nothing : half_pairs[1]["amplitude_Pa"]),
+                             record("name" => "steady_stress", "status" => "ok", "text" => "합침", "total_Pa" => total_pa, "pairs" => pairs, "half_damping_total_Pa" => half_total_pa, "half_damping_pairs" => half_pairs)])
+        end
+        params(; changes...) = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => merge(Dict{String, Any}("yield_strength" => 355e6, "tensile_strength" => 470e6, "fatigue_group" => "steel"),
+                                                                                                          Dict{String, Any}(String(key) => value for (key, value) in changes)))
+        limit_pa = steel().limit_pa # 171.8 MPa
+        # 흔들림 80 MPa, 일정한 응력 100 MPa (비율 1.25): 80 · 1.0645 (3 + 0.0645 · 1.25) / 3.0645 = 85.608 MPa
+        found = judge(params(), stored([pair(80e6, 100e6)], 180e6))
+        @test found["safety_factor"] ≈ 355 / 180
+        @test found["fatigue"]["equivalent_amplitude_Pa"] ≈ 85.6077e6 rtol = 1e-5
+        @test found["fatigue"]["safety_factor"] ≈ limit_pa / 85.6077e6 rtol = 1e-5
+        @test found["verdict"] == "ok" && any(occursin("일정하게 당기면", reason) for reason in found["reasons"])
+        @test judge(params(), stored([pair(80e6, 100e6)], 180e6; change=0.1))["fatigue"]["safety_factor"] ≈ found["fatigue"]["safety_factor"] / 1.1
+        # 피로는 괜찮아도 합친 응력이 항복에 가까우면 약하다.
+        @test judge(params(), stored([pair(20e6, 230e6)], 250e6))["verdict"] == "fail"
+        # 흔들림이 가장 큰 자리가 아니라 일정한 응력까지 넣어 가장 나쁜 자리로 판정한다.
+        worst = judge(params(tensile_strength=290e6, fatigue_group="aluminium", yield_strength=250e6), stored([pair(30e6, 0.0), pair(29e6, 80e6)], 110e6))
+        @test worst["fatigue"]["mean_Pa"] == 80e6
+        # 1000초 흔들면 10 Hz의 110 MPa는 1만 번, 1000 Hz의 100 MPa는 백만 번이다. 응력이 작아도 횟수가 많은 쪽이 더 나쁘다.
+        slow, fast = pair(110e6, 0.0, 10.0), pair(100e6, 0.0, 1000.0)
+        timed = merge(params(), Dict("criteria" => Dict("shaking_time" => 1000.0)))
+        @test judge(timed, stored([slow, fast], 110e6))["fatigue"]["safety_factor"] ≈ limit_pa / 100e6
+        # 흔들 수 있는 시간도 모든 짝에서 가장 짧은 것이다: 1.5 · 130 MPa에서 견디는 횟수를 1000 Hz로 나눈다.
+        slow, fast = pair(140e6, 0.0, 10.0), pair(130e6, 0.0, 1000.0)
+        @test judge(params(), stored([slow, fast], 140e6))["fatigue"]["life_s"] ≈ 1e6 * (limit_pa / 195e6)^5 / 1000
+        # 누르기만 하는 응력은 피로를 바꾸지 않는다.
+        @test judge(params(), stored([pair(80e6, 0.0)], 180e6))["fatigue"]["safety_factor"] ≈ limit_pa / 80e6
+        # 감쇠비를 가정했으면 절반일 때의 두 응력으로도 견뎌야 한다.
+        @test judge(params(), stored([pair(50e6, 60e6)], 110e6; half=([pair(100e6, 60e6)], 160e6)))["verdict"] == "ok"
+        @test judge(params(), stored([pair(50e6, 200e6)], 236e6; half=([pair(70e6, 200e6)], 270e6)))["verdict"] == "unknown"
+        # 시험한 피로 강도만 있으면 일정한 응력의 영향을 모른다.
+        only_strength = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict{String, Any}("yield_strength" => 355e6, "fatigue_strength" => 170e6))
+        unknown = judge(only_strength, stored([pair(50e6, 60e6)], 110e6))
+        @test unknown["verdict"] == "unknown" && any(occursin("material.tensile_strength", reason) for reason in unknown["reasons"])
+        @test judge(only_strength, stored([pair(50e6, 0.0)], 110e6))["verdict"] == "ok"
+    end
 end
 
 const SHAKEN_PLATE = """
@@ -287,6 +335,25 @@ end
         probed(name, place) = only(entry for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => place)])["points"])["values"] if entry["name"] == name)
         @test probed("displacement", amount("max_displacement")["location_m"])["value"] ≈ amount("max_displacement")["value"] rtol = 1e-3
         @test probed("von_mises", amount("max_von_mises")["location_m"])["value"] ≈ amount("max_von_mises")["value"] rtol = 0.05
+    end
+    # 일정한 하중이 함께 있으면 합친 응력도 그린다. 움직임은 흔들리는 몫만이다.
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        write(joinpath(folder, "a.toml"), replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\n[base]\nacceleration = [0.0, 0.0, 10.0]") *
+                                         "\n[[load]]\nface = \"x_max\"\nforce = [6000.0, 0.0, 0.0]\nsteady = true\n")
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        amounts = Dict(entry["name"] => entry for entry in call("result_read"; run_id=run_id)["quantities"])
+        fields = Dict(entry["name"] => entry for entry in call("result_field"; run_id=run_id)["fields"])
+        @test Set(keys(fields)) == Set(name * ending for name in ("von_mises", "combined_von_mises", "displacement") for ending in ("", "_inside"))
+        highest = amounts["combined_max_von_mises"]
+        @test fields["combined_von_mises"]["limit"] == fields["combined_von_mises_inside"]["limit"] == highest["value"]
+        values = Dict(entry["name"] => entry["value"] for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => highest["location_m"])])["points"])["values"])
+        @test values["combined_von_mises"] ≈ highest["value"] rtol = 0.05
+        # 합친 응력은 흔들리는 응력보다 크고, 두 응력의 합보다 크지 않다.
+        @test values["von_mises"] < values["combined_von_mises"] <= 1.05 * (amounts["max_von_mises"]["value"] + amounts["steady_max_von_mises"]["value"])
     end
     # 일정한 하중의 응력은 강성에 넣지 않아도 (load_stress = "off") 있다고 알리고 판정하지 않는다.
     mktempdir() do folder

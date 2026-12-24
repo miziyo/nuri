@@ -89,6 +89,7 @@
 | 132 | 충돌 해석: 여러 부품의 붙임과 접촉, 벽 없는 충돌 (2026-12-23) | NuriCrash, NuriGeometry | 구리 막대 두 개의 정면 충돌: 막대마다 13.5 ~ 13.7 mm (비교 값 13.1). 잘라 붙인 막대 13.0 mm |
 | 133 | 유동: 칸이 굵을 때의 압력 강하 오차 줄이기 (2026-12-23) | NuriFlow3D | 관과 통, 지름에 칸 8개: icoFoam과 Re 100에서 −4.9 → −1.7 %, Re 300에서 −7.8 → −3.6 %. 칸 12개로 두 경우 모두 3 % 안 |
 | 134 | 충돌 해석: 점 용접과 그 파손 (2026-12-23) | NuriCrash | 용접점의 힘과 운동량 변화의 차이 1.1 % (C4). 모자 모양 단면: 용접 14개 38 kN, 전체 붙임 49 kN |
+| 137 | 유동: 관과 부품 안의 난류 (Realizable k-ε + 벽 법칙), 자동으로 켜고 끄기 (2026-12-24) | NuriFlow3D | 관 마찰 식과 +3~5 % (지름에 칸 16개), 비스듬한 관 +0.1 %. **관-통-관은 불합격** (압력 강하 −16 %, 정상에 닿지 못함, 한계 10 %, 보고서 137) |
 | 140 | 에이전트용 조작 목록과 CLI (2026-12-23) | NuriOperations (새 패키지) | 조작으로 푼 예제 네 개의 출력이 `nuri.jl run`과 같음. 예제의 키를 하나씩 틀리면 모두 잡음 |
 | 141 | MCP 서버와 에이전트 설정 파일 (2026-12-23) | NuriOperations | Claude Code, Codex, agy가 PC에서 저장소를 읽지 않고 구멍 뚫린 STEP 판의 최대 응력 324.69 MPa를 얻음. 서버는 약 4 s에 켜짐 |
 | 150 | CAD 만들기: 모델 파일, 돌출, 구멍, 둥글기, 모따기, 면 이름 (2026-12-23) | NuriCAD (새 패키지), NuriOperations | 부품 5개의 부피가 손 계산과 1e-15 안. 치수를 100번 바꾼 브래킷의 면 이름이 모두 맞는 자리에 있음 |
@@ -122,6 +123,8 @@
 | 189 | 흔들 때의 피로 판정: 견디는 응력과 견디는 시간 (2026-12-24) | NuriOperations, NuriScreen | 표면을 빼면 S355의 피로 강도가 FKM 지침의 표와 같고 (230 MPa) 실험과 4~12% 차이 |
 | 191 | 요소보다 작은 둥글기가 있는 볼트의 접촉 오류 두 가지 고침, 머리 밑 요소 나누기의 효과 시험 (2026-12-24) | NuriSolid3D | 머리 끝의 변위가 +2.9 µm에서 CalculiX (−5.5 µm)와 10% 안으로. 계단 모양 판의 가짜 최대 응력 906 → 316 MPa. 요소 나누기는 효과가 있지만 느려서 넣지 않음 |
 | 192 | 관 속 흐름의 유량과 압력을 시간에 따라 바꾸고, 시각마다의 압력 강하, 유량, 3D 그림을 보기 (2026-12-24) | NuriFlow3D, NuriOperations, NuriScreen | 갈라진 관의 압력 차가 OpenFOAM과 가장 큰 압력 차의 2.2~2.6% 차이 (격자 3개) |
+| 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 0.2% 안 |
+| 194 | 일정한 하중과 합친 응력을 3D 색으로 보기, 1D 블록 목록의 준비 시간 줄이기 (2026-12-24) | NuriOperations, NuriScreen, NuriSolid3D, NuriDiagram | `docs/reports/194-combined-stress-colors.md`. 블록 목록 준비 319초 → 82초 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -233,7 +236,8 @@
    - 3D 부품 여러 개. 시작할 곳: `circuit_part_case.jl`이 `[part]` 하나만 받는다. `advance_circuit_part!`도 부품 하나를 가정한다.
    - 온도에 따라 변하는 3D 물성 (물의 점성은 20 °C에서 40 °C로 가면 약 35 % 작아진다).
    - 유체의 관성: 유량이 빨리 변할 때의 압력. 지금은 `result.flow_change_rate` 주의만 적는다.
-   - 난류: 다른 스레드 ("관과 부품 안의 난류 풀기")가 `internal_turbulence.jl`로 시작했다 (2026-12-23). 끝나면 유체 온도와 잇는다.
+   - 난류: 내부 유동의 난류 모형은 작업 137로 끝났다 (정상 흐름, 균일 격자). 유체 온도와 잇는 일이 남았다. 시작할 곳: `turbulence_obstacle`, `internal_heat.jl`. 난류 열전달에는 난류 프란틀 수 (약 0.85)와 온도의 벽 법칙이 필요하다.
+   - **난류의 남은 불합격:** 관이 넓은 통으로 나오는 흐름 (Re 10만)의 압력 강하가 16 % 작다. 원인은 통 옆벽에 닿은 칸이다. 벽에 수직인 방향으로 네 배 가늘어야 흐름이 제자리에서 벽을 떠난다. 벽 옆 1차원 층의 식 세 가지는 0.216까지만 올라서 버렸다 (보고서 137의 "어느 칸이 중요한가"). 옥트리로 하면 칸이 약 200만 개다. 남은 후보는 벽에 맞춘 얇은 겹 격자다.
 2. **제트의 남은 오차 줄이기.** 지름에 칸 12~16개이면 Re 100에서 −1 %, Re 300에서 −2 % 안팎이 남고, 칸을 줄여도 천천히 준다 (보고서 133). 벽 마찰은 고쳤으므로 다음 후보는 대류 식과 통 입구의 모서리다. 급하지 않다.
 
 주의점:
@@ -282,7 +286,8 @@
 - 옥트리의 벽 힘은 조각마다 점이 넉넉한 크기의 칸을 고른다 (`best_fit`). 조각과 같은 크기의 칸만 쓰면 칸 크기가 바뀌는 자리에서 압력을 작게 읽는다 (작업 122).
 - 내부 유동 벤치마크 (`bench_flow3d_internal.jl`)는 스레드 1개로 약 4~5분이다.
 - 내부 유동의 정상 풀이는 중간 상태가 실제 시간의 흐름이 아니다 (`steady_acceleration.jl`). 과도 응답이 필요하면 `run_internal_transient!`을 쓰거나 `accelerate=false, cfl=0.5`로 부른다.
-- 내부 유동의 OpenFOAM 기준은 icoFoam으로 만든다 (`benchmarks/openfoam/tee.sh`). simpleFoam은 곧은 관의 압력 기울기가 해석해보다 25 % 컸다.
+- **OpenFOAM 기준값은 Ubuntu 24.04의 `openfoam` 1912 (apt)로 만든다** (`WM_PROJECT_DIR=/usr/share/openfoam`, `controlDict`에 `functions`를 쓰면 멈춘다). conda-forge의 2412는 simpleFoam, pisoFoam, interFoam의 점성 힘이 틀리다. 층류 관의 압력 기울기가 이론의 1.252배였고, Ubuntu 1912와 conda icoFoam은 1.004배다. 새 설치본은 먼저 층류 관으로 확인한다 (`turbulent_pipe_tank.py <폴더> 100 1 pipe`). 앞 작업의 기준값 가운데 구 Re 100 (1.1023 → 1.1003)과 물기둥 붕괴 (0.3 %)는 다시 풀어 판정이 그대로다 (보고서 137).
+- 내부 유동의 난류 (작업 137): 벽에 잘린 면의 열린 넓이 (`measure_cut_faces!`)와 유량을 넓이에 맞게 나누는 식 (`flux_shares`)이 정확도의 열쇠다. 이 식들이나 `mix_pockets!`, `wall_balance`를 고치면 `long_flow3d_turbulence.jl`의 비스듬한 관 16칸을 끝까지 푼다 (약 15분). 10칸에서 맞던 식이 16칸에서 발산한 적이 있다.
 - 자유도 10만이 넘는 구조 해석을 넷 이상 같이 돌리지 않는다. 메모리 (하나에 약 3 GB)가 모자랄 수 있다.
 - 구조와 유동은 스레드를 쓴다. `julia -t auto --project=. bin/nuri.jl run 케이스`로 켠다. 안 켜면 답은 같고 더 느리다.
 - 구조의 `StressExclusion`은 안에 사전을 고쳐 쓰므로 여러 스레드에서 함께 부르면 안 된다. 거리 계산 (`signed_distance`)은 함께 불러도 된다.
@@ -304,7 +309,7 @@
 - 접촉에 쿨롱 마찰을 넣을 수 있다 (`type = "friction"`, `friction_coefficient`). 미끄러지는 넓이와 길이를 내고, 마찰이 버티지 못하면 경고한다. 예: `examples/solid3d/press_fit_push.toml`.
 - `solid3d_modal`과 `solid3d_harmonic`이 조립품을 푼다 (`[[part]]`나 `[[contact]]`가 있으면). 코드: `assembly.jl`의 `SolidAssembly`. 부품 하나와 조립품을 같은 함수 (`system_problems`, `free_stiffness`, `assemble_mass`)로 다룬다. 예: `examples/solid3d/press_fit_vibration.toml`.
 - 볼트를 정한 힘으로 조인 뒤 하중을 준다 (`[[bolt]]`). 하중을 차례로 바꿀 수 있고 (`[analysis] load_factors`), 되돌리면 마찰력이 남는다. 코드: `bolt.jl` (축과 자를 자리), `contact.jl`의 `solve_contact_history`. 예: `examples/solid3d/bolted_plates.toml`.
-- `solid3d_harmonic`에서 `[[load]]`나 `[body]`에 `steady = true`를 적으면 일정한 하중이다. 그 하중을 받은 상태에서 흔들고, 흔들리는 몫만 낸다. 예: `examples/solid3d/plate_hole_pushed_shake.toml`.
+- `solid3d_harmonic`에서 `[[load]]`나 `[body]`에 `steady = true`를 적으면 일정한 하중이다. 그 하중을 받은 상태에서 흔들고, 흔들리는 몫을 낸다. 두 하중의 응력을 합친 값은 `stress_check.combined`에 있다 (작업 193, `combined_stress.jl`). 예: `examples/solid3d/plate_hole_pushed_shake.toml`.
 - `solid3d_harmonic`이 볼트로 조이거나 눌러 이은 조립품을 흔든다. 흔들림이 이음을 떼거나 미끄러뜨릴 만큼 크면 경고한다 (`overloaded_contact_share`). 예: `examples/solid3d/bolted_plates_shake.toml`.
 - 적지 않은 맞닿은 쌍은 자동으로 붙이고 알린다. 부품이 빠져나가면 경고한다.
 - 접촉 코드: `contact.jl` (찾기, 풀이), `contact_case.jl` (케이스), NuriGeometry의 `exact_surface_plane` (CAD 곡면의 점과 법선).
@@ -385,13 +390,13 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 192 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 194 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
+먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
 지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169). 형상이 CAD 모델보다 오래되면 알리고 다시 만든다 (작업 178). 구조와 열전도의 부품을 잘라 안쪽의 응력, 변위, 온도를 본다 (작업 179). 데우거나 식힐 때 시간마다의 온도를 막대와 그래프로 본다 (작업 181). 부품을 흔들 때 진동수마다의 변위와 응력을 본다 (작업 183). 온도와 열을 시간의 표로 바꾼다 (작업 184). 관 속 흐름의 유량, 속도, 압력도 시간의 표로 바꾸고, 시각마다의 압력 강하와 3D 그림을 본다 (작업 192).
 
-1. **일정한 하중이 함께 있을 때의 피로.** 지금은 흔들리는 응력만 봐서 `steady = true`인 하중이 있으면 판정하지 않는다. 평균 응력의 식은 보고서 189의 "한계"에 있다.
+1. **흔들리는 조립품의 최대 응력 확인과 피로 판정.** 지금은 오차를 재지 않아 판정하지 않는다. 시작할 곳: `vibration_stress.jl`의 `check_vibration_stress` (부품 하나만 받는다).
 
 주의:
 
@@ -404,12 +409,13 @@
 - 흔들기 해석은 고른 격자에서 진동 모양을 찾은 뒤, 최대 응력 근처의 요소를 나눈 격자에서는 그 모양을 고쳐 쓴다 (`modal.jl`의 `refined_modes`). 처음부터 다시 찾는 것보다 약 3배 빠르고 답은 같다. 요소 나누기는 정적 해석과 같은 `solve_stress_refined`다.
 - 입력 칸의 처음 글은 `make`가 `defaultValue`에도 넣는다. `refill`이 그것으로 고친 칸인지 알고, 고른 글자도 지킨다. 패널을 다시 그릴 때 `replaceChildren`을 바로 쓰면 고른 칸이 풀린다. `refill`을 쓴다.
 - 그래프의 가로 축은 시간이 기본이다. 다른 값이면 `new TimeCurves({ name, unit })`으로 준다.
-- 흔들리는 응답의 3D 값에는 `frequency_Hz`가 있다. 응력과 변위의 진동수가 다르면 응력을 볼 때의 움직임은 `von_mises_motion`이다.
+- 흔들리는 응답의 3D 값에는 `frequency_Hz`가 있다. 응력과 변위의 진동수가 다르면 응력을 볼 때의 움직임은 `<응력의 이름>_motion`이다 (`von_mises_motion`, `combined_von_mises_motion`).
+- 코드를 고친 뒤 처음 켤 때는 패키지를 다시 컴파일한다. 1D 블록이 바뀌면 `NuriDiagram`이 블록 목록을 새로 만들어 가장 오래 걸린다 (약 80초). 만들 때 계산이 많은 부품은 `block_catalog.jl`의 `HEAVY_COMPONENTS`에 넣는다. 2026-12-24에 2상 열교환기 4개가 빠져 있어 5분 20초가 걸렸다. 부품 하나에 10초가 넘으면 경고가 나온다.
 - 형상 안쪽의 값은 `write_surface(…; volume=…)`로 고른 간격의 표본을 쓴다. 고체는 `inner_samples(형상, 점마다의 값, 값의 수)`가 표본을 만든다. 이름은 `_inside`로 끝내고 `result_probe.jl`의 `INNER_FIELDS`와 `result_view.js`의 `SECTION_FIELDS`에 더한다. 화면은 `web/section.js`가 잘라서 그린다. 벽 바깥 점의 값은 벽에서 맞는 값이 나오게 정한다 (`internal_sampling.jl`의 `outside_values`). 0으로 두면 벽 옆의 색이 틀린다.
 - `flow3d`는 갈래가 셋이다. 화면은 `case_check`의 `variant`가 `internal`일 때만 고친다 (`conditions.js`의 `isInternalFlow`).
 - 새 패널은 `web/panels/<이름>.js` 하나와 `web/look/layout.json`의 한 줄이다. 색은 `web/look/theme.css`의 변수만 쓴다. 3D의 색도 같은 변수에서 읽는다.
 - 화면에서만 되는 일을 만들지 않는다. 모든 일은 등록된 조작으로 한다. 그래야 에이전트도 같은 일을 한다.
-- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (1~2분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 시간에 따라 변하는 흐름은 `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
+- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (약 6분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 시간에 따라 변하는 흐름은 `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
 - 3D의 보는 방향은 `view3d.js`의 `axesNow` (화면의 오른쪽, 위, 사용자 쪽 벡터)다. 가로 각과 세로 각으로 되돌리지 않는다. 그러면 위아래에서 막힌다 (2026-12-23 사용자가 회전이 막힌다고 해서 고쳤다). 사용자는 Firefox를 쓴다. 클라우드에서 Firefox로 시험하려면 conda-forge의 `firefox`, `geckodriver`와 apt의 `libegl1`, `libgl1-mesa-dri`, `xvfb`를 설치한다.
 - 답이 늦게 오는 일은 `app.target` (지금 여는 파일)과 비교하고 다르면 버린다. 지금 값에서 새 값을 만드는 고치기는 `app.case.edit`에 함수로 준다.
 - 결과가 지금 케이스의 것인지는 `runs.jl`의 `solved_content` (이름과 판정 기준을 뺀 케이스와 형상 파일의 지문)로 안다. 풀이에 쓰지 않는 키를 더하면 여기에서도 뺀다.
@@ -555,6 +561,7 @@
 - ROADMAP **개선 목록**: ⑨ BDF 걸음 선택의 희소·밀집 민감도, ⑩ 종속 상태 검출의 작은 항 (1/R ≳ 1e-14까지).
 - 공통 풀이기 (206c, PR #42): NuriODE 사건 위치는 사건 뒤 재시작 교차를 `restarts > 0`이고 방향 ≠ 0일 때만 본다. 넓히면 NuriNetwork 시험 12개가 깨진다.
 - 정확히 0에서 커지는 감시 함수 (137): 회로망은 위치 정지면 부품 (`crosses_from_rest`가 true: Hard Stop, 틈새 기어)의 감시 함수 0을 `NuriODE.before_crossing`으로 바꿔 놓치지 않는다. 행정 끝에서 시작하는 Hard Stop을 부품에서 따로 우회하지 않아도 된다. 정지면 감시 함수를 직접 만드는 새 부품은 `crosses_from_rest`를 true로 둔다. 클러치와 다이오드에는 쓰지 않는다 (사건이 끝없이 생기거나 늘어난다).
+- 시작 걸음 (193): 첫 걸음의 시험점, BDF·NDF 걸음 안의 Newton, 시작 모드 탐침에서 우변이 `ConvergenceError`를 내면 간격을 줄여 다시 푼다. 새 부품은 풀 수 없는 상태에서 `ConvergenceError`를 던져야 이 처리를 받는다 (`ArgumentError`는 그대로 멈춘다).
 - 같은 순간에 바뀌는 스위치 (190): 신호와 문턱을 비교하는 스위치는 감시 함수를 `threshold_guard`로 쓰고, `guard_directions`는 1, `crosses_from_rest`는 true로 둔다. 양쪽 방향 (0) 감시 함수는 다른 부품이 같은 순간에 사건을 내면 전환을 놓칠 수 있다. 아직 바꾸지 않은 부품은 `docs/reports/190-simultaneous-switches.md`의 "남은 한계"에 있다.
 - 2상 유체 관에는 막힘 처리가 없어 임계 유량 너머에는 해가 없다. 2상 체적실 시험은 포화 액체 근처를 피한다.
 - 자유 수면 (108, 108b): 벽 마찰 힘, 난류, 시간에 따라 변하는 유입 (규칙파는 됨), 불규칙파, 정해진 운동을 하는 몸, 옥트리는 없다.

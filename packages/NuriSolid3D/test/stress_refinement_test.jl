@@ -76,6 +76,9 @@ end
 
     @testset "멈춤 규칙" begin
         status = NuriSolid3D.stress_refinement_status
+        # 따로 수렴해야 하는 응력이 여럿이면 가장 많이 바뀐 것을 본다. 큰 값이 그대로여도 작은 값의 변화를 놓치지 않는다.
+        step(separate_pa) = NuriSolid3D.StressRefinementStep(1, 1, 100.0, (0.0, 0.0, 0.0), separate_pa)
+        @test NuriSolid3D.stress_changes([step([100.0, 50.0]), step([101.0, 40.0])]) ≈ [-0.2]
         @test status([0.01], 0.03) == :continue
         @test status([-0.015, -0.022], 0.03) == :converged
         @test status([-0.03, -0.075, -0.034], 0.03) == :continue

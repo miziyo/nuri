@@ -1,5 +1,5 @@
 // 구멍 뚫린 판을 화면에서만 흔든다: 고정한 면을 흔들거나 힘을 주고, 풀고, 떨리는 모양과 진동수마다의 그래프를 보고, 판정한다.
-// 사용: node packages/NuriScreen/test/browser/shake_check.js [화면 사진을 둘 폴더]. 풀이 때문에 1~2분 걸린다.
+// 사용: node packages/NuriScreen/test/browser/shake_check.js [화면 사진을 둘 폴더]. 풀이 때문에 약 6분 걸린다.
 
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -161,6 +161,54 @@ async function main() {
       const found = await solve();
       console.log(`  변위 ${(1000 * found.max_displacement).toFixed(4)} mm / CalculiX ${(1000 * CALCULIX_M).toFixed(4)} mm`);
       assert.ok(Math.abs(found.max_displacement / CALCULIX_M - 1) < 5e-3);
+    });
+    await step('일정한 하중을 더하면 합친 응력으로 항복과 피로를 판정한다', async () => {
+      await results.getByRole('button', { name: '조건', exact: true }).click();
+      await select('face.normal && face.normal[0] > 0.9');
+      await conditions.getByLabel('흔들리는지').selectOption('steady');
+      await conditions.getByLabel('힘의 방향').selectOption('0');
+      await conditions.getByLabel('하중의 크기').fill('6000');
+      await conditions.getByRole('button', { name: '하중 더하기' }).click();
+      await written((data) => String(data.load?.[1]?.force) === '6000,0,0' && data.load[1].steady === true && data.load[0].steady === undefined);
+      // 카드에서 바꾸고 되돌린다. 무게는 일정한 하중으로 적는다.
+      const first = conditions.getByLabel('하중 1은 일정함');
+      await first.click();
+      await written((data) => data.load[0].steady === true);
+      await conditions.getByText('고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.').waitFor();
+      await conditions.getByLabel('하중 1은 일정함').click();
+      await written((data) => data.load[0].steady === undefined);
+      await conditions.getByLabel('부품의 무게').click();
+      await written((data) => data.body?.steady === true && data.body.gravity[2] === -9.81);
+      await conditions.getByLabel('부품의 무게').click();
+      await written((data) => data.body === undefined);
+      await picture('shake-steady-conditions');
+      const found = await solve();
+      const judgement = (await operation('result_read', { run_id: await page.evaluate(() => window.nuri.result.shown.run_id) })).judgement;
+      console.log(`  흔들림 ${(found.max_von_mises / 1e6).toFixed(1)} MPa, 합침 ${(found.combined_max_von_mises / 1e6).toFixed(1)} MPa, 피로의 여유 ${judgement.fatigue.safety_factor.toFixed(3)}배`);
+      assert.ok(found.combined_max_von_mises > found.max_von_mises + 20e6); // 구멍 가장자리에서 10 MPa의 약 3배가 더해진다.
+      assert.ok(judgement.fatigue.mean_Pa > 20e6 && judgement.fatigue.equivalent_amplitude_Pa > judgement.fatigue.amplitude_Pa);
+      await results.getByText('일정한 하중과 흔들림을 합친 최대 응력', { exact: true }).waitFor();
+      await results.getByText('흔들리는 응력의 최대 (von Mises)', { exact: true }).waitFor();
+      await results.getByText('일정하게 당기면 피로에 약해지므로').waitFor();
+      await picture('shake-steady-judgement');
+    });
+    await step('합친 응력을 3D 색으로 보고, 누른 자리의 값을 읽는다', async () => {
+      const amounts = await page.evaluate(() => Object.fromEntries(window.nuri.result.shown.quantities.map(({ name, value }) => [name, value])));
+      const shownField = () => page.evaluate(() => { const { name, loaded, labels } = window.nuri.result; return { name, limit: loaded.fields.find((entry) => entry.name === name).limit, labels: labels.map(({ text }) => text) }; });
+      // 풀이가 끝나면 판정에 쓴 합친 응력이 먼저 보인다.
+      const total = await shownField();
+      assert.equal(total.name, 'combined_von_mises');
+      assert.equal(total.limit, amounts.combined_max_von_mises);
+      assert.ok(total.labels.some((text) => text.startsWith('최대 ')));
+      assert.ok(total.labels.some((text) => /^점 1: [\d.]+ MPa$/.test(text)), '앞에서 누른 점에도 합친 응력이 나온다');
+      await page.locator('.legend').getByText('일정한 하중과 합친 응력 (von Mises)').waitFor();
+      await picture('shake-combined');
+      await results.getByRole('button', { name: '흔들리는 응력', exact: true }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'von_mises');
+      assert.equal((await shownField()).limit, amounts.max_von_mises);
+      await results.getByRole('button', { name: '단면의 합친 응력', exact: true }).click();
+      await page.waitForFunction(() => window.nuri.result.name === 'combined_von_mises_inside');
+      await picture('shake-combined-section');
     });
     await step('움직임을 줄인 휴대폰에서는 멈춘 모양을 보인다', async () => {
       const context = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }), phone = await context.newPage();

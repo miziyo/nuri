@@ -9,7 +9,26 @@
 """
 function fixed_area_restriction(restriction::LocalRestrictionG, area_m2)
     return LocalRestrictionG(false, area_m2, restriction.minimum_area_m2, restriction.maximum_area_m2,
-        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.gas)
+        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.gas,
+        restriction.nozzle_flow)
+end
+
+"""
+    valve_nozzle(restriction)
+
+기체·습공기 국부 조임의 유량 식을 밸브 블록의 이상 노즐 식 (`nozzle_valve_flow`)으로 바꾼다 (작업 175).
+Simscape 밸브 (G, MA)는 Local Restriction의 압력 회복 식이 아니라 이 식을 쓴다.
+"""
+function valve_nozzle(restriction::LocalRestrictionG)
+    return LocalRestrictionG(restriction.variable_area, restriction.restriction_area_m2, restriction.minimum_area_m2,
+        restriction.maximum_area_m2, restriction.area_m2, restriction.discharge_coefficient,
+        restriction.laminar_pressure_ratio, restriction.gas, true)
+end
+
+function valve_nozzle(restriction::LocalRestrictionMA)
+    return LocalRestrictionMA(restriction.variable_area, restriction.restriction_area_m2, restriction.minimum_area_m2,
+        restriction.maximum_area_m2, restriction.area_m2, restriction.discharge_coefficient,
+        restriction.laminar_pressure_ratio, restriction.air, true)
 end
 
 function fixed_area_restriction(restriction::LocalRestrictionTL, area_m2)
@@ -20,7 +39,8 @@ end
 
 function fixed_area_restriction(restriction::LocalRestrictionMA, area_m2)
     return LocalRestrictionMA(false, area_m2, restriction.minimum_area_m2, restriction.maximum_area_m2,
-        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.air)
+        restriction.area_m2, restriction.discharge_coefficient, restriction.laminar_pressure_ratio, restriction.air,
+        restriction.nozzle_flow)
 end
 
 function fixed_area_restriction(restriction::LocalRestriction2P, area_m2)
@@ -174,7 +194,7 @@ function DomainOrifice{LocalRestrictionG}(; port_area_m2=0.01, discharge_coeffic
     port_area_m2 = checked_port_area(rule, port_area_m2)
     restriction = LocalRestrictionG(; restriction_type=:fixed, restriction_area_m2=largest_area(rule),
         area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio)
-    return DomainOrifice(rule, restriction)
+    return DomainOrifice(rule, valve_nozzle(restriction))
 end
 
 function DomainOrifice{LocalRestrictionTL}(; port_area_m2=0.01, discharge_coefficient=0.64, critical_reynolds=150,
@@ -192,7 +212,7 @@ function DomainOrifice{LocalRestrictionMA}(; port_area_m2=0.01, discharge_coeffi
     port_area_m2 = checked_port_area(rule, port_area_m2)
     restriction = LocalRestrictionMA(; restriction_type=:fixed, restriction_area_m2=largest_area(rule),
         area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio)
-    return DomainOrifice(rule, restriction)
+    return DomainOrifice(rule, valve_nozzle(restriction))
 end
 
 function DomainOrifice{LocalRestriction2P}(; port_area_m2=0.01, discharge_coefficient=0.64,

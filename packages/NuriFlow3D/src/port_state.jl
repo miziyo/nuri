@@ -53,5 +53,8 @@ function set_port!(simulation::AbstractInternalFlow, number::Integer; flow_rate=
         throw(ArgumentError("port $(repr(port.name)) needs $(is_inflow(port) ? "flow_rate (m^3/s)" : "pressure (Pa)") only"))
     end
     port.time_factor.value = is_inflow(port) ? value / port.area_m2 : value / simulation.density
+    if is_inflow(port) && solves_turbulence(simulation)
+        refresh_inlet!(simulation, number)
+    end
     return simulation
 end

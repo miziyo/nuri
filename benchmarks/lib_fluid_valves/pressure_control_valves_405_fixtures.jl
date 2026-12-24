@@ -12,7 +12,7 @@ using NuriSystem: BlockSystem, SineWave, add_block!, connect!
 export PRESSURE_VALVES_405_MODELS, PRESSURE_VALVES_405_STEPS, PRESSURE_VALVES_405_END_S,
     PRESSURE_VALVES_405_MAXIMUM_STEP_S,
     PRESSURE_VALVES_405_REFERENCE_LIMITS, build_pressure_valves_405_system, pressure_valves_405_reference,
-    pressure_valves_405_relative_error, simscape_pressure_valves_405_file
+    pressure_valves_405_relative_error
 
 const PRESSURE_VALVES_405_MODELS = ("P1", "P2")
 const PRESSURE_VALVES_405_STEPS = 200
@@ -47,7 +47,7 @@ const P2_CHECK = (cracking_pressure_Pa=3e4, maximum_opening_pressure_Pa=1.2e5, m
     leakage_area_m2=1e-12)
 const P2_RELIEF = (set_pressure_Pa=4.5e6, pressure_range_Pa=5e5, maximum_area_m2=2e-5, leakage_area_m2=1e-12)
 const P2_ORIFICE_AREA_M2 = 1e-6
-const P2_SMOOTHING = 0.01
+const P2_SMOOTHING = 0.0
 
 function network_p1()
     network = PhysicalNetwork()
@@ -103,6 +103,9 @@ end
 
 # 손으로 다시 쓴 매끈한 열림 비 (Simscape smoothLimit, w = f/2): 양 끝 구간은 2차식, 가운데는 직선이다.
 function reference_fraction(fraction, factor)
+    if factor == 0    # 바꿈 1: 유압 블록은 열림을 0과 1에서 바로 자른다
+        return clamp(fraction, 0.0, 1.0)
+    end
     width = factor / 2
     if fraction <= 0
         return 0.0
@@ -209,13 +212,5 @@ function pressure_valves_405_relative_error(outputs, reference)
     end
     return worst
 end
-
-"""
-    simscape_pressure_valves_405_file(name)
-
-Simscape 기록 CSV 경로 (PC에서 만든다). 파일이 없으면 Simscape 비교를 건너뛴다.
-"""
-simscape_pressure_valves_405_file(name) =
-    joinpath(@__DIR__, "..", "data", "simscape_lib_fluid_valves_pressure_control_valves_405_$name.csv")
 
 end
