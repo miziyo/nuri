@@ -91,6 +91,8 @@ diameter = "9 mm"
 
 `pattern`과 `mirror`의 `features`에 둥글기 (`fillet`)와 모따기 (`chamfer`)도 적을 수 있다. 그 모서리를 만든 작업을 함께 적는다: `features = ["boss", "foot"]`. 복사한 자리마다 같은 모서리를 다시 둥글게 한다. 빼기 기울기와 껍질은 적을 수 없다. 형상 전체를 비추면 모두 함께 비춘다.
 
+벽보다 작은 둥글기가 있는 형상에 껍질을 만들면 `step_check` 오류가 날 수 있다. 안쪽에서 그 둥글기가 없어지기 때문이다. `shell`에 `corners = "round"`를 적는다. 예: `examples/cad/tutorials/solidworks/tutor1.toml`.
+
 ### 구멍의 자리
 
 `hole`은 `at`과 `inset` 가운데 하나를 꼭 쓴다.

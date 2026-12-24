@@ -644,6 +644,20 @@ lower = [0, 0, 0]
 upper = [290, 164, 172]
 solids = 1
 
+[[part]]
+file = "solidworks/tutor1.toml"
+volume = 100230.248
+lower = [0, 0, 0]
+upper = [120, 120, 75]
+solids = 1
+
+[[part]]
+file = "solidworks/tutor2.toml"
+volume = 193886.016
+lower = [0, 0, 0]
+upper = [120, 120, 90]
+solids = 1
+
 [[placed]]
 file = "door/assembly.toml"
 part = "left"
@@ -768,3 +782,13 @@ skin_center = [-198.327424, 0, 262.690999]
 file = "hinged_box/assembly_nested.toml"
 part = "base/pin"
 skin_center = [-154.5, -4.68891403, 114.5]
+
+[[placed]]
+file = "solidworks/tutor.toml"
+part = "tutor1"
+skin_center = [60, 60, 36.7461658]
+
+[[placed]]
+file = "solidworks/tutor.toml"
+part = "tutor2"
+skin_center = [60, 60, -34.5464152]
