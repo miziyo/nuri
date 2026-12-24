@@ -98,6 +98,10 @@ function block_overrides(builder, block)
         value = physical_value(builder.netlist, block, text)
         if !isnothing(value.value) && value.target != :off
             overrides[key] = value.value
+            offset = contains(text, "[degC]") ? 273.15 : contains(text, "[degF]") ? 459.67 * 5 / 9 : 0.0
+            if offset != 0
+                overrides["#difference $key"] = value.value .- offset
+            end
         end
     end
     return overrides

@@ -178,6 +178,7 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         cache_sparse_solution!(work, point)
         return nothing
     end
+    last_step = Inf
     for iteration in 1:200
         if work.factorized
             assemble_network!(work.residual, NoJacobian(), block, point, work.modes)
@@ -193,9 +194,10 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         group_limit_step!(block.groups, point, work.step)
         scale = group_step_scale(block.groups, point, work.step)
         work.z .-= scale .* work.step
-        if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+        if is_newton_finished(work.z, work.step, scale, last_step)
             break
         end
+        last_step = scale == 1.0 ? maximum(abs, work.step; init=0.0) : Inf
         if iteration == 200
             copyto!(work.z, work.z_start)
             throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))

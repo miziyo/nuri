@@ -129,6 +129,13 @@ function factorize_network!(work, block, point)
     return nothing
 end
 
+# 1e-12는 식을 푸는 반올림 오차보다 작을 수 있다. 보정량이 더 줄지 않고 이미 1e-10 안이면 그 자리가 답이다.
+function is_newton_finished(z, step, scale, last_step)
+    size = maximum(abs, step; init=0.0)
+    limit = max(1.0, maximum(abs, z; init=0.0))
+    return scale == 1.0 && (size <= 1e-12 * limit || (size >= last_step && size <= 1e-10 * limit))
+end
+
 function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
@@ -137,6 +144,7 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     # 실패하면 다음 시도가 발산한 값에서 시작하지 않도록 시작값을 되돌린다.
     copyto!(work.z_start, work.z)
     p = NetworkPoint(work.z, x, u, t)
+    last_step = Inf
     for iteration in 1:200
         # 선형 회로망의 J는 모드가 바뀔 때 준비한다. 줄인 행렬은 상태에 따라 갱신할 수 있다.
         needs_factorization = !work.factorized || work.modes != work.factorized_modes
@@ -167,9 +175,10 @@ function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
         group_limit_step!(block.groups, p, work.step)
         scale = group_step_scale(block.groups, p, work.step)
         work.z .-= scale .* work.step
-        if scale == 1.0 && maximum(abs, work.step; init=0.0) <= 1e-12 * max(1.0, maximum(abs, work.z; init=0.0))
+        if is_newton_finished(work.z, work.step, scale, last_step)
             break
         end
+        last_step = scale == 1.0 ? maximum(abs, work.step; init=0.0) : Inf
         if iteration == 200
             copyto!(work.z, work.z_start)
             throw(NuriCore.ConvergenceError("network Newton iteration did not converge at t = $t"))

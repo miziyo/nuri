@@ -89,6 +89,9 @@ function reference_blocks(netlist, columns)
     return Set("$(netlist.model)/$(first(split(column, '|')))" for column in columns if !endswith(column, "|signal"))
 end
 
+# 라이브러리 이름 없이 하위 시스템으로 적힌 것도 있다.
+is_network_coupler(block) = title(block) == "Network Coupler" || haskey(block.parameters, "PartitionOption")
+
 function place_components(builder, groups, columns)
     netlist = builder.netlist
     used_blocks = reference_blocks(netlist, columns)
@@ -103,7 +106,7 @@ function place_components(builder, groups, columns)
             node = last(only(block.ports))
             push!(absolute_nodes, node)
             join_nodes!(groups, "ground", node)
-        elseif block.type == "VariantPMConnector" || title(block) == "Network Coupler"
+        elseif block.type == "VariantPMConnector" || is_network_coupler(block)
             if length(block.ports) == 2 && all(port -> is_used_node(netlist, used_blocks, last(port), path), block.ports)
                 join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
             end
@@ -118,7 +121,7 @@ function place_components(builder, groups, columns)
         elseif !isempty(used_blocks) && path ∉ used_blocks && is_component(block) && !contains(title(block), "Properties") &&
                 !contains(title(block), "Settings")
             push!(builder.warnings, "$path: 정답에 없는 블록 (꺼진 변형)이라 뺌")
-        elseif is_component(block) && title(block) ∉ REFERENCE_BLOCKS && title(block) != "Network Coupler"
+        elseif is_component(block) && title(block) ∉ REFERENCE_BLOCKS && !is_network_coupler(block)
             append!(placed, place_component(builder, block, absolute_nodes))
         elseif block.type == "SimscapeComponentBlock"
             throw(UnsupportedBlock(path, "예제 자체 부품"))
