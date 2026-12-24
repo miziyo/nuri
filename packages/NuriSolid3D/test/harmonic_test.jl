@@ -136,7 +136,8 @@ end
     end
     @test_throws ArgumentError run_case(; analysis=Dict{String, Any}())
     @test_throws ArgumentError run_case(; point=Any[Dict{String, Any}("name" => "a")])
-    @test_throws ArgumentError run_case(; mesh=Dict{String, Any}("stress_refinement" => true))
+    # 조립품에서는 최대 응력 근처의 요소를 나누지 않는다.
+    @test_throws "stress_refinement for assemblies" run_case(; mesh=Dict{String, Any}("stress_refinement" => true), part=Any[])
 end
 
 @testset "흔들릴 때의 최대 응력을 확인하기" begin
@@ -160,6 +161,23 @@ end
     moved, stress_pa = NuriSolid3D.sample_vibration(response, sampler, u, check.point, (0.0, 0.0, 0.0))
     @test stress_pa ≈ check.stress_pa rtol = 1e-9
     @test collect(moved) ≈ collect(vibration_at(response, check.frequency_hz, check.point)) rtol = 1e-6
+    @test check.refinement === nothing # 요소 크기를 정하면 나누지 않는다.
+    # 최대 응력 근처의 요소를 나눈다. 모드는 처음 격자의 것을 고쳐 쓰지만, 나눈 격자에서 처음부터 찾은 답과 같다.
+    for changes in ((;), (; load=Any[table(face="x_max", force=[1e4, 0.0, 0.0], steady=true)]))
+        refined = run_plate(; mesh=table(element_size=0.01, stress_refinement=true, max_refinements=2), changes...)
+        steps = refined.stress_check.refinement.steps
+        @test length(steps) >= 2 && issorted([step.dof_count for step in steps])
+        problem, state = refined.response.modal.problem, refined.response.loaded_state
+        @test (state === nothing) == isempty(changes)
+        whole = solve_harmonic(problem, (100.0, 1500.0); damping_ratio=0.02, base_acceleration_m_s2=(0.0, 0.0, 10.0), loaded_state=state)
+        found_hz, whole_hz = refined.response.modal.frequencies_hz, whole.modal.frequencies_hz
+        @test found_hz[1] ≈ whole_hz[1] rtol = 1e-8
+        @test all(isapprox.(found_hz, whole_hz; rtol=1e-4)) # 범위 (1500 Hz) 위의 모드는 응답에 적게 들어간다.
+        @test maximum(refined.response.displacement_amplitudes_m) ≈ maximum(whole.displacement_amplitudes_m) rtol = 1e-5
+        used = NuriSolid3D.used_exclusion(refined.stress_check.exclusion)
+        @test refined.stress_check.stress_pa ≈ NuriSolid3D.vibration_peak(whole, used)[1] rtol = 1e-4
+        @test any(decision -> decision.name == "mesh.stress_refinements", refined.decisions.decisions)
+    end
     # 둥글기가 없는 오목한 모서리의 응력은 뺀다.
     stepped = run_plate(; geometry=table(shapes=Any[table(type="box", center=[0.05, 0.02, 0.01], size=[0.1, 0.04, 0.02]),
                                                     table(type="box", center=[0.075, 0.02, 0.02], size=[0.07, 0.06, 0.02], operation="difference")]))
