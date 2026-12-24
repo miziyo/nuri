@@ -89,7 +89,16 @@ diameter = "9 mm"
 | `remove` | 면 (`faces`)을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다 | 없다 |
 | `mirror` | 앞 작업 (`features`)을 거울에 비춰 더한다. 거울은 `plane`이나 평평한 면 (`face`)이다. `features`가 없으면 형상 전체를 비춘다 | `<id>.<원래 이름>` |
 
-`pattern`과 `mirror`의 `features`에는 둥글기, 모따기, 빼기 기울기, 껍질을 적을 수 없다. 먼저 되풀이하고 그다음에 둥글게 한다. 형상 전체를 비추면 둥글기도 함께 비춘다.
+`pattern`과 `mirror`의 `features`에 둥글기 (`fillet`)와 모따기 (`chamfer`)도 적을 수 있다. 그 모서리를 만든 작업을 함께 적는다: `features = ["boss", "foot"]`. 복사한 자리마다 같은 모서리를 다시 둥글게 한다. 빼기 기울기와 껍질은 적을 수 없다. 형상 전체를 비추면 모두 함께 비춘다.
+
+### 구멍의 자리
+
+`hole`은 `at`과 `inset` 가운데 하나를 꼭 쓴다.
+
+- `at = [["10 mm", "10 mm"], ...]`: 구멍의 중심을 적는다.
+- `inset = "5 mm"`: 면의 바깥 테두리를 그만큼 안으로 띄우고, 그 윤곽의 모퉁이마다 구멍을 뚫는다. 순서는 왼쪽 아래의 모퉁이부터 시계 반대 방향이다. 면의 크기를 바꾸면 구멍도 따라간다.
+- 둥글게 이어진 자리는 모퉁이가 아니다. 모퉁이의 둥글기가 `inset`보다 크면 거기에는 구멍이 없다.
+- 예: `examples/cad/tutorials/cadquery/counterbore.toml`.
 
 ### 어디까지 밀까
 
@@ -277,6 +286,8 @@ rules = [
 - 조건이 서로 맞지 않으면 몇 번째 조건이 문제인지 알려 준다.
 - 조건의 목록은 `feature describe`의 `sketch_rules`에 있다: `horizontal`, `vertical`, `parallel`, `perpendicular`, `equal`, `tangent`, `on`, `midpoint`, `symmetric`, `fixed`, `x`, `y`, `length`, `distance`, `x_distance`, `y_distance`, `radius`, `diameter`, `angle`.
 - 변에 `via = ["p1", "p2"]`를 적으면 그 점들을 차례로 지나는 매끈한 곡선이다. `lines`에서는 `spline = [[가로, 세로], ...]`이고, 베지에 곡선은 `bezier` (조절점)와 `weights` (무게)다.
+- `lines`에는 식으로 정한 곡선도 적는다: `{ id = "top", formula = ["20 mm * t", "10 mm * (1 - t * t)"], range = [1, -1] }`. 두 식은 가로와 세로이고, 변수는 `t`다. `sin`과 `cos`은 도로 읽는다. 끝점 (`to`)은 적지 않는다. 앞 선은 곡선이 시작하는 자리에서 끝나야 한다. 곡선 하나로 닫힌 윤곽을 만들어도 된다.
+- 식의 곡선이 꺾이면 그 자리의 `t`를 `corners = [90, 180]`에 적는다. `corners = 60`은 60마다 꺾인다는 뜻이다. 변의 이름은 `top1`, `top2`가 된다. 적지 않으면 `bad_curve` 오류를 낸다. 곡선은 식에서 크기의 1e-5배 안으로 벗어난다. 예: `cadquery/cycloidal_gear.toml`.
 - 서로 떨어진 닫힌 윤곽을 여럿 그릴 수 있다. `extrude`와 `revolve`는 모두 함께 민다. 윤곽 안의 윤곽은 구멍이고, 그 구멍 안의 윤곽은 다시 살이다. 겹치거나 닿은 윤곽은 `bad_profile` 오류다. `loft`, `sweep`, `twist`에는 윤곽이 하나만 있어야 한다. 예: `build123d_intro/ex31_nested_patterns.toml`.
 - 거리와 각은 그린 쪽을 따른다. 점이 선의 왼쪽에 있으면 왼쪽에 남는다.
 
@@ -341,11 +352,20 @@ faces = ["box/body.end", "cover/part.1"]   # "부품/면 이름". STEP의 면은
 - `assembly build`는 서로 파고든 부품과 겹친 부피를 `overlaps`에 적는다. 억지 끼움이면 겹치는 것이 맞다.
 - 결과에서 입체의 이름은 부품의 `id`, 면의 이름은 `부품/면 이름`이다. 접촉 해석의 `parts`와 `faces`에 그대로 쓴다.
 - 조작 `contact_find`가 만든 STEP에서 맞닿거나 겹친 부품과 그 면을 찾는다. 화면에서는 "접촉 해석 만들기"를 누른다 (`docs/screen.md`의 "접촉 해석").
-- 부품 파일에는 입체가 하나만 있어야 한다.
+- 부품 파일에는 입체가 하나만 있어야 한다. 조립품 파일은 예외다.
+
+### 조립품 안의 조립품
+
+`file`에 다른 조립품 (`.toml`)을 적는다. 예: `examples/cad/tutorials/hinged_box/assembly_nested.toml`.
+
+- 안의 조립품은 자기 맞춤을 푼 모습 그대로 한 덩어리로 움직인다. 바깥의 맞춤이 그 안의 부품을 따로 움직이지 않는다.
+- 면의 이름은 `부품/안의 부품/면 이름`이다: `base/box_leaf/hem.side.inside`. 결과에서 입체의 이름은 `base/box_leaf`다.
+- 같은 조립품을 여러 번 쓸 수 있다. 쓰는 곳마다 안의 치수를 다르게 할 수는 없다.
+- 조립품이 자기를 담으면 `assembly_loop` 오류를 낸다.
 
 ## 6. 아직 안 되는 것
 
-- 부품을 움직여 보기, 조립품 안에 조립품 넣기, 가져온 STEP의 치수 바꾸기.
+- 부품을 움직여 보기, 가져온 STEP의 치수 바꾸기.
 - 굽은 면 위의 스케치와 구멍.
-- 식으로 정한 곡선. 돌아가는 방법은 `cad-tutorials.md`의 "빠진 기능"에 있다.
+- 식으로 정한 곡선을 마우스로 그리는 스케치 (`sketch`)에 넣기. `lines`에만 적을 수 있다.
 - 판금 전용 기능, 재질의 밀도로 질량 보이기.

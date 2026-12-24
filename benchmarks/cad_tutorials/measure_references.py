@@ -40,7 +40,8 @@ def mass_and_center(measure, shape):
 
 def keep(name, thing):
     shape = getattr(thing, "wrapped", thing)
-    volume, _ = mass_and_center(BRepGProp.VolumeProperties_s, shape)
+    # 기본 설정의 VolumeProperties는 매끈한 곡면에서 0.3%까지 틀린다. 조각마다 오차를 보는 적분을 쓴다 (README.md).
+    volume, _ = mass_and_center(lambda *given: BRepGProp.VolumePropertiesGK_s(*given, 1e-6, False, True, False, False, False), shape)
     area, skin_center = mass_and_center(BRepGProp.SurfaceProperties_s, shape)
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, False, False)

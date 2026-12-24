@@ -212,9 +212,10 @@ function plane_records(model)
     end
 end
 
-# 모델이 가져오는 STEP이나 조립품의 부품 파일 (부품이 가져오는 STEP까지)의 경로. 프로젝트 폴더 밖의 것은 뺀다.
+# 모델이 가져오는 STEP이나 조립품의 부품 파일 (부품이 가져오는 STEP과, 조립품인 부품의 부품까지)의 경로. 프로젝트 폴더 밖의 것은 뺀다.
 # 아직 없는 파일도 넣어서, 화면이 생기기를 기다릴 수 있게 한다.
-function imported_paths(project::Project, text)
+# seen은 이미 연 조립품이다. 서로를 담은 조립품에서 끝없이 돌지 않게 한다.
+function imported_paths(project::Project, text, seen=Set{String}())
     if !is_assembly_text(text)
         return filter(path -> inside_path(project, path) !== nothing, input_files(TOML.parse(text)))
     end
@@ -228,8 +229,8 @@ function imported_paths(project::Project, text)
         push!(found, file)
         if lowercase(splitext(full)[2]) == ".toml" && isfile(full)
             part_text = read_case_text(full)
-            if is_model_text(part_text)
-                append!(found, imported_paths(project, part_text))
+            if is_model_text(part_text) || (is_assembly_text(part_text) && full ∉ seen)
+                append!(found, imported_paths(project, part_text, push!(seen, full)))
             end
         end
     end
