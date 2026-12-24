@@ -10,7 +10,7 @@ using Test
 include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, waters_king, interpolate
 
-const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous", "heater", "polymer"] : ARGS
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous", "heater", "polymer", "weir"] : ARGS
 
 # 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
 away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
@@ -451,6 +451,26 @@ function compare_polymer()
     end
 end
 
+# 한계는 결과를 보기 전에 정했다: 둑 앞과 둑 위의 물 깊이는 5 %.
+function compare_weir()
+    @testset "둑을 넘는 물 (interFoam weirOverflow)" begin
+        # 30초부터는 흐름이 고르다. 둑 위의 수면이 조금 흔들려서 30~40초의 평균을 비교한다.
+        elapsed = @elapsed recorder = solve_tutorial("weir_overflow"; time=Dict("end_time" => 40.0)).history
+        late = findall(>=(30.0), recorded_column(recorder, "time_s"))
+        average(name) = sum(recorded_column(recorder, name)[late]) / length(late)
+        for (name, start) in (("weir_overflow_x2", 30), ("weir_overflow", 50))
+            rows = [row for row in read_cells(name) if row.time >= start]
+            upstream, crest = [sum(row[place] for row in rows) / length(rows) for place in (:upstream, :crest)]
+            depths = (average("upstream_height_m"), average("crest_height_m"))
+            @printf("OPENFOAM %s upstream %.2f/%.2f m, crest %.2f/%.2f m wall=%.0fs\n", name, depths[1], upstream, depths[2], crest, elapsed)
+            if name == "weir_overflow_x2"
+                @test depths[1] ≈ upstream rtol = 0.05
+                @test depths[2] ≈ crest rtol = 0.05
+            end
+        end
+    end
+end
+
 @testset "195. OpenFOAM 튜토리얼" begin
     if "cavity" in SELECTED
         compare_cavity()
@@ -496,5 +516,8 @@ end
     end
     if "polymer" in SELECTED
         compare_polymer()
+    end
+    if "weir" in SELECTED
+        compare_weir()
     end
 end
