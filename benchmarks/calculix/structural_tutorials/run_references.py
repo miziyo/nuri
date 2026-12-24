@@ -100,6 +100,18 @@ def tapered_membrane():
     occ.extrude([(2, occ.addPlaneSurface([loop]))], 0, 0, 50)
 
 
+def section_arch():
+    """반고리. 바깥 원호는 (-105, 0), (-19, 65), (67, 0)을 지나고 안쪽 반지름은 47 mm, 두께는 z로 ±15 mm."""
+    # 두 끝에서 같은 거리인 x = -19 위에 중심이 있다: 86² + h² = (65 + h)²
+    drop = (86**2 - 65**2) / 130
+    center, inner_center = occ.addPoint(-19, -drop, -15), occ.addPoint(0, 0, -15)
+    outer = [occ.addPoint(x, y, -15) for x, y in ((-105, 0), (-19, 65), (67, 0))]
+    inner = [occ.addPoint(x, y, -15) for x, y in ((47, 0), (0, 47), (-47, 0))]
+    lines = [occ.addCircleArc(outer[k], center, outer[k + 1]) for k in (0, 1)] + [occ.addLine(outer[2], inner[0])]
+    lines += [occ.addCircleArc(inner[k], inner_center, inner[k + 1]) for k in (0, 1)] + [occ.addLine(inner[2], outer[0])]
+    return occ.extrude([(2, occ.addPlaneSurface([occ.addCurveLoop(lines)]))], 0, 0, 30)
+
+
 STEP_SHAPES = {
     "pipe_quarter": lambda: quarter_ring(30, 50, 10),
     "disc_sector": lambda: quarter_ring(200, 400, 50, math.pi / 4),
@@ -113,6 +125,7 @@ STEP_SHAPES = {
     "nafems_le10": lambda: elliptic_plate((2000, 1000), (3250, 2750), 600),
     "nafems_fv32": tapered_membrane,
     "bent_rod": bent_rod,
+    "section_arch": section_arch,
 }
 
 
@@ -677,6 +690,28 @@ def half_cylinder_and_box(work, scale):
 
 
 @case
+def section_print(work, scale):
+    """반고리의 한 끝을 고정하고 다른 끝을 100 MPa로 밀 때, 비스듬한 단면에 걸리는 힘. 단면의 면을 격자에 넣는다."""
+    arch = [entity for entity in section_arch() if entity[0] == 3]
+    ends = [occ.addPoint(x, y, z) for x, y, z in ((-6.691961, -16.840161, -20), (75.156087, 79.421394, -20), (75.156087, 79.421394, 20), (-6.691961, -16.840161, 20))]
+    plane = occ.addPlaneSurface([occ.addCurveLoop([occ.addLine(ends[k], ends[(k + 1) % 4]) for k in range(4)])])
+    pieces = occ.fragment(arch, [(2, plane)])[0]
+    occ.synchronize()
+    occ.remove([entity for entity in pieces if entity[0] == 2 and len(gmsh.model.getAdjacencies(2, entity[1])[0]) == 0], recursive=True)
+    tetrahedra(2.5 * scale)
+    model = CcxModel(210e9, 0.3)
+    foot = lambda x: x[:, X] < 0
+    model.fix(model.pick(both(on(Y, 0), foot)), (1, 2, 3))
+    model.add_traction(surfaces_where(lambda box: np.all(np.abs(box[:, Y]) < 1e-3) and box[0, X] > 0), pull(-100e6))
+    # 고정한 쪽의 요소에서 재면 밖을 보는 법선이 미는 쪽을 향한다.
+    held = min(gmsh.model.getEntities(3), key=lambda entity: occ.getCenterOfMass(*entity)[0])[1]
+    cut = [tag for _, tag in gmsh.model.getEntities(2) if len(gmsh.model.getAdjacencies(2, tag)[0]) == 2]
+    fields, section = model.solve_section(work, cut, held)
+    record = points(model, fields, end=((57, 0, 0), ("ux", "uy")), top=((0, 55, 0), ("ux", "uy")))
+    return record | {"sections": {"cut": section}}
+
+
+@case
 def beam_over_cylinder(work, scale):
     """끝을 눌러 반원기둥 위로 감기는 외팔보 (y = 0에서 대칭인 반쪽). 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다."""
     bar((200, 10, 4), (round(80 / scale), round(4 / scale), 2))
@@ -694,16 +729,20 @@ def beam_over_cylinder(work, scale):
 
 # ---------------------------------------------------------------- 실행과 기록
 
+SECTION_KINDS = {"area": "area", "normal_force": "force", "shear_force": "force", "torsion": "moment", "bending": "moment"}
+
+
 def numbers(record):
     if "points" in record:
-        return {(name, key): value for name, point in record["points"].items() for key, value in point.items() if key != "position"}
+        found = {(name, key): value for name, point in record["points"].items() for key, value in point.items() if key != "position"}
+        return found | {(name, key): value for name, section in record.get("sections", {}).items() for key, value in section.items()}
     return {(kind, k): value for kind, values in record.items() for k, value in enumerate(values)}
 
 
 def change(fine, coarse):
     """두 격자의 값이 다른 비율 가운데 가장 큰 것. 점마다 작은 성분은 그 예제의 같은 종류 (변위, 응력)의 가장 큰 값에 견준다."""
     fine, coarse = numbers(fine), numbers(coarse)
-    kind = lambda key: "u" if str(key[1]).startswith("u") else "s"
+    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "s"
     largest = {}
     for key, value in fine.items():
         largest[kind(key)] = max(largest.get(kind(key), 0.0), abs(value))
@@ -718,6 +757,8 @@ def toml_block(name, record, difference, node_count):
     for point, values in record.get("points", {}).items():
         fields = [f"position = {values['position']}"] + [f"{key} = {value:.6g}" for key, value in values.items() if key != "position"]
         text += f"points.{point} = {{ {', '.join(fields)} }}\n"
+    for section, values in record.get("sections", {}).items():
+        text += f"sections.{section} = {{ {', '.join(f'{key} = {value:.6g}' for key, value in values.items())} }}\n"
     return text
 
 
