@@ -102,6 +102,7 @@ end
         params["load"] = Any[Dict{String, Any}("face" => "x_max", "force" => [0.0, 0.0, 1.0])]
         params["analysis"] = Dict{String, Any}("frequency_range" => [1.0, 10.0])
         @test_throws "a harmonic response" run_solid3d_harmonic_case(NuriCore.Case("blade", "solid3d_harmonic", params))
+        @test_throws "a random vibration" run_case(NuriCore.Case("blade", "solid3d_random", params))
     end
 end
 
