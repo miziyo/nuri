@@ -225,10 +225,12 @@ end
     meshes(result) = [part.response.modal.problem.mesh for part in result.parts]
     @test length(plate.check.refinement.steps) == 3 && length(meshes(refined)[1].active_elements) > length(meshes(even)[1].active_elements)
     @test plate.total_change ≈ abs(plate.check.refinement.steps[3].separate_pa[2] / plate.check.refinement.steps[2].separate_pa[2] - 1)
-    # 요소 크기를 바꿔도 응력이 거의 그대로인 부품은 나누지 않는다.
-    for (before, after) in zip(even.parts, refined.parts)
-        is_settled = max(before.total_change, before.fatigue_change) <= 0.03
-        @test (after.check.refinement === nothing) == is_settled
+    # 고른 격자 두 개의 응력이 같아도 한 번은 나눈다. 성긴 두 격자의 틀린 답이 우연히 같을 수 있다. 나눈 답도 같으면 거기서 멈춘다.
+    settled = [after for (before, after) in zip(even.parts, refined.parts) if max(before.total_change, before.fatigue_change) <= 0.03]
+    @test !isempty(settled)
+    for part in settled
+        changes = abs.(NuriSolid3D.stress_changes(part.check.refinement.steps))
+        @test !isempty(changes) && (length(changes) == 1) == (changes[1] <= 0.03)
     end
     @test count(decision -> decision.name == "mesh.stress_refinements", refined.decisions.decisions) == 2
     # 모드는 고른 격자의 것을 고쳐 쓰지만, 나눈 격자에서 처음부터 찾은 답과 같다.
@@ -265,7 +267,7 @@ end
         exclusion = NuriSolid3D.empty_exclusion(ROOT, 0.01)
         check = NuriSolid3D.VibrationStressCheck(stress_pa, point, frequency_hz, 0.1, exclusion, 2 * stress_pa, nothing, nothing)
         step(size_pa) = NuriSolid3D.StressRefinementStep(1, 1, size_pa, point)
-        return NuriSolid3D.PartRefinement(NuriSolid3D.PartVibration("root", part, check, 0.1, 0.1), [place], nothing, [step(stress_pa / 1.05), step(stress_pa)], :continue, "")
+        return NuriSolid3D.PartRefinement(NuriSolid3D.PartVibration("root", part, check, 0.1, 0.1), [place], nothing, false, [step(stress_pa / 1.05), step(stress_pa)], :continue, "")
     end
     edge(is_always) = NuriSolid3D.SingularPlace("끝", [(point, point .+ (0.0, 0.001, 0.0))], nothing, is_always)
     always = state_with(edge(true))
