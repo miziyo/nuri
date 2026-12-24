@@ -196,8 +196,13 @@ end
 
         threshold = ThresholdSwitch(; threshold=0.5)
         threshold_mode = NuriSystem.simulation_internal_state(threshold)
+        # 내려가며 문턱값을 지난 순간에는 모드 0을 지키고, 뛰어서 문턱값에 닿으면 모드 1이다.
+        threshold_mode.region = 1
+        NuriSystem.apply_event!(x, threshold, [1.0, 0.5, 5.0], 0.0, 1, threshold_mode)
         refresh_mode!(threshold_mode, threshold, x, [1.0, 0.5, 5.0], 0.0)
         @test threshold_mode.region == 0
+        refresh_mode!(threshold_mode, threshold, x, [1.0, 0.5, 5.0], 1.0)
+        @test threshold_mode.region == 1
 
         sign_block = Sign()
         sign_mode = NuriSystem.simulation_internal_state(sign_block)

@@ -35,7 +35,10 @@ const PORT_LAYOUTS = Dict(
     "constant_volume_chamber_g" => "A H D B C", "constant_volume_chamber_tl" => "A H D B C",
     "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A C S > >F H B D",
     "moisture_separator_ma" => "A > > B", "current_sensor" => "+ > −", "voltage_sensor" => "+ > −",
-    "heat_flow_rate_sensor" => "A > B",
+    "heat_flow_rate_sensor" => "A > B", "heat_flow_rate_source" => "B A", "temperature_source" => "B A",
+    "wheel_and_axle_ab_pb" => "Br Rt Fr", "cam_and_follower_ab_pb" => "Br Bt Fr Ft", "rotational_friction_ab" => "B < F",
+    "translational_friction_pb" => "B < F",
+    "controlled_heat_flow_rate_source" => "B < A", "controlled_temperature_source" => "B < A",
     "voltage_controlled_voltage_source" => "in+ out+ in− out−", "voltage_controlled_current_source" => "in+ out+ in− out−",
     "current_controlled_voltage_source" => "in+ out+ in− out−", "current_controlled_current_source" => "in+ out+ in− out−",
 )
@@ -51,13 +54,18 @@ function default_layout(shape)
 end
 
 """
-    port_roles(type, shape, count) -> Vector
+    port_roles(type, shape, count, block) -> Vector
 
 Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
 """
-function port_roles(type, shape, count)
+function port_roles(type, shape, count, block)
     layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
     names = [port.name for port in shape.ports]
+    if type in ("wheel_and_axle_ab_pb", "cam_and_follower_ab_pb") && count == length(names) - 1
+        # 회전 포트 하나는 보이지 않을 수 있다. 값의 앞부분이 보이는 포트의 이름이다.
+        fr_only = startswith(get(block.parameters, "visible_rotational_ports", ""), r"(\S*\.)?Fr\b")
+        layout = filter(!=(fr_only ? "Br" : "Fr"), layout)
+    end
     roles = Tuple{Symbol, Any}[]
     input = output = 0
     for token in layout
@@ -88,8 +96,10 @@ function port_roles(type, shape, count)
 end
 
 # 운동 센서의 신호 포트는 켠 것만 있다. Nuri 출력은 늘 (속도, 위치) 둘이다. 가속도는 없다.
-function motion_sensor_roles(block, count)
-    enabled(key, default) = get(block.parameters, key, default)
+function motion_sensor_roles(type, block)
+    # 위치 기준 블록에는 각도와 위치 가운데 하나만 있고, 여기 없는 신호 포트는 꺼진 것이다.
+    has_switches = haskey(block.parameters, "velocity_port")
+    enabled(key, default) = get(block.parameters, key, has_switches && endswith(key, "_port") ? "false" : default)
     roles = Tuple{Symbol, Any}[(:node, 1)]
     if !contains(enabled("reference", "difference"), "absolute")
         push!(roles, (:node, 2))
@@ -98,11 +108,11 @@ function motion_sensor_roles(block, count)
         ("angle_port", "false", 2:2)]
     for (key, default, outputs) in signals
         if startswith(enabled(key, default), "true")
-            push!(roles, (:output, outputs))
+            # 위치 기준 (PB)과 각도 기준 (AB) 센서는 켠 출력만 차례로 있다. 가속도는 Nuri에 없어 세지 않는다.
+            number = count(role -> role[1] == :output && role[2] != 0:0, roles) + 1
+            only_enabled = endswith(type, r"_ab|_pb") && outputs != 0:0
+            push!(roles, (:output, only_enabled ? (number:number) : outputs))
         end
-    end
-    if length(roles) == count + 1 && !haskey(block.parameters, "velocity_port")
-        pop!(roles)
     end
     return roles
 end
@@ -121,7 +131,24 @@ function humidity_parameter(parameters, prefix, suffix)
 end
 
 const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p_I", "T0" => "T_I", "p_init" => "p_I",
-    "T_init" => "T_I", "p_I" => "p_init", "T_I" => "T_init")
+    "T_init" => "T_I", "p_I" => "p_init", "T_I" => "T_init", "breakaway_coefficient" => "brkwy_coef",
+    "coulomb_coefficient" => "Col_coef", "viscous_coefficient" => "visc_coef", "normal_force" => "N_constant",
+    "restitution" => "coeff_rest", "force_tolerance" => "f_tol", "mdot0" => "mdot_init")
+
+# 블록에 따라 이름이 다르거나 고른 방식에 따라 다른 매개변수에 있는 값.
+function parameter_source(parameters, name)
+    if haskey(parameters, name)
+        return name
+    elseif name == "breakaway_velocity"
+        return haskey(parameters, "brkwy_vel") ? "brkwy_vel" : "brkwy_w_rel"
+    elseif name == "velocity_tolerance"
+        return haskey(parameters, "v_tol") ? "v_tol" : "w_tol"
+    elseif name in ("p_min", "p_max", "T_min", "T_max") && haskey(parameters, "gas_spec")
+        kind = lowercase(parameters["gas_spec"])
+        return name * (contains(kind, "semi") ? "_semiperfect" : contains(kind, "real") ? "_real" : "_perfect")
+    end
+    return get(PARAMETER_ALIASES, name, name)
+end
 
 function component_mapping(type)
     if haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
@@ -164,8 +191,8 @@ function component_parameters(netlist, block, type, warnings)
         source = name
         if name in ("humidity", "humidity_init")
             source = humidity_parameter(block.parameters, name == "humidity" ? "reservoir_" : "", name == "humidity" ? "" : "_init")
-        elseif !haskey(block.parameters, name) && haskey(PARAMETER_ALIASES, name)
-            source = PARAMETER_ALIASES[name]
+        else
+            source = parameter_source(block.parameters, name)
         end
         if !haskey(block.parameters, source)
             continue
@@ -184,8 +211,16 @@ function component_parameters(netlist, block, type, warnings)
         found = physical_value(netlist, block, block.parameters["num_ports"])
         params["num_ports"] = something(findfirst(==(found.value), ["one", "two", "three", "four"]), found.value)
     end
+    if type == "translational_spring" && !haskey(params, "x")
+        # 켜진 힘 목표는 시작 변형 f/k와 같다.
+        force = physical_value(netlist, block, get(block.parameters, "f", "0 [N] (specify off, None)"))
+        if force.target == :on
+            params["x"] = force.value / params["stiffness"]
+            push!(used, "f")
+        end
+    end
     for (key, text) in block.parameters
-        if key ∉ used && contains(text, "(specify on")
+        if key ∉ used && !haskey(LENGTH_TARGETS, type) && contains(text, "(specify on")
             push!(warnings, "$(block.path): 켜진 초기 목표 $(key)을 옮길 곳이 없음: $text")
         end
     end
@@ -222,8 +257,11 @@ function fit_component(params)
                 params[name] = "?"
                 continue
             end
-            choice = value isa Real && !isa(value, Bool) ? get(choices, Int(value), nothing) :
-                matching_choice(value, choices)
+            if value isa Real && !isa(value, Bool)
+                choice = value == -1 && "negative" in choices ? "negative" : get(choices, Int(value), nothing)
+            else
+                choice = matching_choice(value, choices)
+            end
             if isnothing(choice) || choice == value
                 rethrow()
             end
@@ -251,8 +289,13 @@ function requested_choice(params, mapping, message)
     return haskey(params, name) ? (name, choices) : (nothing, String[])
 end
 
+const CHOICE_SYNONYMS = Dict("constant" => "fixed", "1" => "positive", "-1" => "negative")
+
 function matching_choice(value, choices)
     wanted = squashed(value)
+    if haskey(CHOICE_SYNONYMS, string(value)) && CHOICE_SYNONYMS[string(value)] in choices
+        return CHOICE_SYNONYMS[string(value)]
+    end
     index = findfirst(choice -> squashed(choice) == wanted, choices)
     if isnothing(index)
         index = findfirst(choice -> contains(squashed(choice), wanted) || contains(wanted, squashed(choice)), choices)

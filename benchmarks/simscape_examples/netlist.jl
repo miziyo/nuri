@@ -17,10 +17,11 @@ struct Netlist
     order::Vector{String}
     sources::Dict{Tuple{String, Int}, Tuple{String, Int}} # 신호선: 도착 (경로, 포트) => 출발 (경로, 포트)
     workspace::Dict{String, ExpressionValue}
+    duplicates::Set{String}                              # 이름이 같은 블록이 둘 이상인 경로
 end
 
 # 경로의 `//`는 이름 안의 빗금이다. 구분하는 빗금은 하나뿐인 것이다.
-const PATH_PATTERN = r"^(.*[^/])/([^/](?:[^/]|//)*)$"s
+const PATH_PATTERN = r"^(.*[^/])/((?:[^/](?:[^/]|//)*)?)$"s
 
 function parent_path(path)
     found = match(PATH_PATTERN, path)
@@ -45,6 +46,7 @@ function read_netlist(folder)
     order = String[]
     sources = Dict{Tuple{String, Int}, Tuple{String, Int}}()
     workspace = Dict{String, ExpressionValue}()
+    duplicates = Set{String}()
     section = "settings"
     block = nothing
     for line in eachline(joinpath(folder, "$model.netlist.txt"))
@@ -65,6 +67,10 @@ function read_netlist(folder)
             end
         elseif section == "blocks" && startswith(line, "### ")
             path = String(line[5:end])
+            if haskey(blocks, path)
+                # 줄바꿈이나 빈칸만 다른 이름은 넷리스트에서 같아진다. 어느 블록의 신호인지 알 수 없다.
+                push!(duplicates, path)
+            end
             block = NetlistBlock(path, "", "", Dict(), [], [])
             push!(order, path)
             blocks[path] = block
@@ -72,7 +78,7 @@ function read_netlist(folder)
             read_block_line!(blocks, block.path, line)
         end
     end
-    return Netlist(model, folder, settings, blocks, order, sources, workspace)
+    return Netlist(model, folder, settings, blocks, order, sources, workspace, duplicates)
 end
 
 function read_block_line!(blocks, path, line)

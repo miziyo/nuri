@@ -204,7 +204,7 @@ function input_constraint_message(block)
     if any(component -> component isa MultibodyInterface, block.components)
         return message * "; set velocity_filter_s on the multibody interface (for example 1e-3 s)"
     end
-    return message
+    return message * "; set input_filter on the component that receives the signal (for example 1e-3 s)"
 end
 
 function check_input_constraints(left_null, input_matrix, block)

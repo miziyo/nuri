@@ -62,7 +62,7 @@ const NETWORK_COMPONENT_TYPES = (
     memristor=(Memristor, (Ra=:resistance_a_Ohm, Rb=:resistance_b_Ohm, Q0=:transition_charge_C,
         x0=:initial_fraction, pwindow=:window_exponent)),
     mutual_inductor=(MutualInductor, (L1=:L1_H, L2=:L2_H, k=:coupling,
-        i1=:initial_current_1_A, i2=:initial_current_2_A)),
+        i1=:initial_current_1_A, i2=:initial_current_2_A, perfectCoupling=:perfect_coupling)),
     thermal_resistor=(ElectricalThermalResistor, (R0=:nominal_resistance_Ohm, T0=:reference_temperature_K,
         alpha=:temperature_coefficient_1_K, thermalMassParameterization=:parameterization,
         tc=:time_constant_s, K_d=:dissipation_factor_W_K, mass=:mass_kg,
@@ -453,7 +453,7 @@ const NETWORK_COMPONENT_TYPES = (
     rotational_friction_ab=(RotationalFrictionAB, (
         normal_force=:normal_force_N, radius=:radius_m, breakaway_coefficient=:breakaway_coefficient,
         breakaway_velocity=:breakaway_velocity_rad_s, coulomb_coefficient=:coulomb_coefficient,
-        viscous_coefficient=:viscous_coefficient_N_m_s_rad)),
+        viscous_coefficient=:viscous_coefficient_N_m_s_rad, normal_force_spec=:normal_force_spec)),
     inertia_with_friction_ab=(InertiaWithFrictionAB, (
         inertia=:inertia_kg_m2, w=:initial_velocity_rad_s, normal_force=:normal_force_N, radius=:radius_m,
         breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_rad_s,
@@ -461,7 +461,7 @@ const NETWORK_COMPONENT_TYPES = (
     translational_friction_pb=(TranslationalFrictionPB, (
         normal_force=:normal_force_N, breakaway_coefficient=:breakaway_coefficient,
         breakaway_velocity=:breakaway_velocity_m_s, coulomb_coefficient=:coulomb_coefficient,
-        viscous_coefficient=:viscous_coefficient_N_s_m)),
+        viscous_coefficient=:viscous_coefficient_N_s_m, normal_force_spec=:normal_force_spec)),
     mass_with_friction_pb=(MassWithFrictionPB, (
         mass=:mass_kg, v=:initial_velocity_m_s, normal_force=:external_normal_force_N,
         breakaway_coefficient=:breakaway_coefficient, breakaway_velocity=:breakaway_velocity_m_s,
@@ -1024,6 +1024,18 @@ function network_component_from_params(params)
     return component
 end
 
+# input_filter [s]는 입력이 있는 모든 부품에 줄 수 있는 키다. 주면 입력을 1차 필터에 통과시킨다.
+function filtered_component_from_params(params)
+    if !haskey(params, "input_filter")
+        return network_component_from_params(params)
+    end
+    component = network_component_from_params(filter(entry -> first(entry) != "input_filter", params))
+    if !isa(component, Component)
+        throw(ArgumentError("input_filter does not support composite components"))
+    end
+    return FilteredInputs(component, params["input_filter"])
+end
+
 function physical_network_from_params(params)
     validate_case_keys(params, (:name, :type, :component, :linear_solver))
     linear_solver = get(params, "linear_solver", "auto")
@@ -1043,7 +1055,7 @@ function physical_network_from_params(params)
             if !all(node -> node isa String, nodes)
                 throw(ArgumentError("nodes must contain names"))
             end
-            component = network_component_from_params(component_params)
+            component = filtered_component_from_params(component_params)
             add_component!(network, name, component, nodes...)
         catch error
             if error isa ArgumentError

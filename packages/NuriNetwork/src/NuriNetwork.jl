@@ -15,6 +15,7 @@ include("sparse_algebraic_solve.jl")
 include("network_dependencies.jl")
 include("mode_settling.jl")
 include("network_block.jl")
+include("filtered_inputs.jl")
 include("impulse_reset.jl")
 include("electrical_passive.jl")
 include("electrical_sources.jl")
@@ -115,7 +116,7 @@ include("magnetic_sources_sensors.jl")
 include("reluctance_force_actuator.jl")
 include("network_case.jl")
 
-export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!
+export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!, FilteredInputs
 export NetworkLinearSolver, DenseNetworkSolver, SparseNetworkSolver
 export MechanicalTranslational, MechanicalRotational, Thermal, Magnetic
 export MechanicalRotationalAB, has_displacement, initial_displacement_links, derived_displacement_links

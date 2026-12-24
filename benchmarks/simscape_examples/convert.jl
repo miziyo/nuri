@@ -62,8 +62,26 @@ struct PlacedComponent
     shape::NuriDiagram.BlockShape
 end
 
-function place_components(builder, groups)
+# 정답 CSV에 변수가 있는 블록만 켜진 변형이다. `path` 말고 켜진 블록이 이 마디에 있는지 본다.
+function is_used_node(netlist, used_blocks, node, path)
+    return any(netlist.order) do other
+        block = netlist.blocks[other]
+        other != path && any(port -> last(port) == node, block.ports) &&
+            (isempty(used_blocks) || other in used_blocks || block.type == "VariantPMConnector")
+    end
+end
+
+# 변형 연결 블록이 있는 모델에서만 쓴다. 없으면 모든 블록이 켜져 있다 (빈 집합).
+function reference_blocks(netlist, columns)
+    if !any(block -> block.type == "VariantPMConnector", values(netlist.blocks))
+        return Set{String}()
+    end
+    return Set("$(netlist.model)/$(first(split(column, '|')))" for column in columns if !endswith(column, "|signal"))
+end
+
+function place_components(builder, groups, columns)
     netlist = builder.netlist
+    used_blocks = reference_blocks(netlist, columns)
     placed = PlacedComponent[]
     absolute_nodes = Set{String}()
     for path in netlist.order
@@ -72,13 +90,20 @@ function place_components(builder, groups)
             node = last(only(block.ports))
             push!(absolute_nodes, node)
             join_nodes!(groups, "ground", node)
+        elseif block.type == "VariantPMConnector" || title(block) == "Network Coupler"
+            if length(block.ports) == 2 && all(port -> is_used_node(netlist, used_blocks, last(port), path), block.ports)
+                join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
+            end
         elseif is_component(block) && title(block) in TWO_PORT_BODIES && length(block.ports) == 2
             join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
         end
     end
     for path in netlist.order
         block = netlist.blocks[path]
-        if is_component(block) && title(block) ∉ REFERENCE_BLOCKS
+        if !isempty(used_blocks) && path ∉ used_blocks && is_component(block) && !contains(title(block), "Properties") &&
+                !contains(title(block), "Settings")
+            push!(builder.warnings, "$path: 정답에 없는 블록 (꺼진 변형)이라 뺌")
+        elseif is_component(block) && title(block) ∉ REFERENCE_BLOCKS && title(block) != "Network Coupler"
             append!(placed, place_component(builder, block, absolute_nodes))
         elseif block.type == "SimscapeComponentBlock"
             throw(UnsupportedBlock(path, "예제 자체 부품"))
@@ -103,19 +128,21 @@ function place_component(builder, block, absolute_nodes)
         ports = [ports[1]; ports[3:end]]
     end
     params, shape = fit_component(params)
-    roles = contains(type, "motion_sensor") ? motion_sensor_roles(block, length(ports)) : port_roles(type, shape, length(ports))
-    if length(ports) == 2 && title(block) in TWO_PORT_BODIES
-        ports = ports[1:1]
+    roles = contains(type, "motion_sensor") ? motion_sensor_roles(type, block) : port_roles(type, shape, length(ports), block)
+    is_body = title(block) in TWO_PORT_BODIES
+    if is_body
+        ports, roles = ports[1:1], roles[1:1]
     end
     if length(roles) != length(ports)
         throw(UnsupportedBlock(block.path, "포트 수가 다름: $(type)에 $(first.(ports)), 역할 $roles"))
     end
-    nodes = fill("ground", length(shape.ports))
+    # 기준 포트가 없는 센서는 ground에, 보이지 않는 회전 포트는 아무것도 잇지 않은 새 마디에 둔다.
+    nodes = [contains(type, r"wheel_and_axle|cam_and") ? "$(block.path) $(port.name)" : "ground" for port in shape.ports]
     inputs = Pair{Int, String}[]
     outputs = Pair{String, UnitRange{Int}}[]
     for ((port, node), (kind, index)) in zip(ports, roles)
         if kind == :node
-            nodes[index] = node
+            nodes[is_body ? (1:length(nodes)) : (index:index)] .= node
         elseif kind == :input
             push!(inputs, index => node)
         else
@@ -160,6 +187,9 @@ function probe_nodes(groups, placed, columns)
     end
     probes = Dict{Tuple{String, String}, Tuple{String, Dict{String, Bool}, Vector{Tuple{Int, String}}}}()
     for component in placed
+        if endswith(component.params["type"], r"_properties_(ab|pb)")
+            continue    # 기준점에서 옮겨 단 블록이다.
+        end
         path = component.path[nextind(component.path, findfirst('/', component.path)):end]
         for (port, node) in zip(component.shape.ports, component.nodes)
             root = group_root(groups, node)
@@ -177,6 +207,25 @@ function probe_nodes(groups, placed, columns)
         end
     end
     return probes
+end
+
+# 기준점 (World)에 단 중력·경사 블록은 기준점과 이어진 같은 분야의 마디에 옮겨 단다. Nuri는 마디 묶음마다 값을 정한다.
+function attach_domain_properties!(groups, placed)
+    for (index, component) in enumerate(placed)
+        if !startswith(component.params["type"], "mechanical_") || group_root(groups, component.nodes[1]) != "ground"
+            continue
+        end
+        domain = component.shape.ports[1].domain
+        # 같은 기준점에 직접 이은 부품을 먼저 찾는다.
+        neighbors = [other for other in placed if other !== component && component.nodes[1] in other.nodes]
+        candidates = [node for other in [neighbors; placed] for (port, node) in zip(other.shape.ports, other.nodes)
+            if port.domain == domain && group_root(groups, node) != "ground"]
+        if !isempty(candidates)
+            placed[index] = PlacedComponent(component.path, component.params, candidates[1:1], component.inputs,
+                component.outputs, component.shape)
+        end
+    end
+    return nothing
 end
 
 # 부품을 이어진 덩어리로 나누어 회로망을 만들고 출력 자리를 정한다.
@@ -266,7 +315,7 @@ function signal_outputs(builder, path, port)
         elseif is_input_converter(block)
             input_converter!(builder, block)
         elseif is_output_converter(block)
-            unit = get(block.parameters, "Unit", "1")
+            unit = unit_text(block)
             affine = get(block.parameters, "AffineConversion", "off") == "on"
             inputs = node_signal(builder, last(only(block.ports)))
             builder.outputs[key] = [converted_signal!(builder, "$(safe_name(builder, path)) $i", from,
@@ -278,6 +327,9 @@ function signal_outputs(builder, path, port)
     end
     return builder.outputs[key]
 end
+
+# 단위 이름이 작업 공간의 변수와 같으면 넷리스트에 값이 덧붙어 있다. 이름만 쓴다.
+unit_text(block) = String(first(split(get(block.parameters, "Unit", "1"), " = ")))
 
 function converted_signal!(builder, name, from, factor, offset)
     if factor != 1
@@ -293,7 +345,7 @@ function input_converter!(builder, block)
     path = block.path
     port = first(only(block.ports))
     name = safe_name(builder, path)
-    unit = get(block.parameters, "Unit", "1")
+    unit = unit_text(block)
     offset = get(block.parameters, "AffineConversion", "off") == "on" ? get(AFFINE_UNITS, unit, 0.0) : 0.0
     # 되먹임 고리가 있으면 입력보다 출력 자리를 먼저 정해야 한다. 배율 블록을 늘 두어 자리를 고정한다.
     width = signal_width(builder, path, 1)
@@ -356,6 +408,19 @@ function physical_signal!(builder, block)
         builder.outputs[(block.path, port)] = reduce(vcat, [node_signal(builder, node) for node in inputs])
         return nothing
     end
+    if kind == "PS Gain" && !isa(value("gain"), Matrix)
+        signals = node_signal(builder, only(inputs))
+        builder.outputs[(block.path, port)] = length(signals) == 1 ? ["$name:1"] : ["$name $i:1" for i in eachindex(signals)]
+        for (signal, output) in zip(signals, builder.outputs[(block.path, port)])
+            signal_block!(builder, chopsuffix(output, ":1"), "gain", [signal]; k=value("gain"))
+        end
+        return nothing
+    elseif kind == "PS State-Space"
+        E = matrix_value(value("E"))
+        initial = haskey(block.parameters, "x0") ? vec(matrix_value(value("x0"))) : [0.0]
+        return state_space_sum!(builder, name, node_signal(builder, only(inputs)), E \ matrix_value(value("A")),
+            E \ matrix_value(value("B")), matrix_value(value("C")), matrix_value(value("D")), initial)
+    end
     from = String[]
     for node in inputs
         signals = node_signal(builder, node)
@@ -367,7 +432,7 @@ function physical_signal!(builder, block)
     if kind == "PS Constant"
         signal_block!(builder, name, "constant", from; value=value("constant"))
     elseif kind == "PS Gain"
-        signal_block!(builder, name, "gain", from; k=value("gain"))
+        throw(UnsupportedBlock(block.path, "행렬 배율"))
     elseif kind == "PS Add"
         signal_block!(builder, name, "sum", from; signs=[1, 1])
     elseif kind == "PS Subtract"
@@ -463,7 +528,11 @@ function build_case(netlist, columns)
             end
         end
     end
-    placed = place_components(builder, groups)
+    placed = place_components(builder, groups, columns)
+    # 고정점이 없는 물체의 위치는 질량에서 0으로 시작한다. Nuri는 먼저 나온 마디를 0으로 둔다.
+    sort!(placed; by=component -> !startswith(component.params["type"], "mass"))
+    set_initial_lengths!(builder, groups, placed)
+    attach_domain_properties!(groups, placed)
     inputs = build_networks!(builder, groups, placed, columns)
     for (network, index, node, path) in inputs
         if !haskey(builder.drivers, node)

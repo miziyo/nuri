@@ -24,6 +24,9 @@ end
 # 출발 자리를 실제 블록의 출력으로 푼다. 가상 블록이면 그 앞을 따라간다.
 function resolve_virtual(builder, path, port)
     netlist = builder.netlist
+    if path in netlist.duplicates
+        throw(UnsupportedBlock(path, "이름이 같은 블록이 둘 이상"))
+    end
     block = get(netlist.blocks, path, nothing)
     outport = port_block(netlist, path, "Outport", port)
     if outport !== nothing && (isnothing(block) || isempty(block.library) || !haskey(SIMULINK_LIBRARY, title(block)))
@@ -99,6 +102,8 @@ function output_width(builder, path, port, visited)
         return outputs isa Matrix ? Int(vec(outputs)[port]) : signal_width(builder, path, 1, visited) ÷ Int(outputs)
     elseif block.type == "Selector"
         return length(parameter(builder, block, "Indices"))
+    elseif block.type in ("FromFile", "FromWorkspace")
+        return table_width(builder, block)
     elseif block.type == "Constant"
         return length(parameter(builder, block, "Value"))
     elseif is_output_converter(block)
@@ -133,7 +138,9 @@ function elementwise!(build, builder, block, port)
     name = safe_name(builder, path)
     ports = input_ports(builder, path)
     width = isempty(ports) ? 1 : maximum(input -> signal_width(builder, path, input), ports)
-    if haskey(ARRAY_PARAMETERS, block.type)
+    if block.type in ("FromFile", "FromWorkspace")
+        width = table_width(builder, block)
+    elseif haskey(ARRAY_PARAMETERS, block.type)
         width = max(width, length(parameter(builder, block, ARRAY_PARAMETERS[block.type])))
     end
     builder.outputs[(path, port)] = ["$name $i:1" for i in 1:width]
@@ -339,12 +346,25 @@ function integrator_block!(builder, block, name, inputs, value)
 end
 
 function state_space_block!(builder, block, name, inputs, value)
-    A = parameter(builder, block, "A")
-    if A isa Matrix
-        throw(UnsupportedBlock(block.path, "여러 상태의 상태 공간"))
+    matrices = [matrix_value(parameter(builder, block, key)) for key in ("A", "B", "C", "D")]
+    initial = vec(matrix_value(parameter(builder, block, "InitialCondition")))
+    return state_space_sum!(builder, name, inputs, matrices..., initial)
+end
+
+matrix_value(value) = value isa Matrix ? value : fill(Float64(value), 1, 1)
+
+# 입력이 여러 개인 상태 공간은 입력마다 하나씩 만들어 더한다. 처음 상태는 첫째 것에만 준다.
+function state_space_sum!(builder, name, inputs, A, B, C, D, initial)
+    order = size(A, 1)
+    if length(initial) == 1
+        initial = fill(initial[1], order)
+    elseif size(C, 1) != 1 || size(B, 2) != length(inputs)
+        throw(UnsupportedBlock(name, "출력이 여러 개인 상태 공간"))
     end
-    return signal_block!(builder, name, "state_space", inputs; A=[[A]], B=[value("B")], C=[value("C")], D=value("D"),
-        x0=[value("InitialCondition")])
+    rows = [A[i, :] for i in 1:order]
+    parts = [signal_block!(builder, length(inputs) == 1 ? name : "$name part$i", "state_space", [input]; A=rows, B=B[:, i],
+        C=vec(C), D=D[1, i], x0=i == 1 ? initial : zeros(order)) for (i, input) in enumerate(inputs)]
+    return length(inputs) == 1 ? parts[1] : signal_block!(builder, name, "sum", parts; signs=fill(1, length(parts)))
 end
 
 function polyval_block!(builder, block, name, inputs, value)
@@ -365,16 +385,20 @@ function time_table!(builder, name, times, values, extrapolation)
         extrap_method=extrapolation)
 end
 
+# 시각을 뺀 열의 수.
+function table_width(builder, block)
+    sizes = size(read_table(joinpath(builder.netlist.folder, last(only(block.tables)))))
+    return (block.type == "FromFile" ? minimum(sizes) : sizes[2]) - 1
+end
+
 function table_signal_block!(builder, block, name, inputs, value)
     file = joinpath(builder.netlist.folder, last(only(block.tables)))
     data = read_table(file)
     if block.type == "FromFile" && size(data, 1) < size(data, 2)
         data = permutedims(data)
     end
-    if size(data, 2) != 2
-        throw(UnsupportedBlock(block.path, "여러 열의 시간 표"))
-    end
-    return time_table!(builder, name, data[:, 1], data[:, 2], "linear")
+    column = size(data, 2) == 2 ? 2 : parse(Int, last(split(name, ' '))) + 1
+    return time_table!(builder, name, data[:, 1], data[:, column], "linear")
 end
 
 const SIMULINK_BLOCKS = Dict{String, Any}(
