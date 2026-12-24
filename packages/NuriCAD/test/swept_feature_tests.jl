@@ -78,6 +78,8 @@ end
     @test reach("distance = \"next\"\ndirection = \"both\"") == ("bad_value", "feature.post.direction")
     @test reach("distance = \"next\"\noperation = \"common\"") == ("bad_value", "feature.post.distance")
     @test reach("distance = \"3 mm\"\nwiden_corners = \"sharp\"") == ("missing_key", "feature.post.widen")
+    @test reach("distance = \"3 mm\"\nband = \"1 mm\"\nwiden_corners = \"sharp\"") == ("no error", "")
+    @test reach("distance = \"3 mm\"\nband = \"0 mm\"") == ("bad_value", "feature.post.band")
     @test code_and_place(replace(BLOCK, "\"20 mm\"" => "\"next\""))[1] == "first_feature"
     @test code_and_place(BLOCK * other_feature("half", "split", "plane = \"xy\"\nkeep = \"inward\"")) == ("bad_value", "feature.half.keep")
 
@@ -208,9 +210,27 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
             ring = build(sketch_feature("ring", "plane = \"xy\""; table=PIPE_RING) * other_feature("body", "extrude", "profile = \"ring\"\ndistance = \"3 mm\"\nwiden = \"0.5 mm\""))
             @test ring.volume_mm3 ≈ 3 * pi * (4.5^2 - 2.5^2) rtol = 1e-9
             @test names(ring) == ["body.end", "body.side.bore", "body.side.skin", "body.start"]
+            # 반지름 1 mm 이하의 원을 안으로 띄우면 형상 엔진의 함수가 프로그램째 죽었다.
+            pin(keys) = build("[[feature]]\nid = \"pin\"\ntype = \"extrude\"\nplane = \"xy\"\ncircle = { center = [0, 0], diameter = \"2 mm\" }\ndistance = \"3 mm\"\n" * keys)
+            @test pin("widen = \"-0.4 mm\"").volume_mm3 ≈ 3pi * 0.6^2 rtol = 1e-9
+            @test pin("band = \"0.4 mm\"").volume_mm3 ≈ 3pi * (1 - 0.6^2) rtol = 1e-9
+            @test caught_error(() -> pin("widen = \"-1 mm\"")) == ("bad_profile", "feature.pin.widen")
+            @test caught_error(() -> pin("band = \"1 mm\"")) == ("bad_profile", "feature.pin.band")
             lip = build(BLOCK * other_feature("lip", "extrude", "outline = \"body.end\"\nwiden = \"-5 mm\"\ndistance = \"3 mm\""))
             @test lip.volume_mm3 ≈ 24000 + 30 * 20 * 3 rtol = 1e-9
             @test "lip.side.body.side.left" in names(lip)
+
+            # 테두리의 띠: 안쪽은 양수, 바깥쪽은 음수. 바깥으로 벌어지는 모퉁이는 둥글다.
+            @test square("band = \"2 mm\"").volume_mm3 ≈ 3 * (10^2 - 6^2) rtol = 1e-9
+            @test square("band = \"-2 mm\"").volume_mm3 ≈ 3 * (4 * 10 * 2 + 4 * pi) rtol = 1e-9
+            @test square("band = \"-2 mm\"\nwiden_corners = \"sharp\"").volume_mm3 ≈ 3 * (14^2 - 10^2) rtol = 1e-9
+            @test square("widen = \"-1 mm\"\nband = \"2 mm\"").volume_mm3 ≈ 3 * (8^2 - 4^2) rtol = 1e-9
+            @test ["body.side.band.left", "body.side.left"] ⊆ names(square("band = \"2 mm\""))
+            @test caught_error(() -> square("band = \"5 mm\"")) == ("bad_profile", "feature.body.band")
+            # 면의 테두리를 따라 판다. 면 안의 구멍 (지름 6 mm)은 띠에 들어가지 않는다.
+            drilled = BLOCK * other_feature("bore", "hole", "face = \"body.end\"\nat = [[\"20 mm\", \"15 mm\"]]\ndiameter = \"6 mm\"")
+            step_cut = build(drilled * other_feature("step", "extrude", "operation = \"cut\"\noutline = \"body.end\"\nband = \"4 mm\"\ndistance = \"5 mm\""))
+            @test step_cut.volume_mm3 ≈ 24000 - 20 * pi * 9 - 5 * (40 * 30 - 32 * 22) rtol = 1e-9
 
             # 자르기
             half(keys) = build(BLOCK * TILTED * other_feature("half", "split", keys))
@@ -260,7 +280,11 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
             @test build(on_plate("operation = \"cut\"\ndistance = \"5 mm\"")).volume_mm3 ≈ 36000 - ISLANDS_AREA * 5 rtol = 1e-9
             @test build(on_plate("operation = \"cut\"\ndistance = \"through\"")).volume_mm3 ≈ 36000 - ISLANDS_AREA * 10 rtol = 1e-9
             # 윤곽마다 1 mm씩 띄운다. 구멍은 줄어든다.
+            @test build(on_plate("distance = \"5 mm\"\nwiden = \"-0.5 mm\"")).volume_mm3 ≈ 36000 + pi * (5.5^2 - 2.5^2 + 2.5^2 + 0.5^2) * 5 rtol = 1e-9
             @test build(on_plate("distance = \"5 mm\"\nwiden = \"1 mm\"")).volume_mm3 ≈ 36000 + pi * (7^2 - 1^2 + 4^2 + 2^2) * 5 rtol = 1e-9
+            # 띠는 윤곽마다 바깥 테두리를 따라 하나씩이다. 스케치의 구멍은 보지 않는다.
+            hoops = pi * (6^2 - 5.5^2 + 3^2 - 2.5^2 + 1^2 - 0.5^2)
+            @test build(on_plate("distance = \"5 mm\"\nband = \"0.5 mm\"")).volume_mm3 ≈ 36000 + hoops * 5 rtol = 1e-9
             # 지붕까지 민다. 지붕이 한 윤곽만 덮으면 어디까지인지 정할 수 없다.
             roof(width) = other_feature("roof", "extrude", "plane = \"xy\"\noffset = \"30 mm\"\ndistance = \"2 mm\"\nrectangle = {corner = [\"-20 mm\", \"-20 mm\"], size = [\"$(width) mm\", \"60 mm\"]}")
             under(width, keys) = plate * roof(width) * drawn("face = \"plate.end\"") * other_feature("posts", "extrude", "profile = \"spots\"\n$(keys)")

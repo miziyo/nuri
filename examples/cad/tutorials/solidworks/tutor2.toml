@@ -23,23 +23,11 @@ type = "shell"
 open = ["base.end"]
 thickness = "4 mm"
 
-# 벽의 바깥쪽 2 mm를 깎아 턱을 만든다. 안쪽 테두리는 바깥 테두리를 2 mm 들여놓은 것이다.
-[[feature]]
-id = "ring"
-type = "sketch"
-face = "room.rim"
-
-[feature.sketch]
-points = { a = [0, 0], b = ["120 mm", 0], c = ["120 mm", "120 mm"], d = [0, "120 mm"], b1 = ["10 mm", "2 mm"], b2 = ["110 mm", "2 mm"], r1 = ["118 mm", "10 mm"], r2 = ["118 mm", "110 mm"], t1 = ["110 mm", "118 mm"], t2 = ["10 mm", "118 mm"], l1 = ["2 mm", "110 mm"], l2 = ["2 mm", "10 mm"], m1 = ["10 mm", "10 mm"], m2 = ["110 mm", "10 mm"], m3 = ["110 mm", "110 mm"], m4 = ["10 mm", "110 mm"] }
-edges = [
-  { id = "ab", from = "a", to = "b" }, { id = "bc", from = "b", to = "c" }, { id = "cd", from = "c", to = "d" }, { id = "da", from = "d", to = "a" },
-  { id = "low", from = "b1", to = "b2" }, { id = "turn1", from = "b2", to = "r1", center = "m2" }, { id = "right", from = "r1", to = "r2" }, { id = "turn2", from = "r2", to = "t1", center = "m3" },
-  { id = "high", from = "t1", to = "t2" }, { id = "turn3", from = "t2", to = "l1", center = "m4" }, { id = "left", from = "l1", to = "l2" }, { id = "turn4", from = "l2", to = "b1", center = "m1" },
-]
-
+# 벽의 바깥쪽 2 mm를 깎아 턱을 만든다.
 [[feature]]
 id = "lip"
 type = "extrude"
 operation = "cut"
-profile = "ring"
+outline = "room.rim"
+band = "2 mm"
 distance = "20 mm"
