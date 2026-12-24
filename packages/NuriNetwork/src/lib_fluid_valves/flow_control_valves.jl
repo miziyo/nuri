@@ -278,14 +278,14 @@ end
 """
     BallValveH(; seat=:sharp_edged, ball_diameter_m=0.01, orifice_diameter_m=5e-3, cone_angle_deg=120,
         initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65, laminar_spec=:pressure_ratio,
-        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
+        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0)
 
 공 포핏 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 공 포핏 기하, 유량은
 `hydraulic_valve_flow_at`이다. 기하 식은 Ball Valve (IL)의 포핏 식을 가정했다 (.ssc 확인 대기).
 """
 function BallValveH(; seat=:sharp_edged, ball_diameter_m=0.01, orifice_diameter_m=5e-3, cone_angle_deg=120,
         initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65, laminar_spec=:pressure_ratio,
-        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
+        laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0)
     seat = liquid_choice(seat, :seat, (:sharp_edged, :conical))
     geometry = ball_poppet_geometry(seat, ball_diameter_m, orifice_diameter_m, cone_angle_parameter(cone_angle_deg))
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
@@ -295,14 +295,14 @@ end
 
 """
     GateValveH(; orifice_diameter_m=5e-3, initial_opening_m=0, leakage_area_m2=1e-12, discharge_coefficient=0.65,
-        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0.01)
+        laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10, smoothing_factor=0)
 
-게이트 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `GateGeometry`다.
+게이트 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `HydraulicGateGeometry`다.
 """
 function GateValveH(; orifice_diameter_m=5e-3, initial_opening_m=0, leakage_area_m2=1e-12,
         discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
-        smoothing_factor=0.01)
-    geometry = gate_geometry(orifice_diameter_m)
+        smoothing_factor=0)
+    geometry = HydraulicGateGeometry(positive_valve_parameter(orifice_diameter_m, :orifice_diameter_m))
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
     return geometry_valve(geometry, flow; closed_position, leakage_area_m2, smoothing_factor)
@@ -311,13 +311,13 @@ end
 """
     NeedleValveH(; orifice_diameter_m=5e-3, cone_angle_deg=90, initial_opening_m=0, leakage_area_m2=1e-12,
         discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
-        smoothing_factor=0.01)
+        smoothing_factor=0)
 
 니들 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `NeedleGeometry`다.
 """
 function NeedleValveH(; orifice_diameter_m=5e-3, cone_angle_deg=90, initial_opening_m=0, leakage_area_m2=1e-12,
         discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
-        smoothing_factor=0.01)
+        smoothing_factor=0)
     geometry = needle_geometry(orifice_diameter_m, cone_angle_deg)
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)
     closed_position = -valve_parameter(initial_opening_m, :initial_opening_m)
@@ -327,13 +327,13 @@ end
 """
     PoppetValveH(; stem_diameter_m=0.01, cone_angle_deg=120, initial_opening_m=0, leakage_area_m2=1e-12,
         discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
-        smoothing_factor=0.01)
+        smoothing_factor=0)
 
 원통 줄기 포핏 밸브 (H). 입력 x [m], 열림 h = x₀ + x, 면적은 `StemPoppetGeometry`다.
 """
 function PoppetValveH(; stem_diameter_m=0.01, cone_angle_deg=120, initial_opening_m=0, leakage_area_m2=1e-12,
         discharge_coefficient=0.65, laminar_spec=:pressure_ratio, laminar_pressure_ratio=0.999, critical_reynolds=10,
-        smoothing_factor=0.01)
+        smoothing_factor=0)
     geometry = StemPoppetGeometry(positive_valve_parameter(stem_diameter_m, :stem_diameter_m),
         cone_angle_parameter(cone_angle_deg))
     flow = hydraulic_valve_flow(; discharge_coefficient, laminar_spec, laminar_pressure_ratio, critical_reynolds)

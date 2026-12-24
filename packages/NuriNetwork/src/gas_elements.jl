@@ -228,6 +228,52 @@ end
 const GAS_CHOKED_TOLERANCE = 0.02
 
 """
+    nozzle_valve_flow(p_A, p_B, ρ_A, ρ_B, γ, S, S_port, C_d, B_lam)
+
+밸브 블록 (G, MA)의 이상 노즐 질량 유량 [kg/s] (Simscape 밸브 문서의 면적 방식 식)이다. 들어오는 쪽 in, 나가는 쪽 out,
+r = p_out/p_in, a = (S/S_port)², r_cr = (2/(γ+1))^(γ/(γ−1))일 때
+- 막히지 않음 (r ≥ r_cr): ṁ_t = C_d S √(2γ/(γ−1) p_in ρ_in r^(2/γ) (1 − r^((γ−1)/γ)) / (1 − a r^(2/γ))),
+- 막힘 (r < r_cr): ṁ_t = C_d S √(2γ/(γ+1) p_in ρ_in / (((γ+1)/2)^(2/(γ−1)) − a)),
+- 층류 쪽 전이: ṁ = ṁ_t √(x/√(x² + (1 − B_lam)²)), x = 1 − r (PC Simscape 비교로 찾은 꼴, 작업 175).
+부호는 p_A − p_B의 부호다. ρ_A, ρ_B는 포트 A, B 쪽 밀도라 ρ_B는 쓰지 않을 수도 있다.
+"""
+@inline function nozzle_valve_flow(pressure_a, pressure_b, density_a, density_b, heat_ratio, area_m2, port_area_m2,
+        discharge, laminar_ratio)
+    if pressure_a <= 0 || pressure_b <= 0
+        throw(NuriCore.ConvergenceError("nozzle valve flow: nonpositive pressure during Newton iteration"))
+    end
+    forward = pressure_a >= pressure_b
+    inlet_pressure = forward ? pressure_a : pressure_b
+    outlet_pressure = forward ? pressure_b : pressure_a
+    inlet_density = forward ? density_a : density_b
+    ratio = outlet_pressure / inlet_pressure
+    area_term = (area_m2 / port_area_m2)^2
+    exponent = (heat_ratio - 1) / heat_ratio
+    critical_ratio = (2 / (heat_ratio + 1))^(1 / exponent)
+    drop_ratio = 1 - ratio
+    transition_width = 1 - laminar_ratio
+    if ratio < critical_ratio
+        magnitude = discharge * area_m2 * sqrt(2 * heat_ratio / (heat_ratio + 1) * inlet_pressure * inlet_density /
+            (((heat_ratio + 1) / 2)^(2 / (heat_ratio - 1)) - area_term)) *
+            sqrt(drop_ratio / sqrt(drop_ratio^2 + transition_width^2))
+    else
+        # ṁ_t² ∝ (1 − r^e)이고 x → 0에서 (1 − r^e)/x → e이므로 ṁ = C √((1 − r^e)/x) x/(x² + w²)^¼로 쓴다
+        # (x = 0에서도 매끈하다).
+        power = ratio^(2 / heat_ratio)
+        if drop_ratio < 1e-4
+            # (1 − (1 − x)^e)/x의 급수 (잘린 항 O(x³) < 1e-12).
+            drop_quotient = exponent - exponent * (exponent - 1) / 2 * drop_ratio +
+                exponent * (exponent - 1) * (exponent - 2) / 6 * drop_ratio^2
+        else
+            drop_quotient = (1 - ratio^exponent) / drop_ratio
+        end
+        magnitude = discharge * area_m2 * sqrt(2 * heat_ratio / (heat_ratio - 1) * inlet_pressure * inlet_density *
+            power * drop_quotient / (1 - area_term * power)) * drop_ratio / sqrt(sqrt(drop_ratio^2 + transition_width^2))
+    end
+    return forward ? magnitude : -magnitude
+end
+
+"""
     LocalRestrictionG(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
         maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999)
 
@@ -254,6 +300,8 @@ struct LocalRestrictionG <: Component
     discharge_coefficient::Float64
     laminar_pressure_ratio::Float64
     gas::GasProperties{PerfectGas}
+    # 참이면 유량 식이 밸브 블록의 이상 노즐 식 (`nozzle_valve_flow`)이다. 밸브 작업 폴더만 켠다.
+    nozzle_flow::Bool
 end
 
 function LocalRestrictionG(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
@@ -288,13 +336,13 @@ function LocalRestrictionG(; restriction_type=:variable, restriction_area_m2=1e-
         end
     end
     return LocalRestrictionG(variable_area, restriction_area_m2, minimum_area_m2, maximum_area_m2, area_m2,
-        discharge_coefficient, laminar_pressure_ratio, DEFAULT_GAS)
+        discharge_coefficient, laminar_pressure_ratio, DEFAULT_GAS, false)
 end
 
 function with_domain_parameters(component::LocalRestrictionG, port_parameters)
     return LocalRestrictionG(component.variable_area, component.restriction_area_m2, component.minimum_area_m2,
         component.maximum_area_m2, component.area_m2, component.discharge_coefficient,
-        component.laminar_pressure_ratio, port_parameters[1])
+        component.laminar_pressure_ratio, port_parameters[1], component.nozzle_flow)
 end
 
 port_domains(::LocalRestrictionG) = GAS_TWO_PORTS
@@ -410,6 +458,13 @@ end
     # ½ ρ_R K_tur v √(v² + (c/K_tur)²) = Δp_b이므로 v = g(Δp_b; ½ ρ_R K_tur, c/K_tur).
     velocity_equation = velocity - inverse_quadratic_value(blended_drop, density_r * turbulent_factor / 2,
         sqrt(laminar_term) / turbulent_factor)
+    if component.nozzle_flow
+        # 밸브 블록: 속도 식 대신 이상 노즐 유량 식을 둔다. 속도, 조임 압력과 온도는 나머지 식이 정한다.
+        heat_ratio = specific_heat / (specific_heat - specific_gas_constant(gas.model))
+        velocity_equation = (mass_flow - nozzle_valve_flow(pressure_a, pressure_b, density_a, density_b, heat_ratio,
+            restriction_m2, component.area_m2, discharge, component.laminar_pressure_ratio)) /
+            (discharge * density_r * restriction_m2)
+    end
     # 식 1 (질량): ṁ − C_d ρ_R v_R S_R = 0.
     flow_equation = mass_flow - discharge * density_r * velocity * restriction_m2
     # 식 2: Φ_A + Φ_B = 0.
@@ -421,6 +476,10 @@ end
     recovery_drop = density_r * velocity^2 * (1 + area_ratio) * (1 - upstream_ratio * area_ratio) / 2
     inlet_pressure = smooth_blend(pressure_b, pressure_a, -laminar_drop, laminar_drop, drop)
     recovery_equation = recovery_drop - (inlet_pressure - restriction_pressure)
+    if component.nozzle_flow
+        # 밸브 블록의 조임 압력은 유량에 쓰지 않는다. 압력 회복 식은 유량이 크면 해가 없을 수 있어 p_R = p_in으로 둔다.
+        recovery_equation = restriction_pressure - inlet_pressure
+    end
     # 식 8~10 (전엔탈피, c_p로 나눈 K 단위): ht_R, ht_A, ht_B = ht_I.
     port_velocity_a = mass_flow / (discharge * density_a * component.area_m2)
     port_velocity_b = mass_flow / (discharge * density_b * component.area_m2)

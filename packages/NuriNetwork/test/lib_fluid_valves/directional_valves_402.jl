@@ -95,24 +95,44 @@ end
     @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
     check_valve_jacobian(valve, pressures; inputs=[position])
 
-    # 4방향 D (가운데 모두 열림): u = 0에서 네 경로 면적이 S_leak + S_max/2다.
+    # 4방향 D (PC Simscape 비교, 작업 175): P→A 둘 (−h/2, ±), P→B (−h/2, +), B→T (−h/2, −).
     variant = FourWayDirectionalValveVariantH(; variant=:D)
-    residual, _ = valve_residual(variant, pressures; inputs=[0.0])
-    half = expected_area(stroke / 2)
-    @test residual[1] ≈ expected_h_orifice_flow(half, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
-        expected_h_orifice_flow(half, pressures[1] - pressures[3]; low_Pa=pressures[3]) rtol = 1e-12
-    closed = FourWayDirectionalValveVariantH(; variant=:A)
-    residual, _ = valve_residual(closed, pressures; inputs=[0.0])
-    @test residual[1] ≈ expected_h_orifice_flow(leakage, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
-        expected_h_orifice_flow(leakage, pressures[1] - pressures[3]; low_Pa=pressures[3]) rtol = 1e-12
-    for name in (:B, :C, :E, :F, :G, :H, :K)
-        @test length(FourWayDirectionalValveVariantH(; variant=name).paths) == 4
+    u = 0.75 * stroke
+    residual, _ = valve_residual(variant, pressures; inputs=[u])
+    @test residual[1] ≈ expected_h_orifice_flow(expected_area(0.25 * stroke), pressures[1] - pressures[2];
+        low_Pa=pressures[2]) + expected_h_orifice_flow(leakage, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
+        expected_h_orifice_flow(expected_area(0.25 * stroke), pressures[1] - pressures[3]; low_Pa=pressures[3]) rtol = 1e-12
+    @test residual[4] ≈ -expected_h_orifice_flow(leakage, pressures[3] - pressures[4]; low_Pa=pressures[4]) rtol = 1e-12
+    # 직렬 우회 유로가 있는 형: 유량 보존과 야코비안 (T1 압력은 부품 안에서 푼다).
+    for name in (:A, :B, :C, :F, :G, :H, :K)
+        valve = FourWayDirectionalValveVariantH(; variant=name)
+        @test length(valve.series_paths) == 1
+        residual, _ = valve_residual(valve, pressures; inputs=[0.1 * stroke])
+        @test abs(sum(residual)) <= 1e-12 * maximum(abs, residual)
+        check_valve_jacobian(valve, pressures; inputs=[0.1 * stroke])
     end
+    # 직렬 오리피스 둘의 난류 유량은 1/S² = 1/S₁² + 1/S₂²의 한 오리피스와 같다. 층류 전이 몫
+    # (오리피스마다 평균 압력이 다름)이 (Δp_cr/Δp)²/4 ≈ 1e-6 크기로 남아 rtol 1e-5로 본다.
+    series = FourWayDirectionalValveVariantH(; variant=:A)
+    residual, _ = valve_residual(series, [1e7, 1e7, 1e7, 0.0]; inputs=[0.0])
+    half_area = expected_area(stroke / 2)
+    bypass = expected_h_orifice_flow(half_area / sqrt(2), 1e7; low_Pa=0.0)
+    @test residual[4] ≈ -bypass - 2 * expected_h_orifice_flow(leakage, 1e7; low_Pa=0.0) rtol = 1e-5
 
+    # 이상 4방향: q = s C_d S √(|p_s − s p_L|/ρ), S = S_leak + S_max clamp(|x|/h_max, 0, 1).
     ideal = FourWayIdealValveH()
-    residual, _ = valve_residual(ideal, pressures; inputs=[stroke])
-    @test residual[2] ≈ -expected_h_orifice_flow(largest + leakage, pressures[1] - pressures[2]; low_Pa=pressures[2]) +
-        expected_h_orifice_flow(leakage, pressures[2] - pressures[4]; low_Pa=pressures[4]) rtol = 1e-12
+    density = NuriNetwork.DEFAULT_HYDRAULIC_FLUID.density_kg_m3
+    for position in (stroke, -0.5 * stroke)
+        side = sign(position)
+        area = leakage + largest * min(abs(position) / stroke, 1.0)
+        difference = pressures[1] - pressures[4] - side * (pressures[2] - pressures[3])
+        flow = side * 0.7 * area * sqrt(abs(difference) / density) * sign(difference)
+        residual, _ = valve_residual(ideal, pressures; inputs=[position])
+        @test residual[2] ≈ -flow rtol = 1e-12
+        @test residual[3] ≈ flow rtol = 1e-12
+        @test abs(sum(residual)) <= 1e-12 * maximum(abs, residual)
+        check_valve_jacobian(ideal, pressures; inputs=[position])
+    end
 
     two_way = TwoWayDirectionalValveH(; opening_orientation=:negative)
     residual, _ = valve_residual(two_way, pressures[1:2]; inputs=[-1e-4])
@@ -123,10 +143,11 @@ end
     expected = expected_h_orifice_flow(expected_area(1e-4), pressures[1] - pressures[2]; low_Pa=pressures[2])
     @test residual[1] ≈ expected rtol = 1e-12
 
+    # 6방향 우회 유로: 직렬 오리피스 둘 (x₀ − u, x₀ + u).
     six_way = SixWayDirectionalValveAH(; initial_opening_bypass_m=3e-4)
     six_pressures = [1e7, 4e6, 3e6, 0.0, 2e6, 1e6]
-    residual, _ = valve_residual(six_way, six_pressures; inputs=[-1e-4])
-    @test residual[5] ≈ expected_h_orifice_flow(expected_area(2e-4), 1e6; low_Pa=1e6) rtol = 1e-12
+    residual, _ = valve_residual(six_way, six_pressures; inputs=[0.0])
+    @test residual[5] ≈ expected_h_orifice_flow(expected_area(3e-4) / sqrt(2), 1e6; low_Pa=1e6) rtol = 1e-5
     @test abs(sum(residual)) <= 1e-14 * maximum(abs, residual)
     check_valve_jacobian(six_way, six_pressures; inputs=[-1e-4])
 

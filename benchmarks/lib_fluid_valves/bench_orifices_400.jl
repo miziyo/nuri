@@ -1,4 +1,4 @@
-# 작업 400 오리피스 모델 V1, V2를 독립 기준해와 (있으면) Simscape 기록으로 검증한다.
+# 작업 400 오리피스 모델 V1, V2를 독립 기준해와 Simscape 기록으로 검증한다.
 module Orifices400Benchmark
 
 using NuriODE: DormandPrince, BDF, NDF
@@ -8,6 +8,8 @@ using Test
 
 include("orifices_400_fixtures.jl")
 using .Orifices400Fixtures
+include("simscape_model_records.jl")
+using .SimscapeModelRecords
 
 const METHODS = (("DOPRI5", DormandPrince), ("BDF", BDF), ("NDF", NDF))
 const TOLERANCES = (1e-6, 1e-8, 1e-10)
@@ -27,11 +29,12 @@ const TOLERANCES = (1e-6, 1e-8, 1e-10)
                 error = orifices_400_relative_error(result.outputs["net"], reference)
                 @printf("ORIFICES_400 %s %s rtol=%.0e reference=%.9e\n", name, label, rtol, error)
                 @test error <= limits[method_index][tolerance_index]
+                if rtol == last(TOLERANCES)
+                    simscape_error = simscape_model_error("orifices_400_$name", result.outputs["net"])
+                    @printf("ORIFICES_400 %s %s simscape=%.3e\n", name, label, simscape_error)
+                    @test simscape_error <= SIMSCAPE_LIMIT
+                end
             end
-        end
-        # Simscape 기록은 PC 큐 (benchmarks/matlab/queue/lib_fluid_valves.txt)가 만든다. 없으면 건너뛴다.
-        if !isfile(simscape_orifices_400_file(name))
-            @printf("ORIFICES_400 %s simscape=skipped (CSV 없음)\n", name)
         end
     end
 end

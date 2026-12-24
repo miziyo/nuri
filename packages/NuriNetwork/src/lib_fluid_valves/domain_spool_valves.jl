@@ -35,8 +35,8 @@ end
 """
 function domain_restriction_template(::Type{LocalRestrictionG}; port_area_m2, discharge_coefficient,
         laminar_pressure_ratio, critical_reynolds, pressure_recovery, largest_area_m2)
-    return LocalRestrictionG(; restriction_type=:fixed, restriction_area_m2=largest_area_m2, area_m2=port_area_m2,
-        discharge_coefficient, laminar_pressure_ratio)
+    return valve_nozzle(LocalRestrictionG(; restriction_type=:fixed, restriction_area_m2=largest_area_m2,
+        area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio))
 end
 
 function domain_restriction_template(::Type{LocalRestrictionTL}; port_area_m2, discharge_coefficient,
@@ -47,8 +47,8 @@ end
 
 function domain_restriction_template(::Type{LocalRestrictionMA}; port_area_m2, discharge_coefficient,
         laminar_pressure_ratio, critical_reynolds, pressure_recovery, largest_area_m2)
-    return LocalRestrictionMA(; restriction_type=:fixed, restriction_area_m2=largest_area_m2, area_m2=port_area_m2,
-        discharge_coefficient, laminar_pressure_ratio)
+    return valve_nozzle(LocalRestrictionMA(; restriction_type=:fixed, restriction_area_m2=largest_area_m2,
+        area_m2=port_area_m2, discharge_coefficient, laminar_pressure_ratio))
 end
 
 function domain_restriction_template(::Type{LocalRestriction2P}; port_area_m2, discharge_coefficient,
