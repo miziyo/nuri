@@ -410,9 +410,14 @@ end
 
 """
     NChannelLDMOS(; keywords...)
-    PChannelLDMOS(; keywords...)
 
-Simscape 블록 N-Channel LDMOS FET, P-Channel LDMOS FET. `LDMOSFET(; polarity=:n 또는 :p, keywords...)`와 같다.
+Simscape 블록 N-Channel LDMOS FET. `LDMOSFET(; polarity=:n, keywords...)`와 같다.
 """
 NChannelLDMOS(; keywords...) = LDMOSFET(; polarity=:n, keywords...)
+
+"""
+    PChannelLDMOS(; keywords...)
+
+Simscape 블록 P-Channel LDMOS FET. `LDMOSFET(; polarity=:p, keywords...)`와 같다. 매개변수는 양수 그대로 넣는다.
+"""
 PChannelLDMOS(; keywords...) = LDMOSFET(; polarity=:p, keywords...)
