@@ -481,43 +481,61 @@ const RANDOM_FIELDS = [("peak_von_mises", sample -> NuriSolid3D.peak_stress(samp
                        ("rms_displacement", sample -> sample[4])]
 
 # 표면의 움직임은 가장 크게 흔들리는 모양이다. 실제로는 여러 모양이 섞여 불규칙하게 움직인다.
+# 부품이 여럿이면 부품마다 재서 잇는다. 색 막대의 끝은 모든 부품의 최대다.
 function write_result_view(folder, case, result::NuriSolid3D.RandomCaseResult, object)
-    catalog = numbered_faces(case)
-    if catalog === nothing
+    whole, is_single = result.response, isempty(result.parts)
+    responses = is_single ? [whole] : [part.response for part in result.parts]
+    shapes = is_single ? [case_shape(case)] : [NuriSolid3D.solved_problem(response).mesh.shape for response in responses]
+    catalogs = is_single ? [numbered_faces(case)] : try_boundary_faces.(shapes)
+    if any(isnothing, catalogs)
         return nothing
     end
-    response, check = result.response, result.stress_check
-    sampler, none = NuriSolid3D.random_sampler(response), (0.0, 0.0, 0.0)
-    limits = (NuriSolid3D.peak_stress(check.peak.stress), NuriSolid3D.rms_stress(check.highest.stress), result.displacement_rms_m)
+    peak, highest = highest_places(result)
+    limits = (NuriSolid3D.peak_stress(peak.stress), NuriSolid3D.rms_stress(highest.stress), result.displacement_rms_m)
+    motion = NuriSolid3D.main_motion(whole)
+    views = map(responses, NuriSolid3D.part_dof_ranges(NuriSolid3D.solved_problem(whole)), catalogs) do response, range, catalog
+        return random_part_view(response, NuriSolid3D.random_sampler(response, motion[range]), limits, catalog, length(responses))
+    end
+    field = is_single ? views[1].field : joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces)))
+    named_arrays = filter!(entry -> entry.first != "von_mises", field_arrays(field, "von_mises"))
+    append!(named_arrays, [name => reduce(vcat, [view.arrays[position].second for view in views]) for (position, (name, _)) in enumerate(views[1].arrays)])
+    inners = [view.inner for view in views]
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name * ending, "unit" => name == "rms_displacement" ? "m" : "Pa", "lowest" => 0.0, "limit" => limit, "is_swinging" => isempty(ending))
+                          for ending in ("", "_inside") for ((name, _), limit) in zip(RANDOM_FIELDS, limits)];
+                         volume=is_single ? volume_record(inners[1], shapes[1]) : volume_record(inners, shapes))
+end
+
+# 부품 하나의 표면, 값마다의 배열, 안쪽의 표본.
+function random_part_view(response, sampler, limits, catalog, part_count)
+    none = (0.0, 0.0, 0.0)
     function sampling(value_of)
         return function (point, normal)
             found = NuriSolid3D.sample_random_stress(response, sampler, point, normal)
             return found === nothing ? nothing : (found[1], value_of(found))
         end
     end
-    smallest_m = NuriSolid3D.smallest_element_size(NuriSolid3D.solved_problem(response).mesh) / 2
-    field = surface_field(catalog, sampling(RANDOM_FIELDS[1][2]); limit=limits[1], smallest_m=smallest_m)
-    named_arrays = Pair{String, Any}[] # Any가 아니면 삼각형의 번호까지 Float32로 바뀐다.
+    mesh = NuriSolid3D.solved_problem(response).mesh
+    smallest_m = NuriSolid3D.smallest_element_size(mesh) / 2
+    field = surface_field(catalog, sampling(RANDOM_FIELDS[1][2]); limit=limits[1], smallest_m=smallest_m, part_count=part_count)
+    # 값마다 급히 바뀌는 자리가 다르므로, 표면을 값마다 더 나눈 뒤에 값을 쓴다.
     for ((name, value_of), limit) in zip(RANDOM_FIELDS[2:end], limits[2:end])
         sample_again!(field, sampling(value_of))
         refine_steep!(field, sampling(value_of); limit=limit, smallest_m=smallest_m, starts_at_zero=true)
     end
+    arrays = Pair{String, Vector{Float32}}[]
     for (name, value_of) in RANDOM_FIELDS
         sample_again!(field, sampling(value_of))
-        push!(named_arrays, name => Float32.(field.values))
+        move_with_nearest!(field)
+        push!(arrays, name => Float32.(field.values))
     end
-    move_with_nearest!(field)
-    inner = inner_samples(NuriSolid3D.solved_problem(response).mesh.shape, function (point)
+    inner = inner_samples(mesh.shape, function (point)
         found = NuriSolid3D.sample_random_stress(response, sampler, point, none)
         return found === nothing ? nothing : Tuple(value_of(found) for (_, value_of) in RANDOM_FIELDS)
-    end, length(RANDOM_FIELDS))
-    push!(named_arrays, "wall_distance" => vec(inner.distance_m))
-    append!(named_arrays, ["$(name)_inside" => inner_part(inner, position) for (position, (name, _)) in enumerate(RANDOM_FIELDS)])
-    append!(named_arrays, filter!(entry -> entry.first != "von_mises", field_arrays(field, "von_mises")))
-    return write_surface(folder, field, named_arrays,
-                         [record("name" => name * ending, "unit" => name == "rms_displacement" ? "m" : "Pa", "lowest" => 0.0, "limit" => limit, "is_swinging" => isempty(ending))
-                          for ending in ("", "_inside") for ((name, _), limit) in zip(RANDOM_FIELDS, limits)];
-                         volume=volume_record(inner, case_shape(case)))
+    end, length(RANDOM_FIELDS); largest_count=LARGEST_INNER_COUNT ÷ part_count)
+    push!(arrays, "wall_distance" => vec(inner.distance_m))
+    append!(arrays, ["$(name)_inside" => inner_part(inner, position) for (position, (name, _)) in enumerate(RANDOM_FIELDS)])
+    return (field=field, arrays=arrays, inner=inner)
 end
 
 # 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 시간에 따라 변하면 남긴 시각마다 잰다. 화면이 표본을 잘라 단면의 속도와 압력을 그린다.

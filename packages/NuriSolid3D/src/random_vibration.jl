@@ -62,17 +62,19 @@ end
 - `moments`: y의 모멘트 행렬 Mₙ = ∫ fⁿ Re(y yᴴ) df, n = 0, 1, 2, 4.
 - `turn`: 모드의 크기를 y로 바꾸는 행렬 (`shape_motions`).
 - `residual_energy_j`: 넣지 않은 높은 모드의 몫을 맞추는 변형 에너지 (`scaled_motions`).
-- `surface_points`: 요소마다의 표면 점. 응력을 여러 가지로 재므로 한 번 찾은 점을 다시 쓴다.
+- `surface_points`: 부품마다, 요소마다의 표면 점. 응력을 여러 가지로 재므로 한 번 찾은 점을 다시 쓴다.
+
+조립품이면 `P`가 `SolidAssembly`다. 응력은 부품마다 `part_response(response, 번호)`로 잰다.
 """
-struct RandomResponse
-    unit_response::HarmonicResult{SolidProblem}
+struct RandomResponse{P <: SolidSystem}
+    unit_response::HarmonicResult{P}
     direction::Point3
     spectrum::AccelerationSpectrum
     fields::Matrix{Float64}
     moments::NTuple{4, Matrix{Float64}}
     turn::Matrix{Float64}
     residual_energy_j::Float64
-    surface_points::ElementSurfacePoints
+    surface_points::Vector{ElementSurfacePoints}
 end
 
 solved_problem(response::RandomResponse) = response.unit_response.modal.problem
@@ -108,16 +110,15 @@ end
     random_response(unit_response, direction, spectrum) -> RandomResponse
 
 크기가 1인 하중의 응답에 세기를 준다. 하중이 바닥의 흔들림이 아니라 힘이면 `spectrum`은 그 힘의 배수의 세기 (1/Hz)다.
+`unit_response`는 부품 하나의 응답이거나 조립품의 응답이다.
 """
-function random_response(response::HarmonicResult{SolidProblem}, direction::Point3, spectrum::AccelerationSpectrum;
-                         surface_points::ElementSurfacePoints=no_surface_points(response.modal.problem.mesh))
+function random_response(response::HarmonicResult, direction::Point3, spectrum::AccelerationSpectrum;
+                         surface_points::Vector{ElementSurfacePoints}=[no_surface_points(part.mesh) for part in system_problems(response.modal.problem)],
+                         residual_energy_j::Union{Nothing, Real}=nothing)
     modal = response.modal
     stiffnesses = (2 * pi .* modal.frequencies_hz) .^ 2 .* modal.modal_masses_kg
     residual = response.static_displacement .- modal.modes * (response.modal_loads_n ./ stiffnesses)
-    residual_energy = max(dot(modal.problem.hanging_map === nothing ? residual : residual[free_dofs(modal.problem)], shaking_force(modal.problem, direction)), 0.0)
-    if residual_energy == 0
-        residual_energy = maximum(abs2.(response.modal_loads_n) ./ stiffnesses)
-    end
+    residual_energy = residual_energy_j === nothing ? residual_energy_of(response, residual, direction, stiffnesses) : Float64(residual_energy_j)
     covariances = [zeros(length(stiffnesses) + 1, length(stiffnesses) + 1) for _ in MOMENT_ORDERS]
     frequencies_hz, weights = spectrum_quadrature(spectrum, modal.frequencies_hz, response.damping_ratio)
     motions = reduce(hcat, [scaled_motions(response, residual_energy, frequency_hz) for frequency_hz in frequencies_hz])
@@ -133,6 +134,22 @@ function random_response(response::HarmonicResult{SolidProblem}, direction::Poin
     fields = transpose(hcat(residual, modal.modes) * (scales .* turn))
     return RandomResponse(response, direction, spectrum, Matrix(fields), Tuple(transpose(turn) * covariance * turn for covariance in covariances), turn, residual_energy, surface_points)
 end
+
+# 넣지 않은 높은 모드의 몫이 가진 변형 에너지. 모양의 크기를 맞출 때만 쓴다.
+function residual_energy_of(response::HarmonicResult, residual, direction::Point3, stiffnesses)
+    problem, free_map = response.modal.problem, free_dof_map(response.modal.problem)
+    energy = dot(free_map === nothing ? residual : residual[free_dofs(problem)], shaking_force(problem, direction, free_map))
+    return energy > 0 ? energy : maximum(abs2.(response.modal_loads_n) ./ stiffnesses)
+end
+
+"""
+    part_response(response, number) -> RandomResponse{SolidProblem}
+
+조립품의 응답에서 부품 `number`의 몫만 담은 응답. 모양마다의 크기 (`moments`, `turn`)는 조립품 전체의 것 그대로다.
+"""
+part_response(response::RandomResponse{SolidAssembly}, number::Integer) =
+    RandomResponse(part_response(response.unit_response, number), response.direction, response.spectrum, response.fields[:, part_dof_ranges(solved_problem(response))[number]],
+                   response.moments, response.turn, response.residual_energy_j, response.surface_points[number:number])
 
 # 변형 에너지로 맞춘 모드의 크기. 첫째는 넣지 않은 모드의 몫이라 진동수에 따라 바뀌지 않는다.
 function scaled_motions(response::HarmonicResult, residual_energy, frequency_hz)
@@ -286,11 +303,12 @@ function rms_displacement_at(response::RandomResponse, dofs, values)
 end
 
 """
-    random_sampler(response) -> SurfaceSampler
+    random_sampler(response, motion=main_motion(response)) -> SurfaceSampler
 
-`sample_random_stress`가 쓰는 도구. 변위로 가장 크게 흔들리는 모양을 담는다.
+`sample_random_stress`가 쓰는 도구. 변위로 가장 크게 흔들리는 모양을 담는다. 조립품을 함께 그릴 때는 전체의 `main_motion`에서 그 부품의 몫을 준다.
 """
-random_sampler(response::RandomResponse) = SurfaceSampler(SolidSolution(solved_problem(response), main_motion(response), false, 1, 1))
+random_sampler(response::RandomResponse{SolidProblem}, motion::AbstractVector=main_motion(response)) =
+    SurfaceSampler(SolidSolution(solved_problem(response), collect(motion), false, 1, 1))
 
 # 가장 크게 흔들리는 모양의 1σ 변위.
 function main_motion(response::RandomResponse)
@@ -314,7 +332,7 @@ stress_density_at(response::RandomResponse, rows, frequency_hz::Real) =
 `measure(RandomStress)`가 큰 자리를 찾는 응답.
 """
 struct MeasuredRandom{F}
-    response::RandomResponse
+    response::RandomResponse{SolidProblem}
     measure::F
 end
 
@@ -329,7 +347,7 @@ function element_stress_peaks(result::MeasuredRandom, exclusion::Union{Nothing, 
         steady_gradient = state === nothing ? nothing : displacement_gradient(element_displacement_matrix(state.u, dofs), gradients)
         return result.measure(random_stress(response, dofs, gradients, steady_gradient))
     end
-    return element_stress_peaks(problem, stress_at, exclusion; surface_points=response.surface_points, smallest_fraction=smallest_fraction)
+    return element_stress_peaks(problem, stress_at, exclusion; surface_points=only(response.surface_points), smallest_fraction=smallest_fraction)
 end
 
 element_stress_peaks(response::RandomResponse, exclusion::Union{Nothing, StressExclusion}=nothing) = element_stress_peaks(MeasuredRandom(response, rms_stress), exclusion)

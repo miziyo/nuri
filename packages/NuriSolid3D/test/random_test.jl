@@ -209,7 +209,94 @@ run_plate(params) = run_solid3d_random_case(NuriCore.Case("plate", "solid3d_rand
     @test_throws ArgumentError run_plate(plate_params(base=Dict{String, Any}("direction" => [0.0, 0.0, 1.0], "acceleration_spectrum" => Any[[20.0, 1.0, 3.0], [30.0, 1.0, 3.0]])))
     @test_throws ArgumentError run_plate(plate_params(temperature=Dict{String, Any}("rise" => 10.0)))
     @test_throws ArgumentError run_plate(plate_params(analysis=Dict{String, Any}("load_stress" => "maybe")))
-    @test_throws ArgumentError run_plate(plate_params(part=Any[Dict{String, Any}("solid" => 1)]))
+    @test_throws ArgumentError run_plate(plate_params(base=Dict{String, Any}("direction" => [0.0, 0.0, 0.0], "acceleration_spectrum" => Any[[20.0, 2.0], [2000.0, 2.0]])))
+end
+
+# x = 0.16 m에서 잘라 붙인 보. 두 부품의 격자는 서로 맞지 않는다.
+const ROOT, TIP = Box((0.08, 0.02, 0.01), (0.16, 0.04, 0.02)), Box((0.28, 0.02, 0.01), (0.24, 0.04, 0.02))
+
+function cut_beam()
+    root_mesh, tip_mesh = solid_mesh(ROOT, 0.02), solid_mesh(TIP, 0.018; origin=(0.155, -0.006, -0.004))
+    support = FixedSupport(face_quadrature(root_mesh, bounding_face(ROOT, "x_min")), [1, 2, 3], NOWHERE)
+    parts = [SolidPart("root", SolidProblem(root_mesh, STEEL; supports=[support])), SolidPart("tip", SolidProblem(tip_mesh, STEEL; allow_free=true))]
+    return SolidAssembly(parts, [find_contact(parts, 1, 2; kind=:bonded, search_distance_m=1e-3)])
+end
+
+@testset "잘라 붙인 보의 불규칙한 진동은 한 덩어리와 같다" begin
+    spectrum, direction = AccelerationSpectrum([20.0, 900.0], [1.0, 1.0]), (0.0, 0.0, 1.0)
+    whole = solve_random(beam_problem(0.02), direction, spectrum; damping_ratio=0.02)
+    joined = random_response(solve_harmonic(cut_beam(), (20.0, 900.0); damping_ratio=0.02, base_acceleration_m_s2=direction), direction, spectrum)
+    largest_m(response) = NuriSolid3D.largest_physical_displacement(solved_problem(response), rms_displacements(response))[1]
+    @test largest_m(joined) ≈ largest_m(whole) rtol = 0.01
+    # 부품마다의 응답은 전체의 상관을 그대로 쓴다. 이은 자리의 양쪽 어디서나 한 덩어리의 응력과 같다.
+    for (number, x_m) in ((1, 0.05), (1, 0.11), (2, 0.22), (2, 0.3)), response in (joined, NuriSolid3D.with_half_damping(whole))
+        is_half = response !== joined
+        part = NuriSolid3D.part_response(joined, number)
+        part = is_half ? NuriSolid3D.with_half_damping(part) : part
+        reference = is_half ? response : whole
+        stress_at(result) = sample_random_stress(result, random_sampler(result), (x_m, 0.021, 0.0199), NOWHERE)[2]
+        @test rms_stress(stress_at(part)) ≈ rms_stress(stress_at(reference)) rtol = 0.02
+        @test NuriSolid3D.peak_rate(stress_at(part).moments) ≈ NuriSolid3D.peak_rate(stress_at(reference).moments) rtol = 0.02
+    end
+end
+
+@testset "불규칙한 흔들림을 이음이 버티는지" begin
+    # 바닥 블록에 누른 블록 (한 변 50 mm, 0.975 kg)을 첫 고유 진동수보다 훨씬 낮은 진동수로 흔든다. 이음이 받는 힘은 질량 × 바닥 가속도다.
+    lower, upper = Box((0.0, 0.0, 0.025), (0.05, 0.05, 0.05)), Box((0.0, 0.0, 0.075), (0.05, 0.05, 0.05))
+    lower_mesh, upper_mesh = solid_mesh(lower, 0.025), solid_mesh(upper, 0.025)
+    face(mesh, name) = face_quadrature(mesh, bounding_face(mesh.shape, name))
+    blocks(force_n) = [SolidPart("lower", SolidProblem(lower_mesh, STEEL; supports=[FixedSupport(face(lower_mesh, "z_min"), [1, 2, 3], NOWHERE)])),
+                       SolidPart("upper", SolidProblem(upper_mesh, STEEL; loads=[surface_load_from_force(face(upper_mesh, "z_max"), force_n)], allow_free=true))]
+    mass_kg, press_n, friction = 0.05^3 * 7800, 1e4, 0.3
+    function share(direction, sigma_n; steady_side_n=0.0)
+        parts = blocks((steady_side_n, 0.0, -press_n))
+        pairs = [find_contact(parts, 1, 2; kind=:friction, friction_coefficient=friction, search_distance_m=1e-3)]
+        state = solve_contact(parts, pairs)
+        joined = with_loads(SolidAssembly(parts, pairs; contact_state=state), blocks(NOWHERE))
+        density = (sigma_n / mass_kg)^2 / 90 # 10~100 Hz에서 고른 세기
+        spectrum = AccelerationSpectrum([10.0, 100.0], [density, density])
+        return overloaded_contact_share(random_response(solve_harmonic(joined, (10.0, 100.0); damping_ratio=0.02, base_acceleration_m_s2=direction), direction, spectrum), state)
+    end
+    limit_n = friction * press_n
+    # 옆으로 흔드는 힘의 3σ가 마찰 한도를 넘으면 접촉 전체가 미끄러진다. 어느 옆 방향이든 같다.
+    # 위 블록이 기울려 하므로, 한도에 가까우면 가장자리의 압력이 줄어 자리마다의 한도를 먼저 넘는다.
+    for direction in ((1.0, 0.0, 0.0), (0.6, 0.8, 0.0))
+        @test share(direction, 0.8 * limit_n / 3) < 1
+        @test share(direction, 1.04 * limit_n / 3) == 1
+    end
+    @test share((1.0, 0.0, 0.0), 0.2 * limit_n / 3) < 0.1
+    # 일정한 옆 힘이 한도의 절반을 쓰면 나머지 절반만 버틴다.
+    @test share((1.0, 0.0, 0.0), 0.45 * limit_n / 3; steady_side_n=limit_n / 2) < 1
+    @test share((1.0, 0.0, 0.0), 0.55 * limit_n / 3; steady_side_n=limit_n / 2) == 1
+    # 위아래로 흔들면 3σ가 누르는 힘을 넘을 때 떨어진다.
+    @test share((0.0, 0.0, 1.0), 0.2 * press_n / 3) < 0.1
+    @test share((0.0, 0.0, 1.0), 1.04 * press_n / 3) == 1
+end
+
+box_part(name, shape; changes...) = merge(Dict{String, Any}("name" => name, "geometry" => Dict{String, Any}("shapes" => Any[
+    Dict{String, Any}("type" => "box", "center" => collect(shape.center), "size" => collect(2 .* shape.half_size))])), Dict{String, Any}(string(key) => value for (key, value) in changes))
+
+@testset "조립품의 케이스 파일" begin
+    aluminium = Dict{String, Any}("youngs_modulus" => 70e9, "poisson_ratio" => 0.33, "density" => 2700.0)
+    params(; changes...) = delete!(plate_params(; part=Any[box_part("root", ROOT), box_part("tip", TIP; material=aluminium)],
+        fixed=Any[Dict{String, Any}("part" => "root", "face" => "x_min")], mesh=Dict{String, Any}("element_size" => 0.02, "stress_refinement" => false),
+        point=Any[Dict{String, Any}("name" => "end", "position" => [0.4, 0.02, 0.01])], changes...), "geometry")
+    free = run_plate(params())
+    @test free.stress_check === nothing
+    @test [part.name for part in free.parts] == ["root", "tip"]
+    @test !free.has_steady_load
+    @test all(part -> 0 < rms_stress(part.check.highest.stress), free.parts)
+    # 방향은 단위 벡터로 바꾼다. 가장 큰 1σ 변위는 자유로운 끝에 있다.
+    @test norm(free.points[1].displacement_rms_m) ≈ free.displacement_rms_m rtol = 0.01
+    @test length(free.stress_densities) == length(free.response.unit_response.frequencies_hz)
+    @test occursin("in part tip", solid3d_random_summary(free))
+    # 일정하게 당기면 진동수가 오르고, 부품마다 일정한 응력이 더해진다.
+    pull_n = 4000.0
+    pulled = run_plate(params(load=Any[Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [pull_n, 0.0, 0.0])]))
+    @test pulled.has_steady_load
+    @test pulled.response.unit_response.modal.frequencies_hz[1] > free.response.unit_response.modal.frequencies_hz[1]
+    @test all(part -> isapprox(part.check.peak.stress.steady_pa, pull_n / (0.04 * 0.02); rtol=0.2), pulled.parts)
+    @test any(decision -> decision.name == "result.load_stiffening", pulled.decisions.decisions)
 end
 
 end # module RandomTest
