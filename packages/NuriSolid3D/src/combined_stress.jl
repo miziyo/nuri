@@ -190,12 +190,12 @@ function balanced_measure(response::HarmonicResult, exclusion::Union{Nothing, St
     return stress -> max(stress.amplitude_pa, total_scale * stress.total_pa, harm_scale * harm(stress))
 end
 
-# 점이 놓인 요소마다의 응력. 재료가 조금만 든 요소는 `element_stress_peaks`처럼 재료가 많은 이웃 요소에서 잰다.
+# 점이 놓인 요소마다의 응력. 점에 닿기만 하고 그 자리에 제 재료가 없는 요소는 뺀다. 재료가 조금만 든 요소는 `element_stress_peaks`처럼 재료가 많은 이웃 요소에서 잰다.
 function stresses_in_elements(response::HarmonicResult{SolidProblem}, u::AbstractVector, point::Point3)
     problem, state = response.modal.problem, response.loaded_state
     mesh = problem.mesh
     sources = stress_source_elements(mesh)
-    holds_point(element) = !is_touching(mesh, element) && maximum(abs, physical_to_reference(mesh, element, point)) <= 1 + 1e-6
+    holds_point(element) = !is_touching(mesh, element) && maximum(abs, physical_to_reference(mesh, element, point)) <= 1 + 1e-6 && holds_material(mesh, element, point)
     return map(findall(holds_point, mesh.active_elements)) do position
         source = haskey(sources, position) ? nearest_source(mesh, sources[position], point) : position
         gradients = shape_at(mesh, source, point)[2]

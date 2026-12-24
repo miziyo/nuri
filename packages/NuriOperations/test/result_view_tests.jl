@@ -290,6 +290,16 @@ end
     # 이음을 믿을 수 없거나, 최대 응력이 뺀 구역의 경계에 있으면 판정하지 않는다.
     @test judge(params(), stored(part("plate", 20e6, 80e6), part("block", 5e6, 45e6); checks=[record("name" => "joints", "status" => "warning", "text" => "미끄러짐")]))["verdict"] == "unknown"
     @test verdicts(judge(params(), stored(part("plate", 20e6, 80e6; is_at_edge=true), part("block", 5e6, 45e6)))) == ["unknown", "ok"]
+    # 흔들리는 응력의 자리가 멀어도, 합친 응력이나 피로에 나쁜 자리가 뺀 구역의 경계에 있으면 알린다.
+    exclusion = NuriSolid3D.StressExclusion(NuriSolid3D.Box((0.0, 0.0, 0.0), (0.1, 0.01, 0.01)), 1e-3)
+    push!(exclusion.faces, NuriSolid3D.FaceSelector(1, 0.0, nothing))
+    push!(exclusion.spots, NuriSolid3D.ExcludedStress("고정 면", 1e8, (0.0, 0.0, 0.0)))
+    spot(x_m) = NuriSolid3D.StressPair(NuriSolid3D.ShakingStress(1e7, 1e7, 2e7), (x_m, 0.01, 0.005), 100.0)
+    is_at_edge(points_x_m...) = NuriOperations.is_at_excluded_edge(NuriSolid3D.VibrationStressCheck(1e7, (0.05, 0.01, 0.005), 100.0, 0.01, exclusion, 1e7, nothing,
+        NuriSolid3D.CombinedStress(spot(points_x_m[1]), [spot(points_x_m[2])], spot(points_x_m[3]), [spot(points_x_m[4])])))
+    far, near = 0.05, 1.1e-3
+    @test !is_at_edge(far, far, far, far)
+    @test is_at_edge(near, far, far, far) && is_at_edge(far, near, far, far) && is_at_edge(far, far, near, far) && is_at_edge(far, far, far, near)
     # 맞닿은 면의 평균 압력이 약한 쪽의 항복 강도에 가까우면 약하다.
     crushed = judge(params(), stored(part("plate", 20e6, 80e6), part("block", 5e6, 45e6); pressure_pa=100e6))
     @test crushed["verdict"] == "fail" && occursin("평균 압력", crushed["reasons"][end])

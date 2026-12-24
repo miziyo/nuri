@@ -216,7 +216,7 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
             stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
         end
         push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error))
-        if !isempty(check.exclusion.spots) && NuriSolid3D.depends_on_distance(check.exclusion, check.point)
+        if is_at_excluded_edge(check)
             push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => EXCLUDED_EDGE_TEXT))
         end
     end
@@ -246,6 +246,15 @@ function combined_entries(combined::NuriSolid3D.CombinedStress)
             "half_damping_total_Pa" => combined.half_damping_highest.stress.total_pa, "half_damping_pairs" => pairs_of(combined.half_damping_pairs))
 end
 
+# 판정에 쓰는 응력 가운데 하나라도 뺀 영역의 바로 바깥에 있으면 참. 흔들리는 응력, 합친 응력, 피로에 나쁜 응력은 자리가 서로 다를 수 있다.
+function is_at_excluded_edge(check::NuriSolid3D.VibrationStressCheck)
+    combined = check.combined
+    pairs = combined === nothing ? NuriSolid3D.StressPair[] :
+            [combined.highest; combined.pairs; combined.half_damping_highest; combined.half_damping_pairs]
+    points = [check.point; [pair.point for pair in pairs]]
+    return !isempty(check.exclusion.spots) && any(point -> NuriSolid3D.depends_on_distance(check.exclusion, point), points)
+end
+
 # 조립품: 부품마다의 응력과 오차, 이음이 버티는지, 일정한 하중이 진동수를 많이 바꾸는지.
 function assembly_shaking_checks(result, decided)
     changes = [max(part.total_change, part.fatigue_change) for part in result.parts]
@@ -269,7 +278,7 @@ function part_stress_record(part::NuriSolid3D.PartVibration)
     stresses = check.combined === nothing ? () : combined_entries(check.combined)
     return record("name" => part.name, "max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
                   "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
-                  "is_at_excluded_edge" => !isempty(check.exclusion.spots) && NuriSolid3D.depends_on_distance(check.exclusion, check.point), stresses...)
+                  "is_at_excluded_edge" => is_at_excluded_edge(check), stresses...)
 end
 
 # 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.
