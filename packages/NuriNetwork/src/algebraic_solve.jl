@@ -127,7 +127,7 @@ function factorize_network!(work, block, point)
     return nothing
 end
 
-function solve_network!(work::NetworkWorkspace, block, x, u, t)
+function solve_network_once!(work::NetworkWorkspace, block, x, u, t)
     if work.cached && t == work.cache_time_s && x == work.cache_x && u == work.cache_u && work.modes == work.cache_modes
         return nothing
     end
