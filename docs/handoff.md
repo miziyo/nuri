@@ -122,7 +122,7 @@
 | 189 | 흔들 때의 피로 판정: 견디는 응력과 견디는 시간 (2026-12-24) | NuriOperations, NuriScreen | 표면을 빼면 S355의 피로 강도가 FKM 지침의 표와 같고 (230 MPa) 실험과 4~12% 차이 |
 | 191 | 요소보다 작은 둥글기가 있는 볼트의 접촉 오류 두 가지 고침, 머리 밑 요소 나누기의 효과 시험 (2026-12-24) | NuriSolid3D | 머리 끝의 변위가 +2.9 µm에서 CalculiX (−5.5 µm)와 10% 안으로. 계단 모양 판의 가짜 최대 응력 906 → 316 MPa. 요소 나누기는 효과가 있지만 느려서 넣지 않음 |
 | 192 | 관 속 흐름의 유량과 압력을 시간에 따라 바꾸고, 시각마다의 압력 강하, 유량, 3D 그림을 보기 (2026-12-24) | NuriFlow3D, NuriOperations, NuriScreen | 갈라진 관의 압력 차가 OpenFOAM과 가장 큰 압력 차의 2.2~2.6% 차이 (격자 3개) |
-| 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 1.3% 안 |
+| 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 0.2% 안 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -411,7 +411,7 @@
 - `flow3d`는 갈래가 셋이다. 화면은 `case_check`의 `variant`가 `internal`일 때만 고친다 (`conditions.js`의 `isInternalFlow`).
 - 새 패널은 `web/panels/<이름>.js` 하나와 `web/look/layout.json`의 한 줄이다. 색은 `web/look/theme.css`의 변수만 쓴다. 3D의 색도 같은 변수에서 읽는다.
 - 화면에서만 되는 일을 만들지 않는다. 모든 일은 등록된 조작으로 한다. 그래야 에이전트도 같은 일을 한다.
-- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (약 5분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 시간에 따라 변하는 흐름은 `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
+- 화면을 고치면 `node packages/NuriScreen/test/browser/screen_check.js`를 돌린다. Playwright가 필요하고 약 30초 걸린다. 조건은 `conditions_check.js`, 풀이와 결과는 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 흔들기는 `shake_check.js` (약 6분), 시간의 표는 `heat_change_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 시간에 따라 변하는 흐름은 `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분), CAD 모델에서 해석 만들기는 `model_analysis_check.js` (1~2분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)가 본다. 시험이 통과해도 사진 (`node … <폴더>`)을 눈으로 본다. 작업 163에서 숫자는 맞고 3D만 비어 있던 적이 있다. Julia 시험에는 들어 있지 않다.
 - 3D의 보는 방향은 `view3d.js`의 `axesNow` (화면의 오른쪽, 위, 사용자 쪽 벡터)다. 가로 각과 세로 각으로 되돌리지 않는다. 그러면 위아래에서 막힌다 (2026-12-23 사용자가 회전이 막힌다고 해서 고쳤다). 사용자는 Firefox를 쓴다. 클라우드에서 Firefox로 시험하려면 conda-forge의 `firefox`, `geckodriver`와 apt의 `libegl1`, `libgl1-mesa-dri`, `xvfb`를 설치한다.
 - 답이 늦게 오는 일은 `app.target` (지금 여는 파일)과 비교하고 다르면 버린다. 지금 값에서 새 값을 만드는 고치기는 `app.case.edit`에 함수로 준다.
 - 결과가 지금 케이스의 것인지는 `runs.jl`의 `solved_content` (이름과 판정 기준을 뺀 케이스와 형상 파일의 지문)로 안다. 풀이에 쓰지 않는 키를 더하면 여기에서도 뺀다.

@@ -141,7 +141,7 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     @test shares == [0.0, 1.0]
 
     # V5. V2의 판을 100 MPa로 당긴 채 흔든다. 자동 설정으로 풀고 판정에 쓰는 세 응력을 CalculiX와 견준다 (h = 1.2 mm, `read_combined_stress.py`).
-    # 허용 2e-2. 일정한 응력만 견주어도 CalculiX의 절점 평균값이 1.5% 작다 (S9 벤치마크).
+    # 허용 2e-2. CalculiX의 값은 절점 평균값이라 조금 작을 수 있다 (일정한 응력만 견준 S9 벤치마크).
     # 요소는 최대 응력 근처에서 자동으로 나눈다. 격자마다의 변화는 `refinement.steps`에 있다.
     table(; entries...) = Dict{String, Any}(String(key) => value for (key, value) in entries)
     end_load(force_n; entries...) = table(; axis="x", value=0.05, force=force_n, entries...)

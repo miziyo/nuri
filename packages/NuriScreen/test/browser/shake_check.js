@@ -1,5 +1,5 @@
 // 구멍 뚫린 판을 화면에서만 흔든다: 고정한 면을 흔들거나 힘을 주고, 풀고, 떨리는 모양과 진동수마다의 그래프를 보고, 판정한다.
-// 사용: node packages/NuriScreen/test/browser/shake_check.js [화면 사진을 둘 폴더]. 풀이 때문에 약 5분 걸린다.
+// 사용: node packages/NuriScreen/test/browser/shake_check.js [화면 사진을 둘 폴더]. 풀이 때문에 약 6분 걸린다.
 
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');

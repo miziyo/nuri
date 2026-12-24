@@ -216,7 +216,7 @@ end
         @test sensitivity(290e6, "aluminium") ≈ 0.25
         @test sensitivity(200e6, "steel") == 0
         @test NuriOperations.mean_stress_sensitivity(Dict{String, Any}("fatigue_strength" => 1e8)) === nothing
-        pair(amplitude_pa, mean_pa) = record("amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "frequency_Hz" => 100.0)
+        pair(amplitude_pa, mean_pa, frequency_hz=100.0) = record("amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "frequency_Hz" => frequency_hz)
         function stored(pairs, total_pa; half=nothing, change=0.0)
             half_pairs, half_total_pa = half === nothing ? (pairs, total_pa) : half
             return Dict("quantities" => [record("name" => "max_von_mises", "value" => pairs[1]["amplitude_Pa"]), record("name" => "max_von_mises_frequency", "value" => 100.0)],
@@ -239,6 +239,13 @@ end
         # 흔들림이 가장 큰 자리가 아니라 일정한 응력까지 넣어 가장 나쁜 자리로 판정한다.
         worst = judge(params(tensile_strength=290e6, fatigue_group="aluminium", yield_strength=250e6), stored([pair(30e6, 0.0), pair(29e6, 80e6)], 110e6))
         @test worst["fatigue"]["mean_Pa"] == 80e6
+        # 1000초 흔들면 10 Hz의 110 MPa는 1만 번, 1000 Hz의 100 MPa는 백만 번이다. 응력이 작아도 횟수가 많은 쪽이 더 나쁘다.
+        slow, fast = pair(110e6, 0.0, 10.0), pair(100e6, 0.0, 1000.0)
+        timed = merge(params(), Dict("criteria" => Dict("shaking_time" => 1000.0)))
+        @test judge(timed, stored([slow, fast], 110e6))["fatigue"]["safety_factor"] ≈ limit_pa / 100e6
+        # 흔들 수 있는 시간도 모든 짝에서 가장 짧은 것이다: 1.5 · 130 MPa에서 견디는 횟수를 1000 Hz로 나눈다.
+        slow, fast = pair(140e6, 0.0, 10.0), pair(130e6, 0.0, 1000.0)
+        @test judge(params(), stored([slow, fast], 140e6))["fatigue"]["life_s"] ≈ 1e6 * (limit_pa / 195e6)^5 / 1000
         # 누르기만 하는 응력은 피로를 바꾸지 않는다.
         @test judge(params(), stored([pair(80e6, 0.0)], 180e6))["fatigue"]["safety_factor"] ≈ limit_pa / 80e6
         # 감쇠비를 가정했으면 절반일 때의 두 응력으로도 견뎌야 한다.

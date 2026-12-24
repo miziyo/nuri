@@ -91,10 +91,10 @@ end
 # `largest_vibration_stress`는 요소마다 정한 점만 본다. 그 자리의 둘레를 더 촘촘히 보고 가장 큰 응력으로 옮긴다. 그래야 화면이 표면에서 잰 값과 같다.
 const PEAK_SEARCH_STEPS = 6
 
-# `measure`를 주면 일정한 하중까지 합친 응력 (`ShakingStress`)에서 그 값이 가장 큰 자리를 찾는다. 없으면 흔들리는 응력만 본다.
-function vibration_peak(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure=nothing)
+# `measure`를 주면 일정한 하중까지 합친 응력 (`ShakingStress`)에서 그 값이 가장 큰 자리를 `frequencies_hz` 가운데서 찾는다. 없으면 흔들리는 응력만 본다.
+function vibration_peak(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure=nothing, frequencies_hz=stress_peak_frequencies(response))
     stress_pa, point, frequency_hz = measure === nothing ? largest_vibration_stress(response, exclusion) :
-                                     largest_measured_stress(MeasuredResponse(response, measure), exclusion)
+                                     largest_measured_stress(MeasuredResponse(response, measure), exclusion, frequencies_hz)
     mesh = response.modal.problem.mesh
     sampler, u = vibration_sampler(response), vibration_at(response, frequency_hz)
     function sample_at(place)

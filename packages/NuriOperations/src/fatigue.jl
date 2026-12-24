@@ -146,7 +146,7 @@ function cycles_to_failure(strength::FatigueStrength, stress_pa::Real)
 end
 
 """
-    judge_fatigue(params, stress_pa, frequency_hz, required; life_stress_pa=stress_pa, stress_name="최대 응력") -> (JsonRecord, reasons)
+    judge_fatigue(params, stress_pa, frequency_hz, required; life_cases, stress_name="최대 응력") -> (JsonRecord, reasons)
 
 응력의 크기 `stress_pa`로 `frequency_hz`에서 계속 흔들 때의 피로를 본다. 평균 응력은 0이다.
 일정한 응력이 있으면 `NuriSolid3D.equivalent_amplitude`로 바꾼 크기를 준다. `stress_name`은 글에서 이 응력을 부르는 이름이다. `reasons`는 근거의 글이다.
@@ -154,10 +154,12 @@ end
 - `safety_factor`: 피로 강도 / 응력. 피로 강도를 모르면 `nothing`이다.
 - `strength_Pa`: 흔드는 시간 `criteria.shaking_time` 동안 견디는 응력의 크기. 시간을 적지 않으면 끝없이 견디는 값이다.
 - `shaking_time_s`: 케이스의 흔드는 시간. 적지 않으면 `nothing`이다.
-- `life_s`: 안전 기준을 지키며 흔들 수 있는 시간. `life_stress_pa`로 구한다 (감쇠비가 절반일 때처럼 더 나쁜 응력).
-  끝이 없거나 모르면 `nothing`이다. 시간을 줄여도 안전하지 않으면 (항복이 약하거나 응력을 믿을 수 없음) `life_stress_pa`를 `nothing`으로 준다.
+- `life_s`: 안전 기준을 지키며 흔들 수 있는 시간. `life_cases` 가운데 가장 짧은 시간이다. 끝이 없거나 모르면 `nothing`이다.
+
+`life_cases`의 원소는 (응력의 크기, 진동수, 감쇠비가 절반일 때인지)다.
+시간을 줄여도 안전하지 않으면 (항복이 약하거나 응력을 믿을 수 없음) 빈 목록을 준다.
 """
-function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; life_stress_pa=stress_pa, stress_name="최대 응력")
+function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; life_cases=[(stress_pa, frequency_hz, false)], stress_name="최대 응력")
     time_s = get(get(params, "criteria", Dict()), "shaking_time", nothing)
     strength = fatigue_strength(get(params, "material", Dict()))
     if strength === nothing
@@ -169,16 +171,31 @@ function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real; li
     margin = stress_pa > 0 ? strength_pa / stress_pa : nothing
     span = isfinite(cycles) ? "$(duration_text(time_s)) ($(cycles_text(cycles))) 동안" : "끝없이"
     reasons = ["$(span) 흔들려도 견디는 응력은 $(megapascal(strength_pa)) MPa입니다" * (margin === nothing ? "." : ". $(stress_name)의 $(round(margin; sigdigits=3))배입니다 (피로).") * " 근거: $(strength.reason)."]
-    allowed = life_stress_pa === nothing ? nothing : cycles_to_failure(strength, life_stress_pa * required)
-    condition = life_stress_pa === nothing || life_stress_pa <= stress_pa ? "" : "감쇠비가 가정한 값의 절반이면, "
-    life_s = allowed === nothing || !isfinite(allowed) || frequency_hz === nothing ? nothing : allowed / frequency_hz
-    if life_s !== nothing
-        push!(reasons, "$(condition)안전 기준을 지키며 흔들 수 있는 시간은 약 $(duration_text(life_s))입니다 ($(cycles_text(allowed)), $(round(frequency_hz; sigdigits=3)) Hz로 계속 흔들 때).")
-    elseif life_stress_pa !== nothing && allowed === nothing && strength.group !== nothing
-        push!(reasons, "$(condition)안전 기준을 지키며 $(cycles_text(SMALLEST_FATIGUE_CYCLES))도 흔들 수 없습니다.")
-    end
+    life_s, life_reasons = shaking_life(strength, life_cases, required)
+    append!(reasons, life_reasons)
     push!(reasons, "피로는 용접한 곳, 녹슨 곳, 맞닿아 비비는 곳, 100 °C가 넘는 곳에는 맞지 않습니다. 그런 곳은 따로 확인하십시오.")
     return record("safety_factor" => margin, "strength_Pa" => strength_pa, "shaking_time_s" => time_s, "life_s" => life_s), reasons
+end
+
+# 안전 기준을 지키며 흔들 수 있는 가장 짧은 시간 (s)과 그 글. 끝이 없거나 모르면 시간은 `nothing`이다.
+function shaking_life(strength::FatigueStrength, life_cases, required)
+    if isempty(life_cases)
+        return nothing, String[]
+    end
+    # 1만 번도 견디지 못하면 0, 끝없이 견디면 `Inf`다.
+    function seconds((stress_pa, frequency_hz, _))
+        cycles = something(cycles_to_failure(strength, stress_pa * required), 0.0)
+        return cycles == 0 ? 0.0 : frequency_hz === nothing ? Inf : cycles / frequency_hz
+    end
+    worst = argmin(seconds, life_cases)
+    life_s = seconds(worst)
+    condition = worst[3] ? "감쇠비가 가정한 값의 절반이면, " : ""
+    if life_s == 0
+        return nothing, strength.group === nothing ? String[] : ["$(condition)안전 기준을 지키며 $(cycles_text(SMALLEST_FATIGUE_CYCLES))도 흔들 수 없습니다."]
+    elseif !isfinite(life_s)
+        return nothing, String[]
+    end
+    return life_s, ["$(condition)안전 기준을 지키며 흔들 수 있는 시간은 약 $(duration_text(life_s))입니다 ($(cycles_text(life_s * worst[2])), $(round(worst[2]; sigdigits=3)) Hz로 계속 흔들 때)."]
 end
 
 # 케이스의 흔드는 시간 동안의 횟수. 시간을 적지 않으면 `Inf`다.

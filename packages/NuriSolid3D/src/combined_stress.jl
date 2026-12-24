@@ -32,7 +32,7 @@ end
 일정한 하중을 받은 채 흔들릴 때의 응력.
 
 - `highest`: 합친 응력 (`total_pa`)이 가장 큰 자리 (`StressPair`).
-- `pairs`: 피로에 가장 나쁠 수 있는 자리들. 재료가 평균 응력에 얼마나 민감한지에 따라 나쁜 자리가 다르다 (`MEAN_STRESS_SENSITIVITIES`마다 하나).
+- `pairs`: 피로에 가장 나쁠 수 있는 자리들. 재료가 평균 응력에 얼마나 민감한지에 따라 나쁜 자리가 다르고, 흔드는 시간에 따라 나쁜 진동수가 다르다 (`MEAN_STRESS_SENSITIVITIES`와 공진마다 하나).
 - `half_damping_highest`, `half_damping_pairs`: 감쇠비가 절반일 때의 같은 값.
 """
 struct CombinedStress
@@ -160,9 +160,9 @@ function element_stress_peaks(result::MeasuredResponse, exclusion::Union{Nothing
     return [argmax(first, candidates) for candidates in zip(peaks...)]
 end
 
-function largest_measured_stress(result::MeasuredResponse, exclusion::Union{Nothing, StressExclusion})
+function largest_measured_stress(result::MeasuredResponse, exclusion::Union{Nothing, StressExclusion}, frequencies_hz=stress_peak_frequencies(result.response))
     return argmax(first, [(argmax(first, measured_stress_peaks(result, frequency_hz, exclusion))..., frequency_hz)
-                          for frequency_hz in stress_peak_frequencies(result.response)])
+                          for frequency_hz in frequencies_hz])
 end
 
 total_of(stress::ShakingStress) = stress.total_pa
@@ -171,6 +171,10 @@ harm_of(sensitivity) = stress -> equivalent_amplitude(sensitivity, stress.amplit
 # 응력의 오차를 재는 값들. 흔들리는 응력, 합친 응력, 피로에 해로운 응력은 가장 큰 자리가 서로 다를 수 있다.
 error_measures(response::HarmonicResult) =
     response.loaded_state === nothing ? (nothing,) : (nothing, total_of, harm_of(TYPICAL_SENSITIVITY))
+
+# 묶은 값 (`balanced_measure`)으로 요소를 나눠도 세 응력이 저마다 수렴해야 한다.
+separate_stresses(result::MeasuredResponse, exclusion, _) =
+    [largest_measured_stress(MeasuredResponse(result.response, something(measure, stress -> stress.amplitude_pa)), exclusion)[1] for measure in error_measures(result.response)]
 
 # 위의 값들이 고른 격자에서 모두 같은 크기가 되게 맞춘 뒤 큰 것을 고른다. 이 값으로 요소를 나누면 세 자리를 함께 나눈다.
 function balanced_measure(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion})
@@ -182,8 +186,8 @@ function balanced_measure(response::HarmonicResult, exclusion::Union{Nothing, St
 end
 
 # `measure`가 가장 큰 자리의 응력을 모두 준다.
-function stress_pair(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure)
-    _, point, frequency_hz = vibration_peak(response, exclusion, measure)
+function stress_pair(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure, frequencies_hz=stress_peak_frequencies(response))
+    _, point, frequency_hz = vibration_peak(response, exclusion, measure, frequencies_hz)
     stress = sample_combined_stress(response, vibration_sampler(response), vibration_at(response, frequency_hz), point, (0.0, 0.0, 0.0))
     return StressPair(stress, point, frequency_hz)
 end
@@ -197,7 +201,9 @@ function combined_stress_of(response::HarmonicResult, exclusion::Union{Nothing, 
     if response.loaded_state === nothing
         return nothing
     end
-    pairs_of(result) = unique([stress_pair(result, exclusion, harm_of(sensitivity)) for sensitivity in MEAN_STRESS_SENSITIVITIES])
+    # 같은 시간 동안 흔들면 진동수가 높을수록 횟수가 많다. 응력이 조금 작아도 피로에는 더 나쁠 수 있어서 진동수마다 찾는다.
+    pairs_of(result) = unique([stress_pair(result, exclusion, harm_of(sensitivity), [frequency_hz])
+                               for frequency_hz in stress_peak_frequencies(result) for sensitivity in MEAN_STRESS_SENSITIVITIES])
     half_damped = with_half_damping(response)
     return CombinedStress(stress_pair(response, exclusion, total_of), pairs_of(response),
                           stress_pair(half_damped, exclusion, total_of), pairs_of(half_damped))

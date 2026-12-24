@@ -275,12 +275,9 @@ function shaking_stresses(stored)
             half_pairs=pairs_of(is_assumed ? "half_damping_pairs" : "pairs"), has_steady=true)
 end
 
-# 피로에 가장 나쁜 짝과, 일정한 응력이 없을 때 그만큼 나쁜 응력의 크기 (Pa).
-function worst_pair(pairs, sensitivity)
-    amounts = [NuriSolid3D.equivalent_amplitude(sensitivity, amplitude_pa, mean_pa) for (amplitude_pa, mean_pa, _) in pairs]
-    position = argmax(amounts)
-    return pairs[position], amounts[position]
-end
+# 짝마다의 (평균 응력까지 넣어 키운 크기, 진동수). 크기는 일정한 응력이 없을 때 그만큼 나쁜 응력이다 (Pa).
+equivalent_stresses(pairs, sensitivity, change) =
+    [(NuriSolid3D.equivalent_amplitude(sensitivity, amplitude_pa, mean_pa) * (1 + change), frequency_hz) for (amplitude_pa, mean_pa, frequency_hz) in pairs]
 
 """
     judge_shaking(params, stored) -> JsonRecord
@@ -329,20 +326,24 @@ function judge_shaking_fatigue(params, stresses, change, required, can_be_shorte
         return fatigue, nothing, ["일정하게 당기는 응력이 피로 강도를 얼마나 줄이는지 몰라 피로를 판정하지 못합니다. 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group)을 적으십시오."]
     end
     known_sensitivity = something(sensitivity, 0.0)
-    (amplitude_pa, mean_pa, frequency_hz), equivalent_pa = worst_pair(stresses.pairs, known_sensitivity)
-    (_, _, half_frequency_hz), half_equivalent_pa = worst_pair(stresses.half_pairs, known_sensitivity)
-    life_stress_pa = max(equivalent_pa, half_equivalent_pa) * (1 + change)
-    fatigue, reasons = judge_fatigue(params, equivalent_pa * (1 + change), frequency_hz, required;
-                                     life_stress_pa=can_be_shorter ? life_stress_pa : nothing, stress_name=mean_pa > 0 ? "이렇게 키워서 본 응력" : "최대 응력")
+    nominal = equivalent_stresses(stresses.pairs, known_sensitivity, change)
+    halved = equivalent_stresses(stresses.half_pairs, known_sensitivity, change)
+    strength = fatigue_strength(material)
+    # 흔드는 시간이 같아도 진동수가 높으면 횟수가 많아 견디는 응력이 작다. 그래서 짝마다 그 진동수의 강도와 견준다.
+    margin_of((stress_pa, frequency_hz)) = stress_pa <= 0 ? Inf : (strength === nothing ? 1.0 : strength_at(strength, shaking_cycles(params, frequency_hz))) / stress_pa
+    position = argmin(margin_of.(nominal))
+    amplitude_pa, mean_pa, frequency_hz = stresses.pairs[position]
+    equivalent_pa = nominal[position][1] / (1 + change)
+    life_cases = can_be_shorter ? [[(found..., false) for found in nominal]; [(found..., true) for found in halved]] : []
+    fatigue, reasons = judge_fatigue(params, nominal[position]..., required; life_cases=life_cases, stress_name=mean_pa > 0 ? "이렇게 키워서 본 응력" : "최대 응력")
     push!(fatigue, "amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "equivalent_amplitude_Pa" => equivalent_pa)
-    if fatigue["strength_Pa"] === nothing
+    if strength === nothing
         return fatigue, nothing, reasons
     elseif mean_pa > 0
         pushfirst!(reasons, "피로에 가장 나쁜 자리에서 일정한 응력은 $(megapascal(mean_pa)) MPa이고, 흔들리는 응력은 $(megapascal(amplitude_pa)) MPa입니다. " *
                             "일정하게 당기면 피로에 약해지므로 흔들리는 응력을 $(megapascal(equivalent_pa)) MPa로 봅니다 (평균 응력 민감도 $(round(known_sensitivity; sigdigits=2)), FKM 지침).")
     end
-    half_strength_pa = strength_at(fatigue_strength(material), shaking_cycles(params, half_frequency_hz))
-    return fatigue, half_equivalent_pa > 0 ? half_strength_pa / (half_equivalent_pa * (1 + change)) : nothing, reasons
+    return fatigue, minimum(margin_of, halved), reasons
 end
 
 # 칸을 두 배로 키웠을 때 압력 강하나 유량이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
