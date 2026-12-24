@@ -162,7 +162,7 @@ function octree_opening(grid::InternalOctreeGrid, region::FluidRegion, port::Flo
             list(values) = ntuple(d -> d == axis ? values : eltype(values)[], 3)
             cuts = (friction=list(grid.friction[inner_faces]), open_neighbors=list(grid.open_neighbors[inner_faces]),
                     diffusion_scale=list(grid.diffusion_scale[inner_faces]))
-            weights = developed_profile(cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
+            weights = developed_profile((face, other, side) -> false, cuts, axis, eachindex(faces), [grid.faces[f][2] for f in faces])
         end
         scale = port.velocity * port.area_m2 / sum(weights .* grid.aperture[faces] .* h^2)
         velocities = -port.side * scale .* weights

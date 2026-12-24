@@ -204,8 +204,12 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         region = FluidRegion(catalog, ports, walls, symmetry_faces)
     end
     if grid_type == "octree"
-        isempty(symmetry_faces) || throw(ArgumentError("[symmetry] cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
-        any(port -> port.is_total_pressure, ports) && throw(ArgumentError("total_pressure cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
+        if !isempty(symmetry_faces)
+            throw(ArgumentError("[symmetry] cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
+        end
+        if any(port -> port.is_total_pressure, ports)
+            throw(ArgumentError("total_pressure cannot be used with grid.type = \"octree\" yet; use \"uniform\""))
+        end
         octree = octree_from_table(region, grid_table, length_scale, extent, port_cells, log)
         cell_size = octree.cell_size
     else

@@ -873,7 +873,11 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
         weights = if port.profile == :uniform
             ones(length(faces))
         elseif wall_profile === nothing
-            developed_profile(cuts, axis, inner_faces, faces)
+            developed_profile(cuts, axis, inner_faces, faces) do face, other, side
+                neighbor = face + side * unit_offset(other)
+                any(plane -> plane.axis == other && plane.side == side && neighbor[other] == ghost_cell_index(grid, other, side < 0 ? :lower : :upper),
+                    region.symmetry)
+            end
         else
             # 중심이 벽 속에 있는 면은 열린 부분의 가운데를 거리로 쓴다.
             [wall_profile(max(cuts.distance[face, axis], cuts.aperture[face, axis] * grid.h / 4)) for face in faces]
@@ -887,12 +891,13 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
 end
 
 """
-    developed_profile(cuts, axis, inner_faces, faces) -> Vector{Float64}
+    developed_profile(meets_symmetry, cuts, axis, inner_faces, faces) -> Vector{Float64}
 
-단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0. 단면이 어떤 모양이어도 된다.
+단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0, 대칭면에서 ∂w/∂n = 0. 단면이 어떤 모양이어도 된다.
+`meets_symmetry(face, other, side)`는 면의 `other`축 `side` 쪽이 대칭면인지다.
 벽 마찰은 풀이와 같은 계수를 쓴다.
 """
-function developed_profile(cuts, axis::Integer, inner_faces, faces)
+function developed_profile(meets_symmetry, cuts, axis::Integer, inner_faces, faces)
     number_of = Dict(face => number for (number, face) in enumerate(faces))
     rows, columns, entries = Int[], Int[], Float64[]
     for (number, face) in enumerate(faces)
@@ -903,7 +908,7 @@ function developed_profile(cuts, axis::Integer, inner_faces, faces)
                 continue
             end
             bit = 0x01 << (2 * (other - 1) + (side > 0 ? 1 : 0))
-            if cuts.open_neighbors[axis][inner] & bit == 0
+            if cuts.open_neighbors[axis][inner] & bit == 0 || meets_symmetry(face, other, side)
                 continue
             end
             weight = cuts.diffusion_scale[axis][inner][other]
