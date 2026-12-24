@@ -20,7 +20,13 @@ struct PartPose
     shift_mm::Vector{Float64}
 end
 
-placed(pose::PartPose, face::MateFace) = MateFace(pose.turn * face.point_mm + pose.shift_mm, pose.turn * face.direction)
+const STILL = PartPose(Matrix{Float64}(I, 3, 3), zeros(3))
+
+placed_point(pose::PartPose, point_mm) = pose.turn * point_mm + pose.shift_mm
+placed(pose::PartPose, face::MateFace) = MateFace(placed_point(pose, face.point_mm), pose.turn * face.direction)
+
+# inner로 옮긴 다음 outer로 옮기는 자리: x ↦ R₂ (R₁ x + s₁) + s₂
+joined_pose(outer::PartPose, inner::PartPose) = PartPose(outer.turn * inner.turn, placed_point(outer, inner.shift_mm))
 
 """
     MatePart(id, is_fixed, center_mm, size_mm, start)

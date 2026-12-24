@@ -68,6 +68,29 @@
             seat = Dict("id" => "block_seat", "type" => "contact", "faces" => ["upper/part.$(top)", "block/body.start"])
             @test edit("mate_set", "mate" => seat)["parts"][3]["shift_mm"][3] ≈ 2 * height_mm + 1e3 * call("shape_inspect", "path" => "plate.step")["lower_m"][3]
             @test read()["placement"]["state"] == "placed"
+            # 조립품을 다른 조립품에 넣는다. 안의 모델이 바뀌면 바깥 조립품의 STEP도 오래된 것이 된다.
+            call("assembly_create", "path" => "outer.toml", "text" => "[assembly]\nname = \"outer\"\n[[part]]\nid = \"pair\"\nfile = \"pair.toml\"\n")
+            outer_state() = call("assembly_read", "path" => "outer.toml")["step"]["state"]
+            nested = call("assembly_build", "path" => "outer.toml")
+            @test "pair/block/body.start" in [face["name"] for face in nested["faces"]]
+            @test outer_state() == "current"
+            sleep(0.05)
+            write(joinpath(inside, "block.toml"), replace(block, "distance = \"9 mm\"" => "distance = \"8 mm\""))
+            @test outer_state() == "old"
+            waiting = call("assembly_read", "path" => "outer.toml")["placement"]
+            @test waiting["state"] == "not_built" && waiting["waiting"] == ["pair"]
+            write(joinpath(inside, "case.toml"), "[case]\nname = \"c\"\nsolver = \"solid3d\"\n[geometry]\nstep = \"outer.step\"\n")
+            old = call("case_check", "path" => "case.toml")["old_shapes"]
+            # 안의 조립품 자체는 다시 만들 필요가 없다. 바깥 조립품은 그 안의 부품만 쓴다.
+            @test [(build["path"], build["operation"]) for build in old] == [("block.toml", "model_build"), ("outer.toml", "assembly_build")]
+            call("model_build", "path" => "block.toml")
+            call("assembly_build", "path" => "outer.toml")
+            @test outer_state() == "current"
+            # 서로를 담은 조립품은 끝없이 돌지 않고 이유를 알린다.
+            edit("part_set", "part" => Dict("id" => "again", "file" => "outer.toml"))
+            @test failure_code(project, "assembly_build", Dict("path" => "outer.toml")) == "assembly_loop"
+            @test outer_state() == "old"
+            edit("case_undo")
             # 모델 옆의 STEP이 프로젝트 밖을 가리키는 링크면 읽지 않는다.
             step = joinpath(inside, "block.step")
             outside = joinpath(mktempdir(), "block.step")

@@ -24,7 +24,7 @@ mate_types() = MATE_TYPES
 """
     AssemblyPart(id, file, is_fixed, at_mm, turn_deg)
 
-조립품의 부품. `file`은 CAD 모델 (`.toml`)이나 STEP이다.
+조립품의 부품. `file`은 CAD 모델이나 다른 조립품 (`.toml`), 또는 STEP이다. 조립품이면 한 덩어리로 움직인다.
 맞추기 전의 자리는 x, y, z축으로 `turn_deg`만큼 차례로 돌리고 `at_mm`만큼 옮긴 것이다: x ↦ Rz Ry Rx x + at.
 """
 struct AssemblyPart
@@ -38,7 +38,7 @@ end
 """
     Mate(id, type, parts, faces, distance_mm, angle_deg, is_off)
 
-두 부품의 면을 맞추는 조건. `faces`는 부품 안의 면 이름이다.
+두 부품의 면을 맞추는 조건. `faces`는 부품 안의 면 이름이다. 부품이 조립품이면 `"그 안의 부품/면 이름"`이다.
 """
 struct Mate
     id::String
@@ -147,7 +147,7 @@ function assembly_part(entry, place, sizes, used)
     check_keys(entry, ("id", "file", "fixed", "at", "turn"), where)
     file = get(entry, "file", nothing)
     if !isa(file, AbstractString) || lowercase(splitext(file)[2]) ∉ (".toml", ".step", ".stp")
-        throw(ModelError("bad_value", "`file` must be a CAD model (.toml) or a STEP file"; where="$(where).file"))
+        throw(ModelError("bad_value", "`file` must be a CAD model or an assembly (.toml), or a STEP file"; where="$(where).file"))
     end
     at_mm = three_values(entry, "at", where, (value, at) -> length_mm(value, sizes, at))
     turn_deg = three_values(entry, "turn", where, (value, at) -> plain_number(value, sizes, at))

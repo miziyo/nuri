@@ -154,4 +154,26 @@
             @test_throws ArgumentError solve_text(one_side)
         end
     end
+
+    @testset "STEP 조립품의 입체가 부품이 된다" begin
+        repository = normpath(joinpath(@__DIR__, "..", "..", ".."))
+        geometry = Dict{String, Any}("step" => joinpath(repository, "examples", "step", "two_layer_strip.step"))
+        boundary(faces, value; more...) = Dict{String, Any}("faces" => faces, "kind" => "temperature", "temperature" => value, (String(key) => entry for (key, entry) in more)...)
+        base = Dict{String, Any}("geometry" => geometry, "material" => Dict{String, Any}("conductivity" => 10.0), "mesh" => Dict{String, Any}("surface_level" => 3, "interior_level" => 3))
+        case(changes...) = merge(base, Dict{String, Any}(changes...))
+        @test NuriHeat3D.is_heat_assembly(base)
+        @test !NuriHeat3D.is_heat_assembly(case("goal" => Dict{String, Any}()))
+        # 조건 하나가 두 부품의 끝 면에 걸치면 열을 더해서 한 번호로 낸다.
+        upper = Dict{String, Any}("solid" => 2, "name" => "upper", "material" => Dict{String, Any}("conductivity" => 30.0))
+        ends = Any[boundary([1, 7], 400.0), boundary([2, 8], 300.0)]
+        result = NuriHeat3D.run_any_heat_case(case("part" => Any[upper], "boundary" => ends); transient=false)
+        heat_W = (10.0 + 30.0) * 0.01 * 0.002 * 100 / 0.1
+        @test boundary_heat(result.steady)[1] ≈ [heat_W, -heat_W] rtol = 1e-4
+        @test result.problem.names == ["solid #37", "upper"]
+        @test any(decision -> decision.name == "part.upper.boundary.1.faces" && decision.value == [7], result.decisions.decisions)
+        @test_throws "not on part" NuriHeat3D.run_any_heat_case(case("part" => Any[upper], "boundary" => Any[boundary([1], 400.0; part="upper")]); transient=false)
+        @test_throws ArgumentError NuriHeat3D.run_any_heat_case(case("boundary" => Any[Dict{String, Any}("kind" => "temperature", "temperature" => 300.0)]); transient=false)
+        settings = Dict(decision.name => decision for decision in NuriHeat3D.heat_assembly_settings(base).decisions)
+        @test settings["mesh.root_cells"].value == 8 && !settings["mesh.goal_refinement"].value
+    end
 end

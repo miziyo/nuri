@@ -52,6 +52,9 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
+    yielded = judge(params, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012)]))
+    @test yielded["verdict"] == "fail" && any(occursin("1.2%", reason) for reason in yielded["reasons"])
+    @test !any(occursin("소성", reason) for reason in judge(params, stored(1e6, checked("ok"); more=[quantity("max_plastic_strain", 0.0)]))["reasons"])
     @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 
@@ -367,6 +370,41 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
     end
 end
 
+@testset "조립품의 진동 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "plate.step"))
+        text = replace(SHAKEN_PLATE, "face = \"x_min\"" => "part = \"solid #37\"\nfaces = [5]", "element_size = 0.01" => "element_size = 0.005")
+        write(joinpath(folder, "a.toml"), text)
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type=Float32)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        z_m = numbers("positions")[3:3:end] .+ field["origin_m"][3]
+        sizes = [sqrt(sum(abs2, move)) for move in eachcol(reshape(numbers("mode_1"), 3, :))]
+        # 두 부품의 면 12개가 모두 있고, 두 부품의 움직임을 같은 배수로 줄인다. 맞닿은 자리에서는 함께 움직인다.
+        @test sort(unique(numbers("vertex_face", UInt32))) == 1:12
+        @test maximum(sizes) ≈ 1 atol = 1e-6
+        @test maximum(sizes[z_m .< 1e-6]) < 1e-3 && minimum(sizes[z_m .> 0.16 - 1e-6]) > 0.99
+        lower = numbers("vertex_face", UInt32) .<= 6
+        middle(is_lower) = (near = (lower .== is_lower) .& (abs.(z_m .- 0.08) .< 0.004); sum(sizes[near]) / count(near))
+        @test middle(true) ≈ middle(false) rtol = 0.05
+    end
+    # 떨어진 이음과, 빠뜨린 하중의 효과를 알린다.
+    decision(name, value, reason) = NuriCore.SettingDecision(name, value, :auto, reason)
+    checks = NuriOperations.joint_checks([decision("contact.a - b", "open", "경고: 밀지 않음"), decision("contact.b - c", "bonded", "붙임"),
+                                          decision("result.load_stiffening", 0.2, "경고: 큼")])
+    @test [check["name"] for check in checks] == ["joints", "load_stiffening"]
+    @test occursin("a - b", checks[1]["text"]) && !occursin("b - c", checks[1]["text"])
+    @test isempty(NuriOperations.joint_checks([decision("result.load_stiffening", 0.01, "작음")]))
+end
+
 @testset "흔들리는 부품의 표면 값" begin
     mktempdir() do folder
         project = Project(folder)
@@ -553,6 +591,72 @@ end
         @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "조립품의 온도와 그 온도로 휘는 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "two_layer_strip.step"), joinpath(folder, "strip.step"))
+        moved(path) = replace(example_text(path), "examples/step/two_layer_strip.step" => "strip.step", "examples/heat3d/two_layer_strip.toml" => "heat.toml")
+        heat = moved("heat3d/two_layer_strip.toml")
+        write(joinpath(folder, "heat.toml"), heat)
+        write(joinpath(folder, "stress.toml"), moved("solid3d/two_layer_strip_heat.toml"))
+        write(joinpath(folder, "timed.toml"), replace(heat, "heat3d_steady" => "heat3d_transient", r"(?m)^conductivity = .*$" => s"\0\ndensity = 5000.0\nspecific_heat = 500.0") *
+                                              "\n[time]\nend_time = 100.0\ntime_step = 10.0\ninitial_temperature = 293.15\n[mesh]\nsurface_level = 3\ninterior_level = 3\n")
+        solve(path) = (run_id = call("run_start"; path=path, threads=2)["run_id"]; (wait_for_run(project, run_id)["state"], run_id))
+        amounts(run_id) = Dict(entry["name"] => entry["value"] for entry in call("result_read"; run_id=run_id)["quantities"])
+        state, run_id = solve("heat.toml")
+        @test state == "done"
+        # 직렬 열저항의 식
+        flux_W_m2 = 100 / (1 / 1000 + 0.002 / 53.3 + 1 / 5000 + 0.002 / 167)
+        lower_K = 293.15 + flux_W_m2 * (1 / 1000 + 0.002 / 53.3)
+        upper_K = 393.15 - flux_W_m2 * 0.002 / 167
+        found = amounts(run_id)
+        @test found["steel_joint"] ≈ lower_K atol = 0.01
+        @test found["aluminium_joint"] ≈ upper_K atol = 0.01
+        @test found["heat_in_1"] ≈ -1e-3 * flux_W_m2 rtol = 1e-4
+        @test found["heat_in_2"] ≈ 1e-3 * flux_W_m2 rtol = 1e-4
+        @test all(check -> check["status"] == "ok", call("result_read"; run_id=run_id)["checks"])
+
+        # 맞닿은 두 면은 같은 자리에 있지만 저마다 자기 부품의 온도로 그린다. 면 번호는 조립품 전체의 번호다.
+        function surface_values(run_id)
+            field = call("result_field"; run_id=run_id)
+            bytes = read(joinpath(folder, field["data_file"]))
+            values(name, type) = (entry = only(item for item in field["arrays"] if item["name"] == name);
+                                  ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+sizeof(type)*entry["length"]])))
+            return field, values("vertex_face", UInt32), values
+        end
+        field, faces, values = surface_values(run_id)
+        temperatures = values("temperature", Float32)
+        for (face, expected_K) in ((5, 293.15 + flux_W_m2 / 1000), (6, lower_K), (11, upper_K), (12, 393.15))
+            @test all(isapprox(expected_K; atol=0.05), temperatures[faces .== face])
+        end
+        @test length(field["volume"]["grids"]) == 2
+        inside(z) = only(entry["value"] for entry in only(call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.05, 0.005, z])])["points"])["values"] if entry["name"] == "temperature_inside")
+        @test inside(0.001) ≈ lower_K - flux_W_m2 * 0.001 / 53.3 atol = 0.05
+        @test inside(0.003) ≈ 393.15 - flux_W_m2 * 0.001 / 167 atol = 0.05
+
+        state, run_id = solve("stress.toml")
+        @test state == "done"
+        # CalculiX의 끝 (100, 5, 4) mm의 변위 (benchmarks/calculix/solid3d_heated_strip)
+        field, _, values = surface_values(run_id)
+        positions, moves = [reshape(values(name, Float32), 3, :) for name in ("positions", "displacement")]
+        tip = argmin(vertex -> sum(abs2, positions[:, vertex] .+ field["origin_m"] .- (0.1, 0.005, 0.004)), axes(positions, 2))
+        @test moves[3, tip] ≈ -2.4486e-3 rtol = 1e-2
+        @test moves[1, tip] ≈ 0.25476e-3 rtol = 1e-2
+        println("  열로 휜 띠 끝의 변위 (mm): ", 1000 .* moves[:, tip], " / CalculiX: 0.25476, 0, -2.4486")
+
+        # 비정상이면 시각마다의 온도도 부품의 순서대로 잇는다.
+        state, run_id = solve("timed.toml")
+        @test state == "done"
+        field, faces, values = surface_values(run_id)
+        in_time = reshape(values("temperature_times", Float32), length(faces), length(field["times_s"]))
+        @test in_time[:, end] == values("temperature", Float32)
+        @test all(isapprox(293.15; atol=0.01), in_time[faces .== 6, 1])
+        @test maximum(in_time[faces .== 6, end]) ≈ lower_K atol = 0.5
+        @test length(values("temperature_inside_times", Float32)) == length(field["times_s"]) * length(values("wall_distance", Float32))
     end
 end
 

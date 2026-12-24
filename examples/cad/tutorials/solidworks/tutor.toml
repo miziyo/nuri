@@ -1,0 +1,30 @@
+# 튜토리얼: SolidWorks Design Tutorials, Lesson 2 - Assemblies. https://help.solidworks.com/2026/english/swtutorialonline/c_tut_lesson2_start.htm
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/tutorials/solidworks/tutor.toml
+
+[assembly]
+name = "tutor"
+
+[[part]]
+id = "tutor1"
+file = "examples/cad/tutorials/solidworks/tutor1.toml"
+
+[[part]]
+id = "tutor2"
+file = "examples/cad/tutorials/solidworks/tutor2.toml"
+at = ["150 mm", 0, 0]
+
+# 튜토리얼은 두 부품의 모서리를 맞춘다. 여기서는 그 모서리를 만드는 면을 맞춘다: 뚜껑의 끝과 턱의 바닥, 윗면끼리.
+[[mate]]
+id = "seat"
+type = "contact"
+faces = ["tutor1/room.rim", "tutor2/lip.end"]
+
+[[mate]]
+id = "right"
+type = "flush"
+faces = ["tutor1/base.side.right", "tutor2/base.side.right"]
+
+[[mate]]
+id = "top"
+type = "flush"
+faces = ["tutor1/base.side.top", "tutor2/base.side.top"]

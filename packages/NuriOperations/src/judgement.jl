@@ -112,8 +112,28 @@ function result_checks(result::NuriSolid3D.ModalCaseResult)
         text *= " 한도 (analysis.frequency_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
     end
     found = [record("name" => "frequency_convergence", "status" => is_far ? "warning" : "ok", "text" => text, "change" => result.frequency_change)]
-    if any(is_warning, decided("result.rigid_modes"))
-        push!(found, record("name" => "supports", "status" => "warning", "text" => "고정이 모자라 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향을 확인하십시오."))
+    is_assembly = isa(result.modal.problem, NuriSolid3D.SolidAssembly)
+    if any(is_warning, decided("result.rigid_modes")) || !isempty(decided("result.loose_part"))
+        places = is_assembly ? "고정이나 접촉이 모자라" : "고정이 모자라"
+        push!(found, record("name" => "supports", "status" => "warning",
+                            "text" => "$(places) 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향$(is_assembly ? ", 접촉의 종류" : "")를 확인하십시오."))
+    end
+    if is_assembly
+        append!(found, joint_checks(result.decisions.decisions))
+    end
+    return found
+end
+
+# 고유 진동을 구한 조립품: 이은 자리와 일정한 하중의 상태.
+function joint_checks(decisions)
+    found = Any[]
+    open_pairs = [chopprefix(decision.name, "contact.") for decision in decisions if startswith(decision.name, "contact.") && decision.value == "open"]
+    if !isempty(open_pairs)
+        push!(found, record("name" => "joints", "status" => "warning",
+                            "text" => "서로 밀지 않아 잇지 않고 푼 자리가 있습니다: $(join(open_pairs, ", ")). 볼트로 조이거나 누르는 하중을 정하십시오. 떨어지지 않는 자리면 접촉을 붙임으로 바꾸십시오."))
+    end
+    if any(decision -> decision.name == "result.load_stiffening" && is_warning(decision), decisions)
+        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 진동수가 부정확할 수 있습니다."))
     end
     return found
 end
@@ -738,6 +758,10 @@ function judge(params, stored)
     end
     if is_doubtful
         push!(reasons, "최대 응력을 확인하지 못해 판정하지 않습니다. 이유: " * (isempty(checks) ? "근거가 없는 옛 결과입니다." : first(check["text"] for check in checks if check["status"] != "ok")))
+    end
+    plastic_strain = amount("max_plastic_strain")
+    if plastic_strain !== nothing && plastic_strain > 0
+        push!(reasons, "재료가 항복해서 하중을 없애도 변형이 남습니다 (소성 변형률 최대 $(round(100 * plastic_strain; sigdigits=2))%).")
     end
     spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
     if spot_count > 0

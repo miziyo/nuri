@@ -42,6 +42,8 @@ class CcxModel:
         self.fixes, self.body, self.temperature = [], [], None
         # 부피마다의 열전도율 (W/(m K)). 있으면 온도와 변위를 함께 푼다 (`solve_thermal_stress`).
         self.conductivities = {}
+        # 항복 곡선. 있으면 소성 재료다 (`solve_plastic`).
+        self.plastic_curve = []
         self.force = np.zeros_like(self.position)
 
     # 절점 고르기: where는 자리 (m, N×3)를 받아 참 거짓을 돌려주는 함수
@@ -138,6 +140,8 @@ class CcxModel:
             for index, (_, volume, _) in enumerate(self.solids):
                 modulus, ratio, density, expansion = self.materials.get(volume, self.default_material)
                 deck.write(f"*MATERIAL, NAME=M{index}\n*ELASTIC\n{modulus}, {ratio}\n")
+                if self.plastic_curve:
+                    deck.write("*PLASTIC\n" + "".join(f"{stress}, {strain}\n" for stress, strain in self.plastic_curve))
                 if density > 0:
                     deck.write(f"*DENSITY\n{density}\n")
                 if expansion:
@@ -187,6 +191,14 @@ class CcxModel:
         text = "*STEP\n*COUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n1., 1.\n*BOUNDARY\n"
         text += "".join("%d, 11, 11, %.12e\n" % entry for entry in rises.items())
         self.run(path, text + "*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
+        return read_frd(path + ".frd", len(self.position))
+
+    # 소성 재료로 하중을 단계로 나눠 푼다. curve는 (항복 응력 (Pa), 소성 변형률)의 목록이다. 큰 변형도 넣는다.
+    def solve_plastic(self, path, curve, step=0.01):
+        self.plastic_curve = curve
+        # 적분점이 27개인 육면체는 부피가 변하지 않는 소성에서 뻣뻣하다.
+        self.solids = [("C3D20R" if name == "C3D20" else name, volume, nodes) for name, volume, nodes in self.solids]
+        self.run(path, f"*STEP, NLGEOM, INC=1000\n*STATIC\n{step}, 1., 1e-6, {step}\n" + self.loads() + "*NODE FILE, FREQUENCY=1000\nU\n*EL FILE, FREQUENCY=1000\nS\n*END STEP\n")
         return read_frd(path + ".frd", len(self.position))
 
     def solve_buckling(self, path, count=3):

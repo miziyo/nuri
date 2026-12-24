@@ -3,6 +3,7 @@
 import { make, short } from './dom.js';
 import { AXES, commonNormal, fixedOf, loadText, loadsOf } from './conditions.js';
 import { button, conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+import { expansionKey, hasTemperature, missingTemperature, temperatureSection } from './temperature_change.js';
 
 const GRAVITY = 9.81;
 const DEFAULT_MODES = 6; // 조작 solver_describe의 analysis.mode_count와 같다.
@@ -13,7 +14,7 @@ export const structure = {
   about: '힘을 받을 때의 변형과 응력',
   materialCase: 'case',       // 조작 material_list의 답에서 [material]에 적을 칸
   materialSource: 'source',
-  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1], ['yield_strength', '항복 강도', 'MPa', 1e6]],
+  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1], ['yield_strength', '항복 강도', 'MPa', 1e6], expansionKey],
   materialNote: '항복 강도는 풀이에는 쓰지 않고 결과를 판정할 때 씁니다.',
   materialLimits: (entry) => entry.limits,
   missing,
@@ -26,12 +27,14 @@ export const vibration = {
   about: '크게 떨리는 진동수 (고유 진동수)',
   materialCase: 'case',
   materialSource: 'source',
-  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1]],
+  materialKeys: [['youngs_modulus', '영률', 'GPa', 1e9], ['poisson_ratio', '푸아송 비', '', 1], ['density', '밀도', 'kg/m³', 1], expansionKey],
   materialNote: '단단하고 가벼울수록 진동수가 높습니다.',
   materialLimits: () => '20 °C의 값',
-  missing: () => [],
+  missing: missingTemperature,
   cautions: (app) => (fixedOf(app).length ? [] : ['고정한 면이 없습니다. 이대로 풀면 공중에 뜬 부품의 진동수가 나옵니다. 어딘가에 붙어 있는 부품이면 그 면을 고정하십시오.']),
   sections: (app, redraw) => sections(app, redraw, { isVibration: true }),
+  // 조립품: 일정한 하중이 이음을 누르고 진동수를 바꾸므로 화면에서 정한다.
+  assemblySections: (app, redraw) => sections(app, redraw, { isVibration: true, hasLoads: true }),
 };
 
 // 흔드는 진동수마다의 변위와 응력. 고정한 면을 흔들거나, 면에 흔들리는 힘을 준다.
@@ -40,7 +43,7 @@ export const shaking = {
   about: '흔들 때 얼마나 떨리고 힘을 받는지',
   materialCase: 'case',
   materialSource: 'source',
-  materialKeys: structure.materialKeys,
+  materialKeys: structure.materialKeys.filter((entry) => entry !== expansionKey),
   materialNote: structure.materialNote,
   materialLimits: structure.materialLimits,
   materialRows: { shown: surfaceRow, values: fatigueRows },
@@ -88,13 +91,13 @@ function missing(app) {
   const { data } = app.case, found = [];
   const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
   if (!fixedOf(app).length) found.push('고정할 면을 정하십시오.');
-  if (!loadsOf(app).length && !isMoved) found.push('하중을 정하십시오.');
-  return found;
+  if (!loadsOf(app).length && !isMoved && !hasTemperature(app)) found.push('하중을 정하십시오.');
+  return [...found, ...missingTemperature(app)];
 }
 
 // 패널을 한 번 열 때 부른다. 돌려준 함수가 그릴 때마다 요소의 목록을 만든다.
-function sections(app, redraw, { isVibration = false, isShaking = false } = {}) {
-  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app);
+function sections(app, redraw, { isVibration = false, isShaking = false, hasLoads = false } = {}) {
+  const file = app.case, { chosenFaces, append, editEntry, card } = conditionCards(app), drawTemperature = isShaking ? null : temperatureSection(app, redraw);
 
   function drawFixed() {
     const cards = fixedOf(app).map((entry, index) => {
@@ -156,6 +159,9 @@ function sections(app, redraw, { isVibration = false, isShaking = false } = {}) 
     if (isShaking) {
       return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak('밀거나 당기는 면이 있으면 3D에서 고르십시오. 흔들리는 하중의 크기는 가장 셀 때의 값입니다. 늘 걸려 있는 하중도 넣어야 피로를 바르게 판정합니다.'), drawGravity());
     }
+    if (isVibration) {
+      return group('일정한 하중', ...cards, app.selected.length ? drawNewLoad() : weak('늘 걸려 있는 하중이 있으면 3D에서 면을 고르십시오. 당기면 진동수가 오르고, 누르면 내립니다.'), drawGravity());
+    }
     return group('하중', ...cards, app.selected.length ? drawNewLoad() : weak(cards.length ? '하중을 더하려면 3D에서 면을 고르십시오.' : '힘이나 압력을 받는 면을 3D에서 고르십시오.'), drawGravity());
   }
 
@@ -214,7 +220,7 @@ function sections(app, redraw, { isVibration = false, isShaking = false } = {}) 
   }
 
   if (isShaking) return () => [drawRange(), drawFixed(), drawBase(), drawLoads()];
-  // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 화면에서는 정하지 않고, 파일에 있으면 보인다.
-  if (isVibration) return () => [drawFixed(), ...(loadsOf(app).length ? [drawLoads()] : []), drawModeCount()];
-  return () => [drawFixed(), drawLoads()];
+  // 하중은 진동수를 조금 바꾼다 (당기면 오르고 누르면 내린다). 부품이 하나면 화면에서는 정하지 않고, 파일에 있으면 보인다.
+  if (isVibration) return () => [drawFixed(), ...(hasLoads || loadsOf(app).length ? [drawLoads()] : []), ...(hasLoads || hasTemperature(app) ? [drawTemperature()] : []), drawModeCount()];
+  return () => [drawFixed(), drawLoads(), drawTemperature()];
 }

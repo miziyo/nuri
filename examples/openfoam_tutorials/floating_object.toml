@@ -1,0 +1,46 @@
+# OpenFOAM 튜토리얼 interFoam/RAS/floatingObject: 한 변이 1 m인 수조에 물 덩어리가 무너져 나무 토막 (0.3 × 0.2 × 0.5 m)을 흔든다.
+# 토막은 바닥에서 0.1 m 높이의 축에 매여 있다. 축은 y로 미끄러지고, 토막은 그 축 둘레로 기운다.
+# 튜토리얼은 k-ε 난류 모형을 쓴다. Nuri는 난류 모형 없이 푼다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/floating_object.toml
+[case]
+name = "floating_object"
+solver = "flow3d"
+
+[fluid]
+density = 998.2
+viscosity = 1.0e-6
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [1.0, 1.0, 1.0]
+
+[free_surface]
+gas_density = 1.0
+gas_viscosity = 1.48e-5
+surface_tension = 0.0
+
+[[free_surface.shapes]]
+type = "box"
+center = [0.5, 0.5, 0.2684]
+size = [2.0, 2.0, 0.5368]
+
+[[free_surface.shapes]]
+type = "box"
+center = [1.0, 1.0, 0.325]
+size = [0.6, 0.4, 0.65]
+
+[floating]
+density = 500.0
+free = ["y", "ry"]
+pivot = [0.5, 0.45, 0.1]
+
+[[floating.shapes]]
+type = "box"
+center = [0.5, 0.45, 0.35]
+size = [0.3, 0.2, 0.5]
+
+[grid]
+cell_size = 0.03125
+
+[time]
+end_time = 2.0

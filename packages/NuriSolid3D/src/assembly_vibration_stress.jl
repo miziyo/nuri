@@ -43,9 +43,7 @@ end
 function part_response(response::HarmonicResult{SolidAssembly}, number::Integer)
     modal = response.modal
     range = part_dof_ranges(modal.problem)[number]
-    part_modal = ModalResult(modal.problem.parts[number].problem, modal.frequencies_hz, modal.modes[range, :], modal.modal_masses_kg,
-                             modal.effective_mass_fraction, modal.mass_kg, modal.rigid_mode_count, modal.iterations)
-    return HarmonicResult(part_modal, part_states(response)[number], response.damping_ratio, response.static_displacement[range],
+    return HarmonicResult(part_modes(modal, number), part_states(response)[number], response.damping_ratio, response.static_displacement[range],
                           response.modal_loads_n, response.frequencies_hz, response.displacement_amplitudes_m)
 end
 
@@ -286,18 +284,23 @@ const LARGEST_LOAD_STIFFENING = 0.05
 
 """
     load_stiffening(response) -> (Float64, Float64)
+    load_stiffening(modal, states[, modes]) -> (Float64, Float64)
 
-일정한 하중이 만든 응력이 진동수를 바꾸는 비율의 (가장 작은 값, 가장 큰 값). 낮추면 음수다. 진동수 범위 안의 모드 (없으면 첫 모드)에서 잰다.
+일정한 하중이 만든 응력이 진동수를 바꾸는 비율의 (가장 작은 값, 가장 큰 값). 낮추면 음수다. 응답이면 진동수 범위 안의 모드 (없으면 첫 모드)에서 잰다.
+`states`는 부품마다의 일정한 하중을 받은 상태다.
 모드 φ마다 a = φᵀ K_σ φ와 k = φᵀ K₀ φ로 √(1 + a / k) − 1을 구한다. 강성에 K_σ를 넣은 조립품이면 φᵀ K φ에서 a를 빼서 k를 얻는다.
 """
 function load_stiffening(response::HarmonicResult{SolidAssembly})
     if response.loaded_state === nothing
         return 0.0, 0.0
     end
-    modal, last_hz = response.modal, response.frequencies_hz[end]
-    modes = 1:max(count(<=(last_hz), modal.frequencies_hz), 1)
+    in_range = count(<=(response.frequencies_hz[end]), response.modal.frequencies_hz)
+    return load_stiffening(response.modal, part_states(response), 1:max(in_range, 1))
+end
+
+function load_stiffening(modal::ModalResult{SolidAssembly}, states, modes=eachindex(modal.frequencies_hz))
     added = zeros(length(modes))
-    for (problem, range, state) in zip(system_problems(modal.problem), part_dof_ranges(modal.problem), part_states(response))
+    for (problem, range, state) in zip(system_problems(modal.problem), part_dof_ranges(modal.problem), states)
         shapes = modal.modes[range, modes][free_dofs(problem), :]
         change = geometric_stiffness(state.problem, state.u) * shapes
         added .+= [dot(shapes[:, mode], change[:, mode]) for mode in modes]

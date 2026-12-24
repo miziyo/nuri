@@ -1,0 +1,36 @@
+# OpenFOAM 튜토리얼 rhoCentralFoam/wedge15Ma5: Mach 5 흐름이 15° 쐐기에 부딪혀 비스듬한 충격파가 생긴다.
+# 튜토리얼처럼 음속이 1이 되게 고른 기체를 쓴다. z는 칸 하나라서 풀지 않는다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/wedge.toml
+[case]
+name = "wedge"
+solver = "flow3d"
+
+[gas]
+gas_constant = 0.714283
+heat_capacity_ratio = 1.4
+
+[domain]
+lower = [-0.15242, 0.0, 0.0]
+upper = [0.3048, 0.1524, 0.00381]
+
+[geometry]
+stl = "examples/openfoam_tutorials/wedge.stl"
+
+[initial]
+pressure = 1.0
+temperature = 1.0
+velocity = [5.0, 0.0, 0.0]
+
+[boundary]
+x_min = { type = "inflow", velocity = [5.0, 0.0, 0.0], temperature = 1.0, pressure = 1.0 }
+x_max = "outflow"
+
+[grid]
+cell_size = 0.00381
+
+[time]
+end_time = 0.2
+
+[[report.probes]]
+name = "behind_shock"
+point = [0.2, 0.07, 0.0019]

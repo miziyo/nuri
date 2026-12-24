@@ -1,16 +1,17 @@
-// 접촉 해석과 조립품을 흔드는 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 부품이 하나인 해석과 같다.
+// 접촉 해석과 조립품의 진동, 흔들기 해석의 조건: 부품이 맞닿은 자리마다의 접촉, 부품마다의 재질, 볼트 조임. 고정과 하중은 부품이 하나인 해석과 같다.
 
-import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { facesOf, fixedOf, forceText, loadsOf } from './conditions.js';
 import { button, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
-import { shaking, structure } from './structure_conditions.js';
+import { partMaterials } from './part_materials.js';
+import { shaking, structure, vibration } from './structure_conditions.js';
+import { hasTemperature, missingTemperature } from './temperature_change.js';
 
 const TYPE_TEXTS = { bonded: '붙임 (떨어지지 않음)', friction: '마찰 (떨어지고 미끄러짐)', frictionless: '마찰 없음 (떨어지고 미끄러짐)', none: '잇지 않음' };
 const FIRST_FRICTION = 0.2; // 기름을 바르지 않은 강철끼리의 흔한 값. 카드에서 고친다.
 const area = (place) => `${short(place.area_m2 * 1e6)} mm²`;
 
-function placeText(place) {
+export function placeText(place) {
   if (!place) return '맞닿은 면을 찾지 못했습니다. 부품의 자리를 확인하십시오.';
   if (place.state === 'overlapping') return `${short(-place.lowest_gap_m * 1000)} mm 겹침, 마주 보는 넓이 ${area(place)}`;
   if (place.state === 'touching') return `맞닿음, 마주 보는 넓이 ${area(place)}`;
@@ -37,6 +38,24 @@ export const contactShaking = {
   sections: (app, redraw) => sections(app, redraw, shaking),
 };
 
+// 조립품의 고유 진동. 떨어질 수 있는 자리는 볼트와 일정한 하중이 밀고 있는 곳만 잇는다.
+export const contactVibration = {
+  ...vibration,
+  about: '맞닿은 부품들이 크게 떨리는 진동수 (고유 진동수)',
+  materialNote: '부품마다 다른 재질은 아래의 "부품마다의 재질"에서 정합니다. 단단하고 가벼울수록 진동수가 높습니다.',
+  missing: (app) => [...vibration.missing(app), ...splitForces(app)],
+  cautions: (app) => [...vibration.cautions(app), ...cautions(app), ...unpressed(app)],
+  sections: (app, redraw) => sections(app, redraw, { sections: vibration.assemblySections }),
+};
+
+// 떨어질 수 있는 접촉은 누르는 것이 있어야 이어진다.
+function unpressed(app) {
+  const { contacts, case: { data } } = app;
+  const isPressed = loadsOf(app).length || data.bolt?.length || data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement) || contacts.hasPressFit;
+  const canOpen = contacts.list.some((pair) => ['friction', 'frictionless'].includes(contacts.typeOf(pair)));
+  return canOpen && !isPressed ? ['누르는 것이 없습니다. 이대로 풀면 마찰로 닿은 부품을 잇지 않습니다. 볼트를 조이거나 누르는 하중을 정하십시오.'] : [];
+}
+
 // 힘은 부품 하나의 면에만 줄 수 있다. 여러 부품의 면에 나눈 비율을 정할 수 없기 때문이다.
 const isSplitForce = (app, entry) => Array.isArray(entry.force) && new Set(facesOf(app, entry).map((place) => `${place.shape}:${app.face(place).solid}`)).size > 1;
 
@@ -47,8 +66,8 @@ function missing(app) {
   if (!fixedOf(app).length) found.push('고정할 면을 정하십시오.');
   const isMoved = data.body?.gravity?.some((value) => value) || fixedOf(app).some((entry) => entry.displacement);
   // 접촉을 찾는 동안에는 억지 끼움인지 아직 모른다.
-  if (app.contacts.found && !loadsOf(app).length && !data.bolt?.length && !isMoved && !app.contacts.hasPressFit) found.push('하중이나 볼트 조임을 정하십시오. 억지로 끼운 부품이면 겹친 자리의 접촉을 "마찰 없음"이나 "마찰"로 바꾸십시오.');
-  return [...found, ...splitForces(app)];
+  if (app.contacts.found && !loadsOf(app).length && !data.bolt?.length && !isMoved && !hasTemperature(app) && !app.contacts.hasPressFit) found.push('하중이나 볼트 조임을 정하십시오. 억지로 끼운 부품이면 겹친 자리의 접촉을 "마찰 없음"이나 "마찰"로 바꾸십시오.');
+  return [...found, ...missingTemperature(app), ...splitForces(app)];
 }
 
 function cautions(app) {
@@ -60,9 +79,7 @@ function cautions(app) {
 
 // `base`는 고정과 하중을 그리는 해석이다.
 function sections(app, redraw, base) {
-  const file = app.case, { contacts } = app, drawBase = base.sections(app, redraw);
-  let materials = [];
-  call('material_list').then((found) => { materials = found.materials; redraw(); }, (error) => app.fail(error));
+  const file = app.case, { contacts } = app, drawBase = base.sections(app, redraw), drawMaterials = partMaterials(app, redraw, structure);
   app.on('contacts', redraw);
 
   // ---- 접촉 ----
@@ -85,21 +102,6 @@ function sections(app, redraw, base) {
     if (!contacts.found) return group('맞닿은 부품', make('p', { role: 'status' }, '맞닿은 면을 찾는 중입니다…'));
     const { list } = contacts;
     return group('맞닿은 부품', ...list.map(contactCard), list.length ? weak('떨어지거나 미끄러질 수 있는 자리는 "마찰"이나 "마찰 없음"으로 바꾸십시오. 붙임보다 풀이가 오래 걸립니다.') : make('p', { className: 'warning' }, '맞닿은 부품이 없습니다. 조립품에서 부품을 맞추십시오.'));
-  }
-
-  // ---- 부품마다의 재질 ----
-
-  function drawMaterials() {
-    if (!contacts.names.length) return null;
-    const keys = structure.materialKeys.map(([key]) => key);
-    const rows = contacts.names.map((name) => {
-      const now = contacts.materialOf(name), same = now && materials.find((entry) => keys.every((key) => entry.case[key] === now[key]));
-      const choose = (event) => contacts.setMaterial(name, materials.find((entry) => entry.name === event.target.value)?.case ?? null);
-      return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, name), make('select', { 'aria-label': `${name}의 재질`, onchange: choose },
-        make('option', { value: '', selected: !now }, '위의 재질'), now && !same ? make('option', { value: '-', selected: true, disabled: true }, '직접 적은 값') : null,
-        ...materials.map((entry) => make('option', { value: entry.name, selected: entry === same }, entry.description))));
-    });
-    return group('부품마다의 재질', ...rows);
   }
 
   // ---- 볼트 ----

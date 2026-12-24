@@ -256,45 +256,54 @@ const LARGEST_INNER_VALUES = 3_000_000
 
 # 비정상이면 남긴 시각의 온도를 모두 쓴다. `temperature`와 `temperature_inside`는 끝 시각의 온도이고,
 # `temperature_times`와 `temperature_inside_times`는 시각마다의 온도를 차례로 이은 것이다 (`times_s`).
+# 부품이 여럿이면 부품마다 재서 잇는다. 접촉 열저항이 있으면 맞닿은 두 면의 온도가 다르므로 부품을 섞어서 재면 안 된다.
 function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, object)
-    if NuriHeat3D.is_heat_assembly(case.params) # 부품이 여럿이면 아직 그리지 않는다.
+    is_assembly = result.problem isa NuriHeat3D.HeatAssembly
+    shapes = is_assembly ? [problem.shape for problem in result.problem.problems] : [case_shape(case)]
+    catalogs = try_boundary_faces.(shapes)
+    if any(isnothing, catalogs)
         return nothing
     end
-    catalog = numbered_faces(case)
-    if catalog === nothing
-        return nothing
-    end
-    space, transient = result.space, result.transient
+    transient = result.transient
     frames = transient === nothing ? [result.temperature_K] : transient.temperatures_K
-    sample_frame(temperature_K) = function (point, normal)
-        value_K = NuriHeat3D.surface_temperature(space, temperature_K, point)
-        return value_K === nothing ? nothing : ((0.0, 0.0, 0.0), value_K)
-    end
-    smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
-    # 갑자기 뜨거워진 면 옆은 처음에 온도가 가장 급히 바뀐다. 처음과 끝에 모두 맞게 나눈다.
-    field = surface_field(catalog, sample_frame(frames[min(2, end)]); smallest_m=smallest_m, starts_at_zero=false)
-    if transient !== nothing
-        sample_again!(field, sample_frame(frames[end]))
-        refine_steep!(field, sample_frame(frames[end]); smallest_m=smallest_m, starts_at_zero=false)
-    end
-    surface_K = surface_frames(field, space, frames)
+    spaces = is_assembly ? result.space.parts : [result.space]
+    frames_of(number) = is_assembly ? [view(temperature_K, NuriHeat3D.part_nodes(result.space, number)) for temperature_K in frames] : frames
+    found = [part_temperatures(shapes[number], catalogs[number], spaces[number], frames_of(number), length(shapes)) for number in eachindex(shapes)]
+    field = joined_fields(getfield.(found, :field), length.(getfield.(catalogs, :faces)))
+    surface_K, inners = reduce(vcat, getfield.(found, :surface_K)), getfield.(found, :inner)
+    distances_m = reduce(vcat, [vec(inner.distance_m) for inner in inners])
+    inner_K = [reduce(vcat, [inner_part(inner, number) for inner in inners]) for number in eachindex(frames)]
     lowest_K, highest_K = extrema(Iterators.filter(!=(Float32(NO_VALUE)), surface_K); init=(Inf, -Inf))
-    shape = case_shape(case)
-    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperatures(space, frames, point), length(frames);
-                          largest_count=min(LARGEST_INNER_COUNT, LARGEST_INNER_VALUES ÷ length(frames)))
-    is_inside = vec(inner.distance_m) .<= 0
-    inner_K = [inner_part(inner, number) for number in eachindex(frames)]
     # 부품 안에서 열이 나면 안쪽이 표면보다 뜨겁다.
+    is_inside = distances_m .<= 0
     inner_lowest_K = minimum(values -> minimum(values[is_inside]; init=lowest_K), inner_K)
     inner_highest_K = maximum(values -> maximum(values[is_inside]; init=highest_K), inner_K)
-    named_arrays = [field_arrays(field, "temperature"; moves=false); ["wall_distance" => vec(inner.distance_m), "temperature_inside" => inner_K[end]]]
+    named_arrays = [field_arrays(field, "temperature"; moves=false); ["wall_distance" => distances_m, "temperature_inside" => inner_K[end]]]
     if transient !== nothing
         push!(named_arrays, "temperature_times" => vec(surface_K), "temperature_inside_times" => reduce(vcat, inner_K))
     end
     return write_surface(folder, field, named_arrays,
                          [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K),
                           record("name" => "temperature_inside", "unit" => "K", "lowest" => inner_lowest_K, "limit" => inner_highest_K)];
-                         volume=volume_record(inner, shape), times_s=transient === nothing ? nothing : transient.times_s)
+                         volume=is_assembly ? volume_record(inners, shapes) : volume_record(only(inners), only(shapes)), times_s=transient === nothing ? nothing : transient.times_s)
+end
+
+# 부품 하나의 표면, 표면의 점과 안쪽 표본의 시각마다의 온도. `part_count`는 부품의 수다.
+function part_temperatures(shape, catalog, space, frames, part_count)
+    sample_frame(temperature_K) = function (point, normal)
+        value_K = NuriHeat3D.surface_temperature(space, temperature_K, point)
+        return value_K === nothing ? nothing : ((0.0, 0.0, 0.0), value_K)
+    end
+    smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
+    # 갑자기 뜨거워진 면 옆은 처음에 온도가 가장 급히 바뀐다. 처음과 끝에 모두 맞게 나눈다.
+    field = surface_field(catalog, sample_frame(frames[min(2, end)]); smallest_m=smallest_m, starts_at_zero=false, part_count=part_count)
+    if length(frames) > 1
+        sample_again!(field, sample_frame(frames[end]))
+        refine_steep!(field, sample_frame(frames[end]); smallest_m=smallest_m, starts_at_zero=false, largest_count=LARGEST_FIELD_VERTICES / part_count)
+    end
+    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperatures(space, frames, point), length(frames);
+                          largest_count=min(LARGEST_INNER_COUNT, LARGEST_INNER_VALUES ÷ length(frames)) ÷ part_count)
+    return (field=field, surface_K=surface_frames(field, space, frames), inner=inner)
 end
 
 # 표면의 점마다, 시각마다의 온도 (K). 열 하나가 시각 하나다.
@@ -309,31 +318,39 @@ function surface_frames(field::SurfaceField, space, frames)
     return found_K
 end
 
-# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
+# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다. 조립품이면 모든 부품에서 가장 큰 곳이다.
 function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, object)
     modal = result.modal
-    if !isa(modal.problem, NuriSolid3D.SolidProblem) # 부품이 여럿이면 아직 그리지 않는다.
+    is_assembly = isa(modal.problem, NuriSolid3D.SolidAssembly)
+    parts = is_assembly ? [NuriSolid3D.part_modes(modal, number) for number in eachindex(modal.problem.parts)] : [modal]
+    catalogs = is_assembly ? [try_boundary_faces(part.problem.mesh.shape) for part in parts] : [numbered_faces(case)]
+    if any(isnothing, catalogs) || isempty(modal.frequencies_hz)
         return nothing
     end
-    catalog = numbered_faces(case)
-    if catalog === nothing || isempty(modal.frequencies_hz)
-        return nothing
-    end
-    samplers = NuriSolid3D.mode_samplers(modal)
-    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
-    # 진동 모양은 완만하므로 표면을 고르게만 나눈다.
-    field = surface_field(catalog, sample_with(samplers[1]); refinements=0)
+    views = [mode_part_view(part, catalog, length(parts)) for (part, catalog) in zip(parts, catalogs)]
+    field = is_assembly ? joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces))) : views[1].field
     named_arrays = filter(entry -> entry.first ∉ ("von_mises", "displacement"), field_arrays(field, "von_mises"))
-    for (mode, sampler) in enumerate(samplers)
-        if mode > 1
-            sample_again!(field, sample_with(sampler))
-            move_with_nearest!(field)
-        end
-        largest = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
-        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in field.displacements_m for part in value])
+    for mode in eachindex(modal.frequencies_hz)
+        moves = reduce(vcat, [view.moves[mode] for view in views])
+        largest = maximum(value -> sqrt(sum(abs2, value)), moves)
+        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in moves for part in value])
     end
     return write_surface(folder, field, named_arrays,
-                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
+                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(modal.frequencies_hz)])
+end
+
+# 부품 하나의 표면과, 모드마다 표면의 점이 움직이는 벡터. 진동 모양은 완만하므로 표면을 고르게만 나눈다.
+function mode_part_view(modal, catalog, part_count)
+    samplers = NuriSolid3D.mode_samplers(modal)
+    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
+    field = surface_field(catalog, sample_with(samplers[1]); refinements=0, part_count=part_count)
+    moves = [copy(field.displacements_m)]
+    for sampler in samplers[2:end]
+        sample_again!(field, sample_with(sampler))
+        move_with_nearest!(field)
+        push!(moves, copy(field.displacements_m))
+    end
+    return (field=field, moves=moves)
 end
 
 # 흔들리는 하중의 응답에서 3D에 그릴 응력 하나: 이름, 색 막대의 끝, 가장 큰 진동수, 한 자리의 (변위, 응력)을 재는 함수.

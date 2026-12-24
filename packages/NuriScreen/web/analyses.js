@@ -1,14 +1,15 @@
 // 화면에서 조건을 정할 수 있는 해석의 목록. 새 해석은 ANALYSES에 한 줄을 더한다.
 
 import { shaking, structure, vibration } from './structure_conditions.js';
-import { contact, contactShaking } from './contact_conditions.js';
+import { contact, contactShaking, contactVibration } from './contact_conditions.js';
 import { heat, transientHeat } from './heat_conditions.js';
+import { assemblyHeat, transientAssemblyHeat } from './heat_assembly_conditions.js';
 import { flow } from './flow_conditions.js';
 import { isAssemblyShape, isInternalFlow, lostFaces } from './conditions.js';
 
 export const ANALYSES = { solid3d_static: structure, heat3d_steady: heat, heat3d_transient: transientHeat, solid3d_modal: vibration, solid3d_harmonic: shaking, flow3d: flow };
 // 부품이 여럿인 형상의 해석.
-export const ASSEMBLY_ANALYSES = { solid3d_contact: contact, solid3d_harmonic: contactShaking };
+export const ASSEMBLY_ANALYSES = { solid3d_contact: contact, heat3d_steady: assemblyHeat, heat3d_transient: transientAssemblyHeat, solid3d_modal: contactVibration, solid3d_harmonic: contactShaking };
 export const analysesOf = (shape) => (isAssemblyShape(shape) ? ASSEMBLY_ANALYSES : ANALYSES);
 
 // 지금 케이스의 해석. 화면에서 고칠 수 없는 케이스면 undefined다.

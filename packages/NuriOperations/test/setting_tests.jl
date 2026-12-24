@@ -27,7 +27,7 @@ element_size = "auto"
             steel = only(call("material_list"; search="s235")["materials"])
             for material in materials
                 keys = Dict{String, Any}(parse_json(json_text(material["case"])))
-                @test keys["youngs_modulus"] > 50e9 && 0 < keys["poisson_ratio"] < 0.5 && 1e8 < keys["yield_strength"] < 1e9
+                @test keys["youngs_modulus"] > 50e9 && 0 < keys["poisson_ratio"] < 0.5 && 1e8 < keys["yield_strength"] < 1e9 && 5e-6 < keys["thermal_expansion"] < 3e-5
                 errors = edit((change("material.$(name)", value) for (name, value) in keys)...)["check"]["errors"]
                 @test !any(problem -> startswith(problem["where"], "material"), errors)
             end
@@ -89,6 +89,15 @@ element_size = "auto"
                 entry = only(filter(entry -> entry["path"] == "analysis.load_stress", call("case_settings"; path="shaken.toml")["settings"]))
                 @test entry["value"] == value && occursin(reason, entry["reason"])
             end
+            # 조립품의 고유 진동에서 쓰지 않는 설정은 풀기 전에 이유를 보인다.
+            write(joinpath(folder, "shaken.toml"), replace(shaken, "solid3d_harmonic" => "solid3d_modal", "frequency_range = [1.0, 2.0]" => ""))
+            settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="shaken.toml")["settings"])
+            @test all(!isempty(settings[path]["reason"]) for path in ("mesh.stress_refinement", "analysis.geometric_nonlinearity", "analysis.load_stress"))
+            # 열전도의 칸은 부품마다 정한다. 재질을 정하기 전에도 부품마다의 값을 보인다.
+            write(joinpath(folder, "heat.toml"), "[case]\nname = \"h\"\nsolver = \"heat3d_steady\"\n[geometry]\nstep = \"joint.step\"\n")
+            settings = Dict(entry["path"] => entry for entry in call("case_settings"; path="heat.toml")["settings"])
+            @test settings["mesh.surface_level"]["value"] isa Integer && occursin("solid #37", settings["mesh.surface_level"]["reason"])
+            @test !settings["mesh.goal_refinement"]["value"]
         end
 
         @testset "고친 기록" begin

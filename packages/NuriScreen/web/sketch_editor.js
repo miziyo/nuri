@@ -4,7 +4,7 @@
 import { call } from './operations.js';
 import { make, short } from './dom.js';
 import { errorTexts } from './built_file.js';
-import { dot, faceFrame, planeFrame } from './face_frame.js';
+import { dot, placeFrame } from './face_frame.js';
 import * as data from './sketch_data.js';
 import { distanceTo, line, ruleMark, spansMeet } from './sketch_marks.js';
 
@@ -107,8 +107,7 @@ export class SketchEditor {
   }
 
   setPlace({ plane, face }) {
-    const normal = face && this.app.shape?.shapes[0]?.faces.find((entry) => entry.name === face)?.normal;
-    this.frame = normal ? faceFrame(normal) : planeFrame(plane);
+    this.frame = placeFrame(this.app, { plane, face }) ?? placeFrame(this.app, { plane });
   }
 
   close() {
@@ -152,14 +151,14 @@ export class SketchEditor {
   // ---- 자리 바꾸기 ----
 
   space([a, b]) {
-    const { across, up } = this.frame;
-    return across.map((value, axis) => (a * value + b * up[axis]) / 1000);
+    const { across, up, origin } = this.frame;
+    return across.map((value, axis) => origin[axis] + (a * value + b * up[axis]) / 1000);
   }
   pixel(point) {
     return this.view.project(this.space(point));
   }
   flatPlace([x, y]) {
-    const place = this.view.placeAt(x, y);
+    const place = this.view.placeAt(x, y).map((value, axis) => value - this.frame.origin[axis]);
     return [this.frame.across, this.frame.up].map((way) => dot(place, way) * 1000);
   }
 

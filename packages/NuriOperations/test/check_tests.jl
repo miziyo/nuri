@@ -41,7 +41,7 @@ end
         params = TOML.parsefile(path)
         missed = String[]
         # 갈래를 고르는 표의 이름은 틀리면 다른 갈래로 검사된다: 오류가 나면 충분하고, 맞는 이름을 알려 주는지는 따로 본다.
-        branch_names = ("free_surface", "port", "wall")
+        branch_names = ("free_surface", "port", "wall", "gas")
         visit_keys(params) do table, name, place
             wrong_name = name * "x"
             table[wrong_name] = pop!(table, name)
@@ -96,6 +96,12 @@ end
         @test isempty(error_codes(replace(heat, "conductivity = 13.5" => "") * "\n[material]\nconductivity = 1.0\n"))
         @test error_codes(heat * "\n[[contact]]\nparts = [\"copper\"]\n") == ["wrong_length"]
         @test error_codes(replace(heat, r"(?m)^part = .*$" => ""; count=1)) == ["missing_key"]
+        # STEP 조립품: 부품은 입체로 고르고, 조건에는 조립품 전체의 면 번호만 적어도 된다.
+        layers = example_text("heat3d/two_layer_strip.toml")
+        @test isempty(error_codes(layers))
+        @test error_codes(replace(layers, "faces = [5]" => "")) == ["missing_key"]
+        @test error_codes(replace(layers, "faces = [5]" => "faces = [13]")) == ["unknown_face"]
+        @test error_codes(replace(layers, "[geometry]\nstep = \"examples/step/two_layer_strip.step\"" => "", r"(?m)^faces = .*$" => "part = \"solid #386\"")) != String[]
         plain = example_text("heat3d/plate_hole_step.toml")
         issue = only(check_case_text(EXAMPLES, replace(plain, r"(?m)^conductivity = .*$" => ""))["errors"])
         @test issue["code"] == "missing_key" && issue["where"] == "material.conductivity"
@@ -142,9 +148,9 @@ end
 source_files(package, names) = [joinpath(REPOSITORY, "packages", package, "src", name) for name in names]
 
 @testset "솔버가 읽는 키가 키 표에 모두 있다" begin
-    # assembly_faces와 solved는 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다.
-    groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl", "heat_case.jl"]), ["assembly_faces", "auto", "solved"]),
-              (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl", "heat_assembly_case.jl"]), String[]),
+    # assembly_faces, number, solved는 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다. force는 구조의 하중에만 있다.
+    groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl", "heat_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "auto", "solved"]),
+              (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl", "heat_assembly_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "number", "force"]),
               (CHECKED_SOLVERS[7:7], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "octree_resolution.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
               (CHECKED_SOLVERS, source_files("NuriGeometry", ["shape_table.jl"]), String[])]
     for (solvers, files, ignored) in groups
