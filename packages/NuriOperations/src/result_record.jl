@@ -237,16 +237,16 @@ function shaken_part_quantities(result::NuriSolid3D.HarmonicCaseResult)
     append!(found, [quantity("$(part.name)_max_von_mises", part.check.stress_pa, "Pa"; location=part.check.point) for part in result.parts])
     append!(found, [quantity("$(name)_combined_max_von_mises", pair.stress.total_pa, "Pa"; location=pair.point) for (name, pair) in combined])
     append!(found, excluded_quantities(part_spots(result.parts)))
-    state = result.response.loaded_state
-    if state !== nothing
-        for contact in state.contacts
-            if contact.pair.kind != :bonded
-                sides = [state.parts[contact.pair.part_a].name, state.parts[contact.pair.part_b].name]
-                push!(found, quantity("$(join(sides, "-"))_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="일정한 하중만 받을 때 밀고 있는 넓이의 평균", parts=sides))
-            end
-        end
+    return append!(found, joint_pressure_quantities(result.response.loaded_state))
+end
+
+# 일정한 하중을 받은 조립품에서 맞닿은 면의 평균 압력. 받는 힘이 없으면 비어 있다.
+joint_pressure_quantities(::Nothing) = JsonRecord[]
+function joint_pressure_quantities(state)
+    return map(filter(contact -> contact.pair.kind != :bonded, state.contacts)) do contact
+        sides = [state.parts[contact.pair.part_a].name, state.parts[contact.pair.part_b].name]
+        return quantity("$(join(sides, "-"))_mean_pressure", NuriSolid3D.mean_pressure_pa(contact), "Pa"; note="일정한 하중만 받을 때 밀고 있는 넓이의 평균", parts=sides)
     end
-    return found
 end
 
 part_spots(parts) = [NuriSolid3D.ExcludedStress("$(part.name): $(spot.description)", spot.stress_pa, spot.point) for part in parts for spot in part.check.exclusion.spots]

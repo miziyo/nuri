@@ -44,7 +44,8 @@ is_steady_loaded(response::RandomResponse) = response.unit_response.loaded_state
 random_measures(response::RandomResponse) = is_steady_loaded(response) ? (rms_stress, peak_stress, random_harm(TYPICAL_SENSITIVITY)) : (rms_stress, random_harm(0.0))
 
 function with_half_damping(response::RandomResponse)
-    return random_response(with_half_damping(response.unit_response), response.direction, response.spectrum; surface_points=response.surface_points)
+    return random_response(with_half_damping(response.unit_response), response.direction, response.spectrum; surface_points=response.surface_points,
+                           residual_energy_j=response.residual_energy_j)
 end
 
 function separate_stresses(result::MeasuredRandom, exclusion, _)
@@ -115,6 +116,22 @@ function check_random_stress(coarse::RandomResponse, fine::RandomResponse, singu
     end
 end
 
+# 1σ 응력, 일정한 응력을 더한 최대 응력, 피로에 나쁜 응력이 가장 큰 자리를 함께 나누는 값. 값마다 고른 격자의 최대를 1로 맞춘 뒤 큰 것을 고른다.
+function balanced_measure(response::RandomResponse, exclusion::Union{Nothing, StressExclusion})
+    measures = random_measures(response)
+    sizes = [random_peak(response, exclusion, measure)[1] for measure in measures]
+    return stress -> sizes[1] * maximum(one(stress) / size for (one, size) in zip(measures, sizes))
+end
+
+function restore_spot_stresses!(spots, known_count, response::RandomResponse)
+    sampler = random_sampler(response)
+    for position in (known_count + 1):length(spots)
+        sample = sample_random_stress(response, sampler, spots[position].point, (0.0, 0.0, 0.0))
+        spots[position] = ExcludedStress(spots[position].description, sample === nothing ? 0.0 : peak_stress(sample[2]), spots[position].point)
+    end
+    return spots
+end
+
 """
     refine_random_stress(solve, response, change, exclusion; tolerance, max_refinements, max_dofs) -> (response, RandomStressCheck)
 
@@ -123,16 +140,10 @@ end
 """
 function refine_random_stress(solve, response::RandomResponse, change::Real, exclusion::StressExclusion; limits...)
     mesh, used, known_spots = solved_problem(response).mesh, used_exclusion(exclusion), length(exclusion.spots)
-    measures = random_measures(response)
-    sizes = [random_peak(response, used, measure)[1] for measure in measures]
-    # 값마다 고른 격자의 최대를 1로 맞춘 뒤 큰 것을 고른다.
-    measure = stress -> sizes[1] * maximum(one(stress) / size for (one, size) in zip(measures, sizes))
+    measure = balanced_measure(response, used)
     result, refinement = solve_stress_refined(finer -> MeasuredRandom(finer === mesh ? response : solve(finer), measure), mesh, exclusion; limits...)
-    refined, spots = result.response, refinement.exclusion.spots
-    for position in (known_spots + 1):length(spots)
-        sample = sample_random_stress(refined, random_sampler(refined), spots[position].point, (0.0, 0.0, 0.0))
-        spots[position] = ExcludedStress(spots[position].description, sample === nothing ? 0.0 : peak_stress(sample[2]), spots[position].point)
-    end
+    refined = result.response
+    restore_spot_stresses!(refinement.exclusion.spots, known_spots, refined)
     changes = stress_changes(refinement.steps)
     return refined, random_check(refined, isempty(changes) ? change : abs(changes[end]), refinement.exclusion, refinement)
 end

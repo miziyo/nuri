@@ -3,19 +3,39 @@
 
 const PEAK_TEXT = "$(round(Int, NuriSolid3D.PEAK_SIGMA_COUNT))σ"
 
+# 부품마다의 (이름, `RandomStressCheck`). 부품이 하나면 이름이 비어 있다.
+random_parts(result::NuriSolid3D.RandomCaseResult) = result.stress_check === nothing ? [(part.name, part.check) for part in result.parts] : [("", result.stress_check)]
+
+# 최대 응력이 가장 큰 부품의 `peak`과 1σ 응력이 가장 큰 부품의 `highest`. 부품이 하나면 그 부품의 값이다.
+function highest_places(result::NuriSolid3D.RandomCaseResult)
+    checks = last.(random_parts(result))
+    return argmax(place -> NuriSolid3D.peak_stress(place.stress), [check.peak for check in checks]),
+           argmax(place -> NuriSolid3D.rms_stress(place.stress), [check.highest for check in checks])
+end
+
 function result_quantities(result::NuriSolid3D.RandomCaseResult)
     response, check = result.response, result.stress_check
-    unit, spots = response.unit_response, check.exclusion.spots
-    note = isempty(spots) ? "" : ". 요소를 줄이면 끝없이 커지는 자리에서 $(check.exclusion.distance_m) m 안을 뺀 값"
+    unit, spots = response.unit_response, check === nothing ? part_spots(result.parts) : check.exclusion.spots
+    peak, highest = highest_places(result)
+    note = isempty(spots) || check === nothing ? "" : ". 요소를 줄이면 끝없이 커지는 자리에서 $(check.exclusion.distance_m) m 안을 뺀 값"
     found = [quantity("max_rms_displacement", result.displacement_rms_m, "m"; location=result.displacement_point, note="바닥에 대한 상대 변위의 1σ"),
-             quantity("max_peak_von_mises", NuriSolid3D.peak_stress(check.peak.stress), "Pa"; location=check.peak.point, note="일정한 응력 + 흔들리는 응력의 $(PEAK_TEXT)$(note)"),
-             quantity("max_rms_von_mises", NuriSolid3D.rms_stress(check.highest.stress), "Pa"; location=check.highest.point, note="흔들리는 응력의 1σ$(note)"),
-             quantity("peaks_per_second", NuriSolid3D.peak_rate(check.highest.stress.moments), "1/s"; note="1σ 응력이 가장 큰 자리에서 1초에 나오는 응력의 봉우리 수"),
+             quantity("max_peak_von_mises", NuriSolid3D.peak_stress(peak.stress), "Pa"; location=peak.point, note="일정한 응력 + 흔들리는 응력의 $(PEAK_TEXT)$(note)"),
+             quantity("max_rms_von_mises", NuriSolid3D.rms_stress(highest.stress), "Pa"; location=highest.point, note="흔들리는 응력의 1σ$(note)"),
+             quantity("peaks_per_second", NuriSolid3D.peak_rate(highest.stress.moments), "1/s"; note="1σ 응력이 가장 큰 자리에서 1초에 나오는 응력의 봉우리 수"),
              quantity("base_rms_acceleration", NuriSolid3D.rms_acceleration(response.spectrum), "m/s²"; note="바닥 가속도의 1σ"),
              quantity("response_change", result.response_change, ""; note="요소를 줄였을 때 응답이 바뀐 비율")]
     if unit.loaded_state !== nothing
-        push!(found, displacement_quantity("steady_max_displacement", unit.loaded_state),
-              quantity("peak_point_steady_von_mises", check.peak.stress.steady_pa, "Pa"; location=check.peak.point, note="max_peak_von_mises의 자리에서 일정한 하중이 만든 응력"))
+        steady_m, steady_point = argmax(first, NuriSolid3D.max_displacement.(NuriSolid3D.part_states(unit)))
+        push!(found, quantity("steady_max_displacement", steady_m, "m"; location=steady_point),
+              quantity("peak_point_steady_von_mises", peak.stress.steady_pa, "Pa"; location=peak.point, note="max_peak_von_mises의 자리에서 일정한 하중이 만든 응력"))
+    end
+    if check === nothing
+        for part in result.parts
+            place, shaken = part.check.peak, part.check.highest
+            push!(found, quantity("$(part.name)_max_peak_von_mises", NuriSolid3D.peak_stress(place.stress), "Pa"; location=place.point),
+                  quantity("$(part.name)_max_rms_von_mises", NuriSolid3D.rms_stress(shaken.stress), "Pa"; location=shaken.point))
+        end
+        append!(found, joint_pressure_quantities(unit.loaded_state))
     end
     for point in result.points
         push!(found, quantity("$(point.name)_rms_displacement", norm(point.displacement_rms_m), "m"; location=point.position),
@@ -52,21 +72,29 @@ function result_checks(result::NuriSolid3D.RandomCaseResult)
     if any(is_warning, decided("analysis.mode_count"))
         push!(found, record("name" => "mode_range", "status" => "warning", "text" => MODE_RANGE_TEXT))
     end
-    push!(found, stress_convergence_check(check))
-    if is_at_excluded_edge(check)
-        push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => EXCLUDED_EDGE_TEXT))
+    if check === nothing
+        append!(found, assembly_shaking_checks(result, decided))
+    else
+        push!(found, stress_convergence_check(check))
+        if is_at_excluded_edge(check)
+            push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => EXCLUDED_EDGE_TEXT))
+        end
     end
-    half_pa = NuriSolid3D.peak_stress(check.half_damping_peak.stress)
+    half_pa = maximum(NuriSolid3D.peak_stress(one.half_damping_peak.stress) for (_, one) in random_parts(result))
     push!(found, damping_check(result.response.unit_response.damping_ratio, half_pa, decided("analysis.damping_ratio")))
     is_missing = result.has_steady_load && result.response.unit_response.loaded_state === nothing
     text = is_missing ? "일정한 하중의 응력을 넣지 않았습니다. 자동 설정에서 analysis.load_stress를 자동으로 두고 다시 푸십시오." :
            "흔들리는 응력의 최대는 1σ의 $(round(Int, NuriSolid3D.PEAK_SIGMA_COUNT))배로 봅니다. 이보다 큰 순간은 전체 시간의 0.3%입니다." *
            (result.has_steady_load ? " 일정한 하중의 응력은 방향이 같다고 보고 더했습니다. 실제 값은 이보다 크지 않습니다." : "")
+    # 부품이 여럿이면 판정할 응력은 부품마다의 기록 (`part_stress_record`)에 있다.
     push!(found, record("name" => "random_stress", "status" => is_missing ? "unknown" : "ok", "text" => text, "has_steady" => result.has_steady_load,
-                        "total_Pa" => NuriSolid3D.peak_stress(check.peak.stress), "half_damping_total_Pa" => half_pa,
-                        "places" => stored_place.(check.harmful), "half_damping_places" => stored_place.(check.half_damping_harmful)))
+                        (check === nothing ? () : judged_entries(check))...))
     return found
 end
+
+judged_entries(check::NuriSolid3D.RandomStressCheck) =
+    ("total_Pa" => NuriSolid3D.peak_stress(check.peak.stress), "half_damping_total_Pa" => NuriSolid3D.peak_stress(check.half_damping_peak.stress),
+     "places" => stored_place.(check.harmful), "half_damping_places" => stored_place.(check.half_damping_harmful))
 
 function is_at_excluded_edge(check::NuriSolid3D.RandomStressCheck)
     places = [check.highest; check.peak; check.harmful; check.half_damping_peak; check.half_damping_harmful]
@@ -132,7 +160,7 @@ end
     judge_random_shaking(params, stored) -> JsonRecord
 
 불규칙하게 흔들리는 부품의 판정. 항복은 일정한 응력 + $(PEAK_TEXT)를 항복 강도와 견준다. 피로는 `judge_random_fatigue`가 본다.
-응력의 오차만큼 키워서 보고, 감쇠비가 가정한 값이면 절반일 때도 기준을 만족해야 `"ok"`다. 칸의 뜻은 `judge_shaking`과 같다.
+응력의 오차만큼 키워서 보고, 감쇠비가 가정한 값이면 절반일 때도 기준을 만족해야 `"ok"`다. 칸의 뜻은 `judge_shaking`과 같다. 조립품은 부품마다 판정한다 (`judge_shaken_assembly`).
 """
 function judge_random_shaking(params, stored)
     checks = get(stored, "checks", Any[])
@@ -142,13 +170,20 @@ function judge_random_shaking(params, stored)
                       "reasons" => ["근거가 없는 결과입니다. 다시 풀면 확인합니다."])
     end
     found = checks[position]
+    has_steady = found["has_steady"]
+    function stresses_of(entry, is_assumed)
+        half(name) = entry[is_assumed ? "half_damping_$(name)" : name]
+        return (total_pa=entry["total_Pa"], half_total_pa=half("total_Pa"), places=entry["places"], half_places=half("places"), has_steady=has_steady)
+    end
+    doubts = [check["text"] for check in checks if check["status"] != "ok" && check["name"] ∉ ("damping", "part_stress_convergence")]
+    options = (judge_life=judge_random_fatigue, stress_name=has_steady ? "일정한 하중과 흔들림 ($(PEAK_TEXT))을 합친 최대 응력" : "흔들릴 때의 최대 응력 ($(PEAK_TEXT))")
+    by_part = findfirst(check -> check["name"] == "part_stress_convergence", checks)
+    if by_part !== nothing
+        return judge_shaken_assembly(params, stored, checks[by_part]["parts"], doubts; stresses_of=stresses_of, options...)
+    end
     is_assumed = any(check -> check["name"] == "damping" && check["status"] != "ok", checks)
-    half(name) = found[is_assumed ? "half_damping_$(name)" : name]
-    stresses = (total_pa=found["total_Pa"], half_total_pa=half("total_Pa"), places=found["places"], half_places=half("places"), has_steady=found["has_steady"])
-    doubts = [check["text"] for check in checks if check["status"] != "ok" && check["name"] != "damping"]
     change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
-    name = stresses.has_steady ? "일정한 하중과 흔들림 ($(PEAK_TEXT))을 합친 최대 응력" : "흔들릴 때의 최대 응력 ($(PEAK_TEXT))"
-    return judge_shaken_part(params, stresses, (total=change, fatigue=change), doubts; judge_life=judge_random_fatigue, stress_name=name)
+    return judge_shaken_part(params, stresses_of(found, is_assumed), (total=change, fatigue=change), doubts; options...)
 end
 
 """
