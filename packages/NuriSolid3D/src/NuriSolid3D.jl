@@ -84,6 +84,7 @@ include("touching_parts.jl")
 include("modal_case.jl")
 include("combined_stress.jl")
 include("vibration_stress.jl")
+include("assembly_vibration_stress.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
 

@@ -453,7 +453,8 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
             is_crossing = (lower_distance < 0) != (upper_distance < 0) && max(abs(lower_distance), abs(upper_distance)) > tolerance_m
             if is_crossing
                 root = surface_crossing(t -> distance(along(t)), steps[index - 1], steps[index], lower_distance, upper_distance, tolerance_m)
-                if abs(root) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
+                # 선이 요소의 면 위를 지나면 자리도 그 면 위에 있다. 이때도 이 요소에 제 재료가 있어야 한다.
+                if maximum(abs, along(root)) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
                     push!(points, along(root))
                 end
             end
