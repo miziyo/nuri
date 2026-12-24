@@ -119,6 +119,7 @@
 | 186 | 볼트로 조인 판을 CalculiX와 비교, 볼트의 변위에 조인 길이를 넣기 (2026-12-24) | NuriSolid3D | 축력 0.02%, 판 끝의 처짐 0.05% (화면의 자동 격자로는 0.4%), 볼트의 응력 +4.3% |
 | 187 | 접촉 해석의 부품을 자른 면과 안쪽의 값 (2026-12-24) | NuriOperations, NuriScreen | 볼트 단면의 평균 응력 126.5 MPa (손계산 126.4), 억지 끼운 고리의 안쪽 응력이 라메 식과 0.03% 차이 |
 | 188 | 흔들릴 때의 최대 응력 근처에서만 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | 구멍 가장자리의 최대 응력이 CalculiX와 0.4% (앞에서는 4.1%) |
+| 189 | 흔들 때의 피로 판정: 견디는 응력과 견디는 시간 (2026-12-24) | NuriOperations, NuriScreen | 표면을 빼면 S355의 피로 강도가 FKM 지침의 표와 같고 (230 MPa) 실험과 4~12% 차이 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -156,7 +157,7 @@
    - 클라우드에서 1시간이 넘는 계산은 중간에 끊긴다. 2분마다 상태를 저장하고 이어 푼다.
 2. 자유 수면 1차, 유입·유출, 떠 있는 몸, 표면 장력, 파도는 끝났다 (작업 108, 108b~108e). 이어서 할 일은 아래 "자유 수면 이어서 하기"에 있다.
 3. STEP CAD 가져오기, 모서리 자르기, 면 번호 경계 조건, 구멍 응력 비교, 응력 기준 요소 나누기, 무한대 응력 자리 빼기, 유동의 면 번호, 구조 풀이의 시간과 메모리 줄이기, 내부 유동 넓히기, 남은 STEP 형식, 도는 벽의 토크, 내부 유동의 옥트리 (비스듬한 포트, 제트 포함), 내부 유동의 온도와 벽 열전달, 유체와 고체를 이은 열전달, 1D 회로와 3D 부품 잇기 (층류의 정상 상태와 시간 변화), 칸이 굵을 때의 압력 강하는 끝났다 (작업 109~128, 133, 135). 이어서 할 일은 아래 "STEP CAD 이어서 하기"에 있다.
-4. GUI: 3D 보기와 화면 모양 바꾸기 (작업 160), 구조 해석의 조건과 자동 설정 (작업 161), 풀기와 결과 (작업 162), 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165), 지운 특징 되살리기 (작업 166), CAD에서 해석으로 (작업 167), 관의 속 공간 뽑기 (작업 168), 누른 점의 값 (작업 169), 오래된 형상 알리기 (작업 178), 부품을 자른 면 (작업 179), 시간에 따른 온도 (작업 181), 흔들 때의 응답 (작업 183), 시간에 따라 바꾸는 온도와 열 (작업 184), 흔들릴 때의 최대 응력 근처에서 요소 나누기 (작업 188), 1D 블록 연결 화면 (작업 170)이 끝났다. 이어서 할 일은 아래 "해석 화면 이어서 하기"와 "1D 블록 화면 이어서 하기"에 있다.
+4. GUI: 3D 보기와 화면 모양 바꾸기 (작업 160), 구조 해석의 조건과 자동 설정 (작업 161), 풀기와 결과 (작업 162), 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165), 지운 특징 되살리기 (작업 166), CAD에서 해석으로 (작업 167), 관의 속 공간 뽑기 (작업 168), 누른 점의 값 (작업 169), 오래된 형상 알리기 (작업 178), 부품을 자른 면 (작업 179), 시간에 따른 온도 (작업 181), 흔들 때의 응답 (작업 183), 시간에 따라 바꾸는 온도와 열 (작업 184), 흔들릴 때의 최대 응력 근처에서 요소 나누기 (작업 188), 흔들 때의 피로 판정 (작업 189), 1D 블록 연결 화면 (작업 170)이 끝났다. 이어서 할 일은 아래 "해석 화면 이어서 하기"와 "1D 블록 화면 이어서 하기"에 있다.
 5. 그 밖: 6단계 연성 (0D-1D, FSI. 정상 유체-고체 열전달은 작업 126, 층류의 1D 회로–3D 부품은 작업 128과 135에서 끝났다), 형상 맞춤 격자 (Gmsh), 대리 모델. 유동 defeaturing 영향 추정은 보류.
 
 #### 자유 수면 이어서 하기 (작업 108e 다음, 2026-12-22)
@@ -382,14 +383,14 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 188 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 189 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
+먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
 지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169). 형상이 CAD 모델보다 오래되면 알리고 다시 만든다 (작업 178). 구조와 열전도의 부품을 잘라 안쪽의 응력, 변위, 온도를 본다 (작업 179). 데우거나 식힐 때 시간마다의 온도를 막대와 그래프로 본다 (작업 181). 부품을 흔들 때 진동수마다의 변위와 응력을 본다 (작업 183). 온도와 열을 시간의 표로 바꾼다 (작업 184).
 
-1. **피로의 판정.** 재질 표에 피로 한도가 없다. 출처가 있는 값을 먼저 더한다.
-2. **흐름의 시간 변화를 화면에서.** `flow3d`의 `[[port]]`도 같은 `time_profile`을 쓴다. 화면의 표 (`web/time_table.js`)를 다시 쓸 수 있다. 흐름의 포트는 값이 갑자기 바뀌는 표를 받지 않는다.
+1. **흐름의 시간 변화를 화면에서.** `flow3d`의 `[[port]]`도 같은 `time_profile`을 쓴다. 화면의 표 (`web/time_table.js`)를 다시 쓸 수 있다. 흐름의 포트는 값이 갑자기 바뀌는 표를 받지 않는다.
+2. **일정한 하중이 함께 있을 때의 피로.** 지금은 흔들리는 응력만 봐서 `steady = true`인 하중이 있으면 판정하지 않는다. 평균 응력의 식은 보고서 189의 "한계"에 있다.
 
 주의:
 

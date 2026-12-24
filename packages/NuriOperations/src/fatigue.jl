@@ -1,0 +1,176 @@
+# 피로 판정: 재질의 피로 강도 (FKM 지침의 식)와 견딜 수 있는 흔들림의 횟수.
+
+"""
+    FatigueGroup(name, text, strength_ratio, roughness_factor, smallest_tensile_mpa, has_late_knee)
+
+피로 강도의 식에 쓰는 재질 묶음 하나. 값은 FKM 지침 (Analytical Strength Assessment)의 표에서 왔다.
+
+- `strength_ratio`: 백만 번을 견디는 응력의 크기 / 인장 강도 (f_W).
+- `roughness_factor` (a_R)와 `smallest_tensile_mpa` (R_m,N,min): 표면이 거칠 때 줄이는 식의 상수.
+- `has_late_knee`: 백만 번 뒤에도 1억 번까지 강도가 천천히 줄어드는지 (알루미늄과 오스테나이트계 스테인리스강).
+"""
+struct FatigueGroup
+    name::String
+    text::String
+    strength_ratio::Float64
+    roughness_factor::Float64
+    smallest_tensile_mpa::Float64
+    has_late_knee::Bool
+end
+
+const FATIGUE_GROUPS = [
+    FatigueGroup("steel", "압연한 강", 0.45, 0.22, 400.0, false),
+    FatigueGroup("stainless_steel", "스테인리스강", 0.40, 0.22, 400.0, true),
+    FatigueGroup("aluminium", "알루미늄 (압연, 압출, 단조)", 0.30, 0.22, 133.0, true),
+]
+
+const FATIGUE_KNEE_CYCLES = 1e6
+const LATE_FATIGUE_KNEE_CYCLES = 1e8
+const FATIGUE_SLOPE = 5
+const LATE_FATIGUE_SLOPE = 15
+# 이보다 적은 횟수에서는 항복이 섞여서 이 식을 쓰지 못한다.
+const SMALLEST_FATIGUE_CYCLES = 1e4
+# 압연하거나 단조한 그대로의 표면 (Rz 200 µm). 표면을 모르면 약한 쪽으로 본다.
+const DEFAULT_ROUGHNESS_M = 200e-6
+
+"""
+    FatigueStrength(limit_pa, group, reason)
+
+부품 표면의 피로 강도. `limit_pa`는 백만 번을 견디는 응력의 크기 (평균 응력 0)다.
+`group`이 `nothing`이면 사용자가 적은 값이고, 횟수가 몇이든 그 값을 쓴다.
+"""
+struct FatigueStrength
+    limit_pa::Float64
+    group::Union{Nothing, FatigueGroup}
+    reason::String
+end
+
+"""
+    roughness_reduction(group, tensile_pa, roughness_m) -> Float64
+
+거친 표면이 피로 강도를 줄이는 비율: K_R = 1 − a_R lg(Rz / µm) lg(2 R_m / R_m,N,min). 1 µm보다 매끈하면 1이다.
+"""
+function roughness_reduction(group::FatigueGroup, tensile_pa::Real, roughness_m::Real)
+    roughness_um = max(roughness_m * 1e6, 1.0)
+    return min(1.0, 1 - group.roughness_factor * log10(roughness_um) * log10(2 * tensile_pa / 1e6 / group.smallest_tensile_mpa))
+end
+
+"""
+    fatigue_strength(material) -> FatigueStrength 또는 nothing
+
+케이스의 `[material]`에서 피로 강도를 구한다. 구할 값이 없으면 `nothing`이다.
+
+1. `fatigue_strength`가 있으면 그 값을 쓴다.
+2. `tensile_strength`와 `fatigue_group`이 있으면 f_W · R_m · K_R이다.
+3. 둘 다 없고 이름과 항복 강도가 재질 표와 같으면 표의 값을 쓴다 (앞에서 만든 케이스).
+"""
+function fatigue_strength(material::AbstractDict)
+    given_pa = get(material, "fatigue_strength", nothing)
+    if given_pa !== nothing
+        return FatigueStrength(given_pa, nothing, "케이스에 적은 값")
+    end
+    tensile_pa, group_name = get(material, "tensile_strength", nothing), get(material, "fatigue_group", nothing)
+    if tensile_pa === nothing && group_name === nothing
+        position = findfirst(entry -> entry.name == get(material, "name", "") && entry.yield_strength_pa == get(material, "yield_strength", 0.0), MATERIALS)
+        if position !== nothing
+            tensile_pa, group_name = MATERIALS[position].tensile_strength_pa, MATERIALS[position].fatigue_group
+        end
+    end
+    position = findfirst(group -> group.name == group_name, FATIGUE_GROUPS)
+    if tensile_pa === nothing || position === nothing
+        return nothing
+    end
+    group = FATIGUE_GROUPS[position]
+    roughness_m = get(material, "surface_roughness", DEFAULT_ROUGHNESS_M)
+    reduction = roughness_reduction(group, tensile_pa, roughness_m)
+    if reduction <= 0
+        return nothing
+    end
+    reason = "$(group.text): 인장 강도 $(megapascal(tensile_pa)) MPa × $(group.strength_ratio) × 표면의 영향 $(round(reduction; sigdigits=2)) (Rz $(round(roughness_m * 1e6; sigdigits=3)) µm), FKM 지침"
+    return FatigueStrength(group.strength_ratio * tensile_pa * reduction, group, reason)
+end
+
+"""
+    strength_at(strength, cycles) -> Float64
+
+`cycles`번 흔들려도 견디는 응력의 크기 (Pa). `cycles`가 `Inf`이면 끝없이 흔들릴 때의 값이다. 1만 번보다 적으면 1만 번의 값을 쓴다.
+"""
+function strength_at(strength::FatigueStrength, cycles::Real)
+    if strength.group === nothing
+        return strength.limit_pa
+    elseif cycles < FATIGUE_KNEE_CYCLES
+        return strength.limit_pa * (FATIGUE_KNEE_CYCLES / max(cycles, SMALLEST_FATIGUE_CYCLES))^(1 / FATIGUE_SLOPE)
+    elseif strength.group.has_late_knee
+        return strength.limit_pa * (FATIGUE_KNEE_CYCLES / min(cycles, LATE_FATIGUE_KNEE_CYCLES))^(1 / LATE_FATIGUE_SLOPE)
+    end
+    return strength.limit_pa
+end
+
+"""
+    cycles_to_failure(strength, stress_pa) -> Float64 또는 nothing
+
+크기가 `stress_pa`인 응력을 견디는 횟수. 끝없이 견디면 `Inf`다.
+1만 번을 견디지 못하거나, 적은 피로 강도보다 커서 횟수를 알 수 없으면 `nothing`이다.
+"""
+function cycles_to_failure(strength::FatigueStrength, stress_pa::Real)
+    if stress_pa <= strength_at(strength, Inf)
+        return Inf
+    elseif strength.group === nothing || stress_pa > strength_at(strength, SMALLEST_FATIGUE_CYCLES)
+        return nothing
+    elseif stress_pa < strength.limit_pa
+        return FATIGUE_KNEE_CYCLES * (strength.limit_pa / stress_pa)^LATE_FATIGUE_SLOPE
+    end
+    return FATIGUE_KNEE_CYCLES * (strength.limit_pa / stress_pa)^FATIGUE_SLOPE
+end
+
+"""
+    judge_fatigue(params, stress_pa, frequency_hz, required) -> (JsonRecord, reasons)
+
+응력의 크기 `stress_pa`로 `frequency_hz`에서 계속 흔들 때의 피로를 본다. 평균 응력은 0이다. `reasons`는 근거의 글이다.
+
+- `safety_factor`: 피로 강도 / 응력. 피로 강도를 모르면 `nothing`이다.
+- `strength_Pa`: 흔드는 시간 `criteria.shaking_time` 동안 견디는 응력의 크기. 시간을 적지 않으면 끝없이 견디는 값이다.
+- `shaking_time_s`: 케이스의 흔드는 시간. 적지 않으면 `nothing`이다.
+- `life_s`: 안전 기준을 지키며 흔들 수 있는 시간. 끝이 없거나 모르면 `nothing`이다.
+"""
+function judge_fatigue(params, stress_pa::Real, frequency_hz, required::Real)
+    time_s = get(get(params, "criteria", Dict()), "shaking_time", nothing)
+    strength = fatigue_strength(get(params, "material", Dict()))
+    if strength === nothing
+        reason = "재질의 피로 강도를 몰라 오래 흔들려도 견디는지 판정하지 못합니다. 재질 표에서 고르거나, 인장 강도 (material.tensile_strength)와 재질 묶음 (material.fatigue_group), 또는 시험한 피로 강도 (material.fatigue_strength)를 적으십시오."
+        return record("safety_factor" => nothing, "strength_Pa" => nothing, "shaking_time_s" => time_s, "life_s" => nothing), [reason]
+    end
+    cycles = time_s === nothing || frequency_hz === nothing ? Inf : time_s * frequency_hz
+    strength_pa = strength_at(strength, cycles)
+    margin = stress_pa > 0 ? strength_pa / stress_pa : nothing
+    span = isfinite(cycles) ? "$(duration_text(time_s)) ($(cycles_text(cycles))) 동안" : "끝없이"
+    reasons = ["$(span) 흔들려도 견디는 응력은 $(megapascal(strength_pa)) MPa입니다" * (margin === nothing ? "." : ". 최대 응력의 $(round(margin; sigdigits=3))배입니다 (피로).") * " 근거: $(strength.reason)."]
+    allowed = cycles_to_failure(strength, stress_pa * required)
+    life_s = allowed === nothing || !isfinite(allowed) || frequency_hz === nothing ? nothing : allowed / frequency_hz
+    if life_s !== nothing
+        push!(reasons, "안전 기준을 지키며 흔들 수 있는 시간은 약 $(duration_text(life_s))입니다 ($(cycles_text(allowed)), $(round(frequency_hz; sigdigits=3)) Hz로 계속 흔들 때).")
+    elseif allowed === nothing && strength.group !== nothing
+        push!(reasons, "안전 기준을 지키며 $(cycles_text(SMALLEST_FATIGUE_CYCLES))도 흔들 수 없습니다.")
+    end
+    push!(reasons, "피로는 용접한 곳, 녹슨 곳, 맞닿아 비비는 곳, 100 °C가 넘는 곳에는 맞지 않습니다. 그런 곳은 따로 확인하십시오.")
+    return record("safety_factor" => margin, "strength_Pa" => strength_pa, "shaking_time_s" => time_s, "life_s" => life_s), reasons
+end
+
+# 두 자리로 줄인 수. 10 이상이면 소수점을 쓰지 않는다.
+function short_number(value::Real)
+    shown = round(value; sigdigits=2)
+    return isinteger(shown) ? string(round(BigInt, shown)) : string(shown)
+end
+
+function duration_text(seconds::Real)
+    for (size, name) in ((365.25 * 86400, "년"), (86400, "일"), (3600, "시간"), (60, "분"))
+        if seconds >= size
+            return "$(short_number(seconds / size))$(name)"
+        end
+    end
+    return "$(short_number(seconds))초"
+end
+
+function cycles_text(cycles::Real)
+    return cycles >= 1e8 ? "$(short_number(cycles / 1e8))억 번" : cycles >= 1e4 ? "$(short_number(cycles / 1e4))만 번" : "$(short_number(cycles))번"
+end

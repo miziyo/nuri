@@ -18,7 +18,7 @@ export function show(body, app) {
   // ---- 재질이나 유체 ----
 
   function drawMaterial(analysis) {
-    const { materialCase, materialSource, materialKeys, materialNote, materialLimits } = analysis;
+    const { materialCase, materialSource, materialKeys, materialNote, materialLimits, materialRows } = analysis;
     const table = substanceTable(analysis), title = SUBSTANCES[table], materials = substances[table];
     const now = file.data[table] ?? {};
     const matching = materials.filter((entry) => materialKeys.every(([key]) => entry[materialCase][key] === now[key]));
@@ -37,8 +37,9 @@ export function show(body, app) {
     });
     const values = make('details', { open: Boolean(file.data[table]) && !same }, make('summary', {}, '값 보기와 고치기'),
       ...materialKeys.map(([key, text, unit, scale]) => numberRow(`${text}${unit ? ` (${unit})` : ''}`, numberInput(text, now[key], { scale, min: 0 }, save(key)))),
+      ...(materialRows?.values(now, save) ?? []),
       same ? weak(`${materialLimits(same)}. 출처: ${same[materialSource]}`) : weak(materialNote));
-    return group(title, select, values);
+    return group(title, select, materialRows?.shown(now, file) ?? null, values);
   }
 
   // ---- 남은 일 ----

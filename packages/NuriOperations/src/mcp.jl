@@ -284,11 +284,11 @@ end
 
 function answer_mcp_call(server::McpServer, id, name, input, is_modern)
     result = mcp_complete(mcp_call_result(server, name, input), is_modern)
-    is_waiting = lock(server.waiting_lock) do
-        pop!(server.waiting, id, nothing) !== nothing
-    end
-    if is_waiting
-        send_mcp(server, id, "result" => result)
+    # 잠근 채로 보낸다. 목록에서 빠진 뒤 보내기 전에 입력이 닫히면, 서버가 이 답을 기다리지 않고 끝난다.
+    lock(server.waiting_lock) do
+        if pop!(server.waiting, id, nothing) !== nothing
+            send_mcp(server, id, "result" => result)
+        end
     end
     return nothing
 end

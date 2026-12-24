@@ -111,13 +111,33 @@ async function main() {
     });
     await step('감쇠비를 가정했으면 절반일 때도 견뎌야 만족한다', async () => {
       const verdict = results.locator('.verdict'), factor = results.getByLabel('안전 기준');
-      await verdict.getByText('기준을 만족합니다').waitFor();
-      await results.getByText('피로는 따로 확인하십시오').waitFor();
-      for (const [value, text] of [['4', '판정하지 못합니다'], ['8', '기준보다 약합니다']]) {
+      await verdict.getByText('판정하지 못합니다').waitFor();
+      await results.getByText('감쇠비가 가정한 값이라 판정하지 않습니다').waitFor(); // 감쇠비가 절반이면 피로의 여유가 1.3배다.
+      for (const [value, text] of [['1.2', '기준을 만족합니다'], ['8', '기준보다 약합니다']]) {
         await factor.fill(value);
         await page.keyboard.press('Enter');
         await verdict.getByText(text).waitFor();
       }
+    });
+    await step('오래 흔들려도 견디는지 피로로 판정한다. 다시 풀지 않는다', async () => {
+      const verdict = results.locator('.verdict'), run = await page.evaluate(() => window.nuri.result.shown.run_id);
+      const type = async (label, value) => { await results.getByLabel(label).fill(value); await page.keyboard.press('Enter'); };
+      const margin = async () => (await operation('result_read', { run_id: run })).judgement.fatigue.safety_factor;
+      await type('안전 기준', '3');
+      await verdict.getByText('기준보다 약합니다').waitFor(); // 항복의 여유는 3배보다 큰데 피로로 약하다.
+      await results.getByText('안전 기준을 지키며 흔들 수 있는 시간은').waitFor();
+      const rough = await margin();
+      await picture('shake-fatigue');
+      await type('흔드는 시간', '0.01');
+      await written((data) => data.criteria.shaking_time === 36);
+      await results.getByText('36초').waitFor();
+      assert.ok(await margin() > 1.5 * rough);
+      await type('흔드는 시간', '');
+      await written((data) => data.criteria.shaking_time === undefined);
+      await conditions.getByLabel('부품의 표면').selectOption({ label: '갈아서 다듬음 (Rz 12.5 µm)' });
+      await written((data) => data.material.surface_roughness === 12.5e-6);
+      assert.ok(await margin() > 1.05 * rough);
+      assert.equal(await page.evaluate(() => window.nuri.result.shown.is_current), true);
     });
     await step('흔드는 힘을 주면 가장 큰 변위가 CalculiX와 같다', async () => {
       await results.getByRole('button', { name: '조건', exact: true }).click();
