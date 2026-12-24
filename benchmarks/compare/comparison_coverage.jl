@@ -20,11 +20,12 @@ const KINDS = ("Simscape와 맞음", "비교했고 다름", "맞춘 블록과 �
 # 비대칭·비수동적이라 심선 전류는 맞추지 않는다 (docs/reports/312l, docs/problems/312k-pc-probe.md 4절).
 # Frequency-Dependent Overhead Line도 물리 이론 (Carson 땅 귀로, 표피 효과)이라 전파 모드·도착 시각·60 Hz 부하 값만
 # Simscape와 1.5 % 안이다 (docs/reports/312n).
+# Thyristor는 기본 방식 (2-트랜지스터 등가 회로)의 역방향 누설 전류가 1.2e-3 (3e-9 A) 다르다 (docs/reports/312q).
 # Absolute Reference (2P)는 물 물성 표의 차이다. 3-Zone Pipe (2P)는 Z2의 영역 전환 순간에 9.5e-3까지 다르다. 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
 const STILL_DIFFERENT = Dict(
     "Simscape Foundation" => ["Absolute Reference (2P)"],
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "Passive Harmonic Filter (Three-Phase)", "DC Cable",
-        "Frequency-Dependent Overhead Line (Three-Phase)"],
+        "Frequency-Dependent Overhead Line (Three-Phase)", "Thyristor"],
     "Simscape Fluids" => ["Spool Orifice Flow Force (IL)", "3-Zone Pipe (2P)"],
     "Simscape Driveline" => ["Transmission"])
 
