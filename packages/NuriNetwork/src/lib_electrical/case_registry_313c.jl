@@ -34,3 +34,17 @@ register_network_component!("fem_parameterized_synchronous_machine", FEMParamete
         initial_field_current_A=:initial_field_current_A, initial_speed_rad_s=:initial_speed_rad_s,
         initial_angle_rad=:initial_angle_rad, instrumented=:instrumented);
     symbol_keywords=(:winding, :park_rule, :interpolation, :iron_loss))
+
+const EE_FEM_INDUCTION_CASE_KEYS = (; pole_pairs=:pole_pairs, interpolation=:interpolation,
+    stator_resistance_Ohm=:stator_resistance_Ohm, rotor_resistance_Ohm=:rotor_resistance_Ohm,
+    d_currents_A=:d_currents_A, q_currents_A=:q_currents_A, d_flux_table_Wb=:d_flux_table_Wb,
+    q_flux_table_Wb=:q_flux_table_Wb, rotor_resistance_frequencies_Hz=:rotor_resistance_frequencies_Hz,
+    rotor_resistance_table_Ohm=:rotor_resistance_table_Ohm, inertia_kg_m2=:inertia_kg_m2,
+    damping_N_m_s_rad=:damping_N_m_s_rad, initial_currents_A=:initial_currents_A,
+    initial_flux_angle_rad=:initial_flux_angle_rad, initial_speed_rad_s=:initial_speed_rad_s,
+    initial_angle_rad=:initial_angle_rad, instrumented=:instrumented)
+
+register_network_component!("fem_parameterized_induction_machine_squirrel_cage",
+    FEMParameterizedInductionMachineSquirrelCage, EE_FEM_INDUCTION_CASE_KEYS; symbol_keywords=(:interpolation,))
+register_network_component!("fem_parameterized_induction_machine_wound_rotor", FEMParameterizedInductionMachineWoundRotor,
+    EE_FEM_INDUCTION_CASE_KEYS; symbol_keywords=(:interpolation,))

@@ -588,5 +588,6 @@ export RotatingAirGap, MagneticRotor
 include("fem_tables.jl")
 include("fem_pmsm.jl")
 include("fem_synchronous_machine.jl")
+include("fem_induction_machine.jl")
 include("case_registry_313c.jl")
-export FEMTable, FEMParameterizedPMSM, FEMParameterizedSynchronousMachine
+export FEMTable, FEMParameterizedPMSM, FEMParameterizedSynchronousMachine, FEMParameterizedInductionMachine
