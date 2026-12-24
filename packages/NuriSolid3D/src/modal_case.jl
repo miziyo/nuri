@@ -35,8 +35,8 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 진동수를 구해 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
 """
 function run_solid3d_modal_case(case::NuriCore.Case)
-    params = case.params
     log = NuriCore.DecisionLog()
+    params = with_heat_case(case.params, log)
     mesh_table = get(params, "mesh", Dict{String, Any}())
     if haskey(params, "defeaturing") || get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
         throw(ArgumentError("solid3d_modal does not support [defeaturing] or stress_refinement"))

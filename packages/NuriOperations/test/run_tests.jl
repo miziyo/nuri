@@ -84,6 +84,24 @@ end
             @test top["value"] ≈ 300 + 1e4 * 0.0099 / 50 rtol=1e-6
             @test top["unit"] == "K"
         end
+        @testset "부품이 여럿인 열전도도 결과를 읽는다" begin
+            layer(name, z, conductivity) = """
+                [[part]]
+                name = "$(name)"
+                [part.geometry]
+                shapes = [{ type = "box", center = [0.0, 0.0, $(z)], size = [0.02, 0.02, 0.01] }]
+                [part.material]
+                conductivity = $(conductivity)
+                """
+            boundary = replace(HEAT_CASE[findfirst("[[boundary]]", HEAT_CASE)[1]:end], "center = [0.0, 0.0, 0.005]" => "center = [0.0, 0.0, 0.015]",
+                               "kind = \"temperature\"" => "part = \"low\"\nkind = \"temperature\"", "kind = \"heat_flux\"" => "part = \"high\"\nkind = \"heat_flux\"")
+            write(joinpath(folder, "layers.toml"), "[case]\nname = \"layers\"\nsolver = \"heat3d_steady\"\n" * layer("low", 0.0, 50.0) * layer("high", 0.01, 5.0) * boundary)
+            run_id = call("run_start"; path="layers.toml", threads=1)["run_id"]
+            @test wait_for_run(project, run_id)["state"] == "done"
+            found = call("result_read"; run_id=run_id)["quantities"]
+            # q = 1e4 W/m²: 아래층의 윗면 가까이 (z = 4.9 mm)까지 T = 300 + q · 9.9 mm / k
+            @test only(entry for entry in found if entry["name"] == "top")["value"] ≈ 300 + 1e4 * 0.0099 / 50 rtol = 1e-5
+        end
         @testset "풀 수 없는 케이스는 이유를 남긴다" begin
             status = wait_for_run(project, failing)
             @test status["state"] == "failed" && !isempty(status["message"])
@@ -116,7 +134,7 @@ end
             seconds = @elapsed stopped = call("run_stop"; run_id=run_id)
             @test stopped["state"] == "stopped"
             @test seconds < 20
-            @test call("run_list")["count"] == 4
+            @test call("run_list")["count"] == 5
         end
         @testset "소식이 끊긴 풀이는 실패로 적는다" begin
             silent = joinpath(folder, "runs", "silent")

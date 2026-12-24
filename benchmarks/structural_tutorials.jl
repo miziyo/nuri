@@ -3,6 +3,7 @@
 module StructuralTutorials
 
 using NuriCore
+using NuriHeat3D
 using NuriSolid3D
 using Printf
 using TOML
@@ -41,6 +42,7 @@ const TOLERANCES = [
     "square_tube_twist" => (0.02, true),
     "two_material_rod" => (8e-3, true),
     "five_material_beam" => (6e-3, true),
+    "thermomech_bimetal" => (2e-3, true),
     "bent_rod_squeeze" => (0.025, false),
     "loaded_beam_frequency" => (6e-3, true),
     "nafems_le1" => (0.02, false),

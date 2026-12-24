@@ -85,8 +85,8 @@ const BONDED_TENSION_SHARE = 0.1
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
 """
 function run_solid3d_contact_case(case::NuriCore.Case)
-    params = case.params
     log = NuriCore.DecisionLog()
+    params = with_heat_case(case.params, log)
     analysis = get(params, "analysis", Dict{String, Any}())
     mesh_table = get(params, "mesh", Dict{String, Any}())
     if haskey(params, "defeaturing") || get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
@@ -387,13 +387,6 @@ function solid_part!(log, part::PartCase, mesh::SolidMesh; uses_load=_ -> true, 
     end
     return SolidPart(part.name, problem)
 end
-
-surface_tolerance_m(shape::Shape) = 0.0
-surface_tolerance_m(solid::StepSolid) = solid.tolerance_m
-surface_tolerance_m(placed::PlacedSolid) = placed.solid.tolerance_m * placed.scale
-surface_tolerance_m(union::ShapeUnion) = maximum(surface_tolerance_m, union.shapes)
-surface_tolerance_m(difference::ShapeDifference) = max(surface_tolerance_m(difference.base), surface_tolerance_m(difference.removed))
-surface_tolerance_m(intersection::ShapeIntersection) = maximum(surface_tolerance_m, intersection.shapes)
 
 function contact_requests!(log, params, analysis, parts::Vector{PartCase}, sizes_m)
     names = [part.name for part in parts]

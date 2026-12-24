@@ -515,6 +515,18 @@ def two_material_rod(work, scale):
 
 
 @case
+def thermomech_bimetal(work, scale):
+    low, high = occ.addBox(0, 0, 0, 100, 5, 1), occ.addBox(0, 0, 1, 100, 5, 1)
+    occ.fragment([(3, low)], [(3, high)])
+    tetrahedra(0.55 * scale)
+    model = CcxModel(119e9, 0.343, expansion=16.5e-6, materials={high: (140e9, 0.29, 0.0, 1.25e-6)})
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    model.conductivities = {low: 398.0, high: 13.5}
+    fields = model.solve_thermal_stress(work, [(model.pick(on(Z, 0)), 100.0), (model.pick(on(Z, 2)), 100.0), (model.pick(on(X, 0)), 0.0)])
+    return points(model, fields, tip=((100, 2.5, 2), ("ux", "uz")), copper=((50, 2.5, 0), ("xx",)), invar=((50, 2.5, 2), ("xx",)))
+
+
+@case
 def five_material_beam(work, scale):
     boxes = [occ.addBox(20 * k, 0, 0, 20, 10, 10) for k in range(5)]
     occ.fragment([(3, boxes[0])], [(3, tag) for tag in boxes[1:]])

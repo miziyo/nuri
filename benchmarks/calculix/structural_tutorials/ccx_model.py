@@ -40,6 +40,8 @@ class CcxModel:
         self.materials = materials or {}
         self.default_material = default
         self.fixes, self.body, self.temperature = [], [], None
+        # 부피마다의 열전도율 (W/(m K)). 있으면 온도와 변위를 함께 푼다 (`solve_thermal_stress`).
+        self.conductivities = {}
         self.force = np.zeros_like(self.position)
 
     # 절점 고르기: where는 자리 (m, N×3)를 받아 참 거짓을 돌려주는 함수
@@ -140,6 +142,8 @@ class CcxModel:
                     deck.write(f"*DENSITY\n{density}\n")
                 if expansion:
                     deck.write(f"*EXPANSION, ZERO=0\n{expansion}\n")
+                if self.conductivities:
+                    deck.write(f"*CONDUCTIVITY\n{self.conductivities[volume]}\n")
                 deck.write(f"*SOLID SECTION, ELSET=PART{index}, MATERIAL=M{index}\n")
             groups = 0
             for entry in self.fixes:
@@ -150,7 +154,7 @@ class CcxModel:
             deck.write("*BOUNDARY\n")
             for entry in dict.fromkeys(entry for entry in self.fixes if entry[0] != "transform"):
                 deck.write("%d, %d, %d, %.12e\n" % (entry[0], entry[1], entry[1], entry[2]))
-            if self.temperature:
+            if self.temperature or self.conductivities:
                 deck.write("*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, 0\n")
             deck.write(steps)
 
@@ -175,6 +179,14 @@ class CcxModel:
 
     def solve_static(self, path):
         self.run(path, "*STEP\n*STATIC\n" + self.loads() + "*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
+        return read_frd(path + ".frd", len(self.position))
+
+    # 정상 온도와 변위를 함께 푼다. given은 (절점, 응력이 없던 온도보다 오른 온도)의 목록이고, 뒤의 것이 앞의 것을 이긴다.
+    def solve_thermal_stress(self, path, given):
+        rises = dict((node, rise) for nodes, rise in given for node in nodes)
+        text = "*STEP\n*COUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n1., 1.\n*BOUNDARY\n"
+        text += "".join("%d, 11, 11, %.12e\n" % entry for entry in rises.items())
+        self.run(path, text + "*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
         return read_frd(path + ".frd", len(self.position))
 
     def solve_buckling(self, path, count=3):

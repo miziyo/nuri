@@ -257,6 +257,9 @@ const LARGEST_INNER_VALUES = 3_000_000
 # 비정상이면 남긴 시각의 온도를 모두 쓴다. `temperature`와 `temperature_inside`는 끝 시각의 온도이고,
 # `temperature_times`와 `temperature_inside_times`는 시각마다의 온도를 차례로 이은 것이다 (`times_s`).
 function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, object)
+    if NuriHeat3D.is_heat_assembly(case.params) # 부품이 여럿이면 아직 그리지 않는다.
+        return nothing
+    end
     catalog = numbered_faces(case)
     if catalog === nothing
         return nothing
