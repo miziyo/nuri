@@ -127,12 +127,17 @@ end
 케이스 표 (TOML을 읽은 사전)로 해석한다. `initial_field`에 이전 해석 상태 (`FlowSimulation`, 보통 거친 격자)를 주면
 그 속도를 보간해 시작한다 (격자 차례 풀기: 정상 해는 시작값과 무관하므로 정상에 빨리 닿는다). 표:
 
-- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
+- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1). 온도도 풀려면 `conductivity` (W/(m K)), `specific_heat` (J/(kg K)),
+  부력을 넣으려면 `expansion` (부피 팽창률 1/K). 균일 격자에서만 온도를 푼다.
+- `[temperature]` (선택): `initial` (처음 온도 K), `reference` (부력이 0인 온도 K), `gravity` (m/s², 기본 [0, 0, −9.81]),
+  `disturbance` (K: 처음 온도에 넣는 작은 흔들림. 아래에서 데우는 층은 흔들림이 있어야 돌기 시작한다). 모두 "auto"를 쓸 수 있다.
+- `[[heat]]` (선택): 상자 면의 일부에만 주는 열 조건. `side` ("x_min", …), `lower`, `upper` (네모의 두 모서리 m), `name`, `temperature` (K) 또는 `heat_flux` (W/m²).
 - `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
 - `[[port]]`, `[[wall]]` (선택): STEP·STL 형상 안쪽의 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_internal`에 있다.
 - `[domain]`: `lower`, `upper` (m).
 - `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"` 또는 표
   `{type = "wall", velocity = [...]}`, `{type = "inflow", velocity = [...]}`, `{type = "inflow_parabolic", peak_velocity = U_m}`.
+  온도를 풀면 `"wall"`과 `"slip"` 표에 `temperature` (K)나 `heat_flux` (W/m², 유체로 들어가면 양수)를 준다 (없으면 단열). 유입 표에는 `temperature`를 꼭 준다.
   `inflow_parabolic`은 `profile_axes` (포물선 방향 축 번호, 기본: 접선 두 축)와 `time_profile = {type = "sine", frequency_hz = f}`로 U_m sin(2π f t)를 줄 수 있다.
 - `[motion]` (선택): 몸의 정해진 운동 (`RigidMotion`). `center` (기본: 몸 상자 중심), `velocity`, `amplitude`,
   `frequency_hz`, `angular_velocity`.
@@ -171,6 +176,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     grid_type = get(get(params, "grid", Dict{String, Any}()), "type", "uniform")
     if grid_type == "octree"
+        if solves_box_heat(params)
+            throw(ArgumentError("the temperature needs grid.type = \"uniform\""))
+        end
         if initial_field !== nothing
             throw(ArgumentError("initial_field is only available for grid.type = \"uniform\""))
         end
@@ -221,8 +229,13 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     if motion !== nothing
         reference_velocity = max(reference_velocity, largest_body_speed(motion, shape))
     end
+    heat_case = solves_box_heat(params) ? box_heat_from_tables(params, grid, nu, density, log) : nothing
+    heat = heat_case === nothing ? nothing : heat_case.heat
+    if heat !== nothing
+        reference_velocity = max(reference_velocity, buoyant_speed(heat, grid))
+    end
     if reference_velocity == 0
-        throw(ArgumentError("flow3d needs at least one moving wall, inflow or moving body (all velocities are zero)"))
+        throw(ArgumentError("flow3d needs at least one moving wall, inflow, moving body or buoyancy (all velocities are zero)"))
     end
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
 
@@ -257,6 +270,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
         longest = maximum(extent)
+        if heat !== nothing && heat.expansion != 0
+            return automatic_buoyant_end_time(heat, nu, extent, reference_velocity)
+        end
         viscous_time = length_scale^2 / nu
         value = max(AUTO_FLOW_THROUGHS * longest / reference_velocity, min(viscous_time, 20 * longest / reference_velocity))
         (value, "영역 통과 시간 L/U = $(round(longest / reference_velocity; sigdigits=3)) s의 $(AUTO_FLOW_THROUGHS)배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
@@ -292,7 +308,7 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
                                 cfl=Float64(cfl), reference_velocity=reference_velocity,
-                                initial_velocity=initial_velocity, motion=motion)
+                                initial_velocity=initial_velocity, motion=motion, heat=heat)
     report_table = get(params, "report", Dict{String, Any}())
     recorder = nothing
     if mode == "steady"
@@ -314,6 +330,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     statistics_start = Float64(get(time_table, "statistics_start", 0.0))
     report = build_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start)
+    if heat_case !== nothing
+        append!(report, box_heat_report(simulation, heat_case, report_table))
+    end
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)

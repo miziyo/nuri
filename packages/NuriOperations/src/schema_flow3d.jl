@@ -3,12 +3,13 @@
 
 const FLOW_SIDES = ["x_min", "x_max", "y_min", "y_max", "z_min", "z_max"]
 
-fluid_key(; auto=false, required=true, with_heat=false) = table("fluid", [
+fluid_key(; auto=false, required=true, with_heat=false, with_buoyancy=false) = table("fluid", [
     key("name", :string, "유체의 이름 (fluid_list의 이름). 풀이에는 쓰지 않는다");
     number("viscosity", "m²/s", auto ? "동점성 계수. 자동: 물" : "동점성 계수 (점성 계수 / 밀도)"; required=!auto, auto=auto, positive=true);
     number("density", "kg/m³", auto ? "밀도. 자동: 물" : "밀도"; auto=auto, default=auto ? "auto" : 1.0, positive=true);
     with_heat ? [number("conductivity", "W/(m K)", "열전도율. 적으면 온도도 푼다"; positive=true),
-                 number("specific_heat", "J/(kg K)", "비열"; positive=true)] : KeySpec[]
+                 number("specific_heat", "J/(kg K)", "비열"; positive=true)] : KeySpec[];
+    with_buoyancy ? [number("expansion", "1/K", "부피 팽창률. 적으면 온도 차이가 만드는 부력을 넣는다")] : KeySpec[]
 ], "유체"; required=required, needs=with_heat ? ["conductivity" => ["specific_heat", "density"], "specific_heat" => ["conductivity"]] : Pair{String, Vector{String}}[])
 
 domain_key() = table("domain", [vector3("lower", "m", "작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "큰 쪽 꼭짓점"; required=true)],
@@ -33,18 +34,30 @@ function external_flow_keys()
     boundary_keys = [
         choice("type", ["wall", "slip", "outflow", "inflow", "inflow_parabolic"], "조건의 종류"; required=true),
         vector3("velocity", "m/s", "벽이나 유입의 속도"),
+        number("temperature", "K", "벽의 온도 또는 들어오는 유체의 온도"),
+        number("heat_flux", "W/m²", "벽에서 유체로 들어가는 열유속"),
         number("peak_velocity", "m/s", "포물선 유입의 가장 큰 속도"),
         key("profile_axes", :vector, "포물선 방향의 축 번호 (1, 2, 3)"),
         table("time_profile", [choice("type", ["steady", "sine"], "시간에 따른 모양"; required=true), number("frequency_hz", "Hz", "진동수"; positive=true)],
               "유입 속도의 시간 변화"; selector="type", variants=["steady" => variant(), "sine" => variant("frequency_hz")]),
     ]
-    variants = ["wall" => variant(; optional=["velocity"]), "slip" => variant(), "outflow" => variant(),
-                "inflow" => variant("velocity"; optional=["time_profile"]),
-                "inflow_parabolic" => variant("peak_velocity"; optional=["profile_axes", "time_profile"])]
+    variants = ["wall" => variant(; optional=["velocity", "temperature", "heat_flux"]), "slip" => variant(; optional=["temperature", "heat_flux"]), "outflow" => variant(),
+                "inflow" => variant("velocity"; optional=["time_profile", "temperature"]),
+                "inflow_parabolic" => variant("peak_velocity"; optional=["profile_axes", "time_profile", "temperature"])]
     return [
-        fluid_key(), domain_key(),
+        fluid_key(; with_heat=true, with_buoyancy=true), domain_key(),
         geometry_key(; required=false, text="유체 안에 놓인 몸"),
         table("boundary", boundary_side_keys(boundary_keys, variants, "이 면의 조건: \"wall\", \"slip\", \"outflow\" 또는 표"), "상자 여섯 면의 조건"),
+        table("temperature", [
+            number("initial", "K", "처음 온도. 자동: 들어오는 유체의 온도, 없으면 벽 온도의 가운데"; auto=true, default="auto"),
+            number("reference", "K", "부력이 0인 온도. 자동: 처음 온도"; auto=true, default="auto"),
+            vector3("gravity", "m/s²", "중력. 자동: −z 방향 9.81"; auto=true, default="auto"),
+            number("disturbance", "K", "처음 온도에 넣는 작은 흔들림. 자동: 온도 차이의 0.1 %"; auto=true, default="auto"),
+        ], "온도의 처음 값과 부력. 온도는 균일 격자에서만 푼다"),
+        tables("heat", [key("name", :string, "이름"), choice("side", FLOW_SIDES, "상자의 면"; required=true),
+                        vector3("lower", "m", "조각의 작은 쪽 꼭짓점"; required=true), vector3("upper", "m", "조각의 큰 쪽 꼭짓점"; required=true),
+                        number("temperature", "K", "조각의 온도"), number("heat_flux", "W/m²", "조각에서 유체로 들어가는 열유속")],
+               "상자 면의 일부에만 주는 열 조건"),
         table("motion", [vector3("center", "m", "도는 중심"), vector3("velocity", "m/s", "일정한 속도"), vector3("amplitude", "m", "흔들리는 폭"),
                          number("frequency_hz", "Hz", "흔들리는 진동수"), vector3("angular_velocity", "rad/s", "도는 속도")], "몸의 움직임"),
         table("grid", [
@@ -108,7 +121,7 @@ function internal_flow_keys()
             cfl_key(), end_time_key(), number("steady_tolerance", "", "정상으로 보는 변화의 크기"; auto=true, positive=true), scheme_key(),
         ], "시간"),
         table("turbulence", [
-            choice("model", ["auto", "realizable_k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자, 온도 없음이고 레이놀즈 수가 2300보다 크면 켠다"; default="auto"),
+            choice("model", ["auto", "realizable_k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다"; default="auto"),
             number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
         ], "난류"),
         table("report", [
@@ -171,7 +184,7 @@ end
 
 function register_flow_schemas!()
     register_case_schemas!("flow3d", [
-        CaseSchema("flow3d", "external", "상자 안에 놓인 몸 둘레의 층류. 힘과 압력을 잰다", external_flow_keys(), "examples/flow3d/dfg_3d_1z.toml"),
+        CaseSchema("flow3d", "external", "상자 안의 층류: 몸 둘레의 흐름, 온도와 부력 (자연 대류). 힘, 압력, 열을 잰다", external_flow_keys(), "examples/flow3d/dfg_3d_1z.toml"),
         CaseSchema("flow3d", "internal", "형상 안을 흐르는 층류와 난류 (관, 탱크, 냉각판). [[port]]나 [[wall]]을 적거나, STEP이나 STL만 적고 [domain]과 [boundary]를 적지 않으면 이 갈래다. 온도도 풀 수 있다",
                    internal_flow_keys(), "examples/flow3d/pipe_tee.toml"),
         CaseSchema("flow3d", "free_surface", "물과 공기의 경계가 움직이는 흐름 (파도, 탱크, 떠 있는 몸). [free_surface]를 적으면 이 갈래다",

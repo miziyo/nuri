@@ -84,8 +84,10 @@ function solve_conjugate_heat(simulation::NuriFlow3D.AbstractInternalFlow, bound
     patches = NuriFlow3D.wall_patches(solver, interface)
     points, areas = [patch.center for patch in patches], [patch.area_m2 for patch in patches]
     check_free_surface(problem, space, points)
-    # 발달한 관 흐름의 열전달 계수쯤이면 GMRES가 빨리 끝난다.
-    exchange = NuriHeat3D.SurfaceExchange(problem, space, spread_points.(patches), areas, 4 * conductivity / simulation.reference_length)
+    # 발달한 관 흐름의 열전달 계수쯤이면 GMRES가 빨리 끝난다. 난류에서는 벽 법칙의 열전달 계수를 쓴다.
+    coefficient = NuriFlow3D.solves_turbulence(simulation) ? conductivity * sum(patch.area_m2 / patch.film_m for patch in patches) / sum(areas) :
+                  4 * conductivity / simulation.reference_length
+    exchange = NuriHeat3D.SurfaceExchange(problem, space, spread_points.(patches), areas, coefficient)
 
     count = 0
     function advance(wall_temperatures)
