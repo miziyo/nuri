@@ -38,6 +38,11 @@
 - 다음 일 (영향 순): TL 파일럿 체크 (여는 압력 max(p_X, p_A) − p_B, 제어 압력에 max가 필요), il_cartridge 2.4e-3,
   il_solenoid (열림 지연 꼴), il_flow_control 1.1e-4, h_flow_control 1.3e-5, G·MA 볼 (16번 입구 속도 보정),
   게이트·포핏 (G, MA), 습공기 2.2e-4와 2상 0.6% (PC 다시 기록).
+- 주의: 상태 없는 회로망은 앞 기록의 해에서 Newton을 시작하고, 실패하면 `block.initial_algebraic`에서 한 번 더 푼다 (`solve_network!`).
+  앞 해만 쓰면 IL 펌프 시험 (503, 503b)이 발산했다.
+- 주의: NuriNetwork 전체 시험이 한 프로세스로 2시간을 넘는다 (백그라운드 한도). runtests.jl의 include 줄을 범위로 나눠
+  여러 julia로 동시에 돌린다. 앞 파일의 도움 함수를 쓰는 파일 (sparse_network, moist_air_*, two_phase_*)은 그 파일과 같이 돈다.
+- 402 D2 DOPRI5 rtol 1e-8 한계는 사용자 결정으로 2e-7이다 (보고서 끝 절).
 
 ## 인수인계 (2026-12-24, 175 1차)
 
