@@ -15,7 +15,8 @@ end
 
 - `highest`: 흔들리는 응력의 1σ가 가장 큰 자리 (`RandomPlace`).
 - `peak`: 일정한 응력 + $(round(Int, PEAK_SIGMA_COUNT))σ가 가장 큰 자리. 항복을 볼 때 쓴다.
-- `harmful`: 피로에 가장 나쁠 수 있는 자리들. 재료가 평균 응력에 민감한 정도 (`RANDOM_SENSITIVITIES`)마다 하나다.
+- `harmful`: 피로에 가장 나쁠 수 있는 자리들. 재료가 평균 응력에 민감한 정도 (`RANDOM_SENSITIVITIES`)와
+  S-N 곡선의 기울기 ($(HARM_SLOPE)와 $(SMALL_CYCLE_HARM_SLOPE))마다 하나다. 진동수가 다른 자리끼리는 기울기에 따라 더 나쁜 자리가 바뀐다.
 - `change`: 요소를 마지막으로 바꿨을 때 위의 응력들이 바뀐 비율 가운데 가장 큰 값.
 - `exclusion`: 뺀 자리 (`StressExclusion`).
 - `half_damping_peak`, `half_damping_harmful`: 감쇠비가 절반일 때의 같은 값.
@@ -88,7 +89,8 @@ function random_place(response::RandomResponse, exclusion::Union{Nothing, Stress
 end
 
 harmful_places(response::RandomResponse, exclusion) =
-    unique([random_place(response, exclusion, random_harm(sensitivity)) for sensitivity in (is_steady_loaded(response) ? RANDOM_SENSITIVITIES : (0.0,))])
+    unique([random_place(response, exclusion, random_harm(sensitivity; slope=slope))
+            for sensitivity in (is_steady_loaded(response) ? RANDOM_SENSITIVITIES : (0.0,)) for slope in (HARM_SLOPE, SMALL_CYCLE_HARM_SLOPE)])
 
 function random_check(response::RandomResponse, change, exclusion::StressExclusion, refinement)
     used, half = used_exclusion(exclusion), with_half_damping(response)

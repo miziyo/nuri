@@ -61,6 +61,13 @@ end
     @test_throws ArgumentError AccelerationSpectrum([10.0, 20.0], [1.0, 0.0])
 end
 
+@testset "기울기에 따라 피로에 더 나쁜 자리가 바뀐다" begin
+    # 한 진동수로 흔들리는 두 자리: 응력은 작고 빠른 자리 (10 MPa, 1000 Hz), 크고 느린 자리 (20 MPa, 10 Hz).
+    fast, slow = [NuriSolid3D.SpectralMoments((rms_pa^2 * frequency_hz^n for n in (0, 1, 2, 4))...) for (rms_pa, frequency_hz) in ((10e6, 1000.0), (20e6, 10.0))]
+    @test NuriSolid3D.harmful_stress(fast) > NuriSolid3D.harmful_stress(slow)
+    @test NuriSolid3D.harmful_stress(fast; slope=9) < NuriSolid3D.harmful_stress(slow; slope=9)
+end
+
 @testset "되풀이의 분포: 지어낸 신호에서 센 값과 비교" begin
     # 스펙트럼마다 손상 (크기⁵의 합)을 시간 신호에서 세어 견준다. 단위는 1σ다.
     for (bands, tolerance) in (([(10.0, 60.0, 1.0)], 0.1), ([(9.0, 11.0, 1.0), (70.0, 80.0, 0.1)], 0.15))
@@ -69,6 +76,8 @@ end
         @test NuriSolid3D.mean_over_cycles(z -> 1.0, spread) ≈ 1 rtol = 1e-3
         fifth = NuriSolid3D.mean_over_cycles(z -> z^5, spread) * NuriSolid3D.peak_rate(moments)
         @test NuriSolid3D.harmful_stress(moments) ≈ sqrt(moments.m0) * fifth^(1 / 5) rtol = 2e-3
+        ninth = NuriSolid3D.mean_over_cycles(z -> z^9, spread) * NuriSolid3D.peak_rate(moments)
+        @test NuriSolid3D.harmful_stress(moments; slope=9) ≈ sqrt(moments.m0) * ninth^(1 / 9) rtol = 2e-3
         state, step_hz, duration_s, rate_hz = Ref(UInt64(20261224)), 0.02, 50.0, 2000.0
         waves = [(frequency_hz, sqrt(2 * density * step_hz), 2 * pi * next_uniform!(state)) for (first_hz, last_hz, density) in bands for frequency_hz in (first_hz + step_hz / 2):step_hz:last_hz]
         signal = [sum(size * cos(2 * pi * frequency_hz * k / rate_hz + phase) for (frequency_hz, size, phase) in waves) for k in 1:round(Int, duration_s * rate_hz)]

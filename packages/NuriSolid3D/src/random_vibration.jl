@@ -201,11 +201,11 @@ rms_stress(stress::RandomStress) = rms_of(stress.moments)
 peak_stress(stress::RandomStress) = stress.steady_pa + PEAK_SIGMA_COUNT * rms_stress(stress)
 
 # 피로에 나쁜 정도. 평균 응력의 영향은 가장 큰 되풀이 (3σ)의 크기에서 잰 비율로 넣는다.
-function random_harm(sensitivity)
+function random_harm(sensitivity; slope::Integer=HARM_SLOPE)
     return function (stress::RandomStress)
         amplitude_pa = PEAK_SIGMA_COUNT * rms_stress(stress)
         growth = stress.mean_pa <= 0 || amplitude_pa <= 0 ? 1.0 : equivalent_amplitude(sensitivity, amplitude_pa, stress.mean_pa) / amplitude_pa
-        return harmful_stress(stress.moments) * growth
+        return harmful_stress(stress.moments; slope=slope) * growth
     end
 end
 

@@ -86,19 +86,20 @@ function mean_over_cycles(value, spread::CycleSpread)
     return step * sum(value(z) * cycle_density(spread, z) for z in range(step / 2; step=step, length=CYCLE_SPREAD_STEPS))
 end
 
-# 피로에 나쁜 정도를 견줄 때 쓰는 S-N 곡선의 기울기. FKM 지침의 5다.
+# 피로에 나쁜 정도를 견줄 때 쓰는 S-N 곡선의 기울기 (FKM 지침의 5)와, 백만 번의 강도보다 작은 되풀이의 기울기 (Haibach의 2 × 5 − 1).
 const HARM_SLOPE = 5
-# √2⁵ Γ(1 + 5/2)와 Γ(1 + 5)
-const RAYLEIGH_FIFTH_MOMENT = 15 * sqrt(pi / 2)
-const EXPONENTIAL_FIFTH_MOMENT = 120.0
+const SMALL_CYCLE_HARM_SLOPE = 9
+
+# 크기가 레일리 분포일 때 (크기 / 1σ)^slope의 평균 √2^slope Γ(1 + slope/2). `slope`는 홀수다: slope!! √(π/2).
+rayleigh_moment(slope::Integer) = prod(1:2:slope) * sqrt(pi / 2)
 
 """
-    harmful_stress(moments) -> Float64
+    harmful_stress(moments; slope=$(HARM_SLOPE)) -> Float64
 
-피로에 나쁜 정도 (1초의 되풀이 수 × 크기⁵의 평균)^(1/5) (Pa·Hz^0.2). 자리끼리 견줄 때만 쓴다.
+피로에 나쁜 정도 (1초의 되풀이 수 × 크기^slope의 평균)^(1/slope) (Pa·Hz^(1/slope)). 자리끼리 견줄 때만 쓴다. `slope`는 홀수다.
 """
-function harmful_stress(moments::SpectralMoments)
+function harmful_stress(moments::SpectralMoments; slope::Integer=HARM_SLOPE)
     spread = cycle_spread(moments)
-    fifth = spread.d1 * spread.q^5 * EXPONENTIAL_FIFTH_MOMENT + (spread.d2 * spread.r^5 + spread.d3) * RAYLEIGH_FIFTH_MOMENT
-    return rms_of(moments) * (peak_rate(moments) * max(fifth, 0.0))^(1 / HARM_SLOPE)
+    mean_power = spread.d1 * spread.q^slope * factorial(slope) + (spread.d2 * spread.r^slope + spread.d3) * rayleigh_moment(slope)
+    return rms_of(moments) * (peak_rate(moments) * max(mean_power, 0.0))^(1 / slope)
 end
