@@ -133,6 +133,14 @@ solve_heater() {
     chtMultiRegionFoam > log.solver 2>&1
 }
 
+# prepare_polymer <새 폴더>: 점탄성 유체의 관로. 답은 칸 하나의 속도를 1초마다 적은 것이다.
+prepare_polymer() {
+    cp -r "$WORK/examples/$POLYMER" "$WORK/$1"
+    sed "s/END_TIME/25/" "$WORK/$1/system/controlDict.template" > "$WORK/$1/system/controlDict"
+    sed "s/LAMINAR_MODEL/Maxwell/" "$WORK/$1/constant/turbulenceProperties.template" > "$WORK/$1/constant/turbulenceProperties"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+}
+
 # solve <폴더> <풀이 프로그램>
 solve() {
     cd "$WORK/$1"
@@ -165,6 +173,7 @@ SHOCKS=compressible/rhoCentralFoam
 SLOSHING=multiphase/interFoam/laminar/sloshingTank2D
 CAPILLARY=multiphase/interFoam/laminar/capillaryRise
 MIXER=incompressible/pimpleFoam/laminar/mixerVesselAMI2D
+POLYMER=incompressible/pimpleFoam/laminar/planarPoiseuille
 HEATER=heatTransfer/chtMultiRegionFoam/multiRegionHeater
 POROUS=incompressible/pisoFoam/laminar/porousBlockage
 prepare $CAVITY/cavity cavity 1 0.5 0.5
@@ -229,6 +238,10 @@ MIXERS="mixer_vessel mixer_vessel_x2 mixer_vessel_x4"
 for name in $MIXERS; do (solve $name pimpleFoam) & done
 for job in $(jobs -p); do wait "$job"; done
 for name in $MIXERS; do julia --startup-file=no "$TOOLS/export_mixer.jl" "$WORK/$name" "$OUTPUT/$name.csv" "$OUTPUT/${name}_history.csv"; done
+
+prepare_polymer planar_poiseuille
+(solve planar_poiseuille pimpleFoam)
+julia --startup-file=no "$TOOLS/export_center_speed.jl" "$WORK/planar_poiseuille" "$OUTPUT/planar_poiseuille.csv"
 
 prepare_heater multi_region_heater "30 10 10"
 prepare_heater multi_region_heater_5mm "40 16 20"

@@ -186,6 +186,26 @@ function wave_shape(times, levels, places, period, guess)
     return (maximum.(curves) .- minimum.(curves), 2 * pi / (2 * pi / guess - slope))
 end
 
+"""
+    waters_king(time, distance; acceleration, half_width, solvent, polymer, relaxation) -> Float64
+
+두 판 사이의 Oldroyd-B 유체를 시각 0에 갑자기 밀었을 때의 속도 (m/s, Waters·King 1970). `distance`는 가운데에서 잰 거리 / 반너비.
+"""
+function waters_king(time, distance; acceleration, half_width, solvent, polymer, relaxation)
+    total = solvent + polymer
+    elasticity = relaxation * total / half_width^2
+    speed = 1.5 * (1 - distance^2)
+    for k in 1:200
+        a = (2k - 1) / 2 * pi * sqrt(elasticity)
+        b = (1 + solvent / total * a^2) / 2
+        c = sqrt(complex(b^2 - a^2))
+        rise, fall = exp((c - b) * time / relaxation), exp((-c - b) * time / relaxation)
+        amplitude = real((b - a^2) / c * (rise - fall) / 2 + (rise + fall) / 2)
+        speed += 48 * (-1)^k / ((2k - 1) * pi)^3 * cos((2k - 1) * pi * distance / 2) * amplitude
+    end
+    return acceleration * half_width^2 / (3 * total) * speed
+end
+
 function interpolate(times, values, t)
     n = clamp(searchsortedlast(times, t), 1, length(times) - 1)
     share = (t - times[n]) / (times[n + 1] - times[n])
