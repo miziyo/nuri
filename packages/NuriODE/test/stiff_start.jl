@@ -45,3 +45,50 @@ end
     jumping!(derivative, state, t) = (derivative[1] = t == 0 ? 1.0 : NaN; nothing)
     @test_throws ConvergenceError solve_ode(ODEProblem(jumping!, [0.0], (0.0, 1.0)), BDF())
 end
+
+@testset "시작 시험점에서 우변이 실패해도 간격을 줄여 시작한다" begin
+    # x' = λ (1 − x). 물리 범위 |x| ≤ 2 밖에서는 회로망의 대수 풀이처럼 우변이 실패한다.
+    rate = 1e12
+    function limited!(derivative, state, t)
+        if abs(state[1]) > 2
+            throw(ConvergenceError("state outside the physical range"))
+        end
+        derivative[1] = rate * (1 - state[1])
+        return nothing
+    end
+    # 범위 밖에서 오류 대신 유한하지 않은 값을 주는 우변
+    function overflowing!(derivative, state, t)
+        derivative[1] = abs(state[1]) > 2 ? NaN : rate * (1 - state[1])
+        return nothing
+    end
+    for method in (BDF, NDF, DormandPrince), rhs! in (limited!, overflowing!), start_s in (0.0, 1e-3)
+        problem = ODEProblem(rhs!, [0.0], (start_s, start_s + 2e-12))
+        solution = solve_ode(problem, method(; relative_tolerance=1e-8, absolute_tolerance=1e-10))
+        @test solution.x[1, end] ≈ -expm1(-rate * (solution.t[end] - start_s)) atol = 1e-6
+    end
+    # 어떤 간격에서도 실패하면 우변의 오류를 그대로 알린다.
+    failing!(derivative, state, t) = t == 0 ? (derivative[1] = 1.0; nothing) : throw(ConvergenceError("always fails"))
+    for method in (BDF, NDF, DormandPrince)
+        @test_throws ConvergenceError("always fails") solve_ode(ODEProblem(failing!, [0.0], (0.0, 1.0)), method())
+    end
+end
+
+@testset "걸음 안의 Newton에서 우변이 실패하면 걸음을 줄인다" begin
+    # 입력이 t = 0.5에서 갑자기 커진다. 큰 걸음의 예측값은 범위 |x| ≤ 2를 벗어날 수 있다.
+    failures = Ref(0)
+    function jump_input!(derivative, state, t)
+        if abs(state[1]) > 2
+            failures[] += 1
+            throw(ConvergenceError("state outside the physical range"))
+        end
+        input = t < 0.5 ? 0.0 : 1e3 * (1 - state[1]) + 1e3 * (1 - state[1]^3)
+        derivative[1] = input
+        return nothing
+    end
+    for method in (BDF, NDF)
+        failures[] = 0
+        solution = solve_ode(ODEProblem(jump_input!, [0.0], (0.0, 1.0)), method(; relative_tolerance=1e-6, absolute_tolerance=1e-8))
+        @test failures[] > 0
+        @test solution.x[1, end] ≈ 1 atol = 1e-5
+    end
+end
