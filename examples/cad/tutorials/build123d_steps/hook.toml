@@ -1,0 +1,34 @@
+# 튜토리얼: build123d 0.15 Tutorials, drawing_outlines. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/hook.toml
+
+[model]
+name = "hook"
+
+[parameters]
+width = "14 mm"
+reach = "10 mm"
+back = "50 mm"
+tip = "12 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "5 mm"
+lines = [
+  { id = "back", to = [0, "back"] },
+  { id = "top", to = ["width", "back"] },
+  { id = "front", to = ["width", 0] },
+  { id = "inside", to = ["width + 2 * reach", 0], through = ["width + reach", "-reach"] },
+  { id = "tip_inside", to = ["width + 2 * reach", "tip"] },
+  { id = "tip", to = ["2 * width + 2 * reach", "tip"] },
+  { id = "tip_outside", to = ["2 * width + 2 * reach", 0] },
+  { id = "outside", to = [0, 0], through = ["width + reach", "-width - reach"] },
+]
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [["width / 2", "back - width / 2"]]
+diameter = "5 mm"

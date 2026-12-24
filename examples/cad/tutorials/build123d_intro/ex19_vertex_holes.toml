@@ -1,0 +1,30 @@
+# 튜토리얼: build123d Introductory Examples 19. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex19_vertex_holes.toml
+
+[model]
+name = "ex19_vertex_holes"
+
+[parameters]
+length = "80 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "10 mm"
+lines = [
+  { id = "s1", to = ["length / 2 * cos(1 * 360 / 7)", "length / 2 * sin(1 * 360 / 7)"] },
+  { id = "s2", to = ["length / 2 * cos(2 * 360 / 7)", "length / 2 * sin(2 * 360 / 7)"] },
+  { id = "s3", to = ["length / 2 * cos(3 * 360 / 7)", "length / 2 * sin(3 * 360 / 7)"] },
+  { id = "s4", to = ["length / 2 * cos(4 * 360 / 7)", "length / 2 * sin(4 * 360 / 7)"] },
+  { id = "s5", to = ["length / 2 * cos(5 * 360 / 7)", "length / 2 * sin(5 * 360 / 7)"] },
+  { id = "s6", to = ["length / 2 * cos(6 * 360 / 7)", "length / 2 * sin(6 * 360 / 7)"] },
+  { id = "s7", to = ["length / 2 * cos(7 * 360 / 7)", "length / 2 * sin(7 * 360 / 7)"] },
+]
+
+[[feature]]
+id = "bite"
+type = "hole"
+face = "body.end"
+at = [["length / 2", 0], ["length / 2 * cos(4 * 360 / 7)", "length / 2 * sin(4 * 360 / 7)"]]
+diameter = "length / 4"

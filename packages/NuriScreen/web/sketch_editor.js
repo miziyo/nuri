@@ -741,12 +741,12 @@ export class SketchEditor {
     const near = this.tool === 'select' && this.hovering && !this.moving ? this.find(this.hovering) : null;
     const shown = [...table.edges, ...table.circles].filter(
       (entry) =>
-        [entry.from, entry.to, entry.center].every((name) => !name || seen.points[name]) &&
+        [entry.from, entry.to, entry.center, ...(entry.via ?? [])].every((name) => !name || seen.points[name]) &&
         (entry.from || entry.id in seen.radii),
     );
     for (const entry of shown) {
       const isLoose =
-        [entry.from, entry.to, entry.center].some((name) => loose.has(name)) ||
+        [entry.from, entry.to, entry.center, ...(entry.via ?? [])].some((name) => loose.has(name)) ||
         (!entry.from && this.answer.freedom > 0 && !table.rules.some((rule) => rule.of.includes(entry.id)));
       const kind = [
         'edge',

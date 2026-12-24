@@ -1,0 +1,72 @@
+# 튜토리얼: build123d Introductory Examples 11. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex11_pentagon_grid.toml
+
+[model]
+name = "ex11_pentagon_grid"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "bevel"
+type = "chamfer"
+around = ["body.end"]
+distance = "4 mm"
+
+[[feature]]
+id = "corners"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"]]
+radius = "5 mm"
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [[0, 0]]
+diameter = "width / 2"
+
+[[feature]]
+id = "lip"
+type = "fillet"
+between = [["bore.1.wall", "body.end"]]
+radius = "2 mm"
+
+[[feature]]
+id = "pentagon"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "both"
+distance = "2 * thickness"
+lines = [
+  { id = "s1", to = ["-length / 4 + 5 mm * cos(1 * 360 / 5)", "-width / 4 + 5 mm * sin(1 * 360 / 5)"] },
+  { id = "s2", to = ["-length / 4 + 5 mm * cos(2 * 360 / 5)", "-width / 4 + 5 mm * sin(2 * 360 / 5)"] },
+  { id = "s3", to = ["-length / 4 + 5 mm * cos(3 * 360 / 5)", "-width / 4 + 5 mm * sin(3 * 360 / 5)"] },
+  { id = "s4", to = ["-length / 4 + 5 mm * cos(4 * 360 / 5)", "-width / 4 + 5 mm * sin(4 * 360 / 5)"] },
+  { id = "s5", to = ["-length / 4 + 5 mm * cos(5 * 360 / 5)", "-width / 4 + 5 mm * sin(5 * 360 / 5)"] },
+]
+
+[[feature]]
+id = "row"
+type = "pattern"
+features = ["pentagon"]
+count = 2
+move = ["length / 2", 0, 0]
+
+[[feature]]
+id = "grid"
+type = "pattern"
+features = ["pentagon", "row"]
+count = 2
+move = [0, "width / 2", 0]

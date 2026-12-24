@@ -1,0 +1,46 @@
+# 튜토리얼: build123d Introductory Examples 29. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex29_bottle.toml
+
+[model]
+name = "ex29_bottle"
+
+[parameters]
+length = "60 mm"
+width = "18 mm"
+bulge = "9 mm"
+wall = "0.9 mm"
+height = "90 mm"
+neck = "6 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-wall"
+distance = "height + wall"
+lines = [
+  { id = "left", to = [0, "width / 2"] },
+  { id = "back", to = ["length", "width / 2"], through = ["length / 2", "width / 2 + bulge"] },
+  { id = "right", to = ["length", "-width / 2"] },
+  { id = "front", to = [0, "-width / 2"], through = ["length / 2", "-width / 2 - bulge"] },
+]
+
+[[feature]]
+id = "round"
+type = "fillet"
+around = ["body.start", "body.end", "body.side.left", "body.side.right"]
+radius = "width / 6"
+
+[[feature]]
+id = "neck"
+type = "extrude"
+face = "body.end"
+circle = { center = ["length / 2", 0], diameter = "2 * bulge" }
+distance = "neck"
+
+[[feature]]
+id = "hollow"
+type = "shell"
+open = ["neck.end"]
+thickness = "wall"
+corners = "round"

@@ -1,0 +1,198 @@
+# 튜토리얼: CadQuery Assembly tutorial. https://cadquery.readthedocs.io/en/stable/assy.html
+# 만들기: julia --project=. bin/nuri.jl assembly build examples/cad/tutorials/door/assembly.toml
+
+[assembly]
+name = "door"
+
+[[part]]
+id = "left"
+file = "examples/cad/tutorials/door/rail_long.toml"
+fixed = true
+
+[[part]]
+id = "right"
+file = "examples/cad/tutorials/door/rail_long.toml"
+at = ["220 mm", 0, 0]
+
+[[part]]
+id = "top"
+file = "examples/cad/tutorials/door/rail_short.toml"
+at = ["10 mm", 0, "410 mm"]
+turn = [0, 90, 0]
+
+[[part]]
+id = "bottom"
+file = "examples/cad/tutorials/door/rail_short.toml"
+at = ["10 mm", 0, "-10 mm"]
+turn = [0, 90, 0]
+
+[[part]]
+id = "con_tl"
+file = "examples/cad/tutorials/door/connector.toml"
+at = [0, 0, "410 mm"]
+turn = [180, 0, 0]
+
+[[part]]
+id = "con_tr"
+file = "examples/cad/tutorials/door/connector.toml"
+at = ["220 mm", 0, "410 mm"]
+turn = [0, 180, 0]
+
+[[part]]
+id = "con_bl"
+file = "examples/cad/tutorials/door/connector.toml"
+at = [0, 0, "-10 mm"]
+
+[[part]]
+id = "con_br"
+file = "examples/cad/tutorials/door/connector.toml"
+at = ["220 mm", 0, "-10 mm"]
+turn = [0, 0, 180]
+
+[[part]]
+id = "panel"
+file = "examples/cad/tutorials/door/panel.toml"
+at = ["110 mm", 0, "200 mm"]
+
+[[part]]
+id = "handle"
+file = "examples/cad/tutorials/door/handle.toml"
+at = ["40 mm", "-5 mm", "175 mm"]
+turn = [90, 0, -90]
+
+[[mate]]
+id = "bl_end"
+type = "contact"
+faces = ["left/body.start", "con_bl/body.end"]
+
+[[mate]]
+id = "bl_side"
+type = "flush"
+faces = ["left/body.side.left_outer_right", "con_bl/body.side.left"]
+
+[[mate]]
+id = "bl_back"
+type = "flush"
+faces = ["left/body.side.top_outer_right", "con_bl/body.side.top"]
+
+[[mate]]
+id = "tl_end"
+type = "contact"
+faces = ["left/body.end", "con_tl/body.end"]
+
+[[mate]]
+id = "tl_side"
+type = "flush"
+faces = ["left/body.side.left_outer_right", "con_tl/body.side.left"]
+
+[[mate]]
+id = "tl_back"
+type = "flush"
+faces = ["left/body.side.top_outer_right", "con_tl/body.side.bottom"]
+
+[[mate]]
+id = "top_end"
+type = "contact"
+faces = ["top/body.start", "con_tl/body.side.right"]
+
+[[mate]]
+id = "top_back"
+type = "flush"
+faces = ["top/body.side.top_outer_right", "con_tl/body.side.bottom"]
+
+[[mate]]
+id = "top_side"
+type = "flush"
+faces = ["top/body.side.left_outer_right", "con_tl/body.start"]
+
+[[mate]]
+id = "tr_end"
+type = "contact"
+faces = ["top/body.end", "con_tr/body.side.right"]
+
+[[mate]]
+id = "tr_back"
+type = "flush"
+faces = ["top/body.side.top_outer_right", "con_tr/body.side.top"]
+
+[[mate]]
+id = "tr_side"
+type = "flush"
+faces = ["top/body.side.left_outer_right", "con_tr/body.start"]
+
+[[mate]]
+id = "bottom_end"
+type = "contact"
+faces = ["bottom/body.start", "con_bl/body.side.right"]
+
+[[mate]]
+id = "bottom_back"
+type = "flush"
+faces = ["bottom/body.side.top_outer_right", "con_bl/body.side.top"]
+
+[[mate]]
+id = "bottom_side"
+type = "flush"
+faces = ["bottom/body.side.left_outer_right", "con_bl/body.end"]
+
+[[mate]]
+id = "br_end"
+type = "contact"
+faces = ["bottom/body.end", "con_br/body.side.right"]
+
+[[mate]]
+id = "br_back"
+type = "flush"
+faces = ["bottom/body.side.top_outer_right", "con_br/body.side.bottom"]
+
+[[mate]]
+id = "br_side"
+type = "flush"
+faces = ["bottom/body.side.left_outer_right", "con_br/body.end"]
+
+[[mate]]
+id = "right_end"
+type = "contact"
+faces = ["right/body.end", "con_tr/body.end"]
+
+[[mate]]
+id = "right_side"
+type = "flush"
+faces = ["right/body.side.right_outer_right", "con_tr/body.side.left"]
+
+[[mate]]
+id = "right_back"
+type = "flush"
+faces = ["right/body.side.top_outer_right", "con_tr/body.side.top"]
+
+[[mate]]
+id = "panel_slot"
+type = "contact"
+faces = ["left/body.side.right_floor", "panel/body.side.left"]
+
+[[mate]]
+id = "panel_high"
+type = "flush"
+faces = ["left/body.end", "panel/body.side.top"]
+distance = "6 mm"
+
+[[mate]]
+id = "panel_depth"
+type = "flush"
+faces = ["left/body.side.top_outer_right", "panel/body.end"]
+distance = "-8.5 mm"
+
+[[mate]]
+id = "handle_seat"
+type = "contact"
+faces = ["panel/body.start", "handle/body.side.foot_high"]
+
+[[mate]]
+id = "handle_high"
+type = "coaxial"
+faces = ["panel/screw.1.wall", "handle/screw_high.side.round"]
+
+[[mate]]
+id = "handle_low"
+type = "coaxial"
+faces = ["panel/screw.2.wall", "handle/screw_low.side.round"]

@@ -1,0 +1,74 @@
+# 튜토리얼: build123d 0.15 Tutorials, sketch_then_extrude. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/plate_with_rim.toml
+
+[model]
+name = "plate_with_rim"
+
+[parameters]
+length = "80 mm"
+width = "50 mm"
+thickness = "4 mm"
+corner = "8 mm"
+rim = "3 mm"
+rim_height = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "rim_height"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+
+[[feature]]
+id = "round"
+type = "fillet"
+between = [["body.side.left", "body.side.top"], ["body.side.top", "body.side.right"], ["body.side.right", "body.side.bottom"], ["body.side.bottom", "body.side.left"]]
+radius = "corner"
+
+[[feature]]
+id = "room"
+type = "extrude"
+operation = "cut"
+face = "body.end"
+distance = "rim_height - thickness"
+rectangle = { corner = ["-length / 2 + rim", "-width / 2 + rim"], size = ["length - 2 * rim", "width - 2 * rim"] }
+
+[[feature]]
+id = "room_round"
+type = "fillet"
+between = [["room.side.left", "room.side.top"], ["room.side.top", "room.side.right"], ["room.side.right", "room.side.bottom"], ["room.side.bottom", "room.side.left"]]
+radius = "corner - rim"
+
+[[feature]]
+id = "hexagon"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "thickness"
+lines = [
+  { id = "s1", to = ["7 mm * cos(1 * 360 / 6)", "7 mm * sin(1 * 360 / 6)"] },
+  { id = "s2", to = ["7 mm * cos(2 * 360 / 6)", "7 mm * sin(2 * 360 / 6)"] },
+  { id = "s3", to = ["7 mm * cos(3 * 360 / 6)", "7 mm * sin(3 * 360 / 6)"] },
+  { id = "s4", to = ["7 mm * cos(4 * 360 / 6)", "7 mm * sin(4 * 360 / 6)"] },
+  { id = "s5", to = ["7 mm * cos(5 * 360 / 6)", "7 mm * sin(5 * 360 / 6)"] },
+  { id = "s6", to = ["7 mm * cos(6 * 360 / 6)", "7 mm * sin(6 * 360 / 6)"] },
+]
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "thickness"
+lines = [
+  { id = "right", to = ["28 mm", "9 mm"] },
+  { id = "far", to = ["22 mm", "9 mm"], through = ["25 mm", "12 mm"] },
+  { id = "left", to = ["22 mm", "-9 mm"] },
+  { id = "near", to = ["28 mm", "-9 mm"], through = ["25 mm", "-12 mm"] },
+]
+
+[[feature]]
+id = "slot_left"
+type = "mirror"
+features = ["slot"]
+plane = "yz"

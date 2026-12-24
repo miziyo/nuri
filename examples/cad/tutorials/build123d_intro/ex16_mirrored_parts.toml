@@ -1,0 +1,63 @@
+# 튜토리얼: build123d Introductory Examples 16. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex16_mirrored_parts.toml
+
+[model]
+name = "ex16_mirrored_parts"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+r = "length / 10"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xz"
+direction = "negative"
+distance = "length"
+lines = [
+  { id = "bottom", to = ["length / 2 - r", "-width / 2"] },
+  { id = "low_right", to = ["length / 2", "-width / 2 + r"], through = ["length / 2 - r + r * cos(45)", "-width / 2 + r - r * sin(45)"] },
+  { id = "right", to = ["length / 2", 0] },
+  { id = "step", to = [0, 0] },
+  { id = "inside", to = [0, "width / 2"] },
+  { id = "top", to = ["-length / 2 + r", "width / 2"] },
+  { id = "top_left", to = ["-length / 2", "width / 2 - r"], through = ["-length / 2 + r - r * cos(45)", "width / 2 - r + r * sin(45)"] },
+  { id = "left", to = ["-length / 2", "-width / 2 + r"] },
+  { id = "low_left", to = ["-length / 2 + r", "-width / 2"], through = ["-length / 2 + r - r * cos(45)", "-width / 2 + r - r * sin(45)"] },
+]
+
+[[feature]]
+id = "bores"
+type = "hole"
+face = "body.start"
+at = [["-length / 4", 0], [0, 0], ["length / 4", 0]]
+diameter = "length / 6"
+
+[[feature]]
+id = "above"
+type = "mirror"
+features = ["body", "bores"]
+plane = "xy"
+offset = "width"
+
+[[feature]]
+id = "below"
+type = "mirror"
+features = ["body", "bores"]
+plane = "xy"
+offset = "-width"
+
+[[feature]]
+id = "right"
+type = "mirror"
+features = ["body", "bores"]
+plane = "yz"
+offset = "width"
+
+[[feature]]
+id = "left"
+type = "mirror"
+features = ["body", "bores"]
+plane = "yz"
+offset = "-width"

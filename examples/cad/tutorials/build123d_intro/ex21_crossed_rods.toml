@@ -1,0 +1,24 @@
+# 튜토리얼: build123d Introductory Examples 21. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex21_crossed_rods.toml
+
+[model]
+name = "ex21_crossed_rods"
+
+[parameters]
+width = "10 mm"
+length = "60 mm"
+
+[[feature]]
+id = "post"
+type = "extrude"
+plane = "xy"
+circle = { center = [0, 0], diameter = "width" }
+distance = "length"
+
+[[feature]]
+id = "arm"
+type = "extrude"
+plane = "yz"
+direction = "negative"
+circle = { center = [0, "length / 2"], diameter = "width" }
+distance = "length"

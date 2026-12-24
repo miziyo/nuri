@@ -1,0 +1,32 @@
+# 튜토리얼: CadQuery Examples, Making Lofts. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/loft.toml
+
+[model]
+name = "loft"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.25 mm / 2"
+distance = "0.25 mm"
+rectangle = { corner = ["-4 mm / 2", "-4 mm / 2"], size = ["4 mm", "4 mm"] }
+
+[[feature]]
+id = "foot"
+type = "sketch"
+plane = "xy"
+offset = "0.125 mm"
+circle = { center = [0, 0], diameter = "3 mm" }
+
+[[feature]]
+id = "tip"
+type = "sketch"
+plane = "xy"
+offset = "3.125 mm"
+rectangle = { corner = ["-0.375 mm", "-0.25 mm"], size = ["0.75 mm", "0.5 mm"] }
+
+[[feature]]
+id = "horn"
+type = "loft"
+profiles = ["foot", "tip"]

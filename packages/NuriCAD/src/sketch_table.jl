@@ -1,9 +1,10 @@
 # 스케치: 점, 변 (선과 원호), 원, 조건을 적은 표를 읽고 검사한다. 자리는 sketch_solver.jl이 정한다.
 
 """
-    SketchEdge(id, from, to, center, is_helper)
+    SketchEdge(id, from, to, center, is_helper, via=[])
 
 선이나 원호. `from`, `to`, `center`는 점의 이름이다. `center`가 비어 있으면 선이고, 있으면 `from`에서 `to`까지 시계 반대 방향으로 도는 원호다.
+`via`에 점이 있으면 `from`, `via`의 점들, `to`를 차례로 지나는 매끈한 곡선이다.
 `is_helper`이면 조건에만 쓰고 윤곽에는 넣지 않는다.
 """
 struct SketchEdge
@@ -12,9 +13,13 @@ struct SketchEdge
     to::String
     center::String
     is_helper::Bool
+    via::Vector{String}
 end
 
+SketchEdge(id, from, to, center, is_helper) = SketchEdge(id, from, to, center, is_helper, String[])
+
 is_arc(edge::SketchEdge) = !isempty(edge.center)
+is_curve(edge::SketchEdge) = !isempty(edge.via)
 
 struct SketchCircle
     id::String
@@ -116,7 +121,7 @@ function read_sketch(table, model::CadModel, where::AbstractString)
     if !isa(drawn, AbstractDict) || isempty(drawn)
         throw(ModelError("bad_value", "`points` needs a table of points"; where="$(where).points"))
     end
-    kinds = Dict{String, String}() # 이름마다 point, line, round
+    kinds = Dict{String, String}() # 이름마다 point, line, round, curve (조건을 걸 수 없는 매끈한 곡선)
     points = Pair{String, NTuple{2, Float64}}[]
     for name in sort!(collect(keys(drawn)))
         kinds[check_id(name, "$(where).points")] = "point"
@@ -146,14 +151,23 @@ function point_name(table, key, kinds, where)
 end
 
 function read_edge(entry, kinds, where)
-    table = required_table(entry, ("id", "from", "to", "center", "helper"), where)
+    table = required_table(entry, ("id", "from", "to", "center", "via", "helper"), where)
     from, to = point_name(table, "from", kinds, where), point_name(table, "to", kinds, where)
     center = haskey(table, "center") ? point_name(table, "center", kinds, where) : ""
-    if from == to || center in (from, to)
+    via = required_list(table, "via", where)
+    for name in via
+        if get(kinds, name, "") != "point"
+            throw(ModelError("no_point", "no point is named $(repr(name))"; where="$(where).via"))
+        end
+    end
+    if !isempty(via) && !isempty(center)
+        throw(ModelError("bad_value", "`via` does not work with `center`"; where="$(where).via"))
+    end
+    if from == to || center in (from, to) || !allunique([from; to; via])
         throw(ModelError("bad_value", "an edge needs different points"; where=where, hint="Use `circles` for a full circle."))
     end
-    id = new_id!(kinds, get(table, "id", nothing), isempty(center) ? "line" : "round", where)
-    return SketchEdge(id, from, to, center, helper_flag(table, where))
+    id = new_id!(kinds, get(table, "id", nothing), !isempty(via) ? "curve" : isempty(center) ? "line" : "round", where)
+    return SketchEdge(id, from, to, center, helper_flag(table, where), String.(via))
 end
 
 function read_circle(entry, kinds, model, where)
