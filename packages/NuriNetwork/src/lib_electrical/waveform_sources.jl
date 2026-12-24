@@ -227,8 +227,36 @@ SPICE DC Voltage Source다. v = V [V] (`ConstantWaveform`).
 SpiceDCVoltageSource(; voltage_V=0) = WaveformVoltageSource(ConstantWaveform(finite_electrical_parameter(voltage_V, :voltage_V)))
 
 """
-    SpiceDCCurrentSource(; current_A=0)
+    SpiceDCCurrentSource(; current_A=0, minimum_conductance=false, GMIN=1e-12)
 
-SPICE DC Current Source다. + 포트로 I [A]를 공급한다 (`ConstantWaveform`).
+SPICE DC Current Source다. + 포트로 I [A]를 공급한다 (`ConstantWaveform`). `minimum_conductance = true`면 전원에
+GMIN [S]을 병렬로 단 `SpiceDCCurrentSourceGMIN`을 돌려준다 (Simscape 기본은 켜짐, Nuri 기본은 예전처럼 꺼짐).
 """
-SpiceDCCurrentSource(; current_A=0) = WaveformCurrentSource(ConstantWaveform(finite_electrical_parameter(current_A, :current_A)))
+SpiceDCCurrentSource(; keywords...) = spice_dc_current_source(values(keywords); keywords...)
+
+# `SpiceDCCurrentSource`의 본체다. `given`은 사용자가 준 키워드 모음이다.
+function spice_dc_current_source(given::NamedTuple; current_A=0, minimum_conductance=false, GMIN=1e-12)
+    current = finite_electrical_parameter(current_A, :current_A)
+    if Bool(minimum_conductance)
+        return SpiceDCCurrentSourceGMIN(current, ee_nonnegative_parameter(GMIN, :GMIN), given)
+    end
+    return WaveformCurrentSource(ConstantWaveform(current))
+end
+
+"""
+    SpiceDCCurrentSourceGMIN
+
+GMIN을 병렬로 단 SPICE DC 전류원이다. 포트 (+, −), + 포트로 I − GMIN v [A]를 공급한다 (v = e₊ − e₋).
+`SpiceDCCurrentSource(; minimum_conductance=true)`로 만든다. 같은 회로의 `EnvironmentParameters`가 GMIN을 정한다.
+"""
+struct SpiceDCCurrentSourceGMIN <: Component
+    current_A::Float64
+    minimum_conductance_S::Float64
+    # 사용자가 준 키워드 (회로 환경을 받을 때 다시 만드는 데 쓴다).
+    keywords::NamedTuple
+end
+
+port_domains(::SpiceDCCurrentSourceGMIN) = (Electrical, Electrical)
+@inline function evaluate!(residual, jacobian, component::SpiceDCCurrentSourceGMIN, view, point, mode)
+    return evaluate_dissipator!(residual, jacobian, view, point, component.minimum_conductance_S, -component.current_A)
+end

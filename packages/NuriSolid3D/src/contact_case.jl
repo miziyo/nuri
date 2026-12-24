@@ -10,6 +10,7 @@
 - `stresses`: 부품마다 최대 von Mises 응력과, 요소를 1.5배 크게 했을 때의 값 (`PartStress`). 이론 응력이 무한대인 자리는 뺀다.
 - `decisions`: 설정 판단 기록.
 - `points`: 정한 점 (`[[point]]`)의 변위와 응력 (`PointValues`).
+- `sections`: 정한 단면 (`[[section]]`)에 걸리는 힘 (`SectionForces`).
 """
 struct ContactCaseResult
     solution::ContactSolution
@@ -18,6 +19,7 @@ struct ContactCaseResult
     stresses::Vector{PartStress}
     decisions::NuriCore.DecisionLog
     points::Vector{PointValues}
+    sections::Vector{SectionForces}
 end
 
 # 케이스의 부품 하나: 형상, 케이스 표 (재료, 격자, 고정, 하중), 요소 크기.
@@ -83,6 +85,7 @@ const BONDED_TENSION_SHARE = 0.1
 `displacement_tolerance` (최대 변위 변화의 한도, 기본 0.02).
 `[mesh]`: `element_size` (m 또는 `"auto"`), `max_dofs` (모든 부품의 자유도 합의 한도, 기본 $(DEFAULT_ASSEMBLY_DOFS), 마찰이나 볼트가 있으면 $(DEFAULT_FRICTION_DOFS)).
 `[[point]]` (`name`, `part`, `position`): 그 점의 변위와 응력 텐서를 낸다 (`point_values`).
+`[[section]]` (`name`, `part`, `position`, `normal`, `pieces`): 부품을 자른 단면에 걸리는 힘과 모멘트를 낸다 (`section_forces`).
 `[output]`의 `vtk`: 부품마다 파일 하나를 쓴다 (`이름_1.vtk`, `이름_2.vtk`, …).
 
 요소 크기 h와 $(SIZE_CHECK_RATIO)h에서 최대 변위를 비교한다. 요소 크기가 자동이면 변화가 한도보다 작아질 때까지 h를 줄인다.
@@ -125,7 +128,40 @@ function run_solid3d_contact_case(case::NuriCore.Case)
             write_solid_vtk(part_path(output["vtk"], number), part_solution)
         end
     end
-    return ContactCaseResult(solution, history, change, stresses, log, part_points(solution, get(params, "point", Any[])))
+    sections = part_sections!(log, solution, get(params, "section", Any[]), last(load_factors_of(analysis)))
+    return ContactCaseResult(solution, history, change, stresses, log, part_points(solution, get(params, "point", Any[])), sections)
+end
+
+# `[[section]]`마다 부품 `part`를 자른 단면에 걸리는 힘.
+function part_sections!(log, solution::ContactSolution, entries, load_factor)
+    names = [part.name for part in solution.parts]
+    sections = SectionForces[]
+    for (index, entry) in enumerate(entries)
+        name = get(entry, "name", "section $(index)")
+        part = part_number(required_entry(entry, "part", "section $(repr(name))"), names)
+        named = merge(entry, Dict{String, Any}("name" => name))
+        append!(sections, case_sections(solution.solutions[part], [named], load_factor, contact_point_loads(solution, part)))
+    end
+    record_sections!(log, sections)
+    return sections
+end
+
+# 다른 부품이 부품 `part`를 미는 힘. 접촉의 적분점마다 하나다.
+function contact_point_loads(solution::ContactSolution, part::Integer)
+    loads = PointLoad[]
+    for contact in solution.contacts, (patch, pressures_pa, shears_pa) in zip(contact.pair.patches, contact.pressures_pa, contact.shear_pa)
+        for point in eachindex(patch.points)
+            # A가 B를 미는 힘
+            push_n = scale3(add3(scale3(patch.normals[point], pressures_pa[point]), shears_pa[point]), patch.weights_m2[point])
+            if contact.pair.part_a == part
+                push!(loads, PointLoad(patch.position_a, patch.values_a[:, point], scale3(push_n, -1.0), patch.weights_m2[point], patch.normals[point]))
+            end
+            if contact.pair.part_b == part
+                push!(loads, PointLoad(patch.position_b, patch.values_b[:, point], push_n, patch.weights_m2[point], patch.normals[point]))
+            end
+        end
+    end
+    return loads
 end
 
 # `[[point]]`마다 그 점이 있는 부품 (`part`)의 값.
@@ -582,6 +618,7 @@ function solid3d_contact_summary(result::ContactCaseResult)
         end
         push!(lines, text)
     end
+    append!(lines, section_forces_text.(result.sections))
     push!(lines, "Decisions:", NuriCore.decision_report(result.decisions))
     return join(lines, "\n")
 end

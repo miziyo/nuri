@@ -117,6 +117,7 @@ function result_quantities(result::NuriSolid3D.StaticResult)
     if result.buckling !== nothing
         append!(found, buckling_quantities(result.buckling))
     end
+    append!(found, section_quantities(result.sections))
     mesh = solution.problem.mesh
     push!(found, quantity("element_count", length(mesh.active_elements), ""), quantity("node_count", mesh.node_count, ""))
     return found
@@ -310,6 +311,24 @@ function result_quantities(result::NuriSolid3D.ContactCaseResult)
         name = solution.parts[section.part].name
         push!(found, quantity("$(name)_bolt_force", result.history.bolt_forces_n[end][bolt], "N"),
               quantity("$(name)_bolt_shortening", result.history.shortenings_m[bolt], "m"))
+    end
+    append!(found, section_quantities(result.sections))
+    return found
+end
+
+# 단면마다의 힘과 모멘트. 단면을 당기면 `_normal_force`가 양수다.
+function section_quantities(sections)
+    found = JsonRecord[]
+    for section in sections
+        name, center = section.name, section.center_m
+        note = section.is_whole ? "" : "평면이 부품을 $(section.piece_count)조각으로 자름. 적은 점에 가장 가까운 조각의 값"
+        push!(found, quantity("$(name)_normal_force", section.normal_force_n, "N"; location=center, note=note),
+              quantity("$(name)_shear_force", section.shear_force_n, "N"; location=center),
+              quantity("$(name)_bending_moment", section.bending_n_m, "N m"; location=center, note="단면의 넓이 중심 둘레"),
+              quantity("$(name)_torsion", section.torsion_n_m, "N m"; location=center),
+              quantity("$(name)_force", section.force_n, "N"; note="법선 쪽의 재료가 반대쪽을 당기는 힘 (x, y, z)"),
+              quantity("$(name)_moment", section.moment_n_m, "N m"; note="단면의 넓이 중심 둘레 (x, y, z)"),
+              quantity("$(name)_area", section.area_m2, "m²"))
     end
     return found
 end

@@ -51,6 +51,8 @@ const TOLERANCES = [
     # 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다.
     "beam_over_cylinder" => (5e-3, false),
     "loaded_beam_frequency" => (6e-3, true),
+    # 전단력의 차이다. CalculiX가 표면의 응력에서 재므로 1.5% 크다. Nuri는 정확한 값과 0.1% 안이다.
+    "section_print" => (0.018, true),
     "rotor" => (4e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
@@ -81,6 +83,10 @@ function compare_tutorial(name::AbstractString; overrides=Dict{String, Any}())
     return compare_result(result, REFERENCES[name])
 end
 
+# 단면의 값. 함께 묶은 것은 그 가운데 가장 큰 값에 견준다.
+const SECTION_ROWS = [("area",) => (:area_m2,), ("normal_force", "shear_force") => (:normal_force_n, :shear_force_n),
+                      ("bending", "torsion") => (:bending_n_m, :torsion_n_m)]
+
 function compare_result(result, reference)
     rows = Tuple{String, Float64, Float64, Float64}[]
     # 도는 물체의 진동수는 임계 속도에서 0이 되므로, 도는 빠르기보다 작은 값은 도는 빠르기에 견준다.
@@ -102,6 +108,14 @@ function compare_result(result, reference)
         scale = maximum(abs(other[3]) for other in entries if kind(other[2]) == kind(key))
         value = point_component(point, key)
         push!(rows, ("$(point_name).$(key)", value, expected, abs(value - expected) / scale))
+    end
+    for (section_name, table) in get(reference, "sections", Dict{String, Any}())
+        section = only(filter(candidate -> candidate.name == section_name, result.sections))
+        for (keys, property_names) in SECTION_ROWS
+            scale = maximum(abs(table[key]) for key in keys)
+            append!(rows, [("$(section_name).$(key)", getproperty(section, property), table[key], abs(getproperty(section, property) - table[key]) / scale)
+                           for (key, property) in zip(keys, property_names)])
+        end
     end
     return rows
 end

@@ -105,6 +105,13 @@ solid_temperature_key() = table("temperature", [
 solid_point_key() = tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름 (부품이 여럿일 때)")],
                            "변위와 응력의 여섯 성분을 재는 점")
 
+solid_section_key() = tables("section", [
+    key("name", :string, "이름"), vector3("position", "m", "자르는 평면 위의 점"; required=true),
+    vector3("normal", "", "자르는 평면의 법선. 이쪽의 재료가 반대쪽을 당기는 힘을 낸다"; required=true),
+    key("pieces", :string, "평면이 부품을 여러 조각으로 자를 때: nearest는 점에 가장 가까운 조각, all은 모두"; default="nearest", choices=collect(NuriSolid3D.SECTION_PIECES)),
+    key("part", :string, "부품 이름 (부품이 여럿일 때)"),
+], "부품을 자른 단면에 걸리는 힘과 모멘트를 재는 평면")
+
 solid_goal_key() = table("goal", [
     choice("type", ["displacement", "stress_pnorm"], "관심 값의 종류"; default="displacement"),
     region_key("값을 재는 구역"; required=true),
@@ -168,7 +175,7 @@ function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
     static_keys = [
         geometry_key(), solid_material_key(; with_plasticity=true), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
-        solid_temperature_key(), solid_point_key(),
+        solid_temperature_key(), solid_point_key(), solid_section_key(),
         table("analysis", [
             nonlinear_keys();
             key("load_factors", :vector, "소성: 하중을 차례로 바꿀 배율. [1.0, 0.0]이면 하중을 준 뒤 없앤다 (남은 변형과 응력을 본다)"; default=[1.0]);
@@ -233,7 +240,7 @@ function register_solid_schemas!()
                            default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
-        solid_temperature_key(), solid_point_key(),
+        solid_temperature_key(), solid_point_key(), solid_section_key(),
         table("analysis", [on_off_key("geometric_nonlinearity", "큰 변형 해석. 접촉을 변형한 자리에서 다시 찾는다. 마찰이나 볼트가 있으면 쓸 수 없다. 자동: 작은 변형의 해로 판정한다");
                            contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,

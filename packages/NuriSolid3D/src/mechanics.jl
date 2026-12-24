@@ -2,6 +2,18 @@
 # 선형 해석은 같은 식에서 F = I, E = ε, 기하 강성 0으로 둔 특별한 경우다.
 
 """
+    AppliedLoads(surface, gravity_m_s2, rotation, penalty_factor)
+
+문제를 만들 때 준 하중: 표면력 `surface`, 중력, 회전, 고정의 벌칙 계수. 풀이는 더한 절점 힘을 쓰고, 이 값은 단면의 힘 (`section_forces`)이 하중의 자리를 볼 때 쓴다.
+"""
+struct AppliedLoads
+    surface::Vector{SurfaceLoad}
+    gravity_m_s2::Point3
+    rotation::Union{Nothing, Rotation}
+    penalty_factor::Float64
+end
+
+"""
     SolidProblem
 
 정적 해석 문제. 자유도 번호: 절점 n의 성분 i → 3(n − 1) + i.
@@ -16,6 +28,7 @@
 - `thermal_pressures`, `thermal_force`: 적분점마다의 열 압력 (`thermal_pressure`)과 그 등가 절점 힘.
 - `fictitious_weight`: 적분점 `rules`를 만들 때 쓴 형상 밖 가중치 α (질량에서 형상 밖 부분을 뺄 때 쓴다).
 - `yield_curve`: 소성 재료의 항복 응력 (`YieldCurve`). 탄성이면 `nothing`. 소성은 `solve_plastic`만 푼다.
+- `loads`: 준 하중 (`AppliedLoads`).
 """
 struct SolidProblem
     mesh::SolidMesh
@@ -33,11 +46,12 @@ struct SolidProblem
     thermal_pressures::Union{Nothing, Vector{Vector{Float64}}}
     thermal_force::Vector{Float64}
     yield_curve::Union{Nothing, YieldCurve}
+    loads::AppliedLoads
 end
 
 SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force, boundary_faces, hanging_map, supports, fictitious_weight) =
     SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force, boundary_faces, hanging_map, supports,
-                 fictitious_weight, nothing, nothing, zeros(length(external_force)), nothing)
+                 fictitious_weight, nothing, nothing, zeros(length(external_force)), nothing, AppliedLoads(SurfaceLoad[], (0.0, 0.0, 0.0), nothing, 0.0))
 
 # 점 x의 열 압력 (Pa).
 function thermal_pressure_at(problem::SolidProblem, x)::Float64
@@ -188,14 +202,15 @@ function SolidProblem(mesh::SolidMesh, material::LinearElastic;
     for load in loads
         push!(boundary_faces, load.face.selector)
     end
+    applied = AppliedLoads(loads, gravity, rotation, Float64(penalty_factor))
     if temperature_rise === nothing
         return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
-                            boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight), nothing, nothing, zeros(N), yield_curve)
+                            boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight), nothing, nothing, zeros(N), yield_curve, applied)
     end
     pressures = thermal_pressures(mesh, material, rules, temperature_rise)
     return SolidProblem(mesh, material, rules, element_dofs, penalty_stiffness, penalty_force, external_force,
                         boundary_faces, hanging_node_map(mesh), supports, Float64(fictitious_weight),
-                        temperature_rise, pressures, thermal_force(mesh.node_count, element_dofs, rules, pressures), yield_curve)
+                        temperature_rise, pressures, thermal_force(mesh.node_count, element_dofs, rules, pressures), yield_curve, applied)
 end
 
 # 법선 방향만 고정하는 벌칙 항. 굽은 면에서는 적분점마다 법선이 달라 세 성분이 서로 이어진다.
