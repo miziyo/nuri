@@ -19,7 +19,7 @@ const HALF_GATES = [[1, 0, 0, 1], [1, 0, 1, 0], [0, 1, 1, 0], [0, 1, 0, 1]]
 const FULL_TIMES = [0.0, 1e-3, 2e-3]
 const FULL_GATES = [[1, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 0]]
 const BLOCKED_GATES = [[1, 0, 0, 1], [0, 0, 0, 0]]
-const FULL_COMBOS = [[a, b, c, d] for a in 0:1 for b in 0:1 for c in 0:1 for d in 0:1 if !(a == 1 && b == 1) && !(c == 1 && d == 1)]
+const FULL_COMBOS = [[a, b, c, d] for a in 0:1 for b in 0:1 for c in 0:1 for d in 0:1 if a + b < 2 && c + d < 2]
 const BIG = (; capacitance_F=1.0, capacitor_esr_Ohm=0.5, initial_capacitor_voltage_V=500.0, on_resistance_Ohm=0.02,
     diode_on_resistance_Ohm=0.05)
 const PWM = (; fidelity=:pwm_equivalent)

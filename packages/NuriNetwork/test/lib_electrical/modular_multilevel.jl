@@ -54,5 +54,5 @@ end
     @test equivalent isa EEMMCArmEquivalent
     @test equivalent.full_bridge
     @test equivalent.initial_voltage_V == 2.0
-    @test equivalent.zero_blocks == false
+    @test !equivalent.zero_blocks
 end
