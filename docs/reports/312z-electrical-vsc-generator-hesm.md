@@ -18,6 +18,17 @@
 - `packages/NuriNetwork/test/lib_electrical/average_value_vsc_single_phase.jl`: 매개변수, 야코비안 = 차분, 전하 보존, 기록 2사례,
   케이스 파일 키.
 
+### 2. Simplified Generator
+
+- `packages/NuriNetwork/src/lib_electrical/simplified_generator.jl`: `SimplifiedGenerator`. 포트 (R, C, a, b, c, n), 입력 P_ref [pu].
+  크기가 일정한 내부 전압 e_k = √(2/3) V_LL cos(θ − (k − 1)2π/3), 상마다 직렬 RL (X/R 방식 또는 R, L 직접), 전력 측정 필터 T_m,
+  드룹 δ, 위상 dθ/dt = ω₀(1 + δ), 축 관성 J dω/dt = τ − T_e − Dω, T_e = P_f/(η(ω + 0.01)), p_m = τω/S.
+  상태 (i_a, i_b, i_c, P_f, δ, θ, ω). `instrumented=true`이면 e_k, ω, τ, T_e, P_f, p_m, δ, θ를 출력한다.
+- `case_registry_312z.jl`: `"simplified_generator"` 등록.
+- `benchmarks/lib_electrical/simplified_generator_fixtures.jl`, `bench_simplified_generator.jl`: 기록 4사례.
+- `packages/NuriNetwork/test/lib_electrical/simplified_generator.jl`: 매개변수 (X/R → R, L), 야코비안 = 차분, 상태 미분식,
+  기록 2사례, 케이스 파일 키.
+
 ## 테스트 결과
 
 ### 1. 단상 변환기
@@ -40,6 +51,28 @@
 단위 시험: `julia --project=. /tmp/one_312z.jl packages/NuriNetwork/test/lib_electrical/average_value_vsc_single_phase.jl`
 34개 통과.
 
+### 2. Simplified Generator
+
+`julia --project=. benchmarks/lib_electrical/bench_simplified_generator.jl` (BDF rtol 1e-8). 열 16개 (상전압, 상전류, 내부 전압,
+축 속도, 축 토크, T_e, P_f, p_m, δ, θ)를 모두 비교한다. 값은 열마다 (최대 차이)/(기록 최대 크기)이고 θ만 절대 차이 [rad]다.
+기록 t = 0 점과 스위치 시각 (0.1 s)의 점은 뺀다.
+
+| 사례 | 축 토크·p_m 밖의 최대 | 축 토크·p_m | 판정 한계 |
+|---|---|---|---|
+| gn_no_load | 1.1e-7 | 3.0e-5 | 1e-5 / 5e-5 |
+| gn_load | 7.6e-7 | 7.3e-6 | 1e-5 / 5e-5 |
+| gn_short | 1.9e-6 | 2.0e-6 | 1e-5 / 5e-5 |
+| gn_shaft | 2.0e-7 | 8.7e-9 (p_m) | 1e-5 / 5e-5 |
+
+- 기록은 가변 간격 (허용 오차 1e-7)이다. 판정 한계 1e-5는 그 위의 여유다.
+- 축을 이상 각속도 원천에 바로 달면 축 속도 상태가 입력에 묶인 종속 상태가 되어 Nuri 회로망이 풀지 못한다
+  ("dependent states driven by inputs are not supported"). 그래서 시험 회로에서 원천과 축을 아주 단단한 감쇠기
+  (1e8 N·m·s/rad)로 이었다. 이때 τ = T_e + J dω/dt이고, 남는 J dω/dt (시정수 J/B = 1e-8 s)가 무부하 사례 축 토크의 상대
+  3e-5다 (T_e 자체가 0.13 N·m로 작다). 이것은 시험 회로의 차이이므로 축 토크와 p_m만 5e-5로 판정한다. 감쇠기를 1e9로
+  올리면 이 차이는 줄지만 속도 상태의 절대 허용 오차가 B배로 토크에 들어가 무부하 사례가 2e-4로 나빠졌다.
+- θ 시작값: Simscape는 시작 풀이에서 θ를 정한다 (기록 t = 0의 θ가 gn_no_load −π/6, gn_load π/6, gn_shaft 0). 시작값 키워드
+  `initial_angle_rad`에 기록 t = 0 값을 준다.
+
 ## 명세와 다른 점
 
 - 단상 변환기 변조파 방식의 b 단자: Simscape는 a로 나간 전류가 b로 돌아오지 않는다 (b를 10 kOhm으로 접지하면 b가 300 kV까지
@@ -49,11 +82,16 @@
 - 단상 변환기에서 V_dc ≤ 0이면 평균 구간의 i_dc를 0으로 둔다 (0으로 나누기를 피한다). Simscape의 이 경우 동작은 재지 않았다.
 - 단상 변환기의 변조파는 자르지 않는다 (3상 블록은 ±1로 자른다). 단상의 자르기는 기록에 없어 확인하지 못했다.
 
+- Simplified Generator의 θ 시작값은 Simscape처럼 시작 풀이로 정하지 않고 키워드 (`initial_angle_rad`, 기본 0)로 준다.
+- Simplified Generator의 직렬 RL 방식 (`impedance=:series_rl`)은 측정하지 않은 방식이다 (측정 문서 8절). 식은 X/R 방식과
+  같은 R, L 자리에 값을 그대로 넣는 것으로 두었다.
+
 ## 겪은 문제
 
 | 문제 | 원인 | 해결 방법 | 상태 |
 |---|---|---|---|
 | av_single_step의 v_a가 0.04 s 한 점에서 358 V 다름 | Simscape 기록은 계단 시각에 뛴 뒤의 값을 적는다 | 값이 뛰는 시각의 점을 비교에서 뺀다 | 해결 |
+| 발전기 축을 각속도 원천에 달면 회로망이 오류로 멈춤 | 축 속도 상태가 입력에 묶인 종속 상태가 된다 (Nuri 회로망이 지원하지 않음) | 시험 회로에서 1e8 N·m·s/rad 감쇠기로 잇는다 | 우회 |
 
 ## 질문
 

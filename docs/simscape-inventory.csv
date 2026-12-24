@@ -382,7 +382,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Reluctance & Stepper","Unipolar Stepper Motor","ee_lib/Electromechanical/Reluctance & Stepper/Unipolar Stepper Motor","lib_electrical/bench_stepper_motors (310d S3)"
 "Simscape Electrical","Electromechanical","Reluctance & Stepper","Unipolar Stepper Motor Driver","ee_lib/Electromechanical/Reluctance & Stepper/Unipolar Stepper Motor Driver","lib_electrical/bench_stepper_drivers (312r su_*)"
 "Simscape Electrical","Electromechanical","","Rotating Air Gap","ee_lib/Electromechanical/Rotating Air Gap",""
-"Simscape Electrical","Electromechanical","","Simplified Generator","ee_lib/Electromechanical/Simplified Generator",""
+"Simscape Electrical","Electromechanical","","Simplified Generator","ee_lib/Electromechanical/Simplified Generator","lib_electrical/bench_simplified_generator (Simscape 312z 4사례 1.9e-6 이하, 축 토크 3.0e-5)"
 "Simscape Electrical","Electromechanical","Synchronous","FEM-Parameterized Synchronous Machine","ee_lib/Electromechanical/Synchronous/FEM-Parameterized Synchronous Machine",""
 "Simscape Electrical","Electromechanical","Synchronous","Simplified Synchronous Machine","ee_lib/Electromechanical/Synchronous/Simplified Synchronous Machine","lib_electrical/bench_simplified_synchronous_machine (312c C1~C2, Simscape)"
 "Simscape Electrical","Electromechanical","Synchronous","Simplified Synchronous Machine Measurement","ee_lib/Electromechanical/Synchronous/Simplified Synchronous Machine Measurement","lib_electrical/bench_machine_measurement (312k, Simscape)"
