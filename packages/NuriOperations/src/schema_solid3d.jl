@@ -20,6 +20,10 @@ solid_material_key(; density_required=false, required=true) = table("material", 
     number("density", "kg/m³", density_required ? "밀도" : "밀도 (중력이나 진동에 필요)"; required=required && density_required, positive=true),
     key("name", :string, "재질의 이름. 풀이에는 쓰지 않는다"),
     number("yield_strength", "Pa", "항복 강도. 풀이에는 쓰지 않고 결과를 판정할 때 쓴다"; positive=true),
+    number("tensile_strength", "Pa", "인장 강도. 풀이에는 쓰지 않고 피로를 판정할 때 쓴다"; positive=true),
+    choice("fatigue_group", ["steel", "stainless_steel", "aluminium"], "피로 강도를 구하는 재질 묶음: 압연한 강, 스테인리스강, 알루미늄. `tensile_strength`와 함께 쓴다"),
+    number("surface_roughness", "m", "표면 거칠기 Rz. 거칠수록 피로 강도가 작다. 기본값은 압연한 그대로의 표면"; default=200e-6, positive=true),
+    number("fatigue_strength", "Pa", "시험한 피로 강도 (평균 응력이 0일 때 견디는 응력의 크기). 적으면 인장 강도와 표면 거칠기 대신 쓴다"; positive=true),
 ], "재료"; required=required)
 
 solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true)) = table("mesh", [
@@ -152,7 +156,8 @@ function register_solid_schemas!()
             number("response_tolerance", "", "요소를 줄였을 때 응답이 바뀌어도 되는 비율"; default=0.02, positive=true);
             load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
         ], "해석 방법"; required=true),
-        table("criteria", [number("safety_factor", "", "항복 강도가 흔들릴 때의 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
+        table("criteria", [number("safety_factor", "", "항복 강도와 피로 강도가 흔들릴 때의 최대 응력의 몇 배여야 하는지"; default=1.5, positive=true),
+                           number("shaking_time", "s", "흔드는 시간. 비워 두면 끝없이 흔들어도 견뎌야 한다"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("base", [vector3("acceleration", "m/s²", "바닥을 흔드는 가속도의 크기"; required=true)], "바닥 흔들기"),
         tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름")],
                "응답을 재는 점"),

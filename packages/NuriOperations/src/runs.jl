@@ -46,7 +46,8 @@ end
 """
 function solved_content(project::Project, params::AbstractDict)
     solved = deepcopy(params)
-    for (group, name) in (("case", "name"), ("material", "name"), ("material", "yield_strength"), ("fluid", "name"))
+    for (group, name) in (("case", "name"), ("material", "name"), ("material", "yield_strength"), ("material", "tensile_strength"), ("material", "fatigue_group"),
+                          ("material", "surface_roughness"), ("material", "fatigue_strength"), ("fluid", "name"))
         if get(solved, group, nothing) isa AbstractDict
             delete!(solved[group], name)
         end
