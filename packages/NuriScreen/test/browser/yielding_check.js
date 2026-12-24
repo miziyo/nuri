@@ -104,7 +104,7 @@ async function main() {
       await written((data) => data.load?.[0].pressure === -150e6);
       await conditions.getByLabel('하중을 주는 차례').selectOption('raised');
       await written((data) => JSON.stringify(data.analysis?.load_factors) === '[1.5]');
-      await conditions.getByLabel('항복한 뒤의 재질').scrollIntoViewIfNeeded();
+      await page.evaluate(() => document.querySelector('[aria-label="항복한 뒤의 재질"]').scrollIntoView()); // 패널을 다시 그리는 때와 겹쳐도 된다.
       await picture('yielding-conditions');
     });
     await step('풀면 영구 변형률로 판정하고 3D에 그린다', async () => {
