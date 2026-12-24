@@ -52,7 +52,7 @@ automatic_damping_ratio() =
 하중의 값은 흔들리는 크기다. 모든 하중은 같은 박자로 흔들린다.
 
 `[[load]]`나 `[body]`에 `steady = true`를 적으면 흔들리지 않는 일정한 하중이다. `[[fixed]]`의 `displacement`도 일정하다.
-일정한 하중을 먼저 정적으로 풀고, 그 상태에서 흔든다. 답의 변위와 응력은 흔들리는 몫만이다.
+일정한 하중을 먼저 정적으로 풀고, 그 상태에서 흔든다. 답의 변위와 응력은 흔들리는 몫만이다. 두 하중의 응력을 합친 값은 `stress_check.combined`에 있다.
 
 `[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉은 볼트를 조이고 일정한 하중을 준 상태에서 밀고 있는 자리만 잇는다. 흔들림이 이음을 떼거나 미끄러뜨릴 만큼 크면 경고한다.
@@ -307,6 +307,11 @@ function solid3d_harmonic_summary(result::HarmonicCaseResult)
         steady_pa, steady_stress_point = largest_von_mises(response.loaded_state)
         push!(lines, "Steady state (위의 변위와 응력에 넣지 않은 일정한 몫): max displacement $(number(steady_m)) m at $(point_text_m(steady_point)) m, " *
                      "max von Mises stress $(number(steady_pa)) Pa at $(point_text_m(steady_stress_point)) m")
+    end
+    if result.stress_check !== nothing && result.stress_check.combined !== nothing
+        highest = result.stress_check.combined.highest
+        push!(lines, "Max von Mises stress of steady and shaking loads together: $(number(highest.stress.total_pa)) Pa at $(point_text_m(highest.point)) m, " *
+                     "$(number(highest.frequency_hz)) Hz")
     end
     for point in result.points
         displacements = [vector_amplitude(value...) for value in point.displacements_m]
