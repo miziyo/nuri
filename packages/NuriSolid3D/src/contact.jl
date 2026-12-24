@@ -176,10 +176,14 @@ end
 # 자른 면은 평면 조각이라 굽은 표면에서 조금 벗어난다. 진짜 표면의 점과 그 바깥 법선을 돌려준다.
 function point_on_surface(shape, flat, outward, h, step_m)
     depth_m = gap_along(shape, flat, scale3(outward, -1.0), h, step_m)
-    x = depth_m === nothing ? flat : sub3(flat, scale3(outward, depth_m))
+    # 요소보다 작은 둥글기에서는 자른 면이 표면을 크게 벗어나고 방향도 다르다. 그대로 두면 없는 겹침이 생기므로 가장 가까운 표면으로 옮긴다.
+    x = depth_m === nothing ? sub3(flat, scale3(surface_normal(shape, flat, step_m), signed_distance(shape, flat))) : sub3(flat, scale3(outward, depth_m))
     plane = exact_surface_plane(shape, x, outward)
-    if plane !== nothing && dot3(plane[2], outward) > SAME_FACE_COSINE
-        return add3(x, scale3(outward, dot3(sub3(plane[1], x), plane[2]) / dot3(outward, plane[2]))), plane[2]
+    if plane !== nothing
+        cosine = dot3(outward, plane[2])
+        # 자른 면과 방향이 비슷하면 그 법선을 따라, 아니면 곡면의 법선을 따라 옮긴다.
+        along = cosine > SAME_FACE_COSINE ? scale3(outward, 1 / cosine) : plane[2]
+        return add3(x, scale3(along, dot3(sub3(plane[1], x), plane[2]))), plane[2]
     end
     smooth_normal = surface_normal(shape, x, step_m)
     # 모서리 바로 옆에서는 두 면의 법선이 섞이므로 자른 면의 법선을 그대로 쓴다.
