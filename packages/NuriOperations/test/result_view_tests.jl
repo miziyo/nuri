@@ -469,10 +469,7 @@ end
             @test isempty(far["values"]) && occursin("표면에서", far["message"])
             # 꼭짓점에서는 화면에 그린 값과 같다.
             at = argmax(stresses .* (stresses .<= field["fields"][1]["limit"]))
-            # 오목한 모서리의 꼭짓점은 두 면에 하나씩 있고, 응력이 면마다 다르다. 그 가운데 하나를 읽는다.
-            shown = [stress for (point, stress) in zip(points, stresses) if maximum(abs, point .- points[at]) < 1e-7]
-            probed = only(probe(points[at] .+ field["origin_m"]))["values"][1]["value"]
-            @test any(stress -> isapprox(probed, stress; rtol=1e-3), shown)
+            @test only(probe(points[at] .+ field["origin_m"]))["values"][1]["value"] ≈ stresses[at] rtol = 1e-3
             @test failure_code(project, "result_probe", Dict("run_id" => run_id, "points" => Any[Dict{String, Any}("point_m" => [1.0, 2.0])])) == "invalid_input"
         end
         @testset "면이 만나는 모서리가 벌어지지 않는다" begin
