@@ -476,6 +476,50 @@ end
 # 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.
 farthest_turn(displacement) = cis(-angle(sum(value -> value^2, displacement)) / 2)
 
+# 불규칙한 진동의 응답에서 3D에 그릴 값: 이름, 한 자리의 (변위, RandomStress, 여섯 응력, 1σ 변위)에서 읽는 함수.
+const RANDOM_FIELDS = [("peak_von_mises", sample -> NuriSolid3D.peak_stress(sample[2])), ("rms_von_mises", sample -> NuriSolid3D.rms_stress(sample[2])),
+                       ("rms_displacement", sample -> sample[4])]
+
+# 표면의 움직임은 가장 크게 흔들리는 모양이다. 실제로는 여러 모양이 섞여 불규칙하게 움직인다.
+function write_result_view(folder, case, result::NuriSolid3D.RandomCaseResult, object)
+    catalog = numbered_faces(case)
+    if catalog === nothing
+        return nothing
+    end
+    response, check = result.response, result.stress_check
+    sampler, none = NuriSolid3D.random_sampler(response), (0.0, 0.0, 0.0)
+    limits = (NuriSolid3D.peak_stress(check.peak.stress), NuriSolid3D.rms_stress(check.highest.stress), result.displacement_rms_m)
+    function sampling(value_of)
+        return function (point, normal)
+            found = NuriSolid3D.sample_random_stress(response, sampler, point, normal)
+            return found === nothing ? nothing : (found[1], value_of(found))
+        end
+    end
+    smallest_m = NuriSolid3D.smallest_element_size(NuriSolid3D.solved_problem(response).mesh) / 2
+    field = surface_field(catalog, sampling(RANDOM_FIELDS[1][2]); limit=limits[1], smallest_m=smallest_m)
+    named_arrays = Pair{String, Any}[] # Any가 아니면 삼각형의 번호까지 Float32로 바뀐다.
+    for ((name, value_of), limit) in zip(RANDOM_FIELDS[2:end], limits[2:end])
+        sample_again!(field, sampling(value_of))
+        refine_steep!(field, sampling(value_of); limit=limit, smallest_m=smallest_m, starts_at_zero=true)
+    end
+    for (name, value_of) in RANDOM_FIELDS
+        sample_again!(field, sampling(value_of))
+        push!(named_arrays, name => Float32.(field.values))
+    end
+    move_with_nearest!(field)
+    inner = inner_samples(NuriSolid3D.solved_problem(response).mesh.shape, function (point)
+        found = NuriSolid3D.sample_random_stress(response, sampler, point, none)
+        return found === nothing ? nothing : Tuple(value_of(found) for (_, value_of) in RANDOM_FIELDS)
+    end, length(RANDOM_FIELDS))
+    push!(named_arrays, "wall_distance" => vec(inner.distance_m))
+    append!(named_arrays, ["$(name)_inside" => inner_part(inner, position) for (position, (name, _)) in enumerate(RANDOM_FIELDS)])
+    append!(named_arrays, filter!(entry -> entry.first != "von_mises", field_arrays(field, "von_mises")))
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name * ending, "unit" => name == "rms_displacement" ? "m" : "Pa", "lowest" => 0.0, "limit" => limit, "is_swinging" => isempty(ending))
+                          for ending in ("", "_inside") for ((name, _), limit) in zip(RANDOM_FIELDS, limits)];
+                         volume=volume_record(inner, case_shape(case)))
+end
+
 # 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 시간에 따라 변하면 남긴 시각마다 잰다. 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
 function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
     simulation = result.simulation
@@ -555,7 +599,7 @@ function result_field(project::Project, input)
     description = joinpath(folder, "view", "surface.json")
     if !isfile(description)
         throw(OperationError("no_result", "이 실행에는 화면에 그릴 표면의 값이 없습니다"; where="run_id",
-                             hint="끝난 구조 해석 (solid3d_static), 접촉 해석 (solid3d_contact), 고유 진동 (solid3d_modal), 흔들리는 하중의 응답 (solid3d_harmonic), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
+                             hint="끝난 구조 해석 (solid3d_static), 접촉 해석 (solid3d_contact), 고유 진동 (solid3d_modal), 흔들리는 하중의 응답 (solid3d_harmonic), 불규칙한 진동 (solid3d_random), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
     end
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),

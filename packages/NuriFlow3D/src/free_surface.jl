@@ -226,6 +226,7 @@ function FreeSurfaceSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries
         wall_contact_slopes(boundaries, contact_angle_deg))
     simulation.pressure_reference = highest_gas_cell(simulation)
     simulation.viscous_rate = viscous_rate(simulation)
+    follow_inflow_surface!(simulation)
     apply_velocity_bc!(u, grid, boundaries, 0.0)
     close_body_faces!(simulation)
     extrapolate_open_faces!(simulation)
@@ -280,6 +281,9 @@ function check_fluids(fluids::FluidPair)
     return nothing
 end
 
+# 중력이 좌표축 하나의 음의 방향인가
+points_down(gravity) = count(!=(0), gravity) == 1 && minimum(gravity) < 0
+
 # 자유 수면에서 쓸 수 있는 경계 조건인지 본다. 들어오는 유체의 액체 비율을 모르는 조건은 오류를 낸다.
 function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
     conditions = (boundaries.lower..., boundaries.upper...)
@@ -295,6 +299,9 @@ function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
         if condition isa LiquidInflowBC && condition.speed < 0
             throw(ArgumentError("liquid inflow speed must not be negative, got $(condition.speed)"))
         end
+        if condition isa LiquidInflowBC && condition.follow_surface && !points_down(gravity)
+            throw(ArgumentError("an inflow that follows the surface needs gravity along a negative axis direction, got $(gravity)"))
+        end
         if condition isa SlipBC || condition isa LiquidInflowBC || condition isa OpenBC || condition isa WaveBC || condition isa AbsorbingBC
             continue
         end
@@ -304,6 +311,11 @@ function check_free_surface_boundaries(boundaries::DomainBoundaries, gravity)
         throw(ArgumentError("free surface flow supports only wall, slip, liquid inflow, open, wave and absorbing boundaries"))
     end
     vertical = argmax(abs.(gravity))
+    for condition in (boundaries.lower[vertical], boundaries.upper[vertical])
+        if condition isa LiquidInflowBC && condition.follow_surface
+            throw(ArgumentError("an inflow that follows the surface must be on a side face"))
+        end
+    end
     for (condition, axis, side) in relaxation_zones(boundaries)
         if count(!=(0), gravity) != 1 || axis == vertical
             throw(ArgumentError("wave and absorbing boundaries need gravity along one axis and must be on a side face"))
@@ -492,6 +504,7 @@ function step!(simulation::FreeSurfaceSimulation; dt::Real=stable_time_step(simu
     transport!(simulation, Float64(dt), next_time)
     move_floating_body!(simulation, Float64(dt))
     relax_waves!(simulation, Float64(dt), next_time)
+    follow_inflow_surface!(simulation)
     # 수송 뒤 속도가 앞선 시간은 lead − Δt다. 다시 Δt/2 앞서게 만든다. 간격이 일정하면 kick = Δt이다.
     kick = max(dt / 2, dt + dt / 2 - simulation.velocity_lead)
     apply_forces_and_project!(simulation, kick, next_time)
@@ -759,6 +772,28 @@ function restore_open_velocity!(simulation::FreeSurfaceSimulation)
                 simulation.u[cell, d] /= share
             end
         end
+    end
+    return simulation
+end
+
+# 수면을 따라가는 유입 창의 위쪽 끝을 경계 옆 칸의 평균 물 깊이에 맞춘다. 유량은 그대로 둔다. 물이 얕아도 창은 한 칸보다 낮아지지 않는다.
+function follow_inflow_surface!(simulation::FreeSurfaceSimulation)
+    grid = simulation.grid
+    vertical = argmax(abs.(simulation.gravity))
+    for axis in 1:3, side in (:lower, :upper)
+        condition = side == :lower ? simulation.boundaries.lower[axis] : simulation.boundaries.upper[axis]
+        follows = condition isa LiquidInflowBC && condition.follow_surface
+        if !follows
+            continue
+        end
+        layer = side == :lower ? 2 : grid.dims[axis] + 1
+        cells = boundary_face_cells(grid, axis, layer)
+        depth = grid.h * grid.dims[vertical] * sum(cell -> simulation.fraction[cell], cells) / length(cells)
+        bottom = condition.window_lower[vertical]
+        old_depth = condition.window_upper[vertical] - bottom
+        new_depth = clamp(depth, grid.h, grid.h * grid.dims[vertical])
+        condition.speed *= old_depth / new_depth
+        condition.window_upper = Base.setindex(condition.window_upper, bottom + new_depth, vertical)
     end
     return simulation
 end

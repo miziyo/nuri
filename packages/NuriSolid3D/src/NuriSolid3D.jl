@@ -31,6 +31,9 @@ export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
 export ShakingStress, StressPair, CombinedStress, equivalent_amplitude
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
+export SpectralMoments, CycleSpread, cycle_spread, cycle_density, mean_over_cycles, peak_rate, harmful_stress
+export AccelerationSpectrum, density_at, rms_acceleration, RandomResponse, solve_random, random_response, rms_displacements, RandomStress
+export RandomStressCheck, RandomPlace, RandomCaseResult, run_solid3d_random_case, solid3d_random_summary
 export SolidAssembly, with_loads, with_load_stress, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export MovingContact, moving_contact, solve_moving_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
@@ -95,6 +98,10 @@ include("combined_stress.jl")
 include("vibration_stress.jl")
 include("assembly_vibration_stress.jl")
 include("harmonic_case.jl")
+include("random_cycles.jl")
+include("random_vibration.jl")
+include("random_stress_check.jl")
+include("random_case.jl")
 include("precompile_workload.jl")
 
 end

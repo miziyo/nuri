@@ -74,13 +74,7 @@ function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio:
         throw(ArgumentError("harmonic analysis needs supports that stop all rigid body motion ($(modal.rigid_mode_count) rigid modes found)"))
     end
 
-    to_free(vector) = free_map === nothing ? vector : transpose(free_map) * vector
-    acceleration = point3(base_acceleration_m_s2)
-    force = to_free(external_force(problem))
-    if any(!=(0), acceleration)
-        motion = [acceleration[mod1(dof, 3)] for dof in eachindex(force)]
-        force = force .- assemble_mass(problem) * motion
-    end
+    force = shaking_force(problem, point3(base_acceleration_m_s2), free_map)
     if all(iszero, force)
         throw(ArgumentError("harmonic analysis needs a load or a base acceleration"))
     end
@@ -94,6 +88,16 @@ function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio:
     result = HarmonicResult(modal, loaded_state, damping_ratio, static_displacement, modal_loads_n, frequencies_hz, Float64[])
     append!(result.displacement_amplitudes_m, nodal_amplitudes(result))
     return result
+end
+
+# 하중과, 바닥 가속도 a가 만드는 힘 −M r a의 합 (걸린 절점을 뺀 자유도).
+function shaking_force(problem::SolidSystem, acceleration::Point3, free_map=free_dof_map(problem))
+    force = free_map === nothing ? external_force(problem) : transpose(free_map) * external_force(problem)
+    if any(!=(0), acceleration)
+        motion = [acceleration[mod1(dof, 3)] for dof in eachindex(force)]
+        force = force .- assemble_mass(problem) * motion
+    end
+    return force
 end
 
 # 가장 높은 진동수가 `top_hz`를 넘을 때까지 모드 수를 늘린다.
