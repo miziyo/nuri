@@ -75,12 +75,7 @@ function external_flow_keys()
 end
 
 function internal_flow_keys()
-    signal = table("time_profile", [
-        choice("type", ["sine", "table"], "시간에 따른 모양"; required=true),
-        number("frequency_hz", "Hz", "진동수"; positive=true), number("amplitude", "", "흔들리는 폭 (평균에 곱하는 값)"), number("mean", "", "평균에 곱하는 값"; default=1.0),
-        key("times", :vector, "시각 목록"; unit="s"), key("factors", :vector, "시각마다 곱하는 값"), key("repeat", :bool, "표를 되풀이한다"; default=false),
-    ], "포트 값의 시간 변화"; selector="type", variants=["sine" => variant("frequency_hz", "amplitude"; optional=["mean"]),
-                                                "table" => variant("times", "factors"; optional=["repeat"])])
+    signal = time_profile_key("포트 값의 시간 변화")
     return [
         fluid_key(; with_heat=true),
         geometry_key(; text="유체가 채우는 공간. 면을 번호로 고르므로 STEP이나 STL이 필요하다"),
@@ -99,7 +94,7 @@ function internal_flow_keys()
             key("name", :string, "이름"), faces_key(; required=true), choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
             number("temperature", "K", "벽의 온도"), number("flux", "W/m²", "유체로 들어가는 열유속"), number("h", "W/(m² K)", "바깥쪽 열전달 계수"),
             number("ambient", "K", "바깥 온도"),
-        ], "벽의 열 조건. 적지 않은 벽은 단열이다"; selector="kind", variants=HEAT_VARIANTS),
+        ], "벽의 열 조건. 적지 않은 벽은 단열이다"; selector="kind", variants=heat_variants(; transient=false)),
         table("grid", [
             choice("type", ["auto", "uniform", "octree"], "격자의 종류"; default="auto"),
             number("cell_size", "m", "칸의 크기 (octree에서는 가장 가는 칸)"; auto=true, default="auto", positive=true),

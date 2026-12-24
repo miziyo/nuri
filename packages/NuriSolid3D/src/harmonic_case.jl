@@ -20,6 +20,8 @@ end
 - `peak_displacement_m`, `peak_point`, `peak_frequency_hz`: 가장 큰 변위, 자리, 진동수.
 - `peak_stress_pa`, `stress_point`, `stress_frequency_hz`: 가장 큰 von Mises 응력, 자리, 진동수.
 - `response_change`: 요소를 $(SIZE_CHECK_RATIO)배 크게 했을 때 진동수와 가장 큰 변위가 바뀐 비율 가운데 큰 값.
+- `stress_check`: 최대 응력을 얼마나 믿을 수 있는지 (`VibrationStressCheck`). 부품이 여럿이면 `nothing`.
+- `has_steady_load`: 일정한 하중이 있는지. 그 응력을 강성에 넣지 않아도 (`load_stress = "off"`) 참이다. `peak_stress_pa`에는 일정한 하중의 응력이 없다.
 - `decisions`: 설정 판단 기록.
 """
 struct HarmonicCaseResult
@@ -33,10 +35,15 @@ struct HarmonicCaseResult
     stress_point::Point3
     stress_frequency_hz::Float64
     response_change::Float64
+    stress_check::Union{Nothing, VibrationStressCheck}
+    has_steady_load::Bool
     decisions::NuriCore.DecisionLog
 end
 
 const DEFAULT_DAMPING_RATIO = 0.02
+
+automatic_damping_ratio() =
+    (DEFAULT_DAMPING_RATIO, "주의: 가정한 값. 용접하거나 볼트로 조인 강철 구조는 보통 0.01~0.05임. 공진의 크기는 감쇠비에 반비례하므로 잰 값이 있으면 적어야 함")
 
 """
     run_solid3d_harmonic_case(case) -> HarmonicCaseResult
@@ -77,9 +84,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     tolerance = Float64(get(analysis, "response_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
     base_acceleration = point3(get(get(params, "base", Dict{String, Any}()), "acceleration", [0.0, 0.0, 0.0]))
-    damping_ratio = NuriCore.decide_setting!(log, analysis, "damping_ratio"; name="analysis.damping_ratio") do
-        DEFAULT_DAMPING_RATIO, "주의: 가정한 값. 용접하거나 볼트로 조인 강철 구조는 보통 0.01~0.05임. 공진의 크기는 감쇠비에 반비례하므로 잰 값이 있으면 적어야 함"
-    end
+    damping_ratio = NuriCore.decide_setting!(automatic_damping_ratio, log, analysis, "damping_ratio"; name="analysis.damping_ratio")
     response_of(system; loaded_state=nothing) = solve_harmonic(system, analysis["frequency_range"]; damping_ratio=damping_ratio,
                                                                base_acceleration_m_s2=base_acceleration, loaded_state=loaded_state)
     uses_load_stress = wants_steady_stress!(log, params, analysis)
@@ -113,7 +118,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         return response_of(problem; loaded_state=state), step_log
     end
 
-    response, step_log, change = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
+    response, step_log, change, coarse = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
                                                        sizes_m, adjustable, tolerance, max_dofs)
     append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
     record_harmonic_decisions!(log, response, change, tolerance, any(adjustable))
@@ -127,7 +132,14 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
     peak_m, peak_point = largest_physical_displacement(response.modal.problem, vibration_at(response, peak_hz))
     stress_pa, stress_point, stress_hz = largest_vibration_stress(response)
-    result = HarmonicCaseResult(response, points, base_acceleration, peak_m, peak_point, peak_hz, stress_pa, stress_point, stress_hz, change, log)
+    stress_check = is_assembly_case(params) ? nothing : check_vibration_stress(coarse, response)
+    if stress_check !== nothing
+        for spot in stress_check.exclusion.spots
+            push!(log, NuriCore.SettingDecision("result.excluded_stress", spot.stress_pa, :auto, excluded_stress_reason(stress_check.exclusion, spot)))
+        end
+    end
+    result = HarmonicCaseResult(response, points, base_acceleration, peak_m, peak_point, peak_hz, stress_pa, stress_point, stress_hz, change, stress_check,
+                                has_steady_load(params), log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "csv")
         write_response_csv(output["csv"], result)
@@ -139,6 +151,14 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
 end
 
 is_steady_load(entry) = get(entry, "steady", false)::Bool
+
+# 부품을 당기거나 누르고 있는 일정한 하중 (면의 하중, 무게, 밀어 둔 고정)이 케이스에 있는지.
+function has_steady_load(params)
+    has_value(entry, name) = any(!=(0), get(entry, name, [0.0, 0.0, 0.0]))
+    body = get(params, "body", Dict{String, Any}())
+    return any(is_steady_load, get(params, "load", Any[])) || (is_steady_load(body) && has_value(body, "gravity")) ||
+           any(entry -> has_value(entry, "displacement"), get(params, "fixed", Any[]))
+end
 
 # 하중을 두 번 (흔드는 것과 일정한 것) 읽을 때 겹치는 기록은 한 번만 남긴다.
 function add_new_decisions!(log, other)
@@ -157,19 +177,17 @@ function wants_steady_stress!(log::NuriCore.DecisionLog, params::AbstractDict, a
         push!(log, NuriCore.SettingDecision("body.gravity", "shaking", :auto,
             "주의: 중력의 값을 흔들리는 크기로 봄. 구조의 무게처럼 일정한 힘이면 [body]에 steady = true를 적어야 함"))
     end
-    has_steady_load = any(is_steady_load, get(params, "load", Any[])) || (has_gravity && is_steady_load(body)) ||
-                      any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), get(params, "fixed", Any[]))
     if is_assembly_case(params)
         if get(analysis, "load_stress", "auto") == "on"
             throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; steady loads only decide which contacts are pressed"))
-        elseif has_steady_load
+        elseif has_steady_load(params)
             push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto,
                 "조립품에서는 일정한 하중이 만든 응력의 효과를 강성에 넣지 않음. 일정한 하중은 밀고 있는 자리를 정하는 데만 씀"))
         end
         return false
     end
     choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
-        has_steady_load ? ("on", "일정한 하중이 만든 응력이 진동수와 응답을 바꾸므로 (당기면 단단해지고 누르면 물러짐) 하중을 받은 상태에서 흔듦") :
+        has_steady_load(params) ? ("on", "일정한 하중이 만든 응력이 진동수와 응답을 바꾸므로 (당기면 단단해지고 누르면 물러짐) 하중을 받은 상태에서 흔듦") :
         ("off", "일정한 하중이 없음")
     end
     return choice == "on"

@@ -1,12 +1,12 @@
 // 면에 거는 조건의 카드와 칸. 구조의 고정과 하중, 열전도의 열 조건이 함께 쓴다. 값은 모두 케이스 파일에 적는다.
 
-import { make } from './dom.js';
+import { exact, make } from './dom.js';
+export { exact };
 import { facesOf, facesText } from './conditions.js';
 
 export const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 export const group = (title, ...children) => make('div', { className: 'group' }, make('h3', {}, title), ...children);
 export const weak = (text) => make('p', { className: 'weak' }, text);
-export const exact = (value) => Number(value.toPrecision(12)); // 단위를 바꿀 때 생기는 끝자리를 지운다.
 
 // 숫자 칸. 케이스의 값은 화면의 값 × scale + offset이다. 비우면 save(null)을 부른다.
 export function numberInput(label, value, { scale = 1, offset = 0, ...settings }, save) {
@@ -23,10 +23,13 @@ export function conditionCards(app) {
   // case_edit에 줄 면의 목록: 이름이나 번호.
   const chosenValue = () => app.caseFaces(app.selected[0].shape).map((text) => JSON.parse(text));
 
+  // 자기 형상 파일이 있는 부품 ([[part]]의 geometry)은 면 번호가 따로다. 그래서 부품의 이름도 적는다.
+  const ownPart = (shape) => { const name = app.shape.shapes[shape].name?.match(/^part (.+)$/)?.[1]; return name ? { part: name } : {}; };
+
   // 고른 면에 조건을 더하고 고르기를 지운다. 그사이에 다른 면을 골랐으면 그대로 둔다.
   async function append(kind, value) {
     const chosen = app.selected;
-    const isDone = await file.edit({ append: kind, value: { faces: chosenValue(), ...value } });
+    const isDone = await file.edit({ append: kind, value: { ...ownPart(chosen[0].shape), faces: chosenValue(), ...value } });
     if (isDone && app.selected === chosen) app.select([]);
     return isDone;
   }

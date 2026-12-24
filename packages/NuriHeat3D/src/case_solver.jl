@@ -123,7 +123,7 @@ function initial_heat_octree(shape::Shape, settings::Heat3DMeshSettings)
 end
 
 """
-    boundary_condition_from_table(entry; faces=nothing) -> ThermalBoundaryCondition
+    boundary_condition_from_table(entry; faces=nothing, label="boundary") -> ThermalBoundaryCondition
 
 `[[boundary]]` 표 하나. `kind`:
 - `"temperature"`: `temperature` (K).
@@ -135,19 +135,39 @@ end
 - `faces`: STEP·STL 면의 번호나 이름 목록 (예 `[1, 4]`). 번호는 `nuri.jl faces <파일>`로 본다.
   인수 `faces`는 면 목록 (`FaceCatalog`)을 돌려주는 함수다.
 
+시간에 따라 변하는 값은 `time_profile` 표로 준다 (비정상 해석, `NuriCore.signal_from_table`). `label`은 오류 글에 쓰는 자리의 이름이다.
+- 온도와 대류: `temperature`나 `ambient` 대신 적는다. 표의 `values` (K)가 그 온도다.
+- 열유속: `flux`에 표의 `factors`를 곱한다.
+
 경계 점은 적힌 순서대로 처음 맞는 조건을 쓴다. 어느 조건에도 맞지 않는 경계는 단열이다.
 """
-function boundary_condition_from_table(entry::AbstractDict; faces=nothing)
+function boundary_condition_from_table(entry::AbstractDict; faces=nothing, label::AbstractString="boundary")
     selector = boundary_selector_from_table(entry, faces)
     kind = get(entry, "kind", nothing)
     if kind == "temperature"
-        return TemperatureBC(selector, Float64(required_entry(entry, "temperature")))
+        return TemperatureBC(selector, timed_temperature(entry, "temperature", label))
     elseif kind == "heat_flux"
-        return HeatFluxBC(selector, Float64(required_entry(entry, "flux")))
+        return HeatFluxBC(selector, timed_heat(entry, "flux", label))
     elseif kind == "convection"
-        return ConvectionBC(selector, Float64(required_entry(entry, "h")), Float64(required_entry(entry, "ambient")))
+        return ConvectionBC(selector, Float64(required_entry(entry, "h")), timed_temperature(entry, "ambient", label))
     end
     throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection"))
+end
+
+# 온도 `entry[key]` (K). `time_profile`이 있으면 그 값이 온도다.
+function timed_temperature(entry::AbstractDict, key::AbstractString, label::AbstractString)
+    if !haskey(entry, "time_profile")
+        return Float64(required_entry(entry, key))
+    elseif haskey(entry, key)
+        throw(ArgumentError("$(label): write either $(key) or time_profile, not both"))
+    end
+    return TimedValue(1.0, NuriCore.signal_from_table(entry["time_profile"], label; values_key="values", jumps=true))
+end
+
+# 열 `entry[key]`. `time_profile`이 있으면 그 계수를 곱한다.
+function timed_heat(entry::AbstractDict, key::AbstractString, label::AbstractString; default=nothing)
+    value = Float64(default === nothing ? required_entry(entry, key) : get(entry, key, default))
+    return haskey(entry, "time_profile") ? TimedValue(value, NuriCore.signal_from_table(entry["time_profile"], label; jumps=true)) : value
 end
 
 function boundary_selector_from_table(entry::AbstractDict, faces)
@@ -175,7 +195,7 @@ end
 """
     heat3d_problem_from_case(params; transient=false, log=DecisionLog()) -> (problem, protected, goal)
 
-`[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, 선택),
+`[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, `time_profile`, 선택),
 `[[boundary]]`, `[[protect]]`, `[goal]` (`region` 기본 도형 표, `name`, 선택), `[time]` (`initial_temperature`)를 읽는다.
 """
 function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
@@ -190,13 +210,13 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
                                 Float64(required_entry(material, "specific_heat"))
         initial_temperature = Float64(get(required_entry(params, "time"), "initial_temperature", 0.0))
     end
-    source = Float64(get(get(params, "source", Dict{String, Any}()), "volumetric", 0.0))
+    source = timed_heat(get(params, "source", Dict{String, Any}()), "volumetric", "source"; default=0.0)
     # 면 목록은 `faces`를 쓰는 경계 조건이 있을 때 한 번만 만든다.
     catalog = nothing
     faces = () -> catalog === nothing ? (catalog = boundary_faces(shape)) : catalog
     conditions = ThermalBoundaryCondition[]
     for (index, entry) in enumerate(get(params, "boundary", Any[]))
-        condition = boundary_condition_from_table(entry; faces=faces)
+        condition = boundary_condition_from_table(entry; faces=faces, label="boundary $(index)")
         push!(conditions, condition)
         if haskey(entry, "faces")
             push!(log, NuriCore.SettingDecision("boundary.$(index).faces", entry["faces"], :user,
@@ -206,6 +226,9 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     problem = HeatProblem3D(shape; conductivity_W_mK=conductivity, source_W_m3=source,
                             boundary_conditions=conditions, density_heat_capacity_J_m3K=density_heat_capacity,
                             initial_temperature_K=initial_temperature)
+    if !transient && isfinite(shortest_change(problem))
+        throw(ArgumentError("time_profile needs heat3d_transient; a steady case has no time"))
+    end
     protected = ProtectedRegion[]
     for entry in get(params, "protect", Any[])
         name = get(entry, "name", "protect $(length(protected) + 1)")
@@ -260,7 +283,7 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
         else
             tolerance = Float64(get(defeaturing, "tolerance", 0.01))
             mesh = shape -> initial_heat_octree(shape, settings)
-            plan = plan_defeaturing_by_impact!(log, problem, goal, scan; mesh=mesh, tolerance=tolerance, mode=mode)
+            plan = plan_defeaturing_by_impact!(log, with_farthest_values(problem), goal, scan; mesh=mesh, tolerance=tolerance, mode=mode)
             if plan.applied
                 problem = with_shape(problem, accelerate_shape(plan.shape))
             end

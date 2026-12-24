@@ -27,37 +27,39 @@ end
 grouped(values, count) = [ntuple(index -> values[start + index], count) for start in 0:count:(length(values) - count)]
 
 """
-    surface_field(catalog, sample; limit=Inf, smallest_m=0.0, starts_at_zero=true, refinements=8) -> SurfaceField
+    surface_field(catalog, sample; limit=Inf, smallest_m=0.0, starts_at_zero=true, refinements=8, part_count=1) -> SurfaceField
 
 면 목록 `catalog`의 표면을 나누며 `sample(point, normal)`로 `(변위, 값)`을 잰다. 잴 수 없으면 `nothing`이다. 먼저 고르게 나누고, 값이 급히 바뀌는 자리를 더 나눈다.
 `limit`보다 큰 값은 같은 값으로 본다 (이론 응력이 무한대인 자리만 끝없이 나누지 않게). `smallest_m`보다 짧은 변은 값 때문에 나누지 않는다.
 색 막대는 0에서 시작한다. `starts_at_zero=false`면 가장 작은 값에서 시작한다. `refinements`는 값 때문에 나누는 횟수의 한도다.
+부품이 여럿이면 `part_count`에 부품의 수를 적는다. 부품마다의 삼각형과 꼭짓점의 한도를 그만큼 줄인다.
 """
-function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=Inf, smallest_m::Real=0.0, starts_at_zero::Bool=true, refinements::Integer=8)
+function surface_field(catalog::NuriGeometry.FaceCatalog, sample; limit::Real=Inf, smallest_m::Real=0.0, starts_at_zero::Bool=true, refinements::Integer=8, part_count::Integer=1)
     mesh = surface_mesh(catalog)
     normals = [unit_vector(value[1:3]) for value in grouped(Float64.(mesh.normals), 4)]
     field = SurfaceField(mesh.origin_m, [point .+ mesh.origin_m for point in grouped(Float64.(mesh.positions), 3)], normals, copy(mesh.vertex_face),
                          grouped(mesh.triangles, 3), grouped(mesh.edges, 2), NTuple{3, Float64}[], Float64[])
     area_m2 = sum(face -> face.area_m2, catalog.faces)
-    even_m = sqrt(4 / sqrt(3) * area_m2 / EVEN_FIELD_TRIANGLES)
+    even_m = sqrt(4 / sqrt(3) * area_m2 * part_count / EVEN_FIELD_TRIANGLES)
+    largest_count = LARGEST_FIELD_VERTICES / part_count
     edge_length(first, second) = sqrt(sum(abs2, field.points[first] .- field.points[second]))
-    while length(field.points) < LARGEST_FIELD_VERTICES && split_edges!((first, second) -> edge_length(first, second) > even_m, field)
+    while length(field.points) < largest_count && split_edges!((first, second) -> edge_length(first, second) > even_m, field)
     end
     sample_new_points!(field, sample)
-    refine_steep!(field, sample; limit=limit, smallest_m=smallest_m, starts_at_zero=starts_at_zero, refinements=refinements)
+    refine_steep!(field, sample; limit=limit, smallest_m=smallest_m, starts_at_zero=starts_at_zero, refinements=refinements, largest_count=largest_count)
     move_with_nearest!(field)
     return field
 end
 
 # 이웃한 두 점의 값이 많이 다른 변을 나눈다.
-function refine_steep!(field::SurfaceField, sample; limit::Real=Inf, smallest_m::Real, starts_at_zero::Bool, refinements::Integer=8)
+function refine_steep!(field::SurfaceField, sample; limit::Real=Inf, smallest_m::Real, starts_at_zero::Bool, refinements::Integer=8, largest_count::Real=LARGEST_FIELD_VERTICES)
     edge_length(first, second) = sqrt(sum(abs2, field.points[first] .- field.points[second]))
     for turn in 1:refinements
         lowest, highest = value_range(field)
         span = min(highest, limit) - (starts_at_zero ? 0.0 : lowest)
         seen(vertex) = min(field.values[vertex], limit)
         is_steep(first, second) = edge_length(first, second) > smallest_m && abs(seen(first) - seen(second)) > FIELD_STEP * span
-        if length(field.points) > LARGEST_FIELD_VERTICES || !split_edges!(is_steep, field)
+        if length(field.points) > largest_count || !split_edges!(is_steep, field)
             break
         end
         sample_new_points!(field, sample)
@@ -197,6 +199,49 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
                          volume=volume_record(inner, shape))
 end
 
+# 접촉 해석: 부품마다 표면의 응력과 변위와 접촉 압력을 재고 이어 붙인다. 맞닿은 두 면은 같은 자리에 있으므로 부품을 섞어서 재면 안 된다.
+function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, object)
+    solution = result.solution
+    catalogs = [try_boundary_faces(part.problem.mesh.shape) for part in solution.parts]
+    if any(isnothing, catalogs)
+        return nothing
+    end
+    amount(name) = only(entry["value"] for entry in object["quantities"] if entry["name"] == name)
+    limit_pa = amount("max_von_mises")
+    fields, pressures_pa = SurfaceField[], Float64[]
+    for (number, (part, part_solution, catalog)) in enumerate(zip(solution.parts, solution.solutions, catalogs))
+        sampler = NuriSolid3D.SurfaceSampler(part_solution)
+        field = surface_field(catalog, (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal); limit=limit_pa,
+                              smallest_m=NuriSolid3D.smallest_element_size(part.problem.mesh) / 2, part_count=length(catalogs))
+        push!(fields, field)
+        pressure_sampler = NuriSolid3D.ContactPressureSampler(solution, number)
+        append!(pressures_pa, [shown_pressure(NuriSolid3D.contact_pressure_at(pressure_sampler, point, normal)) for (point, normal) in zip(field.points, field.normals)])
+    end
+    field = joined_fields(fields, length.(getfield.(catalogs, :faces)))
+    named_arrays = push!(field_arrays(field, "von_mises"), "contact_pressure" => Float32.(pressures_pa))
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => "von_mises", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
+                          record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => amount("max_displacement")),
+                          record("name" => "contact_pressure", "unit" => "Pa", "lowest" => 0.0, "limit" => max(maximum(pressures_pa), 0.0))])
+end
+
+# 당겨지는 자리 (붙임)의 압력은 0으로, 다른 부품과 이어지지 않은 자리는 값이 없는 것으로 그린다.
+shown_pressure(value) = value === nothing ? NO_VALUE : max(value, 0.0)
+
+try_boundary_faces(shape) = NuriSolid3D.try_boundary_faces(shape)
+
+# 부품마다의 표면을 하나로 잇는다. 면 번호는 앞 부품들의 면의 수만큼 민다 (조립품 전체의 면 번호와 같다).
+function joined_fields(fields::Vector{SurfaceField}, face_counts)
+    join(name) = reduce(vcat, [getfield(field, name) for field in fields])
+    first_vertex = UInt32.(cumsum([0; length.(getfield.(fields, :points))[1:(end - 1)]]))
+    first_face = UInt32.(cumsum([0; face_counts[1:(end - 1)]]))
+    moved(name) = reduce(vcat, [[corners .+ shift for corners in getfield(field, name)] for (field, shift) in zip(fields, first_vertex)])
+    faces = reduce(vcat, [field.vertex_face .+ shift for (field, shift) in zip(fields, first_face)])
+    points = join(:points)
+    lower, upper = [ntuple(axis -> bound(point -> point[axis], points), 3) for bound in (minimum, maximum)]
+    return SurfaceField((lower .+ upper) ./ 2, points, join(:normals), faces, moved(:triangles), moved(:edges), join(:displacements_m), join(:values))
+end
+
 # 비정상 해석의 안쪽 표본에 담을 수의 한도. 시각이 많으면 표본의 간격을 키운다.
 const LARGEST_INNER_VALUES = 3_000_000
 
@@ -279,6 +324,53 @@ function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, ob
                          [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
 end
 
+# 흔들리는 하중의 응답: 변위는 변위가 가장 큰 진동수에서, 응력은 응력이 가장 큰 진동수에서 쓴다 (`frequency_Hz`).
+# 변위는 가장 큰 자리가 가장 멀리 간 순간의 값이고, 응력은 한 주기의 최대다. `von_mises_motion`은 응력의 진동수에서 가장 멀리 간 순간의 변위다.
+function write_result_view(folder, case, result::NuriSolid3D.HarmonicCaseResult, object)
+    catalog = result.stress_check === nothing ? nothing : numbered_faces(case)
+    if catalog === nothing
+        return nothing
+    end
+    response = result.response
+    sampler = NuriSolid3D.vibration_sampler(response)
+    limit_pa, _, stress_hz = judged_vibration_stress(result)
+    motion_hz = result.peak_frequency_hz
+    # 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 가장 멀리 간 순간의 변위로 바꾼다.
+    function sample_at(frequency_hz)
+        u = NuriSolid3D.vibration_at(response, frequency_hz)
+        _, place = NuriSolid3D.largest_physical_displacement(response.modal.problem, u)
+        turn = farthest_turn(NuriSolid3D.vibration_at(response, frequency_hz, place))
+        return function (point, normal)
+            found = NuriSolid3D.sample_vibration(response, sampler, u, point, normal)
+            return found === nothing ? nothing : (real.(found[1] .* turn), found[2])
+        end
+    end
+    sample_stress, sample_motion = sample_at(stress_hz), sample_at(motion_hz)
+    field = surface_field(catalog, sample_stress; limit=limit_pa, smallest_m=NuriSolid3D.smallest_element_size(response.modal.problem.mesh) / 2)
+    named_arrays = field_arrays(field, "von_mises")
+    if motion_hz != stress_hz
+        push!(named_arrays, "von_mises_motion" => pop!(named_arrays).second)
+        sample_again!(field, sample_motion)
+        move_with_nearest!(field)
+        push!(named_arrays, "displacement" => Float32[part for value in field.displacements_m for part in value])
+    end
+    shape = case_shape(case)
+    none = (0.0, 0.0, 0.0)
+    inner = inner_samples(shape, function (point)
+        stress, motion = sample_stress(point, none), sample_motion(point, none)
+        return stress === nothing || motion === nothing ? nothing : (stress[2], motion[1]...)
+    end, 4)
+    append!(named_arrays, ["wall_distance" => vec(inner.distance_m), "von_mises_inside" => inner_part(inner, 1), "displacement_inside" => inner_part(inner, 2:4)])
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
+                          for (name, unit, limit, frequency_hz) in (("von_mises", "Pa", limit_pa, stress_hz), ("displacement", "m", result.peak_displacement_m, motion_hz),
+                                                                    ("von_mises_inside", "Pa", limit_pa, stress_hz), ("displacement_inside", "m", result.peak_displacement_m, motion_hz))];
+                         volume=volume_record(inner, shape))
+end
+
+# 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.
+farthest_turn(displacement) = cis(-angle(sum(value -> value^2, displacement)) / 2)
+
 # 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
 function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
     simulation = result.simulation
@@ -349,7 +441,7 @@ function result_field(project::Project, input)
     description = joinpath(folder, "view", "surface.json")
     if !isfile(description)
         throw(OperationError("no_result", "이 실행에는 화면에 그릴 표면의 값이 없습니다"; where="run_id",
-                             hint="끝난 구조 해석 (solid3d_static), 고유 진동 (solid3d_modal), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
+                             hint="끝난 구조 해석 (solid3d_static), 접촉 해석 (solid3d_contact), 고유 진동 (solid3d_modal), 흔들리는 하중의 응답 (solid3d_harmonic), 열전도 (heat3d_steady, heat3d_transient), 내부 유동 (flow3d)에만 있습니다. 숫자는 result_read로 보십시오."))
     end
     stored = read_record_file(description)
     return record("run_id" => input["run_id"], "data_file" => shown_path(project, joinpath(folder, "view", "surface.bin")),
