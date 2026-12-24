@@ -13,6 +13,10 @@ SOLID_TYPES = {
     17: ("C3D20", [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 9, 16, 18, 19, 17, 10, 12, 14, 15]),
     18: ("C3D15", [0, 1, 2, 3, 4, 5, 6, 9, 7, 12, 14, 13, 8, 10, 11]),
 }
+# 요소 면 번호 순서로, 면마다의 꼭짓점 (CalculiX 절점 순서)
+TETRAHEDRON_FACES = ((0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3))
+HEXAHEDRON_FACES = ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 4, 5), (1, 2, 5, 6), (2, 3, 6, 7), (3, 0, 7, 4))
+FACE_CORNERS = {"C3D10": TETRAHEDRON_FACES, "C3D20": HEXAHEDRON_FACES, "C3D20R": HEXAHEDRON_FACES}
 COMPONENTS = ("ux", "uy", "uz", "xx", "yy", "zz", "xy", "yz", "zx")
 
 
@@ -44,6 +48,8 @@ class CcxModel:
         self.conductivities = {}
         # 항복 곡선. 있으면 소성 재료다 (`solve_plastic`).
         self.plastic_curve = []
+        # 재료 뒤에 쓸 줄 (접촉)
+        self.definitions = ""
         self.force = np.zeros_like(self.position)
 
     # 절점 고르기: where는 자리 (m, N×3)를 받아 참 거짓을 돌려주는 함수
@@ -149,6 +155,7 @@ class CcxModel:
                 if self.conductivities:
                     deck.write(f"*CONDUCTIVITY\n{self.conductivities[volume]}\n")
                 deck.write(f"*SOLID SECTION, ELSET=PART{index}, MATERIAL=M{index}\n")
+            deck.write(self.definitions)
             groups = 0
             for entry in self.fixes:
                 if entry[0] == "transform":
@@ -192,6 +199,28 @@ class CcxModel:
         text += "".join("%d, 11, 11, %.12e\n" % entry for entry in rises.items())
         self.run(path, text + "*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
         return read_frd(path + ".frd", len(self.position))
+
+    # 두 물체의 접촉을 큰 변형으로 푼다. slave와 master는 gmsh 면 번호의 목록, slope는 겹침 1 m마다의 압력 (Pa/m)이다.
+    def solve_moving_contact(self, path, slave, master, slope, step=0.05):
+        # 완전 적분 육면체는 얇은 보의 굽힘에서 뻣뻣하다.
+        self.solids = [("C3D20R" if name == "C3D20" else name, volume, nodes) for name, volume, nodes in self.solids]
+        self.definitions = "".join(self.element_surface(name, surfaces) for name, surfaces in (("SLAVE", slave), ("MASTER", master)))
+        self.definitions += "*CONTACT PAIR, INTERACTION=TOUCH, TYPE=SURFACE TO SURFACE\nSLAVE, MASTER\n"
+        self.definitions += f"*SURFACE INTERACTION, NAME=TOUCH\n*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR\n{slope}\n"
+        self.run(path, f"*STEP, NLGEOM, INC=1000\n*STATIC\n{step}, 1., 1e-6, {step}\n" + self.loads() + "*NODE FILE, FREQUENCY=1000\nU\n*EL FILE, FREQUENCY=1000\nS\n*END STEP\n")
+        return read_frd(path + ".frd", len(self.position))
+
+    # gmsh 면에 놓인 요소 면의 목록 (*SURFACE)
+    def element_surface(self, name, surfaces):
+        chosen = np.zeros(len(self.position), bool)
+        chosen[self.surface_nodes(surfaces)] = True
+        text, first = f"*SURFACE, NAME={name}\n", 0
+        for kind, _, table in self.solids:
+            for number, corners in enumerate(FACE_CORNERS[kind], 1):
+                for row in np.flatnonzero(chosen[table[:, corners]].all(axis=1)):
+                    text += f"{first + row + 1}, S{number}\n"
+            first += len(table)
+        return text
 
     # 소성 재료로 하중을 단계로 나눠 푼다. curve는 (항복 응력 (Pa), 소성 변형률)의 목록이다. 큰 변형도 넣는다.
     def solve_plastic(self, path, curve, step=0.01):

@@ -6,7 +6,7 @@
 작업의 키 하나. `default`는 안내에 보여 줄 기본값의 글이다. `kind`는 값의 꼴이고, 화면이 알맞은 칸을 고르는 데 쓴다.
 
 - `"length"`, `"number"`: 식 하나. `"depth"`: 길이나 `choices`의 낱말. `"choice"`: `choices` 가운데 하나.
-- `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
+- `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z]. `"space_points"`: [x, y, z] 셋의 목록.
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
 - `"rectangle"`, `"circle"`, `"ellipse"`, `"lines"`, `"sketch"`: 윤곽의 표.
 - `"flag"`: true나 false. `"text"`: 글자. `"helix"`: 감아 올라가는 길의 표.
@@ -88,8 +88,9 @@ const SWEEP_KEYS = [
 ]
 
 const PLANE_KEYS = [
-    FeatureKey("plane", "choice", false, "", "처음 평면 \"xy\", \"xz\", \"yz\". `plane`과 `face` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
+    FeatureKey("plane", "choice", false, "", "처음 평면 \"xy\", \"xz\", \"yz\". `plane`, `face`, `points` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
     FeatureKey("face", "face", false, "", "처음 평면으로 쓸 평평한 면의 이름이나 다른 `plane` 작업의 id"),
+    FeatureKey("points", "space_points", false, "", "처음 평면이 지나는 세 점 [[x, y, z], ...]. 좌표의 원점은 첫 점, 가로는 둘째 점 쪽, 세로는 셋째 점이 있는 쪽이다. + 쪽은 세 점이 시계 반대 방향으로 보이는 쪽이다"),
     FeatureKey("offset", "length", false, "0", "먼저 띄우는 거리. 면이면 부품의 바깥쪽이 +다"),
     FeatureKey("axis", "choice", false, "", "그다음에 돌리는 축의 방향"; choices=["x", "y", "z"]),
     FeatureKey("through", "move", false, "[0, 0, 0]", "돌리는 축이 지나는 점 [x, y, z]"),

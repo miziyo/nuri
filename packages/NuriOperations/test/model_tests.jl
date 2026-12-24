@@ -90,6 +90,10 @@ end
         edit("feature_set", "feature" => Dict("id" => "lean", "type" => "plane", "plane" => "xy", "offset" => "2 cm", "axis" => "y", "through" => [0, 0, "5 mm"], "angle" => "15 * 2"))
         plane = only(read()["planes"])
         @test [plane[name] for name in ("id", "plane", "face", "lift_mm", "axis", "through_mm", "angle_deg")] == ["lean", "xy", "", 20, "y", [0, 0, 5], 30]
+        @test isempty(plane["points_mm"])
+        edit("feature_set", "feature" => Dict("id" => "lean", "type" => "plane", "points" => [[0, 0, 0], ["1 cm", 0, 0], [0, "2 mm", "2 mm"]]))
+        plane = only(read()["planes"])
+        @test [plane[name] for name in ("plane", "face", "points_mm", "lift_mm")] == ["", "", [[0, 0, 0], [10, 0, 0], [0, 2, 2]], 0]
         edit("feature_remove", "id" => "lean")
         @test isempty(read()["planes"])
         edit("feature_set", "feature" => Dict("id" => "body", "type" => "extrude", "profile" => "base", "distance" => "10 mm"))

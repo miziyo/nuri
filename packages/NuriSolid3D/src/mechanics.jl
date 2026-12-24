@@ -363,11 +363,24 @@ end
 
 `thermal_pressures` (적분점마다의 p_T)를 주면 S에서 p_T I를 뺀다. 큰 변형에서만 준다: 선형에서는 온도 변화를 등가 힘 (`thermal_force`)으로 넣는다.
 B는 δE = sym(Fᵀ ∇δu)의 Voigt 행렬이다. 선형이면 F = I, E = ε, 두 번째 (기하) 항이 없다.
+
+`element_change` (바로 앞 뉴턴 반복이 바꾼 요소 변위 Δu)를 주면 기하 항의 S를 앞 반복에서 1차로 늘린 응력으로 바꾼다:
+
+    S* = S(u) − C : (ΔHᵀ ΔH) / 2,   ΔH = ∂Δu/∂X
+
+얇은 부품이 돌면 반복 도중의 E에 ΔHᵀΔH/2만큼 가짜 늘어남이 생기고, 그 응력이 기하 항을 크게 틀리게 한다. S*에는 그 몫이 없어서
+뉴턴 반복이 크게 줄어든다 (Magisano, Leonetti, Garcea의 mixed integration point 방법). 내력은 그대로이므로 답은 바뀌지 않는다.
 """
 function element_force_and_tangent(material::LinearElastic, rule::ElementQuadrature,
-                                   element_displacement::AbstractMatrix, nonlinear::Bool, thermal_pressures=nothing)
+                                   element_displacement::AbstractMatrix, nonlinear::Bool, thermal_pressures=nothing;
+                                   element_change::Union{Nothing, AbstractMatrix}=nothing)
     D = voigt_elasticity(material)
-    return element_force_and_tangent(rule, element_displacement, nonlinear) do point, displacement_grad
+    function without_false_stretch(point, stress)
+        change = displacement_gradient(element_change, rule.shape_gradients[point])
+        return stress .- second_piola_stress(material, transpose(change) * change / 2, 0.0)
+    end
+    tangent_stress = element_change === nothing ? (_, stress) -> stress : without_false_stretch
+    return element_force_and_tangent(rule, element_displacement, nonlinear; tangent_stress=tangent_stress) do point, displacement_grad
         thermal_pressure_pa = thermal_pressures === nothing ? 0.0 : thermal_pressures[point]
         return second_piola_stress(material, strain_measure(displacement_grad, nonlinear), thermal_pressure_pa), D
     end
@@ -377,8 +390,10 @@ end
     element_force_and_tangent(point_response, rule, element_displacement, nonlinear) -> (f_int, K_T)
 
 재료를 함수로 받는 형태. `point_response(적분점 번호, H)`는 응력 S (3×3)와 접선 D (6×6, Voigt)를 준다.
+`tangent_stress(적분점 번호, S)`는 기하 강성에 쓸 응력이다.
 """
-function element_force_and_tangent(point_response, rule::ElementQuadrature, element_displacement::AbstractMatrix, nonlinear::Bool)
+function element_force_and_tangent(point_response, rule::ElementQuadrature, element_displacement::AbstractMatrix, nonlinear::Bool;
+                                   tangent_stress=(_, stress) -> stress)
     dof_total = 3 * Q2_NODE_COUNT
     force = zeros(dof_total)
     tangent = zeros(dof_total, dof_total)
@@ -416,7 +431,7 @@ function element_force_and_tangent(point_response, rule::ElementQuadrature, elem
         mul!(tangent, transpose(B), DB, weight, 1.0)
         if nonlinear
             # 기하 (초기 응력) 강성: K_{ai,bi} += w ∇N_a · S ∇N_b.
-            geometric = gradients * stress * transpose(gradients)
+            geometric = gradients * tangent_stress(point, stress) * transpose(gradients)
             for b in 1:Q2_NODE_COUNT
                 for a in 1:Q2_NODE_COUNT
                     value = weight * geometric[a, b]
@@ -511,6 +526,15 @@ function assemble_reduced(element_response, problem::SolidProblem, u::AbstractVe
     element_nodes_of, couplings, free_count = free_element_nodes(problem.mesh)
     penalty_stiffness = transpose(free_map) * problem.penalty_stiffness * free_map
     return assemble_elements(problem, u, nonlinear, element_nodes_of, couplings, free_count, penalty_stiffness, load_factor, element_response)
+end
+
+# 큰 변형의 (K̂, f_int). `change`는 바로 앞 뉴턴 반복이 바꾼 변위다 (`element_force_and_tangent`의 `element_change`).
+function assemble_after_change(problem::SolidProblem, u::AbstractVector, change::AbstractVector, free_map; load_factor::Real=1.0)
+    return assemble_reduced(problem, u, true, free_map; load_factor=load_factor) do position, element_displacement
+        return element_force_and_tangent(problem.material, problem.rules[position], element_displacement, true,
+                                         scaled_pressures(problem, position, load_factor);
+                                         element_change=element_displacement_matrix(change, problem.element_dofs[position]))
+    end
 end
 
 # 요소 강성과 내력을 더한다. `element_nodes_of[e]`는 요소 e의 강성이 들어갈 행렬의 절점 번호, `couplings[e]`는 Q_e (`nothing`이면 단위 행렬)다.

@@ -1,0 +1,249 @@
+# 튜토리얼: FreeCAD PartDesign_Bearingholder_Tutorial_I. https://wiki.freecad.org/PartDesign_Bearingholder_Tutorial_I
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/bearing_holder.toml
+
+[model]
+name = "bearing_holder"
+
+[parameters]
+bolt = "57 mm"        # 볼트의 축까지의 거리
+seat = "28 mm"        # 볼트 머리가 앉는 높이
+bearing = "34 mm"     # 베어링 자리의 폭
+ring = "9 mm"         # 실링 자리의 폭
+wall = "5 mm"
+spare = "3 mm"        # 깎아 낼 여유
+r_out = "(bolt - 7 mm) / cos(2)"
+r_in = "22.5 mm"
+# 아래 끝의 폭으로 정한 호의 반지름. 옆의 곧은 부분은 2도 기울어 호에 접한다.
+r_cut_a = "(39 mm - spare * tan(2)) * cos(2)"
+r_cut_b = "(32.5 mm - spare * tan(2)) * cos(2)"
+r_bearing = "(42 mm - spare * tan(2)) * cos(2)"
+r_ring_a = "(31 mm - spare * tan(2)) * cos(2)"
+r_ring_b = "(24.5 mm - spare * tan(2)) * cos(2)"
+
+# 주물의 몸
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+direction = "both"
+distance = "bearing + 2 * ring + 2 * wall"
+lines = [
+  { id = "foot_right", to = ["(r_out) / cos(2) + spare * tan(2)", "-spare"] },
+  { id = "right", to = ["r_out * cos(2)", "r_out * sin(2)"] },
+  { id = "outer", to = ["-r_out * cos(2)", "r_out * sin(2)"], through = [0, "r_out"] },
+  { id = "left", to = ["-(r_out) / cos(2) - spare * tan(2)", "-spare"] },
+  { id = "foot_left", to = ["-(r_in) / cos(2) - spare * tan(2)", "-spare"] },
+  { id = "in_left", to = ["-r_in * cos(2)", "r_in * sin(2)"] },
+  { id = "inner", to = ["r_in * cos(2)", "r_in * sin(2)"], through = [0, "r_in"] },
+  { id = "in_right", to = ["(r_in) / cos(2) + spare * tan(2)", "-spare"] },
+]
+
+# 실링이 있는 양 끝은 바깥을 깎아 벽의 두께를 고르게 한다.
+[[feature]]
+id = "step_a"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "bearing / 2 + wall"
+direction = "positive"
+distance = "through"
+lines = [
+  { id = "low_right", to = ["60 mm", "-spare"] },
+  { id = "far_right", to = ["60 mm", "60 mm"] },
+  { id = "roof", to = ["-60 mm", "60 mm"] },
+  { id = "far_left", to = ["-60 mm", "-spare"] },
+  { id = "low_left", to = ["-(r_cut_a) / cos(2) - spare * tan(2)", "-spare"] },
+  { id = "left", to = ["-r_cut_a * cos(2)", "r_cut_a * sin(2)"] },
+  { id = "arc", to = ["r_cut_a * cos(2)", "r_cut_a * sin(2)"], through = [0, "r_cut_a"] },
+  { id = "right", to = ["(r_cut_a) / cos(2) + spare * tan(2)", "-spare"] },
+]
+
+[[feature]]
+id = "step_b"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+offset = "-(bearing / 2 + wall)"
+direction = "negative"
+distance = "through"
+lines = [
+  { id = "low_right", to = ["60 mm", "-spare"] },
+  { id = "far_right", to = ["60 mm", "60 mm"] },
+  { id = "roof", to = ["-60 mm", "60 mm"] },
+  { id = "far_left", to = ["-60 mm", "-spare"] },
+  { id = "low_left", to = ["-(r_cut_b) / cos(2) - spare * tan(2)", "-spare"] },
+  { id = "left", to = ["-r_cut_b * cos(2)", "r_cut_b * sin(2)"] },
+  { id = "arc", to = ["r_cut_b * cos(2)", "r_cut_b * sin(2)"], through = [0, "r_cut_b"] },
+  { id = "right", to = ["(r_cut_b) / cos(2) + spare * tan(2)", "-spare"] },
+]
+
+# 안쪽에는 깎아 낼 여유를 남기고 파낸다.
+[[feature]]
+id = "room"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "both"
+distance = "bearing - 2 * spare"
+lines = [
+  { id = "base", to = ["(r_bearing) / cos(2) + spare * tan(2)", "-spare"] },
+  { id = "right", to = ["r_bearing * cos(2)", "r_bearing * sin(2)"] },
+  { id = "arc", to = ["-r_bearing * cos(2)", "r_bearing * sin(2)"], through = [0, "r_bearing"] },
+  { id = "left", to = ["-(r_bearing) / cos(2) - spare * tan(2)", "-spare"] },
+]
+
+[[feature]]
+id = "groove_a"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "positive"
+distance = "bearing / 2 + ring - spare"
+lines = [
+  { id = "base", to = ["(r_ring_a) / cos(2) + spare * tan(2)", "-spare"] },
+  { id = "right", to = ["r_ring_a * cos(2)", "r_ring_a * sin(2)"] },
+  { id = "arc", to = ["-r_ring_a * cos(2)", "r_ring_a * sin(2)"], through = [0, "r_ring_a"] },
+  { id = "left", to = ["-(r_ring_a) / cos(2) - spare * tan(2)", "-spare"] },
+]
+
+[[feature]]
+id = "groove_b"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+direction = "negative"
+distance = "bearing / 2 + ring - spare"
+lines = [
+  { id = "base", to = ["(r_ring_b) / cos(2) + spare * tan(2)", "-spare"] },
+  { id = "right", to = ["r_ring_b * cos(2)", "r_ring_b * sin(2)"] },
+  { id = "arc", to = ["-r_ring_b * cos(2)", "r_ring_b * sin(2)"], through = [0, "r_ring_b"] },
+  { id = "left", to = ["-(r_ring_b) / cos(2) - spare * tan(2)", "-spare"] },
+]
+
+# 볼트가 지나가는 기둥. 2도 기울기를 윤곽에 넣고 돌린다.
+[[feature]]
+id = "post"
+type = "revolve"
+plane = "xy"
+axis = "y"
+axis_at = "bolt"
+angle = 360
+lines = [
+  { id = "foot", to = ["bolt + 11 mm + (seat + 2 * spare) * tan(2)", "-spare"] },
+  { id = "side", to = ["bolt + 11 mm", "seat + spare"] },
+  { id = "top", to = ["bolt", "seat + spare"] },
+  { id = "axis", to = ["bolt", "-spare"] },
+]
+
+[[feature]]
+id = "far_post"
+type = "mirror"
+features = ["post"]
+plane = "yz"
+
+# 틀에서 빼내는 기울기 2도. 높이 40 mm에서 두께가 그대로다. 바깥 면은 위로 갈수록, 안쪽 빈 곳은 아래로 갈수록 살이 준다.
+[[feature]]
+id = "neutral"
+type = "plane"
+plane = "xz"
+offset = "40 mm"
+
+[[feature]]
+id = "lean_out"
+type = "draft"
+faces = ["body.start", "body.end", "step_a.start", "step_b.start"]
+from = "neutral"
+angle = 2
+
+[[feature]]
+id = "lean_in"
+type = "draft"
+faces = ["room.start", "room.end", "groove_a.end", "groove_b.end"]
+from = "neutral"
+angle = -2
+
+# 볼트 기둥의 윗모서리 4 mm: 3 mm를 깎아도 둥근 자리가 1 mm 남는다.
+[[feature]]
+id = "post_top"
+type = "fillet"
+around = ["post.side.top", "far_post.post.side.top"]
+radius = "4 mm"
+
+# 볼트의 힘을 몸으로 퍼뜨리는 큰 둥글기
+[[feature]]
+id = "root"
+type = "fillet"
+between = [["post.side.side", "body.side.outer"], ["far_post.post.side.side", "body.side.outer"]]
+radius = "6 mm"
+
+[[feature]]
+id = "round_out"
+type = "fillet"
+between = [
+  ["step_a.start", "body.side.outer"], ["step_a.start", "step_a.side.arc"], ["body.end", "step_a.side.arc"],
+  ["step_b.start", "body.side.outer"], ["step_b.start", "step_b.side.arc"], ["body.start", "step_b.side.arc"],
+]
+radius = "3 mm"
+
+# 작은 실링 쪽 (b)의 안쪽 끝은 턱이 2 mm뿐이라 둥글릴 수 없다. 튜토리얼도 그대로 둔다. 축 구멍의 모서리도 둥글리지 않는다.
+[[feature]]
+id = "round_in"
+type = "fillet"
+between = [
+  ["room.end", "room.side.arc"], ["room.end", "groove_a.side.arc"], ["groove_a.end", "groove_a.side.arc"],
+  ["room.start", "room.side.arc"], ["room.start", "groove_b.side.arc"],
+]
+radius = "3 mm"
+
+# 여기부터 기계 가공. 주물의 면이 아니라 기준 치수로만 깎는다.
+[[feature]]
+id = "mill_foot"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "negative"
+distance = "through"
+rectangle = { corner = ["-100 mm", "-50 mm"], size = ["200 mm", "100 mm"] }
+
+[[feature]]
+id = "mill_seat"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+offset = "seat"
+distance = "through"
+circle = { center = ["bolt", 0], diameter = "24 mm" }
+
+[[feature]]
+id = "drill"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "both"
+distance = "through"
+circle = { center = ["bolt", 0], diameter = "14 mm" }
+
+[[feature]]
+id = "far_side"
+type = "mirror"
+features = ["mill_seat", "drill"]
+plane = "yz"
+
+# 베어링 (지름 90 mm)과 실링 (지름 68 mm, 55 mm)의 자리
+[[feature]]
+id = "bore"
+type = "revolve"
+operation = "cut"
+plane = "yz"
+axis = "z"
+angle = 360
+lines = [
+  { id = "ring_b_end", to = ["27.5 mm", "-(bearing / 2 + ring)"] },
+  { id = "ring_b", to = ["27.5 mm", "-bearing / 2"] },
+  { id = "bearing_b", to = ["45 mm", "-bearing / 2"] },
+  { id = "bearing", to = ["45 mm", "bearing / 2"] },
+  { id = "bearing_a", to = ["34 mm", "bearing / 2"] },
+  { id = "ring_a", to = ["34 mm", "bearing / 2 + ring"] },
+  { id = "ring_a_end", to = [0, "bearing / 2 + ring"] },
+  { id = "axis", to = [0, "-(bearing / 2 + ring)"] },
+]

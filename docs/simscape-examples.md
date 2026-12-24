@@ -16,24 +16,28 @@
 - 예제가 직접 만든 `.ssc` 부품은 파일을 읽어 Nuri의 식 부품 (`equation_component`)으로 옮긴다. 이런 예제에서는 신호 블록, 센서,
   조절 원천도 Simscape 라이브러리의 `.ssc` 식으로 옮긴다. 그래서 이 예제들은 Nuri의 식 부품과 풀이를 검증하고, Nuri의 센서와
   신호 블록은 검증하지 않는다. 라이브러리의 `.ssc` 폴더를 환경 변수 `SIMSCAPE_LIBRARY`로 주어야 한다. 저장소에는 없다.
-- 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`.
+- 보고서: `docs/reports/223-simscape-examples.md`, `docs/reports/228-simscape-custom-components.md`,
+  `docs/reports/235-sampled-blocks-and-relay.md`.
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 85 |
+| 맞음 | 92 |
 | 풀리지만 다름 | 7 |
-| 아직 풀지 못함 | 36 |
+| 아직 풀지 못함 | 29 |
 
 ## 맞음
 
 | 예제 | 가장 큰 차이 | 견준 열 | 뺀 사건 점 |
 |---|---|---|---|
+| Discrete-Time PWM Voltage Source (`AsynchronousPWMVoltageSource`) | 9.9e-13 | 9/78 |  |
 | Ball on a Slope (`BallOnSlope`) | 1.7e-07 | 27/52 |  |
 | Battery Cell with Custom Electrochemical Domain (`BatteryCellWithCustomElectrochemicalDomain`) | 9.3e-07 | 40/46 |  |
 | Calculating Pi Using Colliding Masses (`CalculatingPiUsingCollidingMasses`) | 1.9e-08 | 8/40 |  |
 | Cascaded RC Circuit in Simulink and Simscape (`CascadedRCCircuitInSimulinkAndSimscape`) | 2.4e-07 | 10/34 |  |
 | Cavitation Cycle (`CavitationCycle`) | 2.2e-05 | 10/46 |  |
 | Cavitation in Two-Phase Fluid (`CavitationInTwoPhaseFluid`) | 2.3e-05 | 28/89 |  |
+| Choked Flow in Gas Orifice (`ChokedFlowInGasOrifice`) | 3.3e-10 | 17/42 |  |
+| Circuit Breaker (`CircuitBreaker`) | 1.5e-07 | 16/43 | 1 |
 |  (`ClosedLoopCompressibility`) | 6.1e-06 | 22/63 |  |
 | A Comparison of the Mutual Inductor and Ideal Transformer Library Blocks (`CompareCircuits`) | 2.4e-07 | 58/198 |  |
 | Gravity and Friction in the Position-Based Translational Domain (`ConfiguringGravityFrictionHorizontalRail`) | 5.6e-07 | 4/21 |  |
@@ -57,6 +61,9 @@
 | Heat Conduction Through Iron Rod (`HeatConductionThroughIronRodSegmented`) | 9.4e-07 | 80/163 |  |
 | Heat Conduction Through Iron Rod (`HeatConvectionFromIronRod`) | 2.3e-12 | 7/13 |  |
 | Heat Sink Using PS State-Space Block (`HeatSinkUsingPSStateSpaceBlock`) | 3.5e-07 | 20/123 |  |
+| House Heating System (`HouseHeatingSystem`) | 8.3e-05 | 34/79 |  |
+| Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorConfiguredForHILTesting`) | 8.6e-05 | 22/110 | 7 |
+| Hydraulic Actuator Configured for HIL Testing (`HydraulicActuatorConfiguredForHILTestingH`) | 8.5e-05 | 17/76 | 6 |
 | Hydraulic Actuator with Analog Position Controller (`HydraulicActuatorWithAnalogControl`) | 8.8e-07 | 10/46 |  |
 | Hydraulic Actuator with Analog Position Controller (`HydraulicActuatorWithAnalogControlH`) | 1.1e-06 | 10/46 |  |
 | Hydraulic Actuator with Analog Position Controller and Dashboard Blocks (`HydraulicActuatorWithAnalogControlWithDashboard`) | 1.3e-06 | 12/54 |  |
@@ -95,6 +102,7 @@
 | Optimal Pipeline Geometry for Heated Oil Transportation (`OptimalPipelineGeometryForHeatedOilTransportation`) | 3.4e-06 | 26/82 |  |
 | Model Oscillation Sensor Using Permanent Magnet Block (`OscillationSensor`) | 1.1e-05 | 23/89 |  |
 |  (`PermanentMagnetDCMotor`) | 1.8e-07 | 12/47 |  |
+| Pneumatic Actuator with Humidity (`PneumaticActuatorWithHumidity`) | 1.4e-05 | 9/73 |  |
 | Pneumatic Motor Circuit (`PneumaticMotorCircuit`) | 9.3e-06 | 12/50 |  |
 | RC Circuit in Simulink and Simscape (`RCCircuitInSimulinkAndSimscape`) | 2.0e-07 | 7/23 |  |
 | Reduce Zero Crossings (`ReduceZeroCrossings`) | 0.0e+00 | 13/46 |  |
@@ -131,24 +139,20 @@
 | 필요한 것 | 예제 | 수 |
 |---|---|---|
 | 습공기의 미량 기체와 습기 원천 포트 | `AircraftEnvironmentalControlSystem`, `MedicalVentilatorWithLungModel`, `OxygenConcentrator`, `VehicleHVACSystem` | 4 |
-| 시작 순간의 대수식 풀이 (Newton)가 수렴하지 않거나 특이함 | `BuildingVentilation`, `ChokedFlowInGasOrifice`, `EngineCoolingSystem`, `WaterHammerEffect` | 4 |
+| 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `HydraulicFluidWarmingDueToLosses`, `Solenoid` | 3 |
+| 시작 순간의 회로 식이 특이함 (원인 확인 전) | `EngineCoolingSystem`, `PartitionAModelUsingANetworkCouplerBlock`, `TwoPhaseFluidRefrigeration` | 3 |
 | 제약이 대수 미지수에 달린 종속 상태 | `ActuationCircuitWithCustomPneumaticComponents`, `Camshaft` | 2 |
-| S-R 플립플롭 (Simulink Extras)을 옮기지 않음 | `CircuitBreaker`, `CircuitBreakerWithProbeBlock` | 2 |
-| 회로와 신호 블록을 도는 대수 고리의 수렴 | `CompressorMapWithScatteredLookup`, `Solenoid` | 2 |
-| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine`, `PneumaticActuatorWithHumidity` | 2 |
-| Unit Delay를 옮기지 않음 | `HydraulicActuatorConfiguredForHILTesting`, `HydraulicActuatorConfiguredForHILTestingH` | 2 |
+| 풀이 도중 회로 식이 특이해짐 (원인 확인 전) | `BuildingVentilation`, `PneumaticActuationCircuit` | 2 |
 | 제약이 상태에 비선형인 종속 상태 (직교 좌표의 진자, 질량 없는 마디의 접촉) | `InterfacingRotationalAndTranslationalCarOnSlope`, `PendulumInCartesianAndPolarCoordinates` | 2 |
 | 습공기 포트와 습기·미량 기체 포트가 있는 자체 부품 | `PEMElectrolysisSystem`, `PEMFuelCellSystem` | 2 |
-| 회로 식이 특이해짐 (원인 확인 전) | `PartitionAModelUsingANetworkCouplerBlock`, `PneumaticActuationCircuit` | 2 |
-| 신호 사건 블록을 옮기지 않음 | `AsynchronousPWMVoltageSource` | 1 |
 | 풀이 도중 오류 (원인 확인 전) | `BoilingWaterin2PDomain` | 1 |
 | 실제 기체의 물성표 (Nuri의 기체는 이상 기체만 있음) | `BraytonCycleGasTurbineWithCustomComponents` | 1 |
+| 탐침 블록이 읽는 부품과 값이 자료에 없음 | `CircuitBreakerWithProbeBlock` | 1 |
 | 길이 액추에이터의 시작 길이를 옮기지 않음 | `ConfiguringAngleDependentBrakeIrregularity` | 1 |
-| 되돌림이 있는 온도 조절기 (Stateflow)를 옮기지 않음 | `HouseHeatingSystem` | 1 |
-| 회로와 신호 블록을 도는 대수 고리. 열액체 물성의 열거 번호를 다 알지 못해 함께 풀지 못함 | `HydraulicFluidWarmingDueToLosses` | 1 |
+| 200초 안에 끝나지 않음 (원인 확인 전) | `GammaStirlingEngine` | 1 |
 | 자체 부품의 모드 차트 (modechart) | `MassOnCartUsingAnIdealHardStop` | 1 |
 | 신호와 회로를 함께 풀 때 정상 상태의 풀이가 수렴하지 않음 | `NonlinearInductor` | 1 |
 | 예제가 고른 MOSFET 포트 구성 | `ParameterizedMOSFET` | 1 |
 | 본문을 읽을 수 없는 Simscape Electrical·Battery 부품 | `SimpleMotorArmatureWindingFault` | 1 |
-| Relay를 옮기지 않음 | `TwoPhaseFluidRefrigeration` | 1 |
 | 자체 부품의 시간 지연 (delay) | `VariableTransportDelay` | 1 |
+| 시작 순간의 대수식 풀이 (Newton)가 수렴하지 않음 | `WaterHammerEffect` | 1 |

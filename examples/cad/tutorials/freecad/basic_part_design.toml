@@ -1,0 +1,65 @@
+# 튜토리얼: FreeCAD Basic_Part_Design_Tutorial_019. https://wiki.freecad.org/Basic_Part_Design_Tutorial_019
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/basic_part_design.toml
+
+[model]
+name = "basic_part_design"
+
+[parameters]
+length = "53 mm"
+width = "26 mm"
+height = "26 mm"
+top = "5 mm"
+side = "7 mm"
+window = "17 mm"
+slope = "sqrt((width - top) * (width - top) + height * height)"
+
+# 옆에서 본 윤곽: 뒤는 곧고 앞은 비스듬하다.
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "yz"
+direction = "both"
+distance = "length"
+lines = [
+  { id = "front", to = ["-top", "height"] },
+  { id = "top", to = [0, "height"] },
+  { id = "back", to = [0, 0] },
+  { id = "bottom", to = ["-width", 0] },
+]
+
+[[feature]]
+id = "notch"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+direction = "both"
+distance = "through"
+rectangle = { corner = ["-length / 2", "height - 5 mm"], size = ["11 mm", "5 mm"] }
+
+[[feature]]
+id = "cheek"
+type = "extrude"
+plane = "xy"
+distance = "16.7 mm"
+rectangle = { corner = ["-length / 2", "-width"], size = ["side", "width"] }
+
+[[feature]]
+id = "far"
+type = "mirror"
+features = ["notch", "cheek"]
+plane = "yz"
+
+# 창은 비스듬한 면을 따라 아래에서 7 mm, 크기 17 mm다. 파내는 방향은 뒷면에 직각이다.
+[[feature]]
+id = "window"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+distance = "window"
+lines = [
+  { id = "upper", to = [0, "(side + window) * height / slope"] },
+  { id = "rear", to = [0, "side * height / slope"] },
+  { id = "lower", to = ["-width + side * (width - top) / slope", "side * height / slope"] },
+  { id = "slant", to = ["-width + (side + window) * (width - top) / slope", "(side + window) * height / slope"] },
+]

@@ -172,15 +172,15 @@ function solve_plastic(problem::SolidProblem; nonlinear::Bool=true, load_factors
             new_rate = (solved.u - u) ./ (target - factor)
             error = rate === nothing ? 0.0 : taken^2 / (taken + last_step) * largest_size(new_rate - rate) / max(largest_size(solved.u), eps())
             growth = clamp(0.8 * sqrt(step_tolerance / max(error, eps())), 0.2, 2.0)
-            if error > 1.5 * step_tolerance && taken > 1.01 * SMALLEST_STEP
-                step = max(growth * taken, SMALLEST_STEP)
+            if error > 1.5 * step_tolerance && taken > 1.01 * SMALLEST_LOAD_STEP
+                step = max(growth * taken, SMALLEST_LOAD_STEP)
                 continue
             end
             rate, last_step = new_rate, taken
             u, states, factor = solved.u, solved.states, target
             push!(reached, factor)
             push!(displacements, u)
-            step = max(growth * taken, SMALLEST_STEP)
+            step = max(growth * taken, SMALLEST_LOAD_STEP)
         end
     end
     mean_stresses = reduce(hcat, [mean_stress_terms(problem, position, element_displacement_matrix(u, dofs), nonlinear, factor)[1]
@@ -189,7 +189,7 @@ function solve_plastic(problem::SolidProblem; nonlinear::Bool=true, load_factors
 end
 
 # 오차 때문에 줄이는 하중 단계의 하한
-const SMALLEST_STEP = 1e-3
+const SMALLEST_LOAD_STEP = 1e-3
 
 largest_size(values) = maximum(abs, values; init=0.0)
 

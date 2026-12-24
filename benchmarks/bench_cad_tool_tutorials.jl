@@ -22,15 +22,26 @@ function skin_center(faces)
     return [sum(face.area_mm2 * face.center_mm[axis] for face in faces) / area for axis in 1:3]
 end
 
+# `until`이 있으면 그 작업까지만 만드는 모델을 directory에 적는다.
+function part_model(part, directory, number)
+    source = joinpath(TUTORIALS, part["file"])
+    haskey(part, "until") || return source
+    target = joinpath(directory, "$(number).toml")
+    write(target, replace(read(source, String), "[model]\n" => "[model]\nuntil = \"$(part["until"])\"\n"; count=1))
+    return target
+end
+
+part_name(part) = haskey(part, "until") ? "$(part["file"])($(part["until"])까지)" : part["file"]
+
 function check_parts(engine, directory)
     parts = REFERENCES["part"]
     builds = asyncmap(enumerate(parts); ntasks=4) do (number, part)
-        return build_model(joinpath(TUTORIALS, part["file"]); step_path=joinpath(directory, "$(number).step"), engine=engine)
+        return build_model(part_model(part, directory, number); step_path=joinpath(directory, "$(number).step"), engine=engine)
     end
     for (part, build) in zip(parts, builds)
         difference = build.volume_mm3 / part["volume"] - 1
         gap_mm = max(largest_gap(build.lower_mm, part["lower"]), largest_gap(build.upper_mm, part["upper"]))
-        @printf("CAD T2 %s volume_mm3=%.4f difference=%+.4f%% box_gap_mm=%.4f\n", part["file"], build.volume_mm3, 100 * difference, gap_mm)
+        @printf("CAD T2 %s volume_mm3=%.4f difference=%+.4f%% box_gap_mm=%.4f\n", part_name(part), build.volume_mm3, 100 * difference, gap_mm)
         @test abs(difference) < VOLUME_LIMIT
         @test gap_mm < PLACE_LIMIT_MM
         separate = part["solids"] > 1
@@ -40,7 +51,7 @@ end
 
 function check_assemblies(engine, directory)
     # 저장소에 STEP이 생기지 않게, 예제를 옮겨 만든다.
-    for folder in ("door", "hinged_box", "solidworks")
+    for folder in ("door", "freecad", "hinged_box", "solidworks")
         target = joinpath(directory, "examples", "cad", "tutorials", folder)
         mkpath(dirname(target))
         cp(joinpath(TUTORIALS, folder), target)

@@ -20,6 +20,7 @@ end
 - `points`: A 표면의 점 x. `normals`: A에서 B로 향하는 단위 법선 n.
 - `gaps_m`: 처음 틈 g₀ (m). 음수면 처음부터 겹친 길이 (억지 끼움)다.
 - `weights_m2`: 넓이 가중치. `values_a`, `values_b`: 점마다 모양 함수 N (27 × 점).
+- `outward_a`, `points_b`, `outward_b`: 변형하기 전의 A의 바깥 법선, 짝이 되는 B의 표면 점과 바깥 법선. 많이 움직이는 접촉에서는 `normals`와 다르다.
 """
 struct ContactPatch
     position_a::Int
@@ -30,7 +31,14 @@ struct ContactPatch
     weights_m2::Vector{Float64}
     values_a::Matrix{Float64}
     values_b::Matrix{Float64}
+    outward_a::Vector{Point3}
+    points_b::Vector{Point3}
+    outward_b::Vector{Point3}
 end
+
+ContactPatch(position_a, position_b, points, normals, gaps_m, weights_m2, values_a, values_b) =
+    ContactPatch(position_a, position_b, points, normals, gaps_m, weights_m2, values_a, values_b, normals,
+                 [add3(x, scale3(n, gap_m)) for (x, n, gap_m) in zip(points, normals, gaps_m)], [scale3(n, -1.0) for n in normals])
 
 ContactPatch(position_a, position_b, points::Vector) =
     ContactPatch(position_a, position_b, [p.x for p in points], [p.normal for p in points], [p.gap_m for p in points],
@@ -116,7 +124,8 @@ function find_contact(parts::Vector{SolidPart}, a::Integer, b::Integer; kind::Sy
         end
     end
     if isempty(patches) && !allow_empty
-        throw(ArgumentError("parts $(repr(parts[a].name)) and $(repr(parts[b].name)) have no facing surfaces within $(search_distance_m) m"))
+        throw(ArgumentError("parts $(repr(parts[a].name)) and $(repr(parts[b].name)) have no facing surfaces within $(search_distance_m) m. " *
+                            "For parts that touch only after they move, use geometric_nonlinearity = \"on\""))
     end
     if isempty(patches)
         return ContactPair(a, b, kind, 0.0, Float64(friction_coefficient), patches)
@@ -634,6 +643,9 @@ const LOOSEST_NEWTON_TOLERANCE = 1e-2
 # 뉴턴 반복의 상대 변화가 이보다 작은데 더 줄지 않으면 반올림 오차에 닿은 것으로 본다.
 const ROUNDOFF_CHANGE = 1e-6
 
+# 이보다 조금 가야 Π가 가장 작다면 Π가 줄지 않는 방향이다. 접선 강성이 양의 정부호가 아닐 때 생긴다.
+const SMALLEST_STEP = 1e-12
+
 # 마찰력의 한도를 고정하고 Π를 가장 작게 하는 상태를 찾는다. `bolts_are_free`가 아니면 조인 길이는 그대로 둔다. 뉴턴 반복 수를 돌려준다.
 function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n, tangent_solver, max_iterations, tolerance; direction_tolerance)
     # 첫 반복에서는 막 닿은 점 (틈 0)도 미는 것으로 본다.
@@ -653,6 +665,8 @@ function minimize_contact_energy!(state, system, force, bolts_are_free, limits_n
         is_stalled = change <= ROUNDOFF_CHANGE && change > previous_change / 2
         if is_exact || is_stalled || !(change > tolerance)
             return iteration
+        elseif step < SMALLEST_STEP
+            throw(ErrorException("contact iteration found no descent: the tangent stiffness is not positive definite"))
         end
         pressed = next_pressed
         previous_change = change
@@ -880,11 +894,14 @@ function contact_solution(parts, pairs, numberings, maps, contacts, springs, bol
         push!(spring_forces, resultant_size(part, pull))
     end
     summaries = [contact_summary(pair, rows, state) for (pair, rows) in zip(pairs, contacts)]
-    # 힘의 기준: 하중, 접촉력, 정해진 변위가 만드는 힘 가운데 가장 큰 것. 서로 지워지는 힘도 세도록 크기를 더한다.
+    return ContactSolution(parts, solutions, summaries, spring_forces ./ force_scale(parts, summaries, load_factor), iterations)
+end
+
+# 힘의 기준: 하중, 접촉력, 정해진 변위가 만드는 힘 가운데 가장 큰 것. 서로 지워지는 힘도 세도록 크기를 더한다.
+function force_scale(parts::Vector{SolidPart}, summaries, load_factor)
     applied_n = abs(load_factor) * maximum(part -> sum(norm, eachcol(reshape(part.problem.external_force, 3, :))), parts)
     pressed_n = maximum(summary -> total_contact_force(summary), summaries; init=0.0)
-    scale = max(applied_n, pressed_n, abs(load_factor) * maximum(prescribed_force_scale, parts), floatmin())
-    return ContactSolution(parts, solutions, summaries, spring_forces ./ scale, iterations)
+    return max(applied_n, pressed_n, abs(load_factor) * maximum(prescribed_force_scale, parts), floatmin())
 end
 
 # 자유 절점의 힘이 만드는 합력과, 상자 중심에 대한 모멘트 / 가장 긴 변 가운데 큰 값 (N).
