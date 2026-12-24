@@ -37,7 +37,7 @@ change_share(change::TimeStepChange) = change.span_K > 0 ? change.largest_K / ch
 시간에 따라 변하는 조건 (`TimedValue`)이 있으면, 처음부터 간격을 가장 짧은 변화의 절반보다 짧게 하고, 가장 뜨겁고 찬 때의 온도도 남긴다.
 사용자가 정했으면 그 값으로 풀고, 두 배로도 한 번 풀어서 변화를 잰다. 단계의 수가 홀수면 재지 못한다 (`nothing`).
 """
-function solve_with_time_step!(log::NuriCore.DecisionLog, problem::HeatProblem3D, space::Q1Space, time::AbstractDict)
+function solve_with_time_step!(log::NuriCore.DecisionLog, problem, space, time::AbstractDict)
     end_time_s = Float64(required_entry(time, "end_time"))
     asked = get(time, "time_step", "auto")
     is_automatic = NuriCore.is_auto_value(asked)
@@ -83,7 +83,7 @@ end
 
 # 자동일 때 처음 견주는 단계의 수. 표의 시각이 모두 단계의 끝에 오는 수 ($(SAVED_TIME_COUNT)~$(LARGEST_SAVED_COUNT), 없으면 $(SAVED_TIME_COUNT))의 1, 2, 4, …배이고,
 # 간격이 가장 짧은 변화의 절반보다 길지 않게 한다. 열을 끄는 시각이 단계의 가운데에 오면, 그 단계의 열이 많거나 적어져 오차가 천천히 준다.
-function first_step_count(problem::HeatProblem3D, end_time_s::Real, shortest_s::Real)
+function first_step_count(problem, end_time_s::Real, shortest_s::Real)
     times_s = reduce(vcat, (value.signal.times for value in problem_values(problem) if value isa TimedValue && value.signal isa NuriCore.TableSignal); init=Float64[])
     is_on_step(time_s, count) = abs(time_s * count / end_time_s - round(time_s * count / end_time_s)) < 1e-6
     aligned = findfirst(count -> all(time_s -> is_on_step(time_s, count), times_s), SAVED_TIME_COUNT:LARGEST_SAVED_COUNT)

@@ -27,19 +27,14 @@ type = "extrude"
 plane = "xy"
 offset = "15 mm"
 distance = "1 mm"
+widen = "gap"
 lines = [
-  { id = "s1", to = ["(radius + gap / cos(36)) * cos(1 * 360 / 5)", "(radius + gap / cos(36)) * sin(1 * 360 / 5)"] },
-  { id = "s2", to = ["(radius + gap / cos(36)) * cos(2 * 360 / 5)", "(radius + gap / cos(36)) * sin(2 * 360 / 5)"] },
-  { id = "s3", to = ["(radius + gap / cos(36)) * cos(3 * 360 / 5)", "(radius + gap / cos(36)) * sin(3 * 360 / 5)"] },
-  { id = "s4", to = ["(radius + gap / cos(36)) * cos(4 * 360 / 5)", "(radius + gap / cos(36)) * sin(4 * 360 / 5)"] },
-  { id = "s5", to = ["(radius + gap / cos(36)) * cos(5 * 360 / 5)", "(radius + gap / cos(36)) * sin(5 * 360 / 5)"] },
+  { id = "s1", to = ["radius * cos(1 * 360 / 5)", "radius * sin(1 * 360 / 5)"] },
+  { id = "s2", to = ["radius * cos(2 * 360 / 5)", "radius * sin(2 * 360 / 5)"] },
+  { id = "s3", to = ["radius * cos(3 * 360 / 5)", "radius * sin(3 * 360 / 5)"] },
+  { id = "s4", to = ["radius * cos(4 * 360 / 5)", "radius * sin(4 * 360 / 5)"] },
+  { id = "s5", to = ["radius * cos(5 * 360 / 5)", "radius * sin(5 * 360 / 5)"] },
 ]
-
-[[feature]]
-id = "round"
-type = "fillet"
-between = [["rounded.side.s1", "rounded.side.s2"], ["rounded.side.s2", "rounded.side.s3"], ["rounded.side.s3", "rounded.side.s4"], ["rounded.side.s4", "rounded.side.s5"], ["rounded.side.s5", "rounded.side.s1"]]
-radius = "gap"
 
 [[feature]]
 id = "sharp"
@@ -47,10 +42,12 @@ type = "extrude"
 plane = "xy"
 offset = "30 mm"
 distance = "1 mm"
+widen = "gap"
+widen_corners = "sharp"
 lines = [
-  { id = "s1", to = ["(radius + gap / cos(36)) * cos(1 * 360 / 5)", "(radius + gap / cos(36)) * sin(1 * 360 / 5)"] },
-  { id = "s2", to = ["(radius + gap / cos(36)) * cos(2 * 360 / 5)", "(radius + gap / cos(36)) * sin(2 * 360 / 5)"] },
-  { id = "s3", to = ["(radius + gap / cos(36)) * cos(3 * 360 / 5)", "(radius + gap / cos(36)) * sin(3 * 360 / 5)"] },
-  { id = "s4", to = ["(radius + gap / cos(36)) * cos(4 * 360 / 5)", "(radius + gap / cos(36)) * sin(4 * 360 / 5)"] },
-  { id = "s5", to = ["(radius + gap / cos(36)) * cos(5 * 360 / 5)", "(radius + gap / cos(36)) * sin(5 * 360 / 5)"] },
+  { id = "s1", to = ["radius * cos(1 * 360 / 5)", "radius * sin(1 * 360 / 5)"] },
+  { id = "s2", to = ["radius * cos(2 * 360 / 5)", "radius * sin(2 * 360 / 5)"] },
+  { id = "s3", to = ["radius * cos(3 * 360 / 5)", "radius * sin(3 * 360 / 5)"] },
+  { id = "s4", to = ["radius * cos(4 * 360 / 5)", "radius * sin(4 * 360 / 5)"] },
+  { id = "s5", to = ["radius * cos(5 * 360 / 5)", "radius * sin(5 * 360 / 5)"] },
 ]

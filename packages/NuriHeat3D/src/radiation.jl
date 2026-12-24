@@ -19,12 +19,12 @@ const LARGEST_RADIATION_ITERATIONS = 60
 """
     RadiationTerms
 
-복사 경계의 적분점: P (`interpolation`), 점마다 넓이 × εσ (`strengths_W_K4`), 조건의 번호와 자리 (주위 온도를 읽는 데 쓴다).
+복사 경계의 적분점: P (`interpolation`), 점마다 넓이 × εσ (`strengths_W_K4`), 주위 온도 (`ambient_K`, 수나 함수 (x, t) -> T)와 자리.
 """
 struct RadiationTerms
     interpolation::SparseMatrixCSC{Float64, Int}
     strengths_W_K4::Vector{Float64}
-    condition_numbers::Vector{Int}
+    ambient_K::Vector{Any}
     places_m::Vector{NTuple{3, Float64}}
 end
 
@@ -39,7 +39,7 @@ function radiation_terms(operator::HeatOperator)
         return nothing
     end
     rows, columns, values = Int[], Int[], Float64[]
-    strengths, numbers, places = Float64[], Int[], NTuple{3, Float64}[]
+    strengths, ambients, places = Float64[], Any[], NTuple{3, Float64}[]
     for element_number in 1:element_count(space)
         quadrature = space.quadratures[element_number]
         h, corner = space.element_sizes[element_number], space.element_corners[element_number]
@@ -49,7 +49,7 @@ function radiation_terms(operator::HeatOperator)
             end
             xi = quadrature.surface_points[point_number]
             push!(strengths, quadrature.surface_weights[point_number] * problem.boundary_conditions[number].emissivity * STEFAN_BOLTZMANN)
-            push!(numbers, number)
+            push!(ambients, problem.boundary_conditions[number].ambient_K)
             push!(places, add3(corner, scale3(xi, h)))
             append!(rows, fill(length(strengths), 8))
             append!(columns, view(space.element_nodes, :, element_number))
@@ -57,25 +57,24 @@ function radiation_terms(operator::HeatOperator)
         end
     end
     interpolation = sparse(rows, columns, values, length(strengths), node_count(space)) * space.constraint
-    return RadiationTerms(interpolation, strengths, numbers, places)
+    return RadiationTerms(interpolation, strengths, ambients, places)
 end
 
 """
-    solve_with_radiation(operator, terms, matrix, rhs, start, t; preconditioner=nothing, tolerance=1e-10)
+    solve_with_radiation(terms, matrix, rhs, start, t; preconditioner=nothing, tolerance=1e-10)
         -> (온도, 마지막 행렬, LinearSolveStats)
 
 A T + (복사로 나가는 열) = b를 자유 절점에서 푼다. `matrix`는 A, `start`는 처음 온도다. 마지막 행렬은 A + Pᵀ diag(4εσT³ w) P이므로
 쌍대 해에 그대로 쓴다. `terms`가 `nothing`이면 A T = b를 한 번 푼다. `preconditioner`를 주면 반복마다 새로 만들지 않는다.
 """
-function solve_with_radiation(operator::HeatOperator, terms::Union{Nothing, RadiationTerms}, matrix::SparseMatrixCSC{Float64, Int}, rhs::Vector{Float64},
+function solve_with_radiation(terms::Union{Nothing, RadiationTerms}, matrix::SparseMatrixCSC{Float64, Int}, rhs::Vector{Float64},
                               start::Vector{Float64}, t::Real; preconditioner::Union{Nothing, IncompleteCholesky}=nothing, tolerance::Real=1e-10)
     prepared(total) = preconditioner === nothing ? incomplete_cholesky(total) : preconditioner
     if terms === nothing
         values, stats = solve_spd(matrix, rhs; preconditioner=prepared(matrix), x0=start, tolerance=tolerance)
         return values, matrix, stats
     end
-    conditions = operator.problem.boundary_conditions
-    ambient_K = [evaluate_data(conditions[number].ambient_K, place, t) for (number, place) in zip(terms.condition_numbers, terms.places_m)]
+    ambient_K = [evaluate_data(value, place, t) for (value, place) in zip(terms.ambient_K, terms.places_m)]
     to_nodes = transpose(terms.interpolation)
     values = start
     for iteration in 1:LARGEST_RADIATION_ITERATIONS
@@ -94,7 +93,7 @@ function solve_with_radiation(operator::HeatOperator, terms::Union{Nothing, Radi
 end
 
 # 뉴턴 반복을 시작할 온도: 준 온도 가운데 가장 높은 값. 위에서 시작하면 온도가 한쪽으로만 내려가며 수렴한다.
-function radiation_start(problem::HeatProblem3D)
+function radiation_start(problem)
     given = given_temperatures(problem)
     return isempty(given) ? 300.0 : max(maximum(given), 1.0)
 end

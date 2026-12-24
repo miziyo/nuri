@@ -91,6 +91,9 @@ solid_temperature_key() = table("temperature", [
     number("radial_gradient", "K/m", "축에서 멀어질 때의 온도 기울기"; default=0.0),
     vector3("axis", "", "radial_gradient의 축 방향"; default=[0.0, 0.0, 1.0]),
     vector3("center", "m", "기울기의 기준점이자 축 위의 점"; default=[0.0, 0.0, 0.0]),
+    key("heat_case", :string, "온도를 풀 3D 열전도 케이스 (.toml)의 경로. 같은 형상을 같은 자리에 둔다. reference가 있어야 하고 rise, gradient와 함께 쓰지 않는다"),
+    number("reference", "K", "heat_case를 쓸 때 응력이 없던 온도"),
+    number("time", "s", "heat_case가 비정상일 때 온도를 가져올 시각. 없으면 마지막 시각"),
 ], "온도 변화 (열팽창). 재료에 thermal_expansion을 적는다")
 
 solid_point_key() = tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름 (부품이 여럿일 때)")],

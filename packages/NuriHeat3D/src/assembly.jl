@@ -34,6 +34,10 @@ struct HeatOperator{P, S}
     surface_conditions::Vector{Vector{Int}}
 end
 
+# 행렬만 바꾼 연산자.
+with_stiffness(operator::HeatOperator, stiffness) =
+    HeatOperator(operator.problem, operator.space, stiffness, operator.mass, operator.nitsche_penalty, operator.surface_conditions)
+
 """
     surface_condition_numbers(problem, space) -> Vector{Vector{Int}}
 
@@ -97,12 +101,13 @@ function unit_cube_matrices()
 end
 
 """
-    assemble_operator(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY) -> HeatOperator
+    assemble_operator(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY, surface_conditions=surface_condition_numbers(problem, space)) -> HeatOperator
 
 K와 M을 조립한다. 대류 계수 h_c는 시각 0의 값을 쓴다 (시간에 따라 바뀌는 h_c는 지원하지 않는다).
 전체 절점 행렬 K_all을 만든 뒤 K = Cᵀ K_all C로 자유 절점 공간에 옮긴다.
 """
-function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
+function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY,
+                           surface_conditions::Vector{Vector{Int}}=surface_condition_numbers(problem, space))
     k = problem.conductivity_W_mK
     rho_c = problem.density_heat_capacity_J_m3K
     has_mass = rho_c > 0
@@ -111,7 +116,6 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
     cube_stiffness, cube_mass = unit_cube_matrices()
     element_stiffness = zeros(8, 8)
     element_mass = zeros(8, 8)
-    surface_conditions = surface_condition_numbers(problem, space)
     for element_number in 1:element_count(space)
         fill!(element_stiffness, 0.0)
         fill!(element_mass, 0.0)

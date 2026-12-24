@@ -1,14 +1,16 @@
 # 강철판 끝에 알루미늄 토막을 이은 형상 (plate.geo)을 당긴 채 흔드는 CalculiX 입력 파일을 만든다.
-# 실행: python3 make_inp.py joined_mesh.inp 출력.inp [흔드는 진동수 (Hz)]
+# 실행: python3 make_inp.py joined_mesh.inp 출력.inp [흔드는 진동수 (Hz)] [--load-stress]
 #   x = -0.05 면을 고정하고, x = 0.08 면을 x 방향 18 kN으로 일정하게 당기면서 z 방향 50 N (크기)으로 흔든다. 감쇠비 0.02.
-#   당긴 응력이 강성을 바꾸는 효과는 넣지 않는다 (Nuri의 조립품과 같다). 진동수를 주지 않으면 고유 진동수만 구한다.
+#   당긴 응력이 강성을 바꾸는 효과는 `--load-stress`를 줄 때만 넣는다. 진동수를 주지 않으면 고유 진동수만 구한다.
 import sys
 
 PULL_N, SHAKE_N = 18e3, 50.0
 MODE_COUNT = 40
 END_X_M, CLAMP_X_M, JOINT_X_M = 0.08, -0.05, 0.05
 TOLERANCE = 1e-8
-frequency = float(sys.argv[3]) if len(sys.argv) > 3 else None
+uses_load_stress = '--load-stress' in sys.argv
+arguments = [argument for argument in sys.argv if argument != '--load-stress']
+frequency = float(arguments[3]) if len(arguments) > 3 else None
 
 nodes, elements, mode = {}, [], None
 for line in open(sys.argv[1]):
@@ -59,13 +61,14 @@ with open(sys.argv[2], 'w') as out:
     for n, x in nodes.items():
         if abs(x[0] - CLAMP_X_M) < TOLERANCE:
             out.write('%d, 1, 3, 0.\n' % n)
-    if frequency is not None:
+    perturbation = ', PERTURBATION' if uses_load_stress else ''
+    if frequency is not None or uses_load_stress:
         out.write('*STEP\n*STATIC\n')
         write_force(out, 1, PULL_N)
         out.write('*EL FILE\nS\n*END STEP\n')
-    out.write('*STEP\n*FREQUENCY, STORAGE=YES\n%d\n*END STEP\n' % (6 if frequency is None else MODE_COUNT))
+    out.write('*STEP%s\n*FREQUENCY, STORAGE=YES\n%d\n*END STEP\n' % (perturbation, 6 if frequency is None else MODE_COUNT))
     if frequency is not None:
-        out.write('*STEP\n*STEADY STATE DYNAMICS\n%g, %g, 2, 1.\n*MODAL DAMPING\n1, %d, 0.02\n' % (frequency, frequency + 0.001, MODE_COUNT))
+        out.write('*STEP%s\n*STEADY STATE DYNAMICS\n%g, %g, 2, 1.\n*MODAL DAMPING\n1, %d, 0.02\n' % (perturbation, frequency, frequency + 0.001, MODE_COUNT))
         write_force(out, 3, SHAKE_N)
         out.write('*EL FILE\nS\n*END STEP\n')
 print(len(nodes), 'nodes', len(elements), 'elements', total, 'm2 loaded')

@@ -17,6 +17,7 @@ export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, is_steady_sign
 include("errors.jl")
 include("case.jl")
 include("registry.jl")
+include("fields.jl")
 include("dense_solve.jl")
 include("lu_factorization.jl")
 include("qr_column_pivoted.jl")

@@ -1,7 +1,7 @@
 # 케이스가 가리키는 파일과 면이 정말 있는지 검사한다.
 
-# 읽는 파일의 키: 형상 표의 step과 stl.
-const INPUT_FILE_KEYS = ("step", "stl")
+# 읽는 파일의 키: 형상 표의 step과 stl, 온도를 풀 열전도 케이스 (heat_case).
+const INPUT_FILE_KEYS = ("step", "stl", "heat_case")
 
 function check_files!(errors, project::Project, spec::KeySpec, table::AbstractDict, path::CasePath)
     for inner in spec.keys
@@ -9,6 +9,9 @@ function check_files!(errors, project::Project, spec::KeySpec, table::AbstractDi
         inner_path = CasePath([path; inner.name])
         if inner.kind == :string && inner.name in INPUT_FILE_KEYS && value isa AbstractString
             check_input_file!(errors, project, value, inner_path)
+            if inner.name == "heat_case" && isempty(errors)
+                check_heat_case!(errors, project, value, inner_path)
+            end
         elseif inner.kind in (:table, :text_or_table) && value isa AbstractDict
             check_files!(errors, project, inner, value, inner_path)
         elseif inner.kind == :tables && value isa AbstractVector
@@ -19,6 +22,18 @@ function check_files!(errors, project::Project, spec::KeySpec, table::AbstractDi
             end
         end
     end
+end
+
+# 열전도 케이스가 읽는 파일도 프로젝트 안에 있어야 한다.
+function check_heat_case!(errors, project::Project, file::AbstractString, path::CasePath)
+    params = TOML.tryparsefile(existing_file(project, file))
+    solver = params isa AbstractDict ? get(get(params, "case", Dict{String, Any}()), "solver", nothing) : nothing
+    if solver ∉ NuriSolid3D.HEAT_CASE_SOLVERS
+        push!(errors, CaseIssue("bad_value", "heat_case는 $(join(NuriSolid3D.HEAT_CASE_SOLVERS, "나 ")) 케이스여야 합니다: $(file)", path))
+        return nothing
+    end
+    foreach(inner -> check_input_file!(errors, project, inner, path), input_files(params))
+    return nothing
 end
 
 function check_input_file!(errors, project::Project, file::AbstractString, path::CasePath)

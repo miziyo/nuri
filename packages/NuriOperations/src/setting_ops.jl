@@ -75,6 +75,9 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
     log = NuriCore.DecisionLog()
     if NuriSolid3D.is_assembly_case(with_full_paths(project, params))
         # 부품이 여럿이면 나머지는 부품마다 풀면서 정한다.
+        choose_load_stress! = solver isa Val{:solid3d_harmonic} ? (log, params, analysis) -> NuriSolid3D.wants_steady_stress!(log, params, analysis, true) :
+                              NuriSolid3D.wants_assembly_load_stress!
+        choose_load_stress!(log, params, Dict{String, Any}())
         if solver isa Val{:solid3d_harmonic}
             mesh_table = Dict{String, Any}(name => value for (name, value) in get(params, "mesh", Dict{String, Any}()) if name != "stress_refinement")
             NuriSolid3D.wants_part_refinement!(log, merge(params, Dict("mesh" => mesh_table)))
@@ -116,6 +119,9 @@ function known_before_run(::Val{:solid3d_contact}, project::Project, params)
 end
 
 function known_before_run(::Val{:heat3d_steady}, project::Project, params)
+    if NuriHeat3D.is_heat_assembly(params) # 부품마다 다르므로 풀고 나서 보인다.
+        return Dict{String, NuriCore.SettingDecision}()
+    end
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
     shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)

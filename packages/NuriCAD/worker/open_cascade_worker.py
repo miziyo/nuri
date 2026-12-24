@@ -9,9 +9,9 @@ import tomllib
 
 from OCP.Bnd import Bnd_Box
 from OCP.BOPAlgo import BOPAlgo_MakerVolume
-from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Fuse, BRepAlgoAPI_Splitter
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_RightCorner, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid, \
     BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
@@ -20,24 +20,27 @@ from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepLib import BRepLib
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepOffset import BRepOffset_Skin
-from OCP.BRepOffsetAPI import BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffsetShape, BRepOffsetAPI_MakePipeShell, BRepOffsetAPI_MakeThickSolid, BRepOffsetAPI_ThruSections
+from OCP.BRepOffsetAPI import BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffset, BRepOffsetAPI_MakeOffsetShape, BRepOffsetAPI_MakePipeShell, BRepOffsetAPI_MakeThickSolid, BRepOffsetAPI_ThruSections
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
+from OCP.BRepTools import BRepTools
 from OCP.Font import Font_FA_Bold, Font_FA_Regular, Font_StrictLevel_Any
 from OCP.GC import GC_MakeArcOfCircle
 from OCP.Geom import Geom_BezierCurve, Geom_CylindricalSurface
 from OCP.Geom2d import Geom2d_Line
 from OCP.GeomAPI import GeomAPI_Interpolate
 from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
-from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Dir2d, gp_Elips, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Dir2d, gp_Elips, gp_Lin, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
+from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.NCollection import NCollection_Utf8String
 from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
 from OCP.StdPrs import StdPrs_BRepFont, StdPrs_BRepTextBuilder
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_WIRE
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound
@@ -53,6 +56,7 @@ AXIS_ALIGNED = 1 - 1e-9
 COPLANAR_MM = 1e-6
 SMALLEST_CHANGE = 1e-12  # 이보다 작은 부피 변화 (앞 부피에 대한 비)는 바뀐 것이 없다고 본다
 SMALLEST_OVERLAP = 1e-9  # 이보다 작은 겹침 (작은 부품의 부피에 대한 비)은 닿기만 한 것으로 본다
+TOUCHING_MM = 1e-6  # 이보다 가까운 두 조각은 닿은 것으로 본다
 SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
 MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
@@ -105,6 +109,7 @@ def solids_of(shape):
 
 
 def volume_of(shape):
+    # 허용 오차를 주지 않는다. 주면 매끈한 곡선이 테두리인 평면에서 1% 넘게 틀린다 (튜토리얼 ex12_spline_edge).
     properties = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, properties)
     return properties.Mass()
@@ -323,7 +328,32 @@ def profile_wire(loop, frame, along, where):
 
 
 def profile_face(step, frame, along):
-    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다. inner의 윤곽은 구멍이다."""
+    """윤곽의 면과, 변마다 (모서리, 선 id)를 만든다. 떨어진 윤곽 (others)이 있으면 면을 모은 형상이다."""
+    first, edges = outline_face(step, frame, along)
+    faces = [first]
+    for other in step.get("others", []):
+        face, more = outline_face({**{key: value for key, value in step.items() if key not in OUTLINE_KEYS}, **other}, frame, along)
+        # 겹치거나 닿은 윤곽은 살이 두 번 겹치거나 한 줄로 이어진다.
+        if any(BRepExtrema_DistShapeShape(face, known).Value() < TOUCHING_MM for known in faces):
+            raise StepError("bad_profile", "two outlines of the sketch touch or cross each other", f"feature.{step['id']}",
+                            "Keep a gap between the outlines, or draw them as one outline.")
+        faces.append(face)
+        edges += more
+    if len(faces) == 1:
+        return first, edges
+    together = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(together)
+    for face in faces:
+        builder.Add(together, face)
+    return together, edges
+
+
+OUTLINE_KEYS = ("edges", "circle", "ellipse", "inner", "others")
+
+
+def outline_face(step, frame, along):
+    """바깥 윤곽 하나의 면과, 변마다 (모서리, 선 id). inner의 윤곽은 구멍이다."""
     where = f"feature.{step['id']}"
     wire, edges = profile_wire(step, frame, along, where)
     face = BRepBuilderAPI_MakeFace(wire, True)
@@ -334,7 +364,40 @@ def profile_face(step, frame, along):
         edges += inner_edges
     if not face.IsDone() or not BRepCheck_Analyzer(face.Face()).IsValid():
         raise StepError("bad_profile", "the profile crosses itself or is not a closed outline", where)
-    return face.Face(), edges
+    return widened(step, face.Face(), edges, where) if "widen_mm" in step else (face.Face(), edges)
+
+
+def facing(wire, normal):
+    """normal 쪽에서 볼 때 시계 반대 방향으로 도는 선. 구멍에는 반대 방향을 준다."""
+    is_same = dot(flat_normal(BRepBuilderAPI_MakeFace(wire, True).Face()), normal) > 0
+    return wire if is_same else TopoDS.Wire_s(wire.Reversed())
+
+
+def widened(step, face, edges, where):
+    """윤곽을 바깥으로 widen_mm만큼 띄운 면. 음수이면 안으로 줄인다. 구멍은 반대로 바뀐다. 새로 생긴 둥근 모퉁이의 이름은 corner다."""
+    failure = StepError("bad_profile", f"the profile cannot be widened by {step['widen_mm']:g} mm", f"{where}.widen", "Use a smaller distance.")
+    normal = flat_normal(face)
+    outer = BRepTools.OuterWire_s(face)
+    builder, names = None, []
+    # 구멍과 함께 띄우면 엔진이 그릇된 면을 만든다. 그래서 선마다 따로 띄운다.
+    for wire in sorted(explore(face, TopAbs_WIRE, TopoDS.Wire_s), key=lambda wire: not wire.IsSame(outer)):
+        is_outer = wire.IsSame(outer)
+        alone = BRepBuilderAPI_MakeFace(facing(wire, normal), True).Face()
+        maker = BRepOffsetAPI_MakeOffset(alone, GeomAbs_Intersection if step["widen_sharp"] else GeomAbs_Arc)
+        maker.Perform(step["widen_mm"] if is_outer else -step["widen_mm"])
+        moved_wires = explore(maker.Shape(), TopAbs_WIRE, TopoDS.Wire_s) if maker.IsDone() else []
+        if len(moved_wires) != 1:  # 사라지거나 여러 조각으로 나뉘었다
+            raise failure
+        if is_outer:
+            builder = BRepBuilderAPI_MakeFace(facing(moved_wires[0], normal), True)
+        else:
+            builder.Add(facing(moved_wires[0], [-value for value in normal]))
+        own = explore(wire, TopAbs_EDGE, TopoDS.Edge_s)
+        known = [(piece, name) for edge, name in edges if any(edge.IsSame(other) for other in own) for piece in maker.Generated(edge)]
+        names += [(edge, next((name for piece, name in known if piece.IsSame(edge)), "corner")) for edge in explore(moved_wires[0], TopAbs_EDGE, TopoDS.Edge_s)]
+    if not builder.IsDone() or not BRepCheck_Analyzer(builder.Face()).IsValid():
+        raise failure
+    return builder.Face(), names
 
 
 def prism(step, frame, begin, length):
@@ -343,8 +406,8 @@ def prism(step, frame, begin, length):
     maker = BRepPrimAPI_MakePrism(base, frame.vector(length))
     shape = maker.Shape()
     known = [(TopoDS.Face_s(maker.Generated(edge).First()), f"{step['id']}.side.{name}") for edge, name in edges]
-    known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))
-    known.append((TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end"))
+    known += [(face, f"{step['id']}.start") for face in faces_of(maker.FirstShape())]
+    known += [(face, f"{step['id']}.end") for face in faces_of(maker.LastShape())]
     lookup = NamedShape(shape, known)
     return NamedShape(shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
 
@@ -424,24 +487,147 @@ def pushed_faces(step, current, where):
         outward = flat_normal(face)
         if outward is None:
             raise StepError("not_flat", f'"{step["outline"]}" is not flat', f"{where}.outline")
+        beside = [(edge, next(name for other in neighbors.FindFromKey(edge) for name in [current.name_of(TopoDS.Face_s(other))]
+                              if not TopoDS.Face_s(other).IsSame(face))) for edge in explore(face, TopAbs_EDGE, TopoDS.Edge_s)]
+        base, edges = widened(step, face, beside, where) if "widen_mm" in step else (face, beside)
         reach = past_everything(current.shape) if step["through"] else step["distance_mm"]
         length = reach if step["direction"] == "outward" else -reach
-        maker = BRepPrimAPI_MakePrism(face, gp_Vec(*[length * value for value in outward]))
+        maker = BRepPrimAPI_MakePrism(base, gp_Vec(*[length * value for value in outward]))
         builder.Add(solids, maker.Shape())
         known = [(TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"), (TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end")]
-        for edge in explore(face, TopAbs_EDGE, TopoDS.Edge_s):
-            beside = next(name for other in neighbors.FindFromKey(edge) for name in [current.name_of(TopoDS.Face_s(other))]
-                          if not TopoDS.Face_s(other).IsSame(face))
-            known += [(TopoDS.Face_s(side), f"{step['id']}.side.{beside}") for side in maker.Generated(edge)]
+        known += [(TopoDS.Face_s(side), f"{step['id']}.side.{name}") for edge, name in edges for side in maker.Generated(edge)]
         lookup = NamedShape(maker.Shape(), known)
         names += [(side, lookup.name_of(side)) for side in faces_of(maker.Shape())]
     return NamedShape(solids, names)
 
 
+def pieces_of(step, operation, tool):
+    """연산으로 나눈 tool의 조각마다 이름이 있는 입체. 나누면서 새로 생긴 면은 end다."""
+    end = f"{step['id']}.end.new"
+    pieces = []
+    for solid in solids_of(operation.Shape()):
+        names = carried_names(operation, tool.names, solid)
+        pieces.append(NamedShape(solid, [(face, name or end) for face, name in names]))
+    return pieces
+
+
+def has_name(piece, name):
+    return any(known == name for _, known in piece.names)
+
+
+def split_by(tool, blade):
+    operation = BRepAlgoAPI_Splitter()
+    for add, shape in ((operation.SetArguments, tool.shape), (operation.SetTools, blade)):
+        shapes = TopTools_ListOfShape()
+        shapes.Append(shape)
+        add(shapes)
+    operation.Build()
+    return operation
+
+
+def front_places(shape, forward):
+    """미는 방향 (forward)을 거슬러 보이는 면의 (면, 점). 면을 삼각형으로 나누어 가운데 점을 쓴다."""
+    lower, upper = bounds_of(shape)
+    BRepMesh_IncrementalMesh(shape, math.dist(lower, upper) / 200, False, 0.2)
+    places = []
+    for face in faces_of(shape):
+        location = TopLoc_Location()
+        mesh = BRep_Tool.Triangulation_s(face, location)
+        for number in range(1, mesh.NbTriangles() + 1 if mesh else 1):
+            corners = [mesh.Node(node).Transformed(location.Transformation()) for node in mesh.Triangle(number).Get()]
+            across = gp_Vec(corners[0], corners[1]).Crossed(gp_Vec(corners[0], corners[2]))
+            slope = across.Dot(gp_Vec(*forward)) / (across.Magnitude() or 1.0) * (-1 if face.Orientation() == TopAbs_REVERSED else 1)
+            if slope < -0.01:
+                places.append((face, gp_Pnt(*[sum(values) / 3 for values in zip(*[(corner.X(), corner.Y(), corner.Z()) for corner in corners])])))
+    return places
+
+
+def first_met(pieces, forward, failure):
+    """미는 방향에서 처음 만나는 조각. 한 조각의 일부만 다른 살에 가려 있으면 어디까지인지 정할 수 없으므로 failure를 낸다."""
+    backward = gp_Dir(*[-value for value in forward])
+    walls = []
+    for piece in pieces:
+        wall = IntCurvesFace_ShapeIntersector()
+        wall.Load(piece.shape, TOUCHING_MM)
+        walls.append(wall)
+    kept = []
+    for piece in pieces:
+        hidden = []
+        for _, place in front_places(piece.shape, forward):
+            hits = 0
+            for wall in walls:
+                wall.Perform(gp_Lin(place, backward), 0.01, 1e9)  # 곡면의 삼각형은 면에서 조금 떨어져 있다.
+                hits += wall.NbPnt()
+            hidden.append(hits > 0)
+        if any(hidden) and not all(hidden):
+            raise failure
+        if not any(hidden):
+            kept.append(piece)
+    return kept
+
+
+def stopped(step, current, tool, forward, tools, where):
+    """끝까지 민 입체 (tool)에서, 다음 면이나 고른 면 (until)까지의 조각만 남긴다. forward는 미는 방향이다."""
+    start, end = f"{step['id']}.start", f"{step['id']}.end"
+    if step["until"] == "next":
+        failure = StepError("not_reached", "the profile does not meet one wall of the part everywhere", f"{where}.distance",
+                            "Start outside the part, check the direction, make the profile smaller, or give a length.")
+        if step["operation"] == "add":
+            kept = [piece for piece in pieces_of(step, BRepAlgoAPI_Cut(tool.shape, current.shape), tool) if has_name(piece, start)]
+            # 시작하는 면 말고도 앞을 보는 면이 있으면, 다른 살의 뒤로 돌아간 것이다.
+            if any(piece.name_of(face) != start for piece in kept for face, _ in front_places(piece.shape, forward)):
+                raise failure
+        else:
+            kept = first_met(pieces_of(step, BRepAlgoAPI_Common(tool.shape, current.shape), tool), forward, failure)
+    else:
+        place = f"{where}.until"
+        kept = []
+        for blade in blades(step["until"], current, tools, place):
+            kept = [piece for piece in pieces_of(step, split_by(tool, blade), tool) if has_name(piece, start)]
+            if kept and not any(has_name(piece, end) for piece in kept):
+                break
+        failure = StepError("not_reached", f'the profile does not end on "{step["until"]}"', place,
+                            "The face must cross the whole profile, in the direction of the extrusion.")
+    if not kept or any(has_name(piece, end) for piece in kept):
+        raise failure
+    compound = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(compound)
+    for piece in kept:
+        builder.Add(compound, piece.shape)
+    return NamedShape(simplified(compound), [(face, end if name == f"{end}.new" else name) for piece in kept for face, name in piece.names])
+
+
+def blades(name, current, tools, where):
+    """입체를 나눌 면. 평평한 면과 기준 평면은 끝없이 넓힌다."""
+    if isinstance(tools.get(name), Frame) or all(flat_normal(face) for face in current.find(name, where)):
+        frame = flat_place(name, current, tools, where)
+        plane = gp_Pln(frame.point((0, 0)), gp_Dir(frame.vector(1)))
+        reach = 2 * past_everything(current.shape) + 2 * math.hypot(*frame.origin)
+        return [BRepBuilderAPI_MakeFace(plane, -reach, reach, -reach, reach).Face()]
+    return current.find(name, where)
+
+
+def split(step, current, tools):
+    """평면으로 잘라 한쪽만 남긴다."""
+    where = f"feature.{step['id']}"
+    frame = frame_of(step, current, tools, where)
+    keep = {"positive": 1, "negative": -1, "outward": frame.outward, "inward": -frame.outward}[step["keep"]]
+    reach = 2 * past_everything(current.shape) + 2 * math.hypot(*frame.origin)
+    corners = [(reach, -reach), (reach, reach), (-reach, reach), (-reach, -reach)]
+    block = prism({"id": step["id"], "edges": [{"id": "far", "to": corner} for corner in corners]}, frame, 0.0, -keep * reach)
+    names = [(face, f"{step['id']}.face" if name.endswith(".start") else name) for face, name in block.names]
+    return apply_tool(step, current, "cut", NamedShape(block.shape, names), {}, where, NO_EFFECT, "The plane does not cross the part, or the part is on the side to keep.")
+
+
 def extrude(step, current, tools):
     where = f"feature.{step['id']}"
     if "outline" in step:
-        return apply_tool(step, current, step["operation"], pushed_faces(step, current, where), tools, where, NO_EFFECT)
+        tool = pushed_faces(step, current, where)
+        if "until" in step:
+            normal, sign = flat_normal(current.find(step["outline"], where)[0]), 1 if step["direction"] == "outward" else -1
+            tool = stopped(step, current, tool, [sign * value for value in normal], tools, where)
+        return apply_tool(step, current, step["operation"], tool, tools, where, NO_EFFECT)
     frame = frame_of(step, current, tools, where)
     sign = {"positive": 1, "negative": -1, "outward": frame.outward, "inward": -frame.outward, "both": 1}[step["direction"]]
     if step["through"]:
@@ -451,6 +637,8 @@ def extrude(step, current, tools):
         distance = step["distance_mm"]
         begin, length = (-distance / 2, distance) if step["direction"] == "both" else (0.0, sign * distance)
     tool = twisted(step, frame, begin, length, where) if "twist_deg" in step else prism(step, frame, begin, length)
+    if "until" in step:
+        tool = stopped(step, current, tool, [sign * value for value in frame.normal], tools, where)
     return apply_tool(step, current, step["operation"], tool, tools, where, NO_EFFECT)
 
 
@@ -524,8 +712,8 @@ def revolve(step, current, tools):
             made = [face for face in faces_of(shape) if touches(face, middle_of(edge))]
         known += [(face, f"{step['id']}.side.{name}") for face in made]
     if not is_full:
-        known.append((TopoDS.Face_s(maker.FirstShape()), f"{step['id']}.start"))
-        known.append((TopoDS.Face_s(maker.LastShape()), f"{step['id']}.end"))
+        known += [(face, f"{step['id']}.start") for face in faces_of(maker.FirstShape())]
+        known += [(face, f"{step['id']}.end") for face in faces_of(maker.LastShape())]
     lookup = NamedShape(shape, known)
     tool = NamedShape(shape, [(face, lookup.name_of(face)) for face in faces_of(shape)])
     if volume_of(shape) <= 0:
@@ -1139,7 +1327,7 @@ def round_edges(step, current, tools):
 
 
 BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "loft": loft, "sweep": sweep, "plane": plane, "draft": draft, "text": text, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
-            "shell": shell, "inner_space": inner_space, "pattern": pattern, "mirror": mirror}
+            "shell": shell, "inner_space": inner_space, "pattern": pattern, "mirror": mirror, "split": split}
 
 
 def rewrite_names(text, record, names):

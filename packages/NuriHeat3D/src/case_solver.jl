@@ -19,6 +19,7 @@ end
 `heat3d_steady`, `heat3d_transient` 솔버의 결과.
 
 - `problem`: 마지막에 푼 문제 (defeaturing을 적용했으면 지운 형상).
+  부품이 여럿이면 (`[[part]]`) `HeatAssembly`이고, `space`는 `AssemblySpace`, `mesh_settings`는 부품마다의 설정이다 (`run_heat_assembly_case`).
 - `space`: 마지막 격자의 Q1 공간. `temperature_K`: 마지막 (정상) 또는 끝 시각 (비정상) 절점 온도.
 - `steady`: 정상이면 `HeatSolution`, 비정상이면 `nothing`. `mesh_settings`: 처음 격자의 설정.
 - `transient`: 비정상이면 `TransientHeatResult`, 정상이면 `nothing`. `time_step_change`: 시간 간격을 두 배로 했을 때의 변화 (재지 않았으면 `nothing`).
@@ -28,8 +29,8 @@ end
 - `decisions`: 판단 기록.
 """
 struct Heat3DCaseResult
-    problem::HeatProblem3D
-    space::Q1Space
+    problem::Union{HeatProblem3D, HeatAssembly}
+    space::Union{Q1Space, AssemblySpace}
     temperature_K::Vector{Float64}
     steady::Union{Nothing, HeatSolution}
     transient::Union{Nothing, TransientHeatResult}
@@ -40,7 +41,7 @@ struct Heat3DCaseResult
     probe_names::Vector{String}
     probe_points_m::Vector{NTuple{3, Float64}}
     probe_values_K::Vector{Float64}
-    mesh_settings::Heat3DMeshSettings
+    mesh_settings::Union{Heat3DMeshSettings, Vector{Heat3DMeshSettings}}
     decisions::NuriCore.DecisionLog
 end
 
@@ -352,8 +353,9 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     return Heat3DCaseResult(problem, space, temperature, solution, transient_result, step_change, evaluation, steps, plan, names, points, values, settings, log)
 end
 
-run_heat3d_steady_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=false)
-run_heat3d_transient_case(case::NuriCore.Case) = run_heat3d_case(case.params; transient=true)
+run_heat3d_steady_case(case::NuriCore.Case) = run_any_heat_case(case.params; transient=false)
+run_heat3d_transient_case(case::NuriCore.Case) = run_any_heat_case(case.params; transient=true)
+run_any_heat_case(params; transient) = is_heat_assembly(params) ? run_heat_assembly_case(params; transient=transient) : run_heat3d_case(params; transient=transient)
 
 """
     heat3d_summary(result) -> String

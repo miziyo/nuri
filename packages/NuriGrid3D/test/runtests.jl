@@ -211,3 +211,25 @@ end
     @test side(((0.5, 0.0, 0.0), (1.5, 0.0, 0.0), (0.5, 0.5, 0.0))) == :mixed
     @test side(((0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (0.5, 0.5, 0.0))) == :mixed
 end
+
+@testset "맞닿은 면만 잘라 내기" begin
+    # 한 칸의 윗면 z = 0.5에 칸보다 작은 물체가 놓인다. 맞닿은 넓이는 물체의 바닥 넓이다.
+    own = Box((0.5, 0.5, 0.25), (2.0, 2.0, 0.5))
+    on_top(shape, gap_m) = begin
+        piece = touching_region(own, shape, gap_m)
+        rule = element_quadrature(ImplicitRegion(own), (0.0, 0.0, 0.0), 1.0; partitions=[ImplicitRegion(piece)])
+        sum(rule.surface_weights[[signed_distance(piece, point) <= 0 for point in rule.surface_points]]; init=0.0)
+    end
+    gap_m = 1e-9
+    @test on_top(Box((0.4, 0.55, 0.6), (0.3, 0.17, 0.2)), gap_m) ≈ 0.3 * 0.17 rtol = 1e-6
+    @test on_top(Box((0.4, 0.55, 0.7), (0.3, 0.17, 0.2)), gap_m) == 0 # 떠 있다.
+    # 상자와 원통이 아닌 형상은 틈을 재서 자른다. 두 형상을 뺀 도형도 테두리를 찾는다.
+    notched = ShapeDifference(Box((0.4, 0.55, 0.75), (0.8, 0.9, 0.5)), Box((0.8, 1.0, 0.75), (0.4, 0.6, 1.0)))
+    @test touching_region(own, notched, gap_m) isa NuriGrid3D.TouchingShape
+    @test on_top(notched, gap_m) ≈ 0.8 * 0.9 - 0.2 * 0.3 rtol = 0.05
+    for shape in (Cylinder((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.3, 0.2), ShapeUnion([Box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)), Box((1.0, 0.0, 0.0), (1.0, 1.0, 1.0))]))
+        grown = touching_region(own, NuriGeometry.Translated(shape, (0.1, 0.0, 0.0)), 0.01)
+        @test !isa(grown, NuriGrid3D.TouchingShape)
+        @test signed_distance(grown, (0.1, 0.0, 0.0)) ≈ signed_distance(shape, (0.0, 0.0, 0.0)) - 0.01
+    end
+end

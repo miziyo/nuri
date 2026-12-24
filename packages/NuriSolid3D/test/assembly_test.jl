@@ -123,8 +123,12 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
         @test any(contains("붙임"), reasons(result, "contact.root - tip"))
         text = solid3d_modal_summary(result)
         @test occursin("Parts: 2", text) && occursin("Rigid body modes: 0", text)
-        pressed = run_solid3d_modal_case(beam_case("solid3d_modal"; contact=friction, load=press))
+        pressed = run_solid3d_modal_case(beam_case("solid3d_modal"; contact=friction, load=press, analysis=Dict{String, Any}("load_stress" => "off")))
         @test pressed.modal.frequencies_hz[1] ≈ result.modal.frequencies_hz[1] rtol = 0.05
+        # 누르는 힘 P가 만든 응력은 외팔보의 첫 진동수를 약 √(1 − P / P_cr)배로 낮춘다. P_cr = π² E I / (4 L²).
+        softened = run_solid3d_modal_case(beam_case("solid3d_modal"; contact=friction, load=press))
+        buckling_n = pi^2 * 200e9 * (0.04 * 0.02^3 / 12) / (4 * 0.4^2)
+        @test softened.modal.frequencies_hz[1] / pressed.modal.frequencies_hz[1] ≈ sqrt(1 - 1e4 / buckling_n) rtol = 5e-3
         @test !isempty(reasons(pressed, "analysis.contact_state"))
         response = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; base=Dict{String, Any}("acceleration" => [0.0, 0.0, 10.0]),
             analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0]), point=Any[Dict{String, Any}("position" => collect(END_POINT))],
@@ -136,7 +140,8 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     # 붙이기만 한 조립품을 당기면서 흔든다. 당기는 응력은 어디서나 F / A = 12.5 MPa이고, 고정한 끝에서 굽힘 응력에 더해진다.
     loads = Any[Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [0.0, 0.0, 10.0]),
                 Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [1e4, 0.0, 0.0], "steady" => true)]
-    pulled = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; load=loads, analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0])))
+    pulled_with(changes...) = run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; load=loads, analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0], changes...)))
+    pulled = pulled_with("load_stress" => "off")
     tip = only(part for part in pulled.parts if part.name == "tip")
     mean_pa = NuriSolid3D.sample_combined_stress(tip.response, NuriSolid3D.vibration_sampler(tip.response), NuriSolid3D.vibration_at(tip.response, 10.0),
                                                  (0.3, 0.02, 0.01), (0.0, 0.0, 0.0)).mean_pa
@@ -149,7 +154,45 @@ reasons(result, name) = [decision.reason for decision in result.decisions.decisi
     # STEP에 입체가 여럿이면 [[part]]가 없어도 조립품이다.
     step(name) = Dict{String, Any}("geometry" => Dict{String, Any}("step" => joinpath(@__DIR__, "..", "..", "..", "examples", "step", name)))
     @test NuriSolid3D.is_assembly_case(step("lap_joint.step")) && !NuriSolid3D.is_assembly_case(step("plate_hole.step"))
-    @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; analysis=Dict{String, Any}("load_stress" => "on")))
+    # 자동이면 당기는 응력이 이은 막대를 단단하게 한다. 막대 하나를 같은 힘으로 당겼을 때와 같은 비율로 진동수가 오른다.
+    stiffened = pulled_with()
+    whole_state = solve_static(problem(WHOLE, 0.02; clamped=true, force_n=(1e4, 0.0, 0.0)); geometric_nonlinearity="off", buckling_check="off").solution
+    rise = solve_modes(whole_state.problem; mode_count=1, loaded_state=whole_state).frequencies_hz[1] / solve_modes(whole_state.problem; mode_count=1).frequencies_hz[1]
+    first_hz(result) = result.response.modal.frequencies_hz[1]
+    @test rise > 1.005
+    @test first_hz(stiffened) / first_hz(pulled) ≈ rise rtol = 2e-4
+    @test stiffened.peak_displacement_m < pulled.peak_displacement_m
+    @test any(contains("강성에 넣고 풂"), reasons(stiffened, "result.load_stiffening")) && any(contains("강성에는 넣지 않음"), reasons(pulled, "result.load_stiffening"))
+    estimate(result) = only(decision.estimate for decision in result.decisions.decisions if decision.name == "result.load_stiffening")
+    @test estimate(stiffened) ≈ rise - 1 rtol = 0.02
+    @test estimate(pulled) ≈ rise - 1 rtol = 0.02
+    pulled_modes = run_solid3d_modal_case(beam_case("solid3d_modal"; load=loads[2:2]))
+    @test pulled_modes.modal.frequencies_hz[1] ≈ first_hz(stiffened) rtol = 1e-3
+    # 양 끝을 막은 막대를 데우면 힘 P = E A α ΔT로 눌려서 진동수가 약 √(1 − 0.97 P / P_cr)배로 내린다. P_cr = 4 π² E I / L². 막대 하나를 풀 때와 같은 비율이다.
+    ends = Any[Dict{String, Any}("part" => "root", "face" => "x_min"), Dict{String, Any}("part" => "tip", "face" => "x_max")]
+    steel = Dict{String, Any}("youngs_modulus" => 200e9, "poisson_ratio" => 0.3, "density" => 7800.0, "thermal_expansion" => 1.2e-5)
+    heat = Dict{String, Any}("rise" => 20.0)
+    drop(run) = run("auto") / run("off")
+    joined_hz(load_stress) = run_solid3d_modal_case(beam_case("solid3d_modal"; fixed=ends, material=steel, temperature=heat,
+                                                              analysis=Dict{String, Any}("load_stress" => load_stress, "mode_count" => 1))).modal.frequencies_hz[1]
+    whole_bar = Dict{String, Any}("geometry" => part_table("whole", WHOLE)["geometry"], "material" => steel, "temperature" => heat, "mesh" => Dict{String, Any}("element_size" => 0.02),
+                                  "fixed" => Any[Dict{String, Any}("face" => "x_min"), Dict{String, Any}("face" => "x_max")])
+    whole_hz(load_stress) = run_solid3d_modal_case(NuriCore.Case("whole", "solid3d_modal", merge(whole_bar,
+        Dict{String, Any}("analysis" => Dict{String, Any}("load_stress" => load_stress, "mode_count" => 1))))).modal.frequencies_hz[1]
+    heated_share = 1.2e-5 * 20.0 * 0.4^2 * (0.04 * 0.02) / (4 * pi^2 * (0.04 * 0.02^3 / 12))
+    @test drop(joined_hz) ≈ sqrt(1 - 0.97 * heated_share) rtol = 2e-3
+    @test drop(joined_hz) ≈ drop(whole_hz) rtol = 2e-3
+    # 좌굴할 때까지 누르면 진동수가 없다. 좌굴에 가까우면 일정한 응력이 부정확할 수 있다고 알린다.
+    pushed(force_n) = beam_case("solid3d_harmonic"; load=[loads[1:1]; Dict{String, Any}("part" => "tip", "face" => "x_max", "force" => [-force_n, 0.0, 0.0], "steady" => true)],
+                                analysis=Dict{String, Any}("frequency_range" => [10.0, 60.0]))
+    @test any(contains("경고"), reasons(run_solid3d_harmonic_case(pushed(4e4)), "result.load_stiffening"))
+    @test_throws ArgumentError run_solid3d_harmonic_case(pushed(3e5))
+    # 마찰 없는 접촉에서는 넣지 못한다. 고정이 없으면 하중을 받은 상태를 구할 수 없다.
+    slippery = Any[Dict{String, Any}("parts" => ["root", "tip"], "type" => "frictionless")]
+    @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; contact=slippery, load=press, analysis=Dict{String, Any}("load_stress" => "on")))
+    @test any(contains("마찰 없는 접촉"), reasons(run_solid3d_modal_case(beam_case("solid3d_modal"; contact=slippery, load=press)), "analysis.load_stress"))
+    @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; fixed=Any[], analysis=Dict{String, Any}("load_stress" => "on")))
+    @test_throws ArgumentError run_solid3d_modal_case(beam_case("solid3d_modal"; analysis=Dict{String, Any}("load_stress" => "maybe")))
     # 누르는 하중이 일정하지 않고 흔들리면 누르는 접촉이 없다.
     @test_throws ArgumentError run_solid3d_harmonic_case(beam_case("solid3d_harmonic"; contact=friction, load=press,
         analysis=Dict{String, Any}("frequency_range" => [10.0, 400.0])))
@@ -186,6 +229,13 @@ end
     fresh = solve_harmonic(response.modal.problem, (100.0, 900.0); damping_ratio=response.damping_ratio)
     @test fresh.modal.frequencies_hz[1] ≈ response.modal.frequencies_hz[1] rtol = 1e-5
     @test maximum(fresh.displacement_amplitudes_m) ≈ maximum(response.displacement_amplitudes_m) rtol = 1e-3
+    # 최대에 가까운 응력이 넓게 퍼진 큰 부품은 나누지 않는다. 일부만 나누거나, 한도에 견주어 작은 부품은 나눈다.
+    coarse_mesh = solid_mesh(WHOLE, 0.02; origin=bounding_box(WHOLE).lo)
+    elements = coarse_mesh.active_elements
+    everywhere, corner = refine_elements(coarse_mesh, elements), refine_elements(coarse_mesh, elements[1:2])
+    @test NuriSolid3D.is_broadly_stressed(coarse_mesh, everywhere, 1000)
+    @test !NuriSolid3D.is_broadly_stressed(coarse_mesh, corner, 1000) && !NuriSolid3D.is_broadly_stressed(coarse_mesh, everywhere, 1e6)
+    @test occursin("한도 (3.0%) 안", NuriSolid3D.unrefined_part_reason(0.02, 0.03)) && occursin("넓게 퍼져", NuriSolid3D.unrefined_part_reason(0.032, 0.03))
     # 자유도의 한도를 넘으면 나누지 않고 그 까닭을 적는다.
     even_dofs = sum(NuriSolid3D.free_dof_count, meshes(even))
     limited = run_joined(; refinement=table(stress_refinement=true, max_dofs=even_dofs + 100)).parts[1]
