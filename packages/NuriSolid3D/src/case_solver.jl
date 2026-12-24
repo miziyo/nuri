@@ -119,7 +119,7 @@ function solid_problem_from_params(params::AbstractDict; log::NuriCore.DecisionL
     material = LinearElastic(material_table["youngs_modulus"], material_table["poisson_ratio"];
                              density_kg_m3=get(material_table, "density", 0.0),
                              thermal_expansion_1_K=get(material_table, "thermal_expansion", 0.0))
-    temperature_rise = temperature_rise_from_table(params, material_table)
+    temperature_rise = temperature_rise_from_table(params, material_table, case_shape)
     mesh_table = get(params, "mesh", Dict{String, Any}())
     element_size = NuriCore.decide_setting!(log, mesh_table, "element_size"; name="mesh.element_size") do
         automatic_element_size(case_shape)
@@ -192,14 +192,17 @@ end
 has_temperature(params::AbstractDict) = !isempty(get(params, "temperature", Dict{String, Any}()))
 
 # `[temperature]` 표의 온도 변화. 표가 없으면 `nothing`.
-function temperature_rise_from_table(params::AbstractDict, material_table::AbstractDict)
+function temperature_rise_from_table(params::AbstractDict, material_table::AbstractDict, shape::Shape)
     if !has_temperature(params)
         return nothing
     end
     if !haskey(material_table, "thermal_expansion")
         throw(ArgumentError("[temperature] needs thermal_expansion in [material]"))
     end
-    table = params["temperature"]
+    table = with_heat_case(params, NuriCore.DecisionLog())["temperature"]
+    if haskey(table, "solved")
+        return HeatCaseRise(table["solved"], table["reference"], shape)
+    end
     return TemperatureRise(; rise_K=get(table, "rise", 0.0), gradient_K_m=get(table, "gradient", [0.0, 0.0, 0.0]),
                            radial_gradient_K_m=get(table, "radial_gradient", 0.0), axis=get(table, "axis", [0.0, 0.0, 1.0]),
                            center=get(table, "center", [0.0, 0.0, 0.0]))
@@ -409,21 +412,22 @@ defeaturing이 특징을 지웠으면 지운 형상으로 푼다.
 """
 function run_solid3d_static_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
-    plan = solid_defeaturing!(log, case.params)
+    params = with_heat_case(case.params, log)
+    plan = solid_defeaturing!(log, params)
     shape = plan !== nothing && plan.applied ? plan.shape : nothing
-    problem, refinement, linear_solution = case_problem!(log, case.params, shape)
-    analysis = get(case.params, "analysis", Dict{String, Any}())
+    problem, refinement, linear_solution = case_problem!(log, params, shape)
+    analysis = get(params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
                           buckling_check=get(analysis, "buckling_check", "auto"),
                           buckling_mode_count=get(analysis, "buckling_mode_count", 1),
                           max_buckling_load_factor=get(analysis, "max_buckling_load_factor", BUCKLING_SEARCH_LIMIT), linear_solution=linear_solution, log=log)
-    output = get(case.params, "output", Dict{String, Any}())
+    output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
     end
     return StaticResult(result.solution, result.linear_solution, result.assessment, result.buckling, result.decisions,
-                        plan, refinement, case_points(result.solution, get(case.params, "point", Any[])))
+                        plan, refinement, case_points(result.solution, get(params, "point", Any[])))
 end
 
 # 좌굴 하중 계수가 여럿이면 모두 적은 줄. 하나면 판단 기록에 있으므로 줄이 없다.

@@ -150,6 +150,13 @@ points.top = { position = [0.005, 0.005, 0.02], uz = -0.00018518 }
 points.joint = { position = [0.005, 0.005, 0.01], uz = -0.000136322 }
 points.lower = { position = [0.005, 0.005, 0.005], zz = -1.10441e+09, mises = 1.07953e+09 }
 
+[thermomech_bimetal]
+change = 1.1e-03
+nodes = 57155
+points.tip = { position = [0.1, 0.0025, 0.002], ux = -2.63264e-05, uz = 0.00569789 }
+points.copper = { position = [0.05, 0.0025, 0.0], xx = 6.73805e+07 }
+points.invar = { position = [0.05, 0.0025, 0.002], xx = -7.67488e+07 }
+
 [five_material_beam]
 change = 4.6e-03
 nodes = 24251

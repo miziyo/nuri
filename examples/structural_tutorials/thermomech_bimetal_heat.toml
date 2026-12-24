@@ -1,0 +1,46 @@
+# thermomech_bimetal.toml이 쓰는 온도. 구리 (아래)와 인바 (위)를 붙인 띠의 위아래 면이 373 K, 한 끝이 273 K다.
+[case]
+name = "thermomech_bimetal_heat"
+solver = "heat3d_steady"
+
+[[part]]
+name = "copper"
+[part.geometry]
+shapes = [{ type = "box", center = [0.05, 0.0025, 0.0005], size = [0.1, 0.005, 0.001] }]
+[part.material]
+conductivity = 398.0
+
+[[part]]
+name = "invar"
+[part.geometry]
+shapes = [{ type = "box", center = [0.05, 0.0025, 0.0015], size = [0.1, 0.005, 0.001] }]
+[part.material]
+conductivity = 13.5
+
+[[boundary]]
+part = "copper"
+kind = "temperature"
+temperature = 273.0
+region = { type = "box", center = [0.0, 0, 0], size = [1e-09, 1.0, 1.0] }
+
+[[boundary]]
+part = "invar"
+kind = "temperature"
+temperature = 273.0
+region = { type = "box", center = [0.0, 0, 0], size = [1e-09, 1.0, 1.0] }
+
+[[boundary]]
+part = "copper"
+kind = "temperature"
+temperature = 373.0
+region = { type = "box", center = [0, 0, 0.0], size = [1.0, 1.0, 1e-09] }
+
+[[boundary]]
+part = "invar"
+kind = "temperature"
+temperature = 373.0
+region = { type = "box", center = [0, 0, 0.002], size = [1.0, 1.0, 1e-09] }
+
+[[probe]]
+name = "near_cold_end"
+point = [0.001, 0.0025, 0.001]

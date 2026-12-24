@@ -10,16 +10,16 @@
 
 | 상태 | 예제 수 |
 |---|---|
-| 맞음 | 47 (구조 케이스 32개, 열전도 케이스 4개) |
+| 맞음 | 48 (구조 케이스 33개, 열전도 케이스 4개) |
 | 아직 풀지 않음 (기능은 있다고 봄) | 3 |
-| 안 됨 (기능이 빠짐) | 14 |
+| 안 됨 (기능이 빠짐) | 13 |
 
 어느 예제가 "기본"인지는 이 표를 만든 AI가 정했다.
 
 ## 맞음
 
 - 케이스: `examples/structural_tutorials/`. 형상 파일: 그 아래 `shapes/`.
-- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 23개, 1분), `benchmarks/long_structural_tutorials.jl` (나머지 9개).
+- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 24개, 2분), `benchmarks/long_structural_tutorials.jl` (나머지 9개).
 - 기준: CalculiX 2.21, 2차 사면체 (`benchmarks/calculix/structural_tutorials/`).
 - "차이"는 비교한 값 가운데 가장 큰 차이다. 점의 변위와 응력은 그 예제의 가장 큰 값에 견준다. 진동수와 좌굴 계수는 자기 값에 견준다.
 - 원본이 껍질이나 보 요소를 쓰는 예제도 입체로 풀었다. CalculiX의 기준도 입체다.
@@ -58,6 +58,7 @@
 | `nafems_le10` | NAFEMS LE10 | 두꺼운 판의 응력 | 1.4 % (목표 −5.38 MPa, Nuri −5.48 MPa) |
 | `nafems_fv32` | NAFEMS FV32 | 사다리꼴 막판의 진동 | 0.03 % |
 | `nafems_fv52` | NAFEMS FV52 | 두꺼운 판의 진동 | 0.76 % |
+| `thermomech_bimetal` | FreeCAD `thermomech_bimetal` | 구리와 인바를 붙인 띠를 데움. 온도는 `thermomech_bimetal_heat`가 푼다 | 0.06 % (끝의 처짐 5.698 mm) |
 
 열전도 (`benchmarks/bench_heat3d_tutorials.jl`, 기준은 CalculiX DC3D8 육면체 격자, `run_heat_references.py`). 차이는 경계에 준 온도의 범위에 견준다.
 
@@ -67,6 +68,10 @@
 | `heat_cube` | FreeCAD `equation_flux_elmer`의 온도 부분 | 두 면의 온도가 다른 상자 | 1e-5 %보다 작음 |
 | `nafems_t3` | NAFEMS T3 | 한 면의 온도가 사인으로 변하는 벽 | 0.12 % (Nuri 36.72 °C, 목표 36.60 °C) |
 | `nafems_t4` | NAFEMS T4 | 두 면이 공기로 식는 단면 | 0.001 % (18.25 °C, 목표 18.3 °C) |
+
+원본의 설명과 다른 것:
+
+- `thermomech_bimetal`: FreeCAD 파일에 적힌 7.15 mm는 옛 설정의 값이다. 지금의 입력 파일을 CalculiX로 풀면 5.70 mm다.
 
 원본과 다르게 푼 것:
 
@@ -90,13 +95,12 @@
 
 | 빠진 기능 | 이 기능이 필요한 예제 | 수 |
 |---|---|---|
-| 1. 여러 재료의 열전도, 그 온도로 열응력 풀기 | `thermomech_bimetal` | 1 |
-| 2. 소성 (금속의 영구 변형) | `material_nl_platewithhole` | 1 |
-| 3. 면끼리 주고받는 복사열 | `ccx_cavity_radiation`, CalculiX 5.4 (화로) | 2 |
-| 4. 크게 움직이는 접촉 | `constraint_contact_solid_solid`, `constraint_contact_shell_shell` | 2 |
-| 5. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
-| 6. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
-| 7. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름) | 6 |
+| 1. 소성 (금속의 영구 변형) | `material_nl_platewithhole` | 1 |
+| 2. 면끼리 주고받는 복사열 | `ccx_cavity_radiation`, CalculiX 5.4 (화로) | 2 |
+| 3. 크게 움직이는 접촉 | `constraint_contact_solid_solid`, `constraint_contact_shell_shell` | 2 |
+| 4. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
+| 5. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
+| 6. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름) | 6 |
 
 ## 기준 자료 다시 만들기
 

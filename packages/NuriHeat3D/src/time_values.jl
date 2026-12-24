@@ -40,7 +40,7 @@ end
 
 시간에 따라 변하는 값을 놓치지 않으려면 시간 간격이 이 길이 (s)보다 짧아야 한다. `TimedValue`가 없으면 `Inf`다.
 """
-shortest_change(problem::HeatProblem3D) = minimum((NuriCore.shortest_change(value.signal) for value in problem_values(problem) if value isa TimedValue); init=Inf)
+shortest_change(problem) = minimum((NuriCore.shortest_change(value.signal) for value in problem_values(problem) if value isa TimedValue); init=Inf)
 
 """
     load_in_time(operator) -> (t -> 하중 벡터)
