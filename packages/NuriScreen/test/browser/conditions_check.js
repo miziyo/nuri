@@ -110,7 +110,23 @@ async function main() {
       });
       await page.keyboard.type('10');
       assert.equal(await page.locator('#redrawn input').inputValue(), '10');
-      await page.evaluate(() => document.getElementById('redrawn').remove());
+      // 적을 때마다 글을 기억하는 칸: 적는 도중에 다시 그려도 적은 글자가 지워지지 않는다.
+      for (const [type, letters] of [['search', 'abc'], ['number', '123']]) {
+        await page.evaluate(async (type) => {
+          const { make, refill } = await import('/dom.js');
+          const box = document.getElementById('redrawn');
+          let text = '';
+          window.redraw = () => refill(box, make('input', { type, 'aria-label': `시험 ${type}`, value: text, oninput: (event) => { text = event.target.value; } }));
+          window.redraw();
+          box.firstChild.focus();
+        }, type);
+        for (const letter of letters) {
+          await page.keyboard.type(letter);
+          await page.evaluate(() => { window.redraw(); window.redraw(); });
+        }
+        assert.equal(await page.locator('#redrawn input').inputValue(), letters);
+      }
+      await page.evaluate(() => { document.getElementById('redrawn').remove(); delete window.redraw; });
     });
     await step('하중의 값을 고치고, 고정의 방향을 바꾸고, 지우고, 되돌린다', async () => {
       await conditions.getByLabel('하중 1의 압력').fill('-50');
