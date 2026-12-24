@@ -1,0 +1,40 @@
+# OpenFOAM 튜토리얼 multiphase/interFoam/laminar/damBreak: 물기둥이 무너져 작은 턱에 부딪힌다 (2D).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/dam_break.toml
+[case]
+name = "dam_break"
+solver = "flow3d"
+
+[fluid]
+density = 1000.0        # 물 (kg/m³)
+viscosity = 1e-6        # m²/s
+
+[free_surface]
+gravity = [0.0, -9.81, 0.0]
+gas_density = 1.0
+gas_viscosity = 1.48e-5
+surface_tension = 0.07
+
+[[free_surface.shapes]]
+type = "box"
+center = [0.073, 0.146, 0.0]
+size = [0.1461, 0.292, 0.2]
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.584, 0.584, 0.0121666666666667]
+
+[boundary]
+y_max = "open"
+z_min = "slip"
+z_max = "slip"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.304, 0.0, 0.0]
+size = [0.024, 0.096, 0.2]
+
+[grid]
+cell_size = 0.00608333333333333
+
+[time]
+end_time = 0.4
