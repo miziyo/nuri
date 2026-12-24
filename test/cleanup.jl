@@ -56,3 +56,25 @@ end
         @test !occursin(r"\bisa\b", text)
     end
 end
+
+# Julia 1.12부터는 한 모듈에서 같은 상수를 다시 정해도 오류가 없다. 나중 값이 먼저 있던 코드에도 쓰인다.
+@testset "한 패키지에서 같은 이름의 상수를 두 번 정하지 않는다" begin
+    for package in readdir(joinpath(ROOT, "packages"))
+        first_file = Dict{String, String}()
+        repeated = String[]
+        for (directory, _, names) in walkdir(joinpath(ROOT, "packages", package, "src")), name in sort(names)
+            if endswith(name, ".jl")
+                for line in eachmatch(r"(?m)^const (\w+)", read(joinpath(directory, name), String))
+                    constant = String(line.captures[1])
+                    if haskey(first_file, constant)
+                        push!(repeated, "$(constant): $(first_file[constant]), $(name)")
+                    end
+                    first_file[constant] = name
+                end
+            end
+        end
+        @testset "$(package)" begin
+            @test isempty(repeated)
+        end
+    end
+end

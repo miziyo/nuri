@@ -9,7 +9,7 @@ const GAS_GHOSTS = 2
 const SHOCK_PRESSURE_JUMP = 0.33
 # 몸에서 이 칸 수 안에서는 늘 HLL을 쓴다. 모서리에서 생긴 느린 층을 HLLC가 벽을 따라 그대로 남기면,
 # 벽에서 반사하는 충격파의 자리가 틀린다 (Woodward·Colella 1984의 계단).
-const WALL_LAYER_CELLS = 2
+const HLL_WALL_CELLS = 2
 const FACE_PARTS = 4
 const SMALLEST_GAS_FRACTION = 1e-3
 const EMPTY_STATE = (0.0, 0.0, 0.0, 0.0, 0.0)
@@ -334,7 +334,7 @@ end
 
 function cells_near_body(grid::StaggeredGrid, fraction)
     near = fill(false, size(fraction))
-    for cell in gas_cells(grid), d in active_axes(grid), shift in -WALL_LAYER_CELLS:WALL_LAYER_CELLS
+    for cell in gas_cells(grid), d in active_axes(grid), shift in -HLL_WALL_CELLS:HLL_WALL_CELLS
         if fraction[cell + shift * unit_offset(d)] < 1
             near[cell] = true
         end
