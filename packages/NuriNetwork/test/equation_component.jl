@@ -107,6 +107,24 @@ import NuriNetwork: EquationComponent, LocalView, NetworkPoint, evaluate!, compo
         @test table_value(nearest, (-1.0,)) == (1.0, (0.0,))
     end
 
+    @testset "6-1. 계수가 일정한 식만 선형으로 본다" begin
+        is_linear_equation(equation) = NuriNetwork.is_linear(EquationComponent(; ports=["p: electrical"], states=Dict("x" => 1.0),
+            variables=Dict("i" => 0.0), flows=Dict("p.i" => "i"), parameters=Dict("R" => 2.0), equations=[equation, "der(x) == i"]))
+        @test is_linear_equation("p.v == R * i + sin(x) * t")
+        @test !is_linear_equation("p.v == x * i")
+        @test !is_linear_equation("p.v == i^2")
+        @test !is_linear_equation("p.v == (i > 0 ? i : 2 * i)")
+    end
+
+    @testset "6-2. 시작값: 0에서 정의되지 않는 식" begin
+        # y = 1/x이고 x = 2다. x가 0에서 시작하면 첫 Newton 걸음이 정의되지 않는다.
+        source = EquationComponent(; ports=["x: signal_out"], equations=["x == 2"], starts=Dict("x" => 1.0))
+        reader = EquationComponent(; ports=["x: signal_in"], variables=Dict("y" => 1.0), equations=["y == 1 / x"],
+            outputs=Dict("y" => "y"))
+        _, outputs = solve_parts(("reader", reader, "x"), ("source", source, "x"); t_end=1.0, n_steps=1)
+        @test outputs[1, end] ≈ 0.5
+    end
+
     @testset "7. 틀린 글은 이유를 알린다" begin
         base = (; ports=["p: electrical"], variables=Dict("i" => 0.0), flows=Dict("p.i" => "i"))
         message(; changes...) = try

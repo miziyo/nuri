@@ -35,7 +35,7 @@ const WORM_GEAR_KEYS = (;
 
 const NETWORK_COMPONENT_TYPES = (
     equation_component=(EquationComponent, (ports=:ports, parameters=:parameters, states=:states, variables=:variables,
-        definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, equations=:equations)),
+        definitions=:definitions, flows=:flows, inputs=:inputs, outputs=:outputs, starts=:starts, equations=:equations)),
     resistor=(Resistor, (R=:resistance_Ohm,)),
     capacitor=(Capacitor, (c=:capacitance_F, r=:series_resistance_Ohm, g=:parallel_conductance_S, vc=:initial_voltage_V)),
     inductor=(Inductor, (l=:inductance_H, r=:series_resistance_Ohm, g=:parallel_conductance_S, i_L=:initial_current_A)),

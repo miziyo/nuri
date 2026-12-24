@@ -86,7 +86,7 @@ const INPUT_FILTER_SHARE = 1e-6
 # 신호를 받고 모드가 없는 원천에 입력 필터를 넣는다.
 function filter_inputs!(case, warnings, time_constant_s)
     for block in case["block"], component in get(block, "component", [])
-        if contains(component["type"], r"source|actuator") && !isempty(NuriDiagram.block_shape(component; kind="component").inputs)
+        if (contains(component["type"], r"source|actuator") || startswith(component["name"], "signal ")) && !isempty(NuriDiagram.block_shape(component; kind="component").inputs)
             component["input_filter"] = time_constant_s
         end
     end
@@ -94,15 +94,19 @@ function filter_inputs!(case, warnings, time_constant_s)
     return nothing
 end
 
+# 변수의 크기가 기본 절대 허용 오차 1e-8보다 작은 예제. 전기화학 전지의 물질량은 1e-10 mol까지 줄어든다.
+const SMALL_QUANTITY_TOLERANCES = Dict("BatteryCellWithCustomElectrochemicalDomain" => 1e-11)
+
 """
     run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8) -> NamedTuple
 
 예제 폴더 하나를 옮기고 풀어 견준다. `errors`는 상대 차이가 큰 차례의 열이다.
 """
-function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8, case_path=nothing)
+function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=nothing, case_path=nothing, inline_signals=false)
     netlist = read_netlist(folder)
+    absolute_tolerance = something(absolute_tolerance, get(SMALL_QUANTITY_TOLERANCES, netlist.model, 1e-8))
     reference = read_reference(joinpath(folder, "$(netlist.model).ref.csv"))
-    builder = build_case(netlist, reference.names)
+    builder = build_case(netlist, reference.names, reference.values[1, :]; inline_signals)
     maximum_step = something(tryparse(Float64, netlist.settings["MaxStep"]), Inf)
     case = case_dictionary(builder; t_end=reference.times[end] - reference.times[1], n_steps=length(reference.times) - 1,
         relative_tolerance, absolute_tolerance, maximum_step)
@@ -115,7 +119,10 @@ function run_example(folder; relative_tolerance=1e-8, absolute_tolerance=1e-8, c
     result = try
         NuriCore.run_case(NuriCore.load_case(path))
     catch error
-        if !isa(error, ArgumentError) || !contains(error.msg, "set input_filter")
+        if !builder.inline_signals && contains(sprint(showerror, error), "algebraic loop")
+            # 회로에서 나온 신호가 신호 블록을 지나 같은 회로로 돌아온다. 신호까지 회로망 안에서 한 번에 푼다.
+            return run_example(folder; relative_tolerance, absolute_tolerance, case_path, inline_signals=true)
+        elseif !isa(error, ArgumentError) || !contains(error.msg, "set input_filter")
             rethrow()
         end
         # Simscape는 입력 신호를 식으로 미분하지만 Nuri는 필터가 필요하다. 짧은 필터를 넣어 다시 푼다.

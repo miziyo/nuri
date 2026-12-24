@@ -39,7 +39,13 @@ const DOMAIN_NAMES = IdDict{Any, String}(
     NuriNetwork.MoistAir => "moist_air",
     NuriNetwork.MoistAirSourceEnergy => "moist_air_source",
     NuriNetwork.TwoPhase => "two_phase",
+    NuriNetwork.PhysicalSignal => "physical_signal",
 )
+
+# 식 부품의 사용자 분야는 이름마다 타입이 다르다.
+domain_name(domain) = get(DOMAIN_NAMES, domain) do
+    return domain <: NuriNetwork.CustomDomain ? "custom $(only(domain.parameters))" : throw(KeyError(domain))
+end
 
 # 이름을 붙이기 전의 겉모양: 포트의 분야, 입력의 수, 출력의 수.
 struct TerminalCounts
@@ -115,7 +121,7 @@ function user_port_domains(domains::Vector{Any}, suffixes::Vector{Any})
     names = String[]
     for (domain, suffix) in zip(domains, suffixes)
         if isempty(suffix)
-            push!(names, DOMAIN_NAMES[domain])
+            push!(names, domain_name(domain))
         end
     end
     return names
@@ -180,6 +186,6 @@ function assembly_counts(network::NuriNetwork.PhysicalNetwork, nodes)
     if !isempty(unused)
         throw(ArgumentError("쓰지 않는 포트가 있습니다: $(join(unused, ", "))"))
     end
-    domains = [DOMAIN_NAMES[network.node_domains[network.nodes[node]]] for node in nodes]
+    domains = [domain_name(network.node_domains[network.nodes[node]]) for node in nodes]
     return TerminalCounts(domains, signal_counts(network.components)...)
 end

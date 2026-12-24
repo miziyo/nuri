@@ -19,9 +19,19 @@ mutable struct CaseBuilder
     outputs::Dict{Tuple{String, Any}, Vector{String}}   # (블록 경로, 포트) => Nuri 출력 자리
     warnings::Vector{String}
     probes::Dict{String, Vector{String}}                # 정답 CSV의 열 => Nuri 출력 자리
+    vectors::Dict{Tuple{String, String}, Int}           # 원소마다 따로 내보내는 벡터 출력 (블록 경로, 포트) => 원소 수
+    library::SscLibrary                                 # 예제가 직접 만든 부품과 라이브러리 부품의 파일
+    inline_signals::Bool                                # 신호 블록과 센서를 회로망 안의 식 부품으로 만들지
 end
 
-CaseBuilder(netlist) = CaseBuilder(netlist, Dict(), [], [], Dict(), Dict(), [], Dict())
+function CaseBuilder(netlist; inline_signals=false)
+    # 다른 예제의 부품을 함께 쓰는 예제가 있어 이웃 예제의 폴더도 뒤에 찾는다.
+    neighbors = filter(isdir, joinpath.(readdir(dirname(rstrip(netlist.folder, '/')); join=true), "ssc"))
+    libraries = split(get(ENV, "SIMSCAPE_LIBRARY", ""), ':'; keepempty=false)
+    library = SscLibrary([joinpath(netlist.folder, "ssc"); libraries; neighbors])
+    inline = inline_signals || any(is_custom_block, values(netlist.blocks))
+    return CaseBuilder(netlist, Dict(), [], [], Dict(), Dict(), [], Dict(), Dict(), library, inline)
+end
 
 title(block) = last(split(block.library, r"(?<!/)/(?!/)"))
 is_signal_library(block) = startswith(block.library, "fl_lib/Physical Signals/") ||
@@ -84,9 +94,12 @@ function place_components(builder, groups, columns)
     used_blocks = reference_blocks(netlist, columns)
     placed = PlacedComponent[]
     absolute_nodes = Set{String}()
+    custom_paths = place_custom_blocks!(builder, groups, placed, used_blocks)
     for path in netlist.order
         block = netlist.blocks[path]
-        if is_component(block) && title(block) in REFERENCE_BLOCKS
+        if path in custom_paths
+            continue
+        elseif is_component(block) && title(block) in REFERENCE_BLOCKS
             node = last(only(block.ports))
             push!(absolute_nodes, node)
             join_nodes!(groups, "ground", node)
@@ -100,7 +113,9 @@ function place_components(builder, groups, columns)
     end
     for path in netlist.order
         block = netlist.blocks[path]
-        if !isempty(used_blocks) && path ∉ used_blocks && is_component(block) && !contains(title(block), "Properties") &&
+        if path in custom_paths
+            continue
+        elseif !isempty(used_blocks) && path ∉ used_blocks && is_component(block) && !contains(title(block), "Properties") &&
                 !contains(title(block), "Settings")
             push!(builder.warnings, "$path: 정답에 없는 블록 (꺼진 변형)이라 뺌")
         elseif is_component(block) && title(block) ∉ REFERENCE_BLOCKS && title(block) != "Network Coupler"
@@ -109,12 +124,16 @@ function place_components(builder, groups, columns)
             throw(UnsupportedBlock(path, "예제 자체 부품"))
         end
     end
+    append!(placed, signal_sources!(builder, groups, placed))
     return placed
 end
 
 function place_component(builder, block, absolute_nodes)
     if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/")
         throw(UnsupportedBlock(block.path, "예제 자체 부품 $(block.library)"))
+    end
+    if title(block) == "Gas Properties (G)" && !startswith(block.parameters["gas_spec"], r"1 |.*perfect_gas = perfect")
+        throw(UnsupportedBlock(block.path, "이상 기체가 아닌 기체 물성표"))
     end
     type = component_name(title(block))
     if !NuriDiagram.is_network_component(type)
@@ -261,6 +280,7 @@ function build_networks!(builder, groups, placed, columns)
         end
         input_counts[network] = first_input + length(component.shape.inputs)
     end
+    probe_custom_parts!(builder, placed, columns)
     for ((root, _), (type, params, entries)) in sort!(collect(probe_nodes(groups, placed, columns)); by=first)
         network = network_of([root])
         nodes = type in ("pressure_temperature_sensor_g", "pressure_temperature_sensor_tl", "pressure_temperature_sensor_ma",
@@ -299,7 +319,11 @@ end
 
 "신호 마디를 내보내는 Nuri 출력 자리들."
 function node_signal(builder, node)
-    if !haskey(builder.drivers, node)
+    element = match(ELEMENT_NODE, node)
+    if element !== nothing && !haskey(builder.drivers, node)
+        signals = node_signal(builder, element[1])
+        return [signals[length(signals) == 1 ? 1 : parse(Int, element[2])]]
+    elseif !haskey(builder.drivers, node)
         throw(UnsupportedBlock(node, "신호를 내보내는 블록을 찾지 못함"))
     end
     path, port = builder.drivers[node]
@@ -308,7 +332,9 @@ end
 
 function signal_outputs(builder, path, port)
     key = (path, port)
-    if !haskey(builder.outputs, key)
+    if haskey(builder.vectors, key)
+        return [only(builder.outputs[(path, "$(port)[$k]")]) for k in 1:builder.vectors[key]]
+    elseif !haskey(builder.outputs, key)
         block = builder.netlist.blocks[path]
         if is_signal_library(block)
             physical_signal!(builder, block)
@@ -511,12 +537,13 @@ table_option(value) = value isa Real ? ["linear", "nearest"][Int(value)] : Strin
 # ---- 전체 ----
 
 """
-    build_case(netlist, columns) -> CaseBuilder
+    build_case(netlist, columns, first_values; inline_signals=false) -> CaseBuilder
 
-넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름이다.
+넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름, `first_values`는 정답의 첫 줄이다.
+`inline_signals`를 켜면 신호 블록과 센서, 조절 원천을 회로망 안의 식 부품으로 만들어 회로와 함께 푼다.
 """
-function build_case(netlist, columns)
-    builder = CaseBuilder(netlist)
+function build_case(netlist, columns, first_values=Float64[]; inline_signals=false)
+    builder = CaseBuilder(netlist; inline_signals)
     groups = NodeGroups(Dict{String, String}())
     for path in netlist.order
         block = netlist.blocks[path]
@@ -532,10 +559,12 @@ function build_case(netlist, columns)
     # 고정점이 없는 물체의 위치는 질량에서 0으로 시작한다. Nuri는 먼저 나온 마디를 0으로 둔다.
     sort!(placed; by=component -> !startswith(component.params["type"], "mass"))
     set_initial_lengths!(builder, groups, placed)
+    adopt_first_values!(builder, placed, Dict(zip(columns, first_values)))
     attach_domain_properties!(groups, placed)
     inputs = build_networks!(builder, groups, placed, columns)
     for (network, index, node, path) in inputs
-        if !haskey(builder.drivers, node)
+        element = match(ELEMENT_NODE, node)
+        if !haskey(builder.drivers, node) && (isnothing(element) || !haskey(builder.drivers, element[1]))
             push!(builder.warnings, "$path: 이어지지 않은 신호 입력을 0으로 둠")
             signal_block!(builder, "zero $network $index", "constant", []; value=0.0)
             connect_signal!(builder, "zero $network $index:1", "$network:$index")
@@ -545,6 +574,23 @@ function build_case(netlist, columns)
     end
     probe_scopes!(builder, columns)
     return builder
+end
+
+# 유체 체적의 처음 상태: 정답의 변수 => Nuri 매개변수.
+const VOLUME_STARTS = ("p_I|Pa" => "p_init", "T_I|K" => "T_init")
+const START_TOLERANCE = 1e-6
+
+# Simscape는 처음 목표를 모두 지킬 수 없으면 일부를 바꾸어 시작한다. 정답의 첫 값이 목표와 다르면 그 값에서 시작한다.
+function adopt_first_values!(builder, placed, first_values)
+    for component in placed, (variable, key) in VOLUME_STARTS
+        target = get(component.params, key, nothing)
+        actual = get(first_values, "$(chopprefix(component.path, builder.netlist.model * "/"))|$variable", nothing)
+        if target isa Real && actual !== nothing && abs(actual - target) > START_TOLERANCE * abs(actual)
+            component.params[key] = actual
+            push!(builder.warnings, "$(component.path): Simscape가 처음 목표 $key = $target 대신 $(actual)에서 시작함")
+        end
+    end
+    return nothing
 end
 
 # `Scope:1|...|signal` 열은 Scope의 1번 입력이다. 같은 자리의 열이 여러 개면 벡터의 원소다.

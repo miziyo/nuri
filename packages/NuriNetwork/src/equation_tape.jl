@@ -80,6 +80,10 @@ function table_value(table::LookupTable, queries::NTuple{N, Float64}) where {N}
 end
 
 # 식에 쓸 수 있는 이름과 인수의 수. 두 번째 표의 연산은 값이 0 또는 1이다.
+# 지수가 1보다 작으면 밑이 0일 때 기울기가 무한하다. 기울기만 이 밑에서 멈춘다. 값은 바꾸지 않는다.
+const SMALLEST_SLOPE_BASE = 1e-20
+slope_base(a, b) = b < 1 && 0 <= a < SMALLEST_SLOPE_BASE ? SMALLEST_SLOPE_BASE : a
+
 const TAPE_FUNCTIONS = Dict(:+ => 2, :- => 2, :* => 2, :/ => 2, :^ => 2, :sqrt => 1, :exp => 1, :log => 1, :log10 => 1,
     :sin => 1, :cos => 1, :tan => 1, :asin => 1, :acos => 1, :atan => 1, :atan2 => 2, :sinh => 1, :cosh => 1, :tanh => 1,
     :abs => 1, :min => 2, :max => 2, :sign => 1, :floor => 1, :ceil => 1)
@@ -103,7 +107,7 @@ function apply_binary(operation::Symbol, a::Float64, b::Float64)
             return NaN, NaN, NaN
         end
         value = a^b
-        return value, b == 0 ? 0.0 : b * a^(b - 1), a > 0 ? value * log(a) : 0.0
+        return value, b == 0 ? 0.0 : b * slope_base(a, b)^(b - 1), a > 0 ? value * log(a) : 0.0
     elseif operation === :atan2
         square = a^2 + b^2
         return atan(a, b), b / square, -a / square
@@ -117,7 +121,7 @@ end
 function apply_unary(operation::Symbol, x::Float64)
     if operation === :sqrt
         root = guarded(sqrt, x, x >= 0)
-        return root, 1 / (2 * root)
+        return root, 1 / (2 * guarded(sqrt, slope_base(x, 0.5), x >= 0))
     elseif operation === :exp
         value = exp(x)
         return value, value
@@ -177,8 +181,7 @@ end
 """
     EquationTape
 
-여러 식을 함께 계산하는 순서 목록이다. 앞쪽 `n_leaves`줄은 잎 (국소 미지수, 시각, 상태, 입력, 상수)이다.
-- `constants`: 상수 잎의 (줄 번호, 값).
+여러 식을 함께 계산하는 순서 목록이다. 앞쪽 `n_leaves`줄은 잎 (국소 미지수, 시각, 상태, 입력, 상수 `n_constants`개)이다.
 - `values[k]`: k번째 줄의 값. `gradients[:, k]`: 미지수 M개와 시각 t에 대한 편미분 (M + 1개).
 - `moving[k]`: k번째 줄이 미지수나 시각에 달려 있으면 true다. 거짓이면 편미분을 계산하지 않는다.
 """
@@ -189,6 +192,7 @@ struct EquationTape
     gradients::Matrix{Float64}
     moving::Vector{Bool}
     n_leaves::Int
+    n_constants::Int
 end
 
 # gradients[:, k] = α gradients[:, a]를 더한다.
@@ -485,5 +489,26 @@ function finish_tape(builder::TapeBuilder, n_moving)
         depends = any(source -> source != 0 && moving[source], (step.first, step.second, step.third))
         moving[n_leaves + offset] = depends && step.table != -1
     end
-    return EquationTape(steps, builder.tables, values, gradients, collect(moving), n_leaves), number
+    return EquationTape(steps, builder.tables, values, gradients, collect(moving), n_leaves, length(builder.constants)), number
+end
+
+"""
+    tape_levels(tape, n_unknowns) -> Vector{Int}
+
+줄마다 미지수 z에 대한 꼴을 구한다: 0은 상수, 1은 상태·입력·시각의 함수, 2는 계수가 상수인 z의 1차식, 3은 나머지다.
+모든 식이 2 이하면 야코비안 ∂F/∂z가 일정하다.
+"""
+function tape_levels(tape::EquationTape, n_unknowns)
+    levels = zeros(Int, length(tape.values))
+    levels[1:n_unknowns] .= 2
+    levels[n_unknowns+1:tape.n_leaves] .= 1
+    levels[tape.n_leaves-tape.n_constants+1:tape.n_leaves] .= 0
+    for (offset, step) in enumerate(tape.steps)
+        arguments = [levels[source] for source in (step.first, step.second, step.third) if source != 0]
+        highest = maximum(arguments)
+        keeps_form = step.operation in (:+, :-) || (step.operation === :* && minimum(arguments) == 0) ||
+            (step.operation === :/ && arguments[2] == 0)
+        levels[tape.n_leaves + offset] = highest <= 1 ? highest : (highest == 2 && keeps_form ? 2 : 3)
+    end
+    return levels
 end

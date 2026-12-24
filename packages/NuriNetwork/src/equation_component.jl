@@ -83,6 +83,7 @@ end
 - `variables`: 이름 => 풀이를 시작할 값. 대수 미지수다.
 - `definitions`: 이름 => 식. 미지수를 늘리지 않는 중간 값이다.
 - `flows`: 흐름량 이름 (`p.i`) => 포트에서 부품으로 들어가는 흐름량의 식. 적지 않은 포트의 흐름량은 0이다.
+- `starts`: 포트 위치량 이름 (`p.v`, 신호 포트는 이름) => 풀이를 시작할 값. 적지 않으면 분야의 공칭값이다.
 - `inputs`: 신호 입력의 이름. `outputs`: 이름 => 신호 출력의 식 (이름 차례로 번호를 붙인다).
 - `equations`: `왼쪽 == 오른쪽` 꼴의 식. 수는 (변수) + (상태) + (`signal_out` 포트)의 수와 같아야 한다.
 
@@ -101,6 +102,8 @@ struct EquationComponent <: Component
     output_steps::Vector{Int}
     signal_ports::Vector{Int}
     columns::Vector{Int}
+    linear::Bool
+    port_starts::Vector{Union{Nothing, Float64}}
 end
 
 # 이름 => 값의 묶음을 이름 차례로 늘어놓는다.
@@ -134,7 +137,7 @@ parameter_value(value::AbstractArray) = Float64.(value)
 parameter_value(value) = throw(ArgumentError("parameters must be numbers or arrays, got $(repr(value))"))
 
 function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(), variables=Dict(), definitions=Dict(),
-        flows=Dict(), inputs=String[], outputs=Dict())
+        flows=Dict(), inputs=String[], outputs=Dict(), starts=Dict())
     port_list = equation_ports(ports)
     state_entries = named_entries(states, "states")
     variable_entries = named_entries(variables, "variables")
@@ -181,10 +184,19 @@ function EquationComponent(; ports, equations, parameters=Dict(), states=Dict(),
     end
     output_steps = [expression_step!(builder, read_expression(string(text))) for (_, text) in named_entries(outputs, "outputs")]
     tape, number = finish_tape(builder, n_unknowns + 1)
+    equation_numbers = number.(equation_steps)
+    flow_numbers = [step == 0 ? 0 : number(step) for step in flow_steps]
+    levels = tape_levels(tape, n_unknowns)
+    linear = all(step -> step == 0 || levels[step] <= 2, [equation_numbers; flow_numbers])
+    start_entries = named_entries(starts, "starts")
+    start_table = Dict(first.(start_entries) .=> start_values(start_entries, "start"))
+    port_starts = Union{Nothing, Float64}[pop!(start_table, port.across_name, nothing) for port in port_list]
+    if !isempty(start_table)
+        throw(ArgumentError("start $(first(keys(start_table))) is not a port value"))
+    end
     unknowns = [start_values(variable_entries, "variable"); zeros(length(state_entries) + length(signal_ports))]
     return EquationComponent(port_list, unknowns, start_values(state_entries, "state"), length(inputs), tape,
-        number.(equation_steps), [step == 0 ? 0 : number(step) for step in flow_steps], number.(output_steps), signal_ports,
-        zeros(Int, n_unknowns))
+        equation_numbers, flow_numbers, number.(output_steps), signal_ports, zeros(Int, n_unknowns), linear, port_starts)
 end
 
 # `왼쪽 == 오른쪽`을 왼쪽 − 오른쪽으로 바꾼다.
@@ -204,7 +216,8 @@ component_inputs(component::EquationComponent) = component.n_inputs
 component_outputs(component::EquationComponent) = length(component.output_steps)
 initial_states(component::EquationComponent) = component.initial_state_values
 initial_internals(component::EquationComponent) = component.initial_unknowns
-is_linear(::EquationComponent) = false
+is_linear(component::EquationComponent) = component.linear
+initial_across(component::EquationComponent) = component.port_starts
 
 # 잎에 지금 점의 값을 넣고, 편미분 열이 가리키는 전체 미지수 번호를 적는다.
 function load_point!(component::EquationComponent, view, point)
