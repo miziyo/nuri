@@ -158,51 +158,89 @@ function ee_igbt_static_collector_A(component::EEIGBTCore, gate_emitter_V, colle
             return base_A - ee_igbt_channel_A(component.gain_A_V2, component.threshold_V, gate_V,
                 inner_V - emitter_base_V; gmin)
         end
-        low_V = -1.0
-        high_V = min(inner_V, 3.0)
-        for _ in 1:200
-            middle_V = (low_V + high_V) / 2
-            if base_balance(middle_V) > 0
-                high_V = middle_V
-            else
-                low_V = middle_V
-            end
-        end
-        emitter_base_V = (low_V + high_V) / 2
+        emitter_base_V = ee_igbt_increasing_root(base_balance, -1.0, min(inner_V, 3.0))
         _, _, emitter_A = ee_igbt_pnp_A(component, emitter_base_V, inner_V - emitter_base_V)
         return emitter_A
     end
     # i = f(V_CE − (R_C + R_E) i)를 i에 대해 이분법으로 푼다.
-    low_A = 0.0
-    high_A = collector_emitter_V / series_Ohm
+    balance(current_A) = current_A - inner_collector_A(collector_emitter_V - series_Ohm * current_A,
+        gate_emitter_V - emitter_Ohm * current_A)
+    return ee_igbt_increasing_root(balance, 0.0, collector_emitter_V / series_Ohm)
+end
+
+# 증가 함수 f의 근을 [low, high]에서 찾는다 (Illinois 할선법, 구간은 늘 근을 감싼다). 끝에서 이미 부호가 같으면
+# 가까운 끝을 돌려준다. 맞춤이 이 풀이를 네 겹으로 부르므로 이분법 (60번)보다 훨씬 적게 (약 10번) 부른다.
+function ee_igbt_increasing_root(f, low, high)
+    f_low = f(low)
+    if f_low >= 0
+        return low
+    end
+    f_high = f(high)
+    if f_high <= 0
+        return high
+    end
+    return ee_igbt_illinois(f, low, high, f_low, f_high)
+end
+
+function ee_igbt_illinois(f, low, high, f_low, f_high)
+    side = 0
     for _ in 1:200
-        middle_A = (low_A + high_A) / 2
-        if middle_A - inner_collector_A(collector_emitter_V - series_Ohm * middle_A,
-                gate_emitter_V - emitter_Ohm * middle_A) > 0
-            high_A = middle_A
+        middle = (low * f_high - high * f_low) / (f_high - f_low)
+        if middle <= low || middle >= high || isnan(middle)
+            middle = (low + high) / 2
+            if middle <= low || middle >= high
+                return middle
+            end
+        end
+        f_middle = f(middle)
+        if f_middle == 0
+            return middle
+        elseif (f_middle > 0) == (f_high > 0)
+            high, f_high = middle, f_middle
+            if side == -1
+                f_low /= 2
+            end
+            side = -1
         else
-            low_A = middle_A
+            low, f_low = middle, f_middle
+            if side == 1
+                f_high /= 2
+            end
+            side = 1
+        end
+        if high - low <= 4 * eps(max(abs(low), abs(high)))
+            break
         end
     end
-    return (low_A + high_A) / 2
+    return (low + high) / 2
 end
 
 function ee_igbt_bisect(f, low, high)
     f_low = f(low)
-    if f_low * f(high) > 0
+    f_high = f(high)
+    if f_low * f_high > 0
         throw(ArgumentError("IGBT parameter fit has no solution in [$low, $high]"))
+    elseif f_low == 0
+        return low
+    elseif f_high == 0
+        return high
     end
-    for _ in 1:200
-        middle = (low + high) / 2
-        f_middle = f(middle)
-        if f_low * f_middle <= 0
-            high = middle
-        else
-            low = middle
-            f_low = f_middle
+    # Inf 끝 값 (전류가 모자람)은 할선이 아니라 이분법으로 줄인다.
+    if !isfinite(f_low) || !isfinite(f_high)
+        for _ in 1:200
+            middle = (low + high) / 2
+            f_middle = f(middle)
+            if isfinite(f_middle)
+                return ee_igbt_bisect(f, (f_middle > 0) == (f_low > 0) ? middle : low,
+                    (f_middle > 0) == (f_low > 0) ? high : middle)
+            elseif (f_middle > 0) == (f_low > 0)
+                low, f_low = middle, f_middle
+            else
+                high, f_high = middle, f_middle
+            end
         end
     end
-    return (low + high) / 2
+    return ee_igbt_illinois(f, low, high, f_low, f_high)
 end
 
 ee_igbt_core(saturation_A, gain, threshold_V, beta, early_V, thermal_V) =
@@ -237,6 +275,114 @@ function ee_igbt_fit_gain(saturation_A, threshold_V, beta, early_V, thermal_V, s
 end
 
 """
+    EEIGBTTable(gate_V, collector_V, current_A, transit_time_s)
+
+N-Channel IGBT 표 방식의 안쪽 부품이다. 포트 (G, C, E). i_C = 표(V_GE, V_CE)의 2차원 직선 보간 (PC 측정 2절):
+- V_GE가 표의 가장 낮은 값 아래이면 끝 값 (0 A), 위이면 직선 연장.
+- V_CE는 양쪽 모두 끝 구간 직선 연장. Simscape 2차원 표는 V_CE 끝 너머에서 다른 규칙을 쓴다 (찾지 못함, 보고서).
+  3차원 표 (온도)는 끝 구간 직선 연장과 맞다.
+- `transit_time_s` TT > 0이면 TT di/dt = 표(V_GE, V_CE) − i (상태 i).
+"""
+struct EEIGBTTable <: Component
+    gate_V::Vector{Float64}
+    collector_V::Vector{Float64}
+    current_A::Matrix{Float64}
+    transit_time_s::Float64
+end
+
+port_domains(::EEIGBTTable) = (Electrical, Electrical, Electrical)
+component_states(component::EEIGBTTable) = component.transit_time_s > 0 ? 1 : 0
+initial_states(component::EEIGBTTable) = component.transit_time_s > 0 ? [0.0] : Float64[]
+is_linear(::EEIGBTTable) = false
+
+# 구간 번호와 비율 (끝 구간 직선 연장). clamp_low가 참이면 첫 점 아래는 첫 점 값이다.
+function ee_igbt_table_segment(axis, value, clamp_low)
+    if clamp_low && value <= axis[1]
+        return 1, 0.0, true
+    end
+    k = clamp(searchsortedlast(axis, value), 1, length(axis) - 1)
+    return k, (value - axis[k]) / (axis[k + 1] - axis[k]), false
+end
+
+# 표 값과 (∂i/∂V_GE, ∂i/∂V_CE).
+function ee_igbt_table_current(component::EEIGBTTable, gate_emitter_V, collector_emitter_V)
+    i, a, clamped = ee_igbt_table_segment(component.gate_V, gate_emitter_V, true)
+    j, b, _ = ee_igbt_table_segment(component.collector_V, collector_emitter_V, false)
+    table = component.current_A
+    low = (1 - b) * table[i, j] + b * table[i, j + 1]
+    high = (1 - b) * table[i + 1, j] + b * table[i + 1, j + 1]
+    gate_width_V = component.gate_V[i + 1] - component.gate_V[i]
+    collector_width_V = component.collector_V[j + 1] - component.collector_V[j]
+    value = (1 - a) * low + a * high
+    d_gate = clamped ? 0.0 : (high - low) / gate_width_V
+    d_collector = ((1 - a) * (table[i, j + 1] - table[i, j]) + a * (table[i + 1, j + 1] - table[i + 1, j])) /
+        collector_width_V
+    return value, d_gate, d_collector
+end
+
+@inline function evaluate!(residual, jacobian, component::EEIGBTTable, view, point, mode)
+    if component.transit_time_s > 0
+        current_A = state(point, view, 1)
+        add_flow!(residual, view, 2, current_A)
+        add_flow!(residual, view, 3, -current_A)
+        return nothing
+    end
+    gate_emitter_V = across(point, view, 1) - across(point, view, 3)
+    collector_emitter_V = across(point, view, 2) - across(point, view, 3)
+    current_A, d_gate, d_collector = ee_igbt_table_current(component, gate_emitter_V, collector_emitter_V)
+    add_flow!(residual, view, 2, current_A)
+    add_flow!(residual, view, 3, -current_A)
+    gate = port_node(view, 1)
+    collector = port_node(view, 2)
+    emitter = port_node(view, 3)
+    for (row, sign) in ((collector, 1.0), (emitter, -1.0))
+        add_jacobian!(jacobian, row, gate, sign * d_gate)
+        add_jacobian!(jacobian, row, collector, sign * d_collector)
+        add_jacobian!(jacobian, row, emitter, -sign * (d_gate + d_collector))
+    end
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::EEIGBTTable, view, point, mode)
+    if component.transit_time_s > 0
+        gate_emitter_V = across(point, view, 1) - across(point, view, 3)
+        collector_emitter_V = across(point, view, 2) - across(point, view, 3)
+        target_A = ee_igbt_table_current(component, gate_emitter_V, collector_emitter_V)[1]
+        dx[view.states[1]] = (target_A - state(point, view, 1)) / component.transit_time_s
+    end
+    return nothing
+end
+
+# 3차원 표 (V_GE × V_CE × T)를 소자 온도에서 직선 보간해 2차원 표로 만든다 (끝 구간 직선 연장).
+function ee_igbt_table_at_temperature(current_A, temperatures_K, temperature_K)
+    if ndims(current_A) == 2
+        return Matrix{Float64}(current_A)
+    end
+    k, fraction, _ = ee_igbt_table_segment(temperatures_K, temperature_K, false)
+    return (1 - fraction) .* current_A[:, :, k] .+ fraction .* current_A[:, :, k + 1]
+end
+
+# 케이스 파일의 중첩 목록 (행마다 V_GE, 그 안 V_CE, 그 안 온도)을 배열로 바꾼다.
+function ee_igbt_table_array(values)
+    if eltype(values) <: Real
+        return Array{Float64}(values)
+    end
+    rows = [ee_igbt_table_array(row) for row in values]
+    if isempty(rows) || any(size(row) != size(first(rows)) for row in rows)
+        throw(ArgumentError("table_current_A rows must have equal sizes"))
+    end
+    return permutedims(stack(rows), (ndims(first(rows)) + 1, 1:ndims(first(rows))...))
+end
+
+function ee_igbt_axis(values, name)
+    axis = Float64.(collect(values))
+    if length(axis) < 2 || !all(isfinite, axis) || any(diff(axis) .<= 0)
+        throw(ArgumentError("$name must have at least two strictly increasing finite values"))
+    end
+    return axis
+end
+
+"""
     NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, Ice_sat_A=400, Vge_sat_V=10, emission=1,
                  early_voltage_V=200, forward_beta=50, collector_resistance_Ohm=1e-3, emitter_resistance_Ohm=1e-3,
                  gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15,
@@ -261,7 +407,7 @@ Simscape Electrical N-Channel IGBT의 식 방식이다. 포트 (G, C, E). 회로
 """
 struct NChannelIGBT <: CompositeComponent
     parts::Vector{Tuple{String, Component, Tuple}}
-    core::EEIGBTCore
+    core::Component
 end
 
 composite_port_domains(::NChannelIGBT) = (Electrical, Electrical, Electrical)
@@ -272,7 +418,22 @@ function NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, I
         gate_resistance_Ohm=1e-3, measurement_temperature_K=298.15, temperature_K=298.15, temperature_dependence=:none,
         Ices2_A=0.1, Vce_sat2_V=3, second_temperature_K=398.15, bandgap_eV=1.11, saturation_exponent=3,
         mobility_exponent=-1.5, capacitance_spec=:input, Cies_F=26.4e-9, Cres_F=2.7e-9, Coes_F=0, Cge_F=23.7e-9,
-        Cgc_F=2.7e-9, Cce_F=0, transit_time_s=0)
+        Cgc_F=2.7e-9, Cce_F=0, cap_collector_V=[0, 600], cap_gate_V=[0], Cies_table_F=[26.4e-9, 26.4e-9],
+        Cres_table_F=[2.7e-9, 2.7e-9], Coes_table_F=[0, 0], Cge_table_F=[23.7e-9 23.7e-9], Cgc_table_F=[2.7e-9 2.7e-9],
+        Cce_table_F=[0, 0], gate_collector_charge=:linear, oxide_capacitance_F=20e-9, oxide_voltage_V=-5,
+        transit_time_s=0, parameterization=:equation, table_gate_V=[0, 5, 10, 15],
+        table_collector_V=[0, 1, 2, 4, 8],
+        table_current_A=[0 0 0 0 0; 0 5 12 18 20; 0 40 110 160 180; 0 60 190 330 400], table_temperatures_K=Float64[],
+        table_transit_time_s=0)
+    capacitance = ee_igbt_capacitance(; capacitance_spec, Cies_F, Cres_F, Coes_F, Cge_F, Cgc_F, Cce_F, cap_collector_V,
+        cap_gate_V, Cies_table_F, Cres_table_F, Coes_table_F, Cge_table_F, Cgc_table_F, Cce_table_F,
+        gate_collector_charge, oxide_capacitance_F, oxide_voltage_V)
+    if parameterization == :table
+        return ee_igbt_table_device(; table_gate_V, table_collector_V, table_current_A, table_temperatures_K,
+            temperature_K, table_transit_time_s, gate_resistance_Ohm, capacitance)
+    elseif parameterization != :equation
+        throw(ArgumentError("parameterization must be :equation or :table"))
+    end
     beta = ee_positive_parameter(forward_beta, :forward_beta)
     early_V = ee_positive_parameter(early_voltage_V, :early_voltage_V)
     emission = ee_positive_parameter(emission, :emission)
@@ -328,31 +489,207 @@ function NChannelIGBT(; Ices_A=2e-3, Vces_V=600, threshold_V=6, Vce_sat_V=2.6, I
     end
     transit = ee_nonnegative_parameter(transit_time_s, :transit_time_s)
     core = EEIGBTCore(device_saturation_A, device_gain, device_threshold_V, beta, early_V, device_thermal_V, transit)
-    if capacitance_spec == :input
-        gate_emitter_F = ee_positive_parameter(Cies_F, :Cies_F) - ee_positive_parameter(Cres_F, :Cres_F)
-        gate_collector_F = Cres_F
-        output_F = ee_nonnegative_parameter(Coes_F, :Coes_F)
-        collector_emitter_F = output_F > 0 ? output_F - Cres_F : 0.0
-    elseif capacitance_spec == :terminal
-        gate_emitter_F = ee_positive_parameter(Cge_F, :Cge_F)
-        gate_collector_F = ee_positive_parameter(Cgc_F, :Cgc_F)
-        collector_emitter_F = ee_nonnegative_parameter(Cce_F, :Cce_F)
+    parts = ee_igbt_parts(core, ("collector", "base", "emitter", "gate"), gate_Ohm, collector_Ohm, emitter_Ohm,
+        capacitance)
+    return NChannelIGBT(parts, core)
+end
+
+"""
+    EEIGBTCapacitors(collector_V, gate_V, gate_emitter_F, gate_collector_F, collector_emitter_F, oxide, oxide_F, oxide_V)
+
+N-Channel IGBT의 세 용량 (G-E, G-C, C-E)이다. 포트 (G, C, E). 용량은 전압에 따라 변하고 i = C(v) dv/dt다 (PC 측정 1절).
+- `gate_emitter_F`, `gate_collector_F`: 행 V_GE (`gate_V`), 열 V_CE (`collector_V`) 표. C_GC의 가로축도 V_CE다.
+- `collector_emitter_F`: V_CE 표. 표는 직선 보간이고 밖에서는 끝 값이다. 축 길이 1은 상수다.
+- `oxide`가 참이면 V_CG = e_C − e_G < `oxide_V`일 때 C_GC = `oxide_F` (계단, 비선형 산화막 전하).
+
+상태 x₁ = v_GE, x₂ = v_CE, 내부 변수는 전압 변화율 w = ẋ (V/s)다. G, C로 들어가는 전류는
+i_G = (C_GE + C_GC) w₁ − C_GC w₂, i_C = −C_GC w₁ + (C_GC + C_CE) w₂ (행렬식 C_GE C_GC + C_GE C_CE + C_GC C_CE > 0).
+내부 변수를 전류로 두면 ∂ẋ/∂z가 용량 (상태)에 따라 바뀐다. 공통 숨은 제약 풀이는 이 값을 모드 준비 때 한 번만 구해서,
+용량이 몇 배 바뀌면 Newton이 발산한다 (V_CE 사인 사례). 변화율로 두면 ∂ẋ/∂z = I로 일정하다.
+"""
+struct EEIGBTCapacitors <: Component
+    collector_V::Vector{Float64}
+    gate_V::Vector{Float64}
+    gate_emitter_F::Matrix{Float64}
+    gate_collector_F::Matrix{Float64}
+    collector_emitter_F::Vector{Float64}
+    oxide::Bool
+    oxide_F::Float64
+    oxide_V::Float64
+end
+
+port_domains(::EEIGBTCapacitors) = (Electrical, Electrical, Electrical)
+component_states(::EEIGBTCapacitors) = 2
+component_internals(::EEIGBTCapacitors) = 2
+initial_states(::EEIGBTCapacitors) = [0.0, 0.0]
+is_linear(::EEIGBTCapacitors) = false
+
+# 끝 값을 쓰는 직선 보간 구간과 비율. 축 길이 1이면 (1, 0).
+function ee_igbt_clamped_segment(axis, value)
+    if length(axis) == 1 || value <= axis[1]
+        return 1, 0.0
+    elseif value >= axis[end]
+        return length(axis) - 1, 1.0
+    end
+    k = searchsortedlast(axis, value)
+    return k, (value - axis[k]) / (axis[k + 1] - axis[k])
+end
+
+function ee_igbt_clamped_lookup(table::AbstractMatrix, gate_V, collector_V, gate_emitter_V, collector_emitter_V)
+    i, a = ee_igbt_clamped_segment(gate_V, gate_emitter_V)
+    j, b = ee_igbt_clamped_segment(collector_V, collector_emitter_V)
+    i1 = min(i + 1, size(table, 1))
+    j1 = min(j + 1, size(table, 2))
+    return (1 - a) * ((1 - b) * table[i, j] + b * table[i, j1]) + a * ((1 - b) * table[i1, j] + b * table[i1, j1])
+end
+
+function ee_igbt_capacitances(component::EEIGBTCapacitors, gate_emitter_V, collector_emitter_V)
+    gate_emitter_F = ee_igbt_clamped_lookup(component.gate_emitter_F, component.gate_V, component.collector_V,
+        gate_emitter_V, collector_emitter_V)
+    gate_collector_F = ee_igbt_clamped_lookup(component.gate_collector_F, component.gate_V, component.collector_V,
+        gate_emitter_V, collector_emitter_V)
+    if component.oxide && collector_emitter_V - gate_emitter_V < component.oxide_V
+        gate_collector_F = component.oxide_F
+    end
+    collector_emitter_F = ee_igbt_clamped_lookup(reshape(component.collector_emitter_F, 1, :), [0.0],
+        component.collector_V, 0.0, collector_emitter_V)
+    return gate_emitter_F, gate_collector_F, collector_emitter_F
+end
+
+@inline function evaluate!(residual, jacobian, component::EEIGBTCapacitors, view, point, mode)
+    gate_emitter_F, gate_collector_F, collector_emitter_F =
+        ee_igbt_capacitances(component, state(point, view, 1), state(point, view, 2))
+    gate_rate = internal(point, view, 1)
+    collector_rate = internal(point, view, 2)
+    gate_A = (gate_emitter_F + gate_collector_F) * gate_rate - gate_collector_F * collector_rate
+    collector_A = -gate_collector_F * gate_rate + (gate_collector_F + collector_emitter_F) * collector_rate
+    add_flow!(residual, view, 1, gate_A)
+    add_flow!(residual, view, 2, collector_A)
+    add_flow!(residual, view, 3, -gate_A - collector_A)
+    stamp_internal_flow!(jacobian, view, 1, 3, 1, gate_emitter_F + gate_collector_F)
+    stamp_internal_flow!(jacobian, view, 1, 3, 2, -gate_collector_F)
+    stamp_internal_flow!(jacobian, view, 2, 3, 1, -gate_collector_F)
+    stamp_internal_flow!(jacobian, view, 2, 3, 2, gate_collector_F + collector_emitter_F)
+    add_equation!(residual, view, 1, across(point, view, 1) - across(point, view, 3) - state(point, view, 1))
+    stamp_across_difference!(jacobian, view, 1, 1, 3)
+    add_equation!(residual, view, 2, across(point, view, 2) - across(point, view, 3) - state(point, view, 2))
+    stamp_across_difference!(jacobian, view, 2, 2, 3)
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::EEIGBTCapacitors, view, point, mode)
+    dx[view.states[1]] = internal(point, view, 1)
+    dx[view.states[2]] = internal(point, view, 2)
+    return nothing
+end
+
+function ee_igbt_capacitance_table(values, rows, columns, name)
+    table = ee_igbt_table_array(values)
+    if ndims(table) == 1
+        table = reshape(table, 1, :)
+    end
+    if size(table) != (rows, columns) || !all(isfinite, table) || any(table .< 0)
+        throw(ArgumentError("$name must be nonnegative with size ($rows, $columns)"))
+    end
+    return Matrix{Float64}(table)
+end
+
+# 용량 방식: 고정 둘 (C_GE, C_GC)은 튜플, 나머지는 `EEIGBTCapacitors`.
+function ee_igbt_capacitance(; capacitance_spec, Cies_F, Cres_F, Coes_F, Cge_F, Cgc_F, Cce_F, cap_collector_V,
+        cap_gate_V, Cies_table_F, Cres_table_F, Coes_table_F, Cge_table_F, Cgc_table_F, Cce_table_F,
+        gate_collector_charge, oxide_capacitance_F, oxide_voltage_V)
+    if gate_collector_charge ∉ (:linear, :nonlinear)
+        throw(ArgumentError("gate_collector_charge must be :linear or :nonlinear"))
+    end
+    oxide = gate_collector_charge == :nonlinear
+    if capacitance_spec in (:input, :terminal)
+        if capacitance_spec == :input
+            gate_emitter_F = ee_positive_parameter(Cies_F, :Cies_F) - ee_positive_parameter(Cres_F, :Cres_F)
+            gate_collector_F = Cres_F
+            output_F = ee_nonnegative_parameter(Coes_F, :Coes_F)
+            collector_emitter_F = output_F > 0 ? output_F - Cres_F : 0.0
+        else
+            gate_emitter_F = ee_positive_parameter(Cge_F, :Cge_F)
+            gate_collector_F = ee_positive_parameter(Cgc_F, :Cgc_F)
+            collector_emitter_F = ee_nonnegative_parameter(Cce_F, :Cce_F)
+        end
+        if gate_emitter_F <= 0 || collector_emitter_F < 0
+            throw(ArgumentError("capacitances must give C_GE > 0 and C_CE ≥ 0"))
+        end
+        if collector_emitter_F == 0 && !oxide
+            return (gate_emitter_F, gate_collector_F)
+        end
+        collector_V = [0.0]
+        gate_V = [0.0]
+        gate_emitter = fill(gate_emitter_F, 1, 1)
+        gate_collector = fill(gate_collector_F, 1, 1)
+        collector_emitter = [collector_emitter_F]
+    elseif capacitance_spec == :input_table
+        collector_V = ee_igbt_axis(cap_collector_V, :cap_collector_V)
+        n = length(collector_V)
+        input_F = vec(ee_igbt_capacitance_table(Cies_table_F, 1, n, :Cies_table_F))
+        reverse_F = vec(ee_igbt_capacitance_table(Cres_table_F, 1, n, :Cres_table_F))
+        output_F = vec(ee_igbt_capacitance_table(Coes_table_F, 1, n, :Coes_table_F))
+        gate_V = [0.0]
+        gate_emitter = reshape(input_F .- reverse_F, 1, n)
+        gate_collector = reshape(reverse_F, 1, n)
+        collector_emitter = all(iszero, output_F) ? zeros(n) : output_F .- reverse_F
+    elseif capacitance_spec == :terminal_table
+        collector_V = ee_igbt_axis(cap_collector_V, :cap_collector_V)
+        gate_V = length(cap_gate_V) == 1 ? Float64.(collect(cap_gate_V)) : ee_igbt_axis(cap_gate_V, :cap_gate_V)
+        gate_emitter = ee_igbt_capacitance_table(Cge_table_F, length(gate_V), length(collector_V), :Cge_table_F)
+        gate_collector = ee_igbt_capacitance_table(Cgc_table_F, length(gate_V), length(collector_V), :Cgc_table_F)
+        collector_emitter = vec(ee_igbt_capacitance_table(Cce_table_F, 1, length(collector_V), :Cce_table_F))
     else
-        throw(ArgumentError("capacitance_spec must be :input or :terminal"))
+        throw(ArgumentError("capacitance_spec must be :input, :terminal, :input_table or :terminal_table"))
     end
-    if gate_emitter_F <= 0 || collector_emitter_F < 0
-        throw(ArgumentError("capacitances must give C_GE > 0 and C_CE ≥ 0"))
+    if any(gate_emitter .<= 0) || any(gate_collector .<= 0) || any(collector_emitter .< 0)
+        throw(ArgumentError("capacitances must give C_GE > 0, C_GC > 0 and C_CE ≥ 0"))
     end
-    parts = Tuple{String, Component, Tuple}[
-        ("gate_resistor", Resistor(; resistance_Ohm=gate_Ohm), (1, "gate")),
-        ("collector_resistor", Resistor(; resistance_Ohm=collector_Ohm), (2, "collector")),
-        ("emitter_resistor", Resistor(; resistance_Ohm=emitter_Ohm), ("emitter", 3)),
-        ("core", core, ("collector", "base", "emitter", "gate")),
-        ("gate_emitter", Capacitor(; capacitance_F=gate_emitter_F, series_resistance_Ohm=0), ("gate", 3)),
-        ("gate_collector", Capacitor(; capacitance_F=gate_collector_F, series_resistance_Ohm=0), ("gate", 2))]
-    if collector_emitter_F > 0
-        push!(parts, ("collector_emitter", Capacitor(; capacitance_F=collector_emitter_F, series_resistance_Ohm=0),
-            (2, 3)))
+    return EEIGBTCapacitors(collector_V, gate_V, gate_emitter, gate_collector, collector_emitter, oxide,
+        oxide ? ee_positive_parameter(oxide_capacitance_F, :oxide_capacitance_F) : 0.0, Float64(oxide_voltage_V))
+end
+
+# 합성 부품의 부품 목록: 리드 저항, 안쪽 부품, 용량 (용량은 바깥 단자 쪽, `NChannelIGBT`).
+# 고정 용량 둘 (C_CE 없음, C_GC 선형)은 `Capacitor` 둘이다. 나머지는 상태 둘인 `EEIGBTCapacitors` 하나다
+# (고정 용량 셋은 고리라서 `Capacitor` 셋으로 둘 수 없다).
+function ee_igbt_parts(core, core_ports, gate_Ohm, collector_Ohm, emitter_Ohm, capacitance)
+    parts = Tuple{String, Component, Tuple}[("gate_resistor", Resistor(; resistance_Ohm=gate_Ohm), (1, "gate"))]
+    if collector_Ohm > 0
+        push!(parts, ("collector_resistor", Resistor(; resistance_Ohm=collector_Ohm), (2, "collector")))
+        push!(parts, ("emitter_resistor", Resistor(; resistance_Ohm=emitter_Ohm), ("emitter", 3)))
     end
+    push!(parts, ("core", core, core_ports))
+    if capacitance isa EEIGBTCapacitors
+        push!(parts, ("capacitors", capacitance, ("gate", 2, 3)))
+    else
+        gate_emitter_F, gate_collector_F = capacitance
+        push!(parts, ("gate_emitter", Capacitor(; capacitance_F=gate_emitter_F, series_resistance_Ohm=0), ("gate", 3)))
+        push!(parts, ("gate_collector", Capacitor(; capacitance_F=gate_collector_F, series_resistance_Ohm=0),
+            ("gate", 2)))
+    end
+    return parts
+end
+
+# 표 방식 (PC 측정 2절): 리드 저항 R_C, R_E가 없다 (기록의 단자 전압으로 표가 정확히 맞음). 용량은 식 방식과 같다.
+function ee_igbt_table_device(; table_gate_V, table_collector_V, table_current_A, table_temperatures_K, temperature_K,
+        table_transit_time_s, gate_resistance_Ohm, capacitance)
+    gate_V = ee_igbt_axis(table_gate_V, :table_gate_V)
+    collector_V = ee_igbt_axis(table_collector_V, :table_collector_V)
+    values = ee_igbt_table_array(table_current_A)
+    if ndims(values) == 3
+        temperatures_K = ee_igbt_axis(table_temperatures_K, :table_temperatures_K)
+        expected = (length(gate_V), length(collector_V), length(temperatures_K))
+    else
+        temperatures_K = Float64[]
+        expected = (length(gate_V), length(collector_V))
+    end
+    if size(values) != expected || !all(isfinite, values)
+        throw(ArgumentError("table_current_A must be finite with size $expected"))
+    end
+    table = ee_igbt_table_at_temperature(values, temperatures_K, ee_positive_parameter(temperature_K, :temperature_K))
+    core = EEIGBTTable(gate_V, collector_V, table, ee_nonnegative_parameter(table_transit_time_s, :table_transit_time_s))
+    parts = ee_igbt_parts(core, ("gate", 2, 3), ee_positive_parameter(gate_resistance_Ohm, :gate_resistance_Ohm), 0.0, 0.0,
+        capacitance)
     return NChannelIGBT(parts, core)
 end

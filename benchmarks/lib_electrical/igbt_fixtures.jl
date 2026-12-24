@@ -1,4 +1,4 @@
-# 작업 312v: N-Channel IGBT (식 방식) 시험 회로와 PC Simscape 기록 읽기.
+# 작업 312v, 312w: N-Channel IGBT (식 방식, 표 방식) 시험 회로와 PC Simscape 기록 읽기.
 #
 # 사례는 PC 측정 스크립트 benchmarks/matlab/lib_electrical_312s_probe.m의 igbt_cases와 같다 (docs/problems/312s-pc-probe.md).
 # - 정적: 게이트를 0.1 s까지 V_GE로 올리고 컬렉터를 천천히 올린다 (끝 시각 1 s, 기록 [v_ge, v_ce, i_g, i_c]).
@@ -14,6 +14,16 @@ export IGBT_CASES, igbt_system, record_igbt, igbt_errors
 
 const HOT_SAT = (; temperature_K=398.15, temperature_dependence=:ices_vcesat)
 const HOT_EG = (; temperature_K=398.15, temperature_dependence=:vcesat_eg)
+# V_GE가 움직이는 용량 사례는 R_G를 1 Ω으로 둔다 (Simscape 사례는 기본 1 mΩ). 1 mΩ이면 게이트 전류를 R_G 양단
+# 전압 (µV)으로 재게 되어 풀이기 허용 오차 (rtol 1e-8 × 12 V)가 게이트 전류를 수 % 흔든다. 1 Ω의 RC 지연
+# (약 3e-8 s)은 전류를 3e-4만큼 바꾼다. V_GE = 0 사례는 허용 오차가 atol이라 기본 1 mΩ 그대로다.
+const CAP_GATE = (; gate_resistance_Ohm=1.0)
+const CAP_AXIS = (; cap_collector_V=[0, 1, 2, 5, 10, 20, 40])
+# 표 방식 사례의 표 (PC 측정 스크립트가 만든 값, 블록 기본 표 아님). 기본 키워드 표와 같다.
+const TABLE = (; parameterization=:table)
+const TABLE_HOT = (; parameterization=:table, table_temperatures_K=[298.15, 398.15], temperature_K=348.15,
+    table_current_A=cat([0 0 0 0 0; 0 5 12 18 20; 0 40 110 160 180; 0 60 190 330 400],
+        [0 0 0 0 0; 0 9 16 22 25; 0 30 80 120 140; 0 45 140 250 300]; dims=3))
 
 static(gate_V, collector_times_s, collector_V; keywords=(;)) =
     (; kind=:static, keywords, gate=([0.0, 0.1], [0.0, gate_V]), collector=(collector_times_s, collector_V), stop=1.0,
@@ -36,7 +46,24 @@ const IGBT_CASES = Dict{String, NamedTuple}(
         [0.0, 15, 15, 0]), bus=nothing, stop=60e-6, steps=4000),
     "ig_transit" => (; kind=:switch, keywords=(; Cies_F=2.64e-9, Cres_F=0.27e-9, transit_time_s=1e-6),
         load=:resistive, gate=([2e-6, 2.05e-6, 10e-6, 10.05e-6], [0.0, 15, 15, 0]), bus=([0.0, 1e-6], [0.0, 300]),
-        stop=20e-6, steps=4000))
+        stop=20e-6, steps=4000),
+    "ig_cap_vge0" => (; kind=:sines, keywords=(; capacitance_spec=:input_table, CAP_AXIS...,
+        Cies_table_F=1e-9 .* [60, 40, 32, 28, 27, 26, 25], Cres_table_F=1e-9 .* [40, 12, 7, 4, 3, 2, 1.5],
+        Coes_table_F=1e-9 .* [48, 22, 14, 9, 6.5, 4.5, 3.5]), gate=nothing, collector=(40.0, 250.0), stop=1e-3,
+        steps=1000),
+    "ig_cap_two" => (; kind=:sines, keywords=(; CAP_GATE..., capacitance_spec=:terminal_table, CAP_AXIS..., cap_gate_V=[-5, 0, 10],
+        Cge_table_F=1e-9 .* [25 31 27 25 24 24 23; 22 28 24 22 21 21 20; 35 41 37 35 34 34 33],
+        Cgc_table_F=1e-9 .* [40 12 7 4 3 2 1.5; 50 22 17 14 13 12 11.5; 70 42 37 34 33 32 31.5],
+        Cce_table_F=1e-9 .* [8, 10, 7, 5, 3.5, 2.5, 2]), gate=(4.0, 250.0), collector=([0.0, 1e-3], [0.0, 7.0]),
+        stop=1e-3, steps=1000),
+    "ig_cap_oxide" => (; kind=:sines, keywords=(; CAP_GATE..., capacitance_spec=:terminal, gate_collector_charge=:nonlinear,
+        Cce_F=1.5e-9), gate=(12.0, 1000.0), collector=nothing, stop=1e-3, steps=1000),
+    "ig_table" => (; static(7.0, [0.1, 0.3, 1.0], [0.0, -3.0, 12.0]; keywords=TABLE)..., inside_V=8.0),
+    "ig_table_beyond" => (; static(20.0, [0.1, 1.0], [0.0, 30.0]; keywords=TABLE)..., steps=900, inside_V=8.0),
+    "ig_table_tail" => (; kind=:switch, keywords=(; TABLE..., Cies_F=2.64e-9, Cres_F=0.27e-9, table_transit_time_s=2e-6),
+        load=:resistive, gate=([2e-6, 2.05e-6, 10e-6, 10.05e-6], [0.0, 15, 15, 0]), bus=([0.0, 1e-6], [0.0, 300]),
+        stop=20e-6, steps=4000),
+    "ig_table_hot" => static(12.0, [0.1, 1.0], [0.0, 12.0]; keywords=TABLE_HOT))
 
 # 시각표 끝 뒤에는 마지막 값을 유지한다 (PiecewiseLinearVoltageSource). 첫 시각 전에는 첫 값이다.
 function table_source(times_s, values)
@@ -54,6 +81,18 @@ function igbt_system(name; keywords...)
     if case.kind === :static
         add_component!(network, "gate_source", table_source(case.gate...), "g", "ground")
         add_component!(network, "collector_source", table_source(case.collector...), "c", "ground")
+    elseif case.kind === :sines
+        # 사인 원천 (진폭, Hz), 또는 시각표, 없으면 0 V.
+        for (name, node, signal) in (("gate_source", "g", case.gate), ("collector_source", "c", case.collector))
+            if signal === nothing
+                add_component!(network, name, DCVoltageSource(; voltage_V=0.0), node, "ground")
+            elseif signal[1] isa AbstractVector
+                add_component!(network, name, table_source(signal...), node, "ground")
+            else
+                add_component!(network, name, ACVoltageSource(; amplitude_V=signal[1], frequency_Hz=signal[2]), node,
+                    "ground")
+            end
+        end
     elseif case.kind === :gate_charge
         add_component!(network, "bus", table_source([0.0, 1e-6], [0.0, 300.0]), "b", "ground")
         add_component!(network, "load", Resistor(; resistance_Ohm=3.0), "b", "c")
@@ -100,6 +139,21 @@ function igbt_kinks_s(name)
     case = IGBT_CASES[name]
     if case.kind === :static
         return vcat(case.gate[1], case.collector[1])
+    elseif case.kind === :sines
+        # t = 0: Simscape 기록은 모두 0이다 (사인 원천의 시작 기울기가 기록되지 않음).
+        return case.collector isa Tuple{Vector, Vector} ? vcat(0.0, case.collector[1]) : [0.0]
+    elseif case.kind === :sines
+        # 사인 원천 (진폭, Hz), 또는 시각표, 없으면 0 V.
+        for (name, node, signal) in (("gate_source", "g", case.gate), ("collector_source", "c", case.collector))
+            if signal === nothing
+                add_component!(network, name, DCVoltageSource(; voltage_V=0.0), node, "ground")
+            elseif signal[1] isa AbstractVector
+                add_component!(network, name, table_source(signal...), node, "ground")
+            else
+                add_component!(network, name, ACVoltageSource(; amplitude_V=signal[1], frequency_Hz=signal[2]), node,
+                    "ground")
+            end
+        end
     elseif case.kind === :gate_charge
         return [1e-6, 2e-6, 2.01e-6]
     end
@@ -118,6 +172,10 @@ function igbt_errors(name, solver; keywords...)
     values = result.outputs["net"]
     kinks = igbt_kinks_s(name)
     kept = [all(abs(t - kink) > 1e-12 * max(1.0, kink) for kink in kinks) for t in times_s]
+    # 2차원 표 사례는 표 안 (V_CE ≤ 표 끝)만 본다. 표 밖 Simscape 규칙은 찾지 못했다 (보고서 312w).
+    if haskey(IGBT_CASES[name], :inside_V)
+        kept .&= record["vce_V"] .<= IGBT_CASES[name].inside_V
+    end
     # 기록이 0인 열 (게이트 0 V)은 1e-6 단위로 나눈다.
     errors = Dict(column => maximum(abs, (values[row, :] .- record[column])[kept]) /
                             max(maximum(abs, record[column]), 1e-6) for (column, row) in IGBT_COLUMNS)
