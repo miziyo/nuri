@@ -234,7 +234,7 @@ solves_turbulence(simulation::AbstractInternalFlow) = false
 """
     has_sudden_expansion(simulation) -> Bool
 
-난류로 푼 형상에 단면이 날카롭게 바뀌는 자리가 있는가. 그런 형상은 압력 강하의 오차가 크다 (보고서 137).
+난류로 푼 형상에 단면이 날카롭게 바뀌는 자리가 있는가. 그런 형상은 압력 강하의 오차가 크다 (보고서 137c).
 """
 has_sudden_expansion(simulation::AbstractInternalFlow) = solves_turbulence(simulation) && any(simulation.turbulence.is_area_jump)
 

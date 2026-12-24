@@ -1,0 +1,75 @@
+# FreeCAD FEM constraint_contact_solid_solid
+# 상자 위에 놓인 반지름 30 mm, 길이 500 mm의 반원기둥. 상자의 양 끝과 반원기둥의 납작한 면을 고정하고 반원기둥의 한 끝을 100 MPa로 민다.
+# 두 부품은 12 mm 떨어져 있고, 공식 입력을 풀어도 닿지 않는다. 그래서 접촉이 열린 채로 남는지를 본다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/half_cylinder_and_box.toml
+[case]
+name = "half_cylinder_and_box"
+solver = "solid3d_contact"
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[[part]]
+name = "half_cylinder"
+
+[[part.geometry.shapes]]
+type = "cylinder"
+center = [0.25, -0.042, 0.0]
+axis = [1.0, 0.0, 0.0]
+radius = 0.03
+length = 0.5
+
+[[part.geometry.shapes]]
+type = "box"
+operation = "intersection"
+center = [0.25, -0.022, 0.0]
+size = [0.6, 0.04, 0.08]
+
+[part.mesh]
+element_size = 0.0075
+
+[[part]]
+name = "box"
+
+[[part.geometry.shapes]]
+type = "box"
+center = [0.236, 0.0125, 0.003]
+size = [0.1, 0.025, 0.5]
+
+[part.mesh]
+element_size = 0.025
+
+[[fixed]]
+part = "half_cylinder"
+face = "y_min"
+
+[[fixed]]
+part = "box"
+face = "z_min"
+
+[[fixed]]
+part = "box"
+face = "z_max"
+
+[[load]]
+part = "half_cylinder"
+face = "x_min"
+pressure = 100e6
+
+[[contact]]
+parts = ["half_cylinder", "box"]
+type = "frictionless"
+
+[[point]]
+name = "top"
+part = "half_cylinder"
+position = [0.0, -0.012, 0.0]
+
+[[point]]
+name = "inside"
+part = "half_cylinder"
+position = [0.015, -0.022, 0.0]
+
+[analysis]
+geometric_nonlinearity = "on"

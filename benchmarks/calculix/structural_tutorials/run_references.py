@@ -651,6 +651,33 @@ def nafems_fv52(work, scale):
     return {"frequencies": [value for value in model.solve_frequency(work, 10) if value > 1.0]}
 
 
+@case
+def half_cylinder_and_box(work, scale):
+    """상자는 반원기둥과 12 mm 떨어져 있고 하중이 닿게 하지 못한다 (FreeCAD의 .inp로 확인). 그래서 반원기둥만 푼다."""
+    occ.cut([(3, occ.addCylinder(0, -42, 0, 500, 0, 0, 30))], [(3, occ.addBox(-10, -82, -40, 520, 40, 80))])
+    tetrahedra(16 * scale, 2.2 * scale, lambda x, y, z: x / 150)
+    model = CcxModel(200e9, 0.3)
+    model.fix(model.pick(on(Y, -42)), (1, 2, 3))
+    model.add_traction(flat(X, 0), pull(-100e6))
+    return points(model, model.solve_static(work), top=((0, -12, 0), ("ux", "uy")), inside=((15, -22, 0), ("ux", "xx", "yy")))
+
+
+@case
+def beam_over_cylinder(work, scale):
+    """끝을 눌러 반원기둥 위로 감기는 외팔보 (y = 0에서 대칭인 반쪽). 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다."""
+    bar((200, 10, 4), (round(80 / scale), round(4 / scale), 2))
+    occ.cut([(3, occ.addCylinder(100, 0, -25, 0, 10, 0, 20))], [(3, occ.addBox(50, 0, -50, 100, 10, 25))])
+    tetrahedra(2.5 * scale)
+    model = CcxModel(200e9, 0.3)
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    model.fix(model.surface_nodes(flat(Z, -25)), (1, 2, 3))
+    model.fix(model.pick(on(Y, 0)), (2,))
+    model.add_force(flat(X, 200), (0, 0, -1000.0))
+    curved = surfaces_where(lambda box: box[0, Z] < -20 and box[1, Z] > -6 and box[1, Y] - box[0, Y] > 5)
+    fields = model.solve_moving_contact(work, flat(Z, 0), curved, 1e15)
+    return points(model, fields, tip=((200, 5, 2), ("ux", "uz")), over=((100, 5, 2), ("ux", "uz")), root=((20, 5, 4), ("xx",)))
+
+
 # ---------------------------------------------------------------- 실행과 기록
 
 def numbers(record):

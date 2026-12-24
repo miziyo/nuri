@@ -98,6 +98,14 @@ end
 
 FlowCaseResult(simulation, decisions, run_status, report, history) = FlowCaseResult(simulation, decisions, run_status, report, history, nothing)
 
+# 되풀이되는 경계는 상자 유동의 균일 격자에서만 푼다.
+function reject_periodic(condition::BoundaryCondition, where_text)
+    if condition isa PeriodicBC
+        throw(ArgumentError("a periodic boundary is not available for $(where_text); it needs a box flow with grid.type = \"uniform\""))
+    end
+    return nothing
+end
+
 # 경계 표 하나를 조건으로 바꾼다. 유입 속도의 최댓값 (m/s)도 돌려준다.
 function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)
     kind = entry isa AbstractString ? entry : get(entry, "type", nothing)
@@ -108,6 +116,8 @@ function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)
         return (SlipBC(), 0.0)
     elseif kind == "outflow"
         return (OutflowBC(), 0.0)
+    elseif kind == "periodic"
+        return (PeriodicBC(), 0.0)
     elseif kind == "inflow"
         velocity = Tuple(Float64.(entry["velocity"]))
         return (VelocityBC(velocity), maximum(abs, velocity))
@@ -118,7 +128,7 @@ function boundary_from_table(entry, axis::Integer, side::Symbol, lower, upper)
                                           Int.(get(entry, "profile_axes", [a for a in 1:3 if a != axis])))
         return (VelocityBC(profile), abs(peak))
     end
-    throw(ArgumentError("unknown boundary type $(repr(kind)) on $(side) $(AXIS_NAMES[axis]); available: wall, slip, inflow, inflow_parabolic, outflow"))
+    throw(ArgumentError("unknown boundary type $(repr(kind)) on $(side) $(AXIS_NAMES[axis]); available: wall, slip, inflow, inflow_parabolic, outflow, periodic"))
 end
 
 """
@@ -138,10 +148,12 @@ end
 - `[viscosity_model]` (선택): 변형 속도 γ에 따라 변하는 점성. `type` = "cross", "carreau" (`zero_shear`, `infinite_shear` (m²/s), `time_constant` (s), `exponent`),
   "power_law" (`consistency`, `exponent`, `minimum`, `maximum`), "herschel_bulkley" (`zero_shear`, `yield_stress` (m²/s²), `consistency`, `exponent`).
   이때 `[fluid] viscosity`는 자동 설정에만 쓰는 대표값이다 (식이 내는 가장 작은 점성을 권한다). 균일 격자에서만 푼다.
+- `[polymer]` (선택): 점탄성 유체 (Oldroyd-B). `viscosity` (고분자가 더하는 동점성 계수 m²/s), `relaxation_time` (s). `[fluid] viscosity`는 용매의 몫이다. 몸, 온도와 함께 풀지 않는다.
+- `[driving]` (선택): `acceleration` (m/s²), 유체 전체를 미는 힘을 밀도로 나눈 값. 되풀이되는 관로의 압력 기울기를 대신한다.
 - `[[porous]]` (선택): 다공질 구역. `lower`, `upper` (m), `darcy` (1/m²), `forchheimer` (1/m) (방향마다의 값 세 개), `name`. 균일 격자에서만 푼다.
 - `[[port]]`, `[[wall]]` (선택): STEP·STL 형상 안쪽의 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_internal`에 있다.
 - `[domain]`: `lower`, `upper` (m).
-- `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"` 또는 표
+- `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"`, `"periodic"` (마주 보는 두 면에 함께 준다. 균일 격자에서만) 또는 표
   `{type = "wall", velocity = [...]}`, `{type = "inflow", velocity = [...]}`, `{type = "inflow_parabolic", peak_velocity = U_m}`.
   온도를 풀면 `"wall"`과 `"slip"` 표에 `temperature` (K)나 `heat_flux` (W/m², 유체로 들어가면 양수)를 준다 (없으면 단열). 유입 표에는 `temperature`를 꼭 준다.
   `inflow_parabolic`은 `profile_axes` (포물선 방향 축 번호, 기본: 접선 두 축)와 `time_profile = {type = "sine", frequency_hz = f}`로 U_m sin(2π f t)를 줄 수 있다.
@@ -159,7 +171,7 @@ end
   "surface": 표면 적분, 같은 경우 −3%), `force_box_margin` (칸 수, 기본 4),
   `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `reference_length` (m, 비정상에서 Strouhal 수 St = f L / U를 낸다).
-- `[output]` (선택): `vtk` (마지막 장), `history` (비정상 힘 기록 CSV).
+- `[output]` (선택): `vtk` (마지막 장), `history` (비정상 기록 CSV: 몸이 있으면 힘, 없으면 `[[report.probes]]`의 속도).
 
 비정상 결과 보고값: 힘 계수 성분마다 `_max`, `_min`, `_mean` (`statistics_start` 뒤),
 양력 방향 (y) 진동수 `frequency_y_hz`와 `strouhal_y`. 몸이 움직이면 힘은 검사 체적 (몸이 지나는 영역을 감싼 상자)로 잰다.
@@ -212,6 +224,8 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     nu = Float64(fluid["viscosity"])
     viscosity_model = haskey(params, "viscosity_model") ? viscosity_model_from_table(params["viscosity_model"]) : nothing
     porous_zones, porous_names = porous_zones_from_tables(params)
+    polymer_model = haskey(params, "polymer") ? polymer_model_from_table(params["polymer"]) : nothing
+    acceleration = driving_acceleration(params)
     density = Float64(get(fluid, "density", 1.0))
     domain = get(params, "domain", nothing)
     if domain === nothing
@@ -263,10 +277,14 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     if heat !== nothing
         reference_velocity = max(reference_velocity, buoyant_speed(heat, grid))
     end
-    if reference_velocity == 0
-        throw(ArgumentError("flow3d needs at least one moving wall, inflow, moving body or buoyancy (all velocities are zero)"))
-    end
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
+    if any(!=(0), acceleration)
+        total_nu = nu + (polymer_model === nothing ? 0.0 : polymer_model.viscosity)
+        reference_velocity = max(reference_velocity, driven_speed(acceleration, extent, periodic_axes(boundaries), total_nu))
+    end
+    if reference_velocity == 0
+        throw(ArgumentError("flow3d needs at least one moving wall, inflow, moving body, buoyancy or [driving] acceleration (all velocities are zero)"))
+    end
 
     time_table = get(params, "time", Dict{String, Any}())
     mode = NuriCore.decide_setting!(log, time_table, "mode"; name="time.mode") do
@@ -338,9 +356,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
                                 cfl=Float64(cfl), reference_velocity=reference_velocity,
                                 initial_velocity=initial_velocity, motion=motion, heat=heat,
-                                viscosity_model=viscosity_model, porous_zones=porous_zones, fixed_shape=fixed_shape)
+                                viscosity_model=viscosity_model, porous_zones=porous_zones, fixed_shape=fixed_shape,
+                                polymer_model=polymer_model, acceleration=acceleration)
     report_table = get(params, "report", Dict{String, Any}())
-    recorder = nothing
+    recorder, probe_rows = nothing, nothing
     if mode == "steady"
         status = run_until_steady!(simulation; end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance),
                                    length_scale=length_scale, monitor=monitor)
@@ -358,8 +377,20 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
             record_surface = get(report_table, "force_method", "control_volume") == "surface"
             recorder = TransientForceRecorder(simulation, box_lower, box_upper; record_surface=record_surface)
         end
-        transient_monitor = monitor === nothing ? nothing : (current -> monitor(current, NaN))
-        progress = run_transient!(simulation; end_time=Float64(end_time), recorder=recorder, monitor=transient_monitor)
+        if shape === nothing && haskey(get(params, "output", Dict{String, Any}()), "history")
+            probe_rows = Vector{Float64}[]
+        end
+        probes = [Tuple(Float64.(probe["point"])) for probe in get(report_table, "probes", Any[])]
+        function transient_monitor(current)
+            if probe_rows !== nothing
+                push!(probe_rows, [current.time; [velocity_at(current, point)[d] for point in probes for d in 1:3]])
+            end
+            if monitor !== nothing && current.steps % 100 == 0
+                monitor(current, NaN)
+            end
+            return nothing
+        end
+        progress = run_transient!(simulation; end_time=Float64(end_time), recorder=recorder, monitor=transient_monitor, monitor_every=1)
         status = (steady=false, time=progress.time, steps=progress.steps, residual=NaN)
     end
     statistics_start = Float64(get(time_table, "statistics_start", 0.0))
@@ -373,10 +404,14 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
     end
     if haskey(output, "history")
-        if recorder === nothing
-            throw(ArgumentError("output.history needs time.mode = \"transient\" and a body"))
+        path = joinpath(base_directory, output["history"])
+        if recorder !== nothing
+            write_force_history(path, recorder, simulation, report_table)
+        elseif probe_rows !== nothing && haskey(report_table, "probes")
+            write_probe_history(path, [String(probe["name"]) for probe in report_table["probes"]], probe_rows)
+        else
+            throw(ArgumentError("output.history needs time.mode = \"transient\" and a body or [[report.probes]]"))
         end
-        write_force_history(joinpath(base_directory, output["history"]), recorder, simulation, report_table)
     end
     return FlowCaseResult(simulation, log, status, report, recorder)
 end

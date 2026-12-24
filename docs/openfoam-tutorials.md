@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 20 |
-| 아직 풀지 않음, 또는 풀었으나 맞지 않음 | 2 |
-| 안 됨 (기능이 빠짐) | 19 |
+| 맞음 | 24 |
+| 풀었지만 맞지 않음 | 2 |
+| 안 됨 (기능이 빠짐) | 15 |
 
 ## 맞음
 
@@ -32,6 +32,7 @@
 | `laplacianFoam/flange` | 플랜지의 비정상 열전도 | 온도 2.1 % (0.5초), 1.8 % (3초). 온도 범위 300 K에 대한 제곱 평균 | 3.8 %, 2.4 % |
 | `nonNewtonianIcoFoam/offsetCylinder` | 빨리 변형될수록 점성이 커지는 유체가 원기둥을 지남 | 속도 4.9 % (원기둥에서 0.2 m 안은 뺌), 압력 강하 −10 % (칸 0.125 m, 원기둥 반지름에 8개) | 5.3 %, −8 % |
 | `pimpleFoam/laminar/mixerVesselAMI2D` | 방해판이 있는 통에서 날개 네 장이 도는 혼합기 (2D) | 1~5초의 평균 속도 9.8 % (칸 1.6 mm). 차이는 칸 크기에 비례해 준다 (2 mm에서 12.2 %) | 12.0 % |
+| `pimpleFoam/laminar/planarPoiseuille` | 두 판 사이의 점탄성 유체를 갑자기 밈 | **정확한 식과의 비교다.** 25초까지 가운데 속도가 0.03 % 안 (가장 큰 속도로 나눔, 높이에 칸 32개) | OpenFOAM은 정확한 식과 1.3 % 다르다 |
 | `pisoFoam/laminar/porousBlockage` | 다공질 네모 뒤에서 떨어지는 소용돌이 | 진동수 +1.6 %, 평균 속도 3.4 %, 흔들리는 크기 −8.4 % (튜토리얼과 같은 칸) | +5.8 %, 3.4 %, +4.8 % |
 | `rhoCentralFoam/shockTube` | 막이 터진 관의 충격파 (1D) | 정확한 해와 밀도 0.6 %, 속도 1.1 %, 압력 0.4 % (평균). 같은 칸의 OpenFOAM은 0.5 %, 1.0 %, 0.4 % | |
 | `rhoCentralFoam/obliqueShock` | Mach 2.9, 벽에서 반사하는 비스듬한 충격파 | 밀도 1.1 %, 압력 1.4 %. 충격파 뒤의 압력은 정확한 식과 0.1 % 안 | 1.4 %, 1.7 % |
@@ -40,6 +41,14 @@
 
 `damBreakWithObstacle`은 0.4초까지만 비교했다 (튜토리얼은 2초까지). 튜토리얼은 격자를 저절로 나누지만, 기준은 고른 격자 (32³, 64³)로 풀었다.
 Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
+
+난류가 필요한 것 (작업 137c). 벤치마크: `benchmarks/long_openfoam_turbulent.jl`. 비교한 OpenFOAM 풀이는 Nuri와 같은 난류 모형 (realizableKE)을 쓰고 칸이 더 가늘다. 튜토리얼은 `kEpsilon`을 쓴다. 자세한 것은 [보고서 137c](reports/137c-turbulent-tutorials.md).
+
+| 튜토리얼 | 내용 | OpenFOAM과의 차이 | 주의 |
+|---|---|---|---|
+| `simpleFoam/pitzDaily` | 뒤로 꺾인 턱을 지나는 난류 | 속도 2.1 %, 바닥에 다시 붙는 자리 −5 %, 압력 회복 +9.3 % | |
+| `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
+| `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
 
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.
 위의 비교는 Nuri도 12개로 시작하게 한 것이다.
@@ -69,12 +78,12 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
 
-## 아직 풀지 않음, 또는 풀었으나 맞지 않음
+## 풀었지만 맞지 않음
 
-| 튜토리얼 | 쓸 기능 | 확인할 것 |
+| 튜토리얼 | 차이 | 원인 |
 |---|---|---|
-| `interFoam/RAS/weirOverflow` | 유입과 유출 | **맞지 않음.** 둑 앞의 물 높이는 42.8 m로 OpenFOAM (42.4 m)과 0.8 % 안이다. 둑 위의 물은 11.4 m로 OpenFOAM (9.4 m)보다 21 % 깊다. 난류 모형을 끈 OpenFOAM도 9.3 m라서, 모형이 까닭은 아니다 |
-| `simpleFoam/squareBend` | 내부 유동의 난류 | 유입 조건 |
+| `interFoam/RAS/weirOverflow` | 둑 위의 물이 11.4 m로 OpenFOAM (9.4 m)보다 21 % 깊다. 둑 앞의 물 높이는 42.8 m로 OpenFOAM (42.4 m)과 0.8 % 안이다 | 난류 모형을 끈 OpenFOAM도 9.3 m라서, 모형이 까닭은 아니다 |
+| `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 
 ## 안 됨 (기능이 빠짐)
 
@@ -83,11 +92,10 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 빠진 기능 | 이 기능이 필요한 튜토리얼 | 수 |
 |---|---|---|
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
-| 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 (옆면이 미끄럼) | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction`, 층류인 `icoFoam/elbow` | 9 |
+| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 6 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 난류, 부력, 복사 함께 풀기 | `buoyantSimpleFoam/hotRadiationRoom` | 1 |
 | 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
-| 6. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
 
 1~3번, `simpleFoam/mixerVessel2D`, `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
 

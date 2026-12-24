@@ -202,12 +202,13 @@ function sketch_records(model)
     end
 end
 
-# 화면이 자리를 셈할 기준 평면: 처음 자리 (`plane`이나 `face`), 띄우는 거리, 돌리는 축과 각. face는 면의 이름이나 다른 기준 평면의 id다.
+# 화면이 자리를 셈할 기준 평면: 처음 자리 (`plane`, `face`, `points_mm` 가운데 하나), 띄우는 거리, 돌리는 축과 각. face는 면의 이름이나 다른 기준 평면의 id다.
 function plane_records(model)
     planes = filter(feature -> feature["type"] == "plane", NuriCAD.active_features(model))
     return map(planes) do feature
         step = NuriCAD.plan_feature(Val(:plane), feature, model, false)
-        return record("id" => feature["id"], "plane" => get(step, "plane", ""), "face" => get(step, "face", ""), "lift_mm" => step["lift_mm"],
+        return record("id" => feature["id"], "plane" => get(step, "plane", ""), "face" => get(step, "face", ""),
+                      "points_mm" => get(step, "points_mm", Vector{Float64}[]), "lift_mm" => step["lift_mm"],
                       "axis" => get(step, "axis", ""), "through_mm" => get(step, "through_mm", [0.0, 0.0, 0.0]), "angle_deg" => get(step, "angle_deg", 0.0))
     end
 end

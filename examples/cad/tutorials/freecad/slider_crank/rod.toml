@@ -1,0 +1,25 @@
+# 튜토리얼: FreeCAD Tutorial_KinematicAssembly. https://wiki.freecad.org/Tutorial_KinematicAssembly
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/freecad/slider_crank/rod.toml
+# 튜토리얼은 부품의 크기를 적지 않는다. 크기는 Nuri가 정했다.
+
+[model]
+name = "rod"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "6 mm"
+lines = [
+  { id = "low", to = ["60 mm", "-8 mm"] },
+  { id = "far", to = ["60 mm", "8 mm"], through = ["68 mm", 0] },
+  { id = "high", to = [0, "8 mm"] },
+  { id = "near", to = [0, "-8 mm"], through = ["-8 mm", 0] },
+]
+
+[[feature]]
+id = "hole"
+type = "hole"
+face = "body.end"
+at = [[0, 0], ["60 mm", 0]]
+diameter = "8.2 mm"

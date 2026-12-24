@@ -54,6 +54,13 @@ end
     code_and_place(features) = caught_error(() -> plan_text(model_text(features)))
     @test code_and_place(BLOCK * TILTED) == ("no error", "")
     @test code_and_place(BLOCK * replace(TILTED, "angle = 30" => ""))[1] == "missing_key"
+    through_points(points, more="") = code_and_place(BLOCK * other_feature("lean", "plane", "points = $(points)\n$(more)"))
+    @test through_points("[[0, 0, 0], [\"9 mm\", 0, 0], [0, 0, \"2 mm\"]]", "offset = \"1 mm\"\naxis = \"x\"\nangle = 5") == ("no error", "")
+    @test through_points("[[0, 0, 0], [\"9 mm\", 0, 0], [\"-2 mm\", 0, 0]]") == ("bad_value", "feature.lean.points")
+    @test through_points("[[0, 0, 0], [0, 0, 0], [\"-2 mm\", 0, 0]]") == ("bad_value", "feature.lean.points")
+    @test through_points("[[0, 0, 0], [\"9 mm\", 0, 0]]") == ("bad_value", "feature.lean.points")
+    @test through_points("[[0, 0, 0], [9, 0, 0], [0, 0, \"2 mm\"]]") == ("missing_unit", "feature.lean.points[2]")
+    @test through_points("[[0, 0, 0], [\"9 mm\", 0, 0], [0, 0, \"2 mm\"]]", "plane = \"xy\"") == ("sketch_plane", "feature.lean.points")
     ring = sketch_feature("ring", "plane = \"xy\""; table=PIPE_RING)
     road = sketch_feature("road", "plane = \"xz\""; table=BENT_ROAD)
     pipe(keys) = other_feature("pipe", "sweep", "profile = \"ring\"\n$(keys)")
@@ -242,6 +249,16 @@ if !isempty(get(ENV, "NURI_CAD_PYTHON", ""))
             # 몸의 가운데 높이에서 가운데를 지나게 기울인 평면은 부피를 반으로 나눈다.
             leaning = replace(TILTED, "angle = 30" => "through = [\"20 mm\", 0, \"10 mm\"]\nangle = 20\noffset = \"10 mm\"")
             @test build(BLOCK * leaning * other_feature("half", "split", "face = \"tilted\"")).volume_mm3 ≈ 12000 rtol = 1e-9
+
+            # 세 점을 지나는 평면은 모퉁이의 사면체 (10 × 15 × 12 / 6)를 자른다. + 쪽은 세 점이 시계 반대 방향으로 보이는 쪽, 여기서는 모퉁이다.
+            corner = other_feature("lean", "plane", "points = [[\"10 mm\", 0, \"20 mm\"], [0, \"15 mm\", \"20 mm\"], [0, 0, \"8 mm\"]]")
+            cut(keys) = build(BLOCK * corner * other_feature("half", "split", "face = \"lean\"\n$(keys)")).volume_mm3
+            @test cut("keep = \"outward\"") ≈ 300 rtol = 1e-9
+            @test cut("") ≈ 24000 - 300 rtol = 1e-9
+            # 좌표의 원점은 첫 점이고, 가로는 둘째 점 쪽이다.
+            pin = build(corner * other_feature("pin", "extrude", "face = \"lean\"\ncircle = {center = [\"5 mm\", 0], diameter = \"4 mm\"}\ndistance = \"3 mm\""))
+            start = only(face for face in pin.faces if face.name == "pin.start")
+            @test collect(start.center_mm) ≈ [10, 0, 20] + 5 * [-10, 15, 0] / hypot(10, 15) atol = 1e-9
         end
     end
 end

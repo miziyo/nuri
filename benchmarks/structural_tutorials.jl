@@ -46,6 +46,10 @@ const TOLERANCES = [
     "bent_rod_squeeze" => (0.025, false),
     # 요소 크기 0.005에서 1.8%다. 하중 단계가 많아서 오래 걸린다.
     "plastic_plate_with_hole" => (0.03, false),
+    # 두 부품이 닿지 않는 예제다.
+    "half_cylinder_and_box" => (0.02, true),
+    # 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다.
+    "beam_over_cylinder" => (5e-3, false),
     "loaded_beam_frequency" => (6e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
