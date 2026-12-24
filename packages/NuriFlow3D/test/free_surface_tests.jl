@@ -216,6 +216,34 @@ slip_box() = DomainBoundaries((SlipBC(), SlipBC(), SlipBC()), (SlipBC(), SlipBC(
         @test_throws ArgumentError FreeSurfaceSimulation(grid, slip_box(), drop; fluids=TEST_WATER_AIR, surface_tension=-1.0)
     end
 
+    @testset "접촉각: 두 판 사이 수면의 곡률과 물이 오르는 힘" begin
+        wall = VelocityBC((0.0, 0.0, 0.0))
+        plates = DomainBoundaries((wall, SlipBC(), SlipBC()), (wall, SlipBC(), SlipBC()))
+        for angle in (45, 120)
+            # 너비 1인 판 사이의 수면은 반지름 1/(2 |cos θ|)인 원호다: κ = −2 cos θ.
+            grid = StaggeredGrid((0.0, 0.0, 0.0), 1 / 20, (20, 2, 40))
+            radius, side = 0.5 / abs(cosd(angle)), sign(cosd(angle))
+            surface(x) = 1 + side * (radius - sqrt(radius^2 - (x - 0.5)^2))
+            fraction = scalar_field(grid)
+            NuriFlow3D.set_liquid_fraction!(fraction, grid, function (center, h)
+                sum(clamp((surface(center[1] + h * ((n - 0.5) / 20 - 0.5)) - center[3]) / h + 0.5, 0.0, 1.0) for n in 1:20) / 20
+            end)
+            curvature = measure_curvature!(scalar_field(grid), fraction, grid; walls=NuriFlow3D.wall_contact_slopes(plates, angle))
+            measured = [curvature[cell] for cell in interior_cells(grid) if 0 < fraction[cell] < 1]
+            @test all(value -> isapprox(value, -2 * cosd(angle); rtol=0.03), measured)
+        end
+        # 관 안의 물은 처음에 가속도 g (H/z − 1)로 오른다. H = 2 σ cos θ/(ρ g w)는 평형 높이다.
+        grid = StaggeredGrid((0.0, 0.0, 0.0), 1e-4, (10, 2, 120))
+        tube = DomainBoundaries((wall, SlipBC(), OpenBC(0.0)), (wall, SlipBC(), OpenBC()))
+        simulation = FreeSurfaceSimulation(grid, tube, liquid_below_level(3, 8e-3); fluids=TEST_WATER_AIR, surface_tension=0.0707106, contact_angle_deg=45)
+        run_free_surface!(simulation; end_time=0.012)
+        rise = liquid_volume(simulation) / (1e-3 * 2e-4) - 8e-3
+        balance = 2 * 0.0707106 * cosd(45) / (1000 * 9.81 * 1e-3)
+        @test 0.75 <= rise / (0.5 * 9.81 * (balance / 8e-3 - 1) * 0.012^2) <= 1.0
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, tube, liquid_below_level(3, 8e-3); fluids=TEST_WATER_AIR, contact_angle_deg=45)
+        @test_throws ArgumentError FreeSurfaceSimulation(grid, tube, liquid_below_level(3, 8e-3); fluids=TEST_WATER_AIR, surface_tension=0.07, contact_angle_deg=0)
+    end
+
     @testset "떠 있는 몸: 부피와 관성, 자세" begin
         ball = FloatingBody(Sphere((0.5, 0.5, 0.5), 0.125); density=100.0)
         @test ball.volume ≈ 4 / 3 * pi * 0.125^3 rtol = 1e-3

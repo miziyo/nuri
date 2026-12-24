@@ -315,6 +315,7 @@
 | FreeCAD FEM 예제 28개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
 | CalculiX 설명서 5.2, 허용 6e-3 | 공개 코드 | 같음 | 클라우드에서 실행함 |
 | 열전도: NAFEMS T2, T3, T4, 상자, 허용 1e-5, 2e-3, 1e-3, 1e-8 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 공개 코드 | CalculiX DC3D8 (`run_heat_references.py`) | 클라우드에서 실행함 |
+| 면끼리 주고받는 복사열: 두 판 (허용 1e-5, 열은 이론과 1e-5), 가열로 정상 2e-3, 비정상 2.5e-3 (온도 범위에 견줌, `benchmarks/bench_heat3d_tutorials.jl`) | 해석해와 공개 코드 | 끝이 없는 두 회색 판의 식, CalculiX DC3D8 (`run_cavity_references.py`) | 클라우드에서 실행함 |
 | 안팎의 온도가 다른 두꺼운 관: 온도 0.2 K, 원둘레 응력 0.5 % (가장 큰 응력에 견줌), 요소 20, 10, 5 mm에서 오차가 줄어듦 (`benchmarks/bench_solid3d_thermal_stress.jl`) | 해석해 | 두꺼운 관의 열탄성 식 (평면 변형) | 해석해 |
 | 안쪽 절반이 항복한 두꺼운 공: 변위 0.5 %, 응력의 평균 오차 2 % (항복 응력에 견줌), 요소 40, 30, 20 mm에서 응력의 오차가 줄어듦 (`benchmarks/bench_solid3d_plastic.jl`) | 해석해 | Hill (1950), 굳지 않는 재료 | 해석해 |
 | NAFEMS LE1, LE10, FV32, FV52, 허용 2e-2, 2e-2, 5e-4, 1e-2 | 공개 코드 | 같음. NAFEMS의 목표값은 문서에만 적음 | 클라우드에서 실행함 |

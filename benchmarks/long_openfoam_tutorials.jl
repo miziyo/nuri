@@ -1,7 +1,8 @@
 # 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 25분)
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 45분)
 # 기준은 튜토리얼의 칸을 2~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
 using NuriFlow3D
+using NuriGeometry: signed_distance
 using NuriHeat3D
 using Printf
 using Test
@@ -9,7 +10,7 @@ using Test
 include("openfoam_tutorial_fixtures.jl")
 using .OpenFOAMTutorialFixtures: read_cells, solve_flange, solve_tutorial, velocity_difference, liquid_difference, block_difference, liquid_front_x, oscillation, wave_shape, gas_difference, shock_tube_exact, interpolate
 
-const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "floating", "flange", "shocks", "viscosity", "porous"] : ARGS
+const SELECTED = isempty(ARGS) ? ["cavity", "benard", "dam", "obstacle", "waves", "sloshing", "capillary", "mixer", "floating", "flange", "shocks", "viscosity", "porous"] : ARGS
 
 # 뚜껑 양 끝에서는 뚜껑과 벽의 속도가 달라 해가 무한히 가파르다. 두 모서리에서 0.01 m 안은 빼고 잰다.
 away_from_lid_corners(cell) = min(hypot(cell.x, cell.y - 0.1), hypot(cell.x - 0.1, cell.y - 0.1)) > 0.01
@@ -131,6 +132,67 @@ function compare_waves()
                     @test wavelength ≈ reference_length rtol = 0.03
                 end
             end
+        end
+    end
+end
+
+# 5초쯤 물이 천장에 부딪친다. 그 뒤의 튀는 물은 칸과 시간 간격에 따라 갈라지므로 그전까지만 판정한다.
+const SLOSHING_JUDGED_TIME = 5.0
+
+function compare_sloshing()
+    @testset "흔들리는 수조 (interFoam sloshingTank2D)" begin
+        recorder = solve_tutorial("sloshing_tank"; time=Dict("end_time" => SLOSHING_JUDGED_TIME)).history
+        times = recorded_column(recorder, "time_s")
+        across, height = recorded_column(recorder, "liquid_center_y_m"), recorded_column(recorder, "liquid_center_z_m")
+        # 한계: 시간 간격을 줄인 OpenFOAM과 물 중심의 평균 차이 0.10 m. 중심은 옆으로 약 ±1.8 m 움직인다.
+        for (name, judged) in (("sloshing_tank_x2_small_step", true), ("sloshing_tank_x2", false), ("sloshing_tank", false))
+            rows = [row for row in read_cells(name) if row.time <= SLOSHING_JUDGED_TIME]
+            mean_square(values, axis) = sqrt(sum((interpolate(times, values, row.time) - row[axis])^2 for row in rows) / length(rows))
+            sideways, upward = mean_square(across, :y), mean_square(height, :z)
+            @printf("OPENFOAM %s liquid center difference sideways=%.3f m upward=%.3f m\n", name, sideways, upward)
+            if judged
+                @test sideways <= 0.10
+                @test upward <= 0.05
+            end
+        end
+    end
+end
+
+# 두 판 사이 물기둥의 평균 높이 H: H Ḧ = g (H₀ − H) − 12 ν H Ḣ/w². 평형 높이 H₀ = 2 σ cos θ/(ρ g w)다.
+# 아래 끝으로 들어오는 물의 운동량을 넣고, 마찰은 다 자란 층류의 값으로 본다.
+function capillary_column(times; start=8e-3, tension=0.0707106, angle=45, density=1000.0, width=1e-3, viscosity=1e-6, gravity=9.81, step=1e-6)
+    balance = 2 * tension * cosd(angle) / (density * gravity * width)
+    level, speed, time, levels = start, 0.0, 0.0, Float64[]
+    for target in times
+        while time < target
+            speed += step * (gravity * (balance - level) / level - 12 * viscosity * speed / width^2)
+            level += step * speed
+            time += step
+        end
+        push!(levels, level)
+    end
+    return levels, balance
+end
+
+function compare_capillary()
+    @testset "모세관을 오르는 물 (interFoam capillaryRise)" begin
+        recorder = solve_tutorial("capillary_rise").history
+        times = recorded_column(recorder, "time_s")
+        levels = recorded_column(recorder, "liquid_volume_m3") ./ (2e-4 * 1e-3)
+        checked = 0.01:0.01:0.5
+        exact, balance = capillary_column(checked)
+        worst(values) = maximum(abs.(values .- exact)) / balance
+        measured = [interpolate(times, levels, time) for time in checked]
+        @printf("OPENFOAM capillary_rise nuri largest difference from theory=%.4f mean level after 0.3 s=%.3f mm balance=%.3f mm\n",
+                worst(measured), 1e3 * sum(measured[30:end]) / 21, 1e3 * balance)
+        # 한계: 이론 (지배 방정식을 너비로 평균한 식)과 평형 높이의 5 %
+        @test worst(measured) <= 0.05
+        for name in ("capillary_rise", "capillary_rise_coarse")
+            rows = read_cells(name)
+            # 기준 격자의 두께와 너비는 1 mm다.
+            reference = [interpolate([row.time for row in rows], [row.volume / 1e-6 for row in rows], time) for time in checked]
+            @printf("OPENFOAM %s openfoam largest difference from theory=%.4f mean level after 0.3 s=%.3f mm\n", name, worst(reference),
+                    1e3 * sum(reference[30:end]) / 21)
         end
     end
 end
@@ -278,6 +340,53 @@ function compare_porous()
     end
 end
 
+const MIXER_BAND = 0.004
+
+# 반지름 4 mm 띠마다 넓이, 도는 방향 속도의 합, 속력의 합 (몸 밖의 칸만).
+function add_mixer_bands!(bands, simulation)
+    moving = MovingShape(simulation.shape, simulation.motion, simulation.time)
+    grid = simulation.grid
+    for i in 2:(grid.dims[1] + 1), j in 2:(grid.dims[2] + 1)
+        x, y, z = NuriFlow3D.cell_center(grid, CartesianIndex(i, j, 2))
+        if min(signed_distance(moving, (x, y, z)), signed_distance(simulation.fixed.shape, (x, y, z))) < 0
+            continue
+        end
+        velocity = velocity_at(simulation, (x, y, z))
+        radius = hypot(x, y)
+        band = floor(Int, radius / MIXER_BAND) + 1
+        bands[band, 1] += 1
+        bands[band, 2] += (x * velocity[2] - y * velocity[1]) / radius
+        bands[band, 3] += hypot(velocity[1], velocity[2])
+    end
+    return bands
+end
+
+# 날개 뒤의 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균을 비교한다.
+# 차이는 칸 크기에 비례해 준다 (칸 2 mm에서 12 %, 1.625 mm에서 10 %).
+function compare_mixer()
+    @testset "도는 혼합기 (pimpleFoam mixerVesselAMI2D)" begin
+        bands = zeros(25, 3)
+        monitor(simulation, _) = simulation.time >= 1.0 && add_mixer_bands!(bands, simulation)
+        elapsed = @elapsed result = solve_tutorial("mixer_vessel"; monitor=monitor)
+        torque = Dict(result.report)["torque_N_m_mean"] / 0.00325   # 깊이 1 m마다
+        for (name, limited) in (("mixer_vessel_x4", true), ("mixer_vessel_x2", false), ("mixer_vessel", false))
+            profile = read_cells(name)
+            areas = [bands[round(Int, row.radius / MIXER_BAND + 0.5), :] for row in profile]
+            differences = map(((2, :around), (3, :speed))) do (column, key)
+                reference = [row[key] for row in profile]
+                found = [area[column] / area[1] for area in areas]
+                sqrt(sum(row.radius * d^2 for (row, d) in zip(profile, found .- reference)) / sum(row.radius * r^2 for (row, r) in zip(profile, reference)))
+            end
+            history = [row for row in read_cells(name * "_history") if row.time >= 1]
+            reference_torque = sum(row.torque for row in history) / length(history)
+            @printf("OPENFOAM %s around=%.4f speed=%.4f torque nuri=%.4g openfoam=%.4g wall=%.0fs\n", name, differences..., torque, reference_torque, elapsed)
+            if limited
+                @test maximum(differences) <= 0.10
+            end
+        end
+    end
+end
+
 @testset "195. OpenFOAM 튜토리얼" begin
     if "cavity" in SELECTED
         compare_cavity()
@@ -293,6 +402,15 @@ end
     end
     if "waves" in SELECTED
         compare_waves()
+    end
+    if "sloshing" in SELECTED
+        compare_sloshing()
+    end
+    if "capillary" in SELECTED
+        compare_capillary()
+    end
+    if "mixer" in SELECTED
+        compare_mixer()
     end
     if "floating" in SELECTED
         compare_floating()

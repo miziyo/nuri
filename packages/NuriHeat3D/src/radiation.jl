@@ -20,12 +20,14 @@ const LARGEST_RADIATION_ITERATIONS = 60
     RadiationTerms
 
 복사 경계의 적분점: P (`interpolation`), 점마다 넓이 × εσ (`strengths_W_K4`), 주위 온도 (`ambient_K`, 수나 함수 (x, t) -> T)와 자리.
+`cavities`는 면끼리 주고받는 공동 (`RadiationCavity`)이다. 공동의 점에서 `ambient_K`는 0이다.
 """
 struct RadiationTerms
     interpolation::SparseMatrixCSC{Float64, Int}
     strengths_W_K4::Vector{Float64}
     ambient_K::Vector{Any}
     places_m::Vector{NTuple{3, Float64}}
+    cavities::Vector{RadiationCavity}
 end
 
 """
@@ -34,30 +36,71 @@ end
 문제에 복사 조건이 없으면 `nothing`이다.
 """
 function radiation_terms(operator::HeatOperator)
-    problem, space = operator.problem, operator.space
-    if !any(condition -> condition isa RadiationBC, problem.boundary_conditions)
+    if !has_radiation(operator.problem)
         return nothing
     end
+    return with_cavities(radiation_points(operator)..., [operator.problem.shape])
+end
+
+has_radiation(problem::HeatProblem3D) = any(condition -> condition isa Union{RadiationBC, CavityRadiationBC}, problem.boundary_conditions)
+has_cavity(problem::HeatProblem3D) = any(condition -> condition isa CavityRadiationBC, problem.boundary_conditions)
+
+with_cavities(terms::RadiationTerms, points::Vector{CavityPoint}, shapes) =
+    RadiationTerms(terms.interpolation, terms.strengths_W_K4, terms.ambient_K, terms.places_m, radiation_cavities(points, shapes))
+
+# 부품 하나의 복사 점 (공동은 아직 잇지 않는다)과 그 가운데 공동의 점. `part`는 부품의 번호다.
+function radiation_points(operator::HeatOperator; part::Integer=1)
+    problem, space = operator.problem, operator.space
     rows, columns, values = Int[], Int[], Float64[]
     strengths, ambients, places = Float64[], Any[], NTuple{3, Float64}[]
+    cavity_points = CavityPoint[]
     for element_number in 1:element_count(space)
         quadrature = space.quadratures[element_number]
         h, corner = space.element_sizes[element_number], space.element_corners[element_number]
         for (point_number, number) in enumerate(operator.surface_conditions[element_number])
-            if number == 0 || !(problem.boundary_conditions[number] isa RadiationBC)
+            if number == 0 || !(problem.boundary_conditions[number] isa Union{RadiationBC, CavityRadiationBC})
                 continue
             end
-            xi = quadrature.surface_points[point_number]
-            push!(strengths, quadrature.surface_weights[point_number] * problem.boundary_conditions[number].emissivity * STEFAN_BOLTZMANN)
-            push!(ambients, problem.boundary_conditions[number].ambient_K)
-            push!(places, add3(corner, scale3(xi, h)))
+            condition = problem.boundary_conditions[number]
+            xi, area_m2 = quadrature.surface_points[point_number], quadrature.surface_weights[point_number]
+            place = add3(corner, scale3(xi, h))
+            push!(strengths, area_m2 * condition.emissivity * STEFAN_BOLTZMANN)
+            push!(places, place)
+            if condition isa RadiationBC
+                push!(ambients, condition.ambient_K)
+            else
+                push!(ambients, 0.0)
+                push!(cavity_points, CavityPoint(length(strengths), (part, number), condition, place, quadrature.surface_normals[point_number], area_m2, h))
+            end
             append!(rows, fill(length(strengths), 8))
             append!(columns, view(space.element_nodes, :, element_number))
             append!(values, q1_shape_values(xi))
         end
     end
     interpolation = sparse(rows, columns, values, length(strengths), node_count(space)) * space.constraint
-    return RadiationTerms(interpolation, strengths, ambients, places)
+    return RadiationTerms(interpolation, strengths, ambients, places, RadiationCavity[]), cavity_points
+end
+
+# 점마다 들어오는 열 / εσ (K⁴) 가운데 온도에 따라 바뀌지 않는 몫: 주위 온도의 4제곱
+function ambient_fourth_powers(terms::RadiationTerms, t::Real)
+    incoming = [evaluate_data(value, place, t)^4 for (value, place) in zip(terms.ambient_K, terms.places_m)]
+    for cavity in terms.cavities
+        for (patch, value) in zip(cavity.patches, ambient_irradiation(cavity, t))
+            incoming[patch.points] .= value
+        end
+    end
+    return incoming
+end
+
+# 점마다 공동의 다른 면에서 들어오는 열 / εσ (K⁴). 점의 T⁴에 대해 선형이다.
+function exchanged_fourth_powers(terms::RadiationTerms, fourth_powers::AbstractVector)
+    incoming = zeros(length(fourth_powers))
+    for cavity in terms.cavities
+        for (patch, value) in zip(cavity.patches, cavity.gather * patch_means(cavity, terms.strengths_W_K4, fourth_powers))
+            incoming[patch.points] .= value
+        end
+    end
+    return incoming
 end
 
 """
@@ -66,6 +109,7 @@ end
 
 A T + (복사로 나가는 열) = b를 자유 절점에서 푼다. `matrix`는 A, `start`는 처음 온도다. 마지막 행렬은 A + Pᵀ diag(4εσT³ w) P이므로
 쌍대 해에 그대로 쓴다. `terms`가 `nothing`이면 A T = b를 한 번 푼다. `preconditioner`를 주면 반복마다 새로 만들지 않는다.
+공동이 있으면 다른 면에서 들어오는 열도 온도에 대해 선형으로 바꿔 함께 푼다. 이때 행렬이 대칭이 아니므로 GMRES를 쓴다. 마지막 행렬에는 이 몫이 없고, `preconditioner`까지 주면 `matrix`를 그대로 돌려준다.
 """
 function solve_with_radiation(terms::Union{Nothing, RadiationTerms}, matrix::SparseMatrixCSC{Float64, Int}, rhs::Vector{Float64},
                               start::Vector{Float64}, t::Real; preconditioner::Union{Nothing, IncompleteCholesky}=nothing, tolerance::Real=1e-10)
@@ -74,15 +118,27 @@ function solve_with_radiation(terms::Union{Nothing, RadiationTerms}, matrix::Spa
         values, stats = solve_spd(matrix, rhs; preconditioner=prepared(matrix), x0=start, tolerance=tolerance)
         return values, matrix, stats
     end
-    ambient_K = [evaluate_data(value, place, t) for (value, place) in zip(terms.ambient_K, terms.places_m)]
+    ambient_K4 = ambient_fourth_powers(terms, t)
     to_nodes = transpose(terms.interpolation)
     values = start
     for iteration in 1:LARGEST_RADIATION_ITERATIONS
         # 반복 중에 0 K 아래로 내려간 온도는 0 K로 본다.
         surface_K = max.(terms.interpolation * values, 0.0)
-        total = symmetrize(matrix + to_nodes * Diagonal(4 .* terms.strengths_W_K4 .* surface_K .^ 3) * terms.interpolation)
-        load = rhs + to_nodes * (terms.strengths_W_K4 .* (3 .* surface_K .^ 4 .+ ambient_K .^ 4))
-        next, stats = solve_spd(total, load; preconditioner=prepared(total), x0=values, tolerance=tolerance)
+        slopes = 4 .* surface_K .^ 3
+        # 공동이 있고 전처리를 받았으면 행렬을 만들지 않고 곱만 한다 (비정상 해석의 단계마다 만들면 풀이보다 오래 걸린다).
+        needs_total = isempty(terms.cavities) || preconditioner === nothing
+        total = needs_total ? symmetrize(matrix + to_nodes * Diagonal(terms.strengths_W_K4 .* slopes) * terms.interpolation) : matrix
+        load = rhs + to_nodes * (terms.strengths_W_K4 .* (3 .* surface_K .^ 4 .+ ambient_K4))
+        if isempty(terms.cavities)
+            next, stats = solve_spd(total, load; preconditioner=prepared(total), x0=values, tolerance=tolerance)
+        else
+            load .-= to_nodes * (terms.strengths_W_K4 .* exchanged_fourth_powers(terms, 3 .* surface_K .^ 4))
+            function tangent(x)
+                changes = slopes .* (terms.interpolation * x)
+                return matrix * x + to_nodes * (terms.strengths_W_K4 .* (changes .- exchanged_fourth_powers(terms, changes)))
+            end
+            next, stats = solve_nonsymmetric(tangent, load, prepared(total), values; tolerance=0.01 * tolerance)
+        end
         change_K = maximum(abs, terms.interpolation * (next - values); init=0.0)
         values = next
         if change_K <= RADIATION_TOLERANCE * maximum(abs, values)
@@ -105,6 +161,9 @@ end
 h = h_c + 4εσT³이고, 주위 온도는 들어오는 열이 같도록 정한다.
 """
 function with_linear_radiation(problem::HeatProblem3D, space::Q1Space, temperature_K::AbstractVector, step_m::Real)
+    if has_cavity(problem)
+        throw(ArgumentError("feature impact cannot be estimated with cavity_radiation; turn defeaturing off"))
+    end
     function linear(condition)
         if !isa(condition, RadiationBC)
             return condition
@@ -130,3 +189,18 @@ end
 # 표면이 T일 때 들어오는 열유속 εσ (T_∞⁴ − T⁴) + h_c (T_∞ − T) (W/m²)
 radiation_flux(condition::RadiationBC, ambient_K::Real, value_K::Real) =
     condition.emissivity * STEFAN_BOLTZMANN * (ambient_K^4 - max(value_K, 0.0)^4) + condition.coefficient_W_m2K * (ambient_K - value_K)
+
+"""
+    cavity_heat(terms, temperature_K, t) -> Dict
+
+조건 (부품, 조건의 번호)마다 공동 복사로 들어오는 열 (W). `temperature_K`는 자유 절점의 온도다. 닫힌 공동에서는 합이 0이다.
+"""
+function cavity_heat(terms::RadiationTerms, temperature_K::AbstractVector, t::Real)
+    fourth_powers = max.(terms.interpolation * temperature_K, 0.0) .^ 4
+    fluxes = terms.strengths_W_K4 .* (ambient_fourth_powers(terms, t) .+ exchanged_fourth_powers(terms, fourth_powers) .- fourth_powers)
+    heat_W = Dict{Tuple{Int, Int}, Float64}()
+    for cavity in terms.cavities, patch in cavity.patches
+        heat_W[patch.condition] = get(heat_W, patch.condition, 0.0) + sum(view(fluxes, patch.points))
+    end
+    return heat_W
+end

@@ -24,7 +24,7 @@ function SurfaceExchange(problem::HeatProblem3D, space::Q1Space, pieces::Abstrac
     if coefficient_W_m2K <= 0
         throw(ArgumentError("the exchange coefficient must be positive, got $(coefficient_W_m2K)"))
     end
-    if any(condition -> condition isa RadiationBC, problem.boundary_conditions)
+    if has_radiation(problem)
         throw(ArgumentError("radiation is not supported together with surface exchange yet"))
     end
     operator = assemble_operator(problem, space)
@@ -96,6 +96,14 @@ exchange_temperatures(exchange::SurfaceExchange, solution::HeatSolution) = excha
 이 식으로 세면 정상 해에서 모든 열의 합이 풀이 오차 안에서 0이다.
 """
 function boundary_heat(solution::HeatSolution, t::Real=0.0)
+    heat, source = heat_without_cavities(solution, t)
+    for ((_, number), cavity_W) in cavity_heat(solution, t)
+        heat[number] += cavity_W
+    end
+    return heat, source
+end
+
+function heat_without_cavities(solution::HeatSolution, t::Real)
     operator = solution.operator
     problem, space = operator.problem, operator.space
     heat = zeros(length(problem.boundary_conditions))
@@ -122,6 +130,17 @@ function boundary_heat(solution::HeatSolution, t::Real=0.0)
     return heat, source
 end
 
+# 조건 (부품, 번호)마다 공동 복사로 들어오는 열 (W)
+function cavity_heat(solution::HeatSolution, t::Real)
+    if !has_cavity(solution.operator.problem)
+        return Dict{Tuple{Int, Int}, Float64}()
+    end
+    terms = solution.radiation === nothing ? radiation_terms(solution.operator) : solution.radiation
+    return cavity_heat(terms, solution.free_temperature_K, t)
+end
+
+# 공동 복사는 다른 면의 온도에 따르므로 `cavity_heat`가 따로 센다.
+inward_flux(condition::CavityRadiationBC, x, temperature, slope, h, k, penalty, t) = 0.0
 inward_flux(condition::HeatFluxBC, x, temperature, slope, h, k, penalty, t) = evaluate_data(condition.flux_in_W_m2, x, t)
 inward_flux(condition::ConvectionBC, x, temperature, slope, h, k, penalty, t) =
     evaluate_data(condition.coefficient_W_m2K, x, 0.0) * (evaluate_data(condition.ambient_K, x, t) - temperature)

@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 19 |
+| 맞음 | 22 |
 | 풀었지만 맞지 않음 | 2 |
-| 안 됨 (기능이 빠짐) | 20 |
+| 안 됨 (기능이 빠짐) | 17 |
 
 ## 맞음
 
@@ -25,9 +25,12 @@
 | `interFoam/laminar/damBreakWithObstacle` | 3D 물기둥이 무너져 상자에 부딪힘. 옆면 하나는 열려 있다 | 물 자리 3.2 % (0.2초), 7.0 % (0.4초) (칸 32³) | 3.5 %, 10.3 % |
 | `interFoam/laminar/waves/stokesI` | 얕은 물에 규칙파를 만들고 흡수 | 파도 높이 3.9 % (자리 5곳의 가장 큰 차이), 파장 1.6 % | 6.4 %, 0.9 % |
 | `interFoam/laminar/waves/stokesII` | 더 얕은 물의 규칙파 | 파도 높이 6.4 %, 파장 0.6 % | 7.8 %, 1.6 % |
+| `interFoam/laminar/sloshingTank2D` | 배의 수조가 40초 동안 기울고 움직임 | **5초까지.** 물의 중심이 옆으로 5.8 cm, 위아래로 2.0 cm 다르다 (제곱 평균. 중심은 ±1.8 m 움직인다). 가는 OpenFOAM의 시간 간격을 5분의 1로 줄인 풀이와의 비교다 | 16.5 cm, 2.2 cm |
+| `interFoam/laminar/capillaryRise` | 너비 1 mm인 틈으로 물이 타고 오름, 접촉각 45° | **이론과의 비교다.** 물기둥 높이가 0.5초까지 평형 높이의 3.7 % 안에서 맞는다 (너비에 칸 10개) | OpenFOAM은 이론과 18 % 다르다. 0.3초 뒤의 평균은 9.2 mm로, 이론 (10.2 mm)보다 9.5 % 낮다. Nuri는 10.3 mm다 |
 | `interFoam/RAS/floatingObject` | 수조 안의 축에 매인 토막이 출렁이는 물에 흔들림 | 2초까지 자리 3.8 mm 안 (26 mm 흔들림), 기울기 0.8도 안 (7도 흔들림). **난류 모형을 끈 풀이와의 비교다** | 4.1 mm, 0.8도. 난류 모형을 켠 풀이와는 7.0 mm, 1.4도 |
 | `laplacianFoam/flange` | 플랜지의 비정상 열전도 | 온도 2.1 % (0.5초), 1.8 % (3초). 온도 범위 300 K에 대한 제곱 평균 | 3.8 %, 2.4 % |
 | `nonNewtonianIcoFoam/offsetCylinder` | 빨리 변형될수록 점성이 커지는 유체가 원기둥을 지남 | 속도 4.9 % (원기둥에서 0.2 m 안은 뺌), 압력 강하 −10 % (칸 0.125 m, 원기둥 반지름에 8개) | 5.3 %, −8 % |
+| `pimpleFoam/laminar/mixerVesselAMI2D` | 방해판이 있는 통에서 날개 네 장이 도는 혼합기 (2D) | 1~5초의 평균 속도 9.8 % (칸 1.6 mm). 차이는 칸 크기에 비례해 준다 (2 mm에서 12.2 %) | 12.0 % |
 | `pisoFoam/laminar/porousBlockage` | 다공질 네모 뒤에서 떨어지는 소용돌이 | 진동수 +1.6 %, 평균 속도 3.4 %, 흔들리는 크기 −8.4 % (튜토리얼과 같은 칸) | +5.8 %, 3.4 %, +4.8 % |
 | `rhoCentralFoam/shockTube` | 막이 터진 관의 충격파 (1D) | 정확한 해와 밀도 0.6 %, 속도 1.1 %, 압력 0.4 % (평균). 같은 칸의 OpenFOAM은 0.5 %, 1.0 %, 0.4 % | |
 | `rhoCentralFoam/obliqueShock` | Mach 2.9, 벽에서 반사하는 비스듬한 충격파 | 밀도 1.1 %, 압력 1.4 %. 충격파 뒤의 압력은 정확한 식과 0.1 % 안 | 1.4 %, 1.7 % |
@@ -59,6 +62,15 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 압축성 유동은 튜토리얼처럼 점성이 없다. 차이는 거의 모두 충격파의 두께에서 온다. `shockTube`의 비교 대상은 정확한 해다.
 
+`sloshingTank2D`는 약 5초에 물이 천장에 처음 부딪친다. 그 뒤에는 튀는 물이 칸과 시간 간격에 따라 갈라져서, 같은 시각의 자리가 두 툴에서 다르다 (8초까지 옆으로 약 30 cm).
+40초까지 푼 뒤 15초부터의 평균을 비교하면, 물 중심의 높이는 Nuri −3.46 m, OpenFOAM −3.27 m와 −3.20 m다. 옆으로 흔들리는 크기 (제곱 평균)는 Nuri 1.27 m, OpenFOAM 1.59 m와 1.20 m다.
+튜토리얼의 처음 물은 칸 수에 따라 양이 달라진다. 비교에서는 물의 양을 똑같이 맞췄다. 칸을 3배, 4배로 나눈 OpenFOAM은 발산했다.
+
+`capillaryRise`의 이론은 틈의 너비로 평균한 운동량 식이다: H Ḧ = g (H₀ − H) − 12 ν H Ḣ/w². 평형 높이 H₀는 2 σ cos θ/(ρ g w) = 10.19 mm다.
+
+`mixerVesselAMI2D`의 날개 뒤 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균 속도를 반지름마다 비교했다.
+튜토리얼의 날개와 방해판은 두께가 0이고, Nuri에서는 칸 두 개의 두께 (3.25 mm)다. 날개가 받는 모멘트는 흔들림이 평균보다 훨씬 커서 판정하지 않았다 (Nuri −0.91e-5, OpenFOAM −1.15e-5 N m).
+
 파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
 
 ## 풀었지만 맞지 않음
@@ -78,11 +90,10 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 6 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |
-| 5. 도는 영역 | `simpleFoam/mixerVessel2D`, `pimpleFoam/laminar/mixerVesselAMI2D` | 2 |
-| 6. 90°가 아닌 접촉각, 흔들리는 수조 | `interFoam/laminar/capillaryRise`, `sloshingTank2D` | 2 |
-| 7. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
+| 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
+| 6. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
 
-1~3번과 `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
+1~3번, `simpleFoam/mixerVessel2D`, `simpleFoam/squareBend`는 난류를 맡은 작업 (작업 196)이 한다.
 
 ## 기준 자료 다시 만들기
 

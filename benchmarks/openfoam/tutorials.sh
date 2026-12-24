@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OpenFOAM 튜토리얼을 그대로 (그리고 칸을 나눠) 풀고 칸 값을 CSV로 쓴다. long_openfoam_tutorials.jl의 기준 자료를 만든다.
-# 쓰임: tutorials.sh <비어 있는 작업 폴더> <CSV 폴더>    (저장소 루트에서 실행. 네 프로세스로 약 60분)
+# 쓰임: tutorials.sh <비어 있는 작업 폴더> <CSV 폴더>    (저장소 루트에서 실행. 네 프로세스로 약 90분)
 # 사면체 격자를 만드는 파이썬 (numpy, tetgen)을 PYTHON에 준다. 예: python3 -m venv v && v/bin/pip install numpy tetgen, PYTHON=v/bin/python
 # 준비: Ubuntu 24.04에서 apt-get install openfoam (1912). 튜토리얼은 openfoam-examples 꾸러미를 풀어 쓴다:
 #   Docker 이미지는 /usr/share/doc을 설치하지 않으므로 apt-get download openfoam-examples 뒤에 dpkg-deb -x로 푼다.
@@ -65,6 +65,50 @@ prepare_waves() {
     echo '#remove (functions)' >> "$WORK/$2/system/controlDict"
 }
 
+# prepare_sloshing <새 폴더> <칸을 나누는 수> <수면이 지나는 칸 줄의 물 비율> <끝 시각> <가장 큰 Courant 수>
+# 튜토리얼의 처음 물은 수면이 칸의 중간을 지나면 칸 수에 따라 양이 달라진다. 수면이 지나는 줄에 비율을 넣어 물의 양을 똑같이 만든다.
+prepare_sloshing() {
+    cp -r "$WORK/examples/$SLOSHING" "$WORK/$1"
+    python3 -I - "$WORK/$1" "$2" "$3" "$4" "$5" <<'PYTHON'
+import re, sys
+case, factor, share, end, courant = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
+path = case + "/system/blockMeshDict.m4"
+text = open(path).read()
+text = re.sub(r"define\((Nb|Nhlc|Nh|Nhuc), (\d+)\)", lambda m: f"define({m[1]}, {int(m[2]) * factor})", text)
+open(path, "w").write(text)
+path = case + "/system/setFieldsDict"
+text = open(path).read()
+place = text.rindex(");", 0, text.rindex(");") + 2)
+row = "boxToCell { box (-100 -100 -0.2) (100 100 0.1); fieldValues ( volScalarFieldValue alpha.water %s ); }\n" % share
+if factor == 1:
+    row = row.replace("-0.2)", "-0.3)").replace("100 0.1)", "100 0.3)")
+open(path, "w").write(text[:place] + row + text[place:])
+path = case + "/system/controlDict"
+text = open(path).read()
+settings = {"writeInterval": "0.1", "endTime": end, "deltaT": "0.001", "maxCo": courant, "maxAlphaCo": courant, "writeCompression": "off"}
+for name, value in settings.items():
+    text = re.sub(rf"(?m)^{name}\s.*", f"{name} {value};", text)
+open(path, "w").write(text + "\n#remove (functions)\n")
+PYTHON
+    (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
+}
+
+# prepare_mixer <새 폴더> <칸을 나눈 수>
+prepare_mixer() {
+    cp -r "$WORK/examples/$MIXER" "$WORK/$1"
+    perl -0pi -e "s/define\((Nr|Ni|NR|Na), (\\d+)\)/'define(' . \$1 . ', ' . \$2 * $2 . ')'/ge" "$WORK/$1/system/blockMeshDict.m4"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+    (cd "$WORK/$1" && m4 system/blockMeshDict.m4 > system/blockMeshDict)
+}
+
+# prepare_capillary <새 폴더> <너비의 칸 수>
+prepare_capillary() {
+    cp -r "$WORK/examples/$CAPILLARY" "$WORK/$1"
+    sed -i "s/(20 400 1)/($2 $((20 * $2)) 1)/" "$WORK/$1/system/blockMeshDict"
+    sed -i 's/^writeInterval .*/writeInterval 0.01;/' "$WORK/$1/system/controlDict"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+}
+
 # solve <폴더> <풀이 프로그램>
 solve() {
     cd "$WORK/$1"
@@ -94,6 +138,9 @@ OBSTACLE=multiphase/interFoam/laminar/damBreakWithObstacle
 WAVES=multiphase/interFoam/laminar/waves
 FLANGE=basic/laplacianFoam/flange
 SHOCKS=compressible/rhoCentralFoam
+SLOSHING=multiphase/interFoam/laminar/sloshingTank2D
+CAPILLARY=multiphase/interFoam/laminar/capillaryRise
+MIXER=incompressible/pimpleFoam/laminar/mixerVesselAMI2D
 POROUS=incompressible/pisoFoam/laminar/porousBlockage
 prepare $CAVITY/cavity cavity 1 0.5 0.5
 prepare $CAVITY/cavity cavity_x4 4 0.5 0.5
@@ -139,6 +186,24 @@ for job in $(jobs -p); do wait "$job"; done
 (solve porous_blockage pisoFoam) &
 (solve porous_blockage_x3 pisoFoam) &
 for job in $(jobs -p); do wait "$job"; done
+
+prepare_sloshing sloshing_tank 1 0.333333 40 0.5
+prepare_sloshing sloshing_tank_x2 2 0.666667 40 0.5
+prepare_sloshing sloshing_tank_x2_small_step 2 0.666667 8 0.1
+prepare_capillary capillary_rise 20
+prepare_capillary capillary_rise_coarse 10
+WATER="sloshing_tank sloshing_tank_x2 sloshing_tank_x2_small_step capillary_rise capillary_rise_coarse"
+for name in $WATER; do (solve $name interFoam) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in $WATER; do julia --startup-file=no "$TOOLS/export_liquid_center.jl" "$WORK/$name" "$OUTPUT/$name.csv"; done
+
+prepare_mixer mixer_vessel 1
+prepare_mixer mixer_vessel_x2 2
+prepare_mixer mixer_vessel_x4 4
+MIXERS="mixer_vessel mixer_vessel_x2 mixer_vessel_x4"
+for name in $MIXERS; do (solve $name pimpleFoam) & done
+for job in $(jobs -p); do wait "$job"; done
+for name in $MIXERS; do julia --startup-file=no "$TOOLS/export_mixer.jl" "$WORK/$name" "$OUTPUT/$name.csv" "$OUTPUT/${name}_history.csv"; done
 
 for name in shock_tube oblique_shock oblique_shock_x2 forward_step forward_step_x2 wedge wedge_x2; do (solve $name rhoCentralFoam) & done
 for job in $(jobs -p); do wait "$job"; done

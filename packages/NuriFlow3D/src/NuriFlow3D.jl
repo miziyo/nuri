@@ -22,14 +22,15 @@ export MultigridPoisson, solve_poisson!, apply_operator!
 export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
 export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, porous_force
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
-export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, surface_pressure, write_flow_vtk
+export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, body_torque, surface_pressure, write_flow_vtk
 export RigidMotion, MovingShape, body_displacement, body_translation_velocity, body_acceleration, body_point_velocity
-export body_frame_point, swept_bounding_box, update_moving_body!, move_body!, update_coefficients!
+export body_frame_point, swept_bounding_box, update_moving_body!, FixedBody, move_body!, update_coefficients!
 export TransientForceRecorder, record_force!, run_transient!, oscillation_statistics, box_momentum
 export run_flow3d_octree, OctreeForceRecorder, OctreeFlowMesh, cell_count, face_count, locate_cell, refine_near_body, refine_box!
 export assemble_octree_laplacian, OctreePoisson, solve_octree_poisson!, OctreeFlowSimulation
 export LiquidInflowBC, OpenBC, WaveBC, AbsorbingBC, StokesWave, wave_length
 export measure_curvature!, capillary_time_step
+export TankMotion, SmoothCurve, liquid_center
 export FloatingBody, BodyContactError, solid_properties, rotation_vector_deg, outer_liquid_volume
 export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, FreeSurfaceSimulation, liquid_below_level
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
@@ -50,6 +51,7 @@ include("boundary.jl")
 include("waves.jl")
 include("motion.jl")
 include("body.jl")
+include("body_torque.jl")
 include("box_viscosity.jl")
 include("convection_diffusion.jl")
 include("poisson.jl")
@@ -62,6 +64,7 @@ include("vof_geometry.jl")
 include("vof_transport.jl")
 include("floating_body.jl")
 include("surface_tension.jl")
+include("tank_motion.jl")
 include("free_surface.jl")
 include("free_surface_results.jl")
 include("output.jl")

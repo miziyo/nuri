@@ -252,15 +252,19 @@ function load_in_time(operator::AssemblyOperator)
 end
 
 function radiation_terms(operator::AssemblyOperator)
-    found = radiation_terms.(operator.parts)
-    if all(isnothing, found)
+    if !any(has_radiation, operator.problem.problems)
         return nothing
     end
-    interpolations = [terms === nothing ? spzeros(0, free_count(part)) : terms.interpolation for (terms, part) in zip(found, operator.space.parts)]
-    present = filter(!isnothing, found)
-    joined(name) = reduce(vcat, [getfield(terms, name) for terms in present])
-    return RadiationTerms(blockdiag(interpolations...), joined(:strengths_W_K4), joined(:ambient_K), joined(:places_m))
+    found = [radiation_points(own; part=part) for (part, own) in enumerate(operator.parts)]
+    joined(name) = reduce(vcat, [getfield(terms, name) for (terms, _) in found])
+    terms = RadiationTerms(blockdiag((terms.interpolation for (terms, _) in found)...), joined(:strengths_W_K4), joined(:ambient_K), joined(:places_m), RadiationCavity[])
+    first_rows = cumsum([0; [length(terms.strengths_W_K4) for (terms, _) in found]])
+    points = reduce(vcat, [[CavityPoint(point.row + first_rows[part], point.condition_number, point.condition, point.place, point.normal, point.area_m2, point.cell_m)
+                            for point in own] for (part, (_, own)) in enumerate(found)])
+    return with_cavities(terms, points, [problem.shape for problem in operator.problem.problems])
 end
+
+has_cavity(assembly::HeatAssembly) = any(has_cavity, assembly.problems)
 
 # 부품마다의 정상 해. 조건마다의 열을 잴 때 쓴다.
 part_solution(solution::HeatSolution{AssemblyOperator}, part::Integer) =
@@ -272,9 +276,12 @@ function boundary_heat(solution::HeatSolution{AssemblyOperator}, t::Real=0.0)
     heat_W = zeros(maximum(own -> maximum(own; init=0), numbers))
     source_W = 0.0
     for part in eachindex(numbers)
-        part_heat_W, part_source_W = boundary_heat(part_solution(solution, part), t)
+        part_heat_W, part_source_W = heat_without_cavities(part_solution(solution, part), t)
         heat_W[numbers[part]] .+= part_heat_W
         source_W += part_source_W
+    end
+    for ((part, number), cavity_W) in cavity_heat(solution, t)
+        heat_W[numbers[part][number]] += cavity_W
     end
     return heat_W, source_W
 end
