@@ -10,8 +10,7 @@
 
 | 상태 | 예제 수 |
 |---|---|
-| 맞음 | 54 (구조 케이스 37개, 열전도 케이스 7개) |
-| 아직 풀지 않음 (기능은 있다고 봄) | 3 |
+| 맞음 | 57 (구조 케이스 40개, 열전도 케이스 7개) |
 | 안 됨 (기능이 빠짐) | 7 |
 
 어느 예제가 "기본"인지는 이 표를 만든 AI가 정했다.
@@ -19,7 +18,7 @@
 ## 맞음
 
 - 케이스: `examples/structural_tutorials/`. 형상 파일: 그 아래 `shapes/`.
-- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 27개, 5분), `benchmarks/long_structural_tutorials.jl` (나머지 10개와 아래의 확인용 1개).
+- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 30개, 6분), `benchmarks/long_structural_tutorials.jl` (나머지 10개와 아래의 확인용 1개).
 - 기준: CalculiX 2.21, 2차 사면체. 소성 예제는 육면체 (`benchmarks/calculix/structural_tutorials/`).
 - "차이"는 비교한 값 가운데 가장 큰 차이다. 점의 변위와 응력은 그 예제의 가장 큰 값에 견준다. 진동수와 좌굴 계수는 자기 값에 견준다.
 - 원본이 껍질이나 보 요소를 쓰는 예제도 입체로 풀었다. CalculiX의 기준도 입체다.
@@ -52,12 +51,15 @@
 | `square_tube_twist` | `square_pipe_end_twisted_edgeforces`, `…_nodeforces` | 네모 관의 비틀림 | 1.3 % |
 | `two_material_rod` | `material_multiple_tensionrod_twoboxes` | 두 재료 | 0.59 % |
 | `section_print` | `constraint_section_print` | 비스듬한 단면에 걸리는 힘 | 1.5 % (CalculiX의 오차. 평형으로 구한 정확한 힘과는 0.01 % 안) |
+| `notched_angle_bend` | `gmsh_adaptive` | 안쪽 모서리를 파낸 ㄱ자 부품 | 0.28 % |
+| `thin_plate_pull` | `mystran_plate` | 두께 0.3 mm 판의 변 여섯 자리를 당김 | 0.12 % |
 | `five_material_beam` | `material_multiple_bendingbeam_fiveboxes`, `…_fivefaces` | 다섯 조각, 세 재료 | 0.38 % |
 | `bent_rod_squeeze` | `equation_deformation_spring_elmer` | U자 막대를 누름 | 1.8 % |
 | `loaded_beam_frequency` | CalculiX 5.2 | 누른 기둥의 진동 | 0.47 % |
 | `rotor` | CalculiX 5.3 | 원판이 달린 긴 축이 임계 속도 가까이로 돌 때의 진동 | 0.31 % (요소 0.7 mm. 0.5 mm는 0.06 %) |
 | `nafems_le1` | NAFEMS LE1 | 타원 판의 응력 | 1.4 % (목표 92.7 MPa, Nuri 93.9 MPa) |
 | `nafems_le10` | NAFEMS LE10 | 두꺼운 판의 응력 | 1.4 % (목표 −5.38 MPa, Nuri −5.48 MPa) |
+| `nafems_le11` | NAFEMS LE11 | 원통, 원뿔, 공을 이은 껍데기의 열응력 | 0.85 % (목표 −105 MPa, Nuri −106.2 MPa. 요소 50 mm는 −105.9 MPa) |
 | `nafems_fv32` | NAFEMS FV32 | 사다리꼴 막판의 진동 | 0.03 % |
 | `nafems_fv52` | NAFEMS FV52 | 두꺼운 판의 진동 | 0.76 % |
 | `thermomech_bimetal` | FreeCAD `thermomech_bimetal` | 구리와 인바를 붙인 띠를 데움. 온도는 `thermomech_bimetal_heat`가 푼다 | 0.06 % (끝의 처짐 5.698 mm) |
@@ -93,15 +95,10 @@
 - `rotating_disc`: 원본은 주기 대칭이다. 여기서는 자른 두 면을 법선 방향으로 잡는다. 이 하중에서는 답이 같다.
 - `rotor`: 원본은 끝면의 가운데 원 위 절점만 고정한다. 여기서는 끝면 전체를 고정하고, 기준도 그렇게 바꿔 풀었다. 첫 모드가 거의 0 Hz라서 차이는 도는 빠르기 (2796 Hz)에 견준다.
 - `section_print`: 원본의 `.inp`는 단면 양쪽의 요소를 모두 넣어서 힘이 0으로 나온다. 기준은 고정한 쪽의 요소만 넣어 다시 만들었다.
+- `notched_angle_bend`: 원본은 앞의 해의 응력을 보고 Gmsh의 요소 크기를 바꾸는 예제다. 여기서는 정한 점의 값을 비교한다. Nuri에서 응력에 따라 요소를 나누려면 `[mesh] stress_refinement = true`를 쓴다. 이 부품에서 요소 3 mm로 시작하면 두 번 나누고 멈춘다. 고정 면의 모서리는 이론 응력이 무한대라서 최대 응력에서 뺀다.
+- `thin_plate_pull`: 원본은 1차 껍질 요소다. 여기서는 입체이고 힘을 두께에 고르게 나눈다.
+- `nafems_le11`: 치수는 공개된 두 검증 설명서 (FEATool, Ansys)에서 읽어 견줬다. 가는 CalculiX의 값은 −105.3 MPa다.
 - `nafems_fv52`: NAFEMS의 목표 45.897 Hz는 거친 격자의 값이다. 아래 모서리를 선으로 받치면 격자를 나눌수록 진동수가 낮아진다. 가는 CalculiX는 43.05 Hz, Nuri는 43.16 Hz다.
-
-## 아직 풀지 않음 (기능은 있다고 봄)
-
-| 예제 | 쓸 기능 | 확인할 것 |
-|---|---|---|
-| FreeCAD `gmsh_adaptive` | 최대 응력 근처의 요소 나누기 | |
-| NAFEMS LE11 | 자리의 1차식인 온도 | 형상의 치수를 확실한 출처에서 찾아야 함 |
-| FreeCAD `mystran_plate` | 얇은 판을 입체로 | 요소보다 얇은 판의 정확도 |
 
 ## 안 됨 (기능이 빠짐)
 

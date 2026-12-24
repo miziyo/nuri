@@ -1,0 +1,61 @@
+# FreeCAD FEM gmsh_adaptive
+# 안쪽 모서리를 반지름 6 mm로 파낸 ㄱ자 부품. 왼쪽 면을 고정하고 윗다리의 오른쪽 면을 4 kN으로 당긴다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/notched_angle_bend.toml
+[case]
+name = "notched_angle_bend"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.005, 0.015, 0.005]
+size = [0.01, 0.03, 0.01]
+
+[[geometry.shapes]]
+type = "box"
+center = [0.015, 0.005, 0.005]
+size = [0.03, 0.01, 0.01]
+
+[[geometry.shapes]]
+type = "cylinder"
+operation = "difference"
+center = [0.01, 0.01, 0.005]
+axis = [0.0, 0.0, 1.0]
+radius = 0.006
+length = 0.012
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0011
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+axis = "x"
+value = 0.01
+region_min = [0.009, 0.0159, -0.001]
+region_max = [0.011, 0.031, 0.011]
+force = [4000.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "tip"
+position = [0.01, 0.03, 0.005]
+
+[[point]]
+name = "leg"
+position = [0.005, 0.023, 0.005]
+
+[[point]]
+name = "low"
+position = [0.006, 0.016, 0.005]
+
+[[point]]
+name = "neck"
+position = [0.004, 0.01, 0.005]

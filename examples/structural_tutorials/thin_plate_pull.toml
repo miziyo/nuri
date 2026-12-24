@@ -1,0 +1,61 @@
+# FreeCAD FEM mystran_plate
+# 10 × 10 × 0.3 mm 판의 왼쪽 변을 고정하고, 오른쪽 변의 여섯 자리를 100 N씩 당긴다. 원본은 껍질 요소다. 힘은 두께에 고르게 나눈다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/thin_plate_pull.toml
+[case]
+name = "thin_plate_pull"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.005, 0.005, 0.00015]
+size = [0.01, 0.01, 0.0003]
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.0003
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+edge = [[0.01, 0.0, 0.0], [0.01, 0.0, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[[load]]
+edge = [[0.01, 0.002, 0.0], [0.01, 0.002, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[[load]]
+edge = [[0.01, 0.004, 0.0], [0.01, 0.004, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[[load]]
+edge = [[0.01, 0.006, 0.0], [0.01, 0.006, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[[load]]
+edge = [[0.01, 0.008, 0.0], [0.01, 0.008, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[[load]]
+edge = [[0.01, 0.01, 0.0], [0.01, 0.01, 0.0003]]
+force = [100.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "middle"
+position = [0.005, 0.005, 0.00015]
+
+[[point]]
+name = "near"
+position = [0.008, 0.005, 0.00015]
+
+[[point]]
+name = "side"
+position = [0.005, 0.01, 0.00015]

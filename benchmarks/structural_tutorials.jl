@@ -51,11 +51,14 @@ const TOLERANCES = [
     # 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다.
     "beam_over_cylinder" => (5e-3, false),
     "loaded_beam_frequency" => (6e-3, true),
+    "notched_angle_bend" => (4e-3, true),
+    "thin_plate_pull" => (2e-3, true),
     # 전단력의 차이다. CalculiX가 표면의 응력에서 재므로 1.5% 크다. Nuri는 정확한 값과 0.1% 안이다.
     "section_print" => (0.018, true),
     "rotor" => (4e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
+    "nafems_le11" => (0.01, true),
     "nafems_fv32" => (5e-4, true),
     "nafems_fv52" => (0.01, true),
 ]
