@@ -297,7 +297,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Additional Components","SPICE Passives","SPICE Resistor","ee_lib/Additional Components/SPICE Passives/SPICE Resistor","test/lib_electrical/switches.jl (302, Foundation Resistor)"
 "Simscape Electrical","Additional Components","SPICE Passives","Voltage-Controlled Switch","ee_lib/Additional Components/SPICE Passives/Voltage-Controlled Switch","lib_electrical/bench_switches (302 X4)"
 "Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE Diode","ee_lib/Additional Components/SPICE Semiconductors/SPICE Diode","lib_electrical/bench_diodes (304c E3~E4)"
-"Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE NIGBT","ee_lib/Additional Components/SPICE Semiconductors/SPICE NIGBT",""
+"Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE NIGBT","ee_lib/Additional Components/SPICE Semiconductors/SPICE NIGBT","lib_electrical/bench_spice_nigbt (Simscape 312s 8사례 1.5e-4 이하; 온도 의존 없음)"
 "Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE NJFET","ee_lib/Additional Components/SPICE Semiconductors/SPICE NJFET","lib_electrical/bench_spice_jfet (310q J1~J3)"
 "Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE NMOS","ee_lib/Additional Components/SPICE Semiconductors/SPICE NMOS","lib_electrical/bench_spice_mos (310r M1~M4)"
 "Simscape Electrical","Additional Components","SPICE Semiconductors","SPICE NPN","ee_lib/Additional Components/SPICE Semiconductors/SPICE NPN","lib_electrical/bench_spice_bjt (310p N1~N3)"
