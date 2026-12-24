@@ -5,6 +5,7 @@ module StructuralTutorials
 using NuriCore
 using NuriHeat3D
 using NuriSolid3D
+using NuriThin3D
 using Printf
 using TOML
 
@@ -61,6 +62,10 @@ const TOLERANCES = [
     "nafems_le11" => (0.01, true),
     "nafems_fv32" => (5e-4, true),
     "nafems_fv52" => (0.01, true),
+    "crane_truss" => (1e-5, true),
+    # CalculiX의 둥근 보 요소는 단면이 1 % 작다. 네모 단면으로 바꾸면 두 툴이 0.07 % 안에서 같다.
+    "crane_frame" => (0.012, true),
+    "slender_beams" => (3e-3, true),
 ]
 
 const STRESS_INDEX = Dict("xx" => (1, 1), "yy" => (2, 2), "zz" => (3, 3), "xy" => (1, 2), "yz" => (2, 3), "zx" => (3, 1))
@@ -73,6 +78,9 @@ function point_component(point::PointValues, key)
     end
     return point.stress_pa[STRESS_INDEX[key]...]
 end
+
+# 막대의 점: 변위 (`ux`)와 회전 (`rx`).
+point_component(point::ThinPointValues, key) = (startswith(key, "r") ? point.rotation_rad : point.displacement_m)[findfirst(key[end], "xyz")]
 
 """
     compare_tutorial(name; overrides=Dict()) -> Vector{(양의 이름, Nuri 값, 기준 값, 상대 차이)}
@@ -101,7 +109,7 @@ function compare_result(result, reference)
         end
     end
     points = get(reference, "points", Dict{String, Any}())
-    kind(key) = startswith(key, "u") ? "u" : "stress"
+    kind(key) = startswith(key, "u") ? "u" : startswith(key, "r") ? "r" : "stress"
     entries = [(point_name, key, expected) for (point_name, table) in points for (key, expected) in table if key != "position"]
     for (point_name, key, expected) in sort(entries)
         point = only(filter(candidate -> candidate.name == point_name, result.points))

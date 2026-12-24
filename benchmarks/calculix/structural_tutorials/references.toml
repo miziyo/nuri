@@ -248,3 +248,21 @@ nodes = 17124
 points.middle = { position = [0.005, 0.005, 0.00015], ux = 4.28469e-06, xx = 1.81751e+08, yy = 2.09139e+07 }
 points.near = { position = [0.008, 0.005, 0.00015], ux = 6.65161e-06, xx = 1.57025e+08 }
 points.side = { position = [0.005, 0.01, 0.00015], uy = -1.13718e-06, xx = 2.21244e+08 }
+
+[crane_truss]
+change = 0.0e+00
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.64264e-05, uy = 0.000212214, uz = -0.00818763 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000407437, uy = 6.50213e-06, uz = -0.00791646 }
+
+[crane_frame]
+change = 2.7e-04
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.66139e-05, uy = 0.000214125, uz = -0.00827101 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000411631, uy = 6.5892e-06, uz = -0.00799764 }
+
+[slender_beams]
+change = 1.2e-03
+nodes = 12496
+points.square_end = { position = [0.0, 0.0, 0.1], ux = 0.0024961, ry = 0.0374552, rz = 0.00115278 }
+points.round_end = { position = [0.0, 0.01, 0.1], ux = 0.00423882, ry = 0.0636071, rz = 0.00165586 }
