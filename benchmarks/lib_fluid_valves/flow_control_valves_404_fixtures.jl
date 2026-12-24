@@ -19,7 +19,9 @@ const FLOW_VALVES_404_STEPS = 200
 const FLOW_VALVES_404_END_S = (F1=1.0, F2=0.2)
 # 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
 # 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
-const FLOW_VALVES_404_MAXIMUM_STEP_S = (F1=Inf, F2=1e-5)
+# 작업 175에서 회전 볼 각과 유압 게이트 면적이 바로 잘리게 바뀐 뒤 F1은 t_end/20000, F2는 t_end/100000으로 묶는다
+# (2026-12-24 측정).
+const FLOW_VALVES_404_MAXIMUM_STEP_S = (F1=5e-5, F2=2e-6)
 
 # 입력 u(t) = A sin(2πνt + φ) + b의 (A, b, ν [Hz], φ [rad]). 망 입력 순서와 같다.
 # F1: 압력 원천 [Pa], 볼 회전각 [rad], 게이트 [m], 니들 [m], 공 포핏 [m].

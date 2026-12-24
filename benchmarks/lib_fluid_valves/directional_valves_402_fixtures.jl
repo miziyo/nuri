@@ -18,7 +18,8 @@ const DIRECTIONAL_402_STEPS = 200
 const DIRECTIONAL_402_END_S = (D1=1.0, D2=0.5)
 # 최대 걸음 [s]. 열림 매끈하게 하기 (Simscape smoothLimit)는 이음점에서 2차 미분이 끊긴다. DOPRI5가 이음점을
 # 큰 걸음으로 넘으면 엄격한 허용오차에서 오차 한계를 넘어서 t_end/20000으로 묶는다 (2026-12-23 측정).
-const DIRECTIONAL_402_MAXIMUM_STEP_S = (D1=5e-5, D2=Inf)
+# D2는 작업 175에서 유로가 바뀐 뒤 (열림이 0을 자주 지남) t_end/100000으로 묶는다 (2026-12-24 측정).
+const DIRECTIONAL_402_MAXIMUM_STEP_S = (D1=5e-5, D2=5e-6)
 
 # 스풀 위치 u(t) = A sin(2πνt) + b의 (A [m], b [m], ν [Hz]).
 const DIRECTIONAL_402_INPUT = (D1=(3e-3, 0.5e-3, 1.0), D2=(4e-4, 0.0, 2.0))
