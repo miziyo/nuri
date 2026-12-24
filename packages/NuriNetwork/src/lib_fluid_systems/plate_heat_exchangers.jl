@@ -104,9 +104,24 @@ struct PlateFlowModel
     colburn_coefficients::NTuple{3,Float64}
     martin_coefficients::NTuple{3,Float64}
     chevron_angle_rad::Float64
+    transfer_area_m2::Float64
+    enlargement_factor::Float64
+    fouling_m2K_W::Float64
 end
 
 heat_exchanger_port_area(model::PlateFlowModel) = model.port_area_m2
+
+# 쪽 전열 면적 A = φ N L W [m²] (Condenser Evaporator 영역 걷기가 쓴다).
+heat_exchanger_geometry_area(model::PlateFlowModel) = model.transfer_area_m2
+
+heat_exchanger_reynolds(model::PlateFlowModel, mass_flow, viscosity) =
+    abs(mass_flow) * model.hydraulic_diameter_m / (model.area_m2 * viscosity)
+
+two_phase_mixture_multiplier(model::PlateFlowModel) = model.enlargement_factor
+
+# 두 체적 사이 전도의 한 쪽 저항 δ/(k A) [K/W], δ = D (508c 기록에 맞춘 값).
+heat_exchanger_conduction_resistance(model::PlateFlowModel, conductivity) =
+    model.hydraulic_diameter_m / (conductivity * model.transfer_area_m2)
 
 # 열 포트 (입구) 온도 풍상 무게의 문턱 ṁ_th [kg/s]. PC 기록에서 판 블록의 입구 온도는 작은 유량 (Re ≈ 2)에서도
 # 포트 온도와 1e-6 비율 안에서 같다 (문턱 ≈ 1e-5 kg/s). 열교환기 인터페이스 (Re = 2)의 1e-3배로 둔다.
@@ -254,7 +269,7 @@ end
 
 function plate_flow_model(geometry, chevron_angle_rad, port_area_m2; loss_spec=:martin, friction_factor=1.7,
         manifold_loss_coefficient=1.5, heat_spec=:martin, colburn_coefficients=(0.141, 0.748, 0.333),
-        martin_coefficients=(0.122, 0.374, 0.333))
+        martin_coefficients=(0.122, 0.374, 0.333), fouling_m2K_W=1e-4)
     colburn = Tuple(Float64.(collect(colburn_coefficients)))
     martin = Tuple(Float64.(collect(martin_coefficients)))
     if length(colburn) != 3 || length(martin) != 3
@@ -264,12 +279,13 @@ function plate_flow_model(geometry, chevron_angle_rad, port_area_m2; loss_spec=:
         liquid_choice(loss_spec, :loss_spec, PLATE_LOSS_SPECS),
         positive_liquid_parameter(friction_factor, :friction_factor),
         liquid_parameter(manifold_loss_coefficient, :manifold_loss_coefficient),
-        liquid_choice(heat_spec, :heat_spec, PLATE_HEAT_SPECS), colburn, martin, chevron_angle_rad)
+        liquid_choice(heat_spec, :heat_spec, PLATE_HEAT_SPECS), colburn, martin, chevron_angle_rad,
+        geometry.transfer_area_m2, geometry.enlargement_factor, liquid_parameter(fouling_m2K_W, :fouling_m2K_W))
 end
 
 function plate_side(geometry, chevron_angle_rad, port_area_m2; initial_pressure_Pa=101325, initial_temperature_K=293.15,
         fouling_m2K_W=1e-4, flow_keywords...)
-    model = plate_flow_model(geometry, chevron_angle_rad, port_area_m2; flow_keywords...)
+    model = plate_flow_model(geometry, chevron_angle_rad, port_area_m2; fouling_m2K_W=fouling_m2K_W, flow_keywords...)
     side = ThermalLiquidHeatExchangerInterface(model, geometry.volume_m3, 0.0,
         positive_liquid_parameter(initial_pressure_Pa, :initial_pressure_Pa),
         positive_liquid_parameter(initial_temperature_K, :initial_temperature_K), DEFAULT_THERMAL_LIQUID)

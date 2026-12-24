@@ -52,17 +52,22 @@ end
 const CondenserEvaporator2PG = CondenserEvaporator2P{GasHeatExchangerInterface{HeatExchangerGeometry}}
 const CondenserEvaporatorTL2P = CondenserEvaporator2P{ThermalLiquidHeatExchangerInterface{HeatExchangerGeometry}}
 
-# 2상 쪽 인터페이스와 공통 매개변수를 검사해 만든다.
+# 2상 쪽 인터페이스와 공통 매개변수를 검사해 만든다. two_phase는 관 쪽 기하 키워드 (NamedTuple) 또는 이미 만든
+# 2상 인터페이스 (판)다.
 function condenser_evaporator_2p(other, two_phase_first, flow_arrangement, cross_flow_arrangement,
         wall_resistance_K_W, two_phase, mixture_coefficients, energy_spec, initial_pressure_Pa, initial_temperature_K,
         initial_quality, initial_enthalpy_J_kg)
-    two_phase_geometry = heat_exchanger_geometry(; two_phase...)
-    if two_phase_geometry.kind !== :tubes
-        throw(ArgumentError("the two-phase side of a condenser evaporator must be tubes"))
+    if two_phase isa TwoPhaseHeatExchangerInterface
+        two_phase_side = two_phase
+    else
+        two_phase_geometry = heat_exchanger_geometry(; two_phase...)
+        if two_phase_geometry.kind !== :tubes
+            throw(ArgumentError("the two-phase side of a condenser evaporator must be tubes"))
+        end
+        two_phase_side = two_phase_heat_exchanger_interface(two_phase_geometry; energy_spec=energy_spec,
+            initial_pressure_Pa=initial_pressure_Pa, initial_temperature_K=initial_temperature_K,
+            initial_quality=initial_quality, initial_enthalpy_J_kg=initial_enthalpy_J_kg)
     end
-    two_phase_side = two_phase_heat_exchanger_interface(two_phase_geometry; energy_spec=energy_spec,
-        initial_pressure_Pa=initial_pressure_Pa, initial_temperature_K=initial_temperature_K,
-        initial_quality=initial_quality, initial_enthalpy_J_kg=initial_enthalpy_J_kg)
     resistance = Float64(wall_resistance_K_W)
     if resistance < 0
         throw(ArgumentError("wall_resistance_K_W must be nonnegative"))
@@ -125,6 +130,52 @@ function CondenserEvaporatorTL2P(; flow_arrangement=:cross, cross_flow_arrangeme
         positive_liquid_parameter(liquid_initial_temperature_K, :liquid_initial_temperature_K), DEFAULT_THERMAL_LIQUID)
     return condenser_evaporator_2p(interface, false, flow_arrangement, cross_flow_arrangement, wall_resistance_K_W,
         two_phase, mixture_coefficients, energy_spec, initial_pressure_Pa, initial_temperature_K, initial_quality,
+        initial_enthalpy_J_kg)
+end
+
+const PlateCondenserEvaporatorTL2P = CondenserEvaporator2P{ThermalLiquidHeatExchangerInterface{PlateFlowModel}}
+
+"""
+    PlateCondenserEvaporatorTL2P(; flow_arrangement=:counter, plate_count=25, plate_length_m=1, plate_width_m=0.5,
+        plate_spacing_m=5e-3, corrugation=:enlargement_factor, enlargement_factor=1.17, chevron_angle_deg=60,
+        depth_pitch_ratio=0.28, plate_resistance=false, plate_thickness_m=5e-4, plate_conductivity_W_mK=15,
+        port_area_m2=0.01, liquid=(;), two_phase=(;), mixture_coefficients=(1.875, 0.445, 0.333),
+        liquid_initial_pressure_Pa=101325, liquid_initial_temperature_K=293.15, energy_spec=:temperature,
+        initial_pressure_Pa=101325, initial_temperature_K=293.15, initial_quality=0.5, initial_enthalpy_J_kg=1.5e6)
+
+Plate Condenser Evaporator (TL-2P)다. 포트·상태·출력은 `CondenserEvaporatorTL2P`와 같다 (열액체가 쪽 1).
+판 기하는 508c `PlateHeatExchangerTLTL`과 같다 (`plate_geometry`). `liquid`, `two_phase`는 쪽마다 판 유동 키워드다:
+`loss_spec` (:martin, :friction_factor), `friction_factor`, `manifold_loss_coefficient`, `heat_spec` (:martin, :colburn),
+`colburn_coefficients`, `martin_coefficients`, `fouling_m2K_W`. 2상 혼합 영역은 Longo 꼴
+Nu = a φ Re_SL^b Pr_SL^c (건도 평균)이고 계수는 `mixture_coefficients`다. 배치는 `:counter`, `:parallel`이다.
+"""
+function PlateCondenserEvaporatorTL2P(; flow_arrangement=:counter, plate_count=25, plate_length_m=1,
+        plate_width_m=0.5, plate_spacing_m=5e-3, corrugation=:enlargement_factor, enlargement_factor=1.17,
+        chevron_angle_deg=60, depth_pitch_ratio=0.28, plate_resistance=false, plate_thickness_m=5e-4,
+        plate_conductivity_W_mK=15, port_area_m2=0.01, liquid=(;), two_phase=(;),
+        mixture_coefficients=(1.875, 0.445, 0.333), liquid_initial_pressure_Pa=101325,
+        liquid_initial_temperature_K=293.15, energy_spec=:temperature, initial_pressure_Pa=101325,
+        initial_temperature_K=293.15, initial_quality=0.5, initial_enthalpy_J_kg=1.5e6)
+    arrangement = liquid_choice(flow_arrangement, :flow_arrangement, (:counter, :parallel))
+    geometry = plate_geometry(; plate_count=plate_count, plate_length_m=plate_length_m, plate_width_m=plate_width_m,
+        plate_spacing_m=plate_spacing_m, corrugation=corrugation, enlargement_factor=enlargement_factor,
+        depth_pitch_ratio=depth_pitch_ratio)
+    angle = deg2rad(positive_liquid_parameter(chevron_angle_deg, :chevron_angle_deg))
+    port_area = positive_liquid_parameter(port_area_m2, :port_area_m2)
+    liquid_side, _ = plate_side(geometry, angle, port_area; initial_pressure_Pa=liquid_initial_pressure_Pa,
+        initial_temperature_K=liquid_initial_temperature_K, liquid...)
+    two_phase_model = plate_flow_model(geometry, angle, port_area; two_phase...)
+    two_phase_side = two_phase_heat_exchanger_interface(two_phase_model; volume_m3=geometry.volume_m3,
+        energy_spec=energy_spec, initial_pressure_Pa=initial_pressure_Pa, initial_temperature_K=initial_temperature_K,
+        initial_quality=initial_quality, initial_enthalpy_J_kg=initial_enthalpy_J_kg)
+    wall = 0.0
+    if plate_resistance
+        wall = positive_liquid_parameter(plate_thickness_m, :plate_thickness_m) /
+               (geometry.plate_count * geometry.length_m * geometry.width_m *
+                positive_liquid_parameter(plate_conductivity_W_mK, :plate_conductivity_W_mK))
+    end
+    return condenser_evaporator_2p(liquid_side, false, arrangement, :unmixed_unmixed, wall, two_phase_side,
+        mixture_coefficients, energy_spec, initial_pressure_Pa, initial_temperature_K, initial_quality,
         initial_enthalpy_J_kg)
 end
 
@@ -299,7 +350,9 @@ function ce_2p_zone(component::AbstractCondenserEvaporator2P, fluid, kind, flow_
         end
         viscosity, conductivity, prandtl = ce_2p_transport(component, liquid_u, pressure)
         reynolds = heat_exchanger_reynolds(geometry, flow_1, viscosity)
-        coefficient = max(a * reynolds^b * prandtl^c * factor * conductivity / geometry.hydraulic_diameter_m, 1.0)
+        multiplier = two_phase_mixture_multiplier(geometry)
+        coefficient = max(multiplier * a * reynolds^b * prandtl^c * factor * conductivity / geometry.hydraulic_diameter_m,
+            1.0)
         return Inf, 1 / (coefficient * area) + rest_resistance
     end
     clip(u) = kind === :liquid ? min(u, liquid_u) : max(u, vapor_u)
@@ -333,8 +386,8 @@ function ce_2p_heat(component::CondenserEvaporator2P, flow_1, inlet_u, pressure_
         fouling + 1 / (other_U * area_2), other_inlet_K)
     # 두 체적 사이 전도 (k_SV).
     vapor_conductivity = three_zone_lookup(fluid, fluid.conductivity_W_mK, 1.0, pressure_1)
-    conduction_resistance = geometry_1.conduction_length_m / (vapor_conductivity * geometry_1.wall_area_m2) + fouling +
-        geometry_2.conduction_length_m / (conductivity_2 * geometry_2.wall_area_m2)
+    conduction_resistance = heat_exchanger_conduction_resistance(geometry_1, vapor_conductivity) + fouling +
+        heat_exchanger_conduction_resistance(geometry_2, conductivity_2)
     volume_K = ce_2p_temperature(fluid, volume_u, pressure_1)
     total = convection.heat_W + (volume_K - other_K) / conduction_resistance
     return (heat_W=total, fractions=convection.fractions)
@@ -355,9 +408,53 @@ end
 뺀 열저항 (오염, 벽, 다른 쪽 대류) [K/W], other_inlet_K는 다른 쪽 입구 온도다.
 """
 function ce_2p_convection(component::AbstractCondenserEvaporator2P, flow_1, inlet_u, pressure_1, volume_u, capacity_2,
-        rest_resistance,
-        other_inlet_K)
+        rest_resistance, other_inlet_K)
+    march = ce_2p_zone_march(component)
+    if march === :same
+        return ce_2p_zone_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance,
+            (other_inlet_K, other_inlet_K, other_inlet_K), false)
+    elseif march === :parallel
+        return ce_2p_zone_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance,
+            (other_inlet_K, other_inlet_K, other_inlet_K), true)
+    end
+    # 대향류: 다른 쪽은 2상 출구 끝에서 들어온다. 영역이 보는 다른 쪽 온도가 뒤 영역 열에 기대므로 전체 대류 열 Q를
+    # 미지수로 두고 Q = Σ 영역 열(Q)를 이분법으로 푼다 (Q가 크면 앞 영역이 보는 다른 쪽 온도가 2상 쪽에 가까워져 열이
+    # 줄어든다). 영역 열을 바로 되먹이는 고정점 반복은 혼합 영역 ε가 1에 가까우면 두 값 사이를 오간다.
+    zone_K = ce_2p_temperature(component.two_phase.fluid, inlet_u, pressure_1)
+    saturation_K = ce_2p_temperature(component.two_phase.fluid,
+        clamp(inlet_u, two_phase_saturation_energies(component.two_phase.fluid, pressure_1)...), pressure_1)
+    widest_K = max(abs(zone_K - other_inlet_K), abs(saturation_K - other_inlet_K))
+    lower = -capacity_2 * widest_K
+    upper = capacity_2 * widest_K
+    for _ in 1:CE_COUNTER_ITERATIONS
+        middle = (lower + upper) / 2
+        walked = ce_2p_counter_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance,
+            other_inlet_K, middle)
+        if walked.heat_W > middle
+            lower = middle
+        else
+            upper = middle
+        end
+    end
+    return ce_2p_counter_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance,
+        other_inlet_K, (lower + upper) / 2)
+end
+
+# 대향류 이분법 횟수 (폭 2 C ΔT에서 2⁻⁶⁰배).
+const CE_COUNTER_ITERATIONS = 60
+
+"""
+    ce_2p_counter_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance, other_inlet_K,
+        total_W) -> NamedTuple
+
+대향류 영역 걷기다. 전체 대류 열을 total_W로 놓으면 영역 k가 보는 다른 쪽 온도는
+T_in,O + (total − Σ_{j≤k} Q_j)/C_O다. 경계를 넘는 영역의 열은 ṁ Δh로 정해져 있어 이 온도를 바로 안다. 마지막 영역
+(남은 길이 전부)은 다른 쪽 입구와 맞닿으므로 T_in,O를 본다. 돌려주는 값은 `ce_2p_zone_walk`와 같다.
+"""
+function ce_2p_counter_walk(component::AbstractCondenserEvaporator2P, flow_1, inlet_u, pressure_1, volume_u,
+        capacity_2, rest_resistance, other_inlet_K, total_W)
     fluid = component.two_phase.fluid
+    zone_heats = [0.0, 0.0, 0.0]
     liquid_u, vapor_u = two_phase_saturation_energies(fluid, pressure_1)
     liquid_h = liquid_u + pressure_1 * two_phase_specific_volume(fluid, 0.0, pressure_1)
     vapor_h = vapor_u + pressure_1 * two_phase_specific_volume(fluid, 1.0, pressure_1)
@@ -366,11 +463,86 @@ function ce_2p_convection(component::AbstractCondenserEvaporator2P, flow_1, inle
     remaining = 1.0
     zone_u = inlet_u
     zone_h = ce_2p_enthalpy(fluid, inlet_u, pressure_1)
-    for _ in 1:3
+    for step in 1:3
+        if remaining <= 0 || flow_1 == 0 || capacity_2 == 0
+            break
+        end
+        kind = ce_2p_zone_kind(zone_u, liquid_u, vapor_u)
+        capacity_1, resistance = ce_2p_zone(component, fluid, kind, flow_1, zone_u, volume_u, pressure_1,
+            rest_resistance)
+        smaller = min(capacity_1, capacity_2)
+        zone_K = ce_2p_temperature(fluid, zone_u, pressure_1)
+        cooling = zone_K > other_inlet_K
+        if cooling
+            boundary_h = kind === :vapor ? vapor_h : kind === :mixture ? liquid_h : -Inf
+        else
+            boundary_h = kind === :liquid ? liquid_h : kind === :mixture ? vapor_h : Inf
+        end
+        target = isfinite(boundary_h) ? abs(flow_1) * (zone_h - boundary_h) : 0.0
+        crossing_K = other_inlet_K + (total_W - heat - target) / capacity_2
+        zone_heat(z, other_K) = ce_2p_effectiveness(component, z / (smaller * resistance), capacity_1, capacity_2) *
+            smaller * (zone_K - other_K)
+        crosses = isfinite(boundary_h) && abs(zone_heat(remaining, crossing_K)) >= abs(target)
+        if !crosses
+            full = zone_heat(remaining, other_inlet_K)
+            fractions[kind] += remaining
+            heat += full
+            zone_heats[step] = full
+            break
+        end
+        lower = 0.0
+        upper = remaining
+        for _ in 1:60
+            middle = (lower + upper) / 2
+            if abs(zone_heat(middle, crossing_K)) < abs(target)
+                lower = middle
+            else
+                upper = middle
+            end
+        end
+        length = (lower + upper) / 2
+        fractions[kind] += length
+        heat += target
+        zone_heats[step] = target
+        remaining -= length
+        zone_h = boundary_h
+        sign_step = cooling ? 1.0 : -1.0
+        zone_u = boundary_h == liquid_h ? liquid_u - sign_step : vapor_u - sign_step
+    end
+    return (heat_W=heat, fractions=(fractions[:liquid], fractions[:mixture], fractions[:vapor]), zone_heats=zone_heats)
+end
+
+# 영역마다 다른 쪽 입구 온도를 어떻게 잡는가. 관 블록 (2P-G, TL-2P, 2P-MA)은 모든 영역이 다른 쪽 입구 온도를 본다
+# (Simscape 기록). 판 블록은 영역을 차례로 지나며 다른 쪽 온도가 바뀐다 (병행류는 2상과 같은 방향, 대향류는 반대).
+ce_2p_zone_march(component::AbstractCondenserEvaporator2P) = :same
+ce_2p_zone_march(component::PlateCondenserEvaporatorTL2P) = component.flow_arrangement
+
+"""
+    ce_2p_zone_walk(component, flow_1, inlet_u, pressure_1, volume_u, capacity_2, rest_resistance, other_K, carry)
+        -> NamedTuple
+
+영역 걷기다. other_K[i]는 i번째 영역 (2상 입구부터)이 보는 다른 쪽 온도다. carry이면 (병행류) 앞 영역 열만큼 다른 쪽
+온도를 올려 다음 영역에 쓴다 (other_K[1]에서 시작). 돌려주는 값: 대류 열 Q, 영역 길이 비, 영역마다의 열.
+"""
+function ce_2p_zone_walk(component::AbstractCondenserEvaporator2P, flow_1, inlet_u, pressure_1, volume_u, capacity_2,
+        rest_resistance, other_K, carry)
+    fluid = component.two_phase.fluid
+    zone_heats = [0.0, 0.0, 0.0]
+    carried_K = other_K[1]
+    liquid_u, vapor_u = two_phase_saturation_energies(fluid, pressure_1)
+    liquid_h = liquid_u + pressure_1 * two_phase_specific_volume(fluid, 0.0, pressure_1)
+    vapor_h = vapor_u + pressure_1 * two_phase_specific_volume(fluid, 1.0, pressure_1)
+    fractions = Dict(:liquid => 0.0, :mixture => 0.0, :vapor => 0.0)
+    heat = 0.0
+    remaining = 1.0
+    zone_u = inlet_u
+    zone_h = ce_2p_enthalpy(fluid, inlet_u, pressure_1)
+    for step in 1:3
         # 한 쪽이라도 흐르지 않으면 대류 열은 없다 (전도만 남는다).
         if remaining <= 0 || flow_1 == 0 || capacity_2 == 0
             break
         end
+        other_inlet_K = carry ? carried_K : other_K[step]
         kind = ce_2p_zone_kind(zone_u, liquid_u, vapor_u)
         capacity_1, resistance = ce_2p_zone(component, fluid, kind, flow_1, zone_u, volume_u, pressure_1,
             rest_resistance)
@@ -391,6 +563,7 @@ function ce_2p_convection(component::AbstractCondenserEvaporator2P, flow_1, inle
         if !crosses
             fractions[kind] += remaining
             heat += full
+            zone_heats[step] = full
             break
         end
         # 경계까지의 길이 z: zone_heat(z) = ṁ (h_zone − h_boundary), 이분법.
@@ -408,11 +581,14 @@ function ce_2p_convection(component::AbstractCondenserEvaporator2P, flow_1, inle
         length = (lower + upper) / 2
         fractions[kind] += length
         heat += target
+        zone_heats[step] = target
+        # 병행류: 다음 영역은 이 영역 열만큼 데워진 (식은) 다른 쪽을 본다.
+        carried_K += target / capacity_2
         remaining -= length
         zone_h = boundary_h
         zone_u = boundary_h == liquid_h ? liquid_u - 1.0 * sign(difference) : vapor_u - 1.0 * sign(difference)
     end
-    return (heat_W=heat, fractions=(fractions[:liquid], fractions[:mixture], fractions[:vapor]))
+    return (heat_W=heat, fractions=(fractions[:liquid], fractions[:mixture], fractions[:vapor]), zone_heats=zone_heats)
 end
 
 # 열 계산에 쓰는 z 열: 2상 ṁ_A, u_A, u_B, 다른 쪽 ṁ_A, T_H (다른 쪽 입구 온도).
@@ -650,8 +826,8 @@ function ce_2pma_heat(component::CondenserEvaporator2PMA, flow_1, inlet_u, press
     convection = is_wet ? wet : dry
     # 두 체적 사이 전도 (k_SV).
     vapor_conductivity = three_zone_lookup(fluid, fluid.conductivity_W_mK, 1.0, pressure_1)
-    conduction_resistance = geometry_1.conduction_length_m / (vapor_conductivity * geometry_1.wall_area_m2) +
-        fouling + geometry_2.conduction_length_m / (conductivity_2 * geometry_2.wall_area_m2)
+    conduction_resistance = heat_exchanger_conduction_resistance(geometry_1, vapor_conductivity) + fouling +
+        heat_exchanger_conduction_resistance(geometry_2, conductivity_2)
     volume_K = ce_2p_temperature(fluid, volume_u, pressure_1)
     total = convection.heat_W + (volume_K - air_K) / conduction_resistance
     # 벽 응결 (습윤일 때만).

@@ -67,7 +67,8 @@ const KEYWORD_UNITS = Dict{Symbol, String}(:mu_visc => "N·m·s/rad", :direction
 const SIDE_CASE_CONSTRUCTORS = Dict{String, Any}("heat_exchanger_tl_ma" => NuriNetwork.HeatExchangerTLMA,
     "condenser_evaporator_2p_g" => NuriNetwork.CondenserEvaporator2PG,
     "condenser_evaporator_tl_2p" => NuriNetwork.CondenserEvaporatorTL2P,
-    "condenser_evaporator_2p_ma" => NuriNetwork.CondenserEvaporator2PMA)
+    "condenser_evaporator_2p_ma" => NuriNetwork.CondenserEvaporator2PMA,
+    "plate_condenser_evaporator_tl_2p" => NuriNetwork.PlateCondenserEvaporatorTL2P)
 
 """
     component_values(cache, type, part) -> Vector{JsonRecord}

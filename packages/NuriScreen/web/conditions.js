@@ -7,6 +7,9 @@ export const AXES = ['x', 'y', 'z'];
 const dot = (a, b) => a.reduce((sum, value, axis) => sum + value * b[axis], 0);
 const size = (vector) => Math.hypot(...vector);
 
+// 입체가 여럿인 형상 (조립품)인지.
+export const isAssemblyShape = (shape) => (shape?.shapes.length ?? 0) > 1 || Boolean(shape?.shapes.some(({ faces }) => new Set(faces.map((face) => face.solid)).size > 1));
+
 // 조건 하나가 고른 면: [{ shape, number }]. 면을 찾지 못하면 빈 목록이다.
 export function facesOf(app, entry) {
   const shapes = app.shape?.shapes ?? [];

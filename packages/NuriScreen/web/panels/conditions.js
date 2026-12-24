@@ -6,7 +6,7 @@ import { make, refill } from '../dom.js';
 import { button, group, numberInput, numberRow, oldShapeNote, weak } from '../condition_cards.js';
 import { canRemoveFeatures, featureSettings } from '../small_features.js';
 import { analysisStart } from '../new_analysis.js';
-import { ANALYSES, analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
+import { analysisOf, missingOf, SUBSTANCES, substanceTable } from '../analyses.js';
 
 // 재질마다 있거나 없는 강도
 const STRENGTH_KEYS = ['yield_strength', 'tensile_strength', 'fatigue_group', 'fatigue_strength'];
@@ -16,7 +16,11 @@ export function show(body, app) {
   call('material_list').then((found) => { substances.material = found.materials; draw(); }, (error) => app.fail(error));
   call('fluid_list').then((found) => { substances.fluid = found.fluids; draw(); }, (error) => app.fail(error));
   const file = app.case, start = analysisStart(app);
-  const drawSections = Object.fromEntries(Object.entries(ANALYSES).map(([solver, analysis]) => [solver, analysis.sections(app, () => draw())]));
+  const drawers = new Map(); // 해석마다 처음 그릴 때 만든다.
+  const drawSections = (analysis) => {
+    if (!drawers.has(analysis)) drawers.set(analysis, analysis.sections(app, () => draw()));
+    return drawers.get(analysis)();
+  };
 
   // ---- 재질이나 유체 ----
 
@@ -72,7 +76,7 @@ export function show(body, app) {
     }
     const analysis = analysisOf(app);
     if (!analysis) return refill(body, weak(`이 케이스의 해석 (${file.solver})은 아직 화면에서 고치지 못합니다. 파일을 직접 고치거나 에이전트에게 맡기면 화면이 따라 바뀝니다.`));
-    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections[file.solver](), canRemoveFeatures(app) ? featureSettings(app) : null);
+    refill(body, drawState(analysis), drawMaterial(analysis), ...drawSections(analysis), canRemoveFeatures(app) ? featureSettings(app) : null);
   }
 
   app.on('shape', draw);

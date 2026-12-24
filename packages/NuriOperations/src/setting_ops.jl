@@ -72,8 +72,9 @@ function known_before_run(::Val{:solid3d_static}, project::Project, params)
 end
 
 function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmonic}}, project::Project, params)
-    if NuriSolid3D.is_assembly_case(params)
-        return Dict{String, NuriCore.SettingDecision}() # 부품이 여럿이면 부품마다 풀면서 정한다.
+    if NuriSolid3D.is_assembly_case(with_full_paths(project, params))
+        # 부품이 여럿이면 나머지는 부품마다 풀면서 정한다.
+        return Dict("mesh.stress_refinement" => NuriCore.SettingDecision("mesh.stress_refinement", false, :auto, "부품이 여럿이면 최대 응력 근처의 요소를 나누지 않음"))
     end
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
@@ -87,7 +88,7 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
         size_m, reason = NuriSolid3D.automatic_element_size(shape)
         return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
     end
-    uses_load_stress = is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}()) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
+    uses_load_stress = is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}(), false) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
     if is_shaking
         NuriCore.decide_setting!(NuriSolid3D.automatic_damping_ratio, log, Dict{String, Any}(), "damping_ratio"; name="analysis.damping_ratio")
     end

@@ -21,7 +21,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 
 형상, 재료 (`density` 필수), 격자, `[[fixed]]`, `[[load]]`, `[body]`는 정적 해석과 같다 (`solid_problem_from_params`).
 `[[fixed]]`가 없으면 떠 있는 물체로 보고 강체 모드를 따로 센다.
-`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
+`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있거나 STEP에 입체가 여럿이면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉이 있으면 하중을 받은 정적 해에서 밀고 있는 자리만 잇는다 (`SolidAssembly`).
 
 `[analysis]`:
@@ -97,7 +97,14 @@ function modal_case_result(log, params, modal, change, tolerance, is_auto_size)
     return ModalCaseResult(modal, change, log)
 end
 
-is_assembly_case(params::AbstractDict) = any(key -> haskey(params, key), ("part", "contact", "bolt"))
+# 부품, 접촉, 볼트를 적었거나, STEP에 입체가 여럿이면 조립품이다. 화면은 조립품의 해석을 만들 때 STEP만 적는다.
+function is_assembly_case(params::AbstractDict)
+    if any(key -> haskey(params, key), ("part", "contact", "bolt"))
+        return true
+    end
+    geometry = get(params, "geometry", Dict{String, Any}())
+    return haskey(geometry, "step") && length(assembly_solids(shape_from_table(geometry))) > 1
+end
 
 # 조립품의 고유 진동. 떨어질 수 있는 접촉이 있으면 먼저 정적 해를 구해 밀고 있는 자리를 찾는다.
 function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_count)
