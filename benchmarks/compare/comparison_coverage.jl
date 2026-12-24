@@ -23,6 +23,8 @@ const KINDS = ("Simscape와 맞음", "비교했고 다름", "맞춘 블록과 �
 # Thyristor는 기본 방식 (2-트랜지스터 등가 회로)의 역방향 누설 전류가 1.2e-3~5e-3 다르다 (docs/reports/312q).
 # Magnetic Core는 작은 고리 (1.4e-6)만 맞고 권선 구동 (Simscape가 기울기 규칙을 기록마다 다르게 고름)과 맴돌이는 2~4 % 다르다 (docs/reports/312r).
 # 단상 Average-Value Voltage Source Converter는 변조파 방식의 b 단자 전류를 Simscape와 다르게 둔다 (docs/reports/312z).
+# FEM 기계 네 블록과 Motor & Drive (System Level)는 판정한 사례에서 맞지만, 원인을 모르거나 일부러 다르게 둔 사례가 있다
+# (docs/reports/313c, 313d). 크기는 docs/accuracy.md에 있다.
 # Fluids의 열교환기, 접합부, 이젝터의 크기는 docs/accuracy.md의 "느리거나 덜 정확한 것"에 있다.
 # Absolute Reference (2P)는 물 물성 표의 차이다. 3-Zone Pipe (2P)는 Z2의 영역 전환 순간에 9.5e-3까지 다르다. 변속기의 T3 4단, T4 6단은 부품이 아니라 사건 처리의 문제라 넣지 않는다.
 const STILL_DIFFERENT = Dict(
@@ -30,7 +32,9 @@ const STILL_DIFFERENT = Dict(
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "Passive Harmonic Filter (Three-Phase)", "DC Cable",
         "Frequency-Dependent Overhead Line (Three-Phase)", "Thyristor", "Magnetic Core", "Dynamic Load",
         "Nonlinear Transformer", "N-Channel IGBT", "N-Channel LDMOS FET", "P-Channel LDMOS FET", "SPICE NIGBT",
-        "Average-Value Voltage Source Converter"],
+        "Average-Value Voltage Source Converter", "FEM-Parameterized PMSM", "FEM-Parameterized Synchronous Machine",
+        "FEM-Parameterized Induction Machine (Squirrel Cage)", "FEM-Parameterized Induction Machine (Wound Rotor)",
+        "Motor & Drive (System Level)"],
     "Simscape Fluids" => ["3-Zone Pipe (2P)", "Thermostatic Expansion Valve (2P)", "Ejector (G)", "Ejector (MA)",
         "T-Junction (MA)", "Y-Junction (IL)", "Plate Heat Exchanger (TL-TL)", "Heat Exchanger (TL-MA)", "Cooling Tower (TL-MA)",
         "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (MA-MA)",
