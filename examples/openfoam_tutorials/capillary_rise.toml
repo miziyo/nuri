@@ -1,0 +1,39 @@
+# OpenFOAM 튜토리얼 interFoam/laminar/capillaryRise: 너비 1 mm인 두 판 사이로 물이 타고 오른다. 접촉각은 45도다.
+# 관의 아래 끝은 바깥 수면의 높이에 있다. 평형 높이는 2 σ cos θ/(ρ g w) = 10.2 mm다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/capillary_rise.toml
+[case]
+name = "capillary_rise"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [2.0e-4, 1.0e-3, 2.0e-2]
+
+[free_surface]
+level = 8.0e-3
+gas_density = 1.0
+gas_viscosity = 1.48e-5
+surface_tension = 0.0707106
+contact_angle_deg = 45.0
+
+[fluid]
+density = 1000.0
+viscosity = 1.0e-6
+
+[boundary]
+x_min = "slip"
+x_max = "slip"
+y_min = "wall"
+y_max = "wall"
+z_min = {type = "open", level = 0.0}
+z_max = "open"
+
+[time]
+end_time = 0.5
+
+[grid]
+cell_size = 1.0e-4
+
+[[report.gauges]]
+name = "middle"
+point = [1.0e-4, 5.0e-4, 0.0]

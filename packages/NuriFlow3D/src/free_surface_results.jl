@@ -47,6 +47,31 @@ function liquid_height(simulation::FreeSurfaceSimulation, point, axis::Integer)
     return total
 end
 
+"""
+    liquid_center(simulation, open_shares=open_cell_shares(simulation)) -> NTuple{3, Float64}
+
+액체의 부피 중심 Σ θ f x / Σ θ f (m). θ는 칸에서 정지한 몸 바깥의 부피 비율 (`open_cell_shares`)이다.
+"""
+function liquid_center(simulation::FreeSurfaceSimulation, open_shares=open_cell_shares(simulation))
+    total = 0.0
+    moment = (0.0, 0.0, 0.0)
+    for (share, cell) in zip(open_shares, interior_cells(simulation.grid))
+        value = share * simulation.fraction[cell]
+        total += value
+        moment = add3(moment, scale3(cell_center(simulation.grid, cell), value))
+    end
+    return scale3(moment, 1 / total)
+end
+
+# 안쪽 칸마다 정지한 몸 바깥의 부피 비율.
+function open_cell_shares(simulation::FreeSurfaceSimulation)
+    grid, shape = simulation.grid, simulation.shape
+    if shape === nothing
+        return ones(prod(grid.dims))
+    end
+    return [1 - refined_cell_share(shape, cell_center(grid, cell), grid.h) for cell in vec(interior_cells(grid))]
+end
+
 # 점이 정지한 몸이나 떠 있는 몸 안인지.
 function is_inside_body(simulation::FreeSurfaceSimulation, position)
     if simulation.shape !== nothing && signed_distance(simulation.shape, position) < 0
@@ -149,12 +174,12 @@ function body_pressure_force(simulation::FreeSurfaceSimulation)
 end
 
 """
-    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[], with_body=false, with_flow=false, with_floating=false)
+    FreeSurfaceRecorder(; front_axis=0, gauges=[], probes=[], with_body=false, with_flow=false, with_floating=false, with_center=false)
 
 시간 기록기. `gauges`는 (이름, 점) 수위계, `probes`는 (이름, 점) 압력계 목록이다.
 기록하는 열: 시각, 액체 부피, 운동·위치 에너지, 액체 앞끝 (`front_axis` ≠ 0일 때), 수위, 압력, 몸 힘 (`with_body`),
 경계로 들어온 액체와 나간 액체의 부피 (`with_flow`, m³), 떠 있는 몸의 무게 중심 (m), 돈 각도 (도, `rotation_vector_deg`),
-속도 (m/s)와 물이 미는 힘 (N) (`with_floating`).
+속도 (m/s)와 물이 미는 힘 (N) (`with_floating`), 액체의 부피 중심 (m) (`with_center`).
 """
 struct FreeSurfaceRecorder
     front_axis::Int
@@ -162,11 +187,12 @@ struct FreeSurfaceRecorder
     probes::Vector{Tuple{String, NTuple{3, Float64}}}
     names::Vector{String}
     rows::Vector{Vector{Float64}}
+    open_shares::Vector{Float64}
 end
 
 function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTuple{3, Float64}}[],
                              probes=Tuple{String, NTuple{3, Float64}}[], with_body::Bool=false, with_flow::Bool=false,
-                             with_floating::Bool=false)
+                             with_floating::Bool=false, with_center::Bool=false)
     names = ["time_s", "liquid_volume_m3", "kinetic_energy_J", "potential_energy_J"]
     if front_axis != 0
         push!(names, "front_m")
@@ -190,7 +216,10 @@ function FreeSurfaceRecorder(; front_axis::Integer=0, gauges=Tuple{String, NTupl
             end
         end
     end
-    return FreeSurfaceRecorder(Int(front_axis), collect(gauges), collect(probes), names, Vector{Float64}[])
+    if with_center
+        append!(names, ["liquid_center_x_m", "liquid_center_y_m", "liquid_center_z_m"])
+    end
+    return FreeSurfaceRecorder(Int(front_axis), collect(gauges), collect(probes), names, Vector{Float64}[], Float64[])
 end
 
 """
@@ -220,6 +249,13 @@ function record!(recorder::FreeSurfaceRecorder, simulation::FreeSurfaceSimulatio
     if "floating_position_x_m" in recorder.names
         floating = simulation.floating
         append!(row, floating.position, rotation_vector_deg(floating), floating.velocity, floating.force)
+    end
+    if "liquid_center_x_m" in recorder.names
+        # 정지한 몸은 움직이지 않으므로 처음 한 번만 잰다.
+        if isempty(recorder.open_shares)
+            append!(recorder.open_shares, open_cell_shares(simulation))
+        end
+        append!(row, liquid_center(simulation, recorder.open_shares))
     end
     push!(recorder.rows, row)
     return recorder

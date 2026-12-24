@@ -107,7 +107,9 @@ function set_entering_liquid!(volume_flux, u, grid::StaggeredGrid, boundaries::F
             courant = u[cell, axis] * scale
             if inward * courant > 0
                 height = height_above(boundaries, face_center(grid, cell, axis))
-                volume_flux[cell] = courant * entering_liquid_share(condition, height, grid.h, boundaries.time)
+                # 바닥이나 천장의 열린 면은 모두 같은 높이다. 바깥 수면이 그 높이에 닿으면 액체만 들어온다.
+                is_submerged = condition isa OpenBC && axis == boundaries.vertical && height <= condition.liquid_level
+                volume_flux[cell] = courant * (is_submerged ? 1.0 : entering_liquid_share(condition, height, grid.h, boundaries.time))
             end
         end
     end

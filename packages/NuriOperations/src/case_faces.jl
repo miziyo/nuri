@@ -1,7 +1,7 @@
 # 케이스가 가리키는 파일과 면이 정말 있는지 검사한다.
 
-# 읽는 파일의 키: 형상 표의 step과 stl, 온도를 풀 열전도 케이스 (heat_case).
-const INPUT_FILE_KEYS = ("step", "stl", "heat_case")
+# 읽는 파일의 키: 형상 표의 step과 stl, 온도를 풀 열전도 케이스 (heat_case), 흔들리는 수조의 운동 표 (motion_csv).
+const INPUT_FILE_KEYS = ("step", "stl", "heat_case", "motion_csv")
 
 function check_files!(errors, project::Project, spec::KeySpec, table::AbstractDict, path::CasePath)
     for inner in spec.keys
