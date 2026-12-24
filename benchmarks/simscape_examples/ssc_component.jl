@@ -101,8 +101,11 @@ value_text(value::SscText) = wrap(value.text)
 value_text(value::Real) = value < 0 ? "($(Float64(value)))" : string(Float64(value))
 value_text(value) = throw(ArgumentError(".ssc: 식에 넣을 수 없는 값 $(typeof(value))"))
 
+both_true(a, b) = a != 0 && b != 0
+either_true(a, b) = a != 0 || b != 0
+
 const SSC_OPERATORS = Dict{String, Any}("+" => +, "-" => -, "*" => *, "/" => /, "^" => ^, "<" => <, "<=" => <=, ">" => >,
-    ">=" => >=, "==" => ==, "~=" => !=, "&" => (a, b) -> a != 0 && b != 0, "|" => (a, b) -> a != 0 || b != 0)
+    ">=" => >=, "==" => ==, "~=" => !=, "&" => both_true, "&&" => both_true, "|" => either_true, "||" => either_true)
 const SSC_OPERATOR_TEXT = Dict("~=" => "!=", "&" => "&&", "|" => "||")
 
 function combine_values(operator, a, b)
@@ -809,6 +812,8 @@ const ENUM_NAMES = Dict("math_function" => MATH_CHOICES, "interpolation" => ["li
     "extrapolation" => ["linear", "nearest", "error"], "gas_spec" => ["perfect_gas", "semiperfect_gas", "real_gas"], "T_range_G" => ["from_props", "min_max"],
     "pT_region_G" => ["from_props", "min_max", "validity_matrix"], "pT_region_TL" => ["min_max", "validity_matrix"],
     "table_dimensions_TL" => ["two_dimensional", "one_dimensional"],
+    "rho_parameterization_2D" => ["rho_beta_alpha", "rho_table", "rho_reference"], "rho_parameterization_1D" => ["rho_vector", "rho_reference"],
+    "u_parameterization_2D" => ["u_cp", "u", "cp"], "u_parameterization_1D" => ["u", "cp"],
     "trace_gas_model" => ["none", "track_fraction", "track_properties"])
 
 "번호의 뜻을 모르는 열거 값. 견주어 보려고 하면 멈춘다. 그냥 두면 틀린 갈래의 식을 조용히 고른다."

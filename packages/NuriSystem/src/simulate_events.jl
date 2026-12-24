@@ -247,6 +247,10 @@ function event_integrator(system, method, rhs, x, times; clock=identity)
 
     start_s = clock(first(times))
     start_event_modes!(rhs, ranges, x, start_s, start_s + last(times) - first(times))
+    if check_edges
+        # 시작 시각에 표본을 읽는 블록이 이어져 있으면 앞 블록의 새 값을 다시 읽는다.
+        check_event_edges!(rhs, ranges, x, start_s, event_log)
+    end
     problem = event_ode_problem(method, rhs, x, times; clock)
     events = NuriODE.StateEvents(guards!, directions; terminal, affect!, observe!)
     return NuriODE.EventIntegrator(NuriODE.EventProblem(problem, events), method, times[2]), event_log

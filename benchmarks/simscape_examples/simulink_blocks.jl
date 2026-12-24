@@ -201,6 +201,9 @@ function simulink_block!(builder, block, port)
         end
         return build(builder, block, port)
     end
+    if haskey(block.parameters, "#function")
+        return matlab_function!(builder, block, port)
+    end
     value(key) = parameter(builder, block, key)
     build = get(SIMULINK_BLOCKS, block.type, nothing)
     if isnothing(build)
@@ -210,6 +213,29 @@ function simulink_block!(builder, block, port)
         build(builder, block, name, inputs, key -> element(value(key), i))
     end
     return nothing
+end
+
+# MATLAB Function 블록은 아는 것만 손으로 옮긴다.
+# 되돌림이 있는 온도 조절기: 표본 시각마다 방 온도가 min_temp보다 낮으면 켜고 max_temp보다 높으면 끈다. 전원이 0이면 끈다.
+function matlab_function!(builder, block, port)
+    if block.parameters["#function"] != "function heat = thermostat(power, Troom, max_temp, min_temp)"
+        throw(UnsupportedBlock(block.path, "옮기지 않은 MATLAB 함수"))
+    end
+    name = safe_name(builder, block.path)
+    power, room = only(source_signal(builder, block.path, 1)), only(source_signal(builder, block.path, 2))
+    cooling = signal_block!(builder, "$name sample", "discrete_state_space", [room]; D=[[-1.0]],
+        sample_time=parse(Float64, block.parameters["SampleTime"]))
+    limit(key) = -builder.netlist.workspace[key]
+    heating = signal_block!(builder, "$name relay", "relay", [cooling]; on_threshold=limit("min_temp"),
+        off_threshold=limit("max_temp"))
+    builder.outputs[(block.path, port)] = [signal_block!(builder, name, "product", [heating, power]; inputs=2)]
+    return nothing
+end
+
+# 손으로 바꾸는 스위치. 넷리스트에 위치가 없으므로 처음 위치 (첫째 입력)로 둔다.
+function manual_switch_block!(builder, block, name, inputs, value)
+    push!(builder.warnings, "$(block.path): 스위치의 위치를 첫째 입력으로 봄")
+    return signal_block!(builder, name, "gain", inputs[1:1]; k=1.0)
 end
 
 function sum_signs(text)
@@ -240,6 +266,15 @@ end
 
 # 전달 함수 b(s)/a(s)를 제어 가능 표준형 상태 공간으로 옮긴다.
 function transfer_function_block!(builder, block, name, inputs, value)
+    A, B, C, D = transfer_function_matrices(builder, block)
+    if isempty(A)
+        return signal_block!(builder, name, "gain", inputs; k=D)
+    end
+    return signal_block!(builder, name, "state_space", inputs; A=A, B=B, C=C, D=D)
+end
+
+# 전달 함수의 분자와 분모 (높은 차수부터)를 제어 표준형의 상태 공간 행렬로 바꾼다.
+function transfer_function_matrices(builder, block)
     row(key) = (found = parameter(builder, block, key); found isa Matrix ? vec(found) : [found])
     denominator, numerator = row("Denominator"), row("Numerator")
     order = length(denominator) - 1
@@ -247,12 +282,33 @@ function transfer_function_block!(builder, block, name, inputs, value)
     a = denominator[2:end] ./ leading
     b = [zeros(order + 1 - length(numerator)); numerator] ./ leading
     if order == 0
-        return signal_block!(builder, name, "gain", inputs; k=b[1])
+        return Vector{Float64}[], Float64[], Float64[], b[1]
     end
     A = [zeros(order - 1) Matrix(1.0I, order - 1, order - 1); -reverse(a)']
-    C = reverse(b[2:end] .- b[1] .* a)
-    return signal_block!(builder, name, "state_space", inputs; A=[A[i, :] for i in 1:order],
-        B=[zeros(order - 1); 1.0], C=C, D=b[1])
+    return [A[i, :] for i in 1:order], [zeros(order - 1); 1.0], reverse(b[2:end] .- b[1] .* a), b[1]
+end
+
+function sample_time(block, value)
+    found = value("SampleTime")
+    if !isa(found, Real) || found <= 0
+        throw(UnsupportedBlock(block.path, "표본 시각이 $(block.parameters["SampleTime"])인 이산 블록"))
+    end
+    return found
+end
+
+function discrete_transfer_function_block!(builder, block, name, inputs, value)
+    if block.parameters["ExternalReset"] != "None" || any(!iszero, value("InitialStates"))
+        throw(UnsupportedBlock(block.path, "되돌림이나 처음 상태가 있는 이산 전달 함수"))
+    end
+    A, B, C, D = transfer_function_matrices(builder, block)
+    states = isempty(A) ? (;) : (A=A, B=[[b] for b in B], C=[C])
+    return signal_block!(builder, name, "discrete_state_space", inputs; states..., D=[[D]], sample_time=sample_time(block, value))
+end
+
+# 되돌림이 있는 계전기 (Relay).
+function relay_block!(builder, block, name, inputs, value)
+    return signal_block!(builder, name, "relay", inputs; on_threshold=value("OnSwitchValue"), off_threshold=value("OffSwitchValue"),
+        on_value=value("OnOutputValue"), off_value=value("OffOutputValue"))
 end
 
 function step_block!(builder, block, name, inputs, value)
@@ -473,6 +529,13 @@ const SIMULINK_BLOCKS = Dict{String, Any}(
     "Fcn" => comparison_function!,
     "Clock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
     "DigitalClock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
+    "ZeroOrderHold" => (b, block, name, inputs, value) -> signal_block!(b, name, "discrete_state_space", inputs;
+        D=[[1.0]], sample_time=sample_time(block, value)),
+    "UnitDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "discrete_state_space", inputs;
+        A=[[0.0]], B=[[1.0]], C=[[1.0]], D=[[0.0]], x0=[value("InitialCondition")], sample_time=sample_time(block, value)),
+    "DiscreteTransferFcn" => discrete_transfer_function_block!,
+    "Relay" => relay_block!,
+    "ManualSwitch" => manual_switch_block!,
     "TransportDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant_delay", inputs;
         DelayTime=value("DelayTime"), InputHistory=value("InitialOutput")),
 )
@@ -557,6 +620,20 @@ function clamped_rate!(builder, name, rate)
     return signal_block!(builder, "$name clamp", "ps_switch", [rate, product, constant_signal!(builder, 0.0)]; Threshold=0.0)
 end
 
+# S-R 플립플롭: S − R이 0.5를 넘으면 1, −0.5보다 작으면 0, 둘 다 0이면 앞 값을 지킨다. 둘 다 1인 입력은 뜻이 없다.
+function flip_flop_library!(builder, block, port)
+    name = safe_name(builder, block.path)
+    if !any(entry -> entry["name"] == name, builder.blocks)
+        set, reset = only(source_signal(builder, block.path, 1)), only(source_signal(builder, block.path, 2))
+        difference = signal_block!(builder, "$name S-R", "sum", [set, reset]; signs=[1, -1])
+        signal_block!(builder, name, "relay", [difference]; on_threshold=0.5, off_threshold=-0.5,
+            initially_on=parameter(builder, block, "initial_condition") != 0)
+    end
+    builder.outputs[(block.path, port)] = port == 1 ? ["$name:1"] :
+        [signal_block!(builder, "$name inverse", "sum", [constant_signal!(builder, 1.0), "$name:1"]; signs=[1, -1])]
+    return nothing
+end
+
 const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
     "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!,
-    "Signal Editor" => signal_editor!)
+    "Signal Editor" => signal_editor!, "S-R Flip-Flop" => flip_flop_library!)
