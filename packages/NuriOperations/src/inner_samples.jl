@@ -93,5 +93,22 @@ inner_part(samples::InnerSamples, rows) = vec(samples.values[rows, :, :, :])
 function volume_record(samples::InnerSamples, shape)
     box = NuriGeometry.bounding_box(shape)
     axis = argmin(box.hi .- box.lo)
-    return record("lower_m" => samples.lower_m, "spacing_m" => samples.spacing_m, "counts" => samples.counts, "axis" => axis, "place_m" => (box.lo[axis] + box.hi[axis]) / 2)
+    return record(grid_entries(samples)..., "axis" => axis, "place_m" => (box.lo[axis] + box.hi[axis]) / 2)
+end
+
+grid_entries(samples::InnerSamples) = ("lower_m" => samples.lower_m, "spacing_m" => samples.spacing_m, "counts" => samples.counts)
+
+# 부품이 여럿이면 표본의 격자도 부품마다 하나다 (`grids`). 배열에는 격자의 순서대로 값을 잇는다.
+function volume_record(samples::Vector{InnerSamples}, shapes)
+    axis, place_m = widest_cut(NuriGeometry.bounding_box.(shapes))
+    return record("grids" => [record(grid_entries(entry)...) for entry in samples], "axis" => axis, "place_m" => place_m)
+end
+
+# 처음에 자를 자리: 부품의 가운데 가운데서 가장 많은 부품을 지나는 자리. 수가 같으면 조립품의 얇은 방향을 고른다.
+function widest_cut(boxes)
+    thickness_m(axis) = maximum(box -> box.hi[axis], boxes) - minimum(box -> box.lo[axis], boxes)
+    middle(box, axis) = (box.lo[axis] + box.hi[axis]) / 2
+    cut_count((axis, place_m)) = count(box -> box.lo[axis] < place_m < box.hi[axis], boxes)
+    places = [(axis, middle(box, axis)) for axis in sort(1:3; by=thickness_m) for box in boxes]
+    return places[argmax(cut_count.(places))]
 end

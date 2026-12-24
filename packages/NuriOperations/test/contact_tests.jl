@@ -74,6 +74,29 @@ type = "frictionless"
     @test old["verdict"] == "unknown" && any(occursin("다시 풀면", reason) for reason in old["reasons"])
 end
 
+# 억지 끼움한 고리 (반지름 20 ~ 30 ~ 45 mm)의 안쪽 응력. 길이 방향의 응력은 0이다.
+function ring_stress(pressure_pa, radius_m)
+    inner_m, middle_m, outer_m = 0.02, 0.03, 0.045
+    wall_m, share = radius_m < middle_m ? (inner_m, -middle_m^2 / (middle_m^2 - inner_m^2)) : (outer_m, middle_m^2 / (outer_m^2 - middle_m^2))
+    radial_pa, hoop_pa = [share * pressure_pa * (1 + sign * (wall_m / radius_m)^2) for sign in (-1, 1)]
+    return sqrt(radial_pa^2 + hoop_pa^2 - radial_pa * hoop_pa)
+end
+
+@testset "안쪽의 값: 부품이 여럿일 때 자를 자리와 겹친 자리" begin
+    box(lo, hi) = (lo=lo, hi=hi)
+    # 넓은 판 두 장과, 두 판을 지나는 볼트 두 개. y의 가운데가 넷을 모두 지난다.
+    plates = [box((0.0, 0.0, 0.0), (10.0, 4.0, 1.0)), box((0.0, 0.0, 1.0), (10.0, 4.0, 2.0))]
+    bolts = [box((1.0, 1.5, -1.0), (2.0, 2.5, 3.0)), box((8.0, 1.5, -1.0), (9.0, 2.5, 3.0))]
+    @test NuriOperations.widest_cut([plates; bolts]) == (2, 2.0)
+    # 길이 1의 격자 두 개가 x = 1.5 ~ 2에서 겹친다. 더 깊이 들어간 쪽의 번호가 나온다.
+    grid(x) = Dict{String, Any}("lower_m" => [x, 0.0, 0.0], "spacing_m" => 1.0, "counts" => [2, 2, 2])
+    volume = Dict{String, Any}("grids" => [grid(1.0), grid(1.5)])
+    numbers, weights = NuriOperations.inner_cell(volume, [fill(-1.0, 8); fill(-2.0, 8)], (1.75, 0.5, 0.5))
+    @test extrema(numbers) == (9, 16) && sum(weights) ≈ 1
+    @test extrema(NuriOperations.inner_cell(volume, [fill(-1.0, 8); fill(1.0, 8)], (1.75, 0.5, 0.5))[1]) == (1, 8)
+    @test NuriOperations.inner_cell(volume, fill(1.0, 16), (1.75, 0.5, 0.5)) === nothing
+end
+
 @testset "맞닿은 부품 찾기와 접촉 해석의 결과" begin
     mktempdir() do folder
         project = Project(folder)
@@ -120,7 +143,7 @@ end
             entry = only(item for item in field["arrays"] if item["name"] == name)
             return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
         end
-        @test [item["name"] for item in field["fields"]] == ["von_mises", "displacement", "contact_pressure"]
+        @test [item["name"] for item in field["fields"]] == ["von_mises", "displacement", "contact_pressure", "von_mises_inside", "displacement_inside"]
         pressures_pa = numbers("contact_pressure", Float32)
         @test length(pressures_pa) == field["vertex_count"]
         faces = numbers("vertex_face", UInt32)
@@ -134,6 +157,17 @@ end
             else
                 @test all(==(Float32(NuriOperations.NO_VALUE)), shown)
             end
+        end
+        @testset "부품 안쪽의 응력은 라메 식과 같다" begin
+            @test length(field["volume"]["grids"]) == 2
+            @test length(numbers("von_mises_inside", Float32)) == sum(grid -> prod(grid["counts"]), field["volume"]["grids"])
+            at(radius_m, angle) = Dict{String, Any}("point_m" => [radius_m * cosd(angle), radius_m * sind(angle), 0.005])
+            radii_m, angles = (0.023, 0.026, 0.029, 0.031, 0.036, 0.042), (20, 45, 70)
+            probed = call("result_probe"; run_id=run_id, points=Any[at(radius_m, angle) for radius_m in radii_m for angle in angles])["points"]
+            expected_pa = [ring_stress(lame_pa, radius_m) for radius_m in radii_m for angle in angles]
+            found_pa = [only(value["value"] for value in point["values"] if value["name"] == "von_mises_inside") for point in probed]
+            @test found_pa ≈ expected_pa rtol = 0.02
+            @test all(isapprox.(found_pa, expected_pa; rtol=0.04))
         end
     end
 end

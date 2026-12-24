@@ -189,7 +189,7 @@ summary { cursor: pointer; }
 details > * + * { margin-top: calc(var(--space) * .5); }
 .changed { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
 .changed.removed { color: var(--text-weak); text-decoration: line-through; }
-.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space); }
+.facts { display: grid; grid-template-columns: fit-content(65%) 1fr; gap: 2px var(--space); }
 .facts dt { color: var(--text-weak); }
 .facts dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 textarea { width: 100%; min-height: 7em; font-family: ui-monospace, Consolas, monospace; font-size: .9em; }

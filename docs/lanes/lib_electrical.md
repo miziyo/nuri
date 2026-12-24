@@ -4,15 +4,18 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312m PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312n PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 245/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (42개).
-- 마지막 묶음 312m (docs/reports/312m-electrical-ac-cable-three-phase.md): AC Cable (Three-Phase), Simscape 11사례 1.1e-7 이하.
+- Electrical 246/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
+  benchmark 칸이 빈 행 (41개).
+- 마지막 묶음 312n (docs/reports/312n-electrical-overhead-line-frequency-dependent.md): Frequency-Dependent Overhead Line
+  (Three-Phase)을 물리 이론 (내부 임피던스 Bessel 식, 거울 상, Carson 땅 귀로, 전위 계수)으로 만듦. Z(s)를 실수 s에서
+  R₀ + sL∞ + Σ s a_k M_k/(s+a_k) (극 8개, M_k 음의 고유값 자름)로 맞추고 π 사다리 50구간. 기준해 1.4e-7, 이론 모드 1.2e-4
+  (s=1e4에서 0.4 %), Simscape 모드 1.3 %, 도착 시각 1.7 %, 60 Hz 부하 실효값 1 % 안 → STILL_DIFFERENT. PC 측정
+  docs/problems/312n-pc-probe.md. 다음 작업 312o 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등).
+- 앞 묶음 312m (docs/reports/312m-electrical-ac-cable-three-phase.md): AC Cable (Three-Phase), Simscape 11사례 1.1e-7 이하.
   π 한 구간, M_asa = L_s, R_g 모든 성분 (PC 측정 docs/problems/312m-pc-probe.md). g 단자는 물리 모델 (Simscape는 KCL 위반).
-- 다음 작업 312n 후보: Frequency-Dependent Overhead Line (Three-Phase) (도체 배치 + 땅 귀로, dc_cable.jl의 껍질 틀이나
-  Carson 식; PC 측정 먼저), 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등).
 - 앞 묶음 312l (docs/reports/312l-electrical-dc-cable.md): DC Cable을 물리 이론 (껍질 분할 동축 R·L + 층 용량 + π 사다리
   100구간)으로 만듦. Simscape와 주 전파 모드·도착 시각은 2 % 안, 심선 전류는 다름 (Simscape 어드미턴스 비수동적,
   comparison_coverage STILL_DIFFERENT). 같은 틀 (dc_cable.jl의 `EECableSeries`, `ee_cable_shell_matrices`)로

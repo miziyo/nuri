@@ -1,10 +1,23 @@
 # 정적 평형 풀이: 선형 (한 번 풀기)과 큰 변형 (하중 증분 + 뉴턴 반복).
 
 """
+    BoltTightening(axis, position_m, shortening_m)
+
+볼트를 조여서 생긴 어긋남: x · `axis` > `position_m`인 쪽 전체가 축을 따라 −`shortening_m`만큼 옮겨진다 (`bolt.jl`).
+"""
+struct BoltTightening
+    axis::Point3
+    position_m::Float64
+    shortening_m::Float64
+end
+
+"""
     SolidSolution
 
 정적 해. `u`는 절점 변위 (m), `nonlinear`는 큰 변형 해석 여부,
 `load_steps`와 `newton_iterations`는 큰 변형 풀이의 하중 증분 수와 전체 뉴턴 반복 수 (선형이면 1, 1).
+
+볼트면 조인 자리마다 `tightenings`가 있고, `u`는 조인 길이가 들지 않은 탄성 변위다. 응력은 `u`로 재고, 눈에 보이는 변위는 `u`에 `tightening_motion`을 더한 것이다.
 """
 struct SolidSolution
     problem::SolidProblem
@@ -12,6 +25,33 @@ struct SolidSolution
     nonlinear::Bool
     load_steps::Int
     newton_iterations::Int
+    tightenings::Vector{BoltTightening}
+end
+
+SolidSolution(problem, u, nonlinear, load_steps, newton_iterations) = SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, BoltTightening[])
+
+# 볼트를 조이면서 점 x의 재료가 통째로 옮겨진 만큼.
+function tightening_motion(tightenings::Vector{BoltTightening}, x)
+    motion = (0.0, 0.0, 0.0)
+    for tightening in tightenings
+        if dot3(x, tightening.axis) > tightening.position_m
+            motion = motion .- tightening.shortening_m .* tightening.axis
+        end
+    end
+    return motion
+end
+
+# 절점의 눈에 보이는 변위. 자른 면이 지나는 요소 안에서는 어긋남이 요소에 걸쳐 퍼져 보이므로 응력을 재는 데 쓰지 않는다.
+function visible_displacements(solution::SolidSolution)
+    if isempty(solution.tightenings)
+        return solution.u
+    end
+    coordinates = node_coordinates(solution.problem.mesh)
+    u = copy(solution.u)
+    for node in 1:solution.problem.mesh.node_count
+        u[(3 * node - 2):(3 * node)] .+= tightening_motion(solution.tightenings, (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3]))
+    end
+    return u
 end
 
 """
@@ -91,7 +131,7 @@ end
 절점 변위 (node_count × 3, m).
 """
 function nodal_displacements(solution::SolidSolution)
-    return transpose(reshape(solution.u, 3, :)) |> collect
+    return transpose(reshape(visible_displacements(solution), 3, :)) |> collect
 end
 
 """
@@ -99,7 +139,7 @@ end
 
 형상 안에서 |u|가 가장 큰 값과 그 자리 (`largest_physical_displacement`).
 """
-max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u)
+max_displacement(solution::SolidSolution) = largest_physical_displacement(solution.problem, solution.u; tightenings=solution.tightenings)
 
 """
     vector_amplitude(x, y, z)
@@ -110,19 +150,19 @@ vector_amplitude(x::Real, y::Real, z::Real) = sqrt(x^2 + y^2 + z^2)
 vector_amplitude(x::Complex, y::Complex, z::Complex) = sqrt((abs2(x) + abs2(y) + abs2(z) + abs(x^2 + y^2 + z^2)) / 2)
 
 """
-    largest_physical_displacement(problem, u) -> (magnitude_m, point)
+    largest_physical_displacement(problem, u; tightenings=BoltTightening[]) -> (magnitude_m, point)
 
 형상 안의 절점과 적분점에서 |u|가 가장 큰 값과 그 자리. `u`가 복소수면 한 주기에서 가장 큰 |Re(u e^{iθ})|를 본다 (`vector_amplitude`).
-잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다.
+잘린 요소의 형상 밖 절점은 재료가 없는 곳까지 늘린 값이라 세지 않는다. 조인 볼트면 `tightenings`의 어긋남을 더해서 잰다.
 """
-function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
+function largest_physical_displacement(problem::SolidProblem, u::AbstractVector; tightenings::Vector{BoltTightening}=BoltTightening[])
     mesh = problem.mesh
     coordinates = node_coordinates(mesh)
     best = 0.0
     best_point = (coordinates[1, 1], coordinates[1, 2], coordinates[1, 3])
     for node in 1:mesh.node_count
-        magnitude = vector_amplitude(u[3 * node - 2], u[3 * node - 1], u[3 * node])
         point = (coordinates[node, 1], coordinates[node, 2], coordinates[node, 3])
+        magnitude = vector_amplitude(((u[3 * node - 2], u[3 * node - 1], u[3 * node]) .+ tightening_motion(tightenings, point))...)
         # 큰 값만 형상 거리를 계산한다.
         if magnitude > best && signed_distance(mesh.shape, point) <= 1e-9 * mesh.element_size_m
             best, best_point = magnitude, point
@@ -134,10 +174,11 @@ function largest_physical_displacement(problem::SolidProblem, u::AbstractVector)
             if !rule.is_physical[point]
                 continue
             end
-            magnitude = vector_amplitude((transpose(element_displacement) * rule.shape_values[point])...)
+            place = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+            moved = Tuple(transpose(element_displacement) * rule.shape_values[point]) .+ tightening_motion(tightenings, place)
+            magnitude = vector_amplitude(moved...)
             if magnitude > best
-                best = magnitude
-                best_point = reference_to_physical(mesh, mesh.active_elements[position], rule.reference_points[point])
+                best, best_point = magnitude, place
             end
         end
     end
@@ -178,7 +219,7 @@ function displacement_at(solution::SolidSolution, point)
             result[i] += values[a] * solution.u[dofs[3 * (a - 1) + i]]
         end
     end
-    return (result[1], result[2], result[3])
+    return (result[1], result[2], result[3]) .+ tightening_motion(solution.tightenings, x)
 end
 
 """

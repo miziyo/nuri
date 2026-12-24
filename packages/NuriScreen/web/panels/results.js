@@ -25,7 +25,7 @@ const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
 const STRESS = [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
 const FIELDS_OF = { solid3d_static: STRESS, solid3d_harmonic: STRESS,
-  solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+  solid3d_contact: [...STRESS, ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
 const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'], solid3d_harmonic: ['max_displacement', 'peak_point_von_mises'] };
