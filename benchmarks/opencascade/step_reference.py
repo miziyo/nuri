@@ -215,7 +215,7 @@ def quarter_turn(corners, fillet_middle=None):
 
 
 def write_quarter_bolt(directory):
-    """머리 밑에 반지름 0.4 mm의 둥글기가 있는 볼트와 판의 4분의 1 (작업 189)."""
+    """머리 밑에 반지름 0.4 mm의 둥글기가 있는 볼트와 판의 4분의 1 (작업 190)."""
     radius = 0.4
     inset = radius * (1 - math.sqrt(0.5))
     bolt = quarter_turn([(0, -8), (5, -8), (5, 8 - radius), (5 + radius, 8), (8, 8), (8, 14), (0, 14)], (5 + inset, 8 - inset))

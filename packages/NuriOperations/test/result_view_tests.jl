@@ -123,7 +123,7 @@ end
         return Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa)],
                     "checks" => [record("name" => "stress_convergence", "status" => status, "text" => "이유", "change" => 0.1), damping])
     end
-    params = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 330e6))
+    params = Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 330e6, "fatigue_strength" => 330e6))
     good = judge(params, stored(100e6))
     @test good["verdict"] == "ok" && good["safety_factor"] ≈ 3.0
     @test any(occursin("피로", reason) for reason in good["reasons"])
@@ -134,6 +134,81 @@ end
     @test judge(params, stored(250e6; half_pa=500e6))["verdict"] == "fail"
     @test judge(params, stored(100e6; status="warning"))["verdict"] == "unknown"
     @test judge(Dict("case" => Dict("solver" => "solid3d_harmonic")), stored(100e6))["verdict"] == "unknown"
+end
+
+@testset "피로 판정" begin
+    strength(; values...) = NuriOperations.fatigue_strength(Dict{String, Any}(String(key) => value for (key, value) in values))
+    steel(; roughness=2e-4) = strength(tensile_strength=470e6, fatigue_group="steel", surface_roughness=roughness)
+    aluminium = strength(tensile_strength=290e6, fatigue_group="aluminium", surface_roughness=1e-6)
+    at = NuriOperations.strength_at
+
+    @testset "FKM 식의 손계산" begin
+        # 1 µm보다 매끈하면 표면의 영향이 없다: 0.45 · 470 MPa.
+        @test steel(roughness=1e-7).limit_pa ≈ 0.45 * 470e6 rtol = 1e-12
+        # K_R = 1 − 0.22 · 2.30103 · lg(2 · 470 / 400) = 1 − 0.22 · 2.30103 · 0.371068 = 0.812154
+        @test steel().limit_pa ≈ 0.45 * 470e6 * 0.812154 rtol = 1e-5
+        @test strength(tensile_strength=470e6, fatigue_group="steel").limit_pa == steel().limit_pa
+        # 강은 백만 번 뒤로 그대로이고, 알루미늄은 1억 번까지 (1/100)^(1/15) = 0.7356배로 준다.
+        @test at(steel(), 1e9) == at(steel(), 1e6) == at(steel(), Inf)
+        @test at(aluminium, 1e6) ≈ 0.3 * 290e6
+        @test at(aluminium, 1e8) ≈ 0.3 * 290e6 * 0.735642 rtol = 1e-5
+        @test at(aluminium, Inf) == at(aluminium, 1e8)
+        # 기울기 5: 10만 번은 10^(1/5) = 1.584893배. 1만 번보다 적으면 1만 번의 값이다.
+        @test at(steel(), 1e5) / steel().limit_pa ≈ 1.584893 rtol = 1e-6
+        @test at(steel(), 10) == at(steel(), 1e4)
+    end
+    @testset "횟수는 강도의 거꾸로다" begin
+        for strength in (steel(), aluminium), cycles in (2e4, 5e5, 1e6, 3e7)
+            if cycles <= 1e6 || strength.group.has_late_knee
+                @test NuriOperations.cycles_to_failure(strength, at(strength, cycles) * (1 + 1e-12)) ≈ cycles rtol = 1e-6
+            end
+        end
+        @test NuriOperations.cycles_to_failure(steel(), 0.9 * steel().limit_pa) == Inf
+        @test NuriOperations.cycles_to_failure(steel(), 3 * steel().limit_pa) === nothing
+        @test NuriOperations.cycles_to_failure(strength(fatigue_strength=100e6), 101e6) === nothing
+    end
+    @testset "재질" begin
+        table = Dict(entry.name => entry for entry in NuriOperations.MATERIALS)
+        @test all(entry -> entry.tensile_strength_pa > entry.yield_strength_pa, values(table))
+        # 앞에서 만든 케이스에는 이름과 항복 강도만 있다. 항복 강도를 고쳤으면 표의 재질이 아니다.
+        @test strength(name="S355", yield_strength=355e6).limit_pa == steel().limit_pa
+        @test strength(name="S355", yield_strength=400e6) === nothing
+        # 티타늄은 FKM 식에 없다. 시험한 값이 있어야 한다.
+        @test strength(name="Ti-6Al-4V", yield_strength=828e6, tensile_strength=895e6) === nothing
+        @test strength(tensile_strength=895e6, fatigue_strength=400e6).limit_pa == 400e6
+    end
+    @testset "판정" begin
+        stored(stress_pa; half_pa=nothing) = Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa), record("name" => "max_von_mises_frequency", "value" => 100.0)],
+            "checks" => [record("name" => "stress_convergence", "status" => "ok", "text" => "이유", "change" => 0.0),
+                         record("name" => "damping", "status" => "ok", "text" => "감쇠", "half_damping_stress_Pa" => half_pa)])
+        params(; time_s=nothing, changes...) = Dict("case" => Dict("solver" => "solid3d_harmonic"), "criteria" => time_s === nothing ? Dict() : Dict("shaking_time" => time_s),
+            "material" => merge(Dict{String, Any}("yield_strength" => 355e6, "tensile_strength" => 470e6, "fatigue_group" => "steel"),
+                                Dict{String, Any}(String(key) => value for (key, value) in changes)))
+        limit_pa = steel().limit_pa # 171.8 MPa
+        @test judge(params(), stored(limit_pa / 1.51))["verdict"] == "ok"
+        weak = judge(params(), stored(limit_pa / 1.49))
+        # 항복으로는 여유가 3배인데 피로로 약하다.
+        @test weak["verdict"] == "fail" && weak["safety_factor"] > 3 && weak["fatigue"]["safety_factor"] ≈ 1.49
+        # 짧게 흔들면 견딘다: 1만 초 · 100 Hz = 백만 번, 1000초 = 10만 번.
+        long = judge(params(), stored(limit_pa))
+        @test long["fatigue"]["life_s"] ≈ 1e6 / 1.5^5 / 100 && any(occursin("22분", reason) for reason in long["reasons"])
+        @test judge(params(time_s=1000), stored(limit_pa))["verdict"] == "ok"
+        @test judge(params(time_s=10000), stored(limit_pa))["verdict"] == "fail"
+        # 견디는 시간은 다른 기준도 만족할 때만 알린다. 항복이 약하면 짧게 흔들어도 안전하지 않다.
+        yielding = judge(params(yield_strength=235e6), stored(200e6))
+        @test yielding["verdict"] == "fail" && yielding["fatigue"]["life_s"] === nothing && !any(occursin("흔들 수 있는 시간", reason) for reason in yielding["reasons"])
+        # 감쇠비를 가정했으면 절반일 때의 응력으로 시간을 구한다.
+        assumed = judge(params(), stored(limit_pa / 2; half_pa=limit_pa))
+        @test assumed["fatigue"]["life_s"] ≈ long["fatigue"]["life_s"]
+        @test judge(params(time_s=0.99 * assumed["fatigue"]["life_s"]), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "ok"
+        @test judge(params(), stored(limit_pa / 2; half_pa=300e6))["fatigue"]["life_s"] === nothing
+        # 감쇠비가 절반일 때의 응력이 피로로 약하면 만족하지 않는다.
+        @test judge(params(), stored(limit_pa / 2; half_pa=limit_pa))["verdict"] == "unknown"
+        # 피로 강도를 모르면 항복의 여유가 커도 만족이라고 하지 않는다.
+        unknown = judge(Dict("case" => Dict("solver" => "solid3d_harmonic"), "material" => Dict("yield_strength" => 355e6)), stored(10e6))
+        @test unknown["verdict"] == "unknown" && any(occursin("material.fatigue_strength", reason) for reason in unknown["reasons"])
+        @test judge(params(), stored(300e6))["verdict"] == "fail"
+    end
 end
 
 const SHAKEN_PLATE = """

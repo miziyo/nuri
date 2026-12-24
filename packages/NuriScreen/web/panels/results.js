@@ -171,8 +171,17 @@ export function show(body, app) {
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / 최대 응력)`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
+      judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
+  }
+
+  // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다.
+  function drawShakingTime({ shaking_time_s: time }) {
+    const save = (value) => (value === null ? file.edit({ remove: 'criteria.shaking_time' }) : value > 0 ? file.edit({ set: 'criteria.shaking_time', value }) : app.notice('흔드는 시간은 0보다 커야 합니다.', true));
+    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '흔드는 시간 (시간, 비우면 끝없이)'),
+      numberInput('흔드는 시간', time ?? undefined, { scale: 3600, min: 0, placeholder: '끝없이', disabled: !result.is_current }, save));
   }
 
   // 열전도: 가장 높은 온도를 허용 온도와 견준다. 허용 온도를 적지 않으면 판정하지 않는다.
