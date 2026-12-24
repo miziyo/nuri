@@ -3,14 +3,17 @@
 """
     HeatSolution
 
-정상 해석 결과: 연산자, 자유 절점 온도, 전체 절점 온도 (K), 선형 풀이 기록.
+정상 해석 결과: 연산자, 자유 절점 온도, 전체 절점 온도 (K), 선형 풀이 기록, 복사의 점과 공동 (없거나 남기지 않았으면 `nothing`).
 """
 struct HeatSolution{O}
     operator::O
     free_temperature_K::Vector{Float64}
     temperature_K::Vector{Float64}
     linear_stats::LinearSolveStats
+    radiation::Union{Nothing, RadiationTerms}
 end
+
+HeatSolution(operator, free_temperature_K, temperature_K, linear_stats) = HeatSolution(operator, free_temperature_K, temperature_K, linear_stats, nothing)
 
 """
     solve_steady(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY, tolerance=1e-10) -> HeatSolution
@@ -28,7 +31,7 @@ function solve_steady(operator; tolerance::Real=1e-10)
     terms = radiation_terms(operator)
     start = fill(terms === nothing ? 0.0 : radiation_start(operator.problem), length(load))
     free_temperature, stiffness, stats = solve_with_radiation(terms, operator.stiffness, load, start, 0.0; tolerance=tolerance)
-    return HeatSolution(with_stiffness(operator, stiffness), free_temperature, expand_solution(operator.space, free_temperature), stats)
+    return HeatSolution(with_stiffness(operator, stiffness), free_temperature, expand_solution(operator.space, free_temperature), stats, terms)
 end
 
 """

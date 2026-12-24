@@ -131,6 +131,8 @@ end
 - `"heat_flux"`: `flux` (W/m², 몸으로 들어가는 방향이 양).
 - `"convection"`: `h` (W/m²K), `ambient` (K).
 - `"radiation"`: `emissivity` (방사율 ε, 0~1), `ambient` (K). `h`를 함께 적으면 같은 주위 온도의 대류도 준다.
+- `"cavity_radiation"`: `emissivity`, `cavity` (공동의 이름, 기본 `"cavity"`). 이름이 같은 면끼리 복사열을 주고받는다.
+  `ambient` (K)를 적으면 다른 면이 보이지 않는 방향으로 이 온도의 주위와 주고받는다 (열린 공동). 적지 않으면 닫힌 공동이다.
 
 자리는 둘 가운데 하나로 고른다. 둘 다 없으면 모든 경계다.
 - `region`: 기본 도형 표 (`type`, `center`, `size` …).
@@ -155,8 +157,12 @@ function boundary_condition_from_table(entry::AbstractDict; faces=nothing, label
     elseif kind == "radiation"
         return RadiationBC(selector, Float64(required_entry(entry, "emissivity")), timed_temperature(entry, "ambient", label);
                            coefficient_W_m2K=Float64(get(entry, "h", 0.0)))
+    elseif kind == "cavity_radiation"
+        is_open = haskey(entry, "ambient") || haskey(entry, "time_profile")
+        return CavityRadiationBC(selector, Float64(required_entry(entry, "emissivity")), string(get(entry, "cavity", "cavity"));
+                                 ambient_K=is_open ? timed_temperature(entry, "ambient", label) : nothing)
     end
-    throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection, radiation"))
+    throw(ArgumentError("unknown boundary kind $(repr(kind)); available: temperature, heat_flux, convection, radiation, cavity_radiation"))
 end
 
 # 온도 `entry[key]` (K). `time_profile`이 있으면 그 값이 온도다.
@@ -251,8 +257,10 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     return problem, protected, goal
 end
 
-# 들어오는 열만 정하면 온도의 높이가 정해지지 않는다. 온도나 대류, 복사 경계가 하나는 있어야 정상 상태의 답이 하나다.
-fixes_temperature_level(problem::HeatProblem3D) = any(condition -> condition isa Union{TemperatureBC, ConvectionBC, RadiationBC}, problem.boundary_conditions)
+# 들어오는 열만 정하면 온도의 높이가 정해지지 않는다. 온도나 대류, 복사 경계가 하나는 있어야 정상 상태의 답이 하나다. 닫힌 공동의 복사는 정하지 못한다.
+fixes_temperature_level(condition::ThermalBoundaryCondition) = condition isa Union{TemperatureBC, ConvectionBC, RadiationBC}
+fixes_temperature_level(condition::CavityRadiationBC) = condition.ambient_K !== nothing
+fixes_temperature_level(problem::HeatProblem3D) = any(fixes_temperature_level, problem.boundary_conditions)
 
 """
     run_heat3d_case(params; transient=false) -> Heat3DCaseResult
@@ -286,6 +294,9 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
         if goal === nothing
             push!(log, NuriCore.SettingDecision("defeaturing.mode", "off", :auto,
                 "목표 ([goal])가 없어 특징 영향을 잴 수 없음: 특징 $(length(scan.features))개를 찾았지만 지우지 않음"))
+        elseif has_cavity(problem)
+            push!(log, NuriCore.SettingDecision("defeaturing.mode", "off", :auto,
+                "면끼리 주고받는 복사 (cavity_radiation)가 있으면 특징 영향을 잴 수 없어 지우지 않음"))
         else
             tolerance = Float64(get(defeaturing, "tolerance", 0.01))
             mesh = shape -> initial_heat_octree(shape, settings)
@@ -313,11 +324,14 @@ function run_heat3d_case(params::AbstractDict; transient::Bool=false)
     else
         refine = NuriCore.decide_setting!(log, mesh_params, "goal_refinement"; name="mesh.goal_refinement") do
             goal === nothing ? (false, "목표 ([goal])가 없어 처음 격자로 풂") :
+            has_cavity(problem) ? (false, "면끼리 주고받는 복사 (cavity_radiation)가 있으면 목표 기준 세분화를 할 수 없어 처음 격자로 풂") :
                                (true, "목표 '$(goal.name)'가 있어 목표 기준으로 세분화함")
         end
         refine_enabled = refine isa Bool && refine
         if refine_enabled && goal === nothing
             throw(ArgumentError("goal_refinement needs a [goal] table"))
+        elseif refine_enabled && has_cavity(problem)
+            throw(ArgumentError("goal_refinement cannot be used with cavity_radiation; use smaller mesh cells instead"))
         end
         if refine_enabled
             tolerance = Float64(get(mesh_params, "goal_tolerance", 0.01))

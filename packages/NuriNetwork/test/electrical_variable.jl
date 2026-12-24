@@ -355,4 +355,72 @@ end
             @test_throws ArgumentError run_case(load_case(path))
         end
     end
+
+    @testset "완전 결합 상호 인덕터" begin
+        component = MutualInductor(; L1_H=2, L2_H=0.5, initial_current_1_A=3, initial_current_2_A=4, perfect_coupling=true)
+        @test component_states(component) == 1
+        @test component_internals(component) == 2
+        # 자화 전류는 i₁ + √(L₂/L₁) i₂ = 3 + 0.5·4
+        @test initial_states(component) ≈ [5.0]
+        view, point = variable_local_point(component, MersenneTwister(77))
+        check_variable_jacobian(component, view, point, nothing)
+
+        # 계단 전압 V, 1차 저항 R₁, 2차 저항 R₂의 해석해.
+        # 2차 전류가 i₂ = −n v₁/R₂이므로 v₁(1/R₁ + n²/R₂) + i_m = V/R₁, L₁ di_m/dt = v₁이다.
+        path = tempname() * ".toml"
+        write(path, """
+        [case]
+        name = "perfect-coupling"
+        solver = "system"
+
+        [simulation]
+        method = "bdf"
+        relative_tolerance = 1e-9
+        absolute_tolerance = 1e-12
+        t_end = 1.0
+        n_steps = 20
+
+        [[block]]
+        name = "net"
+        type = "physical_network"
+
+        [[block.component]]
+        name = "V"
+        type = "dc_voltage_source"
+        nodes = ["a", "ground"]
+        v0 = 10.0
+
+        [[block.component]]
+        name = "R1"
+        type = "resistor"
+        nodes = ["a", "p"]
+        R = 5.0
+
+        [[block.component]]
+        name = "T"
+        type = "mutual_inductor"
+        nodes = ["p", "ground", "s", "ground"]
+        L1 = 2.0
+        L2 = 0.5
+        i1 = 0.0
+        i2 = 0.0
+        perfectCoupling = true
+
+        [[block.component]]
+        name = "R2"
+        type = "resistor"
+        nodes = ["s", "ground"]
+        R = 1.0
+
+        [[block.component]]
+        name = "sensor"
+        type = "voltage_sensor"
+        nodes = ["s", "ground"]
+        """)
+        result = run_case(load_case(path))
+        conductance_S = 1 / 5 + 0.25 / 1
+        time_constant_s = 2.0 * conductance_S
+        expected_V = @. 0.5 * 2.0 / conductance_S * exp(-result.t / time_constant_s)
+        @test result.outputs["net"][1, :] ≈ expected_V rtol=1e-7
+    end
 end

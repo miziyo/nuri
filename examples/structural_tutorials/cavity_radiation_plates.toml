@@ -1,0 +1,64 @@
+# FreeCAD FEM ccx_cavity_radiation
+# 8 mm 떨어진 강판 두 장 (100 × 20 mm, 두께 1 mm)의 바깥 변이 373 K와 293 K다. 마주 본 두 변이 닫힌 공동에서 복사열을 주고받는다 (방사율 0.02).
+# 원본은 시간 5e6 s까지 푼다. 그때는 정상 상태이므로 정상 해석으로 푼다. 이론 (끝이 없는 두 판): q = σ (T₁⁴ − T₂⁴) / (2/ε − 1) = 6.87 W/m²
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/cavity_radiation_plates.toml
+[case]
+name = "cavity_radiation_plates"
+solver = "heat3d_steady"
+
+[material]
+conductivity = 43.0
+
+[mesh]
+root_cells = 50
+surface_level = 0
+
+[[part]]
+name = "lower"
+
+[[part.geometry.shapes]]
+type = "box"
+center = [0.05, -0.014, 0.0005]
+size = [0.1, 0.02, 0.001]
+
+[[part]]
+name = "upper"
+
+[[part.geometry.shapes]]
+type = "box"
+center = [0.05, 0.014, 0.0005]
+size = [0.1, 0.02, 0.001]
+
+[[boundary]]
+part = "lower"
+kind = "temperature"
+temperature = 293.0
+region = { type = "box", center = [0.0, -0.024, 0.0], size = [3.0, 1e-09, 3.0] }
+
+[[boundary]]
+part = "lower"
+kind = "cavity_radiation"
+emissivity = 0.02
+region = { type = "box", center = [0.0, -0.004, 0.0], size = [3.0, 1e-09, 3.0] }
+
+[[boundary]]
+part = "upper"
+kind = "temperature"
+temperature = 373.0
+region = { type = "box", center = [0.0, 0.024, 0.0], size = [3.0, 1e-09, 3.0] }
+
+[[boundary]]
+part = "upper"
+kind = "cavity_radiation"
+emissivity = 0.02
+region = { type = "box", center = [0.0, 0.004, 0.0], size = [3.0, 1e-09, 3.0] }
+
+[[probe]]
+name = "lower"
+part = "lower"
+point = [0.05, -0.004, 0.0005]
+
+[[probe]]
+name = "upper"
+part = "upper"
+point = [0.05, 0.004, 0.0005]

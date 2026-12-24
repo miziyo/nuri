@@ -30,7 +30,7 @@ from OCP.GC import GC_MakeArcOfCircle
 from OCP.Geom import Geom_BezierCurve, Geom_CylindricalSurface
 from OCP.Geom2d import Geom2d_Line
 from OCP.GeomAPI import GeomAPI_Interpolate, GeomAPI_PointsToBSpline
-from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
+from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Circle, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Dir2d, gp_Elips, gp_Lin, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
@@ -379,7 +379,7 @@ def outline_face(step, frame, along):
         edges += inner_edges
     if not face.IsDone() or not BRepCheck_Analyzer(face.Face()).IsValid():
         raise StepError("bad_profile", "the profile crosses itself or is not a closed outline", where)
-    return widened(step, face.Face(), edges, where) if "widen_mm" in step else (face.Face(), edges)
+    return shaped(step, face.Face(), edges, where)
 
 
 def facing(wire, normal):
@@ -388,8 +388,30 @@ def facing(wire, normal):
     return wire if is_same else TopoDS.Wire_s(wire.Reversed())
 
 
+def moved_wire(wire, normal, edges, distance, is_sharp):
+    """닫힌 선을 바깥으로 distance만큼 띄운 선과, 변마다 (모서리, 원래 이름). 새로 생긴 둥근 모퉁이의 이름은 corner다. 띄울 수 없으면 None이다."""
+    own = explore(wire, TopAbs_EDGE, TopoDS.Edge_s)
+    curve = BRepAdaptor_Curve(own[0])
+    if len(own) == 1 and curve.GetType() == GeomAbs_Circle:
+        # 원을 띄우면 다시 원이다. 반지름 1 mm 이하의 원을 안으로 띄우면 형상 엔진의 함수가 죽으므로 (실측) 직접 만든다.
+        circle = curve.Circle()
+        if circle.Radius() + distance < TOUCHING_MM:
+            return None
+        circle.SetRadius(circle.Radius() + distance)
+        edge = BRepBuilderAPI_MakeEdge(circle).Edge()
+        return BRepBuilderAPI_MakeWire(edge).Wire(), [(edge, next((name for known, name in edges if known.IsSame(own[0])), "corner"))]
+    alone = BRepBuilderAPI_MakeFace(facing(wire, normal), True).Face()
+    maker = BRepOffsetAPI_MakeOffset(alone, GeomAbs_Intersection if is_sharp else GeomAbs_Arc)
+    maker.Perform(distance)
+    found = explore(maker.Shape(), TopAbs_WIRE, TopoDS.Wire_s) if maker.IsDone() else []
+    if len(found) != 1:  # 사라지거나 여러 조각으로 나뉘었다
+        return None
+    known = [(piece, name) for edge, name in edges if any(edge.IsSame(other) for other in own) for piece in maker.Generated(edge)]
+    return found[0], [(edge, next((name for piece, name in known if piece.IsSame(edge)), "corner")) for edge in explore(found[0], TopAbs_EDGE, TopoDS.Edge_s)]
+
+
 def widened(step, face, edges, where):
-    """윤곽을 바깥으로 widen_mm만큼 띄운 면. 음수이면 안으로 줄인다. 구멍은 반대로 바뀐다. 새로 생긴 둥근 모퉁이의 이름은 corner다."""
+    """윤곽을 바깥으로 widen_mm만큼 띄운 면. 음수이면 안으로 줄인다. 구멍은 반대로 바뀐다."""
     failure = StepError("bad_profile", f"the profile cannot be widened by {step['widen_mm']:g} mm", f"{where}.widen", "Use a smaller distance.")
     normal = flat_normal(face)
     outer = BRepTools.OuterWire_s(face)
@@ -397,22 +419,42 @@ def widened(step, face, edges, where):
     # 구멍과 함께 띄우면 엔진이 그릇된 면을 만든다. 그래서 선마다 따로 띄운다.
     for wire in sorted(explore(face, TopAbs_WIRE, TopoDS.Wire_s), key=lambda wire: not wire.IsSame(outer)):
         is_outer = wire.IsSame(outer)
-        alone = BRepBuilderAPI_MakeFace(facing(wire, normal), True).Face()
-        maker = BRepOffsetAPI_MakeOffset(alone, GeomAbs_Intersection if step["widen_sharp"] else GeomAbs_Arc)
-        maker.Perform(step["widen_mm"] if is_outer else -step["widen_mm"])
-        moved_wires = explore(maker.Shape(), TopAbs_WIRE, TopoDS.Wire_s) if maker.IsDone() else []
-        if len(moved_wires) != 1:  # 사라지거나 여러 조각으로 나뉘었다
+        made = moved_wire(wire, normal, edges, step["widen_mm"] if is_outer else -step["widen_mm"], step["sharp_corners"])
+        if made is None:
             raise failure
         if is_outer:
-            builder = BRepBuilderAPI_MakeFace(facing(moved_wires[0], normal), True)
+            builder = BRepBuilderAPI_MakeFace(facing(made[0], normal), True)
         else:
-            builder.Add(facing(moved_wires[0], [-value for value in normal]))
-        own = explore(wire, TopAbs_EDGE, TopoDS.Edge_s)
-        known = [(piece, name) for edge, name in edges if any(edge.IsSame(other) for other in own) for piece in maker.Generated(edge)]
-        names += [(edge, next((name for piece, name in known if piece.IsSame(edge)), "corner")) for edge in explore(moved_wires[0], TopAbs_EDGE, TopoDS.Edge_s)]
+            builder.Add(facing(made[0], [-value for value in normal]))
+        names += made[1]
     if not builder.IsDone() or not BRepCheck_Analyzer(builder.Face()).IsValid():
         raise failure
     return builder.Face(), names
+
+
+def band_of(step, face, edges, where):
+    """바깥 테두리를 따라 도는 폭 band_mm의 띠. 양수이면 테두리의 안쪽, 음수이면 바깥쪽이다. 면의 구멍은 보지 않는다."""
+    failure = StepError("bad_profile", f"no band of {step['band_mm']:g} mm fits along the outline", f"{where}.band", "Use a narrower band.")
+    normal = flat_normal(face)
+    border = BRepTools.OuterWire_s(face)
+    made = moved_wire(border, normal, edges, -step["band_mm"], step["sharp_corners"])
+    if made is None:
+        raise failure
+    other, other_names = made
+    outside, inside = (border, other) if step["band_mm"] > 0 else (other, border)
+    builder = BRepBuilderAPI_MakeFace(facing(outside, normal), True)
+    builder.Add(facing(inside, [-value for value in normal]))
+    if not builder.IsDone() or not BRepCheck_Analyzer(builder.Face()).IsValid():
+        raise failure
+    own = explore(border, TopAbs_EDGE, TopoDS.Edge_s)
+    return builder.Face(), [(edge, name) for edge, name in edges if any(edge.IsSame(kept) for kept in own)] + [(edge, f"band.{name}") for edge, name in other_names]
+
+
+def shaped(step, face, edges, where):
+    """윤곽의 면을 띄우고 (widen_mm), 그 테두리의 띠만 남긴다 (band_mm)."""
+    if "widen_mm" in step:
+        face, edges = widened(step, face, edges, where)
+    return band_of(step, face, edges, where) if "band_mm" in step else (face, edges)
 
 
 def prism(step, frame, begin, length):
@@ -504,7 +546,7 @@ def pushed_faces(step, current, where):
             raise StepError("not_flat", f'"{step["outline"]}" is not flat', f"{where}.outline")
         beside = [(edge, next(name for other in neighbors.FindFromKey(edge) for name in [current.name_of(TopoDS.Face_s(other))]
                               if not TopoDS.Face_s(other).IsSame(face))) for edge in explore(face, TopAbs_EDGE, TopoDS.Edge_s)]
-        base, edges = widened(step, face, beside, where) if "widen_mm" in step else (face, beside)
+        base, edges = shaped(step, face, beside, where)
         reach = past_everything(current.shape) if step["through"] else step["distance_mm"]
         length = reach if step["direction"] == "outward" else -reach
         maker = BRepPrimAPI_MakePrism(base, gp_Vec(*[length * value for value in outward]))
@@ -925,7 +967,7 @@ def inset_corners(step, current, frame, where):
                         "Choose one face, or write the centers in `at`.")
     outline = BRepBuilderAPI_MakeFace(facing(BRepTools.OuterWire_s(faces[0]), flat_normal(faces[0])), True).Face()
     try:
-        smaller, _ = widened({"widen_mm": -step["inset_mm"], "widen_sharp": True}, outline, [], where)
+        smaller, _ = widened({"widen_mm": -step["inset_mm"], "sharp_corners": True}, outline, [], where)
     except StepError as error:
         raise StepError("bad_profile", f"the face has no room for an inset of {step['inset_mm']:g} mm", place, error.hint) from error
     explorer, edges = BRepTools_WireExplorer(BRepTools.OuterWire_s(smaller)), []

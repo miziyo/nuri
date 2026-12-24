@@ -136,6 +136,7 @@
 | 197 | 다른 CAD의 기본 튜토리얼 108개를 만들어 비교하기. 기울인 평면, 길·나선 따라 밀기, 매끈한 곡선, 여러 단면 잇기, 빼기 기울기, 바깥 껍질, 글자, 비틀며 밀기를 더함 (2026-12-24) | NuriCAD, NuriGeometry, NuriOperations, NuriScreen | 부품 모델 92개의 부피 차이가 최대 0.012%, 조립품 2개의 자리 차이가 0.0000 mm. 표는 `docs/cad-tutorials.md` |
 | 197b | 재료가 다른 부품을 이은 3D 열전도 (`[[part]]`, `[[contact]]`), 열전도 케이스의 온도로 푸는 열응력 (`[temperature] heat_case`) (2026-12-24) | NuriHeat3D, NuriSolid3D, NuriGrid3D, NuriOperations | 구리와 인바를 붙인 띠의 처짐 5.698 mm (CalculiX와 0.06% 안), 두꺼운 관의 열응력이 해석해와 0.29% 안 |
 | 197c | 소성 (금속의 영구 변형): 항복 곡선, 하중을 준 뒤 없애기, 하중 단계의 자동 조절 (2026-12-24) | NuriSolid3D, NuriOperations | 구멍 난 판의 끝 변위가 CalculiX와 0.29% 안 (요소 5 mm), 두꺼운 공의 변위가 해석해와 0.07% 안. CalculiX보다 약 4배 느림 |
+| 197d | 면끼리 주고받는 복사열 (`kind = "cavity_radiation"`), 격자선과 겹친 파낸 면의 조건이 빠지던 오류를 고침 (2026-12-24) | NuriHeat3D, NuriGrid3D, NuriOperations | 두 판의 열이 이론과 1e-5 안, 가열로의 온도가 CalculiX와 0.15% 안, 동심 구의 온도가 이론과 0.33 K 안 |
 | 198 | 흔들리는 조립품에서 최대 응력 근처의 요소를 나누기 (2026-12-24) | NuriSolid3D, NuriOperations | `docs/reports/198-assembly-stress-refinement.md`. 붙인 판의 응력이 CalculiX와 0.1~1.1% (앞에서는 4.4~4.7%) |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
@@ -325,8 +326,9 @@
 
 목표 (사용자): 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 푼다. 예제마다의 상태와 만들 순서는 [`structural-tutorials.md`](structural-tutorials.md)에 있다.
 
-- 지금: 49개 맞음, 3개 아직 풀지 않음, 12개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`.
-- 복사열은 `NuriHeat3D/src/radiation.jl`이다. 뉴턴 방법으로 풀고, 쌍대 해는 푼 온도의 기울기를 쓴다. 면끼리 주고받는 복사와, 유체와 이은 고체 (`SurfaceExchange`)의 복사는 아직 없다.
+- 지금: 51개 맞음, 3개 아직 풀지 않음, 10개 기능이 빠짐. 보고서 `reports/196-structural-tutorials.md`, `reports/197-heat-radiation.md`, `reports/197b-heat-stress.md`, `reports/197c-plasticity.md`, `reports/197d-cavity-radiation.md`.
+- 복사열은 `NuriHeat3D/src/radiation.jl`이다. 뉴턴 방법으로 풀고, 쌍대 해는 푼 온도의 기울기를 쓴다. 유체와 이은 고체 (`SurfaceExchange`)의 복사는 아직 없다.
+- 면끼리 주고받는 복사는 `NuriHeat3D/src/cavity_radiation.jl`이다. 표면을 조각 (많아야 2000개)으로 나누고, 조각끼리 보는 비율을 재고, 되비친 열까지 푼다. 접선이 대칭이 아니라서 GMRES를 쓴다. 아직 안 되는 것: 공동과 함께 쓰는 목표 기준 세분화와 작은 특징 지우기, 흐르면서 데워지는 공기, 거울처럼 비추는 면.
 - 새 키: `[body] rotation_speed` (원심력), `components = ["normal"]`, `torque`, `edge`, `point`, `[temperature]`, `[[point]]`, `buckling_mode_count`, `[mesh] fictitious_weight`. 코드: `body_loads.jl`, `edge_quadrature.jl`, `point_values.jl`.
 - 새 예제를 더하는 법:
   1. `benchmarks/calculix/structural_tutorials/run_references.py`에 `@case` 함수를 더하고 돌린다.
@@ -335,7 +337,8 @@
 - 재료가 다른 부품의 열전도는 `NuriHeat3D/src/heat_assembly.jl` (이음의 식)과 `heat_assembly_case.jl` (케이스)이다. 맞닿은 면은 `NuriGrid3D/src/touching_region.jl`이 찾는다. 아직 안 되는 것: 결과의 3D 그림, 관심 값 (`[goal]`), 작은 특징 지우기.
 - 열응력은 `NuriSolid3D/src/heat_case.jl`이다. NuriSolid3D는 NuriHeat3D를 모르고, 등록된 솔버를 `NuriCore.temperature_field`로 부른다. 그래서 스크립트에서 쓸 때는 `using NuriHeat3D`도 해야 한다.
 - 소성은 `NuriSolid3D/src/plasticity.jl` (재료), `plastic_solve.jl` (하중 단계, 평균 응력), `positive_quadrature.jl` (적분점)이다. 적분점마다의 이력은 저장한 변위 (`PlasticHistory`)를 다시 따라가서 얻는다. 아직 안 되는 것: 이동 경화, 접촉의 소성, 소성 변형률의 3D 그림. 속도가 CalculiX의 약 4분의 1이다. 시간의 대부분은 요소의 조립이다.
-- 다음: 면끼리의 복사 (`ccx_cavity_radiation`, CalculiX 5.4) → 크게 움직이는 접촉. 복사는 면마다의 보는 비율 (view factor)이 필요하다. 시작할 곳: `NuriHeat3D/src/radiation.jl`.
+- 다음: 크게 움직이는 접촉 (`constraint_contact_solid_solid`, `constraint_contact_shell_shell`) → 도는 상태의 진동 → 단면에 걸리는 힘. 시작할 곳: `NuriSolid3D/src`의 접촉 파일. 지금의 접촉은 처음 자리의 짝을 그대로 쓴다.
+- 알려진 문제: `[goal]`이 없어도 작은 특징을 찾는다. 상자가 크고 칸이 작으면 찾는 점이 너무 많다는 오류로 멈춘다 (`sample grid would have ...`). `[defeaturing] mode = "off"`를 적으면 된다.
 - 화면 (NuriScreen)에는 새 키 (복사열, 소성 포함)가 아직 없다. 케이스 파일과 조작에서만 쓴다.
 
 주의점:
@@ -510,9 +513,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 226 다음, 2026-12-24)
+#### CAD 만들기 이어서 하기 (작업 227 다음, 2026-12-25)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/reports/222-draw-on-tilted-plane.md`, `docs/reports/223-last-missing-cad-features.md`, `docs/reports/226-solidworks-first-lessons.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/reports/222-draw-on-tilted-plane.md`, `docs/reports/223-last-missing-cad-features.md`, `docs/reports/226-solidworks-first-lessons.md`, `docs/reports/227-band-along-outline.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -522,8 +525,8 @@
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
 3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 볼트 머리 밑의 요소 나누기는 시험했다 (작업 191). 둥글기가 있으면 효과가 있지만 (541 MPa로 수렴), 접촉 전체를 다시 풀면 10분이 넘고, 볼트만 따로 풀면 자동 격자에서 15% 틀린다. 이어서 하려면 접촉 자리의 요소만 먼저 약 1.5 mm로 줄이고, 그 접촉 힘으로 볼트만 나눠 푼다. 둥글기가 없는 모서리는 나누어도 수렴하지 않는다. 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
-5. **남은 빈 기능.** `docs/cad-tutorials.md`의 "빠진 기능"은 모두 끝났다 (작업 199, 220, 222, 223). 튜토리얼과 상관없이 남은 것의 순서: 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기, 식으로 정한 곡선을 `sketch`에도 넣기 (지금은 `lines`만), 안의 조립품의 치수를 쓰는 곳마다 다르게 하기.
-6. **아직 만들지 않은 튜토리얼 5개** (같은 문서). 모두 FreeCAD 위키에 있다. 위키가 자동 접속을 막는다. 이 확인 화면을 넘거나 거울 사이트로 돌아가지 않는다. 사람이 글과 그림을 저장해 주어야 한다. SolidWorks의 둘은 끝났다 (작업 226). 공식 도움말 (help.solidworks.com)은 Claude 앱의 브라우저로 읽을 수 있다. `tutor2`에서 찾은 빈 기능 (면의 테두리와 띄운 선 사이의 띠 파기)은 돌아가는 방법이 있다.
+5. **남은 빈 기능.** `docs/cad-tutorials.md`의 "빠진 기능"은 모두 끝났다 (작업 199, 220, 222, 223, 227). 튜토리얼과 상관없이 남은 것의 순서: 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기, 식으로 정한 곡선을 `sketch`에도 넣기 (지금은 `lines`만), 안의 조립품의 치수를 쓰는 곳마다 다르게 하기.
+6. **아직 만들지 않은 튜토리얼 5개** (같은 문서). 모두 FreeCAD 위키에 있다. 위키가 자동 접속을 막는다. 이 확인 화면을 넘거나 거울 사이트로 돌아가지 않는다. 사람이 글과 그림을 저장해 주어야 한다. SolidWorks의 둘은 끝났다 (작업 226). 공식 도움말 (help.solidworks.com)은 Claude 앱의 브라우저로 읽을 수 있다. `tutor2`에서 찾은 빈 기능 (테두리의 띠)도 끝났다 (작업 227, `extrude`의 `band`).
 
 주의:
 
@@ -555,6 +558,7 @@
 - OpenCASCADE의 기본 부피 함수 (`VolumeProperties`)는 비튼 곡면에서 3.5%, 매끈한 곡선에서 민 면에서 0.5% 틀릴 수 있다. 오차를 정해 주는 같은 이름의 함수도 틀린다. 워커의 `exact_volume`은 `VolumePropertiesGK` (조각마다 적분)를 쓴다. 알리는 부피와 겹친 부피는 이것으로 잰다. 빠른 `volume_of`는 "형상이 바뀌었는가"를 볼 때만 쓴다. 기준값을 만들 때도 `VolumePropertiesGK`를 쓴다.
 - STEP을 다시 읽은 넓이나 부피가 1% 넘게 다르면, 더 촘촘하게 (대각선의 2e-5) 한 번 더 읽는다 (`READING_TOLERANCES`). 큰 판의 작은 둥글기는 처음 촘촘함으로 1%를 넘는다. 그래도 다르면 `step_check` 오류다.
 - 식으로 정한 곡선 (`formula_curve.jl`)은 Julia가 점을 고르고 워커가 매끈한 곡선으로 맞춘다. 식을 아는 것은 Julia뿐이다. 엔진을 바꿔도 점의 목록만 받으면 된다.
+- 윤곽을 띄우는 일은 워커의 `moved_wire` 하나가 한다 (`widen`, `band`, `inset`이 쓴다). 원은 직접 만든다. OpenCASCADE의 `BRepOffsetAPI_MakeOffset`은 반지름 1 mm 이하의 원을 안으로 띄우면 프로그램째 죽는다 (실측).
 - 되풀이한 둥글기는 워커의 `apply_copies`가 복사한 자리마다 다시 만든다. 모서리의 두 면 이름을 복사본의 이름으로 바꾸어 찾는다.
 - 조립품 안의 조립품은 `placed_pieces`가 부품의 목록으로 편다. 안의 조립품을 먼저 풀고, 바깥에서는 한 덩어리로 다룬다. 입체의 이름은 `묶음/부품`이다. 화면에서 부품을 찾을 때는 `partOf` (첫 `/`의 앞)를 쓴다.
 - 가는 스프링의 STEP을 읽는 데 오래 걸린다 (선 지름 2 mm, 세 바퀴에 삼각형 62만 개, 약 37초). 나선 곡면을 너무 잘게 나누는 탓이다.

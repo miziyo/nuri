@@ -174,7 +174,7 @@ end
     simplify_formula(formula, atom_status) -> ImplicitFormula
 
 작은 칸에서 상태가 정해진 원자 (`:inside` → 참, `:outside` → 거짓)를 상수로 바꾸고 논리식을 줄인다.
-`:mixed`와 `:touching` (칸 면에 닿은 평면) 원자는 남긴다. 걸친 원자로만 자르면 계산이 크게 준다.
+`:mixed`와 `:touching`, `:touching_outside` (칸 면에 안쪽이나 바깥쪽에서 닿은 평면) 원자는 남긴다. 걸친 원자로만 자르면 계산이 크게 준다.
 """
 function simplify_formula(formula::FormulaAtom, atom_status)
     status = atom_status[formula.id]

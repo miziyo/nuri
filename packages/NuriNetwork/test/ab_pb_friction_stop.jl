@@ -325,4 +325,25 @@ const AB_PB_I1_COMPONENTS = """
             @test_throws ArgumentError run_case(load_case(case_path))
         end
     end
+
+    @testset "8. 신호로 받는 법선력" begin
+        @test_throws ArgumentError TranslationalFrictionPB(; normal_force_spec="other")
+        pairs = ((TranslationalFrictionPB(; normal_force_spec="variable"), force -> TranslationalFrictionPB(; normal_force_N=force)),
+            (RotationalFrictionAB(; normal_force_spec="variable"), force -> RotationalFrictionAB(; normal_force_N=force)))
+        for (variable, constant) in pairs
+            @test component_inputs(variable) == 1
+            @test component_inputs(constant(3.0)) == 0
+            # 입력 F의 결과는 매개변수로 F를 준 결과와 같다. 음수 입력은 0으로 본다.
+            for (force, parameter) in ((25.0, 25.0), (-4.0, 0.0)), velocity in (-0.3, 1e-4, 2.0)
+                results = map(((variable, [force]), (constant(parameter), Float64[]))) do (component, u)
+                    view = LocalView([1, 2], 3:2, 1:0, eachindex(u), 1:0, 1:0)
+                    residual = zeros(2)
+                    jacobian = zeros(2, 2)
+                    evaluate!(residual, jacobian, component, view, NetworkPoint([0.0, velocity], Float64[], u, 0.0), nothing)
+                    (residual, jacobian)
+                end
+                @test results[1] == results[2]
+            end
+        end
+    end
 end

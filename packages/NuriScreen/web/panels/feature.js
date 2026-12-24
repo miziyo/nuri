@@ -12,7 +12,7 @@ const KEY_TEXTS = {
   step: 'STEP 파일', faces: '면',
   outline: '테두리를 쓸 면', twist: '비트는 각 (도)', twist_at: '비트는 축의 자리', smooth: '매끈하게 잇기', path: '길을 그린 스케치', helix: '감아 올라가는 길', from: '크기가 그대로인 면', through: '축이 지나는 점 (x, y, z)',
   text: '글자', size: '글자의 크기', turn: '글자를 돌리는 각 (도)', font: '글꼴', bold: '굵게', side: '벽을 두는 쪽', corners: '벌어지는 모서리',
-  until: '이 면까지', widen: '바깥으로 띄우는 거리 (음수는 안으로)', widen_corners: '띄운 모퉁이', keep: '남길 쪽',
+  until: '이 면까지', widen: '바깥으로 띄우는 거리 (음수는 안으로)', band: '테두리를 따라 도는 띠의 폭 (음수는 바깥쪽)', widen_corners: '띄운 모퉁이', keep: '남길 쪽',
 };
 const CHOICE_TEXTS = {
   add: '살 더하기', cut: '파내기', positive: '+ 방향', negative: '− 방향', both: '양쪽', outward: '바깥으로', inward: '안으로',
