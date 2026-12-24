@@ -35,8 +35,9 @@ const POLL_MS = 1000;
 const plainOf = (name) => name.replace(/_inside$/, '');
 const weak = (text) => make('p', { className: 'weak' }, text);
 
-function nameText(name) {
-  if (name.startsWith('excluded_von_mises')) return '판정에서 뺀 자리의 응력';
+function nameText(name, note = '') {
+  // 설명의 첫 문장이 어느 자리인지 알린다.
+  if (name.startsWith('excluded_von_mises')) return `판정에서 뺀 자리의 응력${note ? ` (${note.split('. ')[0]})` : ''}`;
   if (name in QUANTITY_TEXTS) return QUANTITY_TEXTS[name];
   const [, part, value] = name.match(PART_NAME) ?? [];
   if (part) return `${part}: ${PART_TEXTS[value]}`;
@@ -327,7 +328,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name, entry.note), valueText(entry)]))), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);

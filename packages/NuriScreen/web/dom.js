@@ -17,6 +17,8 @@ export const facts = (pairs) => make('dl', { className: 'facts' }, ...pairs.flat
 // 숫자를 읽기 좋은 자리까지 쓴다.
 export const short = (value, digits = 4) => Number(value.toPrecision(digits)).toLocaleString('ko-KR', { maximumFractionDigits: 6 });
 
+export const exact = (value) => Number(value.toPrecision(12)); // 단위를 바꿀 때 생기는 끝자리를 지운다.
+
 // 내용을 다시 만들되, 글을 적던 칸 (aria-label이 같은 칸)과 적던 글은 지킨다.
 export function refill(container, ...children) {
   const active = container.contains(document.activeElement) ? document.activeElement : null;

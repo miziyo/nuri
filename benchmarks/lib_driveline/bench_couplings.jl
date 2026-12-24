@@ -16,9 +16,14 @@ const REFERENCE_LIMIT = 3e-7
 # Simscape 한계: 유연성 매개변수를 같게 둔 모델에서 두 풀이기 오차만 남는다.
 const SIMSCAPE_LIMIT = 1e-5
 
+# C7은 Simscape Transmission의 기어 각 안정화 강성 kp를 1e9로 키운 기록과 비교한다 (Nuri는 이상 구속).
+# 기본값 (kp 3e5, kv 3e4) 기록 simscape_lib_driveline_couplings_C7.csv와는 3.2e-5 다르다 (docs/reports/219b).
+const SIMSCAPE_RECORD_NAMES = Dict("C7" => "C7_stiff")
+
 # simscape_lib_driveline_couplings.m이 PC에서 쓴 기록 (열: t, 출력들). 없으면 nothing.
 function simscape_outputs(name, times_s)
-    path = joinpath(@__DIR__, "..", "data", "simscape_lib_driveline_couplings_$(name).csv")
+    record_name = get(SIMSCAPE_RECORD_NAMES, name, name)
+    path = joinpath(@__DIR__, "..", "data", "simscape_lib_driveline_couplings_$(record_name).csv")
     if !isfile(path)
         return nothing
     end
