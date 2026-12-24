@@ -3,6 +3,8 @@
 import { make, short } from './dom.js';
 import { commonNormal, facesOf, flowText, LITER_PER_MINUTE, portsOf } from './conditions.js';
 import { conditionCards, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
+import { changingValue } from './changing_value.js';
+import { profileRange } from './time_profile.js';
 
 const KINDS = { inflow: '들어오는 곳', pressure: '나가는 곳 (압력을 정함)' };
 const NAMES = { inflow: '들어오는 곳', pressure: '나가는 곳' };
@@ -22,20 +24,21 @@ export const flow = {
   sections,
 };
 
+const largestOf = (entry, value) => (entry.time_profile ? Math.max(...profileRange(entry.time_profile, value).map(Math.abs)) : value);
 const areaOf = (app, entry) => facesOf(app, entry).reduce((sum, place) => sum + app.face(place).area_m2, 0);
 
 function missing(app) {
   const ports = portsOf(app), inlets = ports.filter((entry) => entry.type === 'inflow'), others = ports.filter((entry) => entry.type !== 'inflow');
-  const pressures = new Set(others.map((entry) => entry.pressure ?? 0));
+  const pressures = new Set(others.flatMap((entry) => (entry.time_profile ? profileRange(entry.time_profile, entry.pressure ?? 0) : [entry.pressure ?? 0])));
   if (!ports.length) return app.case.data.wall?.length ? [] : ['유체가 들어오는 면과 나가는 면을 정하십시오.'];
   if (!others.length) return ['유체가 나가는 면을 정하십시오.'];
   return inlets.length || pressures.size > 1 || app.case.data.wall?.length ? [] : ['유체가 들어오는 면을 정하거나, 나가는 면 두 곳의 압력을 다르게 하십시오.'];
 }
 
-// 지름은 면의 넓이와 같은 원의 지름으로 어림한다. 정확한 값은 풀이가 구한다.
+// 지름은 면의 넓이와 같은 원의 지름으로 어림한다. 정확한 값은 풀이가 구한다. 시간에 따라 변하면 가장 빠른 때의 값이다.
 function reynoldsOf(app, entry) {
   const area = areaOf(app, entry), viscosity = app.case.data.fluid?.viscosity;
-  const speed = entry.velocity ?? entry.flow_rate / area;
+  const speed = largestOf(entry, entry.velocity ?? entry.flow_rate / area);
   return entry.type === 'inflow' && area > 0 && viscosity > 0 ? speed * Math.sqrt(4 * area / Math.PI) / viscosity : 0;
 }
 
@@ -43,7 +46,7 @@ function cautions(app) {
   const found = [], seen = new Set(), repeated = new Set();
   const largest = Math.max(0, ...portsOf(app).map((entry) => reynoldsOf(app, entry)).filter(Number.isFinite));
   if (largest > TURBULENT_REYNOLDS) {
-    found.push(`난류일 수 있습니다 (레이놀즈 수 약 ${short(largest, 2)}, ${TURBULENT_REYNOLDS}보다 큼). 이 풀이에는 난류 모형이 없어서 결과를 믿기 어렵습니다. 유량이 맞는지 확인하십시오.`);
+    found.push(`난류일 수 있습니다 (레이놀즈 수 약 ${short(largest, 2)}, ${TURBULENT_REYNOLDS}보다 큼). 난류 모형을 쓰는지는 자동 설정의 turbulence.model에서 보십시오. 유량이 맞는지 확인하십시오.`);
   }
   for (const place of portsOf(app).flatMap((entry) => facesOf(app, entry))) (seen.has(place.number) ? repeated : seen).add(place.number);
   if (repeated.size) found.push(`면 ${[...repeated].join(', ')}이 두 곳에 들어 있습니다. 한 곳만 남기십시오.`);
@@ -56,11 +59,17 @@ function sections(app, redraw) {
   function drawEntry(entry, index) {
     const label = entry.name ?? `포트 ${index + 1}`, area = areaOf(app, entry);
     const edit = (key) => (value) => value !== null && editEntry('port', entry, index, () => [{ set: `port[${index + 1}].${key}`, value }]);
-    const reynolds = reynoldsOf(app, entry);
-    const rows = entry.type !== 'inflow' ? [numberRow('압력 (Pa)', numberInput(`${label}의 압력`, entry.pressure ?? 0, {}, edit('pressure')))]
-      : [entry.velocity === undefined ? numberRow('유량 (L/min)', numberInput(`${label}의 유량`, entry.flow_rate, { scale: LITER_PER_MINUTE, min: 0 }, edit('flow_rate')))
-        : numberRow('평균 속도 (m/s)', numberInput(`${label}의 속도`, entry.velocity, { min: 0 }, edit('velocity'))),
-      area ? weak(`${entry.velocity === undefined ? `평균 속도 ${short(entry.flow_rate / area, 3)} m/s` : `유량 ${short(entry.velocity * area / LITER_PER_MINUTE, 3)} L/min`}${reynolds ? `, 레이놀즈 수 약 ${short(reynolds, 2)}` : ''}`) : null];
+    const reynolds = reynoldsOf(app, entry), isChanging = Boolean(entry.time_profile), isRate = entry.velocity === undefined;
+    const [key, name, shown] = entry.type !== 'inflow' ? ['pressure', '압력', { unit: 'Pa' }] : isRate ? ['flow_rate', '유량', { unit: 'L/min', scale: LITER_PER_MINUTE }] : ['velocity', '속도', { unit: 'm/s' }];
+    const { time } = app.case.data, end = typeof time?.end_time === 'number' ? time.end_time : undefined;
+    const others = portsOf(app).map((port) => port.time_profile?.times?.at(-1) ?? 0); // 다른 포트의 표와 같은 길이로 시작한다.
+    const changing = changingValue({ app, entry: { pressure: 0, ...entry }, place: `port[${index + 1}]`, key, label: `${label}의 ${name}`, shown, isScaled: true, isPositive: entry.type === 'inflow', canStart: time?.mode !== 'steady', canJump: false,
+      end, firstEnd: end ?? (Math.max(...others) || 1), edit: (editsFrom) => editEntry('port', entry, index, editsFrom) });
+    const other = isRate ? `평균 속도 ${short(entry.flow_rate / area, 3)} m/s` : `유량 ${short(entry.velocity * area / LITER_PER_MINUTE, 3)} L/min`;
+    const facts = [isChanging ? null : other, reynolds ? `레이놀즈 수 약 ${short(reynolds, 2)}${isChanging ? ' (가장 빠를 때)' : ''}` : null].filter(Boolean).join(', ');
+    const title = { pressure: '압력 (Pa)', flow_rate: '유량 (L/min)', velocity: '평균 속도 (m/s)' }[key], least = key === 'pressure' ? {} : { min: 0 };
+    const rows = [isChanging ? null : numberRow(title, numberInput(`${label}의 ${name}`, entry[key] ?? 0, { scale: shown.scale, ...least }, edit(key))),
+      entry.type === 'inflow' && area && facts ? weak(facts) : null, ...changing];
     return card({ kind: 'port', entry, index, name: '포트', look: entry.type }, make('span', {}, `${label}: ${flowText(entry)}`), ...rows);
   }
 
@@ -104,6 +113,6 @@ function sections(app, redraw) {
   return () => {
     const cards = portsOf(app).map(drawEntry);
     return [group('들어오고 나가는 곳', ...cards, app.selected.length ? drawNew() : weak(cards.length ? '더하려면 3D에서 면을 고르십시오.' : '유체가 들어오는 끝 면을 3D에서 고르십시오.'),
-      weak('형상은 유체가 채우는 공간이어야 합니다. 관의 쇠 형상이면 그 파일을 열고 "속 공간 뽑기"를 먼저 누르십시오. 정하지 않은 면은 멈춘 벽입니다.'))];
+      weak('형상은 유체가 채우는 공간이어야 합니다. 관의 쇠 형상이면 그 파일을 열고 "속 공간 뽑기"를 먼저 누르십시오. 정하지 않은 면은 멈춘 벽입니다.'), ...(cards.length ? [weak('유량이나 압력을 시간에 따라 바꾸면 흐름의 변화를 풉니다. 푸는 시간은 자동 설정에서 바꿉니다.')] : []))];
   };
 }

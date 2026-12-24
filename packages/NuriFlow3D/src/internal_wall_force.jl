@@ -292,17 +292,25 @@ function wall_force(simulation::AbstractInternalFlow, sampler::WallForceSampler)
     pressure_force = (0.0, 0.0, 0.0)
     friction_force = (0.0, 0.0, 0.0)
     moment = (0.0, 0.0, 0.0)
-    viscosity = simulation.density * simulation.nu
     for patch in sampler.patches
         normal = scale3(patch.area_vector, 1 / norm3(patch.area_vector))
         pressure = simulation.density * sum(weight * simulation.pressure[cell] for (cell, weight) in patch.pressure_weights; init=0.0)
-        slope = ntuple(d -> sum(weight * read_velocity(simulation, cell, d) for (cell, weight) in patch.slope_weights[d]; init=0.0) - patch.wall_slope[d], 3)
-        tangential = sub3(slope, scale3(normal, dot3(slope, normal)))
         push_force = scale3(patch.area_vector, pressure)
-        drag_force = scale3(tangential, viscosity * patch.area_m2)
+        drag_force = scale3(wall_stress(simulation, patch, normal), simulation.density * patch.area_m2)
         pressure_force = add3(pressure_force, push_force)
         friction_force = add3(friction_force, drag_force)
         moment = add3(moment, cross3(sub3(patch.center, sampler.center), add3(push_force, drag_force)))
     end
     return (pressure=pressure_force, friction=friction_force, moment=moment)
+end
+
+# 유체가 벽을 끄는 응력을 밀도로 나눈 값 (m²/s²)
+wall_stress(simulation::AbstractInternalFlow, patch::WallPatch, normal) = laminar_wall_stress(simulation, patch, normal)
+function wall_stress(simulation::InternalFlowSimulation, patch::WallPatch, normal)
+    return simulation.turbulence === nothing ? laminar_wall_stress(simulation, patch, normal) : turbulent_wall_stress(simulation, patch.center, normal)
+end
+
+function laminar_wall_stress(simulation::AbstractInternalFlow, patch::WallPatch, normal)
+    slope = ntuple(d -> sum(weight * read_velocity(simulation, cell, d) for (cell, weight) in patch.slope_weights[d]; init=0.0) - patch.wall_slope[d], 3)
+    return scale3(sub3(slope, scale3(normal, dot3(slope, normal))), simulation.nu)
 end

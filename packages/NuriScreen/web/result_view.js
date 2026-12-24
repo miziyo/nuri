@@ -8,12 +8,13 @@ import { readArrays } from './view3d.js';
 import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 
 // 이름: [제목, 화면의 단위, 단위의 크기, 화면의 0에 해당하는 값]
-const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN],
-  von_mises_inside: ['단면의 응력 (von Mises)', 'MPa', 1e6, 0], displacement_inside: ['단면의 변위', 'mm', 1e-3, 0], temperature_inside: ['단면의 온도', '°C', 1, KELVIN],
+const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises: ['일정한 하중과 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN],
+  von_mises_inside: ['단면의 응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises_inside: ['단면의 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement_inside: ['단면의 변위', 'mm', 1e-3, 0], temperature_inside: ['단면의 온도', '°C', 1, KELVIN],
   speed: ['단면의 속도', 'm/s', 1, 0], pressure: ['단면의 압력', 'Pa', 1, 0], wall_pressure: ['벽의 압력', 'Pa', 1, 0] };
-const SECTION_FIELDS = ['speed', 'pressure', 'von_mises_inside', 'displacement_inside', 'temperature_inside']; // 3D 표본을 잘라서 그리는 값
+const SECTION_FIELDS = ['speed', 'pressure', 'von_mises_inside', 'combined_von_mises_inside', 'displacement_inside', 'temperature_inside']; // 3D 표본을 잘라서 그리는 값
 const MODE = ['움직임 (가장 큰 곳이 1)', '', 1, 0]; // mode_1, mode_2, …: 진동 모양. 크기에는 뜻이 없다.
 const plainName = (name) => name.replace(/_inside$/, ''); // 단면과 표면이 함께 쓰는 값의 이름
+const largestOf = (name) => (plainName(name) === 'combined_von_mises' ? 'combined_max_von_mises' : `max_${plainName(name)}`); // 가장 큰 값의 이름
 const isTemperature = (name) => plainName(name) === 'temperature';
 const isMode = (name) => name?.startsWith('mode_');
 const SWING_MS = 1600; // 화면에서 한 번 흔들리는 시간. 실제 진동은 눈으로 볼 수 없게 빠르다.
@@ -34,7 +35,7 @@ export class ResultView {
   get travel() {
     const { arrays } = this.loaded ?? {};
     if (this.isSection || !arrays) return null;
-    return isMode(this.name) ? arrays[this.name] : (this.name === 'von_mises' && arrays.von_mises_motion) || arrays.displacement; // 응력이 가장 큰 진동수가 변위와 다르면 움직임도 다르다.
+    return isMode(this.name) ? arrays[this.name] : arrays[`${this.name}_motion`] ?? arrays.displacement; // 응력이 가장 큰 진동수가 변위와 다르면 움직임도 다르다.
   }
 
   // 흔들리는 하중의 응답이면 지금 그린 값의 진동수 (Hz).
@@ -81,7 +82,7 @@ export class ResultView {
       await this.points.renew(result.run_id);
       if (turn !== this.turn || path !== this.app.target) return false;
     }
-    if (!this.loaded.fields.some((entry) => entry.name === name)) throw new Error('이 실행의 결과에는 단면이 없습니다. 다시 풀면 나옵니다.');
+    if (!this.loaded.fields.some((entry) => entry.name === name)) throw new Error('이 실행의 결과에는 이 값이 없습니다. 다시 풀면 나옵니다.');
     // 다른 모양으로 바꿔도 멈춘 것은 멈춘 대로 둔다. 처음에는 움직인다 (움직임을 줄이라고 정한 기기는 빼고).
     const moves = this.isShown && this.isMoving ? this.isSwinging : !matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.shown = result;
@@ -197,12 +198,12 @@ export class ResultView {
     const { name } = this;
     const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || this.isOnSection(point));
     return this.points.list.map((entry, at) => ({ entry, at })).filter(({ entry }) => isSeen(entry)).map(({ entry, at }) => ({ point: entry.point, isPin: true,
-      move: entry.isInside ? undefined : name === 'von_mises' && this.loaded.arrays.von_mises_motion ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
+      move: entry.isInside ? undefined : `${name}_motion` in this.loaded.arrays ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
   }
 
   spotText({ name, value }, unit, shownValue) {
     if (name.startsWith('excluded_')) return '판정에서 뺀 자리';
-    return `${name.startsWith('max_') ? '최대' : '최소'} ${short(shownValue(value))} ${unit}`;
+    return `${name.startsWith('min_') ? '최소' : '최대'} ${short(shownValue(value))} ${unit}`;
   }
 
   // 지금 시각에 그린 값의 가장 높은 자리와 낮은 자리. values는 lowest를 뺀 값이고, 음수면 값이 없다.
@@ -214,7 +215,7 @@ export class ResultView {
       if (low < 0 || values[at] < values[low]) low = at;
     }
     const { origin_m: origin } = this.loaded, spot = (name, at) => ({ name, value: values[at] + lowest, location_m: origin.map((value, axis) => value + positions[3 * at + axis]) });
-    return high < 0 || values[high] - values[low] < 1e-3 ? [] : [spot('max_temperature', high), spot('min_temperature', low)];
+    return high < 0 || values[high] - values[low] < (isTemperature(this.name) ? 1e-3 : 0) ? [] : [spot('max_value', high), spot('min_value', low)];
   }
 
   // 그릴 표면이나 단면: { arrays, values }.
@@ -239,7 +240,7 @@ export class ResultView {
     const hasOver = values.some((value) => value > limit * 1.01);
     const shownValue = (value) => (value - zero) / scale;
     const digits = this.digitsOf(name, 3); // 온도 차이가 작아도 눈금이 서로 다르게 보인다.
-    const spots = this.times ? this.spotsNow(arrays, values, lowest) : shown.quantities.filter((entry) => entry.location_m && (entry.name === `max_${plainName(name)}` || entry.name === `min_${plainName(name)}` || (plainName(name) === 'von_mises' && entry.name.startsWith('excluded_von_mises')))
+    const spots = this.times ? this.spotsNow(arrays, values, lowest).filter((entry) => !isFluid || (name === 'speed' && entry.name.startsWith('max_'))) : shown.quantities.filter((entry) => entry.location_m && (entry.name === largestOf(name) || entry.name === `min_${plainName(name)}` || (plainName(name).endsWith('von_mises') && entry.name.startsWith('excluded_von_mises')))
       && (!this.isSection || this.isOnSection(entry.location_m)));
     this.labels = spots.map((entry) => ({ point: entry.location_m, move: this.moveAt(entry.location_m), text: this.spotText(entry, unit, shownValue) })).concat(this.pointLabels());
     this.legend.replaceChildren(make('strong', {}, title), ...(this.times ? [make('span', { className: 'weak' }, timeText(this.times[this.moment]))] : []), ...(this.frequency === null ? [] : [make('span', { className: 'weak' }, `${short(this.frequency, 4)} Hz로 흔들 때`)]), make('span', { className: 'ramp' }),

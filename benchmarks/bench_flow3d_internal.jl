@@ -63,6 +63,37 @@ function pipe_tee(catalog, cells)
             share=-flow_rates[3] / flow_rates[1], balance=abs(sum(flow_rates)) / flow_rates[1])
 end
 
+# I10: 갈라진 관에서 들어오는 속도가 시간에 따라 변하는 흐름. 가장 빠를 때 Re 200이고, 시각 0의 정상 흐름에서 시작한다.
+# 기준: OpenFOAM icoFoam 1912 (openfoam/tee.sh로 정상 흐름, 이어서 openfoam/tee_ramp.sh). 칸 크기 0.33 mm (칸 185216개), 시간 간격 5 ms.
+const RAMP_TIMES = [0.0, 0.5, 1.5, 2.0, 3.0]
+const RAMP_FACTORS = [1.0, 2.0, 2.0, 0.5, 0.5]
+# 시각 (s), 들어오는 곳과 곧은 끝의 압력 차 (Pa), 가지로 나가는 몫. 1.75 s부터는 흐름을 늦추므로 압력 차가 음수다.
+# tee_ramp.sh의 압력은 포트 옆 칸 중심의 값이다. 칸 중심 사이는 59.67 mm이므로 60/59.67을 곱했다.
+const RAMP_OPENFOAM = [(0.0, 0.1096, 0.2614), (0.25, 1.1173, 0.3488), (0.5, 1.1398, 0.3833), (0.75, 0.1760, 0.3637), (1.0, 0.1606, 0.3403),
+    (1.25, 0.1625, 0.314), (1.5, 0.1697, 0.2867), (1.75, -1.3103, 0.1106), (2.0, -1.4268, -0.4962), (2.25, 0.0314, -0.4793),
+    (2.5, 0.0568, -0.4197), (2.75, 0.0677, -0.3535), (3.0, 0.0726, -0.2874)]
+
+function ramped_tee(cells)
+    table(pairs...) = Dict{String, Any}(pairs...)
+    signal = table("type" => "table", "times" => RAMP_TIMES, "factors" => RAMP_FACTORS)
+    inflow = table("name" => "in", "faces" => [2], "type" => "inflow", "velocity" => 100 * VISCOSITY / DIAMETER, "time_profile" => signal)
+    result = run_flow3d(table("fluid" => table("viscosity" => VISCOSITY, "density" => DENSITY),
+        "geometry" => table("step" => joinpath(@__DIR__, "..", "examples", "step", "pipe_tee.step")), "grid" => table("cell_size" => DIAMETER / cells),
+        "port" => Any[inflow, table("name" => "main", "faces" => [3], "type" => "pressure"), table("name" => "branch", "faces" => [5], "type" => "pressure")]))
+    history = port_histories(result.history, 3)
+    times = result.history.times
+    # 표의 시각에는 꼭 단계가 끝난다. 압력은 그 시각에 꺾이므로, 앞쪽 단계 두 개 사이를 직선으로 읽는다.
+    function at_moment(values, time)
+        row = clamp(searchsortedfirst(times, time - 1e-9), 2, length(times))
+        return values[row-1] + (values[row] - values[row-1]) * (time - times[row-1]) / (times[row] - times[row-1])
+    end
+    drops = [at_moment(history.pressures[:, 1] .- history.pressures[:, 2], time) for (time, _, _) in RAMP_OPENFOAM]
+    shares = [at_moment(-history.flow_rates[:, 3] ./ history.flow_rates[:, 1], time) for (time, _, _) in RAMP_OPENFOAM]
+    # 압력 차는 0을 지나므로, 오차를 가장 큰 압력 차로 나눈다.
+    drop_errors = (drops .- getindex.(RAMP_OPENFOAM, 2)) ./ maximum(abs, getindex.(RAMP_OPENFOAM, 2))
+    return (; drops, shares, drop_errors, share_errors=shares .- last.(RAMP_OPENFOAM))
+end
+
 # 포트로 드나드는 운동량과 포트의 압력에서 구한 벽의 힘: F = −Σ (p A + ρ ∫u_n² dA) n (n은 유체 바깥 법선)
 function momentum_balance(simulation)
     force = zeros(3)
@@ -303,6 +334,22 @@ end
     @test result.steady
     @test abs(drop_error) < 0.01
     @test result.cells < TANK_JET_UNIFORM_CELLS / 3
+
+    results = map((7, 11, 16)) do cells
+        result = ramped_tee(cells)
+        drop_error, share_error = maximum(abs, result.drop_errors), maximum(abs, result.share_errors)
+        @printf("INTERNAL_FLOW I10 ramped tee D/h=%d drop_error=%.4f (of largest) share_error=%.4f\n", cells, drop_error, share_error)
+        for ((time, drop, share), found_drop, found_share) in zip(RAMP_OPENFOAM, result.drops, result.shares)
+            @printf("INTERNAL_FLOW I10   t=%.2f s drop=%.4f Pa (OpenFOAM %.4f) branch_share=%.4f (%.4f)\n", time, found_drop, drop, found_share, share)
+        end
+        @test drop_error < 0.03
+        @test share_error < (cells == 7 ? 0.05 : 0.03)
+        result.drops
+    end
+    # 칸을 줄일 때 압력 차가 바뀌는 크기. OpenFOAM과의 차이보다 작으므로, 남은 차이는 Nuri의 칸 크기 때문이 아니다.
+    changes = [maximum(abs, results[number+1] .- results[number]) / maximum(abs, results[end]) for number in 1:2]
+    @printf("INTERNAL_FLOW I10 change of drop between grids 7-11: %.4f, 11-16: %.4f (of largest)\n", changes...)
+    @test maximum(changes) < 0.01
 end
 
 end

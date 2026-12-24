@@ -35,9 +35,7 @@ using .ElectricalGateMultiplexerFixtures
             load_error = maximum(abs, outputs[2, :] .- reference[1, :]) / maximum(abs, reference[1, :])
             @printf("ELECTRICAL_GATE_MULTIPLEXER V1_%s load_current=%.3e\n", gate_control, load_error)
             @test load_error <= 1e-9
-            if gate_control === :ps
-                @test bridge_relative_error("V1", outputs[1:2, :], reference) <= 1e-9
-            end
+            @test bridge_relative_error("V1", outputs[1:2, :], reference) <= 1e-9
         end
     end
 end

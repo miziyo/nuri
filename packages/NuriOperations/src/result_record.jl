@@ -187,6 +187,10 @@ function result_quantities(result::NuriSolid3D.HarmonicCaseResult)
     if result.response.loaded_state !== nothing
         push!(found, displacement_quantity("steady_max_displacement", result.response.loaded_state),
               stress_quantity("steady_max_von_mises", result.response.loaded_state))
+        if result.stress_check !== nothing
+            highest = result.stress_check.combined.highest
+            push!(found, quantity("combined_max_von_mises", highest.stress.total_pa, "Pa"; location=highest.point, note="일정한 하중과 흔들림을 합친 응력"))
+        end
     end
     append!(found, excluded_quantities(spots))
     first_hz, last_hz = extrema(result.response.frequencies_hz)
@@ -355,21 +359,69 @@ function unit_of_name(name::AbstractString)
 end
 
 function result_quantities(result::NuriFlow3D.FlowCaseResult)
-    found = [internal_flow_extremes(result.simulation); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
+    found = [internal_flow_extremes(result); [quantity(name, value, unit_of_name(name)) for (name, value) in result.report]]
     push!(found, quantity("time", result.run_status.time, "s"), quantity("step_count", result.run_status.steps, ""))
     return found
 end
 
-internal_flow_extremes(simulation) = JsonRecord[]
+is_internal_flow(result::NuriFlow3D.FlowCaseResult) = result.simulation isa NuriFlow3D.AbstractInternalFlow
+changes_in_time(result::NuriFlow3D.FlowCaseResult) = is_internal_flow(result) && result.history !== nothing
 
-function internal_flow_extremes(simulation::NuriFlow3D.AbstractInternalFlow)
-    speed_m_s, point = NuriFlow3D.fastest_point(simulation)
-    fastest = quantity("max_speed", speed_m_s, "m/s"; location=point)
+# 시간에 따라 변하는 흐름의 값은 모든 시각에서 가장 큰 값이다. 되풀이하는 흐름은 마지막 한 주기만 본다 (`judged_from`).
+function internal_flow_extremes(result::NuriFlow3D.FlowCaseResult)
+    if !is_internal_flow(result)
+        return JsonRecord[]
+    end
+    simulation = result.simulation
+    speed_m_s, point, speed_time_s = NuriFlow3D.fastest_moment(result)
+    found = [quantity("max_speed", speed_m_s, "m/s"; location=point)]
+    if changes_in_time(result)
+        push!(found, quantity("max_speed_time", speed_time_s, "s"))
+    end
     if length(simulation.openings) < 2
-        return [fastest]
+        return found
+    end
+    note = "포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"
+    if changes_in_time(result)
+        times_s, drops_pa = judged_drops(result)
+        drop_pa, place = findmax(drops_pa)
+        return [[quantity("max_pressure_drop", drop_pa, "Pa"; note=note), quantity("max_pressure_drop_time", times_s[place], "s")]; found]
     end
     pressures_pa = [NuriFlow3D.port_pressure(simulation, number) for number in eachindex(simulation.openings)]
-    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note="포트의 평균 압력 가운데 가장 큰 값과 가장 작은 값의 차이"), fastest]
+    return [quantity("max_pressure_drop", maximum(pressures_pa) - minimum(pressures_pa), "Pa"; note=note); found]
+end
+
+# 판정에 쓰는 시각 (s)과 그때의 가장 큰 압력 강하 (Pa).
+function judged_drops(result::NuriFlow3D.FlowCaseResult)
+    drops_pa = NuriFlow3D.pressure_drops(NuriFlow3D.port_histories(result.history, length(result.simulation.openings)).pressures)
+    times_s = result.history.times
+    start_s = NuriFlow3D.judged_from(result.run_status.schedule)
+    is_judged = times_s .>= start_s * (1 - 1e-9)
+    return times_s[is_judged], drops_pa[is_judged]
+end
+
+# 그래프에 쓰는 시각의 수. 단계가 더 많으면 고르게 골라낸다. 그림을 남긴 시각과 압력 강하가 가장 큰 시각은 꼭 넣는다.
+const LARGEST_SERIES_LENGTH = 500
+
+# 시간에 따라 변하는 흐름: 가장 큰 압력 강하와 포트마다의 유량, 압력.
+function result_series(result::NuriFlow3D.FlowCaseResult)
+    if !changes_in_time(result) || isempty(result.simulation.openings)
+        return JsonRecord[]
+    end
+    history, openings = result.history, result.simulation.openings
+    times_s, (flow_rates, pressures) = history.times, NuriFlow3D.port_histories(history, length(openings))
+    drops_pa = NuriFlow3D.pressure_drops(pressures)
+    kept_times = Set(frame.time_s for frame in history.frames)
+    push!(kept_times, times_s[findfirst(==(maximum(judged_drops(result)[2])), drops_pa)])
+    stride = cld(length(times_s), LARGEST_SERIES_LENGTH)
+    rows = [row for (row, time_s) in enumerate(times_s) if row % stride == 1 % stride || row == length(times_s) || time_s in kept_times]
+    along = (along="time", along_unit="s", along_values=times_s[rows])
+    found = [one_series("pressure_drop", "Pa", drops_pa[rows]; along...)]
+    for (number, opening) in enumerate(openings)
+        push!(found, one_series("$(opening.port.name)_flow_rate_m3_s", "m³/s", flow_rates[rows, number]; along...),
+              one_series("$(opening.port.name)_pressure_Pa", "Pa", pressures[rows, number]; along...))
+    end
+    return found
 end
 
 function result_warnings(result::NuriFlow3D.FlowCaseResult)

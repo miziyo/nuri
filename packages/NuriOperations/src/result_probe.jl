@@ -7,7 +7,7 @@ const SAME_DISTANCE_M = 1e-12
 const LARGEST_PROBE_COUNT = 200
 const PROBE_TYPES = Dict(text => type for (type, text) in ARRAY_TYPES)
 # 3D 표본에서 읽는 값. 나머지는 표면의 값이다.
-const INNER_FIELDS = ("speed", "pressure", "von_mises_inside", "displacement_inside", "temperature_inside")
+const INNER_FIELDS = ("speed", "pressure", "von_mises_inside", "combined_von_mises_inside", "displacement_inside", "temperature_inside")
 const OUTSIDE_TEXT = "형상의 바깥이고 표면에서 멀어서 값이 없습니다"
 
 function result_probe(project::Project, input)
@@ -54,10 +54,10 @@ function probe_one(field, arrays, corners, reach_m, point)
         history = get(arrays, "$(name)_times", nothing)
         if name in INNER_FIELDS
             if is_inside
-                push!(entries, with_history(inner_value(described, arrays[name], inner, length(arrays["wall_distance"])), history, length(arrays["wall_distance"]), inner...))
+                push!(entries, with_history(described, inner_value(described, arrays[name], inner, length(arrays["wall_distance"])), history, length(arrays["wall_distance"]), inner...))
             end
         elseif distance_m <= reach_m
-            push!(entries, with_history(surface_value(described, arrays, vertices, weights), history, length(arrays["vertex_face"]), vertices, weights))
+            push!(entries, with_history(described, surface_value(described, arrays, vertices, weights), history, length(arrays["vertex_face"]), vertices, weights))
         end
     end
     location = ntuple(axis -> sum(weights[corner] * corners[vertices[corner]][axis] for corner in 1:3), 3)
@@ -66,11 +66,18 @@ function probe_one(field, arrays, corners, reach_m, point)
 end
 
 # 시간에 따라 변하는 값이면 시각마다의 값을 더한다 (`history`, 시각은 답의 `times_s`). `stored`는 시각마다 수 `count`개를 차례로 이은 것이다.
-function with_history(entry, stored, count, numbers, weights)
+function with_history(described, entry, stored, count, numbers, weights)
     if stored === nothing || entry["value"] === nothing
         return entry
     end
-    return push!(entry, "history" => [blend(stored, start .+ numbers, weights) for start in 0:count:(length(stored) - count)])
+    return push!(entry, "history" => [read_value(described, stored, start .+ numbers, weights) for start in 0:count:(length(stored) - count)])
+end
+
+# 저장한 수에서 값을 구한다. 유체의 압력은 `base`를 빼고 저장했다.
+function read_value(described, stored, numbers, weights)
+    value = blend(stored, numbers, weights) + something(get(described, "base", nothing), 0.0)
+    # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도와 응력이 0보다 조금 작을 수 있다.
+    return described["name"] in ("speed", "von_mises_inside", "combined_von_mises_inside") ? max(value, 0.0) : value
 end
 
 # 3D 표본에서 읽은 값 하나. 표본의 점마다 수가 셋이면 변위다.
@@ -80,14 +87,12 @@ function inner_value(described, stored, (numbers, weights), count)
         parts = ntuple(axis -> blend(stored, 3 .* (numbers .- 1) .+ axis, weights), 3)
         return record("name" => name, "value" => sqrt(sum(abs2, parts)), "vector" => parts, "unit" => described["unit"])
     end
-    value = blend(stored, numbers, weights) + get(described, "base", 0.0)
-    # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도와 응력이 0보다 조금 작을 수 있다.
-    return with_note(described, name in ("speed", "von_mises_inside") ? max(value, 0.0) : value)
+    return with_note(described, read_value(described, stored, numbers, weights))
 end
 
 # 판정에서 뺀 자리의 응력은 요소를 줄이면 끝없이 커진다.
 function with_note(described, value)
-    is_excluded = startswith(described["name"], "von_mises") && value > 1.01 * described["limit"]
+    is_excluded = occursin("von_mises", described["name"]) && value > 1.01 * described["limit"]
     return record("name" => described["name"], "value" => value, "unit" => described["unit"],
                   "message" => is_excluded ? "이론 응력이 무한대인 자리 가까이라서 판정에서 뺀 값입니다" : nothing)
 end

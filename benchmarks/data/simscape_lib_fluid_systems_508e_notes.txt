@@ -47,3 +47,15 @@
    - 정상 상태가 덜 된 행 (열 흐름 변화 / 값 > 1e-5 또는 2P 질량 유량 차 / 유량 > 1e-6):
      sl_2p2p in2_sub5K (질량 차 큼), sl_2pma evap_RH2=0.9_T2=303 (마지막 10 %의 열 흐름 변화가 값의 70 %), ce_2pg와 ce_tl2p의 과냉 입구 행 (1e-5 수준).
    - System-Level 블록은 Q_nominal 0.1 kW 명목인데 명목 행 열 흐름이 56.6 W (2P-2P), 73.0 W (2P-G, 2P-MA), 87.3 W (2P-TL)다.
+
+6. 작은 포트 면적 추가 탐침 (sl_2p2p_smallport 23행, sl_2ptl_smallport 13행)
+   2P 쪽의 블록 포트 면적 (2P-2P는 area_A1, area_B1, area_A2, area_B2, 2P-TL은 area_A1, area_B1)과 2P 저장조·유량원 면적을
+   모두 1e-5 m^2로 두었다 (sl_rows의 small_area 변수). TL 쪽 면적은 그대로다. 1e-5 m^2에서 모두 풀려 1e-4 m^2는 쓰지 않았다.
+   명목 열 흐름: 2P-2P 99.963 W, 2P-TL 99.988 W (블록 Q_nominal 100 W). 기본 면적 0.01 m^2에서는 56.6 W, 87.3 W였다.
+   Q_nominal 사례 (2P-2P 명목 행): 0.05 kW -> 49.978 W, 0.1 kW -> 99.963 W, 0.2 kW -> 진동 (마지막 10 % 평균 140.0 W).
+   0.3, 0.4 kW는 블록이 컴파일 단계에서 거절한다 (명목 조건으로 열교환기 크기를 정하지 못함, 명목 출구 온도 조건 위반).
+   마지막 10 % 변화가 큰 행은 끝 시간 10배로 다시 풀어 바꿨다 (stop_time 열). 그래도 진동이 남는 행은
+   PS_L3_mean_last10pct, _min_, _max_ 열에 마지막 10 % 시간 평균, 최솟값, 최댓값을 적었다:
+   2P-2P m1x0.3, in2_sub5K, capacity_outlet_h250, capacity_outlet_sub5K, capacity_outlet_x0, Q_nominal=0.2;
+   2P-TL m1x0.5, in1_x0.5. 진동 폭이 크다 (예: capacity_outlet_h250 평균 -140.1 W, 범위 -404.5 ~ -82.7 W).
+   2P-2P m2x0.1 (끝 시간 10배)은 마지막 10 %에 1 W (값의 6 %) 바뀐다.

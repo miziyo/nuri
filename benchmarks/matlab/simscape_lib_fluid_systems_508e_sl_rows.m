@@ -123,7 +123,29 @@ rows(end+1, :) = add('reverse_m2>0', {}, [m0(1) -m0(2)], T0, H0, e0, []);
 rows(end+1, :) = add('parallel', {'flow_arrangement', [fa 'Parallel']}, m0, T0, H0, e0, []);
 rows(end+1, :) = add('cross', {'flow_arrangement', [fa 'Cross']}, m0, T0, H0, e0, []);
 rows(end+1, :) = add('wall_thermal_mass', {'wall_thermal_mass', 'true'}, m0, T0, H0, e0, []);
+% 선택: small_area [m^2]가 있으면 2P 쪽 블록 포트 면적과 2P 저장조·유량원 면적을 모두 그 값으로 둔다
+% (포트 대류의 역류 섞임을 줄여 구간 식만 보기 위한 탐침). 2P-2P는 Q_nominal 0.05, 0.1, 0.3, 0.4 kW 행을 더한다.
+if exist('small_area', 'var')
+    a = num2str(small_area, 17);
+    if strcmp(kind, '2P2P')
+        area_prm = {'area_A1', a, 'area_B1', a, 'area_A2', a, 'area_B2', a};
+        for q = {'0.05', '0.1', '0.3', '0.4'}
+            rows(end+1, :) = add(['Q_nominal=' q{1}], {'Q_nominal', q{1}}, m0, T0, H0, e0, []);
+        end
+    else
+        area_prm = {'area_A1', a, 'area_B1', a};
+    end
+    for k = 1:size(rows, 1)
+        rows{k, 2} = [area_prm, rows{k, 2}];
+    end
+    base.area2p = small_area;
+    out = strrep(out, '.csv', '_smallport.csv');
+end
 % 선택: skip_tags에 있는 행은 뺀다 (멈추는 행). only_tags가 있으면 그 행만 돌린다.
+if exist('keep_regex', 'var')
+    % 선택: 태그가 정규식 keep_regex에 맞는 행만 남긴다.
+    rows = rows(~cellfun(@isempty, regexp(rows(:, 1), keep_regex, 'once')), :);
+end
 if exist('skip_tags', 'var')
     rows = rows(~ismember(rows(:, 1), skip_tags), :);
 end

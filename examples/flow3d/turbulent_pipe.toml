@@ -1,0 +1,41 @@
+# 137 예제: 물이 빠르게 흐르는 곧은 관 (STEP)의 난류. 레이놀즈 수가 2300보다 크므로 툴이 난류 모형을 저절로 켠다.
+# 관 지름 10 mm, 길이 40 mm, 평균 속도 10 m/s, Re 10만. 매끈한 관의 식으로 구한 압력 강하는 3.60 kPa다.
+# 면 번호 보기: julia --project=. bin/nuri.jl faces examples/step/straight_pipe.step
+# 실행: julia --project=. bin/nuri.jl run examples/flow3d/turbulent_pipe.toml (약 1분)
+[case]
+name = "turbulent_pipe"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-6      # 물 (m²/s)
+density = 1000.0      # kg/m³
+
+[geometry]
+step = "examples/step/straight_pipe.step"
+
+[[port]]
+name = "inlet"
+faces = [3]
+type = "inflow"
+velocity = 10.0       # 평균 속도 (m/s)
+
+[[port]]
+name = "outlet"
+faces = [2]
+type = "outflow"
+
+# 안 적으면 "auto"다. "none"은 난류 모형을 끄고, "realizable_k_epsilon"은 늘 켠다.
+[turbulence]
+model = "auto"
+
+[grid]
+cell_size = 0.001     # 관 지름에 칸 10개 (m)
+
+[time]
+steady_tolerance = 1e-3
+
+[[report.forces]]
+name = "wall"
+
+[output]
+vtk = "turbulent_pipe.vtk"

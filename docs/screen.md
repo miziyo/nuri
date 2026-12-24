@@ -112,9 +112,20 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 정하지 않은 면은 멈춘 벽이다. 유체는 벽에서 멈춘다.
 - 드나드는 곳은 한 평면의 면이어야 한다.
 - 들어오는 곳 없이, 두 곳의 압력을 다르게 정해도 흐른다.
-- **층류만 푼다.** 레이놀즈 수가 2300보다 크면 난류일 수 있다고 알리고 판정하지 않는다. 난류 모형이 없어서 실제 압력 강하는 더 크다. 지름 10 mm 관의 물 (20 °C)은 유량이 약 1.1 L/min보다 작아야 층류다.
+- 레이놀즈 수가 2300보다 크면 난류일 수 있다고 알린다. 정상 흐름이고 격자가 균일하면 난류 모형을 저절로 켠다 (작업 137). 옥트리에서는 층류로 풀고 판정하지 않는다. 이때 실제 압력 강하는 더 크다. 단면이 날카롭게 넓어지는 형상은 난류 모형을 켜도 오차가 커서 판정하지 않는다. 지름 10 mm 관의 물 (20 °C)은 유량이 약 1.1 L/min보다 작아야 층류다.
 - 점성은 온도에 따라 크게 바뀐다. 물은 20 °C에서 60 °C로 가면 절반이 된다.
-- 온도, 시간에 따라 변하는 흐름, 움직이는 벽은 파일에서 정한다.
+- 온도와 움직이는 벽은 파일에서 정한다.
+
+유량, 속도, 압력을 시간에 따라 바꾸기 (펌프를 켜고 끄기, 맥동하는 흐름):
+
+1. 정한 조건의 카드에서 "시간에 따라 바꾸기"를 누른다.
+2. 표에 시각과 그때의 값을 적는다. 사이의 값은 직선으로 잇는다. 엑셀의 두 열을 복사해 붙여 넣어도 된다.
+3. 같은 모양이 되풀이되면 "되풀이하기"를 켠다. 표의 마지막 시각이 주기다. 첫 값과 마지막 값은 함께 바뀐다.
+
+- 값은 갑자기 바뀔 수 없다. 관을 채운 유체를 한순간에 빠르게 하려면 끝없이 큰 압력이 들기 때문이다. 밸브가 여닫히는 시간을 적는다 (예: 0.5초).
+- 값을 바꾸면 압력이 튄다. 유체를 느리게 할 때는 나가는 곳의 압력이 들어오는 곳보다 높아지기도 한다. 결과의 "압력 강하"는 압력이 가장 높은 곳과 가장 낮은 곳의 차이라 늘 양수다.
+- 시각 0에 이미 흐르면, 그 값으로 오래 흐르던 상태에서 시작한다. 멈춘 유체에서 시작하려면 시각 0의 값을 0으로 적는다.
+- 층류인지는 가장 빠를 때의 값으로 본다.
 
 ## 풀고 결과 보기
 
@@ -189,7 +200,11 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "흔드는 시간"을 비워 두면 끝없이 흔들어도 견뎌야 만족한다. 짧게만 흔들면 시간을 적는다. 견디지 못하면 안전 기준을 지키며 흔들 수 있는 시간이 나온다. 표면과 시간은 바꿔도 다시 풀지 않는다.
 - 티타늄은 이 식에 없다. 시험한 피로 강도를 적어야 판정한다.
 - 용접한 곳, 녹슨 곳, 볼트 자리처럼 비비는 곳, 100 °C가 넘는 곳의 피로는 보지 않는다. 건물과 다리는 Eurocode 3처럼 더 엄격한 규정을 따른다.
-- 케이스 파일에 일정한 하중 (`steady = true`)이 있으면 판정하지 않는다. 최대 응력에 그 하중의 응력이 없기 때문이다.
+- 늘 걸려 있는 하중도 넣는다. 하중을 더할 때 "흔들리지 않는 일정한 하중"을 고르거나, 하중 카드에서 켠다. "부품의 무게도 넣기"는 언제나 일정한 하중이다. 케이스 파일에는 `steady = true`로 적힌다.
+- 일정한 하중이 있으면 항복은 두 응력을 합친 최대 응력으로 판정한다. 피로는 일정하게 당기는 응력이 피로 강도를 줄이는 만큼 엄격하게 판정한다 (FKM 지침의 평균 응력 민감도). 누르기만 하는 응력은 피로에 도움이 된다고 보지 않는다.
+- 이때 3D에는 항복을 판정한 "합친 응력"이 먼저 나온다. "흔들리는 응력"을 누르면 일정한 하중을 뺀 응력만 보인다. 단면과 누른 점에서도 두 응력을 따로 읽는다. 움직임은 언제나 흔들리는 몫만이다.
+- 시험한 피로 강도만 적었으면 일정한 응력의 영향을 모른다. 인장 강도와 재질 묶음도 적어야 판정한다.
+- 조립품은 아직 이 판정을 하지 않는다. 자동 설정에서 `load_stress`를 "끔"으로 바꿔도 판정하지 않는다.
 
 관 속 흐름의 결과:
 
@@ -198,6 +213,14 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - "허용 압력 강하"를 적으면 판정한다. 가장 큰 압력 강하에 오차를 더해서 견준다. 바꿔도 다시 풀지 않는다.
 - "믿을 근거"는 네 가지다. 층류인지, 흐름이 더 바뀌지 않을 때까지 풀었는지, 들어온 유량과 나간 유량이 같은지, 칸의 크기를 두 배로 해서 다시 풀면 압력 강하와 유량이 얼마나 바뀌는지 본다 (5%를 넘으면 판정하지 않는다).
 - 단면의 색은 고른 간격의 점을 직선으로 이어 그린다. 숫자는 "값"의 표를 쓴다.
+
+시간에 따라 변하는 흐름의 결과:
+
+- "보는 시각" 막대를 옮기면 단면의 속도, 단면의 압력, 벽의 압력이 그 시각의 값으로 바뀐다. "움직이기"를 누르면 처음부터 끝까지 움직인다. 색 막대는 모든 시각에 같다.
+- 그래프에 압력 강하와, 드나드는 곳마다의 유량이 시간에 따라 나온다. 단면을 누르면 그 점의 선이 더해진다.
+- 판정은 전체 시간에서 가장 큰 압력 강하를 쓴다. 되풀이하는 흐름은 마지막 한 주기에서 본다. "압력 강하가 가장 큰 때"에 그 시각이 나온다.
+- "믿을 근거"는 칸의 크기와 시간 간격을 함께 두 배로 해서 다시 풀었을 때의 변화다. 되풀이하는 흐름은 마지막 두 주기가 같은지도 본다. 다르면 "자동 설정"의 끝 시각을 늘린다.
+- 들어오는 속도의 분포는 모든 시각에 포물선이다. 빠르게 맥동하면 실제 분포는 더 평평하다. 압력 강하의 흔들리는 폭이 몇 % 다를 수 있다.
 
 ## CAD 모델에서 해석으로
 
@@ -401,11 +424,11 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `web/model_guide.js`: 그릴 평면 고르기, 그려 둔 스케치의 선, 다음에 할 일의 단추, CAD의 단축키. 3D를 누르면 `app.js`가 여기에 먼저 묻는다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
-- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'combined_von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/result_points.js`: 3D에서 누른 자리를 형상의 점으로 바꾸고, 조작 `result_probe`로 값을 읽는다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/new_analysis.js`: 형상에서 해석을 만드는 단추와, 같은 형상으로 만든 해석의 목록. 조건 패널과 CAD 모델 패널이 함께 쓴다.
 - `web/small_features.js`: 작은 특징을 지우는 설정, 지운 것의 목록, 되살리기. 되살린 특징은 케이스의 `[[protect]]` (이름 `되살린 특징 N`)다.
 - `web/look/theme.css`: 색과 글자의 처음 값. 다른 파일에는 색을 적지 않는다.
 
-시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.
+시험: `packages/NuriScreen/test/runtests.jl`. 브라우저 시험은 Playwright가 있는 곳에서 `node packages/NuriScreen/test/browser/screen_check.js`로 돌린다. 조건 시험은 같은 폴더의 `conditions_check.js`, 구조의 풀이와 결과 시험은 `results_check.js` (1~2분), 열전도는 `heat_check.js` (1~2분), 시간에 따른 온도는 `heat_time_check.js` (1~2분), 진동은 `vibration_check.js` (1~2분), 관 속 흐름은 `flow_check.js`, `flow_time_check.js` (2~3분), 작은 특징은 `features_check.js` (1~2분)다. 1D 회로는 `diagram_check.js` (약 1분)다. CAD 화면은 `model_check.js`, `sketch_check.js`, 새 모델의 차례와 작업 이력은 `history_check.js`, 다른 CAD의 연습 부품을 마우스로 만드는 시험은 `tutorial_check.js`다 (`NURI_CAD_PYTHON` 필요). CAD 모델에서 해석으로 가는 흐름은 `model_analysis_check.js` (약 1분), 속 공간 뽑기는 `inner_space_check.js` (약 1분)다.

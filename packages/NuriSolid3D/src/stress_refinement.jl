@@ -6,13 +6,17 @@
     StressRefinementStep
 
 나누기 한 단계의 결과: 풀이한 자유도 수 (걸린 절점 제외), 쓰인 요소 수, 최대 von Mises 응력 (Pa)과 그 자리.
+`separate_pa`는 따로 수렴해야 하는 응력들이다 (`separate_stresses`). 보통은 최대 응력 하나다.
 """
 struct StressRefinementStep
     dof_count::Int
     element_count::Int
     stress_pa::Float64
     point::Point3
+    separate_pa::Vector{Float64}
 end
+
+StressRefinementStep(dof_count, element_count, stress_pa, point) = StressRefinementStep(dof_count, element_count, stress_pa, point, [stress_pa])
 
 """
     StressRefinement
@@ -32,9 +36,12 @@ end
 """
     stress_changes(steps) -> Vector{Float64}
 
-단계 사이 최대 응력의 상대 변화 (s_{k+1} − s_k) / s_k.
+단계 사이 최대 응력의 상대 변화 (s_{k+1} − s_k) / s_k. 따로 수렴해야 하는 응력이 여럿이면 가장 많이 바뀐 것의 변화다.
 """
-stress_changes(steps) = [steps[k + 1].stress_pa / steps[k].stress_pa - 1 for k in 1:(length(steps) - 1)]
+stress_changes(steps) = [argmax(abs, steps[k + 1].separate_pa ./ steps[k].separate_pa .- 1) for k in 1:(length(steps) - 1)]
+
+# 따로 수렴해야 하는 응력 (Pa). 여러 응력을 한 값으로 묶어 요소를 나눌 때, 묶은 값만 보면 작은 응력의 변화를 놓친다.
+separate_stresses(solution, exclusion, stress_pa) = [stress_pa]
 
 # 이 비율 × 최대 응력보다 큰 응력이 있는 요소를 나눈다.
 const REFINED_STRESS_FRACTION = 0.7
@@ -109,9 +116,10 @@ function solve_stress_refined(solve, mesh::SolidMesh, exclusion::StressExclusion
         end
         while true
             # 뺀 자리가 없으면 `nothing`으로 불러 모든 점을 센다.
-            peaks = element_stress_peaks(solution, isempty(exclusion.spots) ? nothing : exclusion)
+            used = isempty(exclusion.spots) ? nothing : exclusion
+            peaks = element_stress_peaks(solution, used)
             stress_pa, point = argmax(first, peaks)
-            push!(steps, StressRefinementStep(free_dof_count(mesh), length(mesh.active_elements), stress_pa, point))
+            push!(steps, StressRefinementStep(free_dof_count(mesh), length(mesh.active_elements), stress_pa, point, separate_stresses(solution, used, stress_pa)))
             status = stress_refinement_status(stress_changes(steps), tolerance)
             if exclude_singular_spot!(exclusion, solution, steps, status, max_refinements)
                 empty!(steps)

@@ -40,7 +40,10 @@ export function facesText(entry) {
 export const forceText = (newton) => (Math.abs(newton) >= 1000 ? `${short(newton / 1000)} kN` : `${short(newton)} N`);
 export const pressureText = (pascal) => (Math.abs(pascal) >= 1e4 ? `${short(pascal / 1e6)} MPa` : `${short(pascal)} Pa`);
 
-export function loadText(entry) {
+// 흔들기 해석에서 흔들리지 않는 하중은 앞에 "일정한"을 붙인다.
+export const loadText = (entry) => `${entry.steady ? '일정한 ' : ''}${loadAmount(entry)}`;
+
+function loadAmount(entry) {
   if (Array.isArray(entry.force)) return `힘 ${forceText(size(entry.force))}`;
   if (Array.isArray(entry.traction)) return `면적당 힘 ${pressureText(size(entry.traction))}`;
   return typeof entry.pressure !== 'number' ? '하중' : entry.pressure < 0 ? `당김 ${pressureText(-entry.pressure)}` : `누름 ${pressureText(entry.pressure)}`;
@@ -67,6 +70,12 @@ export function heatText(entry) {
 export const LITER_PER_MINUTE = 1e-3 / 60; // m³/s
 
 export function flowText(entry) {
+  if (entry.time_profile) {
+    const isInflow = entry.type === 'inflow', isRate = typeof entry.flow_rate === 'number';
+    const range = profileRange(entry.time_profile, isInflow ? entry.flow_rate ?? entry.velocity : entry.pressure ?? 0);
+    const texts = range.map((value) => (isInflow ? short(isRate ? value / LITER_PER_MINUTE : value) : pressureText(value)));
+    return `${isInflow ? '' : '압력 '}${[...new Set(texts)].join('~')}${isInflow ? (isRate ? ' L/min' : ' m/s') : ''} (시간에 따라)`;
+  }
   if (entry.type !== 'inflow') return `압력 ${pressureText(entry.pressure ?? 0)}`;
   if (typeof entry.flow_rate === 'number') return `${short(entry.flow_rate / LITER_PER_MINUTE)} L/min`;
   return typeof entry.velocity === 'number' ? `${short(entry.velocity)} m/s` : '들어옴';
