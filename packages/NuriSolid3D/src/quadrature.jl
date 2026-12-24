@@ -215,15 +215,16 @@ end
 
 """
     mesh_quadrature(mesh; subdivision_depth=DEFAULT_SUBDIVISION_DEPTH, fictitious_weight=DEFAULT_FICTITIOUS_WEIGHT,
-                    previous=nothing) -> Vector{ElementQuadrature}
+                    previous=nothing, has_plasticity=false) -> Vector{ElementQuadrature}
 
 `mesh.active_elements` 순서의 적분점. 크기가 같은 안 요소는 규칙 하나를 함께 쓴다. 잘린 요소는 스레드마다 나눠 계산한다.
 `previous`는 요소를 나누기 전의 (격자, 적분점)이다. 형상이 같고 나누지 않은 잘린 요소는 그 규칙을 다시 쓴다.
 깊이와 가중치는 `previous`를 만들 때와 같아야 한다.
+`has_plasticity`면 잘린 요소에 양수 가중치만 쓴다 (`positive_quadrature`).
 """
 function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUBDIVISION_DEPTH,
                          fictitious_weight::Real=DEFAULT_FICTITIOUS_WEIGHT,
-                         previous::Union{Nothing, Tuple{SolidMesh, Vector{ElementQuadrature}}}=nothing)
+                         previous::Union{Nothing, Tuple{SolidMesh, Vector{ElementQuadrature}}}=nothing, has_plasticity::Bool=false)
     region = shape_region(mesh)
     rules = Vector{ElementQuadrature}(undef, length(mesh.active_elements))
     kept_rules = previous === nothing ? Dict{OctreeKey, ElementQuadrature}() : reusable_rules(mesh, previous...)
@@ -243,6 +244,10 @@ function mesh_quadrature(mesh::SolidMesh; subdivision_depth::Integer=DEFAULT_SUB
     end
     Threads.@threads :greedy for position in missing_positions
         element = mesh.active_elements[position]
+        if has_plasticity
+            rules[position] = positive_quadrature(mesh, element, region; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight)
+            continue
+        end
         rules[position] = element_quadrature(mesh, element; subdivision_depth=subdivision_depth, fictitious_weight=fictitious_weight,
                                              region=region, fitting=fitting[mesh.elements[element].level])
     end

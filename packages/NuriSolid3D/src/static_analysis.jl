@@ -47,17 +47,21 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    $(BUCKLING_SEARCH_LIMIT)보다 크면 값을 구하지 않고 `Inf`로 적는다
    (`buckling_reason`: λ₁ < 10이면 경고). 큰 변형 판단은 완전한 형상의 평형만 보므로, 좌굴 하중 아래에서
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
+5. 재료에 항복 곡선이 있으면 마지막 해를 `solve_plastic`으로 푼다 (`load_factors`, `load_steps`). 좌굴 확인은 탄성 재료로 한다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
                       buckling_check="auto", buckling_mode_count::Integer=1, max_buckling_load_factor::Real=BUCKLING_SEARCH_LIMIT,
                       solver::AbstractLinearSolver=MultifrontalLDLT(),
-                      linear_solution::Union{Nothing, SolidSolution}=nothing,
+                      linear_solution::Union{Nothing, SolidSolution}=nothing, load_factors=nothing, load_steps=nothing,
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))
     end
     if buckling_check ∉ BUCKLING_CHECK_VALUES
         throw(ArgumentError("buckling_check must be one of $(BUCKLING_CHECK_VALUES), got $(repr(buckling_check))"))
+    end
+    if problem.yield_curve === nothing && (load_factors !== nothing || load_steps !== nothing)
+        throw(ArgumentError("load_factors and load_steps need a material with plastic_stress"))
     end
     if linear_solution === nothing
         linear_solution = solve_linear(problem; solver=solver)[1]
@@ -68,7 +72,7 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
     settings = Dict{String, Any}("geometric_nonlinearity" => geometric_nonlinearity)
     choice = NuriCore.decide_setting!(log, settings, "geometric_nonlinearity";
                                       name="analysis.geometric_nonlinearity") do
-        (assessment.needed ? "on" : "off", assessment.reason)
+        problem.yield_curve === nothing ? (assessment.needed ? "on" : "off", assessment.reason) : ("on", "소성이 있으면 변형이 커질 수 있으므로 큰 변형으로 풂")
     end
     if choice == "off" && assessment.needed
         push!(log, NuriCore.SettingDecision("analysis.geometric_nonlinearity", "on", :suggest,
@@ -93,7 +97,9 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
                                             warning ? "경고: " * reason : reason))
     end
     record_fictitious_stiffness!(log, linear_solution, buckling)
-    if choice == "on"
+    if problem.yield_curve !== nothing
+        solution = solve_plastic(problem; nonlinear=choice == "on", load_factors=something(load_factors, [1.0]), first_step=1 / something(load_steps, 10), solver=solver)
+    elseif choice == "on"
         solution = solve_large_deformation(problem; solver=solver)
     else
         solution = linear_solution
