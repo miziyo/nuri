@@ -1,0 +1,20 @@
+# OpenFOAM 튜토리얼 incompressible/icoFoam/cavity: 뚜껑이 미끄러지는 정사각형 공동, Re 10 (2D).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/cavity.toml
+[case]
+name = "cavity"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.01        # m²/s
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.1, 0.1, 0.005]
+
+[boundary]
+y_max = {type = "wall", velocity = [1.0, 0.0, 0.0]}
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.0025

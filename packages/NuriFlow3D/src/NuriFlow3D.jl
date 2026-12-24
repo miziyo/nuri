@@ -19,6 +19,7 @@ export apply_velocity_bc!, boundary_net_outflow
 export BodyCoefficients, empty_body, measure_body, apply_bdim!, smoothing_kernel_zero, smoothing_kernel_first
 export ConvectionScheme, QuickScheme, CentralScheme, momentum_rhs!
 export MultigridPoisson, solve_poisson!, apply_operator!
+export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
 export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, surface_pressure, write_flow_vtk
 export RigidMotion, MovingShape, body_displacement, body_translation_velocity, body_acceleration, body_point_velocity
@@ -49,6 +50,7 @@ include("motion.jl")
 include("body.jl")
 include("convection_diffusion.jl")
 include("poisson.jl")
+include("box_heat.jl")
 include("simulation.jl")
 include("forces.jl")
 include("transient.jl")
@@ -79,6 +81,7 @@ include("turbulent_heat.jl")
 include("internal_heat.jl")
 include("internal_heat_transient.jl")
 include("port_state.jl")
+include("box_heat_case.jl")
 include("case_solver.jl")
 include("octree_resolution.jl")
 include("octree_case.jl")
