@@ -197,7 +197,7 @@ end
         @test made["check"]["ok"]
         sketch() = deepcopy(call("model_read", "path" => "arm.toml", "data" => true)["data"]["feature"][1]["sketch"])
         solved = call("sketch_solve", "path" => "arm.toml", "sketch" => sketch())
-        @test solved["freedom"] == 0 && isempty(solved["loose_points"]) && solved["outline"]["ok"] && solved["outline"]["hole_count"] == 1
+        @test solved["freedom"] == 0 && isempty(solved["loose_points"]) && solved["outline"]["ok"] && solved["outline"]["hole_count"] == 1 && solved["outline"]["outline_count"] == 1
         @test solved["points_mm"]["right"] ≈ [60, 0] && solved["radii_mm"]["bore"] ≈ 5
 
         # 조건을 치수 이름으로 바꾸고 하나를 뺀 스케치를 넣어도 표가 그대로 남는다.

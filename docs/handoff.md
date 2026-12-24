@@ -486,9 +486,9 @@
 - 화면을 고치면 `node packages/NuriScreen/test/browser/diagram_check.js <폴더>`를 돌리고 사진을 본다.
 - 목록을 만들다 찾은 풀이 쪽 문제 둘 (고치지 않음): `fluids_pipe_il`의 `elevation_input`과 `gravity_input`은 케이스에서 쓸 수 없다 (`case_registry_fluid_systems.jl`이 기호로 읽는데 생성자는 Bool을 받는다). `n_channel_jfet`과 `p_channel_jfet`은 `Idss_point`나 `small_signal_point`를 혼자 적으면 받지 않는다.
 
-#### CAD 만들기 이어서 하기 (작업 199 다음, 2026-12-24)
+#### CAD 만들기 이어서 하기 (작업 220 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
+먼저 읽을 것: `docs/cad.md` (쓰는 법), `docs/reports/150-cad-first-parts.md`, `docs/reports/151-cad-more-features.md`, `docs/reports/152-cad-screen.md`, `docs/reports/153-shape-image.md`, `docs/reports/154-sketch-solver.md`, `docs/reports/155-sketch-drawing.md`, `docs/reports/156-edit-imported-step.md`, `docs/reports/157-sketch-first-and-history.md`, `docs/reports/158-cad-tutorials.md`, `docs/reports/159-assembly.md`, `docs/reports/180-assembly-screen.md`, `docs/reports/181-contact-screen.md`, `docs/reports/185-contact-speed.md`, `docs/reports/186-bolted-plates-calculix.md`, `docs/reports/191-small-fillet-contact.md`, `docs/reports/197-cad-tool-tutorials.md`, `docs/reports/199-extrude-until-and-split.md`, `docs/reports/220-many-outlines.md`, `docs/cad-tutorials.md`, `docs/screen.md`. 설계 문서: <https://claude.ai/artifact/EA7pSujekimE7LYcardXrJ>. 사용자가 2026-12-23에 정했다: 지금은 OpenCASCADE로 시작하고, 나중에 자체 Julia 엔진으로 바꾼다.
 
 구조: 모델 파일 (TOML) → `read_model` (검사, 치수 식) → `plan_model` (모두 mm 숫자로 된 만드는 순서) → `run_engine` (엔진) → STEP → `check_step_file` (Nuri의 STEP 읽기로 면마다 이름, 넓이, 중심 확인). 엔진을 바꾸려면 `AbstractShapeEngine`의 아래 형과 `run_engine` 하나를 만든다. OpenCASCADE를 부르는 코드는 `open_cascade.jl`과 `worker/open_cascade_worker.py`뿐이다.
 
@@ -498,7 +498,7 @@
 2. **Windows에서 해 보기.** 사용자는 Windows PC에서 쓴다. 새 차례 (평면, 스케치, 돌출)와 작업 이력을 거기서 확인한다.
 3. **접촉 해석을 더 믿을 수 있게 하기.** 승인된 조립품 계획의 세 단계 (작업 159, 180, 181)와 볼트·마찰 풀이의 속도 (작업 185)는 끝났다. 볼트로 조인 판은 약 1분 30초이고, 판정이 나온다. 볼트로 조인 판은 CalculiX와도 맞는다 (작업 186). 부품을 자른 면의 응력도 보인다 (작업 187). 볼트 머리 밑의 요소 나누기는 시험했다 (작업 191). 둥글기가 있으면 효과가 있지만 (541 MPa로 수렴), 접촉 전체를 다시 풀면 10분이 넘고, 볼트만 따로 풀면 자동 격자에서 15% 틀린다. 이어서 하려면 접촉 자리의 요소만 먼저 약 1.5 mm로 줄이고, 그 접촉 힘으로 볼트만 나눠 푼다. 둥글기가 없는 모서리는 나누어도 수렴하지 않는다. 더 빠르게 하려면 보고서 185의 "시간이 드는 자리"를 먼저 읽는다. 남은 시간의 큰 몫은 강성의 분해, 켤레기울기의 대입, 접촉의 강성 만들기이다.
 4. **자체 Julia 엔진.** 평면과 원기둥의 돌출과 구멍부터 만들고, `benchmarks/bench_cad.jl`의 부품을 OpenCASCADE와 비교한다.
-5. **튜토리얼에서 찾은 빈 기능** (`docs/cad-tutorials.md`의 "빠진 기능"에 순서와 예가 있다). 다음 면이나 고른 면까지 밀기, 윤곽 띄우기, 평면으로 자르기는 끝났다 (작업 199). 순서: 한 스케치에 떨어진 윤곽 여러 개 → 기울인 평면에 마우스로 그리기. 그 밖에 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기.
+5. **튜토리얼에서 찾은 빈 기능** (`docs/cad-tutorials.md`의 "빠진 기능"에 순서와 예가 있다). 다음 면이나 고른 면까지 밀기, 윤곽 띄우기, 평면으로 자르기는 끝났다 (작업 199). 한 스케치에 떨어진 윤곽 여러 개도 끝났다 (작업 220). 다음은 기울인 평면에 마우스로 그리기. 그 밖에 화면에서 질량 보이기 (밀도 칸), 스케치에서 타원과 매끈한 곡선 그리기.
 6. **아직 만들지 않은 튜토리얼 7개** (같은 문서). 크기가 그림에만 있거나 클라우드에서 글을 읽을 수 없었다. 브라우저를 쓸 수 있는 PC에서 크기를 읽는다.
 
 주의:
