@@ -1,6 +1,7 @@
 # OpenFOAM 튜토리얼 incompressible/pimpleFoam/laminar/mixerVesselAMI2D: 방해판이 있는 통에서 날개 네 장이 도는 혼합기 (2D).
 # 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/mixer_vessel.toml
-# 튜토리얼의 날개와 방해판은 두께가 0이다. 여기서는 칸 두 개의 두께 (4 mm)를 준다.
+# 튜토리얼의 날개와 방해판은 두께가 0이다. 여기서는 칸 두 개의 두께 (3.25 mm)를 준다.
+# 칸을 바꾸면 두께와 벽의 STL도 함께 바꾼다. 풀이는 10~20분 걸린다.
 [case]
 name = "mixer_vessel"
 solver = "flow3d"
@@ -10,7 +11,7 @@ viscosity = 1e-5        # m²/s
 
 [domain]
 lower = [-0.104, -0.104, 0.0]
-upper = [0.104, 0.104, 0.004]
+upper = [0.104, 0.104, 0.00325]
 
 [boundary]
 z_min = "slip"
@@ -27,12 +28,12 @@ length = 0.04
 [[geometry.shapes]]
 type = "box"
 center = [0.0, 0.0, 0.0]
-size = [0.1, 0.004, 0.04]
+size = [0.1, 0.00325, 0.04]
 
 [[geometry.shapes]]
 type = "box"
 center = [0.0, 0.0, 0.0]
-size = [0.004, 0.1, 0.04]
+size = [0.00325, 0.1, 0.04]
 
 [motion]
 center = [0.0, 0.0, 0.0]
@@ -43,7 +44,7 @@ angular_velocity = [0.0, 0.0, 6.2832]    # rad/s
 stl = "examples/openfoam_tutorials/mixer_vessel_wall.stl"
 
 [grid]
-cell_size = 0.002
+cell_size = 0.001625     # 한 방향에 칸 128개
 
 [time]
 end_time = 5.0

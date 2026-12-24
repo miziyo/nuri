@@ -1,5 +1,5 @@
 # 195. OpenFOAM 튜토리얼을 Nuri로 풀어 OpenFOAM 1912의 결과와 비교한다. 오래 걸려서 run.jl에 넣지 않는다.
-# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 25분)
+# 쓰임: julia --project=. benchmarks/long_openfoam_tutorials.jl [cavity] [benard] [dam] [obstacle] [waves] [sloshing] [capillary] [mixer] [floating] [flange] [shocks] [viscosity] [porous]   (인수가 없으면 모두, 약 45분)
 # 기준은 튜토리얼의 칸을 2~4배로 나눈 OpenFOAM 풀이다. 튜토리얼 그대로의 거친 풀이와의 차이도 적는다.
 using NuriFlow3D
 using NuriGeometry: signed_distance
@@ -362,12 +362,13 @@ function add_mixer_bands!(bands, simulation)
 end
 
 # 날개 뒤의 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균을 비교한다.
+# 차이는 칸 크기에 비례해 준다 (칸 2 mm에서 12 %, 1.625 mm에서 10 %).
 function compare_mixer()
     @testset "도는 혼합기 (pimpleFoam mixerVesselAMI2D)" begin
         bands = zeros(25, 3)
         monitor(simulation, _) = simulation.time >= 1.0 && add_mixer_bands!(bands, simulation)
         elapsed = @elapsed result = solve_tutorial("mixer_vessel"; monitor=monitor)
-        torque = Dict(result.report)["torque_N_m_mean"] / 0.004
+        torque = Dict(result.report)["torque_N_m_mean"] / 0.00325   # 깊이 1 m마다
         for (name, limited) in (("mixer_vessel_x4", true), ("mixer_vessel_x2", false), ("mixer_vessel", false))
             profile = read_cells(name)
             areas = [bands[round(Int, row.radius / MIXER_BAND + 0.5), :] for row in profile]
@@ -380,7 +381,7 @@ function compare_mixer()
             reference_torque = sum(row.torque for row in history) / length(history)
             @printf("OPENFOAM %s around=%.4f speed=%.4f torque nuri=%.4g openfoam=%.4g wall=%.0fs\n", name, differences..., torque, reference_torque, elapsed)
             if limited
-                @test maximum(differences) <= MIXER_LIMIT
+                @test maximum(differences) <= 0.10
             end
         end
     end
