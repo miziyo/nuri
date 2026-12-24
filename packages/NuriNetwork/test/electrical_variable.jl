@@ -211,7 +211,7 @@ end
         @test initial_mode(ElectricalSwitch()) == 0
         @test initial_mode(VariableResistor()) == 1
         @test initial_mode(ElectricalThermalResistor()) == 1
-        @test guard_directions(ElectricalSwitch()) == (0,)
+        @test guard_directions(ElectricalSwitch()) == (1,)
         @test guard_directions(VariableResistor()) == (0,)
         @test guard_directions(ElectricalThermalResistor()) == (0,)
         @test momentum_states(ElectricalThermalResistor()) == (1,)

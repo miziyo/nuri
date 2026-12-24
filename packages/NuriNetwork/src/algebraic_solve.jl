@@ -29,6 +29,8 @@ mutable struct NetworkWorkspace
     reduction_x::Vector{Float64}
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}
+    # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
+    settled_time_s::Float64
 end
 
 function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, state_count, input_count, guard_count)
@@ -38,7 +40,7 @@ function NetworkWorkspace(initial_algebraic::Vector{Float64}, initial_modes, sta
         zeros(unknowns, unknowns), factorization, zeros(unknowns), falses(length(initial_modes)),
         zeros(guard_count), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
         zeros(unknowns), false, NaN, zeros(state_count), zeros(input_count), copy(initial_modes),
-        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns))
+        false, copy(initial_modes), 0, nothing, Float64[], zeros(unknowns), NaN)
 end
 
 @inline function assemble_network!(residual, jacobian, block, point, modes)
