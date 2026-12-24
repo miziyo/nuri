@@ -257,16 +257,62 @@ function stress_reader(solution::SolidSolution)
 end
 
 """
-    largest_plastic_strain(solution) -> (plastic_strain, point)
+    largest_plastic_strain(solution, exclusion=nothing) -> (plastic_strain, point)
 
 가장 큰 누적 소성 변형률과 그 자리. 적분점과 함께 형상 표면의 점과 요소 절점에서 잰다 (`element_stress_peaks`와 같은 점).
+`exclusion`을 주면 이론 응력이 무한대인 자리의 둘레를 뺀다. 그 자리에서는 소성 변형률도 요소를 줄일수록 커진다.
 """
-function largest_plastic_strain(solution::SolidSolution)
+function largest_plastic_strain(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
     if solution.history === nothing
         return 0.0, (0.0, 0.0, 0.0)
     end
     read_stress = stress_reader(solution)
     mesh = solution.problem.mesh
     plastic_at(position, gradients, reference) = read_stress(position, gradients, reference_to_physical(mesh, mesh.active_elements[position], reference))[2]
-    return argmax(first, element_stress_peaks(solution.problem, plastic_at, nothing))
+    return argmax(first, element_stress_peaks(solution.problem, plastic_at, exclusion))
+end
+
+# 두 격자의 최대 변위와 영구 변형의 차이가 모두 이 비율 안이면 더 가는 격자를 풀지 않는다.
+const PLASTIC_CHANGE_LIMIT = 0.05
+# 탄성 응력이 고른 격자의 몇 단계 앞에서 시작할지. 항복하면 응력이 퍼져서 탄성일 때만큼 가늘 필요가 없다.
+const COARSER_START = 2
+
+"""
+    plastic_change(coarse, fine, exclusion) -> Float64
+
+두 격자의 소성 해가 다른 비율. 최대 변위의 상대 차이와, 최대 소성 변형률의 차이를 (소성 변형률 + 항복할 때의 탄성 변형률)로 나눈 값 가운데 큰 것이다.
+거의 항복하지 않은 물체에서 아주 작은 소성 변형률의 상대 차이가 커 보이지 않게 탄성 변형률을 더한다.
+"""
+function plastic_change(coarse::SolidSolution, fine::SolidSolution, exclusion::Union{Nothing, StressExclusion})
+    move_m = max_displacement(fine)[1]
+    strain = largest_plastic_strain(fine, exclusion)[1]
+    yield_strain = fine.problem.yield_curve.stresses_pa[1] / fine.problem.material.youngs_modulus_pa
+    return max(abs(max_displacement(coarse)[1] - move_m) / max(move_m, eps()),
+               abs(largest_plastic_strain(coarse, exclusion)[1] - strain) / (strain + yield_strain))
+end
+
+"""
+    solve_plastic_levels(solve, problems, exclusion, log) -> SolidSolution
+
+`problems` (성긴 격자부터)를 차례로 `solve(problem)`으로 풀고, 이어진 두 해의 차이 (`plastic_change`)가 $(PLASTIC_CHANGE_LIMIT) 이하이면 멈춰 가는 쪽을 돌려준다.
+소성은 단계마다 여러 번 풀어 오래 걸리므로, 마지막 격자보다 $(COARSER_START)단계 성긴 격자에서 시작한다. 고른 까닭을 `log`에 적는다.
+"""
+function solve_plastic_levels(solve, problems::AbstractVector{SolidProblem}, exclusion::Union{Nothing, StressExclusion}, log::NuriCore.DecisionLog)
+    levels = problems[max(1, end - COARSER_START):end]
+    solution = solve(levels[1])
+    for (number, problem) in enumerate(levels[2:end])
+        finer = solve(problem)
+        change = plastic_change(solution, finer, exclusion)
+        solution = finer
+        is_settled = change <= PLASTIC_CHANGE_LIMIT
+        if is_settled || number == length(levels) - 1
+            text = "성긴 격자와 견준 변위와 영구 변형의 차이가 $(solid_percent_text(change))"
+            limit = solid_percent_text(PLASTIC_CHANGE_LIMIT)
+            reason = is_settled ? "$(text)로 $(limit) 안이라 이 격자를 씀" :
+                     "경고: $(text)로 $(limit)보다 큼. 영구 변형의 값이 격자에 따라 달라질 수 있음"
+            push!(log, NuriCore.SettingDecision("mesh.plastic_dofs", free_dof_count(problem.mesh), :auto, reason; estimate=change))
+            break
+        end
+    end
+    return solution
 end

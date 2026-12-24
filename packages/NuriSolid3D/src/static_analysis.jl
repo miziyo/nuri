@@ -48,11 +48,13 @@ const BUCKLING_CHECK_VALUES = ("auto", "off", "on")
    (`buckling_reason`: λ₁ < 10이면 경고). 큰 변형 판단은 완전한 형상의 평형만 보므로, 좌굴 하중 아래에서
    가까운 경우는 이 확인으로 잡는다. `"off"`이면 계산하지 않는다.
 5. 재료에 항복 곡선이 있으면 마지막 해를 `solve_plastic`으로 푼다 (`load_factors`, `load_steps`). 좌굴 확인은 탄성 재료로 한다.
+   `coarser_problems` (성긴 것부터)가 있으면 `solve_plastic_levels`로 격자를 고른다. 이때 `solution`의 격자는 `linear_solution`의 것보다 성길 수 있다.
 """
 function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tolerance::Real=0.01,
                       buckling_check="auto", buckling_mode_count::Integer=1, max_buckling_load_factor::Real=BUCKLING_SEARCH_LIMIT,
                       solver::AbstractLinearSolver=MultifrontalLDLT(),
                       linear_solution::Union{Nothing, SolidSolution}=nothing, load_factors=nothing, load_steps=nothing,
+                      coarser_problems=SolidProblem[], exclusion::Union{Nothing, StressExclusion}=nothing,
                       log::NuriCore.DecisionLog=NuriCore.DecisionLog())
     if geometric_nonlinearity ∉ GEOMETRIC_NONLINEARITY_VALUES
         throw(ArgumentError("geometric_nonlinearity must be one of $(GEOMETRIC_NONLINEARITY_VALUES), got $(repr(geometric_nonlinearity))"))
@@ -98,7 +100,9 @@ function solve_static(problem::SolidProblem; geometric_nonlinearity="auto", tole
     end
     record_fictitious_stiffness!(log, linear_solution, buckling)
     if problem.yield_curve !== nothing
-        solution = solve_plastic(problem; nonlinear=choice == "on", load_factors=something(load_factors, [1.0]), first_step=1 / something(load_steps, 10), solver=solver)
+        solution = solve_plastic_levels([coarser_problems; problem], exclusion, log) do level
+            solve_plastic(level; nonlinear=choice == "on", load_factors=something(load_factors, [1.0]), first_step=1 / something(load_steps, 10), solver=solver)
+        end
     elseif choice == "on"
         solution = solve_large_deformation(problem; solver=solver)
     else
