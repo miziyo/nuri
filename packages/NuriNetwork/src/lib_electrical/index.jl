@@ -567,6 +567,9 @@ include("average_value_vsc_single_phase.jl")
 include("simplified_generator.jl")
 include("hybrid_excitation_pmsm.jl")
 include("case_registry_312z.jl")
+include("generic_actuators.jl")
+include("piezo_actuators.jl")
+include("case_registry_313a.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
@@ -577,3 +580,5 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
     SpiceNIGBT, EENIGBTCore
 export AverageValueVoltageSourceConverter, SimplifiedGenerator, HybridExcitationPMSM
+export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,
+    PiezoLinearActuator
