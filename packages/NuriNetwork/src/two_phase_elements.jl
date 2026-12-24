@@ -373,7 +373,8 @@ end
 
 """
     LocalRestriction2P(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
-        maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999)
+        maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999,
+        pressure_loss_model=:bernoulli)
 
 베르누이 압력 손실 모델의 국부 조임이다 (Simscape Local Restriction (2P), Pressure loss model = Bernoulli).
 조임 면적 S_R, r = S_R/S, 압력 손실 비 PLR = (√(1 − r²(1 − C_d²)) − C_d r)/(√(1 − r²(1 − C_d²)) + C_d r),
@@ -381,7 +382,8 @@ end
 p_A − p_B = ½ (ṁ/(C_d S_R)) √((ṁ v_up/(C_d S_R))² + w_lam²) (1 − r²) PLR다.
 v_A, v_B는 절점 상태의 비체적 (끝값 외삽), 풍상 v_up은 Δp의 부호로 고른다. 유량 법칙은 역함수 꼴로 푼다.
 에너지는 보존된다: Φ_A + Φ_B = 0이고 두 포트는 같은 ht_I를 쓴다.
-`:variable`은 입력 S [m²]로 S_R = min(max(S, S_min), S_max)다. 조절 부피 (control volume) 모델은 옵션 목록에 있다.
+`:variable`은 입력 S [m²]로 S_R = min(max(S, S_min), S_max)다.
+`pressure_loss_model=:control_volume`이면 `ControlVolumeRestriction2P`를 만든다.
 내부 미지수: (1) ṁ, (2) Φ_A, (3) Φ_B, (4) ht_I.
 검사: S, C_d > 0, 0 < B_lam < 1; 고정 0 < S_R < S; 가변 0 < S_min ≤ S_max < S.
 """
@@ -397,12 +399,15 @@ struct LocalRestriction2P <: Component
 end
 
 function LocalRestriction2P(; restriction_type=:variable, restriction_area_m2=1e-3, minimum_area_m2=1e-10,
-        maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999)
+        maximum_area_m2=0.005, area_m2=0.01, discharge_coefficient=0.64, laminar_pressure_ratio=0.999,
+        pressure_loss_model=:bernoulli)
     checked = LocalRestrictionG(; restriction_type, restriction_area_m2, minimum_area_m2, maximum_area_m2, area_m2,
         discharge_coefficient, laminar_pressure_ratio)
-    return LocalRestriction2P(checked.variable_area, checked.restriction_area_m2, checked.minimum_area_m2,
+    pressure_loss_model = liquid_choice(pressure_loss_model, :pressure_loss_model, (:bernoulli, :control_volume))
+    restriction = LocalRestriction2P(checked.variable_area, checked.restriction_area_m2, checked.minimum_area_m2,
         checked.maximum_area_m2, checked.area_m2, checked.discharge_coefficient, checked.laminar_pressure_ratio,
         DEFAULT_TWO_PHASE_FLUID)
+    return pressure_loss_model === :control_volume ? ControlVolumeRestriction2P(restriction) : restriction
 end
 
 function with_domain_parameters(component::LocalRestriction2P, port_parameters)

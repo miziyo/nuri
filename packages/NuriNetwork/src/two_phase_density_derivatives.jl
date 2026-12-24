@@ -1,7 +1,7 @@
 # 2상 유체 물성표에서 밀도의 편미분표 (∂ρ/∂p)_u, (∂ρ/∂u)_p를 만든다.
 # 체적실의 압력식이 이 표를 쓴다. 방법은 Simscape Two-Phase Fluid Properties (2P) 블록의 설명과 같다:
 # 표를 한 칸씩 늘린 뒤 log p와 정규화 내부 에너지 ũ 방향으로 3점 중심 차분을 하고, 표 가장자리는 안쪽 두 점에서
-# 선형으로 연장한다. 임계압력 아래 표만 다룬다.
+# 선형으로 연장한다.
 
 """
     central_difference_rows(values, grid)
@@ -178,15 +178,13 @@ end
         liquid_volume, vapor_volume, saturated_liquid_energy, saturated_vapor_energy, u_min, u_max)
 
 액체, 증기, 혼합 영역의 (∂ρ/∂u)_p [kg²/(m³·J)]와 (∂ρ/∂p)_u [kg/(m³·Pa)] 표를 NamedTuple로 반환한다.
+임계 압력 이상의 열에서 혼합 영역의 표는 액체 표의 끝 값과 증기 표의 첫 값을 직선으로 잇는다.
 log p = log₁₀ p 방향 차분을 (∂ρ/∂p)_u = (∂ρ/∂logp)_u / (p ln 10)으로 바꾼다.
 필드: density_energy_liquid, density_energy_vapor, density_energy_mixture,
 density_pressure_liquid, density_pressure_vapor, density_pressure_mixture.
 """
 function two_phase_density_derivatives(unorm_liquid, unorm_vapor, unorm_mixture, pressures_Pa, critical_pressure_Pa,
         liquid_volume, vapor_volume, saturated_liquid_energy, saturated_vapor_energy, u_min, u_max)
-    if maximum(pressures_Pa) >= critical_pressure_Pa
-        throw(ArgumentError("2상 유체 밀도 미분표는 임계압력 아래의 압력 격자만 다룬다"))
-    end
     log_pressure = log10.(pressures_Pa)
     liquid_energy, liquid_log_pressure = liquid_density_derivatives(unorm_liquid, log_pressure, 1 ./ liquid_volume,
         saturated_liquid_energy, u_min, u_max)
@@ -194,6 +192,13 @@ function two_phase_density_derivatives(unorm_liquid, unorm_vapor, unorm_mixture,
         saturated_vapor_energy, u_min, u_max)
     mixture_energy, mixture_log_pressure = mixture_density_derivatives(unorm_mixture, log_pressure,
         liquid_volume[end, :], vapor_volume[1, :], saturated_liquid_energy, saturated_vapor_energy)
+    # 임계 압력부터는 혼합 영역의 폭이 0이다. 액체 표의 끝과 증기 표의 처음을 이어 표를 채운다.
+    for column in findall(pressures_Pa .>= critical_pressure_Pa)
+        mixture_energy[:, column] = (1 .- unorm_mixture) .* liquid_energy[end, column] .+
+            unorm_mixture .* vapor_energy[1, column]
+        mixture_log_pressure[:, column] = (1 .- unorm_mixture) .* liquid_log_pressure[end, column] .+
+            unorm_mixture .* vapor_log_pressure[1, column]
+    end
     pressure_factor = permutedims(pressures_Pa .* log(10))
     return (density_energy_liquid=liquid_energy, density_energy_vapor=vapor_energy,
         density_energy_mixture=mixture_energy,

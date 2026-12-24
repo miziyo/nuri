@@ -154,11 +154,14 @@ function event_simulation_method(system, method, t_end)
     return NuriODE.with_maximum_step(method, default_maximum_step_s)
 end
 
-function simulate_events(system, method; t_end, n_steps)
+function simulate_events(system, method; t_end, n_steps, steady_start=false)
     # 사건이 있는 시스템의 기본 최대 걸음은 t_end/50이다 (Simulink 기본값, 결함 D4).
     # 사용자가 최대 걸음을 주면 min(사용자 값, 블록 상한)을 그대로 쓴다.
     method = event_simulation_method(system, method, t_end)
     if method isa Union{Euler, Heun, RK4}
+        if steady_start
+            throw(ArgumentError("steady_start with state events needs method dopri5, bdf or ndf"))
+        end
         return simulate_fixed_events(system, method; t_end, n_steps)
     end
     if !isa(method, Union{DormandPrince, BDF, NDF})
@@ -170,6 +173,9 @@ function simulate_events(system, method; t_end, n_steps)
     rhs, x = prepare_simulation(system)
     _, ranges, _, _ = system_event_layout(system)
     initialize_from_inputs!(rhs, x, 0.0, ranges)
+    if steady_start
+        find_steady_start!(rhs, x, t_end; ranges)
+    end
     times = collect(range(0.0, Float64(t_end); length=n_steps + 1))
     integrator, event_log = event_integrator(system, method, rhs, x, times)
     recorded = Dict(name => zeros(n_outputs(block), length(times)) for (name, block) in zip(system.names, system.blocks))

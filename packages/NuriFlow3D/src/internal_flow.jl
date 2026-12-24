@@ -4,15 +4,16 @@
 #   ∂u/∂t + ∇·(u u) = −∇p + ν ∇²u,   ∇·u = 0   (p는 밀도로 나눈 압력, m²/s²)
 
 """
-    FlowPort(name, catalog, faces; velocity=nothing, pressure=nothing, profile=:uniform)
+    FlowPort(name, catalog, faces; velocity=nothing, pressure=nothing, is_total_pressure=false, profile=:uniform)
 
 유체가 드나드는 면. 한 평면 위에 있어야 한다.
 
 - `velocity`: 평균 유입 속도 (m/s, 안으로 들어오는 쪽이 양수). `profile`은 `:uniform` (고른 속도) 또는
   `:developed` (긴 관을 지나 완전히 발달한 속도).
 - `pressure`: 면의 압력 p/ρ (m²/s²). 유량은 풀이가 정한다. 둘 가운데 하나만 준다.
+- `is_total_pressure`: `pressure`가 전압력 p + U²/2인지. 큰 통에서 유체가 들어오는 자리다. 유체가 나가면 정압이다.
 - `time_factor`: 시간 t (s)의 함수. 속도나 압력에 곱한다 (`SineSignal`, `TableSignal`). 기본은 늘 1이다.
-- `axis`, `side`: 면이 좌표축에 수직이면 바깥 법선의 축 번호와 방향 (+1 또는 −1). 비스듬하면 축 번호가 0이다.
+- `axis`, `side`: 면이 좌표축에 수직이면 바깥 법선의 축 번호와 방향 (+1 또는 −1). 비스듬하면 축 번호가 0이다 (`shorten_inner_port`도 본다).
 - `frame`: 면의 접선 두 개와 바깥 법선. `center`: 면의 넓이 중심.
 - `plane_m`, `lower`, `upper`: 축에 수직인 면의 좌표와 상자. 비스듬하면 상자는 `center`에서 잰 `frame` 좌표다.
 """
@@ -32,12 +33,16 @@ struct FlowPort
     perimeter_m::Float64
     center::NTuple{3, Float64}
     frame::NTuple{3, NTuple{3, Float64}}
+    is_total_pressure::Bool
 end
 
 function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocity=nothing, pressure=nothing, profile::Symbol=:uniform,
-                  time_factor=ConstantSignal())
+                  time_factor=ConstantSignal(), symmetry_faces=Int[], is_total_pressure::Bool=false)
     if (velocity === nothing) == (pressure === nothing)
         throw(ArgumentError("port $(repr(name)) needs either a velocity or a pressure"))
+    end
+    if is_total_pressure && pressure === nothing
+        throw(ArgumentError("port $(repr(name)): only a pressure port can have a total pressure"))
     end
     if profile ∉ (:uniform, :developed)
         throw(ArgumentError("port $(repr(name)): profile must be uniform or developed, got $(repr(profile))"))
@@ -70,7 +75,7 @@ function FlowPort(name::AbstractString, catalog::FaceCatalog, selection; velocit
         upper = reduce((a, b) -> max.(a, b), places)
     end
     return FlowPort(name, numbers, velocity === nothing ? nothing : Float64(velocity), pressure === nothing ? nothing : Float64(pressure),
-                    profile, time_factor, axis, side, plane_m, lower, upper, area, face_perimeter(catalog, numbers), center, frame)
+                    profile, time_factor, axis, side, plane_m, lower, upper, area, face_perimeter(catalog, numbers, symmetry_faces), center, frame, is_total_pressure)
 end
 
 # 법선 n에 수직인 두 방향과 n
@@ -84,6 +89,19 @@ end
 is_inflow(port::FlowPort) = port.velocity !== nothing
 is_slanted(port::FlowPort) = port.axis == 0
 
+# 축에 수직이지만 형상의 상자 끝에 있지 않은 포트는 비스듬한 포트처럼 다룬다 (`axis` = 0). 그러면 단면을 몇 칸만 잇는다.
+# 상자 끝까지 이으면 그 길이만큼 관이 길어져서, 들어오는 흐름이 벽 마찰로 바뀐다 (180° 꺾인 관의 압력 강하가 27 % 작았다).
+function shorten_inner_port(port::FlowPort, box, nudge_m::Real)
+    if is_slanted(port) || abs(port.plane_m - (port.side < 0 ? box.lo : box.hi)[port.axis]) <= nudge_m
+        return port
+    end
+    corners = [sub3(ntuple(d -> pick[d] == 1 ? port.lower[d] : port.upper[d], 3), port.center) for pick in CartesianIndices((2, 2, 2))]
+    places = [ntuple(d -> dot3(corner, port.frame[d]), 3) for corner in corners]
+    return FlowPort(port.name, port.faces, port.velocity, port.pressure, port.profile, port.time_factor, 0, 1, 0.0,
+                    reduce((a, b) -> min.(a, b), places), reduce((a, b) -> max.(a, b), places), port.area_m2, port.perimeter_m,
+                    port.center, port.frame, port.is_total_pressure)
+end
+
 """
     hydraulic_diameter(port) -> Float64
 
@@ -91,8 +109,8 @@ is_slanted(port::FlowPort) = port.axis == 0
 """
 hydraulic_diameter(port::FlowPort) = 4 * port.area_m2 / port.perimeter_m
 
-# 고른 면들의 둘레: 삼각형 하나에만 속한 변의 길이 합
-function face_perimeter(catalog::FaceCatalog, numbers)
+# 고른 면들의 둘레: 삼각형 하나에만 속한 변의 길이 합. 대칭면 (`symmetry_faces`)에 닿은 변은 벽이 아니므로 뺀다.
+function face_perimeter(catalog::FaceCatalog, numbers, symmetry_faces=Int[])
     counts = Dict{NTuple{2, Int}, Int}()
     for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
         if face in numbers
@@ -102,7 +120,14 @@ function face_perimeter(catalog::FaceCatalog, numbers)
             end
         end
     end
-    return sum(sqrt(sum(abs2, catalog.vertices[a] .- catalog.vertices[b])) for ((a, b), count) in counts if count == 1)
+    for (triangle, face) in zip(catalog.triangles, catalog.triangle_face)
+        if face in symmetry_faces
+            for corner in 1:3
+                delete!(counts, minmax(triangle[corner], triangle[mod1(corner + 1, 3)]))
+            end
+        end
+    end
+    return sum((sqrt(sum(abs2, catalog.vertices[a] .- catalog.vertices[b])) for ((a, b), count) in counts if count == 1); init=0.0)
 end
 
 """
@@ -144,12 +169,38 @@ end
 wall_velocity(wall::SlidingWall, x) = add3(wall.velocity, cross3(wall.angular_velocity, sub3(x, wall.center)))
 
 """
-    FluidRegion(catalog, ports, walls)
+    SymmetryPlane(catalog, face, box)
+
+흐름이 거울처럼 대칭인 평면. 법선 속도가 0이고 마찰이 없다. 두께 방향의 양쪽 면이 모두 대칭면이면 2D 흐름이다.
+축에 수직이고 형상의 상자 끝에 있어야 한다. `side`는 유체 바깥쪽의 방향 (±1)이다.
+"""
+struct SymmetryPlane
+    axis::Int
+    side::Int
+    plane_m::Float64
+end
+
+function SymmetryPlane(catalog::FaceCatalog, face::Integer, box)
+    vertices = [catalog.vertices[vertex] for (triangle, number) in zip(catalog.triangles, catalog.triangle_face) if number == face for vertex in triangle]
+    lower = reduce((a, b) -> min.(a, b), vertices)
+    upper = reduce((a, b) -> max.(a, b), vertices)
+    margin = 1e-6 * maximum(box_extent(box))
+    for axis in 1:3, (side, limit) in ((-1, box.lo[axis]), (1, box.hi[axis]))
+        if upper[axis] - lower[axis] <= margin && abs(lower[axis] - limit) <= margin
+            return SymmetryPlane(axis, side, limit)
+        end
+    end
+    throw(ArgumentError("symmetry face $(face) must be a flat face perpendicular to x, y or z at the outer limit of the shape"))
+end
+
+"""
+    FluidRegion(catalog, ports, walls, symmetry_faces=Int[])
 
 형상 안쪽의 유체 영역. `wall_distance`는 벽까지의 거리다 (유체 쪽 양수). 포트 면은 벽이 아니다.
 포트 바깥으로는 포트의 단면이 그대로 이어진 것으로 본다. 그래서 격자가 포트 면에 맞지 않아도 되고,
-포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트는 몇 칸만 잇는다. `slanted_reach_m`은 포트마다 그 길이의 상한이다
+포트 면이 영역 끝이 아니어도 된다. 비스듬한 포트와, 형상의 상자 끝에 있지 않은 포트는 몇 칸만 잇는다. `slanted_reach_m`은 포트마다 그 길이의 상한이다
 (옥트리에서 칸 크기가 달라도 같은 곳까지 잇게 한다).
+`symmetry_faces`는 대칭면 (`SymmetryPlane`)의 면 번호다. 대칭면도 벽이 아니고, 그 바깥으로 형상이 그대로 이어진 것으로 본다.
 """
 struct FluidRegion
     shape::Shape
@@ -159,9 +210,10 @@ struct FluidRegion
     other_shapes::Vector{Shape}
     nudge_m::Float64
     slanted_reach_m::Vector{Float64}
+    symmetry::Vector{SymmetryPlane}
 end
 
-function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vector{SlidingWall}=SlidingWall[])
+function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vector{SlidingWall}=SlidingWall[], symmetry_faces=Int[])
     port_faces = reduce(vcat, [port.faces for port in ports]; init=Int[])
     if !allunique(port_faces)
         throw(ArgumentError("a face can belong to only one port"))
@@ -169,16 +221,41 @@ function FluidRegion(catalog::FaceCatalog, ports::Vector{FlowPort}, walls::Vecto
     if any(wall -> any(in(port_faces), wall.region.numbers), walls)
         throw(ArgumentError("a port face cannot also be a sliding wall"))
     end
-    wall_faces = setdiff(1:length(catalog.faces), port_faces)
+    if any(in(port_faces), symmetry_faces) || any(wall -> any(in(symmetry_faces), wall.region.numbers), walls)
+        throw(ArgumentError("a symmetry face cannot also be a port or a sliding wall"))
+    end
+    if !isempty(symmetry_faces) && any(is_slanted, ports)
+        throw(ArgumentError("symmetry faces need every port to be perpendicular to x, y or z"))
+    end
+    wall_faces = setdiff(1:length(catalog.faces), port_faces, symmetry_faces)
     if isempty(wall_faces)
         throw(ArgumentError("internal flow needs at least one wall face"))
     end
-    nudge_m = 1e-6 * maximum(box_extent(bounding_box(catalog.shape)))
-    return FluidRegion(catalog.shape, ports, walls, FaceRegion(catalog, collect(wall_faces)), catalog.other_shapes, nudge_m, fill(Inf, length(ports)))
+    box = bounding_box(catalog.shape)
+    nudge_m = 1e-6 * maximum(box_extent(box))
+    ports = [shorten_inner_port(port, box, nudge_m) for port in ports]
+    for port in ports
+        if port.is_total_pressure && is_slanted(port)
+            throw(ArgumentError("port $(repr(port.name)): a total pressure needs a port face that is perpendicular to x, y or z and lies at the end of the shape"))
+        end
+    end
+    symmetry = unique(SymmetryPlane(catalog, face, box) for face in symmetry_faces)
+    return FluidRegion(catalog.shape, ports, walls, FaceRegion(catalog, collect(wall_faces)), catalog.other_shapes, nudge_m, fill(Inf, length(ports)), symmetry)
 end
 
-# 포트 평면 바깥의 점을 포트 평면 바로 안쪽으로 옮긴다. `reach_m`은 단면 상자 둘레로 더 보는 폭이다.
+# 대칭면 바깥의 점을 대칭면 바로 안쪽으로 옮긴다.
+function inside_symmetry(region::FluidRegion, x)
+    for plane in region.symmetry
+        if plane.side * (x[plane.axis] - plane.plane_m) > -region.nudge_m
+            x = ntuple(d -> d == plane.axis ? plane.plane_m - plane.side * region.nudge_m : x[d], 3)
+        end
+    end
+    return x
+end
+
+# 포트 평면이나 대칭면 바깥의 점을 그 평면 바로 안쪽으로 옮긴다. `reach_m`은 포트의 단면 상자 둘레로 더 보는 폭이다.
 function inside_port_plane(region::FluidRegion, x, reach_m::Real)
+    x = inside_symmetry(region, x)
     for (number, port) in enumerate(region.ports)
         if is_slanted(port)
             place = port_coordinates(port, x)
@@ -620,6 +697,7 @@ end
 
 유체 영역의 상자를 두 칸 넘게 넓혀 덮는 격자. 칸 수는 다중격자에 맞게 8의 배수다.
 축에 수직인 포트는 상자 밖으로 이어지므로 영역 경계에 닿는다. 비스듬한 포트를 이은 몇 칸은 상자에 넣는다.
+대칭면은 영역 경계와 정확히 겹친다. 양쪽이 대칭면인 축에서는 칸이 형상의 두께를 정수 개로 나누어야 한다 (`symmetric_cell_size`).
 """
 function internal_flow_grid(region::FluidRegion, h::Real)
     lower, upper = port_box(region, fill(h, length(region.ports)))
@@ -627,7 +705,31 @@ function internal_flow_grid(region::FluidRegion, h::Real)
         MULTIGRID_BLOCK * ceil(Int, ((upper[a] - lower[a]) / h + 4) / MULTIGRID_BLOCK)
     end
     origin = ntuple(a -> (lower[a] + upper[a] - dims[a] * h) / 2, 3)
+    for axis in 1:3
+        planes = filter(plane -> plane.axis == axis, region.symmetry)
+        if length(planes) == 2
+            count = (upper[axis] - lower[axis]) / h
+            if round(Int, count) < 1 || abs(count - round(count)) > 1e-6
+                throw(ArgumentError("the cell size $(h) m must divide the distance between the two symmetry planes ($(upper[axis] - lower[axis]) m) into a whole number of cells"))
+            end
+            dims = Base.setindex(dims, round(Int, count), axis)
+            origin = Base.setindex(origin, lower[axis], axis)
+        elseif length(planes) == 1
+            origin = Base.setindex(origin, planes[1].side < 0 ? lower[axis] : upper[axis] - dims[axis] * h, axis)
+        end
+    end
     return StaggeredGrid(origin, h, dims)
+end
+
+"""
+    symmetric_cell_size(region, h) -> Float64
+
+`h`보다 크지 않으면서, 마주 보는 대칭면 사이를 정수 개로 나누는 가장 큰 칸 크기 (m). 마주 보는 대칭면이 없으면 `h`다.
+"""
+function symmetric_cell_size(region::FluidRegion, h::Real)
+    widths = [abs(first_plane.plane_m - second_plane.plane_m) for first_plane in region.symmetry, second_plane in region.symmetry
+              if first_plane.axis == second_plane.axis && first_plane.side < second_plane.side]
+    return isempty(widths) ? Float64(h) : minimum(width -> width / ceil(Int, width / h - 1e-6), widths)
 end
 
 # 형상과, 비스듬한 포트를 이은 부분을 담는 상자. `sizes`는 포트마다 칸 크기다.
@@ -647,13 +749,13 @@ end
 
 """
     InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length,
-                           turbulence=false, turbulence_intensity=nothing)
+                           turbulence=false, turbulence_intensity=nothing, turbulence_length=nothing)
 
 칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`).
 """
 function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
                                 cfl::Real=0.5, reference_velocity::Real, reference_length::Real,
-                                turbulence::Bool=false, turbulence_intensity=nothing)
+                                turbulence::Bool=false, turbulence_intensity=nothing, turbulence_length=nothing)
     for (name, value) in (("cell size", h), ("viscosity", nu), ("density", density), ("reference_velocity", reference_velocity),
                           ("reference_length", reference_length))
         if value <= 0
@@ -708,7 +810,7 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     simulation.potential .= 0.0
     simulation.pressure .= starting_pressure(region)
     if turbulence
-        start_turbulence!(simulation, turbulence_intensity)
+        start_turbulence!(simulation, turbulence_intensity, turbulence_length)
     end
     return simulation
 end
@@ -771,7 +873,11 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
         weights = if port.profile == :uniform
             ones(length(faces))
         elseif wall_profile === nothing
-            developed_profile(cuts, axis, inner_faces, faces)
+            developed_profile(cuts, axis, inner_faces, faces) do face, other, side
+                neighbor = face + side * unit_offset(other)
+                any(plane -> plane.axis == other && plane.side == side && neighbor[other] == ghost_cell_index(grid, other, side < 0 ? :lower : :upper),
+                    region.symmetry)
+            end
         else
             # 중심이 벽 속에 있는 면은 열린 부분의 가운데를 거리로 쓴다.
             [wall_profile(max(cuts.distance[face, axis], cuts.aperture[face, axis] * grid.h / 4)) for face in faces]
@@ -785,12 +891,13 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
 end
 
 """
-    developed_profile(cuts, axis, inner_faces, faces) -> Vector{Float64}
+    developed_profile(meets_symmetry, cuts, axis, inner_faces, faces) -> Vector{Float64}
 
-단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0. 단면이 어떤 모양이어도 된다.
+단면 위에서 완전히 발달한 속도의 모양: ∇²w = −1, 벽에서 w = 0, 대칭면에서 ∂w/∂n = 0. 단면이 어떤 모양이어도 된다.
+`meets_symmetry(face, other, side)`는 면의 `other`축 `side` 쪽이 대칭면인지다.
 벽 마찰은 풀이와 같은 계수를 쓴다.
 """
-function developed_profile(cuts, axis::Integer, inner_faces, faces)
+function developed_profile(meets_symmetry, cuts, axis::Integer, inner_faces, faces)
     number_of = Dict(face => number for (number, face) in enumerate(faces))
     rows, columns, entries = Int[], Int[], Float64[]
     for (number, face) in enumerate(faces)
@@ -801,7 +908,7 @@ function developed_profile(cuts, axis::Integer, inner_faces, faces)
                 continue
             end
             bit = 0x01 << (2 * (other - 1) + (side > 0 ? 1 : 0))
-            if cuts.open_neighbors[axis][inner] & bit == 0
+            if cuts.open_neighbors[axis][inner] & bit == 0 || meets_symmetry(face, other, side)
                 continue
             end
             weight = cuts.diffusion_scale[axis][inner][other]
@@ -821,13 +928,32 @@ function fill_port_ghosts!(simulation::InternalFlowSimulation, u)
     for opening in simulation.openings
         fill_ghosts!(simulation.grid, opening, u)
     end
+    for plane in simulation.region.symmetry
+        mirror_ghosts!(simulation.grid, plane, u)
+    end
+    return u
+end
+
+# 대칭면 바깥 유령 칸: 접선 속도는 안쪽과 같고, 법선 속도는 부호가 반대다 (대칭면에서는 0).
+function mirror_ghosts!(grid::StaggeredGrid, plane::SymmetryPlane, u)
+    side = plane.side < 0 ? :lower : :upper
+    ghost, inner = ghost_cell_index(grid, plane.axis, side), adjacent_cell_index(grid, plane.axis, side)
+    for d in 1:3
+        field = selectdim(u, 4, d)
+        if d != plane.axis
+            selectdim(field, plane.axis, ghost) .= selectdim(field, plane.axis, inner)
+        elseif side == :lower
+            selectdim(field, d, 1) .= .-selectdim(field, d, 3)
+        end
+    end
     return u
 end
 
 function fill_ghosts!(grid::StaggeredGrid, opening::PortOpening, u)
     axis = opening.port.axis
     side = opening.port.side < 0 ? :lower : :upper
-    sign = is_inflow(opening.port) ? -1.0 : 1.0
+    # 바깥에서 곧게 들어오는 포트에서는 접선 속도가 0이다.
+    sign = is_inflow(opening.port) || opening.port.is_total_pressure ? -1.0 : 1.0
     ghost_index = ghost_cell_index(grid, axis, side)
     inner_index = adjacent_cell_index(grid, axis, side)
     for face in opening.faces
@@ -851,16 +977,30 @@ end
     stable_time_step(simulation::InternalFlowSimulation) -> Float64
 
 dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²). 벽 마찰은 음해법으로 풀므로 벽에 가까운 면이 dt를 줄이지 않는다.
-난류이면 ν에 가장 큰 ν_t를 더한다.
+난류에서는 정상 해만 구하고 점성을 음해법으로 더하므로 (`side_damping`), dt = C h / max Σ_d |u_d|이다.
+C는 CFL과 `TURBULENT_CFL` 가운데 작은 값이다.
 """
 function stable_time_step(simulation::InternalFlowSimulation)
     h = simulation.grid.h
+    if simulation.turbulence !== nothing
+        return min(simulation.cfl, TURBULENT_CFL) * h / max(fastest_speed_sum(simulation), simulation.reference_velocity)
+    end
     speed_sum = 0.0
     for d in 1:3
         speed_sum += max(maximum(abs, view(simulation.u, :, :, :, d)), simulation.reference_velocity / sqrt(3.0))
     end
-    nu = simulation.nu + (simulation.turbulence === nothing ? 0.0 : maximum(simulation.turbulence.eddy_viscosity))
-    return simulation.cfl / (speed_sum / h + 6 * nu / h^2)
+    return simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
+end
+
+# 난류의 시간 단계 한계. 0.9에서는 계단 뒤 흐름이 정상에 닿지 않고 흔들린다. 점성이 음해법이라 흔들림을 줄여 주지 못한다.
+const TURBULENT_CFL = 0.5
+
+# 칸마다 세 방향 속도의 크기를 더한 값 가운데 가장 큰 것 (m/s)
+function fastest_speed_sum(simulation::InternalFlowSimulation)
+    u = simulation.u
+    return maximum(interior_cells(simulation.grid)) do cell
+        @inbounds sum(d -> max(abs(u[cell, d]), abs(u[cell + unit_offset(d), d])), 1:3)
+    end
 end
 
 # e 방향의 대류 −∂(u_e u_d)/∂x_e + u_d ∂u_e/∂x_e
@@ -958,7 +1098,7 @@ function advance_port!(simulation::InternalFlowSimulation, opening::PortOpening,
         damping = dt * side_damping(viscosity, inner, d, cuts.diffusion_scale[d][position], h)
         force = open_acceleration(simulation.scheme, u, inner, d, h, viscosity, array_size(simulation.grid), cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) +
                 nu * cuts.friction_source[d][position] / h^2 -
-                port_pressure_slope(opening, simulation.pressure, opening.boundary_pressure, face, h)
+                port_pressure_slope(opening, simulation.pressure, outside_pressure(opening, -opening.port.side * u[face, d]), face, h)
         result[face, d] = ((1 + damping) * u[face, d] + dt * force) / (1 + damping + dt * nu * cuts.friction[d][position] / h^2)
     end
     return result
@@ -977,11 +1117,30 @@ function match_port_pressures!(simulation::AbstractInternalFlow, dt::Real)
         port = opening.port
         middle = simulation.time + dt / 2
         wanted = port.pressure * port.time_factor(middle)
+        if port.is_total_pressure
+            wanted -= entering_energy(simulation, opening)
+        end
         opening.boundary_pressure += PORT_PRESSURE_RELAXATION * (wanted - opening_pressure(simulation, opening)) +
                                      port.pressure * (port.time_factor(middle + dt) - port.time_factor(middle))
     end
     return nothing
 end
+
+# 포트 면 하나에 주는 압력 p/ρ. 전압력을 주는 포트에서는 면마다 들어오는 속도 `speed`의 U²/2를 뺀다.
+# 모든 면에 같은 압력을 주면 들어오는 속도의 작은 얼룩이 점점 커져 풀이가 발산한다.
+outside_pressure(opening::FlowOpening, speed::Real) =
+    opening.port.is_total_pressure ? opening.boundary_pressure - max(speed, 0.0)^2 / 2 : opening.boundary_pressure
+
+# 포트 면에서 넓이로 평균한, 들어오는 속도의 U²/2 (m²/s²)
+function entering_energy(simulation::InternalFlowSimulation, opening::PortOpening)
+    axis = opening.port.axis
+    areas = [simulation.cuts.aperture[face, axis] for face in opening.faces]
+    speeds = [max(-opening.port.side * simulation.u[face, axis], 0.0) for face in opening.faces]
+    return sum(areas .* speeds .^ 2) / 2 / sum(areas)
+end
+
+# 포트로 들어오는 평균 속도 (m/s). 나가면 0이다.
+entering_speed(simulation::AbstractInternalFlow, opening) = max(inward_flow_rate(simulation, opening) / opening.port.area_m2, 0.0)
 
 # 압력 포트의 면에서 축 방향 압력 기울기. 칸 중심에서 면까지는 반 칸이다.
 function port_pressure_slope(opening::PortOpening, field, port_value::Real, face, h::Float64)

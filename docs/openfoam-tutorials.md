@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 21 |
-| 아직 풀지 않음, 또는 풀었으나 맞지 않음 | 2 |
-| 안 됨 (기능이 빠짐) | 18 |
+| 맞음 | 24 |
+| 풀었지만 맞지 않음 | 2 |
+| 안 됨 (기능이 빠짐) | 15 |
 
 ## 맞음
 
@@ -42,6 +42,14 @@
 `damBreakWithObstacle`은 0.4초까지만 비교했다 (튜토리얼은 2초까지). 튜토리얼은 격자를 저절로 나누지만, 기준은 고른 격자 (32³, 64³)로 풀었다.
 Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
+난류가 필요한 것 (작업 137c). 벤치마크: `benchmarks/long_openfoam_turbulent.jl`. 비교한 OpenFOAM 풀이는 Nuri와 같은 난류 모형 (realizableKE)을 쓰고 칸이 더 가늘다. 튜토리얼은 `kEpsilon`을 쓴다. 자세한 것은 [보고서 137c](reports/137c-turbulent-tutorials.md).
+
+| 튜토리얼 | 내용 | OpenFOAM과의 차이 | 주의 |
+|---|---|---|---|
+| `simpleFoam/pitzDaily` | 뒤로 꺾인 턱을 지나는 난류 | 속도 2.1 %, 바닥에 다시 붙는 자리 −5 %, 압력 회복 +9.3 % | |
+| `pisoFoam/RAS/cavity` | 뚜껑이 미끄러지는 공동의 난류 | 속도 4.2 % | |
+| `pimpleFoam/RAS/TJunction` | 전압력으로 들어와 둘로 갈라지는 관 | 관마다의 유량 +4.8, +3.4, +5.7 % | 압력을 올린 뒤의 정상 흐름만 비교함 |
+
 `BenardCells`는 정상 해가 하나가 아니다. OpenFOAM에서는 소용돌이가 12개, Nuri의 자동 설정에서는 13개가 된다.
 위의 비교는 Nuri도 12개로 시작하게 한 것이다.
 
@@ -70,12 +78,12 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 
 파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
 
-## 아직 풀지 않음, 또는 풀었으나 맞지 않음
+## 풀었지만 맞지 않음
 
-| 튜토리얼 | 쓸 기능 | 확인할 것 |
+| 튜토리얼 | 차이 | 원인 |
 |---|---|---|
-| `interFoam/RAS/weirOverflow` | 유입과 유출 | **맞지 않음.** 둑 앞의 물 높이는 42.8 m로 OpenFOAM (42.4 m)과 0.8 % 안이다. 둑 위의 물은 11.4 m로 OpenFOAM (9.4 m)보다 21 % 깊다. 난류 모형을 끈 OpenFOAM도 9.3 m라서, 모형이 까닭은 아니다 |
-| `simpleFoam/squareBend` | 내부 유동의 난류 | 유입 조건 |
+| `interFoam/RAS/weirOverflow` | 둑 위의 물이 11.4 m로 OpenFOAM (9.4 m)보다 21 % 깊다. 둑 앞의 물 높이는 42.8 m로 OpenFOAM (42.4 m)과 0.8 % 안이다 | 난류 모형을 끈 OpenFOAM도 9.3 m라서, 모형이 까닭은 아니다 |
+| `simpleFoam/squareBend` (180° 꺾인 관) | 압력 강하가 35 % 작다 (한계 10 %) | 매끈하게 굽은 벽에서 흐름이 늦게 떨어진다. 이 자리는 벽 옆 칸의 크기에 민감하다. OpenFOAM도 칸에 따라 값이 12 % 넘게 오르내린다 (2D 시험) |
 
 ## 안 됨 (기능이 빠짐)
 
@@ -84,7 +92,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 빠진 기능 | 이 기능이 필요한 튜토리얼 | 수 |
 |---|---|---|
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
-| 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 (옆면이 미끄럼) | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction`, 층류인 `icoFoam/elbow` | 9 |
+| 2. 상자 유동의 난류, 난류의 시간 변화, 되풀이 경계 | `pimpleFoam/RAS/pitzDaily`, `simpleFoam/airFoil2D`, `pipeCyclic`. 풀어 볼 수 있는 긴 2D 관로: `backwardFacingStep2D`, `turbulentFlatPlate`, 층류인 `icoFoam/elbow` | 6 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
 | 4. 난류, 부력, 복사 함께 풀기 | `buoyantSimpleFoam/hotRadiationRoom` | 1 |
 | 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
