@@ -539,11 +539,13 @@ include("dc_cable.jl")
 include("ac_cable_three_phase.jl")
 include("overhead_line_frequency_dependent.jl")
 include("gate_multiplexer.jl")
+include("fuel_cell_electrolyzer.jl")
 include("case_registry_312k.jl")
 include("case_registry_312l.jl")
 include("case_registry_312m.jl")
 include("case_registry_312n.jl")
 include("case_registry_312o.jl")
+include("case_registry_312p.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
-    OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector
+    OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer

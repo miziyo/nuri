@@ -215,9 +215,25 @@ guard_directions(::Component) = ()
 방향이 있는 감시 함수가 정확히 0에 머물다가 커질 때 교차로 볼지 반환한다. 기본값은 false다.
 위치 정지면 부품 (Hard Stop, 틈새 기어)은 true다. 행정 끝에서 쉬는 물체는 힘이 걸린 순간의 모드 정리에서
 위치가 아직 정확히 0이라 이 교차가 필요하다.
-전류와 전압, 미끄럼 속도의 감시 함수에는 쓰지 않는다. 모드 정리가 이미 맞추며, 클러치에서는 사건이 끝없이 생긴다.
+제어 신호로 바뀌는 스위치도 true다. 다른 스위치가 먼저 바꾼 순간에 자기 신호가 정확히 문턱일 수 있다.
+다이오드의 전류와 전압, 미끄럼 속도의 감시 함수에는 쓰지 않는다. 모드 정리가 이미 맞추며, 클러치에서는 사건이 끝없이 생긴다.
 """
 crosses_from_rest(::Component) = false
+
+"""
+    threshold_guard(margin, on)
+
+문턱 스위치의 상승 방향 감시 함수 g다. 여유 m = 신호 − 문턱이 m > 0이면 켜짐, m ≤ 0이면 꺼짐이다.
+꺼짐 (`on`이 false)에서 g = m, 켜짐에서 g = −m이다. g > 0이면 지금 상태가 m의 부호와 맞지 않는다.
+켜짐에서 m = 0이면 꺼야 하므로 0 대신 가장 작은 양수를 준다. 꺼짐의 m = 0은 그대로 꺼짐이다.
+`guard_directions`는 1, `crosses_from_rest`는 true로 함께 쓴다.
+"""
+@inline function threshold_guard(margin, on)
+    if !on
+        return margin
+    end
+    return margin == 0 ? nextfloat(0.0) : -margin
+end
 
 """
     initial_mode(component)
