@@ -1,5 +1,6 @@
-// 연 접촉 해석의 부품과, 맞닿거나 겹치거나 가까운 부품의 쌍. 찾기는 조작 contact_find가 한다. 접촉의 종류는 케이스 파일의 [[contact]]에 있다.
+// 연 접촉 해석이나 조립품을 흔드는 해석의 부품과, 맞닿거나 겹치거나 가까운 부품의 쌍. 찾기는 조작 contact_find가 한다. 접촉의 종류는 케이스 파일의 [[contact]]에 있다.
 
+import { isAssemblyShape } from './conditions.js';
 import { call } from './operations.js';
 
 const samePair = (one, other) => one.length === 2 && [one, [one[1], one[0]]].some(([a, b]) => a === other[0] && b === other[1]);
@@ -14,7 +15,10 @@ export class ContactParts {
   // names: 부품의 이름. found: 찾은 쌍. 아직 찾는 중이면 null이다.
   clear() { Object.assign(this, { key: '', names: [], found: null, problem: null }); }
 
-  get isOpen() { return this.app.case.solver === 'solid3d_contact'; }
+  get isOpen() {
+    const { solver } = this.app.case;
+    return solver === 'solid3d_contact' || (solver === 'solid3d_harmonic' && isAssemblyShape(this.app.shape));
+  }
 
   // 형상이나 요소 크기가 바뀌었을 때만 다시 찾는다. 요소 크기가 찾는 거리를 정한다.
   async read() {

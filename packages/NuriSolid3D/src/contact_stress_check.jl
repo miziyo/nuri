@@ -47,11 +47,14 @@ function contact_part_stresses(coarse::ContactSolution, fine::ContactSolution)
     return map(eachindex(fine.parts)) do number
         shape = fine.parts[number].problem.mesh.shape
         distance_m = max(automatic_singular_distance(shape)[1], largest_element_size(coarse.parts[number].problem.mesh))
-        places = singular_places(fine, number, edges, distance_m)
-        return part_stress(coarse.solutions[number], fine.solutions[number], places, StressExclusion(shape, distance_m, SurfaceSelector[], false,
-                           ExcludedStress[], NTuple{2, Point3}[], Dict{NTuple{3, Int}, Vector{Point3}}()))
+        places = singular_places(fine.parts, [summary.pair for summary in fine.contacts], number, edges, distance_m)
+        return part_stress(coarse.solutions[number], fine.solutions[number], places, empty_exclusion(shape, distance_m))
     end
 end
+
+# 모서리를 `push_place!`로만 더하는 빈 영역
+empty_exclusion(shape::Shape, distance_m) =
+    StressExclusion(shape, distance_m, SurfaceSelector[], false, ExcludedStress[], NTuple{2, Point3}[], Dict{NTuple{3, Int}, Vector{Point3}}())
 
 largest_element_size(mesh::SolidMesh) = maximum(position -> element_size(mesh, position), eachindex(mesh.active_elements))
 
@@ -106,13 +109,11 @@ function remove_place!(exclusion::StressExclusion, place::SingularPlace)
 end
 
 # 부품 `number`에서 응력이 무한대일 수 있는 자리들
-function singular_places(solution::ContactSolution, number::Integer, edges, distance_m)
-    parts = solution.parts
+function singular_places(parts::Vector{SolidPart}, pairs, number::Integer, edges, distance_m)
     places = SingularPlace[]
     own_corners = [edge.segment for edge in edges[number] if edge.is_concave]
     push!(places, SingularPlace("둥글기가 없는 오목한 모서리", own_corners, nothing, true))
-    for summary in solution.contacts
-        pair = summary.pair
+    for pair in pairs
         if number ∉ (pair.part_a, pair.part_b)
             continue
         end

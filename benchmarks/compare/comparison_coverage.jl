@@ -34,7 +34,8 @@ const STILL_DIFFERENT = Dict(
         "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (MA-MA)",
         "System-Level Heat Exchanger (TL-MA)", "System-Level Heat Exchanger (2P-2P)", "System-Level Condenser Evaporator (2P-TL)",
         "System-Level Condenser Evaporator (2P-G)", "System-Level Condenser Evaporator (2P-MA)",
-        "Condenser Evaporator (2P-G)", "Condenser Evaporator (TL-2P)", "Condenser Evaporator (2P-MA)"],
+        "Condenser Evaporator (2P-G)", "Condenser Evaporator (TL-2P)", "Condenser Evaporator (2P-MA)",
+        "Plate Condenser Evaporator (TL-2P)"],
     "Simscape Driveline" => ["Transmission"])
 
 # 재고표의 벤치마크 이름으로는 찾지 못하지만 Simscape와 맞은 기록이 있는 블록 → 그 기록의 이름 앞부분 (docs/problems/176).
