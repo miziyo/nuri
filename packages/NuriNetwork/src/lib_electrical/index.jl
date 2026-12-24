@@ -546,4 +546,4 @@ include("case_registry_312n.jl")
 include("case_registry_312o.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
-    OverheadLineFrequencyDependent, GateMultiplexer
+    OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector
