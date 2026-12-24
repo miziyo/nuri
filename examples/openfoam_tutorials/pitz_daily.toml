@@ -1,0 +1,34 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/pitzDaily: 뒤로 꺼진 계단 뒤의 난류 (2D). 계단 높이 25.4 mm, 유입 10 m/s.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/pitz_daily.toml
+[case]
+name = "pitz_daily"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "shapes/pitz_daily.step"
+
+[[port]]
+name = "inlet"
+faces = ["flow.side.inlet"]
+type = "inflow"
+velocity = 10.0
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["flow.side.outlet"]
+type = "pressure"
+
+# 앞면과 뒷면이 대칭면이면 2D 흐름이다.
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[turbulence]
+intensity = 0.05        # 튜토리얼의 k = 0.375 m²/s²
+mixing_length = 0.00254 # 튜토리얼의 ε = 14.855 m²/s³
+
+[grid]
+cell_size = 0.00127  # 계단 높이에 칸 20개. 두께에는 칸 하나

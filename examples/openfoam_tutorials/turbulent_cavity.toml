@@ -1,0 +1,21 @@
+# OpenFOAM 튜토리얼 incompressible/pisoFoam/RAS/cavity: 뚜껑이 미끄러지는 정사각형 공동의 난류, Re 1만 (2D).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/turbulent_cavity.toml
+[case]
+name = "turbulent_cavity"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1e-5        # m²/s
+
+[geometry]
+step = "shapes/cavity.step"
+
+[[wall]]
+faces = ["flow.side.top"]
+velocity = [1.0, 0.0, 0.0]
+
+[symmetry]
+faces = ["flow.start", "flow.end"]
+
+[grid]
+cell_size = 0.0025

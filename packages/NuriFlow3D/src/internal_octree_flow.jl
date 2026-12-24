@@ -177,7 +177,7 @@ function limit_slanted_reach(region::FluidRegion, tree::Octree)
         return region
     end
     reaches = [is_slanted(port) ? WALL_REACH_CELLS * port_cell_size(region, tree, port) : Inf for port in region.ports]
-    return FluidRegion(region.shape, region.ports, region.walls, region.wall_region, region.other_shapes, region.nudge_m, reaches)
+    return FluidRegion(region.shape, region.ports, region.walls, region.wall_region, region.other_shapes, region.nudge_m, reaches, region.symmetry)
 end
 
 # 포트 면에 걸친 칸의 크기. 유체 안의 칸 크기가 서로 다르면 오류를 낸다.
@@ -205,7 +205,7 @@ function check_port_paths(grid::InternalOctreeGrid, region::FluidRegion)
     end
     straight = filter(port -> !is_slanted(port), region.ports)
     check_port_paths(grid.grids[end], FluidRegion(region.shape, straight, region.walls, region.wall_region, region.other_shapes, region.nudge_m,
-                                                  fill(Inf, length(straight))))
+                                                  fill(Inf, length(straight)), region.symmetry))
     return nothing
 end
 

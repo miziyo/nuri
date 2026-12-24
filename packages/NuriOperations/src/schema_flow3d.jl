@@ -97,12 +97,15 @@ function internal_flow_keys()
             choice("type", ["inflow", "pressure", "outflow"], "inflow: 유량을 정함, pressure와 outflow: 압력을 정함"; required=true),
             number("velocity", "m/s", "평균 속도"), number("flow_rate", "m³/s", "유량"),
             choice("profile", ["auto", "developed", "uniform"], "유입 속도의 분포"; default="auto"),
-            number("pressure", "Pa", "압력"; default=0.0), signal, number("temperature", "K", "들어오는 유체의 온도 (온도를 풀 때)"),
+            number("pressure", "Pa", "압력"; default=0.0),
+            number("total_pressure", "Pa", "전압력 p + ρU²/2. 큰 통에서 유체가 들어오는 자리에 pressure 대신 쓴다"), signal, number("temperature", "K", "들어오는 유체의 온도 (온도를 풀 때)"),
         ], "유체가 드나드는 면"; selector="type",
-            variants=["inflow" => variant(; optional=["profile"], exactly_one=[["velocity", "flow_rate"]]), "pressure" => variant(; optional=["pressure"]),
-                      "outflow" => variant(; optional=["pressure"])]),
+            variants=["inflow" => variant(; optional=["profile"], exactly_one=[["velocity", "flow_rate"]]), "pressure" => variant(; optional=["pressure", "total_pressure"]),
+                      "outflow" => variant(; optional=["pressure", "total_pressure"])]),
         tables("wall", [faces_key(; required=true), vector3("velocity", "m/s", "미끄러지는 속도"), vector3("angular_velocity", "rad/s", "도는 속도"),
                         vector3("center", "m", "도는 중심")], "움직이는 벽. 적지 않은 면은 멈춘 벽이다"; needs=["angular_velocity" => ["center"]]),
+        table("symmetry", [faces_key(; required=true)],
+              "흐름이 거울처럼 대칭인 면. 마찰이 없다. 축에 수직이고 형상의 끝에 있어야 한다. 얇은 판의 앞면과 뒷면을 모두 적으면 2D 흐름을 푼다. 온도와 함께 쓸 수 없다"),
         tables("heat", [
             key("name", :string, "이름"), faces_key(; required=true), choice("kind", ["temperature", "heat_flux", "convection"], "조건의 종류"; required=true),
             number("temperature", "K", "벽의 온도"), number("flux", "W/m²", "유체로 들어가는 열유속"), number("h", "W/(m² K)", "바깥쪽 열전달 계수"),
@@ -123,6 +126,7 @@ function internal_flow_keys()
         table("turbulence", [
             choice("model", ["auto", "realizable_k_epsilon", "none"], "난류 모형. 자동: 정상 흐름, 균일 격자이고 레이놀즈 수가 2300보다 크면 켠다"; default="auto"),
             number("intensity", "", "고른 속도로 들어오는 포트의 난류 세기 (0보다 크고 1보다 작다). 자동: 0.16 Re^(-1/8)"; positive=true),
+            number("mixing_length", "m", "고른 속도로 들어오는 포트의 섞임 길이. 자동: 수력 지름의 0.07배"; positive=true),
         ], "난류"),
         table("report", [
             report_point_keys();
