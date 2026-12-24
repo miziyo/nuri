@@ -47,23 +47,25 @@ face_value(::CentralScheme, u, cell, d, e, advecting, upper_index) = 0.5 * (u[ce
     F = a φ − ν (u_d[I] − u_d[I − e_e]) / h
 
 a는 그 면의 e 방향 속도 (이웃 두 값의 평균), φ는 그 면의 u_d (보간 방법에 따름)다.
+점성이 변하면 (`BoxViscosity`) 점성 몫은 ν (∂u_d/∂x_e + ∂u_e/∂x_d)이다.
 """
 @inline function momentum_flux(scheme::ConvectionScheme, u, cell, d, e, h, nu, upper_index)
     advecting = 0.5 * (u[cell, e] + u[cell - unit_offset(d), e])
     value = face_value(scheme, u, cell, d, e, advecting, upper_index)
-    diffusive = nu * (u[cell, d] - u[cell - unit_offset(e), d]) / h
-    return advecting * value - diffusive
+    return advecting * value - viscous_flux(nu, u, cell, d, e, h)
 end
 
 """
-    momentum_rhs!(rhs, u, grid, nu, scheme) -> rhs
+    momentum_rhs!(rhs, u, grid, viscosity, scheme) -> rhs
 
 모든 안쪽 면에서 r_d = Σ_e (F_e(I) − F_e(I + e_e)) / h (m/s²)를 계산한다.
-영역 경계의 수직 면 값은 뒤에서 경계 조건이 덮어쓴다.
+영역 경계의 수직 면 값은 뒤에서 경계 조건이 덮어쓴다. `viscosity`는 동점성 계수 (m²/s) 또는 `BoxViscosity`다.
 """
-function momentum_rhs!(rhs, u, grid::StaggeredGrid, nu::Real, scheme::ConvectionScheme)
+momentum_rhs!(rhs, u, grid::StaggeredGrid, nu::Real, scheme::ConvectionScheme) = advance_rhs!(rhs, u, grid, Float64(nu), scheme)
+momentum_rhs!(rhs, u, grid::StaggeredGrid, viscosity::BoxViscosity, scheme::ConvectionScheme) = advance_rhs!(rhs, u, grid, viscosity, scheme)
+
+function advance_rhs!(rhs, u, grid::StaggeredGrid, viscosity, scheme::ConvectionScheme)
     h = grid.h
-    viscosity = Float64(nu)
     upper = (grid.dims[1] + 2, grid.dims[2] + 2, grid.dims[3] + 2)
     threaded_slabs(interior_cells(grid)) do cell
         @inbounds for d in 1:3

@@ -2,7 +2,7 @@
 
 import { call } from '../operations.js';
 import { make } from '../dom.js';
-import { dot, faceFrame } from '../face_frame.js';
+import { dot, faceFrame, placeFrame } from '../face_frame.js';
 import { TYPE_TEXTS } from './model.js';
 
 const KEY_TEXTS = {
@@ -172,8 +172,7 @@ const FIELDS = {
     const draw = () => {
       const place = placeNow();
       if ('face' in place && !place.face) return app.notice('그릴 면을 먼저 고르십시오.', true);
-      if (app.model.features.some((feature) => feature.id === place.face && feature.type === 'plane')) return app.notice('기울인 평면에는 아직 마우스로 그릴 수 없습니다. 윤곽을 사각형, 원, 타원, 선 가운데에서 고르고 크기를 적으십시오.', true);
-      if (place.face && !app.shape?.shapes[0]?.faces.some((face) => face.name === place.face)) {
+      if (place.face && !placeFrame(app, place)) {
         // 뒤의 작업이 그 면을 없앴다. 스케치를 그린 때로 돌아가면 면이 있다.
         const back = button('이 스케치까지 돌아가기', () => { app.notice(''); app.model.rewind(id); });
         return app.notice(`면 ${place.face}이(가) 지금 형상에 없습니다.`, true, ...(isNew ? [] : [back]));

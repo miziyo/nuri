@@ -41,7 +41,7 @@ end
         params = TOML.parsefile(path)
         missed = String[]
         # 갈래를 고르는 표의 이름은 틀리면 다른 갈래로 검사된다: 오류가 나면 충분하고, 맞는 이름을 알려 주는지는 따로 본다.
-        branch_names = ("free_surface", "port", "wall")
+        branch_names = ("free_surface", "port", "wall", "gas")
         visit_keys(params) do table, name, place
             wrong_name = name * "x"
             table[wrong_name] = pop!(table, name)

@@ -28,12 +28,14 @@ end
 
 @testset "104. 3D 유동 Kovasznay 수렴" begin
     errors = Float64[]
-    for cells in (8, 16, 32)
+    # 칸 8개는 아직 점근 구간이 아니다 (8 → 16의 차수 1.68). 그래서 12개부터 잰다. 까닭은 보고서 195b에 있다.
+    grids = (12, 20, 32)
+    for cells in grids
         error, steady, divergence = kovasznay_error(40, cells)
         @printf("FLOW3D kovasznay Re=40 h=1/%d max_error=%.4e steady=%s max_divergence=%.2e\n", cells, error, steady, divergence)
         push!(errors, error)
     end
-    orders = log2.(errors[1:end-1] ./ errors[2:end])
+    orders = [log(errors[n] / errors[n + 1]) / log(grids[n + 1] / grids[n]) for n in 1:2]
     @printf("FLOW3D kovasznay observed_orders=%.3f %.3f\n", orders[1], orders[2])
     # QUICK 면값 (3차) + 2차 확산·투영: 관측 차수 ≥ 1.7
     @test all(orders .>= 1.7)

@@ -1,0 +1,39 @@
+# OpenFOAM 튜토리얼 incompressible/nonNewtonianIcoFoam/offsetCylinder: 점성이 변형 속도에 따라 커지는 유체가 통로 속의 치우친 원기둥을 지난다 (2D).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/offset_cylinder.toml
+[case]
+name = "offset_cylinder"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.01        # m²/s. 자동 설정에만 쓴다. 풀이의 점성은 아래 식이 정한다
+
+[viscosity_model]
+type = "cross"
+zero_shear = 0.01       # m²/s
+infinite_shear = 10.0   # m²/s
+time_constant = 0.4     # s
+exponent = 3.0
+
+[domain]
+lower = [-5.0, -1.5, 0.0]
+upper = [5.0, 2.5, 0.25]
+
+[boundary]
+x_min = {type = "inflow", velocity = [1.0, 0.0, 0.0]}
+x_max = "outflow"
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.125
+
+[time]
+mode = "steady"
+end_time = 2.0
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.0]
+radius = 1.0
+axis = [0.0, 0.0, 1.0]
+length = 4.0
