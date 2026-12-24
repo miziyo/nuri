@@ -39,3 +39,8 @@ report('outside 6 mm', [n for n, x in position.items() if x[0] + 0.06 > 0.006 an
 report('outside 6 mm, not hole', [n for n, x in position.items()
                                   if x[0] + 0.06 > 0.006 and corner_distance(x) > 0.006 and math.hypot(x[0] + 0.03, x[1] - 0.005) > 0.016])
 report('fixed face within 6 mm', [n for n, x in position.items() if x[0] + 0.06 <= 0.006])
+if 'PE' in fields:
+    strain = fields['PE']
+    outside = [n for n, x in position.items() if x[0] + 0.06 > 0.005 and corner_distance(x) > 0.005]
+    n = max(outside, key=lambda n: strain[n][0])
+    print('outside 5 mm: max plastic strain %.5e at' % strain[n][0], position[n])

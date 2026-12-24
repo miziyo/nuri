@@ -12,7 +12,7 @@ const STATE_TEXTS = { starting: '풀이를 준비하는 중입니다', running: 
 const VERDICT_TEXTS = { ok: '기준을 만족합니다', fail: '기준보다 약합니다', unknown: '판정하지 못합니다' };
 const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지 않음' };
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
-  mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
+  max_plastic_strain: '최대 영구 변형률', mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
   max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
@@ -24,6 +24,8 @@ const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s
 // 표면의 값을 3D에 그릴 수 있는 솔버: 처음에 보일 값이 앞에 온다.
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
 const STRESS = [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
+// 금속의 영구 변형을 풀었을 때.
+const YIELDED_STRESS = [['영구 변형률', 'plastic_strain'], ...STRESS, ['단면의 영구 변형률', 'plastic_strain_inside']];
 // 일정한 하중을 받으며 흔들릴 때. 항복은 합친 응력으로 판정한다.
 const LOADED_STRESS = [['합친 응력', 'combined_von_mises'], ['흔들리는 응력', 'von_mises'], ['변위', 'displacement'],
   ['단면의 합친 응력', 'combined_von_mises_inside'], ['단면의 흔들리는 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
@@ -36,6 +38,12 @@ const PLAY_MS = 120; // 시간을 움직여 볼 때 한 시각을 보이는 시�
 const SMALL_SHARE = 0.1; // 유효 질량이 이보다 작으면 그 방향으로 흔들어도 잘 떨리지 않는다.
 const POLL_MS = 1000;
 const weak = (text) => make('p', { className: 'weak' }, text);
+
+// 영구 변형을 풀다가 부품이 무너지면 풀이가 이 글로 멈춘다 (NuriSolid3D의 solve_plastic). 어느 하중까지 버텼는지 알린다.
+function failureText(message) {
+  const [, factor] = message.match(/no equilibrium found beyond ([\d.e+-]+) of the load/) ?? [];
+  return factor ? `부품이 정한 하중의 약 ${short(Number(factor), 3)}배까지만 버티고 무너집니다. 하중을 줄이거나, 부품을 두껍게 하거나, 더 강한 재질을 고르십시오.` : message;
+}
 
 function nameText(name, note = '') {
   // 설명의 첫 문장이 어느 자리인지 알린다.
@@ -57,7 +65,8 @@ const isPortValue = (name) => /_(flow_rate_m3_s|pressure_Pa)$|^pressure_drop_.+_
 const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count', 'response_change']; // 풀이를 살피는 값이고 답이 아니다.
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
 const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
-function valueText({ value: found, unit }) {
+function valueText({ name, value: found, unit }) {
+  if (name === 'max_plastic_strain') return `${short(100 * found, 3)} %`;
   const value = Array.isArray(found) ? Math.hypot(...found) : found; // 힘은 크기만 보인다.
   if (unit === 's' && typeof value === 'number') return timeText(value);
   if (unit === 'K' && typeof value === 'number') return temperatureText(value);
@@ -135,8 +144,9 @@ export function show(body, app) {
   const isVibration = () => file.solver === 'solid3d_modal';
   const canDraw = () => (file.solver in FIELDS_OF && (file.solver !== 'flow3d' || isInternalFlow(app))) || (isVibration() && modes().length > 0);
   const hasCombined = () => result.quantities.some(({ name }) => name === 'combined_max_von_mises');
-  const fields = () => (hasCombined() ? LOADED_STRESS : FIELDS_OF[file.solver]);
-  const firstField = () => (isVibration() ? 'mode_1' : fields()[0][1]);
+  const hasYielding = () => result.quantities.some(({ name }) => name === 'max_plastic_strain');
+  const fields = () => (hasCombined() ? LOADED_STRESS : hasYielding() ? YIELDED_STRESS : FIELDS_OF[file.solver]);
+  const firstField = () => (isVibration() ? 'mode_1' : hasYielding() && !result.quantities.find(({ name }) => name === 'max_plastic_strain').value ? 'von_mises' : fields()[0][1]);
   const modes = () => result.quantities.filter((entry) => /^frequency_\d+$/.test(entry.name));
 
   async function showView(name) {
@@ -164,7 +174,7 @@ export function show(body, app) {
     return make('div', { className: 'group' }, make('div', { className: 'row' }, button, isRunning ? make('span', { role: 'status' }, `${STATE_TEXTS[status.state]} (${Math.round(status.elapsed_s ?? 0)}초)`) : null),
       file.oldShapes.length && !isRunning ? oldShapeNote(file) : null,
       problems && !isRunning ? weak('"조건" 패널의 남은 일을 먼저 끝내십시오.') : null,
-      status && !isRunning ? make('p', { className: 'warning' }, `${STATE_TEXTS[status.state] ?? status.state}. ${status.message ?? ''}`) : null,
+      status && !isRunning ? make('p', { className: 'warning' }, `${STATE_TEXTS[status.state] ?? status.state}. ${failureText(status.message ?? '')}`) : null,
       status?.log_tail ? make('div', { className: 'log', tabIndex: 0, 'aria-label': '풀이 기록' }, status.log_tail) : null,
       !result && !status ? weak('풀면 여기에 판정과 값이 나옵니다. 풀이는 다른 프로세스에서 돌아서 화면을 닫아도 끝까지 갑니다.') : null);
   }
@@ -182,8 +192,15 @@ export function show(body, app) {
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
       judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'})`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
+      judgement.plastic_limit ? drawPlasticLimit(judgement) : null,
       judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
+  }
+
+  // 영구 변형: 재료가 항복한 뒤에는 응력이 거의 늘지 않으므로 영구 변형률로 판정한다.
+  function drawPlasticLimit({ plastic_limit: limit }) {
+    const save = (value) => (value === null ? file.edit({ remove: 'criteria.plastic_strain' }) : value > 0 ? file.edit({ set: 'criteria.plastic_strain', value }) : app.notice('허용 영구 변형률은 0보다 커야 합니다.', true));
+    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '허용 영구 변형률 (%)'), numberInput('허용 영구 변형률', limit, { scale: 0.01, min: 0, disabled: !result.is_current }, save));
   }
 
   // 흔들리는 조립품의 부품 하나: 판정과 항복, 피로의 여유.

@@ -186,19 +186,39 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
                           limit=limit_pa, smallest_m=NuriSolid3D.smallest_element_size(result.solution.problem.mesh) / 2)
     largest_m = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
     shape = case_shape(case)
-    inner = inner_samples(shape, point -> stress_and_move(sampler, point), 4)
+    is_plastic = result.solution.history !== nothing
+    inner = inner_samples(shape, point -> stress_and_move(sampler, point; is_plastic=is_plastic), is_plastic ? 5 : 4)
     named_arrays = [field_arrays(field, "von_mises");
                     ["wall_distance" => vec(inner.distance_m), "von_mises_inside" => inner_part(inner, 1), "displacement_inside" => inner_part(inner, 2:4)]]
-    return write_surface(folder, field, named_arrays,
-                         [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit)
-                          for (name, unit, limit) in (("von_mises", "Pa", limit_pa), ("displacement", "m", largest_m), ("von_mises_inside", "Pa", limit_pa), ("displacement_inside", "m", largest_m))];
+    shown = [("von_mises", "Pa", limit_pa), ("displacement", "m", largest_m), ("von_mises_inside", "Pa", limit_pa), ("displacement_inside", "m", largest_m)]
+    if is_plastic
+        largest_strain = only(entry["value"] for entry in object["quantities"] if entry["name"] == "max_plastic_strain")
+        push!(named_arrays, "plastic_strain" => surface_strains(sampler, field), "plastic_strain_inside" => inner_part(inner, 5))
+        push!(shown, ("plastic_strain", "", largest_strain), ("plastic_strain_inside", "", largest_strain))
+    end
+    return write_surface(folder, field, named_arrays, [record("name" => name, "unit" => unit, "lowest" => 0.0, "limit" => limit) for (name, unit, limit) in shown];
                          volume=volume_record(inner, shape))
 end
 
-# 부품 안의 한 자리의 응력과 변위. 재료가 없는 자리면 `nothing`이다.
-function stress_and_move(sampler, point)
-    found = NuriSolid3D.sample_surface(sampler, point, (0.0, 0.0, 0.0))
-    return found === nothing ? nothing : (found[2], found[1]...)
+# 표면의 점마다의 누적 소성 변형률.
+function surface_strains(sampler, field::SurfaceField)
+    strains = fill(Float32(NO_VALUE), length(field.points))
+    Threads.@threads :greedy for vertex in eachindex(strains)
+        found = NuriSolid3D.sample_yielding(sampler, field.points[vertex], field.normals[vertex])
+        if found !== nothing
+            strains[vertex] = found[3]
+        end
+    end
+    return strains
+end
+
+# 부품 안의 한 자리의 응력과 변위. `is_plastic`이면 끝에 누적 소성 변형률을 붙인다. 재료가 없는 자리면 `nothing`이다.
+function stress_and_move(sampler, point; is_plastic::Bool=false)
+    found = NuriSolid3D.sample_yielding(sampler, point, (0.0, 0.0, 0.0))
+    if found === nothing
+        return nothing
+    end
+    return is_plastic ? (found[2], found[1]..., found[3]) : (found[2], found[1]...)
 end
 
 # 접촉 해석: 부품마다 표면과 안쪽의 응력과 변위, 접촉 압력을 재고 이어 붙인다. 맞닿은 두 면은 같은 자리에 있으므로 부품을 섞어서 재면 안 된다.

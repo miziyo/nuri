@@ -207,6 +207,9 @@ end
 
 @testset "소성의 결과" begin
     params = TOML.parse(SOLID_CASE)
+    # 표면의 값을 쓰려면 면 번호가 있는 STEP이 필요하다. 0.1 × 0.06 × 0.04 m 상자다.
+    params["geometry"] = Dict{String, Any}("step" => joinpath(REPOSITORY, "packages", "NuriGeometry", "test", "data", "box_inch.step"))
+    params["mesh"] = Dict{String, Any}("element_size" => 0.02)
     params["fixed"] = [Dict{String, Any}("face" => "$(axis)_min", "components" => [axis]) for axis in ("x", "y", "z")]
     params["load"] = [Dict{String, Any}("face" => "x_max", "pressure" => -255e6)]
     merge!(params["material"], Dict{String, Any}("plastic_stress" => [240e6, 270e6], "plastic_strain" => [0.0, 0.025]))
@@ -219,9 +222,19 @@ end
         path = joinpath(folder, "pull.toml")
         open(io -> TOML.print(io, params), path, "w")
         case = NuriCore.load_case(path)
-        values = Dict(entry["name"] => entry["value"] for entry in result_record(case, NuriCore.run_case(case))["quantities"])
+        result = NuriCore.run_case(case)
+        stored = result_record(case, result)
+        values = Dict(entry["name"] => entry["value"] for entry in stored["quantities"])
         # 하중을 없앤 뒤: 소성 변형률 (255 − 240) / 1200이 남고 응력은 없다.
         @test values["max_plastic_strain"] ≈ 0.0125 rtol = 1e-3
         @test values["max_von_mises"] < 1e6
+
+        # 3D에 그릴 영구 변형률: 표면과 안쪽이 모두 같다.
+        NuriOperations.write_result_view(folder, case, result, stored)
+        described = NuriOperations.parse_json(read(joinpath(folder, "view", "surface.json"), String))
+        arrays = NuriOperations.read_arrays(joinpath(folder, "view", "surface.bin"), described["arrays"])
+        @test all(value -> isapprox(value, 0.0125; rtol=1e-2), arrays["plastic_strain"])
+        @test all(value -> isapprox(value, 0.0125; rtol=1e-2), arrays["plastic_strain_inside"][arrays["wall_distance"] .<= 0])
+        @test Set(field["name"] for field in described["fields"]) ⊇ ["plastic_strain", "plastic_strain_inside"]
     end
 end

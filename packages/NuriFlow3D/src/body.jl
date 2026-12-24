@@ -121,30 +121,65 @@ function body_region(grid::StaggeredGrid, shape::Shape, margin_m::Real)
 end
 
 """
-    update_moving_body!(body, grid, moving, previous_region) -> region
+    FixedBody(grid, shape; epsilon_m=grid.h)
+
+움직이는 몸과 함께 두는 멈춘 몸 (통의 벽, 방해판). 시간에 따라 변하지 않으므로 한 번만 잰다.
+
+- `coefficients`: 멈춘 몸만 있을 때의 BDIM 계수
+- `distances`: 속도 면마다 멈춘 몸까지의 부호 거리 (m)
+"""
+struct FixedBody
+    shape::Shape
+    coefficients::BodyCoefficients
+    distances::Array{Float64, 4}
+end
+
+function FixedBody(grid::StaggeredGrid, shape::Shape; epsilon_m::Real=grid.h)
+    distances = vector_field(grid)
+    threaded_slabs(CartesianIndices(array_size(grid))) do cell
+        for d in 1:3
+            distances[cell, d] = signed_distance(shape, face_center(grid, cell, d))
+        end
+    end
+    return FixedBody(shape, measure_body(grid, shape; epsilon_m=epsilon_m), distances)
+end
+
+"""
+    update_moving_body!(body, grid, moving, previous_region, fixed=nothing) -> region
 
 움직이는 몸 (`MovingShape`, 시각 t)의 BDIM 계수를 다시 잰다.
 
-1. 지난 영역 `previous_region`을 유체로 되돌린다: μ₀ = 1, μ₁ = 0, V = 0.
+1. 지난 영역 `previous_region`을 유체로 되돌린다: μ₀ = 1, μ₁ = 0, V = 0. 멈춘 몸 `fixed` (`FixedBody`)가 있으면 그 몸만 있을 때의 값으로 되돌린다.
 2. 새 영역 (몸 상자 + ε + 2h)의 면마다 μ₀, μ₁ n과 몸 속도 V(x, t) = ṡ + Ω × (x − c₀ − s)를 잰다.
+   멈춘 몸이 더 가까운 면은 그대로 둔다 (V = 0).
+   몸에서 ε + 2h보다 먼 칸은 건너뛴다: μ₀ < 1인 면과 그 옆 면 (∇f에 쓴다)은 모두 그 안에 있다.
 
 몸 근처만 다시 재므로 한 단계 비용이 영역 전체 측정보다 훨씬 작다. 새 영역을 돌려준다.
 """
-function update_moving_body!(body::BodyCoefficients, grid::StaggeredGrid, moving::MovingShape, previous_region)
+function update_moving_body!(body::BodyCoefficients, grid::StaggeredGrid, moving::MovingShape, previous_region,
+                             fixed::Union{Nothing, FixedBody}=nothing)
     for cell in previous_region
         for d in 1:3
-            body.fluid_fraction[cell, d] = 1.0
+            body.fluid_fraction[cell, d] = fixed === nothing ? 1.0 : fixed.coefficients.fluid_fraction[cell, d]
             body.body_velocity[cell, d] = 0.0
             for e in 1:3
-                body.first_moment[cell, d, e] = 0.0
+                body.first_moment[cell, d, e] = fixed === nothing ? 0.0 : fixed.coefficients.first_moment[cell, d, e]
             end
         end
     end
     epsilon = body.epsilon_m
     region = body_region(grid, moving, epsilon + 2 * grid.h)
+    # 칸 중심에서 면 중심까지는 h/2이고, 부호 거리는 그보다 많이 변하지 않는다.
+    reach = epsilon + 2.5 * grid.h
     threaded_slabs(region) do cell
+        if signed_distance(moving, cell_center(grid, cell)) > reach
+            return nothing
+        end
         for d in 1:3
             position = face_center(grid, cell, d)
+            if fixed !== nothing && fixed.distances[cell, d] < signed_distance(moving, position)
+                continue
+            end
             body.body_velocity[cell, d] = body_point_velocity(moving.motion, position, moving.time)[d]
             measure_face!(body.fluid_fraction, body.first_moment, cell, d, moving, position, epsilon)
         end

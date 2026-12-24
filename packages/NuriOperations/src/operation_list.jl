@@ -9,7 +9,7 @@ function register_solver_operations!()
     register_operation!(Operation("solver_list", "풀 수 있는 해석의 목록을 본다. 무엇을 쓸지 모르면 여기서 시작한다.", InputField[], solver_list; read_only=true))
     register_operation!(Operation("solver_describe", "솔버의 케이스 키를 모두 본다: 뜻, 단위, 기본값, 고를 수 있는 값, 예제 케이스. 케이스를 쓰기 전에 부른다.",
         [InputField("solver", :string, "솔버 이름"; required=true),
-         InputField("variant", :string, "갈래. flow3d는 external, internal, free_surface, compressible 가운데 하나")], solver_describe; read_only=true))
+         InputField("variant", :string, "갈래. flow3d는 external, internal, free_surface, compressible, zones 가운데 하나")], solver_describe; read_only=true))
     register_operation!(Operation("block_list", "1D 해석 (solver = \"system\")의 블록과 회로망 부품을 찾는다.",
         [InputField("search", :string, "이름이나 설명에 든 글"), InputField("limit", :integer, "보일 개수"; default=100)], block_list; read_only=true))
     register_operation!(Operation("block_describe", "1D 블록이나 회로망 부품 하나의 키와 식을 본다.",
