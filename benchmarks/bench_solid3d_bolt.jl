@@ -1,4 +1,4 @@
-# 103h. 볼트 조임: 볼트와 관이 하중을 나누는 식, 조인 판의 마찰이 하중을 되돌릴 때 남기는 힘, 볼트로 조인 판 두 장 (CalculiX)을 검사한다.
+# 103h. 볼트 조임: 볼트와 관이 하중을 나누는 식, 조인 판의 마찰이 하중을 되돌릴 때 남기는 힘, 볼트로 조인 판 두 장과 볼트 두 개로 묶은 판 (CalculiX)을 검사한다.
 module Solid3DBoltBenchmark
 
 using NuriGeometry
@@ -120,6 +120,49 @@ function bolted_plates(h)
             opening_m=displacement_at(loaded[3], edge)[3] - displacement_at(loaded[2], edge)[3])
 end
 
+# V4. 볼트 두 개로 묶은 판 두 장 (examples/cad/bolted_plates.toml, y로 자른 절반). 볼트마다 10 kN으로 조인 뒤 위 판을 옆으로 1 kN으로 당긴다. 마찰 계수 0.2.
+# 볼트와 너트는 한 덩어리로 만든다. 기준: CalculiX C3D20, 요소 2 mm, 접촉 강성 3e6 MPa/mm (benchmarks/calculix/solid3d_bolted_plates/).
+const S355 = LinearElastic(210e9, 0.3)
+const TWO_BOLT_REFERENCE = (forces_n=[9932.51, 9967.56], shortenings_m=[19.423e-6, 19.456e-6])
+# (부품, 점 (m), x와 z의 변위 (µm))
+const TWO_BOLT_POINTS = [("lower", (0.1, 0.0, 0.0), (-0.596, -42.422)),
+                         ("lower", (0.05, 0.0, 0.0), (-0.911, -18.014)),
+                         ("upper", (0.1, 0.0, 0.016), (7.642, -41.510)),
+                         ("upper", (0.0, 0.0, 0.016), (5.324, 3.807)),
+                         ("bolt1", (0.02, 0.0, 0.022), (7.897, -9.662)),
+                         ("bolt2", (0.08, 0.0, 0.022), (10.227, -36.900)),
+                         ("bolt1", (0.02, 0.0, -0.012), (-5.834, -1.673)),
+                         ("bolt2", (0.08, 0.0, -0.012), (-6.638, -28.914))]
+const TWO_BOLT_PARTS = Dict("lower" => 1, "upper" => 2, "bolt1" => 3, "bolt2" => 4)
+
+function two_bolt_errors(plate_m, bolt_m)
+    disc(x_mm, radius_mm, low_mm, high_mm) = Cylinder((x_mm / 1000, 0.0, (low_mm + high_mm) / 2000), (0.0, 0.0, 1.0), radius_mm / 1000, (high_mm - low_mm) / 1000)
+    half(shape) = ShapeIntersection(shape, Box((0.05, 0.05, 0.0), (0.4, 0.1, 0.4)))
+    plate(low_mm) = ShapeDifference(Box((0.05, 0.01, low_mm / 1000 + 0.004), (0.1, 0.02, 0.008)),
+                                    ShapeUnion([disc(x, 5.5, low_mm - 5, low_mm + 13) for x in (20, 80)]))
+    bolt(x) = half(ShapeUnion([disc(x, 5, -12, 22), disc(x, 8, 16, 22), disc(x, 8.5, -8, 0)]))
+    shapes = [("lower", plate(0), plate_m), ("upper", plate(8), plate_m), ("bolt1", bolt(20), bolt_m), ("bolt2", bolt(80), bolt_m)]
+    parts = map(shapes) do (name, shape, h)
+        mesh = solid_mesh(shape, h; origin=bounding_box(shape).lo .* (1.0, 0.0, 1.0))
+        face(selected) = face_quadrature(mesh, bounding_face(shape, selected))
+        supports = [FixedSupport(face_quadrature(mesh, FaceSelector(2, 0.0)), [2], (0.0, 0.0, 0.0))]
+        if name == "lower"
+            push!(supports, FixedSupport(face("x_min"), [1, 2, 3], (0.0, 0.0, 0.0)))
+        end
+        loads = name == "upper" ? [surface_load_from_force(face("x_max"), (500.0, 0.0, 0.0))] : SurfaceLoad[]
+        return SolidPart(name, SolidProblem(mesh, S355; supports=supports, loads=loads, allow_free=true))
+    end
+    touching(a, b) = find_contact(parts, a, b; kind=:friction, friction_coefficient=0.2, search_distance_m=1e-3)
+    pairs = [touching(1, 2); [touching(plate, bolt) for bolt in (3, 4) for plate in (1, 2)]]
+    history = solve_contact_history(parts, pairs; bolts=[bolt_section(parts, pairs, bolt; force_n=5000.0, axis=(0.0, 0.0, 1.0)) for bolt in (3, 4)])
+    solutions = last(history.steps).solutions
+    moved_um = [1e6 .* displacement_at(solutions[TWO_BOLT_PARTS[part]], point)[[1, 3]] for (part, point, _) in TWO_BOLT_POINTS]
+    differences_um = [maximum(abs, moved .- reference) for (moved, (_, _, reference)) in zip(moved_um, TWO_BOLT_POINTS)]
+    return (displacement=maximum(differences_um) / maximum(maximum(abs, reference) for (_, _, reference) in TWO_BOLT_POINTS),
+            force=maximum(relative_error.(2 .* history.bolt_forces_n[2], TWO_BOLT_REFERENCE.forces_n)),
+            shortening=maximum(relative_error.(history.shortenings_m, TWO_BOLT_REFERENCE.shortenings_m)))
+end
+
 @testset "103h. 볼트 조임" begin
     # V1. 격자 3개. 1차원 상태라 격자 오차가 없고, 남는 오차는 뚜껑의 무름에서 온다. 허용 1e-3.
     sleeve = [sleeve_errors(h) for h in (0.01, 0.005, 0.0025)]
@@ -145,6 +188,14 @@ end
     @test errors(:shortening_m)[3] <= 1e-2
     @test errors(:force_n)[3] <= 1e-3
     @test abs(plates[3].opening_m - REFERENCE.opening_m) <= 1e-3 * REFERENCE.shortening_m
+
+    # V4. 격자 3개 (판의 요소, 볼트의 요소). 허용 (마지막 격자): 변위의 차이 1e-2 × 가장 큰 변위, 하중 뒤의 축력 1e-3, 조인 길이 1e-2.
+    joints = [two_bolt_errors(plate_m, bolt_m) for (plate_m, bolt_m) in ((0.005, 0.0033), (0.004, 0.0025), (0.003, 0.002))]
+    @printf("SOLID3D_BOLT V4 two_bolts displacement_errors=%.2e,%.2e,%.2e force_errors=%.2e,%.2e,%.2e shortening_errors=%.2e,%.2e,%.2e\n",
+            getfield.(joints, :displacement)..., getfield.(joints, :force)..., getfield.(joints, :shortening)...)
+    @test joints[3].displacement <= 1e-2
+    @test joints[3].force <= 1e-3
+    @test joints[3].shortening <= 1e-2
 end
 
 end
