@@ -1,0 +1,31 @@
+# OpenFOAM 튜토리얼 incompressible/simpleFoam/squareBend: 180° 꺾인 정사각 단면 관의 난류. 유입 10 m/s, Re 3.3만.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/square_bend.toml
+[case]
+name = "square_bend"
+solver = "flow3d"
+
+[fluid]
+viscosity = 1.5e-5      # m²/s
+
+[geometry]
+step = "examples/openfoam_tutorials/shapes/square_bend.step"
+
+[[port]]
+name = "inlet"
+faces = ["inlet.side.left"]
+type = "inflow"
+velocity = 10.0
+profile = "uniform"
+
+[[port]]
+name = "outlet"
+faces = ["outlet.side.left"]
+type = "pressure"
+
+# 절반만 푼다.
+[symmetry]
+faces = ["inlet.start", "bend.side.low", "outlet.start"]
+
+[turbulence]
+intensity = 0.05
+mixing_length = 0.005

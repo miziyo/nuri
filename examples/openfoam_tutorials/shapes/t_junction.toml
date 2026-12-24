@@ -1,0 +1,18 @@
+# OpenFOAM 튜토리얼 pimpleFoam/RAS/TJunction의 유체 공간: 한 변 20 mm의 정사각 단면 관 세 개가 T자로 만난다. 흐름이 관의 가운데 면에서 대칭이므로 절반만 만든다.
+# 만들기: julia --project=. bin/nuri.jl model build examples/openfoam_tutorials/shapes/t_junction.toml
+[model]
+name = "t_junction"
+
+[[feature]]
+id = "inlet"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = [0, "-10 mm"], size = ["200 mm", "20 mm"] }
+distance = "10 mm"
+
+[[feature]]
+id = "branch"
+type = "extrude"
+plane = "xy"
+rectangle = { corner = ["200 mm", "-210 mm"], size = ["20 mm", "420 mm"] }
+distance = "10 mm"
