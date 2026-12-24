@@ -258,38 +258,11 @@ function displacement_change(coarse::ContactHistory, fine::ContactHistory)
     return maximum(fine_m) > 0 ? maximum(abs, coarse_m .- fine_m) / maximum(fine_m) : 0.0
 end
 
-# 부품의 형상과 표를 모은다. 조립품의 입체가 먼저이고, 자기 형상이 있는 [[part]]가 뒤에 온다.
 function part_cases!(log::NuriCore.DecisionLog, params::AbstractDict)
-    solids = haskey(params, "geometry") ? assembly_solids(shape_from_table(params["geometry"]; log=log,
-                                                          step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)) : Shape[]
-    names = unique_solid_names(solids)
-    shapes = copy(solids)
-    tables = [Dict{String, Any}() for _ in solids]
-    is_named = falses(length(solids))
-    for (index, entry) in enumerate(get(params, "part", Any[]))
-        if haskey(entry, "geometry") == haskey(entry, "solid")
-            throw(ArgumentError("part $(index) needs either `solid` (a solid of the STEP assembly) or [part.geometry]"))
-        elseif haskey(entry, "geometry")
-            push!(names, string(required_entry(entry, "name", "part $(index)")))
-            push!(shapes, shape_from_table(entry["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO))
-            push!(tables, entry)
-        else
-            number = solid_number(entry["solid"], unique_solid_names(solids))
-            if is_named[number]
-                throw(ArgumentError("solid $(repr(entry["solid"])) is listed in two [[part]] entries"))
-            end
-            is_named[number] = true
-            tables[number] = entry
-            names[number] = string(get(entry, "name", names[number]))
-        end
-    end
-    if length(shapes) < 2
-        throw(ArgumentError("an assembly needs at least two parts, got $(length(shapes))"))
-    elseif !allunique(names)
-        throw(ArgumentError("part names must differ, got $(names)"))
-    end
-    fixed = entries_by_part(get(params, "fixed", Any[]), "fixed", names, solids)
-    load = entries_by_part(get(params, "load", Any[]), "load", names, solids)
+    parts = assembly_parts(params; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)
+    names, shapes, tables = parts.names, parts.shapes, parts.tables
+    fixed = entries_by_part(get(params, "fixed", Any[]), "fixed", names, parts.solids)
+    load = entries_by_part(get(params, "load", Any[]), "load", names, parts.solids)
     return [part_case!(log, params, names[k], shapes[k], tables[k], fixed[k], load[k]) for k in eachindex(shapes)]
 end
 
@@ -298,62 +271,6 @@ function required_entry(table::AbstractDict, key::AbstractString, place::Abstrac
         throw(ArgumentError("$(place) needs `$(key)`"))
     end
     return table[key]
-end
-
-function part_number(name, names)
-    number = findfirst(==(name), names)
-    if number === nothing
-        throw(ArgumentError("no part is named $(repr(name)); parts: $(join(repr.(names), ", "))"))
-    end
-    return number
-end
-
-# 고정이나 하중 항목을 부품마다 나눈다. 조립품 전체의 면 번호는 부품 안의 번호로 바꾼다.
-function entries_by_part(entries, label, names, solids)
-    by_part = [Any[] for _ in names]
-    if isempty(entries)
-        return by_part
-    end
-    # 앞 입체들의 면 수의 합 (조립품의 면 번호는 입체 순서대로 이어진다).
-    has_numbers = !isempty(solids) && any(entry -> haskey(entry, "faces"), entries)
-    catalog = has_numbers ? boundary_faces(length(solids) == 1 ? solids[1] : ShapeUnion(solids)) : nothing
-    last_face = has_numbers ? cumsum([length(boundary_faces(solid).faces) for solid in solids]) : Int[]
-    for (index, entry) in enumerate(entries)
-        place = "$(label) $(index)"
-        named = haskey(entry, "part") ? part_number(entry["part"], names) : nothing
-        if !haskey(entry, "faces") || (named !== nothing && named > length(solids))
-            if named === nothing
-                throw(ArgumentError("$(place) needs `part` (one of $(join(repr.(names), ", ")))"))
-            end
-            push!(by_part[named], entry)
-            continue
-        elseif isempty(solids)
-            throw(ArgumentError("$(place) needs `part` (one of $(join(repr.(names), ", ")))"))
-        end
-        numbers = NuriGeometry.face_numbers(catalog, entry["faces"])
-        # 이름으로 고른 면은 `part`가 있으면 그 부품의 면만 쓴다.
-        owners = [searchsortedfirst(last_face, number) for number in numbers]
-        if named !== nothing
-            if any(!=(named), owners[[number in entry["faces"] for number in numbers]])
-                throw(ArgumentError("$(place): some faces are not on part $(repr(entry["part"]))"))
-            end
-            numbers, owners = numbers[owners .== named], owners[owners .== named]
-            if isempty(numbers)
-                throw(ArgumentError("$(place): no such face on part $(repr(entry["part"]))"))
-            end
-        end
-        if haskey(entry, "force") && !allequal(owners)
-            throw(ArgumentError("$(place): `force` must act on one part; use one entry for each part"))
-        end
-        for owner in unique(owners)
-            local_entry = Dict{String, Any}(entry)
-            local_entry["faces"] = numbers[owners .== owner] .- (owner == 1 ? 0 : last_face[owner - 1])
-            # 판단 기록에는 사용자가 아는 조립품 전체의 번호를 적는다.
-            local_entry["assembly_faces"] = numbers[owners .== owner]
-            push!(by_part[owner], local_entry)
-        end
-    end
-    return by_part
 end
 
 function part_case!(log, params, name, shape, table, fixed, load)

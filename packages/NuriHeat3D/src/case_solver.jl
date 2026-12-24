@@ -198,14 +198,14 @@ function required_entry(table::AbstractDict, key::AbstractString)
 end
 
 """
-    heat3d_problem_from_case(params; transient=false, log=DecisionLog()) -> (problem, protected, goal)
+    heat3d_problem_from_case(params; transient=false, log=DecisionLog(), case_shape=nothing) -> (problem, protected, goal)
 
 `[geometry]`, `[material]` (`conductivity`, 비정상이면 `density`, `specific_heat`), `[source]` (`volumetric`, `time_profile`, 선택),
-`[[boundary]]`, `[[protect]]`, `[goal]` (`region` 기본 도형 표, `name`, 선택), `[time]` (`initial_temperature`)를 읽는다.
+`[[boundary]]`, `[[protect]]`, `[goal]` (`region` 기본 도형 표, `name`, 선택), `[time]` (`initial_temperature`)를 읽는다. `case_shape`를 주면 `[geometry]` 대신 그 형상을 쓴다 (조립품의 부품).
 """
 function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
-                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog())
-    shape = shape_from_table(required_entry(params, "geometry"); log=log)
+                                  log::NuriCore.DecisionLog=NuriCore.DecisionLog(), case_shape::Union{Nothing, Shape}=nothing)
+    shape = case_shape === nothing ? shape_from_table(required_entry(params, "geometry"); log=log) : case_shape
     material = required_entry(params, "material")
     conductivity = Float64(required_entry(material, "conductivity"))
     density_heat_capacity = 0.0
@@ -220,11 +220,12 @@ function heat3d_problem_from_case(params::AbstractDict; transient::Bool=false,
     catalog = nothing
     faces = () -> catalog === nothing ? (catalog = boundary_faces(shape)) : catalog
     conditions = ThermalBoundaryCondition[]
-    for (index, entry) in enumerate(get(params, "boundary", Any[]))
+    for (position, entry) in enumerate(get(params, "boundary", Any[]))
+        index = get(entry, "number", position) # 조립품이면 케이스에 적은 차례
         condition = boundary_condition_from_table(entry; faces=faces, label="boundary $(index)")
         push!(conditions, condition)
         if haskey(entry, "faces")
-            push!(log, NuriCore.SettingDecision("boundary.$(index).faces", entry["faces"], :user,
+            push!(log, NuriCore.SettingDecision("boundary.$(index).faces", get(entry, "assembly_faces", entry["faces"]), :user,
                 faces_text(faces(), condition.selector.region.numbers)))
         end
     end
