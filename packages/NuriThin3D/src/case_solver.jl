@@ -70,8 +70,8 @@ end
 
 function shell_from_table(entry::AbstractDict, index::Integer, shared_material::AbstractDict)
     name = get(entry, "name", "shell $(index)")
-    if haskey(entry, "faces") == haskey(entry, "cylinder")
-        throw(ArgumentError("$(name) needs either faces or cylinder"))
+    if haskey(entry, "corners") == haskey(entry, "cylinder")
+        throw(ArgumentError("$(name) needs either corners or cylinder"))
     end
     if haskey(entry, "layer") == haskey(entry, "thickness")
         throw(ArgumentError("$(name) needs either thickness or layer"))
@@ -83,8 +83,8 @@ function shell_from_table(entry::AbstractDict, index::Integer, shared_material::
         return ShellLayer(required_value(table, "thickness", owner), thin_material(own_material, get(table, "material", Dict{String, Any}()), owner);
                           behavior=Symbol(get(table, "behavior", "elastic")))
     end
-    if haskey(entry, "faces")
-        return ShellPart(name, entry["faces"], layers)
+    if haskey(entry, "corners")
+        return ShellPart(name, entry["corners"], layers)
     end
     tube = entry["cylinder"]
     owner = "the cylinder of $(name)"
@@ -128,7 +128,7 @@ end
 - `[geometry]`: `points` (점의 좌표 목록. 첫 점이 1번이다).
 - `[material]`: `youngs_modulus`, `poisson_ratio`, `density`. 막대마다 `[beam.material]`로 바꿀 수 있다.
 - `[[beam]]`: `name`, `lines` (두 점 번호의 목록), `[beam.section]` (`shape` = `"circle"`, `"pipe"`, `"rectangle"`와 치수), `up`, `joints` (`"rigid"`, `"pinned"`).
-- `[[shell]]`: `name`, `faces` (네 점 번호의 목록)나 `[shell.cylinder]` (`start`, `stop`, `radius`), `thickness`와 `behavior` (`"elastic"`, `"tension_only"`, `"compression_only"`).
+- `[[shell]]`: `name`, `corners` (네 점 번호의 목록)나 `[shell.cylinder]` (`start`, `stop`, `radius`), `thickness`와 `behavior` (`"elastic"`, `"tension_only"`, `"compression_only"`).
   층이 여럿이면 `[[shell.layer]]`마다 `thickness`, `behavior`, `[shell.layer.material]`을 적는다. 첫 층이 법선 쪽이다.
 - `[[fixed]]`: 자리 (`points`, `edges` (두 점 번호의 목록), `shells` (이름), `ends` (`"이름.start"`, `"이름.stop"`) 가운데 하나), `components` (`"x"`, `"y"`, `"z"`, `"rx"`, `"ry"`, `"rz"`), `displacement`, `rotation`.
 - `[[load]]`: 자리와 `force`나 `torque`, `shells`와 `pressure`, `beam`과 `force_per_length` 가운데 하나.

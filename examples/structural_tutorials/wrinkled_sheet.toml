@@ -11,7 +11,7 @@ points = [[0, 0, 0], [0.229, 0, 0], [0.229, 0.229, 0], [0, 0.229, 0]]
 
 [[shell]]
 name = "sheet"
-faces = [[1, 2, 3, 4]]
+corners = [[1, 2, 3, 4]]
 thickness = 0.0762e-3
 behavior = "tension_only"
 

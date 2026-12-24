@@ -33,7 +33,7 @@ behavior_key() = choice("behavior", ["elastic", "tension_only", "compression_onl
 
 shell_key() = tables("shell", [
     key("name", :string, "껍질의 이름"),
-    key("faces", :quads, "사각형마다 네 점의 번호 [[1, 2, 3, 4]]. 두께의 가운데 면이다. 점을 도는 차례의 오른손 방향이 법선 (위쪽)이다. 이웃한 사각형은 변 전체를 함께 써야 이어진다"; positive=true),
+    key("corners", :quads, "사각형마다 네 꼭짓점의 점 번호 [[1, 2, 3, 4]]. 두께의 가운데 면이다. 점을 도는 차례의 오른손 방향이 법선 (위쪽)이다. 이웃한 사각형은 변 전체를 함께 써야 이어진다"; positive=true),
     table("cylinder", [
         vector3("start", "m", "한쪽 끝의 가운데 점"; required=true),
         vector3("stop", "m", "다른 쪽 끝의 가운데 점"; required=true),
@@ -44,7 +44,7 @@ shell_key() = tables("shell", [
     thin_material_key("이 껍질의 재료. 적지 않은 값은 전체의 [material]을 쓴다"; required=false),
     tables("layer", [thickness_key(; required=true), behavior_key(), thin_material_key("이 층의 재료. 적지 않은 값은 껍질의 재료를 쓴다"; required=false)],
            "쌓은 층. 첫 층이 법선 쪽 (위)이다"),
-], "두께와 재료가 같은 껍질"; exactly_one=[["faces", "cylinder"], ["thickness", "layer"]])
+], "두께와 재료가 같은 껍질"; exactly_one=[["corners", "cylinder"], ["thickness", "layer"]])
 
 # 받치거나 힘을 줄 자리. 한 가지만 적는다.
 const PLACE_NAMES = ["points", "edges", "shells", "ends"]

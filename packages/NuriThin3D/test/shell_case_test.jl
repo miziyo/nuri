@@ -4,7 +4,7 @@ function shelf_params()
     return Dict{String, Any}(
         "geometry" => Dict("points" => [[0.0, 0.0, 0.0], [0.4, 0.0, 0.0], [0.4, 1.0, 0.0], [0.0, 1.0, 0.0], [0.4, 0.0, 0.1], [0.4, 1.0, 0.1]]),
         "material" => Dict("youngs_modulus" => 200e9, "poisson_ratio" => 0.3, "density" => 7800.0),
-        "shell" => [Dict("name" => "shelf", "faces" => [[1, 2, 3, 4], [2, 5, 6, 3]], "thickness" => 0.004)],
+        "shell" => [Dict("name" => "shelf", "corners" => [[1, 2, 3, 4], [2, 5, 6, 3]], "thickness" => 0.004)],
         "fixed" => [Dict("edges" => [[1, 4]])],
         "load" => [Dict("shells" => ["shelf"], "pressure" => 100.0)],
         "mesh" => Dict("element_size" => 0.1),
@@ -74,8 +74,8 @@ end
 
 @testset "잘못된 껍질 케이스" begin
     with(changes...) = merge(shelf_params(), Dict(changes...))
-    @test_throws "faces or cylinder" run_shell(with("shell" => [Dict("name" => "a", "thickness" => 0.01)]))
-    @test_throws "thickness or layer" run_shell(with("shell" => [Dict("name" => "a", "faces" => [[1, 2, 3, 4]])]))
-    @test_throws "behavior must be" run_shell(with("shell" => [Dict("name" => "shelf", "faces" => [[1, 2, 3, 4]], "thickness" => 0.01, "behavior" => "soft")]))
+    @test_throws "corners or cylinder" run_shell(with("shell" => [Dict("name" => "a", "thickness" => 0.01)]))
+    @test_throws "thickness or layer" run_shell(with("shell" => [Dict("name" => "a", "corners" => [[1, 2, 3, 4]])]))
+    @test_throws "behavior must be" run_shell(with("shell" => [Dict("name" => "shelf", "corners" => [[1, 2, 3, 4]], "thickness" => 0.01, "behavior" => "soft")]))
     @test_throws "the shells are" run_shell(with("reinforcement" => [Dict("shell" => "roof", "yield_stress" => 1.0, "compressive_strength" => 1.0)]))
 end

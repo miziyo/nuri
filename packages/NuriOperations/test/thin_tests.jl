@@ -75,7 +75,7 @@ poisson_ratio = 0.3
 yield_strength = 235e6
 [[shell]]
 name = "shelf"
-faces = [[1, 2, 3, 4]]
+corners = [[1, 2, 3, 4]]
 thickness = 0.004
 [[fixed]]
 edges = [[1, 4]]
@@ -86,8 +86,7 @@ pressure = 200.0
 element_size = 0.1
 [[point]]
 name = "middle"
-position = [0.2, 0.5, 0]
-"""
+position = [0.2, 0.5, 0]"""
 
 @testset "껍질의 키 검사" begin
     check(text) = check_case_text(EXAMPLES, text)
@@ -118,7 +117,7 @@ end
     values = Dict(entry["name"] => entry["value"] for entry in stored["quantities"])
     @test judge(params, stored)["safety_factor"] ≈ 1e6 / values["shelf_layer1_max_von_mises"]
     # 철근 콘크리트는 콘크리트의 압축 강도로 판정하고 필요한 철근을 알린다.
-    params, stored = run_text(SHELF * "[[reinforcement]]\nshell = \"shelf\"\nyield_stress = 400e6\ncompressive_strength = 30e6\n")
+    params, stored = run_text(SHELF * "\n[[reinforcement]]\nshell = \"shelf\"\nyield_stress = 400e6\ncompressive_strength = 30e6\n")
     values = Dict(entry["name"] => entry["value"] for entry in stored["quantities"])
     verdict = judge(params, stored)
     @test verdict["safety_factor"] ≈ 30e6 / -values["shelf_concrete_stress"]
