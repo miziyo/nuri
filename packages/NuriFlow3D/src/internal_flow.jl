@@ -263,12 +263,12 @@ const SMALLEST_WALL_GAP = 0.01
 const WALL_REACH_CELLS = 3
 
 """
-    cut_walls(grid, region) -> WallCuts
+    cut_walls(grid, region; turbulent=false) -> WallCuts
 
 속도 면의 중심마다 벽까지의 거리를 재고, 면의 열린 넓이와 벽 마찰 계수를 만든다.
-거리 계산이 오래 걸리므로 벽에서 먼 묶음 (한 변 8칸)은 가운데 값 하나로 정한다.
+거리 계산이 오래 걸리므로 벽에서 먼 묶음 (한 변 8칸)은 가운데 값 하나로 정한다. `turbulent`이면 벽 마찰 계수를 `wall_balance`로 만든다.
 """
-function cut_walls(grid::StaggeredGrid, region::FluidRegion)
+function cut_walls(grid::StaggeredGrid, region::FluidRegion; turbulent::Bool=false)
     h = grid.h
     reach_m = WALL_REACH_CELLS * h
     distance = fill(-Inf, (array_size(grid)..., 3))
@@ -293,9 +293,78 @@ function cut_walls(grid::StaggeredGrid, region::FluidRegion)
     for d in 1:3, cell in all_cells
         aperture[cell, d] = open_fraction(distance, cell, d, h)
     end
+    if turbulent
+        measure_cut_faces!(aperture, distance, grid, region)
+    end
     close_dead_ends!(aperture, grid)
-    lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m), (1, 2, 3))
+    lists = map(d -> cut_faces(grid, region, distance, aperture, d, reach_m; turbulent=turbulent), (1, 2, 3))
     return WallCuts(aperture, ntuple(part -> map(list -> list[part], lists), 5)..., distance)
+end
+
+# 이웃한 거리의 꺾임 d₊ + d₋ − 2d가 이 범위를 벗어나면 (칸 크기의 배수) 날카로운 모서리 옆이다.
+# 유체 쪽으로 튀어나온 모서리에서 양수이고, 둥근 관의 벽 (지름에 칸 10개)에서 −0.2이다.
+const SMOOTH_WALL_BEND = (-0.25, 0.05)
+# 꺾임이 이보다 작으면 평평한 벽이라 더 재지 않는다.
+const FLAT_WALL_BEND = 0.001
+const SHARP_FACE_SAMPLES = 16
+const SMOOTH_FACE_PARTS = 4
+# 이보다 좁게 열린 면은 막는다. 난류에서는 `SMALLEST_APERTURE`까지 막으면 매끈한 벽이 흐름을 방해해서 압력 강하가 커진다.
+const SMALLEST_MEASURED_APERTURE = 0.005
+
+wall_bends(distance, cell, d::Integer, h::Float64) =
+    map(axis -> (distance[cell + unit_offset(axis), d] + distance[cell - unit_offset(axis), d] - 2 * distance[cell, d]) / h, tangent_axes(d))
+
+"""
+    measure_cut_faces!(aperture, distance, grid, region) -> aperture
+
+벽에 잘린 면의 열린 넓이를 면 안에서 거리를 더 재서 구한다. `open_fraction`은 벽을 평면으로 보고 이웃한 거리만 쓴다.
+
+- 굽은 벽: 면을 4×4로 나누고 조각마다 벽을 평면으로 본다. 나누지 않으면 지름에 칸 10개인 관에서 넓이가 1.4 % (작은 면은 2.4 %) 틀린다.
+  그러면 칸을 둘러싼 넓이가 닫히지 않아서 매끈한 벽이 울퉁불퉁한 벽처럼 흐름을 막는다. 비스듬한 관의 압력 강하가 약 13 % 커졌다.
+- 날카로운 모서리 옆: 점 16×16개로 센다. 관이 통으로 나오는 평면이 격자 면과 겹치면, `open_fraction`은 관 바깥의 막힌 면을 절반 열린 것으로 센다.
+  지름에 칸 16개일 때 관 끝의 넓이가 9 % 커졌다.
+"""
+function measure_cut_faces!(aperture::Array{Float64, 4}, distance, grid::StaggeredGrid, region::FluidRegion)
+    h = grid.h
+    threaded_slabs(CartesianIndices(ntuple(a -> 2:(array_size(grid)[a] - 1), 3))) do cell
+        for d in 1:3
+            middle = face_center(grid, cell, d)
+            if abs(distance[cell, d]) >= h || near_port_plane(region, middle, 2 * h)
+                continue
+            end
+            bends = wall_bends(distance, cell, d, h)
+            if all(bend -> abs(bend) < FLAT_WALL_BEND, bends)
+                continue
+            end
+            is_smooth = all(bend -> SMOOTH_WALL_BEND[1] <= bend <= SMOOTH_WALL_BEND[2], bends)
+            aperture[cell, d] = is_smooth ? smooth_face_fraction(region, middle, d, h) : sharp_face_fraction(region, middle, d, h)
+        end
+    end
+    return aperture
+end
+
+# 면의 가운데에서 접선 축 방향으로 (first_shift, second_shift)칸 옮긴 점
+function face_point(middle, d::Integer, h::Float64, first_shift::Float64, second_shift::Float64)
+    first_axis, second_axis = tangent_axes(d)
+    return ntuple(a -> middle[a] + h * (a == first_axis ? first_shift : (a == second_axis ? second_shift : 0.0)), 3)
+end
+
+function sharp_face_fraction(region::FluidRegion, middle, d::Integer, h::Float64)
+    positions = ((1:SHARP_FACE_SAMPLES) .- 0.5) ./ SHARP_FACE_SAMPLES .- 0.5
+    return count(shifts -> signed_distance(region.shape, face_point(middle, d, h, shifts...)) < 0, Iterators.product(positions, positions)) / SHARP_FACE_SAMPLES^2
+end
+
+function smooth_face_fraction(region::FluidRegion, middle, d::Integer, h::Float64)
+    parts = SMOOTH_FACE_PARTS
+    # 조각 가운데의 거리 (조각 크기의 배수). 기울기를 구하려고 바깥으로 한 줄 더 잰다.
+    gaps = [wall_distance(region, face_point(middle, d, h, (i - 1.5) / parts - 0.5, (j - 1.5) / parts - 0.5), WALL_REACH_CELLS * h) * parts / h
+            for i in 1:(parts + 2), j in 1:(parts + 2)]
+    total = sum(CartesianIndices((2:(parts + 1), 2:(parts + 1)))) do part
+        i, j = Tuple(part)
+        return open_square(gaps[i, j], (gaps[i + 1, j] - gaps[i - 1, j]) / 2, (gaps[i, j + 1] - gaps[i, j - 1]) / 2).fraction
+    end
+    fraction = total / parts^2
+    return fraction < SMALLEST_MEASURED_APERTURE ? 0.0 : fraction
 end
 
 # 한쪽 면만 열린 칸은 흐름이 지나갈 수 없다. 벽에 접하는 얇은 칸에서 생기며, 그대로 두면 압력이 단계마다 커져 발산한다. 그 면을 막는다.
@@ -350,8 +419,11 @@ function open_part(distance, cell::CartesianIndex{3}, d::Integer, h::Float64)
         return (fraction=0.0, shift=(0.0, 0.0))
     end
     first_axis, second_axis = tangent_axes(d)
-    slope_first = distance_slope(distance, cell, d, first_axis, h)
-    slope_second = distance_slope(distance, cell, d, second_axis, h)
+    return open_square(center / h, distance_slope(distance, cell, d, first_axis, h), distance_slope(distance, cell, d, second_axis, h))
+end
+
+# 한 변이 1인 정사각형의 열린 부분. `center`는 가운데에서 벽까지의 거리, 기울기는 두 변 방향의 거리 변화다.
+function open_square(center::Float64, slope_first::Float64, slope_second::Float64)
     swapped = abs(slope_first) < abs(slope_second)
     if swapped
         slope_first, slope_second = slope_second, slope_first
@@ -365,7 +437,7 @@ function open_part(distance, cell::CartesianIndex{3}, d::Integer, h::Float64)
     second_moment = 0.0
     for strip in 1:strips
         offset = (strip - 0.5) / strips - 0.5
-        width = clamp(0.5 + (center / h + slope_second * offset) / abs(slope_first), 0.0, 1.0)
+        width = clamp(0.5 + (center + slope_second * offset) / abs(slope_first), 0.0, 1.0)
         total += width
         # 띠의 열린 부분은 거리가 커지는 쪽 끝에 붙어 있다.
         first_moment += width * sign(slope_first) * (1 - width) / 2
@@ -386,7 +458,7 @@ function distance_slope(distance, cell, d, axis, h)
     return clamp((distance[upper, d] - distance[lower, d]) / ((upper[axis] - lower[axis]) * h), -1.0, 1.0)
 end
 
-function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture, d::Integer, reach_m::Real)
+function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture, d::Integer, reach_m::Real; turbulent::Bool=false)
     faces = CartesianIndex{3}[]
     open_neighbors = UInt8[]
     friction = Float64[]
@@ -396,7 +468,8 @@ function cut_faces(grid::StaggeredGrid, region::FluidRegion, distance, aperture,
         if cell[d] == 2 || aperture[cell, d] == 0
             continue
         end
-        bits, total, source, scale = wall_friction(grid, region, distance, aperture[cell, d], cell, d, reach_m)
+        bits, total, source, scale = turbulent ? wall_balance(grid, region, distance, aperture, cell, d, reach_m) :
+                                                 wall_friction(grid, region, distance, aperture[cell, d], cell, d, reach_m)
         push!(faces, cell)
         push!(open_neighbors, bits)
         push!(friction, total)
@@ -426,7 +499,8 @@ function flux_shifts(grid::StaggeredGrid, cuts::WallCuts)
         solved = Set(cuts.faces[d])
         for cell in cuts.faces[d]
             part = open_part(cuts.distance, cell, d, grid.h)
-            if part.fraction == 1
+            # 날카로운 모서리 옆의 면 (`measure_cut_faces!`)은 거리로 구한 치우침을 쓸 수 없다.
+            if part.fraction == 1 || abs(part.fraction - cuts.aperture[cell, d]) > 0.1
                 continue
             end
             neighbors = map((axis, shift) -> cell + (shift > 0 ? 1 : -1) * unit_offset(axis), tangent_axes(d), part.shift)
@@ -511,7 +585,7 @@ abstract type AbstractInternalFlow end
     InternalFlowSimulation
 
 내부 유동의 상태. `u`는 면 속도 (m/s), `pressure`는 p/ρ (m²/s²), `aperture`는 면의 열린 넓이 비율이다.
-`body.fluid_fraction`은 같은 비율이다 (결과 파일 쓰기가 읽는다).
+`body.fluid_fraction`은 같은 비율이다 (결과 파일 쓰기가 읽는다). `turbulence`는 난류 모형이고, 층류이면 `nothing`이다.
 """
 mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternalFlow
     grid::StaggeredGrid
@@ -538,6 +612,7 @@ mutable struct InternalFlowSimulation{S <: ConvectionScheme} <: AbstractInternal
     reference_length::Float64
     poisson_tolerance::Float64
     last_poisson_iterations::Int
+    turbulence::Union{Nothing, TurbulenceModel}
 end
 
 """
@@ -571,12 +646,14 @@ function port_box(region::FluidRegion, sizes)
 end
 
 """
-    InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length)
+    InternalFlowSimulation(region, h; nu, density=1.0, scheme=QuickScheme(), cfl=0.5, reference_velocity, reference_length,
+                           turbulence=false, turbulence_intensity=nothing)
 
-칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다.
+칸 크기 `h` (m)로 격자를 만들고 정지 상태에서 시작한다. `turbulence`이면 Realizable k-ε 난류 모형을 켠다 (`TurbulenceModel`).
 """
 function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density::Real=1.0, scheme::ConvectionScheme=QuickScheme(),
-                                cfl::Real=0.5, reference_velocity::Real, reference_length::Real)
+                                cfl::Real=0.5, reference_velocity::Real, reference_length::Real,
+                                turbulence::Bool=false, turbulence_intensity=nothing)
     for (name, value) in (("cell size", h), ("viscosity", nu), ("density", density), ("reference_velocity", reference_velocity),
                           ("reference_length", reference_length))
         if value <= 0
@@ -586,14 +663,15 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
     0 < cfl <= 1 || throw(ArgumentError("cfl must be in (0, 1], got $(cfl)"))
     grid = internal_flow_grid(region, Float64(h))
     check_port_paths(grid, region)
-    cuts = cut_walls(grid, region)
+    cuts = cut_walls(grid, region; turbulent=turbulence)
+    shape_of(port) = turbulence && is_inflow(port) ? turbulent_profile(nu, port, abs(port.velocity * port.time_factor(0.0))) : nothing
     openings = FlowOpening[]
     for port in region.ports
         if is_slanted(port)
-            opening, cuts = slanted_opening(grid, region, cuts, port)
+            opening, cuts = slanted_opening(grid, region, cuts, port; wall_profile=shape_of(port))
             push!(openings, opening)
         else
-            push!(openings, port_opening(grid, region, cuts, port))
+            push!(openings, port_opening(grid, region, cuts, port; wall_profile=shape_of(port)))
         end
     end
     u = fill_wall_velocity!(vector_field(grid), grid, region, cuts)
@@ -623,12 +701,15 @@ function InternalFlowSimulation(region::FluidRegion, h::Real; nu::Real, density:
                                anchors=sort!(collect(anchors); by=first))
     simulation = InternalFlowSimulation(grid, region, cuts, flux_shifts(grid, cuts), openings, (fluid_fraction=cuts.aperture,), Float64(nu), Float64(density),
         scheme, u, copy(u), copy(u), scalar_field(grid), scalar_field(grid), scalar_field(grid), vector_field(grid), poisson, 0.0, 0,
-        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0)
+        Float64(cfl), Float64(reference_velocity), Float64(reference_length), 1e-6 * reference_velocity, 0, nothing)
     fill_port_ghosts!(simulation, u)
     project_internal!(simulation, u)
     # 처음 투영의 φ는 압력이 아니다.
     simulation.potential .= 0.0
     simulation.pressure .= starting_pressure(region)
+    if turbulence
+        start_turbulence!(simulation, turbulence_intensity)
+    end
     return simulation
 end
 
@@ -667,7 +748,7 @@ function check_port_paths(grid::StaggeredGrid, region::FluidRegion)
     return nothing
 end
 
-function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort)
+function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, port::FlowPort; wall_profile=nothing)
     axis = port.axis
     face_index = port.side < 0 ? 2 : grid.dims[axis] + 2
     inner_shift = port.side < 0 ? unit_offset(axis) : -unit_offset(axis)
@@ -687,7 +768,14 @@ function port_opening(grid::StaggeredGrid, region::FluidRegion, cuts::WallCuts, 
     end
     velocities = Float64[]
     if is_inflow(port)
-        weights = port.profile == :uniform ? ones(length(faces)) : developed_profile(cuts, axis, inner_faces, faces)
+        weights = if port.profile == :uniform
+            ones(length(faces))
+        elseif wall_profile === nothing
+            developed_profile(cuts, axis, inner_faces, faces)
+        else
+            # 중심이 벽 속에 있는 면은 열린 부분의 가운데를 거리로 쓴다.
+            [wall_profile(max(cuts.distance[face, axis], cuts.aperture[face, axis] * grid.h / 4)) for face in faces]
+        end
         open_area = [cuts.aperture[face, axis] * grid.h^2 for face in faces]
         # 격자에서 센 유량이 (평균 속도) × (면의 실제 넓이)와 정확히 같게 맞춘다.
         scale = port.velocity * port.area_m2 / sum(weights .* open_area)
@@ -763,6 +851,7 @@ end
     stable_time_step(simulation::InternalFlowSimulation) -> Float64
 
 dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²). 벽 마찰은 음해법으로 풀므로 벽에 가까운 면이 dt를 줄이지 않는다.
+난류이면 ν에 가장 큰 ν_t를 더한다.
 """
 function stable_time_step(simulation::InternalFlowSimulation)
     h = simulation.grid.h
@@ -770,29 +859,39 @@ function stable_time_step(simulation::InternalFlowSimulation)
     for d in 1:3
         speed_sum += max(maximum(abs, view(simulation.u, :, :, :, d)), simulation.reference_velocity / sqrt(3.0))
     end
-    return simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
+    nu = simulation.nu + (simulation.turbulence === nothing ? 0.0 : maximum(simulation.turbulence.eddy_viscosity))
+    return simulation.cfl / (speed_sum / h + 6 * nu / h^2)
 end
 
-# 면 하나의 가속도 (압력과 벽 마찰은 뺀다): 대류와, 벽에 막히지 않은 이웃과의 확산.
-# 벽에 잘린 칸에서는 열린 넓이를 넣은 발산만 0이다. 넓이를 넣지 않은 발산이 가짜 힘이 되지 않게
-# 대류를 ∇·(u u) − u ∇·u 꼴로 쓴다. 벽에서 먼 칸에서는 보존 꼴과 같다.
-@inline function open_acceleration(scheme, u, cell, d, h, nu, upper, neighbors::UInt8, scale::NTuple{3, Float64})
-    total = 0.0
-    @inbounds for e in 1:3
+# e 방향의 대류 −∂(u_e u_d)/∂x_e + u_d ∂u_e/∂x_e
+@inline function side_convection(::Float64, scheme, u, cell, d, e, h, upper, neighbors::UInt8, scale::NTuple{3, Float64})
+    @inbounds begin
         offset = unit_offset(e)
         lower_speed = 0.5 * (u[cell, e] + u[cell - unit_offset(d), e])
         upper_speed = 0.5 * (u[cell + offset, e] + u[cell + offset - unit_offset(d), e])
         lower_flux = lower_speed * face_value(scheme, u, cell, d, e, lower_speed, upper[e])
         upper_flux = upper_speed * face_value(scheme, u, cell + offset, d, e, upper_speed, upper[e])
-        total += (lower_flux - upper_flux + u[cell, d] * (upper_speed - lower_speed)) / h
+        return (lower_flux - upper_flux + u[cell, d] * (upper_speed - lower_speed)) / h
+    end
+end
+
+# 면 하나의 가속도 (압력과 벽 마찰은 뺀다): 대류와, 벽에 막히지 않은 이웃과의 확산.
+# 벽에 잘린 칸에서는 열린 넓이를 넣은 발산만 0이다. 넓이를 넣지 않은 발산이 가짜 힘이 되지 않게
+# 대류를 ∇·(u u) − u ∇·u 꼴로 쓴다. 벽에서 먼 칸에서는 보존 꼴과 같다.
+# `viscosity`는 수 (층류) 또는 `TurbulenceModel`이다. 난류에서는 대류를 다른 식으로 센다 (`side_convection`).
+@inline function open_acceleration(scheme, u, cell, d, h, viscosity, upper, neighbors::UInt8, scale::NTuple{3, Float64})
+    total = 0.0
+    @inbounds for e in 1:3
+        offset = unit_offset(e)
+        total += side_convection(viscosity, scheme, u, cell, d, e, h, upper, neighbors, scale)
         if neighbors & (0x01 << (2 * (e - 1))) != 0
-            total += nu * scale[e] * (u[cell - offset, d] - u[cell, d]) / h^2
+            total += side_viscosity(viscosity, cell, d, e) * scale[e] * (u[cell - offset, d] - u[cell, d]) / h^2
         end
         if neighbors & (0x01 << (2 * (e - 1) + 1)) != 0
-            total += nu * scale[e] * (u[cell + offset, d] - u[cell, d]) / h^2
+            total += side_viscosity(viscosity, cell + offset, d, e) * scale[e] * (u[cell + offset, d] - u[cell, d]) / h^2
         end
     end
-    return total
+    return total + transposed_stress(viscosity, u, cell, d, h, neighbors)
 end
 
 """
@@ -805,11 +904,14 @@ end
 C와 S는 벽 마찰 계수와 벽 속도 항이다. 지금 압력을 미리 넣으므로 정상 해는 dt와 관계없다.
 압력 포트의 면은 바로 안쪽 면과 같은 힘을 받고, 압력 기울기만 자기 것 (포트 압력까지 반 칸)을 쓴다.
 """
-function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real)
+advance_stage!(simulation::InternalFlowSimulation, result, dt::Real) =
+    advance_stage!(simulation, result, dt, something(simulation.turbulence, simulation.nu))
+
+function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real, viscosity)
     grid = simulation.grid
     h = grid.h
-    nu = simulation.nu
     u = simulation.u
+    measure_flux!(viscosity, simulation)
     pressure = simulation.pressure
     cuts = simulation.cuts
     upper = array_size(grid)
@@ -820,9 +922,11 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real)
         Threads.@threads for position in eachindex(faces)
             @inbounds begin
                 cell = faces[position]
-                force = open_acceleration(simulation.scheme, u, cell, d, h, nu, upper, cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) -
+                nu = wall_viscosity(viscosity, cell, d)
+                damping = dt * side_damping(viscosity, cell, d, cuts.diffusion_scale[d][position], h)
+                force = open_acceleration(simulation.scheme, u, cell, d, h, viscosity, upper, cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) -
                         (pressure[cell] - pressure[cell - offset]) / h + nu * cuts.friction_source[d][position] / h^2
-                result[cell, d] = (u[cell, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)
+                result[cell, d] = ((1 + damping) * u[cell, d] + dt * force) / (1 + damping + dt * nu * cuts.friction[d][position] / h^2)
             end
         end
     end
@@ -830,7 +934,7 @@ function advance_stage!(simulation::InternalFlowSimulation, result, dt::Real)
         if is_inflow(opening.port)
             set_inflow!(result, opening, simulation.time + dt)
         else
-            advance_port!(simulation, opening, result, dt)
+            advance_port!(simulation, opening, result, dt, viscosity)
         end
     end
     return result
@@ -845,15 +949,17 @@ function set_inflow!(u, opening::PortOpening, time::Real)
     return u
 end
 
-function advance_port!(simulation::InternalFlowSimulation, opening::PortOpening, result, dt::Real)
-    cuts, u, h, nu = simulation.cuts, simulation.u, simulation.grid.h, simulation.nu
+function advance_port!(simulation::InternalFlowSimulation, opening::PortOpening, result, dt::Real, viscosity)
+    cuts, u, h = simulation.cuts, simulation.u, simulation.grid.h
     d = opening.port.axis
     for (face, position) in zip(opening.faces, opening.inner_faces)
         inner = cuts.faces[d][position]
-        force = open_acceleration(simulation.scheme, u, inner, d, h, nu, array_size(simulation.grid), cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) +
+        nu = wall_viscosity(viscosity, inner, d)
+        damping = dt * side_damping(viscosity, inner, d, cuts.diffusion_scale[d][position], h)
+        force = open_acceleration(simulation.scheme, u, inner, d, h, viscosity, array_size(simulation.grid), cuts.open_neighbors[d][position], cuts.diffusion_scale[d][position]) +
                 nu * cuts.friction_source[d][position] / h^2 -
                 port_pressure_slope(opening, simulation.pressure, opening.boundary_pressure, face, h)
-        result[face, d] = (u[face, d] + dt * force) / (1 + dt * nu * cuts.friction[d][position] / h^2)
+        result[face, d] = ((1 + damping) * u[face, d] + dt * force) / (1 + damping + dt * nu * cuts.friction[d][position] / h^2)
     end
     return result
 end
@@ -948,9 +1054,19 @@ function step!(simulation::AbstractInternalFlow; dt::Real=stable_time_step(simul
     project_internal!(simulation, simulation.u)
     simulation.pressure .+= simulation.potential .* (2 / dt)
     match_port_pressures!(simulation, dt)
+    finish_step!(simulation, dt)
     simulation.time += dt
     simulation.steps += 1
     return simulation
+end
+
+# 속도를 한 단계 전진한 뒤에 할 일. 난류이면 k와 ε을 전진한다.
+finish_step!(simulation::AbstractInternalFlow, dt::Real) = nothing
+function finish_step!(simulation::InternalFlowSimulation, dt::Real)
+    if simulation.turbulence !== nothing
+        advance_turbulence!(simulation, simulation.turbulence, dt)
+    end
+    return nothing
 end
 
 const STEADY_CFL = 0.9
@@ -1017,12 +1133,18 @@ function march_to_steady!(simulation::AbstractInternalFlow, end_time::Float64, s
                 return (steady=true, time=simulation.time, steps=simulation.steps, residual=residual)
             end
             confirmed_at = simulation.time + confirmation_time
-        elseif mixer !== nothing && confirmed_at == Inf
+        elseif mixer !== nothing && confirmed_at == Inf && residual < mixing_start(simulation)
             mix_states!(simulation, mixer, residual)
         end
     end
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
 end
+
+# 변화율이 이보다 작을 때만 상태를 섞는다. 난류의 제트는 처음에 큰 소용돌이를 밀며 나아가는데, 그때 섞으면 소용돌이가 자리에 묶여
+# 제트를 오래 막는다.
+const TURBULENT_MIXING_START = 0.05
+mixing_start(simulation::AbstractInternalFlow) = Inf
+mixing_start(simulation::InternalFlowSimulation) = simulation.turbulence === nothing ? Inf : TURBULENT_MIXING_START
 
 function check_divergence(simulation::AbstractInternalFlow)
     largest = maximum(abs, simulation.u)
