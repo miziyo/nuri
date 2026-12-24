@@ -26,7 +26,7 @@
 | ig_table_hot (3차원 표, 75 °C) | 1.8e-12 | 6.7e-7 | |
 | ig_table_tail (TT 2 µs, 300 V 저항 부하) | 2.2e-2 | 4.2e-2 | 판정 안 함 (아래) |
 | ig_cap_vge0 (C_ies·C_res·C_oes 표) | 1.3e-6 | 2.2e-5 | |
-| ig_cap_two (C_GE·C_GC·C_CE 표) | 5.5e-5 | 5.6e-4 | R_G 1 Ω (아래) |
+| ig_cap_two (C_GE·C_GC·C_CE 표) | 5.5e-5 | 5.6e-4 | R_G 1 Ω (아래), 한계 1e-3 |
 | ig_cap_oxide (비선형 C_GC) | 3.0e-4 | 3.0e-4 | R_G 1 Ω (아래) |
 
 ## 명세와 다른 점
