@@ -573,6 +573,7 @@ include("case_registry_313a.jl")
 include("rotating_air_gap.jl")
 include("case_registry_313b.jl")
 include("fem_actuators.jl")
+include("motor_drive_system_level.jl")
 include("case_registry_313d.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
@@ -588,3 +589,4 @@ export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoA
     PiezoLinearActuator
 export RotatingAirGap, MagneticRotor
 export EEFEMActuator, FEMLinearActuator, FEMRotaryActuator, FEMActuatorSurface
+export MotorDriveSystemLevel

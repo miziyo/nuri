@@ -79,18 +79,18 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "fem_actuator_fixtures.jl
         view = NuriNetwork.LocalView([1, 2, 3, 4], 5:5, 1:3, 1:0, 1:0, 1:2)
         device = FEMLinearActuator(; magnetizing_resistance_Ohm=200)
         x = [0.4, 1e-4, 0.01]
-        function residual_at(z)
+        function residual_at(unknowns)
             local_residual = zeros(5)
             local_jacobian = zeros(5, 5)
             NuriNetwork.evaluate!(local_residual, local_jacobian, device, view,
-                NuriNetwork.NetworkPoint(z, x, Float64[], 0.0), 0)
+                NuriNetwork.NetworkPoint(unknowns, x, Float64[], 0.0), 0)
             return local_residual, local_jacobian
         end
-        z = [9.0, -1.5, 0.02, 0.005, 0.3]
-        residual, jacobian = residual_at(z)
+        unknowns = [9.0, -1.5, 0.02, 0.005, 0.3]
+        residual, jacobian = residual_at(unknowns)
         for column in 1:5
             step = 1e-6
-            shifted = copy(z)
+            shifted = copy(unknowns)
             shifted[column] += step
             @test (residual_at(shifted)[1] .- residual) ./ step ≈ jacobian[:, column] rtol = 1e-6 atol = 1e-9
         end
