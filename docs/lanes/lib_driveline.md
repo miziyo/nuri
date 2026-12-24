@@ -41,8 +41,9 @@
 3. Simscape 비교 대기 목록 (위 표)을 PC에서 돌린다.
 4. (219에서 일부 끝남, 2026-12-24) 정확도 점검 174의 Simscape 직접 비교 차이 10건 중 6건 (E4, L8, L9, C3, G5, G6)을
    블록 식으로 고쳤다 (`docs/tasks/219-driveline-simscape-fixes.md`). 남은 것: C7 기어 변속기 축 강성 (3e5, 감쇠 3e4),
-   R1 케이블 숨은 질량 (블록은 그대로, PC에서 질량 1e-9 kg 기록 요청함). T3·T4는 고침 (T4: 막 맞물리는
-   클러치의 잠김 판정 반올림 토크, 같은 문서). C7·R1 PC 기록은 브랜치 claude/project-thread-x8y2gr로 온다.
+   R1 케이블 숨은 질량 (블록은 그대로). T3·T4는 고침 (T4: 막 맞물리는 클러치의 잠김 판정 반올림 토크, 같은 문서).
+   C7·R1 결론은 `docs/reports/219b-driveline-c7-r1.md`: C7은 kp = 1e9 기록과 비교 (기본값 기록 3.2e-5는 kp·kv 안정화 항,
+   꼴 미확인), R1은 이미 통과. 앞으로 결과는 docs/reports/에 쓴다 (docs/tasks/는 고치지 않는다, AGENTS.md).
 
 ### PC 자료 받는 법
 
