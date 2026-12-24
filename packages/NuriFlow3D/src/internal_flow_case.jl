@@ -71,7 +71,7 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
     plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow)
-    (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme, transient, cfl, period, end_time) = plan
+    (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme, transient, cfl, schedule) = plan
     grid_table = get(params, "grid", Dict{String, Any}())
     time_table = get(params, "time", Dict{String, Any}())
     output = get(params, "output", Dict{String, Any}())
@@ -87,16 +87,19 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     refines = octree !== nothing && octree_refines(grid_table, transient, log)
     report_table = get(params, "report", Dict{String, Any}())
     forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
-    recorder = transient ? InternalFlowRecorder(forces) : nothing
+    recorder = nothing
     limits = nothing
     if transient
-        largest_step = period > 0 ? period / SMALLEST_STEPS_PER_PERIOD : Inf
-        status = run_internal_transient!(simulation; end_time=Float64(end_time), recorder=recorder, largest_step=largest_step, monitor=monitor)
+        recorder, status = solve_transient!(simulation, forces, schedule; monitor=monitor)
+        if !status.is_start_steady
+            push!(log, NuriCore.SettingDecision("result.start", false, :auto,
+                "주의: 시각 0의 흐름이 정상에 닿지 않은 채로 시작함. 그 흐름은 값이 변하지 않아도 스스로 흔들릴 수 있음"))
+        end
     else
         steady_tolerance = NuriCore.decide_setting!(log, time_table, "steady_tolerance"; name="time.steady_tolerance") do
             (AUTO_INTERNAL_STEADY_TOLERANCE, "속도 변화율을 U²/L로 나눈 값의 한계")
         end
-        limits = (end_time=Float64(end_time), steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
+        limits = (end_time=schedule.end_time, steady_tolerance=Float64(steady_tolerance), cfl=Float64(cfl), monitor=monitor)
         if refines
             simulation, status = refined_solution(simulation, octree, limits, log)
             forces = [force_from_table(simulation, entry, index) for (index, entry) in enumerate(get(report_table, "forces", Any[]))]
@@ -114,8 +117,8 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
     # 온도를 풀면서 유량을 바꿀 수도 있으므로 보고값은 그 뒤에 읽는다.
     solution = heat === nothing ? nothing : solve_heat_case(solve_heat, simulation, merge(heat, (limits=limits, steady=!transient && status.steady)), log)
     report = internal_flow_report(simulation, forces, report_table)
-    if transient && period > 0 && simulation.time >= period
-        append!(report, period_statistics(recorder, period))
+    if transient && schedule.period > 0 && simulation.time >= schedule.period
+        append!(report, period_statistics(recorder, schedule.period))
     end
     if haskey(output, "history")
         write_internal_history(joinpath(base_directory, output["history"]), recorder)
@@ -195,19 +198,45 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
                     (STEADY_CFL, "정상 해는 시간 단계와 관계없으므로 안정 한계의 90 %")
     end
     output = get(params, "output", Dict{String, Any}())
+    if !transient && !NuriCore.is_auto_value(get(time_table, "initial", "auto"))
+        throw(ArgumentError("time.initial needs time.mode = \"transient\" or a port with a time_profile"))
+    end
     if haskey(output, "history") && !transient
         throw(ArgumentError("output.history needs time.mode = \"transient\" or a port with a time_profile"))
     end
+    starts_steady = transient && starts_from_steady(ports, walls, time_table, log)
     period = maximum(signal_period(port.time_factor) for port in ports if signal_period(port.time_factor) !== nothing; init=0.0)
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
         if transient && any(is_time_dependent, ports)
             return automatic_transient_end_time(ports, period, length_scale, nu)
         end
         passing = maximum(extent) / reference_velocity
-        value = max(5 * passing, min(length_scale^2 / nu, 20 * passing))
+        value = automatic_settling_time(passing, length_scale, nu)
         (value, "통과 시간 L/U = $(round(passing; sigdigits=3)) s의 5배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
     end
-    return (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme=schemes[scheme_name], transient, cfl, period, end_time)
+    schedule = (end_time=Float64(end_time), period=period, starts_steady=starts_steady,
+                settling_limit=automatic_settling_time(maximum(extent) / reference_velocity, length_scale, nu))
+    return (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme=schemes[scheme_name], transient, cfl, schedule)
+end
+
+# 정상 흐름을 찾는 데 주는 시간 (s). `passing`은 유체가 형상을 지나는 시간이다.
+automatic_settling_time(passing::Real, length_scale::Real, nu::Real) = max(5 * passing, min(length_scale^2 / nu, 20 * passing))
+
+# 변하는 포트가 있고 시각 0에 이미 흐르면 정상 흐름에서 시작한다.
+function starts_from_steady(ports, walls, time_table::AbstractDict, log::NuriCore.DecisionLog)
+    initial = NuriCore.decide_setting!(log, time_table, "initial"; name="time.initial") do
+        if !any(is_time_dependent, ports)
+            ("rest", "변하는 포트가 없으므로, 멈춘 유체가 흐르기 시작하는 모습을 푼다")
+        elseif flows_at_start(ports, walls)
+            ("steady", "시각 0의 값으로 오래 흐르던 상태. 멈춘 유체에서 시작하면 유량이 갑자기 생겨 첫 압력이 실제보다 훨씬 커진다")
+        else
+            ("rest", "시각 0에 흐르지 않음")
+        end
+    end
+    if initial ∉ ("rest", "steady")
+        throw(ArgumentError("unknown time.initial $(repr(initial)) for internal flow; available: auto, rest, steady"))
+    end
+    return initial == "steady"
 end
 
 # 내부 유동에서 쓸 수 없는 표는 조용히 무시하지 않고 오류를 낸다.

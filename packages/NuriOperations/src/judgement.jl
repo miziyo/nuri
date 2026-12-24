@@ -287,7 +287,8 @@ function result_checks(result::NuriFlow3D.FlowCaseResult)
     if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
         return JsonRecord[]
     elseif result.history !== nothing
-        return [turbulence_check(result), record("name" => "flow_convergence", "status" => "unknown", "text" => "시간에 따라 변하는 흐름은 칸을 키워 다시 풀어 보지 않았습니다.")]
+        found = [turbulence_check(result), start_check(result)]
+        return isempty(simulation.openings) ? found : [found; flow_check(result); flow_balance_check(simulation)]
     end
     found = [turbulence_check(result), steady_check(result.run_status)]
     if result.run_status.steady && !isempty(simulation.openings)
@@ -311,13 +312,53 @@ function steady_check(status)
     return record("name" => "steady_flow", "status" => status.steady ? "ok" : "warning", "text" => text)
 end
 
+# 되풀이하는 흐름에서 마지막 두 주기의 압력 강하가 이 비율보다 많이 다르면 처음 상태의 영향이 남아 있다.
+const LARGEST_PERIOD_CHANGE = 0.02
+
+# 답이 처음 상태에 달려 있는지. 되풀이하는 흐름은 마지막 두 주기를 견주고, 나머지는 시각 0의 흐름을 본다.
+function start_check(result::NuriFlow3D.FlowCaseResult)
+    schedule = result.run_status.schedule
+    if schedule.period > 0
+        change = last_period_change(result)
+        if change === nothing
+            return record("name" => "flow_start", "status" => "unknown", "text" => "두 주기보다 짧게 풀어서, 처음 상태의 영향이 사라졌는지 모릅니다. time.end_time을 늘리십시오.")
+        end
+        text = "마지막 두 주기의 압력 강하가 $(round(100 * change; sigdigits=2))% 다릅니다."
+        return change <= LARGEST_PERIOD_CHANGE ? record("name" => "flow_start", "status" => "ok", "text" => "$(text) 처음 상태의 영향은 사라졌습니다.") :
+               record("name" => "flow_start", "status" => "warning", "text" => "$(text) 처음 상태의 영향이 남아 있습니다. time.end_time을 늘리십시오.")
+    elseif !result.run_status.is_start_steady
+        return record("name" => "flow_start", "status" => "warning", "text" => "시각 0의 값으로 풀어도 흐름이 멎지 않고 계속 바뀝니다. 시작할 때의 흐름을 정하지 못했습니다.")
+    end
+    return record("name" => "flow_start", "status" => "ok", "text" => schedule.starts_steady ? "시각 0의 값으로 오래 흐르던 상태에서 시작했습니다." : "멈춘 유체에서 시작했습니다.")
+end
+
+# 마지막 주기와 그 앞 주기의 같은 때를 견줘, 압력 강하의 가장 큰 차이를 가장 큰 압력 강하로 나눈다. 두 주기를 풀지 않았으면 `nothing`이다.
+function last_period_change(result::NuriFlow3D.FlowCaseResult)
+    period_s, times_s = result.run_status.schedule.period, result.history.times
+    if times_s[end] < 2 * period_s * (1 - 1e-9)
+        return nothing
+    elseif length(result.simulation.openings) < 2
+        return 0.0
+    end
+    drops_pa = NuriFlow3D.pressure_drops(NuriFlow3D.port_histories(result.history, length(result.simulation.openings)).pressures)
+    function drop_at(time_s)
+        upper = clamp(searchsortedfirst(times_s, time_s), 2, length(times_s))
+        share = clamp((time_s - times_s[upper - 1]) / (times_s[upper] - times_s[upper - 1]), 0.0, 1.0)
+        return (1 - share) * drops_pa[upper - 1] + share * drops_pa[upper]
+    end
+    rows = findall(>(times_s[end] - period_s), times_s)
+    largest_pa = maximum(drops_pa[rows])
+    return largest_pa > 0 ? maximum(abs(drops_pa[row] - drop_at(times_s[row] - period_s)) for row in rows) / largest_pa : 0.0
+end
+
 function flow_check(result::NuriFlow3D.FlowCaseResult)
     change = NuriFlow3D.coarser_flow_change(result)
     if change === nothing
         return record("name" => "flow_convergence", "status" => "unknown", "text" => "칸의 크기를 두 배로 하면 풀지 못해서 오차를 재지 못했습니다. 자동 설정에서 grid.cell_size를 절반으로 줄여 다시 푸십시오.")
     end
     percent(value) = "$(round(100 * value; sigdigits=2))%"
-    text = "칸의 크기를 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."
+    changed = result.history === nothing ? "칸의 크기를" : "칸의 크기와 시간 간격을"
+    text = "$(changed) 두 배로 해서 다시 풀면 압력 강하가 $(percent(change.pressure)), 유량이 $(percent(change.flow_rate)) 바뀝니다."
     is_small = max(change.pressure, change.flow_rate) <= LARGEST_FLOW_CHANGE
     if !is_small
         text *= " 자동 설정에서 grid.cell_size를 줄여 다시 푸십시오."
@@ -348,7 +389,9 @@ function judge_pressure_drop(params, stored)
     end
     drop_pa = stored["quantities"][position]["value"]
     limit_pa = get(get(params, "criteria", Dict()), "max_pressure_drop", nothing)
-    reasons = ["압력 강하는 $(round(drop_pa; sigdigits=4)) Pa입니다."]
+    moment = findfirst(entry -> entry["name"] == "max_pressure_drop_time", stored["quantities"])
+    reasons = [moment === nothing ? "압력 강하는 $(round(drop_pa; sigdigits=4)) Pa입니다." :
+               "압력 강하는 $(round(stored["quantities"][moment]["value"]; sigdigits=4))초에 가장 크고, $(round(drop_pa; sigdigits=4)) Pa입니다."]
     if limit_pa === nothing
         push!(reasons, "허용 압력 강하를 적으면 판정합니다 (criteria.max_pressure_drop).")
         return record("verdict" => "unknown", "limit_Pa" => nothing, "margin_Pa" => nothing, "reasons" => reasons)

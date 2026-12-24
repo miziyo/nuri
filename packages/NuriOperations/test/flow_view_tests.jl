@@ -101,3 +101,73 @@ end
         @test maximum(walls) - minimum(walls) ≈ drop_pa rtol = 0.1
     end
 end
+
+const CHANGING_PIPE = """
+$(PIPE_CASE)
+[fluid]
+viscosity = 1e-6
+density = 1000.0
+[[port]]
+name = "들어옴"
+faces = [3]
+type = "inflow"
+velocity = 1e-3
+time_profile = {type = "table", times = [0.0, 1.0, 2.0], factors = [0.5, 1.0, 0.8]}
+[[port]]
+name = "나감"
+faces = [2]
+type = "pressure"
+pressure = 1.0e6
+[grid]
+cell_size = 0.91e-3
+[criteria]
+max_pressure_drop = 1.0"""
+
+@testset "시간에 따라 변하는 흐름: 가장 큰 값, 시간의 목록, 시각마다의 그림, 판정" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "straight_pipe.step"), joinpath(folder, "pipe.step"))
+        @test isempty(call("case_create"; path="a.toml", text=CHANGING_PIPE)["check"]["errors"])
+        settings = Dict(entry["path"] => entry["value"] for entry in call("case_settings"; path="a.toml")["settings"])
+        @test (settings["time.mode"], settings["time.initial"], settings["time.end_time"]) == ("transient", "steady", 2.0)
+
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        names = ["pressure_drop", "들어옴_flow_rate_m3_s"]
+        result = call("result_read"; run_id=run_id, series=names)
+        amount(name) = only(entry["value"] for entry in result["quantities"] if entry["name"] == name)
+        # 유량이 늘다가 줄므로 압력 강하는 1초에 가장 크다. 마찰과 관성 (ρ L dU/dt)을 이긴다.
+        friction_pa, inertia_pa = 32 * 1e-6 * 1000 * 1e-3 / 0.01^2 * 0.04, 1000 * 0.04 * 0.5e-3
+        @test amount("max_pressure_drop_time") ≈ 1.0
+        @test friction_pa + inertia_pa < amount("max_pressure_drop") < 2 * friction_pa + 4 / 3 * inertia_pa
+        @test amount("max_speed_time") >= 1.0
+        @test 1.7e-3 < amount("max_speed") < 2.05e-3
+        @test Dict(check["name"] => check["status"] for check in result["checks"]) == Dict("laminar_flow" => "ok", "flow_start" => "ok", "flow_convergence" => "ok", "flow_balance" => "ok")
+        @test result["judgement"]["verdict"] == "ok"
+        @test occursin("1.0초에 가장 크고", result["judgement"]["reasons"][1])
+        drops, flow_rates = result["series"]
+        @test [drops["name"], flow_rates["name"]] == names && drops["unit"] == "Pa" && flow_rates["unit"] == "m³/s"
+        @test maximum(drops["values"]) == amount("max_pressure_drop")
+        @test drops["along_values"][1] == 0 && drops["along_values"][end] ≈ 2.0
+        @test flow_rates["values"][1] ≈ 0.5e-3 * pi * 0.005^2 rtol = 1e-3
+
+        field = call("result_field"; run_id=run_id)
+        lengths = Dict(entry["name"] => entry["length"] for entry in field["arrays"])
+        count = length(field["times_s"])
+        @test count == 41 && field["times_s"][1] == 0
+        @test all(name -> lengths["$(name)_times"] == count * lengths[name], ("speed", "pressure", "wall_pressure"))
+        probed = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.02, 0.0, 0.0])])
+        speeds = only(value["history"] for value in probed["points"][1]["values"] if value["name"] == "speed")
+        @test length(speeds) == count
+        @test speeds[1] ≈ 1e-3 rtol = 0.06 # 시각 0에는 정상 층류다: 가운데는 평균의 두 배
+        @test maximum(speeds) <= amount("max_speed") * 1.001
+        # 압력은 나가는 곳의 1 MPa를 빼고 저장한다. 시각마다의 값에도 다시 더해야 한다.
+        on_wall = call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.02, 0.005, 0.0])])["points"][1]["values"]
+        for (values, name) in ((probed["points"][1]["values"], "pressure"), (on_wall, "wall_pressure"))
+            found = only(value for value in values if value["name"] == name)
+            @test length(found["history"]) == count && found["history"][end] ≈ found["value"]
+            @test all(pressure -> abs(pressure - 1.0e6) < 1, found["history"])
+        end
+    end
+end

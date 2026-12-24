@@ -152,7 +152,15 @@ end
 function simplified_newton!(work, problem, t, step_s, leading)
     previous_norm = 0.0
     for iteration in 1:4
-        newton_correction!(work, problem, t, step_s, leading)
+        try
+            newton_correction!(work, problem, t, step_s, leading)
+        catch exception
+            # 시험 상태에서 우변의 대수 풀이가 실패하면 (예: 물리 범위를 벗어난 상태) 수렴하지 않은 것으로 보고 걸음을 줄인다.
+            if exception isa NuriCore.ConvergenceError
+                return false
+            end
+            rethrow()
+        end
         correction_norm = weighted_maximum(work.correction, work.weights)
         if iteration == 1
             if correction_norm <= 0.01
