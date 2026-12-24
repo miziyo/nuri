@@ -2,18 +2,18 @@
 const PIPE_STEP = joinpath(@__DIR__, "..", "..", "..", "examples", "step", "straight_pipe.step")
 
 # 한 변이 `side`인 정육면체 (`offsets`의 x 위치마다 하나)의 STL. 면 번호는 z_min, z_max, y_min, y_max, x_min, x_max 순서다.
-# `turn`은 z축으로 돌린 각도 (rad)다.
-function write_cube_stl(path, side; offsets=(0.0,), turn=0.0)
+# `lifts`는 정육면체마다의 y 이동이다. `turn`은 z축으로 돌린 각도 (rad)다.
+function write_cube_stl(path, side; offsets=(0.0,), lifts=zero.(offsets), turn=0.0)
     quads = [((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
              ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)),
              ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))]
     open(path, "w") do io
         println(io, "solid cube")
-        for offset in offsets, (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
+        for (offset, lift) in zip(offsets, lifts), (a, b, c, d) in quads, triangle in ((a, b, c), (a, c, d))
             println(io, "facet normal 0 0 0\nouter loop")
             for corner in triangle
                 x, y, z = corner .* side
-                println(io, "vertex ", join((x * cos(turn) - y * sin(turn) + offset, x * sin(turn) + y * cos(turn), z), " "))
+                println(io, "vertex ", join((x * cos(turn) - y * sin(turn) + offset, x * sin(turn) + y * cos(turn) + lift, z), " "))
             end
             println(io, "endloop\nendfacet")
         end
@@ -53,12 +53,65 @@ end
         @test_throws ArgumentError FluidRegion(pipe, [inlet, FlowPort("again", pipe, [3]; pressure=0.0)])
     end
 
+    @testset "대칭면으로 푸는 2D 흐름과 전압력" begin
+        # 두 판 사이의 층류: 평균 속도 = Δp H² / (12 ν L). z의 두 면이 대칭이고 y의 두 면이 벽이다.
+        side, speed, viscosity = 0.01, 0.01, 1e-5
+        cube = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", side)))
+        drop = 12 * viscosity * speed / side
+        flow(inlet) = InternalFlowSimulation(FluidRegion(cube, [inlet, FlowPort("out", cube, [6]; pressure=0.0, symmetry_faces=[1, 2])], SlidingWall[], [1, 2]),
+                                             side / 10; nu=viscosity, reference_velocity=speed, reference_length=side)
+        mean_speed(simulation) = port_flow_rate(simulation, 1) / simulation.region.ports[1].area_m2
+        plain = flow(FlowPort("in", cube, [5]; pressure=drop, symmetry_faces=[1, 2]))
+        @test hydraulic_diameter(plain.region.ports[1]) ≈ 2 * side
+        @test run_until_steady!(plain; end_time=100.0).steady
+        @test mean_speed(plain) ≈ speed rtol = 0.02
+        inside = NuriFlow3D.interior_cells(plain.grid)
+        @test maximum(cell -> abs(plain.u[cell, 3]), inside) < 1e-6 * speed
+        # 발달한 유입 속도도 대칭면에서 기울기가 0이다. 두 판 사이의 포물선이면 가운데가 평균의 1.5배다.
+        developed = flow(FlowPort("in", cube, [5]; velocity=speed, profile=:developed, symmetry_faces=[1, 2]))
+        entering = developed.openings[1].velocities
+        @test maximum(entering) ≈ 1.5 * speed rtol = 0.02
+        @test count(value -> value ≈ maximum(entering), entering) == 2 * 10
+        # 전압력으로 주면 면마다 u²/2만큼 정압이 낮다. 포물선 속도의 평균 u²은 1.2 U²이므로 drop (U / speed) + 0.6 U² = 전압력이다.
+        total = flow(FlowPort("in", cube, [5]; pressure=drop + speed^2 / 2, is_total_pressure=true, symmetry_faces=[1, 2]))
+        @test run_until_steady!(total; end_time=100.0).steady
+        total_pressure = drop + speed^2 / 2
+        slope = drop / speed
+        @test mean_speed(total) ≈ (sqrt(slope^2 + 2.4 * total_pressure) - slope) / 1.2 rtol = 0.01
+        @test port_pressure(total, 1) + NuriFlow3D.entering_energy(total, total.openings[1]) ≈ total_pressure rtol = 2e-3
+        @test_throws ArgumentError FlowPort("in", cube, [5]; velocity=speed, is_total_pressure=true)
+        # 포트이거나 미끄러지는 벽인 면은 대칭면이 될 수 없다.
+        @test_throws ArgumentError FluidRegion(cube, [FlowPort("in", cube, [5]; pressure=1.0)], SlidingWall[], [5])
+        @test_throws ArgumentError FluidRegion(cube, FlowPort[], [SlidingWall(cube, [2]; velocity=(1.0, 0.0, 0.0))], [2])
+        # 대칭면 사이는 정수 개의 칸이다.
+        @test NuriFlow3D.symmetric_cell_size(plain.region, 0.003) ≈ side / 4
+        @test NuriFlow3D.symmetric_cell_size(plain.region, 1.0) ≈ side
+    end
+
     @testset "다른 유체 부분에 막힌 포트" begin
         cubes = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", 0.01; offsets=(0.0, 0.03))))
         inward(position) = findfirst(face -> abs(face.direction[1]) > 0.9 && abs(face.center[1] - position) < 1e-6, cubes.faces)
         build(faces) = InternalFlowSimulation(FluidRegion(cubes, [FlowPort("a", cubes, [faces[1]]; velocity=0.01), FlowPort("b", cubes, [faces[2]]; pressure=0.0)]),
                                               0.00125; nu=nu, reference_velocity=0.01, reference_length=0.01)
         @test_throws ArgumentError build((inward(0.0), inward(0.01)))
+    end
+
+    @testset "형상의 중간에 있는 포트" begin
+        # 유체 부분이 둘이면 첫 정육면체의 유출 면은 형상의 상자 끝이 아니다. 단면을 세 칸만 이으므로 하나만 있을 때와 같은 흐름이다.
+        function build(offsets, lifts)
+            cubes = boundary_faces(read_stl(write_cube_stl(tempname() * ".stl", 0.01; offsets=offsets, lifts=lifts)))
+            low(position) = findfirst(face -> abs(face.direction[1]) > 0.9 && abs(face.center[1] - position) < 1e-6 && face.center[2] < 0.01, cubes.faces)
+            ports = [FlowPort("a", cubes, [low(0.0)]; velocity=0.01), FlowPort("b", cubes, [low(0.01)]; pressure=0.0)]
+            return InternalFlowSimulation(FluidRegion(cubes, ports), 0.00125; nu=nu, reference_velocity=0.01, reference_length=0.01)
+        end
+        alone, beside = build((0.0,), (0.0,)), build((0.0, 0.03), (0.0, 0.02))
+        @test [port.axis for port in alone.region.ports] == [1, 1]
+        @test [port.axis for port in beside.region.ports] == [1, 0]
+        @test beside.region.ports[2].area_m2 ≈ 1e-4
+        @test run_until_steady!(alone; end_time=100.0).steady
+        @test run_until_steady!(beside; end_time=100.0).steady
+        pressure_drop(simulation) = port_pressure(simulation, 1) - port_pressure(simulation, 2)
+        @test pressure_drop(beside) ≈ pressure_drop(alone) rtol = 0.05
     end
 
     @testset "곧은 관의 압력 강하 (Hagen-Poiseuille)" begin

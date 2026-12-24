@@ -21,6 +21,7 @@ const KOREAN_LABELS = Dict{String, String}(
     "toggle" => "0·1 바꾸기", "transfer_function" => "전달 함수", "uniform_random_number" => "고른 난수", "variable_delay" => "가변 지연",
     "vector_norm" => "벡터 길이",
     # 전기
+    "equation_component" => "식 부품",
     "resistor" => "저항", "capacitor" => "축전기", "inductor" => "인덕터", "electrical_reference" => "접지", "switch" => "스위치",
     "dc_voltage_source" => "직류 전압원", "ac_voltage_source" => "교류 전압원", "dc_current_source" => "직류 전류원",
     "ac_current_source" => "교류 전류원", "controlled_voltage_source" => "제어 전압원", "controlled_current_source" => "제어 전류원",

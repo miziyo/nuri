@@ -26,8 +26,8 @@ function ContactPressureSampler(solution::ContactSolution, part::Integer)
         # 적분점의 간격은 A의 요소의 절반보다 작다.
         reach_m = max(reach_m, touching_element_size(solution.parts[pair.part_a], pair.patches, :position_a) / 2)
         for (patch, pressures) in zip(pair.patches, summary.pressures_pa), k in eachindex(pressures)
-            push!(points, is_first ? patch.points[k] : add3(patch.points[k], scale3(patch.normals[k], patch.gaps_m[k])))
-            push!(normals, is_first ? patch.normals[k] : scale3(patch.normals[k], -1.0))
+            push!(points, is_first ? patch.points[k] : patch.points_b[k])
+            push!(normals, is_first ? patch.outward_a[k] : patch.outward_b[k])
             push!(pressures_pa, pressures[k])
             push!(weights_m2, patch.weights_m2[k])
         end

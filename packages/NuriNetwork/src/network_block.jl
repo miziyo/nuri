@@ -47,7 +47,13 @@ function NetworkBlock(network::PhysicalNetwork; linear_solver=:auto)
     for (i, domain) in enumerate(network_copy.node_domains)
         initial_algebraic[i] = nominal_across(domain)
     end
-    for (i, component) in enumerate(network_copy.components)
+    for (i, component) in reverse(collect(enumerate(network_copy.components)))
+        for (port, start) in enumerate(initial_across(component))
+            node = port_node(layout.views[i], port)
+            if start !== nothing && node != 0
+                initial_algebraic[node] = start
+            end
+        end
         initial_algebraic[layout.views[i].internals] .= initial_internals(component)
     end
     block = NetworkBlock(groups, network_copy.components, network_copy.names, layout.views,

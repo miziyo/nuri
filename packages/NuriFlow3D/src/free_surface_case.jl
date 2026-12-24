@@ -507,6 +507,7 @@ function free_surface_boundary(entry, key, axis::Integer, side::Symbol, lower, u
         return AbsorbingBC(Float64(entry["level"]), Float64(entry["zone_length"]), Float64(entry["period"]))
     elseif kind != "liquid_inflow"
         condition, _ = boundary_from_table(entry, axis, side, lower, upper)
+        reject_periodic(condition, "free surface flow")
         return condition
     end
     if entry isa AbstractString || haskey(entry, "level") == haskey(entry, "window") || haskey(entry, "velocity") == haskey(entry, "flow_rate")

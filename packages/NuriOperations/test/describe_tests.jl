@@ -7,8 +7,8 @@
     for solver in ("solid3d_static", "solid3d_modal", "solid3d_harmonic", "solid3d_random", "solid3d_contact", "heat3d_steady", "heat3d_transient"), variant in ("",)
         @test occursin("solver = \"$(solver)\"", call("solver_describe"; solver=solver)["example_text"])
     end
-    @test length(call("solver_describe"; solver="flow3d")["variants"]) == 4
-    for (position, variant) in enumerate(("external", "internal", "free_surface", "compressible"))
+    @test length(call("solver_describe"; solver="flow3d")["variants"]) == 5
+    for (position, variant) in enumerate(("external", "internal", "free_surface", "compressible", "zones"))
         description = call("solver_describe"; solver="flow3d", variant=variant)
         # 예제가 정말 그 갈래로 검사된다.
         @test check_case_text(EXAMPLES, description["example_text"])["variant"] == variant

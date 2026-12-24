@@ -83,7 +83,7 @@ const DEFAULT_WATER_TWO_PHASE_TABLES = water_two_phase_raw_tables()
 2상 유체 물성을 만든다. 기본값은 물 (`water_two_phase_raw_tables`, IAPWS-IF97)이다.
 밀도 미분표는 `two_phase_density_derivatives`로 계산한다. 격자 ũ_mix는 0…1의 50개 등간격이다.
 검사: 액체 격자 −1…0, 증기 격자 1…2, 압력 격자 양수, 표 크기와 양수, u_sat,l > u_min, u_sat,v < u_max,
-u_sat,v > u_sat,l, 압력 격자의 끝 < 임계압력 (초임계 표는 아직 다루지 않는다), p_min ≤ p_atm ≤ p_max, q_rev > 0.
+임계 압력 아래에서 u_sat,v > u_sat,l, 임계 압력 이상에서 u_sat,v = u_sat,l, p_min ≤ p_atm ≤ p_max, q_rev > 0.
 """
 function TwoPhaseFluid(; unorm_liquid=DEFAULT_WATER_TWO_PHASE_TABLES.unorm_liquid,
         unorm_vapor=DEFAULT_WATER_TWO_PHASE_TABLES.unorm_vapor,
@@ -117,9 +117,6 @@ function TwoPhaseFluid(; unorm_liquid=DEFAULT_WATER_TWO_PHASE_TABLES.unorm_liqui
     if first(pressure_grid) <= 0
         throw(ArgumentError("pressures_Pa는 양수여야 한다"))
     end
-    if last(pressure_grid) >= critical_pressure_Pa
-        throw(ArgumentError("pressures_Pa의 끝은 critical_pressure_Pa보다 작아야 한다 (초임계 표는 아직 다루지 않는다)"))
-    end
     liquid_rows = length(liquid_grid)
     vapor_rows = length(vapor_grid)
     columns = length(pressure_grid)
@@ -140,8 +137,13 @@ function TwoPhaseFluid(; unorm_liquid=DEFAULT_WATER_TWO_PHASE_TABLES.unorm_liqui
     if any(saturated_vapor .>= u_max)
         throw(ArgumentError("saturated_vapor_energy_J_kg는 maximum_internal_energy_J_kg보다 작아야 한다"))
     end
-    if any(saturated_vapor .<= saturated_liquid)
-        throw(ArgumentError("saturated_vapor_energy_J_kg는 saturated_liquid_energy_J_kg보다 커야 한다"))
+    subcritical = pressure_grid .< critical_pressure_Pa
+    if any(saturated_vapor[subcritical] .<= saturated_liquid[subcritical])
+        throw(ArgumentError("임계 압력 아래에서 saturated_vapor_energy_J_kg는 saturated_liquid_energy_J_kg보다 커야 한다"))
+    end
+    # 임계 압력 이상에서는 액체와 증기를 나누는 경계가 하나다 (유사 임계선).
+    if any(saturated_vapor[.!subcritical] .!= saturated_liquid[.!subcritical])
+        throw(ArgumentError("임계 압력 이상에서 saturated_vapor_energy_J_kg는 saturated_liquid_energy_J_kg와 같아야 한다"))
     end
     if atmospheric_pressure_Pa < first(pressure_grid) || atmospheric_pressure_Pa > last(pressure_grid)
         throw(ArgumentError("atmospheric_pressure_Pa는 압력 격자 안에 있어야 한다"))

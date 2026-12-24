@@ -35,6 +35,7 @@ export SpectralMoments, CycleSpread, cycle_spread, cycle_density, mean_over_cycl
 export AccelerationSpectrum, density_at, rms_acceleration, RandomResponse, solve_random, random_response, rms_displacements, RandomStress
 export RandomStressCheck, RandomPlace, RandomCaseResult, run_solid3d_random_case, solid3d_random_summary
 export SolidAssembly, with_loads, with_load_stress, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export MovingContact, moving_contact, solve_moving_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, TouchingParts, touching_parts
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
@@ -78,6 +79,8 @@ include("static_analysis.jl")
 include("eigen_solver.jl")
 include("contact.jl")
 include("contact_fields.jl")
+include("cut_ties.jl")
+include("moving_contact.jl")
 include("bolt.jl")
 include("assembly.jl")
 include("modal.jl")

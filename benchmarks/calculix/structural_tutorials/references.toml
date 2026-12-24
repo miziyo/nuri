@@ -202,3 +202,16 @@ points.end = { position = [0.2, 0.05, 0.0], ux = 0.00171088 }
 points.top = { position = [0.0, 0.1, 0.0], uy = -0.000613645 }
 points.hole = { position = [0.0, 0.05, 0.0], uy = -0.000147866 }
 points.ligament = { position = [0.0, 0.075, 0.0], xx = 2.59073e+08 }
+
+[half_cylinder_and_box]
+change = 8.3e-03
+nodes = 13419
+points.top = { position = [0.0, -0.012, 0.0], ux = 2.2139e-05, uy = 9.27943e-06 }
+points.inside = { position = [0.015, -0.022, 0.0], ux = 1.11854e-05, xx = -7.76987e+07, yy = 6.09215e+06 }
+
+[beam_over_cylinder]
+change = 4.7e-04
+nodes = 7816
+points.tip = { position = [0.2, 0.005, 0.002], ux = -0.0129014, uz = -0.0512221 }
+points.over = { position = [0.1, 0.005, 0.002], ux = -0.000358756, uz = -0.00415924 }
+points.root = { position = [0.02, 0.005, 0.004], xx = -1.30406e+08 }

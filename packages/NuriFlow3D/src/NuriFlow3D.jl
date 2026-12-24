@@ -14,13 +14,14 @@ using Printf
 
 export StaggeredGrid, array_size, scalar_field, vector_field, interior_cells, unit_offset
 export cell_center, face_center, domain_upper
-export BoundaryCondition, VelocityBC, SlipBC, OutflowBC, DomainBoundaries, closed_box_boundaries
+export BoundaryCondition, VelocityBC, SlipBC, OutflowBC, PeriodicBC, DomainBoundaries, closed_box_boundaries
 export apply_velocity_bc!, boundary_net_outflow
 export BodyCoefficients, empty_body, measure_body, apply_bdim!, smoothing_kernel_zero, smoothing_kernel_first
 export ConvectionScheme, QuickScheme, CentralScheme, momentum_rhs!
 export MultigridPoisson, solve_poisson!, apply_operator!
 export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
-export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, porous_force
+export ZoneMaterial, ZoneSide, ZoneFlow, zone_mean_temperature, zone_heat_flow, run_flow3d_zones
+export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, porous_force, PolymerModel
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
 export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, body_torque, surface_pressure, write_flow_vtk
 export RigidMotion, MovingShape, body_displacement, body_translation_velocity, body_acceleration, body_point_velocity
@@ -57,6 +58,8 @@ include("convection_diffusion.jl")
 include("poisson.jl")
 include("box_heat.jl")
 include("box_porosity.jl")
+include("zone_heat.jl")
+include("box_viscoelastic.jl")
 include("simulation.jl")
 include("forces.jl")
 include("transient.jl")
@@ -96,6 +99,7 @@ include("octree_resolution.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
 include("compressible_case.jl")
+include("zone_heat_case.jl")
 include("internal_flow_case.jl")
 include("internal_heat_case.jl")
 include("internal_sampling.jl")

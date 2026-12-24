@@ -56,6 +56,22 @@ function friction_velocity(speed::Real, distance_m::Real, nu::Real; start::Real=
 end
 
 """
+    wall_scales(speed, distance_m, energy, nu) -> (u*, 응력)
+
+벽에서 `distance_m`만큼 떨어진 곳의 (벽에 나란한) 속도가 `speed`이고 벽 옆의 난류 에너지가 `energy`일 때, 벽 법칙의 속도 크기 u* (m/s)와
+벽 응력을 밀도로 나눈 값 (m²/s²): u* = 0.09^¼ √k, 응력 = u* U/u⁺(y u*/ν) (Launder와 Spalding 1974). 흐름이 벽을 따라 고르게 흐르면 u* = u_τ이고 응력은 u_τ²이다.
+흐름이 벽에서 떨어지거나 다시 붙는 자리에서는 벽 응력은 작아도 난류가 세므로 u*와 u_τ가 다르다. 거기서 u_τ를 쓰면 벽 옆의 난류가
+사라져서, 급히 꺾인 관의 흐름이 정상에 닿지 않고 흔들린다.
+"""
+function wall_scales(speed::Real, distance_m::Real, energy::Real, nu::Real)
+    scale = LOG_LAYER_CMU^0.25 * sqrt(energy)
+    if scale == 0
+        return 0.0, nu * speed / distance_m
+    end
+    return scale, scale * speed / wall_law(distance_m * scale / nu)
+end
+
+"""
     smooth_pipe_friction(reynolds) -> Float64
 
 매끈한 둥근 관의 난류 Darcy 마찰 계수 (Prandtl): 1/√f = 2 log₁₀(Re √f) − 0.8.
@@ -72,12 +88,13 @@ end
 pipe_turbulence_intensity(reynolds::Real) = 0.16 * reynolds^(-1 / 8)
 
 """
-    TurbulenceModel(grid; intensity=nothing)
+    TurbulenceModel
 
 Realizable k-ε의 칸마다의 값. `intensity`는 고른 속도로 들어오는 포트의 난류 세기 (√(⅔ k)/U)이고, 없으면 0.16 Re^(−1/8)이다.
+`mixing_length`는 그 포트의 섞임 길이 (m)이고, 없으면 수력 지름의 0.07배다.
 
 - `k` (m²/s²), `epsilon` (m²/s³), `eddy_viscosity` (m²/s): 칸 중심 값.
-- `friction_velocity`: 벽 근처 칸의 u_τ (m/s). 다른 칸은 0이다.
+- `friction_velocity`: 벽 근처 칸에서 벽 법칙의 속도 크기 u* (m/s, `wall_scales`). 다른 칸은 0이다. `wall_stress`: 그 칸의 벽 응력을 밀도로 나눈 값 (m²/s²).
 - `wall_distance`: 칸 중심에서 벽까지의 거리 (m). 유체가 없는 칸은 음수다.
 - `free_cells`: k와 ε의 식을 푸는 칸. `wall_cells`: 마찰 속도를 구하는 칸과 그 자리의 벽 법선 (유체 쪽).
 - `side_area[칸, d, e]`: 속도 면 (칸, d)의 운동량 칸과 e 방향 아래 이웃 칸 사이가 열린 넓이 비율.
@@ -90,12 +107,14 @@ Realizable k-ε의 칸마다의 값. `intensity`는 고른 속도로 들어오�
 """
 mutable struct TurbulenceModel
     intensity::Union{Nothing, Float64}
+    mixing_length::Union{Nothing, Float64}
     k::Array{Float64, 3}
     epsilon::Array{Float64, 3}
     k_next::Array{Float64, 3}
     epsilon_next::Array{Float64, 3}
     eddy_viscosity::Array{Float64, 3}
     friction_velocity::Array{Float64, 3}
+    wall_stress::Array{Float64, 3}
     wall_distance::Array{Float64, 3}
     free_cells::Vector{CartesianIndex{3}}
     wall_cells::Vector{Tuple{CartesianIndex{3}, NTuple{3, Float64}, NTuple{3, Float64}}}
@@ -120,16 +139,17 @@ end
 
 measure_flux!(nu::Float64, simulation) = nothing
 
-# 벽에 많이 잘린 운동량 칸은 작아서 이웃과의 마찰과 대류가 빠르게 변한다. 그런 칸은 이 항을 음해법으로 더해 시간 단계를 줄이지 않는다.
-# 정상 해는 바뀌지 않는다. 값은 마찰 계수와 지나가는 유량의 합 (1/s)이다.
+# 이웃과의 마찰은 음해법으로 더해 시간 단계를 줄이지 않는다. 벽에 많이 잘린 운동량 칸은 작아서 대류도 빠르게 변하므로 대류도 그렇게 더한다.
+# 정상 해는 바뀌지 않지만 정상에 닿는 길은 실제 시간의 흐름이 아니다. 값은 마찰 계수와 지나가는 유량의 합 (1/s)이다.
 @inline side_damping(nu::Float64, cell, d, scale, h) = 0.0
 @inline function side_damping(model::TurbulenceModel, cell, d, scale, h)
-    if scale[1] <= 1
-        return 0.0
-    end
+    is_cut = scale[1] > 1
     return @inbounds sum(1:3) do e
         ahead = unit_offset(e)
         viscous = model.side_viscosity[cell, d, e] + model.side_viscosity[cell + ahead, d, e]
+        if !is_cut
+            return viscous / h^2
+        end
         passing = abs(model.side_flux[cell, d, e]) + abs(model.side_flux[cell + ahead, d, e])
         viscous / h^2 + passing / (2 * h)
     end * scale[1]

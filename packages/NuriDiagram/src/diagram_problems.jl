@@ -176,7 +176,7 @@ function simulation_value_problem(key::AbstractString, value)
     elseif key in ("t_end", "relative_tolerance", "absolute_tolerance", "maximum_step")
         is_positive = NuriOperations.is_number(value) && value > 0 && (isfinite(value) || key == "maximum_step")
         return is_positive ? "" : "simulation.$(key)는 0보다 큰 수입니다"
-    elseif key in ("variable_order", "auto_scale_absolute_tolerance")
+    elseif key in ("variable_order", "auto_scale_absolute_tolerance", "steady_start")
         return value isa Bool ? "" : "simulation.$(key)는 true나 false입니다"
     end
     return ""
@@ -196,7 +196,7 @@ function add_assembly_problems!(problems, model::DiagramModel)
         assembled = NuriNetwork.PhysicalNetwork()
         for block in network.blocks
             try
-                component = NuriNetwork.network_component_from_params(block.params)
+                component = NuriNetwork.filtered_component_from_params(block.params)
                 NuriNetwork.add_component!(assembled, block.name, component, written_nodes(block)...)
             catch exception
                 push!(problems, DiagramProblem(block.id, korean_reason(plain_error(exception))))

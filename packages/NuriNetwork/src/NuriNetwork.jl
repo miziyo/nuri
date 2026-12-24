@@ -56,6 +56,7 @@ include("thermal_liquid_elements.jl")
 include("thermal_liquid_sources_sensors.jl")
 include("thermal_liquid_pipe.jl")
 include("thermal_liquid_converters.jl")
+include("incompressible_thermal_liquid.jl")
 include("thermal_liquid_external_part.jl")
 include("local_dual.jl")
 include("gas_properties.jl")
@@ -77,6 +78,7 @@ include("two_phase_water.jl")
 include("two_phase_density_derivatives.jl")
 include("two_phase_properties.jl")
 include("two_phase_elements.jl")
+include("two_phase_control_volume_restriction.jl")
 include("two_phase_sensors.jl")
 include("two_phase_property_sensors.jl")
 include("two_phase_sources.jl")
@@ -114,6 +116,8 @@ include("thermal_sources_sensors.jl")
 include("magnetic_elements.jl")
 include("magnetic_sources_sensors.jl")
 include("reluctance_force_actuator.jl")
+include("equation_tape.jl")
+include("equation_component.jl")
 include("network_case.jl")
 
 export Domain, Electrical, Component, LocalView, NetworkPoint, PhysicalNetwork, NetworkBlock, add_component!, FilteredInputs
@@ -185,6 +189,7 @@ export MoistAir, MoistAirEnergy, MoistAirWater, MOIST_AIR_WATER_SUFFIX, MoistAir
     PressureSourceMA, FlowRateSourceMA, MoistureSeparatorMA, MoistureSourceMA, TraceGasSourceMA, ChamberMoistureSource,
     PipeMA, TranslationalMechanicalConverterMA, RotationalMechanicalConverterMA, MechanicalConverterMA,
     TransportPropertiesSensorMA
+export EquationComponent, PhysicalSignal, CustomDomain
 export Hydraulic, HydraulicFluid, CustomHydraulicFluid, ConstantAreaHydraulicOrifice, VariableAreaHydraulicOrifice,
     LinearHydraulicResistance, FluidInertia, HydraulicCap, InfiniteHydraulicResistance, HydraulicResistiveTube,
     ConstantVolumeHydraulicChamber, VariableHydraulicChamber, HydraulicPistonChamber, HydraulicPressureSource,
