@@ -7,9 +7,9 @@
 
 | 상태 | 수 |
 |---|---|
-| 맞음 | 19 |
+| 맞음 | 20 |
 | 아직 풀지 않음, 또는 풀었으나 맞지 않음 | 2 |
-| 안 됨 (기능이 빠짐) | 20 |
+| 안 됨 (기능이 빠짐) | 19 |
 
 ## 맞음
 
@@ -17,6 +17,7 @@
 
 | 튜토리얼 | 내용 | 가는 OpenFOAM과의 차이 | 참고: 튜토리얼 그대로의 거친 풀이와의 차이 |
 |---|---|---|---|
+| `chtMultiRegionFoam/multiRegionHeater` | 물길과 공기길 사이의 히터. 고체 세 개, 접촉 열저항, 온도에 따라 변하는 공기의 밀도 | 구역 다섯 개의 평균 온도 0.15 K 안 (100초까지, 온도 차이 200 K). 칸마다의 온도는 물 1.4 K, 나머지 0.3 K 안 (제곱 평균). 같은 칸 (5 mm)의 풀이와의 비교다 | 히터 17.6 K. 튜토리얼의 격자는 히터를 의도보다 가늘게 만든다 |
 | `icoFoam/cavity/cavity` | 뚜껑이 미끄러지는 공동, Re 10 | 속도 1.2 % (뚜껑 양 끝 1 cm는 뺌) | 3.2 % |
 | `icoFoam/cavity/cavityGrade` | 같은 공동, 벽 쪽이 가는 격자 | `cavity`와 같은 문제 | 1.4 % |
 | `icoFoam/cavity/cavityClipped` | 모서리를 막은 공동 | 속도 1.6 % | 3.4 % |
@@ -63,6 +64,9 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 `mixerVesselAMI2D`의 날개 뒤 소용돌이는 두 OpenFOAM 풀이끼리도 같은 시각에 다른 자리에 있다. 그래서 1~5초의 평균 속도를 반지름마다 비교했다.
 튜토리얼의 날개와 방해판은 두께가 0이고, Nuri에서는 칸 두 개의 두께 (3.25 mm)다. 날개가 받는 모멘트는 흔들림이 평균보다 훨씬 커서 판정하지 않았다 (Nuri −0.91e-5, OpenFOAM −1.15e-5 N m).
 
+`multiRegionHeater`의 튜토리얼 칸은 영역의 경계와 맞지 않아서 히터 기둥이 20 mm 대신 13.3 mm가 된다. 그래서 경계가 맞는 5 mm 칸으로 두 툴을 비교했다.
+대류를 2차 식으로 바꾼 OpenFOAM과는 1.6 K 안이다. 칸 3.3 mm에서는 10초까지 비교했고 0.03 K 안이다.
+
 파도 튜토리얼에서 Nuri는 파도를 만들고 흡수하는 구역을 양쪽에 한 파장씩 더 둔다. 입구가 다르므로 시각을 맞춰 비교하지 않고, 마지막 두 주기의 높이와 파장을 비교했다.
 
 ## 아직 풀지 않음, 또는 풀었으나 맞지 않음
@@ -81,7 +85,7 @@ Nuri도 64³으로 풀어 칸마다 비교하면 2.8 %, 9.2 %다.
 | 1. 난류와 다공질 저항 함께 풀기 | `porousSimpleFoam/angledDuct`, `straightDuctImplicit` (다공질 저항은 있다) | 2 |
 | 2. 상자 유동의 난류 (정상과 비정상)와 2D 관로 (옆면이 미끄럼) | `simpleFoam/pitzDaily`, `pimpleFoam/RAS/pitzDaily`, `pisoFoam/RAS/cavity`, `simpleFoam/backwardFacingStep2D`, `airFoil2D`, `turbulentFlatPlate`, `pipeCyclic`, `pimpleFoam/RAS/TJunction`, 층류인 `icoFoam/elbow` | 9 |
 | 3. 난류와 부력 함께 풀기 | `buoyantBoussinesqSimpleFoam/hotRoom`, `buoyantBoussinesqPimpleFoam/hotRoom`, `buoyantPimpleFoam/hotRoom`, `buoyantSimpleFoam/buoyantCavity`, `circuitBoardCooling` | 5 |
-| 4. 부력이 있는 유체와 고체의 열전달, 복사 | `chtMultiRegionFoam/multiRegionHeater`, `buoyantSimpleFoam/hotRadiationRoom` | 2 |
+| 4. 난류, 부력, 복사 함께 풀기 | `buoyantSimpleFoam/hotRadiationRoom` | 1 |
 | 5. 도는 영역의 난류 (도는 몸과 멈춘 몸은 있다) | `simpleFoam/mixerVessel2D` | 1 |
 | 6. 점탄성 유체 | `pimpleFoam/laminar/planarPoiseuille` | 1 |
 
