@@ -8,6 +8,8 @@
 - `exclusion`: 뺀 자리 (`StressExclusion`). 뺀 자리의 목록은 `exclusion.spots`다.
 - `half_damping_stress_pa`: 감쇠비가 절반일 때의 최대 응력.
 - `refinement`: 최대 응력 근처의 요소를 나눈 기록 (`StressRefinement`). 나누지 않았으면 `nothing`이다.
+- `combined`: 일정한 하중의 응력과 합친 값 (`CombinedStress`). 일정한 하중을 받은 상태에서 흔들지 않았으면 `nothing`이다.
+  있으면 `change`는 흔들리는 응력, 합친 응력, 피로에 해로운 응력의 변화 가운데 가장 큰 값이다.
 """
 struct VibrationStressCheck
     stress_pa::Float64
@@ -17,6 +19,7 @@ struct VibrationStressCheck
     exclusion::StressExclusion
     half_damping_stress_pa::Float64
     refinement::Union{Nothing, StressRefinement}
+    combined::Union{Nothing, CombinedStress}
 end
 
 # 고정 면의 가장자리에서 요소를 줄였을 때 응력이 이 비율보다 많이 커지면 이론 응력이 무한대인 자리로 본다.
@@ -33,10 +36,11 @@ function check_vibration_stress(coarse::HarmonicResult{SolidProblem}, fine::Harm
     exclusion = StressExclusion(fine.modal.problem.mesh.shape, singular_distance_m)
     while true
         used = used_exclusion(exclusion)
-        stress_pa, point, frequency_hz = vibration_peak(fine, used)
-        growth = stress_pa / vibration_peak(coarse, used)[1] - 1
-        if !exclude_vibration_spot!(exclusion, fine, stress_pa, point, growth)
-            return VibrationStressCheck(stress_pa, point, frequency_hz, abs(growth), exclusion, half_damping_stress(fine, used), nothing)
+        peaks = [vibration_peak(fine, used, measure) for measure in error_measures(fine)]
+        growths = [peak[1] / vibration_peak(coarse, used, measure)[1] - 1 for (peak, measure) in zip(peaks, error_measures(fine))]
+        if !any(exclude_vibration_spot!(exclusion, fine, peak[1], peak[2], growth) for (peak, growth) in zip(peaks, growths))
+            return VibrationStressCheck(peaks[1]..., maximum(abs, growths), exclusion, vibration_peak(with_half_damping(fine), used)[1], nothing,
+                                        combined_stress_of(fine, used))
         end
     end
 end
@@ -44,43 +48,71 @@ end
 # 뺀 자리가 없으면 `nothing`으로 불러 모든 점을 센다.
 used_exclusion(exclusion::StressExclusion) = isempty(exclusion.spots) ? nothing : exclusion
 
-function half_damping_stress(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion})
-    half_damped = HarmonicResult(response.modal, response.loaded_state, response.damping_ratio / 2, response.static_displacement, response.modal_loads_n,
-                                 response.frequencies_hz, response.displacement_amplitudes_m)
-    return vibration_peak(half_damped, exclusion)[1]
-end
+with_half_damping(response::HarmonicResult) =
+    HarmonicResult(response.modal, response.loaded_state, response.damping_ratio / 2, response.static_displacement, response.modal_loads_n,
+                   response.frequencies_hz, response.displacement_amplitudes_m)
 
 """
     refine_vibration_stress(solve, response, check; tolerance=0.03, max_refinements=4, max_dofs=300_000) -> (response, VibrationStressCheck)
 
 최대 응력 근처의 요소만 나누며 응답을 다시 구한다 (`solve_stress_refined`). `solve(mesh)`는 그 격자의 응답을 준다.
 `check`는 고른 격자 두 개를 견준 결과다. 그때 뺀 자리에서 시작한다.
+일정한 하중을 받은 채 흔들면 흔들리는 응력, 합친 응력, 피로에 해로운 응력이 가장 큰 자리를 함께 나눈다 (`balanced_measure`).
 """
 function refine_vibration_stress(solve, response::HarmonicResult{SolidProblem}, check::VibrationStressCheck; limits...)
     mesh = response.modal.problem.mesh
-    refined, refinement = solve_stress_refined(finer -> finer === mesh ? response : solve(finer), mesh, check.exclusion; limits...)
+    known_spots = length(check.exclusion.spots)
+    if response.loaded_state === nothing
+        refined, refinement = solve_stress_refined(finer -> finer === mesh ? response : solve(finer), mesh, check.exclusion; limits...)
+    else
+        measure = balanced_measure(response, used_exclusion(check.exclusion))
+        result, refinement = solve_stress_refined(finer -> MeasuredResponse(finer === mesh ? response : solve(finer), measure), mesh, check.exclusion; limits...)
+        refined = result.response
+        restore_spot_stresses!(refinement.exclusion.spots, known_spots, refined)
+    end
     changes = stress_changes(refinement.steps)
     used = used_exclusion(refinement.exclusion)
-    stress_pa, point, frequency_hz = vibration_peak(refined, used)
-    return refined, VibrationStressCheck(stress_pa, point, frequency_hz, isempty(changes) ? check.change : abs(changes[end]), refinement.exclusion,
-                                         half_damping_stress(refined, used), refinement)
+    return refined, VibrationStressCheck(vibration_peak(refined, used)..., isempty(changes) ? check.change : abs(changes[end]), refinement.exclusion,
+                                         vibration_peak(with_half_damping(refined), used)[1], refinement, combined_stress_of(refined, used))
+end
+
+# 요소를 나누며 뺀 자리에는 크기를 맞춘 값 (`balanced_measure`)이 적혀 있다. 그 자리의 합친 응력으로 바꾼다.
+function restore_spot_stresses!(spots, known_count, response)
+    sampler = vibration_sampler(response)
+    for position in (known_count + 1):length(spots)
+        spot = spots[position]
+        stresses = [sample_combined_stress(response, sampler, vibration_at(response, frequency_hz), spot.point, (0.0, 0.0, 0.0))
+                    for frequency_hz in stress_peak_frequencies(response)]
+        spots[position] = ExcludedStress(spot.description, maximum(stress -> stress === nothing ? 0.0 : stress.total_pa, stresses), spot.point)
+    end
+    return spots
 end
 
 # `largest_vibration_stress`는 요소마다 정한 점만 본다. 그 자리의 둘레를 더 촘촘히 보고 가장 큰 응력으로 옮긴다. 그래야 화면이 표면에서 잰 값과 같다.
 const PEAK_SEARCH_STEPS = 6
 
-function vibration_peak(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion})
-    stress_pa, point, frequency_hz = largest_vibration_stress(response, exclusion)
+# `measure`를 주면 일정한 하중까지 합친 응력 (`ShakingStress`)에서 그 값이 가장 큰 자리를 찾는다. 없으면 흔들리는 응력만 본다.
+function vibration_peak(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure=nothing)
+    stress_pa, point, frequency_hz = measure === nothing ? largest_vibration_stress(response, exclusion) :
+                                     largest_measured_stress(MeasuredResponse(response, measure), exclusion)
     mesh = response.modal.problem.mesh
     sampler, u = vibration_sampler(response), vibration_at(response, frequency_hz)
+    function sample_at(place)
+        if measure === nothing
+            found = sample_vibration(response, sampler, u, place, (0.0, 0.0, 0.0))
+            return found === nothing ? 0.0 : found[2]
+        end
+        stress = sample_combined_stress(response, sampler, u, place, (0.0, 0.0, 0.0))
+        return stress === nothing ? 0.0 : measure(stress)
+    end
     step_m = smallest_element_size(mesh) / 4
     for _ in 1:PEAK_SEARCH_STEPS
         for direction in AROUND
             moved = into_shape(mesh.shape, point .+ step_m .* direction, step_m)
             is_usable = signed_distance(mesh.shape, moved) <= 1e-6 * step_m && (exclusion === nothing || !is_excluded(exclusion, moved))
-            found = is_usable ? sample_vibration(response, sampler, u, moved, (0.0, 0.0, 0.0)) : nothing
-            if found !== nothing && found[2] > stress_pa
-                stress_pa, point = found[2], moved
+            found_pa = is_usable ? sample_at(moved) : 0.0
+            if found_pa > stress_pa
+                stress_pa, point = found_pa, moved
             end
         end
         step_m /= 2

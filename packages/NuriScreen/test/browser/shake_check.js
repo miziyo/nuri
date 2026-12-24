@@ -162,6 +162,36 @@ async function main() {
       console.log(`  변위 ${(1000 * found.max_displacement).toFixed(4)} mm / CalculiX ${(1000 * CALCULIX_M).toFixed(4)} mm`);
       assert.ok(Math.abs(found.max_displacement / CALCULIX_M - 1) < 5e-3);
     });
+    await step('일정한 하중을 더하면 합친 응력으로 항복과 피로를 판정한다', async () => {
+      await results.getByRole('button', { name: '조건', exact: true }).click();
+      await select('face.normal && face.normal[0] > 0.9');
+      await conditions.getByLabel('흔들리는지').selectOption('steady');
+      await conditions.getByLabel('힘의 방향').selectOption('0');
+      await conditions.getByLabel('하중의 크기').fill('6000');
+      await conditions.getByRole('button', { name: '하중 더하기' }).click();
+      await written((data) => String(data.load?.[1]?.force) === '6000,0,0' && data.load[1].steady === true && data.load[0].steady === undefined);
+      // 카드에서 바꾸고 되돌린다. 무게는 일정한 하중으로 적는다.
+      const first = conditions.getByLabel('하중 1은 일정함');
+      await first.click();
+      await written((data) => data.load[0].steady === true);
+      await conditions.getByText('고정한 면을 흔들지, 면에 흔드는 힘을 줄지 정하십시오.').waitFor();
+      await conditions.getByLabel('하중 1은 일정함').click();
+      await written((data) => data.load[0].steady === undefined);
+      await conditions.getByLabel('부품의 무게').click();
+      await written((data) => data.body?.steady === true && data.body.gravity[2] === -9.81);
+      await conditions.getByLabel('부품의 무게').click();
+      await written((data) => data.body === undefined);
+      await picture('shake-steady-conditions');
+      const found = await solve();
+      const judgement = (await operation('result_read', { run_id: await page.evaluate(() => window.nuri.result.shown.run_id) })).judgement;
+      console.log(`  흔들림 ${(found.max_von_mises / 1e6).toFixed(1)} MPa, 합침 ${(found.combined_max_von_mises / 1e6).toFixed(1)} MPa, 피로의 여유 ${judgement.fatigue.safety_factor.toFixed(3)}배`);
+      assert.ok(found.combined_max_von_mises > found.max_von_mises + 20e6); // 구멍 가장자리에서 10 MPa의 약 3배가 더해진다.
+      assert.ok(judgement.fatigue.mean_Pa > 20e6 && judgement.fatigue.equivalent_amplitude_Pa > judgement.fatigue.amplitude_Pa);
+      await results.getByText('일정한 하중과 흔들림을 합친 최대 응력', { exact: true }).waitFor();
+      await results.getByText('흔들리는 응력의 최대 (von Mises)', { exact: true }).waitFor();
+      await results.getByText('일정하게 당기면 피로에 약해지므로').waitFor();
+      await picture('shake-steady-judgement');
+    });
     await step('움직임을 줄인 휴대폰에서는 멈춘 모양을 보인다', async () => {
       const context = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' }), phone = await context.newPage();
       listen(phone);
