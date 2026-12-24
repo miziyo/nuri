@@ -336,6 +336,25 @@ end
         @test probed("displacement", amount("max_displacement")["location_m"])["value"] ≈ amount("max_displacement")["value"] rtol = 1e-3
         @test probed("von_mises", amount("max_von_mises")["location_m"])["value"] ≈ amount("max_von_mises")["value"] rtol = 0.05
     end
+    # 일정한 하중이 함께 있으면 합친 응력도 그린다. 움직임은 흔들리는 몫만이다.
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "plate_hole.step"), joinpath(folder, "plate.step"))
+        write(joinpath(folder, "a.toml"), replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", r"mode_count.*\n.*" => "frequency_range = [100.0, 1500.0]\nresponse_tolerance = 0.2\n[base]\nacceleration = [0.0, 0.0, 10.0]") *
+                                         "\n[[load]]\nface = \"x_max\"\nforce = [6000.0, 0.0, 0.0]\nsteady = true\n")
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        amounts = Dict(entry["name"] => entry for entry in call("result_read"; run_id=run_id)["quantities"])
+        fields = Dict(entry["name"] => entry for entry in call("result_field"; run_id=run_id)["fields"])
+        @test Set(keys(fields)) == Set(name * ending for name in ("von_mises", "combined_von_mises", "displacement") for ending in ("", "_inside"))
+        highest = amounts["combined_max_von_mises"]
+        @test fields["combined_von_mises"]["limit"] == fields["combined_von_mises_inside"]["limit"] == highest["value"]
+        values = Dict(entry["name"] => entry["value"] for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => highest["location_m"])])["points"])["values"])
+        @test values["combined_von_mises"] ≈ highest["value"] rtol = 0.05
+        # 합친 응력은 흔들리는 응력보다 크고, 두 응력의 합보다 크지 않다.
+        @test values["von_mises"] < values["combined_von_mises"] <= 1.05 * (amounts["max_von_mises"]["value"] + amounts["steady_max_von_mises"]["value"])
+    end
     # 일정한 하중의 응력은 강성에 넣지 않아도 (load_stress = "off") 있다고 알리고 판정하지 않는다.
     mktempdir() do folder
         text = replace(SHAKEN_PLATE, "solid3d_modal" => "solid3d_harmonic", "density = 7800.0" => "density = 7800.0\nyield_strength = 355e6",
