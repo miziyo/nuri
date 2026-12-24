@@ -563,6 +563,8 @@ include("case_registry_312u.jl")
 include("case_registry_312v.jl")
 include("case_registry_312x.jl")
 include("case_registry_312y.jl")
+include("average_value_vsc_single_phase.jl")
+include("case_registry_312z.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
@@ -572,3 +574,4 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     ModularMultilevelConverter, EEMMCArmEquivalent, RCServo,
     NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
     SpiceNIGBT, EENIGBTCore
+export AverageValueVoltageSourceConverter
