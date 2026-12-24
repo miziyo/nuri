@@ -345,7 +345,7 @@
 - 소성은 `NuriSolid3D/src/plasticity.jl` (재료), `plastic_solve.jl` (하중 단계, 평균 응력), `positive_quadrature.jl` (적분점)이다. 적분점마다의 이력은 저장한 변위 (`PlasticHistory`)를 다시 따라가서 얻는다. 아직 안 되는 것: 이동 경화, 접촉의 소성, 소성 변형률의 3D 그림. 속도가 CalculiX의 약 4분의 1이다. 시간의 대부분은 요소의 조립이다.
 - 다음: 크게 움직이는 접촉 (`constraint_contact_solid_solid`, `constraint_contact_shell_shell`) → 도는 상태의 진동 → 단면에 걸리는 힘. 시작할 곳: `NuriSolid3D/src`의 접촉 파일. 지금의 접촉은 처음 자리의 짝을 그대로 쓴다.
 - 알려진 문제: `[goal]`이 없어도 작은 특징을 찾는다. 상자가 크고 칸이 작으면 찾는 점이 너무 많다는 오류로 멈춘다 (`sample grid would have ...`). `[defeaturing] mode = "off"`를 적으면 된다.
-- 화면 (NuriScreen)에는 새 키 (복사열, 소성 포함)가 아직 없다. 케이스 파일과 조작에서만 쓴다.
+- 화면 (NuriScreen)에는 복사열의 새 키가 아직 없다. 케이스 파일과 조작에서만 쓴다. 소성은 화면에서 푼다 (작업 225).
 
 주의점:
 
@@ -450,7 +450,7 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 224 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 225 다음, 2026-12-24)
 
 먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`, `docs/reports/195-shaken-assemblies.md`, `docs/reports/198-assembly-stress-refinement.md`, `docs/reports/199-assembly-load-stress.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
@@ -464,12 +464,15 @@
 
 재질이 다른 부품의 열전도와 열응력도 화면에서 푼다 (작업 224, 보고서 `reports/224-heat-assembly-screen.md`). 조립품의 STEP을 부품으로 나누는 코드는 `NuriGeometry`의 `step/assembly.jl` 한 곳이다. 열전도, 접촉이 함께 쓴다. 예: `examples/heat3d/two_layer_strip.toml`, `examples/solid3d/two_layer_strip_heat.toml`. 비교 기준은 `benchmarks/calculix/solid3d_heated_strip/`다.
 
+금속의 영구 변형도 화면에서 푼다 (작업 225, `web/yielding.js`, `judge_yielding`, 보고서 `reports/225-yielding-screen.md`). 탄성 응력으로 요소를 나눈 뒤, 마지막보다 2단계 성긴 격자부터 소성을 푼다. 두 격자의 변위와 영구 변형률이 5% 안으로 같으면 멈춘다 (`solve_plastic_levels`). 그래서 `solution`의 격자가 `linear_solution`의 것보다 성길 수 있다.
+
 다음 후보 (순서는 추천이다):
 
 1. 마찰 없는 접촉에서도 일정한 하중의 응력을 강성에 넣기. 압력이 면을 따라 도는 항이 필요하다. 시작할 곳: `with_load_stress`, `geometric_stiffness`.
 2. 떨어질 수 있는 접촉이 있는 조립품에서 최대 응력 근처의 요소를 저절로 나누기.
 3. 불규칙한 진동 (주파수마다의 세기로 적은 진동)의 응답과 피로.
-4. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
+4. 부품이 여럿인 접촉 해석에서 소성 풀기. 지금은 `solid3d_static`만 된다.
+5. 접촉 해석의 결과에 `[[point]]`의 값을 숫자로 적기. 지금은 3D 값에서만 읽을 수 있다. 시작할 곳: `NuriOperations`의 `result_record.jl`.
 
 주의:
 
