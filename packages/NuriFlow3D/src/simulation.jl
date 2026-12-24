@@ -13,6 +13,7 @@
 - `poisson_tolerance`: 압력 방정식 잔차 한계 (h·|∇·u| 단위, m/s)
 - `shape`: 몸 (처음 위치), `motion`: 몸의 정해진 운동 (`RigidMotion`, 정지한 몸은 `nothing`),
   `body_region`: 움직이는 몸의 계수를 마지막으로 잰 칸 범위
+- `heat`: 온도와 부력 (`BoxHeat`). 온도를 풀지 않으면 `nothing`
 """
 mutable struct FlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
@@ -41,21 +42,23 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     shape::Union{Nothing, Shape}
     motion::Union{Nothing, RigidMotion}
     body_region::CartesianIndices{3, NTuple{3, UnitRange{Int}}}
+    heat::Union{Nothing, BoxHeat}
 end
 
 """
     FlowSimulation(grid, boundaries; nu, density=1.0, shape=nothing, scheme=QuickScheme(),
-                   cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing)
+                   cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing, heat=nothing)
 
 해석 상태를 만든다. `initial_velocity`는 상수 튜플이거나 함수 `x -> (u₁, u₂, u₃)`이다.
 `shape`가 있으면 BDIM 계수를 재고 압력 방정식 계수 L = μ₀를 쓴다.
 `motion` (`RigidMotion`)이 있으면 몸이 정해진 운동을 한다: 단계마다 몸 근처 계수와 몸 속도 V를 다시 잰다.
+`heat` (`BoxHeat`)가 있으면 온도와 부력을 함께 푼다.
 `poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다.
 """
 function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::Real, density::Real=1.0,
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
-                        poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing)
+                        poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing, heat=nothing)
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
@@ -82,7 +85,7 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
         u, similar(u), similar(u), similar(u), similar(u),
         scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid),
         poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0,
-        shape, motion, region)
+        shape, motion, region, heat)
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
@@ -113,6 +116,7 @@ end
     dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²)
 
 ν 항은 3D 확산의 안정 한계 ν dt / h² ≤ 1/6에서 온다. max|u_d|는 U_ref보다 작지 않게 한다.
+온도를 풀면 ν 자리에 ν와 열확산율 α 가운데 큰 값을 쓴다.
 """
 function stable_time_step(simulation::FlowSimulation)
     h = simulation.grid.h
@@ -121,7 +125,8 @@ function stable_time_step(simulation::FlowSimulation)
         largest = maximum(abs, view(simulation.u, :, :, :, d))
         speed_sum += max(largest, simulation.reference_velocity / sqrt(3.0))
     end
-    return simulation.cfl / (speed_sum / h + 6 * simulation.nu / h^2)
+    diffusivity = simulation.heat === nothing ? simulation.nu : max(simulation.nu, simulation.heat.diffusivity)
+    return simulation.cfl / (speed_sum / h + 6 * diffusivity / h^2)
 end
 
 """
@@ -175,7 +180,7 @@ end
    (WaterLily.jl과 같은 순서: 이미 BDIM을 거친 u*에 μ₀를 다시 곱하지 않는다)
 3. 압력 p = 2 φ₂ / dt
 
-r(u)는 대류·확산 항 (`momentum_rhs!`)이다. 정상 상태에서 해는 dt와 무관하다.
+r(u)는 대류·확산 항 (`momentum_rhs!`)이고, 온도를 풀면 부력 (`add_buoyancy!`)을 더한다. 온도는 같은 두 단계로 전진한다. 정상 상태에서 해는 dt와 무관하다.
 """
 function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation))
     grid = simulation.grid
@@ -188,6 +193,8 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
 
     # 1. 예측
     momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, simulation.nu, simulation.scheme)
+    add_buoyancy!(simulation.rhs_start, simulation.heat, grid)
+    predict_heat!(simulation.heat, simulation, dt)
     @. simulation.u = simulation.u_start + dt * simulation.rhs_start
     finish_stage!(simulation, next_time)
     simulation.potential_predictor .= simulation.pressure .* dt
@@ -197,6 +204,8 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     #    u*는 이미 BDIM을 거쳤으므로 평균 전에 다시 BDIM을 걸지 않는다 (전이층에서 μ₀를 두 번 곱하지 않게).
     corrected = simulation.rhs_predicted
     momentum_rhs!(corrected, simulation.u, grid, simulation.nu, simulation.scheme)
+    add_buoyancy!(corrected, simulation.heat, grid)
+    correct_heat!(simulation.heat, simulation, dt)
     @. corrected = simulation.u_start + dt * corrected
     apply_velocity_bc!(corrected, grid, simulation.boundaries, next_time)
     apply_bdim!(corrected, corrected, simulation.body, grid, simulation.scratch)
@@ -276,6 +285,7 @@ end
 
     max|u(t) − u(t − Δt)| / Δt · L / U_ref² < steady_tolerance   (무차원 시간 미분)
 
+온도를 풀면 온도의 변화 max|T(t) − T(t − Δt)| / Δt · L / (U_ref ΔT)도 이 한계보다 작아야 한다.
 Δt를 여러 단계로 잡아 압력 풀이 허용 오차에서 오는 단계별 잡음이 판정을 가리지 않게 한다.
 `monitor(simulation, residual)`가 있으면 판정 때마다 부른다.
 결과: (steady, time, steps, residual).
@@ -284,6 +294,8 @@ function run_until_steady!(simulation::FlowSimulation; end_time::Real, steady_to
                            length_scale::Real=1.0, check_every::Integer=20, monitor=nothing)
     residual = Inf
     snapshot = copy(simulation.u)
+    heat = simulation.heat
+    heat_snapshot = heat === nothing ? nothing : copy(heat.temperature)
     snapshot_time = simulation.time
     while simulation.time < end_time
         dt = min(stable_time_step(simulation), end_time - simulation.time)
@@ -298,6 +310,17 @@ function run_until_steady!(simulation::FlowSimulation; end_time::Real, steady_to
             end
             elapsed = simulation.time - snapshot_time
             residual = change / elapsed * length_scale / simulation.reference_velocity^2
+            if heat !== nothing
+                lowest, highest = temperature_range(heat, simulation.grid)
+                heat_change = 0.0
+                for index in eachindex(heat.temperature)
+                    heat_change = max(heat_change, abs(heat.temperature[index] - heat_snapshot[index]))
+                end
+                if highest > lowest
+                    residual = max(residual, heat_change / (highest - lowest) / elapsed * length_scale / simulation.reference_velocity)
+                end
+                heat_snapshot .= heat.temperature
+            end
             snapshot .= simulation.u
             snapshot_time = simulation.time
             if monitor !== nothing

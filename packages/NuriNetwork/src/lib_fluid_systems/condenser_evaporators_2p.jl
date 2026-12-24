@@ -28,6 +28,10 @@ function gas_interface_half_loss(component::GasHeatExchangerInterface{HeatExchan
     return heat_exchanger_pressure_loss(component.flow, mass_flow, density, viscosity) / 2
 end
 
+# Condenser Evaporator 블록 공통 상위 타입. 필드 two_phase, flow_arrangement, cross_flow_arrangement, two_phase_first,
+# wall_resistance_K_W, mixture_coefficients를 가진다 (2상 영역 걷기 함수가 쓴다).
+abstract type AbstractCondenserEvaporator2P <: Component end
+
 """
     CondenserEvaporator2P
 
@@ -35,10 +39,6 @@ Condenser Evaporator (2상과 다른 매질)의 공통 타입이다. other는 �
 `CondenserEvaporator2PG(; ...)`, `CondenserEvaporatorTL2P(; ...)`로 만든다. 출력은 (Q1 [W], Q2 [W], z_L, z_M, z_V)이고
 Q1, Q2는 쪽 1, 쪽 2로 들어가는 열이다. 식은 파일 머리말을 본다.
 """
-# Condenser Evaporator 블록 공통 상위 타입. 필드 two_phase, flow_arrangement, cross_flow_arrangement, two_phase_first,
-# wall_resistance_K_W, mixture_coefficients를 가진다 (2상 영역 걷기 함수가 쓴다).
-abstract type AbstractCondenserEvaporator2P <: Component end
-
 struct CondenserEvaporator2P{O} <: AbstractCondenserEvaporator2P
     two_phase::TwoPhaseHeatExchangerInterface
     other::O

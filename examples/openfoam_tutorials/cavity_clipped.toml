@@ -1,0 +1,26 @@
+# OpenFOAM 튜토리얼 incompressible/icoFoam/cavity/cavityClipped: 오른쪽 아래 모서리를 막은 공동 (2D).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/cavity_clipped.toml
+[case]
+name = "cavity_clipped"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.01        # m²/s
+
+[domain]
+lower = [0.0, 0.0, 0.0]
+upper = [0.1, 0.1, 0.005]
+
+[boundary]
+y_max = {type = "wall", velocity = [1.0, 0.0, 0.0]}
+z_min = "slip"
+z_max = "slip"
+
+[grid]
+cell_size = 0.0025
+
+# 막은 모서리 (x 0.06~0.1 m, y 0~0.04 m)가 되도록 상자를 영역 밖까지 늘린다.
+[[geometry.shapes]]
+type = "box"
+center = [0.1, 0.0, 0.0]
+size = [0.08, 0.08, 0.04]

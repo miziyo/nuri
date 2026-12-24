@@ -1,6 +1,7 @@
 # 결과의 판정, 지금 케이스의 결과인지, 화면에 그릴 표면의 값.
 
 import NuriOperations: judge
+import NuriSolid3D
 
 const PULLED_PLATE = """
 [case]
