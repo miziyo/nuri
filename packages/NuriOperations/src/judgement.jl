@@ -182,7 +182,7 @@ end
 const LARGEST_VIBRATION_STRESS_CHANGE = 0.15
 # 두 격자의 오차가 우연히 비슷하면 변화가 실제 오차보다 작다. 구멍 가장자리의 응력은 CalculiX와 2~4% 다르다 (보고서 183). 그래서 오차를 이보다 작게 보지 않는다.
 const SMALLEST_VIBRATION_STRESS_ERROR = 0.05
-# 최대 응력 근처의 요소를 나눴을 때의 같은 값. 구멍 가장자리의 응력은 CalculiX와 0.4% 다르다 (보고서 186).
+# 최대 응력 근처의 요소를 나눴을 때의 같은 값. 구멍 가장자리의 응력은 CalculiX와 0.4% 다르다 (보고서 188).
 const SMALLEST_REFINED_STRESS_ERROR = 0.03
 
 function result_checks(result::NuriSolid3D.HarmonicCaseResult)

@@ -1,4 +1,4 @@
-// 화면만으로 억지 끼움을 풀어 본다: 고리 두 개 조립, 접촉 해석 만들기, 접촉의 종류 고르기, 풀기, 접촉 압력 보기. 압력은 라메 식과 견준다.
+// 화면만으로 억지 끼움을 풀어 본다: 고리 두 개 조립, 접촉 해석 만들기, 접촉의 종류 고르기, 풀기, 접촉 압력과 자른 면 보기. 압력과 안쪽의 응력은 라메 식과 견준다.
 // OpenCASCADE (NURI_CAD_PYTHON)와 Playwright가 필요하다. 사용: node packages/NuriScreen/test/browser/contact_check.js [화면 사진을 둘 폴더]
 
 const { spawn } = require('node:child_process');
@@ -173,6 +173,46 @@ async function main() {
       await results.getByText('평균 접촉 압력').waitFor();
       await results.getByText('기준을 만족합니다').waitFor();
       await picture(page, 'contact-pressure');
+    });
+    await step('조립품을 자르면 안쪽의 응력이 라메 식과 같고, 두 고리의 경계가 보인다', async () => {
+      await results.getByRole('button', { name: '단면의 응력' }).click();
+      await page.locator('.legend').getByText('단면의 응력').waitFor();
+      const found = await page.evaluate(() => {
+        const { result } = window.nuri, { origin_m: origin } = result.loaded, { arrays, values } = result.meshOf('von_mises_inside'), { positions: at, triangles } = arrays;
+        const place = (vertex) => [0, 1, 2].map((axis) => at[3 * vertex + axis] + origin[axis]), parts = [{ area: 0, seen: [] }, { area: 0, seen: [] }];
+        for (let t = 0; t < triangles.length; t += 3) {
+          const corners = [...triangles.slice(t, t + 3)].map(place), [a, b, c] = corners, radius = Math.hypot((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3);
+          const part = parts[radius < 0.03 ? 0 : 1];
+          part.area += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+          part.seen.push([radius, (values[triangles[t]] + values[triangles[t + 1]] + values[triangles[t + 2]]) / 3]);
+        }
+        const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+        const near = ({ seen }, wanted) => mean(seen.filter(([radius]) => Math.abs(radius - wanted) < 5e-4).map(([, value]) => value));
+        return { axis: result.section.axis, areas: parts.map(({ area }) => area * 1e6), stresses: [near(parts[0], 0.025), near(parts[1], 0.036)] };
+      });
+      // 길이 방향의 응력은 0이다. 반지름 방향과 둘레 방향의 응력에서 von Mises 응력을 셈한다.
+      const stress = (wall, share, radius) => { const [radial, hoop] = [-1, 1].map((sign) => share * LAME_PA * (1 + sign * square(wall / radius))); return Math.sqrt(square(radial) + square(hoop) - radial * hoop); };
+      const theory = [stress(R1, -square(R2) / (square(R2) - square(R1)), 25), stress(R3, square(R2) / (square(R3) - square(R2)), 36)];
+      const areas = [square(R2) - square(R1), square(R3) - square(R2)].map((value) => Math.PI / 4 * value);
+      console.log(`  단면의 응력: 안쪽 고리 ${(found.stresses[0] / 1e6).toFixed(2)} (라메 ${(theory[0] / 1e6).toFixed(2)}), 바깥 고리 ${(found.stresses[1] / 1e6).toFixed(2)} (라메 ${(theory[1] / 1e6).toFixed(2)}) MPa. 넓이 ${found.areas.map((value) => value.toFixed(1)).join(', ')} (치수 ${areas.map((value) => value.toFixed(1)).join(', ')}) mm²`);
+      assert.equal(found.axis, 2); // 얇은 방향을 자른다.
+      for (const index of [0, 1]) {
+        assert.ok(Math.abs(found.stresses[index] / theory[index] - 1) < 0.02);
+        assert.ok(Math.abs(found.areas[index] / areas[index] - 1) < 0.02);
+      }
+      await picture(page, 'contact-section');
+      // 바깥 고리의 안쪽을 누르면 그 자리의 값이 나온다.
+      await page.getByRole('button', { name: '위', exact: true }).click();
+      const [x, y] = await page.evaluate(() => { const { view, result } = window.nuri, box = view.canvas.getBoundingClientRect(), at = view.project([0.036 * Math.SQRT1_2, 0.036 * Math.SQRT1_2, result.section.place]); return [box.left + at[0], box.top + at[1]]; });
+      await page.mouse.click(x, y);
+      const row = results.locator('.points > li').first();
+      await row.getByText(/^단면의 응력 .* MPa$/).waitFor();
+      const inner = await page.evaluate(() => window.nuri.result.points.list[0]);
+      assert.ok(inner.isInside && Math.abs(inner.values.von_mises_inside.value / theory[1] - 1) < 0.03, JSON.stringify(inner));
+      await results.getByRole('button', { name: 'x에 수직으로 자르기' }).click();
+      await results.getByRole('button', { name: '단면의 변위' }).click();
+      await page.locator('.legend').getByText('단면의 변위').waitFor();
+      await picture(page, 'contact-section-across');
     });
     assert.deepEqual(problems, []);
   } catch (error) {
