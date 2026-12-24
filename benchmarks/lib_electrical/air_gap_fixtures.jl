@@ -20,7 +20,8 @@ const AIR_GAP_CASES = Dict{String, NamedTuple}(
     "mg_gap0" => (; block=:gap, keywords=(;), mmf_A=0.0, stop=1.0, steps=1000),
     "mg_gap1000" => (; block=:gap, keywords=(;), mmf_A=1000.0, stop=1.0, steps=1000),
     "mg_slot3" => (; block=:gap, keywords=(; tooth_number=3), mmf_A=1000.0, stop=1.0, steps=1000),
-    "mg_other" => (; block=:gap, keywords=OTHER, mmf_A=1000.0, stop=1.0, steps=1000))
+    "mg_other" => (; block=:gap, keywords=OTHER, mmf_A=1000.0, stop=1.0, steps=1000),
+    "mg_rotor" => (; block=:rotor, keywords=(;), mmf_A=0.0, stop=1.0, steps=500))
 
 const SPEED_RAD_S = 2pi
 

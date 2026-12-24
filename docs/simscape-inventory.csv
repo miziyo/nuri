@@ -351,7 +351,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Electromechanical","Brushed Motors","RC Servo","ee_lib/Electromechanical/Brushed Motors/RC Servo","lib_electrical/bench_servo (Simscape 312t 18사례 각 1.3e-4도)"
 "Simscape Electrical","Electromechanical","Brushed Motors","Shunt Motor","ee_lib/Electromechanical/Brushed Motors/Shunt Motor","lib_electrical/bench_brushed_motors (308a D3)"
 "Simscape Electrical","Electromechanical","Brushed Motors","Universal Motor","ee_lib/Electromechanical/Brushed Motors/Universal Motor","lib_electrical/bench_brushed_motors (308a D4)"
-"Simscape Electrical","Electromechanical","","Magnetic Rotor","ee_lib/Electromechanical/Magnetic Rotor",""
+"Simscape Electrical","Electromechanical","","Magnetic Rotor","ee_lib/Electromechanical/Magnetic Rotor","bench_air_gap (312z 기록 1사례)"
 "Simscape Electrical","Electromechanical","Mechanical","Machine Inertia","ee_lib/Electromechanical/Mechanical/Machine Inertia","lib_electrical/bench_brushed_motors (308a D7)"
 "Simscape Electrical","Electromechanical","Mechanical","Machine Mechanical Power","ee_lib/Electromechanical/Mechanical/Machine Mechanical Power","lib_electrical/bench_machine_mechanical_power (310s G1·M1·L1)"
 "Simscape Electrical","Electromechanical","Mechatronic Actuators","FEM-Parameterized Linear Actuator","ee_lib/Electromechanical/Mechatronic Actuators/FEM-Parameterized Linear Actuator",""

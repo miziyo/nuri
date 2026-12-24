@@ -183,3 +183,77 @@ end
     end
     return nothing
 end
+
+"""
+    MagneticRotor(; rotor_pole_pairs=5, stator_teeth=9, remanent_flux_density_T=0.4, magnet_thickness_m=5e-3,
+                  relative_permeability=1.05, air_gap_m=1e-3, rotor_radius_m=0.065, stack_length_m=0.05,
+                  initial_angle_rad=0, instrumented=false)
+
+Simscape Electrical Magnetic Rotor다. `RotatingAirGap`을 치마다 하나씩 (n = 1 … N_s) 한 축에 단 것과 같다.
+포트 (R, C, N₁, …, N_{N_s}, S₁, …, S_{N_s}): 치 n의 자기 포트는 (N_n, S_n)이다 (Simscape의 길이 N_s 배열 포트를
+치마다 나눈 것). 각도 상태 θ (dθ/dt = ω_C − ω_R) 하나를 모든 치가 나눠 쓴다. 치 n의 자속과 토크는
+
+    φ_n = P F_n − Φ cos α_n,   T_n = N_r Φ F_n sin α_n + N_r Φ² (μ_r g/l_m)/(2P) sin 2α_n,
+    α_n = N_r (θ − (n − 1) 2π/N_s)
+
+이고 축 토크는 T = Σ T_n이다. `instrumented=true`면 출력 (F₁, φ₁, T₁, F₂, φ₂, T₂, …, θ [deg])을 낸다.
+고장 기능은 없다.
+"""
+struct MagneticRotor <: Component
+    geometry::AirGapGeometry
+    initial_angle_rad::Float64
+    instrumented::Bool
+end
+
+function MagneticRotor(; rotor_pole_pairs=5, stator_teeth=9, remanent_flux_density_T=0.4, magnet_thickness_m=5e-3,
+                       relative_permeability=1.05, air_gap_m=1e-3, rotor_radius_m=0.065, stack_length_m=0.05,
+                       initial_angle_rad=0, instrumented=false)
+    geometry = air_gap_geometry(rotor_pole_pairs, stator_teeth, remanent_flux_density_T, magnet_thickness_m,
+        relative_permeability, air_gap_m, rotor_radius_m, stack_length_m)
+    return MagneticRotor(geometry, finite_electrical_parameter(initial_angle_rad, :initial_angle_rad),
+        Bool(instrumented))
+end
+
+function port_domains(component::MagneticRotor)
+    teeth = component.geometry.stator_teeth
+    return (MechanicalRotational, MechanicalRotational, ntuple(_ -> Magnetic, 2 * teeth)...)
+end
+component_states(::MagneticRotor) = 1
+initial_states(component::MagneticRotor) = [component.initial_angle_rad]
+component_outputs(component::MagneticRotor) = component.instrumented ? 3 * component.geometry.stator_teeth + 1 : 0
+is_linear(::MagneticRotor) = false
+
+# 치 n의 N 포트와 S 포트 번호.
+@inline rotor_north_port(::MagneticRotor, tooth) = 2 + tooth
+@inline rotor_south_port(component::MagneticRotor, tooth) = 2 + component.geometry.stator_teeth + tooth
+
+@inline function evaluate!(residual, jacobian, component::MagneticRotor, view, point, mode)
+    angle_rad = state(point, view, 1)
+    for n in 1:component.geometry.stator_teeth
+        stamp_air_gap_tooth!(residual, jacobian, component.geometry, view, point, 1, 2, rotor_north_port(component, n),
+            rotor_south_port(component, n), angle_rad, n)
+    end
+    return nothing
+end
+
+@inline function state_derivatives!(dx, component::MagneticRotor, view, point, mode)
+    # dθ/dt = ω_C − ω_R.
+    dx[view.states[1]] = ee_relative_speed(point, view, 2, 1)
+    return nothing
+end
+
+@inline function component_outputs!(y, component::MagneticRotor, view, point, mode)
+    if component.instrumented
+        angle_rad = state(point, view, 1)
+        teeth = component.geometry.stator_teeth
+        for n in 1:teeth
+            mmf_A = across(point, view, rotor_north_port(component, n)) - across(point, view, rotor_south_port(component, n))
+            flux_Wb, torque_N_m, _ = air_gap_tooth(component.geometry, angle_rad, mmf_A, n)
+            y[view.outputs[3n - 2]] = mmf_A
+            y[view.outputs[3n - 1]] = flux_Wb
+            y[view.outputs[3n]] = torque_N_m
+        end
+        y[view.outputs[3 * teeth + 1]] = rad2deg(angle_rad)
+    end
+    return nothing
+end

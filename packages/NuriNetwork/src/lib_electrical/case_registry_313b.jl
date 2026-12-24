@@ -4,3 +4,4 @@ const EE_AIR_GAP_CASE_KEYS = (; rotor_pole_pairs=:rotor_pole_pairs, stator_teeth
     relative_permeability=:relative_permeability, air_gap_m=:air_gap_m, rotor_radius_m=:rotor_radius_m,
     stack_length_m=:stack_length_m, initial_angle_rad=:initial_angle_rad, instrumented=:instrumented)
 register_network_component!("rotating_air_gap", RotatingAirGap, (; EE_AIR_GAP_CASE_KEYS..., tooth_number=:tooth_number))
+register_network_component!("magnetic_rotor", MagneticRotor, EE_AIR_GAP_CASE_KEYS)

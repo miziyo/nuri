@@ -121,3 +121,69 @@ end
     @test gap.tooth_number == 3
     @test gap.instrumented
 end
+
+@testset "313b Magnetic Rotor" begin
+    solver = BDF(; relative_tolerance=1e-9, absolute_tolerance=1e-11)
+
+    @testset "1. 매개변수" begin
+        rotor = MagneticRotor()
+        @test rotor.geometry.magnet_flux_Wb ≈ RotatingAirGap().geometry.magnet_flux_Wb
+        @test length(NuriNetwork.port_domains(rotor)) == 2 + 2 * 9
+        @test length(NuriNetwork.port_domains(MagneticRotor(; stator_teeth=6, rotor_pole_pairs=4))) == 2 + 2 * 6
+        @test NuriNetwork.component_outputs(rotor) == 0
+        @test NuriNetwork.component_outputs(MagneticRotor(; instrumented=true)) == 3 * 9 + 1
+        @test_throws ArgumentError MagneticRotor(; stator_teeth=0)
+        @test_throws ArgumentError MagneticRotor(; magnet_thickness_m=-1)
+    end
+
+    @testset "2. 야코비안 (차분 비교)" begin
+        rotor = MagneticRotor(; stator_teeth=6, rotor_pole_pairs=4)
+        z = [0.3, -0.8, 100.0, -40.0, 250.0, 7.0, -300.0, 55.0, 3.0, -2.0, 10.0, 0.0, -9.0, 4.0]
+        @test air_gap_jacobian_matches(rotor, z, 0.21)
+    end
+
+    @testset "3. 치마다 Rotating Air Gap을 단 것과 같다" begin
+        rotor = MagneticRotor()
+        node_count = 2 + 2 * 9
+        z = [0.1 * n * (-1)^n for n in 1:node_count] .* 37
+        angle_rad = 0.44
+        rotor_residual, rotor_jacobian = air_gap_residual(rotor, z, angle_rad)
+        sum_residual = zeros(node_count)
+        sum_jacobian = zeros(node_count, node_count)
+        for n in 1:9
+            view = NuriNetwork.LocalView([1, 2, 2 + n, 11 + n], 1:0, 1:1, 1:0, 1:0, 1:0)
+            NuriNetwork.evaluate!(sum_residual, sum_jacobian, RotatingAirGap(; tooth_number=n), view,
+                NuriNetwork.NetworkPoint(z, [angle_rad], Float64[], 0.0), 0)
+        end
+        @test rotor_residual ≈ sum_residual rtol = 1e-14
+        @test rotor_jacobian ≈ sum_jacobian rtol = 1e-14
+        # 기자력이 0이면 코깅 토크 K_c sin 2α_n의 합은 N_s = 9개 치에서 0이다.
+        zero_residual, _ = air_gap_residual(rotor, zeros(node_count), angle_rad)
+        @test abs(zero_residual[2]) <= 1e-12
+    end
+
+    @testset "4. Simscape 기록: mg_rotor" begin
+        errors, values, _ = ElectricalAirGapFixtures.air_gap_errors("mg_rotor", solver)
+        for column in keys(errors)
+            if startswith(column, "flux")
+                @test errors[column] <= 1e-14
+            elseif startswith(column, "torque")
+                @test errors[column] <= 1e-10
+            else
+                @test errors[column] <= 1e-9
+            end
+        end
+        # 치마다 같은 자기 저항이면 토크의 합은 0이다 (PC 측정 7절).
+        total_torque_N_m = vec(sum(values[3:3:27, :]; dims=1))
+        @test maximum(abs, total_torque_N_m) <= 1e-10
+    end
+end
+
+@testset "313b Magnetic Rotor case file keys" begin
+    rotor = NuriNetwork.lane_component_from_params(Dict{String, Any}("name" => "rotor", "type" => "magnetic_rotor",
+        "nodes" => vcat(["r", "c"], ["n$n" for n in 1:6], ["s$n" for n in 1:6]), "stator_teeth" => 6,
+        "rotor_pole_pairs" => 4, "initial_angle_rad" => 0.2), "magnetic_rotor")
+    @test rotor isa MagneticRotor
+    @test rotor.geometry.stator_teeth == 6
+    @test rotor.initial_angle_rad == 0.2
+end

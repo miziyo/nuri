@@ -574,4 +574,4 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     ModularMultilevelConverter, EEMMCArmEquivalent, RCServo,
     NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
     SpiceNIGBT, EENIGBTCore
-export RotatingAirGap
+export RotatingAirGap, MagneticRotor
