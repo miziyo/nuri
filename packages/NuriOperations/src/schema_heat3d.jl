@@ -1,7 +1,8 @@
 # 3D 열전도 (정상, 비정상)의 케이스 키.
 
 heat_boundary_keys(; transient::Bool) = [
-    [choice("kind", ["temperature", "heat_flux", "convection", "radiation"], "조건의 종류. radiation은 주위로 나가는 복사열이다"; required=true),
+    [choice("kind", ["temperature", "heat_flux", "convection", "radiation", "cavity_radiation"],
+            "조건의 종류. radiation은 주위로 나가는 복사열, cavity_radiation은 면끼리 주고받는 복사열이다"; required=true),
      key("part", :string, "부품 이름 (부품이 여럿일 때). 그러면 faces는 그 부품의 면 번호다"),
      faces_key(),
      region_key("이 도형 안에 든 표면"),
@@ -9,7 +10,8 @@ heat_boundary_keys(; transient::Bool) = [
      number("flux", "W/m²", "들어오는 열유속 (몸으로 들어가면 양수)"),
      number("h", "W/(m² K)", "열전달 계수. 복사에 함께 적으면 같은 주위 온도의 대류도 준다"),
      number("emissivity", "", "방사율 ε (0보다 크고 1까지)"; positive=true),
-     number("ambient", "K", "주위 온도")];
+     key("cavity", :string, "공동의 이름 (cavity_radiation). 이름이 같은 면끼리 복사열을 주고받는다"; default="cavity"),
+     number("ambient", "K", "주위 온도. cavity_radiation에 적으면 다른 면이 보이지 않는 방향으로 이 온도의 주위와 주고받는다. 적지 않으면 닫힌 공동이다")];
     transient ? [time_profile_key("시간에 따라 변하는 조건. 온도, 대류, 복사에는 temperature나 ambient 대신 values (K)로, 열유속에는 flux에 곱하는 factors로 적는다";
                                   values_text="시각마다의 온도 (K)")] : KeySpec[]
 ]
@@ -17,9 +19,11 @@ heat_boundary_keys(; transient::Bool) = [
 heat_variants(; transient::Bool) = transient ?
     ["temperature" => variant(; exactly_one=[["temperature", "time_profile"]]), "heat_flux" => variant("flux"; optional=["time_profile"]),
      "convection" => variant("h"; exactly_one=[["ambient", "time_profile"]]),
-     "radiation" => variant("emissivity"; exactly_one=[["ambient", "time_profile"]], optional=["h"])] :
+     "radiation" => variant("emissivity"; exactly_one=[["ambient", "time_profile"]], optional=["h"]),
+     "cavity_radiation" => variant("emissivity"; optional=["cavity", "ambient", "time_profile"])] :
     ["temperature" => variant("temperature"), "heat_flux" => variant("flux"), "convection" => variant("h", "ambient"),
-     "radiation" => variant("emissivity", "ambient"; optional=["h"])]
+     "radiation" => variant("emissivity", "ambient"; optional=["h"]),
+     "cavity_radiation" => variant("emissivity"; optional=["cavity", "ambient"])]
 
 # 필요한 값이 부품의 표에도 전체의 표에도 없으면 `check_heat_bodies!`가 알린다.
 function heat_material_key(; transient::Bool, shared::Bool)

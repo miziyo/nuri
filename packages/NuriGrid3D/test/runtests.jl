@@ -233,3 +233,20 @@ end
         @test signed_distance(grown, (0.1, 0.0, 0.0)) ≈ signed_distance(shape, (0.0, 0.0, 0.0)) - 0.01
     end
 end
+
+@testset "파낸 면이 격자선과 겹칠 때의 표면 넓이" begin
+    corners_box(low, high) = Box((low .+ high) ./ 2, high .- low)
+    outer = corners_box((0.0, 0.0, 0.0), (4.0, 4.0, 4.0))
+    # (형상, 넓이). 한 면에 놓인 평면이 여럿이거나 상자의 일부만 닿아도 한 번만 센다.
+    shapes = [ShapeDifference(outer, corners_box((1.0, 1.0, 1.0), (3.0, 3.0, 3.0))) => 96.0 + 24.0,
+              ShapeDifference(outer, corners_box((1.0, 1.0, 1.0), (3.0, 3.0, 5.0))) => 96.0 + 4 * 6.0,
+              ShapeDifference(outer, corners_box((1.0, 1.0, 1.0), (2.5, 2.5, 2.5))) => 96.0 + 13.5,
+              ShapeDifference(corners_box((0.0, 0.0, 0.0), (4.0, 4.0, 3.7)), corners_box((1.0, 1.0, 3.0), (3.0, 3.0, 5.0))) => 32.0 + 16 * 3.7 + 8 * 0.7,
+              ShapeDifference(ShapeDifference(outer, corners_box((1.0, 1.0, 1.0), (2.0, 3.0, 3.0))), corners_box((2.0, 1.0, 1.0), (3.0, 3.0, 3.0))) => 96.0 + 24.0,
+              ShapeUnion(corners_box((0.0, 0.0, 0.0), (2.0, 4.0, 4.0)), corners_box((2.0, 1.0, 0.0), (4.0, 3.0, 4.0))) => 64.0 + 40.0 - 2 * 8.0]
+    for (shape, area_m2) in shapes
+        region = ImplicitRegion(shape)
+        cells = [(Float64(i), Float64(j), Float64(k)) for i in 0:3, j in 0:3, k in 0:3]
+        @test sum(corner -> NuriGrid3D.surface_measure(NuriGrid3D.element_quadrature(region, corner, 1.0)), cells) ≈ area_m2 rtol = 1e-9
+    end
+end
