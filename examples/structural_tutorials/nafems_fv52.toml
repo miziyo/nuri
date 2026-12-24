@@ -1,0 +1,38 @@
+# NAFEMS FV52
+# 아랫면의 네 변을 받친 두꺼운 판 (10 × 10 × 1 m)의 진동.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/nafems_fv52.toml
+[case]
+name = "nafems_fv52"
+solver = "solid3d_modal"
+
+[[geometry.shapes]]
+type = "box"
+center = [5, 5, 0.5]
+size = [10, 10, 1]
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+density = 8000.0
+
+[mesh]
+element_size = 0.5
+
+[[fixed]]
+edge = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]
+components = ["z"]
+
+[[fixed]]
+edge = [[10.0, 0.0, 0.0], [10.0, 10.0, 0.0]]
+components = ["z"]
+
+[[fixed]]
+edge = [[10.0, 10.0, 0.0], [0.0, 10.0, 0.0]]
+components = ["z"]
+
+[[fixed]]
+edge = [[0.0, 10.0, 0.0], [0.0, 0.0, 0.0]]
+components = ["z"]
+
+[analysis]
+mode_count = 7

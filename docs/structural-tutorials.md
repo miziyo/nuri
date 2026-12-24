@@ -1,0 +1,103 @@
+# 구조 해석 툴의 기본 예제를 Nuri로 풀기 (2026-12-24)
+
+- **목표:** 다른 구조 해석 툴의 기본 예제를 Nuri가 모두 풀 수 있어야 한다. 고체의 열전도, 진동, 접촉도 넣는다.
+- 예제의 출처는 세 곳이다.
+  - FreeCAD FEM의 예제 파일 (`Mod/Fem/femexamples`). FreeCAD가 CalculiX, Elmer, Z88로 푸는 예제다.
+  - CalculiX 2.11 설명서 5장의 간단한 예제.
+  - NAFEMS의 표준 문제 (LE1, LE10, LE11, FV32, FV52, T2, T3, T4). 상용 툴의 검증 설명서가 함께 쓴다.
+- 기본에서 뺀 것: 전기와 자기, 유동 (다른 표가 맡음), 격자 만들기 예제, 1D 유체 회로. CalculiX 설명서 5.5~5.12 (물의 침투, 축전기, 유동)도 뺐다.
+- **"맞음"은 실제로 풀어 가는 CalculiX와 비교하고 벤치마크로 남긴 것만 적는다.** 허용 차이는 예제마다 다르며, 가장 큰 것은 5 %다.
+
+| 상태 | 예제 수 |
+|---|---|
+| 맞음 | 47 (구조 케이스 32개, 열전도 케이스 4개) |
+| 아직 풀지 않음 (기능은 있다고 봄) | 3 |
+| 안 됨 (기능이 빠짐) | 14 |
+
+어느 예제가 "기본"인지는 이 표를 만든 AI가 정했다.
+
+## 맞음
+
+- 케이스: `examples/structural_tutorials/`. 형상 파일: 그 아래 `shapes/`.
+- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 23개, 1분), `benchmarks/long_structural_tutorials.jl` (나머지 9개).
+- 기준: CalculiX 2.21, 2차 사면체 (`benchmarks/calculix/structural_tutorials/`).
+- "차이"는 비교한 값 가운데 가장 큰 차이다. 점의 변위와 응력은 그 예제의 가장 큰 값에 견준다. 진동수와 좌굴 계수는 자기 값에 견준다.
+- 원본이 껍질이나 보 요소를 쓰는 예제도 입체로 풀었다. CalculiX의 기준도 입체다.
+
+| 케이스 | 예제 | 내용 | 차이 |
+|---|---|---|---|
+| `box_static` | FreeCAD `boxanalysis_static` | 상자를 두 방향으로 누름 | 0.18 % |
+| `box_frequency` | `boxanalysis_frequency` | 고정이 없는 상자의 진동 | 0.09 % |
+| `cantilever_face_load` | `ccx_cantilever_faceload`, `ccx_cantilever_ele_*` 8개, CalculiX 5.1 | 외팔보, 끝 면의 힘 | 0.21 % |
+| `cantilever_node_load` | `ccx_cantilever_nodeload` | 꼭짓점 네 곳의 힘 | 0.25 % |
+| `cantilever_prescribed` | `ccx_cantilever_prescribeddisplacement` | 끝 면의 변위를 정함 | 0.24 % |
+| `cantilever_circle` | `ccx_cantilever_beam_circle` | 둥근 단면 | 0.19 % |
+| `cantilever_pipe` | `ccx_cantilever_beam_pipe` | 관 단면 | 0.11 % |
+| `cantilever_rectangle` | `ccx_cantilever_beam_rect` | 네모 단면 | 0.04 % |
+| `selfweight_cantilever` | `constraint_selfweight_cantilever` | 자기 무게 | 0.05 % |
+| `flexural_buckling` | `ccx_buckling_flexuralbuckling` | 기둥의 좌굴 | 0.23 % |
+| `plate_buckling` | `buckling_platebuckling` | 얇은 판의 좌굴 | 0.35 % |
+| `lateral_torsional_buckling` | `buckling_lateraltorsionalbuckling` | I 단면 보가 옆으로 넘어지는 좌굴 | **4.6 %** |
+| `beam_frequency` | `frequency_beamsimple` | 두 모서리를 받친 보의 진동 | 2.1 % (기준도 격자에 따라 2.3 % 바뀜) |
+| `clamped_beam_frequency` | `elmer_nonguitutorial01_eigenvalue_of_elastic_beam` | 양 끝을 고정한 보의 진동 | 0.34 % |
+| `rotating_disc` | `ccx_disc_cyclic_symm_centrif` | 도는 원판, 45도 조각 | 0.58 % |
+| `rotating_ring` | `constraint_centrif` | 가로대가 있는 도는 링 | **3.2 %** |
+| `pipe_pressure` | `ccx_pipe_pressure_2D` | 안쪽 압력을 받는 관 | 0.82 % |
+| `plate_with_hole` | `ccx_plane_stress_plate` | 구멍 난 판 | 0.85 % |
+| `shaft_with_shoulder` | `ccx_axisymm_shaft` | 굵기가 바뀌는 축 | **3.9 %** (기준은 격자에 따라 1.8 % 바뀜) |
+| `ellipse_torsion` | `ccx_rigid_body` | 타원 막대의 비틀림 | 0.39 % |
+| `tube_torque` | `constraint_transform_torque` | 원둘레 방향의 힘 | 0.21 % |
+| `hinged_beam_pressure` | `constraint_transform_beam_hinged` | 핀으로 잡은 보 | 0.08 % |
+| `cone_edge_force` | `constraint_tie` | 얇은 원뿔 껍질 | 0.88 % |
+| `square_tube_twist` | `square_pipe_end_twisted_edgeforces`, `…_nodeforces` | 네모 관의 비틀림 | 1.3 % |
+| `two_material_rod` | `material_multiple_tensionrod_twoboxes` | 두 재료 | 0.59 % |
+| `five_material_beam` | `material_multiple_bendingbeam_fiveboxes`, `…_fivefaces` | 다섯 조각, 세 재료 | 0.38 % |
+| `bent_rod_squeeze` | `equation_deformation_spring_elmer` | U자 막대를 누름 | 1.8 % |
+| `loaded_beam_frequency` | CalculiX 5.2 | 누른 기둥의 진동 | 0.47 % |
+| `nafems_le1` | NAFEMS LE1 | 타원 판의 응력 | 1.4 % (목표 92.7 MPa, Nuri 93.9 MPa) |
+| `nafems_le10` | NAFEMS LE10 | 두꺼운 판의 응력 | 1.4 % (목표 −5.38 MPa, Nuri −5.48 MPa) |
+| `nafems_fv32` | NAFEMS FV32 | 사다리꼴 막판의 진동 | 0.03 % |
+| `nafems_fv52` | NAFEMS FV52 | 두꺼운 판의 진동 | 0.76 % |
+
+열전도 (`benchmarks/bench_heat3d_tutorials.jl`, 기준은 CalculiX DC3D8 육면체 격자, `run_heat_references.py`). 차이는 경계에 준 온도의 범위에 견준다.
+
+| 케이스 | 예제 | 내용 | 차이 |
+|---|---|---|---|
+| `radiating_rod` | FreeCAD `ccx_radiation_benchmark`, NAFEMS T2 | 끝에서 주위로 복사하는 막대 | 1e-5 %보다 작음 (927.004 K, 목표 927.0 K) |
+| `heat_cube` | FreeCAD `equation_flux_elmer`의 온도 부분 | 두 면의 온도가 다른 상자 | 1e-5 %보다 작음 |
+| `nafems_t3` | NAFEMS T3 | 한 면의 온도가 사인으로 변하는 벽 | 0.12 % (Nuri 36.72 °C, 목표 36.60 °C) |
+| `nafems_t4` | NAFEMS T4 | 두 면이 공기로 식는 단면 | 0.001 % (18.25 °C, 목표 18.3 °C) |
+
+원본과 다르게 푼 것:
+
+- `cone_edge_force`: 원본은 1도 틈을 붙임 (tie)으로 잇는다. 여기서는 이어진 원뿔이다. 한 부품 안의 붙임은 아직 안 된다.
+- `rotating_ring`: 원본은 밀도가 다른 링 두 개다. 여기서는 하나만 푼다.
+- `loaded_beam_frequency`: 원본의 힘 (1011.3 N)은 좌굴 하중 (1008 N)을 조금 넘는다. 여기서는 절반을 쓴다.
+- `rotating_disc`: 원본은 주기 대칭이다. 여기서는 자른 두 면을 법선 방향으로 잡는다. 이 하중에서는 답이 같다.
+- `nafems_fv52`: NAFEMS의 목표 45.897 Hz는 거친 격자의 값이다. 아래 모서리를 선으로 받치면 격자를 나눌수록 진동수가 낮아진다. 가는 CalculiX는 43.05 Hz, Nuri는 43.16 Hz다.
+
+## 아직 풀지 않음 (기능은 있다고 봄)
+
+| 예제 | 쓸 기능 | 확인할 것 |
+|---|---|---|
+| FreeCAD `gmsh_adaptive` | 최대 응력 근처의 요소 나누기 | |
+| NAFEMS LE11 | 자리의 1차식인 온도 | 형상의 치수를 확실한 출처에서 찾아야 함 |
+| FreeCAD `mystran_plate` | 얇은 판을 입체로 | 요소보다 얇은 판의 정확도 |
+
+## 안 됨 (기능이 빠짐)
+
+만들 순서를 추천하는 대로 적었다.
+
+| 빠진 기능 | 이 기능이 필요한 예제 | 수 |
+|---|---|---|
+| 1. 여러 재료의 열전도, 그 온도로 열응력 풀기 | `thermomech_bimetal` | 1 |
+| 2. 소성 (금속의 영구 변형) | `material_nl_platewithhole` | 1 |
+| 3. 면끼리 주고받는 복사열 | `ccx_cavity_radiation`, CalculiX 5.4 (화로) | 2 |
+| 4. 크게 움직이는 접촉 | `constraint_contact_solid_solid`, `constraint_contact_shell_shell` | 2 |
+| 5. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
+| 6. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
+| 7. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름) | 6 |
+
+## 기준 자료 다시 만들기
+
+`benchmarks/calculix/structural_tutorials/README.md`를 본다.

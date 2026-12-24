@@ -1,0 +1,63 @@
+# FreeCAD FEM square_pipe_end_twisted_edgeforces, square_pipe_end_twisted_nodeforces
+# 네모 관 (300 mm, 두께 15 mm, 길이 1 m)의 끝에서 벽마다 벽을 따라 100 kN을 준다. 원본은 껍질 요소다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/square_tube_twist.toml
+[case]
+name = "square_tube_twist"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0, 0, 0.5]
+size = [0.3, 0.3, 1]
+
+[[geometry.shapes]]
+type = "box"
+center = [0, 0, 0.5]
+size = [0.27, 0.27, 1.1]
+operation = "difference"
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.03
+
+[[fixed]]
+face = "z_min"
+
+[[load]]
+face = "z_max"
+region_min = [0.135, -0.15, 0.99]
+region_max = [0.15, 0.135, 1.01]
+force = [0.0, 100000.0, 0.0]
+
+[[load]]
+face = "z_max"
+region_min = [-0.135, 0.135, 0.99]
+region_max = [0.15, 0.15, 1.01]
+force = [-100000.0, 0.0, 0.0]
+
+[[load]]
+face = "z_max"
+region_min = [-0.15, -0.135, 0.99]
+region_max = [-0.135, 0.15, 1.01]
+force = [0.0, -100000.0, 0.0]
+
+[[load]]
+face = "z_max"
+region_min = [-0.15, -0.15, 0.99]
+region_max = [0.135, -0.135, 1.01]
+force = [100000.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "end"
+position = [0.15, 0, 1]
+
+[[point]]
+name = "wall"
+position = [0.1425, 0, 0.5]

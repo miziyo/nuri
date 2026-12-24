@@ -1,0 +1,41 @@
+# FreeCAD FEM boxanalysis_static
+# 한 변 10 mm 상자의 한 면을 고정하고 옆면을 1000 MPa로, 윗면을 40 kN으로 누른다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/box_static.toml
+[case]
+name = "box_static"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.005, 0.005, 0.005]
+size = [0.01, 0.01, 0.01]
+
+[material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.001
+
+[[fixed]]
+face = "x_min"
+
+[[load]]
+face = "z_max"
+force = [0.0, 0.0, -40000.0]
+
+[[load]]
+face = "x_max"
+pressure = 1e9
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "corner"
+position = [0.01, 0.01, 0.01]
+
+[[point]]
+name = "middle"
+position = [0.005, 0.005, 0.005]

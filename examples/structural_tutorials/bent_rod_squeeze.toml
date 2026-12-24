@@ -1,0 +1,36 @@
+# FreeCAD FEM equation_deformation_spring_elmer
+# U자로 굽힌 철 막대 (지름 15 mm)의 두 끝을 6 mm씩 마주 민다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/bent_rod_squeeze.toml
+[case]
+name = "bent_rod_squeeze"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/bent_rod.step"
+
+[material]
+youngs_modulus = 211e9
+poisson_ratio = 0.29
+
+[mesh]
+element_size = 0.003
+
+[[fixed]]
+faces = [3]
+displacement = [0.006, 0.0, 0.0]
+
+[[fixed]]
+faces = [5]
+displacement = [-0.006, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "bottom"
+position = [0, -0.0275, 0]
+
+[[point]]
+name = "inside"
+position = [0, -0.0125, 0]

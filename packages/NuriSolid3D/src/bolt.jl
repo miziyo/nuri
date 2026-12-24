@@ -180,4 +180,4 @@ end
 
 # 조인 쪽에 주는 하중의 축 방향 합 (N).
 pulled_side_load(problem::SolidProblem, section::BoltSection) =
-    dot(pulled_side_motion(problem, section), problem.external_force .+ problem.penalty_force)
+    dot(pulled_side_motion(problem, section), linear_load(problem))

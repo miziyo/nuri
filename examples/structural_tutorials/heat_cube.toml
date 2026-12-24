@@ -1,0 +1,28 @@
+# FreeCAD FEM equation_flux_elmer (온도 부분)
+# 10 mm 상자의 마주 보는 두 면이 300 K와 600 K다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/heat_cube.toml
+[case]
+name = "heat_cube"
+solver = "heat3d_steady"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.005, 0.005, 0.005]
+size = [0.01, 0.01, 0.01]
+
+[material]
+conductivity = 96.0
+
+[[boundary]]
+kind = "temperature"
+temperature = 300.0
+region = { type = "box", center = [0.0, 0, 0], size = [1e-09, 3.0, 3.0] }
+
+[[boundary]]
+kind = "temperature"
+temperature = 600.0
+region = { type = "box", center = [0.01, 0, 0], size = [1e-09, 3.0, 3.0] }
+
+[[probe]]
+name = "middle"
+point = [0.005, 0.005, 0.005]
