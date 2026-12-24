@@ -576,7 +576,7 @@ library,section,group,block,path,benchmark
 "Simscape Electrical","Switches & Breakers","","SPMT Switch","ee_lib/Switches & Breakers/SPMT Switch","lib_electrical/bench_switches (302 X1)"
 "Simscape Electrical","Switches & Breakers","","SPST Switch","ee_lib/Switches & Breakers/SPST Switch","Foundation Switch와 같은 식: bench_electrical_variable"
 "Simscape Electrical","Switches & Breakers","","SPST Switch (Three-Phase)","ee_lib/Switches & Breakers/SPST Switch (Three-Phase)","lib_electrical/bench_switches (302 X1)"
-"Simscape Electrical","Utilities","","Environment Parameters","ee_lib/Utilities/Environment Parameters",""
+"Simscape Electrical","Utilities","","Environment Parameters","ee_lib/Utilities/Environment Parameters","lib_electrical/bench_environment_parameters (Simscape 313c 기록 6사례, 전류 상대 4.3e-11)"
 "Simscape Electrical","Utilities","","Fault","ee_lib/Utilities/Fault","lib_electrical/bench_faults (310l F1)"
 "Simscape Electrical","Utilities","","Fault (Three-Phase)","ee_lib/Utilities/Fault (Three-Phase)","lib_electrical/bench_faults (310l F2~F3)"
 "Simscape Driveline","Brakes & Detents","Rotational","Band Brake","sdl_lib/Brakes & Detents/Rotational/Band Brake","bench_brake (033 D1)"
