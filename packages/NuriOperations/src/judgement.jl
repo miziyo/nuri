@@ -244,8 +244,9 @@ end
 """
     judge_shaking(params, stored) -> JsonRecord
 
-흔들릴 때의 최대 응력을 항복 강도와 견준다. 응력의 오차 (요소를 크게 했을 때의 변화)만큼 키워서 본다.
-감쇠비가 가정한 값이면 절반일 때의 응력으로도 기준을 만족해야 `"ok"`다. 칸의 뜻은 `judge`와 같다.
+흔들릴 때의 최대 응력을 항복 강도, 피로 강도와 견준다. 응력의 오차 (요소를 크게 했을 때의 변화)만큼 키워서 본다.
+감쇠비가 가정한 값이면 절반일 때의 응력으로도 기준을 만족해야 `"ok"`다. 피로 강도를 모르면 `"ok"`가 아니라 `"unknown"`이다.
+칸의 뜻은 `judge`와 같고, `fatigue` 칸에 `judge_fatigue`의 답이 더 있다.
 """
 function judge_shaking(params, stored)
     required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
@@ -258,14 +259,22 @@ function judge_shaking(params, stored)
                "항복 강도 $(megapascal(strength_pa)) MPa는 흔들릴 때의 최대 응력 $(megapascal(stress_pa)) MPa의 $(round(margin; sigdigits=3))배입니다 (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)."]
     doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok" && check["name"] != "damping"]
     append!(reasons, ["최대 응력을 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
+    position = findfirst(entry -> entry["name"] == "max_von_mises_frequency", stored["quantities"])
     half_pa = maximum((something(get(check, "half_damping_stress_Pa", nothing), 0.0) for check in checks); init=0.0)
-    is_damping_open = margin !== nothing && margin >= required && half_pa > 0 && strength_pa / (half_pa * (1 + change)) < required
+    worst_pa = max(stress_pa, half_pa) * (1 + change)
+    # 항복이 약하거나 최대 응력을 믿을 수 없으면 시간을 줄여도 안전하지 않다. 그때는 흔들 수 있는 시간을 알리지 않는다.
+    can_be_shorter = isempty(doubts) && strength_pa !== nothing && strength_pa >= required * worst_pa
+    fatigue, fatigue_reasons = judge_fatigue(params, stress_pa * (1 + change), position === nothing ? nothing : stored["quantities"][position]["value"], required;
+                                             life_stress_pa=can_be_shorter ? worst_pa : nothing)
+    append!(reasons, fatigue_reasons)
+    margins = [value for value in (margin, fatigue["safety_factor"]) if value !== nothing]
+    is_weak = any(<(required), margins)
+    is_damping_open = !is_weak && stress_pa > 0 && any(<(required), margins .* (stress_pa / max(half_pa, stress_pa)))
     if is_damping_open && isempty(doubts)
         push!(reasons, "감쇠비가 가정한 값이라 판정하지 않습니다. 실제 감쇠비가 절반이면 기준보다 약합니다. 잰 감쇠비를 자동 설정에 적으십시오 (analysis.damping_ratio).")
     end
-    push!(reasons, "항복만 봅니다. 오래 흔들리면 항복 강도보다 훨씬 작은 응력에서도 피로로 금이 갈 수 있습니다. 피로는 따로 확인하십시오.")
-    verdict = margin === nothing || !isempty(doubts) || is_damping_open ? "unknown" : margin < required ? "fail" : "ok"
-    return record("verdict" => verdict, "safety_factor" => margin, "required" => required, "reasons" => reasons)
+    verdict = !isempty(doubts) ? "unknown" : is_weak ? "fail" : length(margins) < 2 || is_damping_open ? "unknown" : "ok"
+    return record("verdict" => verdict, "safety_factor" => margin, "required" => required, "fatigue" => fatigue, "reasons" => reasons)
 end
 
 # 칸을 두 배로 키웠을 때 압력 강하나 유량이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.

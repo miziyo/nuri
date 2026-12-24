@@ -43,10 +43,33 @@ export const shaking = {
   materialKeys: structure.materialKeys,
   materialNote: structure.materialNote,
   materialLimits: structure.materialLimits,
+  materialRows: { shown: surfaceRow, values: fatigueRows },
   asked: ['analysis', 'analysis.frequency_range'], // missing이 글로 알리는 자리
   missing: missingShaking,
   sections: (app, redraw) => sections(app, redraw, { isShaking: true }),
 };
+
+// ---- 피로: 오래 흔들릴 때 견디는 응력을 정하는 값 ----
+
+const SURFACES = [[200e-6, '압연하거나 단조한 그대로 (Rz 200 µm)'], [100e-6, '기계로 깎음 (Rz 100 µm)'], [12.5e-6, '갈아서 다듬음 (Rz 12.5 µm)']];
+const FATIGUE_GROUPS = [['steel', '압연한 강'], ['stainless_steel', '스테인리스강'], ['aluminium', '알루미늄']];
+
+// 표면은 재질 표에 없다. 부품마다 다르므로 늘 보인다.
+function surfaceRow(now, file) {
+  if (now.fatigue_strength !== undefined) return null; // 시험한 값에는 표면의 영향이 들어 있다.
+  const rough = now.surface_roughness ?? SURFACES[0][0], isListed = SURFACES.some(([value]) => value === rough);
+  return make('div', { className: 'row' }, make('span', {}, '표면'), make('select', { 'aria-label': '부품의 표면', className: 'grow', title: '거칠수록 오래 흔들릴 때 약합니다. 다시 풀지 않고 판정만 바뀝니다.',
+    onchange: (event) => file.edit({ set: 'material.surface_roughness', value: Number(event.target.value) }) },
+  ...(isListed ? SURFACES : [...SURFACES, [rough, `Rz ${short(rough * 1e6)} µm`]]).map(([value, text]) => make('option', { value: String(value), selected: value === rough }, text))));
+}
+
+function fatigueRows(now, save) {
+  const groups = make('select', { 'aria-label': '피로 강도의 재질 묶음', onchange: (event) => save('fatigue_group')(event.target.value || null) },
+    make('option', { value: '', selected: !now.fatigue_group }, '모름'), ...FATIGUE_GROUPS.map(([value, text]) => make('option', { value, selected: value === now.fatigue_group }, text)));
+  return [numberRow('인장 강도 (MPa)', numberInput('인장 강도', now.tensile_strength, { scale: 1e6, min: 0 }, save('tensile_strength'))),
+    numberRow('피로 강도의 재질 묶음', groups),
+    numberRow('시험한 피로 강도 (MPa)', numberInput('시험한 피로 강도', now.fatigue_strength, { scale: 1e6, min: 0, placeholder: '없으면 비움' }, save('fatigue_strength')))];
+}
 
 const isShaken = (app) => Boolean(app.case.data.base?.acceleration?.some((value) => value));
 // 일정한 하중 (steady)만 있으면 흔들리지 않는다. 화면 밖에서 적은 케이스는 부품 전체를 흔드는 힘 (body.gravity)을 쓰기도 한다.
