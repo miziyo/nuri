@@ -27,7 +27,7 @@ const LOAD_STRESS_VALUES = ("auto", "on", "off")
 `[analysis]`:
 - `mode_count`: 구할 진동수의 수 (기본 6).
 - `load_factors`: 조립품에서 하중에 차례로 곱할 값 (기본 `[1.0]`). 마지막 값의 상태에서 밀고 있는 자리를 잇는다.
-- `load_stress`: 하중이 만든 응력을 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 하중이나 정해진 변위가 있으면 넣는다).
+- `load_stress`: 하중이 만든 응력을 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 하중이나 정해진 변위가 있으면 넣는다. 조립품은 `wants_joint_stress!`).
 - `geometric_nonlinearity`, `nonlinearity_tolerance`: 하중을 받은 상태를 구하는 정적 해석의 설정 (`solve_static`).
 - `frequency_tolerance`: 진동수 변화의 한도 (기본 0.01).
 `[mesh]`의 `max_dofs`: 요소 크기가 자동일 때의 자유도 한도 (기본 300000). `[output]`의 `vtk`: 모드 모양 파일.
@@ -48,7 +48,8 @@ function run_solid3d_modal_case(case::NuriCore.Case)
     max_dofs = get(mesh_table, "max_dofs", 300_000)
     if is_assembly_case(params)
         assembly = assembly_case!(log, params, max_dofs)
-        modal, step_log, change = solve_with_size_check(sizes_m -> assembly_modes(assembly, sizes_m, params, analysis, mode_count), frequency_change,
+        uses_load_stress = wants_assembly_load_stress!(log, params, analysis)
+        modal, step_log, change = solve_with_size_check(sizes_m -> assembly_modes(assembly, sizes_m, analysis, mode_count, uses_load_stress), frequency_change,
                                                         modal -> dof_count(modal.problem), assembly.sizes_m, assembly.adjustable, tolerance, max_dofs)
         append!(log.decisions, step_log.decisions)
         return modal_case_result(log, params, modal, change, tolerance, any(assembly.adjustable))
@@ -115,16 +116,59 @@ function is_assembly_case(params::AbstractDict)
 end
 
 # 조립품의 고유 진동. 떨어질 수 있는 접촉이 있으면 먼저 정적 해를 구해 밀고 있는 자리를 찾는다.
-function assembly_modes(assembly::AssemblyCase, sizes_m, params, analysis, mode_count)
-    if get(analysis, "load_stress", "auto") == "on"
-        throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; loads only decide which contacts are pressed"))
-    end
+# `uses_load_stress`이면 하중이 만든 응력을 강성에 넣는다.
+function assembly_modes(assembly::AssemblyCase, sizes_m, analysis, mode_count, uses_load_stress::Bool)
     parts, pairs, log = build_assembly(assembly, even_meshes(assembly, sizes_m))
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
-    if contact_state === nothing && !isempty(get(params, "load", Any[]))
-        push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "조립품에서는 하중이 만든 응력의 효과를 넣지 않음. 하중을 빼고 풂"))
+    joined = SolidAssembly(parts, pairs; contact_state=contact_state)
+    if uses_load_stress
+        steady_state = contact_state === nothing ? steady_joint_state(assembly, parts, pairs, analysis) : contact_state
+        if steady_state !== nothing
+            joined = with_load_stress(joined, steady_state)
+        end
     end
-    return solve_modes(SolidAssembly(parts, pairs; contact_state=contact_state); mode_count=mode_count), log
+    return solve_modes(joined; mode_count=mode_count), log
+end
+
+# 접촉의 종류. 적지 않으면 붙임이다.
+contact_kinds(params::AbstractDict) = [get(entry, "type", "bonded") for entry in get(params, "contact", Any[])]
+
+"""
+    wants_joint_stress!(log, params, analysis, is_loaded) -> Bool
+
+조립품에서 일정한 하중이 만든 응력을 강성에 넣을지 정하고 기록한다. `is_loaded`는 일정한 하중이 있는지다.
+자동: 일정한 하중, 조인 볼트, 눌러 이은 접촉 가운데 하나라도 있으면 넣는다. 마찰 없는 접촉이 있으면 넣지 못한다 (`with_load_stress`).
+"""
+function wants_joint_stress!(log::NuriCore.DecisionLog, params::AbstractDict, analysis::AbstractDict, is_loaded::Bool)
+    kinds = contact_kinds(params)
+    slides = "frictionless" in kinds
+    has_stress = is_loaded || !isempty(get(params, "bolt", Any[])) || any(!in(("bonded", "none")), kinds)
+    choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
+        if !has_stress
+            return "off", "일정한 하중이 없음"
+        elseif slides
+            return "off", "마찰 없는 접촉이 있어서 일정한 하중이 만든 응력을 강성에 넣지 못함. 그 응력은 부품마다의 최대 응력에만 더함"
+        end
+        return "on", "일정한 하중과 볼트가 만든 응력이 진동수와 응답을 바꾸므로 (당기면 단단해지고 누르면 물러짐) 하중을 받은 상태에서 풂"
+    end
+    if choice == "on" && slides
+        throw(ArgumentError("load_stress = \"on\" is not supported for assemblies with frictionless contacts; use friction or bonded contacts"))
+    end
+    return choice == "on"
+end
+
+# 고유 진동의 하중은 모두 일정한 하중이다.
+function wants_assembly_load_stress!(log::NuriCore.DecisionLog, params::AbstractDict, analysis::AbstractDict)
+    if get(analysis, "load_stress", "auto") ∉ LOAD_STRESS_VALUES
+        throw(ArgumentError("load_stress must be one of $(LOAD_STRESS_VALUES), got $(repr(analysis["load_stress"]))"))
+    elseif isempty(get(params, "fixed", Any[]))
+        if get(analysis, "load_stress", "auto") == "on"
+            throw(ArgumentError("load_stress = \"on\" needs at least one [[fixed]] entry"))
+        end
+        push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto, "고정이 없어 하중을 받은 상태를 구할 수 없음. 하중이 만든 응력을 빼고 풂"))
+        return false
+    end
+    return wants_joint_stress!(log, params, analysis, has_any_load(params))
 end
 
 # 떨어질 수 있는 접촉이 있으면 볼트를 조이고 하중을 준 정적 해를 구해 이음의 상태를 정한다. 붙인 접촉뿐이면 `nothing`이다.
@@ -137,7 +181,7 @@ function assembly_state!(log, assembly::AssemblyCase, parts, pairs, analysis)
         record_motion_warnings!(log, history.steps)
         record_bolt_decisions!(log, history)
         push!(log, NuriCore.SettingDecision("analysis.contact_state", "pressed", :auto,
-            "하중을 받은 정적 해에서 밀고 있는 자리만 이음. 진동이 작아서 떨어지거나 미끄러지지 않는다고 봄. 하중이 만든 응력의 효과는 넣지 않음"))
+            "하중을 받은 정적 해에서 밀고 있는 자리만 이음. 진동이 작아서 떨어지거나 미끄러지지 않는다고 봄"))
     else
         record_found_pairs!(log, parts, pairs, assembly.requests)
         bolt_sections!(log, assembly, parts, pairs)
@@ -169,15 +213,20 @@ function mesh_text(assembly::SolidAssembly)
            "h = $(part_sizes_text(assembly.parts)) m"
 end
 
+# 면의 하중, 무게, 온도 변화, 정해진 변위 가운데 하나라도 있는지.
+function has_any_load(params::AbstractDict)
+    gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
+    return !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
+           any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), get(params, "fixed", Any[]))
+end
+
 # 하중이 만든 응력을 넣을지 정하고 기록한다.
 function wants_load_stress!(log::NuriCore.DecisionLog, params::AbstractDict, analysis::AbstractDict)
     if get(analysis, "load_stress", "auto") ∉ LOAD_STRESS_VALUES
         throw(ArgumentError("load_stress must be one of $(LOAD_STRESS_VALUES), got $(repr(analysis["load_stress"]))"))
     end
     fixed = get(params, "fixed", Any[])
-    gravity = get(get(params, "body", Dict{String, Any}()), "gravity", [0.0, 0.0, 0.0])
-    is_loaded = !isempty(get(params, "load", Any[])) || any(!=(0), gravity) || has_temperature(params) ||
-                any(entry -> any(!=(0), get(entry, "displacement", [0.0, 0.0, 0.0])), fixed)
+    is_loaded = has_any_load(params)
     choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
         if !is_loaded
             return "off", "하중이 없음"
