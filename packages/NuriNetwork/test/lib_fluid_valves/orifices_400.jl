@@ -255,8 +255,14 @@ end
     residual, _ = valve_residual(between, [drop, 0.0]; inputs=[2e-3])
     area = (2π / 3 - sqrt(3) / 2) * 2e-3^2 + 1e-12
     @test residual[1] ≈ expected_h_orifice_flow(area, drop; discharge=0.6) rtol = 1e-12
-    residual, _ = valve_residual(between, [drop, 0.0]; inputs=[1.0])
+    residual, _ = valve_residual(between, [drop, 0.0]; inputs=[4e-3])
     @test residual[1] ≈ expected_h_orifice_flow(π * 4e-3^2 / 4 + 1e-12, drop; discharge=0.6) rtol = 1e-12
+    # h = d에 대칭이고 (PC Simscape 비교, 작업 175), 세 점 (0, d/2, d) 사이는 직선이다.
+    residual, _ = valve_residual(between, [drop, 0.0]; inputs=[6e-3])
+    @test residual[1] ≈ expected_h_orifice_flow(area, drop; discharge=0.6) rtol = 1e-12
+    residual, _ = valve_residual(between, [drop, 0.0]; inputs=[3e-3])
+    middle = ((area - 1e-12) + π * 4e-3^2 / 4) / 2 + 1e-12
+    @test residual[1] ≈ expected_h_orifice_flow(middle, drop; discharge=0.6) rtol = 1e-12
 
     @test_throws ArgumentError FixedOrificeH(; area_m2=0)
     @test_throws ArgumentError VariableOrificeH(; parameterization=:other)

@@ -67,18 +67,13 @@ end
     shifted, _ = valve_residual(controlled, [supply, tank + 6.1e5, tank]; inputs=[6e5])
     reference, _ = valve_residual(reducing, [supply, tank + 6.1e5, tank])
     @test shifted ≈ reference
-    # 셔틀: 포트 (A, A1, B), p̂ = (p_A − p_A1 + 1e4)/2e4. S_AB = S_max (1 + 2(1 − f)(p̂ − 1))는
-    # p̂₀ = 1 − 1/1.9에서 0, p̂ = 1에서 S_max인 선형 규칙이다 (누설 면적 S_leak를 바닥으로 둔다).
+    # 셔틀: 포트 (A, A1, B), p̂ = (p_A − p_A1 + 1e4)/2e4. 전환 구간에서 A→B 면적이 S_leak에서 S_max로 늘고
+    # A1→B 면적은 같은 만큼 준다 (합이 일정, PC Simscape 비교, 작업 175).
     shuttle = ShuttleValveIL(; smoothing_factor=0)
-    zero_ab = 1 - 1 / 1.9
-    zero_a1b = 1 / 1.9
     for difference in (-2e4, -5e3, 0.0, 4e3, 2e4)
-        ab_area = expected_linear_area(difference, -1e4 + zero_ab * 2e4, (1 - zero_ab) * 2e4, 1e-4, 1e-10)
-        a1b_area = expected_linear_area(difference, -1e4, zero_a1b * 2e4, 1e-4, 1e-10; normally_open=true)
-        # 문서 식과 비교: 누설 면적만큼만 다르다.
-        normalized = (difference + 1e4) / 2e4
-        document_ab = min(max(1e-4 * (1 + 1.9 * (normalized - 1)), 0.0), 1e-4)
-        @test abs(ab_area - document_ab) <= 1e-10
+        ab_area = expected_linear_area(difference, -1e4, 2e4, 1e-4, 1e-10)
+        a1b_area = expected_linear_area(difference, -1e4, 2e4, 1e-4, 1e-10; normally_open=true)
+        @test ab_area + a1b_area ≈ 1e-4 + 1e-10 rtol = 1e-12
         pressure_a = 3e5 + difference
         residual, _ = valve_residual(shuttle, [pressure_a, 3e5, 1e5])
         @test residual[1] ≈ expected_il_orifice_flow(ab_area, pressure_a, 1e5) rtol = 1e-10
@@ -89,7 +84,7 @@ end
 
 @testset "406. 유압 (H)과 열림 동역학" begin
     check_valve_jacobian(PilotOperatedCheckValveH(), [2e5, 1.9e5, 1e6]; rtol=1e-5)
-    check_valve_jacobian(CounterbalanceValveH(), [5.8e6, 2e5, 1e5]; rtol=1e-5)
+    check_valve_jacobian(CounterbalanceValveH(; opening_dynamics=false), [5.8e6, 2e5, 1e5]; rtol=1e-5)
     check_valve_jacobian(PressureReducingThreeWayValveH(), [2e6, 6.1e5, 0.0]; rtol=1e-5)
     check_valve_jacobian(ShuttleValveH(), [3.002e6, 3e6, 1e6]; rtol=1e-5)
     @test port_domains(ShuttleValveH()) == (Hydraulic, Hydraulic, Hydraulic)
@@ -163,10 +158,11 @@ end
     @test NuriNetwork.component_guards(ShuttleValveH()) == 0
     @test NuriNetwork.component_guards(CounterbalanceValveIL(; smoothing_factor=0)) == 0
     # 켜면 경로마다 이음점 (0, w, 1 − w, 1), f = 0이면 (0, 1)이다.
-    valve = CounterbalanceValveH(; smoothing_factor=0.2, locate_kinks=true)
+    valve = CounterbalanceValveH(; smoothing_factor=0.2, locate_kinks=true, opening_dynamics=false)
     @test NuriNetwork.component_guards(valve) == 8
     @test NuriNetwork.guard_directions(valve) == ntuple(_ -> 0, 8)
-    @test NuriNetwork.component_guards(CounterbalanceValveH(; smoothing_factor=0, locate_kinks=true)) == 4
+    @test NuriNetwork.component_guards(CounterbalanceValveH(; smoothing_factor=0, locate_kinks=true,
+        opening_dynamics=false)) == 4
     view = valve_local_view(valve)
     pressures = [5.8e6, 2e5, 1e5]
     point = NetworkPoint(pressures, Float64[], Float64[], 0.0)
@@ -195,6 +191,5 @@ end
     @test_throws ArgumentError PilotOperatedCheckValveIL(; cracking_pressure_Pa=3e4)
     @test_throws ArgumentError CounterbalanceValveIL(; maximum_opening_pressure_Pa=4e6)
     @test_throws ArgumentError PressureReducingThreeWayValveIL(; transition_range_Pa=-1)
-    @test_throws ArgumentError ShuttleValveIL(; transition_leak_fraction=0.6)
     @test_throws ArgumentError ShuttleValveIL(; a1b_open_pressure_Pa=2e4)
 end
