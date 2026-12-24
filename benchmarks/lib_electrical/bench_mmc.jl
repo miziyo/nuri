@@ -1,6 +1,8 @@
-# 작업 312s: Modular Multilevel Converter Arm·Leg·(Three-Phase)를 독립 기준해 (이상 스위칭 함수 선형 식, 행렬 지수)에
-# 비교한다. BDF rtol 1e-10. 회로 연결·게이트 순서·등가 모델 식은 표준 MMC 가정이다 (문서에 없음, PC Simscape 확인 전).
-# 판정: PWM 등가 모델과 파형 제어 등가 모델 ≤ 1e-8, 상세 모델 (소자 R_on, ESR, 꺼짐 누설 포함) ≤ 2e-3.
+# 작업 312s·312t: Modular Multilevel Converter Arm·Leg·(Three-Phase)를 PC Simscape 기록 (docs/problems/312t-pc-probe.md)에
+# 비교한다. BDF rtol 1e-8. 판정 (열마다 최대 크기로 나눈 오차, 신호가 바뀌는 시각의 기록 점은 뺌):
+#   모든 사례 ≤ 1e-5. 예외 (값만 적고 한계를 따로 둠):
+#   mm_blocked_pwm ≤ 3e-5: 처음 전류 1 A로 막힌 팔이 시작하는 순간의 Simscape 풀이 오차 (rtol 1e-7 기록).
+#   mm_half_blocked v_arm ≤ 2e-3: 다이오드가 꺼지는 사건 (1.714 ms)이 기록 점과 겹친 한 점 (그 점의 전류는 6e-3 A로 같다).
 module ElectricalMMCBenchmark
 
 using NuriNetwork
@@ -12,25 +14,20 @@ using Test
 include(joinpath(@__DIR__, "mmc_fixtures.jl"))
 using .ElectricalMMCFixtures
 
-relative_error(values, reference) = maximum(abs, values .- reference) / maximum(abs, reference)
+const LIMITS = Dict("mm_blocked_pwm" => Dict("default" => 3e-5), "mm_half_blocked" => Dict("v_arm_V" => 2e-3))
 
-@testset "312s Electrical Modular Multilevel Converter" begin
-    solver = BDF(; relative_tolerance=1e-10, absolute_tolerance=1e-10)
-    for name in ("half_bridge", "full_bridge"), (fidelity, limit) in ((:pwm_equivalent, 1e-8), (:detailed, 2e-3))
-        case = MMC_ARM_CASES[name]
-        steps = 400
-        values = simulate(mmc_arm_system(name; fidelity), solver; t_end=case.times_s[end], n_steps=steps).outputs["net"]
-        reference = mmc_arm_reference(name, range(0, case.times_s[end]; length=steps + 1))
-        error = maximum(relative_error(values[row, :], reference[row, :]) for row in axes(reference, 1))
-        @printf("ELECTRICAL_MMC arm_%s %s reference=%.3e\n", name, fidelity, error)
-        @test error <= limit
+@testset "312t Electrical Modular Multilevel Converter" begin
+    solver = BDF(; relative_tolerance=1e-8, absolute_tolerance=1e-8)
+    for name in sort(collect(keys(MMC_CASES)))
+        @testset "$name" begin
+            errors = mmc_errors(name, solver)
+            limits = get(LIMITS, name, Dict{String, Float64}())
+            for column in sort(collect(keys(errors)))
+                @printf("ELECTRICAL_MMC %s %s simscape=%.3e\n", name, column, errors[column])
+                @test errors[column] <= get(limits, column, get(limits, "default", 1e-5))
+            end
+        end
     end
-    steps = 200
-    values = simulate(mmc_leg_system(), solver; t_end=0.02, n_steps=steps).outputs["net"]
-    reference = mmc_leg_reference(range(0, 0.02; length=steps + 1))
-    error = maximum(relative_error(values[row, :], reference[row, :]) for row in axes(reference, 1))
-    @printf("ELECTRICAL_MMC leg waveform_equivalent reference=%.3e\n", error)
-    @test error <= 1e-8
 end
 
 end

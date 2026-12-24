@@ -35,17 +35,20 @@ function build_model(path::AbstractString; step_path=nothing, engine::Union{Noth
         throw(ModelError("no_shape", "the model has no solid yet"; hint="Add an extrude, a revolve or an import."))
     end
     target = step_path === nothing ? splitext(path)[1] * ".step" : String(step_path)
-    for step in plan.steps
-        if step["type"] == "import"
-            protect_input(step["path"], target, "feature.$(step["id"]).step")
-            step["faces"] = numbered_faces(read_part_step(step["path"], "feature.$(step["id"]).step"))
-        end
+    imports = filter(step -> step["type"] == "import", plan.steps)
+    for step in imports
+        protect_input(step["path"], target, "feature.$(step["id"]).step")
     end
     shape_engine = engine === nothing ? OpenCascade() : engine
     # 같은 폴더에 새 파일로 만들고, 검사를 통과한 뒤에 바꾼다.
     temporary = tempname(dirname(abspath(target))) * ".step"
     try
-        report = run_engine(shape_engine, plan, temporary)
+        report = with_finer_reading("import_differs") do tolerance_ratio
+            for step in imports
+                step["faces"] = numbered_faces(read_part_step(step["path"], "feature.$(step["id"]).step"; tolerance_ratio=tolerance_ratio))
+            end
+            return run_engine(shape_engine, plan, temporary)
+        end
         check_step_file(temporary, report)
         mv(temporary, target; force=true)
         warnings = String[]
@@ -71,15 +74,37 @@ const AREA_TOLERANCE = 0.01
 const VOLUME_TOLERANCE = 0.01
 const CENTER_TOLERANCE = 0.01
 
+# 곡면과 삼각형 사이의 거리 (상자 대각선에 대한 비). 큰 부품의 작은 둥글기는 처음 값에서 넓이가 1% 넘게 틀릴 수 있다.
+const READING_TOLERANCES = (1e-4, 2e-5)
+
+# work(tolerance_ratio)가 code의 오류를 내면 STEP을 더 촘촘히 읽어 한 번 더 한다. 그래도 다르면 처음 오류를 낸다.
+function with_finer_reading(work, code::AbstractString)
+    try
+        return work(READING_TOLERANCES[1])
+    catch exception
+        if !isa(exception, ModelError) || exception.code != code
+            rethrow()
+        end
+        try
+            return work(READING_TOLERANCES[2])
+        catch second
+            throw(second isa ModelError ? exception : second)
+        end
+    end
+end
+
 """
     check_step_file(step_path, report)
 
 STEP을 다시 읽어 면마다 이름, 넓이, 중심이 엔진의 값과 같은지, 전체 부피가 같은지 확인한다.
-이름이 빠지거나 다른 면에 붙으면 해석 조건이 틀린 자리에 걸리므로, 이때는 오류를 낸다.
+다르면 더 촘촘히 읽어 다시 본다. 이름이 빠지거나 다른 면에 붙으면 해석 조건이 틀린 자리에 걸리므로, 이때는 오류를 낸다.
 """
-function check_step_file(step_path::AbstractString, report::EngineReport)
+check_step_file(step_path::AbstractString, report::EngineReport) =
+    with_finer_reading(tolerance_ratio -> compare_step_file(step_path, report, tolerance_ratio), "step_check")
+
+function compare_step_file(step_path, report::EngineReport, tolerance_ratio)
     model = try
-        read_step_model(step_path)
+        read_step_model(step_path; tolerance_ratio=tolerance_ratio)
     catch exception
         if !isa(exception, Union{ArgumentError, ErrorException})
             rethrow()

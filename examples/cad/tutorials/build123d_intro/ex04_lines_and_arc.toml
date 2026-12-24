@@ -1,0 +1,22 @@
+# 튜토리얼: build123d Introductory Examples 4. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex04_lines_and_arc.toml
+
+[model]
+name = "ex04_lines_and_arc"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "thickness"
+lines = [
+  { id = "bottom", to = ["length", 0] },
+  { id = "right", to = ["length", "width"] },
+  { id = "arch", to = [0, "width"], through = ["width", "1.5 * width"] },
+  { id = "left", to = [0, 0] },
+]

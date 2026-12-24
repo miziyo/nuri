@@ -463,7 +463,11 @@ import NuriGrid3D
     end
 end
 
+include("box_heat_tests.jl")
+include("box_material_tests.jl")
 include("free_surface_tests.jl")
+include("tank_motion_tests.jl")
+include("compressible_tests.jl")
 include("internal_flow_tests.jl")
 include("internal_turbulence_tests.jl")
 include("internal_octree_tests.jl")

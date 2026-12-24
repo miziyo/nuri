@@ -12,6 +12,7 @@
               Dict("flat.toml" => false, "solid.toml" => true, "parts/lap_joint.step" => true, "parts/stepped_plate.step" => true)
         @test Dict(file["path"] => file["shape_file"] for file in call(project, "file_list"; kind="case")["files"]) ==
               Dict("flat.toml" => "", "solid.toml" => "parts/lap_joint.step")
+        @test Dict(file["path"] => file["solver"] for file in found["files"] if file["kind"] == "case") == Dict("flat.toml" => "system", "solid.toml" => "solid3d_static")
         @test [file["path"] for file in call(project, "file_list"; search="LAP")["files"]] == ["parts/lap_joint.step"]
         @test call(project, "file_list"; kind="case", limit=1)["total"] == 2
         @test length(call(project, "file_list"; kind="case", limit=1)["files"]) == 1

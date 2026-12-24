@@ -180,7 +180,7 @@ end
 
 `factorization`은 K (`stiffness`)의 분해다. 분해 한 번으로 끝난다. `coarse`의 모드에 남은 오차 가운데 높은 모드 j의 몫은 ω_k² / ω_j²배로 준다.
 """
-function refined_modes(coarse::ModalResult{SolidProblem}, problem::SolidProblem, stiffness, factorization, free_map)
+function refined_modes(coarse::ModalResult, problem::SolidSystem, stiffness, factorization, free_map)
     mass = assemble_mass(problem)
     moved = moved_to_finer(coarse.problem, problem, coarse.modes)
     moved = free_map === nothing ? moved : moved[free_dofs(problem), :]
@@ -191,6 +191,10 @@ function refined_modes(coarse::ModalResult{SolidProblem}, problem::SolidProblem,
 end
 
 # 절점 자유도의 벡터 (열마다 하나)를, 같은 격자에서 요소를 나눈 격자의 절점으로 옮긴다. 두 격자의 모양 함수가 겹치므로 값이 그대로 옮겨진다.
+moved_to_finer(coarse::SolidAssembly, fine::SolidAssembly, vectors::AbstractMatrix) =
+    reduce(vcat, [moved_to_finer(before.problem, after.problem, vectors[range, :])
+                  for (before, after, range) in zip(coarse.parts, fine.parts, part_dof_ranges(coarse))])
+
 function moved_to_finer(coarse::SolidProblem, fine::SolidProblem, vectors::AbstractMatrix)
     moved = zeros(dof_count(fine), size(vectors, 2))
     position_of = Dict(element => position for (position, element) in enumerate(coarse.mesh.active_elements))
@@ -217,10 +221,19 @@ const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness i
 """
     mode_samplers(modal) -> Vector{SurfaceSampler}
 
-고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 부품 하나의 결과에만 쓴다.
+고유 진동의 모드마다 표면의 움직임을 재는 도구. 요소를 찾는 표는 함께 쓴다. 조립품이면 `part_modes`로 부품마다 나눈다.
 """
 function mode_samplers(modal::ModalResult{SolidProblem})
     solution_of(mode) = SolidSolution(modal.problem, modal.modes[:, mode], false, 1, 1)
     first_sampler = SurfaceSampler(solution_of(1))
     return [SurfaceSampler(solution_of(mode), first_sampler.position_of, first_sampler.sources) for mode in axes(modal.modes, 2)]
 end
+
+"""
+    part_modes(modal, number) -> ModalResult{SolidProblem}
+
+조립품의 고유 진동에서 부품 `number`의 움직임만 담은 결과. 진동수와 질량은 조립품 전체의 값이다.
+"""
+part_modes(modal::ModalResult{SolidAssembly}, number::Integer) =
+    ModalResult(modal.problem.parts[number].problem, modal.frequencies_hz, modal.modes[part_dof_ranges(modal.problem)[number], :], modal.modal_masses_kg,
+                modal.effective_mass_fraction, modal.mass_kg, modal.rigid_mode_count, modal.iterations)

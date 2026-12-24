@@ -1,0 +1,61 @@
+# 튜토리얼: build123d Introductory Examples 14. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex14_sweep.toml
+
+[model]
+name = "ex14_sweep"
+
+[parameters]
+a = "40 mm"
+b = "20 mm"
+
+[[feature]]
+id = "section"
+type = "sketch"
+plane = "xz"
+sketch = { points = { p = ["-10 mm", "-10 mm"], q = ["10 mm", "-10 mm"], r = ["10 mm", "10 mm"], s = ["-10 mm", "10 mm"] }, edges = [{ id = "low", from = "p", to = "q" }, { id = "right", from = "q", to = "r" }, { id = "top", from = "r", to = "s" }, { id = "left", from = "s", to = "p" }], rules = [{ rule = "x", of = ["p"], value = "-b / 2" }, { rule = "y", of = ["p"], value = "-b / 2" }, { rule = "x", of = ["r"], value = "b / 2" }, { rule = "y", of = ["r"], value = "b / 2" }, { rule = "horizontal", of = ["low"] }, { rule = "horizontal", of = ["top"] }, { rule = "vertical", of = ["left"] }, { rule = "vertical", of = ["right"] }] }
+
+[[feature]]
+id = "road"
+type = "sketch"
+plane = "xy"
+[feature.sketch]
+points = { a = [0, 0], ab = ["-40 mm", 0], b = ["-80 mm", 0], bc = ["-120 mm", 0], c = ["-120 mm", "-40 mm"] }
+edges = [
+  { id = "first", from = "a", to = "b", center = "ab" },
+  { id = "second", from = "c", to = "b", center = "bc" },
+]
+rules = [
+  { rule = "fixed", of = ["a"] },
+  { rule = "y", of = ["ab"], value = 0 },
+  { rule = "x", of = ["ab"], value = "-a" },
+  { rule = "y", of = ["b"], value = 0 },
+  { rule = "y", of = ["bc"], value = 0 },
+  { rule = "x", of = ["bc"], value = "-3 * a" },
+  { rule = "x", of = ["c"], value = "-3 * a" },
+]
+
+[[feature]]
+id = "bend"
+type = "sweep"
+profile = "section"
+path = "road"
+
+# 원래 튜토리얼은 꺾인 곳 뒤에서 윤곽을 돌리지 않는다. 그래서 마지막 구간은 나란한 두 윤곽을 잇는다.
+[[feature]]
+id = "tail_begin"
+type = "sketch"
+plane = "yz"
+offset = "-3 * a"
+sketch = { points = { p = ["-50 mm", "-10 mm"], q = ["-30 mm", "-10 mm"], r = ["-30 mm", "10 mm"], s = ["-50 mm", "10 mm"] }, edges = [{ id = "low", from = "p", to = "q" }, { id = "right", from = "q", to = "r" }, { id = "top", from = "r", to = "s" }, { id = "left", from = "s", to = "p" }], rules = [{ rule = "x", of = ["p"], value = "-a - b / 2" }, { rule = "y", of = ["p"], value = "-b / 2" }, { rule = "x", of = ["r"], value = "-a + b / 2" }, { rule = "y", of = ["r"], value = "b / 2" }, { rule = "horizontal", of = ["low"] }, { rule = "horizontal", of = ["top"] }, { rule = "vertical", of = ["left"] }, { rule = "vertical", of = ["right"] }] }
+
+[[feature]]
+id = "tail_finish"
+type = "sketch"
+plane = "yz"
+offset = "-4 * a"
+sketch = { points = { p = ["-10 mm", "-10 mm"], q = ["10 mm", "-10 mm"], r = ["10 mm", "10 mm"], s = ["-10 mm", "10 mm"] }, edges = [{ id = "low", from = "p", to = "q" }, { id = "right", from = "q", to = "r" }, { id = "top", from = "r", to = "s" }, { id = "left", from = "s", to = "p" }], rules = [{ rule = "x", of = ["p"], value = "-b / 2" }, { rule = "y", of = ["p"], value = "-b / 2" }, { rule = "x", of = ["r"], value = "b / 2" }, { rule = "y", of = ["r"], value = "b / 2" }, { rule = "horizontal", of = ["low"] }, { rule = "horizontal", of = ["top"] }, { rule = "vertical", of = ["left"] }, { rule = "vertical", of = ["right"] }] }
+
+[[feature]]
+id = "tail"
+type = "loft"
+profiles = ["tail_begin", "tail_finish"]

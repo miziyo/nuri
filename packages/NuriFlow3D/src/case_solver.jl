@@ -88,7 +88,7 @@ end
 비정상 힘 기록 (`history`, 정상 해석이면 `nothing`), 온도 (`heat`: `HeatSolution`, 풀지 않았으면 `nothing`).
 """
 struct FlowCaseResult
-    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow}
+    simulation::Union{FlowSimulation, OctreeFlowSimulation, FreeSurfaceSimulation, AbstractInternalFlow, CompressibleSimulation}
     decisions::NuriCore.DecisionLog
     run_status::NamedTuple
     report::Vector{Pair{String, Float64}}
@@ -127,12 +127,22 @@ end
 케이스 표 (TOML을 읽은 사전)로 해석한다. `initial_field`에 이전 해석 상태 (`FlowSimulation`, 보통 거친 격자)를 주면
 그 속도를 보간해 시작한다 (격자 차례 풀기: 정상 해는 시작값과 무관하므로 정상에 빨리 닿는다). 표:
 
-- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1).
+- `[fluid]`: `viscosity` (동점성 계수 m²/s), `density` (kg/m³, 기본 1). 온도도 풀려면 `conductivity` (W/(m K)), `specific_heat` (J/(kg K)),
+  부력을 넣으려면 `expansion` (부피 팽창률 1/K). 균일 격자에서만 온도를 푼다.
+- `[temperature]` (선택): `initial` (처음 온도 K), `reference` (부력이 0인 온도 K), `gravity` (m/s², 기본 [0, 0, −9.81]),
+  `disturbance` (K: 처음 온도에 넣는 작은 흔들림. 아래에서 데우는 층은 흔들림이 있어야 돌기 시작한다). 모두 "auto"를 쓸 수 있다.
+- `[[heat]]` (선택): 상자 면의 일부에만 주는 열 조건. `side` ("x_min", …), `lower`, `upper` (네모의 두 모서리 m), `name`, `temperature` (K) 또는 `heat_flux` (W/m²).
+- `[gas]` (선택): 이상 기체의 압축성 유동 (충격파)으로 푼다. 이때 쓰는 표는 `run_flow3d_compressible`에 있다.
 - `[free_surface]` (선택): 물과 공기의 자유 수면 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_free_surface`에 있다.
+- `[viscosity_model]` (선택): 변형 속도 γ에 따라 변하는 점성. `type` = "cross", "carreau" (`zero_shear`, `infinite_shear` (m²/s), `time_constant` (s), `exponent`),
+  "power_law" (`consistency`, `exponent`, `minimum`, `maximum`), "herschel_bulkley" (`zero_shear`, `yield_stress` (m²/s²), `consistency`, `exponent`).
+  이때 `[fluid] viscosity`는 자동 설정에만 쓰는 대표값이다 (식이 내는 가장 작은 점성을 권한다). 균일 격자에서만 푼다.
+- `[[porous]]` (선택): 다공질 구역. `lower`, `upper` (m), `darcy` (1/m²), `forchheimer` (1/m) (방향마다의 값 세 개), `name`. 균일 격자에서만 푼다.
 - `[[port]]`, `[[wall]]` (선택): STEP·STL 형상 안쪽의 유동으로 푼다. 이때 쓰는 표는 `run_flow3d_internal`에 있다.
 - `[domain]`: `lower`, `upper` (m).
 - `[boundary]`: `x_min`, `x_max`, `y_min`, … 마다 `"wall"`, `"slip"`, `"outflow"` 또는 표
   `{type = "wall", velocity = [...]}`, `{type = "inflow", velocity = [...]}`, `{type = "inflow_parabolic", peak_velocity = U_m}`.
+  온도를 풀면 `"wall"`과 `"slip"` 표에 `temperature` (K)나 `heat_flux` (W/m², 유체로 들어가면 양수)를 준다 (없으면 단열). 유입 표에는 `temperature`를 꼭 준다.
   `inflow_parabolic`은 `profile_axes` (포물선 방향 축 번호, 기본: 접선 두 축)와 `time_profile = {type = "sine", frequency_hz = f}`로 U_m sin(2π f t)를 줄 수 있다.
 - `[motion]` (선택): 몸의 정해진 운동 (`RigidMotion`). `center` (기본: 몸 상자 중심), `velocity`, `amplitude`,
   `frequency_hz`, `angular_velocity`.
@@ -153,13 +163,21 @@ end
 """
 function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
                     log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, initial_field=nothing)
+    if haskey(params, "gas")
+        if initial_field !== nothing
+            throw(ArgumentError("initial_field is not available for compressible flow"))
+        end
+        return run_flow3d_compressible(params; base_directory=base_directory, log=log, monitor=monitor)
+    end
     if haskey(params, "free_surface")
+        reject_box_materials(params, "free surface flow")
         if initial_field !== nothing
             throw(ArgumentError("initial_field is not available for free surface flow"))
         end
         return run_flow3d_free_surface(params; base_directory=base_directory, log=log, monitor=monitor)
     end
     if is_internal_flow_case(params)
+        reject_box_materials(params, "internal flow")
         if initial_field !== nothing
             throw(ArgumentError("initial_field is not available for internal flow"))
         end
@@ -171,6 +189,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     grid_type = get(get(params, "grid", Dict{String, Any}()), "type", "uniform")
     if grid_type == "octree"
+        reject_box_materials(params, "grid.type = \"octree\"")
+        if solves_box_heat(params)
+            throw(ArgumentError("the temperature needs grid.type = \"uniform\""))
+        end
         if initial_field !== nothing
             throw(ArgumentError("initial_field is only available for grid.type = \"uniform\""))
         end
@@ -179,6 +201,8 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
         throw(ArgumentError("unknown grid.type $(repr(grid_type)); available: uniform, octree"))
     end
     nu = Float64(fluid["viscosity"])
+    viscosity_model = haskey(params, "viscosity_model") ? viscosity_model_from_table(params["viscosity_model"]) : nothing
+    porous_zones, porous_names = porous_zones_from_tables(params)
     density = Float64(get(fluid, "density", 1.0))
     domain = get(params, "domain", nothing)
     if domain === nothing
@@ -221,8 +245,13 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     if motion !== nothing
         reference_velocity = max(reference_velocity, largest_body_speed(motion, shape))
     end
+    heat_case = solves_box_heat(params) ? box_heat_from_tables(params, grid, nu, density, log) : nothing
+    heat = heat_case === nothing ? nothing : heat_case.heat
+    if heat !== nothing
+        reference_velocity = max(reference_velocity, buoyant_speed(heat, grid))
+    end
     if reference_velocity == 0
-        throw(ArgumentError("flow3d needs at least one moving wall, inflow or moving body (all velocities are zero)"))
+        throw(ArgumentError("flow3d needs at least one moving wall, inflow, moving body or buoyancy (all velocities are zero)"))
     end
     boundaries = DomainBoundaries(Tuple(lower_conditions), Tuple(upper_conditions))
 
@@ -257,6 +286,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     end_time = NuriCore.decide_setting!(log, time_table, "end_time"; name="time.end_time") do
         longest = maximum(extent)
+        if heat !== nothing && heat.expansion != 0
+            return automatic_buoyant_end_time(heat, nu, extent, reference_velocity)
+        end
         viscous_time = length_scale^2 / nu
         value = max(AUTO_FLOW_THROUGHS * longest / reference_velocity, min(viscous_time, 20 * longest / reference_velocity))
         (value, "영역 통과 시간 L/U = $(round(longest / reference_velocity; sigdigits=3)) s의 $(AUTO_FLOW_THROUGHS)배와 점성 시간 중 긴 쪽 (통과 시간 20배 이하). 정상에 먼저 닿으면 멈춤")
@@ -292,7 +324,8 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     simulation = FlowSimulation(grid, boundaries; nu=nu, density=density, shape=shape, scheme=scheme,
                                 cfl=Float64(cfl), reference_velocity=reference_velocity,
-                                initial_velocity=initial_velocity, motion=motion)
+                                initial_velocity=initial_velocity, motion=motion, heat=heat,
+                                viscosity_model=viscosity_model, porous_zones=porous_zones)
     report_table = get(params, "report", Dict{String, Any}())
     recorder = nothing
     if mode == "steady"
@@ -305,6 +338,9 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     else
         if shape !== nothing
             box_lower, box_upper = force_box(simulation, shape, motion, report_table, Float64(end_time))
+            if get(report_table, "force_method", "control_volume") == "control_volume"
+                check_force_box(porous_zones, box_lower, box_upper)
+            end
             record_surface = get(report_table, "force_method", "control_volume") == "surface"
             recorder = TransientForceRecorder(simulation, box_lower, box_upper; record_surface=record_surface)
         end
@@ -314,6 +350,10 @@ function run_flow3d(params::AbstractDict; base_directory::AbstractString=".",
     end
     statistics_start = Float64(get(time_table, "statistics_start", 0.0))
     report = build_report(simulation, shape, report_table; recorder=recorder, statistics_start=statistics_start)
+    if heat_case !== nothing
+        append!(report, box_heat_report(simulation, heat_case, report_table))
+    end
+    append!(report, porous_report(simulation, porous_names))
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_flow_vtk(joinpath(base_directory, output["vtk"]), simulation)
@@ -472,6 +512,9 @@ function build_report(simulation::FlowSimulation, shape, table::AbstractDict; re
             pressure_part, viscous_part, _ = surface_force(simulation, shape)
             force = pressure_part .+ viscous_part
         else
+            if simulation.porosity !== nothing
+                check_force_box(simulation.porosity.zones, box_lower, box_upper)
+            end
             force = control_volume_force(simulation, box_lower, box_upper)
         end
         push_force_report!(report, force, dynamic)

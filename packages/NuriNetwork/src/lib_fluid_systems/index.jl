@@ -122,7 +122,8 @@ export SystemLevelSide, SystemLevelHeatExchanger, SystemLevelHeatExchangerGG, Sy
     SystemLevelHeatExchangerTLG, system_level_steady_heat, system_level_fit_geometry, SystemLevelMoistAir,
     SystemLevelHeatExchangerMAMA, SystemLevelHeatExchangerTLMA, SystemLevelTwoPhase, SystemLevelHeatExchanger2P2P,
     SystemLevelCondenserEvaporator2PTL, SystemLevelCondenserEvaporator2PG, SystemLevelCondenserEvaporator2PMA,
-    CondenserEvaporator2P, CondenserEvaporator2PG, CondenserEvaporatorTL2P
+    CondenserEvaporator2P, CondenserEvaporator2PG, CondenserEvaporatorTL2P, CondenserEvaporator2PMA,
+    PlateCondenserEvaporatorTL2P
 export heat_exchanger_flow_model, specific_dissipation_flow_model, heat_exchanger_pressure_loss,
     heat_exchanger_heat_coefficient
 export PlateFlowModel, PlateHeatExchangerTLTL, plate_geometry

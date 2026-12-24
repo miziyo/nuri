@@ -1,0 +1,54 @@
+# FreeCAD FEM ccx_plane_stress_plate
+# 구멍 (반지름 25 mm)이 난 판의 4분의 1을 500 N으로 당긴다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/plate_with_hole.toml
+[case]
+name = "plate_with_hole"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0.075, 0.0375, 0.005]
+size = [0.15, 0.075, 0.01]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0, 0, 0.005]
+axis = [0, 0, 1]
+radius = 0.025
+length = 0.02
+operation = "difference"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.0
+
+[mesh]
+element_size = 0.003
+
+[[fixed]]
+face = "x_min"
+components = ["x"]
+
+[[fixed]]
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[[load]]
+face = "x_max"
+force = [500.0, 0.0, 0.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "hole"
+position = [0, 0.025, 0.005]
+
+[[point]]
+name = "end"
+position = [0.15, 0, 0.005]

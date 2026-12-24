@@ -21,6 +21,7 @@ end
 - `peak_stress_pa`, `stress_point`, `stress_frequency_hz`: 가장 큰 von Mises 응력, 자리, 진동수.
 - `response_change`: (최대 응력 근처를 나누기 전에) 요소를 $(SIZE_CHECK_RATIO)배 크게 했을 때 진동수와 가장 큰 변위가 바뀐 비율 가운데 큰 값.
 - `stress_check`: 최대 응력을 얼마나 믿을 수 있는지 (`VibrationStressCheck`). 부품이 여럿이면 `nothing`.
+- `parts`: 부품이 여럿일 때 부품마다의 응답과 최대 응력 (`PartVibration`). 부품이 하나면 비어 있다.
 - `has_steady_load`: 일정한 하중이 있는지. 그 응력을 강성에 넣지 않아도 (`load_stress = "off"`) 참이다. `peak_stress_pa`에는 일정한 하중의 응력이 없다.
 - `decisions`: 설정 판단 기록.
 """
@@ -36,6 +37,7 @@ struct HarmonicCaseResult
     stress_frequency_hz::Float64
     response_change::Float64
     stress_check::Union{Nothing, VibrationStressCheck}
+    parts::Vector{PartVibration}
     has_steady_load::Bool
     decisions::NuriCore.DecisionLog
 end
@@ -52,22 +54,22 @@ automatic_damping_ratio() =
 하중의 값은 흔들리는 크기다. 모든 하중은 같은 박자로 흔들린다.
 
 `[[load]]`나 `[body]`에 `steady = true`를 적으면 흔들리지 않는 일정한 하중이다. `[[fixed]]`의 `displacement`도 일정하다.
-일정한 하중을 먼저 정적으로 풀고, 그 상태에서 흔든다. 답의 변위와 응력은 흔들리는 몫만이다. 두 하중의 응력을 합친 값은 `stress_check.combined`에 있다.
+일정한 하중을 먼저 정적으로 풀고, 그 상태에서 흔든다. 답의 변위와 응력은 흔들리는 몫만이다. 두 하중의 응력을 합친 값은 `stress_check.combined`에 있다 (조립품은 `parts`의 `check.combined`).
 
-`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있으면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
+`[[part]]`, `[[contact]]`, `[[bolt]]` 가운데 하나라도 있거나 STEP에 입체가 여럿이면 조립품으로 보고 부품을 이어서 푼다 (`run_solid3d_contact_case`의 부품, 접촉, 볼트 설정).
 떨어질 수 있는 접촉은 볼트를 조이고 일정한 하중을 준 상태에서 밀고 있는 자리만 잇는다. 흔들림이 이음을 떼거나 미끄러뜨릴 만큼 크면 경고한다.
 
 `[analysis]`:
 - `frequency_range`: 진동수 범위 `[f₁, f₂]` (Hz, 필수).
 - `damping_ratio`: 감쇠비 (기본 `"auto"`: $(DEFAULT_DAMPING_RATIO)).
 - `response_tolerance`: 응답 변화의 한도 (기본 0.02).
-- `load_stress`: 일정한 하중이 만든 응력을 강성에 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 일정한 하중이 있으면 넣는다. 조립품에는 넣지 않는다).
+- `load_stress`: 일정한 하중이 만든 응력을 강성에 넣을지 (`"auto"`, `"on"`, `"off"`, 기본 `"auto"`: 일정한 하중이 있으면 넣는다. 조립품은 `wants_joint_stress!`).
 - `geometric_nonlinearity`, `nonlinearity_tolerance`: 일정한 하중을 받은 상태를 구하는 정적 해석의 설정 (`solve_static`).
 - `load_factors`: 조립품에서 일정한 하중에 차례로 곱할 값 (기본 `[1.0]`).
 `[base]`의 `acceleration`: 고정한 자리를 흔드는 가속도의 크기 (m/s², 세 성분).
 `[[point]]`: `name`, `position` (m). 이 점의 변위와 가속도를 표로 쓴다.
 `[mesh]`의 `max_dofs`: 자유도 한도 (기본 300000).
-`[mesh]`의 `stress_refinement`, `stress_tolerance`, `max_refinements`, `singular_distance`: 최대 응력 근처의 요소 나누기 (`case_problem!`과 같다). 조립품에서는 나누지 않는다.
+`[mesh]`의 `stress_refinement`, `stress_tolerance`, `max_refinements`, `singular_distance`: 최대 응력 근처의 요소 나누기 (`case_problem!`과 같다). 조립품은 부품마다 나눈다 (`wants_part_refinement!`).
 `[output]`: `csv` (진동수마다 가장 큰 변위와 점마다의 변위, 가속도), `vtk` (변위가 가장 큰 진동수의 모양).
 """
 function run_solid3d_harmonic_case(case::NuriCore.Case)
@@ -75,14 +77,17 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     log = NuriCore.DecisionLog()
     mesh_table = get(params, "mesh", Dict{String, Any}())
     analysis = get(params, "analysis", Dict{String, Any}())
+    is_assembly = is_assembly_case(params)
     if haskey(params, "defeaturing")
         throw(ArgumentError("solid3d_harmonic does not support [defeaturing]"))
-    elseif is_assembly_case(params) && get(mesh_table, "stress_refinement", "auto") ∉ (false, "auto")
-        throw(ArgumentError("solid3d_harmonic does not support stress_refinement for assemblies"))
-    elseif !haskey(params, "geometry") && !is_assembly_case(params)
+    elseif !haskey(params, "geometry") && !is_assembly
         throw(ArgumentError("solid3d_harmonic needs a [geometry] table"))
     elseif !haskey(analysis, "frequency_range") || length(analysis["frequency_range"]) != 2
         throw(ArgumentError("solid3d_harmonic needs [analysis] frequency_range = [f1, f2] in Hz"))
+    end
+    reject_rotation(params)
+    if has_temperature(params)
+        throw(ArgumentError("solid3d_harmonic does not support [temperature] yet"))
     end
     tolerance = Float64(get(analysis, "response_tolerance", 0.02))
     max_dofs = get(mesh_table, "max_dofs", 300_000)
@@ -90,12 +95,12 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     damping_ratio = NuriCore.decide_setting!(automatic_damping_ratio, log, analysis, "damping_ratio"; name="analysis.damping_ratio")
     response_of(system; loaded_state=nothing, coarse=nothing) = solve_harmonic(system, analysis["frequency_range"]; damping_ratio=damping_ratio, coarse=coarse,
                                                                                base_acceleration_m_s2=base_acceleration, loaded_state=loaded_state)
-    uses_load_stress = wants_steady_stress!(log, params, analysis)
-    if is_assembly_case(params)
+    uses_load_stress = wants_steady_stress!(log, params, analysis, is_assembly)
+    refines = is_assembly ? wants_part_refinement!(log, params) : wants_stress_refinement!(log, mesh_table)
+    if is_assembly
         assembly = assembly_case!(log, params, max_dofs)
         sizes_m, adjustable = assembly.sizes_m, assembly.adjustable
     else
-        refines = wants_stress_refinement!(log, mesh_table)
         shape = refines ? shape_from_table(params["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO) :
                 shape_from_table(params["geometry"]; log=log)
         singular_distance_m = NuriCore.decide_setting!(() -> automatic_singular_distance(shape), log, mesh_table, "singular_distance"; name="mesh.singular_distance")
@@ -106,8 +111,8 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     end
 
     function response_with(sizes_m)
-        if is_assembly_case(params)
-            return assembly_response(assembly, sizes_m, analysis, response_of)
+        if is_assembly
+            return assembly_response(assembly, even_meshes(assembly, sizes_m), analysis, response_of; uses_load_stress=uses_load_stress)
         end
         return response_on(solid_mesh(shape, only(sizes_m); origin=bounding_box(shape).lo))
     end
@@ -130,15 +135,37 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
 
     response, step_log, change, coarse = solve_with_size_check(response_with, response_change, result -> dof_count(result.modal.problem),
                                                        sizes_m, adjustable, tolerance, max_dofs)
+    stress_check, part_vibrations = nothing, PartVibration[]
+    stress_tolerance = get(mesh_table, "stress_tolerance", 0.03)
+    even = response
+    if is_assembly
+        part_vibrations = check_part_vibrations(coarse, even)
+        if refines
+            solve_finer(meshes) = assembly_response(assembly, meshes, analysis, system -> response_of(system; coarse=even); uses_load_stress=uses_load_stress)
+            # 접촉의 경고는 나눈 격자의 풀이가 준 것을 쓴다.
+            response, step_log, part_vibrations = refine_part_vibrations(solve_finer, even, step_log, part_vibrations; max_dofs=max_dofs,
+                                                                         tolerance=stress_tolerance, max_refinements=get(mesh_table, "max_refinements", 4))
+        end
+    end
     append!(log.decisions, filter(decision -> decision.name ∉ ("mesh.element_size", "analysis.buckling_check"), step_log.decisions))
-    record_harmonic_decisions!(log, response, change, tolerance, any(adjustable))
-    stress_check = nothing
-    if !is_assembly_case(params)
+    record_harmonic_decisions!(log, even, change, tolerance, any(adjustable))
+    if is_assembly
+        for part in part_vibrations
+            if refines
+                refinement = part.check.refinement
+                count, reason = refinement === nothing ? (0, unrefined_part_reason(part.check.change, stress_tolerance)) : (length(refinement.steps) - 1, refinement.reason)
+                push!(log, NuriCore.SettingDecision("mesh.stress_refinements", "$(part.name): $(count)", :auto, reason; estimate=part.check.change))
+            end
+            for spot in part.check.exclusion.spots
+                push!(log, NuriCore.SettingDecision("result.excluded_stress", "$(part.name): $(spot.description)", :auto, excluded_stress_reason(part.check.exclusion, spot)))
+            end
+        end
+        record_load_stiffening!(log, response)
+    else
         stress_check = check_vibration_stress(coarse, response, singular_distance_m)
         if refines
-            even = response
             response, stress_check = refine_vibration_stress(mesh -> response_on(mesh, even)[1], even, stress_check; max_dofs=max_dofs,
-                                                             tolerance=get(mesh_table, "stress_tolerance", 0.03), max_refinements=get(mesh_table, "max_refinements", 4))
+                                                             tolerance=stress_tolerance, max_refinements=get(mesh_table, "max_refinements", 4))
             push!(log, NuriCore.SettingDecision("mesh.stress_refinements", length(stress_check.refinement.steps) - 1, :auto, stress_check.refinement.reason;
                                                 estimate=stress_check.change))
         end
@@ -157,7 +184,7 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
     peak_m, peak_point = largest_physical_displacement(response.modal.problem, vibration_at(response, peak_hz))
     stress_pa, stress_point, stress_hz = largest_vibration_stress(response)
     result = HarmonicCaseResult(response, points, base_acceleration, peak_m, peak_point, peak_hz, stress_pa, stress_point, stress_hz, change, stress_check,
-                                has_steady_load(params), log)
+                                part_vibrations, has_steady_load(params) || response.loaded_state !== nothing, log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "csv")
         write_response_csv(output["csv"], result)
@@ -166,6 +193,13 @@ function run_solid3d_harmonic_case(case::NuriCore.Case)
         write_solid_vtk(output["vtk"], response, peak_hz)
     end
     return result
+end
+
+# 조립품에서 요소를 나누지 않은 부품에 적는 이유.
+function unrefined_part_reason(change, tolerance)
+    text = "요소를 $(SIZE_CHECK_RATIO)배 크게 하면 최대 응력이 $(solid_percent_text(change)) 바뀜"
+    return change <= tolerance ? "$(text). 한도 ($(solid_percent_text(tolerance))) 안이라 나누지 않음" :
+           "$(text). 최대에 가까운 응력이 부품에 넓게 퍼져 있어서, 나눠도 요소만 많아지고 답은 거의 그대로라 나누지 않음"
 end
 
 is_steady_load(entry) = get(entry, "steady", false)::Bool
@@ -185,7 +219,7 @@ function add_new_decisions!(log, other)
 end
 
 # 일정한 하중이 만든 응력을 강성에 넣을지 정하고 기록한다.
-function wants_steady_stress!(log::NuriCore.DecisionLog, params::AbstractDict, analysis::AbstractDict)
+function wants_steady_stress!(log::NuriCore.DecisionLog, params::AbstractDict, analysis::AbstractDict, is_assembly::Bool)
     if get(analysis, "load_stress", "auto") ∉ LOAD_STRESS_VALUES
         throw(ArgumentError("load_stress must be one of $(LOAD_STRESS_VALUES), got $(repr(analysis["load_stress"]))"))
     end
@@ -195,14 +229,8 @@ function wants_steady_stress!(log::NuriCore.DecisionLog, params::AbstractDict, a
         push!(log, NuriCore.SettingDecision("body.gravity", "shaking", :auto,
             "주의: 중력의 값을 흔들리는 크기로 봄. 구조의 무게처럼 일정한 힘이면 [body]에 steady = true를 적어야 함"))
     end
-    if is_assembly_case(params)
-        if get(analysis, "load_stress", "auto") == "on"
-            throw(ArgumentError("load_stress = \"on\" is not supported for assemblies; steady loads only decide which contacts are pressed"))
-        elseif has_steady_load(params)
-            push!(log, NuriCore.SettingDecision("analysis.load_stress", "off", :auto,
-                "조립품에서는 일정한 하중이 만든 응력의 효과를 강성에 넣지 않음. 일정한 하중은 밀고 있는 자리를 정하는 데만 씀"))
-        end
-        return false
+    if is_assembly
+        return wants_joint_stress!(log, params, analysis, has_steady_load(params))
     end
     choice = NuriCore.decide_setting!(log, analysis, "load_stress"; name="analysis.load_stress") do
         has_steady_load(params) ? ("on", "일정한 하중이 만든 응력이 진동수와 응답을 바꾸므로 (당기면 단단해지고 누르면 물러짐) 하중을 받은 상태에서 흔듦") :
@@ -214,19 +242,24 @@ end
 # 흔들림이 이음의 가정을 넘는 넓이의 비율이 이보다 크면 경고한다. 접촉의 가장자리는 압력이 0에 가까워 언제나 조금 넘는다.
 const OVERLOADED_CONTACT_SHARE = 0.1
 
-# 조립품의 응답. 일정한 하중으로 이음의 상태를 정하고, 흔드는 하중으로 푼다.
-function assembly_response(assembly::AssemblyCase, sizes_m, analysis, response_of)
-    parts, pairs, log = build_assembly(assembly, sizes_m; uses_load=is_steady_load)
+# 부품마다의 격자로 푼 조립품의 응답. 일정한 하중으로 이음의 상태를 정하고, 흔드는 하중으로 푼다.
+# `uses_load_stress`이면 일정한 하중이 만든 응력을 강성에 넣는다.
+function assembly_response(assembly::AssemblyCase, meshes, analysis, response_of; uses_load_stress::Bool)
+    parts, pairs, log = build_assembly(assembly, meshes; uses_load=is_steady_load)
     contact_state = assembly_state!(log, assembly, parts, pairs, analysis)
     shaking_log = NuriCore.DecisionLog()
     shaking_parts = [solid_part!(shaking_log, part_case, part.problem.mesh; uses_load=!is_steady_load,
-                                  uses_displacement=contact_state !== nothing, previous=part.problem)
+                                  uses_displacement=contact_state !== nothing || uses_load_stress, previous=part.problem)
                      for (part_case, part) in zip(assembly.parts, parts)]
     add_new_decisions!(log, shaking_log)
-    # 붙임뿐이면 일정한 하중은 이음에 영향이 없다.
+    # 붙임뿐이면 일정한 하중은 이음의 상태를 바꾸지 않는다.
     joined = contact_state === nothing ? SolidAssembly(shaking_parts, pairs) :
              with_loads(SolidAssembly(parts, pairs; contact_state=contact_state), shaking_parts)
-    response = response_of(joined)
+    steady_state = contact_state === nothing ? steady_joint_state(assembly, parts, pairs, analysis) : contact_state
+    if uses_load_stress && steady_state !== nothing
+        joined = with_load_stress(joined, steady_state)
+    end
+    response = with_steady_state(response_of(joined), steady_state)
     if contact_state !== nothing
         peak_hz = response.frequencies_hz[argmax(response.displacement_amplitudes_m)]
         share = overloaded_contact_share(response, contact_state, peak_hz)
@@ -303,15 +336,17 @@ function solid3d_harmonic_summary(result::HarmonicCaseResult)
         "Max von Mises stress: $(number(result.peak_stress_pa)) Pa at $(point_text_m(result.stress_point)) m, $(number(result.stress_frequency_hz)) Hz",
     ]
     if response.loaded_state !== nothing
-        steady_m, steady_point = max_displacement(response.loaded_state)
-        steady_pa, steady_stress_point = largest_von_mises(response.loaded_state)
+        steady_m, steady_point = argmax(first, max_displacement.(part_states(response)))
+        steady_pa, steady_stress_point = argmax(first, largest_von_mises.(part_states(response)))
         push!(lines, "Steady state (위의 변위와 응력에 넣지 않은 일정한 몫): max displacement $(number(steady_m)) m at $(point_text_m(steady_point)) m, " *
                      "max von Mises stress $(number(steady_pa)) Pa at $(point_text_m(steady_stress_point)) m")
     end
-    if result.stress_check !== nothing && result.stress_check.combined !== nothing
-        highest = result.stress_check.combined.highest
-        push!(lines, "Max von Mises stress of steady and shaking loads together: $(number(highest.stress.total_pa)) Pa at $(point_text_m(highest.point)) m, " *
-                     "$(number(highest.frequency_hz)) Hz")
+    for (name, check) in [("", result.stress_check); [(" in part $(part.name)", part.check) for part in result.parts]]
+        if check !== nothing && check.combined !== nothing
+            highest = check.combined.highest
+            push!(lines, "Max von Mises stress of steady and shaking loads together$(name): $(number(highest.stress.total_pa)) Pa at $(point_text_m(highest.point)) m, " *
+                         "$(number(highest.frequency_hz)) Hz")
+        end
     end
     for point in result.points
         displacements = [vector_amplitude(value...) for value in point.displacements_m]

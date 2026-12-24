@@ -14,7 +14,18 @@ const FEWEST_HEIGHT_POINTS = 8
 const LARGEST_FIT_CONDITION = 1e10
 const LARGEST_CORRECTED_BENDING = 0.4
 
-# 벽 너머 칸은 벽에 비친 칸으로 읽는다. 수면이 벽과 90°로 만난다.
+# 축마다 (아래 벽, 위 벽)에서 cot θ. θ는 액체 쪽에서 잰 접촉각이다. 0이면 수면이 벽과 90°로 만난다 (미끄럼 벽과 대칭면도 같다).
+const WallSlopes = NTuple{3, NTuple{2, Float64}}
+const LEVEL_WALLS = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+
+"""
+    contact_slope(contact_angle_deg) -> Float64
+
+접촉각 θ (도, 액체 쪽)인 벽에서 cot θ: 벽 쪽으로 한 칸 갈 때 수면이 높아지는 칸 수. 물이 벽을 적시면 (θ < 90°) 양수다.
+"""
+contact_slope(contact_angle_deg::Real) = cosd(contact_angle_deg) / sind(contact_angle_deg)
+
+# 벽 너머 칸은 벽에 비친 칸으로 읽는다.
 function mirrored_index(index::Integer, cells::Integer)
     if index < 2
         return min(3 - index, cells + 1)
@@ -30,13 +41,18 @@ function mirrored_value(fraction, cell::CartesianIndex{3})
 end
 
 """
-    interface_height(fraction, cell, axis, toward_gas) -> Float64
+    interface_height(fraction, cell, axis, toward_gas, walls=LEVEL_WALLS) -> Float64
 
 칸 `cell`의 중심에서 잰 수면 높이 (칸 폭 단위, 기체 쪽이 양수). `axis` 방향 기둥을 가득 찬 칸에서 빈 칸까지 더한다.
 `COLUMN_REACH`칸 안에 가득 찬 칸과 빈 칸이 없으면 NaN이다.
+벽 너머 기둥의 높이는 벽에 비친 기둥의 높이에 cot θ × (두 기둥 사이의 칸 수)를 더한 값이다. 그래서 수면이 벽과 접촉각 θ로 만난다 (Afkhami·Bussmann 2008).
+기둥이 접촉각이 있는 벽을 뚫고 나가면 NaN이다.
 """
-function interface_height(fraction, cell::CartesianIndex{3}, axis::Integer, toward_gas::Integer)
+function interface_height(fraction, cell::CartesianIndex{3}, axis::Integer, toward_gas::Integer, walls::WallSlopes=LEVEL_WALLS)
     step = toward_gas * unit_offset(axis)
+    if leaves_through_wall(fraction, cell, axis, walls)
+        return NaN
+    end
     total = clamp(mirrored_value(fraction, cell), 0.0, 1.0)
     first_value = total
     up = 0
@@ -44,6 +60,9 @@ function interface_height(fraction, cell::CartesianIndex{3}, axis::Integer, towa
     while value > COLUMN_TOLERANCE
         up += 1
         if up > COLUMN_REACH
+            return NaN
+        end
+        if leaves_through_wall(fraction, cell + up * step, axis, walls)
             return NaN
         end
         value = clamp(mirrored_value(fraction, cell + up * step), 0.0, 1.0)
@@ -56,10 +75,34 @@ function interface_height(fraction, cell::CartesianIndex{3}, axis::Integer, towa
         if down > COLUMN_REACH
             return NaN
         end
+        if leaves_through_wall(fraction, cell - down * step, axis, walls)
+            return NaN
+        end
         value = clamp(mirrored_value(fraction, cell - down * step), 0.0, 1.0)
         total += value
     end
-    return total - down - 0.5
+    return total - down - 0.5 + contact_rise(fraction, cell, axis, walls)
+end
+
+# `cell`이 접촉각이 있는 `axis` 방향 벽의 바깥인지.
+function leaves_through_wall(fraction, cell::CartesianIndex{3}, axis::Integer, walls::WallSlopes)
+    @inbounds return (cell[axis] < 2 && walls[axis][1] != 0) || (cell[axis] > size(fraction, axis) - 1 && walls[axis][2] != 0)
+end
+
+# 옆 벽 바깥의 기둥이 벽에 비친 기둥보다 높은 만큼 (칸 폭 단위).
+function contact_rise(fraction, cell::CartesianIndex{3}, axis::Integer, walls::WallSlopes)
+    rise = 0.0
+    for d in 1:3
+        last_index = size(fraction, d) - 1
+        if d == axis
+            continue
+        elseif cell[d] < 2
+            rise += walls[d][1] * (3 - 2 * cell[d])
+        elseif cell[d] > last_index
+            rise += walls[d][2] * (2 * (cell[d] - last_index) - 1)
+        end
+    end
+    return rise
 end
 
 # 높이 z(x, y)인 수면 (액체가 아래)의 곡률 κ = ∇·n.
@@ -69,11 +112,11 @@ function graph_curvature(slope_x, slope_y, second_x, second_y, mixed)
 end
 
 # 높이 함수 곡률 (칸 폭 단위). 아홉 기둥 가운데 하나라도 실패하면 NaN이다.
-function height_curvature(fraction, cell::CartesianIndex{3}, axis::Integer, toward_gas::Integer)
+function height_curvature(fraction, cell::CartesianIndex{3}, axis::Integer, toward_gas::Integer, walls::WallSlopes)
     a, b = axis == 1 ? (2, 3) : axis == 2 ? (1, 3) : (1, 2)
     side_a = unit_offset(a)
     side_b = unit_offset(b)
-    height(i, j) = interface_height(fraction, cell + i * side_a + j * side_b, axis, toward_gas)
+    height(i, j) = interface_height(fraction, cell + i * side_a + j * side_b, axis, toward_gas, walls)
     middle = height(0, 0)
     # 수면이 이 칸 근처를 지나야 이 칸의 곡률이다.
     if isnan(middle) || abs(middle) > FARTHEST_HEIGHT
@@ -135,7 +178,7 @@ end
 
 # 둘레 5 × 5 × 5칸의 기둥 높이 점. 점 하나는 (x, y, z, 무게)이고 z축은 이 칸의 법선, 길이는 칸 폭 단위다.
 # 높이가 그 칸 안에 드는 기둥만 쓴다. 법선에 나란한 기둥과 가까운 점의 무게가 크다.
-function height_points(fraction, cell::CartesianIndex{3}, upward, first_axis, second_axis)
+function height_points(fraction, cell::CartesianIndex{3}, upward, first_axis, second_axis, walls::WallSlopes)
     points = NTuple{4, Float64}[]
     window = -FIT_REACH:FIT_REACH
     for shift in CartesianIndices((window, window, window))
@@ -144,7 +187,7 @@ function height_points(fraction, cell::CartesianIndex{3}, upward, first_axis, se
                 continue
             end
             toward_gas = upward[axis] > 0 ? 1 : -1
-            height = interface_height(fraction, cell + shift, axis, toward_gas)
+            height = interface_height(fraction, cell + shift, axis, toward_gas, walls)
             if isnan(height) || abs(height) > 0.5
                 continue
             end
@@ -204,20 +247,20 @@ function fit_paraboloid(points, bending::NTuple{3, Float64})
 end
 
 """
-    paraboloid_curvature(fraction, cell) -> Float64
+    paraboloid_curvature(fraction, cell, walls=LEVEL_WALLS) -> Float64
 
 칸 둘레의 수면 점에 포물면 z = c · (1, x, y, x², xy, y²)를 맞춘 곡률 (칸 폭 단위). z축은 이 칸의 법선이다.
 점은 기둥 높이 (`height_points`)를 쓴다. 비스듬한 칸에서는 아홉 기둥이 다 있지 않아도 세 방향의 기둥 하나하나는 있다 (Popinet 2009).
 기둥 높이가 8개보다 적으면 (작은 물방울 조각) 수면 조각의 중심점을 쓴다. 그것도 6개보다 적으면 NaN이다.
 """
-function paraboloid_curvature(fraction, cell::CartesianIndex{3})
+function paraboloid_curvature(fraction, cell::CartesianIndex{3}, walls::WallSlopes=LEVEL_WALLS)
     normal = interface_normal(fraction, cell)
     if normal == (0.0, 0.0, 0.0)
         return NaN
     end
     upward = normal ./ sqrt(sum(abs2, normal))
     first_axis, second_axis = tangent_axes(normal)
-    points = height_points(fraction, cell, upward, first_axis, second_axis)
+    points = height_points(fraction, cell, upward, first_axis, second_axis, walls)
     if length(points) < FEWEST_HEIGHT_POINTS
         points = patch_points(fraction, cell, upward, first_axis, second_axis)
     end
@@ -233,9 +276,9 @@ function paraboloid_curvature(fraction, cell::CartesianIndex{3})
 end
 
 """
-    measure_curvature!(curvature, fraction, grid, work=similar(curvature))
+    measure_curvature!(curvature, fraction, grid, work=similar(curvature); walls=LEVEL_WALLS)
 
-수면 근처 칸의 곡률 κ (1/m)를 잰다. 수면이 없거나 잴 수 없는 칸은 NaN이다.
+수면 근처 칸의 곡률 κ (1/m)를 잰다. `walls`는 벽마다 접촉각의 cot θ (`contact_slope`)다. 수면이 없거나 잴 수 없는 칸은 NaN이다.
 
 1. 법선의 큰 성분 순서로 축을 골라 높이 함수를 쓴다 (`height_curvature`).
 2. 세 축이 모두 실패하면 포물면을 맞춘 값 (`paraboloid_curvature`)과 둘레 3 × 3 × 3칸의 높이 함수 곡률의 평균을
@@ -246,11 +289,11 @@ end
 되돌리는 힘이 없다. 반지름에 칸 8개인 떨리는 물방울의 진폭이 두 배가 넘게 커졌다. 포물면만 쓰면 정지한 물방울의
 가짜 속도가 두 배로 커진다.
 """
-function measure_curvature!(curvature, fraction, grid::StaggeredGrid, work=similar(curvature))
+function measure_curvature!(curvature, fraction, grid::StaggeredGrid, work=similar(curvature); walls::WallSlopes=LEVEL_WALLS)
     work .= NaN
     threaded_slabs(interior_cells(grid)) do cell
         if is_near_interface(fraction, cell)
-            @inbounds work[cell] = column_curvature(fraction, cell)
+            @inbounds work[cell] = column_curvature(fraction, cell, walls)
         end
     end
     threaded_slabs(interior_cells(grid)) do cell
@@ -258,7 +301,7 @@ function measure_curvature!(curvature, fraction, grid::StaggeredGrid, work=simil
         if is_near_interface(fraction, cell)
             @inbounds value = work[cell]
             if isnan(value)
-                value = blended_curvature(paraboloid_curvature(fraction, cell), neighbor_curvature(work, cell))
+                value = blended_curvature(paraboloid_curvature(fraction, cell, walls), neighbor_curvature(work, cell))
             end
         end
         @inbounds curvature[cell] = clamp(value, -LARGEST_CURVATURE, LARGEST_CURVATURE) / grid.h
@@ -304,14 +347,14 @@ function is_near_interface(fraction, cell::CartesianIndex{3})
 end
 
 # 높이 함수 곡률 (칸 폭 단위). 세 축이 모두 실패하면 NaN이다.
-function column_curvature(fraction, cell::CartesianIndex{3})
+function column_curvature(fraction, cell::CartesianIndex{3}, walls::WallSlopes)
     slope = youngs_normal(fraction, cell)
     order = sortperm([abs(slope[1]), abs(slope[2]), abs(slope[3])]; rev=true)
     for axis in order
         if slope[axis] == 0
             break
         end
-        value = height_curvature(fraction, cell, axis, slope[axis] > 0 ? 1 : -1)
+        value = height_curvature(fraction, cell, axis, slope[axis] > 0 ? 1 : -1, walls)
         if isfinite(value)
             return value
         end

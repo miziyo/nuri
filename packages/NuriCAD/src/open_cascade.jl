@@ -45,7 +45,7 @@ run_engine(engine::OpenCascade, plan::BuildPlan, step_path::AbstractString) =
 
 function run_engine(engine::OpenCascade, plan::AssemblyPlan, step_path::AbstractString; find_overlaps::Bool=true)
     parts = [Dict("id" => part.id, "path" => part.step_path, "faces" => part.faces, "names" => part.face_names,
-                  "turn" => [part.pose.turn[row, :] for row in 1:3], "shift_mm" => part.pose.shift_mm) for part in plan.parts]
+                  "turn" => [part.pose.turn[row, :] for row in 1:3], "shift_mm" => part.pose.shift_mm) for part in placed_pieces(plan)]
     table = run_worker(engine, Dict("name" => plan.name, "parts" => parts, "find_overlaps" => find_overlaps), step_path)
     report = engine_report(table)
     return report, [PartOverlap(Tuple(entry["parts"]), entry["volume_mm3"]) for entry in table["overlaps"]]

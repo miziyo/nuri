@@ -273,6 +273,57 @@ register_network_component!("condenser_evaporator_tl_2p", condenser_evaporator_t
         (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_TL2P_SIDE_PREFIXES
             for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
 
+const CONDENSER_EVAPORATOR_2PMA_CASE_KEYWORDS = (:flow_arrangement, :cross_flow_arrangement, :wall_resistance_K_W,
+    :mixture_coefficients, :energy_spec, :initial_pressure_Pa, :initial_temperature_K, :initial_quality,
+    :initial_enthalpy_J_kg, :air_initial_pressure_Pa, :air_initial_temperature_K, :humidity_spec, :initial_humidity,
+    :saturation_humidity, :condensation_time_constant_s)
+const CONDENSER_EVAPORATOR_2PMA_SIDE_PREFIXES = ("tp_" => :two_phase, "ma_" => :air)
+
+"""
+    condenser_evaporator_2p_ma_from_case(; keywords...)
+
+Condenser Evaporator (2P-MA)를 케이스 키워드로 만든다. 키워드 tp_…는 2상 쪽, ma_…는 습공기 쪽 기하
+(`heat_exchanger_geometry`)로, 나머지는 `CondenserEvaporator2PMA`로 보낸다.
+"""
+function condenser_evaporator_2p_ma_from_case(; keywords...)
+    top, sides = split_side_keywords(keywords, CONDENSER_EVAPORATOR_2PMA_SIDE_PREFIXES)
+    return CondenserEvaporator2PMA(; top..., two_phase=(; sides[:two_phase]...), air=(; sides[:air]...))
+end
+
+register_network_component!("condenser_evaporator_2p_ma", condenser_evaporator_2p_ma_from_case,
+    identity_case_mapping((CONDENSER_EVAPORATOR_2PMA_CASE_KEYWORDS...,
+        (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_2PMA_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_CASE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :cross_flow_arrangement, :energy_spec, :humidity_spec,
+        (Symbol(prefix, keyword) for (prefix, _) in CONDENSER_EVAPORATOR_2PMA_SIDE_PREFIXES
+            for keyword in HEAT_EXCHANGER_GEOMETRY_SYMBOL_KEYWORDS)...))
+
+const PLATE_CONDENSER_EVAPORATOR_CASE_KEYWORDS = (PLATE_CASE_KEYWORDS..., :mixture_coefficients,
+    :liquid_initial_pressure_Pa, :liquid_initial_temperature_K, :energy_spec, :initial_pressure_Pa,
+    :initial_temperature_K, :initial_quality, :initial_enthalpy_J_kg)
+const PLATE_CONDENSER_EVAPORATOR_SIDE_KEYWORDS = (:loss_spec, :friction_factor, :manifold_loss_coefficient,
+    :heat_spec, :colburn_coefficients, :martin_coefficients, :fouling_m2K_W)
+const PLATE_CONDENSER_EVAPORATOR_SIDE_PREFIXES = ("tl_" => :liquid, "tp_" => :two_phase)
+
+"""
+    plate_condenser_evaporator_tl_2p_from_case(; keywords...)
+
+Plate Condenser Evaporator (TL-2P)를 케이스 키워드로 만든다. 키워드 tl_…는 열액체 쪽, tp_…는 2상 쪽 판 유동
+키워드로, 나머지는 `PlateCondenserEvaporatorTL2P`로 보낸다.
+"""
+function plate_condenser_evaporator_tl_2p_from_case(; keywords...)
+    top, sides = split_side_keywords(keywords, PLATE_CONDENSER_EVAPORATOR_SIDE_PREFIXES)
+    return PlateCondenserEvaporatorTL2P(; top..., liquid=(; sides[:liquid]...), two_phase=(; sides[:two_phase]...))
+end
+
+register_network_component!("plate_condenser_evaporator_tl_2p", plate_condenser_evaporator_tl_2p_from_case,
+    identity_case_mapping((PLATE_CONDENSER_EVAPORATOR_CASE_KEYWORDS...,
+        (Symbol(prefix, keyword) for (prefix, _) in PLATE_CONDENSER_EVAPORATOR_SIDE_PREFIXES
+            for keyword in PLATE_CONDENSER_EVAPORATOR_SIDE_KEYWORDS)...));
+    symbol_keywords=(:flow_arrangement, :corrugation, :energy_spec,
+        (Symbol(prefix, keyword) for (prefix, _) in PLATE_CONDENSER_EVAPORATOR_SIDE_PREFIXES
+            for keyword in (:loss_spec, :heat_spec))...))
+
 const COOLING_TOWER_TL_MA_CASE_KEYWORDS = (:flow_arrangement, :capacity_spec, :nominal_mass_flow_kg_s,
     :nominal_volumetric_flow_m3_h, :nominal_tower_heat_W, :nominal_evaporator_heat_W, :nominal_inlet_temperature_K,
     :nominal_outlet_temperature_K, :basin, :basin_area_m2, :area_A1_m2, :area_B1_m2, :drift_fraction,

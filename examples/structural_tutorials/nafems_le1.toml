@@ -1,0 +1,40 @@
+# NAFEMS LE1
+# 타원 구멍이 난 타원 판의 바깥 테두리를 10 MPa로 당긴다. 점 D의 σyy는 92.7 MPa다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/nafems_le1.toml
+[case]
+name = "nafems_le1"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/nafems_le1.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.05
+
+[[fixed]]
+face = "x_min"
+components = ["x"]
+
+[[fixed]]
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[[load]]
+faces = [2]
+pressure = -10e6
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "D"
+position = [2, 0, 0.05]

@@ -1,4 +1,4 @@
-# 작업 508e Condenser Evaporator (2P-G, TL-2P)의 시험:
+# 작업 508e Condenser Evaporator (2P-G, TL-2P, 2P-MA), Plate Condenser Evaporator (TL-2P)의 시험:
 # 매개변수 검사, 열 계산 (부호, 영역, 배치), 야코비안 (차분 비교), 회로망 정상 상태, 케이스 파일.
 # Simscape 기록 비교는 benchmarks/lib_fluid_systems/bench_condenser_evaporators_2p.jl.
 using NuriNetwork
@@ -267,5 +267,211 @@ end
         @test component.other.flow.kind === :bank
         @test component.other.initial_temperature_K == 300.0
         @test component.two_phase.flow.area_m2 ≈ 10 * π * 0.05^2 / 4
+    end
+end
+
+function ce_2pma_component(; keywords...)
+    component = CondenserEvaporator2PMA(; keywords...)
+    air = NuriNetwork.DEFAULT_MOIST_AIR
+    return NuriNetwork.with_domain_parameters(component, (CE_R134A, CE_R134A, CE_R134A, CE_R134A, air, air, air, air,
+        air, air))
+end
+
+# 시험점 (2P-MA): 2상 ṁ_1, 공기 ṁ_2 (A → B), 2상 압력·내부 에너지, 공기 온도·습도.
+# z = (절점 10개, 2상 인터페이스 내부 5개, T_H, 공기 포트 내부 6개, Q), x = (2상 3개, 공기 3개).
+function ce_2pma_point(flow_1, flow_2, pressure_Pa, energy_J_kg, air_K, humidity)
+    air_pressure = 101325.0
+    nodes = [pressure_Pa + 50, energy_J_kg + 2e3, pressure_Pa - 50, energy_J_kg - 2e3,
+        air_pressure + 2, air_K - 1, humidity, air_pressure - 2, air_K + 1, humidity * 0.99]
+    side_internals = [flow_1, 4e5 * flow_1, -flow_1, -4e5 * flow_1, -300.0]
+    air_internals = [flow_2, 3e4 * flow_2, humidity * flow_2, -flow_2, -3e4 * flow_2, -humidity * flow_2]
+    z = [nodes; side_internals; air_K + 10; air_internals; 300.0]
+    unorm = first(NuriNetwork.two_phase_normalized_energy(CE_R134A, energy_J_kg, pressure_Pa))
+    density = 1 / NuriNetwork.two_phase_specific_volume(CE_R134A, unorm, pressure_Pa)
+    x = [pressure_Pa, energy_J_kg, density, air_pressure, air_K + 0.5, humidity * 0.995]
+    return z, x
+end
+
+function ce_2pma_residual(component, z, x)
+    N = length(z)
+    view = NuriNetwork.LocalView(collect(1:10), 11:N, 1:6, 1:0, 1:6, 1:0)
+    residual = zeros(N)
+    jacobian = zeros(N, N)
+    NuriNetwork.evaluate!(residual, jacobian, component, view, NuriNetwork.NetworkPoint(z, x, Float64[], 0.0), 0)
+    return residual, jacobian
+end
+
+function ce_2pma_jacobian_mismatches(component, z, x)
+    N = length(z)
+    _, jacobian = ce_2pma_residual(component, z, x)
+    difference_jacobian = zeros(N, N)
+    for k in 1:N
+        h = 1e-6 * max(abs(z[k]), 1e-3)
+        residual_plus, _ = ce_2pma_residual(component, setindex!(copy(z), z[k] + h, k), x)
+        residual_minus, _ = ce_2pma_residual(component, setindex!(copy(z), z[k] - h, k), x)
+        difference_jacobian[:, k] = (residual_plus - residual_minus) / (2h)
+    end
+    row_scale = maximum(abs.(difference_jacobian), dims=2)
+    allowed = 1e-4 .* abs.(difference_jacobian) .+ 1e-5 .* row_scale
+    return findall(abs.(jacobian - difference_jacobian) .> allowed)
+end
+
+# 쪽 회로 (2P-MA): 공기는 B2로 들어간다 (Simscape 기록 회로와 같다).
+function ce_2pma_network_outputs(component; flow_1, flow_2, pressure_Pa, enthalpy_J_kg, air_K, relative_humidity)
+    network = PhysicalNetwork()
+    add_component!(network, "fluid", TwoPhaseFluidProperties2P(CE_R134A), "s1")
+    reservoir_2p(pressure) = Reservoir2P(; pressure_spec=:specified, reservoir_pressure_Pa=pressure, area_m2=100,
+        energy_spec=:enthalpy, reservoir_enthalpy_J_kg=enthalpy_J_kg)
+    add_component!(network, "ra1", reservoir_2p(pressure_Pa), "s1")
+    add_component!(network, "src1", FlowRateSource2P(; source_type=:constant, mass_flow_kg_s=flow_1,
+        power_spec=:none, area_A_m2=100, area_B_m2=100), "s1", "a1")
+    add_component!(network, "rb1", reservoir_2p(pressure_Pa - 1000), "b1")
+    reservoir_ma(pressure) = ReservoirMA(; pressure_spec=:specified, reservoir_pressure_Pa=pressure,
+        temperature_spec=:specified, reservoir_temperature_K=air_K, humidity_spec=:relative_humidity,
+        humidity_value=relative_humidity, area_m2=100)
+    add_component!(network, "air", MoistAirPropertiesMA(), "s2")
+    add_component!(network, "rb2", reservoir_ma(101325.0), "b2")
+    add_component!(network, "src2", FlowRateSourceMA(; source_type=:constant, mass_flow_kg_s=flow_2,
+        area_A_m2=100, area_B_m2=100), "a2", "s2")
+    add_component!(network, "ra2", reservoir_ma(100325.0), "s2")
+    add_component!(network, "hx", component, "a1", "b1", "a2", "b2")
+    block = NetworkBlock(network)
+    initial_energy = NuriNetwork.initial_states(component)[2]
+    for node in ("s1#U", "a1#U", "b1#U")
+        block.initial_algebraic[network.nodes[node]] = initial_energy
+    end
+    system = BlockSystem()
+    add_block!(system, "net", block)
+    result = simulate(system, BDF(; relative_tolerance=1e-6, absolute_tolerance=1e-8); t_end=1000.0, n_steps=4)
+    return result.outputs["net"][:, end]
+end
+
+@testset "508e. Condenser Evaporator (2P-MA)" begin
+    @testset "1. 매개변수와 포트" begin
+        component = CondenserEvaporator2PMA()
+        @test NuriNetwork.component_internals(component) == 13
+        @test NuriNetwork.component_states(component) == 6
+        @test NuriNetwork.component_outputs(component) == 6
+        @test component.air_geometry.kind === :bank
+        @test component.cross_flow_arrangement === :unmixed_mixed
+        @test length(NuriNetwork.initial_internals(component)) == 13
+        @test length(NuriNetwork.initial_states(ce_2pma_component())) == 6
+        @test_throws ArgumentError CondenserEvaporator2PMA(; two_phase=(; flow_geometry=:bank))
+        @test_throws ArgumentError CondenserEvaporator2PMA(; condensation_time_constant_s=0)
+    end
+
+    @testset "2. 열 계산: 건조 응축, 습윤 증발" begin
+        component = ce_2pma_component()
+        x_w = 0.0072
+        condensing = NuriNetwork.ce_2pma_heat(component, 0.1, 417e3, 1e6, 410e3, -0.5, 292.3, x_w, 293.8, x_w,
+            101325.0)
+        @test condensing.heat_W > 0
+        @test !condensing.wet
+        @test condensing.condensation_kg_s == 0
+        # 0.3 MPa 2상 (273.7 K)이 습한 공기를 식히면 습윤이고 벽에 물이 맺힌다.
+        evaporating = NuriNetwork.ce_2pma_heat(component, 0.1, 245e3, 0.3e6, 254e3, -0.5, 292.3, 0.012, 290.6,
+            0.0118, 101325.0)
+        @test evaporating.heat_W < 0
+        @test evaporating.wet
+        @test evaporating.condensation_kg_s > 0
+        # 마른 공기는 젖지 않는다.
+        dry = NuriNetwork.ce_2pma_heat(component, 0.1, 245e3, 0.3e6, 254e3, -0.5, 292.3, 0.0, 290.6, 0.0, 101325.0)
+        @test dry.condensation_kg_s == 0
+        @test abs(dry.heat_W) < abs(evaporating.heat_W)
+    end
+
+    @testset "3. 야코비안 (차분 비교)" begin
+        component = ce_2pma_component()
+        for (flow_1, flow_2, pressure, energy, air_K, humidity) in ((0.1, 0.5, 1e6, 417e3, 293.15, 0.007),
+                (-0.1, -0.5, 1e6, 417e3, 293.15, 0.007), (0.1, -0.5, 0.3e6, 250e3, 293.15, 0.012))
+            z, x = ce_2pma_point(flow_1, flow_2, pressure, energy, air_K, humidity)
+            @test isempty(ce_2pma_jacobian_mismatches(component, z, x))
+        end
+    end
+
+    @testset "4. 회로망 정상 상태: 에너지 보존, 응결" begin
+        condensing = ce_2pma_network_outputs(ce_2pma_component(; energy_spec=:enthalpy, initial_pressure_Pa=1e6,
+            initial_enthalpy_J_kg=440e3); flow_1=0.1, flow_2=0.5, pressure_Pa=1e6, enthalpy_J_kg=440e3,
+            air_K=293.15, relative_humidity=0.5)
+        @test condensing[1] + condensing[2] ≈ 0 atol = 1e-9
+        @test condensing[2] > 0
+        @test condensing[6] == 0
+        evaporating = ce_2pma_network_outputs(ce_2pma_component(; energy_spec=:enthalpy, initial_pressure_Pa=0.3e6,
+            initial_enthalpy_J_kg=250e3); flow_1=0.1, flow_2=0.5, pressure_Pa=0.3e6, enthalpy_J_kg=250e3,
+            air_K=293.15, relative_humidity=0.9)
+        @test evaporating[2] < 0
+        @test evaporating[6] > 0
+    end
+
+    @testset "5. 케이스 파일" begin
+        component = NuriNetwork.network_component_from_params(Dict{String, Any}(
+            "type" => "condenser_evaporator_2p_ma", "flow_arrangement" => "counter", "tp_tube_count" => 10,
+            "ma_flow_geometry" => "tubes", "initial_humidity" => 0.3))
+        @test component isa CondenserEvaporator2PMA
+        @test component.flow_arrangement === :counter
+        @test component.air_geometry.kind === :tubes
+        @test component.initial_humidity == 0.3
+        @test component.two_phase.flow.area_m2 ≈ 10 * π * 0.05^2 / 4
+    end
+end
+
+function plate_ce_component(; keywords...)
+    component = PlateCondenserEvaporatorTL2P(; keywords...)
+    return NuriNetwork.with_domain_parameters(component, (CE_WATER, CE_WATER, CE_WATER, CE_WATER, CE_R134A,
+        CE_R134A, CE_R134A, CE_R134A))
+end
+
+@testset "508e. Plate Condenser Evaporator (TL-2P)" begin
+    @testset "1. 매개변수와 기하" begin
+        component = PlateCondenserEvaporatorTL2P()
+        @test component isa CondenserEvaporator2P
+        @test component.flow_arrangement === :counter
+        # 판 25장, 길이 1 m, 폭 0.5 m, φ = 1.17: A = φ N L W, D = 2b/φ, V = (N + 1)/2 b L W.
+        @test NuriNetwork.heat_exchanger_geometry_area(component.two_phase.flow) ≈ 1.17 * 25 * 0.5
+        @test component.two_phase.flow.hydraulic_diameter_m ≈ 2 * 5e-3 / 1.17
+        @test component.two_phase.volume_m3 ≈ 13 * 5e-3 * 0.5
+        @test NuriNetwork.two_phase_mixture_multiplier(component.two_phase.flow) ≈ 1.17
+        @test_throws ArgumentError PlateCondenserEvaporatorTL2P(; flow_arrangement=:cross)
+    end
+
+    @testset "2. 영역 걷기: 대향류와 병행류" begin
+        counter = plate_ce_component()
+        parallel = plate_ce_component(; flow_arrangement=:parallel)
+        arguments = (0.1, 417e3, 1e6, 230e3, 0.5, 293.15, 303.0, 101325.0)
+        counter_heat = NuriNetwork.ce_2p_heat(counter, arguments...)
+        parallel_heat = NuriNetwork.ce_2p_heat(parallel, arguments...)
+        @test counter_heat.heat_W > parallel_heat.heat_W > 0
+        @test sum(counter_heat.fractions) ≈ 1
+        # 대향류 고정점: 영역마다 본 물 온도가 맞는지 영역 열로 다시 본다.
+        convection = NuriNetwork.ce_2p_convection(counter, 0.1, 417e3, 1e6, 230e3, 2090.0, 1e-4, 293.15)
+        @test sum(convection.zone_heats) ≈ convection.heat_W
+    end
+
+    @testset "3. 야코비안 (차분 비교)" begin
+        component = plate_ce_component()
+        for (flow_1, flow_2, pressure, energy) in ((0.5, 0.1, 1e6, 417e3), (0.5, -0.1, 0.3e6, 250e3))
+            z, x = ce_tl2p_point(flow_1, flow_2, pressure, energy, 293.15)
+            @test isempty(ce_2pg_jacobian_mismatches(component, z, x))
+        end
+    end
+
+    @testset "4. 회로망 정상 상태" begin
+        condensing = ce_tl2p_network_outputs(plate_ce_component(; energy_spec=:enthalpy, initial_pressure_Pa=1e6,
+            initial_enthalpy_J_kg=440e3); flow_1=0.5, flow_2=0.1, pressure_Pa=1e6, enthalpy_J_kg=440e3,
+            water_K=293.15)
+        @test condensing[1] + condensing[2] ≈ 0 atol = 1e-8
+        @test condensing[1] > 1e4
+        @test sum(condensing[3:5]) ≈ 1
+    end
+
+    @testset "5. 케이스 파일" begin
+        component = NuriNetwork.network_component_from_params(Dict{String, Any}(
+            "type" => "plate_condenser_evaporator_tl_2p", "flow_arrangement" => "parallel", "plate_count" => 11,
+            "tp_heat_spec" => "colburn", "tl_fouling_m2K_W" => 0.0))
+        @test component isa PlateCondenserEvaporatorTL2P
+        @test component.flow_arrangement === :parallel
+        @test component.two_phase.flow.heat_spec === :colburn
+        @test component.other.flow.fouling_m2K_W == 0
+        @test component.two_phase.volume_m3 ≈ 6 * 5e-3 * 0.5
     end
 end

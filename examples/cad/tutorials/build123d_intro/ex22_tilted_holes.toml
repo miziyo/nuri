@@ -1,0 +1,51 @@
+# 튜토리얼: build123d Introductory Examples 22. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex22_tilted_holes.toml
+
+[model]
+name = "ex22_tilted_holes"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "tilted"
+type = "plane"
+plane = "xy"
+offset = "-thickness / 2"
+axis = "y"
+through = [0, 0, "-thickness / 2"]
+angle = 50
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+face = "tilted"
+circle = { center = ["-length / 8", "-width / 8"], diameter = "thickness / 2" }
+direction = "both"
+distance = "200 mm"
+
+[[feature]]
+id = "bore_b"
+type = "extrude"
+operation = "cut"
+face = "tilted"
+circle = { center = ["length / 8", "-width / 8"], diameter = "thickness / 2" }
+direction = "both"
+distance = "200 mm"
+
+[[feature]]
+id = "far"
+type = "mirror"
+features = ["bore", "bore_b"]
+plane = "xz"

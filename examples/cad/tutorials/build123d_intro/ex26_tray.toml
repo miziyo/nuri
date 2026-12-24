@@ -1,0 +1,24 @@
+# 튜토리얼: build123d Introductory Examples 26. https://build123d.readthedocs.io/en/v0.11.1/introductory_examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_intro/ex26_tray.toml
+
+[model]
+name = "ex26_tray"
+
+[parameters]
+length = "80 mm"
+width = "60 mm"
+thickness = "10 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-thickness / 2"
+rectangle = { corner = ["-length / 2", "-width / 2"], size = ["length", "width"] }
+distance = "thickness"
+
+[[feature]]
+id = "tray"
+type = "shell"
+open = ["body.end"]
+thickness = "2 mm"

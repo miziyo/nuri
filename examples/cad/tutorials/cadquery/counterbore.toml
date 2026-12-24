@@ -1,0 +1,22 @@
+# 튜토리얼: CadQuery Examples, Making Counter-bored and Counter-sunk Holes. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/counterbore.toml
+
+[model]
+name = "counterbore"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.5 mm / 2"
+distance = "0.5 mm"
+rectangle = { corner = ["-4 mm / 2", "-2 mm / 2"], size = ["4 mm", "2 mm"] }
+
+[[feature]]
+id = "bolt"
+type = "hole"
+face = "body.end"
+inset = "0.25 mm"   # 윗면의 테두리를 안으로 띄운 윤곽의 모퉁이마다 뚫는다
+diameter = "0.125 mm"
+counterbore = "0.25 mm"
+counterbore_depth = "0.125 mm"

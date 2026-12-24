@@ -34,6 +34,10 @@ struct HeatOperator{P, S}
     surface_conditions::Vector{Vector{Int}}
 end
 
+# 행렬만 바꾼 연산자.
+with_stiffness(operator::HeatOperator, stiffness) =
+    HeatOperator(operator.problem, operator.space, stiffness, operator.mass, operator.nitsche_penalty, operator.surface_conditions)
+
 """
     surface_condition_numbers(problem, space) -> Vector{Vector{Int}}
 
@@ -97,12 +101,13 @@ function unit_cube_matrices()
 end
 
 """
-    assemble_operator(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY) -> HeatOperator
+    assemble_operator(problem, space; nitsche_penalty=DEFAULT_NITSCHE_PENALTY, surface_conditions=surface_condition_numbers(problem, space)) -> HeatOperator
 
 K와 M을 조립한다. 대류 계수 h_c는 시각 0의 값을 쓴다 (시간에 따라 바뀌는 h_c는 지원하지 않는다).
 전체 절점 행렬 K_all을 만든 뒤 K = Cᵀ K_all C로 자유 절점 공간에 옮긴다.
 """
-function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY)
+function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penalty::Real=DEFAULT_NITSCHE_PENALTY,
+                           surface_conditions::Vector{Vector{Int}}=surface_condition_numbers(problem, space))
     k = problem.conductivity_W_mK
     rho_c = problem.density_heat_capacity_J_m3K
     has_mass = rho_c > 0
@@ -111,7 +116,6 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
     cube_stiffness, cube_mass = unit_cube_matrices()
     element_stiffness = zeros(8, 8)
     element_mass = zeros(8, 8)
-    surface_conditions = surface_condition_numbers(problem, space)
     for element_number in 1:element_count(space)
         fill!(element_stiffness, 0.0)
         fill!(element_mass, 0.0)
@@ -150,10 +154,10 @@ function assemble_operator(problem::HeatProblem3D, space::Q1Space; nitsche_penal
     return HeatOperator(problem, space, stiffness, mass, Float64(nitsche_penalty), surface_conditions)
 end
 
-# 경계 조건별 요소 행렬 기여. 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
+# 경계 조건별 요소 행렬 기여. 복사 조건은 함께 준 대류만 여기서 더한다 (복사는 `radiation.jl`). 함수 경계 (dispatch)로 나눠 타입이 정해진 반복문이 되게 한다.
 add_boundary_matrix!(element_matrix, condition::HeatFluxBC, xi, x, h, weight, normal, k, penalty_factor) = nothing
 
-function add_boundary_matrix!(element_matrix, condition::ConvectionBC, xi, x, h, weight, normal, k, penalty_factor)
+function add_boundary_matrix!(element_matrix, condition::Union{ConvectionBC, RadiationBC}, xi, x, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
     values = q1_shape_values(xi)
     for b in 1:8
@@ -240,7 +244,7 @@ function add_boundary_load!(load_all, nodes, condition::HeatFluxBC, xi, x, t, h,
     return nothing
 end
 
-function add_boundary_load!(load_all, nodes, condition::ConvectionBC, xi, x, t, h, weight, normal, k, penalty_factor)
+function add_boundary_load!(load_all, nodes, condition::Union{ConvectionBC, RadiationBC}, xi, x, t, h, weight, normal, k, penalty_factor)
     coefficient = evaluate_data(condition.coefficient_W_m2K, x, 0.0)
     ambient = evaluate_data(condition.ambient_K, x, t)
     values = q1_shape_values(xi)
@@ -277,7 +281,7 @@ function load_depends_on_time(problem::HeatProblem3D)
             return true
         elseif condition isa HeatFluxBC && !(condition.flux_in_W_m2 isa Real)
             return true
-        elseif condition isa ConvectionBC && !(condition.ambient_K isa Real)
+        elseif condition isa Union{ConvectionBC, RadiationBC} && !(condition.ambient_K isa Real)
             return true
         end
     end

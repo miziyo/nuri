@@ -25,12 +25,18 @@ const LARGEST_CAPILLARY_BOND = 1000.0
   (`NuriGeometry.shape_from_table`과 같은 도형 목록, 안쪽이 물). 도형마다 `velocity = [u, v, w]` (m/s)로 처음 속도를 줄 수 있다
   (기본 0, 도형이 겹치면 뒤에 적은 도형의 속도). `gravity` (m/s², 기본 "auto" = [0, 0, −9.81]),
   `gas_density` (kg/m³), `gas_viscosity` (동점성 계수 m²/s). 기본 "auto" = 공기.
-  `surface_tension` (N/m, 0이면 끔). 기본 "auto" = Bond 수가 1000보다 작을 때만 물의 값 0.072. 수면은 벽과 90°로 만난다.
+  `surface_tension` (N/m, 0이면 끔). 기본 "auto" = Bond 수가 1000보다 작을 때만 물의 값 0.072.
+  `contact_angle_deg` (도, 기본 90): 물이 `"wall"` 면과 만나는 각. 90보다 작으면 물이 벽을 타고 오른다. `"slip"` 면과 몸에서는 늘 90°다.
 - `[fluid]`: `density` (kg/m³), `viscosity` (동점성 계수 m²/s). 기본 "auto" = 물.
 - `[domain]`, `[geometry]` (정지한 장애물), `[grid]` (`cell_size`): `run_flow3d`와 같다.
 - `[floating]`: 물에 떠 있는 강체 하나. 도형 (`shapes`, `stl`, `step`은 `[geometry]`와 같다)과 `density` (kg/m³, 몸 전체의 평균 밀도)
   또는 `mass` (kg). 부피, 무게 중심, 관성 모멘트는 툴이 잰다. `center_of_mass` (m), `inertia` (kg m², 3 × 3 목록)로 바꿀 수 있다.
-  `free`는 움직일 방향 목록 (기본 "auto" = ["x", "y", "z", "rx", "ry", "rz"])이다. 몸이 영역 경계에 닿으면 그때까지의 결과를 남기고 멈춘다.
+  `free`는 움직일 방향 목록 (기본 "auto" = ["x", "y", "z", "rx", "ry", "rz"])이다. `pivot` (m)을 주면 무게 중심이 아니라 그 점을 지나는 축 둘레로 돈다 (매인 몸). 몸이 영역 경계에 닿으면 그때까지의 결과를 남기고 멈춘다.
+- `[tank_motion]`: 정해진 대로 흔들리는 닫힌 수조. `axis` ("x", "y", "z")와 `center` (m, 기본 [0, 0, 0])로 회전축을 정한다.
+  `angle_deg` (도)와 `displacement_x`, `displacement_y`, `displacement_z` (m, 바깥 좌표)는 시간의 함수다:
+  `{type = "sine", frequency_hz, amplitude, mean}` 또는 `{type = "table", times, values}` (점 사이는 3차 스플라인).
+  대신 `motion_csv`에 표 파일 (첫 줄 `time_s`와 `angle_deg`, `displacement_x_m`, `displacement_y_m`, `displacement_z_m` 가운데 쓸 열)을 준다.
+  물은 처음에 바깥에서 멈춰 있다. 모든 자리, 속도, 에너지는 수조에 붙은 좌표의 값이다. 물의 부피 중심을 함께 기록한다.
 - `[boundary]`: `x_min`, `x_max`, … 마다
   - `"wall"` (기본), `"slip"`.
   - `{type = "liquid_inflow", velocity = U}` 또는 `flow_rate = Q` (m³/s): 액체가 들어온다. `level` (m)을 주면 바닥부터 그 높이까지,
@@ -72,6 +78,7 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
     boundary_table = resolve_wave_tables(get(params, "boundary", Dict{String, Any}()), surface_table, lower, upper, gravity, log)
     boundaries = free_surface_boundaries(boundary_table, lower, upper, gravity, log)
     check_zone_room(boundaries, lower, upper, shape, floating)
+    tank_motion = tank_motion_from_table(params, base_directory)
     has_inflow = any(condition -> condition isa LiquidInflowBC, (boundaries.lower..., boundaries.upper...))
     liquid, depth = initial_liquid(surface_table, gravity, lower, upper, base_directory, boundaries)
 
@@ -97,6 +104,7 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
         fall_time = sqrt(depth / gravity_size)
         (AUTO_FALL_TIMES * fall_time, "물 깊이의 낙하 시간 √(d/g) = $(round(fall_time; sigdigits=3)) s의 $(AUTO_FALL_TIMES)배")
     end
+    check_motion_length(tank_motion, Float64(end_time))
     surface_tension = decide_surface_tension!(log, surface_table, fluids, gravity_size, min(depth, minimum(extent)))
 
     if shape !== nothing
@@ -104,12 +112,13 @@ function run_flow3d_free_surface(params::AbstractDict; base_directory::AbstractS
             "경계층이 칸 $(round(grid.h; sigdigits=3)) m보다 훨씬 얇다고 보고, 장애물 벽은 뚫는 속도만 막는다. 벽 마찰 힘은 계산하지 않는다"))
     end
     simulation = FreeSurfaceSimulation(grid, boundaries, liquid; fluids=fluids, gravity=gravity, shape=shape, cfl=Float64(cfl),
-                                       floating=floating, surface_tension=surface_tension,
+                                       floating=floating, surface_tension=surface_tension, tank_motion=tank_motion,
+                                       contact_angle_deg=Float64(get(surface_table, "contact_angle_deg", 90.0)),
                                        initial_velocity=initial_liquid_velocity(surface_table, base_directory, grid.h))
     if liquid_volume(simulation) <= 0 && !has_inflow
         throw(ArgumentError("the initial liquid region holds no liquid inside the domain"))
     end
-    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)) || !isempty(relaxation_zones(boundaries)), floating !== nothing)
+    recorder = recorder_from_table(get(params, "report", Dict{String, Any}()), shape, !isempty(open_sides(boundaries)) || !isempty(relaxation_zones(boundaries)), floating !== nothing, tank_motion !== nothing)
     output = get(params, "output", Dict{String, Any}())
     output_times, on_output = snapshot_plan(output, base_directory, Float64(end_time), monitor)
     try
@@ -136,7 +145,7 @@ function check_free_surface_tables(params::AbstractDict)
         throw(ArgumentError("flow3d needs a [domain] table with lower and upper corners"))
     end
     if haskey(params, "motion")
-        throw(ArgumentError("free surface flow does not support a body with prescribed motion; use [floating] for a body moved by the water"))
+        throw(ArgumentError("free surface flow does not support a body with prescribed motion; use [floating] for a body moved by the water, or [tank_motion] for a shaken tank"))
     end
     grid_type = get(get(params, "grid", Dict{String, Any}()), "type", "uniform")
     if grid_type != "uniform"
@@ -164,7 +173,8 @@ function floating_from_table(params::AbstractDict, base_directory, log)
     end
     inertia = haskey(table, "inertia") ? permutedims(reduce(hcat, [Float64.(row) for row in table["inertia"]])) : nothing
     body = FloatingBody(shape; density=get(table, "density", nothing), mass=get(table, "mass", nothing),
-                        center_of_mass=get(table, "center_of_mass", nothing), inertia=inertia, free=Tuple(free))
+                        center_of_mass=get(table, "center_of_mass", nothing), inertia=inertia, free=Tuple(free),
+                        pivot=get(table, "pivot", nothing))
     rounded(values) = [round(value; sigdigits=5) for value in values]
     measured = "도형 부피 $(round(body.volume; sigdigits=5)) m³에서 쟀다"
     if !haskey(table, "mass")
@@ -178,6 +188,77 @@ function floating_from_table(params::AbstractDict, base_directory, log)
                                             "질량이 고르게 퍼진 몸: 무게 중심 둘레 x, y, z축 값 (kg m²)"))
     end
     return body
+end
+
+const TANK_SIGNALS = ["angle_deg", "displacement_x", "displacement_y", "displacement_z"]
+
+# `[tank_motion]` 표에서 수조의 운동을 만든다. 표가 없으면 `nothing`이다.
+function tank_motion_from_table(params::AbstractDict, base_directory)
+    if !haskey(params, "tank_motion")
+        return nothing
+    end
+    table = params["tank_motion"]
+    given = [name for name in TANK_SIGNALS if haskey(table, name)]
+    if haskey(table, "motion_csv") == !isempty(given)
+        throw(ArgumentError("[tank_motion] needs either motion_csv or at least one of $(join(TANK_SIGNALS, ", "))"))
+    end
+    signals = haskey(table, "motion_csv") ? read_tank_motion(joinpath(base_directory, table["motion_csv"])) :
+              Dict{String, Any}(name => tank_signal(table[name], "tank_motion.$(name)") for name in given)
+    angle = get(signals, "angle_deg", ConstantSignal())
+    if haskey(signals, "angle_deg") && !haskey(table, "axis")
+        throw(ArgumentError("[tank_motion] with angle_deg needs axis = \"x\", \"y\" or \"z\""))
+    end
+    axis = findfirst(==(get(table, "axis", "x")), AXIS_NAMES)
+    if axis === nothing
+        throw(ArgumentError("tank_motion.axis must be \"x\", \"y\" or \"z\", got $(repr(table["axis"]))"))
+    end
+    return TankMotion(axis=axis, center=Tuple(Float64.(get(table, "center", [0.0, 0.0, 0.0]))), angle=signal_in_radians(angle),
+                      displacement=Tuple(get(signals, name, ConstantSignal()) for name in TANK_SIGNALS[2:4]))
+end
+
+function tank_signal(entry, label::AbstractString)
+    signal = signal_from_table(entry, label; values_key="values")
+    if signal isa SineSignal
+        return signal
+    end
+    if signal.repeat
+        throw(ArgumentError("$(label): a tank motion table cannot repeat"))
+    end
+    return SmoothCurve(signal.times, signal.factors)
+end
+
+signal_in_radians(signal::ConstantSignal) = signal
+signal_in_radians(signal::SineSignal) = SineSignal(signal.frequency_hz, deg2rad(signal.amplitude); mean=deg2rad(signal.mean))
+signal_in_radians(curve::SmoothCurve) = SmoothCurve(curve.times, deg2rad.(curve.values))
+
+# 운동 표 파일을 읽는다: 신호 이름 → 스플라인.
+function read_tank_motion(path::AbstractString)
+    lines = [split(line, ",") for line in eachline(path) if !isempty(strip(line))]
+    header = strip.(lines[1])
+    known = Dict("angle_deg" => "angle_deg", "displacement_x_m" => "displacement_x",
+                 "displacement_y_m" => "displacement_y", "displacement_z_m" => "displacement_z")
+    unknown = [name for name in header[2:end] if !haskey(known, name)]
+    if header[1] != "time_s" || length(header) < 2 || !isempty(unknown)
+        throw(ArgumentError("$(path): the first line must be time_s and some of $(join(sort(collect(keys(known))), ", ")); got $(join(header, ","))"))
+    end
+    if any(line -> length(line) != length(header), lines)
+        throw(ArgumentError("$(path): every line needs $(length(header)) values"))
+    end
+    columns = [[parse(Float64, line[index]) for line in lines[2:end]] for index in eachindex(header)]
+    return Dict{String, Any}(known[header[index]] => SmoothCurve(columns[1], columns[index]) for index in 2:length(header))
+end
+
+# 표가 계산 시간을 모두 덮는지 본다.
+function check_motion_length(motion, end_time::Float64)
+    if motion === nothing
+        return nothing
+    end
+    for curve in (motion.angle, motion.displacement...)
+        if curve isa SmoothCurve && (curve.times[1] > 0 || curve.times[end] < end_time)
+            throw(ArgumentError("the tank motion table covers $(curve.times[1]) to $(curve.times[end]) s, but the run needs 0 to $(end_time) s"))
+        end
+    end
+    return nothing
 end
 
 function free_surface_fluids(params::AbstractDict, surface_table::AbstractDict, log)
@@ -480,7 +561,7 @@ function named_points(entries)
     return points
 end
 
-function recorder_from_table(table::AbstractDict, shape, with_flow::Bool, with_floating::Bool)
+function recorder_from_table(table::AbstractDict, shape, with_flow::Bool, with_floating::Bool, with_center::Bool)
     front_axis = 0
     if haskey(table, "front_axis")
         position = findfirst(==(table["front_axis"]), AXIS_NAMES)
@@ -491,7 +572,7 @@ function recorder_from_table(table::AbstractDict, shape, with_flow::Bool, with_f
     end
     return FreeSurfaceRecorder(front_axis=front_axis, gauges=named_points(get(table, "gauges", Any[])),
                                probes=named_points(get(table, "probes", Any[])), with_body=shape !== nothing, with_flow=with_flow,
-                               with_floating=with_floating)
+                               with_floating=with_floating, with_center=with_center)
 end
 
 # 장면을 저장할 시각과 저장 함수.

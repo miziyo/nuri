@@ -1,0 +1,794 @@
+# 다른 CAD의 튜토리얼을 그 툴에서 만들어 잰 값 (mm, mm³). 만드는 법: benchmarks/cad_tutorials/README.md
+
+[[part]]
+file = "build123d_intro/ex01_box.toml"
+volume = 48000
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex02_plate_with_hole.toml"
+volume = 44198.6728892
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex03_disc_with_window.toml"
+volume = 202194.671058
+lower = [-60, -60, 0]
+upper = [60, 60, 20]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex04_lines_and_arc.toml"
+volume = 69504.671649
+lower = [0, 0, 0]
+upper = [80, 95.3112887, 10]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex05_moved_cutouts.toml"
+volume = 375677.78861
+lower = [-90, -90, 0]
+upper = [90, 90, 15]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex06_four_holes.toml"
+volume = 188495.559215
+lower = [-80, -80, 0]
+upper = [80, 80, 10]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex07_polygons.toml"
+volume = 21401.9237886
+lower = [-30, -40, 0]
+upper = [30, 40, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex08_i_beam.toml"
+volume = 5800
+lower = [0, -10, -10]
+upper = [100, 10, 10]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex09_chamfer_and_fillet.toml"
+volume = 45706.9022894
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex10_rounded_hole.toml"
+volume = 40848.1040586
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex11_pentagon_grid.toml"
+volume = 36177.3650573
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex12_spline_edge.toml"
+volume = 14628.0600032
+lower = [-1e-07, -1e-07, -1e-07]
+upper = [60.0000001, 35.0828991, 10.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex13_screw_holes.toml"
+volume = 70872.2596947
+lower = [-50, -50, -5]
+upper = [50, 50, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex14_sweep.toml"
+volume = 91398.2236862
+lower = [-160, -50, -10]
+upper = [10, 50, 10]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex15_mirrored_outline.toml"
+volume = 80000
+lower = [-80, 0, 0]
+upper = [80, 40, 20]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex16_mirrored_parts.toml"
+volume = 1297854.87281
+lower = [-160, -80, -150]
+upper = [160, 0, 150]
+solids = 5
+
+[[part]]
+file = "build123d_intro/ex17_mirror_on_face.toml"
+volume = 85595.0864666
+lower = [-45, -74.6969485, 0]
+upper = [30, 28.5316955, 20]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex18_window_in_face.toml"
+volume = 44706.9022894
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex19_vertex_holes.toml"
+volume = 41538.5682656
+lower = [-36.0387547, -38.9971165, 0]
+upper = [35.6611626, 38.9971165, 10]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex20_offset_plane.toml"
+volume = 123398.223686
+lower = [-120, -30, -20]
+upper = [40, 30, 20]
+solids = 2
+
+[[part]]
+file = "build123d_intro/ex21_crossed_rods.toml"
+volume = 9091.44462743
+lower = [-60, -5, 0]
+upper = [5, 5, 60]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex22_tilted_holes.toml"
+volume = 46778.1373636
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex23_vase.toml"
+volume = 88619.09277
+lower = [-25, -25, 0]
+upper = [25, 25, 60]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex24_loft.toml"
+volume = 89024.3558509
+lower = [-40.0000001, -40.0000001, -5]
+upper = [40.0000001, 40.0000001, 40.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex25_offset_outlines.toml"
+volume = 24387.5927328
+lower = [-50.4508497, -59.3085309, 0]
+upper = [62.3606798, 59.3085309, 31]
+solids = 3
+
+[[part]]
+file = "build123d_intro/ex26_tray.toml"
+volume = 13952
+lower = [-40, -30, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex27_half_plate.toml"
+volume = 20465.7082647
+lower = [-40, 0, -5]
+upper = [40, 30, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex28_holes_in_ball.toml"
+volume = 251187.928461
+lower = [-40.0000001, -40, -40]
+upper = [40.0000001, 40, 40]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex29_bottle.toml"
+volume = 15796.6163148
+lower = [0, -18.0000001, -0.9]
+upper = [60, 18, 96]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex30_bezier_edge.toml"
+volume = 64463.3711509
+lower = [-60.0000001, -40.0000001, -1e-07]
+upper = [100, 100, 10.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex31_nested_patterns.toml"
+volume = 4991.97003288
+lower = [-52.5, -49.2163337, 0]
+upper = [52.5, 49.2163337, 3]
+solids = 31
+
+[[part]]
+file = "build123d_intro/ex32_rising_squares.toml"
+volume = 14839.2304845
+lower = [-50, -43.3012702, 0]
+upper = [50, 43.3012702, 19]
+solids = 7
+
+[[part]]
+file = "build123d_intro/ex33_growing_squares.toml"
+volume = 10840
+lower = [-51, -47.6313972, 0]
+upper = [45, 42.4352448, 11]
+solids = 6
+
+[[part]]
+file = "build123d_intro/ex34_raised_text.toml"
+volume = 47754.5825458
+lower = [-40.0000001, -30.0000001, -5]
+upper = [40.0000001, 30.0000001, 9.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex35_slots.toml"
+volume = 49219.027549
+lower = [-40, -40, -5]
+upper = [40, 40, 5]
+solids = 1
+
+[[part]]
+file = "build123d_intro/ex36_until_next.toml"
+volume = 30298.9349376
+lower = [-6.0000001, -56.0000001, -1e-07]
+upper = [6.0000001, 56.0000001, 56.0000001]
+solids = 1
+
+[[part]]
+file = "cadquery/plate.toml"
+volume = 2
+lower = [-1, -1, -0.25]
+upper = [1, 1, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/window_disc.toml"
+volume = 6.09568530718
+lower = [-2, -2, 0]
+upper = [2, 2, 0.5]
+solids = 1
+
+[[part]]
+file = "cadquery/lines_and_arc.toml"
+volume = 0.674724694532
+lower = [0, 0, 0]
+upper = [2, 1.5, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/moved_center.toml"
+volume = 6.95699608536
+lower = [-3, -3, 0]
+upper = [3, 3, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/point_list.toml"
+volume = 1.47262155637
+lower = [-2, -2, 0]
+upper = [2, 2, 0.125]
+solids = 1
+
+[[part]]
+file = "cadquery/polygons.toml"
+volume = 2.67524047358
+lower = [-1.5, -2, -0.125]
+upper = [1.5, 2, 0.125]
+solids = 1
+
+[[part]]
+file = "cadquery/spline.toml"
+volume = 1.8925296279
+lower = [-1.00000003e-07, -1e-07, -1e-07]
+upper = [3.0000001, 1.76168206, 0.5000001]
+solids = 1
+
+[[part]]
+file = "cadquery/symmetric.toml"
+volume = 0.15625
+lower = [-1, 0, 0]
+upper = [1, 0.5, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/mirrored_rails.toml"
+volume = 66174.6125676
+lower = [-74, -50, -67.5]
+upper = [74, 50, 67.5]
+solids = 5
+
+[[part]]
+file = "cadquery/mirror_on_face.toml"
+volume = 1.5
+lower = [0, 0, 0]
+upper = [2, 1, 1]
+solids = 1
+
+[[part]]
+file = "cadquery/hole_in_face.toml"
+volume = 2.90182522958
+lower = [-1, -1.5, -0.25]
+upper = [1, 1.5, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/corner_cut.toml"
+volume = 2.6073009183
+lower = [-1.5, -1, -0.25]
+upper = [1.5, 1, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/offset_plane.toml"
+volume = 4.57079632679
+lower = [-2.75, -1, -1]
+upper = [1.5, 1, 1]
+solids = 2
+
+[[part]]
+file = "cadquery/copied_plane.toml"
+volume = 60.165186407
+lower = [-5, -1, -1]
+upper = [5, 1, 10]
+solids = 1
+
+[[part]]
+file = "cadquery/rotated_plane.toml"
+volume = 3.92097787733
+lower = [-2, -2, -0.125]
+upper = [2, 2, 0.125]
+solids = 1
+
+[[part]]
+file = "cadquery/construction_corners.toml"
+volume = 1.97545630739
+lower = [-1, -1, -0.25]
+upper = [1, 1, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/shell_inside.toml"
+volume = 2.168
+lower = [-1, -1, -1]
+upper = [1, 1, 1]
+solids = 1
+
+[[part]]
+file = "cadquery/shell_outside.toml"
+volume = 2.59268435676
+lower = [-1.1, -1.1, -1.1]
+upper = [1.1, 1.1, 1.1]
+solids = 1
+
+[[part]]
+file = "cadquery/shell_open_top.toml"
+volume = 2.12775810459
+lower = [-1.1, -1.1, -1.1]
+upper = [1.1, 1.1, 1]
+solids = 1
+
+[[part]]
+file = "cadquery/shell_open_three.toml"
+volume = 1.23141592654
+lower = [-1, -1.1, -1.1]
+upper = [1, 1.1, 1]
+solids = 1
+
+[[part]]
+file = "cadquery/loft.toml"
+volume = 13.1035506894
+lower = [-2, -2, -0.125]
+upper = [2, 2, 3.1250001]
+solids = 1
+
+[[part]]
+file = "cadquery/until_next.toml"
+volume = 2187.91047147
+lower = [-22.0000001, -2.00000011, -1e-07]
+upper = [22.0000001, 2.00000011, 22.0000001]
+solids = 1
+
+[[part]]
+file = "cadquery/until_last.toml"
+volume = 6225.78430144
+lower = [-20.485367, -11.0860582, -1.00000004e-07]
+upper = [20.8512049, 10.7444438, 20.0000001]
+solids = 4
+
+[[part]]
+file = "cadquery/until_face.toml"
+volume = 1552.89507303
+lower = [-6, -6, -17]
+upper = [9.9468197, 6, 20]
+solids = 2
+
+[[part]]
+file = "cadquery/counterbore.toml"
+volume = 3.95704853794
+lower = [-2, -1, -0.25]
+upper = [2, 1, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/fillet.toml"
+volume = 4.49329369261
+lower = [-1.5, -1.5, -0.25]
+upper = [1.5, 1.5, 0.25]
+solids = 1
+
+[[part]]
+file = "cadquery/tagged_plane.toml"
+volume = 1015.70796327
+lower = [-5, -5, -5]
+upper = [5, 5, 8]
+solids = 1
+
+[[part]]
+file = "cadquery/tagged_prism.toml"
+volume = 4072.53098129
+lower = [-10, -10, -8]
+upper = [10, 10, 12]
+solids = 1
+
+[[part]]
+file = "cadquery/pillow_block.toml"
+volume = 7927.99326612
+lower = [-15, -20, -5]
+upper = [15, 20, 5]
+solids = 1
+
+[[part]]
+file = "cadquery/split.toml"
+volume = 0.401825222041
+lower = [-0.5, 0, -0.5000002]
+upper = [0.5, 0.5, 0.5]
+solids = 1
+
+[[part]]
+file = "cadquery/bottle.toml"
+volume = 627.970469392
+lower = [-10.3, -6.3000001, -0.3000001]
+upper = [10.3, 6.3000001, 32]
+solids = 1
+
+[[part]]
+file = "cadquery/enclosure.toml"
+volume = 175640.087984
+lower = [-50, -75, 0]
+upper = [153, 75, 47]
+solids = 2
+
+[[part]]
+file = "cadquery/lego_plate.toml"
+volume = 1961.0281307
+lower = [-23.9, -7.9, -1.6]
+upper = [23.9, 7.9, 3.4]
+solids = 1
+
+[[part]]
+file = "cadquery/braille.toml"
+volume = 2152.20945169
+lower = [0, 0, 0]
+upper = [127.5, 10, 2.345]
+solids = 1
+
+[[part]]
+file = "cadquery/connector_panel.toml"
+volume = 366116.743452
+lower = [-200, -250, -1]
+upper = [200, 250, 1]
+solids = 1
+
+[[part]]
+file = "cadquery/cycloidal_gear.toml"
+volume = 1602.21291445
+lower = [-7.99999739, -8.00000015, -1.00000003e-07]
+upper = [8.00000015, 7.99999747, 15.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_steps/plate_with_rim.toml"
+volume = 18443.9627918
+lower = [-40, -25, 0]
+upper = [40, 25, 10]
+solids = 1
+
+[[part]]
+file = "build123d_steps/hook.toml"
+volume = 7980.32048735
+lower = [0, -24, 0]
+upper = [48, 50, 5]
+solids = 1
+
+[[part]]
+file = "build123d_steps/wire_hook.toml"
+volume = 3263.05817407
+lower = [-3.0000001, -70.0000001, -3.0000001]
+upper = [37.0000001, 0, 3.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_steps/fan_panel.toml"
+volume = 46717.5306134
+lower = [-85, -3, -50]
+upper = [85, 0, 50]
+solids = 1
+
+[[part]]
+file = "build123d_steps/pedestal.toml"
+volume = 45103.4948669
+lower = [-40, -25, 0]
+upper = [40, 25, 32]
+solids = 1
+
+[[part]]
+file = "build123d_steps/dust_adapter.toml"
+volume = 38948.7307569
+lower = [-76.0000001, -30.0000001, -6.0000001]
+upper = [76.0000001, 30.0000001, 80]
+solids = 1
+
+[[part]]
+file = "build123d_steps/dust_adapter_half.toml"
+volume = 19474.3701744
+lower = [-76.0000001, -1.00001761e-07, -6.0000001]
+upper = [76.0000001, 30.0000001, 80.0000001]
+solids = 1
+
+[[part]]
+file = "build123d_steps/knob.toml"
+volume = 11649.1908517
+lower = [-18, -18, 0]
+upper = [18, 18, 20]
+solids = 1
+
+[[part]]
+file = "build123d_steps/u_bracket.toml"
+volume = 6412.65259665
+lower = [-25, 0, -12.5]
+upper = [25, 25, 12.5]
+solids = 1
+
+[[part]]
+file = "build123d_steps/lego_brick.toml"
+volume = 3212.18733778
+lower = [-24, -8, 0]
+upper = [24, 8, 11.4]
+solids = 1
+
+[[part]]
+file = "build123d_steps/key_cap.toml"
+volume = 735.854956112
+lower = [-9.0000001, -9.0000001, -1e-07]
+upper = [9.0000001, 9.0000001, 8.44150031]
+solids = 1
+
+[[part]]
+file = "build123d_steps/spiral_ramp.toml"
+volume = 119568.989369
+lower = [-106, -0.0953844027, -1e-07]
+upper = [106.000043, 106.000043, 46.9977243]
+solids = 1
+
+[[part]]
+file = "freecad/simple_part.toml"
+volume = 121847.152049
+lower = [0, 0, 0]
+upper = [100, 30, 50]
+solids = 1
+
+[[part]]
+file = "freecad/simple_part_countersunk.toml"
+volume = 121775.942616
+lower = [0, 0, 0]
+upper = [100, 30, 50]
+solids = 1
+
+[[part]]
+file = "freecad/basic_modeling.toml"
+volume = 675000
+lower = [0, 0, 0]
+upper = [50, 50, 750]
+solids = 1
+
+[[part]]
+file = "freecad/toothbrush_stand_open.toml"
+volume = 24864.953419
+lower = [0, 0, 0]
+upper = [80, 80, 29]
+solids = 1
+
+[[part]]
+file = "freecad/whiffle_sharp.toml"
+volume = 91638.7665794
+lower = [-45, -45, -45]
+upper = [45, 45, 45]
+solids = 1
+
+[[part]]
+file = "freecad/whiffle_ball.toml"
+volume = 90452.9557582
+lower = [-45, -45, -45]
+upper = [45, 45, 45]
+solids = 1
+
+[[part]]
+file = "solidworks/cd_case.toml"
+volume = 176080
+lower = [0, 0, 0]
+upper = [142, 124, 10]
+solids = 1
+
+[[part]]
+file = "solidworks/cd_storage_box.toml"
+volume = 1881760
+lower = [0, 0, 0]
+upper = [290, 164, 172]
+solids = 1
+
+[[part]]
+file = "solidworks/tutor1.toml"
+volume = 100230.248
+lower = [0, 0, 0]
+upper = [120, 120, 75]
+solids = 1
+
+[[part]]
+file = "solidworks/tutor2.toml"
+volume = 193886.016
+lower = [0, 0, 0]
+upper = [120, 120, 90]
+solids = 1
+
+[[placed]]
+file = "door/assembly.toml"
+part = "left"
+skin_center = [0, 0, 200]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "right"
+skin_center = [220, 0, 200]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "top"
+skin_center = [110, 0, 410]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "bottom"
+skin_center = [110, 0, -10]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "con_tl"
+skin_center = [0.684757915, 0, 409.315242]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "con_tr"
+skin_center = [219.315242, 0, 409.315242]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "con_bl"
+skin_center = [0.684757915, 0, -9.31524209]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "con_br"
+skin_center = [219.315242, 0, -9.31524209]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "panel"
+skin_center = [109.888786, 0, 200]
+
+[[placed]]
+file = "door/assembly.toml"
+part = "handle"
+skin_center = [39.2333333, -15.9318455, 200]
+
+[[placed]]
+file = "hinged_box/assembly.toml"
+part = "box"
+skin_center = [-0.143064538, 0, 33.7028632]
+
+[[placed]]
+file = "hinged_box/assembly.toml"
+part = "box_leaf"
+skin_center = [-151.698474, 0, 92.9005932]
+
+[[placed]]
+file = "hinged_box/assembly.toml"
+part = "lid_leaf"
+skin_center = [-132.760656, 0, 111.682036]
+
+[[placed]]
+file = "hinged_box/assembly.toml"
+part = "lid"
+skin_center = [-0.256149841, 0, 105]
+
+[[placed]]
+file = "hinged_box/assembly.toml"
+part = "pin"
+skin_center = [-154.5, -4.68891403, 114.5]
+
+[[placed]]
+file = "hinged_box/assembly_open.toml"
+part = "box"
+skin_center = [-0.143064538, 0, 33.7028632]
+
+[[placed]]
+file = "hinged_box/assembly_open.toml"
+part = "box_leaf"
+skin_center = [-151.698474, 0, 92.9005932]
+
+[[placed]]
+file = "hinged_box/assembly_open.toml"
+part = "lid_leaf"
+skin_center = [-159.287274, 0, 135.892101]
+
+[[placed]]
+file = "hinged_box/assembly_open.toml"
+part = "lid"
+skin_center = [-198.327424, 0, 262.690999]
+
+[[placed]]
+file = "hinged_box/assembly_open.toml"
+part = "pin"
+skin_center = [-154.5, -4.68891403, 114.5]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/box"
+skin_center = [-0.143064538, 0, 33.7028632]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/box_leaf"
+skin_center = [-151.698474, 0, 92.9005932]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "top/lid_leaf"
+skin_center = [-159.287274, 0, 135.892101]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "top/lid"
+skin_center = [-198.327424, 0, 262.690999]
+
+[[placed]]
+file = "hinged_box/assembly_nested.toml"
+part = "base/pin"
+skin_center = [-154.5, -4.68891403, 114.5]
+
+[[placed]]
+file = "solidworks/tutor.toml"
+part = "tutor1"
+skin_center = [60, 60, 36.7461658]
+
+[[placed]]
+file = "solidworks/tutor.toml"
+part = "tutor2"
+skin_center = [60, 60, -34.5464152]

@@ -1,0 +1,21 @@
+# 튜토리얼: CadQuery Examples, Mirroring Symmetric Geometry. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/symmetric.toml
+
+[model]
+name = "symmetric"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "0.25 mm"
+lines = [
+  { id = "bottom", to = ["1 mm", 0] },
+  { id = "right", to = ["1 mm", "0.5 mm"] },
+  { id = "right_top", to = ["0.75 mm", "0.5 mm"] },
+  { id = "right_inside", to = ["0.75 mm", "0.25 mm"] },
+  { id = "middle", to = ["-0.75 mm", "0.25 mm"] },
+  { id = "left_inside", to = ["-0.75 mm", "0.5 mm"] },
+  { id = "left_top", to = ["-1 mm", "0.5 mm"] },
+  { id = "left", to = ["-1 mm", 0] },
+]

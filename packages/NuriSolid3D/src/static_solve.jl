@@ -18,6 +18,7 @@ end
 `load_steps`와 `newton_iterations`는 큰 변형 풀이의 하중 증분 수와 전체 뉴턴 반복 수 (선형이면 1, 1).
 
 볼트면 조인 자리마다 `tightenings`가 있고, `u`는 조인 길이가 들지 않은 탄성 변위다. 응력은 `u`로 재고, 눈에 보이는 변위는 `u`에 `tightening_motion`을 더한 것이다.
+소성 해석이면 `history`에 단계마다의 변위가 있다 (`PlasticHistory`). 탄성이면 `nothing`이다.
 """
 struct SolidSolution
     problem::SolidProblem
@@ -26,9 +27,11 @@ struct SolidSolution
     load_steps::Int
     newton_iterations::Int
     tightenings::Vector{BoltTightening}
+    history::Any
 end
 
-SolidSolution(problem, u, nonlinear, load_steps, newton_iterations) = SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, BoltTightening[])
+SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, tightenings=BoltTightening[]) =
+    SolidSolution(problem, u, nonlinear, load_steps, newton_iterations, tightenings, nothing)
 
 # 볼트를 조이면서 점 x의 재료가 통째로 옮겨진 만큼.
 function tightening_motion(tightenings::Vector{BoltTightening}, x)
@@ -61,7 +64,7 @@ end
 """
 function solve_linear(problem::SolidProblem; solver::AbstractLinearSolver=MultifrontalLDLT())
     factorization, _ = assemble_and_factorize(solver, problem, zeros(dof_count(problem)), false)
-    u = solve_factored(factorization, problem.external_force .+ problem.penalty_force)
+    u = solve_factored(factorization, linear_load(problem))
     return SolidSolution(problem, u, false, 1, 1), factorization
 end
 
@@ -88,11 +91,12 @@ function solve_large_deformation(problem::SolidProblem; solver::AbstractLinearSo
     while load_factor < 1.0 - 1e-12
         target_factor = min(1.0, load_factor + step_size)
         trial = copy(u)
-        reference_norm = target_factor * norm(free_residual(problem, problem.external_force)) + norm(free_residual(problem, problem.penalty_force))
+        reference_norm = target_factor * (norm(free_residual(problem, problem.external_force)) + norm(free_residual(problem, problem.thermal_force))) +
+                         norm(free_residual(problem, problem.penalty_force))
         converged = false
         iterations = 0
         while iterations < max_iterations
-            reduced, internal_force = assemble_reduced(problem, trial, true, free_map)
+            reduced, internal_force = assemble_reduced(problem, trial, true, free_map; load_factor=target_factor)
             residual = internal_force .- target_factor .* problem.external_force
             residual_norm = norm(free_residual(problem, residual))
             if !isfinite(residual_norm)
@@ -223,12 +227,13 @@ function displacement_at(solution::SolidSolution, point)
 end
 
 """
-    cauchy_stress(material, H, nonlinear) -> Matrix
+    cauchy_stress(material, H, nonlinear, thermal_pressure_pa=0) -> Matrix
 
 변위 기울기 H에서 응력. 선형이면 σ = λ tr(ε) I + 2με, 큰 변형이면 σ = F S Fᵀ / det F (F = I + H).
+온도가 변했으면 S에서 열 압력 p_T I를 뺀다.
 """
-function cauchy_stress(material::LinearElastic, displacement_grad::AbstractMatrix, nonlinear::Bool)
-    stress = second_piola_stress(material, strain_measure(displacement_grad, nonlinear))
+function cauchy_stress(material::LinearElastic, displacement_grad::AbstractMatrix, nonlinear::Bool, thermal_pressure_pa::Real=0.0)
+    stress = second_piola_stress(material, strain_measure(displacement_grad, nonlinear), thermal_pressure_pa)
     if !nonlinear
         return stress
     end
@@ -268,9 +273,9 @@ const SURFACE_SEARCH_FRACTION = 0.5
 """
 function element_stress_peaks(solution::SolidSolution, exclusion::Union{Nothing, StressExclusion}=nothing)
     problem = solution.problem
-    displacements = [element_displacement_matrix(solution.u, dofs) for dofs in problem.element_dofs]
-    stress_at(position, gradients) = von_mises_stress(cauchy_stress(problem.material,
-        displacement_gradient(displacements[position], gradients), solution.nonlinear))
+    read_stress = stress_reader(solution)
+    stress_at(position, gradients, reference) =
+        von_mises_stress(read_stress(position, gradients, reference_to_physical(problem.mesh, problem.mesh.active_elements[position], reference))[1])
     return element_stress_peaks(problem, stress_at, exclusion)
 end
 
@@ -318,7 +323,7 @@ function nearest_source(mesh::SolidMesh, candidates, point::Point3)
     end
 end
 
-# `stress_at(요소 위치, 모양 함수 기울기)`가 돌려주는 응력 크기의 요소별 최대값.
+# `stress_at(요소 위치, 모양 함수 기울기, 기준 좌표)`가 돌려주는 응력 크기의 요소별 최대값.
 function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union{Nothing, StressExclusion})
     mesh = problem.mesh
     corners = [(x, y, z) for z in (-1.0, 0.0, 1.0) for y in (-1.0, 0.0, 1.0) for x in (-1.0, 0.0, 1.0)]
@@ -330,11 +335,11 @@ function element_stress_peaks(problem::SolidProblem, stress_at, exclusion::Union
             element = mesh.active_elements[position]
             reference = physical_to_reference(mesh, element, point)
         end
-        return stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2])
+        return stress_at(position, q2_shape(reference[1], reference[2], reference[3], element_size(mesh, element))[2], reference)
     end
     rule_stress(position, point) = haskey(sources, position) ?
         reference_stress(position, mesh.active_elements[position], problem.rules[position].reference_points[point]) :
-        stress_at(position, problem.rules[position].shape_gradients[point])
+        stress_at(position, problem.rules[position].shape_gradients[point], problem.rules[position].reference_points[point])
     corner_peak(position, element) = is_touching(mesh, element) ? 0.0 : maximum(reference -> reference_stress(position, element, reference), corners)
 
     peaks = Vector{Tuple{Float64, Point3}}(undef, length(mesh.active_elements))
@@ -448,7 +453,8 @@ function surface_reference_points(mesh::SolidMesh, element::Integer)
             is_crossing = (lower_distance < 0) != (upper_distance < 0) && max(abs(lower_distance), abs(upper_distance)) > tolerance_m
             if is_crossing
                 root = surface_crossing(t -> distance(along(t)), steps[index - 1], steps[index], lower_distance, upper_distance, tolerance_m)
-                if abs(root) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
+                # 선이 요소의 면 위를 지나면 자리도 그 면 위에 있다. 이때도 이 요소에 제 재료가 있어야 한다.
+                if maximum(abs, along(root)) < 1 - 1e-6 || has_own_material(mesh, element, along(root), distance, tolerance_m)
                     push!(points, along(root))
                 end
             end

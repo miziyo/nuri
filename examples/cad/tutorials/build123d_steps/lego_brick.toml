@@ -1,0 +1,115 @@
+# 튜토리얼: build123d 0.15 Tutorials, lego_block. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/lego_brick.toml
+
+[model]
+name = "lego_brick"
+
+[parameters]
+long = 6
+wide = 2
+unit = "8 mm"
+height = "9.6 mm"
+wall = "1.2 mm"
+stud = "4.8 mm"
+ridge = "0.6 mm"
+ridge_depth = "0.3 mm"
+x = "long * unit / 2"
+y = "wide * unit / 2"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "height"
+rectangle = { corner = ["-x", "-y"], size = ["2 * x", "2 * y"] }
+
+[[feature]]
+id = "room"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "height - wall"
+rectangle = { corner = ["wall - x", "wall - y"], size = ["2 * x - 2 * wall", "2 * y - 2 * wall"] }
+
+[[feature]]
+id = "end_ridge"
+type = "extrude"
+plane = "xy"
+distance = "height - wall"
+rectangle = { corner = ["x - wall - ridge_depth", "-y + unit / 2 - ridge / 2"], size = ["ridge_depth", "ridge"] }
+
+[[feature]]
+id = "end_ridges"
+type = "pattern"
+features = ["end_ridge"]
+count = "wide"
+move = [0, "unit", 0]
+
+[[feature]]
+id = "far_ridges"
+type = "mirror"
+features = ["end_ridge", "end_ridges"]
+plane = "yz"
+
+[[feature]]
+id = "side_ridge"
+type = "extrude"
+plane = "xy"
+distance = "height - wall"
+rectangle = { corner = ["-x + unit / 2 - ridge / 2", "y - wall - ridge_depth"], size = ["ridge", "ridge_depth"] }
+
+[[feature]]
+id = "side_ridges"
+type = "pattern"
+features = ["side_ridge"]
+count = "long"
+move = ["unit", 0, 0]
+
+[[feature]]
+id = "near_ridges"
+type = "mirror"
+features = ["side_ridge", "side_ridges"]
+plane = "xz"
+
+[[feature]]
+id = "tube"
+type = "extrude"
+plane = "xy"
+distance = "height - wall"
+circle = { center = ["unit - x", "unit - y"], diameter = "6.5 mm" }
+
+[[feature]]
+id = "tube_bore"
+type = "extrude"
+operation = "cut"
+plane = "xy"
+distance = "height - wall"
+circle = { center = ["unit - x", "unit - y"], diameter = "stud" }
+
+[[feature]]
+id = "tubes"
+type = "pattern"
+features = ["tube", "tube_bore"]
+count = "long - 1"
+move = ["unit", 0, 0]
+
+[[feature]]
+id = "stud"
+type = "extrude"
+face = "body.end"
+distance = "1.8 mm"
+circle = { center = ["unit / 2 - x", "unit / 2 - y"], diameter = "stud" }
+
+[[feature]]
+id = "stud_row"
+type = "pattern"
+features = ["stud"]
+count = "long"
+move = ["unit", 0, 0]
+
+[[feature]]
+id = "studs"
+type = "pattern"
+features = ["stud", "stud_row"]
+count = "wide"
+move = [0, "unit", 0]

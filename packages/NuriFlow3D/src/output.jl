@@ -4,7 +4,7 @@
     write_flow_vtk(path, simulation) -> path
 
 칸 중심 값을 VTK STRUCTURED_POINTS (ASCII)로 쓴다: 속도 (면 값의 평균), 압력 p/ρ (m²/s²), 유체 비율 μ₀ (평균).
-자유 수면 해석이면 압력은 Pa이고 액체 부피 비율 f도 쓴다.
+온도를 풀었으면 온도 (K)도 쓴다. 자유 수면 해석이면 압력은 Pa이고 액체 부피 비율 f도 쓴다.
 """
 function write_flow_vtk(path::AbstractString, simulation)
     grid = simulation.grid
@@ -44,6 +44,19 @@ end
 
 # 해석 종류마다 더 쓰는 칸 값. 기본은 없다.
 write_extra_scalars(io, simulation) = nothing
+
+# 상자 유동: 온도를 풀었으면 온도 (K).
+function write_extra_scalars(io, simulation::FlowSimulation)
+    if simulation.heat === nothing
+        return nothing
+    end
+    println(io, "SCALARS temperature double 1")
+    println(io, "LOOKUP_TABLE default")
+    for cell in interior_cells(simulation.grid)
+        println(io, simulation.heat.temperature[cell])
+    end
+    return nothing
+end
 
 # 자유 수면: 액체 부피 비율 f (수면은 f = 0.5 등위면).
 function write_extra_scalars(io, simulation::FreeSurfaceSimulation)

@@ -19,6 +19,8 @@ export apply_velocity_bc!, boundary_net_outflow
 export BodyCoefficients, empty_body, measure_body, apply_bdim!, smoothing_kernel_zero, smoothing_kernel_first
 export ConvectionScheme, QuickScheme, CentralScheme, momentum_rhs!
 export MultigridPoisson, solve_poisson!, apply_operator!
+export BoxHeat, SideHeat, HeatPatch, side_heat_flow, buoyant_speed
+export ViscosityModel, CrossViscosity, CarreauViscosity, PowerLawViscosity, HerschelBulkleyViscosity, PorousZone, porous_force
 export FlowSimulation, stable_time_step, step!, max_divergence, run_until_steady!
 export velocity_at, pressure_at, control_volume_force, surface_force, surface_moment, surface_pressure, write_flow_vtk
 export RigidMotion, MovingShape, body_displacement, body_translation_velocity, body_acceleration, body_point_velocity
@@ -28,6 +30,7 @@ export run_flow3d_octree, OctreeForceRecorder, OctreeFlowMesh, cell_count, face_
 export assemble_octree_laplacian, OctreePoisson, solve_octree_poisson!, OctreeFlowSimulation
 export LiquidInflowBC, OpenBC, WaveBC, AbsorbingBC, StokesWave, wave_length
 export measure_curvature!, capillary_time_step
+export TankMotion, SmoothCurve, liquid_center
 export FloatingBody, BodyContactError, solid_properties, rotation_vector_deg, outer_liquid_volume
 export plane_volume, plane_offset, slab_volume, interface_normal, FluidPair, FreeSurfaceSimulation, liquid_below_level
 export liquid_volume, liquid_height, liquid_front, liquid_energy, body_pressure_force
@@ -36,6 +39,7 @@ export SteadyFactor, SineFactor, ParabolicChannelProfile, FlowCaseResult, run_fl
 export FlowPort, SlidingWall, FluidRegion, InternalFlowSimulation, hydraulic_diameter, wall_distance, port_flow_rate, port_pressure, run_flow3d_internal
 export InternalOctreeGrid, InternalOctreeSimulation, internal_octree, cells_to_refine, solve_refined_octree
 export FluidVolume, fluid_volume, fluid_pressure, fluid_speed, fastest_point, fastest_moment, largest_reynolds, coarser_flow_change, wall_pressures
+export IdealGas, GasInflow, GasOutflow, CompressibleSimulation, stable_gas_time_step, gas_state_at, gas_totals, gas_body_force, run_flow3d_compressible
 export PortState, port_states, adjustable_port, set_port!
 export ConstantSignal, SineSignal, TableSignal, AdjustableFactor, WallForceSampler, wall_force, InternalFlowRecorder, run_internal_transient!, port_histories, pressure_drops
 export HeatStorage, FlowPattern, flow_pattern, with_flow, heat_cell_volumes
@@ -47,8 +51,11 @@ include("boundary.jl")
 include("waves.jl")
 include("motion.jl")
 include("body.jl")
+include("box_viscosity.jl")
 include("convection_diffusion.jl")
 include("poisson.jl")
+include("box_heat.jl")
+include("box_porosity.jl")
 include("simulation.jl")
 include("forces.jl")
 include("transient.jl")
@@ -56,6 +63,7 @@ include("vof_geometry.jl")
 include("vof_transport.jl")
 include("floating_body.jl")
 include("surface_tension.jl")
+include("tank_motion.jl")
 include("free_surface.jl")
 include("free_surface_results.jl")
 include("output.jl")
@@ -74,14 +82,19 @@ include("internal_octree_levels.jl")
 include("internal_octree_flow.jl")
 include("internal_octree_refinement.jl")
 include("internal_transient.jl")
+include("compressible.jl")
 include("krylov.jl")
+include("turbulent_heat.jl")
 include("internal_heat.jl")
 include("internal_heat_transient.jl")
 include("port_state.jl")
+include("box_heat_case.jl")
+include("box_material_case.jl")
 include("case_solver.jl")
 include("octree_resolution.jl")
 include("octree_case.jl")
 include("free_surface_case.jl")
+include("compressible_case.jl")
 include("internal_flow_case.jl")
 include("internal_heat_case.jl")
 include("internal_sampling.jl")

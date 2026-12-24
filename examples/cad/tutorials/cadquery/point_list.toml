@@ -1,0 +1,19 @@
+# 튜토리얼: CadQuery Examples, Using Point Lists. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/point_list.toml
+
+[model]
+name = "point_list"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "0.125 mm"
+circle = { center = [0, 0], diameter = "4 mm" }
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "body.end"
+at = [["1.5 mm", 0], [0, "1.5 mm"], ["-1.5 mm", 0], [0, "-1.5 mm"]]
+diameter = "0.5 mm"

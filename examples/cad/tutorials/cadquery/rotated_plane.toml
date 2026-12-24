@@ -1,0 +1,46 @@
+# 튜토리얼: CadQuery Examples, Rotated Workplanes. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/rotated_plane.toml
+
+[model]
+name = "rotated_plane"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+offset = "-0.25 mm / 2"
+distance = "0.25 mm"
+rectangle = { corner = ["-4 mm / 2", "-4 mm / 2"], size = ["4 mm", "4 mm"] }
+
+[[feature]]
+id = "tilted"
+type = "plane"
+plane = "xy"
+offset = "1.125 mm"
+axis = "x"
+through = [0, "-1.5 mm", "1.125 mm"]
+angle = 60
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+face = "tilted"
+direction = "both"
+distance = "through"
+circle = { center = ["-0.75 mm", "-2.25 mm"], diameter = "0.25 mm" }
+
+[[feature]]
+id = "bore_up"
+type = "extrude"
+operation = "cut"
+face = "tilted"
+direction = "both"
+distance = "through"
+circle = { center = ["-0.75 mm", "-0.75 mm"], diameter = "0.25 mm" }
+
+[[feature]]
+id = "far"
+type = "mirror"
+features = ["bore", "bore_up"]
+plane = "yz"

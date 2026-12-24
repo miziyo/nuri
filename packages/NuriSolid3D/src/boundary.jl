@@ -241,15 +241,38 @@ end
 
 """
     FixedSupport(face, components, displacement_m)
+    normal_support(mesh, face; displacement_m=(0, 0, 0))
 
 면 위 변위 성분 `components` (1:3의 부분집합)를 `displacement_m`으로 고정한다. 벌칙법으로 넣는다:
 
     Π_pen = (β/2) ∫_Γ Σ_{i ∈ components} (uᵢ − gᵢ)² dA,   β = (벌칙 계수) E / h.
+
+`normal_support`는 면의 법선 방향만 고정하고 면을 따라서는 미끄러지게 둔다 (`along_normal`이 참, `components`는 빈 목록):
+
+    Π_pen = (β/2) ∫_Γ (n · (u − g))² dA.
+
+기울어진 대칭면, 구멍을 채운 핀 (구멍의 반지름 방향만 잡음)에 쓴다.
+STEP의 굽은 면에서는 n을 삼각형이 아니라 CAD 곡면에서 얻는다 (`exact_surface_plane`). 삼각형의 법선은 원의 중심을 지나지 않아서 핀 둘레의 회전을 막는다.
 """
 struct FixedSupport
     face::FaceQuadrature
     components::Vector{Int}
     displacement_m::Point3
+    along_normal::Bool
+end
+
+FixedSupport(face::FaceQuadrature, components, displacement_m) = FixedSupport(face, components, displacement_m, false)
+
+function normal_support(mesh::SolidMesh, face::FaceQuadrature; displacement_m=(0.0, 0.0, 0.0))
+    if any(normal -> norm3(normal) == 0, face.normals)
+        throw(ArgumentError("a normal support needs a face; an edge or a point has no normal"))
+    end
+    normals = map(quadrature_places(mesh, face), face.normals) do place, normal
+        plane = exact_surface_plane(mesh.shape, place, normal)
+        return plane === nothing ? normal : plane[2]
+    end
+    curved = FaceQuadrature(face.element_positions, face.weights_m2, normals, face.shape_values, face.selector)
+    return FixedSupport(curved, Int[], point3(displacement_m), true)
 end
 
 """
@@ -281,5 +304,48 @@ end
 면을 미는 압력 p > 0: t = −p n. n은 적분점마다의 바깥 법선이다.
 """
 function surface_load_from_pressure(face::FaceQuadrature, pressure_pa::Real)
+    if any(normal -> norm3(normal) == 0, face.normals)
+        throw(ArgumentError("a pressure needs a face; an edge or a point has no normal"))
+    end
     return SurfaceLoad(face, [scale3(normal, -Float64(pressure_pa)) for normal in face.normals])
 end
+
+"""
+    surface_load_from_torque(mesh, face, torque_n_m; center=nothing) -> SurfaceLoad
+
+면에 토크 (모멘트) M을 준다. 점 c에서 잰 거리 r = x − c에 비례하는 표면력을 쓴다:
+
+    t = ω × r,   ω = J⁻¹ M,   J = ∫_Γ (|r|² I − r rᵀ) dA.
+
+J는 넓이의 관성 텐서라서 합 모멘트가 정확히 M이다. `center`를 비우면 면의 넓이 중심을 쓰고, 그러면 합력은 0이다.
+축에 수직인 끝 면이면 비틀림은 원둘레 방향, 굽힘은 보 이론처럼 높이에 비례하는 법선 방향의 힘이 된다.
+"""
+function surface_load_from_torque(mesh::SolidMesh, face::FaceQuadrature, torque_n_m; center=nothing)
+    points = quadrature_places(mesh, face)
+    middle = center === nothing ? scale3(reduce(add3, scale3.(points, face.weights_m2)), 1 / face_area(face)) : point3(center)
+    inertia = zeros(3, 3)
+    for (point, weight) in zip(points, face.weights_m2)
+        arm = collect(sub3(point, middle))
+        inertia .+= weight .* (dot(arm, arm) * Matrix{Float64}(I, 3, 3) .- arm * transpose(arm))
+    end
+    if cond(inertia) > 1e10
+        throw(ArgumentError("the chosen place is a point or a straight line, so it cannot carry a torque"))
+    end
+    rate = point3(inertia \ collect(Float64, torque_n_m))
+    return SurfaceLoad(face, [cross3(rate, sub3(point, middle)) for point in points])
+end
+
+# 적분점마다의 자리 x = Σ_a N_a X_a (m).
+function quadrature_places(mesh::SolidMesh, face::FaceQuadrature)
+    coordinates = node_coordinates(mesh)
+    return map(face.element_positions, face.shape_values) do position, values
+        place = (0.0, 0.0, 0.0)
+        for (a, node) in enumerate(element_nodes(mesh, mesh.active_elements[position]))
+            place = add3(place, scale3((coordinates[node, 1], coordinates[node, 2], coordinates[node, 3]), values[a]))
+        end
+        return place
+    end
+end
+
+# 고정의 벌칙 계수 β. 면은 넓이 (m²), 모서리는 길이 (m), 점은 1로 적분하므로 단위를 맞춘다.
+support_penalty(::SurfaceSelector, penalty_factor, youngs_modulus_pa, h) = penalty_factor * youngs_modulus_pa / h

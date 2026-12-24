@@ -1,0 +1,20 @@
+# 튜토리얼: build123d 0.15 Tutorials, hinged_box. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/hinged_box/pin.toml
+
+[model]
+name = "pin"
+
+[[feature]]
+id = "shank"
+type = "extrude"
+plane = "xy"
+distance = "120 mm"
+circle = { center = [0, 0], diameter = "5 mm" }
+
+[[feature]]
+id = "head"
+type = "extrude"
+plane = "xy"
+direction = "negative"
+distance = "2.5 mm"
+circle = { center = [0, 0], diameter = "9 mm" }

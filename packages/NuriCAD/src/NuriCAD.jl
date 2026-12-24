@@ -17,7 +17,7 @@ export AbstractShapeEngine, OpenCascade, find_cad_python, run_engine
 export ModelFace, ModelBuild, build_model
 export MateType, mate_types, AssemblyPart, Mate, CadAssembly, read_assembly, assembly_from_text
 export MateFace, MatePart, MateEquation, PartPose, solve_mates
-export PlacedPart, AssemblyPlan, AssemblyBuild, PartOverlap, place_parts, build_assembly
+export PartPiece, PlacedPart, AssemblyPlan, AssemblyBuild, PartOverlap, place_parts, placed_pieces, build_assembly
 
 include("model_error.jl")
 include("expressions.jl")
@@ -26,6 +26,8 @@ include("model_file.jl")
 include("build_plan.jl")
 include("sketch_table.jl")
 include("sketch_solver.jl")
+include("smooth_curve.jl")
+include("formula_curve.jl")
 include("sketch_profile.jl")
 include("face_axes.jl")
 include("assembly_file.jl")

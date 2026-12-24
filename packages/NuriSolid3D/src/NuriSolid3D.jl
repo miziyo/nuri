@@ -8,7 +8,7 @@ using SparseArrays
 using NuriGeometry
 import NuriGeometry: Point3, point3, add3, sub3, scale3, norm3, cross3, dot3
 import NuriGeometry: StepSolid, PlacedSolid, TriangleMesh, move_point
-import NuriGeometry: assembly_solids, unique_solid_names, solid_number, step_solid
+import NuriGeometry: assembly_solids, assembly_parts, entries_by_part, part_number, step_solid, surface_tolerance_m
 using NuriGrid3D: Octree, OctreeKey, balance!, leaf_keys
 # 잘린 칸의 정확한 자르기는 열전도와 함께 쓴다.
 import NuriGrid3D
@@ -20,7 +20,9 @@ export AbstractLinearSolver, SkylineLDLT, MultifrontalLDLT, factorize_stiffness,
 export SolidMesh, solid_mesh, refine_elements, element_size, element_nodes, node_coordinates, reference_to_physical
 export ElementQuadrature, element_quadrature, mesh_quadrature
 export SurfaceSelector, CadFaceSelector, FaceSelector, bounding_face, FaceQuadrature, face_quadrature, face_area
-export FixedSupport, SurfaceLoad, surface_load_from_force, surface_load_from_pressure
+export EdgeSelector, PointSelector
+export FixedSupport, normal_support, SurfaceLoad, surface_load_from_force, surface_load_from_pressure, surface_load_from_torque
+export Rotation, TemperatureRise, PointValues, point_values
 export SolidProblem, dof_count, assemble_system, element_force_and_tangent
 export SolidSolution, solve_linear, solve_large_deformation, nodal_displacements, max_displacement, displacement_at, max_von_mises, largest_von_mises
 export StressRefinement, StressRefinementStep, solve_stress_refined
@@ -29,11 +31,12 @@ export NonlinearityAssessment, assess_geometric_nonlinearity, linear_kinematics_
 export HarmonicResult, solve_harmonic, vibration_at, largest_vibration_stress, overloaded_contact_share
 export ShakingStress, StressPair, CombinedStress, equivalent_amplitude
 export HarmonicCaseResult, run_solid3d_harmonic_case, solid3d_harmonic_summary
-export SolidAssembly, with_loads, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
+export SolidAssembly, with_loads, with_load_stress, SolidPart, ContactPatch, ContactPair, find_contact, contact_area, ContactSummary, ContactSolution, solve_contact
 export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, TouchingParts, touching_parts
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
+export YieldCurve, solve_plastic, largest_plastic_strain
 export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
@@ -49,15 +52,21 @@ include("skyline_solver.jl")
 include("multifrontal_solver.jl")
 include("background_mesh.jl")
 include("quadrature.jl")
+include("body_loads.jl")
 include("boundary.jl")
 include("cad_face_quadrature.jl")
+include("plasticity.jl")
 include("mechanics.jl")
 include("stress_exclusion.jl")
+include("edge_quadrature.jl")
 include("static_solve.jl")
+include("positive_quadrature.jl")
+include("plastic_solve.jl")
 include("stress_refinement.jl")
 include("goals.jl")
 include("field_evaluation.jl")
 include("surface_fields.jl")
+include("point_values.jl")
 include("defeaturing_impact.jl")
 include("defeaturing_plan.jl")
 include("nonlinearity_check.jl")
@@ -70,6 +79,7 @@ include("bolt.jl")
 include("assembly.jl")
 include("modal.jl")
 include("harmonic.jl")
+include("heat_case.jl")
 include("case_solver.jl")
 include("vtk.jl")
 include("size_check.jl")
@@ -79,6 +89,7 @@ include("touching_parts.jl")
 include("modal_case.jl")
 include("combined_stress.jl")
 include("vibration_stress.jl")
+include("assembly_vibration_stress.jl")
 include("harmonic_case.jl")
 include("precompile_workload.jl")
 

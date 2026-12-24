@@ -1,0 +1,32 @@
+# 튜토리얼: CadQuery Examples, Cycloidal gear. https://cadquery.readthedocs.io/en/stable/examples.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/cadquery/cycloidal_gear.toml
+
+[model]
+name = "cycloidal_gear"
+
+[parameters]
+ring = "6 mm"    # 가운데 원의 반지름
+roller = "1 mm"  # 그 둘레를 구르는 원의 반지름
+
+# 홀수 번째 이는 원의 바깥을, 짝수 번째 골은 원의 안을 구르는 점의 길이다. t는 각도 (도)다.
+[[feature]]
+id = "gear"
+type = "extrude"
+plane = "xy"
+twist = 90
+distance = "15 mm"
+lines = [
+  { id = "tooth1", range = [0, 60], formula = ["(ring + roller) * cos(t) - roller * cos((ring / roller + 1) * t)", "(ring + roller) * sin(t) - roller * sin((ring / roller + 1) * t)"] },
+  { id = "tooth2", range = [60, 120], formula = ["(ring - roller) * cos(t) + roller * cos((ring / roller - 1) * t)", "(ring - roller) * sin(t) - roller * sin((ring / roller - 1) * t)"] },
+  { id = "tooth3", range = [120, 180], formula = ["(ring + roller) * cos(t) - roller * cos((ring / roller + 1) * t)", "(ring + roller) * sin(t) - roller * sin((ring / roller + 1) * t)"] },
+  { id = "tooth4", range = [180, 240], formula = ["(ring - roller) * cos(t) + roller * cos((ring / roller - 1) * t)", "(ring - roller) * sin(t) - roller * sin((ring / roller - 1) * t)"] },
+  { id = "tooth5", range = [240, 300], formula = ["(ring + roller) * cos(t) - roller * cos((ring / roller + 1) * t)", "(ring + roller) * sin(t) - roller * sin((ring / roller + 1) * t)"] },
+  { id = "tooth6", range = [300, 360], formula = ["(ring - roller) * cos(t) + roller * cos((ring / roller - 1) * t)", "(ring - roller) * sin(t) - roller * sin((ring / roller - 1) * t)"] },
+]
+
+[[feature]]
+id = "bore"
+type = "hole"
+face = "gear.end"
+at = [[0, 0]]
+diameter = "4 mm"

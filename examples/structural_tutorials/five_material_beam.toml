@@ -1,0 +1,113 @@
+# FreeCAD FEM material_multiple_bendingbeam_fiveboxes, material_multiple_bendingbeam_fivefaces
+# 강철, 플라스틱, 콘크리트, 플라스틱, 강철 상자를 이어 붙인 보의 양 끝을 고정하고 윗면을 10 kN으로 누른다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/five_material_beam.toml
+[case]
+name = "five_material_beam"
+solver = "solid3d_contact"
+
+[[part]]
+name = "steel1"
+[part.geometry]
+shapes = [{ type = "box", center = [0.01, 0.005, 0.005], size = [0.02, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[[part]]
+name = "plastic1"
+[part.geometry]
+shapes = [{ type = "box", center = [0.03, 0.005, 0.005], size = [0.02, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 3.64e9
+poisson_ratio = 0.36
+
+[[part]]
+name = "concrete"
+[part.geometry]
+shapes = [{ type = "box", center = [0.05, 0.005, 0.005], size = [0.02, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 32e9
+poisson_ratio = 0.17
+
+[[part]]
+name = "plastic2"
+[part.geometry]
+shapes = [{ type = "box", center = [0.07, 0.005, 0.005], size = [0.02, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 3.64e9
+poisson_ratio = 0.36
+
+[[part]]
+name = "steel2"
+[part.geometry]
+shapes = [{ type = "box", center = [0.09, 0.005, 0.005], size = [0.02, 0.01, 0.01] }]
+[part.material]
+youngs_modulus = 200e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.002
+
+[[fixed]]
+face = "x_min"
+part = "steel1"
+
+[[fixed]]
+face = "x_max"
+part = "steel2"
+
+[[load]]
+face = "z_max"
+part = "steel1"
+force = [0.0, 0.0, -2000.0]
+
+[[load]]
+face = "z_max"
+part = "plastic1"
+force = [0.0, 0.0, -2000.0]
+
+[[load]]
+face = "z_max"
+part = "concrete"
+force = [0.0, 0.0, -2000.0]
+
+[[load]]
+face = "z_max"
+part = "plastic2"
+force = [0.0, 0.0, -2000.0]
+
+[[load]]
+face = "z_max"
+part = "steel2"
+force = [0.0, 0.0, -2000.0]
+
+[[contact]]
+parts = ["steel1", "plastic1"]
+type = "bonded"
+
+[[contact]]
+parts = ["plastic1", "concrete"]
+type = "bonded"
+
+[[contact]]
+parts = ["concrete", "plastic2"]
+type = "bonded"
+
+[[contact]]
+parts = ["plastic2", "steel2"]
+type = "bonded"
+
+[[point]]
+name = "middle"
+position = [0.05, 0.005, 0.005]
+part = "concrete"
+
+[[point]]
+name = "plastic"
+position = [0.03, 0.005, 0.005]
+part = "plastic1"
+
+[[point]]
+name = "concrete"
+position = [0.05, 0.005, 0]
+part = "concrete"

@@ -1,0 +1,18 @@
+# 튜토리얼: SolidWorks Teacher Guide, CD storage box. https://www.solidworks.com/sw/docs/2006-2007SWTeacherGuideSample.pdf
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/solidworks/cd_storage_box.toml
+
+[model]
+name = "cd_storage_box"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+distance = "172 mm"
+rectangle = { corner = [0, 0], size = ["290 mm", "164 mm"] }
+
+[[feature]]
+id = "room"
+type = "shell"
+open = ["body.end"]
+thickness = "10 mm"

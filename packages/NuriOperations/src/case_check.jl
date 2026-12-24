@@ -44,6 +44,7 @@ function check_case_text(project::Project, text::AbstractString)
         check_files!(errors, project, schema.root, params, CasePath())
         # 표의 모양이 틀렸으면 형상을 읽지 않는다 (같은 문제를 두 번 말하게 된다).
         if isempty(errors)
+            check_heat_bodies!(errors, solver, params)
             check_faces!(errors, project, params)
         end
     elseif solver !== nothing

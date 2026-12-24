@@ -21,10 +21,11 @@ value_range(value::TimedValue) = minmax((value.scale .* NuriCore.factor_range(va
 # 조건에서 시간에 따라 바뀔 수 있는 값과, 그 값을 바꾼 조건.
 timed_part(condition::TemperatureBC) = condition.temperature_K
 timed_part(condition::HeatFluxBC) = condition.flux_in_W_m2
-timed_part(condition::ConvectionBC) = condition.ambient_K
+timed_part(condition::Union{ConvectionBC, RadiationBC}) = condition.ambient_K
 with_timed_part(condition::TemperatureBC, value) = TemperatureBC(condition.selector, value)
 with_timed_part(condition::HeatFluxBC, value) = HeatFluxBC(condition.selector, value)
 with_timed_part(condition::ConvectionBC, value) = ConvectionBC(condition.selector, condition.coefficient_W_m2K, value)
+with_timed_part(condition::RadiationBC, value) = RadiationBC(condition.selector, condition.emissivity, value, condition.coefficient_W_m2K)
 
 # 열원과 조건의 값 (열원이 첫째)과, 그 값을 바꾼 문제.
 problem_values(problem::HeatProblem3D) = Any[problem.source_W_m3; Any[timed_part(condition) for condition in problem.boundary_conditions]]
@@ -39,7 +40,7 @@ end
 
 시간에 따라 변하는 값을 놓치지 않으려면 시간 간격이 이 길이 (s)보다 짧아야 한다. `TimedValue`가 없으면 `Inf`다.
 """
-shortest_change(problem::HeatProblem3D) = minimum((NuriCore.shortest_change(value.signal) for value in problem_values(problem) if value isa TimedValue); init=Inf)
+shortest_change(problem) = minimum((NuriCore.shortest_change(value.signal) for value in problem_values(problem) if value isa TimedValue); init=Inf)
 
 """
     load_in_time(operator) -> (t -> 하중 벡터)

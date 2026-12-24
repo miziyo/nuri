@@ -1,0 +1,35 @@
+# FreeCAD FEM ccx_rigid_body
+# 타원 단면 (반지름 100, 50 mm) 막대를 1000 N·m로 비튼다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/ellipse_torsion.toml
+[case]
+name = "ellipse_torsion"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/ellipse_bar.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.03
+
+[[fixed]]
+face = "z_min"
+
+[[load]]
+face = "z_max"
+torque = [0.0, 0.0, 1000.0]
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[point]]
+name = "side"
+position = [0, 0.05, 0.5]
+
+[[point]]
+name = "tip"
+position = [0.1, 0, 0.9]

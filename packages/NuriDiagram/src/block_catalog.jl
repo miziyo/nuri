@@ -65,6 +65,8 @@ const COMPONENT_TEXTS = Dict{String, String}(
     "heat_exchanger_tl_ma" => "열 액체와 습한 공기 사이의 열교환기다.",
     "condenser_evaporator_2p_g" => "2상 유체와 기체 사이의 응축기·증발기다.",
     "condenser_evaporator_tl_2p" => "열액체와 2상 유체 사이의 응축기·증발기다.",
+    "condenser_evaporator_2p_ma" => "2상 유체와 습공기 사이의 응축기·증발기다. 습공기 쪽 응결을 계산한다.",
+    "plate_condenser_evaporator_tl_2p" => "열액체와 2상 유체 사이의 판형 응축기·증발기다.",
 )
 
 # 화면에 보일 글이므로 문서의 표시 (`코드`, [이름](@ref))를 뺀다.

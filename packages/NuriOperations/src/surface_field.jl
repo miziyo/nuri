@@ -256,42 +256,54 @@ const LARGEST_INNER_VALUES = 3_000_000
 
 # 비정상이면 남긴 시각의 온도를 모두 쓴다. `temperature`와 `temperature_inside`는 끝 시각의 온도이고,
 # `temperature_times`와 `temperature_inside_times`는 시각마다의 온도를 차례로 이은 것이다 (`times_s`).
+# 부품이 여럿이면 부품마다 재서 잇는다. 접촉 열저항이 있으면 맞닿은 두 면의 온도가 다르므로 부품을 섞어서 재면 안 된다.
 function write_result_view(folder, case, result::NuriHeat3D.Heat3DCaseResult, object)
-    catalog = numbered_faces(case)
-    if catalog === nothing
+    is_assembly = result.problem isa NuriHeat3D.HeatAssembly
+    shapes = is_assembly ? [problem.shape for problem in result.problem.problems] : [case_shape(case)]
+    catalogs = try_boundary_faces.(shapes)
+    if any(isnothing, catalogs)
         return nothing
     end
-    space, transient = result.space, result.transient
+    transient = result.transient
     frames = transient === nothing ? [result.temperature_K] : transient.temperatures_K
-    sample_frame(temperature_K) = function (point, normal)
-        value_K = NuriHeat3D.surface_temperature(space, temperature_K, point)
-        return value_K === nothing ? nothing : ((0.0, 0.0, 0.0), value_K)
-    end
-    smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
-    # 갑자기 뜨거워진 면 옆은 처음에 온도가 가장 급히 바뀐다. 처음과 끝에 모두 맞게 나눈다.
-    field = surface_field(catalog, sample_frame(frames[min(2, end)]); smallest_m=smallest_m, starts_at_zero=false)
-    if transient !== nothing
-        sample_again!(field, sample_frame(frames[end]))
-        refine_steep!(field, sample_frame(frames[end]); smallest_m=smallest_m, starts_at_zero=false)
-    end
-    surface_K = surface_frames(field, space, frames)
+    spaces = is_assembly ? result.space.parts : [result.space]
+    frames_of(number) = is_assembly ? [view(temperature_K, NuriHeat3D.part_nodes(result.space, number)) for temperature_K in frames] : frames
+    found = [part_temperatures(shapes[number], catalogs[number], spaces[number], frames_of(number), length(shapes)) for number in eachindex(shapes)]
+    field = joined_fields(getfield.(found, :field), length.(getfield.(catalogs, :faces)))
+    surface_K, inners = reduce(vcat, getfield.(found, :surface_K)), getfield.(found, :inner)
+    distances_m = reduce(vcat, [vec(inner.distance_m) for inner in inners])
+    inner_K = [reduce(vcat, [inner_part(inner, number) for inner in inners]) for number in eachindex(frames)]
     lowest_K, highest_K = extrema(Iterators.filter(!=(Float32(NO_VALUE)), surface_K); init=(Inf, -Inf))
-    shape = case_shape(case)
-    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperatures(space, frames, point), length(frames);
-                          largest_count=min(LARGEST_INNER_COUNT, LARGEST_INNER_VALUES ÷ length(frames)))
-    is_inside = vec(inner.distance_m) .<= 0
-    inner_K = [inner_part(inner, number) for number in eachindex(frames)]
     # 부품 안에서 열이 나면 안쪽이 표면보다 뜨겁다.
+    is_inside = distances_m .<= 0
     inner_lowest_K = minimum(values -> minimum(values[is_inside]; init=lowest_K), inner_K)
     inner_highest_K = maximum(values -> maximum(values[is_inside]; init=highest_K), inner_K)
-    named_arrays = [field_arrays(field, "temperature"; moves=false); ["wall_distance" => vec(inner.distance_m), "temperature_inside" => inner_K[end]]]
+    named_arrays = [field_arrays(field, "temperature"; moves=false); ["wall_distance" => distances_m, "temperature_inside" => inner_K[end]]]
     if transient !== nothing
         push!(named_arrays, "temperature_times" => vec(surface_K), "temperature_inside_times" => reduce(vcat, inner_K))
     end
     return write_surface(folder, field, named_arrays,
                          [record("name" => "temperature", "unit" => "K", "lowest" => lowest_K, "limit" => highest_K),
                           record("name" => "temperature_inside", "unit" => "K", "lowest" => inner_lowest_K, "limit" => inner_highest_K)];
-                         volume=volume_record(inner, shape), times_s=transient === nothing ? nothing : transient.times_s)
+                         volume=is_assembly ? volume_record(inners, shapes) : volume_record(only(inners), only(shapes)), times_s=transient === nothing ? nothing : transient.times_s)
+end
+
+# 부품 하나의 표면, 표면의 점과 안쪽 표본의 시각마다의 온도. `part_count`는 부품의 수다.
+function part_temperatures(shape, catalog, space, frames, part_count)
+    sample_frame(temperature_K) = function (point, normal)
+        value_K = NuriHeat3D.surface_temperature(space, temperature_K, point)
+        return value_K === nothing ? nothing : ((0.0, 0.0, 0.0), value_K)
+    end
+    smallest_m = space.tree.root_size_m / 2^space.finest_level / 2
+    # 갑자기 뜨거워진 면 옆은 처음에 온도가 가장 급히 바뀐다. 처음과 끝에 모두 맞게 나눈다.
+    field = surface_field(catalog, sample_frame(frames[min(2, end)]); smallest_m=smallest_m, starts_at_zero=false, part_count=part_count)
+    if length(frames) > 1
+        sample_again!(field, sample_frame(frames[end]))
+        refine_steep!(field, sample_frame(frames[end]); smallest_m=smallest_m, starts_at_zero=false, largest_count=LARGEST_FIELD_VERTICES / part_count)
+    end
+    inner = inner_samples(shape, point -> NuriHeat3D.surface_temperatures(space, frames, point), length(frames);
+                          largest_count=min(LARGEST_INNER_COUNT, LARGEST_INNER_VALUES ÷ length(frames)) ÷ part_count)
+    return (field=field, surface_K=surface_frames(field, space, frames), inner=inner)
 end
 
 # 표면의 점마다, 시각마다의 온도 (K). 열 하나가 시각 하나다.
@@ -306,31 +318,39 @@ function surface_frames(field::SurfaceField, space, frames)
     return found_K
 end
 
-# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다.
+# 모드마다 움직임을 `mode_1`, `mode_2`, …로 쓴다. 움직임의 크기에는 뜻이 없으므로 표면에서 가장 큰 곳을 1로 맞춘다. 조립품이면 모든 부품에서 가장 큰 곳이다.
 function write_result_view(folder, case, result::NuriSolid3D.ModalCaseResult, object)
     modal = result.modal
-    if !isa(modal.problem, NuriSolid3D.SolidProblem) # 부품이 여럿이면 아직 그리지 않는다.
+    is_assembly = isa(modal.problem, NuriSolid3D.SolidAssembly)
+    parts = is_assembly ? [NuriSolid3D.part_modes(modal, number) for number in eachindex(modal.problem.parts)] : [modal]
+    catalogs = is_assembly ? [try_boundary_faces(part.problem.mesh.shape) for part in parts] : [numbered_faces(case)]
+    if any(isnothing, catalogs) || isempty(modal.frequencies_hz)
         return nothing
     end
-    catalog = numbered_faces(case)
-    if catalog === nothing || isempty(modal.frequencies_hz)
-        return nothing
-    end
-    samplers = NuriSolid3D.mode_samplers(modal)
-    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
-    # 진동 모양은 완만하므로 표면을 고르게만 나눈다.
-    field = surface_field(catalog, sample_with(samplers[1]); refinements=0)
+    views = [mode_part_view(part, catalog, length(parts)) for (part, catalog) in zip(parts, catalogs)]
+    field = is_assembly ? joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces))) : views[1].field
     named_arrays = filter(entry -> entry.first ∉ ("von_mises", "displacement"), field_arrays(field, "von_mises"))
-    for (mode, sampler) in enumerate(samplers)
-        if mode > 1
-            sample_again!(field, sample_with(sampler))
-            move_with_nearest!(field)
-        end
-        largest = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
-        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in field.displacements_m for part in value])
+    for mode in eachindex(modal.frequencies_hz)
+        moves = reduce(vcat, [view.moves[mode] for view in views])
+        largest = maximum(value -> sqrt(sum(abs2, value)), moves)
+        push!(named_arrays, "mode_$(mode)" => Float32[part / largest for value in moves for part in value])
     end
     return write_surface(folder, field, named_arrays,
-                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(samplers)])
+                         [record("name" => "mode_$(mode)", "unit" => "", "lowest" => 0.0, "limit" => 1.0) for mode in eachindex(modal.frequencies_hz)])
+end
+
+# 부품 하나의 표면과, 모드마다 표면의 점이 움직이는 벡터. 진동 모양은 완만하므로 표면을 고르게만 나눈다.
+function mode_part_view(modal, catalog, part_count)
+    samplers = NuriSolid3D.mode_samplers(modal)
+    sample_with(sampler) = (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal)
+    field = surface_field(catalog, sample_with(samplers[1]); refinements=0, part_count=part_count)
+    moves = [copy(field.displacements_m)]
+    for sampler in samplers[2:end]
+        sample_again!(field, sample_with(sampler))
+        move_with_nearest!(field)
+        push!(moves, copy(field.displacements_m))
+    end
+    return (field=field, moves=moves)
 end
 
 # 흔들리는 하중의 응답에서 3D에 그릴 응력 하나: 이름, 색 막대의 끝, 가장 큰 진동수, 한 자리의 (변위, 응력)을 재는 함수.
@@ -341,28 +361,37 @@ struct ShownStress{F}
     sample::F
 end
 
-# 흔들리는 응력, 그리고 일정한 하중이 함께 있으면 둘을 합친 응력. 판정하는 응력이 뒤에 온다.
-function shown_stresses(result::NuriSolid3D.HarmonicCaseResult, sampler)
-    response = result.response
+# 3D에 그릴 응력마다의 이름, 색 막대의 끝, 진동수. 일정한 하중이 함께 있으면 둘을 합친 응력이 뒤에 온다.
+# 부품이 여럿이면 응력이 가장 큰 부품의 값이다.
+function shown_limits(result::NuriSolid3D.HarmonicCaseResult)
     limit_pa, _, frequency_hz = judged_vibration_stress(result)
-    shaking = ShownStress("von_mises", limit_pa, frequency_hz, motion_sampler(NuriSolid3D.sample_vibration, response, sampler, frequency_hz))
-    combined = result.stress_check.combined
-    if combined === nothing
-        return [shaking]
+    checks = result.stress_check === nothing ? [part.check for part in result.parts] : [result.stress_check]
+    pairs = [check.combined.highest for check in checks if check.combined !== nothing]
+    if isempty(pairs)
+        return [("von_mises", limit_pa, frequency_hz)]
     end
-    highest = combined.highest
-    sample_total = motion_sampler(response, sampler, highest.frequency_hz) do inputs...
-        found = NuriSolid3D.sample_loaded_vibration(inputs...)
-        return found === nothing ? nothing : (found[1], found[2].total_pa)
-    end
-    return [shaking, ShownStress("combined_von_mises", highest.stress.total_pa, highest.frequency_hz, sample_total)]
+    highest = argmax(pair -> pair.stress.total_pa, pairs)
+    return [("von_mises", limit_pa, frequency_hz), ("combined_von_mises", highest.stress.total_pa, highest.frequency_hz)]
 end
 
-# 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 가장 멀리 간 순간의 변위로 바꾼다.
-function motion_sampler(sample, response, sampler, frequency_hz)
+# `response`는 부품 하나의 응답, `whole`은 조립품 전체의 응답이다 (부품이 하나면 같다).
+function shown_stresses(response, whole, limits, sampler)
+    return map(limits) do (name, limit_pa, frequency_hz)
+        sample = name == "von_mises" ? NuriSolid3D.sample_vibration : sample_total
+        return ShownStress(name, limit_pa, frequency_hz, motion_sampler(sample, response, whole, sampler, frequency_hz))
+    end
+end
+
+function sample_total(inputs...)
+    found = NuriSolid3D.sample_loaded_vibration(inputs...)
+    return found === nothing ? nothing : (found[1], found[2].total_pa)
+end
+
+# 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 전체가 가장 멀리 간 순간의 변위로 바꾼다.
+function motion_sampler(sample, response, whole, sampler, frequency_hz)
     u = NuriSolid3D.vibration_at(response, frequency_hz)
-    _, place = NuriSolid3D.largest_physical_displacement(response.modal.problem, u)
-    turn = farthest_turn(NuriSolid3D.vibration_at(response, frequency_hz, place))
+    _, place = NuriSolid3D.largest_physical_displacement(whole.modal.problem, NuriSolid3D.vibration_at(whole, frequency_hz))
+    turn = farthest_turn(NuriSolid3D.vibration_at(whole, frequency_hz, place))
     return function (point, normal)
         found = sample(response, sampler, u, point, normal)
         return found === nothing ? nothing : (real.(found[1] .* turn), found[2])
@@ -370,48 +399,58 @@ function motion_sampler(sample, response, sampler, frequency_hz)
 end
 
 # 변위는 변위가 가장 큰 진동수에서, 응력은 응력마다 가장 큰 진동수에서 쓴다 (`frequency_Hz`).
-# 변위는 가장 큰 자리가 가장 멀리 간 순간의 값이고, 응력은 한 주기의 최대다. 응력의 진동수가 변위와 다르면 그 진동수에서 가장 멀리 간 순간의 변위를 `<응력의 이름>_motion`에 쓴다.
 function write_result_view(folder, case, result::NuriSolid3D.HarmonicCaseResult, object)
-    catalog = result.stress_check === nothing ? nothing : numbered_faces(case)
-    if catalog === nothing
+    whole = result.response
+    responses = isempty(result.parts) ? [whole] : [part.response for part in result.parts]
+    shapes = isempty(result.parts) ? [case_shape(case)] : [response.modal.problem.mesh.shape for response in responses]
+    catalogs = isempty(result.parts) ? [numbered_faces(case)] : try_boundary_faces.(shapes)
+    if any(isnothing, catalogs)
         return nothing
     end
-    response, motion_hz = result.response, result.peak_frequency_hz
+    limits, motion_hz = shown_limits(result), result.peak_frequency_hz
+    views = [harmonic_part_view(response, whole, limits, motion_hz, catalog, shape, length(shapes)) for (response, catalog, shape) in zip(responses, catalogs, shapes)]
+    field = length(views) == 1 ? views[1].field : joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces)))
+    named_arrays = filter!(entry -> entry.first != "von_mises", field_arrays(field, "von_mises"))
+    append!(named_arrays, [name => reduce(vcat, [view.arrays[position].second for view in views]) for (position, (name, _)) in enumerate(views[1].arrays)])
+    inners = [view.inner for view in views]
+    shown = [[(name, "Pa", limit_pa, frequency_hz) for (name, limit_pa, frequency_hz) in limits]; ("displacement", "m", result.peak_displacement_m, motion_hz)]
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name * ending, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
+                          for ending in ("", "_inside") for (name, unit, limit, frequency_hz) in shown];
+                         volume=length(views) == 1 ? volume_record(inners[1], shapes[1]) : volume_record(inners, shapes))
+end
+
+# 부품 하나의 표면 (변위가 가장 큰 진동수의 변위를 담음), 응력과 안쪽 값의 배열, 안쪽의 표본.
+function harmonic_part_view(response, whole, limits, motion_hz, catalog, shape, part_count)
     sampler = NuriSolid3D.vibration_sampler(response)
-    stresses = shown_stresses(result, sampler)
-    sample_motion = motion_sampler(NuriSolid3D.sample_vibration, response, sampler, motion_hz)
+    stresses = shown_stresses(response, whole, limits, sampler)
+    sample_motion = motion_sampler(NuriSolid3D.sample_vibration, response, whole, sampler, motion_hz)
     smallest_m = NuriSolid3D.smallest_element_size(response.modal.problem.mesh) / 2
-    field = surface_field(catalog, stresses[1].sample; limit=stresses[1].limit_pa, smallest_m=smallest_m)
+    field = surface_field(catalog, stresses[1].sample; limit=stresses[1].limit_pa, smallest_m=smallest_m, part_count=part_count)
     # 응력마다 급히 바뀌는 자리가 다르므로, 표면을 응력마다 더 나눈 뒤에 값을 쓴다.
     for stress in stresses[2:end]
         sample_again!(field, stress.sample)
         refine_steep!(field, stress.sample; limit=stress.limit_pa, smallest_m=smallest_m, starts_at_zero=true)
     end
-    sample_again!(field, sample_motion)
-    move_with_nearest!(field)
-    named_arrays = field_arrays(field, "von_mises")
-    filter!(entry -> entry.first != "von_mises", named_arrays)
+    arrays = Pair{String, Vector{Float32}}[]
     for stress in stresses
         sample_again!(field, stress.sample)
         move_with_nearest!(field)
-        push!(named_arrays, stress.name => Float32.(field.values))
+        push!(arrays, stress.name => Float32.(field.values))
         if stress.frequency_hz != motion_hz
-            push!(named_arrays, "$(stress.name)_motion" => Float32[part for value in field.displacements_m for part in value])
+            push!(arrays, "$(stress.name)_motion" => Float32[part for value in field.displacements_m for part in value])
         end
     end
-    shape = case_shape(case)
+    sample_again!(field, sample_motion)
+    move_with_nearest!(field)
     none = (0.0, 0.0, 0.0)
     inner = inner_samples(shape, function (point)
         motion, found = sample_motion(point, none), [stress.sample(point, none) for stress in stresses]
         return motion === nothing || any(isnothing, found) ? nothing : (motion[1]..., last.(found)...)
-    end, 3 + length(stresses))
-    push!(named_arrays, "wall_distance" => vec(inner.distance_m), "displacement_inside" => inner_part(inner, 1:3))
-    append!(named_arrays, ["$(stress.name)_inside" => inner_part(inner, 3 + position) for (position, stress) in enumerate(stresses)])
-    shown = [[(stress.name, "Pa", stress.limit_pa, stress.frequency_hz) for stress in stresses]; ("displacement", "m", result.peak_displacement_m, motion_hz)]
-    return write_surface(folder, field, named_arrays,
-                         [record("name" => name * ending, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
-                          for ending in ("", "_inside") for (name, unit, limit, frequency_hz) in shown];
-                         volume=volume_record(inner, shape))
+    end, 3 + length(stresses); largest_count=LARGEST_INNER_COUNT ÷ part_count)
+    push!(arrays, "wall_distance" => vec(inner.distance_m), "displacement_inside" => inner_part(inner, 1:3))
+    append!(arrays, ["$(stress.name)_inside" => inner_part(inner, 3 + position) for (position, stress) in enumerate(stresses)])
+    return (field=field, arrays=arrays, inner=inner)
 end
 
 # 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.

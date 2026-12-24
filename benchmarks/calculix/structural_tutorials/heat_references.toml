@@ -1,0 +1,17 @@
+# run_heat_references.py가 만든 CalculiX 2.21의 온도 (K). change_K는 칸을 두 배 크게 했을 때 (비정상은 시간 간격도) 바뀐 온도다.
+
+[radiating_rod]
+change_K = 0.0e+00
+probes = { end = 927.004, middle = 963.502 }
+
+[heat_cube]
+change_K = 0.0e+00
+probes = { middle = 450 }
+
+[nafems_t3]
+change_K = 2.7e-03
+probes = { inside = 309.7439 }
+
+[nafems_t4]
+change_K = 4.8e-03
+probes = { side = 291.4022 }

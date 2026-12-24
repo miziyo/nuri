@@ -112,8 +112,28 @@ function result_checks(result::NuriSolid3D.ModalCaseResult)
         text *= " 한도 (analysis.frequency_tolerance)보다 큽니다. 요소 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
     end
     found = [record("name" => "frequency_convergence", "status" => is_far ? "warning" : "ok", "text" => text, "change" => result.frequency_change)]
-    if any(is_warning, decided("result.rigid_modes"))
-        push!(found, record("name" => "supports", "status" => "warning", "text" => "고정이 모자라 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향을 확인하십시오."))
+    is_assembly = isa(result.modal.problem, NuriSolid3D.SolidAssembly)
+    if any(is_warning, decided("result.rigid_modes")) || !isempty(decided("result.loose_part"))
+        places = is_assembly ? "고정이나 접촉이 모자라" : "고정이 모자라"
+        push!(found, record("name" => "supports", "status" => "warning",
+                            "text" => "$(places) 부품이 통째로 움직일 수 있습니다. 고정한 면과 방향$(is_assembly ? ", 접촉의 종류" : "")를 확인하십시오."))
+    end
+    if is_assembly
+        append!(found, joint_checks(result.decisions.decisions))
+    end
+    return found
+end
+
+# 고유 진동을 구한 조립품: 이은 자리와 일정한 하중의 상태.
+function joint_checks(decisions)
+    found = Any[]
+    open_pairs = [chopprefix(decision.name, "contact.") for decision in decisions if startswith(decision.name, "contact.") && decision.value == "open"]
+    if !isempty(open_pairs)
+        push!(found, record("name" => "joints", "status" => "warning",
+                            "text" => "서로 밀지 않아 잇지 않고 푼 자리가 있습니다: $(join(open_pairs, ", ")). 볼트로 조이거나 누르는 하중을 정하십시오. 떨어지지 않는 자리면 접촉을 붙임으로 바꾸십시오."))
+    end
+    if any(decision -> decision.name == "result.load_stiffening" && is_warning(decision), decisions)
+        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 진동수가 부정확할 수 있습니다."))
     end
     return found
 end
@@ -178,6 +198,7 @@ function judge_vibration(params, stored)
     return record("verdict" => verdict, "avoid_Hz" => avoid_hz, "required" => required, "nearest_mode" => nearest, "distance" => distance, "reasons" => reasons)
 end
 
+const EXCLUDED_EDGE_TEXT = "최대 응력이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."
 # 요소를 크게 했을 때 흔들리는 최대 응력이 이 비율보다 많이 바뀌면 믿기 어렵다고 알린다.
 const LARGEST_VIBRATION_STRESS_CHANGE = 0.15
 # 두 격자의 오차가 우연히 비슷하면 변화가 실제 오차보다 작다. 구멍 가장자리의 응력은 CalculiX와 2~4% 다르다 (보고서 183). 그래서 오차를 이보다 작게 보지 않는다.
@@ -203,7 +224,7 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
     end
     check = result.stress_check
     if check === nothing
-        push!(found, record("name" => "stress_convergence", "status" => "unknown", "text" => "부품이 여럿이면 최대 응력의 오차를 재지 않습니다."))
+        append!(found, assembly_shaking_checks(result, decided))
     else
         steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
         is_small = is_stress_settled(check.change, check.refinement)
@@ -215,12 +236,12 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
             stress_text *= " 응력이 아직 정해지지 않았습니다. 자동 설정에서 요소의 크기를 줄이거나 mesh.max_dofs를 늘려 다시 푸십시오."
         end
         push!(found, record("name" => "stress_convergence", "status" => is_small ? "ok" : "warning", "text" => stress_text, "change" => error))
-        if !isempty(check.exclusion.spots) && NuriSolid3D.depends_on_distance(check.exclusion, check.point)
-            push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => "최대 응력이 뺀 구역의 경계에 있습니다. 뺀 거리에 따라 값이 달라집니다."))
+        if is_at_excluded_edge(check)
+            push!(found, record("name" => "excluded_stress", "status" => "warning", "text" => EXCLUDED_EDGE_TEXT))
         end
     end
     push!(found, damping_check(result, decided("analysis.damping_ratio")))
-    if result.has_steady_load
+    if result.has_steady_load && check !== nothing
         push!(found, steady_stress_check(result))
     end
     return found
@@ -228,17 +249,63 @@ end
 
 # 일정한 하중의 응력과 합친 값. `judge_shaking`이 항복은 `total_Pa`로, 피로는 `pairs`로 판정한다.
 function steady_stress_check(result)
-    combined = result.stress_check === nothing ? nothing : result.stress_check.combined
+    combined = result.stress_check.combined
     if combined === nothing
-        text = result.stress_check === nothing ? "부품이 여럿이면 일정한 하중의 응력을 최대 응력에 넣지 않습니다." :
-               "일정한 하중의 응력을 최대 응력에 넣지 않았습니다. 자동 설정에서 analysis.load_stress를 자동으로 두고 다시 푸십시오."
+        text = "일정한 하중의 응력을 최대 응력에 넣지 않았습니다. 자동 설정에서 analysis.load_stress를 자동으로 두고 다시 푸십시오."
         return record("name" => "steady_stress", "status" => "unknown", "text" => text)
     end
-    pairs_of(pairs) = [record("amplitude_Pa" => pair.stress.amplitude_pa, "mean_Pa" => pair.stress.mean_pa, "frequency_Hz" => pair.frequency_hz) for pair in pairs]
     total_pa = combined.highest.stress.total_pa
     return record("name" => "steady_stress", "status" => "ok", "text" => "일정한 하중의 응력을 더한 최대 응력은 $(megapascal(total_pa)) MPa입니다. 항복과 피로를 판정할 때 이 응력을 넣었습니다.",
-                  "total_Pa" => total_pa, "pairs" => pairs_of(combined.pairs),
-                  "half_damping_total_Pa" => combined.half_damping_highest.stress.total_pa, "half_damping_pairs" => pairs_of(combined.half_damping_pairs))
+                  combined_entries(combined)...)
+end
+
+# 판정이 읽는 합친 응력의 열쇠 (`stored_stresses`).
+function combined_entries(combined::NuriSolid3D.CombinedStress)
+    pairs_of(pairs) = [record("amplitude_Pa" => pair.stress.amplitude_pa, "mean_Pa" => pair.stress.mean_pa, "frequency_Hz" => pair.frequency_hz) for pair in pairs]
+    return ("total_Pa" => combined.highest.stress.total_pa, "pairs" => pairs_of(combined.pairs),
+            "half_damping_total_Pa" => combined.half_damping_highest.stress.total_pa, "half_damping_pairs" => pairs_of(combined.half_damping_pairs))
+end
+
+# 판정에 쓰는 응력 가운데 하나라도 뺀 영역의 바로 바깥에 있으면 참. 흔들리는 응력, 합친 응력, 피로에 나쁜 응력은 자리가 서로 다를 수 있다.
+function is_at_excluded_edge(check::NuriSolid3D.VibrationStressCheck)
+    combined = check.combined
+    pairs = combined === nothing ? NuriSolid3D.StressPair[] :
+            [combined.highest; combined.pairs; combined.half_damping_highest; combined.half_damping_pairs]
+    points = [check.point; [pair.point for pair in pairs]]
+    return !isempty(check.exclusion.spots) && any(point -> NuriSolid3D.depends_on_distance(check.exclusion, point), points)
+end
+
+# 조립품: 부품마다의 응력과 오차, 이음이 버티는지, 일정한 하중이 진동수를 많이 바꾸는지.
+function assembly_shaking_checks(result, decided)
+    changes = [max(part.total_change, part.fatigue_change) for part in result.parts]
+    change, weakest = findmax(changes)
+    refined = [(part.name, length(part.check.refinement.steps) - 1) for part in result.parts if part.check.refinement !== nothing && length(part.check.refinement.steps) > 1]
+    text = isempty(refined) ? "요소를 $(NuriSolid3D.SIZE_CHECK_RATIO)배 크게 하면" :
+           "최대 응력 근처의 요소를 나눴습니다 ($(join(["$(name) $(count)번" for (name, count) in refined], ", "))). 요소의 크기를 마지막으로 바꿀 때"
+    text *= " 부품의 최대 응력이 많아야 $(round(100 * change; sigdigits=2))% 바뀝니다 (부품 $(result.parts[weakest].name))."
+    is_small = all(part -> is_stress_settled(part.check.change, part.check.refinement), result.parts)
+    found = [record("name" => "part_stress_convergence", "status" => is_small ? "ok" : "warning",
+                    "text" => is_small ? text : "$(text) 응력이 아직 정해지지 않은 부품은 그 변화의 $(UNSETTLED_ERROR_FACTOR)배를 오차로 보고도 견딜 때만 견딘다고 판정합니다.",
+                    "parts" => part_stress_record.(result.parts))]
+    if !isempty(decided("result.overloaded_contact"))
+        push!(found, record("name" => "joints", "status" => "warning", "text" => "크게 흔들릴 때 맞닿은 자리가 떨어지거나 미끄러질 만큼 힘을 받습니다. 볼트를 더 조이거나 흔드는 하중을 줄이십시오."))
+    end
+    if any(is_warning, decided("result.load_stiffening"))
+        text = result.response.modal.problem.loaded_parts === nothing ? "일정한 하중이 진동수를 많이 바꾸는데, 그 효과를 넣지 않고 풀었습니다. 응답이 부정확할 수 있습니다." :
+               "일정한 하중이 부품을 눌러 진동수를 많이 낮춥니다. 일정한 하중의 응력이 실제보다 작게 나올 수 있습니다."
+        push!(found, record("name" => "load_stiffening", "status" => "warning", "text" => text))
+    end
+    return found
+end
+
+function part_stress_record(part::NuriSolid3D.PartVibration)
+    check = part.check
+    stresses = check.combined === nothing ? () : combined_entries(check.combined)
+    refinements = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
+    return record("name" => part.name, "max_von_mises_Pa" => check.stress_pa, "frequency_Hz" => check.frequency_hz, "half_damping_stress_Pa" => check.half_damping_stress_pa,
+                  "total_change" => part.total_change, "fatigue_change" => part.fatigue_change,
+                  "refinements" => refinements, "is_settled" => is_stress_settled(check.change, check.refinement),
+                  "is_at_excluded_edge" => is_at_excluded_edge(check), stresses...)
 end
 
 # 공진에서 흔들리는 크기는 감쇠비에 반비례한다. 가정한 감쇠비면 절반일 때의 응력도 준다.
@@ -248,7 +315,7 @@ function damping_check(result, decisions)
     if all(decision -> decision.mode != :auto, decisions)
         return record("name" => "damping", "status" => "ok", "text" => "감쇠비는 직접 적은 $(shown)입니다.")
     end
-    half_pa = result.stress_check === nothing ? nothing : result.stress_check.half_damping_stress_pa
+    half_pa = result.stress_check === nothing ? maximum(part -> part.check.half_damping_stress_pa, result.parts) : result.stress_check.half_damping_stress_pa
     text = "감쇠비 $(shown)는 재지 않고 가정한 값입니다."
     if half_pa !== nothing
         text *= " 실제 감쇠비가 그 절반이면 최대 응력이 $(megapascal(half_pa)) MPa입니다."
@@ -263,12 +330,15 @@ function shaking_stresses(stored)
     checks = get(stored, "checks", Any[])
     half_pa = maximum((something(get(check, "half_damping_stress_Pa", nothing), 0.0) for check in checks); init=0.0)
     position = findfirst(check -> haskey(check, "pairs"), checks)
-    if position === nothing
-        stress_pa, frequency_hz = amount("max_von_mises"), amount("max_von_mises_frequency")
+    return stored_stresses(position === nothing ? nothing : checks[position], amount("max_von_mises"), amount("max_von_mises_frequency"), half_pa)
+end
+
+# `steady`는 `combined_entries`가 든 기록 (일정한 하중이 없으면 `nothing`), 나머지는 흔들리는 응력의 최대, 진동수, 감쇠비가 절반일 때의 최대 (직접 적었으면 0)다.
+function stored_stresses(steady, stress_pa, frequency_hz, half_pa)
+    if steady === nothing
         worse_pa = max(stress_pa, half_pa)
         return (total_pa=stress_pa, pairs=[(stress_pa, 0.0, frequency_hz)], half_total_pa=worse_pa, half_pairs=[(worse_pa, 0.0, frequency_hz)], has_steady=false)
     end
-    steady = checks[position]
     pairs_of(name) = [(pair["amplitude_Pa"], pair["mean_Pa"], pair["frequency_Hz"]) for pair in steady[name]]
     is_assumed = half_pa > 0
     return (total_pa=steady["total_Pa"], pairs=pairs_of("pairs"), half_total_pa=steady[is_assumed ? "half_damping_total_Pa" : "total_Pa"],
@@ -285,25 +355,35 @@ equivalent_stresses(pairs, sensitivity, change) =
 흔들릴 때의 최대 응력을 항복 강도, 피로 강도와 견준다. 응력의 오차 (요소를 크게 했을 때의 변화)만큼 키워서 본다.
 일정한 하중이 함께 있으면 항복은 합친 응력으로 보고, 피로는 일정한 응력이 피로 강도를 줄이는 만큼 흔들리는 응력을 키워서 본다 (FKM 지침).
 감쇠비가 가정한 값이면 절반일 때의 응력으로도 기준을 만족해야 `"ok"`다. 피로 강도를 모르면 `"ok"`가 아니라 `"unknown"`이다.
-칸의 뜻은 `judge`와 같고, `fatigue` 칸에 `judge_fatigue`의 답이 더 있다.
+칸의 뜻은 `judge`와 같고, `fatigue` 칸에 `judge_fatigue`의 답이 더 있다. 조립품은 부품마다 판정한다 (`judge_shaken_assembly`).
 """
 function judge_shaking(params, stored)
+    checks = get(stored, "checks", Any[])
+    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] :
+             [check["text"] for check in checks if check["status"] != "ok" && check["name"] ∉ ("damping", "part_stress_convergence")]
+    position = findfirst(check -> check["name"] == "part_stress_convergence", checks)
+    if position !== nothing
+        return judge_shaken_assembly(params, stored, checks[position]["parts"], doubts)
+    end
+    change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
+    return judge_shaken_part(params, shaking_stresses(stored), (total=change, fatigue=change), doubts)
+end
+
+# 부품 하나의 판정. `changes`는 항복 (`total`)과 피로 (`fatigue`)에 쓰는 응력의 오차다.
+function judge_shaken_part(params, stresses, changes, doubts)
     required = get(get(params, "criteria", Dict()), "safety_factor", DEFAULT_SAFETY_FACTOR)
     material = get(params, "material", Dict())
     strength_pa = get(material, "yield_strength", nothing)
-    stresses = shaking_stresses(stored)
-    checks = get(stored, "checks", Any[])
-    change = maximum((something(get(check, "change", nothing), 0.0) for check in checks); init=0.0)
+    change = changes.total
     margin_of(stress_pa) = strength_pa === nothing || stress_pa <= 0 ? nothing : strength_pa / (stress_pa * (1 + change))
     margin = margin_of(stresses.total_pa)
     stress_name = stresses.has_steady ? "일정한 하중과 흔들림을 합친 최대 응력" : "흔들릴 때의 최대 응력"
     reasons = [margin === nothing ? "재질의 항복 강도가 없어 판정하지 못합니다. material.yield_strength를 적으십시오." :
                "항복 강도 $(megapascal(strength_pa)) MPa는 $(stress_name) $(megapascal(stresses.total_pa)) MPa의 $(round(margin; sigdigits=3))배입니다 (응력의 오차 $(round(100 * change; sigdigits=2))%를 더해서 잼)."]
-    doubts = isempty(checks) ? ["근거가 없는 옛 결과입니다. 다시 풀면 확인합니다."] : [check["text"] for check in checks if check["status"] != "ok" && check["name"] != "damping"]
     append!(reasons, ["최대 응력을 확인하지 못해 판정하지 않습니다. 이유: $(text)" for text in first(doubts, 1)])
     # 항복이 약하거나 최대 응력을 믿을 수 없으면 시간을 줄여도 안전하지 않다. 그때는 흔들 수 있는 시간을 알리지 않는다.
     can_be_shorter = isempty(doubts) && strength_pa !== nothing && strength_pa >= required * stresses.half_total_pa * (1 + change)
-    fatigue, half_fatigue_margin, fatigue_reasons = judge_shaking_fatigue(params, stresses, change, required, can_be_shorter)
+    fatigue, half_fatigue_margin, fatigue_reasons = judge_shaking_fatigue(params, stresses, changes.fatigue, required, can_be_shorter)
     append!(reasons, fatigue_reasons)
     known(values) = [value for value in values if value !== nothing]
     margins = known((margin, fatigue["safety_factor"]))
@@ -314,6 +394,67 @@ function judge_shaking(params, stored)
     end
     verdict = !isempty(doubts) ? "unknown" : is_weak ? "fail" : length(margins) < 2 || is_damping_open ? "unknown" : "ok"
     return record("verdict" => verdict, "safety_factor" => margin, "required" => required, "fatigue" => fatigue, "reasons" => reasons)
+end
+
+# 응력이 아직 정해지지 않았으면 (`is_stress_settled`), 변화의 이 배수를 오차로 본다. 요소 크기에 비례해 줄어드는 오차는 변화의 2배다.
+const UNSETTLED_ERROR_FACTOR = 3
+
+# 조립품의 부품 하나에서 판정할 때 보는 응력의 오차. `part`는 `part_stress_record`의 기록, `change`는 그 응력의 변화다.
+function assembly_stress_error(part, change)
+    # 요소를 나누기 전의 옛 결과에는 뒤의 두 칸이 없다.
+    is_refined = get(part, "refinements", 0) > 0
+    is_settled = is_refined ? part["is_settled"] : change <= LARGEST_VIBRATION_STRESS_CHANGE
+    smallest = is_refined && is_settled ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR
+    return max(is_settled ? change : UNSETTLED_ERROR_FACTOR * change, smallest)
+end
+
+is_part_settled(part) = get(part, "is_settled", max(part["total_change"], part["fatigue_change"]) <= LARGEST_VIBRATION_STRESS_CHANGE)
+
+"""
+    judge_shaken_assembly(params, stored, parts, doubts) -> JsonRecord
+
+흔들리는 조립품의 판정. 부품마다 그 부품의 재질로 항복과 피로를 보고 (`judge_shaken_part`), 가장 나쁜 부품의 답을 준다.
+맞닿은 면의 평균 압력도 항복 강도와 견준다. 볼트의 나사는 모형에 없으므로, 볼트의 피로는 견딘다고 판정하지 않는다.
+
+- `part`: 가장 나쁜 부품의 이름. `verdict`, `safety_factor`, `fatigue`, `reasons`는 그 부품의 답이다.
+- `parts`: 부품마다의 `name`, `verdict`, `safety_factor`, `fatigue_safety_factor`.
+"""
+function judge_shaken_assembly(params, stored, parts, doubts)
+    names = [part["name"] for part in parts]
+    materials = part_materials(params, names)
+    bolts = [get(entry, "part", "") for entry in get(params, "bolt", Any[])]
+    is_damping_assumed = any(check -> check["name"] == "damping" && check["status"] != "ok", stored["checks"])
+    answers = map(parts) do part
+        name = part["name"]
+        stresses = stored_stresses(haskey(part, "pairs") ? part : nothing, part["max_von_mises_Pa"], part["frequency_Hz"],
+                                   is_damping_assumed ? part["half_damping_stress_Pa"] : 0.0)
+        changes = (total=assembly_stress_error(part, part["total_change"]), fatigue=assembly_stress_error(part, part["fatigue_change"]))
+        part_doubts = part["is_at_excluded_edge"] ? [doubts; EXCLUDED_EDGE_TEXT] : doubts
+        answer = judge_shaken_part(merge(params, Dict("material" => materials[name])), stresses, changes, part_doubts)
+        verdict = answer["verdict"]
+        if verdict == "fail" && !is_part_settled(part)
+            verdict = "unknown"
+            push!(answer["reasons"], "요소의 크기를 바꾸면 이 부품의 응력이 많이 바뀌어서 오차를 크게 보았습니다. 요소의 크기를 줄여 다시 푸십시오. 오목한 모서리에 둥글기가 없으면 줄여도 응력이 정해지지 않으니, 형상에 둥글기를 넣으십시오.")
+        elseif verdict == "ok" && name in bolts
+            verdict = "unknown"
+            push!(answer["reasons"], "볼트의 나사는 피로에 가장 약한 자리지만 이 해석에 없습니다. 그래서 볼트가 오래 견디는지는 판정하지 않습니다.")
+        end
+        return record("name" => name, "verdict" => verdict, "safety_factor" => answer["safety_factor"], "fatigue_safety_factor" => answer["fatigue"]["safety_factor"]), answer
+    end
+    order = Dict("fail" => 1, "unknown" => 2, "ok" => 3)
+    margin_of(part) = minimum(something(part[name], Inf) for name in ("safety_factor", "fatigue_safety_factor"))
+    worst = argmin(position -> (order[answers[position][1]["verdict"]], margin_of(answers[position][1])), eachindex(answers))
+    found, verdict = answers[worst][2], answers[worst][1]["verdict"]
+    pushfirst!(found["reasons"], "판정에서 가장 나쁜 부품은 $(names[worst])입니다.")
+    strengths = Dict{String, Any}(name => get(materials[name], "yield_strength", nothing) for name in names)
+    if all(name -> strengths[name] !== nothing, names)
+        pressure_margin, pressure_text = contact_pressure_margin(stored, strengths, SMALLEST_VIBRATION_STRESS_ERROR)
+        if pressure_margin < found["required"]
+            push!(found["reasons"], pressure_text)
+            verdict = isempty(doubts) ? "fail" : verdict
+        end
+    end
+    return record("verdict" => verdict, "part" => names[worst], [name => found[name] for name in ("safety_factor", "required", "fatigue", "reasons")]..., "parts" => first.(answers))
 end
 
 # 피로의 판정 (`judge_fatigue`의 답), 감쇠비가 절반일 때의 여유 (모르면 `nothing`), 근거의 글. 답에 가장 나쁜 자리의 응력도 넣는다.
@@ -552,18 +693,26 @@ function contact_pressure_margin(stored, strengths, change)
     return lowest, text
 end
 
-# 부품 이름마다 항복 강도 (없으면 nothing). `names`는 풀이가 쓴 차례이고, 조립품의 입체가 앞에 온다.
-function part_strengths(params, names)
-    shared = get(get(params, "material", Dict()), "yield_strength", nothing)
-    strengths = Dict{String, Any}(name => shared for name in names)
+# 부품 이름마다 항복 강도 (없으면 nothing).
+part_strengths(params, names) = Dict{String, Any}(name => get(material, "yield_strength", nothing) for (name, material) in part_materials(params, names))
+
+# 피로 강도를 정하는 재질의 칸 (`fatigue_strength`). 이름으로도 재질 표에서 찾는다.
+const FATIGUE_KEYS = ("name", "tensile_strength", "fatigue_group", "fatigue_strength")
+
+# 부품 이름마다 재질의 표. 부품에 적은 값이 케이스의 [material]보다 앞선다. `names`는 풀이가 쓴 차례이고, 조립품의 입체가 앞에 온다.
+function part_materials(params, names)
+    shared = Dict{String, Any}(get(params, "material", Dict{String, Any}()))
+    materials = Dict{String, Dict{String, Any}}(name => shared for name in names)
     for entry in get(params, "part", Any[])
         solid = get(entry, "solid", nothing)
         name = get(entry, "name", solid isa Integer && solid in eachindex(names) ? names[solid] : solid)
-        if haskey(entry, "material") && haskey(strengths, name)
-            strengths[name] = get(entry["material"], "yield_strength", shared)
+        if haskey(entry, "material") && haskey(materials, name)
+            # 다른 재질을 적은 부품은 케이스의 재질의 피로 강도를 물려받지 않는다.
+            is_other = any(key -> haskey(entry["material"], key), ("name", "youngs_modulus"))
+            materials[name] = merge(is_other ? filter(pair -> pair.first ∉ FATIGUE_KEYS, shared) : shared, entry["material"])
         end
     end
-    return strengths
+    return materials
 end
 
 """
@@ -609,6 +758,10 @@ function judge(params, stored)
     end
     if is_doubtful
         push!(reasons, "최대 응력을 확인하지 못해 판정하지 않습니다. 이유: " * (isempty(checks) ? "근거가 없는 옛 결과입니다." : first(check["text"] for check in checks if check["status"] != "ok")))
+    end
+    plastic_strain = amount("max_plastic_strain")
+    if plastic_strain !== nothing && plastic_strain > 0
+        push!(reasons, "재료가 항복해서 하중을 없애도 변형이 남습니다 (소성 변형률 최대 $(round(100 * plastic_strain; sigdigits=2))%).")
     end
     spot_count = count(entry -> startswith(entry["name"], "excluded_von_mises"), stored["quantities"])
     if spot_count > 0

@@ -1,0 +1,61 @@
+# 튜토리얼: build123d 0.15 Tutorials, tutorial_design. https://build123d.readthedocs.io/en/latest/index.html
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/build123d_steps/u_bracket.toml
+
+[model]
+name = "u_bracket"
+
+[parameters]
+length = "50 mm"
+width = "25 mm"
+height = "25 mm"
+t = "3 mm"
+r = "5 mm"
+
+[[feature]]
+id = "body"
+type = "extrude"
+plane = "xy"
+direction = "both"
+distance = "width"
+lines = [
+  { id = "bottom", to = ["length / 2 - r", 0] },
+  { id = "bend_right", to = ["length / 2", "r"], through = ["length / 2 - r + r * sin(45)", "r - r * cos(45)"] },
+  { id = "right", to = ["length / 2", "height"] },
+  { id = "right_top", to = ["length / 2 - t", "height"] },
+  { id = "right_inside", to = ["length / 2 - t", "r"] },
+  { id = "inside_right", to = ["length / 2 - r", "t"], through = ["length / 2 - r + (r - t) * sin(45)", "r - (r - t) * cos(45)"] },
+  { id = "floor", to = ["r - length / 2", "t"] },
+  { id = "inside_left", to = ["t - length / 2", "r"], through = ["r - length / 2 - (r - t) * sin(45)", "r - (r - t) * cos(45)"] },
+  { id = "left_inside", to = ["t - length / 2", "height"] },
+  { id = "left_top", to = ["-length / 2", "height"] },
+  { id = "left", to = ["-length / 2", "r"] },
+  { id = "bend_left", to = ["r - length / 2", 0], through = ["r - length / 2 - r * sin(45)", "r - r * cos(45)"] },
+]
+
+[[feature]]
+id = "corner"
+type = "fillet"
+between = [["body.side.right_top", "body.start"], ["body.side.right_top", "body.end"], ["body.side.left_top", "body.start"], ["body.side.left_top", "body.end"]]
+radius = "2 mm"
+
+[[feature]]
+id = "bore"
+type = "extrude"
+operation = "cut"
+plane = "yz"
+direction = "both"
+distance = "2 * length"
+circle = { center = ["14.967 mm", 0], diameter = "5 mm" }
+
+[[feature]]
+id = "slot"
+type = "extrude"
+operation = "cut"
+plane = "xz"
+distance = "t"
+lines = [
+  { id = "low", to = ["7.5 mm", "-2.5 mm"] },
+  { id = "nose", to = ["7.5 mm", "2.5 mm"], through = ["10 mm", 0] },
+  { id = "high", to = ["-7.5 mm", "2.5 mm"] },
+  { id = "tail", to = ["-7.5 mm", "-2.5 mm"], through = ["-10 mm", 0] },
+]

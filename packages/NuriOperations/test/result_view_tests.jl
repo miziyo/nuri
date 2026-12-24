@@ -1,6 +1,7 @@
 # 결과의 판정, 지금 케이스의 결과인지, 화면에 그릴 표면의 값.
 
 import NuriOperations: judge
+import NuriSolid3D
 
 const PULLED_PLATE = """
 [case]
@@ -51,6 +52,9 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
+    yielded = judge(params, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012)]))
+    @test yielded["verdict"] == "fail" && any(occursin("1.2%", reason) for reason in yielded["reasons"])
+    @test !any(occursin("소성", reason) for reason in judge(params, stored(1e6, checked("ok"); more=[quantity("max_plastic_strain", 0.0)]))["reasons"])
     @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 
@@ -259,6 +263,60 @@ end
     end
 end
 
+@testset "흔들리는 조립품은 부품마다 판정한다" begin
+    pair(amplitude_pa, mean_pa) = record("amplitude_Pa" => amplitude_pa, "mean_Pa" => mean_pa, "frequency_Hz" => 100.0)
+    function part(name, amplitude_pa, mean_pa; change=0.02, is_at_edge=false)
+        total_pa, pairs = amplitude_pa + mean_pa, [pair(amplitude_pa, mean_pa)]
+        return record("name" => name, "max_von_mises_Pa" => amplitude_pa, "frequency_Hz" => 100.0, "half_damping_stress_Pa" => 2 * amplitude_pa, "total_change" => change, "fatigue_change" => change,
+                      "is_at_excluded_edge" => is_at_edge, "total_Pa" => total_pa, "pairs" => pairs, "half_damping_total_Pa" => total_pa, "half_damping_pairs" => pairs)
+    end
+    stored(parts...; pressure_pa=1e6, checks=[]) = Dict("quantities" => [record("name" => "plate-block_mean_pressure", "value" => pressure_pa, "parts" => ["plate", "block"])],
+        "checks" => [record("name" => "part_stress_convergence", "status" => "warning", "text" => "이유", "parts" => collect(parts)), record("name" => "damping", "status" => "ok", "text" => "감쇠"), checks...])
+    steel_plate = Dict{String, Any}("youngs_modulus" => 210e9, "yield_strength" => 355e6, "tensile_strength" => 470e6, "fatigue_group" => "steel")
+    soft = Dict{String, Any}("youngs_modulus" => 70e9, "yield_strength" => 110e6, "tensile_strength" => 200e6, "fatigue_group" => "aluminium")
+    params(; block=soft, more...) = merge(Dict{String, Any}("case" => Dict("solver" => "solid3d_harmonic"), "material" => steel_plate, "part" => Any[Dict("name" => "plate"), Dict("name" => "block", "material" => block)]),
+                                          Dict{String, Any}(String(key) => value for (key, value) in more))
+    verdicts(found) = [entry["verdict"] for entry in found["parts"]]
+    calm = stored(part("plate", 20e6, 80e6), part("block", 5e6, 45e6))
+    good = judge(params(), calm)
+    @test good["verdict"] == "ok" && good["part"] == "block"
+    @test good["safety_factor"] ≈ 110 / (50 * 1.05) # 오차를 5%보다 작게 보지 않는다.
+    # 응력은 판이 더 커도 약한 재질의 토막이 먼저 나쁘다.
+    weak = judge(params(), stored(part("plate", 20e6, 100e6), part("block", 5e6, 75e6)))
+    @test weak["verdict"] == "fail" && weak["part"] == "block" && verdicts(weak) == ["ok", "fail"]
+    # 응력이 정해지지 않은 부품은 변화의 3배를 오차로 본다. 그래도 견디면 견딘다고 하고, 아니면 판정하지 않는다.
+    unsettled(mean_pa) = judge(params(), stored(part("plate", 20e6, 80e6), part("block", 1e6, mean_pa; change=0.3)))
+    @test unsettled(20e6)["verdict"] == "ok" && unsettled(60e6)["verdict"] == "unknown"
+    @test unsettled(20e6)["safety_factor"] ≈ 110 / (21 * 1.9)
+    # 요소를 나눠 수렴했으면 오차를 3%까지 줄여 본다. 한도에서 멈췄으면 마지막 변화의 3배로 본다.
+    with_refinement(is_settled) = record(part("block", 1e6, 44e6; change=0.01).entries..., "refinements" => 3, "is_settled" => is_settled)
+    refined(is_settled) = judge(params(), stored(part("plate", 20e6, 80e6), with_refinement(is_settled)))
+    @test refined(true)["safety_factor"] ≈ 110 / (45 * 1.03) && refined(false)["safety_factor"] ≈ 110 / (45 * 1.05)
+    @test NuriOperations.assembly_stress_error(Dict("refinements" => 2, "is_settled" => false), 0.04) ≈ 0.12
+    # 조인 볼트는 나사가 모형에 없어 견딘다고 하지 않는다. 그래도 약하면 약하다고 한다.
+    @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), calm)["verdict"] == "unknown"
+    @test judge(params(; bolt=[Dict("part" => "block", "force" => 1.0)]), stored(part("plate", 1e6, 1e6), part("block", 5e6, 100e6)))["verdict"] == "fail"
+    # 이음을 믿을 수 없거나, 최대 응력이 뺀 구역의 경계에 있으면 판정하지 않는다.
+    @test judge(params(), stored(part("plate", 20e6, 80e6), part("block", 5e6, 45e6); checks=[record("name" => "joints", "status" => "warning", "text" => "미끄러짐")]))["verdict"] == "unknown"
+    @test verdicts(judge(params(), stored(part("plate", 20e6, 80e6; is_at_edge=true), part("block", 5e6, 45e6)))) == ["unknown", "ok"]
+    # 흔들리는 응력의 자리가 멀어도, 합친 응력이나 피로에 나쁜 자리가 뺀 구역의 경계에 있으면 알린다.
+    exclusion = NuriSolid3D.StressExclusion(NuriSolid3D.Box((0.0, 0.0, 0.0), (0.1, 0.01, 0.01)), 1e-3)
+    push!(exclusion.faces, NuriSolid3D.FaceSelector(1, 0.0, nothing))
+    push!(exclusion.spots, NuriSolid3D.ExcludedStress("고정 면", 1e8, (0.0, 0.0, 0.0)))
+    spot(x_m) = NuriSolid3D.StressPair(NuriSolid3D.ShakingStress(1e7, 1e7, 2e7), (x_m, 0.01, 0.005), 100.0)
+    is_at_edge(points_x_m...) = NuriOperations.is_at_excluded_edge(NuriSolid3D.VibrationStressCheck(1e7, (0.05, 0.01, 0.005), 100.0, 0.01, exclusion, 1e7, nothing,
+        NuriSolid3D.CombinedStress(spot(points_x_m[1]), [spot(points_x_m[2])], spot(points_x_m[3]), [spot(points_x_m[4])])))
+    far, near = 0.05, 1.1e-3
+    @test !is_at_edge(far, far, far, far)
+    @test is_at_edge(near, far, far, far) && is_at_edge(far, near, far, far) && is_at_edge(far, far, near, far) && is_at_edge(far, far, far, near)
+    # 맞닿은 면의 평균 압력이 약한 쪽의 항복 강도에 가까우면 약하다.
+    crushed = judge(params(), stored(part("plate", 20e6, 80e6), part("block", 5e6, 45e6); pressure_pa=100e6))
+    @test crushed["verdict"] == "fail" && occursin("평균 압력", crushed["reasons"][end])
+    # 재질이 다른 부품은 [material]의 피로 강도를 물려받지 않는다.
+    bare = judge(params(; block=Dict{String, Any}("youngs_modulus" => 70e9, "yield_strength" => 110e6)), calm)
+    @test bare["verdict"] == "unknown" && bare["part"] == "block" && bare["fatigue"]["safety_factor"] === nothing
+end
+
 const SHAKEN_PLATE = """
 [case]
 name = "떨리는 판"
@@ -312,6 +370,41 @@ frequency_tolerance = 0.05   # 시험 시간을 줄이려고 요소를 크게 �
     end
 end
 
+@testset "조립품의 진동 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "lap_joint.step"), joinpath(folder, "plate.step"))
+        text = replace(SHAKEN_PLATE, "face = \"x_min\"" => "part = \"solid #37\"\nfaces = [5]", "element_size = 0.01" => "element_size = 0.005")
+        write(joinpath(folder, "a.toml"), text)
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        field = call("result_field"; run_id=run_id)
+        @test [entry["name"] for entry in field["fields"]] == ["mode_1", "mode_2"]
+        bytes = read(joinpath(folder, field["data_file"]))
+        function numbers(name, type=Float32)
+            entry = only(filter(entry -> entry["name"] == name, field["arrays"]))
+            return ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+4*entry["length"]]))
+        end
+        z_m = numbers("positions")[3:3:end] .+ field["origin_m"][3]
+        sizes = [sqrt(sum(abs2, move)) for move in eachcol(reshape(numbers("mode_1"), 3, :))]
+        # 두 부품의 면 12개가 모두 있고, 두 부품의 움직임을 같은 배수로 줄인다. 맞닿은 자리에서는 함께 움직인다.
+        @test sort(unique(numbers("vertex_face", UInt32))) == 1:12
+        @test maximum(sizes) ≈ 1 atol = 1e-6
+        @test maximum(sizes[z_m .< 1e-6]) < 1e-3 && minimum(sizes[z_m .> 0.16 - 1e-6]) > 0.99
+        lower = numbers("vertex_face", UInt32) .<= 6
+        middle(is_lower) = (near = (lower .== is_lower) .& (abs.(z_m .- 0.08) .< 0.004); sum(sizes[near]) / count(near))
+        @test middle(true) ≈ middle(false) rtol = 0.05
+    end
+    # 떨어진 이음과, 빠뜨린 하중의 효과를 알린다.
+    decision(name, value, reason) = NuriCore.SettingDecision(name, value, :auto, reason)
+    checks = NuriOperations.joint_checks([decision("contact.a - b", "open", "경고: 밀지 않음"), decision("contact.b - c", "bonded", "붙임"),
+                                          decision("result.load_stiffening", 0.2, "경고: 큼")])
+    @test [check["name"] for check in checks] == ["joints", "load_stiffening"]
+    @test occursin("a - b", checks[1]["text"]) && !occursin("b - c", checks[1]["text"])
+    @test isempty(NuriOperations.joint_checks([decision("result.load_stiffening", 0.01, "작음")]))
+end
+
 @testset "흔들리는 부품의 표면 값" begin
     mktempdir() do folder
         project = Project(folder)
@@ -354,6 +447,61 @@ end
         @test values["combined_von_mises"] ≈ highest["value"] rtol = 0.05
         # 합친 응력은 흔들리는 응력보다 크고, 두 응력의 합보다 크지 않다.
         @test values["von_mises"] < values["combined_von_mises"] <= 1.05 * (amounts["max_von_mises"]["value"] + amounts["steady_max_von_mises"]["value"])
+    end
+    # 억지로 끼운 고리 두 개를 흔든다: 부품마다의 응력, 이은 표면, 단면이 나온다.
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "press_fit.step"), joinpath(folder, "rings.step"))
+        fixed(faces, axis) = "[[fixed]]\nfaces = $(faces)\ncomponents = [\"$(axis)\"]\n"
+        write(joinpath(folder, "a.toml"), """
+              [case]
+              name = "고리"
+              solver = "solid3d_harmonic"
+              [geometry]
+              step = "rings.step"
+              [material]
+              youngs_modulus = 210e9
+              poisson_ratio = 0.3
+              density = 7850.0
+              yield_strength = 355e6
+              tensile_strength = 470e6
+              fatigue_group = "steel"
+              [mesh]
+              element_size = 0.005
+              [[part]]
+              solid = 1
+              name = "inner"
+              [[part]]
+              solid = 2
+              name = "outer"
+              [[contact]]
+              parts = ["inner", "outer"]
+              type = "frictionless"
+              [[load]]
+              faces = [7]
+              pressure = 10e6
+              [analysis]
+              frequency_range = [100.0, 1000.0]
+              response_tolerance = 0.2
+              """ * fixed([3, 9], "x") * fixed([5, 11], "y") * fixed([4, 10], "z"))
+        run_id = call("run_start"; path="a.toml", threads=1)["run_id"]
+        @test wait_for_run(project, run_id)["state"] == "done"
+        result = call("result_read"; run_id=run_id, series=["peak_point_von_mises"])
+        amounts = Dict(entry["name"] => entry["value"] for entry in result["quantities"])
+        names = [part["name"] for part in result["judgement"]["parts"]]
+        @test length(names) == 2 && result["judgement"]["verdict"] == "ok"
+        # 라메 식: 안쪽 고리의 안쪽 면에서 끼운 응력 145.4 MPa, 흔들리는 응력 24.9 MPa
+        @test amounts["$(names[1])_combined_max_von_mises"] ≈ 170.3e6 rtol = 0.03
+        @test amounts["max_von_mises"] ≈ 24.92e6 rtol = 0.03
+        @test maximum(only(result["series"])["values"]) ≈ amounts["max_von_mises"] rtol = 0.02
+        @test amounts["steady_max_displacement"] > 0 && haskey(amounts, "$(join(names, "-"))_mean_pressure")
+        view = call("result_field"; run_id=run_id)
+        @test length(view["volume"]["grids"]) == 2
+        @test Set(entry["name"] for entry in view["fields"]) == Set(name * ending for name in ("von_mises", "combined_von_mises", "displacement") for ending in ("", "_inside"))
+        place = only(entry for entry in result["quantities"] if entry["name"] == "combined_max_von_mises")["location_m"]
+        values = Dict(entry["name"] => entry["value"] for entry in only(call("result_probe"; run_id=run_id, points=[Dict{String, Any}("point_m" => place)])["points"])["values"])
+        @test values["combined_von_mises"] ≈ amounts["combined_max_von_mises"] rtol = 0.03
     end
     # 일정한 하중의 응력은 강성에 넣지 않아도 (load_stress = "off") 있다고 알리고 판정하지 않는다.
     mktempdir() do folder
@@ -443,6 +591,72 @@ end
         @test minimum(cold_ends) <= probed[2]["value"] <= maximum(cold_ends)
         area_m2 = only(face["area_m2"] for face in faces if face["number"] == cold)
         @test sum(cold_ends) / length(cold_ends) ≈ 300 + amount("heat_in_1") / (1000 * area_m2) atol = 0.5
+    end
+end
+
+@testset "조립품의 온도와 그 온도로 휘는 모양" begin
+    mktempdir() do folder
+        project = Project(folder)
+        call(name; input...) = call_operation(project, name, Dict{String, Any}(String(key) => value for (key, value) in input))
+        cp(joinpath(REPOSITORY, "examples", "step", "two_layer_strip.step"), joinpath(folder, "strip.step"))
+        moved(path) = replace(example_text(path), "examples/step/two_layer_strip.step" => "strip.step", "examples/heat3d/two_layer_strip.toml" => "heat.toml")
+        heat = moved("heat3d/two_layer_strip.toml")
+        write(joinpath(folder, "heat.toml"), heat)
+        write(joinpath(folder, "stress.toml"), moved("solid3d/two_layer_strip_heat.toml"))
+        write(joinpath(folder, "timed.toml"), replace(heat, "heat3d_steady" => "heat3d_transient", r"(?m)^conductivity = .*$" => s"\0\ndensity = 5000.0\nspecific_heat = 500.0") *
+                                              "\n[time]\nend_time = 100.0\ntime_step = 10.0\ninitial_temperature = 293.15\n[mesh]\nsurface_level = 3\ninterior_level = 3\n")
+        solve(path) = (run_id = call("run_start"; path=path, threads=2)["run_id"]; (wait_for_run(project, run_id)["state"], run_id))
+        amounts(run_id) = Dict(entry["name"] => entry["value"] for entry in call("result_read"; run_id=run_id)["quantities"])
+        state, run_id = solve("heat.toml")
+        @test state == "done"
+        # 직렬 열저항의 식
+        flux_W_m2 = 100 / (1 / 1000 + 0.002 / 53.3 + 1 / 5000 + 0.002 / 167)
+        lower_K = 293.15 + flux_W_m2 * (1 / 1000 + 0.002 / 53.3)
+        upper_K = 393.15 - flux_W_m2 * 0.002 / 167
+        found = amounts(run_id)
+        @test found["steel_joint"] ≈ lower_K atol = 0.01
+        @test found["aluminium_joint"] ≈ upper_K atol = 0.01
+        @test found["heat_in_1"] ≈ -1e-3 * flux_W_m2 rtol = 1e-4
+        @test found["heat_in_2"] ≈ 1e-3 * flux_W_m2 rtol = 1e-4
+        @test all(check -> check["status"] == "ok", call("result_read"; run_id=run_id)["checks"])
+
+        # 맞닿은 두 면은 같은 자리에 있지만 저마다 자기 부품의 온도로 그린다. 면 번호는 조립품 전체의 번호다.
+        function surface_values(run_id)
+            field = call("result_field"; run_id=run_id)
+            bytes = read(joinpath(folder, field["data_file"]))
+            values(name, type) = (entry = only(item for item in field["arrays"] if item["name"] == name);
+                                  ltoh.(reinterpret(type, bytes[entry["offset"]+1:entry["offset"]+sizeof(type)*entry["length"]])))
+            return field, values("vertex_face", UInt32), values
+        end
+        field, faces, values = surface_values(run_id)
+        temperatures = values("temperature", Float32)
+        for (face, expected_K) in ((5, 293.15 + flux_W_m2 / 1000), (6, lower_K), (11, upper_K), (12, 393.15))
+            @test all(isapprox(expected_K; atol=0.05), temperatures[faces .== face])
+        end
+        @test length(field["volume"]["grids"]) == 2
+        inside(z) = only(entry["value"] for entry in only(call("result_probe"; run_id=run_id, points=Any[Dict{String, Any}("point_m" => [0.05, 0.005, z])])["points"])["values"] if entry["name"] == "temperature_inside")
+        @test inside(0.001) ≈ lower_K - flux_W_m2 * 0.001 / 53.3 atol = 0.05
+        @test inside(0.003) ≈ 393.15 - flux_W_m2 * 0.001 / 167 atol = 0.05
+
+        state, run_id = solve("stress.toml")
+        @test state == "done"
+        # CalculiX의 끝 (100, 5, 4) mm의 변위 (benchmarks/calculix/solid3d_heated_strip)
+        field, _, values = surface_values(run_id)
+        positions, moves = [reshape(values(name, Float32), 3, :) for name in ("positions", "displacement")]
+        tip = argmin(vertex -> sum(abs2, positions[:, vertex] .+ field["origin_m"] .- (0.1, 0.005, 0.004)), axes(positions, 2))
+        @test moves[3, tip] ≈ -2.4486e-3 rtol = 1e-2
+        @test moves[1, tip] ≈ 0.25476e-3 rtol = 1e-2
+        println("  열로 휜 띠 끝의 변위 (mm): ", 1000 .* moves[:, tip], " / CalculiX: 0.25476, 0, -2.4486")
+
+        # 비정상이면 시각마다의 온도도 부품의 순서대로 잇는다.
+        state, run_id = solve("timed.toml")
+        @test state == "done"
+        field, faces, values = surface_values(run_id)
+        in_time = reshape(values("temperature_times", Float32), length(faces), length(field["times_s"]))
+        @test in_time[:, end] == values("temperature", Float32)
+        @test all(isapprox(293.15; atol=0.01), in_time[faces .== 6, 1])
+        @test maximum(in_time[faces .== 6, end]) ≈ lower_K atol = 0.5
+        @test length(values("temperature_inside_times", Float32)) == length(field["times_s"]) * length(values("wall_distance", Float32))
     end
 end
 

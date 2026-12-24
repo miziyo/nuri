@@ -1,0 +1,41 @@
+# OpenFOAM 튜토리얼 interFoam/laminar/sloshingTank2D: 너비 40 m, 높이 30 m인 배의 수조가 40초 동안 기울고 움직인다.
+# 운동 표는 튜토리얼의 SDA 식 (lamda = 50으로 줄인 값)으로 만들었다. 모서리는 깎여 있다 (아래 5 m, 위 10 m, 45도).
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/sloshing_tank.toml
+[case]
+name = "sloshing_tank"
+solver = "flow3d"
+
+[domain]
+lower = [0.0, -20.0, -10.0]
+upper = [1.0, 20.0, 20.0]
+
+[geometry]
+stl = "examples/openfoam_tutorials/sloshing_tank_corners.stl"
+
+[free_surface]
+level = 0.0
+gas_density = 1.0
+gas_viscosity = 1.48e-5
+surface_tension = 0.0
+
+[fluid]
+density = 998.2
+viscosity = 1.0e-6
+
+[tank_motion]
+motion_csv = "examples/openfoam_tutorials/sloshing_tank_motion.csv"
+axis = "x"
+
+[boundary]
+x_min = "slip"
+x_max = "slip"
+y_min = "slip"
+y_max = "slip"
+z_min = "slip"
+z_max = "slip"
+
+[time]
+end_time = 40.0
+
+[grid]
+cell_size = 0.5

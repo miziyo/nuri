@@ -35,8 +35,12 @@ export const filled = (table) => ({ points: {}, edges: [], circles: [], rules: [
 export function kindOf(table, name) {
   if (name in table.points) return 'point';
   const edge = table.edges.find((entry) => entry.id === name);
+  if (edge?.via) return 'curve'; // 매끈한 곡선에는 조건을 붙일 수 없다. 지나는 점에 붙인다.
   return edge && !edge.center ? 'line' : 'round';
 }
+
+// 변이나 원이 쓰는 점의 이름
+const pointsUsed = (entry) => [entry.from, entry.to, entry.center, ...(entry.via ?? [])].filter(Boolean);
 
 function newName(table, stem) {
   const used = new Set([
@@ -83,7 +87,7 @@ function addEdge(table, from, to, center) {
 export function addLine(table, start, end) {
   const own = [];
   const names = [start, end].map((spot) => pointAt(table, spot, own));
-  if (names[0] === names[1] || table.edges.some((edge) => !edge.center && names.includes(edge.from) && names.includes(edge.to)))
+  if (names[0] === names[1] || table.edges.some((edge) => !edge.center && !edge.via && names.includes(edge.from) && names.includes(edge.to)))
     return own;
   const id = addEdge(table, ...names);
   const [across, up] = minus(end.place, start.place).map((value) => Math.abs(value) < 1e-9);
@@ -130,12 +134,7 @@ export function addCircle(table, center, radius) {
 
 // ---- 지우기와 합치기 ----
 
-const pointsOf = (table) =>
-  new Set(
-    [...table.edges.flatMap((edge) => [edge.from, edge.to, edge.center]), ...table.circles.map((circle) => circle.center)].filter(
-      Boolean,
-    ),
-  );
+const pointsOf = (table) => new Set([...table.edges, ...table.circles].flatMap(pointsUsed));
 
 function cleanRules(table) {
   const names = new Set([
@@ -152,7 +151,7 @@ function cleanRules(table) {
 export function erase(table, names) {
   const gone = new Set(names);
   const before = pointsOf(table);
-  const stays = (entry) => ![entry.id, entry.from, entry.to, entry.center].some((name) => gone.has(name));
+  const stays = (entry) => ![entry.id, ...pointsUsed(entry)].some((name) => gone.has(name));
   table.edges = table.edges.filter(stays);
   table.circles = table.circles.filter(stays);
   const used = pointsOf(table);
@@ -164,14 +163,16 @@ export function erase(table, names) {
 
 export const canMerge = (table, name, other) =>
   !table.edges.some((edge) => {
-    const ends = [edge.from, edge.to, edge.center];
+    const ends = pointsUsed(edge);
     return ends.includes(name) && ends.includes(other);
   });
 
 export function merge(table, name, other) {
   const swap = (value) => (value === name ? other : value);
-  for (const entry of [...table.edges, ...table.circles])
+  for (const entry of [...table.edges, ...table.circles]) {
     for (const key of ['from', 'to', 'center']) if (key in entry) entry[key] = swap(entry[key]);
+    if (entry.via) entry.via = entry.via.map(swap);
+  }
   table.rules = table.rules.map((rule) => ({ ...rule, of: rule.of.map(swap) }));
   delete table.points[name];
   cleanRules(table);
@@ -267,6 +268,7 @@ export function radiusOf(table, name, seen) {
 // 변과 원을 지나는 점들 (mm). 화면에 그리거나 마우스와의 거리를 잴 때 쓴다.
 export function trace(table, name, seen) {
   const edge = table.edges.find((entry) => entry.id === name);
+  if (edge?.via) return smoothCurve([edge.from, ...edge.via, edge.to].map((point) => seen.points[point]));
   if (edge && !edge.center) return [seen.points[edge.from], seen.points[edge.to]];
   const center = seen.points[(edge ?? table.circles.find((entry) => entry.id === name)).center];
   const radius = radiusOf(table, name, seen);
@@ -279,4 +281,64 @@ export function trace(table, name, seen) {
     const now = start + (turn * step) / count;
     return [center[0] + radius * Math.cos(now), center[1] + radius * Math.sin(now)];
   });
+}
+
+// 점을 차례로 지나는 매끈한 곡선의 꺾은선. NuriCAD의 smooth_curve.jl과 같은 셈이다. 하나를 고치면 다른 하나도 고친다.
+export function smoothCurve(points, pieces = 16) {
+  const places = [0];
+  for (let index = 1; index < points.length; index += 1)
+    places.push(places[index - 1] + Math.hypot(...minus(points[index], points[index - 1])));
+  const axes = [0, 1].map((axis) => {
+    const values = points.map((point) => point[axis]);
+    return { values, slopes: smoothSlopes(places, values) };
+  });
+  const found = [points[0]];
+  for (let index = 1; index < points.length; index += 1) {
+    const width = places[index] - places[index - 1];
+    for (let piece = 1; piece <= pieces; piece += 1) {
+      const t = piece / pieces;
+      found.push(
+        axes.map(
+          ({ values, slopes }) =>
+            (1 + 2 * t) * (1 - t) ** 2 * values[index - 1] +
+            t * (1 - t) ** 2 * width * slopes[index - 1] +
+            t * t * (3 - 2 * t) * values[index] +
+            t * t * (t - 1) * width * slopes[index],
+        ),
+      );
+    }
+  }
+  return found;
+}
+
+// 점마다의 기울기. 양 끝은 끝의 점 넷을 지나는 다항식의 기울기이고, 가운데는 2차 미분이 이어지게 푼다.
+function smoothSlopes(places, values) {
+  const last = places.length - 1;
+  const used = Math.min(4, places.length);
+  const slopes = values.map(() => 0);
+  slopes[0] = polynomialSlope(places.slice(0, used), values.slice(0, used), places[0]);
+  slopes[last] = polynomialSlope(places.slice(-used), values.slice(-used), places[last]);
+  const upper = [0];
+  const right = [slopes[0]];
+  for (let index = 1; index < last; index += 1) {
+    const before = 1 / (places[index] - places[index - 1]);
+    const after = 1 / (places[index + 1] - places[index]);
+    const pivot = 2 * (before + after) - before * upper[index - 1];
+    const sum = 3 * ((values[index] - values[index - 1]) * before ** 2 + (values[index + 1] - values[index]) * after ** 2);
+    upper.push(after / pivot);
+    right.push((sum - before * right[index - 1]) / pivot);
+  }
+  for (let index = last - 1; index > 0; index -= 1) slopes[index] = right[index] - upper[index] * slopes[index + 1];
+  return slopes;
+}
+
+function polynomialSlope(places, values, at) {
+  return places.reduce((total, place, index) => {
+    const others = places.filter((_, other) => other !== index);
+    const change = others.reduce(
+      (sum, _, skipped) => sum + others.reduce((product, other, position) => (position === skipped ? product : product * (at - other)), 1),
+      0,
+    );
+    return total + (values[index] * change) / others.reduce((product, other) => product * (place - other), 1);
+  }, 0);
 }
