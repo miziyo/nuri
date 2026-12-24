@@ -1,6 +1,7 @@
 # 102. 3D 열전도 (잘린 칸 Q1): 제작 해 수렴, 패치 시험, CalculiX 비교, 목표 기준 세분화를 검사한다.
 module Heat3DBenchmark
 
+import NuriCore
 using NuriGeometry
 using NuriHeat3D
 using Printf
@@ -169,6 +170,32 @@ end
     end
     @test transient_errors[2] < transient_errors[1]
     @test transient_errors[2] <= 0.05
+
+    # H8. H7의 판에서 구멍 벽과 주위의 온도가 시간에 따라 변한다. 구멍: 0, 5, 15, 20, 30 s에 300, 400, 400, 320, 320 K. 주위: 0, 30 s에 300, 330 K.
+    # 기준: CalculiX (*AMPLITUDE)를 H7처럼 간격 0으로 외삽한 값. 허용: 격자 3개에서 최대 오차가 줄고 관측 차수가 1 이상, 가장 고운 격자에서 0.05 K 이하.
+    hole_K = TimedValue(1.0, NuriCore.TableSignal([0.0, 5.0, 15.0, 20.0, 30.0], [300.0, 400.0, 400.0, 320.0, 320.0]))
+    ambient_K = TimedValue(1.0, NuriCore.TableSignal([0.0, 30.0], [300.0, 330.0]))
+    changing_problem = HeatProblem3D(plate_shape; conductivity_W_mK=200.0, density_heat_capacity_J_m3K=2.43e6, initial_temperature_K=300.0,
+        boundary_conditions=[condition isa TemperatureBC ? TemperatureBC(condition.selector, hole_K) :
+                             ConvectionBC(condition.selector, condition.coefficient_W_m2K, ambient_K) for condition in plate_problem.boundary_conditions])
+    calculix_changing_K = [313.961 352.400 308.550 354.909;
+                           335.487 347.375 331.618 355.431;
+                           333.335 327.330 334.246 328.407]
+    changing_errors = Float64[]
+    for (interior_level, surface_level) in ((1, 2), (2, 3), (3, 4))
+        tree = heat_octree(plate_shape; root_size_m=0.01, interior_level=interior_level, surface_level=surface_level,
+                           max_level=surface_level + 1)
+        space = Q1Space(changing_problem, tree)
+        history = solve_transient(changing_problem, space; end_time_s=30.0, time_step_s=0.1, save_every=100)
+        values = [evaluate_field(space, history.temperatures_K[n + 1], probe)[1] for n in 1:3, probe in probes]
+        push!(changing_errors, maximum(abs.(values .- calculix_changing_K)))
+        @printf("HEAT3D H8 changing_calculix surface_level=%d elements=%d max_error=%.4f K\n",
+            surface_level, element_count(space), changing_errors[end])
+    end
+    changing_orders = log2.(changing_errors[1:2] ./ changing_errors[2:3])
+    @printf("HEAT3D H8 observed orders=%s\n", round.(changing_orders; digits=2))
+    @test all(>=(1), changing_orders)
+    @test changing_errors[3] <= 0.05
 
     # H5. 목표 기준 세분화: 판 0.1 × 0.1 × 0.01 m, 아래 칩 1 cm² (열유속 2e5 W/m²), 윗면 대류 h = 500, T∞ = 300 K.
     # 목표 = 칩 아래 2 mm 층의 평균 온도. 기준: 균일 단계 2, 3, 4 (308.5316, 308.5732, 308.5859 K)의
