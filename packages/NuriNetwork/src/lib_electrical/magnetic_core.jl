@@ -18,13 +18,15 @@ struct EEMagneticCoreRecord
 end
 
 """
-    MagneticCore(; path_length_m=0.032, area_m2=1.6e-5, saturation_magnetization_A_m=1e6, shape_A_m=82,
+    MagneticCore(; parameterization=:jiles_atherton, path_length_m=0.032, area_m2=1.6e-5, remanence_T=0.68,
+        coercivity_A_m=151, saturation_flux_density_T=1.25, saturation_field_A_m=3000, bh_fields_A_m, bh_densities_T,
+        saturation_magnetization_A_m=1e6, shape_A_m=82,
         interdomain_coupling=1e-4, reversible_coefficient=0.1, bulk_coupling_A_m=200, eddy=false,
         lamination_thickness_m=1e-4, resistivity_Ohm_m=1.03e-7, geometry_coefficient=6, averaging_period_s=1e-3,
         averaging_samples=32, thermal=false, thermal_mass_J_K=2, initial_temperature_K=293.15,
         eddy_regularization=1e-7)
 
-Simscape Electrical Magnetic Core의 Jiles-Atherton 방식이다. 포트 (N, S[, H]). 자속 φ는 N으로 들어가 S로 나간다.
+Simscape Electrical Magnetic Core다. 포트 (N, S[, H]). 자속 φ는 N으로 들어가 S로 나간다.
 mmf = l H, φ = A B, B = μ₀ (H_m + M). 상태는 H_m [A/m], M [A/m], 손실 적분 W_h, W_e [J], (열이면 T [K]).
 
     H = H_m + K_e dB/dt,   K_e = d²/(2βρ)   (맴돌이를 끄면 K_e는 작은 `eddy_regularization`)
@@ -41,8 +43,12 @@ H 포트 온도는 T다 (자기 특성은 온도에 따라 변하지 않는다).
 
 출력: [H = mmf/l [A/m], B [T], M [A/m], P_h [W], P_e [W]].
 
-없는 선택지: 자기 특성 (데이터시트 Br, Hc, Bm, Hm)과 Saturated BH 표 방식. Simscape는 두 방식 모두 수치 최적화로
-JA 값을 맞춘다 (PC 측정, 닫힌 식 없음). JA 값을 직접 준다.
+매개변수화 (세 방식 모두 같은 JA 모델이다, PC 측정):
+- `:jiles_atherton` (기본, 312r과 같음): JA 값 (M_s, a, α, c, k)을 직접 준다.
+- `:magnetic_characteristics`: 데이터시트 B_r, H_c, B_m, H_m에서 JA 값을 맞춘다 (`ee_core_fit_characteristics`).
+- `:bh_curve`: 포화 고리의 내려가는 가지 B(H) 표에서 JA 값을 맞춘다 (`ee_core_fit_bh_curve`).
+Simscape도 수치 최적화로 맞추지만 기준을 알 수 없어 (맞춘 고리가 목표 B_r, H_c를 지나지도 않는다) Nuri는 자기 기준으로
+맞춘다. 그래서 두 방식의 JA 값은 Simscape와 다르다 (docs/reports/312s).
 """
 struct MagneticCore <: Component
     path_length_m::Float64
@@ -62,11 +68,23 @@ struct MagneticCore <: Component
     memory::Vector{EEMagneticCoreRecord}
 end
 
-function MagneticCore(; path_length_m=0.032, area_m2=1.6e-5, saturation_magnetization_A_m=1e6, shape_A_m=82,
+function MagneticCore(; parameterization=:jiles_atherton, path_length_m=0.032, area_m2=1.6e-5,
+        remanence_T=0.68, coercivity_A_m=151, saturation_flux_density_T=1.25, saturation_field_A_m=3000,
+        bh_fields_A_m=EE_CORE_DEFAULT_BH_FIELDS_A_M, bh_densities_T=EE_CORE_DEFAULT_BH_DENSITIES_T,
+        saturation_magnetization_A_m=1e6, shape_A_m=82,
         interdomain_coupling=1e-4, reversible_coefficient=0.1, bulk_coupling_A_m=200, eddy=false,
         lamination_thickness_m=1e-4, resistivity_Ohm_m=1.03e-7, geometry_coefficient=6, averaging_period_s=1e-3,
         averaging_samples=32, thermal=false, thermal_mass_J_K=2, initial_temperature_K=293.15,
         eddy_regularization=1e-7)
+    if parameterization == :magnetic_characteristics
+        saturation_magnetization_A_m, shape_A_m, interdomain_coupling, reversible_coefficient, bulk_coupling_A_m =
+            ee_core_fit_characteristics(remanence_T, coercivity_A_m, saturation_flux_density_T, saturation_field_A_m)
+    elseif parameterization == :bh_curve
+        saturation_magnetization_A_m, shape_A_m, interdomain_coupling, reversible_coefficient, bulk_coupling_A_m =
+            ee_core_fit_bh_curve(bh_fields_A_m, bh_densities_T)
+    elseif parameterization != :jiles_atherton
+        throw(ArgumentError("parameterization must be :magnetic_characteristics, :bh_curve or :jiles_atherton"))
+    end
     c = ee_nonnegative_parameter(reversible_coefficient, :reversible_coefficient)
     if c >= 1
         throw(ArgumentError("reversible_coefficient must be below 1"))
@@ -116,15 +134,18 @@ ee_core_volume_m3(component::MagneticCore) = component.path_length_m * component
 Jiles-Atherton 기울기 S (PC 측정 식, `direction`는 δ = ±1).
 """
 function ee_core_slope(component::MagneticCore, field_A_m, magnetization_A_m, direction)
-    c = component.reversible_coefficient
-    alpha = component.interdomain_coupling
-    argument = (field_A_m + alpha * magnetization_A_m) / component.shape_A_m
-    anhysteretic_A_m = component.saturation_magnetization_A_m * ee_langevin(argument)
-    anhysteretic_slope = component.saturation_magnetization_A_m / component.shape_A_m * ee_langevin_slope(argument)
+    return ee_core_slope(component.saturation_magnetization_A_m, component.shape_A_m, component.interdomain_coupling,
+        component.reversible_coefficient, component.bulk_coupling_A_m, field_A_m, magnetization_A_m, direction)
+end
+
+# 같은 기울기를 JA 값 (M_s, a, α, c, k)으로 직접 구한다 (데이터시트 맞춤에서 쓴다).
+function ee_core_slope(saturation_A_m, shape_A_m, alpha, c, bulk_A_m, field_A_m, magnetization_A_m, direction)
+    argument = (field_A_m + alpha * magnetization_A_m) / shape_A_m
+    anhysteretic_A_m = saturation_A_m * ee_langevin(argument)
+    anhysteretic_slope = saturation_A_m / shape_A_m * ee_langevin_slope(argument)
     irreversible_A_m = (magnetization_A_m - c * anhysteretic_A_m) / (1 - c)
     u = direction * (anhysteretic_A_m - irreversible_A_m)
-    value = ((1 - c) * u / (component.bulk_coupling_A_m - alpha * u) + c * anhysteretic_slope) /
-        (1 - alpha * c * anhysteretic_slope)
+    value = ((1 - c) * u / (bulk_A_m - alpha * u) + c * anhysteretic_slope) / (1 - alpha * c * anhysteretic_slope)
     if isfinite(value)
         return value
     end
