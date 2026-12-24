@@ -20,9 +20,9 @@
   출력 = 변환기 게이트 입력 순서, 같은 NetworkBlock의 입력에 되먹임), Array of Electrical Nodes와 Battery 연결자 2종
   (`NodeArrayConnector`, 원소 단락). PC 측정 docs/problems/312o-pc-probe.md: 벡터 원소 k = 소자 k, Electrical 기준 포트는
   Simscape가 접지로 단락 (기본 `reference_ports=:grounded`, 물리 방식 `:floating`). Simscape 6펄스 7e-13.
-  열린 문제: 회로망 출력 → 같은 회로망 입력 고리에서 상태가 있으면 기록 점 대수 출력이 틀림
-  (docs/problems/312o-network-self-loop.md, 1D 풀이기 스레드가 고치는 중). 고침이 병합되면 gate_multiplexer 시험 2번
-  Electrical에서 직류 전류 비교를 다시 넣는다.
+  직류 전류 오류 (docs/problems/312o-network-self-loop.md)는 동시 스위치 전환 문제였고 PR #325가 고쳤다. 312p PR에서
+  gate_multiplexer 시험·벤치마크에 직류 전류 비교를 되살렸다. 주의: 양쪽 방향 감시 함수 스위치 (Relay, SPMT, 차단기,
+  고장 부품)는 같은 문제가 생길 수 있다. 새 스위치는 `threshold_guard`, `guard_directions` 1, `crosses_from_rest` true.
 - 앞 묶음 312n (docs/reports/312n-electrical-overhead-line-frequency-dependent.md): Frequency-Dependent Overhead Line
   (Three-Phase)을 물리 이론 (내부 임피던스 Bessel 식, 거울 상, Carson 땅 귀로, 전위 계수)으로 만듦. Z(s)를 실수 s에서
   R₀ + sL∞ + Σ s a_k M_k/(s+a_k) (극 8개, M_k 음의 고유값 자름)로 맞추고 π 사다리 50구간. 기준해 1.4e-7, 이론 모드 1.2e-4
