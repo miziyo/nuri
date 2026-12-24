@@ -43,8 +43,8 @@ const EE_MMC_CASE_KEYWORDS = (; topology=:topology, fidelity=:fidelity, capacito
     gate_turn_off_voltage_V=:gate_turn_off_voltage_V, holding_current_A=:holding_current_A,
     diode_forward_voltage_V=:diode_forward_voltage_V, diode_on_resistance_Ohm=:diode_on_resistance_Ohm,
     diode_off_conductance_S=:diode_off_conductance_S, snubber=:snubber, snubber_resistance_Ohm=:snubber_resistance_Ohm,
-    snubber_capacitance_F=:snubber_capacitance_F)
-const EE_MMC_CASE_SYMBOLS = (:topology, :fidelity, :capacitor_voltages, :switching_device, :snubber)
+    snubber_capacitance_F=:snubber_capacitance_F, zero_reference=:zero_reference)
+const EE_MMC_CASE_SYMBOLS = (:topology, :fidelity, :capacitor_voltages, :switching_device, :snubber, :zero_reference)
 
 register_network_component!("modular_multilevel_converter_arm", ModularMultilevelConverterArm, EE_MMC_CASE_KEYWORDS;
     symbol_keywords=EE_MMC_CASE_SYMBOLS)

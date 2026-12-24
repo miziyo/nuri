@@ -561,4 +561,4 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     RegulatedDCDCConverter, Thyristor, ThyristorEquivalent, TabulatedThyristor,
     DynamicLoad, DynamicLoadDC, DynamicLoadAC, StepperMotorDriver, UnipolarStepperMotorDriver, MagneticCore,
     ModularMultilevelConverterArm, ModularMultilevelConverterLeg, ModularMultilevelConverterThreePhase,
-    ModularMultilevelConverter, EEMMCSubmodule, EEMMCArmAverage
+    ModularMultilevelConverter, EEMMCArmEquivalent
