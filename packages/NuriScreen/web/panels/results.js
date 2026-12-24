@@ -14,7 +14,7 @@ const CHECK_TEXTS = { ok: '확인함', warning: '주의', unknown: '확인하지
 const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displacement: '최대 변위', buckling_load_factor: '좌굴하는 하중 배수', buckling_load_factor_above: '좌굴하지 않는 하중 배수 (여기까지 봄)', element_count: '요소 수', node_count: '절점 수', unknown_count: '미지수의 수',
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
-  max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력',
+  max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력', combined_max_von_mises: '일정한 하중과 흔들림을 합친 최대 응력',
   max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
 const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
@@ -175,7 +175,7 @@ export function show(body, app) {
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
-      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / 최대 응력)`) : null,
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / ${judgement.fatigue.mean_Pa > 0 ? '흔들리는 응력' : '최대 응력'})`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
       judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
@@ -273,7 +273,8 @@ export function show(body, app) {
   function drawValues() {
     const names = new Set(result.quantities.map(({ name }) => name)), isChanging = isChangingFlow();
     const shown = result.quantities.filter((entry) => isListed(entry) && !(isChanging && names.has(`${entry.name}_mean`)));
-    const title = ({ name, note }) => `${isChanging && isPortValue(name) ? '끝날 때 ' : ''}${nameText(name, note)}`;
+    const hasCombined = result.quantities.some(({ name }) => name === 'combined_max_von_mises');
+    const title = ({ name, note }) => name === 'max_von_mises' && hasCombined ? '흔들리는 응력의 최대 (von Mises)' : `${isChanging && isPortValue(name) ? '끝날 때 ' : ''}${nameText(name, note)}`;
     return make('div', { className: 'group' }, make('h3', {}, '값'), facts(shown.map((entry) => [title(entry), valueText(entry)])));
   }
 

@@ -11,6 +11,10 @@ const AUTO_INTERNAL_STEADY_TOLERANCE = 1e-4
 const PIPE_TRANSITION_REYNOLDS = 2300.0
 const PORT_KEYS = Set(["name", "faces", "type", "velocity", "flow_rate", "profile", "pressure", "time_profile", "temperature"])
 const FORCE_KEYS = Set(["name", "faces", "center"])
+const TURBULENCE_MODEL = "realizable_k_epsilon"
+const TURBULENCE_KEYS = Set(["model", "intensity"])
+# 벽 법칙에서 로그 층이 시작하는 y⁺
+const LOG_LAYER_START = 30.0
 # 맥동 흐름의 한 주기에 쓰는 가장 적은 시간 단계 수
 const SMALLEST_STEPS_PER_PERIOD = 100
 """
@@ -54,6 +58,8 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 - `[time]`: `mode` ("auto", "steady", "transient"), `cfl`, `scheme`, `end_time` (s), `steady_tolerance`.
   "auto"는 `time_profile`이 있으면 "transient", 없으면 "steady"다.
   "steady"의 중간 상태는 실제 시간의 흐름이 아니다. 앞의 상태들을 섞어 정상 해로 건너뛴다 (`run_until_steady!`).
+- `[turbulence]` (선택): `model` ("auto", "realizable_k_epsilon", "none"), `intensity` (고른 속도로 들어오는 포트의 난류 세기).
+  "auto"는 레이놀즈 수가 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크면 난류 모형을 켠다. 지금은 균일 격자의 정상 흐름에서만 쓸 수 있고, 온도와 함께 쓸 수 없다.
 - `[report]` (선택): `[[report.probes]]` (`name`, `point`), `[[report.pressure_differences]]` (`name`, `first`, `second`),
   `[[report.forces]]` (`name`, `faces`: 벽 면 목록, 기본 모든 벽, `center`: 토크를 재는 점, 기본 원점).
 - `[output]` (선택): `vtk`, `history` ("transient"에서 단계마다 유량, 압력, 힘을 적는 CSV).
@@ -71,14 +77,14 @@ const SLIDING_WALL_KEYS = Set(["faces", "velocity", "angular_velocity", "center"
 function run_flow3d_internal(params::AbstractDict; base_directory::AbstractString=".",
                              log::NuriCore.DecisionLog=NuriCore.DecisionLog(), monitor=nothing, solve_heat=solve_fluid_heat, adjustable_inflow=false)
     plan = plan_internal_flow(params; base_directory=base_directory, log=log, adjustable_inflow=adjustable_inflow)
-    (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme, transient, cfl, schedule) = plan
+    (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, turbulence, heat, octree, cell_size, scheme, transient, cfl, schedule) = plan
     grid_table = get(params, "grid", Dict{String, Any}())
     time_table = get(params, "time", Dict{String, Any}())
     output = get(params, "output", Dict{String, Any}())
     settings = (nu=nu, density=density, scheme=scheme, cfl=Float64(cfl),
                 reference_velocity=reference_velocity, reference_length=length_scale)
     if octree === nothing
-        simulation = InternalFlowSimulation(region, Float64(cell_size); settings...)
+        simulation = InternalFlowSimulation(region, Float64(cell_size); turbulence=turbulence.model, turbulence_intensity=turbulence.intensity, settings...)
         push!(log, NuriCore.SettingDecision("grid.dims", simulation.grid.dims, :auto,
             "형상의 상자를 두 칸 넘게 넓혀 덮음. 유체가 지나는 면 $(sum(length, simulation.cuts.faces))개"))
     else
@@ -110,6 +116,10 @@ function run_flow3d_internal(params::AbstractDict; base_directory::AbstractStrin
             push!(log, NuriCore.SettingDecision("result.steady", false, :auto,
                 "주의: end_time까지 정상에 닿지 않음 (변화율 $(round(status.residual; sigdigits=3))). 비정상 흐름이거나 end_time이 짧음"))
         end
+    end
+    if turbulence.model
+        push!(log, wall_layer_decision(simulation))
+        warn_sudden_expansion!(log, simulation)
     end
     if octree !== nothing
         push!(log, NuriCore.SettingDecision("grid.cells", count(simulation.grid.active_cells), :auto, octree_cells_text(simulation.grid)))
@@ -156,19 +166,24 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         throw(ArgumentError("internal flow needs at least one port with a pressure (type = \"pressure\" or \"outflow\")"))
     end
     walls = SlidingWall[sliding_wall_from_table(catalog, entry, index, log) for (index, entry) in enumerate(get(params, "wall", Any[]))]
-    region = FluidRegion(catalog, ports, walls)
-
     extent = box_extent(bounding_box(shape))
     length_scale = isempty(ports) ? minimum(extent) : minimum(hydraulic_diameter, ports)
     reference_velocity = internal_reference_velocity(catalog, ports, walls, length_scale, maximum(extent), nu)
     if reference_velocity == 0
         throw(ArgumentError("nothing drives the flow: give an inflow, a pressure difference between ports or a moving wall"))
     end
-    warn_turbulence!(log, reference_velocity, length_scale, nu)
     grid_table = get(params, "grid", Dict{String, Any}())
     heat = solves_heat(params) ? heat_settings(params, catalog, ports, log) : nothing
     port_cells = heat === nothing ? AUTO_CELLS_ACROSS_PORT : thermal_cells_across(heat, reference_velocity, length_scale, maximum(extent), nu)
     grid_type = internal_grid_type(grid_table, length_scale, extent, log; port_cells=port_cells)
+    time_table = get(params, "time", Dict{String, Any}())
+    transient = internal_flow_is_transient(ports, time_table, log)
+    obstacle = turbulence_obstacle(; heat=heat !== nothing, transient=transient, octree=grid_type == "octree")
+    turbulence = turbulence_from_table(get(params, "turbulence", Dict{String, Any}()), reference_velocity * length_scale / nu, obstacle, log)
+    if turbulence.model
+        ports = [turbulent_port(port, entry, nu, log) for (port, entry) in zip(ports, get(params, "port", Any[]))]
+    end
+    region = FluidRegion(catalog, ports, walls)
     if grid_type == "octree"
         octree = octree_from_table(region, grid_table, length_scale, extent, port_cells, log)
         cell_size = octree.cell_size
@@ -179,7 +194,6 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
         end
     end
 
-    time_table = get(params, "time", Dict{String, Any}())
     scheme_name = NuriCore.decide_setting!(log, time_table, "scheme"; name="time.scheme") do
         peclet = reference_velocity * Float64(cell_size) / nu
         choice = peclet > 2 ? "quick" : "central"
@@ -189,7 +203,6 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     if !haskey(schemes, scheme_name)
         throw(ArgumentError("unknown scheme $(repr(scheme_name)); available: quick, central, auto"))
     end
-    transient = internal_flow_is_transient(ports, time_table, log)
     if transient && heat !== nothing
         throw(ArgumentError("the temperature can be solved only for steady flow"))
     end
@@ -216,7 +229,7 @@ function plan_internal_flow(params::AbstractDict; base_directory::AbstractString
     end
     schedule = (end_time=Float64(end_time), period=period, starts_steady=starts_steady,
                 settling_limit=automatic_settling_time(maximum(extent) / reference_velocity, length_scale, nu))
-    return (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, heat, octree, cell_size, scheme=schemes[scheme_name], transient, cfl, schedule)
+    return (; nu, density, catalog, ports, region, length_scale, extent, reference_velocity, turbulence, heat, octree, cell_size, scheme=schemes[scheme_name], transient, cfl, schedule)
 end
 
 # 정상 흐름을 찾는 데 주는 시간 (s). `passing`은 유체가 형상을 지나는 시간이다.
@@ -417,11 +430,97 @@ function internal_reference_velocity(catalog::FaceCatalog, ports, walls, length_
     return velocity
 end
 
+# 층류로 푼 뒤에 유량이 바뀌었을 때 (1D 회로와 이은 부품) 난류 범위에 들었는지 본다.
 function warn_turbulence!(log::NuriCore.DecisionLog, velocity::Real, length_scale::Real, nu::Real)
     reynolds = velocity * length_scale / nu
     if reynolds > PIPE_TRANSITION_REYNOLDS
         push!(log, NuriCore.SettingDecision("flow.reynolds_number", round(reynolds; sigdigits=3), :auto,
-            "주의: 관에서 난류가 생기는 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크다. 난류 모형이 없으므로 압력 강하를 믿기 어렵다"))
+            "주의: 관에서 난류가 생기는 $(round(Int, PIPE_TRANSITION_REYNOLDS))보다 크다. 층류로 풀었으므로 압력 강하를 믿기 어렵다"))
+    end
+    return log
+end
+
+# 난류 모형을 쓸 수 없는 까닭. 쓸 수 있으면 `nothing`이다.
+function turbulence_obstacle(; heat::Bool, transient::Bool, octree::Bool)
+    if heat
+        return (reason="온도를 함께 풀 때는", error="the temperature ([heat])")
+    elseif transient
+        return (reason="시간에 따라 변하는 흐름에서는", error="a flow that changes with time")
+    elseif octree
+        return (reason="옥트리에서는", error="grid.type = \"octree\"")
+    end
+    return nothing
+end
+
+"""
+    turbulence_from_table(table, reynolds, obstacle, log) -> (model, intensity)
+
+`[turbulence]` 표를 읽어 난류 모형을 켤지 (`model`, Bool) 정하고 까닭을 판단 기록에 남긴다.
+"""
+function turbulence_from_table(table::AbstractDict, reynolds::Real, obstacle, log::NuriCore.DecisionLog)
+    unknown = sort([key for key in keys(table) if key ∉ TURBULENCE_KEYS])
+    if !isempty(unknown)
+        throw(ArgumentError("[turbulence] has unknown keys $(join(unknown, ", ")); available: intensity, model"))
+    end
+    intensity = get(table, "intensity", nothing)
+    if intensity !== nothing && !(isa(intensity, Real) && 0 < intensity < 1)
+        throw(ArgumentError("turbulence.intensity must be between 0 and 1, got $(repr(intensity))"))
+    end
+    rounded = round(reynolds; sigdigits=3)
+    limit = round(Int, PIPE_TRANSITION_REYNOLDS)
+    model = NuriCore.decide_setting!(log, table, "model"; name="turbulence.model") do
+        if reynolds <= PIPE_TRANSITION_REYNOLDS
+            ("none", "레이놀즈 수 $(rounded): 관에서 난류가 생기는 $(limit)보다 작아 층류로 푼다")
+        elseif obstacle !== nothing
+            ("none", "주의: 레이놀즈 수 $(rounded)는 난류 범위 ($(limit)보다 큼)이지만, $(obstacle.reason) 아직 난류 모형을 쓸 수 없다. 압력 강하를 믿기 어렵다")
+        else
+            (TURBULENCE_MODEL, "레이놀즈 수 $(rounded): 관에서 난류가 생기는 $(limit)보다 크다")
+        end
+    end
+    if model ∉ (TURBULENCE_MODEL, "none")
+        throw(ArgumentError("unknown turbulence.model $(repr(model)); available: auto, $(TURBULENCE_MODEL), none"))
+    end
+    if model == TURBULENCE_MODEL && obstacle !== nothing
+        throw(ArgumentError("turbulence.model = \"$(TURBULENCE_MODEL)\" cannot be used with $(obstacle.error) yet"))
+    end
+    if model == "none" && get(table, "model", "auto") == "none" && reynolds > PIPE_TRANSITION_REYNOLDS
+        push!(log, NuriCore.SettingDecision("flow.reynolds_number", rounded, :auto,
+            "주의: 관에서 난류가 생기는 $(limit)보다 크다. 난류 모형을 껐으므로 압력 강하를 믿기 어렵다"))
+    end
+    return (model=model == TURBULENCE_MODEL, intensity=intensity === nothing ? nothing : Float64(intensity))
+end
+
+# 난류 모형을 쓰면 난류의 발달한 속도를 알 수 있다. 사용자가 유입 모양을 적지 않은 포트는 고른 속도 대신 그것을 준다.
+function turbulent_port(port::FlowPort, entry::AbstractDict, nu::Real, log::NuriCore.DecisionLog)
+    if !is_inflow(port) || port.profile == :developed || get(entry, "profile", "auto") != "auto"
+        return port
+    end
+    setting = "port.$(port.name).profile"
+    filter!(decision -> decision.name != setting, log.decisions)
+    push!(log, NuriCore.SettingDecision(setting, "developed", :auto,
+        "난류 모형을 쓰므로, 앞에 긴 관이 이어진 난류의 발달한 속도 (벽 법칙)를 준다"))
+    values = ntuple(index -> fieldname(FlowPort, index) == :profile ? :developed : getfield(port, index), fieldcount(FlowPort))
+    return FlowPort(values...)
+end
+
+"""
+    wall_layer_decision(simulation) -> SettingDecision
+
+벽 법칙을 읽은 점의 y⁺ (벽 넓이의 가운데 값)를 판단 기록에 남긴다. 30보다 작으면 k-ε 모형이 맞지 않는 층에 칸이 있다.
+"""
+function wall_layer_decision(simulation::InternalFlowSimulation)
+    y_plus = wall_y_plus(simulation)
+    rounded = round(y_plus; sigdigits=3)
+    text = y_plus < LOG_LAYER_START ? "주의: $(round(Int, LOG_LAYER_START))보다 작다. 레이놀즈 수가 낮거나 칸이 너무 가늘어 k-ε 모형의 정확도가 낮다" :
+                                      "벽 법칙을 읽은 점이 로그 층에 있다 ($(round(Int, LOG_LAYER_START)) 이상)"
+    return NuriCore.SettingDecision("turbulence.wall_y_plus", rounded, :auto, text)
+end
+
+# 단면이 날카롭게 바뀌면 흐름이 벽에서 떨어지는 자리가 칸 크기에 크게 달라진다. 관-통-관의 압력 강하가 OpenFOAM과 10 % 넘게 달랐다 (보고서 137).
+function warn_sudden_expansion!(log::NuriCore.DecisionLog, simulation::InternalFlowSimulation)
+    if has_sudden_expansion(simulation)
+        push!(log, NuriCore.SettingDecision("turbulence.sudden_expansion", true, :auto,
+            "주의: 단면이 날카롭게 바뀌는 자리가 있다. 난류가 통으로 나오는 제트에서는 압력 강하가 16~26 % 작게 나올 수 있다. 관만 있는 형상은 6 % 안에서 맞다"))
     end
     return log
 end

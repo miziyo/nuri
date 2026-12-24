@@ -4,18 +4,36 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312p PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312r PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 254/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
-  benchmark 칸이 빈 행 (31개).
-- 마지막 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
+- Electrical 260/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (25개: SPICE NIGBT, FEM 5, RC Servo, Magnetic Rotor, 작동기 4, Motor & Drive, Hybrid Excitation
+  PMSM, Rotating Air Gap, Simplified Generator, Average-Value VSC, MMC 3, N-Channel IGBT, LDMOS 2, Environment Parameters).
+- 마지막 묶음 312r (docs/reports/312r-electrical-stepper-drivers-dynamic-load-magnetic-core.md): Stepper Motor Driver,
+  Unipolar Stepper Motor Driver (Simscape 13사례 1.1e-7), Dynamic Load 직류·단상 (`DynamicLoad`, 8사례 2.7e-5; 기존 3상
+  블록도 6사례 5.5e-8), Magnetic Core (`MagneticCore`, Jiles-Atherton만: 작은 고리 1.4e-6, 포화 고리 4.3e-4, 열 4e-6).
+  식은 PC 측정 docs/problems/312r-pc-probe.md. 열린 일: (1) Magnetic Core 자기 특성 (Br, Hc, Bm, Hm)·BH 표 방식은 없다
+  (Simscape는 수치 최적화로 JA 값을 맞춤, PC 권고: Nuri가 직접 맞춤). (2) 맴돌이 켠 자심이 Simscape와 4 % 다름 (식 가설 3개
+  시험, 보고서). (3) 권선 구동 자심 M 2~3 % (Simscape가 기울기 규칙을 기록마다 다르게 고름, PC 측정).
+  배운 것: 창 적분 (한 주기 이동 평균)은 회로망 부품에 지연이 없어서, 모드 기록 (부품 memory 벡터)에 고른 시각마다 적분 상태와
+  도함수를 남기고 3차 Hermite로 지난 값을 보간한다 (`DynamicLoadAC`, `MagneticCore`). 사건 뒤 같은 순간에 모드를 다시
+  맞춰야 하는 부품은 `rechecks_after_event`를 true로 둔다 (마이크로스텝 전류 제어). 두 감시 함수가 같은 순간에 지나면
+  한쪽만 불리므로 `next_mode`에서 둘 다 확인한다.
+- 앞 묶음 312q (docs/reports/312q-electrical-dc-dc-converter-thyristor.md): DC-DC Converter (`RegulatedDCDCConverter`,
+  Simscape 22사례 4.4e-9), Thyristor (`Thyristor`: 기본 = SPICE BJT 2개 등가 회로 합성, 표 방식 = 모드 부품). 식은 PC 측정
+  docs/problems/312q-pc-probe.md. 공통 고침 PR 332 뒤 기본 방식 3사례도 맞음 (BDF rtol 1e-8; 1e-9이면
+  게이트 계단 뒤 "BDF step size too small"). 열린 일: th_eq_block 역방향 누설 3e-9 A 차이 (원인 모름).
+  주의: Simscape 반도체 블록 V_t 상수는 k = 1.3806503e-23, q = 1.602176e-19 (SPICE 상수와 다름, I_s가 7e-4 달라짐).
+  배운 것: 합성 부품은 겹칠 수 없어 SPICE 트랜지스터 합성을 `ee_flatten_transistor!`로 펼친다. 전류원에 바로 이은
+  지수 다이오드는 내부 미지수를 전류로 두고 역함수를 쓴다 (전압으로 두면 기울기 1e-14 S라 특이).
+- 다음 작업 312s 후보: Magnetic Core 자기 특성·BH 표 방식 (JA 맞춤), 또는 남은 25블록 중 문서 식이 있는 것. 문서에 식이 없으면
+  PC 측정을 먼저 요청한다 (start_remote_control instructions).
+- 앞 묶음 312p (docs/reports/312p-electrical-fuel-cell-electrolyzer.md): Fuel Cell (`FuelCell`, Simplified·Detailed),
   Electrolyzer (`Electrolyzer`, 상수·동적 pH). 식은 PC 측정 docs/problems/312p-pc-probe.md. Simscape 22사례 8.1e-6 이하.
   배운 것: 직렬 이상 다이오드는 Fischer–Burmeister 식 (min 꼴은 i = 0 근처에서 특이), 부품 온도 상태가 H 포트 온도를
   정하면 `momentum_states`로 알린다 (안 하면 온도원 연결 시 "singular"/"inconsistent dependent states").
   전해조는 Simscape처럼 전력을 보존하지 않는다 (문서에 적음). MathWorks 표 값 (물 밀도)은 공개 NIST 값으로 바꿨다.
-- 다음 작업 312q 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등), Thyristor, LDMOS
-  (LDMOS·RC Servo는 문서 식이 없어 PC 탐침 먼저).
 - 앞 묶음 312o (docs/reports/312o-electrical-gate-multiplexer-node-arrays.md): Gate Multiplexer 5종 (`GateMultiplexer`,
   출력 = 변환기 게이트 입력 순서, 같은 NetworkBlock의 입력에 되먹임), Array of Electrical Nodes와 Battery 연결자 2종
   (`NodeArrayConnector`, 원소 단락). PC 측정 docs/problems/312o-pc-probe.md: 벡터 원소 k = 소자 k, Electrical 기준 포트는
@@ -405,6 +423,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 312l DC Cable (물리 이론) | 1 | 주 모드·도착 시각 2 % 안, 심선 전류 다름 | 기준해 1.3e-7 |
 | 312m AC Cable (Three-Phase) | 1 | 11사례 1.1e-7 (g 단자 전류 제외) | 기준해 7.4e-8 |
 | 312p Fuel Cell, Electrolyzer | 2 | 22사례 8.1e-6 (PC 측정 식) | 문서 식 1e-9 |
+| 312q DC-DC Converter, Thyristor | 2 | DC-DC 22사례 4.4e-9, 표 방식 10사례 3e-6, 기본 방식 일부 다름 | PC 측정 식 |
+| 312r Stepper 구동기 2종, Dynamic Load, Magnetic Core | 4 | 구동기 13사례 1.1e-7, 부하 14사례 2.7e-5, 자심 작은 고리 1.4e-6 (맴돌이·권선 구동 다름) | PC 측정 식 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 

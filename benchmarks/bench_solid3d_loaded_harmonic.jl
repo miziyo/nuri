@@ -1,7 +1,8 @@
 # 103i. 하중을 받은 상태에서 흔들리는 응답: 늘여 놓은 막대의 정확한 해 (격자 3개), 누른 STEP 판의 CalculiX,
-#       눌러 맞댄 막대의 정확한 해를 검사한다.
+#       눌러 맞댄 막대의 정확한 해를 검사한다. V4와 V5는 일정한 응력과 흔들리는 응력을 합친 값이다 (작업 193).
 module Solid3DLoadedHarmonicBenchmark
 
+using NuriCore
 using NuriGeometry
 using NuriSolid3D
 using Printf
@@ -78,6 +79,20 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     @test abs(stress_error) <= 5e-3
     @test stress_hz ≈ first_hz rtol = 1e-3
 
+    # V4. V1의 막대에서 합친 응력 (두 번째 Piola–Kirchhoff). 일정한 몫은 어디서나 E (F² − 1) / 2이고, 흔들리는 몫은 고정한 끝에서 가장 크다.
+    # 둘 다 길이 방향이라 가장 큰 값은 더한 값이다. 허용 5e-3.
+    # 흔들리는 응력의 관측 차수는 뒤의 두 격자에서 1.5 이상 (2차 요소의 응력은 이론으로 2차). 가장 거친 격자는 공진 진동수가 달라 차수를 따지지 않는다.
+    steady_pa = E * (stretch^2 - 1) / 2
+    combined = [NuriSolid3D.combined_stress_of(response, nothing) for response in responses]
+    total_errors = [abs(found.highest.stress.total_pa / (steady_pa + exact_stress_pa) - 1) for found in combined]
+    mean_errors = [abs(found.highest.stress.mean_pa / steady_pa - 1) for found in combined]
+    shaking_errors = [abs(found.highest.stress.amplitude_pa / exact_stress_pa - 1) for found in combined]
+    @printf("SOLID3D_LOADED_HARMONIC V4 stretched bar total stress=%s steady=%s shaking=%s observed_order=%.2f\n", listed(total_errors), listed(mean_errors), listed(shaking_errors), log2(shaking_errors[2] / shaking_errors[3]))
+    @test log2(shaking_errors[2] / shaking_errors[3]) >= 1.5
+    @test total_errors[3] <= 5e-3
+    @test mean_errors[3] <= 5e-3
+    @test shaking_errors[3] <= 5e-3
+
     # V2. 구멍 뚫린 STEP 판을 100 MPa로 누른 채 끝을 z 방향 100 N으로 흔든다 (요소 3.5 mm). 기준: CalculiX C3D10, 모드 40개
     # (`benchmarks/calculix/solid3d_harmonic/`). 끝 가운데의 복소 변위 차이 / 기준 크기. 허용 5e-3.
     # 683 Hz는 첫 공진이라 고유 진동수의 차이가 약 1/(2ζ)배로 커진다. 그 자리만 허용 2e-2이고, 크기 |u|는 5e-3이다.
@@ -124,6 +139,23 @@ listed(numbers) = join([@sprintf("%.2e", number) for number in numbers], ",")
     @test abs(peak_error) <= 5e-3
     @test abs(frequency_error) <= 5e-3
     @test shares == [0.0, 1.0]
+
+    # V5. V2의 판을 100 MPa로 당긴 채 흔든다. 자동 설정으로 풀고 판정에 쓰는 세 응력을 CalculiX와 견준다 (h = 1.2 mm, `read_combined_stress.py`).
+    # 허용 2e-2. CalculiX의 값은 절점 평균값이라 조금 작을 수 있다 (일정한 응력만 견준 S9 벤치마크).
+    # 요소는 최대 응력 근처에서 자동으로 나눈다. 격자마다의 변화는 `refinement.steps`에 있다.
+    table(; entries...) = Dict{String, Any}(String(key) => value for (key, value) in entries)
+    end_load(force_n; entries...) = table(; axis="x", value=0.05, force=force_n, entries...)
+    result = run_solid3d_harmonic_case(NuriCore.Case("pulled plate", "solid3d_harmonic", table(
+        geometry=table(step=joinpath(@__DIR__, "..", "examples", "step", "plate_hole.step")), material=table(youngs_modulus=E, poisson_ratio=0.3, density=DENSITY),
+        fixed=Any[table(axis="x", value=-0.05)], load=Any[end_load([0.0, 0.0, 100.0]), end_load([60e3, 0.0, 0.0]; steady=true)],
+        analysis=table(frequency_range=[100.0, 1500.0], damping_ratio=DAMPING))))
+    check = result.stress_check
+    harm(sensitivity) = maximum(pair -> equivalent_amplitude(sensitivity, pair.stress.amplitude_pa, pair.stress.mean_pa), check.combined.pairs)
+    found = (check.stress_pa, check.combined.highest.stress.total_pa, harm(0.2))
+    plate_errors = [value / reference - 1 for (value, reference) in zip(found, (289.17e6, 602.43e6, 348.81e6))]
+    @printf("SOLID3D_LOADED_HARMONIC V5 pulled plate shaking=%.2f total=%.2f fatigue(M=0.2)=%.2f MPa errors=%s steps=%s MPa\n", (found ./ 1e6)..., listed(plate_errors),
+            join([@sprintf("%.1f", step.stress_pa / 1e6) for step in check.refinement.steps], ","))
+    @test all(error -> abs(error) <= 2e-2, plate_errors)
 end
 
 end
