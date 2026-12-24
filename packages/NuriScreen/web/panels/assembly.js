@@ -19,7 +19,7 @@ export function show(body, app) {
     if (!files.value) return app.notice('더할 CAD 모델이나 STEP이 없습니다. 먼저 부품을 만들거나 파일을 폴더에 넣으십시오.', true);
     add.disabled = true;
     try {
-      await assembly.addPart(files.value);
+      await assembly.addPart(files.value, files.selectedOptions[0].dataset.kind === 'assembly');
     } finally {
       add.disabled = false;
     }
@@ -31,15 +31,15 @@ export function show(body, app) {
   body.append(state, make('div', { className: 'row' }, undo, redo, build),
     group('부품 더하기', make('div', { className: 'row tight' }, files, add)), group('부품', parts), group('맞춤', mates), analyses);
 
-  // 부품으로 쓸 파일. CAD 모델이 만든 STEP은 모델로 고른다. 조립품이 만든 STEP은 입체가 여럿이라 뺀다.
+  // 부품으로 쓸 파일. CAD 모델이 만든 STEP은 모델로 고른다. 다른 조립품은 한 덩어리로 넣는다.
   async function readFiles() {
     if (!assembly.path) return;
     try {
       const found = (await call('file_list')).files;
       const made = new Set(found.filter((file) => ['model', 'assembly'].includes(file.kind)).map((file) => file.path.replace(/\.toml$/i, '.step')));
-      const usable = found.map((file) => file.path).filter((path, index) => found[index].kind === 'model' || (/\.(step|stp)$/i.test(path) && !made.has(path)));
+      const usable = found.filter(({ kind, path }) => kind === 'model' || (kind === 'assembly' && path !== assembly.path) || (/\.(step|stp)$/i.test(path) && !made.has(path)));
       const before = files.value;
-      files.replaceChildren(...usable.map((path) => make('option', { value: path, selected: path === before }, path)));
+      files.replaceChildren(...usable.map(({ path, kind }) => make('option', { value: path, selected: path === before, 'data-kind': kind }, kind === 'assembly' ? `${path} (조립품)` : path)));
     } catch (error) {
       app.fail(error);
     }

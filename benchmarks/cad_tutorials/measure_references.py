@@ -40,7 +40,8 @@ def mass_and_center(measure, shape):
 
 def keep(name, thing):
     shape = getattr(thing, "wrapped", thing)
-    volume, _ = mass_and_center(BRepGProp.VolumeProperties_s, shape)
+    # 기본 설정의 VolumeProperties는 매끈한 곡면에서 0.3%까지 틀린다. 조각마다 오차를 보는 적분을 쓴다 (README.md).
+    volume, _ = mass_and_center(lambda *given: BRepGProp.VolumePropertiesGK_s(*given, 1e-6, False, True, False, False, False), shape)
     area, skin_center = mass_and_center(BRepGProp.SurfaceProperties_s, shape)
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, False, False)
@@ -162,6 +163,14 @@ def drawn(_):
     # SolidWorks Teacher Guide: CD 상자와 보관함
     keep("cd_case", block((142, 124, 10)).val())
     keep("cd_storage_box", block((290, 164, 172)).cut(block((270, 144, 162), (10, 10, 10))).val())
+    # SolidWorks Design Tutorials: Lesson 1 (tutor1), Lesson 2 (tutor2와 조립품). 조립품의 자리는 tutor1의 좌표다
+    tutor1 = block((120, 120, 50)).edges("|Z").fillet(10).union(rod(35, 25, (60, 60, 50))).cut(rod(25, 75, (60, 60, 0)))
+    tutor1 = tutor1.faces(">Z").edges().fillet(1.5).edges(cq.selectors.BoxSelector((-1, -1, 49.9), (121, 121, 50.1))).fillet(5).faces("<Z").shell(-2)
+    tutor2 = block((120, 120, 90)).edges("|Z").fillet(10).faces(">Z").shell(-4)
+    tutor2 = tutor2.cut(block((120, 120, 20), (0, 0, 70)).cut(block((116, 116, 20), (2, 2, 70)).edges("|Z").fillet(8)))
+    keep("tutor1", tutor1.val())
+    keep("tutor2", tutor2.val())
+    keep("tutor/tutor2", tutor2.translate((0, 0, -70)).val())
 
 
 if __name__ == "__main__":

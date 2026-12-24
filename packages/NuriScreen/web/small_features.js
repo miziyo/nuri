@@ -2,7 +2,7 @@
 // 지울지는 솔버가 관심 값에 주는 영향으로 정한다. 되살린 특징은 케이스의 [[protect]]에 그 자리를 적은 것이다.
 
 import { make, short } from './dom.js';
-import { boundariesOf, facesOf, facesText, loadsOf } from './conditions.js';
+import { boundariesOf, facesOf, facesText, isAssemblyShape, loadsOf } from './conditions.js';
 import { button, exact, group, numberInput, numberRow, weak } from './condition_cards.js';
 
 const GOAL_NAME = '화면에서 고른 자리'; // 화면이 적은 관심 값. 다른 이름은 사용자가 파일에 적은 것이다.
@@ -24,7 +24,7 @@ function restoredAt(entries, feature) {
 const percentText = (share) => `${short(100 * share, 2)}%`;
 // 크기는 표본 격자로 재서 정확하지 않다.
 const sizeText = (feature) => `약 ${feature.size_m.map((value) => short(1000 * value, 2)).join(' × ')} mm`;
-export const canRemoveFeatures = (app) => ['solid3d_static', 'heat3d_steady'].includes(app.case.solver);
+export const canRemoveFeatures = (app) => ['solid3d_static', 'heat3d_steady'].includes(app.case.solver) && !(isAssemblyShape(app.shape) && app.case.solver === 'heat3d_steady');
 
 // 관심 값: 면 둘레의 평균 변위나 평균 온도. 만들 수 없으면 이유를 글로 준다.
 function goalAt(app, faces) {

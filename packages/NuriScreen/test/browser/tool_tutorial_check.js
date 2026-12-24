@@ -1,5 +1,5 @@
 // 다른 CAD의 기본 튜토리얼 (examples/cad/tutorials)을 화면에서 연다. 모든 작업의 칸이 적힌 값을 그대로 돌려주는지 보고,
-// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기)을 칸으로 만들어 부피를 정답과 비교한다.
+// 새 작업 (기준 평면, 길 따라 밀기, 빼기 기울기, 글자, 바깥 껍질, 면 그대로 밀기, 만나는 데까지 밀기, 윤곽 띄우기, 자르기, 모퉁이마다 뚫는 구멍, 둥글기까지 되풀이하기, 식으로 정한 곡선)을 칸으로 만들어 부피를 정답과 비교한다.
 // OpenCASCADE (NURI_CAD_PYTHON)와 Playwright가 있는 곳에서 손으로 돌린다.
 // 사용: node packages/NuriScreen/test/browser/tool_tutorial_check.js [화면 사진을 둘 폴더]
 
@@ -95,7 +95,8 @@ async function main() {
   for (const name of ['block.toml', 'plain.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
   fs.writeFileSync(path.join(project, 'roof.toml'), BLOCK + ROOF);
   fs.writeFileSync(path.join(project, 'pins.toml'), BLOCK + PINS);
-  fs.writeFileSync(path.join(project, 'slope.toml'), BLOCK);
+  for (const name of ['slope.toml', 'copies.toml']) fs.writeFileSync(path.join(project, name), BLOCK);
+  fs.writeFileSync(path.join(project, 'hill.toml'), '[model]\nname = "hill"\n');
   fs.writeFileSync(path.join(project, 'road.toml'), ROAD);
   fs.writeFileSync(path.join(project, 'smooth.toml'), ROAD.replace('[{ id = "up"', '[{ id = "wave", from = "c", to = "e", via = ["d"] }, { id = "up"'));
   const { server, address } = await start();
@@ -140,7 +141,7 @@ async function main() {
     }, names);
 
     await step('튜토리얼 모델의 모든 작업: 칸을 열고 그대로 적용해도 파일의 값이 바뀌지 않는다', async () => {
-      const files = fs.readdirSync(project, { recursive: true }).filter((name) => name.endsWith('.toml') && !name.includes('assembly')).map((name) => name.split(path.sep).join('/'));
+      const files = fs.readdirSync(project, { recursive: true }).filter((name) => name.endsWith('.toml') && /^\[model\]/m.test(fs.readFileSync(path.join(project, name), 'utf8'))).map((name) => name.split(path.sep).join('/'));
       const different = await page.evaluate(async (names) => {
         const { model: now } = window.nuri;
         const { call } = await import('/operations.js');
@@ -294,6 +295,57 @@ async function main() {
         return !now.building && !now.problem && now.built && now.built.volume_mm3 < value - 20 && now.features.at(-1).type === 'text';
       }, block, { timeout: 60000 });
       await picture('3-text');
+    });
+
+    await step('면의 모퉁이마다 구멍을 뚫고, 둥글게 한 돌기를 되풀이한다', async () => {
+      await open('copies.toml');
+      await page.evaluate(() => window.nuri.model.build());
+      await volume(block);
+      await pick('body.end');
+      await model.getByRole('button', { name: '구멍', exact: true }).click();
+      await form.getByLabel('구멍의 자리').selectOption('inset');
+      await field('inset').getByRole('textbox').fill('4 mm');
+      await field('diameter').getByRole('textbox').fill('3 mm');
+      await picture('4-inset-holes');
+      await save();
+      const holed = block - 4 * Math.PI * 1.5 ** 2 * 10;
+      await volume(holed);
+      assert.equal(await page.evaluate(() => 'at' in window.nuri.model.features.at(-1)), false);
+      const post = { id: 'post', type: 'extrude', face: 'body.end', distance: '6 mm', circle: { center: ['12 mm', '15 mm'], diameter: '6 mm' } };
+      await page.evaluate((feature) => window.nuri.model.saveFeature(feature), post);
+      await volume(holed + 6 * Math.PI * 9);
+      await page.evaluate(() => window.nuri.model.saveFeature({ id: 'rim', type: 'chamfer', around: ['post.end'], distance: '1 mm' }));
+      const one = 6 * Math.PI * 9 - Math.PI * (3 - 1 / 3); // 파푸스: 깎인 삼각형이 축 둘레로 돈다
+      await volume(holed + one);
+      await add('pattern');
+      const chosen = field('features').getByRole('checkbox');
+      const names = await chosen.evaluateAll((boxes) => boxes.map((box) => box.getAttribute('aria-label') ?? box.parentElement.textContent));
+      for (const [index, name] of names.entries()) await chosen.nth(index).setChecked(/post|rim/.test(name));
+      await form.getByLabel('반복').selectOption('move');
+      await field('move').getByRole('textbox').first().fill('16 mm');
+      await field('count').getByRole('textbox').fill('2');
+      await picture('4-copy-chamfer');
+      await save();
+      await volume(holed + 2 * one);
+    });
+
+    await step('식으로 정한 곡선을 칸에 적어 민다', async () => {
+      await open('hill.toml');
+      await page.evaluate(() => window.nuri.model.startFeature('extrude', { plane: 'xy', distance: '5 mm' }));
+      await form.getByLabel('윤곽', { exact: true }).selectOption('lines');
+      const lines = field('lines');
+      while (await lines.getByLabel(/ 종류$/).count() < 2) await lines.getByRole('button', { name: '선 더하기' }).click();
+      while (await lines.getByLabel(/ 종류$/).count() > 2) await lines.getByRole('button', { name: /빼기|×/ }).last().click();
+      await lines.getByLabel(/ 종류$/).first().selectOption('formula');
+      await lines.getByLabel(/1 식 가로/).fill('20 mm * t');
+      await lines.getByLabel(/1 식 세로/).fill('10 mm * (1 - t * t)');
+      await lines.getByLabel(/1 t의 범위 처음/).fill('1');
+      await lines.getByLabel(/1 t의 범위 마지막/).fill('-1');
+      await lines.getByLabel(/2 끝점 가로/).fill('20 mm');
+      await lines.getByLabel(/2 끝점 세로/).fill('0');
+      await picture('4-formula');
+      await save();
+      await volume(2 / 3 * 40 * 10 * 5, 2e-5);
     });
 
     await step('윤곽을 띄워서 다음 면까지, 고른 면까지 밀고, 평면으로 자른다', async () => {

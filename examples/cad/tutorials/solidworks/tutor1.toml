@@ -1,0 +1,53 @@
+# 튜토리얼: SolidWorks Design Tutorials, Lesson 1 - Parts. https://help.solidworks.com/2026/english/swtutorialonline/c_tut_lesson1_start.htm
+# 만들기: julia --project=. bin/nuri.jl model build examples/cad/tutorials/solidworks/tutor1.toml
+
+[model]
+name = "tutor1"
+
+[[feature]]
+id = "base"
+type = "extrude"
+plane = "xy"
+distance = "50 mm"
+rectangle = { corner = [0, 0], size = ["120 mm", "120 mm"] }
+
+[[feature]]
+id = "boss"
+type = "extrude"
+face = "base.end"
+distance = "25 mm"
+circle = { center = ["60 mm", "60 mm"], diameter = "70 mm" }
+
+[[feature]]
+id = "hole"
+type = "hole"
+face = "boss.end"
+at = [["60 mm", "60 mm"]]
+diameter = "50 mm"
+
+[[feature]]
+id = "corners"
+type = "fillet"
+between = [["base.side.left", "base.side.bottom"], ["base.side.bottom", "base.side.right"], ["base.side.right", "base.side.top"], ["base.side.top", "base.side.left"]]
+radius = "10 mm"
+
+[[feature]]
+id = "boss_edges"
+type = "fillet"
+around = ["boss.end"]
+radius = "1.5 mm"
+
+# 앞면의 모서리: 바깥 테두리와, 돌기가 서 있는 자리
+[[feature]]
+id = "front_edges"
+type = "fillet"
+around = ["base.end"]
+radius = "5 mm"
+
+# 돌기의 둥글기 (1.5 mm)가 벽보다 얇아서 안쪽 모서리는 뾰족해진다. corners = "round"라야 엔진이 이 자리를 만든다.
+[[feature]]
+id = "room"
+type = "shell"
+open = ["base.start"]
+thickness = "2 mm"
+corners = "round"
