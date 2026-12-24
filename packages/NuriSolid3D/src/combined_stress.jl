@@ -190,11 +190,27 @@ function balanced_measure(response::HarmonicResult, exclusion::Union{Nothing, St
     return stress -> max(stress.amplitude_pa, total_scale * stress.total_pa, harm_scale * harm(stress))
 end
 
+# 점이 놓인 요소마다의 응력. 점에 닿기만 하고 그 자리에 제 재료가 없는 요소는 뺀다. 재료가 조금만 든 요소는 `element_stress_peaks`처럼 재료가 많은 이웃 요소에서 잰다.
+function stresses_in_elements(response::HarmonicResult{SolidProblem}, u::AbstractVector, point::Point3)
+    problem, state = response.modal.problem, response.loaded_state
+    mesh = problem.mesh
+    sources = stress_source_elements(mesh)
+    holds_point(element) = !is_touching(mesh, element) && maximum(abs, physical_to_reference(mesh, element, point)) <= 1 + 1e-6 && holds_material(mesh, element, point)
+    return map(findall(holds_point, mesh.active_elements)) do position
+        source = haskey(sources, position) ? nearest_source(mesh, sources[position], point) : position
+        gradients = shape_at(mesh, source, point)[2]
+        gradient_of(values) = displacement_gradient(element_displacement_matrix(values, problem.element_dofs[source]), gradients)
+        return combined_stress(problem.material, state, gradient_of(u), gradient_of(state.u))
+    end
+end
+
 # `measure`가 가장 큰 자리의 응력을 모두 준다.
 function stress_pair(response::HarmonicResult, exclusion::Union{Nothing, StressExclusion}, measure, frequencies_hz=stress_peak_frequencies(response))
     _, point, frequency_hz = vibration_peak(response, exclusion, measure, frequencies_hz)
-    stress = sample_combined_stress(response, vibration_sampler(response), vibration_at(response, frequency_hz), point, (0.0, 0.0, 0.0))
-    return StressPair(stress, point, frequency_hz)
+    u = vibration_at(response, frequency_hz)
+    # 요소의 경계에서는 응력이 요소마다 다르다. 최댓값을 찾을 때처럼 점이 놓인 요소를 모두 보고, 가장 큰 값을 준 요소에서 읽는다.
+    found = [stresses_in_elements(response, u, point); something(sample_combined_stress(response, vibration_sampler(response), u, point, (0.0, 0.0, 0.0)), ShakingStress[])]
+    return StressPair(argmax(measure, found), point, frequency_hz)
 end
 
 """

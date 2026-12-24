@@ -341,28 +341,37 @@ struct ShownStress{F}
     sample::F
 end
 
-# 흔들리는 응력, 그리고 일정한 하중이 함께 있으면 둘을 합친 응력. 판정하는 응력이 뒤에 온다.
-function shown_stresses(result::NuriSolid3D.HarmonicCaseResult, sampler)
-    response = result.response
+# 3D에 그릴 응력마다의 이름, 색 막대의 끝, 진동수. 일정한 하중이 함께 있으면 둘을 합친 응력이 뒤에 온다.
+# 부품이 여럿이면 응력이 가장 큰 부품의 값이다.
+function shown_limits(result::NuriSolid3D.HarmonicCaseResult)
     limit_pa, _, frequency_hz = judged_vibration_stress(result)
-    shaking = ShownStress("von_mises", limit_pa, frequency_hz, motion_sampler(NuriSolid3D.sample_vibration, response, sampler, frequency_hz))
-    combined = result.stress_check.combined
-    if combined === nothing
-        return [shaking]
+    checks = result.stress_check === nothing ? [part.check for part in result.parts] : [result.stress_check]
+    pairs = [check.combined.highest for check in checks if check.combined !== nothing]
+    if isempty(pairs)
+        return [("von_mises", limit_pa, frequency_hz)]
     end
-    highest = combined.highest
-    sample_total = motion_sampler(response, sampler, highest.frequency_hz) do inputs...
-        found = NuriSolid3D.sample_loaded_vibration(inputs...)
-        return found === nothing ? nothing : (found[1], found[2].total_pa)
-    end
-    return [shaking, ShownStress("combined_von_mises", highest.stress.total_pa, highest.frequency_hz, sample_total)]
+    highest = argmax(pair -> pair.stress.total_pa, pairs)
+    return [("von_mises", limit_pa, frequency_hz), ("combined_von_mises", highest.stress.total_pa, highest.frequency_hz)]
 end
 
-# 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 가장 멀리 간 순간의 변위로 바꾼다.
-function motion_sampler(sample, response, sampler, frequency_hz)
+# `response`는 부품 하나의 응답, `whole`은 조립품 전체의 응답이다 (부품이 하나면 같다).
+function shown_stresses(response, whole, limits, sampler)
+    return map(limits) do (name, limit_pa, frequency_hz)
+        sample = name == "von_mises" ? NuriSolid3D.sample_vibration : sample_total
+        return ShownStress(name, limit_pa, frequency_hz, motion_sampler(sample, response, whole, sampler, frequency_hz))
+    end
+end
+
+function sample_total(inputs...)
+    found = NuriSolid3D.sample_loaded_vibration(inputs...)
+    return found === nothing ? nothing : (found[1], found[2].total_pa)
+end
+
+# 진동수 하나의 변위와 응력을 재는 함수. 복소 변위를 전체가 가장 멀리 간 순간의 변위로 바꾼다.
+function motion_sampler(sample, response, whole, sampler, frequency_hz)
     u = NuriSolid3D.vibration_at(response, frequency_hz)
-    _, place = NuriSolid3D.largest_physical_displacement(response.modal.problem, u)
-    turn = farthest_turn(NuriSolid3D.vibration_at(response, frequency_hz, place))
+    _, place = NuriSolid3D.largest_physical_displacement(whole.modal.problem, NuriSolid3D.vibration_at(whole, frequency_hz))
+    turn = farthest_turn(NuriSolid3D.vibration_at(whole, frequency_hz, place))
     return function (point, normal)
         found = sample(response, sampler, u, point, normal)
         return found === nothing ? nothing : (real.(found[1] .* turn), found[2])
@@ -370,48 +379,58 @@ function motion_sampler(sample, response, sampler, frequency_hz)
 end
 
 # 변위는 변위가 가장 큰 진동수에서, 응력은 응력마다 가장 큰 진동수에서 쓴다 (`frequency_Hz`).
-# 변위는 가장 큰 자리가 가장 멀리 간 순간의 값이고, 응력은 한 주기의 최대다. 응력의 진동수가 변위와 다르면 그 진동수에서 가장 멀리 간 순간의 변위를 `<응력의 이름>_motion`에 쓴다.
 function write_result_view(folder, case, result::NuriSolid3D.HarmonicCaseResult, object)
-    catalog = result.stress_check === nothing ? nothing : numbered_faces(case)
-    if catalog === nothing
+    whole = result.response
+    responses = isempty(result.parts) ? [whole] : [part.response for part in result.parts]
+    shapes = isempty(result.parts) ? [case_shape(case)] : [response.modal.problem.mesh.shape for response in responses]
+    catalogs = isempty(result.parts) ? [numbered_faces(case)] : try_boundary_faces.(shapes)
+    if any(isnothing, catalogs)
         return nothing
     end
-    response, motion_hz = result.response, result.peak_frequency_hz
+    limits, motion_hz = shown_limits(result), result.peak_frequency_hz
+    views = [harmonic_part_view(response, whole, limits, motion_hz, catalog, shape, length(shapes)) for (response, catalog, shape) in zip(responses, catalogs, shapes)]
+    field = length(views) == 1 ? views[1].field : joined_fields([view.field for view in views], length.(getfield.(catalogs, :faces)))
+    named_arrays = filter!(entry -> entry.first != "von_mises", field_arrays(field, "von_mises"))
+    append!(named_arrays, [name => reduce(vcat, [view.arrays[position].second for view in views]) for (position, (name, _)) in enumerate(views[1].arrays)])
+    inners = [view.inner for view in views]
+    shown = [[(name, "Pa", limit_pa, frequency_hz) for (name, limit_pa, frequency_hz) in limits]; ("displacement", "m", result.peak_displacement_m, motion_hz)]
+    return write_surface(folder, field, named_arrays,
+                         [record("name" => name * ending, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
+                          for ending in ("", "_inside") for (name, unit, limit, frequency_hz) in shown];
+                         volume=length(views) == 1 ? volume_record(inners[1], shapes[1]) : volume_record(inners, shapes))
+end
+
+# 부품 하나의 표면 (변위가 가장 큰 진동수의 변위를 담음), 응력과 안쪽 값의 배열, 안쪽의 표본.
+function harmonic_part_view(response, whole, limits, motion_hz, catalog, shape, part_count)
     sampler = NuriSolid3D.vibration_sampler(response)
-    stresses = shown_stresses(result, sampler)
-    sample_motion = motion_sampler(NuriSolid3D.sample_vibration, response, sampler, motion_hz)
+    stresses = shown_stresses(response, whole, limits, sampler)
+    sample_motion = motion_sampler(NuriSolid3D.sample_vibration, response, whole, sampler, motion_hz)
     smallest_m = NuriSolid3D.smallest_element_size(response.modal.problem.mesh) / 2
-    field = surface_field(catalog, stresses[1].sample; limit=stresses[1].limit_pa, smallest_m=smallest_m)
+    field = surface_field(catalog, stresses[1].sample; limit=stresses[1].limit_pa, smallest_m=smallest_m, part_count=part_count)
     # 응력마다 급히 바뀌는 자리가 다르므로, 표면을 응력마다 더 나눈 뒤에 값을 쓴다.
     for stress in stresses[2:end]
         sample_again!(field, stress.sample)
         refine_steep!(field, stress.sample; limit=stress.limit_pa, smallest_m=smallest_m, starts_at_zero=true)
     end
-    sample_again!(field, sample_motion)
-    move_with_nearest!(field)
-    named_arrays = field_arrays(field, "von_mises")
-    filter!(entry -> entry.first != "von_mises", named_arrays)
+    arrays = Pair{String, Vector{Float32}}[]
     for stress in stresses
         sample_again!(field, stress.sample)
         move_with_nearest!(field)
-        push!(named_arrays, stress.name => Float32.(field.values))
+        push!(arrays, stress.name => Float32.(field.values))
         if stress.frequency_hz != motion_hz
-            push!(named_arrays, "$(stress.name)_motion" => Float32[part for value in field.displacements_m for part in value])
+            push!(arrays, "$(stress.name)_motion" => Float32[part for value in field.displacements_m for part in value])
         end
     end
-    shape = case_shape(case)
+    sample_again!(field, sample_motion)
+    move_with_nearest!(field)
     none = (0.0, 0.0, 0.0)
     inner = inner_samples(shape, function (point)
         motion, found = sample_motion(point, none), [stress.sample(point, none) for stress in stresses]
         return motion === nothing || any(isnothing, found) ? nothing : (motion[1]..., last.(found)...)
-    end, 3 + length(stresses))
-    push!(named_arrays, "wall_distance" => vec(inner.distance_m), "displacement_inside" => inner_part(inner, 1:3))
-    append!(named_arrays, ["$(stress.name)_inside" => inner_part(inner, 3 + position) for (position, stress) in enumerate(stresses)])
-    shown = [[(stress.name, "Pa", stress.limit_pa, stress.frequency_hz) for stress in stresses]; ("displacement", "m", result.peak_displacement_m, motion_hz)]
-    return write_surface(folder, field, named_arrays,
-                         [record("name" => name * ending, "unit" => unit, "lowest" => 0.0, "limit" => limit, "frequency_Hz" => frequency_hz)
-                          for ending in ("", "_inside") for (name, unit, limit, frequency_hz) in shown];
-                         volume=volume_record(inner, shape))
+    end, 3 + length(stresses); largest_count=LARGEST_INNER_COUNT ÷ part_count)
+    push!(arrays, "wall_distance" => vec(inner.distance_m), "displacement_inside" => inner_part(inner, 1:3))
+    append!(arrays, ["$(stress.name)_inside" => inner_part(inner, 3 + position) for (position, stress) in enumerate(stresses)])
+    return (field=field, arrays=arrays, inner=inner)
 end
 
 # 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.

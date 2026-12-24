@@ -1,223 +1,239 @@
-# 작업 312s: Modular Multilevel Converter Arm, Leg, (Three-Phase).
+# 작업 312s·312t: Modular Multilevel Converter Arm, Leg, (Three-Phase).
 #
-# 식 출처: MathWorks 문서 (modularmultilevelconverterarm, …leg, …threephase). 문서는 포트, 매개변수, 기본값만 주고 회로는
-# 그림이고 등가 모델 식은 없다. 그래서 아래는 표준 MMC 회로 가정이다 (docs/reports/312s, PC Simscape 확인 전):
-# - 하프 브리지 부분 모듈 (위 단자 x, 아래 단자 y, 커패시터 P–y): S1 = P → x (컬렉터 P), S2 = x → y. 게이트 순서 [S1, S2].
-#   S1이 켜지면 삽입 (v_xy = v_c), S2가 켜지면 우회 (v_xy = 0).
-# - 풀 브리지 (커패시터 P–Q, x = 다리 A 가운데, y = 다리 B 가운데): S1 = P → x, S2 = x → Q, S3 = P → y, S4 = y → Q.
-#   게이트 순서 [S1, S2, S3, S4]. S1·S4면 v_xy = v_c, S2·S3이면 −v_c.
-# - 팔: + 단자 → 부분 모듈 1 → … → N → − 단자. 게이트는 모듈 순서로 이어 붙인다.
-# - 다리: + → 위 팔 → 팔 인덕터 (R 직렬) → a → 팔 인덕터 → 아래 팔 → −. 게이트·ref·vc는 위 팔 다음 아래 팔.
-# - 3상: 포트 (a, b, c, +, −), 다리 a, b, c 순서.
+# 식 출처: MathWorks 문서 (포트, 매개변수, 기본값)와 PC Simscape 측정 docs/problems/312t-pc-probe.md (블록 원본은 열지 않음).
+# - 하프 브리지 부분 모듈 (위 단자 x, 아래 단자 y, 커패시터 P–y): S1 = P → x, S2 = x → y. 게이트 [S1, S2]: S1 삽입, S2 우회.
+# - 풀 브리지 (커패시터 P–Q, x = + 쪽 다리, y = − 쪽 다리): S1 = P → x, S2 = x → Q, S3 = P → y, S4 = y → Q.
+#   [1 0 0 1]이면 +v_c, [0 1 1 0]이면 −v_c. 게이트·vc는 모듈 순서로 이어 붙인다.
+# - 다리: + → 위 팔 → 팔 인덕터 (R 직렬) → a → 팔 인덕터 → 아래 팔 → −. 신호는 위 팔 다음 아래 팔. 3상: 포트
+#   (a, b, c, +, −), 신호 a 위, a 아래, b 위, … (팔과 인덕터의 앞뒤 순서는 결과에 영향이 없다, PC 측정).
 # 충실도:
-# - `:detailed`: 스위칭 소자 (`SwitchingDevice`)와 보호 다이오드 (`PiecewiseLinearDiode`), 커패시터 (ESR 직렬)로 펼친다.
-# - `:pwm_equivalent`: 부분 모듈마다 이상 스위칭 함수 v_xy = s v_c, C dv_c/dt = s i (`EEMMCSubmodule`). 게이트가 없는 다리는
-#   이상 다이오드처럼 전류 방향으로 위치가 정해지고, 두 방향 모두 막히면 꺼짐 (i = G_off v_xy).
-# - `:waveform_equivalent`: 팔마다 ref m을 삽입 비율로 본다 (하프 [0, 1], 풀 [−1, 1]로 자름): v = m Σ v_k,
-#   C_k dv_k/dt = m i (`EEMMCArmAverage`).
+# - `:detailed`: 스위칭 소자 (`SwitchingDevice`)와 보호 다이오드 (`PiecewiseLinearDiode`), 커패시터와 ESR로 펼친다.
+#   vc는 ESR 강하를 뺀 커패시터 전압이다.
+# - `:pwm_equivalent`, `:waveform_equivalent`: 팔마다 `EEMMCArmEquivalent` (커패시터 상태 하나, 다이오드 강하).
 
 const EE_MMC_FIDELITIES = (:detailed, :pwm_equivalent, :waveform_equivalent)
 
 """
-    EEMMCSubmodule(; topology=:half_bridge, capacitance_F=1e-7, initial_voltage_V=500, threshold_V=6,
-                   off_conductance_S=1e-5, instrumented=true)
+    EEMMCArmEquivalent(; topology=:half_bridge, fidelity=:pwm_equivalent, submodules=1, capacitance_F=1e-7,
+                       initial_voltage_V=500, diode_forward_voltage_V=0.8, diode_on_resistance_Ohm=1e-3,
+                       diode_off_conductance_S=1e-5, instrumented=true, zero_reference=:block)
 
-MMC 부분 모듈의 PWM 등가 모델이다 (`ModularMultilevelConverterArm`의 `:pwm_equivalent`). 포트 (x, y), 입력은 게이트
-(하프 2개, 풀 4개) [V], 상태는 커패시터 전압 v_c, 내부 미지수는 x로 들어가는 전류 i다. 출력은 v_c (instrumented일 때).
-다리마다 위치 (P = v_c, Q = 0): 위 스위치만 켜지면 P, 아래 스위치가 켜지면 Q, 둘 다 꺼지면 다이오드가 전류 방향으로 정한다
-(i > 0이면 x 다리는 P, y 다리는 Q). 하프 브리지의 y 다리는 늘 Q다. 모드 = 3 × (게이트 비트) + 다이오드 상태
-(0 꺼짐, 1 i > 0 도통, 2 i < 0 도통).
+MMC 팔의 등가 모델이다 (PC 측정 docs/problems/312t-pc-probe.md 2·3절). 포트 (+, −), 입력은 게이트 (`:pwm_equivalent`,
+하프 2N, 풀 4N, 0~1 값) 또는 ref 1개 (`:waveform_equivalent`), 상태는 팔 전체 커패시터 전압 V = N v_c (용량 C/N),
+내부 미지수는 +로 들어가는 전류 i다. 출력은 v_c = V/N을 N번 (instrumented일 때).
+
+    삽입 비율 s: PWM 하프 s = 평균(G_k1) (음의 G는 i > 0이면 |G|), 풀 s = 평균(G_k1 − G_k3) (게이트를 자르지 않는다)
+                파형 하프 s = (1 + ref)/2, 풀 s = ref (자르지 않는다)
+    v = s V + sign(i) n (V_f + R_d |i|),   (C/N) dV/dt = s i,   n = 1 (하프), 2 (풀)
+
+막힘 (PWM: 게이트가 모두 1e-3 이하, 파형: ref가 정확히 0이고 `zero_reference=:block`)이면 다이오드가 정한다:
+i > 0이면 s = 1, i < 0이면 s = 0 (하프) 또는 −1 (풀). 모드: 1 = i > 0 도통, 2 = i < 0 도통, 0 = 꺼짐
+(두 도통 전압 사이, i = G_off (v − s̄ V), s̄는 두 s의 평균).
 """
-struct EEMMCSubmodule <: Component
+struct EEMMCArmEquivalent <: Component
     full_bridge::Bool
+    waveform::Bool
+    submodules::Int
     capacitance_F::Float64
     initial_voltage_V::Float64
-    threshold_V::Float64
-    off_conductance_S::Float64
+    diode_forward_voltage_V::Float64
+    diode_on_resistance_Ohm::Float64
+    diode_off_conductance_S::Float64
     instrumented::Bool
+    zero_blocks::Bool
 end
 
-function EEMMCSubmodule(; topology=:half_bridge, capacitance_F=1e-7, initial_voltage_V=500, threshold_V=6,
-                        off_conductance_S=1e-5, instrumented=true)
+const EE_MMC_BLOCK_GATE = 1e-3
+
+function EEMMCArmEquivalent(; topology=:half_bridge, fidelity=:pwm_equivalent, submodules=1, capacitance_F=1e-7,
+                            initial_voltage_V=500, diode_forward_voltage_V=0.8, diode_on_resistance_Ohm=1e-3,
+                            diode_off_conductance_S=1e-5, instrumented=true, zero_reference=:block)
     if topology ∉ (:half_bridge, :full_bridge)
         throw(ArgumentError("topology must be :half_bridge or :full_bridge"))
     end
-    return EEMMCSubmodule(topology === :full_bridge, ee_positive_parameter(capacitance_F, :capacitance_F),
+    if fidelity ∉ (:pwm_equivalent, :waveform_equivalent)
+        throw(ArgumentError("fidelity must be :pwm_equivalent or :waveform_equivalent"))
+    end
+    if zero_reference ∉ (:block, :half)
+        throw(ArgumentError("zero_reference must be :block or :half"))
+    end
+    count = Int(submodules)
+    if count < 1
+        throw(ArgumentError("submodules must be at least 1"))
+    end
+    return EEMMCArmEquivalent(topology === :full_bridge, fidelity === :waveform_equivalent, count,
+        ee_positive_parameter(capacitance_F, :capacitance_F),
         finite_electrical_parameter(initial_voltage_V, :initial_voltage_V),
-        finite_electrical_parameter(threshold_V, :threshold_V),
-        ee_positive_parameter(off_conductance_S, :off_conductance_S), Bool(instrumented))
+        ee_nonnegative_parameter(diode_forward_voltage_V, :diode_forward_voltage_V),
+        ee_nonnegative_parameter(diode_on_resistance_Ohm, :diode_on_resistance_Ohm),
+        ee_positive_parameter(diode_off_conductance_S, :diode_off_conductance_S), Bool(instrumented),
+        zero_reference === :block)
 end
 
-ee_mmc_gates(component::EEMMCSubmodule) = component.full_bridge ? 4 : 2
+ee_mmc_gates(component::EEMMCArmEquivalent) = component.waveform ? 1 :
+    (component.full_bridge ? 4 : 2) * component.submodules
+ee_mmc_diodes(component::EEMMCArmEquivalent) = component.full_bridge ? 2 : 1
 
-port_domains(::EEMMCSubmodule) = (Electrical, Electrical)
-component_states(::EEMMCSubmodule) = 1
-component_internals(::EEMMCSubmodule) = 1
-component_inputs(component::EEMMCSubmodule) = ee_mmc_gates(component)
-component_outputs(component::EEMMCSubmodule) = component.instrumented ? 1 : 0
-initial_states(component::EEMMCSubmodule) = [component.initial_voltage_V]
-component_guards(component::EEMMCSubmodule) = ee_mmc_gates(component) + 1
-guard_directions(component::EEMMCSubmodule) = ntuple(_ -> 1, ee_mmc_gates(component) + 1)
-crosses_from_rest(::EEMMCSubmodule) = true
-initial_mode(::EEMMCSubmodule) = 0
+port_domains(::EEMMCArmEquivalent) = (Electrical, Electrical)
+component_states(::EEMMCArmEquivalent) = 1
+component_internals(::EEMMCArmEquivalent) = 1
+component_inputs(component::EEMMCArmEquivalent) = ee_mmc_gates(component)
+component_outputs(component::EEMMCArmEquivalent) = component.instrumented ? component.submodules : 0
+initial_states(component::EEMMCArmEquivalent) = [component.submodules * component.initial_voltage_V]
+component_guards(::EEMMCArmEquivalent) = 1
+guard_directions(::EEMMCArmEquivalent) = (1,)
+crosses_from_rest(::EEMMCArmEquivalent) = true
+initial_mode(::EEMMCArmEquivalent) = 0
 
-# 다리 위치: 1 = P, 0 = Q, -1 = 막힘 (다이오드가 정함). 아래 스위치가 켜지면 Q로 본다 (위아래 동시 켜짐은 가정).
-@inline function ee_mmc_leg_position(upper_on, lower_on)
-    if lower_on
-        return 0
+# (i > 0일 때 s, i < 0일 때 s). 막히지 않았으면 두 값이 같다.
+function ee_mmc_insertion(component::EEMMCArmEquivalent, view, point)
+    lower = component.full_bridge ? -1.0 : 0.0
+    if component.waveform
+        reference = input(point, view, 1)
+        if reference == 0 && component.zero_blocks
+            return 1.0, lower
+        end
+        s = component.full_bridge ? reference : (1 + reference) / 2
+        return s, s
     end
-    return upper_on ? 1 : -1
+    per_module = component.full_bridge ? 4 : 2
+    blocked = true
+    total_plus = 0.0
+    total_minus = 0.0
+    for k in 1:component.submodules
+        base = (k - 1) * per_module
+        for g in 1:per_module
+            if abs(input(point, view, base + g)) > EE_MMC_BLOCK_GATE
+                blocked = false
+            end
+        end
+        if component.full_bridge
+            s = input(point, view, base + 1) - input(point, view, base + 3)
+            total_plus += s
+            total_minus += s
+        else
+            # Simscape 기록 (mm_pwm_half_p/m): 음의 게이트 G는 i > 0이면 |G|, i < 0이면 G로 삽입한다.
+            gate = input(point, view, base + 1)
+            total_plus += abs(gate)
+            total_minus += gate
+        end
+    end
+    if blocked
+        return 1.0, lower
+    end
+    return total_plus / component.submodules, total_minus / component.submodules
 end
 
-# 게이트 비트에서 (i > 0일 때 s, i < 0일 때 s). 막힌 다리가 없으면 두 값이 같다.
-function ee_mmc_switching(component::EEMMCSubmodule, bits)
-    on(k) = (bits >> (k - 1)) & 1 == 1
-    leg_x = ee_mmc_leg_position(on(1), on(2))
-    x_plus = leg_x == -1 ? 1 : leg_x
-    x_minus = leg_x == -1 ? 0 : leg_x
-    if component.full_bridge
-        leg_y = ee_mmc_leg_position(on(3), on(4))
-        # i > 0이면 전류가 y에서 나간다: y 다리는 Q 쪽 다이오드 (D4)로 Q. i < 0이면 D3로 P.
-        y_plus = leg_y == -1 ? 0 : leg_y
-        y_minus = leg_y == -1 ? 1 : leg_y
-        return x_plus - y_plus, x_minus - y_minus
+# 지금 모드의 (s, 다이오드 강하 방향 ±1), 꺼짐이면 (s̄, 0).
+function ee_mmc_mode_insertion(component::EEMMCArmEquivalent, mode, view, point)
+    s_plus, s_minus = ee_mmc_insertion(component, view, point)
+    if mode == 1
+        return s_plus, 1.0
+    elseif mode == 2
+        return s_minus, -1.0
     end
-    return x_plus, x_minus
+    return (s_plus + s_minus) / 2, 0.0
 end
 
-# 지금 모드의 s (꺼짐이면 nothing).
-function ee_mmc_mode_switching(component::EEMMCSubmodule, mode)
-    bits, diode = divrem(mode, 3)
-    s_plus, s_minus = ee_mmc_switching(component, bits)
-    if s_plus == s_minus
-        return s_plus
-    end
-    if diode == 0
-        return nothing
-    end
-    return diode == 1 ? s_plus : s_minus
-end
-
-@inline function evaluate!(residual, jacobian, component::EEMMCSubmodule, view, point, mode)
+@inline function evaluate!(residual, jacobian, component::EEMMCArmEquivalent, view, point, mode)
     current_A = internal(point, view, 1)
     evaluate_through_source!(residual, view, current_A)
     stamp_internal_flow!(jacobian, view, 1, 2, 1, 1.0)
-    s = ee_mmc_mode_switching(component, mode)
+    s, direction = ee_mmc_mode_insertion(component, mode, view, point)
     voltage_V = across_difference(point, view)
-    if isnothing(s)
-        add_equation!(residual, view, 1, current_A - component.off_conductance_S * voltage_V)
-        add_jacobian!(jacobian, view.internals[1], view.internals[1], 1.0)
-        add_jacobian!(jacobian, view.internals[1], port_node(view, 1), -component.off_conductance_S)
-        add_jacobian!(jacobian, view.internals[1], port_node(view, 2), component.off_conductance_S)
+    capacitor_V = state(point, view, 1)
+    row = view.internals[1]
+    if direction == 0
+        conductance_S = component.diode_off_conductance_S
+        add_equation!(residual, view, 1, current_A - conductance_S * (voltage_V - s * capacitor_V))
+        add_jacobian!(jacobian, row, row, 1.0)
+        add_jacobian!(jacobian, row, port_node(view, 1), -conductance_S)
+        add_jacobian!(jacobian, row, port_node(view, 2), conductance_S)
         return nothing
     end
-    add_equation!(residual, view, 1, voltage_V - s * state(point, view, 1))
+    n = ee_mmc_diodes(component)
+    drop_V = n * (direction * component.diode_forward_voltage_V + component.diode_on_resistance_Ohm * current_A)
+    add_equation!(residual, view, 1, voltage_V - s * capacitor_V - drop_V)
     stamp_across_difference!(jacobian, view, 1, 1, 2)
+    add_jacobian!(jacobian, row, row, -n * component.diode_on_resistance_Ohm)
     return nothing
 end
 
-@inline function state_derivatives!(dx, component::EEMMCSubmodule, view, point, mode)
-    s = ee_mmc_mode_switching(component, mode)
-    dx[view.states[1]] = isnothing(s) ? 0.0 : s * internal(point, view, 1) / component.capacitance_F
+@inline function state_derivatives!(dx, component::EEMMCArmEquivalent, view, point, mode)
+    s, direction = ee_mmc_mode_insertion(component, mode, view, point)
+    flow_A = direction == 0 ? 0.0 : s * internal(point, view, 1)
+    dx[view.states[1]] = flow_A * component.submodules / component.capacitance_F
     return nothing
 end
 
-@inline function guards!(values, component::EEMMCSubmodule, view, point, mode)
-    bits, diode = divrem(mode, 3)
-    gates = ee_mmc_gates(component)
-    for k in 1:gates
-        gate_V = input(point, view, k)
-        on = (bits >> (k - 1)) & 1 == 1
-        values[view.guards[k]] = on ? component.threshold_V - gate_V : gate_V - component.threshold_V
+@inline function guards!(values, component::EEMMCArmEquivalent, view, point, mode)
+    current_A = internal(point, view, 1)
+    if mode == 1
+        values[view.guards[1]] = -current_A
+    elseif mode == 2
+        values[view.guards[1]] = current_A
+    else
+        s_plus, s_minus = ee_mmc_insertion(component, view, point)
+        capacitor_V = state(point, view, 1)
+        voltage_V = across_difference(point, view)
+        threshold_V = ee_mmc_diodes(component) * component.diode_forward_voltage_V
+        values[view.guards[1]] = max(voltage_V - s_plus * capacitor_V - threshold_V,
+            s_minus * capacitor_V - threshold_V - voltage_V)
     end
-    s_plus, s_minus = ee_mmc_switching(component, bits)
-    guard = -1.0
-    if s_plus != s_minus
-        current_A = internal(point, view, 1)
-        if diode == 0
-            capacitor_V = state(point, view, 1)
-            voltage_V = across_difference(point, view)
-            guard = max(voltage_V - s_plus * capacitor_V, s_minus * capacitor_V - voltage_V)
-        else
-            guard = diode == 1 ? -current_A : current_A
+    return nothing
+end
+
+function next_mode(component::EEMMCArmEquivalent, mode, guard, view, point)
+    if mode != 0
+        return 0
+    end
+    s_plus, _ = ee_mmc_insertion(component, view, point)
+    return across_difference(point, view) > s_plus * state(point, view, 1) ? 1 : 2
+end
+
+next_mode(component::EEMMCArmEquivalent, mode, guard) = mode
+
+@inline function component_outputs!(y, component::EEMMCArmEquivalent, view, point, mode)
+    if component.instrumented
+        module_V = state(point, view, 1) / component.submodules
+        for k in 1:component.submodules
+            y[view.outputs[k]] = module_V
         end
     end
-    values[view.guards[gates + 1]] = guard
-    return nothing
-end
-
-function next_mode(component::EEMMCSubmodule, mode, guard, view, point)
-    bits, diode = divrem(mode, 3)
-    gates = ee_mmc_gates(component)
-    current_A = internal(point, view, 1)
-    if guard <= gates
-        bits = xor(bits, 1 << (guard - 1))
-        # 막힌 다리가 생기면 흐르던 전류 방향의 다이오드가 이어받는다.
-        diode = current_A > 0 ? 1 : current_A < 0 ? 2 : 0
-        return 3 * bits + diode
-    end
-    if diode != 0
-        return 3 * bits
-    end
-    s_plus, _ = ee_mmc_switching(component, bits)
-    return 3 * bits + (across_difference(point, view) > s_plus * state(point, view, 1) ? 1 : 2)
-end
-
-next_mode(component::EEMMCSubmodule, mode, guard) = mode
-
-@inline function component_outputs!(y, component::EEMMCSubmodule, view, point, mode)
-    if component.instrumented
-        y[view.outputs[1]] = state(point, view, 1)
-    end
     return nothing
 end
 
 """
-    EEMMCArmAverage(; topology=:half_bridge, capacitances_F=[1e-7], initial_voltages_V=[500], instrumented=true)
+    EEMMCCapacitor(capacitance_F, esr_Ohm, initial_voltage_V, instrumented)
 
-MMC 팔의 파형 제어 등가 모델이다 (`ModularMultilevelConverterArm`의 `:waveform_equivalent`). 포트 (+, −), 입력 ref m,
-상태는 부분 모듈 커패시터 전압 v_k, 내부 미지수는 +로 들어가는 전류 i다. m을 하프 브리지는 [0, 1], 풀 브리지는 [−1, 1]로
-자르고 v₊ − v₋ = m Σ v_k, C_k dv_k/dt = m i. 출력은 v_k (instrumented일 때).
+상세 모델 부분 모듈의 커패시터다 (`Capacitor`와 같은 식, ESR 직렬). 출력은 커패시터 전압 상태 (ESR 강하 뺌).
+커패시터와 ESR을 따로 두면 모듈 둘 이상에서 시작 상태 검사가 실패해서 한 부품으로 둔다.
 """
-struct EEMMCArmAverage <: Component
-    full_bridge::Bool
-    capacitances_F::Vector{Float64}
-    initial_voltages_V::Vector{Float64}
+struct EEMMCCapacitor <: Component
+    capacitance_F::Float64
+    esr_Ohm::Float64
+    initial_voltage_V::Float64
     instrumented::Bool
 end
 
-ee_mmc_insertion(component::EEMMCArmAverage, reference) = clamp(reference, component.full_bridge ? -1.0 : 0.0, 1.0)
+port_domains(::EEMMCCapacitor) = (Electrical, Electrical)
+component_states(::EEMMCCapacitor) = 1
+component_internals(::EEMMCCapacitor) = 1
+component_outputs(component::EEMMCCapacitor) = component.instrumented ? 1 : 0
+initial_states(component::EEMMCCapacitor) = [component.initial_voltage_V]
 
-port_domains(::EEMMCArmAverage) = (Electrical, Electrical)
-component_states(component::EEMMCArmAverage) = length(component.capacitances_F)
-component_internals(::EEMMCArmAverage) = 1
-component_inputs(::EEMMCArmAverage) = 1
-component_outputs(component::EEMMCArmAverage) = component.instrumented ? length(component.capacitances_F) : 0
-initial_states(component::EEMMCArmAverage) = copy(component.initial_voltages_V)
+@inline function evaluate!(residual, jacobian, component::EEMMCCapacitor, view, point, mode)
+    return evaluate_across_store!(residual, jacobian, view, point, component.esr_Ohm)
+end
 
-@inline function evaluate!(residual, jacobian, component::EEMMCArmAverage, view, point, mode)
-    evaluate_through_source!(residual, view, internal(point, view, 1))
-    stamp_internal_flow!(jacobian, view, 1, 2, 1, 1.0)
-    insertion = ee_mmc_insertion(component, input(point, view, 1))
-    total_V = sum(k -> state(point, view, k), eachindex(component.capacitances_F))
-    add_equation!(residual, view, 1, across_difference(point, view) - insertion * total_V)
-    stamp_across_difference!(jacobian, view, 1, 1, 2)
+@inline function state_derivatives!(dx, component::EEMMCCapacitor, view, point, mode)
+    dx[view.states[1]] = internal(point, view, 1) / component.capacitance_F
     return nothing
 end
 
-@inline function state_derivatives!(dx, component::EEMMCArmAverage, view, point, mode)
-    flow_A = ee_mmc_insertion(component, input(point, view, 1)) * internal(point, view, 1)
-    for (k, capacitance_F) in enumerate(component.capacitances_F)
-        dx[view.states[k]] = flow_A / capacitance_F
-    end
-    return nothing
-end
-
-@inline function component_outputs!(y, component::EEMMCArmAverage, view, point, mode)
+@inline function component_outputs!(y, component::EEMMCCapacitor, view, point, mode)
     if component.instrumented
-        for k in eachindex(component.capacitances_F)
-            y[view.outputs[k]] = state(point, view, k)
-        end
+        y[view.outputs[1]] = state(point, view, 1)
     end
     return nothing
 end
@@ -251,7 +267,11 @@ end
 function ee_mmc_settings(; topology, fidelity, submodules, capacitor_voltages, switching_device, on_resistance_Ohm,
                          off_conductance_S, threshold_V, forward_voltage_V, gate_trigger_voltage_V,
                          gate_turn_off_voltage_V, holding_current_A, diode_forward_voltage_V, diode_on_resistance_Ohm,
-                         diode_off_conductance_S, snubber, snubber_resistance_Ohm, snubber_capacitance_F)
+                         diode_off_conductance_S, snubber, snubber_resistance_Ohm, snubber_capacitance_F,
+                         zero_reference)
+    if zero_reference ∉ (:block, :half)
+        throw(ArgumentError("zero_reference must be :block or :half"))
+    end
     if topology ∉ (:half_bridge, :full_bridge)
         throw(ArgumentError("topology must be :half_bridge or :full_bridge"))
     end
@@ -269,30 +289,29 @@ function ee_mmc_settings(; topology, fidelity, submodules, capacitor_voltages, s
         forward_voltage_V, gate_trigger_voltage_V, gate_turn_off_voltage_V, holding_current_A, diode_forward_voltage_V,
         diode_on_resistance_Ohm, diode_off_conductance_S, snubber, snubber_resistance_Ohm, snubber_capacitance_F)
     return (; topology, fidelity, submodules=count, instrumented=capacitor_voltages === :instrumented, devices,
-        diode_off_conductance_S)
+        diode_off_conductance_S, zero_reference)
 end
 
 # 팔 하나를 parts에 펼친다 (top → bottom). 커패시터 값은 길이 N 벡터.
 function push_mmc_arm!(parts, settings, prefix, top, bottom, capacitances_F, esr_Ohm, voltages_V)
     count = settings.submodules
     full_bridge = settings.topology === :full_bridge
-    if settings.fidelity === :waveform_equivalent
-        push!(parts, ("$(prefix)average", EEMMCArmAverage(full_bridge, capacitances_F, voltages_V, settings.instrumented),
-            (top, bottom)))
+    if settings.fidelity !== :detailed
+        # 등가 모델: 팔 용량 C/N = 직렬 합성, 처음 전압은 모듈 평균 (Simscape는 스칼라만 받는다).
+        series_F = 1 / sum(1 ./ capacitances_F) * count
+        push!(parts, ("$(prefix)equivalent", EEMMCArmEquivalent(; topology=settings.topology, fidelity=settings.fidelity,
+            submodules=count, capacitance_F=series_F, initial_voltage_V=sum(voltages_V) / count,
+            diode_forward_voltage_V=settings.devices.diode.forward_voltage_V,
+            diode_on_resistance_Ohm=settings.devices.diode.on_resistance_Ohm,
+            diode_off_conductance_S=settings.diode_off_conductance_S, instrumented=settings.instrumented,
+            zero_reference=settings.zero_reference), (top, bottom)))
         return parts
     end
     node(k) = k == 0 ? top : k == count ? bottom : "$(prefix)node_$k"
-    sensors = Tuple{String, Component, Tuple}[]
     for k in 1:count
         x = node(k - 1)
         y = node(k)
         name = "$(prefix)sm_$k"
-        if settings.fidelity === :pwm_equivalent
-            push!(parts, (name, EEMMCSubmodule(; topology=settings.topology, capacitance_F=capacitances_F[k],
-                initial_voltage_V=voltages_V[k], threshold_V=settings.devices.threshold_V,
-                off_conductance_S=settings.diode_off_conductance_S, instrumented=settings.instrumented), (x, y)))
-            continue
-        end
         positive = "$(name)_p"
         negative = full_bridge ? "$(name)_q" : y
         devices = settings.devices
@@ -302,14 +321,10 @@ function push_mmc_arm!(parts, settings, prefix, top, bottom, capacitances_F, esr
             push_converter_switch!(parts, devices, "$(name)_s3", positive, y, true)
             push_converter_switch!(parts, devices, "$(name)_s4", y, negative, true)
         end
-        # 커패시터 (ESR 직렬). vc는 단자 전압이다 (ESR 강하 포함, 가정).
-        push!(parts, ("$(name)_capacitor", Capacitor(; capacitance_F=capacitances_F[k], series_resistance_Ohm=esr_Ohm[k],
-            initial_voltage_V=voltages_V[k]), (positive, negative)))
-        if settings.instrumented
-            push!(sensors, ("$(name)_vc", VoltageSensor(), (positive, negative)))
-        end
+        # 커패시터 (ESR 직렬). vc 출력은 ESR 강하를 뺀 커패시터 전압 (상태)이다 (PC 측정).
+        push!(parts, ("$(name)_capacitor", EEMMCCapacitor(capacitances_F[k], esr_Ohm[k], voltages_V[k],
+            settings.instrumented), (positive, negative)))
     end
-    append!(parts, sensors)
     return parts
 end
 
@@ -317,7 +332,11 @@ const EE_MMC_KEYWORD_DOC = """
 공통 키워드: topology (:half_bridge, :full_bridge), fidelity (:detailed, :pwm_equivalent, :waveform_equivalent),
 capacitor_voltages (:instrumented, :none), submodules N, capacitance_F, capacitor_esr_Ohm, initial_capacitor_voltage_V
 (스칼라 또는 부분 모듈마다 벡터), 스위칭 소자 키워드는 `BuckConverter`와 같다 (switching_device=:ideal, on_resistance_Ohm=1e-3,
-off_conductance_S=1e-5, threshold_V=6, …, diode_off_conductance_S=1e-5, snubber=:none). 기본값은 Simscape 블록 기본값이다."""
+off_conductance_S=1e-5, threshold_V=6, …, diode_forward_voltage_V=0.8, diode_on_resistance_Ohm=1e-3,
+diode_off_conductance_S=1e-5, snubber=:none). 기본값은 Simscape 블록 기본값이다. 등가 모델은 다이오드 값만 쓰고
+(`EEMMCArmEquivalent`), PWM 등가의 게이트는 0~1 값이다 (Simscape처럼 자르지 않는다: 10을 넣으면 전압이 10배).
+`zero_reference=:block` (Simscape): 파형 등가 ref가 정확히 0이면 팔을 막는다. `:half`면 하프 브리지 삽입 비율 1/2.
+다리·3상의 `initial_arm_current_A` (스칼라 또는 팔마다, 팔 순서, 위 팔은 + → a, 아래 팔은 a → −)는 Nuri 확장이다."""
 
 function ee_mmc_build(arrangement; topology=:half_bridge, fidelity=:detailed, capacitor_voltages=:instrumented,
                       submodules=1, capacitance_F=1e-7, capacitor_esr_Ohm=1e-6, initial_capacitor_voltage_V=500,
@@ -325,11 +344,12 @@ function ee_mmc_build(arrangement; topology=:half_bridge, fidelity=:detailed, ca
                       off_conductance_S=1e-5, threshold_V=6, forward_voltage_V=0.8, gate_trigger_voltage_V=1,
                       gate_turn_off_voltage_V=-1, holding_current_A=1, diode_forward_voltage_V=0.8,
                       diode_on_resistance_Ohm=1e-3, diode_off_conductance_S=1e-5, snubber=:none,
-                      snubber_resistance_Ohm=0.1, snubber_capacitance_F=1e-7)
+                      snubber_resistance_Ohm=0.1, snubber_capacitance_F=1e-7, zero_reference=:block,
+                      initial_arm_current_A=0)
     settings = ee_mmc_settings(; topology, fidelity, submodules, capacitor_voltages, switching_device,
         on_resistance_Ohm, off_conductance_S, threshold_V, forward_voltage_V, gate_trigger_voltage_V,
         gate_turn_off_voltage_V, holding_current_A, diode_forward_voltage_V, diode_on_resistance_Ohm,
-        diode_off_conductance_S, snubber, snubber_resistance_Ohm, snubber_capacitance_F)
+        diode_off_conductance_S, snubber, snubber_resistance_Ohm, snubber_capacitance_F, zero_reference)
     arms = arrangement === :arm ? 1 : arrangement === :leg ? 2 : 6
     total = arms * settings.submodules
     capacitances = ee_mmc_vector(capacitance_F, total, :capacitance_F)
@@ -354,8 +374,9 @@ function ee_mmc_build(arrangement; topology=:half_bridge, fidelity=:detailed, ca
     end
     ee_positive_parameter(arm_inductance_H, :arm_inductance_H)
     ee_nonnegative_parameter(arm_resistance_Ohm, :arm_resistance_Ohm)
-    inductor() = Inductor(; inductance_H=arm_inductance_H, series_resistance_Ohm=arm_resistance_Ohm,
-        parallel_conductance_S=0)
+    currents = ee_mmc_vector(initial_arm_current_A, arms, :initial_arm_current_A)
+    inductor(arm) = Inductor(; inductance_H=arm_inductance_H, series_resistance_Ohm=arm_resistance_Ohm,
+        parallel_conductance_S=0, initial_current_A=currents[arm])
     # 다리: 포트 (+, −, a). 3상: 포트 (a, b, c, +, −).
     phases = arrangement === :leg ? (("", 3),) : (("a_", 1), ("b_", 2), ("c_", 3))
     positive = arrangement === :leg ? 1 : 4
@@ -364,8 +385,8 @@ function ee_mmc_build(arrangement; topology=:half_bridge, fidelity=:detailed, ca
         upper_node = "$(phase)upper_end"
         lower_node = "$(phase)lower_end"
         push_arm!(2k - 1, "$(phase)upper_", positive, upper_node)
-        push!(parts, ("$(phase)upper_inductor", inductor(), (upper_node, terminal)))
-        push!(parts, ("$(phase)lower_inductor", inductor(), (terminal, lower_node)))
+        push!(parts, ("$(phase)upper_inductor", inductor(2k - 1), (upper_node, terminal)))
+        push!(parts, ("$(phase)lower_inductor", inductor(2k), (terminal, lower_node)))
         push_arm!(2k, "$(phase)lower_", lower_node, negative)
     end
     return ModularMultilevelConverter(arrangement === :leg ? :leg : :three_phase, parts)
