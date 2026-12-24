@@ -189,13 +189,19 @@ end
     @test errors(:force_n)[3] <= 1e-3
     @test abs(plates[3].opening_m - REFERENCE.opening_m) <= 1e-3 * REFERENCE.shortening_m
 
-    # V4. 격자 3개 (판의 요소, 볼트의 요소). 허용 (마지막 격자): 변위의 차이 1e-2 × 가장 큰 변위, 하중 뒤의 축력 1e-3, 조인 길이 1e-2.
-    joints = [two_bolt_errors(plate_m, bolt_m) for (plate_m, bolt_m) in ((0.005, 0.0033), (0.004, 0.0025), (0.003, 0.002))]
+    # V4. 격자 3개 (판의 요소, 볼트의 요소). 허용 (마지막 격자): 변위의 차이 1e-2 × 가장 큰 변위, 하중 뒤의 축력 1e-3, 조인 길이 3e-2.
+    # 관측 차수는 볼트의 요소로 잰다. 머리 모서리의 응력이 무한대라 1차보다 조금 높다. 축력은 처음부터 기준의 폭 (접촉 강성에 따라 3e-4) 안이라 차수를 재지 않는다.
+    # 볼트의 요소 2 mm는 쓰지 않는다. 모든 평면이 요소의 경계에 놓여 조인 길이의 차이가 우연히 작다 (7.9e-3).
+    bolt_sizes_m = [0.0033, 0.0025, 0.0016]
+    joints = [two_bolt_errors(plate_m, bolt_m) for (plate_m, bolt_m) in zip((0.005, 0.004, 0.003), bolt_sizes_m)]
+    joint_orders(name) = [log(getfield(joints[n], name) / getfield(joints[n + 1], name)) / log(bolt_sizes_m[n] / bolt_sizes_m[n + 1]) for n in 1:2]
     @printf("SOLID3D_BOLT V4 two_bolts displacement_errors=%.2e,%.2e,%.2e force_errors=%.2e,%.2e,%.2e shortening_errors=%.2e,%.2e,%.2e\n",
             getfield.(joints, :displacement)..., getfield.(joints, :force)..., getfield.(joints, :shortening)...)
+    @printf("SOLID3D_BOLT V4 observed_order displacement=%.2f,%.2f shortening=%.2f,%.2f\n", joint_orders(:displacement)..., joint_orders(:shortening)...)
     @test joints[3].displacement <= 1e-2
     @test joints[3].force <= 1e-3
-    @test joints[3].shortening <= 1e-2
+    @test joints[3].shortening <= 3e-2
+    @test all(>=(1), [joint_orders(:displacement); joint_orders(:shortening)])
 end
 
 end
