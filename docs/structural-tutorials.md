@@ -10,16 +10,16 @@
 
 | 상태 | 예제 수 |
 |---|---|
-| 맞음 | 52 (구조 케이스 35개, 열전도 케이스 7개) |
+| 맞음 | 53 (구조 케이스 36개, 열전도 케이스 7개) |
 | 아직 풀지 않음 (기능은 있다고 봄) | 3 |
-| 안 됨 (기능이 빠짐) | 9 |
+| 안 됨 (기능이 빠짐) | 8 |
 
 어느 예제가 "기본"인지는 이 표를 만든 AI가 정했다.
 
 ## 맞음
 
 - 케이스: `examples/structural_tutorials/`. 형상 파일: 그 아래 `shapes/`.
-- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 25개, 3분), `benchmarks/long_structural_tutorials.jl` (나머지 10개와 아래의 확인용 1개).
+- 벤치마크: `benchmarks/bench_solid3d_tutorials.jl` (빠른 26개, 4분), `benchmarks/long_structural_tutorials.jl` (나머지 10개와 아래의 확인용 1개).
 - 기준: CalculiX 2.21, 2차 사면체. 소성 예제는 육면체 (`benchmarks/calculix/structural_tutorials/`).
 - "차이"는 비교한 값 가운데 가장 큰 차이다. 점의 변위와 응력은 그 예제의 가장 큰 값에 견준다. 진동수와 좌굴 계수는 자기 값에 견준다.
 - 원본이 껍질이나 보 요소를 쓰는 예제도 입체로 풀었다. CalculiX의 기준도 입체다.
@@ -54,6 +54,7 @@
 | `five_material_beam` | `material_multiple_bendingbeam_fiveboxes`, `…_fivefaces` | 다섯 조각, 세 재료 | 0.38 % |
 | `bent_rod_squeeze` | `equation_deformation_spring_elmer` | U자 막대를 누름 | 1.8 % |
 | `loaded_beam_frequency` | CalculiX 5.2 | 누른 기둥의 진동 | 0.47 % |
+| `rotor` | CalculiX 5.3 | 원판이 달린 긴 축이 임계 속도 가까이로 돌 때의 진동 | 0.31 % (요소 0.7 mm. 0.5 mm는 0.06 %) |
 | `nafems_le1` | NAFEMS LE1 | 타원 판의 응력 | 1.4 % (목표 92.7 MPa, Nuri 93.9 MPa) |
 | `nafems_le10` | NAFEMS LE10 | 두꺼운 판의 응력 | 1.4 % (목표 −5.38 MPa, Nuri −5.48 MPa) |
 | `nafems_fv32` | NAFEMS FV32 | 사다리꼴 막판의 진동 | 0.03 % |
@@ -89,6 +90,7 @@
 - `rotating_ring`: 원본은 밀도가 다른 링 두 개다. 여기서는 하나만 푼다.
 - `loaded_beam_frequency`: 원본의 힘 (1011.3 N)은 좌굴 하중 (1008 N)을 조금 넘는다. 여기서는 절반을 쓴다.
 - `rotating_disc`: 원본은 주기 대칭이다. 여기서는 자른 두 면을 법선 방향으로 잡는다. 이 하중에서는 답이 같다.
+- `rotor`: 원본은 끝면의 가운데 원 위 절점만 고정한다. 여기서는 끝면 전체를 고정하고, 기준도 그렇게 바꿔 풀었다. 첫 모드가 거의 0 Hz라서 차이는 도는 빠르기 (2796 Hz)에 견준다.
 - `nafems_fv52`: NAFEMS의 목표 45.897 Hz는 거친 격자의 값이다. 아래 모서리를 선으로 받치면 격자를 나눌수록 진동수가 낮아진다. 가는 CalculiX는 43.05 Hz, Nuri는 43.16 Hz다.
 
 ## 아직 풀지 않음 (기능은 있다고 봄)
@@ -105,9 +107,8 @@
 
 | 빠진 기능 | 이 기능이 필요한 예제 | 수 |
 |---|---|---|
-| 1. 도는 상태의 진동 (자이로 효과) | CalculiX 5.3 | 1 |
-| 2. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
-| 3. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름), `constraint_contact_shell_shell` (두께 0.5 mm의 관 두 개의 접촉) | 7 |
+| 1. 단면에 걸리는 힘 출력 | `constraint_section_print` | 1 |
+| 2. 껍질과 보 요소, 철근 콘크리트 | `truss_3d_cs_circle_ele_seg2`, `…_seg3`, `rc_wall_2d`, CalculiX 5.13 (보 요소), 5.14 (철근 콘크리트), 5.15 (얇은 막의 주름), `constraint_contact_shell_shell` (두께 0.5 mm의 관 두 개의 접촉) | 7 |
 
 ## 기준 자료 다시 만들기
 
