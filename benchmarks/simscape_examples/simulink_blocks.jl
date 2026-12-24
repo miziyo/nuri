@@ -1,0 +1,496 @@
+# Simulink 블록을 Nuri 신호 블록으로 옮긴다. 가상 블록 (하위 시스템, Mux, Goto, ...)은 펼쳐 없앤다.
+
+"Simulink 블록의 입력 자리 (경로, 포트)로 들어오는 신호들. 벡터면 여러 개다."
+function source_signal(builder, path, port)
+    source = get(builder.netlist.sources, (path, port), nothing)
+    if isnothing(source)
+        # 이어지지 않은 입력과 모델 바깥 입력은 Simulink에서 0이다.
+        push!(builder.warnings, "$path: 이어지지 않은 입력 $(port)을 0으로 둠")
+        return [constant_signal!(builder, 0.0)]
+    end
+    return simulink_signal(builder, source...)
+end
+
+function port_block(netlist, subsystem, type, port)
+    for path in netlist.order
+        block = netlist.blocks[path]
+        if block.type == type && parent_path(path) == subsystem && get(block.parameters, "Port", "1") == string(port)
+            return block
+        end
+    end
+    return nothing
+end
+
+# 출발 자리를 실제 블록의 출력으로 푼다. 가상 블록이면 그 앞을 따라간다.
+function resolve_virtual(builder, path, port)
+    netlist = builder.netlist
+    block = get(netlist.blocks, path, nothing)
+    outport = port_block(netlist, path, "Outport", port)
+    if outport !== nothing && (isnothing(block) || isempty(block.library) || !haskey(SIMULINK_LIBRARY, title(block)))
+        return (:follow, outport.path, 1)
+    elseif isnothing(block)
+        throw(UnsupportedBlock(path, "블록을 찾지 못함"))
+    elseif block.type in ("Inport", "InportShadow")
+        return (:follow, parent_path(path), parse(Int, get(block.parameters, "Port", "1")))
+    elseif block.type in ("RateTransition", "DataTypeConversion", "SignalConversion", "SignalSpecification", "Probe") ||
+            title(block) == "Data Type Conversion Inherited"
+        return (:follow, path, 1)
+    elseif block.type == "From"
+        tag = block.parameters["GotoTag"]
+        gotos = [candidate for candidate in values(netlist.blocks)
+            if candidate.type == "Goto" && candidate.parameters["GotoTag"] == tag]
+        local_goto = findfirst(candidate -> parent_path(candidate.path) == parent_path(path), gotos)
+        if isempty(gotos)
+            throw(UnsupportedBlock(path, "Goto $(tag)를 찾지 못함"))
+        end
+        return (:follow, gotos[something(local_goto, 1)].path, 1)
+    end
+    return (:block, path, port)
+end
+
+input_ports(builder, path) = sort!([port for (target, port) in keys(builder.netlist.sources) if target == path])
+
+function simulink_signal(builder, path, port)
+    kind, path, port = resolve_virtual(builder, path, port)
+    if kind == :follow
+        return source_signal(builder, path, port)
+    end
+    block = builder.netlist.blocks[path]
+    if block.type in ("Mux", "Concatenate", "BusCreator")
+        return reduce(vcat, [source_signal(builder, path, input) for input in input_ports(builder, path)])
+    elseif block.type == "Demux"
+        signals = source_signal(builder, path, 1)
+        outputs = parameter(builder, block, "Outputs")
+        sizes = outputs isa Matrix ? Int.(vec(outputs)) : fill(length(signals) ÷ Int(outputs), Int(outputs))
+        first_index = sum(sizes[1:port-1]; init=0)
+        return signals[first_index+1:first_index+sizes[port]]
+    elseif block.type == "Selector"
+        indices = parameter(builder, block, "Indices")
+        return source_signal(builder, path, 1)[Int.(indices isa Matrix ? vec(indices) : [indices])]
+    end
+    return signal_outputs(builder, path, port)
+end
+
+# 신호의 폭. 되먹임 고리를 만나면 1로 본다.
+function signal_width(builder, path, port, visited=Set{Tuple{String, Int}}())
+    source = get(builder.netlist.sources, (path, port), nothing)
+    if isnothing(source)
+        return 1
+    end
+    return output_width(builder, source..., visited)
+end
+
+function output_width(builder, path, port, visited)
+    if (path, port) in visited
+        return 1
+    end
+    push!(visited, (path, port))
+    kind, path, port = resolve_virtual(builder, path, port)
+    if kind == :follow
+        return signal_width(builder, path, port, visited)
+    elseif haskey(builder.outputs, (path, port))
+        return length(builder.outputs[(path, port)])
+    end
+    block = builder.netlist.blocks[path]
+    if block.type in ("Mux", "Concatenate", "BusCreator")
+        return sum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
+    elseif block.type == "Demux"
+        outputs = parameter(builder, block, "Outputs")
+        return outputs isa Matrix ? Int(vec(outputs)[port]) : signal_width(builder, path, 1, visited) ÷ Int(outputs)
+    elseif block.type == "Selector"
+        return length(parameter(builder, block, "Indices"))
+    elseif block.type == "Constant"
+        return length(parameter(builder, block, "Value"))
+    elseif is_output_converter(block)
+        driver = get(builder.drivers, last(only(block.ports)), nothing)
+        return isnothing(driver) ? 1 : physical_width(builder, driver)
+    elseif block.type in ELEMENTWISE_TYPES || title(block) in ("Compare To Constant", "Compare To Zero")
+        return maximum(input -> signal_width(builder, path, input, visited), input_ports(builder, path))
+    end
+    return 1
+end
+
+function physical_width(builder, driver)
+    if haskey(builder.outputs, driver)
+        return length(builder.outputs[driver])
+    end
+    block = builder.netlist.blocks[first(driver)]
+    if title(block) == "PS Constant"
+        return length(physical_parameter(builder, block, "constant"))
+    end
+    return is_input_converter(block) ? signal_width(builder, block.path, 1) : 1
+end
+
+const ELEMENTWISE_TYPES = ("Gain", "Sum", "Product", "Saturate", "Switch", "Abs", "Bias", "MinMax", "Lookup_n-D", "Math",
+    "Trigonometry", "UnaryMinus", "Signum", "RelationalOperator", "Logic", "Rounding", "Polyval")
+
+element(value::Real, index) = value
+element(value::Matrix, index) = length(value) == 1 ? only(value) : value[index]
+
+# 이름이 `name i`인 블록의 출력 자리를 먼저 정하고 원소마다 `build(i, name, inputs)`를 부른다.
+function elementwise!(build, builder, block, port)
+    path = block.path
+    name = safe_name(builder, path)
+    ports = input_ports(builder, path)
+    width = isempty(ports) ? 1 : maximum(input -> signal_width(builder, path, input), ports)
+    if haskey(ARRAY_PARAMETERS, block.type)
+        width = max(width, length(parameter(builder, block, ARRAY_PARAMETERS[block.type])))
+    end
+    builder.outputs[(path, port)] = ["$name $i:1" for i in 1:width]
+    inputs = [source_signal(builder, path, input) for input in ports]
+    for i in 1:width
+        build(i, "$name $i", [length(signals) == 1 ? signals[1] : signals[i] for signals in inputs])
+    end
+    return nothing
+end
+
+const ARRAY_PARAMETERS = Dict("Constant" => "Value", "Gain" => "Gain", "Step" => "FinalValue")
+
+const TIME_SIGNAL = "simulation time"
+
+function time_signal!(builder)
+    if !any(block -> block["name"] == TIME_SIGNAL, builder.blocks)
+        add_block!(builder, TIME_SIGNAL, "ramp"; slope=1.0, start_time=0.0, initial_output=0.0, ZeroCross=false)
+    end
+    return "$TIME_SIGNAL:1"
+end
+
+function constant_signal!(builder, value)
+    name = "constant $value"
+    if !any(block -> block["name"] == name, builder.blocks)
+        add_block!(builder, name, "constant"; value)
+    end
+    return "$name:1"
+end
+
+# 참이면 1, 거짓이면 0인 비교. >와 >=, <와 <=는 경계 한 점만 다르므로 같게 둔다.
+function comparison!(builder, name, operator, from, limit)
+    one, zero_value = constant_signal!(builder, 1.0), constant_signal!(builder, 0.0)
+    if operator in (">", ">=")
+        return signal_block!(builder, name, "ps_switch", [one, from, zero_value]; Threshold=limit)
+    elseif operator in ("<", "<=")
+        return signal_block!(builder, name, "ps_switch", [zero_value, from, one]; Threshold=limit)
+    end
+    throw(UnsupportedBlock(name, "비교 연산 $operator"))
+end
+
+is_on(block, key) = get(block.parameters, key, "off") == "on"
+
+function simulink_block!(builder, block, port)
+    path = block.path
+    if !isempty(block.library)
+        build = get(SIMULINK_LIBRARY, title(block), nothing)
+        if isnothing(build)
+            throw(UnsupportedBlock(path, "옮기지 않은 라이브러리 블록 $(block.library)"))
+        end
+        return build(builder, block, port)
+    end
+    value(key) = parameter(builder, block, key)
+    build = get(SIMULINK_BLOCKS, block.type, nothing)
+    if isnothing(build)
+        throw(UnsupportedBlock(path, "옮기지 않은 Simulink 블록 $(block.type)"))
+    end
+    elementwise!(builder, block, port) do i, name, inputs
+        build(builder, block, name, inputs, key -> element(value(key), i))
+    end
+    return nothing
+end
+
+function sum_signs(text)
+    text = replace(strip(text), "|" => "")
+    return all(in("+-"), text) ? [sign == '+' ? 1 : -1 for sign in text] : fill(1, parse(Int, text))
+end
+
+function product_block!(builder, block, name, inputs, value)
+    text = strip(block.parameters["Inputs"])
+    operators = all(in("*/"), text) ? collect(text) : fill('*', parse(Int, text))
+    if get(block.parameters, "Multiplication", "") == "Matrix(*)"
+        throw(UnsupportedBlock(block.path, "행렬 곱"))
+    end
+    factors = inputs[operators.=='*']
+    divisors = inputs[operators.=='/']
+    numerator = isempty(factors) ? constant_signal!(builder, 1.0) : factors[1]
+    if isempty(divisors)
+        return signal_block!(builder, name, "product", factors; inputs=length(factors))
+    elseif length(factors) > 1
+        numerator = signal_block!(builder, "$name numerator", "product", factors; inputs=length(factors))
+    end
+    denominator = divisors[1]
+    if length(divisors) > 1
+        denominator = signal_block!(builder, "$name denominator", "product", divisors; inputs=length(divisors))
+    end
+    return signal_block!(builder, name, "divide", [numerator, denominator])
+end
+
+# 전달 함수 b(s)/a(s)를 제어 가능 표준형 상태 공간으로 옮긴다.
+function transfer_function_block!(builder, block, name, inputs, value)
+    row(key) = (found = parameter(builder, block, key); found isa Matrix ? vec(found) : [found])
+    denominator, numerator = row("Denominator"), row("Numerator")
+    order = length(denominator) - 1
+    leading = denominator[1]
+    a = denominator[2:end] ./ leading
+    b = [zeros(order + 1 - length(numerator)); numerator] ./ leading
+    if order == 0
+        return signal_block!(builder, name, "gain", inputs; k=b[1])
+    end
+    A = [zeros(order - 1) Matrix(1.0I, order - 1, order - 1); -reverse(a)']
+    C = reverse(b[2:end] .- b[1] .* a)
+    return signal_block!(builder, name, "state_space", inputs; A=[A[i, :] for i in 1:order],
+        B=[zeros(order - 1); 1.0], C=C, D=b[1])
+end
+
+function step_block!(builder, block, name, inputs, value)
+    return signal_block!(builder, name, "step", inputs; t_step=value("Time"), before=value("InitialValue"),
+        after=value("FinalValue"), zero_crossing=true)
+end
+
+# 표본 시각이 있는 사인파와 표본 기준 (Sample based) 신호는 옮기지 않는다.
+function sine_block!(builder, block, name, inputs, value)
+    if block.parameters["SineType"] != "Time based"
+        throw(UnsupportedBlock(block.path, "표본 기준 사인파"))
+    end
+    return signal_block!(builder, name, "sine_wave", String[]; amplitude=value("Amplitude"), bias=value("Bias"),
+        frequency_angular=value("Frequency"), phase=value("Phase"))
+end
+
+function pulse_block!(builder, block, name, inputs, value)
+    period, width = value("Period"), value("PulseWidth") / 100
+    if block.parameters["PulseType"] != "Time based"
+        sample = value("SampleTime")
+        period, width = period * sample, value("PulseWidth") / value("Period")
+    end
+    delay = value("PhaseDelay") * (block.parameters["PulseType"] == "Time based" ? 1 : value("SampleTime"))
+    amplitude = value("Amplitude")
+    return signal_block!(builder, name, "repeating_sequence", String[]; offset=delay, y_init=0.0,
+        durations=[period * width, period * (1 - width)], y_start=[amplitude, 0.0], y_end=[amplitude, 0.0])
+end
+
+function minmax_block!(builder, block, name, inputs, value)
+    type = block.parameters["Function"]
+    if length(inputs) == 1
+        return signal_block!(builder, name, "gain", inputs; k=1.0)
+    end
+    from = inputs[1]
+    for i in 2:length(inputs)
+        from = signal_block!(builder, i == length(inputs) ? name : "$name part$i", type, [from, inputs[i]])
+    end
+    return from
+end
+
+function switch_block!(builder, block, name, inputs, value)
+    threshold = contains(block.parameters["Criteria"], "~= 0") ? 0.5 : value("Threshold")
+    return signal_block!(builder, name, "ps_switch", inputs; Threshold=threshold)
+end
+
+function lookup_block!(builder, block, name, inputs, value)
+    dimensions = Int(parameter(builder, block, "NumberOfTableDimensions"))
+    if dimensions > 2
+        throw(UnsupportedBlock(block.path, "$(dimensions)차원 표"))
+    end
+    grids = [vec(parameter(builder, block, "BreakpointsForDimension$i")) for i in 1:dimensions]
+    table = parameter(builder, block, "Table")
+    extrapolation = get(block.parameters, "ExtrapMethod", "Linear") == "Clip" ? "nearest" : "linear"
+    if dimensions == 1
+        return signal_block!(builder, name, "ps_lookup_table_1d", inputs; x=grids[1], f=vec(table),
+            extrap_method=extrapolation)
+    end
+    return signal_block!(builder, name, "ps_lookup_table_2d", inputs; x1=grids[1], x2=grids[2],
+        f=[table[row, :] for row in axes(table, 1)], extrap_method=extrapolation)
+end
+
+function math_block!(builder, block, name, inputs, value)
+    names = Dict("exp" => "exp", "log" => "log", "10^u" => "pow10", "log10" => "log10", "square" => "square",
+        "magnitude^2" => "square", "reciprocal" => "reciprocal", "sqrt" => "sqrt", "sin" => "sin", "cos" => "cos",
+        "tanh" => "tanh")
+    operator = get(block.parameters, "Operator", get(block.parameters, "Function", ""))
+    if !haskey(names, operator)
+        throw(UnsupportedBlock(block.path, "수학 함수 $operator"))
+    end
+    return signal_block!(builder, name, "math_function", inputs; fcn_choice=names[operator])
+end
+
+function logic_block!(builder, block, name, inputs, value)
+    operator = block.parameters["Operator"]
+    if operator == "NOT"
+        return signal_block!(builder, name, "sum", [constant_signal!(builder, 1.0); inputs]; signs=[1, -1])
+    elseif operator ∉ ("AND", "OR")
+        throw(UnsupportedBlock(block.path, "논리 연산 $operator"))
+    end
+    type = operator == "AND" ? "min" : "max"
+    from = inputs[1]
+    for i in 2:length(inputs)
+        from = signal_block!(builder, i == length(inputs) ? name : "$name part$i", type, [from, inputs[i]])
+    end
+    return from
+end
+
+function relational_block!(builder, block, name, inputs, value)
+    difference = signal_block!(builder, "$name difference", "sum", inputs; signs=[1, -1])
+    return comparison!(builder, name, block.parameters["Operator"], difference, 0.0)
+end
+
+function integrator_block!(builder, block, name, inputs, value)
+    if block.parameters["ExternalReset"] != "none" || block.parameters["InitialConditionSource"] != "internal"
+        throw(UnsupportedBlock(block.path, "되돌림이나 바깥 처음값이 있는 적분기"))
+    end
+    limits = is_on(block, "LimitOutput") ?
+        (saturation_spec="Both", xu=value("UpperSaturationLimit"), xl=value("LowerSaturationLimit")) : (;)
+    return signal_block!(builder, name, "integrator", inputs; x0=value("InitialCondition"), limits...)
+end
+
+function state_space_block!(builder, block, name, inputs, value)
+    A = parameter(builder, block, "A")
+    if A isa Matrix
+        throw(UnsupportedBlock(block.path, "여러 상태의 상태 공간"))
+    end
+    return signal_block!(builder, name, "state_space", inputs; A=[[A]], B=[value("B")], C=[value("C")], D=value("D"),
+        x0=[value("InitialCondition")])
+end
+
+function polyval_block!(builder, block, name, inputs, value)
+    # 호너 방식으로 곱과 더하기를 잇는다.
+    coefficients = vec(parameter(builder, block, "Coefs"))
+    from = constant_signal!(builder, coefficients[1])
+    for i in 2:length(coefficients)
+        product = signal_block!(builder, "$name product$i", "product", [from, inputs[1]]; inputs=2)
+        from = signal_block!(builder, i == length(coefficients) ? name : "$name part$i", "bias", [product]; bias=coefficients[i])
+    end
+    return from
+end
+
+# 시각과 값의 표를 시간 신호로 만든다.
+function time_table!(builder, name, times, values, extrapolation)
+    keep = [i == 1 || times[i] > times[i-1] for i in eachindex(times)]
+    return signal_block!(builder, name, "ps_lookup_table_1d", [time_signal!(builder)]; x=times[keep], f=values[keep],
+        extrap_method=extrapolation)
+end
+
+function table_signal_block!(builder, block, name, inputs, value)
+    file = joinpath(builder.netlist.folder, last(only(block.tables)))
+    data = read_table(file)
+    if block.type == "FromFile" && size(data, 1) < size(data, 2)
+        data = permutedims(data)
+    end
+    if size(data, 2) != 2
+        throw(UnsupportedBlock(block.path, "여러 열의 시간 표"))
+    end
+    return time_table!(builder, name, data[:, 1], data[:, 2], "linear")
+end
+
+const SIMULINK_BLOCKS = Dict{String, Any}(
+    "Constant" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant", inputs; value=value("Value")),
+    "Gain" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", inputs; k=value("Gain")),
+    "Bias" => (b, block, name, inputs, value) -> signal_block!(b, name, "bias", inputs; bias=value("Bias")),
+    "Sum" => (b, block, name, inputs, value) ->
+        signal_block!(b, name, "sum", inputs; signs=sum_signs(block.parameters["Inputs"])),
+    "Product" => product_block!,
+    "Step" => step_block!,
+    "Sin" => sine_block!,
+    "DiscretePulseGenerator" => pulse_block!,
+    "TransferFcn" => transfer_function_block!,
+    "StateSpace" => state_space_block!,
+    "Integrator" => integrator_block!,
+    "Saturate" => (b, block, name, inputs, value) -> signal_block!(b, name, "saturation", inputs;
+        upper_limit=value("UpperLimit"), lower_limit=value("LowerLimit")),
+    "Abs" => (b, block, name, inputs, value) -> signal_block!(b, name, "abs", inputs),
+    "UnaryMinus" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", inputs; k=-1.0),
+    "Signum" => (b, block, name, inputs, value) -> signal_block!(b, name, "sign", inputs),
+    "MinMax" => minmax_block!,
+    "Switch" => switch_block!,
+    "Lookup_n-D" => lookup_block!,
+    "Math" => math_block!,
+    "Trigonometry" => math_block!,
+    "Sqrt" => math_block!,
+    "Logic" => logic_block!,
+    "RelationalOperator" => relational_block!,
+    "Polyval" => polyval_block!,
+    "FromWorkspace" => table_signal_block!,
+    "FromFile" => table_signal_block!,
+    "Clock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
+    "DigitalClock" => (b, block, name, inputs, value) -> signal_block!(b, name, "gain", [time_signal!(b)]; k=1.0),
+    "TransportDelay" => (b, block, name, inputs, value) -> signal_block!(b, name, "constant_delay", inputs;
+        DelayTime=value("DelayTime"), InputHistory=value("InitialOutput")),
+)
+
+single_output!(builder, block, port) =
+    (name = safe_name(builder, block.path); builder.outputs[(block.path, port)] = ["$name:1"]; name)
+
+function ramp_library!(builder, block, port)
+    name = single_output!(builder, block, port)
+    value(key) = parameter(builder, block, key)
+    return signal_block!(builder, name, "ramp", String[]; slope=value("slope"), start_time=value("start"),
+        initial_output=value("InitialOutput"))
+end
+
+function repeating_library!(builder, block, port)
+    name = single_output!(builder, block, port)
+    times = vec(parameter(builder, block, "rep_seq_t"))
+    values = vec(parameter(builder, block, "rep_seq_y"))
+    return signal_block!(builder, name, "repeating_sequence", String[]; durations=diff(times), y_start=values[1:end-1],
+        y_end=values[2:end])
+end
+
+function compare_library!(builder, block, port)
+    limit = title(block) == "Compare To Zero" ? 0.0 : parameter(builder, block, "const")
+    return elementwise!(builder, block, port) do i, name, inputs
+        comparison!(builder, name, strip(block.parameters["relop"]), inputs[1], element(limit, i))
+    end
+end
+
+# 연속 PID: P + I/s + D N s/(s + N). Ideal 형식은 P가 I와 D에도 곱해진다.
+function pid_library!(builder, block, port)
+    text(key) = get(block.parameters, key, "")
+    if text("TimeDomain") != "Continuous-time"
+        throw(UnsupportedBlock(block.path, "이산 PID 제어기"))
+    elseif text("InitialConditionSource") != "internal" || text("ExternalReset") != "none" || is_on(block, "TrackingMode") ||
+            text("ControllerParametersSource") != "internal"
+        throw(UnsupportedBlock(block.path, "되돌림, 추종이나 바깥 매개변수가 있는 PID 제어기"))
+    end
+    name = single_output!(builder, block, port)
+    value(key) = parameter(builder, block, key)
+    controller = text("Controller")
+    P = contains(controller, "P") ? value("P") : 0.0
+    integral = contains(controller, "I") ? value("I") : 0.0
+    derivative = contains(controller, "D") ? value("D") : 0.0
+    if text("Form") == "Ideal"
+        integral, derivative = P * integral, P * derivative
+    end
+    error = only(source_signal(builder, block.path, 1))
+    parts = [signal_block!(builder, "$name P", "gain", [error]; k=P)]
+    if derivative != 0
+        N = value("N")
+        push!(parts, signal_block!(builder, "$name D", "state_space", [error]; A=[[-N]], B=[1.0], C=[-derivative * N^2],
+            D=derivative * N, x0=[value("InitialConditionForFilter")]))
+    end
+    limited = is_on(block, "LimitOutput")
+    raw = limited ? "$name sum" : name
+    if contains(controller, "I")
+        rate = signal_block!(builder, "$name I gain", "gain", [error]; k=integral)
+        if limited && text("AntiWindupMode") == "back-calculation"
+            rate = signal_block!(builder, "$name windup", "sum", [rate, "$name excess:1"]; signs=[1, 1])
+        elseif limited && text("AntiWindupMode") == "clamping"
+            rate = clamped_rate!(builder, name, rate)
+        end
+        limits = is_on(block, "LimitIntegrator") ? (saturation_spec="Both", xu=value("UpperIntegratorSaturationLimit"),
+            xl=value("LowerIntegratorSaturationLimit")) : (;)
+        push!(parts, signal_block!(builder, "$name I", "integrator", [rate]; x0=value("InitialConditionForIntegrator"), limits...))
+    end
+    signal_block!(builder, raw, "sum", parts; signs=fill(1, length(parts)))
+    if limited
+        signal_block!(builder, name, "saturation", ["$raw:1"]; upper_limit=value("UpperSaturationLimit"),
+            lower_limit=value("LowerSaturationLimit"))
+        excess = signal_block!(builder, "$name difference", "sum", ["$name:1", "$raw:1"]; signs=[1, -1])
+        gain = text("AntiWindupMode") == "back-calculation" ? value("Kb") : 1.0
+        signal_block!(builder, "$name excess", "gain", [excess]; k=gain)
+    end
+    return nothing
+end
+
+# clamping: 출력이 한계를 넘고 적분 입력이 더 넘는 쪽이면 적분을 멈춘다. (포화 뒤 − 포화 앞) × 적분 입력 < 0이 그 조건이다.
+function clamped_rate!(builder, name, rate)
+    product = signal_block!(builder, "$name clamp product", "product", [rate, "$name excess:1"]; inputs=2)
+    return signal_block!(builder, "$name clamp", "ps_switch", [rate, product, constant_signal!(builder, 0.0)]; Threshold=0.0)
+end
+
+const SIMULINK_LIBRARY = Dict{String, Any}("Ramp" => ramp_library!, "Repeating Sequence" => repeating_library!,
+    "Compare To Constant" => compare_library!, "Compare To Zero" => compare_library!, "PID Controller" => pid_library!)

@@ -1,0 +1,261 @@
+# Simscape 라이브러리 블록을 Nuri 회로망 부품 이름과 포트 차례로 옮긴다.
+
+const REFERENCE_BLOCKS = ("Electrical Reference", "Mechanical Rotational Reference", "Mechanical Translational Reference",
+    "Thermal Reference", "Magnetic Reference", "Hydraulic Reference", "Rotational World (AB)", "Translational World (PB)",
+    "Absolute Reference (G)", "Absolute Reference (TL)", "Absolute Reference (MA)", "Absolute Reference (2P)")
+
+# 자동으로 만든 이름 (소문자, 밑줄)이 Nuri 이름과 다른 블록.
+const COMPONENT_NAMES = Dict(
+    "Ideal Force Source" => "controlled_force_source", "Ideal Torque Source" => "controlled_torque_source",
+    "Ideal Translational Velocity Source" => "controlled_velocity_source",
+    "Ideal Angular Velocity Source" => "controlled_angular_velocity_source",
+    "Ideal Force Sensor" => "force_sensor", "Ideal Torque Sensor" => "torque_sensor",
+    "Ideal Translational Motion Sensor" => "translational_motion_sensor",
+    "Ideal Rotational Motion Sensor" => "rotational_motion_sensor",
+    "Pressure, Temperature & Internal Energy Sensor (2P)" => "pressure_internal_energy_sensor_2p",
+)
+
+component_name(title) = get(COMPONENT_NAMES, title) do
+    String(strip(replace(lowercase(replace(title, "&" => "")), r"[^a-z0-9]+" => "_"), '_'))
+end
+
+# Simscape 포트 (L1, L2, ..., R1, R2, ...) 차례로 적은 Nuri 포트. `<`는 신호 입력 하나, `<*`는 남은 입력 모두,
+# `>`는 신호 출력 하나, `>*`는 남은 출력 모두, `>F`는 습공기 측정 묶음 (출력 9개)이다.
+# 부품에 없는 포트 이름은 건너뛴다. 여기 없는 부품은 `default_layout`을 쓴다.
+const PORT_LAYOUTS = Dict(
+    "variable_resistor" => "< + −", "variable_area_hydraulic_orifice" => "< A B", "hydraulic_pressure_source" => "P < T",
+    "rotational_electromechanical_converter" => "+ R − C", "translational_electromechanical_converter" => "+ R − C",
+    "reluctance_force_actuator" => "N R S C", "translational_hydro_mechanical_converter" => "C A R",
+    "translational_mechanical_converter_il" => "A C R", "translational_mechanical_converter_tl" => "A C H R",
+    "translational_mechanical_converter_g" => "A C H R", "translational_mechanical_converter_2p" => "A C H R",
+    "translational_mechanical_converter_ma" => "A C H S R > >F", "thermal_resistor" => "+ H −",
+    "external_force_source_pb" => "< R", "external_torque_source_ab" => "< R",
+    "external_angular_velocity_source_ab" => "< R", "external_translational_velocity_source_pb" => "< R",
+    "pipe_g" => "A H B", "pipe_tl" => "A H B", "pipe_2p" => "A H B", "pipe_ma" => "A H S B > >F",
+    "constant_volume_chamber_g" => "A H D B C", "constant_volume_chamber_tl" => "A H D B C",
+    "constant_volume_chamber_2p" => "A H D B C", "constant_volume_chamber_ma" => "A C S > >F H B D",
+    "moisture_separator_ma" => "A > > B", "current_sensor" => "+ > −", "voltage_sensor" => "+ > −",
+    "heat_flow_rate_sensor" => "A > B",
+    "voltage_controlled_voltage_source" => "in+ out+ in− out−", "voltage_controlled_current_source" => "in+ out+ in− out−",
+    "current_controlled_voltage_source" => "in+ out+ in− out−", "current_controlled_current_source" => "in+ out+ in− out−",
+)
+
+const FLUID_DOMAINS = ("gas", "thermal_liquid", "isothermal_liquid", "moist_air", "two_phase", "hydraulic")
+
+function default_layout(shape)
+    names = [port.name for port in shape.ports]
+    if isempty(shape.inputs) || length(names) != 2
+        return [names; "<*"; ">*"]
+    end
+    return [names[1], "<*", names[2], ">*"]
+end
+
+"""
+    port_roles(type, shape, count) -> Vector
+
+Simscape 포트 `count`개의 역할을 차례로 준다: `(:node, i)`는 Nuri의 i번째 마디, `(:input, i)`와 `(:output, 범위)`는 신호다.
+"""
+function port_roles(type, shape, count)
+    layout = haskey(PORT_LAYOUTS, type) ? split(PORT_LAYOUTS[type]) : default_layout(shape)
+    names = [port.name for port in shape.ports]
+    roles = Tuple{Symbol, Any}[]
+    input = output = 0
+    for token in layout
+        if token in ("<", "<*")
+            last_input = token == "<" ? min(input + 1, length(shape.inputs)) : length(shape.inputs)
+            append!(roles, [(:input, i) for i in input+1:last_input])
+            input = last_input
+        elseif token in (">", ">*")
+            last_output = token == ">" ? min(output + 1, length(shape.outputs)) : length(shape.outputs)
+            append!(roles, [(:output, i:i) for i in output+1:last_output])
+            output = last_output
+        elseif token == ">F"
+            push!(roles, (:output, output+1:length(shape.outputs)))
+            output = length(shape.outputs)
+        else
+            index = findfirst(==(token), names)
+            if index !== nothing
+                push!(roles, (:node, index))
+            end
+        end
+    end
+    if length(roles) > count && length(names) == 2 && isempty(shape.inputs)
+        # 절대값을 재는 센서: 기준 포트가 없다 (마디는 ground로 채운다).
+        reference = findlast(==((:node, 2)), roles)
+        deleteat!(roles, reference)
+    end
+    return roles
+end
+
+# 운동 센서의 신호 포트는 켠 것만 있다. Nuri 출력은 늘 (속도, 위치) 둘이다. 가속도는 없다.
+function motion_sensor_roles(block, count)
+    enabled(key, default) = get(block.parameters, key, default)
+    roles = Tuple{Symbol, Any}[(:node, 1)]
+    if !contains(enabled("reference", "difference"), "absolute")
+        push!(roles, (:node, 2))
+    end
+    signals = [("acceleration_port", "false", 0:0), ("velocity_port", "true", 1:1), ("position_port", "true", 2:2),
+        ("angle_port", "false", 2:2)]
+    for (key, default, outputs) in signals
+        if startswith(enabled(key, default), "true")
+            push!(roles, (:output, outputs))
+        end
+    end
+    if length(roles) == count + 1 && !haskey(block.parameters, "velocity_port")
+        pop!(roles)
+    end
+    return roles
+end
+
+const HUMIDITY_KEYS = Dict("relative" => "RH", "specific" => "x_w", "mole" => "y_w", "ratio" => "HR", "wetbulb" => "Tw")
+
+# 습도는 고른 방식에 따라 다른 매개변수에 있다. Nuri는 값 하나 (humidity, humidity_init)로 받는다.
+function humidity_parameter(parameters, prefix, suffix)
+    kind = lowercase(get(parameters, "humidity_spec", "relative"))
+    for (word, key) in HUMIDITY_KEYS
+        if contains(kind, "." * word) || contains(kind, word)
+            return prefix * key * suffix
+        end
+    end
+    return prefix * "RH" * suffix
+end
+
+const PARAMETER_ALIASES = Dict("environment_spec" => "pressure_spec", "p0" => "p_I", "T0" => "T_I", "p_init" => "p_I",
+    "T_init" => "T_I", "p_I" => "p_init", "T_I" => "T_init")
+
+function component_mapping(type)
+    if haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
+        return NuriNetwork.LANE_COMPONENT_TYPES[type][2]
+    elseif type == "diode"
+        return merge((model=:model,), NuriNetwork.DIODE_MODELS.piecewise_linear[2])
+    end
+    return getproperty(NuriNetwork.NETWORK_COMPONENT_TYPES, Symbol(type))[2]
+end
+
+# 결과에 영향이 없거나 초기 추정에만 쓰는 매개변수. 경고하지 않는다.
+const QUIET_PARAMETERS = ("num_ports", "acceleration_port", "velocity_port", "position_port", "input_error_spec")
+
+function case_value(value, keyword)
+    if value isa Matrix
+        if 1 in size(value)
+            return vec(value)
+        end
+        return [value[row, :] for row in axes(value, 1)]
+    elseif value isa Float64 && endswith(String(keyword), "_deg")
+        return rad2deg(value)
+    elseif value isa Float64 && isinteger(value) && abs(value) < 1e9 &&
+            keyword in (:tooth_count, :port_count)
+        return Int(value)
+    end
+    return value
+end
+
+"""
+    component_parameters(netlist, block, type, warnings) -> Dict
+
+블록의 매개변수를 Nuri 케이스 키로 옮긴다. 대응이 없는 켜진 초기 목표와 읽지 못한 값은 `warnings`에 적는다.
+"""
+function component_parameters(netlist, block, type, warnings)
+    mapping = component_mapping(type)
+    params = Dict{String, Any}("type" => type)
+    used = Set{String}()
+    for (key, keyword) in pairs(mapping)
+        name = String(key)
+        source = name
+        if name in ("humidity", "humidity_init")
+            source = humidity_parameter(block.parameters, name == "humidity" ? "reservoir_" : "", name == "humidity" ? "" : "_init")
+        elseif !haskey(block.parameters, name) && haskey(PARAMETER_ALIASES, name)
+            source = PARAMETER_ALIASES[name]
+        end
+        if !haskey(block.parameters, source)
+            continue
+        end
+        push!(used, source)
+        found = physical_value(netlist, block, block.parameters[source])
+        if found.target == :off
+            continue
+        elseif isnothing(found.value)
+            push!(warnings, "$(block.path): $source 값을 읽지 못함: $(first(found.text, 80))")
+            continue
+        end
+        params[name] = case_value(found.value, keyword)
+    end
+    if haskey(mapping, :num_ports) && haskey(block.parameters, "num_ports")
+        found = physical_value(netlist, block, block.parameters["num_ports"])
+        params["num_ports"] = something(findfirst(==(found.value), ["one", "two", "three", "four"]), found.value)
+    end
+    for (key, text) in block.parameters
+        if key ∉ used && contains(text, "(specify on")
+            push!(warnings, "$(block.path): 켜진 초기 목표 $(key)을 옮길 곳이 없음: $text")
+        end
+    end
+    return params
+end
+
+squashed(text) = replace(lowercase(string(text)), r"[^a-z0-9]" => "")
+
+"""
+    fit_component(params) -> (params, shape)
+
+선택값의 이름을 Nuri가 받는 이름으로 바꾸며 부품을 만들어 본다. Nuri의 오류가 받는 이름을 알려 준다.
+Simscape가 번호로 준 선택값은 그 차례의 이름으로 읽는다.
+"""
+function fit_component(params)
+    params = copy(params)
+    mapping = component_mapping(params["type"])
+    numbers = Dict{String, Any}()   # 이름을 알아보려고 잠깐 "?"로 바꾼 번호
+    for _ in 1:12
+        try
+            return params, NuriDiagram.block_shape(params; kind="component")
+        catch error
+            message = sprint(showerror, error)
+            name, choices = requested_choice(params, mapping, message)
+            if isnothing(name)
+                rethrow()
+            end
+            value = get(numbers, name, get(params, name, nothing))
+            if choices == ["boolean"]
+                params[name] = value isa Real ? value != 0 : value == "on"
+                continue
+            elseif choices == ["string"]
+                numbers[name] = value
+                params[name] = "?"
+                continue
+            end
+            choice = value isa Real && !isa(value, Bool) ? get(choices, Int(value), nothing) :
+                matching_choice(value, choices)
+            if isnothing(choice) || choice == value
+                rethrow()
+            end
+            params[name] = choice
+        end
+    end
+    throw(ArgumentError("$(params["type"])의 선택값을 맞추지 못했습니다"))
+end
+
+# Nuri의 오류 글에서 고칠 케이스 키와 받는 이름을 읽는다. 고를 것이 아니면 (nothing, [])이다.
+function requested_choice(params, mapping, message)
+    found = match(r"unknown ([\w -]+?) (\S+); available: (.*)$"m, message)
+    if found !== nothing
+        key = findfirst(pair -> string(pair) == found[2], params)
+        return key, [String(m.match) for m in eachmatch(r"\w+", found[3])]
+    end
+    found = match(r"(\w+) must be (.*)$"m, message)
+    if found === nothing
+        return nothing, String[]
+    end
+    key = findfirst(==(Symbol(found[1])), mapping)
+    name = isnothing(key) ? String(found[1]) : String(key)
+    choices = [String(m.match) for m in eachmatch(r"\w+", replace(found[2], "one of" => "", "either" => ""))
+        if m.match ∉ ("or", "a")]
+    return haskey(params, name) ? (name, choices) : (nothing, String[])
+end
+
+function matching_choice(value, choices)
+    wanted = squashed(value)
+    index = findfirst(choice -> squashed(choice) == wanted, choices)
+    if isnothing(index)
+        index = findfirst(choice -> contains(squashed(choice), wanted) || contains(wanted, squashed(choice)), choices)
+    end
+    return isnothing(index) ? nothing : choices[index]
+end

@@ -1,0 +1,516 @@
+# 넷리스트를 Nuri 시스템 케이스로 옮긴다.
+#
+# 물리 블록은 이어진 덩어리마다 physical_network 하나가 되고, PS 신호 블록과 Simulink 블록은 신호 블록이 된다.
+# 신호는 모두 SI 값이다. Simulink-PS와 PS-Simulink 변환기는 단위 배율 (gain)과 절대 온도의 더하기 (bias)가 된다.
+
+"Nuri에 대응이 없어 옮길 수 없는 블록을 알린다."
+struct UnsupportedBlock <: Exception
+    path::String
+    reason::String
+end
+Base.showerror(io::IO, error::UnsupportedBlock) = print(io, "$(error.path): $(error.reason)")
+
+mutable struct CaseBuilder
+    netlist::Netlist
+    components::Dict{String, Vector{Dict{String, Any}}} # 회로망 이름 => 부품
+    blocks::Vector{Dict{String, Any}}
+    connections::Vector{Dict{String, Any}}
+    drivers::Dict{String, Tuple{String, String}}        # 신호 마디 => 내보내는 (블록 경로, Simscape 포트)
+    outputs::Dict{Tuple{String, Any}, Vector{String}}   # (블록 경로, 포트) => Nuri 출력 자리
+    warnings::Vector{String}
+    probes::Dict{String, Vector{String}}                # 정답 CSV의 열 => Nuri 출력 자리
+end
+
+CaseBuilder(netlist) = CaseBuilder(netlist, Dict(), [], [], Dict(), Dict(), [], Dict())
+
+title(block) = last(split(block.library, r"(?<!/)/(?!/)"))
+is_signal_library(block) = startswith(block.library, "fl_lib/Physical Signals/") ||
+    title(block) == "Measurement Selector (MA)"
+is_input_converter(block) = endswith(block.library, "/Simulink-PS Converter")
+is_output_converter(block) = endswith(block.library, "/PS-Simulink Converter")
+is_component(block) = !isempty(block.ports) && !isempty(block.library) && !is_signal_library(block) &&
+    !is_input_converter(block) && !is_output_converter(block) && !endswith(block.library, "/Solver Configuration")
+
+safe_name(builder, path) = replace(chopprefix(path, builder.netlist.model * "/"), ":" => "_")
+
+# ---- 마디 묶기 ----
+
+struct NodeGroups
+    parents::Dict{String, String}
+end
+function group_root(groups, node)
+    parent = get(groups.parents, node, node)
+    return parent == node ? node : (groups.parents[node] = group_root(groups, parent))
+end
+function join_nodes!(groups, first_node, second_node)
+    a, b = group_root(groups, first_node), group_root(groups, second_node)
+    if a != b
+        # ground는 늘 대표로 남는다.
+        groups.parents[a == "ground" ? b : a] = a == "ground" ? a : b
+    end
+    return nothing
+end
+
+const TWO_PORT_BODIES = ("Mass", "Inertia", "Thermal Mass", "Inertia (AB)", "Mass (PB)")
+
+struct PlacedComponent
+    path::String
+    params::Dict{String, Any}
+    nodes::Vector{String}
+    inputs::Vector{Pair{Int, String}}               # 입력 번호 => 신호 마디
+    outputs::Vector{Pair{String, UnitRange{Int}}}   # Simscape 포트 => 출력 번호
+    shape::NuriDiagram.BlockShape
+end
+
+function place_components(builder, groups)
+    netlist = builder.netlist
+    placed = PlacedComponent[]
+    absolute_nodes = Set{String}()
+    for path in netlist.order
+        block = netlist.blocks[path]
+        if is_component(block) && title(block) in REFERENCE_BLOCKS
+            node = last(only(block.ports))
+            push!(absolute_nodes, node)
+            join_nodes!(groups, "ground", node)
+        elseif is_component(block) && title(block) in TWO_PORT_BODIES && length(block.ports) == 2
+            join_nodes!(groups, last(block.ports[1]), last(block.ports[2]))
+        end
+    end
+    for path in netlist.order
+        block = netlist.blocks[path]
+        if is_component(block) && title(block) ∉ REFERENCE_BLOCKS
+            append!(placed, place_component(builder, block, absolute_nodes))
+        elseif block.type == "SimscapeComponentBlock"
+            throw(UnsupportedBlock(path, "예제 자체 부품"))
+        end
+    end
+    return placed
+end
+
+function place_component(builder, block, absolute_nodes)
+    if !startswith(block.library, r"fl_lib/|ee_lib/|sdl_lib/")
+        throw(UnsupportedBlock(block.path, "예제 자체 부품 $(block.library)"))
+    end
+    type = component_name(title(block))
+    if !NuriDiagram.is_network_component(type)
+        throw(UnsupportedBlock(block.path, "Nuri에 없는 블록 $(block.library)"))
+    end
+    params = component_parameters(builder.netlist, block, type, builder.warnings)
+    ports = block.ports
+    if startswith(type, "pressure_") && contains(type, "_sensor_") && length(ports) >= 2 && last(ports[2]) in absolute_nodes
+        # 0을 기준으로 재는 센서는 절대 센서와 같다.
+        params["reference"] = "absolute"
+        ports = [ports[1]; ports[3:end]]
+    end
+    params, shape = fit_component(params)
+    roles = contains(type, "motion_sensor") ? motion_sensor_roles(block, length(ports)) : port_roles(type, shape, length(ports))
+    if length(ports) == 2 && title(block) in TWO_PORT_BODIES
+        ports = ports[1:1]
+    end
+    if length(roles) != length(ports)
+        throw(UnsupportedBlock(block.path, "포트 수가 다름: $(type)에 $(first.(ports)), 역할 $roles"))
+    end
+    nodes = fill("ground", length(shape.ports))
+    inputs = Pair{Int, String}[]
+    outputs = Pair{String, UnitRange{Int}}[]
+    for ((port, node), (kind, index)) in zip(ports, roles)
+        if kind == :node
+            nodes[index] = node
+        elseif kind == :input
+            push!(inputs, index => node)
+        else
+            push!(outputs, port => index)
+            builder.drivers[node] = (block.path, port)
+        end
+    end
+    return [PlacedComponent(block.path, params, nodes, inputs, outputs, shape)]
+end
+
+# 정답 CSV의 마디 변수를 재는 센서: 분야와 변수 => (센서 종류, 값, 출력 번호, 더할 마디 수)
+const PROBE_SENSORS = Dict(
+    ("electrical", "v") => ("voltage_sensor", Dict(), 1), ("rotational", "w") => ("rotational_motion_sensor", Dict(), 1),
+    ("translational", "v") => ("translational_motion_sensor", Dict(), 1), ("thermal", "T") => ("temperature_sensor", Dict(), 1),
+    ("magnetic", "mmf") => ("mmf_sensor", Dict(), 1), ("hydraulic", "p") => ("hydraulic_pressure_sensor", Dict(), 1),
+    ("isothermal_liquid", "p") => ("pressure_sensor_il", Dict(), 1),
+    ("rotational_angle", "w") => ("rotational_motion_sensor_ab", Dict("velocity_port" => true, "angle_port" => true), 1),
+    ("rotational_angle", "theta") => ("rotational_motion_sensor_ab", Dict("velocity_port" => true, "angle_port" => true), 2),
+    ("translational_position", "v") =>
+        ("translational_motion_sensor_pb", Dict("velocity_port" => true, "position_port" => true), 1),
+    ("translational_position", "x") =>
+        ("translational_motion_sensor_pb", Dict("velocity_port" => true, "position_port" => true), 2),
+    (("gas" => "g", "thermal_liquid" => "tl", "moist_air" => "ma") .|> function (pair)
+        domain, suffix = pair
+        sensor = ("pressure_temperature_sensor_$suffix", Dict("pressure" => true, "temperature" => true))
+        return (domain, "p") => (sensor..., 1), (domain, "T") => (sensor..., 2)
+    end |> Iterators.flatten)...,
+    ("two_phase", "p") => ("pressure_internal_energy_sensor_2p", Dict("pressure" => true, "internal_energy" => true), 1),
+    ("two_phase", "u") => ("pressure_internal_energy_sensor_2p", Dict("pressure" => true, "internal_energy" => true), 2),
+)
+
+const PORT_VARIABLE_NAMES = Dict("+" => ["p"], "−" => ["n"], "1+" => ["p1"], "1−" => ["n1"], "2+" => ["p2"], "2−" => ["n2"])
+
+# 정답 CSV의 `블록|포트.변수|단위` 열마다 그 마디에 센서를 단다. 같은 마디에는 하나만 단다.
+function probe_nodes(groups, placed, columns)
+    wanted = Dict{Tuple{String, String}, Vector{Tuple{String, String}}}()
+    for column in columns
+        found = match(r"^(.*)\|(\w+)\.(\w+)\|[^|]*$", column)
+        if found !== nothing
+            push!(get!(wanted, (found[1], found[2]), []), (found[3], column))
+        end
+    end
+    probes = Dict{Tuple{String, String}, Tuple{String, Dict{String, Bool}, Vector{Tuple{Int, String}}}}()
+    for component in placed
+        path = component.path[nextind(component.path, findfirst('/', component.path)):end]
+        for (port, node) in zip(component.shape.ports, component.nodes)
+            root = group_root(groups, node)
+            if root == "ground"
+                continue
+            end
+            for name in get(PORT_VARIABLE_NAMES, port.name, [port.name]), (variable, column) in get(wanted, (path, name), [])
+                sensor = get(PROBE_SENSORS, (port.domain, variable), nothing)
+                if sensor !== nothing
+                    type, params, output = sensor
+                    entry = get!(probes, (root, type), (type, params, Tuple{Int, String}[]))
+                    push!(entry[3], (output, column))
+                end
+            end
+        end
+    end
+    return probes
+end
+
+# 부품을 이어진 덩어리로 나누어 회로망을 만들고 출력 자리를 정한다.
+function build_networks!(builder, groups, placed, columns)
+    islands = NodeGroups(Dict{String, String}())
+    for component in placed
+        roots = [group_root(groups, node) for node in component.nodes if group_root(groups, node) != "ground"]
+        for node in roots[2:end]
+            join_nodes!(islands, roots[1], node)
+        end
+    end
+    numbers = Dict{String, String}()
+    output_counts = Dict{String, Int}()
+    input_counts = Dict{String, Int}()
+    pending_inputs = Tuple{String, Int, String, String}[]
+    function network_of(roots)
+        island = isempty(roots) ? "ground" : group_root(islands, roots[1])
+        return get!(() -> "network$(length(numbers) + 1)", numbers, island)
+    end
+    for component in placed
+        roots = [group_root(groups, node) for node in component.nodes]
+        network = network_of(filter(!=("ground"), roots))
+        entry = merge(component.params, Dict("name" => safe_name(builder, component.path), "nodes" => roots))
+        push!(get!(builder.components, network, []), entry)
+        first_output = get(output_counts, network, 0)
+        for (port, range) in component.outputs
+            builder.outputs[(component.path, port)] = ["$network:$(first_output + i)" for i in range]
+        end
+        output_counts[network] = first_output + length(component.shape.outputs)
+        first_input = get(input_counts, network, 0)
+        for (index, node) in component.inputs
+            push!(pending_inputs, (network, first_input + index, node, component.path))
+        end
+        input_counts[network] = first_input + length(component.shape.inputs)
+    end
+    for ((root, _), (type, params, entries)) in sort!(collect(probe_nodes(groups, placed, columns)); by=first)
+        network = network_of([root])
+        nodes = type in ("pressure_temperature_sensor_g", "pressure_temperature_sensor_tl", "pressure_temperature_sensor_ma",
+            "pressure_internal_energy_sensor_2p", "pressure_sensor_il") ? [root] : endswith(type, r"_ab|_pb") ? ["ground", root] : [root, "ground"]
+        if type == "pressure_sensor_il"
+            nodes = [root, "ground"]
+        end
+        entry = merge(Dict{String, Any}(params), Dict("name" => "probe $root $type", "type" => type, "nodes" => nodes))
+        push!(builder.components[network], entry)
+        first_output = output_counts[network]
+        for (output, column) in entries
+            builder.probes[column] = ["$network:$(first_output + output)"]
+        end
+        output_counts[network] = first_output + length(NuriDiagram.block_shape(entry; kind="component").outputs)
+    end
+    return pending_inputs
+end
+
+# ---- 신호 ----
+
+function add_block!(builder, name, type; params...)
+    push!(builder.blocks, Dict{String, Any}("name" => name, "type" => type, (String(k) => v for (k, v) in params)...))
+    return name
+end
+
+connect_signal!(builder, from, to) = push!(builder.connections, Dict{String, Any}("from" => from, "to" => to))
+
+# 입력을 이은 신호 블록 하나. 출력 자리를 돌려준다.
+function signal_block!(builder, name, type, inputs; params...)
+    add_block!(builder, name, type; params...)
+    for (index, from) in enumerate(inputs)
+        connect_signal!(builder, from, "$name:$index")
+    end
+    return "$name:1"
+end
+
+"신호 마디를 내보내는 Nuri 출력 자리들."
+function node_signal(builder, node)
+    if !haskey(builder.drivers, node)
+        throw(UnsupportedBlock(node, "신호를 내보내는 블록을 찾지 못함"))
+    end
+    path, port = builder.drivers[node]
+    return signal_outputs(builder, path, port)
+end
+
+function signal_outputs(builder, path, port)
+    key = (path, port)
+    if !haskey(builder.outputs, key)
+        block = builder.netlist.blocks[path]
+        if is_signal_library(block)
+            physical_signal!(builder, block)
+        elseif is_input_converter(block)
+            input_converter!(builder, block)
+        elseif is_output_converter(block)
+            unit = get(block.parameters, "Unit", "1")
+            affine = get(block.parameters, "AffineConversion", "off") == "on"
+            inputs = node_signal(builder, last(only(block.ports)))
+            builder.outputs[key] = [converted_signal!(builder, "$(safe_name(builder, path)) $i", from,
+                1 / unit_factor(unit), affine ? -get(AFFINE_UNITS, unit, 0.0) / unit_factor(unit) : 0.0)
+                for (i, from) in enumerate(inputs)]
+        else
+            simulink_block!(builder, block, port)
+        end
+    end
+    return builder.outputs[key]
+end
+
+function converted_signal!(builder, name, from, factor, offset)
+    if factor != 1
+        from = signal_block!(builder, name, "gain", [from]; k=factor)
+    end
+    if offset != 0
+        from = signal_block!(builder, "$name offset", "bias", [from]; bias=offset)
+    end
+    return from
+end
+
+function input_converter!(builder, block)
+    path = block.path
+    port = first(only(block.ports))
+    name = safe_name(builder, path)
+    unit = get(block.parameters, "Unit", "1")
+    offset = get(block.parameters, "AffineConversion", "off") == "on" ? get(AFFINE_UNITS, unit, 0.0) : 0.0
+    # 되먹임 고리가 있으면 입력보다 출력 자리를 먼저 정해야 한다. 배율 블록을 늘 두어 자리를 고정한다.
+    width = signal_width(builder, path, 1)
+    builder.outputs[(path, port)] = ["$name $i:1" for i in 1:width]
+    inputs = source_signal(builder, path, 1)
+    filtered = get(block.parameters, "FilteringAndDerivatives", "provide") == "filter"
+    for (i, from) in enumerate(inputs)
+        if offset != 0
+            from = signal_block!(builder, "$name $i offset", "bias", [from]; bias=offset / unit_factor(unit))
+        end
+        if filtered
+            constant = parameter(builder, block, "InputFilterTimeConstant")
+            for order in 1:Int(parameter(builder, block, "SimscapeFilterOrder"))
+                from = signal_block!(builder, "$name $i filter$order", "transfer_function", [from]; T=constant)
+            end
+        end
+        signal_block!(builder, "$name $i", "gain", [from]; k=unit_factor(unit))
+    end
+    return nothing
+end
+
+"Simulink 블록 매개변수의 값."
+function parameter(builder, block, key)
+    text = get(block.parameters, key, nothing)
+    if isnothing(text)
+        throw(UnsupportedBlock(block.path, "매개변수 $(key)가 없음"))
+    end
+    value = try_value(text, block_names(builder.netlist, block.path), builder.netlist.folder)
+    if isnothing(value)
+        throw(UnsupportedBlock(block.path, "$key 값을 읽지 못함: $(first(text, 80))"))
+    end
+    return value
+end
+
+physical_parameter(builder, block, key) = physical_value(builder.netlist, block, block.parameters[key]).value
+
+const MATH_CHOICES = ["sin", "cos", "exp", "log", "pow10", "log10", "square", "sqrt", "reciprocal", "tanh", "pow"]
+
+function physical_signal!(builder, block)
+    kind = title(block)
+    name = safe_name(builder, block.path)
+    inputs = [node for (port, node) in block.ports if startswith(port, "L")]
+    value(key) = physical_parameter(builder, block, key)
+    if kind == "Measurement Selector (MA)"
+        return measurement_selector!(builder, block, name, value)
+    elseif kind == "PS Terminator"
+        return nothing
+    end
+    port = first(only(entry for entry in block.ports if startswith(first(entry), "R")))
+    # 상태가 있는 블록은 되먹임 고리에 있을 수 있어 출력 자리를 먼저 정한다. 나머지도 같은 이름을 쓴다.
+    builder.outputs[(block.path, port)] = ["$name:1"]
+    if kind == "PS Constant" && value("constant") isa Matrix
+        values = vec(value("constant"))
+        builder.outputs[(block.path, port)] =
+            [signal_block!(builder, "$name $i", "constant", []; value=v) for (i, v) in enumerate(values)]
+        return nothing
+    end
+    if kind == "PS Concatenate"
+        delete!(builder.outputs, (block.path, port))
+        builder.outputs[(block.path, port)] = reduce(vcat, [node_signal(builder, node) for node in inputs])
+        return nothing
+    end
+    from = String[]
+    for node in inputs
+        signals = node_signal(builder, node)
+        if length(signals) != 1
+            throw(UnsupportedBlock(block.path, "벡터 물리 신호"))
+        end
+        push!(from, only(signals))
+    end
+    if kind == "PS Constant"
+        signal_block!(builder, name, "constant", from; value=value("constant"))
+    elseif kind == "PS Gain"
+        signal_block!(builder, name, "gain", from; k=value("gain"))
+    elseif kind == "PS Add"
+        signal_block!(builder, name, "sum", from; signs=[1, 1])
+    elseif kind == "PS Subtract"
+        signal_block!(builder, name, "sum", from; signs=[1, -1])
+    elseif kind == "PS Product"
+        signal_block!(builder, name, "product", from; inputs=2)
+    elseif kind == "PS Divide"
+        signal_block!(builder, name, "divide", from)
+    elseif kind in ("PS Abs", "PS Sign", "PS Max", "PS Min")
+        signal_block!(builder, name, lowercase(kind[4:end]), from)
+    elseif kind == "PS Math Function"
+        choice = value("fcn_choice")
+        choice = choice isa Real ? MATH_CHOICES[Int(choice)] : matching_choice(choice, MATH_CHOICES)
+        signal_block!(builder, name, "math_function", from; fcn_choice=choice, v=value("v"))
+    elseif kind == "PS Integrator"
+        signal_block!(builder, name, "integrator", from; x0=value("x0"))
+    elseif kind == "PS Transfer Function"
+        params = Dict(Symbol(key) => value(key) for key in ("T", "T1", "T2", "y0") if haskey(block.parameters, key))
+        type = get(block.parameters, "transfer_function_type", "lag")
+        signal_block!(builder, name, "transfer_function", from;
+            transfer_function_type=contains(lowercase(type), "lead") ? "leadlag" : "lag", params...)
+    elseif kind == "PS Saturation"
+        signal_block!(builder, name, "saturation", from; upper_limit=value("upper_limit"), lower_limit=value("lower_limit"))
+    elseif kind == "PS Switch"
+        signal_block!(builder, name, "ps_switch", from; Threshold=value("Threshold"))
+    elseif kind == "PS Step"
+        signal_block!(builder, name, "step", from; t_step=value("step_time"), before=value("initial_value"),
+            after=value("final_value"), zero_crossing=true)
+    elseif kind == "PS Ramp"
+        signal_block!(builder, name, "ramp", from; slope=value("slope"), start_time=value("start_time"),
+            initial_output=value("initial_output"))
+    elseif kind == "PS Sine Wave"
+        frequency = contains(get(block.parameters, "frequency_spec", "SI"), "angular") ? value("frequency_angular") :
+            2pi * value("frequency_SI")
+        signal_block!(builder, name, "sine_wave", from; amplitude=value("amplitude"), bias=value("bias"),
+            frequency_angular=frequency, phase=value("phase"))
+    elseif kind == "PS Asynchronous Sample & Hold"
+        signal_block!(builder, name, "sample_hold", from; Y0=value("Y0"))
+    elseif kind == "PS Counter"
+        keys = ("sample_time", "init_val", "reset_val", "max_val")
+        signal_block!(builder, name, "counter", from;
+            (Symbol(key) => value(key) for key in keys if haskey(block.parameters, key))...)
+    elseif startswith(kind, "PS Lookup Table") || startswith(kind, "PS Scattered Lookup Table")
+        scattered = contains(kind, "Scattered")
+        dimensions = parse(Int, match(r"\((\d)D\)", kind)[1])
+        grids = dimensions == 1 ? ["x"] : ["x$i" for i in 1:dimensions]
+        options = scattered ? ("extrap_method",) : ("interp_method", "extrap_method")
+        values = case_value(value("f"), :f)
+        signal_block!(builder, name, (scattered ? "ps_scattered_lookup_table_" : "ps_lookup_table_") * "$(dimensions)d", from;
+            f=values, (Symbol(grid) => vec(value(grid)) for grid in grids)...,
+            (Symbol(option) => table_option(value(option)) for option in options)...)
+    else
+        throw(UnsupportedBlock(block.path, "옮기지 않은 물리 신호 블록 $kind"))
+    end
+    return nothing
+end
+
+function measurement_selector!(builder, block, name, value)
+    specs = Dict(Symbol(key) => value(key) for key in ("moisture_spec", "humidity_spec", "trace_gas_spec")
+        if haskey(block.parameters, key))
+    humidity = get(specs, :moisture_spec, get(specs, :humidity_spec, "RelativeHumidity"))
+    choices = ["relative_humidity", "specific_humidity", "mole_fraction", "humidity_ratio"]
+    trace = get(specs, :trace_gas_spec, "mass_fraction")
+    params = Dict(:moisture_spec => humidity isa Real ? choices[Int(humidity)] : matching_choice(humidity, choices),
+        :trace_gas_spec => trace isa Real ? ["mass_fraction", "mole_fraction"][Int(trace)] : trace)
+    outputs = [port for (port, _) in block.ports if startswith(port, "R")]
+    for (index, port) in enumerate(outputs)
+        builder.outputs[(block.path, port)] = ["$name:$index"]
+    end
+    signal_block!(builder, name, "measurement_selector_ma", node_signal(builder, last(block.ports[1])); params...)
+    return nothing
+end
+
+table_option(value) = value isa Real ? ["linear", "nearest"][Int(value)] : String(value)
+
+# ---- 전체 ----
+
+"""
+    build_case(netlist, columns) -> CaseBuilder
+
+넷리스트를 옮긴다. `columns`는 견줄 정답 열 이름이다.
+"""
+function build_case(netlist, columns)
+    builder = CaseBuilder(netlist)
+    groups = NodeGroups(Dict{String, String}())
+    for path in netlist.order
+        block = netlist.blocks[path]
+        if is_signal_library(block) || is_input_converter(block)
+            for (port, node) in block.ports
+                if startswith(port, "R")
+                    builder.drivers[node] = (path, port)
+                end
+            end
+        end
+    end
+    placed = place_components(builder, groups)
+    inputs = build_networks!(builder, groups, placed, columns)
+    for (network, index, node, path) in inputs
+        if !haskey(builder.drivers, node)
+            push!(builder.warnings, "$path: 이어지지 않은 신호 입력을 0으로 둠")
+            signal_block!(builder, "zero $network $index", "constant", []; value=0.0)
+            connect_signal!(builder, "zero $network $index:1", "$network:$index")
+            continue
+        end
+        connect_signal!(builder, only(node_signal(builder, node)), "$network:$index")
+    end
+    probe_scopes!(builder, columns)
+    return builder
+end
+
+# `Scope:1|...|signal` 열은 Scope의 1번 입력이다. 같은 자리의 열이 여러 개면 벡터의 원소다.
+function probe_scopes!(builder, columns)
+    scopes = Dict{String, Vector{String}}()
+    for column in columns
+        if endswith(column, "|signal")
+            push!(get!(scopes, String(first(split(column, '|'))), []), column)
+        end
+    end
+    for (scope, names) in scopes
+        path, port = signal_end(scope)
+        try
+            signals = source_signal(builder, "$(builder.netlist.model)/$path", port)
+            for (name, signal) in zip(names, signals)
+                builder.probes[name] = [signal]
+            end
+        catch error
+            if !isa(error, UnsupportedBlock)
+                rethrow()
+            end
+            push!(builder.warnings, "그래프 $scope: $(sprint(showerror, error))")
+        end
+    end
+    return nothing
+end
+
+function case_dictionary(builder; t_end, n_steps, relative_tolerance, absolute_tolerance, maximum_step)
+    networks = [Dict{String, Any}("name" => name, "type" => "physical_network", "component" => components)
+        for (name, components) in sort!(collect(builder.components); by=first)]
+    simulation = Dict{String, Any}("t_end" => t_end, "n_steps" => n_steps, "method" => "bdf",
+        "relative_tolerance" => relative_tolerance, "absolute_tolerance" => absolute_tolerance)
+    if isfinite(maximum_step)
+        simulation["maximum_step"] = maximum_step
+    end
+    return Dict{String, Any}("case" => Dict{String, Any}("name" => builder.netlist.model, "solver" => "system"),
+        "simulation" => simulation, "block" => [networks; builder.blocks], "connection" => builder.connections)
+end
