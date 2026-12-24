@@ -380,7 +380,7 @@ end
 # 복소 변위 d가 가장 멀리 가는 순간의 e^{iθ}. |Re(d e^{iθ})|² = (Σ|d|² + Re(e^{2iθ} Σd²)) / 2라서 e^{2iθ}가 Σd²의 켤레와 나란할 때 가장 크다.
 farthest_turn(displacement) = cis(-angle(sum(value -> value^2, displacement)) / 2)
 
-# 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
+# 내부 유동: 벽의 압력과, 유체 안을 고른 간격으로 잰 3D 표본 (`volume`). 시간에 따라 변하면 남긴 시각마다 잰다. 화면이 표본을 잘라 단면의 속도와 압력을 그린다.
 function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, object)
     simulation = result.simulation
     if !isa(simulation, NuriFlow3D.AbstractInternalFlow)
@@ -390,22 +390,31 @@ function write_result_view(folder, case, result::NuriFlow3D.FlowCaseResult, obje
     if catalog === nothing
         return nothing
     end
+    history = result.history
     field = surface_field(catalog, (point, normal) -> ((0.0, 0.0, 0.0), NuriFlow3D.nearest_pressure(simulation, point));
-                          smallest_m=NuriFlow3D.smallest_cell_size(simulation) / 2, starts_at_zero=false, refinements=2)
-    lowest_pa, highest_pa = extrema(field.values)
-    volume = NuriFlow3D.fluid_volume(simulation)
+                          smallest_m=NuriFlow3D.smallest_cell_size(simulation) / 2, starts_at_zero=false, refinements=history === nothing ? 2 : 1) # 시각마다 값을 쓰므로 점을 줄인다.
+    volume = NuriFlow3D.fluid_volume(simulation, history)
+    is_transient = history !== nothing
+    wall_pa = is_transient ? NuriFlow3D.wall_pressures(simulation, history, field.points) : reshape(copy(field.values), :, 1)
+    lowest_pa, highest_pa = extrema(wall_pa)
     is_inside = volume.wall_distance_m .<= 0
-    inner_pressures = volume.pressure_pa[is_inside]
+    inside_pa = [values[is_inside] for values in eachslice(volume.pressure_pa; dims=4)]
     fastest_m_s = only(entry["value"] for entry in object["quantities"] if entry["name"] == "max_speed")
     # 배열은 Float32다. 압력이 높고 압력 차이가 작으면 차이가 사라지므로, 압력은 가장 낮은 벽의 압력을 빼고 쓴다 (`base`).
-    field.values .-= lowest_pa
+    field.values .= wall_pa[:, end] .- lowest_pa
+    speeds, pressures = reshape(volume.speed_m_s, :, length(volume.times_s)), reshape(Float32.(volume.pressure_pa .- lowest_pa), :, length(volume.times_s))
     named_arrays = [field_arrays(field, "wall_pressure"; moves=false);
-                    ["wall_distance" => vec(volume.wall_distance_m), "speed" => vec(volume.speed_m_s), "pressure" => vec(Float32.(volume.pressure_pa .- lowest_pa))]]
+                    ["wall_distance" => vec(volume.wall_distance_m), "speed" => speeds[:, end], "pressure" => pressures[:, end]]]
+    # 비정상이면 남긴 시각의 값을 차례로 잇는다. 이름의 뜻은 열전도와 같다.
+    if is_transient
+        push!(named_arrays, "speed_times" => vec(speeds), "pressure_times" => vec(pressures), "wall_pressure_times" => vec(Float32.(wall_pa .- lowest_pa)))
+    end
     fields = [record("name" => "speed", "unit" => "m/s", "lowest" => 0.0, "limit" => fastest_m_s),
-              record("name" => "pressure", "unit" => "Pa", "lowest" => minimum(inner_pressures; init=lowest_pa), "limit" => maximum(inner_pressures; init=highest_pa), "base" => lowest_pa),
+              record("name" => "pressure", "unit" => "Pa", "lowest" => minimum(values -> minimum(values; init=lowest_pa), inside_pa),
+                     "limit" => maximum(values -> maximum(values; init=highest_pa), inside_pa), "base" => lowest_pa),
               record("name" => "wall_pressure", "unit" => "Pa", "lowest" => lowest_pa, "limit" => highest_pa, "base" => lowest_pa)]
     axis, place_m = first_section(simulation)
-    return write_surface(folder, field, named_arrays, fields;
+    return write_surface(folder, field, named_arrays, fields; times_s=is_transient ? volume.times_s : nothing,
                          volume=record("lower_m" => volume.lower_m, "spacing_m" => volume.spacing_m, "counts" => volume.counts, "axis" => axis, "place_m" => place_m))
 end
 

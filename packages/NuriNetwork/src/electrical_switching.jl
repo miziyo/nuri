@@ -14,7 +14,7 @@ end
 포트 순서는 (+, −)다. 전압 v = e₊ − e₋ [V]와 + 포트로 들어가는 전류 i [A]를 쓴다.
 무차원 입력 v_T가 문턱보다 크면 모드 1로 닫혀 i = v/R_closed가 된다 (R_closed [Ω]).
 문턱 이하에서는 모드 0으로 열려 i = G_open v가 된다 (G_open [S]).
-초기 모드는 0이고 감시 함수 g = v_T − threshold는 양쪽 방향의 교차를 검출한다.
+초기 모드는 0이다. 감시 함수는 모드 0에서 v_T − threshold, 모드 1에서 threshold − v_T다 (`threshold_guard`).
 """
 struct ElectricalSwitch <: Component
     closed_resistance_Ohm::Float64
@@ -32,7 +32,8 @@ end
 port_domains(::ElectricalSwitch) = (Electrical, Electrical)
 component_inputs(::ElectricalSwitch) = 1
 component_guards(::ElectricalSwitch) = 1
-guard_directions(::ElectricalSwitch) = (0,)
+guard_directions(::ElectricalSwitch) = (1,)
+crosses_from_rest(::ElectricalSwitch) = true
 next_mode(::ElectricalSwitch, mode, guard) = 1 - mode
 
 function settled_mode(component::ElectricalSwitch, view, point, mode)
@@ -40,7 +41,7 @@ function settled_mode(component::ElectricalSwitch, view, point, mode)
 end
 
 @inline function guards!(values, component::ElectricalSwitch, view, point, mode)
-    values[view.guards[1]] = input(point, view, 1) - component.threshold
+    values[view.guards[1]] = threshold_guard(input(point, view, 1) - component.threshold, mode == 1)
     return nothing
 end
 

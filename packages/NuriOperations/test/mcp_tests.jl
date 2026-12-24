@@ -14,6 +14,30 @@ function mcp_answers(project, lines...)
     return Dict(get(message, "id", nothing) => message for message in messages)
 end
 
+# 쓰기가 느린 출력. 쓰기 시작하면 `started`로 알린다.
+struct SlowOutput <: IO
+    buffer::IOBuffer
+    started::Base.Event
+end
+
+function Base.unsafe_write(output::SlowOutput, bytes::Ptr{UInt8}, count::UInt)
+    notify(output.started)
+    sleep(0.2)
+    return unsafe_write(output.buffer, bytes, count)
+end
+Base.write(output::SlowOutput, byte::UInt8) = write(output.buffer, byte)
+
+@testset "MCP: 답을 쓰는 동안 입력이 닫혀도 끝까지 보낸다" begin
+    mktempdir() do folder
+        input, output = Base.BufferStream(), SlowOutput(IOBuffer(), Base.Event())
+        println(input, mcp_line(1, "tools/call", Dict("name" => "fluid_list")))
+        closing = @async (wait(output.started); close(input))
+        serve_mcp(Project(folder), input, output)
+        wait(closing)
+        @test parse_json(String(take!(output.buffer)))["id"] == 1
+    end
+end
+
 @testset "MCP: initialize로 시작하는 규격" begin
     mktempdir() do folder
         project = Project(folder)

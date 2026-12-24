@@ -15,7 +15,7 @@ const QUANTITY_TEXTS = { max_von_mises: '최대 응력 (von Mises)', max_displac
   mass: '질량', rigid_mode_count: '고정이 없어 통째로 움직이는 방향의 수',
   max_temperature: '가장 높은 온도', min_temperature: '가장 낮은 온도', max_temperature_time: '가장 높은 온도가 나온 때', end_max_temperature: '끝날 때 가장 높은 온도', end_min_temperature: '끝날 때 가장 낮은 온도', heat_source: '부품 안에서 나는 열',
   max_displacement_frequency: '변위가 가장 큰 진동수', max_von_mises_frequency: '응력이 가장 큰 진동수', steady_max_displacement: '일정한 하중의 최대 변위', steady_max_von_mises: '일정한 하중의 최대 응력',
-  max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_speed: '가장 빠른 속도' };
+  max_contact_pressure: '최대 접촉 압력', max_pressure_drop: '가장 큰 압력 강하', max_pressure_drop_time: '압력 강하가 가장 큰 때', max_speed: '가장 빠른 속도', max_speed_time: '속도가 가장 빠른 때' };
 // 접촉 해석에서 부품이나 맞닿은 쌍마다 나오는 값: <부품>_<값>, <부품>-<부품>_<값>.
 const PART_TEXTS = { max_von_mises: '최대 응력', max_displacement: '최대 변위', contact_force: '미는 힘', contact_area: '눌린 넓이', mean_pressure: '평균 접촉 압력', max_pressure: '최대 접촉 압력', max_tension: '당기는 응력',
   slipping_area: '미끄러진 넓이', max_slip: '가장 많이 미끄러진 길이', bolt_force: '볼트의 축력', bolt_shortening: '볼트를 조인 길이' };
@@ -44,10 +44,14 @@ function nameText(name, note = '') {
   const heat = name.match(/^heat_in_(\d+)$/);
   if (heat) return `열 조건 ${heat[1]}에서 들어온 열`;
   if (name.startsWith('resonance_')) return `크게 떨리는 진동수 ${name.slice(10)}`;
+  const [, plain, statistic] = name.match(/^(.+)_(mean|max|min)$/) ?? [];
+  if (statistic && /_(Pa|m3_s)$/.test(plain)) return `${nameText(plain)} (마지막 한 주기의 ${{ mean: '평균', max: '최댓값', min: '최솟값' }[statistic]})`;
   const [, drop, port, kind] = name.match(/^pressure_drop_(.+)_Pa$|^(.+)_(flow_rate_m3_s|pressure_Pa)$/) ?? [];
   if (drop) return `압력 강하: ${drop.replace('_to_', ' → ')}`;
   return port ? `${port}의 ${kind === 'pressure_Pa' ? '압력' : '유량'}` : name;
 }
+// 시간에 따라 변하는 흐름에서 끝 시각의 값.
+const isPortValue = (name) => /_(flow_rate_m3_s|pressure_Pa)$|^pressure_drop_.+_Pa$/.test(name);
 const HIDDEN = ['max_divergence_1_per_s', 'time', 'step_count', 'response_change']; // 풀이를 살피는 값이고 답이 아니다.
 // 다른 자리에 이미 보이는 값 (진동수의 목록과 오차)은 값의 표에서 뺀다.
 const isListed = ({ name, value }) => !name.startsWith('frequency_') && !(name === 'rigid_mode_count' && value === 0) && !HIDDEN.includes(name) && !name.endsWith('_max_penetration');
@@ -101,7 +105,7 @@ export function show(body, app) {
       if (isOld()) return;
       const latest = runs[0], done = runs.find((run) => run.state === 'done');
       const found = done ? await call('result_read', { run_id: done.run_id, decisions: false }) : null;
-      const wanted = SERIES_OF[file.solver]?.filter((name) => found?.series_names.includes(name)) ?? []; // 옛 결과에는 없을 수 있다.
+      const names = found?.series_names ?? [], wanted = file.solver === 'flow3d' ? names : SERIES_OF[file.solver]?.filter((name) => names.includes(name)) ?? []; // 옛 결과에는 없을 수 있다.
       if (wanted.length) found.series = (await call('result_read', { run_id: done.run_id, decisions: false, series: wanted })).series;
       if (isOld()) return;
       result = found;
@@ -171,8 +175,17 @@ export function show(body, app) {
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / 최대 응력)`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
+      judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
+  }
+
+  // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다.
+  function drawShakingTime({ shaking_time_s: time }) {
+    const save = (value) => (value === null ? file.edit({ remove: 'criteria.shaking_time' }) : value > 0 ? file.edit({ set: 'criteria.shaking_time', value }) : app.notice('흔드는 시간은 0보다 커야 합니다.', true));
+    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '흔드는 시간 (시간, 비우면 끝없이)'),
+      numberInput('흔드는 시간', time ?? undefined, { scale: 3600, min: 0, placeholder: '끝없이', disabled: !result.is_current }, save));
   }
 
   // 열전도: 가장 높은 온도를 허용 온도와 견준다. 허용 온도를 적지 않으면 판정하지 않는다.
@@ -255,22 +268,42 @@ export function show(body, app) {
     }, PLAY_MS);
   }
 
+  const isChangingFlow = () => file.solver === 'flow3d' && Boolean(result.series?.length);
+  // 값의 표. 시간에 따라 변하는 흐름에서는 포트의 값이 끝 시각의 값이라고 알린다. 한 주기의 평균이 있으면 그것만 보인다.
+  function drawValues() {
+    const names = new Set(result.quantities.map(({ name }) => name)), isChanging = isChangingFlow();
+    const shown = result.quantities.filter((entry) => isListed(entry) && !(isChanging && names.has(`${entry.name}_mean`)));
+    const title = ({ name, note }) => `${isChanging && isPortValue(name) ? '끝날 때 ' : ''}${nameText(name, note)}`;
+    return make('div', { className: 'group' }, make('h3', {}, '값'), facts(shown.map((entry) => [title(entry), valueText(entry)])));
+  }
+
+  // 시간 그래프의 선: 온도, 또는 압력 강하와 포트의 유량. 누른 점의 값도 더한다.
+  function linesInTime() {
+    const isFlow = isChangingFlow(), series = result.series ?? [], line = (name, unit, { values, along_values: times }, scale, zero = 0) => ({ name, unit, times, values: values.map((value) => (value - zero) / scale) });
+    const field = isFlow ? view.name : 'temperature', [unit, zero] = isFlow ? [field === 'speed' ? 'm/s' : 'Pa', 0] : ['°C', KELVIN];
+    const points = view.points.list.flatMap((entry, at) => {
+      const history = entry.values[!isFlow && entry.isInside ? 'temperature_inside' : field]?.history;
+      return history ? [line(`점 ${at + 1}`, unit, { values: history, along_values: view.times }, 1, zero)] : [];
+    });
+    if (!isFlow) return [...Object.entries({ max_temperature: '가장 뜨거운 곳', min_temperature: '가장 찬 곳' }).flatMap(([name, text]) => series.filter((entry) => entry.name === name).map((entry) => line(text, '°C', entry, 1, KELVIN))), ...points];
+    return [...series.filter(({ name }) => name === 'pressure_drop').map((entry) => line('압력 강하', 'Pa', entry, 1)),
+      ...series.filter(({ name }) => name.endsWith('_flow_rate_m3_s')).map((entry) => line(nameText(entry.name), 'L/min', entry, LITER_PER_MINUTE)), ...points];
+  }
+
   let showMoment = () => {}, pointGroup = null; // 누른 점의 값을 보이는 자리
 
-  // 시간에 따라 변하는 결과: 시각을 고르는 막대와 온도의 변화.
+  // 시간에 따라 변하는 결과: 시각을 고르는 막대와 값의 변화.
   function drawTime() {
     if (!view.isShown || !view.times) return null;
     const { times } = view, shown = make('span', {});
     const slider = make('input', { type: 'range', min: 0, max: times.length - 1, step: 1, value: view.moment, className: 'grow', 'aria-label': '보는 시각',
       oninput: (event) => { play(false); toggle.textContent = '움직이기'; view.setMoment(Number(event.target.value)); showMoment(); }, onchange: () => draw() });
     const toggle = make('button', { type: 'button', onclick: () => { play(!playing); draw(); } }, playing ? '멈추기' : '움직이기');
-    const names = { max_temperature: '가장 뜨거운 곳', min_temperature: '가장 찬 곳' };
-    const lines = (result.series ?? []).filter(({ name }) => name in names).map(({ name, values, along_values: at }) => [names[name], at, values]);
-    view.points.list.forEach((entry, at) => { const found = entry.values[entry.isInside ? 'temperature_inside' : 'temperature']; if (found?.history) lines.push([`점 ${at + 1}`, times, found.history]); });
     showMoment = () => { shown.textContent = timeText(times[view.moment]); slider.value = view.moment; curves.mark(times[view.moment]); const old = pointGroup; old?.replaceWith(pointGroup = drawPoints()); };
-    curves.show(lines.map(([name, at, values]) => ({ name, unit: '°C', times: at, values: values.map((value) => value - KELVIN) })));
+    curves.show(linesInTime());
     showMoment();
-    return make('div', { className: 'group' }, make('h3', {}, '시간'), make('div', { className: 'row' }, toggle, slider, shown), curves.element);
+    return make('div', { className: 'group' }, make('h3', {}, '시간'), make('div', { className: 'row' }, toggle, slider, shown), curves.element,
+      isChangingFlow() ? weak(`3D에는 ${timeText(times[0])}부터 ${timeText(times.at(-1))}까지를 보입니다. 들어오는 유량은 0보다 크고, 나가는 유량은 0보다 작습니다.`) : null);
   }
 
   // 흔드는 진동수마다 가장 크게 움직인 거리와, 최대 응력이 나는 자리의 응력.
@@ -328,7 +361,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name, entry.note), valueText(entry)]))), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, drawValues(), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);

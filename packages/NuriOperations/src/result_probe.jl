@@ -2,6 +2,8 @@
 
 # 표면에서 형상의 대각선의 이 비율보다 먼 자리에는 표면의 값을 주지 않는다.
 const PROBE_REACH = 0.01
+# 거리의 차이가 이보다 작으면 같은 자리로 본다.
+const SAME_DISTANCE_M = 1e-12
 const LARGEST_PROBE_COUNT = 200
 const PROBE_TYPES = Dict(text => type for (type, text) in ARRAY_TYPES)
 # 3D 표본에서 읽는 값. 나머지는 표면의 값이다.
@@ -42,7 +44,7 @@ end
 
 # 한 자리의 값: 표면에서 가장 가까운 점의 값과, 형상 안이면 3D 표본의 값.
 function probe_one(field, arrays, corners, reach_m, point)
-    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point)
+    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point, get(arrays, "von_mises", nothing))
     volume = field["volume"]
     inner = volume === nothing ? nothing : inner_cell(volume, arrays["wall_distance"], point)
     is_inside = inner !== nothing
@@ -52,10 +54,10 @@ function probe_one(field, arrays, corners, reach_m, point)
         history = get(arrays, "$(name)_times", nothing)
         if name in INNER_FIELDS
             if is_inside
-                push!(entries, with_history(inner_value(described, arrays[name], inner, length(arrays["wall_distance"])), history, length(arrays["wall_distance"]), inner...))
+                push!(entries, with_history(described, inner_value(described, arrays[name], inner, length(arrays["wall_distance"])), history, length(arrays["wall_distance"]), inner...))
             end
         elseif distance_m <= reach_m
-            push!(entries, with_history(surface_value(described, arrays, vertices, weights), history, length(arrays["vertex_face"]), vertices, weights))
+            push!(entries, with_history(described, surface_value(described, arrays, vertices, weights), history, length(arrays["vertex_face"]), vertices, weights))
         end
     end
     location = ntuple(axis -> sum(weights[corner] * corners[vertices[corner]][axis] for corner in 1:3), 3)
@@ -64,11 +66,18 @@ function probe_one(field, arrays, corners, reach_m, point)
 end
 
 # 시간에 따라 변하는 값이면 시각마다의 값을 더한다 (`history`, 시각은 답의 `times_s`). `stored`는 시각마다 수 `count`개를 차례로 이은 것이다.
-function with_history(entry, stored, count, numbers, weights)
+function with_history(described, entry, stored, count, numbers, weights)
     if stored === nothing || entry["value"] === nothing
         return entry
     end
-    return push!(entry, "history" => [blend(stored, start .+ numbers, weights) for start in 0:count:(length(stored) - count)])
+    return push!(entry, "history" => [read_value(described, stored, start .+ numbers, weights) for start in 0:count:(length(stored) - count)])
+end
+
+# 저장한 수에서 값을 구한다. 유체의 압력은 `base`를 빼고 저장했다.
+function read_value(described, stored, numbers, weights)
+    value = blend(stored, numbers, weights) + something(get(described, "base", nothing), 0.0)
+    # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도와 응력이 0보다 조금 작을 수 있다.
+    return described["name"] in ("speed", "von_mises_inside") ? max(value, 0.0) : value
 end
 
 # 3D 표본에서 읽은 값 하나. 표본의 점마다 수가 셋이면 변위다.
@@ -78,9 +87,7 @@ function inner_value(described, stored, (numbers, weights), count)
         parts = ntuple(axis -> blend(stored, 3 .* (numbers .- 1) .+ axis, weights), 3)
         return record("name" => name, "value" => sqrt(sum(abs2, parts)), "vector" => parts, "unit" => described["unit"])
     end
-    value = blend(stored, numbers, weights) + get(described, "base", 0.0)
-    # 표면 바깥의 표본에서 이어 온 값이 섞이면 속도와 응력이 0보다 조금 작을 수 있다.
-    return with_note(described, name in ("speed", "von_mises_inside") ? max(value, 0.0) : value)
+    return with_note(described, read_value(described, stored, numbers, weights))
 end
 
 # 판정에서 뺀 자리의 응력은 요소를 줄이면 끝없이 커진다.
@@ -107,15 +114,19 @@ function surface_value(described, arrays, vertices, weights)
 end
 
 # 표면에서 `point`에 가장 가까운 점: (거리, 삼각형의 꼭짓점 번호, 꼭짓점마다의 몫).
-function nearest_surface(corners, triangles, point)
+# 모서리의 점은 여러 면에 있고, 오목한 모서리에서는 응력이 면마다 다르다. 거리가 같으면 `stresses`가 가장 큰 면을 고른다.
+function nearest_surface(corners, triangles, point, stresses)
     best = (Inf, (1, 1, 1), (1.0, 0.0, 0.0))
+    stress_at((_, vertices, weights)) = stresses === nothing ? 0.0 : sum(weights[corner] * stresses[vertices[corner]] for corner in 1:3)
     for start in 0:3:(length(triangles) - 3)
         vertices = ntuple(corner -> Int(triangles[start + corner]) + 1, 3)
         weights = nearest_weights(corners[vertices[1]], corners[vertices[2]], corners[vertices[3]], point)
         near = weights[1] .* corners[vertices[1]] .+ weights[2] .* corners[vertices[2]] .+ weights[3] .* corners[vertices[3]]
         distance = sqrt(sum(abs2, near .- point))
-        if distance < best[1]
-            best = (distance, vertices, weights)
+        found = (distance, vertices, weights)
+        is_same = abs(distance - best[1]) <= SAME_DISTANCE_M
+        if is_same ? stress_at(found) > stress_at(best) : distance < best[1]
+            best = found
         end
     end
     return best

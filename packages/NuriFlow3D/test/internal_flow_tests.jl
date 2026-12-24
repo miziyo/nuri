@@ -277,7 +277,7 @@ end
         @test report["$(drop)_max"] - report["$(drop)_min"] ≈ pressure_drop rtol = 0.05
         lines = readlines(pulsating["output"]["history"])
         @test startswith(lines[1], "time_s,high_flow_rate_m3_s,high_pressure_Pa")
-        @test length(lines) == result.run_status.steps + 1
+        @test length(lines) == result.run_status.steps + 2 # 제목과, 시각 0의 줄
         @test abs(report["pipe_moment_x_N_m"]) < 1e-3 * abs(report["pipe_force_x_N"]) * diameter
 
         # 잘못 쓴 표는 오류를 낸다.

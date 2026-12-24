@@ -24,12 +24,15 @@ export function profileOf(rows, repeat, key) {
   return { type: 'table', times: sorted.map(({ time }) => exact(time)), [key]: sorted.map(({ value }) => exact(value)), ...(repeat ? { repeat: true } : {}) };
 }
 
-// 표로 쓸 수 없는 까닭. 쓸 수 있으면 null이다.
-export function problemOf(rows) {
+// 표로 쓸 수 없는 까닭. 쓸 수 있으면 null이다. canJump가 false이면 값이 갑자기 바뀌는 표를 쓸 수 없다.
+export function problemOf(rows, canJump = true, repeat = false) {
   const times = rows.map(({ time }) => time).sort((one, other) => one - other);
   if (rows.some(({ time, value }) => !Number.isFinite(time) || !Number.isFinite(value))) return '시각과 값을 숫자로 적으십시오.';
   if (times[0] < 0) return '시각은 0이나 0보다 커야 합니다.';
   if (times.length < 2 || times[0] === times.at(-1)) return '서로 다른 시각이 둘 이상 있어야 합니다.';
+  if (!canJump && times.some((time, index) => time === times[index + 1])) return '유량과 압력은 갑자기 바뀔 수 없습니다. 바뀌는 데 걸리는 시간을 두고 두 시각을 적으십시오.';
+  const sorted = [...rows].sort((one, other) => one.time - other.time);
+  if (!canJump && repeat && sorted[0].value !== sorted.at(-1).value) return '되풀이하려면 첫 값과 마지막 값이 같아야 합니다.';
   return times.some((time, index) => time === times[index + 2]) ? '같은 시각은 두 번까지만 적을 수 있습니다.' : null;
 }
 
