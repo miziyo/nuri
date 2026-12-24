@@ -564,6 +564,7 @@ include("case_registry_312v.jl")
 include("case_registry_312x.jl")
 include("case_registry_312y.jl")
 include("generic_actuators.jl")
+include("piezo_actuators.jl")
 include("case_registry_313a.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
@@ -574,4 +575,5 @@ export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurem
     ModularMultilevelConverter, EEMMCArmEquivalent, RCServo,
     NChannelIGBT, EEIGBTCore, LDMOSFET, NChannelLDMOS, PChannelLDMOS, EELDMOSCore,
     SpiceNIGBT, EENIGBTCore
-export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator
+export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,
+    PiezoLinearActuator
