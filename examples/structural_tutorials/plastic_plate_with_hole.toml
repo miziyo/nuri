@@ -1,0 +1,59 @@
+# FreeCAD FEM material_nl_platewithhole
+# 구멍 (반지름 50 mm)이 난 강판을 130 MPa로 당긴다. 구멍 둘레가 항복해서 영구히 늘어난다. 폭과 두께의 절반만 푼다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/plastic_plate_with_hole.toml
+[case]
+name = "plastic_plate_with_hole"
+solver = "solid3d_static"
+
+[[geometry.shapes]]
+type = "box"
+center = [0, 0.05, 0.0025]
+size = [0.4, 0.1, 0.005]
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0, 0, 0.0025]
+axis = [0, 0, 1]
+radius = 0.05
+length = 0.02
+operation = "difference"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+plastic_stress = [240e6, 270e6]
+plastic_strain = [0.0, 0.025]
+
+[mesh]
+element_size = 0.01
+
+[[fixed]]
+face = "x_min"
+
+[[fixed]]
+face = "y_min"
+components = ["y"]
+
+[[fixed]]
+face = "z_min"
+components = ["z"]
+
+[[load]]
+face = "x_max"
+force = [65000.0, 0.0, 0.0]
+
+[[point]]
+name = "end"
+position = [0.2, 0.05, 0]
+
+[[point]]
+name = "top"
+position = [0, 0.1, 0]
+
+[[point]]
+name = "hole"
+position = [0, 0.05, 0]
+
+[[point]]
+name = "ligament"
+position = [0, 0.075, 0]

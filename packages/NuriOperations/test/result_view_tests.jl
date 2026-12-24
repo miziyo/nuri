@@ -52,6 +52,9 @@ buckling_check = "off"
     @test judge(params, stored(1e6, checked("ok"); more=[quantity("buckling_load_factor", -3.0)]))["verdict"] == "ok"
     excluded = judge(params, stored(1e6, checked("ok"); more=[quantity("excluded_von_mises_1", 9e9)]))
     @test excluded["verdict"] == "ok" && any(occursin("1곳", reason) for reason in excluded["reasons"])
+    yielded = judge(params, stored(310e6, checked("ok"); more=[quantity("max_plastic_strain", 0.012)]))
+    @test yielded["verdict"] == "fail" && any(occursin("1.2%", reason) for reason in yielded["reasons"])
+    @test !any(occursin("소성", reason) for reason in judge(params, stored(1e6, checked("ok"); more=[quantity("max_plastic_strain", 0.0)]))["reasons"])
     @test judge(Dict("case" => Dict("solver" => "heat1d_transient")), stored(1.0, checked("ok"))) === nothing
 end
 

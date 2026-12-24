@@ -36,6 +36,7 @@ export BoltSection, bolt_section, ContactHistory, solve_contact_history
 export ContactCaseResult, run_solid3d_contact_case, solid3d_contact_summary, TouchingParts, touching_parts
 export geometric_stiffness, BucklingResult, linear_buckling, buckling_reason
 export StaticResult, solve_static
+export YieldCurve, solve_plastic, largest_plastic_strain
 export ModalResult, solve_modes, assemble_mass, ModalCaseResult, run_solid3d_modal_case, solid3d_modal_summary
 export automatic_element_size, solid_problem_from_params, solid_goal_from_table, run_solid3d_static_case, solid3d_summary
 export write_solid_vtk
@@ -54,10 +55,13 @@ include("quadrature.jl")
 include("body_loads.jl")
 include("boundary.jl")
 include("cad_face_quadrature.jl")
+include("plasticity.jl")
 include("mechanics.jl")
 include("stress_exclusion.jl")
 include("edge_quadrature.jl")
 include("static_solve.jl")
+include("positive_quadrature.jl")
+include("plastic_solve.jl")
 include("stress_refinement.jl")
 include("goals.jl")
 include("field_evaluation.jl")

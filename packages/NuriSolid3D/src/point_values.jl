@@ -3,7 +3,8 @@
 """
     PointValues
 
-점 하나의 결과: `name`, `position_m`, `displacement_m`, `stress_pa` (3×3 코시 응력, Pa), `von_mises_pa`.
+점 하나의 결과: `name`, `position_m`, `displacement_m`, `stress_pa` (3×3 코시 응력, Pa), `von_mises_pa`,
+`plastic_strain` (누적 소성 변형률, 탄성이면 0).
 """
 struct PointValues
     name::String
@@ -11,6 +12,7 @@ struct PointValues
     displacement_m::Point3
     stress_pa::Matrix{Float64}
     von_mises_pa::Float64
+    plastic_strain::Float64
 end
 
 # 요소의 재료 비율이 가장 많은 이웃의 이 비율보다 작으면 그 요소의 응력은 평균에 넣지 않는다.
@@ -37,15 +39,16 @@ function point_values(solution::SolidSolution, point; name::AbstractString="")
     end
     largest = maximum(fraction, positions)
     filter!(position -> fraction(position) >= POINT_VOLUME_SHARE * largest, positions)
-    thermal_pressure_pa = thermal_pressure_at(problem, x)
+    read_stress = stress_reader(solution)
     stress = zeros(3, 3)
+    plastic_strain = 0.0
     for position in positions
-        element_displacement = element_displacement_matrix(solution.u, problem.element_dofs[position])
-        gradients = shape_at(mesh, position, x)[2]
-        stress .+= cauchy_stress(problem.material, displacement_gradient(element_displacement, gradients), solution.nonlinear, thermal_pressure_pa)
+        point_stress, point_plastic_strain = read_stress(position, shape_at(mesh, position, x)[2], x)
+        stress .+= point_stress
+        plastic_strain += point_plastic_strain / length(positions)
     end
     stress ./= length(positions)
-    return PointValues(name, x, displacement_at(solution, x), stress, von_mises_stress(stress))
+    return PointValues(name, x, displacement_at(solution, x), stress, von_mises_stress(stress), plastic_strain)
 end
 
 # `[[point]]` 표의 점들. `name`과 `position`을 읽는다.
