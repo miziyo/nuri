@@ -19,7 +19,8 @@ struct FilteredInputs{C <: Component} <: Component
     time_constant_s::Float64
 
     function FilteredInputs(component::C, time_constant_s) where {C <: Component}
-        if !(time_constant_s isa Real && isfinite(time_constant_s) && time_constant_s > 0)
+        is_positive_time = time_constant_s isa Real && isfinite(time_constant_s) && time_constant_s > 0
+        if !is_positive_time
             throw(ArgumentError("input_filter must be a positive time [s]"))
         end
         if component_inputs(component) == 0

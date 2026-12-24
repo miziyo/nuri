@@ -378,9 +378,9 @@ end
 const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 
 """
-    case_problem!(log, params, shape) -> (SolidProblem, Union{Nothing, StressRefinement}, Union{Nothing, SolidSolution})
+    case_problem!(log, params, shape) -> (SolidProblem, Union{Nothing, StressRefinement}, Union{Nothing, SolidSolution}, Vector{SolidProblem})
 
-케이스의 문제, 요소를 나눈 기록, 마지막 격자의 선형 해 (나누지 않으면 `nothing`). `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
+케이스의 문제, 요소를 나눈 기록, 마지막 격자의 선형 해 (나누지 않으면 `nothing`), 나누기 전 단계들의 문제 (성긴 것부터, 소성이 쓴다). `stress_refinement`가 켜져 있으면 `solve_stress_refined`로 요소를 나눈 격자를 쓰고 결과를 기록한다.
 `[mesh]`: `stress_tolerance` (최대 응력의 변화 한도, 기본 0.03), `max_refinements` (기본 4), `max_dofs` (기본 300000),
 `singular_distance` (응력이 무한대인 자리에서 뺄 거리, m 또는 `"auto"`, 기본 `"auto"`: `automatic_singular_distance`).
 `shape`는 defeaturing으로 지운 형상이다 (없으면 `nothing`).
@@ -388,20 +388,20 @@ const REFINED_STEP_TOLERANCE_RATIO = 1e-5
 function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::Union{Nothing, Shape})
     mesh_table = get(params, "mesh", Dict{String, Any}())
     if !wants_stress_refinement!(log, mesh_table)
-        return solid_problem_from_params(params; log=log, shape=shape, allows_plasticity=true), nothing, nothing
+        return solid_problem_from_params(params; log=log, shape=shape, allows_plasticity=true), nothing, nothing, SolidProblem[]
     end
     if !haskey(params, "geometry")
         throw(ArgumentError("solid3d_static needs a [geometry] table"))
     end
     case_shape = shape_from_table(params["geometry"]; log=log, step_tolerance_ratio=REFINED_STEP_TOLERANCE_RATIO)
     first_problem = solid_problem_from_params(params; log=log, shape=shape, case_shape=case_shape, allows_plasticity=true)
-    last_problem = Ref(first_problem)
+    problems = [first_problem]
     function problem_for(mesh)
         if mesh === first_problem.mesh
             return first_problem
         end
-        last_problem[] = solid_problem_from_params(params; shape=shape, case_shape=case_shape, mesh=mesh, previous=last_problem[], allows_plasticity=true)
-        return last_problem[]
+        push!(problems, solid_problem_from_params(params; shape=shape, case_shape=case_shape, mesh=mesh, previous=problems[end], allows_plasticity=true))
+        return problems[end]
     end
     singular_distance_m = NuriCore.decide_setting!(log, mesh_table, "singular_distance"; name="mesh.singular_distance") do
         automatic_singular_distance(case_shape)
@@ -418,7 +418,9 @@ function case_problem!(log::NuriCore.DecisionLog, params::AbstractDict, shape::U
         push!(log, NuriCore.SettingDecision("result.excluded_stress", spot.description, :auto,
                                             excluded_stress_reason(refinement.exclusion, spot)))
     end
-    return solution.problem, refinement, solution
+    # 자리를 빼고 다시 시작했으면 앞서 푼 격자는 버린다. 마지막 차례의 격자는 처음 것과 끝의 (단계 수 − 1)개다.
+    levels = [first_problem; problems[(end - length(refinement.steps) + 2):end]]
+    return solution.problem, refinement, solution, levels[1:(end - 1)]
 end
 
 """
@@ -429,7 +431,8 @@ end
 `buckling_mode_count` (구할 좌굴 하중 계수의 수, 기본 1), `max_buckling_load_factor` (이보다 큰 계수는 찾지 않는다, 기본 $(BUCKLING_SEARCH_LIMIT)),
 `[mesh]`의 `stress_refinement` (`wants_stress_refinement!`), `[goal]`과 `[defeaturing]` (`solid_defeaturing!`), `[output]`의 `vtk` (선택)를 읽는다.
 재료에 `plastic_stress`가 있으면 소성을 푼다 (`solve_plastic`). `[analysis] load_factors`는 하중을 차례로 바꿀 배율 (기본 `[1.0]`, `[1.0, 0.0]`이면 하중을 없앤 뒤),
-`load_steps`는 처음에 하중을 나눌 수 (기본 10)다. 이때 `[mesh]`의 응력 확인은 탄성 해로 한다.
+`load_steps`는 처음에 하중을 나눌 수 (기본 10)다. 이때 `[mesh]`의 응력 확인은 탄성 해로 하고,
+소성은 성긴 격자부터 풀어 영구 변형이 더 바뀌지 않는 격자를 쓴다 (`solve_plastic_levels`).
 `[[point]]` (`name`, `position`)마다 그 점의 변위와 응력 텐서를 낸다 (`point_values`).
 defeaturing이 특징을 지웠으면 지운 형상으로 푼다.
 """
@@ -438,14 +441,15 @@ function run_solid3d_static_case(case::NuriCore.Case)
     params = with_heat_case(case.params, log)
     plan = solid_defeaturing!(log, params)
     shape = plan !== nothing && plan.applied ? plan.shape : nothing
-    problem, refinement, linear_solution = case_problem!(log, params, shape)
+    problem, refinement, linear_solution, coarser_problems = case_problem!(log, params, shape)
     analysis = get(params, "analysis", Dict{String, Any}())
     result = solve_static(problem; geometric_nonlinearity=get(analysis, "geometric_nonlinearity", "auto"),
                           tolerance=get(analysis, "nonlinearity_tolerance", 0.01),
                           buckling_check=get(analysis, "buckling_check", "auto"),
                           buckling_mode_count=get(analysis, "buckling_mode_count", 1),
                           max_buckling_load_factor=get(analysis, "max_buckling_load_factor", BUCKLING_SEARCH_LIMIT), linear_solution=linear_solution,
-                          load_factors=get(analysis, "load_factors", nothing), load_steps=get(analysis, "load_steps", nothing), log=log)
+                          load_factors=get(analysis, "load_factors", nothing), load_steps=get(analysis, "load_steps", nothing),
+                          coarser_problems=coarser_problems, exclusion=refinement === nothing ? nothing : refinement.exclusion, log=log)
     output = get(params, "output", Dict{String, Any}())
     if haskey(output, "vtk")
         write_solid_vtk(output["vtk"], result.solution)
@@ -475,7 +479,7 @@ function solid3d_summary(result::StaticResult)
             (needs_iterations(solution) ? " ($(solution.load_steps) load steps, $(solution.newton_iterations) Newton iterations)" : ""),
         "Max displacement: $(round(displacement_m; sigdigits=6)) m at $(point_text_m(displacement_point)) m",
         stress_summary(solution, result.stress_refinement),
-        plastic_strain_text(solution)...,
+        plastic_strain_text(solution, result.stress_refinement)...,
         point_values_text.(result.points)...,
         buckling_factors_text(result.buckling)...,
         defeaturing_summary(result.defeaturing),
@@ -488,11 +492,11 @@ end
 # 선형으로 한 번에 푼 해가 아닌지 (큰 변형이나 소성)
 needs_iterations(solution::SolidSolution) = solution.nonlinear || solution.history !== nothing
 
-function plastic_strain_text(solution::SolidSolution)
+function plastic_strain_text(solution::SolidSolution, refinement::Union{Nothing, StressRefinement})
     if solution.history === nothing
         return String[]
     end
-    strain, point = largest_plastic_strain(solution)
+    strain, point = largest_plastic_strain(solution, refinement === nothing ? nothing : refinement.exclusion)
     return ["Max plastic strain: $(round(strain; sigdigits=4)) at $(point_text_m(point)) m"]
 end
 
