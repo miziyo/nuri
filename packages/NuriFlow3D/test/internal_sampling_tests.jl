@@ -25,15 +25,16 @@
             @test speed ≈ 2 * mean_speed rtol = 0.03
 
             volume = fluid_volume(simulation; largest_count=60_000)
-            @test prod(volume.counts) <= 60_000 && size(volume.speed_m_s) == volume.counts
+            @test prod(volume.counts) <= 60_000 && size(volume.speed_m_s) == (volume.counts..., 1) # 정상 흐름은 시각이 하나다.
+            speeds = volume.speed_m_s[:, :, :, 1]
             place(index) = volume.lower_m .+ (Tuple(index) .- 1) .* volume.spacing_m
             radius_of(index) = hypot(place(index)[2] - (box.lo[2] + box.hi[2]) / 2, place(index)[3] - (box.lo[3] + box.hi[3]) / 2)
             is_middle(index) = 0.3 < (place(index)[1] - x_low) / (x_high - x_low) < 0.7
-            inside = [index for index in CartesianIndices(volume.speed_m_s) if is_middle(index) && volume.wall_distance_m[index] < 0]
+            inside = [index for index in CartesianIndices(speeds) if is_middle(index) && volume.wall_distance_m[index] < 0]
             @test length(inside) > 200
             @test all(inside) do index
                 parabola = 2 * mean_speed * (1 - (2 * radius_of(index) / diameter)^2)
-                isapprox(volume.speed_m_s[index], parabola; atol=0.08 * mean_speed)
+                isapprox(speeds[index], parabola; atol=0.08 * mean_speed)
             end
             # 벽을 사이에 둔 두 점을 직선으로 이으면 벽에서 속력이 거의 0이다.
             at_wall = Float64[]
@@ -41,7 +42,7 @@
                 outer = index + CartesianIndex(ntuple(==(axis), 3))
                 inner_m, outer_m = -volume.wall_distance_m[index], volume.wall_distance_m[outer]
                 if outer_m > 0
-                    push!(at_wall, (volume.speed_m_s[index] * outer_m + volume.speed_m_s[outer] * inner_m) / (inner_m + outer_m))
+                    push!(at_wall, (speeds[index] * outer_m + speeds[outer] * inner_m) / (inner_m + outer_m))
                 end
             end
             @test length(at_wall) > 50 && maximum(abs, at_wall) < 0.15 * mean_speed
