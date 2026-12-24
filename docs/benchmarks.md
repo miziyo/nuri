@@ -308,12 +308,13 @@
 
 ## 구조 해석 툴의 기본 예제 (작업 196, 2026-12-24)
 
-`benchmarks/bench_solid3d_tutorials.jl` (33개, 약 6분), `benchmarks/long_structural_tutorials.jl` (11개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
+`benchmarks/bench_solid3d_tutorials.jl` (37개, 약 9분), `benchmarks/long_structural_tutorials.jl` (11개, `run.jl`은 돌리지 않음). 예제마다의 내용과 차이는 `docs/structural-tutorials.md`에 있다. 허용 차이는 `benchmarks/structural_tutorials.jl`의 `TOLERANCES`다.
 
 | 벤치마크 | 종류 | 출처 | 기준값 확인 |
 |---|---|---|---|
 | FreeCAD FEM 예제 31개 케이스, 허용 1e-3 ~ 5e-2 | 공개 코드 | CalculiX C3D10 (`benchmarks/calculix/structural_tutorials/`) | 클라우드에서 실행함 (2.21) |
 | 막대: 크레인 트러스 (허용 1e-5), 굳게 이은 크레인 (0.012), 가는 외팔보 (3e-3) (`thin3d_static`) | 공개 코드 | CalculiX T3D2, B32R (`frame_model.py`), 외팔보는 C3D20 | 클라우드에서 실행함 (2.21) |
+| 껍질: 콘크리트 벽 (허용 3e-3), 금 간 콘크리트 보 (0.055), 주름진 막 (0.03), 엇갈린 두 관의 접촉 (0.01) (`thin3d_static`) | 공개 코드 | CalculiX S8R과 S8 (`shell_model.py`) | 클라우드에서 실행함 (2.21) |
 | 원기둥 위로 감기는 외팔보 (크게 움직이는 접촉), 허용 5e-3 (`beam_over_cylinder`, `long_structural_tutorials.jl`) | 공개 코드 | CalculiX C3D20R과 C3D10, NLGEOM, 표면 대 표면 접촉 | 클라우드에서 실행함 |
 | FreeCAD `constraint_section_print`: 비스듬한 단면의 힘, 모멘트, 넓이, 허용 1.8e-2 (차이의 대부분은 CalculiX의 오차. 평형으로 구한 값과는 0.1 % 안) | 공개 코드 | CalculiX C3D10, `*SECTION PRINT` | 클라우드에서 실행함 |
 | NAFEMS LE11: 온도가 r + z로 바뀌는 껍데기의 점 A 응력, 허용 1e-2 | 공개 코드 | CalculiX C3D10 (NAFEMS 목표와 0.3 % 차이) | 클라우드에서 실행함 |

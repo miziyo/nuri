@@ -11,8 +11,8 @@ function tilted_cantilever(section, force_local, torque_local; divisions=nothing
     stop = along .* length_m
     axes = NuriThin3D.beam_axes((0.0, 0.0, 0.0), stop, up)
     to_global(values) = Tuple(transpose(axes) * collect(values))
-    model = ThinModel([(0.0, 0.0, 0.0), stop]; beams=[BeamPart("arm", [(1, 2)], section, BEAM_STEEL; up=up)], supports=[PointSupport([1])],
-                      point_loads=[PointLoad([2], to_global(force_local); torque_n_m=to_global(torque_local))])
+    model = ThinModel([(0.0, 0.0, 0.0), stop]; beams=[BeamPart("arm", [(1, 2)], section, BEAM_STEEL; up=up)], supports=[ThinSupport([1])],
+                      loads=[ThinLoad([2], to_global(force_local); torque_n_m=to_global(torque_local))])
     solution = solve_thin(model; mesh=thin_mesh(model; element_size_m=divisions === nothing ? nothing : length_m / divisions))
     return solution, axes * collect(node_displacement(solution, 2)), axes * collect(node_rotation(solution, 2))
 end
@@ -55,14 +55,14 @@ end
         # 위 (z > 0)로 미는 힘은 아래쪽을 당긴다. 여기서는 아래로 누르므로 위쪽이 당겨진다.
         @test section_stress(section, root, 0.0, 0.025)[1] ≈ force[1] / section.area_m2 + 500 * L * 0.025 / section.second_moment_y_m4
         reaction = only(support_reactions(solution))
-        @test collect(reaction.force_n) ≈ -collect(only(solution.model.point_loads).force_n)
+        @test collect(reaction.force_n) ≈ -collect(only(solution.model.loads).force_n)
     end
 end
 
 @testset "고른 하중과 자기 무게" begin
     section = circle_section(0.04)
     model = ThinModel([(0, 0, 0), (2, 0, 0)]; beams=[BeamPart("bar", [(1, 2)], section, BEAM_STEEL)],
-                      supports=[PointSupport([1]), PointSupport([2])], gravity_m_s2=(0, 0, -9.81))
+                      supports=[ThinSupport([1]), ThinSupport([2])], gravity_m_s2=(0, 0, -9.81))
     solution = solve_thin(model)
     weight_n_m = 7800 * section.area_m2 * 9.81
     # 양 끝을 고정한 보: 가운데의 처짐 q L⁴ / (384 E I) + q L² / (8 κ G A), 끝의 모멘트 q L² / 12
@@ -80,23 +80,23 @@ end
     section = circle_section(0.01)
     corner = sqrt(0.5)
     points = [(-corner, 0.0, corner), (corner, 0.0, corner), (0.0, 0.0, 0.0)]
-    held = [PointSupport([1, 2]), PointSupport([3], (nothing, 0.0, nothing, nothing, nothing, nothing))]
+    held = [ThinSupport([1, 2]), ThinSupport([3], (nothing, 0.0, nothing, nothing, nothing, nothing))]
     bars = [BeamPart("bars", [(1, 3), (2, 3)], section, BEAM_STEEL; pinned=true)]
-    solution = solve_thin(ThinModel(points; beams=bars, supports=held, point_loads=[PointLoad([3], (0, 0, -1000.0))]))
+    solution = solve_thin(ThinModel(points; beams=bars, supports=held, loads=[ThinLoad([3], (0, 0, -1000.0))]))
     @test node_displacement(solution, 3)[3] ≈ -1000 / (200e9 * section.area_m2)
     @test beam_end_forces(solution, 1)[1].normal_n ≈ 1000 / sqrt(2)
     @test length(solution.mesh.beams) == 2
     # 옆 (y)으로는 아무것도 버티지 못한다. 힘이 없으면 움직이지 않으므로 풀고, 힘이 있으면 오류다.
-    planar(force) = solve_thin(ThinModel(points; beams=bars, supports=held[1:1], point_loads=[PointLoad([3], force)]))
+    planar(force) = solve_thin(ThinModel(points; beams=bars, supports=held[1:1], loads=[ThinLoad([3], force)]))
     @test planar((0, 0, -1000.0)).u ≈ solution.u
     @test_throws "nothing carries" planar((0, 1.0, 0))
     # 핀으로만 이은 네모는 찌그러진다.
     square = [(0, 0, 0), (0, 0, 1), (1, 0, 1), (1, 0, 0)]
     @test_throws "can move" solve_thin(ThinModel(square; beams=[BeamPart("bars", [(1, 2), (2, 3), (3, 4)], section, BEAM_STEEL; pinned=true)],
-                                                 supports=[PointSupport([1, 4])], point_loads=[PointLoad([2], (1.0, 0, 0))]))
-    @test_throws "nothing carries" solve_thin(ThinModel(points; beams=bars, supports=held, point_loads=[PointLoad([3], (0, 0, 0); torque_n_m=(1, 0, 0))]))
+                                                 supports=[ThinSupport([1, 4])], loads=[ThinLoad([2], (1.0, 0, 0))]))
+    @test_throws "nothing carries" solve_thin(ThinModel(points; beams=bars, supports=held, loads=[ThinLoad([3], (0, 0, 0); torque_n_m=(1, 0, 0))]))
     # 뒤집어 누르면 좌굴 하중 π² E I / L²과 견준다.
-    pushed = solve_thin(ThinModel(points; beams=bars, supports=held, point_loads=[PointLoad([3], (0, 0, 1000.0))]))
+    pushed = solve_thin(ThinModel(points; beams=bars, supports=held, loads=[ThinLoad([3], (0, 0, 1000.0))]))
     check = first(column_checks(pushed))
     @test check.compression_n ≈ 1000 / sqrt(2)
     @test check.critical_n ≈ pi^2 * 200e9 * section.second_moment_y_m4
@@ -107,13 +107,13 @@ end
     # 점 3은 막대 1-2의 가운데다. 가로 막대가 거기에 붙는다.
     points = [(0, 0, 0), (2, 0, 0), (1, 0, 0), (1, 1, 0)]
     joined = ThinModel(points; beams=[BeamPart("main", [(1, 2)], section, BEAM_STEEL), BeamPart("side", [(3, 4)], section, BEAM_STEEL)],
-                       supports=[PointSupport([1, 2])], point_loads=[PointLoad([4], (0, 0, -10.0))])
+                       supports=[ThinSupport([1, 2])], loads=[ThinLoad([4], (0, 0, -10.0))])
     mesh = thin_mesh(joined)
     @test mesh.members == [(1, 3), (3, 2), (3, 4)]
     @test node_displacement(solve_thin(joined), 4)[3] < node_displacement(solve_thin(joined), 3)[3] < 0
     # 하중만 있는 점은 기둥의 길이를 줄이지 않는다.
     column = ThinModel(points[1:3]; beams=[BeamPart("main", [(1, 2)], section, BEAM_STEEL)],
-                       supports=[PointSupport([1]), PointSupport([2], (nothing, 0.0, 0.0, 0.0, 0.0, 0.0))], point_loads=[PointLoad([3], (-10.0, 0, 0))])
+                       supports=[ThinSupport([1]), ThinSupport([2], (nothing, 0.0, 0.0, 0.0, 0.0, 0.0))], loads=[ThinLoad([3], (-10.0, 0, 0))])
     @test thin_mesh(column).members == [(1, 2)]
     @test only(column_checks(solve_thin(column))).critical_n ≈ pi^2 * 200e9 * section.second_moment_y_m4 / 4
 end
@@ -123,6 +123,6 @@ end
     beam = BeamPart("bar", [(1, 2)], section, LinearElastic(200e9, 0.3))
     @test_throws ArgumentError ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[BeamPart("bar", [(1, 3)], section, BEAM_STEEL)])
     @test_throws "density" ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[beam], gravity_m_s2=(0, 0, -9.81))
-    @test_throws "can move" solve_thin(ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[beam], point_loads=[PointLoad([2], (1, 0, 0))]))
-    @test_throws "two different" solve_thin(ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[beam], supports=[PointSupport([1]), PointSupport([1], (1.0, 0, 0, 0, 0, 0))]))
+    @test_throws "can move" solve_thin(ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[beam], loads=[ThinLoad([2], (1, 0, 0))]))
+    @test_throws "two different" solve_thin(ThinModel([(0, 0, 0), (1, 0, 0)]; beams=[beam], supports=[ThinSupport([1]), ThinSupport([1], (1.0, 0, 0, 0, 0, 0))]))
 end

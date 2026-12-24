@@ -15,6 +15,7 @@ import numpy as np
 
 from ccx_model import MM, CcxModel
 from frame_model import solve_frame
+from shell_model import ShellModel, stress_fields
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHAPES = HERE.parents[2] / "examples" / "structural_tutorials" / "shapes"
@@ -826,6 +827,99 @@ def slender_beams(work, scale):
         middle, right, left = (model.at(fields, (x * MM, 0, 0.1)) for x in (0, 0.999, -0.999))
         record[name] = {"position": [0.0, place * MM, 0.1], "ux": middle["ux"], "ry": (left["uz"] - right["uz"]) / (1.998 * MM), "rz": (right["uy"] - left["uy"]) / (1.998 * MM)}
     return {"points": record}
+
+
+def shell_points(model, fields, **places):
+    """이름 => (자리, 변위 성분, [(층, 면, 응력 성분)])."""
+    record = {}
+    for name, (place, components, stresses) in places.items():
+        displacement, layers = model.center(fields, np.array(place, float))
+        values = {key: float(displacement["xyz".index(key[1])]) for key in components}
+        for layer, side, keys in stresses:
+            values |= stress_fields(layers, layer, side, keys)
+        record[name] = {"position": [float(value) for value in place]} | values
+    return {"points": record}
+
+
+@case
+def rc_wall_2d(work, scale):
+    """FreeCAD의 철근 콘크리트 벽: 다리 두 개 위의 벽 4 × 2 m, 두께 0.15 m, 윗변에 1 MN."""
+    size = 0.1 if scale > 1 else 0.1 / 3
+    model = ShellModel()
+    model.materials["CONCRETE"] = "*ELASTIC\n32e9, 0.17"
+    grid = lambda first, last: np.linspace(first, last, round((last - first) / size) + 1)
+    for (x0, x1), (y0, y1) in (((0, 0.5), (-2, 0)), ((3.5, 4), (-2, 0)), ((0, 4), (0, 2))):
+        model.add_grid("WALL", lambda u, v: (u, v, 0.0), grid(x0, x1), grid(y0, y1), [(0.15, "CONCRETE")])
+    model.fixed = [(model.pick(lambda p: p[1] < -2 + 1e-6), (1, 2, 3, 4, 5, 6)), (model.pick(lambda p: True), (3,))]
+    # 윗변의 고른 힘: 2차 변의 절점에 1/6, 4/6, 1/6
+    count = round(4 / size)
+    share = lambda x: 4 / 6 if round(2 * x / size) % 2 else (1 if 0 < round(x / size) < count else 0.5) * 2 / 6
+    loads = "*CLOAD\n" + "".join(f"{node + 1}, 2, {-1e6 / count * share(model.nodes[node][0])}\n" for node in model.pick(lambda p: p[1] > 2 - 1e-6))
+    fields = model.solve(work, loads)
+    plane = ("xx", "yy", "xy")
+    return shell_points(model, fields, middle=((2.05, 0.05, 0), ("uy",), [(1, "t", plane)]), top=((2.05, 1.95, 0), ("uy",), [(1, "t", plane)]),
+                        shear=((0.75, 0.95, 0), ("ux", "uy"), [(1, "t", plane)]), leg=((0.25, -1.05, 0), ("ux", "uy"), [(1, "t", plane)]))
+
+
+def one_sided(modulus, limit):
+    """CalculiX가 이름으로 알아보는 재료 (COMPRESSION_ONLY, TENSION_ONLY). limit는 반대쪽으로 버티는 가장 큰 응력이다."""
+    return f"*USER MATERIAL, CONSTANTS=2\n{modulus}, {limit}"
+
+
+@case
+def rc_cantilever(work, scale):
+    """CalculiX 설명서 5.14: 자기 무게를 버티는 길이 10 m, 높이 1 m의 철근 콘크리트 보."""
+    count = 10 if scale > 1 else 30
+    model = ShellModel()
+    model.materials["COMPRESSION_ONLY"] = one_sided(1.4e10, 1e4) + "\n*DENSITY\n2350"
+    model.materials["STEEL"] = "*ELASTIC\n210e9, 0.3\n*DENSITY\n7800"
+    layers = [(0.1, "COMPRESSION_ONLY")] * 9 + [(0.01, "STEEL"), (0.09, "COMPRESSION_ONLY")]
+    model.add_grid("BEAM", lambda u, v: (u, v, 0.0), np.linspace(0, 10, count + 1), np.linspace(0, 1, count // 10 + 1), layers)
+    model.fixed = [(model.pick(lambda p: p[0] < 1e-6), (1, 2, 3, 4, 5, 6))]
+    fields = model.solve(work, "*DLOAD\nEALL, GRAV, 9.81, 0, 0, -1\n", nonlinear=True)
+    stress = [(2, "t", ("xx",)), (11, "b", ("xx",))]
+    record = shell_points(model, fields, near=((0.5, 0.5, 0), ("uz",), stress), quarter=((2.5, 0.5, 0), ("uz",), stress), far=((9.5, 0.5, 0), ("uz",), []))
+    # 케이스는 아래쪽 콘크리트를 한 층 (셋째 층)으로 적는다.
+    for name in ("near", "quarter"):
+        record["points"][name]["3b_xx"] = record["points"][name].pop("11b_xx")
+    return record
+
+
+@case
+def wrinkled_sheet(work, scale):
+    """CalculiX 설명서 5.15: 229 mm 네모 막 (두께 0.0762 mm)의 한 변을 변을 따라 1 mm 민다. 막은 당기는 힘만 버틴다."""
+    count, side = (11 if scale > 1 else 33), 0.229
+    model = ShellModel("S8")
+    model.materials["TENSION_ONLY"] = one_sided(3790e6, 1e4)
+    grid = np.linspace(0, side, count + 1)
+    model.add_grid("SHEET", lambda u, v: (u, v, 0.0), grid, grid, [(0.0762e-3, "TENSION_ONLY")])
+    moved = model.pick(lambda p: p[0] > side - 1e-9)
+    model.fixed = [(model.pick(lambda p: p[0] < 1e-9), (1, 2, 3)), (moved, (1, 3)), (model.pick(lambda p: True), (3,))]
+    fields = model.solve(work, "*BOUNDARY\n" + "".join(f"{node + 1}, 2, 2, -1e-3\n" for node in moved), nonlinear=True)
+    at = lambda i, j: ((i + 0.5) * side / 11, (j + 0.5) * side / 11, 0.0)
+    plane = [(1, "t", ("xx", "yy", "xy"))]
+    return shell_points(model, fields, middle=(at(5, 5), ("ux", "uy"), plane), low=(at(5, 2), ("ux", "uy"), plane), high=(at(2, 7), ("ux", "uy"), plane))
+
+
+@case
+def crossed_tubes(work, scale):
+    """FreeCAD의 constraint_contact_shell_shell: 직각으로 엇갈린 두 관 (반지름 25 mm, 두께 0.5 mm)이 0.5 mm 떨어져 있다가 닿는다."""
+    size = 0.0125 * scale / 1.6
+    radius, thickness = 0.025, 0.5e-3
+    around, along = 4 * round(2 * math.pi * radius / size / 4), 20 * max(1, round(0.5 / size / 20))
+    model = ShellModel()
+    model.materials["ALUMINUM"] = "*ELASTIC\n72e9, 0.3"
+    angles, lengths = np.linspace(0, 2 * math.pi, around + 1), np.linspace(0, 0.5, along + 1)
+    model.add_grid("LOWER", lambda a, z: (radius * math.sin(-a), radius * math.cos(a), z), angles, lengths, [(thickness, "ALUMINUM")])
+    model.add_grid("UPPER", lambda a, x: (x - 0.025, 0.051 + radius * math.cos(a), 0.475 + radius * math.sin(a)), angles, lengths, [(thickness, "ALUMINUM")])
+    model.fixed = [(model.pick(lambda p: p[2] < 1e-9), (1, 2, 3)), (model.pick(lambda p: p[0] > 0.475 - 1e-9), (1, 2, 3))]
+    load = np.array((0.0, 0.076, 0.475))
+    loaded, touching, end = (model.pick(lambda p: np.linalg.norm(p - place) < 1e-7)[0] for place in (load, load - (0, 0.05, 0), np.array((0.475 - 0.25, 0.076, 0.475))))
+    moved, reactions, _ = model.solve(work, f"*CLOAD\n{loaded + 1}, 2, -500\n", contact=("LOWER", "UPPER", 1e15))
+    record = {name: {"position": [round(float(value), 9) for value in model.nodes[node]], "uy": float(moved[node][1])}
+              for name, node in (("loaded", loaded), ("touching", touching), ("middle", end))}
+    held = sum(reactions[node] for node in model.pick(lambda p: p[2] < 1e-9))
+    return {"points": record, "supports": {"fixed 1": [float(value) for value in held]}}
 
 
 # ---------------------------------------------------------------- 실행과 기록
