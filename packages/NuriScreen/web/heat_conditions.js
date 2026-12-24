@@ -92,7 +92,7 @@ function sections(app, redraw, { isTimed = false } = {}) {
       const begin = () => (end ? edit((current) => editsFor(current, [{ time: 0, value: current[key] }, { time: end, value: current[key] }], false)) : app.notice('푸는 시간을 먼저 적으십시오.', true));
       return [button('시간에 따라 바꾸기', begin, { 'aria-label': `${label}: 시간에 따라 바꾸기` })];
     }
-    const change = (next, repeat) => edit((current) => (current.time_profile?.times ? editsFor(current, next(rowsOf(current.time_profile, baseOf(current))), repeat) : []));
+    const change = (next, repeat) => edit((current) => (current.time_profile?.times ? editsFor(current, next(rowsOf(current.time_profile, baseOf(current))), repeat ?? Boolean(current.time_profile.repeat)) : []));
     const settle = () => edit((current) => [{ remove: `${place}.time_profile` }, ...(isHeat ? [] : [{ set: `${place}.${key}`, value: current.time_profile.values?.[0] ?? current.time_profile.mean }])]);
     return [...timeTable({ label, profile, base: baseOf(entry), end, ...shown, change, notice: (text) => app.notice(text, true) }),
       button('시간에 따라 바꾸지 않기', settle, { 'aria-label': `${label}: 시간에 따라 바꾸지 않기` })];

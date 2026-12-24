@@ -154,6 +154,16 @@ async function main() {
       await type(`${label} 값 1`, 80); // 처음 값을 고치면 끝의 값도 따라간다.
       await written(({ boundary: [, , entry] }) => near(entry.time_profile.factors, [1, 0.75, 0, 0, 1]));
       assert.ok(!(await operation('case_check', { path: casePath })).errors?.length);
+      // 끝 시각에 갑자기 바뀌는 표를 되풀이해도 같은 시각은 두 번까지만 적는다.
+      await conditions.getByLabel('열 조건 3의 열 되풀이하기').uncheck();
+      await conditions.getByRole('button', { name: `${label} 줄 더하기` }).click();
+      await conditions.getByLabel(`${label} 시각 5`).waitFor();
+      await type(`${label} 시각 5`, 10);
+      await type(`${label} 값 5`, 40);
+      await written(({ boundary: [, , entry] }) => !entry.time_profile.repeat && near(entry.time_profile.factors, [1, 0.75, 0, 0, 0.5]));
+      await conditions.getByLabel('열 조건 3의 열 되풀이하기').check();
+      await written(({ boundary: [, , entry] }) => entry.time_profile.repeat && near(entry.time_profile.times, [0, 5, 5, 10, 10]) && near(entry.time_profile.factors, [1, 0.75, 0, 0, 1]));
+      assert.ok(!(await operation('case_check', { path: casePath })).errors?.length);
       await conditions.getByLabel(`${label} 값 1`).scrollIntoViewIfNeeded();
       await picture('heat-change-repeat');
       await conditions.getByRole('button', { name: '열 조건 3의 열: 시간에 따라 바꾸지 않기' }).click();

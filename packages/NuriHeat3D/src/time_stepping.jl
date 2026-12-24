@@ -108,16 +108,19 @@ function time_step_change(fine::TransientHeatResult, coarse::TransientHeatResult
     lowest_K, highest_K = temperature_range(fine)
     if isfinite(shortest_change_s)
         # 가장 뜨거운 때와 찬 때는 두 풀이에서 시각이 다를 수 있다. 처음 10% 안에 있어도 견준다.
-        coarse_lowest_K, coarse_highest_K = temperature_range(coarse)
-        largest_K = max(largest_K, abs(highest_K - coarse_highest_K), abs(lowest_K - coarse_lowest_K))
+        # 조건의 온도는 두 풀이에서 같으므로 넣지 않는다. 넣으면 부품이 조건의 온도에 닿지 않을 때 차이를 놓친다.
+        largest_K = max(largest_K, maximum(abs, solved_temperature_range(fine) .- solved_temperature_range(coarse)))
     end
     return TimeStepChange(largest_K, highest_K - lowest_K, time_step_s, shortest_change_s)
 end
 
 # 남긴 모든 시각의 온도와 경계에 준 온도의 범위 (K).
 function temperature_range(result::TransientHeatResult)
-    space = result.operator.space
-    found = [temperature_extremes(space, temperature_K) for temperature_K in result.temperatures_K]
-    given = given_temperatures(result.operator.problem)
-    return minimum([given; [entry.lowest[1] for entry in found]]), maximum([given; [entry.highest[1] for entry in found]])
+    return extrema([given_temperatures(result.operator.problem); solved_temperature_range(result)...])
+end
+
+# 남긴 모든 시각에서 부품의 가장 낮은 온도와 가장 높은 온도 (K).
+function solved_temperature_range(result::TransientHeatResult)
+    found = [temperature_extremes(result.operator.space, temperature_K) for temperature_K in result.temperatures_K]
+    return minimum(entry.lowest[1] for entry in found), maximum(entry.highest[1] for entry in found)
 end

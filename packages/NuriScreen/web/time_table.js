@@ -8,7 +8,7 @@ import { curveOf, problemOf, rowsFromText, rowsOf } from './time_profile.js';
 
 // 표 하나를 고치는 자리. settings:
 // label (칸의 이름 앞에 붙는 글), profile, base (factors에 곱하는 값), end (푸는 시간, s), unit, scale, offset (화면의 값 = (케이스의 값 − offset) / scale),
-// change(지금 줄의 목록 -> 새 줄의 목록, 되풀이할지), notice(글)
+// change(지금 줄의 목록 -> 새 줄의 목록, 되풀이할지 (비우면 그대로)), notice(글)
 export function timeTable({ label, profile, base = 1, end, unit, scale = 1, offset = 0, change, notice }) {
   const [timeUnit, timeSize] = timeUnitOf(end ?? 0), last = end ?? profile.times?.at(-1) ?? 1 / profile.frequency_hz;
   const plot = new TimeCurves({ name: '시각', unit: timeUnit });
@@ -18,7 +18,7 @@ export function timeTable({ label, profile, base = 1, end, unit, scale = 1, offs
   if (profile.type === 'sine') return [weak(`사인으로 흔들립니다. 한 주기는 ${exact(1 / profile.frequency_hz / timeSize)}${timeUnit}입니다.`), plot.element];
 
   const rows = rowsOf(profile, base), isRepeated = Boolean(profile.repeat);
-  const save = (next, repeat = isRepeated) => {
+  const save = (next, repeat) => {
     const problem = problemOf(next(rows));
     return problem ? notice(problem) : change(next, repeat);
   };

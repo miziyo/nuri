@@ -41,6 +41,17 @@
     missed["time"]["time_step"] = 60.0
     @test NuriHeat3D.misses_change(run_heat3d_case(missed; transient=true).time_step_change)
 
+    # 뜨거운 바람이 처음 10% 안에만 분다. 부품은 바람의 온도에 닿지 않는다. 그래도 두 간격의 가장 높은 온도가 다르면 그 차이를 잰다.
+    puff = Dict{String, Any}("type" => "table", "times" => [0.0, 10.0, 10.0], "values" => [600.0, 600.0, 300.0])
+    puffed = params(Any[side(0.0, "kind" => "convection", "h" => 500.0, "time_profile" => puff)], 600.0)
+    puffed["time"]["time_step"] = 5.0
+    problem, = heat3d_problem_from_case(puffed; transient=true)
+    space = Q1Space(problem, heat_octree(problem.shape; root_size_m=0.02, interior_level=0, surface_level=0))
+    fine, coarse = (solve_transient(problem, space; end_time_s=600.0, time_step_s=step_s) for step_s in (5.0, 10.0))
+    peak(result) = maximum(NuriHeat3D.temperature_extremes(space, temperature_K).highest[1] for temperature_K in result.temperatures_K)
+    @test peak(fine) < 599 && abs(peak(fine) - peak(coarse)) > 0.1
+    @test NuriHeat3D.time_step_change(fine, coarse, 5.0, 10.0).largest_K >= abs(peak(fine) - peak(coarse))
+
     # 하중을 조건마다 나눠 조립해도 시각마다 조립한 것과 같다.
     mixed = params(Any[side(0.0, "kind" => "convection", "h" => 100.0, "time_profile" => sine), side(length_m, "kind" => "heat_flux", "flux" => 10.0, "time_profile" => pulse)],
                    600.0, "source" => Dict{String, Any}("volumetric" => 1e5, "time_profile" => Dict{String, Any}("type" => "sine", "frequency_hz" => 0.01, "amplitude" => 1.0)))

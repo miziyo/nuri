@@ -18,6 +18,8 @@ export function rowsOf(profile, base = 1) {
 export function profileOf(rows, repeat, key) {
   const sorted = [...rows].sort((one, other) => one.time - other.time); // 시각이 같으면 적은 차례를 지킨다.
   if (repeat && sorted[0].time > 0) sorted.unshift({ time: 0, value: sorted[0].value });
+  // 끝 시각에 갑자기 바뀐 값은 곧바로 처음 값으로 돌아가므로 쓰이지 않는다. 남기면 같은 시각이 세 번이 된다.
+  if (repeat && sorted.at(-1).time === sorted.at(-2).time) sorted.pop();
   if (repeat && sorted.at(-1).value !== sorted[0].value) sorted.push({ time: sorted.at(-1).time, value: sorted[0].value });
   return { type: 'table', times: sorted.map(({ time }) => exact(time)), [key]: sorted.map(({ value }) => exact(value)), ...(repeat ? { repeat: true } : {}) };
 }
