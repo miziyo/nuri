@@ -37,7 +37,12 @@
 | 볼트의 축력 | 6.0e-5, 1.0e-4, 1.6e-4 | 1e-3 |
 | 조인 길이 | 7.1e-2, 4.1e-2, 7.9e-3 | 1e-2 |
 
-@@TESTS
+| 시험 | 결과 |
+|---|---|
+| NuriSolid3D, NuriOperations 전체 | 통과 |
+| `bench_solid3d_bolt.jl` (11, 약 7분, CPU 4개), `test/cleanup.jl` | 통과 |
+
+다른 구조 벤치마크, 브라우저 시험, Windows는 돌리지 않았다. 화면의 코드는 바꾸지 않았다.
 
 ## 명세와 다른 점
 
