@@ -226,6 +226,9 @@ end
 # 포트에서 이은 부분에 형상의 다른 부분이 있으면 풀 수 없다.
 function check_slanted_path(region::FluidRegion, port::FlowPort, h::Real)
     samples = 9
+    # 축에 수직인 포트 (`shorten_inner_port`)는 형상의 상자 끝까지 앞이 비어 있어야 한다.
+    is_aligned = maximum(abs, port.frame[3]) > 1 - 1e-9
+    reach_m = is_aligned ? norm3(box_extent(bounding_box(region.shape))) : SLANTED_ZONE * WALL_REACH_CELLS * h
     for first_index in 1:samples, second_index in 1:samples
         fractions = ((first_index - 0.5) / samples, (second_index - 0.5) / samples)
         at(height) = port_point(port, (port.lower[1] + fractions[1] * (port.upper[1] - port.lower[1]),
@@ -233,7 +236,7 @@ function check_slanted_path(region::FluidRegion, port::FlowPort, h::Real)
         if signed_distance(region.shape, at(-region.nudge_m)) >= 0
             continue
         end
-        if any(height -> signed_distance(region.shape, at(height)) < 0, range(h / 4, SLANTED_ZONE * WALL_REACH_CELLS * h; step=h / 2))
+        if any(height -> signed_distance(region.shape, at(height)) < 0, range(h / 4, reach_m; step=h / 2))
             throw(ArgumentError("port $(repr(port.name)) is blocked: another part of the fluid lies in front of it. " *
                                 "Ports must open to the outside of the model"))
         end

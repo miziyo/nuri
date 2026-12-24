@@ -29,10 +29,11 @@ heat_mixing(model::TurbulenceModel, cell, d) = (model.eddy_viscosity[cell] + mod
 열유속 q에 비례한다: T_벽 − T = q δ/k. 막의 두께 δ = α T⁺/u_τ는 같은 열저항을 갖는 멈춘 유체의 두께다.
 그래서 벽 조건의 식은 층류와 같고 거리 자리에 δ가 들어간다.
 
-속도의 크기로는 벽 법칙의 u_τ와 0.09^¼ √k 가운데 큰 것을 쓴다. 흐름이 벽에 부딪히거나 떨어지는 자리에서는 u_τ가 0이지만 난류가 열을 섞는다.
+속도의 크기로는 흐름의 벽 법칙과 같은 u* = 0.09^¼ √k를 쓴다 (`wall_scales`, 벽에 가장 가까운 칸의 k). 흐름이 벽에 부딪히거나 떨어지는 자리에서는
+벽 응력이 0이지만 난류가 열을 섞는다. 벽 법칙의 u_τ와 둘 가운데 큰 것을 쓰면 칸마다 흔들리는 값의 큰 쪽만 골라서, 비스듬한 관의 열전달이 3 %쯤 커진다.
 """
 function turbulent_patch(simulation::InternalFlowSimulation, solved, numbers, center, normal, diffusivity::Real)
-    model, grid = simulation.turbulence, simulation.grid
+    grid = simulation.grid
     h, nu = grid.h, simulation.nu
     inward = scale3(normal, -1.0)
     sample = add3(center, scale3(inward, WALL_SAMPLE_CELLS * h))
@@ -44,9 +45,7 @@ function turbulent_patch(simulation::InternalFlowSimulation, solved, numbers, ce
     end
     # 모서리에서는 옆벽이 더 가까울 수 있으므로, 가장 가까운 벽이 아니라 이 조각에서 수직으로 잰다.
     distance = max(sum(weight * dot3(sub3(cell_center(grid, cell), center), inward) for (cell, weight) in cells), SMALLEST_CELL_GAP * h)
-    friction = friction_velocity(norm3(sliding_speed(simulation, inward, sample)), WALL_SAMPLE_CELLS * h, nu)
-    energy = sum(weight * model.k[cell] for (cell, weight) in cells)
-    speed = max(friction, LOG_LAYER_CMU^0.25 * sqrt(max(energy, 0.0)), 1e-6 * simulation.reference_velocity)
+    speed = max(LOG_LAYER_CMU^0.25 * sqrt(wall_energy(simulation, center)), 1e-6 * simulation.reference_velocity)
     film = diffusivity * thermal_wall_law(distance * speed / nu, nu / diffusivity) / speed
     return [numbers[cell] => weight for (cell, weight) in cells], film
 end
