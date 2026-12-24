@@ -5,7 +5,7 @@
 
 작업의 키 하나. `default`는 안내에 보여 줄 기본값의 글이다. `kind`는 값의 꼴이고, 화면이 알맞은 칸을 고르는 데 쓴다.
 
-- `"length"`, `"number"`: 식 하나. `"depth"`: 길이나 `"through"`. `"choice"`: `choices` 가운데 하나.
+- `"length"`, `"number"`: 식 하나. `"depth"`: 길이나 `choices`의 낱말. `"choice"`: `choices` 가운데 하나.
 - `"point"`: [가로, 세로]. `"points"`: 점의 목록. `"move"`: [x, y, z].
 - `"face"`, `"faces"`, `"face_pairs"`: 면 이름, 그 목록, 두 이름의 목록. `"features"`: 작업 id의 목록.
 - `"rectangle"`, `"circle"`, `"ellipse"`, `"lines"`, `"sketch"`: 윤곽의 표.
@@ -49,7 +49,10 @@ const EXTRUDE_KEYS = [
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
     FeatureKey("ellipse", "ellipse", false, "", "{center = [가로, 세로], size = [가로 전체, 세로 전체]}. 옆면의 id는 round"),
     FeatureKey("sketch", "sketch", false, "", "점, 변, 원과 조건으로 그린 윤곽. {points = {이름 = [가로, 세로]}, edges = [{id, from, to, center}], circles = [{id, center, radius}], rules = [{rule, of, value}]}. 자리는 그린 대로 대충 적고, 정확한 크기는 rules에 적는다. `center`가 있는 변은 from에서 to까지 시계 반대 방향의 원호다. `via = [점, ...]`가 있는 변은 그 점들을 차례로 지나는 매끈한 곡선이다. 안쪽의 닫힌 윤곽은 구멍이 된다. `helper = true`인 변은 조건에만 쓴다"),
-    FeatureKey("distance", "depth", true, "", "돌출 길이. 파낼 때는 \"through\" (끝까지)도 된다"),
+    FeatureKey("distance", "depth", false, "", "돌출 길이. \"next\"는 다음 면을 만날 때까지다 (파낼 때는 처음 만나는 살만 뚫는다). 파낼 때는 \"through\" (끝까지)도 된다. `distance`와 `until` 가운데 하나를 꼭 쓴다"; choices=["through", "next"]),
+    FeatureKey("until", "face", false, "", "이 면까지 민다. 면의 이름이나 `plane` 작업의 id. 평평한 면은 끝없이 넓혀서 본다. 굽은 면은 윤곽 전체와 만나야 한다"),
+    FeatureKey("widen", "length", false, "", "윤곽을 바깥으로 띄우는 거리. 음수이면 안으로 줄인다. 윤곽 안의 구멍은 반대로 바뀐다. 둥근 모퉁이가 생기면 옆면의 id는 corner다"),
+    FeatureKey("widen_corners", "choice", false, "\"round\"", "윤곽을 띄울 때 벌어지는 모퉁이를 \"round\" (둥글게)나 \"sharp\" (뾰족하게) 잇는다"; choices=["round", "sharp"]),
     FeatureKey("direction", "choice", false, "\"auto\"", "`plane`: \"positive\", \"negative\", \"both\" (양쪽 절반씩). `face`: \"outward\", \"inward\", \"both\". 자동: 평면은 positive, 면에 더하면 outward, 면을 파내면 inward"; choices=["positive", "negative", "outward", "inward", "both"]),
     FeatureKey("twist", "number", false, "0", "밀면서 돌리는 각 전체 (도, 미는 방향에 대한 오른손 방향). `distance`가 길이일 때만 쓴다"),
     FeatureKey("twist_at", "point", false, "[0, 0]", "돌리는 축이 지나는 스케치의 점"),
@@ -112,6 +115,13 @@ const TEXT_KEYS = [
     FeatureKey("bold", "flag", false, "false", "굵은 글자"),
 ]
 
+const SPLIT_KEYS = [
+    FeatureKey("plane", "choice", false, "", "자르는 평면 \"xy\", \"xz\", \"yz\". `plane`과 `face` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
+    FeatureKey("offset", "length", false, "0", "`plane`에서 자르는 자리까지의 거리"),
+    FeatureKey("face", "face", false, "", "자르는 평면으로 쓸 평평한 면의 이름이나 `plane` 작업의 id"),
+    FeatureKey("keep", "choice", false, "\"auto\"", "남길 쪽. `plane`: \"positive\" (자동), \"negative\". `face`: \"inward\" (자동), \"outward\""; choices=["positive", "negative", "inward", "outward"]),
+]
+
 const PATTERN_KEYS = [
     FeatureKey("features", "features", true, "", "되풀이할 앞 작업의 id [id, ...]. extrude, revolve, loft, sweep, hole, text, pattern, `features`가 있는 mirror"),
     FeatureKey("count", "number", true, "", "원래 것을 포함한 개수 (2 이상)"),
@@ -139,7 +149,7 @@ const HOLE_KEYS = [
     FeatureKey("face", "face", true, "", "구멍을 뚫을 평평한 면의 이름"),
     FeatureKey("at", "points", true, "", "구멍 중심의 목록 [[가로, 세로], ...]. 좌표는 모델의 좌표다 (`extrude`의 `face`와 같다)"),
     FeatureKey("diameter", "length", true, "", "지름"),
-    FeatureKey("depth", "depth", false, "\"through\"", "깊이. \"through\"는 그 방향의 살을 끝까지 뚫는다"),
+    FeatureKey("depth", "depth", false, "\"through\"", "깊이. \"through\"는 그 방향의 살을 끝까지 뚫는다"; choices=["through"]),
     FeatureKey("counterbore", "length", false, "", "볼트 머리가 들어갈 자리의 지름. `counterbore_depth`와 함께 쓴다"),
     FeatureKey("counterbore_depth", "length", false, "", "볼트 머리가 들어갈 자리의 깊이"),
     FeatureKey("countersink", "length", false, "", "접시머리 자리의 지름 (면에서 잰다)"),
@@ -186,6 +196,7 @@ const FEATURE_TYPES = [
     FeatureType("draft", "면을 기울인다 (틀에서 빼내는 기울기)", DRAFT_KEYS, ["없다 (원래 이름을 쓴다)"]),
     FeatureType("shell", "속을 파내거나 바깥에 둘러 두께가 같은 벽만 남긴다", SHELL_KEYS, ["<id>.inner.<바깥 면의 이름> (outside이면 <id>.outer.<이름>)", "<id>.rim", "<id>.corner (둥근 모서리)"]),
     FeatureType("text", "글자를 도드라지게 하거나 새긴다", TEXT_KEYS, ["<id>.side", "<id>.start", "<id>.end"]),
+    FeatureType("split", "평면으로 잘라 한쪽만 남긴다", SPLIT_KEYS, ["<id>.face (자른 면)"]),
     FeatureType("remove", "면을 지우고 둘레의 면을 늘려 메운다. 구멍, 홈, 둥글기를 없앤다", REMOVE_KEYS, ["없다"]),
     FeatureType("inner_space", "관의 열린 끝을 막고, 살 대신 유체가 채우는 속 공간을 형상으로 삼는다", INNER_SPACE_KEYS, ["<id>.open.<순서> (막은 끝)", "벽은 원래 이름"]),
     FeatureType("pattern", "앞 작업을 같은 간격으로 되풀이한다", PATTERN_KEYS, ["<id>.<순서>.<원래 이름> (순서는 2부터)"]),
