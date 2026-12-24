@@ -8,7 +8,7 @@ import { TYPE_TEXTS } from './model.js';
 const KEY_TEXTS = {
   operation: '하는 일', plane: '평면', offset: '평면에서 띄운 거리', face: '면', lines: '선', rectangle: '사각형', circle: '원', ellipse: '타원', sketch: '스케치', distance: '길이', direction: '방향',
   profile: '그려 둔 스케치', profiles: '이을 스케치 (둘 이상)', axis: '회전축', axis_at: '회전축의 자리', angle: '각도 (도)', features: '작업', count: '개수', move: '이동 (x, y, z)', center: '회전축이 지나는 점', open: '열어 둘 면', openings: '통로의 끝 면 (비우면 스스로 찾음)', thickness: '두께',
-  at: '구멍의 중심', diameter: '지름', depth: '깊이', counterbore: '볼트 머리 자리의 지름', counterbore_depth: '볼트 머리 자리의 깊이', countersink: '접시머리 자리의 지름', countersink_angle: '접시머리의 각 (도)', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
+  at: '구멍의 중심', inset: '테두리에서 들어온 거리', diameter: '지름', depth: '깊이', counterbore: '볼트 머리 자리의 지름', counterbore_depth: '볼트 머리 자리의 깊이', countersink: '접시머리 자리의 지름', countersink_angle: '접시머리의 각 (도)', between: '두 면 사이의 모서리', around: '면 둘레의 모서리', radius: '반지름',
   step: 'STEP 파일', faces: '면',
   outline: '테두리를 쓸 면', twist: '비트는 각 (도)', twist_at: '비트는 축의 자리', smooth: '매끈하게 잇기', path: '길을 그린 스케치', helix: '감아 올라가는 길', from: '크기가 그대로인 면', through: '축이 지나는 점 (x, y, z)',
   text: '글자', size: '글자의 크기', turn: '글자를 돌리는 각 (도)', font: '글꼴', bold: '굵게', side: '벽을 두는 쪽', corners: '벌어지는 모서리',
@@ -30,6 +30,7 @@ const EITHER = {
   sketch: [PLACE, ['윤곽', { sketch: ['sketch'], ...SHAPES }]],
   plane: [['처음 평면', { plane: ['plane'], face: ['face'] }]],
   extrude: [FACE_PROFILE, PLACE, ['미는 데까지', { distance: ['distance'], until: ['until'] }]],
+  hole: [['구멍의 자리', { at: ['at'], inset: ['inset'] }]],
   split: [['자르는 평면', PLACE[1]]],
   sweep: [['길', { path: ['path'], helix: ['helix'] }]],
   text: [PLACE],
@@ -37,7 +38,7 @@ const EITHER = {
   revolve: [PROFILE],
   pattern: [['반복', { move: ['move'], axis: ['axis', 'center', 'angle'] }]],
 };
-const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로', distance: '길이나 다음 면', until: '고른 면까지' };
+const EITHER_TEXTS = { outline: '면의 테두리 그대로', path: '그려 둔 스케치', helix: '나선', plane: '평면', face: '면 위', rectangle: '사각형', circle: '원', ellipse: '타원', lines: '선', sketch: '이 작업 안의 스케치', profile: '그려 둔 스케치', move: '곧게', axis: '축 둘레로', distance: '길이나 다음 면', until: '고른 면까지', at: '중심을 적기', inset: '면의 모퉁이마다' };
 const DEFAULTS = {
   sketch: { plane: 'xy' },
   extrude: { plane: 'xy', rectangle: { corner: ['0', '0'], size: ['20 mm', '20 mm'] }, distance: '10 mm' },
@@ -49,6 +50,7 @@ const DEFAULTS = {
 const button = (text, onclick, settings = {}) => make('button', { type: 'button', textContent: text, onclick, ...settings });
 const textBox = (value, label, placeholder = '') => make('input', { type: 'text', value: value === undefined ? '' : String(value), 'aria-label': label, placeholder, className: 'grow' });
 const written = (input) => input.value.trim() || undefined;
+const EVERY = '간격'; // 꺾이는 자리를 간격으로 적을 때 앞에 쓰는 말
 const isEmpty = (value) => value === undefined || (Array.isArray(value) && !value.length);
 
 // 고르지 않았을 때의 글: 기본값이 정해져 있으면 그 값을 보인다.
@@ -137,7 +139,7 @@ const FIELDS = {
   face_pairs: (value, label, { app }) => rows(value ?? [], (pair) => pair.join(' · '), '고른 두 면 더하기', (add) => withSelected(app, 2, add), label),
   features: (value, label, { app, id }) => {
     const chosen = new Set(value ?? []);
-    const copyable = earlier(app, id).filter((feature) => ['extrude', 'revolve', 'loft', 'sweep', 'hole', 'text', 'pattern'].includes(feature.type) || (feature.type === 'mirror' && feature.features));
+    const copyable = earlier(app, id).filter((feature) => ['extrude', 'revolve', 'loft', 'sweep', 'hole', 'text', 'pattern', 'fillet', 'chamfer'].includes(feature.type) || (feature.type === 'mirror' && feature.features));
     const boxes = copyable.map((feature) => [feature.id, make('input', { type: 'checkbox', checked: chosen.has(feature.id), 'aria-label': `${label} ${feature.id}` })]);
     return { element: make('div', { className: 'row' }, ...boxes.map(([name, box]) => make('label', { className: 'row tight' }, box, name))), read: () => boxes.filter(([, box]) => box.checked).map(([name]) => name) };
   },
@@ -191,9 +193,23 @@ const FIELDS = {
     const spline = textBox(line.spline?.map((point) => point.join(', ')).join('; '), `${label} ${index + 1} 매끈한 곡선이 지나는 점`, '매끈한 곡선: 가로, 세로; 가로, 세로');
     // 베지에 곡선은 파일에서 고친다. 여기서는 적힌 대로 둔다.
     const bezier = line.bezier && { bezier: line.bezier, ...(line.weights ? { weights: line.weights } : {}) };
-    const read = () => ({ id: written(id), to: to.read(), ...(through.read() ? { through: through.read() } : {}), ...(ellipse.read() ? { ellipse: ellipse.read() } : {}),
+    const formula = numbers(line.formula, `${label} ${index + 1} 식`, ['가로: 20 mm * cos(t)', '세로: 10 mm * sin(t)']);
+    const range = numbers(line.range, `${label} ${index + 1} t의 범위`, ['처음 t', '마지막 t']);
+    // 꺾이는 자리는 t의 목록이나, 숫자 하나로 적은 간격이다.
+    const corners = textBox(Array.isArray(line.corners) ? line.corners.join('; ') : line.corners === undefined ? undefined : `${EVERY} ${line.corners}`, `${label} ${index + 1} 꺾이는 t`, `꺾이는 t: 90; 180 또는 ${EVERY} 60`);
+    const readCorners = () => {
+      const text = written(corners);
+      if (!text) return {};
+      return { corners: text.startsWith(EVERY) ? text.slice(EVERY.length).trim() : text.split(';').map((part) => part.trim()).filter(Boolean) };
+    };
+    const kind = make('select', { 'aria-label': `${label} ${index + 1} 종류`, onchange: () => choose() }, ...[['line', '선'], ['formula', '식으로 정한 곡선']].map(([name, text]) => make('option', { value: name, selected: (name === 'formula') === Boolean(line.formula) }, text)));
+    const drawn = make('div', { className: 'line-part' }, to.element, ...(bezier ? [make('span', { className: 'weak' }, `베지에 곡선 (조절점 ${line.bezier.length}개)`)] : [through.element, ellipse.element, spline]));
+    const computed = make('div', { className: 'line-part' }, formula.element, range.element, corners);
+    const choose = () => { drawn.hidden = kind.value === 'formula'; computed.hidden = !drawn.hidden; };
+    choose();
+    const read = () => (kind.value === 'formula' ? { id: written(id), formula: formula.read(), range: range.read(), ...readCorners() } : { id: written(id), to: to.read(), ...(through.read() ? { through: through.read() } : {}), ...(ellipse.read() ? { ellipse: ellipse.read() } : {}),
       ...(written(spline) ? { spline: spline.value.split(';').filter((point) => point.trim()).map((point) => point.split(',').map((part) => part.trim())) } : {}), ...bezier });
-    return { element: make('div', { className: 'line' }, id, to.element, ...(bezier ? [make('span', { className: 'weak' }, `베지에 곡선 (조절점 ${line.bezier.length}개)`)] : [through.element, ellipse.element, spline])), read };
+    return { element: make('div', { className: 'line-part' }, make('div', { className: 'row tight' }, id, kind), drawn, computed), read };
   }, (index) => ({ id: `line${index + 1}`, to: ['0', '0'] }), '선 더하기'),
 };
 

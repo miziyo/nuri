@@ -44,7 +44,7 @@ const EXTRUDE_KEYS = [
     FeatureKey("plane", "choice", false, "", "스케치 평면 \"xy\", \"xz\", \"yz\". `plane`과 `face` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
     FeatureKey("offset", "length", false, "0", "`plane`에서 스케치까지의 거리 (길이)"),
     FeatureKey("face", "face", false, "", "스케치를 놓을 평평한 면의 이름이나 `plane` 작업의 id. 좌표는 모델의 좌표다 (법선이 z면 x, y. y면 x, z. x면 y, z). 비스듬한 면은 가로가 수평 (z × 법선), 세로가 비탈을 올라가는 방향 (법선 × 가로)이고, 점 P의 좌표는 P와 두 방향의 내적이다. shape_inspect의 sketch_center_mm이 면의 가운데를 이 좌표로 알려 준다"),
-    FeatureKey("lines", "lines", false, "", "닫힌 윤곽. 선마다 {id, to = [가로, 세로]}. 첫 선은 마지막 선의 끝에서 시작한다. 원호는 지나는 점 `through`를, 타원의 호는 타원의 중심 `ellipse`를 더한다. 매끈한 곡선은 차례로 지날 점의 목록 `spline`을, 베지에 곡선은 두 끝 사이 조절점의 목록 `bezier` (무게는 모든 점의 `weights`)를 더한다. 타원의 축은 가로와 세로이고, 호는 두 끝점 사이의 짧은 쪽이다"),
+    FeatureKey("lines", "lines", false, "", "닫힌 윤곽. 선마다 {id, to = [가로, 세로]}. 첫 선은 마지막 선의 끝에서 시작한다. 원호는 지나는 점 `through`를, 타원의 호는 타원의 중심 `ellipse`를 더한다. 매끈한 곡선은 차례로 지날 점의 목록 `spline`을, 베지에 곡선은 두 끝 사이 조절점의 목록 `bezier` (무게는 모든 점의 `weights`)를 더한다. 식으로 정한 곡선은 `to` 없이 {id, formula = [\"가로의 식\", \"세로의 식\"], range = [처음 t, 마지막 t]}이고, 식에 변수 t를 쓴다 (각도는 도). 꺾이는 자리가 있으면 `corners`에 그 t의 목록이나 간격을 적는다. 그러면 변의 id는 <id>1, <id>2, ...다. 타원의 축은 가로와 세로이고, 호는 두 끝점 사이의 짧은 쪽이다"),
     FeatureKey("rectangle", "rectangle", false, "", "{corner = [가로, 세로], size = [가로, 세로]}. 변의 id는 bottom, right, top, left"),
     FeatureKey("circle", "circle", false, "", "{center = [가로, 세로], diameter = 길이}. 옆면의 id는 round"),
     FeatureKey("ellipse", "ellipse", false, "", "{center = [가로, 세로], size = [가로 전체, 세로 전체]}. 옆면의 id는 round"),
@@ -123,7 +123,7 @@ const SPLIT_KEYS = [
 ]
 
 const PATTERN_KEYS = [
-    FeatureKey("features", "features", true, "", "되풀이할 앞 작업의 id [id, ...]. extrude, revolve, loft, sweep, hole, text, pattern, `features`가 있는 mirror"),
+    FeatureKey("features", "features", true, "", "되풀이할 앞 작업의 id [id, ...]. extrude, revolve, loft, sweep, hole, text, pattern, `features`가 있는 mirror. 이 작업들이 만든 모서리의 fillet과 chamfer도 함께 적을 수 있다"),
     FeatureKey("count", "number", true, "", "원래 것을 포함한 개수 (2 이상)"),
     FeatureKey("move", "move", false, "", "곧은 반복: 이웃한 둘 사이의 이동 [x, y, z]. `move`와 `axis` 가운데 하나를 쓴다"),
     FeatureKey("axis", "choice", false, "", "둥근 반복: 회전축의 방향 \"x\", \"y\", \"z\""; choices=["x", "y", "z"]),
@@ -135,7 +135,7 @@ const MIRROR_KEYS = [
     FeatureKey("plane", "choice", false, "", "거울 평면 \"xy\", \"xz\", \"yz\". `plane`과 `face` 가운데 하나를 쓴다"; choices=["xy", "xz", "yz"]),
     FeatureKey("face", "face", false, "", "거울로 쓸 평평한 면의 이름이나 `plane` 작업의 id"),
     FeatureKey("offset", "length", false, "0", "원점에서 거울 평면까지의 거리 (길이)"),
-    FeatureKey("features", "features", false, "", "비출 앞 작업의 id [id, ...]. 없으면 지금까지 만든 형상 전체를 비춰 더한다"),
+    FeatureKey("features", "features", false, "", "비출 앞 작업의 id [id, ...] (`pattern`과 같은 작업). 없으면 지금까지 만든 형상 전체를 비춰 더한다"),
 ]
 
 const SHELL_KEYS = [
@@ -147,7 +147,8 @@ const SHELL_KEYS = [
 
 const HOLE_KEYS = [
     FeatureKey("face", "face", true, "", "구멍을 뚫을 평평한 면의 이름"),
-    FeatureKey("at", "points", true, "", "구멍 중심의 목록 [[가로, 세로], ...]. 좌표는 모델의 좌표다 (`extrude`의 `face`와 같다)"),
+    FeatureKey("at", "points", false, "", "구멍 중심의 목록 [[가로, 세로], ...]. 좌표는 모델의 좌표다 (`extrude`의 `face`와 같다). `at`과 `inset` 가운데 하나를 쓴다"),
+    FeatureKey("inset", "length", false, "", "면의 테두리를 이 거리만큼 안으로 띄우고, 그 모퉁이마다 구멍을 뚫는다. 순서는 왼쪽 아래 모퉁이부터 시계 반대 방향이다. 매끄럽게 이어지는 자리는 모퉁이가 아니다"),
     FeatureKey("diameter", "length", true, "", "지름"),
     FeatureKey("depth", "depth", false, "\"through\"", "깊이. \"through\"는 그 방향의 살을 끝까지 뚫는다"; choices=["through"]),
     FeatureKey("counterbore", "length", false, "", "볼트 머리가 들어갈 자리의 지름. `counterbore_depth`와 함께 쓴다"),

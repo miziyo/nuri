@@ -28,7 +28,7 @@ const STILL_DIFFERENT = Dict(
     "Simscape Foundation" => ["Absolute Reference (2P)"],
     "Simscape Electrical" => ["Accelerometer", "Piezo Bender", "Passive Harmonic Filter (Three-Phase)", "DC Cable",
         "Frequency-Dependent Overhead Line (Three-Phase)", "Thyristor", "Magnetic Core", "Dynamic Load",
-        "Nonlinear Transformer", "N-Channel IGBT"],
+        "Nonlinear Transformer", "N-Channel IGBT", "N-Channel LDMOS FET", "P-Channel LDMOS FET"],
     "Simscape Fluids" => ["3-Zone Pipe (2P)", "Thermostatic Expansion Valve (2P)", "Ejector (G)", "Ejector (MA)",
         "T-Junction (MA)", "Y-Junction (IL)", "Plate Heat Exchanger (TL-TL)", "Heat Exchanger (TL-MA)", "Cooling Tower (TL-MA)",
         "System-Level Heat Exchanger (G-G)", "System-Level Heat Exchanger (TL-TL)", "System-Level Heat Exchanger (MA-MA)",

@@ -24,13 +24,13 @@ from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepOffset import BRepOffset_Skin
 from OCP.BRepOffsetAPI import BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffset, BRepOffsetAPI_MakeOffsetShape, BRepOffsetAPI_MakePipeShell, BRepOffsetAPI_MakeThickSolid, BRepOffsetAPI_ThruSections
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
-from OCP.BRepTools import BRepTools
+from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
 from OCP.Font import Font_FA_Bold, Font_FA_Regular, Font_StrictLevel_Any
 from OCP.GC import GC_MakeArcOfCircle
 from OCP.Geom import Geom_BezierCurve, Geom_CylindricalSurface
 from OCP.Geom2d import Geom2d_Line
-from OCP.GeomAPI import GeomAPI_Interpolate
-from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
+from OCP.GeomAPI import GeomAPI_Interpolate, GeomAPI_PointsToBSpline
+from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Intersection, GeomAbs_Plane
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Dir2d, gp_Elips, gp_Lin, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.Interface import Interface_Static
@@ -58,6 +58,7 @@ SMALLEST_CHANGE = 1e-12  # 이보다 작은 부피 변화 (앞 부피에 대한 
 SMALLEST_OVERLAP = 1e-9  # 이보다 작은 겹침 (작은 부품의 부피에 대한 비)은 닿기만 한 것으로 본다
 TOUCHING_MM = 1e-6  # 이보다 가까운 두 조각은 닿은 것으로 본다
 SEWING_MM = 1e-3  # 흩어진 면을 꿰맬 때 메우는 틈
+VOLUME_ERROR = 1e-6  # 부피를 적분할 때의 허용 오차 (비율)
 MATCH = 0.01  # Nuri와 엔진이 잰 면의 넓이와 중심이 이만큼 (비율) 다르면 다른 면으로 본다
 NO_EFFECT = "this step changes nothing"
 
@@ -108,8 +109,15 @@ def solids_of(shape):
     return explore(shape, TopAbs_SOLID, TopoDS.Solid_s)
 
 
+def exact_volume(shape):
+    """사용자에게 알리는 부피. 곡면의 조각마다 오차를 보며 나눠서 적분한다."""
+    properties = GProp_GProps()
+    BRepGProp.VolumePropertiesGK_s(shape, properties, VOLUME_ERROR, False, True, False, False, False)
+    return properties.Mass()
+
+
 def volume_of(shape):
-    # 허용 오차를 주지 않는다. 주면 매끈한 곡선이 테두리인 평면에서 1% 넘게 틀린다 (튜토리얼 ex12_spline_edge).
+    """작업이 형상을 바꿨는지 보는 빠른 부피. 매끈한 곡선이 한 바퀴 도는 곡면에서는 0.5%까지 틀린다."""
     properties = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, properties)
     return properties.Mass()
@@ -267,9 +275,16 @@ def ellipse_edge(entry, start, end, frame, along):
 def spline_edge(entry, start, frame, along):
     """start에서 끝점까지, 적힌 점을 모두 지나는 매끈한 곡선"""
     points = [start, *entry["spline_mm"], entry["to"]]
-    array = TColgp_HArray1OfPnt(1, len(points))
+    if "fit_mm" in entry:
+        array = TColgp_Array1OfPnt(1, len(points))
+    else:
+        array = TColgp_HArray1OfPnt(1, len(points))
     for number, point in enumerate(points, start=1):
         array.SetValue(number, frame.point(point, along))
+    if "fit_mm" in entry:
+        # 식에서 고른 촘촘한 점이다. 점마다 조각을 만들지 않고, 정한 오차 안에서 적은 조각으로 맞춘다.
+        fitted = GeomAPI_PointsToBSpline(array, 3, 8, GeomAbs_C2, entry["fit_mm"])
+        return BRepBuilderAPI_MakeEdge(fitted.Curve()).Edge()
     maker = GeomAPI_Interpolate(array, False, 1e-9)
     maker.Perform()
     return BRepBuilderAPI_MakeEdge(maker.Curve()).Edge()
@@ -888,17 +903,65 @@ def head_room(step, frame, center, name):
     return None
 
 
+SMOOTH_JOINT = math.sin(math.radians(1))  # 두 변의 방향이 이보다 (sin) 적게 꺾이면 매끄럽게 이어진 것으로 본다
+
+
+def end_ways(edge):
+    """선 (wire)을 따라갈 때 변의 처음과 끝에서 나아가는 방향 (단위 벡터)"""
+    curve = BRepAdaptor_Curve(edge)
+    places, sign = [curve.FirstParameter(), curve.LastParameter()], 1
+    if edge.Orientation() == TopAbs_REVERSED:
+        places, sign = places[::-1], -1
+    ways = [curve.DN(place, 1) for place in places]
+    return [[sign * value / way.Magnitude() for value in (way.X(), way.Y(), way.Z())] for way in ways]
+
+
+def inset_corners(step, current, frame, where):
+    """면의 바깥 테두리를 inset_mm만큼 안으로 띄운 윤곽의 모퉁이. 스케치의 왼쪽 아래부터 시계 반대 방향이다."""
+    place = f"{where}.inset"
+    faces = [face for face, name in current.names if name == step["face"]]
+    if len(faces) != 1:
+        raise StepError("no_outline", f'"{step["face"]}" is {"a plane" if not faces else "in several pieces"}, so it has no single outline', place,
+                        "Choose one face, or write the centers in `at`.")
+    outline = BRepBuilderAPI_MakeFace(facing(BRepTools.OuterWire_s(faces[0]), flat_normal(faces[0])), True).Face()
+    try:
+        smaller, _ = widened({"widen_mm": -step["inset_mm"], "widen_sharp": True}, outline, [], where)
+    except StepError as error:
+        raise StepError("bad_profile", f"the face has no room for an inset of {step['inset_mm']:g} mm", place, error.hint) from error
+    explorer, edges = BRepTools_WireExplorer(BRepTools.OuterWire_s(smaller)), []
+    while explorer.More():
+        edges.append((explorer.Current(), BRep_Tool.Pnt_s(explorer.CurrentVertex())))
+        explorer.Next()
+    corners = []
+    for (before, _), (after, point) in zip(edges[-1:] + edges[:-1], edges):
+        if math.hypot(*cross(end_ways(before)[1], end_ways(after)[0])) > SMOOTH_JOINT:
+            shift = [value - start for value, start in zip((point.X(), point.Y(), point.Z()), frame.origin)]
+            corners.append([dot(shift, frame.across), dot(shift, frame.up)])
+    if not corners:
+        raise StepError("no_corner", f'the outline of "{step["face"]}" has no corners', place, "Write the centers in `at`.")
+    turn = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(corners, corners[1:] + corners[:1]))
+    if turn < 0:
+        corners.reverse()
+    size = max(math.dist(corners[0], corner) for corner in corners)
+    # 두 모퉁이의 가로 + 세로가 같으면 (반올림 안에서) 더 왼쪽의 것을 고른다.
+    lowest = min(sum(corner) for corner in corners)
+    first = min((corner for corner in corners if sum(corner) <= lowest + 1e-6 * size), key=lambda corner: corner[0])
+    start = corners.index(first)
+    return corners[start:] + corners[:start]
+
+
 def hole(step, current, tools):
     where = f"feature.{step['id']}"
     frame = flat_place(step["face"], current, tools, f"{where}.face")
-    for number, center in enumerate(step["centers_mm"], start=1):
+    centers = inset_corners(step, current, frame, where) if "inset_mm" in step else step["centers_mm"]
+    for number, center in enumerate(centers, start=1):
         length = past_everything(current.shape) + math.hypot(*frame.origin) if step["through"] else step["depth_mm"]
         name = f"{step['id']}.{number}"
         tool_step = {"id": name, "circle": {"id": "wall", "center_mm": center, "radius_mm": step["radius_mm"]}}
         tool = prism(tool_step, frame, 0.0, -frame.outward * length)
         renamed = {f"{name}.side.wall": f"{name}.wall", f"{name}.end": f"{name}.floor", f"{name}.start": f"{name}.start"}
         tool = NamedShape(tool.shape, [(face, renamed[known]) for face, known in tool.names])
-        place, message = f"{where}.at.{number}", f"hole {number} at {center} mm does not touch the part"
+        place, message = f"{where}.inset" if "inset_mm" in step else f"{where}.at.{number}", f"hole {number} at {center} mm does not touch the part"
         hint = "The two numbers are model coordinates on the face."
         room = head_room(step, frame, center, name)
         if room:
@@ -915,13 +978,27 @@ def hole(step, current, tools):
 
 
 def apply_copies(step, current, tools, transform, prefix, label):
-    """앞 작업의 입체를 옮겨 같은 순서로 더하거나 파낸다."""
+    """앞 작업의 입체를 옮겨 같은 순서로 더하거나 파낸다. 둥글기와 모따기는 옮긴 입체의 모서리에 다시 한다."""
     where = f"feature.{step['id']}.features"
-    for source in step["features"]:
-        for operation, tool in list(tools[source]):
-            copy = moved(tool, transform, lambda name: f"{prefix}.{name}")
-            current = apply_tool(step, current, "add" if operation == "new" else operation, copy, tools, where,
-                                 f'{label} of "{source}" changes nothing')
+    entries = [(source, *entry) for source in step["features"] for entry in list(tools[source])]
+    copied = {name for _, operation, made in entries for name in (made["made"] if operation == "round" else [known for _, known in made.names])}
+    for source, operation, made in entries:
+        if operation == "round":
+            copy = {**made, "name": f"{prefix}.{made['name']}"}
+            for key, choices in (("between", made["between"]), ("around", [[name] for name in made["around"]])):
+                if any(copied.isdisjoint(names) for names in choices):
+                    raise StepError("bad_source", f'an edge of "{source}" is not made by the copied features', where,
+                                    "Add the feature that makes the edge to `features`, or round the edge after the copies.")
+                renamed = [[f"{prefix}.{name}" if name in copied else name for name in names] for names in choices]
+                copy[key] = renamed if key == "between" else [name for names in renamed for name in names]
+            try:
+                current = rounded(copy, step["id"], current, tools, where)
+            except StepError as error:
+                raise StepError(error.code, f'{label} of "{source}": {error.message}', where, error.hint) from error
+            continue
+        copy = moved(made, transform, lambda name: f"{prefix}.{name}")
+        current = apply_tool(step, current, "add" if operation == "new" else operation, copy, tools, where,
+                             f'{label} of "{source}" changes nothing')
     return current
 
 
@@ -1278,7 +1355,11 @@ def inner_space(step, current, tools):
 
 
 def round_edges(step, current, tools):
-    where = f"feature.{step['id']}"
+    return rounded({**step, "name": step["id"]}, step["id"], current, tools, f"feature.{step['id']}")
+
+
+def rounded(step, owner, current, tools, where):
+    """모서리를 둥글게 하거나 깎는다. 새 면의 이름은 step["name"]으로 시작한다. 되풀이와 거울이 다시 하도록 owner의 tools에 적어 둔다."""
     maker = BRepFilletAPI_MakeFillet(current.shape) if step["type"] == "fillet" else BRepFilletAPI_MakeChamfer(current.shape)
     neighbors = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(current.shape, TopAbs_EDGE, TopAbs_FACE, neighbors)
@@ -1314,16 +1395,18 @@ def round_edges(step, current, tools):
     made = []
     for contour, number in number_of_contour.items():
         for index in range(1, maker.NbEdges(contour) + 1):
-            made += [(TopoDS.Face_s(face), f"{step['id']}.{number}.face")
+            made += [(TopoDS.Face_s(face), f"{step['name']}.{number}.face")
                      for face in maker.Generated(maker.Edge(contour, index)) if face.ShapeType() == TopAbs_FACE]
     lookup = NamedShape(result, made)
-    names = [(face, name or lookup.name_of(face) or f"{step['id']}.corner")
+    names = [(face, name or lookup.name_of(face) or f"{step['name']}.corner")
              for face, name in carried_names(maker, current.names, result)]
     if not BRepCheck_Analyzer(result).IsValid():
         raise StepError("invalid_shape", f"the shape engine made an invalid {step['type']}", where,
                         "Where a round wall meets a flat side smoothly, the engine cannot end the rounding. "
                         "Make the flat part wider, round the edge, then cut the part to its width.")
-    return finish(step, result, names)
+    known = {name for _, name in current.names}
+    tools.setdefault(owner, []).append(("round", {**step, "made": sorted({name for _, name in names} - known)}))
+    return finish({"id": owner}, result, names)
 
 
 BUILDERS = {"sketch": sketch, "import": import_step, "remove": remove, "extrude": extrude, "revolve": revolve, "loft": loft, "sweep": sweep, "plane": plane, "draft": draft, "text": text, "hole": hole, "fillet": round_edges, "chamfer": round_edges,
@@ -1424,7 +1507,7 @@ def overlaps_of(parts, placed):
                 raise StepError("boolean_failed", f"the shape engine could not compare {names[0]} and {names[1]}", f"part.{names[1]}")
             volume = volume_of(operation.Shape())
             if volume > SMALLEST_OVERLAP * min(volumes[first], volumes[second]):
-                found.append({"parts": names, "volume_mm3": volume})
+                found.append({"parts": names, "volume_mm3": exact_volume(operation.Shape())})
     return found
 
 
@@ -1456,7 +1539,7 @@ def main(plan_path, step_path, report_path):
         return
     lower, upper = bounds_of(current.shape)
     write_report(report_path, {
-        "status": "ok", "volume_mm3": volume_of(current.shape), "lower_mm": lower, "upper_mm": upper,
+        "status": "ok", "volume_mm3": exact_volume(current.shape), "lower_mm": lower, "upper_mm": upper,
         "solid_count": len(solids_of(current.shape)), "overlaps": overlaps,
         "faces": [face_entry(face, current.name_of(face)) for face in faces_of(current.shape)]})
 

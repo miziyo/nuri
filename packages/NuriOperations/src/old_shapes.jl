@@ -37,8 +37,12 @@ function is_old_shape!(builds, sources, seen, project::Project, file)
     end
     imported = imported_paths(project, text)
     append!(sources, [shown_path(project, model); imported])
+    # 부품인 조립품의 STEP은 쓰지 않는다. 그 안의 부품은 imported에 이미 있다.
+    is_group(path) = is_assembly && lowercase(splitext(path)[2]) == ".toml" && isfile(project_path(project, path)) &&
+                     is_assembly_text(read(project_path(project, path), String))
+    used = filter(path -> !is_group(path), imported)
     # 모두 본다. 하나를 찾고 멈추면 다시 만들 모델이 빠진다.
-    has_old_import = any([is_old_shape!(builds, sources, seen, project, project_path(project, path)) for path in imported])
+    has_old_import = any([is_old_shape!(builds, sources, seen, project, project_path(project, path)) for path in used])
     seen[model] = has_old_import || step_record(project, model)["state"] != "current"
     if seen[model]
         push!(builds, record("path" => shown_path(project, model), "operation" => is_assembly ? "assembly_build" : "model_build"))

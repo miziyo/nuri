@@ -175,6 +175,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 .here .main { background: var(--accent); color: var(--accent-text); }
 .line { display: grid; grid-template-columns: 6em 1fr; gap: calc(var(--space) * .4); }
 .line > :last-child { grid-column: 2; }
+.line-part { display: grid; gap: calc(var(--space) * .4); }
 .group h3 { font-size: 1em; }
 .theme-row { display: flex; align-items: center; gap: calc(var(--space) * .5); }
 .theme-row > span { flex: 1 1 7em; min-width: 0; }
