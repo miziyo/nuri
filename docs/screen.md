@@ -202,7 +202,7 @@ julia --project=<Nuri 폴더> <Nuri 폴더>/bin/nuri.jl gui
 - 용접한 곳, 녹슨 곳, 볼트 자리처럼 비비는 곳, 100 °C가 넘는 곳의 피로는 보지 않는다. 건물과 다리는 Eurocode 3처럼 더 엄격한 규정을 따른다.
 - 늘 걸려 있는 하중도 넣는다. 하중을 더할 때 "흔들리지 않는 일정한 하중"을 고르거나, 하중 카드에서 켠다. "부품의 무게도 넣기"는 언제나 일정한 하중이다. 케이스 파일에는 `steady = true`로 적힌다.
 - 일정한 하중이 있으면 항복은 두 응력을 합친 최대 응력으로 판정한다. 피로는 일정하게 당기는 응력이 피로 강도를 줄이는 만큼 엄격하게 판정한다 (FKM 지침의 평균 응력 민감도). 누르기만 하는 응력은 피로에 도움이 된다고 보지 않는다.
-- 이때 3D의 색과 "흔들리는 응력의 최대"는 흔들리는 응력만이다. 합친 값은 "일정한 하중과 흔들림을 합친 최대 응력"에 있다.
+- 이때 3D에는 항복을 판정한 "합친 응력"이 먼저 나온다. "흔들리는 응력"을 누르면 일정한 하중을 뺀 응력만 보인다. 단면과 누른 점에서도 두 응력을 따로 읽는다. 움직임은 언제나 흔들리는 몫만이다.
 - 시험한 피로 강도만 적었으면 일정한 응력의 영향을 모른다. 인장 강도와 재질 묶음도 적어야 판정한다.
 - 조립품은 아직 이 판정을 하지 않는다. 자동 설정에서 `load_stress`를 "끔"으로 바꿔도 판정하지 않는다.
 
@@ -424,7 +424,7 @@ OpenCASCADE를 먼저 설치한다 (`cad.md` "설치"). `NURI_CAD_PYTHON`을 정
 - `web/model.js`: 연 CAD 모델. 칸은 `feature_describe`의 `kind`로 정한다 (`web/panels/feature.js`의 `FIELDS`). 새 작업은 칸을 따로 만들지 않아도 나온다.
 - `web/model_guide.js`: 그릴 평면 고르기, 그려 둔 스케치의 선, 다음에 할 일의 단추, CAD의 단축키. 3D를 누르면 `app.js`가 여기에 먼저 묻는다.
 - `layout.setAbsent(이름, true)`: 연 파일과 상관없는 패널을 감춘다. 저장한 배치는 바뀌지 않는다.
-- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
+- `web/result_view.js`: 3D에 그린 결과. `app.result.show(result_read의 답, 'von_mises', 'combined_von_mises', 'displacement', 'temperature' 가운데 하나)`, `hide`. 그리기는 `view3d.js`의 `setResult`가 한다.
 - `web/result_points.js`: 3D에서 누른 자리를 형상의 점으로 바꾸고, 조작 `result_probe`로 값을 읽는다.
 - `web/diagram.js`: 연 1D 케이스. `app.diagram.data`로 읽고 `app.diagram.edit(바꾸기…)`로 고친다. 약속은 `docs/tasks/170-diagram-screen.md`에 있다. `web/diagram_view.js`가 그림 (SVG), `diagram_shape.js`가 블록의 크기와 단자의 자리, `diagram_symbols.js`가 기호, `diagram_route.js`가 선의 길을 맡는다. 블록의 크기는 `packages/NuriDiagram/src/diagram_layout.jl`과 같아야 한다.
 - `web/new_analysis.js`: 형상에서 해석을 만드는 단추와, 같은 형상으로 만든 해석의 목록. 조건 패널과 CAD 모델 패널이 함께 쓴다.

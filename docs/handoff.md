@@ -125,6 +125,7 @@
 | 191 | 요소보다 작은 둥글기가 있는 볼트의 접촉 오류 두 가지 고침, 머리 밑 요소 나누기의 효과 시험 (2026-12-24) | NuriSolid3D | 머리 끝의 변위가 +2.9 µm에서 CalculiX (−5.5 µm)와 10% 안으로. 계단 모양 판의 가짜 최대 응력 906 → 316 MPa. 요소 나누기는 효과가 있지만 느려서 넣지 않음 |
 | 192 | 관 속 흐름의 유량과 압력을 시간에 따라 바꾸고, 시각마다의 압력 강하, 유량, 3D 그림을 보기 (2026-12-24) | NuriFlow3D, NuriOperations, NuriScreen | 갈라진 관의 압력 차가 OpenFOAM과 가장 큰 압력 차의 2.2~2.6% 차이 (격자 3개) |
 | 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 0.2% 안 |
+| 194 | 일정한 하중과 합친 응력을 3D 색으로 보기, 1D 블록 목록의 준비 시간 줄이기 (2026-12-24) | NuriOperations, NuriScreen, NuriSolid3D, NuriDiagram | `docs/reports/194-combined-stress-colors.md`. 블록 목록 준비 319초 → 82초 |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -390,14 +391,13 @@
 - 저장소에 `.mcp.json`을 넣지 않는다. 저장소를 여는 개발용 에이전트마다 서버가 켜진다. `nuri.jl connect`가 프로젝트 폴더에 쓴다.
 - 화면 조작은 `NuriScreen`이 더한다 (`shape_mesh`, `file_list`, `file_watch`, `ui_read`, `ui_edit`). CAD는 `model_*`를 `register_operation!`으로 더한다.
 
-#### 해석 화면 이어서 하기 (작업 193 다음, 2026-12-24)
+#### 해석 화면 이어서 하기 (작업 194 다음, 2026-12-24)
 
-먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
+먼저 읽을 것: `docs/screen.md` (쓰는 법, 구조), `docs/reports/160-analysis-screen-3d-view.md`, `docs/reports/161-analysis-screen-conditions.md`, `docs/reports/162-analysis-screen-results.md`, `docs/reports/163-analysis-screen-heat.md`, `docs/reports/164-analysis-screen-vibration.md`, `docs/reports/165-analysis-screen-flow.md`, `docs/reports/166-restore-removed-features.md`, `docs/reports/167-model-to-analysis.md`, `docs/reports/168-inner-space.md`, `docs/reports/169-point-values.md`, `docs/reports/178-old-shapes.md`, `docs/reports/179-inner-values.md`, `docs/reports/181-heat-over-time.md`, `docs/reports/183-shaking-screen.md`, `docs/reports/184-changing-heat.md`, `docs/reports/188-shaking-stress-refinement.md`, `docs/reports/189-shaking-fatigue.md`, `docs/reports/192-changing-flow.md`, `docs/reports/193-fatigue-with-steady-load.md`, `docs/reports/194-combined-stress-colors.md`. 설계 문서: <https://claude.ai/artifact/1fy8m1cZxJMh3FWZUZkCLx>. 사용자가 2026-12-23에 만들기를 승인했다. 사용자는 시안의 모양이 마음에 들지 않지만 써 보고 고치겠다고 했고, 화면을 자유롭게 바꿀 수 있어야 한다고 했다.
 
 지금 되는 것: 형상을 열어 구조 해석 케이스를 만들고, 재질, 고정, 하중, 자동 설정을 화면에서 정하고 (작업 161), 풀고, 판정과 응력과 변위를 본다 (작업 162). 구조 해석, 정상 열전도 (작업 163), 고유 진동 (작업 164), 관 속 흐름 (작업 165)을 화면만으로 끝낸다. 구조 해석과 열전도에서 작은 특징을 지우고 풀고, 지운 것을 하나씩 되살린다 (작업 166). CAD 모델에서 바로 해석을 만들고, 치수를 고친 뒤 같은 해석을 다시 푼다 (작업 167). 관의 쇠 형상에서 유체가 채우는 속 공간을 뽑아 흐름을 푼다 (작업 168). 3D 결과를 누르면 그 자리의 값이 숫자로 나온다 (작업 169). 형상이 CAD 모델보다 오래되면 알리고 다시 만든다 (작업 178). 구조와 열전도의 부품을 잘라 안쪽의 응력, 변위, 온도를 본다 (작업 179). 데우거나 식힐 때 시간마다의 온도를 막대와 그래프로 본다 (작업 181). 부품을 흔들 때 진동수마다의 변위와 응력을 본다 (작업 183). 온도와 열을 시간의 표로 바꾼다 (작업 184). 관 속 흐름의 유량, 속도, 압력도 시간의 표로 바꾸고, 시각마다의 압력 강하와 3D 그림을 본다 (작업 192).
 
-1. **흔들기 해석의 합친 응력을 3D 색으로 보이기.** 지금은 흔들리는 응력만 색으로 나온다. 시작할 곳: `surface_field.jl`의 `write_result_view(::HarmonicCaseResult)`와 `combined_stress.jl`의 `sample_combined_stress` (자리마다의 값을 준다).
-2. **흔들리는 조립품의 최대 응력 확인과 피로 판정.** 지금은 오차를 재지 않아 판정하지 않는다. 시작할 곳: `vibration_stress.jl`의 `check_vibration_stress` (부품 하나만 받는다).
+1. **흔들리는 조립품의 최대 응력 확인과 피로 판정.** 지금은 오차를 재지 않아 판정하지 않는다. 시작할 곳: `vibration_stress.jl`의 `check_vibration_stress` (부품 하나만 받는다).
 
 주의:
 
@@ -410,7 +410,7 @@
 - 흔들기 해석은 고른 격자에서 진동 모양을 찾은 뒤, 최대 응력 근처의 요소를 나눈 격자에서는 그 모양을 고쳐 쓴다 (`modal.jl`의 `refined_modes`). 처음부터 다시 찾는 것보다 약 3배 빠르고 답은 같다. 요소 나누기는 정적 해석과 같은 `solve_stress_refined`다.
 - 입력 칸의 처음 글은 `make`가 `defaultValue`에도 넣는다. `refill`이 그것으로 고친 칸인지 알고, 고른 글자도 지킨다. 패널을 다시 그릴 때 `replaceChildren`을 바로 쓰면 고른 칸이 풀린다. `refill`을 쓴다.
 - 그래프의 가로 축은 시간이 기본이다. 다른 값이면 `new TimeCurves({ name, unit })`으로 준다.
-- 흔들리는 응답의 3D 값에는 `frequency_Hz`가 있다. 응력과 변위의 진동수가 다르면 응력을 볼 때의 움직임은 `von_mises_motion`이다.
+- 흔들리는 응답의 3D 값에는 `frequency_Hz`가 있다. 응력과 변위의 진동수가 다르면 응력을 볼 때의 움직임은 `<응력의 이름>_motion`이다 (`von_mises_motion`, `combined_von_mises_motion`).
 - 코드를 고친 뒤 처음 켤 때는 패키지를 다시 컴파일한다. 1D 블록이 바뀌면 `NuriDiagram`이 블록 목록을 새로 만들어 가장 오래 걸린다 (약 80초). 만들 때 계산이 많은 부품은 `block_catalog.jl`의 `HEAVY_COMPONENTS`에 넣는다. 2026-12-24에 2상 열교환기 4개가 빠져 있어 5분 20초가 걸렸다. 부품 하나에 10초가 넘으면 경고가 나온다.
 - 형상 안쪽의 값은 `write_surface(…; volume=…)`로 고른 간격의 표본을 쓴다. 고체는 `inner_samples(형상, 점마다의 값, 값의 수)`가 표본을 만든다. 이름은 `_inside`로 끝내고 `result_probe.jl`의 `INNER_FIELDS`와 `result_view.js`의 `SECTION_FIELDS`에 더한다. 화면은 `web/section.js`가 잘라서 그린다. 벽 바깥 점의 값은 벽에서 맞는 값이 나오게 정한다 (`internal_sampling.jl`의 `outside_values`). 0으로 두면 벽 옆의 색이 틀린다.
 - `flow3d`는 갈래가 셋이다. 화면은 `case_check`의 `variant`가 `internal`일 때만 고친다 (`conditions.js`의 `isInternalFlow`).

@@ -35,7 +35,9 @@
     @test residual[3] ≈ -expected_il_orifice_flow(relief_area, pressure_a, pressure_r) rtol = 1e-10
     check_valve_jacobian(PressureCompensatedThreeWayFlowControlValveIL(), [pressure_a, pressure_b, pressure_r];
         inputs=[position], rtol=1e-5)
-    check_valve_jacobian(PressureCompensatedFlowControlValveH(), [5e6, 4e6]; inputs=[position], rtol=1e-5)
+    # 예전 기본값 (보상기 최대 면적 1.2e-4, 매끈하게 하기 0.01)의 점에서 본다. 새 기본값에서는 이 점이 닫혀 있다.
+    check_valve_jacobian(PressureCompensatedFlowControlValveH(; compensator_maximum_area_m2=1.2e-4,
+        smoothing_factor=0.01), [5e6, 4e6]; inputs=[position], rtol=1e-5)
     check_valve_jacobian(PressureCompensatedThreeWayFlowControlValveH(), [5e6, 4.37e6, 0.0]; inputs=[position],
         rtol=1e-5)
     @test_throws ArgumentError PressureCompensatedFlowControlValveIL(; pressure_range_Pa=0)

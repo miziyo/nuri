@@ -123,13 +123,18 @@ function combined_stress(material::LinearElastic, state::SolidSolution, gradient
 end
 
 """
-    sample_combined_stress(result, sampler, u, point, normal) -> ShakingStress 또는 nothing
+    sample_loaded_vibration(result, sampler, u, point, normal) -> (변위, ShakingStress) 또는 nothing
 
-`sample_vibration`과 같은 자리에서 일정한 하중의 응력까지 잰다. 일정한 하중을 받은 상태가 있는 결과에만 쓴다.
+`sample_vibration`과 같은 자리에서 일정한 하중의 응력까지 잰다. 변위는 흔들리는 몫의 복소 변위다. 일정한 하중을 받은 상태가 있는 결과에만 쓴다.
 """
-function sample_combined_stress(result::HarmonicResult{SolidProblem}, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
+function sample_loaded_vibration(result::HarmonicResult{SolidProblem}, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
     material, state = result.modal.problem.material, result.loaded_state
-    sample = sample_with((gradient, gradient_of) -> combined_stress(material, state, gradient, gradient_of(state.u)), sampler, u, point, normal)
+    return sample_with((gradient, gradient_of) -> combined_stress(material, state, gradient, gradient_of(state.u)), sampler, u, point, normal)
+end
+
+# `sample_loaded_vibration`의 응력만 준다.
+function sample_combined_stress(result::HarmonicResult{SolidProblem}, sampler::SurfaceSampler, u::AbstractVector, point::Point3, normal::Point3)
+    sample = sample_loaded_vibration(result, sampler, u, point, normal)
     return sample === nothing ? nothing : sample[2]
 end
 

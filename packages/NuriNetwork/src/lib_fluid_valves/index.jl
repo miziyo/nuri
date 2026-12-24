@@ -34,11 +34,11 @@ export FixedOrificeH, VariableOrificeH, FixedOrificeEmpiricalH, FixedOrificeWith
        JournalBearingPressureFedH, OrificeVariableAreaRoundHolesH, OrificeVariableAreaSlotH,
        VariableOrificeBetweenRoundHolesH
 export ValveOpeningArea, DomainOrifice, OrificeG, OrificeTL, OrificeMA, Orifice2P, FlowCoefficientValveTL
-export ValvePath, PathArea, SpoolValveIL, SpoolValveH
+export ValvePath, SeriesValvePath, PathArea, SpoolValveIL, SpoolValveH
 export TwoWayDirectionalValveIL, ThreeWayDirectionalValveIL, FourWayTwoPositionValveIL, FourWayThreePositionValveIL,
        MWayNPositionValveIL, SolenoidValveIL
 export TwoWayDirectionalValveH, ThreeWayDirectionalValveH, FourWayDirectionalValveH, FourWayDirectionalValveVariantH,
-       FourWayIdealValveH, SixWayDirectionalValveAH
+       FourWayIdealValveH, IdealFourWayValveH, SixWayDirectionalValveAH
 export DomainSpoolValve, TwoWayDirectionalValveG, ThreeWayDirectionalValveG, FourWayThreePositionValveG,
        TwoWayDirectionalValveTL, ThreeWayDirectionalValveTL, FourWayTwoPositionValveTL, FourWayThreePositionValveTL,
        TwoWayDirectionalValveMA, ThreeWayDirectionalValveMA, FourWayTwoPositionValveMA, FourWayThreePositionValveMA,
