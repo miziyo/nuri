@@ -41,6 +41,23 @@
 - `packages/NuriNetwork/test/lib_electrical/hybrid_excitation_pmsm.jl`: 매개변수, 야코비안 = 차분, dq0 식 (상태 미분을 식에 넣어
   전압이 되는지), 기록 2사례, 케이스 파일 키.
 
+### 4. Average-Value Voltage Source Converter (Three-Phase) 확장 (두 번째 우선순위)
+
+- `packages/NuriNetwork/src/lib_electrical/average_value_vsc.jl` (기존 `AverageValueVoltageSourceConverterThreePhase`):
+  - 크기·각 입력 `input=:magnitude_angle` (입력 V_t [V 선간 실효값], φ [rad]): v_k − v_0 = √(2/3) V_t sin(ωt + φ − (k − 1)2π/3),
+    `rated_frequency_Hz` (기본 60). I_dc = (P_loss − Σ e_k j_k)/V_dc. 크기·각 방식의 전압 식 시간 미분 (`time_derivative!`).
+  - 손실 표 `losses=:table` (`loss_table_W`, `loss_table_currents_A`, `nominal_dc_voltage_V`): 표의 모든 점에 최소제곱 2차식
+    c₀ + c₁I + c₂I²를 맞추고 (`average_vsc_loss_fit`, 정규 방정식), P_loss = c₀ + c₁(V_dc/V_nom)I + c₂I²로 쓴다. c₀ ≤ 0,
+    c₁ < 0이면 오류. 기본 표는 PC 측정 스크립트의 표다 (Simscape 기본 표는 측정 문서에 없다).
+  - 기존 키워드의 기본 동작은 그대로다 (`input=:modulation`, `losses=:fixed`). 기존 311x 시험·bench 통과.
+- `case_registry_311x.jl`: 같은 type에 새 키 5개 (`input`, `rated_frequency_Hz`, `loss_table_W`, `loss_table_currents_A`,
+  `nominal_dc_voltage_V`)를 더했다. 이미 등록된 type은 다시 등록할 수 없어 312z 파일이 아니라 이 파일을 고쳤다.
+- `benchmarks/lib_electrical/three_phase_vsc_312z_fixtures.jl`, `bench_three_phase_vsc_312z.jl`: 기록 5사례 (av_three,
+  av_three_angle, av_three_loss, av_three_profile, av_three_step).
+- `packages/NuriNetwork/test/lib_electrical/average_value_vsc_312z.jl`: 손실 표 맞춤과 오류, 야코비안 = 차분 (표 방식, 크기·각 +
+  계수 방식), 크기·각 전압 식, 기록 2사례, 케이스 파일 키.
+- 펄스 막힘 (허용 입력, 이상 정류기 도통·끊김)은 하지 않았다 (질문·남은 일 참고).
+
 ## 테스트 결과
 
 ### 1. 단상 변환기
@@ -100,6 +117,31 @@ i_0, i_f, T_e, 각, 속도). 값은 열마다 (최대 차이)/(기록 최대 크
 - hm_free: Simscape 시작 풀이가 i_f(0) = 3.507 A, i_d(0) = −7.6e-4 A로 정했다. 시작 전류 키워드
   (`initial_field_current_A`, `initial_d_current_A`)에 기록 t = 0 값을 준다.
 
+### 4. 3상 변환기 확장
+
+`julia --project=. benchmarks/lib_electrical/bench_three_phase_vsc_312z.jl` (BDF rtol 1e-8). 기록은 가변 간격 (허용 오차 1e-7)이다.
+상전압은 세 상 평균을 뺀 값으로 비교한다 (변환기 중성점이 떠 있고 누설 값이 달라 공통 전압이 다르다, 측정 문서 9절과 같은
+비교). 손실은 기록의 V_dc와 상 전류를 Nuri 손실 식에 넣어 기록 손실과 비교한다.
+
+| 사례 | 상 전류·I_dc | 상전압 (평균 제외)·V_dc·손실 | 판정 한계 |
+|---|---|---|---|
+| av_three | 6.4e-6 | 6.0e-9 | 2e-5 / 1e-6 |
+| av_three_angle | 6.4e-6 | 3.0e-9 | 2e-5 / 1e-6 |
+| av_three_loss | 6.4e-6 | 6.3e-9 (손실 4.6e-12) | 2e-5 / 1e-6 |
+| av_three_profile | 6.5e-6 | 1.0e-8 (손실 1.0e-8) | 2e-5 / 1e-6 |
+| av_three_step | 3.8e-6 | 6.3e-9 | 2e-5 / 1e-6 |
+
+상 전류의 6e-6은 변환기 중성점 누설의 차이 (Simscape 1e-6 S, Nuri 기본 1e-5 S)다. 1e-6 S로 돌리면 회로망 Newton이
+수렴하지 않는다 (av_three에서 t = 9.45 ms, 311x에서 적어 둔 문제와 같다). 그래서 상 전류와 I_dc는 2e-5로 판정한다.
+
+### 단위 시험과 정리 규칙
+
+- 단위 시험 (각각 `julia --project=. /tmp/one_312z.jl <시험 파일>`): `average_value_vsc_single_phase.jl` 34개,
+  `simplified_generator.jl` 61개, `hybrid_excitation_pmsm.jl` 49개, `average_value_vsc_312z.jl` 50개, 기존 `average_value_vsc.jl`
+  11개 모두 통과.
+- 정리 규칙 `julia --project=. -e 'using Test; const ROOT = pwd(); include("test/cleanup.jl")'` 통과.
+- 기존 `bench_average_value_vsc.jl` 통과.
+
 ## 명세와 다른 점
 
 - 단상 변환기 변조파 방식의 b 단자: Simscape는 a로 나간 전류가 b로 돌아오지 않는다 (b를 10 kOhm으로 접지하면 b가 300 kV까지
@@ -117,11 +159,25 @@ i_0, i_f, T_e, 각, 속도). 값은 열마다 (최대 차이)/(기록 최대 크
 - Hybrid Excitation PMSM은 영상분을 늘 포함한다 (중성점 포트가 있다). 표 방식, L_s·L_m·M_s 방식, 회전자 감쇠, 철손, 열 포트는
   없다 (측정 문서 8절에서도 재지 않았다).
 
+- 3상 변환기 손실 표의 기본 표는 PC 측정 스크립트의 표다 (Simscape 기본 표를 모른다).
+- 3상 변환기의 펄스 막힘은 없다 (아래 남은 일).
+
+### 남은 일
+
+- 3상 변환기 펄스 막힘 (허용 입력, 기록 av_blocked, av_rectifier). 설계 생각: 허용 입력과 내부 미지수 g를 더하고, 모드
+  (동작, 정류 도통, 정류 끊김)를 둔다. 도통: j_k = g (v_k − v_0), Σ(v_k − v_0)² = (V_dc π/(3√2))², 손실 k_rec I².
+  끊김: i = 0. 어려운 점: (1) 끊김에서 i = 0을 그대로 쓰면 교류 쪽 직렬 인덕터 전류가 0에 묶인 종속 상태가 되어 모드마다
+  상태 제약이 바뀐다 (작은 누설 컨덕턴스로 피할 수 있으나 Simscape와 다르다). (2) 도통에서 g → 0이면 전압 방향이 정해지지
+  않아 야코비안이 특이해진다. (3) 끊긴 순간 U = V_dc π/(3√2)라 도통 문턱 감시 함수가 0에서 시작한다
+  (`crosses_from_rest`가 필요하고, Simscape도 av_rectifier에서 1000번 넘게 도통·끊김을 오갔다). 시간이 모자라 하지 않았다.
+- 3상 변환기 열 포트, 3상 합성 포트. 발전기 기생 컨덕턴스·떠 있는 중성점. HESM 표 방식 (측정 문서 8절에서 재지 않음).
+
 ## 겪은 문제
 
 | 문제 | 원인 | 해결 방법 | 상태 |
 |---|---|---|---|
 | av_single_step의 v_a가 0.04 s 한 점에서 358 V 다름 | Simscape 기록은 계단 시각에 뛴 뒤의 값을 적는다 | 값이 뛰는 시각의 점을 비교에서 뺀다 | 해결 |
+| 3상 변환기 중성점 누설을 Simscape 값 (1e-6 S)으로 두면 수렴하지 않음 | 311x에서 적은 반올림 문제와 같다 | Nuri 기본 1e-5 S로 비교하고 상 전류 한계를 2e-5로 둔다 | 받아들임 |
 | 발전기 축을 각속도 원천에 달면 회로망이 오류로 멈춤 | 축 속도 상태가 입력에 묶인 종속 상태가 된다 (Nuri 회로망이 지원하지 않음) | 시험 회로에서 1e8 N·m·s/rad 감쇠기로 잇는다 | 우회 |
 
 ## 질문
