@@ -408,8 +408,6 @@ end
 
 physical_parameter(builder, block, key) = physical_value(builder.netlist, block, block.parameters[key]).value
 
-const MATH_CHOICES = ["sin", "cos", "exp", "log", "pow10", "log10", "square", "sqrt", "reciprocal", "tanh", "pow"]
-
 function physical_signal!(builder, block)
     kind = title(block)
     name = safe_name(builder, block.path)

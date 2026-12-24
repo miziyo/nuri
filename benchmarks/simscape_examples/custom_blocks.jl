@@ -28,7 +28,11 @@ function place_custom_blocks!(builder, groups, placed, used_blocks)
             continue
         end
         try
-            append!(placed, custom_parts!(builder, groups, block, file))
+            parts = custom_parts!(builder, groups, block, file)
+            if contains(component, ".signal.")
+                foreach(part -> set_signal_guesses!(part.params), parts)
+            end
+            append!(placed, parts)
             push!(paths, path)
         catch error
             if !isa(error, ArgumentError) || custom
@@ -134,6 +138,14 @@ function custom_parts!(builder, groups, block, file)
         shape = NuriDiagram.block_shape(params; kind="component")
         PlacedComponent(path, params, nodes, Pair{Int, String}[], outputs, shape)
     end
+end
+
+# 신호 함수의 풀이를 0에서 시작하면 나누기와 곱의 기울기가 없다. 시작값이 없는 신호는 1에서 시작한다.
+function set_signal_guesses!(params)
+    for port in params["ports"]
+        get!(params["starts"], String(first(split(port, ": "))), 1.0)
+    end
+    return nothing
 end
 
 const ELEMENT_NODE = r"^(.*)\[(\d+)\]$"

@@ -3,6 +3,9 @@
 # 매개변수로 정해지는 부분은 바로 계산하고, 풀이 때 변하는 부분은 식의 글 (SscText)로 남긴다. 그래서 켜지지 않은 갈래와
 # 반복문은 옮길 때 사라진다. 하위 부품이 있는 부품은 하위 부품마다 식 부품 하나가 되고, 연결은 마디를 합친다.
 
+# PS Math Function의 함수 번호.
+const MATH_CHOICES = ["sin", "cos", "exp", "log", "pow10", "log10", "square", "sqrt", "reciprocal", "tanh", "pow"]
+
 "풀이 때 값이 정해지는 식의 글이다. 한 이름이면 괄호 없이 쓴다."
 struct SscText
     text::String
@@ -103,7 +106,10 @@ const SSC_OPERATORS = Dict{String, Any}("+" => +, "-" => -, "*" => *, "/" => /, 
 const SSC_OPERATOR_TEXT = Dict("~=" => "!=", "&" => "&&", "|" => "||")
 
 function combine_values(operator, a, b)
-    if a isa AbstractString || b isa AbstractString
+    if a isa UnknownChoice || b isa UnknownChoice
+        unknown = a isa UnknownChoice ? a : b
+        throw(ArgumentError(".ssc: 열거 값 $(unknown.number)의 이름을 모릅니다 (기본값 $(unknown.default))"))
+    elseif a isa AbstractString || b isa AbstractString
         same = lowercase(string(a)) == lowercase(string(b))
         return operator == "==" ? same : !same
     elseif !isa(a, SscText) && !isa(b, SscText)
@@ -799,19 +805,24 @@ function has_high_priority(expression)
 end
 
 # 넷리스트가 열거 값을 번호로 적었으면 이름으로 바꾼다.
-const ENUM_NAMES = Dict("gas_spec" => ["perfect_gas", "semiperfect_gas", "real_gas"], "T_range_G" => ["from_props", "min_max"],
+const ENUM_NAMES = Dict("math_function" => MATH_CHOICES, "interpolation" => ["linear", "smooth"],
+    "extrapolation" => ["linear", "nearest", "error"], "gas_spec" => ["perfect_gas", "semiperfect_gas", "real_gas"], "T_range_G" => ["from_props", "min_max"],
     "pT_region_G" => ["from_props", "min_max", "validity_matrix"], "pT_region_TL" => ["min_max", "validity_matrix"],
-    "table_dimensions_TL" => ["one_dimensional"],
+    "table_dimensions_TL" => ["two_dimensional", "one_dimensional"],
     "trace_gas_model" => ["none", "track_fraction", "track_properties"])
+
+"번호의 뜻을 모르는 열거 값. 견주어 보려고 하면 멈춘다. 그냥 두면 틀린 갈래의 식을 조용히 고른다."
+struct UnknownChoice
+    default::String
+    number::Float64
+end
 
 named_choice(expression, value) = value
 function named_choice(expression, value::Real)
-    if expression.kind == :field && expression.args[1].kind == :field
+    if expression.kind == :field && expression.args[1].kind == :field && expression.args[1].args[1].args[end] == "enum"
         choices = get(ENUM_NAMES, expression.args[1].args[2], nothing)
-        if value == 0 && expression.args[1].args[2] == "table_dimensions_TL"
-            return "two_dimensional"
-        end
-        return choices === nothing || value ∉ eachindex(choices) ? value : choices[Int(value)]
+        number = endswith(expression.args[1].args[2], "_TL") ? value + 1 : value    # 열액체의 열거는 0부터 센다.
+        return choices === nothing || number ∉ eachindex(choices) ? UnknownChoice(expression.args[2], value) : choices[Int(number)]
     end
     return value
 end
