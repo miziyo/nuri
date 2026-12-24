@@ -77,19 +77,27 @@ function known_before_run(solver::Union{Val{:solid3d_modal}, Val{:solid3d_harmon
     end
     log = NuriCore.DecisionLog()
     geometry = merge(params["geometry"], Dict{String, Any}("step_tolerance" => "auto"))
-    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root)
-    max_dofs = get(get(params, "mesh", Dict{String, Any}()), "max_dofs", 300_000)
+    is_shaking = solver isa Val{:solid3d_harmonic}
+    mesh_table = get(params, "mesh", Dict{String, Any}())
+    refines = is_shaking && NuriSolid3D.wants_stress_refinement!(NuriCore.DecisionLog(), mesh_table)
+    ratio = refines ? (step_tolerance_ratio=NuriSolid3D.REFINED_STEP_TOLERANCE_RATIO,) : NamedTuple()
+    shape = NuriGeometry.shape_from_table(geometry; log=log, base_directory=project.root, ratio...)
+    max_dofs = get(mesh_table, "max_dofs", 300_000)
     NuriCore.decide_setting!(log, Dict{String, Any}(), "element_size"; name="mesh.element_size") do
         size_m, reason = NuriSolid3D.automatic_element_size(shape)
         return only(NuriSolid3D.sizes_within_dofs([shape], [size_m], [true], max_dofs)), reason
     end
-    is_shaking = solver isa Val{:solid3d_harmonic}
     uses_load_stress = is_shaking ? NuriSolid3D.wants_steady_stress!(log, params, Dict{String, Any}()) : NuriSolid3D.wants_load_stress!(log, params, Dict{String, Any}())
     if is_shaking
         NuriCore.decide_setting!(NuriSolid3D.automatic_damping_ratio, log, Dict{String, Any}(), "damping_ratio"; name="analysis.damping_ratio")
     end
     not_used(name, value, reason) = push!(log, NuriCore.SettingDecision(name, value, :auto, reason))
-    not_used("mesh.stress_refinement", false, is_shaking ? "흔들리는 하중의 응답에서는 쓰지 않음" : "고유 진동에서는 쓰지 않음")
+    if is_shaking
+        NuriSolid3D.wants_stress_refinement!(log, Dict{String, Any}(name => value for (name, value) in mesh_table if name != "stress_refinement"))
+        NuriCore.decide_setting!(() -> NuriSolid3D.automatic_singular_distance(shape), log, Dict{String, Any}(), "singular_distance"; name="mesh.singular_distance")
+    else
+        not_used("mesh.stress_refinement", false, "고유 진동에서는 쓰지 않음")
+    end
     not_used("analysis.find_contacts", false, "부품이 하나라서 맞닿은 부품이 없음")
     if !uses_load_stress
         not_used("analysis.geometric_nonlinearity", "off", is_shaking ? "일정한 하중이 없어서 쓰지 않음" : "하중을 넣지 않아서 쓰지 않음")

@@ -54,6 +54,19 @@ end
             @test sort(factorization.permutation) == 1:size(matrix, 1)
             @test solve_factored(factorization, matrix * exact) ≈ exact rtol = 1e-10
         end
+        # CPU 여러 개로 나눠 소거해도 답이 같다.
+        solver = MultifrontalLDLT(leaf_size=20)
+        serial, divided = [NuriSolid3D.elimination_plan(solver, matrix; thread_count=count) for count in (1, 4)]
+        @test isempty(serial.subtrees)
+        @test length(divided.subtrees) > 4
+        @test sort(vcat(divided.subtrees..., divided.top_nodes)) == eachindex(divided.tree)
+        serial_u, divided_u = [solve_factored(factorize_stiffness(solver, matrix, plan), exact) for plan in (serial, divided)]
+        @test divided_u ≈ serial_u rtol = 1e-12
+        @test solve_factored(factorize_stiffness(solver, matrix, divided), [exact 2 .* exact]) ≈ [serial_u 2 .* serial_u] rtol = 1e-12
+        singular = copy(matrix)
+        singular[:, 1] .= 0.0
+        singular[1, :] .= 0.0
+        @test_throws ArgumentError factorize_stiffness(solver, singular, divided)
         shifted = matrix - 1.5 * sparse(1.0I, size(matrix)...)
         @test negative_pivot_count(factorize_stiffness(MultifrontalLDLT(leaf_size=20), shifted)) ==
               negative_pivot_count(factorize_stiffness(SkylineLDLT(), shifted))
@@ -450,4 +463,5 @@ include("harmonic_test.jl")
 include("contact_test.jl")
 include("assembly_test.jl")
 include("bolt_test.jl")
+include("small_fillet_contact_test.jl")
 include("loaded_harmonic_test.jl")

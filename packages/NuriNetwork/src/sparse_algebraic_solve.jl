@@ -64,6 +64,8 @@ mutable struct SparseNetworkWorkspace
     pattern_rebuilds::Int
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}
+    # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
+    settled_time_s::Float64
 end
 
 function SparseNetworkWorkspace(block)
@@ -73,7 +75,7 @@ function SparseNetworkWorkspace(block)
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
-        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N))
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), NaN)
 end
 
 function symbolic_network_factorization(pattern)

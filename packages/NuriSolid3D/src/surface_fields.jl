@@ -19,10 +19,15 @@ end
 # 점의 둘레를 보는 방향: 꼭짓점, 모서리, 면 쪽의 26가지.
 const AROUND = Tuple(Point3((x, y, z)) for z in -1:1 for y in -1:1 for x in -1:1 if (x, y, z) != (0, 0, 0))
 
-# 점을 담는 요소를 형상 안쪽으로 조금씩 들어가며 찾는다. 닿기만 한 요소는 건너뛴다. 없으면 0.
+# 점을 담는 요소를 형상 안쪽으로 조금씩 들어가며 찾는다. 닿기만 한 요소와, 점의 자리에 재료가 없는 요소는 건너뛴다. 없으면 0.
 function surface_position(sampler::SurfaceSampler, point::Point3, normal::Point3)
+    position = surface_position(sampler, point, normal, holds_material)
+    return position > 0 ? position : surface_position(sampler, point, normal, Returns(true))
+end
+
+function surface_position(sampler::SurfaceSampler, point::Point3, normal::Point3, is_usable)
     for depth in (1e-4, 1e-2, 0.1, 0.5)
-        position = position_near(sampler, point, normal, -depth)
+        position = position_near(sampler, point, normal, -depth, is_usable)
         if position > 0
             return position
         end
@@ -31,7 +36,7 @@ function surface_position(sampler::SurfaceSampler, point::Point3, normal::Point3
     mesh = sampler.solution.problem.mesh
     fraction(position) = position == 0 ? 0.0 : mesh.volume_fraction[mesh.active_elements[position]]
     for depth in (1e-4, 1e-2)
-        position = argmax(fraction, (position_near(sampler, point, direction, depth) for direction in AROUND))
+        position = argmax(fraction, (position_near(sampler, point, direction, depth, is_usable) for direction in AROUND))
         if position > 0
             return position
         end
@@ -39,13 +44,26 @@ function surface_position(sampler::SurfaceSampler, point::Point3, normal::Point3
     return 0
 end
 
-# 점에서 `direction`으로 가장 작은 요소의 `depth`배만큼 간 자리의 요소. 재료가 없으면 0.
-function position_near(sampler::SurfaceSampler, point::Point3, direction::Point3, depth::Real)
+# 요소의 면에 놓인 점이면, 그 점의 재료가 이 요소 안에도 있는지 본다. 이웃 요소의 재료가 닿기만 하면 거짓이다.
+function holds_material(mesh, element, point)
+    reference = physical_to_reference(mesh, element, point)
+    if mesh.volume_fraction[element] >= 1 || abs(maximum(abs, reference) - 1) > 1e-6
+        return true
+    end
+    distance(place) = signed_distance(mesh.shape, reference_to_physical(mesh, element, place))
+    return has_own_material(mesh, element, reference, distance, 1e-6 * element_size(mesh, element))
+end
+
+# 점에서 `direction`으로 가장 작은 요소의 `depth`배만큼 간 자리의 요소. 재료가 없거나 `is_usable(격자, 요소, 점)`이 거짓이면 0.
+function position_near(sampler::SurfaceSampler, point::Point3, direction::Point3, depth::Real, is_usable)
     mesh = sampler.solution.problem.mesh
     moved = ntuple(axis -> clamp(point[axis] + depth * smallest_element_size(mesh) * direction[axis], mesh.origin[axis],
                                  mesh.origin[axis] + (mesh.dims[axis] - 1e-9) * mesh.element_size_m), 3)
     position = get(sampler.position_of, element_containing(mesh, moved), 0)
-    return position > 0 && !is_touching(mesh, mesh.active_elements[position]) ? position : 0
+    if position == 0 || is_touching(mesh, mesh.active_elements[position])
+        return 0
+    end
+    return is_usable(mesh, mesh.active_elements[position], point) ? position : 0
 end
 
 """
@@ -56,9 +74,14 @@ end
 function sample_surface(sampler::SurfaceSampler, point::Point3, normal::Point3)
     solution = sampler.solution
     material = solution.problem.material
-    return sample_with(sampler, solution.u, point, normal) do gradient, _
+    sample = sample_with(sampler, solution.u, point, normal) do gradient, _
         von_mises_stress(cauchy_stress(material, gradient, solution.nonlinear))
     end
+    if sample === nothing
+        return nothing
+    end
+    displacement, stress_pa = sample
+    return displacement .+ tightening_motion(solution.tightenings, point), stress_pa
 end
 
 # 절점 변위 `u` (진동이면 복소수)의 변위와 응력. 응력은 `stress_of(변위 기울기, 기울기를 읽는 함수)`로 잰다. 그 함수는 다른 절점 변위의 기울기를 같은 자리에서 읽는다.

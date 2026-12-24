@@ -114,6 +114,9 @@ async function main() {
     await step('CAD 모델로 돌아가 길이를 고친다', async () => {
       await files.getByRole('button', { name: 'CAD 모델 고치기' }).click();
       const length = model.getByLabel('치수 length', { exact: true });
+      await length.click();
+      await page.evaluate(() => window.nuri.tell('model')); // 고른 칸은 화면이 다시 그려져도 그대로 있다.
+      assert.equal(await length.evaluate((element) => element === document.activeElement), true);
       await length.fill('120 mm');
       await length.press('Enter');
       await page.waitForFunction(() => Math.abs(window.nuri.shape.shapes[0]?.size_m[0] - 0.12) < 1e-9, null, { timeout: 60000 });

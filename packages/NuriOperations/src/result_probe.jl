@@ -2,6 +2,8 @@
 
 # 표면에서 형상의 대각선의 이 비율보다 먼 자리에는 표면의 값을 주지 않는다.
 const PROBE_REACH = 0.01
+# 거리의 차이가 이보다 작으면 같은 자리로 본다.
+const SAME_DISTANCE_M = 1e-12
 const LARGEST_PROBE_COUNT = 200
 const PROBE_TYPES = Dict(text => type for (type, text) in ARRAY_TYPES)
 # 3D 표본에서 읽는 값. 나머지는 표면의 값이다.
@@ -42,10 +44,10 @@ end
 
 # 한 자리의 값: 표면에서 가장 가까운 점의 값과, 형상 안이면 3D 표본의 값.
 function probe_one(field, arrays, corners, reach_m, point)
-    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point)
+    distance_m, vertices, weights = nearest_surface(corners, arrays["triangles"], point, get(arrays, "von_mises", nothing))
     volume = field["volume"]
-    inner = volume === nothing ? nothing : sample_cell(volume, point)
-    is_inside = inner !== nothing && blend(arrays["wall_distance"], inner...) < 0
+    inner = volume === nothing ? nothing : inner_cell(volume, arrays["wall_distance"], point)
+    is_inside = inner !== nothing
     entries = JsonRecord[]
     for described in field["fields"]
         name = described["name"]
@@ -107,15 +109,19 @@ function surface_value(described, arrays, vertices, weights)
 end
 
 # 표면에서 `point`에 가장 가까운 점: (거리, 삼각형의 꼭짓점 번호, 꼭짓점마다의 몫).
-function nearest_surface(corners, triangles, point)
+# 모서리의 점은 여러 면에 있고, 오목한 모서리에서는 응력이 면마다 다르다. 거리가 같으면 `stresses`가 가장 큰 면을 고른다.
+function nearest_surface(corners, triangles, point, stresses)
     best = (Inf, (1, 1, 1), (1.0, 0.0, 0.0))
+    stress_at((_, vertices, weights)) = stresses === nothing ? 0.0 : sum(weights[corner] * stresses[vertices[corner]] for corner in 1:3)
     for start in 0:3:(length(triangles) - 3)
         vertices = ntuple(corner -> Int(triangles[start + corner]) + 1, 3)
         weights = nearest_weights(corners[vertices[1]], corners[vertices[2]], corners[vertices[3]], point)
         near = weights[1] .* corners[vertices[1]] .+ weights[2] .* corners[vertices[2]] .+ weights[3] .* corners[vertices[3]]
         distance = sqrt(sum(abs2, near .- point))
-        if distance < best[1]
-            best = (distance, vertices, weights)
+        found = (distance, vertices, weights)
+        is_same = abs(distance - best[1]) <= SAME_DISTANCE_M
+        if is_same ? stress_at(found) > stress_at(best) : distance < best[1]
+            best = found
         end
     end
     return best
@@ -137,6 +143,24 @@ function nearest_weights(a, b, c, point)
     on_ab, on_bc, on_ca = share(a, b), share(b, c), share(c, a)
     candidates = ((1 - on_ab, on_ab, 0.0), (0.0, 1 - on_bc, on_bc), (on_ca, 0.0, 1 - on_ca))
     return argmin(weights -> sum(abs2, weights[1] .* a .+ weights[2] .* b .+ weights[3] .* c .- point), candidates)
+end
+
+# `point`가 들어 있는 부품의 표본 여덟 개의 번호와 몫. 부품의 바깥이면 `nothing`이다.
+# 겹치게 끼운 부품은 겹친 만큼 같은 자리를 차지한다. 그때는 더 깊이 들어간 부품에서 읽는다.
+function inner_cell(volume, distances, point)
+    best, deepest_m, start = nothing, 0.0, 0
+    for grid in get(volume, "grids", [volume])
+        cell = sample_cell(grid, point)
+        if cell !== nothing
+            numbers = start .+ cell[1]
+            distance_m = blend(distances, numbers, cell[2])
+            if distance_m < deepest_m
+                best, deepest_m = (numbers, cell[2]), distance_m
+            end
+        end
+        start += prod(grid["counts"])
+    end
+    return best
 end
 
 # `point`를 둘러싼 표본 여덟 개의 번호와 몫. 표본의 바깥이면 `nothing`이다.

@@ -62,15 +62,19 @@ port_domains(::HBridge) = ntuple(_ -> Electrical, 6)
 is_linear(::HBridge) = false
 # 모드 비트: 1 = PWM 켜짐, 2 = 역방향, 4 = 제동. 평균 모드에서는 PWM 비트를 쓰지 않는다.
 component_guards(::HBridge) = 3
-guard_directions(::HBridge) = (0, 0, 0)
+guard_directions(::HBridge) = (1, 1, 1)
+crosses_from_rest(::HBridge) = true
 next_mode(::HBridge, mode, guard) = xor(mode, 1 << (guard - 1))
 
 @inline ee_h_bridge_control(view, point, port) = across(point, view, port) - across(point, view, 2)
 
 @inline function guards!(values, component::HBridge, view, point, mode)
-    values[view.guards[1]] = ee_h_bridge_control(view, point, 1) - component.enable_threshold_V
-    values[view.guards[2]] = ee_h_bridge_control(view, point, 3) - component.reverse_threshold_V
-    values[view.guards[3]] = ee_h_bridge_control(view, point, 4) - component.brake_threshold_V
+    values[view.guards[1]] =
+        threshold_guard(ee_h_bridge_control(view, point, 1) - component.enable_threshold_V, (mode & 1) != 0)
+    values[view.guards[2]] =
+        threshold_guard(ee_h_bridge_control(view, point, 3) - component.reverse_threshold_V, (mode & 2) != 0)
+    values[view.guards[3]] =
+        threshold_guard(ee_h_bridge_control(view, point, 4) - component.brake_threshold_V, (mode & 4) != 0)
     return nothing
 end
 

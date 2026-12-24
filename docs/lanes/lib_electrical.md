@@ -4,19 +4,33 @@
 
 ## 인수인계 (다음 AI는 여기부터 읽는다)
 
-마지막 갱신: 2026-12-24, 312k PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
+마지막 갱신: 2026-12-24, 312o PR. 묶음이 끝날 때마다 이 절을 고쳐 그 묶음 PR에 넣는다.
 
 ### 지금 상태
-- Electrical 243/285, Battery 14/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical·Battery이고
-  benchmark 칸이 빈 행 (44개).
-- 마지막 묶음 312k (docs/reports/312k-electrical-field-circuit-measurement-simplified-motor.md): Synchronous Machine Field
+- Electrical 252/285, Battery 16/16 끝. 남은 블록 목록: `docs/simscape-inventory.csv`에서 library가 Simscape Electrical이고
+  benchmark 칸이 빈 행 (33개).
+- 마지막 묶음 312o (docs/reports/312o-electrical-gate-multiplexer-node-arrays.md): Gate Multiplexer 5종 (`GateMultiplexer`,
+  출력 = 변환기 게이트 입력 순서, 같은 NetworkBlock의 입력에 되먹임), Array of Electrical Nodes와 Battery 연결자 2종
+  (`NodeArrayConnector`, 원소 단락). PC 측정 docs/problems/312o-pc-probe.md: 벡터 원소 k = 소자 k, Electrical 기준 포트는
+  Simscape가 접지로 단락 (기본 `reference_ports=:grounded`, 물리 방식 `:floating`). Simscape 6펄스 7e-13.
+  열린 문제: 회로망 출력 → 같은 회로망 입력 고리에서 상태가 있으면 기록 점 대수 출력이 틀림
+  (docs/problems/312o-network-self-loop.md, 1D 풀이기 스레드가 고치는 중). 고침이 병합되면 gate_multiplexer 시험 2번
+  Electrical에서 직류 전류 비교를 다시 넣는다.
+- 다음 작업 312p 후보: 아래 "그다음 후보" 블록 (H-Bridge Unsmoothed, Average-Value VSC 단상 등), Thyristor, LDMOS.
+- 앞 묶음 312n (docs/reports/312n-electrical-overhead-line-frequency-dependent.md): Frequency-Dependent Overhead Line
+  (Three-Phase)을 물리 이론 (내부 임피던스 Bessel 식, 거울 상, Carson 땅 귀로, 전위 계수)으로 만듦. Z(s)를 실수 s에서
+  R₀ + sL∞ + Σ s a_k M_k/(s+a_k) (극 8개, M_k 음의 고유값 자름)로 맞추고 π 사다리 50구간. 기준해 1.4e-7, 이론 모드 1.2e-4
+  (s=1e4에서 0.4 %), Simscape 모드 1.3 %, 도착 시각 1.7 %, 60 Hz 부하 실효값 1 % 안 → STILL_DIFFERENT. PC 측정
+  docs/problems/312n-pc-probe.md.
+- 앞 묶음 312m (docs/reports/312m-electrical-ac-cable-three-phase.md): AC Cable (Three-Phase), Simscape 11사례 1.1e-7 이하.
+  π 한 구간, M_asa = L_s, R_g 모든 성분 (PC 측정 docs/problems/312m-pc-probe.md). g 단자는 물리 모델 (Simscape는 KCL 위반).
+- 앞 묶음 312l (docs/reports/312l-electrical-dc-cable.md): DC Cable을 물리 이론 (껍질 분할 동축 R·L + 층 용량 + π 사다리
+  100구간)으로 만듦. Simscape와 주 전파 모드·도착 시각은 2 % 안, 심선 전류는 다름 (Simscape 어드미턴스 비수동적,
+  comparison_coverage STILL_DIFFERENT). 같은 틀 (dc_cable.jl의 `EECableSeries`, `ee_cable_shell_matrices`)로
+  AC Cable (Three-Phase), Frequency-Dependent Overhead Line을 만들 수 있다 (도체 배치만 다름, 상호 인덕턴스는 다른 식 필요).
+- 앞 묶음 312k (docs/reports/312k-electrical-field-circuit-measurement-simplified-motor.md): Synchronous Machine Field
   Circuit, 기계 측정 블록 3종 (`MachineMeasurement`, 포트 없는 회로망 부품, 입력 = 단자 값), Simplified Induction Motor.
   모두 Simscape 2.3e-8 이하. 식은 PC 측정 docs/problems/312k-pc-probe.md.
-- 다음 작업 312l: DC Cable. 코디네이터 결정 (2026-12-24): 물리 이론으로 만든다 (동축 심선·외피·외장, 도체 표피 효과,
-  절연 로그 식, 땅 귀로 Saad 근사 100 Ω·m, 주파수 의존 진행파). Simscape와 맞는 것 (도착 시각 100 km 0.530 ms,
-  50 km 0.266 ms, 주 모드 0.1%)과 맞지 않는 것 (심선 전류: Simscape 어드미턴스가 이론의 1.36배, 외장 접지 10 Ω에서 외장
-  2.07 kV)을 문서와 comparison_coverage STILL_DIFFERENT에 근거와 함께 적는다. 1e-5 한계는 넓히지 않는다.
-  CSV는 benchmarks/data/simscape_lib_electrical_312k_cable_* (6개, PC 측정 3.4절).
 - 앞 묶음 312j (docs/tasks/312j-electrical-d-flip-flop-simscape-rule.md): D Flip-Flop Simscape 전환 규칙
   (`edge_rule=:simscape` 기본, 예전 문턱 모델은 `:threshold`, 유지 시간 `hold_time_s` 기본 min(5 ns, t_pd)).
   173 S1·S2 Simscape 8.9e-7, PC 탐침 39개 1e-5 안. 모드 = 붙잡은 값 기록 번호 (부품의 memory 벡터): 연속값을 붙잡아야
@@ -227,7 +241,7 @@
 | 항목 | 값 |
 |---|---|
 | 전체 블록 | 301 |
-| 끝난 블록 | 243 (Electrical) + Battery 14 |
+| 끝난 블록 | 245 (Electrical) + Battery 14 |
 | Simscape 비교 대기 | 300 P1~P8, 301 W1~W3, 301b Q1, 302 X1~X4, 303a M1, 304a D1~D4, 303b T1~T5, 303c O1~O3, 303d R1~R4, 303e S1~S4, 304b B1~B4, 304c E1~E4, 304d Q1~Q6, 306a H1~H7, 302b S1·S2·B1·B2, 304e M1·M2, 308a D1~D7, 306b T1~T6, 305a A1~A4, 305b L1~L8, 305c S1~S4, 305d O1~P3, 307a X1~D2, 309a T1~L2, 309b C1~C2, 310a D1~I2, 310b M1~M4, 310c I1~I4, 310d S1~S3, 310e B1~B3, 310f V1~V3, 310g N1~N4, 310h W1~W2, 310i R1~E2, 310j T1~T3, 310k A1~A2, 310l F1~F3, 310m S1~S3, 310n C1~C3, 320a E1~E3, 320b K1~K5, 320c H1~H3, 320d F1~F3, 320e Q1~Q3, 310o F1~F6·D1·S1, 310p N1~P2, 310q J1~P2, 310r M1~P2, 310s G1·M1·L1, 310t V1·D1·I1, 310u S1~T2, 310v W1·Z1, 310w P1·S1, 310x S1·D1·H1·N1, 310y W1·I1, 310z D1·M1, 311a B1·B2, 311b P1·Z1, 311c B1·D1·C1, 311k U1·U2 (매개변수 이름표를 받은 뒤 비교 스크립트를 쓴다) |
 
 ## 제안 작업 순서 (같은 식 블록을 묶는다)
@@ -382,6 +396,8 @@ ee_lib 블록 원본은 PC 설치 폴더에서도 암호화된 `.sscp`다 (2026-
 | 312d Fully Differential Op-Amp | 1 | G1~G6 6사례 6.0e-6 (5사례 BDF 대기) | 같음 (PC 식) |
 | 312i Synchronous Machine (Six-Phase) | 1 | S1~S2 1.2e-7 | 기준해 2.7e-9 |
 | 312k Field Circuit, 측정 블록 3종, Simplified Induction Motor | 5 | F1~F2 1.9e-9, 측정 6.3e-11, M1~M2 2.3e-8 | 기준해 3.4e-9 |
+| 312l DC Cable (물리 이론) | 1 | 주 모드·도착 시각 2 % 안, 심선 전류 다름 | 기준해 1.3e-7 |
+| 312m AC Cable (Three-Phase) | 1 | 11사례 1.1e-7 (g 단자 전류 제외) | 기준해 7.4e-8 |
 | Battery, Battery (Table-Based) (batt_lib/Cells): batt_lib에 파일이 없어 ee_lib 302b·310j 구현을 가리킴 | 2 | 302b, 310j | 대기 |
 | Floating Reference, Open Circuit (ee_lib/Connectors & References): MathWorks 문서상 Foundation 블록과 같은 블록이라 055a 구현을 가리킴 | 2 | 055a | 대기 |
 

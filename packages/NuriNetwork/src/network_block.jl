@@ -206,11 +206,26 @@ function NuriSystem.event_values!(g, block::NetworkBlock, x, u, t,
         work::Union{NetworkWorkspace, SparseNetworkWorkspace})
     solve_network!(work, block, x, u, t)
     visit_groups!(guards!, (g,), block.groups, NetworkPoint(work.z, x, u, t), work.modes)
-    # 경계 위에서 쉬던 물체가 움직이기 시작하는 사건을 놓치지 않게 한다.
+    at_settled_point = t == work.settled_time_s
     for i in eachindex(g)
-        g[i] = NuriSystem.before_crossing(g[i], block.rest_directions[i])
+        direction = block.rest_directions[i]
+        if at_settled_point && direction != 0
+            g[i] = settled_guard_value(g[i], work.guard_values[i], direction)
+        end
+        # 경계 위에서 쉬던 물체가 움직이기 시작하는 사건을 놓치지 않게 한다.
+        g[i] = NuriSystem.before_crossing(g[i], direction)
     end
     return nothing
+end
+
+# 모드를 정리한 순간에 0 가까이 남은 감시 함수는 아직 교차하지 않은 것으로 본다.
+# 대수 고리 안의 값은 다시 풀 때마다 반올림만큼 다르다. 정리할 때 교차하지 않은 값이 다시 풀면 교차한 쪽일 수 있다.
+# 그대로 두면 부호가 바뀌지 않아 사건을 놓친다. 이미 교차한 값으로 정리된 감시 함수는 바꾸지 않는다.
+function settled_guard_value(value, settled_value, direction)
+    if direction * settled_value > 0 || direction * value < -1e-9
+        return value
+    end
+    return -direction * nextfloat(0.0)
 end
 
 function NuriSystem.apply_event!(x, block::NetworkBlock, u, t, index,

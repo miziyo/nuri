@@ -25,7 +25,7 @@ const UNITS = { 'm²': ['mm²', 1e-6], m: ['mm', 1e-3], Pa: ['MPa', 1e6], 'm³/s
 const TEMPERATURE = [['온도', 'temperature'], ['단면의 온도', 'temperature_inside']];
 const STRESS = [['응력', 'von_mises'], ['변위', 'displacement'], ['단면의 응력', 'von_mises_inside'], ['단면의 변위', 'displacement_inside']];
 const FIELDS_OF = { solid3d_static: STRESS, solid3d_harmonic: STRESS,
-  solid3d_contact: [['응력', 'von_mises'], ['변위', 'displacement'], ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
+  solid3d_contact: [...STRESS, ['접촉 압력', 'contact_pressure']], heat3d_steady: TEMPERATURE, heat3d_transient: TEMPERATURE,
   flow3d: [['단면의 속도', 'speed'], ['단면의 압력', 'pressure'], ['벽의 압력', 'wall_pressure']] };
 // 솔버의 결과를 읽을 때 함께 읽을 목록.
 const SERIES_OF = { solid3d_modal: ['x', 'y', 'z'].map((axis) => `effective_mass_fraction_${axis}`), heat3d_transient: ['max_temperature', 'min_temperature'], solid3d_harmonic: ['max_displacement', 'peak_point_von_mises'] };
@@ -35,8 +35,9 @@ const POLL_MS = 1000;
 const plainOf = (name) => name.replace(/_inside$/, '');
 const weak = (text) => make('p', { className: 'weak' }, text);
 
-function nameText(name) {
-  if (name.startsWith('excluded_von_mises')) return '판정에서 뺀 자리의 응력';
+function nameText(name, note = '') {
+  // 설명의 첫 문장이 어느 자리인지 알린다.
+  if (name.startsWith('excluded_von_mises')) return `판정에서 뺀 자리의 응력${note ? ` (${note.split('. ')[0]})` : ''}`;
   if (name in QUANTITY_TEXTS) return QUANTITY_TEXTS[name];
   const [, part, value] = name.match(PART_NAME) ?? [];
   if (part) return `${part}: ${PART_TEXTS[value]}`;
@@ -170,8 +171,17 @@ export function show(body, app) {
       onchange: (event) => { const value = Number(event.target.value); if (value > 0) file.edit({ set: 'criteria.safety_factor', value }); else app.notice('안전 기준은 0보다 커야 합니다.', true); } });
     return make('div', { className: 'group' }, make('p', { className: `verdict ${judgement.verdict}` }, VERDICT_TEXTS[judgement.verdict]),
       judgement.safety_factor === null ? null : make('p', {}, `여유 ${short(judgement.safety_factor, 3)}배 (항복 강도 / 최대 응력)`),
+      judgement.fatigue?.safety_factor ? make('p', {}, `피로의 여유 ${short(judgement.fatigue.safety_factor, 3)}배 (견디는 응력 / 최대 응력)`) : null,
       make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '안전 기준 (이 배수 이상이어야 함)'), required),
+      judgement.fatigue ? drawShakingTime(judgement.fatigue) : null,
       ...judgement.reasons.map(weak));
+  }
+
+  // 흔들기: 흔드는 시간이 짧으면 더 큰 응력도 견딘다. 비우면 끝없이 견뎌야 한다.
+  function drawShakingTime({ shaking_time_s: time }) {
+    const save = (value) => (value === null ? file.edit({ remove: 'criteria.shaking_time' }) : value > 0 ? file.edit({ set: 'criteria.shaking_time', value }) : app.notice('흔드는 시간은 0보다 커야 합니다.', true));
+    return make('div', { className: 'row keep' }, make('span', { className: 'grow' }, '흔드는 시간 (시간, 비우면 끝없이)'),
+      numberInput('흔드는 시간', time ?? undefined, { scale: 3600, min: 0, placeholder: '끝없이', disabled: !result.is_current }, save));
   }
 
   // 열전도: 가장 높은 온도를 허용 온도와 견준다. 허용 온도를 적지 않으면 판정하지 않는다.
@@ -327,7 +337,7 @@ export function show(body, app) {
     showFeatures();
     if (!file.data) return refill(body, weak('해석을 만들거나 열면 여기서 풀고 결과를 봅니다.'));
     refill(body, drawRun(), result && !result.is_current ? make('p', { className: 'warning' }, '아래는 조건을 고치기 전의 결과입니다. 다시 푸십시오.') : null,
-      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name), valueText(entry)]))), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
+      ...(result ? [drawJudgement(), isVibration() ? drawModes() : null, make('div', { className: 'group' }, make('h3', {}, '값'), facts(result.quantities.filter(isListed).map((entry) => [nameText(entry.name, entry.note), valueText(entry)]))), drawView(), drawTime(), drawResponse(), pointGroup = drawPoints(), featureList(app, result, picked, draw), drawTrust()] : []));
   }
 
   app.on('case', read);
