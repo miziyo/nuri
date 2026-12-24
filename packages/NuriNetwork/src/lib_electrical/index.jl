@@ -572,6 +572,11 @@ include("piezo_actuators.jl")
 include("case_registry_313a.jl")
 include("rotating_air_gap.jl")
 include("case_registry_313b.jl")
+include("fem_actuators.jl")
+include("motor_drive_system_level.jl")
+include("case_registry_313d.jl")
+include("environment_parameters.jl")
+include("case_registry_313e.jl")
 
 export SimplifiedInductionMotor, SynchronousMachineFieldCircuit, MachineMeasurement, DCCable, ACCableThreePhase,
     OverheadLineFrequencyDependent, GateMultiplexer, NodeArrayConnector, FuelCell, Electrolyzer,
@@ -585,3 +590,12 @@ export AverageValueVoltageSourceConverter, SimplifiedGenerator, HybridExcitation
 export EEGenericActuator, GenericRotaryActuator, GenericLinearActuator, EEPiezoActuator, PiezoRotaryActuator,
     PiezoLinearActuator
 export RotatingAirGap, MagneticRotor
+include("fem_tables.jl")
+include("fem_pmsm.jl")
+include("fem_synchronous_machine.jl")
+include("fem_induction_machine.jl")
+include("case_registry_313c.jl")
+export FEMTable, FEMParameterizedPMSM, FEMParameterizedSynchronousMachine, FEMParameterizedInductionMachine
+export EEFEMActuator, FEMLinearActuator, FEMRotaryActuator, FEMActuatorSurface
+export MotorDriveSystemLevel
+export EnvironmentParameters, SpiceDCCurrentSourceGMIN

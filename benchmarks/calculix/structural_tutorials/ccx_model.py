@@ -182,9 +182,10 @@ class CcxModel:
             text += "*TEMPERATURE\n" + "".join("%d, %.12e\n" % (node, self.temperature(self.position[node])) for node in self.nodes)
         return text
 
-    def run(self, path, steps):
+    def run(self, path, steps, threads=None):
         self.write(path + ".inp", steps)
-        result = subprocess.run(["ccx", "-i", path], capture_output=True, text=True, cwd=os.path.dirname(path) or ".", timeout=1500)
+        environment = dict(os.environ) if threads is None else dict(os.environ, OMP_NUM_THREADS=str(threads))
+        result = subprocess.run(["ccx", "-i", path], capture_output=True, text=True, cwd=os.path.dirname(path) or ".", timeout=1500, env=environment)
         if "Job finished" not in result.stdout or "*ERROR" in result.stdout:
             raise RuntimeError(result.stdout[-3000:])
 
@@ -210,12 +211,25 @@ class CcxModel:
         self.run(path, f"*STEP, NLGEOM, INC=1000\n*STATIC\n{step}, 1., 1e-6, {step}\n" + self.loads() + "*NODE FILE, FREQUENCY=1000\nU\n*EL FILE, FREQUENCY=1000\nS\n*END STEP\n")
         return read_frd(path + ".frd", len(self.position))
 
-    # gmsh 면에 놓인 요소 면의 목록 (*SURFACE)
-    def element_surface(self, name, surfaces):
+    # 정적 풀이와, 격자에 넣은 단면 (gmsh 면 번호의 목록)에 걸리는 힘. 부피 side의 요소에서 잰다 (법선은 그 부피의 바깥쪽).
+    def solve_section(self, path, surfaces, side):
+        # 양쪽 부피의 요소를 다 넣으면 두 힘이 지워져 0이 된다.
+        self.definitions = self.element_surface("CUT", surfaces, side)
+        self.run(path, "*STEP\n*STATIC\n*SECTION PRINT, SURFACE=CUT, NAME=CUT\nSOF, SOM, SOAREA\n" + self.loads() + "*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
+        # 마지막 줄: 넓이, 법선 힘 (당기면 양수), 전단력, 비틀림 모멘트, 굽힘 모멘트
+        area, normal, shear, torsion, bending = map(float, open(path + ".dat").read().split("bending moment (size)")[1].split()[:5])
+        section = {"area": area, "normal_force": normal, "shear_force": shear, "torsion": torsion, "bending": bending}
+        return read_frd(path + ".frd", len(self.position)), section
+
+    # gmsh 면에 놓인 요소 면의 목록 (*SURFACE). side를 주면 그 부피의 요소만 넣는다.
+    def element_surface(self, name, surfaces, side=None):
         chosen = np.zeros(len(self.position), bool)
         chosen[self.surface_nodes(surfaces)] = True
         text, first = f"*SURFACE, NAME={name}\n", 0
-        for kind, _, table in self.solids:
+        for kind, volume, table in self.solids:
+            if side is not None and volume != side:
+                first += len(table)
+                continue
             for number, corners in enumerate(FACE_CORNERS[kind], 1):
                 for row in np.flatnonzero(chosen[table[:, corners]].all(axis=1)):
                     text += f"{first + row + 1}, S{number}\n"
@@ -241,6 +255,17 @@ class CcxModel:
         text = open(path + ".dat").read().split("P A R T I C")[0]
         rows = [row.split() for row in text.splitlines() if re.match(r"^ +\d+( +[-+\d.E]+){4} *$", row)]
         return [float(row[3]) for row in rows]
+
+    def solve_rotating_frequency(self, path, count, speed_rad_s):
+        """z축 둘레로 도는 물체: 원심력을 받은 상태의 모드에 코리올리 힘을 넣은 진동수 (Hz, 물체와 함께 도는 좌표)."""
+        # CalculiX 2.21은 스레드가 4개면 같은 입력의 진동수가 돌릴 때마다 다르다 (사면체에서 많게는 십여 %). 그래서 스레드 하나로 푼다.
+        # 임계 속도를 넘은 큰 변형의 정적 풀이는 격자의 작은 비대칭이 커져서 발산한다. 변형이 아주 작으므로 작은 변형으로 푼다.
+        steps = f"*STEP\n*STATIC\n*DLOAD\nEALL, CENTRIF, {speed_rad_s**2:.12g}, 0., 0., 0., 0., 0., 1.\n*END STEP\n"
+        steps += f"*STEP, PERTURBATION\n*FREQUENCY, STORAGE=YES\n{3 * count}\n*END STEP\n"
+        self.run(path, steps + f"*STEP, PERTURBATION\n*COMPLEX FREQUENCY, CORIOLIS\n{count}\n*END STEP\n", threads=1)
+        text = open(path + ".dat").read().split("E I G E N V A L U E   O U T P U T")[2].split("P A R T I C")[0]
+        rows = [row.split() for row in text.splitlines() if re.match(r"^ +\d+( +[-+\d.E]+){3} *$", row)]
+        return [float(row[2]) for row in rows]
 
     # 점의 변위와 응력: 점을 담은 요소의 절점 값을 형상 함수로 잇는다.
     def at(self, fields, point):

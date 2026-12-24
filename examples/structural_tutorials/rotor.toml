@@ -1,0 +1,50 @@
+# CalculiX 설명서 5.3 (rotor)
+# 얇은 원판 (반지름 5 mm, 두께 0.25 mm)이 달린 속이 빈 긴 축이 임계 속도 근처로 돌 때의 고유 진동.
+# 예제는 양 끝면의 가운데 원 위 절점만 고정한다. 여기서는 양 끝면 전체를 고정하고, 기준도 그렇게 바꿔 푼 CalculiX의 값이다.
+
+[case]
+name = "CalculiX rotor"
+solver = "solid3d_modal"
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.050125]
+axis = [0.0, 0.0, 1.0]
+radius = 1e-3
+length = 0.10025
+
+[[geometry.shapes]]
+type = "cylinder"
+center = [0.0, 0.0, 0.050125]
+axis = [0.0, 0.0, 1.0]
+radius = 5e-3
+length = 2.5e-4
+
+[[geometry.shapes]]
+operation = "difference"
+type = "cylinder"
+center = [0.0, 0.0, 0.050125]
+axis = [0.0, 0.0, 1.0]
+radius = 5e-4
+length = 0.1023
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+density = 7800.0
+
+[mesh]
+element_size = 7e-4
+
+[body]
+rotation_speed = 17565.0220609
+rotation_axis = [0.0, 0.0, 1.0]
+
+[[fixed]]
+face = "z_min"
+
+[[fixed]]
+face = "z_max"
+
+[analysis]
+mode_count = 9

@@ -84,7 +84,7 @@ function solid_body_key(; with_steady=false, with_rotation=false)
         push!(keys, key("steady", :bool, "참이면 흔들리지 않는 일정한 중력"; default=false))
     end
     if with_rotation
-        append!(keys, [number("rotation_speed", "rad/s", "도는 빠르기. 원심력을 준다 (분당 회전수 × 2π / 60)"; default=0.0),
+        append!(keys, [number("rotation_speed", "rad/s", "도는 빠르기 (분당 회전수 × 2π / 60). 원심력을 준다. 고유 진동에서는 코리올리 힘도 넣고, 고정한 면도 함께 돈다고 본다. 부품 하나만"; default=0.0),
                        vector3("rotation_axis", "", "도는 축의 방향"; default=[0.0, 0.0, 1.0]),
                        vector3("rotation_center", "m", "도는 축 위의 점"; default=[0.0, 0.0, 0.0])])
     end
@@ -104,6 +104,13 @@ solid_temperature_key() = table("temperature", [
 
 solid_point_key() = tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true), key("part", :string, "부품 이름 (부품이 여럿일 때)")],
                            "변위와 응력의 여섯 성분을 재는 점")
+
+solid_section_key() = tables("section", [
+    key("name", :string, "이름"), vector3("position", "m", "자르는 평면 위의 점"; required=true),
+    vector3("normal", "", "자르는 평면의 법선. 이쪽의 재료가 반대쪽을 당기는 힘을 낸다"; required=true),
+    key("pieces", :string, "평면이 부품을 여러 조각으로 자를 때: nearest는 점에 가장 가까운 조각, all은 모두"; default="nearest", choices=collect(NuriSolid3D.SECTION_PIECES)),
+    key("part", :string, "부품 이름 (부품이 여럿일 때)"),
+], "부품을 자른 단면에 걸리는 힘과 모멘트를 재는 평면")
 
 solid_goal_key() = table("goal", [
     choice("type", ["displacement", "stress_pnorm"], "관심 값의 종류"; default="displacement"),
@@ -168,7 +175,7 @@ function register_solid_schemas!()
     output = table("output", [vtk_key()], "결과 파일")
     static_keys = [
         geometry_key(), solid_material_key(; with_plasticity=true), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
-        solid_temperature_key(), solid_point_key(),
+        solid_temperature_key(), solid_point_key(), solid_section_key(),
         table("analysis", [
             nonlinear_keys();
             key("load_factors", :vector, "소성: 하중을 차례로 바꿀 배율. [1.0, 0.0]이면 하중을 준 뒤 없앤다 (남은 변형과 응력을 본다)"; default=[1.0]);
@@ -182,9 +189,9 @@ function register_solid_schemas!()
     ]
     modal_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), solid_mesh_key(),
-        solid_fixed_key(), solid_load_key(), solid_body_key(), solid_temperature_key(),
+        solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true), solid_temperature_key(),
         table("criteria", [
-            number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다"; positive=true),
+            number("avoid_frequency", "Hz", "부품을 흔드는 진동수. 도는 기계는 분당 회전수 / 60이다. 도는 부품은 서 있는 사람이 보는 진동수와 견준다"; positive=true),
             number("frequency_margin", "", "고유 진동수가 그 진동수에서 떨어져야 하는 비율"; default=0.2, positive=true),
         ], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
         table("analysis", [
@@ -211,11 +218,29 @@ function register_solid_schemas!()
         assembly_keys()...,
         table("output", [vtk_key(), key("csv", :string, "진동수마다의 응답을 적을 CSV의 경로")], "결과 파일"),
     ]
+    random_keys = [
+        geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(; density_required=true), refined_mesh_key(), solid_fixed_key(), solid_load_key(), solid_body_key(),
+        table("base", [
+            vector3("direction", "", "바닥을 흔드는 방향"; required=true),
+            key("acceleration_spectrum", :pairs, "바닥 가속도의 세기 (한쪽 파워 스펙트럼 밀도)의 표 [[진동수, 세기], ...]. 진동수는 Hz이고 점점 커진다. 세기가 g²/Hz이면 9.80665²을 곱한다. 점 사이는 두 축이 모두 로그인 직선이고, 표 밖은 0이다";
+                unit="Hz, (m/s²)²/Hz", required=true, positive=true),
+        ], "바닥 흔들기"; required=true),
+        table("analysis", [
+            number("damping_ratio", "", "감쇠비. 자동: 0.02"; auto=true, default="auto", positive=true);
+            number("response_tolerance", "", "요소를 줄였을 때 응답이 바뀌어도 되는 비율"; default=0.02, positive=true);
+            load_stress_key(); nonlinear_keys(); penalty_key(); contact_analysis_keys()
+        ], "해석 방법"),
+        table("criteria", [number("safety_factor", "", "항복 강도와 피로 강도가 흔들릴 때의 응력의 몇 배여야 하는지"; default=1.5, positive=true),
+                           number("shaking_time", "s", "흔드는 시간. 없으면 피로를 판정하지 않고 견디는 시간만 알린다"; positive=true)], "결과를 판정하는 기준. 풀이에는 쓰지 않는다"),
+        tables("point", [key("name", :string, "이름"), vector3("position", "m", "재는 점"; required=true)], "응답을 재는 점"),
+        assembly_keys()...,
+        table("output", [key("csv", :string, "진동수마다의 세기를 적을 CSV의 경로")], "결과 파일"),
+    ]
     contact_dofs_key = key("max_dofs", :integer, "모든 부품의 자유도 합의 한도. 마찰이나 볼트가 있으면 기본값이 $(NuriSolid3D.DEFAULT_FRICTION_DOFS)이다";
                            default=NuriSolid3D.DEFAULT_ASSEMBLY_DOFS, positive=true)
     contact_keys = [
         geometry_key(; required=false, text=SOLID_NEEDS_SHAPE), shared_material_key(), solid_mesh_key(; max_dofs_key=contact_dofs_key), solid_fixed_key(), solid_load_key(), solid_body_key(; with_rotation=true),
-        solid_temperature_key(), solid_point_key(),
+        solid_temperature_key(), solid_point_key(), solid_section_key(),
         table("analysis", [on_off_key("geometric_nonlinearity", "큰 변형 해석. 접촉을 변형한 자리에서 다시 찾는다. 마찰이나 볼트가 있으면 쓸 수 없다. 자동: 작은 변형의 해로 판정한다");
                            contact_analysis_keys(); penalty_key()], "해석 방법"),
         solid_criteria_key(), assembly_keys()..., output,
@@ -226,6 +251,8 @@ function register_solid_schemas!()
                                                         modal_keys, "examples/solid3d/plate_hole_vibration.toml")])
     register_case_schemas!("solid3d_harmonic", [CaseSchema("solid3d_harmonic", "", "일정한 진동수로 흔들 때의 변위와 응력 (부품 하나 또는 여럿)",
                                                            harmonic_keys, "examples/solid3d/plate_hole_shake.toml")])
+    register_case_schemas!("solid3d_random", [CaseSchema("solid3d_random", "", "차량이나 운송처럼 불규칙하게 흔들 때의 변위와 응력의 1σ, 피로 (부품 하나 또는 여럿). 하중은 모두 일정한 하중이다",
+                                                         random_keys, "examples/solid3d/plate_hole_random.toml")])
     register_case_schemas!("solid3d_contact", [CaseSchema("solid3d_contact", "", "맞닿은 부품 여럿의 정적 구조 해석: 접촉, 마찰, 볼트, 억지 끼움",
                                                           contact_keys, "examples/solid3d/bolted_plates.toml")])
 end

@@ -175,6 +175,12 @@ change = 7.0e-04
 nodes = 12817
 frequencies = [9413.72, 17104.8, 73007.4, 86176]
 
+# 물체와 함께 도는 좌표의 진동수다. change는 34.5 Hz인 첫 모드가 0.4 Hz 바뀐 값이다. 나머지는 0.1%보다 적게 바뀐다.
+[rotor]
+change = 1.2e-02
+nodes = 87556
+frequencies = [34.5417, 1857.43, 2373.8, 3731.92, 5575.24, 6188.95, 7173.6, 7950.75, 9844.93]
+
 [nafems_le1]
 change = 8.4e-02
 nodes = 4880
@@ -215,3 +221,48 @@ nodes = 7816
 points.tip = { position = [0.2, 0.005, 0.002], ux = -0.0129014, uz = -0.0512221 }
 points.over = { position = [0.1, 0.005, 0.002], ux = -0.000358756, uz = -0.00415924 }
 points.root = { position = [0.02, 0.005, 0.004], xx = -1.30406e+08 }
+
+[section_print]
+change = 1.8e-02
+nodes = 61567
+points.end = { position = [0.057, 0.0, 0.0], ux = 0.00705262, uy = 0.00758431 }
+points.top = { position = [0.0, 0.055, 0.0], ux = -0.000328987, uy = 0.00124009 }
+sections.cut = { area = 0.000352491, normal_force = -38658.2, shear_force = 46400.1, torsion = 0.107788, bending = 1112.27 }
+
+[nafems_le11]
+change = 1.8e-03
+nodes = 121098
+points.A = { position = [1.0, 0.0, 0.0], zz = -1.05317e+08 }
+
+[notched_angle_bend]
+change = 4.6e-03
+nodes = 23218
+points.tip = { position = [0.01, 0.03, 0.005], ux = 1.53827e-06, uy = -6.55004e-07 }
+points.leg = { position = [0.005, 0.023, 0.005], mises = 2.78241e+07, xx = 2.89977e+07 }
+points.low = { position = [0.006, 0.016, 0.005], mises = 1.82792e+07, xx = 1.75129e+07 }
+points.neck = { position = [0.004, 0.01, 0.005], yy = 716863 }
+
+[thin_plate_pull]
+change = 3.3e-03
+nodes = 17124
+points.middle = { position = [0.005, 0.005, 0.00015], ux = 4.28469e-06, xx = 1.81751e+08, yy = 2.09139e+07 }
+points.near = { position = [0.008, 0.005, 0.00015], ux = 6.65161e-06, xx = 1.57025e+08 }
+points.side = { position = [0.005, 0.01, 0.00015], uy = -1.13718e-06, xx = 2.21244e+08 }
+
+[crane_truss]
+change = 0.0e+00
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.64264e-05, uy = 0.000212214, uz = -0.00818763 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000407437, uy = 6.50213e-06, uz = -0.00791646 }
+
+[crane_frame]
+change = 2.7e-04
+nodes = 0
+points.loaded = { position = [4.0, 0.0, 0.0], ux = -1.66139e-05, uy = 0.000214125, uz = -0.00827101 }
+points.top = { position = [5.0, 1.0, 2.0], ux = 0.000411631, uy = 6.5892e-06, uz = -0.00799764 }
+
+[slender_beams]
+change = 1.2e-03
+nodes = 12496
+points.square_end = { position = [0.0, 0.0, 0.1], ux = 0.0024961, ry = 0.0374552, rz = 0.00115278 }
+points.round_end = { position = [0.0, 0.01, 0.1], ux = 0.00423882, ry = 0.0636071, rz = 0.00165586 }

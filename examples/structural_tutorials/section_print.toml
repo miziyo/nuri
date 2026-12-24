@@ -1,0 +1,41 @@
+# FreeCAD FEM constraint_section_print
+# 반고리의 한 끝을 고정하고 다른 끝을 100 MPa로 민다. 비스듬히 자른 단면에 걸리는 힘과 모멘트를 구한다.
+# 정확한 값: 단면이 받는 힘은 미는 힘 100 MPa × 20 mm × 30 mm = 60 kN이다. 그 가운데 법선 힘은 -38.87 kN (누름), 전단력은 45.71 kN이다.
+# 비교: docs/structural-tutorials.md. 실행: julia --project=. bin/nuri.jl run examples/structural_tutorials/section_print.toml
+[case]
+name = "section_print"
+solver = "solid3d_static"
+
+[geometry]
+step = "examples/structural_tutorials/shapes/section_arch.step"
+
+[material]
+youngs_modulus = 210e9
+poisson_ratio = 0.3
+
+[mesh]
+element_size = 0.005
+
+[[fixed]]
+faces = [6]
+
+[[load]]
+faces = [3]
+pressure = 100e6
+
+[analysis]
+geometric_nonlinearity = "off"
+buckling_check = "off"
+
+[[section]]
+name = "cut"
+position = [0.0384, 0.0362, 0.0]
+normal = [96.261555, -81.848048, 0.0]
+
+[[point]]
+name = "end"
+position = [0.057, 0, 0]
+
+[[point]]
+name = "top"
+position = [0, 0.055, 0]

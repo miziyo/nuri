@@ -10,8 +10,11 @@ import { ResultPoints, sectionPoint, surfacePoint } from './result_points.js';
 // 이름: [제목, 화면의 단위, 단위의 크기, 화면의 0에 해당하는 값]
 const FIELDS = { von_mises: ['응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises: ['일정한 하중과 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement: ['변위', 'mm', 1e-3, 0], contact_pressure: ['접촉 압력', 'MPa', 1e6, 0], temperature: ['온도', '°C', 1, KELVIN], plastic_strain: ['영구 변형률', '%', 0.01, 0], plastic_strain_inside: ['단면의 영구 변형률', '%', 0.01, 0],
   von_mises_inside: ['단면의 응력 (von Mises)', 'MPa', 1e6, 0], combined_von_mises_inside: ['단면의 합친 응력 (von Mises)', 'MPa', 1e6, 0], displacement_inside: ['단면의 변위', 'mm', 1e-3, 0], temperature_inside: ['단면의 온도', '°C', 1, KELVIN],
+  // 불규칙한 진동
+  peak_von_mises: ['일정한 응력 + 흔들리는 응력의 3σ', 'MPa', 1e6, 0], rms_von_mises: ['흔들리는 응력의 1σ', 'MPa', 1e6, 0], rms_displacement: ['변위의 1σ', 'mm', 1e-3, 0],
+  peak_von_mises_inside: ['단면의 일정한 응력 + 흔들리는 응력의 3σ', 'MPa', 1e6, 0], rms_von_mises_inside: ['단면의 흔들리는 응력의 1σ', 'MPa', 1e6, 0], rms_displacement_inside: ['단면의 변위의 1σ', 'mm', 1e-3, 0],
   speed: ['단면의 속도', 'm/s', 1, 0], pressure: ['단면의 압력', 'Pa', 1, 0], wall_pressure: ['벽의 압력', 'Pa', 1, 0] };
-const SECTION_FIELDS = ['speed', 'pressure', 'von_mises_inside', 'combined_von_mises_inside', 'displacement_inside', 'temperature_inside', 'plastic_strain_inside']; // 3D 표본을 잘라서 그리는 값
+const SECTION_FIELDS = ['peak_von_mises_inside', 'rms_von_mises_inside', 'rms_displacement_inside', 'speed', 'pressure', 'von_mises_inside', 'combined_von_mises_inside', 'displacement_inside', 'temperature_inside', 'plastic_strain_inside']; // 3D 표본을 잘라서 그리는 값
 const MODE = ['움직임 (가장 큰 곳이 1)', '', 1, 0]; // mode_1, mode_2, …: 진동 모양. 크기에는 뜻이 없다.
 const plainName = (name) => name.replace(/_inside$/, ''); // 단면과 표면이 함께 쓰는 값의 이름
 const largestOf = (name) => (plainName(name) === 'combined_von_mises' ? 'combined_max_von_mises' : `max_${plainName(name)}`); // 가장 큰 값의 이름
@@ -42,7 +45,10 @@ export class ResultView {
   get frequency() { return this.loaded?.fields.find((entry) => entry.name === this.name)?.frequency_Hz ?? null; }
 
   // 움직여 볼 수 있는 값인지: 진동 모양과 흔들리는 하중의 응답.
-  get isMoving() { return this.isMode || (this.frequency !== null && this.canSwell); }
+  get isMoving() { return this.isMode || ((this.frequency !== null || this.isRandom) && this.canSwell); }
+
+  // 불규칙한 진동의 값인지. 가장 크게 흔들리는 모양으로 움직인다.
+  get isRandom() { return Boolean(this.loaded?.fields.find((entry) => entry.name === this.name)?.is_swinging); }
 
   get canSwell() { return Boolean(this.travel); }
 
@@ -73,7 +79,7 @@ export class ResultView {
       if (field.volume && this.sectionPath !== path) [this.section, this.sectionPath] = [{ axis: field.volume.axis - 1, place: field.volume.place_m }, path];
       this.loaded = { ...field, arrays, outline: field.volume ? outlineOf(arrays, field.volume, field.origin_m) : null };
       this.moment = field.times_s ? field.times_s.length - 1 : 0;
-      const largest = field.fields.find((entry) => entry.name === 'displacement')?.limit ?? 0;
+      const largest = field.fields.find((entry) => entry.name === 'displacement' || entry.name === 'rms_displacement')?.limit ?? 0;
       const seen_m = SEEN_SHARE * 2 * this.app.view.reach;
       this.automaticSwell = isMode(name) ? seen_m : largest > 0 ? Math.max(rounded(seen_m / largest), 1) : 1;
       this.swell = this.automaticSwell;
@@ -198,7 +204,7 @@ export class ResultView {
     const { name } = this;
     const isSeen = ({ point, isInside }) => isInside === this.isSection && (!isInside || this.isOnSection(point));
     return this.points.list.map((entry, at) => ({ entry, at })).filter(({ entry }) => isSeen(entry)).map(({ entry, at }) => ({ point: entry.point, isPin: true,
-      move: entry.isInside ? undefined : `${name}_motion` in this.loaded.arrays ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
+      move: entry.isInside ? undefined : this.isRandom || `${name}_motion` in this.loaded.arrays ? this.moveAt(entry.point) : entry.values[isMode(name) ? name : 'displacement']?.vector, text: `점 ${at + 1}: ${this.pointText(entry, name) ?? '값이 없음'}` }));
   }
 
   spotText({ name, value }, unit, shownValue) {

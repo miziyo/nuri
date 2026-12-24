@@ -70,7 +70,23 @@ function ticksOf(low, high, count) {
   return ticks;
 }
 
+// 로그 축의 눈금. low와 high는 값의 상용로그다. 좁으면 1, 2, 5의 배수마다, 넓으면 10의 거듭제곱마다 둔다.
+function logTicksOf(low, high, count) {
+  const steps = [[1, 2, 5], [1, 3], [1]].find((parts) => (high - low) * parts.length <= count) ?? [1];
+  const skip = steps.length > 1 ? 1 : Math.max(1, Math.ceil((high - low) / count)), ticks = [];
+  for (let power = Math.floor(low); power <= high; power++) {
+    if (power % skip) continue;
+    for (const part of steps) {
+      const value = power + Math.log10(part);
+      if (value >= low && value <= high) ticks.push({ value, text: power < -4 || power > 5 ? `${part === 1 ? '' : `${part}×`}10${raised(power)}` : String(Number((part * 10 ** power).toPrecision(1))) });
+    }
+  }
+  return ticks;
+}
+const LOG_RANGE = 8; // 로그 축에서는 가장 큰 값의 10⁻⁸보다 작은 값까지 보이지 않는다.
+
 export class TimePlot {
+  // axis: { name, unit, isLog }. isLog이면 두 축이 모두 로그이고, 선의 times와 values에는 상용로그를 준다.
   // cursorMoved(시간 또는 null): 십자선이 움직였을 때. zoomed(확대했는지): 보는 범위가 바뀌었을 때
   constructor({ cursorMoved = () => {}, zoomed = () => {}, axis = { name: '시간', unit: 's' } } = {}) {
     Object.assign(this, { cursorMoved, zoomed, axis, series: [], groups: [], full: null, range: null, cursor: null, drag: null });
@@ -186,6 +202,11 @@ export class TimePlot {
       }
     }
     if (low > high) [low, high] = [0, 1];
+    if (this.axis.isLog) {
+      const room = Math.max((high - low) * 0.06, 0.1);
+      [low, high] = [Math.max(low, high - LOG_RANGE) - room, high + room];
+      return { ...group, low, high, ticks: logTicksOf(low, high, Math.max(3, Math.floor(height / (this.look.size * 1.9)))), title: group.unit };
+    }
     const size = Math.max(Math.abs(low), Math.abs(high));
     const isFlat = high - low <= size * 1e-11;
     const room = isFlat ? (size ? size * 0.1 : 1) : (high - low) * 0.06; // 변하지 않는 값은 가운데에 둔다.
@@ -207,6 +228,7 @@ export class TimePlot {
   }
 
   timeTicks() {
+    if (this.axis.isLog) return { unit: this.axis.unit, ticks: logTicksOf(...this.range, Math.max(2, Math.floor((this.area.right - this.area.left) / 45))) };
     const [low, high] = this.range, { scale, unit } = scaleFor(Math.max(Math.abs(low), Math.abs(high)), this.axis.unit);
     const ticks = ticksOf(low / scale, high / scale, Math.max(2, Math.floor((this.area.right - this.area.left) / 90)));
     return { unit, ticks: ticks.map((tick) => ({ ...tick, value: tick.value * scale })) };
@@ -318,7 +340,7 @@ export class TimePlot {
   // 십자선의 시간을 시간 축 위에 쓴다.
   drawMoment(x) {
     const context = this.foot.getContext('2d'), { left, right, foot } = this.area;
-    const text = siText(this.cursor, this.axis.unit), wide = context.measureText(text).width + 10;
+    const text = siText(this.axis.isLog ? 10 ** this.cursor : this.cursor, this.axis.unit), wide = context.measureText(text).width + 10;
     const start = Math.min(Math.max(x - wide / 2, left - 4), right - wide);
     Object.assign(context, { fillStyle: this.look.text, textAlign: 'left', textBaseline: 'top' });
     context.fillRect(start, 0, wide, foot);

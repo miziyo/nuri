@@ -14,6 +14,7 @@ import gmsh
 import numpy as np
 
 from ccx_model import MM, CcxModel
+from frame_model import solve_frame
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHAPES = HERE.parents[2] / "examples" / "structural_tutorials" / "shapes"
@@ -100,6 +101,35 @@ def tapered_membrane():
     occ.extrude([(2, occ.addPlaneSurface([loop]))], 0, 0, 50)
 
 
+def section_arch():
+    """반고리. 바깥 원호는 (-105, 0), (-19, 65), (67, 0)을 지나고 안쪽 반지름은 47 mm, 두께는 z로 ±15 mm."""
+    # 두 끝에서 같은 거리인 x = -19 위에 중심이 있다: 86² + h² = (65 + h)²
+    drop = (86**2 - 65**2) / 130
+    center, inner_center = occ.addPoint(-19, -drop, -15), occ.addPoint(0, 0, -15)
+    outer = [occ.addPoint(x, y, -15) for x, y in ((-105, 0), (-19, 65), (67, 0))]
+    inner = [occ.addPoint(x, y, -15) for x, y in ((47, 0), (0, 47), (-47, 0))]
+    lines = [occ.addCircleArc(outer[k], center, outer[k + 1]) for k in (0, 1)] + [occ.addLine(outer[2], inner[0])]
+    lines += [occ.addCircleArc(inner[k], inner_center, inner[k + 1]) for k in (0, 1)] + [occ.addLine(inner[2], outer[0])]
+    return occ.extrude([(2, occ.addPlaneSurface([occ.addCurveLoop(lines)]))], 0, 0, 30)
+
+
+def le11_solid():
+    """축 (z) 둘레의 90도 조각: 반지름 1.0과 1.4 m의 공, 기울어진 바깥 면, 두께 0.2929 m의 원통."""
+    corner, side = 1000 * math.sqrt(0.5), math.sqrt(0.75)
+    places = ((1000, 0), (1400, 0), (1400 * side, 700), (1000, 1390), (1000, 1790), (corner, 1790), (corner, corner))
+    points = [occ.addPoint(r, 0, z) for r, z in places]
+    center = occ.addPoint(0, 0, 0)
+    lines = [occ.addLine(points[0], points[1]), occ.addCircleArc(points[1], center, points[2])]
+    lines += [occ.addLine(points[k], points[k + 1]) for k in (2, 3, 4, 5)] + [occ.addCircleArc(points[6], center, points[0])]
+    face = occ.addPlaneSurface([occ.addCurveLoop(lines)])
+    return occ.revolve([(2, face)], 0, 0, 0, 0, 0, 1, math.pi / 2)
+
+
+def notched_angle():
+    legs = occ.fuse([(3, occ.addBox(0, 0, 0, 10, 30, 10))], [(3, occ.addBox(0, 0, 0, 30, 10, 10))])[0]
+    return occ.cut(legs, [(3, occ.addCylinder(10, 10, 0, 0, 0, 10, 6))])
+
+
 STEP_SHAPES = {
     "pipe_quarter": lambda: quarter_ring(30, 50, 10),
     "disc_sector": lambda: quarter_ring(200, 400, 50, math.pi / 4),
@@ -113,6 +143,8 @@ STEP_SHAPES = {
     "nafems_le10": lambda: elliptic_plate((2000, 1000), (3250, 2750), 600),
     "nafems_fv32": tapered_membrane,
     "bent_rod": bent_rod,
+    "section_arch": section_arch,
+    "nafems_le11": le11_solid,
 }
 
 
@@ -595,6 +627,20 @@ def loaded_beam_frequency(work, scale):
     return {"frequencies": flexural_beam(scale, 7800.0, 21 * 48.155 / 2).solve_frequency(work, 4, loaded=True)}
 
 
+@case
+def rotor(work, scale):
+    # 원본은 끝면의 가운데 원 위 절점만 고정한다. 여기서는 끝면 전체를 고정한다.
+    shaft = occ.addCylinder(0, 0, 0, 0, 0, 100.25, 1)
+    disk = occ.addCylinder(0, 0, 50, 0, 0, 0.25, 5)
+    body, _ = occ.fuse([(3, shaft)], [(3, disk)])
+    occ.cut(body, [(3, occ.addCylinder(0, 0, -1, 0, 0, 102.25, 0.5))])
+    tetrahedra(0.3 * scale)
+    model = CcxModel(210e9, 0.3, 7800.0)
+    model.fix(model.pick(on(Z, 0)), (1, 2, 3))
+    model.fix(model.pick(on(Z, 100.25)), (1, 2, 3))
+    return {"frequencies": model.solve_rotating_frequency(work, 9, 3.0853e8 ** 0.5)}
+
+
 # ---------------------------------------------------------------- NAFEMS
 
 def quarter_symmetry(model):
@@ -634,6 +680,19 @@ def nafems_le10(work, scale):
 
 
 @case
+def nafems_le11(work, scale):
+    """온도 T = r + z (°C, r과 z는 m)가 만드는 응력. 응력이 없던 온도는 0 °C다."""
+    le11_solid()
+    tetrahedra(45 * scale, 15 * scale, lambda x, y, z: (math.dist((x, y, z), (1000, 0, 0)) - 100) / 900)
+    model = CcxModel(210e9, 0.3, expansion=2.3e-4)
+    quarter_symmetry(model)
+    for value in (0, 1790):
+        model.fix(model.pick(on(Z, value)), (3,))
+    model.temperature = lambda x: math.hypot(x[0], x[1]) + x[2]
+    return points(model, model.solve_static(work), A=((1000, 0, 0), ("zz",)))
+
+
+@case
 def nafems_fv32(work, scale):
     tapered_membrane()
     tetrahedra(140 * scale)
@@ -663,6 +722,54 @@ def half_cylinder_and_box(work, scale):
 
 
 @case
+def section_print(work, scale):
+    """반고리의 한 끝을 고정하고 다른 끝을 100 MPa로 밀 때, 비스듬한 단면에 걸리는 힘. 단면의 면을 격자에 넣는다."""
+    arch = [entity for entity in section_arch() if entity[0] == 3]
+    ends = [occ.addPoint(x, y, z) for x, y, z in ((-6.691961, -16.840161, -20), (75.156087, 79.421394, -20), (75.156087, 79.421394, 20), (-6.691961, -16.840161, 20))]
+    plane = occ.addPlaneSurface([occ.addCurveLoop([occ.addLine(ends[k], ends[(k + 1) % 4]) for k in range(4)])])
+    pieces = occ.fragment(arch, [(2, plane)])[0]
+    occ.synchronize()
+    occ.remove([entity for entity in pieces if entity[0] == 2 and len(gmsh.model.getAdjacencies(2, entity[1])[0]) == 0], recursive=True)
+    tetrahedra(2.5 * scale)
+    model = CcxModel(210e9, 0.3)
+    foot = lambda x: x[:, X] < 0
+    model.fix(model.pick(both(on(Y, 0), foot)), (1, 2, 3))
+    model.add_traction(surfaces_where(lambda box: np.all(np.abs(box[:, Y]) < 1e-3) and box[0, X] > 0), pull(-100e6))
+    # 고정한 쪽의 요소에서 재면 밖을 보는 법선이 미는 쪽을 향한다.
+    held = min(gmsh.model.getEntities(3), key=lambda entity: occ.getCenterOfMass(*entity)[0])[1]
+    cut = [tag for _, tag in gmsh.model.getEntities(2) if len(gmsh.model.getAdjacencies(2, tag)[0]) == 2]
+    fields, section = model.solve_section(work, cut, held)
+    record = points(model, fields, end=((57, 0, 0), ("ux", "uy")), top=((0, 55, 0), ("ux", "uy")))
+    return record | {"sections": {"cut": section}}
+
+
+@case
+def notched_angle_bend(work, scale):
+    notched_angle()
+    tetrahedra(1.6 * scale, 0.6 * scale, lambda x, y, z: abs(math.hypot(x - 10, y - 10) - 6) / 6)
+    model = CcxModel(200e9, 0.3)
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    model.add_force(surfaces_where(lambda box: np.all(np.abs(box[:, X] - 10) < 1e-3) and box[0, Y] > 12), (4000.0, 0, 0))
+    return points(model, model.solve_static(work), tip=((10, 30, 5), ("ux", "uy")), leg=((5, 23, 5), ("mises", "xx")), low=((6, 16, 5), ("mises", "xx")),
+                  neck=((4, 10, 5), ("yy",)))
+
+
+@case
+def thin_plate_pull(work, scale):
+    """10 × 10 × 0.3 mm 판의 한 변에 있는 여섯 자리를 100 N씩 당긴다. 힘은 두께에 고르게 나눈다."""
+    occ.addBox(0, 0, 0, 10, 10, 0.3)
+    for y in (2, 4, 6, 8):
+        occ.fragment(occ.getEntities(3), [(1, occ.addLine(occ.addPoint(10, y, 0), occ.addPoint(10, y, 0.3)))])
+    tetrahedra(0.3 * scale)
+    model = CcxModel(210e9, 0.3)
+    model.fix(model.pick(on(X, 0)), (1, 2, 3))
+    for y in (0, 2, 4, 6, 8, 10):
+        line = [tag for _, tag in gmsh.model.getEntities(1) if np.allclose(gmsh.model.getBoundingBox(1, tag), (10, y, 0, 10, y, 0.3), atol=1e-3)]
+        model.add_line_force(line, (100.0, 0, 0))
+    return points(model, model.solve_static(work), middle=((5, 5, 0.15), ("ux", "xx", "yy")), near=((8, 5, 0.15), ("ux", "xx")), side=((5, 10, 0.15), ("uy", "xx")))
+
+
+@case
 def beam_over_cylinder(work, scale):
     """끝을 눌러 반원기둥 위로 감기는 외팔보 (y = 0에서 대칭인 반쪽). 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다."""
     bar((200, 10, 4), (round(80 / scale), round(4 / scale), 2))
@@ -678,18 +785,65 @@ def beam_over_cylinder(work, scale):
     return points(model, fields, tip=((200, 5, 2), ("ux", "uz")), over=((100, 5, 2), ("ux", "uz")), root=((20, 5, 4), ("xx",)))
 
 
+def crane(work, pinned, divisions):
+    """FreeCAD의 크레인: 점 20개, 지름 25 mm의 막대 54개. 점 7과 8 (1부터 셈)에 30 kN씩 준다."""
+    places = [(2 * k + dx, y, z) for k in range(7) for dx, y, z in ((0, 2, 0), (0, 0, 0), (1, 1, 2)) if k < 6 or z == 0]
+    lines = [(3 * k, 3 * k + 1) for k in range(7)]
+    for k in range(6):
+        corner = 3 * k
+        lines += [(corner, corner + 3), (corner + 1, corner + 4), (corner + 1, corner + 3)]
+        lines += [(corner + 2, other) for other in (corner, corner + 1, corner + 3, corner + 4)]
+    lines += [(3 * k + 2, 3 * k + 5) for k in range(5)]
+    load = (0, 0, -30e3)
+    moved = solve_frame(work, places, lines, 0.025, (200e9, 0.3), (0, 1, 18, 19), {6: load, 7: load}, pinned, divisions)
+    return {"points": {name: {"position": [float(c) for c in places[k]]} | dict(zip(("ux", "uy", "uz"), map(float, moved[k])))
+                       for name, k in (("loaded", 7), ("top", 8))}}
+
+
+@case
+def crane_truss(work, scale):
+    return crane(work, True, 1)
+
+
+@case
+def crane_frame(work, scale):
+    return crane(work, False, round(12 / scale))
+
+
+@case
+def slender_beams(work, scale):
+    """보 요소가 아니라 입체로 푼 외팔보. 끝 면의 가장자리가 움직인 거리에서 회전을 잰다."""
+    record = {}
+    for name, place, build in (("square_end", 0, lambda: [(2, occ.addRectangle(-1, -1, 0, 2, 2))]), ("round_end", 10, lambda: [(2, occ.addDisk(0, 0, 0, 1, 1))])):
+        gmsh.clear()
+        extruded_quads(0.5 * scale, build(), 100, round(100 / scale))
+        occ.synchronize()
+        model = CcxModel(100e9, 0.3)
+        model.fix(model.pick(on(Z, 0)), (1, 2, 3))
+        model.add_force(flat(Z, 100), (1.0, 0, 0))
+        model.add_torque(flat(Z, 100), (0, 0, 1e-3), (0, 0, 0.1))
+        fields = model.solve_static(work)
+        middle, right, left = (model.at(fields, (x * MM, 0, 0.1)) for x in (0, 0.999, -0.999))
+        record[name] = {"position": [0.0, place * MM, 0.1], "ux": middle["ux"], "ry": (left["uz"] - right["uz"]) / (1.998 * MM), "rz": (right["uy"] - left["uy"]) / (1.998 * MM)}
+    return {"points": record}
+
+
 # ---------------------------------------------------------------- 실행과 기록
+
+SECTION_KINDS = {"area": "area", "normal_force": "force", "shear_force": "force", "torsion": "moment", "bending": "moment"}
+
 
 def numbers(record):
     if "points" in record:
-        return {(name, key): value for name, point in record["points"].items() for key, value in point.items() if key != "position"}
+        found = {(name, key): value for name, point in record["points"].items() for key, value in point.items() if key != "position"}
+        return found | {(name, key): value for name, section in record.get("sections", {}).items() for key, value in section.items()}
     return {(kind, k): value for kind, values in record.items() for k, value in enumerate(values)}
 
 
 def change(fine, coarse):
     """두 격자의 값이 다른 비율 가운데 가장 큰 것. 점마다 작은 성분은 그 예제의 같은 종류 (변위, 응력)의 가장 큰 값에 견준다."""
     fine, coarse = numbers(fine), numbers(coarse)
-    kind = lambda key: "u" if str(key[1]).startswith("u") else "s"
+    kind = lambda key: SECTION_KINDS[key[1]] if key[1] in SECTION_KINDS else "u" if str(key[1]).startswith("u") else "r" if str(key[1]).startswith("r") else "s"
     largest = {}
     for key, value in fine.items():
         largest[kind(key)] = max(largest.get(kind(key), 0.0), abs(value))
@@ -704,6 +858,8 @@ def toml_block(name, record, difference, node_count):
     for point, values in record.get("points", {}).items():
         fields = [f"position = {values['position']}"] + [f"{key} = {value:.6g}" for key, value in values.items() if key != "position"]
         text += f"points.{point} = {{ {', '.join(fields)} }}\n"
+    for section, values in record.get("sections", {}).items():
+        text += f"sections.{section} = {{ {', '.join(f'{key} = {value:.6g}' for key, value in values.items())} }}\n"
     return text
 
 

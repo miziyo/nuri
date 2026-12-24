@@ -18,6 +18,10 @@ face = "x_min"
 [[load]]
 face = "x_max"
 force = [0.0, 0.0, -100.0]
+[[section]]
+name = "middle"
+position = [0.05, 0.0, 0.0]
+normal = [1.0, 0.0, 0.0]
 [output]
 vtk = "결과/외팔보.vtu"
 """
@@ -70,6 +74,10 @@ end
             end
             # 외팔보의 처짐 P L³ / (3 E I)과 견준다 (굵은 격자라 5% 안).
             @test value_of(result, "max_displacement") ≈ 100 * 0.1^3 / (3 * 200e9 * 0.01^4 / 12) rtol=0.05
+            # 가운데 단면은 끝의 힘을 버틴다: 전단력 100 N, 굽힘 모멘트 100 N × 0.05 m
+            @test value_of(result, "middle_shear_force") ≈ 100 rtol=1e-3
+            @test value_of(result, "middle_bending_moment") ≈ 5 rtol=1e-3
+            @test abs(value_of(result, "middle_normal_force")) < 0.1
             @test result["files"] == ["fields/외팔보.vtu"]
             @test !ispath(joinpath(folder, "결과"))
             @test !isempty(result["decisions"]) && occursin("Max displacement", result["summary"])

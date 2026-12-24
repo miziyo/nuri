@@ -1,6 +1,6 @@
 # 케이스 검사: 맞는 케이스는 통과하고, 틀린 키는 모두 잡는다.
 
-const CHECKED_SOLVERS = ("solid3d_static", "solid3d_modal", "solid3d_harmonic", "solid3d_contact", "heat3d_steady", "heat3d_transient", "flow3d")
+const CHECKED_SOLVERS = ("solid3d_static", "solid3d_modal", "solid3d_harmonic", "solid3d_random", "solid3d_contact", "heat3d_steady", "heat3d_transient", "flow3d")
 
 function checked_examples()
     found = String[]
@@ -154,9 +154,9 @@ source_files(package, names) = [joinpath(REPOSITORY, "packages", package, "src",
 
 @testset "솔버가 읽는 키가 키 표에 모두 있다" begin
     # assembly_faces, number, solved는 솔버가 스스로 넣는 값이고, "auto"는 키가 아니라 기본값이다. force는 구조의 하중에만 있다.
-    groups = [(CHECKED_SOLVERS[1:4], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "contact_case.jl", "heat_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "auto", "solved"]),
-              (CHECKED_SOLVERS[5:6], source_files("NuriHeat3D", ["case_solver.jl", "heat_assembly_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "number", "force"]),
-              (CHECKED_SOLVERS[7:7], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "octree_resolution.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
+    groups = [(CHECKED_SOLVERS[1:5], source_files("NuriSolid3D", ["case_solver.jl", "modal_case.jl", "harmonic_case.jl", "random_case.jl", "contact_case.jl", "heat_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "auto", "solved"]),
+              (CHECKED_SOLVERS[6:7], source_files("NuriHeat3D", ["case_solver.jl", "heat_assembly_case.jl"]) ∪ source_files("NuriGeometry", ["step/assembly.jl"]), ["assembly_faces", "number", "force"]),
+              (CHECKED_SOLVERS[8:8], source_files("NuriFlow3D", ["case_solver.jl", "octree_case.jl", "octree_resolution.jl", "internal_flow_case.jl", "internal_heat_case.jl", "free_surface_case.jl"]), String[]),
               (CHECKED_SOLVERS, source_files("NuriGeometry", ["shape_table.jl"]), String[])]
     for (solvers, files, ignored) in groups
         reads = keys_read_by(files)

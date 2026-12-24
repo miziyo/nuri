@@ -1,10 +1,11 @@
 # 구조 해석 툴의 기본 예제 (examples/structural_tutorials)를 풀어 CalculiX의 값 (benchmarks/calculix/structural_tutorials/references.toml)과 견주는 틀.
-# 점의 변위와 응력은 그 예제의 같은 종류 가운데 가장 큰 값에, 진동수와 좌굴 하중 계수는 자기 값에 견준 차이를 잰다.
+# 점의 변위와 응력은 그 예제의 같은 종류 가운데 가장 큰 값에, 진동수와 좌굴 하중 계수는 자기 값에 견준 차이를 잰다 (도는 물체는 `compare_result`).
 module StructuralTutorials
 
 using NuriCore
 using NuriHeat3D
 using NuriSolid3D
+using NuriThin3D
 using Printf
 using TOML
 
@@ -51,10 +52,20 @@ const TOLERANCES = [
     # 다른 툴의 예제가 아니라 크게 움직이는 접촉의 확인용이다.
     "beam_over_cylinder" => (5e-3, false),
     "loaded_beam_frequency" => (6e-3, true),
+    "notched_angle_bend" => (4e-3, true),
+    "thin_plate_pull" => (2e-3, true),
+    # 전단력의 차이다. CalculiX가 표면의 응력에서 재므로 1.5% 크다. Nuri는 정확한 값과 0.1% 안이다.
+    "section_print" => (0.018, true),
+    "rotor" => (4e-3, true),
     "nafems_le1" => (0.02, false),
     "nafems_le10" => (0.02, false),
+    "nafems_le11" => (0.01, true),
     "nafems_fv32" => (5e-4, true),
     "nafems_fv52" => (0.01, true),
+    "crane_truss" => (1e-5, true),
+    # CalculiX의 둥근 보 요소는 단면이 1 % 작다. 네모 단면으로 바꾸면 두 툴이 0.07 % 안에서 같다.
+    "crane_frame" => (0.012, true),
+    "slender_beams" => (3e-3, true),
 ]
 
 const STRESS_INDEX = Dict("xx" => (1, 1), "yy" => (2, 2), "zz" => (3, 3), "xy" => (1, 2), "yz" => (2, 3), "zx" => (3, 1))
@@ -68,6 +79,9 @@ function point_component(point::PointValues, key)
     return point.stress_pa[STRESS_INDEX[key]...]
 end
 
+# 막대의 점: 변위 (`ux`)와 회전 (`rx`).
+point_component(point::ThinPointValues, key) = (startswith(key, "r") ? point.rotation_rad : point.displacement_m)[findfirst(key[end], "xyz")]
+
 """
     compare_tutorial(name; overrides=Dict()) -> Vector{(양의 이름, Nuri 값, 기준 값, 상대 차이)}
 
@@ -80,15 +94,22 @@ function compare_tutorial(name::AbstractString; overrides=Dict{String, Any}())
     return compare_result(result, REFERENCES[name])
 end
 
+# 단면의 값. 함께 묶은 것은 그 가운데 가장 큰 값에 견준다.
+const SECTION_ROWS = [("area",) => (:area_m2,), ("normal_force", "shear_force") => (:normal_force_n, :shear_force_n),
+                      ("bending", "torsion") => (:bending_n_m, :torsion_n_m)]
+
 function compare_result(result, reference)
     rows = Tuple{String, Float64, Float64, Float64}[]
+    # 도는 물체의 진동수는 임계 속도에서 0이 되므로, 도는 빠르기보다 작은 값은 도는 빠르기에 견준다.
+    is_rotating = result isa ModalCaseResult && result.modal.rotating !== nothing
+    floor_size = is_rotating ? abs(result.modal.rotating.speed_rad_s) / (2 * pi) : 0.0
     for (key, values) in (("frequencies", tutorial_frequencies(result)), ("load_factors", tutorial_load_factors(result)))
         for (index, expected) in enumerate(get(reference, key, Float64[]))
-            push!(rows, ("$(key)[$(index)]", values[index], expected, abs(values[index] / expected - 1)))
+            push!(rows, ("$(key)[$(index)]", values[index], expected, abs(values[index] - expected) / max(abs(expected), floor_size)))
         end
     end
     points = get(reference, "points", Dict{String, Any}())
-    kind(key) = startswith(key, "u") ? "u" : "stress"
+    kind(key) = startswith(key, "u") ? "u" : startswith(key, "r") ? "r" : "stress"
     entries = [(point_name, key, expected) for (point_name, table) in points for (key, expected) in table if key != "position"]
     for (point_name, key, expected) in sort(entries)
         point = only(filter(candidate -> candidate.name == point_name, result.points))
@@ -98,6 +119,14 @@ function compare_result(result, reference)
         scale = maximum(abs(other[3]) for other in entries if kind(other[2]) == kind(key))
         value = point_component(point, key)
         push!(rows, ("$(point_name).$(key)", value, expected, abs(value - expected) / scale))
+    end
+    for (section_name, table) in get(reference, "sections", Dict{String, Any}())
+        section = only(filter(candidate -> candidate.name == section_name, result.sections))
+        for (keys, property_names) in SECTION_ROWS
+            scale = maximum(abs(table[key]) for key in keys)
+            append!(rows, [("$(section_name).$(key)", getproperty(section, property), table[key], abs(getproperty(section, property) - table[key]) / scale)
+                           for (key, property) in zip(keys, property_names)])
+        end
     end
     return rows
 end
