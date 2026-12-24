@@ -123,11 +123,13 @@ function findfirst_place(places, peaks, coarse_peaks, changes, distance_m)
 end
 
 # 조립품에서 부품 하나의 요소를 나눠 가는 상태. `places`는 아직 빼지 않은 무한대 응력의 자리, `measure`는 요소를 고르는 응력 (`balanced_measure`, 없으면 흔들리는 응력)이다.
+# `is_even_settled`는 고른 격자 두 개의 응력이 허용 안으로 같은지다. 그러면 한 번 나눠서 또 같을 때 멈춘다.
 # `status`는 `StressRefinement`의 값이다. 더 나눌 수 있으면 `:continue`.
 mutable struct PartRefinement{V <: PartVibration}
     even::V
     places::Vector{SingularPlace}
     measure::Union{Nothing, Function}
+    is_even_settled::Bool
     steps::Vector{StressRefinementStep}
     status::Symbol
     limit::String
@@ -144,10 +146,11 @@ const BROAD_STRESS_SHARE = 0.25
 조립품의 부품마다 최대 응력 근처의 요소만 나누며 응답을 다시 구한다. `solve(meshes)`는 부품마다의 격자로 푼 조립품의 응답과 판단 기록을 준다.
 `response`, `step_log`, `parts`는 고른 격자의 응답, 판단 기록, 부품마다의 결과 (`check_part_vibrations`)다. 마지막 풀이의 기록을 돌려준다.
 
-고른 격자 두 개의 차이가 `tolerance` 안인 부품은 나누지 않는다. 응력이 고른 부품을 나누면 요소만 많아지고 답은 거의 그대로다. 그런 부품의 `check.refinement`는 `nothing`이다.
-최대에 가까운 응력이 넓게 퍼진 큰 부품도 같은 까닭으로 나누지 않는다 (`is_broadly_stressed`). 나누면 자유도의 한도를 혼자 써서 다른 부품을 끝까지 나누지 못한다.
+고른 격자 두 개의 차이가 `tolerance` 안인 부품도 한 번은 나눈다. 구멍보다 성긴 두 격자는 틀린 답이 우연히 같을 수 있다. 나눈 답도 `tolerance` 안으로 같으면 멈춘다.
+최대에 가까운 응력이 넓게 퍼진 큰 부품은 나누지 않는다 (`is_broadly_stressed`). 요소만 많아지고 답은 거의 그대로이며, 자유도의 한도를 혼자 써서 다른 부품을 끝까지 나누지 못한다.
+그런 부품의 `check.refinement`는 `nothing`이다.
 나머지 규칙은 부품 하나일 때 (`solve_stress_refined`)와 같다. 부품마다 따로 멈추고, 멈춘 부품의 격자는 그대로 둔다. 한 번 풀 때 아직 멈추지 않은 부품을 함께 나눈다.
-자유도의 합이 `max_dofs`를 넘으면 자유도가 가장 많이 느는 부품부터 나누기를 멈춘다.
+자유도의 합이 `max_dofs`를 넘으면 고른 격자 두 개가 같았던 부품, 자유도가 많이 느는 부품의 차례로 나누기를 멈춘다.
 다른 부품을 나누면 전해지는 힘과 진동 모양이 바뀐다. 그래서 먼저 멈춘 부품의 응력도 마지막 응답에서 다시 견준다.
 """
 function refine_part_vibrations(solve, response::AssemblyShaking, step_log::NuriCore.DecisionLog, parts::Vector{<:PartVibration};
@@ -163,11 +166,10 @@ function refine_part_vibrations(solve, response::AssemblyShaking, step_log::Nuri
         excluded = [spot.description for spot in exclusion.spots]
         places = filter(place -> place.description ∉ excluded, singular_places(assembly.parts, assembly.pairs, number, edges, exclusion.distance_m))
         measure = needs_balance(part) ? balanced_measure(part.response, used_exclusion(exclusion)) : nothing
-        return PartRefinement(part, places, measure, StressRefinementStep[], :continue, "나누기 $(max_refinements)번")
+        return PartRefinement(part, places, measure, max(part.total_change, part.fatigue_change) <= tolerance, StressRefinementStep[], :continue, "나누기 $(max_refinements)번")
     end
     meshes = [part.problem.mesh for part in assembly.parts]
-    finer = Union{Nothing, SolidMesh}[max(state.even.total_change, state.even.fatigue_change) <= tolerance ? nothing :
-                                       next_part_mesh!(state, state.even.response, tolerance, max_refinements) for state in states]
+    finer = Union{Nothing, SolidMesh}[next_part_mesh!(state, state.even.response, tolerance, max_refinements) for state in states]
     for (number, state) in enumerate(states)
         if finer[number] !== nothing && is_broadly_stressed(meshes[number], finer[number], max_dofs / length(states))
             finer[number] = nothing
@@ -214,10 +216,12 @@ function next_part_mesh!(state::PartRefinement, response::PartShaking, tolerance
         peaks = element_stress_peaks(measured, exclusion)
         stress_pa, point = argmax(first, peaks)
         push!(state.steps, StressRefinementStep(free_dof_count(mesh), length(mesh.active_elements), stress_pa, point, separate_stresses(measured, exclusion, stress_pa)))
-        status = stress_refinement_status(stress_changes(state.steps), tolerance)
+        changes = stress_changes(state.steps)
+        status = state.is_even_settled && length(changes) == 1 && abs(changes[1]) <= tolerance ? :converged : stress_refinement_status(changes, tolerance)
         if exclude_part_place!(state, status, max_refinements)
             # 고른 격자에서 다시 시작한다. 뺀 자리를 나눈 요소는 필요 없다.
             empty!(state.steps)
+            state.is_even_settled = false
             response = state.even.response
             continue
         end
@@ -247,13 +251,17 @@ function exclude_part_place!(state::PartRefinement, status::Symbol, max_refineme
     return false
 end
 
-# 자유도의 합이 한도 안에 들 때까지, 자유도가 가장 많이 느는 부품의 나누기를 멈춘다.
+# 자유도의 합이 한도 안에 들 때까지, 자유도가 가장 많이 느는 부품의 나누기를 멈춘다. 고른 격자 두 개가 같았던 부품을 먼저 멈춘다.
 function limit_dofs!(finer, states, meshes, max_dofs)
     added(number) = finer[number] === nothing ? 0 : free_dof_count(finer[number]) - free_dof_count(meshes[number])
     while any(!isnothing, finer) && sum(free_dof_count(something(new, old)) for (new, old) in zip(finer, meshes)) > max_dofs
-        largest = argmax(number -> (finer[number] !== nothing, added(number)), eachindex(finer))
+        largest = argmax(number -> (finer[number] !== nothing, states[number].is_even_settled, added(number)), eachindex(finer))
         finer[largest] = nothing
         states[largest].status, states[largest].limit = :limit, "조립품의 자유도 $(max_dofs)개"
+        # 한 번도 나누지 못했으면 고른 격자 두 개의 차이가 답의 오차다.
+        if states[largest].is_even_settled && length(states[largest].steps) == 1
+            empty!(states[largest].steps)
+        end
     end
     return finer
 end

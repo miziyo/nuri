@@ -72,7 +72,7 @@ end
 
     # V3. 강철 판과 알루미늄 판을 길이로 이은 조립품의 바닥을 같은 방향으로 20~3000 Hz에서 흔든다.
     # 기준: CalculiX 2.24, 구멍 둘레 0.35 mm (`calculix/solid3d_random_joined/`). 허용은 V2와 같다: 변위 1%, 강철 판의 응력 2%, 봉우리 수 2%.
-    # 알루미늄 판의 응력은 적기만 한다. 요소를 나누지 않은 채 두 격자의 답이 우연히 같아서 약 7% 작다 (보고서 239의 겪은 문제).
+    # 알루미늄 판의 응력은 3% (요소 나누기를 멈추는 한도). 최대 자리가 구멍이 아니라 재질이 다른 이음의 모서리일 수 있다 (구멍의 값과 거의 같다).
     joined = run_solid3d_random_case(NuriCore.Case("joined", "solid3d_random", Dict{String, Any}(
         "part" => Any[drilled_plate("steel", 0.0, 0.03, 0.005, 200e9, 0.3, 7800.0), drilled_plate("aluminium", 0.06, 0.08, 0.004, 70e9, 0.33, 2700.0)],
         "mesh" => Dict{String, Any}("element_size" => 0.005, "stress_refinement" => true),
@@ -87,11 +87,12 @@ end
     _, there, _, _ = NuriSolid3D.sample_random_stress(root, NuriSolid3D.random_sampler(root), (0.0298255, 0.00499695, 0.0), NOWHERE)
     errors = (y=moved_m[2] / 1.3771e-6 - 1, z=moved_m[3] / 1.3131e-5 - 1, steel=NuriSolid3D.rms_stress(steel) / 3.1714e6 - 1,
               peaks=NuriSolid3D.peak_rate(there.moments) / 1070.2 - 1, aluminium=NuriSolid3D.rms_stress(aluminium) / 0.99366e6 - 1)
-    @printf("SOLID3D_RANDOM V3 joined plates vs CalculiX displacement=%.2e,%.2e steel stress=%.2e peaks=%.2e aluminium stress=%.2e (기록만)\n", errors...)
+    @printf("SOLID3D_RANDOM V3 joined plates vs CalculiX displacement=%.2e,%.2e steel stress=%.2e peaks=%.2e aluminium stress=%.2e\n", errors...)
     @test abs(errors.y) <= 0.01
     @test abs(errors.z) <= 0.01
     @test abs(errors.steel) <= 0.02
     @test abs(errors.peaks) <= 0.02
+    @test abs(errors.aluminium) <= 0.03
 end
 
 end # module Solid3DRandomBenchmark
