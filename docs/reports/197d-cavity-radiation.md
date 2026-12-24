@@ -11,13 +11,13 @@
 - 보는 비율은 조각을 넓이와 퍼진 정도가 같은 직사각형으로 바꿔 잰다. 가까운 조각은 람베르트의 식, 먼 조각은 가우스 점을 쓴다. 코드: `packages/NuriHeat3D/src/cavity_radiation.jl`.
 - 닫힌 공동에서 같은 공동의 부품은 이어진 것으로 본다. 그래서 온도를 준 곳이 없는 가림막도 풀린다.
 
-같이 고친 오류 (`packages/NuriGrid3D/src/cut_quadrature.jl`): 상자를 파낸 평면이 격자선과 정확히 겹치면 그 면의 적분점이 하나도 만들어지지 않았다. 그 면에 준 온도, 열, 힘이 말없이 빠졌다. 열전도와 구조가 함께 쓰는 코드다. 앞의 예제와 벤치마크에는 이런 면에 조건을 준 것이 없었다.
+같이 고친 오류 (`packages/NuriGrid3D/src/cut_quadrature.jl`): 상자를 파낸 평면이 격자선과 정확히 겹치면 그 면의 적분점이 하나도 만들어지지 않았다. 그 면에 준 온도, 열, 힘이 말없이 빠졌다. 열전도와 구조가 함께 쓰는 코드다. 고친 뒤에도 기존 시험과 벤치마크는 모두 그대로 통과했다.
 
 아직 안 되는 것: 공동과 함께 쓰는 목표 기준 세분화와 작은 특징 지우기, 흐르면서 데워지는 공기, 거울처럼 비추는 면. 화면 (NuriScreen)에는 새 조건이 없다.
 
 ## 테스트 결과
 
-@@TESTS@@
+NuriGrid3D, NuriHeat3D, NuriSolid3D, NuriOperations, NuriCoupling3D의 시험, 정리 규칙 검사, 구조와 열전도의 벤치마크 (`bench_heat3d_tutorials.jl`, `bench_heat3d.jl`, `bench_solid3d.jl`, `bench_solid3d_tutorials.jl`, `bench_solid3d_thermal_stress.jl`, `bench_solid3d_contact.jl`, `bench_grid3d_base.jl`)가 모두 통과했다. 저장소 전체 시험은 돌리지 않았다.
 
 | 문제 | 비교한 것 | 차이 |
 |---|---|---|
@@ -29,7 +29,7 @@
 | CalculiX 5.4 가열로, 정상 상태 | CalculiX의 온도 네 곳 | 최대 0.79 K (0.11 %). 기준은 격자에 따라 0.46 K 바뀜 |
 | CalculiX 5.4 가열로, 200 s 뒤 | CalculiX의 온도 네 곳 | 최대 1.03 K (0.15 %) |
 
-속도 (스레드 1개, 한 번씩 잼, Nuri는 번역 시간을 조금 포함): 정상 가열로는 Nuri 21 s, CalculiX 48 s다. 비정상 가열로는 Nuri 31 s, CalculiX 17 s다. **비정상은 Nuri가 약 1.8배 느리다.** Nuri는 시간 간격을 확인하려고 두 번 푼다.
+속도 (스레드 1개, 한 번씩 잼, Nuri는 번역 시간을 조금 포함): 정상 가열로는 Nuri 22 s, CalculiX 48 s다. 비정상 가열로는 Nuri 26 s, CalculiX 17 s다. **비정상은 Nuri가 약 1.5배 느리다.** Nuri는 시간 간격을 확인하려고 두 번 푼다.
 
 ## 명세와 다른 점
 
