@@ -311,7 +311,7 @@ end
         discharge_coefficient=0.64, critical_reynolds=150, port_area_m2=Inf, pressure_recovery=false)
 
 슬리브 구멍 (지름 d₁)과 스풀 구멍 (지름 d₂)이 겹친 오리피스. 입력 u [m]는 스풀 위치다.
-겹침 h = o (u − u_closed)에서 두 중심 거리 c = r₁ + r₂ − h이고,
+겹침 h = o (u − u_closed)에서 두 중심 거리 c = |r₁ + r₂ − h|이고 (동심 위치를 지나면 다시 닫힌다),
 S = n S_overlap(r₁, r₂, c) + S_leak (`circle_overlap_area`)다. 겹침은 λ = h/(2 min(r₁, r₂) )를
 매끈하게 잘라 쓴다. 유량은 `liquid_orifice_mass_flow`다.
 """
@@ -361,13 +361,17 @@ is_linear(::VariableOverlappingOrificeIL) = false
         smoothing_factor)
 
 두 둥근 구멍이 겹침 h [m]만큼 겹쳤을 때의 전체 면적 [m²]이다. 완전 겹침 거리는 h_full = 2 min(r₁, r₂)다.
+동심 위치 h = r₁ + r₂를 지나면 다시 닫힌다: 겹침은 r₁ + r₂ − |r₁ + r₂ − h|로 접어서 쓴다 (좌우 대칭).
 """
 function overlapping_orifice_area(sleeve_diameter_m, spool_diameter_m, hole_count, opening_m, leakage_area_m2,
         smoothing_factor)
     sleeve_radius_m = sleeve_diameter_m / 2
     spool_radius_m = spool_diameter_m / 2
     full_overlap_m = 2 * min(sleeve_radius_m, spool_radius_m)
-    fraction = smoothed_opening_fraction(opening_m / full_overlap_m, smoothing_factor)
+    # 동심 위치 (h = r₁ + r₂)를 지나면 다시 닫힌다 (좌우 대칭, PC Simscape 비교, 작업 175).
+    concentric_m = sleeve_radius_m + spool_radius_m
+    mirrored_m = concentric_m - abs(concentric_m - opening_m)
+    fraction = smoothed_opening_fraction(mirrored_m / full_overlap_m, smoothing_factor)
     distance_m = sleeve_radius_m + spool_radius_m - fraction * full_overlap_m
     overlap_m2 = circle_overlap_area(sleeve_radius_m, spool_radius_m, distance_m)
     return hole_count * overlap_m2 + leakage_area_m2

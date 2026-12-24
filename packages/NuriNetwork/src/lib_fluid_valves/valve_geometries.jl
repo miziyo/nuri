@@ -20,6 +20,18 @@ struct GateGeometry <: ValveGeometry
 end
 
 """
+    HydraulicGateGeometry(diameter_m)
+
+유압 게이트 (Gate Valve (H)). 면적은 지름 d₀가 같은 두 원 (구멍과 게이트 구멍)의 겹친 면적이고 중심 거리는 |d₀ − h|다.
+h = d₀에서 최대 (π d₀²/4)이고 더 열면 다시 줄어 h = 2d₀에서 0이다 (PC Simscape 비교, 작업 175).
+
+    S_open = d₀²/2 acos(l/d₀) − l/2 √(d₀² − l²),  l = |d₀ − h|,  h_max = 2d₀
+"""
+struct HydraulicGateGeometry <: ValveGeometry
+    diameter_m::Float64
+end
+
+"""
     NeedleGeometry(diameter_m, cone_angle_rad)
 
 원뿔각 θ의 니들이 지름 d₀ 시트에서 h만큼 물러난 밸브.
@@ -74,11 +86,12 @@ end
 
 회전 볼 밸브. h = φ [rad]는 볼 회전각이다 (0 닫힘, π/2 완전 열림).
 
-    l = (R_port + R_bore) cos φ
+    l = (R_port + R_bore)(1 − 2φ/π)
     λ_b = (R_bore² − R_port² + l²)/(2 R_bore l),  λ_p = (R_port² − R_bore² + l²)/(2 R_port l)
     S_open = sin φ R_bore² (acos λ_b − λ_b √(1 − λ_b²)) + R_port² (acos λ_p − λ_p √(1 − λ_p²))
 
-λ는 [−1, 1]로 자른다. l과 φ의 관계는 가정이다 (.ssc로 확인 대기).
+λ는 [−1, 1]로 자른다. l(φ)는 PC Simscape 비교로 찾았다 (작업 175, 예전 가정 cos φ는 0.46 달랐다).
+회전각은 매끈하게 하지 않고 [0, π/2]로 바로 자른다 (`geometric_opening_area`).
 """
 struct RotaryBallGeometry <: ValveGeometry
     port_radius_m::Float64
@@ -130,6 +143,18 @@ function geometry_area(geometry::GateGeometry, opening_m)
     return max(π * diameter_m^2 / 4 - shielded_m2, 0.0)
 end
 
+geometry_travel(geometry::HydraulicGateGeometry) = 2 * geometry.diameter_m
+geometry_maximum_area(geometry::HydraulicGateGeometry) = π * geometry.diameter_m^2 / 4
+
+function geometry_area(geometry::HydraulicGateGeometry, opening_m)
+    diameter_m = geometry.diameter_m
+    distance_m = abs(diameter_m - opening_m)
+    if distance_m >= diameter_m
+        return zero(opening_m)
+    end
+    return diameter_m^2 / 2 * acos(distance_m / diameter_m) - distance_m / 2 * sqrt(diameter_m^2 - distance_m^2)
+end
+
 function geometry_area(geometry::NeedleGeometry, opening_m)
     cone_angle = geometry.cone_angle_rad
     return π * opening_m * sin(cone_angle / 2) * (geometry.diameter_m - opening_m / 2 * sin(cone_angle))
@@ -159,7 +184,7 @@ end
 function geometry_area(geometry::RotaryBallGeometry, angle_rad)
     r_port = geometry.port_radius_m
     r_bore = geometry.bore_radius_m
-    distance_m = (r_port + r_bore) * cos(angle_rad)
+    distance_m = (r_port + r_bore) * (1 - 2 * angle_rad / π)
     if distance_m <= abs(r_port - r_bore)
         # 작은 원이 큰 원 안에 들어간다. 식의 극한값 (λ_b = −1, λ_p = 1)을 쓴다.
         return sin(angle_rad) * π * r_bore^2
@@ -184,6 +209,10 @@ geometry_maximum_area(geometry::ValveGeometry) = geometry_area(geometry, geometr
 열림 h를 [0, h_max]로 (매끈하게) 자른 h_s로 면적을 반환한다: S = S_open(h_s) + S_leak.
 h_s = h_max λ_s(h/h_max), λ_s는 `smoothed_opening_fraction`이다.
 """
+function geometric_opening_area(geometry::RotaryBallGeometry, opening, leakage_area_m2, smoothing_factor)
+    return geometry_area(geometry, clamp(opening, zero(opening), geometry_travel(geometry))) + leakage_area_m2
+end
+
 function geometric_opening_area(geometry::ValveGeometry, opening, leakage_area_m2, smoothing_factor)
     travel = geometry_travel(geometry)
     smoothed = travel * smoothed_opening_fraction(opening / travel, smoothing_factor)

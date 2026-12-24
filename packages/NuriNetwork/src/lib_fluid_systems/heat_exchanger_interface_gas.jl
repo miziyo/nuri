@@ -388,7 +388,7 @@ end
 
 @inline function evaluate!(residual, jacobian, component::GasHeatExchangerInterface, view, point, mode)
     gas = component.gas
-    area = component.flow.area_m2
+    area = heat_exchanger_port_area(component.flow)
     columns = gas_local_columns(view, Val(5), Val(7))
     variables = seed_duals(gas_local_values(point, view, Val(5), Val(7)))
     pressure_I = state(point, view, 1)

@@ -11,7 +11,7 @@
     F = −ṁ²/(ρ(p_A) S) cos α ε
     α = 0.3663 + 0.8373 (1 − exp(−h/(1.848 c)))
 
-S는 Spool Orifice (IL)와 같은 면적 (`spool_orifice_area`), h = ε (u − u_closed)를 [0, h_max]로 자른 열림,
+S는 Spool Orifice (IL)와 같은 면적 (`spool_orifice_area`), h는 ε (u − u_closed)를 [0, h_max]로 매끈하게 자른 열림,
 c는 반지름 틈새, ε = ±1은 열림 방향이다. 양의 힘은 오리피스를 닫는 쪽이다.
 """
 struct SpoolOrificeFlowForceIL <: Component
@@ -52,12 +52,13 @@ end
 """
     spool_force_opening(orifice, position_m)
 
-분류 각에 쓰는 열림 h [m]이다. h = ε (u − u_closed)를 [0, h_max]로 자른다 (둥근 구멍은 h_max = d).
+분류 각에 쓰는 열림 h [m]이다. h = ε (u − u_closed)를 면적과 같은 식으로 [0, h_max]에 매끈하게 자른다
+(둥근 구멍은 h_max = d, PC Simscape 비교, 작업 176).
 """
 function spool_force_opening(orifice::SpoolOrificeIL, position_m)
     opening_m = orifice.orientation * (position_m - orifice.closed_position_m)
     largest_m = orifice.round_holes ? orifice.hole_diameter_m : orifice.maximum_opening_m
-    return min(max(opening_m, 0.0), largest_m)
+    return largest_m * smoothed_opening_fraction(opening_m / largest_m, orifice.smoothing_factor)
 end
 
 @inline function component_outputs!(y, component::SpoolOrificeFlowForceIL, view, point, mode)
@@ -241,11 +242,12 @@ end
         stiffness_N_m=15e3, stroke_m=5e-3, opening_orientation=:positive, smoothing_factor=0.01,
         actuator_dynamics=false, time_constant_s=0.1)
 
-카트리지 밸브 작동기, 포트 (A, B, X) 또는 (A, B, X, Y). A_X = A_A/비, A_B = A_X − A_A (+ A_Y).
+카트리지 밸브 작동기, 포트 (A, B, X) 또는 (A, B, X, Y). A_X = A_A/비, A_B = A_X − A_A (4포트에서도 같다,
+PC Simscape 비교, 작업 175).
 
     F = p_A A_A + p_B A_B − p_X A_X (− p_Y A_Y),  x_steady = ε s λ_s((F − F_pre)/(K s))
 
-면적 합이 0이라 대기압은 힘에서 지워진다.
+3포트는 면적 합이 0이라 대기압이 힘에서 지워진다. 4포트 (IL, 절대 압력)는 −A_Y p_atm을 기준 힘으로 뺀다.
 """
 function cartridge_valve_actuator(domain; port_count=3, area_a_m2=1e-4, area_ratio=0.5, area_y_m2=1.5e-4, preload_N=25,
         stiffness_N_m=15e3, stroke_m=5e-3, opening_orientation=:positive, smoothing_factor=0.01,
@@ -264,13 +266,15 @@ function cartridge_valve_actuator(domain; port_count=3, area_a_m2=1e-4, area_rat
     ports = [1, 2, 3]
     areas = [area_a_m2, area_b_m2, -area_x_m2]
     if port_count == 4
-        area_b_m2 += area_y_m2
+        # 포트 B의 힘 면적은 4포트에서도 A_X − A_A다 (PC Simscape 비교, 작업 175).
         areas = [area_a_m2, area_b_m2, -area_x_m2, -area_y_m2]
         ports = [1, 2, 3, 4]
     end
     orientation, smoothing_factor, actuator_dynamics, time_constant_s =
         actuator_settings(opening_orientation, smoothing_factor, actuator_dynamics, time_constant_s)
-    return PressureForceActuator(port_count, ports, areas, 0.0, valve_parameter(preload_N, :preload_N),
+    atmospheric_pressure_Pa = domain === Hydraulic ? 0.0 : 101325.0
+    reference_N = sum(areas) * atmospheric_pressure_Pa
+    return PressureForceActuator(port_count, ports, areas, reference_N, valve_parameter(preload_N, :preload_N),
         positive_valve_parameter(stiffness_N_m, :stiffness_N_m), positive_valve_parameter(stroke_m, :stroke_m), false,
         0.0, 1.0, 1.0, orientation, smoothing_factor, actuator_dynamics, time_constant_s, domain)
 end
@@ -293,28 +297,32 @@ CartridgeValveActuatorIL(; keywords...) = cartridge_valve_actuator(IsothermalLiq
     HydraulicSingleActingValveActuator(; keywords...)
 
 유압 단동 밸브 작동기 (H), 포트 (X). `pilot_valve_actuator`의 단동 식을 가정한다 (계기압, .ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
 HydraulicSingleActingValveActuator(; keywords...) =
-    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:single_acting, keywords...)
+    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:single_acting, smoothing_factor=0, keywords...)
 
 """
     HydraulicDoubleActingValveActuator(; keywords...)
 
 유압 복동 밸브 작동기 (H), 포트 (X, Y). `pilot_valve_actuator`의 복동 식을 가정한다 (.ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
 HydraulicDoubleActingValveActuator(; keywords...) =
-    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:double_acting, keywords...)
+    pilot_valve_actuator(Hydraulic, 0.0; actuator_type=:double_acting, smoothing_factor=0, keywords...)
 
 """
     HydraulicCartridgeValveActuator(; keywords...)
 
 유압 카트리지 밸브 작동기 (H), 포트 (A, B, X). `cartridge_valve_actuator`의 식을 가정한다 (.ssc 확인 대기).
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
-HydraulicCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=3, keywords...)
+HydraulicCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=3, smoothing_factor=0, keywords...)
 
 """
     HydraulicFourPortCartridgeValveActuator(; keywords...)
 
 유압 4포트 카트리지 밸브 작동기 (H), 포트 (A, B, X, Y). `cartridge_valve_actuator`의 식을 가정한다.
+열림 매끈하게 하기 기본값은 0이다 (Simscape 유압 블록은 0과 1에서 바로 자른다, 작업 175).
 """
-HydraulicFourPortCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=4, keywords...)
+HydraulicFourPortCartridgeValveActuator(; keywords...) = cartridge_valve_actuator(Hydraulic; port_count=4, smoothing_factor=0, keywords...)
