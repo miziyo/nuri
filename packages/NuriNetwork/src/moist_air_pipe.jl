@@ -170,19 +170,23 @@ Newton 갱신 z ← z − s Δz의 걸음 비율 s다 (`PipeG`와 같은 규칙)
 a_I = √(γ R_I T_I)는 관 안 상태의 음속이다. 걸음 방향과 해는 바뀌지 않는다.
 """
 @inline function newton_step_scale(component::PipeMA, view, p, step)
-    air = component.air
+    port_columns = ntuple(k -> (pipe_ma_column(view, k, 1), pipe_ma_column(view, k, 4), pipe_ma_column(view, k, 5)),
+        Val(2))
+    return pipe_ma_step_scale(component, component.air, view, p, step, clamp(state(p, view, 3), 0.0, 1.0), port_columns)
+end
+
+# 걸음 비율의 계산. x는 관 안의 조성, port_columns는 포트마다 (ṁ, p_X, p_X,ch)의 열이다.
+@inline function pipe_ma_step_scale(component, air, view, p, step, x, port_columns)
     scale = 1.0
     # 명시 풀이기의 시험 상태는 물성 범위 밖일 수 있다. 걸음 한도의 음속만 범위 안 값으로 계산한다 (해는 바뀌지 않는다).
     pressure_Pa = max(state(p, view, 1), air.minimum_pressure_Pa)
     temperature_K = clamp(state(p, view, 2), air.minimum_temperature_K, air.maximum_temperature_K)
-    humidity = clamp(state(p, view, 3), 0.0, 1.0)
-    gas_constant = moist_air_gas_constant(air, humidity)
-    specific_heat = moist_air_specific_heat(air, temperature_K, humidity)
+    gas_constant = moist_air_gas_constant(air, x)
+    specific_heat = moist_air_specific_heat(air, temperature_K, x)
     heat_ratio = specific_heat / (specific_heat - gas_constant)
     choked_flow = pressure_Pa / (gas_constant * temperature_K) * sqrt(heat_ratio * gas_constant * temperature_K) *
         component.area_m2
-    for k in 1:2
-        column = pipe_ma_column(view, k, 1)
+    for (column, pressure_column, choked_column) in port_columns
         mass_flow = p.z[column]
         flow_step = step[column]
         flow_limit = max(2 * choked_flow, 2 * abs(mass_flow))
@@ -191,10 +195,9 @@ a_I = √(γ R_I T_I)는 관 안 상태의 음속이다. 걸음 방향과 해는
             target = next_flow > 0 ? flow_limit : -flow_limit
             scale = min(scale, (mass_flow - target) / flow_step)
         end
-        for offset in (4, 5)
-            column = pipe_ma_column(view, k, offset)
-            port_pressure = p.z[column]
-            pressure_step = step[column]
+        for row in (pressure_column, choked_column)
+            port_pressure = p.z[row]
+            pressure_step = step[row]
             if port_pressure > 0 && pressure_step > 0.8 * port_pressure
                 scale = min(scale, 0.8 * port_pressure / pressure_step)
             end
@@ -256,19 +259,28 @@ end
     return specific_heat, viscosity, conductivity, prandtl
 end
 
+# 습공기 점성 μ [Pa·s] (몰분율 혼합).
+moist_air_viscosity(air::MoistAirProperties, T, x_w) =
+    moist_air_transport_mixture(air, air.air_viscosity_Pa_s, air.vapor_viscosity_Pa_s, T, x_w)
+
 # 벽 응결 계산의 습도비 HR = (1 − x_ag)/x_ag와 비엔탈피 h̄ = h_a + HR (h_w + h_w_vap,ref) [J/kg 건공기].
 @inline function moist_air_humidity_ratio(x_w)
     dry_fraction = dry_air_mass_fraction(x_w)
     return (1 - dry_fraction) / dry_fraction
 end
 
-@inline function moist_air_dry_basis_enthalpy(air, T, humidity_ratio)
+# x_in은 들어오는 습공기의 조성이다. 비습도만 있으면 쓰지 않고, 혼합 조성이면 미량 기체와 물방울을 더한다.
+@inline function moist_air_dry_basis_enthalpy(air::MoistAirProperties, T, humidity_ratio, x_in)
     return dry_air_enthalpy(air, T) +
         humidity_ratio * (water_vapor_enthalpy(air, T) + air.phase_change_reference_enthalpy_J_kg)
 end
 
+# 벽 온도 T_H에서 포화된 습공기의 습도비다. x_in은 들어오는 습공기의 조성이다 (미량 기체의 비를 벽까지 유지한다).
+moist_air_wall_saturation_ratio(air::MoistAirProperties, p, T_H, saturation_humidity, x_in) =
+    moist_air_humidity_ratio(chamber_saturation_humidity(air, p, T_H, saturation_humidity))
+
 """
-    moist_air_pipe_heat(pipe, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B, x_B, T_H)
+    moist_air_pipe_heat(pipe, air, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B, x_B, T_H)
         -> (Q_H [W], ṁ_w,conv [kg/s], Φ_d,conv [W])
 
 관 벽 (온도 T_H)에서 습공기로 들어가는 열 Q_H = Q_sensible + Q_cond와 벽 응결을 계산한다 (Simscape Pipe (MA)).
@@ -280,10 +292,9 @@ Q_conv = Q_AB + Q_BA (`moist_air_pipe_convection`), Q_cond = k_I S_H/D_h (T_H �
   ṁ_ag⁺ = max(x_ag,X ṁ_X, 0), ε = 1 − e^(−NTU_X)일 때
   Q_comb = Σ ṁ_ag⁺ (h̄(T_H, HR_wall) − h̄(T_X, HR_in)) ε, ṁ_w,conv = Σ ṁ_ag⁺ (HR_in − HR_wall) ε,
   Q_sensible = Q_comb + ṁ_w,conv (h_d(T_H) + h_w_vap,ref), Φ_d,conv = ṁ_w,conv h_d(T_H).
-인수는 실수 또는 이중수다.
+인수는 실수 또는 이중수다. 조성 x는 비습도 또는 혼합 조성 (`moist_air_mixture`)이다.
 """
-function moist_air_pipe_heat(pipe, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B, x_B, T_H)
-    air = pipe.air
+function moist_air_pipe_heat(pipe, air, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B, x_B, T_H)
     cp_I, mu_I, k_I, Pr_I = moist_air_pipe_properties(air, T_I, x_I)
     cp_A, mu_A, k_A, Pr_A = moist_air_pipe_properties(air, T_A, x_A)
     cp_B, mu_B, k_B, Pr_B = moist_air_pipe_properties(air, T_B, x_B)
@@ -308,14 +319,14 @@ function moist_air_pipe_heat(pipe, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B,
         return heat_forward + heat_backward + conduction, zero_flow, zero_flow
     end
 
-    # 벽의 포화 습도비 (관 압력, 벽 온도).
-    wall_saturation = chamber_saturation_humidity(air, p_I, T_H, pipe.saturation_humidity)
-    wall_saturation_ratio = moist_air_humidity_ratio(wall_saturation)
     combined_heat = zero(heat_forward)
     wall_condensation = zero(heat_forward)
     for (port_flow, inlet_temperature, inlet_humidity, ntu) in
             ((flow_a, T_A, x_A, ntu_forward), (flow_b, T_B, x_B, ntu_backward))
         inlet_ratio = moist_air_humidity_ratio(inlet_humidity)
+        # 벽의 포화 습도비 (관 압력, 벽 온도).
+        wall_saturation_ratio = moist_air_wall_saturation_ratio(air, p_I, T_H, pipe.saturation_humidity,
+            inlet_humidity)
         wall_ratio = inlet_ratio
         if wall_saturation_ratio < inlet_ratio
             wall_ratio = wall_saturation_ratio + zero(inlet_ratio)
@@ -325,8 +336,8 @@ function moist_air_pipe_heat(pipe, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B,
             dry_flow = zero(dry_flow)
         end
         effectiveness = 1 - exp(-ntu)
-        enthalpy_change = moist_air_dry_basis_enthalpy(air, T_H, wall_ratio) -
-            moist_air_dry_basis_enthalpy(air, inlet_temperature, inlet_ratio)
+        enthalpy_change = moist_air_dry_basis_enthalpy(air, T_H, wall_ratio, inlet_humidity) -
+            moist_air_dry_basis_enthalpy(air, inlet_temperature, inlet_ratio, inlet_humidity)
         combined_heat += dry_flow * enthalpy_change * effectiveness
         wall_condensation += dry_flow * (inlet_ratio - wall_ratio) * effectiveness
     end
@@ -336,45 +347,20 @@ function moist_air_pipe_heat(pipe, p_I, T_I, x_I, flow_a, flow_b, T_A, x_A, T_B,
     return sensible_heat + conduction, wall_condensation, wall_condensation * wall_condensed_enthalpy
 end
 
-# 포트 X 하나의 식 6개 (운동량, 대류 에너지, 대류 수증기, 이음, 막힘, 단열)를 이중수로 조립한다.
-@inline function evaluate_pipe_ma_port!(residual, jacobian, component::PipeMA, view, point, k)
-    air = component.air
+"""
+    pipe_ma_port_equations(component, air, p_I, T_I, x_I, node_pressure, mass_flow, p_X, p_X_ch, T_XI)
+        -> (운동량, 이음, 막힘, 단열 식의 잔차, ht_I)
+
+포트 X의 식 넷과 관 쪽 전엔탈피 ht_I다 (식은 `PipeMA`). 관 안 상태 (p_I, T_I, x_I)는 실수이고 나머지는 이중수다.
+x_I는 비습도 또는 혼합 조성이다.
+"""
+@inline function pipe_ma_port_equations(component, air, pressure_Pa, temperature_K, humidity, node_pressure,
+        mass_flow::LocalDual{N}, port_pressure, choked_pressure, adiabatic_temperature) where {N}
     area_m2 = component.area_m2
-    pressure_Pa = state(point, view, 1)
-    temperature_K = state(point, view, 2)
-    humidity = state(point, view, 3)
     gas_constant = moist_air_gas_constant(air, humidity)
-    density_I = pressure_Pa / (gas_constant * temperature_K)
-    viscosity_Pa_s = moist_air_transport_mixture(air, air.air_viscosity_Pa_s, air.vapor_viscosity_Pa_s,
-        temperature_K, humidity)
+    density_I = convert(LocalDual{N}, pressure_Pa / (gas_constant * temperature_K))
+    viscosity_Pa_s = moist_air_viscosity(air, temperature_K, humidity)
     half_length_m = (component.length_m + component.added_length_m) / 2
-    length_scale_m = min(component.length_m, 3 * sqrt(4 * area_m2 / π))
-
-    pressure_port = 3k - 2
-    energy_port = 3k - 1
-    water_port = 3k
-    rows = ntuple(j -> pipe_ma_column(view, k, j), Val(6))
-    columns = (port_node(view, pressure_port), port_node(view, energy_port), port_node(view, water_port), rows...)
-    values = (across(point, view, pressure_port), across(point, view, energy_port), across(point, view, water_port),
-        point.z[rows[1]], point.z[rows[2]], point.z[rows[3]], point.z[rows[4]], point.z[rows[5]], point.z[rows[6]])
-    variables = seed_duals(values)
-    node_pressure = variables[1]
-    node_temperature = variables[2]
-    node_humidity = variables[3]
-    mass_flow = variables[4]
-    energy_flow = variables[5]
-    vapor_flow = variables[6]
-    port_pressure = variables[7]
-    choked_pressure = variables[8]
-    adiabatic_temperature = variables[9]
-
-    # 노드 보존식: ṁ_X, Φ_X, ṁ_w,X가 관으로 들어간다.
-    add_flow!(residual, view, pressure_port, mass_flow.value)
-    add_flow!(residual, view, energy_port, energy_flow.value)
-    add_flow!(residual, view, water_port, vapor_flow.value)
-    add_jacobian!(jacobian, port_node(view, pressure_port), rows[1], 1.0)
-    add_jacobian!(jacobian, port_node(view, energy_port), rows[2], 1.0)
-    add_jacobian!(jacobian, port_node(view, water_port), rows[3], 1.0)
 
     # 막힘 유량 ṁ_ch = −√(γ p_X,ch²/(R_I T_XI)) S, γ = c_p/(c_p − R_I).
     specific_heat_X = moist_air_specific_heat(air, adiabatic_temperature, humidity)
@@ -395,33 +381,63 @@ end
     if negative_flow > 0
         negative_flow = zero(negative_flow)
     end
-    density_I_dual = convert(LocalDual{9}, density_I)
-    friction_loss = gas_pipe_friction(component, mass_flow, density_I_dual, viscosity_Pa_s, half_length_m)
-    choked_loss = gas_pipe_friction(component, choked_flow, density_I_dual, viscosity_Pa_s, half_length_m)
+    friction_loss = gas_pipe_friction(component, mass_flow, density_I, viscosity_Pa_s, half_length_m)
+    choked_loss = gas_pipe_friction(component, choked_flow, density_I, viscosity_Pa_s, half_length_m)
 
-    # 식 1 (운동량): p_X − p_I − (δv⁺ ṁ/S + Δp_f(ṁ)) = 0.
+    # 운동량: p_X − p_I − (δv⁺ ṁ/S + Δp_f(ṁ)) = 0.
     port_drop = port_pressure - pressure_Pa
     momentum_equation = port_drop - (velocity_change * mass_flow / area_m2 + friction_loss)
-    # 식 2, 3 (포트 대류): 관 쪽 전엔탈피 ht_I = h_I + (R_I T_I/p_I)²(ṁ/S)²/2, x_w,I = clamp(x_w,I, 0, 1).
-    inner_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_Pa, temperature_K, humidity, mass_flow,
-        area_m2)
-    energy_equation, vapor_equation = moist_air_port_convection(air, area_m2, node_pressure, node_temperature,
-        node_humidity, mass_flow, energy_flow, vapor_flow, inner_total_enthalpy, moist_air_fraction(humidity);
-        length_scale_m)
-    # 식 4 (이음): p_X − p_I = blend(Δp_un, Δp_ch, 0.99 |Δp_ch|, |Δp_ch|, −Δp_un).
+    # 이음: p_X − p_I = blend(Δp_un, Δp_ch, 0.99 |Δp_ch|, |Δp_ch|, −Δp_un).
     unchoked_drop = node_pressure - pressure_Pa
     choked_drop = choked_pressure - pressure_Pa
     choked_size = abs(choked_drop)
     blended_drop = smooth_blend(unchoked_drop, choked_drop, (1 - GAS_PIPE_CHOKED_TOLERANCE) * choked_size,
         choked_size, -unchoked_drop)
     blend_equation = port_drop - blended_drop
-    # 식 5 (막힘): p_X,ch − p_I − (δv⁺ min(ṁ, 0)/S + Δp_f(ṁ_ch)) = 0.
+    # 막힘: p_X,ch − p_I − (δv⁺ min(ṁ, 0)/S + Δp_f(ṁ_ch)) = 0.
     choked_equation = choked_drop - (velocity_change * negative_flow / area_m2 + choked_loss)
-    # 식 6 (단열, 대기 c_p로 나눈 K 단위): h(T_XI, x_w,I) + (R_I T_XI/p_X)²(ṁ/S)²/2 − ht_I = 0.
+    # 관 쪽 전엔탈피 ht_I = h_I + (R_I T_I/p_I)²(ṁ/S)²/2.
+    inner_total_enthalpy = moist_air_inner_total_enthalpy(air, pressure_Pa, temperature_K, humidity, mass_flow,
+        area_m2)
+    # 단열 (대기 c_p로 나눈 K 단위): h(T_XI, x_I) + (R_I T_XI/p_X)²(ṁ/S)²/2 − ht_I = 0.
     port_specific_volume = gas_constant * adiabatic_temperature / port_pressure
     adiabatic_equation = (moist_air_enthalpy(air, adiabatic_temperature, humidity) +
         port_specific_volume^2 * (mass_flow / area_m2)^2 / 2 - inner_total_enthalpy) / moist_air_enthalpy_scale(air)
+    return momentum_equation, blend_equation, choked_equation, adiabatic_equation, inner_total_enthalpy
+end
 
+# 포트 대류의 길이 척도 min(L, 3√(4S/π)) [m].
+pipe_ma_length_scale(component) = min(component.length_m, 3 * sqrt(4 * component.area_m2 / π))
+
+# 포트 X 하나의 식 6개 (운동량, 대류 에너지, 대류 수증기, 이음, 막힘, 단열)를 이중수로 조립한다.
+@inline function evaluate_pipe_ma_port!(residual, jacobian, component::PipeMA, view, point, k)
+    air = component.air
+    humidity = state(point, view, 3)
+    pressure_port = 3k - 2
+    energy_port = 3k - 1
+    water_port = 3k
+    rows = ntuple(j -> pipe_ma_column(view, k, j), Val(6))
+    columns = (port_node(view, pressure_port), port_node(view, energy_port), port_node(view, water_port), rows...)
+    values = (across(point, view, pressure_port), across(point, view, energy_port), across(point, view, water_port),
+        point.z[rows[1]], point.z[rows[2]], point.z[rows[3]], point.z[rows[4]], point.z[rows[5]], point.z[rows[6]])
+    node_pressure, node_temperature, node_humidity, mass_flow, energy_flow, vapor_flow, port_pressure,
+        choked_pressure, adiabatic_temperature = seed_duals(values)
+
+    # 노드 보존식: ṁ_X, Φ_X, ṁ_w,X가 관으로 들어간다.
+    add_flow!(residual, view, pressure_port, mass_flow.value)
+    add_flow!(residual, view, energy_port, energy_flow.value)
+    add_flow!(residual, view, water_port, vapor_flow.value)
+    add_jacobian!(jacobian, port_node(view, pressure_port), rows[1], 1.0)
+    add_jacobian!(jacobian, port_node(view, energy_port), rows[2], 1.0)
+    add_jacobian!(jacobian, port_node(view, water_port), rows[3], 1.0)
+
+    momentum_equation, blend_equation, choked_equation, adiabatic_equation, inner_total_enthalpy =
+        pipe_ma_port_equations(component, air, state(point, view, 1), state(point, view, 2), humidity, node_pressure,
+            mass_flow, port_pressure, choked_pressure, adiabatic_temperature)
+    # 포트 대류: x_w,I = clamp(x_w,I, 0, 1).
+    energy_equation, vapor_equation = moist_air_port_convection(air, component.area_m2, node_pressure,
+        node_temperature, node_humidity, mass_flow, energy_flow, vapor_flow, inner_total_enthalpy,
+        moist_air_fraction(humidity); length_scale_m=pipe_ma_length_scale(component))
     stamp_dual_rows!(residual, jacobian, rows, columns,
         (momentum_equation, energy_equation, vapor_equation, blend_equation, choked_equation, adiabatic_equation))
     return nothing
@@ -443,7 +459,7 @@ end
         across(point, view, 5), across(point, view, 6), across(point, view, heat_port), point.z[heat_column])
     flow_a, flow_b, temperature_a, humidity_a, temperature_b, humidity_b, wall_temperature, heat_flow =
         seed_duals(values)
-    wall_heat, _, _ = moist_air_pipe_heat(component, state(point, view, 1), state(point, view, 2),
+    wall_heat, _, _ = moist_air_pipe_heat(component, component.air, state(point, view, 1), state(point, view, 2),
         state(point, view, 3), flow_a, flow_b, temperature_a, humidity_a, temperature_b, humidity_b,
         wall_temperature)
     stamp_dual_rows!(residual, jacobian, (heat_column,), columns, (heat_flow - wall_heat,))
@@ -458,8 +474,8 @@ end
 
 # 벽 응결 유량 ṁ_w,conv [kg/s]와 그 에너지 Φ_d,conv [W] (실수).
 function pipe_ma_wall_condensation(component::PipeMA, view, point)
-    _, wall_condensation, wall_condensed_energy = moist_air_pipe_heat(component, state(point, view, 1),
-        state(point, view, 2), state(point, view, 3), point.z[pipe_ma_column(view, 1, 1)],
+    _, wall_condensation, wall_condensed_energy = moist_air_pipe_heat(component, component.air,
+        state(point, view, 1), state(point, view, 2), state(point, view, 3), point.z[pipe_ma_column(view, 1, 1)],
         point.z[pipe_ma_column(view, 2, 1)], across(point, view, 2), across(point, view, 3), across(point, view, 5),
         across(point, view, 6), across(point, view, 7))
     return wall_condensation, wall_condensed_energy

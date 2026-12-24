@@ -64,6 +64,8 @@ mutable struct SparseNetworkWorkspace
     pattern_rebuilds::Int
     # Newton 시작값의 사본. 수렴하지 못하면 z를 이 값으로 되돌린다.
     z_start::Vector{Float64}
+    # 앞 Newton 반복의 보정량 (`cycle_step_scale!`).
+    previous_step::Vector{Float64}
     # 모드를 마지막으로 정리한 시각 [s]. 그때의 감시 함수 값은 guard_values에 남아 있다.
     settled_time_s::Float64
 end
@@ -75,7 +77,7 @@ function SparseNetworkWorkspace(block)
         falses(length(modes)), zeros(length(block.directions)),
         false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
         zeros(N), false, NaN, zeros(length(block.initial)), zeros(block.input_count), copy(modes),
-        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), NaN)
+        copy(modes), nothing, nothing, false, nothing, false, 0, 0, 0, zeros(N), zeros(N), NaN)
 end
 
 function symbolic_network_factorization(pattern)
@@ -192,7 +194,8 @@ function solve_network_once!(work::SparseNetworkWorkspace, block, x, u, t)
         end
         # 부품이 정한 한도로 보정량 항목을 줄인 다음 걸음 비율을 정한다 (조밀 경로와 같다).
         group_limit_step!(block.groups, point, work.step)
-        scale = group_step_scale(block.groups, point, work.step)
+        scale = group_step_scale(block.groups, point, work.step) *
+            cycle_step_scale!(work.previous_step, work.step, iteration)
         work.z .-= scale .* work.step
         if is_newton_finished(work.z, work.step, scale, last_step)
             break

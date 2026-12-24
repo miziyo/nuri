@@ -147,6 +147,10 @@ function parameter_source(parameters, name)
         return name
     elseif name == "breakaway_velocity"
         return haskey(parameters, "brkwy_vel") ? "brkwy_vel" : "brkwy_w_rel"
+    elseif name in ("trace_gas", "trace_gas_init")
+        # 미량 기체도 고른 방식 (질량 분율, 몰분율)에 따라 다른 매개변수에 있다.
+        letter = contains(lowercase(get(parameters, "trace_gas_spec", "mass")), "mole") ? "y_g" : "x_g"
+        return name == "trace_gas" ? "reservoir_$letter" : "$(letter)_init"
     elseif name == "velocity_tolerance"
         return haskey(parameters, "v_tol") ? "v_tol" : "w_tol"
     elseif name in ("p_min", "p_max", "T_min", "T_max") && haskey(parameters, "gas_spec")
@@ -159,6 +163,8 @@ end
 function component_mapping(type)
     if haskey(NuriNetwork.LANE_COMPONENT_TYPES, type)
         return NuriNetwork.LANE_COMPONENT_TYPES[type][2]
+    elseif type in NuriNetwork.MIXTURE_COMPONENT_KINDS
+        return NuriNetwork.moist_air_case_keys(type)
     elseif type == "diode"
         return merge((model=:model,), NuriNetwork.DIODE_MODELS.piecewise_linear[2])
     end

@@ -701,7 +701,8 @@ function solve_nonlinear_dependent_states!(work, block, point, reduction)
         reduced_coefficients!(work.factorization.coefficients, work.jacobian, reduction)
         factorize_network_coefficients!(work, block, point.t)
         NuriCore.lu_solve!(step, work.factorization, residual)
-        scale = group_step_scale(block.groups, point, step)
+        scale = group_step_scale(block.groups, point, step) *
+            cycle_step_scale!(work.previous_step, step, iteration)
         work.z .-= scale .* step
         if is_newton_finished(work.z, step, scale, last_step)
             return nothing

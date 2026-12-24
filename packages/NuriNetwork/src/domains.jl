@@ -178,6 +178,10 @@ struct MoistAirSourceWater <: Domain end
 """
 const MOIST_AIR_WATER_SUFFIX = "#W"
 
+# 혼합 습공기 포트의 미량 기체와 물방울 짝 절점의 꼬리다 (moist_air_mixture 폴더).
+const MOIST_AIR_TRACE_GAS_SUFFIX = "#G"
+const MOIST_AIR_DROPLET_SUFFIX = "#D"
+
 """
     TwoPhase
 

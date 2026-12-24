@@ -337,6 +337,15 @@ function component_input_names(type::String, @nospecialize(component), count::In
     return matching_signals(texts, count, "입력")
 end
 
+# 미량 기체와 물방울이 있는 습공기 부품. 이름은 바탕 습공기 부품의 것이고 저장조에만 입력이 더 있다.
+function component_input_names(type::String, @nospecialize(component::NuriNetwork.MixtureComponent), count::Int)
+    settings = getfield(component, :settings)
+    added = [text for (key, text) in ((:trace_gas_input, "미량 기체"), (:droplet_input, "물방울 비"))
+        if get(settings, key, false)]
+    names = component_input_names(type, getfield(component, :base), count - length(added))
+    return [names; [text => "" for text in added]]
+end
+
 # 선택지에 따라 입력의 수는 같고 뜻이 다른 부품. 해당하지 않으면 빈 목록이다.
 function special_input_names(type::String, @nospecialize(component), count::Int)
     if startswith(type, "flow_rate_source_")
@@ -392,6 +401,17 @@ function component_output_names(type::String, @nospecialize(component), count::I
         return matching_signals([join(flagged_signals(component, FLAGGED_OUTPUTS[type]), "; ")], count, "출력")
     end
     return matching_signals(special_output_names(type, component, count), count, "출력")
+end
+
+# 미량 기체와 물방울이 있는 습공기 부품. 유량 센서에만 출력이 더 있다.
+function component_output_names(type::String, @nospecialize(component::NuriNetwork.MixtureComponent), count::Int)
+    if type == "flow_rate_sensor_ma"
+        items = split(MEASURED_OUTPUTS[type] * "; 미량 기체 유량 [kg/s]; 물방울 유량 [kg/s]", ';')
+        measures = getfield(component, :settings).measures
+        enabled = [String(items[position]) for position in eachindex(items) if measures[position]]
+        return matching_signals([join(enabled, ";")], count, "출력")
+    end
+    return component_output_names(type, getfield(component, :base), count)
 end
 
 # 선택지에 따라 출력의 뜻이 다른 부품.
