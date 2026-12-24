@@ -16,7 +16,7 @@ const CHORD = 35.05
 const WIND = (25.75, 3.62)
 const TIP_SPEED = 104.72 * 0.05
 # 기준 풀이에서 날개와 방해판 사이의 원을 지나는 각운동량 (N·m, 두께 1 m와 밀도 1 kg/m³당). mixer_profile.py가 적는다.
-const MIXER_TORQUE = 0.0070
+const MIXER_TORQUE = 0.00565
 
 thickness(simulation) = simulation.grid.h * simulation.grid.dims[3]
 middle_z(simulation) = simulation.grid.origin[3] + thickness(simulation) / 2
