@@ -151,7 +151,11 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
 
     rigid_count = count(is_rigid, pairs.values)
     elastic = findall(!is_rigid, pairs.values)
-    vectors = pairs.vectors[:, elastic]
+    return modal_result(problem, pairs.values[elastic], pairs.vectors[:, elastic], mass, free_map, rigid_count, pairs.iterations)
+end
+
+# 고윳값 ω²과 φᵀ M φ = 1인 고유 벡터 (걸린 절점을 없앤 자유도)로 결과를 만든다.
+function modal_result(problem::SolidSystem, values, vectors, mass, free_map, rigid_count, iterations)
     # φᵀ M φ = 1이므로 참여 계수 φᵀ M r_d의 제곱이 유효 질량이다.
     directions = [mod1(dof, 3) == axis ? 1.0 : 0.0 for dof in axes(mass, 1), axis in 1:3]
     mass_directions = mass * directions
@@ -164,7 +168,48 @@ function solve_modes(problem::SolidSystem; mode_count::Integer=6, loaded_state::
         modes[:, column] ./= amplitude
         modal_masses_kg[column] = 1 / amplitude^2
     end
-    return ModalResult(problem, sqrt.(pairs.values[elastic]) ./ (2 * pi), modes, modal_masses_kg, effective_fraction, mass_kg, rigid_count, pairs.iterations)
+    return ModalResult(problem, sqrt.(values) ./ (2 * pi), modes, modal_masses_kg, effective_fraction, mass_kg, rigid_count, iterations)
+end
+
+"""
+    refined_modes(coarse, problem, stiffness, factorization, free_map) -> ModalResult
+
+`coarse`의 격자에서 요소를 나눈 격자의 모드. 처음부터 다시 찾지 않고 `coarse`의 모드를 옮겨 와서 고친다 (역반복 한 번과 Rayleigh–Ritz):
+
+    Y = K⁻¹ M Φ₀,   (Yᵀ K Y) z = ω² (Yᵀ M Y) z,   Φ = Y z.
+
+`factorization`은 K (`stiffness`)의 분해다. 분해 한 번으로 끝난다. `coarse`의 모드에 남은 오차 가운데 높은 모드 j의 몫은 ω_k² / ω_j²배로 준다.
+"""
+function refined_modes(coarse::ModalResult{SolidProblem}, problem::SolidProblem, stiffness, factorization, free_map)
+    mass = assemble_mass(problem)
+    moved = moved_to_finer(coarse.problem, problem, coarse.modes)
+    moved = free_map === nothing ? moved : moved[free_dofs(problem), :]
+    vectors = solve_factored(factorization, mass * moved)
+    projected(matrix) = Symmetric(transpose(vectors) * (matrix * vectors))
+    decomposition = eigen(projected(stiffness), projected(mass))
+    return modal_result(problem, decomposition.values, vectors * decomposition.vectors, mass, free_map, 0, 1)
+end
+
+# 절점 자유도의 벡터 (열마다 하나)를, 같은 격자에서 요소를 나눈 격자의 절점으로 옮긴다. 두 격자의 모양 함수가 겹치므로 값이 그대로 옮겨진다.
+function moved_to_finer(coarse::SolidProblem, fine::SolidProblem, vectors::AbstractMatrix)
+    moved = zeros(dof_count(fine), size(vectors, 2))
+    position_of = Dict(element => position for (position, element) in enumerate(coarse.mesh.active_elements))
+    coordinates = node_coordinates(fine.mesh)
+    for element in fine.mesh.active_elements
+        key = fine.mesh.elements[element]
+        while !haskey(coarse.mesh.element_of, key)
+            key = OctreeKey(key.level - 1, key.i ÷ 2, key.j ÷ 2, key.k ÷ 2)
+        end
+        parent_element = coarse.mesh.element_of[key]
+        parent_dofs = coarse.element_dofs[position_of[parent_element]]
+        for node in element_nodes(fine.mesh, element)
+            values = q2_values(physical_to_reference(coarse.mesh, parent_element, Tuple(coordinates[node, :])))
+            for i in 1:3, column in axes(vectors, 2)
+                moved[3 * (node - 1) + i, column] = sum(values[a] * vectors[parent_dofs[3 * (a - 1) + i], column] for a in 1:Q2_NODE_COUNT)
+            end
+        end
+    end
+    return moved
 end
 
 const BUCKLED_STATE_MESSAGE = "the loaded structure has buckled (its stiffness is not positive), so it has no natural frequencies; reduce the load"
