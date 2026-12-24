@@ -27,6 +27,7 @@ export ScatteredLookupTable
 export ConstantDelay, VariableDelay, ConstantOffsetEstimator, RMSEstimator,
        HarmonicAmplitudePhaseEstimator, HarmonicRealImaginaryEstimator
 export Counter, RandomNumber, UniformRandomNumber, AsynchronousSampleHold, RepeatingSequence
+export DiscreteStateSpace, Relay
 export Concatenate, DotProduct, SumOfElements, Selector, ThreeElementDemux, VectorNorm, MeasurementSelectorMA
 export SignalHistory, store_history!, lookup_history, prune_history!,
        records_history, record_history!, block_maximum_step_s, history_lookback_s
@@ -42,6 +43,7 @@ include("signal_vectors.jl")
 include("signal_edges.jl")
 include("signal_linear.jl")
 include("signal_discrete.jl")
+include("signal_sampled.jl")
 include("signal_sequence.jl")
 include("signal_nonlinear.jl")
 include("signal_lookup_tables.jl")

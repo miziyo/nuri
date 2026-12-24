@@ -1,0 +1,95 @@
+# 일정한 간격으로 읽는 이산 상태 공간 블록과 되돌림이 있는 계전기를 점화식, 해석해와 케이스 설정으로 검증한다.
+
+using NuriODE: BDF, DormandPrince
+
+@testset "이산 상태 공간과 계전기" begin
+    no_state(D) = (zeros(0, 0), zeros(0, size(D, 2)), zeros(size(D, 1), 0), D)
+
+    @testset "1. 매개변수 검사" begin
+        one1 = ones(1, 1)
+        @test_throws ArgumentError DiscreteStateSpace(no_state(one1)...; sample_time_s=0.0)
+        @test_throws ArgumentError DiscreteStateSpace(ones(2, 2), one1, one1, one1; sample_time_s=0.1)
+        @test_throws ArgumentError DiscreteStateSpace(no_state(fill(NaN, 1, 1))...; sample_time_s=0.1)
+        @test_throws ArgumentError Relay(; on_threshold=0.0, off_threshold=0.0)
+    end
+
+    @testset "2. 표본 유지와 한 표본 늦추기 ($(nameof(typeof(method))))" for method in (BDF(), DormandPrince())
+        # 늦추는 블록을 먼저 더해도 같은 시각에 앞 블록이 새로 읽은 값을 받아야 한다.
+        system = BlockSystem()
+        add_block!(system, "delay", DiscreteStateSpace(zeros(1, 1), ones(1, 1), ones(1, 1), zeros(1, 1);
+            sample_time_s=0.1, x0=[-1.0]))
+        add_block!(system, "gain", Gain(2.0))
+        add_block!(system, "hold", DiscreteStateSpace(no_state(ones(1, 1))...; sample_time_s=0.1))
+        add_block!(system, "ramp", Ramp(; slope=1.0))
+        connect!(system, ("ramp", 1), ("hold", 1))
+        connect!(system, ("hold", 1), ("gain", 1))
+        connect!(system, ("gain", 1), ("delay", 1))
+        # 기록 시각은 표본 사이의 가운데 0.05, 0.15, …다.
+        result = simulate(system, method; t_end=1.0, n_steps=20)
+        middle = 2:2:20
+        @test signal(result, "hold")[middle] ≈ 0.1 .* (0:9) atol=1e-12
+        @test signal(result, "delay")[middle] ≈ [-1.0; 0.2 .* (0:8)] atol=1e-12
+    end
+
+    @testset "3. 이산 전달 함수의 점화식" begin
+        # y[k] = 0.5 y[k-1] + 0.25 u[k] + 0.25 u[k-1], u = t
+        system = BlockSystem()
+        add_block!(system, "ramp", Ramp(; slope=1.0))
+        add_block!(system, "filter", DiscreteStateSpace([0.5;;], [1.0;;], [0.375;;], [0.25;;]; sample_time_s=0.1))
+        connect!(system, ("ramp", 1), ("filter", 1))
+        result = simulate(system, BDF(); t_end=2.0, n_steps=40)
+        expected = zeros(20)
+        for k in 1:19
+            expected[k + 1] = 0.5 * expected[k] + 0.25 * 0.1k + 0.25 * 0.1 * (k - 1)
+        end
+        @test signal(result, "filter")[2:2:40] ≈ expected atol=1e-12
+    end
+
+    @testset "4. 표본 제어 고리의 해석해" begin
+        # dx/dt = -u, u = x(tₖ)을 유지하면 x(tₖ₊₁) = (1 − Ts) x(tₖ)다.
+        system = BlockSystem()
+        add_block!(system, "x", Integrator(1.0))
+        add_block!(system, "hold", DiscreteStateSpace(no_state(fill(-1.0, 1, 1))...; sample_time_s=0.2))
+        connect!(system, ("x", 1), ("hold", 1))
+        connect!(system, ("hold", 1), ("x", 1))
+        result = simulate(system, BDF(; relative_tolerance=1e-9, absolute_tolerance=1e-12); t_end=2.0, n_steps=10)
+        @test signal(result, "x") ≈ 0.8 .^ (0:10) rtol=1e-8
+    end
+
+    @testset "5. 계전기로 켜고 끄는 가열" begin
+        # x가 0.25보다 작아지면 켜지고 0.75보다 커지면 꺼진다. dx/dt = 2y − 1.
+        system = BlockSystem()
+        add_block!(system, "x", Integrator(0.5))
+        add_block!(system, "opposite", Gain(-1.0))
+        add_block!(system, "relay", Relay(; on_threshold=-0.25, off_threshold=-0.75, on_value=1.0, off_value=-1.0))
+        connect!(system, ("x", 1), ("opposite", 1))
+        connect!(system, ("opposite", 1), ("relay", 1))
+        connect!(system, ("relay", 1), ("x", 1))
+        result = simulate(system, BDF(); t_end=2.0, n_steps=80)
+        # 0.25초에 켜지고, 그 뒤 0.5초마다 바뀐다.
+        @test event_times(result, "relay"; index=1) ≈ [0.25, 1.25] atol=1e-8
+        @test event_times(result, "relay"; index=2) ≈ [0.75, 1.75] atol=1e-8
+        triangle(t) = t < 0.25 ? 0.5 - t : 0.75 - abs(mod(t - 0.25, 1.0) - 0.5)
+        @test signal(result, "x") ≈ triangle.(result.t) atol=1e-8
+    end
+
+    @testset "6. 뛰는 입력과 처음 상태" begin
+        for (initially_on, expected) in ((true, 3.0), (false, 2.0))
+            system = BlockSystem()
+            add_block!(system, "input", Step(1.0, 0.0, 5.0; zero_crossing=true))
+            add_block!(system, "relay", Relay(; on_threshold=1.0, off_threshold=-1.0, on_value=3.0, off_value=2.0, initially_on))
+            connect!(system, ("input", 1), ("relay", 1))
+            output = signal(simulate(system, BDF(); t_end=2.0, n_steps=4), "relay")
+            @test output[1] == expected
+            @test output[end] == 3.0
+        end
+    end
+
+    @testset "7. 케이스 설정" begin
+        hold = NuriSystem.discrete_state_space_from_params(Dict("D" => [[2.0]], "sample_time" => 0.5))
+        @test (hold.D, hold.sample_time_s, length(hold.x0)) == ([2.0;;], 0.5, 0)
+        delay = NuriSystem.discrete_state_space_from_params(Dict("A" => [[0.0]], "B" => [[1.0]], "C" => [[1.0]],
+            "D" => [[0.0]], "x0" => [4.0], "sample_time" => 0.5))
+        @test (delay.A, delay.x0) == ([0.0;;], [4.0])
+    end
+end

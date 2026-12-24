@@ -101,8 +101,11 @@ value_text(value::SscText) = wrap(value.text)
 value_text(value::Real) = value < 0 ? "($(Float64(value)))" : string(Float64(value))
 value_text(value) = throw(ArgumentError(".ssc: 식에 넣을 수 없는 값 $(typeof(value))"))
 
+both_true(a, b) = a != 0 && b != 0
+either_true(a, b) = a != 0 || b != 0
+
 const SSC_OPERATORS = Dict{String, Any}("+" => +, "-" => -, "*" => *, "/" => /, "^" => ^, "<" => <, "<=" => <=, ">" => >,
-    ">=" => >=, "==" => ==, "~=" => !=, "&" => (a, b) -> a != 0 && b != 0, "|" => (a, b) -> a != 0 || b != 0)
+    ">=" => >=, "==" => ==, "~=" => !=, "&" => both_true, "&&" => both_true, "|" => either_true, "||" => either_true)
 const SSC_OPERATOR_TEXT = Dict("~=" => "!=", "&" => "&&", "|" => "||")
 
 function combine_values(operator, a, b)
