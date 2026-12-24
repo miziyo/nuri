@@ -185,6 +185,9 @@ const SMALLEST_VIBRATION_STRESS_ERROR = 0.05
 # 최대 응력 근처의 요소를 나눴을 때의 같은 값. 구멍 가장자리의 응력은 CalculiX와 0.4% 다르다 (보고서 188).
 const SMALLEST_REFINED_STRESS_ERROR = 0.03
 
+# 요소를 나눴으면 나누기가 끝까지 수렴해야 한다. 한도에서 멈춘 응력은 아직 정해지지 않은 값이다. 나누지 않았으면 두 격자의 차이로 본다.
+is_stress_settled(change, refinement) = refinement === nothing || length(refinement.steps) == 1 ? change <= LARGEST_VIBRATION_STRESS_CHANGE : refinement.status == :converged
+
 function result_checks(result::NuriSolid3D.HarmonicCaseResult)
     decided(name) = [decision for decision in result.decisions.decisions if decision.name == name]
     percent(value) = "$(round(100 * value; sigdigits=2))%"
@@ -203,7 +206,7 @@ function result_checks(result::NuriSolid3D.HarmonicCaseResult)
         push!(found, record("name" => "stress_convergence", "status" => "unknown", "text" => "부품이 여럿이면 최대 응력의 오차를 재지 않습니다."))
     else
         steps = check.refinement === nothing ? 0 : length(check.refinement.steps) - 1
-        is_small = check.change <= LARGEST_VIBRATION_STRESS_CHANGE && (check.refinement === nothing || check.refinement.status != :growing)
+        is_small = is_stress_settled(check.change, check.refinement)
         error = max(check.change, steps > 0 ? SMALLEST_REFINED_STRESS_ERROR : SMALLEST_VIBRATION_STRESS_ERROR)
         stress_text = steps > 0 ? "최대 응력 근처의 요소를 $(steps)번 나눴습니다. 마지막으로 나눌 때 최대 응력이 $(percent(check.change)) 바뀌었습니다." :
                       "요소를 $(ratio)배 크게 하면 최대 응력이 $(percent(check.change)) 바뀝니다."

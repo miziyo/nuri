@@ -111,6 +111,13 @@ faces = [COLD]"""
 end
 
 @testset "흔들리는 하중의 판정" begin
+    settled(change, status, step_count) = NuriOperations.is_stress_settled(change, status === nothing ? nothing : (; steps=1:step_count, status))
+    @test settled(0.10, nothing, 0) && !settled(0.20, nothing, 0)
+    @test settled(0.01, :converged, 3)
+    # 나누다가 한도에서 멈추면 마지막 변화가 작아도 아직 정해지지 않은 값이다.
+    @test !settled(0.10, :limit, 2) && !settled(0.01, :growing, 4)
+    # 한 번도 나누지 못했으면 두 격자의 차이로 본다.
+    @test settled(0.10, :limit, 1) && !settled(0.20, :limit, 1)
     function stored(stress_pa; half_pa=nothing, status="ok")
         damping = record("name" => "damping", "status" => half_pa === nothing ? "ok" : "unknown", "text" => "감쇠", "half_damping_stress_Pa" => half_pa)
         return Dict("quantities" => [record("name" => "max_von_mises", "value" => stress_pa)],
