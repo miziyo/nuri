@@ -1,0 +1,34 @@
+# OpenFOAM 튜토리얼 incompressible/pisoFoam/laminar/porousBlockage: 흐름 속에 놓인 다공질 네모 (2D). 뒤에서 소용돌이가 번갈아 떨어진다.
+# 실행: julia --project=. bin/nuri.jl run examples/openfoam_tutorials/porous_blockage.toml
+# 흐름이 위아래로 대칭이라 흔들림이 스스로 커지는 데 오래 걸린다. benchmarks/long_openfoam_tutorials.jl은 처음 속도에 작은 흔들림을 넣는다.
+[case]
+name = "porous_blockage"
+solver = "flow3d"
+
+[fluid]
+viscosity = 0.005       # m²/s
+
+[domain]
+lower = [-2.0, -2.0, 0.0]
+upper = [6.0, 2.0, 0.25]
+
+[boundary]
+x_min = {type = "inflow", velocity = [1.0, 0.0, 0.0]}
+x_max = "outflow"
+y_min = "slip"
+y_max = "slip"
+z_min = "slip"
+z_max = "slip"
+
+[[porous]]
+name = "blockage"
+lower = [-0.5, -0.5, -1.0]
+upper = [0.5, 0.5, 1.0]
+darcy = [1000.0, 1000.0, 1000.0]    # 1/m²
+
+[grid]
+cell_size = 0.125
+
+[time]
+mode = "transient"
+end_time = 100.0

@@ -1,4 +1,4 @@
-# OpenFOAM ASCII 결과의 칸 중심 좌표와 값을 CSV로 쓴다. 튜토리얼 비교 (bench_openfoam_tutorials.jl)의 기준 자료를 만든다.
+# OpenFOAM ASCII 결과의 칸 중심 좌표와 값을 CSV로 쓴다. 튜토리얼 비교 (long_openfoam_tutorials.jl)의 기준 자료를 만든다.
 # 쓰임: julia export_cells.jl <작업 폴더> <출력 CSV> <시각 폴더 이름> <장 이름...>    예: ... cavity.csv 0.5 U p
 # 열: x, y, z (m), 장마다 스칼라는 한 열, 벡터는 세 열 (U_x, U_y, U_z). z 방향 칸이 하나인 2D 결과는 z가 모두 같다.
 using Printf

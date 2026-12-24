@@ -131,9 +131,6 @@ end
 
 function apply_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis::Integer, side::Symbol, t::Real)
     face_index = boundary_face_index(grid, axis, side)
-    ghost_index = ghost_cell_index(grid, axis, side)
-    inner_index = adjacent_cell_index(grid, axis, side)
-    boundary_coordinate = side == :lower ? grid.origin[axis] : domain_upper(grid)[axis]
     # 수직 성분이 바깥 유령 면에 필요하다: 아래 경계에서는 번호 1의 면.
     outer_face_index = side == :lower ? 1 : grid.dims[axis] + 2
     for plane_cell in boundary_plane(grid, axis)
@@ -144,7 +141,16 @@ function apply_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis:
             # 아래 바깥 면 (번호 1)은 계산에 쓰이지 않지만 경계값으로 채워 둔다.
             u[replace_index(plane_cell, axis, outer_face_index), axis] = u[face, axis]
         end
-        # 접선 성분 (d ≠ axis): 유령 칸 값
+    end
+    return apply_tangential_side!(u, grid, condition, axis, side, t)
+end
+
+# 접선 성분 (d ≠ axis)의 유령 칸 값만 채운다. 수직 성분과 유출 유량은 바꾸지 않는다.
+function apply_tangential_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis::Integer, side::Symbol, t::Real)
+    ghost_index = ghost_cell_index(grid, axis, side)
+    inner_index = adjacent_cell_index(grid, axis, side)
+    boundary_coordinate = side == :lower ? grid.origin[axis] : domain_upper(grid)[axis]
+    for plane_cell in boundary_plane(grid, axis)
         ghost = replace_index(plane_cell, axis, ghost_index)
         inner = replace_index(plane_cell, axis, inner_index)
         for d in 1:3
@@ -153,6 +159,20 @@ function apply_side!(u, grid::StaggeredGrid, condition::BoundaryCondition, axis:
             end
             u[ghost, d] = tangential_ghost_value(u, grid, condition, inner, d, axis, boundary_coordinate, t)
         end
+    end
+    return u
+end
+
+"""
+    apply_tangential_bc!(u, grid, boundaries, t) -> u
+
+여섯 경계 면의 접선 속도 조건만 다시 맞춘다. 압력 투영은 안쪽 속도를 바꾸므로 투영 뒤에 부른다.
+부르지 않으면 벽의 점성력이 투영 앞의 유령 칸 값을 쓰고, 정상 해가 시간 간격에 따라 달라진다.
+"""
+function apply_tangential_bc!(u::AbstractArray{Float64, 4}, grid::StaggeredGrid, boundaries::DomainBoundaries, t::Real)
+    for axis in 1:3
+        apply_tangential_side!(u, grid, boundaries.lower[axis], axis, :lower, t)
+        apply_tangential_side!(u, grid, boundaries.upper[axis], axis, :upper, t)
     end
     return u
 end

@@ -1,5 +1,5 @@
-# OpenFOAM 튜토리얼 비교의 공통 함수: 기준 CSV 읽기, 속도 차이, 물 자리 차이.
-# 기준 자료: benchmarks/openfoam/tutorials.sh (OpenFOAM 1912). 이름의 _x4, _x3은 방향마다 칸을 4배, 3배로 나눈 풀이다.
+# OpenFOAM 튜토리얼 비교의 공통 함수: 기준 CSV 읽기, 속도 차이, 물 자리 차이, 흔들림.
+# 기준 자료: benchmarks/openfoam/tutorials.sh (OpenFOAM 1912). 이름의 _x4, _x3, _x2는 방향마다 칸을 4배, 3배, 2배로 나눈 풀이다.
 module OpenFOAMTutorialFixtures
 
 using NuriFlow3D
@@ -62,12 +62,38 @@ function liquid_difference(simulation, cells)
     return difference / scale
 end
 
+"""
+    block_difference(simulation, blocks) -> Float64
+
+3D에서 물이 있는 자리의 차이 Σ |f − f_기준| / Σ f_기준. 기준은 풀이의 칸과 같은 크기의 묶음마다 평균한 값이고, 적지 않은 묶음은 0이다.
+"""
+function block_difference(simulation, blocks)
+    grid = simulation.grid
+    reference = zeros(array_size(grid))
+    for block in blocks
+        index = ntuple(a -> floor(Int, ((block.x, block.y, block.z)[a] - grid.origin[a]) / grid.h) + 2, 3)
+        reference[index...] = block.alpha_water
+    end
+    return sum(abs(simulation.fraction[cell] - reference[cell]) for cell in interior_cells(grid)) / sum(reference)
+end
+
 # 물의 앞끝 (m): f > 0.5인 칸 중심의 가장 큰 x.
 liquid_front_x(cells::AbstractVector) = maximum(cell.x for cell in cells if cell.alpha_water > 0.5)
 
 function liquid_front_x(simulation::FreeSurfaceSimulation)
     grid = simulation.grid
     return maximum(cell_center(grid, cell)[1] for cell in interior_cells(grid) if simulation.fraction[cell] > 0.5)
+end
+
+"""
+    oscillation(times, values) -> (frequency, amplitude)
+
+흔들리는 값의 진동수 (1/s, 0을 위로 지나는 시각의 간격)와 진폭 (가장 큰 값과 작은 값의 차이의 절반).
+"""
+function oscillation(times, values)
+    crossings = [times[n] - values[n] * (times[n + 1] - times[n]) / (values[n + 1] - values[n])
+                 for n in 1:length(values) - 1 if values[n] < 0 <= values[n + 1]]
+    return ((length(crossings) - 1) / (crossings[end] - crossings[1]), (maximum(values) - minimum(values)) / 2)
 end
 
 end

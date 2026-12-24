@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OpenFOAM 튜토리얼을 그대로 (그리고 칸을 나눠) 풀고 칸 값을 CSV로 쓴다. long_openfoam_tutorials.jl의 기준 자료를 만든다.
-# 쓰임: tutorials.sh <비어 있는 작업 폴더> <CSV 폴더>    (저장소 루트에서 실행. 네 프로세스로 약 6분)
+# 쓰임: tutorials.sh <비어 있는 작업 폴더> <CSV 폴더>    (저장소 루트에서 실행. 네 프로세스로 약 20분)
 # 준비: Ubuntu 24.04에서 apt-get install openfoam (1912). 튜토리얼은 openfoam-examples 꾸러미를 풀어 쓴다:
 #   Docker 이미지는 /usr/share/doc을 설치하지 않으므로 apt-get download openfoam-examples 뒤에 dpkg-deb -x로 푼다.
 # 주의: 1912는 function object를 켜면 멈춘다 (IOstream "sha1" 오류). controlDict에서 functions를 뺀다.
@@ -19,19 +19,19 @@ mkdir "$WORK/package"
 mv "$WORK/package/tree/usr/share/doc/openfoam-examples/examples" "$WORK/examples"
 find "$WORK/examples" -name '*.gz' -not -path '*/resources/*' -exec gunzip -q {} +
 
-# prepare <튜토리얼> <새 폴더> <칸을 나누는 수> <끝 시각> <쓰는 간격>
+# prepare <튜토리얼> <새 폴더> <칸을 나누는 수> <끝 시각> <쓰는 간격> [시간 간격을 나누는 수, 기본: 칸과 같음]
 prepare() {
     cp -r "$WORK/examples/$1" "$WORK/$2"
-    python3 -I - "$WORK/$2" "$3" "$4" "$5" <<'PYTHON'
+    python3 -I - "$WORK/$2" "$3" "$4" "$5" "${6:-$3}" <<'PYTHON'
 import re, sys
-case, factor, end, interval = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+case, factor, end, interval, steps = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5])
 path = case + "/system/blockMeshDict"
 text = open(path).read()
 text = re.sub(r"(hex \([\d ]+\)\s*)\((\d+) (\d+) 1\)", lambda m: f"{m[1]}({int(m[2]) * factor} {int(m[3]) * factor} 1)", text)
 open(path, "w").write(text)
 path = case + "/system/controlDict"
 text = open(path).read()
-text = re.sub(r"(?m)^deltaT\s+([\d.e-]+);", lambda m: f"deltaT {float(m[1]) / factor};", text)
+text = re.sub(r"(?m)^deltaT\s+([\d.e-]+);", lambda m: f"deltaT {float(m[1]) / steps};", text)
 settings = {"startFrom": "startTime", "startTime": "0", "endTime": end, "writeInterval": interval,
             "writeFormat": "ascii", "writePrecision": "10", "writeCompression": "off"}
 if factor > 1:
@@ -44,10 +44,26 @@ open(path, "w").write(text + "\n#remove (functions)\n")
 PYTHON
 }
 
+# prepare_obstacle <새 폴더> <변마다 칸 수>: 3D 튜토리얼. 저절로 나누는 격자 대신 고른 격자로 푼다.
+prepare_obstacle() {
+    cp -r "$WORK/examples/$OBSTACLE" "$WORK/$1"
+    cp -r "$WORK/$1/0.orig" "$WORK/$1/0"
+    sed -i "s/(32 32 32)/($2 $2 $2)/" "$WORK/$1/system/blockMeshDict"
+    sed -i 's/^dynamicFvMesh .*/dynamicFvMesh staticFvMesh;/' "$WORK/$1/constant/dynamicMeshDict"
+    sed -i 's/^endTime .*/endTime 0.4;/; s/^writeInterval .*/writeInterval 0.2;/; s/^writePrecision .*/writePrecision 8;/' "$WORK/$1/system/controlDict"
+    echo '#remove (functions)' >> "$WORK/$1/system/controlDict"
+}
+
 # solve <폴더> <풀이 프로그램>
 solve() {
     cd "$WORK/$1"
     blockMesh > log.blockMesh 2>&1
+    if [ -f system/topoSetDict ]; then
+        topoSet > log.topoSet 2>&1
+    fi
+    if [ -f createObstacle.setSet ]; then
+        subsetMesh -overwrite c0 -patch walls > log.subsetMesh 2>&1
+    fi
     if [ -f system/setFieldsDict ]; then
         cp 0/alpha.water.orig 0/alpha.water
         setFields > log.setFields 2>&1
@@ -62,6 +78,9 @@ export_case() {
 CAVITY=incompressible/icoFoam/cavity
 BENARD=heatTransfer/buoyantBoussinesqPimpleFoam/BenardCells
 DAM=multiphase/interFoam/laminar/damBreak/damBreak
+OFFSET=incompressible/nonNewtonianIcoFoam/offsetCylinder
+OBSTACLE=multiphase/interFoam/laminar/damBreakWithObstacle
+POROUS=incompressible/pisoFoam/laminar/porousBlockage
 prepare $CAVITY/cavity cavity 1 0.5 0.5
 prepare $CAVITY/cavity cavity_x4 4 0.5 0.5
 prepare $CAVITY/cavityClipped cavity_clipped 1 0.6 0.6
@@ -71,11 +90,25 @@ prepare $BENARD benard_cells 1 1000 1000
 prepare $BENARD benard_cells_x3 3 1000 1000
 prepare $DAM dam_break 1 0.4 0.2
 prepare $DAM dam_break_x3 3 0.4 0.2
+prepare_obstacle dam_break_with_obstacle 32
+prepare_obstacle dam_break_with_obstacle_x2 64
+prepare $OFFSET offset_cylinder 1 2 2
+# 이 풀이 프로그램은 점성의 기울기를 명시적으로 푼다. 칸을 나누면 시간 간격을 훨씬 더 줄여야 발산하지 않는다 (칸 2배에서 50분의 1).
+prepare $OFFSET offset_cylinder_x2 2 2 2 50
+prepare $POROUS porous_blockage 1 300 0.5
+prepare $POROUS porous_blockage_x3 3 300 0.5
 for name in cavity cavity_clipped cavity_graded cavity_x4 cavity_clipped_x4; do (solve $name icoFoam); done
 (solve benard_cells buoyantBoussinesqPimpleFoam) &
 (solve benard_cells_x3 buoyantBoussinesqPimpleFoam) &
 (solve dam_break interFoam) &
 (solve dam_break_x3 interFoam) &
+for job in $(jobs -p); do wait "$job"; done
+(solve dam_break_with_obstacle interFoam) &
+(solve dam_break_with_obstacle_x2 interFoam) &
+(solve offset_cylinder nonNewtonianIcoFoam) &
+(solve offset_cylinder_x2 nonNewtonianIcoFoam) &
+(solve porous_blockage pisoFoam) &
+(solve porous_blockage_x3 pisoFoam) &
 for job in $(jobs -p); do wait "$job"; done
 
 for name in cavity cavity_x4; do export_case $name $name 0.5 U; done
@@ -84,4 +117,12 @@ export_case cavity_graded cavity_graded 0.7 U
 for name in benard_cells benard_cells_x3; do export_case $name $name 1000 U T; done
 for name in dam_break dam_break_x3; do
     for time in 0.2 0.4; do export_case $name ${name}_$time $time alpha.water; done
+done
+for name in offset_cylinder offset_cylinder_x2; do export_case $name $name 2 U p; done
+# 소용돌이가 자란 뒤 (100~300초)의 평균 속도와 뒤쪽 점 (3, 0)의 기록
+for name in porous_blockage porous_blockage_x3; do
+    julia --startup-file=no "$TOOLS/export_wake.jl" "$WORK/$name" "$OUTPUT/$name.csv" "$OUTPUT/${name}_history.csv" 100 3 0
+done
+for name in dam_break_with_obstacle dam_break_with_obstacle_x2; do
+    for time in 0.2 0.4; do julia --startup-file=no "$TOOLS/export_blocks.jl" "$WORK/$name" "$OUTPUT/${name}_$time.csv" $time alpha.water 0.03125; done
 done

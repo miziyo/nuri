@@ -127,6 +127,7 @@
 | 193 | 일정한 하중이 함께 있을 때의 항복과 피로 판정, 화면에서 일정한 하중 정하기 (2026-12-24) | NuriSolid3D, NuriOperations, NuriScreen | `docs/reports/193-fatigue-with-steady-load.md`. 합친 응력은 CalculiX와 0.2% 안 |
 | 194 | 일정한 하중과 합친 응력을 3D 색으로 보기, 1D 블록 목록의 준비 시간 줄이기 (2026-12-24) | NuriOperations, NuriScreen, NuriSolid3D, NuriDiagram | `docs/reports/194-combined-stress-colors.md`. 블록 목록 준비 319초 → 82초 |
 | 195 | 상자 유동의 온도와 부력, OpenFOAM 튜토리얼 비교 (2026-12-24) | NuriFlow3D, NuriOperations | 공동 3종 속도 1.2~1.6 %, Bénard 대류 열전달 0.3 %, 댐 붕괴 물 자리 5 % (0.2초) (`long_openfoam_tutorials.jl`) |
+| 195b | 변하는 점성 (비뉴턴 유체), 다공질 구역, 점성이 큰 흐름의 압력 오류 고침 (2026-12-24) | NuriFlow3D, NuriOperations | 통로의 압력 −0.8 % (칸 16개), 다공질 소용돌이의 진동수 1.6 %, 원기둥 둘레의 압력 강하 −10 % (`long_openfoam_tutorials.jl`) |
 | 170 | 1D 블록 연결 화면: 블록을 끌어 놓고, 선으로 잇고, 풀고, 그래프를 본다 (2026-12-23) | NuriDiagram (새 패키지), NuriScreen | 화면에서만 만든 RC 회로가 V(1 − e^(−t/RC))와 5.4 µV (5 V의 1.1e-6) 안. 예제 1D 케이스 73개를 모두 읽음 |
 
 - defeaturing 자동 지우기: 열전도와 구조는 켬. 유동은 추천만 한다 (2026-12-18 사용자 결정).
@@ -208,9 +209,12 @@
 
 목표 (사용자): OpenFOAM의 기본 열유체 튜토리얼을 Nuri가 모두 푼다. 튜토리얼마다의 상태와 만들 순서는 [`openfoam-tutorials.md`](openfoam-tutorials.md)에 있다.
 
-- 지금: 5개 맞음 (공동 3종, Bénard 대류, 댐 붕괴), 9개 아직 풀지 않음, 28개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`.
+- 지금: 8개 맞음 (공동 3종, Bénard 대류, 댐 붕괴 2종, 변하는 점성, 다공질 네모), 8개 아직 풀지 않음, 26개 기능이 빠짐. 보고서 `reports/195-openfoam-tutorials.md`, `reports/195b-viscosity-and-porous.md`.
+- 난류가 필요한 튜토리얼은 작업 196 (난류 스레드)이 한다. 그쪽은 `internal_*.jl`과 `turbulence_model.jl`을 고친다.
 - 새 기능: 상자 유동의 온도와 부력 (`box_heat.jl`, `box_heat_case.jl`). 균일 격자와 층류만 된다. 몸은 단열이다. 예: `examples/openfoam_tutorials/benard_cells.toml`.
-- **다음 작업:** 변하는 점성 (`offsetCylinder`), 다공질 저항 (`porousBlockage`). 시작할 곳: `convection_diffusion.jl`의 `momentum_flux` (ν가 상수다), `simulation.jl`의 `step!`. 그다음은 압축성 유동 (새 풀이기). 난류가 필요한 것은 난류 작업과 나눈다.
+- 변형 속도에 따라 변하는 점성 (`[viscosity_model]`, `box_viscosity.jl`)과 다공질 구역 (`[[porous]]`, `box_porosity.jl`)도 균일 격자에서 푼다. 예: `examples/openfoam_tutorials/offset_cylinder.toml`, `porous_blockage.toml`.
+- **다음 작업:** (1) 기능은 있으나 풀지 않은 튜토리얼 (`stokesI`, `elbow`, `flange`부터). (2) 압축성 유동 (`shockTube`, `obliqueShock`, `forwardStep`, `wedge15Ma5`, 새 풀이기). (3) 점성이 크거나 열이 빨리 퍼지는 문제의 속도: 확산을 명시적으로 풀어 시간 단계가 h²/ν에 묶인다. 시간의 4분의 3은 압력 풀이다.
+- 주의: 균일 격자의 몸 (BDIM)은 시간 간격이 짧을수록 두꺼워진다. 점성이 큰 흐름에서 차이가 난다 (`offsetCylinder` 압력 강하: 간격을 8분의 1로 하면 226 → 243). 옥트리는 `wall_share`로 이 문제를 없앴다. 균일 격자에는 아직 없다.
 - 방법: `benchmarks/openfoam/tutorials.sh`에 튜토리얼을 더하고, 칸을 나눈 OpenFOAM 풀이를 기준으로 `long_openfoam_tutorials.jl`에 비교를 더한다. 풀어 보지 않은 것을 "맞음"으로 적지 않는다.
 - 주의: 자연 대류는 정상 해가 여러 개일 수 있다. 소용돌이 수를 먼저 맞추고 비교한다.
 

@@ -14,6 +14,8 @@
 - `shape`: 몸 (처음 위치), `motion`: 몸의 정해진 운동 (`RigidMotion`, 정지한 몸은 `nothing`),
   `body_region`: 움직이는 몸의 계수를 마지막으로 잰 칸 범위
 - `heat`: 온도와 부력 (`BoxHeat`). 온도를 풀지 않으면 `nothing`
+- `viscosity`: 변하는 점성 (`BoxViscosity`). `nothing`이면 점성은 `nu`로 일정하다
+- `porosity`: 다공질 구역 (`BoxPorosity`). 없으면 `nothing`
 """
 mutable struct FlowSimulation{S <: ConvectionScheme}
     grid::StaggeredGrid
@@ -43,22 +45,27 @@ mutable struct FlowSimulation{S <: ConvectionScheme}
     motion::Union{Nothing, RigidMotion}
     body_region::CartesianIndices{3, NTuple{3, UnitRange{Int}}}
     heat::Union{Nothing, BoxHeat}
+    viscosity::Union{Nothing, BoxViscosity}
+    porosity::Union{Nothing, BoxPorosity}
 end
 
 """
     FlowSimulation(grid, boundaries; nu, density=1.0, shape=nothing, scheme=QuickScheme(),
-                   cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing, heat=nothing)
+                   cfl=0.5, reference_velocity=1.0, initial_velocity=(0, 0, 0), poisson_tolerance=nothing, heat=nothing,
+                   viscosity_model=nothing, porous_zones=PorousZone[])
 
 해석 상태를 만든다. `initial_velocity`는 상수 튜플이거나 함수 `x -> (u₁, u₂, u₃)`이다.
 `shape`가 있으면 BDIM 계수를 재고 압력 방정식 계수 L = μ₀를 쓴다.
 `motion` (`RigidMotion`)이 있으면 몸이 정해진 운동을 한다: 단계마다 몸 근처 계수와 몸 속도 V를 다시 잰다.
 `heat` (`BoxHeat`)가 있으면 온도와 부력을 함께 푼다.
-`poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다.
+`viscosity_model` (`ViscosityModel`)이 있으면 점성은 변형 속도에 따라 변한다. `porous_zones`는 다공질 구역 (`PorousZone`)의 목록이다.
+`poisson_tolerance`의 기본값은 1e-6 U_ref (h·∇·u의 최댓값 한계)이다. 점성 때문에 시간 간격이 짧으면 그만큼 더 줄인다 (`stage_tolerance`).
 """
 function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::Real, density::Real=1.0,
                         shape=nothing, scheme::ConvectionScheme=QuickScheme(), cfl::Real=0.5,
                         reference_velocity::Real=1.0, initial_velocity=(0.0, 0.0, 0.0),
-                        poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing, heat=nothing)
+                        poisson_tolerance=nothing, epsilon_m=nothing, motion=nothing, heat=nothing,
+                        viscosity_model=nothing, porous_zones=PorousZone[])
     if nu <= 0
         throw(ArgumentError("kinematic viscosity nu must be positive, got $(nu)"))
     end
@@ -85,10 +92,14 @@ function FlowSimulation(grid::StaggeredGrid, boundaries::DomainBoundaries; nu::R
         u, similar(u), similar(u), similar(u), similar(u),
         scalar_field(grid), scalar_field(grid), scalar_field(grid), scalar_field(grid),
         poisson, 0.0, 0, Float64(cfl), Float64(reference_velocity), tolerance, 0.0, 0,
-        shape, motion, region, heat)
+        shape, motion, region, heat,
+        viscosity_model === nothing ? nothing : BoxViscosity(grid, viscosity_model),
+        isempty(porous_zones) ? nothing : BoxPorosity(grid, porous_zones))
     apply_velocity_bc!(simulation.u, grid, boundaries, 0.0)
     apply_bdim!(simulation.u, simulation.u, body, grid, simulation.scratch)
     project!(simulation, simulation.potential_predictor)
+    apply_tangential_bc!(simulation.u, grid, boundaries, 0.0)
+    current_viscosity!(simulation, simulation.viscosity)
     return simulation
 end
 
@@ -113,10 +124,11 @@ end
 
 명시적 2단 전진의 안정 한계를 합친 시간 간격 (s):
 
-    dt = CFL / (Σ_d max|u_d| / h + 6 ν / h²)
+    dt = CFL / (Σ_d max|u_d| / h + 6 ν / h² + ν D + F |u| / 2)
 
 ν 항은 3D 확산의 안정 한계 ν dt / h² ≤ 1/6에서 온다. max|u_d|는 U_ref보다 작지 않게 한다.
-온도를 풀면 ν 자리에 ν와 열확산율 α 가운데 큰 값을 쓴다.
+온도를 풀면 ν 자리에 ν와 열확산율 α 가운데 큰 값을 쓴다. 점성이 변하면 마지막으로 잰 점성 가운데 가장 큰 값을 쓴다.
+D와 F는 다공질 구역의 저항이다 (`PorousZone`).
 """
 function stable_time_step(simulation::FlowSimulation)
     h = simulation.grid.h
@@ -125,8 +137,9 @@ function stable_time_step(simulation::FlowSimulation)
         largest = maximum(abs, view(simulation.u, :, :, :, d))
         speed_sum += max(largest, simulation.reference_velocity / sqrt(3.0))
     end
-    diffusivity = simulation.heat === nothing ? simulation.nu : max(simulation.nu, simulation.heat.diffusivity)
-    return simulation.cfl / (speed_sum / h + 6 * diffusivity / h^2)
+    nu = simulation.viscosity === nothing ? simulation.nu : simulation.viscosity.largest
+    diffusivity = simulation.heat === nothing ? nu : max(nu, simulation.heat.diffusivity)
+    return simulation.cfl / (speed_sum / h + 6 * diffusivity / h^2 + largest_drag_rate(simulation.porosity, nu, speed_sum))
 end
 
 """
@@ -147,17 +160,17 @@ function divergence_source!(source, u, grid::StaggeredGrid)
 end
 
 """
-    project!(simulation, potential) -> (iterations, residual)
+    project!(simulation, potential; tolerance=simulation.poisson_tolerance) -> (iterations, residual)
 
 투영: ∇·(μ₀ ∇φ) = ∇·u를 풀고 u ← u − μ₀ ∇φ. φ는 `potential` (m²/s, 이전 값이 초기 추정)이다.
 """
-function project!(simulation, potential)
+function project!(simulation, potential; tolerance::Real=simulation.poisson_tolerance)
     grid = simulation.grid
     h = grid.h
     source = simulation.divergence_source
     divergence_source!(source, simulation.u, grid)
     iterations, residual = solve_poisson!(simulation.poisson, potential, source;
-                                          tolerance=simulation.poisson_tolerance * h)
+                                          tolerance=tolerance * h)
     coefficient = simulation.poisson.levels[1].face_coefficient
     u = simulation.u
     threaded_slabs(interior_cells(grid)) do cell
@@ -168,6 +181,11 @@ function project!(simulation, potential)
     simulation.last_poisson_iterations += iterations
     return (iterations, residual)
 end
+
+# 압력은 p = 2 φ/dt이므로 φ의 오차가 같으면 시간 간격이 짧을수록 압력의 오차가 커진다.
+# 점성이 시간 간격을 정하는 흐름에서는 대류가 정하는 간격 (CFL h / (√3 U_ref))에 견준 비율만큼 한계를 줄인다.
+stage_tolerance(simulation::FlowSimulation, dt::Real) =
+    simulation.poisson_tolerance * min(1.0, sqrt(3.0) * simulation.reference_velocity * dt / (simulation.cfl * simulation.grid.h))
 
 """
     step!(simulation; dt=stable_time_step(simulation)) -> simulation
@@ -180,30 +198,36 @@ end
    (WaterLily.jl과 같은 순서: 이미 BDIM을 거친 u*에 μ₀를 다시 곱하지 않는다)
 3. 압력 p = 2 φ₂ / dt
 
-r(u)는 대류·확산 항 (`momentum_rhs!`)이고, 온도를 풀면 부력 (`add_buoyancy!`)을 더한다. 온도는 같은 두 단계로 전진한다. 정상 상태에서 해는 dt와 무관하다.
+r(u)는 대류·확산 항 (`momentum_rhs!`)이고, 온도를 풀면 부력 (`add_buoyancy!`), 다공질 구역이 있으면 그 저항 (`add_porous_drag!`)을 더한다. 온도는 같은 두 단계로 전진한다. 정상 상태에서 해는 dt와 무관하다.
 """
 function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation))
     grid = simulation.grid
     next_time = simulation.time + dt
     simulation.last_poisson_iterations = 0
+    tolerance = stage_tolerance(simulation, dt)
     simulation.u_start .= simulation.u
     if simulation.motion !== nothing
         move_body!(simulation, next_time)
     end
 
     # 1. 예측
-    momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, simulation.nu, simulation.scheme)
+    viscosity = current_viscosity!(simulation, simulation.viscosity)
+    momentum_rhs!(simulation.rhs_start, simulation.u_start, grid, viscosity, simulation.scheme)
+    add_porous_drag!(simulation.rhs_start, simulation.porosity, viscosity, simulation.u_start, grid)
     add_buoyancy!(simulation.rhs_start, simulation.heat, grid)
     predict_heat!(simulation.heat, simulation, dt)
     @. simulation.u = simulation.u_start + dt * simulation.rhs_start
     finish_stage!(simulation, next_time)
     simulation.potential_predictor .= simulation.pressure .* dt
-    project!(simulation, simulation.potential_predictor)
+    project!(simulation, simulation.potential_predictor; tolerance=tolerance)
+    apply_tangential_bc!(simulation.u, grid, simulation.boundaries, next_time)
 
     # 2. 보정: u = (u* + B(u⁰ + dt r(u*))) / 2. B는 경계 조건 + BDIM이다.
     #    u*는 이미 BDIM을 거쳤으므로 평균 전에 다시 BDIM을 걸지 않는다 (전이층에서 μ₀를 두 번 곱하지 않게).
     corrected = simulation.rhs_predicted
-    momentum_rhs!(corrected, simulation.u, grid, simulation.nu, simulation.scheme)
+    viscosity = current_viscosity!(simulation, simulation.viscosity)
+    momentum_rhs!(corrected, simulation.u, grid, viscosity, simulation.scheme)
+    add_porous_drag!(corrected, simulation.porosity, viscosity, simulation.u, grid)
     add_buoyancy!(corrected, simulation.heat, grid)
     correct_heat!(simulation.heat, simulation, dt)
     @. corrected = simulation.u_start + dt * corrected
@@ -212,7 +236,8 @@ function step!(simulation::FlowSimulation; dt::Real=stable_time_step(simulation)
     @. simulation.u = 0.5 * (simulation.u + corrected)
     apply_velocity_bc!(simulation.u, grid, simulation.boundaries, next_time)
     simulation.potential_corrector .= simulation.pressure .* (dt / 2)
-    project!(simulation, simulation.potential_corrector)
+    project!(simulation, simulation.potential_corrector; tolerance=tolerance)
+    apply_tangential_bc!(simulation.u, grid, simulation.boundaries, next_time)
     @. simulation.pressure = simulation.potential_corrector * 2 / dt
     fill_pressure_ghosts!(simulation.pressure, grid)
 
@@ -298,10 +323,12 @@ function run_until_steady!(simulation::FlowSimulation; end_time::Real, steady_to
     heat_snapshot = heat === nothing ? nothing : copy(heat.temperature)
     snapshot_time = simulation.time
     while simulation.time < end_time
-        dt = min(stable_time_step(simulation), end_time - simulation.time)
-        if dt <= 1e-14 * max(1.0, end_time)
+        remaining = end_time - simulation.time
+        if remaining <= 1e-14 * max(1.0, end_time)
             break
         end
+        # 마지막 단계만 아주 짧으면 압력 p = 2 φ/Δt가 튄다. 남은 시간을 같은 길이의 단계로 나눠 끝 시각에 맞춘다.
+        dt = remaining / ceil(remaining / stable_time_step(simulation))
         step!(simulation; dt=dt)
         if simulation.steps % check_every == 0
             change = 0.0
@@ -333,3 +360,10 @@ function run_until_steady!(simulation::FlowSimulation; end_time::Real, steady_to
     end
     return (steady=false, time=simulation.time, steps=simulation.steps, residual=residual)
 end
+
+# 점성이 변하는 상자 유동의 점성 (힘을 잴 때 쓴다).
+viscosity_at_rate(simulation::FlowSimulation, rate::Real) =
+    simulation.viscosity === nothing ? simulation.nu : simulation.viscosity.model(rate)
+
+viscosity_at(simulation::FlowSimulation, position) =
+    simulation.viscosity === nothing ? simulation.nu : simulation.viscosity.model(strain_rate_at(simulation, position))
