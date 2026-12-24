@@ -44,13 +44,13 @@ const EVEN_FREQUENCY_COUNT = 60
 
     u(ω) = u_s + Σ_k φ_k (p_k / m_k) [1 / (ω_k² − ω² + 2 i ζ ω_k ω) − 1 / ω_k²],   K u_s = F.
 
-`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`). 부품 하나에만 쓴다.
+`coarse`에 요소를 나누기 전 격자의 응답 (같은 하중과 진동수 범위)을 주면 모드를 처음부터 찾지 않고 그 모드를 고친다 (`refined_modes`).
 
 모드는 $(MODE_RANGE_FACTOR) f₂까지 넣는다. 바닥이 흔들리면 F = −M r a (r은 모든 절점이 함께 움직이는 벡터)다.
 """
 function solve_harmonic(problem::SolidSystem, frequency_range_hz; damping_ratio::Real,
                         base_acceleration_m_s2=(0.0, 0.0, 0.0), loaded_state::Union{Nothing, SolidSolution}=nothing,
-                        coarse::Union{Nothing, HarmonicResult{SolidProblem}}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
+                        coarse::Union{Nothing, HarmonicResult}=nothing, solver::AbstractLinearSolver=MultifrontalLDLT())
     first_hz, last_hz = Float64.(frequency_range_hz)
     if first_hz < 0 || last_hz <= first_hz
         throw(ArgumentError("frequency range must satisfy 0 <= f1 < f2, got $(frequency_range_hz)"))

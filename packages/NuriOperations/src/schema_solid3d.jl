@@ -36,7 +36,7 @@ solid_mesh_key(text="격자. 비워 두면 툴이 정한다"; max_dofs_key=key("
 refined_mesh_key() = table("mesh", [
     number("element_size", "m", "요소의 크기"; auto=true, default="auto", positive=true),
     key("subdivision_depth", :integer, "잘린 요소의 적분을 나누는 깊이"; default=2),
-    key("stress_refinement", :bool, "최대 응력 근처를 나눠 다시 푼다. 자동: 요소 크기가 자동이면 켠다. 부품이 여럿이면 쓰지 않는다"; auto=true, default="auto"),
+    key("stress_refinement", :bool, "최대 응력 근처를 나눠 다시 푼다. 자동: 요소 크기가 자동이면 켠다. 부품이 여럿이면 접촉이 모두 붙임일 때만 켠다"; auto=true, default="auto"),
     number("stress_tolerance", "", "최대 응력이 이 비율보다 적게 바뀌면 멈춘다"; default=0.03, positive=true),
     key("max_refinements", :integer, "나누는 횟수의 한도"; default=4),
     key("max_dofs", :integer, "자유도의 한도"; default=300000, positive=true),
