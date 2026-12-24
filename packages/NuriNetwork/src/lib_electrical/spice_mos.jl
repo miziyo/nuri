@@ -71,7 +71,7 @@ struct SpiceMOSCore <: Component
     state_of_port::NTuple{4, Int}
     initial_states::Vector{Float64}
     # 사용자가 준 키워드 (회로 환경 `EnvironmentParameters`를 받을 때 다시 만드는 데 쓴다).
-    keywords::NamedTuple
+    keywords::Dict{Symbol, Any}
 end
 
 """
@@ -130,7 +130,7 @@ U0 cm²/(V s), NSUB cm⁻³, NFS cm⁻², TOX m, CJ F/m², CJSW F/m, CGxO F/m.
 SpiceNMOS(; keywords...) = spice_nmos(values(keywords); keywords...)
 
 # `SpiceNMOS`의 본체다. `given`은 사용자가 준 키워드 모음이다.
-function spice_nmos(given::NamedTuple; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VTO=0, GAMMA=0,
+function spice_nmos(::NamedTuple; level=1, area=1, scale=1, L=1e-4, W=1e-4, LD=0, KP=2e-5, VTO=0, GAMMA=0,
                    PHI=0.6, LAMBDA=0,
                    IS=1e-14, JS=0, N=1, AD=0, AS=0, PD=0, PS=0, RD=0, RS=0, RSH=0, NRD=1, NRS=1, TOX=1e-7, NSUB=0,
                    U0=600, THETA=0, ETA=0, KAPPA=0.2, VMAX=0, NFS=0, XJ=0, DELTA=0, junction_capacitance=false,
@@ -138,6 +138,10 @@ function spice_nmos(given::NamedTuple; level=1, area=1, scale=1, L=1e-4, W=1e-4,
                    intrinsic_capacitance=:none, initial_condition=false, ICVDS=0, ICVGS=0, ICVBS=0,
                    temperature=:device, TFIXED=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12,
                    TMEAS=300.15, polarity=:n)
+    given = ee_resolved_keywords((; level, area, scale, L, W, LD, KP, VTO, GAMMA, PHI, LAMBDA, IS, JS, N, AD, AS, PD,
+        PS, RD, RS, RSH, NRD, NRS, TOX, NSUB, U0, THETA, ETA, KAPPA, VMAX, NFS, XJ, DELTA, junction_capacitance, CBD,
+        CBS, CJ, MJ, CJSW, MJSW, PB, FC, CGSO, CGDO, CGBO, intrinsic_capacitance, initial_condition, ICVDS, ICVGS,
+        ICVBS, temperature, TFIXED, TOFFSET, circuit_temperature_K, GMIN, TMEAS, polarity))
     p = ee_polarity_sign(polarity)
     if level != 1 && level != 3
         throw(ArgumentError("level must be 1 or 3"))

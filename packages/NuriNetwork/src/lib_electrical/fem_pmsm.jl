@@ -57,6 +57,10 @@ Park 규칙 (`park_rule`, 자속 표 방식만): 표를 (i_d, s i_q, θ + Δθ)�
 - `:speed_table` (자속 표 방식): P(전류 축, |ω|) 표 `rotor_loss_table_W`, `stator_loss_table_W`.
 철손 표는 끝 값으로 고정한다 (β 축도 주기로 접지 않는다).
 
+기본 표: 표 방식의 표·축 키워드를 하나도 주지 않으면 (`nothing`) 기본 표를 쓴다. 기본 표는 상수 인덕턴스 예시다
+(비돌극 선형 기계 L = 2e-4 H, ψ = 0.02 Wb, `fem_pmsm_example_tables`). 표를 일부만 주면 빠진 표를 `ArgumentError`로
+알린다.
+
 L_0은 `:mutual_2d`, 3·4차원에서 쓰지 않는다 (Simscape와 같다). 열 포트, 개방 권선, 표 밖 오류 선택지는 없다. 중성점이
 떠 있으면 (n 포트를 아무 데도 잇지 않으면) 영상 전류가 정해지지 않으므로 n 포트를 회로에 이어야 한다.
 `instrumented=true`이면 출력 (i_a, i_b, i_c [A], T_e [N·m], P₁, P₂ [W], θ [rad], ω [rad/s])을 낸다. P₁, P₂는 경험식에서
@@ -108,18 +112,164 @@ function fem_third_shift(angles_rad)
     return intervals ÷ 3
 end
 
-function fem_required_table(value, name)
+# 표 키워드 값. 주지 않았으면 (`nothing`) 예시 표 사전 `example`의 값을 쓰고, 거기에도 없으면 오류다.
+function fem_required_table(value, name, example=Dict{Symbol, Any}())
+    if value === nothing
+        value = get(example, name, nothing)
+    end
     if value === nothing
         throw(ArgumentError("$name is required for this parameterization"))
     end
     return fem_nested_array(value)
 end
 
-function fem_required_axis(value, name)
+function fem_required_axis(value, name, example=Dict{Symbol, Any}())
+    if value === nothing
+        value = get(example, name, nothing)
+    end
     if value === nothing
         throw(ArgumentError("$name is required for this parameterization"))
     end
     return Float64.(collect(value))
+end
+
+"""
+    fem_example_when_missing(given, example)
+
+예시 표 사전 `example` (키워드 이름 => 값)의 키를 `given` (표 키워드의 NamedTuple)이 하나도 주지 않았으면 (모두
+`nothing`) `example`을, 하나라도 주었으면 빈 사전을 낸다. 표를 일부만 주면 예시 표와 섞지 않고 빠진 표를 오류로 알린다.
+"""
+function fem_example_when_missing(given::NamedTuple, example::Dict{Symbol, Any})
+    for name in keys(example)
+        if getfield(given, name) !== nothing
+            return Dict{Symbol, Any}()
+        end
+    end
+    return example
+end
+
+# 기본 예시 표의 기계 (비돌극 선형 PMSM): 상수 인덕턴스 L, 상호 인덕턴스 M_s, 자석 자속 ψ, 전류 범위 ±I_max.
+const FEM_PMSM_EXAMPLE_INDUCTANCE_H = 2e-4
+const FEM_PMSM_EXAMPLE_MUTUAL_H = 2e-5
+const FEM_PMSM_EXAMPLE_PM_FLUX_Wb = 0.02
+const FEM_PMSM_EXAMPLE_CURRENT_A = 100.0
+
+"""
+    fem_example_angles_deg(pole_pairs)
+
+예시 표의 기계각 축 [deg]: 한 전기 주기 0 … 360/N 도를 24 구간 (25점, 구간 수가 3의 배수)으로 나눈다.
+"""
+fem_example_angles_deg(pole_pairs) = collect(range(0.0, 360.0 / pole_pairs; length=25))
+
+"""
+    fem_example_advances_deg()
+
+예시 표의 전류 앞섬각 축 β [deg]: −180 … 180 도를 15도 간격 (25점)으로 나눈다.
+"""
+fem_example_advances_deg() = collect(range(-180.0, 180.0; length=25))
+
+"""
+    fem_example_phase_a_flux_Wb(d_flux_Wb, q_flux_Wb, electrical_rad)
+
+dq 자속에서 A상 자속 λ_A = λ_d cos θ_e − λ_q sin θ_e를 낸다 (영상 성분 없음, `fem_inverse_park`의 A상).
+"""
+fem_example_phase_a_flux_Wb(d_flux_Wb, q_flux_Wb, electrical_rad) =
+    d_flux_Wb * cos(electrical_rad) - q_flux_Wb * sin(electrical_rad)
+
+"""
+    fem_pmsm_example_tables(form, pole_pairs) -> Dict{Symbol, Any}
+
+표 방식 `form`의 기본 표 (키워드 이름 => 값)다. 기본 표는 상수 인덕턴스 예시다: 비돌극 선형 기계
+
+    λ_d = L i_d + ψ,   λ_q = L i_q,   λ_A = λ_d cos(N θ) − λ_q sin(N θ),   T = 1.5 N ψ i_q
+
+(L = 2e-4 H, ψ = 0.02 Wb, 표의 (i_d, i_q, θ) 좌표). 상 표 (`:mutual_2d`, 4차원)는 자기 인덕턴스 L − M_s, 상호 인덕턴스
+−M_s (M_s = 2e-5 H)와 ∂λ_A/∂θ = −N ψ sin(N θ)이다. 전류 축은 ±100 A의 3점 (dq 자속 표는 5점, 크기 I는 0 … 100 A 3점),
+각 축은 `fem_example_angles_deg`, 앞섬각 축은 `fem_example_advances_deg`다.
+"""
+function fem_pmsm_example_tables(form, pole_pairs)
+    inductance_H = FEM_PMSM_EXAMPLE_INDUCTANCE_H
+    mutual_H = FEM_PMSM_EXAMPLE_MUTUAL_H
+    pm_flux_Wb = FEM_PMSM_EXAMPLE_PM_FLUX_Wb
+    peak_A = FEM_PMSM_EXAMPLE_CURRENT_A
+    phase_currents = [-peak_A, 0.0, peak_A]
+    dq_currents = [-peak_A, -peak_A / 2, 0.0, peak_A / 2, peak_A]
+    magnitudes = [0.0, peak_A / 2, peak_A]
+    advances_deg = fem_example_advances_deg()
+    angles_deg = fem_example_angles_deg(pole_pairs)
+    angles_rad = deg2rad.(angles_deg)
+    # 자석 자속의 각 미분 ∂(ψ cos Nθ)/∂θ [Wb/rad].
+    angle_slope(angle_rad) = -pole_pairs * pm_flux_Wb * sin(pole_pairs * angle_rad)
+    # 토크 T = 1.5 N ψ i_q [N·m] (비돌극).
+    torque_of_q(q_A) = 1.5 * pole_pairs * pm_flux_Wb * q_A
+    example = Dict{Symbol, Any}()
+    if form == :mutual_2d
+        example[:currents_A] = phase_currents
+        example[:angles_deg] = angles_deg
+        example[:flux_current_slope_table_H] = [inductance_H - mutual_H for current_A in phase_currents,
+            angle in angles_rad]
+        example[:flux_angle_slope_table_Wb_rad] = [angle_slope(angle) for current_A in phase_currents,
+            angle in angles_rad]
+        # 상 토크의 합이 1.5 N ψ i_q가 되는 상 토크 −N ψ i sin(N θ) (calculate_torque=false일 때 쓴다).
+        example[:torque_table_N_m] = [current_A * angle_slope(angle) for current_A in phase_currents,
+            angle in angles_rad]
+    elseif form == :sine_2d
+        example[:d_currents_A] = phase_currents
+        example[:q_currents_A] = phase_currents
+        example[:d_inductance_table_H] = fill(inductance_H, 3, 3)
+        example[:q_inductance_table_H] = fill(inductance_H, 3, 3)
+        example[:pm_flux_table_Wb] = fill(pm_flux_Wb, 3, 3)
+    elseif form == :derivative_3d
+        example[:d_currents_A] = phase_currents
+        example[:q_currents_A] = phase_currents
+        example[:angles_deg] = angles_deg
+        example[:a_slope_table_H] = [inductance_H - mutual_H for d_A in phase_currents, q_A in phase_currents,
+            angle in angles_rad]
+        example[:b_slope_table_H] = [-mutual_H for d_A in phase_currents, q_A in phase_currents, angle in angles_rad]
+        example[:c_slope_table_H] = [-mutual_H for d_A in phase_currents, q_A in phase_currents, angle in angles_rad]
+        example[:angle_slope_table_Wb_rad] = [angle_slope(angle) for d_A in phase_currents, q_A in phase_currents,
+            angle in angles_rad]
+        example[:torque_table_N_m] = [torque_of_q(q_A) for d_A in phase_currents, q_A in phase_currents, angle in angles_rad]
+    elseif form == :derivative_4d
+        example[:a_currents_A] = phase_currents
+        example[:b_currents_A] = phase_currents
+        example[:c_currents_A] = phase_currents
+        example[:angles_deg] = angles_deg
+        shape = (3, 3, 3, length(angles_rad))
+        example[:a_slope_table_H] = fill(inductance_H - mutual_H, shape)
+        example[:b_slope_table_H] = fill(-mutual_H, shape)
+        example[:c_slope_table_H] = fill(-mutual_H, shape)
+        example[:angle_slope_table_Wb_rad] = [angle_slope(angle) for a_A in phase_currents, b_A in phase_currents,
+            c_A in phase_currents, angle in angles_rad]
+        # i_q는 상 전류의 Park 변환이다.
+        example[:torque_table_N_m] = [torque_of_q(fem_park(pole_pairs * angle, a_A, b_A, c_A)[2])
+            for a_A in phase_currents, b_A in phase_currents, c_A in phase_currents, angle in angles_rad]
+    else
+        polar = form in (:flux_dq_polar, :flux_a_polar)
+        if polar
+            example[:current_magnitudes_A] = magnitudes
+            example[:current_advances_deg] = advances_deg
+            # 극좌표 (I, β)에서 i_d = −I sin β, i_q = I cos β.
+            currents = [(-magnitude * sind(advance), magnitude * cosd(advance)) for magnitude in magnitudes,
+                advance in advances_deg]
+        else
+            example[:d_currents_A] = dq_currents
+            example[:q_currents_A] = dq_currents
+            currents = [(d_A, q_A) for d_A in dq_currents, q_A in dq_currents]
+        end
+        example[:angles_deg] = angles_deg
+        example[:torque_table_N_m] = [torque_of_q(current[2]) for current in currents, angle in angles_rad]
+        d_flux = [inductance_H * current[1] + pm_flux_Wb for current in currents, angle in angles_rad]
+        q_flux = [inductance_H * current[2] for current in currents, angle in angles_rad]
+        if form in (:flux_dq, :flux_dq_polar)
+            example[:d_flux_table_Wb] = d_flux
+            example[:q_flux_table_Wb] = q_flux
+        else
+            electrical = [pole_pairs * angle for current in currents, angle in angles_rad]
+            example[:a_flux_table_Wb] = fem_example_phase_a_flux_Wb.(d_flux, q_flux, electrical)
+        end
+    end
+    return example
 end
 
 # 격자점에서 Φ_θ를 전류로 사다리꼴 적분하고 i = 0에서 0이 되게 맞춘 토크 표 (측정 문서 3절).
@@ -189,47 +339,56 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
     tables = Dict{Symbol, FEMTable}()
     flux_axes = Vector{Float64}[]
     polar = form in (:flux_dq_polar, :flux_a_polar)
+    # 표 키워드를 하나도 주지 않았으면 표 방식에 맞는 예시 표 (상수 인덕턴스)를 쓴다.
+    given = (; currents_A, angles_deg, flux_current_slope_table_H, flux_angle_slope_table_Wb_rad, torque_table_N_m,
+        d_currents_A, q_currents_A, d_inductance_table_H, q_inductance_table_H, pm_flux_table_Wb, a_currents_A,
+        b_currents_A, c_currents_A, a_slope_table_H, b_slope_table_H, c_slope_table_H, angle_slope_table_Wb_rad,
+        current_magnitudes_A, current_advances_deg, d_flux_table_Wb, q_flux_table_Wb, a_flux_table_Wb)
+    example = fem_example_when_missing(given, fem_pmsm_example_tables(form, pole_count))
     if form == :mutual_2d
-        currents = fem_required_axis(currents_A, :currents_A)
-        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg), pole_count)
+        currents = fem_required_axis(currents_A, :currents_A, example)
+        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg, example), pole_count)
         axes2 = [currents, angles]
-        current_slope = fem_required_table(flux_current_slope_table_H, :flux_current_slope_table_H)
-        angle_slope = fem_required_table(flux_angle_slope_table_Wb_rad, :flux_angle_slope_table_Wb_rad)
+        current_slope = fem_required_table(flux_current_slope_table_H, :flux_current_slope_table_H, example)
+        angle_slope = fem_required_table(flux_angle_slope_table_Wb_rad, :flux_angle_slope_table_Wb_rad, example)
         tables[:current_slope] = FEMTable(axes2, current_slope; periodic=(false, true), method=interpolation)
         tables[:angle_slope] = FEMTable(axes2, angle_slope; periodic=(false, true), method=interpolation)
         torque = calculate_torque ? fem_coenergy_torque_table(currents, angle_slope) :
-                 fem_required_table(torque_table_N_m, :torque_table_N_m)
+                 fem_required_table(torque_table_N_m, :torque_table_N_m, example)
         tables[:torque] = FEMTable(axes2, torque; periodic=(false, true), method=interpolation)
     elseif form == :sine_2d
-        axes2 = [fem_required_axis(d_currents_A, :d_currents_A), fem_required_axis(q_currents_A, :q_currents_A)]
-        tables[:d_inductance] = FEMTable(axes2, fem_required_table(d_inductance_table_H, :d_inductance_table_H);
-            method=interpolation)
-        tables[:q_inductance] = FEMTable(axes2, fem_required_table(q_inductance_table_H, :q_inductance_table_H);
-            method=interpolation)
-        tables[:pm_flux] = FEMTable(axes2, fem_required_table(pm_flux_table_Wb, :pm_flux_table_Wb); method=interpolation)
+        axes2 = [fem_required_axis(d_currents_A, :d_currents_A, example),
+            fem_required_axis(q_currents_A, :q_currents_A, example)]
+        d_inductance = fem_required_table(d_inductance_table_H, :d_inductance_table_H, example)
+        q_inductance = fem_required_table(q_inductance_table_H, :q_inductance_table_H, example)
+        pm_flux = fem_required_table(pm_flux_table_Wb, :pm_flux_table_Wb, example)
+        tables[:d_inductance] = FEMTable(axes2, d_inductance; method=interpolation)
+        tables[:q_inductance] = FEMTable(axes2, q_inductance; method=interpolation)
+        tables[:pm_flux] = FEMTable(axes2, pm_flux; method=interpolation)
         flux_axes = axes2
     elseif form in (:derivative_3d, :derivative_4d)
-        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg), pole_count)
+        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg, example), pole_count)
         if form == :derivative_3d
-            grid = [fem_required_axis(d_currents_A, :d_currents_A), fem_required_axis(q_currents_A, :q_currents_A),
-                angles]
+            grid = [fem_required_axis(d_currents_A, :d_currents_A, example),
+                fem_required_axis(q_currents_A, :q_currents_A, example), angles]
         else
-            grid = [fem_required_axis(a_currents_A, :a_currents_A), fem_required_axis(b_currents_A, :b_currents_A),
-                fem_required_axis(c_currents_A, :c_currents_A), angles]
+            grid = [fem_required_axis(a_currents_A, :a_currents_A, example),
+                fem_required_axis(b_currents_A, :b_currents_A, example),
+                fem_required_axis(c_currents_A, :c_currents_A, example), angles]
         end
         wraps = vcat(fill(false, length(grid) - 1), true)
         for (key, value, name) in ((:a_slope, a_slope_table_H, :a_slope_table_H),
                 (:b_slope, b_slope_table_H, :b_slope_table_H), (:c_slope, c_slope_table_H, :c_slope_table_H),
                 (:angle_slope, angle_slope_table_Wb_rad, :angle_slope_table_Wb_rad),
                 (:torque, torque_table_N_m, :torque_table_N_m))
-            tables[key] = FEMTable(grid, fem_required_table(value, name); periodic=wraps, method=interpolation)
+            tables[key] = FEMTable(grid, fem_required_table(value, name, example); periodic=wraps, method=interpolation)
         end
         flux_axes = grid[1:2]
     else
-        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg), pole_count)
+        angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg, example), pole_count)
         if polar
-            magnitudes = fem_required_axis(current_magnitudes_A, :current_magnitudes_A)
-            advances = deg2rad.(fem_required_axis(current_advances_deg, :current_advances_deg))
+            magnitudes = fem_required_axis(current_magnitudes_A, :current_magnitudes_A, example)
+            advances = deg2rad.(fem_required_axis(current_advances_deg, :current_advances_deg, example))
             if magnitudes[1] < 0
                 throw(ArgumentError("current_magnitudes_A must not be negative"))
             end
@@ -238,7 +397,8 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
             end
             flux_axes = [magnitudes, advances]
         else
-            flux_axes = [fem_required_axis(d_currents_A, :d_currents_A), fem_required_axis(q_currents_A, :q_currents_A)]
+            flux_axes = [fem_required_axis(d_currents_A, :d_currents_A, example),
+                fem_required_axis(q_currents_A, :q_currents_A, example)]
             for axis in flux_axes
                 if minimum(abs, axis) != 0 || abs(axis[1] + axis[end]) > 1e-12 * max(1.0, abs(axis[end]))
                     throw(ArgumentError("flux table current vectors must contain 0 and be symmetric"))
@@ -247,11 +407,11 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
         end
         grid = [flux_axes[1], flux_axes[2], angles]
         wraps = (false, polar, true)
-        tables[:torque] = FEMTable(grid, fem_required_table(torque_table_N_m, :torque_table_N_m); periodic=wraps,
-            method=interpolation)
+        torque = fem_required_table(torque_table_N_m, :torque_table_N_m, example)
+        tables[:torque] = FEMTable(grid, torque; periodic=wraps, method=interpolation)
         if form in (:flux_dq, :flux_dq_polar)
-            d_flux = fem_required_table(d_flux_table_Wb, :d_flux_table_Wb)
-            q_flux = fem_required_table(q_flux_table_Wb, :q_flux_table_Wb)
+            d_flux = fem_required_table(d_flux_table_Wb, :d_flux_table_Wb, example)
+            q_flux = fem_required_table(q_flux_table_Wb, :q_flux_table_Wb, example)
             tables[:d_flux] = FEMTable(grid, d_flux; periodic=wraps, method=interpolation)
             tables[:q_flux] = FEMTable(grid, q_flux; periodic=wraps, method=interpolation)
             tables[:d_angle] = FEMTable(grid, fem_grid_derivative(d_flux, angles, 3; periodic=true); periodic=wraps,
@@ -261,7 +421,7 @@ function FEMParameterizedPMSM(; parameterization=:mutual_2d, winding=:wye, pole_
             inductance_grid = grid
             inductance_wraps = wraps
         else
-            flux_a = fem_required_table(a_flux_table_Wb, :a_flux_table_Wb)
+            flux_a = fem_required_table(a_flux_table_Wb, :a_flux_table_Wb, example)
             tables[:a_angle] = FEMTable(grid, fem_grid_derivative(flux_a, angles, 3; periodic=true); periodic=wraps,
                 extrapolation=:clamp, method=interpolation)
             d_full, q_full, shift = fem_phase_a_to_dq(flux_a, angles, 3, pole_count)

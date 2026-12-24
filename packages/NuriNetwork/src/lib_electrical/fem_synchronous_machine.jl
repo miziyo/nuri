@@ -33,6 +33,10 @@ Simscape는 마지막 항 (∂λ_f/∂θ)만 한 주기로 접어 (1/3 주기 + 
 철손 (`iron_loss=:coefficients`): 계수 표 (축 (I, β, I_f))로 회전자·고정자마다 P = k_h f + k_J f² + k_e f^1.5,
 f = N|ω|/(2π). 토크는 T_e = T − P/(ω + sgn ω · 1 rad/s)이고 회로 전류는 그대로다. 표 키는 FEM-Parameterized PMSM과 같다.
 
+기본 표: 표·축 키워드를 하나도 주지 않으면 (`nothing`) 기본 표를 쓴다. 기본 표는 상수 인덕턴스 예시다 (돌극 선형
+동기기 L_d = 3e-4 H, L_q = 2e-4 H, 계자 상호 인덕턴스 0.01 H, `fem_synchronous_example_tables`). 표를 일부만 주면 빠진
+표를 `ArgumentError`로 알린다.
+
 Park 규칙은 `fem_park_rule`이다 (기본 q 앞섬, A상이 q축). 열 포트, 펼치지 않은 포트, 표 밖 오류 선택지는 없다.
 `instrumented=true`이면 출력 (i_a, i_b, i_c, I_f [A], T_e [N·m], 회전자 철손, 고정자 철손 [W], θ [rad], ω [rad/s])을 낸다.
 """
@@ -62,6 +66,60 @@ function fem_zero_field_slice(values, field_currents_A, field_dim)
     return low .+ weight .* (high .- low)
 end
 
+# 기본 예시 표의 기계 (돌극 선형 동기기): 상수 인덕턴스 L_d, L_q, 계자 상호 인덕턴스 M_f, 전류 범위.
+const FEM_SYNCHRONOUS_EXAMPLE_D_INDUCTANCE_H = 3e-4
+const FEM_SYNCHRONOUS_EXAMPLE_Q_INDUCTANCE_H = 2e-4
+const FEM_SYNCHRONOUS_EXAMPLE_FIELD_MUTUAL_H = 0.01
+const FEM_SYNCHRONOUS_EXAMPLE_CURRENT_A = 100.0
+const FEM_SYNCHRONOUS_EXAMPLE_FIELD_CURRENT_A = 10.0
+
+"""
+    fem_synchronous_example_tables(pole_pairs) -> Dict{Symbol, Any}
+
+`FEMParameterizedSynchronousMachine`의 기본 표 (키워드 이름 => 값)다. 기본 표는 상수 인덕턴스 예시다: 돌극 선형 동기기
+
+    λ_d = L_d i_d + M_f I_f,   λ_q = L_q i_q,   λ_A = λ_d cos(N θ) − λ_q sin(N θ),
+    T = 1.5 N (λ_d i_q − λ_q i_d)
+
+(L_d = 3e-4 H, L_q = 2e-4 H, M_f = 0.01 H, 표의 (I, β, I_f, θ) 좌표, i_d = −I sin β, i_q = I cos β). 축은 I = 0 … 100 A
+(3점), β는 `fem_example_advances_deg`, I_f = 0 … 10 A (3점), θ는 `fem_example_angles_deg`다.
+"""
+function fem_synchronous_example_tables(pole_pairs)
+    d_inductance_H = FEM_SYNCHRONOUS_EXAMPLE_D_INDUCTANCE_H
+    q_inductance_H = FEM_SYNCHRONOUS_EXAMPLE_Q_INDUCTANCE_H
+    field_mutual_H = FEM_SYNCHRONOUS_EXAMPLE_FIELD_MUTUAL_H
+    peak_A = FEM_SYNCHRONOUS_EXAMPLE_CURRENT_A
+    field_peak_A = FEM_SYNCHRONOUS_EXAMPLE_FIELD_CURRENT_A
+    magnitudes = [0.0, peak_A / 2, peak_A]
+    advances_deg = fem_example_advances_deg()
+    fields = [0.0, field_peak_A / 2, field_peak_A]
+    angles_deg = fem_example_angles_deg(pole_pairs)
+    angles_rad = deg2rad.(angles_deg)
+    flux_a = zeros(length(magnitudes), length(advances_deg), length(fields), length(angles_rad))
+    torque = zeros(size(flux_a))
+    for index in CartesianIndices(flux_a)
+        magnitude = magnitudes[index[1]]
+        advance_deg = advances_deg[index[2]]
+        field_A = fields[index[3]]
+        angle_rad = angles_rad[index[4]]
+        # 극좌표 (I, β)에서 i_d = −I sin β, i_q = I cos β.
+        d_A = -magnitude * sind(advance_deg)
+        q_A = magnitude * cosd(advance_deg)
+        d_flux_Wb = d_inductance_H * d_A + field_mutual_H * field_A
+        q_flux_Wb = q_inductance_H * q_A
+        flux_a[index] = fem_example_phase_a_flux_Wb(d_flux_Wb, q_flux_Wb, pole_pairs * angle_rad)
+        torque[index] = 1.5 * pole_pairs * (d_flux_Wb * q_A - q_flux_Wb * d_A)
+    end
+    example = Dict{Symbol, Any}()
+    example[:current_magnitudes_A] = magnitudes
+    example[:current_advances_deg] = advances_deg
+    example[:field_currents_A] = fields
+    example[:angles_deg] = angles_deg
+    example[:a_flux_table_Wb] = flux_a
+    example[:torque_table_N_m] = torque
+    return example
+end
+
 function FEMParameterizedSynchronousMachine(; winding=:wye, pole_pairs=4, park_rule=:q_lead_a_q, interpolation=:linear,
         resistance_Ohm=0.013, field_resistance_Ohm=0.1, zero_inductance_H=1.6e-4, current_magnitudes_A=nothing,
         current_advances_deg=nothing, field_currents_A=nothing, angles_deg=nothing, a_flux_table_Wb=nothing,
@@ -79,10 +137,14 @@ function FEMParameterizedSynchronousMachine(; winding=:wye, pole_pairs=4, park_r
     end
     pole_count = Int(pole_pairs)
     offset_rad, q_sign = fem_park_rule(park_rule, pole_count)
-    magnitudes = fem_required_axis(current_magnitudes_A, :current_magnitudes_A)
-    advances = deg2rad.(fem_required_axis(current_advances_deg, :current_advances_deg))
-    fields = fem_required_axis(field_currents_A, :field_currents_A)
-    angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg), pole_count)
+    # 표 키워드를 하나도 주지 않았으면 예시 표 (상수 인덕턴스)를 쓴다.
+    given = (; current_magnitudes_A, current_advances_deg, field_currents_A, angles_deg, a_flux_table_Wb,
+        torque_table_N_m)
+    example = fem_example_when_missing(given, fem_synchronous_example_tables(pole_count))
+    magnitudes = fem_required_axis(current_magnitudes_A, :current_magnitudes_A, example)
+    advances = deg2rad.(fem_required_axis(current_advances_deg, :current_advances_deg, example))
+    fields = fem_required_axis(field_currents_A, :field_currents_A, example)
+    angles = fem_angle_axis_rad(fem_required_axis(angles_deg, :angles_deg, example), pole_count)
     if magnitudes[1] < 0
         throw(ArgumentError("current_magnitudes_A must not be negative"))
     end
@@ -92,8 +154,8 @@ function FEMParameterizedSynchronousMachine(; winding=:wye, pole_pairs=4, park_r
     grid = [magnitudes, advances, fields, angles]
     wraps = (false, true, false, true)
     tables = Dict{Symbol, FEMTable}()
-    flux_a = fem_required_table(a_flux_table_Wb, :a_flux_table_Wb)
-    tables[:torque] = FEMTable(grid, fem_required_table(torque_table_N_m, :torque_table_N_m); periodic=wraps,
+    flux_a = fem_required_table(a_flux_table_Wb, :a_flux_table_Wb, example)
+    tables[:torque] = FEMTable(grid, fem_required_table(torque_table_N_m, :torque_table_N_m, example); periodic=wraps,
         method=interpolation)
     tables[:a_angle] = FEMTable(grid, fem_grid_derivative(flux_a, angles, 4; periodic=true); periodic=wraps,
         extrapolation=:clamp, method=interpolation)

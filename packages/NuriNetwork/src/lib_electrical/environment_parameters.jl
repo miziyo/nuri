@@ -16,8 +16,9 @@ T [K]와 GMIN [S]을 준다 (`NetworkBlock`을 만들 때). 받는 부품과 바
 - `SpiceDCCurrentSource(; minimum_conductance=true)`: 병렬 GMIN.
 
 블록이 없는 묶음은 부품의 키워드를 그대로 쓴다 (기본값 300.15 K, 1e-12 S는 블록 기본값과 같다). 한 묶음에 블록이
-둘이면 오류다. 블록이 있는 묶음의 부품에 같은 값의 키워드 (`circuit_temperature_K`, `GMIN`, `temperature_K`)를
-직접 주면 어느 쪽을 쓸지 모르므로 오류다. 묶음은 공통 영역 매개변수 규칙을 따른다: ground는 한 절점이고
+둘이면 오류다. 블록이 있는 묶음에서는 SPICE Diode·MOS·Resistor의 같은 값 키워드 (`circuit_temperature_K`, `GMIN`,
+`temperature_K`)를 블록 값이 대신한다 (케이스 파일이 기본값을 적어 두어도 같은 블록이 되게). SPICE DC Current Source의
+`GMIN`을 직접 주면 어느 쪽을 쓸지 모르므로 오류다. 묶음은 공통 영역 매개변수 규칙을 따른다: ground는 한 절점이고
 한 부품의 전기 포트는 모두 한 묶음이다.
 """
 struct EnvironmentParameters <: Component
@@ -61,6 +62,23 @@ function ee_environment_keywords(given::NamedTuple, environment, temperature_key
         end
     end
     return merge(given, NamedTuple(added))
+end
+
+"""
+    ee_environment_keywords(resolved::AbstractDict, environment, temperature_keyword, conductance_keyword)
+
+부품이 기본값까지 모두 담은 키워드 `resolved` (`ee_resolved_keywords`)에서 환경 값 (T, GMIN)을 블록 값으로 바꾼 사본을
+돌려준다. 같은 묶음에 환경 블록이 있으면 부품의 그 키워드 값은 쓰이지 않는다.
+"""
+function ee_environment_keywords(resolved::AbstractDict, environment, temperature_keyword, conductance_keyword)
+    keywords = copy(resolved)
+    if temperature_keyword !== nothing
+        keywords[temperature_keyword] = environment.temperature_K
+    end
+    if conductance_keyword !== nothing
+        keywords[conductance_keyword] = environment.minimum_conductance_S
+    end
+    return keywords
 end
 
 # 부품의 전기 포트는 모두 한 묶음이라 첫 포트의 환경을 쓴다.

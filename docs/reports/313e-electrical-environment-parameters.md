@@ -82,6 +82,7 @@ Simscape 기록 (BDF rtol 1e-10). 전압은 최대 차이, 소자 전류는 점�
 | NMOS 350 K 전류가 맞지 않음 (이전 모델) | 온도를 열 전압에만 썼다 | 측정 7절의 SPICE3 보정 (KP, IS, φ, VBI) | 해결 |
 | 블록이 없는 묶음에서 사용자 온도 키워드를 덮어쓸 위험 | 기본 영역 값을 넘기면 구분할 수 없다 | 기본값을 `nothing`으로 두고 그대로 쓴다 | 해결 |
 | NMOS는 합성 부품이라 바깥 부품에 메서드를 달면 쓰이지 않음 | 회로망에 펼쳐 넣는 것은 코어 | `SpiceMOSCore`에 메서드 (RD, RS는 온도와 무관) | 해결 |
+| 합친 뒤 NuriDiagram 시험 "기본값을 모두 적은 케이스가 적지 않은 케이스와 같은 블록을 만든다"가 spice_diode·spice_nmos·spice_pmos·spice_resistor에서 실패 | 부품이 사용자가 준 키워드만 NamedTuple로 담아, 기본값을 적은 케이스와 안 적은 케이스의 값이 달랐다 | 기본값까지 모두 담은 `Dict{Symbol, Any}` (`ee_resolved_keywords`)로 바꿈. 환경 블록이 있으면 Diode·MOS·Resistor의 T·GMIN 키워드는 블록 값이 대신한다 (DC Current Source의 GMIN 충돌 오류는 그대로) | 해결 |
 
 ## 질문
 - 공통 파일 변경 없이 구현했다. lane 문서의 "공통 domain_parameters가 필요하다"는 줄은 고치지 않았다 (고칠 수 없는 파일).

@@ -74,8 +74,8 @@ end
         @test length(NuriNetwork.port_domains(ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_2d"; winding=:delta))) == 5
         @test ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_dq_park").q_sign == -1
         @test ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_dq_park").park_offset_rad ≈ -pi / 8
-        # 표가 없으면 오류다.
-        @test_throws ArgumentError FEMParameterizedPMSM()
+        # 표를 일부만 주면 오류다 (예시 표와 섞지 않는다).
+        @test_throws ArgumentError FEMParameterizedPMSM(; currents_A=[-1.0, 0, 1])
         @test_throws ArgumentError ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_2d"; parameterization=:table_5d)
         @test_throws ArgumentError ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_2d"; angles_deg=[0.0, 20, 50, 80])
         @test_throws ArgumentError ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_2d"; iron_loss=:coefficients)
@@ -84,6 +84,25 @@ end
             angles_deg=[0.0, 10, 30, 45, 60, 75, 90])
         @test_throws ArgumentError ElectricalFEMPMSMFixtures.fem_pmsm_machine("fp_a"; angles_deg=collect(0.0:18:90),
             a_flux_table_Wb=zeros(5, 5, 6))
+    end
+
+    @testset "1a. 기본 표 (상수 인덕턴스 예시): $form" for form in NuriNetwork.FEM_PMSM_PARAMETERIZATIONS
+        # 표 키워드 없이 만들어지고, 모든 표 방식이 같은 비돌극 선형 기계 (L = 2e-4 H, ψ = 0.02 Wb)를 낸다.
+        machine = FEMParameterizedPMSM(; parameterization=form)
+        @test machine.parameterization == form
+        @test machine.pole_pairs == 6
+        currents_A = [10.0, -4.0, -6.0]
+        angle_rad = 0.13
+        speed_rad_s = 50.0
+        matrix, emf, torque = NuriNetwork.fem_pmsm_electrics(machine, currents_A, angle_rad, speed_rad_s)
+        _, q_A, _ = NuriNetwork.fem_park(6 * angle_rad, currents_A...)
+        flux_Wb = NuriNetwork.FEM_PMSM_EXAMPLE_PM_FLUX_Wb
+        @test torque ≈ 1.5 * 6 * flux_Wb * q_A rtol = 0.02
+        # A상 회전 전압 d(ψ cos Nθ)/dt = −N ψ sin(N θ) ω (각 격자 차분 오차 2 % 안쪽).
+        @test emf[1] ≈ -6 * flux_Wb * sin(6 * angle_rad) * speed_rad_s rtol = 0.02
+        # 평형 전류에 대한 인덕턴스 M_aa − M_ab = L.
+        @test matrix[1, 1] - matrix[1, 2] ≈ NuriNetwork.FEM_PMSM_EXAMPLE_INDUCTANCE_H rtol = 0.02
+        @test FEMParameterizedPMSM(; parameterization=form, interpolation=:smooth).parameterization == form
     end
 
     @testset "2. 야코비안 = 차분, 상태 미분 = 전압 식: $name" for name in ("fp_2d", "fp_3d", "fp_dq_polar", "fp_a")

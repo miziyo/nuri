@@ -24,6 +24,13 @@ struct FEMTable
     smooth::Bool
 end
 
+# 두 표는 축, 값, 주기 축, 바깥 처리, 보간이 모두 같으면 같다 (부품 안 Dict에 담긴 표를 값으로 비교하려고).
+Base.:(==)(left::FEMTable, right::FEMTable) = left.axes == right.axes && left.values == right.values &&
+    left.periodic == right.periodic && left.clamp == right.clamp && left.smooth == right.smooth
+Base.isequal(left::FEMTable, right::FEMTable) = isequal(left.axes, right.axes) && isequal(left.values, right.values) &&
+    left.periodic == right.periodic && left.clamp == right.clamp && left.smooth == right.smooth
+Base.hash(table::FEMTable, seed::UInt) = hash((table.axes, table.values, table.periodic, table.clamp, table.smooth), seed)
+
 function FEMTable(axes, values; periodic=nothing, extrapolation=:linear, method=:linear)
     grid = [Float64.(collect(axis)) for axis in axes]
     table = Array{Float64}(values)

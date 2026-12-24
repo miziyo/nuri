@@ -14,7 +14,8 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "fem_synchronous_fixtures
         @test NuriNetwork.component_outputs(machine) == 9
         # 기본 Park 규칙은 q 앞섬, A상이 q축이다.
         @test fixtures.fem_synchronous_machine("fs_stator"; park_rule=:q_lead_a_q).park_offset_rad ≈ pi / 8
-        @test_throws ArgumentError FEMParameterizedSynchronousMachine()
+        # 표를 일부만 주면 오류다 (예시 표와 섞지 않는다).
+        @test_throws ArgumentError FEMParameterizedSynchronousMachine(; angles_deg=collect(0.0:7.5:90))
         @test_throws ArgumentError fixtures.fem_synchronous_machine("fs_stator"; iron_loss=:empirical)
         # 등간격이 아니거나 구간 수가 3의 배수가 아닌 각은 받지 않는다 (측정 문서 8절 권장안).
         @test_throws ArgumentError fixtures.fem_synchronous_machine("fs_stator";
@@ -22,6 +23,25 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "fem_synchronous_fixtures
         # 계자 자속 λ_f = λ_d(I_f) − λ_d(0)은 I_f = 0에서 0이고 미분 표는 계자 전류 축으로 기운다.
         table = machine.tables[:f_by_f]
         @test NuriNetwork.fem_interpolate(table, (0.0, 0.0, 1.0, 0.1)) > 0.03
+    end
+
+    @testset "1a. 기본 표 (상수 인덕턴스 예시)" begin
+        # 표 키워드 없이 만들어지고 돌극 선형 동기기 (L_d = 3e-4 H, L_q = 2e-4 H, M_f = 0.01 H)를 낸다.
+        machine = FEMParameterizedSynchronousMachine()
+        @test machine.pole_pairs == 4
+        currents_A = [10.0, -4.0, -6.0]
+        field_A = 5.0
+        angle_rad = 0.13
+        inductance, _, _, _, _, _, _, torque = NuriNetwork.fem_synchronous_electrics(machine, currents_A, field_A,
+            angle_rad, 50.0)
+        @test inductance[1, 1] ≈ NuriNetwork.FEM_SYNCHRONOUS_EXAMPLE_D_INDUCTANCE_H rtol = 0.02
+        @test inductance[2, 2] ≈ NuriNetwork.FEM_SYNCHRONOUS_EXAMPLE_Q_INDUCTANCE_H rtol = 0.02
+        @test inductance[1, 4] ≈ NuriNetwork.FEM_SYNCHRONOUS_EXAMPLE_FIELD_MUTUAL_H rtol = 0.02
+        @test inductance[4, 4] ≈ NuriNetwork.FEM_SYNCHRONOUS_EXAMPLE_FIELD_MUTUAL_H rtol = 0.02
+        # 토크 T = 1.5 N (λ_d i_q − λ_q i_d)는 전류의 곱이라 표 보간 오차가 있다.
+        @test isfinite(torque)
+        @test FEMParameterizedSynchronousMachine(; interpolation=:smooth).pole_pairs == 4
+        @test length(NuriNetwork.port_domains(FEMParameterizedSynchronousMachine(; winding=:delta))) == 7
     end
 
     @testset "2. 야코비안 = 차분, 상태 미분 = 전압 식" begin

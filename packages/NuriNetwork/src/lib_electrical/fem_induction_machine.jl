@@ -35,6 +35,9 @@ Simscape FEM-Parameterized Induction Machine이다. `rotor=:squirrel_cage`의 �
 회전자 저항 표 (`rotor_resistance_frequencies_Hz`, `rotor_resistance_table_Ohm`, 비어 있지 않을 때): R_r(f_r),
 f_r = ω_s/(2π) (부호 그대로)를 직선 보간하고 표 밖은 끝 값으로 고정한다. ω_s가 R_r에 달려 있으므로 두 식을 함께 푼다.
 
+기본 표: 표·축 키워드를 하나도 주지 않으면 (`nothing`) 기본 표를 쓴다. 기본 표는 상수 인덕턴스 예시다 (선형 유도기
+L_m = 0.03 H, L_σ = 2e-3 H, `fem_induction_example_tables`). 표를 일부만 주면 빠진 표를 `ArgumentError`로 알린다.
+
 영상 전류는 없다 (뒤쪽 단자를 회로에 이어야 공통 전압이 정해진다). 열 포트, 철손, 표 밖 오류 선택지는 없다.
 `instrumented=true`이면 출력 (i_ds, i_qs, i_dr [A], λ_ds, λ_qs, λ_dr [Wb], ω_s [rad/s], T [N·m], 동손 [W], θ_e [rad],
 ω [rad/s], θ [rad])을 낸다. 동손은 R_s Σ i_k² + 1.5 R_r (i_dr² + i_qr²)다.
@@ -71,6 +74,33 @@ function fem_symmetric_induction_table(d_axis, q_axis, values, parity_d, parity_
     return axis_d, axis_q, table
 end
 
+# 기본 예시 표의 기계 (선형 유도기): 자화 인덕턴스 L_m, 누설 인덕턴스 L_σ, 전류 축의 끝 값.
+const FEM_INDUCTION_EXAMPLE_MAGNETIZING_H = 0.03
+const FEM_INDUCTION_EXAMPLE_LEAKAGE_H = 2e-3
+const FEM_INDUCTION_EXAMPLE_CURRENT_A = 20.0
+
+"""
+    fem_induction_example_tables() -> Dict{Symbol, Any}
+
+`FEMParameterizedInductionMachine`의 기본 표 (키워드 이름 => 값)다. 기본 표는 상수 인덕턴스 예시다: 선형 유도기
+
+    Λ_d(i_d, i_qs) = L_m i_d,   Λ_q(i_d, i_qs) = L_σ i_qs
+
+(L_m = 0.03 H, L_σ = 2e-3 H). 전류 축은 0, 10, 20 A (3점)이고 생성자가 음의 전류로 대칭으로 늘린다.
+"""
+function fem_induction_example_tables()
+    magnetizing_H = FEM_INDUCTION_EXAMPLE_MAGNETIZING_H
+    leakage_H = FEM_INDUCTION_EXAMPLE_LEAKAGE_H
+    peak_A = FEM_INDUCTION_EXAMPLE_CURRENT_A
+    currents = [0.0, peak_A / 2, peak_A]
+    example = Dict{Symbol, Any}()
+    example[:d_currents_A] = currents
+    example[:q_currents_A] = currents
+    example[:d_flux_table_Wb] = [magnetizing_H * d_A for d_A in currents, q_A in currents]
+    example[:q_flux_table_Wb] = [leakage_H * q_A for d_A in currents, q_A in currents]
+    return example
+end
+
 function FEMParameterizedInductionMachine(; rotor=:squirrel_cage, pole_pairs=1, interpolation=:linear,
         stator_resistance_Ohm=0.25, rotor_resistance_Ohm=0.14, d_currents_A=nothing, q_currents_A=nothing,
         d_flux_table_Wb=nothing, q_flux_table_Wb=nothing, rotor_resistance_frequencies_Hz=Float64[],
@@ -85,10 +115,13 @@ function FEMParameterizedInductionMachine(; rotor=:squirrel_cage, pole_pairs=1, 
     if interpolation ∉ (:linear, :smooth)
         throw(ArgumentError("interpolation must be :linear or :smooth"))
     end
-    d_axis = fem_required_axis(d_currents_A, :d_currents_A)
-    q_axis = fem_required_axis(q_currents_A, :q_currents_A)
-    d_flux = fem_required_table(d_flux_table_Wb, :d_flux_table_Wb)
-    q_flux = fem_required_table(q_flux_table_Wb, :q_flux_table_Wb)
+    # 표 키워드를 하나도 주지 않았으면 예시 표 (상수 인덕턴스)를 쓴다.
+    given = (; d_currents_A, q_currents_A, d_flux_table_Wb, q_flux_table_Wb)
+    example = fem_example_when_missing(given, fem_induction_example_tables())
+    d_axis = fem_required_axis(d_currents_A, :d_currents_A, example)
+    q_axis = fem_required_axis(q_currents_A, :q_currents_A, example)
+    d_flux = fem_required_table(d_flux_table_Wb, :d_flux_table_Wb, example)
+    q_flux = fem_required_table(q_flux_table_Wb, :q_flux_table_Wb, example)
     if size(d_flux) != (length(d_axis), length(q_axis)) || size(q_flux) != size(d_flux)
         throw(ArgumentError("flux tables must be length(d_currents_A) × length(q_currents_A)"))
     end

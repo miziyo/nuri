@@ -17,3 +17,12 @@ end
     stamp_conductance!(jacobian, view, port_a, port_b, conductance_S)
     return nothing
 end
+
+"""
+    ee_resolved_keywords(values)
+
+생성 함수가 받은 키워드 전부 (기본값 포함)를 `Dict{Symbol, Any}`로 돌려준다. 회로 환경 (`EnvironmentParameters`)을
+받을 때 부품을 다시 만드는 데 쓴다. Dict로 두면 값을 기본값 그대로 적은 경우와 적지 않은 경우가 같은 값이 된다
+(`isequal(1, 1.0)`).
+"""
+ee_resolved_keywords(values::NamedTuple) = Dict{Symbol, Any}(pairs(values))

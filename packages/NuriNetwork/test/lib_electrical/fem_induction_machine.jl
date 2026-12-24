@@ -12,7 +12,8 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "fem_induction_fixtures.j
         @test length(NuriNetwork.port_domains(machine)) == 8
         @test length(NuriNetwork.port_domains(fixtures.fem_induction_machine("fi_wound"))) == 14
         @test NuriNetwork.component_outputs(machine) == 12
-        @test_throws ArgumentError FEMParameterizedInductionMachine()
+        # 표를 일부만 주면 오류다 (예시 표와 섞지 않는다).
+        @test_throws ArgumentError FEMParameterizedInductionMachine(; d_currents_A=[0.0, 1])
         @test_throws ArgumentError fixtures.fem_induction_machine("fi_squirrel"; rotor=:double_cage)
         @test_throws ArgumentError fixtures.fem_induction_machine("fi_squirrel"; rotor_resistance_frequencies_Hz=[0.0, 5],
             rotor_resistance_table_Ohm=[1.5])
@@ -25,6 +26,20 @@ include(joinpath(REPO, "benchmarks", "lib_electrical", "fem_induction_fixtures.j
         # 원래 Akima 미분 표: 대칭으로 늘린 i_d 축 (−6, −2, 0, 2, 6)의 0에서 (0.2, 0.2, 0.2, 0.2) 둘레 기울기는 0.2다.
         @test NuriNetwork.fem_interpolate(machine.tables[:d_by_d], (0.0, 0.0)) ≈ 0.2
         @test NuriNetwork.fem_akima_grid_derivative([0.0, 1, 2, 3], [0.0, 1, 2, 3], 1) ≈ ones(4)
+    end
+
+    @testset "1a. 기본 표 (상수 인덕턴스 예시)" begin
+        # 표 키워드 없이 만들어지고 선형 유도기 (L_m = 0.03 H, L_σ = 2e-3 H)를 낸다.
+        for rotor in (:squirrel_cage, :wound)
+            machine = FEMParameterizedInductionMachine(; rotor=rotor)
+            @test machine.wound == (rotor == :wound)
+            @test NuriNetwork.fem_interpolate(machine.tables[:d_flux], (-7.0, 3.0)) ≈ -7.0 * 0.03
+            @test NuriNetwork.fem_interpolate(machine.tables[:q_flux], (4.0, -3.0)) ≈ -3.0 * 2e-3
+            @test NuriNetwork.fem_interpolate(machine.tables[:d_by_d], (2.0, 1.0)) ≈ 0.03
+            @test NuriNetwork.fem_interpolate(machine.tables[:q_by_q], (2.0, 1.0)) ≈ 2e-3
+        end
+        @test length(NuriNetwork.port_domains(NuriNetwork.FEMParameterizedInductionMachineWoundRotor())) == 14
+        @test !NuriNetwork.FEMParameterizedInductionMachineSquirrelCage(; interpolation=:smooth).wound
     end
 
     @testset "2. 미끄럼과 회전자 저항 표" begin

@@ -247,17 +247,20 @@ struct SpiceDiode <: Component
     minimum_conductance_S::Float64
     capacitance_at_terminals::Bool
     # 사용자가 준 키워드 (회로 환경 `EnvironmentParameters`를 받을 때 다시 만드는 데 쓴다).
-    keywords::NamedTuple
+    keywords::Dict{Symbol, Any}
 end
 
 SpiceDiode(; keywords...) = spice_diode(values(keywords); keywords...)
 
 # `SpiceDiode`의 본체다. `given`은 사용자가 준 키워드 모음이다.
-function spice_diode(given::NamedTuple; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.5, VJ=1, RS=0.01,
+function spice_diode(::NamedTuple; area=1, scale=1, IS=1e-14, IKF=Inf, ISR=0, N=1, NR=2, M=0.5, VJ=1, RS=0.01,
                     junction_capacitance=false, CJO=0, FC=0.5, TT=0, initial_voltage_V=0, breakdown=false, BV=Inf,
                     IBV=1e-10, IBVL=0, NBV=1, NBVL=1, temperature=:device, XTI=3, EG=1.11, TIKF=0, TRS1=0, TRS2=0,
                     TBV1=0, TBV2=0, TFIXED=300.15, TMEAS=300.15, TOFFSET=0, circuit_temperature_K=300.15, GMIN=1e-12,
                     capacitance_at_terminals=true)
+    given = ee_resolved_keywords((; area, scale, IS, IKF, ISR, N, NR, M, VJ, RS, junction_capacitance, CJO, FC, TT,
+        initial_voltage_V, breakdown, BV, IBV, IBVL, NBV, NBVL, temperature, XTI, EG, TIKF, TRS1, TRS2, TBV1, TBV2,
+        TFIXED, TMEAS, TOFFSET, circuit_temperature_K, GMIN, capacitance_at_terminals))
     area = positive_electrical_parameter(area, :area)
     scale = positive_electrical_parameter(scale, :scale)
     N = positive_electrical_parameter(N, :N)

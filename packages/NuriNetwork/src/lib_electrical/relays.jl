@@ -199,19 +199,21 @@ end
                   temperature_K=300.15, nominal_temperature_K=300.15)
 
 SPICE Resistor다. 포트 (+, −), i = v/R, R = s R₀ (1 + TC1 ΔT + TC2 ΔT²) [Ω], ΔT = T − T_nom [K]. 식은 Foundation
-`Resistor`와 같다. 같은 회로에 `EnvironmentParameters`가 있으면 T는 그 블록의 온도다 (`temperature_K`를 함께 주면 오류).
+`Resistor`와 같다. 같은 회로에 `EnvironmentParameters`가 있으면 T는 그 블록의 온도다 (`temperature_K` 키워드 대신 쓴다).
 """
 struct SpiceResistor <: Component
     resistance_Ohm::Float64
     # 사용자가 준 키워드 (회로 환경을 받을 때 다시 만드는 데 쓴다).
-    keywords::NamedTuple
+    keywords::Dict{Symbol, Any}
 end
 
 SpiceResistor(; keywords...) = spice_resistor(values(keywords); keywords...)
 
 # `SpiceResistor`의 본체다. `given`은 사용자가 준 키워드 모음이다.
-function spice_resistor(given::NamedTuple; resistance_Ohm=1e3, scale=1, first_coefficient_1_K=0,
+function spice_resistor(::NamedTuple; resistance_Ohm=1e3, scale=1, first_coefficient_1_K=0,
                         second_coefficient_1_K2=0, temperature_K=300.15, nominal_temperature_K=300.15)
+    given = ee_resolved_keywords((; resistance_Ohm, scale, first_coefficient_1_K, second_coefficient_1_K2,
+        temperature_K, nominal_temperature_K))
     temperature_difference_K = temperature_K - nominal_temperature_K
     factor = 1 + first_coefficient_1_K * temperature_difference_K + second_coefficient_1_K2 * temperature_difference_K^2
     return SpiceResistor(Resistor(scale * resistance_Ohm * factor).resistance_Ohm, given)
