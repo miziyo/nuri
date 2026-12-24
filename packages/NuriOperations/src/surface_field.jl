@@ -186,11 +186,7 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
                           limit=limit_pa, smallest_m=NuriSolid3D.smallest_element_size(result.solution.problem.mesh) / 2)
     largest_m = maximum(value -> sqrt(sum(abs2, value)), field.displacements_m)
     shape = case_shape(case)
-    function sample_inside(point)
-        found = NuriSolid3D.sample_surface(sampler, point, (0.0, 0.0, 0.0))
-        return found === nothing ? nothing : (found[2], found[1]...)
-    end
-    inner = inner_samples(shape, sample_inside, 4)
+    inner = inner_samples(shape, point -> stress_and_move(sampler, point), 4)
     named_arrays = [field_arrays(field, "von_mises");
                     ["wall_distance" => vec(inner.distance_m), "von_mises_inside" => inner_part(inner, 1), "displacement_inside" => inner_part(inner, 2:4)]]
     return write_surface(folder, field, named_arrays,
@@ -199,7 +195,13 @@ function write_result_view(folder, case, result::NuriSolid3D.StaticResult, objec
                          volume=volume_record(inner, shape))
 end
 
-# 접촉 해석: 부품마다 표면의 응력과 변위와 접촉 압력을 재고 이어 붙인다. 맞닿은 두 면은 같은 자리에 있으므로 부품을 섞어서 재면 안 된다.
+# 부품 안의 한 자리의 응력과 변위. 재료가 없는 자리면 `nothing`이다.
+function stress_and_move(sampler, point)
+    found = NuriSolid3D.sample_surface(sampler, point, (0.0, 0.0, 0.0))
+    return found === nothing ? nothing : (found[2], found[1]...)
+end
+
+# 접촉 해석: 부품마다 표면과 안쪽의 응력과 변위, 접촉 압력을 재고 이어 붙인다. 맞닿은 두 면은 같은 자리에 있으므로 부품을 섞어서 재면 안 된다.
 function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, object)
     solution = result.solution
     catalogs = [try_boundary_faces(part.problem.mesh.shape) for part in solution.parts]
@@ -207,8 +209,9 @@ function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, 
         return nothing
     end
     amount(name) = only(entry["value"] for entry in object["quantities"] if entry["name"] == name)
-    limit_pa = amount("max_von_mises")
-    fields, pressures_pa = SurfaceField[], Float64[]
+    limit_pa, largest_m = amount("max_von_mises"), amount("max_displacement")
+    shapes = [part.problem.mesh.shape for part in solution.parts]
+    fields, pressures_pa, inners = SurfaceField[], Float64[], InnerSamples[]
     for (number, (part, part_solution, catalog)) in enumerate(zip(solution.parts, solution.solutions, catalogs))
         sampler = NuriSolid3D.SurfaceSampler(part_solution)
         field = surface_field(catalog, (point, normal) -> NuriSolid3D.sample_surface(sampler, point, normal); limit=limit_pa,
@@ -216,13 +219,19 @@ function write_result_view(folder, case, result::NuriSolid3D.ContactCaseResult, 
         push!(fields, field)
         pressure_sampler = NuriSolid3D.ContactPressureSampler(solution, number)
         append!(pressures_pa, [shown_pressure(NuriSolid3D.contact_pressure_at(pressure_sampler, point, normal)) for (point, normal) in zip(field.points, field.normals)])
+        push!(inners, inner_samples(shapes[number], point -> stress_and_move(sampler, point), 4; largest_count=LARGEST_INNER_COUNT ÷ length(shapes)))
     end
     field = joined_fields(fields, length.(getfield.(catalogs, :faces)))
-    named_arrays = push!(field_arrays(field, "von_mises"), "contact_pressure" => Float32.(pressures_pa))
+    joined(part_of) = reduce(vcat, part_of.(inners))
+    named_arrays = push!(field_arrays(field, "von_mises"), "contact_pressure" => Float32.(pressures_pa), "wall_distance" => joined(inner -> vec(inner.distance_m)),
+                         "von_mises_inside" => joined(inner -> inner_part(inner, 1)), "displacement_inside" => joined(inner -> inner_part(inner, 2:4)))
     return write_surface(folder, field, named_arrays,
                          [record("name" => "von_mises", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
-                          record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => amount("max_displacement")),
-                          record("name" => "contact_pressure", "unit" => "Pa", "lowest" => 0.0, "limit" => max(maximum(pressures_pa), 0.0))])
+                          record("name" => "displacement", "unit" => "m", "lowest" => 0.0, "limit" => largest_m),
+                          record("name" => "contact_pressure", "unit" => "Pa", "lowest" => 0.0, "limit" => max(maximum(pressures_pa), 0.0)),
+                          record("name" => "von_mises_inside", "unit" => "Pa", "lowest" => 0.0, "limit" => limit_pa),
+                          record("name" => "displacement_inside", "unit" => "m", "lowest" => 0.0, "limit" => largest_m)];
+                         volume=volume_record(inners, shapes))
 end
 
 # 당겨지는 자리 (붙임)의 압력은 0으로, 다른 부품과 이어지지 않은 자리는 값이 없는 것으로 그린다.
@@ -424,7 +433,7 @@ function numbered_faces(case)
     end
 end
 
-# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (진동 모양에는 없다). `times_s`는 시간에 따라 변하는 값의 시각이다.
+# `fields`는 그릴 값의 이름, 단위, 색 막대의 두 끝이다. `base`가 있으면 배열의 값에 더해야 실제 값이다. `volume`은 3D 표본의 자리다 (진동 모양에는 없다. 접촉 해석에는 부품마다의 격자가 `grids`에 있다). `times_s`는 시간에 따라 변하는 값의 시각이다.
 function write_surface(folder, field::SurfaceField, named_arrays, fields; volume=nothing, times_s=nothing)
     bytes, arrays = array_bytes(named_arrays)
     write_whole(joinpath(folder, "view", "surface.bin"), bytes)
